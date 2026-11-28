@@ -156,6 +156,24 @@ export function nearestNode(n, x, y, group) {
 }
 
 /**
+ * The node nearest a point in any group roomy enough to roam in (of
+ * `least` nodes or more: not a ledge cut off from everything).
+ * @param {Object} n - Nav
+ * @param {number} x - World X
+ * @param {number} y - World Y
+ * @param {number} least - Fewest nodes such a group has
+ * @returns {Object|null} Node
+ */
+export function nearestRoomyNode(n, x, y, least) {
+  let best = null
+  n.groups.forEach(nodes => {
+    const node = nodes.length >= least ? nearestOf(nodes, x, y) : null
+    if (node && (!best || vecLen(node.ox - x, node.oy - y) < vecLen(best.ox - x, best.oy - y))) best = node
+  })
+  return best
+}
+
+/**
  * A node of a group picked at random.
  * @param {Object} n - Nav
  * @param {number} group - Group id

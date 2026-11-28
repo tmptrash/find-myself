@@ -795,6 +795,13 @@ const FOREST_BIRDS_PLAYBACK_RATE = 1
 // Birds low-pass cutoff — high enough to keep the full, bright mix.
 //
 const FOREST_BIRDS_COLOR_LOWPASS_HZ = 14000
+//
+// While the browser still refuses to play (no touch yet), the loop is
+// asked to start again only every FOREST_BIRDS_PLAY_RETRY_MS — not every
+// frame: a request still on its way when the level is left could start
+// the loop after it was stopped.
+//
+const FOREST_BIRDS_PLAY_RETRY_MS = 400
 let forestBirdsLoopHandle = null
 //
 // The first-visit controls bubble closes on deliberate confirm keys — not
@@ -2426,13 +2433,40 @@ function createForestBirdsLoopAudio() {
   audio.loop = true
   audio.preload = 'auto'
   audio.volume = 0
+  audio.addEventListener('playing', onForestBirdsPlaying)
   ensureForestBirdsPlaybackRate(audio)
   return audio
 }
+//
+// Stops the loop for good (every level start makes its own): paused,
+// muted, cut off from the output and its file let go — on a phone a
+// play() asked just before can come through after the pause, and the
+// birds then sang on in the menu and in the next level; a stopped loop
+// that starts anyway is paused again at once (onForestBirdsPlaying).
+//
 function stopForestBirdsLoopAudio(audio) {
   if (!audio) return
+  audio._forestBirdsStopped = true
+  audio.loop = false
+  audio.muted = true
   audio.pause()
-  audio.currentTime = 0
+  audio._forestBirdsChain?.gain.disconnect()
+  audio.removeAttribute('src')
+  audio.load()
+}
+function onForestBirdsPlaying(event) {
+  event.target._forestBirdsStopped && event.target.pause()
+}
+//
+// Asks the loop to play (it is paused: not started yet, or refused so
+// far) — never a stopped one, and not again within
+// FOREST_BIRDS_PLAY_RETRY_MS of the last asking.
+//
+function playForestBirdsLoop(audio) {
+  const now = performance.now()
+  if (!audio.paused || audio._forestBirdsStopped || now < (audio._forestBirdsRetryAt ?? 0)) return
+  audio._forestBirdsRetryAt = now + FOREST_BIRDS_PLAY_RETRY_MS
+  audio.play().catch(ignoreForestBirdsAudioError)
 }
 function bindForestBirdsLoopAudio(audio) {
   forestBirdsLoopHandle && stopForestBirdsLoopAudio(forestBirdsLoopHandle)
@@ -2447,13 +2481,13 @@ function setForestBirdsLoopVolume(audio, volume) {
   ensureForestBirdsPlaybackRate(audio)
   const vol = Math.max(0, Math.min(1, volume))
   audio.volume = vol
-  vol >= 0.001 && audio.paused && audio.play().catch(() => {})
+  vol >= 0.001 && playForestBirdsLoop(audio)
 }
 //
 // Web Audio chain for birds — volume on gain (not the element) so muffling works.
 //
 function ensureForestBirdsWebAudio(inst, audio) {
-  if (!audio || audio._forestBirdsChain) return audio._forestBirdsChain
+  if (!audio || audio._forestBirdsChain) return audio?._forestBirdsChain
   const ctx = inst?.sound?.audioContext
   //
   // createMediaElementSource detaches the element from the default output —
@@ -2533,7 +2567,7 @@ function appendForestProximityTarget(targetXs, x) {
 //
 function syncForestWorldBirdsVolume(inst) {
   const birds = inst.birdsMusic
-  if (!birds) return
+  if (!birds || birds._forestBirdsStopped) return
   const targetVol = CFG.audio.backgroundMusic.birds
   const ctx = inst.sound?.audioContext
   ctx?.state === 'suspended' && ctx.resume().catch(ignoreForestBirdsAudioError)
@@ -2546,10 +2580,10 @@ function syncForestWorldBirdsVolume(inst) {
   chain.filter.frequency.value = FOREST_BIRDS_COLOR_LOWPASS_HZ
   chain.gain.gain.value = targetVol
   birds.volume = 1
-  birds.paused && birds.play().catch(ignoreForestBirdsAudioError)
+  playForestBirdsLoop(birds)
 }
 //
-// Autoplay rejections are retried by the next frame's sync.
+// Autoplay rejections are retried by a later frame's sync.
 //
 function ignoreForestBirdsAudioError() {}
 function applyZoneVisibility(inst) {

@@ -16,12 +16,16 @@ import * as Look from './cave-haggy-draw.js'
 //   Walking it keeps half a limb over the ground; its head keeps out of
 //   everything hard and never shrinks: where its way is too tight for it
 //   upright (a shaft, a gap between ledges), it turns along the way.
-// - Its limbs are rooted at five places on the head: a pair at either
-//   side — two at its front, two at its back, whichever way it faces —
-//   and one in the middle of its underside, its tail. Each keeps to its
-//   own side (the holds of the pair on the side it goes to lie ahead of
-//   the head, the other pair's behind it, the tail's under it), so a
-//   limb runs out from where it is rooted, not across behind the head.
+// - Its limbs are rooted on the head, each at its own place for good:
+//   two front legs (a left and a right one) under the corner of its
+//   mouth, two hind legs on the same line near the back of the head, a
+//   fifth at the back end, its tail. The roots are as fixed to the head
+//   as its mouth is: they turn with it. Where a leg is rooted says where
+//   it reaches: the front legs' holds lie ahead of the head the way it
+//   goes, the hind legs' behind it, the tail's under it — going the other
+//   way, it turns round and its front legs step over ahead again. The
+//   legs of the side turned to the eye (its left ones when it faces
+//   left) are drawn over the head, the other side's under it.
 // - The limbs step: the hand left farthest behind its own place lets go
 //   and reaches for a hold on ahead (a curve clear of everything hard,
 //   eased with minimum jerk) — or, while its pair's other hand hangs
@@ -33,9 +37,10 @@ import * as Look from './cave-haggy-draw.js'
 //   one toward the hand (the hand leads as a head does); caught behind
 //   something, it is drawn in from the shoulder and the hand comes after.
 //   No point of it goes into anything hard.
-// - It is blind and senses by touch — and by the tremor of what runs
-//   near it on the rock (a runner: prey told as `tremor`): that it feels
-//   from afar and creeps toward, to where it last felt it run. What it
+// - It is blind and senses by touch — and by the tremor of what runs or
+//   jumps near it on the rock (a runner: prey told as `tremor`; the hero
+//   while the level says he shakes it: `shake`): that it feels from afar,
+//   turns to and creeps toward, to where it last felt it. What it
 //   can eat — the hero, a
 //   runner — it catches with a hand: whatever its claws touch it seizes
 //   (the level makes the prey gone and draws it in the hand: ctx.onSeize,
@@ -56,6 +61,7 @@ import * as Look from './cave-haggy-draw.js'
 const C = CAVE_CFG.haggy
 const ANAT = C.anatomy
 const LIMB = C.limb
+const GAIT = C.gait
 const TURN = C.turning
 const GRIP = C.grip
 const SENSE = C.sense
@@ -66,6 +72,8 @@ const EAT = SENSE.eat
 const MOOD = { EXPLORE: 'explore', STALK: 'stalk', INVESTIGATE: 'investigate' }
 const MOOD_CFG = { [MOOD.EXPLORE]: C.explore, [MOOD.STALK]: C.stalk, [MOOD.INVESTIGATE]: C.explore }
 const STATE = { HOLD: 'hold', REACH: 'reach', FREE: 'free', CARRY: 'carry' }
+const HOOK_FROM = 70
+const HOOK_OUT = 40
 //
 // A limb: SEGS pieces; a hold may be HOLD_REACH px from the shoulder when
 // taken and ANCHOR_SLACK of the limb's length before it is let go, never
@@ -111,27 +119,38 @@ const GROUND_STEP = 6
 // is within LAG_FULL of the lead of it; under MOVE_EPS px/s it stands.
 // Free to go but under STUCK_SHARE of its speed for STUCK s, it gives
 // that way up. It goes on only once turned within TURNED of the way it
-// faces. It never stays in one place: its head not STILL_R px from where
+// faces. A held limb shorter than its rest length bows (see limb.bow):
+// the bow's height over its chord of length c for a limb of length L is
+// sqrt(BOW_ARC * c * (L - c)); it bows to the limb's own side and up
+// (BOW_UP of up to 1 of side), and changes sides only once the other lies
+// BOW_FLIP clearer. It never stays in one place: its head not STILL_R px from where
 // it was for STILL_TIME s (not eating), it wanders off — some way picked
 // at random, keeping clear of what it was making for, deaf to tremors
 // for a while (tremor.lost s).
 //
 const START_SPOT = { x: 620, y: 470 }
+const ROOMY_NODES = 40
 const REST = 2
 const REST_RANGE = 4
 const AHEAD_FULL = 0.6
+const ROPED_WAY = 0.5
+const ROPED_PAST = 8
 const LAG_FULL = 0.5
 const MOVE_EPS = 2
 const STUCK = 3
 const STUCK_SHARE = 0.1
 const STILL_R = 30
+const BOW_ARC = 0.375
+const BOW_UP = 0.5
+const BOW_FLIP = 0.25
 const STILL_TIME = 9
 const GLANCE_TIME = 1.1
 const GLANCE_EVERY = 3.5
 const GLANCE_MIN_DX = 24
 const TURNED = 0.3
 //
-// Hands. Its fingers curl to CURL_GRIP on a hold, open to CURL_OPEN on a
+// Hands. Its fingers curl to CURL_HOLD on a hold (hooked on, its claws
+// well apart), to CURL_GRIP round its prey, open to CURL_OPEN on a
 // reach, hang at CURL_FREE (eased at CURL_RATE per s). A reach's curve
 // draws back RETRACT of the way to the shoulder and LIFT px off the
 // surface it leaves (HIGH_LIFT times higher where that is not clear,
@@ -163,6 +182,7 @@ const TURNED = 0.3
 //
 const CURL_RATE = 5
 const CURL_GRIP = 1
+const CURL_HOLD = 0.5
 const CURL_OPEN = -0.35
 const CURL_FREE = 0.25
 const RETRACT = 0.35
@@ -180,6 +200,29 @@ const HAND_ACCEL = 3000
 const FREE_SPEED = 400
 const WALK_RATE = 4
 const HANG_SHARE = 0.55
+//
+// No two limbs are alike (ARM_OWN, the legs in turn: front left, front
+// right, tail, hind left, hind right): each holds a free hand its own way
+// out (`reach`) and up (`rise`: shares of the common pose) and is of its
+// own thickness (`wide`) — so two hands raised side by side never lie one
+// on the other. A free hand is never still: it sways ARM_SWAY.x px to
+// and fro and .y px up and down at .hz (up and down .beat times as
+// often), each limb .apart rad on from the one before.
+//
+const ARM_OWN = [
+  { reach: 1, rise: 1, wide: 1 },
+  { reach: 0.72, rise: 1.28, wide: 0.9 },
+  { reach: 0.9, rise: 0.9, wide: 1.1 },
+  { reach: 1.12, rise: 0.8, wide: 1.06 },
+  { reach: 0.84, rise: 1.1, wide: 0.94 }
+]
+const ARM_SWAY = { x: 9, y: 6, hz: 0.22, beat: 1.37, apart: 1.9 }
+//
+// It is never quite still: its head drifts IDLE.x px to and fro and
+// IDLE.y px up and down about the place it keeps (at IDLE.hz and
+// IDLE.beat times that), slowly — its held limbs give with it.
+//
+const IDLE = { x: 2.2, y: 1.6, hz: 0.17, beat: 1.6 }
 const HANG_OUT = 0.6
 const FREE_R = 84
 const FREE_UP = 0.8
@@ -205,13 +248,32 @@ const LAND_OFF = 0.5
 // stretched past STRETCH of the limb and lags at all, or lies within
 // CRAMPED px of its shoulder, wherever (a limb crumpled up against the
 // head, its hand folded on it); one within TOO_NEAR px is let go at
-// once. A limb runs out from its root: it takes no hold whose straight
-// way from the root lies more than BEHIND_TAKE px behind the head (in
-// its ellipse), and steps on from one once BEHIND_MOST px of it do (the
-// head has come over the hold) — but stuck for LOOSE_AFTER s it takes
-// any hold it can: it never stands still for its looks.
+// once. A limb reaches out from its own side of the head: it takes no
+// hold whose straight way from its side's rim (anatomy.rim) lies more
+// than BEHIND_TAKE px behind the head (in its ellipse) — one under the
+// head or across it would not carry it on — and steps on from one once
+// BEHIND_MOST px of it do (the head has come over the hold); but stuck
+// for LOOSE_AFTER s it takes any hold it can, and the hand farthest
+// behind steps on however little it lags. The legs in turn — front left,
+// front right, tail, hind left, hind right: ROLE says which end of the
+// head a leg is rooted at (1 front, -1 hind, 0 the tail); which side of
+// the head each leg is on: LATERAL
+// (-1 its left, 1 its right, 0 the tail) — the legs on the side that is
+// turned to the eye are drawn over the head, the others under it — that
+// changes only as the head turns round, never with where a leg reaches:
+// a side's legs lie over the head while that side's picture, whole or
+// half turned, is the one that shows (the head turned more than
+// OVER_TURN of the way to it);
+// face on, every leg is under the head. Of the legs on one side of the
+// head the nearer its front a leg is rooted, the later it is drawn
+// (DRAW_ORDER: the tail, the hind legs, the front legs) — a front leg
+// lies over the hind leg beside it.
 //
 const LEAD_SHARES = [1, 0.6, 1.4, 0.2]
+const ROLE = [1, 1, 0, -1, -1]
+const LATERAL = [-1, 1, 0, -1, 1]
+const OVER_TURN = 0.2
+const DRAW_ORDER = [2, 3, 4, 0, 1]
 const BEHIND_TAKE = 20
 const BEHIND_MOST = 28
 const LOOSE_AFTER = 0.6
@@ -235,7 +297,8 @@ const PROBE_VARY = 0.6
 const GRAB_NEAR = 12
 const SNAP = 0.5
 //
-// The head's look: it bobs BOB_PX px at BOB_HZ; leans with the way only
+// The head's look: it bobs BOB_PX px at BOB_HZ (hardly: what moves it is
+// its weight on its limbs, see gait.weight); leans with the way only
 // while it moves (FACE_SPEED px/s or more, eased at MOVE_RATE per s), its
 // tilt a spring of TILT_W rad/s. Its mouth opens to a random share of
 // JAW_OPEN rad every MOUTH_GAP..+RANGE s, wide when it snatches a
@@ -244,7 +307,7 @@ const SNAP = 0.5
 // down toward the surface it creeps on (stalk.crouch px), eased at
 // CROUCH_RATE per s.
 //
-const BOB_PX = 2
+const BOB_PX = 0.6
 const BOB_HZ = 0.5
 const FACE_SPEED = 6
 const MOVE_RATE = 3
@@ -274,18 +337,23 @@ const MOUTH_WIDE_HOLD = 0.6
 // for where the prey will be by then, its claws going STRIKE_PAST px
 // past it; then the hand hangs free again, and the next strike comes
 // STRIKE_GAP s later at the soonest. Stalking, it strikes so at the
-// place it last felt its prey.
+// place it last felt its prey. With no free hand in reach, a holding one
+// lets go to strike (while enough others hold). Whatever touches it, it
+// turns its head to at once.
 // Tremor. Prey that shakes the rock as it runs (a runner) is felt from
 // tremor.reach px off the head while it moves tremor.speed px/s or
-// faster — standing still it gives nothing away: the nearest such one is
+// faster — standing still it gives nothing away; prey the level says
+// shakes the rock right now (`shake`: the hero's footfalls in a row, his
+// landings) is felt however it moves: the nearest such one is
 // noted as touched prey is, and it stalks to where that one last ran
 // (felt anew at every plan while it keeps running). Prey it has touched
 // counts for more: a stalk after a touch is not led away by a tremor.
 // The one it stalks by its tremor it keeps to while that one runs within
 // reach (it does not turn to and fro between two). Fed, it minds no
-// tremor for tremor.sated s after its meal (nor a runner that touches
-// it) — but it still knows where the running is: whatever it does
-// (short of eating), it turns its head to the side a tremor comes from
+// tremor at all for tremor.sated s after its meal (nor anything that
+// touches it). Else it always knows where the running is: whatever it
+// does (short of eating), it turns its head to the side a tremor comes
+// from
 // (one GLANCE_MIN_DX px or more to that side) for GLANCE_TIME s — going
 // on its way meanwhile, looking back over its shoulder if need be — then
 // faces its way again; the next such turn GLANCE_EVERY s later at the
@@ -326,6 +394,8 @@ const CHEW_SHUT = 0.08
 const CHEW_HZ = 1.2
 const CHEW_LOUD = 0.45
 const STILL_RATE = 4
+const MEAL_SLACK = 6
+const MEAL_MOST = EAT.carryMost + EAT.bites * (EAT.gape + EAT.bite + EAT.chew + EAT.pause) + MEAL_SLACK
 const CARRY_TURN = 7
 const APPROACH = [[1, 0], [Math.SQRT1_2, Math.SQRT1_2], [0, 1]]
 const KICK_FADE = 0.5
@@ -368,7 +438,7 @@ const SPOT = new Float64Array(7)
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
  * @param {number} cfg.seed - Seed of its moves
- * @param {{x: number, y: number}} [cfg.at] - Where it starts (the hold nearest that point; its usual start spot when left out)
+ * @param {{x: number, y: number}} [cfg.at] - Where it starts: the hold nearest that point in a part of the cave big enough to roam; its usual start spot in the hall when left out
  * @returns {Object} Climber instance
  */
 export function create(cfg) {
@@ -377,7 +447,7 @@ export function create(cfg) {
   const nav = Nav.get()
   const rng = createSeededRandom(cfg.seed)
   const at = cfg.at ?? START_SPOT
-  const start = Nav.nearestNode(nav, at.x, at.y, -1)
+  const start = Nav.nearestRoomyNode(nav, at.x, at.y, ROOMY_NODES)
   const inst = {
     k,
     rng,
@@ -393,7 +463,7 @@ export function create(cfg) {
     beingVy: new Float32Array(MAX_BEINGS),
     beingSeen: new Uint8Array(MAX_BEINGS),
     target: { x: 0, y: 0, at: -Infinity, touched: false, being: -1 },
-    meal: { arm: null, prey: null, t: 0, bites: 0, phase: PHASE.GAPE, left: 0, chews: 0, biting: false, done: false, kick: 0, way: 0, turned: false },
+    meal: { arm: null, prey: null, t: 0, caught: 0, bites: 0, phase: PHASE.GAPE, left: 0, chews: 0, biting: false, done: false, kick: 0, way: 0, turned: false },
     heldDraw: null,
     strikeAt: 0,
     still: 0,
@@ -420,6 +490,9 @@ export function create(cfg) {
     seg: 0,
     u: 0,
     speed: 0,
+    root: { x: 0, y: 0 },
+    sag: 0,
+    sagV: 0,
     restFor: REST,
     pauseFor: 0,
     pauseIn: between(rng, C.explore.pauseEvery),
@@ -444,7 +517,7 @@ export function create(cfg) {
     mouth: 0,
     mouthWant: 0,
     mouthIn: MOUTH_GAP,
-    arms: Array.from({ length: ANAT.shoulders.length }, (_, i) => createArm(i, rng)),
+    arms: Array.from({ length: ANAT.keep.length }, (_, i) => createArm(i, rng)),
     cand: [],
     ideal: { x: 0, y: 0 },
     aim: { x: 0, y: 0, ax: 0, ay: 1 },
@@ -466,7 +539,7 @@ export function create(cfg) {
  * @param {{left: number, top: number, right: number, bottom: number}} ctx.view - Visible world rect
  * @param {Array<{x: number, y: number}>} ctx.prey - Small prey its claws may snatch (the fireflies)
  * @param {Function} ctx.onEat - Called with a small prey it snatched
- * @param {Array<{x: number, y: number, r: number, live: boolean, prey: Object|null}>} ctx.beings - The living things about (their bodies' middles and radii; live: about right now; prey: what the level knows it by — its `ahead`: how far it reaches on from where it is gripped, px; `mouthful`: small enough to be pushed into the mouth; `tremor`: its running shakes the rock, felt from afar — null for what it cannot eat): what it may touch
+ * @param {Array<{x: number, y: number, r: number, live: boolean, prey: Object|null}>} ctx.beings - The living things about (their bodies' middles and radii; live: about right now; prey: what the level knows it by — its `ahead`: how far it reaches on from where it is gripped, px; `mouthful`: small enough to be pushed into the mouth; `tremor`: its running shakes the rock, felt from afar; `shake`: it shakes the rock right now, however it moves (the level sets it) — null for what it cannot eat): what it may touch
  * @param {(x: number, y: number) => void} [ctx.onGrip] - A hand has taken a hold there (to be heard)
  * @param {(prey: Object) => void} ctx.onSeize - A hand has caught this prey: it is the climber's now (gone from the world, drawn in the hand)
  * @param {(prey: Object, strength: number, x: number, y: number) => void} ctx.onJaws - Its jaws work on its prey there: 1 as they start to close for a bite (the bite takes eat.bite s), less for a chew
@@ -496,12 +569,17 @@ export function onUpdate(inst, ctx) {
 }
 
 /**
- * Draws the climber: its limbs with their buttons, its hands, its head,
- * the prey a hand holds and that hand over it (its fingers round the
- * prey). A mouthful (prey.mouthful: a runner) is drawn inside the mouth —
+ * Draws the climber: the limbs of its far side and its tail, its head
+ * over their roots, the limbs of its near side over the head (which legs
+ * are near changes as it turns its head round; face on, none is), its
+ * hair — the far flank's locks under the head, the near one's over the
+ * near limbs' roots —, the prey a hand holds
+ * and that hand over it (its fingers round the prey) — under the limb it
+ * is on when that is a near one, over everything when it is a far one.
+ * A mouthful (prey.mouthful: a runner) is drawn inside the mouth —
  * over the head, under the lower jaw: what the jaws took off it, being
  * chewed, and what the hand holds of it; other prey (the hero) in front
- * of the whole head.
+ * of the head.
  * @param {Object} inst - Climber instance
  * @param {(prey: Object, at: {x: number, y: number}, angle: number, bites: number, kick: number, chew: number, claws: Array<Array<number>>|null) => void} drawHeld - Draws the prey: at that world point, turned `angle` degrees (the hand's turn), after so many bites, kicking that hard (0 … 1); chew below 0: what is left of it in the hand, `claws` the fingers closed on it (a line each: its points' world x, y in turn); 0 … 1: the piece the last bite took, so far chewed
  */
@@ -509,13 +587,48 @@ export function onDraw(inst, drawHeld) {
   if (!inst.visible) return
   const meal = inst.meal
   inst.heldDraw = drawHeld
-  for (let i = 0; i < inst.arms.length; i++) Look.drawArm(inst, inst.arms[i])
-  for (let i = 0; i < inst.arms.length; i++) Look.drawButtons(inst, inst.arms[i])
-  for (let i = 0; i < inst.arms.length; i++) inst.arms[i] === meal.arm || Look.drawHand(inst, inst.arms[i])
+  for (let i = 0; i < inst.arms.length; i++) layOver(inst, inst.arms[i])
+  drawLimbs(inst, false)
+  Look.drawHair(inst, false)
   Look.drawHead(inst, meal.arm && meal.prey.mouthful ? drawMeal : null)
-  if (!meal.arm) return
-  meal.prey.mouthful || drawMeal(inst)
-  Look.drawHand(inst, meal.arm)
+  meal.arm?.over && drawMealHand(inst)
+  drawLimbs(inst, true)
+  Look.drawHair(inst, true)
+  meal.arm && !meal.arm.over && drawMealHand(inst)
+}
+
+/**
+ * Draws what of the climber lies behind the soil: of every hand that
+ * holds on — or is coming in to its hold, HOOK_FROM px from it or nearer,
+ * or has only just let go, HOOK_OUT px off it or nearer: the finger
+ * slides in behind the edge as the hand closes on it and out again as
+ * it leaves, it does not vanish as the hand takes hold — the finger
+ * hooked in behind the edge (the other two are drawn with the hand,
+ * before the soil).
+ * @param {Object} inst - Climber instance
+ */
+export function onDrawBehind(inst) {
+  if (!inst.visible) return
+  for (let i = 0; i < inst.arms.length; i++) hooksBehind(inst.arms[i]) && Look.drawHand(inst, inst.arms[i], Look.HAND.BACK)
+}
+
+/**
+ * A spot the climber holds on to right now: the hold of one of its
+ * holding hands, picked at random (what a bold runner may run up to).
+ * @param {Object} inst - Climber instance
+ * @param {{x: number, y: number}} out - Written: the hold's place
+ * @returns {{x: number, y: number}|null} out (null: no hand holds)
+ */
+export function someHold(inst, out) {
+  const from = Math.floor(Math.random() * inst.arms.length)
+  for (let n = 0; n < inst.arms.length; n++) {
+    const arm = inst.arms[(from + n) % inst.arms.length]
+    if (arm.state !== STATE.HOLD) continue
+    out.x = arm.hold.x
+    out.y = arm.hold.y
+    return out
+  }
+  return null
 }
 
 /**
@@ -543,6 +656,52 @@ export function nearestTo(inst, to, out) {
   return out
 }
 //
+// The hand that holds its meal, over the prey (a mouthful is drawn in the
+// mouth, with the head). A leg of the side turned to the eye feeds it
+// from this side of its face: its hand is drawn before that side's
+// limbs, so the limb it is on covers it; a far leg's hand comes to the
+// mouth from behind the head and is drawn last, in full view.
+//
+function drawMealHand(inst) {
+  inst.meal.prey.mouthful || drawMeal(inst)
+  Look.drawHand(inst, inst.meal.arm)
+}
+//
+// Whether a limb is drawn over the head this frame: one rooted on the
+// side of the head turned to the eye — its left legs when it faces left,
+// its right ones when it faces right; none when it is face on (its face
+// is before them all then; the tail is always behind). Only the head's
+// turning changes it.
+//
+function layOver(inst, arm) {
+  arm.over = arm.lateral * inst.pose.face > OVER_TURN
+}
+//
+// Its limbs on one side of the head — the far side's and the tail (under
+// the head), or the near side's (`over` it), in DRAW_ORDER: each whole,
+// with its buttons and its hand (the meal's hand is drawn last of all,
+// over its prey).
+//
+function drawLimbs(inst, over) {
+  for (let n = 0; n < DRAW_ORDER.length; n++) {
+    const arm = inst.arms[DRAW_ORDER[n]]
+    if (arm.over !== over) continue
+    Look.drawArm(inst, arm)
+    Look.drawButtons(inst, arm)
+    arm === inst.meal.arm || Look.drawHand(inst, arm, hooksBehind(arm) ? Look.HAND.FRONT : Look.HAND.ALL)
+  }
+}
+//
+// Whether a hand's back finger is behind the soil now: holding on,
+// reaching for a hold and nearly there, or only just off the hold it had
+// (it slides out from behind the edge as it slid in).
+//
+function hooksBehind(arm) {
+  if (arm.state === STATE.HOLD) return true
+  if (arm.heldAt > 0 && vecLen(arm.hold.x - arm.wx, arm.hold.y - arm.wy) < HOOK_OUT) return true
+  return arm.state === STATE.REACH && !arm.strike && vecLen(arm.to.x - arm.wx, arm.to.y - arm.wy) < HOOK_FROM
+}
+//
 // A limb: its state and the time in it, when it took its hold; the side
 // of the head it is rooted on (-1 left, 1 right, the tail 0) and its own
 // place there (keep: px to that side of the head); its
@@ -563,7 +722,11 @@ function createArm(i, rng) {
     stateT: 0,
     heldAt: 0,
     keep: ANAT.keep[i],
-    side: Math.sign(ANAT.keep[i]),
+    own: ARM_OWN[i],
+    side: ROLE[i],
+    role: ROLE[i],
+    lateral: LATERAL[i],
+    over: false,
     sx: 0,
     sy: 0,
     wx: 0,
@@ -587,6 +750,7 @@ function createArm(i, rng) {
     strike: false,
     seg: REACH_MAX / SEGS,
     swell: 1,
+    bowSide: 1,
     p: { wx: 0, wy: 0, ax: 0, ay: 1 },
     d: { wx: 0, wy: 0, ax: 0, ay: 1 },
     hold: newHold(),
@@ -732,12 +896,23 @@ function wanderOff(inst) {
 function updateFacing(inst, dt) {
   const f = inst.frame
   inst.faceSide = f.dx > TURN.faceDx ? 1 : f.dx < -TURN.faceDx ? -1 : inst.faceSide
-  if (inst.meal.arm) inst.faceFor = 0
+  for (let i = 0; i < inst.arms.length; i++) sideArm(inst, inst.arms[i])
+  if (inst.meal.arm) inst.faceFor = inst.glanceFor = 0
   else if (inst.glanceFor > 0) glance(inst, dt)
   else if (inst.restFor > 0 || inst.pauseFor > 0) lookAbout(inst, dt)
   else leadFace(inst, dt)
   const step = 2 * dt / TURN.turnTime
   inst.face += Math.max(-step, Math.min(step, inst.faceWant - inst.face))
+}
+//
+// Which side of the head a leg belongs to as it goes now (-1 left, 1
+// right, 0 the tail), and its place for its holds on that side (px from
+// the head along a level way): its front legs' ahead, its hind legs'
+// behind — by the side its way runs to, not by a glance of its head.
+//
+function sideArm(inst, arm) {
+  arm.side = arm.role * inst.faceSide
+  arm.keep = ANAT.keep[arm.i] * inst.faceSide
 }
 function glance(inst, dt) {
   inst.glanceFor -= dt
@@ -759,9 +934,11 @@ function lookAbout(inst, dt) {
 }
 //
 // Its place on the way: resting, it waits (then wants a new way); roaming
-// it pauses now and then; else it goes on at the mood's speed times its
-// support (see supportShare), eased — so it slows down and starts again
-// smoothly, never at a jump. Free to go but not going for STUCK s, it
+// it pauses now and then; else its limbs move it (see gait): while a hand
+// reaches for a hold it stands braced on the others; once the hand has
+// grabbed it is pulled on, at gait.pull times the mood's speed times its
+// support (see supportShare) — up to its foremost hold, where it slows
+// again. Free to go, no hand reaching, but not going for STUCK s, it
 // gives the way up. (It goes on while it only glances aside at a tremor.)
 //
 function updateTravel(inst, dt) {
@@ -774,19 +951,40 @@ function updateTravel(inst, dt) {
   const turned = inst.glanceFor > 0 || (inst.faceSide === inst.faceWant && Math.abs(inst.faceWant - inst.face) < TURNED)
   const free = inst.restFor <= 0 && inst.pauseFor <= 0 && turned && !inst.meal.arm
   const share = free ? supportShare(inst, m) : 0
-  inst.stuckFor = free && share < STUCK_SHARE ? inst.stuckFor + dt : 0
+  const braced = countState(inst, STATE.REACH) > 0
+  const want = braced ? 0 : m.speed * GAIT.pull * share
+  inst.stuckFor = free && !braced && share < STUCK_SHARE ? inst.stuckFor + dt : 0
   inst.stuckFor > STUCK && giveUp(inst)
-  inst.speed += (m.speed * share - inst.speed) * Math.min(1, m.accel * dt)
+  inst.speed += (want - inst.speed) * Math.min(1, (want > inst.speed ? GAIT.pullAccel : GAIT.brake) * dt)
+  swayWeight(inst, m, dt)
   inst.speed > MOVE_EPS && advance(inst, inst.speed * dt)
   placeFrame(inst)
   inst.walkShare += ((inst.frame.walk ? 1 : 0) - inst.walkShare) * Math.min(1, WALK_RATE * dt)
 }
 //
+// Its weight on its limbs: the body sags by how many holds it is short
+// of (the mood's count and one more: the hold just taken bears it up),
+// swinging there on a spring — so it dips as a hand lets go and is borne
+// up as one grabs.
+//
+function swayWeight(inst, m, dt) {
+  const w = GAIT.weight
+  const want = Math.min(w.most, w.perHold * Math.max(0, m.holds + 1 - inst.anchored))
+  inst.sagV += ((want - inst.sag) * w.spring - inst.sagV * w.damp) * dt
+  inst.sag += inst.sagV * dt
+}
+//
 // How freely it may go on (0 … 1): by how far ahead of the head, the way
 // it goes, its foremost hold lies (walking, none ahead: it stays where
 // its hands are — it never walks out past them, over water or off an
-// edge) — or, hanging, by how much reach its two nearest holds have left
-// (it lets itself down on its limbs) — and by how near the head has kept
+// edge; hanging along a level way the same: its limbs are ropes, its
+// head and body a weight on them, and a weight hangs under and between
+// what holds it — never out past its foremost hold by more than
+// ROPED_PAST px, all its limbs strung out behind it: it must take a hold
+// ahead before it swings on) — or, climbing up or down (a way steeper
+// than ROPED_WAY: its share along the level), by how much reach its two
+// nearest holds have left (it lets itself down on its limbs) — and by
+// how near the head has kept
 // to where it makes for: its place on the way, at the height it stands
 // at there (walking over a rise the head is held up off the way's line —
 // that is not lagging behind).
@@ -805,7 +1003,8 @@ function supportShare(inst, m) {
     next = Math.min(next, Math.max(near, span))
     near = Math.min(near, span)
   }
-  const spare = f.walk ? ahead : Math.max(ahead, REACH_MAX * STRETCH - next)
+  const roped = !f.walk && Math.abs(f.dx) >= ROPED_WAY
+  const spare = f.walk ? ahead : roped ? ahead + ROPED_PAST : Math.max(ahead, REACH_MAX * STRETCH - next)
   const lag = 1 - vecLen(inst.carrot.x - b.x, (inst.standAt ?? inst.carrot.y) - b.y) / m.lead
   return Math.max(0, Math.min(1, spare / (m.lead * AHEAD_FULL), lag / LAG_FULL))
 }
@@ -950,9 +1149,10 @@ function moveBody(inst, dt) {
   const v = inst.vel
   const w = MOOD_CFG[inst.mood].follow
   const e = Math.exp(-w * dt)
-  inst.standAt = standY(inst)
-  const dx = b.x - inst.carrot.x
-  const dy = b.y - inst.standAt
+  const idle = inst.time * IDLE.hz * Math.PI * 2
+  inst.standAt = standY(inst) + inst.sag
+  const dx = b.x - inst.carrot.x - Math.sin(idle) * IDLE.x
+  const dy = b.y - inst.standAt - Math.sin(idle * IDLE.beat) * IDLE.y
   const kx = v.x + w * dx
   const ky = v.y + w * dy
   b.x += (dx + kx * dt) * e - dx
@@ -1054,8 +1254,16 @@ function moveArm(inst, arm, dt) {
   arm.vx = (arm.wx - px) / dt * k
   arm.vy = (arm.wy - py) / dt * k
   arm.state === STATE.FREE || arm.drag ? pointHand(arm, dt) : null
-  const curl = arm.state === STATE.HOLD || arm.state === STATE.CARRY || arm.snap > 0 ? CURL_GRIP : arm.state === STATE.REACH ? CURL_OPEN : CURL_FREE
-  arm.curl += (curl - arm.curl) * Math.min(1, CURL_RATE * dt)
+  arm.curl += (curlOf(arm) - arm.curl) * Math.min(1, CURL_RATE * dt)
+}
+//
+// How far a hand's fingers are to curl: shut on its prey (or snapping at
+// it), hooked on a hold, open in a reach, loose otherwise.
+//
+function curlOf(arm) {
+  if (arm.state === STATE.CARRY || arm.snap > 0) return CURL_GRIP
+  if (arm.state === STATE.HOLD) return CURL_HOLD
+  return arm.state === STATE.REACH ? CURL_OPEN : CURL_FREE
 }
 //
 // Whether a free limb (or one carrying prey) is caught behind something:
@@ -1081,16 +1289,30 @@ function markDrag(arm, dt) {
   arm.drag = arm.drag && (arm.dragFor < DRAG_HOLD || !isWayClear(arm.sx, arm.sy, arm.wx, arm.wy, LIMB.radius))
 }
 //
-// Where its shoulder is: its root on the head, tilted with it (the roots
-// lie alike either side, so they stay where they are as the head turns
-// round: the pair on the side it faces is its front one).
+// Where its shoulder is: its root on the head (see rootOf), tilted with
+// it.
 //
 function shoulderOf(inst, arm) {
-  const at = ANAT.shoulders[arm.i]
+  const at = rootOf(arm, inst.face, inst.root)
   const c = Math.cos(inst.tilt)
   const s = Math.sin(inst.tilt)
-  arm.sx = inst.body.x + at[0] * c - at[1] * s
-  arm.sy = inst.body.y + at[0] * s + at[1] * c
+  arm.sx = inst.body.x + at.x * c - at.y * s
+  arm.sy = inst.body.y + at.x * s + at.y * c
+}
+//
+// A leg's root on the upright head (px from its middle, written to
+// `out`), the head facing `face` (-1 … 1; 0: face on): its own place on
+// the head — a front leg's, a hind leg's, the tail's (anatomy.roots: so
+// far behind the head's middle the way it faces, so far below it), a
+// left or a right leg `wide` px off the head's middle line — turned with
+// the head as a thing fixed to it is: side on, a pair's two legs lie one
+// behind the other; face on, they show either side of the face.
+//
+function rootOf(arm, face, out) {
+  const at = arm.role > 0 ? ANAT.roots.front : arm.role < 0 ? ANAT.roots.hind : ANAT.roots.tail
+  out.x = -at[0] * face - arm.lateral * ANAT.roots.wide * Math.sqrt(Math.max(0, 1 - face * face))
+  out.y = at[1]
+  return out
 }
 //
 // A holding hand: its claws stay on their spot; the hand turns about them
@@ -1157,15 +1379,15 @@ function swing(inst, arm, dt) {
   if (arm.strike || vecLen(to.x - arm.sx, to.y - arm.sy) > REACH_MAX * ANCHOR_SLACK) return release(arm)
   anchorAt(inst, arm, to)
   inst.lastLand = inst.time
+  inst.sagV += GAIT.weight.dip
   inst.ctx?.onGrip?.(to.x, to.y)
-  trimHolds(inst, arm)
 }
 //
-// More hands holding than the mood keeps (a feeling hand took a hold):
-// the one farthest behind the way it goes lets go — never `keep`, the one
-// that just landed.
+// More hands holding than the mood keeps (a hand has grabbed ahead and
+// the body has been pulled up to it; or a feeling hand took a hold): the
+// one farthest behind the way it goes lets go.
 //
-function trimHolds(inst, keep) {
+function trimHolds(inst) {
   if (countState(inst, STATE.HOLD) <= MOOD_CFG[inst.mood].holds) return
   const f = inst.frame
   let pick = null
@@ -1173,7 +1395,7 @@ function trimHolds(inst, keep) {
   for (let i = 0; i < inst.arms.length; i++) {
     const arm = inst.arms[i]
     const lag = -((arm.hold.gx - inst.body.x) * f.dx + (arm.hold.gy - inst.body.y) * f.dy)
-    if (arm === keep || arm.state !== STATE.HOLD || lag <= worst) continue
+    if (arm.state !== STATE.HOLD || lag <= worst) continue
     worst = lag
     pick = arm
   }
@@ -1234,8 +1456,9 @@ function followSpot(arm, spot, px, py, dt) {
 //
 function hangPose(inst, arm, out) {
   const w = inst.walkShare * Math.abs(arm.side)
-  out.x = arm.sx + lerp((arm.sx - inst.body.x) * HANG_OUT, arm.side * FREE_R, w)
-  out.y = arm.sy + lerp(REACH_MAX * HANG_SHARE, -FREE_UP * FREE_R, w)
+  const sway = inst.time * ARM_SWAY.hz * Math.PI * 2 + arm.i * ARM_SWAY.apart
+  out.x = arm.sx + lerp((arm.sx - inst.body.x) * HANG_OUT, arm.side * FREE_R * arm.own.reach, w) + Math.sin(sway) * ARM_SWAY.x
+  out.y = arm.sy + lerp(REACH_MAX * HANG_SHARE * arm.own.reach, -FREE_UP * FREE_R * arm.own.rise, w) + Math.cos(sway * ARM_SWAY.beat) * ARM_SWAY.y
 }
 //
 // A feeling hand's place along its arc: out from near to far and back,
@@ -1321,11 +1544,12 @@ function pointHand(arm, dt) {
 }
 //
 // The limb's chain, one step. Its length eases to what it needs: the way
-// from shoulder to wrist (a holding limb, taut), a little more (a free
-// one: it curves), a little less than it lies at (one caught: it is
+// from shoulder to wrist (a holding limb drawn out; one bent, the length
+// of its bow), a little more (a free one: it curves), a little less than it lies at (one caught: it is
 // drawn in) — never shorter than that way itself, but for one caught.
-// Holding, its points settle onto the straight line from the hold to the
-// head; free, each follows the next one toward the hand, drooping a
+// Holding, its points settle onto its line from the hold to the head —
+// straight under a far hold, bowed under a near one (see settleHeld);
+// free, each follows the next one toward the hand, drooping a
 // little; caught, each is drawn after the one before from the shoulder
 // on. Its end gives to the hand, never the hand to it: a moving hand's
 // last piece lies straight along the hand (stiffEnd), a holding or
@@ -1337,7 +1561,8 @@ function flex(arm, dt) {
   const { x, y } = arm
   const span = vecLen(arm.wx - arm.sx, arm.wy - arm.sy)
   const held = arm.state === STATE.HOLD
-  const want = arm.drag ? lengthOf(arm) * DRAG_TIGHT : span * (held ? 1 : LIMB.slack)
+  const bowed = held ? bowedLength(arm, span) : span
+  const want = arm.drag ? lengthOf(arm) * DRAG_TIGHT : held ? bowed : span * LIMB.slack
   const full = Math.max(REACH_MAX * LIMB.minLength, Math.min(REACH_MAX, want))
   arm.seg += (full / SEGS - arm.seg) * Math.min(1, LIMB.lengthRate * dt)
   arm.drag || (arm.seg = Math.max(arm.seg, Math.min(REACH_MAX, span) / SEGS))
@@ -1347,7 +1572,7 @@ function flex(arm, dt) {
     x[SEGS] = arm.wx
     y[SEGS] = arm.wy
   }
-  if (held) straighten(arm, Math.min(1, LIMB.tautRate * dt))
+  if (held) settleHeld(arm, span, bowed, Math.min(1, LIMB.tautRate * dt))
   else if (arm.drag) followEnd(arm, 0, 1)
   else followHand(arm, LIMB.droop * dt)
   if (held || arm.drag) bendEnd(arm, x, y)
@@ -1359,11 +1584,38 @@ function lengthOf(arm) {
   for (let i = 0; i < SEGS; i++) sum += vecLen(arm.x[i + 1] - arm.x[i], arm.y[i + 1] - arm.y[i])
   return sum
 }
-function straighten(arm, e) {
+//
+// How long a holding limb is, its hold `span` px from its shoulder: that
+// far, drawn out straight, when the hold lies past its rest length; else
+// its spare length is partly taken up in a bend (limb.bow of it, less
+// the more the hold lies overhead and it hangs by it: limb.bearing) and
+// the rest drawn in.
+//
+function bowedLength(arm, span) {
+  const spare = REACH_MAX * LIMB.girth.rest - span
+  if (spare <= 0) return span
+  const overhead = Math.max(0, (arm.sy - arm.wy) / (span || 1))
+  return span + spare * LIMB.bow * (1 - LIMB.bearing * overhead)
+}
+//
+// A holding limb's points settle onto its line: straight from shoulder
+// to hold, or — longer than that way (see bowedLength) — bowed over it,
+// to the limb's own side and up like a knee (the tail's, behind it); the
+// bow changes sides only once the other side lies clearly better.
+//
+function settleHeld(arm, span, length, e) {
   const { x, y } = arm
+  const c = span || 1
+  const nx = -(arm.wy - arm.sy) / c
+  const ny = (arm.wx - arm.sx) / c
+  const out = nx * arm.side - ny * BOW_UP
+  out * arm.bowSide < -BOW_FLIP && (arm.bowSide = -arm.bowSide)
+  const h = Math.sqrt(BOW_ARC * c * Math.max(0, length - c)) * arm.bowSide
   for (let i = 1; i < SEGS; i++) {
-    x[i] += (arm.sx + (arm.wx - arm.sx) * i / SEGS - x[i]) * e
-    y[i] += (arm.sy + (arm.wy - arm.sy) * i / SEGS - y[i]) * e
+    const u = i / SEGS
+    const bow = Math.sin(u * Math.PI) * h
+    x[i] += (arm.sx + (arm.wx - arm.sx) * u + nx * bow - x[i]) * e
+    y[i] += (arm.sy + (arm.wy - arm.sy) * u + ny * bow - y[i]) * e
   }
 }
 //
@@ -1575,7 +1827,9 @@ function openWide(inst) {
 }
 //
 // The plan, planHz times a second: a new way when one is due; no hold
-// kept that is cut off or out of reach; a step when one is due; the free
+// kept that is cut off or out of reach; once the body has been pulled up
+// (it is settled: see gait) the hold left farthest behind let go and a
+// step when one is due; the free
 // limbs feeling about, or — stalking — one of them striking at its prey's
 // place (neither with prey in a hand); the water, the holds and the
 // fireflies a free hand's claws touch. Before all that, what it feels
@@ -1586,8 +1840,10 @@ function planTick(inst, ctx) {
   inst.wantWay && planWay(inst)
   const m = MOOD_CFG[inst.mood]
   dropLostHolds(inst)
-  inst.reaching < m.reaches && inst.time - inst.lastLand >= m.stepGap && stepOn(inst, m)
-  inst.meal.arm || (inst.mood === MOOD.STALK ? strikeAt(inst, inst.target.x, inst.target.y) : maybeProbe(inst))
+  const settled = inst.speed <= m.speed * GAIT.settled
+  settled && inst.reaching === 0 && trimHolds(inst)
+  settled && inst.reaching < m.reaches && inst.time - inst.lastLand >= m.stepGap && stepOn(inst, m)
+  inst.meal.arm || (inst.mood === MOOD.STALK ? strikeAt(inst, inst.target.x, inst.target.y, false) : maybeProbe(inst))
   for (let i = 0; i < inst.arms.length; i++) feel(inst, inst.arms[i], ctx)
 }
 //
@@ -1613,7 +1869,8 @@ function dropLostHolds(inst) {
 // A step: with fewer hands holding than the mood keeps, a free hand
 // reaches for a hold; else the holding hand farthest behind its place
 // (see laggingArm) is due — its pair's other hand reaches on while that
-// one hangs free (the due hand then lets go: the pair takes turns), else
+// one hangs free (the due hand holds on meanwhile and lets go only after
+// the body has been pulled up to the new hold: see trimHolds), else
 // it reaches on from its hold itself — to a hold on along the way from
 // the limb's own place, or round one of the way's next nodes. A hand
 // that finds no hold tries again after RETRY s. Kept from going on (for
@@ -1625,13 +1882,7 @@ function stepOn(inst, m) {
   const due = inst.anchored < m.holds ? null : laggingArm(inst, m, inst.stuckFor >= LOOSE_AFTER)
   const arm = due ? freeArm(inst, due.side) ?? due : inst.anchored < m.holds ? freeArm(inst, null) : null
   if (!arm) return
-  if (!reachOn(inst, arm, m)) {
-    arm.retryAt = inst.time + RETRY
-    return
-  }
-  if (!due || arm === due) return
-  release(due)
-  inst.anchored--
+  reachOn(inst, arm, m) || (arm.retryAt = inst.time + RETRY)
 }
 //
 // Starts a hand's reach for a hold on along the way from its limb's own
@@ -1677,9 +1928,9 @@ function busyOf(inst, side) {
 //
 // The holding hand due to step on: the one farthest behind its own
 // place along the way, if it lags a stride (or lags at all, stretched;
-// or is crumpled up against its shoulder, ahead or behind; or its limb
-// has come to lie behind the head), has held minHold s and enough
-// others hold; `loose`: the one farthest behind, whatever its lag.
+// or is crumpled up against its shoulder, ahead or behind; or its line
+// from its side's rim has come to lie behind the head), has held
+// minHold s and enough others hold; `loose`: the one farthest behind, whatever its lag.
 //
 function laggingArm(inst, m, loose) {
   if (inst.anchored - 1 < GRIP.minSupport) return null
@@ -1755,8 +2006,9 @@ function edgeAhead(inst, lead, out) {
 }
 //
 // Whether a hand can take a hold: within reach and not too near, not
-// another hand's (within grip.gap px), its limb's way there not behind
-// the head (unless it is stuck), something solid under the claws, its
+// another hand's (within grip.gap px), its line there from its side's rim
+// not behind the head (unless it is stuck), something solid under the
+// claws, its
 // wrist clear of anything hard and a straight clear way to it from the
 // shoulder.
 //
@@ -1769,21 +2021,23 @@ function canHold(inst, arm, g) {
   return isWristClear(inst.aim.x, inst.aim.y) && isWayClear(arm.sx, arm.sy, inst.aim.x, inst.aim.y, LIMB.radius)
 }
 //
-// How much of a limb's straight way from its root to a point lies behind
-// the head (px): the stretch of it inside the head's ellipse — little
-// where the limb runs out from its root, long where it would run across
-// under the head.
+// How much of a limb's straight way to a point lies behind the head
+// (px), taken from its side's rim (anatomy.rim — ahead for a front leg
+// the way it goes, behind for a hind one — tilted with the head):
+// the stretch of it inside the head's ellipse — little where the limb
+// runs out to its own side, long where it would run across under the
+// head.
 //
 function runBehind(inst, arm, x, y) {
+  const rim = ANAT.rim[arm.i]
+  const ax = rim[0] * inst.faceSide
   const c = Math.cos(inst.tilt)
   const s = Math.sin(inst.tilt)
-  const wx = x - arm.sx
-  const wy = y - arm.sy
+  const wx = x - inst.body.x - (ax * c - rim[1] * s)
+  const wy = y - inst.body.y - (ax * s + rim[1] * c)
   const d = vecLen(wx, wy) || 1
-  const rx = arm.sx - inst.body.x
-  const ry = arm.sy - inst.body.y
-  const px = (rx * c + ry * s) / HEAD.rx
-  const py = (ry * c - rx * s) / HEAD.ry
+  const px = ax / HEAD.rx
+  const py = rim[1] / HEAD.ry
   const ex = (wx * c + wy * s) / d / HEAD.rx
   const ey = (wy * c - wx * s) / d / HEAD.ry
   const a = ex * ex + ey * ey
@@ -2035,7 +2289,7 @@ function pose(inst, alpha, dt) {
     d.wy = arm.ny[SEGS]
     d.ax = lerp(arm.p.ax, arm.ax, alpha)
     d.ay = lerp(arm.p.ay, arm.ay, alpha)
-    arm.swell = Math.max(LIMB.girth.thin, Math.min(LIMB.girth.thick, Math.sqrt(REACH_MAX * LIMB.girth.rest / (arm.seg * SEGS))))
+    arm.swell = Math.max(LIMB.girth.thin, Math.min(LIMB.girth.thick, (REACH_MAX * LIMB.girth.rest / (arm.seg * SEGS)) ** LIMB.girth.pow))
     smoothDrawn(arm, dt)
     bendEnd(d, arm.nx, arm.ny)
     Look.layArm(arm)
@@ -2122,24 +2376,25 @@ function trackBeings(inst, dt) {
 }
 //
 // What it touches, every step — nothing while it eats: it minds only its
-// meal then; and, fed (tremor.sated s after a meal), no prey small enough
-// for a mouthful (a runner): that may run over it unharmed. Prey a hand
+// meal then; and nothing while it is fed (tremor.sated s after a meal):
+// a runner may run over it, the hero walk into it, unharmed. Prey a hand
 // is on is caught, by a hand that may let go of what it holds (enough
 // others holding); else, as prey a limb or the head is on, it is felt —
 // and struck at with a free hand.
 //
 function senseTouch(inst) {
   const beings = inst.beings
-  if (!beings || inst.meal.arm) return
+  if (!beings || inst.meal.arm || inst.time < inst.fedUntil) return
   const count = Math.min(beings.length, MAX_BEINGS)
   for (let j = 0; j < count; j++) {
     const b = beings[j]
-    if (!b.live || !b.prey || (b.prey.mouthful && inst.time < inst.fedUntil)) continue
+    if (!b.live || !b.prey) continue
     const arm = handOn(inst, b)
     if (arm && (arm.state !== STATE.HOLD || inst.anchored - 1 >= GRIP.minSupport)) return seize(inst, arm, b)
     if (!arm && !limbOn(inst, b) && !headOn(inst, b)) continue
     notice(inst, b)
-    strikeAt(inst, b.x + inst.beingVx[j] * STRIKE_TIME, b.y + inst.beingVy[j] * STRIKE_TIME)
+    turnToward(inst, b, true)
+    strikeAt(inst, b.x + inst.beingVx[j] * STRIKE_TIME, b.y + inst.beingVy[j] * STRIKE_TIME, true)
   }
 }
 //
@@ -2175,16 +2430,15 @@ function headOn(inst, b) {
   return vecLen(b.x - inst.body.x, b.y - inst.body.y) <= HEAD.rx + b.r
 }
 //
-// What it feels running near, at every plan — nothing while it eats: of
-// the prey whose running shakes the rock, the one it stalks already —
-// else the nearest one — within tremor.reach px of its head that moves
-// tremor.speed px/s or faster. It turns its head that way; and, unless
-// it is deaf to tremors (fed, or having just lost one) or stalks prey it
+// What it feels running near, at every plan — nothing while it eats or
+// is fed: of the prey that shakes the rock, the one it stalks already —
+// else the nearest one — within tremor.reach px of its head. It turns its
+// head that way; and, unless it has just lost a tremor or stalks prey it
 // has touched, that one is noted and it stalks there.
 //
 function senseTremor(inst) {
   const beings = inst.beings
-  if (!beings || inst.meal.arm) return
+  if (!beings || inst.meal.arm || inst.time < inst.fedUntil) return
   const count = Math.min(beings.length, MAX_BEINGS)
   const kept = inst.mood === MOOD.STALK ? inst.target.being : -1
   let felt = -1
@@ -2197,7 +2451,7 @@ function senseTremor(inst) {
     felt = j
   }
   if (felt < 0) return
-  turnToward(inst, beings[felt])
+  turnToward(inst, beings[felt], false)
   if (inst.time < inst.deafUntil || (inst.mood === MOOD.STALK && inst.target.touched)) return
   notice(inst, beings[felt], false)
   inst.target.being = felt
@@ -2205,22 +2459,24 @@ function senseTremor(inst) {
 //
 // Its head turns to the side something runs on (GLANCE_MIN_DX px or more
 // to that side of it), for GLANCE_TIME s — when such a turn is due
-// (GLANCE_EVERY s after the last).
+// (GLANCE_EVERY s after the last), or at once (`now`: it was touched).
 //
-function turnToward(inst, b) {
+function turnToward(inst, b, now) {
   const dx = b.x - inst.body.x
-  if (inst.time < inst.glanceIn || Math.abs(dx) < GLANCE_MIN_DX) return
+  if ((!now && inst.time < inst.glanceIn) || Math.abs(dx) < GLANCE_MIN_DX) return
   inst.glanceSide = dx < 0 ? -1 : 1
   inst.glanceFor = GLANCE_TIME
   inst.glanceIn = inst.time + GLANCE_EVERY
 }
 //
 // How far off (px from its head) a living thing's tremor comes from —
-// Infinity for one that gives none: not about, not one whose running
-// shakes the rock right now, or moving under tremor.speed px/s.
+// Infinity for one that gives none: not about, and neither told to shake
+// the rock right now (`shake`) nor one whose running shakes it (`tremor`)
+// moving tremor.speed px/s or faster.
 //
 function tremorOf(inst, b, j) {
-  if (!b.live || !b.prey?.tremor || vecLen(inst.beingVx[j], inst.beingVy[j]) < SENSE.tremor.speed) return Infinity
+  if (!b.live || !b.prey) return Infinity
+  if (!b.prey.shake && !(b.prey.tremor && vecLen(inst.beingVx[j], inst.beingVy[j]) >= SENSE.tremor.speed)) return Infinity
   return vecLen(b.x - inst.body.x, b.y - inst.body.y)
 }
 //
@@ -2252,6 +2508,7 @@ function seize(inst, arm, b) {
   meal.arm = arm
   meal.prey = b.prey
   meal.t = 0
+  meal.caught = 0
   meal.bites = 0
   meal.phase = PHASE.GAPE
   meal.left = EAT.gape
@@ -2266,21 +2523,33 @@ function seize(inst, arm, b) {
 //
 // A strike at a point with a hand hanging free — the one whose shoulder
 // is nearest it, within STRIKE_REACH of a limb, a straight way there
-// clear; none within STRIKE_GAP s of the last one.
+// clear — or (`letGo`: at prey that touches it right now), no free hand
+// so placed, with a holding one: it lets go, only while enough others
+// hold on; none within STRIKE_GAP s of the last one.
 //
-function strikeAt(inst, x, y) {
+function strikeAt(inst, x, y, letGo) {
   if (inst.time < inst.strikeAt) return
+  const pick = strikeHand(inst, x, y, STATE.FREE) ?? (letGo && inst.anchored - 1 >= GRIP.minSupport ? strikeHand(inst, x, y, STATE.HOLD) : null)
+  if (!pick || !startStrike(inst, pick, x, y)) return
+  inst.anchored = countState(inst, STATE.HOLD)
+  inst.strikeAt = inst.time + STRIKE_GAP
+}
+//
+// The hand in a given state that can strike at a point: the one whose
+// shoulder is nearest it, within STRIKE_REACH of a limb, a straight way
+// there clear (null: none).
+//
+function strikeHand(inst, x, y, state) {
   let pick = null
   let best = REACH_MAX * STRIKE_REACH
   for (let i = 0; i < inst.arms.length; i++) {
     const arm = inst.arms[i]
     const d = vecLen(x - arm.sx, y - arm.sy)
-    if (arm.state !== STATE.FREE || arm.drag || d >= best || !isWayClear(arm.sx, arm.sy, x, y, 0)) continue
+    if (arm.state !== state || arm.drag || d >= best || !isWayClear(arm.sx, arm.sy, x, y, 0)) continue
     best = d
     pick = arm
   }
-  if (!pick || !startStrike(inst, pick, x, y)) return
-  inst.strikeAt = inst.time + STRIKE_GAP
+  return pick
 }
 //
 // A strike: a reach for a point in the air, straight from the shoulder —
@@ -2323,11 +2592,17 @@ function mouthSpot(inst, out) {
 // it turns its head round once to eat facing the other side. Once there
 // the hand is pressed to the mouth and held still, and only then it eats
 // (see eat); not there within eat.carryMost s, it lets its prey drop.
+// A meal never hangs: its hand's limb caught behind something for
+// eat.carryMost s on end (nothing of the meal goes on meanwhile), or the
+// whole meal taking MEAL_SLACK s longer than its carrying and its bites
+// can, and it gives the meal up there.
 //
 function carryPrey(inst, arm, px, py, dt) {
   const meal = inst.meal
   meal.t += dt
+  meal.caught = arm.drag ? meal.caught + dt : 0
   meal.kick = meal.bites ? Math.max(0, meal.kick - dt / KICK_FADE) : 1
+  if (meal.caught > EAT.carryMost || meal.t > MEAL_MOST) return giveMealUp(inst, arm)
   if (arm.drag) return
   const left = Math.max(0, 1 - meal.bites / EAT.bites)
   const reach = inst.hand.palm + inst.hand.finger * HOLD_AT + (meal.prey.ahead ?? 0) * left
@@ -2344,7 +2619,14 @@ function carryPrey(inst, arm, px, py, dt) {
   followSpot(arm, spot, px, py, dt)
   meal.biting = vecLen(arm.wx - spot.x, arm.wy - spot.y) <= EAT.near && arm.ax * -inst.aim.ax + arm.ay * -inst.aim.ay > HALF
   if (meal.biting || meal.t < EAT.carryMost) return
-  inst.ctx.onDrop(meal.prey, arm.wx, arm.wy)
+  giveMealUp(inst, arm)
+}
+//
+// The meal is given up where the hand is: what is left of the prey drops
+// (the level is told, unless nothing was left of it any more).
+//
+function giveMealUp(inst, arm) {
+  inst.meal.done || inst.ctx.onDrop(inst.meal.prey, arm.wx, arm.wy)
   endMeal(inst)
 }
 //
@@ -2469,8 +2751,8 @@ function pause(inst) {
 // The meal is over: the hand lets go and hangs free, the mouth shuts, and
 // it rests eat.rest s before it goes on — away from where it ate (its
 // next ways keep clear of the place: what comes back there is not found
-// again at once), minding no tremor for tremor.sated s — and no small
-// prey either (see senseTouch).
+// again at once), minding no tremor for tremor.sated s — and no prey
+// that touches it either, not even the hero (see senseTouch).
 //
 function endMeal(inst) {
   const meal = inst.meal

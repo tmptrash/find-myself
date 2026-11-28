@@ -163,6 +163,7 @@ export function create(cfg) {
     haggy: ready ? Haggy.create({ k, seed: HAGGY_SEED, at: { x: place.x1 + (place.x2 - place.x1) * HAGGY_AT.x, y: place.y1 + (place.y2 - place.y1) * HAGGY_AT.y } }) : null,
     haggyCtx: null,
     runnerPrey: [],
+    haggyDare: HaggyPrey.createDare(),
     beastAt: { x: 0, y: 0 },
     ear: { x: (place.x1 + place.x2) / 2, y: (place.y1 + place.y2) / 2 },
     fireflies: Fireflies.create({
@@ -263,6 +264,7 @@ function drawUnderSoil(inst) {
   Lurker.onDrawRosette(inst.lurker, view)
   Lurker.onDraw(inst.lurker, view, drawHeldRunner, false)
   Lurker.isOut(inst.lurker) && Lurker.amongPlants(inst.lurker) && Lurker.onDraw(inst.lurker, view, drawHeldRunner, true)
+  inst.haggy && Haggy.onDrawBehind(inst.haggy)
 }
 //
 // A fish in the giant's jaws (only what sticks out of its mouth), a runner
@@ -277,7 +279,7 @@ function drawHeldRunner(prey, at, angle, size) {
 //
 // Over the soil: the dry mushroom, the lake's algae, water and what is on
 // it, the lurker's head out of the water, the runners, the fireflies, the
-// climber, then the big stones in front of them.
+// big stones and plants in front of them, then the climber over all of it.
 //
 function drawWorldLife(inst) {
   inst.lantern && Lantern.onDraw(inst.lantern)
@@ -285,8 +287,8 @@ function drawWorldLife(inst) {
   inst.lake && Lurker.isOut(inst.lurker) && !Lurker.amongPlants(inst.lurker) && Lurker.onDraw(inst.lurker, inst.world, drawHeldRunner, true)
   inst.runners.forEach(runner => Runner.onDraw(runner, inst.world))
   Fireflies.onDraw(inst.fireflies, inst.world.top, inst.world.bottom)
-  inst.haggy && Haggy.onDraw(inst.haggy, HaggyPrey.onDraw)
   inst.front && Front.onDraw(inst.front, inst.world)
+  inst.haggy && Haggy.onDraw(inst.haggy, HaggyPrey.onDraw)
 }
 //
 // The lake as in the level (its fish are under the soil): the algae, the
@@ -420,11 +422,13 @@ function eatRunner(prey) {
 }
 //
 // The climber: the runners about are told to it (what it may touch and
-// feel running), then it goes on.
+// feel running; now and then one dares run right up to it), then it goes
+// on.
 //
 function updateHaggy(inst) {
   const ctx = inst.haggyCtx
   for (let i = 0; i < inst.runners.length; i++) HaggyPrey.setBeing(ctx.beings, i, Runner.isAbout(inst.runners[i]) ? inst.runners[i].pos : null, HaggyPrey.RUNNER_R, inst.runnerPrey[i])
+  HaggyPrey.onUpdateDare(inst.haggyDare, inst.k.dt(), inst.haggy, inst.runners)
   Haggy.onUpdate(inst.haggy, ctx)
 }
 //

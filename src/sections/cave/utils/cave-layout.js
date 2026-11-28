@@ -5,11 +5,16 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 // the left wall, onto the lake's left bank — a lantern mushroom left of
 // where he lands. The lake hall: a wide, deep lake between two low banks
 // (BANK_Y, a little over the water); past the right bank a shaft drops by the right wall,
-// stone steps zigzagging down it into a passage that runs under the lake
-// hall to the left wall, where the stalk-eye stands.
+// stone steps zigzagging down it into the burrows under the lake hall:
+// two corridors one over the other, each a natural cave of hills, dips
+// and ledges, where the cave's small animals live (cave-eco.js). The
+// upper one's floor is one slab of soil from the right wall to a shaft
+// by the left wall (stone steps down it) into the lower one, whose floor
+// is the bottom of the world; the stalk-eye stands at the foot of the
+// first shaft.
 //
 export const WORLD_W = 2760
-export const WORLD_H = 1700
+export const WORLD_H = 2210
 //
 // Invisible wall bodies along both edges; the painted earth is wider and
 // ragged, so the hero can tuck slightly into its broken outline.
@@ -99,7 +104,8 @@ const K = PLATFORM_KIND
 // Platforms. `y` is the top at the platform's start; `top` (when given) is
 // its base line as [x, y] knots — flat runs joined by slopes. The line the
 // hero walks is the art's own top (cave-ground.js), not these knots. A
-// ledge may give `bottom` (its underside's line, else a fixed thickness),
+// ledge may give `bottom` (its underside's line: one Y, or [x, y] knots
+// eased between; else a fixed thickness),
 // `joinR` (its right end runs on into the mass next to it), `faceTo` (its
 // free left end shows a face only down to that Y; below it the ledge runs
 // on into the mass next to it), `under` (its underside continues that
@@ -107,21 +113,42 @@ const K = PLATFORM_KIND
 // BANK_HOLLOW_L). A float is `w` px wide, centred on `x`, its flat top at
 // `y`, cut from piece `piece` of platforms.png.
 // Floats step within a run-jump of each other (reach ≈ 147 px, rise
-// ≈ 100 px) down the shaft, zigzagging between two columns of floats.
+// ≈ 100 px) down the shaft, zigzagging between two columns of floats —
+// and far enough apart for the climber's head to pass between one and
+// the next (cave-haggy-nav.js), so the hall and the burrows are one cave
+// to it.
 // The banks stand BANK_Y high; the left one runs on into the left wall,
 // the right one ends at the shaft (SHAFT_X1).
 //
 const BANK_Y = 780
-const PASSAGE_TOP_Y = 1310
+export const PASSAGE_TOP_Y = 1310
 const PASSAGE_FLOOR_Y = 1655
 const SHAFT_X1 = 2500
 //
+// The burrows: the upper corridor's floor is one slab (`passage`, which
+// the shaft by the right wall comes down to) from the right wall to a
+// single shaft by the left wall (BURROW_SHAFT: [x1, x2]) down into the
+// lower corridor — the only way between the two; stone steps climb it,
+// zigzagging SHAFT_STEP_DX px either side of its middle, the topmost in
+// the middle of its throat between the wall and the slab's end: within a
+// jump of the slab's top, and with room either side of it for the
+// climber's head (cave-haggy-nav.js) — a throat narrower than that held
+// it up for a minute. A few more stones hang in both corridors: a way up
+// for the hero, and a place no tremor of the ground reaches.
+//
+const BURROW_SHAFT = [WALL_COLLIDE_W, 310]
+const SHAFT_STEP_DX = 44
+const DEEP_FLOOR_Y = 2100
+//
 // The shaft by the right wall, between the right bank's mass and the wall:
 // its floats zigzag between a left column SHAFT_L_IN px off the bank's
-// end and a right one SHAFT_R_IN px in from the world's edge (clear of the
-// wall's ragged face), each float nudged a little off its column.
+// end and a right one SHAFT_R_IN px in from the world's edge — each
+// column hard by its wall, so the two stand far enough apart for the
+// climber's head to pass slanting between one float and the next
+// (cave-haggy-nav.js: the hall and the burrows are one cave to it only
+// through this shaft) —, each float nudged a little off its column.
 //
-const SHAFT_L_IN = 40
+const SHAFT_L_IN = 24
 //
 // A small platform hangs just right of the dry mushroom, low enough for the
 // hero to jump onto from the bank and high enough for a runner to run
@@ -129,7 +156,7 @@ const SHAFT_L_IN = 40
 //
 const PERCH_X = 410
 const PERCH_Y = 688
-const SHAFT_R_IN = 132
+const SHAFT_R_IN = 104
 export const PLATFORMS = [
   {
     id: HALL_FLOOR_ID,
@@ -142,19 +169,49 @@ export const PLATFORMS = [
     kind: K.LEDGE,
     seed: 31
   },
-  { id: 'passage', x1: 0, x2: WORLD_W, y: PASSAGE_FLOOR_Y, top: [[0, PASSAGE_FLOOR_Y], [420, PASSAGE_FLOOR_Y - 8], [820, PASSAGE_FLOOR_Y + 4], [1240, PASSAGE_FLOOR_Y - 6], [1640, PASSAGE_FLOOR_Y + 2], [WORLD_W, PASSAGE_FLOOR_Y - 4]], kind: K.GROUND, seed: 59 },
+  {
+    id: 'passage',
+    x1: BURROW_SHAFT[1],
+    x2: WORLD_W,
+    y: 1640,
+    top: [[BURROW_SHAFT[1], 1640], [390, 1626], [470, 1578], [540, 1592], [640, 1648], [780, 1652], [860, 1640], [980, 1630], [1100, 1636], [1190, 1640], [1290, 1590], [1400, 1556], [1520, 1562], [1620, 1610], [1760, 1630], [1880, 1640], [2000, 1632], [2120, 1640], [2210, 1652], [2300, PASSAGE_FLOOR_Y], [2460, 1648], [2600, PASSAGE_FLOOR_Y], [WORLD_W, PASSAGE_FLOOR_Y - 4]],
+    bottom: [[BURROW_SHAFT[1], 1805], [600, 1785], [860, 1800], [1100, 1800], [1300, 1840], [1600, 1810], [1880, 1790], [2120, 1795], [2400, 1830], [WORLD_W, 1810]],
+    kind: K.LEDGE,
+    seed: 59
+  },
+  {
+    id: 'deep',
+    x1: 0,
+    x2: WORLD_W,
+    y: DEEP_FLOOR_Y,
+    top: [[0, DEEP_FLOOR_Y - 4], [220, DEEP_FLOOR_Y - 12], [380, DEEP_FLOOR_Y - 50], [520, DEEP_FLOOR_Y - 40], [640, DEEP_FLOOR_Y + 12], [820, DEEP_FLOOR_Y + 24], [980, DEEP_FLOOR_Y + 18], [1100, DEEP_FLOOR_Y - 24], [1290, DEEP_FLOOR_Y - 48], [1420, DEEP_FLOOR_Y - 36], [1560, DEEP_FLOOR_Y + 10], [1760, DEEP_FLOOR_Y + 28], [1930, DEEP_FLOOR_Y + 20], [2080, DEEP_FLOOR_Y - 22], [2250, DEEP_FLOOR_Y - 30], [2420, DEEP_FLOOR_Y], [2600, DEEP_FLOOR_Y + 4], [WORLD_W, DEEP_FLOOR_Y - 10]],
+    kind: K.GROUND,
+    seed: 97
+  },
   { id: 'perch', x: PERCH_X, y: PERCH_Y, w: 56, piece: 'float4', kind: K.FLOAT, seed: 64 },
   { id: 'shaft5', x: shaftR(0), y: 805, w: 60, piece: 'float8', kind: K.FLOAT, seed: 65 },
   { id: 'shaft6', x: shaftL(5), y: 880, w: 60, piece: 'float15', kind: K.FLOAT, seed: 66 },
   { id: 'shaft7', x: shaftR(12), y: 960, w: 55, piece: 'float1', kind: K.FLOAT, seed: 67 },
   { id: 'shaft8', x: shaftL(10), y: 1040, w: 60, piece: 'float16', kind: K.FLOAT, seed: 68 },
   { id: 'shaft9', x: shaftR(5), y: 1120, w: 60, piece: 'float4', kind: K.FLOAT, seed: 69 },
-  { id: 'shaft10', x: shaftL(17), y: 1190, w: 55, piece: 'float17', kind: K.FLOAT, seed: 70 },
+  { id: 'shaft10', x: shaftL(17), y: 1202, w: 55, piece: 'float17', kind: K.FLOAT, seed: 70 },
   { id: 'shaft11', x: shaftR(2), y: 1275, w: 60, piece: 'float3', kind: K.FLOAT, seed: 71 },
   { id: 'shaft12', x: shaftL(15), y: 1360, w: 60, piece: 'float9', kind: K.FLOAT, seed: 72 },
   { id: 'shaft13', x: shaftR(9), y: 1440, w: 60, piece: 'float6', kind: K.FLOAT, seed: 73 },
   { id: 'shaft14', x: shaftL(8), y: 1525, w: 55, piece: 'float13', kind: K.FLOAT, seed: 74 },
-  { id: 'shaft15', x: shaftR(6), y: 1595, w: 60, piece: 'float2', kind: K.FLOAT, seed: 75 }
+  { id: 'shaft15', x: shaftR(6), y: 1595, w: 60, piece: 'float2', kind: K.FLOAT, seed: 75 },
+  { id: 'gap1', x: shaftStep(0), y: 1700, w: 60, piece: 'float6', kind: K.FLOAT, seed: 101 },
+  { id: 'gap2', x: shaftStep(1), y: 1772, w: 55, piece: 'float1', kind: K.FLOAT, seed: 102 },
+  { id: 'gap3', x: shaftStep(-1), y: 1834, w: 60, piece: 'float3', kind: K.FLOAT, seed: 103 },
+  { id: 'gap4', x: shaftStep(1), y: 1906, w: 60, piece: 'float8', kind: K.FLOAT, seed: 104 },
+  { id: 'gap5', x: shaftStep(-1), y: 1978, w: 55, piece: 'float4', kind: K.FLOAT, seed: 105 },
+  { id: 'gap6', x: shaftStep(1), y: 2050, w: 60, piece: 'float17', kind: K.FLOAT, seed: 117 },
+  { id: 'burrowA', x: 700, y: 1573, w: 60, piece: 'float17', kind: K.FLOAT, seed: 111 },
+  { id: 'burrowB', x: 1705, y: 1538, w: 60, piece: 'float4', kind: K.FLOAT, seed: 112 },
+  { id: 'deepA', x: 440, y: 1972, w: 60, piece: 'float8', kind: K.FLOAT, seed: 113 },
+  { id: 'deepB', x: 1340, y: 1982, w: 60, piece: 'float6', kind: K.FLOAT, seed: 114 },
+  { id: 'deepC', x: 1480, y: 1946, w: 55, piece: 'float1', kind: K.FLOAT, seed: 115 },
+  { id: 'deepD', x: 2330, y: 2012, w: 60, piece: 'float3', kind: K.FLOAT, seed: 116 }
 ].map(p => (p.kind === K.FLOAT ? { ...p, x1: p.x - p.w / 2, x2: p.x + p.w / 2 } : p))
 //
 // The stalk-eye in the passage, short of the foot of the shaft; the
@@ -467,6 +524,13 @@ function placeCeilingBulges() {
 //
 function shaftL(dx) {
   return SHAFT_X1 + SHAFT_L_IN + dx
+}
+//
+// A stone step's X in the burrows' shaft: `side` -1 / 1 for its left /
+// right column, 0 for its middle.
+//
+function shaftStep(side) {
+  return (BURROW_SHAFT[0] + BURROW_SHAFT[1]) / 2 + side * SHAFT_STEP_DX
 }
 function shaftR(dx) {
   return WORLD_W - SHAFT_R_IN - dx

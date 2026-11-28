@@ -1,0 +1,1167 @@
+import * as Burrow from '../utils/cave-burrow.js'
+import * as Climb from '../utils/cave-eco-climb.js'
+import * as EcoAtlas from '../utils/cave-eco-atlas.js'
+import * as Ground from '../utils/cave-ground.js'
+import * as Habitat from '../utils/cave-habitat.js'
+import * as Layout from '../utils/cave-layout.js'
+import * as Legs from '../utils/cave-eco-legs.js'
+import * as Rays from '../utils/cave-eco-ray.js'
+import * as Sense from '../utils/cave-eco-sense.js'
+//
+// The woodlice of the burrows (cave-eco.js): small armoured walkers that
+// feed on aphids and on what lies on the floor, sleep in their holes
+// (cave-burrow.js) and, threatened, curl into a hard ball.
+// STATE: `walking` (feeding, wandering, going home), `escaping` (running
+// from a threat toward a hole of its own net), `curled` (a ball at rest),
+// `rolling` (the ball on the move: it never opens while it moves),
+// `upsideDown` (thrown on its back: its legs in the air, it cannot curl —
+// the one state a newt can eat it in), `recovering` (righting itself, or
+// opening out of the ball), `hiding` (down a hole).
+// The ball (BALL_R px round) is a body of its own: on a floor it rolls
+// down the slope (ROLL_G), slowed by ROLL_DRAG, at rest once slower than
+// REST_SPEED on a slope under REST_SLOPE; past a floor's end, or pushed
+// off, it falls (FALL_G) and lands on whatever is under it — a floor, or
+// a stone hanging in the air (read off the ground itself) — with a bounce
+// of BOUNCE from falls faster than BOUNCE_FROM, and a tremor. The hero
+// walking into it pushes it before him (PUSH of his speed); he may stand
+// on it (it gives the level a line along its top) — it does not roll or
+// open while he does, nor for CALM s after he has stepped off. Over a
+// burrow's mouth it drops in: on its own kind's narrow mouth (no faster
+// than HOLE_SPEED) it sticks, SINK px deep, and plugs it (pushed harder
+// it comes out again); down a newt's wide one (no faster than DEN_SPEED)
+// it rolls on (gathering DEN_ROLL px/s² up to DEN_ROLL_MOST) to the
+// chamber and lies there — where a newt may eat it, ball or not — till
+// it opens and walks out. A hard landing right beside a ball only makes
+// it hop (HOP); it throws a walking one on its back for FLIP..+RANGE s;
+// a landing a little farther off makes a walking one curl up.
+// It opens after CALM s without a threat, at rest, and walks off.
+// Hunger and energy (0 … 1): hungry it goes for the food it is told of;
+// tired (under TIRED) it goes home: it walks into a burrow of its kind,
+// along its way to the chamber, curls up there and sleeps SLEEP..+RANGE
+// s in plain sight, then opens, and walks out the way it went in.
+// It climbs walls (cave-eco-climb.js: up a wall's face from a floor's
+// end, or over a floor's edge down the slab's side — never onto a
+// ceiling): now and then (CLIMB_CHANCE of its roams, a climb within
+// CLIMB_NEAR px of it on its floor) it walks to the foot of one and on
+// up it, its body lying along the face and its legs on it, CLIMB_LEAST
+// px up at least and as far as the face goes at most; it rests there
+// CLIMB_REST..+RANGE s, turns round and comes back down. Anything that
+// frightens it there, or the ground shaking, and it curls up and drops
+// off the wall.
+// Turning round it turns its body about upright for TURN_TIME s, on the
+// spot (TURN_CREEP of its pace): its head swings round toward the eye —
+// dipping YAW_DIP rad toward it — and away the other way; its body is
+// seen shorter and shorter toward the turn's middle, but never shorter
+// than it is wide (YAW_DEPTH of its length): it is never drawn flat.
+// Round the middle (YAW_FADE of the turn either side) the picture of its
+// old side fades into the picture of its new one.
+//
+export const STATE = { WALK: 'walking', ESCAPE: 'escaping', CURLED: 'curled', ROLLING: 'rolling', UPSIDE: 'upsideDown', RECOVER: 'recovering', HIDING: 'hiding' }
+export const BALL_R = 13
+const BODY_UP = 9
+const WALK = 22
+const RUN = 58
+const ARRIVE = 5
+const ROAM = 220
+const PAUSE = 1
+const PAUSE_RANGE = 4
+const CLIMB_CHANCE = 0.3
+const CLIMB_NEAR = 260
+const CLIMB_LEAST = 30
+const CLIMB_REST = 1
+const CLIMB_REST_RANGE = 3
+const HUNGER = 0.0025
+const HUNGRY = 0.4
+const TIRE = 0.004
+const TIRED = 0.2
+const SLEEP = 10
+const SLEEP_RANGE = 16
+const TURN_TIME = 0.34
+const TURN_CREEP = 0.15
+const YAW_DEPTH = 0.55
+const YAW_DIP = 0.3
+const YAW_FADE = 0.12
+const DEN = { IN: 0, REST: 1, OUT: 2, FALL: 3 }
+const DEN_ROLL = 420
+const DEN_ROLL_MOST = 150
+const DEN_LOOK = 4
+const DEN_AWAY = 34
+const CURL_TIME = 0.4
+const CURL_R = 66
+const CALM = 3.5
+const OPEN_TIME = 0.6
+const FLIP = 5
+const FLIP_RANGE = 2
+const RIGHT_TIME = 0.9
+const HOP = 150
+const ROLL_G = 900
+const ROLL_DRAG = 180
+const FALL_G = 1500
+const REST_SPEED = 7
+const REST_SLOPE = 0.14
+const BOUNCE = 0.28
+const BOUNCE_FROM = 240
+const LAND_KEEP = 0.8
+const WALL_BOUNCE = 0.3
+const EDGE_OUT = 14
+const COARSE = 0.1
+const PUSH = 0.92
+const HERO_HALF = 11
+const PUSH_LOW = 10
+const PUSH_HIGH = 0.3
+const HOLE_SPEED = 60
+const DEN_SPEED = 170
+const HOLE_FIT = 0.7
+const SINK = 3
+const ROLL_TREMOR = 0.35
+const ROLL_TREMOR_FROM = 30
+const ROLL_TREMOR_EVERY = 0.5
+const LAND_TREMOR = 0.45
+const LINE_HALF = 0.82
+const LINE_SPEED = 40
+const GROUND_PROBE = 8
+const EDGE_SLACK = 22
+const NUDGE = 70
+//
+// Its look. Its shell is one strip along its back, SHELL points from
+// tail to head, and every change of its shape is that strip bending,
+// never one picture swapped for another:
+// - walking, the strip lies along the ground (LEN px), its middle
+//   SPINE_UP px over it, its legs stepping under it (HIPS: where they
+//   are hinged — [px ahead of its middle, px toward the ground], the far
+//   side's five first). Where the ground is not straight under it its
+//   body gives a little: it bends by as much as the ground turns between
+//   its two ends (up to BEND_MOST rad either way, coming to it at
+//   TILT_RATE per s) — over a bump its ends dip, in a hollow they rise —
+//   and a leg whose foot lies farther off than it is long is drawn out
+//   to it (up to LEG_STRETCH of its length). In a burrow it walks the
+//   bore's floor the same way, on its legs, bending round the way's
+//   turns;
+// - its head sits in the hole at the front of its shell, low under its
+//   last plate: HEAD_HOLE of the shell picture's length from its tail
+//   and of its height from its back;
+// - curling (curl 0 … 1, over CURL_TIME s), it bends round into a ring:
+//   CURL_ARC of a circle, its plates sliding over one another down to
+//   LEN_CURLED px, its head drawn in and its legs folded away, its dark
+//   belly showing between the plates from BELLY_FROM of the curl on; the
+//   ring's middle is BALL_R px over the ground and the ring turns as it
+//   rolls;
+// - thrown on its back, it goes over in the air: a hop of FLIP_HOP px
+//   and half a turn in FLIP_TIME s; there its legs wave in the air (LEGS:
+//   where along its back each is hinged; SPLAY rad apart at the ends,
+//   waving WAVE rad at WAVE_HZ, each LEG_PHASE on from the one before);
+// - righting itself (RIGHT_TIME s), it first rocks (ROCKS swings of up
+//   to ROCK_TURN rad over the first ROCK of the time), then rolls on over
+//   the other half turn with a hop of RIGHT_HOP px.
+// Whatever it does it turns about a point PIVOT px under the middle of
+// its back (the ring's own middle, once it is one). Held in a hand it
+// flexes between HELD_CURL - HELD_FLEX and + HELD_FLEX of a curl at
+// HELD_HZ, kicking — less and less as it dies; the middle of its back
+// lies at the point it is held by (its pivot HELD_PIVOT px under that).
+//
+const SHELL = 12
+const LEN = 44
+const LEN_CURLED = 30
+const CURL_ARC = Math.PI * 1.9
+const ARC_MIN = 0.02
+const PIVOT = 6.7
+const SPINE_UP = 12.7
+const BELLY_FROM = 0.45
+const BELLY_RIM = 3.5
+const HEAD_HOLE = [0.905, 0.735]
+const HEAD_IN = 0.5
+const HIPS = [[-9, 0.5], [-2, 0.5], [5, 0.5], [11, 0.5], [17, 0.5], [-11, 1], [-4, 1], [3, 1], [9, 1], [15, 1]]
+const FAR_LEGS = 5
+const STRIDE = 9
+const LIFT = 2.5
+const TILT_RATE = 8
+const BEND_MOST = 0.55
+const LEG_STRETCH = 1.3
+const HIP_DOWN = 1
+const FLIP_TIME = 0.38
+const FLIP_HOP = 13
+const ROCK = 0.5
+const ROCKS = 3
+const ROCK_TURN = 0.4
+const RIGHT_HOP = 7
+const LEGS = [0.26, 0.41, 0.56, 0.71, 0.86]
+const BELLY_OUT = 4
+const SPLAY = 0.9
+const WAVE = 0.55
+const WAVE_HZ = 2.4
+const LEG_PHASE = 1.3
+const LEG_FOLD = 0.6
+const KICK = { back: 1, righting: 0.7, curled: 0.25 }
+const HELD_CURL = 0.35
+const HELD_FLEX = 0.22
+const HELD_HZ = 1.7
+const HELD_PIVOT = 10
+const DEN_LOW = 3
+const DRAW_PAD = 40
+const HALF = 0.5
+const TAU = Math.PI * 2
+
+/**
+ * Creates a woodlouse walking on a floor.
+ * @param {Object} cfg
+ * @param {Object} cfg.floor - The floor it stands on (Habitat)
+ * @param {number} cfg.x - World X
+ * @param {number} cfg.id - Its number among the woodlice (names its line)
+ * @param {Object} cfg.parts - The animals' parts (EcoAtlas.bake)
+ * @param {Array<Object>} cfg.holes - Every hole (Burrow.get().holes)
+ * @returns {Object} Woodlouse
+ */
+export function create(cfg) {
+  const inst = {
+    live: true,
+    id: `louse${cfg.id}`,
+    holes: cfg.holes,
+    floor: cfg.floor.i,
+    x: cfg.x,
+    y: Habitat.walkY(cfg.floor, cfg.x) - BODY_UP,
+    vx: 0,
+    vy: 0,
+    grounded: true,
+    dir: Math.random() < HALF ? -1 : 1,
+    tilt: 0,
+    state: STATE.WALK,
+    t: 0,
+    curl: 0,
+    roll: 0,
+    hunger: Math.random() * HALF,
+    energy: HALF + Math.random() * HALF,
+    calm: CALM,
+    goal: cfg.x,
+    wait: Math.random() * PAUSE_RANGE,
+    flipFor: 0,
+    stood: false,
+    plug: null,
+    home: nearestHole(cfg.holes, cfg.floor.i, cfg.x, -1),
+    into: -1,
+    den: -1,
+    denS: 0,
+    stage: DEN.IN,
+    emergeAt: 0,
+    turn: 1,
+    climbs: Climb.get(),
+    climb: -1,
+    wantClimb: -1,
+    climbS: 0,
+    climbTo: 0,
+    climbUp: 1,
+    atTop: false,
+    p: { x: 0, y: 0 },
+    q: { x: 0, y: 0, nx: 0, ny: -1, tx: 1, ty: 0, ux: 1, uy: 0 },
+    atFood: false,
+    shookAt: -Infinity,
+    phase: Math.random() * TAU,
+    legs: Legs.create({ hips: HIPS, thigh: cfg.parts.louseThigh0.len, shin: cfg.parts.louseShin0.len, stride: STRIDE, lift: LIFT, bend: -1, stretch: LEG_STRETCH }),
+    pose: { x: 0, y: 0, fx: 1, fy: 0, side: 1, speed: 0, rays: false, drop: undefined },
+    yaw: { rot: 0, side: 1, share: 1, mx: 0, my: 0 },
+    bend: 0,
+    sx: new Float32Array(SHELL),
+    sy: new Float32Array(SHELL),
+    placed: false,
+    line: null,
+    span: { x1: 0, x2: 0 },
+    thinkAt: 0,
+    lag: 0
+  }
+  inst.line = { moving: true, id: inst.id, span: () => lineSpan(inst), at: x => lineAt(inst, x) }
+  return inst
+}
+
+/**
+ * The woodlouse's thoughts (while it is not a ball on the move): what
+ * threatens it — it curls or runs for a hole —, hunger and tiredness, and
+ * where to walk next.
+ * @param {Object} inst - Woodlouse
+ * @param {number} dt - Seconds since it last thought
+ * @param {Object} told - What its senses give it: `threat` (true: something that eats it or tramples it is near), threatX (where), threatD (how far, px), foodX (the nearest food it knows on its floor, NaN: none)
+ */
+export function think(inst, dt, told) {
+  inst.hunger = Math.min(1, inst.hunger + HUNGER * dt)
+  inst.calm = told.threat ? 0 : inst.calm + dt
+  if (inst.den >= 0) {
+    inst.state === STATE.CURLED && inst.calm >= CALM && inst.curl >= 1 && wakeUp(inst)
+    return
+  }
+  if (inst.state === STATE.UPSIDE || inst.state === STATE.RECOVER || inst.state === STATE.ROLLING) return
+  if (inst.state === STATE.CURLED) {
+    inst.calm >= CALM && !inst.stood && inst.curl >= 1 && open(inst)
+    return
+  }
+  if (inst.climb >= 0) return onWall(inst, dt, told)
+  if (told.threat) {
+    const runs = told.threatD > CURL_R && flee(inst, told.threatX)
+    runs || curlUp(inst)
+    return
+  }
+  inst.state = STATE.WALK
+  inst.energy = Math.max(0, inst.energy - TIRE * dt)
+  inst.wait -= dt
+  if (inst.into >= 0 || inst.wantClimb >= 0 || inst.wait > 0) return
+  if (inst.energy < TIRED && goHome(inst)) return
+  const hungry = inst.hunger > HUNGRY && !Number.isNaN(told.foodX)
+  inst.atFood = hungry && Math.abs(told.foodX - inst.x) <= ARRIVE
+  inst.goal = hungry ? told.foodX : inst.x + (Math.random() - HALF) * 2 * ROAM
+  inst.wait = hungry ? 0 : PAUSE + Math.random() * PAUSE_RANGE
+  inst.wantClimb = -1
+  !hungry && Math.random() < CLIMB_CHANCE && aimAtWall(inst)
+}
+
+/**
+ * Moves the woodlouse on: walking with its legs, or as a ball under the
+ * ground's pull and the hero's push; its curling, lying on its back,
+ * righting itself, going down a hole and coming up.
+ * @param {Object} inst - Woodlouse
+ * @param {number} dt - Seconds to move it by
+ * @param {Object} eco - The burrows' world: its time, floors, tremors, the hero (eco.hero)
+ * @param {boolean} seen - Whether it is in sight (its legs are worked out)
+ */
+export function onUpdate(inst, dt, eco, seen) {
+  inst.t += dt
+  inst.turn = Math.min(1, inst.turn + dt / TURN_TIME)
+  inst.stood = eco.hero.ride === inst.id
+  inst.calm = inst.stood ? 0 : inst.calm
+  const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING || (inst.den >= 0 && inst.stage === DEN.REST)
+  inst.curl = Math.max(0, Math.min(1, inst.curl + (ball ? dt : -dt) / CURL_TIME))
+  if (inst.den >= 0) {
+    burrow(inst, dt, eco)
+    seen && inst.den >= 0 && inst.stage !== DEN.REST && inst.stage !== DEN.FALL && inst.curl <= 0 ? carry(inst, dt) : (inst.placed = false)
+    return
+  }
+  if (ball) roll(inst, dt, eco)
+  else if (inst.state === STATE.UPSIDE) inst.t >= inst.flipFor && setState(inst, STATE.RECOVER)
+  else if (inst.state === STATE.RECOVER) inst.t >= (inst.flipFor > 0 ? RIGHT_TIME : OPEN_TIME) && standUp(inst)
+  else if (inst.climb >= 0) climbOn(inst, dt)
+  else walk(inst, dt, eco, seen)
+  const walking = inst.state === STATE.WALK || inst.state === STATE.ESCAPE
+  seen && walking ? carry(inst, dt) : (inst.placed = false)
+}
+
+/**
+ * A hard landing beside it: a walking woodlouse is thrown on its back; a
+ * ball only hops.
+ * @param {Object} inst - Woodlouse
+ */
+export function jolt(inst) {
+  if (inst.climb >= 0) return curlUp(inst)
+  if (inst.state === STATE.CURLED || inst.state === STATE.ROLLING) {
+    inst.vy = -HOP
+    inst.grounded = false
+    unplug(inst)
+    return
+  }
+  if (inst.state !== STATE.WALK && inst.state !== STATE.ESCAPE) return
+  inst.flipFor = FLIP + Math.random() * FLIP_RANGE
+  inst.into = -1
+  setState(inst, STATE.UPSIDE)
+}
+
+/**
+ * The ground has jumped under it (the hero came down near by, not right
+ * on it): a walking woodlouse curls up where it stands.
+ * @param {Object} inst - Woodlouse
+ */
+export function startle(inst) {
+  if (inst.state !== STATE.WALK && inst.state !== STATE.ESCAPE) return
+  inst.calm = 0
+  curlUp(inst)
+}
+
+/**
+ * It has eaten: its hunger falls by what the bite was worth.
+ * @param {Object} inst - Woodlouse
+ * @param {number} worth - 0 … 1
+ */
+export function feed(inst, worth) {
+  inst.hunger = Math.max(0, inst.hunger - worth)
+  inst.atFood = false
+  inst.wait = PAUSE
+}
+
+/**
+ * Whether a newt can eat it now: only on its back (or just righting
+ * itself) — never as a ball, and a walking one curls before it is
+ * reached.
+ * @param {Object} inst - Woodlouse
+ * @returns {boolean}
+ */
+export function isHelpless(inst) {
+  return inst.state === STATE.UPSIDE || (inst.state === STATE.RECOVER && inst.flipFor > 0)
+}
+
+/**
+ * Whether it is out in the cave (not in a burrow).
+ * @param {Object} inst - Woodlouse
+ * @returns {boolean}
+ */
+export function isAbout(inst) {
+  return inst.live && inst.den < 0
+}
+
+/**
+ * The burrow it is in (-1: none).
+ * @param {Object} inst - Woodlouse
+ * @returns {number} The burrow's index
+ */
+export function lair(inst) {
+  return inst.live ? inst.den : -1
+}
+
+/**
+ * The woodlouse is gone (eaten): the hole it plugged is open again.
+ * @param {Object} inst - Woodlouse
+ */
+export function remove(inst) {
+  inst.live = false
+  unplug(inst)
+}
+
+/**
+ * Puts it curled up in a burrow's chamber, to come out later (how a
+ * newcomer comes into the burrows: up out of a burrow).
+ * @param {Object} inst - Woodlouse
+ * @param {Object} eco - The burrows' world
+ * @param {number} hole - The burrow's index
+ * @param {number} after - Seconds until it comes out
+ */
+export function comeUpAt(inst, eco, hole, after) {
+  inst.den = hole
+  inst.floor = inst.holes[hole].floor
+  inst.denS = inst.holes[hole].den.len
+  inst.stage = DEN.REST
+  inst.curl = 1
+  inst.emergeAt = eco.time + after
+  setState(inst, STATE.HIDING)
+  placeInDen(inst)
+}
+
+/**
+ * Draws the woodlouse as it is now: walking on its legs, curling into
+ * its ring or out of it, rolling, going over onto its back, lying there
+ * with its legs in the air, righting itself — its shell bent to each
+ * shape, its head and its belly with it.
+ * @param {Object} inst - Woodlouse
+ * @param {Object} k - Kaplay instance
+ * @param {Object} parts - The animals' parts
+ * @param {{left: number, top: number, right: number, bottom: number}} view - World rect in sight
+ */
+export function onDraw(inst, k, parts, view) {
+  if (inst.x < view.left - DRAW_PAD || inst.x > view.right + DRAW_PAD || inst.y < view.top - DRAW_PAD || inst.y > view.bottom + DRAW_PAD) return
+  inst.den >= 0 ? drawInDen(inst, k, parts) : drawOut(inst, k, parts)
+}
+
+/**
+ * Draws a woodlouse held in the climber's hand: flexing, its legs
+ * kicking in the air — as hard as it still struggles.
+ * @param {Object} k - Kaplay instance
+ * @param {Object} parts - The animals' parts
+ * @param {{xs: Float32Array, ys: Float32Array}} spine - Arrays to lay its back in (SHELL points at least)
+ * @param {number} x - World X of the middle of its back
+ * @param {number} y - World Y of the middle of its back
+ * @param {number} turn - Its turn (rad)
+ * @param {number} struggle - How hard it struggles, 0 … 1
+ * @param {number} share - How much of it is left, 0 … 1
+ * @param {number} time - The world's time (s)
+ */
+export function drawHeld(k, parts, spine, x, y, turn, struggle, share, time) {
+  const curl = HELD_CURL + Math.sin(time * HELD_HZ * TAU) * HELD_FLEX * struggle
+  layShell(spine.xs, spine.ys, x - Math.sin(turn) * HELD_PIVOT, y + Math.cos(turn) * HELD_PIVOT, turn, curl, 1, share, 0)
+  drawLooseLegs(k, parts, spine.xs, spine.ys, 1, curl, struggle, time * WAVE_HZ * TAU, share)
+  drawShell(k, parts, spine.xs, spine.ys, 1, curl, 1)
+}
+//
+// The line along the ball's top the hero may stand on: while it is a ball
+// lying still or rolling slowly, out in the cave.
+//
+function lineSpan(inst) {
+  const ball = inst.live && (inst.state === STATE.CURLED || inst.state === STATE.ROLLING) && inst.curl >= 1 && Math.abs(inst.vx) <= LINE_SPEED
+  if (!ball) return null
+  inst.span.x1 = inst.x - BALL_R * LINE_HALF
+  inst.span.x2 = inst.x + BALL_R * LINE_HALF
+  return inst.span
+}
+function lineAt(inst, x) {
+  const dx = x - inst.x
+  return lineSpan(inst) && Math.abs(dx) <= BALL_R * LINE_HALF ? inst.y - Math.sqrt(BALL_R * BALL_R - dx * dx) : null
+}
+function setState(inst, state) {
+  inst.state = state
+  inst.t = 0
+}
+//
+// Righted, or opened out of the ball: on its feet again.
+//
+function standUp(inst) {
+  inst.flipFor = 0
+  inst.goal = inst.x
+  setState(inst, STATE.WALK)
+}
+//
+// Into a ball where it stands (its middle is now the ball's: that much
+// higher over the ground).
+//
+function curlUp(inst) {
+  const wall = inst.climb >= 0
+  wall ? offWall(inst) : (inst.y -= BALL_R - BODY_UP)
+  inst.into = -1
+  inst.wantClimb = -1
+  inst.vx = 0
+  inst.vy = 0
+  inst.grounded = !wall
+  setState(inst, STATE.CURLED)
+}
+//
+// Curled up on a wall: the ball is off it (its middle a ball's radius
+// out from the face) and falls.
+//
+function offWall(inst) {
+  inst.x += inst.q.nx * (BALL_R - BODY_UP)
+  inst.y += inst.q.ny * (BALL_R - BODY_UP)
+  inst.climb = -1
+  inst.atTop = false
+}
+//
+// Out of the ball: it stands up where it lies and leaves the hole it
+// plugged. On no floor of its own (a stone hanging in the air, a ledge's
+// very end) it cannot walk: there it rolls itself off instead (NUDGE
+// px/s, to one side or the other) and opens once it has come down
+// somewhere.
+//
+function open(inst) {
+  inst.floor = inst.floor < 0 ? Habitat.near(inst.x, inst.y + BALL_R, GROUND_PROBE, EDGE_SLACK) : inst.floor
+  if (inst.floor < 0) {
+    inst.vx = (Math.random() < HALF ? -1 : 1) * NUDGE
+    inst.calm = 0
+    return
+  }
+  unplug(inst)
+  inst.flipFor = 0
+  inst.roll = Math.atan2(Math.sin(inst.roll), Math.cos(inst.roll))
+  setState(inst, STATE.RECOVER)
+}
+function unplug(inst) {
+  inst.plug && (inst.plug.plug = null)
+  inst.plug = null
+}
+//
+// Running from a threat: to the nearest open hole of its floor that lies
+// away from it; false when there is none (it curls where it is).
+//
+function flee(inst, threatX) {
+  const away = inst.x >= threatX ? 1 : -1
+  const hole = nearestHole(inst.holes, inst.floor, inst.x, away)
+  if (hole < 0) return false
+  inst.into = hole
+  inst.goal = inst.holes[hole].x
+  setState(inst, STATE.ESCAPE)
+  return true
+}
+//
+// Tired, it walks to the nearest open hole of its floor to sleep; false
+// when there is none.
+//
+function goHome(inst) {
+  const hole = nearestHole(inst.holes, inst.floor, inst.x, 0)
+  if (hole < 0) return false
+  inst.into = hole
+  inst.goal = inst.holes[hole].x
+  return true
+}
+//
+// The nearest woodlouse hole on a floor that is not plugged: to one side
+// of x only (side 1 / -1), on either (0), or — side below -1 — any at
+// all, plugged or not (its home). -1 for none.
+//
+function nearestHole(holes, floor, x, side) {
+  let best = -1
+  for (let i = 0; i < holes.length; i++) {
+    const hole = holes[i]
+    if (hole.kind !== Burrow.HOLE_KIND.LOUSE || hole.floor !== floor || (hole.plug && side >= -1)) continue
+    if (side !== 0 && side >= -1 && (hole.x - x) * side < 0) continue
+    best = best < 0 || Math.abs(hole.x - x) < Math.abs(holes[best].x - x) ? i : best
+  }
+  return best
+}
+//
+// Walking toward its goal along its floor (running when it flees), its
+// body borne over the ground a ray finds under it (in sight; out of
+// sight, the floor's own line); at the hole it makes for it goes down —
+// unless that has been plugged meanwhile.
+//
+function walk(inst, dt, eco, seen) {
+  const floor = eco.floors[inst.floor]
+  const goal = Math.max(floor.x1, Math.min(floor.x2, inst.goal))
+  const dx = goal - inst.x
+  const speed = inst.state === STATE.ESCAPE ? RUN : WALK
+  if (Math.abs(dx) > 1 && Math.sign(dx) !== inst.dir) {
+    inst.dir = Math.sign(dx)
+    inst.turn = 0
+  }
+  inst.vx = Math.abs(dx) > ARRIVE * HALF ? inst.dir * speed : 0
+  inst.x += Math.sign(dx) * Math.min(Math.abs(dx), speed * dt * (inst.turn < 1 ? TURN_CREEP : 1))
+  inst.y = ((seen ? Rays.down(inst.x, inst.y) : null) ?? Habitat.walkY(floor, inst.x)) - BODY_UP
+  inst.tilt += (Math.atan(Habitat.slope(floor, inst.x)) - inst.tilt) * Math.min(1, TILT_RATE * dt)
+  bendTo(inst, Math.atan(Habitat.slope(floor, inst.x + LEN * HALF)) - Math.atan(Habitat.slope(floor, inst.x - LEN * HALF)), dt)
+  if (inst.wantClimb >= 0 && Math.abs(inst.climbs[inst.wantClimb].x - inst.x) <= ARRIVE) return startClimb(inst)
+  if (inst.into < 0 || Math.abs(dx) > ARRIVE) return
+  const hole = inst.holes[inst.into]
+  inst.into = -1
+  if (hole.plug) return curlUp(inst)
+  goDown(inst, eco, hole)
+}
+//
+// A wall to climb near by on its floor: it walks to its foot.
+//
+function aimAtWall(inst) {
+  let best = -1
+  for (let i = 0; i < inst.climbs.length; i++) {
+    const climb = inst.climbs[i]
+    if (climb.floor !== inst.floor || Math.abs(climb.x - inst.x) > CLIMB_NEAR) continue
+    best = best < 0 || Math.abs(climb.x - inst.x) < Math.abs(inst.climbs[best].x - inst.x) ? i : best
+  }
+  if (best < 0) return
+  inst.wantClimb = best
+  inst.goal = inst.climbs[best].x
+  inst.wait = 0
+}
+//
+// At the foot of the wall it made for: up it, as far as it means to go.
+//
+function startClimb(inst) {
+  const climb = inst.climbs[inst.wantClimb]
+  inst.climb = inst.wantClimb
+  inst.wantClimb = -1
+  inst.climbS = 0
+  inst.climbTo = CLIMB_LEAST + Math.random() * Math.max(0, climb.len - CLIMB_LEAST)
+  inst.climbUp = climb.end
+  inst.atTop = false
+}
+//
+// Its thoughts on a wall: frightened, it curls up and drops off; up as
+// far as it meant, it rests, then heads back down.
+//
+function onWall(inst, dt, told) {
+  if (told.threat) return curlUp(inst)
+  inst.wait -= dt
+  if (!inst.atTop || inst.wait > 0) return
+  inst.atTop = false
+  inst.climbTo = 0
+}
+//
+// On along its wall toward where it heads (turning round there first, on
+// the spot): its body along the face, its belly to it; at the top it
+// rests; back at the foot it walks off along its floor.
+//
+function climbOn(inst, dt) {
+  const climb = inst.climbs[inst.climb]
+  const way = Math.sign(inst.climbTo - inst.climbS)
+  const heading = way < 0 ? -inst.climbUp : inst.climbUp
+  if (way !== 0 && heading !== inst.dir) {
+    inst.dir = heading
+    inst.turn = 0
+  }
+  inst.climbS += way * Math.min(Math.abs(inst.climbTo - inst.climbS), WALK * dt * (inst.turn < 1 ? TURN_CREEP : 1))
+  inst.vx = 0
+  Climb.at(climb, inst.climbS, inst.q)
+  inst.x = inst.q.x + inst.q.nx * BODY_UP
+  inst.y = inst.q.y + inst.q.ny * BODY_UP
+  inst.tilt = Math.atan2(inst.q.uy * inst.climbUp, inst.q.ux * inst.climbUp)
+  bendTo(inst, 0, dt)
+  if (way !== 0) return
+  inst.climbTo > 0 ? restOnWall(inst) : offFoot(inst, climb)
+}
+function restOnWall(inst) {
+  if (inst.atTop) return
+  inst.atTop = true
+  inst.wait = CLIMB_REST + Math.random() * CLIMB_REST_RANGE
+}
+//
+// Back down at the wall's foot: on its floor again, walking off it.
+//
+function offFoot(inst, climb) {
+  inst.climb = -1
+  inst.x = climb.x
+  inst.tilt = 0
+  inst.dir = -climb.end
+  inst.goal = climb.x - climb.end * (ARRIVE + Math.random() * ROAM)
+  inst.wait = 0
+}
+//
+// Down a hole: asleep there, then on to a hole of the same net that is
+// open (the way takes its time).
+//
+function goDown(inst, eco, hole) {
+  inst.den = inst.holes.indexOf(hole)
+  inst.denS = 0
+  inst.stage = DEN.IN
+  inst.emergeAt = eco.time + SLEEP + Math.random() * SLEEP_RANGE
+  inst.energy = 1
+  setState(inst, STATE.HIDING)
+}
+//
+// In a burrow: walking down its way to the chamber (or, a ball, rolling
+// down it), lying curled there — asleep till its time is up, or till it
+// feels safe again —, then, opened, walking out the way it came in.
+//
+function burrow(inst, dt, eco) {
+  const hole = inst.holes[inst.den]
+  const len = hole.den.len
+  if (inst.stage === DEN.FALL) {
+    inst.vx = Math.min(DEN_ROLL_MOST, Math.abs(inst.vx) + DEN_ROLL * dt)
+    inst.denS = Math.min(len, inst.denS + inst.vx * dt)
+    inst.roll += inst.vx * dt / BALL_R * hole.side
+    inst.denS >= len && landInDen(inst, eco, hole)
+  } else if (inst.stage === DEN.IN) {
+    inst.denS = Math.min(len, inst.denS + WALK * dt)
+    inst.stage = inst.denS >= len ? DEN.REST : DEN.IN
+  } else if (inst.stage === DEN.REST) {
+    inst.state === STATE.HIDING && eco.time >= inst.emergeAt && inst.curl >= 1 && wakeUp(inst)
+  } else if (inst.curl <= 0) {
+    inst.denS -= WALK * dt
+  }
+  placeInDen(inst, dt)
+  inst.stage === DEN.OUT && inst.denS <= 0 && comeOut(inst, eco, hole)
+}
+//
+// A ball come to rest in a newt's chamber: the ground shakes with it.
+//
+function landInDen(inst, eco, hole) {
+  inst.stage = DEN.REST
+  inst.vx = 0
+  inst.calm = 0
+  setState(inst, STATE.CURLED)
+  Sense.shake(eco.tremors, eco.time, hole.x, hole.y, hole.floor, LAND_TREMOR, Sense.SRC.LOUSE)
+}
+//
+// Curled in a chamber, its rest over: it opens and heads out.
+//
+function wakeUp(inst) {
+  inst.stage = DEN.OUT
+  inst.roll = 0
+  setState(inst, STATE.HIDING)
+}
+//
+// Out of the burrow's mouth onto the floor again: it walks off a little
+// way from it.
+//
+function comeOut(inst, eco, hole) {
+  const floor = eco.floors[hole.floor]
+  inst.den = -1
+  inst.floor = hole.floor
+  inst.x = hole.x
+  inst.y = Habitat.walkY(floor, hole.x) - BODY_UP
+  inst.dir = -hole.side
+  inst.goal = Math.max(floor.x1, Math.min(floor.x2, hole.x - hole.side * DEN_AWAY))
+  inst.wait = PAUSE
+  inst.calm = CALM
+  inst.tilt = 0
+  setState(inst, STATE.WALK)
+}
+//
+// Its place in the burrow — on the bore's floor at its place along the
+// way, crouched DEN_LOW px lower than it walks out on a floor —, the way
+// it lies along it there (headed in, or — coming out — headed out), and
+// how far the way turns between its two ends (what its body bends by).
+//
+function placeInDen(inst, dt) {
+  const hole = inst.holes[inst.den]
+  const den = hole.den
+  const out = inst.stage === DEN.OUT ? -1 : 1
+  const front = wayTilt(inst, den, inst.denS + LEN * HALF * out, out)
+  const back = wayTilt(inst, den, inst.denS - LEN * HALF * out, out)
+  inst.tilt = wayTilt(inst, den, inst.denS, out)
+  bendTo(inst, (front - back) * inst.dir, dt)
+  Burrow.pointOn(den, inst.denS, inst.p)
+  const down = Burrow.floorAt(hole, inst.denS) - (BODY_UP - DEN_LOW)
+  inst.x = inst.p.x - Math.sin(inst.tilt) * down
+  inst.y = inst.p.y + Math.cos(inst.tilt) * down
+}
+//
+// The way a burrow's way runs `s` px down it (taken inside its two
+// ends), as the tilt of a body headed along it (`out` 1: in, -1: out) —
+// which sets its heading too.
+//
+function wayTilt(inst, den, s, out) {
+  const at = Math.max(Math.max(0, -DEN_LOOK * out), Math.min(den.len - Math.max(0, DEN_LOOK * out), s))
+  Burrow.pointOn(den, at + DEN_LOOK * out, inst.p)
+  const tx = inst.p.x
+  const ty = inst.p.y
+  Burrow.pointOn(den, at, inst.p)
+  inst.dir = tx - inst.p.x >= 0 ? 1 : -1
+  return Math.atan2((ty - inst.p.y) * inst.dir, (tx - inst.p.x) * inst.dir)
+}
+//
+// Its body comes to the bend the ground under it asks for (rad: over 0
+// its ends dip), never past BEND_MOST.
+//
+function bendTo(inst, want, dt) {
+  inst.bend += (Math.max(-BEND_MOST, Math.min(BEND_MOST, want)) - inst.bend) * Math.min(1, TILT_RATE * dt)
+}
+//
+// The ball: pushed by the hero, pulled by the ground, falling off ends,
+// dropping into holes; `rolling` while it moves, `curled` at rest.
+//
+function roll(inst, dt, eco) {
+  if (dt > COARSE) return settle(inst, eco)
+  pushed(inst, eco.hero)
+  inst.grounded ? rollOn(inst, dt, eco) : fall(inst, dt, eco)
+  const moving = !inst.grounded || Math.abs(inst.vx) > REST_SPEED
+  inst.roll += inst.vx * dt / BALL_R
+  moving !== (inst.state === STATE.ROLLING) && setState(inst, moving ? STATE.ROLLING : STATE.CURLED)
+  if (!moving || !inst.grounded || inst.floor < 0 || Math.abs(inst.vx) < ROLL_TREMOR_FROM || eco.time - inst.shookAt < ROLL_TREMOR_EVERY) return
+  inst.shookAt = eco.time
+  Sense.shake(eco.tremors, eco.time, inst.x, inst.y + BALL_R, inst.floor, ROLL_TREMOR, Sense.SRC.LOUSE)
+}
+//
+// Far out of sight nothing pushes it: a ball in the air is set down on
+// what is under it, a rolling one stops.
+//
+function settle(inst, eco) {
+  const floor = inst.floor >= 0 ? eco.floors[inst.floor] : Habitat.under(inst.x, inst.y, BALL_R)
+  inst.vx = 0
+  inst.vy = 0
+  if (!floor) return
+  inst.floor = floor.i
+  inst.x = Math.max(floor.x1, Math.min(floor.x2, inst.x))
+  inst.y = Habitat.walkY(floor, inst.x) - BALL_R + (inst.plug ? SINK : 0)
+  inst.grounded = true
+  inst.state === STATE.ROLLING && setState(inst, STATE.CURLED)
+}
+//
+// The hero walking into the ball pushes it on before him — not from on
+// top of it, nor past it in the air.
+//
+function pushed(inst, hero) {
+  if (!hero.live || inst.stood || !hero.grounded || Math.abs(hero.vx) < 1) return
+  const side = Math.sign(inst.x - hero.x)
+  const near = Math.abs(inst.x - hero.x) < BALL_R + HERO_HALF
+  const level = hero.feet > inst.y - BALL_R * PUSH_HIGH && hero.feet < inst.y + BALL_R + PUSH_LOW
+  if (!near || !level || side !== Math.sign(hero.vx)) return
+  inst.vx = side * Math.max(Math.abs(inst.vx), Math.abs(hero.vx) * PUSH)
+  inst.x = hero.x + side * (BALL_R + HERO_HALF)
+  Math.abs(inst.vx) > HOLE_SPEED && unplug(inst)
+}
+//
+// On the ground: down the slope, slowed by its drag; off a floor's end,
+// or with no ground left under it, into the air; over a hole slowly,
+// into it.
+//
+function rollOn(inst, dt, eco) {
+  if (inst.plug || (inst.stood && Math.abs(inst.vx) < LINE_SPEED)) {
+    inst.vx = 0
+    return
+  }
+  const floor = inst.floor >= 0 ? eco.floors[inst.floor] : null
+  const slope = floor ? Habitat.slope(floor, inst.x) : 0
+  const pull = ROLL_G * slope / Math.hypot(1, slope)
+  const drag = Math.min(Math.abs(inst.vx), ROLL_DRAG * dt) * Math.sign(inst.vx)
+  inst.vx += pull * dt - drag
+  Math.abs(inst.vx) < REST_SPEED && Math.abs(slope) < REST_SLOPE && (inst.vx = 0)
+  inst.x += inst.vx * dt
+  hitWalls(inst)
+  if (floor && inst.x > floor.x1 - EDGE_OUT && inst.x < floor.x2 + EDGE_OUT) {
+    inst.y = Habitat.walkY(floor, inst.x) - BALL_R
+    return dropIn(inst, floor)
+  }
+  const under = Ground.raycast(inst.x, inst.y, BALL_R + GROUND_PROBE)
+  inst.floor = -1
+  inst.grounded = under !== null
+  inst.y = under === null ? inst.y : under - BALL_R
+}
+function hitWalls(inst) {
+  const x1 = Layout.WALL_COLLIDE_W + BALL_R
+  const x2 = Layout.WORLD_W - Layout.WALL_COLLIDE_W - BALL_R
+  if (inst.x >= x1 && inst.x <= x2) return
+  inst.x = Math.max(x1, Math.min(x2, inst.x))
+  inst.vx *= -WALL_BOUNCE
+}
+//
+// Over a burrow's mouth on its floor slowly enough, the ball drops in:
+// down a newt's wide burrow (at up to DEN_SPEED), or onto its own kind's
+// narrow mouth (at up to HOLE_SPEED).
+//
+function dropIn(inst, floor) {
+  const speed = Math.abs(inst.vx)
+  if (speed > DEN_SPEED) return
+  for (let i = 0; i < inst.holes.length; i++) {
+    const hole = inst.holes[i]
+    const wide = hole.kind === Burrow.HOLE_KIND.NEWT
+    if (hole.floor !== floor.i || hole.plug || speed > (wide ? DEN_SPEED : HOLE_SPEED) || Math.abs(hole.x - inst.x) > hole.half * HOLE_FIT) continue
+    wide ? rollDown(inst, i) : stickIn(inst, hole)
+    return
+  }
+}
+//
+// Down a newt's burrow, a ball.
+//
+function rollDown(inst, hole) {
+  inst.den = hole
+  inst.denS = 0
+  inst.stage = DEN.FALL
+  setState(inst, STATE.ROLLING)
+}
+//
+// Stuck on its own kind's narrow mouth: it plugs it.
+//
+function stickIn(inst, hole) {
+  hole.plug = inst
+  inst.plug = hole
+  inst.x = hole.x
+  inst.y = hole.y - BALL_R + SINK
+  inst.vx = 0
+}
+//
+// In the air: falling until the ground comes up under it (a floor, or a
+// stone hanging in the air) — a bounce off a hard fall, then at rest on
+// it, the ground shaken.
+//
+function fall(inst, dt, eco) {
+  inst.vy += FALL_G * dt
+  inst.x += inst.vx * dt
+  hitWalls(inst)
+  const drop = inst.vy * dt
+  const under = inst.vy > 0 ? Ground.raycast(inst.x, inst.y, BALL_R + drop + 1) : null
+  if (under === null) {
+    inst.y += drop
+    return
+  }
+  const hard = inst.vy > BOUNCE_FROM
+  inst.y = under - BALL_R
+  inst.floor = Habitat.near(inst.x, under, GROUND_PROBE, EDGE_SLACK)
+  inst.vy = hard ? -inst.vy * BOUNCE : 0
+  inst.grounded = !hard
+  inst.vx *= LAND_KEEP
+  Sense.shake(eco.tremors, eco.time, inst.x, under, inst.floor, LAND_TREMOR, Sense.SRC.LOUSE)
+}
+//
+// The legs under a walking body in sight: on a floor they feel the
+// ground with rays; in a burrow they step along the bore's floor, as far
+// under the body as that lies.
+//
+function carry(inst, dt) {
+  const pose = inst.pose
+  const hole = inst.den >= 0 ? inst.holes[inst.den] : null
+  pose.x = inst.x
+  pose.y = inst.y
+  pose.fx = Math.cos(inst.tilt) * inst.dir
+  pose.fy = Math.sin(inst.tilt) * inst.dir
+  pose.side = inst.dir
+  !hole && isYawing(inst) && yawPose(inst, pose)
+  pose.speed = hole ? WALK : Math.abs(inst.vx)
+  pose.rays = !hole && inst.climb < 0
+  pose.drop = hole ? (BODY_UP - DEN_LOW - HIP_DOWN) / (inst.legs.thigh + inst.legs.shin) : undefined
+  inst.placed ? Legs.onUpdate(inst.legs, pose, dt) : Legs.place(inst.legs, pose)
+  inst.placed = true
+}
+//
+// Its stepping legs, each bone as long as its joints lie apart (a leg
+// drawn out to a far foot is drawn that much bigger).
+//
+function drawLegs(inst, k, parts, from, to, far, side) {
+  const legs = inst.legs
+  const mirrored = side < 0
+  for (let i = from; i < to; i++) {
+    const n = i % FAR_LEGS
+    const thigh = parts[`louseThigh${n}`]
+    const shin = parts[`louseShin${n}`]
+    EcoAtlas.drawLimb(k, thigh, legs.hx[i], legs.hy[i], legs.kx[i], legs.ky[i], mirrored, far, 1, Math.hypot(legs.kx[i] - legs.hx[i], legs.ky[i] - legs.hy[i]) / thigh.len)
+    EcoAtlas.drawLimb(k, shin, legs.kx[i], legs.ky[i], legs.fx[i], legs.fy[i], mirrored, far, 1, Math.hypot(legs.fx[i] - legs.kx[i], legs.fy[i] - legs.ky[i]) / shin.len)
+  }
+}
+//
+// Out in the cave: walking on its legs, curling into its ring or out of
+// it, rolling, going over onto its back, lying there, righting itself.
+//
+function drawOut(inst, k, parts) {
+  const spin = spinOf(inst)
+  const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING || (inst.state === STATE.RECOVER && inst.flipFor <= 0)
+  const ground = inst.y + (ball ? BALL_R : BODY_UP)
+  const up = SPINE_UP - PIVOT + (BALL_R - SPINE_UP + PIVOT) * Math.max(inst.curl, (1 - Math.cos(spin)) * HALF)
+  const upright = (inst.state === STATE.WALK || inst.state === STATE.ESCAPE) && inst.curl <= 0 && inst.placed
+  const yaw = isYawing(inst) ? yawOf(inst, 0) : null
+  const side = yaw ? yaw.side : inst.dir
+  if (yaw) layYaw(inst, yaw)
+  else if (inst.climb >= 0) layOnWall(inst)
+  else layShell(inst.sx, inst.sy, inst.x, ground - up - hopOf(inst), inst.tilt * (1 - inst.curl) + inst.roll * inst.curl + spin * inst.dir, inst.curl, inst.dir, 1, upright ? inst.bend : 0)
+  upright ? drawLegs(inst, k, parts, 0, FAR_LEGS, true, side) : drawLooseLegs(k, parts, inst.sx, inst.sy, inst.dir, inst.curl, kickOf(inst), inst.t * WAVE_HZ * TAU + inst.phase, 1)
+  drawShell(k, parts, inst.sx, inst.sy, side, inst.curl, yaw ? 1 - yaw.fade : 1)
+  yaw?.fade > 0 && layYaw(inst, yawOf(inst, 1))
+  yaw?.fade > 0 && drawShell(k, parts, inst.sx, inst.sy, -side, 0, yaw.fade)
+  upright && drawLegs(inst, k, parts, FAR_LEGS, inst.legs.n, false, side)
+}
+//
+// Its shell on a wall: along the face, its belly to it — its pivot
+// toward the face from where it is, the way its middle lies over it.
+//
+function layOnWall(inst) {
+  const lift = BODY_UP - SPINE_UP + PIVOT
+  layShell(inst.sx, inst.sy, inst.x - Math.sin(inst.tilt) * lift, inst.y + Math.cos(inst.tilt) * lift, inst.tilt, 0, inst.dir, 1, inst.bend)
+}
+//
+// Whether it is turning round on its feet out on a floor or a wall.
+//
+function isYawing(inst) {
+  return inst.turn < 1 && inst.curl <= 0 && inst.den < 0 && (inst.state === STATE.WALK || inst.state === STATE.ESCAPE)
+}
+//
+// Its body as it turns round (inst.yaw): the side its picture lies to
+// (the old one up to the turn's middle, then the new — or, `other` 1,
+// the one it is not), the way it lies on the screen (`rot`: the ground's
+// slope, less and less to the turn's middle — on a wall the face's, all
+// along —, and its head dipped toward the eye), how much of its length
+// shows (`share`: never under
+// YAW_DEPTH), how far the other side's picture has faded in (`fade`),
+// and its middle (mx, my).
+//
+function yawOf(inst, other) {
+  const yaw = inst.yaw
+  const theta = inst.turn * Math.PI
+  const half = theta < Math.PI * HALF ? -inst.dir : inst.dir
+  const fade = Math.max(0, Math.min(1, (inst.turn - HALF) / (YAW_FADE * 2) + HALF))
+  yaw.side = other ? -half : half
+  yaw.fade = half === inst.dir ? 1 - fade : fade
+  yaw.share = Math.max(YAW_DEPTH, Math.abs(Math.cos(theta)))
+  yaw.rot = inst.tilt * (inst.climb >= 0 ? 1 : Math.abs(Math.cos(theta))) + yaw.side * YAW_DIP * Math.sin(theta)
+  yaw.mx = inst.x - Math.sin(inst.tilt) * (BODY_UP - SPINE_UP)
+  yaw.my = inst.y + Math.cos(inst.tilt) * (BODY_UP - SPINE_UP)
+  return yaw
+}
+//
+// Lays its shell as it turns round: as much of its length as shows,
+// about its middle.
+//
+function layYaw(inst, yaw) {
+  layShell(inst.sx, inst.sy, yaw.mx - PIVOT * Math.sin(yaw.rot), yaw.my + PIVOT * Math.cos(yaw.rot), yaw.rot, 0, yaw.side, yaw.share, 0)
+}
+//
+// The legs' pose while it turns round: under its body as it lies on the
+// screen, its hips along its length as much of it as shows.
+//
+function yawPose(inst, pose) {
+  const yaw = yawOf(inst, 0)
+  const fx = Math.cos(yaw.rot) * yaw.side
+  const fy = Math.sin(yaw.rot) * yaw.side
+  pose.x = yaw.mx - Math.sin(yaw.rot) * (SPINE_UP - BODY_UP)
+  pose.y = yaw.my + Math.cos(yaw.rot) * (SPINE_UP - BODY_UP)
+  pose.fx = fx * yaw.share
+  pose.fy = fy * yaw.share
+  pose.side = yaw.side
+}
+//
+// In a burrow: lying along its way where it is on the bore's floor (its
+// shell DEN_LOW px lower than out on a floor), bent round the way's turn,
+// walking on its legs; curled, a ball on that floor turned as far as it
+// has rolled.
+//
+function drawInDen(inst, k, parts) {
+  const turn = inst.tilt * (1 - inst.curl) + inst.roll * inst.curl
+  const off = BODY_UP - DEN_LOW - ((SPINE_UP - PIVOT - DEN_LOW) * (1 - inst.curl) + BALL_R * inst.curl)
+  const upright = inst.placed && inst.curl <= 0
+  layShell(inst.sx, inst.sy, inst.x - Math.sin(inst.tilt) * off, inst.y + Math.cos(inst.tilt) * off, turn, inst.curl, inst.dir, 1, inst.bend)
+  upright ? drawLegs(inst, k, parts, 0, FAR_LEGS, true, inst.dir) : drawLooseLegs(k, parts, inst.sx, inst.sy, inst.dir, inst.curl, KICK.curled, inst.t * WAVE_HZ * TAU + inst.phase, 1)
+  drawShell(k, parts, inst.sx, inst.sy, inst.dir, inst.curl, 1)
+  upright && drawLegs(inst, k, parts, FAR_LEGS, inst.legs.n, false, inst.dir)
+}
+//
+// How far it has turned over (rad; 0 on its feet, π on its back): going
+// over as it is thrown, rocking and then rolling on over as it rights
+// itself.
+//
+function spinOf(inst) {
+  if (inst.state === STATE.UPSIDE) return Math.PI * ease(Math.min(1, inst.t / FLIP_TIME))
+  if (inst.state !== STATE.RECOVER || inst.flipFor <= 0) return 0
+  const u = Math.min(1, inst.t / RIGHT_TIME)
+  return u < ROCK ? Math.PI + Math.sin(u / ROCK * ROCKS * Math.PI) * ROCK_TURN * u / ROCK : Math.PI * (1 + ease((u - ROCK) / (1 - ROCK)))
+}
+//
+// How high it is off the ground in a hop: as it is thrown over, and as
+// it rolls back onto its feet.
+//
+function hopOf(inst) {
+  if (inst.state === STATE.UPSIDE) return Math.sin(Math.min(1, inst.t / FLIP_TIME) * Math.PI) * FLIP_HOP
+  if (inst.state !== STATE.RECOVER || inst.flipFor <= 0) return 0
+  return Math.sin(Math.max(0, Math.min(1, inst.t / RIGHT_TIME) - ROCK) / (1 - ROCK) * Math.PI) * RIGHT_HOP
+}
+//
+// How hard its loose legs kick: on its back, righting itself, or only
+// twitching as they fold away.
+//
+function kickOf(inst) {
+  if (inst.state === STATE.UPSIDE) return KICK.back
+  return inst.state === STATE.RECOVER && inst.flipFor > 0 ? KICK.righting : KICK.curled
+}
+function ease(u) {
+  return u * u * (3 - 2 * u)
+}
+//
+// Lays the shell's strip: straight — or, uncurled, bent by `bend` rad
+// over the ground it walks (over 0: its ends dip) —, or bent round
+// toward a ring by its curl, `share` of it (what is left of one being
+// eaten), turned by `rot` about its pivot at (cx, cy), headed `dir`.
+//
+function layShell(xs, ys, cx, cy, rot, curl, dir, share, bend) {
+  const len = (LEN + (LEN_CURLED - LEN) * curl) * share
+  const arc = CURL_ARC * curl * share + bend * (1 - curl)
+  const r = Math.abs(arc) > ARC_MIN ? len / arc : 0
+  const pivot = PIVOT + ((r || PIVOT) - PIVOT) * curl
+  const c = Math.cos(rot)
+  const s = Math.sin(rot)
+  for (let i = 0; i < SHELL; i++) {
+    const at = i / (SHELL - 1) - HALF
+    const lx = (r ? r * Math.sin(arc * at) : len * at) * dir
+    const ly = (r ? r * (1 - Math.cos(arc * at)) : 0) - pivot
+    xs[i] = cx + lx * c - ly * s
+    ys[i] = cy + lx * s + ly * c
+  }
+}
+//
+// The body along its laid strip: its dark belly inside the ring it has
+// curled into, its shell, its head in the hole under the shell's front
+// (HEAD_HOLE: off the strip's middle line toward its belly; drawn in as
+// it curls).
+//
+function drawShell(k, parts, xs, ys, dir, curl, opacity) {
+  const at = HEAD_HOLE[0] * (SHELL - 1)
+  const n = Math.min(SHELL - 2, Math.floor(at))
+  const tx = xs[n + 1] - xs[n]
+  const ty = ys[n + 1] - ys[n]
+  const len = Math.hypot(tx, ty) || 1
+  const down = (HEAD_HOLE[1] - HALF) * parts.louseShell.h
+  const hx = xs[n] + tx * (at - n) - ty / len * dir * down
+  const hy = ys[n] + ty * (at - n) + tx / len * dir * down
+  if (curl > BELLY_FROM) {
+    let mx = 0
+    let my = 0
+    for (let i = 0; i < SHELL; i++) {
+      mx += xs[i] / SHELL
+      my += ys[i] / SHELL
+    }
+    const across = (Math.hypot(xs[0] - mx, ys[0] - my) + BELLY_RIM) * 2
+    EcoAtlas.drawPart(k, parts.louseBelly, mx, my, 0, false, (curl - BELLY_FROM) / (1 - BELLY_FROM) * opacity, across / parts.louseBelly.w)
+  }
+  EcoAtlas.drawPart(k, parts.louseHead, hx, hy, Math.atan2(ty * dir, tx * dir), dir < 0, opacity * (1 - curl), 1 - HEAD_IN * curl)
+  EcoAtlas.drawStrip(k, parts.louseShell, xs, ys, SHELL, dir < 0 ? -1 : 1, null, opacity)
+}
+//
+// Its legs with nothing under them (on its back, curling, held): one at
+// each of LEGS along its belly, pointing away from its back, splayed at
+// the ends, waving by `kick`; folded short and faded as it curls.
+//
+function drawLooseLegs(k, parts, xs, ys, dir, curl, kick, phase, opacity) {
+  for (let i = 0; i < LEGS.length; i++) {
+    const at = LEGS[i] * (SHELL - 1)
+    const n = Math.min(SHELL - 2, Math.floor(at))
+    const tx = xs[n + 1] - xs[n]
+    const ty = ys[n + 1] - ys[n]
+    const len = Math.hypot(tx, ty) || 1
+    const bx = -ty / len * dir
+    const by = tx / len * dir
+    const swing = Math.sin(phase + i * LEG_PHASE) * WAVE * kick
+    const way = Math.atan2(by, bx) + ((LEGS[i] - HALF) * SPLAY + swing) * dir
+    const out = BELLY_OUT * (1 - curl)
+    EcoAtlas.drawLooseLeg(k, parts[`louseThigh${i}`], parts[`louseShin${i}`], xs[n] + tx * (at - n) + bx * out, ys[n] + ty * (at - n) + by * out, way, Math.cos(phase + i * LEG_PHASE) * WAVE * kick * dir, dir < 0, opacity * (1 - curl), 1 - LEG_FOLD * curl)
+  }
+}

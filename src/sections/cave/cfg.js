@@ -143,24 +143,41 @@ export const CAVE_CFG = {
   //
   // The climber (cave-haggy.js, haggy_waggy.png), a blind predator on five
   // clawed limbs: its pieces toned a little toward the cave's light (tint),
-  // the throat seen when it opens its mouth (mouth).
+  // the throat seen when it opens its mouth (mouth), the shade of its
+  // dreadlocks' edges and creases (hairShade).
   //
   haggy: {
     tint: '#d9d2c4',
     mouth: '#2a1512',
+    hairShade: '#1f100c',
     //
     // Anatomy (world px). A limb has no joints: it is one flexible body
     // `length` long, a chain of `segments` pieces drawn as one smooth
     // curve `subdivide` times finer, `thickness` times the art's width,
     // tapering from taper[0] at the head to taper[1] at the wrist; a hold
     // may need at most reachShare of the length. The limbs are rooted on
-    // the head at `shoulders` ([x, y] from its middle), just inside its
-    // rim: a pair at either side (two at its front, two at its back,
-    // whichever way it faces) and one in the middle of its underside,
-    // its tail. Each keeps its holds round its own place, `keep` px to
-    // its side of the head along a level way (the pair on the side it
-    // goes to holds ahead, the other pair behind, the tail under the
-    // head) — so a limb runs out from where it is rooted.
+    // the head, each at a place of its own that never changes (`roots`:
+    // [px behind the head's middle the way it faces, px below it], as its
+    // picture shows it side on) — every one well inside the head's
+    // outline, on its skull and not on its jaw, so no gap ever shows
+    // between a leg and the head: its two front legs just below and behind
+    // the corner of its mouth (`front`), its two hind legs farther back
+    // along its underside, near the back end of the head (`hind`), the
+    // fifth in the middle of the back end, its tail (`tail`). Of each pair one leg is on its left
+    // and one on its right, `wide` px off its middle line: side on, the
+    // legs of the side turned to the eye lie over the head and the other
+    // side's under it — its left legs when it faces left, its right ones
+    // when it faces right; face on, a leg comes out from behind its face
+    // at either side. The roots turn
+    // with the head, as fixed to it as its mouth is.
+    // Where a leg is rooted says where it reaches: `keep` is each leg's
+    // place for its holds, px ahead of the head (the way it goes) along a
+    // level way — its front legs hold ahead, its hind legs behind, its
+    // tail under the head — and `rim` where each leg's line is taken to
+    // leave the head ([px ahead, px down] from its middle, just inside its
+    // rim) when it picks a hold: never one that lies across under the
+    // head. The legs in turn: front left, front right, tail, hind left,
+    // hind right.
     // The head keeps off the edge it climbs by hangH under a
     // ceiling, walkH over a top, sideH on a side. It is an ellipse
     // head.rx px across either side of its middle and head.ry up and down
@@ -179,8 +196,9 @@ export const CAVE_CFG = {
       thickness: 1,
       taper: [1.55, 0.9],
       reachShare: 0.93,
-      shoulders: [[-27, -1], [-25, 9], [0, 20], [25, 9], [27, -1]],
-      keep: [-44, -26, 0, 26, 44],
+      roots: { front: [-4, 15], hind: [30, 9], tail: [40, -1], wide: 20 },
+      rim: [[27, -1], [25, 9], [0, 20], [-25, 9], [-27, -1]],
+      keep: [44, 26, 0, -26, -44],
       hangH: 108,
       walkH: 124,
       sideH: 86,
@@ -190,15 +208,22 @@ export const CAVE_CFG = {
     },
     //
     // A limb's chain: free, it is `slack` times as long as the way from
-    // shoulder to wrist (it curves) and droops `droop` px/s; holding, it
-    // runs straight from its hold to the head, its points settling onto
-    // that line at tautRate per s. It contracts down to minLength of its
-    // full length, changing at lengthRate per s. Its flesh keeps its
-    // volume: at girth.rest of its full length it is as thick as its art,
-    // longer it gets thinner (down to girth.thin of that), shorter thicker
-    // (up to girth.thick) — less so toward the wrist, which keeps to the
-    // hand (only girth.wrist of the change there). It keeps `radius` px
-    // clear of anything hard.
+    // shoulder to wrist (it curves) and droops `droop` px/s. Holding, it
+    // is a limb with a length of its own at rest (girth.rest of its full
+    // length), not a rubber cord: a hold nearer than that leaves it bent —
+    // bowed out to its side and up like a knee, `bow` of the spare length
+    // taken up in the bend (the rest drawn in: it gets thicker), less so
+    // the more its hold lies over its shoulder (it hangs by that limb,
+    // which pulls it straight: only 1 - bearing of the bow left right
+    // overhead) — and only a hold farther than its rest length draws it
+    // out straight and thin. Its points settle onto that line at tautRate
+    // per s. It contracts down to minLength of its full length, changing
+    // at lengthRate per s. Its flesh keeps its volume: at girth.rest of
+    // its full length it is as thick as its art, longer it gets thinner
+    // (down to girth.thin of that), shorter thicker (up to girth.thick),
+    // by the power girth.pow of the change — less so toward the wrist,
+    // which keeps to the hand (only girth.wrist of the change there). It
+    // keeps `radius` px clear of anything hard.
     //
     limb: {
       slack: 1.13,
@@ -206,8 +231,30 @@ export const CAVE_CFG = {
       tautRate: 14,
       minLength: 0.2,
       lengthRate: 4,
-      girth: { rest: 0.55, thin: 0.72, thick: 1.5, wrist: 0.4 },
+      bow: 0.75,
+      bearing: 0.8,
+      girth: { rest: 0.55, thin: 0.6, thick: 1.5, wrist: 0.4, pow: 0.7 },
       radius: 9
+    },
+    //
+    // Its gait: its limbs move it, one phase after another. A hand
+    // reaches for a hold while the others brace and the body waits (it
+    // slows at `brake` per s); the hand grabs; then the body is pulled up
+    // to the new hold — at `pull` times the mood's speed, gathering it at
+    // pullAccel per s — and only once it has come up (slower than
+    // `settled` of the mood's speed again) does the hold left farthest
+    // behind let go and the next hand reach. Its body has weight: it sags
+    // weight.perHold px for every hold short of the mood's count plus the
+    // one just taken (never more than weight.most), dips as a hand takes
+    // its weight (weight.dip px/s down at a grab) and swings back on a
+    // spring (weight.spring, weight.damp).
+    //
+    gait: {
+      pull: 2.3,
+      pullAccel: 7,
+      brake: 12,
+      settled: 0.45,
+      weight: { perHold: 6, most: 14, dip: 34, spring: 70, damp: 7 }
     },
     //
     // Turning: the head leans up to `tilt` rad with the way it goes (where
@@ -222,7 +269,7 @@ export const CAVE_CFG = {
       faceDx: 0.35,
       faceHold: 0.3,
       turnTime: 0.2,
-      lookEvery: [2.5, 5]
+      lookEvery: [6, 11]
     },
     //
     // Walking on a top the head never comes lower over the ground than
@@ -232,9 +279,10 @@ export const CAVE_CFG = {
       minWalk: 0.5
     },
     //
-    // Locomotion in its two moods (px, s): the speed of its place on the
-    // way and how fast it gets there (accel, 1/s), how closely the head
-    // follows that place (follow, rad/s of a critically damped spring),
+    // Locomotion in its two moods (px, s): the speed its place on the way
+    // goes at on the average (it goes in pulls: see gait), how closely the
+    // head follows that place (follow, rad/s of a critically damped
+    // spring),
     // how many hands hold on while it moves (holds), how many may reach
     // at once (reaches), the rest after a hand lands before the next
     // reaches (stepGap), a reach's time (reachTime: [min, max], set by
@@ -252,7 +300,6 @@ export const CAVE_CFG = {
     //
     explore: {
       speed: 24,
-      accel: 2.5,
       follow: 5,
       holds: 3,
       reaches: 1,
@@ -270,7 +317,6 @@ export const CAVE_CFG = {
     },
     stalk: {
       speed: 46,
-      accel: 2.5,
       follow: 4,
       holds: 4,
       reaches: 1,
@@ -306,8 +352,8 @@ export const CAVE_CFG = {
     // was felt replanDist px off). The tremor of prey that runs on the
     // rock (a runner) it feels from tremor.reach px off its head while
     // that prey moves tremor.speed px/s or faster, and stalks toward it
-    // — not for tremor.sated s after a meal (fed, it lets a runner that
-    // touches it be, too), nor for tremor.lost s after it lost one (no
+    // — not for tremor.sated s after a meal (fed, it lets whatever
+    // touches it be, too: a runner, the hero), nor for tremor.lost s after it lost one (no
     // way there, or nothing found where it ran).
     // A hand that touches water draws back
     // and it looks for another way (at most once every waterGap s), its
@@ -326,7 +372,7 @@ export const CAVE_CFG = {
       touch: {
         reach: 6
       },
-      tremor: { reach: 360, speed: 60, sated: 40, lost: 10 },
+      tremor: { reach: 420, speed: 60, sated: 40, lost: 4 },
       memory: 6,
       investigate: 4,
       replanGap: 0.6,
@@ -409,6 +455,66 @@ export const CAVE_CFG = {
     blood: '#b3202c',
     debugLine: '#ffffff',
     debugBones: ['#ff5a5a', '#ffb347', '#ffe066', '#7ddc6e', '#4fc3f7', '#9575cd', '#f06292']
+  },
+  //
+  // The burrows' living world (cave-eco.js): the two corridors under the
+  // lake hall and the animals that live there by their own needs, with or
+  // without the hero. `floors`: the platforms they walk (cave-habitat.js).
+  // Colours: what they have dug into the soil (cave-burrow.js) is painted
+  // in the soil's own brown a few shades darker, never black; the glowing
+  // aphid's light is the only cool colour down here.
+  //
+  eco: {
+    floors: ['passage', 'deep'],
+    //
+    // Whether the surface the walkers' rays land on is drawn, as a red
+    // line (cave-eco-ray.js).
+    //
+    showGround: true,
+    //
+    // How many of each kind: `start` at the level's start; `low` — under
+    // it a newcomer arrives every[0]..+every[1] s; `most` — never more
+    // (between the two newcomers arrive far more seldom).
+    //
+    population: {
+      aphid: { start: 52, low: 44, most: 66, every: [5, 8] },
+      glowAphid: { start: 18, low: 14, most: 24, every: [12, 18] },
+      worm: { start: 7, low: 6, most: 8, every: [40, 50] },
+      louse: { start: 7, low: 5, most: 8, every: [35, 45] },
+      newt: { start: 1, low: 1, most: 1, every: [90, 90] },
+      blindNewt: { start: 1, low: 1, most: 1, every: [90, 90] }
+    },
+    //
+    // What a meal is worth to who eats it (hunger taken off, 0 … 1; a
+    // worm's: per unit of what it takes). Leave a kind of prey out and
+    // it is not eaten.
+    //
+    diet: {
+      worm: { organic: 5, litter: 0.6 },
+      louse: { aphid: 0.5, litter: 0.25 },
+      newt: { aphid: 0.25, worm: 0.5, louse: 0.6 }
+    },
+    //
+    // How fast food grows back (per second, of a full store): a host
+    // plant's, a worm net's organic matter, a spot of litter.
+    //
+    regrow: { plant: 0.014, organic: 0.003, litter: 0.006 },
+    //
+    // What a newcomer needs to be there: aphids, the plants' mean food at
+    // least `green`; a woodlouse and a newt, that many aphids.
+    //
+    needs: { green: 0.3, aphidsForLouse: 6, aphidsForNewt: 8 },
+    colors: {
+      bore: '#422920',          // The inside of a tunnel or a burrow: the soil's brown, a few shades down
+      boreDeep: '#2d1c15',      // The same at a burrow's far end, in its chamber
+      tunnelRim: '#7c5740',     // The lit lower lip of a bore
+      glow: '#8ff5ea',          // The glowing aphid's light, pale cyan
+      louseBelly: '#2a1a14',    // The curled woodlouse's belly, between its plates
+      farLeg: '#8f8378',        // Tint of the legs on an animal's far side
+      blood: '#a3141c',         // A newt's blood: a drop's glossy core
+      bloodDark: '#520a0d',     // The same toward a drop's rim, and dried on the soil
+      ray: '#ff2a2a'            // The surface the walkers' rays land on (showGround)
+    }
   },
   //
   // The cave's stalk-eye (cave-stalk-eye.js, cave-menu-stalk-eye.js): kin

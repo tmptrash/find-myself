@@ -9,9 +9,10 @@ import { closeness, creatureColors, eyeVeins, addVeinedEye, addStalk, addThorns,
 // blades, topped by one big bloodshot eye whose red veins run in deep
 // toward its iris. Each joint sways a little behind the one below it. The
 // eye watches the hero within WATCH_REACH (else looks about); as he comes
-// closer (TENSE_FAR → TENSE_NEAR, eased at TENSE_EASE per second) it rears
-// up straight, sways faster and its pupil shrinks to a point. Drawn live in
-// one polygon batch, just behind the hero.
+// closer (TENSE_FAR → TENSE_NEAR, eased at TENSE_EASE per second) it sways
+// faster and its pupil shrinks to a point — and it bows down toward him
+// (see LEAN). A hero who lingers by it is stabbed with its thorns (see
+// STAB_AFTER). Drawn live in one polygon batch, just behind the hero.
 //
 const Z = CFG.visual.zIndex.player - 0.5
 const WATCH_REACH = 800
@@ -21,7 +22,7 @@ const TENSE_EASE = 2
 //
 // Stalk: segments, segment length, widths, contour, lit line; at rest it
 // leans REST_LEAN rad (toward the exit, where the hero comes from) and
-// bows REST_BEND; tense, it stands up straight. Sway SWAY rad at
+// bows REST_BEND. Sway SWAY rad at
 // SWAY_SPEED (faster by TENSE_SWAY_SPEED when tense), each joint
 // SWAY_LAG behind the one below.
 //
@@ -38,6 +39,42 @@ const SWAY_SPEED = 1.1
 const TENSE_SWAY_SPEED = 2.4
 const SWAY_LAG = 0.55
 const THORNS = { step: 16, len: 15, tipLen: 9, from: 0.08, to: 0.9 }
+//
+// It bows toward the hero as he comes near: nothing from LEAN_FAR px off
+// its foot, the whole stalk bent LEAN rad his way (its tip turned that
+// much) at LEAN_NEAR px, eased at LEAN_EASE per second.
+//
+const LEAN_FAR = 520
+const LEAN_NEAR = 170
+const LEAN = 1.15
+const LEAN_EASE = 3
+//
+// The stab. A victim (the hero, not while he is safe) who stops within
+// STAB_R px of its foot — moving under STAB_STILL px/s; one who runs past
+// is let be — for STAB_AFTER s on end is stabbed: it rears back
+// (STAB_BACK rad the other way, STAB_WIND s), lashes down at him
+// (STAB_HIT s) — the stalk bent just so far (STAB_BOW_MIN … STAB_BOW_MAX
+// rad, the best of STAB_TRIES tried) that its eye comes down on him (never
+// into the ground), its thorns STAB_THORNS times as long — holds there
+// STAB_HOLD s and rises
+// again over STAB_RECOVER s. If he is still within STAB_HIT_R px as it
+// comes down he is hit (onStab). Then it rests STAB_REST s before it
+// counts again.
+//
+const STAB_R = 190
+const STAB_HIT_R = 250
+const STAB_AFTER = 2
+const STAB_STILL = 40
+const STAB_BACK = 0.55
+const STAB_WIND = 0.24
+const STAB_HIT = 0.09
+const STAB_HOLD = 0.4
+const STAB_RECOVER = 0.8
+const STAB_REST = 2.5
+const STAB_BOW_MIN = 1.3
+const STAB_BOW_MAX = 3.4
+const STAB_TRIES = 28
+const STAB_THORNS = 1.8
 //
 // The eye: radius, contour, veins (reaching in to VEIN_INNER of the
 // radius), pupil share (relaxed → tense), how far the pupil moves off
@@ -79,6 +116,8 @@ const CULL_PAD = 80
  * @param {number} cfg.x - Foot X (world)
  * @param {number} cfg.y - Foot Y (ground line)
  * @param {() => ({x: number, y: number}|null)} cfg.getHeroPos - Hero centre, null when there is none
+ * @param {() => ({x: number, y: number}|null)} [cfg.getVictim] - The hero while he may be stabbed (null: none, or safe for now)
+ * @param {() => void} [cfg.onStab] - Its thorns have hit the victim
  * @param {() => {left: number, top: number, right: number, bottom: number}} cfg.getView - Visible world rect
  * @returns {Object} Stalk-eye inst
  */
@@ -90,8 +129,17 @@ export function create(cfg) {
     x,
     y,
     getHeroPos: cfg.getHeroPos,
+    getVictim: cfg.getVictim ?? null,
+    onStab: cfg.onStab ?? null,
     getView: cfg.getView,
     tension: 0,
+    bow: 0,
+    nearFor: 0,
+    restFor: 0,
+    stab: { on: false, t: 0, side: 1, from: 0, bow: 0, hit: false },
+    victimAt: { x: 0, y: 0 },
+    tip: { x: 0, y: 0 },
+    thorns: { ...THORNS },
     time: rng() * Math.PI * 2,
     pts: makePoints(SEGMENTS),
     blades: BLADES.map(def => ({ ...def, pts: makePoints(BLADE_SEGMENTS) })),
@@ -125,24 +173,118 @@ export function onUpdate(inst) {
   const dist = hero ? Math.hypot(hero.x - inst.x, hero.y - inst.y) : Infinity
   inst.tension += (closeness(TENSE_FAR, TENSE_NEAR, dist) - inst.tension) * Math.min(1, dt * TENSE_EASE)
   inst.time += dt * (1 + (TENSE_SWAY_SPEED - 1) * inst.tension)
+  watchVictim(inst, dt)
+  inst.stab.on ? runStab(inst, dt) : leanToward(inst, hero, dist, dt)
   poseStalk(inst)
   inst.blades.forEach(blade => poseBlade(inst, blade))
   aimEye(inst, hero, dist, dt)
   tickBlink(inst, dt)
 }
 //
-// Joint by joint from the foot: each turns by its share of the bow and
-// sways a little behind the one below; tension straightens it up.
+// How long a victim has stood by it: STAB_AFTER s within STAB_R px of
+// its foot, all but still, and it stabs (not while it stabs already or
+// rests after one).
+//
+function watchVictim(inst, dt) {
+  inst.restFor = Math.max(0, inst.restFor - dt)
+  const victim = inst.stab.on || inst.restFor > 0 ? null : inst.getVictim?.()
+  const last = inst.victimAt
+  const near = Boolean(victim) && Math.hypot(victim.x - inst.x, victim.y - inst.y) <= STAB_R
+  const still = near && Math.hypot(victim.x - last.x, victim.y - last.y) <= STAB_STILL * dt
+  last.x = victim ? victim.x : last.x
+  last.y = victim ? victim.y : last.y
+  inst.nearFor = still ? inst.nearFor + dt : 0
+  still && inst.nearFor >= STAB_AFTER && startStab(inst, victim)
+}
+//
+// The stab begins: toward the victim's side, the bow picked that brings
+// the eye down nearest him.
+//
+function startStab(inst, victim) {
+  const stab = inst.stab
+  const side = victim.x < inst.x ? -1 : 1
+  let best = Infinity
+  stab.bow = STAB_BOW_MIN * side
+  for (let n = 0; n < STAB_TRIES; n++) {
+    const bow = STAB_BOW_MIN + (STAB_BOW_MAX - STAB_BOW_MIN) * n / (STAB_TRIES - 1)
+    const tip = tipAt(bow, inst.tip)
+    const d = Math.hypot(tip.x - (victim.x - inst.x) * side, tip.y - (victim.y - inst.y))
+    if (tip.y > -EYE_R || d >= best) continue
+    best = d
+    stab.bow = bow * side
+  }
+  stab.on = true
+  stab.t = 0
+  stab.side = side
+  stab.from = inst.bow
+  stab.hit = false
+  inst.nearFor = 0
+}
+//
+// Where the stalk's tip ends, bowed `bow` rad to the right: to the right
+// of its foot (x) and below it (y), written to `out`.
+//
+function tipAt(bow, out) {
+  out.x = 0
+  out.y = 0
+  for (let i = 1; i <= SEGMENTS; i++) {
+    const a = -Math.PI / 2 + bow * i / SEGMENTS
+    out.x += Math.cos(a) * SEG_LEN
+    out.y += Math.sin(a) * SEG_LEN
+  }
+  return out
+}
+//
+// The stab runs on: back, down on the victim (who is hit if still near),
+// held, up again — its thorns long while it is down.
+//
+function runStab(inst, dt) {
+  const stab = inst.stab
+  stab.t += dt
+  const back = -stab.side * STAB_BACK
+  const down = stab.t - STAB_WIND
+  const up = down - STAB_HIT - STAB_HOLD
+  if (down < 0) inst.bow = stab.from + (back - stab.from) * ease(stab.t / STAB_WIND)
+  else if (up < 0) inst.bow = back + (stab.bow - back) * Math.min(1, down / STAB_HIT) ** 2
+  else inst.bow = stab.bow * (1 - ease(up / STAB_RECOVER))
+  const long = down < 0 ? 0 : up < 0 ? Math.min(1, down / STAB_HIT) : 1 - Math.min(1, up / STAB_RECOVER)
+  inst.thorns.len = THORNS.len * (1 + (STAB_THORNS - 1) * long)
+  inst.thorns.tipLen = THORNS.tipLen * (1 + (STAB_THORNS - 1) * long)
+  down >= STAB_HIT && !stab.hit && hitVictim(inst)
+  if (up < STAB_RECOVER) return
+  stab.on = false
+  inst.restFor = STAB_REST
+}
+function hitVictim(inst) {
+  const victim = inst.getVictim?.()
+  inst.stab.hit = true
+  victim && Math.hypot(victim.x - inst.x, victim.y - inst.y) <= STAB_HIT_R && inst.onStab?.()
+}
+function ease(t) {
+  const u = Math.max(0, Math.min(1, t))
+  return u * u * (3 - 2 * u)
+}
+//
+// It bows toward the hero by how near he is (see LEAN), eased.
+//
+function leanToward(inst, hero, dist, dt) {
+  const want = hero ? Math.sign(hero.x - inst.x) * LEAN * closeness(LEAN_FAR, LEAN_NEAR, dist) : 0
+  inst.bow += (want - inst.bow) * Math.min(1, dt * LEAN_EASE)
+}
+//
+// Joint by joint from the foot: each turns by its share of the bow — its
+// own at rest (less the more it bows at the hero), and the bow at him —
+// and sways a little behind the one below.
 //
 function poseStalk(inst) {
   const pts = inst.pts
-  const relax = 1 - inst.tension
+  const relax = Math.max(0, 1 - Math.abs(inst.bow) / LEAN)
   pts[0].x = inst.x
   pts[0].y = inst.y
   for (let i = 1; i <= SEGMENTS; i++) {
     const u = i / SEGMENTS
     const sway = Math.sin(inst.time * SWAY_SPEED - i * SWAY_LAG) * SWAY * u
-    const a = -Math.PI / 2 + (REST_LEAN + REST_BEND * u) * relax + sway
+    const a = -Math.PI / 2 + (REST_LEAN + REST_BEND * u) * relax + sway + inst.bow * u
     pts[i].x = pts[i - 1].x + Math.cos(a) * SEG_LEN
     pts[i].y = pts[i - 1].y + Math.sin(a) * SEG_LEN
   }
@@ -199,7 +341,7 @@ function onDraw(inst) {
   if (inst.x + CULL_PAD < view.left || inst.x - CULL_PAD > view.right || inst.y < view.top || inst.y - SEGMENTS * SEG_LEN - CULL_PAD > view.bottom) return
   const { batch, colors } = inst
   addStalk(batch, inst.pts, W_BASE, W_TIP, colors, CONTOUR_PAD, LIGHT_FRAC)
-  addThorns(batch, inst.pts, W_BASE, W_TIP, THORNS, colors)
+  addThorns(batch, inst.pts, W_BASE, W_TIP, inst.thorns, colors)
   inst.blades.forEach(blade => addBlade(batch, blade.pts, blade.w, colors))
   addVeinedEye(batch, inst.eye, colors, EYE_CONTOUR)
   PolyBatch.flush(batch, inst.k)

@@ -1,4 +1,5 @@
 import { CFG } from '../../../cfg.js'
+import * as Takes from '../../../utils/sound-takes.js'
 //
 // Procedural cave ambience on the shared AudioContext (Sound.create()):
 // independent drip sources with their own rhythm, pitch and pan; a faint
@@ -191,7 +192,11 @@ const TICK_FADE = 0.35
 // low thump of noise (under GRIP_LP Hz, GRIP_TIME s, its pitch varied by
 // GRIP_JITTER) with a faint grain of grit under the claws (a band about
 // GRIP_GRIT_BAND Hz, Q GRIP_GRIT_Q, GRIP_GRIT_TIME s, GRIP_GRIT_SHARE as
-// loud), GRIP_GAIN loud right by the hero.
+// loud), GRIP_GAIN loud right by the hero — mixed with one of the
+// recorded squelches of a claw sinking into wet mud (SWAMP_TAKES,
+// sound-takes.js: picked at random, never the same one twice running),
+// SWAMP_SHARE as loud as the pat, off its own pitch by up to
+// SWAMP_JITTER.
 //
 const GRIP_GAIN = 0.42
 const GRIP_LP = 520
@@ -201,6 +206,9 @@ const GRIP_GRIT_BAND = 1100
 const GRIP_GRIT_Q = 1
 const GRIP_GRIT_TIME = 0.05
 const GRIP_GRIT_SHARE = 0.12
+const SWAMP_TAKES = ['./sounds/swamp1.mp3', './sounds/swamp2.mp3', './sounds/swamp3.mp3', './sounds/swamp4.mp3', './sounds/swamp5.mp3']
+const SWAMP_SHARE = 1.6
+const SWAMP_JITTER = 0.08
 //
 // The climber's bite into flesh: its jaws' dull clamp (brown noise under
 // BITE_THUD_LP Hz, BITE_THUD_TIME s), the wet tear of the meat (a band of
@@ -344,6 +352,7 @@ export function create(sfx, volume = 1) {
     pebbleWait: PEBBLE_EVERY_MIN + Math.random() * PEBBLE_EVERY_RANGE,
     brown: noiseBuffer(ctx, true),
     white: noiseBuffer(ctx, false),
+    swamp: Takes.create(ctx, SWAMP_TAKES),
     stopped: false
   }
 }
@@ -513,7 +522,8 @@ export function playSnap(inst, near) {
 }
 
 /**
- * A hand of the climber taking hold of the rock: a soft muffled pat.
+ * A hand of the climber taking hold of the rock: a soft muffled pat and
+ * a wet squelch of mud.
  * @param {Object} inst - Cave sound instance
  * @param {number} near - 1 by the hero, falling off with distance
  */
@@ -524,6 +534,7 @@ export function playGrip(inst, near) {
   const gain = GRIP_GAIN * near
   softBurst(inst, inst.brown, at, 'lowpass', GRIP_LP * pitch, 1, GRIP_TIME, gain)
   softBurst(inst, inst.white, at, 'bandpass', GRIP_GRIT_BAND * pitch, GRIP_GRIT_Q, GRIP_GRIT_TIME, gain * GRIP_GRIT_SHARE)
+  Takes.play(inst.swamp, inst.ctx, inst.out, gain * SWAMP_SHARE, SWAMP_JITTER, at)
 }
 
 /**

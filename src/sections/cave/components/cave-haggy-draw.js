@@ -4,31 +4,37 @@ import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from '../utils/cave-atlas.js'
 //
 // How the climber (cave-haggy.js) looks: one baked atlas (per page, loaded
-// once per live k) of its head (the lower jaw cut off to open and shut),
-// the scales of its limbs as a tile, a button, its palm and its three fingers (each
+// once per live k) of its head in three views — side on, turned half way
+// toward the eye, face on — each with its lower jaw cut off to open and
+// shut, the scales of its limbs as a tile, a lock of its hair, a button,
+// its palm and its three fingers (each
 // finger with its claw one strip that bends). Every frame: each limb is
 // one textured strip along a smooth curve through its chain's points (no
 // joints: it bends all along), thick at the head and tapering to the
 // wrist, with its buttons riding its skin; each hand a palm over three
 // bent finger strips; the head over
-// the limbs' roots — turning round, its face-on picture comes in over the
-// side it had, then the other side's over that, each narrowing a little
-// toward the turn's middle — its jaw turned about the mouth's corner
-// (face on: let down).
+// the limbs' roots — turning round, it goes through its views one after
+// another: the side it had, that side half turned, face on, the other
+// side half turned, the other side — its jaw turned about the mouth's
+// corner (half turned and face on: let down).
 // No game objects, no masks, no textures made at run time; the vectors
 // are the creature's own, reused.
 //
-const SPRITE = 'cave0-haggy-v6'
+const SPRITE = 'cave0-haggy-v10'
 const GRAIN_SEED = 9710
 const C = CAVE_CFG.haggy
 const A = C.anatomy
 const GIRTH = C.limb.girth
 //
-// Sizes: world px per sheet px of the head and of the arm (with its hand);
-// the atlas is baked BAKE_OVER times finer, its pieces ATLAS_GAP px apart.
+// Sizes: world px per sheet px of the head side on, half turned and face
+// on (the sheet draws the three at different sizes: each is brought to
+// the same height in the world) and of the arm (with its hand); the
+// atlas is baked BAKE_OVER times finer, its pieces ATLAS_GAP px apart.
 //
-const HEAD_SCALE = 0.147
-const ARM_SCALE = 0.093
+const HEAD_SCALE = 0.15
+const QUARTER_SCALE = 0.1313
+const FRONT_SCALE = 0.1204
+const ARM_SCALE = 0.156
 const BAKE_OVER = 2.5
 const ATLAS_GAP = 4
 //
@@ -41,25 +47,27 @@ const ATLAS_GAP = 4
 // arm piece) made into a tile that repeats along the arm, its last
 // TILE_BLEND columns faded into the columns before its first.
 //
-const HEAD = { piece: 'haggyHead', pivot: { x: 274, y: 220 } }
+const HEAD = { piece: 'haggyHead', pivot: { x: 311, y: 175 } }
 //
-// The head face on (its own piece, its px): by its middle (level with the
-// side's, as far down from the top of its dome), its lower jaw — the lip
-// with its teeth — let down JAW_REACH px per rad the side's jaw turns
-// (the side's jaw is about that long from its hinge), the throat seen as
-// it opens (FRONT_JAW, painted in the mouth colour under it).
+// The head half turned toward the eye and face on (each its own piece,
+// its px): by its middle, its lower jaw — the lip with its teeth — let
+// down JAW_REACH world px per rad the side's jaw turns (half again the
+// side's jaw's length from its hinge), the throat seen as it opens (the
+// jaw's own outline, painted in the mouth colour under it).
 //
-const FRONT = { piece: 'haggyFront', pivot: { x: 247, y: 206 } }
-const FRONT_JAW = [[129, 261], [155, 277], [163, 298], [195, 304], [245, 307], [295, 306], [335, 302], [360, 293], [371, 275], [389, 261], [395, 285], [385, 317], [363, 348], [335, 367], [295, 380], [245, 385], [193, 377], [161, 360], [137, 337], [125, 300]]
-const JAW_REACH = 240
-const MOUTH_FRONT = { x: 60, y: 325 }
-const JAW = [[42, 310], [143, 303], [229, 299], [278, 292], [286, 317], [269, 347], [238, 374], [196, 397], [124, 400], [67, 391], [44, 368], [36, 336]]
-const HINGE = { x: 278, y: 294 }
-const CAVITY = [[48, 311], [143, 303], [229, 299], [278, 292], [284, 315], [229, 334], [143, 345], [56, 355]]
+const QUARTER = { piece: 'haggyQuarter', pivot: { x: 254, y: 199 } }
+const QUARTER_JAW = [[33, 285], [63, 302], [118, 310], [173, 306], [213, 290], [228, 276], [236, 280], [224, 328], [186, 364], [128, 382], [76, 376], [40, 346], [22, 302], [16, 276]]
+const FRONT = { piece: 'haggyFront', pivot: { x: 168, y: 216 } }
+const FRONT_JAW = [[47, 289], [72, 312], [122, 329], [167, 334], [212, 329], [262, 312], [287, 289], [296, 294], [290, 334], [264, 379], [220, 406], [167, 414], [114, 406], [70, 379], [44, 334], [38, 294]]
+const JAW_REACH = 30
+const MOUTH_FRONT = { x: 20, y: 259 }
+const JAW = [[26, 279], [52, 269], [86, 262], [126, 253], [159, 244], [176, 249], [189, 272], [183, 302], [153, 325], [106, 339], [59, 340], [26, 322], [18, 299]]
+const HINGE = { x: 159, y: 244 }
+const CAVITY = [[26, 279], [52, 269], [86, 262], [126, 253], [159, 244], [170, 262], [150, 285], [110, 300], [70, 305], [36, 298]]
 const ARM_PIECE = 'haggyArm'
 const BUTTON_PIECE = 'haggyButton'
-const ARM_AT = { x: 229, y: 418 }
-const TILE = { x: 101, y: 164, w: 946, h: 131 }
+const ARM_AT = { x: 478, y: 570 }
+const TILE = { x: 46, y: 90, w: 516, h: 73 }
 const TILE_BLEND = 64
 const TILE_INSET = 0.01
 //
@@ -72,44 +80,45 @@ const TILE_INSET = 0.01
 // where it leaves the palm, its claw `hook` rad more over JOINT_BEND px
 // round its joint; open wide they bend the other way (curl below 0).
 //
-const WRIST = { x: 1341, y: 647 }
-const PALM = { poly: [[1308, 580], [1405, 577], [1472, 549], [1515, 582], [1506, 618], [1515, 666], [1502, 691], [1519, 732], [1472, 756], [1405, 739], [1308, 741]], pivot: WRIST }
+const WRIST = { x: 1050, y: 696 }
+const PALM = { poly: [[1035, 660], [1080, 659], [1110, 652], [1130, 665], [1133, 690], [1133, 715], [1125, 735], [1105, 740], [1080, 734], [1035, 734]], pivot: WRIST }
 const FINGERS = [
   {
     cuts: [
-      [[1439, 618], [1463, 558], [1523, 478], [1564, 448], [1590, 461], [1596, 496], [1577, 517], [1525, 610], [1489, 640]],
-      [[1547, 457], [1566, 438], [1631, 425], [1665, 450], [1663, 466], [1620, 469], [1601, 498], [1573, 502], [1551, 483]]
+      [[1078, 658], [1105, 638], [1135, 608], [1170, 582], [1210, 575], [1230, 580], [1232, 610], [1200, 615], [1170, 635], [1145, 660], [1125, 685], [1095, 690]],
+      [[1212, 575], [1240, 577], [1270, 587], [1292, 602], [1302, 620], [1290, 622], [1270, 615], [1250, 612], [1230, 615], [1215, 610]]
     ],
-    spine: [[1437, 644], [1486, 596], [1534, 515], [1577, 468], [1620, 448], [1672, 463]],
-    widths: [52, 52, 49, 43, 37, 32],
-    joint: { x: 1575, y: 474 },
+    spine: [[1085, 685], [1120, 652], [1152, 622], [1185, 600], [1222, 592], [1296, 617]],
+    widths: [22, 21, 20, 19, 17, 12],
+    joint: { x: 1222, y: 592 },
     turn: 0.55,
     hook: 0.75
   },
   {
     cuts: [
-      [[1464, 620], [1502, 612], [1631, 599], [1654, 610], [1659, 666], [1637, 678], [1502, 685], [1464, 678]],
-      [[1637, 616], [1659, 605], [1697, 616], [1732, 655], [1736, 681], [1719, 678], [1685, 668], [1654, 674], [1637, 659]]
+      [[1105, 671], [1160, 669], [1240, 667], [1255, 672], [1256, 707], [1242, 712], [1160, 714], [1105, 715]],
+      [[1239, 669], [1265, 669], [1287, 680], [1305, 697], [1310, 710], [1300, 711], [1280, 702], [1260, 707], [1242, 712], [1237, 700]]
     ],
-    spine: [[1448, 648], [1502, 647], [1588, 646], [1650, 644], [1695, 650], [1740, 689]],
-    widths: [52, 52, 49, 47, 43, 32],
-    joint: { x: 1650, y: 640 },
+    spine: [[1085, 696], [1125, 692], [1165, 691], [1205, 690], [1245, 689], [1304, 705]],
+    widths: [22, 21, 20, 19, 18, 12],
+    joint: { x: 1245, y: 689 },
     turn: 0,
     hook: 0.55
   },
   {
     cuts: [
-      [[1446, 691], [1493, 663], [1525, 708], [1575, 777], [1581, 807], [1558, 835], [1534, 829], [1478, 754], [1442, 732]],
-      [[1530, 807], [1556, 788], [1581, 799], [1622, 827], [1644, 844], [1637, 855], [1588, 863], [1549, 850], [1530, 831]]
+      [[1095, 700], [1125, 705], [1145, 727], [1170, 747], [1202, 760], [1232, 762], [1235, 797], [1210, 805], [1170, 797], [1135, 777], [1105, 750], [1080, 725]],
+      [[1217, 767], [1240, 765], [1265, 767], [1285, 765], [1301, 764], [1295, 780], [1275, 795], [1250, 802], [1230, 804], [1217, 795]]
     ],
-    spine: [[1448, 687], [1480, 730], [1523, 778], [1556, 814], [1593, 838], [1648, 855]],
-    widths: [52, 52, 47, 43, 39, 32],
-    joint: { x: 1556, y: 820 },
+    spine: [[1085, 707], [1120, 737], [1152, 760], [1187, 777], [1225, 785], [1297, 767]],
+    widths: [22, 21, 20, 19, 17, 12],
+    joint: { x: 1225, y: 785 },
     turn: -0.55,
     hook: -0.75
   }
 ]
 const FINGER_SUBS = 4
+const ROOT_CAP = [1, 0.94, 0.8, 0.6, 0.35, 0.12]
 //
 // The buttons on the limbs' skin: world px per sheet px; each sits up to
 // BUTTON_SIDE of the limb's half width off its middle and is drawn out
@@ -130,21 +139,97 @@ const JOINT_BEND = 39
 const SPINE_POINTS = A.segments * A.subdivide + 1
 const HALF_W = TILE.h * ARM_SCALE * 0.5 * A.thickness
 //
-// The head turning round (0: the side it had, 1: the side it turns to):
-// its face-on picture comes in over the old side from FRONT_IN[0] to
-// FRONT_IN[1] of the turn, the new side over the face from FRONT_OUT[0]
-// to FRONT_OUT[1] (what is under stays whole till then: never
-// see-through, never a flat line). Each is drawn at its full size: the
-// head never shrinks.
+// The head turning round (0: the side it had, 1: the side it turns to)
+// goes through five pictures: the old side, that side half turned, face
+// on, the new side half turned, the new side. Each comes in over the one
+// before it during its own stretch of the turn (TURN_FADES: [from, to]
+// for the second, third, fourth and fifth); what is under stays whole
+// till then: never see-through, never a flat line. Each is drawn at its
+// full size: the head never shrinks.
 //
-const FRONT_IN = [0.26, 0.42]
-const FRONT_OUT = [0.58, 0.74]
+const TURN_FADES = [[0.1, 0.22], [0.34, 0.46], [0.54, 0.66], [0.78, 0.9]]
+//
+// A hand's fingers: all of them, or — on a hold — the one that hooks in
+// behind the edge it holds (BACK_FINGER, drawn behind the soil) and the
+// other two before it.
+//
+export const HAND = { ALL: 0, FRONT: 1, BACK: 2 }
+const BACK_FINGER = 0
+//
+// Its hair: dreadlocks, rooted all over the back of its skull — above
+// where its legs are rooted, never along one line. A lock is a stretch of
+// the limbs' own scales (LOCK_PX sheet px of the tile) cut to a matted
+// rope: its edges lumpy (LOCK_LUMPS: each a share of its width and a
+// wave length in sheet px), its root rounded (LOCK_ROUND px), its tip
+// blunt (drawn in to LOCK_TIP of its width over the last LOCK_TIP_PX px),
+// its two edges shaded (C.hairShade, LOCK_SHADE at the very edge) so it
+// reads as a round rope, and a slanting crease across it every
+// LOCK_KNOT px (LOCK_KNOT_ALPHA) where it is twisted; LOCK_SCALE world
+// px per sheet px thick, each lock HAIR.thick[0] … [1] of that.
+// Each flank carries the locks of HAIR.rows — a row lies `in` px in from
+// the skull's top line (HAIR.dome: the top over the point `at` px behind
+// the head's middle, falling away `round` px per px² either way), `n`
+// locks of it from `from` to `to` px behind the head's middle (each
+// nudged up to HAIR.nudge px off its even place), `wide` px off the
+// head's middle line: face on, the rows fan out either side of its face.
+// A lock is a chain of HAIR.joints points HAIR.step px apart (each lock
+// its own length, HAIR.long[0] … [1] of that) that really hangs: its
+// root is fixed to the head, the rest of it falls (HAIR.fall px/s²),
+// keeps HAIR.keep of its speed a step, and swings behind whatever the
+// head does. A lock is stiff where it leaves the scalp: it stands out of
+// it its own way (HAIR.set[0] … [1] rad down from straight back), its
+// first joint drawn to that way by HAIR.firm of what it is off it a
+// second, each joint after it by HAIR.stiff of the one before — so no
+// two hang alike, none hangs straight down from its root, and each
+// droops into a plain hanging rope toward its end.
+// The locks of the flank turned to the eye are drawn over the legs of
+// that side (the lowest row first, the crown's over it), the other
+// flank's under the head.
+//
+const LOCK_PX = 420
+const LOCK_ROUND = 30
+const LOCK_TIP = 0.6
+const LOCK_TIP_PX = 90
+const LOCK_LUMPS = [[0.1, 47], [0.07, 19]]
+const LOCK_BODY = 0.8
+const LOCK_SHADE = 0.6
+const LOCK_KNOT = 34
+const LOCK_KNOT_ALPHA = 0.3
+const LOCK_KNOT_W = 5
+const LOCK_KNOT_SLANT = 16
+const LOCK_STEP = 4
+const LOCK_SCALE = 0.13
+const HAIR = {
+  rows: [
+    { in: 17, wide: 20, from: -6, to: 43, n: 7 },
+    { in: 10, wide: 13, from: -13, to: 41, n: 8 },
+    { in: 3, wide: 5, from: -18, to: 38, n: 7 }
+  ],
+  dome: { at: 13, top: -24.8, round: 0.0115 },
+  nudge: 2,
+  joints: 7,
+  step: 9,
+  long: [0.7, 1.3],
+  thick: [0.8, 1.25],
+  set: [0.3, 1.25],
+  firm: 7,
+  stiff: 0.6,
+  fall: 900,
+  keep: 0.9,
+  dtMost: 1 / 30,
+  jump: 120
+}
+const HAIR_FLANKS = 2
+const HAIR_PER = HAIR.rows.reduce((sum, row) => sum + row.n, 0)
+const LOCK_SEED = 12.9898
+const LOCK_SEEDS = { long: 1, thick: 2.7, set: 4.3, nudge: 6.1 }
 const HALF = 0.5
 const DEG = 180 / Math.PI
 const BYTE_MAX = 255
 const HEX_RADIX = 16
 const atlasFor = new WeakMap()
 const indicesFor = new Map()
+const hairFor = new WeakMap()
 let atlas = null
 let rigs = null
 
@@ -256,6 +341,7 @@ export function drawArm(inst, arm) {
   strip.q = frame.q
   strip.band = parts.band.quad
   const end = SPINE_POINTS - 1
+  pushRoot(inst, arm, tile)
   for (let i = 0; i <= end; i++) {
     const p = spine[i]
     const a = spine[Math.max(0, i - 1)]
@@ -278,19 +364,23 @@ export function drawArm(inst, arm) {
 
 /**
  * Draws a hand at its wrist, pointing its way: the fingers (each one
- * strip, bent smoothly by the curl) under the palm.
+ * strip, bent smoothly by the curl) under the palm — all of it, or only
+ * the finger that hooks in behind what it holds (HAND.BACK: for the
+ * layer behind the soil), or the rest of it (HAND.FRONT).
  * @param {Object} inst - Climber instance
  * @param {Object} arm - Arm
+ * @param {number} [which=HAND.ALL] - Which of its fingers (HAND)
  */
-export function drawHand(inst, arm) {
+export function drawHand(inst, arm, which = HAND.ALL) {
   const parts = atlasFor.get(inst.k)
   const frame = inst.k.getSprite(SPRITE)?.data?.frames?.[0]
   if (!parts || !frame) return
   for (let i = 0; i < FINGERS.length; i++) {
+    if (which !== HAND.ALL && (which === HAND.BACK) !== (i === BACK_FINGER)) continue
     const strip = poseFinger(inst, arm, i, parts[`finger${i}`], frame.q)
     inst.k.drawPolygon({ pts: strip.pts, uv: strip.uv, indices: stripIndices(strip.pts.length), tex: frame.tex, color: inst.color })
   }
-  drawPart(inst, parts.palm, arm.d.wx, arm.d.wy, Math.atan2(arm.d.ay, arm.d.ax), false, 1, 1)
+  which === HAND.BACK || drawPart(inst, parts.palm, arm.d.wx, arm.d.wy, Math.atan2(arm.d.ay, arm.d.ax), false, 1, 1)
 }
 
 /**
@@ -311,13 +401,32 @@ export function clawLines(inst, arm) {
 }
 
 /**
+ * Draws the dreadlocks of one flank of its head: the flank turned to the
+ * eye (`over`: after the legs of that side, they hang over their roots)
+ * or the far one (before the head). The locks are moved on first, once a
+ * frame (with the far flank): each hangs from its root on the head and
+ * swings as the head moves.
+ * @param {Object} inst - Climber instance
+ * @param {boolean} over - The near flank's locks (else the far one's)
+ */
+export function drawHair(inst, over) {
+  const part = atlasFor.get(inst.k)?.lock
+  const frame = inst.k.getSprite(SPRITE)?.data?.frames?.[0]
+  if (!part || !frame) return
+  const hair = hairOf(inst)
+  const near = inst.pose.face < 0 ? 0 : 1
+  over || swingHair(inst, hair)
+  for (let n = 0; n < HAIR_PER; n++) drawLock(inst, part, frame, hair, (over ? near : 1 - near) * HAIR_PER + n)
+}
+
+/**
  * Draws the head over the limbs' roots (its drawn pose: inst.pose), its
  * jaw opened by the mouth's share. Facing a side (pose.face -1 left … 1
- * right) it is drawn whole; turning round (to pose.want) its face-on
- * picture comes in over the side it had, then the new side over the face,
- * each narrowing a little toward the turn's middle. What it has in its
- * mouth is drawn by `inMouth` over the head and under the lower jaw (so
- * the jaw shuts over it); while it turns round, over the whole head.
+ * right) it is drawn whole; turning round (to pose.want) its pictures
+ * come in one over another: the side it had, that side half turned, face
+ * on, the new side half turned, the new side. What it has in its mouth
+ * is drawn by `inMouth` over the head and under the lower jaw (so the
+ * jaw shuts over it); while it turns round, over the whole head.
  * @param {Object} inst - Climber instance
  * @param {((inst: Object) => void)|null} [inMouth] - Draws what is in its mouth
  */
@@ -326,12 +435,16 @@ export function drawHead(inst, inMouth = null) {
   if (!parts) return
   const p = inst.pose
   const turn = (p.face * p.want + 1) * HALF
-  const front = phase(turn, FRONT_IN)
-  const back = phase(turn, FRONT_OUT)
-  front < 1 && drawHeadSide(inst, parts, p.want < 0, 1, front > 0 ? null : inMouth)
-  front > 0 && back < 1 && drawHeadFront(inst, parts, front)
-  back > 0 && drawHeadSide(inst, parts, p.want > 0, back, null)
-  front > 0 && inMouth?.(inst)
+  const half = phase(turn, TURN_FADES[0])
+  const front = phase(turn, TURN_FADES[1])
+  const halfOn = phase(turn, TURN_FADES[2])
+  const side = phase(turn, TURN_FADES[3])
+  half < 1 && drawHeadSide(inst, parts, p.want < 0, 1, half > 0 ? null : inMouth)
+  half > 0 && front < 1 && drawHeadLetDown(inst, parts.quarter, parts.quarterJaw, p.want < 0, half)
+  front > 0 && halfOn < 1 && drawHeadLetDown(inst, parts.front, parts.frontJaw, false, front)
+  halfOn > 0 && side < 1 && drawHeadLetDown(inst, parts.quarter, parts.quarterJaw, p.want > 0, halfOn)
+  side > 0 && drawHeadSide(inst, parts, p.want > 0, side, null)
+  half > 0 && inMouth?.(inst)
 }
 
 /**
@@ -366,11 +479,129 @@ export function drawButtons(inst, arm) {
 // A limb's half width `u` of the way along it (0 the shoulder, 1 the
 // wrist): the art's, tapered, times how thick its flesh is now
 // (arm.swell: thinner drawn out, thicker drawn in) — toward the wrist
-// only girth.wrist of that change, so it always fits the hand.
+// only girth.wrist of that change, so it always fits the hand — and
+// times the limb's own thickness (arm.own.wide: no two are alike).
 //
 function halfWidth(arm, u) {
   const girth = 1 + (arm.swell - 1) * (1 - (1 - GIRTH.wrist) * u)
-  return HALF_W * girth * (A.taper[0] + (A.taper[1] - A.taper[0]) * u)
+  return HALF_W * arm.own.wide * girth * (A.taper[0] + (A.taper[1] - A.taper[0]) * u)
+}
+//
+// Its hair's locks (made once per climber): every point of every lock,
+// where it is and where it was a step ago, and each lock's own root on
+// the skull, length, thickness and way out of the scalp.
+//
+function hairOf(inst) {
+  if (hairFor.has(inst)) return hairFor.get(inst)
+  const k = inst.k
+  const count = HAIR_FLANKS * HAIR_PER
+  const hair = {
+    x: new Float32Array(count * HAIR.joints),
+    y: new Float32Array(count * HAIR.joints),
+    px: new Float32Array(count * HAIR.joints),
+    py: new Float32Array(count * HAIR.joints),
+    back: new Float32Array(count),
+    down: new Float32Array(count),
+    wide: new Float32Array(count),
+    long: Float32Array.from({ length: count }, (_, n) => own(n, LOCK_SEEDS.long, HAIR.long)),
+    thick: Float32Array.from({ length: count }, (_, n) => own(n, LOCK_SEEDS.thick, HAIR.thick)),
+    set: Float32Array.from({ length: count }, (_, n) => own(n, LOCK_SEEDS.set, HAIR.set)),
+    hung: false,
+    pts: [],
+    uv: [],
+    pool: Array.from({ length: HAIR.joints * 2 }, () => k.vec2(0, 0)),
+    uvPool: Array.from({ length: HAIR.joints * 2 }, () => k.vec2(0, 0))
+  }
+  for (let flank = 0; flank < HAIR_FLANKS; flank++) rootLocks(hair, flank)
+  hairFor.set(inst, hair)
+  return hair
+}
+//
+// A flank's locks' roots on the skull, row by row.
+//
+function rootLocks(hair, flank) {
+  let n = flank * HAIR_PER
+  for (let r = 0; r < HAIR.rows.length; r++) {
+    const row = HAIR.rows[r]
+    for (let i = 0; i < row.n; i++, n++) {
+      const back = row.from + (row.to - row.from) * i / (row.n - 1) + own(n, LOCK_SEEDS.nudge, [-HAIR.nudge, HAIR.nudge])
+      hair.back[n] = back
+      hair.down[n] = HAIR.dome.top + HAIR.dome.round * (back - HAIR.dome.at) * (back - HAIR.dome.at) + row.in
+      hair.wide[n] = (flank ? 1 : -1) * row.wide
+    }
+  }
+}
+//
+// A lock's own value between two ends (the same for that lock always).
+//
+function own(n, seed, [from, to]) {
+  return from + (to - from) * (Math.sin((n + 1) * LOCK_SEED * seed) * HALF + HALF)
+}
+//
+// Moves every lock on by a frame: its root to its place on the head (as
+// the head lies and is turned now), the rest falling and carried on by
+// its own speed, held toward the way it leaves the scalp (less and less
+// down its length), then drawn back to its length joint by joint from
+// the root. A head that has jumped (it was set down elsewhere) hangs its
+// hair afresh.
+//
+function swingHair(inst, hair) {
+  const p = inst.pose
+  const dt = Math.min(HAIR.dtMost, inst.k.dt())
+  const c = Math.cos(p.tilt)
+  const s = Math.sin(p.tilt)
+  const depth = Math.sqrt(Math.max(0, 1 - p.face * p.face))
+  for (let n = 0; n < HAIR_FLANKS * HAIR_PER; n++) {
+    const at = n * HAIR.joints
+    const lx = -hair.back[n] * p.face + hair.wide[n] * depth
+    const rx = p.x + lx * c - hair.down[n] * s
+    const ry = p.y + lx * s + hair.down[n] * c
+    const step = HAIR.step * hair.long[n]
+    const outX = -p.face * Math.cos(hair.set[n])
+    const outY = Math.sin(hair.set[n])
+    const setX = (outX * c - outY * s) * step
+    const setY = (outX * s + outY * c) * step
+    const fresh = !hair.hung || Math.hypot(rx - hair.x[at], ry - hair.y[at]) > HAIR.jump
+    let hold = Math.min(1, HAIR.firm * dt)
+    hair.x[at] = rx
+    hair.y[at] = ry
+    for (let j = 1; j < HAIR.joints; j++) {
+      const i = at + j
+      const vx = fresh ? 0 : (hair.x[i] - hair.px[i]) * HAIR.keep
+      const vy = fresh ? 0 : (hair.y[i] - hair.py[i]) * HAIR.keep
+      hair.px[i] = fresh ? rx : hair.x[i]
+      hair.py[i] = fresh ? ry + step * j : hair.y[i]
+      const x = hair.px[i] + vx + (hair.x[i - 1] + setX - hair.px[i] - vx) * hold
+      const y = hair.py[i] + vy + HAIR.fall * dt * dt + (hair.y[i - 1] + setY - hair.py[i] - vy) * hold
+      hold *= HAIR.stiff
+      const len = Math.hypot(x - hair.x[i - 1], y - hair.y[i - 1]) || 1
+      hair.x[i] = hair.x[i - 1] + (x - hair.x[i - 1]) / len * step
+      hair.y[i] = hair.y[i - 1] + (y - hair.y[i - 1]) / len * step
+    }
+  }
+  hair.hung = true
+}
+//
+// One lock as a strip through its points, root to tip, as thick as that
+// lock is.
+//
+function drawLock(inst, part, frame, hair, n) {
+  const q = frame.q
+  const half = part.h * HALF * hair.thick[n]
+  const at = n * HAIR.joints
+  hair.pts.length = 0
+  hair.uv.length = 0
+  for (let j = 0; j < HAIR.joints; j++) {
+    const from = at + Math.max(0, j - 1)
+    const to = at + Math.min(HAIR.joints - 1, j + 1)
+    const len = Math.hypot(hair.x[to] - hair.x[from], hair.y[to] - hair.y[from]) || 1
+    const nx = -(hair.y[to] - hair.y[from]) / len * half
+    const ny = (hair.x[to] - hair.x[from]) / len * half
+    const u = q.x + (part.quad.x + part.quad.w * j / (HAIR.joints - 1)) * q.w
+    hair.pts.push(hair.pool[j * 2].set(hair.x[at + j] + nx, hair.y[at + j] + ny), hair.pool[j * 2 + 1].set(hair.x[at + j] - nx, hair.y[at + j] - ny))
+    hair.uv.push(hair.uvPool[j * 2].set(u, q.y + part.quad.y * q.h), hair.uvPool[j * 2 + 1].set(u, q.y + (part.quad.y + part.quad.h) * q.h))
+  }
+  inst.k.drawPolygon({ pts: hair.pts, uv: hair.uv, indices: stripIndices(hair.pts.length), tex: frame.tex, color: inst.color })
 }
 //
 // One side's picture of the head (mirrored or not), what is in its mouth
@@ -387,13 +618,14 @@ function drawHeadSide(inst, parts, mirrored, opacity, inMouth) {
   drawPart(inst, parts.jaw, p.x + hx * c - hy * s, p.y + hx * s + hy * c, p.tilt + p.jaw * (mirrored ? 1 : -1), mirrored, 1, opacity)
 }
 //
-// The face-on head: its jaw let down by the side's jaw angle.
+// The head half turned or face on (its picture and its jaw's): its jaw
+// let down by the side's jaw angle.
 //
-function drawHeadFront(inst, parts, opacity) {
+function drawHeadLetDown(inst, head, jaw, mirrored, opacity) {
   const p = inst.pose
-  const drop = p.jaw * JAW_REACH * HEAD_SCALE
-  drawPart(inst, parts.front, p.x, p.y, p.tilt, false, 1, opacity)
-  drawPart(inst, parts.frontJaw, p.x - Math.sin(p.tilt) * drop, p.y + Math.cos(p.tilt) * drop, p.tilt, false, 1, opacity)
+  const drop = p.jaw * JAW_REACH
+  drawPart(inst, head, p.x, p.y, p.tilt, mirrored, 1, opacity)
+  drawPart(inst, jaw, p.x - Math.sin(p.tilt) * drop, p.y + Math.cos(p.tilt) * drop, p.tilt, mirrored, 1, opacity)
 }
 //
 // How far on (0 … 1) a turn is through one of its stretches [from, to].
@@ -417,6 +649,26 @@ function pushPair(inst, x, y, nx, ny, u) {
   const share = Math.max(TILE_INSET, Math.min(1 - TILE_INSET, u))
   const ux = q.x + (band.x + (1 - share) * band.w) * q.w
   arm.uv.push(arm.uvPool[i].set(ux, q.y + band.y * q.h), arm.uvPool[i + 1].set(ux, q.y + (band.y + band.h) * q.h))
+}
+//
+// The limb's root end, rounded off to a half circle (a limb on the near
+// side lies over the head: its end shows there): ROOT_CAP's steps back
+// from its first point — each a share of its half width there — the
+// strip narrowing as a circle does, down to a point.
+//
+function pushRoot(inst, arm, tile) {
+  const p = arm.spine[0]
+  const q = arm.spine[1]
+  const tl = vecLen(q.x - p.x, q.y - p.y) || 1
+  const tx = (q.x - p.x) / tl
+  const ty = (q.y - p.y) / tl
+  const half = halfWidth(arm, 0)
+  const u = arm.len / tile - Math.floor(arm.len / tile)
+  for (let n = 0; n < ROOT_CAP.length; n++) {
+    const back = ROOT_CAP[n] * half
+    const wide = Math.sqrt(1 - ROOT_CAP[n] * ROOT_CAP[n]) * half
+    pushPair(inst, p.x - tx * back, p.y - ty * back, ty * wide, -tx * wide, u)
+  }
 }
 //
 // Where a tile ends between two points: the end of one tile and the start
@@ -519,17 +771,21 @@ function withAnchor(k, part) {
 //
 function buildAtlas() {
   const head = Atlas.piece(HEAD.piece)
+  const quarter = Atlas.piece(QUARTER.piece)
   const front = Atlas.piece(FRONT.piece)
   const arm = Atlas.piece(ARM_PIECE)
   const button = Atlas.piece(BUTTON_PIECE)
-  if (!head || !front || !arm || !button) return null
+  if (!head || !quarter || !front || !arm || !button) return null
   const origin = { x: 0, y: 0 }
   const items = [
     { name: 'head', src: withoutJaw(head, JAW, CAVITY), pivot: HEAD.pivot, scale: HEAD_SCALE },
     cutOut('jaw', head, origin, [JAW], boxOf(JAW), HINGE, HEAD_SCALE),
-    { name: 'front', src: withoutJaw(front, FRONT_JAW, FRONT_JAW), pivot: FRONT.pivot, scale: HEAD_SCALE },
-    cutOut('frontJaw', front, origin, [FRONT_JAW], boxOf(FRONT_JAW), FRONT.pivot, HEAD_SCALE),
+    { name: 'quarter', src: withoutJaw(quarter, QUARTER_JAW, QUARTER_JAW), pivot: QUARTER.pivot, scale: QUARTER_SCALE },
+    cutOut('quarterJaw', quarter, origin, [QUARTER_JAW], boxOf(QUARTER_JAW), QUARTER.pivot, QUARTER_SCALE),
+    { name: 'front', src: withoutJaw(front, FRONT_JAW, FRONT_JAW), pivot: FRONT.pivot, scale: FRONT_SCALE },
+    cutOut('frontJaw', front, origin, [FRONT_JAW], boxOf(FRONT_JAW), FRONT.pivot, FRONT_SCALE),
     { name: 'band', src: armTile(arm), pivot: origin, scale: ARM_SCALE },
+    { name: 'lock', src: lockPicture(arm), pivot: origin, scale: LOCK_SCALE },
     cutOut('palm', arm, ARM_AT, [PALM.poly], boxOf(PALM.poly), PALM.pivot, ARM_SCALE),
     { name: 'button', src: button, pivot: { x: button.width * HALF, y: button.height * HALF }, scale: BUTTON_SCALE }
   ]
@@ -682,6 +938,53 @@ function isInPoly(poly, x, y) {
     yi > y !== yj > y && x < (xj - xi) * (y - yi) / (yj - yi) + xi && (inside = !inside)
   }
   return inside
+}
+//
+// A dreadlock: a stretch of the arm's scales cut to a matted rope — its
+// root rounded (left), its edges lumpy, its tip drawn in and blunt —,
+// its two edges shaded and slanting creases across it.
+//
+function lockPicture(arm) {
+  const canvas = document.createElement('canvas')
+  const h = TILE.h
+  canvas.width = LOCK_PX
+  canvas.height = h
+  const ctx = canvas.getContext('2d')
+  ctx.beginPath()
+  ctx.moveTo(0, h * HALF)
+  for (let x = 0; x <= LOCK_PX; x += LOCK_STEP) ctx.lineTo(x, h * HALF - lockHalf(x, h, 0))
+  for (let x = LOCK_PX; x >= 0; x -= LOCK_STEP) ctx.lineTo(x, h * HALF + lockHalf(x, h, Math.PI))
+  ctx.closePath()
+  ctx.clip()
+  ctx.drawImage(arm, TILE.x, TILE.y, LOCK_PX, h, 0, 0, LOCK_PX, h)
+  const shade = ctx.createLinearGradient(0, 0, 0, h)
+  shade.addColorStop(0, C.hairShade)
+  shade.addColorStop(HALF, `${C.hairShade}00`)
+  shade.addColorStop(1, C.hairShade)
+  ctx.globalAlpha = LOCK_SHADE
+  ctx.fillStyle = shade
+  ctx.fillRect(0, 0, LOCK_PX, h)
+  ctx.globalAlpha = LOCK_KNOT_ALPHA
+  ctx.strokeStyle = C.hairShade
+  ctx.lineWidth = LOCK_KNOT_W
+  ctx.beginPath()
+  for (let x = LOCK_KNOT; x < LOCK_PX; x += LOCK_KNOT) {
+    ctx.moveTo(x, 0)
+    ctx.lineTo(x + LOCK_KNOT_SLANT, h)
+  }
+  ctx.stroke()
+  return canvas
+}
+//
+// A dreadlock's half width `x` sheet px from its root: its body's, lumpy
+// (`phase` sets one edge's lumps off the other's), rounded at the root
+// and drawn in toward the tip, rounded there too.
+//
+function lockHalf(x, h, phase) {
+  const lumps = LOCK_LUMPS.reduce((sum, [share, wave]) => sum + share * Math.sin(x / wave * Math.PI * 2 + phase), 0)
+  const tip = LOCK_TIP + (1 - LOCK_TIP) * Math.min(1, (LOCK_PX - x) / LOCK_TIP_PX)
+  const round = Math.sqrt(Math.min(1, x / LOCK_ROUND) * Math.min(1, (LOCK_PX - x) / LOCK_ROUND))
+  return h * HALF * (LOCK_BODY + lumps) * tip * round
 }
 //
 // The arm's scales as a tile that repeats along it without a seam: TILE

@@ -1,0 +1,145 @@
+import { CAVE_CFG } from '../cfg.js'
+import * as Ground from './cave-ground.js'
+import * as Layout from './cave-layout.js'
+//
+// The floors the burrows' animals walk (cave-eco.js): the tops of the
+// soil the two corridors under the lake hall are made of (CAVE_CFG.eco
+// .floors: platform ids), each read once per page off its platform's own
+// line and kept as plain arrays — never read off a canvas at run time.
+// A floor: its platform, its index, the span an animal may walk (x1..x2:
+// EDGE_IN px in from a free end, where the soil drops into a shaft, and
+// WALL_IN px off a wall), and every STEP px of that span the line a body
+// rides (`walk`: the hero's own walking line, smoothed) and the soil's
+// very top (`top`: with its small stones — where a foot is put).
+// A tremor of the ground is felt only on the floor it was made on: a
+// stone hanging in the air is no floor (floorOf: -1), so nothing made on
+// it reaches the soil.
+//
+const STEP = 2
+const EDGE_IN = 16
+const WALL_IN = 14
+const SLOPE_SPAN = 6
+let floors = null
+
+/**
+ * The floors (built once per page).
+ * @returns {Array<{i: number, id: string, p: Object, x1: number, x2: number, walk: Float32Array, top: Float32Array}>}
+ */
+export function get() {
+  floors ??= CAVE_CFG.eco.floors.map(build)
+  return floors
+}
+
+/**
+ * The line a body rides on a floor at X (held at the span's ends).
+ * @param {Object} f - Floor
+ * @param {number} x - World X
+ * @returns {number} World Y
+ */
+export function walkY(f, x) {
+  return lineAt(f, f.walk, x)
+}
+
+/**
+ * The soil's very top on a floor at X (held at the span's ends).
+ * @param {Object} f - Floor
+ * @param {number} x - World X
+ * @returns {number} World Y
+ */
+export function topY(f, x) {
+  return lineAt(f, f.top, x)
+}
+
+/**
+ * How steeply a floor's walking line runs at X: its rise in px per px to
+ * the right (below 0: it climbs to the right).
+ * @param {Object} f - Floor
+ * @param {number} x - World X
+ * @returns {number}
+ */
+export function slope(f, x) {
+  return (walkY(f, x + SLOPE_SPAN) - walkY(f, x - SLOPE_SPAN)) / (SLOPE_SPAN * 2)
+}
+
+/**
+ * The index of the floor a platform is (what the hero stands on, by its
+ * id): -1 for anything that is no floor — a stone hanging in the air, a
+ * creature's back, nothing.
+ * @param {string|undefined} id - Platform id
+ * @returns {number}
+ */
+export function floorOf(id) {
+  return get().findIndex(f => f.id === id)
+}
+
+/**
+ * The floor whose top lies nearest under a point (a thing that fell off a
+ * ledge lands on it): the highest one at that X at or below `y - up`.
+ * @param {number} x - World X
+ * @param {number} y - World Y
+ * @param {number} up - How far over the point a floor may still lie (px)
+ * @returns {Object|null} Floor
+ */
+export function under(x, y, up) {
+  let best = null
+  let bestY = Infinity
+  const all = get()
+  for (let i = 0; i < all.length; i++) {
+    const f = all[i]
+    if (x < f.x1 || x > f.x2) continue
+    const fy = walkY(f, x)
+    if (fy < y - up || fy >= bestY) continue
+    best = f
+    bestY = fy
+  }
+  return best
+}
+
+/**
+ * The floor whose top a point lies on (within `reach` px up or down): a
+ * hold of the climber's hand, a spot something stands on.
+ * @param {number} x - World X
+ * @param {number} y - World Y
+ * @param {number} reach - Px
+ * @param {number} [slack=0] - How far past a floor's span the point may lie along it (px: the strip by its ends no animal walks)
+ * @returns {number} Floor index, -1 for none
+ */
+export function near(x, y, reach, slack = 0) {
+  const all = get()
+  for (let i = 0; i < all.length; i++) {
+    const f = all[i]
+    if (x >= f.x1 - slack && x <= f.x2 + slack && Math.abs(walkY(f, x) - y) <= reach) return i
+  }
+  return -1
+}
+//
+// A floor read off its platform: the span where the hero's walking line
+// exists, drawn in from its free ends and the walls, and both lines every
+// STEP px of it.
+//
+function build(id, i) {
+  const p = Layout.PLATFORMS.find(q => q.id === id)
+  let x1 = Math.max(p.x1, Layout.WALL_COLLIDE_W + WALL_IN)
+  let x2 = Math.min(p.x2, Layout.WORLD_W - Layout.WALL_COLLIDE_W - WALL_IN)
+  while (x1 < x2 && Ground.walkOn(p, x1) === null) x1 += STEP
+  while (x2 > x1 && Ground.walkOn(p, x2) === null) x2 -= STEP
+  x1 += p.x1 > 0 ? EDGE_IN : 0
+  x2 -= p.x2 < Layout.WORLD_W ? EDGE_IN : 0
+  const count = Math.floor((x2 - x1) / STEP) + 1
+  const walk = new Float32Array(count)
+  const top = new Float32Array(count)
+  for (let n = 0; n < count; n++) {
+    const x = x1 + n * STEP
+    top[n] = Ground.topAt(p, x)
+    walk[n] = Ground.walkOn(p, x) ?? top[n]
+  }
+  return { i, id, p, x1, x2, walk, top }
+}
+//
+// A floor's line at X, eased between its two nearest samples.
+//
+function lineAt(f, line, x) {
+  const at = Math.max(0, Math.min(line.length - 1, (x - f.x1) / STEP))
+  const n = Math.min(line.length - 2, Math.floor(at))
+  return line[n] + (line[n + 1] - line[n]) * (at - n)
+}

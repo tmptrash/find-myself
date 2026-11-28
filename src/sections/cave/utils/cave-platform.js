@@ -34,7 +34,8 @@ const TOP_WAVE_STRETCH = 1.6
 const TOP_WAVE_SEED_MUL = 2.9
 //
 // A ledge: its thickness under the top line (unless it gives its
-// underside) — LEDGE_THICK give or take THICK_AMP, wandering slowly along
+// underside: one Y, or knots — eased from one to the next by the
+// smoothstep whose first factor is BOTTOM_EASE) — LEDGE_THICK give or take THICK_AMP, wandering slowly along
 // it (THICK_STRETCH, THICK_SEED_MUL), so no slab is the same depth all
 // along — how far it runs on into a mass it joins. Its underside is
 // never straight: broad lobes and fine ones, and soil bulging down here
@@ -42,6 +43,7 @@ const TOP_WAVE_SEED_MUL = 2.9
 // BULGE_HALF..+RANGE px either side).
 //
 const LEDGE_THICK = 140
+const BOTTOM_EASE = 3
 const THICK_AMP = 65
 const THICK_STRETCH = 1.5
 const THICK_SEED_MUL = 5.3
@@ -275,7 +277,7 @@ export function stoneSpansOn(p) {
  */
 export function undersideAt(p, x) {
   const top = baseAt(p, x)
-  const base = p.bottom ?? top + LEDGE_THICK + Layout.profileNoise(x / THICK_STRETCH, p.seed * THICK_SEED_MUL) * THICK_AMP
+  const base = bottomLine(p, x) ?? top + LEDGE_THICK + Layout.profileNoise(x / THICK_STRETCH, p.seed * THICK_SEED_MUL) * THICK_AMP
   const shape = p.under ? Layout.PLATFORMS.find(q => q.id === p.under) : p
   const y = base +
     Layout.profileNoise(x / LOBE_STRETCH, shape.seed * LOBE_SEED_MUL) * LOBE_AMP +
@@ -627,4 +629,17 @@ function faceXAt(pts, y) {
   const b = pts[i]
   const u = b.y === a.y ? 0 : Math.max(0, Math.min(1, (y - a.y) / (b.y - a.y)))
   return a.x + (b.x - a.x) * u
+}
+//
+// A ledge's given underside at X before its lobes: its one Y, or its
+// [x, y] knots eased from one to the next (held past the ends); undefined
+// when the ledge gives none.
+//
+function bottomLine(p, x) {
+  if (!Array.isArray(p.bottom)) return p.bottom
+  const i = Math.min(p.bottom.length - 1, Math.max(1, p.bottom.findIndex(knot => knot[0] >= x)))
+  const [ax, ay] = p.bottom[i - 1]
+  const [bx, by] = p.bottom[i]
+  const u = bx === ax ? 0 : Math.max(0, Math.min(1, (x - ax) / (bx - ax)))
+  return ay + (by - ay) * u * u * (BOTTOM_EASE - (BOTTOM_EASE - 1) * u)
 }

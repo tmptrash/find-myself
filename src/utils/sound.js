@@ -1,4 +1,5 @@
 import { CFG } from '../cfg.js'
+import * as Takes from './sound-takes.js'
 /**
  * Audio context singleton
  * @returns {AudioContext} The single AudioContext instance
@@ -42,20 +43,14 @@ const WOOD_IMPACT_SILENT = 0.001
 const WOOD_IMPACT_TAIL = 0.02
 //
 // A foot on wood — a branch, the stick on the centipede's back; a step
-// along it and a landing on it are the same sound. A soft dull tap, wood
-// and not a drum: no tone that slides or rings, only noise through the
-// wood's own two resonances, both low and wide (a narrow band rings) —
-// its body (about WOOD_TAP.body Hz, Q bodyQ, bodySec s) and a shorter,
-// fainter knock over it (knock Hz, Q knockQ, knockSec s, knockMix as
-// loud) — each tap's pitch off by up to `jitter` either way, swelling in
-// over `attack` s (no click), muffled by a low-pass (`lowpass` Hz);
-// WOOD_TAP_PEAK of the step volume. The noise is
-// made once per audio context (WOOD_TAP_NOISE_SEC s of it).
+// along it and a landing on it are the same sound: one of three recorded
+// taps (WOOD_TAKES, sound-takes.js), picked at random, never the same
+// one twice running, each played WOOD_TAKE_PEAK of the step volume and
+// off its own pitch by up to WOOD_TAKE_JITTER either way.
 //
-const WOOD_TAP = { body: 290, bodyQ: 1.3, bodySec: 0.075, knock: 610, knockQ: 1.6, knockSec: 0.032, knockMix: 0.28, jitter: 0.1, attack: 0.008, lowpass: 900 }
-const WOOD_TAP_PEAK = 1.15
-const WOOD_TAP_NOISE_SEC = 0.25
-const woodNoiseFor = new WeakMap()
+const WOOD_TAKES = ['./sounds/wood1.mp3', './sounds/wood2.mp3', './sounds/wood3.mp3']
+const WOOD_TAKE_PEAK = 1.6
+const WOOD_TAKE_JITTER = 0.06
 //
 // The gentle sound of the hero's death: a soft sine sighing down from
 // LIFE_SIGH_F0 to LIFE_SIGH_F1 Hz over LIFE_SIGH_FALL s under a low-pass
@@ -214,6 +209,7 @@ export function create() {
     jumpGain,
     spawnGain,
     forestSfxGain,
+    woodTakes: Takes.create(ctx, WOOD_TAKES),
     // Ambient music state
     ambientOscillators: [],
     ambientGains: [],
@@ -771,53 +767,13 @@ export function playForestTomatoExplosion(instance) {
 
 
 //
-// Forest section: a foot on a branch or on the centipede's stick — a soft
-// dry tap of wood (see WOOD_TAP), the same for a step and a landing.
+// Forest section: a foot on a branch or on the centipede's stick — one of
+// the recorded taps of wood (see WOOD_TAKES), the same for a step and a
+// landing.
 //
 function playForestWoodTap(instance) {
-  const ctx = instance.audioContext
-  const now = ctx.currentTime
-  const pitch = 1 + (Math.random() * 2 - 1) * WOOD_TAP.jitter
-  const peak = CFG.audio.sfx.step * WOOD_TAP_PEAK
-  const out = ctx.createBiquadFilter()
-  out.type = 'lowpass'
-  out.frequency.setValueAtTime(WOOD_TAP.lowpass, now)
-  out.connect(instance.stepGain)
-  playWoodTapMode(ctx, out, now, WOOD_TAP.body * pitch, WOOD_TAP.bodyQ, WOOD_TAP.bodySec, peak)
-  playWoodTapMode(ctx, out, now, WOOD_TAP.knock * pitch, WOOD_TAP.knockQ, WOOD_TAP.knockSec, peak * WOOD_TAP.knockMix)
+  Takes.play(instance.woodTakes, instance.audioContext, instance.stepGain, CFG.audio.sfx.step * WOOD_TAKE_PEAK, WOOD_TAKE_JITTER)
 }
-//
-// One resonance of the tapped wood: noise through a narrow band, swelling
-// in at once and dying within `sec` s.
-//
-function playWoodTapMode(ctx, out, at, freq, q, sec, peak) {
-  const noise = ctx.createBufferSource()
-  noise.buffer = woodNoise(ctx)
-  const band = ctx.createBiquadFilter()
-  band.type = 'bandpass'
-  band.frequency.setValueAtTime(freq, at)
-  band.Q.value = q
-  const gain = ctx.createGain()
-  gain.gain.setValueAtTime(WOOD_IMPACT_SILENT, at)
-  gain.gain.linearRampToValueAtTime(peak, at + WOOD_TAP.attack)
-  gain.gain.exponentialRampToValueAtTime(WOOD_IMPACT_SILENT, at + sec)
-  noise.connect(band)
-  band.connect(gain)
-  gain.connect(out)
-  noise.start(at, Math.random() * (WOOD_TAP_NOISE_SEC - sec), sec + WOOD_IMPACT_TAIL)
-}
-//
-// The tap's white noise, made once per audio context.
-//
-function woodNoise(ctx) {
-  if (woodNoiseFor.has(ctx)) return woodNoiseFor.get(ctx)
-  const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * WOOD_TAP_NOISE_SEC), ctx.sampleRate)
-  const data = buffer.getChannelData(0)
-  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
-  woodNoiseFor.set(ctx, buffer)
-  return buffer
-}
-
 //
 // Apple on soft forest floor: a dull low "tuk" — a quick sine body dropping
 // in pitch plus a heavily muffled noise puff, both gone within ~60 ms.

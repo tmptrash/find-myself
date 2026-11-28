@@ -1,0 +1,189 @@
+import * as Rays from './cave-eco-ray.js'
+//
+// The legs of the burrows' small animals (cave-eco.js): each leg a thigh
+// and a shin of fixed length, its foot put down on the ground and kept
+// there while the body moves on over it, its knee solved from hip and
+// foot (two bones, no joints' limits) — so the body is carried by its
+// feet's holds, at any speed, and nothing is worked out for an animal
+// that stands still.
+// A leg's hip is fixed to the body (`hips`: px along the body ahead of
+// its middle, px toward the ground). A foot rests right under its hip,
+// DROP of the leg's length away; once the body has gone on so far that
+// the foot lies `stride` × BEHIND behind that rest spot — and neither leg
+// next to it is in the air — it steps: over stepTime s to a spot
+// `stride` × AHEAD ahead of the rest spot, lifted `lift` px at the top
+// of its arc. A foot farther than REACH of the leg's length from its hip
+// is put under it at once (the body was moved, not walked). A walker on
+// the ground (pose.rays) finds where each foot comes down by a ray onto
+// whatever lies under that spot (cave-eco-ray.js) — cast once, when the
+// foot sets out for it; off the ground (an aphid on a leaf) a foot's
+// spot is the spot itself. A body in a place lower than its legs are
+// long (a burrow) says how far under its hips its feet rest there
+// (pose.drop, of the leg's length, in place of DROP): it goes crouched;
+// there its feet may rest a little ahead of or behind their hips (pose
+// .reach, of the leg's length: its legs splayed along its body, as a
+// lizard's in a tunnel). A body standing on ground that lies farther from
+// the eye than where its rays land says how much higher that ground is
+// drawn (pose.up, px).
+// A leg may be drawn out a little to reach its foot (cfg.stretch: up to
+// that many times its length; 1: never) — both its bones grow alike —
+// before the foot is given up and put under its hip again.
+//
+const DROP = 0.8
+const BEHIND = 0.45
+const AHEAD = 0.5
+const REACH = 1.08
+const STEP_SHARE = 0.4
+const STEP_MIN = 0.05
+const STEP_MAX = 0.22
+const SLACK = 0.02
+const PLANTED = 1
+
+/**
+ * Creates a set of legs (all feet under their hips once placed).
+ * @param {Object} cfg
+ * @param {Array<Array<number>>} cfg.hips - Each leg's hip: [px ahead of the body's middle, px toward the ground]
+ * @param {number} cfg.thigh - Thigh length (px)
+ * @param {number} cfg.shin - Shin length (px)
+ * @param {number} cfg.stride - How far a step carries a foot (px)
+ * @param {number} cfg.lift - How high a stepping foot is lifted (px)
+ * @param {number} cfg.bend - Which way the knees bend: 1 ahead and away from the ground, -1 back
+ * @param {number} [cfg.stretch=1] - How many times its length a leg may be drawn out to reach its foot
+ * @returns {Object} Legs
+ */
+export function create(cfg) {
+  const n = cfg.hips.length
+  const inst = {
+    n,
+    hips: cfg.hips,
+    thigh: cfg.thigh,
+    shin: cfg.shin,
+    stride: cfg.stride,
+    lift: cfg.lift,
+    bend: cfg.bend,
+    stretch: cfg.stretch ?? 1,
+    hx: new Float32Array(n),
+    hy: new Float32Array(n),
+    kx: new Float32Array(n),
+    ky: new Float32Array(n),
+    fx: new Float32Array(n),
+    fy: new Float32Array(n),
+    fromX: new Float32Array(n),
+    fromY: new Float32Array(n),
+    toX: new Float32Array(n),
+    toY: new Float32Array(n),
+    t: new Float32Array(n).fill(PLANTED),
+    stepTime: STEP_MAX
+  }
+  return inst
+}
+
+/**
+ * Puts every foot down under its hip (a body that has just been set
+ * somewhere).
+ * @param {Object} inst - Legs
+ * @param {Object} pose - The body (see onUpdate)
+ */
+export function place(inst, pose) {
+  for (let i = 0; i < inst.n; i++) {
+    setHip(inst, pose, i)
+    inst.fx[i] = restX(inst, pose, i, 0)
+    inst.fy[i] = groundY(inst, pose, i, inst.fx[i], restY(inst, pose, i, 0))
+    inst.t[i] = PLANTED
+    solve(inst, pose, i)
+  }
+}
+
+/**
+ * Carries the body on over its feet: hips follow it, feet left behind
+ * step on, knees are solved.
+ * @param {Object} inst - Legs
+ * @param {Object} pose - The body: its middle (x, y), the way it heads (fx, fy: a unit vector), `side` (1: the ground is to the right of that way, as for an animal headed right on a floor; -1: to its left), its speed (px/s), whether it feels the ground with rays (`rays`; false: its feet hold where they are put), and — in a low place — how far under its hips its feet rest (`drop`: of the leg's length; left out: DROP) and how far ahead of them (`reach`: of the leg's length, left out: 0); how much higher than its rays land its ground is drawn (`up`, px; left out: 0)
+ * @param {number} dt - Frame time (s)
+ */
+export function onUpdate(inst, pose, dt) {
+  inst.stepTime = Math.max(STEP_MIN, Math.min(STEP_MAX, inst.stride * STEP_SHARE / Math.max(1, pose.speed)))
+  const reach = (inst.thigh + inst.shin) * REACH * inst.stretch
+  for (let i = 0; i < inst.n; i++) {
+    setHip(inst, pose, i)
+    inst.t[i] < PLANTED ? swing(inst, pose, i, dt) : plant(inst, pose, i, reach)
+    solve(inst, pose, i)
+  }
+}
+//
+// A leg's hip in the world.
+//
+function setHip(inst, pose, i) {
+  const [ahead, down] = inst.hips[i]
+  inst.hx[i] = pose.x + pose.fx * ahead - pose.fy * pose.side * down
+  inst.hy[i] = pose.y + pose.fy * ahead + pose.fx * pose.side * down
+}
+//
+// A foot's rest spot `lead` px ahead of right under its hip (before it
+// is brought down onto the ground).
+//
+function restX(inst, pose, i, lead) {
+  const long = inst.thigh + inst.shin
+  return inst.hx[i] + pose.fx * (lead + long * (pose.reach ?? 0)) - pose.fy * pose.side * long * (pose.drop ?? DROP)
+}
+function restY(inst, pose, i, lead) {
+  const long = inst.thigh + inst.shin
+  return inst.hy[i] + pose.fy * (lead + long * (pose.reach ?? 0)) + pose.fx * pose.side * long * (pose.drop ?? DROP)
+}
+//
+// Where a foot set at (x, y) comes down: on the ground its ray finds
+// under that spot, else right there.
+//
+function groundY(inst, pose, i, x, y) {
+  return pose.rays ? (Rays.down(x, inst.hy[i] + (pose.up ?? 0)) ?? y) - (pose.up ?? 0) : y
+}
+//
+// A planted foot: left too far behind (and its neighbours down) it starts
+// a step; out of reach it is put under its hip at once.
+//
+function plant(inst, pose, i, reach) {
+  const rx = restX(inst, pose, i, 0)
+  const ry = restY(inst, pose, i, 0)
+  const behind = (rx - inst.fx[i]) * pose.fx + (ry - inst.fy[i]) * pose.fy
+  if (Math.hypot(inst.fx[i] - inst.hx[i], inst.fy[i] - inst.hy[i]) > reach) {
+    inst.fx[i] = rx
+    inst.fy[i] = groundY(inst, pose, i, rx, ry)
+    return
+  }
+  const free = (i === 0 || inst.t[i - 1] >= PLANTED) && (i === inst.n - 1 || inst.t[i + 1] >= PLANTED)
+  if (Math.abs(behind) < inst.stride * BEHIND || !free) return
+  const lead = inst.stride * AHEAD * Math.sign(behind)
+  inst.fromX[i] = inst.fx[i]
+  inst.fromY[i] = inst.fy[i]
+  inst.toX[i] = restX(inst, pose, i, lead)
+  inst.toY[i] = groundY(inst, pose, i, inst.toX[i], restY(inst, pose, i, lead))
+  inst.t[i] = 0
+}
+//
+// A foot in the air: on along its arc to where it comes down.
+//
+function swing(inst, pose, i, dt) {
+  const t = Math.min(PLANTED, inst.t[i] + dt / inst.stepTime)
+  const up = Math.sin(t * Math.PI) * inst.lift
+  inst.t[i] = t
+  inst.fx[i] = inst.fromX[i] + (inst.toX[i] - inst.fromX[i]) * t + pose.fy * pose.side * up
+  inst.fy[i] = inst.fromY[i] + (inst.toY[i] - inst.fromY[i]) * t - pose.fx * pose.side * up
+}
+//
+// A leg's knee from its hip and its foot: the two bones' triangle, bent
+// to the leg's side — both bones drawn out alike (up to the leg's
+// stretch) when the foot lies farther off than they reach.
+//
+function solve(inst, pose, i) {
+  const dx = inst.fx[i] - inst.hx[i]
+  const dy = inst.fy[i] - inst.hy[i]
+  const far = Math.hypot(dx, dy)
+  const grow = Math.max(1, Math.min(inst.stretch, far / (inst.thigh + inst.shin - SLACK)))
+  const a = inst.thigh * grow
+  const b = inst.shin * grow
+  const d = Math.max(Math.abs(a - b) + SLACK, Math.min(a + b - SLACK, far))
+  const turn = Math.acos(Math.max(-1, Math.min(1, (a * a + d * d - b * b) / (2 * a * d))))
+  const way = Math.atan2(dy, dx) - turn * inst.bend * pose.side
+  inst.kx[i] = inst.hx[i] + Math.cos(way) * a
+  inst.ky[i] = inst.hy[i] + Math.sin(way) * a
+}

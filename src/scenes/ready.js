@@ -15,7 +15,6 @@ import {
   recomputeMenuBgLayout,
   drawMenuMoon,
   MENU_BG_GROUND_Y,
-  MENU_BG_HORIZON_LINE_HEIGHT,
   MENU_BG_CANVAS_W,
   MENU_BG_CANVAS_H,
   MENU_BG_MOON_CENTER_X,
@@ -128,6 +127,19 @@ const READY_MOON_SPRITE = 'ready-moon'
 const READY_DESC_SPRITE = 'ready-description'
 const READY_SCREEN_SPRITES = [READY_STATIC_SPRITE, READY_MOON_SPRITE, READY_DESC_SPRITE]
 const READY_BG_DARKEN_ALPHA = 0.5
+//
+// The farther a row of trees stands, the nearer it comes to the scene's
+// background colour: how far each row (back to front) is tinted toward it
+// before the whole picture's darkening — the far row all but melts into
+// the night, the near one keeps a little of its own colours. No row is
+// blurred: their depth is told by colour alone. The far rows stand
+// thicker than in the menu (READY_TREE_GAP: each row's gap times this),
+// and one more row of small trees stands behind them all
+// (READY_BACK_TREES), the nearest of all to the night.
+//
+const READY_TREE_NIGHT = [0.9, 0.74, 0.46]
+const READY_TREE_GAP = [0.62, 0.8, 1]
+const READY_BACK_TREES = { scale: 0.25, gap: 30, night: 0.95 }
 const READY_TEXT_SHADOW_OFFSET = 1
 //
 // Full-screen sprites live in a texture atlas: linear sampling at the very
@@ -670,7 +682,7 @@ function buildReadyStaticSprite(k) {
   //
   ctx.fillStyle = CFG.visual.colors.ready.background
   ctx.fillRect(0, 0, MENU_BG_CANVAS_W, MENU_BG_CANVAS_H)
-  const bgCanvas = generateMenuBackgroundCanvas(undefined, { skipMoon: true, clearSky: true })
+  const bgCanvas = generateMenuBackgroundCanvas(CFG.visual.colors.ready.background, { skipMoon: true, clearSky: true, treeNight: READY_TREE_NIGHT, sharpTrees: true, treeGap: READY_TREE_GAP, backTrees: READY_BACK_TREES })
   ctx.globalAlpha = READY_BG_DARKEN_ALPHA
   ctx.drawImage(bgCanvas, 0, 0)
   ctx.globalAlpha = 1

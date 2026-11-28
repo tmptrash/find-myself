@@ -247,6 +247,15 @@ export function recomputeMenuBgLayout(width, height) {
  * @param {boolean} [opts.skipMoon=false] - Leave the moon out
  * @param {boolean} [opts.clearSky=false] - Leave the sky transparent (the caller draws the sky,
  *   stars and moon behind the scenery)
+ * @param {Array<number>} [opts.treeNight] - How far each tree row (back to front) is tinted toward
+ *   the fill colour, 0 … 1; the rows' own shares when left out
+ * @param {boolean} [opts.sharpTrees=false] - No depth blur on the tree rows (they stay as sharp as
+ *   the pictures are)
+ * @param {Array<number>} [opts.treeGap] - Each tree row's gap between trees times this (back to
+ *   front; under 1: more trees); 1 when left out
+ * @param {{scale: number, gap: number, night: number}} [opts.backTrees] - One more row of the far
+ *   trees behind all the others: its picture scale and gap (as TREE_ROWS) and its tint toward the
+ *   fill colour
  * @returns {HTMLCanvasElement}
  */
 export function generateMenuBackgroundCanvas(bgFillHex = DEFAULT_BG_FILL_HEX, opts = {}) {
@@ -268,10 +277,14 @@ export function generateMenuBackgroundCanvas(bgFillHex = DEFAULT_BG_FILL_HEX, op
   //
   opts.clearSky || drawSky(ctx, bgFillR, bgFillG, bgFillB)
   !skipMoon && drawMenuMoon(ctx)
-  TREE_ROWS.slice(0, FRONT_ROW).forEach(row => paintTreeRow(ctx, row, s, night))
+  const rowNight = opts.treeNight ?? TREE_ROWS.map(row => row.night)
+  const blur = opts.sharpTrees === true ? 0 : READY_BLUR_SHARE
+  const rows = TREE_ROWS.map((row, i) => ({ ...row, gap: row.gap * (opts.treeGap?.[i] ?? 1) }))
+  opts.backTrees && paintTreeRow(ctx, { ...TREE_ROWS[0], scale: opts.backTrees.scale, gap: opts.backTrees.gap }, s, night, opts.backTrees.night, blur)
+  rows.slice(0, FRONT_ROW).forEach((row, i) => paintTreeRow(ctx, row, s, night, rowNight[i], blur))
   paintSoil(ctx, night)
   paintBuriedStones(ctx, s, night)
-  paintTreeRow(ctx, TREE_ROWS[FRONT_ROW], s, night)
+  paintTreeRow(ctx, rows[FRONT_ROW], s, night, rowNight[FRONT_ROW], blur)
   paintGroundRim(ctx, night)
   paintGroundDecor(ctx, s, night)
   return canvas
@@ -360,9 +373,10 @@ export function drawMenuMoon(ctx) {
 //
 // One row of the forest's tree pictures on both sides, each tree smaller
 // the nearer it stands to the middle, the row's hedges at their feet, then
-// the level's depth finish for the row (blur and grade) and the night tint.
+// the level's depth finish for the row (`blur` of its tier's blur, and its
+// grade) and the night tint (`amount` of the way to the night colour).
 //
-function paintTreeRow(ctx, row, s, night) {
+function paintTreeRow(ctx, row, s, night, amount, blur) {
   const layer = newLayer()
   const lctx = layer.getContext('2d')
   const inner = CENTER_X - TREE_CLEAR_HALF
@@ -381,10 +395,10 @@ function paintTreeRow(ctx, row, s, night) {
   lctx.fillRect(0, GROUND_Y + HORIZON_LINE_HEIGHT, CANVAS_W, CANVAS_H)
   lctx.globalCompositeOperation = 'source-over'
   applyParallaxPostFxToContext(lctx, CANVAS_W, CANVAS_H, {
-    blurRadius: forestDepthBlurRadiusPx(row.tier) * READY_BLUR_SHARE,
+    blurRadius: forestDepthBlurRadiusPx(row.tier) * blur,
     grade: FOREST_LAYER_GRADE[row.grade]
   })
-  composeTinted(ctx, layer, night, row.night)
+  composeTinted(ctx, layer, night, amount)
 }
 //
 // Ground stones, plants and mushrooms standing on the ground line (cut off

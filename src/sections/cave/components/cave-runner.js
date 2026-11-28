@@ -154,28 +154,28 @@ const KNEE_SLACK = 1
 // farther, and never again within FLEE_HOLD s of turning, so it does not
 // dither where both ways first lead nearer him) at FLEE_SPEED, speeding
 // up at FLEE_ACCEL, for as long as he stays near and FLEE_TIME after.
-// Driven into the end of its run (a corner) it bolts back the other way,
-// right past him, and keeps going until he is behind it (its way on leads
-// FLEE_DEADBAND px farther from him) — then it flees on from there (speeds at size 1, scaled with the
-// runner). Each flight goes at FLEE_SPEED times FLEE_PACE..+RANGE; driven
-// into a corner it bolts back past him only CORNER_BOLT_CHANCE of the
-// times (past the beast — the climber, feared just so — always: it tries
-// to run through it), else cowers there COWER_TIME..+RANGE s, frozen.
-// Pinched — the hero and the beast both near, one each way along its run
+// Each flight goes at FLEE_SPEED times FLEE_PACE..+RANGE (speeds at size
+// 1, scaled with the runner). Hemmed in — driven into the end of its run
+// (a corner: the lake's edge, a wall; it counts as cornered for
+// HEMMED_TIME s after it turned there), or pinched between the hero and
+// the beast (the climber, feared just so), one each way along its run
 // (each way's point FLEE_LOOK px on PINCH_SIDE px nearer one of them) —
-// it does not run to and fro between them: PINCH_BOLT_CHANCE of the
-// times it bolts from the nearer one right past the other, and keeps
-// going until that one is behind it; else it cowers where it is, and
-// picks again after that. A jump of the hero near it — he leaves the
+// it does not freeze: it runs to and fro, back from the one ahead of it
+// and at it again, and each time it would turn back from that one it
+// bolts on instead, right past it, PASS_CHANCE of the times — holding its
+// way until that one is behind it (its way on leads FLEE_DEADBAND px
+// farther from it), then fleeing on from there. A jump of the hero near
+// it — he leaves the
 // ground or lands within STARTLE_R px — frightens it more than his
-// walking does: whatever it was doing (standing, cowering, used to him,
-// stalking a firefly) it bolts and keeps running for
-// STARTLE_TIME..+RANGE s — away from him STARTLE_AWAY of the times, else
-// whichever way (it need not flee: it must run) — turning back at its
-// run's ends, never cowering meanwhile. It gets used to
-// a hero standing still (moving under HERO_STILL px/s): after
-// CALM_AFTER..+RANGE s of that it runs about as it likes again, minding
-// him only within CALM_FEAR_R px; once he moves it fears him afresh. In a
+// walking does: whatever it was doing (standing, used to him, stalking a
+// firefly) it bolts and keeps running for STARTLE_TIME..+RANGE s — away
+// from him STARTLE_AWAY of the times, else whichever way (it need not
+// flee: it must run) — turning back at its run's ends. It gets used to
+// a hero standing still (moving under HERO_STILL px/s) almost at once:
+// after CALM_AFTER..+RANGE s of that it runs about as it likes again,
+// minding him only within CALM_FEAR_R px; once he moves it fears him
+// afresh. Fleeing up a wall of the cave's way in, it crosses at the top
+// (out of sight) to the other wall and comes down that (crossEntry). In a
 // pause a leg shifts now and then (IDLE_STEP..+RANGE s apart, up to
 // IDLE_JITTER sheet px off its spot).
 //
@@ -198,19 +198,17 @@ const FLEE_LOOK = 120
 const FLEE_HOLD = 0.35
 const FLEE_PACE = 0.7
 const FLEE_PACE_RANGE = 0.45
-const CORNER_BOLT_CHANCE = 0.5
-const PINCH_BOLT_CHANCE = 0.6
+const PASS_CHANCE = 0.3
+const HEMMED_TIME = 1.5
 const PINCH_SIDE = 40
 const STARTLE_R = 300
 const STARTLE_TIME = 1.2
 const STARTLE_TIME_RANGE = 1.4
 const STARTLE_AWAY = 0.7
-const COWER_TIME = 0.6
-const COWER_TIME_RANGE = 2.2
 const HERO_STILL = 15
-const CALM_AFTER = 1.5
-const CALM_AFTER_RANGE = 3
-const CALM_FEAR_R = 70
+const CALM_AFTER = 0.4
+const CALM_AFTER_RANGE = 0.8
+const CALM_FEAR_R = 38
 const IDLE_STEP = 0.25
 const IDLE_STEP_RANGE = 0.6
 const IDLE_JITTER = 40
@@ -344,7 +342,10 @@ const HUNT_BAND = 120
 // somewhere (sendTo, comeFrom) dashes along its run toward the spot (no
 // turning back on its own, pausing as runners do, still fleeing the hero)
 // till it is within GOAL_NEAR px of it or GOAL_TIME s have passed; a spot
-// more than GOAL_FIND px off its run is out of its reach. One that was
+// more than GOAL_FIND px off its run is out of its reach. Dared (dare) it
+// runs to a spot by the beast itself and does not fear the beast on the
+// way — for BOLD_TIME s at most, and only while it is still going there.
+// One that was
 // caught does not turn up out of nowhere: it comes back in by the cave's
 // way in — at the top of the roots' shaft (the world's top edge, out of
 // sight), on one of its two walls (ENTRY_WALL px either side of its
@@ -372,7 +373,12 @@ const GONE_TIME_RANGE = 3
 const GOAL_NEAR = 12
 const GOAL_TIME = 25
 const GOAL_FIND = 40
+const BOLD_TIME = 10
 const ENTRY_WALL = 60
+const ENTRY_TOP = 120
+const TURN_TIME = 0.3
+const TURN_THIN = 0.3
+const ENTRY_REACH = 130
 const COME_IN = 760
 const HELD_UP = 150
 const KICK_PX = 70
@@ -432,8 +438,9 @@ export function create(cfg) {
     arcAt: { x: 0, y: 0 },
     fleeHold: 0,
     fleePace: 1,
-    cowerFor: 0,
+    hemmedFor: 0,
     startledFor: 0,
+    boldFor: 0,
     heroLast: { x: 0, y: 0 },
     heroSeen: false,
     stillFor: 0,
@@ -457,6 +464,8 @@ export function create(cfg) {
     nearColor: k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX),
     farColor: k.rgb(far, far, far),
     v: k.vec2(0, 0),
+    turn: 1,
+    faced: cfg.dir,
     anchors: new Map(),
     pieces: new Map(),
     flesh: null,
@@ -506,7 +515,7 @@ export function createAll(k) {
  * @param {Object} [food] - Fireflies it may leap for
  * @param {Array<{x: number, y: number}>} food.prey - The fireflies
  * @param {(f: Object) => void} food.onEat - A firefly is eaten
- * @param {{x: number, y: number}|null} [beast] - A predator's nearest part (the climber): fled as the hero is, never got used to, and — cornered — always run past
+ * @param {{x: number, y: number}|null} [beast] - A predator's nearest part (the climber): fled as the hero is, never got used to
  */
 export function onUpdate(inst, heroPos, food = null, beast = null) {
   const dt = inst.k.dt()
@@ -525,8 +534,9 @@ export function onUpdate(inst, heroPos, food = null, beast = null) {
     aimNeck(inst, target, reach, dt)
     return
   }
-  inst.cowerFor = Math.max(0, inst.cowerFor - dt)
+  inst.hemmedFor = Math.max(0, inst.hemmedFor - dt)
   inst.startledFor = Math.max(0, inst.startledFor - dt)
+  inst.boldFor = Math.max(0, inst.boldFor - dt)
   watchHero(inst, heroPos, dt)
   fear(inst, heroPos, beast)
   inst.startledFor > 0 && dash(inst)
@@ -536,6 +546,8 @@ export function onUpdate(inst, heroPos, food = null, beast = null) {
   updateLegs(inst, dt)
   food && watch(inst, dt, food)
   aimNeck(inst, inst.hunt?.f, 0, dt)
+  inst.turn = inst.dir === inst.faced ? Math.min(1, inst.turn + dt / TURN_TIME) : 0
+  inst.faced = inst.dir
 }
 
 /**
@@ -550,7 +562,6 @@ export function startle(inst, from) {
   const away = gainFrom(inst, from) >= 0 ? inst.dir : -inst.dir
   inst.hunt && endHunt(inst)
   inst.startledFor = STARTLE_TIME + inst.rng() * STARTLE_TIME_RANGE
-  inst.cowerFor = 0
   inst.stillFor = 0
   inst.dir = inst.rng() < STARTLE_AWAY ? away : inst.rng() < HALF ? 1 : -1
   dash(inst)
@@ -583,6 +594,19 @@ export function sendTo(inst, to) {
   const at = nearestOn([inst.run], to)
   if (!at || at.d > GOAL_FIND) return false
   setGoal(inst, at.s)
+  return true
+}
+
+/**
+ * Sends the runner right up to a spot by the beast (the climber) along
+ * its run: bold, it does not fear the beast until it is there.
+ * @param {Object} inst - Runner instance
+ * @param {{x: number, y: number}} to - World spot (one the beast holds on to)
+ * @returns {boolean} False if it cannot go there (see sendTo)
+ */
+export function dare(inst, to) {
+  if (!sendTo(inst, to)) return false
+  inst.boldFor = BOLD_TIME
   return true
 }
 
@@ -679,7 +703,7 @@ export function onDraw(inst, view) {
   k.pushTransform()
   k.pushTranslate(inst.v.set(pos.x, pos.y))
   k.pushRotate(inst.angle)
-  k.pushScale(inst.v.set(inst.unit, inst.mirror ? -inst.unit : inst.unit))
+  k.pushScale(inst.v.set(inst.unit * turnWidth(inst), inst.mirror ? -inst.unit : inst.unit))
   drawRunner(inst, parts)
   k.popTransform()
 }
@@ -687,6 +711,46 @@ export function onDraw(inst, view) {
 // Back after being caught: where it was told to come back, running off
 // toward where it was told to go.
 //
+//
+// Fled up a wall of the cave's way in to its top (out of sight): it runs
+// over onto the other wall there and comes down that one, still running.
+// The top of a wall of the way in: the end of a run that lies within
+// ENTRY_TOP px of the world's top and ENTRY_REACH px of the shaft's
+// middle. False when the end it has reached is not one, or the other
+// wall has none.
+//
+function crossEntry(inst) {
+  const here = inst.run.pts[inst.dir > 0 ? inst.run.pts.length - 1 : 0]
+  if (!isEntryTop(here)) return false
+  const side = Math.sign(here.x - Layout.ENTRY_X)
+  const runs = inst.mask ? Surface.crawlRunsOf(inst.mask) : Surface.crawlRuns()
+  for (let i = 0; i < runs.length; i++) {
+    for (let end = 0; end < 2 && !runs[i].closed; end++) {
+      const p = runs[i].pts[end ? runs[i].pts.length - 1 : 0]
+      if (!isEntryTop(p) || Math.sign(p.x - Layout.ENTRY_X) === side) continue
+      inst.run = runs[i]
+      inst.s = end ? runs[i].len - END_PAD : END_PAD
+      inst.dir = end ? -1 : 1
+      placeBody(inst)
+      inst.legs.forEach(leg => plantAt(inst, leg))
+      return true
+    }
+  }
+  return false
+}
+//
+// How wide it is drawn along its own length while it turns round: it
+// swings toward the eye — from the way it faced (-1: its new facing
+// mirrored), narrowing to TURN_THIN at the turn's middle, out to the way
+// it faces now (1) — over TURN_TIME s, never flipping at once.
+//
+function turnWidth(inst) {
+  const wide = -Math.cos(inst.turn * Math.PI)
+  return (wide < 0 ? -1 : 1) * Math.max(TURN_THIN, Math.abs(wide))
+}
+function isEntryTop(p) {
+  return p.y < ENTRY_TOP && Math.abs(p.x - Layout.ENTRY_X) < ENTRY_REACH
+}
 function turnUp(inst) {
   comeFrom(inst, inst.comeFrom, inst.toward?.() ?? null)
 }
@@ -1074,15 +1138,14 @@ function move(inst, dt) {
   if (inst.run.closed) return
   const end = inst.dir > 0 ? inst.run.len - END_PAD : END_PAD
   if ((inst.s - end) * inst.dir < 0) return
+  if (inst.fleeing && crossEntry(inst)) return
   inst.s = end
   inst.speed = 0
   inst.dir = -inst.dir
-  if (inst.fleeing && (inst.fromBeast || inst.startledFor > 0 || inst.rng() < CORNER_BOLT_CHANCE)) {
-    inst.bolting = true
-    inst.pastBeast = inst.fromBeast
-    return
-  }
-  inst.fleeing ? cower(inst) : pause(inst)
+  if (!inst.fleeing) return pause(inst)
+  inst.bolting = false
+  inst.hemmedFor = HEMMED_TIME
+  inst.fleeHold = FLEE_HOLD
 }
 //
 // How hard it runs: 0 standing … 1 at TAIL_RUN_SPEED or faster.
@@ -1112,30 +1175,22 @@ function pause(inst) {
   inst.timer = PAUSE_TIME + inst.rng() * PAUSE_TIME_RANGE
 }
 //
-// Frozen where it is for a while, fearing nothing meanwhile.
-//
-function cower(inst) {
-  inst.cowerFor = COWER_TIME + inst.rng() * COWER_TIME_RANGE
-  pause(inst)
-  inst.timer = Math.max(inst.timer, inst.cowerFor)
-}
-//
 // What it fears close by — the hero (a standing one it gets used to: he
 // counts only within CALM_FEAR_R then) and the beast (never got used
-// to): a dash away from the nearer along the run, kept up while that one
+// to; not feared by a bold one on its way to it): a dash away from the nearer along the run, kept up while that one
 // stays near. Bolting past one of them it holds its way until that one is
 // behind it (or gone).
 //
 function fear(inst, heroPos, beast) {
   const hero = isNear(inst, heroPos, inst.stillFor >= inst.calmAfter ? CALM_FEAR_R : FEAR_R) ? heroPos : null
-  const brute = isNear(inst, beast, FEAR_R) ? beast : null
+  const brute = !(inst.boldFor > 0 && inst.goal !== null) && isNear(inst, beast, FEAR_R) ? beast : null
   const threat = nearer(inst, hero, brute)
   inst.fromBeast = Boolean(brute) && threat === brute
-  if (!threat || inst.cowerFor > 0) return
+  if (!threat) return
   const ahead = inst.pastBeast ? brute : hero
   inst.bolting && !(ahead && gainFrom(inst, ahead) <= FLEE_DEADBAND) && (inst.bolting = false)
   inst.bolting || turnFrom(inst, threat, inst.fromBeast ? hero : brute)
-  inst.cowerFor > 0 || dash(inst)
+  dash(inst)
 }
 //
 // Running flat out the way it faces (its pace picked as the flight
@@ -1149,27 +1204,23 @@ function dash(inst) {
   inst.dashSpeed = FLEE_SPEED * inst.fleePace * inst.unit / SCALE
 }
 //
-// Which way to run from what it fears: pinched between the two (the
-// other one clearly the other way along the run) it bolts from the nearer
-// past the other, or cowers; else it turns from the one there is once
-// the other way leads farther from it.
+// Which way to run from the nearer thing it fears: it turns back from it
+// once its way leads nearer it (FLEE_DEADBAND px; not within FLEE_HOLD s
+// of its last turn) — unless it is hemmed in (cornered a moment ago, or
+// the other thing it fears lies clearly the other way): then, PASS_CHANCE
+// of the times, it bolts on right past the one ahead instead.
 //
 function turnFrom(inst, threat, other) {
   const gain = gainFrom(inst, threat)
-  const beyond = other ? gainFrom(inst, other) : 0
-  if (Math.min(gain, beyond) < -PINCH_SIDE && Math.max(gain, beyond) > PINCH_SIDE) {
-    if (inst.startledFor <= 0 && inst.rng() >= PINCH_BOLT_CHANCE) {
-      cower(inst)
-      return
-    }
-    gain < 0 && (inst.dir = -inst.dir)
+  if (inst.fleeHold > 0 || gain >= (inst.fleeing ? -FLEE_DEADBAND : 0)) return
+  const hemmed = inst.hemmedFor > 0 || (Boolean(other) && gain < -PINCH_SIDE && gainFrom(inst, other) > PINCH_SIDE)
+  inst.fleeHold = FLEE_HOLD
+  if (hemmed && inst.rng() < PASS_CHANCE) {
     inst.bolting = true
-    inst.pastBeast = !inst.fromBeast
+    inst.pastBeast = inst.fromBeast
     return
   }
-  if (inst.fleeHold > 0 || gain >= (inst.fleeing ? -FLEE_DEADBAND : 0)) return
   inst.dir = -inst.dir
-  inst.fleeHold = FLEE_HOLD
 }
 //
 // How much farther from a point its way on leads than its way back (px:

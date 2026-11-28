@@ -42,6 +42,7 @@ import * as CaveLake from './cave-lake.js'
 import * as Ground from './cave-ground.js'
 import * as Glow from './cave-glow.js'
 import * as CaveSound from './cave-sound.js'
+import * as Eco from './cave-eco.js'
 import * as View from './cave-view.js'
 //
 // Cave lesson 0 — the hero drops in from the forest down the tunnel the
@@ -50,7 +51,10 @@ import * as View from './cave-view.js'
 // it and its fireflies fly out of its holes, shy of the hero). A deep
 // lake fills the hall, its giant living its own life under the water;
 // across it is the right bank, past it a shaft of stone steps drops into the passage
-// under the hall, where the stalk-eye stands (cave-layout.js). Under the
+// under the hall, where the stalk-eye stands (cave-layout.js), and on
+// into the burrows — two corridors with a living world of their own
+// (cave-eco.js: aphids, worms, woodlice, newts), which the level only
+// tells of the hero and the climber and lets run. Under the
 // left bank's lip lurks a snake of a plant: whoever comes to the bank's
 // edge it snatches and chews (cave-lurker.js); a jump from its head while
 // it chews lands on a plant whose crown of leaves lies on the water
@@ -92,29 +96,45 @@ const Z_LURKER_OUT = Z_WORLD + 0.45
 const Z_LURKER_PLANTS = Z_WORLD + 0.395
 const Z_LAKE_SURFACE = Z_WORLD + 0.7
 //
-// The climber (cave-haggy.js) draws in front of the soil and the water,
+// The burrows' animals (cave-eco.js) draw over the soil and its plants,
 // behind the hero.
 //
-const Z_HAGGY = Z_WORLD + 0.8
+const Z_ECO = Z_WORLD + 0.75
+//
+// The climber (cave-haggy.js) draws in front of everything that stands in
+// the cave — the soil, the water, the hero and the stones and plants in
+// front of him (its legs never go behind the greenery) — but for one
+// finger of every hand that holds on, hooked in behind the edge: that is
+// drawn behind the soil (Z_HAGGY_BACK). It starts in
+// the corridor right under the lake (HAGGY_START: the hold nearest that
+// spot, over the middle slab's hill) and roams the whole cave from there.
+//
 const HAGGY_SEED = 4711
+const Z_HAGGY_BACK = Z_WORLD + 0.385
+const HAGGY_START = { x: 1450, y: 1470 }
 //
 // What the blind climber (cave-haggy.js) may touch and eat: the hero
 // (his body BEING_HERO_R px round) and the runners (cave-haggy-prey.js).
 // In its hand the hero hangs upright, leaning HELD_HERO_LEAN degrees
 // with the hand, pressed in only where the fingers lie on him
 // (cave-held-hero.js). The climber's jaws are heard HAGGY_BITE_LOUD as
-// far as a fish's splash. The hero's running it feels as a tremor too
-// (as a runner's) — not at once: only after HERO_TREMOR_STEPS footfalls
-// in a row, each within HERO_STEP_ROW s of the one before; a hero who
-// stands, or takes a step or two, gives nothing away until it touches
-// him.
+// far as a fish's splash, a newt biting another FIGHT_LOUD of that. The
+// hero shakes the rock too, and the climber
+// feels it (prey.shake): his running — not at once: only from the
+// HERO_TREMOR_STEPS-th footfall in a row, each within HERO_STEP_ROW s of
+// the one before — and every landing of a jump, at once, for
+// HERO_LAND_SHAKE s. A hero who stands, or takes a step or two, gives
+// nothing away until it touches him.
 //
 const BEING_HERO_R = 20
-const HERO_TREMOR_STEPS = 6
+const HERO_TREMOR_STEPS = 3
 const HERO_STEP_ROW = 0.6
+const HERO_LAND_SHAKE = 0.9
 const PREY_HERO = 'hero'
 const HELD_HERO_LEAN = 25
 const HAGGY_BITE_LOUD = 1
+const SOFT_CHEW = 0.55
+const FIGHT_LOUD = 0.45
 const DEG = 180 / Math.PI
 //
 // A fish's splash sounds full within the hero's reach and fades out over
@@ -135,6 +155,8 @@ const LAKE_SKY_LOW = 30
 const Z_LIGHTS = 9
 const Z_FRONT = CFG.visual.zIndex.player + 1
 const Z_LURKER_TOP = Z_FRONT + 0.5
+const Z_HAGGY = Z_FRONT + 0.2
+const Z_BLOOD = Z_HAGGY + 0.01
 const Z_DEATH_FLIES = Z_FRONT + 0.25
 const Z_FRAME = CFG.visual.zIndex.ui - 1
 const Z_GIANT_DEBUG = Z_FRAME - 1
@@ -325,13 +347,15 @@ function build(k, opts) {
     terrain: Terrain.create({ k }),
     front: Front.create(k),
     deathFlies: DeathFireflies.create({ k, z: Z_DEATH_FLIES }),
-    haggy: Haggy.create({ k, seed: HAGGY_SEED }),
+    haggy: Haggy.create({ k, seed: HAGGY_SEED, at: HAGGY_START }),
+    haggyDare: HaggyPrey.createDare(),
     haggyCtx: { view: { left: 0, top: 0, right: 0, bottom: 0 }, prey: [], onEat: null, beings: [], onSeize: null, onJaws: null, onBite: null, onDrop: null, onGrip: null },
     beastAt: { x: 0, y: 0 },
     haggyHeld: null,
-    heroPrey: { kind: PREY_HERO, ahead: 0, mouthful: false, tremor: false },
+    heroPrey: { kind: PREY_HERO, ahead: 0, mouthful: false, tremor: false, shake: false },
     stepsInRow: 0,
     stepAt: -Infinity,
+    landAt: -Infinity,
     runnerPrey: null,
     fireflies: Fireflies.create({ k, bounds: Layout.FIREFLY_BOUNDS, count: FIREFLY_COUNT, isOpen: (x, y) => Surface.isOpenAir(x, y, FIREFLY_PAD) }),
     runners: Runner.createAll(k),
@@ -374,8 +398,13 @@ function build(k, opts) {
     drownLegs: null,
     eatenLegs: null,
     heldHero: null,
+    eco: null,
+    ecoNow: { hero: null, beast: null, view: { left: 0, top: 0, right: 0, bottom: 0 } },
+    ecoHero: { x: 0, y: 0, feet: 0, vx: 0, grounded: false, on: undefined },
+    heroLastX: null,
     fps: null
   }
+  inst.eco = Eco.create({ k, runners: inst.runners, onFight: x => onNewtFight(inst, x) })
   Fireflies.setNest(inst.fireflies, Lantern.holes(inst.lantern))
   const lakeSpan = CaveLake.openSpan(lake)
   inst.lakeSky = { x1: lakeSpan.x1, x2: lakeSpan.x2, y1: Layout.LAKE_SURFACE_Y - LAKE_SKY_TOP, y2: Layout.LAKE_SURFACE_Y - LAKE_SKY_LOW }
@@ -430,11 +459,11 @@ function build(k, opts) {
   inst.haggyHeld = (prey, at, angle, bites, kick, chew, claws) => drawHaggyHeld(inst, prey, at, angle, bites, kick, chew, claws)
   const getHeroPos = () => heroPos(inst)
   const getView = () => View.worldRect(inst.view)
-  inst.stalkEye = StalkEye.create({ k, ...rootedOn(Layout.STALK_EYE), getHeroPos, getView })
+  inst.stalkEye = StalkEye.create({ k, ...rootedOn(Layout.STALK_EYE), getHeroPos, getView, getVictim: () => stalkEyeVictim(inst), onStab: () => killHero(inst) })
   inst.bubbles = Bubbles.create({ k, lake, onPop: (x, r) => onBubblePop(inst, x, r) })
   inst.bridge = StriderBridge.create({ k, striders: inst.striders, from: Pads.crownLine(pads).span().x2, to: Layout.BANK_TIP_X2, stop: inst.trumpet.x })
   createBodies(inst)
-  Ground.setMovingLines([Lurker.topLine(inst.lurker), Pads.crownLine(inst.pads), ...inst.striders.map(Strider.line)])
+  Ground.setMovingLines([Lurker.topLine(inst.lurker), Pads.crownLine(inst.pads), ...inst.striders.map(Strider.line), ...Eco.standLines(inst.eco)])
   spawnHero(inst, startPose(inst))
   createHud(inst)
   initTouchInput(k)
@@ -461,6 +490,7 @@ function onUpdate(inst) {
   else if (inst.inTrumpet) holdInTrumpet(inst)
   else char?.exists?.() && updateHero(inst, char)
   Fireflies.onUpdate(inst.fireflies, heroPos(inst))
+  updateEco(inst)
   updateRunners(inst)
   updateLurker(inst)
   releaseSwarm(inst)
@@ -515,6 +545,32 @@ function trackLanding(inst, char) {
     startleRunners(inst, char.pos)
   }
   inst.airFor = 0
+}
+//
+// The burrows' world runs on: it is told where the hero is (his middle
+// and feet, how fast he goes along — from where he was last frame: his
+// run is no speed of his body's —, what he stands on), where the
+// climber's head is, and what is in sight.
+//
+function updateEco(inst) {
+  const char = inst.heroInst?.character
+  const now = inst.ecoNow
+  const hero = inst.ecoHero
+  const dt = inst.k.dt()
+  const about = !inst.dead && !inst.drown && !inst.inTrumpet && Boolean(char?.exists?.())
+  if (about) {
+    hero.vx = inst.heroLastX === null || dt <= 0 ? 0 : (char.pos.x - inst.heroLastX) / dt
+    hero.x = char.pos.x
+    hero.y = char.pos.y
+    hero.feet = char.pos.y + Layout.HERO_FEET_DY
+    hero.grounded = char.isGrounded()
+    hero.on = inst.stepPlatform?.id
+  }
+  inst.heroLastX = about ? char.pos.x : null
+  now.hero = about ? hero : null
+  now.beast = inst.haggy.visible ? inst.haggy.body : null
+  View.worldRect(inst.view, now.view)
+  Eco.onUpdate(inst.eco, dt, now)
 }
 function startleRunners(inst, at) {
   for (let i = 0; i < inst.runners.length; i++) Runner.startle(inst.runners[i], at)
@@ -579,8 +635,15 @@ function trackSafeSpot(inst, char) {
   set(KEY_SAFE_SPOT, inst.safe)
 }
 //
-// Fell out of the world: the hero breaks into white fireflies and comes
-// back on the last safe platform.
+// The hero as the stalk-eye may stab him: alive and about, not while he
+// is safe after a respawn.
+//
+function stalkEyeVictim(inst) {
+  return isRespawnGrace(inst) ? null : heroPos(inst)
+}
+//
+// Fell out of the world (or the stalk-eye stabbed him): the hero breaks
+// into white fireflies and comes back on the last safe platform.
 //
 function killHero(inst) {
   const k = inst.k
@@ -756,13 +819,19 @@ function spawnHero(inst, pose) {
 }
 //
 // Footsteps: a soft scuff on the mossy earth; how many have come in a
-// row is kept (what the climber may feel as a tremor).
+// row is kept (what the climber may feel as a tremor); the burrows'
+// world feels each of them, and every landing, through the floor he is
+// on.
 //
 function playHeroStep(inst, hero, land) {
   const now = inst.k.time()
+  const pos = hero.character?.pos
   hero.sfx && CaveSound.playStoneStep(inst.caveSound, land)
+  pos && land && Eco.heroLanded(inst.eco, pos.x, pos.y + Layout.HERO_FEET_DY, inst.stepPlatform?.id, inst.airFor)
+  pos && !land && Eco.heroStepped(inst.eco, pos.x, pos.y + Layout.HERO_FEET_DY, inst.stepPlatform?.id)
   inst.stepsInRow = now - inst.stepAt <= HERO_STEP_ROW ? inst.stepsInRow + 1 : 1
   inst.stepAt = now
+  land && (inst.landAt = now)
 }
 //
 // Both walls, and the step that carries the hero along the platforms' top.
@@ -877,6 +946,8 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_WORLD), { draw: () => drawWorld(inst) }])
   k.add([k.z(Z_FIREFLIES), { draw: () => drawFireflies(inst) }])
   k.add([k.z(Z_HAGGY), { draw: () => Haggy.onDraw(inst.haggy, inst.haggyHeld) }])
+  k.add([k.z(Z_BLOOD), { draw: () => Eco.onDrawBlood(inst.eco, View.worldRect(inst.view)) }])
+  k.add([k.z(Z_HAGGY_BACK), { draw: () => Haggy.onDrawBehind(inst.haggy) }])
   k.add([k.z(Z_DROWN_HERO), { draw: () => drawDrowningHero(inst) }])
   k.add([k.z(Z_TERRAIN), { draw: () => drawTerrain(inst) }])
   k.add([k.z(Z_RUNNERS), { draw: () => drawRunners(inst) }])
@@ -892,6 +963,7 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_LURKER_TOP), { draw: () => lurkerLayer(inst) === Z_LURKER_TOP && drawLurker(inst, true) }])
   k.add([k.z(Z_WATER), { draw: () => CaveLake.onDraw(inst.lake, View.worldRect(inst.view)) }])
   k.add([k.z(Z_LAKE_SURFACE), { draw: () => drawLakeSurface(inst) }])
+  k.add([k.z(Z_ECO), { draw: () => Eco.onDraw(inst.eco, View.worldRect(inst.view)) }])
   k.add([k.z(Z_LIGHTS), { draw: () => drawLights(inst) }])
   k.add([k.z(Z_FRONT), { draw: () => Front.onDraw(inst.front, View.worldRect(inst.view)) }])
   k.add([k.z(Z_GIANT_DEBUG), { draw: () => inst.giantDebug && Giant.onDrawDebug(inst.giant) }])
@@ -932,8 +1004,9 @@ function updateRunners(inst) {
 // The climber: blind, it finds its prey by touching it or by the tremor
 // of its running (the bodies it may touch are told to it here, in one
 // list kept from frame to frame: the hero — not while he is safe after a
-// respawn; his tremor only once he has run a few steps — and the
-// runners); its free hands snatch the fireflies they touch, the ones the
+// respawn; he shakes the rock once he has run a few steps, and as he
+// lands — the runners (now and then one of them dares run right up to
+// it) and the burrows' woodlice and newts (cave-eco.js); its free hands snatch the fireflies they touch, the ones the
 // runners leap for.
 //
 function updateHaggy(inst, food) {
@@ -941,44 +1014,66 @@ function updateHaggy(inst, food) {
   View.worldRect(inst.view, ctx.view)
   ctx.prey = food.prey
   ctx.onEat = food.onEat
-  inst.heroPrey.tremor = inst.stepsInRow >= HERO_TREMOR_STEPS && inst.k.time() - inst.stepAt <= HERO_STEP_ROW
+  const now = inst.k.time()
+  inst.heroPrey.shake = now - inst.landAt <= HERO_LAND_SHAKE || (inst.stepsInRow >= HERO_TREMOR_STEPS && now - inst.stepAt <= HERO_STEP_ROW)
   HaggyPrey.setBeing(ctx.beings, 0, isRespawnGrace(inst) ? null : heroPos(inst), BEING_HERO_R, inst.heroPrey)
   for (let i = 0; i < inst.runners.length; i++) HaggyPrey.setBeing(ctx.beings, i + 1, Runner.isAbout(inst.runners[i]) ? inst.runners[i].pos : null, HaggyPrey.RUNNER_R, inst.runnerPrey[i])
+  const others = Eco.beings(inst.eco)
+  for (let i = 0; i < others.length; i++) HaggyPrey.setBeing(ctx.beings, inst.runners.length + 1 + i, others[i].at, others[i].r, others[i].prey)
+  HaggyPrey.onUpdateDare(inst.haggyDare, inst.k.dt(), inst.haggy, inst.runners)
   Haggy.onUpdate(inst.haggy, ctx)
 }
 //
 // A hand of the climber has caught something: a runner is gone from its
 // run (it turns up again after a while); the hero is the climber's — out
-// of the world, his eyes shut, drawn in its hand till it bites.
+// of the world, his eyes shut, drawn in its hand till it bites; a
+// woodlouse or a newt is out of the burrows' world.
 //
 function onHaggySeize(inst, prey) {
+  if (prey.kind === Eco.KIND) return Eco.seize(inst.eco, prey)
   if (prey.kind === HaggyPrey.KIND_RUNNER) return Runner.snatch(prey.runner, Runner.entrySpot(), () => heroPos(inst))
   takeHero(inst, false)
 }
 //
-// A hand of the climber has taken a hold: a soft pat, heard only near.
+// A hand of the climber has taken a hold: a soft pat, heard only near —
+// and felt through the floor by what lives on it.
 //
 function onHaggyGrip(inst, x, y) {
   CaveSound.playGrip(inst.caveSound, HaggyPrey.gripNear(x, y, heroFocus(inst)))
+  Eco.beastGripped(inst.eco, x, y)
+}
+//
+// A newt has bitten another: a small wet bite, heard as far as the
+// climber's jaws but FIGHT_LOUD as loud.
+//
+function onNewtFight(inst, x) {
+  const near = (HAGGY_BITE_LOUD - Math.abs(x - heroFocus(inst).x) / SPLASH_HEAR) * FIGHT_LOUD
+  CaveSound.playBite(inst.caveSound, near)
 }
 //
 // The climber's jaws at work on what it holds: on a runner a crunch — the
 // whole slow bite long, or a short one for a chew; on the hero the bite
-// into his flesh.
+// into his flesh; on a woodlouse or a newt the same wet bite, nothing
+// that cracks (a chew SOFT_CHEW as loud).
 //
 function onHaggyJaws(inst, prey, strength, x) {
   const near = HAGGY_BITE_LOUD - Math.abs(x - heroFocus(inst).x) / SPLASH_HEAR
   if (prey.kind === PREY_HERO) return CaveSound.playBite(inst.caveSound, near)
+  if (prey.kind === Eco.KIND) return CaveSound.playBite(inst.caveSound, near * (strength < 1 ? SOFT_CHEW : 1))
   CaveSound.playCrunch(inst.caveSound, near, strength, HaggyPrey.crunchTime(strength))
 }
 //
-// The climber's jaws have closed: it has bitten what it holds through;
-// false once nothing is left: the hero breaks into white fireflies at
+// The climber's jaws have closed: it has bitten what it holds through
+// (a newt bleeds); false once nothing is left: the hero breaks into white fireflies at
 // the first bite and comes back soon after; a runner lasts the meal out
 // — its time away starts anew with every bite, so it never turns up
 // while it is still being eaten.
 //
 function onHaggyBite(inst, prey, bites, x, y) {
+  if (prey.kind === Eco.KIND) {
+    Eco.bitten(inst.eco, prey, x, y)
+    return true
+  }
   if (prey.kind === HaggyPrey.KIND_RUNNER) {
     Runner.snatch(prey.runner, Runner.entrySpot(), () => heroPos(inst))
     return true
@@ -1010,6 +1105,7 @@ function burstEatenHero(inst, x, y) {
 // (`claws`) lie on him.
 //
 function drawHaggyHeld(inst, prey, at, angle, bites, kick, chew, claws) {
+  if (prey.kind === Eco.KIND) return Eco.drawHeld(inst.eco, prey, at, angle, bites, chew)
   if (prey.kind === HaggyPrey.KIND_RUNNER) return HaggyPrey.onDraw(prey, at, angle, bites, kick, chew)
   const sprite = inst.heroInst && `${inst.heroInst.spritePrefix}_closed`
   if (!sprite || !claws || !inst.dead || inst.respawnAt !== Infinity) return

@@ -1,5 +1,6 @@
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from './cave-atlas.js'
+import * as Burrow from './cave-burrow.js'
 import * as Earth from './cave-earth.js'
 import * as Platform from './cave-platform.js'
 import * as Plants from './cave-plants.js'
@@ -45,7 +46,7 @@ let submersionBottom = null
 
 /**
  * Paints every solid part of the cave that reaches into a world rect,
- * with its plants (and, over the lake's tinted bed, its own stones and
+ * with what its animals have dug into the soil (cave-burrow.js) and its plants (and, over the lake's tinted bed, its own stones and
  * plants). The context must already be translated so world coordinates land
  * on the canvas (its clip does the rest).
  * @param {CanvasRenderingContext2D} ctx - World-translated context
@@ -59,6 +60,7 @@ export function paintTerrain(ctx, rect, withLake = false) {
   overlaps(rect, Layout.WORLD_W - Layout.WALL_COLLIDE_W * 3, WALL_TOP_Y, Layout.WORLD_W + ART_PAD, Layout.WORLD_H + ART_PAD) && paintWall(ctx, 1)
   paintCeiling(ctx, rect)
   Layout.PLATFORMS.forEach(p => Platform.paint(ctx, rect, p))
+  Burrow.paint(ctx, rect)
   Plants.paint(ctx, rect)
   inLake && paintSubmersion(ctx)
   inLake && LakeBed.paint(ctx, rect)

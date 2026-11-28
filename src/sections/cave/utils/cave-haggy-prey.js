@@ -1,4 +1,5 @@
 import { CAVE_CFG } from '../cfg.js'
+import * as Haggy from '../components/cave-haggy.js'
 import * as Runner from '../components/cave-runner.js'
 //
 // What the blind climber (cave-haggy.js) is told of and what it does with
@@ -14,7 +15,10 @@ import * as Runner from '../components/cave-runner.js'
 // the climber feels it from afar. A chew's crunch lasts CHEW_CRUNCH_TIME
 // … CHEW_CRUNCH_TIME_RANGE more s (each chew its own length), a bite's
 // as long as the jaws take to close. A hand taking hold is
-// heard only close by, gone GRIP_HEAR px from the listener.
+// heard only close by, gone GRIP_HEAR px from the listener. Now and then
+// — every DARE_EVERY..+RANGE s — a runner grows bold and runs right up to
+// the climber: to a spot one of its hands holds on to, if that lies on
+// the runner's own run (Runner.dare).
 //
 export const KIND_RUNNER = 'runner'
 export const RUNNER_R = 9
@@ -24,6 +28,8 @@ const CHEWED_SHRINK = 0.45
 const CHEW_CRUNCH_TIME = 0.06
 const CHEW_CRUNCH_TIME_RANGE = 0.2
 const GRIP_HEAR = 650
+const DARE_EVERY = 12
+const DARE_EVERY_RANGE = 14
 
 /**
  * Creates a runner's record as the climber's prey (what the climber hands
@@ -33,6 +39,35 @@ const GRIP_HEAR = 650
  */
 export function create(runner) {
   return { kind: KIND_RUNNER, runner, ahead: HELD_AHEAD, mouthful: true, tremor: true }
+}
+
+/**
+ * Creates the clock of the runners' dares (see onUpdateDare).
+ * @returns {Object} Dare state
+ */
+export function createDare() {
+  return { in: DARE_EVERY, spot: { x: 0, y: 0 } }
+}
+
+/**
+ * Runs the dares on: when one is due, a runner that can get there (the
+ * first, from a random place in the list) is sent right up to a spot the
+ * climber holds on to.
+ * @param {Object} dare - From createDare()
+ * @param {number} dt - Frame time (s)
+ * @param {Object} haggy - Climber instance
+ * @param {Array<Object>} runners - Runner instances
+ */
+export function onUpdateDare(dare, dt, haggy, runners) {
+  dare.in -= dt
+  if (dare.in > 0) return
+  dare.in = DARE_EVERY + Math.random() * DARE_EVERY_RANGE
+  const spot = Haggy.someHold(haggy, dare.spot)
+  const from = Math.floor(Math.random() * runners.length)
+  for (let n = 0; spot && n < runners.length; n++) {
+    const runner = runners[(from + n) % runners.length]
+    if (Runner.isAbout(runner) && Runner.dare(runner, spot)) return
+  }
 }
 
 /**

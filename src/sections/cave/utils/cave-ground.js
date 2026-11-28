@@ -72,13 +72,14 @@ let moving = []
  * @returns {number|null} Surface Y
  */
 export function raycast(x, fromY, depth) {
+  const platforms = Layout.PLATFORMS
   let best = null
   for (let c = Math.round(x) - FOOT_SUPPORT_HALF; c <= Math.round(x) + FOOT_SUPPORT_HALF; c++) {
-    Layout.PLATFORMS.forEach(p => {
-      const line = lineOf(p)
+    for (let i = 0; i < platforms.length; i++) {
+      const line = lineOf(platforms[i])
       best = higher(best, line.raw[c - line.x0], fromY, depth)
-    })
-    moving.forEach(line => { best = higher(best, line.at(c), fromY, depth) })
+    }
+    for (let i = 0; i < moving.length; i++) best = higher(best, moving[i].at(c), fromY, depth)
   }
   return best
 }

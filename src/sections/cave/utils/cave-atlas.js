@@ -25,9 +25,18 @@ import { loadForestGroundElements, forestBuriedElements } from '../../forest/uti
 // one is its mirror —, a bent femur and a straight tibia), creature.png
 // (the lake's giant taken apart: its body — bent as a mesh — with the
 // sockets of its paddles, and the front and the hind paddle),
-// haggy_waggy.png (the climber taken apart: its head side on and face on
-// and one long arm with a three-clawed hand, and a button that rides the
-// arms' skin),
+// haggy_waggy.png (the climber taken apart: its bald head three times —
+// side on, turned half way toward the eye, and face on —, one arm with a
+// three-clawed hand, and a button that rides the arms' skin),
+// the burrows' animals taken apart (cave-eco.js), each its body and one
+// thigh and one shin per leg: aphid_no_light.png (the aphid under its
+// crown of bulbs, and two drops of its honeydew), aphid_light.png (the
+// glowing aphid: its spotted dome with its head, two feelers), worm.png
+// (the earthworm, one long ringed body), woodlouse.png (the woodlouse:
+// its plated shell and its head), triton_eyes.png and triton_no_eyes.png
+// (the two newts, the one that sees and the blind one: the body with its
+// head and tail, per leg a hand too; the blind one's four feathery
+// gills),
 // plant_left.png (the lurker plant under the left bank taken apart: its
 // upper and lower jaw, an eye on its stalk, its long scaled neck with the
 // collar at its top, the rosette of leaves it grows out of and one leaf
@@ -44,7 +53,13 @@ import { loadForestGroundElements, forestBuriedElements } from '../../forest/uti
 // solid), the soil sheets' colour is pulled to the block's (their own
 // soil is lighter), the white haze corners.png fades into is turned into
 // transparency, and a stone or a patch keeps only its own island (a
-// neighbour reaching into its box is cleared). Pieces are plain canvases,
+// neighbour reaching into its box is cleared). Two sheets came with no
+// transparency at all, a white-and-grey checkerboard painted behind their
+// parts (`checker`): what of it reaches a piece's box edge is cleared —
+// every pixel grey enough (its channels within CHECKER_SAT of one
+// another) and light enough (none under CHECKER_LUM) that joins the edge
+// through such pixels; the parts' own light spots, shut in by their
+// colour, stay. Pieces are plain canvases,
 // cached per page (they do not belong to a Kaplay instance); the bakes
 // that use them carry the grain.
 //
@@ -67,7 +82,13 @@ const SHEET = {
   LURKER: 'lurker',
   PADS: 'pads',
   TRUMPET: 'trumpet',
-  HAGGY: 'haggy'
+  HAGGY: 'haggy',
+  APHID: 'aphid',
+  APHID_LIGHT: 'aphidLight',
+  WORM: 'worm',
+  WOODLOUSE: 'woodlouse',
+  NEWT: 'newt',
+  NEWT_BLIND: 'newtBlind'
 }
 //
 // Per sheet: its file, its alpha remap [lo, hi], whether its colour is
@@ -99,12 +120,20 @@ const SHEETS = {
   [SHEET.LURKER]: { url: 'cave0/plant_left.png', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
   [SHEET.PADS]: { url: 'cave0/plant_mid.png', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
   [SHEET.TRUMPET]: { url: 'cave0/plant_right.png', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
-  [SHEET.HAGGY]: { url: 'cave0/haggy_waggy.png', alpha: [40, 200], isolate: { alpha: 128, keep: 3 } }
+  [SHEET.HAGGY]: { url: 'cave0/haggy_waggy.png', alpha: [40, 200], isolate: { alpha: 128, keep: 3 } },
+  [SHEET.APHID]: { url: 'cave0/aphid_no_light.png', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
+  [SHEET.APHID_LIGHT]: { url: 'cave0/aphid_light.png', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
+  [SHEET.WORM]: { url: 'cave0/worm.png', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
+  [SHEET.WOODLOUSE]: { url: 'cave0/woodlouse.png', checker: true, isolate: { alpha: 128, keep: 1 } },
+  [SHEET.NEWT]: { url: 'cave0/triton_eyes.png', checker: true, isolate: { alpha: 128, keep: 1 } },
+  [SHEET.NEWT_BLIND]: { url: 'cave0/triton_no_eyes.png', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } }
 }
 const BLOCK_URL = 'cave0/ground_block.png'
 const BYTE_MAX = 255
 const HALF_SHARE = 0.5
 const RGBA = 4
+const CHECKER_SAT = 18
+const CHECKER_LUM = 170
 //
 // Soil colour match: a sheet's soil is its opaque pixels darker than
 // SOIL_LUM_MAX (every SAMPLE_STEP-th pixel read); its mean is pulled onto
@@ -989,10 +1018,72 @@ kitMoss0: [SHEET.SMALL, 33, 16, 245, 95],
   trumpet: [SHEET.TRUMPET, 0, 0, 1774, 887],
   giantFinFront: [SHEET.CREATURE, 920, 530, 372, 297],
   giantFinHind: [SHEET.CREATURE, 468, 538, 309, 174],
-  haggyHead: [SHEET.HAGGY, 17, 43, 572, 419],
-  haggyFront: [SHEET.HAGGY, 985, 45, 505, 420],
-  haggyButton: [SHEET.HAGGY, 669, 184, 144, 109],
-  haggyArm: [SHEET.HAGGY, 229, 418, 1516, 452]
+  haggyHead: [SHEET.HAGGY, 1121, 135, 622, 350],
+  haggyQuarter: [SHEET.HAGGY, 52, 100, 508, 397],
+  haggyFront: [SHEET.HAGGY, 668, 86, 337, 431],
+  haggyButton: [SHEET.HAGGY, 234, 635, 145, 115],
+  haggyArm: [SHEET.HAGGY, 478, 570, 838, 245],
+  aphidBody: [SHEET.APHID, 169, 2, 764, 602],
+  aphidDrop0: [SHEET.APHID, 1103, 130, 181, 150],
+  aphidDrop1: [SHEET.APHID, 993, 191, 83, 72],
+  aphidThigh0: [SHEET.APHID, 195, 626, 168, 217],
+  aphidThigh1: [SHEET.APHID, 428, 626, 147, 221],
+  aphidThigh2: [SHEET.APHID, 663, 627, 157, 223],
+  aphidShin0: [SHEET.APHID, 172, 844, 102, 215],
+  aphidShin1: [SHEET.APHID, 407, 844, 104, 217],
+  aphidShin2: [SHEET.APHID, 651, 847, 95, 219],
+  glowAphidBody: [SHEET.APHID_LIGHT, 235, 43, 754, 463],
+  glowAphidFeeler0: [SHEET.APHID_LIGHT, 995, 112, 328, 285],
+  glowAphidFeeler1: [SHEET.APHID_LIGHT, 1039, 232, 355, 230],
+  glowAphidThigh0: [SHEET.APHID_LIGHT, 151, 532, 156, 245],
+  glowAphidThigh1: [SHEET.APHID_LIGHT, 346, 532, 157, 245],
+  glowAphidThigh2: [SHEET.APHID_LIGHT, 542, 532, 155, 245],
+  glowAphidShin0: [SHEET.APHID_LIGHT, 140, 798, 132, 242],
+  glowAphidShin1: [SHEET.APHID_LIGHT, 338, 798, 130, 242],
+  glowAphidShin2: [SHEET.APHID_LIGHT, 539, 798, 126, 242],
+  wormBody: [SHEET.WORM, 15, 453, 1419, 181],
+  louseShell: [SHEET.WOODLOUSE, 115, 41, 985, 402],
+  louseHead: [SHEET.WOODLOUSE, 1143, 218, 245, 221],
+  louseThigh0: [SHEET.WOODLOUSE, 185, 497, 189, 203],
+  louseThigh1: [SHEET.WOODLOUSE, 433, 495, 186, 207],
+  louseThigh2: [SHEET.WOODLOUSE, 685, 491, 170, 211],
+  louseThigh3: [SHEET.WOODLOUSE, 922, 486, 169, 214],
+  louseThigh4: [SHEET.WOODLOUSE, 1161, 492, 166, 208],
+  louseShin0: [SHEET.WOODLOUSE, 201, 749, 124, 208],
+  louseShin1: [SHEET.WOODLOUSE, 443, 746, 116, 214],
+  louseShin2: [SHEET.WOODLOUSE, 685, 752, 120, 204],
+  louseShin3: [SHEET.WOODLOUSE, 924, 753, 119, 202],
+  louseShin4: [SHEET.WOODLOUSE, 1161, 745, 117, 210],
+  newtBody: [SHEET.NEWT, 63, 9, 1656, 335],
+  newtThigh0: [SHEET.NEWT, 209, 355, 164, 183],
+  newtThigh1: [SHEET.NEWT, 583, 354, 184, 176],
+  newtThigh2: [SHEET.NEWT, 959, 356, 176, 183],
+  newtThigh3: [SHEET.NEWT, 1302, 351, 180, 179],
+  newtShin0: [SHEET.NEWT, 222, 528, 120, 209],
+  newtShin1: [SHEET.NEWT, 584, 528, 117, 210],
+  newtShin2: [SHEET.NEWT, 963, 528, 121, 209],
+  newtShin3: [SHEET.NEWT, 1300, 527, 117, 210],
+  newtHand0: [SHEET.NEWT, 221, 741, 167, 116],
+  newtHand1: [SHEET.NEWT, 598, 741, 170, 119],
+  newtHand2: [SHEET.NEWT, 959, 741, 163, 116],
+  newtHand3: [SHEET.NEWT, 1312, 742, 169, 118],
+  blindNewtBody: [SHEET.NEWT_BLIND, 76, 139, 1626, 239],
+  blindNewtThigh0: [SHEET.NEWT_BLIND, 210, 386, 163, 150],
+  blindNewtThigh1: [SHEET.NEWT_BLIND, 488, 386, 170, 147],
+  blindNewtThigh2: [SHEET.NEWT_BLIND, 764, 386, 168, 150],
+  blindNewtThigh3: [SHEET.NEWT_BLIND, 1029, 386, 170, 147],
+  blindNewtShin0: [SHEET.NEWT_BLIND, 225, 534, 123, 201],
+  blindNewtShin1: [SHEET.NEWT_BLIND, 491, 534, 119, 201],
+  blindNewtShin2: [SHEET.NEWT_BLIND, 760, 534, 123, 201],
+  blindNewtShin3: [SHEET.NEWT_BLIND, 1018, 534, 120, 201],
+  blindNewtHand0: [SHEET.NEWT_BLIND, 225, 742, 168, 112],
+  blindNewtHand1: [SHEET.NEWT_BLIND, 483, 742, 167, 112],
+  blindNewtHand2: [SHEET.NEWT_BLIND, 745, 742, 163, 112],
+  blindNewtHand3: [SHEET.NEWT_BLIND, 1012, 742, 165, 110],
+  blindNewtGill0: [SHEET.NEWT_BLIND, 1345, 358, 291, 151],
+  blindNewtGill1: [SHEET.NEWT_BLIND, 1241, 419, 363, 159],
+  blindNewtGill2: [SHEET.NEWT_BLIND, 1268, 555, 327, 137],
+  blindNewtGill3: [SHEET.NEWT_BLIND, 1265, 679, 329, 132]
 }
 const sheets = new Map()
 const pieces = new Map()
@@ -1176,6 +1267,7 @@ export function piece(name) {
   ctx.drawImage(img, sx, sy, w, h, 0, 0, w, h)
   const image = ctx.getImageData(0, 0, w, h)
   sheet.soil && matchSoil(image.data, soilMatchOf(key), sheet.dewhite && { w, h, sides: OUTER_SIDES[name] ?? '', band: sheet.dewhite })
+  sheet.checker && clearChecker(image.data, w, h)
   sheet.alpha && remapAlpha(image.data, sheet.alpha)
   sheet.sharpen && sharpenFades(image.data, sheet.sharpen)
   sheet.isolate && isolate(image.data, w, h, sheet.isolate)
@@ -1271,6 +1363,41 @@ export function drawPiece(ctx, name, x, y, h, opts = {}) {
 //
 // Haze and fringes out: alpha below lo gone, above hi solid.
 //
+//
+// Clears a painted checkerboard round a piece: from the box's edge in,
+// through every pixel that is checker-like.
+//
+function clearChecker(data, w, h) {
+  const queue = new Int32Array(w * h)
+  const seen = new Uint8Array(w * h)
+  let tail = 0
+  for (let x = 0; x < w; x++) tail = queueChecker(data, seen, queue, tail, x)
+  for (let x = 0; x < w; x++) tail = queueChecker(data, seen, queue, tail, (h - 1) * w + x)
+  for (let y = 0; y < h; y++) tail = queueChecker(data, seen, queue, queueChecker(data, seen, queue, tail, y * w), y * w + w - 1)
+  for (let head = 0; head < tail; head++) {
+    const p = queue[head]
+    const x = p % w
+    data[p * RGBA + 3] = 0
+    x > 0 && (tail = queueChecker(data, seen, queue, tail, p - 1))
+    x < w - 1 && (tail = queueChecker(data, seen, queue, tail, p + 1))
+    p >= w && (tail = queueChecker(data, seen, queue, tail, p - w))
+    p < w * (h - 1) && (tail = queueChecker(data, seen, queue, tail, p + w))
+  }
+}
+//
+// Puts pixel p on the queue if it is checker-like and not yet seen; the
+// queue's new tail.
+//
+function queueChecker(data, seen, queue, tail, p) {
+  if (seen[p]) return tail
+  const i = p * RGBA
+  const hi = Math.max(data[i], data[i + 1], data[i + 2])
+  const lo = Math.min(data[i], data[i + 1], data[i + 2])
+  if (hi - lo > CHECKER_SAT || lo < CHECKER_LUM) return tail
+  seen[p] = 1
+  queue[tail] = p
+  return tail + 1
+}
 function remapAlpha(data, [lo, hi]) {
   for (let i = 3; i < data.length; i += RGBA) {
     data[i] = Math.max(0, Math.min(BYTE_MAX, (data[i] - lo) * BYTE_MAX / (hi - lo)))

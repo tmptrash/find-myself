@@ -45,6 +45,10 @@ import * as Platform from './cave-platform.js'
 const SHADE = CAVE_CFG.earth.shade
 const SHADE_AMOUNT = 0.35
 const SEED = 7300
+const BURROW_SEED = 7400
+const BURROW_KEEP = 0.32
+const BURROW_KEEP_HUNG = 0.07
+const BURROW_SIZE = 0.62
 //
 // Growing out of the soil: the edge's slope is read SLOPE_SPAN px (or the
 // foot's half width, if wider) either side of the foot; a plant leans at
@@ -285,6 +289,16 @@ export function frontPlants() {
 }
 
 /**
+ * The plants that grow up out of the soil's top behind the hero (what the
+ * aphids live on, cave-aphid.js), each as it is painted.
+ * @returns {Array<{name: string, x: number, y: number, h: number, flip: boolean, angle: number, pivot: number}>}
+ */
+export function upright() {
+  plants ??= place()
+  return plants.filter(pl => pl.up && !pl.front)
+}
+
+/**
  * Paints one plant at its world place (cut off along the soil it grows
  * from).
  * @param {CanvasRenderingContext2D} ctx - World-translated context
@@ -331,7 +345,29 @@ function place() {
   placeInEntry(rng, out)
   placeOnBank(rng, out)
   Layout.PLATFORMS.filter(p => p.kind === Layout.PLATFORM_KIND.FLOAT && p.w >= FLOAT_PLANT_MIN_W).forEach(p => placeOnFloat(rng, out, p))
-  return out
+  return thinBurrows(out)
+}
+//
+// The burrows under the lake hall are far barer than the hall, so that
+// what lives there is seen: of the plants that reach below the hall's
+// underside only BURROW_KEEP stay — of those that hang from a ceiling or
+// a ledge's underside (roots too) only BURROW_KEEP_HUNG — picked by a
+// draw of their own (the hall's greenery is as it was), and those that
+// stay are BURROW_SIZE of their size and never grow in front of what
+// walks there.
+//
+function thinBurrows(all) {
+  const rng = createSeededRandom(BURROW_SEED)
+  return all.filter(pl => pl.box.y2 < Layout.PASSAGE_TOP_Y || rng() < (pl.hang ? BURROW_KEEP_HUNG : BURROW_KEEP)).map(pl => (pl.box.y2 < Layout.PASSAGE_TOP_Y ? pl : shrunk(pl, BURROW_SIZE)))
+}
+//
+// A plant made smaller about the point it grows from (its foot, or —
+// hanging — its top): its height and its box; it is still cut off along
+// the same soil. It is painted with the soil, behind everything alive.
+//
+function shrunk(pl, size) {
+  const box = { x1: pl.x + (pl.box.x1 - pl.x) * size, x2: pl.x + (pl.box.x2 - pl.x) * size, y1: pl.y + (pl.box.y1 - pl.y) * size, y2: pl.y + (pl.box.y2 - pl.y) * size }
+  return { ...pl, h: pl.h * size, box, front: false }
 }
 //
 // A small platform's one plant: over the lake one of FLOAT_KINDS; in the
@@ -644,7 +680,7 @@ function rooted(name, x, h, flip, edge) {
   const clip = [{ x: box.x1, y: edge.up ? box.y1 : box.y2 }]
   for (let ex = box.x1; ex < box.x2 + STEP; ex += STEP) clip.push({ x: ex, y: edge.lineAt(ex) + CLIP_DROP * away })
   clip.push({ x: box.x2 + STEP, y: edge.up ? box.y1 : box.y2 })
-  return { name, x: cx, y: edge.up ? top + h : top, h, flip, hang: !edge.up, angle, pivot, box, clip, fits }
+  return { name, x: cx, y: edge.up ? top + h : top, h, flip, hang: !edge.up, up: edge.up, angle, pivot, box, clip, fits }
 }
 //
 // The box round a piece w × h turned by `angle` about a point `pivot` px

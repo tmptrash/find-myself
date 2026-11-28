@@ -125,6 +125,12 @@ export const PASSAGE_TOP_Y = 1310
 const PASSAGE_FLOOR_Y = 1655
 const SHAFT_X1 = 2500
 //
+// The lake hall's underside — the upper burrow's ceiling — hangs in
+// uneven bulges and hollows from PASSAGE_TOP_Y down ([x, y] knots, eased
+// between), never so low that the corridor under it gets narrow.
+//
+const HALL_UNDERSIDE = [[0, 1312], [150, 1350], [290, 1318], [430, 1372], [560, 1330], [700, 1360], [820, 1318], [980, 1388], [1120, 1340], [1250, 1376], [1400, 1326], [1540, 1368], [1680, 1322], [1830, 1394], [1990, 1340], [2130, 1370], [2280, 1324], [2420, 1356], [SHAFT_X1, 1330]]
+//
 // The burrows: the upper corridor's floor is one slab (`passage`, which
 // the shaft by the right wall comes down to) from the right wall to a
 // single shaft by the left wall (BURROW_SHAFT: [x1, x2]) down into the
@@ -164,7 +170,7 @@ export const PLATFORMS = [
     x2: SHAFT_X1,
     y: BANK_Y,
     top: [[0, BANK_Y], [395, BANK_Y], [470, 800], [520, 814], [700, 818], [820, 820], [BANK_TIP_X, BANK_TIP_Y], [BANK_HOLLOW_L.floor.x, BANK_HOLLOW_L.floor.y], [1010, 1100], [1100, 1117], [1200, 1110], [1400, 1122], [1550, 1112], [1700, 1120], [1850, 1110], [1880, 1117], [1970, 1100], [BANK_HOLLOW_R.floor.x, BANK_HOLLOW_R.floor.y], [BANK_TIP_X2, BANK_TIP_Y], [2140, 802], [2185, BANK_Y], [SHAFT_X1, BANK_Y]],
-    bottom: PASSAGE_TOP_Y,
+    bottom: HALL_UNDERSIDE,
     hollows: [BANK_HOLLOW_L, BANK_HOLLOW_R],
     kind: K.LEDGE,
     seed: 31

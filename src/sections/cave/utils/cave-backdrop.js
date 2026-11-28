@@ -16,7 +16,7 @@ import * as Layout from './cave-layout.js'
 // live k, in columns under 2048 px.
 //
 const COLORS = CAVE_CFG.backdrop
-const SPRITE_PREFIX = 'cave0-backdrop-v11-'
+const SPRITE_PREFIX = 'cave0-backdrop-v12-'
 const TILE_MAX = 2048
 const GRAIN_SEED = 9100
 //
@@ -28,16 +28,51 @@ const LAYERS = [
 ]
 //
 // The far wall: ground stones of mixed sizes scattered at random over the
-// soil (see Earth.scatter) and laid into it (Earth.embedStone), then all
-// pulled toward the shade colour.
+// soil (see Earth.scatter) and laid into it (Earth.embedStone) — a few
+// big boulders among them —, all pulled toward the shade colour, and its
+// rock's relief over that, in its own dark colours (so it still shows,
+// soft and dim). The relief, so many per million px²
+// of wall (PER_MPX): bulges (BULGE: radius px across, BULGE_FLAT of that
+// up and down — a lumpy boss of BULGE_LUMPS points swelling by a few slow
+// waves, lit from above: light at its top, dark at its foot, BULGE_ALPHA
+// strong); ledges (LEDGE: px long, a ragged
+// line across with a shadow under it, LEDGE_SHADOW px deep, and a lit lip
+// over it); cracks (CRACK: a jagged line of a few kinks, each KINK px
+// long, running mostly along the rock's grain (within GRAIN_TURN of
+// level) and turned up to KINK_TURN rad at each kink, now and then
+// (BRANCH) splitting, CRACK_W px wide, dark with a lit edge LIT_OFF px
+// over it).
 //
+const PER_MPX = { bulge: 5, ledge: 2.5, crack: 9 }
+const BULGE = [50, 130]
+const BULGE_FLAT = 0.5
+const BULGE_LUMPS = 18
+const BULGE_WAVES = [[2, 0.18], [3, 0.12], [5, 0.08], [7, 0.05]]
+const BULGE_ALPHA = 0.35
+const LEDGE = [160, 420]
+const LEDGE_STEP = 14
+const LEDGE_JAG = 6
+const LEDGE_SHADOW = 16
+const LEDGE_ALPHA = 0.55
+const CRACK = [4, 9]
+const KINK = [6, 14]
+const KINK_TURN = 0.5
+const GRAIN_TURN = 0.5
+const BRANCH = 0.08
+const CRACK_W = [1.2, 2.2]
+const LIT_OFF = 1.2
+const CRACK_ALPHA = 0.75
+const MPX = 1000000
+const TAU = Math.PI * 2
+const HALF = 0.5
 const WALL_SIZES = [
+  { hMin: 60, hRange: 50, density: 0.12 },
   { hMin: 30, hRange: 30, density: 0.6 },
   { hMin: 14, hRange: 12, density: 2.4 },
   { hMin: 6, hRange: 6, density: 6 }
 ]
 const WALL_CLOSEST = 1
-const WALL_SHADE = 0.7
+const WALL_SHADE = 0.62
 const bakedFor = new WeakSet()
 
 /**
@@ -136,8 +171,8 @@ function paintLayer(ctx, layer, view) {
   ctx.restore()
 }
 //
-// The far wall: the soil block, the ground stones laid into it, then all
-// pulled toward the shade colour.
+// The far wall: the soil block, the ground stones laid into it, all
+// pulled toward the shade colour, its rock's relief over that.
 //
 function paintWall(ctx, rng, size) {
   ctx.fillStyle = Earth.soilPattern(ctx)
@@ -149,4 +184,92 @@ function paintWall(ctx, rng, size) {
   ctx.fillStyle = COLORS.wallShade
   ctx.fillRect(0, 0, size.w, size.h)
   ctx.restore()
+  paintRelief(ctx, rng, size)
+}
+//
+// The far wall's rock: bulges lit from above, ragged ledges with their
+// shadows, jagged cracks — so many of each as its area holds.
+//
+function paintRelief(ctx, rng, size) {
+  const area = size.w * size.h / MPX
+  ctx.save()
+  for (let n = Math.round(area * PER_MPX.bulge); n > 0; n--) paintBulge(ctx, rng, rng() * size.w, rng() * size.h)
+  for (let n = Math.round(area * PER_MPX.ledge); n > 0; n--) paintLedge(ctx, rng, rng() * size.w, rng() * size.h)
+  for (let n = Math.round(area * PER_MPX.crack); n > 0; n--) paintCrack(ctx, rng, rng() * size.w, rng() * size.h, between(rng, CRACK))
+  ctx.restore()
+}
+//
+// A bulge of rock: a lumpy round, light at its top going dark at its foot.
+//
+function paintBulge(ctx, rng, x, y) {
+  const r = between(rng, BULGE)
+  const waves = BULGE_WAVES.map(([turns, share]) => ({ turns, share, at: rng() * TAU }))
+  const light = ctx.createLinearGradient(x, y - r * BULGE_FLAT, x, y + r * BULGE_FLAT)
+  light.addColorStop(0, COLORS.bulgeLight)
+  light.addColorStop(HALF, `${COLORS.bulgeLight}00`)
+  light.addColorStop(1, COLORS.bulgeDark)
+  ctx.globalAlpha = BULGE_ALPHA
+  ctx.fillStyle = light
+  ctx.beginPath()
+  for (let i = 0; i < BULGE_LUMPS; i++) {
+    const turn = i / BULGE_LUMPS * TAU
+    const swell = 1 + waves.reduce((sum, w) => sum + w.share * Math.sin(turn * w.turns + w.at), 0)
+    const px = x + Math.cos(turn) * r * swell
+    const py = y + Math.sin(turn) * r * swell * BULGE_FLAT
+    i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)
+  }
+  ctx.closePath()
+  ctx.fill()
+}
+//
+// A ledge across the wall: a ragged line with a shadow under it and a
+// lit lip along its top.
+//
+function paintLedge(ctx, rng, x, y) {
+  const long = between(rng, LEDGE)
+  const pts = []
+  for (let d = 0; d <= long; d += LEDGE_STEP) pts.push([x + d, y + (rng() - HALF) * 2 * LEDGE_JAG])
+  ctx.globalAlpha = LEDGE_ALPHA
+  ctx.fillStyle = COLORS.crack
+  ctx.beginPath()
+  pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)))
+  for (let i = pts.length - 1; i >= 0; i--) ctx.lineTo(pts[i][0], pts[i][1] + LEDGE_SHADOW * Math.sin((i + HALF) / pts.length * Math.PI))
+  ctx.closePath()
+  ctx.fill()
+  ctx.strokeStyle = COLORS.lit
+  ctx.lineWidth = CRACK_W[0]
+  ctx.beginPath()
+  pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py - LIT_OFF) : ctx.moveTo(px, py - LIT_OFF)))
+  ctx.stroke()
+}
+//
+// A crack: a jagged line of `kinks` pieces from (x, y), now and then
+// splitting off a shorter one; dark, with a lit edge over it.
+//
+function paintCrack(ctx, rng, x, y, kinks) {
+  const pts = [[x, y]]
+  let way = (rng() < HALF ? 0 : Math.PI) + (rng() - HALF) * 2 * GRAIN_TURN
+  for (let i = 0; i < kinks; i++) {
+    way += (rng() - HALF) * 2 * KINK_TURN
+    const [px, py] = pts[pts.length - 1]
+    const long = between(rng, KINK)
+    pts.push([px + Math.cos(way) * long, py + Math.sin(way) * long])
+    rng() < BRANCH && kinks > 2 && paintCrack(ctx, rng, pts[pts.length - 1][0], pts[pts.length - 1][1], Math.floor(kinks * HALF))
+  }
+  ctx.globalAlpha = CRACK_ALPHA
+  ctx.lineJoin = 'miter'
+  ctx.strokeStyle = COLORS.lit
+  ctx.lineWidth = CRACK_W[0]
+  strokeLine(ctx, pts, -LIT_OFF)
+  ctx.strokeStyle = COLORS.crack
+  ctx.lineWidth = between(rng, CRACK_W)
+  strokeLine(ctx, pts, 0)
+}
+function strokeLine(ctx, pts, dy) {
+  ctx.beginPath()
+  pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py + dy) : ctx.moveTo(px, py + dy)))
+  ctx.stroke()
+}
+function between(rng, [from, to]) {
+  return from + rng() * (to - from)
 }

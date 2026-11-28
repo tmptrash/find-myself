@@ -1,5 +1,4 @@
 import { CFG } from '../../../cfg.js'
-import * as Takes from '../../../utils/sound-takes.js'
 //
 // Procedural cave ambience on the shared AudioContext (Sound.create()):
 // independent drip sources with their own rhythm, pitch and pan; a faint
@@ -192,11 +191,7 @@ const TICK_FADE = 0.35
 // low thump of noise (under GRIP_LP Hz, GRIP_TIME s, its pitch varied by
 // GRIP_JITTER) with a faint grain of grit under the claws (a band about
 // GRIP_GRIT_BAND Hz, Q GRIP_GRIT_Q, GRIP_GRIT_TIME s, GRIP_GRIT_SHARE as
-// loud), GRIP_GAIN loud right by the hero — mixed with one of the
-// recorded squelches of a claw sinking into wet mud (SWAMP_TAKES,
-// sound-takes.js: picked at random, never the same one twice running),
-// SWAMP_SHARE as loud as the pat, off its own pitch by up to
-// SWAMP_JITTER.
+// loud), GRIP_GAIN loud right by the hero.
 //
 const GRIP_GAIN = 0.42
 const GRIP_LP = 520
@@ -206,9 +201,6 @@ const GRIP_GRIT_BAND = 1100
 const GRIP_GRIT_Q = 1
 const GRIP_GRIT_TIME = 0.05
 const GRIP_GRIT_SHARE = 0.12
-const SWAMP_TAKES = ['./sounds/swamp1.mp3', './sounds/swamp2.mp3', './sounds/swamp3.mp3', './sounds/swamp4.mp3', './sounds/swamp5.mp3']
-const SWAMP_SHARE = 1.6
-const SWAMP_JITTER = 0.08
 //
 // The climber's bite into flesh: its jaws' dull clamp (brown noise under
 // BITE_THUD_LP Hz, BITE_THUD_TIME s), the wet tear of the meat (a band of
@@ -232,6 +224,31 @@ const BITE_RIP_SPREAD = 0.13
 const BITE_RIP_LP = 700
 const BITE_RIP_TIME = 0.018
 const BITE_RIP_SHARE = 0.7
+//
+// The climber's jaws in a woodlouse or a newt: wet flesh, nothing that
+// cracks — a soft thump of the body (under SQUELCH_THUD_LP Hz,
+// SQUELCH_THUD_TIME s), a squelch of two narrow bands of noise sliding
+// down (SQUELCH_BANDS: [from Hz, to Hz, Q, s, share] — the wet "schlup"),
+// SQUELCH_SMACKS soft sucking smacks within SQUELCH_SMACK_SPREAD s (dull
+// noise under SQUELCH_SMACK_LP … twice that Hz, SQUELCH_SMACK_TIME s,
+// SQUELCH_SMACK_SHARE as loud) and SQUELCH_DROPS wet drops (plips of
+// SQUELCH_DROP_FREQ … twice that Hz within SQUELCH_DROP_SPREAD s,
+// SQUELCH_DROP_SHARE as loud); SQUELCH_GAIN loud right by the hero.
+//
+const SQUELCH_GAIN = 0.55
+const SQUELCH_THUD_LP = 300
+const SQUELCH_THUD_TIME = 0.14
+const SQUELCH_BANDS = [[900, 260, 5, 0.22, 0.9], [520, 180, 3, 0.28, 0.7]]
+const SQUELCH_ATTACK = 0.012
+const SQUELCH_SMACKS = 4
+const SQUELCH_SMACK_SPREAD = 0.18
+const SQUELCH_SMACK_LP = 900
+const SQUELCH_SMACK_TIME = 0.025
+const SQUELCH_SMACK_SHARE = 0.45
+const SQUELCH_DROPS = 4
+const SQUELCH_DROP_FREQ = 350
+const SQUELCH_DROP_SPREAD = 0.25
+const SQUELCH_DROP_SHARE = 0.12
 //
 // The climber's jaws on a runner — a crunch that is held back: soft and
 // low underneath, lightly crisp on top, never a hard brittle break. The
@@ -352,7 +369,6 @@ export function create(sfx, volume = 1) {
     pebbleWait: PEBBLE_EVERY_MIN + Math.random() * PEBBLE_EVERY_RANGE,
     brown: noiseBuffer(ctx, true),
     white: noiseBuffer(ctx, false),
-    swamp: Takes.create(ctx, SWAMP_TAKES),
     stopped: false
   }
 }
@@ -522,8 +538,7 @@ export function playSnap(inst, near) {
 }
 
 /**
- * A hand of the climber taking hold of the rock: a soft muffled pat and
- * a wet squelch of mud.
+ * A hand of the climber taking hold of the rock: a soft muffled pat.
  * @param {Object} inst - Cave sound instance
  * @param {number} near - 1 by the hero, falling off with distance
  */
@@ -534,7 +549,6 @@ export function playGrip(inst, near) {
   const gain = GRIP_GAIN * near
   softBurst(inst, inst.brown, at, 'lowpass', GRIP_LP * pitch, 1, GRIP_TIME, gain)
   softBurst(inst, inst.white, at, 'bandpass', GRIP_GRIT_BAND * pitch, GRIP_GRIT_Q, GRIP_GRIT_TIME, gain * GRIP_GRIT_SHARE)
-  Takes.play(inst.swamp, inst.ctx, inst.out, gain * SWAMP_SHARE, SWAMP_JITTER, at)
 }
 
 /**
@@ -550,6 +564,22 @@ export function playBite(inst, near) {
   softBurst(inst, inst.brown, at, 'lowpass', BITE_THUD_LP, 1, BITE_THUD_TIME, gain)
   sweep(inst, inst.white, at, 'bandpass', BITE_TEAR_F0, BITE_TEAR_F1, BITE_TEAR_Q, BITE_TEAR_ATTACK, BITE_TEAR_TIME, gain * BITE_TEAR_SHARE)
   for (let i = 0; i < BITE_RIPS; i++) burst(inst, at + Math.random() * BITE_RIP_SPREAD, 'lowpass', BITE_RIP_LP * (1 + Math.random()), BITE_RIP_TIME, gain * BITE_RIP_SHARE, inst.out)
+}
+
+/**
+ * The climber biting into a woodlouse or a newt: wet flesh squelching,
+ * sucking smacks, a few drops — no crunch at all.
+ * @param {Object} inst - Cave sound instance
+ * @param {number} near - 1 by the hero, falling off with distance (less for a chew)
+ */
+export function playSquelch(inst, near) {
+  if (!ready(inst) || near <= 0) return
+  const at = inst.ctx.currentTime
+  const gain = SQUELCH_GAIN * near
+  softBurst(inst, inst.brown, at, 'lowpass', SQUELCH_THUD_LP, 1, SQUELCH_THUD_TIME, gain)
+  SQUELCH_BANDS.forEach(([f0, f1, q, time, share]) => sweep(inst, inst.white, at, 'bandpass', f0, f1, q, SQUELCH_ATTACK, time, gain * share))
+  for (let i = 0; i < SQUELCH_SMACKS; i++) burst(inst, at + Math.random() * SQUELCH_SMACK_SPREAD, 'lowpass', SQUELCH_SMACK_LP * (1 + Math.random()), SQUELCH_SMACK_TIME, gain * SQUELCH_SMACK_SHARE, inst.out)
+  for (let i = 0; i < SQUELCH_DROPS; i++) plip(inst, at + Math.random() * SQUELCH_DROP_SPREAD, SQUELCH_DROP_FREQ * (1 + Math.random()), gain * SQUELCH_DROP_SHARE)
 }
 
 /**
@@ -580,20 +610,7 @@ export function playCrunch(inst, near, strength, time) {
  */
 export function playBubble(inst, r, near) {
   if (!ready(inst) || near <= 0) return
-  const { ctx } = inst
-  const now = ctx.currentTime
-  const freq = Math.max(BUBBLE_FREQ_MIN, Math.min(BUBBLE_FREQ_MAX, BUBBLE_FREQ * BUBBLE_REF_R / r))
-  const osc = ctx.createOscillator()
-  const g = ctx.createGain()
-  osc.type = 'sine'
-  osc.frequency.setValueAtTime(freq, now)
-  osc.frequency.exponentialRampToValueAtTime(freq * BUBBLE_RISE, now + BUBBLE_TIME)
-  g.gain.setValueAtTime(BUBBLE_GAIN * near, now)
-  g.gain.exponentialRampToValueAtTime(SILENT, now + BUBBLE_TIME * 2)
-  osc.connect(g)
-  g.connect(inst.out)
-  osc.start(now)
-  osc.stop(now + BUBBLE_TIME * 2)
+  plip(inst, inst.ctx.currentTime, Math.max(BUBBLE_FREQ_MIN, Math.min(BUBBLE_FREQ_MAX, BUBBLE_FREQ * BUBBLE_REF_R / r)), BUBBLE_GAIN * near)
 }
 
 /**
@@ -815,6 +832,24 @@ function sweep(inst, buffer, at, type, f0, f1, q, attack, time, gain) {
   g.connect(echo)
   echo.connect(inst.send)
   src.start(at, Math.random() * NOISE_SECONDS / 2, time * 2)
+}
+//
+// A plip of water: a sine sliding up BUBBLE_RISE times from `freq` over
+// BUBBLE_TIME s, gone by twice that.
+//
+function plip(inst, at, freq, gain) {
+  const { ctx } = inst
+  const osc = ctx.createOscillator()
+  const g = ctx.createGain()
+  osc.type = 'sine'
+  osc.frequency.setValueAtTime(freq, at)
+  osc.frequency.exponentialRampToValueAtTime(freq * BUBBLE_RISE, at + BUBBLE_TIME)
+  g.gain.setValueAtTime(gain, at)
+  g.gain.exponentialRampToValueAtTime(SILENT, at + BUBBLE_TIME * 2)
+  osc.connect(g)
+  g.connect(inst.out)
+  osc.start(at)
+  osc.stop(at + BUBBLE_TIME * 2)
 }
 function ready(inst) {
   return !inst.stopped && inst.ctx.state === 'running'

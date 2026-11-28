@@ -1,12 +1,14 @@
 import { getResizeRebootCount } from './window-resize.js'
 import { get, set } from './progress.js'
 //
-// URL flag that turns the readout on (e.g. /?scene=lesson-forest.0&perf=1).
+// URL flag that turns the readout on (e.g. /?scene=lesson-forest.0&perf=1)
+// or off (any of FLAG_OFF: perf=0) — the choice is remembered as well.
 // A Home Screen app starts at the manifest's start_url and keeps its own
 // storage, so there the readout is toggled by a tap with TOGGLE_TOUCHES
 // fingers instead and the choice is remembered under PROGRESS_KEY.
 //
 const URL_FLAG = 'perf'
+const FLAG_OFF = ['0', 'false', 'off']
 const PROGRESS_KEY = 'perfReadout'
 const TOGGLE_TOUCHES = 3
 const STANDALONE_QUERY = '(display-mode: standalone), (display-mode: fullscreen)'
@@ -53,7 +55,9 @@ export function create() {
   el.style.cssText = STYLE
   const inst = { el, samples: [], lastT: 0, lastShow: 0, on: false, raf: null, frameT: -1, js: 0, late: 0, heap: 0, heapMin: Infinity, longTasks: 0, gl: null }
   window.addEventListener('touchstart', e => onTouchStart(inst, e), { capture: true, passive: true })
-  const startOn = new URLSearchParams(window.location.search).has(URL_FLAG) || get(PROGRESS_KEY, false)
+  const flag = new URLSearchParams(window.location.search).get(URL_FLAG)
+  const startOn = flag === null ? get(PROGRESS_KEY, false) : !FLAG_OFF.includes(flag)
+  flag === null || set(PROGRESS_KEY, startOn)
   startOn && turnOn(inst)
   return inst
 }

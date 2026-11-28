@@ -119,12 +119,12 @@ const HAGGY_START = { x: 1450, y: 1470 }
 // with the hand, pressed in only where the fingers lie on him
 // (cave-held-hero.js). The climber's jaws are heard HAGGY_BITE_LOUD as
 // far as a fish's splash, a newt biting another FIGHT_LOUD of that. The
-// hero shakes the rock too, and the climber
-// feels it (prey.shake): his running — not at once: only from the
-// HERO_TREMOR_STEPS-th footfall in a row, each within HERO_STEP_ROW s of
-// the one before — and every landing of a jump, at once, for
-// HERO_LAND_SHAKE s. A hero who stands, or takes a step or two, gives
-// nothing away until it touches him.
+// hero shakes the rock too, and the climber feels it (prey.shake): his
+// running — not at once: only from the HERO_TREMOR_STEPS-th footfall in
+// a row, each within HERO_STEP_ROW s of the one before — and every
+// landing of a jump, at once, for HERO_LAND_SHAKE s. He is its first
+// quarry (prey.first): his tremor beats any other's. A hero who stands,
+// or takes a step or two, gives nothing away until it touches him.
 //
 const BEING_HERO_R = 20
 const HERO_TREMOR_STEPS = 3
@@ -193,6 +193,7 @@ const STEP_H = 40
 const CATCH_TOL = 6
 const CATCH_EMBED = 2
 const RIDE_SLACK = 16
+const RIDE_EPS = 1
 const PARK_Y = -10000
 //
 // Death and respawn. A death at the lake (drowned, or fallen out of the
@@ -352,7 +353,7 @@ function build(k, opts) {
     haggyCtx: { view: { left: 0, top: 0, right: 0, bottom: 0 }, prey: [], onEat: null, beings: [], onSeize: null, onJaws: null, onBite: null, onDrop: null, onGrip: null },
     beastAt: { x: 0, y: 0 },
     haggyHeld: null,
-    heroPrey: { kind: PREY_HERO, ahead: 0, mouthful: false, tremor: false, shake: false },
+    heroPrey: { kind: PREY_HERO, ahead: 0, mouthful: false, tremor: false, shake: false, first: true },
     stepsInRow: 0,
     stepAt: -Infinity,
     landAt: -Infinity,
@@ -861,7 +862,10 @@ function createBodies(inst) {
 // it for a moment); off its line's end he is caught like any faller. A
 // hero standing on it but above it (his hitbox, tucked in the jump, grew
 // back to full height on landing and lifted him) is set back down on it,
-// so he never leaves it for a frame and flickers into the fall pose.
+// so he never leaves it for a frame and flickers into the fall pose — not
+// for a gap of RIDE_EPS px or less: Kaplay rests a body a fraction of a
+// px over what it stands on, and pressing him down that much each time
+// made him shiver up and down.
 // While Kaplay still has the step as his platform it is never moved to
 // another one or parked (it would carry him along).
 //
@@ -893,7 +897,7 @@ function rideGround(inst, char) {
       return
     }
     const gap = step.pos.y - bottom
-    gap > 0 && gap <= RIDE_SLACK && (char.pos.y += gap)
+    gap > RIDE_EPS && gap <= RIDE_SLACK && (char.pos.y += gap)
     span && (step.width = span.x2 - span.x1)
     lineY === null || (step.pos = inst.k.vec2(span ? span.x1 : step.pos.x, lineY))
     return
@@ -1053,13 +1057,13 @@ function onNewtFight(inst, x) {
 //
 // The climber's jaws at work on what it holds: on a runner a crunch — the
 // whole slow bite long, or a short one for a chew; on the hero the bite
-// into his flesh; on a woodlouse or a newt the same wet bite, nothing
-// that cracks (a chew SOFT_CHEW as loud).
+// into his flesh; on a woodlouse or a newt a wet squelch of flesh,
+// nothing that cracks (a chew SOFT_CHEW as loud).
 //
 function onHaggyJaws(inst, prey, strength, x) {
   const near = HAGGY_BITE_LOUD - Math.abs(x - heroFocus(inst).x) / SPLASH_HEAR
   if (prey.kind === PREY_HERO) return CaveSound.playBite(inst.caveSound, near)
-  if (prey.kind === Eco.KIND) return CaveSound.playBite(inst.caveSound, near * (strength < 1 ? SOFT_CHEW : 1))
+  if (prey.kind === Eco.KIND) return CaveSound.playSquelch(inst.caveSound, near * (strength < 1 ? SOFT_CHEW : 1))
   CaveSound.playCrunch(inst.caveSound, near, strength, HaggyPrey.crunchTime(strength))
 }
 //

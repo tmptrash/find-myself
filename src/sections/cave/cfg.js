@@ -22,10 +22,15 @@ export const CAVE_CFG = {
   },
   //
   // Back of the cave: the far wall is the soil block studded with ground
-  // stones, pulled deep into the dark teal.
+  // stones, its rock bulging, ledged and cracked, pulled deep into the
+  // dark teal.
   //
   backdrop: {
-    wallShade: '#071316'        // Colour the far wall is pulled toward
+    wallShade: '#071316',       // Colour the far wall is pulled toward
+    bulgeLight: '#33433f',      // The lit top of a bulge of the far wall's rock (dim cool grey-green)
+    bulgeDark: '#020605',       // Its shaded foot
+    crack: '#010303',           // A crack or a ledge's shadow, near black
+    lit: '#2b3a35'              // The lit edge over a crack, a ledge's lip
   },
   //
   // Stones in front of the hero (cave-front.js): pulled toward the
@@ -513,6 +518,7 @@ export const CAVE_CFG = {
       farLeg: '#8f8378',        // Tint of the legs on an animal's far side
       blood: '#a3141c',         // A newt's blood: a drop's glossy core
       bloodDark: '#520a0d',     // The same toward a drop's rim, and dried on the soil
+      knotShade: '#1c100c',     // The rim of a newt's joint where its body bends round
       ray: '#ff2a2a'            // The surface the walkers' rays land on (showGround)
     }
   },

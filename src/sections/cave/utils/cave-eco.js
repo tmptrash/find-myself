@@ -82,6 +82,9 @@ const WORM_REACH = 44
 // within RIVAL_FEEL px — and may go for it (cave-newt.js): once its mouth
 // is within FIGHT_REACH px of the other's body it bites, FIGHT_BLOOD drops
 // of blood fly, and the two run apart.
+// The hero standing over a burrow's mouth closes it (BLOCK_PAD px past
+// the mouth either side): no newt goes in or comes out there, a woodlouse
+// curls up before it.
 //
 const APHID_SCARE = 38
 const WORM_CROWD = 52
@@ -101,7 +104,7 @@ const FEEL = 0.08
 const FEEL_BEAST = 0.2
 const WANT = { louse: 3, worm: 2, aphid: 1 }
 const WANT_FAR = 240
-const HERO_NEAR = 110
+const HERO_NEAR = 170
 const DEN_SCENT = 170
 const DEN_HUNGRY = 0.15
 const RIVAL_SIGHT = 240
@@ -109,6 +112,7 @@ const RIVAL_NEAR = 70
 const RIVAL_FEEL = 90
 const FIGHT_REACH = 14
 const FIGHT_BLOOD = 7
+const BLOCK_PAD = 12
 const PREY = { APHID: 'aphid', WORM: 'worm', LOUSE: 'louse', SPOT: 'spot' }
 //
 // The hero in it: a landing after HARD_AIR s in the air is a hard one —
@@ -576,6 +580,7 @@ function take(inst, now) {
     hero.floor = now.hero.grounded ? Habitat.floorOf(now.hero.on) : -1
     hero.ride = now.hero.grounded ? now.hero.on ?? null : null
   }
+  for (let i = 0; i < inst.holes.length; i++) inst.holes[i].blocked = isBlocked(inst.holes[i], hero)
   inst.beast.live = Boolean(now.beast)
   inst.beast.x = now.beast ? now.beast.x : 0
   inst.beast.y = now.beast ? now.beast.y : 0
@@ -583,6 +588,13 @@ function take(inst, now) {
   inst.view.right = now.view.right + SEEN_PAD
   inst.view.top = now.view.top - SEEN_PAD
   inst.view.bottom = now.view.bottom + SEEN_PAD
+}
+//
+// Whether the hero stands right over a burrow's mouth (within
+// BLOCK_PAD px past it either side): nothing gets in or out there.
+//
+function isBlocked(hole, hero) {
+  return hero.live && hero.grounded && hero.floor === hole.floor && Math.abs(hero.x - hole.x) <= hole.half + BLOCK_PAD
 }
 function isSeen(inst, x, y) {
   return x >= inst.view.left && x <= inst.view.right && y >= inst.view.top && y <= inst.view.bottom
@@ -787,8 +799,10 @@ function runNewt(inst, newt, dt) {
 //
 // What a newt out in the cave knows (in a burrow, nothing). The one that sees: the climber, if it is in plain
 // sight anywhere round; and of all the prey its eye picks out, the one
-// that draws it most — but the climber or the hero in its sight is
-// danger before all. The blind one: what its head touches; else where
+// that draws it most — but the climber or the hero in its sight (or the
+// hero within HERO_NEAR px, or his tread felt through the ground, as the
+// blind one feels it) is danger before all. The blind one: what its head
+// touches; else where
 // the ground last shook — the hero's tread or the climber's hand as a
 // danger, anything else as a spot worth going to.
 //
@@ -859,6 +873,7 @@ function bleedHeld(inst) {
 function freeHole(hole) {
   hole.lodger = null
   hole.plug = null
+  hole.blocked = false
 }
 //
 // A woodlouse lying in a newt's burrow on this newt's floor, the burrow's
@@ -902,6 +917,7 @@ function lookFor(inst, newt, told, ex, ey) {
     told.dangerX = hero.x
     return
   }
+  if (feltDanger(inst, newt, told)) return
   for (let i = 0; i < inst.lice.length; i++) {
     const louse = inst.lice[i]
     Woodlouse.isAbout(louse) && Woodlouse.isHelpless(louse) && louse.floor === newt.floor && spot(told, newt, louse, PREY.LOUSE, louse.x, louse.y, ex, ey, true)
@@ -934,19 +950,25 @@ function feelFor(inst, newt, told) {
     const aphid = inst.aphids[i]
     aphid.live && aphid.floor === newt.floor && isInReach(inst, aphid) && spot(told, newt, aphid, PREY.APHID, aphid.x, aphid.y, 0, 0, false)
   }
-  const shaken = Sense.felt(inst.tremors, inst.time, newt.floor, newt.x, newt.feltAt, FEEL, Sense.SRC.NEWT, inst.felt)
-  newt.feltAt = inst.time
-  if (!shaken) return
-  if (inst.felt.src === Sense.SRC.HERO || (inst.felt.src === Sense.SRC.BEAST && inst.felt.power >= FEEL_BEAST)) {
-    told.danger = true
-    told.dangerX = inst.felt.x
-    return
-  }
-  if (told.prey) return
+  const shaken = feltDanger(inst, newt, told)
+  if (!shaken || told.danger || told.prey) return
   told.prey = inst.felt
   told.preyKind = PREY.SPOT
   told.preyX = inst.felt.x
   told.quiet = true
+}
+//
+// What a newt feels through the ground since it last felt (inst.felt):
+// the hero's tread, or the climber's hand hard enough, is danger — for
+// the newt that sees as for the blind one. Whether anything shook.
+//
+function feltDanger(inst, newt, told) {
+  const shaken = Sense.felt(inst.tremors, inst.time, newt.floor, newt.x, newt.feltAt, FEEL, Sense.SRC.NEWT, inst.felt)
+  newt.feltAt = inst.time
+  if (!shaken || (inst.felt.src !== Sense.SRC.HERO && !(inst.felt.src === Sense.SRC.BEAST && inst.felt.power >= FEEL_BEAST))) return shaken
+  told.danger = true
+  told.dangerX = inst.felt.x
+  return shaken
 }
 //
 // One thing a newt might eat, weighed against what it already knows of:

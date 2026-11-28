@@ -46,6 +46,18 @@ export function get() {
 }
 
 /**
+ * The soil outline's point nearest (x, y), within `within` px (crawl
+ * runs: cave-surface.js).
+ * @param {number} x - World X
+ * @param {number} y - World Y
+ * @param {number} within - Px
+ * @returns {{run: Object, r: number, s: number}|null} Its run, that run's index and how far along it
+ */
+export function nearest(x, y, within) {
+  return nearestOn(Surface.crawlRuns(), x, y, within)
+}
+
+/**
  * A point of a climb `s` px up it from the floor's end: where it is, its
  * outward normal, and the way up it (ux, uy: a unit vector).
  * @param {Object} climb - A climb
@@ -75,7 +87,7 @@ function climbAt(runs, floor, end) {
   const x = end < 0 ? floor.x1 : floor.x2
   const top = Habitat.topY(floor, x)
   const face = faceOf(x, top - WALL_UP, end) ?? x
-  const near = nearestOn(runs, face, Habitat.topY(floor, Math.max(floor.x1, Math.min(floor.x2, face))))
+  const near = nearestOn(runs, face, Habitat.topY(floor, Math.max(floor.x1, Math.min(floor.x2, face))), FIND_NEAR)
   if (!near) return null
   const p = {}
   const ahead = Surface.sample(near.run, near.s + PROBE, p).x * end
@@ -99,18 +111,18 @@ function faceOf(x, y, end) {
   return hit ? hit.x : null
 }
 //
-// The point of a run nearest (x, y), within FIND_NEAR px.
+// The point of a run nearest (x, y), within `within` px.
 //
-function nearestOn(runs, x, y) {
+function nearestOn(runs, x, y, within) {
   let best = null
-  let bestD = FIND_NEAR
+  let bestD = within
   for (let r = 0; r < runs.length; r++) {
     const run = runs[r]
     for (let i = 0; i < run.pts.length; i++) {
       const d = Math.hypot(run.pts[i].x - x, run.pts[i].y - y)
       if (d >= bestD) continue
       bestD = d
-      best = { run, s: run.s[i] }
+      best = { run, r, s: run.s[i] }
     }
   }
   return best

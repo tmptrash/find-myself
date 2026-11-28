@@ -1,9 +1,12 @@
 import * as Burrow from '../utils/cave-burrow.js'
+import * as Climb from '../utils/cave-eco-climb.js'
 import * as EcoAtlas from '../utils/cave-eco-atlas.js'
 import * as Habitat from '../utils/cave-habitat.js'
+import * as Layout from '../utils/cave-layout.js'
 import * as Legs from '../utils/cave-eco-legs.js'
 import * as Rays from '../utils/cave-eco-ray.js'
 import * as Sense from '../utils/cave-eco-sense.js'
+import * as Surface from '../utils/cave-surface.js'
 //
 // The two newts of the burrows (cave-eco.js) — the one that sees and the
 // blind one: the same body and the same wants, told of the world by
@@ -12,7 +15,8 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // (DASH..+RANGE s on, PAUSE..+RANGE s still; hunting, fighting or
 // fleeing it hardly pauses), lifting its head to look about while it
 // stands.
-// Its body is one whole, never broken: a chain of SPINE points laid along
+// Its body is one whole, never broken nor drawn out: a chain of SPINE
+// points (never more than MAX_STRETCH of their step apart) laid along
 // its head's own trail — every point where the head was that far back
 // (the head's way is kept every TRAIL_STEP px of it, at most TRAIL_MOST
 // places: along a floor or down a burrow, and how far from the eye). It
@@ -27,6 +31,14 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // (cave-eco-ray.js), its back laid smoothly between them (SMOOTH passes);
 // its four legs step under shoulder and hip (cave-eco-legs.js), a hand on
 // each — on the ground drawn as far away as that part of it lies.
+// It climbs too: now and then (WALL_CHANCE of its roams) it goes off its
+// floor along the soil's outline (cave-surface.js crawl runs: up a wall,
+// over onto a ceiling, down a slab's side — upright, overhanging or
+// upside down) WALL_GO..+RANGE px — never up out of the burrows (over
+// PASSAGE_TOP_Y + WALL_TOP) — turns round there and comes back down to
+// its floor. Off the floor its body lies along the face RUN_BODY_UP px
+// off it, its back away from it, its feet on it; frightened there it
+// heads straight back down (and flees once it is on its floor).
 // What it does (STATE) comes of what it needs — fear before everything:
 // - danger (the climber or the hero, seen or felt): it runs (FLEE px/s)
 //   away from it, whatever else it was at — and goes on fleeing for
@@ -49,7 +61,8 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // - tired (under TIRED): it goes down the nearest burrow to sleep (SLEEP
 //   ..+RANGE s); rested and fed it may go down one all the same
 //   (WANDER_OFF of its roams).
-//   A burrow another newt lies in is never one it goes for;
+//   A burrow another newt lies in, or whose mouth the hero stands over,
+//   is never one it goes for;
 // - else it roams its floor, up to ROAM px at a time.
 // Hunger grows by HUNGER a second, energy falls by TIRE while it moves.
 // A dash faster than TREMOR_FROM shakes the ground (TREMOR) — what a
@@ -63,8 +76,9 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // come out it turns round in the chamber as it turns on a floor
 // (DEN_TURN), crawls up the way past its own body and out onto the floor
 // to the side with room for it; it is out once its tail is OUT_CLEAR px
-// clear of the mouth. On the floor by a burrow it is in, its body sinks
-// to the mouth over the last MOUTH_BLEND px.
+// clear of the mouth — a mouth the hero stands over it waits under
+// (MOUTH_WAIT px down) until he is gone. On the floor by a burrow it is
+// in, its body sinks to the mouth over the last MOUTH_BLEND px.
 //
 const STATE = { ROAM: 'roam', HUNT: 'hunt', EAT: 'eat', WATCH: 'watch', FLEE: 'flee', HOME: 'home', HIDING: 'hiding', FIGHT: 'fight' }
 const DEN = { IN: 0, REST: 1, TURN: 2, OUT: 3 }
@@ -75,10 +89,26 @@ const HEAD_UP = 7
 const TAIL_DOWN = 5
 const TRAIL_STEP = 3
 const TRAIL_MOST = 90
-const TURN = { a: 30, b: 10 }
+const TURN = { a: 24, b: 9 }
 const DEN_TURN = { a: 12, b: 5 }
 const ARC_LEAST = 2
 const RAY_AT = [0, 7, 14, 21, 28, 35]
+const MAX_STRETCH = 1.1
+const FLOOR = -1
+const ON_RUN = -2
+const NONE = -1000
+const WALL_CHANCE = 0.25
+const WALL_GO = 200
+const WALL_GO_RANGE = 500
+const WALL_STEP = 4
+const WALL_TOP = -10
+const WALL_FIND = 24
+const WALL_LEAST = 60
+const OFF_FLOOR_NX = 0.7
+const OFF_FLOOR_NY = 0.3
+const RUN_BODY_UP = 11
+const SIDE_HOLD = 0.25
+const KNOT_END = 4
 const SMOOTH = 2
 const WALK = 115
 const HUNT = 270
@@ -120,6 +150,7 @@ const DEN_BODY_UP = 10
 const DEN_REACH = 0.45
 const DEN_AHEAD = 3
 const MOUTH_BLEND = 16
+const MOUTH_WAIT = 14
 const OUT_CLEAR = 12
 //
 // Its look: the body's wave as it runs (WAVE px at WAVE_HZ, WAVE_STEP rad
@@ -210,6 +241,13 @@ export function create(cfg) {
     dir,
     speed: 0,
     turn: { on: false, phi: 0, x0: 0, from: 1, a: 0, b: 0, z0: 0 },
+    outline: Surface.crawlRuns(),
+    run: -1,
+    runS: 0,
+    runWay: 1,
+    runFrom: 0,
+    runTo: 0,
+    runBack: false,
     state: STATE.ROAM,
     t: 0,
     hunger: HALF * Math.random(),
@@ -239,6 +277,14 @@ export function create(cfg) {
     pv: new Float32Array(SPINE),
     pz: new Float32Array(SPINE),
     pden: new Int16Array(SPINE),
+    pk2: new Int16Array(SPINE),
+    pv2: new Float32Array(SPINE),
+    pt: new Float32Array(SPINE),
+    pnx: new Float32Array(SPINE),
+    pny: new Float32Array(SPINE),
+    fixed: new Uint8Array(SPINE),
+    ups: new Int8Array(SPINE),
+    sp: { x: 0, y: 0, nx: 0, ny: -1, tx: 1, ty: 0 },
     xs: new Float32Array(SPINE),
     ys: new Float32Array(SPINE),
     ground: new Float32Array(SPINE),
@@ -274,8 +320,10 @@ export function think(inst, dt, told, eco) {
   inst.bite = null
   inst.fear = told.danger ? FEAR : Math.max(0, inst.fear - dt)
   inst.fearX = told.danger ? told.dangerX : inst.fearX
-  if (inst.state === STATE.HIDING) return
+  if (inst.state === STATE.HIDING && inst.den >= 0) return
+  if (inst.run >= 0) return onWall(inst)
   if (inst.fear > 0) return flee(inst, inst.fearX)
+  if (inst.state === STATE.HIDING) return
   if (told.rival && eco.time >= inst.peaceAt && fightOrLetBe(inst, told.rival, eco)) return
   inst.state === STATE.FIGHT && setState(inst, STATE.ROAM)
   if (inst.state === STATE.EAT && inst.t < inst.waitFor) return
@@ -428,9 +476,9 @@ export function drawHeld(k, parts, spine, blind, x, y, turn, struggle, share, ti
 }
 
 /**
- * Draws the newt: its far legs, its body laid along its trail, the blind
- * one's gills, its near legs — each leg with its hand on the ground, or
- * on a burrow's floor.
+ * Draws the newt: its far legs, its body laid along its trail (round
+ * where it bends back on itself), the blind one's gills, its near legs —
+ * each leg with its hand on the ground, or on a burrow's floor.
  * @param {Object} inst - Newt
  * @param {Object} k - Kaplay instance
  * @param {Object} parts - The animals' parts
@@ -440,7 +488,8 @@ export function onDraw(inst, k, parts, view) {
   if (!inst.seen || inst.x < view.left - DRAW_PAD || inst.x > view.right + DRAW_PAD || inst.y < view.top - DRAW_PAD || inst.y > view.bottom + DRAW_PAD) return
   drawLeg(inst, k, parts, inst.front, 0, 0, inst.frontSide < 0, true)
   drawLeg(inst, k, parts, inst.hind, 0, 2, inst.hindSide < 0, true)
-  EcoAtlas.drawStrip(k, parts[`${inst.prefix}Body`], inst.xs, inst.ys, SPINE, 0)
+  const seam = EcoAtlas.drawStrip(k, parts[`${inst.prefix}Body`], inst.xs, inst.ys, SPINE, inst.ups)
+  seam >= KNOT_END && seam < SPINE - KNOT_END && drawKnot(inst, k, parts[`${inst.prefix}Knot`], seam)
   inst.blind && drawGills(inst, k, parts)
   drawLeg(inst, k, parts, inst.front, 1, 1, inst.frontSide < 0, false)
   drawLeg(inst, k, parts, inst.hind, 1, 3, inst.hindSide < 0, false)
@@ -541,12 +590,13 @@ function goHome(inst) {
 }
 //
 // Nothing presses: once it stands at its goal, on to another spot of its
-// floor — or, now and then, down a burrow for a while.
+// floor — or, now and then, down a burrow for a while, or off up a wall.
 //
 function roam(inst, floor) {
   inst.state === STATE.ROAM || setState(inst, STATE.ROAM)
   if (Math.abs(inst.goal - inst.x) > ARRIVE) return
   if (Math.random() < WANDER_OFF && goHome(inst)) return
+  if (Math.random() < WALL_CHANCE && toWall(inst, floor)) return
   inst.goal = Math.max(floor.x1, Math.min(floor.x2, inst.x + (Math.random() - HALF) * 2 * ROAM))
 }
 //
@@ -564,8 +614,8 @@ function nearestHole(inst, side) {
   return best
 }
 function isTaken(inst, hole) {
-  const lodger = inst.holes[hole].lodger
-  return Boolean(lodger) && lodger !== inst
+  const at = inst.holes[hole]
+  return at.blocked || (Boolean(at.lodger) && at.lodger !== inst)
 }
 //
 // Toward its goal in dashes: still between them (hardly at all while it
@@ -574,16 +624,11 @@ function isTaken(inst, hole) {
 // down it meanwhile. A fast dash shakes the ground.
 //
 function run(inst, dt, eco, floor) {
+  if (inst.run >= 0) return climb(inst, dt, floor)
   const goal = Math.max(floor.x1, Math.min(floor.x2, inst.goal))
   const dx = goal - inst.x
-  const keen = inst.state === STATE.HUNT || inst.state === STATE.FLEE || inst.state === STATE.FIGHT
   const top = topSpeed(inst)
-  inst.pause -= dt
-  inst.dash -= dt
-  if (inst.dash <= 0 && inst.pause <= 0) {
-    inst.dash = DASH + Math.random() * DASH_RANGE
-    inst.pause = inst.dash + (keen ? HUNT_PAUSE : PAUSE + Math.random() * PAUSE_RANGE)
-  }
+  dashes(inst, dt)
   const going = inst.turn.on || (Math.abs(dx) > ARRIVE * HALF && inst.dash > 0 && inst.state !== STATE.EAT)
   inst.speed = going ? top : 0
   if (!going) return
@@ -596,6 +641,18 @@ function run(inst, dt, eco, floor) {
   if (inst.speed < TREMOR_FROM || eco.time - inst.shookAt < TREMOR_EVERY) return
   inst.shookAt = eco.time
   Sense.shake(eco.tremors, eco.time, inst.x, Habitat.walkY(floor, inst.x), inst.floor, TREMOR, Sense.SRC.NEWT)
+}
+//
+// Its dashes and the pauses between them (hardly any while it hunts,
+// fights or flees).
+//
+function dashes(inst, dt) {
+  const keen = inst.state === STATE.HUNT || inst.state === STATE.FLEE || inst.state === STATE.FIGHT
+  inst.pause -= dt
+  inst.dash -= dt
+  if (inst.dash > 0 || inst.pause > 0) return
+  inst.dash = DASH + Math.random() * DASH_RANGE
+  inst.pause = inst.dash + (keen ? HUNT_PAUSE : PAUSE + Math.random() * PAUSE_RANGE)
 }
 function topSpeed(inst) {
   if (inst.state === STATE.HUNT || inst.state === STATE.FIGHT) return HUNT
@@ -630,13 +687,20 @@ function startTurn(inst, floor) {
 // way it heads once it is past its middle; done, it heads back.
 //
 function turnOnFloor(inst, step, floor) {
+  inst.x = Math.max(floor.x1, Math.min(floor.x2, turnOn(inst, step)))
+  inst.dir = inst.turn.phi > Math.PI * HALF ? -inst.turn.from : inst.turn.from
+}
+//
+// The turn's arc, `step` px further: how far from the eye the head is
+// now, and where along its way (returned); done once it has come round.
+//
+function turnOn(inst, step) {
   const t = inst.turn
   t.phi = Math.min(Math.PI, t.phi + step / arcSpeed(t, t.phi))
-  inst.x = Math.max(floor.x1, Math.min(floor.x2, t.x0 + t.from * t.a * Math.sin(t.phi)))
   inst.z = t.z0 - t.b * (1 - Math.cos(t.phi))
   inst.dist += step
-  inst.dir = t.phi > Math.PI * HALF ? -t.from : t.from
   t.on = t.phi < Math.PI
+  return t.x0 + t.from * t.a * Math.sin(t.phi)
 }
 //
 // How far the head goes along an arc for a little more of its angle
@@ -644,6 +708,119 @@ function turnOnFloor(inst, step, floor) {
 //
 function arcSpeed(t, phi) {
   return Math.max(ARC_LEAST, Math.hypot(t.a * Math.cos(phi), t.b * Math.sin(phi)))
+}
+//
+// Off up a wall: from the outline's point by its head (within WALL_FIND
+// px of its floor's top there) on along the outline the way it heads, as
+// far as it means to go — if the way leaves the floor at all on that
+// stretch (a wall, a ceiling); false when it does not.
+//
+function toWall(inst, floor) {
+  const near = Climb.nearest(inst.x, Habitat.topY(floor, inst.x), WALL_FIND)
+  if (!near) return false
+  const run = inst.outline[near.r]
+  const ahead = Surface.sample(run, near.s + WALL_STEP, inst.sp).x
+  const way = (ahead - Surface.sample(run, near.s - WALL_STEP, inst.sp).x) * inst.dir >= 0 ? 1 : -1
+  const to = reachAlong(run, near.s, way, inst.sp)
+  if (to === null) return false
+  inst.run = near.r
+  inst.runS = near.s
+  inst.runWay = way
+  inst.runFrom = near.s
+  inst.runTo = to
+  inst.runBack = false
+  inst.turn.on = false
+  inst.into = -1
+  return true
+}
+//
+// How far along the outline from s (its way along it `way`) it will go:
+// WALL_GO..+RANGE px, never past an open run's end nor up out of the
+// burrows; null when that stretch never leaves the floor or is shorter
+// than WALL_LEAST.
+//
+function reachAlong(run, s, way, p) {
+  const want = WALL_GO + Math.random() * WALL_GO_RANGE
+  let left = false
+  let d = 0
+  for (let next = WALL_STEP; next <= want; next += WALL_STEP) {
+    const at = s + way * next
+    if (!run.closed && (at < 0 || at > run.len)) break
+    Surface.sample(run, at, p)
+    if (p.y < Layout.PASSAGE_TOP_Y + WALL_TOP) break
+    left ||= Math.abs(p.nx) > OFF_FLOOR_NX || p.ny > OFF_FLOOR_NY
+    d = next
+  }
+  return left && d >= WALL_LEAST ? s + way * d : null
+}
+//
+// On a wall or a ceiling: frightened, it heads straight back down (at a
+// run: it flees once it is on its floor).
+//
+function onWall(inst) {
+  if (inst.fear <= 0 || inst.runBack) return
+  inst.runBack = true
+  bolt(inst, STATE.FLEE)
+}
+//
+// Along the outline in dashes toward where it heads (as far as it meant
+// to go, then back to where it left its floor), turning round there as
+// it turns on a floor; back where it started, it is on its floor again.
+//
+function climb(inst, dt, floor) {
+  const goal = inst.runBack ? inst.runFrom : inst.runTo
+  const ds = goal - inst.runS
+  const top = topSpeed(inst)
+  dashes(inst, dt)
+  const going = inst.turn.on || (Math.abs(ds) > ARRIVE * HALF && inst.dash > 0)
+  inst.speed = going ? top : 0
+  if (inst.turn.on) {
+    inst.runS = turnOn(inst, top * dt)
+    inst.turn.phi > Math.PI * HALF && (inst.runWay = -inst.turn.from)
+    return heading(inst)
+  }
+  if (!going) return Math.abs(ds) <= ARRIVE * HALF && arrived(inst, floor)
+  if (Math.sign(ds) !== inst.runWay) return startRunTurn(inst)
+  const step = Math.min(Math.abs(ds), top * dt)
+  inst.runS += inst.runWay * step
+  inst.dist += step
+  heading(inst)
+}
+function arrived(inst, floor) {
+  if (!inst.runBack) {
+    inst.runBack = true
+    return
+  }
+  offWall(inst, floor)
+}
+function startRunTurn(inst) {
+  const t = inst.turn
+  t.on = true
+  t.phi = 0
+  t.x0 = inst.runS
+  t.from = inst.runWay
+  t.z0 = inst.z
+  t.a = TURN.a
+  t.b = TURN.b
+}
+//
+// Which way it heads on the screen as it goes along the outline (kept
+// while it goes straight up or down).
+//
+function heading(inst) {
+  Surface.sample(inst.outline[inst.run], inst.runS, inst.sp)
+  const tx = inst.sp.tx * inst.runWay
+  Math.abs(tx) > SIDE_HOLD && (inst.dir = tx < 0 ? -1 : 1)
+}
+//
+// Back where it left its floor: on it again, headed back the way it came.
+//
+function offWall(inst, floor) {
+  Surface.sample(inst.outline[inst.run], inst.runS, inst.sp)
+  inst.x = Math.max(floor.x1, Math.min(floor.x2, inst.sp.x))
+  inst.run = -1
+  inst.turn.on = false
+  inst.goal = inst.x + inst.dir * ARRIVE * 2
 }
 //
 // At the mouth of the burrow it made for: head first into it, its body
@@ -668,8 +845,8 @@ function goDown(inst, eco) {
 //
 // In a burrow: down its way to the chamber, lying there along it till
 // its time is up, then round in the chamber, back up the way and out
-// onto the floor (to a side with room for all of it), on until its tail
-// is clear of the mouth.
+// onto the floor (to a side with room for all of it) — waiting under a
+// mouth the hero stands over —, on until its tail is clear of the mouth.
 //
 function burrow(inst, dt, eco, floor) {
   const hole = inst.holes[inst.den]
@@ -691,7 +868,8 @@ function burrow(inst, dt, eco, floor) {
     inst.z = t.z0 - t.b * (1 - Math.cos(t.phi))
     t.phi >= Math.PI && leave(inst, floor, hole)
   } else {
-    const s = Math.max(0, inst.denS - pace * dt)
+    const s = Math.min(inst.denS, Math.max(hole.blocked ? MOUTH_WAIT : 0, inst.denS - pace * dt))
+    inst.speed = s < inst.denS ? pace : 0
     inst.dist += inst.denS - s
     inst.denS = s
     inst.dir = -hole.side
@@ -781,7 +959,20 @@ function lieIn(inst, hole) {
 function record(inst) {
   const trail = inst.trail
   const last = trail.count ? trail.dist[trail.head] : -Infinity
-  inst.dist - last >= TRAIL_STEP && push(trail, inst.den, inst.den >= 0 ? inst.denS : inst.x, inst.z, inst.dist)
+  inst.dist - last >= TRAIL_STEP && push(trail, kindOf(inst), valueOf(inst), inst.z, inst.dist)
+}
+//
+// Where its head is, as its trail keeps it: the kind of place (a burrow's
+// index, FLOOR, or ON_RUN less the outline's run's index) and how far
+// along it.
+//
+function kindOf(inst) {
+  if (inst.run >= 0) return ON_RUN - inst.run
+  return inst.den
+}
+function valueOf(inst) {
+  if (inst.run >= 0) return inst.runS
+  return inst.den >= 0 ? inst.denS : inst.x
 }
 function push(trail, den, v, z, dist) {
   trail.head = (trail.head + 1) % TRAIL_MOST
@@ -801,8 +992,8 @@ function follow(inst) {
   const trail = inst.trail
   const step = LENGTH / (SPINE - 1)
   let n = -1
-  let aDen = inst.den
-  let aV = inst.den >= 0 ? inst.denS : inst.x
+  let aDen = kindOf(inst)
+  let aV = valueOf(inst)
   let aZ = inst.z
   let aDist = inst.dist
   for (let i = SPINE - 1; i >= 0; i--) {
@@ -826,18 +1017,28 @@ function follow(inst) {
 }
 //
 // A body point between two places of the trail: eased between them on
-// the same floor or the same burrow; where one is in a burrow and the
-// other is not, at the burrow's mouth.
+// the same floor, burrow or outline; where one is in a burrow and the
+// other is not, at the burrow's mouth; between a floor and the outline,
+// both kept, to be eased between where they are (pk2, pv2, pt).
 //
 function blend(inst, i, aDen, aV, aZ, bDen, bV, bZ, t) {
   inst.pz[i] = aZ + (bZ - aZ) * t
+  inst.pk2[i] = NONE
   if (aDen === bDen) {
     inst.pden[i] = aDen
     inst.pv[i] = aV + (bV - aV) * t
     return
   }
-  inst.pden[i] = aDen >= 0 ? aDen : bDen
-  inst.pv[i] = 0
+  if (aDen >= 0 || bDen >= 0) {
+    inst.pden[i] = aDen >= 0 ? aDen : bDen
+    inst.pv[i] = 0
+    return
+  }
+  inst.pden[i] = aDen
+  inst.pv[i] = aV
+  inst.pk2[i] = bDen
+  inst.pv2[i] = bV
+  inst.pt[i] = t
 }
 //
 // A body point past the oldest place kept, `over` px beyond it: on along
@@ -848,6 +1049,7 @@ function onPast(inst, i, den, v, z, over, n) {
   const newer = n >= 1 ? trail.v[(trail.head - n + 1 + TRAIL_MOST) % TRAIL_MOST] : v + inst.dir
   const way = Math.sign(newer - v) || inst.dir
   inst.pz[i] = z
+  inst.pk2[i] = NONE
   if (den < 0) {
     inst.pden[i] = -1
     inst.pv[i] = v - way * over
@@ -861,30 +1063,135 @@ function onPast(inst, i, den, v, z, over, n) {
 // Lays the body along its trail: on a floor over the ground under it (its
 // tail's end drooping, its head lifted and — standing — nodding, a wave
 // down it as it runs; sunk to the mouth of a burrow it is passing into
-// or out of), in a burrow DEN_BODY_UP px over the bore's floor; each
-// point drawn higher by how much farther from the eye than its head it
-// lies; then its back is smoothed.
+// or out of), in a burrow DEN_BODY_UP px over the bore's floor, on a
+// wall or a ceiling RUN_BODY_UP px off it; each point moved away from
+// what it lies on (up, on a floor) by how much farther from the eye than
+// its head it lies; then its back is smoothed and held together, and
+// which way its back faces is found all along (ups).
 //
 function lay(inst, floor, seen) {
   const head = SPINE - 1
   const wave = inst.speed > 0 ? WAVE : 0
-  const look = inst.speed > 0 || inst.den >= 0 ? 0 : LOOK * (HALF + HALF * Math.sin(inst.phase * LOOK_HZ))
+  const look = inst.speed > 0 || inst.den >= 0 || inst.run >= 0 ? 0 : LOOK * (HALF + HALF * Math.sin(inst.phase * LOOK_HZ))
   follow(inst)
   let mouth = null
+  let off = false
   for (let i = 0; i < SPINE; i++) {
     inst.pden[i] >= 0 && (mouth = inst.holes[inst.pden[i]])
-    inst.pden[i] >= 0 ? layInDen(inst, i) : (inst.xs[i] = Math.max(floor.x1, Math.min(floor.x2, inst.pv[i])))
+    off ||= inst.pden[i] < FLOOR || inst.pk2[i] !== NONE
+    placeAt(inst, i, floor)
   }
-  feelGround(inst, floor, seen && !mouth)
+  feelGround(inst, floor, seen && !mouth && !off)
   for (let i = 0; i < SPINE; i++) {
-    inst.pden[i] < 0 && layOnFloor(inst, i, mouth, look, wave)
-    inst.ys[i] -= inst.pz[i] - inst.z
+    inst.fixed[i] || layOnFloor(inst, i, mouth, look, wave)
+    inst.xs[i] += inst.pnx[i] * (inst.pz[i] - inst.z)
+    inst.ys[i] += inst.pny[i] * (inst.pz[i] - inst.z)
   }
   for (let pass = 0; pass < SMOOTH; pass++) {
     for (let i = 1; i < head; i++) inst.ys[i] = (inst.ys[i - 1] + inst.ys[i] * 2 + inst.ys[i + 1]) * HALF * HALF
   }
-  inst.den >= 0 && (inst.x = inst.xs[head])
+  holdTogether(inst)
+  facing(inst)
+  const away = inst.den >= 0 || inst.run >= 0
+  away && (inst.x = inst.xs[head])
   inst.y = inst.ys[head]
+}
+//
+// One body point where its place on the trail is: on its floor (its
+// height still to come, from the ground), down a burrow, on the outline,
+// or between the floor and the outline; and the way that faces away
+// from what it lies on (pnx, pny: up, on a floor and in a burrow).
+//
+function placeAt(inst, i, floor) {
+  const kind = inst.pden[i]
+  inst.fixed[i] = kind === FLOOR && inst.pk2[i] === NONE ? 0 : 1
+  inst.pnx[i] = 0
+  inst.pny[i] = -1
+  if (kind >= 0) return layInDen(inst, i)
+  if (inst.pk2[i] !== NONE) return layBetween(inst, i, floor)
+  if (kind === FLOOR) {
+    inst.xs[i] = Math.max(floor.x1, Math.min(floor.x2, inst.pv[i]))
+    return
+  }
+  onOutline(inst, ON_RUN - kind, inst.pv[i])
+  inst.xs[i] = inst.sp.x + inst.sp.nx * RUN_BODY_UP
+  inst.ys[i] = inst.sp.y + inst.sp.ny * RUN_BODY_UP
+  inst.pnx[i] = inst.sp.nx
+  inst.pny[i] = inst.sp.ny
+}
+//
+// A body point between a place on its floor and one on the outline (or
+// two runs of the outline): eased between where the two are.
+//
+function layBetween(inst, i, floor) {
+  const t = inst.pt[i]
+  spotOf(inst, inst.pden[i], inst.pv[i], floor)
+  const ax = inst.sp.x
+  const ay = inst.sp.y
+  const anx = inst.sp.nx
+  const any = inst.sp.ny
+  spotOf(inst, inst.pk2[i], inst.pv2[i], floor)
+  inst.xs[i] = ax + (inst.sp.x - ax) * t
+  inst.ys[i] = ay + (inst.sp.y - ay) * t
+  const nx = anx + (inst.sp.nx - anx) * t
+  const ny = any + (inst.sp.ny - any) * t
+  const len = Math.hypot(nx, ny) || 1
+  inst.pnx[i] = nx / len
+  inst.pny[i] = ny / len
+}
+//
+// Where its body lies over a place of the trail, written to inst.sp: on
+// a floor over its walking line, on the outline off it.
+//
+function spotOf(inst, kind, v, floor) {
+  if (kind === FLOOR) {
+    const x = Math.max(floor.x1, Math.min(floor.x2, v))
+    inst.sp.x = x
+    inst.sp.y = Habitat.walkY(floor, x) - BODY_UP
+    inst.sp.nx = 0
+    inst.sp.ny = -1
+    return
+  }
+  onOutline(inst, ON_RUN - kind, v)
+  inst.sp.x += inst.sp.nx * RUN_BODY_UP
+  inst.sp.y += inst.sp.ny * RUN_BODY_UP
+}
+function onOutline(inst, run, s) {
+  return Surface.sample(inst.outline[run], s, inst.sp)
+}
+//
+// Which side of its spine its back lies on, all along (ups: for its
+// strip): the side its point's `away` way (pnx, pny) lies to — kept as
+// it was where the spine runs nearly along that way (within SIDE_HOLD),
+// so it swaps only once through a turn.
+//
+function facing(inst) {
+  let up = 1
+  for (let i = 0; i < SPINE; i++) {
+    const a = Math.max(0, i - 1)
+    const b = Math.min(SPINE - 1, i + 1)
+    const tx = inst.xs[b] - inst.xs[a]
+    const ty = inst.ys[b] - inst.ys[a]
+    const len = Math.hypot(tx, ty) || 1
+    const lean = ty * inst.pnx[i] - tx * inst.pny[i]
+    up = Math.abs(lean) > len * SIDE_HOLD || i === 0 ? (lean < 0 ? -1 : 1) : up
+    inst.ups[i] = up
+  }
+}
+//
+// No piece of its body drawn out: from its head back, a point farther
+// than MAX_STRETCH of a step from the one before it is drawn in to that.
+//
+function holdTogether(inst) {
+  const most = LENGTH / (SPINE - 1) * MAX_STRETCH
+  for (let i = SPINE - 2; i >= 0; i--) {
+    const dx = inst.xs[i] - inst.xs[i + 1]
+    const dy = inst.ys[i] - inst.ys[i + 1]
+    const d = Math.hypot(dx, dy)
+    if (d <= most) continue
+    inst.xs[i] = inst.xs[i + 1] + dx * most / d
+    inst.ys[i] = inst.ys[i + 1] + dy * most / d
+  }
 }
 //
 // A point of it on the floor: over the ground there by what that part
@@ -937,7 +1244,7 @@ function wayPoint(hole, s, out) {
 //
 function feelGround(inst, floor, rays) {
   if (!rays) {
-    for (let i = 0; i < SPINE; i++) inst.ground[i] = inst.pden[i] >= 0 ? 0 : Habitat.walkY(floor, inst.xs[i])
+    for (let i = 0; i < SPINE; i++) inst.ground[i] = inst.fixed[i] ? 0 : Habitat.walkY(floor, inst.xs[i])
     return
   }
   for (let n = 0; n < RAY_AT.length; n++) {
@@ -975,9 +1282,10 @@ function clearOfMouth(inst) {
 }
 //
 // The body at a pair of legs (the spine's point `at`), for those legs:
-// where it is and the way it runs there; in a burrow how low its feet
-// rest and how far along the body (`reach`); returns which way it heads
-// there (1 right, -1 left: the legs' pictures are turned with it).
+// where it is, the way it runs there and the side its feet go to (toward
+// what it lies on); in a burrow how low its feet rest and how far along
+// the body (`reach`), on a wall or a ceiling how far off it; returns
+// that side (the legs' pictures are turned with it).
 //
 function setPose(inst, at, reach) {
   const pose = inst.pose
@@ -986,17 +1294,26 @@ function setPose(inst, at, reach) {
   const len = Math.hypot(dx, dy) || 1
   const legs = inst.front
   const inDen = inst.pden[at] >= 0
+  const onFloor = !inst.fixed[at]
   pose.x = inst.xs[at]
   pose.y = inst.ys[at]
   pose.fx = len > 1 ? dx / len : inst.dir
   pose.fy = len > 1 ? dy / len : 0
-  pose.side = pose.fx >= 0 ? 1 : -1
+  pose.side = pose.fy * inst.pnx[at] - pose.fx * inst.pny[at] >= 0 ? 1 : -1
   pose.speed = inst.speed
-  pose.rays = !inDen
-  pose.drop = inDen ? (DEN_BODY_UP - PAIR[0][1]) / (legs.thigh + legs.shin) : undefined
+  pose.rays = onFloor
+  pose.drop = dropOf(inDen, onFloor, legs)
   pose.reach = inDen ? reach : undefined
-  pose.up = inDen ? 0 : inst.pz[at] - inst.z
+  pose.up = onFloor ? inst.pz[at] - inst.z : 0
   return pose.side
+}
+//
+// How far under its hips its feet rest: crouched in a burrow, as far as
+// its body lies off a wall or a ceiling, as it stands on a floor.
+//
+function dropOf(inDen, onFloor, legs) {
+  if (inDen) return (DEN_BODY_UP - PAIR[0][1]) / (legs.thigh + legs.shin)
+  return onFloor ? undefined : (RUN_BODY_UP - PAIR[0][1]) / (legs.thigh + legs.shin)
 }
 function drawLeg(inst, k, parts, legs, i, n, mirrored, far) {
   EcoAtlas.drawLimb(k, parts[`${inst.prefix}Thigh${n}`], legs.hx[i], legs.hy[i], legs.kx[i], legs.ky[i], mirrored, far)
@@ -1058,6 +1375,15 @@ function bendAt(i, struggle, thrash, time) {
 function towardDown(angle, share) {
   const off = Math.atan2(Math.sin(DOWN - angle), Math.cos(DOWN - angle))
   return angle + off * Math.min(1, share)
+}
+//
+// Where its body bends back on itself (the strip's seam, point i — not
+// within KNOT_END points of its ends): a round joint of its skin over
+// it, as big as the body is thick there.
+//
+function drawKnot(inst, k, part, i) {
+  const at = Math.round(i / (SPINE - 1) * (part.profile.length - 1))
+  EcoAtlas.drawPart(k, part, inst.xs[i], inst.ys[i], 0, inst.dir < 0, 1, part.profile[at])
 }
 //
 // The blind newt's gills on its neck, lying back toward its tail along

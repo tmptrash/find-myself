@@ -168,7 +168,7 @@ const PIVOT = 6.7
 const SPINE_UP = 12.7
 const BELLY_FROM = 0.45
 const BELLY_RIM = 3.5
-const HEAD_HOLE = [0.905, 0.735]
+const HEAD_HOLE = [0.88, 0.78]
 const HEAD_IN = 0.5
 const HIPS = [[-9, 0.5], [-2, 0.5], [5, 0.5], [11, 0.5], [17, 0.5], [-11, 1], [-4, 1], [3, 1], [9, 1], [15, 1]]
 const FAR_LEGS = 5
@@ -176,7 +176,7 @@ const STRIDE = 9
 const LIFT = 2.5
 const TILT_RATE = 8
 const BEND_MOST = 0.55
-const LEG_STRETCH = 1.3
+const LEG_STRETCH = 1.25
 const HIP_DOWN = 1
 const FLIP_TIME = 0.38
 const FLIP_HOP = 13
@@ -249,6 +249,7 @@ export function create(cfg) {
     climbS: 0,
     climbTo: 0,
     climbUp: 1,
+    climbV: 0,
     atTop: false,
     p: { x: 0, y: 0 },
     q: { x: 0, y: 0, nx: 0, ny: -1, tx: 1, ty: 0, ux: 1, uy: 0 },
@@ -579,7 +580,7 @@ function nearestHole(holes, floor, x, side) {
   let best = -1
   for (let i = 0; i < holes.length; i++) {
     const hole = holes[i]
-    if (hole.kind !== Burrow.HOLE_KIND.LOUSE || hole.floor !== floor || (hole.plug && side >= -1)) continue
+    if (hole.kind !== Burrow.HOLE_KIND.LOUSE || hole.floor !== floor || ((hole.plug || hole.blocked) && side >= -1)) continue
     if (side !== 0 && side >= -1 && (hole.x - x) * side < 0) continue
     best = best < 0 || Math.abs(hole.x - x) < Math.abs(holes[best].x - x) ? i : best
   }
@@ -609,7 +610,7 @@ function walk(inst, dt, eco, seen) {
   if (inst.into < 0 || Math.abs(dx) > ARRIVE) return
   const hole = inst.holes[inst.into]
   inst.into = -1
-  if (hole.plug) return curlUp(inst)
+  if (hole.plug || hole.blocked) return curlUp(inst)
   goDown(inst, eco, hole)
 }
 //
@@ -663,7 +664,9 @@ function climbOn(inst, dt) {
     inst.dir = heading
     inst.turn = 0
   }
-  inst.climbS += way * Math.min(Math.abs(inst.climbTo - inst.climbS), WALK * dt * (inst.turn < 1 ? TURN_CREEP : 1))
+  const step = Math.min(Math.abs(inst.climbTo - inst.climbS), WALK * dt * (inst.turn < 1 ? TURN_CREEP : 1))
+  inst.climbS += way * step
+  inst.climbV = dt > 0 ? step / dt : 0
   inst.vx = 0
   Climb.at(climb, inst.climbS, inst.q)
   inst.x = inst.q.x + inst.q.nx * BODY_UP
@@ -950,11 +953,19 @@ function carry(inst, dt) {
   pose.fy = Math.sin(inst.tilt) * inst.dir
   pose.side = inst.dir
   !hole && isYawing(inst) && yawPose(inst, pose)
-  pose.speed = hole ? WALK : Math.abs(inst.vx)
+  pose.speed = speedOf(inst, hole)
   pose.rays = !hole && inst.climb < 0
   pose.drop = hole ? (BODY_UP - DEN_LOW - HIP_DOWN) / (inst.legs.thigh + inst.legs.shin) : undefined
   inst.placed ? Legs.onUpdate(inst.legs, pose, dt) : Legs.place(inst.legs, pose)
   inst.placed = true
+}
+//
+// How fast its body goes (for its legs' steps): down a burrow at its
+// walk, on a wall as it climbs, on a floor as it walks.
+//
+function speedOf(inst, hole) {
+  if (hole) return WALK
+  return inst.climb >= 0 ? inst.climbV : Math.abs(inst.vx)
 }
 //
 // Its stepping legs, each bone as long as its joints lie apart (a leg

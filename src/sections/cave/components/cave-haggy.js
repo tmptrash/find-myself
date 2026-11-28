@@ -73,6 +73,8 @@ const MOOD = { EXPLORE: 'explore', STALK: 'stalk', INVESTIGATE: 'investigate' }
 const MOOD_CFG = { [MOOD.EXPLORE]: C.explore, [MOOD.STALK]: C.stalk, [MOOD.INVESTIGATE]: C.explore }
 const STATE = { HOLD: 'hold', REACH: 'reach', FREE: 'free', CARRY: 'carry' }
 const HOOK_FROM = 70
+const FIRST_RANK = -2
+const KEPT_RANK = -1
 const HOOK_OUT = 40
 //
 // A limb: SEGS pieces; a hold may be HOLD_REACH px from the shoulder when
@@ -349,7 +351,10 @@ const MOUTH_WIDE_HOLD = 0.6
 // (felt anew at every plan while it keeps running). Prey it has touched
 // counts for more: a stalk after a touch is not led away by a tremor.
 // The one it stalks by its tremor it keeps to while that one runs within
-// reach (it does not turn to and fro between two). Fed, it minds no
+// reach (it does not turn to and fro between two). Its first quarry
+// (`first`: the hero) beats all of that: felt within reach, he is the
+// one it goes for — whatever it stalked, touched or not, and however
+// lately it lost a tremor. Fed, it minds no
 // tremor at all for tremor.sated s after its meal (nor anything that
 // touches it). Else it always knows where the running is: whatever it
 // does (short of eating), it turns its head to the side a tremor comes
@@ -539,7 +544,7 @@ export function create(cfg) {
  * @param {{left: number, top: number, right: number, bottom: number}} ctx.view - Visible world rect
  * @param {Array<{x: number, y: number}>} ctx.prey - Small prey its claws may snatch (the fireflies)
  * @param {Function} ctx.onEat - Called with a small prey it snatched
- * @param {Array<{x: number, y: number, r: number, live: boolean, prey: Object|null}>} ctx.beings - The living things about (their bodies' middles and radii; live: about right now; prey: what the level knows it by — its `ahead`: how far it reaches on from where it is gripped, px; `mouthful`: small enough to be pushed into the mouth; `tremor`: its running shakes the rock, felt from afar; `shake`: it shakes the rock right now, however it moves (the level sets it) — null for what it cannot eat): what it may touch
+ * @param {Array<{x: number, y: number, r: number, live: boolean, prey: Object|null}>} ctx.beings - The living things about (their bodies' middles and radii; live: about right now; prey: what the level knows it by — its `ahead`: how far it reaches on from where it is gripped, px; `mouthful`: small enough to be pushed into the mouth; `tremor`: its running shakes the rock, felt from afar; `shake`: it shakes the rock right now, however it moves (the level sets it); `first`: its first quarry, whose tremor beats any other — null for what it cannot eat): what it may touch
  * @param {(x: number, y: number) => void} [ctx.onGrip] - A hand has taken a hold there (to be heard)
  * @param {(prey: Object) => void} ctx.onSeize - A hand has caught this prey: it is the climber's now (gone from the world, drawn in the hand)
  * @param {(prey: Object, strength: number, x: number, y: number) => void} ctx.onJaws - Its jaws work on its prey there: 1 as they start to close for a bite (the bite takes eat.bite s), less for a chew
@@ -2431,10 +2436,11 @@ function headOn(inst, b) {
 }
 //
 // What it feels running near, at every plan — nothing while it eats or
-// is fed: of the prey that shakes the rock, the one it stalks already —
-// else the nearest one — within tremor.reach px of its head. It turns its
-// head that way; and, unless it has just lost a tremor or stalks prey it
-// has touched, that one is noted and it stalks there.
+// is fed: of the prey that shakes the rock, its first quarry — else the
+// one it stalks already, else the nearest one — within tremor.reach px of
+// its head. It turns its head that way; and, unless it has just lost a
+// tremor or stalks prey it has touched (neither holds it back from its
+// first quarry), that one is noted and it stalks there.
 //
 function senseTremor(inst) {
   const beings = inst.beings
@@ -2445,16 +2451,25 @@ function senseTremor(inst) {
   let best = SENSE.tremor.reach
   for (let j = 0; j < count; j++) {
     const d = tremorOf(inst, beings[j], j)
-    const rank = j === kept && d < SENSE.tremor.reach ? -1 : d
+    const rank = d < SENSE.tremor.reach ? rankOf(beings[j], j === kept, d) : d
     if (rank >= best) continue
     best = rank
     felt = j
   }
   if (felt < 0) return
   turnToward(inst, beings[felt], false)
-  if (inst.time < inst.deafUntil || (inst.mood === MOOD.STALK && inst.target.touched)) return
+  const first = Boolean(beings[felt].prey.first)
+  if (!first && (inst.time < inst.deafUntil || (inst.mood === MOOD.STALK && inst.target.touched))) return
   notice(inst, beings[felt], false)
   inst.target.being = felt
+}
+//
+// How much a tremor felt within reach counts (the lower the more): its
+// first quarry's before all, then the one it stalks, then by distance.
+//
+function rankOf(b, kept, d) {
+  if (b.prey.first) return FIRST_RANK
+  return kept ? KEPT_RANK : d
 }
 //
 // Its head turns to the side something runs on (GLANCE_MIN_DX px or more

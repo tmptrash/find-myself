@@ -9,11 +9,15 @@ import * as Rays from './cave-eco-ray.js'
 // A leg's hip is fixed to the body (`hips`: px along the body ahead of
 // its middle, px toward the ground). A foot rests right under its hip,
 // DROP of the leg's length away; once the body has gone on so far that
-// the foot lies `stride` × BEHIND behind that rest spot — and neither leg
-// next to it is in the air — it steps: over stepTime s to a spot
-// `stride` × AHEAD ahead of the rest spot, lifted `lift` px at the top
-// of its arc. A foot farther than REACH of the leg's length from its hip
-// is put under it at once (the body was moved, not walked). A walker on
+// the foot lies `stride` × BEHIND behind that rest spot — behind it the
+// way the body heads, never ahead of it — and neither leg next to it is
+// in the air, it steps: over stepTime s to a spot `stride` × AHEAD ahead
+// of the rest spot, lifted `lift` px at the top of its arc. A body that
+// stands still (slower than STILL px/s) steps only a foot that lies more
+// than `stride` × SETTLE from its rest spot, and onto that spot itself —
+// so its feet, once put, stay put. A foot farther than the leg can reach
+// from its hip is put under it at once (the body was moved, not walked),
+// and never drawn farther from it than that. A walker on
 // the ground (pose.rays) finds where each foot comes down by a ray onto
 // whatever lies under that spot (cave-eco-ray.js) — cast once, when the
 // foot sets out for it; off the ground (an aphid on a leaf) a foot's
@@ -32,7 +36,8 @@ import * as Rays from './cave-eco-ray.js'
 const DROP = 0.8
 const BEHIND = 0.45
 const AHEAD = 0.5
-const REACH = 1.08
+const STILL = 2
+const SETTLE = 0.6
 const STEP_SHARE = 0.4
 const STEP_MIN = 0.05
 const STEP_MAX = 0.22
@@ -103,7 +108,7 @@ export function place(inst, pose) {
  */
 export function onUpdate(inst, pose, dt) {
   inst.stepTime = Math.max(STEP_MIN, Math.min(STEP_MAX, inst.stride * STEP_SHARE / Math.max(1, pose.speed)))
-  const reach = (inst.thigh + inst.shin) * REACH * inst.stretch
+  const reach = (inst.thigh + inst.shin) * inst.stretch
   for (let i = 0; i < inst.n; i++) {
     setHip(inst, pose, i)
     inst.t[i] < PLANTED ? swing(inst, pose, i, dt) : plant(inst, pose, i, reach)
@@ -139,7 +144,8 @@ function groundY(inst, pose, i, x, y) {
 }
 //
 // A planted foot: left too far behind (and its neighbours down) it starts
-// a step; out of reach it is put under its hip at once.
+// a step — or, the body standing still, too far from its rest spot, it
+// steps onto that; out of reach it is put under its hip at once.
 //
 function plant(inst, pose, i, reach) {
   const rx = restX(inst, pose, i, 0)
@@ -151,8 +157,10 @@ function plant(inst, pose, i, reach) {
     return
   }
   const free = (i === 0 || inst.t[i - 1] >= PLANTED) && (i === inst.n - 1 || inst.t[i + 1] >= PLANTED)
-  if (Math.abs(behind) < inst.stride * BEHIND || !free) return
-  const lead = inst.stride * AHEAD * Math.sign(behind)
+  const still = pose.speed < STILL
+  const due = still ? Math.hypot(rx - inst.fx[i], ry - inst.fy[i]) >= inst.stride * SETTLE : behind >= inst.stride * BEHIND
+  if (!due || !free) return
+  const lead = still ? 0 : inst.stride * AHEAD
   inst.fromX[i] = inst.fx[i]
   inst.fromY[i] = inst.fy[i]
   inst.toX[i] = restX(inst, pose, i, lead)
@@ -172,9 +180,16 @@ function swing(inst, pose, i, dt) {
 //
 // A leg's knee from its hip and its foot: the two bones' triangle, bent
 // to the leg's side — both bones drawn out alike (up to the leg's
-// stretch) when the foot lies farther off than they reach.
+// stretch) when the foot lies farther off than they reach; a foot
+// farther still (in the air, mid step) is drawn in along the leg's line.
 //
 function solve(inst, pose, i) {
+  const most = (inst.thigh + inst.shin) * inst.stretch - SLACK
+  const out = Math.hypot(inst.fx[i] - inst.hx[i], inst.fy[i] - inst.hy[i])
+  if (out > most) {
+    inst.fx[i] = inst.hx[i] + (inst.fx[i] - inst.hx[i]) * most / out
+    inst.fy[i] = inst.hy[i] + (inst.fy[i] - inst.hy[i]) * most / out
+  }
   const dx = inst.fx[i] - inst.hx[i]
   const dy = inst.fy[i] - inst.hy[i]
   const far = Math.hypot(dx, dy)

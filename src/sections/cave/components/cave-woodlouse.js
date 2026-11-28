@@ -36,9 +36,12 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // a landing a little farther off makes a walking one curl up.
 // It opens after CALM s without a threat, at rest, and walks off.
 // Hunger and energy (0 … 1): hungry it goes for the food it is told of;
-// tired (under TIRED) it goes home: it walks into a burrow of its kind,
-// along its way to the chamber, curls up there and sleeps SLEEP..+RANGE
-// s in plain sight, then opens, and walks out the way it went in.
+// tired (under TIRED) it goes home: it walks into a burrow of its kind
+// (now and then a newt's: it does not know whose it is), along its way
+// to the chamber, curls up there and sleeps SLEEP..+RANGE s in plain
+// sight, then opens, and walks out the way it went in. Running from a
+// threat it ducks into the nearest burrow of any kind. A newt lying in
+// a burrow it has walked into eats it (cave-eco.js).
 // It climbs walls (cave-eco-climb.js: up a wall's face from a floor's
 // end, or over a floor's edge down the slab's side — never onto a
 // ceiling): now and then (CLIMB_CHANCE of its roams, a climb within
@@ -48,13 +51,16 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // CLIMB_REST..+RANGE s, turns round and comes back down. Anything that
 // frightens it there, or the ground shaking, and it curls up and drops
 // off the wall.
-// Turning round it turns its body about upright for TURN_TIME s, on the
-// spot (TURN_CREEP of its pace): its head swings round toward the eye —
-// dipping YAW_DIP rad toward it — and away the other way; its body is
-// seen shorter and shorter toward the turn's middle, but never shorter
-// than it is wide (YAW_DEPTH of its length): it is never drawn flat.
-// Round the middle (YAW_FADE of the turn either side) the picture of its
-// old side fades into the picture of its new one.
+// Turning round it turns its body about upright (TURN_TIME s: quick, yet
+// over enough frames to be seen coming round),
+// on the spot (TURN_CREEP of its pace): its head swings round toward the
+// eye — dipping YAW_DIP rad toward it — and away the other way. Seen end
+// on, a woodlouse is a wide round dome: toward the turn's middle its
+// shell arches into one (bent YAW_ARC rad at the middle, YAW_SHORT of its
+// length showing) — never a flat line — its legs drawn in under it
+// (YAW_FOLD of a curl's fold). Round the middle (YAW_FADE of the turn
+// either side) the picture of its old side fades into the picture of its
+// new one.
 //
 export const STATE = { WALK: 'walking', ESCAPE: 'escaping', CURLED: 'curled', ROLLING: 'rolling', UPSIDE: 'upsideDown', RECOVER: 'recovering', HIDING: 'hiding' }
 export const BALL_R = 13
@@ -66,6 +72,7 @@ const ROAM = 220
 const PAUSE = 1
 const PAUSE_RANGE = 4
 const CLIMB_CHANCE = 0.3
+const NEWT_DEN_CHANCE = 0.2
 const CLIMB_NEAR = 260
 const CLIMB_LEAST = 30
 const CLIMB_REST = 1
@@ -78,9 +85,11 @@ const SLEEP = 10
 const SLEEP_RANGE = 16
 const TURN_TIME = 0.34
 const TURN_CREEP = 0.15
-const YAW_DEPTH = 0.55
-const YAW_DIP = 0.3
-const YAW_FADE = 0.12
+const YAW_ARC = 2.8
+const YAW_SHORT = 0.8
+const YAW_FOLD = 0.5
+const YAW_DIP = 0.15
+const YAW_FADE = 0.2
 const DEN = { IN: 0, REST: 1, OUT: 2, FALL: 3 }
 const DEN_ROLL = 420
 const DEN_ROLL_MOST = 150
@@ -258,7 +267,7 @@ export function create(cfg) {
     phase: Math.random() * TAU,
     legs: Legs.create({ hips: HIPS, thigh: cfg.parts.louseThigh0.len, shin: cfg.parts.louseShin0.len, stride: STRIDE, lift: LIFT, bend: -1, stretch: LEG_STRETCH }),
     pose: { x: 0, y: 0, fx: 1, fy: 0, side: 1, speed: 0, rays: false, drop: undefined },
-    yaw: { rot: 0, side: 1, share: 1, mx: 0, my: 0 },
+    yaw: { rot: 0, side: 1, share: 1, arc: 0, fade: 0, mx: 0, my: 0 },
     bend: 0,
     sx: new Float32Array(SHELL),
     sy: new Float32Array(SHELL),
@@ -553,7 +562,7 @@ function unplug(inst) {
 //
 function flee(inst, threatX) {
   const away = inst.x >= threatX ? 1 : -1
-  const hole = nearestHole(inst.holes, inst.floor, inst.x, away)
+  const hole = nearestHole(inst.holes, inst.floor, inst.x, away, true)
   if (hole < 0) return false
   inst.into = hole
   inst.goal = inst.holes[hole].x
@@ -561,26 +570,27 @@ function flee(inst, threatX) {
   return true
 }
 //
-// Tired, it walks to the nearest open hole of its floor to sleep; false
+// Tired, it walks to the nearest open hole of its floor to sleep — now
+// and then (NEWT_DEN_CHANCE) a newt's as well as its own kind's; false
 // when there is none.
 //
 function goHome(inst) {
-  const hole = nearestHole(inst.holes, inst.floor, inst.x, 0)
+  const hole = nearestHole(inst.holes, inst.floor, inst.x, 0, Math.random() < NEWT_DEN_CHANCE)
   if (hole < 0) return false
   inst.into = hole
   inst.goal = inst.holes[hole].x
   return true
 }
 //
-// The nearest woodlouse hole on a floor that is not plugged: to one side
-// of x only (side 1 / -1), on either (0), or — side below -1 — any at
-// all, plugged or not (its home). -1 for none.
+// The nearest woodlouse hole (or — `newtToo` — any hole) on a floor that
+// is not plugged: to one side of x only (side 1 / -1), on either (0), or
+// — side below -1 — any at all, plugged or not (its home). -1 for none.
 //
-function nearestHole(holes, floor, x, side) {
+function nearestHole(holes, floor, x, side, newtToo = false) {
   let best = -1
   for (let i = 0; i < holes.length; i++) {
     const hole = holes[i]
-    if (hole.kind !== Burrow.HOLE_KIND.LOUSE || hole.floor !== floor || ((hole.plug || hole.blocked) && side >= -1)) continue
+    if ((hole.kind !== Burrow.HOLE_KIND.LOUSE && !newtToo) || hole.floor !== floor || ((hole.plug || hole.blocked) && side >= -1)) continue
     if (side !== 0 && side >= -1 && (hole.x - x) * side < 0) continue
     best = best < 0 || Math.abs(hole.x - x) < Math.abs(holes[best].x - x) ? i : best
   }
@@ -875,8 +885,8 @@ function rollOn(inst, dt, eco) {
   inst.y = under === null ? inst.y : under - BALL_R
 }
 function hitWalls(inst) {
-  const x1 = Layout.WALL_COLLIDE_W + BALL_R
-  const x2 = Layout.WORLD_W - Layout.WALL_COLLIDE_W - BALL_R
+  const x1 = Layout.wallFaceOver(-1, inst.y - BALL_R, inst.y + BALL_R) + BALL_R
+  const x2 = Layout.wallFaceOver(1, inst.y - BALL_R, inst.y + BALL_R) - BALL_R
   if (inst.x >= x1 && inst.x <= x2) return
   inst.x = Math.max(x1, Math.min(x2, inst.x))
   inst.vx *= -WALL_BOUNCE
@@ -997,11 +1007,12 @@ function drawOut(inst, k, parts) {
   if (yaw) layYaw(inst, yaw)
   else if (inst.climb >= 0) layOnWall(inst)
   else layShell(inst.sx, inst.sy, inst.x, ground - up - hopOf(inst), inst.tilt * (1 - inst.curl) + inst.roll * inst.curl + spin * inst.dir, inst.curl, inst.dir, 1, upright ? inst.bend : 0)
-  upright ? drawLegs(inst, k, parts, 0, FAR_LEGS, true, side) : drawLooseLegs(k, parts, inst.sx, inst.sy, inst.dir, inst.curl, kickOf(inst), inst.t * WAVE_HZ * TAU + inst.phase, 1)
+  const stepping = upright && !yaw
+  stepping ? drawLegs(inst, k, parts, 0, FAR_LEGS, true, side) : drawLooseLegs(k, parts, inst.sx, inst.sy, side, yaw ? YAW_FOLD : inst.curl, kickOf(inst), inst.t * WAVE_HZ * TAU + inst.phase, 1)
   drawShell(k, parts, inst.sx, inst.sy, side, inst.curl, yaw ? 1 - yaw.fade : 1)
   yaw?.fade > 0 && layYaw(inst, yawOf(inst, 1))
   yaw?.fade > 0 && drawShell(k, parts, inst.sx, inst.sy, -side, 0, yaw.fade)
-  upright && drawLegs(inst, k, parts, FAR_LEGS, inst.legs.n, false, side)
+  stepping && drawLegs(inst, k, parts, FAR_LEGS, inst.legs.n, false, side)
 }
 //
 // Its shell on a wall: along the face, its belly to it — its pivot
@@ -1023,9 +1034,9 @@ function isYawing(inst) {
 // the one it is not), the way it lies on the screen (`rot`: the ground's
 // slope, less and less to the turn's middle — on a wall the face's, all
 // along —, and its head dipped toward the eye), how much of its length
-// shows (`share`: never under
-// YAW_DEPTH), how far the other side's picture has faded in (`fade`),
-// and its middle (mx, my).
+// shows (`share`) and how far it arches into a dome (`arc`, rad), how
+// far the other side's picture has faded in (`fade`), and its middle
+// (mx, my).
 //
 function yawOf(inst, other) {
   const yaw = inst.yaw
@@ -1034,7 +1045,8 @@ function yawOf(inst, other) {
   const fade = Math.max(0, Math.min(1, (inst.turn - HALF) / (YAW_FADE * 2) + HALF))
   yaw.side = other ? -half : half
   yaw.fade = half === inst.dir ? 1 - fade : fade
-  yaw.share = Math.max(YAW_DEPTH, Math.abs(Math.cos(theta)))
+  yaw.share = 1 - (1 - YAW_SHORT) * Math.sin(theta)
+  yaw.arc = YAW_ARC * Math.sin(theta)
   yaw.rot = inst.tilt * (inst.climb >= 0 ? 1 : Math.abs(Math.cos(theta))) + yaw.side * YAW_DIP * Math.sin(theta)
   yaw.mx = inst.x - Math.sin(inst.tilt) * (BODY_UP - SPINE_UP)
   yaw.my = inst.y + Math.cos(inst.tilt) * (BODY_UP - SPINE_UP)
@@ -1042,10 +1054,10 @@ function yawOf(inst, other) {
 }
 //
 // Lays its shell as it turns round: as much of its length as shows,
-// about its middle.
+// arched, about its middle.
 //
 function layYaw(inst, yaw) {
-  layShell(inst.sx, inst.sy, yaw.mx - PIVOT * Math.sin(yaw.rot), yaw.my + PIVOT * Math.cos(yaw.rot), yaw.rot, 0, yaw.side, yaw.share, 0)
+  layShell(inst.sx, inst.sy, yaw.mx - PIVOT * Math.sin(yaw.rot), yaw.my + PIVOT * Math.cos(yaw.rot), yaw.rot, 0, yaw.side, yaw.share, yaw.arc)
 }
 //
 // The legs' pose while it turns round: under its body as it lies on the

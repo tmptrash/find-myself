@@ -149,12 +149,15 @@ export const CAVE_CFG = {
   // The climber (cave-haggy.js, haggy_waggy.png), a blind predator on five
   // clawed limbs: its pieces toned a little toward the cave's light (tint),
   // the throat seen when it opens its mouth (mouth), the shade of its
-  // dreadlocks' edges and creases (hairShade).
+  // dreadlocks' edges and creases (hairShade), the dim neon red that
+  // glows down its hind legs while it hunts (hunt, its core huntCore).
   //
   haggy: {
     tint: '#d9d2c4',
     mouth: '#2a1512',
     hairShade: '#1f100c',
+    hunt: '#ff2a3c',
+    huntCore: '#ff9aa2',
     //
     // Anatomy (world px). A limb has no joints: it is one flexible body
     // `length` long, a chain of `segments` pieces drawn as one smooth
@@ -293,10 +296,10 @@ export const CAVE_CFG = {
     // reaches (stepGap), a reach's time (reachTime: [min, max], set by
     // reachSpeed px/s), how far ahead along the way a hand takes its hold
     // (lead), how far a hold may lag behind before the hand steps on
-    // (stride). Stalking — creeping up on prey it has felt — it goes slow
-    // and soft, every hand it can spare holding on, one reaching at a
-    // time and unhurried, its head `crouch` px nearer the surface it
-    // creeps on. Roaming it stops now and then (pauseEvery, pause: [min, max] s)
+    // (stride). Roaming it goes slowly and softly, its reaches unhurried;
+    // hunting — going for prey it has felt — it is quick and sharp: two
+    // hands may reach at once, fast, one after the other, its head
+    // `crouch` px nearer the surface it runs on. Roaming it stops now and then (pauseEvery, pause: [min, max] s)
     // and feels about with its free limbs (each on its own: probeChance
     // per try, probeGap s apart at least, a feeling lasting probeTime:
     // [min, max] s). Of its wanders, a share `openings` goes into an
@@ -304,13 +307,13 @@ export const CAVE_CFG = {
     // ledge), the rest anywhere.
     //
     explore: {
-      speed: 24,
-      follow: 5,
+      speed: 17,
+      follow: 3.5,
       holds: 3,
       reaches: 1,
-      stepGap: 0.35,
-      reachTime: [0.6, 1],
-      reachSpeed: 200,
+      stepGap: 0.5,
+      reachTime: [0.85, 1.35],
+      reachSpeed: 140,
       lead: 46,
       stride: 90,
       pauseEvery: [2.5, 6],
@@ -321,13 +324,13 @@ export const CAVE_CFG = {
       openings: 0.5
     },
     stalk: {
-      speed: 46,
-      follow: 4,
-      holds: 4,
-      reaches: 1,
-      stepGap: 0.25,
-      reachTime: [0.5, 0.85],
-      reachSpeed: 260,
+      speed: 72,
+      follow: 6,
+      holds: 3,
+      reaches: 2,
+      stepGap: 0.12,
+      reachTime: [0.3, 0.55],
+      reachSpeed: 400,
       lead: 50,
       stride: 70,
       crouch: 34
@@ -486,8 +489,8 @@ export const CAVE_CFG = {
       glowAphid: { start: 18, low: 14, most: 24, every: [12, 18] },
       worm: { start: 7, low: 6, most: 8, every: [40, 50] },
       louse: { start: 7, low: 5, most: 8, every: [35, 45] },
-      newt: { start: 1, low: 1, most: 1, every: [90, 90] },
-      blindNewt: { start: 1, low: 1, most: 1, every: [90, 90] }
+      newt: { start: 2, low: 2, most: 2, every: [25, 20] },
+      blindNewt: { start: 2, low: 2, most: 2, every: [25, 20] }
     },
     //
     // What a meal is worth to who eats it (hunger taken off, 0 … 1; a
@@ -513,12 +516,13 @@ export const CAVE_CFG = {
       bore: '#422920',          // The inside of a tunnel or a burrow: the soil's brown, a few shades down
       boreDeep: '#2d1c15',      // The same at a burrow's far end, in its chamber
       tunnelRim: '#7c5740',     // The lit lower lip of a bore
+      boreCrack: '#1d110c',     // A fine crack in a burrow's back wall
       glow: '#8ff5ea',          // The glowing aphid's light, pale cyan
       louseBelly: '#2a1a14',    // The curled woodlouse's belly, between its plates
       farLeg: '#8f8378',        // Tint of the legs on an animal's far side
       blood: '#a3141c',         // A newt's blood: a drop's glossy core
-      bloodDark: '#520a0d',     // The same toward a drop's rim, and dried on the soil
-      knotShade: '#1c100c',     // The rim of a newt's joint where its body bends round
+      bloodDark: '#520a0d',     // The same toward a drop's rim, and dried on the soil; the torn edge of a bitten newt
+      flesh: '#b8323c',         // A bitten newt's raw flesh, in the middle of its torn end
       ray: '#ff2a2a'            // The surface the walkers' rays land on (showGround)
     }
   },
@@ -543,5 +547,16 @@ export const CAVE_CFG = {
     glint: '#fbf6e8',           // Glint on the pupil
     leaf: '#3e5a2c',            // Blade body, moss green
     leafLight: '#6f8c36'        // Blade midrib
+  },
+  //
+  // The layers panel (cave-layers.js, `?layers=1`): its see-through
+  // backing (panel, panelAlpha of it showing), its text, and the ring
+  // round the animal it watches.
+  //
+  layers: {
+    panel: '#0b1114',           // Panel backing, near-black teal
+    panelAlpha: 0.62,           // How much of the backing shows
+    text: '#e9e3d2',            // Labels and readout, warm off-white
+    marker: '#ffd166'           // Ring round the watched animal, gold
   }
 }

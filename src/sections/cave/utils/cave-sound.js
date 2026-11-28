@@ -1,4 +1,5 @@
 import { CFG } from '../../../cfg.js'
+import * as Layout from './cave-layout.js'
 //
 // Procedural cave ambience on the shared AudioContext (Sound.create()):
 // independent drip sources with their own rhythm, pitch and pan; a faint
@@ -40,22 +41,39 @@ const RUMBLE_WANDER = 0.35
 const RUMBLE_HOLD = 1.5
 const RUMBLE_HOLD_RANGE = 6
 const PARAM_SMOOTH = 0.08
+const LAKE_Y = Layout.LAKE_SURFACE_Y
 //
-// Drip sources: world Y, pan, base period and pitch; lake sources plop.
+// Drip sources: where they fall (world X, Y), base period and pitch; the
+// lake's plop. Each is panned by where it falls beside the hero (PAN_SPAN
+// px off him: all the way, PAN_MOST at most).
 //
 const DRIP_SOURCES = [
-  { y: 250, pan: -0.6, period: 2.3, pitch: 1700 },
-  { y: 700, pan: 0.7, period: 3.7, pitch: 1350 },
-  { y: 1150, pan: -0.2, period: 5.1, pitch: 2100 },
-  { y: 1460, pan: 0.35, period: 2.9, pitch: 1500 },
-  { y: 2080, pan: -0.4, period: 4.3, pitch: 560, plop: true },
-  { y: 2080, pan: 0.55, period: 6.2, pitch: 470, plop: true }
+  { x: 420, y: 250, period: 2.3, pitch: 1700 },
+  { x: 2250, y: 700, period: 3.7, pitch: 1350 },
+  { x: 1300, y: LAKE_Y, period: 4.3, pitch: 560, plop: true },
+  { x: 1800, y: LAKE_Y, period: 6.2, pitch: 470, plop: true },
+  { x: 900, y: 1460, period: 2.9, pitch: 1500 },
+  { x: 2000, y: 1500, period: 5.1, pitch: 2100 },
+  { x: 600, y: 2040, period: 3.3, pitch: 1600 },
+  { x: 2350, y: 2070, period: 4.7, pitch: 1900 }
 ]
+const PAN_SPAN = 900
+const PAN_MOST = 0.8
+//
+// How a sound fades with its distance from the hero: full by him, down
+// as the HEAR_CURVE power of what is left of its reach, gone at its reach
+// (each sound its own); heard through the soil between the lake hall and
+// the burrows under it (over PASSAGE_TOP_Y and under it) THROUGH_SOIL as
+// loud.
+//
+const HEAR_CURVE = 2
+const THROUGH_SOIL = 0.1
+const DRIP_HEAR = 1300
 //
 // A fish's splash: a lake drop (plop) from the middle, FISH_SPLASH_GAIN
 // times a drip's loudness.
 //
-const FISH_SPLASH = { pan: 0, pitch: 420, plop: true }
+const FISH_SPLASH = { pitch: 420, plop: true }
 const FISH_SPLASH_GAIN = 2.2
 //
 // The lurker's head bursting out of the water or dragging the hero under
@@ -63,8 +81,7 @@ const FISH_SPLASH_GAIN = 2.2
 // over SLOSH_RISE s and down to SLOSH_F2 by SLOSH_TIME, swelling in over
 // SLOSH_ATTACK — and SLOSH_GULPS low gurgling bubbles (SLOSH_GULP_PITCH..
 // twice it, rising by SLOSH_GULP_GLIDE) from SLOSH_GULP_FROM s on, within
-// SLOSH_GULP_SPREAD s; loud SLOSH_GAIN near the hero, never under
-// DRIP_FAR_FLOOR of it.
+// SLOSH_GULP_SPREAD s; loud SLOSH_GAIN near the hero.
 //
 const SLOSH_F0 = 260
 const SLOSH_F1 = 1100
@@ -84,8 +101,6 @@ const SLOSH_GULP_GAIN = 0.8
 const DRIP_PERIOD_JITTER = 0.55
 const DRIP_PERIOD_SCALE = 2.5
 const DRIP_VOLUME = 0.12
-const DRIP_NEAR_RANGE = 900
-const DRIP_FAR_FLOOR = 0.22
 const PITCH_JITTER = 0.5
 //
 // One drop (a real drop rings through the air bubble it traps: a sine
@@ -387,16 +402,17 @@ export function startAmbience(inst) {
  * Ticks the rumble, drip and pebble timers; drips are louder near the hero.
  * @param {Object} inst - Cave sound instance
  * @param {number} dt - Delta time
- * @param {number} listenerY - Hero world Y
+ * @param {{x: number, y: number}} ear - Where the hero is
  */
-export function onUpdate(inst, dt, listenerY) {
+export function onUpdate(inst, dt, ear) {
   if (inst.stopped || inst.ctx.state !== 'running') return
   inst.rumble && updateRumble(inst, dt)
   inst.drips.forEach(d => {
     d.wait -= dt
     if (d.wait > 0) return
     d.wait = d.period * DRIP_PERIOD_SCALE * (1 - DRIP_PERIOD_JITTER / 2 + Math.random() * DRIP_PERIOD_JITTER)
-    playDrip(inst, d, Math.max(DRIP_FAR_FLOOR, 1 - Math.abs(d.y - listenerY) / DRIP_NEAR_RANGE))
+    const near = nearOf(ear, d.x, d.y, DRIP_HEAR)
+    near > 0 && playDrip(inst, d, near, panOf(ear, d.x))
   })
   inst.pebbleWait -= dt
   if (inst.pebbleWait > 0) return
@@ -416,6 +432,34 @@ export function setVolume(inst, volume) {
 }
 
 /**
+ * How loud a sound at (x, y) is heard by the hero at `ear` (0 … 1): full
+ * by him, fading as the HEAR_CURVE power of what is left of its reach,
+ * gone `hear` px off — THROUGH_SOIL of that between the lake hall and the
+ * burrows under it.
+ * @param {{x: number, y: number}} ear - Where the hero is
+ * @param {number} x - World X of the sound
+ * @param {number} y - World Y of the sound
+ * @param {number} hear - How far it carries (px)
+ * @returns {number}
+ */
+export function nearOf(ear, x, y, hear) {
+  const left = Math.max(0, 1 - Math.hypot(x - ear.x, y - ear.y) / hear)
+  return Math.pow(left, HEAR_CURVE) * muffled(ear, y)
+}
+
+/**
+ * How much of a sound at height y gets to the hero at `ear` through the
+ * soil: all of it in the same part of the cave, THROUGH_SOIL between the
+ * lake hall and the burrows.
+ * @param {{x: number, y: number}} ear - Where the hero is
+ * @param {number} y - World Y of the sound
+ * @returns {number}
+ */
+export function muffled(ear, y) {
+  return (y < Layout.PASSAGE_TOP_Y) === (ear.y < Layout.PASSAGE_TOP_Y) ? 1 : THROUGH_SOIL
+}
+
+/**
  * A fish breaking the lake's surface: a drop into the lake (a plop) at
  * its strength, faded by its distance from the hero.
  * @param {Object} inst - Cave sound instance
@@ -424,7 +468,7 @@ export function setVolume(inst, volume) {
  */
 export function playFishSplash(inst, strength, near) {
   if (!ready(inst)) return
-  playDrip(inst, FISH_SPLASH, Math.max(DRIP_FAR_FLOOR, near) * strength * FISH_SPLASH_GAIN)
+  near > 0 && playDrip(inst, FISH_SPLASH, near * strength * FISH_SPLASH_GAIN, 0)
 }
 
 /**
@@ -436,7 +480,8 @@ export function playSlosh(inst, near) {
   if (!ready(inst)) return
   const { ctx } = inst
   const at = ctx.currentTime
-  const volume = Math.max(DRIP_FAR_FLOOR, near) * SLOSH_GAIN
+  if (near <= 0) return
+  const volume = near * SLOSH_GAIN
   const src = ctx.createBufferSource()
   src.buffer = inst.white
   const band = ctx.createBiquadFilter()
@@ -666,10 +711,10 @@ function setSmooth(param, value, now) {
 // bubble's ring gliding up in pitch, panned and partly sent to the reverb;
 // sometimes a few tiny droplets plink after it.
 //
-function playDrip(inst, src, near) {
+function playDrip(inst, src, near, side) {
   const at = inst.ctx.currentTime
   const pan = inst.ctx.createStereoPanner()
-  pan.pan.value = src.pan
+  pan.pan.value = side
   pan.connect(inst.out)
   pan.connect(inst.send)
   const pitch = src.pitch * (1 - PITCH_JITTER / 2 + Math.random() * PITCH_JITTER)
@@ -850,6 +895,12 @@ function plip(inst, at, freq, gain) {
   g.connect(inst.out)
   osc.start(at)
   osc.stop(at + BUBBLE_TIME * 2)
+}
+//
+// Where a sound at x lies to the hero's side (-PAN_MOST … PAN_MOST).
+//
+function panOf(ear, x) {
+  return Math.max(-PAN_MOST, Math.min(PAN_MOST, (x - ear.x) / PAN_SPAN))
 }
 function ready(inst) {
   return !inst.stopped && inst.ctx.state === 'running'

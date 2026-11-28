@@ -73,6 +73,12 @@ const MOOD = { EXPLORE: 'explore', STALK: 'stalk', INVESTIGATE: 'investigate' }
 const MOOD_CFG = { [MOOD.EXPLORE]: C.explore, [MOOD.STALK]: C.stalk, [MOOD.INVESTIGATE]: C.explore }
 const STATE = { HOLD: 'hold', REACH: 'reach', FREE: 'free', CARRY: 'carry' }
 const HOOK_FROM = 70
+//
+// Hunting, its legs glow (cave-haggy-draw.js: a stripe down each): up as
+// it starts to hunt, on all through the meal its hunt ended in, out once
+// it has eaten (or hunts no more) — HUNT_FADE of the way a second.
+//
+const HUNT_FADE = 2.5
 const FIRST_RANK = -2
 const KEPT_RANK = -1
 const HOOK_OUT = 40
@@ -373,7 +379,8 @@ const MOUTH_WIDE_HOLD = 0.6
 // in along its own limb first while something hard lies between (as a
 // caught limb is). There the hand is pressed to the mouth and keeps
 // still (the head's bob stills too, at STILL_RATE per s). Only there it
-// eats, one PHASE after another, eat.bites times over: its mouth gapes
+// eats, one PHASE after another, as many times over as its prey takes
+// bites (bitesOf: its own `bites`, else eat.bites): its mouth gapes
 // (to MOUTH_GAPE) while the hand pushes the prey's end eat.deep px into
 // it (eat.gape s); its jaws close on it slowly (eat.bite s — the bite is
 // heard all that while); what they took off stays in the mouth and is
@@ -400,7 +407,7 @@ const CHEW_HZ = 1.2
 const CHEW_LOUD = 0.45
 const STILL_RATE = 4
 const MEAL_SLACK = 6
-const MEAL_MOST = EAT.carryMost + EAT.bites * (EAT.gape + EAT.bite + EAT.chew + EAT.pause) + MEAL_SLACK
+const MEAL_ROUND = EAT.gape + EAT.bite + EAT.chew + EAT.pause
 const CARRY_TURN = 7
 const APPROACH = [[1, 0], [Math.SQRT1_2, Math.SQRT1_2], [0, 1]]
 const KICK_FADE = 0.5
@@ -468,7 +475,7 @@ export function create(cfg) {
     beingVy: new Float32Array(MAX_BEINGS),
     beingSeen: new Uint8Array(MAX_BEINGS),
     target: { x: 0, y: 0, at: -Infinity, touched: false, being: -1 },
-    meal: { arm: null, prey: null, t: 0, caught: 0, bites: 0, phase: PHASE.GAPE, left: 0, chews: 0, biting: false, done: false, kick: 0, way: 0, turned: false },
+    meal: { arm: null, prey: null, t: 0, caught: 0, bites: 0, phase: PHASE.GAPE, left: 0, chews: 0, biting: false, done: false, kick: 0, way: 0, turned: false, hunted: false },
     heldDraw: null,
     strikeAt: 0,
     still: 0,
@@ -530,7 +537,9 @@ export function create(cfg) {
     visible: false,
     strip: { arm: null, q: null, band: null },
     v: k.vec2(0, 0),
-    color: getRGB(k, C.tint)
+    color: getRGB(k, C.tint),
+    hunt: 0,
+    stripe: { pts: [], pool: [], color: getRGB(k, C.hunt), core: getRGB(k, C.huntCore) }
   }
   start && settle(inst, start)
   return inst
@@ -544,7 +553,7 @@ export function create(cfg) {
  * @param {{left: number, top: number, right: number, bottom: number}} ctx.view - Visible world rect
  * @param {Array<{x: number, y: number}>} ctx.prey - Small prey its claws may snatch (the fireflies)
  * @param {Function} ctx.onEat - Called with a small prey it snatched
- * @param {Array<{x: number, y: number, r: number, live: boolean, prey: Object|null}>} ctx.beings - The living things about (their bodies' middles and radii; live: about right now; prey: what the level knows it by — its `ahead`: how far it reaches on from where it is gripped, px; `mouthful`: small enough to be pushed into the mouth; `tremor`: its running shakes the rock, felt from afar; `shake`: it shakes the rock right now, however it moves (the level sets it); `first`: its first quarry, whose tremor beats any other — null for what it cannot eat): what it may touch
+ * @param {Array<{x: number, y: number, r: number, live: boolean, prey: Object|null}>} ctx.beings - The living things about (their bodies' middles and radii; live: about right now; prey: what the level knows it by — its `ahead`: how far it reaches on from where it is gripped, px (see aheadOf for its `long` and `least`); `bites`: how many bites it takes to eat (eat.bites when it does not say); `deep`, `back`: how far its hand pushes it into the mouth for a bite and draws it back from it to chew (px; eat.deep, eat.back when it does not say); `mouthful`: small enough to be pushed into the mouth; `tremor`: its running shakes the rock, felt from afar; `shake`: it shakes the rock right now, however it moves (the level sets it); `first`: its first quarry, whose tremor beats any other — null for what it cannot eat): what it may touch
  * @param {(x: number, y: number) => void} [ctx.onGrip] - A hand has taken a hold there (to be heard)
  * @param {(prey: Object) => void} ctx.onSeize - A hand has caught this prey: it is the climber's now (gone from the world, drawn in the hand)
  * @param {(prey: Object, strength: number, x: number, y: number) => void} ctx.onJaws - Its jaws work on its prey there: 1 as they start to close for a bite (the bite takes eat.bite s), less for a chew
@@ -569,8 +578,33 @@ export function onUpdate(inst, ctx) {
     inst.planAcc = 0
     planTick(inst, ctx)
   }
+  const hunting = inst.meal.arm ? inst.meal.hunted : inst.mood === MOOD.STALK
+  inst.hunt += ((hunting ? 1 : 0) - inst.hunt) * Math.min(1, HUNT_FADE * dt)
   inst.visible = isInView(inst, ctx.view)
   inst.visible && pose(inst, inst.simAcc / step, dt)
+}
+
+/**
+ * How far a prey in the hand reaches on from the grip toward the mouth
+ * after so many bites: its `ahead` less its `long` share of every bite
+ * eaten so far (with no `long`, its `ahead`: eaten down evenly to
+ * nothing), never under its `least` (px; 0 when it does not say).
+ * @param {Object} prey - What the level knows it by
+ * @param {number} bites - Bites taken so far
+ * @returns {number} Px
+ */
+export function aheadOf(prey, bites) {
+  const ahead = prey.ahead ?? 0
+  return Math.max(prey.least ?? 0, ahead - (prey.long ?? ahead) * bites / bitesOf(prey))
+}
+
+/**
+ * How many bites it takes to eat a prey: its own count, else eat.bites.
+ * @param {Object} prey - What the level knows it by
+ * @returns {number}
+ */
+export function bitesOf(prey) {
+  return prey.bites ?? EAT.bites
 }
 
 /**
@@ -578,7 +612,8 @@ export function onUpdate(inst, ctx) {
  * over their roots, the limbs of its near side over the head (which legs
  * are near changes as it turns its head round; face on, none is), its
  * hair — the far flank's locks under the head, the near one's over the
- * near limbs' roots —, the prey a hand holds
+ * near limbs' roots —, the stripe glowing down each leg while it hunts
+ * (drawn with the leg), the prey a hand holds
  * and that hand over it (its fingers round the prey) — under the limb it
  * is on when that is a near one, over everything when it is a far one.
  * A mouthful (prey.mouthful: a runner) is drawn inside the mouth —
@@ -684,8 +719,8 @@ function layOver(inst, arm) {
 //
 // Its limbs on one side of the head — the far side's and the tail (under
 // the head), or the near side's (`over` it), in DRAW_ORDER: each whole,
-// with its buttons and its hand (the meal's hand is drawn last of all,
-// over its prey).
+// with its buttons, its hunting stripe and its hand (the meal's hand is
+// drawn last of all, over its prey).
 //
 function drawLimbs(inst, over) {
   for (let n = 0; n < DRAW_ORDER.length; n++) {
@@ -693,6 +728,7 @@ function drawLimbs(inst, over) {
     if (arm.over !== over) continue
     Look.drawArm(inst, arm)
     Look.drawButtons(inst, arm)
+    Look.drawStripe(inst, arm)
     arm === inst.meal.arm || Look.drawHand(inst, arm, hooksBehind(arm) ? Look.HAND.FRONT : Look.HAND.ALL)
   }
 }
@@ -2532,6 +2568,7 @@ function seize(inst, arm, b) {
   meal.kick = 1
   meal.way = 0
   meal.turned = false
+  meal.hunted = inst.mood === MOOD.STALK
   inst.mood = MOOD.EXPLORE
   inst.ctx.onSeize(b.prey)
 }
@@ -2617,12 +2654,11 @@ function carryPrey(inst, arm, px, py, dt) {
   meal.t += dt
   meal.caught = arm.drag ? meal.caught + dt : 0
   meal.kick = meal.bites ? Math.max(0, meal.kick - dt / KICK_FADE) : 1
-  if (meal.caught > EAT.carryMost || meal.t > MEAL_MOST) return giveMealUp(inst, arm)
+  if (meal.caught > EAT.carryMost || meal.t > EAT.carryMost + bitesOf(meal.prey) * MEAL_ROUND + MEAL_SLACK) return giveMealUp(inst, arm)
   if (arm.drag) return
-  const left = Math.max(0, 1 - meal.bites / EAT.bites)
-  const reach = inst.hand.palm + inst.hand.finger * HOLD_AT + (meal.prey.ahead ?? 0) * left
+  const reach = inst.hand.palm + inst.hand.finger * HOLD_AT + aheadOf(meal.prey, meal.bites)
   const pushed = meal.biting && meal.phase <= PHASE.BITE
-  const off = reach + (pushed ? (meal.prey.mouthful ? -EAT.deep : 0) : EAT.back)
+  const off = reach + (pushed ? (meal.prey.mouthful ? -(meal.prey.deep ?? EAT.deep) : 0) : (meal.prey.back ?? EAT.back))
   meal.biting || approach(inst, off)
   const spot = handSpot(inst, off, inst.ideal)
   turnAxis(arm, -inst.aim.ax, -inst.aim.ay, CARRY_TURN * dt)
@@ -2728,7 +2764,7 @@ function chomp(inst, arm) {
   const hold = inst.hand.palm + inst.hand.finger * HOLD_AT
   meal.bites++
   const more = inst.ctx.onBite(meal.prey, meal.bites, arm.wx + arm.ax * hold, arm.wy + arm.ay * hold)
-  meal.done = !more || meal.bites >= EAT.bites
+  meal.done = !more || meal.bites >= bitesOf(meal.prey)
   meal.phase = more ? PHASE.CHEW : PHASE.PAUSE
   meal.left = more ? EAT.chew : EAT.pause
   meal.chews = 0
@@ -2802,7 +2838,7 @@ function drawMeal(inst) {
     inst.ideal.y = p.y + fx * Math.sin(p.tilt) + Look.MOUTH_AT.y * Math.cos(p.tilt)
     inst.heldDraw(meal.prey, inst.ideal, turn, meal.bites, 0, 1 - meal.left / EAT.chew, null)
   }
-  if (meal.done || meal.bites >= EAT.bites) return
+  if (meal.done || meal.bites >= bitesOf(meal.prey)) return
   inst.ideal.x = d.wx + d.ax * hold
   inst.ideal.y = d.wy + d.ay * hold
   inst.heldDraw(meal.prey, inst.ideal, turn, meal.bites, meal.kick, -1, Look.clawLines(inst, meal.arm))

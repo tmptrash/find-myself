@@ -43,11 +43,12 @@ export function create(k) {
   atlas ??= bakeAtlas()
   loadedFor.has(k) || k.loadSprite(SPRITE, atlas.canvas)
   loadedFor.add(k)
-  return { k, cells: atlas.cells, pos: k.vec2(0, 0) }
+  return { k, cells: atlas.cells, pos: k.vec2(0, 0), plants: true }
 }
 
 /**
- * Draws the stones the window overlaps (over the hero).
+ * Draws the stones (and the plants, unless inst.plants is off: the layers
+ * panel hides them) the window overlaps (over the hero).
  * @param {Object} inst - Front stones instance
  * @param {{left: number, top: number, right: number, bottom: number}} view - Visible world rect
  */
@@ -65,7 +66,11 @@ export function stoneLayers() {
   atlas ??= bakeAtlas()
   return atlas.cells.filter(cell => cell.stone).map(cellLayer)
 }
+//
+// One cell, where the window overlaps it.
+//
 function drawCell(inst, cell, view) {
+  if (cell.plant && !inst.plants) return
   if (cell.x >= view.right || cell.x + cell.w <= view.left || cell.y >= view.bottom || cell.y + cell.h <= view.top) return
   inst.k.drawSprite({ sprite: SPRITE, quad: cell.quad, width: cell.w, height: cell.h, pos: inst.pos.set(cell.x, cell.y) })
 }

@@ -31,7 +31,8 @@ import * as Platform from './cave-platform.js'
 //   ways only (hops: for every two points of a net, the tunnel to take
 //   first).
 // - the woodlice's burrows (LOUSE_HOLES) and the newts' (NEWT_HOLES),
-//   each a den of its own, seen whole in the soil's cut: a mouth in a
+//   each a den of its own (a burrow may have a shape of its own: its
+//   `shape` over its kind's), seen whole in the soil's cut: a mouth in a
 //   floor (DEN[kind].half px to either side, standing DEN_LIP px open
 //   over the soil's top), a way going down slantwise from it (`slope`:
 //   [px along, px down]), round a bend never tighter than `bend` px (so
@@ -48,7 +49,12 @@ import * as Platform from './cave-platform.js'
 //   of the soil or a lip standing into the bore (DEN_CHIP: px deep
 //   either way, px long; DEN_CHIP_RAMP of it slanting in and out); the
 //   way itself wanders a little (DEN_WANDER px, DEN_WANDER_LEN px a
-//   swing). Past its mouth (DEN_FLARE + ROOF_FROM px on) its roof stays
+//   swing). The bore's back wall is cracked (a crack every IN_CRACK_EVERY
+//   px of its way: IN_CRACK_KINKS..+RANGE kinks of IN_KINK..+RANGE px,
+//   IN_CRACK_W..+RANGE px wide, a faint lit edge over it) and studded with
+//   small dark stones (one every IN_STONE_EVERY px: IN_STONE_H..+RANGE px,
+//   IN_STONE_SHADE darker than the walls' stones). Past its mouth
+//   (DEN_FLARE + ROOF_FROM px on) its roof stays
 //   ROOF px under the soil's top at least: where the floor falls away the
 //   way its burrow runs, the burrow goes down deeper, never breaking
 //   through as a long open trench. Stones stick out of its walls, crumbs
@@ -70,12 +76,12 @@ const WORM_NETS = [
   { floor: 'passage', x1: 350, x2: 640, deep: [30, 96], nodes: 6, exits: [1, 4], seed: 11 },
   { floor: 'passage', x1: 1180, x2: 1590, deep: [34, 118], nodes: 6, exits: [1, 3, 4], seed: 23 },
   { floor: 'deep', x1: 180, x2: 620, deep: [26, 66], nodes: 6, exits: [0, 3, 5], seed: 37 },
-  { floor: 'deep', x1: 2020, x2: 2480, deep: [26, 66], nodes: 6, exits: [1, 4], seed: 41 }
+  { floor: 'deep', x1: 1960, x2: 2360, deep: [26, 66], nodes: 6, exits: [1, 4], seed: 41 }
 ]
 const LOUSE_HOLES = [
-  { floor: 'passage', x: 665, side: 1 },
+  { floor: 'passage', x: 700, side: 1 },
   { floor: 'passage', x: 1010, side: 1 },
-  { floor: 'deep', x: 110, side: 1 },
+  { floor: 'deep', x: 134, side: -1 },
   { floor: 'deep', x: 930, side: 1 },
   { floor: 'passage', x: 1150, side: -1 },
   { floor: 'passage', x: 1645, side: -1 },
@@ -84,12 +90,12 @@ const LOUSE_HOLES = [
   { floor: 'deep', x: 1880, side: 1 }
 ]
 const NEWT_HOLES = [
-  { floor: 'passage', x: 790, side: 1 },
-  { floor: 'passage', x: 1700, side: 1 },
-  { floor: 'passage', x: 2385, side: 1 },
-  { floor: 'deep', x: 700, side: 1 },
-  { floor: 'deep', x: 1200, side: 1 },
-  { floor: 'deep', x: 2545, side: 1 }
+  { floor: 'passage', x: 900, side: -1, shape: { slope: [30, 62], run: [124, 10] } },
+  { floor: 'passage', x: 1700, side: 1, shape: { slope: [58, 40], run: [104, -12] } },
+  { floor: 'passage', x: 2385, side: -1, shape: { slope: [22, 70], run: [128, 4] } },
+  { floor: 'deep', x: 700, side: 1, shape: { slope: [48, 46], run: [112, 16] } },
+  { floor: 'deep', x: 1200, side: -1, shape: { slope: [62, 36], run: [100, -6] } },
+  { floor: 'deep', x: 2545, side: -1, shape: { slope: [36, 52], run: [118, 8] } }
 ]
 const DEN = {
   [HOLE_KIND.LOUSE]: { half: 9, wall: 9.5, slope: [16, 25], run: [34, 7], room: [17, 14], bend: 16 },
@@ -110,6 +116,22 @@ const DEN_WANDER_LEN = 60
 const DEN_CAP_STEP = 1
 const DEN_PEBBLE_GAP = 26
 const ROOF = 7
+const IN_CRACK_EVERY = 26
+const IN_CRACK_KINKS = 3
+const IN_CRACK_KINKS_RANGE = 4
+const IN_KINK = 3
+const IN_KINK_RANGE = 6
+const IN_KINK_TURN = 0.8
+const IN_CRACK_W = 0.8
+const IN_CRACK_W_RANGE = 0.8
+const IN_LIT = 0.8
+const IN_LIT_ALPHA = 0.35
+const IN_ACROSS = 0.7
+const IN_STONE_EVERY = 34
+const IN_STONE_H = 2.5
+const IN_STONE_H_RANGE = 3
+const IN_STONE_SHADE = 0.6
+const IN_SEED = 7700
 const ROOF_FROM = 10
 const HOLE_SHIFT = 70
 const HOLE_SHIFT_STEP = 6
@@ -407,7 +429,7 @@ function overlaps(box, rect) {
 //
 function layHole(spec, kind, i) {
   const floor = Habitat.get().find(f => f.id === spec.floor)
-  const shape = DEN[kind]
+  const shape = { ...DEN[kind], ...spec.shape }
   const stones = Platform.stoneSpansOn(floor.p)
   const rng = createSeededRandom(DEN_SEED + i + (kind === HOLE_KIND.NEWT ? DEN_SEED : 0))
   let x = spec.x
@@ -634,11 +656,14 @@ function paintNet(ctx, net) {
 // A tunnel's bore between its two torn walls, `dy` px lower.
 //
 function fillWay(ctx, way, dy) {
+  outlineWay(ctx, way, dy)
+  ctx.fill()
+}
+function outlineWay(ctx, way, dy) {
   ctx.beginPath()
   for (let n = 0; n < way.lx.length; n++) n ? ctx.lineTo(way.lx[n], way.ly[n] + dy) : ctx.moveTo(way.lx[n], way.ly[n] + dy)
   for (let n = way.rx.length - 1; n >= 0; n--) ctx.lineTo(way.rx[n], way.ry[n] + dy)
   ctx.closePath()
-  ctx.fill()
 }
 //
 // A chamber: a lumpy hollow rx by ry px round a point, `dy` px lower.
@@ -668,7 +693,63 @@ function paintDen(ctx, hole) {
   ctx.globalAlpha = 1
   ctx.fillStyle = shade
   fillWay(ctx, hole.bore, 0)
+  ctx.save()
+  outlineWay(ctx, hole.bore, 0)
+  ctx.clip()
+  paintBackWall(ctx, hole)
+  ctx.restore()
   paintGrit(ctx, hole)
+}
+//
+// A burrow's back wall, inside its bore: fine cracks with a faint lit
+// edge, small dark stones (the same for every picture: by the burrow's
+// own seed).
+//
+function paintBackWall(ctx, hole) {
+  const rng = createSeededRandom(IN_SEED + Math.round(hole.x))
+  const den = hole.den
+  const at = { x: 0, y: 0 }
+  for (let s = rng() * IN_CRACK_EVERY; s < den.len; s += IN_CRACK_EVERY * (HALF + rng())) {
+    pointOn(den, s, at)
+    const across = (rng() - HALF) * 2 * IN_ACROSS * floorAt(hole, s)
+    paintInCrack(ctx, rng, at.x, at.y + across)
+  }
+  ctx.globalAlpha = 1
+  for (let s = rng() * IN_STONE_EVERY; s < den.len; s += IN_STONE_EVERY * (HALF + rng())) {
+    pointOn(den, s, at)
+    const across = (rng() - HALF) * 2 * IN_ACROSS * floorAt(hole, s)
+    Atlas.drawPiece(ctx, Atlas.GROUND_ROCKS[Math.floor(rng() * Atlas.GROUND_ROCKS.length)], at.x, at.y + across, IN_STONE_H + rng() * IN_STONE_H_RANGE, { angle: (rng() - HALF) * 2 * PEBBLE_TURN, flip: rng() < HALF, shade: COLORS.boreDeep, shadeAmount: IN_STONE_SHADE })
+  }
+}
+//
+// One fine crack in a burrow's back wall: a few short kinks from (x, y),
+// dark, a faint lit edge just over it.
+//
+function paintInCrack(ctx, rng, x, y) {
+  const kinks = IN_CRACK_KINKS + Math.floor(rng() * IN_CRACK_KINKS_RANGE)
+  const xs = [x]
+  const ys = [y]
+  let way = rng() * TAU
+  for (let i = 0; i < kinks; i++) {
+    way += (rng() - HALF) * 2 * IN_KINK_TURN
+    const long = IN_KINK + rng() * IN_KINK_RANGE
+    xs.push(xs[i] + Math.cos(way) * long)
+    ys.push(ys[i] + Math.sin(way) * long)
+  }
+  ctx.lineJoin = 'miter'
+  ctx.globalAlpha = IN_LIT_ALPHA
+  ctx.strokeStyle = COLORS.tunnelRim
+  ctx.lineWidth = IN_CRACK_W
+  strokeKinks(ctx, xs, ys, -IN_LIT)
+  ctx.globalAlpha = 1
+  ctx.strokeStyle = COLORS.boreCrack
+  ctx.lineWidth = IN_CRACK_W + rng() * IN_CRACK_W_RANGE
+  strokeKinks(ctx, xs, ys, 0)
+}
+function strokeKinks(ctx, xs, ys, dy) {
+  ctx.beginPath()
+  for (let i = 0; i < xs.length; i++) i ? ctx.lineTo(xs[i], ys[i] + dy) : ctx.moveTo(xs[i], ys[i] + dy)
+  ctx.stroke()
 }
 //
 // What lies in a bore and sticks out of its walls: crumbs of soil, small

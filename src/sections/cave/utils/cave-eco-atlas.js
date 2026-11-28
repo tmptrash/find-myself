@@ -32,14 +32,7 @@ import * as Atlas from './cave-atlas.js'
 // top lies on swaps, it is cut in two at that point and laid on afresh —
 // one strip ends where the next begins, its top on the other side — so
 // it is never twisted into a bow; and it may show only the first `uTo`
-// of its picture (a body bitten short). drawStrip says where it cut a
-// strip (the seam's point): a newt lays a joint over it — a round of its
-// own skin (from KNOT_AT of its picture's length, the middle KNOT_CORE
-// of its body's height there spread over the whole round, so none of its
-// soft outline shows; darkened toward its rim — past KNOT_INNER of its
-// radius — by KNOT_SHADE), drawn as
-// big as the body is thick at that point (`profile`: its height every
-// tenth of its length, of the height at KNOT_AT).
+// of its picture (a body bitten short).
 //
 const SPRITE = 'cave0-eco-v2'
 const GRAIN_SEED = 9900
@@ -63,15 +56,9 @@ const BLOOD_PART = 'blood'
 const BLOOD_PX = 12
 const BLOOD_CORE = 0.35
 const BLOOD_SOFT = 0.2
-const KNOT_AT = 0.55
-const KNOT_SHADE = 0.3
-const KNOT_INNER = 0.7
-const KNOT_CORE = 0.6
-const PROFILE = 10
-const PROFILE_LEAST = 0.45
 const HALF = 0.5
 const DEG = 180 / Math.PI
-const STRIP_MAX = 48
+const STRIP_MAX = 64
 const STRIP_FOLD = 0.9
 const SIDE_HOLD = 0.25
 const TURN_THIN = 0.3
@@ -216,12 +203,11 @@ export function drawLooseLeg(k, thigh, shin, x, y, way, bend, mirrored, opacity 
  * @param {Float32Array|null} [girth=null] - How thick it is at each point, of its own thickness
  * @param {number} [opacity=1]
  * @param {number} [uTo=1] - How much of its picture, from the tail, is laid along the spine
- * @returns {number} The point the strip was cut at (its top swapped sides there), -1 for none
  */
 export function drawStrip(k, part, xs, ys, count, side, girth = null, opacity = 1, uTo = 1) {
   const own = bakedFor.get(k)
   const frame = k.getSprite(SPRITE)?.data?.frames?.[0]
-  if (!frame) return -1
+  if (!frame) return
   const q = frame.q
   const quad = part.quad
   own.pts.length = 0
@@ -230,18 +216,15 @@ export function drawStrip(k, part, xs, ys, count, side, girth = null, opacity = 
   const sides = typeof side === 'number' ? null : side
   let up = sides ? sides[0] : side || startSide(xs, count)
   let prev = -1
-  let seam = -1
   for (let i = 0; i < count; i++) {
     const was = up
     up = sides ? sides[i] : side || sideAt(xs, ys, i, count, up)
-    up !== was && (seam = i - 1)
     up !== was && (prev = addCross(own, part, q, xs, ys, i - 1, count, girth, up, uTo))
     const at = addCross(own, part, q, xs, ys, i, count, girth, up, uTo)
     prev >= 0 && own.idx.push(prev, prev + 1, at, prev + 1, at + 1, at)
     prev = at
   }
   k.drawPolygon({ pts: own.pts, uv: own.uv, indices: own.idx, tex: frame.tex, opacity })
-  return seam
 }
 //
 // Which side a strip's top lies on at a point when it keeps its back up:
@@ -313,8 +296,7 @@ function rooted(prefix, size, count, root) {
 function build() {
   const items = PARTS.map(itemOf)
   if (items.some(item => !item)) return null
-  const knots = ['newt', 'blindNewt'].map(prefix => knotItem(prefix, items.find(item => item.name === `${prefix}Body`)))
-  items.push(bellyItem(), glowItem(), bloodItem(), ...knots)
+  items.push(bellyItem(), glowItem(), bloodItem())
   const canvas = document.createElement('canvas')
   canvas.width = ATLAS_W
   let x = GAP
@@ -346,8 +328,7 @@ function build() {
       ax: item.pivot[0] * 2 - 1,
       ay: item.pivot[1] * 2 - 1,
       axis: item.axis ?? 0,
-      len: item.len ?? 0,
-      profile: item.profile ?? null
+      len: item.len ?? 0
     }
   })
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
@@ -461,48 +442,4 @@ function bloodItem() {
   ctx.fillStyle = fade
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   return { name: BLOOD_PART, src: canvas, size: 1 / BAKE_OVER, pivot: [HALF, HALF] }
-}
-//
-// A newt's joint: a round of its own skin — KNOT_AT of its body picture's
-// length, as high as the body is there — darkened toward its rim; and
-// how thick the body is all along (its profile).
-//
-function knotItem(prefix, body) {
-  const src = body.src
-  const data = src.getContext('2d').getImageData(0, 0, src.width, src.height).data
-  const span = solidSpan(data, src.width, src.height, Math.round(src.width * KNOT_AT))
-  const side = Math.max(1, span.y2 - span.y1)
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = side
-  const ctx = canvas.getContext('2d')
-  const r = side * HALF
-  ctx.beginPath()
-  ctx.arc(r, r, r, 0, Math.PI * 2)
-  ctx.clip()
-  const core = side * KNOT_CORE
-  ctx.drawImage(src, Math.round(src.width * KNOT_AT - core * HALF), Math.round((span.y1 + span.y2 - core) * HALF), core, core, 0, 0, side, side)
-  const shade = ctx.createRadialGradient(r, r, r * KNOT_INNER, r, r, r)
-  shade.addColorStop(0, `${COLORS.knotShade}00`)
-  shade.addColorStop(1, COLORS.knotShade)
-  ctx.globalAlpha = KNOT_SHADE
-  ctx.fillStyle = shade
-  ctx.fillRect(0, 0, side, side)
-  const profile = Float32Array.from({ length: PROFILE + 1 }, (_, n) => {
-    const at = solidSpan(data, src.width, src.height, Math.min(src.width - 1, Math.round(src.width * n / PROFILE)))
-    return Math.max(PROFILE_LEAST, (at.y2 - at.y1) / side)
-  })
-  return { name: `${prefix}Knot`, src: canvas, size: body.size, pivot: [HALF, HALF], profile }
-}
-//
-// The rows a picture's solid pixels span in one of its columns.
-//
-function solidSpan(data, w, h, x) {
-  let y1 = h
-  let y2 = 0
-  for (let y = 0; y < h; y++) {
-    if (data[(y * w + x) * RGBA + RGBA - 1] < SOLID_ALPHA) continue
-    y1 = Math.min(y1, y)
-    y2 = Math.max(y2, y)
-  }
-  return y1 <= y2 ? { y1, y2 } : { y1: 0, y2: h }
 }

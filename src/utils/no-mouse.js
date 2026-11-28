@@ -9,6 +9,9 @@ import { focusGameCanvas } from './canvas-focus.js'
 // right after a touch (taps on the touch HUD buttons) are let through. A
 // scene that wants a plain click (any left press) subscribes with
 // onMousePress(); the press is still stopped and the cursor stays hidden.
+// A debug panel worked with the mouse is let through (allow()): every
+// mouse event in it reaches it as the browser sends it, and the cursor
+// shows over it.
 //
 const MOUSE_EVENTS = ['mousedown', 'mouseup', 'mousemove', 'click', 'dblclick', 'auxclick', 'contextmenu', 'wheel', 'mouseover', 'mouseout', 'mouseenter', 'mouseleave']
 const POINTER_EVENTS = ['pointerdown', 'pointerup', 'pointermove', 'pointerover', 'pointerout', 'pointerenter', 'pointerleave', 'pointercancel']
@@ -27,6 +30,7 @@ const LEFT_BUTTON = 0
 //
 const TOUCH_GRACE_MS = 800
 const pressListeners = new Set()
+const allowed = new Set()
 
 /**
  * Stops the mouse for the whole page (call once at boot, before the engine).
@@ -49,6 +53,16 @@ export function onMousePress(fn) {
   pressListeners.add(fn)
   return () => pressListeners.delete(fn)
 }
+/**
+ * Lets the mouse reach an element and everything in it as usual (a debug
+ * panel worked with the mouse); the rest of the page still takes none.
+ * @param {HTMLElement} el - The element
+ * @returns {Function} Stops letting the mouse through to it
+ */
+export function allow(el) {
+  allowed.add(el)
+  return () => allowed.delete(el)
+}
 function onTouch(inst) {
   inst.lastTouchAt = performance.now()
 }
@@ -56,13 +70,24 @@ function onPointer(inst, e) {
   e.pointerType === MOUSE_POINTER && onMouse(inst, e)
 }
 //
-// A real mouse event (not one emulated right after a touch) goes no
-// further; its default (focus, scroll, context menu) is dropped too, and a
+// Whether an event's target lies in an element the mouse is let through
+// to.
+//
+function isAllowed(target) {
+  if (!(target instanceof Node)) return false
+  for (const el of allowed) {
+    if (el.contains(target)) return true
+  }
+  return false
+}
+//
+// A real mouse event (not one emulated right after a touch, nor in an
+// element it is let through to) goes no further; its default (focus, scroll, context menu) is dropped too, and a
 // press puts the keyboard focus back on the game and, if left, reaches the
 // onMousePress() subscribers.
 //
 function onMouse(inst, e) {
-  if (performance.now() - inst.lastTouchAt < TOUCH_GRACE_MS) return
+  if (performance.now() - inst.lastTouchAt < TOUCH_GRACE_MS || isAllowed(e.target)) return
   e.stopImmediatePropagation()
   e.cancelable && e.preventDefault()
   if (e.type !== PRESS_EVENT && e.type !== POINTER_PRESS_EVENT) return

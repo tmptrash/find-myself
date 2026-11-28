@@ -329,12 +329,12 @@ const MENU_ICON_EYE_Y = -20
 // fades in (over MENU_BIRDS_FADE_SEC) while the forest row is selected and
 // out on any other row; the cave level's own ambience (cave-sound.js: the
 // drips and the draught) fades in the same way on the cave row, its drips
-// heard as from MENU_CAVE_LISTENER_Y of the level (near the upper hall).
+// heard as from MENU_CAVE_EAR of the level (the upper hall, over the lake).
 //
 const MENU_BIRDS_VOLUME = CFG.audio.backgroundMusic.birds
 const MENU_BIRDS_FADE_SEC = 1.5
 const MENU_CAVE_FADE_SEC = 1.5
-const MENU_CAVE_LISTENER_Y = 700
+const MENU_CAVE_EAR = { x: 1400, y: 700 }
 //
 // Section-complete markers saved as lastLesson point at the next section's
 // first lesson.
@@ -1025,7 +1025,7 @@ function updateMenuCaveSound(inst, shown, dt) {
   const step = dt / MENU_CAVE_FADE_SEC
   inst.caveVolume = shown ? Math.min(1, inst.caveVolume + step) : Math.max(0, inst.caveVolume - step)
   CaveSound.setVolume(inst.caveSound, inst.caveVolume)
-  inst.caveVolume > 0 && CaveSound.onUpdate(inst.caveSound, dt, MENU_CAVE_LISTENER_Y)
+  inst.caveVolume > 0 && CaveSound.onUpdate(inst.caveSound, dt, MENU_CAVE_EAR)
 }
 //
 // Night picture under the forest, cave and "?" ones (a switch fades the old

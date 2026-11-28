@@ -181,6 +181,7 @@ const ALPHA_OFFSET = 3
 // A float's layer reaches this far round its piece.
 //
 const FLOAT_PAD = 8
+const FLOAT_DEEP = 1.6
 const layers = new Map()
 const surfaces = new Map()
 const bulges = new Map()
@@ -461,7 +462,9 @@ function groundBody(p) {
 }
 //
 // A float: its piece of platforms.png scaled to its width, the middle of
-// its flat top on the platform's line.
+// its flat top on the platform's line — drawn FLOAT_DEEP times as deep
+// as the piece is (stretched down from that line: a stone of some
+// depth, no thin chip).
 //
 function floatLayer(p) {
   const src = Atlas.piece(p.piece)
@@ -473,12 +476,15 @@ function floatLayer(p) {
   const topRow = (mid[Math.floor(mid.length / 2)] ?? 0) * scale
   const h = src.height * scale
   const x = Math.floor(p.x1 - FLOAT_PAD)
-  const y = Math.floor(p.y - topRow - FLOAT_PAD)
+  const y = Math.floor(p.y - topRow * FLOAT_DEEP - FLOAT_PAD)
   const canvas = document.createElement('canvas')
   canvas.width = Math.ceil(p.w + FLOAT_PAD * 2)
-  canvas.height = Math.ceil(h + FLOAT_PAD * 2)
+  canvas.height = Math.ceil(h * FLOAT_DEEP + FLOAT_PAD * 2)
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   ctx.translate(-x, -y)
+  ctx.translate(0, p.y)
+  ctx.scale(1, FLOAT_DEEP)
+  ctx.translate(0, -p.y)
   Atlas.drawPiece(ctx, p.piece, p.x, p.y - topRow + h, h, { flip: p.seed % 2 === 0 })
   return { canvas, ctx, x, y }
 }

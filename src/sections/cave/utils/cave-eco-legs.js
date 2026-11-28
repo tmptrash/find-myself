@@ -13,9 +13,10 @@ import * as Rays from './cave-eco-ray.js'
 // way the body heads, never ahead of it — and neither leg next to it is
 // in the air, it steps: over stepTime s to a spot `stride` × AHEAD ahead
 // of the rest spot, lifted `lift` px at the top of its arc. A body that
-// stands still (slower than STILL px/s) steps only a foot that lies more
-// than `stride` × SETTLE from its rest spot, and onto that spot itself —
-// so its feet, once put, stay put. A foot farther than the leg can reach
+// stands still (slower than STILL px/s) steps only a foot left badly out
+// of place — more than `stride` × SETTLE from its rest spot, farther than
+// any step leaves one — and onto that spot itself: it does not shuffle
+// its feet into a neat stance; its feet, once put, stay put. A foot farther than the leg can reach
 // from its hip is put under it at once (the body was moved, not walked),
 // and never drawn farther from it than that. A walker on
 // the ground (pose.rays) finds where each foot comes down by a ray onto
@@ -37,7 +38,7 @@ const DROP = 0.8
 const BEHIND = 0.45
 const AHEAD = 0.5
 const STILL = 2
-const SETTLE = 0.6
+const SETTLE = 1.1
 const STEP_SHARE = 0.4
 const STEP_MIN = 0.05
 const STEP_MAX = 0.22

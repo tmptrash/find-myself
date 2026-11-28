@@ -149,6 +149,17 @@ const HALF_W = TILE.h * ARM_SCALE * 0.5 * A.thickness
 //
 const TURN_FADES = [[0.1, 0.22], [0.34, 0.46], [0.54, 0.66], [0.78, 0.9]]
 //
+// Hunting, a stripe glows down the middle of each of its legs, from near
+// its root on the head (STRIPE_FROM of its length) to near its wrist
+// (STRIPE_TO) — a dim neon red (C.hunt, its core C.huntCore):
+// STRIPE_GLOW layers, each [width px, opacity], widest and faintest
+// first; it glows up and fades as inst.hunt does.
+//
+const STRIPE_FROM = 0.12
+const STRIPE_TO = 0.86
+const STRIPE_GLOW = [[4.5, 0.16], [2.4, 0.28], [1.1, 0.6]]
+const STRIPE_LEAST = 0.02
+//
 // A hand's fingers: all of them, or — on a hold — the one that hooks in
 // behind the edge it holds (BACK_FINGER, drawn behind the soil) and the
 // other two before it.
@@ -156,8 +167,9 @@ const TURN_FADES = [[0.1, 0.22], [0.34, 0.46], [0.54, 0.66], [0.78, 0.9]]
 export const HAND = { ALL: 0, FRONT: 1, BACK: 2 }
 const BACK_FINGER = 0
 //
-// Its hair: dreadlocks, rooted all over the back of its skull — above
-// where its legs are rooted, never along one line. A lock is a stretch of
+// Its hair: dreadlocks, rooted all over its skull — its crown and both
+// flanks, from over its brow to the back of its head, above where its
+// legs are rooted, never along one line. A lock is a stretch of
 // the limbs' own scales (LOCK_PX sheet px of the tile) cut to a matted
 // rope: its edges lumpy (LOCK_LUMPS: each a share of its width and a
 // wave length in sheet px), its root rounded (LOCK_ROUND px), its tip
@@ -166,7 +178,10 @@ const BACK_FINGER = 0
 // reads as a round rope, and a slanting crease across it every
 // LOCK_KNOT px (LOCK_KNOT_ALPHA) where it is twisted; LOCK_SCALE world
 // px per sheet px thick, each lock HAIR.thick[0] … [1] of that.
-// Each flank carries the locks of HAIR.rows — a row lies `in` px in from
+// Each flank carries the locks of HAIR.rows (the last along the crown,
+// either side of the head's middle line, rooted a little over the skull's
+// top line so no bare scalp shows over them; the rows start farther back
+// the lower they lie, clear of the corner of the mouth) — a row lies `in` px in from
 // the skull's top line (HAIR.dome: the top over the point `at` px behind
 // the head's middle, falling away `round` px per px² either way), `n`
 // locks of it from `from` to `to` px behind the head's middle (each
@@ -177,11 +192,16 @@ const BACK_FINGER = 0
 // root is fixed to the head, the rest of it falls (HAIR.fall px/s²),
 // keeps HAIR.keep of its speed a step, and swings behind whatever the
 // head does. A lock is stiff where it leaves the scalp: it stands out of
-// it its own way (HAIR.set[0] … [1] rad down from straight back), its
-// first joint drawn to that way by HAIR.firm of what it is off it a
-// second, each joint after it by HAIR.stiff of the one before — so no
-// two hang alike, none hangs straight down from its root, and each
-// droops into a plain hanging rope toward its end.
+// it its own way (HAIR.set[0] … [1] rad down from straight back, as the
+// head lies — HAIR.sag of that pulled toward straight down, so however
+// the head is turned, a head upright on a wall or upside down under a
+// ceiling, the locks hang), its first joint drawn to that way by
+// HAIR.firm of what it is off it a second, each joint after it by
+// HAIR.stiff of the one before — so no two hang alike and each droops
+// into a hanging rope toward its end. A lock is like a soft rubber cord:
+// a jerk draws each piece of it out (only HAIR.give of what it is off
+// its length is taken back each step, never longer than HAIR.most of
+// it) and it springs back.
 // The locks of the flank turned to the eye are drawn over the legs of
 // that side (the lowest row first, the crown's over it), the other
 // flank's under the head.
@@ -201,21 +221,25 @@ const LOCK_STEP = 4
 const LOCK_SCALE = 0.13
 const HAIR = {
   rows: [
-    { in: 17, wide: 20, from: -6, to: 43, n: 7 },
-    { in: 10, wide: 13, from: -13, to: 41, n: 8 },
-    { in: 3, wide: 5, from: -18, to: 38, n: 7 }
+    { in: 17, wide: 20, from: -10, to: 43, n: 8 },
+    { in: 10, wide: 13, from: -17, to: 41, n: 9 },
+    { in: 3, wide: 7, from: -22, to: 38, n: 9 },
+    { in: -4, wide: 2, from: -24, to: 34, n: 9 }
   ],
   dome: { at: 13, top: -24.8, round: 0.0115 },
   nudge: 2,
   joints: 7,
   step: 9,
-  long: [0.7, 1.3],
+  long: [0.49, 0.91],
   thick: [0.8, 1.25],
   set: [0.3, 1.25],
-  firm: 7,
-  stiff: 0.6,
+  sag: 0.55,
+  firm: 4,
+  stiff: 0.5,
   fall: 900,
   keep: 0.9,
+  give: 0.55,
+  most: 1.35,
   dtMost: 1 / 30,
   jump: 120
 }
@@ -448,6 +472,29 @@ export function drawHead(inst, inMouth = null) {
 }
 
 /**
+ * Draws the stripe that glows down the middle of a leg while it hunts
+ * (inst.hunt: 0 … 1): along the leg's curve as it lies now, over its
+ * skin (drawn with the leg, so whatever lies over the leg covers it).
+ * @param {Object} inst - Climber instance
+ * @param {Object} arm - The leg (its curve laid and measured)
+ */
+export function drawStripe(inst, arm) {
+  if (inst.hunt < STRIPE_LEAST || !arm.len) return
+  const stripe = inst.stripe
+  const spine = arm.spine
+  stripe.pts.length = 0
+  for (let i = 0; i < SPINE_POINTS; i++) {
+    const u = spine[i].s / arm.len
+    u >= STRIPE_FROM && u <= STRIPE_TO && stripe.pts.push((stripe.pool[stripe.pts.length] ??= inst.k.vec2(0, 0)).set(spine[i].x, spine[i].y))
+  }
+  if (stripe.pts.length < 2) return
+  for (let n = 0; n < STRIPE_GLOW.length; n++) {
+    const [width, alpha] = STRIPE_GLOW[n]
+    inst.k.drawLines({ pts: stripe.pts, width, color: n === STRIPE_GLOW.length - 1 ? stripe.core : stripe.color, opacity: alpha * inst.hunt, join: 'round' })
+  }
+}
+
+/**
  * Draws a limb's buttons on its skin: each at its share of the limb's
  * length (so they move apart as it stretches), off its middle to its
  * side, turned along it, drawn out with it and thicker as it swells.
@@ -559,8 +606,11 @@ function swingHair(inst, hair) {
     const step = HAIR.step * hair.long[n]
     const outX = -p.face * Math.cos(hair.set[n])
     const outY = Math.sin(hair.set[n])
-    const setX = (outX * c - outY * s) * step
-    const setY = (outX * s + outY * c) * step
+    const wayX = (outX * c - outY * s) * (1 - HAIR.sag)
+    const wayY = (outX * s + outY * c) * (1 - HAIR.sag) + HAIR.sag
+    const wayLen = Math.hypot(wayX, wayY) || 1
+    const setX = wayX / wayLen * step
+    const setY = wayY / wayLen * step
     const fresh = !hair.hung || Math.hypot(rx - hair.x[at], ry - hair.y[at]) > HAIR.jump
     let hold = Math.min(1, HAIR.firm * dt)
     hair.x[at] = rx
@@ -575,8 +625,9 @@ function swingHair(inst, hair) {
       const y = hair.py[i] + vy + HAIR.fall * dt * dt + (hair.y[i - 1] + setY - hair.py[i] - vy) * hold
       hold *= HAIR.stiff
       const len = Math.hypot(x - hair.x[i - 1], y - hair.y[i - 1]) || 1
-      hair.x[i] = hair.x[i - 1] + (x - hair.x[i - 1]) / len * step
-      hair.y[i] = hair.y[i - 1] + (y - hair.y[i - 1]) / len * step
+      const want = fresh ? step : Math.min(step * HAIR.most, len + (step - len) * HAIR.give)
+      hair.x[i] = hair.x[i - 1] + (x - hair.x[i - 1]) / len * want
+      hair.y[i] = hair.y[i - 1] + (y - hair.y[i - 1]) / len * want
     }
   }
   hair.hung = true

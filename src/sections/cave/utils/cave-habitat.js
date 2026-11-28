@@ -8,7 +8,10 @@ import * as Layout from './cave-layout.js'
 // line and kept as plain arrays — never read off a canvas at run time.
 // A floor: its platform, its index, the span an animal may walk (x1..x2:
 // EDGE_IN px in from a free end, where the soil drops into a shaft, and
-// WALL_IN px off a wall), and every STEP px of that span the line a body
+// WALL_IN px off a wall's broken face over the FOOT_BAND px a body stands
+// up from the soil — and short of where the soil curves up into a wall
+// steeper than FOOT_RISE px over FOOT_RUN px: a body walking up there
+// would stand in the rock), and every STEP px of that span the line a body
 // rides (`walk`: the hero's own walking line, smoothed) and the soil's
 // very top (`top`: with its small stones — where a foot is put).
 // A tremor of the ground is felt only on the floor it was made on: a
@@ -18,6 +21,9 @@ import * as Layout from './cave-layout.js'
 const STEP = 2
 const EDGE_IN = 16
 const WALL_IN = 14
+const FOOT_RUN = 8
+const FOOT_RISE = 8
+const FOOT_BAND = 16
 const SLOPE_SPAN = 6
 let floors = null
 
@@ -123,6 +129,8 @@ function build(id, i) {
   let x2 = Math.min(p.x2, Layout.WORLD_W - Layout.WALL_COLLIDE_W - WALL_IN)
   while (x1 < x2 && Ground.walkOn(p, x1) === null) x1 += STEP
   while (x2 > x1 && Ground.walkOn(p, x2) === null) x2 -= STEP
+  while (x1 < x2 && isWallFoot(p, x1, 1)) x1 += STEP
+  while (x2 > x1 && isWallFoot(p, x2, -1)) x2 -= STEP
   x1 += p.x1 > 0 ? EDGE_IN : 0
   x2 -= p.x2 < Layout.WORLD_W ? EDGE_IN : 0
   const count = Math.floor((x2 - x1) / STEP) + 1
@@ -134,6 +142,17 @@ function build(id, i) {
     walk[n] = Ground.walkOn(p, x) ?? top[n]
   }
   return { i, id, p, x1, x2, walk, top }
+}
+//
+// X at a wall's foot (the wall on the far side from `inward`, 1: to the
+// right): within WALL_IN px of its face (or past it), or the soil there
+// curving up into it — higher than FOOT_RUN px further in by more than
+// FOOT_RISE px.
+//
+function isWallFoot(p, x, inward) {
+  const top = Ground.topAt(p, x)
+  const face = Layout.wallFaceOver(-inward, top - FOOT_BAND, top)
+  return (face - x) * inward > -WALL_IN || Ground.topAt(p, x + inward * FOOT_RUN) - top > FOOT_RISE
 }
 //
 // A floor's line at X, eased between its two nearest samples.

@@ -44,6 +44,7 @@ import * as Glow from './cave-glow.js'
 import * as CaveSound from './cave-sound.js'
 import * as Eco from './cave-eco.js'
 import * as View from './cave-view.js'
+import * as Layers from './cave-layers.js'
 //
 // Cave lesson 0 — the hero drops in from the forest down the tunnel the
 // forest eye-flower's roots tore through the ceiling, onto the lake's left
@@ -138,7 +139,8 @@ const FIGHT_LOUD = 0.45
 const DEG = 180 / Math.PI
 //
 // A fish's splash sounds full within the hero's reach and fades out over
-// SPLASH_HEAR px from him.
+// SPLASH_HEAR px from him (CaveSound.nearOf: by the true distance, and
+// faint through the soil between the lake hall and the burrows).
 //
 const SPLASH_HEAR = 900
 //
@@ -160,6 +162,7 @@ const Z_BLOOD = Z_HAGGY + 0.01
 const Z_DEATH_FLIES = Z_FRONT + 0.25
 const Z_FRAME = CFG.visual.zIndex.ui - 1
 const Z_GIANT_DEBUG = Z_FRAME - 1
+const Z_LAYERS = Z_FRAME - 2
 //
 // The giant's dev scene: keys holding it in a state (the hero's x for a
 // surfacing under him), one to let it be, one toggling its debug overlay.
@@ -195,6 +198,19 @@ const CATCH_EMBED = 2
 const RIDE_SLACK = 16
 const RIDE_EPS = 1
 const PARK_Y = -10000
+//
+// The side walls are broken rock standing out past their straight
+// colliders, their foot curving up into them (cave-layout.js): the hero
+// stops at the rock — his hitbox at most WALL_TOUCH px into the face's
+// outmost point over his height — and, on the ground within TOE_NEAR px
+// of a face, before the curve at its foot gets steep: the walking line
+// under his leading toe never more than TOE_RISE px over the line under
+// him (looked for TOE_TRIES px back at most).
+//
+const WALL_TOUCH = 4
+const TOE_NEAR = 170
+const TOE_RISE = 12
+const TOE_TRIES = 120
 //
 // Death and respawn. A death at the lake (drowned, or fallen out of the
 // world over it) brings him back to the bank he last stood on: on the left
@@ -405,7 +421,7 @@ function build(k, opts) {
     heroLastX: null,
     fps: null
   }
-  inst.eco = Eco.create({ k, runners: inst.runners, onFight: x => onNewtFight(inst, x) })
+  inst.eco = Eco.create({ k, runners: inst.runners, onFight: (x, y) => onNewtFight(inst, x, y) })
   Fireflies.setNest(inst.fireflies, Lantern.holes(inst.lantern))
   const lakeSpan = CaveLake.openSpan(lake)
   inst.lakeSky = { x1: lakeSpan.x1, x2: lakeSpan.x2, y1: Layout.LAKE_SURFACE_Y - LAKE_SKY_TOP, y2: Layout.LAKE_SURFACE_Y - LAKE_SKY_LOW }
@@ -464,9 +480,10 @@ function build(k, opts) {
   inst.bubbles = Bubbles.create({ k, lake, onPop: (x, r) => onBubblePop(inst, x, r) })
   inst.bridge = StriderBridge.create({ k, striders: inst.striders, from: Pads.crownLine(pads).span().x2, to: Layout.BANK_TIP_X2, stop: inst.trumpet.x })
   createBodies(inst)
-  Ground.setMovingLines([Lurker.topLine(inst.lurker), Pads.crownLine(inst.pads), ...inst.striders.map(Strider.line), ...Eco.standLines(inst.eco)])
+  setMovingLines(inst)
   spawnHero(inst, startPose(inst))
   createHud(inst)
+  inst.layers = Layers.create({ k, level: inst, onLines: () => setMovingLines(inst) })
   initTouchInput(k)
   TouchControls.create(k, { opacity: CONTROLS_OPACITY })
   TouchControls.setVisible(true)
@@ -498,8 +515,9 @@ function onUpdate(inst) {
   driveSwarm(inst)
   updateLakeLife(inst)
   StalkEye.onUpdate(inst.stalkEye)
+  Layers.onUpdate(inst.layers)
   const focus = heroFocus(inst)
-  CaveSound.onUpdate(inst.caveSound, k.dt(), focus.y)
+  CaveSound.onUpdate(inst.caveSound, k.dt(), focus)
   View.follow(inst.view, focus.x, focus.y, focus.vy)
   inst.fps && FpsCounter.onUpdate(inst.fps)
 }
@@ -799,6 +817,7 @@ function spawnHero(inst, pose) {
     idleVocalization: null
   })
   hero.onPlayStepSound = h => playHeroStep(inst, h, false)
+  hero.character.onUpdate(() => keepOffWalls(inst, hero.character))
   //
   // The hero's own landing hooks stay silent: the level plays landings
   // itself (trackLanding), the surface's sound only, no jump tone on top.
@@ -915,6 +934,43 @@ function rideGround(inst, char) {
   bottom > hit.y + CATCH_EMBED && (char.pos.y -= bottom - hit.y - CATCH_EMBED)
 }
 //
+// Run after the hero's own move each frame (his own update, so he is
+// never drawn in the rock): back out of a wall's broken face, and back
+// down off the steep curve at a wall's foot — only while he is in play
+// (not sinking in the lake with no body, dead, nor in the trumpet). His middle is his X, not his
+// hitbox's (that shifts a few px as his sprite's frame changes size, and
+// would nudge him off the wall as he stops).
+//
+function keepOffWalls(inst, char) {
+  if (inst.drown || inst.dead || inst.inTrumpet || !char.has('body')) return
+  const box = char.worldArea().bbox()
+  const half = box.width * HALF
+  const mid = char.pos.x
+  const top = box.pos.y
+  const bottom = top + box.height
+  const left = Layout.wallFaceOver(-1, top, bottom) - WALL_TOUCH + half
+  const right = Layout.wallFaceOver(1, top, bottom) + WALL_TOUCH - half
+  let x = Math.max(left, Math.min(right, mid))
+  const grounded = inst.rodeStep || char.isGrounded()
+  grounded && inst.stepPlatform && mid - left < TOE_NEAR && (x = offFoot(inst.stepPlatform, x, half, -1))
+  grounded && inst.stepPlatform && right - mid < TOE_NEAR && (x = offFoot(inst.stepPlatform, x, half, 1))
+  x !== mid && (char.pos.x = x)
+}
+//
+// X moved back from a wall (side -1: the left one, 1: the right one)
+// until the walking line under the toe on that side is no more than
+// TOE_RISE px over the line under the hero.
+//
+function offFoot(p, x, half, side) {
+  for (let n = 0; n < TOE_TRIES; n++) {
+    const under = Ground.walkOn(p, x)
+    const toe = Ground.walkOn(p, x + side * half)
+    if (under === null || toe === null || under - toe <= TOE_RISE) return x
+    x -= side
+  }
+  return x
+}
+//
 // A creature's or the lantern's spot with its foot on its platform's top.
 //
 function rootedOn(spot) {
@@ -949,18 +1005,18 @@ function addDrawLayers(inst) {
   const k = inst.k
   k.add([k.z(Z_WORLD), { draw: () => drawWorld(inst) }])
   k.add([k.z(Z_FIREFLIES), { draw: () => drawFireflies(inst) }])
-  k.add([k.z(Z_HAGGY), { draw: () => Haggy.onDraw(inst.haggy, inst.haggyHeld) }])
+  k.add([k.z(Z_HAGGY), { draw: () => drawHaggy(inst) }])
   k.add([k.z(Z_BLOOD), { draw: () => Eco.onDrawBlood(inst.eco, View.worldRect(inst.view)) }])
-  k.add([k.z(Z_HAGGY_BACK), { draw: () => Haggy.onDrawBehind(inst.haggy) }])
+  k.add([k.z(Z_HAGGY_BACK), { draw: () => drawHaggyBehind(inst) }])
   k.add([k.z(Z_DROWN_HERO), { draw: () => drawDrowningHero(inst) }])
   k.add([k.z(Z_TERRAIN), { draw: () => drawTerrain(inst) }])
   k.add([k.z(Z_RUNNERS), { draw: () => drawRunners(inst) }])
   k.add([k.z(Z_PAVE_BACK), { draw: () => LakeBed.onDrawBack(k) }])
-  k.add([k.z(Z_GIANT), { draw: () => Giant.onDraw(inst.giant, View.worldRect(inst.view), drawHeldFish) }])
+  k.add([k.z(Z_GIANT), { draw: () => drawGiant(inst) }])
   k.add([k.z(Z_FISH), { draw: () => drawFish(inst) }])
-  k.add([k.z(Z_LURKER), { draw: () => Pads.onDraw(inst.pads, View.worldRect(inst.view)) }])
-  k.add([k.z(Z_LURKER), { draw: () => Trumpet.onDraw(inst.trumpet, View.worldRect(inst.view), inst.trumpetDraw) }])
-  k.add([k.z(Z_LURKER), { draw: () => Lurker.onDrawRosette(inst.lurker, View.worldRect(inst.view)) }])
+  k.add([k.z(Z_LURKER), { draw: () => drawPads(inst) }])
+  k.add([k.z(Z_LURKER), { draw: () => drawTrumpet(inst) }])
+  k.add([k.z(Z_LURKER), { draw: () => drawRosette(inst) }])
   k.add([k.z(Z_LURKER), { draw: () => drawLurker(inst, false) }])
   k.add([k.z(Z_LURKER_PLANTS), { draw: () => lurkerLayer(inst) === Z_LURKER_PLANTS && drawLurker(inst, true) }])
   k.add([k.z(Z_LURKER_OUT), { draw: () => lurkerLayer(inst) === Z_LURKER_OUT && drawLurker(inst, true) }])
@@ -971,6 +1027,7 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_LIGHTS), { draw: () => drawLights(inst) }])
   k.add([k.z(Z_FRONT), { draw: () => Front.onDraw(inst.front, View.worldRect(inst.view)) }])
   k.add([k.z(Z_GIANT_DEBUG), { draw: () => inst.giantDebug && Giant.onDrawDebug(inst.giant) }])
+  inst.layers && k.add([k.z(Z_LAYERS), { draw: () => Layers.onDraw(inst.layers) }])
   k.add([k.z(Z_FRAME), { draw: () => View.onDrawFrame(inst.view) }])
 }
 function drawWorld(inst) {
@@ -980,8 +1037,33 @@ function drawWorld(inst) {
 function drawTerrain(inst) {
   const view = View.worldRect(inst.view)
   Terrain.onDraw(inst.terrain, view)
-  CaveLake.onDrawAlgae(inst.lake)
-  Lantern.onDraw(inst.lantern)
+  shows(inst, Layers.LAYER.ALGAE) && CaveLake.onDrawAlgae(inst.lake)
+  shows(inst, Layers.LAYER.MUSHROOM) && Lantern.onDraw(inst.lantern)
+}
+//
+// What the layers panel (cave-layers.js) may hide: each drawn only while
+// shown.
+//
+function shows(inst, layer) {
+  return Layers.shows(inst.layers, layer)
+}
+function drawHaggy(inst) {
+  shows(inst, Layers.LAYER.HAGGY) && Haggy.onDraw(inst.haggy, inst.haggyHeld)
+}
+function drawHaggyBehind(inst) {
+  shows(inst, Layers.LAYER.HAGGY) && Haggy.onDrawBehind(inst.haggy)
+}
+function drawGiant(inst) {
+  shows(inst, Layers.LAYER.GIANT) && Giant.onDraw(inst.giant, View.worldRect(inst.view), drawHeldFish)
+}
+function drawPads(inst) {
+  shows(inst, Layers.LAYER.PADS) && Pads.onDraw(inst.pads, View.worldRect(inst.view))
+}
+function drawTrumpet(inst) {
+  shows(inst, Layers.LAYER.TRUMPET) && Trumpet.onDraw(inst.trumpet, View.worldRect(inst.view), inst.trumpetDraw)
+}
+function drawRosette(inst) {
+  shows(inst, Layers.LAYER.LURKER) && Lurker.onDrawRosette(inst.lurker, View.worldRect(inst.view))
 }
 //
 // The additive glow over the world: the cave's fireflies going in and out
@@ -989,8 +1071,8 @@ function drawTerrain(inst) {
 //
 function drawLights(inst) {
   const view = View.worldRect(inst.view)
-  Fireflies.onDrawNest(inst.fireflies, view.top, view.bottom)
-  Swarm.onDraw(inst.swarm)
+  shows(inst, Layers.LAYER.FIREFLIES) && Fireflies.onDrawNest(inst.fireflies, view.top, view.bottom)
+  shows(inst, Layers.LAYER.SWARM) && Swarm.onDraw(inst.swarm)
 }
 //
 // The runners: afraid of the hero, now and then leaping for a firefly.
@@ -1043,15 +1125,16 @@ function onHaggySeize(inst, prey) {
 // and felt through the floor by what lives on it.
 //
 function onHaggyGrip(inst, x, y) {
-  CaveSound.playGrip(inst.caveSound, HaggyPrey.gripNear(x, y, heroFocus(inst)))
+  const focus = heroFocus(inst)
+  CaveSound.playGrip(inst.caveSound, HaggyPrey.gripNear(x, y, focus) * CaveSound.muffled(focus, y))
   Eco.beastGripped(inst.eco, x, y)
 }
 //
 // A newt has bitten another: a small wet bite, heard as far as the
 // climber's jaws but FIGHT_LOUD as loud.
 //
-function onNewtFight(inst, x) {
-  const near = (HAGGY_BITE_LOUD - Math.abs(x - heroFocus(inst).x) / SPLASH_HEAR) * FIGHT_LOUD
+function onNewtFight(inst, x, y) {
+  const near = CaveSound.nearOf(heroFocus(inst), x, y, SPLASH_HEAR) * HAGGY_BITE_LOUD * FIGHT_LOUD
   CaveSound.playBite(inst.caveSound, near)
 }
 //
@@ -1061,7 +1144,7 @@ function onNewtFight(inst, x) {
 // nothing that cracks (a chew SOFT_CHEW as loud).
 //
 function onHaggyJaws(inst, prey, strength, x) {
-  const near = HAGGY_BITE_LOUD - Math.abs(x - heroFocus(inst).x) / SPLASH_HEAR
+  const near = CaveSound.nearOf(heroFocus(inst), x, inst.haggy.body.y, SPLASH_HEAR) * HAGGY_BITE_LOUD
   if (prey.kind === PREY_HERO) return CaveSound.playBite(inst.caveSound, near)
   if (prey.kind === Eco.KIND) return CaveSound.playSquelch(inst.caveSound, near * (strength < 1 ? SOFT_CHEW : 1))
   CaveSound.playCrunch(inst.caveSound, near, strength, HaggyPrey.crunchTime(strength))
@@ -1141,7 +1224,7 @@ function updateLurker(inst) {
 function onLurkerSeize(inst, prey) {
   if (prey.runner) {
     const focus = heroFocus(inst)
-    CaveSound.playSnap(inst.caveSound, 1 - Math.abs(prey.runner.pos.x - focus.x) / SPLASH_HEAR)
+    CaveSound.playSnap(inst.caveSound, CaveSound.nearOf(focus, prey.runner.pos.x, prey.runner.pos.y, SPLASH_HEAR))
     Runner.snatch(prey.runner, Runner.entrySpot(), () => heroPos(inst))
     return
   }
@@ -1224,7 +1307,7 @@ function lurkerLayer(inst) {
   return ridesLurker(inst) ? Z_LURKER_OUT : Z_LURKER_TOP
 }
 function drawLurker(inst, over) {
-  Lurker.onDraw(inst.lurker, View.worldRect(inst.view), (prey, at, angle, size) => (prey.runner ? Runner.drawHeld(prey.runner, at, angle, size) : drawEatenHero(inst, at, angle)), over)
+  shows(inst, Layers.LAYER.LURKER) && Lurker.onDraw(inst.lurker, View.worldRect(inst.view), (prey, at, angle, size) => (prey.runner ? Runner.drawHeld(prey.runner, at, angle, size) : drawEatenHero(inst, at, angle)), over)
 }
 //
 // The hero stuck in the lurker's jaws (or the climber's hand): his calm
@@ -1248,7 +1331,7 @@ function drawEatenHero(inst, at, angle) {
 //
 function onLurkerSplash(inst, x) {
   const focus = heroFocus(inst)
-  CaveSound.playSlosh(inst.caveSound, 1 - Math.abs(x - focus.x) / SPLASH_HEAR)
+  CaveSound.playSlosh(inst.caveSound, CaveSound.nearOf(focus, x, Layout.LAKE_SURFACE_Y, SPLASH_HEAR))
   CaveLake.disturb(inst.lake, x, LURKER_WAVE)
   inst.striders.forEach(strider => Strider.startle(strider, x))
   inst.fish.forEach(fish => Fish.startle(fish, x))
@@ -1276,7 +1359,7 @@ function sendVisitor(inst) {
 //
 function onLurkerDrip(inst, x) {
   const focus = heroFocus(inst)
-  CaveSound.playFishSplash(inst.caveSound, LURKER_DRIP, 1 - Math.abs(x - focus.x) / SPLASH_HEAR)
+  CaveSound.playFishSplash(inst.caveSound, LURKER_DRIP, CaveSound.nearOf(focus, x, Layout.LAKE_SURFACE_Y, SPLASH_HEAR))
   CaveLake.disturb(inst.lake, x, LURKER_DRIP)
 }
 //
@@ -1359,6 +1442,7 @@ function settleSpit(inst, char) {
   inst.spat = false
 }
 function drawRunners(inst) {
+  if (!shows(inst, Layers.LAYER.RUNNERS)) return
   const view = View.worldRect(inst.view)
   inst.runners.forEach(runner => Runner.onDraw(runner, view))
 }
@@ -1418,7 +1502,7 @@ function onFishCatch(inst, prey) {
 }
 function onGiantBreath(inst, exhale, x) {
   const focus = heroFocus(inst)
-  CaveSound.playGiantBreath(inst.caveSound, exhale, 1 - Math.abs(x - focus.x) / BREATH_HEAR)
+  CaveSound.playGiantBreath(inst.caveSound, exhale, CaveSound.nearOf(focus, x, Layout.LAKE_SURFACE_Y, BREATH_HEAR))
 }
 //
 // A bubble popped on the surface: a plip, faded over SPLASH_HEAR px from
@@ -1426,12 +1510,12 @@ function onGiantBreath(inst, exhale, x) {
 //
 function onBubblePop(inst, x, r) {
   const focus = heroFocus(inst)
-  CaveSound.playBubble(inst.caveSound, r, 1 - Math.abs(x - focus.x) / SPLASH_HEAR)
+  CaveSound.playBubble(inst.caveSound, r, CaveSound.nearOf(focus, x, Layout.LAKE_SURFACE_Y, SPLASH_HEAR))
   CaveLake.disturb(inst.lake, x, r * BUBBLE_WAVE)
 }
 function onFishSplash(inst, x, strength) {
   const focus = heroFocus(inst)
-  CaveSound.playFishSplash(inst.caveSound, strength, 1 - Math.abs(x - focus.x) / SPLASH_HEAR)
+  CaveSound.playFishSplash(inst.caveSound, strength, CaveSound.nearOf(focus, x, Layout.LAKE_SURFACE_Y, SPLASH_HEAR))
   CaveLake.disturb(inst.lake, x, strength)
 }
 //
@@ -1444,6 +1528,7 @@ function drawHeldFish(fish, view, cut) {
 // The fish far to near (deeper in z first), then the sand they spill.
 //
 function drawFish(inst) {
+  if (!shows(inst, Layers.LAYER.FISH)) return
   const view = View.worldRect(inst.view)
   inst.fish.sort((a, b) => Fish.depth(b) - Fish.depth(a))
   inst.fish.forEach(fish => Fish.onDraw(fish, view))
@@ -1458,17 +1543,18 @@ function drawFish(inst) {
 //
 function drawLakeSurface(inst) {
   const view = View.worldRect(inst.view)
-  inst.fish.forEach(fish => Fish.onDrawSplash(fish))
+  const striders = shows(inst, Layers.LAYER.STRIDERS)
+  shows(inst, Layers.LAYER.FISH) && inst.fish.forEach(fish => Fish.onDrawSplash(fish))
   Bubbles.onDraw(inst.bubbles, view)
-  Lurker.onDrawSplash(inst.lurker)
-  inst.striders.forEach(strider => Strider.onDrawWater(strider, view))
-  Pads.onDrawCrown(inst.pads, view)
-  Giant.onDrawMist(inst.giant)
-  inst.striders.forEach(strider => Strider.onDraw(strider, view))
+  shows(inst, Layers.LAYER.LURKER) && Lurker.onDrawSplash(inst.lurker)
+  striders && inst.striders.forEach(strider => Strider.onDrawWater(strider, view))
+  shows(inst, Layers.LAYER.PADS) && Pads.onDrawCrown(inst.pads, view)
+  shows(inst, Layers.LAYER.GIANT) && Giant.onDrawMist(inst.giant)
+  striders && inst.striders.forEach(strider => Strider.onDraw(strider, view))
 }
 function drawFireflies(inst) {
   const view = View.worldRect(inst.view)
-  Fireflies.onDraw(inst.fireflies, view.top, view.bottom)
+  shows(inst, Layers.LAYER.FIREFLIES) && Fireflies.onDraw(inst.fireflies, view.top, view.bottom)
 }
 //
 // Esc → menu; ambience stops on scene leave or native engine teardown.
@@ -1488,13 +1574,23 @@ function giantCommand(inst, cmd) {
 function bindLeave(inst) {
   const k = inst.k
   const stopAudio = () => CaveSound.stop(inst.caveSound)
+  const dropLayers = () => Layers.destroy(inst.layers)
   registerNativeTeardown(stopAudio)
+  registerNativeTeardown(dropLayers)
   const back = bindBackToMenuKeys(k, () => goToMenuAfterAssets(k))
   k.onSceneLeave(() => {
     back.cancel()
     stopAudio()
+    dropLayers()
     CanvasBackdrop.clearCanvasBackdrop(k)
   })
+}
+//
+// The lines the hero can stand on that move (the lurker's head, the pad
+// plant's crown, the striders, the burrows' curled woodlice).
+//
+function setMovingLines(inst) {
+  Ground.setMovingLines([Lurker.topLine(inst.lurker), Pads.crownLine(inst.pads), ...inst.striders.map(Strider.line), ...Eco.standLines(inst.eco)])
 }
 //
 // The lantern mushroom on its platform (its crumbs and dust come to rest

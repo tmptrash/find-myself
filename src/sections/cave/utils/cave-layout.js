@@ -14,7 +14,7 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 // first shaft.
 //
 export const WORLD_W = 2760
-export const WORLD_H = 2210
+export const WORLD_H = 2380
 //
 // Invisible wall bodies along both edges; the painted earth is wider and
 // ragged, so the hero can tuck slightly into its broken outline.
@@ -135,16 +135,25 @@ const HALL_UNDERSIDE = [[0, 1312], [150, 1350], [290, 1318], [430, 1372], [560, 
 // the shaft by the right wall comes down to) from the right wall to a
 // single shaft by the left wall (BURROW_SHAFT: [x1, x2]) down into the
 // lower corridor — the only way between the two; stone steps climb it,
-// zigzagging SHAFT_STEP_DX px either side of its middle, the topmost in
-// the middle of its throat between the wall and the slab's end: within a
-// jump of the slab's top, and with room either side of it for the
-// climber's head (cave-haggy-nav.js) — a throat narrower than that held
-// it up for a minute. A few more stones hang in both corridors: a way up
-// for the hero, and a place no tremor of the ground reaches.
+// zigzagging either side of its middle (SHAFT_STEP_DX: the left column
+// that far in from it, the right one that far out — the left one clear
+// of the wall by room for a newt climbing it), the topmost in the middle
+// of its throat between the wall and the slab's end: within a jump of the
+// slab's top, and with room either side of it for the climber's head
+// (cave-haggy-nav.js) — a throat narrower than that held it up for a
+// minute. A few more stones hang in both corridors: a way up for the
+// hero, and a place no tremor of the ground reaches. The slab is thick
+// and the lower corridor's floor (DEEP_FLOOR_Y) lies deep, the soil under
+// it as thick again down to the world's bottom.
 //
 const BURROW_SHAFT = [WALL_COLLIDE_W, 310]
-const SHAFT_STEP_DX = 44
-const DEEP_FLOOR_Y = 2100
+const SHAFT_STEP_DX = { left: 18, right: 44 }
+const DEEP_FLOOR_Y = 2180
+//
+// The shaft's last step stands out in the lower corridor, past the slab's
+// end: within a jump of the floor there and of the step above it.
+//
+const GAP7_X = 300
 //
 // The shaft by the right wall, between the right bank's mass and the wall:
 // its floats zigzag between a left column SHAFT_L_IN px off the bank's
@@ -181,7 +190,7 @@ export const PLATFORMS = [
     x2: WORLD_W,
     y: 1640,
     top: [[BURROW_SHAFT[1], 1640], [390, 1626], [470, 1578], [540, 1592], [640, 1648], [780, 1652], [860, 1640], [980, 1630], [1100, 1636], [1190, 1640], [1290, 1590], [1400, 1556], [1520, 1562], [1620, 1610], [1760, 1630], [1880, 1640], [2000, 1632], [2120, 1640], [2210, 1652], [2300, PASSAGE_FLOOR_Y], [2460, 1648], [2600, PASSAGE_FLOOR_Y], [WORLD_W, PASSAGE_FLOOR_Y - 4]],
-    bottom: [[BURROW_SHAFT[1], 1805], [600, 1785], [860, 1800], [1100, 1800], [1300, 1840], [1600, 1810], [1880, 1790], [2120, 1795], [2400, 1830], [WORLD_W, 1810]],
+    bottom: [[BURROW_SHAFT[1], 1885], [600, 1865], [860, 1880], [1100, 1880], [1300, 1920], [1600, 1890], [1880, 1870], [2120, 1875], [2400, 1910], [WORLD_W, 1890]],
     kind: K.LEDGE,
     seed: 59
   },
@@ -212,12 +221,13 @@ export const PLATFORMS = [
   { id: 'gap4', x: shaftStep(1), y: 1906, w: 60, piece: 'float8', kind: K.FLOAT, seed: 104 },
   { id: 'gap5', x: shaftStep(-1), y: 1978, w: 55, piece: 'float4', kind: K.FLOAT, seed: 105 },
   { id: 'gap6', x: shaftStep(1), y: 2050, w: 60, piece: 'float17', kind: K.FLOAT, seed: 117 },
+  { id: 'gap7', x: GAP7_X, y: 2075, w: 55, piece: 'float9', kind: K.FLOAT, seed: 118 },
   { id: 'burrowA', x: 700, y: 1573, w: 60, piece: 'float17', kind: K.FLOAT, seed: 111 },
   { id: 'burrowB', x: 1705, y: 1538, w: 60, piece: 'float4', kind: K.FLOAT, seed: 112 },
-  { id: 'deepA', x: 440, y: 1972, w: 60, piece: 'float8', kind: K.FLOAT, seed: 113 },
-  { id: 'deepB', x: 1340, y: 1982, w: 60, piece: 'float6', kind: K.FLOAT, seed: 114 },
-  { id: 'deepC', x: 1480, y: 1946, w: 55, piece: 'float1', kind: K.FLOAT, seed: 115 },
-  { id: 'deepD', x: 2330, y: 2012, w: 60, piece: 'float3', kind: K.FLOAT, seed: 116 }
+  { id: 'deepA', x: 440, y: 2052, w: 60, piece: 'float8', kind: K.FLOAT, seed: 113 },
+  { id: 'deepB', x: 1340, y: 2062, w: 60, piece: 'float6', kind: K.FLOAT, seed: 114 },
+  { id: 'deepC', x: 1480, y: 2026, w: 55, piece: 'float1', kind: K.FLOAT, seed: 115 },
+  { id: 'deepD', x: 2330, y: 2092, w: 60, piece: 'float3', kind: K.FLOAT, seed: 116 }
 ].map(p => (p.kind === K.FLOAT ? { ...p, x1: p.x - p.w / 2, x2: p.x + p.w / 2 } : p))
 //
 // The stalk-eye in the passage, short of the foot of the shaft; the
@@ -233,15 +243,22 @@ export const LANTERN = { x: 195, y: BANK_Y, on: HALL_FLOOR_ID }
 export const FIREFLY_BOUNDS = { x1: 70, y1: 360, x2: WORLD_W - 70, y2: LAKE_SURFACE_Y - 20 }
 //
 // Wall profile, shaped like a platform's underside: inset past the
-// collider, broad lobes and fine ones (stretch, height), nothing sticking
-// out of the face.
+// collider, broad lobes and fine ones (stretch, height) — and broken like
+// rock: straight stretches WALL_JAG_STEP..+RANGE px long between kinks,
+// each kink stood WALL_JAG px in or out at most — nothing sticking out of
+// the face (the inset is never eaten up past the collider).
 //
-const WALL_ART_INSET = 22
+const WALL_ART_INSET = 34
 const WALL_LOBE_STRETCH = 1.2
-const WALL_LOBE_AMP = 8
+const WALL_LOBE_AMP = 12
 const WALL_FINE_STRETCH = 0.6
-const WALL_FINE_AMP = 2
+const WALL_FINE_AMP = 4
 const WALL_FINE_SEED = 2.2
+const WALL_JAG = 10
+const WALL_JAG_STEP = 22
+const WALL_JAG_STEP_RANGE = 30
+const WALL_JAG_SEED = 401
+const FACE_SAMPLE = 6
 const LEFT_WALL_SEED = 1.7
 const RIGHT_WALL_SEED = 3.1
 //
@@ -280,7 +297,7 @@ const knotCurves = new Map()
 // wall's face over a quarter circle WALL_FILLET px round (a floor rising
 // to it, an underside or the ceiling coming down to it).
 //
-const WALL_FILLET = 55
+const WALL_FILLET = 110
 //
 // Profile noise octaves: wavelength (px), weight and seed multiplier.
 //
@@ -301,6 +318,7 @@ const HOLLOW_CORNER = 14
 const CORNER_STEPS = 8
 const HALF = 0.5
 let ceilingBulges = null
+const wallJags = new Map()
 
 /**
  * Ragged underside of the ceiling at world X (the entry hole not cut).
@@ -507,11 +525,48 @@ export function leftWallX(y) {
 export function rightWallX(y) {
   return WORLD_W - WALL_COLLIDE_W - WALL_ART_INSET - wallWave(y, RIGHT_WALL_SEED)
 }
+
+/**
+ * A side wall's face farthest out into the room over a span of heights
+ * (the face is broken rock: what stands by it clears its outmost point
+ * there, read every FACE_SAMPLE px).
+ * @param {number} side - -1 for the left wall, 1 for the right one
+ * @param {number} y1 - World Y of the span's top
+ * @param {number} y2 - World Y of the span's bottom
+ * @returns {number} World X
+ */
+export function wallFaceOver(side, y1, y2) {
+  let face = side < 0 ? leftWallX(y2) : rightWallX(y2)
+  for (let y = y1; y < y2; y += FACE_SAMPLE) face = side < 0 ? Math.max(face, leftWallX(y)) : Math.min(face, rightWallX(y))
+  return face
+}
 //
-// A wall face's wave at Y (positive: into the room).
+// A wall face's wave at Y (positive: into the room): its lobes and its
+// broken rock.
 //
 function wallWave(y, seed) {
-  return profileNoise(y / WALL_LOBE_STRETCH, seed) * WALL_LOBE_AMP + profileNoise(y / WALL_FINE_STRETCH, seed + WALL_FINE_SEED) * WALL_FINE_AMP
+  return profileNoise(y / WALL_LOBE_STRETCH, seed) * WALL_LOBE_AMP + profileNoise(y / WALL_FINE_STRETCH, seed + WALL_FINE_SEED) * WALL_FINE_AMP + wallJag(y, seed)
+}
+//
+// A wall's broken rock at Y: straight between kinks (laid once per wall).
+//
+function wallJag(y, seed) {
+  const kinks = jagsOf(seed)
+  const at = Math.max(0, y)
+  let i = 1
+  while (i < kinks.length - 1 && kinks[i].y < at) i++
+  const a = kinks[i - 1]
+  const b = kinks[i]
+  const u = b.y === a.y ? 0 : Math.max(0, Math.min(1, (at - a.y) / (b.y - a.y)))
+  return a.off + (b.off - a.off) * u
+}
+function jagsOf(seed) {
+  if (wallJags.has(seed)) return wallJags.get(seed)
+  const rng = createSeededRandom(Math.round(seed * WALL_JAG_SEED))
+  const kinks = []
+  for (let y = 0; y <= WORLD_H + WALL_JAG_STEP + WALL_JAG_STEP_RANGE; y += WALL_JAG_STEP + rng() * WALL_JAG_STEP_RANGE) kinks.push({ y, off: (rng() * 2 - 1) * WALL_JAG })
+  wallJags.set(seed, kinks)
+  return kinks
 }
 //
 // The ceiling's bulges along the world, placed once.
@@ -536,7 +591,7 @@ function shaftL(dx) {
 // right column, 0 for its middle.
 //
 function shaftStep(side) {
-  return (BURROW_SHAFT[0] + BURROW_SHAFT[1]) / 2 + side * SHAFT_STEP_DX
+  return (BURROW_SHAFT[0] + BURROW_SHAFT[1]) / 2 + (side < 0 ? -SHAFT_STEP_DX.left : side * SHAFT_STEP_DX.right)
 }
 function shaftR(dx) {
   return WORLD_W - SHAFT_R_IN - dx

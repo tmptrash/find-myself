@@ -150,7 +150,8 @@ export function create(cfg) {
     blinkWait: BLINK_MIN + rng() * BLINK_RANGE,
     blinkT: -1,
     batch: PolyBatch.create(),
-    colors: creatureColors(k)
+    colors: creatureColors(k),
+    hidden: false
   }
   k.add([
     k.z(Z),
@@ -337,6 +338,7 @@ function tickBlink(inst, dt) {
 // Blades, the stalk, its thorns, then the eye — one batch.
 //
 function onDraw(inst) {
+  if (inst.hidden) return
   const view = inst.getView()
   if (inst.x + CULL_PAD < view.left || inst.x - CULL_PAD > view.right || inst.y < view.top || inst.y - SEGMENTS * SEG_LEN - CULL_PAD > view.bottom) return
   const { batch, colors } = inst

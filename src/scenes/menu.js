@@ -669,13 +669,16 @@ function onStartKey(inst, key) {
   openRestartDialog(inst, level, false)
 }
 //
-// Drops the level's restart board. A board raised by a click (continueOnNo)
-// also answers "No" by continuing the level, because the click meant "play".
+// Drops the level's restart board, its vines creaking as they stretch. A
+// board raised by a click (continueOnNo) also answers "No" by continuing
+// the level, because the click meant "play".
 //
 function openRestartDialog(inst, level, continueOnNo) {
   inst.continueOnNo = continueOnNo
   inst.dialog = inst.dialogs[level.dialog ?? ConfirmDialog.LOOKS.FOREST]
+  const shown = ConfirmDialog.isOpen(inst.dialog)
   ConfirmDialog.open(inst.dialog)
+  shown || Sound.playVineStretch(inst.sound)
 }
 //
 // The restart question in one look (each level asks in its own: the forest

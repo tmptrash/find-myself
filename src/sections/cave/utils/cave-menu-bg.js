@@ -159,7 +159,7 @@ export function create(cfg) {
     trumpetCtx: null,
     trumpetDraw: null,
     lakeSky: { x1: Math.max(Layout.LAKE_X1, place.x1), x2: Math.min(Layout.LAKE_X2, place.x2), y1: Layout.LAKE_SURFACE_Y - LAKE_SKY_TOP, y2: Layout.LAKE_SURFACE_Y - LAKE_SKY_LOW },
-    runners: ready ? Runner.createAll(k) : [],
+    runners: ready ? Runner.createAll(k, null, 0) : [],
     haggy: ready ? Haggy.create({ k, seed: HAGGY_SEED, at: { x: place.x1 + (place.x2 - place.x1) * HAGGY_AT.x, y: place.y1 + (place.y2 - place.y1) * HAGGY_AT.y } }) : null,
     haggyCtx: null,
     runnerPrey: [],

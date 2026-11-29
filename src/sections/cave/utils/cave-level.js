@@ -556,7 +556,7 @@ function build(k, opts) {
   setMovingLines(inst)
   spawnHero(inst, startPose(inst))
   createHud(inst)
-  inst.layers = Layers.create({ k, level: inst, onLines: () => setMovingLines(inst), onPassage: on => putInPassage(inst, on) })
+  inst.layers = Layers.create({ k, level: inst, onLines: () => setMovingLines(inst), onPassage: on => putInPassage(inst, on), onRunners: n => setRunnerCount(inst, n) })
   inst.layers && setMovingLines(inst)
   initTouchInput(k)
   TouchControls.create(k, { opacity: CONTROLS_OPACITY })
@@ -1243,7 +1243,7 @@ function updateHaggy(inst, food) {
 //
 function onHaggySeize(inst, prey) {
   if (prey.kind === Eco.KIND) return Eco.seize(inst.eco, prey)
-  if (prey.kind === HaggyPrey.KIND_RUNNER) return Runner.snatch(prey.runner, Runner.entrySpot(), () => heroPos(inst))
+  if (prey.kind === HaggyPrey.KIND_RUNNER) return Runner.snatch(prey.runner, Runner.backSpot(prey.runner), () => heroPos(inst))
   takeHero(inst, false)
 }
 //
@@ -1314,7 +1314,7 @@ function onHaggyBite(inst, prey, bites, x, y) {
     return true
   }
   if (prey.kind === HaggyPrey.KIND_RUNNER) {
-    Runner.snatch(prey.runner, Runner.entrySpot(), () => heroPos(inst))
+    Runner.snatch(prey.runner, Runner.backSpot(prey.runner), () => heroPos(inst))
     return true
   }
   burstEatenHero(inst, x, y)
@@ -1377,7 +1377,7 @@ function onLurkerSeize(inst, prey) {
   if (prey.runner) {
     const focus = heroFocus(inst)
     shows(inst, Layers.LAYER.LURKER) && CaveSound.playSnap(inst.caveSound, CaveSound.nearOf(focus, prey.runner.pos.x, prey.runner.pos.y, SPLASH_HEAR))
-    Runner.snatch(prey.runner, Runner.entrySpot(), () => heroPos(inst))
+    Runner.snatch(prey.runner, Runner.backSpot(prey.runner), () => heroPos(inst))
     return
   }
   takeHero(inst, true)
@@ -1529,7 +1529,7 @@ function sendVisitor(inst) {
   inst.visitIn = VISIT_EVERY + Math.random() * VISIT_EVERY_RANGE
   const x = Layout.BANK_TIP_X - VISIT_IN - Math.random() * VISIT_IN_RANGE
   const spot = { x, y: Ground.topAt(Layout.lakeFloor(), x) }
-  const about = inst.runners.filter(Runner.isAbout)
+  const about = hallRunners(inst)
   if (about.some(runner => Runner.sendTo(runner, spot))) return
   const view = View.worldRect(inst.view)
   const away = about.find(runner => !inView(runner.pos, view))
@@ -1542,7 +1542,7 @@ function sendVisitor(inst) {
 function callRunnerIn(inst) {
   const hero = heroPos(inst)
   const view = View.worldRect(inst.view)
-  const about = inst.runners.filter(Runner.isAbout)
+  const about = hallRunners(inst)
   const atWayIn = Boolean(hero) && !inst.crossedLake && isWayIn(hero)
   if (!atWayIn || about.some(runner => isWayIn(runner.pos) && inView(runner.pos, view))) {
     inst.unseenFor = 0
@@ -1557,6 +1557,35 @@ function callRunnerIn(inst) {
   if (!spot || about.some(runner => isWithin(runner.pos, spot, CALL_REACH) && Runner.sendTo(runner, spot))) return
   const away = about.filter(runner => !inView(runner.pos, view))
   away.length && Runner.comeFrom(away[Math.floor(Math.random() * away.length)], entryOver(view), spot)
+}
+//
+// The runners about that live in the lake hall (those under the lake are
+// never sent up there).
+//
+function hallRunners(inst) {
+  return inst.runners.filter(runner => Runner.isAbout(runner) && !runner.below)
+}
+//
+// The runners' count set by the layers panel: some taken away or new ones
+// made, as many of them under the lake as the level keeps there (the
+// last one of the kind that has too many goes); the climber's list of
+// bodies laid anew.
+//
+function setRunnerCount(inst, n) {
+  const runners = inst.runners
+  while (runners.length > n) {
+    const below = runners.filter(runner => runner.below).length > Runner.belowShare(n)
+    const at = runners.findLastIndex(runner => Boolean(runner.below) === below)
+    runners.splice(at, 1)
+    inst.runnerPrey.splice(at, 1)
+  }
+  while (runners.length < n) {
+    const below = runners.filter(runner => runner.below).length < Runner.belowShare(runners.length + 1)
+    const runner = Runner.spawn(inst.k, below)
+    runners.push(runner)
+    inst.runnerPrey.push(HaggyPrey.create(runner))
+  }
+  inst.haggyCtx.beings.length = 0
 }
 //
 // Where a called runner turns up: on a wall of the way in, just over the

@@ -121,6 +121,29 @@ const FLOWER_SQUEEZE_TONE_START = 170
 const FLOWER_SQUEEZE_TONE_END = 70
 const FLOWER_SQUEEZE_TONE_GAIN = 0.16
 //
+// The confirm board dropping in on its two vines: each vine creaks as it
+// is drawn out — a sawtooth stick-slip (VINE_CREAKS: when it starts, the
+// pitch it glides from and to, how long, how loud) shivering by
+// VINE_WOBBLE Hz at VINE_WOBBLE_HZ, through a woody band (VINE_BAND Hz,
+// Q VINE_Q) over a high-pass (VINE_HIGHPASS) — the second vine a moment
+// after the first, a shorter, falling creak as the board bounces back; and
+// a dry rustle of its fibres over the drop.
+//
+const VINE_CREAKS = [
+  { at: 0, from: 105, to: 175, sec: 0.5, gain: 0.11 },
+  { at: 0.05, from: 122, to: 192, sec: 0.44, gain: 0.08 },
+  { at: 0.36, from: 150, to: 112, sec: 0.26, gain: 0.07 }
+]
+const VINE_WOBBLE = 9
+const VINE_WOBBLE_HZ = 23
+const VINE_BAND = 950
+const VINE_Q = 3.5
+const VINE_HIGHPASS = 260
+const VINE_RUSTLE_SEC = 0.45
+const VINE_RUSTLE_BAND = 2600
+const VINE_RUSTLE_Q = 0.9
+const VINE_RUSTLE_GAIN = 0.05
+//
 // A trampoline mushroom snapping back wide after an idle squeeze: a soft,
 // low rubbery "plop" (a sine gliding TRAMP_SNAP_TONE_START→END Hz) over a
 // barely heard muffled puff of noise. Both swell in over TRAMP_SNAP_ATTACK_SEC
@@ -1592,6 +1615,30 @@ export function playFlowerSqueeze(instance) {
   tone.stop(end)
 }
 /**
+ * The confirm board drops in on its vines: they creak as they stretch
+ * (both vines, and once more as the board bounces) over a rustle of
+ * their fibres.
+ * @param {Object} instance - Sound instance from create()
+ */
+export function playVineStretch(instance) {
+  const ctx = runningProceduralContext(instance)
+  if (!ctx) return
+  const now = ctx.currentTime
+  VINE_CREAKS.forEach(creak => playVineCreak(ctx, now + creak.at, creak))
+  const noise = ctx.createBufferSource()
+  noise.buffer = createReadyTvNoiseBuffer(ctx, VINE_RUSTLE_SEC)
+  const band = ctx.createBiquadFilter()
+  band.type = 'bandpass'
+  band.frequency.value = VINE_RUSTLE_BAND
+  band.Q.value = VINE_RUSTLE_Q
+  const env = createSoftEnvelope(ctx, now, VINE_RUSTLE_GAIN, VINE_RUSTLE_SEC)
+  noise.connect(band)
+  band.connect(env)
+  env.connect(ctx.destination)
+  noise.start(now)
+  noise.stop(now + VINE_RUSTLE_SEC)
+}
+/**
  * A trampoline mushroom snaps back wide after an idle squeeze: a small plop.
  * @param {Object} instance - Sound instance from create()
  */
@@ -1863,6 +1910,39 @@ function runningProceduralContext(instance) {
   if (globalMuteProceduralSounds) return null
   const ctx = instance?.audioContext
   return ctx && ctx.state === 'running' ? ctx : null
+}
+//
+// One vine's creak: a shivering sawtooth gliding from `from` to `to` Hz
+// through the woody band, swelling in and dying away over `sec` s.
+//
+function playVineCreak(ctx, at, creak) {
+  const end = at + creak.sec
+  const saw = ctx.createOscillator()
+  saw.type = 'sawtooth'
+  saw.frequency.setValueAtTime(creak.from, at)
+  saw.frequency.exponentialRampToValueAtTime(creak.to, end)
+  const shiver = ctx.createOscillator()
+  shiver.frequency.value = VINE_WOBBLE_HZ
+  const shiverGain = ctx.createGain()
+  shiverGain.gain.value = VINE_WOBBLE
+  shiver.connect(shiverGain)
+  shiverGain.connect(saw.frequency)
+  const band = ctx.createBiquadFilter()
+  band.type = 'bandpass'
+  band.frequency.value = VINE_BAND
+  band.Q.value = VINE_Q
+  const high = ctx.createBiquadFilter()
+  high.type = 'highpass'
+  high.frequency.value = VINE_HIGHPASS
+  const env = createSoftEnvelope(ctx, at, creak.gain, creak.sec)
+  saw.connect(band)
+  band.connect(high)
+  high.connect(env)
+  env.connect(ctx.destination)
+  saw.start(at)
+  shiver.start(at)
+  saw.stop(end)
+  shiver.stop(end)
 }
 //
 // Gain node with a short attack and an exponential tail to silence.

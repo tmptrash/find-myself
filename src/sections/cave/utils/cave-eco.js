@@ -257,7 +257,7 @@ export function create(cfg) {
     lice: [],
     newts: [],
     runners: cfg.runners,
-    roachHunger: new Float32Array(cfg.runners.length),
+    roachHunger: [],
     roachAt: 0,
     roachIn: ROACH_EVERY,
     hero: { live: false, x: 0, y: 0, feet: 0, vx: 0, grounded: false, floor: -1, ride: null, stillFor: 0, prey: false },
@@ -1410,7 +1410,7 @@ function feedRunners(inst, dt) {
   inst.roachAt = (inst.roachAt + 1) % inst.runners.length
   const n = inst.roachAt
   const runner = inst.runners[n]
-  inst.roachHunger[n] = Math.min(1, inst.roachHunger[n] + ROACH_HUNGER)
+  inst.roachHunger[n] = Math.min(1, (inst.roachHunger[n] ?? 0) + ROACH_HUNGER)
   if (inst.roachHunger[n] < ROACH_HUNGRY || !Runner.isAbout(runner)) return
   let best = null
   for (let i = 0; i < inst.litter.length; i++) {

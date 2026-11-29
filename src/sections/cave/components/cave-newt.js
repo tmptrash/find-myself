@@ -653,7 +653,7 @@ export function drawStripe(inst, k, parts, colors, view) {
   run.length = 0
   let shade = -1
   for (let i = Math.ceil(EcoAtlas.tailFrom(name) * (SPINE - 1)); i <= neck; i++) {
-    const v = Math.min(HALF, EcoAtlas.backOf(part, i / (SPINE - 1)) + STRIPE_IN / part.h)
+    const v = Math.min(1, EcoAtlas.backOf(part, i / (SPINE - 1)) + STRIPE_IN / part.h)
     const at = EcoAtlas.stripRow(k, part, inst.xs, inst.ys, SPINE, i, inst.ups[i], girth, v, inst.stripePool[i] ??= k.vec2(0, 0))
     shade < 0 && (shade = inst.shade[i])
     run.push(at)

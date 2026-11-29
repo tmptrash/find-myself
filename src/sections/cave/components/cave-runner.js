@@ -319,16 +319,22 @@ const CATCH_R = 9
 const CULL_MARGIN = 60
 const MODE = { DASH: 'dash', PAUSE: 'pause' }
 //
-// The level's runners (createAll): how many, spread over the crawl runs at
-// least SET_MIN_RUN px long — one on each, the rest by length (the longer
-// a run, the likelier) — sizes SET_SIZE..+RANGE; seeded so they start in
-// the same places (the level and the menu's picture of it alike). The
-// first SET_HUNTERS start on a top in the fireflies' air (its outward
-// normal within TOP_DOWN of straight up, JUMP_HIGH px or more under their
-// highest reach and at most HUNT_BAND px under their lowest), where they
-// will hunt them.
+// The level's runners (createAll): how many, spread over the lake hall's
+// crawl runs at least SET_MIN_RUN px long — one on each, the rest by
+// length (the longer a run, the likelier) — sizes SET_SIZE..+RANGE; seeded
+// so they start in the same places (the level and the menu's picture of
+// it alike). The first SET_HUNTERS start on a top in the fireflies' air
+// (its outward normal within TOP_DOWN of straight up, JUMP_HIGH px or more
+// under their highest reach and at most HUNT_BAND px under their lowest),
+// where they will hunt them; the last SET_BELOW live in the corridors
+// under the lake (below: anywhere on the soil's outline lower than the
+// passage's top, Layout.PASSAGE_TOP_Y) — there they start, and there they
+// come back to when something has eaten them (backSpot), never through
+// the way in at the top. More runners made later (spawn) take the same
+// share of them below.
 //
-const SET_COUNT = 7
+const SET_COUNT = 10
+const SET_BELOW = 3
 const SET_MIN_RUN = 250
 const SET_SIZE = 0.85
 const SET_SIZE_RANGE = 0.3
@@ -396,6 +402,7 @@ const PIECE_ENDS = [-380, 360]
 const PIECE_KEY = 4096
 const FLESH_W = 44
 const atlasFor = new WeakMap()
+const belowFor = new WeakMap()
 let atlas = null
 
 /**
@@ -486,7 +493,8 @@ export function create(cfg) {
     comeFrom: null,
     toward: null,
     goal: null,
-    goalFor: 0
+    goalFor: 0,
+    below: false
   }
   placeBody(inst)
   inst.legs.forEach(leg => plantAt(inst, leg))
@@ -494,40 +502,93 @@ export function create(cfg) {
 }
 
 /**
- * Creates the level's runners on its crawl runs (Surface.crawlRuns) — each
- * where it was kept (keep), if it was.
+ * Creates the level's runners on its crawl runs (Surface.crawlRuns) — as
+ * many as were kept (keep), each where it was if that is where it lives
+ * (under the lake or not); SET_COUNT of them when none were kept in this
+ * form.
  * @param {Object} k - Kaplay instance
  * @param {Array<Object>|null} [kept=null] - Their places as keep gave them
+ * @param {number} [below=SET_BELOW] - How many of them live under the lake (0 for a picture of the hall)
  * @returns {Array<Object>} Runner instances
  */
-export function createAll(k, kept = null) {
+export function createAll(k, kept = null, below = SET_BELOW) {
   const rng = createSeededRandom(SET_SEED)
   const all = Surface.crawlRuns()
-  const runs = all.filter(run => run.len >= SET_MIN_RUN)
+  const runs = all.filter(run => run.len >= SET_MIN_RUN && !isBelow(run, run.len * HALF))
   const total = runs.reduce((sum, run) => sum + run.len, 0)
   const tops = huntingTops(runs)
-  return Array.from({ length: SET_COUNT }, (_, i) => {
-    const top = i < SET_HUNTERS && tops.length ? tops[Math.floor(rng() * tops.length)] : null
+  const deep = belowSpots(all)
+  const count = kept?.length && kept.every(was => was === null || typeof was.below === 'boolean') ? kept.length : SET_COUNT
+  return Array.from({ length: count }, (_, i) => {
+    const under = deep.length > 0 && i >= count - below
+    const top = !under && i < SET_HUNTERS && tops.length ? tops[Math.floor(rng() * tops.length)] : null
     let pick = rng() * total
-    const run = top?.run ?? runs[i - SET_HUNTERS] ?? runs.find(r => (pick -= r.len) < 0) ?? runs[runs.length - 1]
-    const s = top ? top.s : rng() * run.len
+    const spot = under ? deep[Math.floor(rng() * deep.length)] : null
+    const run = spot?.run ?? top?.run ?? runs[i - SET_HUNTERS] ?? runs.find(r => (pick -= r.len) < 0) ?? runs[runs.length - 1]
+    const s = spot?.s ?? (top ? top.s : rng() * run.len)
     const dir = rng() < HALF ? -1 : 1
     const size = SET_SIZE + rng() * SET_SIZE_RANGE
     const seed = Math.floor(rng() * SET_SEED)
-    const was = keptOn(all, kept?.[i])
-    return create({ k, run: was?.run ?? run, s: was?.s ?? s, dir: was?.dir ?? dir, size, seed })
+    const was = keptOn(all, kept?.[i], under)
+    const inst = create({ k, run: was?.run ?? run, s: was?.s ?? s, dir: was?.dir ?? dir, size, seed })
+    inst.below = under
+    return inst
   })
 }
 
 /**
- * Where the runner is, to be kept (createAll puts it back there): its
- * crawl run (its place in Surface.crawlRuns), how far along it, its way.
+ * One more runner of the level's, made now: under the lake (below) or in
+ * the hall, anywhere there on a long enough run.
+ * @param {Object} k - Kaplay instance
+ * @param {boolean} below - It lives under the lake
+ * @returns {Object} Runner instance
+ */
+export function spawn(k, below) {
+  const all = Surface.crawlRuns()
+  const runs = all.filter(run => run.len >= SET_MIN_RUN && !isBelow(run, run.len * HALF))
+  const deep = belowSpots(all)
+  const under = below && deep.length > 0
+  const spot = under ? deep[Math.floor(Math.random() * deep.length)] : null
+  const run = spot?.run ?? runs[Math.floor(Math.random() * runs.length)]
+  const inst = create({ k, run, s: spot?.s ?? Math.random() * run.len, dir: Math.random() < HALF ? -1 : 1, size: SET_SIZE + Math.random() * SET_SIZE_RANGE, seed: Math.floor(Math.random() * SET_SEED) })
+  inst.below = under
+  return inst
+}
+
+/**
+ * How many of a number of the level's runners live under the lake (the
+ * share SET_BELOW of SET_COUNT).
+ * @param {number} count - How many runners
+ * @returns {number}
+ */
+export function belowShare(count) {
+  return Math.round(count * SET_BELOW / SET_COUNT)
+}
+
+/**
+ * Where a runner turns up again once something has eaten it: one that
+ * lives under the lake somewhere on the soil's outline down there, any
+ * other at the way in at the top (entrySpot).
  * @param {Object} inst - Runner instance
- * @returns {{run: number, s: number, dir: number}|null} Null on a run of another mask
+ * @returns {{x: number, y: number}} World spot (for snatch, comeFrom)
+ */
+export function backSpot(inst) {
+  const deep = inst.below ? belowSpots(Surface.crawlRuns()) : []
+  if (!deep.length) return entrySpot()
+  const at = deep[Math.floor(Math.random() * deep.length)]
+  return { x: at.x, y: at.y }
+}
+
+/**
+ * Where the runner is, to be kept (createAll puts it back there): its
+ * crawl run (its place in Surface.crawlRuns), how far along it, its way,
+ * whether it lives under the lake.
+ * @param {Object} inst - Runner instance
+ * @returns {{run: number, s: number, dir: number, below: boolean}|null} Null on a run of another mask
  */
 export function keep(inst) {
   const run = Surface.crawlRuns().indexOf(inst.run)
-  return run < 0 ? null : { run, s: Math.round(inst.s), dir: inst.dir }
+  return run < 0 ? null : { run, s: Math.round(inst.s), dir: inst.dir, below: Boolean(inst.below) }
 }
 
 /**
@@ -746,10 +807,33 @@ export function onDraw(inst, view) {
 // A kept place on the runs as they are now (null: none, or no longer one
 // of them).
 //
-function keptOn(runs, was) {
+//
+// A kept place on its run — if the runner lives where that place is
+// (under the lake or not).
+//
+function keptOn(runs, was, under) {
   const run = runs[was?.run]
   if (!run || !Number.isFinite(was.s)) return null
-  return { run, s: Math.max(0, Math.min(run.len, was.s)), dir: was.dir < 0 ? -1 : 1 }
+  const s = Math.max(0, Math.min(run.len, was.s))
+  return isBelow(run, s) === under ? { run, s, dir: was.dir < 0 ? -1 : 1 } : null
+}
+//
+// Whether a point of a run (`s` px along it) lies under the lake: lower
+// than the passage's top.
+//
+function isBelow(run, s) {
+  return Surface.sample(run, s, {}).y > Layout.PASSAGE_TOP_Y
+}
+//
+// Every point of the long runs (SET_MIN_RUN px or more) under the lake:
+// where a runner that lives there may be put (found once per run list).
+//
+function belowSpots(runs) {
+  if (belowFor.has(runs)) return belowFor.get(runs)
+  const spots = []
+  runs.forEach(run => run.len >= SET_MIN_RUN && run.pts.forEach((pt, i) => pt.y > Layout.PASSAGE_TOP_Y && spots.push({ run, s: run.s[i], x: pt.x, y: pt.y })))
+  belowFor.set(runs, spots)
+  return spots
 }
 function crossEntry(inst) {
   const here = inst.run.pts[inst.dir > 0 ? inst.run.pts.length - 1 : 0]

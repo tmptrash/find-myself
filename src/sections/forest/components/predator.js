@@ -486,8 +486,12 @@ function syncFootstepAudibility(inst) {
     Sound.setForestPredatorFootGain(sfx, 0)
     return
   }
-  const hero = heroPoint(inst)
-  const hearable = Boolean(hero) &&
+  //
+  // Heard by the hero near it whether or not it may hunt him; never while
+  // it is hidden (asleep in the level, the menu's forest faded out).
+  //
+  const hero = inst.hero?.character?.pos
+  const hearable = Boolean(hero) && !inst.obj.hidden &&
     Math.abs(hero.x - predatorBodyCenterX(inst)) <= FOOT_HEAR_RANGE_X
   if (hearable === inst.footHearable) return
   inst.footHearable = hearable

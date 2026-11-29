@@ -30,6 +30,8 @@ import * as Rays from './cave-eco-ray.js'
 // lizard's in a tunnel). A body standing on ground that lies farther from
 // the eye than where its rays land says how much higher that ground is
 // drawn (pose.up, px).
+// Every foot that comes down from a step is counted (`landed`: what a
+// footfall's sound is told by).
 // A leg may be drawn out a little to reach its foot (cfg.stretch: up to
 // that many times its length; 1: never) — both its bones grow alike —
 // before the foot is given up and put under its hip again.
@@ -79,6 +81,7 @@ export function create(cfg) {
     toX: new Float32Array(n),
     toY: new Float32Array(n),
     t: new Float32Array(n).fill(PLANTED),
+    landed: 0,
     stepTime: STEP_MAX
   }
   return inst
@@ -175,6 +178,7 @@ function swing(inst, pose, i, dt) {
   const t = Math.min(PLANTED, inst.t[i] + dt / inst.stepTime)
   const up = Math.sin(t * Math.PI) * inst.lift
   inst.t[i] = t
+  t >= PLANTED && inst.landed++
   inst.fx[i] = inst.fromX[i] + (inst.toX[i] - inst.fromX[i]) * t + pose.fy * pose.side * up
   inst.fy[i] = inst.fromY[i] + (inst.toY[i] - inst.fromY[i]) * t - pose.fx * pose.side * up
 }

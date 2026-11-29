@@ -201,7 +201,13 @@ const BACK_FINGER = 0
 // into a hanging rope toward its end. A lock is like a soft rubber cord:
 // a jerk draws each piece of it out (only HAIR.give of what it is off
 // its length is taken back each step, never longer than HAIR.most of
-// it) and it springs back.
+// it) and it springs back. The legs on its side of the head (the side
+// turned to the eye: the legs drawn over the head; else the rest) push
+// its joints out of their flesh — their half width there and LOCK_GAP px —
+// along their first LEG_REACH px from the shoulder: a leg lifted into the
+// hair lifts and parts it, a lock falling onto a leg lies on it. The push
+// is soft (PUSH_SHARE of the way out each frame) and gives the lock no
+// swing of its own (a firm lock is lifted, not flung).
 // The locks of the flank turned to the eye are drawn over the legs of
 // that side (the lowest row first, the crown's over it), the other
 // flank's under the head.
@@ -234,16 +240,20 @@ const HAIR = {
   thick: [0.8, 1.25],
   set: [0.3, 1.25],
   sag: 0.55,
-  firm: 4,
-  stiff: 0.5,
+  firm: 6,
+  stiff: 0.58,
   fall: 900,
-  keep: 0.9,
+  keep: 0.84,
   give: 0.55,
   most: 1.35,
   dtMost: 1 / 30,
   jump: 120
 }
 const HAIR_FLANKS = 2
+const LEG_REACH = 90
+const LOCK_GAP = 2
+const PUSH_LEAST = 1e-3
+const PUSH_SHARE = 0.3
 const HAIR_PER = HAIR.rows.reduce((sum, row) => sum + row.n, 0)
 const LOCK_SEED = 12.9898
 const LOCK_SEEDS = { long: 1, thick: 2.7, set: 4.3, nudge: 6.1 }
@@ -629,8 +639,48 @@ function swingHair(inst, hair) {
       hair.x[i] = hair.x[i - 1] + (x - hair.x[i - 1]) / len * want
       hair.y[i] = hair.y[i - 1] + (y - hair.y[i - 1]) / len * want
     }
+    pushOffLegs(inst, hair, at, Math.floor(n / HAIR_PER) === (p.face < 0 ? 0 : 1))
   }
   hair.hung = true
+}
+//
+// A lock's joints pushed out of the legs on its own side of the head.
+//
+function pushOffLegs(inst, hair, at, near) {
+  for (let a = 0; a < inst.arms.length; a++) {
+    const arm = inst.arms[a]
+    if (Boolean(arm.over) !== near || !arm.len) continue
+    const sp = arm.spine
+    for (let j = 1; j < HAIR.joints; j++) {
+      for (let k = 1; k < sp.length && sp[k - 1].s < LEG_REACH; k++) pushOff(hair, at + j, sp[k - 1], sp[k], halfWidth(arm, sp[k].s / arm.len) + LOCK_GAP)
+    }
+  }
+}
+//
+// A joint of a lock moved PUSH_SHARE of the way out of a stretch of a leg
+// (a to b) to `r` px off it, the way it lies from it (straight up off it
+// when right on it) — its last place moved alike, so the push is no swing.
+//
+function pushOff(hair, i, a, b, r) {
+  const ex = b.x - a.x
+  const ey = b.y - a.y
+  const t = Math.max(0, Math.min(1, ((hair.x[i] - a.x) * ex + (hair.y[i] - a.y) * ey) / (ex * ex + ey * ey || 1)))
+  const cx = a.x + ex * t
+  const cy = a.y + ey * t
+  const dx = hair.x[i] - cx
+  const dy = hair.y[i] - cy
+  const d = Math.hypot(dx, dy)
+  if (d >= r) return
+  const len = Math.hypot(ex, ey) || 1
+  const up = ex < 0 ? 1 : -1
+  const nx = d > PUSH_LEAST ? dx / d : -ey / len * up
+  const ny = d > PUSH_LEAST ? dy / d : ex / len * up
+  const mx = (cx + nx * r - hair.x[i]) * PUSH_SHARE
+  const my = (cy + ny * r - hair.y[i]) * PUSH_SHARE
+  hair.x[i] += mx
+  hair.y[i] += my
+  hair.px[i] += mx
+  hair.py[i] += my
 }
 //
 // One lock as a strip through its points, root to tip, as thick as that

@@ -936,6 +936,10 @@ function updateMenuForestLife(inst, dt) {
   WaterFlower.setHidden(life.flower, hidden)
   life.fruitLayer.hidden = hidden
   updateForestMidges(life.midges, dt, hidden ? 0 : OPAQUE)
+  //
+  // An apple falls with the level's soft thud, heard with the forest only.
+  //
+  life.orchard.sound = hidden ? null : inst.sound
   TreeFruit.tickForestTreeFruits(life.orchard, dt, inst.forestLayout.groundY)
   updateMenuWaterCycle(life, dt)
 }
@@ -1594,7 +1598,8 @@ function createMenuCrawler(inst) {
     maxX,
     groundAt: () => forestLayout.groundY,
     hero: inst.heroInst,
-    canHuntHero: () => false
+    canHuntHero: () => false,
+    sfx: inst.sound
   })
 }
 //
@@ -1659,6 +1664,7 @@ function createMenuForestLife(inst) {
     z: MENU_WATER_FLOWER_Z,
     startDelay: MENU_FLOWER_START_DELAY,
     rootArea: { x1: 0, x2: k.width() },
+    sfx: inst.sound,
     onSoilWatered: () => onMenuDropLanded(inst)
   })
   inst.forestLife = {

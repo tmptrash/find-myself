@@ -493,7 +493,7 @@ export const CAVE_CFG = {
       blindNewt: { start: 2, low: 2, most: 2, every: [25, 20] }
     },
     //
-    // What a meal is worth to who eats it (hunger taken off, 0 … 1; a
+    // What a meal is worth to who eats it (energy given back, 0 … 1; a
     // worm's: per unit of what it takes). Leave a kind of prey out and
     // it is not eaten.
     //
@@ -525,6 +525,8 @@ export const CAVE_CFG = {
       flesh: '#b8323c',         // A bitten newt's raw flesh, in the middle of its torn end
       newtLid: '#c6742d',       // The seeing newt's eyelid: its head's orange-brown skin
       newtMouth: '#3a1418',     // Inside a newt's open mouth: dark red-brown
+      newtStripe: '#ff2a3c',    // A hungry newt's glowing back stripe (the climber's hunting red)
+      newtStripeCore: '#ff9aa2', // Its bright core
       ray: '#ff2a2a'            // The surface the walkers' rays land on (showGround)
     }
   },

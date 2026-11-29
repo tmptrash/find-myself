@@ -3,8 +3,9 @@ import * as PolyBatch from '../../../utils/poly-batch.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { closeness, creatureColors, eyeVeins, addVeinedEye, addStalk, addThorns, addBlade, fillArc, makePoints } from '../utils/cave-creature-paint.js'
 //
-// The stalk-eye on the right ledge past the exit: the forest's stalk-eye
-// grown hostile. A tall blood-red contoured stalk with a lit line — thorns
+// The stalk-eyes along the corridors under the lake: the forest's
+// stalk-eye grown hostile, each drawn `scale` times as big as its art (its
+// stalk, thorns, blades and eye, and how far its stab reaches). A tall blood-red contoured stalk with a lit line — thorns
 // along it instead of the forest one's little side buds — out of a tuft of
 // blades, topped by one big bloodshot eye whose red veins run in deep
 // toward its iris. Each joint sways a little behind the one below it. The
@@ -50,14 +51,14 @@ const LEAN = 1.15
 const LEAN_EASE = 3
 //
 // The stab. A victim (the hero, not while he is safe) who stops within
-// STAB_R px of its foot — moving under STAB_STILL px/s; one who runs past
+// STAB_R px (times its scale) of its foot — moving under STAB_STILL px/s; one who runs past
 // is let be — for STAB_AFTER s on end is stabbed: it rears back
 // (STAB_BACK rad the other way, STAB_WIND s), lashes down at him
 // (STAB_HIT s) — the stalk bent just so far (STAB_BOW_MIN … STAB_BOW_MAX
 // rad, the best of STAB_TRIES tried) that its eye comes down on him (never
 // into the ground), its thorns STAB_THORNS times as long — holds there
 // STAB_HOLD s and rises
-// again over STAB_RECOVER s. If he is still within STAB_HIT_R px as it
+// again over STAB_RECOVER s. If he is still within STAB_HIT_R px (times its scale) as it
 // comes down he is hit (onStab). Then it rests STAB_REST s before it
 // counts again.
 //
@@ -110,11 +111,13 @@ const BLADE_SWAY_SPEED = 1.2
 const CULL_PAD = 80
 
 /**
- * Creates the stalk-eye standing on the ground at a point.
+ * Creates a stalk-eye standing on the ground at a point.
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
  * @param {number} cfg.x - Foot X (world)
  * @param {number} cfg.y - Foot Y (ground line)
+ * @param {number} [cfg.scale=1] - How big it is drawn (and how far it stabs)
+ * @param {number} [cfg.seed] - Its own sway and veins (else all alike)
  * @param {() => ({x: number, y: number}|null)} cfg.getHeroPos - Hero centre, null when there is none
  * @param {() => ({x: number, y: number}|null)} [cfg.getVictim] - The hero while he may be stabbed (null: none, or safe for now)
  * @param {() => void} [cfg.onStab] - Its thorns have hit the victim
@@ -123,11 +126,19 @@ const CULL_PAD = 80
  */
 export function create(cfg) {
   const { k, x, y } = cfg
-  const rng = createSeededRandom(SEED)
+  const scale = cfg.scale ?? 1
+  const rng = createSeededRandom(cfg.seed ?? SEED)
   const inst = {
     k,
     x,
     y,
+    segLen: SEG_LEN * scale,
+    wBase: W_BASE * scale,
+    wTip: W_TIP * scale,
+    thornLen: THORNS.len * scale,
+    thornTip: THORNS.tipLen * scale,
+    stabR: STAB_R * scale,
+    stabHitR: STAB_HIT_R * scale,
     getHeroPos: cfg.getHeroPos,
     getVictim: cfg.getVictim ?? null,
     onStab: cfg.onStab ?? null,
@@ -139,11 +150,11 @@ export function create(cfg) {
     stab: { on: false, t: 0, side: 1, from: 0, bow: 0, hit: false },
     victimAt: { x: 0, y: 0 },
     tip: { x: 0, y: 0 },
-    thorns: { ...THORNS },
+    thorns: { ...THORNS, step: THORNS.step * scale, len: THORNS.len * scale, tipLen: THORNS.tipLen * scale },
     time: rng() * Math.PI * 2,
     pts: makePoints(SEGMENTS),
-    blades: BLADES.map(def => ({ ...def, pts: makePoints(BLADE_SEGMENTS) })),
-    eye: { x: 0, y: 0, r: EYE_R, lookX: 0, lookY: 0, pupilR: 0, close: 0, lidFromSide: true, veins: eyeVeins(rng, EYE_VEINS, VEIN_INNER) },
+    blades: BLADES.map(def => ({ ...def, dx: def.dx * scale, len: def.len * scale, w: def.w * scale, pts: makePoints(BLADE_SEGMENTS) })),
+    eye: { x: 0, y: 0, r: EYE_R * scale, lookX: 0, lookY: 0, pupilR: 0, close: 0, lidFromSide: true, veins: eyeVeins(rng, EYE_VEINS, VEIN_INNER) },
     wanderAt: 0,
     wanderX: 0,
     wanderY: 0,
@@ -190,7 +201,7 @@ function watchVictim(inst, dt) {
   inst.restFor = Math.max(0, inst.restFor - dt)
   const victim = inst.stab.on || inst.restFor > 0 ? null : inst.getVictim?.()
   const last = inst.victimAt
-  const near = Boolean(victim) && Math.hypot(victim.x - inst.x, victim.y - inst.y) <= STAB_R
+  const near = Boolean(victim) && Math.hypot(victim.x - inst.x, victim.y - inst.y) <= inst.stabR
   const still = near && Math.hypot(victim.x - last.x, victim.y - last.y) <= STAB_STILL * dt
   last.x = victim ? victim.x : last.x
   last.y = victim ? victim.y : last.y
@@ -208,9 +219,9 @@ function startStab(inst, victim) {
   stab.bow = STAB_BOW_MIN * side
   for (let n = 0; n < STAB_TRIES; n++) {
     const bow = STAB_BOW_MIN + (STAB_BOW_MAX - STAB_BOW_MIN) * n / (STAB_TRIES - 1)
-    const tip = tipAt(bow, inst.tip)
+    const tip = tipAt(inst, bow, inst.tip)
     const d = Math.hypot(tip.x - (victim.x - inst.x) * side, tip.y - (victim.y - inst.y))
-    if (tip.y > -EYE_R || d >= best) continue
+    if (tip.y > -inst.eye.r || d >= best) continue
     best = d
     stab.bow = bow * side
   }
@@ -225,13 +236,13 @@ function startStab(inst, victim) {
 // Where the stalk's tip ends, bowed `bow` rad to the right: to the right
 // of its foot (x) and below it (y), written to `out`.
 //
-function tipAt(bow, out) {
+function tipAt(inst, bow, out) {
   out.x = 0
   out.y = 0
   for (let i = 1; i <= SEGMENTS; i++) {
     const a = -Math.PI / 2 + bow * i / SEGMENTS
-    out.x += Math.cos(a) * SEG_LEN
-    out.y += Math.sin(a) * SEG_LEN
+    out.x += Math.cos(a) * inst.segLen
+    out.y += Math.sin(a) * inst.segLen
   }
   return out
 }
@@ -249,8 +260,8 @@ function runStab(inst, dt) {
   else if (up < 0) inst.bow = back + (stab.bow - back) * Math.min(1, down / STAB_HIT) ** 2
   else inst.bow = stab.bow * (1 - ease(up / STAB_RECOVER))
   const long = down < 0 ? 0 : up < 0 ? Math.min(1, down / STAB_HIT) : 1 - Math.min(1, up / STAB_RECOVER)
-  inst.thorns.len = THORNS.len * (1 + (STAB_THORNS - 1) * long)
-  inst.thorns.tipLen = THORNS.tipLen * (1 + (STAB_THORNS - 1) * long)
+  inst.thorns.len = inst.thornLen * (1 + (STAB_THORNS - 1) * long)
+  inst.thorns.tipLen = inst.thornTip * (1 + (STAB_THORNS - 1) * long)
   down >= STAB_HIT && !stab.hit && hitVictim(inst)
   if (up < STAB_RECOVER) return
   stab.on = false
@@ -259,7 +270,7 @@ function runStab(inst, dt) {
 function hitVictim(inst) {
   const victim = inst.getVictim?.()
   inst.stab.hit = true
-  victim && Math.hypot(victim.x - inst.x, victim.y - inst.y) <= STAB_HIT_R && inst.onStab?.()
+  victim && Math.hypot(victim.x - inst.x, victim.y - inst.y) <= inst.stabHitR && inst.onStab?.()
 }
 function ease(t) {
   const u = Math.max(0, Math.min(1, t))
@@ -286,8 +297,8 @@ function poseStalk(inst) {
     const u = i / SEGMENTS
     const sway = Math.sin(inst.time * SWAY_SPEED - i * SWAY_LAG) * SWAY * u
     const a = -Math.PI / 2 + (REST_LEAN + REST_BEND * u) * relax + sway + inst.bow * u
-    pts[i].x = pts[i - 1].x + Math.cos(a) * SEG_LEN
-    pts[i].y = pts[i - 1].y + Math.sin(a) * SEG_LEN
+    pts[i].x = pts[i - 1].x + Math.cos(a) * inst.segLen
+    pts[i].y = pts[i - 1].y + Math.sin(a) * inst.segLen
   }
   inst.eye.x = pts[SEGMENTS].x
   inst.eye.y = pts[SEGMENTS].y
@@ -301,7 +312,7 @@ function poseBlade(inst, blade) {
 //
 function aimEye(inst, hero, dist, dt) {
   const eye = inst.eye
-  const reach = EYE_R * LOOK_FRAC
+  const reach = eye.r * LOOK_FRAC
   let tx = inst.wanderX
   let ty = inst.wanderY
   if (hero && dist < WATCH_REACH) {
@@ -314,7 +325,7 @@ function aimEye(inst, hero, dist, dt) {
   const ease = Math.min(1, dt * LOOK_EASE)
   eye.lookX += (tx - eye.lookX) * ease
   eye.lookY += (ty - eye.lookY) * ease
-  eye.pupilR = EYE_R * (PUPIL_RELAXED + (PUPIL_TENSE - PUPIL_RELAXED) * inst.tension)
+  eye.pupilR = eye.r * (PUPIL_RELAXED + (PUPIL_TENSE - PUPIL_RELAXED) * inst.tension)
 }
 function tickWander(inst, reach) {
   if (inst.k.time() < inst.wanderAt) return
@@ -340,10 +351,10 @@ function tickBlink(inst, dt) {
 function onDraw(inst) {
   if (inst.hidden) return
   const view = inst.getView()
-  if (inst.x + CULL_PAD < view.left || inst.x - CULL_PAD > view.right || inst.y < view.top || inst.y - SEGMENTS * SEG_LEN - CULL_PAD > view.bottom) return
+  if (inst.x + CULL_PAD < view.left || inst.x - CULL_PAD > view.right || inst.y < view.top || inst.y - SEGMENTS * inst.segLen - CULL_PAD > view.bottom) return
   const { batch, colors } = inst
-  addStalk(batch, inst.pts, W_BASE, W_TIP, colors, CONTOUR_PAD, LIGHT_FRAC)
-  addThorns(batch, inst.pts, W_BASE, W_TIP, inst.thorns, colors)
+  addStalk(batch, inst.pts, inst.wBase, inst.wTip, colors, CONTOUR_PAD, LIGHT_FRAC)
+  addThorns(batch, inst.pts, inst.wBase, inst.wTip, inst.thorns, colors)
   inst.blades.forEach(blade => addBlade(batch, blade.pts, blade.w, colors))
   addVeinedEye(batch, inst.eye, colors, EYE_CONTOUR)
   PolyBatch.flush(batch, inst.k)

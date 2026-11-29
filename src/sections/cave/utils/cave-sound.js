@@ -171,6 +171,27 @@ const STONE_JITTER = 0.2
 const STONE_LAND_GAIN = 1.25
 const STONE_LAND_TIME = 1.2
 //
+// A newt's foot coming down on the soil: a quiet dry rustle — a short
+// swell of band-passed noise (RUSTLE_BAND Hz) over a faint soft pad
+// (RUSTLE_PAD_LP), and RUSTLE_GRAINS tinier grains of grit within
+// RUSTLE_GRAIN_SPREAD s; each a little different (RUSTLE_JITTER of its
+// pitch, RUSTLE_LOUD_VARY of its loudness).
+//
+const RUSTLE_GAIN = 0.07
+const RUSTLE_BAND = 3200
+const RUSTLE_Q = 0.9
+const RUSTLE_TIME = 0.06
+const RUSTLE_PAD_LP = 320
+const RUSTLE_PAD_TIME = 0.045
+const RUSTLE_PAD_SHARE = 0.5
+const RUSTLE_GRAINS = 2
+const RUSTLE_GRAIN_BAND = 5200
+const RUSTLE_GRAIN_TIME = 0.022
+const RUSTLE_GRAIN_SPREAD = 0.035
+const RUSTLE_GRAIN_SHARE = 0.45
+const RUSTLE_JITTER = 0.25
+const RUSTLE_LOUD_VARY = 0.3
+//
 // The lurker's jaws snapping shut on a runner: a crisp crack of noise
 // (SNAP_BAND, Q SNAP_Q, SNAP_TIME s) over a short wet thump (SNAP_THUD_LP,
 // SNAP_THUD_TIME s), SNAP_GAIN loud by the hero, faded with distance —
@@ -548,6 +569,21 @@ export function playStoneStep(inst, land) {
   softBurst(inst, inst.brown, at, 'lowpass', STONE_THUD_LP * pitch, 1, time, gain)
   softBurst(inst, inst.white, at, 'bandpass', STONE_GRIT_BAND * pitch, STONE_GRIT_Q, grit, gain * STONE_GRIT_SHARE)
   softBurst(inst, inst.white, later, 'bandpass', STONE_GRIT_BAND * pitch, STONE_GRIT_Q, grit, gain * STONE_GRIT2_SHARE)
+}
+
+/**
+ * A newt's footfall on the soil: a quiet rustle.
+ * @param {Object} inst - Cave sound instance
+ * @param {number} near - 1 by the hero, falling off with distance (less for a slow step)
+ */
+export function playRustle(inst, near) {
+  if (!ready(inst) || near <= 0) return
+  const at = inst.ctx.currentTime
+  const pitch = 1 + (Math.random() - HALF) * RUSTLE_JITTER
+  const gain = RUSTLE_GAIN * near * vary(RUSTLE_LOUD_VARY)
+  softBurst(inst, inst.white, at, 'bandpass', RUSTLE_BAND * pitch, RUSTLE_Q, RUSTLE_TIME, gain)
+  softBurst(inst, inst.brown, at, 'lowpass', RUSTLE_PAD_LP * pitch, 1, RUSTLE_PAD_TIME, gain * RUSTLE_PAD_SHARE)
+  for (let i = 0; i < RUSTLE_GRAINS; i++) burst(inst, at + Math.random() * RUSTLE_GRAIN_SPREAD, 'bandpass', RUSTLE_GRAIN_BAND * pitch * (1 + Math.random() * HALF), RUSTLE_GRAIN_TIME, gain * RUSTLE_GRAIN_SHARE, inst.out)
 }
 
 /**

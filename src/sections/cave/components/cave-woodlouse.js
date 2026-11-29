@@ -35,8 +35,9 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // it hop (HOP); it throws a walking one on its back for FLIP..+RANGE s;
 // a landing a little farther off makes a walking one curl up.
 // It opens after CALM s without a threat, at rest, and walks off.
-// Hunger and energy (0 … 1): hungry it goes for the food it is told of;
-// tired (under TIRED) it goes home: it walks into a burrow of its kind
+// One energy (0 … 1), falling by BURN a second and given back only by
+// what it eats: under HUNGRY it goes for the food it is told of. Awake
+// and about for AWAKE s it goes home: it walks into a burrow of its kind
 // (now and then a newt's: it does not know whose it is), along its way
 // to the chamber, curls up there and sleeps SLEEP..+RANGE s in plain
 // sight, then opens, and walks out the way it went in. Running from a
@@ -77,10 +78,9 @@ const CLIMB_NEAR = 260
 const CLIMB_LEAST = 30
 const CLIMB_REST = 1
 const CLIMB_REST_RANGE = 3
-const HUNGER = 0.0025
-const HUNGRY = 0.4
-const TIRE = 0.004
-const TIRED = 0.2
+const BURN = 0.0025
+const HUNGRY = 0.6
+const AWAKE = 150
 const SLEEP = 10
 const SLEEP_RANGE = 16
 const TURN_TIME = 0.34
@@ -230,6 +230,7 @@ export function create(cfg) {
     y: Habitat.walkY(cfg.floor, cfg.x) - BODY_UP,
     vx: 0,
     vy: 0,
+    thud: 0,
     grounded: true,
     dir: Math.random() < HALF ? -1 : 1,
     tilt: 0,
@@ -237,8 +238,8 @@ export function create(cfg) {
     t: 0,
     curl: 0,
     roll: 0,
-    hunger: Math.random() * HALF,
     energy: HALF + Math.random() * HALF,
+    awake: Math.random() * AWAKE * HALF,
     calm: CALM,
     goal: cfg.x,
     wait: Math.random() * PAUSE_RANGE,
@@ -283,14 +284,14 @@ export function create(cfg) {
 
 /**
  * The woodlouse's thoughts (while it is not a ball on the move): what
- * threatens it — it curls or runs for a hole —, hunger and tiredness, and
- * where to walk next.
+ * threatens it — it curls or runs for a hole —, its energy, how long it
+ * has been awake, and where to walk next.
  * @param {Object} inst - Woodlouse
  * @param {number} dt - Seconds since it last thought
  * @param {Object} told - What its senses give it: `threat` (true: something that eats it or tramples it is near), threatX (where), threatD (how far, px), foodX (the nearest food it knows on its floor, NaN: none)
  */
 export function think(inst, dt, told) {
-  inst.hunger = Math.min(1, inst.hunger + HUNGER * dt)
+  inst.energy = Math.max(0, inst.energy - BURN * dt)
   inst.calm = told.threat ? 0 : inst.calm + dt
   if (inst.den >= 0) {
     inst.state === STATE.CURLED && inst.calm >= CALM && inst.curl >= 1 && wakeUp(inst)
@@ -308,11 +309,11 @@ export function think(inst, dt, told) {
     return
   }
   inst.state = STATE.WALK
-  inst.energy = Math.max(0, inst.energy - TIRE * dt)
+  inst.awake += dt
   inst.wait -= dt
   if (inst.into >= 0 || inst.wantClimb >= 0 || inst.wait > 0) return
-  if (inst.energy < TIRED && goHome(inst)) return
-  const hungry = inst.hunger > HUNGRY && !Number.isNaN(told.foodX)
+  if (inst.awake >= AWAKE && goHome(inst)) return
+  const hungry = inst.energy < HUNGRY && !Number.isNaN(told.foodX)
   inst.atFood = hungry && Math.abs(told.foodX - inst.x) <= ARRIVE
   inst.goal = hungry ? told.foodX : inst.x + (Math.random() - HALF) * 2 * ROAM
   inst.wait = hungry ? 0 : PAUSE + Math.random() * PAUSE_RANGE
@@ -381,12 +382,12 @@ export function startle(inst) {
 }
 
 /**
- * It has eaten: its hunger falls by what the bite was worth.
+ * It has eaten: its energy rises by what the bite was worth.
  * @param {Object} inst - Woodlouse
  * @param {number} worth - 0 … 1
  */
 export function feed(inst, worth) {
-  inst.hunger = Math.max(0, inst.hunger - worth)
+  inst.energy = Math.min(1, inst.energy + worth)
   inst.atFood = false
   inst.wait = PAUSE
 }
@@ -409,6 +410,18 @@ export function isHelpless(inst) {
  */
 export function isAbout(inst) {
   return inst.live && inst.den < 0
+}
+
+/**
+ * How fast it last hit the ground falling, since this was last asked
+ * (0: it has not).
+ * @param {Object} inst - Woodlouse
+ * @returns {number} Px/s
+ */
+export function thudOf(inst) {
+  const thud = inst.thud
+  inst.thud = 0
+  return thud
 }
 
 /**
@@ -711,7 +724,7 @@ function goDown(inst, eco, hole) {
   inst.denS = 0
   inst.stage = DEN.IN
   inst.emergeAt = eco.time + SLEEP + Math.random() * SLEEP_RANGE
-  inst.energy = 1
+  inst.awake = 0
   setState(inst, STATE.HIDING)
 }
 //
@@ -929,7 +942,7 @@ function stickIn(inst, hole) {
 //
 // In the air: falling until the ground comes up under it (a floor, or a
 // stone hanging in the air) — a bounce off a hard fall, then at rest on
-// it, the ground shaken.
+// it, the ground shaken; how fast it hit kept (thud) for its sound.
 //
 function fall(inst, dt, eco) {
   inst.vy += FALL_G * dt
@@ -942,6 +955,7 @@ function fall(inst, dt, eco) {
     return
   }
   const hard = inst.vy > BOUNCE_FROM
+  inst.thud = Math.max(inst.thud, inst.vy)
   inst.y = under - BALL_R
   inst.floor = Habitat.near(inst.x, under, GROUND_PROBE, EDGE_SLACK)
   inst.vy = hard ? -inst.vy * BOUNCE : 0

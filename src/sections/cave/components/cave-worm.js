@@ -18,7 +18,7 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // as its place, and goes on from there.
 // It pushes on in waves (PULSE_HZ: its head's speed swings between
 // PULSE_LOW of it and all of it), its rings swelling along it as it goes.
-// Its hunger (0 … 1) grows by HUNGER a second; a net's organic matter
+// Its energy (0 … 1) falls by BURN a second; a net's organic matter
 // feeds it as it crawls (cave-eco.js keeps it and lets it grow back);
 // with little of that left, or hungry, it goes out more often. Out on the
 // floor it lies LINGER..+RANGE s (feeding there falls on cave-eco.js).
@@ -37,9 +37,9 @@ const SPEED = 9
 const FLEE = 46
 const PULSE_HZ = 0.8
 const PULSE_LOW = 0.3
-const HUNGER = 0.006
+const BURN = 0.006
 const OUT_CHANCE = 0.22
-const OUT_HUNGRY = 0.55
+const OUT_HUNGRY = 0.45
 const SCARCE = 0.3
 const REST = 2
 const REST_RANGE = 6
@@ -90,7 +90,7 @@ export function create(cfg) {
     back: 0,
     state: STATE.REST,
     wait: 0,
-    hunger: Math.random() * HALF,
+    energy: 1 - Math.random() * HALF,
     scared: 0,
     felt: { x: 0, y: 0, power: 0, src: 0 },
     feltAt: 0,
@@ -121,7 +121,7 @@ export function create(cfg) {
 }
 
 /**
- * The worm's slow thoughts: its hunger, what it feels of the ground, and
+ * The worm's slow thoughts: its energy, what it feels of the ground, and
  * what to do next — rest, crawl on to another chamber, go out, come back.
  * @param {Object} inst - Worm
  * @param {number} dt - Seconds since it last thought
@@ -129,7 +129,7 @@ export function create(cfg) {
  * @param {boolean} crowded - Something big is right by its bare body
  */
 export function think(inst, dt, eco, crowded) {
-  inst.hunger = Math.min(1, inst.hunger + HUNGER * dt)
+  inst.energy = Math.max(0, inst.energy - BURN * dt)
   inst.wait -= dt
   inst.scared = Math.max(0, inst.scared - dt)
   const shaken = Sense.felt(eco.tremors, eco.time, inst.floor, inst.x, inst.feltAt, FEAR, Sense.SRC.WORM, inst.felt)
@@ -142,7 +142,7 @@ export function think(inst, dt, eco, crowded) {
     inst.state = STATE.BACK
     return
   }
-  const eager = inst.hunger > OUT_HUNGRY || eco.organic[inst.index] < SCARCE
+  const eager = inst.energy < OUT_HUNGRY || eco.organic[inst.index] < SCARCE
   inst.dest = Math.random() < (eager ? HALF : OUT_CHANCE) ? outEnd(inst) : farChamber(inst)
   inst.state = inst.net.points[inst.dest].chamber ? STATE.CRAWL : STATE.OUT
   orient(inst)

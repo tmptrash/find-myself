@@ -149,6 +149,20 @@ const HELD_HERO_LEAN = 25
 const HAGGY_BITE_LOUD = 1
 const SOFT_CHEW = 0.55
 const FIGHT_LOUD = 0.45
+//
+// A newt's footfall: heard within NEWT_STEP_HEAR px of the hero, a slow
+// step NEWT_STEP_SOFT as loud as one at NEWT_STEP_FAST px/s or faster.
+//
+const NEWT_STEP_HEAR = 520
+const NEWT_STEP_SOFT = 0.45
+const NEWT_STEP_FAST = 280
+//
+// A woodlouse ball hitting the ground: the newt's footfall rustle, heard
+// as far, LOUSE_THUD_SOFT as loud from a slow drop, all of it from one
+// at LOUSE_THUD_FAST px/s or faster.
+//
+const LOUSE_THUD_SOFT = 0.35
+const LOUSE_THUD_FAST = 420
 const DEG = 180 / Math.PI
 //
 // A fish's splash sounds full within the hero's reach and fades out over
@@ -476,11 +490,11 @@ function build(k, opts) {
     heldHero: null,
     eco: null,
     ecoNow: { hero: null, beast: null, view: { left: 0, top: 0, right: 0, bottom: 0 } },
-    ecoHero: { x: 0, y: 0, feet: 0, vx: 0, grounded: false, on: undefined },
+    ecoHero: { x: 0, y: 0, feet: 0, vx: 0, grounded: false, on: undefined, prey: false },
     heroLastX: null,
     fps: null
   }
-  inst.eco = Eco.create({ k, runners: inst.runners, onFight: (x, y) => onNewtFight(inst, x, y), kept: kept?.eco })
+  inst.eco = Eco.create({ k, runners: inst.runners, onFight: (x, y) => onNewtFight(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: () => onNewtBiteHero(inst), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), kept: kept?.eco })
   Fireflies.setNest(inst.fireflies, Lantern.holes(inst.lantern))
   const lakeSpan = CaveLake.openSpan(lake)
   inst.lakeSky = { x1: lakeSpan.x1, x2: lakeSpan.x2, y1: Layout.LAKE_SURFACE_Y - LAKE_SKY_TOP, y2: Layout.LAKE_SURFACE_Y - LAKE_SKY_LOW }
@@ -535,7 +549,7 @@ function build(k, opts) {
   inst.haggyHeld = (prey, at, angle, bites, kick, chew, claws) => drawHaggyHeld(inst, prey, at, angle, bites, kick, chew, claws)
   const getHeroPos = () => heroPos(inst)
   const getView = () => View.worldRect(inst.view)
-  inst.stalkEye = StalkEye.create({ k, ...rootedOn(Layout.STALK_EYE), getHeroPos, getView, getVictim: () => stalkEyeVictim(inst), onStab: () => killHero(inst) })
+  inst.stalkEyes = Layout.STALK_EYES.map(spot => StalkEye.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, getHeroPos, getView, getVictim: () => stalkEyeVictim(inst), onStab: () => killHero(inst) }))
   inst.bubbles = Bubbles.create({ k, lake, onPop: (x, r) => onBubblePop(inst, x, r) })
   inst.bridge = StriderBridge.create({ k, striders: inst.striders, from: Pads.crownLine(pads).span().x2, to: Layout.BANK_TIP_X2, stop: inst.trumpet.x })
   createBodies(inst)
@@ -543,6 +557,7 @@ function build(k, opts) {
   spawnHero(inst, startPose(inst))
   createHud(inst)
   inst.layers = Layers.create({ k, level: inst, onLines: () => setMovingLines(inst), onPassage: on => putInPassage(inst, on) })
+  inst.layers && setMovingLines(inst)
   initTouchInput(k)
   TouchControls.create(k, { opacity: CONTROLS_OPACITY })
   TouchControls.setVisible(true)
@@ -573,7 +588,7 @@ function onUpdate(inst) {
   releaseSwarm(inst)
   driveSwarm(inst)
   updateLakeLife(inst)
-  StalkEye.onUpdate(inst.stalkEye)
+  for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.onUpdate(inst.stalkEyes[i])
   Layers.onUpdate(inst.layers)
   const focus = heroFocus(inst)
   CaveSound.onUpdate(inst.caveSound, k.dt(), focus)
@@ -643,6 +658,7 @@ function updateEco(inst) {
     hero.feet = char.pos.y + Layout.HERO_FEET_DY
     hero.grounded = char.isGrounded()
     hero.on = inst.stepPlatform?.id
+    hero.prey = !isRespawnGrace(inst)
   }
   inst.heroLastX = about ? char.pos.x : null
   now.hero = about ? hero : null
@@ -658,7 +674,7 @@ function startleRunners(inst, at) {
 // while later (releaseSwarm).
 //
 function lanternBounce(inst) {
-  CaveSound.playLanternBounce(inst.caveSound)
+  shows(inst, Layers.LAYER.MUSHROOM) && CaveSound.playLanternBounce(inst.caveSound)
   inst.swarmIn = SWARM_DELAY
 }
 //
@@ -728,8 +744,9 @@ function heroFor(inst, layer) {
   return isRespawnGrace(inst) || !shows(inst, layer) ? null : heroPos(inst)
 }
 //
-// Fell out of the world (or the stalk-eye stabbed him): the hero breaks
-// into white fireflies and comes back on the last safe platform.
+// Fell out of the world (or a stalk-eye stabbed him, a newt bit him): the
+// hero breaks into white fireflies and comes back on the last safe
+// platform.
 //
 function killHero(inst) {
   const k = inst.k
@@ -1235,14 +1252,39 @@ function onHaggySeize(inst, prey) {
 //
 function onHaggyGrip(inst, x, y) {
   const focus = heroFocus(inst)
-  CaveSound.playGrip(inst.caveSound, HaggyPrey.gripNear(x, y, focus) * CaveSound.muffled(focus, y))
+  shows(inst, Layers.LAYER.HAGGY) && CaveSound.playGrip(inst.caveSound, HaggyPrey.gripNear(x, y, focus) * CaveSound.muffled(focus, y))
   Eco.beastGripped(inst.eco, x, y)
+}
+//
+// A hungry newt has bitten the hero: a small wet bite right by him, and
+// he dies.
+//
+function onNewtBiteHero(inst) {
+  if (inst.dead) return
+  CaveSound.playBite(inst.caveSound, FIGHT_LOUD)
+  killHero(inst)
+}
+//
+// A falling woodlouse has hit the ground: the same quiet rustle, louder
+// the harder it hit.
+//
+function onLouseThud(inst, x, y, speed) {
+  const loud = LOUSE_THUD_SOFT + (1 - LOUSE_THUD_SOFT) * Math.min(1, speed / LOUSE_THUD_FAST)
+  CaveSound.playRustle(inst.caveSound, CaveSound.nearOf(heroFocus(inst), x, y, NEWT_STEP_HEAR) * loud)
+}
+//
+// A newt's foot has come down: a quiet rustle, louder the faster it goes.
+//
+function onNewtStep(inst, x, y, speed) {
+  const loud = NEWT_STEP_SOFT + (1 - NEWT_STEP_SOFT) * Math.min(1, speed / NEWT_STEP_FAST)
+  CaveSound.playRustle(inst.caveSound, CaveSound.nearOf(heroFocus(inst), x, y, NEWT_STEP_HEAR) * loud)
 }
 //
 // A newt has bitten another: a small wet bite, heard as far as the
 // climber's jaws but FIGHT_LOUD as loud.
 //
 function onNewtFight(inst, x, y) {
+  if (!shows(inst, Layers.LAYER.NEWT) && !shows(inst, Layers.LAYER.BLIND_NEWT)) return
   const near = CaveSound.nearOf(heroFocus(inst), x, y, SPLASH_HEAR) * HAGGY_BITE_LOUD * FIGHT_LOUD
   CaveSound.playBite(inst.caveSound, near)
 }
@@ -1253,6 +1295,7 @@ function onNewtFight(inst, x, y) {
 // nothing that cracks (a chew SOFT_CHEW as loud).
 //
 function onHaggyJaws(inst, prey, strength, x) {
+  if (!shows(inst, Layers.LAYER.HAGGY)) return
   const near = CaveSound.nearOf(heroFocus(inst), x, inst.haggy.body.y, SPLASH_HEAR) * HAGGY_BITE_LOUD
   if (prey.kind === PREY_HERO) return CaveSound.playBite(inst.caveSound, near)
   if (prey.kind === Eco.KIND) return CaveSound.playSquelch(inst.caveSound, near * (strength < 1 ? SOFT_CHEW : 1))
@@ -1333,7 +1376,7 @@ function updateLurker(inst) {
 function onLurkerSeize(inst, prey) {
   if (prey.runner) {
     const focus = heroFocus(inst)
-    CaveSound.playSnap(inst.caveSound, CaveSound.nearOf(focus, prey.runner.pos.x, prey.runner.pos.y, SPLASH_HEAR))
+    shows(inst, Layers.LAYER.LURKER) && CaveSound.playSnap(inst.caveSound, CaveSound.nearOf(focus, prey.runner.pos.x, prey.runner.pos.y, SPLASH_HEAR))
     Runner.snatch(prey.runner, Runner.entrySpot(), () => heroPos(inst))
     return
   }
@@ -1470,7 +1513,7 @@ function drawBittenHero(inst, sprite, bite) {
 //
 function onLurkerSplash(inst, x) {
   const focus = heroFocus(inst)
-  CaveSound.playSlosh(inst.caveSound, CaveSound.nearOf(focus, x, Layout.LAKE_SURFACE_Y, SPLASH_HEAR))
+  shows(inst, Layers.LAYER.LURKER) && CaveSound.playSlosh(inst.caveSound, CaveSound.nearOf(focus, x, Layout.LAKE_SURFACE_Y, SPLASH_HEAR))
   CaveLake.disturb(inst.lake, x, LURKER_WAVE)
   inst.striders.forEach(strider => Strider.startle(strider, x))
   inst.fish.forEach(fish => Fish.startle(fish, x))
@@ -1556,7 +1599,7 @@ function inView(p, view) {
 //
 function onLurkerDrip(inst, x) {
   const focus = heroFocus(inst)
-  CaveSound.playFishSplash(inst.caveSound, LURKER_DRIP, CaveSound.nearOf(focus, x, Layout.LAKE_SURFACE_Y, SPLASH_HEAR))
+  shows(inst, Layers.LAYER.LURKER) && CaveSound.playFishSplash(inst.caveSound, LURKER_DRIP, CaveSound.nearOf(focus, x, Layout.LAKE_SURFACE_Y, SPLASH_HEAR))
   CaveLake.disturb(inst.lake, x, LURKER_DRIP)
 }
 //
@@ -1565,7 +1608,7 @@ function onLurkerDrip(inst, x) {
 //
 function onTrumpetCatch(inst, fish) {
   Fish.eat(fish)
-  onFishSplash(inst, inst.trumpet.x, TRUMPET_GULP)
+  onFishSplash(inst, inst.trumpet.x, TRUMPET_GULP, Layers.LAYER.TRUMPET)
 }
 //
 // The hero dropped into the trumpeter's open funnel: controls off, no
@@ -1584,7 +1627,7 @@ function grabByTrumpet(inst, char) {
   releaseGamePhysicalKeys()
   Trumpet.grab(inst.trumpet, char.pos.y, fall)
   holdInTrumpet(inst)
-  onFishSplash(inst, inst.trumpet.x, TRUMPET_GULP)
+  onFishSplash(inst, inst.trumpet.x, TRUMPET_GULP, Layers.LAYER.TRUMPET)
 }
 function holdInTrumpet(inst) {
   const at = Trumpet.heldPoint(inst.trumpet)
@@ -1599,7 +1642,7 @@ function spitHero(inst, at) {
   const hero = inst.heroInst
   const char = hero?.character
   if (!char?.exists?.()) return
-  CaveSound.playSlosh(inst.caveSound, SPIT_LOUD)
+  shows(inst, Layers.LAYER.TRUMPET) && CaveSound.playSlosh(inst.caveSound, SPIT_LOUD)
   inst.inTrumpet = false
   inst.spat = true
   hero.isSubmerging = false
@@ -1699,7 +1742,7 @@ function onFishCatch(inst, prey) {
 }
 function onGiantBreath(inst, exhale, x) {
   const focus = heroFocus(inst)
-  CaveSound.playGiantBreath(inst.caveSound, exhale, CaveSound.nearOf(focus, x, Layout.LAKE_SURFACE_Y, BREATH_HEAR))
+  shows(inst, Layers.LAYER.GIANT) && CaveSound.playGiantBreath(inst.caveSound, exhale, CaveSound.nearOf(focus, x, Layout.LAKE_SURFACE_Y, BREATH_HEAR))
 }
 //
 // A bubble popped on the surface: a plip, faded over SPLASH_HEAR px from
@@ -1707,12 +1750,12 @@ function onGiantBreath(inst, exhale, x) {
 //
 function onBubblePop(inst, x, r) {
   const focus = heroFocus(inst)
-  CaveSound.playBubble(inst.caveSound, r, CaveSound.nearOf(focus, x, Layout.LAKE_SURFACE_Y, SPLASH_HEAR))
+  shows(inst, Layers.LAYER.FISH) && CaveSound.playBubble(inst.caveSound, r, CaveSound.nearOf(focus, x, Layout.LAKE_SURFACE_Y, SPLASH_HEAR))
   CaveLake.disturb(inst.lake, x, r * BUBBLE_WAVE)
 }
-function onFishSplash(inst, x, strength) {
+function onFishSplash(inst, x, strength, layer = Layers.LAYER.FISH) {
   const focus = heroFocus(inst)
-  CaveSound.playFishSplash(inst.caveSound, strength, CaveSound.nearOf(focus, x, Layout.LAKE_SURFACE_Y, SPLASH_HEAR))
+  shows(inst, layer) && CaveSound.playFishSplash(inst.caveSound, strength, CaveSound.nearOf(focus, x, Layout.LAKE_SURFACE_Y, SPLASH_HEAR))
   CaveLake.disturb(inst.lake, x, strength)
 }
 //

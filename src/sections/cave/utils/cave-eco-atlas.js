@@ -52,7 +52,7 @@ const BAKE_OVER = 2
 const ATLAS_W = 512
 const GAP = 2
 const COLORS = CAVE_CFG.eco.colors
-const SIZE = { aphid: 0.022, glow: 0.022, worm: 0.04, louse: 0.045, newt: 0.089, drop: 0.055 }
+const SIZE = { aphid: 0.022, glow: 0.022, worm: 0.04, louse: 0.045, newt: 0.089, newtLeg: 0.076, drop: 0.055 }
 const KIND = { LIMB: 'limb', STRIP: 'strip' }
 const LIMB_END = 0.14
 const ROOT_END = 0.14
@@ -69,6 +69,7 @@ const BLOOD_PX = 12
 const BLOOD_CORE = 0.35
 const BLOOD_SOFT = 0.2
 const HALF = 0.5
+const BYTE_MAX = 255
 const DEG = 180 / Math.PI
 const STRIP_MAX = 64
 //
@@ -105,10 +106,10 @@ const PARTS = [
   ...limbs('aphid', SIZE.aphid, 3),
   ...limbs('glowAphid', SIZE.glow, 3),
   ...limbs('louse', SIZE.louse, 5),
-  ...limbs('newt', SIZE.newt, 4),
-  ...limbs('blindNewt', SIZE.newt, 4),
-  ...rooted('newtHand', SIZE.newt, 4, 'l'),
-  ...rooted('blindNewtHand', SIZE.newt, 4, 'l'),
+  ...limbs('newt', SIZE.newtLeg, 4),
+  ...limbs('blindNewt', SIZE.newtLeg, 4),
+  ...rooted('newtHand', SIZE.newtLeg, 4, 'l'),
+  ...rooted('blindNewtHand', SIZE.newtLeg, 4, 'l'),
   ...rooted('blindNewtGill', SIZE.newt, 4, 'r')
 ]
 const bakedFor = new WeakMap()
@@ -125,7 +126,7 @@ export function bake(k) {
   if (!atlas) return null
   k.loadSprite(SPRITE, atlas.canvas, { singular: true, filter: 'linear' })
   const parts = Object.fromEntries(Object.entries(atlas.parts).map(([name, part]) => [name, { ...part, anchor: k.vec2(part.ax, part.ay), anchorMirrored: k.vec2(-part.ax, part.ay) }]))
-  bakedFor.set(k, { parts, v: k.vec2(0, 0), far: getRGB(k, COLORS.farLeg), pts: [], uv: [], idx: [], pool: Array.from({ length: STRIP_MAX * 2 }, () => k.vec2(0, 0)), uvPool: Array.from({ length: STRIP_MAX * 2 }, () => k.vec2(0, 0)) })
+  bakedFor.set(k, { parts, v: k.vec2(0, 0), far: getRGB(k, COLORS.farLeg), pts: [], uv: [], idx: [], colors: [], cross: { nx: 0, ny: 0, top: 0, bottom: 0 }, pool: Array.from({ length: STRIP_MAX * 2 }, () => k.vec2(0, 0)), uvPool: Array.from({ length: STRIP_MAX * 2 }, () => k.vec2(0, 0)), colorPool: Array.from({ length: STRIP_MAX * 2 }, () => k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX)) })
   return parts
 }
 
@@ -138,11 +139,53 @@ export function bake(k) {
  * @returns {number}
  */
 export function midOf(part, u) {
-  const mids = part.mids
-  if (!mids) return HALF
-  const at = Math.max(0, Math.min(1, u)) * (MID_COLS - 1)
-  const i = Math.min(MID_COLS - 2, Math.floor(at))
-  return mids[i] + (mids[i + 1] - mids[i]) * (at - i)
+  return part.mids ? bandAt(part.mids, u) : HALF
+}
+
+/**
+ * Where a row of a strip part's picture lies as drawStrip lays it, at a
+ * point of its spine: `v` of the picture's height down from its top (the
+ * strip squeezed on the inside of a tight bend just as drawn).
+ * @param {Object} k - Kaplay instance
+ * @param {Object} part - A strip part
+ * @param {Float32Array} xs - The spine's world X, tail first
+ * @param {Float32Array} ys - The spine's world Y
+ * @param {number} count - How many points
+ * @param {number} i - The spine's point
+ * @param {number} up - The side its top lies on there (1 / -1)
+ * @param {Float32Array|null} girth - How thick it is at each point (null: all of it)
+ * @param {number} v - 0 its top … 1 its bottom
+ * @param {{x: number, y: number}} out - Written to
+ * @returns {{x: number, y: number}} out
+ */
+export function stripRow(k, part, xs, ys, count, i, up, girth, v, out) {
+  const c = crossOf(part, xs, ys, i, count, girth, up, bakedFor.get(k).cross)
+  const off = c.top - (c.top + c.bottom) * v
+  out.x = xs[i] + c.nx * off
+  out.y = ys[i] + c.ny * off
+  return out
+}
+
+/**
+ * How far down a strip part's picture its back (the top of its body)
+ * lies at a point along it: a share of the picture's height from its top
+ * (0 for a strip without its bands).
+ * @param {Object} part - A strip part
+ * @param {number} u - How far along the picture, 0 (its tail) … 1
+ * @returns {number}
+ */
+export function backOf(part, u) {
+  return part.backs ? bandAt(part.backs, u) : 0
+}
+
+/**
+ * How far along a strip part's picture its body begins: the share of its
+ * length left empty past its tail's tip (0 before the atlas is built).
+ * @param {string} name - The part's name
+ * @returns {number}
+ */
+export function tailFrom(name) {
+  return atlas?.parts[name]?.tailFrom ?? 0
 }
 
 /**
@@ -198,22 +241,34 @@ export function drawPart(k, part, x, y, angle, mirrored, opacity = 1, scale = 1,
 }
 
 /**
- * Starts drawing an animal that is turning round: until k.popTransform()
- * everything is drawn narrowed left to right about its middle — from the
- * way it faced (its new facing mirrored) through TURN_THIN of its width
- * at the turn's middle (it swings toward the eye) out to the way it
- * faces now.
+ * How wide a part of an animal turning round is drawn: from the way it
+ * faced (-1: its new facing mirrored) through its least width at the
+ * turn's middle (it swings toward the eye; TURN_THIN for what has no
+ * width of its own) out to the way it faces now (1).
+ * @param {number} turn - How far the turn has come, 0 … 1
+ * @param {number} [least=TURN_THIN] - The least width, of its length
+ * @returns {number}
+ */
+export function turnWidth(turn, least = TURN_THIN) {
+  const wide = -Math.cos(turn * Math.PI)
+  return (wide < 0 ? -1 : 1) * Math.max(least, Math.abs(wide))
+}
+
+/**
+ * Starts drawing a part of an animal that is turning round: until
+ * k.popTransform() everything is drawn `w` as wide left to right about
+ * its middle (turnWidth), moved `dx` px aside.
  * @param {Object} k - Kaplay instance
  * @param {number} x - World X of its middle
  * @param {number} y - World Y of its middle
- * @param {number} turn - How far the turn has come, 0 … 1
+ * @param {number} w - How wide (signed: mirrored below 0)
+ * @param {number} [dx=0] - Px aside
  */
-export function pushTurn(k, x, y, turn) {
+export function pushTurn(k, x, y, w, dx = 0) {
   const own = bakedFor.get(k)
-  const wide = -Math.cos(turn * Math.PI)
   k.pushTransform()
-  k.pushTranslate(own.v.set(x, y))
-  k.pushScale(own.v.set((wide < 0 ? -1 : 1) * Math.max(TURN_THIN, Math.abs(wide)), 1))
+  k.pushTranslate(own.v.set(x + dx, y))
+  k.pushScale(own.v.set(w, 1))
   k.pushTranslate(own.v.set(-x, -y))
 }
 
@@ -272,8 +327,9 @@ export function drawLooseLeg(k, thigh, shin, x, y, way, bend, mirrored, opacity 
  * @param {Float32Array|null} [girth=null] - How thick it is at each point, of its own thickness
  * @param {number} [opacity=1]
  * @param {number} [uTo=1] - How much of its picture, from the tail, is laid along the spine
+ * @param {Float32Array|null} [shade=null] - How much darker it is drawn at each point (0 … 1: black), for what lies farther from the eye
  */
-export function drawStrip(k, part, xs, ys, count, side, girth = null, opacity = 1, uTo = 1) {
+export function drawStrip(k, part, xs, ys, count, side, girth = null, opacity = 1, uTo = 1, shade = null) {
   const own = bakedFor.get(k)
   const frame = k.getSprite(SPRITE)?.data?.frames?.[0]
   if (!frame) return
@@ -282,18 +338,19 @@ export function drawStrip(k, part, xs, ys, count, side, girth = null, opacity = 
   own.pts.length = 0
   own.uv.length = 0
   own.idx.length = 0
+  own.colors.length = 0
   const sides = typeof side === 'number' ? null : side
   let up = sides ? sides[0] : side || startSide(xs, count)
   let prev = -1
   for (let i = 0; i < count; i++) {
     const was = up
     up = sides ? sides[i] : side || sideAt(xs, ys, i, count, up)
-    up !== was && (prev = addCross(own, part, q, xs, ys, i - 1, count, girth, up, uTo))
-    const at = addCross(own, part, q, xs, ys, i, count, girth, up, uTo)
+    up !== was && (prev = addCross(own, part, q, xs, ys, i - 1, count, girth, up, uTo, shade))
+    const at = addCross(own, part, q, xs, ys, i, count, girth, up, uTo, shade)
     prev >= 0 && own.idx.push(prev, prev + 1, at, prev + 1, at + 1, at)
     prev = at
   }
-  k.drawPolygon({ pts: own.pts, uv: own.uv, indices: own.idx, tex: frame.tex, opacity })
+  k.drawPolygon({ pts: own.pts, uv: own.uv, indices: own.idx, tex: frame.tex, opacity, colors: shade ? own.colors : undefined })
 }
 //
 // Which side a strip's top lies on at a point when it keeps its back up:
@@ -317,34 +374,54 @@ function startSide(xs, count) {
 // of a bend tighter than the strip is thick drawn in to STRIP_FOLD of the
 // bend's radius. Returns the first corner's index.
 //
-function addCross(own, part, q, xs, ys, i, count, girth, up, uTo) {
+function addCross(own, part, q, xs, ys, i, count, girth, up, uTo, shade) {
+  const { nx, ny, top, bottom } = crossOf(part, xs, ys, i, count, girth, up, own.cross)
+  const at = own.pts.length
+  const quad = part.quad
+  const u = q.x + (quad.x + quad.w * uTo * i / (count - 1)) * q.w
+  own.pts.push(own.pool[at].set(xs[i] + nx * top, ys[i] + ny * top), own.pool[at + 1].set(xs[i] - nx * bottom, ys[i] - ny * bottom))
+  own.uv.push(own.uvPool[at].set(u, q.y + quad.y * q.h), own.uvPool[at + 1].set(u, q.y + (quad.y + quad.h) * q.h))
+  shade && own.colors.push(lit(own.colorPool[at], shade[i]), lit(own.colorPool[at + 1], shade[i]))
+  return at
+}
+//
+// A strip across its spine at point i: the way its top side lies (nx,
+// ny) and how far its top and bottom edges lie from the spine — the side
+// on the inside of a bend tighter than the strip is thick drawn in to
+// STRIP_FOLD of the bend's radius. Written to `out`.
+//
+function crossOf(part, xs, ys, i, count, girth, up, out) {
   const a = Math.max(0, i - 1)
   const b = Math.min(count - 1, i + 1)
   const tx = xs[b] - xs[a]
   const ty = ys[b] - ys[a]
   const len = Math.hypot(tx, ty) || 1
   const half = part.h * HALF * (girth ? girth[i] : 1)
-  const nx = ty / len * up
-  const ny = -tx / len * up
-  let top = half
-  let bottom = half
-  if (i > 0 && i < count - 1) {
-    const ax = xs[i] - xs[i - 1]
-    const ay = ys[i] - ys[i - 1]
-    const bx = xs[i + 1] - xs[i]
-    const by = ys[i + 1] - ys[i]
-    const turn = Math.atan2(ax * by - ay * bx, ax * bx + ay * by)
-    const radius = (Math.hypot(ax, ay) + Math.hypot(bx, by)) * HALF / Math.max(Math.abs(turn), 1e-4)
-    const topInside = (turn > 0 ? 1 : -1) * (-ty * nx + tx * ny) > 0
-    const most = radius * STRIP_FOLD
-    topInside ? (top = Math.min(top, most)) : (bottom = Math.min(bottom, most))
-  }
-  const at = own.pts.length
-  const quad = part.quad
-  const u = q.x + (quad.x + quad.w * uTo * i / (count - 1)) * q.w
-  own.pts.push(own.pool[at].set(xs[i] + nx * top, ys[i] + ny * top), own.pool[at + 1].set(xs[i] - nx * bottom, ys[i] - ny * bottom))
-  own.uv.push(own.uvPool[at].set(u, q.y + quad.y * q.h), own.uvPool[at + 1].set(u, q.y + (quad.y + quad.h) * q.h))
-  return at
+  out.nx = ty / len * up
+  out.ny = -tx / len * up
+  out.top = half
+  out.bottom = half
+  if (i <= 0 || i >= count - 1) return out
+  const ax = xs[i] - xs[i - 1]
+  const ay = ys[i] - ys[i - 1]
+  const bx = xs[i + 1] - xs[i]
+  const by = ys[i + 1] - ys[i]
+  const turn = Math.atan2(ax * by - ay * bx, ax * bx + ay * by)
+  const radius = (Math.hypot(ax, ay) + Math.hypot(bx, by)) * HALF / Math.max(Math.abs(turn), 1e-4)
+  const topInside = (turn > 0 ? 1 : -1) * (-ty * out.nx + tx * out.ny) > 0
+  const most = radius * STRIP_FOLD
+  topInside ? (out.top = Math.min(out.top, most)) : (out.bottom = Math.min(out.bottom, most))
+  return out
+}
+//
+// A strip corner's colour: its picture as it is, darkened by `dark`.
+//
+function lit(color, dark) {
+  const v = Math.round(BYTE_MAX * (1 - Math.max(0, Math.min(1, dark))))
+  color.r = v
+  color.g = v
+  color.b = v
+  return color
 }
 //
 // A leg's two parts per leg of an animal: its thigh and its shin.
@@ -399,6 +476,8 @@ function build() {
       axis: item.axis ?? 0,
       len: item.len ?? 0,
       mids: item.mids ?? null,
+      backs: item.backs ?? null,
+      tailFrom: item.tailFrom ?? 0,
       jaw: item.jaw ?? null
     }
   })
@@ -424,7 +503,10 @@ function itemOf(spec) {
     const at = middleOf(src, spec.root, ROOT_END)
     item.pivot = [at.x / src.width, at.y / src.height]
   }
-  spec.mid && (item.mids = bodyMiddles(src))
+  const bands = spec.mid ? bodyBands(src) : null
+  bands && (item.mids = bands.mids)
+  bands && (item.backs = bands.backs)
+  bands && (item.tailFrom = bands.tailFrom)
   spec.jaw && (item.jaw = spec.jaw)
   return item
 }
@@ -452,7 +534,7 @@ function jawItems(item) {
   cut.getContext('2d').drawImage(alone, -x0, -y0)
   const hinge = jaw.lip[0]
   return [
-    { name: openOf(item.name), src: open, size: item.size, pivot: [HALF, HALF], mids: item.mids },
+    { name: openOf(item.name), src: open, size: item.size, pivot: [HALF, HALF], mids: item.mids, backs: item.backs, tailFrom: item.tailFrom },
     { name: jaw.name, src: cut, size: item.size, pivot: [(hinge[0] * w - x0) / cut.width, (hinge[1] * h - y0) / cut.height] }
   ]
 }
@@ -479,22 +561,34 @@ function copyOf(src) {
   return canvas
 }
 //
-// The middle of a strip's body down each of MID_COLS bands across its
-// picture (a share of its height), eased; a band with no body in it (the
-// picture's very ends) takes the nearest band's.
+// The middle of a strip's body and its back (its top) down each of
+// MID_COLS bands across its picture (shares of its height), eased; a band
+// with no body in it (the picture's very ends) takes the nearest band's —
+// and the share of its length before the first band with body in it.
 //
-function bodyMiddles(src) {
+function bodyBands(src) {
   const { width: w, height: h } = src
   const data = src.getContext('2d').getImageData(0, 0, w, h).data
-  const raw = new Float32Array(MID_COLS).fill(NaN)
+  const mids = new Float32Array(MID_COLS).fill(NaN)
+  const backs = new Float32Array(MID_COLS).fill(NaN)
   for (let c = 0; c < MID_COLS; c++) {
     const x1 = Math.floor(c * w / MID_COLS)
     const x2 = Math.max(x1 + 1, Math.floor((c + 1) * w / MID_COLS))
     const band = solidRows(data, w, h, x1, x2)
-    band && (raw[c] = (band.top + band.bottom + 1) * HALF / h)
+    band && (mids[c] = (band.top + band.bottom + 1) * HALF / h)
+    band && (backs[c] = band.top / h)
   }
+  const first = mids.findIndex(v => !Number.isNaN(v))
+  return { mids: softened(mids), backs: softened(backs), tailFrom: Math.max(0, first) / (MID_COLS - 1) }
+}
+//
+// A band's values over the picture's columns, gaps filled from the
+// nearest column that has one, each eased with MID_SOFT columns either
+// side.
+//
+function softened(raw) {
   for (let c = 0; c < MID_COLS; c++) Number.isNaN(raw[c]) && (raw[c] = nearestSet(raw, c))
-  const mids = new Float32Array(MID_COLS)
+  const out = new Float32Array(MID_COLS)
   for (let c = 0; c < MID_COLS; c++) {
     let sum = 0
     let n = 0
@@ -502,9 +596,17 @@ function bodyMiddles(src) {
       sum += raw[j]
       n++
     }
-    mids[c] = sum / n
+    out[c] = sum / n
   }
-  return mids
+  return out
+}
+//
+// A band's value `u` of the way along its picture.
+//
+function bandAt(values, u) {
+  const at = Math.max(0, Math.min(1, u)) * (MID_COLS - 1)
+  const i = Math.min(MID_COLS - 2, Math.floor(at))
+  return values[i] + (values[i + 1] - values[i]) * (at - i)
 }
 //
 // The first and the last row with a pixel more solid than MID_ALPHA

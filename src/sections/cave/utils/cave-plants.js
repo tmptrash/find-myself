@@ -250,7 +250,7 @@ const WALL_CEIL_CLEAR = 60
 const WALL_PLATFORM_CLEAR = 40
 //
 // Spots kept clear, each on what it is on (a platform's id, or CEILING):
-// x and half width round it — the stalk-eye on the passage's floor, the
+// x and half width round it — the stalk-eyes on the corridors' floors, the
 // lantern on the hall's, the roots' hole (the ledge the hero lands on; on
 // the ceiling only the hole itself and ENTRY_RIM px round it, so plants
 // hang round its mouth) — and the narrower half width the greenery
@@ -258,8 +258,10 @@ const WALL_PLATFORM_CLEAR = 40
 // and where the hero lands).
 //
 const CEILING = 'ceiling'
+const STALK_EYE_CLEAR = 110
+const STALK_EYE_KIT_CLEAR = 40
 const CLEAR = [
-  { x: Layout.STALK_EYE.x, r: 110, kitR: 40, on: [Layout.STALK_EYE.on] },
+  ...Layout.STALK_EYES.map(eye => ({ x: eye.x, r: STALK_EYE_CLEAR * eye.scale, kitR: STALK_EYE_KIT_CLEAR * eye.scale, on: [eye.on] })),
   { x: Layout.LANTERN.x, r: 70, kitR: 45, on: [Layout.LANTERN.on] },
   { x: Layout.ENTRY_X, r: Layout.ENTRY_HALF_W + 50, kitR: 0, on: [Layout.START_PLATFORM] },
   { x: Layout.ENTRY_X, r: Layout.ENTRY_HALF_W + ENTRY_RIM, kitR: 0, on: [CEILING] }

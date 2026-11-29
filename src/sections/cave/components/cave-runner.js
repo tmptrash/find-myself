@@ -376,8 +376,12 @@ const GOAL_FIND = 40
 const BOLD_TIME = 10
 const ENTRY_WALL = 60
 const ENTRY_TOP = 120
-const TURN_TIME = 0.3
-const TURN_THIN = 0.3
+const TURN_TIME = 0.42
+const TURN_THIN = 0.08
+const BODY_WIDE = 0.6
+const TAIL_WIDE = 0.5
+const LEG_SPREAD = 160
+const FEELER_SPREAD = 90
 const ENTRY_REACH = 130
 const COME_IN = 760
 const HELD_UP = 150
@@ -466,6 +470,7 @@ export function create(cfg) {
     v: k.vec2(0, 0),
     turn: 1,
     faced: cfg.dir,
+    yaw: { w: 1, spread: 0 },
     anchors: new Map(),
     pieces: new Map(),
     flesh: null,
@@ -721,7 +726,7 @@ export function onDraw(inst, view) {
   k.pushTransform()
   k.pushTranslate(inst.v.set(pos.x, pos.y))
   k.pushRotate(inst.angle)
-  k.pushScale(inst.v.set(inst.unit * turnWidth(inst), inst.mirror ? -inst.unit : inst.unit))
+  k.pushScale(inst.v.set(inst.unit * turnYaw(inst), inst.mirror ? -inst.unit : inst.unit))
   drawRunner(inst, parts)
   k.popTransform()
 }
@@ -766,14 +771,30 @@ function crossEntry(inst) {
   return false
 }
 //
-// How wide it is drawn along its own length while it turns round: it
-// swings toward the eye — from the way it faced (-1: its new facing
-// mirrored), narrowing to TURN_THIN at the turn's middle, out to the way
-// it faces now (1) — over TURN_TIME s, never flipping at once.
+// How it is drawn as it turns round over TURN_TIME s (slow to start and
+// to end), a body with width swinging its head toward the eye: where its
+// parts lie along it drawn in (w: from the way it faced, -1, its new
+// facing mirrored, through TURN_THIN at the turn's middle, out to the
+// way it faces now, 1) — but its body never narrower than BODY_WIDE of
+// its length and its hind part than TAIL_WIDE of its own (as wide as
+// they are, seen head or tail on), its round head never narrowed, and its legs and
+// feelers either side of it (spread: 0 … 1 at the turn's middle)
+// LEG_SPREAD and FEELER_SPREAD sheet px out to the side they are on, the
+// near side's one way, the far side's the other.
 //
-function turnWidth(inst) {
-  const wide = -Math.cos(inst.turn * Math.PI)
-  return (wide < 0 ? -1 : 1) * Math.max(TURN_THIN, Math.abs(wide))
+function turnYaw(inst) {
+  const turn = smooth(inst.turn)
+  const wide = -Math.cos(turn * Math.PI)
+  inst.yaw.w = (wide < 0 ? -1 : 1) * Math.max(TURN_THIN, Math.abs(wide))
+  inst.yaw.spread = Math.sin(turn * Math.PI)
+  return inst.yaw.w
+}
+//
+// How far out to the side a part of the far side (-1) or the near side
+// (1) is drawn now, along the body's own (drawn-in) length.
+//
+function sideOut(inst, side, spread) {
+  return side * spread * inst.yaw.spread / inst.yaw.w
 }
 function isEntryTop(p) {
   return p.y < ENTRY_TOP && Math.abs(p.x - Layout.ENTRY_X) < ENTRY_REACH
@@ -1420,10 +1441,11 @@ function drawRunner(inst, parts) {
   headed && drawFeeler(inst, parts, FEELERS[0], t * hz)
   inst.legs.forEach(leg => leg.far && leg.hipX >= lo && leg.hipX < hi && drawLeg(inst, parts, leg))
   const wag = Math.sin(inst.tailPhase * Math.PI * 2) * (TAIL_SWAY + TAIL_RUN_SWAY * runShare(inst)) + TAIL_BEND * inst.bend
-  tailed && drawPart(inst, parts.get(TAIL.piece), TAIL.at.x - ORIGIN.x, TAIL.at.y - ORIGIN.y, TAIL.pivot, wag, inst.nearColor)
+  const narrow = Math.abs(inst.yaw.w)
+  tailed && drawPart(inst, parts.get(TAIL.piece), TAIL.at.x - ORIGIN.x, TAIL.at.y - ORIGIN.y, TAIL.pivot, wag, inst.nearColor, Math.max(1, TAIL_WIDE / narrow), 1)
   headed && drawNeck(inst, parts.get(NECK.piece))
-  headed && tailed ? drawPart(inst, parts.get('runnerBody'), 0, 0, ORIGIN, -BODY_BEND * inst.bend, inst.nearColor) : drawBodyPiece(inst, parts.get('runnerBody'), lo, hi)
-  headed && drawPart(inst, parts.get(HEAD.piece), inst.head.x, inst.head.y, HEAD.pivot, 0, inst.nearColor)
+  headed && tailed ? drawPart(inst, parts.get('runnerBody'), 0, 0, ORIGIN, -BODY_BEND * inst.bend, inst.nearColor, Math.max(1, BODY_WIDE / narrow), 1) : drawBodyPiece(inst, parts.get('runnerBody'), lo, hi)
+  headed && drawPart(inst, parts.get(HEAD.piece), inst.head.x, inst.head.y, HEAD.pivot, 0, inst.nearColor, 1 / narrow, 1)
   headed && drawFeeler(inst, parts, FEELERS[1], t * hz)
   inst.legs.forEach(leg => leg.far || leg.hipX < lo || leg.hipX >= hi || drawLeg(inst, parts, leg))
 }
@@ -1441,6 +1463,8 @@ function drawPiece(inst, at, angle, size, back) {
     k.pushRotate(angle)
     k.pushScale(inst.v.set(inst.unit * size, inst.unit * size))
     k.pushTranslate(inst.v.set(back, HELD_UP))
+    inst.yaw.w = 1
+    inst.yaw.spread = 0
     drawRunner(inst, parts)
     k.popTransform()
   }
@@ -1518,7 +1542,7 @@ function drawNeck(inst, part) {
 // A feeler on the head, swinging (`cycles`: its swings so far).
 //
 function drawFeeler(inst, parts, feeler, cycles) {
-  const x = inst.head.x + feeler.at.x - HEAD.pivot.x
+  const x = inst.head.x + feeler.at.x - HEAD.pivot.x + sideOut(inst, feeler.far ? -1 : 1, FEELER_SPREAD)
   const y = inst.head.y + feeler.at.y - HEAD.pivot.y
   const angle = Math.sin(cycles * Math.PI * 2 + feeler.phase) * FEELER_SWING
   drawPart(inst, parts.get(feeler.piece), x, y, feeler.pivot, angle, feeler.far ? inst.farColor : inst.nearColor)
@@ -1552,15 +1576,17 @@ function drawLeg(inst, parts, leg) {
   const kneeB = base + bend
   const side = leg.pair >= PAIRS / 2 ? 1 : -1
   const knee = side * Math.cos(kneeA) > side * Math.cos(kneeB) ? kneeA : kneeB
-  const kx = leg.hipX + Math.cos(knee) * l1
+  const out = sideOut(inst, leg.far ? -1 : 1, LEG_SPREAD)
+  const hipX = leg.hipX + out
+  const kx = hipX + Math.cos(knee) * l1
   const ky = leg.hipY + Math.sin(knee) * l1
-  const ankleX = leg.hipX + ax
+  const ankleX = hipX + ax
   const ankleY = leg.hipY + ay
   const color = leg.far ? inst.farColor : inst.nearColor
   drawPart(inst, parts.get(`runnerFoot${leg.pair}`), ankleX, ankleY, foot.ankle, 0, color, LEG_SCALE)
   drawBone(inst, parts.get(`runnerShin${leg.pair}`), shin, kx, ky, ankleX, ankleY, color)
-  drawBone(inst, parts.get(`runnerThigh${leg.pair}`), thigh, leg.hipX, leg.hipY, kx, ky, color)
-  drawPart(inst, parts.get(`runnerHip${leg.pair}`), leg.hipX, leg.hipY, HIP_BALL, 0, color, HIP_BALL_SCALE)
+  drawBone(inst, parts.get(`runnerThigh${leg.pair}`), thigh, hipX, leg.hipY, kx, ky, color)
+  drawPart(inst, parts.get(`runnerHip${leg.pair}`), hipX, leg.hipY, HIP_BALL, 0, color, HIP_BALL_SCALE)
 }
 //
 // A leg's bone piece laid from one joint to the other (its p on the

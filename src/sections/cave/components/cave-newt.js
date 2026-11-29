@@ -23,25 +23,24 @@ import { CAVE_CFG } from '../cfg.js'
 // its head's own trail — every point where the head was that far back
 // (the head's way is kept every TRAIL_STEP px of it, at most TRAIL_MOST
 // places: along a floor or down a burrow, and how far from the eye). It
-// never walks backward. Out on a floor, all of it there, it turns round
-// on the spot (swing): its body swings about its shoulders toward the
-// eye and away to the other side over SWING_TIME s — drawn narrowed
-// along its length as it comes round (by the cosine of the swing, never
-// under SWING_THIN of its length: at the swing's middle it faces the
-// eye), the rise and fall of its back along it brought in to its
-// shoulders' height as much (else, short, it would stand on end), its
-// back up all the while — and at the middle its trail is laid
-// anew the other way, mirrored about its shoulders, so it walks on with
-// all of its body behind it: no fold, no loop. Elsewhere (part of it in a
-// burrow's mouth, by a floor's end, on a wall) its head swings round
-// toward the eye along half an ellipse (TURN: `a` px on
-// the way it went, coming round 2 × `b` px nearer) — quickly, TURN_PACE
-// times its pace (TURN_LEAST px/s at least) — and its body follows
-// round that arc at its full thickness, at TURN_RUSH px/s at least and
-// with no pause till all of it has come round — what still runs the old way lies
-// farther from the eye, drawn that much higher, the head's part over it
-// (a second turn while the first is still in its body puts what lies
-// behind it farther yet). Its head never bends: its last HEAD_LEN px lie
+// never walks backward. It turns round as a real one does, its body
+// going round after its head like a wave down it: on a floor (all of it
+// there — with part of it still down a burrow's mouth it walks on till
+// all of it is out) and on a wall alike its head swings round toward the
+// eye along half an ellipse (TURN: `a` px on the way it went, less by a
+// floor's end, coming round 2 × `b` px nearer) — quickly, TURN_PACE times
+// its pace (TURN_LEAST px/s at least) — and its body follows round that
+// arc point by point along the head's own trail, at TURN_RUSH px/s at
+// least and with no pause till all of it has come round, so the bend
+// runs down it from its neck to its tail's tip. What still runs the old
+// way lies farther from the eye: drawn that much higher, thinner by
+// FAR_THIN of itself per px farther (FAR_LEAST at the least) and darker
+// by FAR_DARK (FAR_DARKEST at the most), a pair of legs under a part of it
+// darker than LEGS_BEHIND drawn behind its body as its far legs are, its legs
+// standing that much farther too, the head's part over it (a second turn
+// while the first is still in its body puts what lies behind it farther
+// yet). While its body comes round its bends are not eased (the arc is
+// its shape). Its head never bends: its last HEAD_LEN px lie
 // straight, the way the head points, and its back's side never swaps
 // within it. In sight, with all of it out on a floor, the
 // ground under it is felt by a ray at every RAY_EVERY-th of its points
@@ -74,7 +73,7 @@ import { CAVE_CFG } from '../cfg.js'
 //   cave-eco.js settles the bite once its mouth is on the other's body —,
 //   and after the bite the two of them run off from one another for
 //   SCATTER s; let be, it leaves the other be for LET_BE s;
-// - hungry (over HUNGRY) with prey it knows of: it hunts (HUNT px/s) —
+// - hungry (its energy under HUNGRY) with prey it knows of: it hunts (HUNT px/s) —
 //   and bites what it has reached (cave-eco.js says what the bite took);
 //   then it eats, still, for EAT s per worth of the meal; a woodlouse it
 //   knows to lie in a burrow near by it goes down after (raid);
@@ -82,28 +81,37 @@ import { CAVE_CFG } from '../cfg.js'
 //   (WATCH..+RANGE s; the blind one, which only ever knows a spot the
 //   ground shook at, walks there quietly and waits WATCH_BLIND times as
 //   long — at a worm's mouth that is an ambush);
-// - worn out (under TIRED): it goes after food as a hungry one does —
-//   only a meal gives its strength back (by the meal's worth), never a
-//   rest; now and then (WANDER_OFF of its roams) it goes down a burrow
-//   to lie there SLEEP..+RANGE s all the same.
+// - else it roams its floor, up to ROAM px at a time — sated, now and
+//   then (WANDER_OFF of its roams) down a burrow to lie there
+//   SLEEP..+RANGE s; hungry, it comes up out of one once it has lain
+//   there DEN_HUNGRY_STAY s and is no longer afraid.
 //   A burrow another newt lies in, or whose mouth the hero stands over,
-//   is never one it goes for;
-// - else it roams its floor, up to ROAM px at a time.
-// Hunger grows by HUNGER a second, energy falls by TIRE while it moves.
+//   is never one it goes for.
+// One energy (0 … 1) is all it needs: it falls by BURN a second (and by
+// BURN_MOVING more while it moves — in a burrow too), and only a meal
+// gives it back (by the meal's worth), never a rest.
 // A dash faster than TREMOR_FROM shakes the ground (TREMOR) — what a
 // worm draws back from.
 // A burrow (cave-burrow.js) it really crawls into: head first down the
 // burrow's way (DEN_CRAWL px/s, DEN_RUSH fleeing), its body following
 // from the floor on its legs — crouched, its feet splayed along its body
-// (DEN_REACH of a leg's length ahead and behind its hips), its back
-// DEN_BODY_UP px over the bore's floor; it goes in to the chamber and
+// (DEN_REACH of a leg's length ahead and behind its hips), the middle of
+// its body on the middle line of the way (its belly clear of the bore's
+// floor, its back of its roof — never through either into the soil),
+// its feet down on that floor; it goes in to the chamber and
 // lies there along the burrow, at its full length, in plain sight. To
-// come out it turns round in the chamber as it turns on a floor
-// (DEN_TURN), crawls up the way past its own body and out onto the floor
+// come out it turns round where it lies as it swings round on a floor —
+// its body drawn in along the burrow's way toward its middle and out
+// again the other way, never folded — crawls up the way and out onto the floor
 // to the side with room for it; it is out once its tail is OUT_CLEAR px
 // clear of the mouth — a mouth the hero stands over it waits under
 // (MOUTH_WAIT px down) until he is gone. On the floor by a burrow it is
-// in, its body sinks to the mouth over the last MOUTH_BLEND px.
+// in, its body sinks to the mouth over the last MOUTH_BLEND px; the ground
+// under it there is the floor's line, not felt (MOUTH_RAY px either side
+// of the mouth: a ray would fall in). A point between its place on the
+// floor and its place down the burrow lies between them along the way in
+// (the floor and the burrow's way taken as one line), never jumps to the
+// mouth.
 //
 const STATE = { ROAM: 'roam', HUNT: 'hunt', EAT: 'eat', WATCH: 'watch', FLEE: 'flee', HOME: 'home', HIDING: 'hiding', FIGHT: 'fight' }
 const DEN = { IN: 0, REST: 1, TURN: 2, OUT: 3 }
@@ -119,18 +127,26 @@ const HEAD_UP = 7
 const TAIL_DOWN = 5
 const TRAIL_STEP = 2
 const TRAIL_MOST = 140
-const TURN = { a: 22, b: 9 }
-const TURN_PACE = 4.5
+const TURN = { a: 26, b: 10 }
+const TURN_PACE = 1.6
 const TURN_RUSH = 260
 const TURN_GAP = 50
-const SWING_TIME = 0.3
-const SWING_THIN = 0.3
+const FAR_THIN = 0.006
+const FAR_LEAST = 0.75
+const FAR_DARK = 0.025
+const FAR_DARKEST = 0.45
+const LEGS_BEHIND = 0.15
+const SWING_TIME = 0.5
+const SWING_THIN = 0.05
+const HEAD_LEAD = 0.5
+const HEAD_THIN = 0.6
 const HEAD_LEN = 26
 //
 // Round the turn's arc its head points at the eye: drawn level all the
 // same (tipped up or down no more than 1 / HEAD_LEVEL of the way it heads
 // across), the way it headed till the arc's middle and the new way after,
-// and foreshortened — down to HEAD_NEAR of its length at the arc's middle.
+// and foreshortened as a head pointing that way round would be — by the
+// cosine of how far round it is, ARC_NEAR of its length at the least.
 // While it turns its back is smoothed TURN_SMOOTH times both ways, so the
 // fold its body makes through the turn stays round. Its back's side never
 // swaps for a short stretch (a step, a turn): a stretch of fewer than
@@ -138,12 +154,11 @@ const HEAD_LEN = 26
 // flipped on its own, drawn as a seam across the body) takes theirs.
 //
 const HEAD_LEVEL = 1.4
-const HEAD_NEAR = 0.8
+const ARC_NEAR = 0.3
 const TURN_SMOOTH = 3
 const SIDE_RUN = 8
 const HEAD_PTS = Math.round(HEAD_LEN / (LENGTH / (SPINE - 1)))
-const TURN_LEAST = 140
-const DEN_TURN = { a: 12, b: 5 }
+const TURN_LEAST = 160
 const ARC_LEAST = 2
 const RAY_EVERY = 5
 const MAX_STRETCH = 1.1
@@ -157,9 +172,23 @@ const MAX_STRETCH = 1.1
 // past that, the point behind is swung round to the most it bends there
 // (its length to the one before it kept), and so on down to its tail: a
 // fold a turn left on its trail, its straight head on its neck, a sharp
-// lump of ground are rounded off, its tail swung a little off its trail.
+// lump of ground are rounded off, its tail swung a little off its trail
+// (not down a burrow: there it lies along the way, the smoothing of its
+// back let be too — else it cut the way's bends through the soil).
 //
 const BEND_MOST = 0.12
+//
+// Its body as drawn follows its body as laid at EASE_RATE per s (EASE_SWING
+// through a swing: slower, its tail lagged out to the side): a lump
+// of ground passing under a point, a step into a burrow's mouth, a swing's
+// flip never jolt it from one frame to the next — but a body all of
+// whose points are more than SNAP px off where they were drawn (it has
+// been set down anew) is there at once (all of it: a point snapping on
+// its own, its neighbours easing, broke it).
+//
+const EASE_RATE = 25
+const EASE_SWING = 75
+const SNAP = 30
 const FLOOR = -1
 const ON_RUN = -2
 const NONE = -1000
@@ -203,10 +232,10 @@ const PAUSE_RANGE = 0.8
 const HUNT_PAUSE = 0.08
 const ARRIVE = 10
 const ROAM = 340
-const HUNGER = 0.0035
-const HUNGRY = 0.3
-const TIRE = 0.003
-const TIRED = 0.18
+const BURN = 0.0025
+const BURN_MOVING = 0.0025
+const HUNGRY = 0.7
+const DEN_HUNGRY_STAY = 2
 const EAT = 6
 const EAT_LEAST = 1
 //
@@ -221,6 +250,17 @@ const EAT_LEAST = 1
 //
 const MOUTH_AHEAD = 1
 const MOUTH_DOWN = 3
+//
+// Hunting, it closes on its prey nose first (its nose: its mouth's place):
+// it makes for where its nose comes over the prey, and within AIM_NEAR px
+// of it lifts or dips its head toward it (REACH_RATE per s on how far its
+// nose is off, between REACH_LEAST and REACH_MOST px, eased back after) —
+// the world lets it bite only once its nose is on the prey (cave-eco.js).
+//
+const AIM_NEAR = 40
+const REACH_RATE = 6
+const REACH_LEAST = -26
+const REACH_MOST = 22
 const CHEWS = 4
 const CHEW_TIME = 0.5
 const CHEW_NOD = 3
@@ -282,12 +322,12 @@ const CLOSE = 30
 const TREMOR = 0.4
 const TREMOR_FROM = 120
 const TREMOR_EVERY = 0.5
-const DEN_CRAWL = 60
-const DEN_RUSH = 170
-const DEN_BODY_UP = 10
+const DEN_CRAWL = 100
+const DEN_RUSH = 280
 const DEN_REACH = 0.45
 const DEN_AHEAD = 3
 const MOUTH_BLEND = 16
+const MOUTH_RAY = 20
 const MOUTH_WAIT = 14
 const OUT_CLEAR = 12
 //
@@ -306,6 +346,27 @@ const HIP = 28
 const PAIR = [[3, 4], [-3, 4]]
 const STRIDE = 30
 const LIFT = 6
+//
+// Fleeing it runs low and long-legged: its body FLEE_CROUCH px nearer the
+// ground (eased at CROUCH_RATE per s), its steps FLEE_STRIDE px — its
+// legs reach that far only that low.
+//
+const FLEE_STRIDE = 40
+const FLEE_CROUCH = 6
+const CROUCH_RATE = 6
+//
+// Hungry, a stripe glows down its back (as the climber's legs do while it
+// hunts) from its neck to the very tip of its tail, STRIPE_IN px inside
+// its back's edge: lit over STRIPE_RATE⁻¹ s as it grows hungry, and gone
+// as slowly once it has eaten its fill. Its glow: STRIPE_GLOW layers,
+// each [width px, opacity], widest and faintest first, the last its core.
+// A newt whose stripe is not lit never bites the hero (cave-eco.js).
+//
+const STRIPE_IN = 2
+const STRIPE_RATE = 1.5
+const STRIPE_GLOW = [[3.4, 0.16], [1.8, 0.3], [0.8, 0.75]]
+const STRIPE_LEAST = 0.02
+const STRIPE_SHADE_STEP = 0.05
 const GILL_AT = 42
 const GILL_SPAN = 3
 const GILL_TURN = 0.1
@@ -361,6 +422,7 @@ const WOUND_BACK = 2
 const WOUND_SEED = 1000
 const DOWN = Math.PI / 2
 const HALF = 0.5
+const MIDDLE = Math.round((SPINE - 1) * HALF)
 const TAU = Math.PI * 2
 
 /**
@@ -388,7 +450,7 @@ export function create(cfg) {
     dist: 0,
     dir,
     speed: 0,
-    turn: { on: false, phi: 0, x0: 0, from: 1, a: 0, b: 0, z0: 0, endedAt: -Infinity, swing: false, u: 0, px: 0, mirrored: false },
+    turn: { on: false, phi: 0, x0: 0, from: 1, a: 0, b: 0, z0: 0, endedAt: -Infinity, swing: false, inDen: false, u: 0, px: 0, mirrored: false },
     outline: Surface.crawlRuns(),
     run: -1,
     runS: 0,
@@ -400,8 +462,13 @@ export function create(cfg) {
     fall: { on: false, dy: 0, vy: 0, h: 0, cx: 0, cy: 0, dir: 1, floor: -1, xs: new Float32Array(SPINE), ys: new Float32Array(SPINE), ups: new Int8Array(SPINE), tx: new Float32Array(SPINE), ty: new Float32Array(SPINE) },
     state: STATE.ROAM,
     t: 0,
-    hunger: HALF * Math.random(),
     energy: HALF + HALF * Math.random(),
+    restAt: 0,
+    crouch: 0,
+    landedSeen: 0,
+    stripe: 0,
+    stripePts: [],
+    stripePool: [],
     fear: 0,
     fearX: 0,
     rival: null,
@@ -427,6 +494,8 @@ export function create(cfg) {
     stillFor: 0,
     mouthful: { body: '', bit: '', scale: 1, bitScale: 1, left: 0, chewIn: 0 },
     mouth: { x: 0, y: 0, angle: 0 },
+    aim: { on: false, x: 0, y: 0 },
+    aimLift: 0,
     bits: Array.from({ length: BITS_MOST }, () => ({ life: 0, x: 0, y: 0, vx: 0, vy: 0, rot: 0, spin: 0, down: false, part: '', scale: 1 })),
     blinkIn: BLINK_EVERY + Math.random() * BLINK_RANGE,
     blinkT: -1,
@@ -442,6 +511,12 @@ export function create(cfg) {
     pz: new Float32Array(SPINE),
     mx: new Float32Array(SPINE),
     my: new Float32Array(SPINE),
+    ox: new Float32Array(SPINE),
+    oy: new Float32Array(SPINE),
+    girth: new Float32Array(SPINE).fill(1),
+    shade: new Float32Array(SPINE),
+    deep: false,
+    drawn: false,
     pden: new Int16Array(SPINE),
     pk2: new Int16Array(SPINE),
     pv2: new Float32Array(SPINE),
@@ -460,11 +535,14 @@ export function create(cfg) {
     hindSet: false,
     frontSide: 1,
     hindSide: 1,
+    frontHand: { angle: 0, mirrored: false },
+    hindHand: { angle: 0, mirrored: false },
     pose: { x: 0, y: 0, fx: 1, fy: 0, side: 1, speed: 0, rays: false, drop: undefined, reach: undefined, up: 0 },
     p: { x: 0, y: 0 },
     q: { x: 0, y: 0 },
     seen: false,
     thinkAt: 0,
+    heardAt: 0,
     lag: 0
   }
   spread(inst)
@@ -477,27 +555,28 @@ export function create(cfg) {
  * it — fear first.
  * @param {Object} inst - Newt
  * @param {number} dt - Seconds since it last thought
- * @param {Object} told - What its senses give it (cave-eco.js): danger (the climber or the hero is known to be near) at dangerX; rival (another newt it knows of near by, null: none); prey (what it knows it could eat, null: nothing) of preyKind at preyX, whether its mouth has reached it (touch), whether it is only a spot something stirred at (quiet: it goes there at a walk and waits); den (a burrow near by with a woodlouse in it, -1: none)
+ * @param {Object} told - What its senses give it (cave-eco.js): danger (the climber or the hero is known to be near) at dangerX; contact (the hero is on its body and it is hungry: no fear, it turns on him); rival (another newt it knows of near by, null: none); prey (what it knows it could eat, null: nothing) of preyKind at preyX, whether its mouth has reached it (touch), whether it is only a spot something stirred at (quiet: it goes there at a walk and waits); den (a burrow near by with a woodlouse in it, -1: none)
  * @param {Object} eco - The burrows' world (its time, floors)
  */
 export function think(inst, dt, told, eco) {
-  inst.hunger = Math.min(1, inst.hunger + HUNGER * dt)
-  inst.energy = Math.max(0, inst.energy - (inst.speed > 0 ? TIRE : 0) * dt)
+  inst.energy = Math.max(0, inst.energy - (BURN + (inst.speed > 0 ? BURN_MOVING : 0)) * dt)
   inst.bite = null
-  inst.fear = told.danger ? FEAR : Math.max(0, inst.fear - dt)
+  inst.fear = told.danger ? FEAR : told.contact ? 0 : Math.max(0, inst.fear - dt)
   inst.fearX = told.danger ? told.dangerX : inst.fearX
-  if (inst.fall.on || (inst.state === STATE.HIDING && inst.den >= 0)) return
+  inst.aim.on = false
+  if (inst.fall.on) return
+  if (inst.state === STATE.HIDING && inst.den >= 0) return hungryInDen(inst, eco)
   if (inst.run >= 0) return onWall(inst, dt, eco)
   if (inst.fear > 0) return flee(inst, inst.fearX, eco.floors[inst.floor])
   if (inst.state === STATE.HIDING) return
   if (told.rival && eco.time >= inst.peaceAt && fightOrLetBe(inst, told.rival, eco)) return
   inst.state === STATE.FIGHT && setState(inst, STATE.ROAM)
   if (inst.state === STATE.EAT && inst.t < inst.waitFor) return
-  const hungry = inst.hunger > HUNGRY || inst.energy < TIRED
+  const hungry = isHungry(inst)
   if (hungry && told.prey && told.touch) return snap(inst, told)
   if (hungry && told.den >= 0 && !isTaken(inst, told.den)) return raid(inst, told.den)
   if (hungry && told.prey && told.quiet) return stalk(inst, told.preyX)
-  if (hungry && told.prey) return hunt(inst, told.preyX)
+  if (hungry && told.prey) return hunt(inst, told.preyX, told.preyY)
   if (inst.state === STATE.HUNT) return watch(inst)
   if (inst.state === STATE.WATCH && (Math.abs(inst.goal - inst.x) > ARRIVE || inst.t < inst.waitFor)) return
   if (inst.state === STATE.HOME && inst.into >= 0 && !isTaken(inst, inst.into)) return
@@ -528,25 +607,103 @@ export function onUpdate(inst, dt, eco, seen) {
   inst.stillFor = inst.speed > 0 ? 0 : inst.stillFor + dt
   const up = inst.stillFor < LIE_AFTER
   inst.rise += ((up ? 1 : 0) - inst.rise) * Math.min(1, (up ? RISE_RATE : LIE_RATE) * dt)
+  inst.crouch += ((inst.state === STATE.FLEE && inst.speed > 0 ? 1 : 0) - inst.crouch) * Math.min(1, CROUCH_RATE * dt)
+  inst.stripe += ((isHungry(inst) ? 1 : 0) - inst.stripe) * Math.min(1, STRIPE_RATE * dt)
   record(inst)
-  lay(inst, eco.floors[inst.floor], seen)
+  lay(inst, eco.floors[inst.floor], seen, dt)
+  aimHead(inst, dt)
   seen ? carry(inst, dt) : dropLegs(inst)
 }
 
 /**
- * It has eaten what it bit: its hunger falls and its energy rises by the
- * meal's worth, and — out on a floor — it stays where it is, eating, as
- * long as that takes (its mouthful chewed meanwhile).
+ * It has eaten what it bit: its energy rises by the meal's worth, and —
+ * out on a floor — it stays where it is, eating, as long as that takes
+ * (its mouthful chewed meanwhile).
  * @param {Object} inst - Newt
  * @param {number} worth - 0 … 1
  */
 export function feed(inst, worth) {
-  inst.hunger = Math.max(0, inst.hunger - worth)
   inst.energy = Math.min(1, inst.energy + worth)
   if (inst.den >= 0) return
   inst.waitFor = Math.max(EAT_LEAST + EAT * worth, CHEWS * CHEW_TIME)
   inst.goal = inst.x
   setState(inst, STATE.EAT)
+}
+
+/**
+ * Draws the stripe that glows down its back while it is hungry
+ * (inst.stripe: 0 … 1): from its neck to its tail's tip, on its back as
+ * its strip is drawn now (squeezed in a tight bend just as the body is),
+ * STRIPE_IN px inside it — dimmer where its body lies farther from the
+ * eye (drawn darker: gone at FAR_DARKEST), in runs of alike darkness
+ * (STRIPE_SHADE_STEP). Drawn after every newt, in one pass.
+ * @param {Object} inst - Newt
+ * @param {Object} k - Kaplay instance
+ * @param {Object} parts - The animals' parts
+ * @param {{glow: Object, core: Object}} colors - The stripe's glow and core colours
+ * @param {{left: number, top: number, right: number, bottom: number}} view - World rect in sight
+ */
+export function drawStripe(inst, k, parts, colors, view) {
+  if (inst.stripe < STRIPE_LEAST || !inst.seen || inst.fall.on || inst.x < view.left - DRAW_PAD || inst.x > view.right + DRAW_PAD || inst.y < view.top - DRAW_PAD || inst.y > view.bottom + DRAW_PAD) return
+  const name = `${inst.prefix}Body`
+  const part = parts[name]
+  const neck = SPINE - 1 - HEAD_PTS
+  const girth = inst.deep ? inst.girth : null
+  const run = inst.stripePts
+  run.length = 0
+  let shade = -1
+  for (let i = Math.ceil(EcoAtlas.tailFrom(name) * (SPINE - 1)); i <= neck; i++) {
+    const v = Math.min(HALF, EcoAtlas.backOf(part, i / (SPINE - 1)) + STRIPE_IN / part.h)
+    const at = EcoAtlas.stripRow(k, part, inst.xs, inst.ys, SPINE, i, inst.ups[i], girth, v, inst.stripePool[i] ??= k.vec2(0, 0))
+    shade < 0 && (shade = inst.shade[i])
+    run.push(at)
+    if (i < neck && Math.abs(inst.shade[i] - shade) <= STRIPE_SHADE_STEP) continue
+    drawStripeRun(inst, k, colors, run, shade)
+    run.length = 0
+    run.push(at)
+    shade = inst.shade[i]
+  }
+}
+
+/**
+ * Whether a foot of it has come down since this was last asked.
+ * @param {Object} inst - Newt
+ * @returns {boolean}
+ */
+export function stepped(inst) {
+  const landed = inst.front.landed + inst.hind.landed
+  const was = inst.landedSeen
+  inst.landedSeen = landed
+  return landed > was
+}
+
+/**
+ * Whether it is after prey right now.
+ * @param {Object} inst - Newt
+ * @returns {boolean}
+ */
+export function isHunting(inst) {
+  return inst.state === STATE.HUNT && inst.den < 0
+}
+
+/**
+ * It has bitten the hero: its jaws snap shut, and it stands there a while
+ * (as where prey was lost).
+ * @param {Object} inst - Newt
+ */
+export function bitHero(inst) {
+  inst.aim.on = false
+  inst.goal = inst.x
+  watch(inst)
+}
+
+/**
+ * Whether it is hungry: its energy under HUNGRY.
+ * @param {Object} inst - Newt
+ * @returns {boolean}
+ */
+export function isHungry(inst) {
+  return inst.energy < HUNGRY
 }
 
 /**
@@ -609,11 +766,22 @@ export function comeUpAt(inst, eco, hole, after) {
   inst.dir = at.side
   inst.denS = at.den.len
   inst.stage = DEN.REST
+  inst.restAt = eco.time
   inst.emergeAt = eco.time + after
   at.lodger = inst
   setState(inst, STATE.HIDING)
   lieIn(inst, hole)
   lay(inst, eco.floors[inst.floor], false)
+}
+
+/**
+ * Where its nose is now (its mouth's place, just under its snout's tip):
+ * what touches prey.
+ * @param {Object} inst - Newt
+ * @returns {{x: number, y: number}}
+ */
+export function noseOf(inst) {
+  return mouthAt(inst)
 }
 
 /**
@@ -680,17 +848,32 @@ export function onDraw(inst, k, parts, view) {
   const body = parts[name]
   const open = inst.jaw > JAW_SHUT && Boolean(body.jaw)
   body.jaw && hingeOf(inst, body)
-  drawLeg(inst, k, parts, inst.front, 0, 0, inst.frontSide < 0, true)
-  drawLeg(inst, k, parts, inst.hind, 0, 2, inst.hindSide < 0, true)
+  const frontBack = inst.shade[SHOULDER] > LEGS_BEHIND
+  const hindBack = inst.shade[HIP] > LEGS_BEHIND
+  drawLeg(inst, k, parts, inst.front, 0, 0, inst.frontSide < 0, true, inst.frontHand)
+  drawLeg(inst, k, parts, inst.hind, 0, 2, inst.hindSide < 0, true, inst.hindHand)
+  frontBack && drawLeg(inst, k, parts, inst.front, 1, 1, inst.frontSide < 0, true, inst.frontHand)
+  hindBack && drawLeg(inst, k, parts, inst.hind, 1, 3, inst.hindSide < 0, true, inst.hindHand)
   open && drawGape(inst, k, body)
-  EcoAtlas.drawStrip(k, open ? parts[EcoAtlas.openOf(name)] : body, inst.xs, inst.ys, SPINE, inst.ups)
+  EcoAtlas.drawStrip(k, open ? parts[EcoAtlas.openOf(name)] : body, inst.xs, inst.ys, SPINE, inst.ups, inst.deep ? inst.girth : null, 1, 1, inst.deep ? inst.shade : null)
   inst.blind && drawGills(inst, k, parts)
   inst.blind || drawLid(inst, k, body)
   inst.mouthful.left > 0 && drawMouthful(inst, k, parts, body)
   open && drawJaw(inst, k, parts[body.jaw.name])
-  drawLeg(inst, k, parts, inst.front, 1, 1, inst.frontSide < 0, false)
-  drawLeg(inst, k, parts, inst.hind, 1, 3, inst.hindSide < 0, false)
+  frontBack || drawLeg(inst, k, parts, inst.front, 1, 1, inst.frontSide < 0, false, inst.frontHand)
+  hindBack || drawLeg(inst, k, parts, inst.hind, 1, 3, inst.hindSide < 0, false, inst.hindHand)
   drawBits(inst, k, parts)
+}
+//
+// One run of the stripe, as lit as its stretch of body is near.
+//
+function drawStripeRun(inst, k, colors, run, shade) {
+  const lit = inst.stripe * Math.max(0, 1 - shade / FAR_DARKEST)
+  if (run.length < 2 || lit < STRIPE_LEAST) return
+  for (let n = 0; n < STRIPE_GLOW.length; n++) {
+    const [width, alpha] = STRIPE_GLOW[n]
+    k.drawLines({ pts: run, width, color: n === STRIPE_GLOW.length - 1 ? colors.core : colors.glow, opacity: alpha * lit, join: 'round' })
+  }
 }
 function setState(inst, state) {
   inst.state = state
@@ -756,7 +939,7 @@ function moveBits(inst, dt, floor) {
 }
 //
 // Where its mouth is (and the way its head points), written to
-// inst.mouth.
+// inst.mouth (and returned).
 //
 function mouthAt(inst) {
   const head = SPINE - 1
@@ -766,6 +949,7 @@ function mouthAt(inst) {
   inst.mouth.x = inst.xs[head] + dx / len * MOUTH_AHEAD
   inst.mouth.y = inst.ys[head] + dy / len * MOUTH_AHEAD + MOUTH_DOWN
   inst.mouth.angle = Math.atan2(dy, dx)
+  return inst.mouth
 }
 function drawMouthful(inst, k, parts, body) {
   const m = inst.mouthful
@@ -923,7 +1107,7 @@ function drawLid(inst, k, part) {
 // back past the danger.
 //
 function flee(inst, dangerX, floor) {
-  let away = awayFrom(inst, dangerX, floor)
+  let away = awayFrom(inst, dangerX)
   let hole = nearestHole(inst, away)
   const room = away > 0 ? floor.x2 - inst.x : inst.x - floor.x1
   if (hole < 0 && room < CORNER) {
@@ -937,15 +1121,18 @@ function flee(inst, dangerX, floor) {
   inst.state === STATE.FLEE || bolt(inst, STATE.FLEE)
 }
 //
-// Which way is away from a danger at dangerX: the side it is not on —
-// but with the danger right over it (within CLOSE px), on the way it
-// already runs from it, or, only just frightened, toward the side with
-// more floor (it does not dither under a foot).
+// Which way is away from a danger at dangerX, by where it is beside the
+// middle of its body: the side the danger is not on — but with the danger
+// right over its middle (within CLOSE px), on the way it already runs
+// from it, or, only just frightened, on the way its head points (it does
+// not turn round under a foot; a floor's end that way is flee's to
+// mind).
 //
-function awayFrom(inst, dangerX, floor) {
-  if (Math.abs(inst.x - dangerX) >= CLOSE) return inst.x >= dangerX ? 1 : -1
+function awayFrom(inst, dangerX) {
+  const middle = inst.xs[MIDDLE]
+  if (Math.abs(middle - dangerX) >= CLOSE) return middle >= dangerX ? 1 : -1
   if (inst.state === STATE.FLEE && inst.goal !== inst.x) return inst.goal > inst.x ? 1 : -1
-  return floor.x2 - inst.x >= inst.x - floor.x1 ? 1 : -1
+  return inst.dir
 }
 //
 // Another newt near by: going for it already, it keeps on; else now and
@@ -979,11 +1166,33 @@ function snap(inst, told) {
   inst.bite = told.prey
   inst.biteKind = told.preyKind
   inst.goal = inst.x
+  inst.aim.on = false
 }
-function hunt(inst, x) {
-  inst.goal = x
+//
+// After its prey at (x, y): for where its nose comes over it, its head
+// aimed at it once near (aimHead).
+//
+function hunt(inst, x, y) {
+  const nose = mouthAt(inst)
+  inst.aim.on = true
+  inst.aim.x = x
+  inst.aim.y = y
+  inst.goal = x - (nose.x - inst.x)
   inst.into = -1
   inst.state === STATE.HUNT || bolt(inst, STATE.HUNT)
+}
+//
+// Its head lifted or dipped toward the prey it hunts once within
+// AIM_NEAR px of it, so its nose comes onto it; else eased back level.
+//
+function aimHead(inst, dt) {
+  const near = inst.aim.on && inst.state === STATE.HUNT && Math.abs(inst.aim.x - inst.x) < AIM_NEAR
+  if (!near) {
+    inst.aimLift -= inst.aimLift * Math.min(1, REACH_RATE * dt)
+    return
+  }
+  const nose = mouthAt(inst)
+  inst.aimLift = Math.max(REACH_LEAST, Math.min(REACH_MOST, inst.aimLift + (nose.y - inst.aim.y) * REACH_RATE * dt))
 }
 //
 // After a woodlouse that lies in a burrow: to that burrow and down it
@@ -1012,7 +1221,16 @@ function watch(inst) {
   setState(inst, STATE.WATCH)
 }
 //
-// Tired, to the nearest free burrow on its floor; false when there is
+// Lying in a burrow, hungry: once it has lain there DEN_HUNGRY_STAY s and
+// fears nothing any more, it comes up to hunt (now, not when its time
+// down there would be up).
+//
+function hungryInDen(inst, eco) {
+  if (!isHungry(inst) || inst.fear > 0 || inst.stage !== DEN.REST) return
+  inst.emergeAt = Math.min(inst.emergeAt, Math.max(eco.time, inst.restAt + DEN_HUNGRY_STAY))
+}
+//
+// Sated, to the nearest free burrow on its floor; false when there is
 // none.
 //
 function goHome(inst) {
@@ -1031,7 +1249,7 @@ function goHome(inst) {
 function roam(inst, floor) {
   inst.state === STATE.ROAM || setState(inst, STATE.ROAM)
   if (Math.abs(inst.goal - inst.x) > ARRIVE) return
-  if (Math.random() < WANDER_OFF && goHome(inst)) return
+  if (!isHungry(inst) && Math.random() < WANDER_OFF && goHome(inst)) return
   if (Math.random() < WALL_CHANCE && toWall(inst, floor)) return
   inst.goal = Math.max(floor.x1, Math.min(floor.x2, inst.x + (Math.random() - HALF) * 2 * ROAM))
 }
@@ -1069,9 +1287,9 @@ function run(inst, dt, eco, floor) {
   const going = inst.turn.on || (Math.abs(dx) > ARRIVE * HALF && (inst.dash > 0 || isTurning(inst)) && inst.state !== STATE.EAT)
   inst.speed = going ? top : 0
   if (!going) return
-  if (inst.turn.on) return inst.turn.swing ? swingOn(inst, dt) : turnOnFloor(inst, turnPace(base) * dt, floor)
+  if (inst.turn.on) return turnOnFloor(inst, turnPace(base) * dt, floor)
   const back = Math.sign(dx) !== inst.dir
-  if (back && canTurn(inst)) return startTurn(inst, floor)
+  if (back && canTurn(inst) && isOut(inst)) return startTurn(inst, floor)
   const step = back ? top * dt : Math.min(Math.abs(dx), top * dt)
   inst.x = Math.max(floor.x1, Math.min(floor.x2, inst.x + inst.dir * step))
   inst.dist += step
@@ -1106,15 +1324,39 @@ function missedHole(inst) {
   inst.goal = hole >= 0 ? inst.holes[hole].x : inst.x + inst.dir * ROAM
 }
 //
+// The turn's arc, `step` px further: how far from the eye the head is
+// now, and where along its way (returned); done once it has come round.
+//
+function turnOn(inst, step) {
+  const t = inst.turn
+  t.phi = Math.min(Math.PI, t.phi + step / arcSpeed(t, t.phi))
+  inst.z = t.z0 - t.b * (1 - Math.cos(t.phi))
+  inst.dist += step
+  t.on = t.phi < Math.PI
+  t.on || (t.endedAt = inst.dist)
+  return t.x0 + t.from * t.a * Math.sin(t.phi)
+}
+//
+// Whether all of it is out on its floor (none of its trail within its
+// length back down a burrow): only so may it turn round there.
+//
+function isOut(inst) {
+  const trail = inst.trail
+  for (let n = 0; n < trail.count && inst.dist - trail.dist[(trail.head - n + TRAIL_MOST) % TRAIL_MOST] <= LENGTH; n++) {
+    if (trail.den[(trail.head - n + TRAIL_MOST) % TRAIL_MOST] !== FLOOR) return false
+  }
+  return true
+}
+//
 // A turn round on a floor: its head will swing along half an ellipse,
 // `a` px on the way it went (less by a floor's end) and 2 × `b` px
 // nearer the eye.
 //
 function startTurn(inst, floor) {
-  if (canSwing(inst, floor)) return startSwing(inst)
   const t = inst.turn
   t.on = true
   t.swing = false
+  t.inDen = false
   t.phi = 0
   t.x0 = inst.x
   t.from = inst.dir
@@ -1131,45 +1373,10 @@ function turnOnFloor(inst, step, floor) {
   inst.dir = inst.turn.phi > Math.PI * HALF ? -inst.turn.from : inst.turn.from
 }
 //
-// The turn's arc, `step` px further: how far from the eye the head is
-// now, and where along its way (returned); done once it has come round.
-//
-function turnOn(inst, step) {
-  const t = inst.turn
-  t.phi = Math.min(Math.PI, t.phi + step / arcSpeed(t, t.phi))
-  inst.z = t.z0 - t.b * (1 - Math.cos(t.phi))
-  inst.dist += step
-  t.on = t.phi < Math.PI
-  t.on || (t.endedAt = inst.dist)
-  return t.x0 + t.from * t.a * Math.sin(t.phi)
-}
-//
-// Whether it may turn round on the spot: all of its body out on its
-// floor, and its head and its tail on that floor once mirrored about its
-// shoulders.
-//
-function canSwing(inst, floor) {
-  const trail = inst.trail
-  for (let n = 0; n < trail.count && inst.dist - trail.dist[(trail.head - n + TRAIL_MOST) % TRAIL_MOST] <= LENGTH; n++) {
-    if (trail.den[(trail.head - n + TRAIL_MOST) % TRAIL_MOST] !== FLOOR) return false
-  }
-  const px = inst.xs[SHOULDER]
-  const head = 2 * px - inst.x
-  const tail = 2 * px - inst.xs[0]
-  return Math.min(head, tail) >= floor.x1 && Math.max(head, tail) <= floor.x2
-}
-function startSwing(inst) {
-  const t = inst.turn
-  t.on = true
-  t.swing = true
-  t.mirrored = false
-  t.u = 0
-  t.px = inst.xs[SHOULDER]
-  t.from = inst.dir
-}
-//
 // On through a swing: past its middle its trail and its head mirrored
-// about its shoulders, heading the other way; done, it walks on.
+// about the swing's pivot (on a floor its head's middle, in a burrow its
+// body's), heading the other way, its legs put down anew under it; done,
+// it walks on.
 //
 function swingOn(inst, dt) {
   const t = inst.turn
@@ -1181,13 +1388,44 @@ function swingOn(inst, dt) {
 }
 function mirrorTrail(inst, px) {
   const trail = inst.trail
+  const hole = inst.turn.inDen ? inst.holes[inst.den] : null
   for (let n = 0; n < trail.count; n++) {
     const r = (trail.head - n + TRAIL_MOST) % TRAIL_MOST
-    trail.den[r] === FLOOR && (trail.v[r] = 2 * px - trail.v[r])
+    if (hole) mirrorAlong(trail, r, hole, inst.den, px)
+    else trail.den[r] === FLOOR && (trail.v[r] = 2 * px - trail.v[r])
   }
-  inst.x = 2 * px - inst.x
+  hole ? (inst.denS = Math.max(0, 2 * px - inst.denS)) : (inst.x = 2 * px - inst.x)
   inst.dir = -inst.turn.from
   inst.turn.mirrored = true
+  inst.frontSet = false
+  inst.hindSet = false
+}
+//
+// A place of its trail in a burrow or on the floor by it mirrored along
+// the way in (as one line) about `px`.
+//
+function mirrorAlong(trail, r, hole, den, px) {
+  const kind = trail.den[r]
+  if (kind !== den && kind !== FLOOR) return
+  const u = 2 * px - alongOf(hole, kind, trail.v[r])
+  const side = floorSide(hole, kind, trail.v[r])
+  trail.den[r] = u >= 0 ? den : FLOOR
+  trail.v[r] = u >= 0 ? u : hole.x - side * u
+}
+//
+// Through a swing in a burrow, its body as laid drawn in along the way
+// toward the swing's pivot (its middle).
+//
+function narrowAlong(inst) {
+  const t = inst.turn
+  if (!t.on || !t.swing || !t.inDen) return
+  const w = swingWidth(inst)
+  const hole = inst.holes[inst.den]
+  for (let i = 0; i < SPINE; i++) {
+    const kind = inst.pden[i]
+    if ((kind !== inst.den && kind !== FLOOR) || inst.pk2[i] !== NONE) continue
+    alongWay(inst, i, hole, inst.den, t.px + (alongOf(hole, kind, inst.pv[i]) - t.px) * w, floorSide(hole, kind, inst.pv[i]))
+  }
 }
 //
 // How long its body is drawn along itself through a swing (1: not
@@ -1195,7 +1433,23 @@ function mirrorTrail(inst, px) {
 //
 function swingWidth(inst) {
   const t = inst.turn
-  return t.on && t.swing ? Math.max(SWING_THIN, Math.abs(Math.cos(Math.PI * t.u))) : 1
+  return t.on && t.swing ? Math.max(SWING_THIN, Math.abs(Math.cos(Math.PI * smooth(t.u)))) : 1
+}
+//
+// How long its head is drawn along itself through a swing: turning ahead
+// of its body — before the swing's middle never past facing the eye,
+// after it already out the new way.
+//
+function headWidth(inst) {
+  const t = inst.turn
+  if (!t.on || !t.swing) return 1
+  const p = smooth(t.u)
+  const ahead = Math.PI * p + HEAD_LEAD * Math.sin(Math.PI * p)
+  const yaw = t.mirrored ? Math.max(Math.PI * HALF, ahead) : Math.min(Math.PI * HALF, ahead)
+  return Math.max(HEAD_THIN, Math.abs(Math.cos(yaw)))
+}
+function smooth(u) {
+  return u * u * (3 - 2 * u)
 }
 //
 // Whether it may turn round again: not before its head has gone TURN_GAP
@@ -1555,16 +1809,14 @@ function burrow(inst, dt, eco, floor) {
     inst.dist += s - inst.denS
     inst.denS = s
     inst.dir = hole.side
-    inst.stage = s >= hole.den.len ? DEN.REST : DEN.IN
+    const rested = s >= hole.den.len
+    rested && (inst.restAt = eco.time)
+    inst.stage = rested ? DEN.REST : DEN.IN
   } else if (inst.stage === DEN.REST) {
     eco.time >= inst.emergeAt && turnInChamber(inst, hole)
   } else if (inst.stage === DEN.TURN) {
-    const t = inst.turn
-    t.phi = Math.min(Math.PI, t.phi + pace * dt / arcSpeed(t, t.phi))
-    inst.dist += pace * dt
-    inst.denS = hole.den.len + t.a * Math.sin(t.phi)
-    inst.z = t.z0 - t.b * (1 - Math.cos(t.phi))
-    t.phi >= Math.PI && leave(inst, floor, hole)
+    swingOn(inst, dt)
+    inst.turn.on || leave(inst, floor, hole)
   } else {
     const s = Math.min(inst.denS, Math.max(hole.blocked ? MOUTH_WAIT : 0, inst.denS - pace * dt))
     inst.speed = s < inst.denS ? pace : 0
@@ -1580,25 +1832,29 @@ function burrow(inst, dt, eco, floor) {
 function turnInChamber(inst, hole) {
   const t = inst.turn
   inst.stage = DEN.TURN
-  t.swing = false
-  t.phi = 0
-  t.z0 = inst.z
-  t.a = DEN_TURN.a
-  t.b = DEN_TURN.b
   inst.dir = hole.side
+  t.on = true
+  t.swing = true
+  t.inDen = true
+  t.mirrored = false
+  t.u = 0
+  t.px = Math.max(0, inst.denS - LENGTH * HALF)
+  t.from = inst.dir
 }
 //
-// Round in the chamber: it heads up the way, and will come out to a side
-// of the mouth with room on the floor for all of it (either, where both
-// have).
+// Round in the chamber: it heads up the way, and will come out onto the
+// floor the way its way runs on from the mouth (not doubling back over
+// it, folded at the lip) — the other side only where that has no room
+// for all of it.
 //
 function leave(inst, floor, hole) {
-  const room = LENGTH + OUT_CLEAR
-  const left = hole.x - room >= floor.x1
-  const right = hole.x + room <= floor.x2
   inst.stage = DEN.OUT
-  inst.denS = hole.den.len
-  inst.denSide = left && right ? (Math.random() < HALF ? -1 : 1) : left ? -1 : 1
+  inst.turn.inDen = false
+  inst.denSide = hasRoom(hole, floor, -hole.side) ? -hole.side : hole.side
+}
+function hasRoom(hole, floor, side) {
+  const room = LENGTH + OUT_CLEAR
+  return side < 0 ? hole.x - room >= floor.x1 : hole.x + room <= floor.x2
 }
 //
 // Its head is out of the mouth: it goes on along the floor the way it
@@ -1728,6 +1984,13 @@ function blend(inst, i, aDen, aV, aZ, bDen, bV, bZ, t) {
     inst.pv[i] = aV + (bV - aV) * t
     return
   }
+  if ((aDen >= 0 && bDen === FLOOR) || (bDen >= 0 && aDen === FLOOR)) {
+    const den = aDen >= 0 ? aDen : bDen
+    const hole = inst.holes[den]
+    const ua = alongOf(hole, aDen, aV)
+    alongWay(inst, i, hole, den, ua + (alongOf(hole, bDen, bV) - ua) * t, aDen === FLOOR ? floorSide(hole, aDen, aV) : floorSide(hole, bDen, bV))
+    return
+  }
   if (aDen >= 0 || bDen >= 0) {
     inst.pden[i] = aDen >= 0 ? aDen : bDen
     inst.pv[i] = 0
@@ -1738,6 +2001,27 @@ function blend(inst, i, aDen, aV, aZ, bDen, bV, bZ, t) {
   inst.pk2[i] = bDen
   inst.pv2[i] = bV
   inst.pt[i] = t
+}
+//
+// A place on a floor or down a burrow as one line in along its way (`u`:
+// how far down the way, less than 0 on the floor short of the mouth —
+// either side of it: `side`, 1 its right, -1 its left), and a body point
+// set there.
+//
+function alongOf(hole, den, v) {
+  return den >= 0 ? v : -Math.abs(v - hole.x)
+}
+function alongWay(inst, i, hole, den, u, side) {
+  inst.pden[i] = u >= 0 ? den : FLOOR
+  inst.pv[i] = u >= 0 ? u : hole.x - side * u
+}
+//
+// The side of a burrow's mouth a place on its floor lies on — for one
+// down it, the side the floor runs on from its way (away from the side
+// the way leans to).
+//
+function floorSide(hole, den, v) {
+  return den < 0 && v !== hole.x ? Math.sign(v - hole.x) : -hole.side
 }
 //
 // A body point past the oldest place kept, `over` px beyond it: on along
@@ -1760,40 +2044,45 @@ function onPast(inst, i, den, v, z, over, n) {
 }
 //
 // Lays the body along its trail: on a floor over the ground under it (its
-// tail's end drooping, its head lifted and — standing — nodding; narrowed
-// along itself through a swing; sunk to the mouth of a burrow it is passing into
-// or out of), in a burrow DEN_BODY_UP px over the bore's floor, on a
-// wall or a ceiling RUN_BODY_UP px off it; each point moved away from
-// what it lies on (up, on a floor) by how much farther from the eye than
-// its head it lies; then its back is smoothed and held together, and
+// tail's end drooping, its head lifted and — standing — nodding; sunk to
+// the mouth of a burrow it is passing into or out of), in a burrow the
+// middle of its body on the way's line (drawn in along it through a
+// swing), on a wall or a ceiling RUN_BODY_UP px off it; each point moved
+// away from what it lies on (up, on a floor) by how much farther from the
+// eye than its head it lies, and drawn that much thinner (girth, deep:
+// any of it farther); then its back is smoothed and held together, and
 // which way its back faces is found all along (ups).
 //
-function lay(inst, floor, seen) {
+function lay(inst, floor, seen, dt = 0) {
   const head = SPINE - 1
-  const look = inst.mouthful.left > 0 ? -CHEW_NOD * Math.sin(Math.PI * (1 - inst.mouthful.chewIn / CHEW_TIME)) : idleLook(inst)
+  const look = inst.mouthful.left > 0 ? -CHEW_NOD * Math.sin(Math.PI * (1 - inst.mouthful.chewIn / CHEW_TIME)) : idleLook(inst) + inst.aimLift
   follow(inst)
+  narrowAlong(inst)
   let mouth = null
-  let off = false
   for (let i = 0; i < SPINE; i++) {
     inst.pden[i] >= 0 && (mouth = inst.holes[inst.pden[i]])
-    off ||= inst.pden[i] < FLOOR || inst.pk2[i] !== NONE
     placeAt(inst, i, floor)
   }
-  narrow(inst)
-  feelGround(inst, floor, seen && !mouth && !off)
+  feelGround(inst, floor, seen, mouth)
+  inst.deep = false
   for (let i = 0; i < SPINE; i++) {
     inst.fixed[i] || layOnFloor(inst, i, mouth, look)
-    inst.xs[i] += inst.pnx[i] * (inst.pz[i] - inst.z)
-    inst.ys[i] += inst.pny[i] * (inst.pz[i] - inst.z)
+    const far = inst.pz[i] - inst.z
+    inst.xs[i] += inst.pnx[i] * far
+    inst.ys[i] += inst.pny[i] * far
+    inst.girth[i] = Math.max(FAR_LEAST, 1 - far * FAR_THIN)
+    inst.shade[i] = Math.min(FAR_DARKEST, Math.max(0, far * FAR_DARK))
+    inst.deep ||= far > 0
   }
-  flatten(inst)
   for (let pass = 0; pass < SMOOTH; pass++) {
-    for (let i = 1; i < head; i++) inst.ys[i] = (inst.ys[i - 1] + inst.ys[i] * 2 + inst.ys[i + 1]) * HALF * HALF
+    for (let i = 1; i < head; i++) inst.pden[i] >= 0 || (inst.ys[i] = (inst.ys[i - 1] + inst.ys[i] * 2 + inst.ys[i + 1]) * HALF * HALF)
   }
   isTurning(inst) && smoothFold(inst)
+  settle(inst, dt)
   rigidHead(inst)
-  easeBends(inst)
+  isTurning(inst) || easeBends(inst)
   holdTogether(inst)
+  keepDrawn(inst)
   facing(inst)
   bodyMiddle(inst)
   const away = inst.den >= 0 || inst.run >= 0
@@ -1834,31 +2123,11 @@ function easeBends(inst) {
     const turn = Math.atan2(bx * fy - by * fx, bx * fx + by * fy)
     ox = inst.xs[i - 1]
     oy = inst.ys[i - 1]
-    if (Math.abs(turn) <= BEND_MOST) continue
+    if (Math.abs(turn) <= BEND_MOST || inst.pden[i] >= 0 || inst.pden[i - 1] >= 0) continue
     const way = Math.atan2(fy, fx) - Math.sign(turn) * BEND_MOST
     inst.xs[i - 1] = inst.xs[i] - Math.cos(way) * len
     inst.ys[i - 1] = inst.ys[i] - Math.sin(way) * len
   }
-}
-//
-// Through a swing, its body as laid drawn narrowed along itself about the
-// swing's pivot (its shoulders).
-//
-function narrow(inst) {
-  const w = swingWidth(inst)
-  if (w === 1) return
-  const px = inst.turn.px
-  for (let i = 0; i < SPINE; i++) inst.xs[i] = px + (inst.xs[i] - px) * w
-}
-//
-// Through a swing, the rise and fall of its back brought in toward its
-// shoulders' height as much as it is narrowed.
-//
-function flatten(inst) {
-  const w = swingWidth(inst)
-  if (w === 1) return
-  const py = inst.ys[SHOULDER]
-  for (let i = 0; i < SPINE; i++) inst.ys[i] = py + (inst.ys[i] - py) * w
 }
 //
 // One body point where its place on the trail is: on its floor (its
@@ -1977,8 +2246,8 @@ function sides(inst) {
 //
 // Its head laid straight: its last HEAD_PTS points on the line from its
 // neck the way its head points, a step apart (round a turn's arc: level
-// and foreshortened, see HEAD_LEVEL; through a swing narrowed as its
-// body is).
+// and foreshortened, see HEAD_LEVEL; through a swing level all the same
+// and narrowed, ahead of its body — else, short, it stood straight up).
 //
 function rigidHead(inst) {
   const neck = SPINE - 1 - HEAD_PTS
@@ -1986,10 +2255,13 @@ function rigidHead(inst) {
   let step = LENGTH / (SPINE - 1)
   let dx = inst.xs[SPINE - 1] - inst.xs[neck]
   const dy = inst.ys[SPINE - 1] - inst.ys[neck]
-  if (t.on && t.swing) step *= swingWidth(inst)
+  if (t.on && t.swing) {
+    dx = (t.mirrored ? -t.from : t.from) * Math.max(Math.abs(dx), Math.abs(dy) * HEAD_LEVEL)
+    step *= headWidth(inst)
+  }
   if (t.on && !t.swing) {
     dx = (t.phi < Math.PI * HALF ? t.from : -t.from) * Math.max(Math.abs(dx), Math.abs(dy) * HEAD_LEVEL)
-    step *= HEAD_NEAR + (1 - HEAD_NEAR) * Math.abs(Math.cos(t.phi))
+    step *= Math.max(ARC_NEAR, Math.abs(Math.cos(t.phi)))
   }
   const len = Math.hypot(dx, dy)
   if (len < 1) return
@@ -2006,6 +2278,7 @@ function smoothFold(inst) {
   const head = SPINE - 1
   for (let pass = 0; pass < TURN_SMOOTH; pass++) {
     for (let i = 1; i < head; i++) {
+      if (inst.pden[i] >= 0) continue
       inst.xs[i] = (inst.xs[i - 1] + inst.xs[i] * 2 + inst.xs[i + 1]) * HALF * HALF
       inst.ys[i] = (inst.ys[i - 1] + inst.ys[i] * 2 + inst.ys[i + 1]) * HALF * HALF
     }
@@ -2032,13 +2305,15 @@ function holdTogether(inst) {
 //
 function layOnFloor(inst, i, mouth, look) {
   const along = i / (SPINE - 1)
-  const up = BODY_LOW + (BODY_HIGH - BODY_LOW) * inst.rise - (1 - along) * TAIL_DOWN + along * along * (HEAD_UP + look)
+  const up = BODY_LOW + (BODY_HIGH - BODY_LOW) * inst.rise - inst.crouch * FLEE_CROUCH - (1 - along) * TAIL_DOWN + along * along * (HEAD_UP + look)
   const sink = mouth ? Math.min(1, Math.abs(inst.xs[i] - mouth.x) / MOUTH_BLEND) : 1
   inst.ys[i] = inst.ground[i] - up * sink
 }
 //
-// A point of it down a burrow's way: DEN_BODY_UP px over the bore's
-// floor (the wall that lies under the way there).
+// A point of it down a burrow's way: the middle of its body there on the
+// way's line — its spine (its picture's middle) as far off it toward its
+// back as the body's middle lies under the picture's (the floor of the
+// bore, the wall that lies under the way, is on its belly's side).
 //
 function layInDen(inst, i) {
   const hole = inst.holes[inst.pden[i]]
@@ -2049,7 +2324,7 @@ function layInDen(inst, i) {
   const ty = inst.q.y - inst.p.y
   const len = Math.hypot(tx, ty) || 1
   const down = tx >= 0 ? 1 : -1
-  const off = Burrow.floorAt(hole, s) - DEN_BODY_UP
+  const off = -EcoAtlas.midDrop(`${inst.prefix}Body`, i / (SPINE - 1))
   wayPoint(hole, s, inst.p)
   inst.xs[i] = inst.p.x - ty / len * down * off
   inst.ys[i] = inst.p.y + tx / len * down * off
@@ -2076,18 +2351,49 @@ function wayPoint(hole, s, out) {
 // head's) and laid evenly between them; else read off the floor's own
 // line.
 //
-function feelGround(inst, floor, rays) {
-  if (!rays) {
-    for (let i = 0; i < SPINE; i++) inst.ground[i] = inst.fixed[i] ? 0 : Habitat.walkY(floor, inst.xs[i])
-    return
-  }
+function feelGround(inst, floor, rays, mouth) {
   let from = -1
   for (let i = 0; i < SPINE; i++) {
     if (i % RAY_EVERY && i < SPINE - 1) continue
-    inst.ground[i] = Rays.down(inst.xs[i], Habitat.walkY(floor, inst.xs[i]) - BODY_UP) ?? Habitat.walkY(floor, inst.xs[i])
+    inst.ground[i] = groundAt(floor, inst.xs[i], rays && !inst.fixed[i], mouth)
     for (let j = from + 1; j < i && from >= 0; j++) inst.ground[j] = inst.ground[from] + (inst.ground[i] - inst.ground[from]) * (j - from) / (i - from)
     from = i
   }
+}
+//
+// The ground at x: felt by a ray (`ray`), but by a burrow's mouth (within
+// MOUTH_RAY px of it) and wherever it finds nothing, the floor's line.
+//
+function groundAt(floor, x, ray, mouth) {
+  const line = Habitat.walkY(floor, x)
+  if (!ray || (mouth && Math.abs(x - mouth.x) < MOUTH_RAY)) return line
+  return Rays.down(x, line - BODY_UP) ?? line
+}
+//
+// Its body as laid eased from its body as last drawn (see EASE_RATE): a
+// frame's step (dt: 0 for a body set down anew) of the way there — all
+// of it there at once when every point is more than SNAP px off — before
+// its head is laid straight and its bends eased (an eased body is never
+// broken by them).
+//
+function settle(inst, dt) {
+  let least = Infinity
+  for (let i = 0; i < SPINE; i++) least = Math.min(least, Math.hypot(inst.xs[i] - inst.ox[i], inst.ys[i] - inst.oy[i]))
+  const rate = inst.turn.on && inst.turn.swing ? EASE_SWING : EASE_RATE
+  const e = inst.drawn && dt > 0 && least <= SNAP ? Math.min(1, rate * dt) : 1
+  for (let i = 0; i < SPINE; i++) {
+    inst.xs[i] = inst.ox[i] + (inst.xs[i] - inst.ox[i]) * e
+    inst.ys[i] = inst.oy[i] + (inst.ys[i] - inst.oy[i]) * e
+  }
+  inst.drawn = dt > 0
+}
+//
+// The body as drawn this frame (its head laid straight, its bends eased,
+// held together), what the next frame eases from.
+//
+function keepDrawn(inst) {
+  inst.ox.set(inst.xs)
+  inst.oy.set(inst.ys)
 }
 //
 // The legs under shoulder and hip of a body in sight: on the floor they
@@ -2097,9 +2403,14 @@ function feelGround(inst, floor, rays) {
 // went to come clear of it, it is out.
 //
 function carry(inst, dt) {
+  const stride = inst.state === STATE.FLEE ? FLEE_STRIDE : STRIDE
+  inst.front.stride = stride
+  inst.hind.stride = stride
   inst.frontSide = setPose(inst, SHOULDER, DEN_REACH)
+  layHand(inst.frontHand, inst.pose, inst.pnx[SHOULDER], inst.pny[SHOULDER])
   inst.frontSet ? Legs.onUpdate(inst.front, inst.pose, dt) : Legs.place(inst.front, inst.pose)
   inst.hindSide = setPose(inst, HIP, -DEN_REACH)
+  layHand(inst.hindHand, inst.pose, inst.pnx[HIP], inst.pny[HIP])
   inst.hindSet ? Legs.onUpdate(inst.hind, inst.pose, dt) : Legs.place(inst.hind, inst.pose)
   inst.frontSet = true
   inst.hindSet = true
@@ -2135,23 +2446,37 @@ function setPose(inst, at, reach) {
   pose.side = pose.fy * inst.pnx[at] - pose.fx * inst.pny[at] >= 0 ? 1 : -1
   pose.speed = inst.speed
   pose.rays = onFloor
-  pose.drop = dropOf(inDen, onFloor, legs)
+  pose.drop = dropOf(inDen ? Burrow.floorAt(inst.holes[inst.pden[at]], inst.pv[at]) : -1, onFloor, legs)
   pose.reach = inDen ? reach : undefined
   pose.up = onFloor ? inst.pz[at] - inst.z : 0
   return pose.side
 }
 //
-// How far under its hips its feet rest: crouched in a burrow, as far as
-// its body lies off a wall or a ceiling, as it stands on a floor.
+// How far under its hips its feet rest: in a burrow on its floor
+// (`under` px under the hips; -1: not in one), as far as its body lies
+// off a wall or a ceiling, as it stands on a floor.
 //
-function dropOf(inDen, onFloor, legs) {
-  if (inDen) return (DEN_BODY_UP - PAIR[0][1]) / (legs.thigh + legs.shin)
+function dropOf(under, onFloor, legs) {
+  if (under >= 0) return (under - PAIR[0][1]) / (legs.thigh + legs.shin)
   return onFloor ? undefined : (RUN_BODY_UP - PAIR[0][1]) / (legs.thigh + legs.shin)
 }
-function drawLeg(inst, k, parts, legs, i, n, mirrored, far) {
+function drawLeg(inst, k, parts, legs, i, n, mirrored, far, hand) {
   EcoAtlas.drawLimb(k, parts[`${inst.prefix}Thigh${n}`], legs.hx[i], legs.hy[i], legs.kx[i], legs.ky[i], mirrored, far)
   EcoAtlas.drawLimb(k, parts[`${inst.prefix}Shin${n}`], legs.kx[i], legs.ky[i], legs.fx[i], legs.fy[i], mirrored, far)
-  EcoAtlas.drawPart(k, parts[`${inst.prefix}Hand${n}`], legs.fx[i], legs.fy[i], 0, mirrored, 1, 1, far)
+  EcoAtlas.drawPart(k, parts[`${inst.prefix}Hand${n}`], legs.fx[i], legs.fy[i], hand.angle, hand.mirrored, 1, 1, far)
+}
+//
+// A pair of its hands laid flat on what it walks on (`nx`, `ny`: the way
+// that faces off it): the picture's fingers along that surface the way its
+// body runs (pose), its palm to it — turned, and mirrored where that frame
+// turns the other way (a floor: flat, as ever; a wall: along the wall).
+//
+function layHand(hand, pose, nx, ny) {
+  const way = -ny * pose.fx + nx * pose.fy >= 0 ? 1 : -1
+  const ux = -ny * way
+  const uy = nx * way
+  hand.mirrored = ux * ny - uy * nx > 0
+  hand.angle = Math.atan2(uy, ux) + (hand.mirrored ? Math.PI : 0)
 }
 //
 // A held newt's body: from the hand's grip at (x, y) — `grip` of the way

@@ -488,5 +488,5 @@ function waterRoots(inst, x) {
   inst.onSoilWatered(inst.wateredPos, DROP_WATER)
 }
 function playSfx(inst, play, volume) {
-  inst.sfx && !inst.sfx._forestSfxMuted && play(inst.sfx, volume)
+  inst.sfx && !inst.sfx._forestSfxMuted && !inst.obj.hidden && play(inst.sfx, volume)
 }

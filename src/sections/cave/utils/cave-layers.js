@@ -1,5 +1,6 @@
 import { getRGB } from '../../../utils/helper.js'
 import * as NoMouse from '../../../utils/no-mouse.js'
+import { get, set } from '../../../utils/progress.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Eco from './cave-eco.js'
 //
@@ -26,9 +27,13 @@ import * as Eco from './cave-eco.js'
 // s. The plants painted into the cave's rock (roots, hanging plants, the
 // floors' grasses) are part of its picture and stay as they are. The game
 // takes no mouse (no-mouse.js): the panel is let through, the cursor
-// shown over it.
+// shown over it. Which boxes are ticked and which parts are folded are
+// kept between loads (KEY_SAVED), written only when one of them changes.
+// A need's slider follows the watched animal but while it is held down
+// (a slider keeps the focus after it is let go: that is no hold).
 //
 const URL_FLAG = 'layers'
+const KEY_SAVED = 'cave.layers'
 const FLAG_ON = '1'
 const READ_EVERY = 0.25
 const LIST_EVERY = 1
@@ -40,6 +45,7 @@ const JOINT_R = 1.6
 const LEG_PTS = 3
 const FOLD_ALL = ['–', '+']
 const FOLD_BOXES = ['layers ▾', 'layers ▸']
+const FOLD_KEY = { BOXES: 'boxes', ALL: 'all' }
 const ALL_ON = 'check all'
 const ALL_OFF = 'uncheck all'
 const COUNT_MOST = 120
@@ -104,7 +110,7 @@ const GROUPS = [
       { key: LAYER.PADS, label: 'lily pads' },
       { key: LAYER.TRUMPET, label: 'trumpet' },
       { key: LAYER.ALGAE, label: 'algae' },
-      { key: LAYER.STALK_EYE, label: 'stalk eye' },
+      { key: LAYER.STALK_EYE, label: 'stalk eyes' },
       { key: LAYER.MUSHROOM, label: 'mushroom' }
     ]
   },
@@ -116,7 +122,23 @@ const GROUPS = [
   }
 ]
 const ECO_KEYS = [LAYER.APHID, LAYER.GLOW_APHID, LAYER.WORM, LAYER.LOUSE, LAYER.NEWT, LAYER.BLIND_NEWT, LAYER.RAY]
-const NEEDS = [{ key: 'hunger', most: 1 }, { key: 'energy', most: 1 }, { key: 'fear', most: 4 }]
+const NEEDS = [{ key: 'energy', most: 1 }, { key: 'fear', most: 4 }]
+//
+// The watch list's kinds, in the order it shows them (each under its
+// group's title): the name an entry takes (numbered within its kind but
+// the climber, of which there is one) and the group's.
+//
+const TYPES = [
+  { name: 'climber', group: 'climber', one: true },
+  { name: 'runner', group: 'runners' },
+  { name: 'newt', group: 'newts' },
+  { name: 'blind newt', group: 'blind newts' },
+  { name: 'woodlouse', group: 'woodlice' },
+  { name: 'worm', group: 'worms' },
+  { name: 'aphid', group: 'aphids' },
+  { name: 'glowing aphid', group: 'glowing aphids' }
+]
+const TYPE = Object.fromEntries(TYPES.map((type, i) => [type.name, i]))
 const NONE = -1
 const NO_PICK = '—'
 const PANEL_STYLE = `position:fixed;left:120px;top:8px;z-index:99998;width:250px;max-height:calc(100vh - 16px);overflow-y:auto;padding:8px 10px;border-radius:6px;font:12px monospace;color:${C.text};background:${C.panel}${alphaHex(C.panelAlpha)};user-select:none;cursor:default`
@@ -137,7 +159,7 @@ const GONE = 'none'
  * Creates the panel when the URL asks for it (`?layers=1`).
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
- * @param {Object} cfg.level - The cave level (its eco, haggy, runners, front, stalkEye)
+ * @param {Object} cfg.level - The cave level (its eco, haggy, runners, front, stalkEyes)
  * @param {() => void} cfg.onLines - Called once the hero's standing lines change (the woodlice more or fewer, a layer he may stand on shown or hidden)
  * @param {(on: boolean) => void} cfg.onPassage - The hero box ticked (put him in the corridor under the lake) or not (back)
  * @returns {Object|null} Panel inst, null when the URL does not ask for it
@@ -168,6 +190,7 @@ export function create(cfg) {
     pools: new Map(),
     body: document.createElement('div'),
     boxes: document.createElement('div'),
+    saved: get(KEY_SAVED, null) ?? { shown: {}, folds: {} },
     letGo: NoMouse.allow(root)
   }
   addBar(inst)
@@ -243,10 +266,28 @@ function addBar(inst) {
   title.textContent = 'Layers'
   const boxes = button(FOLD_BOXES[0])
   const all = button(FOLD_ALL[0])
-  boxes.addEventListener('click', () => fold(inst.boxes, boxes, FOLD_BOXES))
-  all.addEventListener('click', () => fold(inst.body, all, FOLD_ALL))
+  boxes.addEventListener('click', () => foldSaved(inst, FOLD_KEY.BOXES, inst.boxes, boxes, FOLD_BOXES))
+  all.addEventListener('click', () => foldSaved(inst, FOLD_KEY.ALL, inst.body, all, FOLD_ALL))
   bar.append(title, boxes, all)
   inst.root.appendChild(bar)
+  inst.saved.folds?.[FOLD_KEY.BOXES] && fold(inst.boxes, boxes, FOLD_BOXES)
+  inst.saved.folds?.[FOLD_KEY.ALL] && fold(inst.body, all, FOLD_ALL)
+}
+//
+// A part folded or opened by its button, and kept so.
+//
+function foldSaved(inst, key, part, el, words) {
+  fold(part, el, words)
+  inst.saved.folds ??= {}
+  inst.saved.folds[key] = part.style.display === GONE
+  save(inst)
+}
+//
+// What is kept between loads: every box's tick and the folds.
+//
+function save(inst) {
+  inst.saved.shown = Object.fromEntries(Object.entries(inst.ticks).map(([key, box]) => [key, box.checked]))
+  set(KEY_SAVED, inst.saved)
 }
 //
 // The buttons that tick or untick every box.
@@ -266,6 +307,7 @@ function setAll(inst, on) {
     box.checked = on
     show(inst, key, on)
   }
+  save(inst)
   inst.onLines()
   refreshList(inst)
 }
@@ -337,16 +379,17 @@ function addGroup(inst, group) {
   group.rows.forEach(row => addRow(inst, row))
 }
 //
-// A layer's box, shown as it is now (the rays' surface as cave-eco.js
-// has it), and — for a burrows' kind — its count field.
+// A layer's box, as it was kept (else shown, the rays' surface as
+// cave-eco.js has it), and — for a burrows' kind — its count field.
 //
 function addRow(inst, row) {
   const line = document.createElement('label')
   line.style.cssText = ROW_STYLE
   const box = document.createElement('input')
   box.type = 'checkbox'
-  box.checked = row.key === LAYER.RAY ? inst.level.eco.shown.ray : true
-  inst.hidden[row.key] = !box.checked
+  const kept = inst.saved.shown?.[row.key]
+  box.checked = typeof kept === 'boolean' ? kept : row.key === LAYER.RAY ? inst.level.eco.shown.ray : true
+  show(inst, row.key, box.checked)
   inst.ticks[row.key] = box
   box.addEventListener('change', () => flip(inst, row.key, box.checked))
   const name = document.createElement('span')
@@ -375,6 +418,7 @@ function countField(inst, key) {
 //
 function flip(inst, key, on) {
   show(inst, key, on)
+  save(inst)
   inst.onLines()
   refreshList(inst)
 }
@@ -383,7 +427,7 @@ function show(inst, key, on) {
   const level = inst.level
   ECO_KEYS.includes(key) && Eco.setShown(level.eco, key, on)
   key === LAYER.FRONT_PLANTS && (level.front.plants = on)
-  key === LAYER.STALK_EYE && (level.stalkEye.hidden = !on)
+  key === LAYER.STALK_EYE && level.stalkEyes.forEach(eye => (eye.hidden = !on))
 }
 function setCount(inst, key, field) {
   const n = Math.max(0, Math.min(COUNT_MOST, Math.round(Number(field.value) || 0)))
@@ -440,11 +484,16 @@ function addSlider(inst, need) {
   slider.step = String(SLIDER_STEP)
   slider.style.cssText = SLIDER_STYLE
   const value = document.createElement('span')
+  const s = { need, line, slider, value, held: false }
   slider.addEventListener('input', () => setNeed(inst, need.key, slider, value))
+  slider.addEventListener('pointerdown', () => (s.held = true))
+  slider.addEventListener('pointerup', () => (s.held = false))
+  slider.addEventListener('pointercancel', () => (s.held = false))
+  slider.addEventListener('change', () => (s.held = false))
   line.append(name, slider, value)
   line.style.display = GONE
   inst.body.appendChild(line)
-  inst.sliders.push({ need, line, slider, value })
+  inst.sliders.push(s)
 }
 //
 // A need set by its slider on the watched animal.
@@ -466,29 +515,58 @@ function refreshList(inst) {
   const level = inst.level
   const eco = level.eco
   const entries = []
-  shows(inst, LAYER.HAGGY) && entries.push({ name: 'climber', animal: level.haggy })
-  shows(inst, LAYER.RUNNERS) && level.runners.forEach((runner, i) => entries.push({ name: `runner ${i + 1}`, animal: runner }))
-  addKind(inst, entries, eco.newts, Eco.KINDS.NEWT, newt => (newt.blind ? 'blind newt' : 'newt'))
-  addKind(inst, entries, eco.lice, Eco.KINDS.LOUSE, () => 'woodlouse')
-  addKind(inst, entries, eco.worms, Eco.KINDS.WORM, () => 'worm')
-  addKind(inst, entries, eco.aphids, Eco.KINDS.APHID, aphid => (Eco.kindOf(aphid, Eco.KINDS.APHID) === Eco.KINDS.GLOW_APHID ? 'glowing aphid' : 'aphid'))
+  shows(inst, LAYER.HAGGY) && entries.push({ type: TYPE.climber, animal: level.haggy })
+  shows(inst, LAYER.RUNNERS) && level.runners.forEach(runner => entries.push({ type: TYPE.runner, animal: runner }))
+  addKind(inst, entries, eco.newts, Eco.KINDS.NEWT, newt => (newt.blind ? TYPE['blind newt'] : TYPE.newt))
+  addKind(inst, entries, eco.lice, Eco.KINDS.LOUSE, () => TYPE.woodlouse)
+  addKind(inst, entries, eco.worms, Eco.KINDS.WORM, () => TYPE.worm)
+  addKind(inst, entries, eco.aphids, Eco.KINDS.APHID, aphid => (Eco.kindOf(aphid, Eco.KINDS.APHID) === Eco.KINDS.GLOW_APHID ? TYPE['glowing aphid'] : TYPE.aphid))
+  nameEntries(entries)
   Object.entries(inst.counts).forEach(([key, field]) => document.activeElement === field || (field.value = String(Eco.count(eco, key))))
   const listKey = entries.map(entry => entry.name).join('|')
   if (listKey === inst.listKey) return
   inst.listKey = listKey
   inst.entries = entries
   const watched = inst.watched?.animal
-  inst.select.replaceChildren(option(NO_PICK, NONE), ...entries.map((entry, i) => option(entry.name, i)))
+  inst.select.replaceChildren(option(NO_PICK, NONE), ...groupsOf(entries))
   const at = entries.findIndex(entry => entry.animal === watched)
   inst.select.value = String(at)
   pick(inst, at)
 }
 //
 // The animals of one of the burrows' lists whose own kind is shown, each
-// named by `nameOf` and its place in the list.
+// of the watch list's kind `typeOf` gives it.
 //
-function addKind(inst, entries, list, kind, nameOf) {
-  list.forEach((animal, i) => shows(inst, Eco.kindOf(animal, kind)) && entries.push({ name: `${nameOf(animal)} ${i + 1}`, animal }))
+function addKind(inst, entries, list, kind, typeOf) {
+  list.forEach(animal => shows(inst, Eco.kindOf(animal, kind)) && entries.push({ type: typeOf(animal), animal }))
+}
+//
+// The entries put in their kinds' order (as they were within a kind) and
+// named: their kind's name and their place among their kind.
+//
+function nameEntries(entries) {
+  entries.sort((a, b) => a.type - b.type)
+  let n = 0
+  entries.forEach((entry, i) => {
+    const type = TYPES[entry.type]
+    n = i > 0 && entries[i - 1].type === entry.type ? n + 1 : 1
+    entry.name = type.one ? type.name : `${type.name} ${n}`
+  })
+}
+//
+// One group of options per kind in the list, under the kind's title.
+//
+function groupsOf(entries) {
+  const groups = []
+  entries.forEach((entry, i) => {
+    if (groups[groups.length - 1]?.type !== entry.type) {
+      const el = document.createElement('optgroup')
+      el.label = TYPES[entry.type].group
+      groups.push({ type: entry.type, el })
+    }
+    groups[groups.length - 1].el.appendChild(option(entry.name, i))
+  })
+  return groups.map(group => group.el)
 }
 function option(name, value) {
   const el = document.createElement('option')
@@ -525,7 +603,7 @@ function readWatched(inst) {
   inst.sliders.forEach(s => syncSlider(s, animal))
 }
 function syncSlider(s, animal) {
-  if (document.activeElement === s.slider || typeof animal[s.need.key] !== 'number') return
+  if (s.held || typeof animal[s.need.key] !== 'number') return
   s.slider.value = String(animal[s.need.key])
   s.value.textContent = animal[s.need.key].toFixed(DIGITS)
 }

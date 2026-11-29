@@ -10,8 +10,8 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 // and ledges, where the cave's small animals live (cave-eco.js). The
 // upper one's floor is one slab of soil from the right wall to a shaft
 // by the left wall (stone steps down it) into the lower one, whose floor
-// is the bottom of the world; the stalk-eye stands at the foot of the
-// first shaft.
+// is the bottom of the world; stalk-eyes stand along the way through
+// both.
 //
 export const WORLD_W = 2760
 export const WORLD_H = 2380
@@ -158,12 +158,13 @@ const GAP7_X = 300
 // The shaft by the right wall, between the right bank's mass and the wall:
 // its floats zigzag between a left column SHAFT_L_IN px off the bank's
 // end and a right one SHAFT_R_IN px in from the world's edge — each
-// column hard by its wall, so the two stand far enough apart for the
+// column near its wall, so the two stand far enough apart for the
 // climber's head to pass slanting between one float and the next
 // (cave-haggy-nav.js: the hall and the burrows are one cave to it only
-// through this shaft) —, each float nudged a little off its column.
+// through this shaft) —, each float nudged off its column, clear of the
+// wall's broken face by its lobes there (never stuck to it).
 //
-const SHAFT_L_IN = 24
+const SHAFT_L_IN = 34
 //
 // A small platform hangs just right of the dry mushroom, low enough for the
 // hero to jump onto from the bank and high enough for a runner to run
@@ -171,7 +172,7 @@ const SHAFT_L_IN = 24
 //
 const PERCH_X = 410
 const PERCH_Y = 688
-const SHAFT_R_IN = 104
+const SHAFT_R_IN = 114
 export const PLATFORMS = [
   {
     id: HALL_FLOOR_ID,
@@ -204,38 +205,47 @@ export const PLATFORMS = [
     seed: 97
   },
   { id: 'perch', x: PERCH_X, y: PERCH_Y, w: 56, piece: 'float4', kind: K.FLOAT, seed: 64 },
-  { id: 'shaft5', x: shaftR(0), y: 805, w: 60, piece: 'float8', kind: K.FLOAT, seed: 65 },
+  { id: 'shaft5', x: shaftR(7), y: 815, w: 50, piece: 'float8', kind: K.FLOAT, seed: 65 },
   { id: 'shaft6', x: shaftL(5), y: 880, w: 60, piece: 'float15', kind: K.FLOAT, seed: 66 },
-  { id: 'shaft7', x: shaftR(12), y: 960, w: 55, piece: 'float1', kind: K.FLOAT, seed: 67 },
-  { id: 'shaft8', x: shaftL(10), y: 1040, w: 60, piece: 'float16', kind: K.FLOAT, seed: 68 },
-  { id: 'shaft9', x: shaftR(5), y: 1120, w: 60, piece: 'float4', kind: K.FLOAT, seed: 69 },
-  { id: 'shaft10', x: shaftL(17), y: 1202, w: 55, piece: 'float17', kind: K.FLOAT, seed: 70 },
-  { id: 'shaft11', x: shaftR(2), y: 1275, w: 60, piece: 'float3', kind: K.FLOAT, seed: 71 },
-  { id: 'shaft12', x: shaftL(15), y: 1360, w: 60, piece: 'float9', kind: K.FLOAT, seed: 72 },
-  { id: 'shaft13', x: shaftR(9), y: 1440, w: 60, piece: 'float6', kind: K.FLOAT, seed: 73 },
-  { id: 'shaft14', x: shaftL(8), y: 1525, w: 55, piece: 'float13', kind: K.FLOAT, seed: 74 },
-  { id: 'shaft15', x: shaftR(6), y: 1595, w: 60, piece: 'float2', kind: K.FLOAT, seed: 75 },
+  { id: 'shaft7', x: shaftR(20), y: 960, w: 47, piece: 'float1', kind: K.FLOAT, seed: 67 },
+  { id: 'shaft8', x: shaftL(13), y: 1040, w: 60, piece: 'float16', kind: K.FLOAT, seed: 68 },
+  { id: 'shaft9', x: shaftR(20), y: 1120, w: 60, piece: 'float4', kind: K.FLOAT, seed: 69 },
+  { id: 'shaft10', x: shaftL(5), y: 1202, w: 55, piece: 'float17', kind: K.FLOAT, seed: 70 },
+  { id: 'shaft11', x: shaftR(27), y: 1275, w: 60, piece: 'float3', kind: K.FLOAT, seed: 71 },
+  { id: 'shaft12', x: shaftL(0), y: 1360, w: 60, piece: 'float9', kind: K.FLOAT, seed: 72 },
+  { id: 'shaft13', x: shaftR(11), y: 1440, w: 60, piece: 'float6', kind: K.FLOAT, seed: 73 },
+  { id: 'shaft14', x: shaftL(0), y: 1525, w: 55, piece: 'float13', kind: K.FLOAT, seed: 74 },
+  { id: 'shaft15', x: shaftR(35), y: 1560, w: 60, piece: 'float2', kind: K.FLOAT, seed: 75 },
   { id: 'gap1', x: shaftStep(0), y: 1700, w: 60, piece: 'float6', kind: K.FLOAT, seed: 101 },
   { id: 'gap2', x: shaftStep(1), y: 1772, w: 55, piece: 'float1', kind: K.FLOAT, seed: 102 },
   { id: 'gap3', x: shaftStep(-1), y: 1834, w: 60, piece: 'float3', kind: K.FLOAT, seed: 103 },
   { id: 'gap4', x: shaftStep(1), y: 1906, w: 60, piece: 'float8', kind: K.FLOAT, seed: 104 },
   { id: 'gap5', x: shaftStep(-1), y: 1978, w: 55, piece: 'float4', kind: K.FLOAT, seed: 105 },
   { id: 'gap6', x: shaftStep(1), y: 2050, w: 60, piece: 'float17', kind: K.FLOAT, seed: 117 },
-  { id: 'gap7', x: GAP7_X, y: 2075, w: 55, piece: 'float9', kind: K.FLOAT, seed: 118 },
+  { id: 'gap7', x: GAP7_X, y: 2068, w: 55, piece: 'float9', kind: K.FLOAT, seed: 118 },
   { id: 'burrowA', x: 700, y: 1573, w: 60, piece: 'float17', kind: K.FLOAT, seed: 111 },
-  { id: 'burrowB', x: 1705, y: 1538, w: 60, piece: 'float4', kind: K.FLOAT, seed: 112 },
-  { id: 'deepA', x: 440, y: 2052, w: 60, piece: 'float8', kind: K.FLOAT, seed: 113 },
-  { id: 'deepB', x: 1340, y: 2062, w: 60, piece: 'float6', kind: K.FLOAT, seed: 114 },
+  { id: 'burrowB', x: 1705, y: 1531, w: 60, piece: 'float4', kind: K.FLOAT, seed: 112 },
+  { id: 'deepA', x: 440, y: 2039, w: 60, piece: 'float8', kind: K.FLOAT, seed: 113 },
+  { id: 'deepB', x: 1340, y: 2058, w: 60, piece: 'float6', kind: K.FLOAT, seed: 114 },
   { id: 'deepC', x: 1480, y: 2026, w: 55, piece: 'float1', kind: K.FLOAT, seed: 115 },
-  { id: 'deepD', x: 2330, y: 2092, w: 60, piece: 'float3', kind: K.FLOAT, seed: 116 }
+  { id: 'deepD', x: 2330, y: 2060, w: 60, piece: 'float3', kind: K.FLOAT, seed: 116 }
 ].map(p => (p.kind === K.FLOAT ? { ...p, x1: p.x - p.w / 2, x2: p.x + p.w / 2 } : p))
 //
-// The stalk-eye in the passage, short of the foot of the shaft; the
-// dormant lantern mushroom left of where the hero lands (`on` names the
-// platform each stands on; `y` is its base line, the art's own top is
-// cave-ground.js's).
+// The stalk-eyes along the hero's way through both corridors under the
+// lake (STALK_EYE_SCALE of their art), each clear of the burrows' mouths
+// and the worms' nets; the dormant lantern mushroom left of where the
+// hero lands (`on` names the platform each stands on; `y` is its base
+// line, the art's own top is cave-ground.js's).
 //
-export const STALK_EYE = { x: 2240, y: PASSAGE_FLOOR_Y, on: 'passage' }
+const STALK_EYE_SCALE = 0.6
+export const STALK_EYES = [
+  { x: 2240, on: 'passage', scale: STALK_EYE_SCALE, seed: 4251 },
+  { x: 1960, on: 'passage', scale: STALK_EYE_SCALE, seed: 4252 },
+  { x: 1090, on: 'passage', scale: STALK_EYE_SCALE, seed: 4253 },
+  { x: 820, on: 'deep', scale: STALK_EYE_SCALE, seed: 4254 },
+  { x: 1580, on: 'deep', scale: STALK_EYE_SCALE, seed: 4255 },
+  { x: 2450, on: 'deep', scale: STALK_EYE_SCALE, seed: 4256 }
+]
 export const LANTERN = { x: 195, y: BANK_Y, on: HALL_FLOOR_ID }
 //
 // Bounds for ambient fireflies: the hall under its ceiling.

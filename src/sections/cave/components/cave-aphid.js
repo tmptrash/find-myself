@@ -1,8 +1,10 @@
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as Atlas from '../utils/cave-atlas.js'
+import * as Climb from '../utils/cave-eco-climb.js'
 import * as EcoAtlas from '../utils/cave-eco-atlas.js'
 import * as Habitat from '../utils/cave-habitat.js'
 import * as Legs from '../utils/cave-eco-legs.js'
+import * as Platform from '../utils/cave-platform.js'
 import * as Plants from '../utils/cave-plants.js'
 //
 // The aphids of the burrows (cave-eco.js), the plain one and the glowing
@@ -15,19 +17,30 @@ import * as Plants from '../utils/cave-plants.js'
 // at least HOST_MIN_H px tall, standing on one of the burrows' floors.
 // Its spots are found on its own picture: up to SPOTS points of its
 // leaves and stems at least SPOT_GAP px apart (SPOT_TRIES tries, never
-// in its top or bottom SPOT_EDGE share), and its foot on the floor
-// (spot 0). Two spots are linked when the straight way between them
+// in its top SPOT_TOP share or its bottom SPOT_EDGE share, the more of
+// them the higher up: SPOT_HIGH), and its foot on the floor (spot 0). Two spots are linked when the straight way between them
 // stays on the plant (LINK_CHECKS points of it); the foot is linked to
 // the FOOT_LINKS lowest. A spot the foot cannot be reached from is
 // dropped. An aphid only ever goes along links; `parent` is each spot's
 // next one down toward the foot.
 // A host's food (0 … 1) is eaten by those that sit on it and grows back
-// slowly (cave-eco.js). An aphid's hunger (0 … 1) grows by HUNGER a
-// second and falls as it feeds. It sits FEED_TIME..+RANGE s at a spot,
+// slowly (cave-eco.js). An aphid's energy (0 … 1) falls by BURN a
+// second and rises as it feeds. It sits FEED_TIME..+RANGE s at a spot,
 // then creeps on (CREEP px/s); from a host with less than LEAVE_FOOD it
 // goes to the nearest one on its floor within HOST_REACH px that has at
 // least ENTER_FOOD and the fewest sitters (WALK px/s on the floor).
 // Something big within FREEZE_R px keeps it still for FREEZE s.
+// Now and then (PERCH_CHANCE of the times it moves on) it leaves its
+// plant for a perch on its floor within PERCH_REACH px — a host with no
+// food (perch: it creeps on up it without a stop to its highest spot,
+// sits there as long as on a plant, and leaves it for a plant as from a
+// plant eaten bare): the top of a big stone lying on the floor (its
+// picture's top read off as the stone is painted, a spot every
+// STONE_GAP px of it, STONE_EDGE of its width kept off either end, its
+// foot STONE_FOOT px out from its left side), or a wall's face where a
+// floor runs into it — not high: WALL_SPOTS px up it (cave-eco-climb.js),
+// its body WALL_OFF px off the face, standing on it (tilted up to
+// WALL_TILT, not TILT_MAX).
 //
 export const KIND = { PLAIN: 0, GLOW: 1 }
 const STATE = { FEED: 0, CREEP: 1, WALK: 2 }
@@ -38,11 +51,13 @@ const SPOTS = 6
 const SPOT_TRIES = 70
 const SPOT_GAP = 6
 const SPOT_EDGE = 0.1
+const SPOT_TOP = 0.03
+const SPOT_HIGH = 2
 const LINK_CHECKS = 4
 const FOOT_LINKS = 2
 const SOLID_ALPHA = 128
 const RGBA = 4
-const HUNGER = 0.012
+const BURN = 0.012
 const EAT = 0.004
 const FOOD_VALUE = 6
 const LEAVE_FOOD = 0.18
@@ -58,7 +73,23 @@ const FREEZE_R = 38
 const FREEZE = 1.6
 const TILT_MAX = 1.1
 const TURN_RATE = 5
+//
+// Turning round over TURN_TIME s it swings toward the eye as a plump body
+// does: seen head or tail on it is round (BODY_WIDE of its length), its
+// legs either side of it (LEG_OUT px out at the turn's middle).
+//
 const TURN_TIME = 0.45
+const BODY_WIDE = 0.7
+const LEG_OUT = 2.5
+const PERCH_CHANCE = 0.25
+const PERCH_REACH = 320
+const STONE_GAP = 6
+const STONE_EDGE = 0.12
+const STONE_FOOT = 3
+const STONE_PAD = 4
+const WALL_SPOTS = [7, 15, 23, 31]
+const WALL_OFF = 3
+const WALL_TILT = 1.5
 //
 // The body's look: where its legs are hinged ([px ahead of its middle, px
 // toward the ground], the far side's three first), how far a step goes
@@ -122,7 +153,7 @@ export function create(cfg) {
     state: STATE.FEED,
     wait: Math.random() * (FEED_TIME + FEED_TIME_RANGE),
     still: 0,
-    hunger: Math.random() * HALF,
+    energy: 1 - Math.random() * HALF,
     leaving: false,
     dest: -1,
     age: cfg.grown === false ? 0 : GROW,
@@ -139,9 +170,11 @@ export function create(cfg) {
 
 /**
  * The hosts of the burrows: every upright plant tall enough that stands
- * on one of their floors, with its spots and their links (built once per
- * level; the plants' pictures are read here and never again).
- * @returns {Array<Object>} Hosts: floor, x (its foot), food, sitters, count, xs / ys (its spots' world places), links (per spot: the spots it is linked to), parent (per spot: the next one toward the foot)
+ * on one of their floors, with its spots and their links — and after
+ * them the perches (no food: the big stones' tops and the walls' feet)
+ * (built once per level; the plants' and stones' pictures are read here
+ * and never again).
+ * @returns {Array<Object>} Hosts: floor, x (its foot), food, sitters, count, xs / ys (its spots' world places), links (per spot: the spots it is linked to), parent (per spot: the next one toward the foot), perch (no food), tilt (how far an aphid on it may tilt)
  */
 export function createHosts() {
   const floors = Habitat.get()
@@ -151,12 +184,29 @@ export function createHosts() {
     const host = floor >= 0 ? hostOf(pl, floors[floor], HOST_SEED + i) : null
     host && host.count > 1 && hosts.push(host)
   })
+  floors.forEach(floor => Platform.frontStones().filter(stone => stone.p === floor.p).forEach(stone => {
+    const host = stoneHost(stone, floor)
+    host && hosts.push(host)
+  }))
+  Climb.get().forEach(climb => {
+    const host = wallHost(climb, floors[climb.floor])
+    host && hosts.push(host)
+  })
   masks.clear()
   return hosts
 }
 
 /**
- * The aphid's slow thoughts: its hunger, its feeding, whether to creep on
+ * Whether a host is a perch (a stone, a wall: no food on it).
+ * @param {Object} host - A host
+ * @returns {boolean}
+ */
+export function isPerch(host) {
+  return host.perch
+}
+
+/**
+ * The aphid's slow thoughts: its energy, its feeding, whether to creep on
  * or leave for a richer plant, and keeping still by something big.
  * @param {Object} inst - Aphid
  * @param {number} dt - Seconds since it last thought
@@ -164,15 +214,16 @@ export function createHosts() {
  */
 export function think(inst, dt, scared) {
   const host = inst.hosts[inst.host]
-  inst.hunger = Math.min(1, inst.hunger + HUNGER * dt)
+  inst.energy = Math.max(0, inst.energy - BURN * dt)
   scared && (inst.still = FREEZE)
   if (inst.state !== STATE.FEED) return
   const bite = Math.min(host.food, EAT * dt)
   host.food -= bite
-  inst.hunger = Math.max(0, inst.hunger - bite * FOOD_VALUE)
+  inst.energy = Math.min(1, inst.energy + bite * FOOD_VALUE)
   inst.wait -= dt
   if (inst.wait > 0 || inst.still > 0) return
   inst.dest = host.food < LEAVE_FOOD ? richerHost(inst) : -1
+  inst.dest < 0 && !host.perch && Math.random() < PERCH_CHANCE && (inst.dest = perchNear(inst))
   inst.leaving = inst.dest >= 0
   inst.leaving && inst.at === 0 ? startWalk(inst) : creepTo(inst, inst.leaving ? host.parent[inst.at] : anyLinked(host, inst.at))
 }
@@ -231,13 +282,30 @@ export function onDraw(inst, k, parts, view, now) {
   const grown = inst.age / GROW
   const glow = inst.kind === KIND.GLOW
   const turning = inst.turn < 1
-  turning && EcoAtlas.pushTurn(k, inst.x, inst.y, inst.turn)
+  turning && pushTurned(inst, k, BODY_WIDE, 0)
   glow && EcoAtlas.drawPart(k, parts.glow, inst.x, inst.y, 0, false, (GLOW_DIM + (GLOW_LIT - GLOW_DIM) * (HALF + HALF * Math.sin(now * GLOW_HZ * TAU + inst.phase))) * grown)
+  turning && k.popTransform()
+  turning && pushTurned(inst, k, undefined, -1)
   drawLegs(inst, k, parts, names, 0, FAR_LEGS, true, grown)
+  turning && k.popTransform()
+  turning && pushTurned(inst, k, BODY_WIDE, 0)
   EcoAtlas.drawPart(k, parts[names.body], inst.x, inst.y, inst.mirrored ? -inst.angle : inst.angle, inst.mirrored, grown, grown)
   glow && drawFeelers(inst, k, parts, now, grown)
+  turning && k.popTransform()
+  turning && pushTurned(inst, k, undefined, 1)
   drawLegs(inst, k, parts, names, FAR_LEGS, inst.legs.n, false, grown)
   turning && k.popTransform()
+}
+//
+// While it turns round, what is drawn next (until k.popTransform()) is
+// drawn as a part of a body with width (see TURN_TIME): never narrower
+// than `least` of its length (left out: as thin as anything turning),
+// its near legs (side 1) moved LEG_OUT px one way and its far ones (-1)
+// the other at the turn's middle, its body (0) not aside at all.
+//
+function pushTurned(inst, k, least, side) {
+  const dir = inst.mirrored ? -1 : 1
+  EcoAtlas.pushTurn(k, inst.x, inst.y, EcoAtlas.turnWidth(inst.turn, least), side * dir * LEG_OUT * Math.sin(inst.turn * Math.PI))
 }
 //
 // A plant as a host: its spots found on its own picture, linked, and each
@@ -251,7 +319,7 @@ function hostOf(pl, floor, seed) {
   const vs = [1]
   for (let n = 0; n < SPOT_TRIES && us.length <= SPOTS; n++) {
     const u = rng()
-    const v = SPOT_EDGE + rng() * (1 - SPOT_EDGE * 2)
+    const v = SPOT_TOP + rng() ** SPOT_HIGH * (1 - SPOT_TOP - SPOT_EDGE)
     const far = us.every((_, i) => i === 0 || Math.hypot((us[i] - u) * mask.w, (vs[i] - v) * mask.h) * pl.h / mask.h >= SPOT_GAP)
     if (!far || !isSolid(mask, u, v)) continue
     us.push(u)
@@ -281,6 +349,8 @@ function hostOf(pl, floor, seed) {
     x: pl.x,
     food: 1,
     sitters: 0,
+    perch: false,
+    tilt: TILT_MAX,
     count: kept.length,
     xs: new Float32Array(kept.length),
     ys: new Float32Array(kept.length),
@@ -292,6 +362,88 @@ function hostOf(pl, floor, seed) {
     host.ys[now] = old === 0 ? Habitat.topY(floor, pl.x) - WALK_LIFT : worldY(pl, mask, us[old], vs[old])
   })
   return host
+}
+//
+// A big stone's top as a perch: its picture drawn as the stone is
+// painted, its top read off column by column (STONE_EDGE of its width
+// kept off either end) a spot every STONE_GAP px, the foot on the floor
+// by its left side; the spots one chain up from the foot.
+//
+function stoneHost(stone, floor) {
+  const w = Atlas.widthAt(stone.name, stone.h)
+  const box = { x: Math.floor(stone.x - w - STONE_PAD), y: Math.floor(stone.foot - stone.h * 2 - STONE_PAD) }
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.ceil(w * 2 + STONE_PAD * 2)
+  canvas.height = Math.ceil(stone.h * 2 + STONE_PAD * 2)
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  ctx.translate(-box.x, -box.y)
+  Atlas.drawPiece(ctx, stone.name, stone.x, stone.foot, stone.h, { flip: stone.flip, angle: stone.angle })
+  const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data
+  const tops = []
+  for (let x = Math.ceil(stone.x - w * (HALF - STONE_EDGE)); x <= stone.x + w * (HALF - STONE_EDGE); x += STONE_GAP) {
+    const y = topOf(data, canvas.width, canvas.height, x - box.x)
+    y >= 0 && tops.push({ x, y: box.y + y - WALK_LIFT })
+  }
+  if (!tops.length || stone.x - w * HALF - STONE_FOOT < floor.x1) return null
+  const footX = stone.x - w * HALF - STONE_FOOT
+  return chainHost(floor, footX, [{ x: footX, y: Habitat.topY(floor, footX) - WALK_LIFT }, ...tops], TILT_MAX)
+}
+function topOf(data, w, h, col) {
+  if (col < 0 || col >= w) return -1
+  for (let y = 0; y < h; y++) if (data[(y * w + col) * RGBA + 3] >= SOLID_ALPHA) return y
+  return -1
+}
+//
+// A wall's foot as a perch: up its face from where its floor runs into
+// it (a climb that goes up, not down a slab's side), WALL_SPOTS px up it,
+// the body WALL_OFF px off the face.
+//
+function wallHost(climb, floor) {
+  const at = Climb.at(climb, 0, {})
+  if (!floor || at.uy >= 0) return null
+  const spots = [{ x: climb.x, y: Habitat.topY(floor, climb.x) - WALK_LIFT }]
+  WALL_SPOTS.forEach(s => {
+    const p = Climb.at(climb, s, {})
+    spots.push({ x: p.x + p.nx * WALL_OFF, y: p.y + p.ny * WALL_OFF })
+  })
+  return chainHost(floor, climb.x, spots, WALL_TILT)
+}
+//
+// A perch: its spots one chain from its foot (spot 0) up, each linked to
+// the ones either side of it, each spot's way down the one before it;
+// `top` its highest spot.
+//
+function chainHost(floor, x, spots, tilt) {
+  const count = spots.length
+  return {
+    floor: floor.i,
+    x,
+    food: 0,
+    sitters: 0,
+    perch: true,
+    tilt,
+    top: spots.reduce((best, s, i) => (s.y < spots[best].y ? i : best), 0),
+    count,
+    xs: Float32Array.from(spots, s => s.x),
+    ys: Float32Array.from(spots, s => s.y),
+    links: spots.map((_, i) => [i - 1, i + 1].filter(j => j >= 0 && j < count)),
+    parent: Int8Array.from(spots, (_, i) => Math.max(0, i - 1))
+  }
+}
+//
+// A perch on its floor within PERCH_REACH px of its host's foot, the one
+// with the fewest sitters; -1 for none.
+//
+function perchNear(inst) {
+  const from = inst.hosts[inst.host]
+  let best = -1
+  for (let i = 0; i < inst.hosts.length; i++) {
+    const host = inst.hosts[i]
+    if (!host.perch || host.floor !== from.floor || Math.abs(host.x - from.x) > PERCH_REACH) continue
+    const better = best < 0 || host.sitters < inst.hosts[best].sitters || (host.sitters === inst.hosts[best].sitters && Math.random() < HALF)
+    better && (best = i)
+  }
+  return best
 }
 function link(links, a, b) {
   links[a].push(b)
@@ -385,6 +537,7 @@ function creep(inst, dt) {
   inst.at = inst.to
   if (inst.leaving && inst.at === 0) return startWalk(inst)
   if (inst.leaving) return creepTo(inst, host.parent[inst.at])
+  if (host.perch && inst.at < host.top) return creepTo(inst, inst.at + 1)
   inst.state = STATE.FEED
   inst.wait = FEED_TIME + Math.random() * FEED_TIME_RANGE
 }
@@ -403,12 +556,13 @@ function walk(inst, dt) {
   creepTo(inst, anyLinked(host, 0))
 }
 //
-// The body turns toward the way it goes (never past TILT_MAX: it does not
-// stand on its head) and faces that way — coming round to it over
+// The body turns toward the way it goes (never past its host's tilt:
+// TILT_MAX on a plant, it does not stand on its head) and faces that way — coming round to it over
 // TURN_TIME s (see EcoAtlas.pushTurn), never flipping at once.
 //
 function heading(inst, dx, dy, dt) {
-  const want = Math.max(-TILT_MAX, Math.min(TILT_MAX, Math.atan2(dy, Math.abs(dx))))
+  const tilt = inst.hosts[inst.host].tilt
+  const want = Math.max(-tilt, Math.min(tilt, Math.atan2(dy, Math.abs(dx))))
   inst.angle += (want - inst.angle) * Math.min(1, TURN_RATE * dt)
   if (Math.abs(dx) <= ARRIVE * HALF || inst.mirrored === dx < 0) return
   inst.mirrored = dx < 0

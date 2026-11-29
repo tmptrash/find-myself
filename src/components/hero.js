@@ -39,6 +39,7 @@ const COLLISION_OFFSET_X = 0
 // Top edge lowered to avoid collision above hero's head.
 //
 const COLLISION_OFFSET_Y = 3
+const COLLISION_MID = 0.5
 //
 // Hero parameters — scale 1 since sprites are already at display resolution
 //
@@ -1718,6 +1719,23 @@ export function syncPlatformLanding(inst) {
   resetAirborneState(inst)
   inst.canJump = true
   useHeroSprite(inst, idleLookSpriteName(inst))
+}
+
+/**
+ * How far under the hero's position his hitbox's feet edge lies. The box
+ * is centred on him (anchor "center") and is an odd number of px tall, so
+ * that edge sits half a pixel off a whole one: a level that lays a surface
+ * under him lays it where he rests on a whole pixel (snapPosToPixels
+ * rounds him there; half a pixel off it, Kaplay set him back on it every
+ * other frame on a 120 Hz screen and he shivered up and down).
+ * @param {Object} inst - Hero instance
+ * @returns {number} World px below `character.pos.y` (0 with no hitbox)
+ */
+export function feetEdgeDy(inst) {
+  const ch = inst?.character
+  const shape = ch?.area?.shape
+  if (!shape) return 0
+  return (shape.pos.y + shape.height * COLLISION_MID) * (ch.scale?.y ?? 1)
 }
 
 /**

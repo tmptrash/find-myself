@@ -8,6 +8,8 @@ import * as Rays from '../utils/cave-eco-ray.js'
 import * as Sense from '../utils/cave-eco-sense.js'
 import * as Surface from '../utils/cave-surface.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
+import { getRGB } from '../../../utils/helper.js'
+import { CAVE_CFG } from '../cfg.js'
 //
 // The two newts of the burrows (cave-eco.js) — the one that sees and the
 // blind one: the same body and the same wants, told of the world by
@@ -21,8 +23,18 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 // its head's own trail — every point where the head was that far back
 // (the head's way is kept every TRAIL_STEP px of it, at most TRAIL_MOST
 // places: along a floor or down a burrow, and how far from the eye). It
-// never walks backward and never shrinks or folds to turn: its head
-// swings round toward the eye along half an ellipse (TURN: `a` px on
+// never walks backward. Out on a floor, all of it there, it turns round
+// on the spot (swing): its body swings about its shoulders toward the
+// eye and away to the other side over SWING_TIME s — drawn narrowed
+// along its length as it comes round (by the cosine of the swing, never
+// under SWING_THIN of its length: at the swing's middle it faces the
+// eye), the rise and fall of its back along it brought in to its
+// shoulders' height as much (else, short, it would stand on end), its
+// back up all the while — and at the middle its trail is laid
+// anew the other way, mirrored about its shoulders, so it walks on with
+// all of its body behind it: no fold, no loop. Elsewhere (part of it in a
+// burrow's mouth, by a floor's end, on a wall) its head swings round
+// toward the eye along half an ellipse (TURN: `a` px on
 // the way it went, coming round 2 × `b` px nearer) — quickly, TURN_PACE
 // times its pace (TURN_LEAST px/s at least) — and its body follows
 // round that arc at its full thickness, at TURN_RUSH px/s at least and
@@ -70,9 +82,10 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 //   (WATCH..+RANGE s; the blind one, which only ever knows a spot the
 //   ground shook at, walks there quietly and waits WATCH_BLIND times as
 //   long — at a worm's mouth that is an ambush);
-// - tired (under TIRED): it goes down the nearest burrow to sleep (SLEEP
-//   ..+RANGE s); rested and fed it may go down one all the same
-//   (WANDER_OFF of its roams).
+// - worn out (under TIRED): it goes after food as a hungry one does —
+//   only a meal gives its strength back (by the meal's worth), never a
+//   rest; now and then (WANDER_OFF of its roams) it goes down a burrow
+//   to lie there SLEEP..+RANGE s all the same.
 //   A burrow another newt lies in, or whose mouth the hero stands over,
 //   is never one it goes for;
 // - else it roams its floor, up to ROAM px at a time.
@@ -106,17 +119,47 @@ const HEAD_UP = 7
 const TAIL_DOWN = 5
 const TRAIL_STEP = 2
 const TRAIL_MOST = 140
-const TURN = { a: 18, b: 8 }
+const TURN = { a: 22, b: 9 }
 const TURN_PACE = 4.5
 const TURN_RUSH = 260
 const TURN_GAP = 50
+const SWING_TIME = 0.3
+const SWING_THIN = 0.3
 const HEAD_LEN = 26
+//
+// Round the turn's arc its head points at the eye: drawn level all the
+// same (tipped up or down no more than 1 / HEAD_LEVEL of the way it heads
+// across), the way it headed till the arc's middle and the new way after,
+// and foreshortened — down to HEAD_NEAR of its length at the arc's middle.
+// While it turns its back is smoothed TURN_SMOOTH times both ways, so the
+// fold its body makes through the turn stays round. Its back's side never
+// swaps for a short stretch (a step, a turn): a stretch of fewer than
+// SIDE_RUN points that shows the other side than its neighbours (a sliver
+// flipped on its own, drawn as a seam across the body) takes theirs.
+//
+const HEAD_LEVEL = 1.4
+const HEAD_NEAR = 0.8
+const TURN_SMOOTH = 3
+const SIDE_RUN = 8
 const HEAD_PTS = Math.round(HEAD_LEN / (LENGTH / (SPINE - 1)))
 const TURN_LEAST = 140
 const DEN_TURN = { a: 12, b: 5 }
 const ARC_LEAST = 2
 const RAY_EVERY = 5
 const MAX_STRETCH = 1.1
+//
+// Its spine (xs, ys) runs along the middle of its picture's height, which
+// its strip is drawn about; the middle of its body (mx, my: its tail
+// hangs low in the picture, its head is held high — cave-eco-atlas.js
+// midDrop) lies that far across it toward its belly at each point: its
+// legs and its skeleton sit on that. Its back never breaks:
+// from its neck back no point bends more than BEND_MOST rad —
+// past that, the point behind is swung round to the most it bends there
+// (its length to the one before it kept), and so on down to its tail: a
+// fold a turn left on its trail, its straight head on its neck, a sharp
+// lump of ground are rounded off, its tail swung a little off its trail.
+//
+const BEND_MOST = 0.12
 const FLOOR = -1
 const ON_RUN = -2
 const NONE = -1000
@@ -149,7 +192,7 @@ const FALL_KICK = 0.8
 const LAND_STILL = 0.5
 const LAND_TREMOR = 0.8
 const SIDE_HOLD = 0.25
-const SMOOTH = 2
+const SMOOTH = 16
 const WALK = 115
 const HUNT = 270
 const FLEE = 300
@@ -160,12 +203,65 @@ const PAUSE_RANGE = 0.8
 const HUNT_PAUSE = 0.08
 const ARRIVE = 10
 const ROAM = 340
-const HUNGER = 0.0022
+const HUNGER = 0.0035
 const HUNGRY = 0.3
 const TIRE = 0.003
 const TIRED = 0.18
 const EAT = 6
 const EAT_LEAST = 1
+//
+// Eating: what it bit stays in its mouth (MOUTH_AHEAD px on from its
+// snout's tip, MOUTH_DOWN px under it) and is chewed CHEWS times, a chew
+// every CHEW_TIME s — its head dipping CHEW_NOD px with each —, less of it
+// left with every chew (never under MOUTHFUL_LEAST of it drawn); each chew
+// tears BITS_PER_CHEW bits off it that fly (BITS_MOST at once at most: off
+// at up to BIT_SPEED px/s, falling at BIT_G px/s², lying on the ground
+// for BIT_LIFE s, fading out over its last BIT_FADE s). It eats at least
+// as long as that takes.
+//
+const MOUTH_AHEAD = 1
+const MOUTH_DOWN = 3
+const CHEWS = 4
+const CHEW_TIME = 0.5
+const CHEW_NOD = 3
+const MOUTHFUL_LEAST = 0.25
+const BITS_PER_CHEW = 2
+const BITS_MOST = 12
+const BIT_SPEED = 45
+const BIT_G = 500
+const BIT_LIFE = 1.4
+const BIT_FADE = 0.5
+//
+// The newt that sees blinks as a lizard does: its lower lid rises over
+// its eye and sinks again (BLINK_TIME s) every BLINK_EVERY..+RANGE s. Its
+// eye on its body's picture: EYE_U of the way to its snout, EYE_V of the
+// picture's height down from its back, EYE_RX of its length and EYE_RY of
+// its height round; the lid a LID_SIDES-gon of its skin's colour round the
+// part of the eye it covers.
+//
+const BLINK_TIME = 0.2
+const BLINK_EVERY = 2.5
+const BLINK_RANGE = 5
+const EYE_U = 0.8834
+const EYE_V = 0.2836
+const EYE_RX = 0.033
+const EYE_RY = 0.15
+const LID_SIDES = 14
+//
+// Its mouth opens as it eats: its lower jaw (cave-eco-atlas.js `jaw`)
+// turns down about the mouth's corner — JAW_CHEW rad at the height of
+// each chew, JAW_WIDE as it closes in on what it hunts (from JAW_NEAR px
+// off it, the wider the nearer), shut at the bite —, opening at JAW_RATE
+// per s and snapping shut at JAW_SNAP; past JAW_SHUT it is drawn open:
+// its body without its jaw, the jaw turned, the dark of its mouth between
+// them, its mouthful held between its lips.
+//
+const JAW_WIDE = 0.55
+const JAW_CHEW = 0.35
+const JAW_NEAR = 45
+const JAW_RATE = 16
+const JAW_SNAP = 45
+const JAW_SHUT = 0.03
 const WATCH = 2.5
 const WATCH_RANGE = 2.5
 const WATCH_BLIND = 2.6
@@ -195,8 +291,7 @@ const MOUTH_BLEND = 16
 const MOUTH_WAIT = 14
 const OUT_CLEAR = 12
 //
-// Its look: the body's wave as it runs (WAVE px at WAVE_HZ, WAVE_STEP rad
-// on from point to point), its head's nod while it looks about (LOOK px
+// Its look: its head's nod while it looks about (LOOK px
 // at LOOK_HZ); shoulders and hips (the spine's point each pair of legs
 // hangs from, its hips' places there: the far leg first), its step; the
 // blind one's gills on its neck (GILL_AT: spine point): they always lie
@@ -204,9 +299,6 @@ const OUT_CLEAR = 12
 // its head happens to look —, each lifted GILL_TURN + i × GILL_FAN off
 // that line, waving GILL_WAVE rad at GILL_HZ.
 //
-const WAVE = 1.7
-const WAVE_HZ = 2.6
-const WAVE_STEP = 0.17
 const LOOK = 4
 const LOOK_HZ = 0.35
 const SHOULDER = 39
@@ -296,7 +388,7 @@ export function create(cfg) {
     dist: 0,
     dir,
     speed: 0,
-    turn: { on: false, phi: 0, x0: 0, from: 1, a: 0, b: 0, z0: 0, endedAt: -Infinity },
+    turn: { on: false, phi: 0, x0: 0, from: 1, a: 0, b: 0, z0: 0, endedAt: -Infinity, swing: false, u: 0, px: 0, mirrored: false },
     outline: Surface.crawlRuns(),
     run: -1,
     runS: 0,
@@ -333,9 +425,23 @@ export function create(cfg) {
     phase: Math.random() * TAU,
     rise: 0,
     stillFor: 0,
+    mouthful: { body: '', bit: '', scale: 1, bitScale: 1, left: 0, chewIn: 0 },
+    mouth: { x: 0, y: 0, angle: 0 },
+    bits: Array.from({ length: BITS_MOST }, () => ({ life: 0, x: 0, y: 0, vx: 0, vy: 0, rot: 0, spin: 0, down: false, part: '', scale: 1 })),
+    blinkIn: BLINK_EVERY + Math.random() * BLINK_RANGE,
+    blinkT: -1,
+    lid: null,
+    lidColor: null,
+    jaw: 0,
+    gape: null,
+    gapeColor: null,
+    hinge: { x: 0, y: 0, angle: 0, turn: 0, long: 1, mirrored: false },
+    lipAt: { x: 0, y: 0 },
     trail: { v: new Float32Array(TRAIL_MOST), z: new Float32Array(TRAIL_MOST), den: new Int16Array(TRAIL_MOST), dist: new Float64Array(TRAIL_MOST), head: 0, count: 0 },
     pv: new Float32Array(SPINE),
     pz: new Float32Array(SPINE),
+    mx: new Float32Array(SPINE),
+    my: new Float32Array(SPINE),
     pden: new Int16Array(SPINE),
     pk2: new Int16Array(SPINE),
     pv2: new Float32Array(SPINE),
@@ -387,7 +493,7 @@ export function think(inst, dt, told, eco) {
   if (told.rival && eco.time >= inst.peaceAt && fightOrLetBe(inst, told.rival, eco)) return
   inst.state === STATE.FIGHT && setState(inst, STATE.ROAM)
   if (inst.state === STATE.EAT && inst.t < inst.waitFor) return
-  const hungry = inst.hunger > HUNGRY
+  const hungry = inst.hunger > HUNGRY || inst.energy < TIRED
   if (hungry && told.prey && told.touch) return snap(inst, told)
   if (hungry && told.den >= 0 && !isTaken(inst, told.den)) return raid(inst, told.den)
   if (hungry && told.prey && told.quiet) return stalk(inst, told.preyX)
@@ -395,7 +501,6 @@ export function think(inst, dt, told, eco) {
   if (inst.state === STATE.HUNT) return watch(inst)
   if (inst.state === STATE.WATCH && (Math.abs(inst.goal - inst.x) > ARRIVE || inst.t < inst.waitFor)) return
   if (inst.state === STATE.HOME && inst.into >= 0 && !isTaken(inst, inst.into)) return
-  if (inst.energy < TIRED && goHome(inst)) return
   roam(inst, eco.floors[inst.floor])
 }
 
@@ -415,6 +520,10 @@ export function onUpdate(inst, dt, eco, seen) {
   inst.seen = seen
   if (inst.fall.on) fallOn(inst, dt, eco)
   else inst.den >= 0 ? burrow(inst, dt, eco, floor) : run(inst, dt, eco, floor)
+  chew(inst, dt)
+  openJaw(inst, dt)
+  moveBits(inst, dt, floor)
+  blink(inst, dt)
   if (inst.fall.on) return layFalling(inst)
   inst.stillFor = inst.speed > 0 ? 0 : inst.stillFor + dt
   const up = inst.stillFor < LIE_AFTER
@@ -425,15 +534,17 @@ export function onUpdate(inst, dt, eco, seen) {
 }
 
 /**
- * It has eaten what it bit: its hunger falls by the meal's worth, and —
- * out on a floor — it stays where it is, eating, as long as that takes.
+ * It has eaten what it bit: its hunger falls and its energy rises by the
+ * meal's worth, and — out on a floor — it stays where it is, eating, as
+ * long as that takes (its mouthful chewed meanwhile).
  * @param {Object} inst - Newt
  * @param {number} worth - 0 … 1
  */
 export function feed(inst, worth) {
   inst.hunger = Math.max(0, inst.hunger - worth)
+  inst.energy = Math.min(1, inst.energy + worth)
   if (inst.den >= 0) return
-  inst.waitFor = EAT_LEAST + EAT * worth
+  inst.waitFor = Math.max(EAT_LEAST + EAT * worth, CHEWS * CHEW_TIME)
   inst.goal = inst.x
   setState(inst, STATE.EAT)
 }
@@ -506,6 +617,24 @@ export function comeUpAt(inst, eco, hole, after) {
 }
 
 /**
+ * Takes what it has bitten into its mouth, to chew it CHEWS times.
+ * @param {Object} inst - Newt
+ * @param {string} body - The animals' part it is drawn as
+ * @param {string} bit - The part a bit torn off it is drawn as
+ * @param {number} scale - How big the mouthful is drawn
+ * @param {number} bitScale - How big a bit of it is drawn
+ */
+export function takeMouthful(inst, body, bit, scale, bitScale) {
+  const m = inst.mouthful
+  m.body = body
+  m.bit = bit
+  m.scale = scale
+  m.bitScale = bitScale
+  m.left = CHEWS
+  m.chewIn = CHEW_TIME
+}
+
+/**
  * Draws a newt held in the climber's hand: writhing, twisting round its
  * own length, its legs kicking in the air — as hard as it still
  * struggles; limp, hanging down off the hand. Bitten, it shows only what
@@ -547,16 +676,243 @@ export function drawHeld(k, parts, spine, blind, x, y, turn, struggle, share, gr
 export function onDraw(inst, k, parts, view) {
   if (!inst.seen || inst.x < view.left - DRAW_PAD || inst.x > view.right + DRAW_PAD || inst.y < view.top - DRAW_PAD || inst.y > view.bottom + DRAW_PAD) return
   if (inst.fall.on) return drawFalling(inst, k, parts)
+  const name = `${inst.prefix}Body`
+  const body = parts[name]
+  const open = inst.jaw > JAW_SHUT && Boolean(body.jaw)
+  body.jaw && hingeOf(inst, body)
   drawLeg(inst, k, parts, inst.front, 0, 0, inst.frontSide < 0, true)
   drawLeg(inst, k, parts, inst.hind, 0, 2, inst.hindSide < 0, true)
-  EcoAtlas.drawStrip(k, parts[`${inst.prefix}Body`], inst.xs, inst.ys, SPINE, inst.ups)
+  open && drawGape(inst, k, body)
+  EcoAtlas.drawStrip(k, open ? parts[EcoAtlas.openOf(name)] : body, inst.xs, inst.ys, SPINE, inst.ups)
   inst.blind && drawGills(inst, k, parts)
+  inst.blind || drawLid(inst, k, body)
+  inst.mouthful.left > 0 && drawMouthful(inst, k, parts, body)
+  open && drawJaw(inst, k, parts[body.jaw.name])
   drawLeg(inst, k, parts, inst.front, 1, 1, inst.frontSide < 0, false)
   drawLeg(inst, k, parts, inst.hind, 1, 3, inst.hindSide < 0, false)
+  drawBits(inst, k, parts)
 }
 function setState(inst, state) {
   inst.state = state
   inst.t = 0
+}
+//
+// Its head's nod as it looks about, standing out on its floor.
+//
+function idleLook(inst) {
+  return inst.speed > 0 || inst.den >= 0 || inst.run >= 0 ? 0 : LOOK * (HALF + HALF * Math.sin(inst.phase * LOOK_HZ))
+}
+//
+// Chewing its mouthful while it eats (it swallows the rest once it stops
+// eating): a chew every CHEW_TIME s, bits torn off with each.
+//
+function chew(inst, dt) {
+  const m = inst.mouthful
+  if (m.left <= 0) return
+  if (inst.state !== STATE.EAT || inst.den >= 0) {
+    m.left = 0
+    return
+  }
+  m.chewIn -= dt
+  if (m.chewIn > 0) return
+  m.chewIn += CHEW_TIME
+  m.left--
+  for (let n = 0; n < BITS_PER_CHEW; n++) tearBit(inst)
+}
+function tearBit(inst) {
+  const bit = inst.bits.find(b => b.life <= 0)
+  if (!bit) return
+  mouthAt(inst)
+  const out = Math.random() * Math.PI + Math.PI
+  bit.life = BIT_LIFE
+  bit.x = inst.mouth.x
+  bit.y = inst.mouth.y
+  bit.vx = Math.cos(out) * BIT_SPEED * Math.random()
+  bit.vy = Math.sin(out) * BIT_SPEED * Math.random()
+  bit.rot = Math.random() * TAU
+  bit.spin = (Math.random() - HALF) * TAU * 2
+  bit.down = false
+  bit.part = inst.mouthful.bit
+  bit.scale = inst.mouthful.bitScale
+}
+//
+// The torn bits fly, fall onto the floor under them and lie there till
+// they fade.
+//
+function moveBits(inst, dt, floor) {
+  for (let i = 0; i < inst.bits.length; i++) {
+    const bit = inst.bits[i]
+    if (bit.life <= 0) continue
+    bit.life -= dt
+    if (bit.down) continue
+    bit.vy += BIT_G * dt
+    bit.x += bit.vx * dt
+    bit.y += bit.vy * dt
+    bit.rot += bit.spin * dt
+    const ground = Habitat.walkY(floor, bit.x)
+    bit.down = bit.y >= ground
+    bit.down && (bit.y = ground)
+  }
+}
+//
+// Where its mouth is (and the way its head points), written to
+// inst.mouth.
+//
+function mouthAt(inst) {
+  const head = SPINE - 1
+  const dx = inst.xs[head] - inst.xs[head - 1]
+  const dy = inst.ys[head] - inst.ys[head - 1]
+  const len = Math.hypot(dx, dy) || 1
+  inst.mouth.x = inst.xs[head] + dx / len * MOUTH_AHEAD
+  inst.mouth.y = inst.ys[head] + dy / len * MOUTH_AHEAD + MOUTH_DOWN
+  inst.mouth.angle = Math.atan2(dy, dx)
+}
+function drawMouthful(inst, k, parts, body) {
+  const m = inst.mouthful
+  const part = parts[m.body]
+  if (!part) return
+  mouthAt(inst)
+  body.jaw && betweenLips(inst, body)
+  const share = MOUTHFUL_LEAST + (1 - MOUTHFUL_LEAST) * m.left / CHEWS
+  EcoAtlas.drawPart(k, part, inst.mouth.x, inst.mouth.y, inst.mouth.angle, inst.dir < 0, 1, m.scale * share)
+}
+function drawBits(inst, k, parts) {
+  for (let i = 0; i < inst.bits.length; i++) {
+    const bit = inst.bits[i]
+    const part = bit.life > 0 ? parts[bit.part] : null
+    part && EcoAtlas.drawPart(k, part, bit.x, bit.y, bit.rot, false, Math.min(1, bit.life / BIT_FADE), bit.scale)
+  }
+}
+//
+// How wide its mouth is to be now — at the height of each chew, as it
+// closes in on what it hunts — eased to.
+//
+function openJaw(inst, dt) {
+  const m = inst.mouthful
+  const closing = inst.state === STATE.HUNT && inst.den < 0 && inst.run < 0 ? Math.max(0, 1 - Math.abs(inst.goal - inst.x) / JAW_NEAR) : 0
+  const want = m.left > 0 ? JAW_CHEW * Math.sin(Math.PI * (1 - m.chewIn / CHEW_TIME)) : JAW_WIDE * closing
+  inst.jaw += (want - inst.jaw) * Math.min(1, (want < inst.jaw ? JAW_SNAP : JAW_RATE) * dt)
+}
+//
+// Its mouth's corner as its strip lays it, the way its jaw turns about it
+// now (turn, and angle: the jaw's picture's own turn, mirrored where its
+// back lies on its spine's right) and how much its strip squeezes the
+// picture along it — kept in inst.hinge.
+//
+function hingeOf(inst, body) {
+  const lip = body.jaw.lip
+  const h = inst.hinge
+  const at = Math.min(SPINE - 2, Math.floor(lip[0][0] * (SPINE - 1)))
+  const tx = inst.xs[at + 1] - inst.xs[at]
+  const ty = inst.ys[at + 1] - inst.ys[at]
+  const up = inst.ups[at + 1]
+  onStrip(inst, body, lip[0][0], lip[0][1], h)
+  h.turn = inst.jaw * up
+  h.angle = Math.atan2(ty, tx) + (up < 0 ? Math.PI : 0) + h.turn
+  h.mirrored = up < 0
+  h.long = Math.hypot(tx, ty) * (SPINE - 1) / body.w
+}
+//
+// Its mouthful held between its lips: by the front of its upper lip
+// turned half way down with its jaw.
+//
+function betweenLips(inst, body) {
+  const lip = body.jaw.lip
+  const h = inst.hinge
+  const p = onStrip(inst, body, lip[lip.length - 2][0], lip[lip.length - 2][1], inst.lipAt)
+  const half = h.turn * HALF
+  const dx = p.x - h.x
+  const dy = p.y - h.y
+  inst.mouth.x = h.x + dx * Math.cos(half) - dy * Math.sin(half)
+  inst.mouth.y = h.y + dx * Math.sin(half) + dy * Math.cos(half)
+}
+//
+// The dark of its open mouth: between its upper lip as its strip lays it
+// and its lower lip turned down with its jaw about the mouth's corner.
+//
+function drawGape(inst, k, body) {
+  const lip = body.jaw.lip
+  const h = inst.hinge
+  inst.gape ??= Array.from({ length: lip.length * 2 - 1 }, () => k.vec2(0, 0))
+  inst.gapeColor ??= getRGB(k, CAVE_CFG.eco.colors.newtMouth)
+  inst.gape[0].set(h.x, h.y)
+  const cos = Math.cos(h.turn)
+  const sin = Math.sin(h.turn)
+  for (let n = 1; n < lip.length; n++) {
+    const p = onStrip(inst, body, Math.min(1, lip[n][0]), lip[n][1], inst.lipAt)
+    const dx = p.x - h.x
+    const dy = p.y - h.y
+    inst.gape[n].set(p.x, p.y)
+    inst.gape[inst.gape.length - n].set(h.x + dx * cos - dy * sin, h.y + dx * sin + dy * cos)
+  }
+  k.drawPolygon({ pts: inst.gape, color: inst.gapeColor })
+}
+function drawJaw(inst, k, part) {
+  const h = inst.hinge
+  part && EcoAtlas.drawPart(k, part, h.x, h.y, h.angle, h.mirrored, 1, 1, false, h.long)
+}
+//
+// Where its strip lays a point of its picture (u of the way to its snout,
+// v of its height down from its back), written to `out`.
+//
+function onStrip(inst, part, u, v, out) {
+  const at = u * (SPINE - 1)
+  const i = Math.min(SPINE - 2, Math.floor(at))
+  const f = at - i
+  const tx = inst.xs[i + 1] - inst.xs[i]
+  const ty = inst.ys[i + 1] - inst.ys[i]
+  const len = Math.hypot(tx, ty) || 1
+  const off = (HALF - v) * part.h * inst.ups[i + 1] / len
+  out.x = inst.xs[i] + tx * f + ty * off
+  out.y = inst.ys[i] + ty * f - tx * off
+  return out
+}
+//
+// A blink now and then (the newt that sees only).
+//
+function blink(inst, dt) {
+  if (inst.blind) return
+  if (inst.blinkT >= 0) {
+    inst.blinkT += dt
+    inst.blinkT >= BLINK_TIME && (inst.blinkT = -1)
+    return
+  }
+  inst.blinkIn -= dt
+  if (inst.blinkIn > 0) return
+  inst.blinkIn = BLINK_EVERY + Math.random() * BLINK_RANGE
+  inst.blinkT = 0
+}
+//
+// Its lower lid over its eye, as far up as the blink has it: the lower
+// part of the eye's oval, found on its body's strip (between the strip's
+// points either side of EYE_U, EYE_V of the picture's height from its
+// back's side).
+//
+function drawLid(inst, k, part) {
+  if (inst.blinkT < 0) return
+  const shut = Math.sin(Math.PI * inst.blinkT / BLINK_TIME)
+  const at = EYE_U * (SPINE - 1)
+  const i = Math.min(SPINE - 2, Math.floor(at))
+  const f = at - i
+  const tx = inst.xs[i + 1] - inst.xs[i]
+  const ty = inst.ys[i + 1] - inst.ys[i]
+  const len = Math.hypot(tx, ty) || 1
+  const up = inst.ups[i + 1]
+  const nx = ty / len * up
+  const ny = -tx / len * up
+  const off = (HALF - EYE_V) * part.h
+  const ry = EYE_RY * part.h
+  const cx = inst.xs[i] + tx * f + nx * (off - ry * (1 - shut))
+  const cy = inst.ys[i] + ty * f + ny * (off - ry * (1 - shut))
+  inst.lid ??= Array.from({ length: LID_SIDES }, () => k.vec2(0, 0))
+  inst.lidColor ??= getRGB(k, CAVE_CFG.eco.colors.newtLid)
+  for (let s = 0; s < LID_SIDES; s++) {
+    const a = s / LID_SIDES * TAU
+    const u = Math.cos(a) * EYE_RX * LENGTH
+    const v = Math.sin(a) * ry * shut
+    inst.lid[s].set(cx + tx / len * u + nx * v, cy + ty / len * u + ny * v)
+  }
+  k.drawPolygon({ pts: inst.lid, color: inst.lidColor })
 }
 //
 // From danger: away from it, for the nearest free burrow of its kind on
@@ -713,7 +1069,7 @@ function run(inst, dt, eco, floor) {
   const going = inst.turn.on || (Math.abs(dx) > ARRIVE * HALF && (inst.dash > 0 || isTurning(inst)) && inst.state !== STATE.EAT)
   inst.speed = going ? top : 0
   if (!going) return
-  if (inst.turn.on) return turnOnFloor(inst, turnPace(base) * dt, floor)
+  if (inst.turn.on) return inst.turn.swing ? swingOn(inst, dt) : turnOnFloor(inst, turnPace(base) * dt, floor)
   const back = Math.sign(dx) !== inst.dir
   if (back && canTurn(inst)) return startTurn(inst, floor)
   const step = back ? top * dt : Math.min(Math.abs(dx), top * dt)
@@ -755,8 +1111,10 @@ function missedHole(inst) {
 // nearer the eye.
 //
 function startTurn(inst, floor) {
+  if (canSwing(inst, floor)) return startSwing(inst)
   const t = inst.turn
   t.on = true
+  t.swing = false
   t.phi = 0
   t.x0 = inst.x
   t.from = inst.dir
@@ -786,6 +1144,60 @@ function turnOn(inst, step) {
   return t.x0 + t.from * t.a * Math.sin(t.phi)
 }
 //
+// Whether it may turn round on the spot: all of its body out on its
+// floor, and its head and its tail on that floor once mirrored about its
+// shoulders.
+//
+function canSwing(inst, floor) {
+  const trail = inst.trail
+  for (let n = 0; n < trail.count && inst.dist - trail.dist[(trail.head - n + TRAIL_MOST) % TRAIL_MOST] <= LENGTH; n++) {
+    if (trail.den[(trail.head - n + TRAIL_MOST) % TRAIL_MOST] !== FLOOR) return false
+  }
+  const px = inst.xs[SHOULDER]
+  const head = 2 * px - inst.x
+  const tail = 2 * px - inst.xs[0]
+  return Math.min(head, tail) >= floor.x1 && Math.max(head, tail) <= floor.x2
+}
+function startSwing(inst) {
+  const t = inst.turn
+  t.on = true
+  t.swing = true
+  t.mirrored = false
+  t.u = 0
+  t.px = inst.xs[SHOULDER]
+  t.from = inst.dir
+}
+//
+// On through a swing: past its middle its trail and its head mirrored
+// about its shoulders, heading the other way; done, it walks on.
+//
+function swingOn(inst, dt) {
+  const t = inst.turn
+  t.u = Math.min(1, t.u + dt / SWING_TIME)
+  if (t.u >= HALF && !t.mirrored) mirrorTrail(inst, t.px)
+  if (t.u < 1) return
+  t.on = false
+  t.endedAt = inst.dist
+}
+function mirrorTrail(inst, px) {
+  const trail = inst.trail
+  for (let n = 0; n < trail.count; n++) {
+    const r = (trail.head - n + TRAIL_MOST) % TRAIL_MOST
+    trail.den[r] === FLOOR && (trail.v[r] = 2 * px - trail.v[r])
+  }
+  inst.x = 2 * px - inst.x
+  inst.dir = -inst.turn.from
+  inst.turn.mirrored = true
+}
+//
+// How long its body is drawn along itself through a swing (1: not
+// swinging).
+//
+function swingWidth(inst) {
+  const t = inst.turn
+  return t.on && t.swing ? Math.max(SWING_THIN, Math.abs(Math.cos(Math.PI * t.u))) : 1
+}
+//
 // Whether it may turn round again: not before its head has gone TURN_GAP
 // px on from its last turn (else one bend would pile on the next — until
 // then it runs on a little past where it meant to turn).
@@ -799,7 +1211,7 @@ function canTurn(inst) {
 // ended).
 //
 function isTurning(inst) {
-  return inst.turn.on || inst.dist - inst.turn.endedAt < LENGTH
+  return inst.turn.on || (!inst.turn.swing && inst.dist - inst.turn.endedAt < LENGTH)
 }
 //
 // How fast its head swings round a turn's arc: TURN_PACE times its pace,
@@ -950,6 +1362,7 @@ function arrived(inst, floor, eco) {
 function startRunTurn(inst) {
   const t = inst.turn
   t.on = true
+  t.swing = false
   t.phi = 0
   t.x0 = inst.runS
   t.from = inst.runWay
@@ -1061,6 +1474,7 @@ function layFalling(inst) {
     inst.ys[i] = fall.ys[i] + fall.dy + (fall.ty[i] - fall.ys[i] - fall.dy) * ease
     inst.ups[i] = u < HALF ? fall.ups[i] : fall.dir
   }
+  bodyMiddle(inst)
   inst.x = inst.xs[SPINE - 1]
   inst.y = inst.ys[SPINE - 1]
 }
@@ -1121,7 +1535,6 @@ function goDown(inst, eco) {
   inst.stage = DEN.IN
   inst.rush = inst.state === STATE.FLEE
   inst.emergeAt = eco.time + inst.waitFor
-  inst.energy = 1
   inst.speed = 0
   inst.turn.on = false
   hole.lodger = inst
@@ -1167,6 +1580,7 @@ function burrow(inst, dt, eco, floor) {
 function turnInChamber(inst, hole) {
   const t = inst.turn
   inst.stage = DEN.TURN
+  t.swing = false
   t.phi = 0
   t.z0 = inst.z
   t.a = DEN_TURN.a
@@ -1346,8 +1760,8 @@ function onPast(inst, i, den, v, z, over, n) {
 }
 //
 // Lays the body along its trail: on a floor over the ground under it (its
-// tail's end drooping, its head lifted and — standing — nodding, a wave
-// down it as it runs; sunk to the mouth of a burrow it is passing into
+// tail's end drooping, its head lifted and — standing — nodding; narrowed
+// along itself through a swing; sunk to the mouth of a burrow it is passing into
 // or out of), in a burrow DEN_BODY_UP px over the bore's floor, on a
 // wall or a ceiling RUN_BODY_UP px off it; each point moved away from
 // what it lies on (up, on a floor) by how much farther from the eye than
@@ -1356,8 +1770,7 @@ function onPast(inst, i, den, v, z, over, n) {
 //
 function lay(inst, floor, seen) {
   const head = SPINE - 1
-  const wave = inst.speed > 0 ? WAVE : 0
-  const look = inst.speed > 0 || inst.den >= 0 || inst.run >= 0 ? 0 : LOOK * (HALF + HALF * Math.sin(inst.phase * LOOK_HZ))
+  const look = inst.mouthful.left > 0 ? -CHEW_NOD * Math.sin(Math.PI * (1 - inst.mouthful.chewIn / CHEW_TIME)) : idleLook(inst)
   follow(inst)
   let mouth = null
   let off = false
@@ -1366,21 +1779,86 @@ function lay(inst, floor, seen) {
     off ||= inst.pden[i] < FLOOR || inst.pk2[i] !== NONE
     placeAt(inst, i, floor)
   }
+  narrow(inst)
   feelGround(inst, floor, seen && !mouth && !off)
   for (let i = 0; i < SPINE; i++) {
-    inst.fixed[i] || layOnFloor(inst, i, mouth, look, wave)
+    inst.fixed[i] || layOnFloor(inst, i, mouth, look)
     inst.xs[i] += inst.pnx[i] * (inst.pz[i] - inst.z)
     inst.ys[i] += inst.pny[i] * (inst.pz[i] - inst.z)
   }
+  flatten(inst)
   for (let pass = 0; pass < SMOOTH; pass++) {
     for (let i = 1; i < head; i++) inst.ys[i] = (inst.ys[i - 1] + inst.ys[i] * 2 + inst.ys[i + 1]) * HALF * HALF
   }
+  isTurning(inst) && smoothFold(inst)
   rigidHead(inst)
+  easeBends(inst)
   holdTogether(inst)
   facing(inst)
+  bodyMiddle(inst)
   const away = inst.den >= 0 || inst.run >= 0
   away && (inst.x = inst.xs[head])
   inst.y = inst.ys[head]
+}
+//
+// The middle of its body all along (mx, my): off its spine across its
+// strip, toward its belly (away from the side its back lies on), as far
+// as the body's middle lies under its picture's there.
+//
+function bodyMiddle(inst) {
+  const name = `${inst.prefix}Body`
+  for (let i = 0; i < SPINE; i++) {
+    const a = Math.max(0, i - 1)
+    const b = Math.min(SPINE - 1, i + 1)
+    const tx = inst.xs[b] - inst.xs[a]
+    const ty = inst.ys[b] - inst.ys[a]
+    const len = Math.hypot(tx, ty) || 1
+    const drop = EcoAtlas.midDrop(name, i / (SPINE - 1)) * inst.ups[i] / len
+    inst.mx[i] = inst.xs[i] - ty * drop
+    inst.my[i] = inst.ys[i] + tx * drop
+  }
+}
+//
+// From its neck back to its tail: a point that bends more than BEND_MOST
+// has the one behind it swung round to that, as far from it as it was.
+//
+function easeBends(inst) {
+  let ox = inst.xs[SPINE - 1 - HEAD_PTS]
+  let oy = inst.ys[SPINE - 1 - HEAD_PTS]
+  for (let i = SPINE - 1 - HEAD_PTS; i >= 1; i--) {
+    const fx = inst.xs[i + 1] - inst.xs[i]
+    const fy = inst.ys[i + 1] - inst.ys[i]
+    const bx = inst.xs[i] - inst.xs[i - 1]
+    const by = inst.ys[i] - inst.ys[i - 1]
+    const len = Math.hypot(ox - inst.xs[i - 1], oy - inst.ys[i - 1])
+    const turn = Math.atan2(bx * fy - by * fx, bx * fx + by * fy)
+    ox = inst.xs[i - 1]
+    oy = inst.ys[i - 1]
+    if (Math.abs(turn) <= BEND_MOST) continue
+    const way = Math.atan2(fy, fx) - Math.sign(turn) * BEND_MOST
+    inst.xs[i - 1] = inst.xs[i] - Math.cos(way) * len
+    inst.ys[i - 1] = inst.ys[i] - Math.sin(way) * len
+  }
+}
+//
+// Through a swing, its body as laid drawn narrowed along itself about the
+// swing's pivot (its shoulders).
+//
+function narrow(inst) {
+  const w = swingWidth(inst)
+  if (w === 1) return
+  const px = inst.turn.px
+  for (let i = 0; i < SPINE; i++) inst.xs[i] = px + (inst.xs[i] - px) * w
+}
+//
+// Through a swing, the rise and fall of its back brought in toward its
+// shoulders' height as much as it is narrowed.
+//
+function flatten(inst) {
+  const w = swingWidth(inst)
+  if (w === 1) return
+  const py = inst.ys[SHOULDER]
+  for (let i = 0; i < SPINE; i++) inst.ys[i] = py + (inst.ys[i] - py) * w
 }
 //
 // One body point where its place on the trail is: on its floor (its
@@ -1449,14 +1927,41 @@ function onOutline(inst, run, s) {
 // Which side of its spine its back lies on, all along (ups: for its
 // strip): the side its point's `away` way (pnx, pny) lies to — kept as
 // it was where the spine runs nearly along that way (within SIDE_HOLD),
-// so it swaps only once through a turn; over its head, its neck's.
+// so it swaps only once through a turn (no sliver flipped on its own,
+// see SIDE_RUN); over its head, the side its head itself (as laid) heads
+// to, else its neck's.
 //
 function facing(inst) {
+  sides(inst)
+  dropSlivers(inst)
+}
+//
+// A stretch of fewer than SIDE_RUN points showing the other side than
+// the points either side of it takes their side.
+//
+function dropSlivers(inst) {
+  let from = 0
+  for (let i = 1; i <= SPINE; i++) {
+    if (i < SPINE && inst.ups[i] === inst.ups[from]) continue
+    const before = from > 0 ? inst.ups[from - 1] : 0
+    const after = i < SPINE ? inst.ups[i] : 0
+    const sliver = i - from < SIDE_RUN && (before || after) && (before === after || !before || !after)
+    sliver && inst.ups.fill(before || after, from, i)
+    from = i
+  }
+}
+//
+// Each point's side as its own way and its neighbours' have it.
+//
+function sides(inst) {
   let up = 1
   const neck = SPINE - 1 - HEAD_PTS
+  const hx = inst.xs[SPINE - 1] - inst.xs[neck]
+  const hy = inst.ys[SPINE - 1] - inst.ys[neck]
   for (let i = 0; i < SPINE; i++) {
     if (i > neck) {
-      inst.ups[i] = inst.ups[neck]
+      const lean = hy * inst.pnx[neck] - hx * inst.pny[neck]
+      inst.ups[i] = Math.abs(lean) > Math.hypot(hx, hy) * SIDE_HOLD ? (lean < 0 ? -1 : 1) : inst.ups[neck]
       continue
     }
     const a = Math.max(0, i - 1)
@@ -1471,18 +1976,39 @@ function facing(inst) {
 }
 //
 // Its head laid straight: its last HEAD_PTS points on the line from its
-// neck the way its head points, a step apart.
+// neck the way its head points, a step apart (round a turn's arc: level
+// and foreshortened, see HEAD_LEVEL; through a swing narrowed as its
+// body is).
 //
 function rigidHead(inst) {
   const neck = SPINE - 1 - HEAD_PTS
-  const step = LENGTH / (SPINE - 1)
-  const dx = inst.xs[SPINE - 1] - inst.xs[neck]
+  const t = inst.turn
+  let step = LENGTH / (SPINE - 1)
+  let dx = inst.xs[SPINE - 1] - inst.xs[neck]
   const dy = inst.ys[SPINE - 1] - inst.ys[neck]
+  if (t.on && t.swing) step *= swingWidth(inst)
+  if (t.on && !t.swing) {
+    dx = (t.phi < Math.PI * HALF ? t.from : -t.from) * Math.max(Math.abs(dx), Math.abs(dy) * HEAD_LEVEL)
+    step *= HEAD_NEAR + (1 - HEAD_NEAR) * Math.abs(Math.cos(t.phi))
+  }
   const len = Math.hypot(dx, dy)
   if (len < 1) return
   for (let i = neck + 1; i < SPINE; i++) {
     inst.xs[i] = inst.xs[neck] + dx / len * step * (i - neck)
     inst.ys[i] = inst.ys[neck] + dy / len * step * (i - neck)
+  }
+}
+//
+// Its back smoothed both ways (TURN_SMOOTH passes, its ends kept) while
+// its body comes round a turn.
+//
+function smoothFold(inst) {
+  const head = SPINE - 1
+  for (let pass = 0; pass < TURN_SMOOTH; pass++) {
+    for (let i = 1; i < head; i++) {
+      inst.xs[i] = (inst.xs[i - 1] + inst.xs[i] * 2 + inst.xs[i + 1]) * HALF * HALF
+      inst.ys[i] = (inst.ys[i - 1] + inst.ys[i] * 2 + inst.ys[i + 1]) * HALF * HALF
+    }
   }
 }
 //
@@ -1504,11 +2030,11 @@ function holdTogether(inst) {
 // A point of it on the floor: over the ground there by what that part
 // of the body is held at, less by a burrow's mouth it passes through.
 //
-function layOnFloor(inst, i, mouth, look, wave) {
+function layOnFloor(inst, i, mouth, look) {
   const along = i / (SPINE - 1)
   const up = BODY_LOW + (BODY_HIGH - BODY_LOW) * inst.rise - (1 - along) * TAIL_DOWN + along * along * (HEAD_UP + look)
   const sink = mouth ? Math.min(1, Math.abs(inst.xs[i] - mouth.x) / MOUTH_BLEND) : 1
-  inst.ys[i] = inst.ground[i] - up * sink + Math.sin(inst.phase * WAVE_HZ - i * WAVE_STEP) * wave * sink
+  inst.ys[i] = inst.ground[i] - up * sink
 }
 //
 // A point of it down a burrow's way: DEN_BODY_UP px over the bore's
@@ -1589,7 +2115,7 @@ function clearOfMouth(inst) {
 }
 //
 // The body at a pair of legs (the spine's point `at`), for those legs:
-// where it is, the way it runs there and the side its feet go to (toward
+// where it is (the middle of the body there), the way it runs there and the side its feet go to (toward
 // what it lies on); in a burrow how low its feet rest and how far along
 // the body (`reach`), on a wall or a ceiling how far off it; returns
 // that side (the legs' pictures are turned with it).
@@ -1602,8 +2128,8 @@ function setPose(inst, at, reach) {
   const legs = inst.front
   const inDen = inst.pden[at] >= 0
   const onFloor = !inst.fixed[at]
-  pose.x = inst.xs[at]
-  pose.y = inst.ys[at]
+  pose.x = inst.mx[at]
+  pose.y = inst.my[at]
   pose.fx = len > 1 ? dx / len : inst.dir
   pose.fy = len > 1 ? dy / len : 0
   pose.side = pose.fy * inst.pnx[at] - pose.fx * inst.pny[at] >= 0 ? 1 : -1

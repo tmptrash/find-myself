@@ -380,6 +380,8 @@ let atlas = null
  * @param {number} cfg.size - Size multiplier
  * @param {string} cfg.type - Its kind (one of FISH_TYPES)
  * @param {number} cfg.seed - Random seed
+ * @param {{x: number, y: number, z: number, dir: number}|null} [cfg.kept] - Where its head was kept (keep): it starts there, facing that way
+ * @param {number} [cfg.order=0] - Its place in the school as made (keepAll)
  * @returns {Object} Fish instance
  */
 export function create(cfg) {
@@ -387,15 +389,20 @@ export function create(cfg) {
   bake(k)
   const rng = createSeededRandom(cfg.seed)
   const seg = BODY_LEN * cfg.size / SEGMENTS
-  const dir = rng() < HALF ? -1 : 1
+  const was = cfg.kept ?? null
+  const drawn = rng() < HALF ? -1 : 1
+  const dir = was ? (was.dir < 0 ? -1 : 1) : drawn
   const surface = CaveLake.surfaceAt(lake, cfg.x)
-  const y = surface + TOP_PAD + (CaveLake.bottomAt(lake, cfg.x) - BED_PAD - surface - TOP_PAD) * rng()
-  const z = (rng() * 2 - 1) * Z_MAX
+  const drawnY = surface + TOP_PAD + (CaveLake.bottomAt(lake, cfg.x) - BED_PAD - surface - TOP_PAD) * rng()
+  const drawnZ = (rng() * 2 - 1) * Z_MAX
+  const y = was ? was.y : drawnY
+  const z = was ? Math.max(-Z_MAX, Math.min(Z_MAX, was.z)) : drawnZ
   const inst = {
     k,
     lake,
     rng,
     type: cfg.type,
+    order: cfg.order ?? 0,
     size: cfg.size,
     seg,
     minX: water.minX,
@@ -463,25 +470,45 @@ export function create(cfg) {
 }
 
 /**
- * Creates the lake's school, spread over its deep water.
+ * Creates the lake's school, spread over its deep water — each fish where
+ * it was kept (keep), if it was and is still in the water there.
  * @param {Object} k - Kaplay instance
  * @param {Object} lake - Lake instance (cave-lake.js)
+ * @param {Array<Object>|null} [kept=null] - Their heads' places as keep gave them
  * @returns {Array<Object>} Fish instances
  */
-export function createAll(k, lake) {
+export function createAll(k, lake, kept = null) {
   const rng = createSeededRandom(SET_SEED)
   const water = deepWater(lake)
   const kinds = SCHOOL.flatMap(kind => Array.from({ length: kind.count }, () => kind))
   shuffle(kinds, rng)
-  return kinds.map((kind, i) => create({
-    k,
-    lake,
-    water,
-    x: water.minX + (water.maxX - water.minX) * (i + HALF) / kinds.length,
-    size: kind.size + rng() * kind.range,
-    type: kind.type,
-    seed: Math.floor(rng() * SET_SEED)
-  }))
+  return kinds.map((kind, i) => {
+    const was = keptIn(lake, water, kept?.[i])
+    return create({
+      k,
+      lake,
+      water,
+      x: was ? was.x : water.minX + (water.maxX - water.minX) * (i + HALF) / kinds.length,
+      size: kind.size + rng() * kind.range,
+      type: kind.type,
+      seed: Math.floor(rng() * SET_SEED),
+      kept: was,
+      order: i
+    })
+  })
+}
+
+/**
+ * Where the school's fish are and the way each faces, to be kept
+ * (createAll puts them back there) — in the order they were made, which
+ * their list (sorted as they are drawn) no longer keeps.
+ * @param {Array<Object>} school - Fish instances (createAll)
+ * @returns {Array<{x: number, y: number, z: number, dir: number}>}
+ */
+export function keepAll(school) {
+  const out = []
+  school.forEach(fish => { out[fish.order] = keep(fish) })
+  return out
 }
 
 /**
@@ -761,6 +788,23 @@ export function onDrawSplash(inst) {
     Ring.ring(k, ring.x, CaveLake.surfaceAt(inst.lake, ring.x), r, r * RING_FLAT, LINE_W, inst.splashRgb, RING_ALPHA * (1 - share))
   })
   inst.drops.forEach(drop => Ring.disc(k, drop.x, drop.y, DROP_R, DROP_R, inst.splashRgb, DROP_ALPHA))
+}
+//
+// Where a fish's head is and the way it faces.
+//
+function keep(inst) {
+  const head = inst.joints[0]
+  return { x: Math.round(head.x), y: Math.round(head.y), z: Math.round(head.z), dir: inst.facing }
+}
+//
+// A kept place still in the lake's deep water, under its surface and over
+// its bed there (null: none, or not so).
+//
+function keptIn(lake, water, was) {
+  if (!was || ![was.x, was.y, was.z].every(Number.isFinite)) return null
+  const x = Math.max(water.minX, Math.min(water.maxX, was.x))
+  const y = Math.max(CaveLake.surfaceAt(lake, x) + TOP_PAD, Math.min(CaveLake.bottomAt(lake, x) - BED_PAD, was.y))
+  return { x, y, z: was.z, dir: was.dir }
 }
 //
 // Where the lake is deep enough for a fish: its first and last columns

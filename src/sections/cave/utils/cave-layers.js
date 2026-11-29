@@ -12,8 +12,17 @@ import * as Eco from './cave-eco.js'
 // the level: the one picked is watched — its state read out every
 // READ_EVERY s (its own plain values, MAX_FIELDS of them at most), its
 // needs (NEEDS: each 0 … its most) as sliders that set them as they are
-// moved (it acts on them as it next thinks), and a ring round it in the
-// world (MARK_R px, MARK_W thick). The list is read anew every LIST_EVERY
+// moved (it acts on them as it next thinks), and its skeleton drawn over
+// it in the world: the line through its back's points (the middle of its
+// body where it has that apart: mx, my; or each limb's)
+// BONE_W px thick, every bend point a dot JOINT_R px round, its legs'
+// bones hip to knee to foot — where it has none, a ring MARK_R px round.
+// The panel folds up to its title bar (FOLD_ALL), and its boxes fold away
+// on their own (FOLD_BOXES); over them two buttons tick or untick every
+// box at once (ALL_ON, ALL_OFF). A box of its own puts the hero in the
+// corridor under the lake (and back where he stood). A layer unticked is
+// gone for the hero too (the level: nothing of it takes, stabs or carries
+// him), and its animals are left out of the list. The list is read anew every LIST_EVERY
 // s. The plants painted into the cave's rock (roots, hanging plants, the
 // floors' grasses) are part of its picture and stay as they are. The game
 // takes no mouse (no-mouse.js): the panel is let through, the cursor
@@ -26,6 +35,13 @@ const LIST_EVERY = 1
 const MAX_FIELDS = 28
 const MARK_R = 26
 const MARK_W = 2
+const BONE_W = 1.5
+const JOINT_R = 1.6
+const LEG_PTS = 3
+const FOLD_ALL = ['–', '+']
+const FOLD_BOXES = ['layers ▾', 'layers ▸']
+const ALL_ON = 'check all'
+const ALL_OFF = 'uncheck all'
 const COUNT_MOST = 120
 const SLIDER_STEP = 0.01
 const DIGITS = 2
@@ -111,6 +127,9 @@ const SELECT_STYLE = 'width:100%;font:12px monospace;margin:4px 0'
 const READOUT_STYLE = 'white-space:pre;margin:4px 0;line-height:1.25'
 const SLIDER_STYLE = 'flex:1'
 const NAME_STYLE = 'flex:1'
+const BAR_STYLE = 'display:flex;align-items:center;gap:6px'
+const BAR_TITLE_STYLE = 'flex:1;font-weight:bold'
+const BUTTON_STYLE = 'font:12px monospace;cursor:pointer;padding:0 6px'
 const SHOWN = 'flex'
 const GONE = 'none'
 
@@ -119,7 +138,8 @@ const GONE = 'none'
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
  * @param {Object} cfg.level - The cave level (its eco, haggy, runners, front, stalkEye)
- * @param {() => void} cfg.onLines - Called once the woodlice are more or fewer (the hero's standing lines change)
+ * @param {() => void} cfg.onLines - Called once the hero's standing lines change (the woodlice more or fewer, a layer he may stand on shown or hidden)
+ * @param {(on: boolean) => void} cfg.onPassage - The hero box ticked (put him in the corridor under the lake) or not (back)
  * @returns {Object|null} Panel inst, null when the URL does not ask for it
  */
 export function create(cfg) {
@@ -130,8 +150,10 @@ export function create(cfg) {
     k: cfg.k,
     level: cfg.level,
     onLines: cfg.onLines,
+    onPassage: cfg.onPassage,
     root,
     hidden: {},
+    ticks: {},
     counts: {},
     select: null,
     readout: null,
@@ -142,9 +164,18 @@ export function create(cfg) {
     readIn: 0,
     listIn: 0,
     mark: getRGB(cfg.k, C.marker),
+    joint: getRGB(cfg.k, C.joint),
+    pools: new Map(),
+    body: document.createElement('div'),
+    boxes: document.createElement('div'),
     letGo: NoMouse.allow(root)
   }
+  addBar(inst)
+  root.append(inst.body)
+  inst.body.append(inst.boxes)
+  addAll(inst)
   GROUPS.forEach(group => addGroup(inst, group))
+  addHero(inst)
   addWatch(inst)
   root.addEventListener('keydown', stopKey)
   document.body.appendChild(root)
@@ -180,9 +211,13 @@ export function onUpdate(inst) {
  * @param {Object|null} inst - Panel inst
  */
 export function onDraw(inst) {
-  const at = inst && inst.watched ? spotOf(inst.watched.animal) : null
-  if (!at) return
-  inst.k.drawCircle({ pos: inst.k.vec2(at.x, at.y), radius: MARK_R, fill: false, outline: { width: MARK_W, color: inst.mark } })
+  const animal = inst?.watched?.animal
+  if (!animal) return
+  let drawn = drawChain(inst, animal.mx ?? animal.xs, animal.my ?? animal.ys) + drawChain(inst, animal.sx, animal.sy)
+  for (const part of Object.values(animal)) drawn += drawLeg(inst, part)
+  for (const arm of animal.arms ?? []) drawn += drawSpine(inst, arm.spine)
+  const at = spotOf(animal)
+  drawn || !at || inst.k.drawCircle({ pos: inst.k.vec2(at.x, at.y), radius: MARK_R, fill: false, outline: { width: MARK_W, color: inst.mark } })
 }
 
 /**
@@ -198,13 +233,107 @@ export function destroy(inst) {
   inst.entries.length = 0
 }
 //
+// The title bar: the boxes' fold and the whole panel's.
+//
+function addBar(inst) {
+  const bar = document.createElement('div')
+  bar.style.cssText = BAR_STYLE
+  const title = document.createElement('span')
+  title.style.cssText = BAR_TITLE_STYLE
+  title.textContent = 'Layers'
+  const boxes = button(FOLD_BOXES[0])
+  const all = button(FOLD_ALL[0])
+  boxes.addEventListener('click', () => fold(inst.boxes, boxes, FOLD_BOXES))
+  all.addEventListener('click', () => fold(inst.body, all, FOLD_ALL))
+  bar.append(title, boxes, all)
+  inst.root.appendChild(bar)
+}
+//
+// The buttons that tick or untick every box.
+//
+function addAll(inst) {
+  const bar = document.createElement('div')
+  bar.style.cssText = BAR_STYLE
+  const on = button(ALL_ON)
+  const off = button(ALL_OFF)
+  on.addEventListener('click', () => setAll(inst, true))
+  off.addEventListener('click', () => setAll(inst, false))
+  bar.append(on, off)
+  inst.boxes.appendChild(bar)
+}
+function setAll(inst, on) {
+  for (const [key, box] of Object.entries(inst.ticks)) {
+    box.checked = on
+    show(inst, key, on)
+  }
+  inst.onLines()
+  refreshList(inst)
+}
+function button(text) {
+  const el = document.createElement('button')
+  el.style.cssText = BUTTON_STYLE
+  el.textContent = text
+  return el
+}
+//
+// A part of the panel folded away or opened again, its button saying
+// which it will do next.
+//
+function fold(part, el, words) {
+  const open = part.style.display === GONE
+  part.style.display = open ? '' : GONE
+  el.textContent = words[open ? 0 : 1]
+}
+//
+// The watched animal's back as a line through its points, a dot on each
+// (how many it drew: 1, or 0 when it has no such points).
+//
+function drawChain(inst, xs, ys) {
+  if (!xs || !ys || xs.length < 2) return 0
+  const pts = poolOf(inst, xs.length)
+  for (let i = 0; i < xs.length; i++) pts[i].set(xs[i], ys[i])
+  return drawBones(inst, pts)
+}
+function drawSpine(inst, spine) {
+  if (!spine || spine.length < 2) return 0
+  const pts = poolOf(inst, spine.length)
+  for (let i = 0; i < spine.length; i++) pts[i].set(spine[i].x, spine[i].y)
+  return drawBones(inst, pts)
+}
+function drawBones(inst, pts) {
+  inst.k.drawLines({ pts, width: BONE_W, color: inst.mark })
+  for (let i = 0; i < pts.length; i++) inst.k.drawCircle({ pos: pts[i], radius: JOINT_R, color: inst.joint })
+  return 1
+}
+//
+// A set of legs (cave-eco-legs.js: hips, knees, feet) as bones.
+//
+function drawLeg(inst, legs) {
+  if (!legs || !legs.hx || !legs.kx || !legs.fx) return 0
+  const pts = poolOf(inst, LEG_PTS)
+  for (let i = 0; i < legs.hx.length; i++) {
+    pts[0].set(legs.hx[i], legs.hy[i])
+    pts[1].set(legs.kx[i], legs.ky[i])
+    pts[2].set(legs.fx[i], legs.fy[i])
+    drawBones(inst, pts)
+  }
+  return 1
+}
+//
+// n points to lay a line in (kept for each length, made once).
+//
+function poolOf(inst, n) {
+  inst.pools.has(n) || inst.pools.set(n, Array.from({ length: n }, () => inst.k.vec2(0, 0)))
+  return inst.pools.get(n)
+}
+//
 // One group of boxes under its title.
 //
 function addGroup(inst, group) {
   const title = document.createElement('div')
   title.style.cssText = TITLE_STYLE
   title.textContent = group.title
-  inst.root.appendChild(title)
+  inst.boxes.appendChild(title)
   group.rows.forEach(row => addRow(inst, row))
 }
 //
@@ -218,13 +347,14 @@ function addRow(inst, row) {
   box.type = 'checkbox'
   box.checked = row.key === LAYER.RAY ? inst.level.eco.shown.ray : true
   inst.hidden[row.key] = !box.checked
+  inst.ticks[row.key] = box
   box.addEventListener('change', () => flip(inst, row.key, box.checked))
   const name = document.createElement('span')
   name.textContent = row.label
   name.style.cssText = NAME_STYLE
   line.append(box, name)
   row.count && line.appendChild(countField(inst, row.key))
-  inst.root.appendChild(line)
+  inst.boxes.appendChild(line)
 }
 function countField(inst, key) {
   const field = document.createElement('input')
@@ -240,9 +370,15 @@ function countField(inst, key) {
 //
 // A box ticked or not: the layer shown or hidden — the burrows' kinds and
 // the rays' surface by cave-eco.js, the front plants and the stalk eye by
-// their own modules, the rest by the level as it draws (shows).
+// their own modules, the rest by the level as it draws (shows); the lines
+// the hero stands on and the list of animals as they are now.
 //
 function flip(inst, key, on) {
+  show(inst, key, on)
+  inst.onLines()
+  refreshList(inst)
+}
+function show(inst, key, on) {
   inst.hidden[key] = !on
   const level = inst.level
   ECO_KEYS.includes(key) && Eco.setShown(level.eco, key, on)
@@ -255,6 +391,24 @@ function setCount(inst, key, field) {
   field.value = String(Eco.count(inst.level.eco, key))
   key === LAYER.LOUSE && inst.onLines()
   refreshList(inst)
+}
+//
+// The hero's box: ticked, he is put in the corridor under the lake.
+//
+function addHero(inst) {
+  const title = document.createElement('div')
+  title.style.cssText = TITLE_STYLE
+  title.textContent = 'Hero'
+  const line = document.createElement('label')
+  line.style.cssText = ROW_STYLE
+  const box = document.createElement('input')
+  box.type = 'checkbox'
+  box.addEventListener('change', () => inst.onPassage(box.checked))
+  const name = document.createElement('span')
+  name.textContent = 'in the corridor under the lake'
+  name.style.cssText = NAME_STYLE
+  line.append(box, name)
+  inst.body.append(title, line)
 }
 //
 // The watch: the list of animals, the readout, a slider per need.
@@ -270,9 +424,9 @@ function addWatch(inst) {
   readout.style.cssText = READOUT_STYLE
   inst.select = select
   inst.readout = readout
-  inst.root.append(title, select)
+  inst.body.append(title, select)
   NEEDS.forEach(need => addSlider(inst, need))
-  inst.root.appendChild(readout)
+  inst.body.appendChild(readout)
 }
 function addSlider(inst, need) {
   const line = document.createElement('label')
@@ -289,7 +443,7 @@ function addSlider(inst, need) {
   slider.addEventListener('input', () => setNeed(inst, need.key, slider, value))
   line.append(name, slider, value)
   line.style.display = GONE
-  inst.root.appendChild(line)
+  inst.body.appendChild(line)
   inst.sliders.push({ need, line, slider, value })
 }
 //
@@ -302,20 +456,22 @@ function setNeed(inst, key, slider, value) {
   value.textContent = animal[key].toFixed(DIGITS)
 }
 //
-// Every animal of the level as a list entry (its name and the animal),
-// the list rebuilt when that changes — the one watched kept while it
-// lives; the count fields brought up to date (not one being typed in).
+// Every animal of the level whose layer is shown as a list entry (its
+// name and the animal), the list rebuilt when that changes — the one
+// watched kept while it lives and is shown; the count fields brought up
+// to date (not one being typed in).
 //
 function refreshList(inst) {
   inst.listIn = LIST_EVERY
   const level = inst.level
   const eco = level.eco
-  const entries = [{ name: 'climber', animal: level.haggy }]
-  level.runners.forEach((runner, i) => entries.push({ name: `runner ${i + 1}`, animal: runner }))
-  eco.newts.forEach((newt, i) => entries.push({ name: `${newt.blind ? 'blind newt' : 'newt'} ${i + 1}`, animal: newt }))
-  eco.lice.forEach((louse, i) => entries.push({ name: `woodlouse ${i + 1}`, animal: louse }))
-  eco.worms.forEach((worm, i) => entries.push({ name: `worm ${i + 1}`, animal: worm }))
-  eco.aphids.forEach((aphid, i) => entries.push({ name: `aphid ${i + 1}`, animal: aphid }))
+  const entries = []
+  shows(inst, LAYER.HAGGY) && entries.push({ name: 'climber', animal: level.haggy })
+  shows(inst, LAYER.RUNNERS) && level.runners.forEach((runner, i) => entries.push({ name: `runner ${i + 1}`, animal: runner }))
+  addKind(inst, entries, eco.newts, Eco.KINDS.NEWT, newt => (newt.blind ? 'blind newt' : 'newt'))
+  addKind(inst, entries, eco.lice, Eco.KINDS.LOUSE, () => 'woodlouse')
+  addKind(inst, entries, eco.worms, Eco.KINDS.WORM, () => 'worm')
+  addKind(inst, entries, eco.aphids, Eco.KINDS.APHID, aphid => (Eco.kindOf(aphid, Eco.KINDS.APHID) === Eco.KINDS.GLOW_APHID ? 'glowing aphid' : 'aphid'))
   Object.entries(inst.counts).forEach(([key, field]) => document.activeElement === field || (field.value = String(Eco.count(eco, key))))
   const listKey = entries.map(entry => entry.name).join('|')
   if (listKey === inst.listKey) return
@@ -326,6 +482,13 @@ function refreshList(inst) {
   const at = entries.findIndex(entry => entry.animal === watched)
   inst.select.value = String(at)
   pick(inst, at)
+}
+//
+// The animals of one of the burrows' lists whose own kind is shown, each
+// named by `nameOf` and its place in the list.
+//
+function addKind(inst, entries, list, kind, nameOf) {
+  list.forEach((animal, i) => shows(inst, Eco.kindOf(animal, kind)) && entries.push({ name: `${nameOf(animal)} ${i + 1}`, animal }))
 }
 function option(name, value) {
   const el = document.createElement('option')

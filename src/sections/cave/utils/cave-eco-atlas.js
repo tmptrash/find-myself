@@ -18,7 +18,19 @@ import * as Atlas from './cave-atlas.js'
 // - a picture `rooted` at one of its ends (a feeler, a gill, a hand): its
 //   pivot is the middle of the solid pixels in its outermost ROOT_END
 //   share on that side (l, r, b);
-// - a `strip`: a long body drawn bent along its spine (drawStrip).
+// - a `strip`: a long body drawn bent along its spine (drawStrip), the
+//   middle of its picture's height on the spine — one marked `mid` has
+//   the middle of its body found all along it too (midDrop: where the
+//   body lies low or high in its box — a newt's tail hangs low, its head
+//   is held high —, for its skeleton and its legs): between the first and
+//   the last pixel more solid than MID_ALPHA down each of MID_COLS bands
+//   across it, eased over MID_SOFT bands either side;
+// - a `jaw` on a strip: its lower jaw cut out of it along its lip (the
+//   lip's points as shares of the picture, the hinge — the mouth's corner —
+//   first, its tip past the snout; the cut runs from the hinge down to
+//   the picture's bottom at `throat`), a part of its own turning about
+//   the hinge (`${prefix}Jaw`), and the strip without it (`${name}Open`)
+//   for a mouth open.
 // The woodlouse's shell is drawn as a strip too (it curls: see
 // cave-woodlouse.js); what shows between its plates once it is a ball is
 // its dark belly, a round spot made here (BELLY_PX px across, soft over
@@ -59,7 +71,24 @@ const BLOOD_SOFT = 0.2
 const HALF = 0.5
 const DEG = 180 / Math.PI
 const STRIP_MAX = 64
+//
+// A strip's picture drawn whole as a part (a newt's mouthful of worm) has
+// no pivot of its own: it is drawn about its middle.
+//
+const CENTER = 'center'
 const STRIP_FOLD = 0.9
+//
+// The newts' lower jaws (cut out of their bodies' pictures, see `jaw`):
+// the seeing one's along the dark crease of its lip, the blind one's
+// (whose lip does not show) along the lower edge of its snout, under its
+// nostrils. OPEN names a body's picture with its jaw cut out.
+//
+const NEWT_JAW = { name: 'newtJaw', lip: [[0.8575, 0.5522], [0.8816, 0.5313], [0.9058, 0.5164], [0.936, 0.4985], [0.9662, 0.4866], [0.9934, 0.4657]], throat: 0.8394 }
+const BLIND_JAW = { name: 'blindNewtJaw', lip: [[0.8856, 0.7782], [0.9225, 0.7657], [0.9533, 0.7448], [0.9779, 0.7113], [1.0025, 0.6695]], throat: 0.8702 }
+const OPEN = 'Open'
+const MID_COLS = 64
+const MID_ALPHA = 60
+const MID_SOFT = 2
 const SIDE_HOLD = 0.25
 const TURN_THIN = 0.3
 const PARTS = [
@@ -71,8 +100,8 @@ const PARTS = [
   { name: 'wormBody', piece: 'wormBody', size: SIZE.worm, kind: KIND.STRIP },
   { name: 'louseShell', piece: 'louseShell', size: SIZE.louse, kind: KIND.STRIP },
   { name: 'louseHead', piece: 'louseHead', size: SIZE.louse, pivot: [0.2, 0.5] },
-  { name: 'newtBody', piece: 'newtBody', size: SIZE.newt, kind: KIND.STRIP },
-  { name: 'blindNewtBody', piece: 'blindNewtBody', size: SIZE.newt, kind: KIND.STRIP },
+  { name: 'newtBody', piece: 'newtBody', size: SIZE.newt, kind: KIND.STRIP, mid: true, jaw: NEWT_JAW },
+  { name: 'blindNewtBody', piece: 'blindNewtBody', size: SIZE.newt, kind: KIND.STRIP, mid: true, jaw: BLIND_JAW },
   ...limbs('aphid', SIZE.aphid, 3),
   ...limbs('glowAphid', SIZE.glow, 3),
   ...limbs('louse', SIZE.louse, 5),
@@ -101,6 +130,45 @@ export function bake(k) {
 }
 
 /**
+ * Where the middle of a strip's body lies across its picture at a point
+ * along it: a share of the picture's height from its top (HALF for a
+ * strip not laid along its body's middle).
+ * @param {Object} part - A strip part
+ * @param {number} u - How far along the picture, 0 (its tail) … 1
+ * @returns {number}
+ */
+export function midOf(part, u) {
+  const mids = part.mids
+  if (!mids) return HALF
+  const at = Math.max(0, Math.min(1, u)) * (MID_COLS - 1)
+  const i = Math.min(MID_COLS - 2, Math.floor(at))
+  return mids[i] + (mids[i + 1] - mids[i]) * (at - i)
+}
+
+/**
+ * How far under the middle of its picture's height the middle of a strip
+ * part's body lies at a point along it, in world px (0 before the atlas
+ * is built): an animal laid by its picture's middle moves its spine down
+ * by it onto its body's.
+ * @param {string} name - The part's name
+ * @param {number} u - How far along the picture, 0 (its tail) … 1
+ * @returns {number}
+ */
+export function midDrop(name, u) {
+  const part = atlas?.parts[name]
+  return part ? (midOf(part, u) - HALF) * part.h : 0
+}
+
+/**
+ * The name of a body's picture with its jaw cut out (for a mouth open).
+ * @param {string} name - The body part's name
+ * @returns {string}
+ */
+export function openOf(name) {
+  return `${name}${OPEN}`
+}
+
+/**
  * Draws a part turning about its pivot.
  * @param {Object} k - Kaplay instance
  * @param {Object} part - A part (from bake)
@@ -111,17 +179,18 @@ export function bake(k) {
  * @param {number} [opacity=1]
  * @param {number} [scale=1] - Its size, of its own
  * @param {boolean} [far=false] - Tinted as a part on the animal's far side
+ * @param {number} [long=1] - Drawn that much longer along its own width (as a strip squeezes its picture along it)
  */
-export function drawPart(k, part, x, y, angle, mirrored, opacity = 1, scale = 1, far = false) {
+export function drawPart(k, part, x, y, angle, mirrored, opacity = 1, scale = 1, far = false, long = 1) {
   const own = bakedFor.get(k)
   k.drawSprite({
     sprite: SPRITE,
     quad: part.quad,
     opacity,
-    width: part.w * scale,
+    width: part.w * scale * long,
     height: part.h * scale,
     pos: own.v.set(x, y),
-    anchor: mirrored ? part.anchorMirrored : part.anchor,
+    anchor: (mirrored ? part.anchorMirrored : part.anchor) ?? CENTER,
     angle: angle * DEG,
     flipX: mirrored,
     color: far ? own.far : undefined
@@ -296,7 +365,7 @@ function rooted(prefix, size, count, root) {
 function build() {
   const items = PARTS.map(itemOf)
   if (items.some(item => !item)) return null
-  items.push(bellyItem(), glowItem(), bloodItem())
+  items.push(...items.filter(item => item.jaw).flatMap(jawItems), bellyItem(), glowItem(), bloodItem())
   const canvas = document.createElement('canvas')
   canvas.width = ATLAS_W
   let x = GAP
@@ -328,7 +397,9 @@ function build() {
       ax: item.pivot[0] * 2 - 1,
       ay: item.pivot[1] * 2 - 1,
       axis: item.axis ?? 0,
-      len: item.len ?? 0
+      len: item.len ?? 0,
+      mids: item.mids ?? null,
+      jaw: item.jaw ?? null
     }
   })
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
@@ -353,7 +424,111 @@ function itemOf(spec) {
     const at = middleOf(src, spec.root, ROOT_END)
     item.pivot = [at.x / src.width, at.y / src.height]
   }
+  spec.mid && (item.mids = bodyMiddles(src))
+  spec.jaw && (item.jaw = spec.jaw)
   return item
+}
+//
+// A body's jaw as a part of its own (its picture cropped to the jaw,
+// turning about the hinge) and the body's picture without it.
+//
+function jawItems(item) {
+  const { src, jaw } = item
+  const w = src.width
+  const h = src.height
+  const open = copyOf(src)
+  const openCtx = open.getContext('2d')
+  openCtx.globalCompositeOperation = 'destination-out'
+  openCtx.fill(jawPath(jaw, w, h))
+  const alone = copyOf(src)
+  const aloneCtx = alone.getContext('2d')
+  aloneCtx.globalCompositeOperation = 'destination-in'
+  aloneCtx.fill(jawPath(jaw, w, h))
+  const x0 = Math.floor(Math.min(jaw.throat, jaw.lip[0][0]) * w)
+  const y0 = Math.floor(Math.min(...jaw.lip.map(p => p[1])) * h)
+  const cut = document.createElement('canvas')
+  cut.width = w - x0
+  cut.height = h - y0
+  cut.getContext('2d').drawImage(alone, -x0, -y0)
+  const hinge = jaw.lip[0]
+  return [
+    { name: openOf(item.name), src: open, size: item.size, pivot: [HALF, HALF], mids: item.mids },
+    { name: jaw.name, src: cut, size: item.size, pivot: [(hinge[0] * w - x0) / cut.width, (hinge[1] * h - y0) / cut.height] }
+  ]
+}
+//
+// The jaw's outline on its body's picture: along the lip, on past the
+// picture's side, down to its bottom and back to the throat.
+//
+function jawPath(jaw, w, h) {
+  const path = new Path2D()
+  jaw.lip.forEach(([u, v], i) => (i ? path.lineTo(u * w, v * h) : path.moveTo(u * w, v * h)))
+  const tip = jaw.lip[jaw.lip.length - 1]
+  const right = Math.max(w, tip[0] * w)
+  path.lineTo(right, tip[1] * h)
+  path.lineTo(right, h)
+  path.lineTo(jaw.throat * w, h)
+  path.closePath()
+  return path
+}
+function copyOf(src) {
+  const canvas = document.createElement('canvas')
+  canvas.width = src.width
+  canvas.height = src.height
+  canvas.getContext('2d').drawImage(src, 0, 0)
+  return canvas
+}
+//
+// The middle of a strip's body down each of MID_COLS bands across its
+// picture (a share of its height), eased; a band with no body in it (the
+// picture's very ends) takes the nearest band's.
+//
+function bodyMiddles(src) {
+  const { width: w, height: h } = src
+  const data = src.getContext('2d').getImageData(0, 0, w, h).data
+  const raw = new Float32Array(MID_COLS).fill(NaN)
+  for (let c = 0; c < MID_COLS; c++) {
+    const x1 = Math.floor(c * w / MID_COLS)
+    const x2 = Math.max(x1 + 1, Math.floor((c + 1) * w / MID_COLS))
+    const band = solidRows(data, w, h, x1, x2)
+    band && (raw[c] = (band.top + band.bottom + 1) * HALF / h)
+  }
+  for (let c = 0; c < MID_COLS; c++) Number.isNaN(raw[c]) && (raw[c] = nearestSet(raw, c))
+  const mids = new Float32Array(MID_COLS)
+  for (let c = 0; c < MID_COLS; c++) {
+    let sum = 0
+    let n = 0
+    for (let j = Math.max(0, c - MID_SOFT); j <= Math.min(MID_COLS - 1, c + MID_SOFT); j++) {
+      sum += raw[j]
+      n++
+    }
+    mids[c] = sum / n
+  }
+  return mids
+}
+//
+// The first and the last row with a pixel more solid than MID_ALPHA
+// between columns x1 and x2 (null: none).
+//
+function solidRows(data, w, h, x1, x2) {
+  let top = -1
+  let bottom = -1
+  for (let y = 0; y < h; y++) {
+    for (let x = x1; x < x2; x++) {
+      if (data[(y * w + x) * RGBA + 3] <= MID_ALPHA) continue
+      top < 0 && (top = y)
+      bottom = y
+      break
+    }
+  }
+  return top < 0 ? null : { top, bottom }
+}
+function nearestSet(values, at) {
+  for (let d = 1; d < values.length; d++) {
+    if (at - d >= 0 && !Number.isNaN(values[at - d])) return values[at - d]
+    if (at + d < values.length && !Number.isNaN(values[at + d])) return values[at + d]
+  }
+  return HALF
 }
 //
 // The middle of a picture's solid pixels in its outermost `share` on one

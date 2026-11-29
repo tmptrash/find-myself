@@ -523,6 +523,8 @@ export const CAVE_CFG = {
       blood: '#a3141c',         // A newt's blood: a drop's glossy core
       bloodDark: '#520a0d',     // The same toward a drop's rim, and dried on the soil; the torn edge of a bitten newt
       flesh: '#b8323c',         // A bitten newt's raw flesh, in the middle of its torn end
+      newtLid: '#c6742d',       // The seeing newt's eyelid: its head's orange-brown skin
+      newtMouth: '#3a1418',     // Inside a newt's open mouth: dark red-brown
       ray: '#ff2a2a'            // The surface the walkers' rays land on (showGround)
     }
   },
@@ -550,13 +552,14 @@ export const CAVE_CFG = {
   },
   //
   // The layers panel (cave-layers.js, `?layers=1`): its see-through
-  // backing (panel, panelAlpha of it showing), its text, and the ring
-  // round the animal it watches.
+  // backing (panel, panelAlpha of it showing), its text, and the bones
+  // and bend points of the animal it watches.
   //
   layers: {
     panel: '#0b1114',           // Panel backing, near-black teal
     panelAlpha: 0.62,           // How much of the backing shows
     text: '#e9e3d2',            // Labels and readout, warm off-white
-    marker: '#ffd166'           // Ring round the watched animal, gold
+    marker: '#ffd166',          // The watched animal's bones (or a ring round it), gold
+    joint: '#ff5a5a'            // Its bend points, red
   }
 }

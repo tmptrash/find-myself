@@ -123,6 +123,19 @@ const FIGHT_BLOOD = 7
 const BLOCK_PAD = 12
 const PREY = { APHID: 'aphid', WORM: 'worm', LOUSE: 'louse', SPOT: 'spot' }
 //
+// What a newt holds in its mouth to chew once it has bitten its prey: the
+// prey's picture (a part, drawn `scale` big) and the bits it tears off
+// it (`bit`, `bitScale` big) — an aphid's legs, a worm's or a woodlouse's
+// pieces.
+//
+const GLOW_APHID = 'glowAphid'
+const MOUTHFUL = {
+  [PREY.APHID]: { body: 'aphidBody', bit: 'aphidShin0', scale: 1, bitScale: 1 },
+  [GLOW_APHID]: { body: 'glowAphidBody', bit: 'glowAphidShin0', scale: 1, bitScale: 1 },
+  [PREY.WORM]: { body: 'wormBody', bit: 'wormBody', scale: 0.3, bitScale: 0.1 },
+  [PREY.LOUSE]: { body: 'louseShell', bit: 'louseThigh0', scale: 0.55, bitScale: 1 }
+}
+//
 // The hero in it: a landing after HARD_AIR s in the air is a hard one —
 // it throws the woodlice within FLIP_R px of it on their backs; any
 // landing makes those farther off, within CURL_R px, curl up; how
@@ -198,6 +211,7 @@ const HALF = 0.5
  * @param {Object} cfg.k - Kaplay instance
  * @param {Array<Object>} cfg.runners - The cave's runners (they feed on its litter)
  * @param {(x: number, y: number) => void} [cfg.onFight] - A newt has bitten another one there
+ * @param {Object|null} [cfg.kept] - Its animals' places as keep gave them: they start there (else as the world first fills)
  * @returns {Object} The world
  */
 export function create(cfg) {
@@ -241,8 +255,26 @@ export function create(cfg) {
     stats: { eaten: { aphid: 0, worm: 0, louse: 0, byBeast: 0 }, arrived: 0, flips: 0, curls: 0, fights: 0, updateMs: 0, drawMs: 0 }
   }
   layLitter(inst)
-  settle(inst)
+  addSlots(inst)
+  cfg.kept ? settleKept(inst, cfg.kept) : settle(inst)
   return inst
+}
+
+/**
+ * Where its animals are, to be kept (create puts them back there): each
+ * aphid's host and its point on it, each worm's net and the chamber or
+ * fork nearest it, each woodlouse's and newt's floor, place along it and
+ * way, and the burrow it lies in (-1: out).
+ * @param {Object} inst - The world
+ * @returns {Object}
+ */
+export function keep(inst) {
+  return {
+    aphids: inst.aphids.filter(aphid => aphid.live).map(aphid => ({ kind: aphid.kind, host: aphid.host, at: aphid.at })),
+    worms: inst.worms.filter(worm => worm.live).map(worm => ({ net: worm.index, at: wormPoint(worm) })),
+    lice: inst.lice.filter(louse => louse.live).map(louse => ({ floor: louse.floor, x: Math.round(louse.x), dir: louse.dir, den: louse.den })),
+    newts: inst.newts.filter(newt => newt.live).map(newt => ({ blind: newt.blind, floor: newt.floor, x: Math.round(newt.x), dir: newt.dir, den: newt.den }))
+  }
 }
 
 /**
@@ -453,6 +485,18 @@ export function census(inst) {
 }
 
 /**
+ * Which of KINDS an animal of a kind's list is (the aphids' list holds
+ * both kinds of aphid, the newts' both kinds of newt).
+ * @param {Object} animal - An aphid, a worm, a woodlouse or a newt
+ * @param {string} kind - KINDS of the list it is in
+ * @returns {string} KINDS
+ */
+export function kindOf(animal, kind) {
+  if (kind === KINDS.NEWT || kind === KINDS.BLIND_NEWT) return newtKind(animal)
+  return kind === KINDS.APHID || kind === KINDS.GLOW_APHID ? aphidKind(animal) : kind
+}
+
+/**
  * How many of a kind live now.
  * @param {Object} inst - The world
  * @param {string} kind - KINDS
@@ -514,7 +558,7 @@ function addOf(inst, kind) {
   if (kind === KINDS.APHID || kind === KINDS.GLOW_APHID) return addAphid(inst, kind === KINDS.GLOW_APHID ? Aphid.KIND.GLOW : Aphid.KIND.PLAIN, true)
   if (kind === KINDS.WORM) return addWorm(inst)
   const louse = kind === KINDS.LOUSE
-  freeSlot(inst, louse) < 0 && inst.beings.length < SLOTS_MOST && addSlot(inst, louse)
+  slotFor(inst, louse)
   return louse ? addLouse(inst, false) : addNewt(inst, kind === KINDS.BLIND_NEWT, false)
 }
 //
@@ -538,10 +582,6 @@ function listOf(inst, kind) {
   if (kind === KINDS.WORM) return inst.worms
   if (kind === KINDS.LOUSE) return inst.lice
   return kind === KINDS.NEWT || kind === KINDS.BLIND_NEWT ? inst.newts : inst.aphids
-}
-function kindOf(animal, kind) {
-  if (kind === KINDS.NEWT || kind === KINDS.BLIND_NEWT) return newtKind(animal)
-  return kind === KINDS.APHID || kind === KINDS.GLOW_APHID ? aphidKind(animal) : kind
 }
 //
 // Where the hand holds a newt being eaten: its share of what is left,
@@ -583,11 +623,58 @@ function settle(inst) {
   for (let i = 0; i < pop.aphid.start; i++) addAphid(inst, Aphid.KIND.PLAIN, true)
   for (let i = 0; i < pop.glowAphid.start; i++) addAphid(inst, Aphid.KIND.GLOW, true)
   for (let i = 0; i < pop.worm.start; i++) addWorm(inst)
-  for (let i = 0; i < pop.louse.most; i++) addSlot(inst, true)
-  for (let i = 0; i < pop.newt.most + pop.blindNewt.most; i++) addSlot(inst, false)
   for (let i = 0; i < pop.louse.start; i++) addLouse(inst, false)
   for (let i = 0; i < pop.newt.start; i++) addNewt(inst, false, false)
   for (let i = 0; i < pop.blindNewt.start; i++) addNewt(inst, true, false)
+}
+//
+// The climber's list: a slot for as many woodlice and newts as there may
+// be.
+//
+function addSlots(inst) {
+  const pop = E.population
+  for (let i = 0; i < pop.louse.most; i++) addSlot(inst, true)
+  for (let i = 0; i < pop.newt.most + pop.blindNewt.most; i++) addSlot(inst, false)
+}
+//
+// The animals put back where they were kept (keep) — each that still fits
+// the world as it is now (its host and point, its net and chamber, its
+// floor, its burrow free).
+//
+function settleKept(inst, kept) {
+  for (const was of kept.aphids ?? []) inst.hosts[was.host] && Object.values(Aphid.KIND).includes(was.kind) && placeAphid(inst, was.kind, was.host, true, was.at)
+  for (const was of kept.worms ?? []) isChamberOf(inst.nets[was.net], was.at) && placeWorm(inst, was.net, was.at)
+  for (const was of kept.lice ?? []) keptOnFloor(inst, was) && placeLouse(inst, slotFor(inst, true), was)
+  for (const was of kept.newts ?? []) keptOnFloor(inst, was) && placeNewt(inst, slotFor(inst, false), was)
+}
+//
+// A free slot of the climber's list for a woodlouse or a newt — one more
+// made if none is free and the list may grow (-1: none).
+//
+function slotFor(inst, louse) {
+  freeSlot(inst, louse) < 0 && inst.beings.length < SLOTS_MOST && addSlot(inst, louse)
+  return freeSlot(inst, louse)
+}
+//
+// A kept woodlouse or newt still fits: on a floor of the world, its
+// burrow (if it lay in one) one of the world's.
+//
+function keptOnFloor(inst, was) {
+  return Boolean(inst.floors[was.floor]) && Number.isFinite(was.x) && (was.den === -1 || Boolean(inst.holes[was.den]))
+}
+function isChamberOf(net, at) {
+  return Boolean(net) && net.ways.some(way => (way.a === at || way.b === at) && !way.open)
+}
+//
+// The point of its net a worm is nearest that it can lie at: its way's
+// nearer end — the farther one when the nearer is only a way out (the
+// worm lying out on the litter).
+//
+function wormPoint(worm) {
+  const way = worm.net.ways[worm.way]
+  const near = worm.s < way.len * HALF ? way.a : way.b
+  const far = near === way.a ? way.b : way.a
+  return isChamberOf(worm.net, near) ? near : far
 }
 //
 // A slot of the climber's list (a woodlouse's also carries the line the
@@ -629,7 +716,10 @@ function addAphid(inst, kind, grown) {
     bestScore = Math.max(bestScore, score)
   }
   if (best < 0) return false
-  const aphid = Aphid.create({ kind, hosts: inst.hosts, host: best, parts: inst.parts, grown })
+  return placeAphid(inst, kind, best, grown)
+}
+function placeAphid(inst, kind, host, grown, at) {
+  const aphid = Aphid.create({ kind, hosts: inst.hosts, host, parts: inst.parts, grown, at })
   aphid.thinkAt = inst.time + Math.random() * THINK.aphid[1]
   aphid.thoughtAt = inst.time
   inst.aphids.push(aphid)
@@ -649,7 +739,10 @@ function addWorm(inst) {
   })
   const net = inst.nets[best]
   const chambers = net.points.map((p, i) => (p.chamber ? i : -1)).filter(i => i >= 0)
-  const worm = Worm.create({ net, index: best, at: chambers[Math.floor(Math.random() * chambers.length)] })
+  return placeWorm(inst, best, chambers[Math.floor(Math.random() * chambers.length)])
+}
+function placeWorm(inst, index, at) {
+  const worm = Worm.create({ net: inst.nets[index], index, at })
   worm.thinkAt = inst.time + Math.random() * THINK.worm[1]
   worm.thoughtAt = inst.time
   inst.worms.push(worm)
@@ -666,8 +759,18 @@ function addLouse(inst, newcomer) {
   const hole = holes[Math.floor(Math.random() * holes.length)]
   const floor = inst.floors[hole.floor]
   const x = Math.max(floor.x1, Math.min(floor.x2, hole.x + (newcomer ? 0 : (Math.random() - HALF) * LOUSE_FOOD)))
-  const louse = Woodlouse.create({ floor, x, id: slot, parts: inst.parts, holes: inst.holes })
-  newcomer && Woodlouse.comeUpAt(louse, inst, inst.holes.indexOf(hole), TEND)
+  return placeLouse(inst, slot, { floor: hole.floor, x, den: newcomer ? inst.holes.indexOf(hole) : -1 })
+}
+//
+// A woodlouse in a slot of the climber's list: on its floor at `at.x`
+// (its way `at.dir`, if given), or lying in burrow `at.den` (-1: none).
+//
+function placeLouse(inst, slot, at) {
+  if (slot < 0) return false
+  const floor = inst.floors[at.floor]
+  const louse = Woodlouse.create({ floor, x: Math.max(floor.x1, Math.min(floor.x2, at.x)), id: slot, parts: inst.parts, holes: inst.holes })
+  at.dir && (louse.dir = at.dir < 0 ? -1 : 1)
+  at.den >= 0 && Woodlouse.comeUpAt(louse, inst, at.den, TEND)
   louse.thinkAt = inst.time + Math.random() * THINK.louse[1]
   louse.thoughtAt = inst.time
   inst.beings[slot].prey.animal = louse
@@ -686,8 +789,19 @@ function addNewt(inst, blind, newcomer) {
   const holes = unseen.length ? unseen : free
   if (slot < 0 || !holes.length) return false
   const hole = holes[Math.floor(Math.random() * holes.length)]
-  const newt = Newt.create({ blind, floor: inst.floors[hole.floor], x: hole.x, parts: inst.parts, holes: inst.holes })
-  newcomer && Newt.comeUpAt(newt, inst, inst.holes.indexOf(hole), TEND)
+  return placeNewt(inst, slot, { blind, floor: hole.floor, x: hole.x, den: newcomer ? inst.holes.indexOf(hole) : -1 })
+}
+//
+// A newt in a slot of the climber's list: on its floor at `at.x` (its way
+// `at.dir`, if given), or lying in burrow `at.den` if no other newt lies
+// there (-1: none).
+//
+function placeNewt(inst, slot, at) {
+  if (slot < 0) return false
+  const floor = inst.floors[at.floor]
+  const newt = Newt.create({ blind: Boolean(at.blind), floor, x: Math.max(floor.x1, Math.min(floor.x2, at.x)), parts: inst.parts, holes: inst.holes })
+  at.dir && (newt.dir = at.dir < 0 ? -1 : 1)
+  at.den >= 0 && !inst.holes[at.den].lodger && inst.holes[at.den].kind === Burrow.HOLE_KIND.NEWT && Newt.comeUpAt(newt, inst, at.den, TEND)
   newt.thinkAt = inst.time + Math.random() * THINK.newt[1]
   newt.thoughtAt = inst.time
   inst.beings[slot].prey.animal = newt
@@ -1137,6 +1251,8 @@ function settleBite(inst, newt) {
   newt.bite = null
   if (kind === PREY.SPOT) return
   if (!prey.live || (kind === PREY.WORM && !Worm.isBare(prey)) || (kind === PREY.LOUSE && !Woodlouse.isHelpless(prey))) return
+  const mouthful = MOUTHFUL[kind === PREY.APHID && prey.kind === Aphid.KIND.GLOW ? GLOW_APHID : kind]
+  Newt.takeMouthful(newt, mouthful.body, mouthful.bit, mouthful.scale, mouthful.bitScale)
   if (kind === PREY.APHID) Aphid.remove(prey)
   else if (kind === PREY.LOUSE) Woodlouse.remove(prey)
   else prey.live = false

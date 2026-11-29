@@ -69,6 +69,19 @@ const KEY_LAST_LESSON = 'lastLesson'
 const KEY_SAFE_SPOT = 'cave.safeSpot'
 const KEY_REACHED = 'cave.reached'           // Menu shows the cave's icon once the hero got here
 //
+// Its inhabitants stay where they were: as the level is left (its scene,
+// its engine, or the page hidden or closed — PAGE_HIDE) every one's place
+// is written to KEY_KEPT (KEEP_VERSION: a keep of another make is let
+// be), and the level starts them there next time — the climber, the
+// runners, the striders, the fish, the fireflies, the burrows' animals.
+// The rest is rooted (the plants, the lurker, the stalk-eye) or comes and
+// goes on its own (the giant, the mushroom's swarm). Not in the giant's
+// dev scene.
+//
+const KEY_KEPT = 'cave.inhabitants'
+const KEEP_VERSION = 1
+const PAGE_HIDE = 'pagehide'
+//
 // Draw order: back (parallax), the fireflies (behind the soil: they fly
 // only in the open between the platforms), the far row of stones paving
 // the left hollow's mouth, the lake's giant and its fish (behind the soil:
@@ -163,6 +176,14 @@ const Z_DEATH_FLIES = Z_FRONT + 0.25
 const Z_FRAME = CFG.visual.zIndex.ui - 1
 const Z_GIANT_DEBUG = Z_FRAME - 1
 const Z_LAYERS = Z_FRAME - 2
+const PINCH_BANDS = 18
+const PINCH = 0.38
+const PINCH_PULSE = 0.14
+const PINCH_HZ = 1.4
+const PINCH_SPREAD = 14
+const BULGE = 0.16
+const BULGE_UP = 20
+const PINCH_OVERLAP = 0.6
 //
 // The giant's dev scene: keys holding it in a state (the hero's x for a
 // surfacing under him), one to let it be, one toggling its debug overlay.
@@ -221,6 +242,11 @@ const TOE_TRIES = 120
 const LANTERN_RESPAWN_DX = 90
 const RIGHT_BANK_RESPAWN_DX = 90
 //
+// Where the layers panel's hero box puts him: the upper corridor's floor
+// under the lake's middle.
+//
+const PASSAGE_SPOT = { on: 'passage', x: 1100 }
+//
 // Killed out of the water, he breaks into DEATH_BURST_COUNT white fireflies
 // where he was (components/death-fireflies.js, drawn at Z_DEATH_FLIES in
 // front of the world), lining up along his outline first; dying in the
@@ -270,6 +296,7 @@ const DROWN_SINK_SPEED = 100
 const DROWN_MAX_TIME = 4
 const DROWN_RESPAWN_DELAY = 0.8
 const HALF = 0.5
+const TAU = Math.PI * 2
 //
 // Ambient fireflies: how many; they fly only in the open air of the room,
 // FIREFLY_PAD px clear of the soil and the water.
@@ -324,6 +351,28 @@ const VISIT_IN = 20
 const VISIT_IN_RANGE = 70
 const VISIT_AWAY_RATE = 0.25
 //
+// The way in (the hall left of CALL_ZONE_X, under CALL_ZONE_TOP): while
+// the hero is there and has not yet crossed the lake, it is not empty of
+// runners for long — once none has been in it, in view, for
+// CALL_AFTER..+RANGE s, one runs in to a spot of the runs there in view
+// CALL_NEAR..CALL_FAR px from him (the spots every CALL_SPOT_EVERY run
+// points): one within CALL_REACH px of it whose run passes it, else one
+// from out of sight, coming in down the way in — turning up on its wall
+// CALL_HIDE px over the view's top, never lower than CALL_SHAFT_LOW (still
+// in the shaft): one sent from farther along its run, or from the world's
+// top, took up to half a minute to come.
+//
+const CALL_ZONE_X = 560
+const CALL_ZONE_TOP = 360
+const CALL_AFTER = 4
+const CALL_AFTER_RANGE = 4
+const CALL_NEAR = 180
+const CALL_FAR = 460
+const CALL_SPOT_EVERY = 12
+const CALL_REACH = 600
+const CALL_HIDE = 60
+const CALL_SHAFT_LOW = 480
+//
 // The touch buttons are a little see-through.
 //
 const CONTROLS_OPACITY = 0.6
@@ -354,8 +403,11 @@ function build(k, opts) {
   const lake = CaveLake.create(k)
   const pads = Pads.create({ k, lake })
   Glow.create(k)
+  const kept = opts.giantDev ? null : keptInhabitants()
   const inst = {
     k,
+    keeps: !opts.giantDev,
+    gone: false,
     view,
     sfx,
     caveSound,
@@ -364,7 +416,7 @@ function build(k, opts) {
     terrain: Terrain.create({ k }),
     front: Front.create(k),
     deathFlies: DeathFireflies.create({ k, z: Z_DEATH_FLIES }),
-    haggy: Haggy.create({ k, seed: HAGGY_SEED, at: HAGGY_START }),
+    haggy: Haggy.create({ k, seed: HAGGY_SEED, at: keptPoint(kept?.haggy) ?? HAGGY_START }),
     haggyDare: HaggyPrey.createDare(),
     haggyCtx: { view: { left: 0, top: 0, right: 0, bottom: 0 }, prey: [], onEat: null, beings: [], onSeize: null, onJaws: null, onBite: null, onDrop: null, onGrip: null },
     beastAt: { x: 0, y: 0 },
@@ -374,14 +426,14 @@ function build(k, opts) {
     stepAt: -Infinity,
     landAt: -Infinity,
     runnerPrey: null,
-    fireflies: Fireflies.create({ k, bounds: Layout.FIREFLY_BOUNDS, count: FIREFLY_COUNT, isOpen: (x, y) => Surface.isOpenAir(x, y, FIREFLY_PAD) }),
-    runners: Runner.createAll(k),
-    striders: Strider.createAll(k, lake, [Pads.crownSpan(pads)]),
+    fireflies: Fireflies.create({ k, bounds: Layout.FIREFLY_BOUNDS, count: FIREFLY_COUNT, isOpen: (x, y) => Surface.isOpenAir(x, y, FIREFLY_PAD), kept: kept?.fireflies }),
+    runners: Runner.createAll(k, kept?.runners),
+    striders: Strider.createAll(k, lake, [Pads.crownSpan(pads)], kept?.striders),
     striderFears: [],
     bubbles: null,
     fishMouths: [],
     bridge: null,
-    fish: Fish.createAll(k, lake),
+    fish: Fish.createAll(k, lake, kept?.fish),
     giant: Giant.create({ k, lake, stay: Boolean(opts.giantDev) }),
     lurker: Lurker.create({ k, lake }),
     pads,
@@ -390,6 +442,9 @@ function build(k, opts) {
     trumpetDraw: null,
     lurkerCtx: null,
     visitIn: VISIT_EVERY,
+    unseenFor: 0,
+    callAfter: CALL_AFTER,
+    callSpots: null,
     giantDebug: false,
     fishCtx: null,
     runnerFood: null,
@@ -398,6 +453,7 @@ function build(k, opts) {
     lantern: createLantern(k),
     swarmIn: 0,
     platformByBody: new Map(),
+    movingLines: [],
     heroInst: null,
     safe: get(KEY_SAFE_SPOT, null),
     dead: false,
@@ -408,6 +464,9 @@ function build(k, opts) {
     respawnAt: 0,
     graceUntil: 0,
     rightBank: false,
+    crossedLake: false,
+    inPassage: false,
+    passageFrom: null,
     deathX: 0,
     deathY: 0,
     lakeDeath: false,
@@ -421,7 +480,7 @@ function build(k, opts) {
     heroLastX: null,
     fps: null
   }
-  inst.eco = Eco.create({ k, runners: inst.runners, onFight: (x, y) => onNewtFight(inst, x, y) })
+  inst.eco = Eco.create({ k, runners: inst.runners, onFight: (x, y) => onNewtFight(inst, x, y), kept: kept?.eco })
   Fireflies.setNest(inst.fireflies, Lantern.holes(inst.lantern))
   const lakeSpan = CaveLake.openSpan(lake)
   inst.lakeSky = { x1: lakeSpan.x1, x2: lakeSpan.x2, y1: Layout.LAKE_SURFACE_Y - LAKE_SKY_TOP, y2: Layout.LAKE_SURFACE_Y - LAKE_SKY_LOW }
@@ -460,7 +519,7 @@ function build(k, opts) {
     onSpit: at => spitHero(inst, at)
   }
   inst.trumpetDraw = {
-    hero: at => drawEatenHero(inst, at, at.angle),
+    hero: at => drawEatenHero(inst, at, at.angle, at.bite),
     fish: fish => Fish.onDraw(fish, View.worldRect(inst.view), true)
   }
   inst.runnerFood = {
@@ -483,7 +542,7 @@ function build(k, opts) {
   setMovingLines(inst)
   spawnHero(inst, startPose(inst))
   createHud(inst)
-  inst.layers = Layers.create({ k, level: inst, onLines: () => setMovingLines(inst) })
+  inst.layers = Layers.create({ k, level: inst, onLines: () => setMovingLines(inst), onPassage: on => putInPassage(inst, on) })
   initTouchInput(k)
   TouchControls.create(k, { opacity: CONTROLS_OPACITY })
   TouchControls.setVisible(true)
@@ -535,14 +594,14 @@ function updateHero(inst, char) {
   char.isGrounded() && Hero.snapPosToPixels(inst.heroInst)
   rideGround(inst, char)
   trackLanding(inst, char)
-  Lantern.onUpdate(inst.lantern, inst.heroInst) && lanternBounce(inst)
+  Lantern.onUpdate(inst.lantern, shows(inst, Layers.LAYER.MUSHROOM) ? inst.heroInst : null) && lanternBounce(inst)
   trackSafeSpot(inst, char)
   const { x, y } = char.pos
   const feet = y + Layout.HERO_FEET_DY
   const prevFeet = inst.lastFeet ?? feet
   inst.lastFeet = feet
-  if (Trumpet.takes(inst.trumpet, x, feet, prevFeet)) return grabByTrumpet(inst, char)
-  const held = Pads.holds(inst.pads, x, feet) || inst.striders.some(strider => Strider.holds(strider, x, feet))
+  if (shows(inst, Layers.LAYER.TRUMPET) && Trumpet.takes(inst.trumpet, x, feet, prevFeet)) return grabByTrumpet(inst, char)
+  const held = (shows(inst, Layers.LAYER.PADS) && Pads.holds(inst.pads, x, feet)) || (shows(inst, Layers.LAYER.STRIDERS) && inst.striders.some(strider => Strider.holds(strider, x, feet)))
   if (Layout.isInLake(x, y) && !held) return startDrown(inst, char)
   y > FALL_OUT_Y && killHero(inst)
 }
@@ -658,7 +717,15 @@ function trackSafeSpot(inst, char) {
 // is safe after a respawn.
 //
 function stalkEyeVictim(inst) {
-  return isRespawnGrace(inst) ? null : heroPos(inst)
+  return heroFor(inst, Layers.LAYER.STALK_EYE)
+}
+//
+// The hero as a creature or a plant of a layer may meet him: not while
+// he is safe after a respawn, nor while the layers panel hides it (gone
+// from the picture, it is gone for him too).
+//
+function heroFor(inst, layer) {
+  return isRespawnGrace(inst) || !shows(inst, layer) ? null : heroPos(inst)
 }
 //
 // Fell out of the world (or the stalk-eye stabbed him): the hero breaks
@@ -749,12 +816,40 @@ function drawDrowningHero(inst) {
 }
 function updateRespawn(inst) {
   if (inst.k.time() < inst.respawnAt) return
-  const pose = inst.lakeDeath ? lakeBankPose(inst) : startPose(inst)
+  const pose = respawnPose(inst)
   inst.lakeDeath = false
   spawnHero(inst, pose)
   startRespawnGrace(inst)
   Fireflies.burst(inst.fireflies, pose.x, pose.y, RESPAWN_BURST_COUNT)
   inst.dead = false
+}
+//
+// Where he comes back: in the corridor under the lake while the layers
+// panel's box says so, by the lake after a death in it, else where he
+// last stood safe.
+//
+function respawnPose(inst) {
+  if (inst.inPassage) return passagePose()
+  return inst.lakeDeath ? lakeBankPose(inst) : startPose(inst)
+}
+function passagePose() {
+  return Ground.standPoseOn(Layout.PLATFORMS.find(p => p.id === PASSAGE_SPOT.on), PASSAGE_SPOT.x)
+}
+//
+// The layers panel's hero box: ticked, he is put in the corridor under
+// the lake; unticked, back where he stood when it was ticked — at once
+// while he is in play (dead, sinking, in the trumpet or held, he comes
+// back where the box says when he respawns).
+//
+function putInPassage(inst, on) {
+  const char = inst.heroInst?.character
+  const free = !inst.dead && !inst.drown && !inst.inTrumpet && Boolean(char?.exists?.())
+  inst.inPassage = on
+  on && free && (inst.passageFrom = { x: char.pos.x, y: char.pos.y })
+  const pose = on ? passagePose() : inst.passageFrom
+  if (!free || !pose) return
+  spawnHero(inst, pose)
+  View.snapTo(inst.view, pose.x, pose.y)
 }
 //
 // The hero's safe blinking moment after he comes back from a death.
@@ -784,6 +879,7 @@ function startPose(inst) {
 function trackBank(inst, x) {
   x > Layout.LAKE_X2 && (inst.rightBank = true)
   x < Layout.LAKE_X1 && (inst.rightBank = false)
+  inst.crossedLake ||= inst.rightBank
 }
 //
 // Back from a lake death on the bank he came from.
@@ -901,10 +997,10 @@ function rideGround(inst, char) {
   inst.rodeStep = onStep && !rising && lineY !== null
   if (onStep) {
     if (rising) return
-    const span = inst.stepPlatform.moving ? inst.stepPlatform.span() : null
+    const span = inst.stepPlatform.moving && inst.movingLines.includes(inst.stepPlatform) ? inst.stepPlatform.span() : null
     //
     // A moving line gone from under him (a strider sunk, the lurker's head
-    // under the water): with his feet in the lake the step stays put this
+    // under the water, its layer hidden): with his feet in the lake the step stays put this
     // frame and he drowns (updateHero) — parked now, Kaplay would carry
     // him off with it.
     //
@@ -918,7 +1014,7 @@ function rideGround(inst, char) {
     const gap = step.pos.y - bottom
     gap > RIDE_EPS && gap <= RIDE_SLACK && (char.pos.y += gap)
     span && (step.width = span.x2 - span.x1)
-    lineY === null || (step.pos = inst.k.vec2(span ? span.x1 : step.pos.x, lineY))
+    lineY === null || (step.pos = span ? inst.k.vec2(span.x1, lineY) : inst.k.vec2(step.pos.x, restTop(inst, lineY)))
     return
   }
   if (char.curPlatform?.() === step) return
@@ -928,10 +1024,22 @@ function rideGround(inst, char) {
     return
   }
   step.width = hit.x2 - hit.x1
-  step.pos = inst.k.vec2(hit.x1, hit.y)
+  step.pos = inst.k.vec2(hit.x1, hit.platform.moving ? hit.y : restTop(inst, hit.y))
   inst.stepPlatform = hit.platform
   inst.platformByBody.set(step, hit.platform)
   bottom > hit.y + CATCH_EMBED && (char.pos.y -= bottom - hit.y - CATCH_EMBED)
+}
+//
+// The step's top under a still line at `y`: where the hero resting on it
+// stands on a whole pixel. Kaplay rests him on it by his hitbox's feet
+// edge (half a pixel off his middle) and the pixel snap rounds him: with
+// the step's top half a pixel off, the two took turns on a 120 Hz screen
+// and he shivered up and down. A moving line keeps its own height (he is
+// not snapped on it).
+//
+function restTop(inst, y) {
+  const feet = Hero.feetEdgeDy(inst.heroInst)
+  return Math.round(y - feet) + feet
 }
 //
 // Run after the hero's own move each frame (his own update, so he is
@@ -1079,6 +1187,7 @@ function drawLights(inst) {
 //
 function updateRunners(inst) {
   sendVisitor(inst)
+  callRunnerIn(inst)
   const hero = heroPos(inst)
   const food = inst.runnerFood
   food.prey.length = 0
@@ -1102,7 +1211,7 @@ function updateHaggy(inst, food) {
   ctx.onEat = food.onEat
   const now = inst.k.time()
   inst.heroPrey.shake = now - inst.landAt <= HERO_LAND_SHAKE || (inst.stepsInRow >= HERO_TREMOR_STEPS && now - inst.stepAt <= HERO_STEP_ROW)
-  HaggyPrey.setBeing(ctx.beings, 0, isRespawnGrace(inst) ? null : heroPos(inst), BEING_HERO_R, inst.heroPrey)
+  HaggyPrey.setBeing(ctx.beings, 0, heroFor(inst, Layers.LAYER.HAGGY), BEING_HERO_R, inst.heroPrey)
   for (let i = 0; i < inst.runners.length; i++) HaggyPrey.setBeing(ctx.beings, i + 1, Runner.isAbout(inst.runners[i]) ? inst.runners[i].pos : null, HaggyPrey.RUNNER_R, inst.runnerPrey[i])
   const others = Eco.beings(inst.eco)
   for (let i = 0; i < others.length; i++) HaggyPrey.setBeing(ctx.beings, inst.runners.length + 1 + i, others[i].at, others[i].r, others[i].prey)
@@ -1207,8 +1316,8 @@ function drawHaggyHeld(inst, prey, at, angle, bites, kick, chew, claws) {
 function updateLurker(inst) {
   const ctx = inst.lurkerCtx
   const char = inst.heroInst?.character
-  ctx.hero = isRespawnGrace(inst) ? null : heroPos(inst)
-  ctx.sinking = inst.drown && char?.exists?.() ? char.pos : null
+  ctx.hero = heroFor(inst, Layers.LAYER.LURKER)
+  ctx.sinking = inst.drown && char?.exists?.() && shows(inst, Layers.LAYER.LURKER) ? char.pos : null
   ctx.giant = Giant.bodyLine(inst.giant)
   Lurker.bear(inst.lurker, ridesLurker(inst))
   Pads.bear(inst.pads, ridesPads(inst))
@@ -1313,7 +1422,7 @@ function drawLurker(inst, over) {
 // The hero stuck in the lurker's jaws (or the climber's hand): his calm
 // closed-eyes picture on his dangling legs, turned with what holds him.
 //
-function drawEatenHero(inst, at, angle) {
+function drawEatenHero(inst, at, angle, bite = null) {
   const k = inst.k
   const hero = inst.heroInst
   const sprite = hero && `${hero.spritePrefix}_closed`
@@ -1322,8 +1431,38 @@ function drawEatenHero(inst, at, angle) {
   k.pushTransform()
   k.pushTranslate(k.vec2(at.x, at.y))
   k.pushRotate(angle)
-  Hero.drawStandingHero(k, inst.eatenLegs, { x: 0, y: 0, sprite, groundY: null })
+  if (bite === null) Hero.drawStandingHero(k, inst.eatenLegs, { x: 0, y: 0, sprite, groundY: null })
+  else drawBittenHero(inst, sprite, bite)
   k.popTransform()
+}
+//
+// The hero in the flytrap's funnel, squeezed where its rim bites him: his
+// body drawn in PINCH_BANDS bands across, each as wide as the bite leaves
+// it there — PINCH of his width taken at the bite line (more by up to
+// PINCH_PULSE as the funnel works on him, PINCH_HZ times a second),
+// easing out over PINCH_SPREAD px above and below it — and bulging out
+// BULGE of his width BULGE_UP px over it, pressed up out of the bite (as
+// much more as he is squeezed); his legs as ever.
+//
+function drawBittenHero(inst, sprite, bite) {
+  const k = inst.k
+  const legs = inst.eatenLegs
+  const data = k.getSprite(sprite)?.data
+  const cfg = { x: 0, y: 0, groundY: null }
+  Hero.drawStandingHeroLegs(legs, cfg, false)
+  inst.pinchQuads ??= Array.from({ length: PINCH_BANDS }, (_, b) => k.quad(0, b / PINCH_BANDS, 1, 1 / PINCH_BANDS))
+  const w = data.width
+  const h = data.height / PINCH_BANDS
+  const top = legs.bodyDy - data.height * HALF
+  const squeeze = PINCH + PINCH_PULSE * (HALF + HALF * Math.sin(inst.k.time() * PINCH_HZ * TAU))
+  for (let b = 0; b < PINCH_BANDS; b++) {
+    const y = top + (b + HALF) * h
+    const near = (y - bite) / PINCH_SPREAD
+    const over = (y - bite + BULGE_UP) / PINCH_SPREAD
+    const wide = 1 - squeeze * Math.exp(-near * near) + BULGE * squeeze / PINCH * Math.exp(-over * over)
+    k.drawSprite({ sprite, quad: inst.pinchQuads[b], width: w * wide, height: h + PINCH_OVERLAP, pos: k.vec2(0, y), anchor: 'center' })
+  }
+  Hero.drawStandingHeroLegs(legs, cfg, true)
 }
 //
 // Its head broke the surface (bursting out, or dragging the hero under):
@@ -1350,8 +1489,66 @@ function sendVisitor(inst) {
   const about = inst.runners.filter(Runner.isAbout)
   if (about.some(runner => Runner.sendTo(runner, spot))) return
   const view = View.worldRect(inst.view)
-  const away = about.find(r => r.pos.x < view.left || r.pos.x > view.right || r.pos.y < view.top || r.pos.y > view.bottom)
+  const away = about.find(runner => !inView(runner.pos, view))
   away && Runner.comeFrom(away, Runner.entrySpot(), spot)
+}
+//
+// At the way in, before the hero has crossed the lake: a runner runs in
+// once none has been there for a while.
+//
+function callRunnerIn(inst) {
+  const hero = heroPos(inst)
+  const view = View.worldRect(inst.view)
+  const about = inst.runners.filter(Runner.isAbout)
+  const atWayIn = Boolean(hero) && !inst.crossedLake && isWayIn(hero)
+  if (!atWayIn || about.some(runner => isWayIn(runner.pos) && inView(runner.pos, view))) {
+    inst.unseenFor = 0
+    return
+  }
+  inst.unseenFor += inst.k.dt()
+  if (inst.unseenFor < inst.callAfter) return
+  inst.unseenFor = 0
+  inst.callAfter = CALL_AFTER + Math.random() * CALL_AFTER_RANGE
+  inst.callSpots ??= wayInSpots()
+  const spot = callSpot(inst.callSpots, hero, view)
+  if (!spot || about.some(runner => isWithin(runner.pos, spot, CALL_REACH) && Runner.sendTo(runner, spot))) return
+  const away = about.filter(runner => !inView(runner.pos, view))
+  away.length && Runner.comeFrom(away[Math.floor(Math.random() * away.length)], entryOver(view), spot)
+}
+//
+// Where a called runner turns up: on a wall of the way in, just over the
+// view's top (out of sight, a moment's run from it).
+//
+function entryOver(view) {
+  const at = Runner.entrySpot()
+  return { x: at.x, y: Math.max(at.y, Math.min(view.top - CALL_HIDE, CALL_SHAFT_LOW)) }
+}
+function isWithin(p, q, r) {
+  return Math.hypot(p.x - q.x, p.y - q.y) <= r
+}
+function isWayIn(p) {
+  return p.x < CALL_ZONE_X && p.y > CALL_ZONE_TOP && p.y < Layout.LAKE_SURFACE_Y
+}
+//
+// The runs' points at the way in a called runner may run to (found once).
+//
+function wayInSpots() {
+  const spots = []
+  for (const run of Surface.crawlRuns()) {
+    for (let i = 0; i < run.pts.length; i += CALL_SPOT_EVERY) isWayIn(run.pts[i]) && spots.push(run.pts[i])
+  }
+  return spots
+}
+//
+// A spot for a called runner: one of the way in's, in view and
+// CALL_NEAR..CALL_FAR px from the hero, picked at random (null: none).
+//
+function callSpot(spots, hero, view) {
+  const fit = spots.filter(p => inView(p, view) && isWithin(p, hero, CALL_FAR) && !isWithin(p, hero, CALL_NEAR))
+  return fit.length ? fit[Math.floor(Math.random() * fit.length)] : null
+}
+function inView(p, view) {
+  return p.x >= view.left && p.x <= view.right && p.y >= view.top && p.y <= view.bottom
 }
 //
 // A drop from the lurker's mouth falling into the water: a soft plop,
@@ -1557,9 +1754,6 @@ function drawFireflies(inst) {
   shows(inst, Layers.LAYER.FIREFLIES) && Fireflies.onDraw(inst.fireflies, view.top, view.bottom)
 }
 //
-// Esc → menu; ambience stops on scene leave or native engine teardown.
-//
-//
 // The giant's dev scene: its state keys and its debug overlay's toggle.
 //
 function bindGiantDev(inst) {
@@ -1571,26 +1765,76 @@ function bindGiantDev(inst) {
 function giantCommand(inst, cmd) {
   Giant.command(inst.giant, cmd, inst.heroInst?.character?.pos?.x)
 }
+//
+// Esc → menu; the level gone on scene leave or native engine teardown (one
+// teardown is kept at a time: all of it goes in one); its inhabitants'
+// places kept as the page is hidden or closed too.
+//
 function bindLeave(inst) {
   const k = inst.k
-  const stopAudio = () => CaveSound.stop(inst.caveSound)
-  const dropLayers = () => Layers.destroy(inst.layers)
-  registerNativeTeardown(stopAudio)
-  registerNativeTeardown(dropLayers)
+  const keepAll = () => keepInhabitants(inst)
+  const leave = () => leaveLevel(inst, keepAll)
+  window.addEventListener(PAGE_HIDE, keepAll)
+  registerNativeTeardown(leave)
   const back = bindBackToMenuKeys(k, () => goToMenuAfterAssets(k))
   k.onSceneLeave(() => {
     back.cancel()
-    stopAudio()
-    dropLayers()
+    leave()
     CanvasBackdrop.clearCanvasBackdrop(k)
   })
 }
 //
+// The level gone (once): its ambience stopped, the layers panel taken
+// off, every inhabitant's place kept.
+//
+function leaveLevel(inst, keepAll) {
+  if (inst.gone) return
+  inst.gone = true
+  CaveSound.stop(inst.caveSound)
+  Layers.destroy(inst.layers)
+  window.removeEventListener(PAGE_HIDE, keepAll)
+  keepInhabitants(inst)
+}
+//
+// Every inhabitant's place written to storage, to start from there next
+// time (keptInhabitants).
+//
+function keepInhabitants(inst) {
+  inst.keeps && set(KEY_KEPT, {
+    v: KEEP_VERSION,
+    haggy: Haggy.keep(inst.haggy),
+    runners: inst.runners.map(Runner.keep),
+    striders: inst.striders.map(Strider.keep),
+    fish: Fish.keepAll(inst.fish),
+    fireflies: Fireflies.keep(inst.fireflies),
+    eco: Eco.keep(inst.eco)
+  })
+}
+//
+// The inhabitants' places kept when the level was last left (null: none
+// yet, or kept by another make of the level).
+//
+function keptInhabitants() {
+  const kept = get(KEY_KEPT, null)
+  return kept?.v === KEEP_VERSION ? kept : null
+}
+function keptPoint(p) {
+  return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? p : null
+}
+//
 // The lines the hero can stand on that move (the lurker's head, the pad
-// plant's crown, the striders, the burrows' curled woodlice).
+// plant's crown, the striders, the burrows' curled woodlice) — those the
+// layers panel shows: one hidden from under him lets him drop
+// (rideGround).
 //
 function setMovingLines(inst) {
-  Ground.setMovingLines([Lurker.topLine(inst.lurker), Pads.crownLine(inst.pads), ...inst.striders.map(Strider.line), ...Eco.standLines(inst.eco)])
+  const lines = []
+  shows(inst, Layers.LAYER.LURKER) && lines.push(Lurker.topLine(inst.lurker))
+  shows(inst, Layers.LAYER.PADS) && lines.push(Pads.crownLine(inst.pads))
+  shows(inst, Layers.LAYER.STRIDERS) && lines.push(...inst.striders.map(Strider.line))
+  shows(inst, Layers.LAYER.LOUSE) && lines.push(...Eco.standLines(inst.eco))
+  inst.movingLines = lines
+  Ground.setMovingLines(lines)
 }
 //
 // The lantern mushroom on its platform (its crumbs and dust come to rest

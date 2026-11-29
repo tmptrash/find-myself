@@ -489,13 +489,16 @@ export function create(cfg) {
 }
 
 /**
- * Creates the level's runners on its crawl runs (Surface.crawlRuns).
+ * Creates the level's runners on its crawl runs (Surface.crawlRuns) — each
+ * where it was kept (keep), if it was.
  * @param {Object} k - Kaplay instance
+ * @param {Array<Object>|null} [kept=null] - Their places as keep gave them
  * @returns {Array<Object>} Runner instances
  */
-export function createAll(k) {
+export function createAll(k, kept = null) {
   const rng = createSeededRandom(SET_SEED)
-  const runs = Surface.crawlRuns().filter(run => run.len >= SET_MIN_RUN)
+  const all = Surface.crawlRuns()
+  const runs = all.filter(run => run.len >= SET_MIN_RUN)
   const total = runs.reduce((sum, run) => sum + run.len, 0)
   const tops = huntingTops(runs)
   return Array.from({ length: SET_COUNT }, (_, i) => {
@@ -503,8 +506,23 @@ export function createAll(k) {
     let pick = rng() * total
     const run = top?.run ?? runs[i - SET_HUNTERS] ?? runs.find(r => (pick -= r.len) < 0) ?? runs[runs.length - 1]
     const s = top ? top.s : rng() * run.len
-    return create({ k, run, s, dir: rng() < HALF ? -1 : 1, size: SET_SIZE + rng() * SET_SIZE_RANGE, seed: Math.floor(rng() * SET_SEED) })
+    const dir = rng() < HALF ? -1 : 1
+    const size = SET_SIZE + rng() * SET_SIZE_RANGE
+    const seed = Math.floor(rng() * SET_SEED)
+    const was = keptOn(all, kept?.[i])
+    return create({ k, run: was?.run ?? run, s: was?.s ?? s, dir: was?.dir ?? dir, size, seed })
   })
+}
+
+/**
+ * Where the runner is, to be kept (createAll puts it back there): its
+ * crawl run (its place in Surface.crawlRuns), how far along it, its way.
+ * @param {Object} inst - Runner instance
+ * @returns {{run: number, s: number, dir: number}|null} Null on a run of another mask
+ */
+export function keep(inst) {
+  const run = Surface.crawlRuns().indexOf(inst.run)
+  return run < 0 ? null : { run, s: Math.round(inst.s), dir: inst.dir }
 }
 
 /**
@@ -719,6 +737,15 @@ export function onDraw(inst, view) {
 // middle. False when the end it has reached is not one, or the other
 // wall has none.
 //
+//
+// A kept place on the runs as they are now (null: none, or no longer one
+// of them).
+//
+function keptOn(runs, was) {
+  const run = runs[was?.run]
+  if (!run || !Number.isFinite(was.s)) return null
+  return { run, s: Math.max(0, Math.min(run.len, was.s)), dir: was.dir < 0 ? -1 : 1 }
+}
 function crossEntry(inst) {
   const here = inst.run.pts[inst.dir > 0 ? inst.run.pts.length - 1 : 0]
   if (!isEntryTop(here)) return false

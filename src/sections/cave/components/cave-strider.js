@@ -277,9 +277,10 @@ export function create(cfg) {
  * @param {Object} k - Kaplay instance
  * @param {Object} lake - Lake instance (cave-lake.js)
  * @param {Array<{x1: number, x2: number}>} [blocks] - Stretches of the surface none of them crosses
+ * @param {Array<{x: number, dir: number}>|null} [kept=null] - Their places as keep gave them (each put back there)
  * @returns {Array<Object>} Strider instances
  */
-export function createAll(k, lake, blocks = []) {
+export function createAll(k, lake, blocks = [], kept = null) {
   const rng = createSeededRandom(SET_SEED)
   const span = freeStretch(CaveLake.openSpan(lake), blocks, NaN)
   return SET_AT.map((share, i) => create({
@@ -287,11 +288,20 @@ export function createAll(k, lake, blocks = []) {
     lake,
     blocks,
     id: LINE_ID + i,
-    x: span.x1 + (span.x2 - span.x1) * share,
-    dir: rng() < HALF ? -1 : 1,
+    x: Number.isFinite(kept?.[i]?.x) ? kept[i].x : span.x1 + (span.x2 - span.x1) * share,
+    dir: keptDir(kept?.[i], rng),
     size: SET_SIZE + rng() * SET_SIZE_RANGE,
     seed: Math.floor(rng() * SET_SEED)
   }))
+}
+
+/**
+ * Where the strider is, to be kept (createAll puts it back there).
+ * @param {Object} inst - Strider instance
+ * @returns {{x: number, dir: number}}
+ */
+export function keep(inst) {
+  return { x: Math.round(inst.x), dir: inst.dir }
 }
 
 /**
@@ -429,6 +439,14 @@ export function onDraw(inst, view) {
 // The six legs: pair, near or far, hip in the body's frame, where its
 // foot rests and its bone lengths.
 //
+//
+// The way a strider faces: as kept, else at random (the set's own draw
+// taken all the same, so the rest of the set comes out as ever).
+//
+function keptDir(was, rng) {
+  const dir = rng() < HALF ? -1 : 1
+  return was ? (was.dir < 0 ? -1 : 1) : dir
+}
 function createLegs() {
   const legs = []
   PAIRS.forEach(pair => {

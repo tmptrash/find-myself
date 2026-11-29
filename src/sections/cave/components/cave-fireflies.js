@@ -118,6 +118,7 @@ const STATE = { FREE: 'free', HOMING: 'homing', INSIDE: 'inside', LEAVING: 'leav
  * @param {{x1: number, y1: number, x2: number, y2: number}} cfg.bounds - World box they wander in
  * @param {number} cfg.count - Ambient firefly count
  * @param {(x: number, y: number) => boolean} [cfg.isOpen] - Open air at a point (else anywhere is)
+ * @param {Array<{x: number, y: number}>|null} [cfg.kept] - Where they were kept (keep): each starts there (if it is open air in the box)
  * @returns {Object} Fireflies instance
  */
 export function create(cfg) {
@@ -136,7 +137,7 @@ export function create(cfg) {
     hero: { x: 0, y: 0, vx: 0, vy: 0, known: false }
   }
   for (let i = 0; i < count; i++) {
-    const spot = openSpot(inst, bounds)
+    const spot = keptSpot(inst, bounds, cfg.kept?.[i]) ?? openSpot(inst, bounds)
     inst.ambient.push({
       x: spot.x,
       y: spot.y,
@@ -156,6 +157,16 @@ export function create(cfg) {
     })
   }
   return inst
+}
+
+/**
+ * Where the ambient fireflies are, to be kept (create puts them back
+ * there).
+ * @param {Object} inst - Fireflies instance
+ * @returns {Array<{x: number, y: number}>}
+ */
+export function keep(inst) {
+  return inst.ambient.map(f => ({ x: Math.round(f.x), y: Math.round(f.y) }))
 }
 
 /**
@@ -439,6 +450,14 @@ function shy(f, heroPos, dt) {
 // A spot in a box, in the open air when that is known (the last pick if
 // none was open).
 //
+//
+// A kept spot, if it is still in the box and in open air (null: not).
+//
+function keptSpot(inst, box, was) {
+  if (!was || !Number.isFinite(was.x) || !Number.isFinite(was.y)) return null
+  const inside = was.x >= box.x1 && was.x <= box.x2 && was.y >= box.y1 && was.y <= box.y2
+  return inside && (!inst.isOpen || inst.isOpen(was.x, was.y)) ? { x: was.x, y: was.y } : null
+}
 function openSpot(inst, box) {
   let spot = null
   for (let i = 0; i < OPEN_TRIES; i++) {

@@ -653,6 +653,16 @@ export function onDrawBehind(inst) {
 }
 
 /**
+ * Where the climber is, to be kept: its head (create's `at` puts it back
+ * at the hold nearest there).
+ * @param {Object} inst - Climber instance
+ * @returns {{x: number, y: number}}
+ */
+export function keep(inst) {
+  return { x: Math.round(inst.body.x), y: Math.round(inst.body.y) }
+}
+
+/**
  * A spot the climber holds on to right now: the hold of one of its
  * holding hands, picked at random (what a bold runner may run up to).
  * @param {Object} inst - Climber instance

@@ -97,11 +97,13 @@ const masks = new Map()
  * @param {number} cfg.host - The index of the host it sits on
  * @param {Object} cfg.parts - The animals' parts (EcoAtlas.bake)
  * @param {boolean} [cfg.grown=true] - False for a newcomer: it grows in
+ * @param {number} [cfg.at] - The host's point it sits at (where it was kept; else one at random)
  * @returns {Object} Aphid
  */
 export function create(cfg) {
   const host = cfg.hosts[cfg.host]
-  const at = Math.floor(Math.random() * host.count)
+  const kept = Number.isInteger(cfg.at) && cfg.at >= 0 && cfg.at < host.count
+  const at = kept ? cfg.at : Math.floor(Math.random() * host.count)
   const names = NAMES[cfg.kind]
   const inst = {
     kind: cfg.kind,

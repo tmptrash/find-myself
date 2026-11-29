@@ -443,11 +443,12 @@ export function onDraw(inst, view, draw) {
 }
 //
 // The hero it holds as in its funnel before the funnel's tilt (drawn under
-// the funnel's own turn): his centre and his lean (degrees).
+// the funnel's own turn): his centre, his lean (degrees) and where its rim
+// bites him (`bite`: px from his centre along him, up negative).
 //
 function heldInCup(inst) {
   const rim = rimY(inst)
-  return { x: inst.x + inst.follow, y: rim + inst.heldDepth, angle: Math.atan2(inst.follow, inst.bodyTop - rim) * DEG }
+  return { x: inst.x + inst.follow, y: rim + inst.heldDepth, angle: Math.atan2(inst.follow, inst.bodyTop - rim) * DEG, bite: -inst.heldDepth }
 }
 //
 // Where the funnel turns (tilting to spit): the middle of its foot on the

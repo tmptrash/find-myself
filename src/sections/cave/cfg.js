@@ -156,6 +156,7 @@ export const CAVE_CFG = {
     tint: '#d9d2c4',
     mouth: '#2a1512',
     hairShade: '#1f100c',
+    socket: '#1c0d09',        // The hollow on the head a near leg's root sits in
     hunt: '#ff2a3c',
     huntCore: '#ff9aa2',
     //
@@ -500,7 +501,7 @@ export const CAVE_CFG = {
     diet: {
       worm: { organic: 5, litter: 0.6 },
       louse: { aphid: 0.5, litter: 0.25 },
-      newt: { aphid: 0.25, worm: 0.5, louse: 0.6 }
+      newt: { aphid: 0.25, worm: 0.5, louse: 0.6, runner: 0.45 }
     },
     //
     // How fast food grows back (per second, of a full store): a host

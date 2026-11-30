@@ -327,11 +327,16 @@ const MOUTH_REST = 0.45
 const STALK_MOUTH = 0.3
 const BITE_RATE = 18
 const CROUCH_RATE = 2
+//
+// Its hair is left off for now (HAIR_SHOWN: its locks neither swing nor
+// are drawn), so the legs' roots on the head show.
+//
+const HAIR_SHOWN = false
 const MOUTH_RATE = 5
 const MOUTH_WIDE = 1
 const MOUTH_WIDE_HOLD = 0.6
 //
-// Touch. Up to MAX_BEINGS living things are told to it (how fast each
+// Touch. Every living thing about is told to it (how fast each
 // moves is followed from frame to frame, eased at SPEED_EASE per s); its
 // part nearest a thing is looked for at every NEAR_EVERY-th point of its
 // limbs.
@@ -390,7 +395,6 @@ const MOUTH_WIDE_HOLD = 0.6
 // shut. A runner kicks until its first bite, then goes still over
 // KICK_FADE s.
 //
-const MAX_BEINGS = 48
 const SPEED_EASE = 12
 const NEAR_EVERY = 2
 const HAND_SPAN = 0.8
@@ -469,11 +473,11 @@ export function create(cfg) {
     beings: null,
     mood: MOOD.EXPLORE,
     ctx: null,
-    beingX: new Float32Array(MAX_BEINGS),
-    beingY: new Float32Array(MAX_BEINGS),
-    beingVx: new Float32Array(MAX_BEINGS),
-    beingVy: new Float32Array(MAX_BEINGS),
-    beingSeen: new Uint8Array(MAX_BEINGS),
+    beingX: [],
+    beingY: [],
+    beingVx: [],
+    beingVy: [],
+    beingSeen: [],
     target: { x: 0, y: 0, at: -Infinity, touched: false, being: -1 },
     meal: { arm: null, prey: null, t: 0, caught: 0, bites: 0, phase: PHASE.GAPE, left: 0, chews: 0, biting: false, done: false, kick: 0, way: 0, turned: false, hunted: false },
     heldDraw: null,
@@ -535,7 +539,9 @@ export function create(cfg) {
     aim: { x: 0, y: 0, ax: 0, ay: 1 },
     pose: { x: 0, y: 0, tilt: 0, face: -1, want: -1, jaw: 0 },
     visible: false,
-    strip: { arm: null, q: null, band: null },
+    strip: { arm: null, q: null, band: null, lit: 1 },
+    socket: getRGB(k, C.socket),
+    socketAt: k.vec2(0, 0),
     v: k.vec2(0, 0),
     color: getRGB(k, C.tint),
     hunt: 0,
@@ -609,7 +615,8 @@ export function bitesOf(prey) {
 
 /**
  * Draws the climber: the limbs of its far side and its tail, its head
- * over their roots, the limbs of its near side over the head (which legs
+ * over their roots, the hollows on the head the near limbs' roots sit in,
+ * the limbs of its near side over the head (which legs
  * are near changes as it turns its head round; face on, none is), its
  * hair — the far flank's locks under the head, the near one's over the
  * near limbs' roots —, the stripe glowing down each leg while it hunts
@@ -629,11 +636,12 @@ export function onDraw(inst, drawHeld) {
   inst.heldDraw = drawHeld
   for (let i = 0; i < inst.arms.length; i++) layOver(inst, inst.arms[i])
   drawLimbs(inst, false)
-  Look.drawHair(inst, false)
+  HAIR_SHOWN && Look.drawHair(inst, false)
   Look.drawHead(inst, meal.arm && meal.prey.mouthful ? drawMeal : null)
   meal.arm?.over && drawMealHand(inst)
+  Look.drawSockets(inst)
   drawLimbs(inst, true)
-  Look.drawHair(inst, true)
+  HAIR_SHOWN && Look.drawHair(inst, true)
   meal.arm && !meal.arm.over && drawMealHand(inst)
 }
 
@@ -819,7 +827,9 @@ function createArm(i, rng) {
     pts: [],
     uv: [],
     pool: [],
-    uvPool: []
+    uvPool: [],
+    colors: [],
+    colorPool: []
   }
 }
 function newHold() {
@@ -2413,7 +2423,7 @@ function lerp(a, b, t) {
 function trackBeings(inst, dt) {
   const beings = inst.beings
   if (!beings || dt <= 0) return
-  const count = Math.min(beings.length, MAX_BEINGS)
+  const count = beings.length
   const e = Math.min(1, SPEED_EASE * dt)
   for (let j = 0; j < count; j++) {
     const b = beings[j]
@@ -2436,7 +2446,7 @@ function trackBeings(inst, dt) {
 function senseTouch(inst) {
   const beings = inst.beings
   if (!beings || inst.meal.arm || inst.time < inst.fedUntil) return
-  const count = Math.min(beings.length, MAX_BEINGS)
+  const count = beings.length
   for (let j = 0; j < count; j++) {
     const b = beings[j]
     if (!b.live || !b.prey) continue
@@ -2491,7 +2501,7 @@ function headOn(inst, b) {
 function senseTremor(inst) {
   const beings = inst.beings
   if (!beings || inst.meal.arm || inst.time < inst.fedUntil) return
-  const count = Math.min(beings.length, MAX_BEINGS)
+  const count = beings.length
   const kept = inst.mood === MOOD.STALK ? inst.target.being : -1
   let felt = -1
   let best = SENSE.tremor.reach

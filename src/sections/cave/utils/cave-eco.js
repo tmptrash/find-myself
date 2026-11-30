@@ -26,7 +26,7 @@ import * as Sense from './cave-eco-sense.js'
 // the plants they sit on; worms the organic matter of their net's damp
 // soil and the litter by their mouths; woodlice aphids within their
 // reach and litter; runners litter; the newts aphids, a worm lying out,
-// a woodlouse on its back; the climber newts, woodlice,
+// a woodlouse on its back, a runner it catches on its floor; the climber newts, woodlice,
 // runners and the hero (cave-haggy.js: it is told of them as bodies, and
 // eats what its hands close on).
 // Food is a few numbers, tended every TEND s: a host plant's food and a
@@ -50,12 +50,12 @@ import * as Sense from './cave-eco-sense.js'
 // green, a worm crawls in from deeper soil, a woodlouse or a newt wakes
 // in a burrow's chamber and comes out of it. A count set by hand (the
 // layers panel, setCount) is what that kind then tends to, low and most
-// alike; there are never more than SLOTS_MOST woodlice and newts in all
-// (each needs its slot in what the climber is told of).
+// alike; each woodlouse and newt has its slot in what the climber is
+// told of (a new one made as more are needed).
 //
 export const KIND = 'eco'
+export const RUNNER_SHOWN = 'runner'
 export const KINDS = { APHID: 'aphid', GLOW_APHID: 'glowAphid', WORM: 'worm', LOUSE: 'louse', NEWT: 'newt', BLIND_NEWT: 'blindNewt' }
-const SLOTS_MOST = 40
 const E = CAVE_CFG.eco
 const THINK = { aphid: [1.4, 3.5], worm: [0.5, 2], louse: [0.25, 1], newt: [0.15, 0.4] }
 const THINK_SPREAD = 0.3
@@ -122,7 +122,7 @@ const TOUCH = 34
 const NOSE_TOUCH = 8
 const FEEL = 0.08
 const FEEL_BEAST = 0.2
-const WANT = { louse: 3, worm: 2, aphid: 1, hero: 6 }
+const WANT = { louse: 3, worm: 2, aphid: 1, runner: 2.5, hero: 6 }
 const WANT_FAR = 240
 const HERO_NEAR = 170
 const HERO_STILL = 15
@@ -140,7 +140,23 @@ const RIVAL_FEEL = 90
 const FIGHT_REACH = 14
 const FIGHT_BLOOD = 7
 const BLOCK_PAD = 12
-const PREY = { APHID: 'aphid', WORM: 'worm', LOUSE: 'louse', SPOT: 'spot', HERO: 'hero' }
+const PREY = { APHID: 'aphid', WORM: 'worm', LOUSE: 'louse', RUNNER: 'runner', SPOT: 'spot', HERO: 'hero' }
+//
+// A runner a newt may catch: about on a top of the newt's own floor (the
+// way down under its feet within RUNNER_ON_TOP of straight down, the
+// floor within RUNNER_FLOOR px of its middle), not in a leap; the newt's
+// nose within RUNNER_BITE px of its middle is on it — checked every frame
+// while the newt chases it (it is quick). Held in the newt's jaws it is
+// drawn by its front (RUNNER_HELD of its size), its head in the mouth,
+// bitten shorter with every chew, kicking the less the more is eaten; the
+// bite and every chew crunch (onCrunch: CHEW_CRUNCH as hard as the bite).
+//
+const RUNNER_ON_TOP = 0.7
+const RUNNER_FLOOR = 30
+const RUNNER_BITE = 12
+const RUNNER_HELD = 0.9
+const CHEW_CRUNCH = 0.5
+const DEG = 180 / Math.PI
 //
 // What a newt holds in its mouth to chew once it has bitten its prey: the
 // prey's picture (a part, drawn `scale` big) and the bits it tears off
@@ -152,7 +168,8 @@ const MOUTHFUL = {
   [PREY.APHID]: { body: 'aphidBody', bit: 'aphidShin0', scale: 1, bitScale: 1 },
   [GLOW_APHID]: { body: 'glowAphidBody', bit: 'glowAphidShin0', scale: 1, bitScale: 1 },
   [PREY.WORM]: { body: 'wormBody', bit: 'wormBody', scale: 0.3, bitScale: 0.1 },
-  [PREY.LOUSE]: { body: 'louseShell', bit: 'louseThigh0', scale: 0.55, bitScale: 1 }
+  [PREY.LOUSE]: { body: 'louseShell', bit: 'louseThigh0', scale: 0.55, bitScale: 1 },
+  [PREY.RUNNER]: { body: null, bit: 'louseThigh0', scale: 1, bitScale: 1 }
 }
 //
 // The hero in it: a landing after HARD_AIR s in the air is a hard one —
@@ -231,6 +248,7 @@ const HALF = 0.5
  * @param {Array<Object>} cfg.runners - The cave's runners (they feed on its litter)
  * @param {(x: number, y: number) => void} [cfg.onFight] - A newt has bitten another one there
  * @param {(x: number, y: number) => void} [cfg.onBiteHero] - A newt has bitten the hero there (he dies)
+ * @param {(x: number, y: number, strength: number) => void} [cfg.onCrunch] - A newt's jaws crunch a runner there (1: the bite; less: a chew)
  * @param {(x: number, y: number, speed: number) => void} [cfg.onThud] - A woodlouse in sight (and shown) falling has hit the ground there at `speed` px/s
  * @param {(x: number, y: number, speed: number) => void} [cfg.onStep] - A foot of a newt in sight (and shown) has come down there, the newt going at `speed` px/s (no oftener than STEP_GAP s a newt)
  * @param {Object|null} [cfg.kept] - Its animals' places as keep gave them: they start there (else as the world first fills)
@@ -268,7 +286,7 @@ export function create(cfg) {
     tendIn: TEND,
     arrive: { aphid: 0, glowAphid: 0, worm: 0, louse: 0, newt: 0, blindNewt: 0 },
     pops: { ...E.population },
-    shown: { aphid: true, glowAphid: true, worm: true, louse: true, newt: true, blindNewt: true, ray: E.showGround },
+    shown: { aphid: true, glowAphid: true, worm: true, louse: true, newt: true, blindNewt: true, runner: true, ray: E.showGround },
     beings: [],
     lines: [],
     stripe: { glow: getRGB(cfg.k, E.colors.newtStripe), core: getRGB(cfg.k, E.colors.newtStripeCore) },
@@ -278,7 +296,8 @@ export function create(cfg) {
     onStep: cfg.onStep ?? null,
     onBiteHero: cfg.onBiteHero ?? null,
     onThud: cfg.onThud ?? null,
-    stats: { eaten: { aphid: 0, worm: 0, louse: 0, byBeast: 0 }, arrived: 0, flips: 0, curls: 0, fights: 0, updateMs: 0, drawMs: 0 }
+    onCrunch: cfg.onCrunch ?? null,
+    stats: { eaten: { aphid: 0, worm: 0, louse: 0, runner: 0, byBeast: 0 }, arrived: 0, flips: 0, curls: 0, fights: 0, updateMs: 0, drawMs: 0 }
   }
   layLitter(inst)
   addSlots(inst)
@@ -351,6 +370,7 @@ export function onDraw(inst, view) {
   for (let i = 0; i < inst.aphids.length; i++) shown[aphidKind(inst.aphids[i])] && Aphid.onDraw(inst.aphids[i], k, inst.parts, view, inst.time)
   for (let i = 0; i < inst.newts.length; i++) shown[newtKind(inst.newts[i])] && Newt.onDraw(inst.newts[i], k, inst.parts, view)
   for (let i = 0; i < inst.newts.length; i++) shown[newtKind(inst.newts[i])] && Newt.drawStripe(inst.newts[i], k, inst.parts, inst.stripe, view)
+  drawHeldRunners(inst)
   shown.ray && Rays.onDraw(inst.ground, view)
   inst.stats.drawMs += (performance.now() - started - inst.stats.drawMs) * PERF_EASE
 }
@@ -544,8 +564,7 @@ export function count(inst, kind) {
 /**
  * Sets how many of a kind there are: newcomers made or the last of them
  * taken away at once, and that count is what the kind tends to from now
- * on (a woodlouse or a newt only as far as there is a slot for it, see
- * SLOTS_MOST; an aphid only as far as the green can take one).
+ * on (an aphid only as far as the green can take one).
  * @param {Object} inst - The world
  * @param {string} kind - KINDS
  * @param {number} n - How many
@@ -679,7 +698,7 @@ function settleKept(inst, kept) {
 // made if none is free and the list may grow (-1: none).
 //
 function slotFor(inst, louse) {
-  freeSlot(inst, louse) < 0 && inst.beings.length < SLOTS_MOST && addSlot(inst, louse)
+  freeSlot(inst, louse) < 0 && addSlot(inst, louse)
   return freeSlot(inst, louse)
 }
 //
@@ -807,16 +826,18 @@ function placeLouse(inst, slot, at) {
 //
 // A newt by a free hole of its kind (a newcomer comes up that hole) — one
 // out of sight where there is one, so none is seen coming out of nothing;
-// false when its slot is taken.
+// with every hole taken, out on the floor by any of them; false when its
+// slot is taken.
 //
 function addNewt(inst, blind, newcomer) {
   const slot = freeSlot(inst, false)
-  const free = inst.holes.filter(hole => hole.kind === Burrow.HOLE_KIND.NEWT && !hole.lodger)
+  const all = inst.holes.filter(hole => hole.kind === Burrow.HOLE_KIND.NEWT)
+  const free = all.filter(hole => !hole.lodger)
   const unseen = free.filter(hole => !isSeen(inst, hole.x, hole.y))
-  const holes = unseen.length ? unseen : free
+  const holes = unseen.length ? unseen : free.length ? free : all
   if (slot < 0 || !holes.length) return false
   const hole = holes[Math.floor(Math.random() * holes.length)]
-  return placeNewt(inst, slot, { blind, floor: hole.floor, x: hole.x, den: newcomer ? inst.holes.indexOf(hole) : -1 })
+  return placeNewt(inst, slot, { blind, floor: hole.floor, x: hole.x, den: newcomer && !hole.lodger ? inst.holes.indexOf(hole) : -1 })
 }
 //
 // A newt in a slot of the climber's list: on its floor at `at.x` (its way
@@ -1066,12 +1087,15 @@ function runNewt(inst, newt, dt) {
   if (since > 0) {
     Newt.think(newt, since, senseNewt(inst, newt), inst)
     newt.heroPrey = inst.told.prey === inst.hero
+    newt.chase = inst.told.preyKind === PREY.RUNNER && inst.told.prey && !newt.bite ? inst.told.prey : null
     newt.bite && settleBite(inst, newt)
     Newt.lair(newt) >= 0 && eatInLair(inst, newt)
   }
   const move = stride(newt, dt, seen, since > 0)
   move > 0 && Newt.onUpdate(newt, move, inst, seen)
   newt.heroPrey && Newt.isHunting(newt) && huntsHero(inst, newt) && noseOnHero(inst, newt) && biteHero(inst, newt)
+  newt.chase && chaseRunner(inst, newt)
+  Newt.chewed(newt) && Newt.holding(newt) && inst.onCrunch?.(newt.x, newt.y, CHEW_CRUNCH)
   seen && inst.shown[newtKind(newt)] && Newt.stepped(newt) && heardStep(inst, newt)
 }
 //
@@ -1300,6 +1324,10 @@ function lookFor(inst, newt, told, ex, ey) {
     const aphid = inst.aphids[i]
     aphid.live && aphid.floor === newt.floor && Math.abs(aphid.x - newt.x) < SIGHT && isInReach(inst, aphid) && spot(told, newt, aphid, PREY.APHID, aphid.x, aphid.y, ex, ey, true)
   }
+  for (let i = 0; i < inst.runners.length; i++) {
+    const runner = inst.runners[i]
+    inst.shown.runner && isCatchable(runner, newt.floor) && spot(told, newt, runner, PREY.RUNNER, runner.pos.x, runner.pos.y, ex, ey, true)
+  }
 }
 function feelFor(inst, newt, told) {
   if (heroOnIt(inst, newt, told) && told.danger) return
@@ -1314,6 +1342,10 @@ function feelFor(inst, newt, told) {
   for (let i = 0; i < inst.aphids.length; i++) {
     const aphid = inst.aphids[i]
     aphid.live && aphid.floor === newt.floor && isInReach(inst, aphid) && spot(told, newt, aphid, PREY.APHID, aphid.x, aphid.y, 0, 0, false)
+  }
+  for (let i = 0; i < inst.runners.length; i++) {
+    const runner = inst.runners[i]
+    inst.shown.runner && isCatchable(runner, newt.floor) && spot(told, newt, runner, PREY.RUNNER, runner.pos.x, runner.pos.y, 0, 0, false)
   }
   const shaken = told.contact ? false : feltDanger(inst, newt, told)
   if (!shaken || told.danger || told.prey) return
@@ -1355,7 +1387,7 @@ function spot(told, newt, prey, kind, x, y, ex, ey, bySight) {
   told.preyKind = kind
   told.preyX = x
   told.preyY = y
-  told.touch = Math.hypot(x - nose.x, y - nose.y) <= NOSE_TOUCH
+  told.touch = Math.hypot(x - nose.x, y - nose.y) <= (kind === PREY.RUNNER ? RUNNER_BITE : NOSE_TOUCH)
 }
 //
 // A newt has bitten: what its mouth was on is taken — if it still can be
@@ -1369,6 +1401,7 @@ function settleBite(inst, newt) {
   newt.bite = null
   if (kind === PREY.SPOT) return
   if (kind === PREY.HERO) return biteHero(inst, newt)
+  if (kind === PREY.RUNNER) return biteRunner(inst, newt, prey)
   if (!prey.live || (kind === PREY.WORM && !Worm.isBare(prey)) || (kind === PREY.LOUSE && !Woodlouse.isHelpless(prey))) return
   const mouthful = MOUTHFUL[kind === PREY.APHID && prey.kind === Aphid.KIND.GLOW ? GLOW_APHID : kind]
   Newt.takeMouthful(newt, mouthful.body, mouthful.bit, mouthful.scale, mouthful.bitScale)
@@ -1377,6 +1410,46 @@ function settleBite(inst, newt) {
   else prey.live = false
   inst.stats.eaten[kind]++
   Newt.feed(newt, diet[kind])
+}
+//
+// A newt has caught a runner: it is gone from its run (to turn up again
+// later, where it lives) and held in the newt's jaws to be chewed — a
+// crunch as the jaws close on it.
+//
+function biteRunner(inst, newt, runner) {
+  newt.chase = null
+  if (!Runner.isAbout(runner)) return
+  const mouthful = MOUTHFUL[PREY.RUNNER]
+  Runner.snatch(runner, Runner.backSpot(runner), null)
+  Newt.takeMouthful(newt, mouthful.body, mouthful.bit, mouthful.scale, mouthful.bitScale, runner)
+  inst.stats.eaten.runner++
+  Newt.feed(newt, E.diet.newt.runner)
+  inst.onCrunch?.(newt.x, newt.y, 1)
+}
+//
+// Whether a runner is one a newt may catch: about on a top of its floor.
+//
+function isCatchable(runner, floor) {
+  return Runner.isAbout(runner) && !runner.jump && runner.d.y > RUNNER_ON_TOP && Habitat.near(runner.pos.x, runner.pos.y, RUNNER_FLOOR) === floor
+}
+//
+// A newt chasing a runner, every frame: its nose on it, it bites.
+//
+function chaseRunner(inst, newt) {
+  const runner = newt.chase
+  if (!Newt.isHunting(newt) || !isCatchable(runner, newt.floor)) return
+  const nose = Newt.noseOf(newt)
+  Math.hypot(runner.pos.x - nose.x, runner.pos.y - nose.y) <= RUNNER_BITE && biteRunner(inst, newt, runner)
+}
+//
+// The runners held in newts' jaws, each by its front in the mouth, bitten
+// as far as the newt has chewed.
+//
+function drawHeldRunners(inst) {
+  for (let i = 0; i < inst.newts.length; i++) {
+    const hold = inst.shown[newtKind(inst.newts[i])] ? Newt.holding(inst.newts[i]) : null
+    hold && Runner.drawHeld(hold.held, hold, hold.angle * DEG, RUNNER_HELD, hold.left, Runner.bitesOf(hold.chewed), -Runner.frontOf(Runner.bitesOf(hold.chewed)))
+  }
 }
 //
 // Two balls that have rolled into each other part, and pass their speed

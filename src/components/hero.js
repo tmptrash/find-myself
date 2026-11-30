@@ -96,6 +96,7 @@ const JUMP_FRAME_COUNT = HeroPicture.JUMP_FRAME_COUNT
 export const HERO_JUMP_FRAME_COUNT = JUMP_FRAME_COUNT
 
 const LAND_SNAP_FRAMES = 2
+const NO_SHIFT = { x: 0, y: 0 }
 const LAND_UNFOLD_SEC = 0.22
 const LAND_UNFOLD_MIN_RISE = 6
 const UNFOLD_FRAMES = [
@@ -1371,26 +1372,26 @@ function syncJumpCollision(inst) {
   // Lift the whole box with the body; shorter height also raises the feet
   //
   const offsetY = inst.collisionBaseOffsetY - liftKey
-  const prevBox = grounded ? ch.worldArea().bbox() : null
+  const prevEdge = grounded ? feetEdgeDy(inst) : null
   area.shape = new inst.k.Rect(
     inst.k.vec2(inst.collisionBaseOffsetX, offsetY),
     inst.collisionBaseWidth,
     height
   )
-  prevBox && keepFeetEdge(inst, prevBox, prevTuck)
+  prevEdge === null || keepFeetEdge(inst, feetEdgeDy(inst) - prevEdge, prevTuck)
 }
 //
 // A grounded hitbox grown back to full height is moved up by as much as
-// its feet edge went down (measured on the box itself: its height changes
-// about its centre), so the feet stay on the ground; a big enough lift
-// starts the tucked landing's unfold.
+// its feet edge went down (`sink`: worked out on the box's own shape, as
+// feetEdgeDy has it — the world box may not have caught up with the new
+// shape yet, and measured on it the hero was lifted a few px too high and
+// dropped back the next frame), so the feet stay on the ground; a big
+// enough lift starts the tucked landing's unfold.
 //
-function keepFeetEdge(inst, prevBox, prevTuck) {
+function keepFeetEdge(inst, sink, prevTuck) {
   const ch = inst.character
-  const box = ch.worldArea().bbox()
-  const sink = (box.pos.y + box.height) - (prevBox.pos.y + prevBox.height)
   if (sink <= 0) return
-  ch.moveBy(0, -sink)
+  shift(inst, 0, -sink)
   if (sink < LAND_UNFOLD_MIN_RISE) return
   const share = prevTuck / JUMP_COLLISION_MAX_TUCK
   if (share <= inst.landUnfold) return
@@ -1736,6 +1737,38 @@ export function feetEdgeDy(inst) {
   const shape = ch?.area?.shape
   if (!shape) return 0
   return (shape.pos.y + shape.height * COLLISION_MID) * (ch.scale?.y ?? 1)
+}
+
+/**
+ * Moves the hero by (dx, dy) now — his world box with him at once.
+ * Kaplay works out where a body is from its transform, set once a frame
+ * before the updates: moved by a plain moveBy in an update, the collisions
+ * of that same frame still had him where he was (with his hitbox already
+ * grown back on landing, they pushed him out of the step a second time,
+ * and he bobbed up and down on landing).
+ * @param {Object} inst - Hero instance
+ * @param {number} dx - Px right
+ * @param {number} dy - Px down
+ */
+export function shift(inst, dx, dy) {
+  const ch = inst?.character
+  if (!ch) return
+  ch.moveBy(dx, dy)
+  const t = ch.transform
+  if (!t) return
+  t.e += dx
+  t.f += dy
+  t.translateSelfV(NO_SHIFT)
+}
+
+/**
+ * Whether the hero's hitbox is tucked up in a jump now (shorter than he
+ * stands).
+ * @param {Object} inst - Hero instance
+ * @returns {boolean}
+ */
+export function isTucked(inst) {
+  return inst.jumpCollisionTuck > 0 || inst.jumpCollisionLift > 0
 }
 
 /**

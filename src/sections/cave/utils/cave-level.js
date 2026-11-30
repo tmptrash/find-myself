@@ -163,6 +163,12 @@ const NEWT_STEP_FAST = 280
 //
 const LOUSE_THUD_SOFT = 0.35
 const LOUSE_THUD_FAST = 420
+//
+// A runner's footfall: the same rustle, far quieter.
+//
+const RUNNER_STEP_SOFT = 0.25
+const RUNNER_STEP_GAP = 0.07
+const NEWT_CRUNCH = 0.6
 const DEG = 180 / Math.PI
 //
 // A fish's splash sounds full within the hero's reach and fades out over
@@ -222,14 +228,20 @@ const GIANT_DEBUG_KEY = 'g'
 // that followed his X added its own move to his run). Passable from
 // below and untagged, so his legs' rays pass it and land on the platforms'
 // own contour. A falling hero is caught where the bottom of his hitbox
-// crossed the line since the last frame (CATCH_TOL either way); one
-// already past it is set back to CATCH_EMBED px into the step, his fall
-// speed kept, and Kaplay lands him on it.
+// crossed the line since the last frame (CATCH_TOL either way) — or will
+// cross it within his next move (his fall speed over CATCH_AHEAD of the
+// longer of a frame and a physics step): the step is laid there before
+// his body moves on to it, so he lands right on it; one already past it
+// is set back to CATCH_EMBED px into the step, his fall speed kept, and
+// Kaplay lands him on it.
 //
 const BODY_ABOVE_WORLD = 400
 const STEP_H = 40
 const CATCH_TOL = 6
 const CATCH_EMBED = 2
+const CATCH_AHEAD = 1.5
+const NO_SHIFT = { x: 0, y: 0 }
+const PHYSICS_STEP = 1 / 50
 const RIDE_SLACK = 16
 const RIDE_EPS = 1
 const PARK_Y = -10000
@@ -494,7 +506,7 @@ function build(k, opts) {
     heroLastX: null,
     fps: null
   }
-  inst.eco = Eco.create({ k, runners: inst.runners, onFight: (x, y) => onNewtFight(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: () => onNewtBiteHero(inst), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), kept: kept?.eco })
+  inst.eco = Eco.create({ k, runners: inst.runners, onFight: (x, y) => onNewtFight(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: () => onNewtBiteHero(inst), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength) => onNewtCrunch(inst, x, y, strength), kept: kept?.eco })
   Fireflies.setNest(inst.fireflies, Lantern.holes(inst.lantern))
   const lakeSpan = CaveLake.openSpan(lake)
   inst.lakeSky = { x1: lakeSpan.x1, x2: lakeSpan.x2, y1: Layout.LAKE_SURFACE_Y - LAKE_SKY_TOP, y2: Layout.LAKE_SURFACE_Y - LAKE_SKY_LOW }
@@ -930,7 +942,7 @@ function spawnHero(inst, pose) {
     idleVocalization: null
   })
   hero.onPlayStepSound = h => playHeroStep(inst, h, false)
-  hero.character.onUpdate(() => keepOffWalls(inst, hero.character))
+  hero.character.onUpdate(() => afterHeroMove(inst, hero.character))
   //
   // The hero's own landing hooks stay silent: the level plays landings
   // itself (trackLanding), the surface's sound only, no jump tone on top.
@@ -994,17 +1006,23 @@ function createBodies(inst) {
 // it for a moment); off its line's end he is caught like any faller. A
 // hero standing on it but above it (his hitbox, tucked in the jump, grew
 // back to full height on landing and lifted him) is set back down on it,
-// so he never leaves it for a frame and flickers into the fall pose — not
-// for a gap of RIDE_EPS px or less: Kaplay rests a body a fraction of a
-// px over what it stands on, and pressing him down that much each time
-// made him shiver up and down.
+// so he never leaves it for a frame and flickers into the fall pose; one
+// standing sunk into it (landed fast, Kaplay has him on it before it has
+// pushed him out) is set up onto it at once — not for a gap of RIDE_EPS
+// px or less either way: Kaplay rests a body a fraction of a px over
+// what it stands on, and pressing him down that much each time made him
+// shiver up and down.
 // While Kaplay still has the step as his platform it is never moved to
-// another one or parked (it would carry him along).
+// another one or parked (it would carry him along). His feet edge is
+// worked out from where he is and his hitbox's own shape (Hero.feetEdgeDy),
+// never read off Kaplay's world box: moved this frame (his hitbox grown
+// back on landing, his feet kept on the ground), that box still stood
+// where he was, and he was set down too far and lifted again — he bobbed
+// up and down on landing.
 //
 function rideGround(inst, char) {
   const step = inst.step
-  const box = char.worldArea().bbox()
-  const bottom = box.pos.y + box.height
+  const bottom = char.pos.y + Hero.feetEdgeDy(inst.heroInst)
   const prevBottom = inst.prevBottom ?? bottom
   inst.prevBottom = bottom
   const rising = (char.vel?.y ?? 0) < 0
@@ -1023,28 +1041,45 @@ function rideGround(inst, char) {
     //
     if (inst.stepPlatform.moving && !span && Layout.isInLake(char.pos.x, char.pos.y)) return
     if (inst.stepPlatform.moving && !span) {
-      step.pos = inst.k.vec2(0, PARK_Y)
+      placeStep(step, 0, PARK_Y)
       inst.stepPlatform = null
       inst.rodeStep = false
       return
     }
     const gap = step.pos.y - bottom
-    gap > RIDE_EPS && gap <= RIDE_SLACK && (char.pos.y += gap)
+    Math.abs(gap) > RIDE_EPS && Math.abs(gap) <= RIDE_SLACK && Hero.shift(inst.heroInst, 0, gap)
     span && (step.width = span.x2 - span.x1)
-    lineY === null || (step.pos = span ? inst.k.vec2(span.x1, lineY) : inst.k.vec2(step.pos.x, restTop(inst, lineY)))
+    lineY === null || (span ? placeStep(step, span.x1, lineY) : placeStep(step, step.pos.x, restTop(inst, lineY)))
     return
   }
   if (char.curPlatform?.() === step) return
-  const hit = rising ? null : Ground.walkUnder(char.pos.x, Math.min(prevBottom, bottom) - CATCH_TOL, bottom + CATCH_TOL)
+  const ahead = Math.max(CATCH_TOL, (char.vel?.y ?? 0) * Math.max(inst.k.dt(), PHYSICS_STEP) * CATCH_AHEAD)
+  const hit = rising ? null : Ground.walkUnder(char.pos.x, Math.min(prevBottom, bottom) - CATCH_TOL, bottom + ahead)
   if (!hit) {
-    step.pos = inst.k.vec2(0, PARK_Y)
+    placeStep(step, 0, PARK_Y)
     return
   }
   step.width = hit.x2 - hit.x1
-  step.pos = inst.k.vec2(hit.x1, hit.platform.moving ? hit.y : restTop(inst, hit.y))
+  placeStep(step, hit.x1, hit.platform.moving ? hit.y : restTop(inst, hit.y))
   inst.stepPlatform = hit.platform
   inst.platformByBody.set(step, hit.platform)
-  bottom > hit.y + CATCH_EMBED && (char.pos.y -= bottom - hit.y - CATCH_EMBED)
+  bottom > hit.y + CATCH_EMBED && Hero.shift(inst.heroInst, 0, hit.y + CATCH_EMBED - bottom)
+}
+//
+// The step put at (x, y) now — its world box with it at once (as
+// Hero.shift moves the hero): moved by its pos alone in an update, the
+// collisions of that same frame still had it where it was (parked), and a
+// hero coming down on it sank into it for a frame before he was put on it.
+//
+function placeStep(step, x, y) {
+  if (step.pos.x === x && step.pos.y === y) return
+  const t = step.transform
+  if (t) {
+    t.e += x - step.pos.x
+    t.f += y - step.pos.y
+    t.translateSelfV(NO_SHIFT)
+  }
+  step.pos = step.pos.set(x, y)
 }
 //
 // The step's top under a still line at `y`: where the hero resting on it
@@ -1057,6 +1092,33 @@ function rideGround(inst, char) {
 function restTop(inst, y) {
   const feet = Hero.feetEdgeDy(inst.heroInst)
   return Math.round(y - feet) + feet
+}
+//
+// Run after the hero's own move each frame (his own update), before he is
+// drawn: out of the walls (keepOffWalls), and onto the step he stands on.
+// The level moves him only by Hero.shift (never by writing pos.x / pos.y,
+// nor by a plain moveBy): Kaplay counts a move only when pos is set whole,
+// and collides him where his transform says, set before the updates —
+// moved otherwise, he was collided where he had been and pushed again.
+//
+function afterHeroMove(inst, char) {
+  keepOffWalls(inst, char)
+  settleOnStep(inst, char)
+}
+//
+// A hero over the step of a still line (its line under him, not rising,
+// his hitbox at its full height: not tucked in a jump) whose own update
+// has just moved him off its top — his hitbox grown back on landing lifts
+// him by how much it had been tucked, though he had not yet come down
+// that far — is set right on it before he is drawn (a few px over it for
+// one frame, then dropped, he bobbed on landing); not for a gap of
+// RIDE_EPS px or less, nor past RIDE_SLACK.
+//
+function settleOnStep(inst, char) {
+  const p = inst.stepPlatform
+  if (!p || p.moving || inst.drown || inst.dead || !char.has('body') || (char.vel?.y ?? 0) < 0 || Hero.isTucked(inst.heroInst) || Ground.walkOn(p, char.pos.x) === null) return
+  const gap = inst.step.pos.y - (char.pos.y + Hero.feetEdgeDy(inst.heroInst))
+  Math.abs(gap) > RIDE_EPS && Math.abs(gap) <= RIDE_SLACK && Hero.shift(inst.heroInst, 0, gap)
 }
 //
 // Run after the hero's own move each frame (his own update, so he is
@@ -1079,7 +1141,7 @@ function keepOffWalls(inst, char) {
   const grounded = inst.rodeStep || char.isGrounded()
   grounded && inst.stepPlatform && mid - left < TOE_NEAR && (x = offFoot(inst.stepPlatform, x, half, -1))
   grounded && inst.stepPlatform && right - mid < TOE_NEAR && (x = offFoot(inst.stepPlatform, x, half, 1))
-  x !== mid && (char.pos.x = x)
+  x !== mid && Hero.shift(inst.heroInst, x - mid, 0)
 }
 //
 // X moved back from a wall (side -1: the left one, 1: the right one)
@@ -1210,7 +1272,19 @@ function updateRunners(inst) {
   food.prey.length = 0
   Fireflies.forEachLit(inst.fireflies, f => food.prey.push(f))
   inst.runners.forEach(runner => Runner.onUpdate(runner, hero, food, Haggy.nearestTo(inst.haggy, runner.pos, inst.beastAt)))
+  for (let i = 0; i < inst.runners.length; i++) Runner.stepped(inst.runners[i]) && runnerStep(inst, inst.runners[i])
   updateHaggy(inst, food)
+}
+//
+// A runner's foot has come down: the newts' rustle, RUNNER_STEP_SOFT as
+// loud (its feet are light) — no oftener than RUNNER_STEP_GAP s a runner,
+// and only while its layer is shown.
+//
+function runnerStep(inst, runner) {
+  const now = inst.k.time()
+  if (!shows(inst, Layers.LAYER.RUNNERS) || now - runner.heardAt < RUNNER_STEP_GAP) return
+  runner.heardAt = now
+  CaveSound.playRustle(inst.caveSound, CaveSound.nearOf(heroFocus(inst), runner.pos.x, runner.pos.y, NEWT_STEP_HEAR) * RUNNER_STEP_SOFT)
 }
 //
 // The climber: blind, it finds its prey by touching it or by the tremor
@@ -1265,6 +1339,14 @@ function onNewtBiteHero(inst) {
   killHero(inst)
 }
 //
+// A newt's jaws on a runner it caught: the climber's crunch, NEWT_CRUNCH
+// as loud (a small mouth), heard as far as a splash.
+//
+function onNewtCrunch(inst, x, y, strength) {
+  const near = CaveSound.nearOf(heroFocus(inst), x, y, SPLASH_HEAR) * NEWT_CRUNCH
+  CaveSound.playCrunch(inst.caveSound, near, strength, HaggyPrey.crunchTime(strength))
+}
+//
 // A falling woodlouse has hit the ground: the same quiet rustle, louder
 // the harder it hit.
 //
@@ -1291,13 +1373,14 @@ function onNewtFight(inst, x, y) {
 //
 // The climber's jaws at work on what it holds: on a runner a crunch — the
 // whole slow bite long, or a short one for a chew; on the hero the bite
-// into his flesh; on a woodlouse or a newt a wet squelch of flesh,
-// nothing that cracks (a chew SOFT_CHEW as loud).
+// into his flesh; on a woodlouse one of the swamp sounds, on a newt a
+// wet squelch of flesh, nothing that cracks (a chew SOFT_CHEW as loud).
 //
 function onHaggyJaws(inst, prey, strength, x) {
   if (!shows(inst, Layers.LAYER.HAGGY)) return
   const near = CaveSound.nearOf(heroFocus(inst), x, inst.haggy.body.y, SPLASH_HEAR) * HAGGY_BITE_LOUD
   if (prey.kind === PREY_HERO) return CaveSound.playBite(inst.caveSound, near)
+  if (prey.kind === Eco.KIND && prey.louse) return CaveSound.playSwamp(inst.caveSound, near * (strength < 1 ? SOFT_CHEW : 1))
   if (prey.kind === Eco.KIND) return CaveSound.playSquelch(inst.caveSound, near * (strength < 1 ? SOFT_CHEW : 1))
   CaveSound.playCrunch(inst.caveSound, near, strength, HaggyPrey.crunchTime(strength))
 }

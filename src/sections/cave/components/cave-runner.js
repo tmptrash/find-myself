@@ -494,7 +494,10 @@ export function create(cfg) {
     toward: null,
     goal: null,
     goalFor: 0,
-    below: false
+    below: false,
+    landed: 0,
+    landedSeen: 0,
+    heardAt: 0
   }
   placeBody(inst)
   inst.legs.forEach(leg => plantAt(inst, leg))
@@ -762,6 +765,37 @@ export function drawBitten(inst, at, angle, bite, size = 1) {
   inst.pieceHi = BITTEN_CUTS[n - 1]
   inst.pieceLo = BITTEN_CUTS[n]
   drawPiece(inst, at, angle, size, -(Math.max(PIECE_ENDS[0], inst.pieceLo) + Math.min(PIECE_ENDS[1], inst.pieceHi)) / 2)
+}
+
+/**
+ * How many bites are seen taken off a runner that has been bitten or
+ * chewed `chewed` times (never more than leave a piece of it).
+ * @param {number} chewed - Bites and chews so far
+ * @returns {number}
+ */
+export function bitesOf(chewed) {
+  return Math.min(BITTEN_CUTS.length - 2, chewed)
+}
+
+/**
+ * Where the front of what is left of a runner bitten `bitten` times lies,
+ * sheet px ahead of its body's middle (its head, uneaten).
+ * @param {number} bitten - Bites taken off its front
+ * @returns {number}
+ */
+export function frontOf(bitten) {
+  return bitten > 0 ? BITTEN_CUTS[bitten] : PIECE_ENDS[1]
+}
+
+/**
+ * Whether a foot of it has come down since this was last asked.
+ * @param {Object} inst - Runner instance
+ * @returns {boolean}
+ */
+export function stepped(inst) {
+  const was = inst.landedSeen
+  inst.landedSeen = inst.landed
+  return inst.landed > was
 }
 
 /**
@@ -1504,7 +1538,9 @@ function stepOn(inst, leg, dt) {
   const lift = Math.sin(step.t * Math.PI) * STEP_LIFT * inst.unit
   leg.foot.x = step.fromX + (to.x - step.fromX) * step.t - inst.d.x * lift
   leg.foot.y = step.fromY + (to.y - step.fromY) * step.t - inst.d.y * lift
-  step.t >= 1 && (leg.step = null)
+  if (step.t < 1) return
+  leg.step = null
+  inst.landed++
 }
 //
 // Back to front: the far feeler and the far legs (darker), the tail

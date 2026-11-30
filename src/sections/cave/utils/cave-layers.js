@@ -50,8 +50,6 @@ const FOLD_BOXES = ['layers ▾', 'layers ▸']
 const FOLD_KEY = { BOXES: 'boxes', ALL: 'all' }
 const ALL_ON = 'check all'
 const ALL_OFF = 'uncheck all'
-const COUNT_MOST = 120
-const RUNNERS_MOST = 40
 const SLIDER_STEP = 0.01
 const DIGITS = 2
 const HEX_RADIX = 16
@@ -144,7 +142,7 @@ const TYPES = [
 const TYPE = Object.fromEntries(TYPES.map((type, i) => [type.name, i]))
 const NONE = -1
 const NO_PICK = '—'
-const PANEL_STYLE = `position:fixed;left:4px;top:4px;z-index:99998;width:250px;max-height:calc(100vh - 8px);overflow-y:auto;padding:8px 10px;border-radius:6px;font:12px monospace;color:${C.text};background:${C.panel}${alphaHex(C.panelAlpha)};user-select:none;cursor:default`
+const PANEL_STYLE = `position:fixed;left:4px;top:4px;z-index:99998;width:210px;max-height:calc(100vh - 8px);overflow-y:auto;padding:8px 10px;border-radius:6px;font:12px monospace;color:${C.text};background:${C.panel}${alphaHex(C.panelAlpha)};user-select:none;cursor:default`
 const TITLE_STYLE = 'margin:6px 0 2px;font-weight:bold'
 const ROW_STYLE = 'display:flex;align-items:center;justify-content:space-between;gap:6px;margin:1px 0'
 const COUNT_STYLE = 'width:48px;font:12px monospace'
@@ -408,7 +406,6 @@ function countField(inst, key) {
   const field = document.createElement('input')
   field.type = 'number'
   field.min = '0'
-  field.max = String(key === LAYER.RUNNERS ? RUNNERS_MOST : COUNT_MOST)
   field.style.cssText = COUNT_STYLE
   field.value = String(countOf(inst, key))
   field.addEventListener('change', () => setCount(inst, key, field))
@@ -433,10 +430,11 @@ function show(inst, key, on) {
   ECO_KEYS.includes(key) && Eco.setShown(level.eco, key, on)
   key === LAYER.FRONT_PLANTS && (level.front.plants = on)
   key === LAYER.STALK_EYE && level.stalkEyes.forEach(eye => (eye.hidden = !on))
+  key === LAYER.RUNNERS && Eco.setShown(level.eco, Eco.RUNNER_SHOWN, on)
 }
 function setCount(inst, key, field) {
   const runners = key === LAYER.RUNNERS
-  const n = Math.max(0, Math.min(runners ? RUNNERS_MOST : COUNT_MOST, Math.round(Number(field.value) || 0)))
+  const n = Math.max(0, Math.round(Number(field.value) || 0))
   runners ? inst.onRunners(n) : Eco.setCount(inst.level.eco, key, n)
   field.value = String(countOf(inst, key))
   key === LAYER.LOUSE && inst.onLines()
@@ -462,7 +460,7 @@ function addHero(inst) {
   box.type = 'checkbox'
   box.addEventListener('change', () => inst.onPassage(box.checked))
   const name = document.createElement('span')
-  name.textContent = 'in the corridor under the lake'
+  name.textContent = 'under the lake'
   name.style.cssText = NAME_STYLE
   line.append(box, name)
   inst.body.append(title, line)

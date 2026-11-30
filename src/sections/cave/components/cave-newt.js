@@ -246,7 +246,10 @@ const EAT_LEAST = 1
 // tears BITS_PER_CHEW bits off it that fly (BITS_MOST at once at most: off
 // at up to BIT_SPEED px/s, falling at BIT_G px/s², lying on the ground
 // for BIT_LIFE s, fading out over its last BIT_FADE s). It eats at least
-// as long as that takes.
+// as long as that takes. A whole animal it caught (a runner) it holds in
+// its jaws, struggling less with every chew, and bites it shorter with
+// each (cave-eco.js draws it). Lying in a burrow it chews as well (no bits
+// fly there); anything else it starts doing drops the rest.
 //
 const MOUTH_AHEAD = 1
 const MOUTH_DOWN = 3
@@ -492,8 +495,11 @@ export function create(cfg) {
     phase: Math.random() * TAU,
     rise: 0,
     stillFor: 0,
-    mouthful: { body: '', bit: '', scale: 1, bitScale: 1, left: 0, chewIn: 0 },
+    mouthful: { body: '', bit: '', scale: 1, bitScale: 1, left: 0, chewIn: 0, held: null },
+    chews: 0,
+    chewsSeen: 0,
     mouth: { x: 0, y: 0, angle: 0 },
+    hold: { held: null, chewed: 0, left: 0, x: 0, y: 0, angle: 0 },
     aim: { on: false, x: 0, y: 0 },
     aimLift: 0,
     bits: Array.from({ length: BITS_MOST }, () => ({ life: 0, x: 0, y: 0, vx: 0, vy: 0, rot: 0, spin: 0, down: false, part: '', scale: 1 })),
@@ -787,12 +793,13 @@ export function noseOf(inst) {
 /**
  * Takes what it has bitten into its mouth, to chew it CHEWS times.
  * @param {Object} inst - Newt
- * @param {string} body - The animals' part it is drawn as
+ * @param {string|null} body - The animals' part it is drawn as (null: what it holds draws itself, see held)
  * @param {string} bit - The part a bit torn off it is drawn as
  * @param {number} scale - How big the mouthful is drawn
  * @param {number} bitScale - How big a bit of it is drawn
+ * @param {Object|null} [held=null] - A whole animal it holds in its jaws while it chews it (a runner: cave-eco.js draws it)
  */
-export function takeMouthful(inst, body, bit, scale, bitScale) {
+export function takeMouthful(inst, body, bit, scale, bitScale, held = null) {
   const m = inst.mouthful
   m.body = body
   m.bit = bit
@@ -800,6 +807,37 @@ export function takeMouthful(inst, body, bit, scale, bitScale) {
   m.bitScale = bitScale
   m.left = CHEWS
   m.chewIn = CHEW_TIME
+  m.held = held
+}
+
+/**
+ * The animal it holds in its jaws while it chews it (null: none), how
+ * many chews of it are done, and where its mouth is.
+ * @param {Object} inst - Newt
+ * @returns {{held: Object, chewed: number, left: number, x: number, y: number, angle: number}|null}
+ */
+export function holding(inst) {
+  const m = inst.mouthful
+  if (!m.held || m.left <= 0) return null
+  const mouth = mouthAt(inst)
+  inst.hold.held = m.held
+  inst.hold.chewed = CHEWS - m.left
+  inst.hold.left = m.left / CHEWS
+  inst.hold.x = mouth.x
+  inst.hold.y = mouth.y
+  inst.hold.angle = mouth.angle
+  return inst.hold
+}
+
+/**
+ * Whether it has chewed since this was last asked.
+ * @param {Object} inst - Newt
+ * @returns {boolean}
+ */
+export function chewed(inst) {
+  const was = inst.chewsSeen
+  inst.chewsSeen = inst.chews
+  return inst.chews > was
 }
 
 /**
@@ -892,15 +930,19 @@ function idleLook(inst) {
 function chew(inst, dt) {
   const m = inst.mouthful
   if (m.left <= 0) return
-  if (inst.state !== STATE.EAT || inst.den >= 0) {
+  const lying = inst.den >= 0 && inst.stage === DEN.REST
+  if (inst.state !== STATE.EAT && !lying) {
     m.left = 0
+    m.held = null
     return
   }
   m.chewIn -= dt
   if (m.chewIn > 0) return
   m.chewIn += CHEW_TIME
   m.left--
-  for (let n = 0; n < BITS_PER_CHEW; n++) tearBit(inst)
+  inst.chews++
+  m.left > 0 || (m.held = null)
+  for (let n = 0; n < BITS_PER_CHEW && !lying; n++) tearBit(inst)
 }
 function tearBit(inst) {
   const bit = inst.bits.find(b => b.life <= 0)
@@ -953,7 +995,7 @@ function mouthAt(inst) {
 }
 function drawMouthful(inst, k, parts, body) {
   const m = inst.mouthful
-  const part = parts[m.body]
+  const part = m.body ? parts[m.body] : null
   if (!part) return
   mouthAt(inst)
   body.jaw && betweenLips(inst, body)

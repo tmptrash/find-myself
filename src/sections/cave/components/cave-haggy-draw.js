@@ -120,6 +120,23 @@ const FINGERS = [
 const FINGER_SUBS = 4
 const ROOT_CAP = [1, 0.94, 0.8, 0.6, 0.35, 0.12]
 //
+// A limb grows out of the head as a limb of flesh does: thicker at its
+// root (ROOT_FLARE more of its width there, easing off over ROOT_FLARE_LEN
+// px), its skin darker toward the root (ROOT_DARK of its light gone right
+// at it, all back ROOT_SHADE px along it: the crease where it meets the
+// head), and a near limb's root sits in a soft hollow on the head (an
+// ellipse SOCKET_R × SOCKET_FLAT of the root's half width, its long side
+// along the limb, of C.socket at SOCKET_ALPHA).
+//
+const ROOT_FLARE = 0.35
+const ROOT_FLARE_LEN = 26
+const ROOT_DARK = 0.45
+const ROOT_SHADE = 22
+const SOCKET_R = 1.15
+const SOCKET_FLAT = 0.8
+const SOCKET_ALPHA = 0.38
+const SOCKET_STEPS = 18
+//
 // The buttons on the limbs' skin: world px per sheet px; each sits up to
 // BUTTON_SIDE of the limb's half width off its middle and is drawn out
 // with the limb — its length times the limb's own over BUTTON_REST of a
@@ -375,6 +392,8 @@ export function drawArm(inst, arm) {
   strip.q = frame.q
   strip.band = parts.band.quad
   const end = SPINE_POINTS - 1
+  arm.colors.length = 0
+  strip.lit = rootLit(0)
   pushRoot(inst, arm, tile)
   for (let i = 0; i <= end; i++) {
     const p = spine[i]
@@ -389,11 +408,29 @@ export function drawArm(inst, arm) {
     if (i > 0) {
       const prev = arm.len - spine[i - 1].s
       const edge = Math.floor(prev / tile)
+      strip.lit = rootLit(arm.len - edge * tile)
       edge !== cell && pushEdge(inst, spine[i - 1], p, nx, ny, edge * tile, prev, back)
     }
+    strip.lit = rootLit(p.s)
     pushPair(inst, p.x, p.y, nx, ny, back / tile - cell)
   }
-  inst.k.drawPolygon({ pts: arm.pts, uv: arm.uv, indices: stripIndices(arm.pts.length), tex: frame.tex, color: inst.color })
+  inst.k.drawPolygon({ pts: arm.pts, uv: arm.uv, indices: stripIndices(arm.pts.length), tex: frame.tex, colors: arm.colors })
+}
+
+/**
+ * Draws the soft hollow on the head each near limb's root sits in (before
+ * the near limbs, over the head).
+ * @param {Object} inst - Climber instance
+ */
+export function drawSockets(inst) {
+  for (let a = 0; a < inst.arms.length; a++) {
+    const arm = inst.arms[a]
+    if (!arm.over || !arm.len) continue
+    const p = arm.spine[0]
+    const q = arm.spine[1]
+    const r = halfWidth(arm, 0) * SOCKET_R
+    inst.k.drawEllipse({ pos: inst.socketAt.set(p.x, p.y), radiusX: r, radiusY: r * SOCKET_FLAT, angle: Math.atan2(q.y - p.y, q.x - p.x) * DEG, color: inst.socket, opacity: SOCKET_ALPHA, resolution: SOCKET_STEPS })
+  }
 }
 
 /**
@@ -541,7 +578,16 @@ export function drawButtons(inst, arm) {
 //
 function halfWidth(arm, u) {
   const girth = 1 + (arm.swell - 1) * (1 - (1 - GIRTH.wrist) * u)
-  return HALF_W * arm.own.wide * girth * (A.taper[0] + (A.taper[1] - A.taper[0]) * u)
+  const root = Math.max(0, 1 - u * (arm.len || 1) / ROOT_FLARE_LEN)
+  return HALF_W * arm.own.wide * girth * (A.taper[0] + (A.taper[1] - A.taper[0]) * u) * (1 + ROOT_FLARE * root * root)
+}
+//
+// How lit a limb's skin is `s` px from its root (the crease there, see
+// ROOT_DARK).
+//
+function rootLit(s) {
+  const t = Math.min(1, s / ROOT_SHADE)
+  return 1 - ROOT_DARK * (1 - t * t * (3 - 2 * t))
 }
 //
 // Its hair's locks (made once per climber): every point of every lock,
@@ -747,9 +793,21 @@ function pushPair(inst, x, y, nx, ny, u) {
   arm.uvPool[i] ??= inst.k.vec2(0, 0)
   arm.uvPool[i + 1] ??= inst.k.vec2(0, 0)
   arm.pts.push(arm.pool[i].set(x + nx, y + ny), arm.pool[i + 1].set(x - nx, y - ny))
+  arm.colorPool[i] ??= inst.k.rgb(0, 0, 0)
+  arm.colorPool[i + 1] ??= inst.k.rgb(0, 0, 0)
+  arm.colors.push(litColor(arm.colorPool[i], inst.color, inst.strip.lit), litColor(arm.colorPool[i + 1], inst.color, inst.strip.lit))
   const share = Math.max(TILE_INSET, Math.min(1 - TILE_INSET, u))
   const ux = q.x + (band.x + (1 - share) * band.w) * q.w
   arm.uv.push(arm.uvPool[i].set(ux, q.y + band.y * q.h), arm.uvPool[i + 1].set(ux, q.y + (band.y + band.h) * q.h))
+}
+//
+// A colour `lit` as bright as `base`.
+//
+function litColor(out, base, lit) {
+  out.r = Math.round(base.r * lit)
+  out.g = Math.round(base.g * lit)
+  out.b = Math.round(base.b * lit)
+  return out
 }
 //
 // The limb's root end, rounded off to a half circle (a limb on the near

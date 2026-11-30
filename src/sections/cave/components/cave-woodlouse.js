@@ -425,12 +425,13 @@ export function thudOf(inst) {
 }
 
 /**
- * The burrow it is in (-1: none).
+ * The burrow it lies in, in its chamber (-1: none, or still on its way
+ * down or out).
  * @param {Object} inst - Woodlouse
  * @returns {number} The burrow's index
  */
 export function lair(inst) {
-  return inst.live ? inst.den : -1
+  return inst.live && inst.den >= 0 && inst.stage === DEN.REST ? inst.den : -1
 }
 
 /**

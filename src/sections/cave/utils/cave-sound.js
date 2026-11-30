@@ -223,20 +223,36 @@ const TICK_ATTACK = 0.002
 const TICK_Q = 2.2
 const TICK_FADE = 0.35
 //
-// A hand of the climber taking hold of the rock: a soft pat — a muffled
-// low thump of noise (under GRIP_LP Hz, GRIP_TIME s, its pitch varied by
-// GRIP_JITTER) with a faint grain of grit under the claws (a band about
-// GRIP_GRIT_BAND Hz, Q GRIP_GRIT_Q, GRIP_GRIT_TIME s, GRIP_GRIT_SHARE as
-// loud), GRIP_GAIN loud right by the hero.
+// A hand of the climber laid on the soil: a soft, fleshy press — a low
+// padded tone sinking from GRIP_PAD_FROM to GRIP_PAD_TO Hz over
+// GRIP_PAD_TIME s, swelling in over GRIP_PAD_ATTACK s (no knock at its
+// start), under a hush of muffled noise (under GRIP_HUSH_LP Hz,
+// GRIP_HUSH_TIME s, GRIP_HUSH_SHARE as loud), and GRIP_CRUMBS tiny crumbs
+// of soil trickling within GRIP_CRUMB_SPREAD s (low-passed under
+// GRIP_CRUMB_LP Hz, GRIP_CRUMB_TIME s each, GRIP_CRUMB_SHARE as loud) —
+// its pitch varied by GRIP_JITTER, GRIP_GAIN loud right by the hero.
 //
-const GRIP_GAIN = 0.42
-const GRIP_LP = 520
-const GRIP_TIME = 0.12
-const GRIP_JITTER = 0.3
-const GRIP_GRIT_BAND = 1100
-const GRIP_GRIT_Q = 1
-const GRIP_GRIT_TIME = 0.05
-const GRIP_GRIT_SHARE = 0.12
+const GRIP_GAIN = 0.26
+const GRIP_JITTER = 0.25
+const GRIP_PAD_FROM = 92
+const GRIP_PAD_TO = 52
+const GRIP_PAD_TIME = 0.14
+const GRIP_PAD_ATTACK = 0.018
+const GRIP_HUSH_LP = 260
+const GRIP_HUSH_TIME = 0.1
+const GRIP_HUSH_SHARE = 0.45
+const GRIP_CRUMBS = 3
+const GRIP_CRUMB_SPREAD = 0.08
+const GRIP_CRUMB_LP = 700
+const GRIP_CRUMB_TIME = 0.03
+const GRIP_CRUMB_SHARE = 0.18
+//
+// The climber eating a woodlouse: one of the recorded wet swamp sounds
+// (SWAMP_FILES, read once per cave sound bus), SWAMP_GAIN loud right by
+// the hero.
+//
+const SWAMP_FILES = ['./sounds/swamp1.mp3', './sounds/swamp4.mp3']
+const SWAMP_GAIN = 0.8
 //
 // The climber's bite into flesh: its jaws' dull clamp (brown noise under
 // BITE_THUD_LP Hz, BITE_THUD_TIME s), the wet tear of the meat (a band of
@@ -405,6 +421,7 @@ export function create(sfx, volume = 1) {
     pebbleWait: PEBBLE_EVERY_MIN + Math.random() * PEBBLE_EVERY_RANGE,
     brown: noiseBuffer(ctx, true),
     white: noiseBuffer(ctx, false),
+    swamps: loadSwamps(ctx),
     stopped: false
   }
 }
@@ -628,8 +645,27 @@ export function playGrip(inst, near) {
   const at = inst.ctx.currentTime
   const pitch = 1 + (Math.random() - HALF) * GRIP_JITTER
   const gain = GRIP_GAIN * near
-  softBurst(inst, inst.brown, at, 'lowpass', GRIP_LP * pitch, 1, GRIP_TIME, gain)
-  softBurst(inst, inst.white, at, 'bandpass', GRIP_GRIT_BAND * pitch, GRIP_GRIT_Q, GRIP_GRIT_TIME, gain * GRIP_GRIT_SHARE)
+  padTone(inst, at, GRIP_PAD_FROM * pitch, GRIP_PAD_TO * pitch, GRIP_PAD_ATTACK, GRIP_PAD_TIME, gain)
+  softBurst(inst, inst.brown, at, 'lowpass', GRIP_HUSH_LP * pitch, 1, GRIP_HUSH_TIME, gain * GRIP_HUSH_SHARE)
+  for (let i = 0; i < GRIP_CRUMBS; i++) burst(inst, at + Math.random() * GRIP_CRUMB_SPREAD, 'lowpass', GRIP_CRUMB_LP * (1 + Math.random() * HALF), GRIP_CRUMB_TIME, gain * GRIP_CRUMB_SHARE, inst.out)
+}
+
+/**
+ * The climber eating a woodlouse: one of the swamp sounds, at random
+ * (none while they are still being read).
+ * @param {Object} inst - Cave sound instance
+ * @param {number} near - 1 by the hero, falling off with distance (less for a chew)
+ */
+export function playSwamp(inst, near) {
+  const loaded = inst.swamps.filter(Boolean)
+  if (!ready(inst) || near <= 0 || !loaded.length) return
+  const src = inst.ctx.createBufferSource()
+  src.buffer = loaded[Math.floor(Math.random() * loaded.length)]
+  const g = inst.ctx.createGain()
+  g.gain.value = SWAMP_GAIN * near
+  src.connect(g)
+  g.connect(inst.out)
+  src.start()
 }
 
 /**
@@ -918,6 +954,34 @@ function sweep(inst, buffer, at, type, f0, f1, q, attack, time, gain) {
 // A plip of water: a sine sliding up BUBBLE_RISE times from `freq` over
 // BUBBLE_TIME s, gone by twice that.
 //
+//
+// A soft low tone gliding from f0 to f1 Hz: swelling in over `attack` s
+// and dying away by `time` s.
+//
+function padTone(inst, at, f0, f1, attack, time, gain) {
+  const { ctx } = inst
+  const osc = ctx.createOscillator()
+  const g = ctx.createGain()
+  osc.type = 'sine'
+  osc.frequency.setValueAtTime(f0, at)
+  osc.frequency.exponentialRampToValueAtTime(f1, at + time)
+  g.gain.setValueAtTime(SILENT, at)
+  g.gain.linearRampToValueAtTime(gain, at + attack)
+  g.gain.exponentialRampToValueAtTime(SILENT, at + time)
+  osc.connect(g)
+  g.connect(inst.out)
+  osc.start(at)
+  osc.stop(at + time)
+}
+//
+// The swamp sounds read and decoded (each slot null until it is, and if
+// it cannot be).
+//
+function loadSwamps(ctx) {
+  const buffers = SWAMP_FILES.map(() => null)
+  SWAMP_FILES.forEach((file, i) => fetch(file).then(res => res.arrayBuffer()).then(data => ctx.decodeAudioData(data)).then(buffer => (buffers[i] = buffer)).catch(() => null))
+  return buffers
+}
 function plip(inst, at, freq, gain) {
   const { ctx } = inst
   const osc = ctx.createOscillator()

@@ -111,7 +111,8 @@ const Z_LURKER_PLANTS = Z_WORLD + 0.395
 const Z_LAKE_SURFACE = Z_WORLD + 0.7
 //
 // The burrows' animals (cave-eco.js) draw over the soil and its plants,
-// behind the hero.
+// behind the hero — but the newts, in front of him (a newt biting him is
+// seen at it), behind the stones and plants in front of him (Z_NEWTS).
 //
 const Z_ECO = Z_WORLD + 0.75
 //
@@ -145,6 +146,13 @@ const HERO_TREMOR_STEPS = 3
 const HERO_STEP_ROW = 0.6
 const HERO_LAND_SHAKE = 0.9
 const PREY_HERO = 'hero'
+//
+// What a layer unticked in the layers panel is to the rest of the cave:
+// gone — nothing eats an animal that is not shown, and an animal that is
+// not shown eats nothing (an eater is handed NO_PREY, or noEating for
+// what it may eat).
+//
+const NO_PREY = []
 const HELD_HERO_LEAN = 25
 const HAGGY_BITE_LOUD = 1
 const SOFT_CHEW = 0.55
@@ -189,6 +197,8 @@ const LAKE_SKY_TOP = 140
 const LAKE_SKY_LOW = 30
 const Z_LIGHTS = 9
 const Z_FRONT = CFG.visual.zIndex.player + 1
+const Z_NEWTS = CFG.visual.zIndex.player + 0.5
+const Z_BITTEN_HERO = CFG.visual.zIndex.player
 const Z_LURKER_TOP = Z_FRONT + 0.5
 const Z_HAGGY = Z_FRONT + 0.2
 const Z_BLOOD = Z_HAGGY + 0.01
@@ -204,6 +214,16 @@ const PINCH_SPREAD = 14
 const BULGE = 0.16
 const BULGE_UP = 20
 const PINCH_OVERLAP = 0.6
+//
+// A newt's bite: the hero, out of the world at once, is drawn where he
+// stood, his eyes shut, his body dented in from the newt's side where its
+// jaws closed (kept on his body: BITE_BODY of his height down it at the
+// highest and lowest) — deeper and deeper over HERO_BITTEN s, to
+// BITE_DENT of his width — then he breaks into his fireflies there.
+//
+const HERO_BITTEN = 0.35
+const BITE_DENT = 0.42
+const BITE_BODY = [0.35, 0.85]
 //
 // The giant's dev scene: keys holding it in a state (the hero's x for a
 // surfacing under him), one to let it be, one toggling its debug overlay.
@@ -488,6 +508,7 @@ function build(k, opts) {
     spat: false,
     lastFeet: null,
     respawnAt: 0,
+    bitten: null,
     graceUntil: 0,
     rightBank: false,
     crossedLake: false,
@@ -506,7 +527,7 @@ function build(k, opts) {
     heroLastX: null,
     fps: null
   }
-  inst.eco = Eco.create({ k, runners: inst.runners, onFight: (x, y) => onNewtFight(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: () => onNewtBiteHero(inst), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength) => onNewtCrunch(inst, x, y, strength), kept: kept?.eco })
+  inst.eco = Eco.create({ k, runners: inst.runners, onFight: (x, y) => onNewtFight(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y) => onNewtBiteHero(inst, x, y), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength) => onNewtCrunch(inst, x, y, strength), kept: kept?.eco })
   Fireflies.setNest(inst.fireflies, Lantern.holes(inst.lantern))
   const lakeSpan = CaveLake.openSpan(lake)
   inst.lakeSky = { x1: lakeSpan.x1, x2: lakeSpan.x2, y1: Layout.LAKE_SURFACE_Y - LAKE_SKY_TOP, y2: Layout.LAKE_SURFACE_Y - LAKE_SKY_LOW }
@@ -524,7 +545,7 @@ function build(k, opts) {
     hero: null,
     sinking: null,
     runners: inst.runners,
-    runnerAbout: Runner.isAbout,
+    runnerAbout: runner => lurkerMayTake(inst, runner),
     onSeize: prey => onLurkerSeize(inst, prey),
     onSwallow: (prey, at) => onLurkerSwallow(inst, prey, at),
     onSplash: x => onLurkerSplash(inst, x),
@@ -558,7 +579,7 @@ function build(k, opts) {
   inst.haggyCtx.onBite = (prey, bites, x, y) => onHaggyBite(inst, prey, bites, x, y)
   inst.haggyCtx.onDrop = (prey, x, y) => onHaggyDrop(inst, prey, x, y)
   inst.haggyCtx.onGrip = (x, y) => onHaggyGrip(inst, x, y)
-  inst.haggyHeld = (prey, at, angle, bites, kick, chew, claws) => drawHaggyHeld(inst, prey, at, angle, bites, kick, chew, claws)
+  inst.haggyHeld = (prey, at, angle, bites, kick, chew, claws, jaws) => drawHaggyHeld(inst, prey, at, angle, bites, kick, chew, claws, jaws)
   const getHeroPos = () => heroPos(inst)
   const getView = () => View.worldRect(inst.view)
   inst.stalkEyes = Layout.STALK_EYES.map(spot => StalkEye.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, getHeroPos, getView, getVictim: () => stalkEyeVictim(inst), onStab: () => killHero(inst) }))
@@ -590,7 +611,7 @@ function onUpdate(inst) {
   const k = inst.k
   const char = inst.heroInst?.character
   if (inst.drown) updateDrown(inst)
-  else if (inst.dead) updateRespawn(inst)
+  else if (inst.dead) updateBitten(inst) || updateRespawn(inst)
   else if (inst.inTrumpet) holdInTrumpet(inst)
   else char?.exists?.() && updateHero(inst, char)
   Fireflies.onUpdate(inst.fireflies, heroPos(inst))
@@ -756,7 +777,7 @@ function heroFor(inst, layer) {
   return isRespawnGrace(inst) || !shows(inst, layer) ? null : heroPos(inst)
 }
 //
-// Fell out of the world (or a stalk-eye stabbed him, a newt bit him): the
+// Fell out of the world (or a stalk-eye stabbed him): the
 // hero breaks into white fireflies and comes back on the last safe
 // platform.
 //
@@ -1211,6 +1232,8 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_WATER), { draw: () => CaveLake.onDraw(inst.lake, View.worldRect(inst.view)) }])
   k.add([k.z(Z_LAKE_SURFACE), { draw: () => drawLakeSurface(inst) }])
   k.add([k.z(Z_ECO), { draw: () => Eco.onDraw(inst.eco, View.worldRect(inst.view)) }])
+  k.add([k.z(Z_NEWTS), { draw: () => Eco.onDrawNewts(inst.eco, View.worldRect(inst.view)) }])
+  k.add([k.z(Z_BITTEN_HERO), { draw: () => drawBittenByNewt(inst) }])
   k.add([k.z(Z_LIGHTS), { draw: () => drawLights(inst) }])
   k.add([k.z(Z_FRONT), { draw: () => Front.onDraw(inst.front, View.worldRect(inst.view)) }])
   k.add([k.z(Z_GIANT_DEBUG), { draw: () => inst.giantDebug && Giant.onDrawDebug(inst.giant) }])
@@ -1262,7 +1285,8 @@ function drawLights(inst) {
   shows(inst, Layers.LAYER.SWARM) && Swarm.onDraw(inst.swarm)
 }
 //
-// The runners: afraid of the hero, now and then leaping for a firefly.
+// The runners: afraid of the hero, now and then leaping for a firefly
+// (shown both, see NO_PREY).
 //
 function updateRunners(inst) {
   sendVisitor(inst)
@@ -1270,8 +1294,9 @@ function updateRunners(inst) {
   const hero = heroPos(inst)
   const food = inst.runnerFood
   food.prey.length = 0
-  Fireflies.forEachLit(inst.fireflies, f => food.prey.push(f))
-  inst.runners.forEach(runner => Runner.onUpdate(runner, hero, food, Haggy.nearestTo(inst.haggy, runner.pos, inst.beastAt)))
+  shows(inst, Layers.LAYER.FIREFLIES) && Fireflies.forEachLit(inst.fireflies, f => food.prey.push(f))
+  const leaps = shows(inst, Layers.LAYER.RUNNERS) ? food : null
+  inst.runners.forEach(runner => Runner.onUpdate(runner, hero, leaps, Haggy.nearestTo(inst.haggy, runner.pos, inst.beastAt)))
   for (let i = 0; i < inst.runners.length; i++) Runner.stepped(inst.runners[i]) && runnerStep(inst, inst.runners[i])
   updateHaggy(inst, food)
 }
@@ -1298,14 +1323,16 @@ function runnerStep(inst, runner) {
 function updateHaggy(inst, food) {
   const ctx = inst.haggyCtx
   View.worldRect(inst.view, ctx.view)
-  ctx.prey = food.prey
+  const eats = shows(inst, Layers.LAYER.HAGGY)
+  ctx.prey = eats ? food.prey : NO_PREY
   ctx.onEat = food.onEat
   const now = inst.k.time()
   inst.heroPrey.shake = now - inst.landAt <= HERO_LAND_SHAKE || (inst.stepsInRow >= HERO_TREMOR_STEPS && now - inst.stepAt <= HERO_STEP_ROW)
   HaggyPrey.setBeing(ctx.beings, 0, heroFor(inst, Layers.LAYER.HAGGY), BEING_HERO_R, inst.heroPrey)
-  for (let i = 0; i < inst.runners.length; i++) HaggyPrey.setBeing(ctx.beings, i + 1, Runner.isAbout(inst.runners[i]) ? inst.runners[i].pos : null, HaggyPrey.RUNNER_R, inst.runnerPrey[i])
+  const runners = eats && shows(inst, Layers.LAYER.RUNNERS)
+  for (let i = 0; i < inst.runners.length; i++) HaggyPrey.setBeing(ctx.beings, i + 1, runners && Runner.isAbout(inst.runners[i]) ? inst.runners[i].pos : null, HaggyPrey.RUNNER_R, inst.runnerPrey[i])
   const others = Eco.beings(inst.eco)
-  for (let i = 0; i < others.length; i++) HaggyPrey.setBeing(ctx.beings, inst.runners.length + 1 + i, others[i].at, others[i].r, others[i].prey)
+  for (let i = 0; i < others.length; i++) HaggyPrey.setBeing(ctx.beings, inst.runners.length + 1 + i, eats ? others[i].at : null, others[i].r, others[i].prey)
   HaggyPrey.onUpdateDare(inst.haggyDare, inst.k.dt(), inst.haggy, inst.runners)
   Haggy.onUpdate(inst.haggy, ctx)
 }
@@ -1330,13 +1357,49 @@ function onHaggyGrip(inst, x, y) {
   Eco.beastGripped(inst.eco, x, y)
 }
 //
-// A hungry newt has bitten the hero: a small wet bite right by him, and
-// he dies.
+// A hungry newt has bitten the hero (its jaws closed at x, y): a small wet
+// bite right by him; he is out of the world, dented where it bit him (see
+// HERO_BITTEN), then breaks into his fireflies and comes back.
 //
-function onNewtBiteHero(inst) {
-  if (inst.dead) return
+function onNewtBiteHero(inst, x, y) {
+  const char = inst.heroInst?.character
+  if (inst.dead || !char?.exists?.()) return
   CaveSound.playBite(inst.caveSound, FIGHT_LOUD)
-  killHero(inst)
+  const side = x < char.pos.x ? -1 : 1
+  takeHero(inst, false)
+  inst.bitten = { x: inst.deathX, y: inst.deathY, bite: y - inst.deathY, side, t: 0 }
+  inst.respawnAt = inst.k.time() + HERO_BITTEN + RESPAWN_DELAY
+}
+//
+// The hero a newt has bitten, dented deeper and deeper; at the end of it
+// he breaks into his fireflies there. True while he is so (nothing else
+// of his death goes on meanwhile).
+//
+function updateBitten(inst) {
+  const bitten = inst.bitten
+  if (!bitten) return false
+  bitten.t += inst.k.dt()
+  if (bitten.t < HERO_BITTEN) return true
+  inst.bitten = null
+  CaveSound.playSparkBurst(inst.caveSound)
+  DeathFireflies.burst(inst.deathFlies, bitten.x, bitten.y, DEATH_BURST_COUNT)
+  return true
+}
+function drawBittenByNewt(inst) {
+  const bitten = inst.bitten
+  const hero = inst.heroInst
+  const sprite = hero && `${hero.spritePrefix}_closed`
+  if (!bitten || !sprite || !inst.k.getSprite(sprite)) return
+  const u = Math.min(1, bitten.t / HERO_BITTEN)
+  const k = inst.k
+  inst.eatenLegs ??= Hero.createStandLegs(k)
+  const tall = k.getSprite(sprite).data.height
+  const top = inst.eatenLegs.bodyDy - tall * HALF
+  const bite = Math.max(top + tall * BITE_BODY[0], Math.min(top + tall * BITE_BODY[1], bitten.bite))
+  k.pushTransform()
+  k.pushTranslate(k.vec2(bitten.x, bitten.y))
+  drawBittenHero(inst, sprite, bite, BITE_DENT * u * (2 - u), bitten.side, Hero.HERO_FEET_OFFSET_Y)
+  k.popTransform()
 }
 //
 // A newt's jaws on a runner it caught: the climber's crunch, NEWT_CRUNCH
@@ -1373,15 +1436,16 @@ function onNewtFight(inst, x, y) {
 //
 // The climber's jaws at work on what it holds: on a runner a crunch — the
 // whole slow bite long, or a short one for a chew; on the hero the bite
-// into his flesh; on a woodlouse one of the swamp sounds, on a newt a
-// wet squelch of flesh, nothing that cracks (a chew SOFT_CHEW as loud).
+// into his flesh; on a woodlouse the swamp sound (a slice of it, never
+// alike, for a chew), on a newt meat bitten into and torn off, or
+// mashed for a chew (SOFT_CHEW as loud).
 //
 function onHaggyJaws(inst, prey, strength, x) {
   if (!shows(inst, Layers.LAYER.HAGGY)) return
   const near = CaveSound.nearOf(heroFocus(inst), x, inst.haggy.body.y, SPLASH_HEAR) * HAGGY_BITE_LOUD
   if (prey.kind === PREY_HERO) return CaveSound.playBite(inst.caveSound, near)
-  if (prey.kind === Eco.KIND && prey.louse) return CaveSound.playSwamp(inst.caveSound, near * (strength < 1 ? SOFT_CHEW : 1))
-  if (prey.kind === Eco.KIND) return CaveSound.playSquelch(inst.caveSound, near * (strength < 1 ? SOFT_CHEW : 1))
+  if (prey.kind === Eco.KIND && prey.louse) return CaveSound.playSwamp(inst.caveSound, near * (strength < 1 ? SOFT_CHEW : 1), strength < 1)
+  if (prey.kind === Eco.KIND) return CaveSound.playFlesh(inst.caveSound, near * (strength < 1 ? SOFT_CHEW : 1), strength < 1)
   CaveSound.playCrunch(inst.caveSound, near, strength, HaggyPrey.crunchTime(strength))
 }
 //
@@ -1404,11 +1468,14 @@ function onHaggyBite(inst, prey, bites, x, y) {
   return false
 }
 //
-// The climber could not bring its prey to its mouth and let it drop: a
-// runner is simply gone for its while; the hero breaks into his fireflies
-// there and comes back as after a bite.
+// The climber could not bring its prey to its mouth and let it go: a
+// woodlouse or a newt falls from its hand back into the burrows' world
+// and runs; a runner is back on its run there and bolts; the hero breaks
+// into his fireflies there and comes back as after a bite.
 //
 function onHaggyDrop(inst, prey, x, y) {
+  if (prey.kind === Eco.KIND) return Eco.drop(inst.eco, prey, x, y)
+  if (prey.kind === HaggyPrey.KIND_RUNNER) return Runner.release(prey.runner, { x, y })
   prey.kind === PREY_HERO && burstEatenHero(inst, x, y)
 }
 function burstEatenHero(inst, x, y) {
@@ -1426,8 +1493,8 @@ function burstEatenHero(inst, x, y) {
 // his eyes shut, leaning with the hand, pressed in where its fingers
 // (`claws`) lie on him.
 //
-function drawHaggyHeld(inst, prey, at, angle, bites, kick, chew, claws) {
-  if (prey.kind === Eco.KIND) return Eco.drawHeld(inst.eco, prey, at, angle, bites, chew)
+function drawHaggyHeld(inst, prey, at, angle, bites, kick, chew, claws, jaws = null) {
+  if (prey.kind === Eco.KIND) return Eco.drawHeld(inst.eco, prey, at, angle, bites, chew, jaws)
   if (prey.kind === HaggyPrey.KIND_RUNNER) return HaggyPrey.onDraw(prey, at, angle, bites, kick, chew)
   const sprite = inst.heroInst && `${inst.heroInst.spritePrefix}_closed`
   if (!sprite || !claws || !inst.dead || inst.respawnAt !== Infinity) return
@@ -1449,6 +1516,12 @@ function updateLurker(inst) {
   Pads.bear(inst.pads, ridesPads(inst))
   Pads.onUpdate(inst.pads)
   Lurker.onUpdate(inst.lurker, ctx)
+}
+//
+// Whether the lurker may take a runner: both shown, the runner about.
+//
+function lurkerMayTake(inst, runner) {
+  return shows(inst, Layers.LAYER.LURKER) && shows(inst, Layers.LAYER.RUNNERS) && Runner.isAbout(runner)
 }
 //
 // The lurker caught something (its jaws snap shut): a runner is gone (for
@@ -1558,35 +1631,38 @@ function drawEatenHero(inst, at, angle, bite = null) {
   k.pushTranslate(k.vec2(at.x, at.y))
   k.pushRotate(angle)
   if (bite === null) Hero.drawStandingHero(k, inst.eatenLegs, { x: 0, y: 0, sprite, groundY: null })
-  else drawBittenHero(inst, sprite, bite)
+  else drawBittenHero(inst, sprite, bite, PINCH + PINCH_PULSE * (HALF + HALF * Math.sin(inst.k.time() * PINCH_HZ * TAU)), 0, null)
   k.popTransform()
 }
 //
-// The hero in the flytrap's funnel, squeezed where its rim bites him: his
-// body drawn in PINCH_BANDS bands across, each as wide as the bite leaves
-// it there — PINCH of his width taken at the bite line (more by up to
-// PINCH_PULSE as the funnel works on him, PINCH_HZ times a second),
+// The hero bitten (at his origin): his body drawn in PINCH_BANDS bands
+// across, each as wide as the bite leaves it there — `squeeze` of his
+// width taken at the bite line (`bite` px from his centre, down positive),
 // easing out over PINCH_SPREAD px above and below it — and bulging out
 // BULGE of his width BULGE_UP px over it, pressed up out of the bite (as
-// much more as he is squeezed); his legs as ever.
+// much more as he is squeezed); squeezed from both sides (side 0: the
+// flytrap's funnel round him, its squeeze PINCH, more by up to PINCH_PULSE
+// as it works on him, PINCH_HZ times a second) or dented in from one
+// (side -1 / 1: a newt's jaws, his other side kept where it is); his legs
+// as ever — dangling, or standing on the ground `groundY` px under his
+// centre.
 //
-function drawBittenHero(inst, sprite, bite) {
+function drawBittenHero(inst, sprite, bite, squeeze, side, groundY) {
   const k = inst.k
   const legs = inst.eatenLegs
   const data = k.getSprite(sprite)?.data
-  const cfg = { x: 0, y: 0, groundY: null }
+  const cfg = { x: 0, y: 0, groundY }
   Hero.drawStandingHeroLegs(legs, cfg, false)
   inst.pinchQuads ??= Array.from({ length: PINCH_BANDS }, (_, b) => k.quad(0, b / PINCH_BANDS, 1, 1 / PINCH_BANDS))
   const w = data.width
   const h = data.height / PINCH_BANDS
   const top = legs.bodyDy - data.height * HALF
-  const squeeze = PINCH + PINCH_PULSE * (HALF + HALF * Math.sin(inst.k.time() * PINCH_HZ * TAU))
   for (let b = 0; b < PINCH_BANDS; b++) {
     const y = top + (b + HALF) * h
     const near = (y - bite) / PINCH_SPREAD
     const over = (y - bite + BULGE_UP) / PINCH_SPREAD
     const wide = 1 - squeeze * Math.exp(-near * near) + BULGE * squeeze / PINCH * Math.exp(-over * over)
-    k.drawSprite({ sprite, quad: inst.pinchQuads[b], width: w * wide, height: h + PINCH_OVERLAP, pos: k.vec2(0, y), anchor: 'center' })
+    k.drawSprite({ sprite, quad: inst.pinchQuads[b], width: w * wide, height: h + PINCH_OVERLAP, pos: k.vec2(side * w * (wide - 1) * HALF, y), anchor: 'center' })
   }
   Hero.drawStandingHeroLegs(legs, cfg, true)
 }
@@ -1799,7 +1875,8 @@ function drawRunners(inst) {
   inst.runners.forEach(runner => Runner.onDraw(runner, view))
 }
 //
-// The lake's life: the giant comes in now and then to eat fish; the fish
+// The lake's life (what is shown of it eats only what is shown, see
+// NO_PREY): the giant comes in now and then to eat fish; the fish
 // hunt every lit firefly (the hall's or the swarm's), all of them going
 // for the swarm while it hangs over the water, and flee the hero in the water and
 // the giant (its snout, middle and tail); the striders fear everything
@@ -1815,15 +1892,17 @@ function updateLakeLife(inst) {
   const hero = !inst.dead && char?.exists?.() ? char.pos : null
   ctx.prey.length = 0
   ctx.swarmPrey.length = 0
-  Fireflies.forEachLit(inst.fireflies, f => ctx.prey.push(f))
+  shows(inst, Layers.LAYER.FISH) && shows(inst, Layers.LAYER.FIREFLIES) && Fireflies.forEachLit(inst.fireflies, f => ctx.prey.push(f))
   Swarm.forEachFlying(inst.swarm, fly => ctx.swarmPrey.push(fly))
   ctx.swarmPrey.forEach(fly => ctx.prey.push(fly))
   ctx.swarm = Swarm.center(inst.swarm)
-  Giant.onUpdate(inst.giant, { school: inst.fish, headOf: Fish.swimmingHead, canEat: Fish.isSmall, middleOf: Fish.middle, onChase: Fish.bolt, onSeize: Fish.seize, onHold: Fish.hold, onEat: Fish.eat, onBreath: (exhale, x) => onGiantBreath(inst, exhale, x) })
+  const fish = shows(inst, Layers.LAYER.FISH)
+  Giant.onUpdate(inst.giant, { school: inst.fish, headOf: Fish.swimmingHead, canEat: fish && shows(inst, Layers.LAYER.GIANT) ? Fish.isSmall : noEating, middleOf: Fish.middle, onChase: Fish.bolt, onSeize: Fish.seize, onHold: Fish.hold, onEat: Fish.eat, onBreath: (exhale, x) => onGiantBreath(inst, exhale, x) })
   ctx.threats.length = 0
   inst.drown && hero && ctx.threats.push(hero)
   ctx.giant = Giant.bodyLine(inst.giant)
   inst.fish.forEach(fish => Fish.onUpdate(fish, ctx))
+  inst.trumpetCtx.school = fish && shows(inst, Layers.LAYER.TRUMPET) ? inst.fish : NO_PREY
   Trumpet.onUpdate(inst.trumpet, inst.trumpetCtx)
   Bubbles.onUpdate(inst.bubbles, Fish.swimmingMouths(inst.fish, inst.fishMouths))
   const fears = inst.striderFears
@@ -1843,6 +1922,9 @@ function updateLakeLife(inst) {
   inst.striders.forEach(strider => Strider.bear(strider, strider === ridden ? inst.heroInst.direction || 1 : 0))
   StriderBridge.onUpdate(inst.bridge, ridden)
   inst.striders.forEach(strider => Strider.onUpdate(strider, fears, inst.striders))
+}
+function noEating() {
+  return false
 }
 //
 // A fish reached a firefly: one of the swarm's dodges it (they are never

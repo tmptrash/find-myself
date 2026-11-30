@@ -20,9 +20,12 @@ import * as Eco from './cave-eco.js'
 // body where it has that apart: mx, my; or each limb's)
 // BONE_W px thick, every bend point a dot JOINT_R px round, its legs'
 // bones hip to knee to foot — where it has none, a ring MARK_R px round.
-// The panel folds up to its title bar (FOLD_ALL), and its boxes fold away
-// on their own (FOLD_BOXES); over them two buttons tick or untick every
-// box at once (ALL_ON, ALL_OFF). A box of its own puts the hero in the
+// The panel has two parts, Layers (the boxes) and Watch (the list and
+// what it reads out), each under its own title bar — the title, a leader
+// of dots (LEADER_DOTS, cut off where the bar ends) and a button at the
+// right that folds that part away or opens it again (FOLD: what it says
+// open, folded). Over the boxes two buttons tick or untick every box at
+// once (ALL_ON, ALL_OFF). A box of its own puts the hero in the
 // corridor under the lake (and back where he stood). A layer unticked is
 // gone for the hero too (the level: nothing of it takes, stabs or carries
 // him), and its animals are left out of the list. The list is read anew every LIST_EVERY
@@ -45,9 +48,9 @@ const MARK_W = 2
 const BONE_W = 1.5
 const JOINT_R = 1.6
 const LEG_PTS = 3
-const FOLD_ALL = ['–', '+']
-const FOLD_BOXES = ['layers ▾', 'layers ▸']
-const FOLD_KEY = { BOXES: 'boxes', ALL: 'all' }
+const FOLD = ['−', '+']
+const FOLD_KEY = { LAYERS: 'layers', WATCH: 'watch' }
+const LEADER_DOTS = 80
 const ALL_ON = 'check all'
 const ALL_OFF = 'uncheck all'
 const SLIDER_STEP = 0.01
@@ -151,7 +154,9 @@ const READOUT_STYLE = 'white-space:pre;margin:4px 0;line-height:1.25'
 const SLIDER_STYLE = 'flex:1'
 const NAME_STYLE = 'flex:1'
 const BAR_STYLE = 'display:flex;align-items:center;gap:6px'
-const BAR_TITLE_STYLE = 'flex:1;font-weight:bold'
+const HEAD_STYLE = 'display:flex;align-items:baseline;gap:4px;margin:4px 0 2px'
+const HEAD_TITLE_STYLE = 'font-weight:bold'
+const LEADER_STYLE = 'flex:1;min-width:0;overflow:hidden;white-space:nowrap;opacity:0.55'
 const BUTTON_STYLE = 'font:12px monospace;cursor:pointer;padding:0 6px'
 const SHOWN = 'flex'
 const GONE = 'none'
@@ -191,17 +196,16 @@ export function create(cfg) {
     mark: getRGB(cfg.k, C.marker),
     joint: getRGB(cfg.k, C.joint),
     pools: new Map(),
-    body: document.createElement('div'),
     boxes: document.createElement('div'),
+    watch: document.createElement('div'),
     saved: get(KEY_SAVED, null) ?? { shown: {}, folds: {} },
     letGo: NoMouse.allow(root)
   }
-  addBar(inst)
-  root.append(inst.body)
-  inst.body.append(inst.boxes)
+  addPart(inst, 'Layers', inst.boxes, FOLD_KEY.LAYERS)
   addAll(inst)
   GROUPS.forEach(group => addGroup(inst, group))
   addHero(inst)
+  addPart(inst, 'Watch', inst.watch, FOLD_KEY.WATCH)
   addWatch(inst)
   root.addEventListener('keydown', stopKey)
   document.body.appendChild(root)
@@ -259,22 +263,24 @@ export function destroy(inst) {
   inst.entries.length = 0
 }
 //
-// The title bar: the boxes' fold and the whole panel's.
+// One part of the panel: its title bar (the title, the leader of dots,
+// its fold button), then the part itself — folded away if it was so when
+// last kept.
 //
-function addBar(inst) {
+function addPart(inst, text, part, key) {
   const bar = document.createElement('div')
-  bar.style.cssText = BAR_STYLE
+  bar.style.cssText = HEAD_STYLE
   const title = document.createElement('span')
-  title.style.cssText = BAR_TITLE_STYLE
-  title.textContent = 'Layers'
-  const boxes = button(FOLD_BOXES[0])
-  const all = button(FOLD_ALL[0])
-  boxes.addEventListener('click', () => foldSaved(inst, FOLD_KEY.BOXES, inst.boxes, boxes, FOLD_BOXES))
-  all.addEventListener('click', () => foldSaved(inst, FOLD_KEY.ALL, inst.body, all, FOLD_ALL))
-  bar.append(title, boxes, all)
-  inst.root.appendChild(bar)
-  inst.saved.folds?.[FOLD_KEY.BOXES] && fold(inst.boxes, boxes, FOLD_BOXES)
-  inst.saved.folds?.[FOLD_KEY.ALL] && fold(inst.body, all, FOLD_ALL)
+  title.style.cssText = HEAD_TITLE_STYLE
+  title.textContent = text
+  const leader = document.createElement('span')
+  leader.style.cssText = LEADER_STYLE
+  leader.textContent = '.'.repeat(LEADER_DOTS)
+  const el = button(FOLD[0])
+  el.addEventListener('click', () => foldSaved(inst, key, part, el, FOLD))
+  bar.append(title, leader, el)
+  inst.root.append(bar, part)
+  inst.saved.folds?.[key] && fold(part, el, FOLD)
 }
 //
 // A part folded or opened by its button, and kept so.
@@ -463,15 +469,12 @@ function addHero(inst) {
   name.textContent = 'under the lake'
   name.style.cssText = NAME_STYLE
   line.append(box, name)
-  inst.body.append(title, line)
+  inst.boxes.append(title, line)
 }
 //
 // The watch: the list of animals, the readout, a slider per need.
 //
 function addWatch(inst) {
-  const title = document.createElement('div')
-  title.style.cssText = TITLE_STYLE
-  title.textContent = 'Watch'
   const select = document.createElement('select')
   select.style.cssText = SELECT_STYLE
   select.addEventListener('change', () => pick(inst, Number(select.value)))
@@ -479,9 +482,9 @@ function addWatch(inst) {
   readout.style.cssText = READOUT_STYLE
   inst.select = select
   inst.readout = readout
-  inst.body.append(title, select)
+  inst.watch.append(select)
   NEEDS.forEach(need => addSlider(inst, need))
-  inst.body.appendChild(readout)
+  inst.watch.appendChild(readout)
 }
 function addSlider(inst, need) {
   const line = document.createElement('label')
@@ -503,7 +506,7 @@ function addSlider(inst, need) {
   slider.addEventListener('change', () => (s.held = false))
   line.append(name, slider, value)
   line.style.display = GONE
-  inst.body.appendChild(line)
+  inst.watch.appendChild(line)
   inst.sliders.push(s)
 }
 //

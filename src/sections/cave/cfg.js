@@ -156,7 +156,6 @@ export const CAVE_CFG = {
     tint: '#d9d2c4',
     mouth: '#2a1512',
     hairShade: '#1f100c',
-    socket: '#1c0d09',        // The hollow on the head a near leg's root sits in
     hunt: '#ff2a3c',
     huntCore: '#ff9aa2',
     //
@@ -201,7 +200,7 @@ export const CAVE_CFG = {
     anatomy: {
       length: 232,
       segments: 10,
-      subdivide: 2,
+      subdivide: 3,
       thickness: 1,
       taper: [1.55, 0.9],
       reachShare: 0.93,
@@ -369,8 +368,11 @@ export const CAVE_CFG = {
     // ways keeping avoid.radius px clear of that spot for avoid.time s (a
     // way through there counts avoid.cost px longer).
     // A meal (eat): the hand brings its prey before the mouth (within
-    // `near` px of its place there; not there in carryMost s, it lets the
-    // prey drop), then it eats, `bites` times over: its mouth gapes for
+    // `near` px of its place there; not there in carryMost s — or not
+    // `gain` px nearer the mouth than it ever was for `stall` s on end: its
+    // limb caught behind a ledge, the way blocked — it lets the prey go,
+    // alive and whole), then it eats, `bites` times over (once it has
+    // bitten, it eats it up whatever happens): its mouth gapes for
     // `gape` s while the prey's end is pushed `deep` px into it, its jaws
     // take `bite` s to close on it, what they took off is chewed for
     // `chew` s (`inside` px in from the mouth's front, the hand drawn
@@ -388,7 +390,7 @@ export const CAVE_CFG = {
       replanDist: 120,
       waterGap: 2,
       avoid: { radius: 170, time: 25, cost: 900 },
-      eat: { near: 10, carryMost: 6, bites: 3, gape: 0.35, bite: 0.45, chew: 2.5, pause: 0.45, deep: 14, back: 8, inside: 9, rest: 1.5 }
+      eat: { near: 10, carryMost: 6, stall: 2, gain: 6, bites: 3, gape: 0.35, bite: 0.45, chew: 2.5, pause: 0.45, deep: 14, back: 8, inside: 9, rest: 1.5 }
     },
     //
     // Work per second: its body and limbs step simHz times a second (farHz

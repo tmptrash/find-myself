@@ -393,7 +393,9 @@ const MOUTH_WIDE_HOLD = 0.6
 // CHEW_HZ, each chew heard CHEW_LOUD as loud), the hand drawn eat.back
 // px back with what is left; swallowed, a pause (eat.pause s), mouth
 // shut. A runner kicks until its first bite, then goes still over
-// KICK_FADE s.
+// KICK_FADE s. As its jaws close the prey is squeezed between them, and
+// the piece bitten off is torn from what the hand holds over TEAR_TIME s
+// (the prey drawn so: see drawMeal).
 //
 const SPEED_EASE = 12
 const NEAR_EVERY = 2
@@ -415,13 +417,21 @@ const MEAL_ROUND = EAT.gape + EAT.bite + EAT.chew + EAT.pause
 const CARRY_TURN = 7
 const APPROACH = [[1, 0], [Math.SQRT1_2, Math.SQRT1_2], [0, 1]]
 const KICK_FADE = 0.5
+const TEAR_TIME = 0.35
 //
 // It is drawn while within CULL_PAD px of the view; at most MAX_STEPS
 // steps run per frame. A limb's inner points settle onto the chain's as
 // drawn as a spring of DRAW_W rad/s (one SNAP_FAR px off is put right
 // there). The drawn curve keeps CURVE_CLEAR px out of anything hard
 // (moved CURVE_TRIES px at most), but for its last CURVE_HAND points at
-// the hand.
+// the hand. The chain as drawn never folds: where it turns more than
+// BEND_MOST rad at a point — or more than it can there without its inner
+// edge folding over (its turn round a circle at least BEND_ROOM times
+// its half width there: a thick root bends wide) — or a piece of it is
+// drawn shorter than BEND_SHORT of the chain's pieces (it may double back
+// over its root then), that point is drawn toward the middle of its two
+// neighbours — the sharper the turn past its most, the farther, all the
+// way at twice that — BEND_PASSES times over.
 //
 const CULL_PAD = REACH_MAX + 80
 const MAX_STEPS = 4
@@ -430,6 +440,11 @@ const SNAP_FAR = 200
 const CURVE_CLEAR = 5
 const CURVE_TRIES = 28
 const CURVE_HAND = 2
+const BEND_MOST = 0.5
+const BEND_SHORT = 0.5
+const BEND_PASSES = 3
+const BEND_ROOM = 1.5
+const ROOT_STIFF = 4
 const HALF = 0.5
 const DEG = 180 / Math.PI
 const FULL_TURN = Math.PI * 2
@@ -536,12 +551,12 @@ export function create(cfg) {
     arms: Array.from({ length: ANAT.keep.length }, (_, i) => createArm(i, rng)),
     cand: [],
     ideal: { x: 0, y: 0 },
+    mouthAt: { x: 0, y: 0 },
+    jaws: { squeeze: 0, tear: 0, deep: 0, gap: 0 },
     aim: { x: 0, y: 0, ax: 0, ay: 1 },
     pose: { x: 0, y: 0, tilt: 0, face: -1, want: -1, jaw: 0 },
     visible: false,
-    strip: { arm: null, q: null, band: null, lit: 1 },
-    socket: getRGB(k, C.socket),
-    socketAt: k.vec2(0, 0),
+    strip: { arm: null, q: null, band: null, lit: 1, fade: 1, from: 0, cap: false, hx: 0, hy: 0, c: 1, s: 0, rim: null, flip: false },
     v: k.vec2(0, 0),
     color: getRGB(k, C.tint),
     hunt: 0,
@@ -564,7 +579,7 @@ export function create(cfg) {
  * @param {(prey: Object) => void} ctx.onSeize - A hand has caught this prey: it is the climber's now (gone from the world, drawn in the hand)
  * @param {(prey: Object, strength: number, x: number, y: number) => void} ctx.onJaws - Its jaws work on its prey there: 1 as they start to close for a bite (the bite takes eat.bite s), less for a chew
  * @param {(prey: Object, bites: number, x: number, y: number) => boolean} ctx.onBite - Its jaws have closed: it has bitten its prey through (for the bites-th time, at that world point); false once nothing is left of it
- * @param {(prey: Object, x: number, y: number) => void} ctx.onDrop - It could not bring its prey to its mouth and let it drop there
+ * @param {(prey: Object, x: number, y: number) => void} ctx.onDrop - It could not bring its prey to its mouth and let it go there, whole and alive
  */
 export function onUpdate(inst, ctx) {
   if (!inst.path[0]) return
@@ -615,8 +630,8 @@ export function bitesOf(prey) {
 
 /**
  * Draws the climber: the limbs of its far side and its tail, its head
- * over their roots, the hollows on the head the near limbs' roots sit in,
- * the limbs of its near side over the head (which legs
+ * over their roots, the limbs of its near side over the head (coming out
+ * of its skin, see cave-haggy-draw.js; which legs
  * are near changes as it turns its head round; face on, none is), its
  * hair — the far flank's locks under the head, the near one's over the
  * near limbs' roots —, the stripe glowing down each leg while it hunts
@@ -628,7 +643,7 @@ export function bitesOf(prey) {
  * chewed, and what the hand holds of it; other prey (the hero) in front
  * of the head.
  * @param {Object} inst - Climber instance
- * @param {(prey: Object, at: {x: number, y: number}, angle: number, bites: number, kick: number, chew: number, claws: Array<Array<number>>|null) => void} drawHeld - Draws the prey: at that world point, turned `angle` degrees (the hand's turn), after so many bites, kicking that hard (0 … 1); chew below 0: what is left of it in the hand, `claws` the fingers closed on it (a line each: its points' world x, y in turn); 0 … 1: the piece the last bite took, so far chewed
+ * @param {(prey: Object, at: {x: number, y: number}, angle: number, bites: number, kick: number, chew: number, claws: Array<Array<number>>|null, jaws?: {squeeze: number, tear: number, deep: number, gap: number}) => void} drawHeld - Draws the prey: at that world point, turned `angle` degrees (the hand's turn), after so many bites, kicking that hard (0 … 1); chew below 0: what is left of it in the hand, `claws` the fingers closed on it (a line each: its points' world x, y in turn), `jaws` how the jaws work on it (squeeze 0 … 1 closing on it `deep` px from its end; tear 1 … 0 just after a bite took a piece off it, gap px from its end to the mouth); 0 … 1: the piece the last bite took, so far chewed
  */
 export function onDraw(inst, drawHeld) {
   if (!inst.visible) return
@@ -639,7 +654,6 @@ export function onDraw(inst, drawHeld) {
   HAIR_SHOWN && Look.drawHair(inst, false)
   Look.drawHead(inst, meal.arm && meal.prey.mouthful ? drawMeal : null)
   meal.arm?.over && drawMealHand(inst)
-  Look.drawSockets(inst)
   drawLimbs(inst, true)
   HAIR_SHOWN && Look.drawHair(inst, true)
   meal.arm && !meal.arm.over && drawMealHand(inst)
@@ -714,15 +728,25 @@ export function nearestTo(inst, to, out) {
   return out
 }
 //
-// The hand that holds its meal, over the prey (a mouthful is drawn in the
-// mouth, with the head). A leg of the side turned to the eye feeds it
-// from this side of its face: its hand is drawn before that side's
-// limbs, so the limb it is on covers it; a far leg's hand comes to the
-// mouth from behind the head and is drawn last, in full view.
+// The hand that holds its meal, round the prey (a mouthful is drawn in
+// the mouth, with the head): its back finger behind what it holds (drawn
+// with the prey, before it), the other two and the palm in front of it —
+// the whole hand once nothing is left in it. A leg of the side turned to
+// the eye feeds it from this side of its face: its hand is drawn before
+// that side's limbs, so the limb it is on covers it; a far leg's hand
+// comes to the mouth from behind the head and is drawn last, in full
+// view.
 //
 function drawMealHand(inst) {
   inst.meal.prey.mouthful || drawMeal(inst)
-  Look.drawHand(inst, inst.meal.arm)
+  Look.drawHand(inst, inst.meal.arm, holdsMeal(inst) ? Look.HAND.FRONT : Look.HAND.ALL)
+}
+//
+// Whether something of the prey is still in the meal's hand.
+//
+function holdsMeal(inst) {
+  const meal = inst.meal
+  return !meal.done && meal.bites < bitesOf(meal.prey)
 }
 //
 // Whether a limb is drawn over the head this frame: one rooted on the
@@ -829,7 +853,8 @@ function createArm(i, rng) {
     pool: [],
     uvPool: [],
     colors: [],
-    colorPool: []
+    colorPool: [],
+    opacities: []
   }
 }
 function newHold() {
@@ -1904,7 +1929,7 @@ function planTick(inst, ctx) {
   const settled = inst.speed <= m.speed * GAIT.settled
   settled && inst.reaching === 0 && trimHolds(inst)
   settled && inst.reaching < m.reaches && inst.time - inst.lastLand >= m.stepGap && stepOn(inst, m)
-  inst.meal.arm || (inst.mood === MOOD.STALK ? strikeAt(inst, inst.target.x, inst.target.y, false) : maybeProbe(inst))
+  inst.meal.arm || (inst.mood === MOOD.STALK ? strikeHunting(inst) : maybeProbe(inst))
   for (let i = 0; i < inst.arms.length; i++) feel(inst, inst.arms[i], ctx)
 }
 //
@@ -2352,6 +2377,9 @@ function pose(inst, alpha, dt) {
     d.ay = lerp(arm.p.ay, arm.ay, alpha)
     arm.swell = Math.max(LIMB.girth.thin, Math.min(LIMB.girth.thick, (REACH_MAX * LIMB.girth.rest / (arm.seg * SEGS)) ** LIMB.girth.pow))
     smoothDrawn(arm, dt)
+    Look.rootIn(inst, arm)
+    stiffRoot(arm)
+    easeBends(arm)
     bendEnd(d, arm.nx, arm.ny)
     Look.layArm(arm)
     clearCurve(arm) && Look.measureArm(arm)
@@ -2385,6 +2413,54 @@ function smoothDrawn(arm, dt) {
     gvy[j] = (gvy[j] - DRAW_W * ky * dt) * e
     nx[j] = gx[j]
     ny[j] = gy[j]
+  }
+}
+//
+// A limb's root is stiff: the chain's first ROOT_STIFF points as drawn are
+// drawn toward the straight way from the shoulder to the point after
+// them — the nearer the shoulder, the more — so a limb leaves the head
+// the way it goes (a limb lifted over the head does not sag in a loop
+// under it first).
+//
+function stiffRoot(arm) {
+  const { nx, ny } = arm
+  for (let j = 1; j < ROOT_STIFF; j++) {
+    const u = j / ROOT_STIFF
+    nx[j] += (nx[0] + (nx[ROOT_STIFF] - nx[0]) * u - nx[j]) * (1 - u)
+    ny[j] += (ny[0] + (ny[ROOT_STIFF] - ny[0]) * u - ny[j]) * (1 - u)
+  }
+}
+//
+// The chain's points as drawn, eased where they fold (see BEND_MOST): its
+// ends — shoulder and wrist — stay. Points bunched up at the shoulder
+// (within BEND_SHORT of a piece of it: a limb with more length than its
+// way needs piles it up there) are first laid out evenly on the straight
+// way from the shoulder to the first point past them.
+//
+function easeBends(arm) {
+  const { nx, ny } = arm
+  const short = arm.seg * BEND_SHORT
+  let out = 1
+  while (out < SEGS && vecLen(nx[out] - nx[0], ny[out] - ny[0]) < short) out++
+  for (let j = 1; j < out; j++) {
+    nx[j] = nx[0] + (nx[out] - nx[0]) * j / out
+    ny[j] = ny[0] + (ny[out] - ny[0]) * j / out
+  }
+  for (let pass = 0; pass < BEND_PASSES; pass++) {
+    for (let j = 1; j < SEGS; j++) {
+      const ax = nx[j] - nx[j - 1]
+      const ay = ny[j] - ny[j - 1]
+      const bx = nx[j + 1] - nx[j]
+      const by = ny[j + 1] - ny[j]
+      const turn = Math.abs(Math.atan2(ax * by - ay * bx, ax * bx + ay * by))
+      const piece = Math.min(vecLen(ax, ay), vecLen(bx, by))
+      const most = Math.min(BEND_MOST, piece / (Look.widthAt(arm, j / SEGS) * BEND_ROOM))
+      const shut = piece < short
+      if (turn <= most && !shut) continue
+      const e = shut ? 1 : Math.min(1, (turn - most) / most)
+      nx[j] += ((nx[j - 1] + nx[j + 1]) * HALF - nx[j]) * e
+      ny[j] += ((ny[j - 1] + ny[j + 1]) * HALF - ny[j]) * e
+    }
   }
 }
 //
@@ -2588,6 +2664,8 @@ function seize(inst, arm, b) {
   meal.kick = 1
   meal.way = 0
   meal.turned = false
+  meal.near = Infinity
+  meal.stall = 0
   meal.hunted = inst.mood === MOOD.STALK
   inst.mood = MOOD.EXPLORE
   inst.ctx.onSeize(b.prey)
@@ -2605,6 +2683,36 @@ function strikeAt(inst, x, y, letGo) {
   if (!pick || !startStrike(inst, pick, x, y)) return
   inst.anchored = countState(inst, STATE.HOLD)
   inst.strikeAt = inst.time + STRIKE_GAP
+}
+//
+// Hunting, it strikes — at the prey within reach of a free hand (the
+// nearest one to the shoulder of a hand that could strike it: within
+// STRIKE_REACH of a limb, a straight way there clear), where that prey
+// will be in STRIKE_TIME s: close by, what it hunts is any prey, not only
+// the one it stalks — else at the spot it stalks. Not while it is fed.
+//
+function strikeHunting(inst) {
+  const j = inst.time < inst.fedUntil ? -1 : preyInReach(inst)
+  if (j < 0) return strikeAt(inst, inst.target.x, inst.target.y, false)
+  const b = inst.beings[j]
+  strikeAt(inst, b.x + inst.beingVx[j] * STRIKE_TIME, b.y + inst.beingVy[j] * STRIKE_TIME, false)
+}
+function preyInReach(inst) {
+  const beings = inst.beings
+  let pick = -1
+  let best = REACH_MAX * STRIKE_REACH
+  for (let j = 0; j < (beings?.length ?? 0); j++) {
+    const b = beings[j]
+    if (!b.live || !b.prey) continue
+    for (let i = 0; i < inst.arms.length; i++) {
+      const arm = inst.arms[i]
+      const d = vecLen(b.x - arm.sx, b.y - arm.sy)
+      if (arm.state !== STATE.FREE || arm.drag || d >= best || !isWayClear(arm.sx, arm.sy, b.x, b.y, 0)) continue
+      best = d
+      pick = j
+    }
+  }
+  return pick
 }
 //
 // The hand in a given state that can strike at a point: the one whose
@@ -2663,19 +2771,22 @@ function mouthSpot(inst, out) {
 // (from ahead; from ahead and below; from below); with no room any way,
 // it turns its head round once to eat facing the other side. Once there
 // the hand is pressed to the mouth and held still, and only then it eats
-// (see eat); not there within eat.carryMost s, it lets its prey drop.
-// A meal never hangs: its hand's limb caught behind something for
-// eat.carryMost s on end (nothing of the meal goes on meanwhile), or the
-// whole meal taking MEAL_SLACK s longer than its carrying and its bites
-// can, and it gives the meal up there.
+// (see eat); not there within eat.carryMost s, it lets its prey go.
+// Bringing it never hangs: its hand's limb caught behind something for
+// eat.carryMost s on end, the hand getting no nearer the mouth (see
+// stalled), or the whole meal taking MEAL_SLACK s longer than its
+// carrying and its bites can, and it lets the prey go there. Once it has
+// bitten it eats it all up: its hand is at its mouth (even caught, it
+// goes on eating).
 //
 function carryPrey(inst, arm, px, py, dt) {
   const meal = inst.meal
   meal.t += dt
-  meal.caught = arm.drag ? meal.caught + dt : 0
+  meal.caught = arm.drag && !meal.biting ? meal.caught + dt : 0
   meal.kick = meal.bites ? Math.max(0, meal.kick - dt / KICK_FADE) : 1
-  if (meal.caught > EAT.carryMost || meal.t > EAT.carryMost + bitesOf(meal.prey) * MEAL_ROUND + MEAL_SLACK) return giveMealUp(inst, arm)
-  if (arm.drag) return
+  const stuck = !meal.biting && stalled(inst, arm, dt)
+  if (!meal.bites && (stuck || meal.caught > EAT.carryMost || meal.t > EAT.carryMost + bitesOf(meal.prey) * MEAL_ROUND + MEAL_SLACK)) return giveMealUp(inst, arm)
+  if (arm.drag && !meal.biting) return
   const reach = inst.hand.palm + inst.hand.finger * HOLD_AT + aheadOf(meal.prey, meal.bites)
   const pushed = meal.biting && meal.phase <= PHASE.BITE
   const off = reach + (pushed ? (meal.prey.mouthful ? -(meal.prey.deep ?? EAT.deep) : 0) : (meal.prey.back ?? EAT.back))
@@ -2693,11 +2804,31 @@ function carryPrey(inst, arm, px, py, dt) {
   giveMealUp(inst, arm)
 }
 //
-// The meal is given up where the hand is: what is left of the prey drops
-// (the level is told, unless nothing was left of it any more).
+// Whether the meal's hand has stopped getting nearer the mouth: not
+// eat.gain px nearer than it ever was for eat.stall s on end.
+//
+function stalled(inst, arm, dt) {
+  const meal = inst.meal
+  const mouth = mouthSpot(inst, inst.mouthAt)
+  const d = vecLen(arm.wx - mouth.x, arm.wy - mouth.y)
+  if (d < meal.near - EAT.gain) {
+    meal.near = d
+    meal.stall = 0
+  }
+  meal.stall += dt
+  return meal.stall > EAT.stall
+}
+//
+// The meal is given up: the prey is let go where the hand holds it — or
+// at the wrist, where that lies in something hard (the level is told,
+// unless nothing was left of it any more).
 //
 function giveMealUp(inst, arm) {
-  inst.meal.done || inst.ctx.onDrop(inst.meal.prey, arm.wx, arm.wy)
+  const hold = inst.hand.palm + inst.hand.finger * HOLD_AT
+  const x = arm.wx + arm.ax * hold
+  const y = arm.wy + arm.ay * hold
+  const clear = !isHard(Math.round(x), Math.round(y))
+  inst.meal.done || inst.ctx.onDrop(inst.meal.prey, clear ? x : arm.wx, clear ? y : arm.wy)
   endMeal(inst)
 }
 //
@@ -2843,7 +2974,11 @@ function endMeal(inst) {
 // took off, in the mouth while it is chewed — eat.inside px in from the
 // mouth's front as the head is drawn — and what the hand still holds,
 // HOLD_AT along the drawn hand's fingers, with where those fingers lie
-// on it; both with the hand's turn (degrees).
+// on it, over the hand's back finger — with how the jaws work on it
+// (inst.jaws: `squeeze`, 0 … 1 as they close on it for a bite, `deep` px
+// from its end; `tear`, 1 … 0 over TEAR_TIME s once they have bitten the
+// piece off it, `gap` px from its end to the mouth's front); both with
+// the hand's turn (degrees).
 //
 function drawMeal(inst) {
   const meal = inst.meal
@@ -2858,8 +2993,15 @@ function drawMeal(inst) {
     inst.ideal.y = p.y + fx * Math.sin(p.tilt) + Look.MOUTH_AT.y * Math.cos(p.tilt)
     inst.heldDraw(meal.prey, inst.ideal, turn, meal.bites, 0, 1 - meal.left / EAT.chew, null)
   }
-  if (meal.done || meal.bites >= bitesOf(meal.prey)) return
+  if (!holdsMeal(inst)) return
+  Look.drawHand(inst, meal.arm, Look.HAND.BACK)
   inst.ideal.x = d.wx + d.ax * hold
   inst.ideal.y = d.wy + d.ay * hold
-  inst.heldDraw(meal.prey, inst.ideal, turn, meal.bites, meal.kick, -1, Look.clawLines(inst, meal.arm))
+  const jaws = inst.jaws
+  jaws.squeeze = meal.biting && meal.phase === PHASE.BITE ? 1 - Math.max(0, meal.left) / EAT.bite : 0
+  jaws.tear = meal.biting && meal.phase === PHASE.CHEW ? Math.max(0, 1 - (EAT.chew - meal.left) / TEAR_TIME) : 0
+  jaws.deep = meal.prey.deep ?? EAT.deep
+  const mouth = mouthSpot(inst, inst.mouthAt)
+  jaws.gap = Math.max(0, vecLen(d.wx - mouth.x, d.wy - mouth.y) - hold - aheadOf(meal.prey, meal.bites))
+  inst.heldDraw(meal.prey, inst.ideal, turn, meal.bites, meal.kick, -1, Look.clawLines(inst, meal.arm), jaws)
 }

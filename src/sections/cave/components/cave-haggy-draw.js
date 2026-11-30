@@ -118,24 +118,41 @@ const FINGERS = [
   }
 ]
 const FINGER_SUBS = 4
-const ROOT_CAP = [1, 0.94, 0.8, 0.6, 0.35, 0.12]
+const ROOT_CAP_STEPS = 10
+const ROOT_CAP = Array.from({ length: ROOT_CAP_STEPS }, (_, n) => Math.cos(n / ROOT_CAP_STEPS * Math.PI / 2))
 //
 // A limb grows out of the head as a limb of flesh does: thicker at its
 // root (ROOT_FLARE more of its width there, easing off over ROOT_FLARE_LEN
 // px), its skin darker toward the root (ROOT_DARK of its light gone right
 // at it, all back ROOT_SHADE px along it: the crease where it meets the
-// head), and a near limb's root sits in a soft hollow on the head (an
-// ellipse SOCKET_R × SOCKET_FLAT of the root's half width, its long side
-// along the limb, of C.socket at SOCKET_ALPHA).
+// head).
+// No root ever shows a hard end: a limb comes out of the head's skin —
+// from the tip of its rounded end (a half circle behind its first point)
+// to ROOT_FADE px along it, whatever of it lies on the head (inside
+// ROOT_RIM of its outline as the view drawn now shows it) fades in out of
+// the skin, so its end shows as a soft half circle; what lies off the
+// head comes in whole over OUT_SOFT px past the outline (no gap between
+// head and limb, no hard corner of a limb poking out past the head's
+// edge) — but its rounded end never: that stays as faint as on the head
+// (a limb lifted over the head points it down, out under the head's rim).
+// Its drawn root is pulled in so that the rounded end lies on the head
+// (see rootIn: as far out as it has the room, found in ROOT_STEPS
+// halvings).
+// Each view's outline is read off
+// its picture once (RIM_ANGLES ways round its middle: how far out its
+// picture is solid, RIM_SOLID of full alpha or more).
 //
 const ROOT_FLARE = 0.35
 const ROOT_FLARE_LEN = 26
 const ROOT_DARK = 0.45
 const ROOT_SHADE = 22
-const SOCKET_R = 1.15
-const SOCKET_FLAT = 0.8
-const SOCKET_ALPHA = 0.38
-const SOCKET_STEPS = 18
+const ROOT_RIM = 0.94
+const ROOT_FADE = 14
+const OUT_SOFT = 10
+const ROOT_STEPS = 12
+const ROOT_ROOM = 0.6
+const RIM_ANGLES = 64
+const RIM_SOLID = 160
 //
 // The buttons on the limbs' skin: world px per sheet px; each sits up to
 // BUTTON_SIDE of the limb's half width off its middle and is drawn out
@@ -275,6 +292,9 @@ const HAIR_PER = HAIR.rows.reduce((sum, row) => sum + row.n, 0)
 const LOCK_SEED = 12.9898
 const LOCK_SEEDS = { long: 1, thick: 2.7, set: 4.3, nudge: 6.1 }
 const HALF = 0.5
+const FULL_TURN = Math.PI * 2
+const RIM_COS = Float64Array.from({ length: RIM_ANGLES }, (_, i) => Math.cos((i / RIM_ANGLES - HALF) * FULL_TURN))
+const RIM_SIN = Float64Array.from({ length: RIM_ANGLES }, (_, i) => Math.sin((i / RIM_ANGLES - HALF) * FULL_TURN))
 const DEG = 180 / Math.PI
 const BYTE_MAX = 255
 const HEX_RADIX = 16
@@ -365,6 +385,51 @@ export function measureArm(arm) {
 }
 
 /**
+ * A limb's half width as drawn at a share of its length from the root
+ * (its root's flare, its swell and taper, its own thickness; world px).
+ * @param {Object} arm - Limb (its length as last laid)
+ * @param {number} u - Share of its length from the root, 0 … 1
+ * @returns {number}
+ */
+export function widthAt(arm, u) {
+  return halfWidth(arm, u)
+}
+
+/**
+ * Pulls a limb's drawn root (its chain's first drawn point, arm.nx[0] /
+ * ny[0]) in toward the head's middle until it lies ROOT_ROOM of its root's
+ * half width (at rest) off the head's outline as drawn this frame every
+ * way round — so its rounded end lies on the head whichever way the limb
+ * runs (but for the faint tip of it) (the roots are placed for the head side on: turned, its picture is
+ * narrower and a hind root lies out past it). How far in depends on the
+ * head's pose alone, never on the limb: the root stays put on the head
+ * however the limb moves.
+ * @param {Object} inst - Climber instance (its pose for this frame)
+ * @param {Object} arm - Limb (its chain's drawn points)
+ */
+export function rootIn(inst, arm) {
+  if (!headFrame(inst)) return
+  const p = inst.pose
+  const strip = inst.strip
+  const room = HALF_W * arm.own.wide * A.taper[0] * (1 + ROOT_FLARE) * ROOT_ROOM
+  const x = arm.nx[0] - p.x
+  const y = arm.ny[0] - p.y
+  const far = vecLen(x, y)
+  if (far <= 0) return
+  const lx = (x * strip.c + y * strip.s) / far
+  const ly = (y * strip.c - x * strip.s) / far
+  if (roomAt(strip, lx, ly, far) >= room) return
+  let lo = 0
+  let hi = far
+  for (let n = 0; n < ROOT_STEPS; n++) {
+    const mid = (lo + hi) * HALF
+    roomAt(strip, lx, ly, mid) >= room ? (lo = mid) : (hi = mid)
+  }
+  arm.nx[0] = p.x + x * lo / far
+  arm.ny[0] = p.y + y * lo / far
+}
+
+/**
  * A new limb's curve points.
  * @returns {Array<{x: number, y: number, s: number}>}
  */
@@ -393,8 +458,13 @@ export function drawArm(inst, arm) {
   strip.band = parts.band.quad
   const end = SPINE_POINTS - 1
   arm.colors.length = 0
+  arm.opacities.length = 0
+  headFrame(inst)
   strip.lit = rootLit(0)
+  strip.from = -halfWidth(arm, 0)
+  strip.cap = true
   pushRoot(inst, arm, tile)
+  strip.cap = false
   for (let i = 0; i <= end; i++) {
     const p = spine[i]
     const a = spine[Math.max(0, i - 1)]
@@ -409,28 +479,14 @@ export function drawArm(inst, arm) {
       const prev = arm.len - spine[i - 1].s
       const edge = Math.floor(prev / tile)
       strip.lit = rootLit(arm.len - edge * tile)
+      strip.fade = rootFade(strip, arm.len - edge * tile)
       edge !== cell && pushEdge(inst, spine[i - 1], p, nx, ny, edge * tile, prev, back)
     }
     strip.lit = rootLit(p.s)
+    strip.fade = rootFade(strip, p.s)
     pushPair(inst, p.x, p.y, nx, ny, back / tile - cell)
   }
-  inst.k.drawPolygon({ pts: arm.pts, uv: arm.uv, indices: stripIndices(arm.pts.length), tex: frame.tex, colors: arm.colors })
-}
-
-/**
- * Draws the soft hollow on the head each near limb's root sits in (before
- * the near limbs, over the head).
- * @param {Object} inst - Climber instance
- */
-export function drawSockets(inst) {
-  for (let a = 0; a < inst.arms.length; a++) {
-    const arm = inst.arms[a]
-    if (!arm.over || !arm.len) continue
-    const p = arm.spine[0]
-    const q = arm.spine[1]
-    const r = halfWidth(arm, 0) * SOCKET_R
-    inst.k.drawEllipse({ pos: inst.socketAt.set(p.x, p.y), radiusX: r, radiusY: r * SOCKET_FLAT, angle: Math.atan2(q.y - p.y, q.x - p.x) * DEG, color: inst.socket, opacity: SOCKET_ALPHA, resolution: SOCKET_STEPS })
-  }
+  inst.k.drawPolygon({ pts: arm.pts, uv: arm.uv, indices: stripIndices(arm.pts.length), tex: frame.tex, colors: arm.colors, opacities: arm.opacities })
 }
 
 /**
@@ -588,6 +644,15 @@ function halfWidth(arm, u) {
 function rootLit(s) {
   const t = Math.min(1, s / ROOT_SHADE)
   return 1 - ROOT_DARK * (1 - t * t * (3 - 2 * t))
+}
+//
+// How far a limb has come out of the head's skin `s` px from its root
+// (below 0: on its rounded end): 0 at that end's tip (strip.from), all
+// the way at ROOT_FADE px — eased.
+//
+function rootFade(strip, s) {
+  const t = Math.max(0, Math.min(1, (s - strip.from) / (ROOT_FADE - strip.from)))
+  return t * t * (3 - 2 * t)
 }
 //
 // Its hair's locks (made once per climber): every point of every lock,
@@ -796,9 +861,80 @@ function pushPair(inst, x, y, nx, ny, u) {
   arm.colorPool[i] ??= inst.k.rgb(0, 0, 0)
   arm.colorPool[i + 1] ??= inst.k.rgb(0, 0, 0)
   arm.colors.push(litColor(arm.colorPool[i], inst.color, inst.strip.lit), litColor(arm.colorPool[i + 1], inst.color, inst.strip.lit))
+  arm.opacities.push(opacityAt(inst.strip, x + nx, y + ny), opacityAt(inst.strip, x - nx, y - ny))
   const share = Math.max(TILE_INSET, Math.min(1 - TILE_INSET, u))
   const ux = q.x + (band.x + (1 - share) * band.w) * q.w
   arm.uv.push(arm.uvPool[i].set(ux, q.y + band.y * q.h), arm.uvPool[i + 1].set(ux, q.y + (band.y + band.h) * q.h))
+}
+//
+// How opaque a corner of a limb's strip is drawn: the strip's own fade
+// there (strip.fade, see ROOT_FADE) — on the head, and on its rounded
+// root end (strip.cap) wherever it lies; off the head the rest comes in
+// whole over OUT_SOFT px past the outline.
+//
+function opacityAt(strip, x, y) {
+  if (strip.fade >= 1 || !strip.rim) return 1
+  if (strip.cap) return strip.fade
+  const lx = (x - strip.hx) * strip.c + (y - strip.hy) * strip.s
+  const ly = (y - strip.hy) * strip.c - (x - strip.hx) * strip.s
+  const out = Math.max(0, Math.min(1, (vecLen(lx, ly) - rimAt(strip, lx, ly)) / OUT_SOFT))
+  return strip.fade + (1 - strip.fade) * out * out * (3 - 2 * out)
+}
+//
+// The head as drawn this frame, for its limbs' roots (written to
+// inst.strip): its middle and turn, and the outline of the view that
+// shows most now — side on, half turned, face on, the other side half
+// turned, the other side (as drawHead fades them) — and whether that
+// picture is drawn mirrored; false before the atlas is made.
+//
+function headFrame(inst) {
+  const p = inst.pose
+  const strip = inst.strip
+  const rims = atlas?.rims
+  strip.hx = p.x
+  strip.hy = p.y
+  strip.c = Math.cos(p.tilt)
+  strip.s = Math.sin(p.tilt)
+  strip.rim = null
+  if (!rims) return false
+  const turn = (p.face * p.want + 1) * HALF
+  const at = TURN_FADES.findIndex(span => turn < (span[0] + span[1]) * HALF)
+  const view = at < 0 ? TURN_FADES.length : at
+  strip.rim = view === 0 || view === TURN_FADES.length ? rims.side : view === 2 ? rims.front : rims.quarter
+  strip.flip = view < 2 ? p.want < 0 : view > 2 && p.want > 0
+  return true
+}
+//
+// How far out the head's outline lies (world px, ROOT_RIM of it) the way
+// of a point in the head's own frame (lx ahead the head's picture's
+// right, ly down): between the two nearest ways it was read along.
+//
+function rimAt(strip, lx, ly) {
+  const at = (Math.atan2(ly, strip.flip ? -lx : lx) / FULL_TURN + HALF) * RIM_ANGLES
+  const i = Math.floor(at)
+  const t = at - i
+  return (strip.rim[i % RIM_ANGLES] * (1 - t) + strip.rim[(i + 1) % RIM_ANGLES] * t) * ROOT_RIM
+}
+//
+// How much room a point `at` px out from the head's middle along a way
+// (lx, ly: a unit vector in the head's own frame) has round it: how far
+// it lies from the head's outline the nearest way — below 0 out past it.
+//
+function roomAt(strip, lx, ly, at) {
+  const near = clearance(strip, lx * at, ly * at)
+  return at < rimAt(strip, lx, ly) ? near : -near
+}
+//
+// How far a point on the head (in the head's own frame) lies from the
+// head's outline, the nearest way (its RIM_ANGLES points; ROOT_RIM of it).
+//
+function clearance(strip, lx, ly) {
+  let best = Infinity
+  for (let i = 0; i < RIM_ANGLES; i++) {
+    const r = strip.rim[i] * ROOT_RIM
+    best = Math.min(best, vecLen(lx - RIM_COS[i] * r * (strip.flip ? -1 : 1), ly - RIM_SIN[i] * r))
+  }
+  return best
 }
 //
 // A colour `lit` as bright as `base`.
@@ -810,10 +946,10 @@ function litColor(out, base, lit) {
   return out
 }
 //
-// The limb's root end, rounded off to a half circle (a limb on the near
-// side lies over the head: its end shows there): ROOT_CAP's steps back
-// from its first point — each a share of its half width there — the
-// strip narrowing as a circle does, down to a point.
+// The limb's root end, rounded off to a half circle: ROOT_CAP's steps
+// back from its first point — each a share of its half width there — the
+// strip narrowing as a circle does, down to a point; faded in from that
+// point on (see ROOT_FADE).
 //
 function pushRoot(inst, arm, tile) {
   const p = arm.spine[0]
@@ -826,6 +962,7 @@ function pushRoot(inst, arm, tile) {
   for (let n = 0; n < ROOT_CAP.length; n++) {
     const back = ROOT_CAP[n] * half
     const wide = Math.sqrt(1 - ROOT_CAP[n] * ROOT_CAP[n]) * half
+    inst.strip.fade = rootFade(inst.strip, -back)
     pushPair(inst, p.x - tx * back, p.y - ty * back, ty * wide, -tx * wide, u)
   }
 }
@@ -967,7 +1104,28 @@ function buildAtlas() {
     y += size.h + ATLAS_GAP
   })
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
-  return { canvas, parts }
+  return { canvas, parts, rims: { side: rimOf(head, HEAD.pivot, HEAD_SCALE), quarter: rimOf(quarter, QUARTER.pivot, QUARTER_SCALE), front: rimOf(front, FRONT.pivot, FRONT_SCALE) } }
+}
+//
+// A head picture's outline round its middle (see RIM_ANGLES): along each
+// way out from its pivot, how far (world px) it stays solid.
+//
+function rimOf(src, pivot, scale) {
+  const { data, width, height } = src.getContext('2d').getImageData(0, 0, src.width, src.height)
+  const rim = new Float32Array(RIM_ANGLES)
+  for (let i = 0; i < RIM_ANGLES; i++) {
+    const dx = RIM_COS[i]
+    const dy = RIM_SIN[i]
+    let r = 0
+    for (;;) {
+      const x = Math.round(pivot.x + dx * (r + 1))
+      const y = Math.round(pivot.y + dy * (r + 1))
+      if (x < 0 || y < 0 || x >= width || y >= height || data[(y * width + x) * 4 + 3] < RIM_SOLID) break
+      r++
+    }
+    rim[i] = r * scale
+  }
+  return rim
 }
 //
 // A head picture with its lower jaw taken out and the throat painted where

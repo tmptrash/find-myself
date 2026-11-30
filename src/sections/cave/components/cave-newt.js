@@ -218,6 +218,13 @@ const FALL_CHANCE = 0.04
 const FALL_CLEAR = 14
 const FALL_G = 1500
 const FALL_KICK = 0.8
+//
+// Let go by the climber in the air, it falls from where it hung onto the
+// floor under its middle — or, with none clear under it, under a spot
+// DROP_SHIFTS px off to one side (the nearest that has one), its body
+// drifting over as it falls.
+//
+const DROP_SHIFTS = [0, 12, -12, 24, -24, 40, -40, 60, -60, 90, -90]
 const LAND_STILL = 0.5
 const LAND_TREMOR = 0.8
 const SIDE_HOLD = 0.25
@@ -297,8 +304,15 @@ const LID_SIDES = 14
 // off it, the wider the nearer), shut at the bite —, opening at JAW_RATE
 // per s and snapping shut at JAW_SNAP; past JAW_SHUT it is drawn open:
 // its body without its jaw, the jaw turned, the dark of its mouth between
-// them, its mouthful held between its lips.
+// them, its mouthful held between its lips. Going for the hero it opens
+// its mouth JAW_LUNGE wide as its nose closes in on him (as wide as the
+// level says: see gapeAt); a bite takes BITE_SNAP s: its mouth opens
+// JAW_LUNGE wide, and for the last BITE_SHUT s of it the jaws snap shut —
+// the moment they do is the bite (see snapped).
 //
+const JAW_LUNGE = 0.65
+const BITE_SNAP = 0.32
+const BITE_SHUT = 0.18
 const JAW_WIDE = 0.55
 const JAW_CHEW = 0.35
 const JAW_NEAR = 45
@@ -416,6 +430,23 @@ const HELD_KICK_HZ = 3.4
 const HELD_STEP = 0.45
 const HELD_BEND = 0.7
 const HELD_WOUND = 0.32
+//
+// The climber's jaws on a held newt's bitten end (drawHeld's `jaws`):
+// closing on it for a bite, the body is pinched in at the teeth — `deep`
+// px back from its end, BITE_PINCH of its thickness at most, easing out
+// over BITE_PINCH_W px either way — and what lies in the mouth past them
+// is pressed flatter (BITE_FLAT); the piece just bitten off, what is left
+// still hangs on to it: its end drawn out in a strand all the way to the
+// mouth's front (its last TEAR_POINTS points pulled on), thinning to
+// TEAR_STRAND of its thickness at its end the more it stretches, until it
+// snaps back at TEAR_SNAP of the tear.
+//
+const BITE_PINCH = 0.55
+const BITE_PINCH_W = 5
+const BITE_FLAT = 0.25
+const TEAR_POINTS = 6
+const TEAR_STRAND = 0.3
+const TEAR_SNAP = 0.7
 const WOUND_TEETH = 7
 const WOUND_TOOTH = 6
 const WOUND_SHORT = 0.25
@@ -508,6 +539,10 @@ export function create(cfg) {
     lid: null,
     lidColor: null,
     jaw: 0,
+    lunge: 0,
+    snapFor: 0,
+    snapped: true,
+    snapNow: false,
     gape: null,
     gapeColor: null,
     hinge: { x: 0, y: 0, angle: 0, turn: 0, long: 1, mirrored: false },
@@ -704,6 +739,39 @@ export function bitHero(inst) {
 }
 
 /**
+ * It goes to bite (unless it is biting already): its mouth opens wide,
+ * then its jaws snap shut (see snapped).
+ * @param {Object} inst - Newt
+ */
+export function startBite(inst) {
+  if (inst.snapFor > 0) return
+  inst.snapFor = BITE_SNAP
+  inst.snapped = false
+}
+
+/**
+ * Whether its jaws have snapped shut this very frame: the moment a bite
+ * it started bites (once a bite).
+ * @param {Object} inst - Newt
+ * @returns {boolean}
+ */
+export function snapped(inst) {
+  const now = inst.snapNow
+  inst.snapNow = false
+  return now
+}
+
+/**
+ * How wide it means to open its mouth going for the hero this frame
+ * (0 … 1 of JAW_LUNGE: its nose nearer him, wider); said anew every frame.
+ * @param {Object} inst - Newt
+ * @param {number} open - 0 … 1
+ */
+export function gapeAt(inst, open) {
+  inst.lunge = open
+}
+
+/**
  * Whether it is hungry: its energy under HUNGRY.
  * @param {Object} inst - Newt
  * @returns {boolean}
@@ -778,6 +846,42 @@ export function comeUpAt(inst, eco, hole, after) {
   setState(inst, STATE.HIDING)
   lieIn(inst, hole)
   lay(inst, eco.floors[inst.floor], false)
+}
+
+/**
+ * The climber has let it go in the air: its body as it hung there falls
+ * onto a floor (see DROP_SHIFTS) and, once down, it runs from the climber.
+ * @param {Object} inst - Newt (just made, see cave-eco.js)
+ * @param {Object} eco - The burrows' world (its time, floors)
+ * @param {Float32Array} xs - World X of its body's points as it hung (SPINE, tail first)
+ * @param {Float32Array} ys - World Y of them
+ * @param {number} fromX - World X of the climber
+ * @returns {boolean} False where no floor lies clear under it anywhere near
+ */
+export function drop(inst, eco, xs, ys, fromX) {
+  for (let i = 0; i < SPINE; i++) {
+    inst.xs[i] = xs[i]
+    inst.ys[i] = ys[i]
+  }
+  inst.ups.fill(1)
+  const fell = DROP_SHIFTS.some(shift => startFall(inst, eco, shift))
+  if (!fell) return false
+  inst.fear = SCATTER
+  inst.fearX = fromX
+  setState(inst, STATE.FLEE)
+  return true
+}
+
+/**
+ * The middle of its body as it lies now (written to `out`).
+ * @param {Object} inst - Newt
+ * @param {{x: number, y: number}} out - Written: world point
+ * @returns {{x: number, y: number}} out
+ */
+export function middleOf(inst, out) {
+  out.x = inst.xs[MIDDLE]
+  out.y = inst.ys[MIDDLE]
+  return out
 }
 
 /**
@@ -858,11 +962,13 @@ export function chewed(inst) {
  * @param {number} share - How much of it is left, 0 … 1
  * @param {number} grip - Where the hand holds it: its share of what is left, from the tail's tip (0.5: by its middle)
  * @param {number} time - The world's time (s)
+ * @param {{squeeze: number, tear: number, deep: number, gap: number}|null} [jaws=null] - The climber's jaws on its bitten end (see BITE_PINCH): squeeze 0 … 1 as they close on it `deep` px from its end, tear 1 … 0 once they have bitten a piece off, `gap` px from its end to the mouth's front
  */
-export function drawHeld(k, parts, spine, blind, x, y, turn, struggle, share, grip, time) {
+export function drawHeld(k, parts, spine, blind, x, y, turn, struggle, share, grip, time, jaws = null) {
   const prefix = blind ? 'blindNewt' : 'newt'
   const body = parts[`${prefix}Body`]
-  writhe(spine, x, y, turn, struggle, share, grip, time)
+  writhe(spine, x, y, turn, struggle, share, grip, time, Boolean(jaws))
+  jaws && shapeBite(spine, share, jaws)
   drawLooseLegs(k, parts, prefix, spine.xs, spine.ys, share, struggle, time, false)
   EcoAtlas.drawStrip(k, body, spine.xs, spine.ys, SPINE, 1, spine.girth, 1, share)
   spine.woundX = spine.xs[SPINE - 1]
@@ -1016,7 +1122,12 @@ function drawBits(inst, k, parts) {
 function openJaw(inst, dt) {
   const m = inst.mouthful
   const closing = inst.state === STATE.HUNT && inst.den < 0 && inst.run < 0 ? Math.max(0, 1 - Math.abs(inst.goal - inst.x) / JAW_NEAR) : 0
-  const want = m.left > 0 ? JAW_CHEW * Math.sin(Math.PI * (1 - m.chewIn / CHEW_TIME)) : JAW_WIDE * closing
+  inst.snapFor = Math.max(0, inst.snapFor - dt)
+  const shut = inst.snapFor > 0 && inst.snapFor <= BITE_SHUT
+  shut && !inst.snapped && (inst.snapNow = inst.snapped = true)
+  const lunge = JAW_LUNGE * (inst.snapFor > 0 ? 1 : inst.lunge)
+  const want = m.left > 0 ? JAW_CHEW * Math.sin(Math.PI * (1 - m.chewIn / CHEW_TIME)) : shut ? 0 : Math.max(JAW_WIDE * closing, lunge)
+  inst.lunge = 0
   inst.jaw += (want - inst.jaw) * Math.min(1, (want < inst.jaw ? JAW_SNAP : JAW_RATE) * dt)
 }
 //
@@ -1687,12 +1798,13 @@ function offWall(inst, floor) {
 }
 //
 // It lets go: its body as it lies now falls from there toward the floor
-// under its middle (false, and it holds on, where there is none to fall
+// under its middle — or under a spot `shift` px off to one side, drifting
+// over as it falls (false, and it holds on, where there is none to fall
 // clear onto).
 //
-function startFall(inst, eco) {
+function startFall(inst, eco, shift = 0) {
   const mid = Math.floor(SPINE * HALF)
-  const cx = inst.xs[mid]
+  const cx = inst.xs[mid] + shift
   const cy = inst.ys[mid]
   const under = floorUnder(eco, cx, cy)
   if (under < 0) return false
@@ -1805,7 +1917,7 @@ function drawFalling(inst, k, parts) {
 //
 // Legs hanging loose off a body (of which `share` is left): at its hips
 // and shoulders, kicking `kick` hard — straight down (`down`), or out
-// across the body.
+// across the body — each whole, its hand on.
 //
 function drawLooseLegs(k, parts, prefix, xs, ys, share, kick, time, down) {
   for (let n = 0; n < HELD_LEGS.length; n++) {
@@ -1814,7 +1926,7 @@ function drawLooseLegs(k, parts, prefix, xs, ys, share, kick, time, down) {
     const tx = xs[at + 1] - xs[at - 1]
     const ty = ys[at + 1] - ys[at - 1]
     const swing = Math.sin(time * HELD_KICK_HZ * TAU + n * HELD_STEP * SPINE) * HELD_KICK * kick
-    EcoAtlas.drawLooseLeg(k, parts[`${prefix}Thigh${n}`], parts[`${prefix}Shin${n}`], xs[at], ys[at], (down ? DOWN : Math.atan2(tx, -ty)) + swing, HELD_BEND + swing, false)
+    EcoAtlas.drawLooseLeg(k, parts[`${prefix}Thigh${n}`], parts[`${prefix}Shin${n}`], xs[at], ys[at], (down ? DOWN : Math.atan2(tx, -ty)) + swing, HELD_BEND + swing, false, 1, 1, parts[`${prefix}Hand${n}`])
   }
 }
 //
@@ -2527,9 +2639,11 @@ function layHand(hand, pose, nx, ny) {
 // before by how the body bends there now
 // (a wave running down it, a coil of the whole, a thrash) — the more the
 // harder it struggles — and, the less it struggles, the more each half
-// hangs straight down; how thick it shows at each point as it twists.
+// hangs straight down (but its bitten end, while it is `fed` to the jaws:
+// pushed into the mouth, it runs on along the hand); how thick it shows
+// at each point as it twists.
 //
-function writhe(spine, x, y, turn, struggle, share, grip, time) {
+function writhe(spine, x, y, turn, struggle, share, grip, time, fed) {
   const step = LENGTH * share / (SPINE - 1)
   const mid = (SPINE - 1) * HALF
   const at = grip * (SPINE - 1)
@@ -2542,7 +2656,7 @@ function writhe(spine, x, y, turn, struggle, share, grip, time) {
   for (let i = first + 1; i < SPINE; i++) {
     const d = i === first + 1 ? (i - at) * step : step
     way += bendAt(i, struggle, thrash, time) * d
-    const toward = towardDown(way, droop * Math.min(1, (i - at) / mid))
+    const toward = fed ? way : towardDown(way, droop * Math.min(1, (i - at) / mid))
     px += Math.cos(toward) * d
     py += Math.sin(toward) * d
     spine.xs[i] = px
@@ -2563,6 +2677,34 @@ function writhe(spine, x, y, turn, struggle, share, grip, time) {
   for (let i = 0; i < SPINE; i++) {
     const roll = Math.max(0, Math.sin(time * HELD_TWIST_HZ * TAU + i / (SPINE - 1) * Math.PI))
     spine.girth[i] = 1 - HELD_TWIST * struggle * roll * roll
+  }
+}
+//
+// The jaws' work on a held newt's bitten end (see BITE_PINCH): its body
+// pinched in at the teeth and pressed flat past them as they close; just
+// bitten, its end drawn out toward the mouth in a thinning strand that
+// snaps back.
+//
+function shapeBite(spine, share, jaws) {
+  const step = LENGTH * share / (SPINE - 1)
+  const last = SPINE - 1
+  for (let i = 0; i < SPINE && jaws.squeeze > 0; i++) {
+    const back = (last - i) * step
+    const near = (back - jaws.deep) / BITE_PINCH_W
+    const flat = back < jaws.deep ? BITE_FLAT * jaws.squeeze : 0
+    spine.girth[i] *= (1 - BITE_PINCH * jaws.squeeze * Math.exp(-near * near)) * (1 - flat)
+  }
+  const pull = (1 - jaws.tear) / TEAR_SNAP
+  if (jaws.tear <= 0 || pull >= 1 || jaws.gap <= 0) return
+  const dx = spine.xs[last] - spine.xs[last - 1]
+  const dy = spine.ys[last] - spine.ys[last - 1]
+  const len = Math.hypot(dx, dy) || 1
+  for (let n = 1; n <= TEAR_POINTS; n++) {
+    const i = last - TEAR_POINTS + n
+    const w = n / TEAR_POINTS
+    spine.xs[i] += dx / len * jaws.gap * w * w
+    spine.ys[i] += dy / len * jaws.gap * w * w
+    spine.girth[i] *= 1 - (1 - TEAR_STRAND) * w * pull
   }
 }
 //

@@ -671,6 +671,18 @@ export function snatch(inst, from, toward) {
 }
 
 /**
+ * Something that caught the runner has let it go at a spot, whole: it is
+ * back at once, on the nearest run there, and bolts.
+ * @param {Object} inst - Runner instance
+ * @param {{x: number, y: number}} at - Where it was let go (world)
+ */
+export function release(inst, at) {
+  inst.goneFor = 0
+  comeFrom(inst, at, null)
+  startle(inst, at)
+}
+
+/**
  * Sends the runner toward a spot along the run it is on.
  * @param {Object} inst - Runner instance
  * @param {{x: number, y: number}} to - World spot

@@ -352,6 +352,26 @@ export function onUpdate(inst, dt, eco, seen) {
 }
 
 /**
+ * The climber has let it go in the air: it is a ball there, falling (it
+ * lands as any falling ball does, and unrolls once it feels safe).
+ * @param {Object} inst - Woodlouse (just made, see cave-eco.js)
+ * @param {number} x - World X of its middle
+ * @param {number} y - World Y of its middle
+ */
+export function dropAt(inst, x, y) {
+  inst.x = x
+  inst.y = y
+  inst.vx = 0
+  inst.vy = 0
+  inst.into = -1
+  inst.wantClimb = -1
+  inst.climb = -1
+  inst.calm = 0
+  inst.grounded = false
+  setState(inst, STATE.CURLED)
+}
+
+/**
  * A hard landing beside it: a walking woodlouse is thrown on its back; a
  * ball only hops.
  * @param {Object} inst - Woodlouse

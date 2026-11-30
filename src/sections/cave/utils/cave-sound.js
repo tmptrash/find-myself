@@ -247,12 +247,28 @@ const GRIP_CRUMB_LP = 700
 const GRIP_CRUMB_TIME = 0.03
 const GRIP_CRUMB_SHARE = 0.18
 //
-// The climber eating a woodlouse: one of the recorded wet swamp sounds
-// (SWAMP_FILES, read once per cave sound bus), SWAMP_GAIN loud right by
-// the hero.
+// The climber eating a woodlouse: the recorded wet swamp sound
+// (SWAMP_FILE, read once per cave sound bus), SWAMP_GAIN loud right by
+// the hero — never twice the same: the bite is the whole of it, played
+// slower (SWAMP_BITE.rate: a deeper, fuller squelch) and a little
+// muffled (lowpass at SWAMP_BITE.lp Hz); a chew only a slice of it from
+// anywhere along it (SWAMP_CHEW.long s of the recording, faded in over
+// SWAMP_CHEW.attack s and out over SWAMP_CHEW.release s), at its own
+// pitch (rate), muffled by the shut mouth (lp) and as loud as it happens
+// to be (gain) — and now and then (SWAMP_SMACK.chance) a short wet smack
+// of the jaws a moment after it (`after` s), a slice `long` s of the
+// recording played higher (rate) and softer (gain). Ranges are [from, to].
+// A slice starts only where the recording is loud (read once it is
+// decoded: every SWAMP_LOUD.window s whose loudness is SWAMP_LOUD.share of
+// its loudest or more, SWAMP_LOUD.lead s before it so its onset is in) —
+// never in the silence after its squelch.
 //
-const SWAMP_FILES = ['./sounds/swamp1.mp3', './sounds/swamp4.mp3']
+const SWAMP_FILE = './sounds/swamp1.mp3'
 const SWAMP_GAIN = 0.8
+const SWAMP_BITE = { rate: [0.82, 0.95], lp: [2600, 3600] }
+const SWAMP_CHEW = { long: [0.16, 0.32], rate: [0.9, 1.25], lp: [900, 1800], gain: [0.75, 1], attack: 0.015, release: 0.06 }
+const SWAMP_LOUD = { window: 0.01, share: 0.35, lead: 0.02 }
+const SWAMP_SMACK = { chance: 0.4, after: [0.07, 0.12], long: [0.06, 0.1], rate: [1.3, 1.6], lp: [1600, 2600], gain: [0.35, 0.55] }
 //
 // The climber's bite into flesh: its jaws' dull clamp (brown noise under
 // BITE_THUD_LP Hz, BITE_THUD_TIME s), the wet tear of the meat (a band of
@@ -277,30 +293,29 @@ const BITE_RIP_LP = 700
 const BITE_RIP_TIME = 0.018
 const BITE_RIP_SHARE = 0.7
 //
-// The climber's jaws in a woodlouse or a newt: wet flesh, nothing that
-// cracks — a soft thump of the body (under SQUELCH_THUD_LP Hz,
-// SQUELCH_THUD_TIME s), a squelch of two narrow bands of noise sliding
-// down (SQUELCH_BANDS: [from Hz, to Hz, Q, s, share] — the wet "schlup"),
-// SQUELCH_SMACKS soft sucking smacks within SQUELCH_SMACK_SPREAD s (dull
-// noise under SQUELCH_SMACK_LP … twice that Hz, SQUELCH_SMACK_TIME s,
-// SQUELCH_SMACK_SHARE as loud) and SQUELCH_DROPS wet drops (plips of
-// SQUELCH_DROP_FREQ … twice that Hz within SQUELCH_DROP_SPREAD s,
-// SQUELCH_DROP_SHARE as loud); SQUELCH_GAIN loud right by the hero.
+// The climber's jaws in a newt: meat bitten and torn, nothing that cracks
+// and nothing that bubbles. A bite (FLESH_BITE s, the jaws' whole bite):
+// the jaws' dull clamp (brown noise under CLAMP.lp Hz, CLAMP.time s), the
+// flesh pressed and dragged (white noise in a broad band — Q PRESS.q —
+// sliding from PRESS.from to PRESS.to Hz over PRESS.time s, swelling in
+// over PRESS.attack s), its fibres ripping (FIBRES.count clicks of noise
+// in a band of FIBRES.lp … twice that Hz, FIBRES.time s each, coming
+// faster and faster from FIBRES.from s on, over FIBRES.spread s:
+// FIBRES.pace bunches them toward the end) and the piece coming off at
+// the end (a short sharp tear, high-passed over SNAP.hp Hz, SNAP.time s,
+// with a soft thump of the body under SNAP.lp Hz). A chew: meat mashed
+// between the jaws (noise under MASH.lp Hz, MASH.time s), MASH.fibres
+// sinews giving within MASH.spread s and a wet smack (MASH.smack s in,
+// under MASH.smackLp Hz). Each part `share` as loud of FLESH_GAIN, right
+// by the hero.
 //
-const SQUELCH_GAIN = 0.55
-const SQUELCH_THUD_LP = 300
-const SQUELCH_THUD_TIME = 0.14
-const SQUELCH_BANDS = [[900, 260, 5, 0.22, 0.9], [520, 180, 3, 0.28, 0.7]]
-const SQUELCH_ATTACK = 0.012
-const SQUELCH_SMACKS = 4
-const SQUELCH_SMACK_SPREAD = 0.18
-const SQUELCH_SMACK_LP = 900
-const SQUELCH_SMACK_TIME = 0.025
-const SQUELCH_SMACK_SHARE = 0.45
-const SQUELCH_DROPS = 4
-const SQUELCH_DROP_FREQ = 350
-const SQUELCH_DROP_SPREAD = 0.25
-const SQUELCH_DROP_SHARE = 0.12
+const FLESH_GAIN = 0.55
+const FLESH_BITE = 0.42
+const CLAMP = { lp: 220, q: 0.7, time: 0.09, share: 1 }
+const PRESS = { from: 1800, to: 800, q: 0.7, attack: 0.05, time: 0.32, share: 0.35 }
+const FIBRES = { count: 14, lp: 1500, time: 0.013, from: 0.1, spread: 0.3, pace: 0.6, share: 0.9 }
+const SNAP = { hp: 900, time: 0.035, lp: 500, thud: 0.06, share: 0.55 }
+const MASH = { lp: 600, q: 0.8, time: 0.13, fibres: 3, spread: 0.1, fibreLp: 1200, fibreTime: 0.006, fibreShare: 0.25, smack: 0.05, smackLp: 900, smackTime: 0.03, smackShare: 0.3, share: 0.8 }
 //
 // The climber's jaws on a runner — a crunch that is held back: soft and
 // low underneath, lightly crisp on top, never a hard brittle break. The
@@ -421,7 +436,7 @@ export function create(sfx, volume = 1) {
     pebbleWait: PEBBLE_EVERY_MIN + Math.random() * PEBBLE_EVERY_RANGE,
     brown: noiseBuffer(ctx, true),
     white: noiseBuffer(ctx, false),
-    swamps: loadSwamps(ctx),
+    swamp: loadSwamp(ctx),
     stopped: false
   }
 }
@@ -651,21 +666,23 @@ export function playGrip(inst, near) {
 }
 
 /**
- * The climber eating a woodlouse: one of the swamp sounds, at random
- * (none while they are still being read).
+ * The climber eating a woodlouse: the swamp sound — its whole squelch
+ * for a bite, a slice of it for a chew (see SWAMP_CHEW), never twice
+ * alike (none while it is still being read).
  * @param {Object} inst - Cave sound instance
  * @param {number} near - 1 by the hero, falling off with distance (less for a chew)
+ * @param {boolean} chew - A chew (else the bite)
  */
-export function playSwamp(inst, near) {
-  const loaded = inst.swamps.filter(Boolean)
-  if (!ready(inst) || near <= 0 || !loaded.length) return
-  const src = inst.ctx.createBufferSource()
-  src.buffer = loaded[Math.floor(Math.random() * loaded.length)]
-  const g = inst.ctx.createGain()
-  g.gain.value = SWAMP_GAIN * near
-  src.connect(g)
-  g.connect(inst.out)
-  src.start()
+export function playSwamp(inst, near, chew) {
+  const buffer = inst.swamp.buffer
+  if (!ready(inst) || near <= 0 || !buffer) return
+  const at = inst.ctx.currentTime
+  if (!chew) return swampSlice(inst, buffer, at, 0, buffer.duration, between(SWAMP_BITE.rate), between(SWAMP_BITE.lp), SWAMP_GAIN * near)
+  const long = between(SWAMP_CHEW.long)
+  swampSlice(inst, buffer, at, loudFrom(inst.swamp, long), long, between(SWAMP_CHEW.rate), between(SWAMP_CHEW.lp), SWAMP_GAIN * near * between(SWAMP_CHEW.gain))
+  if (Math.random() >= SWAMP_SMACK.chance) return
+  const short = between(SWAMP_SMACK.long)
+  swampSlice(inst, buffer, at + between(SWAMP_SMACK.after), loudFrom(inst.swamp, short), short, between(SWAMP_SMACK.rate), between(SWAMP_SMACK.lp), SWAMP_GAIN * near * between(SWAMP_SMACK.gain))
 }
 
 /**
@@ -684,19 +701,25 @@ export function playBite(inst, near) {
 }
 
 /**
- * The climber biting into a woodlouse or a newt: wet flesh squelching,
- * sucking smacks, a few drops — no crunch at all.
+ * The climber's jaws in a newt: meat bitten into and torn off (a bite,
+ * FLESH_BITE s long), or mashed (a chew) — see FLESH_GAIN.
  * @param {Object} inst - Cave sound instance
  * @param {number} near - 1 by the hero, falling off with distance (less for a chew)
+ * @param {boolean} chew - A chew (else the bite)
  */
-export function playSquelch(inst, near) {
+export function playFlesh(inst, near, chew) {
   if (!ready(inst) || near <= 0) return
   const at = inst.ctx.currentTime
-  const gain = SQUELCH_GAIN * near
-  softBurst(inst, inst.brown, at, 'lowpass', SQUELCH_THUD_LP, 1, SQUELCH_THUD_TIME, gain)
-  SQUELCH_BANDS.forEach(([f0, f1, q, time, share]) => sweep(inst, inst.white, at, 'bandpass', f0, f1, q, SQUELCH_ATTACK, time, gain * share))
-  for (let i = 0; i < SQUELCH_SMACKS; i++) burst(inst, at + Math.random() * SQUELCH_SMACK_SPREAD, 'lowpass', SQUELCH_SMACK_LP * (1 + Math.random()), SQUELCH_SMACK_TIME, gain * SQUELCH_SMACK_SHARE, inst.out)
-  for (let i = 0; i < SQUELCH_DROPS; i++) plip(inst, at + Math.random() * SQUELCH_DROP_SPREAD, SQUELCH_DROP_FREQ * (1 + Math.random()), gain * SQUELCH_DROP_SHARE)
+  const gain = FLESH_GAIN * near
+  if (chew) return mash(inst, at, gain)
+  softBurst(inst, inst.brown, at, 'lowpass', CLAMP.lp, CLAMP.q, CLAMP.time, gain * CLAMP.share)
+  sweep(inst, inst.white, at, 'bandpass', PRESS.from, PRESS.to, PRESS.q, PRESS.attack, PRESS.time, gain * PRESS.share)
+  for (let i = 0; i < FIBRES.count; i++) {
+    const t = at + FIBRES.from + Math.pow((i + Math.random()) / FIBRES.count, FIBRES.pace) * FIBRES.spread
+    burst(inst, t, 'bandpass', FIBRES.lp * (1 + Math.random()), FIBRES.time, gain * FIBRES.share * (HALF + HALF * Math.random()), inst.out)
+  }
+  burst(inst, at + FLESH_BITE, 'highpass', SNAP.hp, SNAP.time, gain * SNAP.share, inst.out)
+  softBurst(inst, inst.brown, at + FLESH_BITE, 'lowpass', SNAP.lp, CLAMP.q, SNAP.thud, gain * SNAP.share)
 }
 
 /**
@@ -974,13 +997,82 @@ function padTone(inst, at, f0, f1, attack, time, gain) {
   osc.stop(at + time)
 }
 //
-// The swamp sounds read and decoded (each slot null until it is, and if
-// it cannot be).
+// The swamp sound read and decoded (buffer null until it is, and if it
+// cannot be), with where it is loud (see SWAMP_LOUD).
 //
-function loadSwamps(ctx) {
-  const buffers = SWAMP_FILES.map(() => null)
-  SWAMP_FILES.forEach((file, i) => fetch(file).then(res => res.arrayBuffer()).then(data => ctx.decodeAudioData(data)).then(buffer => (buffers[i] = buffer)).catch(() => null))
-  return buffers
+function loadSwamp(ctx) {
+  const holder = { buffer: null, loud: [] }
+  fetch(SWAMP_FILE).then(res => res.arrayBuffer()).then(data => ctx.decodeAudioData(data)).then(buffer => {
+    holder.loud = loudStarts(buffer)
+    holder.buffer = buffer
+  }).catch(() => null)
+  return holder
+}
+//
+// Where a slice of a recording may start (s): before each of its loud
+// stretches (see SWAMP_LOUD).
+//
+function loudStarts(buffer) {
+  const data = buffer.getChannelData(0)
+  const size = Math.max(1, Math.round(buffer.sampleRate * SWAMP_LOUD.window))
+  const loudness = []
+  for (let i = 0; i + size <= data.length; i += size) {
+    let sum = 0
+    for (let j = i; j < i + size; j++) sum += data[j] * data[j]
+    loudness.push(Math.sqrt(sum / size))
+  }
+  const most = Math.max(0, ...loudness)
+  return loudness.map((l, n) => (most > 0 && l >= most * SWAMP_LOUD.share ? Math.max(0, n * SWAMP_LOUD.window - SWAMP_LOUD.lead) : -1)).filter(t => t >= 0)
+}
+//
+// Where a slice `long` s long starts: before one of the recording's loud
+// stretches, at random (anywhere, where none was found), so it ends
+// within the recording.
+//
+function loudFrom(swamp, long) {
+  const loud = swamp.loud
+  const t = loud.length ? loud[Math.floor(Math.random() * loud.length)] : Math.random() * swamp.buffer.duration
+  return Math.max(0, Math.min(t, swamp.buffer.duration - long))
+}
+//
+// A slice of a recording: `long` s of it played from `from` s on at
+// `rate`, lowpassed at `lp` Hz, `gain` loud — faded in and out (see
+// SWAMP_CHEW) so it starts and stops without a click.
+//
+function swampSlice(inst, buffer, at, from, long, rate, lp, gain) {
+  const { ctx } = inst
+  const src = ctx.createBufferSource()
+  src.buffer = buffer
+  src.playbackRate.value = rate
+  const filter = ctx.createBiquadFilter()
+  filter.type = 'lowpass'
+  filter.frequency.value = lp
+  const g = ctx.createGain()
+  const time = long / rate
+  const fade = Math.min(SWAMP_CHEW.release, time * HALF)
+  g.gain.setValueAtTime(0, at)
+  g.gain.linearRampToValueAtTime(gain, at + Math.min(SWAMP_CHEW.attack, fade))
+  g.gain.setValueAtTime(gain, at + time - fade)
+  g.gain.linearRampToValueAtTime(0, at + time)
+  src.connect(filter)
+  filter.connect(g)
+  g.connect(inst.out)
+  src.start(at, from, long)
+  src.stop(at + time)
+}
+//
+// A value picked at random in a range [from, to].
+//
+function between([from, to]) {
+  return from + Math.random() * (to - from)
+}
+//
+// A chew of meat (see MASH).
+//
+function mash(inst, at, gain) {
+  softBurst(inst, inst.white, at, 'lowpass', MASH.lp, MASH.q, MASH.time, gain * MASH.share)
+  for (let i = 0; i < MASH.fibres; i++) burst(inst, at + Math.random() * MASH.spread, 'bandpass', MASH.fibreLp * (1 + Math.random()), MASH.fibreTime, gain * MASH.fibreShare, inst.out)
+  burst(inst, at + MASH.smack, 'lowpass', MASH.smackLp, MASH.smackTime, gain * MASH.smackShare, inst.out)
 }
 function plip(inst, at, freq, gain) {
   const { ctx } = inst

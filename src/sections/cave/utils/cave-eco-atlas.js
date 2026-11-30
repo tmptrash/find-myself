@@ -294,7 +294,8 @@ export function drawLimb(k, part, x1, y1, x2, y2, mirrored, far, opacity = 1, sc
 /**
  * Draws a leg that stands on nothing (an animal on its back, or held in
  * the air): its thigh from its hip the way it points, its shin on from
- * the knee, bent off that way.
+ * the knee, bent off that way — and its hand, if it has one, on at the
+ * shin's end the way the shin points.
  * @param {Object} k - Kaplay instance
  * @param {Object} thigh - The thigh's limb part
  * @param {Object} shin - The shin's limb part
@@ -305,12 +306,16 @@ export function drawLimb(k, part, x1, y1, x2, y2, mirrored, far, opacity = 1, sc
  * @param {boolean} mirrored - Mirrored left to right
  * @param {number} [opacity=1]
  * @param {number} [scale=1] - Its size, of its own
+ * @param {Object|null} [hand=null] - Its hand's part (none: a leg that ends at its shin)
  */
-export function drawLooseLeg(k, thigh, shin, x, y, way, bend, mirrored, opacity = 1, scale = 1) {
+export function drawLooseLeg(k, thigh, shin, x, y, way, bend, mirrored, opacity = 1, scale = 1, hand = null) {
   const kx = x + Math.cos(way) * thigh.len * scale
   const ky = y + Math.sin(way) * thigh.len * scale
+  const fx = kx + Math.cos(way + bend) * shin.len * scale
+  const fy = ky + Math.sin(way + bend) * shin.len * scale
   drawLimb(k, thigh, x, y, kx, ky, mirrored, false, opacity, scale)
-  drawLimb(k, shin, kx, ky, kx + Math.cos(way + bend) * shin.len * scale, ky + Math.sin(way + bend) * shin.len * scale, mirrored, false, opacity, scale)
+  drawLimb(k, shin, kx, ky, fx, fy, mirrored, false, opacity, scale)
+  hand && drawPart(k, hand, fx, fy, way + bend, mirrored, opacity, scale)
 }
 
 /**

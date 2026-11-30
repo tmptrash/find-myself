@@ -238,6 +238,11 @@ const PAUSE = 0.25
 const PAUSE_RANGE = 0.8
 const HUNT_PAUSE = 0.08
 const ARRIVE = 10
+//
+// A burrow come to against the way it runs down: on ENTER_PAST px past its
+// mouth, round, and in (see atMouth).
+//
+const ENTER_PAST = 50
 const ROAM = 340
 const BURN = 0.0025
 const BURN_MOVING = 0.0025
@@ -514,6 +519,7 @@ export function create(cfg) {
     bite: null,
     biteKind: null,
     into: -1,
+    passing: false,
     den: -1,
     denS: 0,
     stage: DEN.IN,
@@ -608,6 +614,7 @@ export function think(inst, dt, told, eco) {
   if (inst.fall.on) return
   if (inst.state === STATE.HIDING && inst.den >= 0) return hungryInDen(inst, eco)
   if (inst.run >= 0) return onWall(inst, dt, eco)
+  if (inst.passing && inst.into >= 0 && !isTaken(inst, inst.into)) return
   if (inst.fear > 0) return flee(inst, inst.fearX, eco.floors[inst.floor])
   if (inst.state === STATE.HIDING) return
   if (told.rival && eco.time >= inst.peaceAt && fightOrLetBe(inst, told.rival, eco)) return
@@ -677,7 +684,9 @@ export function feed(inst, worth) {
  * its strip is drawn now (squeezed in a tight bend just as the body is),
  * STRIPE_IN px inside it — dimmer where its body lies farther from the
  * eye (drawn darker: gone at FAR_DARKEST), in runs of alike darkness
- * (STRIPE_SHADE_STEP). Drawn after every newt, in one pass.
+ * (STRIPE_SHADE_STEP) — broken where its back swaps sides (its body bent
+ * back on itself: see EcoAtlas.drawStrip). Drawn after every newt, in
+ * one pass.
  * @param {Object} inst - Newt
  * @param {Object} k - Kaplay instance
  * @param {Object} parts - The animals' parts
@@ -693,9 +702,15 @@ export function drawStripe(inst, k, parts, colors, view) {
   const run = inst.stripePts
   run.length = 0
   let shade = -1
-  for (let i = Math.ceil(EcoAtlas.tailFrom(name) * (SPINE - 1)); i <= neck; i++) {
+  const from = Math.ceil(EcoAtlas.tailFrom(name) * (SPINE - 1))
+  for (let i = from; i <= neck; i++) {
     const v = Math.min(1, EcoAtlas.backOf(part, i / (SPINE - 1)) + STRIPE_IN / part.h)
     const at = EcoAtlas.stripRow(k, part, inst.xs, inst.ys, SPINE, i, inst.ups[i], girth, v, inst.stripePool[i] ??= k.vec2(0, 0))
+    if (i > from && inst.ups[i] !== inst.ups[i - 1]) {
+      drawStripeRun(inst, k, colors, run, shade)
+      run.length = 0
+      shade = inst.shade[i]
+    }
     shade < 0 && (shade = inst.shade[i])
     run.push(at)
     if (i < neck && Math.abs(inst.shade[i] - shade) <= STRIPE_SHADE_STEP) continue
@@ -1441,12 +1456,13 @@ function run(inst, dt, eco, floor) {
   inst.speed = going ? top : 0
   if (!going) return
   if (inst.turn.on) return turnOnFloor(inst, turnPace(base) * dt, floor)
+  inst.passing && Math.abs(dx) <= ARRIVE && backToMouth(inst)
   const back = Math.sign(dx) !== inst.dir
   if (back && canTurn(inst) && isOut(inst)) return startTurn(inst, floor)
   const step = back ? top * dt : Math.min(Math.abs(dx), top * dt)
   inst.x = Math.max(floor.x1, Math.min(floor.x2, inst.x + inst.dir * step))
   inst.dist += step
-  if (inst.into >= 0 && Math.abs(inst.holes[inst.into].x - inst.x) <= ARRIVE) return isTaken(inst, inst.into) ? missedHole(inst) : goDown(inst, eco)
+  if (inst.into >= 0 && Math.abs(inst.holes[inst.into].x - inst.x) <= ARRIVE) return atMouth(inst, eco, floor)
   if (inst.speed < TREMOR_FROM || eco.time - inst.shookAt < TREMOR_EVERY) return
   inst.shookAt = eco.time
   Sense.shake(eco.tremors, eco.time, inst.x, Habitat.walkY(floor, inst.x), inst.floor, TREMOR, Sense.SRC.NEWT)
@@ -1468,10 +1484,35 @@ function topSpeed(inst) {
   return inst.state === STATE.FLEE ? FLEE : WALK
 }
 //
+// At the mouth of the burrow it made for: in, head first — heading the
+// way its way runs down from the mouth; come to it the other way (it
+// would fold double at the lip), it runs on ENTER_PAST px past the mouth,
+// turns round on the floor and comes back to go in (in at once where the
+// floor has no room for that) — set on it, nothing it thinks meanwhile
+// takes it off that (see think) while the burrow stays free.
+//
+function atMouth(inst, eco, floor) {
+  const hole = inst.holes[inst.into]
+  if (isTaken(inst, inst.into)) return missedHole(inst)
+  const past = hole.x - hole.side * ENTER_PAST
+  if (inst.dir === hole.side || past < floor.x1 || past > floor.x2) return goDown(inst, eco)
+  inst.goal = past
+  inst.passing = true
+}
+//
+// Run on past the mouth: it makes for the mouth again (turning round to
+// it) — still set on going in, till it does (goDown) or the burrow is
+// taken.
+//
+function backToMouth(inst) {
+  inst.into >= 0 ? (inst.goal = inst.holes[inst.into].x) : (inst.passing = false)
+}
+//
 // The burrow it made for has another newt in it: on to the next free
 // one that way, or just on.
 //
 function missedHole(inst) {
+  inst.passing = false
   const hole = nearestHole(inst, inst.dir)
   inst.into = hole
   inst.goal = hole >= 0 ? inst.holes[hole].x : inst.x + inst.dir * ROAM
@@ -1936,6 +1977,7 @@ function drawLooseLegs(k, parts, prefix, xs, ys, share, kick, time, down) {
 //
 function goDown(inst, eco) {
   const hole = inst.holes[inst.into]
+  inst.passing = false
   inst.x = hole.x
   inst.den = inst.into
   inst.into = -1

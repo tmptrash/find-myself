@@ -78,6 +78,9 @@ const STRIP_MAX = 64
 //
 const CENTER = 'center'
 const STRIP_FOLD = 0.9
+const CAP_STEPS = 6
+const SWAPS_MOST = 4
+const STRIP_CORNERS = (STRIP_MAX + SWAPS_MOST * (CAP_STEPS * 2 + 1)) * 2
 //
 // The newts' lower jaws (cut out of their bodies' pictures, see `jaw`):
 // the seeing one's along the dark crease of its lip, the blind one's
@@ -126,7 +129,7 @@ export function bake(k) {
   if (!atlas) return null
   k.loadSprite(SPRITE, atlas.canvas, { singular: true, filter: 'linear' })
   const parts = Object.fromEntries(Object.entries(atlas.parts).map(([name, part]) => [name, { ...part, anchor: k.vec2(part.ax, part.ay), anchorMirrored: k.vec2(-part.ax, part.ay) }]))
-  bakedFor.set(k, { parts, v: k.vec2(0, 0), far: getRGB(k, COLORS.farLeg), pts: [], uv: [], idx: [], colors: [], cross: { nx: 0, ny: 0, top: 0, bottom: 0 }, pool: Array.from({ length: STRIP_MAX * 2 }, () => k.vec2(0, 0)), uvPool: Array.from({ length: STRIP_MAX * 2 }, () => k.vec2(0, 0)), colorPool: Array.from({ length: STRIP_MAX * 2 }, () => k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX)) })
+  bakedFor.set(k, { parts, v: k.vec2(0, 0), far: getRGB(k, COLORS.farLeg), pts: [], uv: [], idx: [], colors: [], cross: { nx: 0, ny: 0, top: 0, bottom: 0 }, way: { tx: 1, ty: 0 }, pool: Array.from({ length: STRIP_CORNERS }, () => k.vec2(0, 0)), uvPool: Array.from({ length: STRIP_CORNERS }, () => k.vec2(0, 0)), colorPool: Array.from({ length: STRIP_CORNERS }, () => k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX)) })
   return parts
 }
 
@@ -322,7 +325,9 @@ export function drawLooseLeg(k, thigh, shin, x, y, way, bend, mirrored, opacity 
  * Draws a strip part bent along a spine: `count` points from its tail to
  * its head, the picture's full height across it (times `girth` at each
  * point, when given) — drawn in on the inner side of a bend tighter than
- * it is thick, and cut in two where the side its top lies on swaps.
+ * it is thick; where the side its top lies on swaps, cut in two (a side
+ * for the whole strip, or 0) or drawn in pieces meeting in rounded ends
+ * (a side point by point: see drawPieces).
  * @param {Object} k - Kaplay instance
  * @param {Object} part - A strip part
  * @param {Float32Array} xs - The spine's world X, tail first
@@ -344,18 +349,108 @@ export function drawStrip(k, part, xs, ys, count, side, girth = null, opacity = 
   own.uv.length = 0
   own.idx.length = 0
   own.colors.length = 0
-  const sides = typeof side === 'number' ? null : side
-  let up = sides ? sides[0] : side || startSide(xs, count)
+  typeof side === 'number' ? drawRun(own, part, q, xs, ys, count, side, girth, uTo, shade) : drawPieces(own, part, q, xs, ys, count, side, girth, uTo, shade)
+  k.drawPolygon({ pts: own.pts, uv: own.uv, indices: own.idx, tex: frame.tex, opacity, colors: shade ? own.colors : undefined })
+}
+//
+// A strip whose top lies on one side all along (`side` 1 / -1) — or on
+// whichever side is up at each point (0), cut in two where that swaps.
+//
+function drawRun(own, part, q, xs, ys, count, side, girth, uTo, shade) {
+  let up = side || startSide(xs, count)
   let prev = -1
   for (let i = 0; i < count; i++) {
     const was = up
-    up = sides ? sides[i] : side || sideAt(xs, ys, i, count, up)
+    up = side || sideAt(xs, ys, i, count, up)
     up !== was && (prev = addCross(own, part, q, xs, ys, i - 1, count, girth, up, uTo, shade))
     const at = addCross(own, part, q, xs, ys, i, count, girth, up, uTo, shade)
     prev >= 0 && own.idx.push(prev, prev + 1, at, prev + 1, at + 1, at)
     prev = at
   }
-  k.drawPolygon({ pts: own.pts, uv: own.uv, indices: own.idx, tex: frame.tex, opacity, colors: shade ? own.colors : undefined })
+}
+//
+// A strip whose top's side is given point by point (`sides`), in pieces
+// — one for each run of points on one side, the nearer drawn over the one
+// before. Where the sides swap (the body coming round a turn, bent back
+// on itself tighter than it is thick) no piece is cut straight across
+// and none is twisted round the bend: each piece lies along its own
+// points only (the way it runs at its ends read off them, not off the
+// other piece's) and ends at the swap in a rounded end (a half circle
+// as wide as the strip there, CAP_STEPS steps round, its picture's
+// column there drawn round it) pointing on the way it ran; the two
+// rounded ends round the bend between them.
+//
+function drawPieces(own, part, q, xs, ys, count, sides, girth, uTo, shade) {
+  let from = 0
+  while (from < count && own.pts.length + (count + CAP_STEPS * 2) * 2 <= STRIP_CORNERS) {
+    let to = from
+    while (to + 1 < count && sides[to + 1] === sides[from]) to++
+    drawPiece(own, part, q, xs, ys, count, girth, sides[from], uTo, shade, from, to)
+    from = to + 1
+  }
+}
+//
+// One piece of a strip, points start..end with its top on side `up`: a
+// rounded end before its first point where a piece comes before it
+// (pointing back the way it runs) and after its last where one comes
+// after it. A piece of one point lies the way the whole strip runs there.
+//
+function drawPiece(own, part, q, xs, ys, count, girth, up, uTo, shade, start, end) {
+  const lo = end > start ? start : 0
+  const hi = end > start ? end : count - 1
+  let prev = -1
+  if (start > 0) {
+    const { tx, ty } = wayAt(xs, ys, start, lo, hi, own.way)
+    for (let n = CAP_STEPS; n >= 1; n--) prev = capStep(own, part, q, xs, ys, start, count, girth, up, uTo, shade, -tx, -ty, n, prev, lo, hi, 1)
+  }
+  for (let i = start; i <= end; i++) {
+    const at = addCross(own, part, q, xs, ys, i, count, girth, up, uTo, shade, lo, hi)
+    prev >= 0 && own.idx.push(prev, prev + 1, at, prev + 1, at + 1, at)
+    prev = at
+  }
+  if (end >= count - 1) return
+  const { tx, ty } = wayAt(xs, ys, end, lo, hi, own.way)
+  for (let n = 1; n <= CAP_STEPS; n++) prev = capStep(own, part, q, xs, ys, end, count, girth, up, uTo, shade, tx, ty, n, prev, lo, hi, -1)
+}
+//
+// The way a spine runs at point i, its points lo..hi only (a unit vector,
+// written to `out`).
+//
+function wayAt(xs, ys, i, lo, hi, out) {
+  const a = Math.max(lo, i - 1)
+  const b = Math.min(hi, i + 1)
+  const len = Math.hypot(xs[b] - xs[a], ys[b] - ys[a]) || 1
+  out.tx = (xs[b] - xs[a]) / len
+  out.ty = (ys[b] - ys[a]) / len
+  return out
+}
+//
+// One step round a rounded end at point i (its top `up` side): a pair of
+// corners `n` of CAP_STEPS round the half circle on the way (tx, ty),
+// joined to the pair before it (`prev`, -1: none) — its skin wrapped
+// round it: the picture drawn there is the piece's own as far back into
+// it (`inward`: the way its points run into the piece, 1 / -1) as the
+// corner lies out past point i. Returns its index.
+//
+function capStep(own, part, q, xs, ys, i, count, girth, up, uTo, shade, tx, ty, n, prev, lo, hi, inward) {
+  const { nx, ny, top, bottom } = crossOf(part, xs, ys, i, count, girth, up, own.cross, lo, hi)
+  const angle = n / CAP_STEPS * Math.PI * HALF
+  const out = Math.sin(angle) * (top + bottom) * HALF
+  const keep = Math.cos(angle)
+  const x = xs[i] + tx * out
+  const y = ys[i] + ty * out
+  const at = own.pts.length
+  const quad = part.quad
+  const near = Math.min(hi, Math.max(lo, i + inward))
+  const step = Math.hypot(xs[near] - xs[i], ys[near] - ys[i]) || 1
+  const wrap = Math.min(hi, Math.max(lo, i + inward * out / step))
+  const u = q.x + (quad.x + quad.w * uTo * wrap / (count - 1)) * q.w
+  const rim = HALF * (1 - keep)
+  own.pts.push(own.pool[at].set(x + nx * top * keep, y + ny * top * keep), own.pool[at + 1].set(x - nx * bottom * keep, y - ny * bottom * keep))
+  own.uv.push(own.uvPool[at].set(u, q.y + (quad.y + quad.h * rim) * q.h), own.uvPool[at + 1].set(u, q.y + (quad.y + quad.h * (1 - rim)) * q.h))
+  shade && own.colors.push(lit(own.colorPool[at], shade[i]), lit(own.colorPool[at + 1], shade[i]))
+  prev >= 0 && own.idx.push(prev, prev + 1, at, prev + 1, at + 1, at)
+  return at
 }
 //
 // Which side a strip's top lies on at a point when it keeps its back up:
@@ -379,8 +474,8 @@ function startSide(xs, count) {
 // of a bend tighter than the strip is thick drawn in to STRIP_FOLD of the
 // bend's radius. Returns the first corner's index.
 //
-function addCross(own, part, q, xs, ys, i, count, girth, up, uTo, shade) {
-  const { nx, ny, top, bottom } = crossOf(part, xs, ys, i, count, girth, up, own.cross)
+function addCross(own, part, q, xs, ys, i, count, girth, up, uTo, shade, lo = 0, hi = count - 1) {
+  const { nx, ny, top, bottom } = crossOf(part, xs, ys, i, count, girth, up, own.cross, lo, hi)
   const at = own.pts.length
   const quad = part.quad
   const u = q.x + (quad.x + quad.w * uTo * i / (count - 1)) * q.w
@@ -395,9 +490,9 @@ function addCross(own, part, q, xs, ys, i, count, girth, up, uTo, shade) {
 // on the inside of a bend tighter than the strip is thick drawn in to
 // STRIP_FOLD of the bend's radius. Written to `out`.
 //
-function crossOf(part, xs, ys, i, count, girth, up, out) {
-  const a = Math.max(0, i - 1)
-  const b = Math.min(count - 1, i + 1)
+function crossOf(part, xs, ys, i, count, girth, up, out, lo = 0, hi = count - 1) {
+  const a = Math.max(lo, i - 1)
+  const b = Math.min(hi, i + 1)
   const tx = xs[b] - xs[a]
   const ty = ys[b] - ys[a]
   const len = Math.hypot(tx, ty) || 1
@@ -406,7 +501,7 @@ function crossOf(part, xs, ys, i, count, girth, up, out) {
   out.ny = -tx / len * up
   out.top = half
   out.bottom = half
-  if (i <= 0 || i >= count - 1) return out
+  if (i <= lo || i >= hi) return out
   const ax = xs[i] - xs[i - 1]
   const ay = ys[i] - ys[i - 1]
   const bx = xs[i + 1] - xs[i]

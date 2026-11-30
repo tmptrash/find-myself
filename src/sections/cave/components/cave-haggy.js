@@ -69,7 +69,10 @@ const PERF = C.perf
 const HEAD = ANAT.head
 const AVOID = SENSE.avoid
 const EAT = SENSE.eat
-const MOOD = { EXPLORE: 'explore', STALK: 'stalk', INVESTIGATE: 'investigate' }
+/**
+ * Its moods: roaming, hunting a spot, looking about where it is.
+ */
+export const MOOD = { EXPLORE: 'explore', STALK: 'stalk', INVESTIGATE: 'investigate' }
 const MOOD_CFG = { [MOOD.EXPLORE]: C.explore, [MOOD.STALK]: C.stalk, [MOOD.INVESTIGATE]: C.explore }
 const STATE = { HOLD: 'hold', REACH: 'reach', FREE: 'free', CARRY: 'carry' }
 const HOOK_FROM = 70
@@ -417,6 +420,7 @@ const MEAL_ROUND = EAT.gape + EAT.bite + EAT.chew + EAT.pause
 const CARRY_TURN = 7
 const APPROACH = [[1, 0], [Math.SQRT1_2, Math.SQRT1_2], [0, 1]]
 const KICK_FADE = 0.5
+const STALK_AHEAD = 200
 const TEAR_TIME = 0.35
 //
 // It is drawn while within CULL_PAD px of the view; at most MAX_STEPS
@@ -672,6 +676,24 @@ export function onDraw(inst, drawHeld) {
 export function onDrawBehind(inst) {
   if (!inst.visible) return
   for (let i = 0; i < inst.arms.length; i++) hooksBehind(inst.arms[i]) && Look.drawHand(inst, inst.arms[i], Look.HAND.BACK)
+}
+
+/**
+ * Puts it in a mood from outside (the layers panel), as it would come to
+ * it itself — and it goes on from there as ever (a hunt it has nothing
+ * to go on for long ends, a look about ends): roaming off at once;
+ * hunting at `at` (none: a spot STALK_AHEAD px ahead of it); or looking
+ * about where it is.
+ * @param {Object} inst - Climber instance
+ * @param {string} mood - MOOD
+ * @param {{x: number, y: number}|null} at - Where to hunt (for MOOD.STALK)
+ */
+export function setMood(inst, mood, at) {
+  if (mood === MOOD.STALK) return notice(inst, at ?? { x: inst.body.x + inst.frame.dx * STALK_AHEAD, y: inst.body.y + inst.frame.dy * STALK_AHEAD }, false)
+  if (mood !== MOOD.INVESTIGATE) return wanderOff(inst)
+  inst.mood = MOOD.INVESTIGATE
+  inst.restFor = SENSE.investigate
+  inst.deafUntil = Math.max(inst.deafUntil, inst.time + SENSE.investigate)
 }
 
 /**

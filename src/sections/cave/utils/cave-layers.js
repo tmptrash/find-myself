@@ -2,6 +2,7 @@ import { getRGB } from '../../../utils/helper.js'
 import * as NoMouse from '../../../utils/no-mouse.js'
 import { get, set } from '../../../utils/progress.js'
 import { CAVE_CFG } from '../cfg.js'
+import * as Haggy from '../components/cave-haggy.js'
 import * as Eco from './cave-eco.js'
 //
 // The layers panel (`?layers=1` in the URL): a see-through panel flush in
@@ -35,7 +36,11 @@ import * as Eco from './cave-eco.js'
 // shown over it. Which boxes are ticked and which parts are folded are
 // kept between loads (KEY_SAVED), written only when one of them changes.
 // A need's slider follows the watched animal but while it is held down
-// (a slider keeps the focus after it is let go: that is no hold).
+// (a slider keeps the focus after it is let go: that is no hold). The
+// climber watched, a list of its moods (Haggy.MOOD) shows the one it is
+// in and puts it in another (Haggy.setMood: hunting the hero where he
+// is, if he is about) — the list follows the climber but while it is
+// open.
 //
 const URL_FLAG = 'layers'
 const KEY_SAVED = 'cave.layers'
@@ -150,6 +155,7 @@ const TITLE_STYLE = 'margin:6px 0 2px;font-weight:bold'
 const ROW_STYLE = 'display:flex;align-items:center;justify-content:space-between;gap:6px;margin:1px 0'
 const COUNT_STYLE = 'width:48px;font:12px monospace'
 const SELECT_STYLE = 'width:100%;font:12px monospace;margin:4px 0'
+const MOOD_STYLE = 'flex:1;font:12px monospace'
 const READOUT_STYLE = 'white-space:pre;margin:4px 0;line-height:1.25'
 const SLIDER_STYLE = 'flex:1'
 const NAME_STYLE = 'flex:1'
@@ -186,6 +192,8 @@ export function create(cfg) {
     ticks: {},
     counts: {},
     select: null,
+    mood: null,
+    moodLine: null,
     readout: null,
     sliders: [],
     entries: [],
@@ -483,8 +491,37 @@ function addWatch(inst) {
   inst.select = select
   inst.readout = readout
   inst.watch.append(select)
+  addMood(inst)
   NEEDS.forEach(need => addSlider(inst, need))
   inst.watch.appendChild(readout)
+}
+//
+// The climber's mood list (shown only while the climber is watched).
+//
+function addMood(inst) {
+  const line = document.createElement('label')
+  line.style.cssText = ROW_STYLE
+  const name = document.createElement('span')
+  name.textContent = 'mood'
+  const mood = document.createElement('select')
+  mood.style.cssText = MOOD_STYLE
+  Object.values(Haggy.MOOD).forEach(value => {
+    const option = document.createElement('option')
+    option.value = value
+    option.textContent = value
+    mood.appendChild(option)
+  })
+  mood.addEventListener('change', () => setMood(inst, mood.value))
+  line.append(name, mood)
+  line.style.display = GONE
+  inst.mood = mood
+  inst.moodLine = line
+  inst.watch.appendChild(line)
+}
+function setMood(inst, mood) {
+  const level = inst.level
+  const hero = level.heroInst?.character
+  Haggy.setMood(level.haggy, mood, !level.dead && hero?.exists?.() ? hero.pos : null)
 }
 function addSlider(inst, need) {
   const line = document.createElement('label')
@@ -594,6 +631,7 @@ function option(name, value) {
 function pick(inst, at) {
   inst.watched = at === NONE ? null : inst.entries[at] ?? null
   inst.sliders.forEach(s => (s.line.style.display = inst.watched && typeof inst.watched.animal[s.need.key] === 'number' ? SHOWN : GONE))
+  inst.moodLine.style.display = isClimber(inst) ? SHOWN : GONE
   readWatched(inst)
 }
 //
@@ -615,6 +653,10 @@ function readWatched(inst) {
   }
   inst.readout.textContent = lines.join('\n')
   inst.sliders.forEach(s => syncSlider(s, animal))
+  isClimber(inst) && document.activeElement !== inst.mood && (inst.mood.value = animal.mood)
+}
+function isClimber(inst) {
+  return inst.watched?.animal === inst.level.haggy
 }
 function syncSlider(s, animal) {
   if (s.held || typeof animal[s.need.key] !== 'number') return

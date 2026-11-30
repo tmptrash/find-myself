@@ -95,10 +95,13 @@ const ALPHA_OFFSET = 3
 const SINK_CARRY = 0.6
 //
 // The ground on its head runs on NECK_WALK px down the top of its neck
-// (NECK_EDGE of the neck's half width out from its line).
+// (NECK_EDGE of the neck's half width out from its line). The neck
+// narrows a little all the way up from the rosette to the head (NECK_TOP
+// of its width there, under the collar).
 //
 const NECK_WALK = 45
 const NECK_EDGE = 0.8
+const NECK_TOP = 0.78
 const EYE = { piece: 'lurkerEye', ball: { x: 58, y: 60 }, r: 54, foot: { x: 61, y: 335 } }
 const NECK_PIECE = 'lurkerNeck'
 const COLLAR_H = 100
@@ -1522,10 +1525,10 @@ function placeTop(inst) {
 //
 function neckTop(inst) {
   const spine = inst.spine
-  const half = BAND.w * SCALE * HALF * NECK_EDGE
   for (let i = spine.length - 1; i > 0 && inst.len - spine[i].s <= NECK_WALK; i--) {
     const a = spine[i - 1]
     const b = spine[i]
+    const half = neckHalf(inst, b.s) * NECK_EDGE
     const l = Math.hypot(b.x - a.x, b.y - a.y) || 1
     const up = (b.x - a.x) / l > 0 ? -1 : 1
     inst.top.push({ x: b.x + (b.y - a.y) / l * half * -up, y: b.y + (b.x - a.x) / l * half * up })
@@ -1697,7 +1700,8 @@ function tangentAt(spine, i) {
 //
 // The neck: one strip along its spine, its scales tiled along it (each
 // tile split off where it ends, so the texture never wraps inside a quad),
-// drawn out a little as it stretches.
+// drawn out a little as it stretches, narrowing toward the head (see
+// neckHalf).
 //
 function drawNeck(inst, parts, from) {
   const frame = inst.k.getSprite(SPRITE)?.data?.frames?.[0]
@@ -1706,7 +1710,7 @@ function drawNeck(inst, parts, from) {
   const q = frame.q
   const stretch = Math.max(1, Math.min(STRETCH_MAX, 1 + (inst.len - REST_LEN) / REST_LEN * STRETCH_SHARE))
   const tile = BAND_LEN * SCALE * stretch
-  const strip = { inst, q, band: parts.band.quad, half: BAND.w * SCALE * HALF, pts: [], uv: [] }
+  const strip = { inst, q, band: parts.band.quad, pts: [], uv: [] }
   const last = spine.length - 1
   for (let i = from; i <= last; i++) {
     const p = spine[i]
@@ -1722,7 +1726,7 @@ function drawNeck(inst, parts, from) {
       const edge = Math.floor(prev / tile)
       edge !== cell && pushEdge(strip, spine[i - 1], p, nx, ny, edge * tile, prev, fromHead)
     }
-    pushPair(strip, p, nx, ny, fromHead / tile - cell)
+    pushPair(strip, p, nx, ny, fromHead / tile - cell, neckHalf(inst, p.s))
   }
   inst.k.drawPolygon({ pts: strip.pts, uv: strip.uv, indices: stripIndices(strip.pts.length), tex: frame.tex, color: inst.color })
 }
@@ -1730,8 +1734,8 @@ function drawNeck(inst, parts, from) {
 // A pair of the strip's vertices across the neck at a point (its texture
 // `v` of the way down a tile); the vectors are the instance's own, reused.
 //
-function pushPair(strip, p, nx, ny, v) {
-  const { inst, pts, uv, q, band, half } = strip
+function pushPair(strip, p, nx, ny, v, half) {
+  const { inst, pts, uv, q, band } = strip
   const i = pts.length
   inst.pool[i] ??= inst.k.vec2(0, 0)
   inst.pool[i + 1] ??= inst.k.vec2(0, 0)
@@ -1748,8 +1752,17 @@ function pushPair(strip, p, nx, ny, v) {
 function pushEdge(strip, a, b, nx, ny, edgeS, sa, sb) {
   const u = (edgeS - sa) / ((sb - sa) || 1)
   const p = { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u }
-  pushPair(strip, p, nx, ny, 0)
-  pushPair(strip, p, nx, ny, 1)
+  const half = neckHalf(strip.inst, a.s + (b.s - a.s) * u)
+  pushPair(strip, p, nx, ny, 0, half)
+  pushPair(strip, p, nx, ny, 1, half)
+}
+//
+// The neck's half width `s` px up it from the rosette: its scales' own at
+// the rosette, NECK_TOP of that at the head.
+//
+function neckHalf(inst, s) {
+  const u = Math.max(0, Math.min(1, s / (inst.len || 1)))
+  return BAND.w * SCALE * HALF * (1 + (NECK_TOP - 1) * u)
 }
 function stripIndices(count) {
   const out = []

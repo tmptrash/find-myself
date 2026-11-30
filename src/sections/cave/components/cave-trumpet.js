@@ -57,13 +57,10 @@ const FOOT_SINK = 18
 // can swell it), the body with its eyes and leaves under it (BODY_ROW
 // down: the stalk meets it at its narrowest, BAND_X1..BAND_X2). The stalk
 // between the throat and the body (STALK_REST long as painted, longer as
-// it grows) — its neck — narrows a little all the way up from the body to
-// the throat (NECK_TOP of its width at the body, there): the stalk's rows
-// BAND_ROWS (just over the body), each drawn out across to that narrowest
-// width, laid on repeat in BAND_SUBS strips a tile, each strip as wide as
-// the stalk is there; the throat drawn in toward its foot to meet it (its
-// foot, STALK_TOP_W wide as painted, as narrow as the neck's top, the
-// more the nearer its foot); the rows just under them faded in
+// it grows) narrows all the way down from the throat to the body: the
+// stalk's rows BAND_ROWS (just over the body), each drawn out across to
+// that narrowest width, laid on repeat in BAND_SUBS strips a tile, each
+// strip as wide as the stalk is there; the rows just under them faded in
 // over their top BAND_BLEND rows so the repeats meet without a seam (a
 // row's stalk: its opaque run, SOLID_ALPHA or more, through MID_X). The rim's top row (RIM_ROW); the mouth
 // inside the rim (an ellipse: MOUTH); the eyes (EYES: middles, the ball's
@@ -77,12 +74,10 @@ const THROAT_ROWS = 470
 const STALK_TOP_W = 129
 const BAND_SUBS = 3
 const CUP_SLICES = 12
-const THROAT_SLICES = 20
-const NECK_TOP = 0.85
+const THROAT_SLICES = 10
 const BAND_ROWS = [550, 580]
 const BAND_X1 = 840
 const BAND_X2 = 924
-const THROAT_FOOT = NECK_TOP * (BAND_X2 - BAND_X1) / STALK_TOP_W
 const BAND_BLEND = 10
 const BODY_ROW = 580
 const RIM_ROW = 6
@@ -426,8 +421,7 @@ export function onDraw(inst, view, draw) {
   for (let i = 0; i < THROAT_SLICES; i++) {
     const rows = (THROAT_ROWS - CUP_ROWS) / THROAT_SLICES
     const y = throatTop + i * rows * SCALE
-    const foot = (i + 1) / THROAT_SLICES
-    drawSlice(inst, parts.throat, i * rows, rows, y, swell(y + rows * SCALE * HALF, lump) * (1 + (THROAT_FOOT - 1) * foot * foot), leanAt(inst, lean, y + rows * SCALE * HALF))
+    drawSlice(inst, parts.throat, i * rows, rows, y, swell(y + rows * SCALE * HALF, lump), leanAt(inst, lean, y + rows * SCALE * HALF))
   }
   const sq = squeeze(inst)
   const chewing = inst.state === STATE.CHEW
@@ -668,14 +662,14 @@ function swell(y, lump) {
 }
 //
 // The stalk from the body up to the throat (len px of it): its tile laid
-// on repeat in thin strips, each as wide as the stalk is there — as wide
-// as the body's top at the body, NECK_TOP of that at the throat (the
-// topmost strip cut short).
+// on repeat in thin strips, each as wide as the stalk is there — narrow at
+// the body, as wide as the throat's foot at the top (the topmost strip cut
+// short).
 //
 function drawStalk(inst, part, len, lump, lean) {
   const tile = (BAND_ROWS[1] - BAND_ROWS[0]) * SCALE
   const step = tile / BAND_SUBS
-  const widen = NECK_TOP - 1
+  const widen = STALK_TOP_W / (BAND_X2 - BAND_X1) - 1
   const mid = ((BAND_X1 + BAND_X2) * HALF - MID_X) * SCALE
   for (let i = 0; i * step < len; i++) {
     const d = i * step

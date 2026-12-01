@@ -161,8 +161,8 @@ const HEAD_LEN = 26
 const HEAD_LEVEL = 1.4
 const ARC_NEAR = 0.3
 const TURN_SMOOTH = 3
-const NECK_ROUND = 3
-const NECK_PASSES = 3
+const NECK_BACK = 4
+const NECK_MOST = 0.12
 const SIDE_RUN = 8
 const HEAD_PTS = Math.round(HEAD_LEN / (LENGTH / (SPINE - 1)))
 const TURN_LEAST = 160
@@ -225,9 +225,13 @@ const RUN_BODY_UP = 11
 // bounces BOUNCE of that speed (not under BOUNCE_LEAST px/s). Then it
 // lies stunned on its back STUN s ([min, max]), its legs limp in the air
 // (flopped LIMP rad, the front ones toward its head, the hind ones toward
-// its tail); its legs begin to twitch (TWITCH s: jerks of up to
-// TWITCH_KICK rad, wilder as it comes to, each leg at its own beat within
-// TWITCH_HZ; its tail flicking TAIL_FLICK px); it rolls back onto its feet
+// its tail), not stirring; it comes to in fits (BOUTS), still between
+// them: first one sharp jerk, a while later a longer one, then the
+// longest — each `long` s, `rest` s of stillness after it, `power` of the
+// full kick: its legs kicking up to TWITCH_KICK rad (each at its own beat
+// within TWITCH_HZ, TWITCH_APART rad on from the one before), its tail
+// flicking TAIL_FLICK px, its body arching with a jolt (BOUT_JOLT px/s
+// into its bow), less limp after each; after the last it rolls back onto its feet
 // (RIGHT_TIME s, hopping RIGHT_HOP px, its legs swung over its head) and
 // runs: off from what it fled, else the way its head points, for
 // DAZED_RUN s at least.
@@ -248,10 +252,14 @@ const BOUNCE = 0.16
 const BOUNCE_LEAST = 200
 const STUN = [1.8, 2.6]
 const LIMP = 0.45
-const TWITCH = [0.9, 1.3]
+const BOUTS = [
+  { long: [0.07, 0.12], rest: [0.55, 0.85], power: 0.75 },
+  { long: [0.3, 0.45], rest: [0.45, 0.7], power: 0.85 },
+  { long: [0.55, 0.8], rest: [0.2, 0.35], power: 1 }
+]
+const BOUT_JOLT = 90
 const TWITCH_KICK = 0.9
-const TWITCH_HZ = [3.5, 6]
-const TWITCH_SHARP = 5
+const TWITCH_HZ = [5, 8]
 const TWITCH_APART = 2.1
 const TAIL_FLICK = 4
 const TAIL_PTS = 14
@@ -282,8 +290,8 @@ const PAUSE_RANGE = 0.8
 const HUNT_PAUSE = 0.08
 const ARRIVE = 10
 //
-// A burrow come to against the way it runs down: on ENTER_PAST px past its
-// mouth, round, and in (see atMouth).
+// A burrow come to against the way it runs down: on past its mouth, its
+// whole length and ENTER_PAST px more, round, and in (see atMouth).
 //
 const ENTER_PAST = 50
 const ROAM = 340
@@ -546,7 +554,7 @@ export function create(cfg) {
     runTo: 0,
     runBack: false,
     runFlee: false,
-    fall: { on: false, stage: FALL.AIR, side: 0, t: 0, stun: 0, twitch: 0, dy: 0, vy: 0, h: 0, cx: 0, cy: 0, dir: 1, floor: -1, bow: 0, bowV: 0, hop: 0, hopV: 0, xs: new Float32Array(SPINE), ys: new Float32Array(SPINE), ups: new Int8Array(SPINE), tx: new Float32Array(SPINE), ty: new Float32Array(SPINE) },
+    fall: { on: false, stage: FALL.AIR, side: 0, bouts: new Float32Array(BOUTS.length * 2), bout: -1, t: 0, stun: 0, twitch: 0, dy: 0, vy: 0, h: 0, cx: 0, cy: 0, dir: 1, floor: -1, bow: 0, bowV: 0, hop: 0, hopV: 0, xs: new Float32Array(SPINE), ys: new Float32Array(SPINE), ups: new Int8Array(SPINE), tx: new Float32Array(SPINE), ty: new Float32Array(SPINE) },
     state: STATE.ROAM,
     t: 0,
     energy: HALF + HALF * Math.random(),
@@ -1286,7 +1294,9 @@ function blink(inst, dt) {
 // Its lower lid over its eye, as far up as the blink has it: the lower
 // part of the eye's oval, found on its body's strip (between the strip's
 // points either side of EYE_U, EYE_V of the picture's height from its
-// back's side).
+// back's side) — as narrow as the eye is drawn there (its head drawn in
+// through a swing: its strip's points closer than a step apart), never
+// wider than the eye itself.
 //
 function drawLid(inst, k, part) {
   if (inst.blinkT < 0) return
@@ -1308,7 +1318,7 @@ function drawLid(inst, k, part) {
   inst.lidColor ??= getRGB(k, CAVE_CFG.eco.colors.newtLid)
   for (let s = 0; s < LID_SIDES; s++) {
     const a = s / LID_SIDES * TAU
-    const u = Math.cos(a) * EYE_RX * LENGTH
+    const u = Math.cos(a) * EYE_RX * (SPINE - 1) * Math.min(len, LENGTH / (SPINE - 1))
     const v = Math.sin(a) * ry * shut
     inst.lid[s].set(cx + tx / len * u + nx * v, cy + ty / len * u + ny * v)
   }
@@ -1535,15 +1545,17 @@ function topSpeed(inst) {
 //
 // At the mouth of the burrow it made for: in, head first — heading the
 // way its way runs down from the mouth; come to it the other way (it
-// would fold double at the lip), it runs on ENTER_PAST px past the mouth,
-// turns round on the floor and comes back to go in (in at once where the
-// floor has no room for that) — set on it, nothing it thinks meanwhile
+// would fold double at the lip), it runs on past the mouth — its head
+// its LENGTH and ENTER_PAST px more past it —, swings round there about
+// its middle (its head then ENTER_PAST px on past the mouth, the other way
+// round) and comes back to go in (in at once where the floor has no room
+// for that) — set on it, nothing it thinks meanwhile
 // takes it off that (see think) while the burrow stays free.
 //
 function atMouth(inst, eco, floor) {
   const hole = inst.holes[inst.into]
   if (isTaken(inst, inst.into)) return missedHole(inst)
-  const past = hole.x - hole.side * ENTER_PAST
+  const past = hole.x - hole.side * (LENGTH + ENTER_PAST)
   if (inst.dir === hole.side || past < floor.x1 || past > floor.x2) return goDown(inst, eco)
   inst.goal = past
   inst.passing = true
@@ -1609,7 +1621,8 @@ function startTurn(inst, floor) {
 }
 //
 // A turn round on a floor on its way into a burrow: it swings round where
-// it stands, about its body's middle.
+// it stands, about its middle (as in a chamber: its head comes out where
+// its tail was, past the mouth).
 //
 function startSwing(inst) {
   const t = inst.turn
@@ -1639,9 +1652,8 @@ function turnOnFloor(inst, step, floor) {
 }
 //
 // On through a swing: past its middle its trail and its head mirrored
-// about the swing's pivot (on a floor and in a burrow alike its
-// body's), heading the other way, its legs put down anew under it; done,
-// it walks on.
+// about the swing's pivot (its body's middle), heading the other way, its
+// legs put down anew under it; done, it walks on.
 //
 function swingOn(inst, dt) {
   const t = inst.turn
@@ -1934,7 +1946,8 @@ function startFall(inst, eco, shift = 0) {
   fall.stage = FALL.AIR
   fall.t = 0
   fall.stun = between(STUN)
-  fall.twitch = between(TWITCH)
+  fall.twitch = layBouts(fall)
+  fall.bout = -1
   fall.bow = 0
   fall.bowV = 0
   fall.hop = 0
@@ -2016,6 +2029,7 @@ function fallOn(inst, dt, eco) {
   if (fall.stage === FALL.AIR) return dropOn(inst, dt, eco)
   bounceOn(fall, dt)
   if (fall.stage === FALL.DOWN && fall.t >= fall.stun) return nextStage(fall, FALL.TWITCH)
+  fall.stage === FALL.TWITCH && startBout(fall)
   if (fall.stage === FALL.TWITCH && fall.t >= fall.twitch) return nextStage(fall, FALL.RIGHT)
   fall.stage === FALL.RIGHT && fall.t >= RIGHT_TIME && land(inst, eco)
 }
@@ -2102,18 +2116,55 @@ function bowBody(inst, bow) {
   }
 }
 //
-// Coming to, its tail flicks: its last TAIL_PTS points lifted in jerks.
+// Coming to, its tail flicks through a fit: its last TAIL_PTS points
+// lifted, still between fits.
 //
 function flickTail(inst) {
   const fall = inst.fall
-  const flick = jerk(fall.t, TWITCH_HZ[0], 0) * TAIL_FLICK * fall.t / fall.twitch
+  const b = boutAt(fall)
+  if (b < 0) return
+  const flick = boutPower(fall, b) * TAIL_FLICK * Math.sin((fall.t - fall.bouts[b * 2]) * TWITCH_HZ[0] * TAU)
   for (let i = 0; i < TAIL_PTS; i++) inst.ys[i] -= flick * (1 - i / TAIL_PTS)
 }
 //
-// A twitch's jerk (-1 … 1) at a beat: a sine sharpened to sudden kicks.
+// Its fits as it comes to (see BOUTS): when each starts and ends (s into
+// coming to), and how long coming to takes in all.
 //
-function jerk(t, hz, phase) {
-  return Math.sin(t * hz * TAU + phase) ** TWITCH_SHARP
+function layBouts(fall) {
+  let t = 0
+  for (let b = 0; b < BOUTS.length; b++) {
+    fall.bouts[b * 2] = t
+    t += between(BOUTS[b].long)
+    fall.bouts[b * 2 + 1] = t
+    t += between(BOUTS[b].rest)
+  }
+  return t
+}
+//
+// The fit it is in now (-1: still, between them).
+//
+function boutAt(fall) {
+  for (let b = 0; b < BOUTS.length; b++) {
+    if (fall.t >= fall.bouts[b * 2] && fall.t < fall.bouts[b * 2 + 1]) return b
+  }
+  return -1
+}
+//
+// How hard it moves now in fit `b` (by its `power`): up at once, down at
+// its end — never easing in, never lingering.
+//
+function boutPower(fall, b) {
+  const u = (fall.t - fall.bouts[b * 2]) / (fall.bouts[b * 2 + 1] - fall.bouts[b * 2])
+  return Math.sqrt(Math.sin(Math.PI * Math.max(0, Math.min(1, u)))) * BOUTS[b].power
+}
+//
+// A fit begins: its body arches with a jolt.
+//
+function startBout(fall) {
+  const b = boutAt(fall)
+  if (b <= fall.bout) return
+  fall.bout = b
+  fall.bowV += BOUT_JOLT * BOUTS[b].power
 }
 function between([from, to]) {
   return from + Math.random() * (to - from)
@@ -2163,8 +2214,9 @@ function drawFallLeg(inst, k, parts, n) {
   const flop = (front ? 1 : -1) * fall.dir * LIMP
   const flail = Math.sin(inst.t * HELD_KICK_HZ * TAU + n * HELD_STEP * SPINE) * HELD_KICK * FALL_KICK
   const back = inst.ups[at] !== fall.dir
-  const coming = fall.stage === FALL.TWITCH ? fall.t / fall.twitch : fall.stage === FALL.RIGHT ? 1 : 0
-  const twitch = jerk(fall.t, TWITCH_HZ[0] + (TWITCH_HZ[1] - TWITCH_HZ[0]) * n / (HELD_LEGS.length - 1), n * TWITCH_APART) * TWITCH_KICK * coming
+  const coming = fall.stage === FALL.TWITCH ? (fall.bout + 1) / BOUTS.length : fall.stage === FALL.RIGHT ? 1 : 0
+  const b = fall.stage === FALL.TWITCH ? boutAt(fall) : -1
+  const twitch = b < 0 ? 0 : boutPower(fall, b) * TWITCH_KICK * Math.sin((fall.t - fall.bouts[b * 2]) * (TWITCH_HZ[0] + (TWITCH_HZ[1] - TWITCH_HZ[0]) * n / (HELD_LEGS.length - 1)) * TAU + n * TWITCH_APART)
   const roll = fall.stage === FALL.RIGHT ? Math.min(1, fall.t / RIGHT_TIME) : 0
   let way = DOWN + flail
   if (fall.stage === FALL.AIR && back) way = UP + flop + flail
@@ -2531,7 +2583,7 @@ function lay(inst, floor, seen, dt = 0) {
   isTurning(inst) && smoothFold(inst)
   settle(inst, dt)
   rigidHead(inst)
-  inst.pden[SPINE - 1 - HEAD_PTS] >= 0 && roundNeck(inst)
+  inst.pden[SPINE - 1 - HEAD_PTS] >= 0 && holdNeck(inst)
   isTurning(inst) || easeBends(inst)
   holdTogether(inst)
   keepDrawn(inst)
@@ -2723,19 +2775,28 @@ function rigidHead(inst) {
   }
 }
 //
-// Down a burrow its neck is rounded off where its straight head meets its
-// body bent along the way (the way's bends are tighter than its head is
-// long: else it folds there in a corner, its skin creased): NECK_ROUND
-// points either side of the neck eased toward their neighbours'
-// middle, NECK_PASSES times.
+// Down a burrow its head is turned no more than NECK_MOST rad off the way
+// its neck runs (over its last NECK_BACK points): the way's bends are
+// tighter than its head is long, and its straight head laid on the way
+// ahead would meet its body in a corner there — a body as thick as its
+// is folds at a corner over its own skin, its picture cut across.
 //
-function roundNeck(inst) {
+function holdNeck(inst) {
   const neck = SPINE - 1 - HEAD_PTS
-  for (let pass = 0; pass < NECK_PASSES; pass++) {
-    for (let i = neck - NECK_ROUND; i <= neck + NECK_ROUND; i++) {
-      inst.xs[i] += ((inst.xs[i - 1] + inst.xs[i + 1]) * HALF - inst.xs[i]) * HALF
-      inst.ys[i] += ((inst.ys[i - 1] + inst.ys[i + 1]) * HALF - inst.ys[i]) * HALF
-    }
+  const bx = inst.xs[neck] - inst.xs[neck - NECK_BACK]
+  const by = inst.ys[neck] - inst.ys[neck - NECK_BACK]
+  const hx = inst.xs[SPINE - 1] - inst.xs[neck]
+  const hy = inst.ys[SPINE - 1] - inst.ys[neck]
+  const turn = Math.atan2(bx * hy - by * hx, bx * hx + by * hy)
+  if (Math.abs(turn) <= NECK_MOST) return
+  const back = Math.sign(turn) * NECK_MOST - turn
+  const c = Math.cos(back)
+  const sn = Math.sin(back)
+  for (let i = neck + 1; i < SPINE; i++) {
+    const x = inst.xs[i] - inst.xs[neck]
+    const y = inst.ys[i] - inst.ys[neck]
+    inst.xs[i] = inst.xs[neck] + x * c - y * sn
+    inst.ys[i] = inst.ys[neck] + x * sn + y * c
   }
 }
 //

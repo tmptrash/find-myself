@@ -68,6 +68,7 @@ import * as Layers from './cave-layers.js'
 export const SCENE_NAME = 'lesson-cave.0'
 const KEY_LAST_LESSON = 'lastLesson'
 const KEY_SAFE_SPOT = 'cave.safeSpot'
+const SAFE_STEP = 150
 const KEY_REACHED = 'cave.reached'           // Menu shows the cave's icon once the hero got here
 //
 // Its inhabitants stay where they were: as the level is left (its scene,
@@ -760,16 +761,18 @@ function driveSwarm(inst) {
   Swarm.onUpdate(inst.swarm, heroPos(inst), isHeroAirborne(inst))
 }
 //
-// Remembers the last solid platform the hero stood on (respawn point;
-// written to storage only when the platform changes) and the lake's bank
-// he stands on.
+// Remembers the last solid platform the hero stood on and where on it
+// (respawn point — on a long floor it follows him along every SAFE_STEP
+// px, so he never comes back far behind where he fell: written to storage
+// only then, or when the platform changes) and the lake's bank he stands
+// on.
 //
 function trackSafeSpot(inst, char) {
   if (!char.isGrounded?.()) return
   const platform = inst.platformByBody.get(char.curPlatform?.())
   if (!platform || platform.moving) return
   trackBank(inst, char.pos.x)
-  if (inst.safe?.id === platform.id) return
+  if (inst.safe?.id === platform.id && Math.abs(inst.safe.x - char.pos.x) < SAFE_STEP) return
   inst.safe = { id: platform.id, x: Math.round(char.pos.x) }
   set(KEY_SAFE_SPOT, inst.safe)
 }

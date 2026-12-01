@@ -23,21 +23,18 @@ import { CAVE_CFG } from '../cfg.js'
 // its head's own trail — every point where the head was that far back
 // (the head's way is kept every TRAIL_STEP px of it, at most TRAIL_MOST
 // places: along a floor or down a burrow, and how far from the eye). It
-// never walks backward. It turns round as a real one does, its body
-// going round after its head like a wave down it: on a floor (all of it
-// there — with part of it still down a burrow's mouth it walks on till
-// all of it is out) and on a wall alike its head swings round toward the
-// eye along half an ellipse (TURN: `a` px on the way it went, less by a
-// floor's end, coming round 2 × `b` px nearer) — quickly, TURN_PACE times
-// its pace (TURN_LEAST px/s at least) — and its body follows round that
-// arc point by point along the head's own trail, at TURN_RUSH px/s at
-// least and with no pause till all of it has come round, so the bend
-// runs down it from its neck to its tail's tip — but not on its way into
-// a burrow (passing its mouth, it turns back to go in along its way): its
-// body would still lie folded over itself as it went in. Then it swings
-// round where it stands as it does in a chamber — its body drawn in along
-// the floor toward its middle and out again the other way, never folded.
-// What still runs the old
+// never walks backward. On a floor (all of it there — with part of it
+// still down a burrow's mouth it walks on till all of it is out) it turns
+// round where it stands, as it does in a chamber: its body drawn in along
+// the floor toward its middle as it swings round toward the eye and out
+// again the other way, its head ahead of it — never folded over itself.
+// On a wall its head swings round toward the eye along half an ellipse
+// (TURN: `a` px on the way it went, coming round 2 × `b` px nearer) —
+// quickly, TURN_PACE times its pace (TURN_LEAST px/s at least) — and its
+// body follows round that arc point by point along the head's own trail,
+// at TURN_RUSH px/s at least and with no pause till all of it has come
+// round, so the bend runs down it from its neck to its tail's tip. What
+// still runs the old
 // way lies farther from the eye: drawn that much higher, thinner by
 // FAR_THIN of itself per px farther (FAR_LEAST at the least) and darker
 // by FAR_DARK (FAR_DARKEST at the most), a pair of legs under a part of it
@@ -404,10 +401,12 @@ const MOUTH_RAY = 20
 const MOUTH_WAIT = 14
 const OUT_CLEAR = 12
 //
-// A burrow with more than one mouth: it comes out at another than the
-// one it went in by EXIT_OTHER of the time (see exitOf).
+// A burrow with more than one mouth: it makes up its mind as it gets to
+// the chamber — on through it to another mouth EXIT_OTHER of the time,
+// back the way it came else (see exitOf); running from something, on
+// through it there and then, no rest.
 //
-const EXIT_OTHER = 0.7
+const EXIT_OTHER = 0.85
 //
 // Its look: its head's nod while it looks about (LOOK px
 // at LOOK_HZ); shoulders and hips (the spine's point each pair of legs
@@ -582,6 +581,7 @@ export function create(cfg) {
     denSide: 1,
     rush: false,
     emergeAt: 0,
+    exitTo: -1,
     shookAt: -Infinity,
     feltAt: 0,
     felt: { x: 0, y: 0, power: 0, src: 0 },
@@ -1514,10 +1514,9 @@ function run(inst, dt, eco, floor) {
   const going = inst.turn.on || (Math.abs(dx) > ARRIVE * HALF && (inst.dash > 0 || isTurning(inst)) && inst.state !== STATE.EAT)
   inst.speed = going ? top : 0
   if (!going) return
-  if (inst.turn.on) return turnOnFloor(inst, turnPace(base) * dt, floor)
   inst.passing && Math.abs(dx) <= ARRIVE && backToMouth(inst)
   const back = Math.sign(dx) !== inst.dir
-  if (back && canTurn(inst) && isOut(inst)) return inst.into >= 0 ? startSwing(inst) : startTurn(inst, floor)
+  if (back && canTurn(inst) && isOut(inst)) return startSwing(inst, dx)
   const step = back ? top * dt : Math.min(Math.abs(dx), top * dt)
   inst.x = Math.max(floor.x1, Math.min(floor.x2, inst.x + inst.dir * step))
   inst.dist += step
@@ -1603,28 +1602,13 @@ function isOut(inst) {
   return true
 }
 //
-// A turn round on a floor: its head will swing along half an ellipse,
-// `a` px on the way it went (less by a floor's end) and 2 × `b` px
-// nearer the eye.
+// A turn round on a floor: it swings round where it stands, about its
+// middle (as in a chamber: its head comes out where its tail was) — or,
+// with what it makes for nearer behind it than that (`dx` px off its
+// head), about the point half way to it, its head coming out right there
+// (never past it, to turn round again).
 //
-function startTurn(inst, floor) {
-  const t = inst.turn
-  t.on = true
-  t.swing = false
-  t.inDen = false
-  t.phi = 0
-  t.x0 = inst.x
-  t.from = inst.dir
-  t.z0 = inst.z
-  t.a = Math.max(ARC_LEAST, Math.min(TURN.a, t.from > 0 ? floor.x2 - inst.x : inst.x - floor.x1))
-  t.b = TURN.b
-}
-//
-// A turn round on a floor on its way into a burrow: it swings round where
-// it stands, about its middle (as in a chamber: its head comes out where
-// its tail was, past the mouth).
-//
-function startSwing(inst) {
+function startSwing(inst, dx) {
   const t = inst.turn
   t.on = true
   t.swing = true
@@ -1632,7 +1616,7 @@ function startSwing(inst) {
   t.mirrored = false
   t.u = 0
   t.from = inst.dir
-  t.px = inst.x - inst.dir * LENGTH * HALF
+  t.px = inst.x - inst.dir * Math.min(LENGTH, Number.isFinite(dx) ? Math.abs(dx) : LENGTH) * HALF
 }
 //
 // Swinging round on a floor it stands: its feet stay put till it heads
@@ -1641,14 +1625,6 @@ function startSwing(inst) {
 function swingOnFloor(inst, dt) {
   inst.speed = 0
   swingOn(inst, dt)
-}
-//
-// On along the turn's arc by `step` px: the head's place on it, and the
-// way it heads once it is past its middle; done, it heads back.
-//
-function turnOnFloor(inst, step, floor) {
-  inst.x = Math.max(floor.x1, Math.min(floor.x2, turnOn(inst, step)))
-  inst.dir = inst.turn.phi > Math.PI * HALF ? -inst.turn.from : inst.turn.from
 }
 //
 // On through a swing: past its middle its trail and its head mirrored
@@ -2276,7 +2252,7 @@ function burrow(inst, dt, eco, floor) {
     inst.denS = s
     inst.dir = hole.side
     const rested = s >= hole.den.len
-    rested && (inst.restAt = eco.time)
+    rested && reachChamber(inst, eco, hole)
     inst.stage = rested ? DEN.REST : DEN.IN
   } else if (inst.stage === DEN.REST) {
     eco.time >= inst.emergeAt && emerge(inst, floor, hole)
@@ -2293,13 +2269,24 @@ function burrow(inst, dt, eco, floor) {
   }
 }
 //
-// Its time in the burrow is up: it picks the mouth to come out at (see
-// exitOf) — another's, whose way comes into the chamber from the other
-// side, it heads on into straight through the chamber; for its own it
-// turns round in the chamber first.
+// Down in the chamber: it makes up its mind which mouth to come out at
+// (see exitOf) — running from something, on through to another one at
+// once.
+//
+function reachChamber(inst, eco, hole) {
+  inst.restAt = eco.time
+  inst.exitTo = exitOf(inst, hole)
+  inst.rush && inst.exitTo !== inst.den && (inst.emergeAt = eco.time)
+}
+//
+// Its time in the burrow is up: out at the mouth it made up its mind for
+// (picked again if that is blocked now) — another's, whose way comes into
+// the chamber from the other side, it heads on into straight through the
+// chamber; for its own it turns round in the chamber first.
 //
 function emerge(inst, floor, hole) {
-  const exit = exitOf(inst, hole)
+  const kept = inst.exitTo >= 0 && !inst.holes[inst.exitTo].blocked && (inst.holes[inst.exitTo].mates ?? []).includes(inst.den)
+  const exit = kept ? inst.exitTo : exitOf(inst, hole)
   if (exit === inst.den) return turnInChamber(inst, hole)
   inst.den = exit
   inst.denS = inst.holes[exit].den.len
@@ -2613,7 +2600,9 @@ function bodyMiddle(inst) {
 }
 //
 // From its neck back to its tail: a point that bends more than BEND_MOST
-// has the one behind it swung round to that, as far from it as it was.
+// has the one behind it swung round to that, as far from it as it was —
+// never one down a burrow (it lies on the way), but one still on the floor
+// behind the mouth is (its tail's end would hook over the lip).
 //
 function easeBends(inst) {
   let ox = inst.xs[SPINE - 1 - HEAD_PTS]
@@ -2627,7 +2616,7 @@ function easeBends(inst) {
     const turn = Math.atan2(bx * fy - by * fx, bx * fx + by * fy)
     ox = inst.xs[i - 1]
     oy = inst.ys[i - 1]
-    if (Math.abs(turn) <= BEND_MOST || inst.pden[i] >= 0 || inst.pden[i - 1] >= 0) continue
+    if (Math.abs(turn) <= BEND_MOST || inst.pden[i - 1] >= 0) continue
     const way = Math.atan2(fy, fx) - Math.sign(turn) * BEND_MOST
     inst.xs[i - 1] = inst.xs[i] - Math.cos(way) * len
     inst.ys[i - 1] = inst.ys[i] - Math.sin(way) * len

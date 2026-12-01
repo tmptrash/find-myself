@@ -72,7 +72,8 @@ const HEAD = ANAT.head
 const AVOID = SENSE.avoid
 const EAT = SENSE.eat
 /**
- * Its moods: roaming, hunting a spot, looking about where it is.
+ * Its moods: roaming (explore), hunting a spot (stalk: its legs glow),
+ * searching round where it lost its prey (investigate).
  */
 export const MOOD = { EXPLORE: 'explore', STALK: 'stalk', INVESTIGATE: 'investigate' }
 const MOOD_CFG = { [MOOD.EXPLORE]: C.explore, [MOOD.STALK]: C.stalk, [MOOD.INVESTIGATE]: C.investigate }
@@ -436,6 +437,13 @@ const CARRY_TURN = 7
 const APPROACH = [[1, 0], [Math.SQRT1_2, Math.SQRT1_2], [0, 1]]
 const KICK_FADE = 0.5
 const STALK_AHEAD = 200
+//
+// Searching (MOOD.INVESTIGATE) it creeps from spot to spot within SEARCH_R
+// px of where it lost its prey, crouched SEARCH_CROUCH of its hunting
+// crouch.
+//
+const SEARCH_R = 170
+const SEARCH_CROUCH = 0.5
 const TEAR_TIME = 0.35
 //
 // It is drawn while within CULL_PAD px of the view; at most MAX_STEPS
@@ -549,6 +557,7 @@ export function create(cfg) {
     probeSide: 1,
     lastLand: 0,
     freezeFor: 0,
+    searchUntil: 0,
     breathT: 0,
     swing: { x: 0, y: 0, vx: 0, vy: 0 },
     stuckFor: 0,
@@ -700,8 +709,8 @@ export function onDrawBehind(inst) {
  * Puts it in a mood from outside (the layers panel), as it would come to
  * it itself — and it goes on from there as ever (a hunt it has nothing
  * to go on for long ends, a look about ends): roaming off at once;
- * hunting at `at` (none: a spot STALK_AHEAD px ahead of it); or looking
- * about where it is.
+ * hunting at `at` (none: a spot STALK_AHEAD px ahead of it); or searching
+ * round where it is.
  * @param {Object} inst - Climber instance
  * @param {string} mood - MOOD
  * @param {{x: number, y: number}|null} at - Where to hunt (for MOOD.STALK)
@@ -710,8 +719,10 @@ export function setMood(inst, mood, at) {
   if (mood === MOOD.STALK) return notice(inst, at ?? { x: inst.body.x + inst.frame.dx * STALK_AHEAD, y: inst.body.y + inst.frame.dy * STALK_AHEAD }, false)
   if (mood !== MOOD.INVESTIGATE) return wanderOff(inst)
   inst.mood = MOOD.INVESTIGATE
-  inst.restFor = SENSE.investigate
-  inst.deafUntil = Math.max(inst.deafUntil, inst.time + SENSE.investigate)
+  inst.target.x = inst.body.x
+  inst.target.y = inst.body.y
+  inst.restFor = between(inst.rng, C.investigate.pause)
+  search(inst)
 }
 
 /**
@@ -974,17 +985,19 @@ function keepPrev(arm) {
 }
 //
 // Its mood: a stalk whose prey was not felt again for `memory` s ends
-// where it is (it feels about there); having felt about and found
-// nothing it wanders off. Stalking it crouches, else it rises again —
-// at once as it freezes, having felt prey (alert.crouch). And it never
-// stays put (see STILL_TIME).
+// where it is: it searches there (`investigate` s: see arrive); having
+// searched and found nothing it wanders off. Stalking it crouches,
+// searching half so (SEARCH_CROUCH), else it rises again — at once as it
+// freezes, having felt prey (alert.crouch). And it never stays put (see
+// STILL_TIME).
 //
 function updateMood(inst, dt) {
   const rate = inst.freezeFor > 0 ? ALERT.crouch : CROUCH_RATE
-  inst.crouch += ((inst.mood === MOOD.STALK ? 1 : 0) - inst.crouch) * Math.min(1, rate * dt)
+  const crouch = inst.mood === MOOD.STALK ? 1 : inst.mood === MOOD.INVESTIGATE ? SEARCH_CROUCH : 0
+  inst.crouch += (crouch - inst.crouch) * Math.min(1, rate * dt)
   watchStill(inst, dt)
   if (inst.mood === MOOD.STALK && inst.time - inst.target.at > SENSE.memory) return arrive(inst)
-  inst.mood === MOOD.INVESTIGATE && inst.restFor <= 0 && wanderOff(inst)
+  inst.mood === MOOD.INVESTIGATE && inst.time >= inst.searchUntil && wanderOff(inst)
 }
 //
 // How long its head has kept within STILL_R px of one spot (not while it
@@ -1238,10 +1251,22 @@ function advance(inst, dist) {
   arrive(inst)
 }
 function arrive(inst) {
+  if (inst.mood === MOOD.INVESTIGATE) {
+    inst.restFor = between(inst.rng, C.investigate.pause)
+    return
+  }
   const hunted = inst.mood === MOOD.STALK
   inst.mood = hunted ? MOOD.INVESTIGATE : MOOD.EXPLORE
-  inst.restFor = hunted ? SENSE.investigate : REST + inst.rng() * REST_RANGE
-  hunted && (inst.deafUntil = Math.max(inst.deafUntil, inst.time + SENSE.investigate))
+  inst.restFor = hunted ? between(inst.rng, C.investigate.pause) : REST + inst.rng() * REST_RANGE
+  hunted && search(inst)
+}
+//
+// It searches where it lost its prey: SENSE.investigate s, minding no
+// tremor meanwhile, creeping from spot to spot round there (see planWay).
+//
+function search(inst) {
+  inst.searchUntil = inst.time + SENSE.investigate
+  inst.deafUntil = Math.max(inst.deafUntil, inst.searchUntil)
 }
 function segLength(inst, seg) {
   const a = inst.path[seg]
@@ -1291,13 +1316,14 @@ function planWay(inst) {
   const seg = Math.min(inst.seg, inst.path.length - 2)
   const cur = inst.path[seg]
   const next = inst.path[seg + 1]
-  const goal = hunting ? Nav.goalNode(inst.nav, inst.target.x, inst.target.y, next.group, HOLD_REACH) : wanderNode(inst, next.group)
+  const searching = inst.mood === MOOD.INVESTIGATE
+  const goal = hunting ? Nav.goalNode(inst.nav, inst.target.x, inst.target.y, next.group, HOLD_REACH) : searching ? searchNode(inst, next.group) : wanderNode(inst, next.group)
   inst.time >= inst.avoid.until && (inst.avoid.r = 0)
   inst.plannedAt = inst.time
   inst.plannedTo.x = inst.target.x
   inst.plannedTo.y = inst.target.y
   if (!goal || goal === next) {
-    hunting ? arrive(inst) : (inst.restFor = REST)
+    hunting || searching ? arrive(inst) : (inst.restFor = REST)
     return
   }
   const count = Nav.findWay(inst.nav, next, goal, inst.way, inst.avoid)
@@ -1308,6 +1334,15 @@ function planWay(inst) {
   for (let i = 0; i < count; i++) inst.path.push(inst.way[i])
   inst.seg = 0
   inst.u = back ? 1 - inst.u : inst.u
+}
+//
+// A spot to creep to as it searches: somewhere within SEARCH_R px of where
+// it lost its prey.
+//
+function searchNode(inst, group) {
+  const a = inst.rng() * FULL_TURN
+  const r = inst.rng() * SEARCH_R
+  return Nav.goalNode(inst.nav, inst.target.x + Math.cos(a) * r, inst.target.y + Math.sin(a) * r, group, HOLD_REACH)
 }
 function wanderNode(inst, group) {
   return inst.rng() < C.explore.openings ? Nav.openingNode(inst.nav, group, inst.rng) : Nav.randomNode(inst.nav, group, inst.rng)

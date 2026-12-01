@@ -7,6 +7,7 @@ import * as Hero from '../components/hero.js'
 import { goAfterPreparingAssets, goToMenuAfterAssets, prepareSceneAssets, enterPreparedScene, bumpPrepareCancelNonce, onEngineResolutionSwapped } from './lesson-assets.js'
 import * as CanvasBackdrop from './canvas-backdrop.js'
 import * as BootLoader from './boot-loader.js'
+import { holdReboots } from './reboot-hold.js'
 import {
   prewarmForestLevel0HeavyAssets,
   setForestLevel0BootstrapReporter
@@ -137,6 +138,11 @@ export function createLevelTransition(k, currentLevel, onComplete) {
     BootLoader.showLoader()
     BootLoader.setLoaderBarPct(0)
   }
+  //
+  // No reboot for a new window size till the next scene is entered (see
+  // reboot-hold.js).
+  //
+  holdReboots(true)
   const inst = {
     skipped: false,
     skipEnabled: false,
@@ -197,6 +203,7 @@ export function createLevelTransition(k, currentLevel, onComplete) {
     Sound.unmuteProceduralSounds()
     Sound.resumeGlobalAudio()
     Hero.unsuppressIdleVocalization()
+    holdReboots(false)
     goToMenuAfterAssets(transitionK)
   }
   const bindTransitionEngine = (liveK) => {
@@ -289,6 +296,7 @@ export function createLevelTransition(k, currentLevel, onComplete) {
         })
       } finally {
         resetPhysicalInputLayer()
+        holdReboots(false)
       }
     }
     if (needsEarlyAssetLoad && inst.assetPreparePromise && !inst.assetPrepareDone) {

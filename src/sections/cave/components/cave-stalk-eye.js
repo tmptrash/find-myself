@@ -61,12 +61,15 @@ const LEAN_EASE = 3
 // rad, the best of STAB_TRIES tried) that its eye comes down on him (never
 // into the ground), its thorns STAB_THORNS times as long — holds there
 // STAB_HOLD s and rises
-// again over STAB_RECOVER s. If he is still within STAB_HIT_R px (times its scale) as it
-// comes down he is hit (onStab). Then it rests STAB_REST s before it
-// counts again.
+// again over STAB_RECOVER s. He is hit (onStab) only where it comes down:
+// on the side it bows to, within STAB_EYE_R px (times its scale) of its
+// eye as it lands and STAB_HIT_R px of its foot — one who got round to
+// its other side, or out from under it, is missed. Then it rests
+// STAB_REST s before it counts again.
 //
 const STAB_R = 190
 const STAB_HIT_R = 250
+const STAB_EYE_R = 110
 const STAB_AFTER = 2
 const STAB_STILL = 40
 const STAB_BACK = 0.55
@@ -165,6 +168,7 @@ export function create(cfg) {
     thornTip: THORNS.tipLen * scale,
     stabR: STAB_R * scale,
     stabHitR: STAB_HIT_R * scale,
+    stabEyeR: STAB_EYE_R * scale,
     getHeroPos: cfg.getHeroPos,
     getVictim: cfg.getVictim ?? null,
     onStab: cfg.onStab ?? null,
@@ -342,7 +346,10 @@ function runStab(inst, dt) {
 function hitVictim(inst) {
   const victim = inst.getVictim?.()
   inst.stab.hit = true
-  victim && Math.hypot(victim.x - inst.x, victim.y - inst.y) <= inst.stabHitR * reachOf(inst) && inst.onStab?.()
+  if (!victim || (victim.x - inst.x) * inst.stab.side < 0) return
+  const nearFoot = Math.hypot(victim.x - inst.x, victim.y - inst.y) <= inst.stabHitR * reachOf(inst)
+  const nearEye = Math.hypot(victim.x - inst.eye.x, victim.y - inst.eye.y) <= inst.stabEyeR * reachOf(inst)
+  nearFoot && nearEye && inst.onStab?.()
 }
 function ease(t) {
   const u = Math.max(0, Math.min(1, t))

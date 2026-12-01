@@ -2,11 +2,17 @@ import * as BootLoader from './boot-loader.js'
 import { getActiveSceneName } from './engine-switch.js'
 import { rebootIntoActiveScene } from './scene-reboot.js'
 import { fitPageSize } from './page-size.js'
+import { areRebootsHeld } from './reboot-hold.js'
 
 //
 // Debounce so dragging a window edge does not reboot on every pixel.
 //
 const RESIZE_DEBOUNCE_MS = 280
+//
+// A level loading holds reboots off (reboot-hold.js): a resize meanwhile is
+// looked at again every HELD_RETRY_MS, under the cover, till it is through.
+//
+const HELD_RETRY_MS = 250
 const MIN_SIZE_DELTA = 4
 //
 // A window that keeps changing size (some phone web-app modes do) must not
@@ -76,6 +82,10 @@ function uncoverCanvas() {
 
 async function applyWindowResize() {
   if (resizeBusy) return
+  if (areRebootsHeld()) {
+    resizeTimer = setTimeout(applyWindowResize, HELD_RETRY_MS)
+    return
+  }
   const w = window.innerWidth
   const h = window.innerHeight
   if (Math.abs(w - lastW) < MIN_SIZE_DELTA && Math.abs(h - lastH) < MIN_SIZE_DELTA) {

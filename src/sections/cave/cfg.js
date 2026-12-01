@@ -444,7 +444,7 @@ export const CAVE_CFG = {
       },
       tremor: { reach: 420, speed: 60, sated: 40, lost: 4 },
       memory: 6,
-      investigate: 4,
+      investigate: 10,
       replanGap: 0.6,
       replanDist: 120,
       waterGap: 2,

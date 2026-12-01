@@ -156,6 +156,10 @@ const ROW_STYLE = 'display:flex;align-items:center;justify-content:space-between
 const COUNT_STYLE = 'width:48px;font:12px monospace'
 const SELECT_STYLE = 'width:100%;font:12px monospace;margin:4px 0'
 const MOOD_STYLE = 'flex:1;font:12px monospace'
+//
+// The climber's moods as the list shows them (Haggy.MOOD → words).
+//
+const MOOD_LABELS = { [Haggy.MOOD.EXPLORE]: 'roam (explore)', [Haggy.MOOD.STALK]: 'hunt (stalk)', [Haggy.MOOD.INVESTIGATE]: 'search (investigate)' }
 const READOUT_STYLE = 'white-space:pre;margin:4px 0;line-height:1.25'
 const SLIDER_STYLE = 'flex:1'
 const NAME_STYLE = 'flex:1'
@@ -509,7 +513,7 @@ function addMood(inst) {
   Object.values(Haggy.MOOD).forEach(value => {
     const option = document.createElement('option')
     option.value = value
-    option.textContent = value
+    option.textContent = MOOD_LABELS[value] ?? value
     mood.appendChild(option)
   })
   mood.addEventListener('change', () => setMood(inst, mood.value))

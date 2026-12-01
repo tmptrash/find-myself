@@ -25,6 +25,7 @@ const GRAIN_SEED = 9710
 const C = CAVE_CFG.haggy
 const A = C.anatomy
 const GIRTH = C.limb.girth
+const TENSE_THIN = C.life.tension.thin
 //
 // Sizes: world px per sheet px of the head side on, half turned and face
 // on (the sheet draws the three at different sizes: each is brought to
@@ -629,13 +630,16 @@ export function drawButtons(inst, arm) {
 // A limb's half width `u` of the way along it (0 the shoulder, 1 the
 // wrist): the art's, tapered, times how thick its flesh is now
 // (arm.swell: thinner drawn out, thicker drawn in) — toward the wrist
-// only girth.wrist of that change, so it always fits the hand — and
-// times the limb's own thickness (arm.own.wide: no two are alike).
+// only girth.wrist of that change, so it always fits the hand — times
+// the limb's own thickness (arm.own.wide: no two are alike), and thinner
+// the tenser it is (life.tension.thin of it at the most; its flared root
+// not: where it leaves the head, a limb is as thick whatever it does).
 //
 function halfWidth(arm, u) {
   const girth = 1 + (arm.swell - 1) * (1 - (1 - GIRTH.wrist) * u)
   const root = Math.max(0, 1 - u * (arm.len || 1) / ROOT_FLARE_LEN)
-  return HALF_W * arm.own.wide * girth * (A.taper[0] + (A.taper[1] - A.taper[0]) * u) * (1 + ROOT_FLARE * root * root)
+  const tense = 1 - TENSE_THIN * arm.tension * (1 - root)
+  return HALF_W * arm.own.wide * girth * tense * (A.taper[0] + (A.taper[1] - A.taper[0]) * u) * (1 + ROOT_FLARE * root * root)
 }
 //
 // How lit a limb's skin is `s` px from its root (the crease there, see
@@ -817,27 +821,28 @@ function drawLock(inst, part, frame, hair, n) {
 }
 //
 // One side's picture of the head (mirrored or not), what is in its mouth
-// (inMouth), then its jaw over that.
+// (inMouth), then its jaw over that — swollen with its breath (pose.wide,
+// pose.tall), its hinge with it.
 //
 function drawHeadSide(inst, parts, mirrored, opacity, inMouth) {
   const p = inst.pose
-  drawPart(inst, parts.head, p.x, p.y, p.tilt, mirrored, 1, opacity)
+  drawPart(inst, parts.head, p.x, p.y, p.tilt, mirrored, p.wide, opacity, p.tall)
   inMouth?.(inst)
-  const hx = (HINGE.x - HEAD.pivot.x) * HEAD_SCALE * (mirrored ? -1 : 1)
-  const hy = (HINGE.y - HEAD.pivot.y) * HEAD_SCALE
+  const hx = (HINGE.x - HEAD.pivot.x) * HEAD_SCALE * (mirrored ? -1 : 1) * p.wide
+  const hy = (HINGE.y - HEAD.pivot.y) * HEAD_SCALE * p.tall
   const c = Math.cos(p.tilt)
   const s = Math.sin(p.tilt)
-  drawPart(inst, parts.jaw, p.x + hx * c - hy * s, p.y + hx * s + hy * c, p.tilt + p.jaw * (mirrored ? 1 : -1), mirrored, 1, opacity)
+  drawPart(inst, parts.jaw, p.x + hx * c - hy * s, p.y + hx * s + hy * c, p.tilt + p.jaw * (mirrored ? 1 : -1), mirrored, p.wide, opacity, p.tall)
 }
 //
 // The head half turned or face on (its picture and its jaw's): its jaw
-// let down by the side's jaw angle.
+// let down by the side's jaw angle; swollen with its breath.
 //
 function drawHeadLetDown(inst, head, jaw, mirrored, opacity) {
   const p = inst.pose
   const drop = p.jaw * JAW_REACH
-  drawPart(inst, head, p.x, p.y, p.tilt, mirrored, 1, opacity)
-  drawPart(inst, jaw, p.x - Math.sin(p.tilt) * drop, p.y + Math.cos(p.tilt) * drop, p.tilt, mirrored, 1, opacity)
+  drawPart(inst, head, p.x, p.y, p.tilt, mirrored, p.wide, opacity, p.tall)
+  drawPart(inst, jaw, p.x - Math.sin(p.tilt) * drop, p.y + Math.cos(p.tilt) * drop, p.tilt, mirrored, p.wide, opacity, p.tall)
 }
 //
 // How far on (0 … 1) a turn is through one of its stretches [from, to].

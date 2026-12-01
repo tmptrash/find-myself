@@ -1,6 +1,8 @@
 import { CFG } from '../../../cfg.js'
+import { getRGB } from '../../../utils/helper.js'
 import * as PolyBatch from '../../../utils/poly-batch.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
+import { CAVE_CFG } from '../cfg.js'
 import { closeness, creatureColors, eyeVeins, addVeinedEye, addStalk, addThorns, addBlade, fillArc, makePoints } from '../utils/cave-creature-paint.js'
 //
 // The stalk-eyes along the corridors under the lake: the forest's
@@ -13,7 +15,8 @@ import { closeness, creatureColors, eyeVeins, addVeinedEye, addStalk, addThorns,
 // closer (TENSE_FAR → TENSE_NEAR, eased at TENSE_EASE per second) it sways
 // faster and its pupil shrinks to a point — and it bows down toward him
 // (see LEAN). A hero who lingers by it is stabbed with its thorns (see
-// STAB_AFTER). Drawn live in one polygon batch, just behind the hero.
+// STAB_AFTER). An impulse come up its roots enrages it (see RAGE).
+// Drawn live in one polygon batch, just behind the hero.
 //
 const Z = CFG.visual.zIndex.player - 0.5
 const WATCH_REACH = 800
@@ -76,6 +79,29 @@ const STAB_BOW_MIN = 1.3
 const STAB_BOW_MAX = 3.4
 const STAB_TRIES = 28
 const STAB_THORNS = 1.8
+//
+// Enraged (an impulse has come up its roots: enrage): the impulse first
+// runs on up the stalk (SURGE s, a glow SURGE_R of the eye's radius round,
+// its core SURGE_CORE of that), then it flinches — a shudder of JOLT rad
+// at JOLT_HZ rad/s, dying away at JOLT_FADE per s — and is furious for
+// RAGE s (eased in and out at RAGE_EASE per s): tense whatever the hero's
+// distance, its eye swollen RAGE_BULGE bigger, bowing at him from
+// RAGE_REACH times as far off, and stabbing him within RAGE_REACH times
+// its reach after RAGE_AFTER s by it, moving or not, resting RAGE_REST s
+// between stabs.
+//
+const SURGE = 0.35
+const SURGE_R = 0.55
+const SURGE_CORE = 0.45
+const JOLT = 0.14
+const JOLT_HZ = 19
+const JOLT_FADE = 1.6
+const RAGE = 7
+const RAGE_EASE = 4
+const RAGE_BULGE = 0.18
+const RAGE_REACH = 1.3
+const RAGE_AFTER = 0.6
+const RAGE_REST = 1
 //
 // The eye: radius, contour, veins (reaching in to VEIN_INNER of the
 // radius), pupil share (relaxed → tense), how far the pupil moves off
@@ -147,6 +173,14 @@ export function create(cfg) {
     bow: 0,
     nearFor: 0,
     restFor: 0,
+    surge: -1,
+    rage: 0,
+    fury: 0,
+    jolt: 0,
+    joltT: 0,
+    eyeR: EYE_R * scale,
+    surgeColor: getRGB(k, CAVE_CFG.creature.rootPulse),
+    surgeCore: getRGB(k, CAVE_CFG.creature.rootPulseCore),
     stab: { on: false, t: 0, side: 1, from: 0, bow: 0, hit: false },
     victimAt: { x: 0, y: 0 },
     tip: { x: 0, y: 0 },
@@ -183,7 +217,8 @@ export function onUpdate(inst) {
   const dt = inst.k.dt()
   const hero = inst.getHeroPos()
   const dist = hero ? Math.hypot(hero.x - inst.x, hero.y - inst.y) : Infinity
-  inst.tension += (closeness(TENSE_FAR, TENSE_NEAR, dist) - inst.tension) * Math.min(1, dt * TENSE_EASE)
+  updateRage(inst, dt)
+  inst.tension += (Math.max(inst.fury, closeness(TENSE_FAR, TENSE_NEAR, dist)) - inst.tension) * Math.min(1, dt * TENSE_EASE)
   inst.time += dt * (1 + (TENSE_SWAY_SPEED - 1) * inst.tension)
   watchVictim(inst, dt)
   inst.stab.on ? runStab(inst, dt) : leanToward(inst, hero, dist, dt)
@@ -192,21 +227,58 @@ export function onUpdate(inst) {
   aimEye(inst, hero, dist, dt)
   tickBlink(inst, dt)
 }
+
+/**
+ * An impulse has come up its roots to its foot: it runs on up the stalk
+ * to the eye, which flinches and turns on the hero for a while (see RAGE).
+ * @param {Object} inst - Stalk-eye inst
+ */
+export function enrage(inst) {
+  inst.surge < 0 && (inst.surge = 0)
+}
+//
+// Its rage: the impulse climbing the stalk, the flinch as it gets to the
+// eye, the fury after (and the eye swollen with it).
+//
+function updateRage(inst, dt) {
+  if (inst.surge >= 0) {
+    inst.surge += dt / SURGE
+    inst.surge >= 1 && flinch(inst)
+  }
+  inst.rage = Math.max(0, inst.rage - dt)
+  inst.jolt = Math.max(0, inst.jolt - JOLT_FADE * dt)
+  inst.joltT += dt
+  inst.fury += ((inst.rage > 0 ? 1 : 0) - inst.fury) * Math.min(1, RAGE_EASE * dt)
+  inst.eye.r = inst.eyeR * (1 + RAGE_BULGE * inst.fury)
+}
+function flinch(inst) {
+  inst.surge = -1
+  inst.rage = RAGE
+  inst.jolt = 1
+}
 //
 // How long a victim has stood by it: STAB_AFTER s within STAB_R px of
 // its foot, all but still, and it stabs (not while it stabs already or
-// rests after one).
+// rests after one) — enraged, RAGE_AFTER s within its longer reach,
+// still or not.
 //
 function watchVictim(inst, dt) {
   inst.restFor = Math.max(0, inst.restFor - dt)
   const victim = inst.stab.on || inst.restFor > 0 ? null : inst.getVictim?.()
   const last = inst.victimAt
-  const near = Boolean(victim) && Math.hypot(victim.x - inst.x, victim.y - inst.y) <= inst.stabR
-  const still = near && Math.hypot(victim.x - last.x, victim.y - last.y) <= STAB_STILL * dt
+  const raging = inst.rage > 0
+  const near = Boolean(victim) && Math.hypot(victim.x - inst.x, victim.y - inst.y) <= inst.stabR * reachOf(inst)
+  const still = near && (raging || Math.hypot(victim.x - last.x, victim.y - last.y) <= STAB_STILL * dt)
   last.x = victim ? victim.x : last.x
   last.y = victim ? victim.y : last.y
   inst.nearFor = still ? inst.nearFor + dt : 0
-  still && inst.nearFor >= STAB_AFTER && startStab(inst, victim)
+  still && inst.nearFor >= (raging ? RAGE_AFTER : STAB_AFTER) && startStab(inst, victim)
+}
+//
+// How much farther it reaches now (1 … RAGE_REACH, by its fury).
+//
+function reachOf(inst) {
+  return 1 + (RAGE_REACH - 1) * inst.fury
 }
 //
 // The stab begins: toward the victim's side, the bow picked that brings
@@ -265,28 +337,30 @@ function runStab(inst, dt) {
   down >= STAB_HIT && !stab.hit && hitVictim(inst)
   if (up < STAB_RECOVER) return
   stab.on = false
-  inst.restFor = STAB_REST
+  inst.restFor = inst.rage > 0 ? RAGE_REST : STAB_REST
 }
 function hitVictim(inst) {
   const victim = inst.getVictim?.()
   inst.stab.hit = true
-  victim && Math.hypot(victim.x - inst.x, victim.y - inst.y) <= inst.stabHitR && inst.onStab?.()
+  victim && Math.hypot(victim.x - inst.x, victim.y - inst.y) <= inst.stabHitR * reachOf(inst) && inst.onStab?.()
 }
 function ease(t) {
   const u = Math.max(0, Math.min(1, t))
   return u * u * (3 - 2 * u)
 }
 //
-// It bows toward the hero by how near he is (see LEAN), eased.
+// It bows toward the hero by how near he is (see LEAN; enraged, from
+// farther off), eased.
 //
 function leanToward(inst, hero, dist, dt) {
-  const want = hero ? Math.sign(hero.x - inst.x) * LEAN * closeness(LEAN_FAR, LEAN_NEAR, dist) : 0
+  const reach = reachOf(inst)
+  const want = hero ? Math.sign(hero.x - inst.x) * LEAN * closeness(LEAN_FAR * reach, LEAN_NEAR * reach, dist) : 0
   inst.bow += (want - inst.bow) * Math.min(1, dt * LEAN_EASE)
 }
 //
 // Joint by joint from the foot: each turns by its share of the bow — its
 // own at rest (less the more it bows at the hero), and the bow at him —
-// and sways a little behind the one below.
+// and sways a little behind the one below (shuddering as it flinches).
 //
 function poseStalk(inst) {
   const pts = inst.pts
@@ -295,7 +369,7 @@ function poseStalk(inst) {
   pts[0].y = inst.y
   for (let i = 1; i <= SEGMENTS; i++) {
     const u = i / SEGMENTS
-    const sway = Math.sin(inst.time * SWAY_SPEED - i * SWAY_LAG) * SWAY * u
+    const sway = (Math.sin(inst.time * SWAY_SPEED - i * SWAY_LAG) * SWAY + Math.sin(inst.joltT * JOLT_HZ - i * SWAY_LAG) * JOLT * inst.jolt) * u
     const a = -Math.PI / 2 + (REST_LEAN + REST_BEND * u) * relax + sway + inst.bow * u
     pts[i].x = pts[i - 1].x + Math.cos(a) * inst.segLen
     pts[i].y = pts[i - 1].y + Math.sin(a) * inst.segLen
@@ -346,7 +420,8 @@ function tickBlink(inst, dt) {
   inst.eye.close = inst.blinkT >= 0 ? Math.sin(Math.PI * inst.blinkT) : 0
 }
 //
-// Blades, the stalk, its thorns, then the eye — one batch.
+// Blades, the stalk, its thorns, the impulse climbing it, then the eye —
+// one batch.
 //
 function onDraw(inst) {
   if (inst.hidden) return
@@ -356,6 +431,22 @@ function onDraw(inst) {
   addStalk(batch, inst.pts, inst.wBase, inst.wTip, colors, CONTOUR_PAD, LIGHT_FRAC)
   addThorns(batch, inst.pts, inst.wBase, inst.wTip, inst.thorns, colors)
   inst.blades.forEach(blade => addBlade(batch, blade.pts, blade.w, colors))
+  inst.surge >= 0 && addSurge(inst)
   addVeinedEye(batch, inst.eye, colors, EYE_CONTOUR)
   PolyBatch.flush(batch, inst.k)
+}
+//
+// The impulse on its way up the stalk: a glow with a hot core at its
+// place between the stalk's joints.
+//
+function addSurge(inst) {
+  const at = inst.surge * SEGMENTS
+  const i = Math.min(SEGMENTS - 1, Math.floor(at))
+  const a = inst.pts[i]
+  const b = inst.pts[i + 1]
+  const x = a.x + (b.x - a.x) * (at - i)
+  const y = a.y + (b.y - a.y) * (at - i)
+  const r = inst.eyeR * SURGE_R
+  PolyBatch.addDisc(inst.batch, x, y, r, inst.surgeColor)
+  PolyBatch.addDisc(inst.batch, x, y, r * SURGE_CORE, inst.surgeCore)
 }

@@ -92,6 +92,25 @@ const LID_R = 33
 const PUPIL_R = 0.5
 const PUPIL_SHIFT = 0.4
 //
+// An open eye shows plain in the murky water: its lit white over the
+// painted one (EYE_WHITE of the ball), an amber iris (IRIS of it) round a
+// pupil (PUPIL_OPEN), a glint (GLINT of it, GLINT_AT up and back) — and,
+// over the water's paint, a faint shine round it (a ring SHINE times the
+// ball out, SHINE_W of it wide, SHINE_ALPHA), its white (WHITE_ALPHA),
+// iris and pupil again (OVER_ALPHA, so the water does not wash its look
+// out) and its glint; all as open as its lids are.
+//
+const EYE_WHITE = 0.95
+const IRIS = 0.6
+const PUPIL_OPEN = 0.36
+const GLINT = 0.16
+const GLINT_AT = { x: -0.32, y: -0.36 }
+const SHINE = 1.2
+const SHINE_W = 0.3
+const SHINE_ALPHA = 0.14
+const WHITE_ALPHA = 0.45
+const OVER_ALPHA = 0.8
+//
 // Rising and sinking: the stalk grows (lift 0..1) at LIFT_RATE per s till
 // the rim stands RIM_UP px out of the water, asleep it sinks till the rim
 // is SLEEP_UNDER px under it; its eyes open and shut at
@@ -288,6 +307,10 @@ export function create(cfg) {
     lidRgb: getRGB(k, C.lid),
     lidEdgeRgb: getRGB(k, C.lidEdge),
     pupilRgb: getRGB(k, C.pupil),
+    eyeWhiteRgb: getRGB(k, C.eyeWhite),
+    irisRgb: getRGB(k, C.iris),
+    glintRgb: getRGB(k, C.glint),
+    shineRgb: getRGB(k, C.eyeShine),
     toothRgb: getRGB(k, C.tooth),
     toothDeepRgb: getRGB(k, C.toothDeep),
     toothEdgeRgb: getRGB(k, C.toothEdge),
@@ -395,6 +418,35 @@ export function heldPoint(inst) {
     y: pivot.y + (at.x - pivot.x) * sn + (at.y - pivot.y) * c,
     angle: at.angle + inst.tilt * DEG
   }
+}
+
+/**
+ * Draws its open eyes' shine over the water's paint (see EYE_WHITE): a
+ * soft glow round each and its glint — nothing while its eyes are shut.
+ * @param {Object} inst - Trumpeter instance
+ * @param {{left: number, right: number}} view - World rect in view
+ */
+export function onDrawShine(inst, view) {
+  const open = 1 - inst.lid
+  const halfW = atlas ? atlas.w * SCALE * HALF : 0
+  if (open <= 0 || inst.x + halfW < view.left || inst.x - halfW > view.right) return
+  const k = inst.k
+  const r = EYE_R * SCALE
+  const pr = r * (PUPIL_R + (PUPIL_OPEN - PUPIL_R) * open)
+  EYES.forEach(eye => {
+    const x = inst.x + (eye.x - MID_X) * SCALE
+    const y = inst.bodyTop + (eye.y - BODY_ROW) * SCALE
+    const lx = inst.look ? inst.look.x - x : 0
+    const ly = inst.look ? inst.look.y - y : 0
+    const l = Math.hypot(lx, ly) || 1
+    const px = x + lx / l * r * PUPIL_SHIFT
+    const py = y + ly / l * r * PUPIL_SHIFT
+    Ring.ring(k, x, y, r * SHINE, r * SHINE, r * SHINE_W, inst.shineRgb, SHINE_ALPHA * open)
+    Ring.disc(k, x, y, r * EYE_WHITE, r * EYE_WHITE, inst.eyeWhiteRgb, WHITE_ALPHA * open)
+    Ring.disc(k, px, py, r * IRIS, r * IRIS, inst.irisRgb, OVER_ALPHA * open)
+    Ring.disc(k, px, py, pr, pr, inst.pupilRgb, OVER_ALPHA * open)
+    Ring.disc(k, px + r * GLINT_AT.x, py + r * GLINT_AT.y, r * GLINT, r * GLINT, inst.glintRgb, open)
+  })
 }
 
 /**
@@ -789,11 +841,13 @@ function cupPoint(inst, cup, px, py) {
   return { x: inst.x + cup.dx + (px - MID_X) * SCALE * rowScale(cup, py), y: cup.top + py * SCALE * cup.sy }
 }
 //
-// Its eyes: open, a pupil on each looking at the nearest fish; shutting,
-// a lid coming down over each (its edge darker).
+// Its eyes: open, a lit white, an amber iris and a pupil on each looking
+// at the nearest fish, a glint (see EYE_WHITE); shutting, a lid coming
+// down over each (its edge darker).
 //
 function drawEyes(inst) {
   const k = inst.k
+  const open = 1 - inst.lid
   EYES.forEach(eye => {
     const x = inst.x + (eye.x - MID_X) * SCALE
     const y = inst.bodyTop + (eye.y - BODY_ROW) * SCALE
@@ -802,7 +856,12 @@ function drawEyes(inst) {
       const lx = inst.look ? inst.look.x - x : 0
       const ly = inst.look ? inst.look.y - y : 0
       const l = Math.hypot(lx, ly) || 1
-      Ring.disc(k, x + lx / l * r * PUPIL_SHIFT, y + ly / l * r * PUPIL_SHIFT, r * PUPIL_R, r * PUPIL_R, inst.pupilRgb, 1)
+      const px = x + lx / l * r * PUPIL_SHIFT
+      const py = y + ly / l * r * PUPIL_SHIFT
+      Ring.disc(k, x, y, r * EYE_WHITE, r * EYE_WHITE, inst.eyeWhiteRgb, open)
+      Ring.disc(k, px, py, r * IRIS, r * IRIS, inst.irisRgb, open)
+      const pr = r * (PUPIL_R + (PUPIL_OPEN - PUPIL_R) * open)
+      Ring.disc(k, px, py, pr, pr, inst.pupilRgb, 1)
     }
     if (inst.lid <= 0) return
     const lr = LID_R * SCALE

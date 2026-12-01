@@ -65,6 +65,8 @@ const GAIT = C.gait
 const TURN = C.turning
 const GRIP = C.grip
 const SENSE = C.sense
+const LIFE = C.life
+const ALERT = C.alert
 const PERF = C.perf
 const HEAD = ANAT.head
 const AVOID = SENSE.avoid
@@ -73,7 +75,7 @@ const EAT = SENSE.eat
  * Its moods: roaming, hunting a spot, looking about where it is.
  */
 export const MOOD = { EXPLORE: 'explore', STALK: 'stalk', INVESTIGATE: 'investigate' }
-const MOOD_CFG = { [MOOD.EXPLORE]: C.explore, [MOOD.STALK]: C.stalk, [MOOD.INVESTIGATE]: C.explore }
+const MOOD_CFG = { [MOOD.EXPLORE]: C.explore, [MOOD.STALK]: C.stalk, [MOOD.INVESTIGATE]: C.investigate }
 const STATE = { HOLD: 'hold', REACH: 'reach', FREE: 'free', CARRY: 'carry' }
 const HOOK_FROM = 70
 //
@@ -196,6 +198,14 @@ const CURL_GRIP = 1
 const CURL_HOLD = 0.5
 const CURL_OPEN = -0.35
 const CURL_FREE = 0.25
+//
+// How tense a limb is by what it does (see tensionOf): bearing weight,
+// carrying prey, reaching out, feeling about, hanging free. Each limb's
+// own breath starts at its own point and runs BEAT_SPREAD faster or
+// slower than its neighbour's, so no two ever tense together.
+//
+const TENSE = { hold: 1, carry: 0.8, reach: 0.55, probe: 0.4, free: 0 }
+const BEAT_SPREAD = 0.11
 const RETRACT = 0.35
 const LIFT = 24
 const HIGH_LIFT = 2.5
@@ -533,6 +543,9 @@ export function create(cfg) {
     pauseIn: between(rng, C.explore.pauseEvery),
     probeSide: 1,
     lastLand: 0,
+    freezeFor: 0,
+    breathT: 0,
+    swing: { x: 0, y: 0, vx: 0, vy: 0 },
     stuckFor: 0,
     anchored: 0,
     reaching: 0,
@@ -558,7 +571,7 @@ export function create(cfg) {
     mouthAt: { x: 0, y: 0 },
     jaws: { squeeze: 0, tear: 0, deep: 0, gap: 0 },
     aim: { x: 0, y: 0, ax: 0, ay: 1 },
-    pose: { x: 0, y: 0, tilt: 0, face: -1, want: -1, jaw: 0 },
+    pose: { x: 0, y: 0, tilt: 0, face: -1, want: -1, jaw: 0, wide: 1, tall: 1 },
     visible: false,
     strip: { arm: null, q: null, band: null, lit: 1, fade: 1, from: 0, cap: false, hx: 0, hy: 0, c: 1, s: 0, rim: null, flip: false },
     v: k.vec2(0, 0),
@@ -866,6 +879,11 @@ function createArm(i, rng) {
     retryAt: 0,
     snap: 0,
     curl: CURL_FREE,
+    tension: 0,
+    beat: rng() * FULL_TURN,
+    clawIn: between(rng, LIFE.claw.every),
+    clawT: 0,
+    wasHold: false,
     buttons: Array.from({ length: count }, () => ({ u: ANAT.buttonSpan[0] + rng() * (ANAT.buttonSpan[1] - ANAT.buttonSpan[0]), side: rng() * 2 - 1 })),
     spine: Look.newSpine(),
     len: 0,
@@ -924,6 +942,7 @@ function settle(inst, node) {
 //
 function simStep(inst, dt) {
   inst.time += dt
+  inst.breathT += dt * FULL_TURN * breathHz(inst)
   inst.prev.x = inst.body.x
   inst.prev.y = inst.body.y
   inst.prev.tilt = inst.tilt
@@ -951,11 +970,13 @@ function keepPrev(arm) {
 //
 // Its mood: a stalk whose prey was not felt again for `memory` s ends
 // where it is (it feels about there); having felt about and found
-// nothing it wanders off. Stalking it crouches, else it rises again. And
-// it never stays put (see STILL_TIME).
+// nothing it wanders off. Stalking it crouches, else it rises again —
+// at once as it freezes, having felt prey (alert.crouch). And it never
+// stays put (see STILL_TIME).
 //
 function updateMood(inst, dt) {
-  inst.crouch += ((inst.mood === MOOD.STALK ? 1 : 0) - inst.crouch) * Math.min(1, CROUCH_RATE * dt)
+  const rate = inst.freezeFor > 0 ? ALERT.crouch : CROUCH_RATE
+  inst.crouch += ((inst.mood === MOOD.STALK ? 1 : 0) - inst.crouch) * Math.min(1, rate * dt)
   watchStill(inst, dt)
   if (inst.mood === MOOD.STALK && inst.time - inst.target.at > SENSE.memory) return arrive(inst)
   inst.mood === MOOD.INVESTIGATE && inst.restFor <= 0 && wanderOff(inst)
@@ -1045,9 +1066,11 @@ function lookAbout(inst, dt) {
 // it pauses now and then; else its limbs move it (see gait): while a hand
 // reaches for a hold it stands braced on the others; once the hand has
 // grabbed it is pulled on, at gait.pull times the mood's speed times its
-// support (see supportShare) — up to its foremost hold, where it slows
-// again. Free to go, no hand reaching, but not going for STUCK s, it
-// gives the way up. (It goes on while it only glances aside at a tremor.)
+// support (see supportShare) and its pull's surge (see surgeOf) — up to
+// its foremost hold, where it slows again. Frozen, having just felt prey,
+// it does not go on at all. Free to go, no hand reaching, but not going
+// for STUCK s, it gives the way up. (It goes on while it only glances
+// aside at a tremor.)
 //
 function updateTravel(inst, dt) {
   const m = MOOD_CFG[inst.mood]
@@ -1055,16 +1078,18 @@ function updateTravel(inst, dt) {
     inst.restFor -= dt
     inst.restFor <= 0 && (inst.wantWay = true)
   }
+  inst.freezeFor = Math.max(0, inst.freezeFor - dt)
   updatePause(inst, dt)
   const turned = inst.glanceFor > 0 || (inst.faceSide === inst.faceWant && Math.abs(inst.faceWant - inst.face) < TURNED)
-  const free = inst.restFor <= 0 && inst.pauseFor <= 0 && turned && !inst.meal.arm
+  const free = inst.restFor <= 0 && inst.pauseFor <= 0 && inst.freezeFor <= 0 && turned && !inst.meal.arm
   const share = free ? supportShare(inst, m) : 0
   const braced = countState(inst, STATE.REACH) > 0
-  const want = braced ? 0 : m.speed * GAIT.pull * share
+  const want = braced ? 0 : m.speed * GAIT.pull * share * surgeOf(inst)
   inst.stuckFor = free && !braced && share < STUCK_SHARE ? inst.stuckFor + dt : 0
   inst.stuckFor > STUCK && giveUp(inst)
   inst.speed += (want - inst.speed) * Math.min(1, (want > inst.speed ? GAIT.pullAccel : GAIT.brake) * dt)
   swayWeight(inst, m, dt)
+  swingBody(inst, dt)
   inst.speed > MOVE_EPS && advance(inst, inst.speed * dt)
   placeFrame(inst)
   inst.walkShare += ((inst.frame.walk ? 1 : 0) - inst.walkShare) * Math.min(1, WALK_RATE * dt)
@@ -1073,13 +1098,48 @@ function updateTravel(inst, dt) {
 // Its weight on its limbs: the body sags by how many holds it is short
 // of (the mood's count and one more: the hold just taken bears it up),
 // swinging there on a spring — so it dips as a hand lets go and is borne
-// up as one grabs.
+// up as one grabs. Under a ceiling it hangs lower still (gait.hangSag).
 //
 function swayWeight(inst, m, dt) {
   const w = GAIT.weight
-  const want = Math.min(w.most, w.perHold * Math.max(0, m.holds + 1 - inst.anchored))
+  const want = Math.min(w.most, w.perHold * Math.max(0, m.holds + 1 - inst.anchored)) + GAIT.hangSag * hangShare(inst)
   inst.sagV += ((want - inst.sag) * w.spring - inst.sagV * w.damp) * dt
   inst.sag += inst.sagV * dt
+}
+//
+// How hard its limbs pull now: gait.pulse.gain right after a hand has
+// taken hold, dying away over pulse.fade s to pulse.base of that — the
+// body comes on in a surge at every grab.
+//
+function surgeOf(inst) {
+  const p = GAIT.pulse
+  return p.gain * (p.base + (1 - p.base) * Math.exp(-(inst.time - inst.lastLand) / p.fade))
+}
+//
+// The body's swing (px off where it makes for, on a spring): a hand
+// letting go of a hold starts it (see letGo).
+//
+function swingBody(inst, dt) {
+  const w = inst.swing
+  const g = GAIT.sway
+  w.vx += (-w.x * g.spring - w.vx * g.damp) * dt
+  w.vy += (-w.y * g.spring - w.vy * g.damp) * dt
+  w.x += w.vx * dt
+  w.y += w.vy * dt
+}
+//
+// How much it hangs from what holds it (0 … 1): by how far its surface's
+// outward way points down — a ceiling's straight down.
+//
+function hangShare(inst) {
+  return Math.max(0, inst.frame.ny)
+}
+//
+// How fast it breathes (breaths a second): slow at rest, quicker as it
+// hunts.
+//
+function breathHz(inst) {
+  return LIFE.breath.hz + (LIFE.breath.huntHz - LIFE.breath.hz) * inst.hunt
 }
 //
 // How freely it may go on (0 … 1): by how far ahead of the head, the way
@@ -1136,15 +1196,16 @@ function shun(inst, x, y) {
   inst.avoid.until = inst.time + AVOID.time
 }
 function updatePause(inst, dt) {
-  if (inst.mood !== MOOD.EXPLORE) return
+  const m = MOOD_CFG[inst.mood]
+  if (!m.pauseEvery) return
   if (inst.pauseFor > 0) {
     inst.pauseFor -= dt
     return
   }
   inst.pauseIn -= dt
   if (inst.pauseIn > 0) return
-  inst.pauseIn = between(inst.rng, C.explore.pauseEvery)
-  inst.pauseFor = between(inst.rng, C.explore.pause)
+  inst.pauseIn = between(inst.rng, m.pauseEvery)
+  inst.pauseFor = between(inst.rng, m.pause)
 }
 function between(rng, range) {
   return range[0] + rng() * (range[1] - range[0])
@@ -1259,8 +1320,8 @@ function moveBody(inst, dt) {
   const e = Math.exp(-w * dt)
   const idle = inst.time * IDLE.hz * Math.PI * 2
   inst.standAt = standY(inst) + inst.sag
-  const dx = b.x - inst.carrot.x - Math.sin(idle) * IDLE.x
-  const dy = b.y - inst.standAt - Math.sin(idle * IDLE.beat) * IDLE.y
+  const dx = b.x - inst.carrot.x - Math.sin(idle) * IDLE.x - inst.swing.x
+  const dy = b.y - inst.standAt - Math.sin(idle * IDLE.beat) * IDLE.y - inst.swing.y
   const kx = v.x + w * dx
   const ky = v.y + w * dy
   b.x += (dx + kx * dt) * e - dx
@@ -1347,7 +1408,11 @@ function keepBodyOut(inst) {
 function moveArm(inst, arm, dt) {
   const px = arm.wx
   const py = arm.wy
+  arm.wasHold && arm.state !== STATE.HOLD && letGo(inst, arm)
+  arm.wasHold = arm.state === STATE.HOLD
   arm.stateT += dt
+  arm.beat += dt * FULL_TURN * breathHz(inst) * (1 + BEAT_SPREAD * (arm.i - HALF * (inst.arms.length - 1)))
+  arm.tension += (tensionOf(inst, arm) - arm.tension) * Math.min(1, LIFE.tension.rate * dt)
   arm.snap = Math.max(0, arm.snap - dt)
   shoulderOf(inst, arm)
   markDrag(arm, dt)
@@ -1362,16 +1427,55 @@ function moveArm(inst, arm, dt) {
   arm.vx = (arm.wx - px) / dt * k
   arm.vy = (arm.wy - py) / dt * k
   arm.state === STATE.FREE || arm.drag ? pointHand(arm, dt) : null
-  arm.curl += (curlOf(arm) - arm.curl) * Math.min(1, CURL_RATE * dt)
+  arm.curl += (curlOf(arm, flexClaws(inst, arm, dt)) - arm.curl) * Math.min(1, CURL_RATE * dt)
 }
 //
 // How far a hand's fingers are to curl: shut on its prey (or snapping at
-// it), hooked on a hold, open in a reach, loose otherwise.
+// it), hooked on a hold, open in a reach, loose otherwise — a holding or
+// a loose hand's flexing a little more now and then (`flex`).
 //
-function curlOf(arm) {
+function curlOf(arm, flex) {
   if (arm.state === STATE.CARRY || arm.snap > 0) return CURL_GRIP
-  if (arm.state === STATE.HOLD) return CURL_HOLD
-  return arm.state === STATE.REACH ? CURL_OPEN : CURL_FREE
+  if (arm.state === STATE.HOLD) return CURL_HOLD + flex
+  return arm.state === STATE.REACH ? CURL_OPEN : CURL_FREE + flex
+}
+//
+// A hand's claws flex now and then (every claw.every s, for claw.time s:
+// a rise and fall of claw.flex of a curl) — a holding hand tightens its
+// grip, a loose one feels the air.
+//
+function flexClaws(inst, arm, dt) {
+  const c = LIFE.claw
+  arm.clawIn -= dt
+  if (arm.clawIn <= 0) {
+    arm.clawIn = between(inst.rng, c.every)
+    arm.clawT = c.time
+  }
+  arm.clawT = Math.max(0, arm.clawT - dt)
+  return Math.sin(arm.clawT / c.time * Math.PI) * c.flex
+}
+//
+// How tense a limb is to be (see TENSE): all of them as it freezes,
+// having felt prey.
+//
+function tensionOf(inst, arm) {
+  if (inst.freezeFor > 0 || arm.state === STATE.HOLD) return TENSE.hold
+  if (arm.state === STATE.CARRY) return TENSE.carry
+  if (arm.state === STATE.REACH) return TENSE.reach
+  return arm.probe.on ? TENSE.probe : TENSE.free
+}
+//
+// A hand has let go of a hold: the body, borne toward it till now, swings
+// away from it (gait.sway.kick px/s, sway.hang times that hanging under a
+// ceiling).
+//
+function letGo(inst, arm) {
+  const dx = inst.body.x - arm.hold.gx
+  const dy = inst.body.y - arm.hold.gy
+  const d = vecLen(dx, dy) || 1
+  const kick = GAIT.sway.kick * (1 + (GAIT.sway.hang - 1) * hangShare(inst))
+  inst.swing.vx += dx / d * kick
+  inst.swing.vy += dy / d * kick
 }
 //
 // Whether a free limb (or one carrying prey) is caught behind something:
@@ -1656,9 +1760,10 @@ function pointHand(arm, dt) {
 // of its bow), a little more (a free one: it curves), a little less than it lies at (one caught: it is
 // drawn in) — never shorter than that way itself, but for one caught.
 // Holding, its points settle onto its line from the hold to the head —
-// straight under a far hold, bowed under a near one (see settleHeld);
+// straight under a far hold, bowed under a near one (see settleHeld), its
+// bow tensing and easing with its own breath (breath.limb);
 // free, each follows the next one toward the hand, drooping a
-// little; caught, each is drawn after the one before from the shoulder
+// little — the slacker the limb, the more (tension.droop); caught, each is drawn after the one before from the shoulder
 // on. Its end gives to the hand, never the hand to it: a moving hand's
 // last piece lies straight along the hand (stiffEnd), a holding or
 // dragged one's bends to within HAND_BEND of it (bendEnd: a holding
@@ -1680,9 +1785,9 @@ function flex(arm, dt) {
     x[SEGS] = arm.wx
     y[SEGS] = arm.wy
   }
-  if (held) settleHeld(arm, span, bowed, Math.min(1, LIMB.tautRate * dt))
+  if (held) settleHeld(arm, span, bowed + LIFE.breath.limb * Math.sin(arm.beat) * (bowed - span), Math.min(1, LIMB.tautRate * dt))
   else if (arm.drag) followEnd(arm, 0, 1)
-  else followHand(arm, LIMB.droop * dt)
+  else followHand(arm, LIMB.droop * (1 + LIFE.tension.droop * (1 - arm.tension)) * dt)
   if (held || arm.drag) bendEnd(arm, x, y)
   else stiffEnd(arm)
   keepOutOfHard(arm)
@@ -1950,6 +2055,7 @@ function planTick(inst, ctx) {
   dropLostHolds(inst)
   const settled = inst.speed <= m.speed * GAIT.settled
   settled && inst.reaching === 0 && trimHolds(inst)
+  if (inst.freezeFor > 0) return
   settled && inst.reaching < m.reaches && inst.time - inst.lastLand >= m.stepGap && stepOn(inst, m)
   inst.meal.arm || (inst.mood === MOOD.STALK ? strikeHunting(inst) : maybeProbe(inst))
   for (let i = 0; i < inst.arms.length; i++) feel(inst, inst.arms[i], ctx)
@@ -2253,16 +2359,17 @@ function layPath(arm, lift) {
 // then the other.
 //
 function maybeProbe(inst) {
+  const m = MOOD_CFG[inst.mood]
   let spare = inst.speed > MOVE_EPS ? 1 : 0
   for (let i = 0; i < inst.arms.length; i++) {
     const arm = inst.arms[i]
     if (arm.state !== STATE.FREE || arm.probe.on || arm.drag || !arm.side) continue
     if (spare-- > 0 || inst.time < arm.probeAt) continue
-    arm.probeAt = inst.time + C.explore.probeGap * (1 + inst.rng() * PROBE_VARY)
-    inst.rng() < C.explore.probeChance && startProbe(inst, arm)
+    arm.probeAt = inst.time + m.probeGap * (1 + inst.rng() * PROBE_VARY)
+    inst.rng() < m.probeChance && startProbe(inst, arm, m)
   }
 }
-function startProbe(inst, arm) {
+function startProbe(inst, arm, m) {
   const f = inst.frame
   const out = f.dx * arm.side < 0 ? -1 : 1
   const center = Math.atan2(f.dy * out - f.ny * PROBE_TILT, f.dx * out - f.nx * PROBE_TILT)
@@ -2271,7 +2378,7 @@ function startProbe(inst, arm) {
   p.a0 = center - PROBE_ARC * inst.probeSide
   p.a1 = center + PROBE_ARC * inst.probeSide
   p.t = 0
-  p.dur = between(inst.rng, C.explore.probeTime)
+  p.dur = between(inst.rng, m.probeTime)
   p.on = true
 }
 //
@@ -2386,6 +2493,9 @@ function pose(inst, alpha, dt) {
   p.face = lerp(inst.prev.face, inst.face, alpha)
   p.want = inst.faceWant
   p.jaw = inst.mouth * JAW_OPEN
+  const breath = Math.sin(inst.breathT) * (1 - inst.still)
+  p.wide = 1 + LIFE.breath.wide * breath
+  p.tall = 1 + LIFE.breath.tall * breath
   for (let i = 0; i < inst.arms.length; i++) {
     const arm = inst.arms[i]
     for (let j = 0; j <= SEGS; j++) {
@@ -2650,7 +2760,8 @@ function tremorOf(inst, b, j) {
 }
 //
 // Prey felt — touched, or only its tremor: where it is is noted and it
-// stalks there, whatever it was doing.
+// stalks there, whatever it was doing — not stalking yet (nor eating),
+// it first freezes a moment (alert.freeze s).
 //
 function notice(inst, b, touched = true) {
   inst.target.x = b.x
@@ -2658,6 +2769,7 @@ function notice(inst, b, touched = true) {
   inst.target.at = inst.time
   inst.target.touched = touched
   inst.target.being = -1
+  inst.mood === MOOD.STALK || inst.meal.arm || (inst.freezeFor = between(inst.rng, ALERT.freeze))
   inst.mood = MOOD.STALK
   inst.restFor = 0
   inst.pauseFor = 0

@@ -2570,7 +2570,7 @@ function syncForestWorldBirdsVolume(inst) {
   if (!birds || birds._forestBirdsStopped) return
   const targetVol = CFG.audio.backgroundMusic.birds
   const ctx = inst.sound?.audioContext
-  ctx?.state === 'suspended' && ctx.resume().catch(ignoreForestBirdsAudioError)
+  Sound.wakeAudioContext(ctx)
   const chain = ensureForestBirdsWebAudio(inst, birds)
   ensureForestBirdsPlaybackRate(birds)
   if (!chain) {

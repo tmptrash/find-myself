@@ -208,16 +208,53 @@ const RUN_BODY_UP = 11
 // second), and on the run from a danger up there with nowhere farther to
 // go it drops — only where it falls clear onto a floor (nothing hard
 // over that floor's line by more than FALL_CLEAR px on the way down).
-// It falls at FALL_G px/s², its body coming level as it falls (its back
-// turning up halfway down), its legs flailing (FALL_KICK of a held one's
-// kick); down, it lies still LAND_STILL s, the ground shaken
-// (LAND_TREMOR).
+// Its fall has weight: it drops at FALL_G px/s², coming level as it falls
+// and turning over to come down on its back (its back down from halfway,
+// its belly up), bowed in the air — its ends lifted off its middle by up
+// to AIR_BOW px, writhing AIR_WRITHE of that at AIR_WRITHE_HZ —, its legs
+// flailing (FALL_KICK of a held one's kick). It hits the ground with a
+// slap, the ground shaken (LAND_TREMOR): its bow springs on through level
+// (BOW_SPRING, BOW_DAMP; kicked by SLAP of the speed it hit at) and it
+// bounces BOUNCE of that speed (not under BOUNCE_LEAST px/s). Then it
+// lies stunned on its back STUN s ([min, max]), its legs limp in the air
+// (flopped LIMP rad, the front ones toward its head, the hind ones toward
+// its tail); its legs begin to twitch (TWITCH s: jerks of up to
+// TWITCH_KICK rad, wilder as it comes to, each leg at its own beat within
+// TWITCH_HZ; its tail flicking TAIL_FLICK px); it rolls back onto its feet
+// (RIGHT_TIME s, hopping RIGHT_HOP px, its legs swung over its head) and
+// runs: off from what it fled, else the way its head points, for
+// DAZED_RUN s at least.
 //
 const HANG_NY = 0.5
 const FALL_CHANCE = 0.04
 const FALL_CLEAR = 14
-const FALL_G = 1500
+const FALL_G = 2200
 const FALL_KICK = 0.8
+const FALL = { AIR: 0, DOWN: 1, TWITCH: 2, RIGHT: 3 }
+const AIR_BOW = 9
+const AIR_WRITHE = 0.4
+const AIR_WRITHE_HZ = 1.6
+const BOW_SPRING = 260
+const BOW_DAMP = 9
+const SLAP = 0.05
+const BOUNCE = 0.16
+const BOUNCE_LEAST = 200
+const STUN = [1.8, 2.6]
+const LIMP = 0.45
+const TWITCH = [0.9, 1.3]
+const TWITCH_KICK = 0.9
+const TWITCH_HZ = [3.5, 6]
+const TWITCH_SHARP = 5
+const TWITCH_APART = 2.1
+const TAIL_FLICK = 4
+const TAIL_PTS = 14
+const RIGHT_TIME = 0.35
+const RIGHT_HOP = 7
+const DAZED_RUN = 2
+const UP = -Math.PI / 2
+const LIE_SPAN = 20
+const LIE_SAMPLES = 5
+const LIE_PASSES = 6
 //
 // Let go by the climber in the air, it falls from where it hung onto the
 // floor under its middle — or, with none clear under it, under a spot
@@ -225,7 +262,6 @@ const FALL_KICK = 0.8
 // drifting over as it falls.
 //
 const DROP_SHIFTS = [0, 12, -12, 24, -24, 40, -40, 60, -60, 90, -90]
-const LAND_STILL = 0.5
 const LAND_TREMOR = 0.8
 const SIDE_HOLD = 0.25
 const SMOOTH = 16
@@ -352,6 +388,11 @@ const MOUTH_BLEND = 16
 const MOUTH_RAY = 20
 const MOUTH_WAIT = 14
 const OUT_CLEAR = 12
+//
+// A burrow with more than one mouth: it comes out at another than the
+// one it went in by EXIT_OTHER of the time (see exitOf).
+//
+const EXIT_OTHER = 0.7
 //
 // Its look: its head's nod while it looks about (LOOK px
 // at LOOK_HZ); shoulders and hips (the spine's point each pair of legs
@@ -498,7 +539,7 @@ export function create(cfg) {
     runTo: 0,
     runBack: false,
     runFlee: false,
-    fall: { on: false, dy: 0, vy: 0, h: 0, cx: 0, cy: 0, dir: 1, floor: -1, xs: new Float32Array(SPINE), ys: new Float32Array(SPINE), ups: new Int8Array(SPINE), tx: new Float32Array(SPINE), ty: new Float32Array(SPINE) },
+    fall: { on: false, stage: FALL.AIR, side: 0, t: 0, stun: 0, twitch: 0, dy: 0, vy: 0, h: 0, cx: 0, cy: 0, dir: 1, floor: -1, bow: 0, bowV: 0, hop: 0, hopV: 0, xs: new Float32Array(SPINE), ys: new Float32Array(SPINE), ups: new Int8Array(SPINE), tx: new Float32Array(SPINE), ty: new Float32Array(SPINE) },
     state: STATE.ROAM,
     t: 0,
     energy: HALF + HALF * Math.random(),
@@ -857,7 +898,7 @@ export function comeUpAt(inst, eco, hole, after) {
   inst.stage = DEN.REST
   inst.restAt = eco.time
   inst.emergeAt = eco.time + after
-  at.lodger = inst
+  at.lodge.who = inst
   setState(inst, STATE.HIDING)
   lieIn(inst, hole)
   lay(inst, eco.floors[inst.floor], false)
@@ -984,7 +1025,7 @@ export function drawHeld(k, parts, spine, blind, x, y, turn, struggle, share, gr
   const body = parts[`${prefix}Body`]
   writhe(spine, x, y, turn, struggle, share, grip, time, Boolean(jaws))
   jaws && shapeBite(spine, share, jaws)
-  drawLooseLegs(k, parts, prefix, spine.xs, spine.ys, share, struggle, time, false)
+  drawLooseLegs(k, parts, prefix, spine.xs, spine.ys, share, struggle, time)
   EcoAtlas.drawStrip(k, body, spine.xs, spine.ys, SPINE, 1, spine.girth, 1, share)
   spine.woundX = spine.xs[SPINE - 1]
   spine.woundY = spine.ys[SPINE - 1]
@@ -1437,7 +1478,7 @@ function nearestHole(inst, side) {
 }
 function isTaken(inst, hole) {
   const at = inst.holes[hole]
-  return at.blocked || (Boolean(at.lodger) && at.lodger !== inst)
+  return at.blocked || (Boolean(at.lodge.who) && at.lodge.who !== inst)
 }
 //
 // Toward its goal in dashes: still between them (hardly at all while it
@@ -1851,6 +1892,14 @@ function startFall(inst, eco, shift = 0) {
   if (under < 0) return false
   const fall = inst.fall
   fall.on = true
+  fall.stage = FALL.AIR
+  fall.t = 0
+  fall.stun = between(STUN)
+  fall.twitch = between(TWITCH)
+  fall.bow = 0
+  fall.bowV = 0
+  fall.hop = 0
+  fall.hopV = 0
   fall.dy = 0
   fall.vy = 0
   fall.h = Math.max(0, Habitat.walkY(eco.floors[under], cx) - BODY_UP - cy)
@@ -1889,9 +1938,12 @@ function floorUnder(eco, x, y) {
   return hit !== null && hit < lineY - FALL_CLEAR ? -1 : best
 }
 //
-// How it will lie once down: level along its floor's line, its middle
-// over the spot it falls to, its head the way it pointed — lying flat
-// (BODY_LOW), its tail and head as on a floor.
+// How it will lie once down: along its floor's line, its middle over the
+// spot it falls to, its head the way it pointed — lying flat (BODY_LOW),
+// its tail and head as on a floor. A body lies across the floor's bumps,
+// not down into every nick of its line: at each point on the highest of
+// the floor within LIE_SPAN px (LIE_SAMPLES looks), smoothed
+// (LIE_PASSES) — a corner in the line would break its spine.
 //
 function landPose(inst, floor) {
   const fall = inst.fall
@@ -1900,37 +1952,136 @@ function landPose(inst, floor) {
   for (let i = 0; i < SPINE; i++) {
     const along = i / (SPINE - 1)
     fall.tx[i] = Math.max(floor.x1, Math.min(floor.x2, fall.cx + (i - mid) * step * fall.dir))
-    fall.ty[i] = Habitat.walkY(floor, fall.tx[i]) - BODY_LOW + (1 - along) * TAIL_DOWN - along * along * HEAD_UP
+    fall.ty[i] = topNear(floor, fall.tx[i]) - BODY_LOW + (1 - along) * TAIL_DOWN - along * along * HEAD_UP
+  }
+  for (let pass = 0; pass < LIE_PASSES; pass++) {
+    for (let i = 1; i < SPINE - 1; i++) fall.ty[i] += ((fall.ty[i - 1] + fall.ty[i + 1]) * HALF - fall.ty[i]) * HALF
   }
 }
+function topNear(floor, x) {
+  let top = Infinity
+  for (let n = 0; n < LIE_SAMPLES; n++) {
+    const at = Math.max(floor.x1, Math.min(floor.x2, x + LIE_SPAN * (n / (LIE_SAMPLES - 1) - HALF)))
+    top = Math.min(top, Habitat.walkY(floor, at))
+  }
+  return top
+}
+//
+// The fall on: down through the air, then stunned on its back, twitching,
+// rolling over — and up and off (see FALL).
+//
 function fallOn(inst, dt, eco) {
+  const fall = inst.fall
+  fall.t += dt
+  springBow(fall, dt)
+  if (fall.stage === FALL.AIR) return dropOn(inst, dt, eco)
+  bounceOn(fall, dt)
+  if (fall.stage === FALL.DOWN && fall.t >= fall.stun) return nextStage(fall, FALL.TWITCH)
+  if (fall.stage === FALL.TWITCH && fall.t >= fall.twitch) return nextStage(fall, FALL.RIGHT)
+  fall.stage === FALL.RIGHT && fall.t >= RIGHT_TIME && land(inst, eco)
+}
+function nextStage(fall, stage) {
+  fall.stage = stage
+  fall.t = 0
+}
+//
+// Through the air under its weight; it hits the ground with a slap and a
+// bounce, and lies stunned.
+//
+function dropOn(inst, dt, eco) {
   const fall = inst.fall
   fall.vy += FALL_G * dt
   fall.dy = Math.min(fall.h, fall.dy + fall.vy * dt)
-  fall.dy >= fall.h && land(inst, eco)
+  if (fall.dy < fall.h) return
+  fall.hopV = fall.vy > BOUNCE_LEAST ? -fall.vy * BOUNCE : 0
+  fall.bowV -= fall.vy * SLAP
+  nextStage(fall, FALL.DOWN)
+  const floor = eco.floors[fall.floor]
+  Sense.shake(eco.tremors, eco.time, fall.cx, Habitat.walkY(floor, fall.cx), fall.floor, LAND_TREMOR, Sense.SRC.NEWT)
 }
 //
-// Its body on the way down: from how it lay as it let go (dropped as far
-// as it has fallen) toward how it will lie on its floor, by how far it
-// has fallen.
+// Its bow: in the air toward AIR_BOW (most halfway down, writhing), down
+// toward none — on a spring, so it slaps flat and rings a little.
+//
+function springBow(fall, dt) {
+  const u = fall.h > 0 ? fall.dy / fall.h : 1
+  const want = fall.stage === FALL.AIR ? AIR_BOW * Math.sin(Math.PI * u) * (1 + AIR_WRITHE * Math.sin(fall.t * AIR_WRITHE_HZ * TAU)) : 0
+  fall.bowV += ((want - fall.bow) * BOW_SPRING - fall.bowV * BOW_DAMP) * dt
+  fall.bow += fall.bowV * dt
+}
+function bounceOn(fall, dt) {
+  if (fall.hop >= 0 && fall.hopV >= 0) {
+    fall.hop = 0
+    fall.hopV = 0
+    return
+  }
+  fall.hopV += FALL_G * dt
+  fall.hop = Math.min(0, fall.hop + fall.hopV * dt)
+}
+//
+// Its body as it falls and lies: from how it lay as it let go (dropped as
+// far as it has fallen) toward how it will lie on its floor, by how far it
+// has fallen — on its back from halfway down, bowed (its ends lifted off
+// its middle, across the line from its tail to its head), its tail
+// flicking as it comes to, hopping as it bounces and as it rolls back
+// onto its feet (upright again halfway through the roll).
 //
 function layFalling(inst) {
   const fall = inst.fall
   const u = fall.h > 0 ? fall.dy / fall.h : 1
   const ease = u * u * (3 - 2 * u)
+  const roll = fall.stage === FALL.RIGHT ? fall.t / RIGHT_TIME : 0
+  const lift = fall.hop - Math.sin(Math.PI * roll) * RIGHT_HOP
+  const ups = roll >= HALF ? fall.dir : fall.stage !== FALL.AIR || u >= HALF ? -fall.dir : 0
   for (let i = 0; i < SPINE; i++) {
     inst.xs[i] = fall.xs[i] + (fall.tx[i] - fall.xs[i]) * ease
-    inst.ys[i] = fall.ys[i] + fall.dy + (fall.ty[i] - fall.ys[i] - fall.dy) * ease
-    inst.ups[i] = u < HALF ? fall.ups[i] : fall.dir
+    inst.ys[i] = fall.ys[i] + fall.dy + (fall.ty[i] - fall.ys[i] - fall.dy) * ease + lift
+    inst.ups[i] = ups || fall.ups[i]
   }
+  fall.side = ups
+  bowBody(inst, fall.stage === FALL.AIR ? fall.bow : Math.max(0, fall.bow) * (1 - roll))
+  fall.stage === FALL.TWITCH && flickTail(inst)
   bodyMiddle(inst)
   inst.x = inst.xs[SPINE - 1]
   inst.y = inst.ys[SPINE - 1]
 }
 //
-// Down on its floor: lying there, its head where the fall left it, its
-// legs to be put down afresh; still a moment, the ground shaken, then
-// on (still fleeing, if it was).
+// Its ends lifted `bow` px off its middle (by the square of how far out
+// each point lies), across the line from its tail to its head — up, as it
+// will lie.
+//
+function bowBody(inst, bow) {
+  const dx = inst.xs[SPINE - 1] - inst.xs[0]
+  const dy = inst.ys[SPINE - 1] - inst.ys[0]
+  const len = Math.hypot(dx, dy) || 1
+  const nx = dy / len * inst.fall.dir
+  const ny = -dx / len * inst.fall.dir
+  for (let i = 0; i < SPINE; i++) {
+    const out = (i / (SPINE - 1) * 2 - 1) ** 2 * bow
+    inst.xs[i] += nx * out
+    inst.ys[i] += ny * out
+  }
+}
+//
+// Coming to, its tail flicks: its last TAIL_PTS points lifted in jerks.
+//
+function flickTail(inst) {
+  const fall = inst.fall
+  const flick = jerk(fall.t, TWITCH_HZ[0], 0) * TAIL_FLICK * fall.t / fall.twitch
+  for (let i = 0; i < TAIL_PTS; i++) inst.ys[i] -= flick * (1 - i / TAIL_PTS)
+}
+//
+// A twitch's jerk (-1 … 1) at a beat: a sine sharpened to sudden kicks.
+//
+function jerk(t, hz, phase) {
+  return Math.sin(t * hz * TAU + phase) ** TWITCH_SHARP
+}
+function between([from, to]) {
+  return from + Math.random() * (to - from)
+}
+//
+// Up again on its floor: its head where the fall left it, its legs to be
+// put down afresh — and it runs (see DAZED_RUN).
 //
 function land(inst, eco) {
   const fall = inst.fall
@@ -1944,30 +2095,57 @@ function land(inst, eco) {
   inst.frontSet = false
   inst.hindSet = false
   inst.dash = 0
-  inst.pause = LAND_STILL
-  inst.stillFor = LIE_AFTER
-  inst.rise = 0
-  inst.state === STATE.FLEE || setState(inst, STATE.ROAM)
-  Sense.shake(eco.tremors, eco.time, fall.cx, Habitat.walkY(floor, fall.cx), inst.floor, LAND_TREMOR, Sense.SRC.NEWT)
+  inst.pause = 0
+  inst.stillFor = 0
+  inst.rise = 1
+  inst.fear > 0 || (inst.fearX = fall.cx - fall.dir * LENGTH)
+  inst.fear = Math.max(inst.fear, DAZED_RUN)
+  setState(inst, STATE.FLEE)
 }
+//
+// Falling and lying: its legs (behind its body), its body (one side up
+// all along it once it has turned over — fall.side —, else as it hung),
+// the blind one's gills (on its back: as on its belly, turned over).
+//
 function drawFalling(inst, k, parts) {
-  drawLooseLegs(k, parts, inst.prefix, inst.xs, inst.ys, 1, FALL_KICK, inst.t, true)
-  EcoAtlas.drawStrip(k, parts[`${inst.prefix}Body`], inst.xs, inst.ys, SPINE, inst.ups)
-  inst.blind && drawGills(inst, k, parts)
+  for (let n = 0; n < HELD_LEGS.length; n++) drawFallLeg(inst, k, parts, n)
+  EcoAtlas.drawStrip(k, parts[`${inst.prefix}Body`], inst.xs, inst.ys, SPINE, inst.fall.side || inst.ups)
+  inst.blind && drawGills(inst, k, parts, inst.ups[GILL_AT] !== inst.fall.dir)
+}
+//
+// A leg as it falls and lies: flailing down off its belly, then — on its
+// back — limp up in the air, twitching as it comes to, swung over its
+// head as it rolls back onto its feet.
+//
+function drawFallLeg(inst, k, parts, n) {
+  const fall = inst.fall
+  const at = HELD_LEGS[n]
+  const front = at >= SHOULDER
+  const flop = (front ? 1 : -1) * fall.dir * LIMP
+  const flail = Math.sin(inst.t * HELD_KICK_HZ * TAU + n * HELD_STEP * SPINE) * HELD_KICK * FALL_KICK
+  const back = inst.ups[at] !== fall.dir
+  const coming = fall.stage === FALL.TWITCH ? fall.t / fall.twitch : fall.stage === FALL.RIGHT ? 1 : 0
+  const twitch = jerk(fall.t, TWITCH_HZ[0] + (TWITCH_HZ[1] - TWITCH_HZ[0]) * n / (HELD_LEGS.length - 1), n * TWITCH_APART) * TWITCH_KICK * coming
+  const roll = fall.stage === FALL.RIGHT ? Math.min(1, fall.t / RIGHT_TIME) : 0
+  let way = DOWN + flail
+  if (fall.stage === FALL.AIR && back) way = UP + flop + flail
+  else if (fall.stage !== FALL.AIR) way = UP + flop * (1 - HALF * coming) * (1 - roll) + twitch + Math.PI * roll * fall.dir
+  const bend = HELD_BEND + (fall.stage === FALL.AIR ? flail : twitch)
+  EcoAtlas.drawLooseLeg(k, parts[`${inst.prefix}Thigh${n}`], parts[`${inst.prefix}Shin${n}`], inst.xs[at], inst.ys[at], way, bend, false, 1, 1, parts[`${inst.prefix}Hand${n}`])
 }
 //
 // Legs hanging loose off a body (of which `share` is left): at its hips
-// and shoulders, kicking `kick` hard — straight down (`down`), or out
-// across the body — each whole, its hand on.
+// and shoulders, kicking `kick` hard, out across the body — each whole,
+// its hand on.
 //
-function drawLooseLegs(k, parts, prefix, xs, ys, share, kick, time, down) {
+function drawLooseLegs(k, parts, prefix, xs, ys, share, kick, time) {
   for (let n = 0; n < HELD_LEGS.length; n++) {
     const at = Math.round(HELD_LEGS[n] / share)
     if (at >= SPINE - 1) continue
     const tx = xs[at + 1] - xs[at - 1]
     const ty = ys[at + 1] - ys[at - 1]
     const swing = Math.sin(time * HELD_KICK_HZ * TAU + n * HELD_STEP * SPINE) * HELD_KICK * kick
-    EcoAtlas.drawLooseLeg(k, parts[`${prefix}Thigh${n}`], parts[`${prefix}Shin${n}`], xs[at], ys[at], (down ? DOWN : Math.atan2(tx, -ty)) + swing, HELD_BEND + swing, false, 1, 1, parts[`${prefix}Hand${n}`])
+    EcoAtlas.drawLooseLeg(k, parts[`${prefix}Thigh${n}`], parts[`${prefix}Shin${n}`], xs[at], ys[at], Math.atan2(tx, -ty) + swing, HELD_BEND + swing, false, 1, 1, parts[`${prefix}Hand${n}`])
   }
 }
 //
@@ -1987,12 +2165,13 @@ function goDown(inst, eco) {
   inst.emergeAt = eco.time + inst.waitFor
   inst.speed = 0
   inst.turn.on = false
-  hole.lodger = inst
+  hole.lodge.who = inst
   setState(inst, STATE.HIDING)
 }
 //
 // In a burrow: down its way to the chamber, lying there along it till
-// its time is up, then round in the chamber, back up the way and out
+// its time is up, then on through the chamber and up another of its ways
+// — or round in the chamber and back up its own (see emerge) — and out
 // onto the floor (to a side with room for all of it) — waiting under a
 // mouth the hero stands over —, on until its tail is clear of the mouth.
 //
@@ -2009,7 +2188,7 @@ function burrow(inst, dt, eco, floor) {
     rested && (inst.restAt = eco.time)
     inst.stage = rested ? DEN.REST : DEN.IN
   } else if (inst.stage === DEN.REST) {
-    eco.time >= inst.emergeAt && turnInChamber(inst, hole)
+    eco.time >= inst.emergeAt && emerge(inst, floor, hole)
   } else if (inst.stage === DEN.TURN) {
     swingOn(inst, dt)
     inst.turn.on || leave(inst, floor, hole)
@@ -2023,7 +2202,31 @@ function burrow(inst, dt, eco, floor) {
   }
 }
 //
-// Its time in the burrow is up: it turns round in the chamber.
+// Its time in the burrow is up: it picks the mouth to come out at (see
+// exitOf) — another's, whose way comes into the chamber from the other
+// side, it heads on into straight through the chamber; for its own it
+// turns round in the chamber first.
+//
+function emerge(inst, floor, hole) {
+  const exit = exitOf(inst, hole)
+  if (exit === inst.den) return turnInChamber(inst, hole)
+  inst.den = exit
+  inst.denS = inst.holes[exit].den.len
+  leave(inst, floor, inst.holes[exit])
+}
+//
+// The mouth it comes out at: another of its burrow's whose way comes into
+// the chamber from the other side (EXIT_OTHER of the time; always, with
+// the hero over its own), else its own (and its own while all the others
+// are blocked).
+//
+function exitOf(inst, hole) {
+  const others = (hole.mates ?? []).filter(i => i !== inst.den && inst.holes[i].side !== hole.side && !inst.holes[i].blocked)
+  if (!others.length || (!hole.blocked && Math.random() >= EXIT_OTHER)) return inst.den
+  return others[Math.floor(Math.random() * others.length)]
+}
+//
+// It turns round in the chamber.
 //
 function turnInChamber(inst, hole) {
   const t = inst.turn
@@ -2064,7 +2267,7 @@ function outOnFloor(inst, hole, floor) {
   inst.goal = Math.max(floor.x1, Math.min(floor.x2, hole.x + inst.denSide * (LENGTH + OUT_CLEAR + ARRIVE)))
   inst.pause = 0
   inst.dash = Infinity
-  hole.lodger = null
+  hole.lodge.who = null
   inst.waitFor = 0
 }
 //
@@ -2187,6 +2390,7 @@ function blend(inst, i, aDen, aV, aZ, bDen, bV, bZ, t) {
     alongWay(inst, i, hole, den, ua + (alongOf(hole, bDen, bV) - ua) * t, aDen === FLOOR ? floorSide(hole, aDen, aV) : floorSide(hole, bDen, bV))
     return
   }
+  if (aDen >= 0 && bDen >= 0) return throughChamber(inst, i, aDen, aV, bDen, bV, t)
   if (aDen >= 0 || bDen >= 0) {
     inst.pden[i] = aDen >= 0 ? aDen : bDen
     inst.pv[i] = 0
@@ -2197,6 +2401,18 @@ function blend(inst, i, aDen, aV, aZ, bDen, bV, bZ, t) {
   inst.pk2[i] = bDen
   inst.pv2[i] = bV
   inst.pt[i] = t
+}
+//
+// Between places down two ways of one burrow (the head went on from one
+// into the other through their chamber): the two ways as one line through
+// the chamber's middle, each place as far from it as it lies up its way.
+//
+function throughChamber(inst, i, aDen, aV, bDen, bV, t) {
+  const aLen = inst.holes[aDen].den.len
+  const bLen = inst.holes[bDen].den.len
+  const w = (aV - aLen) + (bLen - bV - (aV - aLen)) * t
+  inst.pden[i] = w <= 0 ? aDen : bDen
+  inst.pv[i] = w <= 0 ? aLen + w : bLen - w
 }
 //
 // A place on a floor or down a burrow as one line in along its way (`u`:
@@ -2829,9 +3045,10 @@ function towardDown(angle, share) {
 // The blind newt's gills on its neck, lying back toward its tail along
 // its spine there (the picture's plume runs to its left: mirrored when
 // the tail lies to the right), fanned a little up off that line, waving
-// slowly.
+// slowly — on its back (`belly`), turned over with it: mirrored across
+// that line.
 //
-function drawGills(inst, k, parts) {
+function drawGills(inst, k, parts, belly = false) {
   const x = inst.xs[GILL_AT]
   const y = inst.ys[GILL_AT]
   const bx = inst.xs[GILL_AT - GILL_SPAN] - inst.xs[GILL_AT + GILL_SPAN]
@@ -2839,8 +3056,10 @@ function drawGills(inst, k, parts) {
   const folded = Math.hypot(bx, by) < 1
   const mirrored = folded ? inst.dir < 0 : bx > 0
   const back = folded ? 0 : Math.atan2(by, mirrored ? bx : -bx) * (mirrored ? 1 : -1)
+  const axis = Math.atan2(by, bx)
   for (let i = 0; i < GILLS; i++) {
     const lift = GILL_TURN + i * GILL_FAN + Math.sin(inst.phase * GILL_HZ + i) * GILL_WAVE
-    EcoAtlas.drawPart(k, parts[`blindNewtGill${i}`], x, y, back + lift * (mirrored ? -1 : 1), mirrored)
+    const angle = back + lift * (mirrored ? -1 : 1)
+    EcoAtlas.drawPart(k, parts[`blindNewtGill${i}`], x, y, belly ? axis * 2 + Math.PI - angle : angle, belly !== mirrored)
   }
 }

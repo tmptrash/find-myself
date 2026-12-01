@@ -17,7 +17,10 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // `upsideDown` (thrown on its back: its legs in the air, it cannot curl —
 // the one state a newt can eat it in), `recovering` (righting itself, or
 // opening out of the ball), `hiding` (down a hole).
-// The ball (BALL_R px round) is a body of its own: on a floor it rolls
+// The ball (BALL_R px round: its shell's whole length laid round a ring —
+// LEN / CURL_ARC px to the strip's middle line and half the shell's
+// drawn height, 9 px, beyond that — less a pixel it sinks into the
+// ground; as big as the woodlouse is) is a body of its own: on a floor it rolls
 // down the slope (ROLL_G), slowed by ROLL_DRAG, at rest once slower than
 // REST_SPEED on a slope under REST_SLOPE; past a floor's end, or pushed
 // off, it falls (FALL_G) and lands on whatever is under it — a floor, or
@@ -64,7 +67,7 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // new one.
 //
 export const STATE = { WALK: 'walking', ESCAPE: 'escaping', CURLED: 'curled', ROLLING: 'rolling', UPSIDE: 'upsideDown', RECOVER: 'recovering', HIDING: 'hiding' }
-export const BALL_R = 13
+export const BALL_R = 15.4
 const BODY_UP = 9
 const WALK = 22
 const RUN = 58
@@ -150,8 +153,8 @@ const NUDGE = 70
 //   last plate: HEAD_HOLE of the shell picture's length from its tail
 //   and of its height from its back;
 // - curling (curl 0 … 1, over CURL_TIME s), it bends round into a ring:
-//   CURL_ARC of a circle, its plates sliding over one another down to
-//   LEN_CURLED px, its head drawn in and its legs folded away, its dark
+//   CURL_ARC of a circle, its plates as big as ever (the shell keeps its
+//   length round the ring: it does not shrink), its head drawn in and its legs folded away, its dark
 //   belly showing between the plates from BELLY_FROM of the curl on; the
 //   ring's middle is BALL_R px over the ground and the ring turns as it
 //   rolls;
@@ -170,7 +173,6 @@ const NUDGE = 70
 //
 const SHELL = 12
 const LEN = 44
-const LEN_CURLED = 30
 const CURL_ARC = Math.PI * 1.9
 const ARC_MIN = 0.02
 const PIVOT = 6.7
@@ -811,9 +813,10 @@ function comeOut(inst, eco, hole) {
 // Its place in the burrow — on the bore's floor at its place along the
 // way, crouched DEN_LOW px lower than it walks out on a floor —, the way
 // it lies along it there (headed in, or — coming out — headed out), and
-// how far the way turns between its two ends (what its body bends by).
+// how far the way turns between its two ends (what its body bends by:
+// eased to that over `dt` s, or — just put there — at once).
 //
-function placeInDen(inst, dt) {
+function placeInDen(inst, dt = Infinity) {
   const hole = inst.holes[inst.den]
   const den = hole.den
   const out = inst.stage === DEN.OUT ? -1 : 1
@@ -1161,7 +1164,7 @@ function ease(u) {
 // eaten), turned by `rot` about its pivot at (cx, cy), headed `dir`.
 //
 function layShell(xs, ys, cx, cy, rot, curl, dir, share, bend) {
-  const len = (LEN + (LEN_CURLED - LEN) * curl) * share
+  const len = LEN * share
   const arc = CURL_ARC * curl * share + bend * (1 - curl)
   const r = Math.abs(arc) > ARC_MIN ? len / arc : 0
   const pivot = PIVOT + ((r || PIVOT) - PIVOT) * curl

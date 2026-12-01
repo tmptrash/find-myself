@@ -30,15 +30,21 @@ import * as Platform from './cave-platform.js'
 //   every picture of the cave shows the same walls. A worm goes by the nets' own
 //   ways only (hops: for every two points of a net, the tunnel to take
 //   first).
-// - the woodlice's burrows (LOUSE_HOLES) and the newts' (NEWT_HOLES),
-//   each a den of its own (a burrow may have a shape of its own: its
-//   `shape` over its kind's), seen whole in the soil's cut: a mouth in a
-//   floor (DEN[kind].half px to either side, standing DEN_LIP px open
-//   over the soil's top), a way going down slantwise from it (`slope`:
-//   [px along, px down]), round a bend never tighter than `bend` px (so
-//   its walls never fold over) and on along (`run`: [px along, px down])
-//   to a chamber at its end (`room`: its half length and half height) —
-//   to the side `side` says. The bore is one outline round that way
+// - the woodlice's burrows (LOUSE_HOLES), each a den of its own, and the
+//   newts' (NEWT_BURROWS): each of theirs one deep chamber (`room`: its
+//   middle at x, `deep` px under the floor's top there) with two mouths
+//   or more in its floor, a way from each down to it — a newt goes in at
+//   one and may come out at another (one with a single mouth, where the
+//   floor has no room for more, has no `room`: its way's legs end at its
+//   chamber). Seen whole in the soil's cut: a
+//   mouth in a floor (DEN[kind].half px to either side, standing DEN_LIP
+//   px open over the soil's top), a way going down from it by its `legs`
+//   ([px along, px down] each, to the side `side` says) — on from the
+//   last one to the chamber it shares, if it has one — round every corner
+//   on a bend no tighter than `bend` px (so its walls never fold over;
+//   less only where its legs are too short for that), to a chamber at its
+//   end (`room`: its half length and half height; a shared chamber is the
+//   ways' chambers run into one). The bore is one outline round that way
 //   (`wall`: its half width) — flaring to the mouth over DEN_FLARE px,
 //   swelling smoothly (DEN_BLEND) into the chamber, an egg with a flatter
 //   floor than roof (its middle CHAMBER_RISE of its growth over the way),
@@ -85,21 +91,61 @@ const LOUSE_HOLES = [
   { floor: 'deep', x: 930, side: 1 },
   { floor: 'passage', x: 1150, side: -1 },
   { floor: 'passage', x: 1645, side: -1 },
-  { floor: 'deep', x: 1700, side: -1 },
+  { floor: 'deep', x: 1700, side: 1 },
   { floor: 'passage', x: 2600, side: 1 },
   { floor: 'deep', x: 1880, side: 1 }
 ]
-const NEWT_HOLES = [
-  { floor: 'passage', x: 900, side: -1, shape: { slope: [30, 62], run: [124, 10] } },
-  { floor: 'passage', x: 1700, side: 1, shape: { slope: [58, 40], run: [104, -12] } },
-  { floor: 'passage', x: 2385, side: -1, shape: { slope: [22, 70], run: [128, 4] } },
-  { floor: 'deep', x: 700, side: 1, shape: { slope: [48, 46], run: [112, 16] } },
-  { floor: 'deep', x: 1200, side: -1, shape: { slope: [62, 36], run: [100, -6] } },
-  { floor: 'deep', x: 2545, side: -1, shape: { slope: [36, 52], run: [118, 8] } }
+const NEWT_BURROWS = [
+  {
+    floor: 'passage',
+    mouths: [
+      { x: 840, side: -1, legs: [[10, 50], [30, 26], [40, 40], [30, 6]] }
+    ]
+  },
+  {
+    floor: 'passage',
+    room: { x: 1850, deep: 140 },
+    mouths: [
+      { x: 1725, side: 1, legs: [[8, 56], [36, 26], [14, 52]] },
+      { x: 2000, side: -1, legs: [[12, 46], [44, 30], [20, 52]] }
+    ]
+  },
+  {
+    floor: 'passage',
+    room: { x: 2268, deep: 132 },
+    mouths: [
+      { x: 2150, side: 1, legs: [[16, 48], [30, 34], [10, 44]] },
+      { x: 2385, side: -1, legs: [[10, 52], [28, 18], [14, 48]] }
+    ]
+  },
+  {
+    floor: 'deep',
+    room: { x: 1125, deep: 125 },
+    mouths: [
+      { x: 1010, side: 1, legs: [[8, 40], [30, 20], [10, 28]] },
+      { x: 1245, side: -1, legs: [[10, 50], [36, 30], [14, 54]] }
+    ]
+  },
+  {
+    floor: 'deep',
+    room: { x: 1560, deep: 115 },
+    mouths: [
+      { x: 1440, side: 1, legs: [[8, 56], [34, 30], [14, 60]] },
+      { x: 1640, side: -1, legs: [[6, 46], [16, 52]] }
+    ]
+  },
+  {
+    floor: 'deep',
+    room: { x: 2520, deep: 118 },
+    mouths: [
+      { x: 2400, side: 1, legs: [[10, 46], [30, 24], [12, 42]] },
+      { x: 2650, side: -1, legs: [[14, 42], [24, 46], [20, 26]] }
+    ]
+  }
 ]
 const DEN = {
-  [HOLE_KIND.LOUSE]: { half: 9, wall: 9.5, slope: [16, 25], run: [34, 7], room: [17, 14], bend: 16 },
-  [HOLE_KIND.NEWT]: { half: 17, wall: 13, slope: [40, 56], run: [112, 6], room: [28, 17], bend: 24 }
+  [HOLE_KIND.LOUSE]: { half: 9, wall: 9.5, legs: [[16, 25], [34, 7]], room: [19, 17], bend: 16 },
+  [HOLE_KIND.NEWT]: { half: 17, wall: 13, legs: [], room: [34, 19], bend: 24 }
 }
 const DEN_LIP = 4
 const DEN_SEED = 500
@@ -183,10 +229,14 @@ let burrows = null
 
 /**
  * The burrows (laid out once per page).
- * @returns {{nets: Array<Object>, holes: Array<Object>}} The worms' nets — each its floor, its points (x, y, whether a chamber), its ways (`a`, `b`: its ends' points; xs, ys: its samples; len; open) and its hops — and the burrows (kind, floor, x, y of the mouth, half, side, plug, den: the way down to the chamber's middle — xs, ys, len, step —, at: the chamber's middle, bore: its cut walls, floorOff: how far under the way its floor lies)
+ * @returns {{nets: Array<Object>, holes: Array<Object>, digs: Array<Object>}} The worms' nets — each its floor, its points (x, y, whether a chamber), its ways (`a`, `b`: its ends' points; xs, ys: its samples; len; open) and its hops —, the burrows' mouths (kind, floor, x, y of the mouth, half, side, plug, lodge: who lies in it — `who`, one for all the mouths of a chamber —, mates: the indices of all the mouths into its chamber, itself too; den: the way down to the chamber's middle — xs, ys, len, step —, at: the chamber's middle, bore: its cut walls, floorOff: how far under the way its floor lies) and the burrows as painted (each its floor, box and mouths)
  */
 export function get() {
-  burrows ??= { nets: WORM_NETS.map(layNet), holes: [...LOUSE_HOLES.map((spec, i) => layHole(spec, HOLE_KIND.LOUSE, i)), ...NEWT_HOLES.map((spec, i) => layHole(spec, HOLE_KIND.NEWT, i))] }
+  if (burrows) return burrows
+  const holes = LOUSE_HOLES.map((spec, i) => layHole(spec, HOLE_KIND.LOUSE, i, null))
+  const digs = holes.map(hole => ({ floor: hole.floor, box: hole.box, holes: [hole] }))
+  NEWT_BURROWS.forEach((spec, i) => digs.push(layBurrow(spec, i, holes)))
+  burrows = { nets: WORM_NETS.map(layNet), holes, digs }
   return burrows
 }
 
@@ -201,7 +251,38 @@ export function paint(ctx, rect) {
   if (rect.y2 < topY()) return
   const all = get()
   all.nets.forEach(net => overlaps(net.box, rect) && paintUnderTop(ctx, net, paintNet))
-  all.holes.forEach(hole => overlaps(hole.box, rect) && paintUnderTop(ctx, hole, paintDen))
+  all.digs.forEach(dig => overlaps(dig.box, rect) && paintUnderTop(ctx, dig, paintDig))
+}
+
+/**
+ * Whether a world point lies in a burrow's bore (the worms' thin tunnels
+ * are not counted).
+ * @param {number} x - World X
+ * @param {number} y - World Y
+ * @returns {boolean}
+ */
+export function isDug(x, y) {
+  const holes = get().holes
+  for (let i = 0; i < holes.length; i++) {
+    const box = holes[i].box
+    if (x >= box.x1 && x <= box.x2 && y >= box.y1 && y <= box.y2 && inBore(holes[i].bore, x, y)) return true
+  }
+  return false
+}
+
+/**
+ * Cuts the burrows' bores reaching into a world rect out of what is drawn
+ * on a context: what lies in the soil behind a burrow (a stalk-eye's
+ * roots) does not show across its hollow — the burrow lies in front.
+ * @param {CanvasRenderingContext2D} ctx - World-translated context
+ * @param {{x1: number, y1: number, x2: number, y2: number}} rect - World rect it covers
+ */
+export function cutBores(ctx, rect) {
+  ctx.save()
+  ctx.globalCompositeOperation = 'destination-out'
+  ctx.fillStyle = COLORS.boreDeep
+  get().holes.forEach(hole => overlaps(hole.box, rect) && fillWay(ctx, hole.bore, 0))
+  ctx.restore()
 }
 
 /**
@@ -230,6 +311,25 @@ export function pointOn(way, s, out) {
   out.x = way.xs[n] + (way.xs[n + 1] - way.xs[n]) * (at - n)
   out.y = way.ys[n] + (way.ys[n + 1] - way.ys[n]) * (at - n)
   return out
+}
+//
+// Whether a point lies inside a bore's outline: its left wall on and its
+// right wall back, one ring (crossings of a ray to its right counted).
+//
+function inBore(bore, x, y) {
+  const ring = bore.lx.length * 2
+  let inside = false
+  for (let n = 0; n < ring; n++) {
+    const ax = ringOf(bore.lx, bore.rx, n)
+    const ay = ringOf(bore.ly, bore.ry, n)
+    const bx = ringOf(bore.lx, bore.rx, (n + 1) % ring)
+    const by = ringOf(bore.ly, bore.ry, (n + 1) % ring)
+    ay > y !== by > y && x < ax + (bx - ax) * (y - ay) / (by - ay) && (inside = !inside)
+  }
+  return inside
+}
+function ringOf(left, right, n) {
+  return n < left.length ? left[n] : right[left.length * 2 - 1 - n]
 }
 //
 // Paints something dug (a net, a burrow) cut off along its floor's top
@@ -427,22 +527,42 @@ function overlaps(box, rect) {
 // chamber's middle) and, round that way and on to the chamber's far
 // end, its bore's cut walls.
 //
-function layHole(spec, kind, i) {
+function layHole(spec, kind, i, to) {
   const floor = Habitat.get().find(f => f.id === spec.floor)
-  const shape = { ...DEN[kind], ...spec.shape }
+  const shape = { ...DEN[kind], ...spec.shape, legs: spec.legs ?? DEN[kind].legs, to }
   const stones = Platform.stoneSpansOn(floor.p)
   const rng = createSeededRandom(DEN_SEED + i + (kind === HOLE_KIND.NEWT ? DEN_SEED : 0))
   let x = spec.x
   for (let d = 0; d <= HOLE_SHIFT && onStone(stones, x, shape.half); d += HOLE_SHIFT_STEP) x = spec.x + (d % (HOLE_SHIFT_STEP * 2) ? -d : d)
   const y = Habitat.topY(floor, x)
-  const deep = { ...shape, slope: [shape.slope[0], shape.slope[1] + undercut(floor, shape, x, y, spec.side)] }
-  const at = { x: x + spec.side * (deep.slope[0] + deep.run[0]), y: y + deep.slope[1] + deep.run[1] }
+  const need = undercut(floor, shape, x, y, spec.side)
+  const deep = { ...shape, legs: shape.legs.map(([along, down], n) => [along, down + (n ? 0 : need)]) }
+  const corners = cornersOf(deep, x, y, spec.side)
+  const at = corners[corners.length - 1]
   const line = denLine(rng, deep, x, y, spec.side)
   const den = measured({ xs: line.xs.slice(0, line.mid + 1), ys: line.ys.slice(0, line.mid + 1) })
-  const hole = { kind, floor: floor.i, x, y, half: shape.half, side: spec.side, plug: null, den, at, floorOff: null, bore: null, pebbles: [], crumbs: [], box: null }
+  const hole = { kind, floor: floor.i, x, y, half: shape.half, side: spec.side, plug: null, lodge: { who: null }, mates: null, den, at, floorOff: null, bore: null, pebbles: [], crumbs: [], box: null }
   cutBore(rng, hole, line, deep)
   hole.box = boxOf([{ xs: hole.bore.lx, ys: hole.bore.ly }, { xs: hole.bore.rx, ys: hole.bore.ry }])
   return hole
+}
+//
+// A newts' burrow: its mouths, each its way down to the one chamber
+// (added to `holes`; mates: all their indices there; one lodge for all of
+// them — a newt in it has the whole of it), and the burrow as painted.
+//
+function layBurrow(spec, i, holes) {
+  const floor = Habitat.get().find(f => f.id === spec.floor)
+  const to = spec.room ? { x: spec.room.x, y: Habitat.topY(floor, spec.room.x) + spec.room.deep } : null
+  const lodge = { who: null }
+  const mouths = spec.mouths.map((mouth, n) => layHole({ ...mouth, floor: spec.floor }, HOLE_KIND.NEWT, i * NEWT_BURROWS.length + n, to))
+  const mates = mouths.map((hole, n) => holes.length + n)
+  mouths.forEach(hole => {
+    hole.lodge = lodge
+    hole.mates = mates
+    holes.push(hole)
+  })
+  return { floor: floor.i, box: boxOf(mouths.flatMap(hole => [{ xs: hole.bore.lx, ys: hole.bore.ly }, { xs: hole.bore.rx, ys: hole.bore.ry }])), holes: mouths }
 }
 //
 // How much deeper a burrow must go than its shape says for its roof to
@@ -464,34 +584,18 @@ function undercut(floor, shape, x, y, side) {
 }
 //
 // A burrow's middle line, every SAMPLE px (DEN_CAP_STEP px over the
-// chamber's far half, so its end is round): from the mouth straight
-// down the slope, round the bend (an arc of the shape's `bend` radius
-// that meets both stretches without a corner), straight on along to the
-// chamber's middle (`mid`: its sample) and on to the chamber's far end;
-// wandering off that line a little, never at its two ends.
+// chamber's far half, so its end is round): from the mouth down its legs
+// — round every corner on an arc that meets both stretches without a
+// corner (see rounded) — to the chamber's middle (`mid`: its sample) and
+// on the way it came in to the chamber's far end; wandering off that line
+// a little, never at its two ends.
 //
 function denLine(rng, shape, x, y, side) {
-  const p0 = { x, y: y - DEN_LIP }
-  const p1 = { x: x + side * shape.slope[0], y: y + shape.slope[1] }
-  const p2 = { x: x + side * (shape.slope[0] + shape.run[0]), y: y + shape.slope[1] + shape.run[1] }
-  const u = unit(p1.x - p0.x, p1.y - p0.y)
-  const v = unit(p2.x - p1.x, p2.y - p1.y)
-  const turn = Math.atan2(u.x * v.y - u.y * v.x, u.x * v.x + u.y * v.y)
-  const cut = shape.bend * Math.tan(Math.abs(turn) * HALF)
-  const a = { x: p1.x - u.x * cut, y: p1.y - u.y * cut }
-  const toCentre = Math.sign(turn)
-  const c = { x: a.x - u.y * toCentre * shape.bend, y: a.y + u.x * toCentre * shape.bend }
-  const from = Math.atan2(a.y - c.y, a.x - c.x)
-  const arc = Math.abs(turn) * shape.bend
-  const b = { x: p1.x + v.x * cut, y: p1.y + v.y * cut }
-  const pieces = [
-    { len: Math.hypot(a.x - p0.x, a.y - p0.y), from: p0, way: u },
-    { len: arc, c, r: shape.bend, start: from, turn: toCentre },
-    { len: Math.hypot(p2.x - b.x, p2.y - b.y), from: b, way: v },
-    { len: shape.room[0], from: p2, way: v }
-  ]
-  const toMid = pieces[0].len + pieces[1].len + pieces[2].len
-  const total = toMid + pieces[3].len
+  const corners = cornersOf(shape, x, y, side)
+  const pieces = rounded(corners, shape.bend)
+  const toMid = pieces.reduce((sum, piece) => sum + piece.len, 0)
+  pieces.push({ len: shape.room[0], from: corners[corners.length - 1], way: pieces[pieces.length - 1].way })
+  const total = toMid + shape.room[0]
   const xs = []
   const ys = []
   let mid = 0
@@ -508,6 +612,55 @@ function denLine(rng, shape, x, y, side) {
     s = s < toMid && s + step > toMid ? toMid : s + step
   }
   return { xs: Float32Array.from(xs), ys: Float32Array.from(ys), mid, toMid, total }
+}
+//
+// A burrow's corners: its mouth (DEN_LIP px over the soil's top), the end
+// of each of its legs (from the soil's top there, to its side), and the
+// chamber it runs on to (`to`), if it shares one — the last of them its
+// chamber's middle.
+//
+function cornersOf(shape, x, y, side) {
+  const corners = [{ x, y: y - DEN_LIP }]
+  let cx = x
+  let cy = y
+  for (const [along, down] of shape.legs) {
+    cx += side * along
+    cy += down
+    corners.push({ x: cx, y: cy })
+  }
+  shape.to && corners.push({ x: shape.to.x, y: shape.to.y })
+  return corners
+}
+//
+// A line through corners as pieces: straight stretches and, at every
+// corner between, an arc of `bend` px radius meeting both without a
+// corner — smaller where the stretches are too short for it (an arc
+// takes no more than the stretch before it has left, nor more than half
+// the one after it).
+//
+function rounded(corners, bend) {
+  const pieces = []
+  let from = corners[0]
+  for (let n = 1; n < corners.length - 1; n++) {
+    const p = corners[n]
+    const next = corners[n + 1]
+    const u = unit(p.x - from.x, p.y - from.y)
+    const v = unit(next.x - p.x, next.y - p.y)
+    const turn = Math.atan2(u.x * v.y - u.y * v.x, u.x * v.x + u.y * v.y)
+    const tan = Math.tan(Math.abs(turn) * HALF)
+    const room = Math.min(Math.hypot(p.x - from.x, p.y - from.y), Math.hypot(next.x - p.x, next.y - p.y) * HALF)
+    const r = tan > 0 ? Math.min(bend, room / tan) : bend
+    const cut = r * tan
+    const a = { x: p.x - u.x * cut, y: p.y - u.y * cut }
+    const toCentre = Math.sign(turn)
+    const c = { x: a.x - u.y * toCentre * r, y: a.y + u.x * toCentre * r }
+    pieces.push({ len: Math.hypot(a.x - from.x, a.y - from.y), from, way: u })
+    toCentre && pieces.push({ len: Math.abs(turn) * r, c, r, start: Math.atan2(a.y - c.y, a.x - c.x), turn: toCentre })
+    from = { x: p.x + v.x * cut, y: p.y + v.y * cut }
+  }
+  const end = corners[corners.length - 1]
+  pieces.push({ len: Math.hypot(end.x - from.x, end.y - from.y), from, way: unit(end.x - from.x, end.y - from.y) })
+  return pieces
 }
 //
 // The point `s` px along a burrow's middle line: on one of its pieces —
@@ -680,25 +833,32 @@ function fillBlob(ctx, at, blob, rx, ry, dy) {
   ctx.fill()
 }
 //
-// A burrow in the soil's cut: its bore, lit lip first and the bore over
-// it, darker toward the chamber; crumbs and stones.
+// A burrow in the soil's cut: the bores of all its ways, lit lips first
+// and the bores over them (each darker toward the chamber) — every way's
+// lip under every bore, so where they run into one chamber no lip shows
+// inside it —; their back walls; crumbs and stones.
 //
-function paintDen(ctx, hole) {
+function paintDig(ctx, dig) {
+  ctx.globalAlpha = RIM_ALPHA
+  ctx.fillStyle = COLORS.tunnelRim
+  dig.holes.forEach(hole => fillWay(ctx, hole.bore, RIM_DY))
+  ctx.globalAlpha = 1
+  dig.holes.forEach(hole => paintBore(ctx, hole))
+  dig.holes.forEach(hole => {
+    ctx.save()
+    outlineWay(ctx, hole.bore, 0)
+    ctx.clip()
+    paintBackWall(ctx, hole)
+    ctx.restore()
+  })
+  dig.holes.forEach(hole => paintGrit(ctx, hole))
+}
+function paintBore(ctx, hole) {
   const shade = ctx.createLinearGradient(hole.x, hole.y, hole.at.x, hole.at.y)
   shade.addColorStop(0, COLORS.bore)
   shade.addColorStop(1, COLORS.boreDeep)
-  ctx.globalAlpha = RIM_ALPHA
-  ctx.fillStyle = COLORS.tunnelRim
-  fillWay(ctx, hole.bore, RIM_DY)
-  ctx.globalAlpha = 1
   ctx.fillStyle = shade
   fillWay(ctx, hole.bore, 0)
-  ctx.save()
-  outlineWay(ctx, hole.bore, 0)
-  ctx.clip()
-  paintBackWall(ctx, hole)
-  ctx.restore()
-  paintGrit(ctx, hole)
 }
 //
 // A burrow's back wall, inside its bore: fine cracks with a faint lit

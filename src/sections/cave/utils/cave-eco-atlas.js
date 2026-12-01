@@ -401,7 +401,7 @@ function drawPiece(own, part, q, xs, ys, count, girth, up, uTo, shade, start, en
   let prev = -1
   if (start > 0) {
     const { tx, ty } = wayAt(xs, ys, start, lo, hi, own.way)
-    for (let n = CAP_STEPS; n >= 1; n--) prev = capStep(own, part, q, xs, ys, start, count, girth, up, uTo, shade, -tx, -ty, n, prev, lo, hi, 1)
+    for (let n = CAP_STEPS; n >= 1; n--) prev = capStep(own, part, q, xs, ys, start, count, girth, up, uTo, shade, -tx, -ty, n, prev, lo, hi)
   }
   for (let i = start; i <= end; i++) {
     const at = addCross(own, part, q, xs, ys, i, count, girth, up, uTo, shade, lo, hi)
@@ -410,7 +410,7 @@ function drawPiece(own, part, q, xs, ys, count, girth, up, uTo, shade, start, en
   }
   if (end >= count - 1) return
   const { tx, ty } = wayAt(xs, ys, end, lo, hi, own.way)
-  for (let n = 1; n <= CAP_STEPS; n++) prev = capStep(own, part, q, xs, ys, end, count, girth, up, uTo, shade, tx, ty, n, prev, lo, hi, -1)
+  for (let n = 1; n <= CAP_STEPS; n++) prev = capStep(own, part, q, xs, ys, end, count, girth, up, uTo, shade, tx, ty, n, prev, lo, hi)
 }
 //
 // The way a spine runs at point i, its points lo..hi only (a unit vector,
@@ -428,11 +428,11 @@ function wayAt(xs, ys, i, lo, hi, out) {
 // One step round a rounded end at point i (its top `up` side): a pair of
 // corners `n` of CAP_STEPS round the half circle on the way (tx, ty),
 // joined to the pair before it (`prev`, -1: none) — its skin wrapped
-// round it: the picture drawn there is the piece's own as far back into
-// it (`inward`: the way its points run into the piece, 1 / -1) as the
-// corner lies out past point i. Returns its index.
+// round it: the picture drawn there is the strip's own as far back toward
+// its tail as the corner lies out past point i (a body's back, never its
+// head again). Returns its index.
 //
-function capStep(own, part, q, xs, ys, i, count, girth, up, uTo, shade, tx, ty, n, prev, lo, hi, inward) {
+function capStep(own, part, q, xs, ys, i, count, girth, up, uTo, shade, tx, ty, n, prev, lo, hi) {
   const { nx, ny, top, bottom } = crossOf(part, xs, ys, i, count, girth, up, own.cross, lo, hi)
   const angle = n / CAP_STEPS * Math.PI * HALF
   const out = Math.sin(angle) * (top + bottom) * HALF
@@ -441,9 +441,9 @@ function capStep(own, part, q, xs, ys, i, count, girth, up, uTo, shade, tx, ty, 
   const y = ys[i] + ty * out
   const at = own.pts.length
   const quad = part.quad
-  const near = Math.min(hi, Math.max(lo, i + inward))
+  const near = i > lo ? i - 1 : Math.min(hi, i + 1)
   const step = Math.hypot(xs[near] - xs[i], ys[near] - ys[i]) || 1
-  const wrap = Math.min(hi, Math.max(lo, i + inward * out / step))
+  const wrap = Math.max(0, i - out / step)
   const u = q.x + (quad.x + quad.w * uTo * wrap / (count - 1)) * q.w
   const rim = HALF * (1 - keep)
   own.pts.push(own.pool[at].set(x + nx * top * keep, y + ny * top * keep), own.pool[at + 1].set(x - nx * bottom * keep, y - ny * bottom * keep))

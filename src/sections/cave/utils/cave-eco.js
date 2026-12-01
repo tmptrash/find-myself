@@ -681,7 +681,7 @@ function takeAway(inst, kind, n) {
     if (kind === KINDS.APHID || kind === KINDS.GLOW_APHID) Aphid.remove(animal)
     else if (kind === KINDS.LOUSE) Woodlouse.remove(animal)
     else animal.live = false
-    animal.den >= 0 && kind !== KINDS.LOUSE && animal.holes[animal.den].lodger === animal && (animal.holes[animal.den].lodger = null)
+    animal.den >= 0 && kind !== KINDS.LOUSE && animal.holes[animal.den].lodge.who === animal && (animal.holes[animal.den].lodge.who = null)
   }
   clear(list)
 }
@@ -921,12 +921,12 @@ function placeLouse(inst, slot, at) {
 function addNewt(inst, blind, newcomer) {
   const slot = freeSlot(inst, false)
   const all = inst.holes.filter(hole => hole.kind === Burrow.HOLE_KIND.NEWT)
-  const free = all.filter(hole => !hole.lodger)
+  const free = all.filter(hole => !hole.lodge.who)
   const unseen = free.filter(hole => !isSeen(inst, hole.x, hole.y))
   const holes = unseen.length ? unseen : free.length ? free : all
   if (slot < 0 || !holes.length) return false
   const hole = holes[Math.floor(Math.random() * holes.length)]
-  return placeNewt(inst, slot, { blind, floor: hole.floor, x: hole.x, den: newcomer && !hole.lodger ? inst.holes.indexOf(hole) : -1 })
+  return placeNewt(inst, slot, { blind, floor: hole.floor, x: hole.x, den: newcomer && !hole.lodge.who ? inst.holes.indexOf(hole) : -1 })
 }
 //
 // A newt in a slot of the climber's list: on its floor at `at.x` (its way
@@ -938,7 +938,7 @@ function placeNewt(inst, slot, at) {
   const floor = inst.floors[at.floor]
   const newt = Newt.create({ blind: Boolean(at.blind), floor, x: Math.max(floor.x1, Math.min(floor.x2, at.x)), parts: inst.parts, holes: inst.holes })
   at.dir && (newt.dir = at.dir < 0 ? -1 : 1)
-  at.den >= 0 && !inst.holes[at.den].lodger && inst.holes[at.den].kind === Burrow.HOLE_KIND.NEWT && Newt.comeUpAt(newt, inst, at.den, TEND)
+  at.den >= 0 && !inst.holes[at.den].lodge.who && inst.holes[at.den].kind === Burrow.HOLE_KIND.NEWT && Newt.comeUpAt(newt, inst, at.den, TEND)
   newt.thinkAt = inst.time + Math.random() * THINK.newt[1]
   newt.thoughtAt = inst.time
   inst.beings[slot].prey.animal = newt
@@ -1283,7 +1283,7 @@ function bleedHeld(inst) {
 // A burrow as the world starts: no newt lodged in it, nothing plugging it.
 //
 function freeHole(hole) {
-  hole.lodger = null
+  hole.lodge.who = null
   hole.plug = null
   hole.blocked = false
 }

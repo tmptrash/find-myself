@@ -17,6 +17,7 @@ import * as Platform from './cave-platform.js'
 import * as Fireflies from '../components/cave-fireflies.js'
 import * as DeathFireflies from '../../../components/death-fireflies.js'
 import * as StalkEye from '../components/cave-stalk-eye.js'
+import * as StalkRoots from '../components/cave-stalk-roots.js'
 import * as Runner from '../components/cave-runner.js'
 import * as Swarm from '../components/cave-swarm.js'
 import * as Strider from '../components/cave-strider.js'
@@ -100,8 +101,17 @@ const Z_WORLD = 0
 const Z_FIREFLIES = Z_WORLD + 0.2
 const Z_DROWN_HERO = Z_WORLD + 0.375
 const Z_TERRAIN = Z_WORLD + 0.4
+//
+// The stalk-eyes' roots run through the soil just over its picture (a
+// trace in it), behind everything that lives in the cave.
+//
+const Z_STALK_ROOTS = Z_TERRAIN + 0.005
 const Z_RUNNERS = Z_WORLD + 0.38
 const Z_WATER = Z_WORLD + 0.6
+//
+// The trumpeter's open eyes shine through the murky water: over its paint.
+//
+const Z_TRUMPET_SHINE = Z_WATER + 0.05
 const Z_GIANT = Z_WORLD + 0.36
 const Z_PAVE_BACK = Z_WORLD + 0.355
 const Z_FISH = Z_WORLD + 0.37
@@ -583,6 +593,7 @@ function build(k, opts) {
   const getHeroPos = () => heroPos(inst)
   const getView = () => View.worldRect(inst.view)
   inst.stalkEyes = Layout.STALK_EYES.map(spot => StalkEye.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, getHeroPos, getView, getVictim: () => stalkEyeVictim(inst), onStab: () => killHero(inst) }))
+  inst.stalkRoots = Layout.STALK_EYES.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.stalkEyes[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => StalkEye.enrage(inst.stalkEyes[i]) }))
   inst.bubbles = Bubbles.create({ k, lake, onPop: (x, r) => onBubblePop(inst, x, r) })
   inst.bridge = StriderBridge.create({ k, striders: inst.striders, from: Pads.crownLine(pads).span().x2, to: Layout.BANK_TIP_X2, stop: inst.trumpet.x })
   createBodies(inst)
@@ -621,6 +632,7 @@ function onUpdate(inst) {
   releaseSwarm(inst)
   driveSwarm(inst)
   updateLakeLife(inst)
+  for (let i = 0; i < inst.stalkRoots.length; i++) StalkRoots.onUpdate(inst.stalkRoots[i], k.dt())
   for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.onUpdate(inst.stalkEyes[i])
   Layers.onUpdate(inst.layers)
   const focus = heroFocus(inst)
@@ -987,13 +999,15 @@ function spawnHero(inst, pose) {
 // Footsteps: a soft scuff on the mossy earth; how many have come in a
 // row is kept (what the climber may feel as a tremor); the burrows'
 // world feels each of them, and every landing, through the floor he is
-// on.
+// on — and so do the stalk-eyes' roots in the soil under him, every
+// landing.
 //
 function playHeroStep(inst, hero, land) {
   const now = inst.k.time()
   const pos = hero.character?.pos
   hero.sfx && CaveSound.playStoneStep(inst.caveSound, land)
   pos && land && Eco.heroLanded(inst.eco, pos.x, pos.y + Layout.HERO_FEET_DY, inst.stepPlatform?.id, inst.airFor)
+  pos && land && feelLanding(inst, pos.x, pos.y + Layout.HERO_FEET_DY)
   pos && !land && Eco.heroStepped(inst.eco, pos.x, pos.y + Layout.HERO_FEET_DY, inst.stepPlatform?.id)
   inst.stepsInRow = now - inst.stepAt <= HERO_STEP_ROW ? inst.stepsInRow + 1 : 1
   inst.stepAt = now
@@ -1179,6 +1193,13 @@ function offFoot(p, x, half, side) {
   return x
 }
 //
+// The hero has landed (his feet there): the stalk-eyes' roots under him
+// feel it.
+//
+function feelLanding(inst, x, y) {
+  for (let i = 0; i < inst.stalkRoots.length; i++) StalkRoots.feel(inst.stalkRoots[i], x, y)
+}
+//
 // A creature's or the lantern's spot with its foot on its platform's top.
 //
 function rootedOn(spot) {
@@ -1224,6 +1245,7 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_FISH), { draw: () => drawFish(inst) }])
   k.add([k.z(Z_LURKER), { draw: () => drawPads(inst) }])
   k.add([k.z(Z_LURKER), { draw: () => drawTrumpet(inst) }])
+  k.add([k.z(Z_TRUMPET_SHINE), { draw: () => shows(inst, Layers.LAYER.TRUMPET) && Trumpet.onDrawShine(inst.trumpet, View.worldRect(inst.view)) }])
   k.add([k.z(Z_LURKER), { draw: () => drawRosette(inst) }])
   k.add([k.z(Z_LURKER), { draw: () => drawLurker(inst, false) }])
   k.add([k.z(Z_LURKER_PLANTS), { draw: () => lurkerLayer(inst) === Z_LURKER_PLANTS && drawLurker(inst, true) }])

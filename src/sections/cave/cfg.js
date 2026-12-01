@@ -255,14 +255,51 @@ export const CAVE_CFG = {
     // weight.perHold px for every hold short of the mood's count plus the
     // one just taken (never more than weight.most), dips as a hand takes
     // its weight (weight.dip px/s down at a grab) and swings back on a
-    // spring (weight.spring, weight.damp).
+    // spring (weight.spring, weight.damp). The pull comes in surges, as a
+    // limb that has just taken hold draws in hard and then tires: right
+    // after a grab it pulls pulse.gain times as hard, falling off over
+    // pulse.fade s to pulse.base of that — the body moves on in bursts,
+    // hold by hold, never at an even glide. A hand letting go of a hold
+    // swings the body sideways (sway.kick px/s, away from where that hold
+    // bore it, on a spring: sway.spring, sway.damp) — more, hanging under
+    // a ceiling (sway.hang times). Hanging from a ceiling it hangs lower
+    // under its holds (hangSag px): its own weight on its limbs.
     //
     gait: {
       pull: 2.3,
       pullAccel: 7,
       brake: 12,
       settled: 0.45,
-      weight: { perHold: 6, most: 14, dip: 34, spring: 70, damp: 7 }
+      weight: { perHold: 6, most: 14, dip: 34, spring: 70, damp: 7 },
+      pulse: { gain: 1.5, base: 0.35, fade: 0.5 },
+      sway: { kick: 22, spring: 18, damp: 4.5, hang: 1.8 },
+      hangSag: 10
+    },
+    //
+    // It is alive even standing still: it breathes — its head swells a
+    // little (breath.wide of its width, breath.tall of its height) and
+    // shrinks again breath.hz times a second (breath.huntHz hunting) —
+    // its holding limbs tense and ease in their bows (breath.limb of
+    // their bow), and the claws of a holding hand flex now and then
+    // (claw.every [min, max] s apart, claw.flex of a curl, claw.time s).
+    // Its limbs show what they do: one bearing its weight is tense —
+    // thinner (tension.thin of its width) and taut; one feeling about half
+    // so; one hanging free slack, drooping (tension.droop more), thicker
+    // with it; each eased to it at tension.rate per s.
+    //
+    life: {
+      breath: { wide: 0.018, tall: 0.026, hz: 0.24, huntHz: 0.55, limb: 0.12 },
+      claw: { every: [1.6, 4.5], flex: 0.18, time: 0.3 },
+      tension: { thin: 0.14, droop: 0.8, rate: 5 }
+    },
+    //
+    // It feels something: it freezes (freeze: [min, max] s) — still, all
+    // its limbs tensed, its head drawn in to the surface at once (crouch:
+    // its crouch eased at that rate per s) — and only then goes for it.
+    //
+    alert: {
+      freeze: [0.45, 0.9],
+      crouch: 7
     },
     //
     // Turning: the head leans up to `tilt` rad with the way it goes (where
@@ -321,6 +358,28 @@ export const CAVE_CFG = {
       probeChance: 0.6,
       probeGap: 2.2,
       probeTime: [1.8, 2.8],
+      openings: 0.5
+    },
+    //
+    // Searching where it last felt prey: slower than roaming, careful —
+    // stopping often for short whiles and feeling about with every free
+    // limb it can.
+    //
+    investigate: {
+      speed: 11,
+      follow: 3,
+      holds: 3,
+      reaches: 1,
+      stepGap: 0.7,
+      reachTime: [1.1, 1.6],
+      reachSpeed: 110,
+      lead: 40,
+      stride: 80,
+      pauseEvery: [1, 2.2],
+      pause: [0.5, 1.2],
+      probeChance: 0.95,
+      probeGap: 0.9,
+      probeTime: [1, 1.8],
       openings: 0.5
     },
     stalk: {
@@ -431,6 +490,10 @@ export const CAVE_CFG = {
     lid: '#5f5a23',
     lidEdge: '#33300f',
     pupil: '#1d1a17',
+    eyeWhite: '#ece6b4',        // An open eye's lit white
+    iris: '#c08a2a',            // Its amber iris round the pupil
+    glint: '#fffbe6',           // The glint on it
+    eyeShine: '#f2e9a0',        // Its shine through the murky water
     tooth: '#eadfba',
     toothDeep: '#b7a47c',
     toothEdge: '#5a3a20'
@@ -538,7 +601,8 @@ export const CAVE_CFG = {
   // of the forest's stalk-eyes, but hostile: a darker, blood-red stalk set
   // with dark thorns tipped bone-pale, and bloodshot eyes — a pinkish
   // shaded underside, red veins running in from the rim, a red iris ring
-  // tight round a small pupil. Its leaves are the cave's moss greens.
+  // tight round a small pupil. Its leaves are the cave's moss greens; its
+  // roots in the soil a dark dried-blood brown, only a trace there.
   //
   creature: {
     contour: '#1f1517',         // Red-black contour round every part
@@ -553,7 +617,12 @@ export const CAVE_CFG = {
     pupil: '#140d0e',           // Pupil
     glint: '#fbf6e8',           // Glint on the pupil
     leaf: '#3e5a2c',            // Blade body, moss green
-    leafLight: '#6f8c36'        // Blade midrib
+    leafLight: '#6f8c36',       // Blade midrib
+    rootContour: '#120a0a',     // Its roots in the soil: contour, near black
+    root: '#4a1f1c',            // Root body, a dark dried-blood brown
+    rootLight: '#6b2e27',       // Root's lit middle
+    rootPulse: '#ff3d24',       // An alarm running up a root to the eye: hot blood-red glow
+    rootPulseCore: '#ffd2a6'    // Its white-hot core
   },
   //
   // The layers panel (cave-layers.js, `?layers=1`): its see-through

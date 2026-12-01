@@ -11,6 +11,14 @@ let audioContext = null
 //
 let globalMuteProceduralSounds = false
 //
+// Set while the game itself holds the context asleep (suspendGlobalAudio):
+// nothing wakes it then but resumeGlobalAudio.
+//
+let audioHeld = false
+const WAKE_EVENTS = ['pointerdown', 'touchend', 'keydown', 'pageshow', 'focus']
+const WAKE_LISTEN = { capture: true, passive: true }
+const VISIBILITY_EVENT = 'visibilitychange'
+//
 // Single active rain loop across all Sound.create() instances (shared AudioContext)
 //
 //
@@ -266,13 +274,22 @@ export async function startAudioContext(inst) {
   })
 }
 /**
+ * Wakes an AudioContext that sleeps ('suspended', or 'interrupted' on a
+ * phone) — not while the game itself holds it asleep (suspendGlobalAudio).
+ * @param {AudioContext|null} ctx
+ */
+export function wakeAudioContext(ctx) {
+  ctx && !audioHeld && isAsleep(ctx) && ctx.resume().catch(ignoreWakeError)
+}
+
+/**
  * Resume audio context (useful for user interactions)
  * @param {Object} inst - Sound instance
  * @returns {Promise<void>}
  */
 export async function resumeAudioContext(inst) {
   const ctx = inst.audioContext
-  if (ctx && ctx.state === 'suspended') {
+  if (ctx && isAsleep(ctx)) {
     await ctx.resume()
   }
 }
@@ -286,7 +303,7 @@ export async function resumeAudioContext(inst) {
 export async function startAmbient(instance) {
   initAmbient(instance)
   // Remember if context was suspended
-  const wasSuspended = instance.audioContext.state === 'suspended'
+  const wasSuspended = isAsleep(instance.audioContext)
   // Make sure context is started
   if (wasSuspended) {
     try {
@@ -500,8 +517,8 @@ export function isAmbientPlaying(instance) {
 // @param {Object} instance - Sound instance
 //
 function resumeAudioContextIfSuspended(instance) {
-  instance?.audioContext?.state === 'suspended' &&
-    instance.audioContext.resume().catch(() => {})
+  instance?.audioContext && !audioHeld && isAsleep(instance.audioContext) &&
+    instance.audioContext.resume().catch(ignoreWakeError)
 }
 /**
  * Play landing sound effect
@@ -1117,9 +1134,36 @@ export function playLetterPickupSoft(instance) {
 function getAudioContext() {
   if (!audioContext) {
     audioContext = new (window.AudioContext || window.webkitAudioContext)()
+    keepAudioAwake()
   }
 
   return audioContext
+}
+//
+// A phone puts the page's AudioContext to sleep — 'interrupted' (a call,
+// the screen locked, another app's sound: iOS) or 'suspended' — and never
+// wakes it by itself; the game woke it only from 'suspended', so it could
+// go silent for good. A touch, a key, the page shown or focused again
+// (WAKE_EVENTS): it is woken — unless the game itself put it to sleep
+// (suspendGlobalAudio). Listened for once a page: the listeners hold
+// nothing but this module's context.
+//
+function keepAudioAwake() {
+  WAKE_EVENTS.forEach(name => window.addEventListener(name, wakeAudio, WAKE_LISTEN))
+  document.addEventListener(VISIBILITY_EVENT, wakeAudio, WAKE_LISTEN)
+}
+function wakeAudio() {
+  if (!audioContext || audioHeld || document.hidden || !isAsleep(audioContext)) return
+  audioContext.resume().catch(ignoreWakeError)
+}
+function ignoreWakeError() {
+  return null
+}
+//
+// Whether a context sleeps (not running, not closed for good).
+//
+function isAsleep(ctx) {
+  return ctx.state !== 'running' && ctx.state !== 'closed'
 }
 /**
  * Initialize ambient music (internal)
@@ -1249,9 +1293,7 @@ function createNoise(instance) {
 export function playIdleHumNote(inst, config = {}) {
   if (!inst?.audioContext || inst._forestSfxMuted) return
   const ctx = inst.audioContext
-  if (ctx.state === 'suspended') {
-    ctx.resume()
-  }
+  wakeAudioContext(ctx)
   const {
     delay = 0,
     frequency = 440,
@@ -1327,6 +1369,7 @@ export function unmuteProceduralSounds() {
  * Existing oscillators and noise buffers stop producing output.
  */
 export function suspendGlobalAudio() {
+  audioHeld = true
   audioContext?.state === 'running' && audioContext.suspend()
 }
 
@@ -1334,7 +1377,8 @@ export function suspendGlobalAudio() {
  * Resumes the global AudioContext after suspension
  */
 export function resumeGlobalAudio() {
-  audioContext?.state === 'suspended' && audioContext.resume()
+  audioHeld = false
+  audioContext && isAsleep(audioContext) && audioContext.resume().catch(ignoreWakeError)
 }
 
 

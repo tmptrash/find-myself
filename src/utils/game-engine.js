@@ -157,6 +157,14 @@ let totalTasks = 0
 //
 const TASK_QUEUE_BAR_SHARE = 0.12
 //
+// Boot never hangs on an asset: a sound whose load has not settled within
+// LOAD_STALL_MS goes on without it, and so does the wait for Kaplay's own
+// loader once its progress has not moved for LOAD_STALL_MS (on phones a
+// sound's decode could hang for good — its AudioContext unusable — and the
+// loader stood still at a third of its way).
+//
+const LOAD_STALL_MS = 8000
+//
 // True once any engine has finished its first full load — used to pace WebGL
 // loss reload (a loss right after boot needs a longer VRAM-settle delay).
 //
@@ -256,19 +264,27 @@ export async function bootEngine(resolutionMode) {
   //
   await new Promise(resolve => {
     let loadDone = false
-    const pollProgress = () => {
-      if (loadDone) return
-      updateLoaderBarFromKaplayProgress(k)
-      requestAnimationFrame(pollProgress)
-    }
-    pollProgress()
-    k.onLoad(() => {
+    let seen = -1
+    let movedAt = performance.now()
+    const finish = () => {
       if (loadDone) return
       loadDone = true
       updateLoaderBarFromKaplayProgress(k)
       kaplayBootReachedOnLoad = true
       resolve()
-    })
+    }
+    const pollProgress = () => {
+      if (loadDone) return
+      updateLoaderBarFromKaplayProgress(k)
+      const now = performance.now()
+      const progress = typeof k.loadProgress === 'function' ? k.loadProgress() : 1
+      progress !== seen && (movedAt = now)
+      seen = progress
+      if (now - movedAt > LOAD_STALL_MS) return finish()
+      requestAnimationFrame(pollProgress)
+    }
+    pollProgress()
+    k.onLoad(finish)
   })
   if (k.canvas && !BootLoader.isLoaderVisible()) {
     k.canvas.style.visibility = 'visible'
@@ -340,6 +356,20 @@ function unlockKaplayAudio(k) {
   unlockWaterStepsAudio()
   unlockEarTreeWhisperAudio()
 }
+//
+// Every engine Kaplay boots makes an AudioContext of its own, and quitting
+// it does not close it: the engine reboots on every rotation and every
+// fullscreen change, and on phones a handful of open contexts is the limit
+// — past it a new one never runs and its sounds never decode (the boot
+// loader hung). A torn-down engine's context is closed.
+//
+function closeKaplayAudio(k) {
+  const ctx = k.audioCtx
+  ctx && ctx.state !== 'closed' && ctx.close().catch(ignoreAudioCloseError)
+}
+function ignoreAudioCloseError() {
+  return null
+}
 function dropAudioUnlock() {
   if (!audioUnlock) return
   AUDIO_UNLOCK_EVENTS.forEach(name => window.removeEventListener(name, audioUnlock))
@@ -379,6 +409,7 @@ export function teardownEngine(k) {
   // itself, but only on the next "frameEnd" event — remove it from the DOM
   // right away too so a stale frame never overlaps the freshly booted canvas.
   //
+  closeKaplayAudio(k)
   try {
     k.quit?.()
   } catch (_) {
@@ -564,7 +595,13 @@ function buildSoundTasks(k) {
     ['water-steps', './sounds/water_steps.mp3'],
     ['whisper', './sounds/whisper.mp3']
   ]
-  return sounds.map(([name, path]) => () => k.loadSound(name, path))
+  return sounds.map(([name, path]) => () => settledWithin(k.loadSound(name, path), LOAD_STALL_MS))
+}
+//
+// A load's promise, settled within `ms` at the latest (else let go of).
+//
+function settledWithin(load, ms) {
+  return Promise.race([Promise.resolve(load), new Promise(resolve => setTimeout(resolve, ms))])
 }
 /**
  * Run a list of async task factories with a fixed concurrency limit.

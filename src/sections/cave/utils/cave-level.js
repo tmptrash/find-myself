@@ -44,6 +44,7 @@ import * as Ground from './cave-ground.js'
 import * as Glow from './cave-glow.js'
 import * as CaveSound from './cave-sound.js'
 import * as Eco from './cave-eco.js'
+import * as Newt from '../components/cave-newt.js'
 import * as View from './cave-view.js'
 import * as Layers from './cave-layers.js'
 //
@@ -235,6 +236,36 @@ const PINCH_OVERLAP = 0.6
 const HERO_BITTEN = 0.35
 const BITE_DENT = 0.42
 const BITE_BODY = [0.35, 0.85]
+//
+// A stalk-eye's coil round its prey (cave-stalk-eye.js shapeOf): round a
+// newt's middle, NEWT_COIL_HALF px along it either way, NEWT_COIL_R px
+// round; round the hero (COIL_HERO) up from his legs to under his eyes —
+// its middle HERO_COIL_DY px under his centre, HERO_COIL_HALF px up and
+// down, as tight as his body is wide there (HERO_COIL_R px round). Caught,
+// he is out of the world at once and drawn where he stood, his eyes shut,
+// pinched in at the coil by up to PINCH of his width as it squeezes (the
+// coil drawn in with him) and shaking HERO_COIL_SHAKE px, then breaks
+// into his fireflies. He comes back RESPAWN_BACK px from its foot the way
+// he came up to it, along its floor (no nearer its ends than
+// RESPAWN_EDGE px; off the lake: on toward the stalk-eye RESPAWN_DRY_STEP
+// px at a time till dry) — to pass it again.
+//
+const COIL_HERO = 'hero'
+const NEWT_COIL_HALF = 22
+const NEWT_COIL_R = 11
+const HERO_COIL_DY = 3
+const HERO_COIL_HALF = 15
+const HERO_COIL_R = 16.5
+const HERO_COIL_SHAKE = 1.5
+const RESPAWN_BACK = 380
+const RESPAWN_EDGE = 40
+const RESPAWN_DRY_STEP = 20
+//
+// What the stalk-eyes watch and wake to: the hero, the newts and the
+// climber — how fast each goes, read off how far it went since the frame
+// before (a step over PACE_SNAP px — put elsewhere — is no move).
+//
+const PACE_SNAP = 60
 //
 // The giant's dev scene: keys holding it in a state (the hero's x for a
 // surfacing under him), one to let it be, one toggling its debug overlay.
@@ -520,6 +551,11 @@ function build(k, opts) {
     lastFeet: null,
     respawnAt: 0,
     bitten: null,
+    coiledHero: null,
+    heroWas: { x: 0, y: 0, ok: false },
+    haggyWas: { x: 0, y: 0, ok: false },
+    heroPace: 0,
+    haggyPace: 0,
     graceUntil: 0,
     rightBank: false,
     crossedLake: false,
@@ -593,8 +629,9 @@ function build(k, opts) {
   inst.haggyHeld = (prey, at, angle, bites, kick, chew, claws, jaws) => drawHaggyHeld(inst, prey, at, angle, bites, kick, chew, claws, jaws)
   const getHeroPos = () => heroPos(inst)
   const getView = () => View.worldRect(inst.view)
-  inst.stalkEyes = Layout.STALK_EYES.map(spot => StalkEye.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, getHeroPos, getView, getVictim: () => stalkEyeVictim(inst), onStab: () => killHero(inst) }))
-  inst.stalkRoots = Layout.STALK_EYES.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.stalkEyes[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => StalkEye.enrage(inst.stalkEyes[i]) }))
+  inst.stalkEyes = Layout.STALK_EYES.map((spot, i) => StalkEye.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, sleeps: spot.sleeps, getHeroPos, getView, motionNear: (x, y, r) => motionNear(inst, x, y, r), findSight: (x, y, r, out) => sightNear(inst, x, y, r, out), findPrey: (x, y, r) => stalkEyePrey(inst, x, y, r), shapeOf: (prey, out) => coiledShape(inst, prey, out), onCatch: prey => onCoilCatch(inst, prey, i), onLetGo: prey => onCoilLetGo(inst, prey, i) }))
+  const rootNet = StalkRoots.createNet({ k, z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) })
+  inst.stalkRoots = Layout.STALK_EYES.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.stalkEyes[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => StalkEye.enrage(inst.stalkEyes[i]) }))
   inst.bubbles = Bubbles.create({ k, lake, onPop: (x, r) => onBubblePop(inst, x, r) })
   inst.bridge = StriderBridge.create({ k, striders: inst.striders, from: Pads.crownLine(pads).span().x2, to: Layout.BANK_TIP_X2, stop: inst.trumpet.x })
   createBodies(inst)
@@ -634,6 +671,7 @@ function onUpdate(inst) {
   driveSwarm(inst)
   updateLakeLife(inst)
   for (let i = 0; i < inst.stalkRoots.length; i++) StalkRoots.onUpdate(inst.stalkRoots[i], k.dt())
+  trackPaces(inst)
   for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.onUpdate(inst.stalkEyes[i])
   Layers.onUpdate(inst.layers)
   const focus = heroFocus(inst)
@@ -777,11 +815,149 @@ function trackSafeSpot(inst, char) {
   set(KEY_SAFE_SPOT, inst.safe)
 }
 //
-// The hero as the stalk-eye may stab him: alive and about, not while he
-// is safe after a respawn.
+// What a stalk-eye may coil round within r px of a point: the hero —
+// alive and about, not while he is safe after a respawn — else a newt;
+// nothing while the layers panel hides the stalk-eyes.
 //
-function stalkEyeVictim(inst) {
-  return heroFor(inst, Layers.LAYER.STALK_EYE)
+function stalkEyePrey(inst, x, y, r) {
+  if (!shows(inst, Layers.LAYER.STALK_EYE)) return null
+  const hero = heroFor(inst, Layers.LAYER.STALK_EYE)
+  if (hero && Math.hypot(hero.x - x, hero.y - y) <= r) return COIL_HERO
+  return Eco.newtNear(inst.eco, x, y, r)
+}
+//
+// The prey's body as a stalk-eye's coil lies round it (see COIL_HERO);
+// false once it is gone (a newt eaten or gone down a burrow, the hero
+// dead of something else before it caught him).
+//
+function coiledShape(inst, prey, out) {
+  if (prey !== COIL_HERO) return coiledNewt(prey, out)
+  const held = inst.coiledHero
+  const at = held ?? heroPos(inst)
+  if (!at) return false
+  out.x = at.x
+  out.y = at.y + HERO_COIL_DY
+  out.ax = 0
+  out.ay = -1
+  out.half = HERO_COIL_HALF
+  out.r = HERO_COIL_R
+  out.pinch = held ? PINCH * StalkEye.squeezeOf(inst.stalkEyes[held.eye]) : 0
+  out.spread = PINCH_SPREAD
+  out.kills = true
+  return true
+}
+function coiledNewt(newt, out) {
+  if (!newt.live || newt.den >= 0) return false
+  Newt.axisOf(newt, out)
+  out.half = NEWT_COIL_HALF
+  out.r = NEWT_COIL_R
+  out.pinch = 0
+  out.spread = NEWT_COIL_HALF
+  out.kills = false
+  return true
+}
+//
+// How fast the hero and the climber go this frame (see PACE_SNAP).
+//
+function trackPaces(inst) {
+  const dt = inst.k.dt()
+  inst.heroPace = paceOf(inst.heroWas, heroPos(inst), dt)
+  inst.haggyPace = paceOf(inst.haggyWas, shows(inst, Layers.LAYER.HAGGY) ? inst.haggy.body : null, dt)
+}
+function paceOf(was, at, dt) {
+  const step = at && was.ok ? Math.hypot(at.x - was.x, at.y - was.y) : 0
+  was.ok = Boolean(at)
+  was.x = at ? at.x : was.x
+  was.y = at ? at.y : was.y
+  return dt > 0 && step <= PACE_SNAP ? step / dt : 0
+}
+//
+// How much moves within r px of a point: the hero, the newts and the
+// climber, their paces together (px/s).
+//
+function motionNear(inst, x, y, r) {
+  const hero = heroPos(inst)
+  const haggy = inst.haggy.body
+  let sum = Eco.newtMotion(inst.eco, x, y, r)
+  hero && Math.hypot(hero.x - x, hero.y - y) <= r && (sum += inst.heroPace)
+  inst.haggyPace > 0 && Math.hypot(haggy.x - x, haggy.y - y) <= r && (sum += inst.haggyPace)
+  return sum
+}
+//
+// The nearest of the hero, a newt and the climber within r px of a point
+// (written to out): what a stalk-eye watches; false: none.
+//
+function sightNear(inst, x, y, r, out) {
+  const newt = Eco.newtSeen(inst.eco, x, y, r, out)
+  const hero = nearer(heroPos(inst), x, y, newt, out)
+  return nearer(shows(inst, Layers.LAYER.HAGGY) ? inst.haggy.body : null, x, y, hero, out) <= r
+}
+//
+// How far `at` lies from a point, written to out, if nearer than `near`
+// (null: nothing there); else `near`.
+//
+function nearer(at, x, y, near, out) {
+  const d = at ? Math.hypot(at.x - x, at.y - y) : Infinity
+  if (d >= near) return near
+  out.x = at.x
+  out.y = at.y
+  return d
+}
+//
+// A stalk-eye has caught its prey: a newt is held fast; the hero is out
+// of the world, held where he stood, and will come back before it.
+//
+function onCoilCatch(inst, prey, i) {
+  if (prey !== COIL_HERO) return Newt.coil(prey)
+  const char = inst.heroInst?.character
+  if (inst.dead || !char?.exists?.()) return
+  takeHero(inst, false)
+  inst.coiledHero = { x: inst.deathX, y: inst.deathY, eye: i }
+  respawnBefore(inst, i)
+}
+//
+// A stalk-eye lets its prey go: a newt runs off; the hero breaks into his
+// fireflies and comes back soon after.
+//
+function onCoilLetGo(inst, prey, i) {
+  if (prey !== COIL_HERO) return prey.live && Newt.uncoil(prey, inst.stalkEyes[i].x, inst.eco)
+  const held = inst.coiledHero
+  if (!held) return
+  inst.coiledHero = null
+  CaveSound.playSparkBurst(inst.caveSound)
+  DeathFireflies.burst(inst.deathFlies, held.x, held.y, DEATH_BURST_COUNT)
+  inst.respawnAt = inst.k.time() + RESPAWN_DELAY
+}
+//
+// Killed by a stalk-eye, he comes back on its floor RESPAWN_BACK px from
+// it on the side he came up to it from (see COIL_HERO).
+//
+function respawnBefore(inst, i) {
+  const spot = Layout.STALK_EYES[i]
+  const eye = inst.stalkEyes[i]
+  const floor = Layout.PLATFORMS.find(p => p.id === spot.on)
+  const side = StalkEye.cameFrom(eye) || (inst.deathX < eye.x ? -1 : 1)
+  let x = Math.max(floor.x1 + RESPAWN_EDGE, Math.min(floor.x2 - RESPAWN_EDGE, eye.x + side * RESPAWN_BACK))
+  while (Math.abs(x - eye.x) > RESPAWN_DRY_STEP && Layout.isInLake(x, Ground.standPoseOn(floor, x).y)) x -= side * RESPAWN_DRY_STEP
+  inst.safe = { id: floor.id, x: Math.round(x) }
+  set(KEY_SAFE_SPOT, inst.safe)
+}
+//
+// The hero in a stalk-eye's coil: where he stood, his eyes shut, pinched
+// in at the coil the harder it squeezes, shaking.
+//
+function drawCoiledHero(inst) {
+  const held = inst.coiledHero
+  const hero = inst.heroInst
+  const sprite = hero && `${hero.spritePrefix}_closed`
+  if (!held || !sprite || !inst.k.getSprite(sprite)) return
+  const k = inst.k
+  const squeeze = StalkEye.squeezeOf(inst.stalkEyes[held.eye])
+  inst.eatenLegs ??= Hero.createStandLegs(k)
+  k.pushTransform()
+  k.pushTranslate(k.vec2(held.x + (Math.random() * 2 - 1) * HERO_COIL_SHAKE * squeeze, held.y))
+  drawBittenHero(inst, sprite, HERO_COIL_DY, PINCH * squeeze, 0, Hero.HERO_FEET_OFFSET_Y)
+  k.popTransform()
 }
 //
 // The hero as a creature or a plant of a layer may meet him: not while
@@ -792,9 +968,8 @@ function heroFor(inst, layer) {
   return isRespawnGrace(inst) || !shows(inst, layer) ? null : heroPos(inst)
 }
 //
-// Fell out of the world (or a stalk-eye stabbed him): the
-// hero breaks into white fireflies and comes back on the last safe
-// platform.
+// Fell out of the world: the hero breaks into white fireflies and comes
+// back on the last safe platform.
 //
 function killHero(inst) {
   const k = inst.k
@@ -1259,6 +1434,7 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_ECO), { draw: () => Eco.onDraw(inst.eco, View.worldRect(inst.view)) }])
   k.add([k.z(Z_NEWTS), { draw: () => Eco.onDrawNewts(inst.eco, View.worldRect(inst.view)) }])
   k.add([k.z(Z_BITTEN_HERO), { draw: () => drawBittenByNewt(inst) }])
+  k.add([k.z(Z_BITTEN_HERO), { draw: () => drawCoiledHero(inst) }])
   k.add([k.z(Z_LIGHTS), { draw: () => drawLights(inst) }])
   k.add([k.z(Z_FRONT), { draw: () => Front.onDraw(inst.front, View.worldRect(inst.view)) }])
   k.add([k.z(Z_GIANT_DEBUG), { draw: () => inst.giantDebug && Giant.onDrawDebug(inst.giant) }])

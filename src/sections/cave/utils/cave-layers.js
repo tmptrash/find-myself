@@ -3,6 +3,7 @@ import * as NoMouse from '../../../utils/no-mouse.js'
 import { get, set } from '../../../utils/progress.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Haggy from '../components/cave-haggy.js'
+import * as Runner from '../components/cave-runner.js'
 import * as Eco from './cave-eco.js'
 //
 // The layers panel (`?layers=1` in the URL): a see-through panel flush in
@@ -153,9 +154,10 @@ const NO_PICK = '—'
 const PANEL_STYLE = `position:fixed;left:4px;top:4px;z-index:99998;width:210px;max-height:calc(100vh - 8px);overflow-y:auto;padding:8px 10px;border-radius:6px;font:12px monospace;color:${C.text};background:${C.panel}${alphaHex(C.panelAlpha)};user-select:none;cursor:default`
 const TITLE_STYLE = 'margin:6px 0 2px;font-weight:bold'
 const ROW_STYLE = 'display:flex;align-items:center;justify-content:space-between;gap:6px;margin:1px 0'
-const COUNT_STYLE = 'width:48px;font:12px monospace'
+const COUNT_STYLE = 'flex:none;width:48px;font:12px monospace'
 const SELECT_STYLE = 'width:100%;font:12px monospace;margin:4px 0'
 const MOOD_STYLE = 'flex:1;font:12px monospace'
+const DEFAULT_STYLE = 'flex:none;width:28px;text-align:left;opacity:0.6;font:11px monospace'
 //
 // The climber's moods as the list shows them (Haggy.MOOD → words).
 //
@@ -418,7 +420,7 @@ function addRow(inst, row) {
   name.textContent = row.label
   name.style.cssText = NAME_STYLE
   line.append(box, name)
-  row.count && line.appendChild(countField(inst, row.key))
+  row.count && line.append(countField(inst, row.key), defaultOf(row.key))
   inst.boxes.appendChild(line)
 }
 function countField(inst, key) {
@@ -430,6 +432,15 @@ function countField(inst, key) {
   field.addEventListener('change', () => setCount(inst, key, field))
   inst.counts[key] = field
   return field
+}
+//
+// How many of a kind there are by default, shown after its count field.
+//
+function defaultOf(key) {
+  const label = document.createElement('span')
+  label.style.cssText = DEFAULT_STYLE
+  label.textContent = String(key === LAYER.RUNNERS ? Runner.DEFAULT_COUNT : Eco.defaultCount(key))
+  return label
 }
 //
 // A box ticked or not: the layer shown or hidden — the burrows' kinds and

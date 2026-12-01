@@ -195,6 +195,16 @@ const BEND_MOST = 0.55
 // straightens out, no more.
 //
 const FLEX_ARC = 8
+//
+// It is never seen to jump: where its place is taken anew — down a burrow
+// or out of it, onto a stone's face or off it, its ground found higher or
+// lower under it — and it moves more than JUMP_MOST px in a step (not as
+// a ball, not falling, nor in a step longer than JUMP_DT s), it is drawn
+// where it was and the step between eased out at SLIP_RATE per s.
+//
+const SLIP_RATE = 10
+const JUMP_MOST = 6
+const JUMP_DT = 0.05
 const LEG_STRETCH = 1.25
 const HIP_DOWN = 1
 const FLIP_TIME = 0.38
@@ -245,6 +255,7 @@ export function create(cfg) {
     grounded: true,
     dir: Math.random() < HALF ? -1 : 1,
     tilt: 0,
+    slip: { x: 0, y: 0 },
     state: STATE.WALK,
     t: 0,
     curl: 0,
@@ -342,24 +353,11 @@ export function think(inst, dt, told) {
  * @param {boolean} seen - Whether it is in sight (its legs are worked out)
  */
 export function onUpdate(inst, dt, eco, seen) {
-  inst.t += dt
-  inst.turn = Math.min(1, inst.turn + dt / TURN_TIME)
-  inst.stood = eco.hero.ride === inst.id
-  inst.calm = inst.stood ? 0 : inst.calm
-  const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING || (inst.den >= 0 && inst.stage === DEN.REST)
-  inst.curl = Math.max(0, Math.min(1, inst.curl + (ball ? dt : -dt) / CURL_TIME))
-  if (inst.den >= 0) {
-    burrow(inst, dt, eco)
-    seen && inst.den >= 0 && inst.stage !== DEN.REST && inst.stage !== DEN.FALL && inst.curl <= 0 ? carry(inst, dt) : (inst.placed = false)
-    return
-  }
-  if (ball) roll(inst, dt, eco)
-  else if (inst.state === STATE.UPSIDE) inst.t >= inst.flipFor && setState(inst, STATE.RECOVER)
-  else if (inst.state === STATE.RECOVER) inst.t >= (inst.flipFor > 0 ? RIGHT_TIME : OPEN_TIME) && standUp(inst)
-  else if (inst.climb >= 0) climbOn(inst, dt)
-  else walk(inst, dt, eco, seen)
-  const walking = inst.state === STATE.WALK || inst.state === STATE.ESCAPE
-  seen && walking ? carry(inst, dt) : (inst.placed = false)
+  const x = inst.x
+  const y = inst.y
+  move(inst, dt, eco, seen)
+  catchJump(inst, x, y, dt)
+  slipOn(inst, dt)
 }
 
 /**
@@ -726,7 +724,7 @@ function climbOn(inst, dt) {
   Climb.at(climb, inst.climbS, inst.q)
   inst.x = inst.q.x + inst.q.nx * BODY_UP
   inst.y = inst.q.y + inst.q.ny * BODY_UP
-  inst.tilt = Math.atan2(inst.q.uy * inst.climbUp, inst.q.ux * inst.climbUp)
+  inst.tilt += wrap(Math.atan2(inst.q.uy * inst.climbUp, inst.q.ux * inst.climbUp) - inst.tilt) * Math.min(1, TILT_RATE * dt)
   bendTo(inst, 0, dt)
   if (way !== 0) return
   inst.climbTo > 0 ? restOnWall(inst) : offFoot(inst, climb)
@@ -742,7 +740,6 @@ function restOnWall(inst) {
 function offFoot(inst, climb) {
   inst.climb = -1
   inst.x = climb.x
-  inst.tilt = 0
   inst.dir = -climb.end
   inst.goal = climb.x - climb.end * (ARRIVE + Math.random() * ROAM)
   inst.wait = 0
@@ -758,6 +755,7 @@ function goDown(inst, eco, hole) {
   inst.emergeAt = eco.time + SLEEP + Math.random() * SLEEP_RANGE
   inst.awake = 0
   setState(inst, STATE.HIDING)
+  placeInDen(inst, 0)
 }
 //
 // In a burrow: walking down its way to the chamber (or, a ball, rolling
@@ -815,15 +813,15 @@ function comeOut(inst, eco, hole) {
   inst.goal = Math.max(floor.x1, Math.min(floor.x2, hole.x - hole.side * DEN_AWAY))
   inst.wait = PAUSE
   inst.calm = CALM
-  inst.tilt = 0
   setState(inst, STATE.WALK)
 }
 //
 // Its place in the burrow — on the bore's floor at its place along the
 // way, crouched DEN_LOW px lower than it walks out on a floor —, the way
 // it lies along it there (headed in, or — coming out — headed out), and
-// how far the way turns between its two ends (what its body bends by:
-// eased to that over `dt` s, or — just put there — at once).
+// how far the way turns between its two ends (what its body bends by) —
+// its tilt and bend eased to the way's over `dt` s (or, just put there,
+// at once; just gone in, not yet: it turns down into the way from there).
 //
 function placeInDen(inst, dt = Infinity) {
   const hole = inst.holes[inst.den]
@@ -831,12 +829,13 @@ function placeInDen(inst, dt = Infinity) {
   const out = inst.stage === DEN.OUT ? -1 : 1
   const front = wayTilt(inst, den, inst.denS + LEN * HALF * out, out)
   const back = wayTilt(inst, den, inst.denS - LEN * HALF * out, out)
-  inst.tilt = wayTilt(inst, den, inst.denS, out)
+  const tilt = wayTilt(inst, den, inst.denS, out)
+  inst.tilt += wrap(tilt - inst.tilt) * Math.min(1, TILT_RATE * dt)
   bendTo(inst, (front - back) * inst.dir, dt)
   Burrow.pointOn(den, inst.denS, inst.p)
   const down = Burrow.floorAt(hole, inst.denS) - (BODY_UP - DEN_LOW)
-  inst.x = inst.p.x - Math.sin(inst.tilt) * down
-  inst.y = inst.p.y + Math.cos(inst.tilt) * down
+  inst.x = inst.p.x - Math.sin(tilt) * down
+  inst.y = inst.p.y + Math.cos(tilt) * down
 }
 //
 // The way a burrow's way runs `s` px down it (taken inside its two
@@ -871,6 +870,27 @@ function archOver(inst) {
     sag += ((Rays.down(inst.x + dx, line - BODY_UP) ?? line) - line) * HALF
   }
   return Math.max(0, FLEX_ARC * sag / LEN)
+}
+//
+// A step longer than JUMP_MOST px from (x, y) — not as a ball or falling,
+// nor over a long frame — is taken into its slip: it is drawn where it
+// was.
+//
+function catchJump(inst, x, y, dt) {
+  const free = inst.state === STATE.ROLLING || inst.state === STATE.CURLED || !inst.grounded || (inst.den >= 0 && inst.stage === DEN.FALL)
+  const dx = inst.x - x
+  const dy = inst.y - y
+  if (free || dt > JUMP_DT || Math.hypot(dx, dy) <= JUMP_MOST) return
+  inst.slip.x -= dx
+  inst.slip.y -= dy
+}
+//
+// Its slip eased out.
+//
+function slipOn(inst, dt) {
+  const e = Math.exp(-SLIP_RATE * dt)
+  inst.slip.x *= e
+  inst.slip.y *= e
 }
 function bendTo(inst, want, dt) {
   inst.bend += (Math.max(-BEND_MOST, Math.min(BEND_MOST, want)) - inst.bend) * Math.min(1, TILT_RATE * dt)
@@ -1069,7 +1089,7 @@ function drawOut(inst, k, parts) {
   const side = yaw ? yaw.side : inst.dir
   if (yaw) layYaw(inst, yaw)
   else if (inst.climb >= 0) layOnWall(inst)
-  else layShell(inst.sx, inst.sy, inst.x, ground - up - hopOf(inst), inst.tilt * (1 - inst.curl) + inst.roll * inst.curl + spin * inst.dir, inst.curl, inst.dir, 1, upright ? inst.bend : 0)
+  else layShell(inst.sx, inst.sy, inst.x + inst.slip.x, ground - up - hopOf(inst) + inst.slip.y, inst.tilt * (1 - inst.curl) + inst.roll * inst.curl + spin * inst.dir, inst.curl, inst.dir, 1, upright ? inst.bend : 0)
   const stepping = upright && !yaw
   stepping ? drawLegs(inst, k, parts, 0, FAR_LEGS, true, side) : drawLooseLegs(k, parts, inst.sx, inst.sy, side, yaw ? YAW_FOLD : inst.curl, kickOf(inst), inst.t * WAVE_HZ * TAU + inst.phase, 1)
   drawShell(k, parts, inst.sx, inst.sy, side, inst.curl, yaw ? 1 - yaw.fade : 1)
@@ -1083,7 +1103,7 @@ function drawOut(inst, k, parts) {
 //
 function layOnWall(inst) {
   const lift = BODY_UP - SPINE_UP + PIVOT
-  layShell(inst.sx, inst.sy, inst.x - Math.sin(inst.tilt) * lift, inst.y + Math.cos(inst.tilt) * lift, inst.tilt, 0, inst.dir, 1, inst.bend)
+  layShell(inst.sx, inst.sy, inst.x - Math.sin(inst.tilt) * lift + inst.slip.x, inst.y + Math.cos(inst.tilt) * lift + inst.slip.y, inst.tilt, 0, inst.dir, 1, inst.bend)
 }
 //
 // Whether it is turning round on its feet out on a floor or a wall.
@@ -1146,7 +1166,7 @@ function drawInDen(inst, k, parts) {
   const turn = inst.tilt * (1 - inst.curl) + inst.roll * inst.curl
   const off = BODY_UP - DEN_LOW - ((SPINE_UP - PIVOT - DEN_LOW) * (1 - inst.curl) + BALL_R * inst.curl)
   const upright = inst.placed && inst.curl <= 0
-  layShell(inst.sx, inst.sy, inst.x - Math.sin(inst.tilt) * off, inst.y + Math.cos(inst.tilt) * off, turn, inst.curl, inst.dir, 1, inst.bend)
+  layShell(inst.sx, inst.sy, inst.x - Math.sin(inst.tilt) * off + inst.slip.x, inst.y + Math.cos(inst.tilt) * off + inst.slip.y, turn, inst.curl, inst.dir, 1, inst.bend)
   upright ? drawLegs(inst, k, parts, 0, FAR_LEGS, true, inst.dir) : drawLooseLegs(k, parts, inst.sx, inst.sy, inst.dir, inst.curl, KICK.curled, inst.t * WAVE_HZ * TAU + inst.phase, 1)
   drawShell(k, parts, inst.sx, inst.sy, inst.dir, inst.curl, 1)
   upright && drawLegs(inst, k, parts, FAR_LEGS, inst.legs.n, false, inst.dir)
@@ -1250,4 +1270,33 @@ function drawLooseLegs(k, parts, xs, ys, dir, curl, kick, phase, opacity) {
     const out = BELLY_OUT * (1 - curl)
     EcoAtlas.drawLooseLeg(k, parts[`louseThigh${i}`], parts[`louseShin${i}`], xs[n] + tx * (at - n) + bx * out, ys[n] + ty * (at - n) + by * out, way, Math.cos(phase + i * LEG_PHASE) * WAVE * kick * dir, dir < 0, opacity * (1 - curl), 1 - LEG_FOLD * curl)
   }
+}
+//
+// One step of it (see onUpdate).
+//
+function move(inst, dt, eco, seen) {
+  inst.t += dt
+  inst.turn = Math.min(1, inst.turn + dt / TURN_TIME)
+  inst.stood = eco.hero.ride === inst.id
+  inst.calm = inst.stood ? 0 : inst.calm
+  const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING || (inst.den >= 0 && inst.stage === DEN.REST)
+  inst.curl = Math.max(0, Math.min(1, inst.curl + (ball ? dt : -dt) / CURL_TIME))
+  if (inst.den >= 0) {
+    burrow(inst, dt, eco)
+    seen && inst.den >= 0 && inst.stage !== DEN.REST && inst.stage !== DEN.FALL && inst.curl <= 0 ? carry(inst, dt) : (inst.placed = false)
+    return
+  }
+  if (ball) roll(inst, dt, eco)
+  else if (inst.state === STATE.UPSIDE) inst.t >= inst.flipFor && setState(inst, STATE.RECOVER)
+  else if (inst.state === STATE.RECOVER) inst.t >= (inst.flipFor > 0 ? RIGHT_TIME : OPEN_TIME) && standUp(inst)
+  else if (inst.climb >= 0) climbOn(inst, dt)
+  else walk(inst, dt, eco, seen)
+  const walking = inst.state === STATE.WALK || inst.state === STATE.ESCAPE
+  seen && walking ? carry(inst, dt) : (inst.placed = false)
+}
+//
+// An angle brought round into -π … π.
+//
+function wrap(a) {
+  return Math.atan2(Math.sin(a), Math.cos(a))
 }

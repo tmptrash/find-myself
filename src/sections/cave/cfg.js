@@ -599,9 +599,10 @@ export const CAVE_CFG = {
   //
   // The cave's stalk-eye (cave-stalk-eye.js, cave-menu-stalk-eye.js): kin
   // of the forest's stalk-eyes, but hostile: a darker, blood-red stalk set
-  // with dark thorns tipped bone-pale, and bloodshot eyes — a pinkish
-  // shaded underside, red veins running in from the rim, a red iris ring
-  // tight round a small pupil. Its leaves are the cave's moss greens; its
+  // with dark thorns tipped bone-pale (small moss-green leaves in their
+  // place while it is calm), and bloodshot eyes — a pinkish shaded
+  // underside, red veins running in from the rim, a red iris ring tight
+  // round a small pupil. Its leaves are the cave's moss greens; its
   // roots in the soil a dark dried-blood brown, only a trace there.
   //
   creature: {
@@ -616,8 +617,8 @@ export const CAVE_CFG = {
     iris: '#8e2424',            // Red iris ring
     pupil: '#140d0e',           // Pupil
     glint: '#fbf6e8',           // Glint on the pupil
-    leaf: '#3e5a2c',            // Blade body, moss green
-    leafLight: '#6f8c36',       // Blade midrib
+    leaf: '#3e5a2c',            // Blade and leaflet body, moss green
+    leafLight: '#6f8c36',       // Blade and leaflet midrib
     rootContour: '#120a0a',     // Its roots in the soil: contour, near black
     root: '#4a1f1c',            // Root body, a dark dried-blood brown
     rootLight: '#6b2e27',       // Root's lit middle

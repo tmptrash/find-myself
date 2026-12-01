@@ -3,22 +3,31 @@ import { getRGB } from '../../../utils/helper.js'
 import * as PolyBatch from '../../../utils/poly-batch.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { CAVE_CFG } from '../cfg.js'
-import { closeness, creatureColors, eyeVeins, addVeinedEye, addStalk, addThorns, addBlade, fillArc, makePoints } from '../utils/cave-creature-paint.js'
+import { closeness, creatureColors, eyeVeins, addVeinedEye, addStalk, addThorns, addLeaflets, addBlade, fillArc, makePoints } from '../utils/cave-creature-paint.js'
 //
 // The stalk-eyes along the corridors under the lake: the forest's
 // stalk-eye grown hostile, each drawn `scale` times as big as its art (its
-// stalk, thorns, blades and eye, and how far its stab reaches). A tall blood-red contoured stalk with a lit line — thorns
-// along it instead of the forest one's little side buds — out of a tuft of
-// blades, topped by one big bloodshot eye whose red veins run in deep
-// toward its iris. Each joint sways a little behind the one below it. The
-// eye watches the hero within WATCH_REACH (else looks about); as he comes
-// closer (TENSE_FAR → TENSE_NEAR, eased at TENSE_EASE per second) it sways
-// faster and its pupil shrinks to a point — and it bows down toward him
-// (see LEAN). A hero who lingers by it is stabbed with its thorns (see
-// STAB_AFTER). An impulse come up its roots enrages it (see RAGE).
-// Drawn live in one polygon batch, just behind the hero.
+// stalk, leaves, blades and eye, and how far it reaches). A tall
+// blood-red contoured stalk with a lit line, thick at its foot, its roots
+// spread out over the ground there, out of a tuft of blades — small leaves
+// along it, put away for thorns when it means harm (see ARM) — topped by
+// one big bloodshot eye whose red veins run in deep toward its iris. Each
+// joint sways a little behind the one below it. It opens its eye as
+// things move near it and shuts it as they keep still (see WAKE; a
+// sleeper, cfg.sleeps, starts asleep). Its eye watches what it holds, else
+// the nearest of the hero, a newt and the climber within WATCH_REACH
+// (findSight; else it looks about); as that comes closer (TENSE_FAR →
+// TENSE_NEAR, eased at TENSE_EASE per second) it sways faster and its
+// pupil shrinks to a point — and it bows down toward it (see LEAN). Prey
+// that comes up to it — the hero or a newt, never the climber — it lunges
+// at and coils round as a snake does (see COIL): a newt it lets go after
+// a while, the hero it squeezes to death. An impulse come up its roots
+// enrages it (see RAGE). Drawn live in one polygon batch, just behind the
+// hero — its loops' near halves and its eye, coiled round its prey, just
+// over him.
 //
 const Z = CFG.visual.zIndex.player - 0.5
+const Z_OVER = CFG.visual.zIndex.player + 0.6
 const WATCH_REACH = 800
 const TENSE_FAR = 600
 const TENSE_NEAR = 200
@@ -32,7 +41,7 @@ const TENSE_EASE = 2
 //
 const SEGMENTS = 9
 const SEG_LEN = 28
-const W_BASE = 11
+const W_BASE = 14
 const W_TIP = 6
 const CONTOUR_PAD = 2.4
 const LIGHT_FRAC = 0.35
@@ -44,6 +53,50 @@ const TENSE_SWAY_SPEED = 2.4
 const SWAY_LAG = 0.55
 const THORNS = { step: 16, len: 15, tipLen: 9, from: 0.08, to: 0.9 }
 //
+// Roots at its foot, spread out over the ground (each `dx` off its foot,
+// heading `angle`, bending `bend` over `len` px, `w` of its foot's width
+// at its base, ROOT_TIP of that at its tip; times its scale), laid in
+// ROOT_SEGS pieces.
+//
+const FOOT_ROOTS = [
+  { dx: -4, angle: Math.PI - 0.1, bend: -0.6, len: 36, w: 0.36 },
+  { dx: -3, angle: Math.PI - 0.45, bend: -0.5, len: 27, w: 0.3 },
+  { dx: -1, angle: Math.PI - 0.95, bend: -0.3, len: 17, w: 0.24 },
+  { dx: 4, angle: 0.1, bend: 0.6, len: 34, w: 0.36 },
+  { dx: 3, angle: 0.45, bend: 0.5, len: 25, w: 0.3 },
+  { dx: 1, angle: 0.95, bend: 0.3, len: 16, w: 0.24 }
+]
+const ROOT_TIP = 0.12
+const ROOT_SEGS = 4
+//
+// Wake. Asleep — its eye shut, its stalk drooping (SPENT_DROOP) — it
+// seizes nothing. Things moving within WAKE_R px of its foot (the hero, a
+// newt, the climber: motionNear, all their paces together) open its eye:
+// the more movement the faster (WAKE_RATE of the way a second for every
+// RUN_PACE px/s of it; under STILL_PACE all told is stillness); awake only
+// once it is open all the way. With nothing moving near it it dozes off
+// again, DOZE_RATE of the way a second (never while it holds prey). An
+// impulse up its roots opens it WAKE_JOLT of the way.
+//
+const WAKE_R = 420
+const WAKE_RATE = 2.8
+const RUN_PACE = 450
+const STILL_PACE = 20
+const DOZE_RATE = 0.35
+const WAKE_JOLT = 0.35
+//
+// Arm. Calm, its stalk bears small leaves (LEAFLET: `len` px, `w` of that
+// wide, times its scale) where its thorns would be; not spent, with prey
+// within ARM_R px of its foot (times its scale; RAGE_REACH times as far
+// enraged; a sleeper: as far as it wakes, WAKE_R), it draws them in and
+// puts out its thorns over ARM_TIME s — no farther than it is awake (a
+// sleeper's come out as it wakes), back again once there is none — and
+// lunges only armed; its loops round prey are thorny too.
+//
+const LEAFLET = { len: 11, w: 0.62 }
+const ARM_R = 340
+const ARM_TIME = 0.6
+//
 // It bows toward the hero as he comes near: nothing from LEAN_FAR px off
 // its foot, the whole stalk bent LEAN rad his way (its tip turned that
 // much) at LEAN_NEAR px, eased at LEAN_EASE per second.
@@ -53,35 +106,59 @@ const LEAN_NEAR = 170
 const LEAN = 1.15
 const LEAN_EASE = 3
 //
-// The stab. A victim (the hero, not while he is safe) who stops within
-// STAB_R px (times its scale) of its foot — moving under STAB_STILL px/s; one who runs past
-// is let be — for STAB_AFTER s on end is stabbed: it rears back
-// (STAB_BACK rad the other way, STAB_WIND s), lashes down at him
-// (STAB_HIT s) — the stalk bent just so far (STAB_BOW_MIN … STAB_BOW_MAX
-// rad, the best of STAB_TRIES tried) that its eye comes down on him (never
-// into the ground), its thorns STAB_THORNS times as long — holds there
-// STAB_HOLD s and rises
-// again over STAB_RECOVER s. He is hit (onStab) only where it comes down:
-// on the side it bows to, within STAB_EYE_R px (times its scale) of its
-// eye as it lands and STAB_HIT_R px of its foot — one who got round to
-// its other side, or out from under it, is missed. Then it rests
-// STAB_REST s before it counts again.
+// The coil. Prey (findPrey: the hero, not while he is safe after a
+// respawn, or a newt out on its floor) within COIL_R px (times its scale;
+// RAGE_REACH times as far enraged) of its foot, and no more than
+// COIL_BELOW px (times its scale) under it, for COIL_AFTER s on end
+// (RAGE_AFTER enraged) it lunges at: its stalk stretched out over LUNGE s
+// onto the spot by the prey where its coil would begin — following it
+// there as it moves, LUNGE_TRACK px/s at the most — rising off its foot
+// RISE of its length and coming down onto that spot from DROP of it over
+// it. The prey still within LUNGE_HIT px (times its scale) of that spot,
+// within LUNGE_OUT times its reach of its foot and not under it, is
+// caught (onCatch), else missed.
+// Caught, the stalk winds round it COILS times over WRAP s along the
+// length of its body (shapeOf: a newt along it, the hero up it from his
+// legs) — each loop COIL_ROUND as deep as it is wide seen from the side,
+// its near half drawn over the prey and its far half behind, its eye on
+// its end EYE_OVER of its radius off the prey — and holds it: a newt
+// HOLD..+HOLD_RANGE s, kicking, the hero SQUEEZE s, squeezed tighter and
+// tighter (squeezeOf); then lets it go (onLetGo: the newt runs, the hero
+// breaks), unwinds over UNWIND s and draws back up over RETRACT s. Then it
+// is spent for COOL s (after a miss too): it seizes nothing, its eye half
+// shut (SPENT_LID), its stalk drooping SPENT_DROOP rad (eased at
+// SPENT_EASE per s). Its loops are laid TURN_PTS points a turn; its stalk
+// is as wide at their start as COIL_W of its foot (its tip eased there and
+// back at TIP_EASE per s).
 //
-const STAB_R = 190
-const STAB_HIT_R = 250
-const STAB_EYE_R = 110
-const STAB_AFTER = 2
-const STAB_STILL = 40
-const STAB_BACK = 0.55
-const STAB_WIND = 0.24
-const STAB_HIT = 0.09
-const STAB_HOLD = 0.4
-const STAB_RECOVER = 0.8
-const STAB_REST = 2.5
-const STAB_BOW_MIN = 1.3
-const STAB_BOW_MAX = 3.4
-const STAB_TRIES = 28
-const STAB_THORNS = 1.8
+const COIL_R = 200
+const COIL_BELOW = 30
+const COIL_AFTER = 0.15
+const LUNGE = 0.22
+const LUNGE_TRACK = 900
+const LUNGE_OUT = 1.35
+const LUNGE_HIT = 60
+const RISE = 0.5
+const DROP = 0.3
+const COILS = 3
+const COIL_ROUND = 0.35
+const EYE_OVER = 0.6
+const WRAP = 0.45
+const HOLD = 2.5
+const HOLD_RANGE = 1.5
+const SQUEEZE = 1.5
+const UNWIND = 0.4
+const RETRACT = 0.5
+const COOL = 8
+const SPENT_LID = 0.55
+const SPENT_DROOP = 0.5
+const SPENT_EASE = 2
+const TURN_PTS = 16
+const COIL_TOWARD = 0.5
+const COIL_W = 0.55
+const TIP_EASE = 8
+const STAGE = { NONE: 0, LUNGE: 1, WRAP: 2, HOLD: 3, UNWIND: 4, RETRACT: 5 }
+const TURN = Math.PI * 2
 //
 // Enraged (an impulse has come up its roots: enrage): the impulse first
 // runs on up the stalk (SURGE s, a glow SURGE_R of the eye's radius round,
@@ -89,9 +166,8 @@ const STAB_THORNS = 1.8
 // at JOLT_HZ rad/s, dying away at JOLT_FADE per s — and is furious for
 // RAGE s (eased in and out at RAGE_EASE per s): tense whatever the hero's
 // distance, its eye swollen RAGE_BULGE bigger, bowing at him from
-// RAGE_REACH times as far off, and stabbing him within RAGE_REACH times
-// its reach after RAGE_AFTER s by it, moving or not, resting RAGE_REST s
-// between stabs.
+// RAGE_REACH times as far off, and lunging at prey within RAGE_REACH times
+// its reach after RAGE_AFTER s by it.
 //
 const SURGE = 0.35
 const SURGE_R = 0.55
@@ -103,8 +179,7 @@ const RAGE = 7
 const RAGE_EASE = 4
 const RAGE_BULGE = 0.18
 const RAGE_REACH = 1.3
-const RAGE_AFTER = 0.6
-const RAGE_REST = 1
+const RAGE_AFTER = 0.1
 //
 // The eye: radius, contour, veins (reaching in to VEIN_INNER of the
 // radius), pupil share (relaxed → tense), how far the pupil moves off
@@ -145,11 +220,16 @@ const CULL_PAD = 80
  * @param {Object} cfg.k - Kaplay instance
  * @param {number} cfg.x - Foot X (world)
  * @param {number} cfg.y - Foot Y (ground line)
- * @param {number} [cfg.scale=1] - How big it is drawn (and how far it stabs)
+ * @param {number} [cfg.scale=1] - How big it is drawn (and how far it reaches)
  * @param {number} [cfg.seed] - Its own sway and veins (else all alike)
+ * @param {boolean} [cfg.sleeps=false] - It starts asleep (see WAKE)
  * @param {() => ({x: number, y: number}|null)} cfg.getHeroPos - Hero centre, null when there is none
- * @param {() => ({x: number, y: number}|null)} [cfg.getVictim] - The hero while he may be stabbed (null: none, or safe for now)
- * @param {() => void} [cfg.onStab] - Its thorns have hit the victim
+ * @param {(x: number, y: number, r: number) => number} cfg.motionNear - How much moves within r px of a point (px/s, all paces together)
+ * @param {(x: number, y: number, r: number, out: {x: number, y: number}) => boolean} cfg.findSight - The nearest thing it watches within r px of a point (written to out); false: none
+ * @param {(x: number, y: number, r: number) => *} cfg.findPrey - Prey within r px of a point (null: none)
+ * @param {(prey: *, out: Object) => boolean} cfg.shapeOf - The prey's body as the coil lies round it, written to out: its middle (x, y), the way along it (ax, ay: a unit way), how far along it either way the coil goes (half), its radius there (r) — pinched in by `pinch` of it at the middle, less away from it (a bell `spread` px wide) — and whether it is squeezed to death (kills); false once it is gone
+ * @param {(prey: *) => void} cfg.onCatch - It has caught the prey
+ * @param {(prey: *) => void} cfg.onLetGo - It lets the prey go (the hero: he is dead)
  * @param {() => {left: number, top: number, right: number, bottom: number}} cfg.getView - Visible world rect
  * @returns {Object} Stalk-eye inst
  */
@@ -166,17 +246,38 @@ export function create(cfg) {
     wTip: W_TIP * scale,
     thornLen: THORNS.len * scale,
     thornTip: THORNS.tipLen * scale,
-    stabR: STAB_R * scale,
-    stabHitR: STAB_HIT_R * scale,
-    stabEyeR: STAB_EYE_R * scale,
+    coilR: COIL_R * scale,
+    armR: cfg.sleeps ? WAKE_R : ARM_R * scale,
+    awake: cfg.sleeps ? 0 : 1,
+    arm: 0,
+    leaflets: { ...THORNS, step: THORNS.step * scale, len: LEAFLET.len * scale, w: LEAFLET.w },
+    roots: FOOT_ROOTS.map(def => footRoot(def, x, y, scale)),
+    coilBelow: COIL_BELOW * scale,
+    lungeHit: LUNGE_HIT * scale,
     getHeroPos: cfg.getHeroPos,
-    getVictim: cfg.getVictim ?? null,
-    onStab: cfg.onStab ?? null,
+    motionNear: cfg.motionNear,
+    findSight: cfg.findSight,
+    sight: { x: 0, y: 0 },
+    findPrey: cfg.findPrey,
+    shapeOf: cfg.shapeOf,
+    onCatch: cfg.onCatch,
+    onLetGo: cfg.onLetGo,
     getView: cfg.getView,
     tension: 0,
     bow: 0,
     nearFor: 0,
     restFor: 0,
+    spent: 0,
+    cameFrom: 0,
+    away: true,
+    coil: { stage: STAGE.NONE, t: 0, prey: null, holdFor: 0, aim: { x: 0, y: 0 }, at: { x: 0, y: 0 }, shape: { x: 0, y: 0, ax: 1, ay: 0, half: 0, r: 0, pinch: 0, spread: 1, kills: false }, nx: 0, ny: -1 },
+    reach: makePoints(SEGMENTS),
+    from: makePoints(SEGMENTS),
+    loops: makePoints(COILS * TURN_PTS + 1),
+    front: new Uint8Array(COILS * TURN_PTS + 2),
+    loopCount: 0,
+    run: [],
+    tipW: W_TIP * scale,
     surge: -1,
     rage: 0,
     fury: 0,
@@ -185,9 +286,6 @@ export function create(cfg) {
     eyeR: EYE_R * scale,
     surgeColor: getRGB(k, CAVE_CFG.creature.rootPulse),
     surgeCore: getRGB(k, CAVE_CFG.creature.rootPulseCore),
-    stab: { on: false, t: 0, side: 1, from: 0, bow: 0, hit: false },
-    victimAt: { x: 0, y: 0 },
-    tip: { x: 0, y: 0 },
     thorns: { ...THORNS, step: THORNS.step * scale, len: THORNS.len * scale, tipLen: THORNS.tipLen * scale },
     time: rng() * Math.PI * 2,
     pts: makePoints(SEGMENTS),
@@ -210,6 +308,14 @@ export function create(cfg) {
       }
     }
   ])
+  k.add([
+    k.z(Z_OVER),
+    {
+      draw() {
+        onDrawOver(inst)
+      }
+    }
+  ])
   return inst
 }
 
@@ -219,17 +325,46 @@ export function create(cfg) {
  */
 export function onUpdate(inst) {
   const dt = inst.k.dt()
-  const hero = inst.getHeroPos()
-  const dist = hero ? Math.hypot(hero.x - inst.x, hero.y - inst.y) : Infinity
+  const seen = inst.findSight(inst.x, inst.y, WATCH_REACH, inst.sight)
+  const dist = seen ? Math.hypot(inst.sight.x - inst.x, inst.sight.y - inst.y) : Infinity
   updateRage(inst, dt)
-  inst.tension += (Math.max(inst.fury, closeness(TENSE_FAR, TENSE_NEAR, dist)) - inst.tension) * Math.min(1, dt * TENSE_EASE)
+  noteApproach(inst, inst.getHeroPos())
+  wake(inst, dt)
+  inst.restFor = Math.max(0, inst.restFor - dt)
+  inst.spent += ((inst.restFor > 0 ? 1 : 0) - inst.spent) * Math.min(1, dt * SPENT_EASE)
+  armUp(inst, dt)
+  const calm = Math.max(inst.fury, closeness(TENSE_FAR, TENSE_NEAR, dist)) * (1 - inst.spent) * inst.awake
+  inst.tension += (calm - inst.tension) * Math.min(1, dt * TENSE_EASE)
   inst.time += dt * (1 + (TENSE_SWAY_SPEED - 1) * inst.tension)
-  watchVictim(inst, dt)
-  inst.stab.on ? runStab(inst, dt) : leanToward(inst, hero, dist, dt)
+  watchPrey(inst, dt)
+  leanToward(inst, seen ? inst.sight : null, dist, dt)
   poseStalk(inst)
+  runCoil(inst, dt)
+  inst.tipW += ((inst.coil.stage === STAGE.NONE ? inst.wTip : inst.wBase * COIL_W) - inst.tipW) * Math.min(1, dt * TIP_EASE)
   inst.blades.forEach(blade => poseBlade(inst, blade))
-  aimEye(inst, hero, dist, dt)
+  aimEye(inst, seen, dt)
   tickBlink(inst, dt)
+}
+
+/**
+ * How hard it squeezes what it holds now: 0 … 1 over the time it holds
+ * it (0: holding nothing).
+ * @param {Object} inst - Stalk-eye inst
+ * @returns {number}
+ */
+export function squeezeOf(inst) {
+  const coil = inst.coil
+  return coil.stage === STAGE.HOLD ? ease(coil.t / coil.holdFor) : 0
+}
+
+/**
+ * Which side of it the hero came up to it from, last time he came near
+ * (-1: from its left, 1: from its right, 0: not yet).
+ * @param {Object} inst - Stalk-eye inst
+ * @returns {number}
+ */
+export function cameFrom(inst) {
+  return inst.cameFrom
 }
 
 /**
@@ -255,28 +390,75 @@ function updateRage(inst, dt) {
   inst.fury += ((inst.rage > 0 ? 1 : 0) - inst.fury) * Math.min(1, RAGE_EASE * dt)
   inst.eye.r = inst.eyeR * (1 + RAGE_BULGE * inst.fury)
 }
+//
+// The impulse has come to the eye: it flinches — and is enraged, or, not
+// awake, only woken a little (WAKE_JOLT).
+//
 function flinch(inst) {
   inst.surge = -1
-  inst.rage = RAGE
   inst.jolt = 1
+  if (inst.awake < 1) {
+    inst.awake = Math.min(1, inst.awake + WAKE_JOLT)
+    return
+  }
+  inst.rage = RAGE
 }
 //
-// How long a victim has stood by it: STAB_AFTER s within STAB_R px of
-// its foot, all but still, and it stabs (not while it stabs already or
-// rests after one) — enraged, RAGE_AFTER s within its longer reach,
-// still or not.
+// Its eye opening as things move near it, closing as they keep still (see
+// WAKE) — held open while it holds prey.
 //
-function watchVictim(inst, dt) {
-  inst.restFor = Math.max(0, inst.restFor - dt)
-  const victim = inst.stab.on || inst.restFor > 0 ? null : inst.getVictim?.()
-  const last = inst.victimAt
-  const raging = inst.rage > 0
-  const near = Boolean(victim) && Math.hypot(victim.x - inst.x, victim.y - inst.y) <= inst.stabR * reachOf(inst)
-  const still = near && (raging || Math.hypot(victim.x - last.x, victim.y - last.y) <= STAB_STILL * dt)
-  last.x = victim ? victim.x : last.x
-  last.y = victim ? victim.y : last.y
-  inst.nearFor = still ? inst.nearFor + dt : 0
-  still && inst.nearFor >= (raging ? RAGE_AFTER : STAB_AFTER) && startStab(inst, victim)
+function wake(inst, dt) {
+  if (dt <= 0) return
+  const coil = inst.coil.stage
+  if (coil !== STAGE.NONE && coil !== STAGE.RETRACT) {
+    inst.awake = 1
+    return
+  }
+  const motion = inst.motionNear(inst.x, inst.y, WAKE_R)
+  inst.awake = Math.max(0, Math.min(1, inst.awake + (motion > STILL_PACE ? WAKE_RATE * motion / RUN_PACE : -DOZE_RATE) * dt))
+}
+//
+// Its leaves drawn in and its thorns put out (arm 1), or back (see ARM).
+//
+function armUp(inst, dt) {
+  const coil = inst.coil.stage
+  const busy = coil !== STAGE.NONE && coil !== STAGE.RETRACT
+  const want = busy || (inst.restFor <= 0 && Boolean(inst.findPrey(inst.x, inst.y, inst.armR * reachOf(inst))))
+  inst.arm = Math.max(0, Math.min(inst.awake, inst.arm + (want ? dt : -dt) / ARM_TIME))
+  inst.thorns.len = inst.thornLen * inst.arm
+  inst.thorns.tipLen = inst.thornTip * inst.arm
+}
+//
+// The side the hero comes up to it from: the side he is on when he comes
+// within WATCH_REACH of it.
+//
+function noteApproach(inst, hero) {
+  if (!hero || Math.hypot(hero.x - inst.x, hero.y - inst.y) > WATCH_REACH) {
+    inst.away = true
+    return
+  }
+  inst.away && (inst.cameFrom = hero.x < inst.x ? -1 : 1)
+  inst.away = false
+}
+//
+// How long prey has been within its reach: COIL_AFTER s on end (enraged,
+// RAGE_AFTER s) and it lunges — not while it coils or is spent, nor before
+// it is awake and armed.
+//
+function watchPrey(inst, dt) {
+  const coil = inst.coil
+  if (coil.stage !== STAGE.NONE) return
+  const prey = inst.restFor > 0 ? null : preyInReach(inst)
+  inst.nearFor = prey && prey === coil.prey ? inst.nearFor + dt : 0
+  coil.prey = prey
+  prey && inst.awake >= 1 && inst.arm >= 1 && inst.nearFor >= (inst.rage > 0 ? RAGE_AFTER : COIL_AFTER) && startLunge(inst)
+}
+//
+// Prey within its reach (its shape written to the coil's), not under it.
+//
+function preyInReach(inst) {
+  const prey = inst.findPrey(inst.x, inst.y, inst.coilR * reachOf(inst))
+  return prey && inst.shapeOf(prey, inst.coil.shape) && inst.coil.shape.y <= inst.y + inst.coilBelow ? prey : null
 }
 //
 // How much farther it reaches now (1 … RAGE_REACH, by its fury).
@@ -285,99 +467,236 @@ function reachOf(inst) {
   return 1 + (RAGE_REACH - 1) * inst.fury
 }
 //
-// The stab begins: toward the victim's side, the bow picked that brings
-// the eye down nearest him.
+// The lunge begins: at the spot its coil would begin round the prey as
+// it lies now.
 //
-function startStab(inst, victim) {
-  const stab = inst.stab
-  const side = victim.x < inst.x ? -1 : 1
-  let best = Infinity
-  stab.bow = STAB_BOW_MIN * side
-  for (let n = 0; n < STAB_TRIES; n++) {
-    const bow = STAB_BOW_MIN + (STAB_BOW_MAX - STAB_BOW_MIN) * n / (STAB_TRIES - 1)
-    const tip = tipAt(inst, bow, inst.tip)
-    const d = Math.hypot(tip.x - (victim.x - inst.x) * side, tip.y - (victim.y - inst.y))
-    if (tip.y > -inst.eye.r || d >= best) continue
-    best = d
-    stab.bow = bow * side
-  }
-  stab.on = true
-  stab.t = 0
-  stab.side = side
-  stab.from = inst.bow
-  stab.hit = false
+function startLunge(inst) {
+  const coil = inst.coil
+  coil.stage = STAGE.LUNGE
+  coil.t = 0
   inst.nearFor = 0
+  loopAt(inst, 0, coil.aim)
 }
 //
-// Where the stalk's tip ends, bowed `bow` rad to the right: to the right
-// of its foot (x) and below it (y), written to `out`.
+// The coil runs on: its stage's time, and on to the next stage when it
+// is up; its stalk laid as the stage has it.
 //
-function tipAt(inst, bow, out) {
-  out.x = 0
-  out.y = 0
-  for (let i = 1; i <= SEGMENTS; i++) {
-    const a = -Math.PI / 2 + bow * i / SEGMENTS
-    out.x += Math.cos(a) * inst.segLen
-    out.y += Math.sin(a) * inst.segLen
+function runCoil(inst, dt) {
+  const coil = inst.coil
+  if (coil.stage === STAGE.NONE) return copyPoints(inst.pts, inst.reach)
+  coil.t += dt
+  const held = coil.stage === STAGE.WRAP || coil.stage === STAGE.HOLD || coil.stage === STAGE.UNWIND
+  held && !inst.shapeOf(coil.prey, coil.shape) && coil.stage !== STAGE.UNWIND && letGo(inst)
+  if (coil.stage === STAGE.LUNGE) return lunge(inst, dt)
+  if (coil.stage === STAGE.RETRACT) return retract(inst)
+  if (coil.stage === STAGE.WRAP) return wrap(inst)
+  if (coil.stage === STAGE.HOLD) return hold(inst)
+  unwind(inst)
+}
+//
+// Lunging: its stalk eased from where it stood onto the spot it aims at,
+// that spot following the prey; there, the prey caught if it still lies
+// by it, else missed.
+//
+function lunge(inst, dt) {
+  const coil = inst.coil
+  const seen = inst.shapeOf(coil.prey, coil.shape)
+  seen && followPrey(inst, dt)
+  const u = ease(coil.t / LUNGE)
+  layReach(inst, coil.aim)
+  for (let i = 0; i <= SEGMENTS; i++) mixPoint(inst.reach[i], inst.pts[i], inst.reach[i], u)
+  inst.loopCount = 0
+  setEye(inst, inst.reach[SEGMENTS])
+  if (coil.t < LUNGE) return
+  const shape = coil.shape
+  const near = Math.hypot(shape.x - inst.x, shape.y - inst.y) <= inst.coilR * reachOf(inst) * LUNGE_OUT && shape.y <= inst.y + inst.coilBelow
+  const there = seen && near && Math.hypot(coil.at.x - coil.aim.x, coil.at.y - coil.aim.y) <= inst.lungeHit
+  there ? catchPrey(inst) : startRetract(inst)
+}
+//
+// The spot it lunges at moved on toward where the prey's coil would begin
+// now (written to coil.at), LUNGE_TRACK px/s at the most.
+//
+function followPrey(inst, dt) {
+  const coil = inst.coil
+  loopAt(inst, 0, coil.at)
+  const dx = coil.at.x - coil.aim.x
+  const dy = coil.at.y - coil.aim.y
+  const d = Math.hypot(dx, dy)
+  const step = Math.min(1, LUNGE_TRACK * dt / (d || 1))
+  coil.aim.x += dx * step
+  coil.aim.y += dy * step
+}
+function catchPrey(inst) {
+  const coil = inst.coil
+  coil.stage = STAGE.WRAP
+  coil.t = 0
+  coil.holdFor = coil.shape.kills ? SQUEEZE : HOLD + Math.random() * HOLD_RANGE
+  inst.onCatch(coil.prey)
+}
+function wrap(inst) {
+  const coil = inst.coil
+  layCoil(inst, ease(coil.t / WRAP))
+  if (coil.t < WRAP) return
+  coil.stage = STAGE.HOLD
+  coil.t = 0
+}
+function hold(inst) {
+  const coil = inst.coil
+  layCoil(inst, 1)
+  coil.t >= coil.holdFor && letGo(inst)
+}
+//
+// It lets go of its prey and unwinds.
+//
+function letGo(inst) {
+  const coil = inst.coil
+  inst.onLetGo(coil.prey)
+  coil.stage = STAGE.UNWIND
+  coil.t = 0
+}
+function unwind(inst) {
+  const coil = inst.coil
+  layCoil(inst, 1 - ease(coil.t / UNWIND))
+  coil.t >= UNWIND && startRetract(inst)
+}
+//
+// Back up to stand: from where its stalk lies now; spent from now on.
+//
+function startRetract(inst) {
+  const coil = inst.coil
+  copyPoints(inst.reach, inst.from)
+  coil.stage = STAGE.RETRACT
+  coil.t = 0
+  coil.prey = null
+  inst.loopCount = 0
+  inst.restFor = COOL
+}
+function retract(inst) {
+  const coil = inst.coil
+  const u = ease(coil.t / RETRACT)
+  for (let i = 0; i <= SEGMENTS; i++) mixPoint(inst.reach[i], inst.from[i], inst.pts[i], u)
+  setEye(inst, inst.reach[SEGMENTS])
+  coil.t >= RETRACT && (coil.stage = STAGE.NONE)
+}
+//
+// Its stalk coiled `share` of the way round its prey: from its foot to
+// where the coil begins, its loops on round the prey from there, its eye
+// on their end, off the prey.
+//
+function layCoil(inst, share) {
+  const coil = inst.coil
+  layReach(inst, loopAt(inst, 0, coil.at))
+  const end = TURN * COILS * share
+  const steps = Math.ceil(end / TURN * TURN_PTS)
+  for (let j = 1; j <= steps; j++) {
+    const a = end * j / steps
+    loopAt(inst, a, inst.loops[j - 1])
+    inst.front[j - 1] = Math.sin(a) > 0 ? 1 : 0
   }
+  const last = steps > 0 ? inst.loops[steps - 1] : inst.reach[SEGMENTS]
+  const out = inst.loops[steps]
+  out.x = last.x + coil.nx * inst.eye.r * EYE_OVER
+  out.y = last.y + coil.ny * inst.eye.r * EYE_OVER
+  inst.front[steps] = 1
+  inst.loopCount = steps + 1
+  setEye(inst, out)
+}
+//
+// A point of its coil `a` rad round its prey (written to `out`): along
+// the prey's body from the end nearer its foot, round it as tight as the
+// body is there (pinched in at its middle as it is squeezed) — its loops
+// leaning on along it on their near halves.
+//
+function loopAt(inst, a, out) {
+  const coil = inst.coil
+  const shape = coil.shape
+  const away = (shape.x - inst.x) * shape.ax + (shape.y - inst.y) * shape.ay < 0 ? -1 : 1
+  const ax = shape.ax * away
+  const ay = shape.ay * away
+  const up = sideOf(inst, ax, ay)
+  coil.nx = -ay * up
+  coil.ny = ax * up
+  const mid = -shape.half + 2 * shape.half * a / (TURN * COILS)
+  const r = shape.r * (1 - shape.pinch * Math.exp(-((mid / shape.spread) ** 2)))
+  const along = mid + r * COIL_ROUND * Math.sin(a)
+  out.x = shape.x + ax * along + coil.nx * r * Math.cos(a)
+  out.y = shape.y + ay * along + coil.ny * r * Math.cos(a)
   return out
 }
 //
-// The stab runs on: back, down on the victim (who is hit if still near),
-// held, up again — its thorns long while it is down.
+// Which side of the prey's body (across its way along it, ax ay) its coil
+// begins on — 1: (-ay, ax), -1: the other: the upper side, and of two
+// alike (a body standing up) the one toward its foot (COIL_TOWARD).
 //
-function runStab(inst, dt) {
-  const stab = inst.stab
-  stab.t += dt
-  const back = -stab.side * STAB_BACK
-  const down = stab.t - STAB_WIND
-  const up = down - STAB_HIT - STAB_HOLD
-  if (down < 0) inst.bow = stab.from + (back - stab.from) * ease(stab.t / STAB_WIND)
-  else if (up < 0) inst.bow = back + (stab.bow - back) * Math.min(1, down / STAB_HIT) ** 2
-  else inst.bow = stab.bow * (1 - ease(up / STAB_RECOVER))
-  const long = down < 0 ? 0 : up < 0 ? Math.min(1, down / STAB_HIT) : 1 - Math.min(1, up / STAB_RECOVER)
-  inst.thorns.len = inst.thornLen * (1 + (STAB_THORNS - 1) * long)
-  inst.thorns.tipLen = inst.thornTip * (1 + (STAB_THORNS - 1) * long)
-  down >= STAB_HIT && !stab.hit && hitVictim(inst)
-  if (up < STAB_RECOVER) return
-  stab.on = false
-  inst.restFor = inst.rage > 0 ? RAGE_REST : STAB_REST
+function sideOf(inst, ax, ay) {
+  const tx = inst.x - inst.coil.shape.x
+  const ty = inst.y - inst.coil.shape.y
+  const len = Math.hypot(tx, ty) || 1
+  return -ax + COIL_TOWARD * (ax * ty - ay * tx) / len >= 0 ? 1 : -1
 }
-function hitVictim(inst) {
-  const victim = inst.getVictim?.()
-  inst.stab.hit = true
-  if (!victim || (victim.x - inst.x) * inst.stab.side < 0) return
-  const nearFoot = Math.hypot(victim.x - inst.x, victim.y - inst.y) <= inst.stabHitR * reachOf(inst)
-  const nearEye = Math.hypot(victim.x - inst.eye.x, victim.y - inst.eye.y) <= inst.stabEyeR * reachOf(inst)
-  nearFoot && nearEye && inst.onStab?.()
+//
+// Its stalk from its foot to `to`: rising off the ground, then coming down
+// onto it.
+//
+function layReach(inst, to) {
+  const long = SEGMENTS * inst.segLen
+  const x1 = inst.x
+  const y1 = inst.y - long * RISE
+  const x2 = to.x
+  const y2 = to.y - long * DROP
+  for (let i = 0; i <= SEGMENTS; i++) {
+    const u = i / SEGMENTS
+    const v = 1 - u
+    inst.reach[i].x = v * v * v * inst.x + 3 * v * v * u * x1 + 3 * v * u * u * x2 + u * u * u * to.x
+    inst.reach[i].y = v * v * v * inst.y + 3 * v * v * u * y1 + 3 * v * u * u * y2 + u * u * u * to.y
+  }
+}
+function setEye(inst, at) {
+  inst.eye.x = at.x
+  inst.eye.y = at.y
+}
+function mixPoint(out, a, b, u) {
+  const x = a.x + (b.x - a.x) * u
+  const y = a.y + (b.y - a.y) * u
+  out.x = x
+  out.y = y
+}
+function copyPoints(from, to) {
+  for (let i = 0; i < from.length; i++) {
+    to[i].x = from[i].x
+    to[i].y = from[i].y
+  }
 }
 function ease(t) {
   const u = Math.max(0, Math.min(1, t))
   return u * u * (3 - 2 * u)
 }
 //
-// It bows toward the hero by how near he is (see LEAN; enraged, from
-// farther off), eased.
+// It bows toward what it watches by how near that is (see LEAN; enraged,
+// from farther off; spent or asleep, hardly), eased.
 //
-function leanToward(inst, hero, dist, dt) {
+function leanToward(inst, seen, dist, dt) {
   const reach = reachOf(inst)
-  const want = hero ? Math.sign(hero.x - inst.x) * LEAN * closeness(LEAN_FAR * reach, LEAN_NEAR * reach, dist) : 0
+  const want = seen ? Math.sign(seen.x - inst.x) * LEAN * closeness(LEAN_FAR * reach, LEAN_NEAR * reach, dist) * (1 - inst.spent) * inst.awake : 0
   inst.bow += (want - inst.bow) * Math.min(1, dt * LEAN_EASE)
 }
 //
 // Joint by joint from the foot: each turns by its share of the bow — its
-// own at rest (less the more it bows at the hero), and the bow at him —
-// and sways a little behind the one below (shuddering as it flinches).
+// own at rest (less the more it bows at the hero; spent or asleep,
+// drooping on over that way), and the bow at him — and sways a little behind the one below
+// (shuddering as it flinches).
 //
 function poseStalk(inst) {
   const pts = inst.pts
   const relax = Math.max(0, 1 - Math.abs(inst.bow) / LEAN)
+  const droop = Math.sign(REST_LEAN) * SPENT_DROOP * Math.max(inst.spent, 1 - inst.awake)
   pts[0].x = inst.x
   pts[0].y = inst.y
   for (let i = 1; i <= SEGMENTS; i++) {
     const u = i / SEGMENTS
     const sway = (Math.sin(inst.time * SWAY_SPEED - i * SWAY_LAG) * SWAY + Math.sin(inst.joltT * JOLT_HZ - i * SWAY_LAG) * JOLT * inst.jolt) * u
-    const a = -Math.PI / 2 + (REST_LEAN + REST_BEND * u) * relax + sway + inst.bow * u
+    const a = -Math.PI / 2 + (REST_LEAN + REST_BEND * u) * relax + sway + inst.bow * u + droop * u
     pts[i].x = pts[i - 1].x + Math.cos(a) * inst.segLen
     pts[i].y = pts[i - 1].y + Math.sin(a) * inst.segLen
   }
@@ -389,17 +708,20 @@ function poseBlade(inst, blade) {
   fillArc(blade.pts, inst.x + blade.dx, inst.y, blade.angle + sway, BLADE_BEND * Math.sign(Math.cos(blade.angle)), 1, blade.len / BLADE_SEGMENTS)
 }
 //
-// The pupil glides onto the hero (in reach) or to a spot it looks at.
+// The pupil glides onto what it lunges at or holds, else onto what it
+// watches (`seen`), else to a spot it looks at.
 //
-function aimEye(inst, hero, dist, dt) {
+function aimEye(inst, seen, dt) {
   const eye = inst.eye
   const reach = eye.r * LOOK_FRAC
+  const stage = inst.coil.stage
+  const at = stage !== STAGE.NONE && stage !== STAGE.RETRACT ? inst.coil.shape : seen ? inst.sight : null
   let tx = inst.wanderX
   let ty = inst.wanderY
-  if (hero && dist < WATCH_REACH) {
-    const d = Math.hypot(hero.x - eye.x, hero.y - eye.y) || 1
-    tx = (hero.x - eye.x) / d * reach
-    ty = (hero.y - eye.y) / d * reach
+  if (at) {
+    const d = Math.hypot(at.x - eye.x, at.y - eye.y) || 1
+    tx = (at.x - eye.x) / d * reach
+    ty = (at.y - eye.y) / d * reach
   } else {
     tickWander(inst, reach)
   }
@@ -424,23 +746,80 @@ function tickBlink(inst, dt) {
     inst.blinkWait -= dt
     inst.blinkWait <= 0 && (inst.blinkT = 0)
   }
-  inst.eye.close = inst.blinkT >= 0 ? Math.sin(Math.PI * inst.blinkT) : 0
+  inst.eye.close = Math.max(inst.blinkT >= 0 ? Math.sin(Math.PI * inst.blinkT) : 0, SPENT_LID * inst.spent, 1 - inst.awake)
 }
 //
-// Blades, the stalk, its thorns, the impulse climbing it, then the eye —
+// Blades, the stalk, its thorns, its loops' far halves, the impulse
+// climbing it, then the eye (coiled round prey, the eye goes over it) —
 // one batch.
 //
 function onDraw(inst) {
-  if (inst.hidden) return
-  const view = inst.getView()
-  if (inst.x + CULL_PAD < view.left || inst.x - CULL_PAD > view.right || inst.y < view.top || inst.y - SEGMENTS * inst.segLen - CULL_PAD > view.bottom) return
+  if (inst.hidden || isOutOfView(inst)) return
   const { batch, colors } = inst
-  addStalk(batch, inst.pts, inst.wBase, inst.wTip, colors, CONTOUR_PAD, LIGHT_FRAC)
-  addThorns(batch, inst.pts, inst.wBase, inst.wTip, inst.thorns, colors)
+  inst.roots.forEach(root => addStalk(batch, root.pts, root.w, root.w * ROOT_TIP, colors, CONTOUR_PAD, LIGHT_FRAC))
+  addStalk(batch, inst.reach, inst.wBase, inst.tipW, colors, CONTOUR_PAD, LIGHT_FRAC)
+  addArms(inst, inst.reach)
   inst.blades.forEach(blade => addBlade(batch, blade.pts, blade.w, colors))
+  addLoops(inst, false)
   inst.surge >= 0 && addSurge(inst)
-  addVeinedEye(batch, inst.eye, colors, EYE_CONTOUR)
+  inst.loopCount > 0 || addVeinedEye(batch, inst.eye, colors, EYE_CONTOUR)
   PolyBatch.flush(batch, inst.k)
+}
+//
+// Coiled round prey: its loops' near halves and its eye, over the prey.
+//
+function onDrawOver(inst) {
+  if (inst.hidden || inst.loopCount === 0 || isOutOfView(inst)) return
+  addLoops(inst, true)
+  addVeinedEye(inst.batch, inst.eye, inst.colors, EYE_CONTOUR)
+  PolyBatch.flush(inst.batch, inst.k)
+}
+//
+// Along a stretch of its stalk: its leaves as far out as it is calm, its
+// thorns as far out as it is armed.
+//
+function addArms(inst, pts) {
+  inst.arm < 1 && addLeaflets(inst.batch, pts, inst.wBase, inst.tipW, inst.leaflets, inst.colors, 1 - inst.arm)
+  inst.arm > 0 && addThorns(inst.batch, pts, inst.wBase, inst.tipW, inst.thorns, inst.colors)
+}
+//
+// Whether all of it lies out of sight (reaching out, as far as it may
+// reach).
+//
+function isOutOfView(inst) {
+  const view = inst.getView()
+  const pad = CULL_PAD + (inst.coil.stage === STAGE.NONE ? 0 : inst.coilR * RAGE_REACH)
+  return inst.x + pad < view.left || inst.x - pad > view.right || inst.y - SEGMENTS * inst.segLen - pad > view.bottom || inst.y + pad < view.top
+}
+//
+// Its loops round its prey — the near halves (`front`) or the far ones —
+// each run of them on from the point before it, as wide all along as its
+// stalk's tip.
+//
+function addLoops(inst, front) {
+  const run = inst.run
+  const side = front ? 1 : 0
+  let prev = inst.reach[SEGMENTS]
+  let i = 0
+  while (i < inst.loopCount) {
+    const at = inst.front[i]
+    run.length = 0
+    run.push(prev)
+    while (i < inst.loopCount && inst.front[i] === at) run.push(inst.loops[i++])
+    prev = run[run.length - 1]
+    if (at !== side) continue
+    addStalk(inst.batch, run, inst.tipW, inst.tipW, inst.colors, CONTOUR_PAD, LIGHT_FRAC)
+    addThorns(inst.batch, run, inst.tipW, inst.tipW, inst.thorns, inst.colors)
+  }
+}
+//
+// One of the roots at its foot (see FOOT_ROOTS): its points and its width
+// at its base.
+//
+function footRoot(def, x, y, scale) {
+  const pts = makePoints(ROOT_SEGS)
+  fillArc(pts, x + def.dx * scale, y, def.angle, def.bend, 1, def.len * scale / ROOT_SEGS)
+  return { pts, w: def.w * W_BASE * scale }
 }
 //
 // The impulse on its way up the stalk: a glow with a hot core at its
@@ -449,8 +828,8 @@ function onDraw(inst) {
 function addSurge(inst) {
   const at = inst.surge * SEGMENTS
   const i = Math.min(SEGMENTS - 1, Math.floor(at))
-  const a = inst.pts[i]
-  const b = inst.pts[i + 1]
+  const a = inst.reach[i]
+  const b = inst.reach[i + 1]
   const x = a.x + (b.x - a.x) * (at - i)
   const y = a.y + (b.y - a.y) * (at - i)
   const r = inst.eyeR * SURGE_R

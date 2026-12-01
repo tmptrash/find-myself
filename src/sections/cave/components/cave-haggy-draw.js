@@ -139,7 +139,13 @@ const ROOT_CAP = Array.from({ length: ROOT_CAP_STEPS }, (_, n) => Math.cos(n / R
 // points it down, out under the head's rim: no lip of it shows there).
 // Its drawn root is pulled in so that the rounded end lies on the head
 // (see rootIn: as far out as it has the room, found in ROOT_STEPS
-// halvings).
+// halvings) — its roots stay where they are on the head, the front ones
+// before it, the hind ones behind it. Within ROOT_FADE px of its root a
+// corner of the strip sticking out past the outline farther than the
+// limb's middle there (the side of its end lying along the outline, as a
+// limb running round the head's rim has it) fades out over CAP_SOFT px of
+// that — so no corner of its end ever shows past the head, however the
+// limb runs and the head is turned.
 // Each view's outline is read off
 // its picture once (RIM_ANGLES ways round its middle: how far out its
 // picture is solid, RIM_SOLID of full alpha or more).
@@ -403,7 +409,7 @@ export function widthAt(arm, u) {
  * ny[0]) in toward the head's middle until it lies ROOT_ROOM of its root's
  * half width (at rest) off the head's outline as drawn this frame every
  * way round — so its rounded end lies on the head whichever way the limb
- * runs (but for the faint tip of it) (the roots are placed for the head side on: turned, its picture is
+ * runs (the roots are placed for the head side on: turned, its picture is
  * narrower and a hind root lies out past it). How far in depends on the
  * head's pose alone, never on the limb: the root stays put on the head
  * however the limb moves.
@@ -868,6 +874,7 @@ function pushPair(inst, x, y, nx, ny, u) {
   arm.colorPool[i] ??= inst.k.rgb(0, 0, 0)
   arm.colorPool[i + 1] ??= inst.k.rgb(0, 0, 0)
   arm.colors.push(litColor(arm.colorPool[i], inst.color, inst.strip.lit), litColor(arm.colorPool[i + 1], inst.color, inst.strip.lit))
+  inst.strip.mid = inst.strip.fade < 1 && inst.strip.rim ? pastOf(inst.strip, x, y) : 0
   arm.opacities.push(opacityAt(inst.strip, x + nx, y + ny), opacityAt(inst.strip, x - nx, y - ny))
   const share = Math.max(TILE_INSET, Math.min(1 - TILE_INSET, u))
   const ux = q.x + (band.x + (1 - share) * band.w) * q.w
@@ -877,16 +884,25 @@ function pushPair(inst, x, y, nx, ny, u) {
 // How opaque a corner of a limb's strip is drawn: the strip's own fade
 // there (strip.fade, see ROOT_FADE) — on the head, and on its rounded
 // root end (strip.cap) wherever it lies; off the head the rest comes in
-// whole over OUT_SOFT px past the outline.
+// whole over OUT_SOFT px past the outline — but a corner out past the
+// outline farther than the limb's middle there (strip.mid) fades out over
+// CAP_SOFT px of that, as much as the strip is still faded there.
 //
 function opacityAt(strip, x, y) {
   if (strip.fade >= 1 || !strip.rim) return 1
-  const lx = (x - strip.hx) * strip.c + (y - strip.hy) * strip.s
-  const ly = (y - strip.hy) * strip.c - (x - strip.hx) * strip.s
-  const past = vecLen(lx, ly) - rimAt(strip, lx, ly)
+  const past = pastOf(strip, x, y)
   if (strip.cap) return strip.fade * (1 - smoothStep(past / CAP_SOFT))
   const out = smoothStep(past / OUT_SOFT)
-  return strip.fade + (1 - strip.fade) * out
+  const corner = smoothStep((past - Math.max(0, strip.mid)) / CAP_SOFT)
+  return (strip.fade + (1 - strip.fade) * out) * (1 - (1 - strip.fade) * corner)
+}
+//
+// How far a point lies out past the head's outline (below 0: on it).
+//
+function pastOf(strip, x, y) {
+  const lx = (x - strip.hx) * strip.c + (y - strip.hy) * strip.s
+  const ly = (y - strip.hy) * strip.c - (x - strip.hx) * strip.s
+  return vecLen(lx, ly) - rimAt(strip, lx, ly)
 }
 //
 // The head as drawn this frame, for its limbs' roots (written to

@@ -587,7 +587,7 @@ export function create(cfg) {
     aim: { x: 0, y: 0, ax: 0, ay: 1 },
     pose: { x: 0, y: 0, tilt: 0, face: -1, want: -1, jaw: 0, wide: 1, tall: 1 },
     visible: false,
-    strip: { arm: null, q: null, band: null, lit: 1, fade: 1, from: 0, cap: false, hx: 0, hy: 0, c: 1, s: 0, rim: null, flip: false },
+    strip: { arm: null, q: null, band: null, lit: 1, fade: 1, from: 0, cap: false, mid: 0, hx: 0, hy: 0, c: 1, s: 0, rim: null, flip: false },
     v: k.vec2(0, 0),
     color: getRGB(k, C.tint),
     hunt: 0,

@@ -23,18 +23,21 @@ import { CAVE_CFG } from '../cfg.js'
 // its head's own trail — every point where the head was that far back
 // (the head's way is kept every TRAIL_STEP px of it, at most TRAIL_MOST
 // places: along a floor or down a burrow, and how far from the eye). It
-// never walks backward. On a floor (all of it there — with part of it
-// still down a burrow's mouth it walks on till all of it is out) it turns
-// round where it stands, as it does in a chamber: its body drawn in along
-// the floor toward its middle as it swings round toward the eye and out
-// again the other way, its head ahead of it — never folded over itself.
-// On a wall its head swings round toward the eye along half an ellipse
-// (TURN: `a` px on the way it went, coming round 2 × `b` px nearer) —
-// quickly, TURN_PACE times its pace (TURN_LEAST px/s at least) — and its
-// body follows round that arc point by point along the head's own trail,
-// at TURN_RUSH px/s at least and with no pause till all of it has come
-// round, so the bend runs down it from its neck to its tail's tip. What
-// still runs the old
+// never walks backward. It turns round as a real one does, its body
+// going round after its head like a wave down it: on a floor (all of it
+// there — with part of it still down a burrow's mouth it walks on till
+// all of it is out) and on a wall alike its head swings round toward the
+// eye along half an ellipse (TURN: `a` px on the way it went, less by a
+// floor's end, coming round 2 × `b` px nearer) — TURN_PACE times its pace
+// (TURN_LEAST px/s at least) — its head turning ahead of it (see
+// HEAD_LEAD), and its body follows round that arc point by point along the
+// head's own trail, at TURN_RUSH px/s at least and with no pause till all
+// of it has come round, so the bend runs down it from its neck to its
+// tail's tip — but not on its way into a burrow (passing its mouth, it
+// turns back to go in along its way): its body would still lie folded
+// over itself as it went in. Then it swings round where it stands as it
+// does in a chamber — its body drawn in along the floor toward its middle
+// and out again the other way, never folded. What still runs the old
 // way lies farther from the eye: drawn that much higher, thinner by
 // FAR_THIN of itself per px farther (FAR_LEAST at the least) and darker
 // by FAR_DARK (FAR_DARKEST at the most), a pair of legs under a part of it
@@ -129,8 +132,8 @@ const HEAD_UP = 7
 const TAIL_DOWN = 5
 const TRAIL_STEP = 2
 const TRAIL_MOST = 140
-const TURN = { a: 26, b: 10 }
-const TURN_PACE = 1.6
+const TURN = { a: 18, b: 14 }
+const TURN_PACE = 1.2
 const TURN_RUSH = 260
 const TURN_GAP = 50
 const FAR_THIN = 0.006
@@ -144,11 +147,11 @@ const HEAD_LEAD = 0.5
 const HEAD_THIN = 0.6
 const HEAD_LEN = 26
 //
-// Round the turn's arc its head points at the eye: drawn level all the
-// same (tipped up or down no more than 1 / HEAD_LEVEL of the way it heads
-// across), the way it headed till the arc's middle and the new way after,
-// and foreshortened as a head pointing that way round would be — by the
-// cosine of how far round it is, ARC_NEAR of its length at the least.
+// Round a turn — along its arc or through a swing — its head comes round
+// ahead of its body (HEAD_LEAD), drawn level all the same (tipped up or
+// down no more than 1 / HEAD_LEVEL of the way it heads across) and
+// foreshortened as a head turned that far round would be: by the cosine
+// of it, HEAD_THIN of its length at the least.
 // While it turns its back is smoothed TURN_SMOOTH times both ways, so the
 // fold its body makes through the turn stays round. Its back's side never
 // swaps for a short stretch (a step, a turn): a stretch of fewer than
@@ -156,7 +159,6 @@ const HEAD_LEN = 26
 // flipped on its own, drawn as a seam across the body) takes theirs.
 //
 const HEAD_LEVEL = 1.4
-const ARC_NEAR = 0.3
 const TURN_SMOOTH = 3
 const NECK_BACK = 4
 const NECK_MOST = 0.12
@@ -514,6 +516,18 @@ const WOUND_SKEW = 0.7
 const WOUND_CORE = 0.62
 const WOUND_BACK = 2
 const WOUND_SEED = 1000
+//
+// Held in a stalk-eye's coil (coil): its head and tail thrashing (see
+// squirm) — SQUIRM px at their ends, its middle SQUIRM_HELD of its
+// points either side held still, SQUIRM_HZ times a second, SQUIRM_WAVE
+// rad a point on down it; the coil lies along its body as its points
+// AXIS_SPAN either side of its middle lie.
+//
+const SQUIRM = 7
+const SQUIRM_HELD = 0.2
+const SQUIRM_HZ = 2.6
+const SQUIRM_WAVE = 0.25
+const AXIS_SPAN = 6
 const DOWN = Math.PI / 2
 const HALF = 0.5
 const MIDDLE = Math.round((SPINE - 1) * HALF)
@@ -534,6 +548,7 @@ export function create(cfg) {
   const dir = Math.random() < HALF ? -1 : 1
   const inst = {
     live: true,
+    coiled: false,
     blind: cfg.blind,
     prefix,
     holes: cfg.holes,
@@ -667,7 +682,7 @@ export function think(inst, dt, told, eco) {
   inst.fear = told.danger ? FEAR : told.contact ? 0 : Math.max(0, inst.fear - dt)
   inst.fearX = told.danger ? told.dangerX : inst.fearX
   inst.aim.on = false
-  if (inst.fall.on) return
+  if (inst.fall.on || inst.coiled) return
   if (inst.state === STATE.HIDING && inst.den >= 0) return hungryInDen(inst, eco)
   if (inst.run >= 0) return onWall(inst, dt, eco)
   if (inst.passing && inst.into >= 0 && !isTaken(inst, inst.into)) return
@@ -702,19 +717,21 @@ export function onUpdate(inst, dt, eco, seen) {
   inst.phase += dt * TAU
   inst.seen = seen
   if (inst.fall.on) fallOn(inst, dt, eco)
+  else if (inst.coiled) inst.speed = 0
   else inst.den >= 0 ? burrow(inst, dt, eco, floor) : run(inst, dt, eco, floor)
   chew(inst, dt)
   openJaw(inst, dt)
   moveBits(inst, dt, floor)
   blink(inst, dt)
   if (inst.fall.on) return layFalling(inst)
-  inst.stillFor = inst.speed > 0 ? 0 : inst.stillFor + dt
+  inst.stillFor = inst.speed > 0 || inst.coiled ? 0 : inst.stillFor + dt
   const up = inst.stillFor < LIE_AFTER
   inst.rise += ((up ? 1 : 0) - inst.rise) * Math.min(1, (up ? RISE_RATE : LIE_RATE) * dt)
   inst.crouch += ((inst.state === STATE.FLEE && inst.speed > 0 ? 1 : 0) - inst.crouch) * Math.min(1, CROUCH_RATE * dt)
   inst.stripe += ((isHungry(inst) ? 1 : 0) - inst.stripe) * Math.min(1, STRIPE_RATE * dt)
   record(inst)
   lay(inst, eco.floors[inst.floor], seen, dt)
+  inst.coiled && squirm(inst)
   aimHead(inst, dt)
   seen ? carry(inst, dt) : dropLegs(inst)
 }
@@ -944,6 +961,62 @@ export function drop(inst, eco, xs, ys, fromX) {
 }
 
 /**
+ * Whether a stalk-eye may coil round it now: alive and out on its floor,
+ * walking (not turning round, climbing, falling) — and not held already.
+ * @param {Object} inst - Newt
+ * @returns {boolean}
+ */
+export function isCoilable(inst) {
+  return inst.live && !inst.coiled && inst.den < 0 && inst.run < 0 && !inst.fall.on && !inst.turn.on
+}
+
+/**
+ * A stalk-eye has coiled round it: it stays where it was caught, held
+ * fast, struggling (see SQUIRM).
+ * @param {Object} inst - Newt
+ */
+export function coil(inst) {
+  inst.coiled = true
+  inst.speed = 0
+  inst.bite = null
+}
+
+/**
+ * The stalk-eye has let it go: it runs from there (as from danger).
+ * @param {Object} inst - Newt
+ * @param {number} fromX - World X of the stalk-eye's foot
+ * @param {Object} eco - The burrows' world (its floors)
+ */
+export function uncoil(inst, fromX, eco) {
+  inst.coiled = false
+  inst.fear = FEAR
+  inst.fearX = fromX
+  inst.frontSet = false
+  inst.hindSet = false
+  flee(inst, fromX, eco.floors[inst.floor])
+}
+
+/**
+ * Its body round its middle as a stalk-eye's coil lies round it (written
+ * to `out`): its middle (x, y) and the way along it there (ax, ay: unit).
+ * @param {Object} inst - Newt
+ * @param {Object} out - Written
+ * @returns {Object} out
+ */
+export function axisOf(inst, out) {
+  const a = MIDDLE - AXIS_SPAN
+  const b = MIDDLE + AXIS_SPAN
+  const dx = inst.xs[b] - inst.xs[a]
+  const dy = inst.ys[b] - inst.ys[a]
+  const len = Math.hypot(dx, dy) || 1
+  out.x = inst.xs[MIDDLE]
+  out.y = inst.ys[MIDDLE]
+  out.ax = dx / len
+  out.ay = dy / len
+  return out
+}
+
+/**
  * The middle of its body as it lies now (written to `out`).
  * @param {Object} inst - Newt
  * @param {{x: number, y: number}} out - Written: world point
@@ -1059,6 +1132,7 @@ export function drawHeld(k, parts, spine, blind, x, y, turn, struggle, share, gr
 export function onDraw(inst, k, parts, view) {
   if (!inst.seen || inst.x < view.left - DRAW_PAD || inst.x > view.right + DRAW_PAD || inst.y < view.top - DRAW_PAD || inst.y > view.bottom + DRAW_PAD) return
   if (inst.fall.on) return drawFalling(inst, k, parts)
+  if (inst.coiled) return drawCoiled(inst, k, parts)
   const name = `${inst.prefix}Body`
   const body = parts[name]
   const open = inst.jaw > JAW_SHUT && Boolean(body.jaw)
@@ -1276,10 +1350,15 @@ function onStrip(inst, part, u, v, out) {
   return out
 }
 //
-// A blink now and then (the newt that sees only).
+// A blink now and then (the newt that sees only) — never as it turns
+// round (its eye drawn in with its head: the lid would cover it all).
 //
 function blink(inst, dt) {
   if (inst.blind) return
+  if (inst.turn.on) {
+    inst.blinkT = -1
+    return
+  }
   if (inst.blinkT >= 0) {
     inst.blinkT += dt
     inst.blinkT >= BLINK_TIME && (inst.blinkT = -1)
@@ -1514,9 +1593,10 @@ function run(inst, dt, eco, floor) {
   const going = inst.turn.on || (Math.abs(dx) > ARRIVE * HALF && (inst.dash > 0 || isTurning(inst)) && inst.state !== STATE.EAT)
   inst.speed = going ? top : 0
   if (!going) return
+  if (inst.turn.on) return turnOnFloor(inst, turnPace(base) * dt, floor)
   inst.passing && Math.abs(dx) <= ARRIVE && backToMouth(inst)
   const back = Math.sign(dx) !== inst.dir
-  if (back && canTurn(inst) && isOut(inst)) return startSwing(inst, dx)
+  if (back && canTurn(inst) && isOut(inst)) return inst.into >= 0 ? startSwing(inst, dx) : startTurn(inst, floor)
   const step = back ? top * dt : Math.min(Math.abs(dx), top * dt)
   inst.x = Math.max(floor.x1, Math.min(floor.x2, inst.x + inst.dir * step))
   inst.dist += step
@@ -1602,11 +1682,28 @@ function isOut(inst) {
   return true
 }
 //
-// A turn round on a floor: it swings round where it stands, about its
-// middle (as in a chamber: its head comes out where its tail was) — or,
-// with what it makes for nearer behind it than that (`dx` px off its
-// head), about the point half way to it, its head coming out right there
-// (never past it, to turn round again).
+// A turn round on a floor: its head will swing along half an ellipse,
+// `a` px on the way it went (less by a floor's end) and 2 × `b` px
+// nearer the eye.
+//
+function startTurn(inst, floor) {
+  const t = inst.turn
+  t.on = true
+  t.swing = false
+  t.inDen = false
+  t.phi = 0
+  t.x0 = inst.x
+  t.from = inst.dir
+  t.z0 = inst.z
+  t.a = Math.max(ARC_LEAST, Math.min(TURN.a, t.from > 0 ? floor.x2 - inst.x : inst.x - floor.x1))
+  t.b = TURN.b
+}
+//
+// A turn round on a floor on its way into a burrow: it swings round where
+// it stands, about its middle (as in a chamber: its head comes out where
+// its tail was) — or, with the mouth nearer behind it than that (`dx` px
+// off its head), about the point half way to it, its head coming out
+// right there (never past it, to turn round again).
 //
 function startSwing(inst, dx) {
   const t = inst.turn
@@ -1625,6 +1722,14 @@ function startSwing(inst, dx) {
 function swingOnFloor(inst, dt) {
   inst.speed = 0
   swingOn(inst, dt)
+}
+//
+// On along the turn's arc by `step` px: the head's place on it, and the
+// way it heads once it is past its middle; done, it heads back.
+//
+function turnOnFloor(inst, step, floor) {
+  inst.x = Math.max(floor.x1, Math.min(floor.x2, turnOn(inst, step)))
+  inst.dir = inst.turn.phi > Math.PI * HALF ? -inst.turn.from : inst.turn.from
 }
 //
 // On through a swing: past its middle its trail and its head mirrored
@@ -1698,17 +1803,30 @@ function swingWidth(inst) {
   return t.on && t.swing ? Math.max(SWING_THIN, Math.abs(Math.cos(Math.PI * smooth(t.u)))) : 1
 }
 //
-// How long its head is drawn along itself through a swing: turning ahead
-// of its body — before the swing's middle never past facing the eye,
-// after it already out the new way.
+// How long its head is drawn along itself through a turn (1: not
+// turning).
 //
 function headWidth(inst) {
+  return inst.turn.on ? Math.max(HEAD_THIN, Math.abs(Math.cos(headYaw(inst)))) : 1
+}
+//
+// How far round its head has come through a turn (rad): ahead of its
+// body — through a swing never past facing the eye before its middle, and
+// already out the new way after it.
+//
+function headYaw(inst) {
   const t = inst.turn
-  if (!t.on || !t.swing) return 1
-  const p = smooth(t.u)
+  const p = t.swing ? smooth(t.u) : t.phi / Math.PI
   const ahead = Math.PI * p + HEAD_LEAD * Math.sin(Math.PI * p)
-  const yaw = t.mirrored ? Math.max(Math.PI * HALF, ahead) : Math.min(Math.PI * HALF, ahead)
-  return Math.max(HEAD_THIN, Math.abs(Math.cos(yaw)))
+  if (!t.swing) return ahead
+  return t.mirrored ? Math.max(Math.PI * HALF, ahead) : Math.min(Math.PI * HALF, ahead)
+}
+//
+// Whether its head still points the way it headed before the turn.
+//
+function headStillBack(inst) {
+  const t = inst.turn
+  return t.swing ? !t.mirrored : headYaw(inst) < Math.PI * HALF
 }
 function smooth(u) {
   return u * u * (3 - 2 * u)
@@ -2167,6 +2285,42 @@ function land(inst, eco) {
   inst.fear > 0 || (inst.fearX = fall.cx - fall.dir * LENGTH)
   inst.fear = Math.max(inst.fear, DAZED_RUN)
   setState(inst, STATE.FLEE)
+}
+//
+// Held in a stalk-eye's coil: its legs kicking loose off its belly
+// (behind its body), its body, its gills or its lid.
+//
+function drawCoiled(inst, k, parts) {
+  const body = parts[`${inst.prefix}Body`]
+  for (let n = 0; n < HELD_LEGS.length; n++) drawKickingLeg(inst, k, parts, n)
+  EcoAtlas.drawStrip(k, body, inst.xs, inst.ys, SPINE, inst.ups, inst.deep ? inst.girth : null, 1, 1, inst.deep ? inst.shade : null)
+  inst.blind && drawGills(inst, k, parts)
+  inst.blind || drawLid(inst, k, body)
+}
+//
+// A leg kicking off its belly (the side away from its back there), as a
+// held one's does.
+//
+function drawKickingLeg(inst, k, parts, n) {
+  const at = HELD_LEGS[n]
+  const tx = (inst.xs[at + 1] - inst.xs[at - 1]) * inst.ups[at]
+  const ty = (inst.ys[at + 1] - inst.ys[at - 1]) * inst.ups[at]
+  const swing = Math.sin(inst.phase * HELD_KICK_HZ + n * HELD_STEP * SPINE) * HELD_KICK
+  EcoAtlas.drawLooseLeg(k, parts[`${inst.prefix}Thigh${n}`], parts[`${inst.prefix}Shin${n}`], inst.xs[at], inst.ys[at], Math.atan2(tx, -ty) + swing, HELD_BEND + swing, false, 1, 1, parts[`${inst.prefix}Hand${n}`])
+}
+//
+// Held in a stalk-eye's coil, its head and tail thrash: each point moved
+// up or down by SQUIRM px times the square of how far out it lies past
+// its held middle (SQUIRM_HELD of its points either side of it) toward
+// its end, in a wave running down it SQUIRM_HZ times a second
+// (SQUIRM_WAVE rad a point on).
+//
+function squirm(inst) {
+  const held = SQUIRM_HELD * (SPINE - 1)
+  for (let i = 0; i < SPINE; i++) {
+    const out = Math.max(0, Math.abs(i - MIDDLE) - held) / (MIDDLE - held)
+    inst.ys[i] += SQUIRM * out * out * Math.sin(inst.phase * SQUIRM_HZ - i * SQUIRM_WAVE)
+  }
 }
 //
 // Falling and lying: its legs (behind its body), its body (one side up
@@ -2738,9 +2892,9 @@ function sides(inst) {
 }
 //
 // Its head laid straight: its last HEAD_PTS points on the line from its
-// neck the way its head points, a step apart (round a turn's arc: level
-// and foreshortened, see HEAD_LEVEL; through a swing level all the same
-// and narrowed, ahead of its body — else, short, it stood straight up).
+// neck the way its head points, a step apart (round a turn level, see
+// HEAD_LEVEL, and narrowed, ahead of its body — else, short, it stood
+// straight up).
 //
 function rigidHead(inst) {
   const neck = SPINE - 1 - HEAD_PTS
@@ -2748,13 +2902,9 @@ function rigidHead(inst) {
   let step = LENGTH / (SPINE - 1)
   let dx = inst.xs[SPINE - 1] - inst.xs[neck]
   const dy = inst.ys[SPINE - 1] - inst.ys[neck]
-  if (t.on && t.swing) {
-    dx = (t.mirrored ? -t.from : t.from) * Math.max(Math.abs(dx), Math.abs(dy) * HEAD_LEVEL)
+  if (t.on) {
+    dx = (headStillBack(inst) ? t.from : -t.from) * Math.max(Math.abs(dx), Math.abs(dy) * HEAD_LEVEL)
     step *= headWidth(inst)
-  }
-  if (t.on && !t.swing) {
-    dx = (t.phi < Math.PI * HALF ? t.from : -t.from) * Math.max(Math.abs(dx), Math.abs(dy) * HEAD_LEVEL)
-    step *= Math.max(ARC_NEAR, Math.abs(Math.cos(t.phi)))
   }
   const len = Math.hypot(dx, dy)
   if (len < 1) return

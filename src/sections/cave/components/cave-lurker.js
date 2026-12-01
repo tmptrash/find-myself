@@ -95,13 +95,17 @@ const ALPHA_OFFSET = 3
 const SINK_CARRY = 0.6
 //
 // The ground on its head runs on NECK_WALK px down the top of its neck
-// (NECK_EDGE of the neck's half width out from its line). The neck
-// narrows a little all the way up from the rosette to the head (NECK_TOP
-// of its width there, under the collar).
+// (NECK_EDGE of the neck's half width out from its line). The neck is a
+// stem's: thick at its foot in the rosette (NECK_FOOT of its scales'
+// width) and narrowing all the way up to the head, the faster the nearer
+// its foot (by the NECK_CURVE power of how far up it is still to go), to
+// NECK_TOP of that width under the collar, by the jaws.
 //
 const NECK_WALK = 45
 const NECK_EDGE = 0.8
-const NECK_TOP = 0.78
+const NECK_FOOT = 1.55
+const NECK_TOP = 0.6
+const NECK_CURVE = 1.6
 const EYE = { piece: 'lurkerEye', ball: { x: 58, y: 60 }, r: 54, foot: { x: 61, y: 335 } }
 const NECK_PIECE = 'lurkerNeck'
 const COLLAR_H = 100
@@ -1757,12 +1761,13 @@ function pushEdge(strip, a, b, nx, ny, edgeS, sa, sb) {
   pushPair(strip, p, nx, ny, 1, half)
 }
 //
-// The neck's half width `s` px up it from the rosette: its scales' own at
-// the rosette, NECK_TOP of that at the head.
+// The neck's half width `s` px up it from the rosette: NECK_FOOT of its
+// scales' own at the rosette, NECK_TOP of that at the head (see
+// NECK_CURVE).
 //
 function neckHalf(inst, s) {
   const u = Math.max(0, Math.min(1, s / (inst.len || 1)))
-  return BAND.w * SCALE * HALF * (1 + (NECK_TOP - 1) * u)
+  return BAND.w * SCALE * HALF * (NECK_TOP + (NECK_FOOT - NECK_TOP) * (1 - u) ** NECK_CURVE)
 }
 function stripIndices(count) {
   const out = []

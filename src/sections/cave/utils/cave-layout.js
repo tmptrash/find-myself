@@ -233,7 +233,8 @@ export const PLATFORMS = [
 //
 // The stalk-eyes along the hero's way through both corridors under the
 // lake (STALK_EYE_SCALE of their art), each clear of the burrows' mouths
-// and the worms' nets; the dormant lantern mushroom left of where the
+// and the worms' nets, and one on the right bank by the drop to the
+// shafts, asleep till he wakes it (`sleeps`); the dormant lantern mushroom left of where the
 // hero lands (`on` names the platform each stands on; `y` is its base
 // line, the art's own top is cave-ground.js's).
 //
@@ -244,7 +245,8 @@ export const STALK_EYES = [
   { x: 1090, on: 'passage', scale: STALK_EYE_SCALE, seed: 4253 },
   { x: 820, on: 'deep', scale: STALK_EYE_SCALE, seed: 4254 },
   { x: 1580, on: 'deep', scale: STALK_EYE_SCALE, seed: 4255 },
-  { x: 2450, on: 'deep', scale: STALK_EYE_SCALE, seed: 4256 }
+  { x: 2450, on: 'deep', scale: STALK_EYE_SCALE, seed: 4256 },
+  { x: 2420, on: HALL_FLOOR_ID, scale: STALK_EYE_SCALE, seed: 4257, sleeps: true }
 ]
 export const LANTERN = { x: 195, y: BANK_Y, on: HALL_FLOOR_ID }
 //

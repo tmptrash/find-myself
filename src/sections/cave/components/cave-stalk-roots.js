@@ -1,4 +1,3 @@
-import * as Rootlet from '../../../utils/rootlet.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
@@ -6,58 +5,64 @@ import * as Burrow from '../utils/cave-burrow.js'
 import * as Layout from '../utils/cave-layout.js'
 import * as Surface from '../utils/cave-surface.js'
 //
-// A stalk-eye's root in the soil under it (as the forest's stalk-eyes run
-// on down under the ground): one root, the stalk itself going on down
-// into the ground — out of its very foot (TOP_IN px up under it), as thick
-// as it is there, its inks the stalk's turning to the root's own over
-// NECK px (and as solid as the stalk, fading to the root's faint trace,
-// OPACITY, over that). Where the soil under it runs down to the world's
-// bottom it goes on down (DEEP rad below level), out of the world there;
-// on a slab with a hollow under it, down into it (DOWN px, leaning
-// ROOT_LEAN) and then away sideways to the side whose soil runs on to the
-// world's edge (the slab grown into the cave's wall), out of the world
-// there — never out of the soil: every step keeps SOIL_PAD px of soil
-// over and under it, turning (STEER rad a try, STEER_TRIES tries either
-// way) where the slab's top or underside comes near. One that can go no
-// farther short of the world's edge stops EDGE_KEEP px back from where
-// it could not go on (its tip never at a slab's end). A root
-// wanders (WOBBLE rad a step) about the way it heads (HEAD rad below
-// level, eased in at TURN of the way a step), thins from the stalk's foot
-// width to TIP_W, and puts out small rootlets all along it past
-// DOWN px (ROOTLETS: see utils/rootlet.js — every `every` px a hair
-// `long` px, off at `turn` rad, `w` of the root's width at its base;
-// ranges are [from, to]). Earth-dark inks
-// (CAVE_CFG.creature root…: a CONTOUR px contour, a lit middle LIGHT of
-// its width), a faint trace in the soil, drawn just over it, behind
-// all that lives in the cave — and behind the burrows: cut out of their
-// hollows. Baked once per live k, each root on canvases
-// no wider or taller than TILE px (film grain as on every bake), drawn as
-// sprites.
+// The stalk-eyes' roots in the soil — one living thing, its roots like
+// pipes run into one pipe: a trunk (NET) running through the slab under
+// the corridor below the lake (its `passage` line), down the cave's right
+// wall into the deep ground, joined there by the line along under the
+// deepest corridor (its `main` line) — itself fed from the lake hall's
+// slab (its `hall` line: under the lake, along to the cave's left wall,
+// down it and on under the deepest corridor) — and down on out of the
+// world's bottom as one thick root; and each stalk-eye's own root out of
+// its very foot (TOP_IN px up under it, straight down out of it first) to
+// the nearest point of the trunk's line its floor feeds (ROOT_LINE), where
+// it turns into the trunk and runs on along it JOIN_RUN px the way the
+// trunk runs (as one pipe runs into another: no seam, no corner — the turn
+// rounded off: its JOIN_ROUND points either side of it eased JOIN_PASSES
+// times toward their neighbours). No root
+// ends anywhere, nor puts out a rootlet to nowhere.
+// An eye's root is the stalk itself going on down into the ground: as
+// thick as the stalk's foot, its inks the stalk's turning to the root's
+// own over NECK px (as solid as the stalk, fading to the root's faint
+// trace, OPACITY, over that), narrowing to the trunk's own width where it
+// meets the trunk. Every line is grown through the soil from point to point
+// (TOWARD of the way to the next a step, wandering WOBBLE rad, STEP px a
+// step; done within NEAR px of it, MOST_STEPS steps at the most) — never
+// out of it: every step keeps SOIL_PAD px of soil over and under it,
+// turning (STEER rad a try, STEER_TRIES tries either way) where the soil's
+// edge comes near; an eye's root never back up over its foot's depth.
+// Earth-dark inks (CAVE_CFG.creature
+// root…: a CONTOUR px contour, a lit middle LIGHT of its width), a faint
+// trace in the soil, drawn just over it, behind all that lives in the
+// cave — and behind the burrows: cut out of their hollows. All of it is
+// baked as one (every line's contour first, then every line's body, then
+// every lit middle, then the trace's fade over all of it at once), so
+// where roots meet their bodies run into one another inside one unbroken
+// outline. Baked once per live k, on canvases no wider or taller than TILE
+// px (film grain as on every bake), drawn as sprites.
 //
-const ROOT_LEAN = 0.5
+const NET = {
+  hall: { pts: [[2440, 1050], [2300, 1200], [2000, 1240], [1500, 1250], [1000, 1250], [600, 1220], [300, 1200], [120, 1230], [30, 1450], [30, 1700], [30, 2000], [30, 2200], [100, 2320], [400, 2330], [700, 2330]], w: [3.5, 5.5] },
+  passage: { pts: [[980, 1835], [1500, 1830], [2100, 1825], [2600, 1830], [2725, 1930], [2740, 1990], [2732, 2120], [2700, 2290]], w: [3.5, 6] },
+  main: { pts: [[700, 2330], [1200, 2325], [1700, 2335], [2200, 2330], [2700, 2300]], w: [3.5, 6.5] },
+  trunk: { pts: [[2700, 2300], [2690, 2355]], w: [8, 9], toBottom: true }
+}
+const NET_SEED = 7333
 const STEP = 9
-const DOWN = 34
-const HEAD = 0.14
-const TURN = 0.08
 const WOBBLE = 0.22
-const LONG = Layout.WORLD_W
-const DEEP = 1.25
+const TOWARD = 0.3
+const NEAR = 14
+const MOST_STEPS = 600
 const TOP_IN = 4
 const NECK = 70
-const EDGE_KEEP = 90
-const EDGE_REACH = 2
-const DEEP_PROBE = 4
-const SIDES = 2
-const TRIES = 4
-const INNER = 520
-const DEEP_IN = 30
+const JOIN_RUN = 40
+const JOIN_ROUND = 3
+const JOIN_PASSES = 3
+const ROOT_LINE = { passage: 'passage', deep: 'main', [Layout.START_PLATFORM]: 'hall' }
 const SOIL_PAD = 10
 const STEER = 0.15
 const STEER_TRIES = 7
-const TIP_W = 1.4
 const CONTOUR = 2
 const LIGHT = 0.3
-const ROOTLETS = { every: [20, 50], long: [8, 26], turn: [0.4, 1], bend: 1.1, w: 0.55, tip: 0.4, steps: 4 }
 const OPACITY = 0.45
 const BYTE = 255
 const HEX = 16
@@ -78,7 +83,7 @@ const SPRITE = 'cave0-stalk-roots'
 // (creature rootPulse, rootPulseCore). Both glows are baked once per
 // live k (GLOW_PX across, grained; CLEAR: the hex alpha of their rim).
 //
-const PULSE = { speed: 320, every: [6, 13], from: [500, 1000], near: 1000, feel: 130, rest: 2, tail: 110, beads: 10, r: 15, core: 0.4 }
+const PULSE = { speed: 320, every: [16, 30], from: [500, 1000], near: 1000, feel: 130, rest: 8, tail: 110, beads: 10, r: 15, core: 0.4 }
 const GLOW_PX = 64
 const GLOW_SPRITE = 'cave0-root-pulse'
 const CORE_SPRITE = 'cave0-root-pulse-core'
@@ -90,8 +95,9 @@ const bakedFor = new WeakMap()
 const glowFor = new WeakSet()
 
 /**
- * Lays a stalk-eye's roots out under its foot (once) and draws them every
- * frame from their bakes.
+ * Lays a stalk-eye's roots out under its foot (once) — the trunk bakes
+ * and draws them with its own (createNet) — and draws the impulses along
+ * them every frame.
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
  * @param {number} cfg.x - The stalk's foot X (world)
@@ -103,6 +109,8 @@ const glowFor = new WeakSet()
  * @param {() => boolean} [cfg.isShown] - Whether its stalk-eye is shown (the layers panel)
  * @param {() => ({x: number, y: number}|null)} cfg.getHeroPos - Hero centre, null when there is none
  * @param {() => void} [cfg.onPulse] - An impulse has come to the stalk's foot
+ * @param {Object} cfg.net - The root system's trunk (createNet) its root runs to (and is baked with)
+ * @param {string} cfg.on - The floor it stands on (the trunk's line its root runs to: ROOT_LINE)
  * @returns {Object} Roots inst
  */
 export function create(cfg) {
@@ -118,7 +126,7 @@ export function create(cfg) {
     getHeroPos: cfg.getHeroPos,
     isShown: cfg.isShown ?? null,
     onPulse: cfg.onPulse ?? null,
-    roots: [layRoot(rng, cfg.seed, cfg.x, cfg.y, cfg.width)],
+    roots: [layRoot(rng, cfg.x, cfg.y, cfg.width, cfg.net.lines[ROOT_LINE[cfg.on]])],
     pulses: [],
     restUntil: [0],
     time: 0,
@@ -126,8 +134,29 @@ export function create(cfg) {
     at: k.vec2(0, 0)
   }
   inst.nextIn = between(rng, PULSE.every)
+  cfg.net.branches.push(inst.roots[0])
   k.add([k.z(cfg.z), { draw: () => onDraw(inst) }])
   return inst
+}
+
+/**
+ * Lays the stalk-eyes' root system's trunk out (once) and draws all of
+ * the root system — the trunk and every eye's root (create, its
+ * `branches`) — every frame from its bakes (see NET).
+ * @param {Object} cfg
+ * @param {Object} cfg.k - Kaplay instance
+ * @param {number} cfg.z - Draw layer (just over the soil)
+ * @param {() => {left: number, top: number, right: number, bottom: number}} cfg.getView - Visible world rect
+ * @param {() => boolean} [cfg.isShown] - Whether the stalk-eyes are shown (the layers panel)
+ * @returns {Object} The trunk: its lines (passage, main) for the eyes' roots to join
+ */
+export function createNet(cfg) {
+  const rng = createSeededRandom(NET_SEED)
+  const lines = Object.fromEntries(Object.entries(NET).map(([name, spec]) => [name, layLine(rng, spec)]))
+  const all = Object.values(lines)
+  const net = { k: cfg.k, seed: NET_SEED, lines, all, branches: [], getView: cfg.getView, isShown: cfg.isShown ?? null }
+  cfg.k.add([cfg.k.z(cfg.z), { draw: () => drawTiles(net, bakesOf(net)) }])
+  return net
 }
 
 /**
@@ -173,19 +202,25 @@ export function feel(inst, x, y) {
 }
 
 /**
- * Draws the roots in view (their bakes made on the first draw on a live k).
+ * Draws the impulses running along its roots in view (the roots
+ * themselves are the trunk's to draw: createNet).
  * @param {Object} inst - Roots inst
  */
 export function onDraw(inst) {
   if (inst.isShown && !inst.isShown()) return
-  const tiles = bakesOf(inst)
-  const view = inst.getView()
+  inst.pulses.length && drawPulses(inst, inst.getView())
+}
+//
+// Baked tiles in view drawn (none while the stalk-eyes are hidden).
+//
+function drawTiles(owner, tiles) {
+  if (owner.isShown && !owner.isShown()) return
+  const view = owner.getView()
   for (let i = 0; i < tiles.length; i++) {
     const t = tiles[i]
     if (t.x > view.right || t.x + t.w < view.left || t.y > view.bottom || t.y + t.h < view.top) continue
-    inst.k.drawSprite({ sprite: t.sprite, pos: t.at })
+    owner.k.drawSprite({ sprite: t.sprite, pos: t.at })
   }
-  inst.pulses.length && drawPulses(inst, view)
 }
 //
 // A new impulse of its own: on a root picked at random, PULSE.from px out
@@ -281,73 +316,100 @@ function bakeGlow(k, sprite, ink, seed) {
   k.loadSprite(sprite, canvas)
 }
 //
-// The root: its main line out of the stalk's foot and its rootlets, each a
-// list of points with the width there (the main line's points also how
-// far along it they lie, `s`, and whether a burrow hides them, `hid`).
-// Over deep soil it goes down (to a side by its seed); under a slab it is
-// grown both ways, TRIES times each (each by a seed of its own), and the
-// first that gets out to the world's edge is kept — else the longest,
-// ending in the soil's depth: no longer than INNER px (a root's own tip,
-// not cut at a slab's end), EDGE_KEEP px back from where it stopped, and
-// back on till its tip has DEEP_IN px of soil all round it.
+// An eye's root: its line out of the stalk's foot to the nearest point of
+// the trunk's `line` (narrowing to the trunk's width there) and on along
+// it JOIN_RUN px the way it runs — a list of points with the width there,
+// how far along it they lie (`s`) and whether a burrow hides them (`hid`).
 //
-function layRoot(rng, seed, x, y, w) {
-  const deep = Surface.isSoil(x, Layout.WORLD_H - SOIL_PAD * DEEP_PROBE)
-  const sides = deep ? [seed % SIDES ? 1 : -1] : [1, -1]
-  const tries = sides.flatMap(side => Array.from({ length: TRIES }, (_, n) => grow(createSeededRandom(seed + side + n * SIDES), x, y, side, deep)))
-  const best = tries.find(tryOut => tryOut.out) ?? tries.reduce((a, b) => (b.pts.length > a.pts.length ? b : a))
-  const main = best.pts
-  best.out || trimBack(main, Math.min(INNER, main[main.length - 1].s - EDGE_KEEP))
-  const long = main[main.length - 1].s
-  for (let i = 0; i < main.length; i++) {
-    main[i].w = w + (TIP_W - w) * (main[i].s / (long || 1))
-    main[i].hid = Burrow.isDug(main[i].x, main[i].y)
-  }
-  return [main, ...Rootlet.sprout(rng, main, at => main[Math.min(main.length - 1, Math.round(at))].w, { ...ROOTLETS, from: DOWN })]
+function layRoot(rng, x, y, w, line) {
+  const main = [{ x, y: y - TOP_IN, s: 0, w: 0 }, { x, y: y + SOIL_PAD, s: TOP_IN + SOIL_PAD, w: 0 }]
+  const j = nearestOf(line, x)
+  growTo(rng, main, line[j], y + SOIL_PAD)
+  widen(main, w, line[j].w)
+  const join = main.length - 1
+  joinRun(main, line, j)
+  roundJoin(main, join)
+  return [main]
 }
 //
-// The root's main line grown through the soil from the stalk's foot (from
-// TOP_IN px up under it, straight down out of the foot first): eased
-// toward heading off to `side` (HEAD below level; deep soil under it: DEEP
-// below level) once DOWN px into it, wandering, kept in the soil and never
-// back up over the foot's own depth — out to the world's edge (`out`) or
-// till it can go no farther.
+// A root's turn into the trunk (at its point `at`) rounded off: the
+// points round it eased toward their neighbours (see JOIN_ROUND), its last
+// point left on the trunk.
 //
-function grow(rng, x, y, side, deep) {
-  const pts = [{ x, y: y - TOP_IN, a: Math.PI * HALF, s: 0, w: 0 }, { x, y: y + SOIL_PAD, a: Math.PI * HALF, s: TOP_IN + SOIL_PAD, w: 0 }]
-  const tilt = deep ? DEEP : HEAD
-  const head = side > 0 ? tilt : Math.PI - tilt
-  const floor = y + SOIL_PAD
-  let a = Math.PI * HALF - side * ROOT_LEAN
-  let s = TOP_IN + SOIL_PAD
-  let cx = x
-  let cy = floor
-  while (s < LONG && !atEdge(cx, cy)) {
-    s > DOWN && (a += wrap(head - a) * TURN)
-    a += (rng() - HALF) * WOBBLE
-    const turn = steer(cx, cy, a, floor)
-    if (turn === null) break
+function roundJoin(pts, at) {
+  const from = Math.max(1, at - JOIN_ROUND)
+  const to = Math.min(pts.length - 2, at + JOIN_ROUND)
+  for (let pass = 0; pass < JOIN_PASSES; pass++) {
+    for (let i = from; i <= to; i++) {
+      pts[i].x = (pts[i - 1].x + pts[i].x * 2 + pts[i + 1].x) * HALF * HALF
+      pts[i].y = (pts[i - 1].y + pts[i].y * 2 + pts[i + 1].y) * HALF * HALF
+    }
+  }
+}
+//
+// The index of a line's point nearest a world X.
+//
+function nearestOf(pts, x) {
+  let best = 0
+  for (let i = 1; i < pts.length; i++) Math.abs(pts[i].x - x) < Math.abs(pts[best].x - x) && (best = i)
+  return best
+}
+//
+// A root come to the trunk's line at its point j runs on along it the way
+// it runs, JOIN_RUN px (its points the line's own, as wide as it is).
+//
+function joinRun(pts, line, j) {
+  let last = pts[pts.length - 1]
+  for (let i = j + 1; i < line.length && line[i].s - line[j].s <= JOIN_RUN; i++) {
+    const p = line[i]
+    last = { x: p.x, y: p.y, s: last.s + Math.hypot(p.x - last.x, p.y - last.y), w: p.w, hid: p.hid }
+    pts.push(last)
+  }
+}
+//
+// One of the trunk's lines (NET): grown from point to point of it, its
+// width from w[0] to w[1]; the trunk on down to the world's very bottom
+// edge (`toBottom`: it runs on out of the world there).
+//
+function layLine(rng, spec) {
+  const [x, y] = spec.pts[0]
+  const pts = [{ x, y, s: 0, w: 0 }]
+  for (let n = 1; n < spec.pts.length; n++) growTo(rng, pts, { x: spec.pts[n][0], y: spec.pts[n][1] }, -Infinity)
+  if (spec.toBottom) {
+    const last = pts[pts.length - 1]
+    pts.push({ x: last.x, y: Layout.WORLD_H, s: last.s + Layout.WORLD_H - last.y, w: 0 })
+  }
+  widen(pts, spec.w[0], spec.w[1])
+  return pts
+}
+//
+// A line grown on from its last point to `to` through the soil, never back
+// up over `floor` (see NET): its points pushed onto `pts`, `to` the last
+// of them — or, stuck short of it, where it stuck.
+//
+function growTo(rng, pts, to, floor) {
+  let p = pts[pts.length - 1]
+  let a = Math.atan2(to.y - p.y, to.x - p.x)
+  for (let n = 0; n < MOST_STEPS && Math.hypot(to.x - p.x, to.y - p.y) > NEAR; n++) {
+    a += wrap(Math.atan2(to.y - p.y, to.x - p.x) - a) * TOWARD + (rng() - HALF) * WOBBLE
+    const turn = steer(p.x, p.y, a, floor)
+    if (turn === null) return
     a = turn
-    cx += Math.cos(a) * STEP
-    cy += Math.sin(a) * STEP
-    s += STEP
-    pts.push({ x: cx, y: cy, a, s, w: 0 })
+    p = { x: p.x + Math.cos(a) * STEP, y: p.y + Math.sin(a) * STEP, s: p.s + STEP, w: 0 }
+    pts.push(p)
   }
-  return { pts, out: atEdge(cx, cy) }
+  pts.push({ x: to.x, y: to.y, s: p.s + Math.hypot(to.x - p.x, to.y - p.y), w: 0 })
 }
 //
-// Whether a root's tip lies at the world's edge (it runs on out of it).
+// A line's width from `from` at its first point to `to` at its last, and
+// whether a burrow hides each point (hid).
 //
-function atEdge(x, y) {
-  const pad = SOIL_PAD * EDGE_REACH * EDGE_REACH
-  return x < pad || x > Layout.WORLD_W - pad || y > Layout.WORLD_H - pad
-}
-function trimBack(pts, keep) {
-  while (pts.length > 2 && pts[pts.length - 1].s > keep) pts.pop()
-  while (pts.length > 2 && !deepIn(pts[pts.length - 1])) pts.pop()
-}
-function deepIn(p) {
-  return inSoil(p.x - DEEP_IN, p.y) && inSoil(p.x + DEEP_IN, p.y) && inSoil(p.x, p.y - DEEP_IN) && inSoil(p.x, p.y + DEEP_IN)
+function widen(pts, from, to) {
+  const long = pts[pts.length - 1].s || 1
+  for (let i = 0; i < pts.length; i++) {
+    pts[i].w = from + (to - from) * pts[i].s / long
+    pts[i].hid = Burrow.isDug(pts[i].x, pts[i].y)
+  }
 }
 //
 // The way on from a point that keeps the next step in the soil (with
@@ -377,20 +439,20 @@ function between(rng, [from, to]) {
   return from + rng() * (to - from)
 }
 //
-// The roots' bakes on this live k (made once): each root cut into tiles
-// no bigger than TILE px.
+// The root system's bakes on this live k (made once): the trunk's lines
+// and every eye's root, painted as one and cut into tiles no bigger than
+// TILE px, nothing of them past the world's bottom.
 //
-function bakesOf(inst) {
-  const own = bakedFor.get(inst.k) ?? new Map()
-  bakedFor.set(inst.k, own)
-  if (own.has(inst.seed)) return own.get(inst.seed)
+function bakesOf(net) {
+  const own = bakedFor.get(net.k)
+  if (own) return own
   const tiles = []
-  inst.roots.forEach((lines, r) => bakeRoot(inst, lines, r, tiles))
-  own.set(inst.seed, tiles)
+  bakeRoot(net, tiles)
+  bakedFor.set(net.k, tiles)
   return tiles
 }
-function bakeRoot(inst, lines, r, tiles) {
-  const box = boxOf(lines)
+function bakeRoot(net, tiles) {
+  const box = boxOf([...net.all, ...net.branches.flat()])
   for (let tx = box.x1; tx < box.x2; tx += TILE) {
     for (let ty = box.y1; ty < box.y2; ty += TILE) {
       const w = Math.ceil(Math.min(TILE, box.x2 - tx))
@@ -399,13 +461,14 @@ function bakeRoot(inst, lines, r, tiles) {
       canvas.width = w
       canvas.height = h
       const ctx = canvas.getContext('2d')
-      paintRoot(ctx, lines, tx, ty)
+      paintRoots(ctx, net, tx, ty)
+      ctx.clearRect(0, Layout.WORLD_H - ty, w, h)
       ctx.translate(-tx, -ty)
       Burrow.cutBores(ctx, { x1: tx, y1: ty, x2: tx + w, y2: ty + h })
-      applyForestFilmGrainToCanvas(canvas, GRAIN_SEED + inst.seed + r * TILE + tx + ty)
-      const sprite = `${SPRITE}-${inst.seed}-${r}-${Math.round(tx)}-${Math.round(ty)}`
-      inst.k.loadSprite(sprite, canvas)
-      tiles.push({ sprite, x: tx, y: ty, w, h, at: inst.k.vec2(tx, ty) })
+      applyForestFilmGrainToCanvas(canvas, GRAIN_SEED + net.seed + tx + ty)
+      const sprite = `${SPRITE}-${Math.round(tx)}-${Math.round(ty)}`
+      net.k.loadSprite(sprite, canvas)
+      tiles.push({ sprite, x: tx, y: ty, w, h, at: net.k.vec2(tx, ty) })
     }
   }
 }
@@ -423,30 +486,55 @@ function boxOf(lines) {
   return box
 }
 //
-// A root's lines on a canvas whose top left is world (ox, oy): its dark
-// contour, its body, its lit middle — the main line in the stalk's own
-// inks at its top, turning to the root's over NECK px; then all of it
-// faded to the root's faint trace (OPACITY) past NECK px from the foot,
-// solid at the foot as the stalk it goes on from.
+// The root system on a canvas whose top left is world (ox, oy): every
+// line's dark contour, then every line's body, then every lit middle —
+// an eye's root in the stalk's own inks at its top, turning to the root's
+// over NECK px —; then all of it faded to the root's faint trace
+// (OPACITY), but for the eyes' roots' tops: solid at the foot as the
+// stalk they go on from, faded to the trace over NECK px.
 //
-function paintRoot(ctx, lines, ox, oy) {
+function paintRoots(ctx, net, ox, oy) {
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
-  const top = lines[0][0]
   const inks = [[C.rootContour, C.contour, CONTOUR, 1], [C.root, C.stem, 0, 1], [C.rootLight, C.stemLight, 0, LIGHT]]
   for (const [root, stalk, pad, share] of inks) {
-    const turn = ctx.createLinearGradient(top.x - ox, top.y - oy, top.x - ox, top.y + NECK - oy)
-    turn.addColorStop(0, stalk)
-    turn.addColorStop(1, root)
-    lines.forEach((pts, n) => strokeLine(ctx, pts, n ? root : turn, share, pad, ox, oy))
+    net.all.forEach(pts => strokeLine(ctx, pts, root, share, pad, ox, oy))
+    net.branches.forEach(lines => lines.forEach(pts => strokeLine(ctx, pts, neckInk(ctx, pts[0], root, stalk, ox, oy), share, pad, ox, oy)))
   }
-  const fade = ctx.createRadialGradient(top.x - ox, top.y - oy, 0, top.x - ox, top.y - oy, NECK)
-  fade.addColorStop(0, C.root)
-  fade.addColorStop(1, `${C.root}${alphaHex(OPACITY)}`)
   ctx.globalCompositeOperation = 'destination-in'
-  ctx.fillStyle = fade
-  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+  ctx.drawImage(traceMask(ctx.canvas, net, ox, oy), 0, 0)
   ctx.globalCompositeOperation = 'source-over'
+}
+//
+// An eye's root's ink: the stalk's at its top, turning to the root's over
+// NECK px down from there.
+//
+function neckInk(ctx, top, root, stalk, ox, oy) {
+  const turn = ctx.createLinearGradient(top.x - ox, top.y - oy, top.x - ox, top.y + NECK - oy)
+  turn.addColorStop(0, stalk)
+  turn.addColorStop(1, root)
+  return turn
+}
+//
+// How much of the roots shows (alpha): the faint trace (OPACITY) all over,
+// all of it round each eye's root's top, fading to the trace over NECK px.
+//
+function traceMask(canvas, net, ox, oy) {
+  const mask = document.createElement('canvas')
+  mask.width = canvas.width
+  mask.height = canvas.height
+  const ctx = mask.getContext('2d')
+  ctx.fillStyle = `${C.root}${alphaHex(OPACITY)}`
+  ctx.fillRect(0, 0, mask.width, mask.height)
+  for (const lines of net.branches) {
+    const top = lines[0][0]
+    const fade = ctx.createRadialGradient(top.x - ox, top.y - oy, 0, top.x - ox, top.y - oy, NECK)
+    fade.addColorStop(0, C.root)
+    fade.addColorStop(1, `${C.root}${CLEAR}`)
+    ctx.fillStyle = fade
+    ctx.fillRect(top.x - ox - NECK, top.y - oy - NECK, NECK * 2, NECK * 2)
+  }
+  return mask
 }
 function strokeLine(ctx, pts, ink, share, pad, ox, oy) {
   ctx.strokeStyle = ink

@@ -4,8 +4,8 @@ import { addLiddedEyeBerry, FOREST_SUN_LIT_OFFSET_X, FOREST_SUN_LIT_OFFSET_Y, FO
 import { CAVE_CFG } from '../cfg.js'
 //
 // Shared live look of the cave's hostile stalk-eye (in the level and in
-// the menu's picture), drawn into one polygon batch per frame: bloodshot eyes,
-// thorny contoured stalks and leaf blades. Kin of the forest's eye-berry
+// the menu's picture), drawn into one polygon batch per frame: bloodshot
+// eyes, thorny (or leafy) contoured stalks and leaf blades. Kin of the forest's eye-berry
 // look (forest-eye-berry.js), with CAVE_CFG.creature colours.
 //
 // An eye: the forest berry ball (contour, pinkish shaded underside, cream
@@ -47,6 +47,21 @@ const THORN_CONTOUR = 1.2
 const BLADE_WIDEST = 0.4
 const BLADE_CONTOUR = 2
 const BLADE_MIDRIB = 0.35
+//
+// Leaflets on a stalk are round little leaves: as wide along them as the
+// LEAF_ROUND power of the sine of how far along (round-bellied, round at
+// both ends; LEAF_SIDE_PTS points a side), contoured LEAF_CONTOUR px
+// round, a lit midrib LEAF_RIB px wide along LEAF_RIB_LONG of them; they
+// sit where thorns would, leaning toward the tip LEAFLET_LEAN rad.
+//
+const LEAF_ROUND = 0.6
+const LEAF_SIDE_PTS = 8
+const LEAF_CONTOUR = 1.2
+const LEAF_RIB = 0.8
+const LEAF_RIB_LONG = 0.75
+const LEAFLET_LEAN = 0.7
+const LEAF_SHAPE = leafShape()
+const LEAF_FAN = fanIndices(LEAF_SHAPE.length)
 const COLOR_KEYS = ['contour', 'stem', 'stemLight', 'thorn', 'thornTip', 'sclera', 'scleraShade', 'vein', 'iris', 'pupil', 'glint', 'leaf', 'leafLight']
 const colorCache = new WeakMap()
 const lidColors = new WeakMap()
@@ -149,6 +164,33 @@ export function addThorns(batch, pts, wBase, wTip, cfg, colors) {
 }
 
 /**
+ * Queues small leaves along a stalk where its thorns would be (see
+ * addThorns: the same places, alternating sides), leaning toward its tip.
+ * @param {Object} batch - PolyBatch inst
+ * @param {Array<{x: number, y: number}>} pts - Stalk points, root first
+ * @param {number} wBase - Stalk width at the root
+ * @param {number} wTip - Stalk width at the tip
+ * @param {Object} cfg - {step, from, to: as addThorns' cfg; len: a leaflet's length, w: its width, of its length}
+ * @param {Object} colors - From creatureColors()
+ * @param {number} grow - How far out they are (0 drawn in … 1)
+ */
+export function addLeaflets(batch, pts, wBase, wTip, cfg, colors, grow) {
+  const total = pathLength(pts)
+  const count = Math.floor(total * (cfg.to - cfg.from) / cfg.step)
+  const len = cfg.len * grow
+  for (let i = 0; i < count; i++) {
+    const u = cfg.from + (i + 0.5) * cfg.step / total
+    const at = pointAt(pts, u * total)
+    const side = i % 2 === 0 ? 1 : -1
+    const half = (wBase + (wTip - wBase) * u) / 2
+    const nx = -Math.sin(at.a) * side
+    const ny = Math.cos(at.a) * side
+    const out = Math.atan2(ny, nx) - side * LEAFLET_LEAN
+    addLeaf(batch, at.x + nx * half, at.y + ny * half, out, len, len * cfg.w, colors)
+  }
+}
+
+/**
  * Queues one leaf blade along a spine.
  * @param {Object} batch - PolyBatch inst
  * @param {Array<{x: number, y: number}>} pts - Blade spine, root first
@@ -244,6 +286,38 @@ function addThorn(batch, at, side, half, len, colors) {
   const sx = bx + dirX * len * (1 - THORN_TIP)
   const sy = by + dirY * len * (1 - THORN_TIP)
   PolyBatch.addTriangle(batch, sx - tx * THORN_TIP, sy - ty * THORN_TIP, sx + tx * THORN_TIP, sy + ty * THORN_TIP, tipX, tipY, colors.thornTip)
+}
+//
+// A round little leaf from (x, y) heading `a`, `len` long and `w` wide:
+// its contour, its body, its lit midrib.
+//
+function addLeaf(batch, x, y, a, len, w, colors) {
+  if (len <= 0) return
+  const cos = Math.cos(a)
+  const sin = Math.sin(a)
+  const c = LEAF_CONTOUR
+  PolyBatch.addShape(batch, LEAF_SHAPE, LEAF_FAN, x - cos * c, y - sin * c, len + c * 2, w + c * 2, cos, sin, colors.contour)
+  PolyBatch.addShape(batch, LEAF_SHAPE, LEAF_FAN, x, y, len, w, cos, sin, colors.leaf)
+  PolyBatch.addLine(batch, x, y, x + cos * len * LEAF_RIB_LONG, y + sin * len * LEAF_RIB_LONG, LEAF_RIB, colors.leafLight)
+}
+//
+// A leaf's outline one long and one wide, its foot at the origin heading
+// +x: its middle, then round one side to the tip and back round the other.
+//
+function leafShape() {
+  const pts = [[0.5, 0]]
+  for (let i = 0; i <= LEAF_SIDE_PTS; i++) pts.push([i / LEAF_SIDE_PTS, Math.sin(Math.PI * i / LEAF_SIDE_PTS) ** LEAF_ROUND * 0.5])
+  for (let i = LEAF_SIDE_PTS - 1; i >= 1; i--) pts.push([i / LEAF_SIDE_PTS, -(Math.sin(Math.PI * i / LEAF_SIDE_PTS) ** LEAF_ROUND) * 0.5])
+  return pts
+}
+//
+// A fan of triangles from a shape's first point (its middle) round the
+// rest of it, closed.
+//
+function fanIndices(count) {
+  const out = []
+  for (let i = 1; i < count; i++) out.push(0, i, i + 1 < count ? i + 1 : 1)
+  return out
 }
 //
 // A leaf-shaped ribbon along the spine (narrow root, wide at BLADE_WIDEST,

@@ -299,6 +299,7 @@ export function create(cfg) {
     view: { left: 0, top: 0, right: 0, bottom: 0 },
     told: { threat: false, threatX: 0, threatD: 0, foodX: NaN, danger: false, dangerX: 0, rival: null, prey: null, preyKind: null, preyX: 0, preyY: 0, touch: false, contact: false, quiet: false, den: -1, want: 0 },
     felt: { x: 0, y: 0, power: 0, src: 0 },
+    spot: { x: 0, y: 0 },
     tendIn: TEND,
     arrive: { aphid: 0, glowAphid: 0, worm: 0, louse: 0, newt: 0, blindNewt: 0 },
     pops: { ...E.population },
@@ -515,6 +516,70 @@ export function seize(inst, prey) {
 }
 
 /**
+ * The nearest newt a stalk-eye may coil round (cave-newt.js isCoilable;
+ * one the layers panel shows) whose middle lies within r px of a point.
+ * @param {Object} inst - The world
+ * @param {number} x - World X
+ * @param {number} y - World Y
+ * @param {number} r - Px
+ * @returns {Object|null} The newt, null: none
+ */
+export function newtNear(inst, x, y, r) {
+  let best = null
+  let near = r
+  for (let i = 0; i < inst.newts.length; i++) {
+    const newt = inst.newts[i]
+    if (!Newt.isCoilable(newt) || !inst.shown[newtKind(newt)]) continue
+    const d = Math.hypot(Newt.middleOf(newt, inst.spot).x - x, inst.spot.y - y)
+    d <= near && (near = d, best = newt)
+  }
+  return best
+}
+
+/**
+ * How much the newts out in the cave within r px of a point move (their
+ * paces together, px/s; the layers panel's hidden ones not).
+ * @param {Object} inst - The world
+ * @param {number} x - World X
+ * @param {number} y - World Y
+ * @param {number} r - Px
+ * @returns {number}
+ */
+export function newtMotion(inst, x, y, r) {
+  let sum = 0
+  for (let i = 0; i < inst.newts.length; i++) {
+    const newt = inst.newts[i]
+    if (!Newt.isAbout(newt) || !inst.shown[newtKind(newt)]) continue
+    Math.hypot(Newt.middleOf(newt, inst.spot).x - x, inst.spot.y - y) <= r && (sum += newt.speed)
+  }
+  return sum
+}
+
+/**
+ * The middle of the nearest newt out in the cave within r px of a point
+ * (the layers panel's hidden ones not), written to `out`.
+ * @param {Object} inst - The world
+ * @param {number} x - World X
+ * @param {number} y - World Y
+ * @param {number} r - Px
+ * @param {{x: number, y: number}} out - Written
+ * @returns {number} How far it is (Infinity: none)
+ */
+export function newtSeen(inst, x, y, r, out) {
+  let near = Infinity
+  for (let i = 0; i < inst.newts.length; i++) {
+    const newt = inst.newts[i]
+    if (!Newt.isAbout(newt) || !inst.shown[newtKind(newt)]) continue
+    const d = Math.hypot(Newt.middleOf(newt, inst.spot).x - x, inst.spot.y - y)
+    if (d > r || d >= near) continue
+    near = d
+    out.x = inst.spot.x
+    out.y = inst.spot.y
+  }
+  return near
+}
+
+/**
  * The climber has let go of one of the world's animals it held, whole
  * and alive, at a world point: it is back in the world — a woodlouse a
  * ball falling from there, a newt falling from where it hung onto the
@@ -600,6 +665,16 @@ export function census(inst) {
 export function kindOf(animal, kind) {
   if (kind === KINDS.NEWT || kind === KINDS.BLIND_NEWT) return newtKind(animal)
   return kind === KINDS.APHID || kind === KINDS.GLOW_APHID ? aphidKind(animal) : kind
+}
+
+/**
+ * How many of a burrows' kind the world starts with (its population's
+ * `start`).
+ * @param {string} kind - KINDS
+ * @returns {number}
+ */
+export function defaultCount(kind) {
+  return E.population[kind].start
 }
 
 /**

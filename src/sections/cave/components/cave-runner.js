@@ -505,6 +505,11 @@ export function create(cfg) {
 }
 
 /**
+ * How many runners a level starts with when none were kept.
+ */
+export const DEFAULT_COUNT = SET_COUNT
+
+/**
  * Creates the level's runners on its crawl runs (Surface.crawlRuns) — as
  * many as were kept (keep), each where it was if that is where it lives
  * (under the lake or not); SET_COUNT of them when none were kept in this

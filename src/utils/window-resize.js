@@ -11,7 +11,10 @@ const MIN_SIZE_DELTA = 4
 //
 // A window that keeps changing size (some phone web-app modes do) must not
 // reboot the engine over and over: after RESIZE_LOOP_MAX reboots within
-// RESIZE_LOOP_WINDOW_MS further resizes are ignored until it has been quiet.
+// RESIZE_LOOP_WINDOW_MS further resizes are ignored until it has been quiet
+// — but never a turn of the phone (the window's long side swapped): the
+// player turns it, it is no loop, and the scene must be laid out anew
+// however often it comes.
 //
 const RESIZE_LOOP_MAX = 3
 const RESIZE_LOOP_WINDOW_MS = 20000
@@ -79,16 +82,17 @@ async function applyWindowResize() {
     uncoverCanvas()
     return
   }
+  const turned = w > h !== lastW > lastH
   lastW = w
   lastH = h
   fitPageSize()
-  coverShown = false
   const now = performance.now()
   while (rebootTimes.length && now - rebootTimes[0] > RESIZE_LOOP_WINDOW_MS) rebootTimes.shift()
-  if (rebootTimes.length >= RESIZE_LOOP_MAX) {
+  if (!turned && rebootTimes.length >= RESIZE_LOOP_MAX) {
     uncoverCanvas()
     return
   }
+  coverShown = false
   rebootTimes.push(now)
   rebootCount++
   resizeBusy = true

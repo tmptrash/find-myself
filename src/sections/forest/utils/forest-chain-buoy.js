@@ -1,4 +1,5 @@
 import * as PolyBatch from '../../../utils/poly-batch.js'
+import * as Rootlet from '../../../utils/rootlet.js'
 import { createSeededRandom, nextSeed } from '../../../utils/seeded-random.js'
 import { forestFloorPainterColors } from '../components/forest-floor.js'
 import { addLiddedEyeBerry, addTaperedPass } from './forest-eye-berry.js'
@@ -100,12 +101,20 @@ const BUOY_SIDE_BALL_RADIUS_MULT = 0.95
 // inks and low opacity so it is only a faint trace in the soil.
 //
 const BUOY_UNDERGROUND_BAKE_SLOT = 'buoyUndergroundStemCrooked'
-const BUOY_UNDERGROUND_OPACITY = 0.4
+const BUOY_UNDERGROUND_OPACITY = 0.55
 const BUOY_UNDERGROUND_GRAIN_SEED = 0.53
 const BUOY_UNDERGROUND_SEGMENT_LEN = 22
 const BUOY_UNDERGROUND_WOBBLE = 0.34
 const BUOY_UNDERGROUND_BIAS = 0.038
 const BUOY_UNDERGROUND_ANGLE_SPREAD = 0.55
+//
+// The underground stalk is a root: small rootlets all along it past its
+// first BUOY_ROOTLETS.from px (see utils/rootlet.js: one every `every` px,
+// `long` px, off at `turn` rad, `w` of the stalk's width at its base),
+// the same for every picture (seeded by its place, BUOY_ROOTLET_SEED).
+//
+const BUOY_ROOTLETS = { from: 12, every: [14, 32], long: [10, 26], turn: [0.4, 1], bend: 1.1, w: 0.85, tip: 0.7, steps: 4 }
+const BUOY_ROOTLET_SEED = 6151
 //
 // Ferns and long leaves at the seabed anchor — baked once like the root fan.
 //
@@ -400,10 +409,22 @@ function bakeBuoyUndergroundStem(k, buoy) {
   if (!pts || pts.length < 2) return null
   const inks = buoyUndergroundStemColors()
   const key = colorKey(inks.contour, inks.stem, inks.stemLight)
+  const rootlets = buoyRootlets(buoy)
   return ensureStaticDecorSprite(k, buoyBakeHolder(k, buoy), BUOY_UNDERGROUND_BAKE_SLOT, key,
-    buoyUndergroundStemBounds(pts, buoy.segmentWidth),
-    ctx => paintBuoyUndergroundStem(ctx, pts, buoy.segmentWidth, inks),
+    buoyUndergroundStemBounds(pts, buoy.segmentWidth, rootlets),
+    ctx => paintBuoyUndergroundStem(ctx, pts, buoy.segmentWidth, inks, rootlets),
     buoy.x * BUOY_UNDERGROUND_GRAIN_SEED)
+}
+//
+// The underground stalk's rootlets (laid once per buoy): its width at a
+// point as its tapered passes have it there.
+//
+function buoyRootlets(buoy) {
+  const pts = buoy.undergroundPts
+  const w = buoy.segmentWidth
+  const last = pts.length - 1
+  buoy.undergroundRootlets ??= Rootlet.sprout(createSeededRandom(BUOY_ROOTLET_SEED + Math.round(buoy.x)), pts, at => w + (w * BUOY_STALK_TIP_FRAC - w) * at / last, BUOY_ROOTLETS)
+  return buoy.undergroundRootlets
 }
 //
 // Bakes are kept per live k and buoy place, so a scene restart reuses them.
@@ -419,10 +440,10 @@ function buoyUndergroundStemColors() {
     stemLight: forestRgb(pal.undergroundStemLight)
   }
 }
-function buoyUndergroundStemBounds(pts, segmentWidth) {
+function buoyUndergroundStemBounds(pts, segmentWidth, rootlets) {
   const pad = segmentWidth + BUOY_CONTOUR_PAD + 2
   const bounds = { x1: Infinity, y1: Infinity, x2: -Infinity, y2: -Infinity }
-  pts.forEach(p => {
+  pts.concat(...rootlets).forEach(p => {
     bounds.x1 = Math.min(bounds.x1, p.x - pad)
     bounds.y1 = Math.min(bounds.y1, p.y - pad)
     bounds.x2 = Math.max(bounds.x2, p.x + pad)
@@ -430,14 +451,22 @@ function buoyUndergroundStemBounds(pts, segmentWidth) {
   })
   return bounds
 }
-function paintBuoyUndergroundStem(ctx, pts, segmentWidth, colors) {
+//
+// The underground stalk and its rootlets: their contours, then their
+// bodies, then their lit lines — each ink over all of them, so no
+// rootlet's contour crosses the stalk.
+//
+function paintBuoyUndergroundStem(ctx, pts, segmentWidth, colors, rootlets) {
   const w = segmentWidth
   const wTip = w * BUOY_STALK_TIP_FRAC
   const wLight = w * BUOY_STALK_LIGHT_FRAC
   const wLightTip = wTip * BUOY_STALK_LIGHT_FRAC
   paintTaperedPassCanvas(ctx, pts, w + BUOY_CONTOUR_PAD, wTip + BUOY_CONTOUR_PAD, cssRgb(colors.contour))
+  Rootlet.stroke(ctx, rootlets, cssRgb(colors.contour), 1, BUOY_CONTOUR_PAD)
   paintTaperedPassCanvas(ctx, pts, w, wTip, cssRgb(colors.stem))
+  Rootlet.stroke(ctx, rootlets, cssRgb(colors.stem), 1, 0)
   paintTaperedPassCanvas(ctx, pts, wLight, wLightTip, cssRgb(colors.stemLight))
+  Rootlet.stroke(ctx, rootlets, cssRgb(colors.stemLight), BUOY_STALK_LIGHT_FRAC, 0)
 }
 function paintTaperedPassCanvas(ctx, pts, wBase, wTip, colorCss) {
   ctx.strokeStyle = colorCss

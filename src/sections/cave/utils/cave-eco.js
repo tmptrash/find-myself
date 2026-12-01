@@ -398,10 +398,8 @@ export function onDraw(inst, view) {
 export function onDrawNewts(inst, view) {
   if (!inst.parts) return
   const started = performance.now()
-  const k = inst.k
   const shown = inst.shown
-  for (let i = 0; i < inst.newts.length; i++) shown[newtKind(inst.newts[i])] && Newt.onDraw(inst.newts[i], k, inst.parts, view)
-  for (let i = 0; i < inst.newts.length; i++) shown[newtKind(inst.newts[i])] && Newt.drawStripe(inst.newts[i], k, inst.parts, inst.stripe, view)
+  for (let i = 0; i < inst.newts.length; i++) shown[newtKind(inst.newts[i])] && drawNewt(inst, inst.newts[i], view)
   drawHeldRunners(inst)
   inst.stats.newtsMs += (performance.now() - started - inst.stats.newtsMs) * PERF_EASE
 }
@@ -1684,4 +1682,12 @@ function forgetPrey(told) {
 function drawLitter(inst, litter, view) {
   if (litter.amount <= LITTER_SHOWN || litter.x < view.left || litter.x > view.right || litter.y < view.top || litter.y > view.bottom) return
   EcoAtlas.drawPart(inst.k, inst.parts.drop, litter.x, litter.y, 0, false, Math.min(1, litter.amount * 2), HALF + litter.amount * HALF)
+}
+//
+// A newt and the stripe on its back over it (before the next newt: one
+// lying over it hides its stripe too).
+//
+function drawNewt(inst, newt, view) {
+  Newt.onDraw(newt, inst.k, inst.parts, view)
+  Newt.drawStripe(newt, inst.k, inst.parts, inst.stripe, view)
 }

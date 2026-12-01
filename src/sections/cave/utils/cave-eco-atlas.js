@@ -79,6 +79,7 @@ const STRIP_MAX = 64
 const CENTER = 'center'
 const STRIP_FOLD = 0.9
 const CAP_STEPS = 6
+const CAP_CORE = 0.62
 const SWAPS_MOST = 4
 const STRIP_CORNERS = (STRIP_MAX + SWAPS_MOST * (CAP_STEPS * 2 + 1)) * 2
 //
@@ -430,13 +431,16 @@ function wayAt(xs, ys, i, lo, hi, out) {
 // joined to the pair before it (`prev`, -1: none) — its skin wrapped
 // round it: the picture drawn there is the strip's own as far back toward
 // its tail as the corner lies out past point i (a body's back, never its
-// head again). Returns its index.
+// head again), only its solid middle (CAP_CORE of its height: none of its
+// see-through margins, nor a crest's or a jaw's outline), the end itself
+// that much smaller — a clean half circle as thick as the body shows
+// there. Returns its index.
 //
 function capStep(own, part, q, xs, ys, i, count, girth, up, uTo, shade, tx, ty, n, prev, lo, hi) {
   const { nx, ny, top, bottom } = crossOf(part, xs, ys, i, count, girth, up, own.cross, lo, hi)
   const angle = n / CAP_STEPS * Math.PI * HALF
-  const out = Math.sin(angle) * (top + bottom) * HALF
-  const keep = Math.cos(angle)
+  const out = Math.sin(angle) * (top + bottom) * HALF * CAP_CORE
+  const keep = Math.cos(angle) * CAP_CORE
   const x = xs[i] + tx * out
   const y = ys[i] + ty * out
   const at = own.pts.length
@@ -445,9 +449,9 @@ function capStep(own, part, q, xs, ys, i, count, girth, up, uTo, shade, tx, ty, 
   const step = Math.hypot(xs[near] - xs[i], ys[near] - ys[i]) || 1
   const wrap = Math.max(0, i - out / step)
   const u = q.x + (quad.x + quad.w * uTo * wrap / (count - 1)) * q.w
-  const rim = HALF * (1 - keep)
+  const spine = top / ((top + bottom) || 1)
   own.pts.push(own.pool[at].set(x + nx * top * keep, y + ny * top * keep), own.pool[at + 1].set(x - nx * bottom * keep, y - ny * bottom * keep))
-  own.uv.push(own.uvPool[at].set(u, q.y + (quad.y + quad.h * rim) * q.h), own.uvPool[at + 1].set(u, q.y + (quad.y + quad.h * (1 - rim)) * q.h))
+  own.uv.push(own.uvPool[at].set(u, q.y + (quad.y + quad.h * spine * (1 - keep)) * q.h), own.uvPool[at + 1].set(u, q.y + (quad.y + quad.h * (spine + (1 - spine) * keep)) * q.h))
   shade && own.colors.push(lit(own.colorPool[at], shade[i]), lit(own.colorPool[at + 1], shade[i]))
   prev >= 0 && own.idx.push(prev, prev + 1, at, prev + 1, at + 1, at)
   return at

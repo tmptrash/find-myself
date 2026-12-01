@@ -32,7 +32,12 @@ import { CAVE_CFG } from '../cfg.js'
 // its pace (TURN_LEAST px/s at least) — and its body follows round that
 // arc point by point along the head's own trail, at TURN_RUSH px/s at
 // least and with no pause till all of it has come round, so the bend
-// runs down it from its neck to its tail's tip. What still runs the old
+// runs down it from its neck to its tail's tip — but not on its way into
+// a burrow (passing its mouth, it turns back to go in along its way): its
+// body would still lie folded over itself as it went in. Then it swings
+// round where it stands as it does in a chamber — its body drawn in along
+// the floor toward its middle and out again the other way, never folded.
+// What still runs the old
 // way lies farther from the eye: drawn that much higher, thinner by
 // FAR_THIN of itself per px farther (FAR_LEAST at the least) and darker
 // by FAR_DARK (FAR_DARKEST at the most), a pair of legs under a part of it
@@ -156,6 +161,8 @@ const HEAD_LEN = 26
 const HEAD_LEVEL = 1.4
 const ARC_NEAR = 0.3
 const TURN_SMOOTH = 3
+const NECK_ROUND = 3
+const NECK_PASSES = 3
 const SIDE_RUN = 8
 const HEAD_PTS = Math.round(HEAD_LEN / (LENGTH / (SPINE - 1)))
 const TURN_LEAST = 160
@@ -726,8 +733,8 @@ export function feed(inst, worth) {
  * STRIPE_IN px inside it — dimmer where its body lies farther from the
  * eye (drawn darker: gone at FAR_DARKEST), in runs of alike darkness
  * (STRIPE_SHADE_STEP) — broken where its back swaps sides (its body bent
- * back on itself: see EcoAtlas.drawStrip). Drawn after every newt, in
- * one pass.
+ * back on itself: see EcoAtlas.drawStrip). Drawn right after its own
+ * newt, so a newt lying over it covers its stripe as well.
  * @param {Object} inst - Newt
  * @param {Object} k - Kaplay instance
  * @param {Object} parts - The animals' parts
@@ -1488,6 +1495,7 @@ function isTaken(inst, hole) {
 //
 function run(inst, dt, eco, floor) {
   if (inst.run >= 0) return climb(inst, dt, eco, floor)
+  if (inst.turn.on && inst.turn.swing) return swingOnFloor(inst, dt)
   const goal = Math.max(floor.x1, Math.min(floor.x2, inst.goal))
   const dx = goal - inst.x
   const base = topSpeed(inst)
@@ -1499,7 +1507,7 @@ function run(inst, dt, eco, floor) {
   if (inst.turn.on) return turnOnFloor(inst, turnPace(base) * dt, floor)
   inst.passing && Math.abs(dx) <= ARRIVE && backToMouth(inst)
   const back = Math.sign(dx) !== inst.dir
-  if (back && canTurn(inst) && isOut(inst)) return startTurn(inst, floor)
+  if (back && canTurn(inst) && isOut(inst)) return inst.into >= 0 ? startSwing(inst) : startTurn(inst, floor)
   const step = back ? top * dt : Math.min(Math.abs(dx), top * dt)
   inst.x = Math.max(floor.x1, Math.min(floor.x2, inst.x + inst.dir * step))
   inst.dist += step
@@ -1600,6 +1608,28 @@ function startTurn(inst, floor) {
   t.b = TURN.b
 }
 //
+// A turn round on a floor on its way into a burrow: it swings round where
+// it stands, about its body's middle.
+//
+function startSwing(inst) {
+  const t = inst.turn
+  t.on = true
+  t.swing = true
+  t.inDen = false
+  t.mirrored = false
+  t.u = 0
+  t.from = inst.dir
+  t.px = inst.x - inst.dir * LENGTH * HALF
+}
+//
+// Swinging round on a floor it stands: its feet stay put till it heads
+// the other way.
+//
+function swingOnFloor(inst, dt) {
+  inst.speed = 0
+  swingOn(inst, dt)
+}
+//
 // On along the turn's arc by `step` px: the head's place on it, and the
 // way it heads once it is past its middle; done, it heads back.
 //
@@ -1609,7 +1639,7 @@ function turnOnFloor(inst, step, floor) {
 }
 //
 // On through a swing: past its middle its trail and its head mirrored
-// about the swing's pivot (on a floor its head's middle, in a burrow its
+// about the swing's pivot (on a floor and in a burrow alike its
 // body's), heading the other way, its legs put down anew under it; done,
 // it walks on.
 //
@@ -1649,18 +1679,27 @@ function mirrorAlong(trail, r, hole, den, px) {
 }
 //
 // Through a swing in a burrow, its body as laid drawn in along the way
-// toward the swing's pivot (its middle).
+// toward the swing's pivot (its middle); on a floor, along the floor.
 //
 function narrowAlong(inst) {
   const t = inst.turn
-  if (!t.on || !t.swing || !t.inDen) return
+  if (!t.on || !t.swing) return
   const w = swingWidth(inst)
+  if (!t.inDen) return narrowOnFloor(inst, w)
   const hole = inst.holes[inst.den]
   for (let i = 0; i < SPINE; i++) {
     const kind = inst.pden[i]
     if ((kind !== inst.den && kind !== FLOOR) || inst.pk2[i] !== NONE) continue
     alongWay(inst, i, hole, inst.den, t.px + (alongOf(hole, kind, inst.pv[i]) - t.px) * w, floorSide(hole, kind, inst.pv[i]))
   }
+}
+//
+// Through a swing on a floor, its body as laid drawn in along the floor
+// toward the swing's pivot (its middle), `w` of its length.
+//
+function narrowOnFloor(inst, w) {
+  const px = inst.turn.px
+  for (let i = 0; i < SPINE; i++) inst.pden[i] === FLOOR && inst.pk2[i] === NONE && (inst.pv[i] = px + (inst.pv[i] - px) * w)
 }
 //
 // How long its body is drawn along itself through a swing (1: not
@@ -2492,6 +2531,7 @@ function lay(inst, floor, seen, dt = 0) {
   isTurning(inst) && smoothFold(inst)
   settle(inst, dt)
   rigidHead(inst)
+  inst.pden[SPINE - 1 - HEAD_PTS] >= 0 && roundNeck(inst)
   isTurning(inst) || easeBends(inst)
   holdTogether(inst)
   keepDrawn(inst)
@@ -2680,6 +2720,22 @@ function rigidHead(inst) {
   for (let i = neck + 1; i < SPINE; i++) {
     inst.xs[i] = inst.xs[neck] + dx / len * step * (i - neck)
     inst.ys[i] = inst.ys[neck] + dy / len * step * (i - neck)
+  }
+}
+//
+// Down a burrow its neck is rounded off where its straight head meets its
+// body bent along the way (the way's bends are tighter than its head is
+// long: else it folds there in a corner, its skin creased): NECK_ROUND
+// points either side of the neck eased toward their neighbours'
+// middle, NECK_PASSES times.
+//
+function roundNeck(inst) {
+  const neck = SPINE - 1 - HEAD_PTS
+  for (let pass = 0; pass < NECK_PASSES; pass++) {
+    for (let i = neck - NECK_ROUND; i <= neck + NECK_ROUND; i++) {
+      inst.xs[i] += ((inst.xs[i - 1] + inst.xs[i + 1]) * HALF - inst.xs[i]) * HALF
+      inst.ys[i] += ((inst.ys[i - 1] + inst.ys[i + 1]) * HALF - inst.ys[i]) * HALF
+    }
   }
 }
 //

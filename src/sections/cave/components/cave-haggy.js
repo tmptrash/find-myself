@@ -80,10 +80,15 @@ const STATE = { HOLD: 'hold', REACH: 'reach', FREE: 'free', CARRY: 'carry' }
 const HOOK_FROM = 70
 //
 // Hunting, its legs glow (cave-haggy-draw.js: a stripe down each): up as
-// it starts to hunt, on all through the meal its hunt ended in, out once
-// it has eaten (or hunts no more) — HUNT_FADE of the way a second.
+// it starts to hunt (HUNT_RISE of the way a second), on all through the
+// meal its hunt ended in, out once it has eaten (or hunts no more) —
+// HUNT_FADE of the way a second. The glow is its warning: a hand on
+// something living seizes it only once the glow is SEIZE_HUNT up — before
+// that the touch only alerts it (see senseTouch).
 //
 const HUNT_FADE = 2.5
+const HUNT_RISE = 5
+const SEIZE_HUNT = 0.6
 const FIRST_RANK = -2
 const KEPT_RANK = -1
 const HOOK_OUT = 40
@@ -617,7 +622,7 @@ export function onUpdate(inst, ctx) {
     planTick(inst, ctx)
   }
   const hunting = inst.meal.arm ? inst.meal.hunted : inst.mood === MOOD.STALK
-  inst.hunt += ((hunting ? 1 : 0) - inst.hunt) * Math.min(1, HUNT_FADE * dt)
+  inst.hunt += ((hunting ? 1 : 0) - inst.hunt) * Math.min(1, (hunting ? HUNT_RISE : HUNT_FADE) * dt)
   inst.visible = isInView(inst, ctx.view)
   inst.visible && pose(inst, inst.simAcc / step, dt)
 }
@@ -2647,9 +2652,10 @@ function trackBeings(inst, dt) {
 // What it touches, every step — nothing while it eats: it minds only its
 // meal then; and nothing while it is fed (tremor.sated s after a meal):
 // a runner may run over it, the hero walk into it, unharmed. Prey a hand
-// is on is caught, by a hand that may let go of what it holds (enough
-// others holding); else, as prey a limb or the head is on, it is felt —
-// and struck at with a free hand.
+// is on is caught — only while it hunts, its legs glowing (SEIZE_HUNT),
+// by a hand that may let go of what it holds (enough others holding);
+// else, as prey a hand, a limb or the head is on, it is felt — and,
+// frozen no more, struck at with a free hand.
 //
 function senseTouch(inst) {
   const beings = inst.beings
@@ -2659,11 +2665,11 @@ function senseTouch(inst) {
     const b = beings[j]
     if (!b.live || !b.prey) continue
     const arm = handOn(inst, b)
-    if (arm && (arm.state !== STATE.HOLD || inst.anchored - 1 >= GRIP.minSupport)) return seize(inst, arm, b)
+    if (arm && inst.hunt >= SEIZE_HUNT && (arm.state !== STATE.HOLD || inst.anchored - 1 >= GRIP.minSupport)) return seize(inst, arm, b)
     if (!arm && !limbOn(inst, b) && !headOn(inst, b)) continue
     notice(inst, b)
     turnToward(inst, b, true)
-    strikeAt(inst, b.x + inst.beingVx[j] * STRIKE_TIME, b.y + inst.beingVy[j] * STRIKE_TIME, true)
+    inst.freezeFor > 0 || strikeAt(inst, b.x + inst.beingVx[j] * STRIKE_TIME, b.y + inst.beingVy[j] * STRIKE_TIME, true)
   }
 }
 //

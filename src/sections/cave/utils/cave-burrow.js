@@ -39,6 +39,8 @@ import * as Platform from './cave-platform.js'
 //   chamber). Seen whole in the soil's cut: a
 //   mouth in a floor (DEN[kind].half px to either side, standing DEN_LIP
 //   px open over the soil's top), a way going down from it by its `legs`
+//   (the first never steeper than about 55°: a newt goes in along it
+//   without its body folding at the lip)
 //   ([px along, px down] each, to the side `side` says) — on from the
 //   last one to the chamber it shares, if it has one — round every corner
 //   on a bend no tighter than `bend` px (so its walls never fold over;
@@ -99,47 +101,47 @@ const NEWT_BURROWS = [
   {
     floor: 'passage',
     mouths: [
-      { x: 840, side: -1, legs: [[10, 50], [30, 26], [40, 40], [30, 6]] }
+      { x: 840, side: -1, legs: [[30, 40], [26, 30], [34, 36], [26, 8]] }
     ]
   },
   {
     floor: 'passage',
     room: { x: 1850, deep: 140 },
     mouths: [
-      { x: 1725, side: 1, legs: [[8, 56], [36, 26], [14, 52]] },
-      { x: 2000, side: -1, legs: [[12, 46], [44, 30], [20, 52]] }
+      { x: 1725, side: 1, legs: [[30, 40], [26, 36], [14, 50]] },
+      { x: 2000, side: -1, legs: [[30, 40], [36, 36], [16, 46]] }
     ]
   },
   {
     floor: 'passage',
     room: { x: 2268, deep: 132 },
     mouths: [
-      { x: 2150, side: 1, legs: [[16, 48], [30, 34], [10, 44]] },
-      { x: 2385, side: -1, legs: [[10, 52], [28, 18], [14, 48]] }
+      { x: 2150, side: 1, legs: [[30, 40], [24, 36], [10, 46]] },
+      { x: 2385, side: -1, legs: [[30, 40], [26, 32], [12, 46]] }
     ]
   },
   {
     floor: 'deep',
     room: { x: 1125, deep: 125 },
     mouths: [
-      { x: 1010, side: 1, legs: [[8, 40], [30, 20], [10, 28]] },
-      { x: 1245, side: -1, legs: [[10, 50], [36, 30], [14, 54]] }
+      { x: 1010, side: 1, legs: [[28, 36], [26, 26], [8, 22]] },
+      { x: 1245, side: -1, legs: [[30, 40], [30, 36], [12, 52]] }
     ]
   },
   {
     floor: 'deep',
     room: { x: 1560, deep: 115 },
     mouths: [
-      { x: 1440, side: 1, legs: [[8, 56], [34, 30], [14, 60]] },
-      { x: 1640, side: -1, legs: [[6, 46], [16, 52]] }
+      { x: 1440, side: 1, legs: [[30, 40], [28, 40], [12, 58]] },
+      { x: 1640, side: -1, legs: [[26, 36], [12, 56]] }
     ]
   },
   {
     floor: 'deep',
     room: { x: 2520, deep: 118 },
     mouths: [
-      { x: 2400, side: 1, legs: [[10, 46], [30, 24], [12, 42]] },
-      { x: 2650, side: -1, legs: [[14, 42], [24, 46], [20, 26]] }
+      { x: 2400, side: 1, legs: [[30, 40], [26, 30], [10, 40]] },
+      { x: 2650, side: -1, legs: [[30, 40], [24, 40], [16, 24]] }
     ]
   }
 ]

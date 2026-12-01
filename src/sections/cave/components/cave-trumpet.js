@@ -98,8 +98,10 @@ const PUPIL_SHIFT = 0.4
 // over the water's paint, a faint shine round it (a ring SHINE times the
 // ball out, SHINE_W of it wide, SHINE_ALPHA), its white (WHITE_ALPHA),
 // iris and pupil again (OVER_ALPHA, so the water does not wash its look
-// out) and its glint; all as open as its lids are.
+// out) and its glint; all as open as its lids are — and, as it opens them
+// (hunting fish), they bulge out of its head: EYE_GROW bigger, wide open.
 //
+const EYE_GROW = 0.5
 const EYE_WHITE = 0.95
 const IRIS = 0.6
 const PUPIL_OPEN = 0.36
@@ -431,7 +433,7 @@ export function onDrawShine(inst, view) {
   const halfW = atlas ? atlas.w * SCALE * HALF : 0
   if (open <= 0 || inst.x + halfW < view.left || inst.x - halfW > view.right) return
   const k = inst.k
-  const r = EYE_R * SCALE
+  const r = eyeRadius(open)
   const pr = r * (PUPIL_R + (PUPIL_OPEN - PUPIL_R) * open)
   EYES.forEach(eye => {
     const x = inst.x + (eye.x - MID_X) * SCALE
@@ -851,7 +853,7 @@ function drawEyes(inst) {
   EYES.forEach(eye => {
     const x = inst.x + (eye.x - MID_X) * SCALE
     const y = inst.bodyTop + (eye.y - BODY_ROW) * SCALE
-    const r = EYE_R * SCALE
+    const r = eyeRadius(open)
     if (inst.lid < 1) {
       const lx = inst.look ? inst.look.x - x : 0
       const ly = inst.look ? inst.look.y - y : 0
@@ -870,6 +872,12 @@ function drawEyes(inst) {
     Ring.disc(k, x, lidY, lr, lidH, inst.lidRgb, 1)
     Ring.ring(k, x, lidY, lr, lidH, TOOTH_EDGE, inst.lidEdgeRgb, 1)
   })
+}
+//
+// An eye's radius, `open` (0 … 1) as its lids are: bulging as it opens.
+//
+function eyeRadius(open) {
+  return EYE_R * SCALE * (1 + EYE_GROW * open)
 }
 //
 // The picture cut into its parts, baked once per page at BAKE_OVER times

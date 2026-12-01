@@ -134,8 +134,9 @@ const ROOT_CAP = Array.from({ length: ROOT_CAP_STEPS }, (_, n) => Math.cos(n / R
 // the skin, so its end shows as a soft half circle; what lies off the
 // head comes in whole over OUT_SOFT px past the outline (no gap between
 // head and limb, no hard corner of a limb poking out past the head's
-// edge) — but its rounded end never: that stays as faint as on the head
-// (a limb lifted over the head points it down, out under the head's rim).
+// edge) — but its rounded end never: that stays as faint as on the head,
+// and is gone CAP_SOFT px past the outline (a limb lifted over the head
+// points it down, out under the head's rim: no lip of it shows there).
 // Its drawn root is pulled in so that the rounded end lies on the head
 // (see rootIn: as far out as it has the room, found in ROOT_STEPS
 // halvings).
@@ -150,6 +151,7 @@ const ROOT_SHADE = 22
 const ROOT_RIM = 0.94
 const ROOT_FADE = 14
 const OUT_SOFT = 10
+const CAP_SOFT = 3
 const ROOT_STEPS = 12
 const ROOT_ROOM = 0.6
 const RIM_ANGLES = 64
@@ -879,11 +881,12 @@ function pushPair(inst, x, y, nx, ny, u) {
 //
 function opacityAt(strip, x, y) {
   if (strip.fade >= 1 || !strip.rim) return 1
-  if (strip.cap) return strip.fade
   const lx = (x - strip.hx) * strip.c + (y - strip.hy) * strip.s
   const ly = (y - strip.hy) * strip.c - (x - strip.hx) * strip.s
-  const out = Math.max(0, Math.min(1, (vecLen(lx, ly) - rimAt(strip, lx, ly)) / OUT_SOFT))
-  return strip.fade + (1 - strip.fade) * out * out * (3 - 2 * out)
+  const past = vecLen(lx, ly) - rimAt(strip, lx, ly)
+  if (strip.cap) return strip.fade * (1 - smoothStep(past / CAP_SOFT))
+  const out = smoothStep(past / OUT_SOFT)
+  return strip.fade + (1 - strip.fade) * out
 }
 //
 // The head as drawn this frame, for its limbs' roots (written to

@@ -1,5 +1,6 @@
 import { CFG } from '../cfg.js'
 import { isTouchDevice } from './touch-input.js'
+import { hiddenBottom, pageHeight } from './page-size.js'
 import { applyForestFilmGrainToCanvas } from '../sections/forest/utils/forest-parallax-grain.js'
 
 //
@@ -35,7 +36,8 @@ const JUMP_ARROW_MARGIN_X = 36
 const CIRCLE_RADIUS = 62
 //
 // Levels fill the whole screen: the buttons sit this far above its bottom
-// edge (and ARROW_MARGIN_X / JUMP_ARROW_MARGIN_X in from its sides).
+// edge (and ARROW_MARGIN_X / JUMP_ARROW_MARGIN_X in from its sides) — above
+// what of the page a browser's bar covers there (see page-size.js).
 //
 const CONTROL_BOTTOM_MARGIN = 36
 //
@@ -180,7 +182,7 @@ export function create(k, opts = {}) {
   const upright = k.height() > k.width()
   const centerGap = upright ? ARROW_CENTER_GAP_UPRIGHT : ARROW_CENTER_GAP
   const scale = Math.min(1, k.width() / (upright ? CONTROLS_FULL_W_UPRIGHT : CONTROLS_FULL_W))
-  const centerY = k.height() - (CONTROL_BOTTOM_MARGIN + CIRCLE_RADIUS) * scale
+  const centerY = k.height() * (1 - hiddenBottom() / pageHeight()) - (CONTROL_BOTTOM_MARGIN + CIRCLE_RADIUS) * scale
   const leftX = ((upright ? ARROW_MARGIN_X_UPRIGHT : ARROW_MARGIN_X) + CIRCLE_RADIUS) * scale
   const rightX = leftX + centerGap * scale
   const arrowHalfW = Math.min(HIT_HALF_WIDTH, centerGap / 2)

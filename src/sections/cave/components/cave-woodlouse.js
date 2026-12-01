@@ -142,13 +142,12 @@ const NUDGE = 70
 //   SPINE_UP px over it, its legs stepping under it (HIPS: where they
 //   are hinged — [px ahead of its middle, px toward the ground], the far
 //   side's five first). Where the ground is not straight under it its
-//   body gives a little: it bends by as much as the ground turns between
-//   its two ends (up to BEND_MOST rad either way, coming to it at
-//   TILT_RATE per s) — over a bump its ends dip, in a hollow they rise —
-//   and a leg whose foot lies farther off than it is long is drawn out
-//   to it (up to LEG_STRETCH of its length). In a burrow it walks the
-//   bore's floor the same way, on its legs, bending round the way's
-//   turns;
+//   body gives to it, plate by plate (see FLEX_SAMPLES) — over a bump it
+//   arches, in a hollow it sags —, and a leg whose foot lies farther off
+//   than it is long is drawn out to it (up to LEG_STRETCH of its length).
+//   In a burrow it walks the bore's floor the same way, on its legs,
+//   bent by as much as the way turns between its two ends (up to
+//   BEND_MOST rad either way, coming to it at TILT_RATE per s);
 // - its head sits in the hole at the front of its shell, low under its
 //   last plate: HEAD_HOLE of the shell picture's length from its tail
 //   and of its height from its back;
@@ -187,6 +186,18 @@ const STRIDE = 9
 const LIFT = 2.5
 const TILT_RATE = 8
 const BEND_MOST = 0.55
+//
+// Walking in sight its shell is no stiff plate: its plates give to the
+// ground they go over. A ray finds the ground under FLEX_SAMPLES points
+// along it, and each point of the shell sags into a hollow or rides up
+// a bump by as far as the ground lies off the line its body is tilted to
+// (FLEX_MOST px at most either way), eased at FLEX_RATE per s and smoothed
+// (FLEX_PASSES) so it bends round, never in a corner.
+//
+const FLEX_SAMPLES = 5
+const FLEX_MOST = 6
+const FLEX_RATE = 10
+const FLEX_PASSES = 2
 const LEG_STRETCH = 1.25
 const HIP_DOWN = 1
 const FLIP_TIME = 0.38
@@ -236,6 +247,8 @@ export function create(cfg) {
     grounded: true,
     dir: Math.random() < HALF ? -1 : 1,
     tilt: 0,
+    flex: new Float32Array(FLEX_SAMPLES),
+    flexOff: new Float32Array(SHELL),
     state: STATE.WALK,
     t: 0,
     curl: 0,
@@ -651,7 +664,8 @@ function walk(inst, dt, eco, seen) {
   inst.x += Math.sign(dx) * Math.min(Math.abs(dx), speed * dt * (inst.turn < 1 ? TURN_CREEP : 1))
   inst.y = ((seen ? Rays.down(inst.x, inst.y) : null) ?? Habitat.walkY(floor, inst.x)) - BODY_UP
   inst.tilt += (Math.atan(Habitat.slope(floor, inst.x)) - inst.tilt) * Math.min(1, TILT_RATE * dt)
-  bendTo(inst, Math.atan(Habitat.slope(floor, inst.x + LEN * HALF)) - Math.atan(Habitat.slope(floor, inst.x - LEN * HALF)), dt)
+  bendTo(inst, 0, dt)
+  feelUnder(inst, floor, seen, dt)
   if (inst.wantClimb >= 0 && Math.abs(inst.climbs[inst.wantClimb].x - inst.x) <= ARRIVE) return startClimb(inst)
   if (inst.into < 0 || Math.abs(dx) > ARRIVE) return
   const hole = inst.holes[inst.into]
@@ -847,6 +861,39 @@ function wayTilt(inst, den, s, out) {
 // Its body comes to the bend the ground under it asks for (rad: over 0
 // its ends dip), never past BEND_MOST.
 //
+//
+// The ground under its body (see FLEX_SAMPLES): how far it lies off the
+// line its body is tilted to at each sample, eased in (out of sight: the
+// floor's own line, nothing to give to).
+//
+function feelUnder(inst, floor, seen, dt) {
+  const mid = inst.y + BODY_UP
+  const slope = Math.tan(inst.tilt)
+  const e = Math.min(1, FLEX_RATE * dt)
+  for (let n = 0; n < FLEX_SAMPLES; n++) {
+    const dx = (n / (FLEX_SAMPLES - 1) - HALF) * LEN
+    const line = mid + dx * slope
+    const ground = seen ? Rays.down(inst.x + dx, line - BODY_UP) ?? line : line
+    inst.flex[n] += (Math.max(-FLEX_MOST, Math.min(FLEX_MOST, ground - line)) - inst.flex[n]) * e
+  }
+}
+//
+// Its shell as laid, given to the ground under it (see FLEX_SAMPLES):
+// each point moved down (or up) as far as the ground lies off its line
+// there, the moves smoothed along it.
+//
+function flexShell(inst) {
+  const off = inst.flexOff
+  for (let i = 0; i < SHELL; i++) {
+    const u = Math.max(0, Math.min(FLEX_SAMPLES - 1, ((inst.sx[i] - inst.x) / LEN + HALF) * (FLEX_SAMPLES - 1)))
+    const n = Math.min(FLEX_SAMPLES - 2, Math.floor(u))
+    off[i] = inst.flex[n] + (inst.flex[n + 1] - inst.flex[n]) * (u - n)
+  }
+  for (let pass = 0; pass < FLEX_PASSES; pass++) {
+    for (let i = 1; i < SHELL - 1; i++) off[i] += ((off[i - 1] + off[i + 1]) * HALF - off[i]) * HALF
+  }
+  for (let i = 0; i < SHELL; i++) inst.sy[i] += off[i]
+}
 function bendTo(inst, want, dt) {
   inst.bend += (Math.max(-BEND_MOST, Math.min(BEND_MOST, want)) - inst.bend) * Math.min(1, TILT_RATE * dt)
 }
@@ -1046,6 +1093,7 @@ function drawOut(inst, k, parts) {
   else if (inst.climb >= 0) layOnWall(inst)
   else layShell(inst.sx, inst.sy, inst.x, ground - up - hopOf(inst), inst.tilt * (1 - inst.curl) + inst.roll * inst.curl + spin * inst.dir, inst.curl, inst.dir, 1, upright ? inst.bend : 0)
   const stepping = upright && !yaw
+  stepping && inst.climb < 0 && flexShell(inst)
   stepping ? drawLegs(inst, k, parts, 0, FAR_LEGS, true, side) : drawLooseLegs(k, parts, inst.sx, inst.sy, side, yaw ? YAW_FOLD : inst.curl, kickOf(inst), inst.t * WAVE_HZ * TAU + inst.phase, 1)
   drawShell(k, parts, inst.sx, inst.sy, side, inst.curl, yaw ? 1 - yaw.fade : 1)
   yaw?.fade > 0 && layYaw(inst, yawOf(inst, 1))

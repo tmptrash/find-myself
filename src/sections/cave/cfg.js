@@ -542,9 +542,9 @@ export const CAVE_CFG = {
     floors: ['passage', 'deep'],
     //
     // Whether the surface the walkers' rays land on is drawn, as a red
-    // line (cave-eco-ray.js).
+    // line (cave-eco-ray.js): not, but from the layers panel.
     //
-    showGround: true,
+    showGround: false,
     //
     // How many of each kind: `start` at the level's start; `low` — under
     // it a newcomer arrives every[0]..+every[1] s; `most` — never more

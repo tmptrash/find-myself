@@ -15,6 +15,8 @@ let globalMuteProceduralSounds = false
 // nothing wakes it then but resumeGlobalAudio.
 //
 let audioHeld = false
+let engineAudio = null
+let awake = false
 const WAKE_EVENTS = ['pointerdown', 'touchend', 'keydown', 'pageshow', 'focus']
 const WAKE_LISTEN = { capture: true, passive: true }
 const VISIBILITY_EVENT = 'visibilitychange'
@@ -273,6 +275,18 @@ export async function startAudioContext(inst) {
     ctx.resume()
   })
 }
+/**
+ * Keeps the live engine's own AudioContext awake as this module's is (the
+ * engine plays its sounds — the menu's birds — on one of its own, which a
+ * phone may start asleep, after a reboot with no touch since): woken by a
+ * touch, a key, the page shown or focused again (see keepAudioAwake).
+ * @param {AudioContext|null} ctx - The engine's context; null once it is gone
+ */
+export function watchEngineAudio(ctx) {
+  engineAudio = ctx
+  keepAudioAwake()
+}
+
 /**
  * Wakes an AudioContext that sleeps ('suspended', or 'interrupted' on a
  * phone) — not while the game itself holds it asleep (suspendGlobalAudio).
@@ -1144,17 +1158,21 @@ function getAudioContext() {
 // the screen locked, another app's sound: iOS) or 'suspended' — and never
 // wakes it by itself; the game woke it only from 'suspended', so it could
 // go silent for good. A touch, a key, the page shown or focused again
-// (WAKE_EVENTS): it is woken — unless the game itself put it to sleep
-// (suspendGlobalAudio). Listened for once a page: the listeners hold
-// nothing but this module's context.
+// (WAKE_EVENTS): it is woken, and the live engine's own with it — unless
+// the game itself put them to sleep (suspendGlobalAudio). Listened for
+// once a page: the listeners hold nothing but this module's contexts (the
+// engine's is let go as its engine goes: watchEngineAudio(null)).
 //
 function keepAudioAwake() {
+  if (awake) return
+  awake = true
   WAKE_EVENTS.forEach(name => window.addEventListener(name, wakeAudio, WAKE_LISTEN))
   document.addEventListener(VISIBILITY_EVENT, wakeAudio, WAKE_LISTEN)
 }
 function wakeAudio() {
-  if (!audioContext || audioHeld || document.hidden || !isAsleep(audioContext)) return
-  audioContext.resume().catch(ignoreWakeError)
+  if (audioHeld || document.hidden) return
+  audioContext && isAsleep(audioContext) && audioContext.resume().catch(ignoreWakeError)
+  engineAudio && isAsleep(engineAudio) && engineAudio.resume().catch(ignoreWakeError)
 }
 function ignoreWakeError() {
   return null

@@ -1,3 +1,4 @@
+import * as Rootlet from '../../../utils/rootlet.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
@@ -5,9 +6,10 @@ import * as Burrow from '../utils/cave-burrow.js'
 import * as Layout from '../utils/cave-layout.js'
 import * as Surface from '../utils/cave-surface.js'
 //
-// A stalk-eye's roots in the soil under it (as the forest's stalk-eyes run
-// on down under the ground): ROOTS roots out of its foot, each first down
-// into the slab (DOWN px, leaning off to its side) and then away sideways
+// A stalk-eye's root in the soil under it (as the forest's stalk-eyes run
+// on down under the ground): one root out of its foot, first down into
+// the slab (DOWN px, leaning ROOT_LEAN off to its side — by the eye's
+// seed, one side or the other) and then away sideways
 // through it — never out of the soil (nor out of the world: below its
 // bottom the soil runs on unseen): every step keeps SOIL_PAD px of soil
 // over and under it, turning (STEER rad a try, STEER_TRIES tries either
@@ -15,9 +17,10 @@ import * as Surface from '../utils/cave-surface.js'
 // past the edge of the screen (LONG px, or till the soil gives out). A root
 // wanders (WOBBLE rad a step) about the way it heads (HEAD rad below
 // level, eased in at TURN of the way a step), thins from ROOT_W of the
-// stalk's foot to TIP_W, and puts out a rootlet now and then (every
-// ROOTLET.every px: ROOTLET.long px, off at ROOTLET.turn rad, ROOTLET.w of
-// the root's width there; ranges are [from, to]). Earth-dark inks
+// stalk's foot to TIP_W, and puts out small rootlets all along it past
+// DOWN px (ROOTLETS: see utils/rootlet.js — every `every` px a hair
+// `long` px, off at `turn` rad, `w` of the root's width at its base;
+// ranges are [from, to]). Earth-dark inks
 // (CAVE_CFG.creature root…: a CONTOUR px contour, a lit middle LIGHT of
 // its width), a faint trace (OPACITY) in the soil, drawn just over it, behind
 // all that lives in the cave — and behind the burrows: cut out of their
@@ -25,7 +28,7 @@ import * as Surface from '../utils/cave-surface.js'
 // no wider or taller than TILE px (film grain as on every bake), drawn as
 // sprites.
 //
-const ROOTS = [{ side: -1, lean: 0.5 }, { side: 1, lean: 0.45 }, { side: 1, lean: 0.9 }]
+const ROOT_LEAN = 0.5
 const STEP = 9
 const DOWN = 34
 const HEAD = 0.14
@@ -39,7 +42,8 @@ const ROOT_W = 0.75
 const TIP_W = 1.4
 const CONTOUR = 2
 const LIGHT = 0.3
-const ROOTLET = { every: [220, 380], long: [40, 100], turn: [0.4, 0.8], w: 0.45 }
+const ROOTLETS = { every: [20, 50], long: [8, 26], turn: [0.4, 1], bend: 1.1, w: 0.55, tip: 0.4, steps: 4 }
+const SIDES = 2
 const OPACITY = 0.45
 const TILE = 2048
 const PAD = 6
@@ -98,9 +102,9 @@ export function create(cfg) {
     getHeroPos: cfg.getHeroPos,
     isShown: cfg.isShown ?? null,
     onPulse: cfg.onPulse ?? null,
-    roots: ROOTS.map(spec => layRoot(rng, cfg.x, cfg.y, cfg.width * ROOT_W, spec)),
+    roots: [layRoot(rng, cfg.x, cfg.y, cfg.width * ROOT_W, cfg.seed % SIDES ? 1 : -1)],
     pulses: [],
-    restUntil: ROOTS.map(() => 0),
+    restUntil: [0],
     time: 0,
     nextIn: 0,
     at: k.vec2(0, 0)
@@ -253,35 +257,27 @@ function bakeGlow(k, sprite, ink, seed) {
   k.loadSprite(sprite, canvas)
 }
 //
-// One root: its main line out of the foot and its rootlets, each a list
-// of points with the width there and whether a burrow hides it (`hid`).
+// The root: its main line out of the foot (to `side`) and its rootlets,
+// each a list of points with the width there (the main line's points also
+// whether a burrow hides them: `hid`).
 //
-function layRoot(rng, x, y, w, spec) {
-  const main = grow(rng, x, y + SOIL_PAD, Math.PI * HALF - spec.side * spec.lean, spec.side, w, between(rng, LONG), true)
-  const lines = [main]
-  let next = between(rng, ROOTLET.every)
-  for (let i = 1; i < main.length; i++) {
-    if (main[i].s < next) continue
-    next += between(rng, ROOTLET.every)
-    const side = rng() < HALF ? -1 : 1
-    const p = main[i]
-    lines.push(grow(rng, p.x, p.y, p.a + side * between(rng, ROOTLET.turn), spec.side, p.w * ROOTLET.w, between(rng, ROOTLET.long), false))
-  }
-  return lines
+function layRoot(rng, x, y, w, side) {
+  const main = grow(rng, x, y + SOIL_PAD, Math.PI * HALF - side * ROOT_LEAN, side, w, between(rng, LONG))
+  return [main, ...Rootlet.sprout(rng, main, at => main[Math.min(main.length - 1, Math.round(at))].w, { ...ROOTLETS, from: DOWN })]
 }
 //
 // A line grown through the soil from a point: heading `angle`, eased
 // toward heading off sideways (`side`, HEAD below level) once DOWN px into
-// it (a main root; a rootlet keeps its own way), wandering, kept in the
-// soil; `long` px at most. Its width falls from `w` to TIP_W.
+// it, wandering, kept in the soil; `long` px at most. Its width falls from
+// `w` to TIP_W.
 //
-function grow(rng, x, y, angle, side, w, long, main) {
+function grow(rng, x, y, angle, side, w, long) {
   const pts = [{ x, y, a: angle, s: 0, w }]
   const head = side > 0 ? HEAD : Math.PI - HEAD
   let a = angle
   let s = 0
   while (s < long) {
-    main && s > DOWN && (a += wrap(head - a) * TURN)
+    s > DOWN && (a += wrap(head - a) * TURN)
     a += (rng() - HALF) * WOBBLE
     const turn = steer(x, y, a)
     if (turn === null) break

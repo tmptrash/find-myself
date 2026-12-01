@@ -396,8 +396,9 @@ function addGroup(inst, group) {
   group.rows.forEach(row => addRow(inst, row))
 }
 //
-// A layer's box, as it was kept (else shown, the rays' surface as
-// cave-eco.js has it), and — for a burrows' kind — its count field.
+// A layer's box, as it was kept (else shown; the rays' surface always as
+// cave-eco.js has it at first: off, whatever was kept), and — for a
+// burrows' kind — its count field.
 //
 function addRow(inst, row) {
   const line = document.createElement('label')
@@ -405,7 +406,7 @@ function addRow(inst, row) {
   const box = document.createElement('input')
   box.type = 'checkbox'
   const kept = inst.saved.shown?.[row.key]
-  box.checked = typeof kept === 'boolean' ? kept : row.key === LAYER.RAY ? inst.level.eco.shown.ray : true
+  box.checked = row.key === LAYER.RAY ? inst.level.eco.shown.ray : typeof kept === 'boolean' ? kept : true
   show(inst, row.key, box.checked)
   inst.ticks[row.key] = box
   box.addEventListener('change', () => flip(inst, row.key, box.checked))

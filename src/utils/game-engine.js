@@ -14,7 +14,7 @@ import * as BootLoader from "./boot-loader.js"
 import { installLevelFadeIn } from "./transition.js"
 import { setFocusCanvas, focusGameCanvas } from "./canvas-focus.js"
 import { resetPhysicalInputLayer } from "./helper.js"
-import { unlockWaterStepsAudio, unlockEarTreeWhisperAudio } from "./sound.js"
+import { unlockWaterStepsAudio, unlockEarTreeWhisperAudio, watchEngineAudio } from "./sound.js"
 import { fitPageSize, pageHeight, pageWidth } from "./page-size.js"
 import { unloadSprite } from "./sprite-unload.js"
 
@@ -409,6 +409,7 @@ export function teardownEngine(k) {
   // itself, but only on the next "frameEnd" event — remove it from the DOM
   // right away too so a stale frame never overlaps the freshly booted canvas.
   //
+  watchEngineAudio(null)
   closeKaplayAudio(k)
   try {
     k.quit?.()
@@ -447,9 +448,12 @@ async function initKaplayWithRetry(resolutionMode) {
       //
       // Kaplay resets <html> / <body> to 100% size; where that falls
       // short of the screen (iPhone home-screen app) stretch them again,
-      // and the canvas follows on Kaplay's resize observer.
+      // and the canvas follows on Kaplay's resize observer. Its own
+      // AudioContext (the menu's birds play on it) is woken with the
+      // page's own after a phone put it to sleep (watchEngineAudio).
       //
       fitPageSize()
+      watchEngineAudio(k.audioCtx ?? null)
       activeCanvas = canvas
       return k
     } catch (err) {

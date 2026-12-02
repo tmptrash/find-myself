@@ -35,8 +35,8 @@ import * as Surface from '../utils/cave-surface.js'
 // edge comes near; an eye's root never back up over its foot's depth.
 // Earth-dark inks (CAVE_CFG.creature root…: a CONTOUR px contour, a lit
 // middle LIGHT of its width), solid, drawn just over the soil, behind all
-// that lives in the cave — and behind the burrows: cut out of their
-// hollows. All of it is baked as one (every line's and rootlet's contour
+// that lives in the cave — and behind the burrows: across their hollows
+// it shows only faintly (BORE_SHOW of it). All of it is baked as one (every line's and rootlet's contour
 // first, then every body, then every lit middle), so where roots meet
 // their bodies run into one another inside one unbroken outline. Baked
 // once per live k, on canvases no wider or taller than TILE px (film
@@ -65,6 +65,7 @@ const STEER = 0.15
 const STEER_TRIES = 7
 const CONTOUR = 2
 const LIGHT = 0.3
+const BORE_SHOW = 0.3
 const ROOTLETS = { every: [18, 40], long: [9, 22], turn: [0.6, 1.1], bend: 1.5, w: 0.45, tip: 0.35, steps: 5 }
 const ROOTLET_SEED = 7351
 const TILE = 2048
@@ -77,9 +78,9 @@ const SPRITE = 'cave0-stalk-roots'
 // (every PULSE.every s, PULSE.from px out along a root, while the hero is
 // within PULSE.near px of the foot) or where the hero lands over a root
 // (its line within PULSE.feel px of his feet; not again on that root for
-// PULSE.rest s), unseen where its root runs behind a burrow. At the foot
-// it goes on up into the stalk (onPulse). It is
-// a glowing bead with a fading tail: PULSE.beads glows over PULSE.tail px
+// PULSE.rest s), as faint as its root where that runs behind a burrow.
+// At the foot it goes on up into the stalk (onPulse). It is a glowing
+// bead with a fading tail: PULSE.beads glows over PULSE.tail px
 // behind it, the bead PULSE.r px round, its hot core PULSE.core of that
 // (creature rootPulse, rootPulseCore). Both glows are baked once per
 // live k (GLOW_PX across, grained; CLEAR: the hex alpha of their rim).
@@ -270,10 +271,9 @@ function drawPulses(inst, view) {
   }
 }
 function drawGlow(inst, sprite, pts, s, r, opacity, view) {
-  if (s > pts[pts.length - 1].s || pts[indexAt(pts, s)].hid) return
   const at = pointAt(pts, s, inst.at)
   if (!at || at.x + r < view.left || at.x - r > view.right || at.y + r < view.top || at.y - r > view.bottom) return
-  inst.k.drawSprite({ sprite, pos: at, width: r * 2, height: r * 2, anchor: 'center', opacity })
+  inst.k.drawSprite({ sprite, pos: at, width: r * 2, height: r * 2, anchor: 'center', opacity: opacity * (pts[indexAt(pts, s)].hid ? BORE_SHOW : 1) })
 }
 //
 // The point `s` px along a line from its first point (written to `out`;
@@ -466,7 +466,7 @@ function bakeRoot(net, tiles) {
       paintRoots(ctx, net, tx, ty)
       ctx.clearRect(0, Layout.WORLD_H - ty, w, h)
       ctx.translate(-tx, -ty)
-      Burrow.cutBores(ctx, { x1: tx, y1: ty, x2: tx + w, y2: ty + h })
+      Burrow.cutBores(ctx, { x1: tx, y1: ty, x2: tx + w, y2: ty + h }, BORE_SHOW)
       applyForestFilmGrainToCanvas(canvas, GRAIN_SEED + net.seed + tx + ty)
       const sprite = `${SPRITE}-${Math.round(tx)}-${Math.round(ty)}`
       net.k.loadSprite(sprite, canvas)

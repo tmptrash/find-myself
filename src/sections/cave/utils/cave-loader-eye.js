@@ -6,13 +6,13 @@ import { LEAF_LOOK } from './cave-creature-paint.js'
 //
 // The loader's eye for the cave (boot-loader.js draws it while a cave level
 // loads): the cave's stalk-eye (cave-stalk-eye.js) lying on its side, calm,
-// as the level draws it — rose roots at its foot, a rose stalk tapering from its root to the eye, contoured, with a lit line and
-// an ochre vein along it, round little leaves on either side of it and a
-// few pale buds; on its tip the eye in its fleshy bulb (tufts on its back,
-// its lit top, pale spots), open over its whole head, behind lids that
-// shut from above (cave-bulb-eye.js). The stalk grows with the loading
-// progress; it sways, the eye looks about and blinks
-// (loader-eye-motion.js). SVG units are CSS px.
+// as the level draws it — a rose stalk tapering from its root to the eye,
+// contoured, with a lit line and an ochre vein along it, round little
+// leaves on either side of it and a few pale buds; on its tip the eye in
+// its fleshy bulb (tufts on its back, its lit top, pale spots), open over
+// its whole head, behind lids that shut from above (cave-bulb-eye.js). The
+// stalk grows with the loading progress; it sways, the eye looks about
+// and blinks (loader-eye-motion.js). SVG units are CSS px.
 //
 const C = CAVE_CFG.creature
 const SVG_NS = 'http://www.w3.org/2000/svg'
@@ -73,22 +73,6 @@ const BUD_STEM = 5
 const BUD_W = 1.2
 const BUD_CAP = 2.2
 const BUD_LEAN = 0.5
-//
-// At its foot, the ground standing up along its left: roots spread out
-// along it (each `dy` off the root, heading `angle`, bending `bend` over
-// `len` px, `w` of W_BASE wide at its base, ROOT_TIP of that at its tip;
-// laid in ROOT_SEGS pieces).
-//
-const FOOT_ROOTS = [
-  { dy: -3, angle: -1.67, bend: -0.6, len: 27, w: 0.36 },
-  { dy: -2, angle: -2.02, bend: -0.5, len: 20, w: 0.3 },
-  { dy: -1, angle: -2.52, bend: -0.3, len: 13, w: 0.24 },
-  { dy: 3, angle: 1.67, bend: 0.6, len: 26, w: 0.36 },
-  { dy: 2, angle: 2.02, bend: 0.5, len: 19, w: 0.3 },
-  { dy: 1, angle: 2.52, bend: 0.3, len: 12, w: 0.24 }
-]
-const ROOT_TIP = 0.12
-const ROOT_SEGS = 6
 //
 // The eye: its ball EYE_R round with an EYE_CONTOUR contour (its bulb
 // BULB_EYE.bulb times that), its shaded white and lit face (as the
@@ -167,7 +151,7 @@ export function create(id) {
     spots: spotsOf(),
     rims: [rimInk(C.contour, LID_RIM + EYE_CONTOUR), rimInk(C.lidRim, LID_RIM), rimInk(C.contour, LID_RIM + EYE_CONTOUR), rimInk(C.lidRim, LID_RIM)]
   }
-  const layers = [buildRoots(), inst.budStemsContour, inst.budCapsContour, inst.budStems, inst.budCaps, inst.stalkContour, inst.stalk, inst.stalkLight, inst.vein, ...inst.leaves.nodes, inst.eye]
+  const layers = [inst.budStemsContour, inst.budCapsContour, inst.budStems, inst.budCaps, inst.stalkContour, inst.stalk, inst.stalkLight, inst.vein, ...inst.leaves.nodes, inst.eye]
   layers.forEach(node => svg.appendChild(node))
   buildEye(inst)
   return inst
@@ -259,33 +243,6 @@ function buildTufts(g) {
   }
   setLeafInks(inks, d)
   inks.nodes.forEach(node => g.appendChild(node))
-}
-//
-// The roots at its foot (still): contoured, their lit middles.
-//
-function buildRoots() {
-  const g = svgEl('g', {})
-  const roots = FOOT_ROOTS.map(footRoot)
-  const inks = [[C.contour, CONTOUR, 1], [C.stem, 0, 1], [C.stemLight, 0, LIGHT_FRAC]]
-  inks.forEach(([fill, pad, share]) => g.appendChild(svgEl('path', { fill, d: roots.map(pts => ribbonPath(pts, pad, share, 0)).join(' ') })))
-  return g
-}
-//
-// One root (see FOOT_ROOTS): its points from its base, each with its
-// width and its normal.
-//
-function footRoot(def) {
-  const pts = []
-  let x = ROOT_X
-  let y = MID_Y + def.dy
-  for (let i = 0; i <= ROOT_SEGS; i++) {
-    const u = i / ROOT_SEGS
-    pts.push({ x, y, w: def.w * W_BASE * (1 + (ROOT_TIP - 1) * u) })
-    const a = def.angle + def.bend * u
-    x += Math.cos(a) * def.len / ROOT_SEGS
-    y += Math.sin(a) * def.len / ROOT_SEGS
-  }
-  return withNormals(pts)
 }
 //
 // The bulb (set back behind the ball, away from where the pupil looks;

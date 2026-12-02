@@ -15,7 +15,7 @@ import { BULB_EYE } from '../utils/cave-bulb-eye.js'
 // it means harm (see ARM), and a few pale buds (BUDS) — topped by one
 // big bloodshot eye in a fleshy bulb, open over its whole head, behind
 // lids that shut from above as a man's do (addBulbEye; falling asleep it
-// rolls its eye up under them: SLEEP_ROLL). Each
+// rolls its eye up under them before they shut: SLEEP_ROLL). Each
 // joint sways a little behind the one below it. It opens its eye as
 // things move near it and shuts it as they keep still (see WAKE; a
 // sleeper, cfg.sleeps, starts asleep). Its eye watches what it holds, else
@@ -202,8 +202,10 @@ const RAGE_AFTER = 0.1
 // The eye: radius, contour, veins (reaching in to VEIN_INNER of the
 // radius), pupil share (relaxed → tense), how far the pupil moves off
 // centre (and, as it falls asleep, how far of that up it rolls:
-// SLEEP_ROLL), wander clock, look easing, blink clock; its bulb's SPOTS
-// spots (each BULB_EYE.spot of the bulb out, SPOT_SIZE big, at random).
+// SLEEP_ROLL — all of it once its lids are ROLL_BY of the way shut, the
+// pupil gone up before they cover it; waking, it comes down as they
+// open), wander clock, look easing, blink clock; its bulb's SPOTS spots
+// (each BULB_EYE.spot of the bulb out, SPOT_SIZE big, at random).
 //
 const EYE_R = 26
 const EYE_CONTOUR = 1.8
@@ -213,6 +215,7 @@ const PUPIL_RELAXED = 0.3
 const PUPIL_TENSE = 0.18
 const LOOK_FRAC = 0.42
 const SLEEP_ROLL = 1
+const ROLL_BY = 0.3
 const SPOTS = 6
 const SPOT_SIZE = [0.6, 1.4]
 const WANDER_MIN = 1.5
@@ -282,6 +285,7 @@ export function create(cfg) {
     coilR: COIL_R * scale,
     armR: cfg.sleeps ? WAKE_R : ARM_R * scale,
     awake: cfg.sleeps ? 0 : 1,
+    roll: cfg.sleeps ? 1 : 0,
     stirFor: 0,
     arm: 0,
     leaflets: { ...THORNS, step: THORNS.step * scale, len: LEAFLET.len * scale, w: LEAFLET.w },
@@ -397,6 +401,16 @@ export function squeezeOf(inst) {
 }
 
 /**
+ * How long it holds what it has just caught: winding round it and
+ * holding it (s).
+ * @param {Object} inst - Stalk-eye inst
+ * @returns {number}
+ */
+export function holdTime(inst) {
+  return WRAP + inst.coil.holdFor
+}
+
+/**
  * Where its coil lies on the outline of the prey it holds (over it and
  * under it in turn, the loops' far and near sides): px along the prey's
  * body from its middle, along its way as shapeOf gives it (written to
@@ -421,6 +435,16 @@ export function contactsOf(inst, out) {
  */
 export function cameFrom(inst) {
   return inst.cameFrom
+}
+
+/**
+ * How far from its foot it catches prey at the most (enraged, at the end
+ * of a lunge): what a newt it lets go runs out of.
+ * @param {Object} inst - Stalk-eye inst
+ * @returns {number} px
+ */
+export function catchReach(inst) {
+  return inst.coilR * RAGE_REACH * LUNGE_OUT
 }
 
 /**
@@ -477,16 +501,22 @@ function flinch(inst) {
 }
 //
 // Its eye opening as things move near it, closing as they keep still and
-// quiet (see WAKE) — held open while it holds prey.
+// quiet (see WAKE) — held open while it holds prey; its pupil rolled up
+// as it dozes off (see ROLL_BY).
 //
 function wake(inst, dt) {
   if (dt <= 0) return
   inst.stirFor = Math.max(0, inst.stirFor - dt)
+  const was = inst.awake
   const coil = inst.coil.stage
-  if (coil !== STAGE.NONE && coil !== STAGE.RETRACT) {
-    inst.awake = 1
-    return
-  }
+  coil !== STAGE.NONE && coil !== STAGE.RETRACT ? (inst.awake = 1) : stirOrDoze(inst, dt)
+  const shut = 1 - inst.awake
+  inst.roll = inst.awake < was ? Math.max(inst.roll, Math.min(1, shut / ROLL_BY)) : Math.min(inst.roll, shut)
+}
+//
+// Open the more the more moves near it, else (still and quiet) dozing.
+//
+function stirOrDoze(inst, dt) {
   const motion = inst.motionNear(inst.x, inst.y, WAKE_R)
   const still = motion <= STILL_PACE && inst.stirFor <= 0
   inst.awake = Math.max(0, Math.min(1, inst.awake + (still ? -DOZE_RATE : WAKE_RATE * motion / RUN_PACE) * dt))
@@ -799,7 +829,7 @@ function aimEye(inst, seen, dt) {
   } else {
     tickWander(inst, reach)
   }
-  ty = ty * (1 - eye.squint) - reach * SLEEP_ROLL * (1 - inst.awake)
+  ty = ty * (1 - eye.squint) - reach * SLEEP_ROLL * inst.roll
   const ease = Math.min(1, dt * LOOK_EASE)
   eye.lookX += (tx - eye.lookX) * ease
   eye.lookY += (ty - eye.lookY) * ease

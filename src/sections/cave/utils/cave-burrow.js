@@ -275,13 +275,16 @@ export function isDug(x, y) {
 /**
  * Cuts the burrows' bores reaching into a world rect out of what is drawn
  * on a context: what lies in the soil behind a burrow (a stalk-eye's
- * roots) does not show across its hollow — the burrow lies in front.
+ * roots) shows across its hollow only as much as `keep` — the burrow lies
+ * in front.
  * @param {CanvasRenderingContext2D} ctx - World-translated context
  * @param {{x1: number, y1: number, x2: number, y2: number}} rect - World rect it covers
+ * @param {number} [keep=0] - How much of it still shows there (0: none … 1: all)
  */
-export function cutBores(ctx, rect) {
+export function cutBores(ctx, rect, keep = 0) {
   ctx.save()
   ctx.globalCompositeOperation = 'destination-out'
+  ctx.globalAlpha = 1 - keep
   ctx.fillStyle = COLORS.boreDeep
   get().holes.forEach(hole => overlaps(hole.box, rect) && fillWay(ctx, hole.bore, 0))
   ctx.restore()

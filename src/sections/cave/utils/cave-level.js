@@ -931,22 +931,25 @@ function nearer(at, x, y, near, out) {
 }
 //
 // A stalk-eye has caught its prey: a newt is held fast; the hero is out
-// of the world, held where he stood, and will come back before it.
+// of the world, held where he stood (its stalk creaking round him as
+// ropes pulled taut), and will come back before it.
 //
 function onCoilCatch(inst, prey, i) {
   if (prey !== COIL_HERO) return Newt.coil(prey, StalkEye.contactsOf(inst.stalkEyes[i], inst.coilSpots), NEWT_SQUEEZE)
   const char = inst.heroInst?.character
   if (inst.dead || !char?.exists?.()) return
   takeHero(inst, false)
+  CaveSound.playRopeStrain(inst.caveSound, StalkEye.holdTime(inst.stalkEyes[i]))
   inst.coiledHero = { x: inst.deathX, y: inst.deathY, eye: i }
   respawnBefore(inst, i)
 }
 //
-// A stalk-eye lets its prey go: a newt runs off; the hero breaks into his
-// fireflies and comes back soon after.
+// A stalk-eye lets its prey go: a newt runs off out of its reach; the
+// hero breaks into his fireflies and comes back soon after.
 //
 function onCoilLetGo(inst, prey, i) {
-  if (prey !== COIL_HERO) return prey.live && Newt.uncoil(prey, inst.stalkEyes[i].x, inst.eco)
+  const eye = inst.stalkEyes[i]
+  if (prey !== COIL_HERO) return prey.live && Newt.uncoil(prey, eye.x, inst.eco, StalkEye.catchReach(eye))
   const held = inst.coiledHero
   if (!held) return
   inst.coiledHero = null

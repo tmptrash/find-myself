@@ -72,7 +72,10 @@ import { CAVE_CFG } from '../cfg.js'
 //   away from it, whatever else it was at — and goes on fleeing for
 //   FEAR s after it last knew of the danger — for the nearest burrow of
 //   its kind on that side, where it stays down HIDE..+RANGE s; with no
-//   burrow that way it just runs on;
+//   burrow that way it just runs on; let go by a stalk-eye it flees its
+//   foot so, and for SHUN s keeps out of its reach (as far off its foot
+//   as the eye reaches and its own LENGTH more: shunned): no burrow or
+//   way out of one there, its roams stopped short of there;
 // - another newt it knows of near by: now and then (FIGHT_CHANCE, once
 //   it has been at peace PEACE..+RANGE s) it goes for it (HUNT px/s) —
 //   cave-eco.js settles the bite once its mouth is on the other's body —,
@@ -378,6 +381,7 @@ const WATCH = 2.5
 const WATCH_RANGE = 2.5
 const WATCH_BLIND = 2.6
 const FEAR = 4
+const SHUN = 20
 const HIDE = 9
 const HIDE_RANGE = 9
 const SLEEP = 12
@@ -588,6 +592,9 @@ export function create(cfg) {
     stripePool: [],
     fear: 0,
     fearX: 0,
+    shunX: 0,
+    shunFar: 0,
+    shunFor: 0,
     rival: null,
     peaceAt: PEACE + Math.random() * PEACE_RANGE,
     goal: cfg.x,
@@ -689,6 +696,7 @@ export function think(inst, dt, told, eco) {
   inst.bite = null
   inst.fear = told.danger ? FEAR : told.contact ? 0 : Math.max(0, inst.fear - dt)
   inst.fearX = told.danger ? told.dangerX : inst.fearX
+  inst.shunFor = Math.max(0, inst.shunFor - dt)
   inst.aim.on = false
   if (inst.fall.on || inst.coiled) return
   if (inst.state === STATE.HIDING && inst.den >= 0) return hungryInDen(inst, eco)
@@ -996,15 +1004,20 @@ export function coil(inst, at, pinch) {
 }
 
 /**
- * The stalk-eye has let it go: it runs from there (as from danger).
+ * The stalk-eye has let it go: it runs from there (as from danger) out of
+ * its reach, and keeps out of it a while (see SHUN).
  * @param {Object} inst - Newt
  * @param {number} fromX - World X of the stalk-eye's foot
  * @param {Object} eco - The burrows' world (its floors)
+ * @param {number} reach - How far from its foot the stalk-eye catches prey (px)
  */
-export function uncoil(inst, fromX, eco) {
+export function uncoil(inst, fromX, eco, reach) {
   inst.coiled = false
   inst.fear = FEAR
   inst.fearX = fromX
+  inst.shunX = fromX
+  inst.shunFar = reach + LENGTH
+  inst.shunFor = SHUN
   inst.frontSet = false
   inst.hindSet = false
   flee(inst, fromX, eco.floors[inst.floor])
@@ -1443,10 +1456,10 @@ function drawLid(inst, k, part) {
 //
 // From danger: away from it, for the nearest free burrow of its kind on
 // its floor that lies that way, and down it; with none it runs on that
-// way (never back past the danger to a burrow behind it) — but driven
-// into a corner (less than CORNER px of floor left that way, no burrow
-// there) it runs up the wall there, or, with no wall to climb, dashes
-// back past the danger.
+// way (never back past the danger to a burrow behind it; on out of a
+// place it shuns) — but driven into a corner (less than CORNER px of
+// floor left that way, no burrow there) it runs up the wall there, or,
+// with no wall to climb, dashes back past the danger.
 //
 function flee(inst, dangerX, floor) {
   let away = awayFrom(inst, dangerX)
@@ -1458,9 +1471,24 @@ function flee(inst, dangerX, floor) {
     hole = nearestHole(inst, away)
   }
   inst.into = hole
-  inst.goal = hole >= 0 ? inst.holes[hole].x : inst.x + away * ROAM
+  inst.goal = hole >= 0 ? inst.holes[hole].x : keepOff(inst, inst.x + away * ROAM)
   inst.waitFor = HIDE + Math.random() * HIDE_RANGE
   inst.state === STATE.FLEE || bolt(inst, STATE.FLEE)
+}
+//
+// Let go by a stalk-eye, it shuns its reach a while (see SHUN): whether
+// a spot lies in there.
+//
+function isShunned(inst, x) {
+  return inst.shunFor > 0 && Math.abs(x - inst.shunX) < inst.shunFar
+}
+//
+// A spot it makes for, put out of a place it shuns: at its edge on the
+// spot's side.
+//
+function keepOff(inst, x) {
+  if (!isShunned(inst, x)) return x
+  return inst.shunX + (x >= inst.shunX ? 1 : -1) * inst.shunFar
 }
 //
 // Which way is away from a danger at dangerX, by where it is beside the
@@ -1593,17 +1621,18 @@ function roam(inst, floor) {
   if (Math.abs(inst.goal - inst.x) > ARRIVE) return
   if (!isHungry(inst) && Math.random() < WANDER_OFF && goHome(inst)) return
   if (Math.random() < WALL_CHANCE && toWall(inst, floor)) return
-  inst.goal = Math.max(floor.x1, Math.min(floor.x2, inst.x + (Math.random() - HALF) * 2 * ROAM))
+  inst.goal = Math.max(floor.x1, Math.min(floor.x2, keepOff(inst, inst.x + (Math.random() - HALF) * 2 * ROAM)))
 }
 //
-// The nearest newt burrow on its floor no other newt lies in: to one
-// side of it (1 / -1) or on either (0); -1 for none.
+// The nearest newt burrow on its floor no other newt lies in, out of a
+// place it shuns: to one side of it (1 / -1) or on either (0); -1 for
+// none.
 //
 function nearestHole(inst, side) {
   let best = -1
   for (let i = 0; i < inst.holes.length; i++) {
     const hole = inst.holes[i]
-    if (hole.kind !== Burrow.HOLE_KIND.NEWT || hole.floor !== inst.floor || isTaken(inst, i)) continue
+    if (hole.kind !== Burrow.HOLE_KIND.NEWT || hole.floor !== inst.floor || isTaken(inst, i) || isShunned(inst, hole.x)) continue
     if (side !== 0 && (hole.x - inst.x) * side < 0) continue
     best = best < 0 || Math.abs(hole.x - inst.x) < Math.abs(inst.holes[best].x - inst.x) ? i : best
   }
@@ -2500,10 +2529,10 @@ function emerge(inst, floor, hole) {
 // The mouth it comes out at: another of its burrow's whose way comes into
 // the chamber from the other side (EXIT_OTHER of the time; always, with
 // the hero over its own), else its own (and its own while all the others
-// are blocked).
+// are blocked or in a place it shuns).
 //
 function exitOf(inst, hole) {
-  const others = (hole.mates ?? []).filter(i => i !== inst.den && inst.holes[i].side !== hole.side && !inst.holes[i].blocked)
+  const others = (hole.mates ?? []).filter(i => i !== inst.den && inst.holes[i].side !== hole.side && !inst.holes[i].blocked && !isShunned(inst, inst.holes[i].x))
   if (!others.length || (!hole.blocked && Math.random() >= EXIT_OTHER)) return inst.den
   return others[Math.floor(Math.random() * others.length)]
 }

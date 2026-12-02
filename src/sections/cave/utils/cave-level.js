@@ -45,6 +45,7 @@ import * as Glow from './cave-glow.js'
 import * as CaveSound from './cave-sound.js'
 import * as Eco from './cave-eco.js'
 import * as Newt from '../components/cave-newt.js'
+import * as Woodlouse from '../components/cave-woodlouse.js'
 import * as View from './cave-view.js'
 import * as Layers from './cave-layers.js'
 //
@@ -249,11 +250,16 @@ const BITE_BODY = [0.35, 0.85]
 // into his fireflies. He comes back RESPAWN_BACK px from its foot the way
 // he came up to it, along its floor (no nearer its ends than
 // RESPAWN_EDGE px; off the lake: on toward the stalk-eye RESPAWN_DRY_STEP
-// px at a time till dry) — to pass it again.
+// px at a time till dry) — to pass it again. Round a woodlouse going by
+// it — curled up at once into a hard ball (Woodlouse.coil) — LOUSE_COIL_HALF
+// px either way of its middle, as tight as the ball is round, pressing
+// nothing in; held only LOUSE_HOLD s, then flung off (Woodlouse.fling).
 //
 const COIL_HERO = 'hero'
 const NEWT_COIL_HALF = 22
 const NEWT_SQUEEZE = 0.15
+const LOUSE_COIL_HALF = 9
+const LOUSE_HOLD = 1.1
 const HERO_COIL_DY = 3
 const HERO_COIL_HALF = 15
 const HERO_COIL_R = 16.5
@@ -272,14 +278,20 @@ const COIL_HEAR = 900
 const HERO_COIL_LOUD = 1
 //
 // What the stalk-eyes watch and wake to: the hero, the newts, the
-// woodlice, the runners and the climber — how fast each goes (the hero's
+// woodlice and the climber (never the runners) — how fast each goes (the hero's
 // and the climber's read off how far they went since the frame before: a
 // step over PACE_SNAP px — put elsewhere — is no move); each step of the
-// hero's (running on the spot too, his pace then nothing), his landing
-// and each step of a newt's, which put them on guard (StalkEye.alarm);
-// and the thud of a woodlouse falling (LOUSE_THUMP at its loudest).
+// hero's (STEP_THUMP; running on the spot too, his pace then nothing)
+// and his landing (LAND_THUMP) — within a stalk-eye's reach they put it
+// on guard (StalkEye.stepNear), as his touching it does (his body
+// HERO_TOUCH_R px round about his middle), each step of a newt's and a
+// woodlouse going by within it (StalkEye.alarm); and the thud of a
+// woodlouse falling (LOUSE_THUMP at its loudest).
 //
 const PACE_SNAP = 60
+const STEP_THUMP = 0.6
+const LAND_THUMP = 1
+const HERO_TOUCH_R = 12
 const LOUSE_THUMP = 0.4
 //
 // Killed, he comes back where he died (a little before it: his last safe
@@ -696,6 +708,8 @@ function onUpdate(inst) {
   updateLakeLife(inst)
   for (let i = 0; i < inst.stalkRoots.length; i++) StalkRoots.onUpdate(inst.stalkRoots[i], k.dt())
   trackPaces(inst)
+  feelTouch(inst)
+  feelLice(inst)
   for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.onUpdate(inst.stalkEyes[i])
   Layers.onUpdate(inst.layers)
   const focus = heroFocus(inst)
@@ -840,22 +854,23 @@ function trackSafeSpot(inst, char) {
 }
 //
 // What a stalk-eye may coil round within r px of a point: the hero —
-// alive and about, not while he is safe after a respawn — else a newt;
-// nothing while the layers panel hides the stalk-eyes.
+// alive and about, not while he is safe after a respawn — else a newt,
+// else a woodlouse going by; nothing while the layers panel hides the
+// stalk-eyes (nor an animal it hides).
 //
 function stalkEyePrey(inst, x, y, r) {
   if (!shows(inst, Layers.LAYER.STALK_EYE)) return null
   const hero = heroFor(inst, Layers.LAYER.STALK_EYE)
   if (hero && Math.hypot(hero.x - x, hero.y - y) <= r) return COIL_HERO
-  return Eco.newtNear(inst.eco, x, y, r)
+  return Eco.newtNear(inst.eco, x, y, r) ?? Eco.louseNear(inst.eco, x, y, r)
 }
 //
 // The prey's body as a stalk-eye's coil lies round it (see COIL_HERO);
-// false once it is gone (a newt eaten or gone down a burrow, the hero
-// dead of something else before it caught him).
+// false once it is gone (a newt eaten or gone down a burrow, a woodlouse
+// taken, the hero dead of something else before it caught him).
 //
 function coiledShape(inst, prey, out) {
-  if (prey !== COIL_HERO) return coiledNewt(prey, out)
+  if (prey !== COIL_HERO) return Eco.isLouse(inst.eco, prey) ? coiledLouse(prey, out) : coiledNewt(prey, out)
   const held = inst.coiledHero
   const at = held ?? heroPos(inst)
   if (!at) return false
@@ -870,6 +885,7 @@ function coiledShape(inst, prey, out) {
   out.of = null
   out.bodyAt = null
   out.kills = true
+  out.hold = 0
   return true
 }
 function coiledNewt(newt, out) {
@@ -881,6 +897,23 @@ function coiledNewt(newt, out) {
   out.of = newt
   out.bodyAt = Newt.bodyAt
   out.kills = false
+  out.hold = 0
+  return true
+}
+function coiledLouse(louse, out) {
+  if (!louse.live || louse.den >= 0) return false
+  out.x = louse.x
+  out.y = louse.y
+  out.ax = 1
+  out.ay = 0
+  out.half = LOUSE_COIL_HALF
+  out.r = Woodlouse.BALL_R
+  out.pinch = 0
+  out.spread = Infinity
+  out.of = null
+  out.bodyAt = null
+  out.kills = false
+  out.hold = LOUSE_HOLD
   return true
 }
 //
@@ -899,8 +932,9 @@ function paceOf(was, at, dt) {
   return dt > 0 && step <= PACE_SNAP ? step / dt : 0
 }
 //
-// How much moves within r px of a point: the hero, the newts and the
-// climber, their paces together (px/s).
+// How much moves within r px of a point: the hero, the newts, the
+// woodlice and the climber, their paces together (px/s) — not the runners
+// nor the aphids: the stalk-eyes leave things that small be.
 //
 function motionNear(inst, x, y, r) {
   const hero = heroPos(inst)
@@ -908,21 +942,16 @@ function motionNear(inst, x, y, r) {
   let sum = Eco.motionNear(inst.eco, x, y, r)
   hero && Math.hypot(hero.x - x, hero.y - y) <= r && (sum += inst.heroPace)
   inst.haggyPace > 0 && Math.hypot(haggy.x - x, haggy.y - y) <= r && (sum += inst.haggyPace)
-  for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) {
-    const runner = inst.runners[i]
-    Runner.isAbout(runner) && Math.hypot(runner.pos.x - x, runner.pos.y - y) <= r && (sum += runner.speed)
-  }
   return sum
 }
 //
-// The nearest of the hero, a newt and the climber within r px of a point
-// (written to out): what a stalk-eye watches; false: none.
+// The nearest of the hero, a newt, a woodlouse and the climber within r
+// px of a point (written to out): what a stalk-eye watches; false: none.
 //
 function sightNear(inst, x, y, r, out) {
   let near = Eco.nearestSeen(inst.eco, x, y, r, out)
   near = nearer(heroPos(inst), x, y, near, out)
   near = nearer(shows(inst, Layers.LAYER.HAGGY) ? inst.haggy.body : null, x, y, near, out)
-  for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) Runner.isAbout(inst.runners[i]) && (near = nearer(inst.runners[i].pos, x, y, near, out))
   return near <= r
 }
 //
@@ -944,7 +973,7 @@ function nearer(at, x, y, near, out) {
 //
 function onCoilCatch(inst, prey, i) {
   const eye = inst.stalkEyes[i]
-  if (prey !== COIL_HERO) return catchNewt(inst, prey, eye)
+  if (prey !== COIL_HERO) return Eco.isLouse(inst.eco, prey) ? catchLouse(inst, prey, eye) : catchNewt(inst, prey, eye)
   const char = inst.heroInst?.character
   if (inst.dead || !char?.exists?.()) return
   takeHero(inst, false)
@@ -962,11 +991,21 @@ function catchNewt(inst, newt, eye) {
   CaveSound.playRopeStrain(inst.caveSound, StalkEye.holdTime(eye), CaveSound.nearOf(heroFocus(inst), newt.x, newt.y, COIL_HEAR))
 }
 //
-// A stalk-eye lets its prey go: a newt runs off out of its reach; the
-// hero breaks into his fireflies and comes back soon after.
+// A woodlouse caught by a stalk-eye: a ball at once, the stalk creaking
+// round it.
+//
+function catchLouse(inst, louse, eye) {
+  Woodlouse.coil(louse)
+  CaveSound.playRopeStrain(inst.caveSound, StalkEye.holdTime(eye), CaveSound.nearOf(heroFocus(inst), louse.x, louse.y, COIL_HEAR))
+}
+//
+// A stalk-eye lets its prey go: a newt runs off out of its reach, a
+// woodlouse is flung off; the hero breaks into his fireflies and comes
+// back soon after.
 //
 function onCoilLetGo(inst, prey, i) {
   const eye = inst.stalkEyes[i]
+  if (prey !== COIL_HERO && Eco.isLouse(inst.eco, prey)) return prey.live && Woodlouse.fling(prey, eye.x)
   if (prey !== COIL_HERO) return prey.live && Newt.uncoil(prey, eye.x, inst.eco, StalkEye.catchReach(eye))
   const held = inst.coiledHero
   if (!held) return
@@ -1432,17 +1471,35 @@ function offFoot(p, x, half, side) {
 }
 //
 // The hero has landed (his feet there): the stalk-eyes' roots under him
-// feel it, and the stalk-eyes near are on guard.
+// feel it, and the stalk-eyes near (see STEP_THUMP).
 //
 function feelLanding(inst, x, y) {
   for (let i = 0; i < inst.stalkRoots.length; i++) StalkRoots.feel(inst.stalkRoots[i], x, y)
-  feelStep(inst, x, y)
+  for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.stepNear(inst.stalkEyes[i], x, y, LAND_THUMP)
 }
 //
-// Prey has stepped (its foot there): the stalk-eyes near are on guard.
+// The hero has stepped (his feet there): the stalk-eyes near feel it.
 //
 function feelStep(inst, x, y) {
-  for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.alarm(inst.stalkEyes[i], x, y)
+  for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.stepNear(inst.stalkEyes[i], x, y, STEP_THUMP)
+}
+//
+// The stalk-eyes the hero touches are on guard.
+//
+function feelTouch(inst) {
+  const hero = heroFor(inst, Layers.LAYER.STALK_EYE)
+  for (let i = 0; hero && i < inst.stalkEyes.length; i++) StalkEye.touches(inst.stalkEyes[i], hero.x, hero.y, HERO_TOUCH_R) && StalkEye.alarm(inst.stalkEyes[i], hero.x, hero.y)
+}
+//
+// A woodlouse going by within a stalk-eye's reach puts it on guard (one
+// standing still there leaves it be).
+//
+function feelLice(inst) {
+  for (let i = 0; i < inst.stalkEyes.length; i++) {
+    const eye = inst.stalkEyes[i]
+    const louse = Eco.louseNear(inst.eco, eye.x, eye.y, StalkEye.guardReach(eye))
+    louse && louse.vx !== 0 && StalkEye.alarm(eye, louse.x, louse.y)
+  }
 }
 //
 // A creature's or the lantern's spot with its foot on its platform's top.
@@ -1693,7 +1750,7 @@ function onLouseThud(inst, x, y, speed) {
 function onNewtStep(inst, x, y, speed) {
   const loud = NEWT_STEP_SOFT + (1 - NEWT_STEP_SOFT) * Math.min(1, speed / NEWT_STEP_FAST)
   CaveSound.playRustle(inst.caveSound, CaveSound.nearOf(heroFocus(inst), x, y, NEWT_STEP_HEAR) * loud)
-  feelStep(inst, x, y)
+  for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.alarm(inst.stalkEyes[i], x, y)
 }
 //
 // A newt has bitten another: a small wet bite, heard as far as the

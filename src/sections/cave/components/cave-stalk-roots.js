@@ -73,19 +73,24 @@ const PAD = 6
 const GRAIN_SEED = 7301
 const SPRITE = 'cave0-stalk-roots'
 //
-// Impulses along the roots — the eye's alarm: one runs along a root's main
-// line to its foot at PULSE.speed px/s, set off by itself now and then
-// (every PULSE.every s, PULSE.from px out along a root, while the hero is
-// within PULSE.near px of the foot) or where the hero lands over a root
-// (its line within PULSE.feel px of his feet; not again on that root for
-// PULSE.rest s), as faint as its root where that runs behind a burrow.
-// At the foot it goes on up into the stalk (onPulse). It is a glowing
-// bead with a fading tail: PULSE.beads glows over PULSE.tail px
+// Impulses along the roots — the eye's alarm. One sets off by itself now
+// and then (every PULSE.every s while the hero is within PULSE.near px of
+// the foot) at the root system's very edge, out of the ground where its
+// trunk runs out of the world, and runs up the trunk's lines (FEEDS: each
+// into the one it runs on from, the trunk first) and the eye's own root
+// to its foot — its whole way: its feed path — at PULSE.speed px/s, or
+// faster on a long way, to come there within PULSE.most s; or one sets
+// off where the hero lands over its own root (its line within PULSE.feel
+// px of his feet) and runs on from there at PULSE.speed px/s; not again on
+// that root for PULSE.rest s. It is as faint as its root where that runs
+// behind a burrow. At the foot it goes on up into the stalk (onPulse). It
+// is a glowing bead with a fading tail: PULSE.beads glows over PULSE.tail px
 // behind it, the bead PULSE.r px round, its hot core PULSE.core of that
 // (creature rootPulse, rootPulseCore). Both glows are baked once per
 // live k (GLOW_PX across, grained; CLEAR: the hex alpha of their rim).
 //
-const PULSE = { speed: 320, every: [16, 30], from: [500, 1000], near: 1000, feel: 130, rest: 8, tail: 110, beads: 10, r: 15, core: 0.4 }
+const PULSE = { speed: 320, most: 5, every: [16, 30], near: 1000, feel: 130, rest: 8, tail: 110, beads: 10, r: 15, core: 0.4 }
+const FEEDS = { hall: 'main', passage: 'trunk', main: 'trunk', trunk: null }
 const GLOW_PX = 64
 const GLOW_SPRITE = 'cave0-root-pulse'
 const CORE_SPRITE = 'cave0-root-pulse-core'
@@ -118,6 +123,8 @@ const glowFor = new WeakSet()
 export function create(cfg) {
   const { k } = cfg
   const rng = createSeededRandom(cfg.seed)
+  const line = ROOT_LINE[cfg.on]
+  const root = layRoot(rng, cfg.x, cfg.y, cfg.width, cfg.net.lines[line])
   const inst = {
     k,
     x: cfg.x,
@@ -128,7 +135,8 @@ export function create(cfg) {
     getHeroPos: cfg.getHeroPos,
     isShown: cfg.isShown ?? null,
     onPulse: cfg.onPulse ?? null,
-    roots: [layRoot(rng, cfg.x, cfg.y, cfg.width, cfg.net.lines[ROOT_LINE[cfg.on]])],
+    roots: [[root.main]],
+    path: feedPath(root, cfg.net.lines, line),
     pulses: [],
     restUntil: [0],
     time: 0,
@@ -181,7 +189,7 @@ export function onUpdate(inst, dt) {
   inst.nextIn <= 0 && sendPulse(inst)
   for (let i = inst.pulses.length - 1; i >= 0; i--) {
     const pulse = inst.pulses[i]
-    pulse.s -= PULSE.speed * dt
+    pulse.s -= pulse.speed * dt
     if (pulse.s > 0) continue
     inst.pulses.splice(i, 1)
     inst.onPulse?.()
@@ -200,7 +208,7 @@ export function feel(inst, x, y) {
   for (let r = 0; r < inst.roots.length; r++) {
     if (inst.time < inst.restUntil[r]) continue
     const s = nearestOn(inst.roots[r][0], x, y)
-    s >= 0 && startPulse(inst, r, s)
+    s >= 0 && startPulse(inst, r, s, PULSE.speed)
   }
 }
 
@@ -226,18 +234,17 @@ function drawTiles(owner, tiles) {
   }
 }
 //
-// A new impulse of its own: on a root picked at random, PULSE.from px out
-// (or its end, nearer).
+// A new impulse of its own: at the root system's edge, its whole feed path
+// to go (see PULSE).
 //
 function sendPulse(inst) {
   inst.nextIn = between(inst.rng, PULSE.every)
-  const r = Math.floor(inst.rng() * inst.roots.length)
-  const main = inst.roots[r][0]
-  inst.time >= inst.restUntil[r] && startPulse(inst, r, Math.min(main[main.length - 1].s, between(inst.rng, PULSE.from)))
+  const long = inst.path[inst.path.length - 1].s
+  inst.time >= inst.restUntil[0] && startPulse(inst, 0, long, Math.max(PULSE.speed, long / PULSE.most))
 }
-function startPulse(inst, r, s) {
+function startPulse(inst, r, s, speed) {
   inst.restUntil[r] = inst.time + PULSE.rest
-  inst.pulses.push({ r, s })
+  inst.pulses.push({ r, s, speed })
 }
 //
 // How far along a root's line (px from its foot) its point nearest (x, y)
@@ -262,12 +269,11 @@ function drawPulses(inst, view) {
   glowOf(inst.k)
   for (let i = 0; i < inst.pulses.length; i++) {
     const pulse = inst.pulses[i]
-    const main = inst.roots[pulse.r][0]
     for (let b = PULSE.beads - 1; b >= 0; b--) {
       const fade = 1 - b / PULSE.beads
-      drawGlow(inst, GLOW_SPRITE, main, pulse.s + PULSE.tail * b / PULSE.beads, PULSE.r * (HALF + HALF * fade), fade * fade, view)
+      drawGlow(inst, GLOW_SPRITE, inst.path, pulse.s + PULSE.tail * b / PULSE.beads, PULSE.r * (HALF + HALF * fade), fade * fade, view)
     }
-    drawGlow(inst, CORE_SPRITE, main, pulse.s, PULSE.r * PULSE.core, 1, view)
+    drawGlow(inst, CORE_SPRITE, inst.path, pulse.s, PULSE.r * PULSE.core, 1, view)
   }
 }
 function drawGlow(inst, sprite, pts, s, r, opacity, view) {
@@ -286,12 +292,17 @@ function pointAt(pts, s, out) {
   return out.set(pts[i].x + (pts[i + 1].x - pts[i].x) * u, pts[i].y + (pts[i + 1].y - pts[i].y) * u)
 }
 //
-// The index of a root's main line's point at or just before `s` px along
-// it (its first piece, out of the stalk's foot, is its own length; the
-// rest STEP px each).
+// The index of a line's point at or just before `s` px along it (its last
+// but one at the most).
 //
 function indexAt(pts, s) {
-  return s < pts[1].s ? 0 : Math.min(pts.length - 2, 1 + Math.floor((s - pts[1].s) / STEP))
+  let lo = 0
+  let hi = pts.length - 2
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) * HALF)
+    pts[mid].s <= s ? (lo = mid) : (hi = mid - 1)
+  }
+  return lo
 }
 //
 // The impulse's glows on this live k (baked once): soft discs of its glow
@@ -321,7 +332,8 @@ function bakeGlow(k, sprite, ink, seed) {
 // An eye's root: its line out of the stalk's foot to the nearest point of
 // the trunk's `line` (narrowing to the trunk's width there) and on along
 // it JOIN_RUN px the way it runs — a list of points with the width there,
-// how far along it they lie (`s`) and whether a burrow hides them (`hid`).
+// how far along it they lie (`s`) and whether a burrow hides them (`hid`)
+// — and the index of the trunk's point it runs on along it to (last).
 //
 function layRoot(rng, x, y, w, line) {
   const main = [{ x, y: y - TOP_IN, s: 0, w: 0 }, { x, y: y + SOIL_PAD, s: TOP_IN + SOIL_PAD, w: 0 }]
@@ -331,7 +343,29 @@ function layRoot(rng, x, y, w, line) {
   const join = main.length - 1
   joinRun(main, line, j)
   roundJoin(main, join)
-  return [main]
+  return { main, last: j + main.length - 1 - join }
+}
+//
+// An eye's feed path (see PULSE): its own root out of its foot, on along
+// its trunk's line past where its root runs on along it, and on along the
+// lines that line runs on into (FEEDS) to the trunk's end out of the
+// world — its points as in a line, their `s` from the foot.
+//
+function feedPath(root, lines, name) {
+  const path = root.main.slice()
+  onAlong(path, lines[name], root.last + 1)
+  for (let on = FEEDS[name]; on; on = FEEDS[on]) onAlong(path, lines[on], 1)
+  return path
+}
+//
+// A path run on along a line's points from its point `from`.
+//
+function onAlong(path, line, from) {
+  for (let i = from; i < line.length; i++) {
+    const last = path[path.length - 1]
+    const p = line[i]
+    path.push({ x: p.x, y: p.y, s: last.s + Math.hypot(p.x - last.x, p.y - last.y), w: p.w, hid: p.hid })
+  }
 }
 //
 // A root's turn into the trunk (at its point `at`) rounded off: the

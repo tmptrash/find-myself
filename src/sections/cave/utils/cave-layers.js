@@ -458,6 +458,7 @@ function show(inst, key, on) {
   key === LAYER.FRONT_PLANTS && (level.front.plants = on)
   key === LAYER.STALK_EYE && level.stalkEyes.forEach(eye => (eye.hidden = !on))
   key === LAYER.RUNNERS && Eco.setShown(level.eco, Eco.RUNNER_SHOWN, on)
+  key === LAYER.HAGGY && Eco.setShown(level.eco, Eco.CLIMBER_SHOWN, on)
 }
 function setCount(inst, key, field) {
   const runners = key === LAYER.RUNNERS

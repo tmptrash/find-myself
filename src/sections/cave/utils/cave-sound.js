@@ -418,18 +418,18 @@ const BREATH_ECHO = 0.5
 // loud right by the hero, ROPE.echo of it into the cave's echo.
 //
 const ROPE = {
-  gain: 1.6,
-  echo: 0.35,
-  rate: [24, 80],
+  gain: 0.9,
+  echo: 0.45,
+  rate: [16, 46],
   jitter: 0.3,
-  click: 0.0012,
-  loudVary: 0.25,
-  from: 0.35,
-  swell: 1.5,
-  attack: 0.08,
-  release: 0.12,
-  tighten: 0.45,
-  bands: [{ f: 360, q: 7, share: 1 }, { f: 940, q: 9, share: 0.7 }, { f: 2200, q: 6, share: 0.3 }]
+  click: 0.002,
+  loudVary: 0.15,
+  from: 0.5,
+  swell: 1,
+  attack: 0.25,
+  release: 0.3,
+  tighten: 0.25,
+  bands: [{ f: 300, q: 5, share: 1 }, { f: 760, q: 6, share: 0.5 }, { f: 1800, q: 4, share: 0.1 }]
 }
 const CLICK_FLOOR = 0.001
 const SILENT = 0.0001

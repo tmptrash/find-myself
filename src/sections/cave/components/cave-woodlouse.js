@@ -28,16 +28,22 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // of BOUNCE from falls faster than BOUNCE_FROM, and a tremor. The hero
 // walking into it pushes it before him (PUSH of his speed); he may stand
 // on it (it gives the level a line along its top) — it does not roll or
-// open while he does, nor for CALM s after he has stepped off. Over a
+// open while he does (its time to open counts again once he is off). Over a
 // burrow's mouth it drops in: on its own kind's narrow mouth (no faster
 // than HOLE_SPEED) it sticks, SINK px deep, and plugs it (pushed harder
 // it comes out again); down a newt's wide one (no faster than DEN_SPEED)
 // it rolls on (gathering DEN_ROLL px/s² up to DEN_ROLL_MOST) to the
 // chamber and lies there — where a newt may eat it, ball or not — till
-// it opens and walks out. A hard landing right beside a ball only makes
-// it hop (HOP); it throws a walking one on its back for FLIP..+RANGE s;
-// a landing a little farther off makes a walking one curl up.
-// It opens after CALM s without a threat, at rest, and walks off.
+// it opens and walks out; it goes in, and onto a mouth, never with a
+// jerk (the step between eased out as its slip). A hard landing right
+// beside a ball only makes it hop (HOP); it throws a walking one on its
+// back for FLIP..+RANGE s; a landing a little farther off makes a walking
+// one curl up.
+// It opens after OPEN..+RANGE s without a threat (drawn anew each time it
+// curls up), at rest, and walks off. A stalk-eye may coil round it as it
+// goes by (coil): it curls up at once, a hard ball the coil cannot crush,
+// and held in it it is flung off (fling) FLING_X px/s aside and FLING_UP
+// px/s up — falling and landing as any ball.
 // One energy (0 … 1), falling by BURN a second and given back only by
 // what it eats: under HUNGRY it goes for the food it is told of. Awake
 // and about for AWAKE s it goes home: it walks into a burrow of its kind
@@ -100,7 +106,10 @@ const DEN_LOOK = 4
 const DEN_AWAY = 34
 const CURL_TIME = 0.4
 const CURL_R = 66
-const CALM = 3.5
+const OPEN = 5
+const OPEN_RANGE = 15
+const FLING_X = 240
+const FLING_UP = 320
 const OPEN_TIME = 0.6
 const FLIP = 5
 const FLIP_RANGE = 2
@@ -262,7 +271,9 @@ export function create(cfg) {
     roll: 0,
     energy: HALF + Math.random() * HALF,
     awake: Math.random() * AWAKE * HALF,
-    calm: CALM,
+    calm: 0,
+    openAfter: OPEN + Math.random() * OPEN_RANGE,
+    coiled: false,
     goal: cfg.x,
     wait: Math.random() * PAUSE_RANGE,
     flipFor: 0,
@@ -315,13 +326,14 @@ export function create(cfg) {
 export function think(inst, dt, told) {
   inst.energy = Math.max(0, inst.energy - BURN * dt)
   inst.calm = told.threat ? 0 : inst.calm + dt
+  if (inst.coiled) return
   if (inst.den >= 0) {
-    inst.state === STATE.CURLED && inst.calm >= CALM && inst.curl >= 1 && wakeUp(inst)
+    inst.state === STATE.CURLED && inst.calm >= inst.openAfter && inst.curl >= 1 && wakeUp(inst)
     return
   }
   if (inst.state === STATE.UPSIDE || inst.state === STATE.RECOVER || inst.state === STATE.ROLLING) return
   if (inst.state === STATE.CURLED) {
-    inst.calm >= CALM && !inst.stood && inst.curl >= 1 && open(inst)
+    inst.calm >= inst.openAfter && !inst.stood && inst.curl >= 1 && open(inst)
     return
   }
   if (inst.climb >= 0) return onWall(inst, dt, told)
@@ -376,6 +388,7 @@ export function dropAt(inst, x, y) {
   inst.wantClimb = -1
   inst.climb = -1
   inst.calm = 0
+  inst.openAfter = OPEN + Math.random() * OPEN_RANGE
   inst.grounded = false
   setState(inst, STATE.CURLED)
 }
@@ -408,6 +421,45 @@ export function startle(inst) {
   if (inst.state !== STATE.WALK && inst.state !== STATE.ESCAPE) return
   inst.calm = 0
   curlUp(inst)
+}
+
+/**
+ * Whether a stalk-eye may coil round it now: alive, out on a floor, on its
+ * feet and going (walking or running) — not climbing, not held already.
+ * @param {Object} inst - Woodlouse
+ * @returns {boolean}
+ */
+export function isCoilable(inst) {
+  const going = inst.state === STATE.WALK || inst.state === STATE.ESCAPE
+  return inst.live && going && inst.den < 0 && inst.climb < 0 && inst.grounded && !inst.coiled && !inst.plug
+}
+
+/**
+ * A stalk-eye has coiled round it: it curls up where it is, a ball held
+ * fast (its middle now the ball's).
+ * @param {Object} inst - Woodlouse
+ */
+export function coil(inst) {
+  inst.calm = 0
+  curlUp(inst)
+  inst.coiled = true
+}
+
+/**
+ * The stalk-eye lets it go: flung off away from its foot, a ball in the
+ * air (see FLING_X).
+ * @param {Object} inst - Woodlouse
+ * @param {number} fromX - World X of the stalk-eye's foot
+ */
+export function fling(inst, fromX) {
+  inst.coiled = false
+  inst.vx = (inst.x >= fromX ? 1 : -1) * FLING_X
+  inst.vy = -FLING_UP
+  inst.grounded = false
+  inst.calm = 0
+  inst.openAfter = OPEN + Math.random() * OPEN_RANGE
+  unplug(inst)
+  setState(inst, STATE.ROLLING)
 }
 
 /**
@@ -530,7 +582,7 @@ export function drawHeld(k, parts, spine, x, y, turn, struggle, share, time) {
 // lying still or rolling slowly, out in the cave.
 //
 function lineSpan(inst) {
-  const ball = inst.live && (inst.state === STATE.CURLED || inst.state === STATE.ROLLING) && inst.curl >= 1 && Math.abs(inst.vx) <= LINE_SPEED
+  const ball = inst.live && !inst.coiled && (inst.state === STATE.CURLED || inst.state === STATE.ROLLING) && inst.curl >= 1 && Math.abs(inst.vx) <= LINE_SPEED
   if (!ball) return null
   inst.span.x1 = inst.x - BALL_R * LINE_HALF
   inst.span.x2 = inst.x + BALL_R * LINE_HALF
@@ -554,7 +606,7 @@ function standUp(inst) {
 }
 //
 // Into a ball where it stands (its middle is now the ball's: that much
-// higher over the ground).
+// higher over the ground), its time to open drawn anew (OPEN).
 //
 function curlUp(inst) {
   const wall = inst.climb >= 0
@@ -564,6 +616,7 @@ function curlUp(inst) {
   inst.vx = 0
   inst.vy = 0
   inst.grounded = !wall
+  inst.openAfter = OPEN + Math.random() * OPEN_RANGE
   setState(inst, STATE.CURLED)
 }
 //
@@ -788,6 +841,7 @@ function landInDen(inst, eco, hole) {
   inst.stage = DEN.REST
   inst.vx = 0
   inst.calm = 0
+  inst.openAfter = OPEN + Math.random() * OPEN_RANGE
   setState(inst, STATE.CURLED)
   Sense.shake(eco.tremors, eco.time, hole.x, hole.y, hole.floor, LAND_TREMOR, Sense.SRC.LOUSE)
 }
@@ -812,7 +866,6 @@ function comeOut(inst, eco, hole) {
   inst.dir = -hole.side
   inst.goal = Math.max(floor.x1, Math.min(floor.x2, hole.x - hole.side * DEN_AWAY))
   inst.wait = PAUSE
-  inst.calm = CALM
   setState(inst, STATE.WALK)
 }
 //
@@ -990,23 +1043,56 @@ function dropIn(inst, floor) {
   }
 }
 //
-// Down a newt's burrow, a ball.
+// Down a newt's burrow, a ball — laid on its way at once, the step from
+// where it was on the floor eased out (its slip).
 //
 function rollDown(inst, hole) {
+  const x = inst.x
+  const y = inst.y
   inst.den = hole
   inst.denS = 0
   inst.stage = DEN.FALL
   setState(inst, STATE.ROLLING)
+  placeInDen(inst, 0)
+  slipFrom(inst, x, y)
 }
 //
-// Stuck on its own kind's narrow mouth: it plugs it.
+// Stuck on its own kind's narrow mouth: it plugs it (the step onto it
+// eased out).
 //
 function stickIn(inst, hole) {
+  const x = inst.x
+  const y = inst.y
   hole.plug = inst
   inst.plug = hole
   inst.x = hole.x
   inst.y = hole.y - BALL_R + SINK
   inst.vx = 0
+  slipFrom(inst, x, y)
+}
+//
+// The ball laid anew: where it was drawn before (at x, y out on a floor)
+// kept in its slip, eased out from there.
+//
+function slipFrom(inst, x, y) {
+  ballAt(inst, inst.p)
+  inst.slip.x += x - inst.p.x
+  inst.slip.y += y - inst.p.y
+}
+//
+// Where its ball is drawn (its middle), written to `out`: out on a floor
+// its own middle; down a burrow off its place there, as drawInDen lays it.
+//
+function ballAt(inst, out) {
+  if (inst.den < 0) {
+    out.x = inst.x
+    out.y = inst.y
+    return out
+  }
+  const off = BODY_UP - DEN_LOW - ((SPINE_UP - PIVOT - DEN_LOW) * (1 - inst.curl) + BALL_R * inst.curl)
+  out.x = inst.x - Math.sin(inst.tilt) * off
+  out.y = inst.y + Math.cos(inst.tilt) * off
+  return out
 }
 //
 // In the air: falling until the ground comes up under it (a floor, or a
@@ -1281,6 +1367,8 @@ function move(inst, dt, eco, seen) {
   inst.calm = inst.stood ? 0 : inst.calm
   const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING || (inst.den >= 0 && inst.stage === DEN.REST)
   inst.curl = Math.max(0, Math.min(1, inst.curl + (ball ? dt : -dt) / CURL_TIME))
+  inst.placed = inst.placed && !inst.coiled
+  if (inst.coiled) return
   if (inst.den >= 0) {
     burrow(inst, dt, eco)
     seen && inst.den >= 0 && inst.stage !== DEN.REST && inst.stage !== DEN.FALL && inst.curl <= 0 ? carry(inst, dt) : (inst.placed = false)

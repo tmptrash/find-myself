@@ -20,7 +20,8 @@ import * as Ground from './cave-ground.js'
 // for AIR_LIFE s is gone. At most MOST drops lie
 // about at once (the oldest goes first). All of them are drawn in one
 // pass from the animals' atlas, over the climber (the blood comes out
-// between its jaws).
+// between its jaws) — but those the climber spilt not while it is hidden
+// (the layers panel).
 //
 const MOST = 90
 const SPRAY_X = 70
@@ -56,9 +57,10 @@ export function create() {
  * @param {number} x - World X
  * @param {number} y - World Y
  * @param {number} count - How many drops
+ * @param {boolean} [climber=false] - The climber's bite
  */
-export function spill(inst, x, y, count) {
-  for (let i = 0; i < count; i++) shed(inst, x, y, (Math.random() * 2 - 1) * SPRAY_X, -Math.random() * SPRAY_UP, R + Math.random() * R_RANGE)
+export function spill(inst, x, y, count, climber = false) {
+  for (let i = 0; i < count; i++) shed(inst, x, y, (Math.random() * 2 - 1) * SPRAY_X, -Math.random() * SPRAY_UP, R + Math.random() * R_RANGE, climber)
 }
 
 /**
@@ -66,9 +68,10 @@ export function spill(inst, x, y, count) {
  * @param {Object} inst - Blood
  * @param {number} x - World X
  * @param {number} y - World Y
+ * @param {boolean} [climber=false] - A wound the climber made, in its hand
  */
-export function drip(inst, x, y) {
-  shed(inst, x, y, 0, 0, DRIP_R)
+export function drip(inst, x, y, climber = false) {
+  shed(inst, x, y, 0, 0, DRIP_R, climber)
 }
 
 /**
@@ -94,23 +97,25 @@ export function onUpdate(inst, dt) {
  * @param {Object} k - Kaplay instance
  * @param {Object} parts - The animals' parts
  * @param {{left: number, top: number, right: number, bottom: number}} view - World rect in sight
+ * @param {boolean} [climber=true] - Whether the climber is shown (else its drops are not drawn)
  */
-export function onDraw(inst, k, parts, view) {
+export function onDraw(inst, k, parts, view, climber = true) {
   const part = parts?.blood
   if (!part) return
   for (let i = 0; i < inst.drops.length; i++) {
     const drop = inst.drops[i]
-    if (drop.x < view.left - DRAW_PAD || drop.x > view.right + DRAW_PAD || drop.y < view.top - DRAW_PAD || drop.y > view.bottom + DRAW_PAD) continue
+    if ((drop.climber && !climber) || drop.x < view.left - DRAW_PAD || drop.x > view.right + DRAW_PAD || drop.y < view.top - DRAW_PAD || drop.y > view.bottom + DRAW_PAD) continue
     drop.lying ? drawSplat(k, part, drop) : EcoAtlas.drawPart(k, part, drop.x, drop.y, 0, false, 1, drop.r * 2 / part.w)
   }
 }
 //
 // A new drop at (x, y) flying (vx, vy), r px round (with room for where
-// its splash will lie); the oldest drop goes when there are too many.
+// its splash will lie; whether the climber spilt it); the oldest drop
+// goes when there are too many.
 //
-function shed(inst, x, y, vx, vy, r) {
+function shed(inst, x, y, vx, vy, r, climber) {
   inst.drops.length >= MOST && inst.drops.shift()
-  inst.drops.push({ x, y, vx, vy, r, t: 0, lying: false, sx: new Float32Array(SPLAT), sy: new Float32Array(SPLAT), sa: new Float32Array(SPLAT) })
+  inst.drops.push({ x, y, vx, vy, r, climber, t: 0, lying: false, sx: new Float32Array(SPLAT), sy: new Float32Array(SPLAT), sa: new Float32Array(SPLAT) })
 }
 //
 // A step of its fall: the ground looked for under it from where it was

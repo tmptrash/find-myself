@@ -4,6 +4,7 @@ import * as PolyBatch from '../../../utils/poly-batch.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { CAVE_CFG } from '../cfg.js'
 import { closeness, creatureColors, eyeVeins, bulbSpots, addBulbEye, addStalk, addStalkVein, addBuds, addThorns, addLeaflets, addLeafInk, fillArc, makePoints, LID_POOL } from '../utils/cave-creature-paint.js'
+import { BULB_EYE } from '../utils/cave-bulb-eye.js'
 //
 // The stalk-eyes along the corridors under the lake: the forest's
 // stalk-eye grown hostile, each drawn `scale` times as big as its art (its
@@ -22,9 +23,10 @@ import { closeness, creatureColors, eyeVeins, bulbSpots, addBulbEye, addStalk, a
 // (findSight; else it looks about); as that comes closer (TENSE_FAR →
 // TENSE_NEAR, eased at TENSE_EASE per second) it sways faster and its
 // pupil shrinks to a point — and it bows down toward it (see LEAN). Prey
-// that comes up to it — the hero or a newt, never the climber — it lunges
-// at and coils round as a snake does (see COIL): a newt it lets go after
-// a while, the hero it squeezes to death. An impulse come up its roots
+// that comes up to it — the hero, a newt or a woodlouse, never the
+// climber — it lunges at and coils round as a snake does (see COIL): a
+// newt it lets go after a while, a woodlouse (curled up hard) it soon
+// flings off, the hero it squeezes to death. An impulse come up its roots
 // enrages it (see RAGE). Drawn live in one polygon batch, just behind the
 // hero — its loops' near halves and its eye, coiled round its prey, just
 // over him.
@@ -83,14 +85,18 @@ const ROOT_SEGS = 4
 // once it is open all the way. With nothing moving near it it dozes off
 // again, DOZE_RATE of the way a second (never while it holds prey). An
 // impulse up its roots opens it WAKE_JOLT of the way; a thud near it (a
-// woodlouse falling: thump) THUMP_WAKE of the way for its whole strength,
-// less the farther from its foot (none at WAKE_R), and it does not doze
-// for STIR_HOLD s after it. A footfall of prey within WAKE_R px of its foot
-// (each step of the hero's — running on the spot too —, his landing, each
-// step of a newt's: alarm) wakes it all the way at once and puts it on
-// guard for ALARM_HOLD s: its thorns out within ARM_ALARM s with prey
-// anywhere within WAKE_R, and it lunges at prey come within its reach
-// after RAGE_AFTER s — the hero does not get past under it running.
+// woodlouse falling, a step or a landing of the hero's farther off than
+// it reaches: thump) THUMP_WAKE of the way for its whole strength, less
+// the farther from its foot (none at WAKE_R), and it does not doze for
+// STIR_HOLD s after it — the hero keeping still, or stirring little, off
+// to its side goes unnoticed. A footfall of prey within WAKE_R px of its
+// foot (each step of a newt's) — and the hero's each step or landing
+// within its reach (running on the spot too), or touching it (TOUCH: his
+// body within that of its stalk or its eye; see stepNear, touches) —
+// wakes it all the way at once and puts it on guard for ALARM_HOLD s
+// (alarm): its thorns out within ARM_ALARM s with prey anywhere within
+// WAKE_R, and it lunges at prey come within its reach after RAGE_AFTER s
+// — the hero does not get past under it, nor stamp by it long.
 //
 const WAKE_R = 420
 const WAKE_RATE = 2.8
@@ -102,6 +108,7 @@ const THUMP_WAKE = 0.45
 const STIR_HOLD = 0.5
 const ALARM_HOLD = 1.5
 const ARM_ALARM = 0.12
+const TOUCH = 4
 //
 // Arm. Calm, its stalk bears small leaves (LEAFLET: `len` px, `w` of that
 // wide, times its scale) where its thorns would be; not spent, with prey
@@ -141,11 +148,13 @@ const LEAN_EASE = 3
 // legs) — each loop COIL_ROUND as deep as it is wide seen from the side,
 // its near half drawn over the prey and its far half behind, its eye on
 // its end EYE_OVER of its radius off the prey — and holds it: a newt
-// HOLD..+HOLD_RANGE s, kicking, the hero SQUEEZE s, squeezed tighter and
+// HOLD..+HOLD_RANGE s, kicking, other prey as long as shapeOf's hold says
+// (a woodlouse's ball), the hero SQUEEZE s, squeezed tighter and
 // tighter (squeezeOf) — its eye squinting as it squeezes either
 // (SQUINT_FROM of the way at once, all of it at the end; eased at
-// SQUINT_EASE per s, its pupil kept in the slit); then lets it go (onLetGo: the newt runs, the hero
-// breaks), unwinds over UNWIND s and draws back up over RETRACT s. Then it
+// SQUINT_EASE per s, its pupil kept in the slit); then lets it go
+// (onLetGo: the newt runs, the woodlouse is flung, the hero breaks),
+// unwinds over UNWIND s and draws back up over RETRACT s. Then it
 // is spent for COOL s (after a miss too): it seizes nothing, its eye half
 // shut (SPENT_LID), its stalk drooping SPENT_DROOP rad (eased at
 // SPENT_EASE per s). Its loops are laid TURN_PTS points a turn; its stalk
@@ -269,7 +278,7 @@ const HALF = 0.5
  * @param {(x: number, y: number, r: number) => number} cfg.motionNear - How much moves within r px of a point (px/s, all paces together)
  * @param {(x: number, y: number, r: number, out: {x: number, y: number}) => boolean} cfg.findSight - The nearest thing it watches within r px of a point (written to out); false: none
  * @param {(x: number, y: number, r: number) => *} cfg.findPrey - Prey within r px of a point (null: none)
- * @param {(prey: *, out: Object) => boolean} cfg.shapeOf - The prey's body as the coil lies round it, written to out: its middle (x, y), the way along it (ax, ay: a unit way), how far along it either way the coil goes (half), its radius there (r) — pinched in by `pinch` of it at the middle, less away from it (a bell `spread` px wide) — or, for a body not straight nor even (a newt), `bodyAt(of, along, out)` giving its middle and radius (x, y, r) `along` px from its middle; and whether it is squeezed to death (kills); false once it is gone
+ * @param {(prey: *, out: Object) => boolean} cfg.shapeOf - The prey's body as the coil lies round it, written to out: its middle (x, y), the way along it (ax, ay: a unit way), how far along it either way the coil goes (half), its radius there (r) — pinched in by `pinch` of it at the middle, less away from it (a bell `spread` px wide) — or, for a body not straight nor even (a newt), `bodyAt(of, along, out)` giving its middle and radius (x, y, r) `along` px from its middle; whether it is squeezed to death (kills); how long it is held (hold, s; 0: HOLD..+RANGE); false once it is gone
  * @param {(prey: *) => void} cfg.onCatch - It has caught the prey
  * @param {(prey: *) => void} cfg.onLetGo - It lets the prey go (the hero: he is dead)
  * @param {() => {left: number, top: number, right: number, bottom: number}} cfg.getView - Visible world rect
@@ -315,7 +324,7 @@ export function create(cfg) {
     spent: 0,
     cameFrom: 0,
     away: true,
-    coil: { stage: STAGE.NONE, t: 0, prey: null, holdFor: 0, aim: { x: 0, y: 0 }, at: { x: 0, y: 0 }, shape: { x: 0, y: 0, ax: 1, ay: 0, half: 0, r: 0, pinch: 0, spread: 1, of: null, bodyAt: null, kills: false }, body: { x: 0, y: 0, r: 0 }, nx: 0, ny: -1 },
+    coil: { stage: STAGE.NONE, t: 0, prey: null, holdFor: 0, aim: { x: 0, y: 0 }, at: { x: 0, y: 0 }, shape: { x: 0, y: 0, ax: 1, ay: 0, half: 0, r: 0, pinch: 0, spread: 1, of: null, bodyAt: null, kills: false, hold: 0 }, body: { x: 0, y: 0, r: 0 }, nx: 0, ny: -1 },
     reach: makePoints(SEGMENTS),
     from: makePoints(SEGMENTS),
     loops: makePoints(COILS * TURN_PTS + 1),
@@ -455,9 +464,9 @@ export function catchReach(inst) {
 }
 
 /**
- * Prey has stepped at a point (a foot of the hero's or of a newt's has
- * come down, the hero has landed): within WAKE_R px of its foot it wakes
- * all the way at once and is on guard a while (see ALARM_HOLD).
+ * Prey has stepped at a point (a foot of a newt's has come down; the
+ * hero has touched it): within WAKE_R px of its foot it wakes all the way
+ * at once and is on guard a while (see ALARM_HOLD).
  * @param {Object} inst - Stalk-eye inst
  * @param {number} x - World X
  * @param {number} y - World Y
@@ -467,6 +476,48 @@ export function alarm(inst, x, y) {
   inst.awake = 1
   inst.stirFor = STIR_HOLD
   inst.alarmFor = ALARM_HOLD
+}
+
+/**
+ * The hero has stepped or landed at a point: within its reach it is on
+ * guard at once (alarm), farther off only a thud (thump, `power`).
+ * @param {Object} inst - Stalk-eye inst
+ * @param {number} x - World X of his feet
+ * @param {number} y - World Y of his feet
+ * @param {number} power - How hard (1: a landing)
+ */
+export function stepNear(inst, x, y, power) {
+  Math.hypot(x - inst.x, y - inst.y) <= guardReach(inst) ? alarm(inst, x, y) : thump(inst, x, y, power)
+}
+
+/**
+ * How far from its foot it may coil round its prey now (px; farther when
+ * enraged): what comes up within it puts it on guard.
+ * @param {Object} inst - Stalk-eye inst
+ * @returns {number}
+ */
+export function guardReach(inst) {
+  return inst.coilR * reachOf(inst)
+}
+
+/**
+ * Whether a body `r` px round at a point touches it: comes within TOUCH px
+ * of its stalk (as wide as it is there) or of its eye's bulb.
+ * @param {Object} inst - Stalk-eye inst
+ * @param {number} x - World X of the body's middle
+ * @param {number} y - World Y of the body's middle
+ * @param {number} r - The body's radius
+ * @returns {boolean}
+ */
+export function touches(inst, x, y, r) {
+  if (inst.hidden) return false
+  if (Math.hypot(x - inst.eye.x, y - inst.eye.y) <= inst.eye.r * BULB_EYE.bulb + r + TOUCH) return true
+  const line = inst.reach
+  for (let i = 1; i <= SEGMENTS; i++) {
+    const half = (inst.wBase + (inst.tipW - inst.wBase) * i / SEGMENTS) * HALF
+    if (toSegment(x, y, line[i - 1], line[i]) <= half + r + TOUCH) return true
+  }
+  return false
 }
 
 /**
@@ -660,7 +711,7 @@ function catchPrey(inst) {
   const coil = inst.coil
   coil.stage = STAGE.WRAP
   coil.t = 0
-  coil.holdFor = coil.shape.kills ? SQUEEZE : HOLD + Math.random() * HOLD_RANGE
+  coil.holdFor = coil.shape.kills ? SQUEEZE : coil.shape.hold || HOLD + Math.random() * HOLD_RANGE
   inst.onCatch(coil.prey)
 }
 function wrap(inst) {
@@ -784,6 +835,15 @@ function layReach(inst, to) {
     inst.reach[i].x = v * v * v * inst.x + 3 * v * v * u * x1 + 3 * v * u * u * x2 + u * u * u * to.x
     inst.reach[i].y = v * v * v * inst.y + 3 * v * v * u * y1 + 3 * v * u * u * y2 + u * u * u * to.y
   }
+}
+//
+// How far a point lies from the segment a..b.
+//
+function toSegment(x, y, a, b) {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / ((dx * dx + dy * dy) || 1)))
+  return Math.hypot(x - a.x - dx * t, y - a.y - dy * t)
 }
 function setEye(inst, at) {
   inst.eye.x = at.x

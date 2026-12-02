@@ -55,6 +55,7 @@ import * as Sense from './cave-eco-sense.js'
 //
 export const KIND = 'eco'
 export const RUNNER_SHOWN = 'runner'
+export const CLIMBER_SHOWN = 'climber'
 export const KINDS = { GLOW_APHID: 'glowAphid', WORM: 'worm', LOUSE: 'louse', NEWT: 'newt', BLIND_NEWT: 'blindNewt' }
 const E = CAVE_CFG.eco
 const THINK = { aphid: [1.4, 3.5], worm: [0.5, 2], louse: [0.25, 1], newt: [0.15, 0.4] }
@@ -301,7 +302,7 @@ export function create(cfg) {
     tendIn: TEND,
     arrive: { glowAphid: 0, worm: 0, louse: 0, newt: 0, blindNewt: 0 },
     pops: { ...E.population },
-    shown: { glowAphid: true, worm: true, louse: true, newt: true, blindNewt: true, runner: true, ray: E.showGround },
+    shown: { glowAphid: true, worm: true, louse: true, newt: true, blindNewt: true, runner: true, climber: true, ray: E.showGround },
     beings: [],
     lines: [],
     stripe: { glow: getRGB(cfg.k, E.colors.newtStripe), core: getRGB(cfg.k, E.colors.newtStripeCore) },
@@ -382,7 +383,7 @@ export function onDraw(inst, view) {
   const shown = inst.shown
   for (let i = 0; i < inst.litter.length; i++) drawLitter(inst, inst.litter[i], view)
   for (let i = 0; i < inst.worms.length && shown.worm; i++) Worm.onDraw(inst.worms[i], k, inst.parts, view)
-  for (let i = 0; i < inst.lice.length && shown.louse; i++) Woodlouse.onDraw(inst.lice[i], k, inst.parts, view)
+  for (let i = 0; i < inst.lice.length && shown.louse; i++) inst.lice[i].coiled || Woodlouse.onDraw(inst.lice[i], k, inst.parts, view)
   for (let i = 0; i < inst.aphids.length && shown.glowAphid; i++) Aphid.onDraw(inst.aphids[i], k, inst.parts, view, inst.time)
   shown.ray && Rays.onDraw(inst.ground, view)
   inst.stats.drawMs += (performance.now() - started - inst.stats.drawMs) * PERF_EASE
@@ -390,7 +391,9 @@ export function onDraw(inst, view) {
 
 /**
  * Draws the newts in sight — in front of the hero, so a newt biting him
- * is seen at it: each newt, its stripe, the runners in their jaws.
+ * is seen at it: each newt, its stripe, the runners in their jaws — and
+ * the woodlice a stalk-eye holds (its coil's far half behind them, its
+ * near half over them).
  * @param {Object} inst - The world
  * @param {{left: number, top: number, right: number, bottom: number}} view - World rect in sight
  */
@@ -399,6 +402,7 @@ export function onDrawNewts(inst, view) {
   const started = performance.now()
   const shown = inst.shown
   for (let i = 0; i < inst.newts.length; i++) shown[newtKind(inst.newts[i])] && drawNewt(inst, inst.newts[i], view)
+  for (let i = 0; i < inst.lice.length && shown.louse; i++) inst.lice[i].coiled && Woodlouse.onDraw(inst.lice[i], inst.k, inst.parts, view)
   drawHeldRunners(inst)
   inst.stats.newtsMs += (performance.now() - started - inst.stats.newtsMs) * PERF_EASE
 }
@@ -410,7 +414,7 @@ export function onDrawNewts(inst, view) {
  * @param {{left: number, top: number, right: number, bottom: number}} view - World rect in sight
  */
 export function onDrawBlood(inst, view) {
-  Blood.onDraw(inst.blood, inst.k, inst.parts, view)
+  Blood.onDraw(inst.blood, inst.k, inst.parts, view, inst.shown.climber)
 }
 
 /**
@@ -422,7 +426,7 @@ export function onDrawBlood(inst, view) {
  * @param {number} y - World Y of the bite
  */
 export function bitten(inst, prey, x, y) {
-  prey.held && !prey.held.louse && Blood.spill(inst.blood, x, y, BITE_BLOOD)
+  prey.held && !prey.held.louse && Blood.spill(inst.blood, x, y, BITE_BLOOD, true)
 }
 
 /**
@@ -511,6 +515,38 @@ export function seize(inst, prey) {
   prey.held = { louse: prey.louse, blind: Boolean(animal.blind), energy: animal.energy, bittenAt: -1, woundX: 0, woundY: 0, woundAt: -Infinity, dripAt: 0, drawnAt: -Infinity }
   prey.louse ? Woodlouse.remove(animal) : (animal.live = false)
   inst.stats.eaten.byBeast++
+}
+
+/**
+ * The nearest woodlouse a stalk-eye may coil round (cave-woodlouse.js
+ * isCoilable; one the layers panel shows) whose middle lies within r px
+ * of a point.
+ * @param {Object} inst - The world
+ * @param {number} x - World X
+ * @param {number} y - World Y
+ * @param {number} r - Px
+ * @returns {Object|null} The woodlouse, null: none
+ */
+export function louseNear(inst, x, y, r) {
+  let best = null
+  let near = r
+  for (let i = 0; i < inst.lice.length && inst.shown.louse; i++) {
+    const louse = inst.lice[i]
+    if (!Woodlouse.isCoilable(louse)) continue
+    const d = Math.hypot(louse.x - x, louse.y - y)
+    d <= near && (near = d, best = louse)
+  }
+  return best
+}
+
+/**
+ * Whether an animal is one of the world's woodlice.
+ * @param {Object} inst - The world
+ * @param {Object} animal - Any animal
+ * @returns {boolean}
+ */
+export function isLouse(inst, animal) {
+  return inst.lice.includes(animal)
 }
 
 /**
@@ -731,10 +767,11 @@ export function setCount(inst, kind, n) {
 }
 
 /**
- * Shows or hides a kind (KINDS), or the surface the walkers' rays land on
- * ('ray').
+ * Shows or hides a kind (KINDS), the runners (RUNNER_SHOWN), the climber
+ * (CLIMBER_SHOWN: the blood it spills) or the surface the walkers' rays
+ * land on ('ray').
  * @param {Object} inst - The world
- * @param {string} kind - KINDS value or 'ray'
+ * @param {string} kind - KINDS value, RUNNER_SHOWN, CLIMBER_SHOWN or 'ray'
  * @param {boolean} on - Shown
  */
 export function setShown(inst, kind, on) {
@@ -876,7 +913,7 @@ function addSlots(inst) {
 //
 function settleKept(inst, kept) {
   for (const was of kept.aphids ?? []) inst.hosts[was.host] && placeAphid(inst, was.host, true, was.at)
-  for (const was of kept.worms ?? []) isChamberOf(inst.nets[was.net], was.at) && placeWorm(inst, was.net, was.at)
+  for (const was of kept.worms ?? []) inst.nets[was.net] && !inst.nets[was.net].bare && isChamberOf(inst.nets[was.net], was.at) && placeWorm(inst, was.net, was.at)
   for (const was of kept.lice ?? []) keptOnFloor(inst, was) && placeLouse(inst, slotFor(inst, true), was)
   for (const was of kept.newts ?? []) keptOnFloor(inst, was) && placeNewt(inst, slotFor(inst, false), was)
 }
@@ -960,12 +997,13 @@ function placeAphid(inst, host, grown, at) {
 }
 //
 // A worm in the net that has the fewest for its organic matter, at a
-// chamber of it.
+// chamber of it (never in a bare net: Burrow's `bare`).
 //
 function addWorm(inst) {
   let best = 0
   let bestScore = -Infinity
   inst.nets.forEach((net, i) => {
+    if (net.bare) return
     const score = inst.organic[i] - inst.worms.filter(worm => worm.net === net).length * HALF + Math.random() * TIE
     score > bestScore && (best = i)
     bestScore = Math.max(bestScore, score)
@@ -1374,7 +1412,7 @@ function bleedHeld(inst) {
     const held = inst.beings[i].prey.held
     if (!held || held.louse || held.bittenAt < 0 || inst.time - held.bittenAt > BLEED || inst.time - held.woundAt > WOUND_SEEN || inst.time < held.dripAt) continue
     held.dripAt = inst.time + DRIP_EVERY
-    Blood.drip(inst.blood, held.woundX, held.woundY)
+    Blood.drip(inst.blood, held.woundX, held.woundY, true)
   }
 }
 //

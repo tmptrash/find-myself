@@ -552,7 +552,7 @@ export const CAVE_CFG = {
     //
     population: {
       glowAphid: { start: 44, low: 36, most: 58, every: [6, 10] },
-      worm: { start: 7, low: 6, most: 8, every: [40, 50] },
+      worm: { start: 4, low: 3, most: 4, every: [40, 50] },
       louse: { start: 7, low: 5, most: 8, every: [35, 45] },
       newt: { start: 2, low: 2, most: 2, every: [25, 20] },
       blindNewt: { start: 2, low: 2, most: 2, every: [25, 20] }

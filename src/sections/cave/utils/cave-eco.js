@@ -518,12 +518,12 @@ export function seize(inst, prey) {
 }
 
 /**
- * The nearest woodlouse a stalk-eye may coil round (cave-woodlouse.js
- * isCoilable; one the layers panel shows) whose middle lies within r px
- * of a point.
+ * The nearest woodlouse a stalk-eye standing at a point may coil round
+ * (cave-woodlouse.js isCoilable; one the layers panel shows; not one it
+ * has flung lately: shuns) whose middle lies within r px of it.
  * @param {Object} inst - The world
- * @param {number} x - World X
- * @param {number} y - World Y
+ * @param {number} x - World X of the stalk-eye's foot
+ * @param {number} y - World Y of the stalk-eye's foot
  * @param {number} r - Px
  * @returns {Object|null} The woodlouse, null: none
  */
@@ -532,11 +532,30 @@ export function louseNear(inst, x, y, r) {
   let near = r
   for (let i = 0; i < inst.lice.length && inst.shown.louse; i++) {
     const louse = inst.lice[i]
-    if (!Woodlouse.isCoilable(louse)) continue
+    if (!Woodlouse.isCoilable(louse) || Woodlouse.shuns(louse, x)) continue
     const d = Math.hypot(louse.x - x, louse.y - y)
     d <= near && (near = d, best = louse)
   }
   return best
+}
+
+/**
+ * Whether a woodlouse going by (on its feet and moving, shown; not
+ * `except`) touches a thing, as `touches(of, x, y, r)` tells for a body r
+ * px round at its middle.
+ * @param {Object} inst - The world
+ * @param {*} of - What it may touch (passed on to `touches`)
+ * @param {(of: *, x: number, y: number, r: number) => boolean} touches - Whether a body touches it
+ * @param {number} r - A woodlouse's body's radius (px)
+ * @param {*} except - A woodlouse left out (the one it goes for already), or null
+ * @returns {boolean}
+ */
+export function louseTouches(inst, of, touches, r, except) {
+  for (let i = 0; i < inst.lice.length && inst.shown.louse; i++) {
+    const louse = inst.lice[i]
+    if (louse !== except && Woodlouse.isCoilable(louse) && louse.vx !== 0 && touches(of, louse.x, louse.y, r)) return true
+  }
+  return false
 }
 
 /**
@@ -913,7 +932,7 @@ function addSlots(inst) {
 //
 function settleKept(inst, kept) {
   for (const was of kept.aphids ?? []) inst.hosts[was.host] && placeAphid(inst, was.host, true, was.at)
-  for (const was of kept.worms ?? []) inst.nets[was.net] && !inst.nets[was.net].bare && isChamberOf(inst.nets[was.net], was.at) && placeWorm(inst, was.net, was.at)
+  for (const was of kept.worms ?? []) isChamberOf(inst.nets[was.net], was.at) && placeWorm(inst, was.net, was.at)
   for (const was of kept.lice ?? []) keptOnFloor(inst, was) && placeLouse(inst, slotFor(inst, true), was)
   for (const was of kept.newts ?? []) keptOnFloor(inst, was) && placeNewt(inst, slotFor(inst, false), was)
 }
@@ -997,13 +1016,12 @@ function placeAphid(inst, host, grown, at) {
 }
 //
 // A worm in the net that has the fewest for its organic matter, at a
-// chamber of it (never in a bare net: Burrow's `bare`).
+// chamber of it.
 //
 function addWorm(inst) {
   let best = 0
   let bestScore = -Infinity
   inst.nets.forEach((net, i) => {
-    if (net.bare) return
     const score = inst.organic[i] - inst.worms.filter(worm => worm.net === net).length * HALF + Math.random() * TIE
     score > bestScore && (best = i)
     bestScore = Math.max(bestScore, score)
@@ -1233,7 +1251,7 @@ function runLouse(inst, louse, dt) {
   const seen = isSeen(inst, louse.x, louse.y)
   const since = due(inst, louse, THINK.louse, seen)
   if (since > 0) {
-    Woodlouse.think(louse, since, senseLouse(inst, louse))
+    Woodlouse.think(louse, since, senseLouse(inst, louse), inst)
     louse.atFood && feedLouse(inst, louse)
   }
   const move = stride(louse, dt, seen, since > 0)

@@ -278,20 +278,23 @@ const COIL_HEAR = 900
 const HERO_COIL_LOUD = 1
 //
 // What the stalk-eyes watch and wake to: the hero, the newts, the
-// woodlice and the climber (never the runners) — how fast each goes (the hero's
+// woodlice, the climber and the runners — how fast each goes (the hero's
 // and the climber's read off how far they went since the frame before: a
 // step over PACE_SNAP px — put elsewhere — is no move); each step of the
 // hero's (STEP_THUMP; running on the spot too, his pace then nothing)
 // and his landing (LAND_THUMP) — within a stalk-eye's reach they put it
-// on guard (StalkEye.stepNear), as his touching it does (his body
-// HERO_TOUCH_R px round about his middle), each step of a newt's and a
-// woodlouse going by within it (StalkEye.alarm); and the thud of a
-// woodlouse falling (LOUSE_THUMP at its loudest).
+// on guard (StalkEye.stepNear), as each step of a newt's and a woodlouse
+// going by within it do (StalkEye.alarm); and the thud of a woodlouse
+// falling (LOUSE_THUMP at its loudest). The hero touching it (his body
+// HERO_TOUCH_R px round about his middle — even safe just after coming
+// back: that is over then) or a woodlouse going by (LOUSE_TOUCH_R) rouses
+// it at once (StalkEye.touched).
 //
 const PACE_SNAP = 60
 const STEP_THUMP = 0.6
 const LAND_THUMP = 1
 const HERO_TOUCH_R = 12
+const LOUSE_TOUCH_R = 14
 const LOUSE_THUMP = 0.4
 //
 // Killed, he comes back where he died (a little before it: his last safe
@@ -933,8 +936,8 @@ function paceOf(was, at, dt) {
 }
 //
 // How much moves within r px of a point: the hero, the newts, the
-// woodlice and the climber, their paces together (px/s) — not the runners
-// nor the aphids: the stalk-eyes leave things that small be.
+// woodlice, the climber and the runners, their paces together (px/s) —
+// not the aphids: the stalk-eyes leave things that small be.
 //
 function motionNear(inst, x, y, r) {
   const hero = heroPos(inst)
@@ -942,16 +945,22 @@ function motionNear(inst, x, y, r) {
   let sum = Eco.motionNear(inst.eco, x, y, r)
   hero && Math.hypot(hero.x - x, hero.y - y) <= r && (sum += inst.heroPace)
   inst.haggyPace > 0 && Math.hypot(haggy.x - x, haggy.y - y) <= r && (sum += inst.haggyPace)
+  for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) {
+    const runner = inst.runners[i]
+    Runner.isAbout(runner) && Math.hypot(runner.pos.x - x, runner.pos.y - y) <= r && (sum += runner.speed)
+  }
   return sum
 }
 //
-// The nearest of the hero, a newt, a woodlouse and the climber within r
-// px of a point (written to out): what a stalk-eye watches; false: none.
+// The nearest of the hero, a newt, a woodlouse, the climber and a runner
+// within r px of a point (written to out): what a stalk-eye watches (a
+// runner only watched, never seized: see stalkEyePrey); false: none.
 //
 function sightNear(inst, x, y, r, out) {
   let near = Eco.nearestSeen(inst.eco, x, y, r, out)
   near = nearer(heroPos(inst), x, y, near, out)
   near = nearer(shows(inst, Layers.LAYER.HAGGY) ? inst.haggy.body : null, x, y, near, out)
+  for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) Runner.isAbout(inst.runners[i]) && (near = nearer(inst.runners[i].pos, x, y, near, out))
   return near <= r
 }
 //
@@ -1484,21 +1493,31 @@ function feelStep(inst, x, y) {
   for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.stepNear(inst.stalkEyes[i], x, y, STEP_THUMP)
 }
 //
-// The stalk-eyes the hero touches are on guard.
+// The stalk-eyes the hero touches are roused (see HERO_TOUCH_R).
 //
 function feelTouch(inst) {
-  const hero = heroFor(inst, Layers.LAYER.STALK_EYE)
-  for (let i = 0; hero && i < inst.stalkEyes.length; i++) StalkEye.touches(inst.stalkEyes[i], hero.x, hero.y, HERO_TOUCH_R) && StalkEye.alarm(inst.stalkEyes[i], hero.x, hero.y)
+  const hero = shows(inst, Layers.LAYER.STALK_EYE) ? heroPos(inst) : null
+  for (let i = 0; hero && i < inst.stalkEyes.length; i++) StalkEye.touches(inst.stalkEyes[i], hero.x, hero.y, HERO_TOUCH_R) && touchEye(inst, i)
 }
 //
-// A woodlouse going by within a stalk-eye's reach puts it on guard (one
-// standing still there leaves it be).
+// The hero has touched stalk-eye i: his safety after coming back is over
+// and it is roused.
+//
+function touchEye(inst, i) {
+  inst.graceUntil = 0
+  StalkEye.touched(inst.stalkEyes[i])
+}
+//
+// A woodlouse going by within a stalk-eye's reach puts it on guard, and
+// touching it rouses it (one standing still leaves it be, as the one it
+// is going for already).
 //
 function feelLice(inst) {
   for (let i = 0; i < inst.stalkEyes.length; i++) {
     const eye = inst.stalkEyes[i]
     const louse = Eco.louseNear(inst.eco, eye.x, eye.y, StalkEye.guardReach(eye))
     louse && louse.vx !== 0 && StalkEye.alarm(eye, louse.x, louse.y)
+    Eco.louseTouches(inst.eco, eye, StalkEye.touches, LOUSE_TOUCH_R, StalkEye.preyOf(eye)) && StalkEye.touched(eye)
   }
 }
 //

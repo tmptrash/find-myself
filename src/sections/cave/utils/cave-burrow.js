@@ -27,10 +27,9 @@ import * as Platform from './cave-platform.js'
 //   floor for OUT_LEN px (an `open` stretch of its way: it is in plain
 //   sight there). Tunnels are seen in the soil's cut: a dark bore with a
 //   lit lower lip. All of it is laid out once, by the net's own seed —
-//   every picture of the cave shows the same walls. A worm goes by the nets' own
-//   ways only (hops: for every two points of a net, the tunnel to take
-//   first). In a `bare` net no worm lives (the upper corridor's, under
-//   the lake: its tunnels are there, empty).
+//   every picture of the cave shows the same walls. A worm goes by the
+//   nets' own ways only (hops: for every two points of a net, the tunnel
+//   to take first). The upper corridor, under the lake, has no net.
 // - the woodlice's burrows (LOUSE_HOLES), each a den of its own, and the
 //   newts' (NEWT_BURROWS): each of theirs one deep chamber (`room`: its
 //   middle at x, `deep` px under the floor's top there) with two mouths
@@ -82,8 +81,6 @@ import * as Platform from './cave-platform.js'
 export const HOLE_KIND = { LOUSE: 'louse', NEWT: 'newt' }
 const COLORS = CAVE_CFG.eco.colors
 const WORM_NETS = [
-  { floor: 'passage', x1: 350, x2: 640, deep: [30, 96], nodes: 6, exits: [1, 4], seed: 11, bare: true },
-  { floor: 'passage', x1: 1180, x2: 1590, deep: [34, 118], nodes: 6, exits: [1, 3, 4], seed: 23, bare: true },
   { floor: 'deep', x1: 180, x2: 620, deep: [26, 66], nodes: 6, exits: [0, 3, 5], seed: 37 },
   { floor: 'deep', x1: 1960, x2: 2360, deep: [26, 66], nodes: 6, exits: [1, 4], seed: 41 }
 ]
@@ -382,7 +379,7 @@ function layNet(spec) {
   for (let i = 0; i + 1 < spec.nodes; i++) ways.push(layWay(rng, points, i, i + 1, bowOf(rng, i)))
   for (let i = 0; i + 2 < spec.nodes; i += BRANCH_EVERY) ways.push(layWay(rng, points, i, i + 2, bowOf(rng, i + 1) * 2))
   spec.exits.forEach(i => layExit(floor, rng, points, ways, i))
-  const net = { floor: floor.i, bare: Boolean(spec.bare), points, ways, hops: null, box: boxOf(ways), pebbles: [], crumbs: [] }
+  const net = { floor: floor.i, points, ways, hops: null, box: boxOf(ways), pebbles: [], crumbs: [] }
   net.hops = points.map((_, from) => hopsFrom(net, from))
   ways.filter(way => !way.open).forEach(way => tear(rng, net, way, WALL))
   points.filter(point => point.chamber).forEach(point => { point.blob = lumps(rng) })

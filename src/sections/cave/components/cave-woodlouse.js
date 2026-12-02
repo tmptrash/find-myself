@@ -44,6 +44,11 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // goes by (coil): it curls up at once, a hard ball the coil cannot crush,
 // and held in it it is flung off (fling) FLING_X px/s aside and FLING_UP
 // px/s up — falling and landing as any ball.
+// Not hungry nor tired it crawls about its floor: on to a spot ROAM_MIN..
+// ROAM px off either way (the way with room near a floor's end; for SHUN
+// s after a stalk-eye has flung it, away from that one — which leaves it
+// be meanwhile: shuns), a new one every PAUSE..+RANGE s — standing only
+// once it is there early.
 // One energy (0 … 1), falling by BURN a second and given back only by
 // what it eats: under HUNGRY it goes for the food it is told of. Awake
 // and about for AWAKE s it goes home: it walks into a burrow of its kind
@@ -52,6 +57,15 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // sight, then opens, and walks out the way it went in. Running from a
 // threat it ducks into the nearest burrow of any kind. A newt lying in
 // a burrow it has walked into eats it (cave-eco.js).
+// In a row: woodlice going down the same burrow go one behind the other,
+// IN_LINE px apart (middle to middle) — down its way, a ball rolling down
+// it too, as in front of its mouth. A burrow holds as many as lie IN_LINE
+// apart from its chamber's end up to DEN_FIT px under its mouth: one
+// making for a full one goes elsewhere (fleeing, it curls up; a ball
+// rolls on over it); while its mouth is not clear (one in it near the
+// mouth, or one on its way out) it waits IN_LINE px in front of it, those
+// that come after it behind it. One lying deeper heads out only once
+// those nearer the mouth have gone.
 // It climbs walls (cave-eco-climb.js: up a wall's face from a floor's
 // end, or over a floor's edge down the slab's side — never onto a
 // ceiling): now and then (CLIMB_CHANCE of its roams, a climb within
@@ -78,9 +92,14 @@ const BODY_UP = 9
 const WALK = 22
 const RUN = 58
 const ARRIVE = 5
+const ROAM_MIN = 70
 const ROAM = 220
 const PAUSE = 1
-const PAUSE_RANGE = 4
+const PAUSE_RANGE = 3
+const SHUN = 25
+const IN_LINE = 50
+const DEN_FIT = 26
+const MOUTH = { CLEAR: 0, BUSY: 1, FULL: 2 }
 const CLIMB_CHANCE = 0.3
 const NEWT_DEN_CHANCE = 0.2
 const CLIMB_NEAR = 260
@@ -274,6 +293,9 @@ export function create(cfg) {
     calm: 0,
     openAfter: OPEN + Math.random() * OPEN_RANGE,
     coiled: false,
+    shunX: 0,
+    shunFor: 0,
+    queued: false,
     goal: cfg.x,
     wait: Math.random() * PAUSE_RANGE,
     flipFor: 0,
@@ -322,15 +344,13 @@ export function create(cfg) {
  * @param {Object} inst - Woodlouse
  * @param {number} dt - Seconds since it last thought
  * @param {Object} told - What its senses give it: `threat` (true: something that eats it or tramples it is near), threatX (where), threatD (how far, px), foodX (the nearest food it knows on its floor, NaN: none)
+ * @param {Object} eco - The burrows' world: its floors, its woodlice (eco.lice: who lies in which burrow)
  */
-export function think(inst, dt, told) {
+export function think(inst, dt, told, eco) {
   inst.energy = Math.max(0, inst.energy - BURN * dt)
   inst.calm = told.threat ? 0 : inst.calm + dt
-  if (inst.coiled) return
-  if (inst.den >= 0) {
-    inst.state === STATE.CURLED && inst.calm >= inst.openAfter && inst.curl >= 1 && wakeUp(inst)
-    return
-  }
+  inst.shunFor = Math.max(0, inst.shunFor - dt)
+  if (inst.coiled || inst.den >= 0) return
   if (inst.state === STATE.UPSIDE || inst.state === STATE.RECOVER || inst.state === STATE.ROLLING) return
   if (inst.state === STATE.CURLED) {
     inst.calm >= inst.openAfter && !inst.stood && inst.curl >= 1 && open(inst)
@@ -338,7 +358,7 @@ export function think(inst, dt, told) {
   }
   if (inst.climb >= 0) return onWall(inst, dt, told)
   if (told.threat) {
-    const runs = told.threatD > CURL_R && flee(inst, told.threatX)
+    const runs = told.threatD > CURL_R && flee(inst, told.threatX, eco)
     runs || curlUp(inst)
     return
   }
@@ -346,10 +366,10 @@ export function think(inst, dt, told) {
   inst.awake += dt
   inst.wait -= dt
   if (inst.into >= 0 || inst.wantClimb >= 0 || inst.wait > 0) return
-  if (inst.awake >= AWAKE && goHome(inst)) return
+  if (inst.awake >= AWAKE && goHome(inst, eco)) return
   const hungry = inst.energy < HUNGRY && !Number.isNaN(told.foodX)
   inst.atFood = hungry && Math.abs(told.foodX - inst.x) <= ARRIVE
-  inst.goal = hungry ? told.foodX : inst.x + (Math.random() - HALF) * 2 * ROAM
+  inst.goal = hungry ? told.foodX : roamGoal(inst, eco)
   inst.wait = hungry ? 0 : PAUSE + Math.random() * PAUSE_RANGE
   inst.wantClimb = -1
   !hungry && Math.random() < CLIMB_CHANCE && aimAtWall(inst)
@@ -447,7 +467,7 @@ export function coil(inst) {
 
 /**
  * The stalk-eye lets it go: flung off away from its foot, a ball in the
- * air (see FLING_X).
+ * air (see FLING_X); it keeps away from it a while (SHUN).
  * @param {Object} inst - Woodlouse
  * @param {number} fromX - World X of the stalk-eye's foot
  */
@@ -458,8 +478,21 @@ export function fling(inst, fromX) {
   inst.grounded = false
   inst.calm = 0
   inst.openAfter = OPEN + Math.random() * OPEN_RANGE
+  inst.shunX = fromX
+  inst.shunFor = SHUN
   unplug(inst)
   setState(inst, STATE.ROLLING)
+}
+
+/**
+ * Whether it keeps away from the stalk-eye standing at x (one that has
+ * flung it lately: SHUN) — that one leaves it be meanwhile.
+ * @param {Object} inst - Woodlouse
+ * @param {number} x - World X of the stalk-eye's foot
+ * @returns {boolean}
+ */
+export function shuns(inst, x) {
+  return inst.shunFor > 0 && inst.shunX === x
 }
 
 /**
@@ -526,16 +559,20 @@ export function remove(inst) {
 
 /**
  * Puts it curled up in a burrow's chamber, to come out later (how a
- * newcomer comes into the burrows: up out of a burrow).
+ * newcomer comes into the burrows: up out of a burrow) — behind those
+ * lying there already (see IN_LINE); left where it is when there is no
+ * room.
  * @param {Object} inst - Woodlouse
  * @param {Object} eco - The burrows' world
  * @param {number} hole - The burrow's index
  * @param {number} after - Seconds until it comes out
  */
 export function comeUpAt(inst, eco, hole, after) {
+  if (mouthOf(inst, eco, hole) !== MOUTH.CLEAR) return
   inst.den = hole
   inst.floor = inst.holes[hole].floor
-  inst.denS = inst.holes[hole].den.len
+  inst.denS = 0
+  inst.denS = rowEnd(inst, aheadOf(inst, eco)) // behind the one lying nearest the mouth
   inst.stage = DEN.REST
   inst.curl = 1
   inst.emergeAt = eco.time + after
@@ -656,9 +693,9 @@ function unplug(inst) {
 // Running from a threat: to the nearest open hole of its floor that lies
 // away from it; false when there is none (it curls where it is).
 //
-function flee(inst, threatX) {
+function flee(inst, threatX, eco) {
   const away = inst.x >= threatX ? 1 : -1
-  const hole = nearestHole(inst.holes, inst.floor, inst.x, away, true)
+  const hole = nearestHole(inst.holes, inst.floor, inst.x, away, true, inst, eco)
   if (hole < 0) return false
   inst.into = hole
   inst.goal = inst.holes[hole].x
@@ -670,8 +707,8 @@ function flee(inst, threatX) {
 // and then (NEWT_DEN_CHANCE) a newt's as well as its own kind's; false
 // when there is none.
 //
-function goHome(inst) {
-  const hole = nearestHole(inst.holes, inst.floor, inst.x, 0, Math.random() < NEWT_DEN_CHANCE)
+function goHome(inst, eco) {
+  const hole = nearestHole(inst.holes, inst.floor, inst.x, 0, Math.random() < NEWT_DEN_CHANCE, inst, eco)
   if (hole < 0) return false
   inst.into = hole
   inst.goal = inst.holes[hole].x
@@ -679,14 +716,16 @@ function goHome(inst) {
 }
 //
 // The nearest woodlouse hole (or — `newtToo` — any hole) on a floor that
-// is not plugged: to one side of x only (side 1 / -1), on either (0), or
-// — side below -1 — any at all, plugged or not (its home). -1 for none.
+// is not plugged (nor, asked for `who`, full: see IN_LINE): to one side
+// of x only (side 1 / -1), on either (0), or — side below -1 — any at
+// all, plugged or not (its home). -1 for none.
 //
-function nearestHole(holes, floor, x, side, newtToo = false) {
+function nearestHole(holes, floor, x, side, newtToo = false, who = null, eco = null) {
   let best = -1
   for (let i = 0; i < holes.length; i++) {
     const hole = holes[i]
     if ((hole.kind !== Burrow.HOLE_KIND.LOUSE && !newtToo) || hole.floor !== floor || ((hole.plug || hole.blocked) && side >= -1)) continue
+    if (who && mouthOf(who, eco, i) === MOUTH.FULL) continue
     if (side !== 0 && side >= -1 && (hole.x - x) * side < 0) continue
     best = best < 0 || Math.abs(hole.x - x) < Math.abs(holes[best].x - x) ? i : best
   }
@@ -695,10 +734,12 @@ function nearestHole(holes, floor, x, side, newtToo = false) {
 //
 // Walking toward its goal along its floor (running when it flees), its
 // body borne over the ground a ray finds under it (in sight; out of
-// sight, the floor's own line); at the hole it makes for it goes down —
+// sight, the floor's own line); at the hole it makes for it goes down
+// once it is first in the row there and the mouth is clear (lineUp) —
 // unless that has been plugged meanwhile.
 //
 function walk(inst, dt, eco, seen) {
+  if (inst.into >= 0 && !lineUp(inst, eco)) return
   const floor = eco.floors[inst.floor]
   const goal = Math.max(floor.x1, Math.min(floor.x2, inst.goal))
   const dx = goal - inst.x
@@ -713,7 +754,7 @@ function walk(inst, dt, eco, seen) {
   inst.tilt += (Math.atan(Habitat.slope(floor, inst.x)) - inst.tilt) * Math.min(1, TILT_RATE * dt)
   bendTo(inst, seen ? archOver(inst) : 0, dt)
   if (inst.wantClimb >= 0 && Math.abs(inst.climbs[inst.wantClimb].x - inst.x) <= ARRIVE) return startClimb(inst)
-  if (inst.into < 0 || Math.abs(dx) > ARRIVE) return
+  if (inst.into < 0 || inst.queued || Math.abs(dx) > ARRIVE) return
   const hole = inst.holes[inst.into]
   inst.into = -1
   if (hole.plug || hole.blocked) return curlUp(inst)
@@ -812,27 +853,134 @@ function goDown(inst, eco, hole) {
 }
 //
 // In a burrow: walking down its way to the chamber (or, a ball, rolling
-// down it), lying curled there — asleep till its time is up, or till it
-// feels safe again —, then, opened, walking out the way it came in.
+// down it) — no nearer than IN_LINE behind one deeper in it —, lying
+// curled there once that one lies still too — asleep till its time is
+// up, or till it feels safe again —, then, opened, walking out the way
+// it came in (once those nearer the mouth have gone: wayOut).
 //
 function burrow(inst, dt, eco) {
   const hole = inst.holes[inst.den]
-  const len = hole.den.len
+  const ahead = aheadOf(inst, eco)
+  const end = rowEnd(inst, ahead)
+  const there = !ahead || ahead.stage === DEN.REST
   if (inst.stage === DEN.FALL) {
-    inst.vx = Math.min(DEN_ROLL_MOST, Math.abs(inst.vx) + DEN_ROLL * dt)
-    inst.denS = Math.min(len, inst.denS + inst.vx * dt)
-    inst.roll += inst.vx * dt / BALL_R * hole.side
-    inst.denS >= len && landInDen(inst, eco, hole)
+    const v = Math.min(DEN_ROLL_MOST, Math.abs(inst.vx) + DEN_ROLL * dt)
+    const s = Math.max(inst.denS, Math.min(end, inst.denS + v * dt))
+    inst.vx = dt > 0 ? Math.min(v, (s - inst.denS) / dt) : v
+    inst.roll += (s - inst.denS) / BALL_R * hole.side
+    inst.denS = s
+    inst.denS >= end && there && landInDen(inst, eco, hole)
   } else if (inst.stage === DEN.IN) {
-    inst.denS = Math.min(len, inst.denS + WALK * dt)
-    inst.stage = inst.denS >= len ? DEN.REST : DEN.IN
+    inst.denS = Math.max(inst.denS, Math.min(end, inst.denS + WALK * dt))
+    inst.stage = inst.denS >= end && there ? DEN.REST : DEN.IN
   } else if (inst.stage === DEN.REST) {
-    inst.state === STATE.HIDING && eco.time >= inst.emergeAt && inst.curl >= 1 && wakeUp(inst)
+    rested(inst, eco) && inst.curl >= 1 && wayOut(inst, eco) && wakeUp(inst)
   } else if (inst.curl <= 0) {
     inst.denS -= WALK * dt
   }
   placeInDen(inst, dt)
   inst.stage === DEN.OUT && inst.denS <= 0 && comeOut(inst, eco, hole)
+}
+//
+// Its rest in the chamber over: asleep, its time is up; a ball rolled in,
+// it has felt safe long enough (OPEN).
+//
+function rested(inst, eco) {
+  if (inst.state === STATE.HIDING) return eco.time >= inst.emergeAt
+  return inst.state === STATE.CURLED && inst.calm >= inst.openAfter
+}
+//
+// The nearest other woodlouse deeper down its burrow than it (null:
+// none).
+//
+function aheadOf(inst, eco) {
+  let ahead = null
+  for (let i = 0; i < eco.lice.length; i++) {
+    const other = eco.lice[i]
+    if (other === inst || !other.live || other.den !== inst.den || other.denS <= inst.denS) continue
+    ahead = !ahead || other.denS < ahead.denS ? other : ahead
+  }
+  return ahead
+}
+//
+// The deepest it may go down its burrow now (px along the way): IN_LINE
+// short of the one `ahead` of it, else the chamber's end.
+//
+function rowEnd(inst, ahead) {
+  return ahead ? ahead.denS - IN_LINE : inst.holes[inst.den].den.len
+}
+//
+// Whether nothing is in its way out: no other woodlouse nearer the mouth
+// in its burrow but those on their way out already.
+//
+function wayOut(inst, eco) {
+  for (let i = 0; i < eco.lice.length; i++) {
+    const other = eco.lice[i]
+    if (other !== inst && other.live && other.den === inst.den && other.denS < inst.denS && other.stage !== DEN.OUT) return false
+  }
+  return true
+}
+//
+// How burrow `i` stands for one more (see IN_LINE): FULL (no room left
+// for it, the one nearest the mouth lying still), BUSY (its mouth not
+// clear: one in it too near the mouth, or one on its way out) or CLEAR.
+//
+function mouthOf(inst, eco, i) {
+  let near = null
+  for (let j = 0; j < eco.lice.length; j++) {
+    const other = eco.lice[j]
+    if (other === inst || !other.live || other.den !== i) continue
+    if (other.stage === DEN.OUT) return MOUTH.BUSY
+    near = !near || other.denS < near.denS ? other : near
+  }
+  if (!near || near.denS - IN_LINE >= DEN_FIT) return MOUTH.CLEAR
+  return near.stage === DEN.REST ? MOUTH.FULL : MOUTH.BUSY
+}
+//
+// Making for a burrow: full, it gives up; else to its mouth — or, while
+// that is not clear, IN_LINE px in front of it — and no nearer than
+// IN_LINE behind one making for it ahead of it on the same side (queued
+// while it stands short of the mouth). False once it has given up.
+//
+function lineUp(inst, eco) {
+  const mouth = mouthOf(inst, eco, inst.into)
+  if (mouth === MOUTH.FULL) return giveUp(inst)
+  const x = inst.holes[inst.into].x
+  const side = inst.x < x ? -1 : 1
+  let at = mouth === MOUTH.CLEAR ? x : x + side * IN_LINE
+  for (let i = 0; i < eco.lice.length; i++) {
+    const other = eco.lice[i]
+    const ahead = other !== inst && other.live && other.den < 0 && other.into === inst.into && (other.x - x) * side >= 0 && Math.abs(other.x - x) < Math.abs(inst.x - x)
+    ahead && (at = side > 0 ? Math.max(at, other.x + IN_LINE) : Math.min(at, other.x - IN_LINE))
+  }
+  inst.goal = at
+  inst.queued = at !== x
+  return true
+}
+//
+// The burrow it made for is full: fleeing, it curls up where it is; else
+// it thinks again where to go.
+//
+function giveUp(inst) {
+  inst.into = -1
+  inst.queued = false
+  inst.wait = 0
+  inst.state === STATE.ESCAPE && curlUp(inst)
+  return false
+}
+//
+// Somewhere to crawl to on its floor, ROAM_MIN..ROAM px off: either way
+// at random (the way with room, near a floor's end); while it shuns a
+// stalk-eye (SHUN), away from it.
+//
+function roamGoal(inst, eco) {
+  const floor = eco.floors[inst.floor]
+  if (!floor) return inst.x
+  const far = ROAM_MIN + Math.random() * (ROAM - ROAM_MIN)
+  if (inst.shunFor > 0) return inst.x + (inst.x >= inst.shunX ? far : -far)
+  const way = Math.random() < HALF ? -1 : 1
+  const room = way > 0 ? floor.x2 - inst.x : inst.x - floor.x1
+  return inst.x + (room < ROAM_MIN ? -way : way) * far
 }
 //
 // A ball come to rest in a newt's chamber: the ground shakes with it.
@@ -1012,7 +1160,7 @@ function rollOn(inst, dt, eco) {
   hitWalls(inst)
   if (floor && inst.x > floor.x1 - EDGE_OUT && inst.x < floor.x2 + EDGE_OUT) {
     inst.y = Habitat.walkY(floor, inst.x) - BALL_R
-    return dropIn(inst, floor)
+    return dropIn(inst, floor, eco)
   }
   const under = Ground.raycast(inst.x, inst.y, BALL_R + GROUND_PROBE)
   inst.floor = -1
@@ -1028,16 +1176,17 @@ function hitWalls(inst) {
 }
 //
 // Over a burrow's mouth on its floor slowly enough, the ball drops in:
-// down a newt's wide burrow (at up to DEN_SPEED), or onto its own kind's
-// narrow mouth (at up to HOLE_SPEED).
+// down a newt's wide burrow (at up to DEN_SPEED; its mouth clear: see
+// IN_LINE), or onto its own kind's narrow mouth (at up to HOLE_SPEED).
 //
-function dropIn(inst, floor) {
+function dropIn(inst, floor, eco) {
   const speed = Math.abs(inst.vx)
   if (speed > DEN_SPEED) return
   for (let i = 0; i < inst.holes.length; i++) {
     const hole = inst.holes[i]
     const wide = hole.kind === Burrow.HOLE_KIND.NEWT
     if (hole.floor !== floor.i || hole.plug || speed > (wide ? DEN_SPEED : HOLE_SPEED) || Math.abs(hole.x - inst.x) > hole.half * HOLE_FIT) continue
+    if (wide && mouthOf(inst, eco, i) !== MOUTH.CLEAR) continue
     wide ? rollDown(inst, i) : stickIn(inst, hole)
     return
   }

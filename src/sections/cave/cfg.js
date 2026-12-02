@@ -204,7 +204,7 @@ export const CAVE_CFG = {
       thickness: 1,
       taper: [1.55, 0.9],
       reachShare: 0.93,
-      roots: { front: [-4, 15], hind: [30, 9], tail: [40, -1], wide: 20 },
+      roots: { front: [-4, 9], hind: [30, 3], tail: [40, -7], wide: 20 },
       rim: [[27, -1], [25, 9], [0, 20], [-25, 9], [-27, -1]],
       keep: [44, 26, 0, -26, -44],
       hangH: 108,
@@ -551,8 +551,7 @@ export const CAVE_CFG = {
     // (between the two newcomers arrive far more seldom).
     //
     population: {
-      aphid: { start: 52, low: 44, most: 66, every: [5, 8] },
-      glowAphid: { start: 18, low: 14, most: 24, every: [12, 18] },
+      glowAphid: { start: 44, low: 36, most: 58, every: [6, 10] },
       worm: { start: 7, low: 6, most: 8, every: [40, 50] },
       louse: { start: 7, low: 5, most: 8, every: [35, 45] },
       newt: { start: 2, low: 2, most: 2, every: [25, 20] },
@@ -584,6 +583,8 @@ export const CAVE_CFG = {
       tunnelRim: '#7c5740',     // The lit lower lip of a bore
       boreCrack: '#1d110c',     // A fine crack in a burrow's back wall
       glow: '#8ff5ea',          // The glowing aphid's light, pale cyan
+      litter: '#9a7434',        // A spot of litter on the floor: dull amber
+      litterDark: '#4f3516',    // Its rim, dark
       louseBelly: '#2a1a14',    // The curled woodlouse's belly, between its plates
       farLeg: '#8f8378',        // Tint of the legs on an animal's far side
       blood: '#a3141c',         // A newt's blood: a drop's glossy core
@@ -607,18 +608,26 @@ export const CAVE_CFG = {
   //
   creature: {
     contour: '#1f1517',         // Red-black contour round every part
-    stem: '#7e2b2a',            // Blood-red stalk body
-    stemLight: '#b5493e',       // Lit edge of the stalk
+    stem: '#93404a',            // Stalk body, a fleshy rose-red
+    stemLight: '#c0666a',       // Lit edge of the stalk
+    stalkVein: '#d6a35c',       // The ochre vein running up the stalk
     thorn: '#4b1d1b',           // Thorn body, dark maroon
     thornTip: '#d9c7a4',        // Bone-pale thorn tips
     sclera: '#efe6d2',          // Lit eye white, warm cream
     scleraShade: '#c99d93',     // Its shaded underside, pinkish (bloodshot)
     vein: '#b33a37',            // Red veins in the white
-    iris: '#8e2424',            // Red iris ring
+    iris: '#8e2424',            // Red iris ring (the menu's eye)
+    irisOuter: '#5e6a2a',       // The level's eye's iris: olive round its rim
+    irisInner: '#b38a36',       // …amber round its pupil
     pupil: '#140d0e',           // Pupil
     glint: '#fbf6e8',           // Glint on the pupil
-    leaf: '#3e5a2c',            // Blade and leaflet body, moss green
-    leafLight: '#6f8c36',       // Blade and leaflet midrib
+    leaf: '#5a7230',            // Leaf and leaflet body, olive moss green
+    leafLight: '#a3b25a',       // Leaf and leaflet midrib
+    bulb: '#9a3f48',            // The fleshy bulb the level's eye sits in, and its lids
+    bulbLight: '#bd5f63',       // Its lit top
+    bulbSpot: '#d8b25e',        // The pale ochre spots on it
+    lidRim: '#d07c70',          // Its lids' thick rims
+    bud: '#dcc79a',             // The pale little buds up its stalk
     rootContour: '#120a0a',     // Its roots in the soil: contour, near black
     root: '#4a1f1c',            // Root body, a dark dried-blood brown
     rootLight: '#6b2e27',       // Root's lit middle

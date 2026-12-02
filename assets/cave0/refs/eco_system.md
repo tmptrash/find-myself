@@ -57,7 +57,6 @@ Use the existing sprite assets. First verify the actual filenames, sprite struct
 
 | Species | Assets | Initial population |
 |---|---|---|
-| Regular aphid | `aphid_no_light.png` | Many, approximately 25–40 |
 | Bioluminescent aphid | `aphid_light.png` | Many, approximately 8–15 |
 | Earthworm | `word.png` (verify; possibly `worm.png`) | Approximately 7 |
 | Woodlouse | `woodlouse.png` | Approximately 7 |

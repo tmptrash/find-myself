@@ -520,14 +520,19 @@ const WOUND_SEED = 1000
 // Held in a stalk-eye's coil (coil): its head and tail thrashing (see
 // squirm) — SQUIRM px at their ends, its middle SQUIRM_HELD of its
 // points either side held still, SQUIRM_HZ times a second, SQUIRM_WAVE
-// rad a point on down it; the coil lies along its body as its points
-// AXIS_SPAN either side of its middle lie.
+// rad a point on down it —, its legs kicking hard (COIL_KICK rad,
+// COIL_KICK_HZ times a second); the coil lies along its body as its
+// points AXIS_SPAN either side of its middle lie, pressing it in where it
+// lies on its outline (over SQUEEZE_W px either side of each spot).
 //
-const SQUIRM = 7
+const SQUIRM = 9
 const SQUIRM_HELD = 0.2
-const SQUIRM_HZ = 2.6
+const SQUIRM_HZ = 3.4
 const SQUIRM_WAVE = 0.25
+const COIL_KICK = 1.25
+const COIL_KICK_HZ = 7
 const AXIS_SPAN = 6
+const SQUEEZE_W = 4
 const DOWN = Math.PI / 2
 const HALF = 0.5
 const MIDDLE = Math.round((SPINE - 1) * HALF)
@@ -549,6 +554,9 @@ export function create(cfg) {
   const inst = {
     live: true,
     coiled: false,
+    coilAt: [],
+    coilPinch: 0,
+    coilWay: { x: 0, y: 0, ax: 1, ay: 0, r: 0 },
     blind: cfg.blind,
     prefix,
     holes: cfg.holes,
@@ -732,6 +740,7 @@ export function onUpdate(inst, dt, eco, seen) {
   record(inst)
   lay(inst, eco.floors[inst.floor], seen, dt)
   inst.coiled && squirm(inst)
+  inst.coiled && pressIn(inst)
   aimHead(inst, dt)
   seen ? carry(inst, dt) : dropLegs(inst)
 }
@@ -972,13 +981,18 @@ export function isCoilable(inst) {
 
 /**
  * A stalk-eye has coiled round it: it stays where it was caught, held
- * fast, struggling (see SQUIRM).
+ * fast, struggling (see SQUIRM), its body pressed in by `pinch` of its
+ * thickness where the coil lies on it (see SQUEEZE_W).
  * @param {Object} inst - Newt
+ * @param {number[]} at - Where the coil lies on its outline: px along its body from its middle (along the way axisOf gives)
+ * @param {number} pinch - How far it is pressed in there (of its thickness)
  */
-export function coil(inst) {
+export function coil(inst, at, pinch) {
   inst.coiled = true
   inst.speed = 0
   inst.bite = null
+  inst.coilAt = at.slice()
+  inst.coilPinch = pinch
 }
 
 /**
@@ -998,7 +1012,9 @@ export function uncoil(inst, fromX, eco) {
 
 /**
  * Its body round its middle as a stalk-eye's coil lies round it (written
- * to `out`): its middle (x, y) and the way along it there (ax, ay: unit).
+ * to `out`): the middle of its body there (x, y — its body's own middle
+ * line, not its picture's), the way along it (ax, ay: unit) and half its
+ * thickness (r).
  * @param {Object} inst - Newt
  * @param {Object} out - Written
  * @returns {Object} out
@@ -1006,13 +1022,34 @@ export function uncoil(inst, fromX, eco) {
 export function axisOf(inst, out) {
   const a = MIDDLE - AXIS_SPAN
   const b = MIDDLE + AXIS_SPAN
-  const dx = inst.xs[b] - inst.xs[a]
-  const dy = inst.ys[b] - inst.ys[a]
+  const dx = inst.mx[b] - inst.mx[a]
+  const dy = inst.my[b] - inst.my[a]
   const len = Math.hypot(dx, dy) || 1
-  out.x = inst.xs[MIDDLE]
-  out.y = inst.ys[MIDDLE]
+  out.x = inst.mx[MIDDLE]
+  out.y = inst.my[MIDDLE]
   out.ax = dx / len
   out.ay = dy / len
+  out.r = EcoAtlas.bodyHalf(`${inst.prefix}Body`, MIDDLE / (SPINE - 1))
+  return out
+}
+
+/**
+ * Its body `along` px from its middle along it (along the way axisOf
+ * gives; its points eased between): the middle of its body there and
+ * half its thickness (written to `out`: x, y, r).
+ * @param {Object} inst - Newt
+ * @param {number} along - Px along its body from its middle
+ * @param {Object} out - Written
+ * @returns {Object} out
+ */
+export function bodyAt(inst, along, out) {
+  const at = Math.max(0, Math.min(SPINE - 1, MIDDLE + along / (LENGTH / (SPINE - 1))))
+  const i = Math.min(SPINE - 2, Math.floor(at))
+  const t = at - i
+  const name = `${inst.prefix}Body`
+  out.x = inst.mx[i] + (inst.mx[i + 1] - inst.mx[i]) * t
+  out.y = inst.my[i] + (inst.my[i + 1] - inst.my[i]) * t
+  out.r = EcoAtlas.bodyHalf(name, at / (SPINE - 1))
   return out
 }
 
@@ -2293,19 +2330,32 @@ function land(inst, eco) {
 function drawCoiled(inst, k, parts) {
   const body = parts[`${inst.prefix}Body`]
   for (let n = 0; n < HELD_LEGS.length; n++) drawKickingLeg(inst, k, parts, n)
-  EcoAtlas.drawStrip(k, body, inst.xs, inst.ys, SPINE, inst.ups, inst.deep ? inst.girth : null, 1, 1, inst.deep ? inst.shade : null)
+  EcoAtlas.drawStrip(k, body, inst.xs, inst.ys, SPINE, inst.ups, inst.girth, 1, 1, inst.deep ? inst.shade : null)
   inst.blind && drawGills(inst, k, parts)
   inst.blind || drawLid(inst, k, body)
 }
 //
-// A leg kicking off its belly (the side away from its back there), as a
-// held one's does.
+// Held in a stalk-eye's coil, its body pressed in (thinner) where the
+// coil lies on its outline (see SQUEEZE_W).
+//
+function pressIn(inst) {
+  const at = axisOf(inst, inst.coilWay)
+  for (let i = 0; i < SPINE; i++) {
+    const along = (inst.mx[i] - at.x) * at.ax + (inst.my[i] - at.y) * at.ay
+    let near = 0
+    for (let n = 0; n < inst.coilAt.length; n++) near = Math.max(near, Math.exp(-(((along - inst.coilAt[n]) / SQUEEZE_W) ** 2)))
+    inst.girth[i] *= 1 - inst.coilPinch * near
+  }
+}
+//
+// A leg kicking off its belly (the side away from its back there), hard
+// (see COIL_KICK).
 //
 function drawKickingLeg(inst, k, parts, n) {
   const at = HELD_LEGS[n]
   const tx = (inst.xs[at + 1] - inst.xs[at - 1]) * inst.ups[at]
   const ty = (inst.ys[at + 1] - inst.ys[at - 1]) * inst.ups[at]
-  const swing = Math.sin(inst.phase * HELD_KICK_HZ + n * HELD_STEP * SPINE) * HELD_KICK
+  const swing = Math.sin(inst.phase * COIL_KICK_HZ + n * HELD_STEP * SPINE) * COIL_KICK
   EcoAtlas.drawLooseLeg(k, parts[`${inst.prefix}Thigh${n}`], parts[`${inst.prefix}Shin${n}`], inst.xs[at], inst.ys[at], Math.atan2(tx, -ty) + swing, HELD_BEND + swing, false, 1, 1, parts[`${inst.prefix}Hand${n}`])
 }
 //

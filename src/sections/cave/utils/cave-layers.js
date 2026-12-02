@@ -73,7 +73,6 @@ const C = CAVE_CFG.layers
 export const LAYER = {
   HAGGY: 'haggy',
   RUNNERS: 'runners',
-  APHID: Eco.KINDS.APHID,
   GLOW_APHID: Eco.KINDS.GLOW_APHID,
   WORM: Eco.KINDS.WORM,
   LOUSE: Eco.KINDS.LOUSE,
@@ -99,7 +98,6 @@ const GROUPS = [
     rows: [
       { key: LAYER.HAGGY, label: 'climber' },
       { key: LAYER.RUNNERS, label: 'runners', count: true },
-      { key: LAYER.APHID, label: 'aphids', count: true },
       { key: LAYER.GLOW_APHID, label: 'glowing aphids', count: true },
       { key: LAYER.WORM, label: 'worms', count: true },
       { key: LAYER.LOUSE, label: 'woodlice', count: true },
@@ -127,11 +125,11 @@ const GROUPS = [
   {
     title: 'Debug',
     rows: [
-      { key: LAYER.RAY, label: 'ground rays (red line)' }
+      { key: LAYER.RAY, label: 'Ground red line' }
     ]
   }
 ]
-const ECO_KEYS = [LAYER.APHID, LAYER.GLOW_APHID, LAYER.WORM, LAYER.LOUSE, LAYER.NEWT, LAYER.BLIND_NEWT, LAYER.RAY]
+const ECO_KEYS = [LAYER.GLOW_APHID, LAYER.WORM, LAYER.LOUSE, LAYER.NEWT, LAYER.BLIND_NEWT, LAYER.RAY]
 const NEEDS = [{ key: 'energy', most: 1 }, { key: 'fear', most: 4 }]
 //
 // The watch list's kinds, in the order it shows them (each under its
@@ -145,7 +143,6 @@ const TYPES = [
   { name: 'blind newt', group: 'blind newts' },
   { name: 'woodlouse', group: 'woodlice' },
   { name: 'worm', group: 'worms' },
-  { name: 'aphid', group: 'aphids' },
   { name: 'glowing aphid', group: 'glowing aphids' }
 ]
 const TYPE = Object.fromEntries(TYPES.map((type, i) => [type.name, i]))
@@ -478,12 +475,10 @@ function countOf(inst, key) {
   return key === LAYER.RUNNERS ? inst.level.runners.length : Eco.count(inst.level.eco, key)
 }
 //
-// The hero's box: ticked, he is put in the corridor under the lake.
+// The hero's box, last in the Debug group: ticked, he is put in the
+// corridor under the lake.
 //
 function addHero(inst) {
-  const title = document.createElement('div')
-  title.style.cssText = TITLE_STYLE
-  title.textContent = 'Hero'
   const line = document.createElement('label')
   line.style.cssText = ROW_STYLE
   const box = document.createElement('input')
@@ -493,7 +488,7 @@ function addHero(inst) {
   name.textContent = 'under the lake'
   name.style.cssText = NAME_STYLE
   line.append(box, name)
-  inst.boxes.append(title, line)
+  inst.boxes.append(line)
 }
 //
 // The watch: the list of animals, the readout, a slider per need.
@@ -587,7 +582,7 @@ function refreshList(inst) {
   addKind(inst, entries, eco.newts, Eco.KINDS.NEWT, newt => (newt.blind ? TYPE['blind newt'] : TYPE.newt))
   addKind(inst, entries, eco.lice, Eco.KINDS.LOUSE, () => TYPE.woodlouse)
   addKind(inst, entries, eco.worms, Eco.KINDS.WORM, () => TYPE.worm)
-  addKind(inst, entries, eco.aphids, Eco.KINDS.APHID, aphid => (Eco.kindOf(aphid, Eco.KINDS.APHID) === Eco.KINDS.GLOW_APHID ? TYPE['glowing aphid'] : TYPE.aphid))
+  addKind(inst, entries, eco.aphids, Eco.KINDS.GLOW_APHID, () => TYPE['glowing aphid'])
   nameEntries(entries)
   Object.entries(inst.counts).forEach(([key, field]) => document.activeElement === field || (field.value = String(countOf(inst, key))))
   const listKey = entries.map(entry => entry.name).join('|')

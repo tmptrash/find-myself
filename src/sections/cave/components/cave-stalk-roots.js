@@ -1,6 +1,7 @@
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
+import * as Rootlet from '../../../utils/rootlet.js'
 import * as Burrow from '../utils/cave-burrow.js'
 import * as Layout from '../utils/cave-layout.js'
 import * as Surface from '../utils/cave-surface.js'
@@ -18,27 +19,28 @@ import * as Surface from '../utils/cave-surface.js'
 // it turns into the trunk and runs on along it JOIN_RUN px the way the
 // trunk runs (as one pipe runs into another: no seam, no corner — the turn
 // rounded off: its JOIN_ROUND points either side of it eased JOIN_PASSES
-// times toward their neighbours). No root
-// ends anywhere, nor puts out a rootlet to nowhere.
+// times toward their neighbours). No root ends anywhere. All of them put
+// out small rootlets along them (ROOTLETS: see utils/rootlet.js — every
+// `every` px a hair `long` px, off at `turn` rad, `w` of the root's width
+// at its base; ranges are [from, to]; none on an eye's root's first NECK
+// px), each cut short where it would leave the soil.
 // An eye's root is the stalk itself going on down into the ground: as
 // thick as the stalk's foot, its inks the stalk's turning to the root's
-// own over NECK px (as solid as the stalk, fading to the root's faint
-// trace, OPACITY, over that), narrowing to the trunk's own width where it
-// meets the trunk. Every line is grown through the soil from point to point
+// own over NECK px, narrowing to the trunk's own width where it meets the
+// trunk. Every line is grown through the soil from point to point
 // (TOWARD of the way to the next a step, wandering WOBBLE rad, STEP px a
 // step; done within NEAR px of it, MOST_STEPS steps at the most) — never
 // out of it: every step keeps SOIL_PAD px of soil over and under it,
 // turning (STEER rad a try, STEER_TRIES tries either way) where the soil's
 // edge comes near; an eye's root never back up over its foot's depth.
-// Earth-dark inks (CAVE_CFG.creature
-// root…: a CONTOUR px contour, a lit middle LIGHT of its width), a faint
-// trace in the soil, drawn just over it, behind all that lives in the
-// cave — and behind the burrows: cut out of their hollows. All of it is
-// baked as one (every line's contour first, then every line's body, then
-// every lit middle, then the trace's fade over all of it at once), so
-// where roots meet their bodies run into one another inside one unbroken
-// outline. Baked once per live k, on canvases no wider or taller than TILE
-// px (film grain as on every bake), drawn as sprites.
+// Earth-dark inks (CAVE_CFG.creature root…: a CONTOUR px contour, a lit
+// middle LIGHT of its width), solid, drawn just over the soil, behind all
+// that lives in the cave — and behind the burrows: cut out of their
+// hollows. All of it is baked as one (every line's and rootlet's contour
+// first, then every body, then every lit middle), so where roots meet
+// their bodies run into one another inside one unbroken outline. Baked
+// once per live k, on canvases no wider or taller than TILE px (film
+// grain as on every bake), drawn as sprites.
 //
 const NET = {
   hall: { pts: [[2440, 1050], [2300, 1200], [2000, 1240], [1500, 1250], [1000, 1250], [600, 1220], [300, 1200], [120, 1230], [30, 1450], [30, 1700], [30, 2000], [30, 2200], [100, 2320], [400, 2330], [700, 2330]], w: [3.5, 5.5] },
@@ -63,9 +65,8 @@ const STEER = 0.15
 const STEER_TRIES = 7
 const CONTOUR = 2
 const LIGHT = 0.3
-const OPACITY = 0.45
-const BYTE = 255
-const HEX = 16
+const ROOTLETS = { every: [18, 40], long: [9, 22], turn: [0.6, 1.1], bend: 1.5, w: 0.45, tip: 0.35, steps: 5 }
+const ROOTLET_SEED = 7351
 const TILE = 2048
 const PAD = 6
 const GRAIN_SEED = 7301
@@ -135,6 +136,7 @@ export function create(cfg) {
   }
   inst.nextIn = between(rng, PULSE.every)
   cfg.net.branches.push(inst.roots[0])
+  cfg.net.rootlets.push(...sproutAll(rng, inst.roots[0], NECK))
   k.add([k.z(cfg.z), { draw: () => onDraw(inst) }])
   return inst
 }
@@ -154,7 +156,7 @@ export function createNet(cfg) {
   const rng = createSeededRandom(NET_SEED)
   const lines = Object.fromEntries(Object.entries(NET).map(([name, spec]) => [name, layLine(rng, spec)]))
   const all = Object.values(lines)
-  const net = { k: cfg.k, seed: NET_SEED, lines, all, branches: [], getView: cfg.getView, isShown: cfg.isShown ?? null }
+  const net = { k: cfg.k, seed: NET_SEED, lines, all, branches: [], rootlets: sproutAll(createSeededRandom(ROOTLET_SEED), all, 0), getView: cfg.getView, isShown: cfg.isShown ?? null }
   cfg.k.add([cfg.k.z(cfg.z), { draw: () => drawTiles(net, bakesOf(net)) }])
   return net
 }
@@ -452,7 +454,7 @@ function bakesOf(net) {
   return tiles
 }
 function bakeRoot(net, tiles) {
-  const box = boxOf([...net.all, ...net.branches.flat()])
+  const box = boxOf([...net.all, ...net.branches.flat(), ...net.rootlets])
   for (let tx = box.x1; tx < box.x2; tx += TILE) {
     for (let ty = box.y1; ty < box.y2; ty += TILE) {
       const w = Math.ceil(Math.min(TILE, box.x2 - tx))
@@ -487,23 +489,34 @@ function boxOf(lines) {
 }
 //
 // The root system on a canvas whose top left is world (ox, oy): every
-// line's dark contour, then every line's body, then every lit middle —
-// an eye's root in the stalk's own inks at its top, turning to the root's
-// over NECK px —; then all of it faded to the root's faint trace
-// (OPACITY), but for the eyes' roots' tops: solid at the foot as the
-// stalk they go on from, faded to the trace over NECK px.
+// line's and rootlet's dark contour, then every body, then every lit
+// middle — an eye's root in the stalk's own inks at its top, turning to
+// the root's over NECK px.
 //
 function paintRoots(ctx, net, ox, oy) {
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
   const inks = [[C.rootContour, C.contour, CONTOUR, 1], [C.root, C.stem, 0, 1], [C.rootLight, C.stemLight, 0, LIGHT]]
   for (const [root, stalk, pad, share] of inks) {
+    Rootlet.stroke(ctx, net.rootlets, root, share, pad, ox, oy)
     net.all.forEach(pts => strokeLine(ctx, pts, root, share, pad, ox, oy))
     net.branches.forEach(lines => lines.forEach(pts => strokeLine(ctx, pts, neckInk(ctx, pts[0], root, stalk, ox, oy), share, pad, ox, oy)))
   }
-  ctx.globalCompositeOperation = 'destination-in'
-  ctx.drawImage(traceMask(ctx.canvas, net, ox, oy), 0, 0)
-  ctx.globalCompositeOperation = 'source-over'
+}
+//
+// The rootlets along lines (past `from` px along each), each cut short
+// where it would leave the soil (dropped with fewer than two points left).
+//
+function sproutAll(rng, lines, from) {
+  const out = []
+  for (const pts of lines) {
+    for (const rootlet of Rootlet.sprout(rng, pts, at => pts[Math.min(pts.length - 1, Math.round(at))].w, { ...ROOTLETS, from })) {
+      const left = rootlet.findIndex(p => !Surface.isSoil(p.x, p.y) || Burrow.isDug(p.x, p.y))
+      const kept = left < 0 ? rootlet : rootlet.slice(0, left)
+      kept.length > 1 && out.push(kept)
+    }
+  }
+  return out
 }
 //
 // An eye's root's ink: the stalk's at its top, turning to the root's over
@@ -515,27 +528,6 @@ function neckInk(ctx, top, root, stalk, ox, oy) {
   turn.addColorStop(1, root)
   return turn
 }
-//
-// How much of the roots shows (alpha): the faint trace (OPACITY) all over,
-// all of it round each eye's root's top, fading to the trace over NECK px.
-//
-function traceMask(canvas, net, ox, oy) {
-  const mask = document.createElement('canvas')
-  mask.width = canvas.width
-  mask.height = canvas.height
-  const ctx = mask.getContext('2d')
-  ctx.fillStyle = `${C.root}${alphaHex(OPACITY)}`
-  ctx.fillRect(0, 0, mask.width, mask.height)
-  for (const lines of net.branches) {
-    const top = lines[0][0]
-    const fade = ctx.createRadialGradient(top.x - ox, top.y - oy, 0, top.x - ox, top.y - oy, NECK)
-    fade.addColorStop(0, C.root)
-    fade.addColorStop(1, `${C.root}${CLEAR}`)
-    ctx.fillStyle = fade
-    ctx.fillRect(top.x - ox - NECK, top.y - oy - NECK, NECK * 2, NECK * 2)
-  }
-  return mask
-}
 function strokeLine(ctx, pts, ink, share, pad, ox, oy) {
   ctx.strokeStyle = ink
   for (let i = 1; i < pts.length; i++) {
@@ -545,10 +537,4 @@ function strokeLine(ctx, pts, ink, share, pad, ox, oy) {
     ctx.lineTo(pts[i].x - ox, pts[i].y - oy)
     ctx.stroke()
   }
-}
-//
-// An opacity (0 … 1) as a colour's two hex alpha digits.
-//
-function alphaHex(opacity) {
-  return Math.round(opacity * BYTE).toString(HEX).padStart(2, '0')
 }

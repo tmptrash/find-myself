@@ -35,7 +35,9 @@ import * as Atlas from './cave-atlas.js'
 // cave-woodlouse.js); what shows between its plates once it is a ball is
 // its dark belly, a round spot made here (BELLY_PX px across, soft over
 // its outer BELLY_SOFT). The glowing aphid's light is a soft round spot,
-// GLOW_PX px across. A drop of blood (cave-eco-blood.js) is a round spot
+// GLOW_PX px across. A spot of litter on the floor is a low mound
+// LITTER_W × LITTER_H px: a dull amber top (litter) going dark toward its
+// rim (litterDark), soft at its edge (LITTER_SOFT). A drop of blood (cave-eco-blood.js) is a round spot
 // BLOOD_PX px across: a glossy red core (BLOOD_CORE of it) going dark
 // toward its rim, soft at its edge (BLOOD_SOFT).
 // A strip is laid so that it never folds over itself: where it bends
@@ -52,7 +54,7 @@ const BAKE_OVER = 2
 const ATLAS_W = 512
 const GAP = 2
 const COLORS = CAVE_CFG.eco.colors
-const SIZE = { aphid: 0.022, glow: 0.022, worm: 0.04, louse: 0.045, newt: 0.089, newtLeg: 0.076, drop: 0.055 }
+const SIZE = { glow: 0.022, worm: 0.04, louse: 0.045, newt: 0.089, newtLeg: 0.076 }
 const KIND = { LIMB: 'limb', STRIP: 'strip' }
 const LIMB_END = 0.14
 const ROOT_END = 0.14
@@ -64,6 +66,10 @@ const BELLY_SOFT = 0.25
 const GLOW_PART = 'glow'
 const GLOW_PX = 26
 const GLOW_CORE = 0.15
+const LITTER_PART = 'litter'
+const LITTER_W = 10
+const LITTER_H = 7
+const LITTER_SOFT = 0.3
 const BLOOD_PART = 'blood'
 const BLOOD_PX = 12
 const BLOOD_CORE = 0.35
@@ -97,8 +103,6 @@ const MID_SOFT = 2
 const SIDE_HOLD = 0.25
 const TURN_THIN = 0.3
 const PARTS = [
-  { name: 'aphidBody', piece: 'aphidBody', size: SIZE.aphid, pivot: [0.5, 0.7] },
-  { name: 'drop', piece: 'aphidDrop0', size: SIZE.drop, pivot: [0.5, 0.9] },
   { name: 'glowAphidBody', piece: 'glowAphidBody', size: SIZE.glow, pivot: [0.45, 0.6] },
   { name: 'glowAphidFeeler0', piece: 'glowAphidFeeler0', size: SIZE.glow, root: 'b' },
   { name: 'glowAphidFeeler1', piece: 'glowAphidFeeler1', size: SIZE.glow, root: 'b' },
@@ -107,7 +111,6 @@ const PARTS = [
   { name: 'louseHead', piece: 'louseHead', size: SIZE.louse, pivot: [0.2, 0.5] },
   { name: 'newtBody', piece: 'newtBody', size: SIZE.newt, kind: KIND.STRIP, mid: true, jaw: NEWT_JAW },
   { name: 'blindNewtBody', piece: 'blindNewtBody', size: SIZE.newt, kind: KIND.STRIP, mid: true, jaw: BLIND_JAW },
-  ...limbs('aphid', SIZE.aphid, 3),
   ...limbs('glowAphid', SIZE.glow, 3),
   ...limbs('louse', SIZE.louse, 5),
   ...limbs('newt', SIZE.newtLeg, 4),
@@ -180,6 +183,18 @@ export function stripRow(k, part, xs, ys, count, i, up, girth, v, out) {
  */
 export function backOf(part, u) {
   return part.backs ? bandAt(part.backs, u) : 0
+}
+
+/**
+ * Half the thickness of a strip part's body at a point along it, in world
+ * px (its back to its middle; 0 before the atlas is built).
+ * @param {string} name - The part's name
+ * @param {number} u - How far along the picture, 0 (its tail) … 1
+ * @returns {number}
+ */
+export function bodyHalf(name, u) {
+  const part = atlas?.parts[name]
+  return part ? (midOf(part, u) - backOf(part, u)) * part.h : 0
 }
 
 /**
@@ -546,7 +561,7 @@ function rooted(prefix, size, count, root) {
 function build() {
   const items = PARTS.map(itemOf)
   if (items.some(item => !item)) return null
-  items.push(...items.filter(item => item.jaw).flatMap(jawItems), bellyItem(), glowItem(), bloodItem())
+  items.push(...items.filter(item => item.jaw).flatMap(jawItems), bellyItem(), glowItem(), litterItem(), bloodItem())
   const canvas = document.createElement('canvas')
   canvas.width = ATLAS_W
   let x = GAP
@@ -805,6 +820,25 @@ function glowItem() {
   ctx.fillStyle = fade
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   return { name: GLOW_PART, src: canvas, size: 1 / BAKE_OVER, pivot: [HALF, HALF] }
+}
+//
+// A spot of litter: a low mound, dull amber going dark toward its rim,
+// soft at its edge, standing on its foot (the middle of its bottom).
+//
+function litterItem() {
+  const canvas = document.createElement('canvas')
+  canvas.width = LITTER_W * BAKE_OVER
+  canvas.height = LITTER_H * BAKE_OVER
+  const ctx = canvas.getContext('2d')
+  const r = canvas.width * HALF
+  ctx.scale(1, canvas.height / r)
+  const fade = ctx.createRadialGradient(r, r, 0, r, r, r)
+  fade.addColorStop(0, COLORS.litter)
+  fade.addColorStop(1 - LITTER_SOFT, COLORS.litterDark)
+  fade.addColorStop(1, `${COLORS.litterDark}00`)
+  ctx.fillStyle = fade
+  ctx.fillRect(0, 0, canvas.width, r)
+  return { name: LITTER_PART, src: canvas, size: 1 / BAKE_OVER, pivot: [HALF, 1] }
 }
 //
 // A drop of blood: a glossy red core going dark toward its rim, soft at

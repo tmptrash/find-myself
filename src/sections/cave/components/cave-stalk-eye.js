@@ -3,15 +3,18 @@ import { getRGB } from '../../../utils/helper.js'
 import * as PolyBatch from '../../../utils/poly-batch.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { CAVE_CFG } from '../cfg.js'
-import { closeness, creatureColors, eyeVeins, addVeinedEye, addStalk, addThorns, addLeaflets, addBlade, fillArc, makePoints } from '../utils/cave-creature-paint.js'
+import { closeness, creatureColors, eyeVeins, addBulbEye, addStalk, addThorns, addLeaflets, addLeafInk, fillArc, makePoints, LID_POOL } from '../utils/cave-creature-paint.js'
 //
 // The stalk-eyes along the corridors under the lake: the forest's
 // stalk-eye grown hostile, each drawn `scale` times as big as its art (its
-// stalk, leaves, blades and eye, and how far it reaches). A tall
-// blood-red contoured stalk with a lit line, thick at its foot, its roots
-// spread out over the ground there, out of a tuft of blades — small leaves
-// along it, put away for thorns when it means harm (see ARM) — topped by
-// one big bloodshot eye whose red veins run in deep toward its iris. Each
+// stalk, leaves and eye, and how far it reaches). A tall rose-red
+// contoured stalk with a lit line and an ochre vein up it (STALK_VEIN),
+// thick at its foot, its roots spread out over the ground there, out of a
+// ring of broad leaves — small leaves along it, put away for thorns when
+// it means harm (see ARM), and a few pale buds (BUDS) — topped by one
+// big bloodshot eye in a fleshy bulb, behind lids that shut from above
+// as a man's do (addBulbEye; falling asleep it rolls its eye up under
+// them: SLEEP_ROLL). Each
 // joint sways a little behind the one below it. It opens its eye as
 // things move near it and shuts it as they keep still (see WAKE; a
 // sleeper, cfg.sleeps, starts asleep). Its eye watches what it holds, else
@@ -76,7 +79,9 @@ const ROOT_SEGS = 4
 // RUN_PACE px/s of it; under STILL_PACE all told is stillness); awake only
 // once it is open all the way. With nothing moving near it it dozes off
 // again, DOZE_RATE of the way a second (never while it holds prey). An
-// impulse up its roots opens it WAKE_JOLT of the way.
+// impulse up its roots opens it WAKE_JOLT of the way; a thud near it (the
+// hero landing, a woodlouse falling: thump) THUMP_WAKE of the way for its
+// whole strength, less the farther from its foot (none at WAKE_R).
 //
 const WAKE_R = 420
 const WAKE_RATE = 2.8
@@ -84,6 +89,7 @@ const RUN_PACE = 450
 const STILL_PACE = 20
 const DOZE_RATE = 0.35
 const WAKE_JOLT = 0.35
+const THUMP_WAKE = 0.45
 //
 // Arm. Calm, its stalk bears small leaves (LEAFLET: `len` px, `w` of that
 // wide, times its scale) where its thorns would be; not spent, with prey
@@ -113,8 +119,9 @@ const LEAN_EASE = 3
 // (RAGE_AFTER enraged) it lunges at: its stalk stretched out over LUNGE s
 // onto the spot by the prey where its coil would begin — following it
 // there as it moves, LUNGE_TRACK px/s at the most — rising off its foot
-// RISE of its length and coming down onto that spot from DROP of it over
-// it. The prey still within LUNGE_HIT px (times its scale) of that spot,
+// RISE of its length over that spot's height and coming onto it from DROP
+// of its length off the prey's body there (from over a newt's back, from
+// the hero's side low by his legs). The prey still within LUNGE_HIT px (times its scale) of that spot,
 // within LUNGE_OUT times its reach of its foot and not under it, is
 // caught (onCatch), else missed.
 // Caught, the stalk winds round it COILS times over WRAP s along the
@@ -138,7 +145,7 @@ const LUNGE = 0.22
 const LUNGE_TRACK = 900
 const LUNGE_OUT = 1.35
 const LUNGE_HIT = 60
-const RISE = 0.5
+const RISE = 0.2
 const DROP = 0.3
 const COILS = 3
 const COIL_ROUND = 0.35
@@ -183,7 +190,9 @@ const RAGE_AFTER = 0.1
 //
 // The eye: radius, contour, veins (reaching in to VEIN_INNER of the
 // radius), pupil share (relaxed → tense), how far the pupil moves off
-// centre, wander clock, look easing, blink clock.
+// centre (and, as it falls asleep, how far of that up it rolls:
+// SLEEP_ROLL), wander clock, look easing, blink clock; its bulb's SPOTS
+// spots (each SPOT_OUT of the bulb out, SPOT_SIZE big, at random).
 //
 const EYE_R = 22
 const EYE_CONTOUR = 1.8
@@ -192,6 +201,10 @@ const VEIN_INNER = 0.3
 const PUPIL_RELAXED = 0.34
 const PUPIL_TENSE = 0.2
 const LOOK_FRAC = 0.42
+const SLEEP_ROLL = 1
+const SPOTS = 6
+const SPOT_OUT = [0.35, 0.85]
+const SPOT_SIZE = [0.6, 1.4]
 const WANDER_MIN = 1.5
 const WANDER_RANGE = 3
 const LOOK_EASE = 6
@@ -200,19 +213,29 @@ const BLINK_RANGE = 8
 const BLINK_SEC = 0.26
 const SEED = 4251
 //
-// Tuft of blades at its foot (`dx` off it, `angle`, `len`, widest `w`).
+// Broad leaves at its foot (`dx` off it, `angle`, `len` long, `w` of that
+// wide; times its scale), swaying BLADE_SWAY rad at BLADE_SWAY_SPEED.
 //
 const BLADES = [
-  { dx: -10, angle: -2.5, len: 44, w: 8, phase: 0.6 },
-  { dx: -4, angle: -2, len: 60, w: 9, phase: 1.7 },
-  { dx: 3, angle: -1.25, len: 54, w: 9, phase: 2.5 },
-  { dx: 9, angle: -0.7, len: 38, w: 7, phase: 0.2 }
+  { dx: -8, angle: -2.75, len: 34, w: 0.5, phase: 0.6 },
+  { dx: -4, angle: -2.2, len: 40, w: 0.5, phase: 1.7 },
+  { dx: 4, angle: -0.95, len: 38, w: 0.5, phase: 2.5 },
+  { dx: 8, angle: -0.4, len: 32, w: 0.5, phase: 0.2 }
 ]
-const BLADE_SEGMENTS = 8
-const BLADE_BEND = 0.3
 const BLADE_SWAY = 0.05
 const BLADE_SWAY_SPEED = 1.2
+//
+// Up its stalk: an ochre vein (STALK_VEIN: `w` px wide, wandering `wave`
+// of the stalk's half width off its middle, `apart` rad a joint) and
+// pale buds (BUDS: `u` of the way up, on its `side`; each a stem BUD.stem
+// px long, BUD.w px wide, under a round cap BUD.cap px round; times its
+// scale).
+//
+const STALK_VEIN = { w: 1.1, wave: 0.45, apart: 1.7 }
+const BUDS = [{ u: 0.3, side: 1 }, { u: 0.47, side: -1 }, { u: 0.64, side: 1 }]
+const BUD = { stem: 6, w: 1.4, cap: 2.6 }
 const CULL_PAD = 80
+const HALF = 0.5
 
 /**
  * Creates a stalk-eye standing on the ground at a point.
@@ -227,7 +250,7 @@ const CULL_PAD = 80
  * @param {(x: number, y: number, r: number) => number} cfg.motionNear - How much moves within r px of a point (px/s, all paces together)
  * @param {(x: number, y: number, r: number, out: {x: number, y: number}) => boolean} cfg.findSight - The nearest thing it watches within r px of a point (written to out); false: none
  * @param {(x: number, y: number, r: number) => *} cfg.findPrey - Prey within r px of a point (null: none)
- * @param {(prey: *, out: Object) => boolean} cfg.shapeOf - The prey's body as the coil lies round it, written to out: its middle (x, y), the way along it (ax, ay: a unit way), how far along it either way the coil goes (half), its radius there (r) — pinched in by `pinch` of it at the middle, less away from it (a bell `spread` px wide) — and whether it is squeezed to death (kills); false once it is gone
+ * @param {(prey: *, out: Object) => boolean} cfg.shapeOf - The prey's body as the coil lies round it, written to out: its middle (x, y), the way along it (ax, ay: a unit way), how far along it either way the coil goes (half), its radius there (r) — pinched in by `pinch` of it at the middle, less away from it (a bell `spread` px wide) — or, for a body not straight nor even (a newt), `bodyAt(of, along, out)` giving its middle and radius (x, y, r) `along` px from its middle; and whether it is squeezed to death (kills); false once it is gone
  * @param {(prey: *) => void} cfg.onCatch - It has caught the prey
  * @param {(prey: *) => void} cfg.onLetGo - It lets the prey go (the hero: he is dead)
  * @param {() => {left: number, top: number, right: number, bottom: number}} cfg.getView - Visible world rect
@@ -270,7 +293,7 @@ export function create(cfg) {
     spent: 0,
     cameFrom: 0,
     away: true,
-    coil: { stage: STAGE.NONE, t: 0, prey: null, holdFor: 0, aim: { x: 0, y: 0 }, at: { x: 0, y: 0 }, shape: { x: 0, y: 0, ax: 1, ay: 0, half: 0, r: 0, pinch: 0, spread: 1, kills: false }, nx: 0, ny: -1 },
+    coil: { stage: STAGE.NONE, t: 0, prey: null, holdFor: 0, aim: { x: 0, y: 0 }, at: { x: 0, y: 0 }, shape: { x: 0, y: 0, ax: 1, ay: 0, half: 0, r: 0, pinch: 0, spread: 1, of: null, bodyAt: null, kills: false }, body: { x: 0, y: 0, r: 0 }, nx: 0, ny: -1 },
     reach: makePoints(SEGMENTS),
     from: makePoints(SEGMENTS),
     loops: makePoints(COILS * TURN_PTS + 1),
@@ -288,9 +311,12 @@ export function create(cfg) {
     surgeCore: getRGB(k, CAVE_CFG.creature.rootPulseCore),
     thorns: { ...THORNS, step: THORNS.step * scale, len: THORNS.len * scale, tipLen: THORNS.tipLen * scale },
     time: rng() * Math.PI * 2,
+    seed: cfg.seed ?? SEED,
     pts: makePoints(SEGMENTS),
-    blades: BLADES.map(def => ({ ...def, dx: def.dx * scale, len: def.len * scale, w: def.w * scale, pts: makePoints(BLADE_SEGMENTS) })),
-    eye: { x: 0, y: 0, r: EYE_R * scale, lookX: 0, lookY: 0, pupilR: 0, close: 0, lidFromSide: true, veins: eyeVeins(rng, EYE_VEINS, VEIN_INNER) },
+    blades: BLADES.map(def => ({ ...def, dx: def.dx * scale, len: def.len * scale, sway: 0 })),
+    veinPts: makePoints(SEGMENTS),
+    bud: { stem: BUD.stem * scale, w: BUD.w * scale, cap: BUD.cap * scale },
+    eye: { x: 0, y: 0, r: EYE_R * scale, lookX: 0, lookY: 0, pupilR: 0, close: 0, way: -Math.PI / 2, veins: eyeVeins(rng, EYE_VEINS, VEIN_INNER), spots: bulbSpots(rng), rim: { pool: makePoints(LID_POOL), run: [] } },
     wanderAt: 0,
     wanderX: 0,
     wanderY: 0,
@@ -341,7 +367,7 @@ export function onUpdate(inst) {
   poseStalk(inst)
   runCoil(inst, dt)
   inst.tipW += ((inst.coil.stage === STAGE.NONE ? inst.wTip : inst.wBase * COIL_W) - inst.tipW) * Math.min(1, dt * TIP_EASE)
-  inst.blades.forEach(blade => poseBlade(inst, blade))
+  inst.blades.forEach(blade => (blade.sway = Math.sin(inst.time * BLADE_SWAY_SPEED + blade.phase) * BLADE_SWAY))
   aimEye(inst, seen, dt)
   tickBlink(inst, dt)
 }
@@ -358,6 +384,23 @@ export function squeezeOf(inst) {
 }
 
 /**
+ * Where its coil lies on the outline of the prey it holds (over it and
+ * under it in turn, the loops' far and near sides): px along the prey's
+ * body from its middle, along its way as shapeOf gives it (written to
+ * `out`).
+ * @param {Object} inst - Stalk-eye inst
+ * @param {number[]} out - Written
+ * @returns {number[]} out
+ */
+export function contactsOf(inst, out) {
+  const shape = inst.coil.shape
+  const away = (shape.x - inst.x) * shape.ax + (shape.y - inst.y) * shape.ay < 0 ? -1 : 1
+  out.length = 0
+  for (let m = 0; m <= COILS * 2; m++) out.push(away * (-shape.half + shape.half * m / COILS))
+  return out
+}
+
+/**
  * Which side of it the hero came up to it from, last time he came near
  * (-1: from its left, 1: from its right, 0: not yet).
  * @param {Object} inst - Stalk-eye inst
@@ -365,6 +408,20 @@ export function squeezeOf(inst) {
  */
 export function cameFrom(inst) {
   return inst.cameFrom
+}
+
+/**
+ * Something has thudded on the ground at a point (the hero landed, a
+ * woodlouse fell): within WAKE_R px of its foot it opens its eye a little
+ * (see THUMP_WAKE).
+ * @param {Object} inst - Stalk-eye inst
+ * @param {number} x - World X
+ * @param {number} y - World Y
+ * @param {number} power - How hard (1: the hero landing)
+ */
+export function thump(inst, x, y, power) {
+  const near = 1 - Math.hypot(x - inst.x, y - inst.y) / WAKE_R
+  near > 0 && (inst.awake = Math.min(1, inst.awake + THUMP_WAKE * power * near))
 }
 
 /**
@@ -618,10 +675,13 @@ function loopAt(inst, a, out) {
   coil.nx = -ay * up
   coil.ny = ax * up
   const mid = -shape.half + 2 * shape.half * a / (TURN * COILS)
-  const r = shape.r * (1 - shape.pinch * Math.exp(-((mid / shape.spread) ** 2)))
-  const along = mid + r * COIL_ROUND * Math.sin(a)
-  out.x = shape.x + ax * along + coil.nx * r * Math.cos(a)
-  out.y = shape.y + ay * along + coil.ny * r * Math.cos(a)
+  const body = shape.bodyAt ? shape.bodyAt(shape.of, mid * away, coil.body) : null
+  const r = (body ? body.r : shape.r) * (1 - shape.pinch * Math.exp(-((mid / shape.spread) ** 2)))
+  const cx = body ? body.x : shape.x + ax * mid
+  const cy = body ? body.y : shape.y + ay * mid
+  const along = r * COIL_ROUND * Math.sin(a)
+  out.x = cx + ax * along + coil.nx * r * Math.cos(a)
+  out.y = cy + ay * along + coil.ny * r * Math.cos(a)
   return out
 }
 //
@@ -636,15 +696,16 @@ function sideOf(inst, ax, ay) {
   return -ax + COIL_TOWARD * (ax * ty - ay * tx) / len >= 0 ? 1 : -1
 }
 //
-// Its stalk from its foot to `to`: rising off the ground, then coming down
-// onto it.
+// Its stalk from its foot to `to`: rising off the ground a little over
+// `to`, then coming onto it from off the prey's body (the coil's side
+// there: coil.nx, ny).
 //
 function layReach(inst, to) {
   const long = SEGMENTS * inst.segLen
   const x1 = inst.x
-  const y1 = inst.y - long * RISE
-  const x2 = to.x
-  const y2 = to.y - long * DROP
+  const y1 = Math.min(inst.y, to.y) - long * RISE
+  const x2 = to.x + inst.coil.nx * long * DROP
+  const y2 = to.y + inst.coil.ny * long * DROP
   for (let i = 0; i <= SEGMENTS; i++) {
     const u = i / SEGMENTS
     const v = 1 - u
@@ -703,10 +764,6 @@ function poseStalk(inst) {
   inst.eye.x = pts[SEGMENTS].x
   inst.eye.y = pts[SEGMENTS].y
 }
-function poseBlade(inst, blade) {
-  const sway = Math.sin(inst.time * BLADE_SWAY_SPEED + blade.phase) * BLADE_SWAY
-  fillArc(blade.pts, inst.x + blade.dx, inst.y, blade.angle + sway, BLADE_BEND * Math.sign(Math.cos(blade.angle)), 1, blade.len / BLADE_SEGMENTS)
-}
 //
 // The pupil glides onto what it lunges at or holds, else onto what it
 // watches (`seen`), else to a spot it looks at.
@@ -725,6 +782,7 @@ function aimEye(inst, seen, dt) {
   } else {
     tickWander(inst, reach)
   }
+  ty -= reach * SLEEP_ROLL * (1 - inst.awake)
   const ease = Math.min(1, dt * LOOK_EASE)
   eye.lookX += (tx - eye.lookX) * ease
   eye.lookY += (ty - eye.lookY) * ease
@@ -757,13 +815,72 @@ function onDraw(inst) {
   if (inst.hidden || isOutOfView(inst)) return
   const { batch, colors } = inst
   inst.roots.forEach(root => addStalk(batch, root.pts, root.w, root.w * ROOT_TIP, colors, CONTOUR_PAD, LIGHT_FRAC))
+  addBuds(inst)
   addStalk(batch, inst.reach, inst.wBase, inst.tipW, colors, CONTOUR_PAD, LIGHT_FRAC)
+  addVein(inst)
   addArms(inst, inst.reach)
-  inst.blades.forEach(blade => addBlade(batch, blade.pts, blade.w, colors))
+  inst.blades.forEach(blade => addLeafInk(batch, inst.x + blade.dx, inst.y, blade.angle + blade.sway, blade.len, blade.len * blade.w, colors.leaf, colors.leafLight, colors.contour))
   addLoops(inst, false)
   inst.surge >= 0 && addSurge(inst)
-  inst.loopCount > 0 || addVeinedEye(batch, inst.eye, colors, EYE_CONTOUR)
+  inst.loopCount > 0 || addEye(inst)
   PolyBatch.flush(batch, inst.k)
+}
+//
+// The eye in its bulb, turned the way its stalk runs into it (from its
+// last loop, coiled).
+//
+function addEye(inst) {
+  const n = inst.loopCount
+  const from = n > 1 ? inst.loops[n - 2] : n === 1 ? inst.reach[SEGMENTS] : inst.reach[SEGMENTS - 1]
+  inst.eye.way = Math.atan2(inst.eye.y - from.y, inst.eye.x - from.x)
+  addBulbEye(inst.batch, inst.eye, inst.colors, EYE_CONTOUR)
+}
+//
+// The ochre vein up its stalk: wandering off its middle (see STALK_VEIN).
+//
+function addVein(inst) {
+  const pts = inst.veinPts
+  for (let i = 0; i <= SEGMENTS; i++) {
+    const a = inst.reach[Math.max(0, i - 1)]
+    const b = inst.reach[Math.min(SEGMENTS, i + 1)]
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1
+    const half = (inst.wBase + (inst.tipW - inst.wBase) * i / SEGMENTS) * HALF
+    const off = Math.sin(i * STALK_VEIN.apart + inst.seed) * STALK_VEIN.wave * half
+    pts[i].x = inst.reach[i].x - (b.y - a.y) / len * off
+    pts[i].y = inst.reach[i].y + (b.x - a.x) / len * off
+  }
+  PolyBatch.addTaperedRibbon(inst.batch, pts, STALK_VEIN.w, STALK_VEIN.w * HALF, inst.colors.stalkVein, true)
+}
+//
+// The pale buds up its stalk (behind it: their stems come out from under
+// its edge; see BUDS).
+//
+function addBuds(inst) {
+  const bud = inst.bud
+  for (const def of BUDS) {
+    const at = def.u * SEGMENTS
+    const i = Math.min(SEGMENTS - 1, Math.floor(at))
+    const a = inst.reach[i]
+    const b = inst.reach[i + 1]
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1
+    const nx = -(b.y - a.y) / len * def.side
+    const ny = (b.x - a.x) / len * def.side
+    const half = (inst.wBase + (inst.tipW - inst.wBase) * def.u) * HALF
+    const x = a.x + (b.x - a.x) * (at - i) + nx * half
+    const y = a.y + (b.y - a.y) * (at - i) + ny * half
+    const tx = x + (nx - (b.x - a.x) / len * HALF) * bud.stem
+    const ty = y + (ny - (b.y - a.y) / len * HALF) * bud.stem
+    PolyBatch.addLine(inst.batch, x, y, tx, ty, bud.w + CONTOUR_PAD, inst.colors.contour)
+    PolyBatch.addDisc(inst.batch, tx, ty, bud.cap + CONTOUR_PAD * HALF, inst.colors.contour)
+    PolyBatch.addLine(inst.batch, x, y, tx, ty, bud.w, inst.colors.bud)
+    PolyBatch.addDisc(inst.batch, tx, ty, bud.cap, inst.colors.bud)
+  }
+}
+//
+// Its bulb's pale spots, laid at random (see SPOTS).
+//
+function bulbSpots(rng) {
+  return Array.from({ length: SPOTS }, () => ({ a: rng() * Math.PI * 2, d: SPOT_OUT[0] + rng() * (SPOT_OUT[1] - SPOT_OUT[0]), size: SPOT_SIZE[0] + rng() * (SPOT_SIZE[1] - SPOT_SIZE[0]) }))
 }
 //
 // Coiled round prey: its loops' near halves and its eye, over the prey.
@@ -771,7 +888,7 @@ function onDraw(inst) {
 function onDrawOver(inst) {
   if (inst.hidden || inst.loopCount === 0 || isOutOfView(inst)) return
   addLoops(inst, true)
-  addVeinedEye(inst.batch, inst.eye, inst.colors, EYE_CONTOUR)
+  addEye(inst)
   PolyBatch.flush(inst.batch, inst.k)
 }
 //
@@ -808,7 +925,7 @@ function addLoops(inst, front) {
     while (i < inst.loopCount && inst.front[i] === at) run.push(inst.loops[i++])
     prev = run[run.length - 1]
     if (at !== side) continue
-    addStalk(inst.batch, run, inst.tipW, inst.tipW, inst.colors, CONTOUR_PAD, LIGHT_FRAC)
+    addStalk(inst.batch, run, inst.tipW, inst.tipW, inst.colors, CONTOUR_PAD, LIGHT_FRAC, true)
     addThorns(inst.batch, run, inst.tipW, inst.tipW, inst.thorns, inst.colors)
   }
 }

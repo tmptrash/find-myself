@@ -29,9 +29,8 @@ import { loadForestGroundElements, forestBuriedElements } from '../../forest/uti
 // side on, turned half way toward the eye, and face on —, one arm with a
 // three-clawed hand, and a button that rides the arms' skin),
 // the burrows' animals taken apart (cave-eco.js), each its body and one
-// thigh and one shin per leg: aphid_no_light.png (the aphid under its
-// crown of bulbs, and two drops of its honeydew), aphid_light.png (the
-// glowing aphid: its spotted dome with its head, two feelers), worm.png
+// thigh and one shin per leg: aphid_light.png (the glowing aphid: its
+// spotted dome with its head, two feelers), worm.png
 // (the earthworm, one long ringed body), woodlouse.png (the woodlouse:
 // its plated shell and its head), triton_eyes.png and triton_no_eyes.png
 // (the two newts, the one that sees and the blind one: the body with its
@@ -83,7 +82,6 @@ const SHEET = {
   PADS: 'pads',
   TRUMPET: 'trumpet',
   HAGGY: 'haggy',
-  APHID: 'aphid',
   APHID_LIGHT: 'aphidLight',
   WORM: 'worm',
   WOODLOUSE: 'woodlouse',
@@ -121,7 +119,6 @@ const SHEETS = {
   [SHEET.PADS]: { url: 'cave0/plant_mid.png', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
   [SHEET.TRUMPET]: { url: 'cave0/plant_right.png', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
   [SHEET.HAGGY]: { url: 'cave0/haggy_waggy.png', alpha: [40, 200], isolate: { alpha: 128, keep: 3 } },
-  [SHEET.APHID]: { url: 'cave0/aphid_no_light.png', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
   [SHEET.APHID_LIGHT]: { url: 'cave0/aphid_light.png', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
   [SHEET.WORM]: { url: 'cave0/worm.png', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
   [SHEET.WOODLOUSE]: { url: 'cave0/woodlouse.png', checker: true, isolate: { alpha: 128, keep: 1 } },
@@ -1023,15 +1020,6 @@ kitMoss0: [SHEET.SMALL, 33, 16, 245, 95],
   haggyFront: [SHEET.HAGGY, 668, 86, 337, 431],
   haggyButton: [SHEET.HAGGY, 234, 635, 145, 115],
   haggyArm: [SHEET.HAGGY, 478, 570, 838, 245],
-  aphidBody: [SHEET.APHID, 169, 2, 764, 602],
-  aphidDrop0: [SHEET.APHID, 1103, 130, 181, 150],
-  aphidDrop1: [SHEET.APHID, 993, 191, 83, 72],
-  aphidThigh0: [SHEET.APHID, 195, 626, 168, 217],
-  aphidThigh1: [SHEET.APHID, 428, 626, 147, 221],
-  aphidThigh2: [SHEET.APHID, 663, 627, 157, 223],
-  aphidShin0: [SHEET.APHID, 172, 844, 102, 215],
-  aphidShin1: [SHEET.APHID, 407, 844, 104, 217],
-  aphidShin2: [SHEET.APHID, 651, 847, 95, 219],
   glowAphidBody: [SHEET.APHID_LIGHT, 235, 43, 754, 463],
   glowAphidFeeler0: [SHEET.APHID_LIGHT, 995, 112, 328, 285],
   glowAphidFeeler1: [SHEET.APHID_LIGHT, 1039, 232, 355, 230],

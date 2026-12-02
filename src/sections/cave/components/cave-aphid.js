@@ -7,8 +7,7 @@ import * as Legs from '../utils/cave-eco-legs.js'
 import * as Platform from '../utils/cave-platform.js'
 import * as Plants from '../utils/cave-plants.js'
 //
-// The aphids of the burrows (cave-eco.js), the plain one and the glowing
-// one — the same animal in all it does: it lives on a plant, creeps very
+// The aphids of the burrows (cave-eco.js), the glowing ones: it lives on a plant, creeps very
 // slowly from one spot of it to the next and sits there feeding; once
 // its plant is eaten bare it climbs down, walks along the floor to a
 // richer one near by and climbs that. Everything else in the burrows
@@ -42,7 +41,6 @@ import * as Plants from '../utils/cave-plants.js'
 // its body WALL_OFF px off the face, standing on it (tilted up to
 // WALL_TILT, not TILT_MAX).
 //
-export const KIND = { PLAIN: 0, GLOW: 1 }
 const STATE = { FEED: 0, CREEP: 1, WALK: 2 }
 const HOST_MIN_H = 13
 const HOST_FLOOR_REACH = 30
@@ -111,10 +109,7 @@ const FEELER_TURN = -0.5
 const FEELER_SPREAD = 0.35
 const FEELER_WAVE = 0.16
 const FEELER_HZ = 0.9
-const NAMES = [
-  { body: 'aphidBody', thigh: 'aphidThigh', shin: 'aphidShin' },
-  { body: 'glowAphidBody', thigh: 'glowAphidThigh', shin: 'glowAphidShin' }
-]
+const NAMES = { body: 'glowAphidBody', thigh: 'glowAphidThigh', shin: 'glowAphidShin' }
 const DRAW_PAD = 20
 const HALF = 0.5
 const TAU = Math.PI * 2
@@ -123,7 +118,6 @@ const masks = new Map()
 /**
  * Creates an aphid sitting on a host.
  * @param {Object} cfg
- * @param {number} cfg.kind - KIND
  * @param {Array<Object>} cfg.hosts - Every host (from createHosts)
  * @param {number} cfg.host - The index of the host it sits on
  * @param {Object} cfg.parts - The animals' parts (EcoAtlas.bake)
@@ -135,9 +129,7 @@ export function create(cfg) {
   const host = cfg.hosts[cfg.host]
   const kept = Number.isInteger(cfg.at) && cfg.at >= 0 && cfg.at < host.count
   const at = kept ? cfg.at : Math.floor(Math.random() * host.count)
-  const names = NAMES[cfg.kind]
   const inst = {
-    kind: cfg.kind,
     live: true,
     hosts: cfg.hosts,
     host: cfg.host,
@@ -160,7 +152,7 @@ export function create(cfg) {
     phase: Math.random() * TAU,
     thinkAt: 0,
     lag: 0,
-    legs: Legs.create({ hips: HIPS, thigh: cfg.parts[`${names.thigh}0`].len, shin: cfg.parts[`${names.shin}0`].len, stride: STRIDE, lift: LIFT, bend: 1 }),
+    legs: Legs.create({ hips: HIPS, thigh: cfg.parts[`${NAMES.thigh}0`].len, shin: cfg.parts[`${NAMES.shin}0`].len, stride: STRIDE, lift: LIFT, bend: 1 }),
     pose: { x: 0, y: 0, fx: 1, fy: 0, side: 1, speed: 0, rays: false },
     placed: false
   }
@@ -278,22 +270,20 @@ export function remove(inst) {
  */
 export function onDraw(inst, k, parts, view, now) {
   if (!inst.placed || inst.x < view.left - DRAW_PAD || inst.x > view.right + DRAW_PAD || inst.y < view.top - DRAW_PAD || inst.y > view.bottom + DRAW_PAD) return
-  const names = NAMES[inst.kind]
   const grown = inst.age / GROW
-  const glow = inst.kind === KIND.GLOW
   const turning = inst.turn < 1
   turning && pushTurned(inst, k, BODY_WIDE, 0)
-  glow && EcoAtlas.drawPart(k, parts.glow, inst.x, inst.y, 0, false, (GLOW_DIM + (GLOW_LIT - GLOW_DIM) * (HALF + HALF * Math.sin(now * GLOW_HZ * TAU + inst.phase))) * grown)
+  EcoAtlas.drawPart(k, parts.glow, inst.x, inst.y, 0, false, (GLOW_DIM + (GLOW_LIT - GLOW_DIM) * (HALF + HALF * Math.sin(now * GLOW_HZ * TAU + inst.phase))) * grown)
   turning && k.popTransform()
   turning && pushTurned(inst, k, undefined, -1)
-  drawLegs(inst, k, parts, names, 0, FAR_LEGS, true, grown)
+  drawLegs(inst, k, parts, 0, FAR_LEGS, true, grown)
   turning && k.popTransform()
   turning && pushTurned(inst, k, BODY_WIDE, 0)
-  EcoAtlas.drawPart(k, parts[names.body], inst.x, inst.y, inst.mirrored ? -inst.angle : inst.angle, inst.mirrored, grown, grown)
-  glow && drawFeelers(inst, k, parts, now, grown)
+  EcoAtlas.drawPart(k, parts[NAMES.body], inst.x, inst.y, inst.mirrored ? -inst.angle : inst.angle, inst.mirrored, grown, grown)
+  drawFeelers(inst, k, parts, now, grown)
   turning && k.popTransform()
   turning && pushTurned(inst, k, undefined, 1)
-  drawLegs(inst, k, parts, names, FAR_LEGS, inst.legs.n, false, grown)
+  drawLegs(inst, k, parts, FAR_LEGS, inst.legs.n, false, grown)
   turning && k.popTransform()
 }
 //
@@ -585,12 +575,12 @@ function carry(inst, dt, moving) {
   inst.placed ? Legs.onUpdate(inst.legs, pose, dt) : Legs.place(inst.legs, pose)
   inst.placed = true
 }
-function drawLegs(inst, k, parts, names, from, to, far, opacity) {
+function drawLegs(inst, k, parts, from, to, far, opacity) {
   const legs = inst.legs
   for (let i = from; i < to; i++) {
     const n = i % FAR_LEGS
-    EcoAtlas.drawLimb(k, parts[`${names.thigh}${n}`], legs.hx[i], legs.hy[i], legs.kx[i], legs.ky[i], inst.mirrored, far, opacity)
-    EcoAtlas.drawLimb(k, parts[`${names.shin}${n}`], legs.kx[i], legs.ky[i], legs.fx[i], legs.fy[i], inst.mirrored, far, opacity)
+    EcoAtlas.drawLimb(k, parts[`${NAMES.thigh}${n}`], legs.hx[i], legs.hy[i], legs.kx[i], legs.ky[i], inst.mirrored, far, opacity)
+    EcoAtlas.drawLimb(k, parts[`${NAMES.shin}${n}`], legs.kx[i], legs.ky[i], legs.fx[i], legs.fy[i], inst.mirrored, far, opacity)
   }
 }
 //

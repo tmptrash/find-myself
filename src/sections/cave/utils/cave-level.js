@@ -238,8 +238,9 @@ const BITE_DENT = 0.42
 const BITE_BODY = [0.35, 0.85]
 //
 // A stalk-eye's coil round its prey (cave-stalk-eye.js shapeOf): round a
-// newt's middle, NEWT_COIL_HALF px along it either way, NEWT_COIL_R px
-// round; round the hero (COIL_HERO) up from his legs to under his eyes —
+// newt's middle, NEWT_COIL_HALF px along it either way, as tight as its
+// body is thick there, pressing it in by NEWT_SQUEEZE of that where it
+// lies on it (loops drawn in with it); round the hero (COIL_HERO) up from his legs to under his eyes —
 // its middle HERO_COIL_DY px under his centre, HERO_COIL_HALF px up and
 // down, as tight as his body is wide there (HERO_COIL_R px round). Caught,
 // he is out of the world at once and drawn where he stood, his eyes shut,
@@ -252,7 +253,7 @@ const BITE_BODY = [0.35, 0.85]
 //
 const COIL_HERO = 'hero'
 const NEWT_COIL_HALF = 22
-const NEWT_COIL_R = 11
+const NEWT_SQUEEZE = 0.15
 const HERO_COIL_DY = 3
 const HERO_COIL_HALF = 15
 const HERO_COIL_R = 16.5
@@ -261,11 +262,23 @@ const RESPAWN_BACK = 380
 const RESPAWN_EDGE = 40
 const RESPAWN_DRY_STEP = 20
 //
-// What the stalk-eyes watch and wake to: the hero, the newts and the
-// climber — how fast each goes, read off how far it went since the frame
-// before (a step over PACE_SNAP px — put elsewhere — is no move).
+// What the stalk-eyes watch and wake to: the hero, the newts, the
+// woodlice, the runners and the climber — how fast each goes (the hero's
+// and the climber's read off how far they went since the frame before: a
+// step over PACE_SNAP px — put elsewhere — is no move); and the thud of
+// the hero landing (LAND_THUMP) or of a woodlouse falling (LOUSE_THUMP at
+// its loudest).
 //
 const PACE_SNAP = 60
+const LAND_THUMP = 1
+const LOUSE_THUMP = 0.4
+//
+// Killed, he comes back where he died (a little before it: his last safe
+// spot, or before the stalk-eye that killed him) NEAR_LIVES times on end;
+// killed once more, back at the level's start (and so on again from
+// there).
+//
+const NEAR_LIVES = 5
 //
 // The giant's dev scene: keys holding it in a state (the hero's x for a
 // surfacing under him), one to let it be, one toggling its debug overlay.
@@ -552,6 +565,8 @@ function build(k, opts) {
     respawnAt: 0,
     bitten: null,
     coiledHero: null,
+    coilSpots: [],
+    deaths: 0,
     heroWas: { x: 0, y: 0, ok: false },
     haggyWas: { x: 0, y: 0, ok: false },
     heroPace: 0,
@@ -843,6 +858,8 @@ function coiledShape(inst, prey, out) {
   out.r = HERO_COIL_R
   out.pinch = held ? PINCH * StalkEye.squeezeOf(inst.stalkEyes[held.eye]) : 0
   out.spread = PINCH_SPREAD
+  out.of = null
+  out.bodyAt = null
   out.kills = true
   return true
 }
@@ -850,9 +867,10 @@ function coiledNewt(newt, out) {
   if (!newt.live || newt.den >= 0) return false
   Newt.axisOf(newt, out)
   out.half = NEWT_COIL_HALF
-  out.r = NEWT_COIL_R
-  out.pinch = 0
-  out.spread = NEWT_COIL_HALF
+  out.pinch = NEWT_SQUEEZE
+  out.spread = Infinity
+  out.of = newt
+  out.bodyAt = Newt.bodyAt
   out.kills = false
   return true
 }
@@ -878,9 +896,13 @@ function paceOf(was, at, dt) {
 function motionNear(inst, x, y, r) {
   const hero = heroPos(inst)
   const haggy = inst.haggy.body
-  let sum = Eco.newtMotion(inst.eco, x, y, r)
+  let sum = Eco.motionNear(inst.eco, x, y, r)
   hero && Math.hypot(hero.x - x, hero.y - y) <= r && (sum += inst.heroPace)
   inst.haggyPace > 0 && Math.hypot(haggy.x - x, haggy.y - y) <= r && (sum += inst.haggyPace)
+  for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) {
+    const runner = inst.runners[i]
+    Runner.isAbout(runner) && Math.hypot(runner.pos.x - x, runner.pos.y - y) <= r && (sum += runner.speed)
+  }
   return sum
 }
 //
@@ -888,9 +910,11 @@ function motionNear(inst, x, y, r) {
 // (written to out): what a stalk-eye watches; false: none.
 //
 function sightNear(inst, x, y, r, out) {
-  const newt = Eco.newtSeen(inst.eco, x, y, r, out)
-  const hero = nearer(heroPos(inst), x, y, newt, out)
-  return nearer(shows(inst, Layers.LAYER.HAGGY) ? inst.haggy.body : null, x, y, hero, out) <= r
+  let near = Eco.nearestSeen(inst.eco, x, y, r, out)
+  near = nearer(heroPos(inst), x, y, near, out)
+  near = nearer(shows(inst, Layers.LAYER.HAGGY) ? inst.haggy.body : null, x, y, near, out)
+  for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) Runner.isAbout(inst.runners[i]) && (near = nearer(inst.runners[i].pos, x, y, near, out))
+  return near <= r
 }
 //
 // How far `at` lies from a point, written to out, if nearer than `near`
@@ -908,7 +932,7 @@ function nearer(at, x, y, near, out) {
 // of the world, held where he stood, and will come back before it.
 //
 function onCoilCatch(inst, prey, i) {
-  if (prey !== COIL_HERO) return Newt.coil(prey)
+  if (prey !== COIL_HERO) return Newt.coil(prey, StalkEye.contactsOf(inst.stalkEyes[i], inst.coilSpots), NEWT_SQUEEZE)
   const char = inst.heroInst?.character
   if (inst.dead || !char?.exists?.()) return
   takeHero(inst, false)
@@ -1056,12 +1080,24 @@ function drawDrowningHero(inst) {
 }
 function updateRespawn(inst) {
   if (inst.k.time() < inst.respawnAt) return
+  inst.deaths++
+  inst.deaths > NEAR_LIVES && backToStart(inst)
   const pose = respawnPose(inst)
   inst.lakeDeath = false
   spawnHero(inst, pose)
   startRespawnGrace(inst)
   Fireflies.burst(inst.fireflies, pose.x, pose.y, RESPAWN_BURST_COUNT)
   inst.dead = false
+}
+//
+// Killed once too often (see NEAR_LIVES): he comes back at the level's
+// start, his count begun anew.
+//
+function backToStart(inst) {
+  inst.deaths = 0
+  inst.lakeDeath = false
+  inst.safe = { id: Layout.START_PLATFORM, x: Layout.ENTRY_X }
+  set(KEY_SAFE_SPOT, inst.safe)
 }
 //
 // Where he comes back: in the corridor under the lake while the layers
@@ -1376,6 +1412,7 @@ function offFoot(p, x, half, side) {
 //
 function feelLanding(inst, x, y) {
   for (let i = 0; i < inst.stalkRoots.length; i++) StalkRoots.feel(inst.stalkRoots[i], x, y)
+  for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.thump(inst.stalkEyes[i], x, y, LAND_THUMP)
 }
 //
 // A creature's or the lantern's spot with its foot on its platform's top.
@@ -1617,6 +1654,7 @@ function onNewtCrunch(inst, x, y, strength) {
 function onLouseThud(inst, x, y, speed) {
   const loud = LOUSE_THUD_SOFT + (1 - LOUSE_THUD_SOFT) * Math.min(1, speed / LOUSE_THUD_FAST)
   CaveSound.playRustle(inst.caveSound, CaveSound.nearOf(heroFocus(inst), x, y, NEWT_STEP_HEAR) * loud)
+  for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.thump(inst.stalkEyes[i], x, y, LOUSE_THUMP * loud)
 }
 //
 // A newt's foot has come down: a quiet rustle, louder the faster it goes.

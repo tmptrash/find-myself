@@ -55,7 +55,7 @@ import * as Sense from './cave-eco-sense.js'
 //
 export const KIND = 'eco'
 export const RUNNER_SHOWN = 'runner'
-export const KINDS = { APHID: 'aphid', GLOW_APHID: 'glowAphid', WORM: 'worm', LOUSE: 'louse', NEWT: 'newt', BLIND_NEWT: 'blindNewt' }
+export const KINDS = { GLOW_APHID: 'glowAphid', WORM: 'worm', LOUSE: 'louse', NEWT: 'newt', BLIND_NEWT: 'blindNewt' }
 const E = CAVE_CFG.eco
 const THINK = { aphid: [1.4, 3.5], worm: [0.5, 2], louse: [0.25, 1], newt: [0.15, 0.4] }
 const THINK_SPREAD = 0.3
@@ -168,10 +168,8 @@ const DEG = 180 / Math.PI
 // it (`bit`, `bitScale` big) — an aphid's legs, a worm's or a woodlouse's
 // pieces.
 //
-const GLOW_APHID = 'glowAphid'
 const MOUTHFUL = {
-  [PREY.APHID]: { body: 'aphidBody', bit: 'aphidShin0', scale: 1, bitScale: 1 },
-  [GLOW_APHID]: { body: 'glowAphidBody', bit: 'glowAphidShin0', scale: 1, bitScale: 1 },
+  [PREY.APHID]: { body: 'glowAphidBody', bit: 'glowAphidShin0', scale: 1, bitScale: 1 },
   [PREY.WORM]: { body: 'wormBody', bit: 'wormBody', scale: 0.3, bitScale: 0.1 },
   [PREY.LOUSE]: { body: 'louseShell', bit: 'louseThigh0', scale: 0.55, bitScale: 1 },
   [PREY.RUNNER]: { body: null, bit: 'louseThigh0', scale: 1, bitScale: 1 }
@@ -301,9 +299,9 @@ export function create(cfg) {
     felt: { x: 0, y: 0, power: 0, src: 0 },
     spot: { x: 0, y: 0 },
     tendIn: TEND,
-    arrive: { aphid: 0, glowAphid: 0, worm: 0, louse: 0, newt: 0, blindNewt: 0 },
+    arrive: { glowAphid: 0, worm: 0, louse: 0, newt: 0, blindNewt: 0 },
     pops: { ...E.population },
-    shown: { aphid: true, glowAphid: true, worm: true, louse: true, newt: true, blindNewt: true, runner: true, ray: E.showGround },
+    shown: { glowAphid: true, worm: true, louse: true, newt: true, blindNewt: true, runner: true, ray: E.showGround },
     beings: [],
     lines: [],
     stripe: { glow: getRGB(cfg.k, E.colors.newtStripe), core: getRGB(cfg.k, E.colors.newtStripeCore) },
@@ -332,7 +330,7 @@ export function create(cfg) {
  */
 export function keep(inst) {
   return {
-    aphids: inst.aphids.filter(aphid => aphid.live).map(aphid => ({ kind: aphid.kind, host: aphid.host, at: aphid.at })),
+    aphids: inst.aphids.filter(aphid => aphid.live).map(aphid => ({ host: aphid.host, at: aphid.at })),
     worms: inst.worms.filter(worm => worm.live).map(worm => ({ net: worm.index, at: wormPoint(worm) })),
     lice: inst.lice.filter(louse => louse.live).map(louse => ({ floor: louse.floor, x: Math.round(louse.x), dir: louse.dir, den: louse.den })),
     newts: inst.newts.filter(newt => newt.live).map(newt => ({ blind: newt.blind, floor: newt.floor, x: Math.round(newt.x), dir: newt.dir, den: newt.den }))
@@ -385,7 +383,7 @@ export function onDraw(inst, view) {
   for (let i = 0; i < inst.litter.length; i++) drawLitter(inst, inst.litter[i], view)
   for (let i = 0; i < inst.worms.length && shown.worm; i++) Worm.onDraw(inst.worms[i], k, inst.parts, view)
   for (let i = 0; i < inst.lice.length && shown.louse; i++) Woodlouse.onDraw(inst.lice[i], k, inst.parts, view)
-  for (let i = 0; i < inst.aphids.length; i++) shown[aphidKind(inst.aphids[i])] && Aphid.onDraw(inst.aphids[i], k, inst.parts, view, inst.time)
+  for (let i = 0; i < inst.aphids.length && shown.glowAphid; i++) Aphid.onDraw(inst.aphids[i], k, inst.parts, view, inst.time)
   shown.ray && Rays.onDraw(inst.ground, view)
   inst.stats.drawMs += (performance.now() - started - inst.stats.drawMs) * PERF_EASE
 }
@@ -537,27 +535,33 @@ export function newtNear(inst, x, y, r) {
 }
 
 /**
- * How much the newts out in the cave within r px of a point move (their
- * paces together, px/s; the layers panel's hidden ones not).
+ * How much the newts and the woodlice out in the cave within r px of a
+ * point move (their paces together, px/s; the layers panel's hidden ones
+ * not).
  * @param {Object} inst - The world
  * @param {number} x - World X
  * @param {number} y - World Y
  * @param {number} r - Px
  * @returns {number}
  */
-export function newtMotion(inst, x, y, r) {
+export function motionNear(inst, x, y, r) {
   let sum = 0
   for (let i = 0; i < inst.newts.length; i++) {
     const newt = inst.newts[i]
     if (!Newt.isAbout(newt) || !inst.shown[newtKind(newt)]) continue
     Math.hypot(Newt.middleOf(newt, inst.spot).x - x, inst.spot.y - y) <= r && (sum += newt.speed)
   }
+  for (let i = 0; i < inst.lice.length && inst.shown.louse; i++) {
+    const louse = inst.lice[i]
+    Woodlouse.isAbout(louse) && Math.hypot(louse.x - x, louse.y - y) <= r && (sum += Math.abs(louse.vx))
+  }
   return sum
 }
 
 /**
- * The middle of the nearest newt out in the cave within r px of a point
- * (the layers panel's hidden ones not), written to `out`.
+ * Where the nearest newt or woodlouse out in the cave within r px of a
+ * point is (a newt's middle; the layers panel's hidden ones not), written
+ * to `out`.
  * @param {Object} inst - The world
  * @param {number} x - World X
  * @param {number} y - World Y
@@ -565,17 +569,14 @@ export function newtMotion(inst, x, y, r) {
  * @param {{x: number, y: number}} out - Written
  * @returns {number} How far it is (Infinity: none)
  */
-export function newtSeen(inst, x, y, r, out) {
+export function nearestSeen(inst, x, y, r, out) {
   let near = Infinity
   for (let i = 0; i < inst.newts.length; i++) {
     const newt = inst.newts[i]
     if (!Newt.isAbout(newt) || !inst.shown[newtKind(newt)]) continue
-    const d = Math.hypot(Newt.middleOf(newt, inst.spot).x - x, inst.spot.y - y)
-    if (d > r || d >= near) continue
-    near = d
-    out.x = inst.spot.x
-    out.y = inst.spot.y
+    near = closerOf(Newt.middleOf(newt, inst.spot), x, y, r, near, out)
   }
+  for (let i = 0; i < inst.lice.length && inst.shown.louse; i++) Woodlouse.isAbout(inst.lice[i]) && (near = closerOf(inst.lice[i], x, y, r, near, out))
   return near
 }
 
@@ -646,8 +647,7 @@ export function drawHeld(inst, prey, at, angle, bites, chew, jaws = null) {
  */
 export function census(inst) {
   return {
-    aphids: inst.aphids.filter(a => a.kind === Aphid.KIND.PLAIN).length,
-    glowAphids: inst.aphids.filter(a => a.kind === Aphid.KIND.GLOW).length,
+    glowAphids: inst.aphids.length,
     worms: inst.worms.length,
     lice: inst.lice.length,
     newts: inst.newts.length,
@@ -656,15 +656,15 @@ export function census(inst) {
 }
 
 /**
- * Which of KINDS an animal of a kind's list is (the aphids' list holds
- * both kinds of aphid, the newts' both kinds of newt).
+ * Which of KINDS an animal of a kind's list is (the newts' list holds
+ * both kinds of newt).
  * @param {Object} animal - An aphid, a worm, a woodlouse or a newt
  * @param {string} kind - KINDS of the list it is in
  * @returns {string} KINDS
  */
 export function kindOf(animal, kind) {
   if (kind === KINDS.NEWT || kind === KINDS.BLIND_NEWT) return newtKind(animal)
-  return kind === KINDS.APHID || kind === KINDS.GLOW_APHID ? aphidKind(animal) : kind
+  return kind
 }
 
 /**
@@ -691,8 +691,7 @@ export function count(inst, kind) {
     for (let i = 0; i < inst.newts.length; i++) n += newtKind(inst.newts[i]) === kind ? 1 : 0
     return n
   }
-  for (let i = 0; i < inst.aphids.length; i++) n += aphidKind(inst.aphids[i]) === kind ? 1 : 0
-  return n
+  return inst.aphids.length
 }
 
 /**
@@ -722,11 +721,18 @@ export function setShown(inst, kind, on) {
   inst.shown[kind] = on
 }
 //
-// Which of KINDS an aphid or a newt is.
+// How far `at` lies from a point — written to out — if within r of it and
+// nearer than `near`; else `near`.
 //
-function aphidKind(aphid) {
-  return aphid.kind === Aphid.KIND.GLOW ? KINDS.GLOW_APHID : KINDS.APHID
+function closerOf(at, x, y, r, near, out) {
+  const d = Math.hypot(at.x - x, at.y - y)
+  if (d > r || d >= near) return near
+  out.x = at.x
+  out.y = at.y
+  return d
 }
+//
+// Which of KINDS a newt is.
 function newtKind(newt) {
   return newt.blind ? KINDS.BLIND_NEWT : KINDS.NEWT
 }
@@ -735,7 +741,7 @@ function newtKind(newt) {
 // or a newt given a new slot when every slot of its sort is taken.
 //
 function addOf(inst, kind) {
-  if (kind === KINDS.APHID || kind === KINDS.GLOW_APHID) return addAphid(inst, kind === KINDS.GLOW_APHID ? Aphid.KIND.GLOW : Aphid.KIND.PLAIN, true)
+  if (kind === KINDS.GLOW_APHID) return addAphid(inst, true)
   if (kind === KINDS.WORM) return addWorm(inst)
   const louse = kind === KINDS.LOUSE
   slotFor(inst, louse)
@@ -751,7 +757,7 @@ function takeAway(inst, kind, n) {
     const animal = list[i]
     if (!animal.live || kindOf(animal, kind) !== kind) continue
     n--
-    if (kind === KINDS.APHID || kind === KINDS.GLOW_APHID) Aphid.remove(animal)
+    if (kind === KINDS.GLOW_APHID) Aphid.remove(animal)
     else if (kind === KINDS.LOUSE) Woodlouse.remove(animal)
     else animal.live = false
     animal.den >= 0 && kind !== KINDS.LOUSE && animal.holes[animal.den].lodge.who === animal && (animal.holes[animal.den].lodge.who = null)
@@ -828,8 +834,7 @@ function layLitter(inst) {
 //
 function settle(inst) {
   const pop = E.population
-  for (let i = 0; i < pop.aphid.start; i++) addAphid(inst, Aphid.KIND.PLAIN, true)
-  for (let i = 0; i < pop.glowAphid.start; i++) addAphid(inst, Aphid.KIND.GLOW, true)
+  for (let i = 0; i < pop.glowAphid.start; i++) addAphid(inst, true)
   for (let i = 0; i < pop.worm.start; i++) addWorm(inst)
   for (let i = 0; i < pop.louse.start; i++) addLouse(inst, false)
   for (let i = 0; i < pop.newt.start; i++) addNewt(inst, false, false)
@@ -850,7 +855,7 @@ function addSlots(inst) {
 // floor, its burrow free).
 //
 function settleKept(inst, kept) {
-  for (const was of kept.aphids ?? []) inst.hosts[was.host] && Object.values(Aphid.KIND).includes(was.kind) && placeAphid(inst, was.kind, was.host, true, was.at)
+  for (const was of kept.aphids ?? []) inst.hosts[was.host] && placeAphid(inst, was.host, true, was.at)
   for (const was of kept.worms ?? []) isChamberOf(inst.nets[was.net], was.at) && placeWorm(inst, was.net, was.at)
   for (const was of kept.lice ?? []) keptOnFloor(inst, was) && placeLouse(inst, slotFor(inst, true), was)
   for (const was of kept.newts ?? []) keptOnFloor(inst, was) && placeNewt(inst, slotFor(inst, false), was)
@@ -915,7 +920,7 @@ function freeSlot(inst, louse) {
 // An aphid on the host that has the most food for the fewest sitters;
 // false when no host can take one.
 //
-function addAphid(inst, kind, grown) {
+function addAphid(inst, grown) {
   let best = -1
   let bestScore = 0
   for (let i = 0; i < inst.hosts.length; i++) {
@@ -924,10 +929,10 @@ function addAphid(inst, kind, grown) {
     bestScore = Math.max(bestScore, score)
   }
   if (best < 0) return false
-  return placeAphid(inst, kind, best, grown)
+  return placeAphid(inst, best, grown)
 }
-function placeAphid(inst, kind, host, grown, at) {
-  const aphid = Aphid.create({ kind, hosts: inst.hosts, host, parts: inst.parts, grown, at })
+function placeAphid(inst, host, grown, at) {
+  const aphid = Aphid.create({ hosts: inst.hosts, host, parts: inst.parts, grown, at })
   aphid.thinkAt = inst.time + Math.random() * THINK.aphid[1]
   aphid.thoughtAt = inst.time
   inst.aphids.push(aphid)
@@ -1233,7 +1238,7 @@ function feedLouse(inst, louse) {
   const diet = E.diet.louse
   for (let i = 0; i < inst.aphids.length; i++) {
     const aphid = inst.aphids[i]
-    if (!aphid.live || !inst.shown.louse || !inst.shown[aphidKind(aphid)] || aphid.floor !== louse.floor || Math.abs(aphid.x - louse.x) > LITTER_REACH * HALF || !isInReach(inst, aphid)) continue
+    if (!aphid.live || !inst.shown.louse || !inst.shown.glowAphid || aphid.floor !== louse.floor || Math.abs(aphid.x - louse.x) > LITTER_REACH * HALF || !isInReach(inst, aphid)) continue
     Aphid.remove(aphid)
     inst.stats.eaten.aphid++
     return Woodlouse.feed(louse, diet.aphid)
@@ -1500,7 +1505,7 @@ function lookFor(inst, newt, told, ex, ey) {
   }
   for (let i = 0; i < inst.aphids.length; i++) {
     const aphid = inst.aphids[i]
-    aphid.live && inst.shown[aphidKind(aphid)] && aphid.floor === newt.floor && Math.abs(aphid.x - newt.x) < SIGHT && isInReach(inst, aphid) && spot(told, newt, aphid, PREY.APHID, aphid.x, aphid.y, ex, ey, true)
+    aphid.live && inst.shown.glowAphid && aphid.floor === newt.floor && Math.abs(aphid.x - newt.x) < SIGHT && isInReach(inst, aphid) && spot(told, newt, aphid, PREY.APHID, aphid.x, aphid.y, ex, ey, true)
   }
   for (let i = 0; i < inst.runners.length; i++) {
     const runner = inst.runners[i]
@@ -1519,7 +1524,7 @@ function feelFor(inst, newt, told) {
   }
   for (let i = 0; i < inst.aphids.length; i++) {
     const aphid = inst.aphids[i]
-    aphid.live && inst.shown[aphidKind(aphid)] && aphid.floor === newt.floor && isInReach(inst, aphid) && spot(told, newt, aphid, PREY.APHID, aphid.x, aphid.y, 0, 0, false)
+    aphid.live && inst.shown.glowAphid && aphid.floor === newt.floor && isInReach(inst, aphid) && spot(told, newt, aphid, PREY.APHID, aphid.x, aphid.y, 0, 0, false)
   }
   for (let i = 0; i < inst.runners.length; i++) {
     const runner = inst.runners[i]
@@ -1581,7 +1586,7 @@ function settleBite(inst, newt) {
   if (kind === PREY.HERO) return Newt.startBite(newt)
   if (kind === PREY.RUNNER) return biteRunner(inst, newt, prey)
   if (!prey.live || !isShownPrey(inst, kind, prey) || !inst.shown[newtKind(newt)] || (kind === PREY.WORM && !Worm.isBare(prey)) || (kind === PREY.LOUSE && !Woodlouse.isHelpless(prey))) return
-  const mouthful = MOUTHFUL[kind === PREY.APHID && prey.kind === Aphid.KIND.GLOW ? GLOW_APHID : kind]
+  const mouthful = MOUTHFUL[kind]
   Newt.takeMouthful(newt, mouthful.body, mouthful.bit, mouthful.scale, mouthful.bitScale)
   if (kind === PREY.APHID) Aphid.remove(prey)
   else if (kind === PREY.LOUSE) Woodlouse.remove(prey)
@@ -1696,12 +1701,10 @@ function clear(list) {
 //
 function welcome(inst, dt) {
   const pop = inst.pops
-  const plain = inst.aphids.reduce((sum, a) => sum + (a.kind === Aphid.KIND.PLAIN ? 1 : 0), 0)
   const blind = inst.newts.reduce((sum, n) => sum + (n.blind ? 1 : 0), 0)
   const plants = inst.hosts.filter(host => !Aphid.isPerch(host))
   const green = plants.reduce((sum, host) => sum + host.food, 0) / (plants.length || 1)
-  arriveIf(inst, dt, 'aphid', pop.aphid, plain, green >= E.needs.green) && addAphid(inst, Aphid.KIND.PLAIN, false) && inst.stats.arrived++
-  arriveIf(inst, dt, 'glowAphid', pop.glowAphid, inst.aphids.length - plain, green >= E.needs.green) && addAphid(inst, Aphid.KIND.GLOW, false) && inst.stats.arrived++
+  arriveIf(inst, dt, 'glowAphid', pop.glowAphid, inst.aphids.length, green >= E.needs.green) && addAphid(inst, false) && inst.stats.arrived++
   arriveIf(inst, dt, 'worm', pop.worm, inst.worms.length, true) && addWorm(inst) && inst.stats.arrived++
   arriveIf(inst, dt, 'louse', pop.louse, inst.lice.length, inst.aphids.length >= E.needs.aphidsForLouse) && addLouse(inst, true) && inst.stats.arrived++
   arriveIf(inst, dt, 'newt', pop.newt, inst.newts.length - blind, inst.aphids.length >= E.needs.aphidsForNewt) && addNewt(inst, false, true) && inst.stats.arrived++
@@ -1744,7 +1747,7 @@ function place(out, x, y) {
 // Whether what a newt has bitten may be eaten: its kind shown.
 //
 function isShownPrey(inst, kind, prey) {
-  return kind === PREY.APHID ? inst.shown[aphidKind(prey)] : inst.shown[kind]
+  return inst.shown[kind === PREY.APHID ? KINDS.GLOW_APHID : kind]
 }
 //
 // A newt that is not shown eats nothing (it only hides and flees): what
@@ -1756,7 +1759,7 @@ function forgetPrey(told) {
 }
 function drawLitter(inst, litter, view) {
   if (litter.amount <= LITTER_SHOWN || litter.x < view.left || litter.x > view.right || litter.y < view.top || litter.y > view.bottom) return
-  EcoAtlas.drawPart(inst.k, inst.parts.drop, litter.x, litter.y, 0, false, Math.min(1, litter.amount * 2), HALF + litter.amount * HALF)
+  EcoAtlas.drawPart(inst.k, inst.parts.litter, litter.x, litter.y, 0, false, Math.min(1, litter.amount * 2), HALF + litter.amount * HALF)
 }
 //
 // A newt and the stripe on its back over it (before the next newt: one

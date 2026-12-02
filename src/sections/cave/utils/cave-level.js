@@ -266,10 +266,12 @@ const RESPAWN_DRY_STEP = 20
 // woodlice, the runners and the climber — how fast each goes (the hero's
 // and the climber's read off how far they went since the frame before: a
 // step over PACE_SNAP px — put elsewhere — is no move); and the thud of
-// the hero landing (LAND_THUMP) or of a woodlouse falling (LOUSE_THUMP at
-// its loudest).
+// each step of the hero's (STEP_THUMP; running on the spot too, his pace
+// then nothing), of his landing (LAND_THUMP) or of a woodlouse falling
+// (LOUSE_THUMP at its loudest).
 //
 const PACE_SNAP = 60
+const STEP_THUMP = 0.6
 const LAND_THUMP = 1
 const LOUSE_THUMP = 0.4
 //
@@ -1214,7 +1216,7 @@ function spawnHero(inst, pose) {
 // row is kept (what the climber may feel as a tremor); the burrows'
 // world feels each of them, and every landing, through the floor he is
 // on — and so do the stalk-eyes' roots in the soil under him, every
-// landing.
+// landing, and the stalk-eyes themselves, every step.
 //
 function playHeroStep(inst, hero, land) {
   const now = inst.k.time()
@@ -1223,6 +1225,7 @@ function playHeroStep(inst, hero, land) {
   pos && land && Eco.heroLanded(inst.eco, pos.x, pos.y + Layout.HERO_FEET_DY, inst.stepPlatform?.id, inst.airFor)
   pos && land && feelLanding(inst, pos.x, pos.y + Layout.HERO_FEET_DY)
   pos && !land && Eco.heroStepped(inst.eco, pos.x, pos.y + Layout.HERO_FEET_DY, inst.stepPlatform?.id)
+  pos && !land && feelStep(inst, pos.x, pos.y + Layout.HERO_FEET_DY)
   inst.stepsInRow = now - inst.stepAt <= HERO_STEP_ROW ? inst.stepsInRow + 1 : 1
   inst.stepAt = now
   land && (inst.landAt = now)
@@ -1413,6 +1416,12 @@ function offFoot(p, x, half, side) {
 function feelLanding(inst, x, y) {
   for (let i = 0; i < inst.stalkRoots.length; i++) StalkRoots.feel(inst.stalkRoots[i], x, y)
   for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.thump(inst.stalkEyes[i], x, y, LAND_THUMP)
+}
+//
+// The hero has stepped (his feet there): the stalk-eyes near feel it.
+//
+function feelStep(inst, x, y) {
+  for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.thump(inst.stalkEyes[i], x, y, STEP_THUMP)
 }
 //
 // A creature's or the lantern's spot with its foot on its platform's top.

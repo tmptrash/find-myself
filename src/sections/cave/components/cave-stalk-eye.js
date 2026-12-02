@@ -4,6 +4,7 @@ import * as PolyBatch from '../../../utils/poly-batch.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { CAVE_CFG } from '../cfg.js'
 import { closeness, creatureColors, eyeVeins, addBulbEye, addStalk, addThorns, addLeaflets, addLeafInk, fillArc, makePoints, LID_POOL } from '../utils/cave-creature-paint.js'
+import { BULB_EYE } from '../utils/cave-bulb-eye.js'
 //
 // The stalk-eyes along the corridors under the lake: the forest's
 // stalk-eye grown hostile, each drawn `scale` times as big as its art (its
@@ -12,9 +13,9 @@ import { closeness, creatureColors, eyeVeins, addBulbEye, addStalk, addThorns, a
 // thick at its foot, its roots spread out over the ground there, out of a
 // ring of broad leaves — small leaves along it, put away for thorns when
 // it means harm (see ARM), and a few pale buds (BUDS) — topped by one
-// big bloodshot eye in a fleshy bulb, behind lids that shut from above
-// as a man's do (addBulbEye; falling asleep it rolls its eye up under
-// them: SLEEP_ROLL). Each
+// big bloodshot eye in a fleshy bulb, open over its whole head, behind
+// lids that shut from above as a man's do (addBulbEye; falling asleep it
+// rolls its eye up under them: SLEEP_ROLL). Each
 // joint sways a little behind the one below it. It opens its eye as
 // things move near it and shuts it as they keep still (see WAKE; a
 // sleeper, cfg.sleeps, starts asleep). Its eye watches what it holds, else
@@ -79,9 +80,11 @@ const ROOT_SEGS = 4
 // RUN_PACE px/s of it; under STILL_PACE all told is stillness); awake only
 // once it is open all the way. With nothing moving near it it dozes off
 // again, DOZE_RATE of the way a second (never while it holds prey). An
-// impulse up its roots opens it WAKE_JOLT of the way; a thud near it (the
-// hero landing, a woodlouse falling: thump) THUMP_WAKE of the way for its
-// whole strength, less the farther from its foot (none at WAKE_R).
+// impulse up its roots opens it WAKE_JOLT of the way; a thud near it (each
+// step of the hero's — running on the spot too —, his landing, a woodlouse
+// falling: thump) THUMP_WAKE of the way for its whole strength, less the
+// farther from its foot (none at WAKE_R), and it does not doze for
+// STIR_HOLD s after it.
 //
 const WAKE_R = 420
 const WAKE_RATE = 2.8
@@ -90,6 +93,7 @@ const STILL_PACE = 20
 const DOZE_RATE = 0.35
 const WAKE_JOLT = 0.35
 const THUMP_WAKE = 0.45
+const STIR_HOLD = 0.5
 //
 // Arm. Calm, its stalk bears small leaves (LEAFLET: `len` px, `w` of that
 // wide, times its scale) where its thorns would be; not spent, with prey
@@ -130,7 +134,9 @@ const LEAN_EASE = 3
 // its near half drawn over the prey and its far half behind, its eye on
 // its end EYE_OVER of its radius off the prey — and holds it: a newt
 // HOLD..+HOLD_RANGE s, kicking, the hero SQUEEZE s, squeezed tighter and
-// tighter (squeezeOf); then lets it go (onLetGo: the newt runs, the hero
+// tighter (squeezeOf) — its eye squinting as it squeezes him (SQUINT_FROM
+// of the way at once, all of it at the end; eased at SQUINT_EASE per s,
+// its pupil kept in the slit); then lets it go (onLetGo: the newt runs, the hero
 // breaks), unwinds over UNWIND s and draws back up over RETRACT s. Then it
 // is spent for COOL s (after a miss too): it seizes nothing, its eye half
 // shut (SPENT_LID), its stalk drooping SPENT_DROOP rad (eased at
@@ -160,6 +166,8 @@ const COOL = 8
 const SPENT_LID = 0.55
 const SPENT_DROOP = 0.5
 const SPENT_EASE = 2
+const SQUINT_FROM = 0.6
+const SQUINT_EASE = 10
 const TURN_PTS = 16
 const COIL_TOWARD = 0.5
 const COIL_W = 0.55
@@ -192,18 +200,17 @@ const RAGE_AFTER = 0.1
 // radius), pupil share (relaxed → tense), how far the pupil moves off
 // centre (and, as it falls asleep, how far of that up it rolls:
 // SLEEP_ROLL), wander clock, look easing, blink clock; its bulb's SPOTS
-// spots (each SPOT_OUT of the bulb out, SPOT_SIZE big, at random).
+// spots (each BULB_EYE.spot of the bulb out, SPOT_SIZE big, at random).
 //
-const EYE_R = 22
+const EYE_R = 26
 const EYE_CONTOUR = 1.8
 const EYE_VEINS = 4
 const VEIN_INNER = 0.3
-const PUPIL_RELAXED = 0.34
-const PUPIL_TENSE = 0.2
+const PUPIL_RELAXED = 0.3
+const PUPIL_TENSE = 0.18
 const LOOK_FRAC = 0.42
 const SLEEP_ROLL = 1
 const SPOTS = 6
-const SPOT_OUT = [0.35, 0.85]
 const SPOT_SIZE = [0.6, 1.4]
 const WANDER_MIN = 1.5
 const WANDER_RANGE = 3
@@ -272,6 +279,7 @@ export function create(cfg) {
     coilR: COIL_R * scale,
     armR: cfg.sleeps ? WAKE_R : ARM_R * scale,
     awake: cfg.sleeps ? 0 : 1,
+    stirFor: 0,
     arm: 0,
     leaflets: { ...THORNS, step: THORNS.step * scale, len: LEAFLET.len * scale, w: LEAFLET.w },
     roots: FOOT_ROOTS.map(def => footRoot(def, x, y, scale)),
@@ -316,7 +324,7 @@ export function create(cfg) {
     blades: BLADES.map(def => ({ ...def, dx: def.dx * scale, len: def.len * scale, sway: 0 })),
     veinPts: makePoints(SEGMENTS),
     bud: { stem: BUD.stem * scale, w: BUD.w * scale, cap: BUD.cap * scale },
-    eye: { x: 0, y: 0, r: EYE_R * scale, lookX: 0, lookY: 0, pupilR: 0, close: 0, way: -Math.PI / 2, veins: eyeVeins(rng, EYE_VEINS, VEIN_INNER), spots: bulbSpots(rng), rim: { pool: makePoints(LID_POOL), run: [] } },
+    eye: { x: 0, y: 0, r: EYE_R * scale, lookX: 0, lookY: 0, pupilR: 0, close: 0, squint: 0, lit: { x: 0, y: 0, r: 0 }, way: -Math.PI / 2, veins: eyeVeins(rng, EYE_VEINS, VEIN_INNER), spots: bulbSpots(rng), rim: { pool: makePoints(LID_POOL), run: [] } },
     wanderAt: 0,
     wanderX: 0,
     wanderY: 0,
@@ -368,6 +376,7 @@ export function onUpdate(inst) {
   runCoil(inst, dt)
   inst.tipW += ((inst.coil.stage === STAGE.NONE ? inst.wTip : inst.wBase * COIL_W) - inst.tipW) * Math.min(1, dt * TIP_EASE)
   inst.blades.forEach(blade => (blade.sway = Math.sin(inst.time * BLADE_SWAY_SPEED + blade.phase) * BLADE_SWAY))
+  squint(inst, dt)
   aimEye(inst, seen, dt)
   tickBlink(inst, dt)
 }
@@ -411,9 +420,9 @@ export function cameFrom(inst) {
 }
 
 /**
- * Something has thudded on the ground at a point (the hero landed, a
- * woodlouse fell): within WAKE_R px of its foot it opens its eye a little
- * (see THUMP_WAKE).
+ * Something has thudded on the ground at a point (the hero stepped or
+ * landed, a woodlouse fell): within WAKE_R px of its foot it opens its eye
+ * a little and keeps awake a while (see THUMP_WAKE).
  * @param {Object} inst - Stalk-eye inst
  * @param {number} x - World X
  * @param {number} y - World Y
@@ -421,7 +430,9 @@ export function cameFrom(inst) {
  */
 export function thump(inst, x, y, power) {
   const near = 1 - Math.hypot(x - inst.x, y - inst.y) / WAKE_R
-  near > 0 && (inst.awake = Math.min(1, inst.awake + THUMP_WAKE * power * near))
+  if (near <= 0) return
+  inst.awake = Math.min(1, inst.awake + THUMP_WAKE * power * near)
+  inst.stirFor = STIR_HOLD
 }
 
 /**
@@ -461,18 +472,20 @@ function flinch(inst) {
   inst.rage = RAGE
 }
 //
-// Its eye opening as things move near it, closing as they keep still (see
-// WAKE) — held open while it holds prey.
+// Its eye opening as things move near it, closing as they keep still and
+// quiet (see WAKE) — held open while it holds prey.
 //
 function wake(inst, dt) {
   if (dt <= 0) return
+  inst.stirFor = Math.max(0, inst.stirFor - dt)
   const coil = inst.coil.stage
   if (coil !== STAGE.NONE && coil !== STAGE.RETRACT) {
     inst.awake = 1
     return
   }
   const motion = inst.motionNear(inst.x, inst.y, WAKE_R)
-  inst.awake = Math.max(0, Math.min(1, inst.awake + (motion > STILL_PACE ? WAKE_RATE * motion / RUN_PACE : -DOZE_RATE) * dt))
+  const still = motion <= STILL_PACE && inst.stirFor <= 0
+  inst.awake = Math.max(0, Math.min(1, inst.awake + (still ? -DOZE_RATE : WAKE_RATE * motion / RUN_PACE) * dt))
 }
 //
 // Its leaves drawn in and its thorns put out (arm 1), or back (see ARM).
@@ -782,11 +795,19 @@ function aimEye(inst, seen, dt) {
   } else {
     tickWander(inst, reach)
   }
-  ty -= reach * SLEEP_ROLL * (1 - inst.awake)
+  ty = ty * (1 - eye.squint) - reach * SLEEP_ROLL * (1 - inst.awake)
   const ease = Math.min(1, dt * LOOK_EASE)
   eye.lookX += (tx - eye.lookX) * ease
   eye.lookY += (ty - eye.lookY) * ease
   eye.pupilR = eye.r * (PUPIL_RELAXED + (PUPIL_TENSE - PUPIL_RELAXED) * inst.tension)
+}
+//
+// Its eye squinting as it squeezes the hero (see SQUINT_FROM), eased.
+//
+function squint(inst, dt) {
+  const coil = inst.coil
+  const want = coil.stage === STAGE.HOLD && coil.shape.kills ? SQUINT_FROM + (1 - SQUINT_FROM) * squeezeOf(inst) : 0
+  inst.eye.squint += (want - inst.eye.squint) * Math.min(1, dt * SQUINT_EASE)
 }
 function tickWander(inst, reach) {
   if (inst.k.time() < inst.wanderAt) return
@@ -880,7 +901,7 @@ function addBuds(inst) {
 // Its bulb's pale spots, laid at random (see SPOTS).
 //
 function bulbSpots(rng) {
-  return Array.from({ length: SPOTS }, () => ({ a: rng() * Math.PI * 2, d: SPOT_OUT[0] + rng() * (SPOT_OUT[1] - SPOT_OUT[0]), size: SPOT_SIZE[0] + rng() * (SPOT_SIZE[1] - SPOT_SIZE[0]) }))
+  return Array.from({ length: SPOTS }, () => ({ a: rng() * Math.PI * 2, d: BULB_EYE.spot[0] + rng() * (BULB_EYE.spot[1] - BULB_EYE.spot[0]), size: SPOT_SIZE[0] + rng() * (SPOT_SIZE[1] - SPOT_SIZE[0]) }))
 }
 //
 // Coiled round prey: its loops' near halves and its eye, over the prey.

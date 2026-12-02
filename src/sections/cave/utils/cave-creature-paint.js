@@ -2,6 +2,7 @@ import * as PolyBatch from '../../../utils/poly-batch.js'
 import { getRGB } from '../../../utils/helper.js'
 import { addLiddedEyeBerry, FOREST_SUN_LIT_OFFSET_X, FOREST_SUN_LIT_OFFSET_Y, FOREST_EYE_LIT_FRAC } from '../../forest/utils/forest-eye-berry.js'
 import { CAVE_CFG } from '../cfg.js'
+import { BULB_EYE, upperEdge, lowerEdge, halfHeight } from './cave-bulb-eye.js'
 //
 // Shared live look of the cave's hostile stalk-eye (in the level and in
 // the menu's picture), drawn into one polygon batch per frame: bloodshot
@@ -52,7 +53,8 @@ const BLADE_MIDRIB = 0.35
 // LEAF_ROUND power of the sine of how far along (round-bellied, round at
 // both ends; LEAF_SIDE_PTS points a side), contoured LEAF_CONTOUR px
 // round, a lit midrib LEAF_RIB px wide along LEAF_RIB_LONG of them; they
-// sit where thorns would, leaning toward the tip LEAFLET_LEAN rad.
+// sit where thorns would, leaning toward the tip LEAFLET_LEAN rad (all of
+// it, LEAF_LOOK, for the loader's picture: cave-loader-eye.js).
 //
 const LEAF_ROUND = 0.6
 const LEAF_SIDE_PTS = 8
@@ -62,38 +64,19 @@ const LEAF_RIB_LONG = 0.75
 const LEAFLET_LEAN = 0.7
 const LEAF_SHAPE = leafShape()
 const LEAF_FAN = fanIndices(LEAF_SHAPE.length)
+export const LEAF_LOOK = { shape: LEAF_SHAPE, contour: LEAF_CONTOUR, rib: LEAF_RIB, ribLong: LEAF_RIB_LONG, lean: LEAFLET_LEAN }
 //
-// The level's stalk-eye's eye (addBulbEye), as its painting has it: a
-// fleshy bulb BULB_R times the eyeball round, set BULB_BACK of the ball's
-// radius back behind it (away from where it looks; looking nowhere, down
-// its stalk), its lit top (BULB_LIT of it round, BULB_LIT_AT of it up and
-// back from its middle), a few pale spots (eye.spots: SPOT_R of the bulb
-// round, times their size) and TUFTS of little flesh leaves on its back
-// (each `a` rad off straight back, `len` of the ball's radius long,
-// TUFT_W of that wide, from TUFT_ROOT of the bulb out); in it the
-// eyeball (as addVeinedEye's, its iris olive round amber: IRIS_INNER of
-// its ring amber) behind two thick lids, which close as a man's do, the
-// upper one coming down: open, the upper lid covers UPPER_OPEN of the
-// ball's height and the lower one LOWER_OPEN, their edges arched LID_BOW
-// of its radius over their ends (an almond); shut, the upper one lies
-// LID_MEET of the radius over the lower one's edge. Each lid's edge is a
-// rim LID_RIM px wide, contoured; the lids are laid in LID_COLS columns.
+// The level's stalk-eye's eye (addBulbEye; its shape: cave-bulb-eye.js):
+// the bulb's tufts, the bulb with its lit top, the eyeball in it (as
+// addVeinedEye's, its iris olive round amber), its two lids laid in
+// LID_COLS columns across the ball — the upper one lit where the bulb's
+// lit top lies on it — each lid's edge a rim LID_RIM px wide, contoured;
+// then the bulb's spots wherever flesh shows under them (not on the open
+// ball, SPOT_CLEAR of their radius kept off it).
 //
-const BULB_R = 1.35
-const BULB_BACK = 0.3
-const BULB_LIT = 0.55
-const BULB_LIT_AT = 0.3
-const SPOT_R = 0.07
-const TUFTS = [{ a: -0.75, len: 0.7 }, { a: 0, len: 0.95 }, { a: 0.75, len: 0.65 }]
-const TUFT_W = 0.45
-const TUFT_ROOT = 0.85
-const IRIS_INNER = 0.62
-const UPPER_OPEN = 0.24
-const LOWER_OPEN = 0.2
-const LID_BOW = 0.4
-const LID_MEET = 0.08
 const LID_RIM = 1.4
-const LID_COLS = 12
+const LID_COLS = 16
+const SPOT_CLEAR = 1.2
 export const LID_POOL = LID_COLS
 const COLOR_KEYS = ['contour', 'stem', 'stemLight', 'stalkVein', 'thorn', 'thornTip', 'sclera', 'scleraShade', 'vein', 'iris', 'irisOuter', 'irisInner', 'pupil', 'glint', 'leaf', 'leafLight', 'bulb', 'bulbLight', 'bulbSpot', 'lidRim', 'bud']
 const colorCache = new WeakMap()
@@ -160,10 +143,11 @@ export function addVeinedEye(batch, eye, colors, contourW) {
 
 /**
  * Queues the level's stalk-eye's eye: the fleshy bulb it sits in (its
- * tufts, its lit top, its spots), the eyeball, and the lids over it —
- * shut as far as eye.close (see BULB_R).
+ * tufts, its lit top), the eyeball, the lids over it — shut as far as
+ * eye.close, squinting as far as eye.squint — and the bulb's spots on
+ * whatever flesh shows (see cave-bulb-eye.js).
  * @param {Object} batch - PolyBatch inst
- * @param {Object} eye - {x, y, r: the eyeball's middle and radius, lookX, lookY: its pupil's offset, pupilR, close: 0 open … 1 shut, way: the way its stalk runs into it (rad), veins: from eyeVeins(), spots: [{a, d, size}] its bulb's (angle, share of its radius out, size), rim: {pool: points (LID_COLS + 1), run: []} for its lids' rims}
+ * @param {Object} eye - {x, y, r: the eyeball's middle and radius, lookX, lookY: its pupil's offset, pupilR, close: 0 open … 1 shut, squint: 0 … 1, way: the way its stalk runs into it (rad), veins: from eyeVeins(), spots: [{a, d, size}] its bulb's (angle, share of its radius out, size), rim: {pool: LID_POOL + 1 points, run: []} for its lids' rims, lit: {x, y, r} written: its bulb's lit top}
  * @param {Object} colors - From creatureColors()
  * @param {number} contourW - Contour ring width
  */
@@ -171,21 +155,26 @@ export function addBulbEye(batch, eye, colors, contourW) {
   const look = Math.hypot(eye.lookX, eye.lookY)
   const bx = look > 0 ? -eye.lookX / look : -Math.cos(eye.way)
   const by = look > 0 ? -eye.lookY / look : -Math.sin(eye.way)
-  const R = eye.r * BULB_R
-  const cx = eye.x + bx * eye.r * BULB_BACK
-  const cy = eye.y + by * eye.r * BULB_BACK
+  const R = eye.r * BULB_EYE.bulb
+  const cx = eye.x + bx * eye.r * BULB_EYE.back
+  const cy = eye.y + by * eye.r * BULB_EYE.back
   const back = Math.atan2(by, bx)
-  for (const tuft of TUFTS) {
+  for (const tuft of BULB_EYE.tufts) {
     const a = back + tuft.a
     const len = eye.r * tuft.len
-    addLeafInk(batch, cx + Math.cos(a) * R * TUFT_ROOT, cy + Math.sin(a) * R * TUFT_ROOT, a, len, len * TUFT_W, colors.bulb, colors.bulbLight, colors.contour)
+    const root = R * BULB_EYE.tuftRoot
+    addLeafInk(batch, cx + Math.cos(a) * root, cy + Math.sin(a) * root, a, len, len * BULB_EYE.tuftW, colors.bulb, colors.bulbLight, colors.contour)
   }
+  const lit = eye.lit
+  lit.x = cx - R * BULB_EYE.litAt * 0.5
+  lit.y = cy - R * BULB_EYE.litAt
+  lit.r = R * BULB_EYE.lit
   PolyBatch.addDisc(batch, cx, cy, R + contourW, colors.contour)
   PolyBatch.addDisc(batch, cx, cy, R, colors.bulb)
-  PolyBatch.addDisc(batch, cx - R * BULB_LIT_AT * 0.5, cy - R * BULB_LIT_AT, R * BULB_LIT, colors.bulbLight)
-  for (const spot of eye.spots) PolyBatch.addDisc(batch, cx + Math.cos(spot.a) * R * spot.d, cy + Math.sin(spot.a) * R * spot.d, R * SPOT_R * spot.size, colors.bulbSpot)
+  PolyBatch.addDisc(batch, lit.x, lit.y, lit.r, colors.bulbLight)
   addBall(batch, eye, colors, contourW)
   addLids(batch, eye, colors, contourW)
+  addSpots(batch, eye, cx, cy, R, colors, contourW)
 }
 
 /**
@@ -392,15 +381,15 @@ function addBall(batch, eye, colors, contourW) {
   PolyBatch.addDisc(batch, x + r * FOREST_SUN_LIT_OFFSET_X, y + r * FOREST_SUN_LIT_OFFSET_Y, r * FOREST_EYE_LIT_FRAC, colors.sclera)
   eye.veins.forEach(v => addVein(batch, x, y, r, v, colors.vein))
   PolyBatch.addDisc(batch, px, py, pupilR * IRIS_FRAC, colors.irisOuter)
-  PolyBatch.addDisc(batch, px, py, pupilR * IRIS_FRAC * IRIS_INNER, colors.irisInner)
+  PolyBatch.addDisc(batch, px, py, pupilR * IRIS_FRAC * BULB_EYE.irisInner, colors.irisInner)
   PolyBatch.addDisc(batch, px, py, pupilR, colors.pupil)
   PolyBatch.addDisc(batch, px + pupilR * GLINT_X, py + pupilR * GLINT_Y, pupilR * GLINT_R, colors.glint)
 }
 //
 // The eyeball's lids, column by column across it (see LID_COLS): the
-// upper one from its top down to its edge — eye.close of the way from its
-// open place onto the lower one —, the lower one from its edge down to
-// its bottom; then each one's rim along its edge, where that crosses the
+// upper one from its top down to its edge (and the bulb's lit top over
+// it, where that lies on it), the lower one from its edge down to its
+// bottom; then each one's rim along its edge, where that crosses the
 // ball.
 //
 function addLids(batch, eye, colors, contourW) {
@@ -410,41 +399,51 @@ function addLids(batch, eye, colors, contourW) {
     const u1 = i / LID_COLS * 2 - 1
     const x0 = eye.x + u0 * R
     const x1 = eye.x + u1 * R
-    const h0 = R * Math.sqrt(Math.max(0, 1 - u0 * u0))
-    const h1 = R * Math.sqrt(Math.max(0, 1 - u1 * u1))
-    const e0 = Math.min(h0, Math.max(-h0, upperEdge(eye, R, u0)))
-    const e1 = Math.min(h1, Math.max(-h1, upperEdge(eye, R, u1)))
+    const h0 = halfHeight(R, u0)
+    const h1 = halfHeight(R, u1)
+    const e0 = onBall(upperEdge(R, u0, eye.close, eye.squint), h0)
+    const e1 = onBall(upperEdge(R, u1, eye.close, eye.squint), h1)
     PolyBatch.addQuad(batch, x0, eye.y - h0, x1, eye.y - h1, x1, eye.y + e1, x0, eye.y + e0, colors.bulb)
-    const l0 = Math.min(h0, Math.max(-h0, lowerEdge(R, u0)))
-    const l1 = Math.min(h1, Math.max(-h1, lowerEdge(R, u1)))
+    addLitLid(batch, eye, x0, eye.y - h0, eye.y + e0, x1, eye.y - h1, eye.y + e1, colors.bulbLight)
+    const l0 = onBall(lowerEdge(R, u0, eye.close, eye.squint), h0)
+    const l1 = onBall(lowerEdge(R, u1, eye.close, eye.squint), h1)
     PolyBatch.addQuad(batch, x0, eye.y + l0, x1, eye.y + l1, x1, eye.y + h1, x0, eye.y + h0, colors.bulb)
   }
-  addRim(batch, eye, R, u => lowerEdge(R, u), colors, contourW)
-  addRim(batch, eye, R, u => upperEdge(eye, R, u), colors, contourW)
+  addRim(batch, eye, R, false, colors, contourW)
+  addRim(batch, eye, R, true, colors, contourW)
 }
 //
-// Where a lid's edge lies `u` of the way across the ball (-1 … 1), down
-// from its middle: the upper one's (as far shut as the eye is), the lower
-// one's.
+// A lid's edge kept on the ball (h: its half height there).
 //
-function upperEdge(eye, R, u) {
-  const open = -R + R * 2 * UPPER_OPEN + LID_BOW * R * u * u
-  return open + (lowerEdge(R, u) + LID_MEET * R - open) * eye.close
-}
-function lowerEdge(R, u) {
-  return R - R * 2 * LOWER_OPEN - LID_BOW * R * u * u
+function onBall(edge, h) {
+  return Math.min(h, Math.max(-h, edge))
 }
 //
-// A lid's rim along its edge (`edge`: down from the ball's middle, `u` of
-// the way across it) where that lies on the ball: contoured, then lit.
+// The bulb's lit top over one column of the upper lid (from its top to its
+// edge at either side): where the two overlap.
 //
-function addRim(batch, eye, R, edge, colors, contourW) {
+function addLitLid(batch, eye, x0, top0, edge0, x1, top1, edge1, color) {
+  const lit = eye.lit
+  const s0 = Math.sqrt(Math.max(0, lit.r * lit.r - (x0 - lit.x) ** 2))
+  const s1 = Math.sqrt(Math.max(0, lit.r * lit.r - (x1 - lit.x) ** 2))
+  const a0 = Math.max(top0, lit.y - s0)
+  const a1 = Math.max(top1, lit.y - s1)
+  const b0 = Math.max(a0, Math.min(edge0, lit.y + s0))
+  const b1 = Math.max(a1, Math.min(edge1, lit.y + s1))
+  if (b0 <= a0 && b1 <= a1) return
+  PolyBatch.addQuad(batch, x0, a0, x1, a1, x1, b1, x0, b0, color)
+}
+//
+// A lid's rim along its edge (the upper lid's or the lower one's) where
+// that lies on the ball: contoured, then lit.
+//
+function addRim(batch, eye, R, upper, colors, contourW) {
   const run = eye.rim.run
   run.length = 0
   for (let i = 0; i <= LID_COLS; i++) {
     const u = i / LID_COLS * 2 - 1
-    const e = edge(u)
-    const h = R * Math.sqrt(Math.max(0, 1 - u * u))
+    const e = upper ? upperEdge(R, u, eye.close, eye.squint) : lowerEdge(R, u, eye.close, eye.squint)
+    const h = halfHeight(R, u)
     if (e < -h || e > h) continue
     const p = eye.rim.pool[i]
     p.x = eye.x + u * R
@@ -454,6 +453,30 @@ function addRim(batch, eye, R, edge, colors, contourW) {
   if (run.length < 2) return
   PolyBatch.addTaperedRibbon(batch, run, LID_RIM + contourW, LID_RIM + contourW, colors.contour, true)
   PolyBatch.addTaperedRibbon(batch, run, LID_RIM, LID_RIM, colors.lidRim, true)
+}
+//
+// The bulb's pale spots (round its middle cx, cy; R its radius) wherever
+// they lie on flesh: off the ball, or on it under a lid (see SPOT_CLEAR).
+//
+function addSpots(batch, eye, cx, cy, R, colors, contourW) {
+  const ball = eye.r + contourW
+  for (const spot of eye.spots) {
+    const x = cx + Math.cos(spot.a) * R * spot.d
+    const y = cy + Math.sin(spot.a) * R * spot.d
+    const r = R * BULB_EYE.spotR * spot.size
+    isOnOpenBall(eye, ball, x - eye.x, y - eye.y, r * SPOT_CLEAR) || PolyBatch.addDisc(batch, x, y, r, colors.bulbSpot)
+  }
+}
+//
+// Whether a spot (dx, dy off the ball's middle, `clear` round) comes onto
+// the open part of the ball (R its radius).
+//
+function isOnOpenBall(eye, R, dx, dy, clear) {
+  if (Math.hypot(dx, dy) > R + clear) return false
+  const u = Math.max(-1, Math.min(1, dx / R))
+  const top = upperEdge(R, u, eye.close, eye.squint)
+  const bottom = lowerEdge(R, u, eye.close, eye.squint)
+  return bottom > top && dy > top - clear && dy < bottom + clear
 }
 //
 // A leaf's outline one long and one wide, its foot at the origin heading

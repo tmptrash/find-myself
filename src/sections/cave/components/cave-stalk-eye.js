@@ -82,11 +82,15 @@ const ROOT_SEGS = 4
 // RUN_PACE px/s of it; under STILL_PACE all told is stillness); awake only
 // once it is open all the way. With nothing moving near it it dozes off
 // again, DOZE_RATE of the way a second (never while it holds prey). An
-// impulse up its roots opens it WAKE_JOLT of the way; a thud near it (each
-// step of the hero's — running on the spot too —, his landing, a woodlouse
-// falling: thump) THUMP_WAKE of the way for its whole strength, less the
-// farther from its foot (none at WAKE_R), and it does not doze for
-// STIR_HOLD s after it.
+// impulse up its roots opens it WAKE_JOLT of the way; a thud near it (a
+// woodlouse falling: thump) THUMP_WAKE of the way for its whole strength,
+// less the farther from its foot (none at WAKE_R), and it does not doze
+// for STIR_HOLD s after it. A footfall of prey within WAKE_R px of its foot
+// (each step of the hero's — running on the spot too —, his landing, each
+// step of a newt's: alarm) wakes it all the way at once and puts it on
+// guard for ALARM_HOLD s: its thorns out within ARM_ALARM s with prey
+// anywhere within WAKE_R, and it lunges at prey come within its reach
+// after RAGE_AFTER s — the hero does not get past under it running.
 //
 const WAKE_R = 420
 const WAKE_RATE = 2.8
@@ -96,6 +100,8 @@ const DOZE_RATE = 0.35
 const WAKE_JOLT = 0.35
 const THUMP_WAKE = 0.45
 const STIR_HOLD = 0.5
+const ALARM_HOLD = 1.5
+const ARM_ALARM = 0.12
 //
 // Arm. Calm, its stalk bears small leaves (LEAFLET: `len` px, `w` of that
 // wide, times its scale) where its thorns would be; not spent, with prey
@@ -287,6 +293,7 @@ export function create(cfg) {
     awake: cfg.sleeps ? 0 : 1,
     roll: cfg.sleeps ? 1 : 0,
     stirFor: 0,
+    alarmFor: 0,
     arm: 0,
     leaflets: { ...THORNS, step: THORNS.step * scale, len: LEAFLET.len * scale, w: LEAFLET.w },
     roots: FOOT_ROOTS.map(def => footRoot(def, x, y, scale)),
@@ -448,9 +455,24 @@ export function catchReach(inst) {
 }
 
 /**
- * Something has thudded on the ground at a point (the hero stepped or
- * landed, a woodlouse fell): within WAKE_R px of its foot it opens its eye
- * a little and keeps awake a while (see THUMP_WAKE).
+ * Prey has stepped at a point (a foot of the hero's or of a newt's has
+ * come down, the hero has landed): within WAKE_R px of its foot it wakes
+ * all the way at once and is on guard a while (see ALARM_HOLD).
+ * @param {Object} inst - Stalk-eye inst
+ * @param {number} x - World X
+ * @param {number} y - World Y
+ */
+export function alarm(inst, x, y) {
+  if (Math.hypot(x - inst.x, y - inst.y) > WAKE_R) return
+  inst.awake = 1
+  inst.stirFor = STIR_HOLD
+  inst.alarmFor = ALARM_HOLD
+}
+
+/**
+ * Something has thudded on the ground at a point (a woodlouse fell):
+ * within WAKE_R px of its foot it opens its eye a little and keeps awake
+ * a while (see THUMP_WAKE).
  * @param {Object} inst - Stalk-eye inst
  * @param {number} x - World X
  * @param {number} y - World Y
@@ -507,6 +529,7 @@ function flinch(inst) {
 function wake(inst, dt) {
   if (dt <= 0) return
   inst.stirFor = Math.max(0, inst.stirFor - dt)
+  inst.alarmFor = Math.max(0, inst.alarmFor - dt)
   const was = inst.awake
   const coil = inst.coil.stage
   coil !== STAGE.NONE && coil !== STAGE.RETRACT ? (inst.awake = 1) : stirOrDoze(inst, dt)
@@ -522,13 +545,15 @@ function stirOrDoze(inst, dt) {
   inst.awake = Math.max(0, Math.min(1, inst.awake + (still ? -DOZE_RATE : WAKE_RATE * motion / RUN_PACE) * dt))
 }
 //
-// Its leaves drawn in and its thorns put out (arm 1), or back (see ARM).
+// Its leaves drawn in and its thorns put out (arm 1), or back (see ARM;
+// on guard, ALARM_HOLD).
 //
 function armUp(inst, dt) {
   const coil = inst.coil.stage
   const busy = coil !== STAGE.NONE && coil !== STAGE.RETRACT
-  const want = busy || (inst.restFor <= 0 && Boolean(inst.findPrey(inst.x, inst.y, inst.armR * reachOf(inst))))
-  inst.arm = Math.max(0, Math.min(inst.awake, inst.arm + (want ? dt : -dt) / ARM_TIME))
+  const guard = inst.alarmFor > 0
+  const want = busy || (inst.restFor <= 0 && Boolean(inst.findPrey(inst.x, inst.y, guard ? Math.max(WAKE_R, inst.armR) : inst.armR * reachOf(inst))))
+  inst.arm = Math.max(0, Math.min(inst.awake, inst.arm + (want ? dt : -dt) / (guard ? ARM_ALARM : ARM_TIME)))
   inst.thorns.len = inst.thornLen * inst.arm
   inst.thorns.tipLen = inst.thornTip * inst.arm
 }
@@ -545,9 +570,9 @@ function noteApproach(inst, hero) {
   inst.away = false
 }
 //
-// How long prey has been within its reach: COIL_AFTER s on end (enraged,
-// RAGE_AFTER s) and it lunges — not while it coils or is spent, nor before
-// it is awake and armed.
+// How long prey has been within its reach: COIL_AFTER s on end (enraged
+// or on guard, RAGE_AFTER s) and it lunges — not while it coils or is
+// spent, nor before it is awake and armed.
 //
 function watchPrey(inst, dt) {
   const coil = inst.coil
@@ -555,7 +580,7 @@ function watchPrey(inst, dt) {
   const prey = inst.restFor > 0 ? null : preyInReach(inst)
   inst.nearFor = prey && prey === coil.prey ? inst.nearFor + dt : 0
   coil.prey = prey
-  prey && inst.awake >= 1 && inst.arm >= 1 && inst.nearFor >= (inst.rage > 0 ? RAGE_AFTER : COIL_AFTER) && startLunge(inst)
+  prey && inst.awake >= 1 && inst.arm >= 1 && inst.nearFor >= (inst.rage > 0 || inst.alarmFor > 0 ? RAGE_AFTER : COIL_AFTER) && startLunge(inst)
 }
 //
 // Prey within its reach (its shape written to the coil's), not under it.

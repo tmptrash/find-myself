@@ -274,14 +274,12 @@ const HERO_COIL_LOUD = 1
 // What the stalk-eyes watch and wake to: the hero, the newts, the
 // woodlice, the runners and the climber — how fast each goes (the hero's
 // and the climber's read off how far they went since the frame before: a
-// step over PACE_SNAP px — put elsewhere — is no move); and the thud of
-// each step of the hero's (STEP_THUMP; running on the spot too, his pace
-// then nothing), of his landing (LAND_THUMP) or of a woodlouse falling
-// (LOUSE_THUMP at its loudest).
+// step over PACE_SNAP px — put elsewhere — is no move); each step of the
+// hero's (running on the spot too, his pace then nothing), his landing
+// and each step of a newt's, which put them on guard (StalkEye.alarm);
+// and the thud of a woodlouse falling (LOUSE_THUMP at its loudest).
 //
 const PACE_SNAP = 60
-const STEP_THUMP = 0.6
-const LAND_THUMP = 1
 const LOUSE_THUMP = 0.4
 //
 // Killed, he comes back where he died (a little before it: his last safe
@@ -1434,17 +1432,17 @@ function offFoot(p, x, half, side) {
 }
 //
 // The hero has landed (his feet there): the stalk-eyes' roots under him
-// feel it.
+// feel it, and the stalk-eyes near are on guard.
 //
 function feelLanding(inst, x, y) {
   for (let i = 0; i < inst.stalkRoots.length; i++) StalkRoots.feel(inst.stalkRoots[i], x, y)
-  for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.thump(inst.stalkEyes[i], x, y, LAND_THUMP)
+  feelStep(inst, x, y)
 }
 //
-// The hero has stepped (his feet there): the stalk-eyes near feel it.
+// Prey has stepped (its foot there): the stalk-eyes near are on guard.
 //
 function feelStep(inst, x, y) {
-  for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.thump(inst.stalkEyes[i], x, y, STEP_THUMP)
+  for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.alarm(inst.stalkEyes[i], x, y)
 }
 //
 // A creature's or the lantern's spot with its foot on its platform's top.
@@ -1689,11 +1687,13 @@ function onLouseThud(inst, x, y, speed) {
   for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.thump(inst.stalkEyes[i], x, y, LOUSE_THUMP * loud)
 }
 //
-// A newt's foot has come down: a quiet rustle, louder the faster it goes.
+// A newt's foot has come down: a quiet rustle, louder the faster it goes;
+// the stalk-eyes near are on guard.
 //
 function onNewtStep(inst, x, y, speed) {
   const loud = NEWT_STEP_SOFT + (1 - NEWT_STEP_SOFT) * Math.min(1, speed / NEWT_STEP_FAST)
   CaveSound.playRustle(inst.caveSound, CaveSound.nearOf(heroFocus(inst), x, y, NEWT_STEP_HEAR) * loud)
+  feelStep(inst, x, y)
 }
 //
 // A newt has bitten another: a small wet bite, heard as far as the

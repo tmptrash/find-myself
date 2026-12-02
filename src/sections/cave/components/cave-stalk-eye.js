@@ -3,8 +3,7 @@ import { getRGB } from '../../../utils/helper.js'
 import * as PolyBatch from '../../../utils/poly-batch.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { CAVE_CFG } from '../cfg.js'
-import { closeness, creatureColors, eyeVeins, addBulbEye, addStalk, addThorns, addLeaflets, addLeafInk, fillArc, makePoints, LID_POOL } from '../utils/cave-creature-paint.js'
-import { BULB_EYE } from '../utils/cave-bulb-eye.js'
+import { closeness, creatureColors, eyeVeins, bulbSpots, addBulbEye, addStalk, addStalkVein, addBuds, addThorns, addLeaflets, addLeafInk, fillArc, makePoints, LID_POOL } from '../utils/cave-creature-paint.js'
 //
 // The stalk-eyes along the corridors under the lake: the forest's
 // stalk-eye grown hostile, each drawn `scale` times as big as its art (its
@@ -239,12 +238,13 @@ const BLADE_SWAY = 0.05
 const BLADE_SWAY_SPEED = 1.2
 //
 // Up its stalk: an ochre vein (STALK_VEIN: `w` px wide, wandering `wave`
-// of the stalk's half width off its middle, `apart` rad a joint) and
-// pale buds (BUDS: `u` of the way up, on its `side`; each a stem BUD.stem
-// px long, BUD.w px wide, under a round cap BUD.cap px round; times its
-// scale).
+// of the stalk's half width off its middle, `apart` rad a joint —
+// VEIN_ON_SMOOTH: the same a point of its smooth line) and pale buds
+// (BUDS: `u` of the way up, on its `side`; each a stem BUD.stem px long,
+// BUD.w px wide, under a round cap BUD.cap px round; times its scale).
 //
 const STALK_VEIN = { w: 1.1, wave: 0.45, apart: 1.7 }
+const VEIN_ON_SMOOTH = { ...STALK_VEIN, apart: STALK_VEIN.apart / SMOOTH }
 const BUDS = [{ u: 0.3, side: 1 }, { u: 0.47, side: -1 }, { u: 0.64, side: 1 }]
 const BUD = { stem: 6, w: 1.4, cap: 2.6 }
 const CULL_PAD = 80
@@ -332,7 +332,7 @@ export function create(cfg) {
     smooth: makePoints(SEGMENTS * SMOOTH),
     veinPts: makePoints(SEGMENTS * SMOOTH),
     bud: { stem: BUD.stem * scale, w: BUD.w * scale, cap: BUD.cap * scale },
-    eye: { x: 0, y: 0, r: EYE_R * scale, lookX: 0, lookY: 0, pupilR: 0, close: 0, squint: 0, lit: { x: 0, y: 0, r: 0 }, way: -Math.PI / 2, veins: eyeVeins(rng, EYE_VEINS, VEIN_INNER), spots: bulbSpots(rng), rim: { pool: makePoints(LID_POOL), run: [] } },
+    eye: { x: 0, y: 0, r: EYE_R * scale, lookX: 0, lookY: 0, pupilR: 0, close: 0, squint: 0, lit: { x: 0, y: 0, r: 0 }, way: -Math.PI / 2, veins: eyeVeins(rng, EYE_VEINS, VEIN_INNER), spots: bulbSpots(rng, SPOTS, SPOT_SIZE), rim: { pool: makePoints(LID_POOL), run: [] } },
     wanderAt: 0,
     wanderX: 0,
     wanderY: 0,
@@ -871,9 +871,9 @@ function onDraw(inst) {
   const { batch, colors } = inst
   inst.roots.forEach(root => addStalk(batch, root.pts, root.w, root.w * ROOT_TIP, colors, CONTOUR_PAD, LIGHT_FRAC))
   smoothStalk(inst)
-  addBuds(inst)
+  addBuds(batch, inst.smooth, inst.wBase, inst.tipW, BUDS, inst.bud, colors, CONTOUR_PAD)
   addStalk(batch, inst.smooth, inst.wBase, inst.tipW, colors, CONTOUR_PAD, LIGHT_FRAC)
-  addVein(inst)
+  addStalkVein(batch, inst.smooth, inst.veinPts, inst.wBase, inst.tipW, VEIN_ON_SMOOTH, inst.seed, colors.stalkVein)
   addArms(inst, inst.smooth)
   inst.blades.forEach(blade => addLeafInk(batch, inst.x + blade.dx, inst.y, blade.angle + blade.sway, blade.len, blade.len * blade.w, colors.leaf, colors.leafLight, colors.contour))
   addLoops(inst, false)
@@ -914,57 +914,6 @@ function smoothStalk(inst) {
 }
 function catmullRom(a, b, c, d, t) {
   return HALF * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t)
-}
-//
-// The ochre vein up its stalk: wandering off its middle (see STALK_VEIN).
-//
-function addVein(inst) {
-  const line = inst.smooth
-  const pts = inst.veinPts
-  const n = line.length - 1
-  for (let i = 0; i <= n; i++) {
-    const a = line[Math.max(0, i - 1)]
-    const b = line[Math.min(n, i + 1)]
-    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1
-    const half = (inst.wBase + (inst.tipW - inst.wBase) * i / n) * HALF
-    const off = Math.sin(i / SMOOTH * STALK_VEIN.apart + inst.seed) * STALK_VEIN.wave * half
-    pts[i].x = line[i].x - (b.y - a.y) / len * off
-    pts[i].y = line[i].y + (b.x - a.x) / len * off
-  }
-  PolyBatch.addTaperedRibbon(inst.batch, pts, STALK_VEIN.w, STALK_VEIN.w * HALF, inst.colors.stalkVein, true)
-}
-//
-// The pale buds up its stalk (behind it: their stems come out from under
-// its edge; see BUDS).
-//
-function addBuds(inst) {
-  const bud = inst.bud
-  const line = inst.smooth
-  const n = line.length - 1
-  for (const def of BUDS) {
-    const at = def.u * n
-    const i = Math.min(n - 1, Math.floor(at))
-    const a = line[i]
-    const b = line[i + 1]
-    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1
-    const nx = -(b.y - a.y) / len * def.side
-    const ny = (b.x - a.x) / len * def.side
-    const half = (inst.wBase + (inst.tipW - inst.wBase) * def.u) * HALF
-    const x = a.x + (b.x - a.x) * (at - i) + nx * half
-    const y = a.y + (b.y - a.y) * (at - i) + ny * half
-    const tx = x + (nx - (b.x - a.x) / len * HALF) * bud.stem
-    const ty = y + (ny - (b.y - a.y) / len * HALF) * bud.stem
-    PolyBatch.addLine(inst.batch, x, y, tx, ty, bud.w + CONTOUR_PAD, inst.colors.contour)
-    PolyBatch.addDisc(inst.batch, tx, ty, bud.cap + CONTOUR_PAD * HALF, inst.colors.contour)
-    PolyBatch.addLine(inst.batch, x, y, tx, ty, bud.w, inst.colors.bud)
-    PolyBatch.addDisc(inst.batch, tx, ty, bud.cap, inst.colors.bud)
-  }
-}
-//
-// Its bulb's pale spots, laid at random (see SPOTS).
-//
-function bulbSpots(rng) {
-  return Array.from({ length: SPOTS }, () => ({ a: rng() * Math.PI * 2, d: BULB_EYE.spot[0] + rng() * (BULB_EYE.spot[1] - BULB_EYE.spot[0]), size: SPOT_SIZE[0] + rng() * (SPOT_SIZE[1] - SPOT_SIZE[0]) }))
 }
 //
 // Coiled round prey: its loops' near halves and its eye, over the prey.

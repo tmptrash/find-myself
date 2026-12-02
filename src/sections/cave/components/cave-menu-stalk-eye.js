@@ -1,53 +1,66 @@
 import * as PolyBatch from '../../../utils/poly-batch.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
-import { creatureColors, eyeVeins, addVeinedEye, addStalk, addThorns, makePoints } from '../utils/cave-creature-paint.js'
+import { creatureColors, eyeVeins, bulbSpots, addBulbEye, addStalk, addStalkVein, addBuds, addLeaflets, makePoints, LID_POOL } from '../utils/cave-creature-paint.js'
 //
-// Cave section icon on the menu: the level's stalk-eye cut short, as the
-// forest icon is the forest's — a blood-red contoured stalk with a lit line
-// and thorns along it, swaying a little, topped by a bloodshot eye whose
-// pupil follows the hero and which blinks now and then. Drawn live with the
-// cave creatures' look (cave-creature-paint.js), in icon px round the
-// pose's centre (scaled with the pose).
+// Cave section icon on the menu: the level's stalk-eye (cave-stalk-eye.js)
+// cut short and calm, as the forest icon is the forest's — a rose
+// contoured stalk with a lit line and an ochre vein up it, small round
+// leaves along it and a few pale buds, swaying a little, topped by its
+// bloodshot eye in a fleshy bulb (tufts on its back, lit top, pale spots),
+// open over its whole head, behind lids that shut from above; its pupil
+// follows the hero and it blinks now and then. Drawn live with the cave
+// creatures' look (cave-creature-paint.js), in icon px round the pose's
+// centre (scaled with the pose).
 //
-// The stalk: its foot ICON_FOOT_Y below the centre, SEGMENTS joints up to
-// the eye ICON_EYE_Y above it, bowed STALK_BOW px; it sways SWAY_PX at the
-// eye (SWAY_SPEED rad/s), less toward the foot.
+// The stalk: its foot ICON_FOOT_Y below the centre, laid through POINTS
+// points up to the eye ICON_EYE_Y above it, bowed STALK_BOW px; it sways
+// SWAY_PX at the eye (SWAY_SPEED rad/s), less toward the foot.
 //
 export const ICON_FOOT_Y = 40
 const ICON_EYE_Y = -20
-const SEGMENTS = 5
+const POINTS = 16
 const STALK_BOW = 4
 const W_BASE = 7
-const W_TIP = 4.5
+const W_TIP = 4
 const CONTOUR_PAD = 2
 const LIGHT_FRAC = 0.35
 const SWAY_PX = 2.5
 const SWAY_SPEED = 1.4
 //
-// Thorns along the stalk (icon px), between its from / to shares.
+// Up the stalk (icon px): its leaves (LEAFLETS: one every `step` px
+// between its `from` and `to` shares, `len` long, `w` of that wide), its
+// vein (VEIN: `w` wide, wandering `wave` of its half width off its middle,
+// `apart` rad a point) and its buds (BUDS: `u` of the way up on its
+// `side`; BUD: a stem `stem` long and `w` wide, a cap `cap` round).
 //
-const THORNS = { step: 10, len: 8, tipLen: 5, from: 0.12, to: 0.85 }
+const LEAFLETS = { step: 9, len: 7, w: 0.62, from: 0.1, to: 0.8 }
+const VEIN = { w: 0.9, wave: 0.45, apart: 0.35 }
+const BUDS = [{ u: 0.3, side: 1 }, { u: 0.55, side: -1 }]
+const BUD = { stem: 4, w: 1, cap: 1.8 }
 //
-// The eye: radius, pupil share of it, the pupil kept PUPIL_MARGIN inside
-// the white, its contour, its veins; its lid slides across it from the
-// side, not down from the top.
+// The eye: its ball's radius (its bulb round it as the level's), the
+// pupil's share of it, how far of it the pupil looks off its middle, its
+// contour, veins (reaching in to VEIN_INNER of it), the bulb's SPOTS
+// spots (SPOT_SIZE big).
 //
-const EYE_R = 16
-const PUPIL_SHARE = 0.36
-const PUPIL_MARGIN = 1
+const EYE_R = 14
+const PUPIL_SHARE = 0.3
+const LOOK_FRAC = 0.42
 const EYE_CONTOUR = 1.8
 const EYE_VEINS = 4
-const VEIN_INNER = 0.35
+const VEIN_INNER = 0.3
+const SPOTS = 6
+const SPOT_SIZE = [0.6, 1.4]
 const SEED = 4252
 //
-// Blinks: a pause of BLINK_MIN..MAX s, then the lid shuts and opens again
+// Blinks: a pause of BLINK_MIN..MAX s, then the lids shut and open again
 // over BLINK_SEC.
 //
 const BLINK_MIN = 2.5
 const BLINK_MAX = 6
 const BLINK_SEC = 0.2
 //
-// An eye told to close (cfg.isOpen) shuts its lid and opens it again at
+// An eye told to close (cfg.isOpen) shuts its lids and opens them again at
 // LID_RATE per second, eased.
 //
 const LID_RATE = 8
@@ -65,6 +78,7 @@ const LID_RATE = 8
  */
 export function create(cfg) {
   const { k } = cfg
+  const rng = createSeededRandom(SEED)
   const inst = {
     k,
     getPose: cfg.getPose,
@@ -73,8 +87,12 @@ export function create(cfg) {
     isOpen: cfg.isOpen ?? (() => true),
     batch: PolyBatch.create(),
     colors: creatureColors(k),
-    points: makePoints(SEGMENTS),
-    eye: { x: 0, y: 0, r: 0, lookX: 0, lookY: 0, pupilR: 0, close: 0, lidFromSide: true, veins: eyeVeins(createSeededRandom(SEED), EYE_VEINS, VEIN_INNER) },
+    points: makePoints(POINTS),
+    veinPts: makePoints(POINTS),
+    leaflets: { ...LEAFLETS },
+    vein: { ...VEIN },
+    bud: { ...BUD },
+    eye: { x: 0, y: 0, r: 0, lookX: 0, lookY: 0, pupilR: 0, close: 0, squint: 0, way: -Math.PI / 2, lit: { x: 0, y: 0, r: 0 }, veins: eyeVeins(rng, EYE_VEINS, VEIN_INNER), spots: bulbSpots(rng, SPOTS, SPOT_SIZE), rim: { pool: makePoints(LID_POOL), run: [] } },
     time: 0,
     blinkWait: randomIn(BLINK_MIN, BLINK_MAX),
     blinkT: 0,
@@ -94,7 +112,7 @@ export function create(cfg) {
   return inst
 }
 //
-// Sway time, the lid shut or opened as told, and while open the blink:
+// Sway time, the lids shut or opened as told, and while open the blink:
 // wait, then shut and open over BLINK_SEC.
 //
 function onUpdate(inst) {
@@ -116,7 +134,9 @@ function blink(inst, dt) {
   return 0
 }
 //
-// The stalk with its lit line, its thorns, then the eye on top.
+// The buds behind the stalk, the stalk with its lit line, its vein and
+// its leaves, then the eye in its bulb on top, turned the way the stalk
+// runs into it.
 //
 function onDraw(inst) {
   if (!inst.isVisible()) return
@@ -124,36 +144,50 @@ function onDraw(inst) {
   const s = pose.scale
   const pts = stalkPoints(inst, pose)
   const { batch, colors, eye } = inst
+  scaleParts(inst, s)
+  addBuds(batch, pts, W_BASE * s, W_TIP * s, BUDS, inst.bud, colors, CONTOUR_PAD * s)
   addStalk(batch, pts, W_BASE * s, W_TIP * s, colors, CONTOUR_PAD * s, LIGHT_FRAC)
-  addThorns(batch, pts, W_BASE * s, W_TIP * s, scaledThorns(s), colors)
-  const top = pts[pts.length - 1]
+  addStalkVein(batch, pts, inst.veinPts, W_BASE * s, W_TIP * s, inst.vein, SEED, colors.stalkVein)
+  addLeaflets(batch, pts, W_BASE * s, W_TIP * s, inst.leaflets, colors, 1)
+  const top = pts[POINTS]
+  const below = pts[POINTS - 1]
   eye.x = top.x
   eye.y = top.y
   eye.r = EYE_R * s
   eye.pupilR = eye.r * PUPIL_SHARE
+  eye.way = Math.atan2(top.y - below.y, top.x - below.x)
   lookAt(eye, inst.getLookAt())
-  addVeinedEye(batch, eye, colors, EYE_CONTOUR * s)
+  addBulbEye(batch, eye, colors, EYE_CONTOUR * s)
   PolyBatch.flush(batch, inst.k)
 }
 //
-// Joints from the foot up to the eye: a gentle bow plus the sway, both
+// Points from the foot up to the eye: a gentle bow plus the sway, both
 // growing toward the eye.
 //
 function stalkPoints(inst, pose) {
   const s = pose.scale
   const sway = Math.sin(inst.time * SWAY_SPEED) * SWAY_PX
   inst.points.forEach((p, i) => {
-    const u = i / SEGMENTS
+    const u = i / POINTS
     p.x = pose.x + (Math.sin(Math.PI * u) * STALK_BOW + sway * u * u) * s
     p.y = pose.y + (ICON_FOOT_Y + (ICON_EYE_Y - ICON_FOOT_Y) * u) * s
   })
   return inst.points
 }
-function scaledThorns(s) {
-  return { ...THORNS, step: THORNS.step * s, len: THORNS.len * s, tipLen: THORNS.tipLen * s }
+//
+// The stalk's leaves, vein and buds at the pose's scale.
+//
+function scaleParts(inst, s) {
+  inst.leaflets.step = LEAFLETS.step * s
+  inst.leaflets.len = LEAFLETS.len * s
+  inst.vein.w = VEIN.w * s
+  inst.bud.stem = BUD.stem * s
+  inst.bud.w = BUD.w * s
+  inst.bud.cap = BUD.cap * s
 }
 //
-// The pupil turned toward the look-at point, kept inside the white.
+// The pupil turned toward the look-at point, as far as LOOK_FRAC of the
+// ball off its middle.
 //
 function lookAt(eye, look) {
   eye.lookX = 0
@@ -162,7 +196,7 @@ function lookAt(eye, look) {
   const dx = look.x - eye.x
   const dy = look.y - eye.y
   const dist = Math.hypot(dx, dy) || 1
-  const reach = Math.min(dist, eye.r - eye.pupilR - PUPIL_MARGIN)
+  const reach = Math.min(dist, eye.r * LOOK_FRAC)
   eye.lookX = dx / dist * reach
   eye.lookY = dy / dist * reach
 }

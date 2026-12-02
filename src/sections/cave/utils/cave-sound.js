@@ -7,8 +7,8 @@ import * as Layout from './cave-layout.js'
 // Everything that should sound far away goes through a cave reverb built
 // from a procedural impulse response. Plus the hero's steps on the mossy
 // earth, the lantern mushroom's spring and chime and the sparkle of his
-// shattering — and a stalk-eye's stalk creaking round him like ropes
-// pulled taut.
+// shattering — and a stalk-eye's stalk creaking round him (or a newt)
+// like a rope pulled taut.
 //
 const MASTER_GAIN = CFG.audio.masterVolume
 const NOISE_SECONDS = 6
@@ -405,38 +405,31 @@ const INHALE_TIME = 0.8
 const INHALE_GAIN = 0.21
 const BREATH_ECHO = 0.5
 //
-// A stalk-eye winding round the hero and squeezing him: its stalk creaks
-// as ropes pulled taut do — fibres catching and slipping (stick-slip),
-// faster and faster. A creak (CREAK, baked CREAK.variants times per cave
-// sound bus): CREAK.time s of clicks, the gaps between them shrinking from
-// 1/CREAK.rate[0] to 1/CREAK.rate[1] s (each off by up to CREAK.jitter),
-// each click a spike dying away over CREAK.click s, as loud as a sine
-// hump over the creak (off by up to CREAK.loudVary). Over the time it
-// holds him ROPE.creaks creaks, one after another (each up to ROPE.loose
-// s late), tighter and tighter: the last played ROPE.tighten more higher
-// and faster (each off by up to ROPE.rateVary) and ringing that much
-// higher in its bands (ROPE.bands: `f` Hz, Q `q`, `share` as loud — the
-// rope's and the stalk's own tones), the first ROPE.from as loud as the
-// last; under them its fibres rubbing (noise in a band sliding from
-// ROPE.rubFrom to ROPE.rubTo Hz, Q ROPE.rubQ, swelling over ROPE.rubSwell
-// of the time, ROPE.rubShare as loud). ROPE.gain loud, ROPE.echo of it
-// into the cave's echo.
+// A stalk-eye winding round the hero or a newt and holding it: its stalk
+// creaks as a rope pulled tighter and tighter — one creak all the while it
+// holds it, never broken up. Its fibres catch and slip (stick-slip), the
+// clicks coming faster and faster (ROPE.rate[0] → ROPE.rate[1] a second,
+// each gap off by up to ROPE.jitter), each a spike dying away over
+// ROPE.click s, as loud as ROPE.from → 1 (rising as the ROPE.swell power
+// of the time gone, each click off by up to ROPE.loudVary), swelling in
+// over ROPE.attack s and gone over its last ROPE.release s; it rings in
+// the rope's and the stalk's own tones (ROPE.bands: `f` Hz, Q `q`,
+// `share` as loud), gliding up ROPE.tighten more over the time. ROPE.gain
+// loud right by the hero, ROPE.echo of it into the cave's echo.
 //
-const CREAK = { variants: 3, time: 0.42, rate: [26, 58], jitter: 0.3, click: 0.0012, loudVary: 0.35 }
 const ROPE = {
   gain: 1.6,
   echo: 0.35,
-  creaks: 5,
-  loose: 0.06,
+  rate: [24, 80],
+  jitter: 0.3,
+  click: 0.0012,
+  loudVary: 0.25,
+  from: 0.35,
+  swell: 1.5,
+  attack: 0.08,
+  release: 0.12,
   tighten: 0.45,
-  rateVary: 0.08,
-  from: 0.55,
-  bands: [{ f: 360, q: 7, share: 1 }, { f: 940, q: 9, share: 0.7 }, { f: 2200, q: 6, share: 0.3 }],
-  rubFrom: 1700,
-  rubTo: 2600,
-  rubQ: 1.4,
-  rubSwell: 0.8,
-  rubShare: 0.05
+  bands: [{ f: 360, q: 7, share: 1 }, { f: 940, q: 9, share: 0.7 }, { f: 2200, q: 6, share: 0.3 }]
 }
 const CLICK_FLOOR = 0.001
 const SILENT = 0.0001
@@ -473,7 +466,6 @@ export function create(sfx, volume = 1) {
     brown: noiseBuffer(ctx, true),
     white: noiseBuffer(ctx, false),
     swamp: loadSwamp(ctx),
-    creaks: Array.from({ length: CREAK.variants }, () => creakBuffer(ctx)),
     stopped: false
   }
 }
@@ -791,19 +783,39 @@ export function playBubble(inst, r, near) {
 }
 
 /**
- * A stalk-eye winding round the hero and squeezing him: its stalk
- * creaking like ropes pulled taut, tighter and tighter (see ROPE).
+ * A stalk-eye winding round the hero or a newt and holding it: its stalk
+ * creaking as a rope pulled tighter and tighter, the whole time it holds
+ * it (see ROPE).
  * @param {Object} inst - Cave sound instance
- * @param {number} time - How long it holds him (s)
+ * @param {number} time - How long it holds it (s)
+ * @param {number} near - 1 by the hero, falling off with distance
  */
-export function playRopeStrain(inst, time) {
-  if (!ready(inst)) return
-  const at = inst.ctx.currentTime
-  for (let i = 0; i < ROPE.creaks; i++) {
-    const taut = i / (ROPE.creaks - 1)
-    creak(inst, at + time * i / ROPE.creaks + Math.random() * ROPE.loose, 1 + ROPE.tighten * taut, ROPE.gain * (ROPE.from + (1 - ROPE.from) * taut))
+export function playRopeStrain(inst, time, near) {
+  if (!ready(inst) || near <= 0) return
+  const { ctx } = inst
+  const at = ctx.currentTime
+  const src = ctx.createBufferSource()
+  src.buffer = ropeBuffer(ctx, time)
+  const g = ctx.createGain()
+  g.gain.value = ROPE.gain * near
+  const echo = ctx.createGain()
+  echo.gain.value = ROPE.echo
+  for (const band of ROPE.bands) {
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'bandpass'
+    filter.frequency.setValueAtTime(band.f, at)
+    filter.frequency.exponentialRampToValueAtTime(band.f * (1 + ROPE.tighten), at + time)
+    filter.Q.value = band.q
+    const share = ctx.createGain()
+    share.gain.value = band.share
+    src.connect(filter)
+    filter.connect(share)
+    share.connect(g)
   }
-  sweep(inst, inst.white, at, 'bandpass', ROPE.rubFrom, ROPE.rubTo, ROPE.rubQ, time * ROPE.rubSwell, time, ROPE.gain * ROPE.rubShare)
+  g.connect(inst.out)
+  g.connect(echo)
+  echo.connect(inst.send)
+  src.start(at)
 }
 
 /**
@@ -1142,56 +1154,32 @@ function plip(inst, at, freq, gain) {
   osc.stop(at + BUBBLE_TIME * 2)
 }
 //
-// One creak of the stalk (see ROPE): a baked creak played `taut` times
-// faster, ringing in the rope's bands `taut` times higher, to the bus and
-// partly the echo.
+// The rope's creak, `time` s of it (see ROPE): stick-slip clicks coming
+// faster and faster, louder and louder.
 //
-function creak(inst, at, taut, gain) {
-  const { ctx } = inst
-  const src = ctx.createBufferSource()
-  src.buffer = inst.creaks[Math.floor(Math.random() * inst.creaks.length)]
-  src.playbackRate.value = taut * vary(ROPE.rateVary)
-  const g = ctx.createGain()
-  g.gain.value = gain
-  const echo = ctx.createGain()
-  echo.gain.value = ROPE.echo
-  for (const band of ROPE.bands) {
-    const filter = ctx.createBiquadFilter()
-    filter.type = 'bandpass'
-    filter.frequency.value = band.f * taut
-    filter.Q.value = band.q
-    const share = ctx.createGain()
-    share.gain.value = band.share
-    src.connect(filter)
-    filter.connect(share)
-    share.connect(g)
-  }
-  g.connect(inst.out)
-  g.connect(echo)
-  echo.connect(inst.send)
-  src.start(at)
-}
-//
-// A creak baked (see CREAK): stick-slip clicks coming faster and faster,
-// swelling in and out.
-//
-function creakBuffer(ctx) {
+function ropeBuffer(ctx, time) {
   const rate = ctx.sampleRate
-  const length = Math.floor(rate * CREAK.time)
+  const length = Math.floor(rate * time)
   const buffer = ctx.createBuffer(1, length, rate)
   const data = buffer.getChannelData(0)
-  const decay = Math.exp(-1 / (rate * CREAK.click))
+  const decay = Math.exp(-1 / (rate * ROPE.click))
   let t = 0
-  while (t < CREAK.time) {
-    const u = t / CREAK.time
-    let v = Math.sin(Math.PI * u) * vary(CREAK.loudVary)
+  while (t < time) {
+    let v = ropeLoudness(t, time) * vary(ROPE.loudVary)
     for (let i = Math.floor(t * rate); i < length && v > CLICK_FLOOR; i++) {
       data[i] += v
       v *= decay
     }
-    t += vary(CREAK.jitter) / (CREAK.rate[0] + (CREAK.rate[1] - CREAK.rate[0]) * u)
+    t += vary(ROPE.jitter) / (ROPE.rate[0] * Math.pow(ROPE.rate[1] / ROPE.rate[0], t / time))
   }
   return buffer
+}
+//
+// How loud the rope's creak is `t` s into it, `time` s long (see ROPE).
+//
+function ropeLoudness(t, time) {
+  const rise = ROPE.from + (1 - ROPE.from) * Math.pow(t / time, ROPE.swell)
+  return rise * Math.min(1, t / ROPE.attack, (time - t) / ROPE.release)
 }
 //
 // Where a sound at x lies to the hero's side (-PAN_MOST … PAN_MOST).

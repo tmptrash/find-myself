@@ -72,8 +72,9 @@ import { CAVE_CFG } from '../cfg.js'
 //   away from it, whatever else it was at — and goes on fleeing for
 //   FEAR s after it last knew of the danger — for the nearest burrow of
 //   its kind on that side, where it stays down HIDE..+RANGE s; with no
-//   burrow that way it just runs on; let go by a stalk-eye it flees its
-//   foot so, and for SHUN s keeps out of its reach (as far off its foot
+//   burrow that way it just runs on; let go by a stalk-eye, or near one
+//   that has caught another newt, it flees its foot so, and for SHUN s
+//   keeps out of its reach (as far off its foot
 //   as the eye reaches and its own LENGTH more: shunned): no burrow or
 //   way out of one there, its roams stopped short of there;
 // - another newt it knows of near by: now and then (FIGHT_CHANCE, once
@@ -1005,7 +1006,7 @@ export function coil(inst, at, pinch) {
 
 /**
  * The stalk-eye has let it go: it runs from there (as from danger) out of
- * its reach, and keeps out of it a while (see SHUN).
+ * its reach, and keeps out of it a while (see scare).
  * @param {Object} inst - Newt
  * @param {number} fromX - World X of the stalk-eye's foot
  * @param {Object} eco - The burrows' world (its floors)
@@ -1013,14 +1014,29 @@ export function coil(inst, at, pinch) {
  */
 export function uncoil(inst, fromX, eco, reach) {
   inst.coiled = false
+  inst.frontSet = false
+  inst.hindSet = false
+  scare(inst, fromX, eco, reach)
+}
+
+/**
+ * A stalk-eye has struck near it (caught another newt) or let it go: it
+ * runs from its foot (as from danger) out of its reach, and keeps out of
+ * it a while (see SHUN) — out on its floor at once (unless it is on its
+ * way down a burrow already), on a wall or falling as soon as it is down.
+ * @param {Object} inst - Newt
+ * @param {number} fromX - World X of the stalk-eye's foot
+ * @param {Object} eco - The burrows' world (its floors)
+ * @param {number} reach - How far from its foot the stalk-eye catches prey (px)
+ */
+export function scare(inst, fromX, eco, reach) {
   inst.fear = FEAR
   inst.fearX = fromX
   inst.shunX = fromX
   inst.shunFar = reach + LENGTH
   inst.shunFor = SHUN
-  inst.frontSet = false
-  inst.hindSet = false
-  flee(inst, fromX, eco.floors[inst.floor])
+  const free = !inst.coiled && inst.den < 0 && inst.run < 0 && !inst.fall.on && !inst.passing
+  free && flee(inst, fromX, eco.floors[inst.floor])
 }
 
 /**

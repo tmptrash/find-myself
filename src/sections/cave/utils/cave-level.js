@@ -262,6 +262,15 @@ const RESPAWN_BACK = 380
 const RESPAWN_EDGE = 40
 const RESPAWN_DRY_STEP = 20
 //
+// A newt caught by a stalk-eye: the other newts on its floor within
+// NEWT_ALARM px of it run off out of the stalk-eye's reach; the creak of
+// the stalk round it is heard within COIL_HEAR px of the hero (round him,
+// HERO_COIL_LOUD: in full).
+//
+const NEWT_ALARM = 600
+const COIL_HEAR = 900
+const HERO_COIL_LOUD = 1
+//
 // What the stalk-eyes watch and wake to: the hero, the newts, the
 // woodlice, the runners and the climber — how fast each goes (the hero's
 // and the climber's read off how far they went since the frame before: a
@@ -930,18 +939,29 @@ function nearer(at, x, y, near, out) {
   return d
 }
 //
-// A stalk-eye has caught its prey: a newt is held fast; the hero is out
-// of the world, held where he stood (its stalk creaking round him as
-// ropes pulled taut), and will come back before it.
+// A stalk-eye has caught its prey: a newt is held fast (the others near
+// it run off: NEWT_ALARM); the hero is out of the world, held where he
+// stood (its stalk creaking round him as ropes pulled taut), and will
+// come back before it.
 //
 function onCoilCatch(inst, prey, i) {
-  if (prey !== COIL_HERO) return Newt.coil(prey, StalkEye.contactsOf(inst.stalkEyes[i], inst.coilSpots), NEWT_SQUEEZE)
+  const eye = inst.stalkEyes[i]
+  if (prey !== COIL_HERO) return catchNewt(inst, prey, eye)
   const char = inst.heroInst?.character
   if (inst.dead || !char?.exists?.()) return
   takeHero(inst, false)
-  CaveSound.playRopeStrain(inst.caveSound, StalkEye.holdTime(inst.stalkEyes[i]))
+  CaveSound.playRopeStrain(inst.caveSound, StalkEye.holdTime(eye), HERO_COIL_LOUD)
   inst.coiledHero = { x: inst.deathX, y: inst.deathY, eye: i }
   respawnBefore(inst, i)
+}
+//
+// A newt caught by a stalk-eye: held fast, the stalk creaking round it,
+// the newts near it running off (see NEWT_ALARM).
+//
+function catchNewt(inst, newt, eye) {
+  Newt.coil(newt, StalkEye.contactsOf(eye, inst.coilSpots), NEWT_SQUEEZE)
+  Eco.scareNewts(inst.eco, newt, NEWT_ALARM, eye.x, StalkEye.catchReach(eye))
+  CaveSound.playRopeStrain(inst.caveSound, StalkEye.holdTime(eye), CaveSound.nearOf(heroFocus(inst), newt.x, newt.y, COIL_HEAR))
 }
 //
 // A stalk-eye lets its prey go: a newt runs off out of its reach; the

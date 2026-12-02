@@ -535,6 +535,26 @@ export function newtNear(inst, x, y, r) {
 }
 
 /**
+ * A stalk-eye has caught a newt: the other newts out on that newt's floor
+ * within r px of it run from the stalk-eye's foot out of its reach
+ * (Newt.scare).
+ * @param {Object} inst - Eco inst
+ * @param {Object} caught - The newt it caught
+ * @param {number} r - How far round it (px)
+ * @param {number} fromX - World X of the stalk-eye's foot
+ * @param {number} reach - How far from its foot the stalk-eye catches prey (px)
+ */
+export function scareNewts(inst, caught, r, fromX, reach) {
+  const x = Newt.middleOf(caught, inst.spot).x
+  const y = inst.spot.y
+  for (let i = 0; i < inst.newts.length; i++) {
+    const newt = inst.newts[i]
+    if (newt === caught || newt.floor !== caught.floor || !Newt.isAbout(newt) || !inst.shown[newtKind(newt)]) continue
+    Math.hypot(Newt.middleOf(newt, inst.spot).x - x, inst.spot.y - y) <= r && Newt.scare(newt, fromX, inst, reach)
+  }
+}
+
+/**
  * How much the newts and the woodlice out in the cave within r px of a
  * point move (their paces together, px/s; the layers panel's hidden ones
  * not).

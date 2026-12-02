@@ -2,7 +2,7 @@
 
 A quiet 2D platformer about going down to face your fear.
 
-**[Play online](https://find-myself.netlify.app/)**
+**[Play online](https://tmptrash.github.io/find-myself/)**
 
 ![Forest](assets/screenshots/forest.png)
 

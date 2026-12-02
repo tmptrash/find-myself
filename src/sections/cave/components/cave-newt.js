@@ -161,11 +161,20 @@ const HEAD_LEN = 26
 // swaps for a short stretch (a step, a turn): a stretch of fewer than
 // SIDE_RUN points that shows the other side than its neighbours (a sliver
 // flipped on its own, drawn as a seam across the body) takes theirs.
+// Out on a floor, where its straight head turns off the way its body
+// comes up to it (round a turn, lifted to look about) by no more than
+// NECK_EASE_MOST rad, its last NECK_EASE points before the neck lie on a
+// smooth curve from the one into the other (each way's arm BEZIER_ARM of
+// the way between its ends): at a corner there its picture would be cut
+// across its neck, a seam.
 //
 const HEAD_LEVEL = 1.4
 const TURN_SMOOTH = 3
 const NECK_BACK = 4
 const NECK_MOST = 0.12
+const NECK_EASE = 6
+const NECK_EASE_MOST = 2.1
+const BEZIER_ARM = 1 / 3
 const SIDE_RUN = 8
 const HEAD_PTS = Math.round(HEAD_LEN / (LENGTH / (SPINE - 1)))
 const TURN_LEAST = 160
@@ -2820,6 +2829,7 @@ function lay(inst, floor, seen, dt = 0) {
   settle(inst, dt)
   rigidHead(inst)
   inst.pden[SPINE - 1 - HEAD_PTS] >= 0 && holdNeck(inst)
+  easeNeck(inst)
   isTurning(inst) || easeBends(inst)
   holdTogether(inst)
   keepDrawn(inst)
@@ -3031,6 +3041,39 @@ function holdNeck(inst) {
     const y = inst.ys[i] - inst.ys[neck]
     inst.xs[i] = inst.xs[neck] + x * c - y * sn
     inst.ys[i] = inst.ys[neck] + x * sn + y * c
+  }
+}
+//
+// The bend at its neck eased (see NECK_EASE): its last NECK_EASE points
+// before the neck laid on a curve that leaves the body's way where they
+// begin and comes into its head's at the neck — its head and the rest of
+// its body where they are.
+//
+function easeNeck(inst) {
+  const neck = SPINE - 1 - HEAD_PTS
+  const from = neck - NECK_EASE
+  for (let i = from - 1; i <= neck + 1; i++) if (inst.fixed[i]) return
+  const bx = inst.xs[from] - inst.xs[from - 1]
+  const by = inst.ys[from] - inst.ys[from - 1]
+  const hx = inst.xs[neck + 1] - inst.xs[neck]
+  const hy = inst.ys[neck + 1] - inst.ys[neck]
+  if (Math.abs(Math.atan2(bx * hy - by * hx, bx * hx + by * hy)) > NECK_EASE_MOST) return
+  const x0 = inst.xs[from]
+  const y0 = inst.ys[from]
+  const x3 = inst.xs[neck]
+  const y3 = inst.ys[neck]
+  const arm = Math.hypot(x3 - x0, y3 - y0) * BEZIER_ARM
+  const bl = arm / (Math.hypot(bx, by) || 1)
+  const hl = arm / (Math.hypot(hx, hy) || 1)
+  const x1 = x0 + bx * bl
+  const y1 = y0 + by * bl
+  const x2 = x3 - hx * hl
+  const y2 = y3 - hy * hl
+  for (let j = 1; j < NECK_EASE; j++) {
+    const t = j / NECK_EASE
+    const v = 1 - t
+    inst.xs[from + j] = v * v * v * x0 + 3 * v * v * t * x1 + 3 * v * t * t * x2 + t * t * t * x3
+    inst.ys[from + j] = v * v * v * y0 + 3 * v * v * t * y1 + 3 * v * t * t * y2 + t * t * t * y3
   }
 }
 //

@@ -6,8 +6,7 @@ import { LEAF_LOOK } from './cave-creature-paint.js'
 //
 // The loader's eye for the cave (boot-loader.js draws it while a cave level
 // loads): the cave's stalk-eye (cave-stalk-eye.js) lying on its side, calm,
-// as the level draws it — rose roots and broad leaves at its foot, a rose
-// stalk tapering from its root to the eye, contoured, with a lit line and
+// as the level draws it — rose roots at its foot, a rose stalk tapering from its root to the eye, contoured, with a lit line and
 // an ochre vein along it, round little leaves on either side of it and a
 // few pale buds; on its tip the eye in its fleshy bulb (tufts on its back,
 // its lit top, pale spots), open over its whole head, behind lids that
@@ -78,9 +77,7 @@ const BUD_LEAN = 0.5
 // At its foot, the ground standing up along its left: roots spread out
 // along it (each `dy` off the root, heading `angle`, bending `bend` over
 // `len` px, `w` of W_BASE wide at its base, ROOT_TIP of that at its tip;
-// laid in ROOT_SEGS pieces), and broad leaves (`dy` off it, heading
-// `angle`, `len` px long, BLADE_W of that wide), swaying BLADE_SWAY rad at
-// BLADE_SWAY_SPEED.
+// laid in ROOT_SEGS pieces).
 //
 const FOOT_ROOTS = [
   { dy: -3, angle: -1.67, bend: -0.6, len: 27, w: 0.36 },
@@ -92,15 +89,6 @@ const FOOT_ROOTS = [
 ]
 const ROOT_TIP = 0.12
 const ROOT_SEGS = 6
-const BLADES = [
-  { dy: -6, angle: -1.18, len: 25, phase: 0.6 },
-  { dy: -3, angle: -0.63, len: 30, phase: 1.7 },
-  { dy: 3, angle: 0.62, len: 28, phase: 2.5 },
-  { dy: 6, angle: 1.17, len: 24, phase: 0.2 }
-]
-const BLADE_W = 0.5
-const BLADE_SWAY = 0.05
-const BLADE_SWAY_SPEED = 1.2
 //
 // The eye: its ball EYE_R round with an EYE_CONTOUR contour (its bulb
 // BULB_EYE.bulb times that), its shaded white and lit face (as the
@@ -162,7 +150,6 @@ export function create(id) {
     stalkLight: svgEl('path', { fill: C.stemLight }),
     vein: svgEl('path', { fill: 'none', stroke: C.stalkVein, 'stroke-width': VEIN_W, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }),
     leaves: leafInks(C.leaf, C.leafLight),
-    blades: leafInks(C.leaf, C.leafLight),
     eye: svgEl('g', {}),
     tufts: svgEl('g', {}),
     bulbContour: svgEl('circle', { r: BULB_R + EYE_CONTOUR, fill: C.contour }),
@@ -180,7 +167,7 @@ export function create(id) {
     spots: spotsOf(),
     rims: [rimInk(C.contour, LID_RIM + EYE_CONTOUR), rimInk(C.lidRim, LID_RIM), rimInk(C.contour, LID_RIM + EYE_CONTOUR), rimInk(C.lidRim, LID_RIM)]
   }
-  const layers = [buildRoots(), inst.budStemsContour, inst.budCapsContour, inst.budStems, inst.budCaps, inst.stalkContour, inst.stalk, inst.stalkLight, inst.vein, ...inst.leaves.nodes, ...inst.blades.nodes, inst.eye]
+  const layers = [buildRoots(), inst.budStemsContour, inst.budCapsContour, inst.budStems, inst.budCaps, inst.stalkContour, inst.stalk, inst.stalkLight, inst.vein, ...inst.leaves.nodes, inst.eye]
   layers.forEach(node => svg.appendChild(node))
   buildEye(inst)
   return inst
@@ -203,7 +190,6 @@ export function onDraw(inst, dt, pct) {
   inst.vein.setAttribute('d', veinPath(pts))
   drawBuds(inst, pts)
   drawLeaflets(inst, pts)
-  drawBlades(inst)
   const tip = pts[pts.length - 1]
   inst.eye.setAttribute('transform', `translate(${tip.x.toFixed(1)} ${tip.y.toFixed(1)})`)
   drawEye(inst, close)
@@ -519,17 +505,6 @@ function drawLeaflets(inst, pts) {
     addLeaf(d, p.x + nx * p.w * HALF, p.y + ny * p.w * HALF, a, LEAF_LEN, LEAF_LEN * LEAF_W)
   }
   setLeafInks(inst.leaves, d)
-}
-//
-// The broad leaves at its foot, swaying (see BLADES).
-//
-function drawBlades(inst) {
-  const d = { contour: '', body: '', rib: '' }
-  for (const blade of BLADES) {
-    const a = blade.angle + Math.sin(inst.time * BLADE_SWAY_SPEED + blade.phase) * BLADE_SWAY
-    addLeaf(d, ROOT_X, MID_Y + blade.dy, a, blade.len, blade.len * BLADE_W)
-  }
-  setLeafInks(inst.blades, d)
 }
 //
 // A leaf's three inks (contour, body, lit midrib), as paths.

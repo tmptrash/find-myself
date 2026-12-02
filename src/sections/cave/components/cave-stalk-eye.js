@@ -41,7 +41,9 @@ const TENSE_EASE = 2
 // leans REST_LEAN rad (toward the exit, where the hero comes from) and
 // bows REST_BEND. Sway SWAY rad at
 // SWAY_SPEED (faster by TENSE_SWAY_SPEED when tense), each joint
-// SWAY_LAG behind the one below.
+// SWAY_LAG behind the one below. It is drawn as a smooth curve through
+// its joints (SMOOTH points a segment), so however it bends — reaching
+// out, coiled round prey — it bends round, never at a corner.
 //
 const SEGMENTS = 9
 const SEG_LEN = 28
@@ -55,6 +57,7 @@ const SWAY = 0.08
 const SWAY_SPEED = 1.1
 const TENSE_SWAY_SPEED = 2.4
 const SWAY_LAG = 0.55
+const SMOOTH = 4
 const THORNS = { step: 16, len: 15, tipLen: 9, from: 0.08, to: 0.9 }
 //
 // Roots at its foot, spread out over the ground (each `dx` off its foot,
@@ -134,9 +137,9 @@ const LEAN_EASE = 3
 // its near half drawn over the prey and its far half behind, its eye on
 // its end EYE_OVER of its radius off the prey — and holds it: a newt
 // HOLD..+HOLD_RANGE s, kicking, the hero SQUEEZE s, squeezed tighter and
-// tighter (squeezeOf) — its eye squinting as it squeezes him (SQUINT_FROM
-// of the way at once, all of it at the end; eased at SQUINT_EASE per s,
-// its pupil kept in the slit); then lets it go (onLetGo: the newt runs, the hero
+// tighter (squeezeOf) — its eye squinting as it squeezes either
+// (SQUINT_FROM of the way at once, all of it at the end; eased at
+// SQUINT_EASE per s, its pupil kept in the slit); then lets it go (onLetGo: the newt runs, the hero
 // breaks), unwinds over UNWIND s and draws back up over RETRACT s. Then it
 // is spent for COOL s (after a miss too): it seizes nothing, its eye half
 // shut (SPENT_LID), its stalk drooping SPENT_DROOP rad (eased at
@@ -322,7 +325,8 @@ export function create(cfg) {
     seed: cfg.seed ?? SEED,
     pts: makePoints(SEGMENTS),
     blades: BLADES.map(def => ({ ...def, dx: def.dx * scale, len: def.len * scale, sway: 0 })),
-    veinPts: makePoints(SEGMENTS),
+    smooth: makePoints(SEGMENTS * SMOOTH),
+    veinPts: makePoints(SEGMENTS * SMOOTH),
     bud: { stem: BUD.stem * scale, w: BUD.w * scale, cap: BUD.cap * scale },
     eye: { x: 0, y: 0, r: EYE_R * scale, lookX: 0, lookY: 0, pupilR: 0, close: 0, squint: 0, lit: { x: 0, y: 0, r: 0 }, way: -Math.PI / 2, veins: eyeVeins(rng, EYE_VEINS, VEIN_INNER), spots: bulbSpots(rng), rim: { pool: makePoints(LID_POOL), run: [] } },
     wanderAt: 0,
@@ -802,11 +806,11 @@ function aimEye(inst, seen, dt) {
   eye.pupilR = eye.r * (PUPIL_RELAXED + (PUPIL_TENSE - PUPIL_RELAXED) * inst.tension)
 }
 //
-// Its eye squinting as it squeezes the hero (see SQUINT_FROM), eased.
+// Its eye squinting as it squeezes its prey (see SQUINT_FROM), eased.
 //
 function squint(inst, dt) {
   const coil = inst.coil
-  const want = coil.stage === STAGE.HOLD && coil.shape.kills ? SQUINT_FROM + (1 - SQUINT_FROM) * squeezeOf(inst) : 0
+  const want = coil.stage === STAGE.HOLD ? SQUINT_FROM + (1 - SQUINT_FROM) * squeezeOf(inst) : 0
   inst.eye.squint += (want - inst.eye.squint) * Math.min(1, dt * SQUINT_EASE)
 }
 function tickWander(inst, reach) {
@@ -836,10 +840,11 @@ function onDraw(inst) {
   if (inst.hidden || isOutOfView(inst)) return
   const { batch, colors } = inst
   inst.roots.forEach(root => addStalk(batch, root.pts, root.w, root.w * ROOT_TIP, colors, CONTOUR_PAD, LIGHT_FRAC))
+  smoothStalk(inst)
   addBuds(inst)
-  addStalk(batch, inst.reach, inst.wBase, inst.tipW, colors, CONTOUR_PAD, LIGHT_FRAC)
+  addStalk(batch, inst.smooth, inst.wBase, inst.tipW, colors, CONTOUR_PAD, LIGHT_FRAC)
   addVein(inst)
-  addArms(inst, inst.reach)
+  addArms(inst, inst.smooth)
   inst.blades.forEach(blade => addLeafInk(batch, inst.x + blade.dx, inst.y, blade.angle + blade.sway, blade.len, blade.len * blade.w, colors.leaf, colors.leafLight, colors.contour))
   addLoops(inst, false)
   inst.surge >= 0 && addSurge(inst)
@@ -857,18 +862,44 @@ function addEye(inst) {
   addBulbEye(inst.batch, inst.eye, inst.colors, EYE_CONTOUR)
 }
 //
+// The stalk's smooth line (inst.smooth): a Catmull-Rom curve through its
+// joints (inst.reach), SMOOTH points a segment.
+//
+function smoothStalk(inst) {
+  const reach = inst.reach
+  const out = inst.smooth
+  for (let i = 0; i < SEGMENTS; i++) {
+    const p0 = reach[Math.max(0, i - 1)]
+    const p1 = reach[i]
+    const p2 = reach[i + 1]
+    const p3 = reach[Math.min(SEGMENTS, i + 2)]
+    for (let j = 0; j < SMOOTH; j++) {
+      const t = j / SMOOTH
+      out[i * SMOOTH + j].x = catmullRom(p0.x, p1.x, p2.x, p3.x, t)
+      out[i * SMOOTH + j].y = catmullRom(p0.y, p1.y, p2.y, p3.y, t)
+    }
+  }
+  out[SEGMENTS * SMOOTH].x = reach[SEGMENTS].x
+  out[SEGMENTS * SMOOTH].y = reach[SEGMENTS].y
+}
+function catmullRom(a, b, c, d, t) {
+  return HALF * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t)
+}
+//
 // The ochre vein up its stalk: wandering off its middle (see STALK_VEIN).
 //
 function addVein(inst) {
+  const line = inst.smooth
   const pts = inst.veinPts
-  for (let i = 0; i <= SEGMENTS; i++) {
-    const a = inst.reach[Math.max(0, i - 1)]
-    const b = inst.reach[Math.min(SEGMENTS, i + 1)]
+  const n = line.length - 1
+  for (let i = 0; i <= n; i++) {
+    const a = line[Math.max(0, i - 1)]
+    const b = line[Math.min(n, i + 1)]
     const len = Math.hypot(b.x - a.x, b.y - a.y) || 1
-    const half = (inst.wBase + (inst.tipW - inst.wBase) * i / SEGMENTS) * HALF
-    const off = Math.sin(i * STALK_VEIN.apart + inst.seed) * STALK_VEIN.wave * half
-    pts[i].x = inst.reach[i].x - (b.y - a.y) / len * off
-    pts[i].y = inst.reach[i].y + (b.x - a.x) / len * off
+    const half = (inst.wBase + (inst.tipW - inst.wBase) * i / n) * HALF
+    const off = Math.sin(i / SMOOTH * STALK_VEIN.apart + inst.seed) * STALK_VEIN.wave * half
+    pts[i].x = line[i].x - (b.y - a.y) / len * off
+    pts[i].y = line[i].y + (b.x - a.x) / len * off
   }
   PolyBatch.addTaperedRibbon(inst.batch, pts, STALK_VEIN.w, STALK_VEIN.w * HALF, inst.colors.stalkVein, true)
 }
@@ -878,11 +909,13 @@ function addVein(inst) {
 //
 function addBuds(inst) {
   const bud = inst.bud
+  const line = inst.smooth
+  const n = line.length - 1
   for (const def of BUDS) {
-    const at = def.u * SEGMENTS
-    const i = Math.min(SEGMENTS - 1, Math.floor(at))
-    const a = inst.reach[i]
-    const b = inst.reach[i + 1]
+    const at = def.u * n
+    const i = Math.min(n - 1, Math.floor(at))
+    const a = line[i]
+    const b = line[i + 1]
     const len = Math.hypot(b.x - a.x, b.y - a.y) || 1
     const nx = -(b.y - a.y) / len * def.side
     const ny = (b.x - a.x) / len * def.side

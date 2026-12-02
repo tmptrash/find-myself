@@ -101,7 +101,8 @@ export function triggerShake(inst, amplitude, durationSec) {
 }
 
 /**
- * Advances shake decay; call once per frame before followHero.
+ * Advances shake decay (whole-pixel offsets, so the picture stays crisp).
+ * Call once per frame before followHero.
  * @param {Object} inst - Camera instance
  * @param {number} dt - Delta time in seconds
  */
@@ -114,8 +115,8 @@ export function updateShake(inst, dt) {
   inst.shakeElapsed += dt
   const t = 1 - inst.shakeElapsed / inst.shakeDuration
   const amp = inst.shakeAmp * t
-  inst.shakeOffsetX = (Math.random() - 0.5) * 2 * amp
-  inst.shakeOffsetY = (Math.random() - 0.5) * 2 * amp
+  inst.shakeOffsetX = Math.round((Math.random() - 0.5) * 2 * amp)
+  inst.shakeOffsetY = Math.round((Math.random() - 0.5) * 2 * amp)
 }
 
 /**
@@ -185,7 +186,8 @@ export function getParallaxDrawX(inst, speed, horizBleed = 0) {
 }
 //
 // Sets the camera at the hero's X (clamped) and the eased camera Y, both on
-// the whole-pixel grid, plus the shake.
+// the whole-pixel grid, plus the shake (vertically kept off the world's
+// bottom: shakeWithin).
 //
 function placeCamera(inst, heroX, pixelAlignX, filmShare = 0) {
   const k = inst.k
@@ -204,7 +206,18 @@ function placeCamera(inst, heroX, pixelAlignX, filmShare = 0) {
     ? alignCamXForSubject(k, heroX, desiredCamX)
     : alignCamToGrid(k.width(), desiredCamX)
   const camY = alignCamToGrid(k.height(), inst.camY)
-  k.camPos(camX + (inst.shakeOffsetX ?? 0), camY + (inst.shakeOffsetY ?? 0))
+  k.camPos(camX + (inst.shakeOffsetX ?? 0), camY + shakeWithin(camY, inst.shakeOffsetY ?? 0, inst.minCamY, inst.maxCamY))
+}
+//
+// A vertical shake's offset at a camera height: the world's art ends a
+// screen half under maxCamY (the canvas's bare backdrop shows past it, a
+// pale strip), so a shake that would take the camera lower is turned
+// upward — and one that would take it over minCamY downward, where there
+// is room (above, only sky like that backdrop shows).
+//
+function shakeWithin(at, off, lo, hi) {
+  if (at + off > hi) return -off
+  return at + off < lo && at - off <= hi ? -off : off
 }
 //
 // The hero Y the camera centres on: his own, or the rest height raised by

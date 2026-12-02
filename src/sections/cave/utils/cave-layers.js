@@ -125,7 +125,7 @@ const GROUPS = [
   {
     title: 'Debug',
     rows: [
-      { key: LAYER.RAY, label: 'Ground red line' }
+      { key: LAYER.RAY, label: 'ground red line' }
     ]
   }
 ]

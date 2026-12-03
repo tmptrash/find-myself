@@ -291,13 +291,15 @@ const AMBIENT_FIRST_DELAY_RANGE = 2.0
 // Central illustration: the forest's watching eye (EyeHud), LIFE_HEIGHT px
 // tall (its width follows its picture: set in recomputeReadyLayout),
 // centred on the horizon — its picture's bottom LIFE_Y_SINK px under the
-// ground line (the see-through margin under its roots' tips).
+// ground line (the see-through margin under its roots' tips), the whole
+// eye lifted LIFE_RAISE px off it, hovering over the ground.
 //
 const LIFE_HEIGHT = 287
 let LIFE_WIDTH = LIFE_HEIGHT
 let LIFE_X = Math.round(MENU_BG_CANVAS_W / 2 - LIFE_WIDTH / 2)
 const LIFE_Y_SINK = 4
-let LIFE_Y = MENU_BG_GROUND_Y - LIFE_HEIGHT + LIFE_Y_SINK
+const LIFE_RAISE = 24
+let LIFE_Y = MENU_BG_GROUND_Y - LIFE_HEIGHT + LIFE_Y_SINK - LIFE_RAISE
 const LIFE_OPACITY = 1.0
 //
 // The hero sprite canvas (96×96) has ~12 px of empty padding below
@@ -448,7 +450,7 @@ function recomputeReadyLayout(k) {
   FIREFLY_MAX_X = MENU_BG_CANVAS_W - FIREFLY_EDGE_INSET
   LIFE_WIDTH = EyeHud.widthAt(EyeHud.EYE_ART.FOREST, LIFE_HEIGHT)
   LIFE_X = Math.round(MENU_BG_CANVAS_W / 2 - LIFE_WIDTH / 2)
-  LIFE_Y = MENU_BG_GROUND_Y - LIFE_HEIGHT + LIFE_Y_SINK
+  LIFE_Y = MENU_BG_GROUND_Y - LIFE_HEIGHT + LIFE_Y_SINK - LIFE_RAISE
   HERO_N_GROUND_CENTER_Y = MENU_BG_GROUND_Y + HERO_FEET_PADDING - HERO_N_SPRITE_SIZE / 2 - HERO_N_GROUND_LIFT_PX
   CENTER_X = Math.round(MENU_BG_CANVAS_W / 2)
   TITLE_TEXT_X = CENTER_X

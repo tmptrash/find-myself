@@ -1,0 +1,66 @@
+import { existsSync, readdirSync, readFileSync, rmdirSync, statSync, unlinkSync } from 'node:fs'
+import { basename, extname, join, relative, sep } from 'node:path'
+
+//
+// The build copies the whole of assets/ into dist/ (Vite's publicDir), and
+// beside the game's own art that folder holds what the game never loads:
+// reference pictures, drafts, sounds that were tried and dropped, notes —
+// about a third of its size. Once the bundle is written, every copied
+// file the bundle does not name is taken out of dist/ again: a file stays
+// if the built code, styles, page or manifest (TEXT: by their endings)
+// hold its name, or if it is one the browser asks for by itself (KEEP).
+// Nothing is touched in assets/ itself, and the dev server serves it whole.
+//
+const TEXT = ['.js', '.css', '.html', '.webmanifest']
+const KEEP = ['favicon.ico', 'icon.png', 'manifest.webmanifest']
+const MB = 1024 * 1024
+
+/**
+ * Creates the Vite plugin that prunes dist/ of unused copies of assets/
+ * after a build.
+ * @param {Object} [cfg]
+ * @param {string} [cfg.assets='assets'] - The public folder the build copies
+ * @param {string} [cfg.dist='dist'] - The build's output folder
+ * @returns {Object} Vite plugin
+ */
+export function create(cfg = {}) {
+  const inst = { assets: cfg.assets ?? 'assets', dist: cfg.dist ?? 'dist' }
+  return {
+    name: 'prune-dist-assets',
+    apply: 'build',
+    closeBundle() {
+      prune(inst)
+    }
+  }
+}
+//
+// Takes out of dist/ every copy of a file of assets/ the bundle does not
+// name, then the folders left empty, and says how much went.
+//
+function prune(inst) {
+  if (!existsSync(inst.dist) || !existsSync(inst.assets)) return
+  const built = filesUnder(inst.dist)
+  const text = built.filter(file => TEXT.includes(extname(file))).map(file => readFileSync(file, 'utf8')).join('\n')
+  const unused = built.filter(file => isCopyOf(inst, file) && !KEEP.includes(basename(file)) && !text.includes(basename(file)))
+  const freed = unused.reduce((sum, file) => sum + statSync(file).size, 0)
+  unused.forEach(file => unlinkSync(file))
+  dropEmptyFolders(inst.dist)
+  process.stdout.write(`prune-dist-assets: ${unused.length} unused files out of dist/, ${(freed / MB).toFixed(1)} MB\n`)
+}
+//
+// Whether a file of dist/ is a copy of one of assets/ (the same path under
+// both).
+//
+function isCopyOf(inst, file) {
+  return existsSync(join(inst.assets, relative(inst.dist, file).split(sep).join('/')))
+}
+function filesUnder(dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap(entry => (entry.isDirectory() ? filesUnder(join(dir, entry.name)) : [join(dir, entry.name)]))
+}
+//
+// Removes the folders under dir that hold nothing any more (deepest first).
+//
+function dropEmptyFolders(dir) {
+  readdirSync(dir, { withFileTypes: true }).filter(entry => entry.isDirectory()).forEach(entry => dropEmptyFolders(join(dir, entry.name)))
+  readdirSync(dir).length || rmdirSync(dir)
+}

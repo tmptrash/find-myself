@@ -288,11 +288,9 @@ export const CFG = {
         text: "#E6DAB6",               // Warm cream of the caption
         title: "#FFF3CF",              // Title letters' lit cream
         titleDeep: "#E2BD6A",          // Title letters' golden lower half and glow
-        ornament: "#C9A24A",           // Golden roots and tendrils round the title, the caption's rule
-        sprout: "#A9BC4E",             // Leaves of the sprouts over the title and on the rule
-        soil: "#0B171D",               // Night soil under the ground line (teal-black)
-        moss: "#9DB548",               // Moss light along the ground's rim
-        mist: "#8FA7B3"                // Low mist over the ground
+        twig: "#B8934A",               // Twigs of the sprigs growing out of the title (golden bark)
+        sprout: "#A9BC4E",             // Leaves of those sprigs
+        soil: "#0B171D"                // Night soil under the ground line and the night the front plane is dimmed toward (teal-black)
       },
       debugGroundLine: "#FF0000",      // TEMPORARY: forest ground line debug draw
       // Hero eye colors (pupils painted into the idle frames, menu text white)

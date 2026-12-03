@@ -306,9 +306,9 @@ function bake(k) {
   canvas.height = h
   Atlas.drawPiece(canvas.getContext('2d'), LANTERN_PIECE, canvas.width / 2, h, h)
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
-  k.loadSprite(SPRITE, canvas, { filter: 'linear' })
-  k.loadSprite(CHIP_SPRITE, bakeChips(canvas), { sliceX: CHIP_KINDS, filter: 'linear' })
-  k.loadSprite(DUST_SPRITE, bakeDust(), { filter: 'linear' })
+  k.loadSprite(SPRITE, canvas, { singular: true, filter: 'linear' })
+  k.loadSprite(CHIP_SPRITE, bakeChips(canvas), { sliceX: CHIP_KINDS, singular: true, filter: 'linear' })
+  k.loadSprite(DUST_SPRITE, bakeDust(), { singular: true, filter: 'linear' })
   bakedFor.add(k)
 }
 //

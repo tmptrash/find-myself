@@ -115,6 +115,15 @@ export function windowSize(inst) {
 }
 
 /**
+ * Where the window lies on the screen.
+ * @param {Object} inst - View instance
+ * @returns {{x: number, y: number, w: number, h: number}} Screen px
+ */
+export function screenRect(inst) {
+  return { x: inst.winX, y: inst.winY, w: inst.winW, h: inst.winH }
+}
+
+/**
  * Screen-space void bands beside a world smaller than the screen, rounded
  * corners when it is smaller on both axes.
  * @param {Object} inst - View instance

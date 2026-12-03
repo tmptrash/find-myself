@@ -243,6 +243,25 @@ export function recomputeMenuBgLayout(width, height) {
  * @param {string} [bgFillHex] - Sky/underground fill colour; pass the
  *   calling scene's backdrop hex so the plain bands above and below the
  *   composition blend into the scene background (no top/bottom strips)
+ * @param {Object} [opts] - As generateMenuBackgroundLayers()
+ * @returns {HTMLCanvasElement}
+ */
+export function generateMenuBackgroundCanvas(bgFillHex = DEFAULT_BG_FILL_HEX, opts = {}) {
+  const { back, front } = generateMenuBackgroundLayers(bgFillHex, opts)
+  back.getContext('2d').drawImage(front, 0, 0)
+  front.width = 0
+  front.height = 0
+  return back
+}
+
+/**
+ * Generates the procedural ready/menu background in two canvases split at
+ * the front row of trees: everything behind it (sky, moon, the far rows,
+ * the soil and its buried stones), and the front plane on its own
+ * transparent canvas (the front row, the ground rim and the decor standing
+ * on it), so a scene can grade the two apart.
+ *
+ * @param {string} [bgFillHex] - Sky/underground fill colour (as generateMenuBackgroundCanvas())
  * @param {Object} [opts]
  * @param {boolean} [opts.skipMoon=false] - Leave the moon out
  * @param {boolean} [opts.clearSky=false] - Leave the sky transparent (the caller draws the sky,
@@ -256,21 +275,21 @@ export function recomputeMenuBgLayout(width, height) {
  * @param {{scale: number, gap: number, night: number}} [opts.backTrees] - One more row of the far
  *   trees behind all the others: its picture scale and gap (as TREE_ROWS) and its tint toward the
  *   fill colour
- * @returns {HTMLCanvasElement}
+ * @returns {{back: HTMLCanvasElement, front: HTMLCanvasElement}}
  */
-export function generateMenuBackgroundCanvas(bgFillHex = DEFAULT_BG_FILL_HEX, opts = {}) {
+export function generateMenuBackgroundLayers(bgFillHex = DEFAULT_BG_FILL_HEX, opts = {}) {
   const skipMoon = opts.skipMoon === true
   const [bgFillR, bgFillG, bgFillB] = parseHex(bgFillHex)
-  const canvas = document.createElement('canvas')
-  canvas.width = CANVAS_W
-  canvas.height = CANVAS_H
-  const ctx = canvas.getContext('2d')
+  const back = newLayer()
+  const ctx = back.getContext('2d')
+  const front = newLayer()
+  const fctx = front.getContext('2d')
   const night = { r: bgFillR, g: bgFillG, b: bgFillB }
   const s = CANVAS_H / REF_HEIGHT
   //
   // Composition order: sky/moon, the far tree rows, the layered soil over
-  // the sky below ground, buried stones, the front row, the level's ragged
-  // ground rim, then ground decor standing on it.
+  // the sky below ground, buried stones; then on the front plane the front
+  // row, the level's ragged ground rim, and ground decor standing on it.
   //
   // Grass, fireflies and clouds are intentionally NOT painted here — the
   // `ready` scene renders them as animated overlays.
@@ -284,10 +303,10 @@ export function generateMenuBackgroundCanvas(bgFillHex = DEFAULT_BG_FILL_HEX, op
   rows.slice(0, FRONT_ROW).forEach((row, i) => paintTreeRow(ctx, row, s, night, rowNight[i], blur))
   paintSoil(ctx, night)
   paintBuriedStones(ctx, s, night)
-  paintTreeRow(ctx, rows[FRONT_ROW], s, night, rowNight[FRONT_ROW], blur)
-  paintGroundRim(ctx, night)
-  paintGroundDecor(ctx, s, night)
-  return canvas
+  paintTreeRow(fctx, rows[FRONT_ROW], s, night, rowNight[FRONT_ROW], blur)
+  paintGroundRim(fctx, night)
+  paintGroundDecor(fctx, s, night)
+  return { back, front }
 }
 
 function drawSky(ctx, fillR, fillG, fillB) {
@@ -311,7 +330,8 @@ function paintSoil(ctx, night) {
 // The forest level's ragged ground rim (soil lip, lumps, moss and litter
 // patches, twigs) along the whole ground line, painted RIM_SCALE times
 // larger (it reads at the backdrop's size), its cushions raised onto the lip
-// (CUSHION_LIFT), tinted towards the night.
+// (CUSHION_LIFT) with their ends tapered down onto it, tinted towards the
+// night.
 //
 function paintGroundRim(ctx, night) {
   const layer = newLayer()
@@ -326,7 +346,8 @@ function paintGroundRim(ctx, night) {
     floorY: GROUND_Y / RIM_SCALE,
     rng: Math.random,
     colors: forestFloorPainterColors().rim,
-    parts: { cushions: cctx, twigs: cctx }
+    parts: { cushions: cctx, twigs: cctx },
+    taper: true
   })
   lctx.setTransform(1, 0, 0, 1, 0, 0)
   lctx.drawImage(cushions, 0, -CUSHION_LIFT * RIM_SCALE)

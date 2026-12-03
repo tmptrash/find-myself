@@ -1,4 +1,5 @@
 import { defineConfig } from "vite";
+import * as PruneDistAssets from "./scripts/prune-dist-assets.js";
 
 const kaplayCongrats = () => {
     return {
@@ -62,5 +63,10 @@ export default defineConfig({
     plugins: [
         // Disable messages removing this line
         kaplayCongrats(),
+        //
+        // After a build: the copies of assets/ files the game never loads
+        // (references, drafts, notes) go out of dist/ again.
+        //
+        PruneDistAssets.create(),
     ],
 });

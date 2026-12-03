@@ -68,10 +68,11 @@ export function down(x, y) {
  * @param {number} x - World X
  * @param {number} y - World Y the ray starts at
  * @param {number} depth - Px down
+ * @param {boolean} [still=false] - Onto the ground alone, past what moves (a curled woodlouse's top: Ground.raycast)
  * @returns {number|null} World Y of what it meets, null for nothing
  */
-export function drop(x, y, depth) {
-  return Ground.raycast(x, y, depth)
+export function drop(x, y, depth, still = false) {
+  return Ground.raycast(x, y, depth, still)
 }
 
 /**

@@ -97,6 +97,12 @@ export const HERO_JUMP_FRAME_COUNT = JUMP_FRAME_COUNT
 
 const LAND_SNAP_FRAMES = 2
 const NO_SHIFT = { x: 0, y: 0 }
+//
+// Kaplay drops the platform a body stands on only in its jump(): a jump of
+// LET_GO px/s does it (none at all would be taken for the body's full
+// jump force), the body's own speed set back right after.
+//
+const LET_GO = 1
 const LAND_UNFOLD_SEC = 0.22
 const LAND_UNFOLD_MIN_RISE = 6
 const UNFOLD_FRAMES = [
@@ -1759,6 +1765,22 @@ export function shift(inst, dx, dy) {
   t.e += dx
   t.f += dy
   t.translateSelfV(NO_SHIFT)
+}
+
+/**
+ * Makes Kaplay let go of the platform it has the hero standing on, his
+ * speed kept: it carries a rider along with his platform, so one about to
+ * be moved away from under him would take him with it.
+ * @param {Object} inst - Hero instance
+ */
+export function letGoOfPlatform(inst) {
+  const ch = inst?.character
+  if (!ch?.vel) return
+  const vx = ch.vel.x
+  const vy = ch.vel.y
+  ch.jump(LET_GO)
+  ch.vel.x = vx
+  ch.vel.y = vy
 }
 
 /**

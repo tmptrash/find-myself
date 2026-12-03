@@ -4,7 +4,9 @@ import * as Scene from './cave-scene.js'
 //
 // The cave's solid world (cave-scene.js) baked into tiles once per live k
 // — each tile well under the 2048 px texture limit of mobile GPUs — with
-// the film grain, and drawn as far as the window reaches.
+// the film grain, and drawn as far as the window reaches. Every tile is a
+// texture of its own: the narrow bottom row, small enough for Kaplay to
+// pack onto a shared 2048² page, opened a 16 MB page for a strip of soil.
 //
 const SPRITE_PREFIX = 'cave0-terrain-v1-'
 const TILE_W = 1200
@@ -52,6 +54,6 @@ function bakeTiles(k, tiles) {
     ctx.translate(-t.x, -t.y)
     Scene.paintTerrain(ctx, { x1: t.x, y1: t.y, x2: t.x + t.w, y2: t.y + t.h }, true)
     applyForestFilmGrainToCanvas(canvas, GRAIN_SEED + i)
-    k.loadSprite(t.name, canvas)
+    k.loadSprite(t.name, canvas, { singular: true })
   })
 }

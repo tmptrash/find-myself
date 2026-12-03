@@ -12,6 +12,7 @@ This is a Kaplay.js-based 2D platformer game with procedural graphics and audio,
 - **Production build**: `npm run build` → outputs to `dist/`. `npm run preview` serves that build locally.
 - **Electron desktop build**: `npm run electron` runs the app in Electron against the current build; `npm run bin` builds and packages via `electron-builder` (dmg/nsis/AppImage per `package.json`'s `build` config).
 - **Zip release**: `npm run zip` builds and zips `dist/` into `dist/game.zip`.
+- **Unused assets**: the build copies all of `assets/` into `dist/`; `scripts/prune-dist-assets.js` (a Vite plugin, build only) then removes every copied file the bundle does not name (references, drafts, notes). A file the game loads must appear in the code by its file name.
 - **No linter, no formatter, no test suite** are configured in this project (no `.eslintrc`/`.prettierrc`, no `test` script). The rules in this document are the only enforced style — there is no automated check to lean on, so apply them manually and verify behavior by running `npm run dev`.
 - **Language**: plain JavaScript (ES modules), no TypeScript. `@types/node` is a devDependency only for editor tooling — do not add `.ts` files or type annotations.
 - **Kaplay.js version is pinned to an alpha** (`kaplay@4000.0.0-alpha.27.1` in `package.json`). Its API can differ from released-version docs/examples found online or in training data — always check actual usage in this codebase before trusting outside Kaplay examples.
@@ -619,6 +620,8 @@ Kaplay's `flush()` is patched in `scripts/apply-kaplay-performance-patch.js` (po
 The patch also empties `game.sceneEvents` when a scene is left: Kaplay cancelled a scene's own handlers (`k.onUpdate`, `k.onKeyPress`, `k.onSceneLeave` … made at scene level) but kept them in that list for good, and through their closures every scene ever entered stayed in memory (about 5 MB a visit: a level's sound buffers, masks, typed arrays). For the same reason a listener on `window` or `document` that holds `k` or a level's `inst` is removed when its engine or scene goes (see `dropAudioUnlock` in `game-engine.js`).
 
 The same patch gives every whole image bigger than 1/16 of a 2048² texture page its own exact-size texture (Kaplay's packer otherwise leaves most of a page empty around big bakes: on a phone cave0 took 152 MB of GPU memory, now 89 MB; forest 256 → 171 MB). Many thin frames of one animation go on a sheet (`sliceY`, `singular: true`), as the cave lake's wave frames do, not one sprite per frame.
+
+Kaplay keeps one packer per texture filter, each with its own 2048² pages (16 MB a page). The patch makes a packer's first page only when a picture is packed onto it, so a level whose smooth (`filter: 'linear'`) sprites are all `singular: true` carries no page for them. Give a level's small smooth sprites and its narrow leftover tiles `singular: true`: packed, five small cave sprites kept a whole page alive, and the terrain's bottom row another. A picture that is mostly empty (the stalk-eyes' roots across the whole cave) is baked as an atlas of its inked cells, not as one world-sized texture.
 
 ### Fill, pixel reads, and per-frame queries
 

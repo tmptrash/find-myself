@@ -337,15 +337,6 @@ export function scatter(rng, box, names, sizes, closest, inside) {
 }
 
 /**
- * Draws a scattered stone (centred on its point).
- * @param {CanvasRenderingContext2D} ctx - Target context
- * @param {{name: string, x: number, y: number, h: number, flip: boolean, angle: number}} stone
- */
-export function drawStone(ctx, stone) {
-  Atlas.drawPiece(ctx, stone.name, stone.x, stone.y + stone.h / 2, stone.h, { flip: stone.flip, angle: stone.angle })
-}
-
-/**
  * The stones the soil is laid with: both stone sheets.
  * @returns {Array<string>}
  */

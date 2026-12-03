@@ -586,6 +586,8 @@ export const CAVE_CFG = {
       litter: '#9a7434',        // A spot of litter on the floor: dull amber
       litterDark: '#4f3516',    // Its rim, dark
       louseBelly: '#2a1a14',    // The curled woodlouse's belly, between its plates
+      louseFlesh: '#d9c096',    // A woodlouse's pale flesh, showing ragged where a piece was torn off it
+      louseTorn: '#4a2a22',     // The dark rim of that torn end
       farLeg: '#8f8378',        // Tint of the legs on an animal's far side
       blood: '#a3141c',         // A newt's blood: a drop's glossy core
       bloodDark: '#520a0d',     // The same toward a drop's rim, and dried on the soil; the torn edge of a bitten newt

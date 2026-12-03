@@ -9,9 +9,8 @@ import { unloadSprite } from '../utils/sprite-unload.js'
 import { loadHeroSprites, HERO_SPRITE_PREFIX, HERO_FEET_OFFSET_Y, heroLookSpriteName, heroWinkSpriteName, createRunLegs, drawRunningHero, createStandLegs, drawStandingHero } from '../components/hero.js'
 import { renderHintWithEnter, renderHintLine } from '../utils/touch-tap-button.js'
 import { isTouchDevice } from '../utils/touch-input.js'
-import { createSeededRandom } from '../utils/seeded-random.js'
 import {
-  generateMenuBackgroundCanvas,
+  generateMenuBackgroundLayers,
   loadMenuBackgroundArt,
   recomputeMenuBgLayout,
   drawMenuMoon,
@@ -23,13 +22,7 @@ import {
   MENU_BG_MOON_HALO_KEEPOUT
 } from '../utils/menu-bg-generator.js'
 import { drawForestFilmGrainWorldPatch } from '../sections/forest/utils/forest-parallax-grain.js'
-import {
-  READY_EYE_DISPLAY_HEIGHT,
-  READY_EYE_DISPLAY_WIDTH,
-  createEyeHudBlinkState,
-  drawReadySceneEye,
-  tickReadySceneEyeBlink
-} from '../utils/eye-hud.js'
+import * as EyeHud from '../utils/eye-hud.js'
 
 //
 // Hint flicker — pinned at the very bottom of the screen so the
@@ -41,40 +34,18 @@ const HINT_MIN_OPACITY = 0.4
 const HINT_MAX_OPACITY = 0.75
 const HINT_FONT_SIZE = 20
 //
-// The scene's lettering as in the key art: a warm serif (SERIF; the
-// caption in its italic, CAPTION_SPACING px between letters, the hint
-// HINT_SPACING px).
+// The scene's lettering is the game's JetBrains Mono: the caption in its
+// thin cut (CAPTION_FONT), the hint and the title in the regular one.
 //
-const SERIF = '"Cormorant Garamond", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif'
-const CAPTION_SPACING = 2
-const HINT_SPACING = 2
-//
-// Under the caption a rule: two golden lines (from RULE_IN to RULE_OUT px
-// off the middle either way, RULE_GAP px under the caption's last line)
-// round a little sprout (its leaves RULE_LEAF px, on a stem RULE_STEM px).
-//
-const RULE_GAP = 48
-const RULE_IN = 22
-const RULE_OUT = 150
-const RULE_W = 1.2
-const RULE_LEAF = 9
-const RULE_STEM = 7
+const CAPTION_FONT = `${CFG.visual.fonts.thinFull}, ${CFG.visual.fonts.regularFull}`
 //
 // The ground as in the key art: the soil under its line laid over with
 // the night soil (SOIL_ALPHA at the top, SOIL_DEEP_ALPHA at the bottom);
-// moss light along the rim (MOSS_H px band, MOSS_ALPHA at the middle of
-// the scene under the eye, fading out to the sides by MOSS_SPREAD of the
-// width); a low mist over it (MIST_H px over the line, MIST_ALPHA); the
-// corners darkened (VIGNETTE_ALPHA, from VIGNETTE_FROM of the half
+// the corners darkened (VIGNETTE_ALPHA, from VIGNETTE_FROM of the half
 // diagonal).
 //
 const SOIL_ALPHA = 0.55
 const SOIL_DEEP_ALPHA = 0.8
-const MOSS_H = 16
-const MOSS_ALPHA = 0.45
-const MOSS_SPREAD = 0.55
-const MIST_H = 70
-const MIST_ALPHA = 0.16
 const VIGNETTE_ALPHA = 0.55
 const VIGNETTE_FROM = 0.45
 //
@@ -99,51 +70,79 @@ let HINT_Y = CFG.visual.screen.height - HINT_BOTTOM_MARGIN
 //
 const INSTRUCTIONS_TITLE = 'rootward'
 //
-// The title as in the game's key art: a warm cream serif (TITLE_FONT_SIZE
-// px, TITLE_SPACING px between its letters), lit golden toward its foot
-// and glowing (TITLE_GLOW px of blur, TITLE_GLOW_PASSES times over), with
-// a sprout over its middle (its stem SPROUT_STEM px, its two leaves
-// SPROUT_LEAF px) between curling tendrils (TENDRIL: how far out, how
-// high), and roots under it spreading out either way (ROOTS_SPAN of its
-// width, ROOT_LIMBS twigs off each side) and hanging down in the middle
-// (ROOT_HANG: how many, how long), golden specks of light along them
-// (ROOT_SPECKS) — baked once per live k into one sprite.
+// The title: warm cream letters (TITLE_FONT_SIZE px, TITLE_SPACING px
+// between them), lit golden toward their foot and glowing (TITLE_GLOW px
+// of blur, TITLE_GLOW_PASSES times over) — baked once per live k into one
+// sprite, TITLE_PAD px of room round the letters for the glow.
+// Out of the edge of a few letters grows a sprig (SPRIGS: which `letter`
+// of the title, at its left (-1) or right (1) `side`, leaning `lean` rad
+// off upright, the picture `kind` of SPRIG_KINDS): a thin twig with a
+// leaf or two, its foot SPRIG_IN px in from the letter's ink on that side,
+// SPRIG_SINK px inside the ink's top there (found on the letters' own
+// picture, inked from SPRIG_INK of full opacity), and drawn under the
+// letters, so it comes out from behind them. They sway a little, as in a
+// light wind: SPRIG_SWAY rad either way at SPRIG_HZ rad/s, each
+// SPRIG_PHASE rad on from the one before, harder and softer as gusts come
+// and go (GUST_HZ rad/s; never under GUST_LEAST of the sway). Their
+// pictures (SPRIG_KINDS: the twig as a run of [x, y] points up from its
+// foot, SPRIG_W px wide; its leaves — at which point of that run, to
+// which side, how long) are baked side by side on one sheet, SPRIG_CELL
+// px a cell, the foot at the middle of a cell's bottom edge, sampled
+// smoothly (they turn) — a texture of its own: packed, it would open a
+// whole 2048² page for the smoothly sampled sprites.
+// A letter that has sprouted has put down roots as well: under its foot
+// (the lowest ink of the letter nearest its sprig, FOOT_SLACK px of
+// leeway) hang ROOTLETS — each `dx` px off that spot, `long` px down,
+// drifting `lean` px aside (mirrored to the sprig's side), wavering
+// ROOT_WAVE px, thinning from ROOT_W px to ROOT_TIP, a hair ROOT_HAIR px
+// long off its middle — baked into the title's sprite under the letters
+// (from ROOT_SINK px inside their ink), in ROOT_STEPS strokes each.
 //
 const TITLE_FONT_SIZE = 84
-const TITLE_FONT = `400 ${TITLE_FONT_SIZE}px "Cormorant Garamond", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif`
-const TITLE_SPACING = 14
+const TITLE_FONT = `400 ${TITLE_FONT_SIZE}px ${CFG.visual.fonts.regularFull}`
+const TITLE_SPACING = 4
 const TITLE_GLOW = 14
 const TITLE_GLOW_PASSES = 2
 const TITLE_SPRITE = 'ready-title'
-const TITLE_PAD_X = 0.35
-const TITLE_ABOVE = 90
-const TITLE_BELOW = 150
-const SPROUT_STEM = 30
-const SPROUT_LEAF = 22
-const TENDRIL = { out: 0.62, up: 22, curl: 9 }
-const ROOTS_SPAN = 0.62
-const ROOT_LIMBS = 4
-const ROOT_HANG = { count: 5, long: [34, 78] }
-const ROOT_SPECKS = 14
-const ROOT_W = 1.6
-const ROOTS_GAP = 16
-const ROOT_SAG = 7
-const ROOT_STEPS = 14
-const ROOT_JITTER = 1.2
-const TWIG_SHARE = 0.22
-const TWIG_SAG = 9
-const HANG_GAP = 7
-const HANG_LEAN = 10
-const HANG_WAVE = 2.2
+const TITLE_PAD = 44
+const SPRIGS = [
+  { letter: 0, side: -1, lean: -0.3, kind: 1 },
+  { letter: 3, side: -1, lean: -0.55, kind: 0 },
+  { letter: 7, side: 1, lean: 0.3, kind: 2 }
+]
+const SPRIG_KINDS = [
+  { twig: [[0, 0], [-2, -11], [1, -22]], leaves: [{ at: 2, side: -1, len: 15 }, { at: 2, side: 1, len: 15 }] },
+  { twig: [[0, 0], [3, -10], [2, -20], [6, -30]], leaves: [{ at: 3, side: 1, len: 13 }, { at: 1, side: -1, len: 10 }] },
+  { twig: [[0, 0], [-1, -9], [-5, -17], [-4, -27]], leaves: [{ at: 3, side: -1, len: 10 }, { at: 1, side: 1, len: 12 }] }
+]
+const SPRIG_SPRITE = 'ready-title-sprigs'
+const SPRIG_CELL = 64
+const SPRIG_W = 2
+const SPRIG_SINK = 4
+const SPRIG_IN = 3
+const SPRIG_INK = 0.5
+const SPRIG_SWAY = 0.06
+const SPRIG_HZ = 1.6
+const SPRIG_PHASE = 1.9
+const ROOTLETS = [{ dx: -2, long: 24, lean: -7 }, { dx: 3, long: 15, lean: 5 }]
+const ROOT_W = 2
+const ROOT_TIP = 0.5
+const ROOT_WAVE = 1.6
+const ROOT_HAIR = 6
+const ROOT_SINK = 3
+const ROOT_STEPS = 10
+const FOOT_SLACK = 1
+const GUST_HZ = 0.55
+const GUST_LEAST = 0.35
 const LEAF_TILT = 0.55
 const LEAF_WIDE = 0.45
 const LEAF_VEIN = 0.8
 const LEAF_VEIN_ALPHA = 0.45
-const SPECK_GLOW = 5
-const SPECK_CORE = 0.25
-const SPECK_ALPHA = 0.9
 const HALF_SHARE = 0.5
-const ORNAMENT_SEED = 7
+const RGBA = 4
+const BYTE_MAX = 255
+const DEG = 180 / Math.PI
+const titleFor = new WeakMap()
 //
 // The title flickers softly: TITLE_FLICKER_MIN..MAX of its light at
 // TITLE_FLICKER_SPEED rad/s.
@@ -156,9 +155,9 @@ const TITLE_FLICKER_MAX = 1.0
 // stack between the baked menu-bg sprite and the foreground
 // illustration; foreground UI (text, title, spiders, hint) sits on
 // top of everything. The baked scenery (trees, soil, ground decor,
-// description) stands over the sky's stars; the moon hangs in front of the
-// trees (as in the key art, never hidden by a crown); the sky itself is
-// the plain background plane under them.
+// description) stands over the sky's stars and the moon, so the moon hangs
+// behind the trees; the sky itself is the plain background plane under
+// them.
 //
 const Z_SCENERY = CFG.visual.zIndex.background + 4
 //
@@ -175,14 +174,18 @@ const READY_BG_DARKEN_ALPHA = 0.5
 //
 // The farther a row of trees stands, the nearer it comes to the scene's
 // background colour: how far each row (back to front) is tinted toward it
-// before the whole picture's darkening — the far row all but melts into
-// the night, the near one keeps a little of its own colours. No row is
-// blurred: their depth is told by colour alone. The far rows stand
+// before the darkening of all behind the front plane — the far row all but
+// melts into the night. The front row takes no tint: the front plane (the
+// front row, the ground rim and the decor on it) is darkened toward the
+// night's teal-black instead (READY_FRONT_DIM of the way), so its dark
+// lines stay dark and it keeps its colours, with no haze over it. No row
+// is blurred: their depth is told by colour alone. The far rows stand
 // thicker than in the menu (READY_TREE_GAP: each row's gap times this),
 // and one more row of small trees stands behind them all
 // (READY_BACK_TREES), the nearest of all to the night.
 //
-const READY_TREE_NIGHT = [0.9, 0.74, 0.46]
+const READY_TREE_NIGHT = [0.9, 0.74, 0]
+const READY_FRONT_DIM = 0.5
 const READY_TREE_GAP = [0.62, 0.8, 1]
 const READY_BACK_TREES = { scale: 0.25, gap: 30, night: 0.95 }
 const READY_TEXT_SHADOW_OFFSET = 1
@@ -196,10 +199,11 @@ const READY_BG_EDGE_OVERSCAN = 1
 //
 // Stars sit BELOW the drifting cloud layer so twinkles never punch
 // through the cloud puffs — clouds read as the nearer sky element.
-// Moon sits ABOVE the stars so the disc occludes any twinkles near it.
+// Moon sits ABOVE the stars so the disc occludes any twinkles near it,
+// and under the baked scenery, behind the trees.
 //
 const Z_STARS = CFG.visual.zIndex.background + 2
-const Z_MOON = CFG.visual.zIndex.background + 4.2
+const Z_MOON = CFG.visual.zIndex.background + 3
 const Z_FIREFLIES = CFG.visual.zIndex.background + 7
 const Z_ILLUSTRATION = CFG.visual.zIndex.background + 6
 const Z_TITLE = 15
@@ -284,20 +288,16 @@ const OWL_INTERVAL_RANGE = 18.0
 const AMBIENT_FIRST_DELAY_MIN = 0.8
 const AMBIENT_FIRST_DELAY_RANGE = 2.0
 //
-// Central illustration (eye_0/1/2 at 2× native, then −40%) — centred on horizon.
+// Central illustration: the forest's watching eye (EyeHud), LIFE_HEIGHT px
+// tall (its width follows its picture: set in recomputeReadyLayout),
+// centred on the horizon — its picture's bottom LIFE_Y_SINK px under the
+// ground line (the see-through margin under its roots' tips).
 //
-const LIFE_WIDTH = READY_EYE_DISPLAY_WIDTH
-const LIFE_HEIGHT = READY_EYE_DISPLAY_HEIGHT
+const LIFE_HEIGHT = 287
+let LIFE_WIDTH = LIFE_HEIGHT
 let LIFE_X = Math.round(MENU_BG_CANVAS_W / 2 - LIFE_WIDTH / 2)
-//
-// Transparent padding below the visible eye — sink onto the horizon strip.
-//
-const LIFE_Y_SINK = 48
-//
-// Extra lift so the horizon eye sits higher on the ready illustration.
-//
-const READY_EYE_RAISE_PX = 50
-let LIFE_Y = MENU_BG_GROUND_Y - LIFE_HEIGHT + LIFE_Y_SINK - READY_EYE_RAISE_PX
+const LIFE_Y_SINK = 4
+let LIFE_Y = MENU_BG_GROUND_Y - LIFE_HEIGHT + LIFE_Y_SINK
 const LIFE_OPACITY = 1.0
 //
 // The hero sprite canvas (96×96) has ~12 px of empty padding below
@@ -446,8 +446,9 @@ function recomputeReadyLayout(k) {
   FIREFLY_MAX_Y = MENU_BG_GROUND_Y - 8
   FIREFLY_MIN_X = FIREFLY_EDGE_INSET
   FIREFLY_MAX_X = MENU_BG_CANVAS_W - FIREFLY_EDGE_INSET
+  LIFE_WIDTH = EyeHud.widthAt(EyeHud.EYE_ART.FOREST, LIFE_HEIGHT)
   LIFE_X = Math.round(MENU_BG_CANVAS_W / 2 - LIFE_WIDTH / 2)
-  LIFE_Y = MENU_BG_GROUND_Y - LIFE_HEIGHT + LIFE_Y_SINK - READY_EYE_RAISE_PX
+  LIFE_Y = MENU_BG_GROUND_Y - LIFE_HEIGHT + LIFE_Y_SINK
   HERO_N_GROUND_CENTER_Y = MENU_BG_GROUND_Y + HERO_FEET_PADDING - HERO_N_SPRITE_SIZE / 2 - HERO_N_GROUND_LIFT_PX
   CENTER_X = Math.round(MENU_BG_CANVAS_W / 2)
   TITLE_TEXT_X = CENTER_X
@@ -544,8 +545,8 @@ export function sceneReady(k) {
     const starField = createStarField(k)
     k.add([k.pos(0, 0), k.z(Z_STARS), { draw() { drawStarField(k, starField, spiderState) } }])
     //
-    // Moon above the stars — baked without the moon in the static bg so
-    // the disc and halo sit in front of any nearby twinkles.
+    // Moon above the stars and behind the trees — baked without the moon in
+    // the static bg so the disc and halo sit in front of any nearby twinkles.
     //
     buildReadyMoonSprite(k)
     k.add([k.pos(0, 0), k.z(Z_MOON), { draw() { onDrawMoon(k, spiderState) } }])
@@ -570,24 +571,27 @@ export function sceneReady(k) {
     }
     k.onUpdate(() => onUpdateAmbientSounds(k, ambient))
     //
-    // Central illustration: eye_big.png
+    // Central illustration: the watching eye — its sprite as big as it is
+    // drawn here, off the GPU again with the scene (a level loads its own
+    // small one).
     //
-    const readyEyeBlink = createEyeHudBlinkState(k)
-    readyEyeBlink.frameIndex = 0
-    const readyEyeState = { blink: readyEyeBlink, hero: null }
+    EyeHud.load(k, EyeHud.EYE_ART.FOREST, LIFE_HEIGHT)
+    k.onSceneLeave(() => EyeHud.unload(k, EyeHud.EYE_ART.FOREST))
+    const readyEyeState = { blink: EyeHud.create(k), hero: null }
     k.add([k.pos(0, 0), k.z(Z_ILLUSTRATION), { draw() { onDrawIllustration(k, readyEyeState, spiderState) } }])
     //
     // Hint text — the keys on desktop, a tap anywhere on touch devices.
     //
     const hintRgb = parseHex(CFG.visual.colors.ready.hint)
-    const hintCfg = { k, centerX, y: HINT_Y, fontSize: HINT_FONT_SIZE, font: SERIF, color: hintRgb, z: Z_HINT }
+    const hintCfg = { k, centerX, y: HINT_Y, fontSize: HINT_FONT_SIZE, color: hintRgb, z: Z_HINT }
     const hint = isTouchDevice()
       ? createTouchHint(hintCfg)
       : renderHintWithEnter({ ...hintCfg, prefix: 'press Space or ', suffix: ' to start', onTap: () => exitToMenu() })
     //
-    // The title with its sprout and roots, one baked sprite.
+    // The title's letters, one baked sprite, and the sprigs growing out of
+    // them.
     //
-    const title = bakeReadyTitleSprite(k)
+    const title = bakeReadyTitle(k)
     const hero = createReadyHero(k)
     readyEyeState.hero = hero
     k.add([k.pos(0, 0), k.z(Z_TITLE), { draw() { onDrawTitle(k, spiderState, title) } }])
@@ -604,7 +608,7 @@ export function sceneReady(k) {
       const dt = k.dt()
       spiderState.timer += dt
       updateReadyHero(k, hero, spiderState, heroLetterState, sound, dt)
-      tickReadySceneEyeBlink(readyEyeState.blink, k, dt)
+      EyeHud.onUpdate(readyEyeState.blink, dt)
       //
       // Hint flicker
       //
@@ -707,25 +711,31 @@ function onDrawDescription(k) {
 function buildReadyStaticSprite(k) {
   const { canvas, ctx } = newBakeCanvas(MENU_BG_CANVAS_W, MENU_BG_CANVAS_H)
   //
-  // Base fill + the darkened background picture.
+  // Base fill, the darkened picture behind the front plane, then the front
+  // plane dimmed with no haze (see READY_FRONT_DIM).
   //
   ctx.fillStyle = CFG.visual.colors.ready.background
   ctx.fillRect(0, 0, MENU_BG_CANVAS_W, MENU_BG_CANVAS_H)
-  const bgCanvas = generateMenuBackgroundCanvas(CFG.visual.colors.ready.background, { skipMoon: true, clearSky: true, treeNight: READY_TREE_NIGHT, sharpTrees: true, treeGap: READY_TREE_GAP, backTrees: READY_BACK_TREES })
+  const { back, front } = generateMenuBackgroundLayers(CFG.visual.colors.ready.background, { skipMoon: true, clearSky: true, treeNight: READY_TREE_NIGHT, sharpTrees: true, treeGap: READY_TREE_GAP, backTrees: READY_BACK_TREES })
   ctx.globalAlpha = READY_BG_DARKEN_ALPHA
-  ctx.drawImage(bgCanvas, 0, 0)
+  ctx.drawImage(back, 0, 0)
   ctx.globalAlpha = 1
+  dimFrontPlane(front)
+  ctx.drawImage(front, 0, 0)
   paintNightSoil(ctx)
   //
   // Only the scenery stays: the sky is cut away (transparent) so the stars
   // and the moon drawn under this sprite show through it.
   //
+  back.getContext('2d').drawImage(front, 0, 0)
   ctx.globalCompositeOperation = 'destination-in'
-  ctx.drawImage(bgCanvas, 0, 0)
+  ctx.drawImage(back, 0, 0)
   ctx.globalCompositeOperation = 'source-over'
-  bgCanvas.width = 0
-  bgCanvas.height = 0
-  paintGroundLight(ctx)
+  for (const layer of [back, front]) {
+    layer.width = 0
+    layer.height = 0
+  }
+  paintVignette(ctx)
   //
   // Bottom description block — centred lines with a glow-style drop shadow
   // (single black copy offset right+down), on its own sprite.
@@ -750,26 +760,21 @@ function paintNightSoil(ctx) {
   ctx.globalCompositeOperation = 'source-over'
 }
 //
-// The moss light along the ground's rim, brightest under the eye; the low
-// mist over it; the corners darkened (see MOSS_H).
+// Darkens the front plane toward the night's teal-black (the night soil's
+// colour, READY_FRONT_DIM of the way): a share of black over its own
+// pixels only, so its darks stay dark and its colours keep their contrast.
 //
-function paintGroundLight(ctx) {
-  const colors = CFG.visual.colors.ready
-  const moss = parseHex(colors.moss)
-  const mist = parseHex(colors.mist)
-  const band = ctx.createRadialGradient(CENTER_X, MENU_BG_GROUND_Y, 0, CENTER_X, MENU_BG_GROUND_Y, MENU_BG_CANVAS_W * MOSS_SPREAD)
-  band.addColorStop(0, `rgba(${moss.join(',')}, ${MOSS_ALPHA})`)
-  band.addColorStop(1, `rgba(${moss.join(',')}, 0)`)
-  ctx.globalCompositeOperation = 'lighter'
-  ctx.fillStyle = band
-  ctx.fillRect(0, MENU_BG_GROUND_Y - MOSS_H * HALF_SHARE, MENU_BG_CANVAS_W, MOSS_H)
-  ctx.globalCompositeOperation = 'source-over'
-  const fog = ctx.createLinearGradient(0, MENU_BG_GROUND_Y - MIST_H, 0, MENU_BG_GROUND_Y + MIST_H * HALF_SHARE)
-  fog.addColorStop(0, `rgba(${mist.join(',')}, 0)`)
-  fog.addColorStop(HALF_SHARE, `rgba(${mist.join(',')}, ${MIST_ALPHA})`)
-  fog.addColorStop(1, `rgba(${mist.join(',')}, 0)`)
-  ctx.fillStyle = fog
-  ctx.fillRect(0, MENU_BG_GROUND_Y - MIST_H, MENU_BG_CANVAS_W, MIST_H * (1 + HALF_SHARE))
+function dimFrontPlane(front) {
+  const fctx = front.getContext('2d')
+  fctx.globalCompositeOperation = 'source-atop'
+  fctx.globalAlpha = READY_FRONT_DIM
+  fctx.fillStyle = CFG.visual.colors.ready.soil
+  fctx.fillRect(0, 0, front.width, front.height)
+}
+//
+// The corners darkened (see VIGNETTE_ALPHA).
+//
+function paintVignette(ctx) {
   const half = Math.hypot(MENU_BG_CANVAS_W, MENU_BG_CANVAS_H) * HALF_SHARE
   const dark = ctx.createRadialGradient(CENTER_X, MENU_BG_CANVAS_H * HALF_SHARE, half * VIGNETTE_FROM, CENTER_X, MENU_BG_CANVAS_H * HALF_SHARE, half)
   dark.addColorStop(0, 'rgba(0, 0, 0, 0)')
@@ -779,8 +784,7 @@ function paintGroundLight(ctx) {
 }
 function buildReadyDescriptionSprite(k) {
   const { canvas, ctx } = newBakeCanvas(MENU_BG_CANVAS_W, MENU_BG_CANVAS_H)
-  ctx.font = `italic ${TEXT_FONT_SIZE}px ${SERIF}`
-  ctx.letterSpacing = `${CAPTION_SPACING}px`
+  ctx.font = `${TEXT_FONT_SIZE}px ${CAPTION_FONT}`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   let cursorY = DESCRIPTION_START_Y + 40
@@ -791,32 +795,9 @@ function buildReadyDescriptionSprite(k) {
     ctx.fillText(line, CENTER_X, cursorY)
     cursorY += TEXT_LINE_HEIGHT
   }
-  drawCaptionRule(ctx, CENTER_X, cursorY - TEXT_LINE_HEIGHT + RULE_GAP)
   k.loadSprite(READY_DESC_SPRITE, canvas, bakeSpriteOpts())
   canvas.width = 0
   canvas.height = 0
-}
-//
-// The rule under the caption (see RULE_GAP): two golden lines round a
-// little sprout.
-//
-function drawCaptionRule(ctx, x, y) {
-  const colors = CFG.visual.colors.ready
-  ctx.strokeStyle = colors.ornament
-  ctx.lineWidth = RULE_W
-  ctx.lineCap = 'round'
-  for (const side of [-1, 1]) {
-    ctx.beginPath()
-    ctx.moveTo(x + side * RULE_IN, y)
-    ctx.lineTo(x + side * RULE_OUT, y)
-    ctx.stroke()
-  }
-  ctx.strokeStyle = colors.sprout
-  ctx.beginPath()
-  ctx.moveTo(x, y + RULE_STEM * HALF_SHARE)
-  ctx.lineTo(x, y - RULE_STEM * HALF_SHARE)
-  ctx.stroke()
-  for (const side of [-1, 1]) drawLeaf(ctx, x, y - RULE_STEM * HALF_SHARE, side, RULE_LEAF, colors)
 }
 //
 // The touch hint line: a live text at 1:1, or on a scaled-down view a smooth
@@ -825,7 +806,7 @@ function drawCaptionRule(ctx, x, y) {
 function createTouchHint(cfg) {
   if (VIEW_SCALE === 1) return renderHintLine({ ...cfg, text: TOUCH_HINT })
   const { k, centerX, y, fontSize, color, z } = cfg
-  const font = `${fontSize}px ${SERIF}`
+  const font = `${fontSize}px ${CFG.visual.fonts.regularFull}`
   const probe = document.createElement('canvas').getContext('2d')
   probe.font = font
   const w = Math.ceil(probe.measureText(TOUCH_HINT).width) + TOUCH_HINT_PAD * 2
@@ -996,41 +977,52 @@ function onDrawMoon(k, spiderState) {
   })
 }
 //
-// Draws the title (see TITLE_FONT_SIZE) on its place, at its soft flicker.
+// Draws the title (see TITLE_FONT_SIZE) on its place, at its soft flicker:
+// its sprigs first, swaying, then its letters over their feet.
 //
 function onDrawTitle(k, spiderState, title) {
   const op = (spiderState.titleFlicker ?? 1) * readyTitleOpacity()
   if (op <= 0.001) return
+  const t = spiderState.timer
+  const gust = GUST_LEAST + (1 - GUST_LEAST) * (HALF_SHARE + HALF_SHARE * Math.sin(t * GUST_HZ))
+  for (let i = 0; i < title.sprigs.length; i++) {
+    const sprig = title.sprigs[i]
+    const sway = Math.sin(t * SPRIG_HZ + i * SPRIG_PHASE) * SPRIG_SWAY * gust
+    k.drawSprite({ sprite: SPRIG_SPRITE, frame: sprig.kind, pos: k.vec2(TITLE_TEXT_X + sprig.x, TITLE_TEXT_Y + sprig.y), anchor: 'bot', angle: (sprig.lean + sway) * DEG, width: SPRIG_CELL, height: SPRIG_CELL, opacity: op, fixed: true })
+  }
   k.drawSprite({ sprite: TITLE_SPRITE, pos: k.vec2(TITLE_TEXT_X - title.ox, TITLE_TEXT_Y - title.oy), width: title.w, height: title.h, opacity: op, fixed: true })
 }
 //
-// Bakes the title with its sprout and roots into TITLE_SPRITE (once per
-// live k): its size and where the middle of its letters lies in it (ox,
-// oy) come back for drawing it.
+// The title for a live k (baked once): its letters' sprite — its size and
+// where the middle of its letters lies in it (ox, oy), the sprouted
+// letters' rootlets under them — and its sprigs, each where its foot
+// stands off that middle (x, y), its lean and its picture's kind.
 //
-function bakeReadyTitleSprite(k) {
+function bakeReadyTitle(k) {
+  if (titleFor.has(k)) return titleFor.get(k)
   const probe = document.createElement('canvas').getContext('2d')
   probe.font = TITLE_FONT
   probe.letterSpacing = `${TITLE_SPACING}px`
-  const textW = Math.ceil(probe.measureText(INSTRUCTIONS_TITLE).width)
-  const w = Math.ceil(textW * (1 + TITLE_PAD_X * 2))
-  const h = TITLE_ABOVE + TITLE_FONT_SIZE + TITLE_BELOW
-  const title = { w, h, ox: w / 2, oy: TITLE_ABOVE + TITLE_FONT_SIZE / 2, textW }
-  if (k.getSprite(TITLE_SPRITE)) return title
+  const w = Math.ceil(probe.measureText(INSTRUCTIONS_TITLE).width) + TITLE_PAD * 2
+  const h = TITLE_FONT_SIZE + TITLE_PAD * 2
+  const spots = sprigSpots(readTitleInk(w, h))
+  const title = { w, h, ox: w / 2, oy: h / 2, sprigs: spots.map(spot => ({ x: spot.x - w / 2, y: spot.y - h / 2, lean: spot.lean, kind: spot.kind })) }
   const { canvas, ctx } = newBakeCanvas(w, h)
-  drawTitleRoots(ctx, createSeededRandom(ORNAMENT_SEED), title)
-  drawTitleSprout(ctx, title)
+  spots.forEach(spot => ROOTLETS.forEach(root => drawRootlet(ctx, spot.footX + root.dx, spot.footY - ROOT_SINK, root, spot.side)))
   drawTitleText(ctx, title)
   k.loadSprite(TITLE_SPRITE, canvas, bakeSpriteOpts())
   canvas.width = 0
   canvas.height = 0
+  bakeSprigSheet(k)
+  titleFor.set(k, title)
   return title
 }
 //
 // The title's letters: their glow first (TITLE_GLOW_PASSES blurred golden
-// copies), then the letters lit cream at the top, golden at the foot.
+// copies; none: the bare letters), then the letters lit cream at the top,
+// golden at the foot.
 //
-function drawTitleText(ctx, title) {
+function drawTitleText(ctx, title, glow = true) {
   const colors = CFG.visual.colors.ready
   const x = title.ox + TITLE_SPACING / 2
   const y = title.oy
@@ -1042,7 +1034,7 @@ function drawTitleText(ctx, title) {
   ctx.shadowColor = colors.titleDeep
   ctx.shadowBlur = TITLE_GLOW
   ctx.fillStyle = colors.titleDeep
-  for (let i = 0; i < TITLE_GLOW_PASSES; i++) ctx.fillText(INSTRUCTIONS_TITLE, x, y)
+  for (let i = 0; i < TITLE_GLOW_PASSES && glow; i++) ctx.fillText(INSTRUCTIONS_TITLE, x, y)
   ctx.restore()
   const lit = ctx.createLinearGradient(0, y - TITLE_FONT_SIZE / 2, 0, y + TITLE_FONT_SIZE / 2)
   lit.addColorStop(0, colors.title)
@@ -1051,35 +1043,130 @@ function drawTitleText(ctx, title) {
   ctx.fillText(INSTRUCTIONS_TITLE, x, y)
 }
 //
-// The sprout over the title's middle — a bowed stem, two leaves with a
-// lit vein — and the golden tendrils curling out from its foot either way.
+// The title's bare letters on a picture w × h px, read once (never off a
+// canvas the GPU has drawn): their ink (`px`) and where each letter's
+// cell begins (`cells`: the x of its left edge; one more, the last
+// letter's right edge).
 //
-function drawTitleSprout(ctx, title) {
-  const colors = CFG.visual.colors.ready
-  const x = title.ox
-  const foot = title.oy - TITLE_FONT_SIZE * HALF_SHARE
-  const top = foot - SPROUT_STEM
-  ctx.lineCap = 'round'
-  ctx.strokeStyle = colors.ornament
-  ctx.lineWidth = ROOT_W
-  for (const side of [-1, 1]) {
-    const out = title.textW * HALF_SHARE * TENDRIL.out * side
-    ctx.beginPath()
-    ctx.moveTo(x, foot)
-    ctx.bezierCurveTo(x + out * 0.3, foot - TENDRIL.up, x + out * 0.7, foot - TENDRIL.up, x + out, foot - TENDRIL.up * HALF_SHARE)
-    ctx.arc(x + out - side * TENDRIL.curl, foot - TENDRIL.up * HALF_SHARE, TENDRIL.curl, side > 0 ? 0 : Math.PI, side > 0 ? Math.PI * 0.9 : Math.PI * 0.1, side < 0)
-    ctx.stroke()
-  }
-  ctx.strokeStyle = colors.sprout
-  ctx.lineWidth = ROOT_W * 1.4
-  ctx.beginPath()
-  ctx.moveTo(x, foot)
-  ctx.quadraticCurveTo(x - 3, foot - SPROUT_STEM * HALF_SHARE, x, top)
-  ctx.stroke()
-  for (const side of [-1, 1]) drawLeaf(ctx, x, top, side, SPROUT_LEAF, colors)
+function readTitleInk(w, h) {
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  drawTitleText(ctx, { ox: w / 2, oy: h / 2 }, false)
+  const left = w / 2 + TITLE_SPACING / 2 - ctx.measureText(INSTRUCTIONS_TITLE).width / 2
+  const cells = Array.from({ length: INSTRUCTIONS_TITLE.length + 1 }, (_, i) => Math.round(left + ctx.measureText(INSTRUCTIONS_TITLE.slice(0, i)).width))
+  return { px: ctx.getImageData(0, 0, w, h).data, w, h, cells }
 }
 //
-// One leaf of a sprout: a lens `len` px long tipped up and out to `side`
+// Where the title's sprigs stand (see SPRIGS), in the ink's picture: each
+// just inside its letter's edge on its side, on the top of the ink there
+// (x, y: sunk SPRIG_SINK px into it) — with its lean, kind and side, and
+// the letter's foot nearest it (footX, footY), where its rootlets hang. A
+// letter with no ink is left out.
+//
+function sprigSpots(ink) {
+  const spots = []
+  for (const sprig of SPRIGS) {
+    const x1 = ink.cells[sprig.letter]
+    const x2 = ink.cells[sprig.letter + 1] - 1
+    const edge = edgeColumn(ink, x1, x2, sprig.side)
+    if (edge < 0) continue
+    const x = inkTop(ink, edge - sprig.side * SPRIG_IN) < 0 ? edge : edge - sprig.side * SPRIG_IN
+    const foot = footOf(ink, x1, x2, x)
+    spots.push({ x, y: inkTop(ink, x) + SPRIG_SINK, lean: sprig.lean, kind: sprig.kind, side: sprig.side, footX: foot.x, footY: foot.y })
+  }
+  return spots
+}
+//
+// The first inked column of a letter's cell (x1 … x2) from its left
+// (side -1) or its right (1); -1: none.
+//
+function edgeColumn(ink, x1, x2, side) {
+  for (let x = side < 0 ? x1 : x2; x >= x1 && x <= x2; x -= side) if (inkTop(ink, x) >= 0) return x
+  return -1
+}
+//
+// A letter's foot nearest column `near`: of the columns of its cell whose
+// ink reaches its lowest row (FOOT_SLACK px of leeway), the nearest one,
+// and that row.
+//
+function footOf(ink, x1, x2, near) {
+  let low = -1
+  for (let x = x1; x <= x2; x++) low = Math.max(low, inkBottom(ink, x))
+  let best = -1
+  for (let x = x1; x <= x2; x++) {
+    if (inkBottom(ink, x) < low - FOOT_SLACK) continue
+    best = best < 0 || Math.abs(x - near) < Math.abs(best - near) ? x : best
+  }
+  return { x: best, y: low }
+}
+function inkTop(ink, x) {
+  if (x < 0 || x >= ink.w) return -1
+  for (let y = 0; y < ink.h; y++) if (isInked(ink, x, y)) return y
+  return -1
+}
+function inkBottom(ink, x) {
+  for (let y = ink.h - 1; y >= 0; y--) if (isInked(ink, x, y)) return y
+  return -1
+}
+function isInked(ink, x, y) {
+  return ink.px[(y * ink.w + x) * RGBA + RGBA - 1] >= BYTE_MAX * SPRIG_INK
+}
+//
+// One rootlet down from (x, y) (see ROOTLETS; `side` mirrors its drift):
+// thinning strokes, a hair off its middle.
+//
+function drawRootlet(ctx, x, y, root, side) {
+  const lean = root.lean * -side
+  ctx.strokeStyle = CFG.visual.colors.ready.twig
+  ctx.lineCap = 'round'
+  let px = x
+  let py = y
+  for (let i = 1; i <= ROOT_STEPS; i++) {
+    const u = i / ROOT_STEPS
+    const nx = x + lean * u + Math.sin(u * Math.PI * 2) * ROOT_WAVE
+    const ny = y + root.long * u
+    ctx.lineWidth = ROOT_W + (ROOT_TIP - ROOT_W) * u
+    ctx.beginPath()
+    ctx.moveTo(px, py)
+    ctx.lineTo(nx, ny)
+    ctx.stroke()
+    px = nx
+    py = ny
+  }
+  ctx.lineWidth = ROOT_TIP
+  ctx.beginPath()
+  ctx.moveTo(x + lean * HALF_SHARE, y + root.long * HALF_SHARE)
+  ctx.lineTo(x + lean * HALF_SHARE + Math.sign(lean) * ROOT_HAIR, y + root.long * HALF_SHARE + ROOT_HAIR * HALF_SHARE)
+  ctx.stroke()
+}
+//
+// The sprigs' pictures side by side on one sheet (see SPRIG_KINDS).
+//
+function bakeSprigSheet(k) {
+  const { canvas, ctx } = newBakeCanvas(SPRIG_CELL * SPRIG_KINDS.length, SPRIG_CELL)
+  SPRIG_KINDS.forEach((kind, i) => drawSprig(ctx, kind, (i + HALF_SHARE) * SPRIG_CELL, SPRIG_CELL))
+  k.loadSprite(SPRIG_SPRITE, canvas, { sliceX: SPRIG_KINDS.length, sliceY: 1, anims: {}, singular: true, filter: 'linear' })
+  canvas.width = 0
+  canvas.height = 0
+}
+//
+// One sprig up from its foot at (x, y): its twig, then its leaves on it.
+//
+function drawSprig(ctx, kind, x, y) {
+  const colors = CFG.visual.colors.ready
+  ctx.strokeStyle = colors.twig
+  ctx.lineWidth = SPRIG_W
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  ctx.beginPath()
+  kind.twig.forEach(([dx, dy], i) => (i ? ctx.lineTo(x + dx, y + dy) : ctx.moveTo(x + dx, y + dy)))
+  ctx.stroke()
+  kind.leaves.forEach(leaf => drawLeaf(ctx, x + kind.twig[leaf.at][0], y + kind.twig[leaf.at][1], leaf.side, leaf.len, colors))
+}
+//
+// One leaf of a sprig: a lens `len` px long tipped up and out to `side`
 // (LEAF_TILT rad), as wide as LEAF_WIDE of it, its vein lit.
 //
 function drawLeaf(ctx, x, y, side, len, colors) {
@@ -1102,106 +1189,21 @@ function drawLeaf(ctx, x, y, side, len, colors) {
   ctx.restore()
 }
 //
-// The roots under the title: from its middle out either way, thinning,
-// twigs off them, some hanging down in the middle; golden specks of light
-// on them, each with a soft glow.
-//
-function drawTitleRoots(ctx, rng, title) {
-  const colors = CFG.visual.colors.ready
-  const x = title.ox
-  const y = title.oy + TITLE_FONT_SIZE * HALF_SHARE + ROOTS_GAP
-  const span = title.w * ROOTS_SPAN * HALF_SHARE
-  const specks = []
-  ctx.lineCap = 'round'
-  ctx.strokeStyle = colors.ornament
-  for (const side of [-1, 1]) {
-    const pts = rootLine(rng, x, y, side * span, ROOT_SAG)
-    strokeTapered(ctx, pts, ROOT_W * 1.8, ROOT_W * 0.3)
-    for (let i = 1; i <= ROOT_LIMBS; i++) {
-      const at = pts[Math.floor(pts.length * i / (ROOT_LIMBS + 1))]
-      const twig = rootLine(rng, at.x, at.y, side * span * TWIG_SHARE * (0.5 + rng()), TWIG_SAG * (rng() < HALF_SHARE ? -1 : 1))
-      strokeTapered(ctx, twig, ROOT_W * 0.9, ROOT_W * 0.2)
-      specks.push(twig[twig.length - 1])
-    }
-    specks.push(pts[pts.length - 1])
-  }
-  for (let i = 0; i < ROOT_HANG.count; i++) {
-    const from = x + (i - (ROOT_HANG.count - 1) * HALF_SHARE) * HANG_GAP
-    const long = ROOT_HANG.long[0] + rng() * (ROOT_HANG.long[1] - ROOT_HANG.long[0])
-    const pts = hangLine(rng, from, y, long)
-    strokeTapered(ctx, pts, ROOT_W * 1.5, ROOT_W * 0.2)
-    specks.push(pts[pts.length - 1])
-  }
-  for (let i = specks.length; i < ROOT_SPECKS; i++) specks.push({ x: x + (rng() * 2 - 1) * span, y: y + (rng() - HALF_SHARE) * ROOTS_GAP * 2 })
-  specks.forEach(p => drawSpeck(ctx, p, colors))
-}
-//
-// A root's line of points from (x, y) out by `dx`, sagging `sag` px at its
-// middle, a little uneven.
-//
-function rootLine(rng, x, y, dx, sag) {
-  const pts = []
-  for (let i = 0; i <= ROOT_STEPS; i++) {
-    const u = i / ROOT_STEPS
-    pts.push({ x: x + dx * u, y: y + Math.sin(Math.PI * u) * sag + (rng() - HALF_SHARE) * ROOT_JITTER })
-  }
-  return pts
-}
-//
-// A root hanging from (x, y) `long` px down, swaying a little either way.
-//
-function hangLine(rng, x, y, long) {
-  const pts = []
-  const lean = (rng() * 2 - 1) * HANG_LEAN
-  for (let i = 0; i <= ROOT_STEPS; i++) {
-    const u = i / ROOT_STEPS
-    pts.push({ x: x + lean * u + Math.sin(u * Math.PI * 2 + rng()) * HANG_WAVE, y: y + long * u })
-  }
-  return pts
-}
-//
-// A line through `pts` thinning from `from` px wide to `to`.
-//
-function strokeTapered(ctx, pts, from, to) {
-  for (let i = 1; i < pts.length; i++) {
-    ctx.lineWidth = from + (to - from) * i / (pts.length - 1)
-    ctx.beginPath()
-    ctx.moveTo(pts[i - 1].x, pts[i - 1].y)
-    ctx.lineTo(pts[i].x, pts[i].y)
-    ctx.stroke()
-  }
-}
-//
-// A golden speck of light with its glow.
-//
-function drawSpeck(ctx, p, colors) {
-  const glow = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, SPECK_GLOW)
-  glow.addColorStop(0, colors.title)
-  glow.addColorStop(SPECK_CORE, colors.titleDeep)
-  glow.addColorStop(1, 'rgba(0, 0, 0, 0)')
-  ctx.fillStyle = glow
-  ctx.globalAlpha = SPECK_ALPHA
-  ctx.fillRect(p.x - SPECK_GLOW, p.y - SPECK_GLOW, SPECK_GLOW * 2, SPECK_GLOW * 2)
-  ctx.globalAlpha = 1
-}
-//
-// Draws the center illustration: eye_big.png centred on the horizon.
+// Draws the center illustration: the watching eye centred on the horizon,
+// its pupil on the hero.
 //
 function onDrawIllustration(k, readyEyeState, spiderState) {
   const eyeOp = LIFE_OPACITY * readyEyeOpacity(spiderState)
   if (eyeOp <= 0.001) return
   const target = resolveReadyEyeLookTarget(readyEyeState?.hero)
-  const frameIndex = readyEyeState?.blink?.frameIndex ?? 0
-  const tx = target?.x ?? (LIFE_X + LIFE_WIDTH / 2)
-  const ty = target?.y ?? (LIFE_Y + LIFE_HEIGHT / 2)
-  drawReadySceneEye(k, {
-    left: LIFE_X,
-    top: LIFE_Y,
-    width: LIFE_WIDTH,
+  EyeHud.onDraw(k, {
+    art: EyeHud.EYE_ART.FOREST,
+    x: LIFE_X,
+    y: LIFE_Y,
     height: LIFE_HEIGHT,
-    frameIndex,
-    targetX: tx,
-    targetY: ty,
+    frame: readyEyeState.blink.frame,
+    targetX: target?.x ?? (LIFE_X + LIFE_WIDTH / 2),
+    targetY: target?.y ?? (LIFE_Y + LIFE_HEIGHT / 2),
     opacity: eyeOp
   })
 }

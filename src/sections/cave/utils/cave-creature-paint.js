@@ -47,13 +47,6 @@ const THORN_CONTOUR = 1.2
 //
 const BUD_LEAN = 0.5
 //
-// Leaf blades: a leaf-shaped width (narrow at the root, widest at
-// BLADE_WIDEST, pointed tip), contour, body, then a lit midrib.
-//
-const BLADE_WIDEST = 0.4
-const BLADE_CONTOUR = 2
-const BLADE_MIDRIB = 0.35
-//
 // Leaflets on a stalk are round little leaves: as wide along them as the
 // LEAF_ROUND power of the sine of how far along (round-bellied, round at
 // both ends; LEAF_SIDE_PTS points a side), contoured LEAF_CONTOUR px
@@ -324,19 +317,6 @@ export function addBuds(batch, line, wBase, wTip, buds, bud, colors, contourPad)
 }
 
 /**
- * Queues one leaf blade along a spine.
- * @param {Object} batch - PolyBatch inst
- * @param {Array<{x: number, y: number}>} pts - Blade spine, root first
- * @param {number} w - Widest width
- * @param {Object} colors - From creatureColors()
- */
-export function addBlade(batch, pts, w, colors) {
-  addLeafShape(batch, pts, w + BLADE_CONTOUR, colors.contour)
-  addLeafShape(batch, pts, w, colors.leaf)
-  addLeafShape(batch, pts, w * BLADE_MIDRIB, colors.leafLight)
-}
-
-/**
  * Fills pts with an arc: from (x, y) heading `angle`, bending by `bend`
  * rad over its length (shaped by pow), segments of segLen px.
  * @param {Array<{x: number, y: number}>} pts - Points to fill (length = segments + 1)
@@ -548,42 +528,6 @@ function fanIndices(count) {
   const out = []
   for (let i = 1; i < count; i++) out.push(0, i, i + 1 < count ? i + 1 : 1)
   return out
-}
-//
-// A leaf-shaped ribbon along the spine (narrow root, wide at BLADE_WIDEST,
-// pointed tip) as one polygon strip.
-//
-function addLeafShape(batch, pts, w, color) {
-  const n = pts.length
-  const left = []
-  const right = []
-  for (let i = 0; i < n; i++) {
-    const a = pts[Math.min(i + 1, n - 1)]
-    const b = pts[Math.max(i - 1, 0)]
-    const d = Math.hypot(a.x - b.x, a.y - b.y) || 1
-    const nx = -(a.y - b.y) / d
-    const ny = (a.x - b.x) / d
-    const u = i / (n - 1)
-    const half = w / 2 * leafProfile(u)
-    left.push({ x: pts[i].x + nx * half, y: pts[i].y + ny * half })
-    right.push({ x: pts[i].x - nx * half, y: pts[i].y - ny * half })
-  }
-  const poly = [...left, ...right.reverse()]
-  const indices = []
-  for (let i = 0; i < n - 1; i++) {
-    const a = i
-    const b = i + 1
-    const c = 2 * n - 1 - i
-    const d = 2 * n - 2 - i
-    indices.push(a, b, c, b, d, c)
-  }
-  PolyBatch.addPolygon(batch, poly, indices, color)
-}
-//
-// Leaf width share along it: rising to 1 at BLADE_WIDEST, then easing to a point.
-//
-function leafProfile(u) {
-  return u < BLADE_WIDEST ? Math.sin(u / BLADE_WIDEST * Math.PI / 2) : Math.cos((u - BLADE_WIDEST) / (1 - BLADE_WIDEST) * Math.PI / 2)
 }
 function pathLength(pts) {
   let total = 0

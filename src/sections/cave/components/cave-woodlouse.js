@@ -22,7 +22,10 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // drawn height, 9 px, beyond that — less a pixel it sinks into the
 // ground; as big as the woodlouse is) is a body of its own — on a floor
 // it lies on the soil itself, not on the floor's walking line (rays
-// straight down at BALL_FEEL points across it: restY): on a floor it rolls
+// straight down at BALL_FEEL points across it: restY) — its rays, as it
+// rolls and falls, pass by the tops of balls (its own and its
+// neighbours': resting on one beside it, it bobbed up and down each
+// frame): on a floor it rolls
 // down the slope (ROLL_G), slowed by ROLL_DRAG, at rest once slower than
 // REST_SPEED on a slope under REST_SLOPE; past a floor's end, or pushed
 // off, it falls (FALL_G) and lands on whatever is under it — a floor, or
@@ -44,7 +47,8 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // one curl up.
 // It opens after OPEN..+RANGE s without a threat (drawn anew each time it
 // curls up), at rest, and walks off. A stalk-eye may coil round it as it
-// goes by (coil): it curls up at once, a hard ball the coil cannot crush,
+// goes by, or as its ball rolls by (coil): it curls up at once (a rolling
+// ball stops), a hard ball the coil cannot crush,
 // and held in it it is flung off (fling) FLING_X px/s aside and FLING_UP
 // px/s up — falling and landing as any ball.
 // Not hungry nor tired it crawls about its floor: on to a spot ROAM_MIN..
@@ -106,14 +110,44 @@ const SHUN = 25
 const IN_LINE = 50
 const DEN_FIT = 26
 //
-// Eaten on its back by a newt, a piece at a bite (PIECE of it each,
-// PIECES in all):
-// what is left of it drawn that much shorter, its legs fainter, kept on
-// its back BITTEN_HOLD s more after each bite — and, bitten once, it
-// never rights itself again.
+// Eaten by a newt — on its back out in the cave, or lying in a newt's
+// burrow — a piece at a bite (PIECE of it each, PIECES in all), torn off
+// its front end: its head end first.
+// - The newt's jaws close on that end (seize). Out on a floor it is laid
+//   with that end toward the newt, the rest of it ahead of the newt's
+//   snout, and dragged along the floor till the end lies in the jaws
+//   (DRAG_MOST px at the most; its slip eased out) — the newt going for
+//   that end from then on (biteSpot); in a burrow its ring is
+//   held before the newt's snout (inst.grip: its middle RING px ahead of
+//   the mouth), turned — at GRIP_TURN per s — till the end it is being
+//   eaten from lies in the jaws.
+// - The newt pulls (tug, 0 … 1): it is drawn up to TUG px toward the newt
+//   and shakes (SHAKE rad at SHAKE_HZ) — then the piece tears off (bitten):
+//   it springs back (its slip) and shakes on for SHAKE_TIME s; all the
+//   while it is being eaten it trembles (TREMBLE rad).
+// - What is left of it lies where it lay (its tail where it was), its
+//   picture cut where the piece came off (the strip's picture from its
+//   tail as far as it is left) and ragged there (EcoAtlas.drawTorn across
+//   the cut, TORN_HALF px either way), its head gone with the first piece
+//   and each leg with the piece it was on; kept on its back BITTEN_HOLD s
+//   more after each bite — and, bitten once, it never rights itself
+//   again, nor gets up out of a burrow.
+// - The piece (bitten) is drawn in the newt's jaws as a short straight
+//   strip of the shell's picture where it was torn from, at its own size,
+//   sticking out of them (its middle PIECE_OUT of its length out:
+//   drawPiece), ragged at its torn ends.
 //
 const PIECES = Math.round(1 / PIECE)
 const BITTEN_HOLD = 4
+const TUG = 7
+const PIECE_OUT = 0.3
+const DRAG_MOST = 30
+const GRIP_TURN = 7
+const SHAKE = 0.22
+const SHAKE_HZ = 11
+const SHAKE_TIME = 0.5
+const TREMBLE = 0.06
+const TORN_HALF = 6.5
 const MOUTH = { CLEAR: 0, BUSY: 1, FULL: 2 }
 const BALL_FEEL = [-0.7, -0.35, 0, 0.35, 0.7]
 //
@@ -130,6 +164,16 @@ const OUT_HEAD = 0.8
 const LIE_SAMPLES = 24
 const SHELL_SINK = 1
 const LIE_RATE = 18
+//
+// The line the hero stands on is the top of that picture, not of a wheel
+// round it (on a wheel he stood up to a thorax's height over a ball lying
+// with its thin ends up): how high its ring's outer edge stands at each px
+// across it (inst.top: TOP_HALF px either side of its middle, each of the
+// LIE_SAMPLES points kept for the columns TOP_STAMP px either side of it),
+// read as it lies turned now.
+//
+const TOP_HALF = 16
+const TOP_STAMP = 2
 const CLIMB_CHANCE = 0.3
 const NEWT_DEN_CHANCE = 0.2
 const CLIMB_NEAR = 260
@@ -231,6 +275,7 @@ const NUDGE = 70
 const SHELL = 12
 const LEN = 44
 const CURL_ARC = Math.PI * 1.9
+const RING = LEN / CURL_ARC
 const ARC_MIN = 0.02
 const PIVOT = 6.7
 const SPINE_UP = 12.7
@@ -328,6 +373,11 @@ export function create(cfg) {
     queued: false,
     pen: null,
     lie: 0,
+    top: new Float32Array(TOP_HALF * 2 + 1).fill(Infinity),
+    grip: null,
+    toNewt: { x: 0, y: 0 },
+    pull: 0,
+    shake: 0,
     left: 1,
     goal: cfg.x,
     wait: Math.random() * PAUSE_RANGE,
@@ -377,11 +427,12 @@ export function create(cfg) {
  * @param {Object} inst - Woodlouse
  * @param {number} dt - Seconds since it last thought
  * @param {Object} told - What its senses give it: `threat` (true: something that eats it or tramples it is near), threatX (where), threatD (how far, px), foodX (the nearest food it knows on its floor, NaN: none)
- * @param {Object} eco - The burrows' world: its floors, its woodlice (eco.lice: who lies in which burrow)
+ * @param {Object} eco - The burrows' world: its floors, its woodlice (eco.lice: who lies in which burrow), the hero (eco.hero.ride: whose back he stands on)
  */
 export function think(inst, dt, told, eco) {
   inst.energy = Math.max(0, inst.energy - BURN * dt)
-  inst.calm = told.threat ? 0 : inst.calm + dt
+  inst.stood = eco.hero.ride === inst.id
+  inst.calm = told.threat || inst.stood ? 0 : inst.calm + dt
   inst.shunFor = Math.max(0, inst.shunFor - dt)
   if (inst.coiled || inst.den >= 0) return
   if (inst.state === STATE.UPSIDE || inst.state === STATE.RECOVER || inst.state === STATE.ROLLING) return
@@ -478,24 +529,26 @@ export function startle(inst) {
 }
 
 /**
- * Whether a stalk-eye may coil round it now: alive, out on a floor, on its
- * feet and going (walking or running) — not climbing, not held already.
+ * Whether a stalk-eye may coil round it now: alive, out on a floor, going
+ * by — on its feet (walking or running) or a ball rolling along the
+ * ground — not climbing, not in the air, not held already.
  * @param {Object} inst - Woodlouse
  * @returns {boolean}
  */
 export function isCoilable(inst) {
-  const going = inst.state === STATE.WALK || inst.state === STATE.ESCAPE
+  const going = inst.state === STATE.WALK || inst.state === STATE.ESCAPE || inst.state === STATE.ROLLING
   return inst.live && going && inst.den < 0 && inst.climb < 0 && inst.grounded && !inst.coiled && !inst.plug
 }
 
 /**
- * A stalk-eye has coiled round it: it curls up where it is, a ball held
- * fast (its middle now the ball's).
+ * A stalk-eye has coiled round it: it curls up where it is — a ball
+ * rolling by stops where it is — a ball held fast (its middle now the
+ * ball's).
  * @param {Object} inst - Woodlouse
  */
 export function coil(inst) {
   inst.calm = 0
-  curlUp(inst)
+  inst.state === STATE.ROLLING ? stopBall(inst) : curlUp(inst)
   inst.coiled = true
 }
 
@@ -540,16 +593,64 @@ export function keepWithin(inst, x1, x2) {
 }
 
 /**
- * A newt has bitten a piece off it (see PIECES): true once nothing is
- * left of it.
+ * A newt's jaws have closed on its front end to tear a piece off it (see
+ * PIECES): out on a floor it is turned and dragged till that end lies in
+ * the jaws, in a burrow its ring is held before the snout from now on.
  * @param {Object} inst - Woodlouse
- * @returns {boolean}
+ * @param {number} x - World X of the newt's mouth
+ * @param {number} y - World Y of it
+ * @param {number} ax - The way the newt's head points (a unit way), X
+ * @param {number} ay - Y of it
  */
-export function bitten(inst) {
-  inst.left = Math.max(0, inst.left - 1 / PIECES)
+export function seize(inst, x, y, ax, ay) {
+  inst.toNewt.x = -ax
+  inst.toNewt.y = -ay
   inst.state === STATE.RECOVER && setState(inst, STATE.UPSIDE)
   inst.flipFor = Math.max(inst.flipFor, inst.t + BITTEN_HOLD)
-  return inst.left <= 0
+  inst.den >= 0 ? gripInDen(inst, x, y, ax, ay) : dragTo(inst, x, ax)
+}
+
+/**
+ * Where a newt's jaws go for it out on a floor (written to `out`): its
+ * middle while it is whole; once a piece is torn off it, the end it is
+ * being eaten from, as it was last drawn.
+ * @param {Object} inst - Woodlouse
+ * @param {{x: number, y: number}} out - Written
+ * @returns {{x: number, y: number}} out
+ */
+export function biteSpot(inst, out) {
+  const torn = inst.left < 1
+  out.x = torn ? inst.sx[SHELL - 1] : inst.x
+  out.y = torn ? inst.sy[SHELL - 1] : inst.y
+  return out
+}
+
+/**
+ * The newt pulls at the piece in its jaws: it is drawn toward the newt
+ * and shakes the harder the harder it pulls.
+ * @param {Object} inst - Woodlouse
+ * @param {number} share - How hard, 0 … 1
+ */
+export function tug(inst, share) {
+  inst.pull = share
+}
+
+/**
+ * The piece in the newt's jaws has torn off it (see PIECES): it springs
+ * back and shakes; the piece comes back, to be drawn in the jaws
+ * (drawPiece); once nothing is left of it (`left` 0) it is gone.
+ * @param {Object} inst - Woodlouse
+ * @returns {{from: number, to: number, xs: Float32Array, ys: Float32Array, girth: Float32Array}} The piece: what share of its length (from its tail) it was
+ */
+export function bitten(inst) {
+  const to = inst.left
+  inst.left = Math.max(0, Math.round((inst.left - PIECE) * PIECES) / PIECES)
+  inst.flipFor = Math.max(inst.flipFor, inst.t + BITTEN_HOLD)
+  inst.slip.x += inst.toNewt.x * TUG * inst.pull
+  inst.slip.y += inst.toNewt.y * TUG * inst.pull
+  inst.pull = 0
+  inst.shake = SHAKE_TIME
+  return { from: inst.left, to, xs: new Float32Array(SHELL), ys: new Float32Array(SHELL), girth: new Float32Array(SHELL) }
 }
 
 /**
@@ -568,6 +669,16 @@ export function nudge(inst, fromX, way, speed) {
   inst.vx = way * Math.max(Math.abs(inst.vx), speed * PUSH)
   inst.x = fromX + way * BALL_R
   setState(inst, STATE.ROLLING)
+}
+
+/**
+ * Whether its ball does not give way to another rolling into it: plugging
+ * a hole, or stood on by the hero.
+ * @param {Object} inst - Woodlouse
+ * @returns {boolean}
+ */
+export function isFast(inst) {
+  return Boolean(inst.plug) || inst.stood
 }
 
 /**
@@ -689,12 +800,46 @@ export function drawHeld(k, parts, spine, x, y, turn, struggle, share, time) {
   drawLooseLegs(k, parts, spine.xs, spine.ys, 1, curl, struggle, time * WAVE_HZ * TAU, share)
   drawShell(k, parts, spine.xs, spine.ys, 1, curl, 1)
 }
+
+/**
+ * Draws a piece torn off a woodlouse (bitten) held in a newt's jaws: a
+ * short straight strip of its shell's picture where it was torn from
+ * (its head on the front piece), held at (x, y) by its torn tail end and
+ * sticking out from there along `turn` (its middle PIECE_OUT of its
+ * length out), its back up, at `size` of its own size (less as it is
+ * chewed), ragged where it was torn (its tail end, and its front end too
+ * unless it is the head's piece).
+ * @param {Object} k - Kaplay instance
+ * @param {Object} parts - The animals' parts
+ * @param {Object} piece - The piece (bitten)
+ * @param {number} x - World X of the jaws
+ * @param {number} y - World Y of the jaws
+ * @param {number} turn - The way it sticks out (rad)
+ * @param {number} size - Share of its size, 0 … 1
+ */
+export function drawPiece(k, parts, piece, x, y, turn, size) {
+  const len = LEN * (piece.to - piece.from) * size
+  const c = Math.cos(turn)
+  const s = Math.sin(turn)
+  const mx = x + c * len * PIECE_OUT
+  const my = y + s * len * PIECE_OUT
+  for (let i = 0; i < SHELL; i++) {
+    const at = (i / (SHELL - 1) - HALF) * len
+    piece.xs[i] = mx + c * at
+    piece.ys[i] = my + s * at
+    piece.girth[i] = size
+  }
+  drawShell(k, parts, piece.xs, piece.ys, c >= 0 ? 1 : -1, 0, 1, piece.from, piece.to, piece.girth)
+  EcoAtlas.drawTorn(k, piece.xs[0], piece.ys[0], -c, -s, TORN_HALF * size, size)
+  piece.to < 1 && EcoAtlas.drawTorn(k, piece.xs[SHELL - 1], piece.ys[SHELL - 1], c, s, TORN_HALF * size, size)
+}
 //
 // The line along the ball's top the hero may stand on: while it is a ball
-// lying still or rolling slowly, out in the cave.
+// lying still or rolling slowly, out in the cave — the top of its picture
+// as it lies (see TOP_HALF).
 //
 function lineSpan(inst) {
-  const ball = inst.live && !inst.coiled && (inst.state === STATE.CURLED || inst.state === STATE.ROLLING) && inst.curl >= 1 && Math.abs(inst.vx) <= LINE_SPEED
+  const ball = inst.live && !inst.coiled && inst.den < 0 && (inst.state === STATE.CURLED || inst.state === STATE.ROLLING) && inst.curl >= 1 && Math.abs(inst.vx) <= LINE_SPEED
   if (!ball) return null
   inst.span.x1 = inst.x - BALL_R * LINE_HALF
   inst.span.x2 = inst.x + BALL_R * LINE_HALF
@@ -702,7 +847,9 @@ function lineSpan(inst) {
 }
 function lineAt(inst, x) {
   const dx = x - inst.x
-  return lineSpan(inst) && Math.abs(dx) <= BALL_R * LINE_HALF ? inst.y + inst.lie - Math.sqrt(BALL_R * BALL_R - dx * dx) : null
+  if (!lineSpan(inst) || Math.abs(dx) > BALL_R * LINE_HALF) return null
+  const top = inst.top[Math.round(dx) + TOP_HALF]
+  return Number.isFinite(top) ? inst.y + inst.lie + top : null
 }
 function setState(inst, state) {
   inst.state = state
@@ -740,6 +887,15 @@ function offWall(inst) {
   inst.y += inst.q.ny * (BALL_R - BODY_UP)
   inst.climb = -1
   inst.atTop = false
+}
+//
+// A ball stopped where it is: at rest, its time to open drawn anew.
+//
+function stopBall(inst) {
+  inst.vx = 0
+  inst.vy = 0
+  inst.openAfter = OPEN + Math.random() * OPEN_RANGE
+  setState(inst, STATE.CURLED)
 }
 //
 // Out of the ball: it stands up where it lies and leaves the hole it
@@ -950,7 +1106,7 @@ function burrow(inst, dt, eco) {
     inst.denS = Math.max(inst.denS, Math.min(end, inst.denS + WALK * dt))
     inst.stage = inst.denS >= end && there ? DEN.REST : DEN.IN
   } else if (inst.stage === DEN.REST) {
-    rested(inst, eco) && inst.curl >= 1 && wayOut(inst, eco) && wakeUp(inst)
+    rested(inst, eco) && inst.curl >= 1 && inst.left >= 1 && wayOut(inst, eco) && wakeUp(inst)
   } else if (inst.curl <= 0) {
     inst.denS -= WALK * dt
   }
@@ -1176,27 +1332,37 @@ function catchJump(inst, x, y, dt) {
 //
 // Its picture set down onto the ground (see SHELL_OUT): a ball lying or
 // rolling out on a floor by as much as its ring's lowest edge stands
-// short of BALL_R; else not at all.
+// short of BALL_R; else not at all. A ball out in the cave has its
+// picture's top read with it (see TOP_HALF).
 //
 function layLie(inst, dt) {
-  const ball = (inst.state === STATE.CURLED || inst.state === STATE.ROLLING) && inst.curl >= 1 && inst.grounded && inst.den < 0 && inst.climb < 0 && !inst.coiled && !inst.plug
-  const want = ball ? BALL_R + SHELL_SINK - lowestEdge(inst) : 0
+  const ball = (inst.state === STATE.CURLED || inst.state === STATE.ROLLING) && inst.curl >= 1 && inst.den < 0 && inst.climb < 0 && !inst.coiled
+  const low = ball ? ringEdges(inst) : 0
+  const want = ball && inst.grounded && !inst.plug ? BALL_R + SHELL_SINK - low : 0
   inst.lie += (want - inst.lie) * Math.min(1, LIE_RATE * dt)
 }
 //
-// How far under its middle the lowest edge of its ring lies now, curled
-// as layShell lays it, turned as far as it has rolled.
+// The edges of its ring as it lies now — curled as layShell lays it,
+// turned as far as it has rolled: how far under its middle its lowest
+// edge lies (returned), and how high over its middle its outer edge
+// stands at each px across it (inst.top: px down from its middle, under 0
+// over it; Infinity where it has none).
 //
-function lowestEdge(inst) {
-  const r = LEN / CURL_ARC
+function ringEdges(inst) {
+  const r = RING
   const c = Math.cos(inst.roll)
   const s = Math.sin(inst.roll)
   let low = -Infinity
+  inst.top.fill(Infinity)
   for (let i = 0; i <= LIE_SAMPLES; i++) {
     const u = i / LIE_SAMPLES
     const a = CURL_ARC * (u - HALF)
     const out = 1 + shellOut(u) / r
-    low = Math.max(low, (r * Math.sin(a) * inst.dir * s - r * Math.cos(a) * c) * out)
+    const x = (r * Math.sin(a) * inst.dir * c + r * Math.cos(a) * s) * out
+    const y = (r * Math.sin(a) * inst.dir * s - r * Math.cos(a) * c) * out
+    const at = Math.round(x) + TOP_HALF
+    low = Math.max(low, y)
+    for (let n = Math.max(0, at - TOP_STAMP); n <= Math.min(inst.top.length - 1, at + TOP_STAMP); n++) inst.top[n] = Math.min(inst.top[n], y)
   }
   return low
 }
@@ -1284,7 +1450,7 @@ function rollOn(inst, dt, eco) {
     inst.y = restY(inst, floor)
     return dropIn(inst, floor, eco)
   }
-  const under = Ground.raycast(inst.x, inst.y, BALL_R + GROUND_PROBE)
+  const under = Ground.raycast(inst.x, inst.y, BALL_R + GROUND_PROBE, true)
   inst.floor = -1
   inst.grounded = under !== null
   inst.y = under === null ? inst.y : under - BALL_R
@@ -1299,7 +1465,7 @@ function restY(inst, floor) {
   let y = Infinity
   for (let i = 0; i < BALL_FEEL.length; i++) {
     const dx = BALL_FEEL[i] * BALL_R
-    const ground = Rays.drop(inst.x + dx, line, BALL_R * 2)
+    const ground = Rays.drop(inst.x + dx, line, BALL_R * 2, true)
     ground !== null && (y = Math.min(y, ground - Math.sqrt(BALL_R * BALL_R - dx * dx)))
   }
   return Number.isFinite(y) ? y : line
@@ -1367,12 +1533,13 @@ function slipFrom(inst, x, y) {
 }
 //
 // Where its ball is drawn (its middle), written to `out`: out on a floor
-// its own middle; down a burrow off its place there, as drawInDen lays it.
+// its own middle; down a burrow off its place there, as drawInDen lays it
+// — or, held there by a newt eating it, where it is held (inst.grip).
 //
 function ballAt(inst, out) {
-  if (inst.den < 0) {
-    out.x = inst.x
-    out.y = inst.y
+  if (inst.den < 0 || inst.grip) {
+    out.x = inst.grip ? inst.grip.x : inst.x
+    out.y = inst.grip ? inst.grip.y : inst.y
     return out
   }
   const off = BODY_UP - DEN_LOW - ((SPINE_UP - PIVOT - DEN_LOW) * (1 - inst.curl) + BALL_R * inst.curl)
@@ -1390,7 +1557,7 @@ function fall(inst, dt, eco) {
   inst.x += inst.vx * dt
   hitWalls(inst)
   const drop = inst.vy * dt
-  const under = inst.vy > 0 ? Ground.raycast(inst.x, inst.y, BALL_R + drop + 1) : null
+  const under = inst.vy > 0 ? Ground.raycast(inst.x, inst.y, BALL_R + drop + 1, true) : null
   if (under === null) {
     inst.y += drop
     return
@@ -1461,10 +1628,11 @@ function drawOut(inst, k, parts) {
   const side = yaw ? yaw.side : inst.dir
   if (yaw) layYaw(inst, yaw)
   else if (inst.climb >= 0) layOnWall(inst)
-  else layShell(inst.sx, inst.sy, inst.x + inst.slip.x, ground - up - hopOf(inst) + inst.slip.y + inst.lie, inst.tilt * (1 - inst.curl) + inst.roll * inst.curl + spin * inst.dir, inst.curl, inst.dir, inst.left, upright ? inst.bend : 0)
+  else layShell(inst.sx, inst.sy, inst.x + inst.slip.x + pulledX(inst), ground - up - hopOf(inst) + inst.slip.y + inst.lie + pulledY(inst), inst.tilt * (1 - inst.curl) + inst.roll * inst.curl + spin * inst.dir + shakeOf(inst), inst.curl, inst.dir, inst.left, upright ? inst.bend : 0, true)
   const stepping = upright && !yaw
-  stepping ? drawLegs(inst, k, parts, 0, FAR_LEGS, true, side) : drawLooseLegs(k, parts, inst.sx, inst.sy, side, yaw ? YAW_FOLD : inst.curl, kickOf(inst), inst.t * WAVE_HZ * TAU + inst.phase, inst.left)
-  drawShell(k, parts, inst.sx, inst.sy, side, inst.curl, yaw ? 1 - yaw.fade : 1)
+  stepping ? drawLegs(inst, k, parts, 0, FAR_LEGS, true, side) : drawLooseLegs(k, parts, inst.sx, inst.sy, side, yaw ? YAW_FOLD : inst.curl, kickOf(inst), inst.t * WAVE_HZ * TAU + inst.phase, 1, inst.left)
+  drawShell(k, parts, inst.sx, inst.sy, side, inst.curl, yaw ? 1 - yaw.fade : 1, 0, inst.left)
+  inst.left < 1 && drawTornEnd(inst, k)
   yaw?.fade > 0 && layYaw(inst, yawOf(inst, 1))
   yaw?.fade > 0 && drawShell(k, parts, inst.sx, inst.sy, -side, 0, yaw.fade)
   stepping && drawLegs(inst, k, parts, FAR_LEGS, inst.legs.n, false, side)
@@ -1535,13 +1703,86 @@ function yawPose(inst, pose) {
 // has rolled.
 //
 function drawInDen(inst, k, parts) {
-  const turn = inst.tilt * (1 - inst.curl) + inst.roll * inst.curl
-  const off = BODY_UP - DEN_LOW - ((SPINE_UP - PIVOT - DEN_LOW) * (1 - inst.curl) + BALL_R * inst.curl)
+  const turn = inst.tilt * (1 - inst.curl) + inst.roll * inst.curl + shakeOf(inst)
   const upright = inst.placed && inst.curl <= 0
-  layShell(inst.sx, inst.sy, inst.x - Math.sin(inst.tilt) * off + inst.slip.x, inst.y + Math.cos(inst.tilt) * off + inst.slip.y, turn, inst.curl, inst.dir, 1, inst.bend)
-  upright ? drawLegs(inst, k, parts, 0, FAR_LEGS, true, inst.dir) : drawLooseLegs(k, parts, inst.sx, inst.sy, inst.dir, inst.curl, KICK.curled, inst.t * WAVE_HZ * TAU + inst.phase, 1)
-  drawShell(k, parts, inst.sx, inst.sy, inst.dir, inst.curl, 1)
+  const at = ballAt(inst, inst.p)
+  layShell(inst.sx, inst.sy, at.x + inst.slip.x + pulledX(inst), at.y + inst.slip.y + pulledY(inst), turn, inst.curl, inst.dir, inst.left, inst.bend, true)
+  upright ? drawLegs(inst, k, parts, 0, FAR_LEGS, true, inst.dir) : drawLooseLegs(k, parts, inst.sx, inst.sy, inst.dir, inst.curl, KICK.curled, inst.t * WAVE_HZ * TAU + inst.phase, 1, inst.left)
+  drawShell(k, parts, inst.sx, inst.sy, inst.dir, inst.curl, 1, 0, inst.left)
+  inst.left < 1 && drawTornEnd(inst, k)
   upright && drawLegs(inst, k, parts, FAR_LEGS, inst.legs.n, false, inst.dir)
+}
+//
+// The ragged end of what is left of one being eaten: across its strip's
+// last point, standing out the way the strip ran there.
+//
+function drawTornEnd(inst, k) {
+  const e = SHELL - 1
+  const tx = inst.sx[e] - inst.sx[e - 1]
+  const ty = inst.sy[e] - inst.sy[e - 1]
+  const len = Math.hypot(tx, ty) || 1
+  EcoAtlas.drawTorn(k, inst.sx[e], inst.sy[e], tx / len, ty / len, TORN_HALF)
+}
+//
+// How far it is drawn toward the newt pulling at it (see TUG).
+//
+function pulledX(inst) {
+  return inst.toNewt.x * TUG * inst.pull
+}
+function pulledY(inst) {
+  return inst.toNewt.y * TUG * inst.pull
+}
+//
+// How far its picture is turned by its shaking now (rad): hard as a piece
+// is pulled and for SHAKE_TIME s after it has torn off, a tremble all the
+// while it is being eaten.
+//
+function shakeOf(inst) {
+  if (inst.left >= 1 && inst.pull <= 0 && inst.shake <= 0) return 0
+  const hard = Math.max(inst.pull, inst.shake / SHAKE_TIME)
+  return Math.sin(inst.t * SHAKE_HZ * TAU) * (TREMBLE + (SHAKE - TREMBLE) * hard)
+}
+//
+// Held before a newt's snout in a burrow (see the eating): its ring's
+// middle RING px ahead of the mouth, the step from where it lay eased out
+// (its slip).
+//
+function gripInDen(inst, x, y, ax, ay) {
+  const was = ballAt(inst, inst.p)
+  const wx = was.x
+  const wy = was.y
+  inst.grip = { x: x + ax * RING, y: y + ay * RING, ax, ay }
+  inst.slip.x += wx - inst.grip.x
+  inst.slip.y += wy - inst.grip.y
+}
+//
+// How its ring is turned for the end it is being eaten from to lie in
+// the jaws: toward the newt from its middle.
+//
+function gripRoll(inst) {
+  const a = CURL_ARC * (inst.left - HALF)
+  return Math.atan2(-inst.grip.ay, -inst.grip.ax) - Math.atan2(-Math.cos(a), Math.sin(a) * inst.dir)
+}
+//
+// Out on a floor, on its back: laid for its body to run on from the end
+// it is eaten from the way the newt's head points (`ax`: the rest of it
+// ahead of the newt's snout) — turned end for end where it does not (its
+// picture, as it was last drawn, mirrored about its middle) — and dragged
+// along the floor till that end lies at the mouth's x (DRAG_MOST px at
+// the most), onto the ground there; the step eased out (its slip).
+//
+function dragTo(inst, x, ax) {
+  const head = SHELL - 1
+  const mid = inst.x + inst.slip.x
+  const ahead = (mid - inst.sx[head]) * ax > 0
+  const end = ahead ? inst.sx[head] : 2 * mid - inst.sx[head]
+  const dx = Math.max(-DRAG_MOST, Math.min(DRAG_MOST, x - end))
+  const y = (Rays.down(inst.x + dx, inst.y) ?? inst.y + BODY_UP) - BODY_UP
+  ahead || (inst.dir = -inst.dir)
+  inst.slip.x -= dx
+  inst.slip.y -= y - inst.y
+  inst.x += dx
+  inst.y = y
 }
 //
 // How far it has turned over (rad; 0 on its feet, π on its back): going
@@ -1578,17 +1819,21 @@ function ease(u) {
 // Lays the shell's strip: straight — or, uncurled, bent by `bend` rad
 // over the ground it walks (over 0: its ends dip) —, or bent round
 // toward a ring by its curl, `share` of it (what is left of one being
-// eaten), turned by `rot` about its pivot at (cx, cy), headed `dir`.
+// eaten: the whole strip that much shorter about its middle — or, `keep`,
+// laid as the whole of it would be, as far along it from its tail as is
+// left), turned by `rot` about its pivot at (cx, cy), headed `dir`.
 //
-function layShell(xs, ys, cx, cy, rot, curl, dir, share, bend) {
-  const len = LEN * share
-  const arc = CURL_ARC * curl * share + bend * (1 - curl)
+function layShell(xs, ys, cx, cy, rot, curl, dir, share, bend, keep = false) {
+  const whole = keep ? 1 : share
+  const len = LEN * whole
+  const arc = CURL_ARC * curl * whole + bend * (1 - curl)
   const r = Math.abs(arc) > ARC_MIN ? len / arc : 0
   const pivot = PIVOT + ((r || PIVOT) - PIVOT) * curl
   const c = Math.cos(rot)
   const s = Math.sin(rot)
+  const span = keep ? share : 1
   for (let i = 0; i < SHELL; i++) {
-    const at = i / (SHELL - 1) - HALF
+    const at = span * i / (SHELL - 1) - HALF
     const lx = (r ? r * Math.sin(arc * at) : len * at) * dir
     const ly = (r ? r * (1 - Math.cos(arc * at)) : 0) - pivot
     xs[i] = cx + lx * c - ly * s
@@ -1596,21 +1841,24 @@ function layShell(xs, ys, cx, cy, rot, curl, dir, share, bend) {
   }
 }
 //
-// The body along its laid strip: its dark belly inside the ring it has
-// curled into, its shell, its head in the hole under the shell's front
-// (HEAD_HOLE: off the strip's middle line toward its belly; drawn in as
-// it curls).
+// The body along its laid strip — the shell's picture from `from` to `to`
+// of its length (from its tail: what is left of one being eaten, or a
+// piece torn off it), times `girth` thick at each point when given: its
+// dark belly inside the ring it has curled into (whole), its shell, its
+// head in the hole under the shell's front (HEAD_HOLE: off the strip's
+// middle line toward its belly; drawn in as it curls; while its front is
+// there).
 //
-function drawShell(k, parts, xs, ys, dir, curl, opacity) {
-  const at = HEAD_HOLE[0] * (SHELL - 1)
-  const n = Math.min(SHELL - 2, Math.floor(at))
+function drawShell(k, parts, xs, ys, dir, curl, opacity, from = 0, to = 1, girth = null) {
+  const at = (HEAD_HOLE[0] - from) / (to - from) * (SHELL - 1)
+  const n = Math.max(0, Math.min(SHELL - 2, Math.floor(at)))
   const tx = xs[n + 1] - xs[n]
   const ty = ys[n + 1] - ys[n]
   const len = Math.hypot(tx, ty) || 1
-  const down = (HEAD_HOLE[1] - HALF) * parts.louseShell.h
+  const down = (HEAD_HOLE[1] - HALF) * parts.louseShell.h * (girth ? girth[n] : 1)
   const hx = xs[n] + tx * (at - n) - ty / len * dir * down
   const hy = ys[n] + ty * (at - n) + tx / len * dir * down
-  if (curl > BELLY_FROM) {
+  if (curl > BELLY_FROM && from <= 0 && to >= 1) {
     let mx = 0
     let my = 0
     for (let i = 0; i < SHELL; i++) {
@@ -1620,17 +1868,19 @@ function drawShell(k, parts, xs, ys, dir, curl, opacity) {
     const across = (Math.hypot(xs[0] - mx, ys[0] - my) + BELLY_RIM) * 2
     EcoAtlas.drawPart(k, parts.louseBelly, mx, my, 0, false, (curl - BELLY_FROM) / (1 - BELLY_FROM) * opacity, across / parts.louseBelly.w)
   }
-  EcoAtlas.drawPart(k, parts.louseHead, hx, hy, Math.atan2(ty * dir, tx * dir), dir < 0, opacity * (1 - curl), 1 - HEAD_IN * curl)
-  EcoAtlas.drawStrip(k, parts.louseShell, xs, ys, SHELL, dir < 0 ? -1 : 1, null, opacity)
+  to >= 1 && EcoAtlas.drawPart(k, parts.louseHead, hx, hy, Math.atan2(ty * dir, tx * dir), dir < 0, opacity * (1 - curl), (1 - HEAD_IN * curl) * (girth ? girth[n] : 1))
+  EcoAtlas.drawStrip(k, parts.louseShell, xs, ys, SHELL, dir < 0 ? -1 : 1, girth, opacity, to, null, from)
 }
 //
 // Its legs with nothing under them (on its back, curling, held): one at
 // each of LEGS along its belly, pointing away from its back, splayed at
-// the ends, waving by `kick`; folded short and faded as it curls.
+// the ends, waving by `kick`; folded short and faded as it curls. Of one
+// being eaten (its strip as far along it as is `left`, from its tail)
+// only those on what is left of it.
 //
-function drawLooseLegs(k, parts, xs, ys, dir, curl, kick, phase, opacity) {
-  for (let i = 0; i < LEGS.length; i++) {
-    const at = LEGS[i] * (SHELL - 1)
+function drawLooseLegs(k, parts, xs, ys, dir, curl, kick, phase, opacity, left = 1) {
+  for (let i = 0; i < LEGS.length && LEGS[i] < left; i++) {
+    const at = LEGS[i] / left * (SHELL - 1)
     const n = Math.min(SHELL - 2, Math.floor(at))
     const tx = xs[n + 1] - xs[n]
     const ty = ys[n + 1] - ys[n]
@@ -1648,6 +1898,8 @@ function drawLooseLegs(k, parts, xs, ys, dir, curl, kick, phase, opacity) {
 //
 function move(inst, dt, eco, seen) {
   inst.t += dt
+  inst.shake = Math.max(0, inst.shake - dt)
+  inst.grip && (inst.roll += wrap(gripRoll(inst) - inst.roll) * Math.min(1, GRIP_TURN * dt))
   inst.turn = Math.min(1, inst.turn + dt / TURN_TIME)
   inst.stood = eco.hero.ride === inst.id
   inst.calm = inst.stood ? 0 : inst.calm

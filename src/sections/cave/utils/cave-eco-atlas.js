@@ -48,9 +48,17 @@ import * as Atlas from './cave-atlas.js'
 // on afresh —
 // one strip ends where the next begins, its top on the other side — so
 // it is never twisted into a bow; and it may show only the first `uTo`
-// of its picture (a body bitten short).
+// of its picture (a body bitten short) — or, laid with one side all along,
+// only its picture from `uFrom` to `uTo` (a piece torn out of it).
 //
 const SPRITE = 'cave0-eco-v2'
+//
+// A torn end's tatters (drawTorn): each [where across the end, of its
+// half thickness; how wide it is there, of the same; how far out it
+// stands, px], and its dark rim's half width (px).
+//
+const TORN = [[-0.74, 0.24, 2.4], [-0.24, 0.3, 4.2], [0.26, 0.24, 2.8], [0.72, 0.26, 3.6]]
+const TORN_RIM = 0.9
 const GRAIN_SEED = 9900
 const BAKE_OVER = 2
 const ATLAS_W = 512
@@ -138,7 +146,7 @@ export function bake(k) {
   if (!atlas) return null
   k.loadSprite(SPRITE, atlas.canvas, { singular: true, filter: 'linear' })
   const parts = Object.fromEntries(Object.entries(atlas.parts).map(([name, part]) => [name, { ...part, anchor: k.vec2(part.ax, part.ay), anchorMirrored: k.vec2(-part.ax, part.ay) }]))
-  bakedFor.set(k, { parts, v: k.vec2(0, 0), far: getRGB(k, COLORS.farLeg), pts: [], uv: [], idx: [], colors: [], cross: { x: 0, y: 0, nx: 0, ny: 0, full: 0, top: 0, bottom: 0, upFull: 0, downFull: 0, vTop: 0, vBot: 0, vMid: 0, fold: STRIP_FOLD }, way: { tx: 1, ty: 0 }, sx: new Float32Array(STRIP_MAX), sy: new Float32Array(STRIP_MAX), pool: Array.from({ length: STRIP_CORNERS }, () => k.vec2(0, 0)), uvPool: Array.from({ length: STRIP_CORNERS }, () => k.vec2(0, 0)), colorPool: Array.from({ length: STRIP_CORNERS }, () => k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX)) })
+  bakedFor.set(k, { parts, v: k.vec2(0, 0), far: getRGB(k, COLORS.farLeg), torn: { flesh: getRGB(k, COLORS.louseFlesh), rim: getRGB(k, COLORS.louseTorn), p: [k.vec2(0, 0), k.vec2(0, 0), k.vec2(0, 0), k.vec2(0, 0)] }, pts: [], uv: [], idx: [], colors: [], uFrom: 0, cross: { x: 0, y: 0, nx: 0, ny: 0, full: 0, top: 0, bottom: 0, upFull: 0, downFull: 0, vTop: 0, vBot: 0, vMid: 0, fold: STRIP_FOLD }, way: { tx: 1, ty: 0 }, sx: new Float32Array(STRIP_MAX), sy: new Float32Array(STRIP_MAX), pool: Array.from({ length: STRIP_CORNERS }, () => k.vec2(0, 0)), uvPool: Array.from({ length: STRIP_CORNERS }, () => k.vec2(0, 0)), colorPool: Array.from({ length: STRIP_CORNERS }, () => k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX)) })
   return parts
 }
 
@@ -343,6 +351,48 @@ export function drawLooseLeg(k, thigh, shin, x, y, way, bend, mirrored, opacity 
 }
 
 /**
+ * Draws the torn end of a body a piece was ripped off (a woodlouse's):
+ * across the body at (x, y) — `half` px either way of it — a dark rim, and
+ * ragged tatters of pale flesh standing out of it along (tx, ty) (TORN:
+ * each tatter's place across the end, of `half`, how wide it is there,
+ * and how far out it stands, px times `size`).
+ * @param {Object} k - Kaplay instance
+ * @param {number} x - World X of the middle of the end
+ * @param {number} y - World Y of it
+ * @param {number} tx - The way out of the body there (a unit way), X
+ * @param {number} ty - Y of it
+ * @param {number} half - Half the body's thickness there (px)
+ * @param {number} [size=1] - How big the tatters are drawn
+ * @param {number} [opacity=1]
+ */
+export function drawTorn(k, x, y, tx, ty, half, size = 1, opacity = 1) {
+  const torn = bakedFor.get(k).torn
+  const [a, b, c, d] = torn.p
+  const nx = -ty
+  const ny = tx
+  const rim = TORN_RIM * size
+  a.x = x + nx * half - tx * rim
+  a.y = y + ny * half - ty * rim
+  b.x = x - nx * half - tx * rim
+  b.y = y - ny * half - ty * rim
+  c.x = x - nx * half + tx * rim
+  c.y = y - ny * half + ty * rim
+  d.x = x + nx * half + tx * rim
+  d.y = y + ny * half + ty * rim
+  k.drawPolygon({ pts: torn.p, color: torn.rim, opacity })
+  for (let i = 0; i < TORN.length; i++) {
+    const [at, wide, out] = TORN[i]
+    a.x = x + nx * half * (at - wide)
+    a.y = y + ny * half * (at - wide)
+    b.x = x + nx * half * (at + wide)
+    b.y = y + ny * half * (at + wide)
+    c.x = x + nx * half * at + tx * out * size
+    c.y = y + ny * half * at + ty * out * size
+    k.drawTriangle({ p1: a, p2: b, p3: c, color: torn.flesh, opacity })
+  }
+}
+
+/**
  * Draws a strip part bent along a spine: `count` points from its tail to
  * its head, the picture's full height across it (times `girth` at each
  * point, when given) — drawn in on the inner side of a bend tighter than
@@ -359,9 +409,11 @@ export function drawLooseLeg(k, thigh, shin, x, y, way, bend, mirrored, opacity 
  * @param {number} [opacity=1]
  * @param {number} [uTo=1] - How much of its picture, from the tail, is laid along the spine
  * @param {Float32Array|null} [shade=null] - How much darker it is drawn at each point (0 … 1: black), for what lies farther from the eye
+ * @param {number} [uFrom=0] - Where along its picture, from the tail, what is laid along the spine starts (only with one side for the whole strip)
  */
-export function drawStrip(k, part, xs, ys, count, side, girth = null, opacity = 1, uTo = 1, shade = null) {
+export function drawStrip(k, part, xs, ys, count, side, girth = null, opacity = 1, uTo = 1, shade = null, uFrom = 0) {
   const own = bakedFor.get(k)
+  own.uFrom = uFrom
   const frame = k.getSprite(SPRITE)?.data?.frames?.[0]
   if (!frame) return
   const q = frame.q
@@ -612,7 +664,7 @@ function addCross(own, part, q, xs, ys, i, count, girth, up, uTo, shade, lo = 0,
   own.cross.vTop = q.y + quad.y * q.h
   own.cross.vBot = q.y + (quad.y + quad.h) * q.h
   own.cross.vMid = (own.cross.vTop + own.cross.vBot) * HALF
-  const u = q.x + (quad.x + quad.w * uTo * i / (count - 1)) * q.w
+  const u = q.x + (quad.x + quad.w * (own.uFrom + (uTo - own.uFrom) * i / (count - 1))) * q.w
   own.pts.push(own.pool[at].set(xs[i] + nx * top, ys[i] + ny * top), own.pool[at + 1].set(xs[i] - nx * bottom, ys[i] - ny * bottom))
   own.uv.push(own.uvPool[at].set(u, q.y + quad.y * q.h), own.uvPool[at + 1].set(u, q.y + (quad.y + quad.h) * q.h))
   shade && own.colors.push(lit(own.colorPool[at], shade[i]), lit(own.colorPool[at + 1], shade[i]))

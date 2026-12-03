@@ -20,6 +20,7 @@ const RIM_PATCH_DRY_CHANCE = 0.35
 const RIM_PATCH_RISE_MIN = 1
 const RIM_PATCH_RISE_RANGE = 3
 const RIM_PATCH_SINK = 2
+const RIM_PATCH_JITTER = 1.2
 const RIM_SPECK_SPACING = 4
 const RIM_SPECK_PX = 2
 const RIM_LUMP_SPACING_MIN = 10
@@ -53,13 +54,16 @@ const RIM_BOUNDS_DOWN = 12
  *   same random run as the whole rim: {ground, cushions, twigs} contexts
  *   (ground = soil lip and lumps, cushions = moss and litter patches); a
  *   missing one falls back to ctx
+ * @param {boolean} [opts.taper=false] - Each patch's ends come down to its
+ *   foot (no upright cut ends), for patches laid apart over the soil lip
+ *   rather than sunk into it
  */
 export function drawGroundRimToCanvas(ctx, opts) {
-  const { x1, x2, floorY, rng, colors, parts = {} } = opts
+  const { x1, x2, floorY, rng, colors, parts = {}, taper = false } = opts
   const ground = parts.ground ?? ctx
   paintSoilLip(ground, x1, x2, floorY, rng, colors.soil)
   paintLumps(ground, x1, x2, floorY, rng, colors.earth)
-  paintPatches(parts.cushions ?? ctx, x1, x2, floorY, rng, colors)
+  paintPatches(parts.cushions ?? ctx, { x1, x2, floorY, rng, colors, taper })
   paintTwigs(parts.twigs ?? ctx, x1, x2, floorY, rng, colors.soil)
 }
 
@@ -104,25 +108,33 @@ function paintLumps(ctx, x1, x2, floorY, rng, color) {
 // Alternating moss / dry-litter / bare runs, each a low wavy cushion on the
 // line with lighter specks along its top.
 //
-function paintPatches(ctx, x1, x2, floorY, rng, colors) {
+function paintPatches(ctx, run) {
+  const { x1, x2, colors, rng } = run
   let x = x1
   while (x < x2) {
     const len = RIM_PATCH_MIN + rng() * RIM_PATCH_RANGE
     const roll = rng()
     const kind = roll < RIM_PATCH_MOSS_CHANCE ? 'moss' : roll < RIM_PATCH_MOSS_CHANCE + RIM_PATCH_DRY_CHANCE ? 'dry' : null
-    kind && paintPatch(ctx, x, Math.min(x2, x + len), floorY, rng,
+    kind && paintPatch(ctx, run, x, Math.min(x2, x + len),
       kind === 'moss' ? colors.moss : colors.dry,
       kind === 'moss' ? colors.mossLight : colors.dryLight)
     x += len + rng() * RIM_PATCH_GAP_MAX
   }
 }
-function paintPatch(ctx, px1, px2, floorY, rng, base, light) {
+//
+// One cushion: its top arches up from the line (and, tapered, from its own
+// foot RIM_PATCH_SINK px under it, its ragged edge calming toward the ends
+// too, so both ends meet the foot in a point).
+//
+function paintPatch(ctx, run, px1, px2, base, light) {
+  const { floorY, rng, taper } = run
   const rise = RIM_PATCH_RISE_MIN + rng() * RIM_PATCH_RISE_RANGE
+  const edge = taper ? RIM_PATCH_SINK : 0
   const w = px2 - px1
   const tops = []
   for (let x = px1; x <= px2; x += RIM_STEP) {
-    const t = (x - px1) / Math.max(1, w)
-    tops.push({ x, y: floorY - Math.sin(Math.PI * t) * rise - rng() * 1.2 })
+    const arch = Math.sin(Math.PI * (x - px1) / Math.max(1, w))
+    tops.push({ x, y: floorY + edge - arch * (rise + edge) - rng() * RIM_PATCH_JITTER * (taper ? arch : 1) })
   }
   ctx.fillStyle = base
   ctx.beginPath()

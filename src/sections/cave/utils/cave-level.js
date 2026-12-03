@@ -1,5 +1,7 @@
 import { CFG } from '../../../cfg.js'
 import * as Hero from '../../../components/hero.js'
+import * as LevelIndicator from '../../../components/lesson-indicator.js'
+import { EYE_ART } from '../../../utils/eye-hud.js'
 import * as Sound from '../../../utils/sound.js'
 import * as FpsCounter from '../../../utils/fps-counter.js'
 import * as CanvasBackdrop from '../../../utils/canvas-backdrop.js'
@@ -254,12 +256,18 @@ const BITE_BODY = [0.35, 0.85]
 // it — curled up at once into a hard ball (Woodlouse.coil) — LOUSE_COIL_HALF
 // px either way of its middle, as tight as the ball is round, pressing
 // nothing in; held only LOUSE_HOLD s, then flung off (Woodlouse.fling).
+// Round a runner standing on a top (its down within RUNNER_UPRIGHT of
+// straight down): along its body (Runner.axisOf), pressing it in by
+// RUNNER_SQUEEZE, held as a newt is, then let go to bolt (Runner.uncoil).
 //
 const COIL_HERO = 'hero'
+const PREY_KIND = { HERO: 'hero', LOUSE: 'louse', RUNNER: 'runner', NEWT: 'newt' }
 const NEWT_COIL_HALF = 22
 const NEWT_SQUEEZE = 0.15
 const LOUSE_COIL_HALF = 9
 const LOUSE_HOLD = 1.1
+const RUNNER_UPRIGHT = 0.7
+const RUNNER_SQUEEZE = 0.12
 const HERO_COIL_DY = 3
 const HERO_COIL_HALF = 15
 const HERO_COIL_R = 16.5
@@ -283,8 +291,8 @@ const HERO_COIL_LOUD = 1
 // step over PACE_SNAP px — put elsewhere — is no move); each step of the
 // hero's (STEP_THUMP; running on the spot too, his pace then nothing)
 // and his landing (LAND_THUMP) — within a stalk-eye's reach they put it
-// on guard (StalkEye.stepNear), as each step of a newt's and a woodlouse
-// going by within it do (StalkEye.alarm); and the thud of a woodlouse
+// on guard (StalkEye.stepNear), as each step of a newt's, a woodlouse and
+// a runner going by within it do (StalkEye.alarm); and the thud of a woodlouse
 // falling (LOUSE_THUMP at its loudest). The hero touching it (his body
 // HERO_TOUCH_R px round about his middle; not while he is safe just after
 // coming back, blinking) or a woodlouse going by (LOUSE_TOUCH_R) rouses it
@@ -332,13 +340,17 @@ const GIANT_DEBUG_KEY = 'g'
 // longer of a frame and a physics step): the step is laid there before
 // his body moves on to it, so he lands right on it; one already past it
 // is set back to CATCH_EMBED px into the step, his fall speed kept, and
-// Kaplay lands him on it.
+// Kaplay lands him on it. Just off something that moves (a woodlouse's
+// ball lying at the foot of a slope), the line of a floor STEP_UP px over
+// his feet at most catches him too — he steps up onto it (caught only
+// under his feet, he fell through the floor's rock).
 //
 const BODY_ABOVE_WORLD = 400
 const STEP_H = 40
 const CATCH_TOL = 6
 const CATCH_EMBED = 2
 const CATCH_AHEAD = 1.5
+const STEP_UP = 18
 const NO_SHIFT = { x: 0, y: 0 }
 const PHYSICS_STEP = 1 / 50
 const RIDE_SLACK = 16
@@ -351,12 +363,17 @@ const PARK_Y = -10000
 // outmost point over his height — and, on the ground within TOE_NEAR px
 // of a face, before the curve at its foot gets steep: the walking line
 // under his leading toe never more than TOE_RISE px over the line under
-// him (looked for TOE_TRIES px back at most).
+// him (looked for TOE_TRIES px back at most). Standing on something that
+// moves (a woodlouse's ball), he never steps toward where the floor it
+// lies on (its line within UNDER_REACH px of his feet under him) rises
+// more than TOE_RISE px over his feet under either toe (in its rock up to
+// his knees, he would fall through it as he stepped off).
 //
 const WALL_TOUCH = 4
 const TOE_NEAR = 170
 const TOE_RISE = 12
 const TOE_TRIES = 120
+const UNDER_REACH = 48
 //
 // Death and respawn. A death at the lake (drowned, or fallen out of the
 // world over it) brings him back to the bank he last stood on: on the left
@@ -436,6 +453,12 @@ const FIREFLY_PAD = 10
 //
 const FPS_LEFT_X = 24
 const FPS_TOP_Y = 44
+//
+// The cave's watching eye (cave0/eye_line.png) in the window's top right
+// corner, EYE_INSET px off its edges: it follows the hero with its pupil
+// and blinks now and then, as the forest's does.
+//
+const EYE_INSET = 24
 const FPS_FONT_SCALE = 0.7
 //
 // The hero bounced off the dry mushroom: its crumbs and dust first, its
@@ -613,7 +636,8 @@ function build(k, opts) {
     ecoNow: { hero: null, beast: null, view: { left: 0, top: 0, right: 0, bottom: 0 } },
     ecoHero: { x: 0, y: 0, feet: 0, vx: 0, grounded: false, on: undefined, prey: false },
     heroLastX: null,
-    fps: null
+    fps: null,
+    lifeEye: null
   }
   inst.eco = Eco.create({ k, runners: inst.runners, onFight: (x, y) => onNewtFight(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y) => onNewtBiteHero(inst, x, y), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength) => onNewtCrunch(inst, x, y, strength), kept: kept?.eco })
   Fireflies.setNest(inst.fireflies, Lantern.holes(inst.lantern))
@@ -715,6 +739,7 @@ function onUpdate(inst) {
   trackPaces(inst)
   feelTouch(inst)
   feelLice(inst)
+  feelRunners(inst)
   for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.onUpdate(inst.stalkEyes[i])
   Layers.onUpdate(inst.layers)
   const focus = heroFocus(inst)
@@ -860,22 +885,48 @@ function trackSafeSpot(inst, char) {
 //
 // What a stalk-eye may coil round within r px of a point: the hero —
 // alive and about, not while he is safe after a respawn — else a newt,
-// else a woodlouse going by; nothing while the layers panel hides the
-// stalk-eyes (nor an animal it hides).
+// else a woodlouse going by, else a runner on a top; nothing while the
+// layers panel hides the stalk-eyes (nor an animal it hides).
 //
 function stalkEyePrey(inst, x, y, r) {
   if (!shows(inst, Layers.LAYER.STALK_EYE)) return null
   const hero = heroFor(inst, Layers.LAYER.STALK_EYE)
   if (hero && Math.hypot(hero.x - x, hero.y - y) <= r) return COIL_HERO
-  return Eco.newtNear(inst.eco, x, y, r) ?? Eco.louseNear(inst.eco, x, y, r)
+  return Eco.newtNear(inst.eco, x, y, r) ?? Eco.louseNear(inst.eco, x, y, r) ?? runnerNear(inst, x, y, r)
+}
+//
+// The nearest runner about on a top (see RUNNER_UPRIGHT) within r px of a
+// point, while the layers panel shows the runners (null: none).
+//
+function runnerNear(inst, x, y, r) {
+  let best = null
+  let near = r
+  for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) {
+    const runner = inst.runners[i]
+    const d = Math.hypot(runner.pos.x - x, runner.pos.y - y)
+    Runner.isAbout(runner) && !runner.jump && runner.d.y > RUNNER_UPRIGHT && d <= near && (near = d, best = runner)
+  }
+  return best
+}
+//
+// What kind of prey a stalk-eye holds: the hero, a woodlouse, a runner or
+// a newt.
+//
+function preyKind(inst, prey) {
+  if (prey === COIL_HERO) return PREY_KIND.HERO
+  if (Eco.isLouse(inst.eco, prey)) return PREY_KIND.LOUSE
+  return inst.runners.includes(prey) ? PREY_KIND.RUNNER : PREY_KIND.NEWT
 }
 //
 // The prey's body as a stalk-eye's coil lies round it (see COIL_HERO);
 // false once it is gone (a newt eaten or gone down a burrow, a woodlouse
-// taken, the hero dead of something else before it caught him).
+// taken, a runner hidden, the hero dead of something else before it caught him).
 //
 function coiledShape(inst, prey, out) {
-  if (prey !== COIL_HERO) return Eco.isLouse(inst.eco, prey) ? coiledLouse(prey, out) : coiledNewt(prey, out)
+  const kind = preyKind(inst, prey)
+  if (kind === PREY_KIND.LOUSE) return coiledLouse(prey, out)
+  if (kind === PREY_KIND.RUNNER) return coiledRunner(inst, prey, out)
+  if (kind === PREY_KIND.NEWT) return coiledNewt(prey, out)
   const held = inst.coiledHero
   const at = held ?? heroPos(inst)
   if (!at) return false
@@ -901,6 +952,17 @@ function coiledNewt(newt, out) {
   out.spread = Infinity
   out.of = newt
   out.bodyAt = Newt.bodyAt
+  out.kills = false
+  out.hold = 0
+  return true
+}
+function coiledRunner(inst, runner, out) {
+  if (!shows(inst, Layers.LAYER.RUNNERS) || (!runner.coiled && !Runner.isAbout(runner))) return false
+  Runner.axisOf(runner, out)
+  out.pinch = RUNNER_SQUEEZE
+  out.spread = Infinity
+  out.of = null
+  out.bodyAt = null
   out.kills = false
   out.hold = 0
   return true
@@ -965,8 +1027,8 @@ function preyMotionNear(inst, x, y, r) {
 }
 //
 // The nearest of the hero, a newt, a woodlouse, the climber and a runner
-// within r px of a point (written to out): what a stalk-eye watches (a
-// runner only watched, never seized: see stalkEyePrey); false: none.
+// within r px of a point (written to out): what a stalk-eye watches;
+// false: none.
 //
 function sightNear(inst, x, y, r, out) {
   let near = Eco.nearestSeen(inst.eco, x, y, r, out)
@@ -994,7 +1056,10 @@ function nearer(at, x, y, near, out) {
 //
 function onCoilCatch(inst, prey, i) {
   const eye = inst.stalkEyes[i]
-  if (prey !== COIL_HERO) return Eco.isLouse(inst.eco, prey) ? catchLouse(inst, prey, eye) : catchNewt(inst, prey, eye)
+  const kind = preyKind(inst, prey)
+  if (kind === PREY_KIND.LOUSE) return catchLouse(inst, prey, eye)
+  if (kind === PREY_KIND.RUNNER) return catchRunner(inst, prey, eye)
+  if (kind === PREY_KIND.NEWT) return catchNewt(inst, prey, eye)
   const char = inst.heroInst?.character
   if (inst.dead || !char?.exists?.()) return
   takeHero(inst, false)
@@ -1012,6 +1077,14 @@ function catchNewt(inst, newt, eye) {
   CaveSound.playRopeStrain(inst.caveSound, StalkEye.holdTime(eye), CaveSound.nearOf(heroFocus(inst), newt.x, newt.y, COIL_HEAR))
 }
 //
+// A runner caught by a stalk-eye: held where it stood, the stalk creaking
+// round it.
+//
+function catchRunner(inst, runner, eye) {
+  Runner.coil(runner)
+  CaveSound.playRopeStrain(inst.caveSound, StalkEye.holdTime(eye), CaveSound.nearOf(heroFocus(inst), runner.pos.x, runner.pos.y, COIL_HEAR))
+}
+//
 // A woodlouse caught by a stalk-eye: a ball at once, the stalk creaking
 // round it.
 //
@@ -1021,13 +1094,15 @@ function catchLouse(inst, louse, eye) {
 }
 //
 // A stalk-eye lets its prey go: a newt runs off out of its reach, a
-// woodlouse is flung off; the hero breaks into his fireflies and comes
-// back soon after.
+// woodlouse is flung off, a runner bolts; the hero breaks into his
+// fireflies and comes back soon after.
 //
 function onCoilLetGo(inst, prey, i) {
   const eye = inst.stalkEyes[i]
-  if (prey !== COIL_HERO && Eco.isLouse(inst.eco, prey)) return prey.live && Woodlouse.fling(prey, eye.x)
-  if (prey !== COIL_HERO) return prey.live && Newt.uncoil(prey, eye.x, inst.eco, StalkEye.catchReach(eye))
+  const kind = preyKind(inst, prey)
+  if (kind === PREY_KIND.LOUSE) return prey.live && Woodlouse.fling(prey, eye.x)
+  if (kind === PREY_KIND.RUNNER) return prey.coiled && Runner.uncoil(prey, eye)
+  if (kind === PREY_KIND.NEWT) return prey.live && Newt.uncoil(prey, eye.x, inst.eco, StalkEye.catchReach(eye))
   const held = inst.coiledHero
   if (!held) return
   inst.coiledHero = null
@@ -1283,11 +1358,13 @@ function spawnHero(inst, pose) {
   Hero.setSurfaceRay(hero, Ground.raycast)
   Hero.spawn(hero, { instant: true })
   inst.heroInst = hero
+  inst.lifeEye && LevelIndicator.bindEyeHudLookAtHero(inst.lifeEye, hero)
   inst.prevBottom = pose.y + Layout.HERO_FEET_DY
   inst.lastFeet = null
   inst.inTrumpet = false
   inst.spat = false
   inst.rodeStep = false
+  inst.onMoving = false
   inst.stepPlatform = null
   inst.step.pos = k.vec2(0, PARK_Y)
   inst.airFor = 0
@@ -1347,7 +1424,8 @@ function createBodies(inst) {
 // what it stands on, and pressing him down that much each time made him
 // shiver up and down.
 // While Kaplay still has the step as his platform it is never moved to
-// another one or parked (it would carry him along). His feet edge is
+// another one or parked (it would carry him along) — but for what he
+// stood on gone from under him (dropOffStep). His feet edge is
 // worked out from where he is and his hitbox's own shape (Hero.feetEdgeDy),
 // never read off Kaplay's world box: moved this frame (his hitbox grown
 // back on landing, his feet kept on the ground), that box still stood
@@ -1363,6 +1441,8 @@ function rideGround(inst, char) {
   const lineY = inst.stepPlatform ? Ground.walkOn(inst.stepPlatform, char.pos.x) : null
   const near = lineY !== null && Math.abs(char.pos.y + Layout.HERO_FEET_DY - lineY) <= RIDE_SLACK
   const onStep = Boolean(inst.stepPlatform) && ((char.isGrounded() && char.curPlatform?.() === step) || (inst.rodeStep && !rising && near))
+  const offMoving = inst.onMoving && !onStep
+  inst.onMoving = onStep && Boolean(inst.stepPlatform?.moving)
   inst.rodeStep = onStep && !rising && lineY !== null
   if (onStep) {
     if (rising) return
@@ -1374,12 +1454,7 @@ function rideGround(inst, char) {
     // him off with it.
     //
     if (inst.stepPlatform.moving && !span && Layout.isInLake(char.pos.x, char.pos.y)) return
-    if (inst.stepPlatform.moving && !span) {
-      placeStep(step, 0, PARK_Y)
-      inst.stepPlatform = null
-      inst.rodeStep = false
-      return
-    }
+    if (inst.stepPlatform.moving && !span) return dropOffStep(inst)
     const gap = step.pos.y - bottom
     Math.abs(gap) > RIDE_EPS && Math.abs(gap) <= RIDE_SLACK && Hero.shift(inst.heroInst, 0, gap)
     span && (step.width = span.x2 - span.x1)
@@ -1388,7 +1463,7 @@ function rideGround(inst, char) {
   }
   if (char.curPlatform?.() === step) return
   const ahead = Math.max(CATCH_TOL, (char.vel?.y ?? 0) * Math.max(inst.k.dt(), PHYSICS_STEP) * CATCH_AHEAD)
-  const hit = rising ? null : Ground.walkUnder(char.pos.x, Math.min(prevBottom, bottom) - CATCH_TOL, bottom + ahead)
+  const hit = rising ? null : Ground.walkUnder(char.pos.x, Math.min(prevBottom, bottom) - (offMoving ? STEP_UP : CATCH_TOL), bottom + ahead)
   if (!hit) {
     placeStep(step, 0, PARK_Y)
     return
@@ -1398,6 +1473,20 @@ function rideGround(inst, char) {
   inst.stepPlatform = hit.platform
   inst.platformByBody.set(step, hit.platform)
   bottom > hit.y + CATCH_EMBED && Hero.shift(inst.heroInst, 0, hit.y + CATCH_EMBED - bottom)
+}
+//
+// What he stood on is gone from under him on dry land (a woodlouse's ball
+// opened, taken or knocked away; its layer hidden): the step is parked and
+// he falls from where he is. Kaplay carries a rider along with his
+// platform — parked under him, the step took him PARK_Y px up out of the
+// cave, and he fell back out of the sky —, so it is made to let go of the
+// step first (Hero.letGoOfPlatform).
+//
+function dropOffStep(inst) {
+  Hero.letGoOfPlatform(inst.heroInst)
+  placeStep(inst.step, 0, PARK_Y)
+  inst.stepPlatform = null
+  inst.rodeStep = false
 }
 //
 // The step put at (x, y) now — its world box with it at once (as
@@ -1475,7 +1564,23 @@ function keepOffWalls(inst, char) {
   const grounded = inst.rodeStep || char.isGrounded()
   grounded && inst.stepPlatform && mid - left < TOE_NEAR && (x = offFoot(inst.stepPlatform, x, half, -1))
   grounded && inst.stepPlatform && right - mid < TOE_NEAR && (x = offFoot(inst.stepPlatform, x, half, 1))
+  const floor = grounded && inst.stepPlatform?.moving ? Ground.walkUnder(mid, bottom - UNDER_REACH, bottom + UNDER_REACH, true)?.platform : null
+  floor && (x = offLedge(floor, offLedge(floor, x, half, bottom, -1), half, bottom, 1))
   x !== mid && Hero.shift(inst.heroInst, x - mid, 0)
+}
+//
+// X moved back from the rock of the floor `p` on one side (side -1: the
+// left, 1: the right) of a hero standing on something that moves over it,
+// till that floor's line under his toe there lies no more than TOE_RISE
+// px over his feet (at `feet`; looked for TOE_TRIES px back at most).
+//
+function offLedge(p, x, half, feet, side) {
+  for (let n = 0; n < TOE_TRIES; n++) {
+    const toe = Ground.walkOn(p, x + side * half)
+    if (toe === null || toe >= feet - TOE_RISE) return x
+    x -= side
+  }
+  return x
 }
 //
 // X moved back from a wall (side -1: the left one, 1: the right one)
@@ -1526,6 +1631,18 @@ function feelLice(inst) {
   }
 }
 //
+// A runner going by on a top within a stalk-eye's reach puts it on guard
+// at once, as a woodlouse does (it lunges before the runner is past) —
+// not a gentle one: only its prey's own moving rouses that one.
+//
+function feelRunners(inst) {
+  for (let i = 0; i < inst.stalkEyes.length; i++) {
+    const eye = inst.stalkEyes[i]
+    const runner = eye.gentle ? null : runnerNear(inst, eye.x, eye.y, StalkEye.guardReach(eye))
+    runner && runner.speed > 0 && StalkEye.alarm(eye, runner.pos.x, runner.pos.y)
+  }
+}
+//
 // A creature's or the lantern's spot with its foot on its platform's top.
 //
 function rootedOn(spot) {
@@ -1548,6 +1665,10 @@ function createHud(inst) {
   inst.fps = FpsCounter.create({ k, topY: FPS_TOP_Y, textColor: hud, textColorOnTouch: true, outlineColor: shadow, postBakeCanvas: applyForestHudSharpBake, fontScale: FPS_FONT_SCALE, fpsOnly: true })
   FpsCounter.pinScreenFixed(inst.fps)
   FpsCounter.layoutAtScreenLeftX(inst.fps, isTouchDevice() ? hudLeftWorldX(k) : FPS_LEFT_X)
+  const win = View.screenRect(inst.view)
+  inst.lifeEye = LevelIndicator.create({ k, art: EYE_ART.CAVE, lifeHudPlayfieldRightX: win.x + win.w - EYE_INSET, lifeHudPlayfieldTopY: win.y + EYE_INSET })
+  LevelIndicator.bindEyeHudLookAtHero(inst.lifeEye, inst.heroInst)
+  LevelIndicator.revealLifeHud(inst.lifeEye)
 }
 //
 // Draw passes: the back world (parallax), the fireflies, the giant and
@@ -1581,6 +1702,7 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_LAKE_SURFACE), { draw: () => drawLakeSurface(inst) }])
   k.add([k.z(Z_ECO), { draw: () => Eco.onDraw(inst.eco, View.worldRect(inst.view)) }])
   k.add([k.z(Z_NEWTS), { draw: () => Eco.onDrawNewts(inst.eco, View.worldRect(inst.view)) }])
+  k.add([k.z(Z_NEWTS), { draw: () => drawCoiledRunners(inst) }])
   k.add([k.z(Z_BITTEN_HERO), { draw: () => drawBittenByNewt(inst) }])
   k.add([k.z(Z_BITTEN_HERO), { draw: () => drawCoiledHero(inst) }])
   k.add([k.z(Z_LIGHTS), { draw: () => drawLights(inst) }])
@@ -2224,7 +2346,16 @@ function settleSpit(inst, char) {
 function drawRunners(inst) {
   if (!shows(inst, Layers.LAYER.RUNNERS)) return
   const view = View.worldRect(inst.view)
-  inst.runners.forEach(runner => Runner.onDraw(runner, view))
+  inst.runners.forEach(runner => runner.coiled || Runner.onDraw(runner, view))
+}
+//
+// The runners held in a stalk-eye's coil, drawn between its loops' far
+// halves and their near ones.
+//
+function drawCoiledRunners(inst) {
+  if (!shows(inst, Layers.LAYER.RUNNERS)) return
+  const view = View.worldRect(inst.view)
+  inst.runners.forEach(runner => runner.coiled && Runner.onDraw(runner, view))
 }
 //
 // The lake's life (what is shown of it eats only what is shown, see

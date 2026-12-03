@@ -20,14 +20,16 @@ import { BULB_EYE } from '../utils/cave-bulb-eye.js'
 // things move near it and shuts it as they keep still (see WAKE; a
 // sleeper, cfg.sleeps, starts asleep). Its eye watches what it holds, else
 // the nearest of the hero, a newt, a woodlouse, the climber and a runner
-// within WATCH_REACH (findSight; else it looks about); as that comes
+// within WATCH_REACH of the eye itself, not of its foot (findSight: one
+// right over it on the ceiling it looks up at, though the hero stands
+// nearer its foot; else it looks about); as that comes
 // closer (TENSE_FAR →
 // TENSE_NEAR, eased at TENSE_EASE per second) it sways faster and its
 // pupil shrinks to a point — and it bows down toward it (see LEAN). Prey
-// that comes up to it — the hero, a newt or a woodlouse, never the
-// climber — it lunges at and coils round as a snake does (see COIL): a
-// newt it lets go after a while, a woodlouse (curled up hard) it soon
-// flings off, the hero it squeezes to death. An impulse come up its roots
+// that comes up to it — the hero, a newt, a woodlouse or a runner, never
+// the climber — it lunges at and coils round as a snake does (see COIL): a
+// newt or a runner it lets go after a while, a woodlouse (curled up hard)
+// it soon flings off, the hero it squeezes to death. An impulse come up its roots
 // enrages it (see RAGE). Drawn live in one polygon batch, just behind the
 // hero — its loops' near halves and its eye, coiled round its prey, just
 // over him.
@@ -153,8 +155,8 @@ const LEAN = 1.15
 const LEAN_EASE = 3
 //
 // The coil. Prey (findPrey: the hero, not while he is safe after a
-// respawn, a newt out on its floor or a woodlouse going by — never a
-// runner, only watched) within COIL_R px (times its scale;
+// respawn, a newt out on its floor, a woodlouse going by or a runner on a
+// top) within COIL_R px (times its scale;
 // RAGE_REACH times as far enraged) of its foot, and no more than
 // COIL_BELOW px (times its scale) under it, for COIL_AFTER s on end
 // (RAGE_AFTER enraged) it lunges at: its stalk stretched out over LUNGE s
@@ -169,13 +171,14 @@ const LEAN_EASE = 3
 // length of its body (shapeOf: a newt along it, the hero up it from his
 // legs) — each loop COIL_ROUND as deep as it is wide seen from the side,
 // its near half drawn over the prey and its far half behind, its eye on
-// its end EYE_OVER of its radius off the prey — and holds it: a newt
-// HOLD..+HOLD_RANGE s, kicking, other prey as long as shapeOf's hold says
+// its end EYE_OVER of its radius off the prey — and holds it: a newt or a
+// runner HOLD..+HOLD_RANGE s, kicking, other prey as long as shapeOf's hold says
 // (a woodlouse's ball), the hero SQUEEZE s, squeezed tighter and
 // tighter (squeezeOf) — its eye squinting as it squeezes either
 // (SQUINT_FROM of the way at once, all of it at the end; eased at
 // SQUINT_EASE per s, its pupil kept in the slit); then lets it go
-// (onLetGo: the newt runs, the woodlouse is flung, the hero breaks),
+// (onLetGo: the newt runs, the woodlouse is flung, the runner bolts, the
+// hero breaks),
 // unwinds over UNWIND s and draws back up over RETRACT s. Then it
 // is spent for COOL s (after a miss too): it seizes nothing, its eye half
 // shut (SPENT_LID), its stalk drooping SPENT_DROOP rad (eased at
@@ -300,7 +303,7 @@ const HALF = 0.5
  * @param {(x: number, y: number, r: number) => number} [cfg.heedNear] - How much prey moves within r px of a point (px/s; a gentle one's heed)
  * @param {() => ({x: number, y: number}|null)} cfg.getHeroPos - Hero centre, null when there is none
  * @param {(x: number, y: number, r: number) => number} cfg.motionNear - How much moves within r px of a point (px/s, all paces together)
- * @param {(x: number, y: number, r: number, out: {x: number, y: number}) => boolean} cfg.findSight - The nearest thing it watches within r px of a point (written to out); false: none
+ * @param {(x: number, y: number, r: number, out: {x: number, y: number}) => boolean} cfg.findSight - The nearest thing it watches within r px of a point (its eye; written to out); false: none
  * @param {(x: number, y: number, r: number) => *} cfg.findPrey - Prey within r px of a point (null: none)
  * @param {(prey: *, out: Object) => boolean} cfg.shapeOf - The prey's body as the coil lies round it, written to out: its middle (x, y), the way along it (ax, ay: a unit way), how far along it either way the coil goes (half), its radius there (r) — pinched in by `pinch` of it at the middle, less away from it (a bell `spread` px wide) — or, for a body not straight nor even (a newt), `bodyAt(of, along, out)` giving its middle and radius (x, y, r) `along` px from its middle; whether it is squeezed to death (kills); how long it is held (hold, s; 0: HOLD..+RANGE); false once it is gone
  * @param {(prey: *) => void} cfg.onCatch - It has caught the prey
@@ -412,7 +415,7 @@ export function create(cfg) {
  */
 export function onUpdate(inst) {
   const dt = inst.k.dt()
-  const seen = inst.findSight(inst.x, inst.y, WATCH_REACH, inst.sight)
+  const seen = inst.findSight(inst.eye.x, inst.eye.y, WATCH_REACH, inst.sight)
   const dist = seen ? Math.hypot(inst.sight.x - inst.x, inst.sight.y - inst.y) : Infinity
   updateRage(inst, dt)
   inst.touchFor = Math.max(0, inst.touchFor - dt)

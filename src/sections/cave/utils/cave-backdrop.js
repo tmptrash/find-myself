@@ -13,11 +13,14 @@ import * as Layout from './cave-layout.js'
 // camera — its share (its speed) of the camera's travel — so where the
 // world in front stands still, so does the back. It is painted in its own
 // space — the window plus its share of the travel — and baked once per
-// live k, in columns under 2048 px.
+// live k, in columns under 2048 px, BAKE_DOWN times smaller than it is
+// drawn (sampled smoothly): painted soft as it is, it holds no detail
+// that fine, and a full-size bake of it took 10 MB of texture.
 //
 const COLORS = CAVE_CFG.backdrop
 const SPRITE_PREFIX = 'cave0-backdrop-v12-'
 const TILE_MAX = 2048
+const BAKE_DOWN = 2
 const GRAIN_SEED = 9100
 //
 // The layers back to front: speed (share of the travel), seed, how much
@@ -95,7 +98,9 @@ export function onDraw(inst, view) {
   const k = inst.k
   inst.tiles.forEach(tile => k.drawSprite({
     sprite: tile.name,
-    pos: k.vec2(Math.round(view.left * (1 - tile.speed)) + tile.x, Math.round(view.top * (1 - tile.speed)))
+    pos: k.vec2(Math.round(view.left * (1 - tile.speed)) + tile.x, Math.round(view.top * (1 - tile.speed))),
+    width: tile.w,
+    height: tile.h
   }))
 }
 
@@ -142,13 +147,14 @@ function bakeLayers(k, view) {
 }
 function bakeTile(k, tile, view) {
   const canvas = document.createElement('canvas')
-  canvas.width = tile.w
-  canvas.height = tile.h
+  canvas.width = Math.ceil(tile.w / BAKE_DOWN)
+  canvas.height = Math.ceil(tile.h / BAKE_DOWN)
   const ctx = canvas.getContext('2d')
+  ctx.scale(1 / BAKE_DOWN, 1 / BAKE_DOWN)
   ctx.translate(-tile.x, 0)
   paintLayer(ctx, tile.layer, view)
   applyForestFilmGrainToCanvas(canvas, tile.seed)
-  k.loadSprite(tile.name, canvas)
+  k.loadSprite(tile.name, canvas, { singular: true, filter: 'linear' })
 }
 //
 // A layer painted small (blurDown times) on a scratch canvas, then scaled

@@ -189,6 +189,24 @@ const PAGE_BLIT_NEW = '_blit(e,r,n,o,s,i,a){return this._put(e,r,n,o,s,i,a);let 
 const PAGE_REMOVE_OLD = 'this._tex2Map.get(a).ctx.clearRect(n,o,s,i),this._used.delete(e),this._hasPendingRefresh=!0}'
 const PAGE_REMOVE_NEW = 'a.update(this._scratch(s,i),n,o),this._used.delete(e)}'
 //
+// A packer's first page only once a picture is packed onto it. Kaplay has
+// one packer per texture filter and gave each a 2048² page (16 MB) the
+// moment it was made — and it is made by the first sprite loaded with
+// that filter, a texture of its own or not. Every level loads its smooth
+// atlases (`filter: 'linear'`, each on its own texture) and so carried
+// an empty 16 MB page for the smooth packer all along. The page's size is
+// read off the packer, and the page is made when the first packed picture
+// (or the white pixel) needs it.
+//
+const PAGE_LAZY_CTOR_OLD = 'this._pad=i;this._newTexture()}_textures=[]'
+const PAGE_LAZY_CTOR_NEW = 'this._pad=i}_textures=[]'
+const PAGE_LAZY_ADD_OLD = '{el:u,ctx:f,tex:p}=this._curMap,g=u.width,x=u.height,'
+const PAGE_LAZY_ADD_NEW = 'u,f,p,g=this._w,x=this._h,'
+const PAGE_LAZY_FIT_OLD = '&&r.h===1))return this._single(e);let d=a,A=a,'
+const PAGE_LAZY_FIT_NEW = '&&r.h===1))return this._single(e);({el:u,ctx:f,tex:p}=this._curMap||this._newTexture());let d=a,A=a,'
+const PAGE_LAZY_WHITE_OLD = '{el:{width:r,height:n},tex:o}=e._curMap,'
+const PAGE_LAZY_WHITE_NEW = '{el:{width:r,height:n},tex:o}=e._curMap||e._newTexture(),'
+//
 // The typed queues rewrite the push-limit patch's line, so their marker
 // stands for both.
 //
@@ -254,7 +272,16 @@ const PATCHES = [
     markers: ['ze({tfast:1,'],
     pairs: [[TEX_POLY_SE_OLD, TEX_POLY_SE_NEW], [TEX_POLY_COUNT_OLD, TEX_POLY_COUNT_NEW], [TEX_POLY_ZE_OLD, TEX_POLY_ZE_NEW], [ZE_VIEW_OLD, ZE_VIEW_NEW]]
   },
-  { markers: ['l.game.sceneEvents.length=0'], pairs: [[SCENE_EVENTS_OLD, SCENE_EVENTS_NEW]] }
+  { markers: ['l.game.sceneEvents.length=0'], pairs: [[SCENE_EVENTS_OLD, SCENE_EVENTS_NEW]] },
+  {
+    markers: ['this._curMap||this._newTexture()'],
+    pairs: [
+      [PAGE_LAZY_CTOR_OLD, PAGE_LAZY_CTOR_NEW],
+      [PAGE_LAZY_ADD_OLD, PAGE_LAZY_ADD_NEW],
+      [PAGE_LAZY_FIT_OLD, PAGE_LAZY_FIT_NEW],
+      [PAGE_LAZY_WHITE_OLD, PAGE_LAZY_WHITE_NEW]
+    ]
+  }
 ]
 
 for (const name of DIST_FILES) {

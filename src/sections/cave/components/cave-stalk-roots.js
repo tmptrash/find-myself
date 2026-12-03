@@ -39,8 +39,13 @@ import * as Surface from '../utils/cave-surface.js'
 // it shows only faintly (BORE_SHOW of it). All of it is baked as one (every line's and rootlet's contour
 // first, then every body, then every lit middle), so where roots meet
 // their bodies run into one another inside one unbroken outline. Baked
-// once per live k, on canvases no wider or taller than TILE px (film
-// grain as on every bake), drawn as sprites.
+// once per live k (film grain as on every bake): the roots are thin lines
+// through a picture as big as the cave that is all but empty, so of the
+// painted picture only the CELL px cells that hold any ink are kept, side
+// by side on one atlas (ATLAS_W px wide at the most; each with EDGE px of
+// the picture round it, so no seam shows where two meet) — a few MB of
+// texture where the whole picture took 17 — and the cells in view are
+// drawn from it in one batch.
 //
 const NET = {
   hall: { pts: [[2440, 1050], [2300, 1200], [2000, 1240], [1500, 1250], [1000, 1250], [600, 1220], [300, 1200], [120, 1230], [30, 1450], [30, 1700], [30, 2000], [30, 2200], [100, 2320], [400, 2330], [700, 2330]], w: [3.5, 5.5] },
@@ -68,7 +73,10 @@ const LIGHT = 0.3
 const BORE_SHOW = 0.3
 const ROOTLETS = { every: [18, 40], long: [9, 22], turn: [0.6, 1.1], bend: 1.5, w: 0.45, tip: 0.35, steps: 5 }
 const ROOTLET_SEED = 7351
-const TILE = 2048
+const CELL = 64
+const EDGE = 1
+const ATLAS_W = 2048
+const RGBA = 4
 const PAD = 6
 const GRAIN_SEED = 7301
 const SPRITE = 'cave0-stalk-roots'
@@ -166,7 +174,7 @@ export function createNet(cfg) {
   const lines = Object.fromEntries(Object.entries(NET).map(([name, spec]) => [name, layLine(rng, spec)]))
   const all = Object.values(lines)
   const net = { k: cfg.k, seed: NET_SEED, lines, all, branches: [], rootlets: sproutAll(createSeededRandom(ROOTLET_SEED), all, 0), getView: cfg.getView, isShown: cfg.isShown ?? null }
-  cfg.k.add([cfg.k.z(cfg.z), { draw: () => drawTiles(net, bakesOf(net)) }])
+  cfg.k.add([cfg.k.z(cfg.z), { draw: () => drawCells(net, bakesOf(net)) }])
   return net
 }
 
@@ -222,15 +230,15 @@ export function onDraw(inst) {
   inst.pulses.length && drawPulses(inst, inst.getView())
 }
 //
-// Baked tiles in view drawn (none while the stalk-eyes are hidden).
+// The baked cells in view drawn (none while the stalk-eyes are hidden).
 //
-function drawTiles(owner, tiles) {
+function drawCells(owner, cells) {
   if (owner.isShown && !owner.isShown()) return
   const view = owner.getView()
-  for (let i = 0; i < tiles.length; i++) {
-    const t = tiles[i]
-    if (t.x > view.right || t.x + t.w < view.left || t.y > view.bottom || t.y + t.h < view.top) continue
-    owner.k.drawSprite({ sprite: t.sprite, pos: t.at })
+  for (let i = 0; i < cells.length; i++) {
+    const c = cells[i]
+    if (c.at.x > view.right || c.at.x + CELL < view.left || c.at.y > view.bottom || c.at.y + CELL < view.top) continue
+    owner.k.drawSprite({ sprite: SPRITE, quad: c.quad, pos: c.at, width: CELL, height: CELL })
   }
 }
 //
@@ -475,38 +483,64 @@ function between(rng, [from, to]) {
   return from + rng() * (to - from)
 }
 //
-// The root system's bakes on this live k (made once): the trunk's lines
-// and every eye's root, painted as one and cut into tiles no bigger than
-// TILE px, nothing of them past the world's bottom.
+// The root system's bake on this live k (made once): the trunk's lines
+// and every eye's root, painted as one (nothing of them past the world's
+// bottom), its inked cells kept on one atlas — each cell's place in the
+// world (`at`) and its part of the atlas (`quad`) come back.
 //
 function bakesOf(net) {
   const own = bakedFor.get(net.k)
   if (own) return own
-  const tiles = []
-  bakeRoot(net, tiles)
-  bakedFor.set(net.k, tiles)
-  return tiles
+  const cells = bakeRoot(net)
+  bakedFor.set(net.k, cells)
+  return cells
 }
-function bakeRoot(net, tiles) {
+function bakeRoot(net) {
+  const k = net.k
   const box = boxOf([...net.all, ...net.branches.flat(), ...net.rootlets])
-  for (let tx = box.x1; tx < box.x2; tx += TILE) {
-    for (let ty = box.y1; ty < box.y2; ty += TILE) {
-      const w = Math.ceil(Math.min(TILE, box.x2 - tx))
-      const h = Math.ceil(Math.min(TILE, box.y2 - ty))
-      const canvas = document.createElement('canvas')
-      canvas.width = w
-      canvas.height = h
-      const ctx = canvas.getContext('2d')
-      paintRoots(ctx, net, tx, ty)
-      ctx.clearRect(0, Layout.WORLD_H - ty, w, h)
-      ctx.translate(-tx, -ty)
-      Burrow.cutBores(ctx, { x1: tx, y1: ty, x2: tx + w, y2: ty + h }, BORE_SHOW)
-      applyForestFilmGrainToCanvas(canvas, GRAIN_SEED + net.seed + tx + ty)
-      const sprite = `${SPRITE}-${Math.round(tx)}-${Math.round(ty)}`
-      net.k.loadSprite(sprite, canvas)
-      tiles.push({ sprite, x: tx, y: ty, w, h, at: net.k.vec2(tx, ty) })
-    }
+  const w = Math.ceil(box.x2 - box.x1)
+  const h = Math.ceil(Math.min(box.y2, Layout.WORLD_H) - box.y1)
+  const whole = document.createElement('canvas')
+  whole.width = w
+  whole.height = h
+  const ctx = whole.getContext('2d', { willReadFrequently: true })
+  paintRoots(ctx, net, box.x1, box.y1)
+  ctx.translate(-box.x1, -box.y1)
+  Burrow.cutBores(ctx, { x1: box.x1, y1: box.y1, x2: box.x1 + w, y2: box.y1 + h }, BORE_SHOW)
+  applyForestFilmGrainToCanvas(whole, GRAIN_SEED + net.seed)
+  const inked = inkedCells(ctx.getImageData(0, 0, w, h))
+  const slot = CELL + EDGE * 2
+  const cols = Math.floor(ATLAS_W / slot)
+  const atlas = document.createElement('canvas')
+  atlas.width = Math.min(cols, inked.length) * slot || slot
+  atlas.height = Math.ceil(inked.length / cols) * slot || slot
+  const actx = atlas.getContext('2d')
+  const cells = inked.map(([cx, cy], i) => {
+    const ax = i % cols * slot
+    const ay = Math.floor(i / cols) * slot
+    actx.drawImage(whole, cx * CELL - EDGE, cy * CELL - EDGE, slot, slot, ax, ay, slot, slot)
+    return { at: k.vec2(box.x1 + cx * CELL, box.y1 + cy * CELL), quad: k.quad((ax + EDGE) / atlas.width, (ay + EDGE) / atlas.height, CELL / atlas.width, CELL / atlas.height) }
+  })
+  k.loadSprite(SPRITE, atlas, { singular: true })
+  whole.width = 0
+  whole.height = 0
+  return cells
+}
+//
+// The cells of a picture ([column, row] each, CELL px a cell) that hold
+// any ink.
+//
+function inkedCells(image) {
+  const { width: w, height: h, data: px } = image
+  const cols = Math.ceil(w / CELL)
+  const has = new Uint8Array(cols * Math.ceil(h / CELL))
+  for (let y = 0; y < h; y++) {
+    const row = Math.floor(y / CELL) * cols
+    for (let x = 0; x < w; x++) px[(y * w + x) * RGBA + RGBA - 1] && (has[row + Math.floor(x / CELL)] = 1)
   }
+  const cells = []
+  has.forEach((on, i) => on && cells.push([i % cols, Math.floor(i / cols)]))
+  return cells
 }
 function boxOf(lines) {
   const box = { x1: Infinity, y1: Infinity, x2: -Infinity, y2: -Infinity }

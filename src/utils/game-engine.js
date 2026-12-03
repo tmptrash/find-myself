@@ -8,6 +8,7 @@ import { sceneForestComplete } from "../sections/forest/scenes/forest-complete.j
 import { sceneCaveLevel0 } from "../sections/cave/scenes/level0.js"
 import { sceneCaveGiantDev } from "../sections/cave/scenes/giant-dev.js"
 import { loadHeroSprites, loadHeroPicture } from "../components/hero.js"
+import * as EyeHud from "./eye-hud.js"
 import * as TouchInput from "./touch-input.js"
 import * as Fullscreen from "./fullscreen.js"
 import * as BootLoader from "./boot-loader.js"
@@ -229,10 +230,11 @@ export async function bootEngine(resolutionMode) {
   focusGameCanvas()
   installLevelFadeIn(k)
   //
-  // Hero frames are cut from a picture sheet — it must be decoded before
-  // the setup tasks bake them
+  // Hero frames are cut from a picture sheet, the watching eyes' frames
+  // from theirs — they must be decoded before the setup tasks bake the
+  // hero's and the scenes load their eye
   //
-  await loadHeroPicture()
+  await Promise.all([loadHeroPicture(), EyeHud.loadPictures()])
   const setupTasks = buildSetupTasks(k)
   const soundTasks = buildSoundTasks(k)
   totalTasks = setupTasks.length + soundTasks.length
@@ -576,9 +578,6 @@ function buildSetupTasks(k) {
   return [
     () => k.loadFont(CFG.visual.fonts.regularFull.replace(/'/g, ''), "./fonts/JetBrainsMono_Regular.ttf"),
     () => k.loadFont(CFG.visual.fonts.thinFull.replace(/'/g, ''), "./fonts/JetBrainsMono_Thin.ttf"),
-    () => k.loadSprite("eye-hud-0", "./eye_0.png"),
-    () => k.loadSprite("eye-hud-1", "./eye_1.png"),
-    () => k.loadSprite("eye-hud-2", "./eye_2.png"),
     () => loadHeroSprites(k),
     () => sceneReady(k),
     () => sceneForestHeroFramesPreview(k),

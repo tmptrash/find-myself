@@ -69,9 +69,10 @@ let moving = []
  * @param {number} x - World X
  * @param {number} fromY - Ray start Y
  * @param {number} depth - Ray length (px, downwards)
+ * @param {boolean} [still=false] - Onto the platforms alone, past the moving lines (for a body that is one of them: a woodlouse's ball, never resting on its own top)
  * @returns {number|null} Surface Y
  */
-export function raycast(x, fromY, depth) {
+export function raycast(x, fromY, depth, still = false) {
   const platforms = Layout.PLATFORMS
   let best = null
   for (let c = Math.round(x) - FOOT_SUPPORT_HALF; c <= Math.round(x) + FOOT_SUPPORT_HALF; c++) {
@@ -79,7 +80,7 @@ export function raycast(x, fromY, depth) {
       const line = lineOf(platforms[i])
       best = higher(best, line.raw[c - line.x0], fromY, depth)
     }
-    for (let i = 0; i < moving.length; i++) best = higher(best, moving[i].at(c), fromY, depth)
+    for (let i = 0; i < moving.length && !still; i++) best = higher(best, moving[i].at(c), fromY, depth)
   }
   return best
 }
@@ -105,9 +106,10 @@ export function setMovingLines(list) {
  * @param {number} x - Hero X
  * @param {number} fromY - Highest Y that counts
  * @param {number} toY - Lowest Y that counts
+ * @param {boolean} [still=false] - Of the platforms alone, the moving lines left out (the floor under what moves)
  * @returns {{platform: Object, y: number, x1: number, x2: number}|null}
  */
-export function walkUnder(x, fromY, toY) {
+export function walkUnder(x, fromY, toY, still = false) {
   let best = null
   Layout.PLATFORMS.forEach(p => {
     const line = lineOf(p)
@@ -116,7 +118,7 @@ export function walkUnder(x, fromY, toY) {
     if (y === undefined || Number.isNaN(y) || y < fromY || y > toY || (best && y >= best.y)) return
     best = { platform: p, y, x1: line.x1, x2: line.x2 }
   })
-  moving.forEach(line => {
+  still || moving.forEach(line => {
     const span = line.span()
     const y = span && walkOnMoving(line, x)
     if (!span || y === null || y < fromY || y > toY || (best && y >= best.y)) return

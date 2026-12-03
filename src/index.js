@@ -10,6 +10,10 @@ import * as PerfReadout from "./utils/perf-readout.js"
 import * as ContextRecovery from "./utils/context-recovery.js"
 import { fitPageSize } from "./utils/page-size.js"
 //
+// Level scenes' names begin with this.
+//
+const LEVEL_SCENE_PREFIX = 'lesson-'
+//
 // Force dark background for all elements
 //
 document.documentElement.style.backgroundColor = '#000000'
@@ -57,6 +61,12 @@ async function boot() {
   }
   setActiveEngine(k, RESOLUTION_MODE.NATIVE)
   installWindowResizeReboot()
-  await prewarmMenuAssets(k)
+  //
+  // Started straight at a level (?scene=lesson-…), the menu is not baked
+  // here: its pictures would be freed again as the level starts, after
+  // seconds of baking under the loader — the way back to the menu bakes
+  // them then (goToMenuAfterAssets).
+  //
+  startScene.startsWith(LEVEL_SCENE_PREFIX) || await prewarmMenuAssets(k)
   await prepareSceneAssetsThenEnterScene(k, startScene)
 }

@@ -763,7 +763,7 @@ function bake(k) {
   if (atlasFor.has(k)) return
   atlas ??= buildAtlas()
   if (!atlas) return
-  k.loadSprite(SPRITE, atlas.canvas, { filter: 'linear' })
+  k.loadSprite(SPRITE, atlas.canvas, { singular: true, filter: 'linear' })
   atlasFor.set(k, atlas.parts)
 }
 function buildAtlas() {

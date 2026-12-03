@@ -28,7 +28,8 @@ import * as Plants from '../utils/cave-plants.js'
 // then creeps on (CREEP px/s); from a host with less than LEAVE_FOOD it
 // goes to the nearest one on its floor within HOST_REACH px that has at
 // least ENTER_FOOD and the fewest sitters (WALK px/s on the floor).
-// Something big within FREEZE_R px keeps it still for FREEZE s.
+// Something big right by it (cave-eco.js tells it so) keeps it still for
+// FREEZE s.
 // Now and then (PERCH_CHANCE of the times it moves on) it leaves its
 // plant for a perch on its floor within PERCH_REACH px — a host with no
 // food (perch: it creeps on up it without a stop to its highest spot,
@@ -67,7 +68,6 @@ const CREEP = 6
 const WALK = 10
 const WALK_LIFT = 4
 const ARRIVE = 2
-const FREEZE_R = 38
 const FREEZE = 1.6
 const TILT_MAX = 1.1
 const TURN_RATE = 5
@@ -202,7 +202,7 @@ export function isPerch(host) {
  * or leave for a richer plant, and keeping still by something big.
  * @param {Object} inst - Aphid
  * @param {number} dt - Seconds since it last thought
- * @param {boolean} scared - Something big is within FREEZE_R px of it
+ * @param {boolean} scared - Something big is right by it
  */
 export function think(inst, dt, scared) {
   const host = inst.hosts[inst.host]

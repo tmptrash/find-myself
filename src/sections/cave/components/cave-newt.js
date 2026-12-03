@@ -342,6 +342,7 @@ const REACH_MOST = 22
 const CHEWS = 4
 const CHEW_TIME = 0.5
 const CHEW_NOD = 3
+const PULL_LIFT = 6
 const MOUTHFUL_LEAST = 0.25
 const BITS_PER_CHEW = 2
 const BITS_MOST = 12
@@ -617,6 +618,9 @@ export function create(cfg) {
     waitFor: 0,
     bite: null,
     biteKind: null,
+    meal: false,
+    tear: null,
+    pull: 0,
     into: -1,
     passing: false,
     den: -1,
@@ -1127,7 +1131,7 @@ export function noseOf(inst) {
  * @param {string} bit - The part a bit torn off it is drawn as
  * @param {number} scale - How big the mouthful is drawn
  * @param {number} bitScale - How big a bit of it is drawn
- * @param {Object|null} [held=null] - A whole animal it holds in its jaws while it chews it (a runner: cave-eco.js draws it)
+ * @param {Object|null} [held=null] - What it holds in its jaws while it chews it — a whole runner, a piece torn off a woodlouse (cave-eco.js draws it)
  */
 export function takeMouthful(inst, body, bit, scale, bitScale, held = null) {
   const m = inst.mouthful
@@ -1138,6 +1142,26 @@ export function takeMouthful(inst, body, bit, scale, bitScale, held = null) {
   m.left = CHEWS
   m.chewIn = CHEW_TIME
   m.held = held
+}
+
+/**
+ * It pulls at what its jaws have closed on (a piece of a woodlouse it
+ * tears off: cave-eco.js): out on a floor its head comes up PULL_LIFT px
+ * the harder it pulls.
+ * @param {Object} inst - Newt
+ * @param {number} share - How hard, 0 … 1
+ */
+export function pullAt(inst, share) {
+  inst.pull = share
+}
+
+/**
+ * Whether it has a mouthful still to chew.
+ * @param {Object} inst - Newt
+ * @returns {boolean}
+ */
+export function isChewing(inst) {
+  return inst.mouthful.left > 0
 }
 
 /**
@@ -2502,7 +2526,9 @@ function goDown(inst, eco) {
 }
 //
 // In a burrow: down its way to the chamber, lying there along it till
-// its time is up, then on through the chamber and up another of its ways
+// its time is up — and, a meal lying by it there (meal: a woodlouse it
+// eats a piece at a time, cave-eco.js), till that is gone —, then on
+// through the chamber and up another of its ways
 // — or round in the chamber and back up its own (see emerge) — and out
 // onto the floor (to a side with room for all of it) — waiting under a
 // mouth the hero stands over —, on until its tail is clear of the mouth.
@@ -2520,7 +2546,7 @@ function burrow(inst, dt, eco, floor) {
     rested && reachChamber(inst, eco, hole)
     inst.stage = rested ? DEN.REST : DEN.IN
   } else if (inst.stage === DEN.REST) {
-    eco.time >= inst.emergeAt && emerge(inst, floor, hole)
+    eco.time >= inst.emergeAt && !inst.meal && emerge(inst, floor, hole)
   } else if (inst.stage === DEN.TURN) {
     swingOn(inst, dt)
     inst.turn.on || leave(inst, floor, hole)
@@ -2810,7 +2836,7 @@ function onPast(inst, i, den, v, z, over, n) {
 //
 function lay(inst, floor, seen, dt = 0) {
   const head = SPINE - 1
-  const look = inst.mouthful.left > 0 ? -CHEW_NOD * Math.sin(Math.PI * (1 - inst.mouthful.chewIn / CHEW_TIME)) : idleLook(inst) + inst.aimLift
+  const look = (inst.mouthful.left > 0 ? -CHEW_NOD * Math.sin(Math.PI * (1 - inst.mouthful.chewIn / CHEW_TIME)) : idleLook(inst) + inst.aimLift) + PULL_LIFT * inst.pull
   follow(inst)
   narrowAlong(inst)
   let mouth = null

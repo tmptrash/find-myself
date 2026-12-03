@@ -16,7 +16,9 @@ import * as Surface from '../utils/cave-surface.js'
 // then turning back, turning back at a run's end — and afraid of the
 // hero: once he comes close it bolts away from him, fast. Standing on a
 // top it now and then leaps up at a firefly over it, eating it — or
-// missing it and just landing again.
+// missing it and just landing again. A stalk-eye may coil round it
+// (coil): it is held where it stands, struggling, till the stalk-eye lets
+// it go (uncoil) — then it bolts.
 //
 // The body rides its run, its hips HIP_LIFT over the surface, turned to
 // the run's slope over its own length (the chord BODY_SPAN either side),
@@ -58,6 +60,15 @@ const DEG = 180 / Math.PI
 // feeler by its base set at a point of the head (the far one darker).
 //
 const ORIGIN = { x: 398.5, y: 318.3 }
+//
+// Its body as a stalk-eye's coil lies round it (axisOf; sheet px): its
+// middle BODY_MID off the middle of its hips' line, BODY_HALF long either
+// way of it and BODY_THICK round. Held in the coil it struggles, its tail
+// wagging as fast as at a run.
+//
+const BODY_MID = { x: -50, y: -150 }
+const BODY_HALF = 300
+const BODY_THICK = 170
 const TAIL = { piece: 'runnerTail', pivot: { x: 178.8, y: 57.7 }, at: { x: 20.4, y: 261.1 } }
 const FEELERS = [
   { piece: 'runnerFeeler0', pivot: { x: 20.5, y: 192.6 }, at: { x: 65.3, y: 17.1 }, far: true, phase: 0 },
@@ -485,6 +496,7 @@ export function create(cfg) {
     hip: { x: 0, y: 0 },
     hipAt: { x: 0, y: 0 },
     goneFor: 0,
+    coiled: false,
     kick: 0,
     pieceLo: -Infinity,
     pieceHi: Infinity,
@@ -611,6 +623,10 @@ export function keep(inst) {
  */
 export function onUpdate(inst, heroPos, food = null, beast = null) {
   const dt = inst.k.dt()
+  if (inst.coiled) {
+    inst.tailPhase += dt * (TAIL_HZ + TAIL_RUN_HZ)
+    return
+  }
   if (inst.goneFor > 0) {
     inst.goneFor -= dt
     inst.goneFor <= 0 && turnUp(inst)
@@ -650,7 +666,7 @@ export function onUpdate(inst, heroPos, food = null, beast = null) {
  * @param {{x: number, y: number}} from - Where he jumped (world)
  */
 export function startle(inst, from) {
-  if (inst.goneFor > 0 || inst.jump || !isNear(inst, from, STARTLE_R)) return
+  if (inst.goneFor > 0 || inst.coiled || inst.jump || !isNear(inst, from, STARTLE_R)) return
   const away = gainFrom(inst, from) >= 0 ? inst.dir : -inst.dir
   inst.hunt && endHunt(inst)
   inst.startledFor = STARTLE_TIME + inst.rng() * STARTLE_TIME_RANGE
@@ -691,10 +707,10 @@ export function release(inst, at) {
  * Sends the runner toward a spot along the run it is on.
  * @param {Object} inst - Runner instance
  * @param {{x: number, y: number}} to - World spot
- * @returns {boolean} False if the spot is off its run (or it is busy: caught, leaping, already sent)
+ * @returns {boolean} False if the spot is off its run (or it is busy: caught, held in a coil, leaping, already sent)
  */
 export function sendTo(inst, to) {
-  if (inst.goneFor > 0 || inst.jump || inst.goal !== null) return false
+  if (inst.goneFor > 0 || inst.coiled || inst.jump || inst.goal !== null) return false
   const at = nearestOn([inst.run], to)
   if (!at || at.d > GOAL_FIND) return false
   setGoal(inst, at.s)
@@ -816,12 +832,58 @@ export function stepped(inst) {
 }
 
 /**
- * Whether the runner is about (not caught and gone).
+ * Whether the runner is about (not caught and gone, nor held in a
+ * stalk-eye's coil).
  * @param {Object} inst - Runner instance
  * @returns {boolean}
  */
 export function isAbout(inst) {
-  return inst.goneFor <= 0
+  return inst.goneFor <= 0 && !inst.coiled
+}
+
+/**
+ * A stalk-eye has coiled round the runner: it is held where it stands,
+ * struggling (see BODY_MID), out of everything else's way.
+ * @param {Object} inst - Runner instance
+ */
+export function coil(inst) {
+  inst.coiled = true
+  inst.speed = 0
+  inst.jump = null
+  inst.goal = null
+  inst.hunt && endHunt(inst)
+}
+
+/**
+ * The stalk-eye lets the runner go: it bolts away from it (as when
+ * startled).
+ * @param {Object} inst - Runner instance
+ * @param {{x: number, y: number}} from - The stalk-eye's foot (world)
+ */
+export function uncoil(inst, from) {
+  inst.coiled = false
+  inst.startledFor = STARTLE_TIME + inst.rng() * STARTLE_TIME_RANGE
+  inst.stillFor = 0
+  inst.dir = gainFrom(inst, from) >= 0 ? inst.dir : -inst.dir
+  dash(inst)
+}
+
+/**
+ * The runner's body as a stalk-eye's coil lies round it (world px, see
+ * BODY_MID): its middle, the way along it (ax, ay: a unit way to its
+ * head), how long it is either way of its middle (half) and how thick
+ * (r) — written to `out`.
+ * @param {Object} inst - Runner instance
+ * @param {Object} out - Written
+ * @returns {Object} out
+ */
+export function axisOf(inst, out) {
+  toWorld(inst, BODY_MID.x, BODY_MID.y, out)
+  out.ax = inst.f.x
+  out.ay = inst.f.y
+  out.half = BODY_HALF * inst.unit
+  out.r = BODY_THICK * inst.unit
+  return out
 }
 
 /**
@@ -1762,7 +1824,7 @@ function bake(k) {
   if (atlasFor.has(k)) return
   atlas ??= buildAtlas()
   if (!atlas) return
-  k.loadSprite(SPRITE, atlas.canvas, { filter: 'linear' })
+  k.loadSprite(SPRITE, atlas.canvas, { singular: true, filter: 'linear' })
   atlasFor.set(k, atlas.parts)
 }
 function buildAtlas() {

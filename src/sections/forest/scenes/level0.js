@@ -858,18 +858,6 @@ const CAVE_BAKE_INPUTS_HOLD = 2
 // (Lake.disturb, 1: a full splash).
 //
 const HERO_FALL_WAVE = 1.6
-//
-// Life HUD flash on drowning death.
-//
-const LIFE_FLASH_COUNT = 20
-const LIFE_FLASH_INTERVAL = 0.05
-const LIFE_PARTICLE_COUNT = 15
-const LIFE_PARTICLE_SPEED_MIN = 80
-const LIFE_PARTICLE_SPEED_EXTRA = 40
-const LIFE_PARTICLE_LIFETIME_MIN = 0.8
-const LIFE_PARTICLE_LIFETIME_EXTRA = 0.4
-const LIFE_PARTICLE_SIZE_MIN = 4
-const LIFE_PARTICLE_SIZE_EXTRA = 4
 const GROUND_REVEAL_TREE_PAST_X = TREE_X + TRUNK_EXCLUDE_HALF
 //
 // Front ground layer: the base the forest-floor front decor, the bomb trees'
@@ -5868,8 +5856,9 @@ function finishDrowning(inst) {
   })
 }
 //
-// Shared life-HUD update for any death: reveal/flash/re-tint the life icon and
-// its particle burst, gentle chime. Shared by drowning and touch death.
+// Shared life-HUD update for any death: a gentle chime once the life eye is
+// shown (the eye itself stays as it is: no flash, no burst). Shared by
+// drowning and touch death.
 //
 function bumpForestLifeHudOnDeath(inst) {
   if (!inst.levelIndicator) {
@@ -5877,13 +5866,6 @@ function bumpForestLifeHudOnDeath(inst) {
   }
   if (!inst.levelIndicator?.lifeRevealed) return
   Sound.playGentleLifeSound(inst.sound)
-  if (inst.levelIndicator?.lifeImage?.sprite?.exists?.()) {
-    LevelIndicator.restoreLifeHud(inst.levelIndicator)
-    inst.levelIndicator._lifeFlashLock = true
-    const originalColor = inst.levelIndicator.lifeImage.sprite.color
-    flashLifeImageOnDrownDeath(inst.k, inst.levelIndicator, originalColor, 0)
-    createLifeParticlesOnDrownDeath(inst.k, inst.levelIndicator)
-  }
   syncForestPitCaveFlag(inst)
 }
 //
@@ -7670,112 +7652,6 @@ function beginDrownSinkTween(inst) {
     })
   } else {
     runSinkPhase(fromY, sinkTargetY, DROWN_UNIFIED_SINK_SPEED, completeDrown)
-  }
-}
-//
-// Flashes life icon gold/white on drowning death (forest gold — perception
-// happens through colour here).
-//
-function flashLifeImageOnDrownDeath(k, levelIndicator, originalColor, count) {
-  if (!levelIndicator?.lifeImage?.sprite?.exists?.()) return
-  if (count >= LIFE_FLASH_COUNT) {
-    levelIndicator.lifeImage.sprite.color = originalColor
-    levelIndicator.lifeImage.sprite.opacity = 1.0
-    levelIndicator._lifeFlashLock = false
-    return
-  }
-  const flashA = forestRgb(FOREST_GOLD_HEX)
-  const flashB = forestRgb('brightLight')
-  if (count % 2 === 0) {
-    levelIndicator.lifeImage.sprite.color = k.rgb(flashA.r, flashA.g, flashA.b)
-    levelIndicator.lifeImage.sprite.opacity = 1.0
-  } else {
-    levelIndicator.lifeImage.sprite.color = k.rgb(flashB.r, flashB.g, flashB.b)
-    levelIndicator.lifeImage.sprite.opacity = 0.5
-  }
-  k.wait(LIFE_FLASH_INTERVAL, () => flashLifeImageOnDrownDeath(k, levelIndicator, originalColor, count + 1))
-}
-//
-// Gold square particles radiating from life icon on death — batched on one
-// fixed layer instead of spawning 16 Kaplay game objects per death.
-//
-function createLifeParticlesOnDrownDeath(k, levelIndicator) {
-  if (!levelIndicator?.lifeImage?.sprite?.exists?.()) return
-  const lifeX = levelIndicator.lifeImage.sprite.pos.x
-  const lifeY = levelIndicator.lifeImage.sprite.pos.y
-  let pool = levelIndicator._lifeBurstPool
-  if (!pool || pool.k !== k) {
-    const tone = forestRgb(FOREST_GOLD_HEX)
-    pool = {
-      k,
-      list: [],
-      posScratch: k.vec2(0, 0),
-      color: k.rgb(tone.r, tone.g, tone.b)
-    }
-    levelIndicator._lifeBurstPool = pool
-    k.add([
-      k.z(CFG.visual.zIndex.ui + 10),
-      k.fixed(),
-      {
-        update() {
-          updateDrownLifeParticlePool(pool)
-        },
-        draw() {
-          drawDrownLifeParticlePool(pool)
-        }
-      }
-    ])
-  }
-  for (let i = 0; i < LIFE_PARTICLE_COUNT; i++) {
-    const angle = (Math.PI * 2 * i) / LIFE_PARTICLE_COUNT
-    const speed = LIFE_PARTICLE_SPEED_MIN + Math.random() * LIFE_PARTICLE_SPEED_EXTRA
-    const lifetime = LIFE_PARTICLE_LIFETIME_MIN + Math.random() * LIFE_PARTICLE_LIFETIME_EXTRA
-    const size = LIFE_PARTICLE_SIZE_MIN + Math.random() * LIFE_PARTICLE_SIZE_EXTRA
-    pool.list.push({
-      x: lifeX,
-      y: lifeY,
-      vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed,
-      size,
-      lifetime,
-      elapsed: 0
-    })
-  }
-}
-function updateDrownLifeParticlePool(pool) {
-  const list = pool.list
-  if (!list.length) return
-  const dt = pool.k.dt()
-  let write = 0
-  for (let i = 0; i < list.length; i++) {
-    const p = list[i]
-    p.elapsed += dt
-    if (p.elapsed >= p.lifetime) continue
-    p.x += p.vx * dt
-    p.y += p.vy * dt
-    list[write++] = p
-  }
-  list.length = write
-}
-function drawDrownLifeParticlePool(pool) {
-  const list = pool.list
-  if (!list.length) return
-  const { k, posScratch, color } = pool
-  for (let i = 0; i < list.length; i++) {
-    const p = list[i]
-    const opacity = 1 - p.elapsed / p.lifetime
-    if (opacity <= 0.01) continue
-    posScratch.x = p.x
-    posScratch.y = p.y
-    k.drawRect({
-      pos: posScratch,
-      width: p.size,
-      height: p.size,
-      anchor: 'center',
-      color,
-      opacity,
-      fixed: true
-    })
   }
 }
 //

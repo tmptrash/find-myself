@@ -1,115 +1,80 @@
 //
-// Pupil layout in eye_0.png local space (anchor at sprite centre, +Y down).
-// Tuned to match eye_line.png — large dark disc with a small upper-right glint.
+// The pupil of a watching eye, drawn over the eye's picture: a dark disc
+// with a small glint up and to its right, on the eye's white — an ellipse
+// given by its middle and its radii on the screen. Every size is a share
+// of the white's own radii, so one drawing serves every eye picture at
+// any size:
+// - the disc is PUPIL_R of the white's smaller radius;
+// - it turns toward what the eye watches, PUPIL_REACH of the radii off the
+//   white's middle at the most, and never out of the ellipse BOUNDS of the
+//   radii round that middle (tighter up and down, so it stays inside the
+//   dark ring round the white);
+// - its glint sits GLINT_AT of the disc's radius off its middle, GLINT_R
+//   of it round;
+// - the upper lid covers the white from its top down (`cover`: 0 open … 1
+//   shut): the disc and the glint are cut off straight along the lid's
+//   edge (an arc of ARC_STEPS steps), and nothing is drawn once the lid
+//   covers SHUT of the white.
 //
-const SCLERA_OFFSET_X = 0
-const SCLERA_OFFSET_Y = -6
-const SCLERA_RADIUS_X = 54
-const SCLERA_RADIUS_Y = 58
-const PUPIL_RADIUS = 26
-const PUPIL_MAX_OFFSET = 16
-//
-// Ellipse inset inside the sclera — tighter on Y so the pupil stays inside the black iris ring (especially at the top).
-//
-const PUPIL_BOUNDS_RADIUS_X_MUL = 0.48
-const PUPIL_BOUNDS_RADIUS_Y_MUL = 0.40
-const PUPIL_HIGHLIGHT_OFFSET_X = 7
-const PUPIL_HIGHLIGHT_OFFSET_Y = -9
-const PUPIL_HIGHLIGHT_RADIUS = 5.5
-const PUPIL_DEFAULT_RGB = { r: 0, g: 0, b: 0 }
-//
-// Top lid coverage per blink frame (0 = open, 1 = shut).
-//
-const EYE_LID_COVER_BY_FRAME = [0, 0.56, 1]
-const PUPIL_ARC_STEPS = 18
-//
-// @param {number} frameHeight - Display height of one eye frame in world px
-//
-export function eyeDisplayScaleFromHeight(frameHeight) {
-  return frameHeight / 239
-}
+const PUPIL_R = 0.46
+const PUPIL_REACH = 0.3
+const BOUNDS = [0.48, 0.4]
+const GLINT_AT = [0.27, -0.35]
+const GLINT_R = 0.21
+const GLINT_ALPHA = 0.95
+const GLINT_RGB = [255, 255, 255]
+const PUPIL_RGB = [0, 0, 0]
+const SHUT = 0.995
+const FAINT = 0.01
+const ARC_STEPS = 18
+
 /**
- * @param {number} eyeCenterX
- * @param {number} eyeCenterY
- * @param {number} targetX
- * @param {number} targetY
- * @param {number} displayScale
- * @returns {{ x: number, y: number }}
+ * Draws the pupil of an eye turned toward a target.
+ * @param {Object} k - Kaplay instance
+ * @param {Object} eye
+ * @param {number} eye.x - X of the middle of the eye's white (in the space it is drawn in)
+ * @param {number} eye.y - Y of it
+ * @param {number} eye.rx - The white's radius across
+ * @param {number} eye.ry - The white's radius up and down
+ * @param {number} eye.cover - How far the upper lid covers the white, 0 … 1
+ * @param {number} eye.targetX - X of what it watches
+ * @param {number} eye.targetY - Y of it
+ * @param {number} [eye.opacity=1]
+ * @param {boolean} [eye.fixed=false] - Drawn in screen space
  */
-function computeEyePupilWorldPos(eyeCenterX, eyeCenterY, targetX, targetY, displayScale) {
-  const scleraX = eyeCenterX + SCLERA_OFFSET_X * displayScale
-  const scleraY = eyeCenterY + SCLERA_OFFSET_Y * displayScale
-  const maxOff = PUPIL_MAX_OFFSET * displayScale
-  const dx = targetX - scleraX
-  const dy = targetY - scleraY
-  const len = Math.hypot(dx, dy) || 1
-  let ox = (dx / len) * maxOff
-  let oy = (dy / len) * maxOff
-  const rx = SCLERA_RADIUS_X * displayScale * PUPIL_BOUNDS_RADIUS_X_MUL
-  const ry = SCLERA_RADIUS_Y * displayScale * PUPIL_BOUNDS_RADIUS_Y_MUL
-  const mag = Math.hypot(ox / rx, oy / ry)
-  if (mag > 1) {
-    ox /= mag
-    oy /= mag
+export function drawEyePupil(k, eye) {
+  const { x, y, rx, ry, cover, targetX, targetY, opacity = 1, fixed = false } = eye
+  if (cover >= SHUT || opacity <= FAINT) return
+  const lidY = y - ry + cover * 2 * ry
+  const r = Math.min(rx, ry) * PUPIL_R
+  const dx = targetX - x
+  const dy = targetY - y
+  const far = Math.hypot(dx, dy) || 1
+  let ox = dx / far * rx * PUPIL_REACH
+  let oy = dy / far * ry * PUPIL_REACH
+  const out = Math.hypot(ox / (rx * BOUNDS[0]), oy / (ry * BOUNDS[1]))
+  if (out > 1) {
+    ox /= out
+    oy /= out
   }
-  return { x: scleraX + ox, y: scleraY + oy }
+  const px = x + ox
+  const py = y + oy
+  if (py + r <= lidY) return
+  drawDiscUnderLid(k, px, py, r, lidY, k.rgb(...PUPIL_RGB), opacity, fixed)
+  drawDiscUnderLid(k, px + GLINT_AT[0] * r, py + GLINT_AT[1] * r, GLINT_R * r, lidY, k.rgb(...GLINT_RGB), opacity * GLINT_ALPHA, fixed)
 }
-/**
- * @param {Object} k
- * @param {Object} cfg
- * @param {number} cfg.centerX
- * @param {number} cfg.centerY
- * @param {number} cfg.displayScale
- * @param {number} cfg.frameIndex
- * @param {number} cfg.targetX
- * @param {number} cfg.targetY
- * @param {number} [cfg.opacity=1]
- * @param {boolean} [cfg.fixed=false]
- * @param {{r: number, g: number, b: number}} [cfg.pupilRgb] - Pupil colour; black when omitted
- */
-export function drawTrackingEyePupil(k, cfg) {
-  const {
-    centerX,
-    centerY,
-    displayScale,
-    frameIndex,
-    targetX,
-    targetY,
-    opacity = 1,
-    fixed = false,
-    pupilRgb = PUPIL_DEFAULT_RGB
-  } = cfg
-  const cover = EYE_LID_COVER_BY_FRAME[frameIndex] ?? 0
-  if (cover >= 0.995 || opacity <= 0.01) return
-  const scleraY = centerY + SCLERA_OFFSET_Y * displayScale
-  const ry = SCLERA_RADIUS_Y * displayScale
-  const lidY = scleraY - ry + cover * 2 * ry
-  const pupil = computeEyePupilWorldPos(centerX, centerY, targetX, targetY, displayScale)
-  const pr = PUPIL_RADIUS * displayScale
-  const hr = PUPIL_HIGHLIGHT_RADIUS * displayScale
-  const hx = pupil.x + PUPIL_HIGHLIGHT_OFFSET_X * displayScale
-  const hy = pupil.y + PUPIL_HIGHLIGHT_OFFSET_Y * displayScale
-  if (!pointVisibleBelowLid(pupil.x, pupil.y, pr, lidY)) return
-  drawCircleClippedBelowLid(k, pupil.x, pupil.y, pr, lidY, k.rgb(pupilRgb.r, pupilRgb.g, pupilRgb.b), opacity, fixed)
-  pointVisibleBelowLid(hx, hy, hr, lidY) &&
-    drawCircleClippedBelowLid(k, hx, hy, hr, lidY, k.rgb(255, 255, 255), opacity * 0.95, fixed)
-}
-function pointVisibleBelowLid(px, py, r, lidY) {
-  return py + r > lidY
-}
-function drawCircleClippedBelowLid(k, cx, cy, r, lidY, color, opacity, fixed) {
-  if (cy - r >= lidY) {
-    k.drawCircle({ pos: k.vec2(cx, cy), radius: r, color, opacity, fixed })
-    return
-  }
+//
+// A disc, what of it lies under the lid's edge (a level line at lidY):
+// whole, or the arc under that line closed straight along it.
+//
+function drawDiscUnderLid(k, cx, cy, r, lidY, color, opacity, fixed) {
   if (cy + r <= lidY) return
-  const dy = (lidY - cy) / r
-  const clamped = Math.max(-1, Math.min(1, dy))
-  const beta = Math.asin(clamped)
+  if (cy - r >= lidY) return k.drawCircle({ pos: k.vec2(cx, cy), radius: r, color, opacity, fixed })
+  const beta = Math.asin(Math.max(-1, Math.min(1, (lidY - cy) / r)))
   const pts = []
-  for (let i = 0; i <= PUPIL_ARC_STEPS; i++) {
-    const ang = beta + ((Math.PI - 2 * beta) * i) / PUPIL_ARC_STEPS
-    pts.push(k.vec2(cx + r * Math.cos(ang), cy + r * Math.sin(ang)))
+  for (let i = 0; i <= ARC_STEPS; i++) {
+    const a = beta + (Math.PI - 2 * beta) * i / ARC_STEPS
+    pts.push(k.vec2(cx + r * Math.cos(a), cy + r * Math.sin(a)))
   }
   k.drawPolygon({ pts, color, opacity, fixed })
 }

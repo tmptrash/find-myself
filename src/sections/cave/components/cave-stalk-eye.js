@@ -116,14 +116,20 @@ const ARM_ALARM = 0.12
 // anew only after TOUCH_GAP s without a touch — and it is wide awake,
 // armed and on guard at once, and for STRUCK s after it not spent (a
 // touch rouses it even just after a lunge) and lunging at prey within its
-// reach at once. Holding prey it does not kill while other prey is
-// within its reach, it lets it go, unwinds HURRY times as fast and lunges
-// on from there — the hero does not get past under it.
+// reach at once — the hero does not get past under it (while it holds
+// prey it goes on holding it: he may slip by then).
+// A gentle one (cfg.gentle) is woken by what moves near it alone: it does
+// not feel a touch, nor a footfall — only a blow at least GENTLE_BLOW
+// hard (a landing), as a thud off to its side — and it lunges only once
+// the prey's own moving has roused it as much as moving wakes it (heed:
+// heedNear, the prey's paces alone, rising and dozing off as awake does;
+// what else moves by it — a runner — only keeps its eye open): the hero
+// creeping by it bit by bit gets past.
 //
 const TOUCH = 4
 const TOUCH_GAP = 0.4
 const STRUCK = 1.2
-const HURRY = 3
+const GENTLE_BLOW = 1
 //
 // Arm. Calm, its stalk bears small leaves (LEAFLET: `len` px, `w` of that
 // wide, times its scale) where its thorns would be; not spent, with prey
@@ -290,6 +296,8 @@ const HALF = 0.5
  * @param {number} [cfg.scale=1] - How big it is drawn (and how far it reaches)
  * @param {number} [cfg.seed] - Its own sway and veins (else all alike)
  * @param {boolean} [cfg.sleeps=false] - It starts asleep (see WAKE)
+ * @param {boolean} [cfg.gentle=false] - Only what moves near it wakes it (see GENTLE_BLOW)
+ * @param {(x: number, y: number, r: number) => number} [cfg.heedNear] - How much prey moves within r px of a point (px/s; a gentle one's heed)
  * @param {() => ({x: number, y: number}|null)} cfg.getHeroPos - Hero centre, null when there is none
  * @param {(x: number, y: number, r: number) => number} cfg.motionNear - How much moves within r px of a point (px/s, all paces together)
  * @param {(x: number, y: number, r: number, out: {x: number, y: number}) => boolean} cfg.findSight - The nearest thing it watches within r px of a point (written to out); false: none
@@ -321,6 +329,9 @@ export function create(cfg) {
     alarmFor: 0,
     touchFor: 0,
     struckFor: 0,
+    gentle: Boolean(cfg.gentle),
+    heedNear: cfg.heedNear ?? null,
+    heed: 0,
     arm: 0,
     leaflets: { ...THORNS, step: THORNS.step * scale, len: LEAFLET.len * scale, w: LEAFLET.w },
     roots: FOOT_ROOTS.map(def => footRoot(def, x, y, scale)),
@@ -507,6 +518,7 @@ export function alarm(inst, x, y) {
  * @param {number} power - How hard (1: a landing)
  */
 export function stepNear(inst, x, y, power) {
+  if (inst.gentle) return power >= GENTLE_BLOW && thump(inst, x, y, power)
   Math.hypot(x - inst.x, y - inst.y) <= guardReach(inst) ? alarm(inst, x, y) : thump(inst, x, y, power)
 }
 
@@ -522,11 +534,12 @@ export function guardReach(inst) {
 
 /**
  * Something has touched it (see TOUCH_GAP): its stalk twitches, it wakes
- * and goes for prey within its reach at once, spent or not.
+ * and goes for prey within its reach at once, spent or not (a gentle one
+ * feels nothing).
  * @param {Object} inst - Stalk-eye inst
  */
 export function touched(inst) {
-  if (inst.hidden) return
+  if (inst.hidden || inst.gentle) return
   inst.touchFor <= 0 && twitch(inst)
   inst.touchFor = TOUCH_GAP
   inst.struckFor = STRUCK
@@ -637,6 +650,7 @@ function wake(inst, dt) {
   const was = inst.awake
   const coil = inst.coil.stage
   coil !== STAGE.NONE && coil !== STAGE.RETRACT ? (inst.awake = 1) : stirOrDoze(inst, dt)
+  inst.gentle && inst.heedNear && heedPrey(inst, dt)
   const shut = 1 - inst.awake
   inst.roll = inst.awake < was ? Math.max(inst.roll, Math.min(1, shut / ROLL_BY)) : Math.min(inst.roll, shut)
 }
@@ -647,6 +661,14 @@ function stirOrDoze(inst, dt) {
   const motion = inst.motionNear(inst.x, inst.y, WAKE_R)
   const still = motion <= STILL_PACE && inst.stirFor <= 0
   inst.awake = Math.max(0, Math.min(1, inst.awake + (still ? -DOZE_RATE : WAKE_RATE * motion / RUN_PACE) * dt))
+}
+//
+// A gentle one's heed of its prey: rising with the prey's own moving near
+// it as its eye opens with all of it, dozing off as it keeps still.
+//
+function heedPrey(inst, dt) {
+  const motion = inst.heedNear(inst.x, inst.y, WAKE_R)
+  inst.heed = Math.max(0, Math.min(1, inst.heed + (motion > STILL_PACE ? WAKE_RATE * motion / RUN_PACE : -DOZE_RATE) * dt))
 }
 //
 // Its leaves drawn in and its thorns put out (arm 1), or back (see ARM;
@@ -676,7 +698,8 @@ function noteApproach(inst, hero) {
 //
 // How long prey has been within its reach: COIL_AFTER s on end (enraged
 // or on guard, RAGE_AFTER s; just touched, none) and it lunges — not
-// while it coils or is spent, nor before it is awake and armed.
+// while it coils or is spent, nor before it is awake and armed (a gentle
+// one: and heeds its prey, see GENTLE_BLOW).
 //
 function watchPrey(inst, dt) {
   const coil = inst.coil
@@ -684,7 +707,7 @@ function watchPrey(inst, dt) {
   const prey = inst.restFor > 0 ? null : preyInReach(inst)
   inst.nearFor = prey && prey === coil.prey ? inst.nearFor + dt : 0
   coil.prey = prey
-  prey && inst.awake >= 1 && inst.arm >= 1 && inst.nearFor >= lungeAfter(inst) && startLunge(inst)
+  prey && inst.awake >= 1 && inst.arm >= 1 && (!inst.gentle || inst.heed >= 1) && inst.nearFor >= lungeAfter(inst) && startLunge(inst)
 }
 //
 // How long prey must have been within its reach before it lunges now.
@@ -708,14 +731,13 @@ function reachOf(inst) {
 }
 //
 // The lunge begins: at the spot its coil would begin round the prey as
-// it lies now, from where its stalk lies.
+// it lies now.
 //
 function startLunge(inst) {
   const coil = inst.coil
   coil.stage = STAGE.LUNGE
   coil.t = 0
   inst.nearFor = 0
-  copyPoints(inst.reach, inst.from)
   loopAt(inst, 0, coil.aim)
 }
 //
@@ -725,11 +747,9 @@ function startLunge(inst) {
 function runCoil(inst, dt) {
   const coil = inst.coil
   if (coil.stage === STAGE.NONE) return copyPoints(inst.pts, inst.reach)
-  const hurried = inst.struckFor > 0 && (coil.stage === STAGE.UNWIND || coil.stage === STAGE.RETRACT)
-  coil.t += hurried ? dt * HURRY : dt
+  coil.t += dt
   const held = coil.stage === STAGE.WRAP || coil.stage === STAGE.HOLD || coil.stage === STAGE.UNWIND
   held && !inst.shapeOf(coil.prey, coil.shape) && coil.stage !== STAGE.UNWIND && letGo(inst)
-  held && coil.stage !== STAGE.UNWIND && inst.struckFor > 0 && !coil.shape.kills && otherPrey(inst) && letGo(inst)
   if (coil.stage === STAGE.LUNGE) return lunge(inst, dt)
   if (coil.stage === STAGE.RETRACT) return retract(inst)
   if (coil.stage === STAGE.WRAP) return wrap(inst)
@@ -737,7 +757,7 @@ function runCoil(inst, dt) {
   unwind(inst)
 }
 //
-// Lunging: its stalk eased from where it lay onto the spot it aims at,
+// Lunging: its stalk eased from where it stood onto the spot it aims at,
 // that spot following the prey; there, the prey caught if it still lies
 // by it, else missed.
 //
@@ -747,7 +767,7 @@ function lunge(inst, dt) {
   seen && followPrey(inst, dt)
   const u = ease(coil.t / LUNGE)
   layReach(inst, coil.aim)
-  for (let i = 0; i <= SEGMENTS; i++) mixPoint(inst.reach[i], inst.from[i], inst.reach[i], u)
+  for (let i = 0; i <= SEGMENTS; i++) mixPoint(inst.reach[i], inst.pts[i], inst.reach[i], u)
   inst.loopCount = 0
   setEye(inst, inst.reach[SEGMENTS])
   if (coil.t < LUNGE) return
@@ -801,23 +821,7 @@ function letGo(inst) {
 function unwind(inst) {
   const coil = inst.coil
   layCoil(inst, 1 - ease(coil.t / UNWIND))
-  coil.t >= UNWIND && (inst.struckFor > 0 ? lungeOn(inst) : startRetract(inst))
-}
-//
-// Other prey than what it holds within its reach now.
-//
-function otherPrey(inst) {
-  const prey = inst.findPrey(inst.x, inst.y, inst.coilR * reachOf(inst))
-  return Boolean(prey) && prey !== inst.coil.prey
-}
-//
-// Touched as it let go: on at prey within its reach straight from where
-// its stalk lies, else back up.
-//
-function lungeOn(inst) {
-  const coil = inst.coil
-  coil.prey = preyInReach(inst)
-  coil.prey ? startLunge(inst) : startRetract(inst)
+  coil.t >= UNWIND && startRetract(inst)
 }
 //
 // Back up to stand: from where its stalk lies now; spent from now on

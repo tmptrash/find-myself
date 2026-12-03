@@ -286,9 +286,9 @@ const HERO_COIL_LOUD = 1
 // on guard (StalkEye.stepNear), as each step of a newt's and a woodlouse
 // going by within it do (StalkEye.alarm); and the thud of a woodlouse
 // falling (LOUSE_THUMP at its loudest). The hero touching it (his body
-// HERO_TOUCH_R px round about his middle — even safe just after coming
-// back: that is over then) or a woodlouse going by (LOUSE_TOUCH_R) rouses
-// it at once (StalkEye.touched).
+// HERO_TOUCH_R px round about his middle; not while he is safe just after
+// coming back, blinking) or a woodlouse going by (LOUSE_TOUCH_R) rouses it
+// at once (StalkEye.touched).
 //
 const PACE_SNAP = 60
 const STEP_THUMP = 0.6
@@ -383,9 +383,11 @@ const RESPAWN_BURST_COUNT = 14
 const RESPAWN_DELAY = 2.3
 //
 // Back from a death the hero blinks and is safe for a while, as in the
-// forest (CFG.game.respawnGraceSec): the lurker does not hunt him.
+// forest (CFG.game.respawnGraceSec): nothing hunts him; and the newts
+// within RESPAWN_CLEAR px of where he comes back run off from there.
 //
 const RESPAWN_GRACE_SEC = CFG.game.respawnGraceSec
+const RESPAWN_CLEAR = 260
 const RESPAWN_BLINK_SEC = CFG.game.respawnBlinkSec
 const DEATH_SHAKE = 5
 const FALL_OUT_Y = Layout.WORLD_H + 120
@@ -668,7 +670,7 @@ function build(k, opts) {
   inst.haggyHeld = (prey, at, angle, bites, kick, chew, claws, jaws) => drawHaggyHeld(inst, prey, at, angle, bites, kick, chew, claws, jaws)
   const getHeroPos = () => heroPos(inst)
   const getView = () => View.worldRect(inst.view)
-  inst.stalkEyes = Layout.STALK_EYES.map((spot, i) => StalkEye.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, sleeps: spot.sleeps, getHeroPos, getView, motionNear: (x, y, r) => motionNear(inst, x, y, r), findSight: (x, y, r, out) => sightNear(inst, x, y, r, out), findPrey: (x, y, r) => stalkEyePrey(inst, x, y, r), shapeOf: (prey, out) => coiledShape(inst, prey, out), onCatch: prey => onCoilCatch(inst, prey, i), onLetGo: prey => onCoilLetGo(inst, prey, i) }))
+  inst.stalkEyes = Layout.STALK_EYES.map((spot, i) => StalkEye.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, sleeps: spot.sleeps, gentle: spot.gentle, heedNear: (x, y, r) => preyMotionNear(inst, x, y, r), getHeroPos, getView, motionNear: (x, y, r) => motionNear(inst, x, y, r), findSight: (x, y, r, out) => sightNear(inst, x, y, r, out), findPrey: (x, y, r) => stalkEyePrey(inst, x, y, r), shapeOf: (prey, out) => coiledShape(inst, prey, out), onCatch: prey => onCoilCatch(inst, prey, i), onLetGo: prey => onCoilLetGo(inst, prey, i) }))
   const rootNet = StalkRoots.createNet({ k, z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) })
   inst.stalkRoots = Layout.STALK_EYES.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.stalkEyes[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => StalkEye.enrage(inst.stalkEyes[i]) }))
   inst.bubbles = Bubbles.create({ k, lake, onPop: (x, r) => onBubblePop(inst, x, r) })
@@ -952,6 +954,16 @@ function motionNear(inst, x, y, r) {
   return sum
 }
 //
+// How much the stalk-eyes' prey moves within r px of a point: the hero
+// (not while he is safe after coming back), the newts and the woodlice,
+// their paces together (px/s) — what a gentle stalk-eye heeds.
+//
+function preyMotionNear(inst, x, y, r) {
+  const hero = heroFor(inst, Layers.LAYER.STALK_EYE)
+  const sum = Eco.motionNear(inst.eco, x, y, r)
+  return hero && Math.hypot(hero.x - x, hero.y - y) <= r ? sum + inst.heroPace : sum
+}
+//
 // The nearest of the hero, a newt, a woodlouse, the climber and a runner
 // within r px of a point (written to out): what a stalk-eye watches (a
 // runner only watched, never seized: see stalkEyePrey); false: none.
@@ -1157,6 +1169,7 @@ function updateRespawn(inst) {
   inst.lakeDeath = false
   spawnHero(inst, pose)
   startRespawnGrace(inst)
+  Eco.clearNewtsAt(inst.eco, pose.x, pose.y + Layout.HERO_FEET_DY, RESPAWN_CLEAR)
   Fireflies.burst(inst.fireflies, pose.x, pose.y, RESPAWN_BURST_COUNT)
   inst.dead = false
 }
@@ -1496,16 +1509,8 @@ function feelStep(inst, x, y) {
 // The stalk-eyes the hero touches are roused (see HERO_TOUCH_R).
 //
 function feelTouch(inst) {
-  const hero = shows(inst, Layers.LAYER.STALK_EYE) ? heroPos(inst) : null
-  for (let i = 0; hero && i < inst.stalkEyes.length; i++) StalkEye.touches(inst.stalkEyes[i], hero.x, hero.y, HERO_TOUCH_R) && touchEye(inst, i)
-}
-//
-// The hero has touched stalk-eye i: his safety after coming back is over
-// and it is roused.
-//
-function touchEye(inst, i) {
-  inst.graceUntil = 0
-  StalkEye.touched(inst.stalkEyes[i])
+  const hero = heroFor(inst, Layers.LAYER.STALK_EYE)
+  for (let i = 0; hero && i < inst.stalkEyes.length; i++) StalkEye.touches(inst.stalkEyes[i], hero.x, hero.y, HERO_TOUCH_R) && StalkEye.touched(inst.stalkEyes[i])
 }
 //
 // A woodlouse going by within a stalk-eye's reach puts it on guard, and

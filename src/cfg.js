@@ -284,8 +284,15 @@ export const CFG = {
         // Shared draw-moon body — warm cream (palette snap of L3 amber disc).
         //
         moon: PALETTE.orange5,
-        hint: "#809AA8",
-        text: "#9AB5C4"
+        hint: "#CFC3A0",               // Warm cream of the start hint (as the title's light)
+        text: "#E6DAB6",               // Warm cream of the caption
+        title: "#FFF3CF",              // Title letters' lit cream
+        titleDeep: "#E2BD6A",          // Title letters' golden lower half and glow
+        ornament: "#C9A24A",           // Golden roots and tendrils round the title, the caption's rule
+        sprout: "#A9BC4E",             // Leaves of the sprouts over the title and on the rule
+        soil: "#0B171D",               // Night soil under the ground line (teal-black)
+        moss: "#9DB548",               // Moss light along the ground's rim
+        mist: "#8FA7B3"                // Low mist over the ground
       },
       debugGroundLine: "#FF0000",      // TEMPORARY: forest ground line debug draw
       // Hero eye colors (pupils painted into the idle frames, menu text white)

@@ -232,22 +232,32 @@ export const PLATFORMS = [
 ].map(p => (p.kind === K.FLOAT ? { ...p, x1: p.x - p.w / 2, x2: p.x + p.w / 2 } : p))
 //
 // The stalk-eyes along the hero's way through both corridors under the
-// lake (STALK_EYE_SCALE of their art), each clear of the burrows' mouths
-// and the worms' nets, and one on the right bank by the drop to the
-// shafts, asleep till he wakes it (`sleeps`); the dormant lantern mushroom left of where the
+// lake (STALK_EYE_SCALE of their art; in the upper one two, one in its
+// left part and one in its right, PASSAGE_RIGHT_EYE_X), each clear of
+// the burrows' mouths and the worms' nets, and one on the right bank by
+// the drop to the shafts, asleep till he wakes it (`sleeps`) and woken
+// only by what moves near it (`gentle`: he may creep by it); the dormant
+// lantern mushroom left of where the
 // hero lands (`on` names the platform each stands on; `y` is its base
 // line, the art's own top is cave-ground.js's).
 //
 const STALK_EYE_SCALE = 0.6
+const PASSAGE_RIGHT_EYE_X = 2240
 export const STALK_EYES = [
-  { x: 2240, on: 'passage', scale: STALK_EYE_SCALE, seed: 4251 },
-  { x: 1960, on: 'passage', scale: STALK_EYE_SCALE, seed: 4252 },
+  { x: PASSAGE_RIGHT_EYE_X, on: 'passage', scale: STALK_EYE_SCALE, seed: 4251 },
   { x: 1090, on: 'passage', scale: STALK_EYE_SCALE, seed: 4253 },
   { x: 820, on: 'deep', scale: STALK_EYE_SCALE, seed: 4254 },
   { x: 1580, on: 'deep', scale: STALK_EYE_SCALE, seed: 4255 },
   { x: 2450, on: 'deep', scale: STALK_EYE_SCALE, seed: 4256 },
-  { x: 2420, on: HALL_FLOOR_ID, scale: STALK_EYE_SCALE, seed: 4257, sleeps: true }
+  { x: 2420, on: HALL_FLOOR_ID, scale: STALK_EYE_SCALE, seed: 4257, sleeps: true, gentle: true }
 ]
+//
+// The upper corridor's end past its right stalk-eye (from LOUSE_PEN_GAP px
+// on from its foot to the world's edge): `count` woodlice live there and
+// never go back past it (cave-eco.js).
+//
+const LOUSE_PEN_GAP = 70
+export const LOUSE_PEN = { on: 'passage', x1: PASSAGE_RIGHT_EYE_X + LOUSE_PEN_GAP, x2: WORLD_W, count: 2 }
 export const LANTERN = { x: 195, y: BANK_Y, on: HALL_FLOOR_ID }
 //
 // Bounds for ambient fireflies: the hall under its ceiling.

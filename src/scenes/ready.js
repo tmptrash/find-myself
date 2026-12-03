@@ -9,6 +9,7 @@ import { unloadSprite } from '../utils/sprite-unload.js'
 import { loadHeroSprites, HERO_SPRITE_PREFIX, HERO_FEET_OFFSET_Y, heroLookSpriteName, heroWinkSpriteName, createRunLegs, drawRunningHero, createStandLegs, drawStandingHero } from '../components/hero.js'
 import { renderHintWithEnter, renderHintLine } from '../utils/touch-tap-button.js'
 import { isTouchDevice } from '../utils/touch-input.js'
+import { createSeededRandom } from '../utils/seeded-random.js'
 import {
   generateMenuBackgroundCanvas,
   loadMenuBackgroundArt,
@@ -40,6 +41,43 @@ const HINT_MIN_OPACITY = 0.4
 const HINT_MAX_OPACITY = 0.75
 const HINT_FONT_SIZE = 20
 //
+// The scene's lettering as in the key art: a warm serif (SERIF; the
+// caption in its italic, CAPTION_SPACING px between letters, the hint
+// HINT_SPACING px).
+//
+const SERIF = '"Cormorant Garamond", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif'
+const CAPTION_SPACING = 2
+const HINT_SPACING = 2
+//
+// Under the caption a rule: two golden lines (from RULE_IN to RULE_OUT px
+// off the middle either way, RULE_GAP px under the caption's last line)
+// round a little sprout (its leaves RULE_LEAF px, on a stem RULE_STEM px).
+//
+const RULE_GAP = 48
+const RULE_IN = 22
+const RULE_OUT = 150
+const RULE_W = 1.2
+const RULE_LEAF = 9
+const RULE_STEM = 7
+//
+// The ground as in the key art: the soil under its line laid over with
+// the night soil (SOIL_ALPHA at the top, SOIL_DEEP_ALPHA at the bottom);
+// moss light along the rim (MOSS_H px band, MOSS_ALPHA at the middle of
+// the scene under the eye, fading out to the sides by MOSS_SPREAD of the
+// width); a low mist over it (MIST_H px over the line, MIST_ALPHA); the
+// corners darkened (VIGNETTE_ALPHA, from VIGNETTE_FROM of the half
+// diagonal).
+//
+const SOIL_ALPHA = 0.55
+const SOIL_DEEP_ALPHA = 0.8
+const MOSS_H = 16
+const MOSS_ALPHA = 0.45
+const MOSS_SPREAD = 0.55
+const MIST_H = 70
+const MIST_ALPHA = 0.16
+const VIGNETTE_ALPHA = 0.55
+const VIGNETTE_FROM = 0.45
+//
 // Phones and tablets have no keys to press: a tap anywhere starts the game.
 //
 const TOUCH_HINT = 'tap anywhere to start'
@@ -60,60 +98,67 @@ let HINT_Y = CFG.visual.screen.height - HINT_BOTTOM_MARGIN
 // well above the central monster illustration.
 //
 const INSTRUCTIONS_TITLE = 'rootward'
-const TITLE_FONT_FAMILY = CFG.visual.fonts.regularFull
 //
-// Keeps the glyph-to-hero size ratio of the original 76px title at the
-// hero's native 96px bake resolution: 76 * (96 / 80) = 91.2.
+// The title as in the game's key art: a warm cream serif (TITLE_FONT_SIZE
+// px, TITLE_SPACING px between its letters), lit golden toward its foot
+// and glowing (TITLE_GLOW px of blur, TITLE_GLOW_PASSES times over), with
+// a sprout over its middle (its stem SPROUT_STEM px, its two leaves
+// SPROUT_LEAF px) between curling tendrils (TENDRIL: how far out, how
+// high), and roots under it spreading out either way (ROOTS_SPAN of its
+// width, ROOT_LIMBS twigs off each side) and hanging down in the middle
+// (ROOT_HANG: how many, how long), golden specks of light along them
+// (ROOT_SPECKS) — baked once per live k into one sprite.
 //
-const TITLE_FONT_SIZE = 91.2
+const TITLE_FONT_SIZE = 84
+const TITLE_FONT = `400 ${TITLE_FONT_SIZE}px "Cormorant Garamond", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif`
+const TITLE_SPACING = 14
+const TITLE_GLOW = 14
+const TITLE_GLOW_PASSES = 2
+const TITLE_SPRITE = 'ready-title'
+const TITLE_PAD_X = 0.35
+const TITLE_ABOVE = 90
+const TITLE_BELOW = 150
+const SPROUT_STEM = 30
+const SPROUT_LEAF = 22
+const TENDRIL = { out: 0.62, up: 22, curl: 9 }
+const ROOTS_SPAN = 0.62
+const ROOT_LIMBS = 4
+const ROOT_HANG = { count: 5, long: [34, 78] }
+const ROOT_SPECKS = 14
+const ROOT_W = 1.6
+const ROOTS_GAP = 16
+const ROOT_SAG = 7
+const ROOT_STEPS = 14
+const ROOT_JITTER = 1.2
+const TWIG_SHARE = 0.22
+const TWIG_SAG = 9
+const HANG_GAP = 7
+const HANG_LEAN = 10
+const HANG_WAVE = 2.2
+const LEAF_TILT = 0.55
+const LEAF_WIDE = 0.45
+const LEAF_VEIN = 0.8
+const LEAF_VEIN_ALPHA = 0.45
+const SPECK_GLOW = 5
+const SPECK_CORE = 0.25
+const SPECK_ALPHA = 0.9
+const HALF_SHARE = 0.5
+const ORNAMENT_SEED = 7
 //
-// The title is a genuinely hollow rim in the warm moon cream
-// (CFG.visual.colors.ready.moon) — transparent inside the glyphs — with a
-// single 1px offset
-// copy as the drop shadow. Baked to a canvas (bakeReadyTitleSprite) instead
-// of live k.text() draws: the rim is built by stamping 8 one-pixel-offset
-// dilated copies then punching the original glyph shape back out with
-// `destination-out`, which is the only way to get a REAL transparent
-// interior (a live k.text() dilate-without-punch reads as bold/thick, and
-// there is no erase-style blend mode for live draw calls in Kaplay).
+// The title flickers softly: TITLE_FLICKER_MIN..MAX of its light at
+// TITLE_FLICKER_SPEED rad/s.
 //
-const TITLE_SHADOW_OFFSET = 1
-const TITLE_OUTLINE_COLOR = CFG.visual.colors.ready.moon
-const TITLE_OUTLINE_RIM_PX = 2
-const TITLE_OUTLINE_OFFSETS = [
-  [-TITLE_OUTLINE_RIM_PX, -TITLE_OUTLINE_RIM_PX], [0, -TITLE_OUTLINE_RIM_PX], [TITLE_OUTLINE_RIM_PX, -TITLE_OUTLINE_RIM_PX],
-  [-TITLE_OUTLINE_RIM_PX, 0], [TITLE_OUTLINE_RIM_PX, 0],
-  [-TITLE_OUTLINE_RIM_PX, TITLE_OUTLINE_RIM_PX], [0, TITLE_OUTLINE_RIM_PX], [TITLE_OUTLINE_RIM_PX, TITLE_OUTLINE_RIM_PX]
-]
-//
-// Sprite name for the baked title rim (rebaked whenever a letter blanks
-// out into a space as it detaches into a spider — see bakeReadyTitleSprite).
-//
-//
-// Title letters stay fixed in the string — each glyph is baked once (hollow
-// moon-tone rim + black shadow) and drawn at its measured centre every frame.
-//
-const READY_LETTER_CANVAS_SIZE = Math.ceil(TITLE_FONT_SIZE * 1.5)
-const READY_LETTER_CANVAS_CENTER = READY_LETTER_CANVAS_SIZE / 2
 const TITLE_FLICKER_SPEED = 1.5
 const TITLE_FLICKER_MIN = 0.85
 const TITLE_FLICKER_MAX = 1.0
 //
-// The title glows: a soft moon-tone halo baked round every glyph (the
-// glyph filled and blurred TITLE_GLOW_BLUR px, stacked TITLE_GLOW_PASSES
-// times for strength) under its rim, at TITLE_GLOW_OPACITY of the title's
-// own flickering opacity.
-//
-const TITLE_GLOW_BLUR = 4
-const TITLE_GLOW_PASSES = 1
-const TITLE_GLOW_OPACITY = 0.22
-//
 // Layout z-layers. Background pieces (clouds, stars, fireflies)
 // stack between the baked menu-bg sprite and the foreground
 // illustration; foreground UI (text, title, spiders, hint) sits on
-// top of everything. The baked scenery (trees, soil, ground decor, description) stands over
-// the sky's stars and the moon, so the moon hangs behind the trees; the
-// sky itself is the plain background plane under them.
+// top of everything. The baked scenery (trees, soil, ground decor,
+// description) stands over the sky's stars; the moon hangs in front of the
+// trees (as in the key art, never hidden by a crown); the sky itself is
+// the plain background plane under them.
 //
 const Z_SCENERY = CFG.visual.zIndex.background + 4
 //
@@ -154,7 +199,7 @@ const READY_BG_EDGE_OVERSCAN = 1
 // Moon sits ABOVE the stars so the disc occludes any twinkles near it.
 //
 const Z_STARS = CFG.visual.zIndex.background + 2
-const Z_MOON = CFG.visual.zIndex.background + 3
+const Z_MOON = CFG.visual.zIndex.background + 4.2
 const Z_FIREFLIES = CFG.visual.zIndex.background + 7
 const Z_ILLUSTRATION = CFG.visual.zIndex.background + 6
 const Z_TITLE = 15
@@ -532,36 +577,20 @@ export function sceneReady(k) {
     const readyEyeState = { blink: readyEyeBlink, hero: null }
     k.add([k.pos(0, 0), k.z(Z_ILLUSTRATION), { draw() { onDrawIllustration(k, readyEyeState, spiderState) } }])
     //
-    // Invisible title text — only used to measure letter positions. The
-    // actual pixels are per-letter baked sprites drawn at Z_TITLE.
-    //
-    const titleText = k.add([
-      k.text(INSTRUCTIONS_TITLE, { size: TITLE_FONT_SIZE, font: TITLE_FONT_FAMILY }),
-      k.pos(TITLE_TEXT_X, TITLE_TEXT_Y),
-      k.anchor('center'),
-      k.opacity(0),
-      k.z(Z_TITLE)
-    ])
-    //
     // Hint text — the keys on desktop, a tap anywhere on touch devices.
     //
     const hintRgb = parseHex(CFG.visual.colors.ready.hint)
-    const hintCfg = { k, centerX, y: HINT_Y, fontSize: HINT_FONT_SIZE, color: hintRgb, z: Z_HINT }
+    const hintCfg = { k, centerX, y: HINT_Y, fontSize: HINT_FONT_SIZE, font: SERIF, color: hintRgb, z: Z_HINT }
     const hint = isTouchDevice()
       ? createTouchHint(hintCfg)
       : renderHintWithEnter({ ...hintCfg, prefix: 'press Space or ', suffix: ' to start', onTap: () => exitToMenu() })
     //
-    // Title letter layout — every glyph is a static baked letter.
+    // The title with its sprout and roots, one baked sprite.
     //
-    const titleLetters = pickLettersFromTitle(k, titleText, INSTRUCTIONS_TITLE, TITLE_FONT_SIZE, TITLE_FONT_FAMILY)
-    titleLetters.forEach(li => {
-      bakeReadyLetterSprite(k, li.char)
-      bakeReadyLetterShadowSprite(k, li.char)
-      bakeReadyLetterGlowSprite(k, li.char)
-    })
+    const title = bakeReadyTitleSprite(k)
     const hero = createReadyHero(k)
     readyEyeState.hero = hero
-    k.add([k.pos(0, 0), k.z(Z_TITLE), { draw() { onDrawTitle(k, spiderState, titleLetters) } }])
+    k.add([k.pos(0, 0), k.z(Z_TITLE), { draw() { onDrawTitle(k, spiderState, title) } }])
     //
     // Shared input-stillness tracker driving the hero departure logic.
     // Both mouse motion and key presses count as player activity.
@@ -686,6 +715,7 @@ function buildReadyStaticSprite(k) {
   ctx.globalAlpha = READY_BG_DARKEN_ALPHA
   ctx.drawImage(bgCanvas, 0, 0)
   ctx.globalAlpha = 1
+  paintNightSoil(ctx)
   //
   // Only the scenery stays: the sky is cut away (transparent) so the stars
   // and the moon drawn under this sprite show through it.
@@ -695,6 +725,7 @@ function buildReadyStaticSprite(k) {
   ctx.globalCompositeOperation = 'source-over'
   bgCanvas.width = 0
   bgCanvas.height = 0
+  paintGroundLight(ctx)
   //
   // Bottom description block — centred lines with a glow-style drop shadow
   // (single black copy offset right+down), on its own sprite.
@@ -704,9 +735,52 @@ function buildReadyStaticSprite(k) {
   canvas.height = 0
   buildReadyDescriptionSprite(k)
 }
+//
+// The soil under the ground line laid over with the night soil (see
+// SOIL_ALPHA), deeper toward the bottom.
+//
+function paintNightSoil(ctx) {
+  const deep = ctx.createLinearGradient(0, MENU_BG_GROUND_Y, 0, MENU_BG_CANVAS_H)
+  const soil = parseHex(CFG.visual.colors.ready.soil)
+  deep.addColorStop(0, `rgba(${soil.join(',')}, ${SOIL_ALPHA})`)
+  deep.addColorStop(1, `rgba(${soil.join(',')}, ${SOIL_DEEP_ALPHA})`)
+  ctx.globalCompositeOperation = 'source-atop'
+  ctx.fillStyle = deep
+  ctx.fillRect(0, MENU_BG_GROUND_Y, MENU_BG_CANVAS_W, MENU_BG_CANVAS_H - MENU_BG_GROUND_Y)
+  ctx.globalCompositeOperation = 'source-over'
+}
+//
+// The moss light along the ground's rim, brightest under the eye; the low
+// mist over it; the corners darkened (see MOSS_H).
+//
+function paintGroundLight(ctx) {
+  const colors = CFG.visual.colors.ready
+  const moss = parseHex(colors.moss)
+  const mist = parseHex(colors.mist)
+  const band = ctx.createRadialGradient(CENTER_X, MENU_BG_GROUND_Y, 0, CENTER_X, MENU_BG_GROUND_Y, MENU_BG_CANVAS_W * MOSS_SPREAD)
+  band.addColorStop(0, `rgba(${moss.join(',')}, ${MOSS_ALPHA})`)
+  band.addColorStop(1, `rgba(${moss.join(',')}, 0)`)
+  ctx.globalCompositeOperation = 'lighter'
+  ctx.fillStyle = band
+  ctx.fillRect(0, MENU_BG_GROUND_Y - MOSS_H * HALF_SHARE, MENU_BG_CANVAS_W, MOSS_H)
+  ctx.globalCompositeOperation = 'source-over'
+  const fog = ctx.createLinearGradient(0, MENU_BG_GROUND_Y - MIST_H, 0, MENU_BG_GROUND_Y + MIST_H * HALF_SHARE)
+  fog.addColorStop(0, `rgba(${mist.join(',')}, 0)`)
+  fog.addColorStop(HALF_SHARE, `rgba(${mist.join(',')}, ${MIST_ALPHA})`)
+  fog.addColorStop(1, `rgba(${mist.join(',')}, 0)`)
+  ctx.fillStyle = fog
+  ctx.fillRect(0, MENU_BG_GROUND_Y - MIST_H, MENU_BG_CANVAS_W, MIST_H * (1 + HALF_SHARE))
+  const half = Math.hypot(MENU_BG_CANVAS_W, MENU_BG_CANVAS_H) * HALF_SHARE
+  const dark = ctx.createRadialGradient(CENTER_X, MENU_BG_CANVAS_H * HALF_SHARE, half * VIGNETTE_FROM, CENTER_X, MENU_BG_CANVAS_H * HALF_SHARE, half)
+  dark.addColorStop(0, 'rgba(0, 0, 0, 0)')
+  dark.addColorStop(1, `rgba(0, 0, 0, ${VIGNETTE_ALPHA})`)
+  ctx.fillStyle = dark
+  ctx.fillRect(0, 0, MENU_BG_CANVAS_W, MENU_BG_CANVAS_H)
+}
 function buildReadyDescriptionSprite(k) {
   const { canvas, ctx } = newBakeCanvas(MENU_BG_CANVAS_W, MENU_BG_CANVAS_H)
-  ctx.font = `${TEXT_FONT_SIZE}px ${CFG.visual.fonts.thinFull}, ${CFG.visual.fonts.regularFull}`
+  ctx.font = `italic ${TEXT_FONT_SIZE}px ${SERIF}`
+  ctx.letterSpacing = `${CAPTION_SPACING}px`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   let cursorY = DESCRIPTION_START_Y + 40
@@ -717,9 +791,32 @@ function buildReadyDescriptionSprite(k) {
     ctx.fillText(line, CENTER_X, cursorY)
     cursorY += TEXT_LINE_HEIGHT
   }
+  drawCaptionRule(ctx, CENTER_X, cursorY - TEXT_LINE_HEIGHT + RULE_GAP)
   k.loadSprite(READY_DESC_SPRITE, canvas, bakeSpriteOpts())
   canvas.width = 0
   canvas.height = 0
+}
+//
+// The rule under the caption (see RULE_GAP): two golden lines round a
+// little sprout.
+//
+function drawCaptionRule(ctx, x, y) {
+  const colors = CFG.visual.colors.ready
+  ctx.strokeStyle = colors.ornament
+  ctx.lineWidth = RULE_W
+  ctx.lineCap = 'round'
+  for (const side of [-1, 1]) {
+    ctx.beginPath()
+    ctx.moveTo(x + side * RULE_IN, y)
+    ctx.lineTo(x + side * RULE_OUT, y)
+    ctx.stroke()
+  }
+  ctx.strokeStyle = colors.sprout
+  ctx.beginPath()
+  ctx.moveTo(x, y + RULE_STEM * HALF_SHARE)
+  ctx.lineTo(x, y - RULE_STEM * HALF_SHARE)
+  ctx.stroke()
+  for (const side of [-1, 1]) drawLeaf(ctx, x, y - RULE_STEM * HALF_SHARE, side, RULE_LEAF, colors)
 }
 //
 // The touch hint line: a live text at 1:1, or on a scaled-down view a smooth
@@ -728,7 +825,7 @@ function buildReadyDescriptionSprite(k) {
 function createTouchHint(cfg) {
   if (VIEW_SCALE === 1) return renderHintLine({ ...cfg, text: TOUCH_HINT })
   const { k, centerX, y, fontSize, color, z } = cfg
-  const font = `${fontSize}px ${CFG.visual.fonts.regularFull}`
+  const font = `${fontSize}px ${SERIF}`
   const probe = document.createElement('canvas').getContext('2d')
   probe.font = font
   const w = Math.ceil(probe.measureText(TOUCH_HINT).width) + TOUCH_HINT_PAD * 2
@@ -777,92 +874,6 @@ function buildReadyMoonSprite(k) {
   k.loadSprite(READY_MOON_SPRITE, canvas, bakeSpriteOpts())
   canvas.width = 0
   canvas.height = 0
-}
-//
-// Bakes the title as a hollow moon-tone rim over a hollow black drop shadow,
-// from the live text string (spaces where letters have detached into
-// spiders). Reloading the same sprite name updates the texture Kaplay
-// already drew with, so this can be called again every time a letter
-// blanks out.
-//
-// Both the rim and the shadow are built the same way, on their own canvas:
-// 8 one-pixel-offset dilated copies of the glyphs, then the original
-// (unshifted) glyph shape is punched back out with `destination-out`,
-// leaving only a thin ~1px ring with a genuinely transparent interior — the
-// shadow must be hollow too, or its solid interior would show through the
-// rim's punched-out hole as a solid black fill instead of true transparency.
-//
-function bakeReadyTitleHollowRing(w, h, text, x, y, color) {
-  const { canvas, ctx } = newBakeCanvas(w, h)
-  ctx.font = `${TITLE_FONT_SIZE}px ${TITLE_FONT_FAMILY}`
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.fillStyle = color
-  TITLE_OUTLINE_OFFSETS.forEach(([dx, dy]) => ctx.fillText(text, x + dx, y + dy))
-  ctx.globalCompositeOperation = 'destination-out'
-  ctx.fillStyle = '#000000'
-  ctx.fillText(text, x, y)
-  return canvas
-}
-//
-// Sprite name for a crawling letter's baked hollow-contour glyph.
-//
-function readyLetterSpriteName(char) {
-  return `ready-letter-${char.charCodeAt(0)}`
-}
-//
-// Bakes a single glyph's 2px hollow moon-tone contour, centred in a small
-// square canvas — no shadow, since a detached letter is "only a contour"
-// from then on. Once per live k and glyph (a repeated glyph, e.g. the two
-// 'f's, or the scene entered again reuses it: loading it again each time
-// used up the texture pages' room until a new 16 MB page was needed).
-//
-function bakeReadyLetterSprite(k, char) {
-  if (k.getSprite(readyLetterSpriteName(char))) return
-  const ring = bakeReadyTitleHollowRing(
-    READY_LETTER_CANVAS_SIZE, READY_LETTER_CANVAS_SIZE, char,
-    READY_LETTER_CANVAS_CENTER, READY_LETTER_CANVAS_CENTER, TITLE_OUTLINE_COLOR
-  )
-  k.loadSprite(readyLetterSpriteName(char), ring, bakeSpriteOpts())
-  ring.width = 0
-  ring.height = 0
-}
-//
-// Black hollow shadow twin for a single title glyph.
-//
-function readyLetterShadowSpriteName(char) {
-  return `ready-letter-shadow-${char.charCodeAt(0)}`
-}
-//
-// Soft moon-tone halo for a single title glyph.
-//
-function readyLetterGlowSpriteName(char) {
-  return `ready-letter-glow-${char.charCodeAt(0)}`
-}
-function bakeReadyLetterGlowSprite(k, char) {
-  if (k.getSprite(readyLetterGlowSpriteName(char))) return
-  const { canvas, ctx } = newBakeCanvas(READY_LETTER_CANVAS_SIZE, READY_LETTER_CANVAS_SIZE)
-  ctx.font = `${TITLE_FONT_SIZE}px ${TITLE_FONT_FAMILY}`
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.fillStyle = TITLE_OUTLINE_COLOR
-  ctx.filter = `blur(${TITLE_GLOW_BLUR}px)`
-  for (let i = 0; i < TITLE_GLOW_PASSES; i++) {
-    TITLE_OUTLINE_OFFSETS.forEach(([dx, dy]) => ctx.fillText(char, READY_LETTER_CANVAS_CENTER + dx, READY_LETTER_CANVAS_CENTER + dy))
-  }
-  k.loadSprite(readyLetterGlowSpriteName(char), canvas, bakeSpriteOpts())
-  canvas.width = 0
-  canvas.height = 0
-}
-function bakeReadyLetterShadowSprite(k, char) {
-  if (k.getSprite(readyLetterShadowSpriteName(char))) return
-  const ring = bakeReadyTitleHollowRing(
-    READY_LETTER_CANVAS_SIZE, READY_LETTER_CANVAS_SIZE, char,
-    READY_LETTER_CANVAS_CENTER, READY_LETTER_CANVAS_CENTER, '#000000'
-  )
-  k.loadSprite(readyLetterShadowSpriteName(char), ring, bakeSpriteOpts())
-  ring.width = 0
-  ring.height = 0
 }
 //
 // Pre-computes the star field once per scene enter so the per-frame
@@ -985,48 +996,193 @@ function onDrawMoon(k, spiderState) {
   })
 }
 //
-// The moon glow is baked into READY_MOON_SPRITE (see buildReadyMoonSprite);
-// no extra runtime glow pass is needed.
+// Draws the title (see TITLE_FONT_SIZE) on its place, at its soft flicker.
 //
+function onDrawTitle(k, spiderState, title) {
+  const op = (spiderState.titleFlicker ?? 1) * readyTitleOpacity()
+  if (op <= 0.001) return
+  k.drawSprite({ sprite: TITLE_SPRITE, pos: k.vec2(TITLE_TEXT_X - title.ox, TITLE_TEXT_Y - title.oy), width: title.w, height: title.h, opacity: op, fixed: true })
+}
 //
-// Draws every fixed title letter — its glow, shadow, then rim (heroes are
-// drawn on the hero layer).
+// Bakes the title with its sprout and roots into TITLE_SPRITE (once per
+// live k): its size and where the middle of its letters lies in it (ox,
+// oy) come back for drawing it.
 //
-function onDrawTitle(k, spiderState, titleLetters) {
-  const flicker = spiderState.titleFlicker ?? 1
-  for (const letter of titleLetters) {
-    const op = flicker * readyTitleOpacity()
-    if (op <= 0.001) continue
-    const shadowPos = k.vec2(letter.x + TITLE_SHADOW_OFFSET, letter.y + TITLE_SHADOW_OFFSET)
-    const pos = k.vec2(letter.x, letter.y)
-    k.drawSprite({
-      sprite: readyLetterGlowSpriteName(letter.char),
-      pos,
-      anchor: 'center',
-      width: READY_LETTER_CANVAS_SIZE,
-      height: READY_LETTER_CANVAS_SIZE,
-      opacity: op * TITLE_GLOW_OPACITY,
-      fixed: true
-    })
-    k.drawSprite({
-      sprite: readyLetterShadowSpriteName(letter.char),
-      pos: shadowPos,
-      anchor: 'center',
-      width: READY_LETTER_CANVAS_SIZE,
-      height: READY_LETTER_CANVAS_SIZE,
-      opacity: op,
-      fixed: true
-    })
-    k.drawSprite({
-      sprite: readyLetterSpriteName(letter.char),
-      pos,
-      anchor: 'center',
-      width: READY_LETTER_CANVAS_SIZE,
-      height: READY_LETTER_CANVAS_SIZE,
-      opacity: op,
-      fixed: true
-    })
+function bakeReadyTitleSprite(k) {
+  const probe = document.createElement('canvas').getContext('2d')
+  probe.font = TITLE_FONT
+  probe.letterSpacing = `${TITLE_SPACING}px`
+  const textW = Math.ceil(probe.measureText(INSTRUCTIONS_TITLE).width)
+  const w = Math.ceil(textW * (1 + TITLE_PAD_X * 2))
+  const h = TITLE_ABOVE + TITLE_FONT_SIZE + TITLE_BELOW
+  const title = { w, h, ox: w / 2, oy: TITLE_ABOVE + TITLE_FONT_SIZE / 2, textW }
+  if (k.getSprite(TITLE_SPRITE)) return title
+  const { canvas, ctx } = newBakeCanvas(w, h)
+  drawTitleRoots(ctx, createSeededRandom(ORNAMENT_SEED), title)
+  drawTitleSprout(ctx, title)
+  drawTitleText(ctx, title)
+  k.loadSprite(TITLE_SPRITE, canvas, bakeSpriteOpts())
+  canvas.width = 0
+  canvas.height = 0
+  return title
+}
+//
+// The title's letters: their glow first (TITLE_GLOW_PASSES blurred golden
+// copies), then the letters lit cream at the top, golden at the foot.
+//
+function drawTitleText(ctx, title) {
+  const colors = CFG.visual.colors.ready
+  const x = title.ox + TITLE_SPACING / 2
+  const y = title.oy
+  ctx.font = TITLE_FONT
+  ctx.letterSpacing = `${TITLE_SPACING}px`
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.save()
+  ctx.shadowColor = colors.titleDeep
+  ctx.shadowBlur = TITLE_GLOW
+  ctx.fillStyle = colors.titleDeep
+  for (let i = 0; i < TITLE_GLOW_PASSES; i++) ctx.fillText(INSTRUCTIONS_TITLE, x, y)
+  ctx.restore()
+  const lit = ctx.createLinearGradient(0, y - TITLE_FONT_SIZE / 2, 0, y + TITLE_FONT_SIZE / 2)
+  lit.addColorStop(0, colors.title)
+  lit.addColorStop(1, colors.titleDeep)
+  ctx.fillStyle = lit
+  ctx.fillText(INSTRUCTIONS_TITLE, x, y)
+}
+//
+// The sprout over the title's middle — a bowed stem, two leaves with a
+// lit vein — and the golden tendrils curling out from its foot either way.
+//
+function drawTitleSprout(ctx, title) {
+  const colors = CFG.visual.colors.ready
+  const x = title.ox
+  const foot = title.oy - TITLE_FONT_SIZE * HALF_SHARE
+  const top = foot - SPROUT_STEM
+  ctx.lineCap = 'round'
+  ctx.strokeStyle = colors.ornament
+  ctx.lineWidth = ROOT_W
+  for (const side of [-1, 1]) {
+    const out = title.textW * HALF_SHARE * TENDRIL.out * side
+    ctx.beginPath()
+    ctx.moveTo(x, foot)
+    ctx.bezierCurveTo(x + out * 0.3, foot - TENDRIL.up, x + out * 0.7, foot - TENDRIL.up, x + out, foot - TENDRIL.up * HALF_SHARE)
+    ctx.arc(x + out - side * TENDRIL.curl, foot - TENDRIL.up * HALF_SHARE, TENDRIL.curl, side > 0 ? 0 : Math.PI, side > 0 ? Math.PI * 0.9 : Math.PI * 0.1, side < 0)
+    ctx.stroke()
   }
+  ctx.strokeStyle = colors.sprout
+  ctx.lineWidth = ROOT_W * 1.4
+  ctx.beginPath()
+  ctx.moveTo(x, foot)
+  ctx.quadraticCurveTo(x - 3, foot - SPROUT_STEM * HALF_SHARE, x, top)
+  ctx.stroke()
+  for (const side of [-1, 1]) drawLeaf(ctx, x, top, side, SPROUT_LEAF, colors)
+}
+//
+// One leaf of a sprout: a lens `len` px long tipped up and out to `side`
+// (LEAF_TILT rad), as wide as LEAF_WIDE of it, its vein lit.
+//
+function drawLeaf(ctx, x, y, side, len, colors) {
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.rotate(-side * LEAF_TILT)
+  ctx.fillStyle = colors.sprout
+  ctx.beginPath()
+  ctx.moveTo(0, 0)
+  ctx.quadraticCurveTo(side * len * HALF_SHARE, -len * LEAF_WIDE, side * len, 0)
+  ctx.quadraticCurveTo(side * len * HALF_SHARE, len * LEAF_WIDE * HALF_SHARE, 0, 0)
+  ctx.fill()
+  ctx.strokeStyle = colors.title
+  ctx.globalAlpha = LEAF_VEIN_ALPHA
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  ctx.moveTo(0, 0)
+  ctx.lineTo(side * len * LEAF_VEIN, 0)
+  ctx.stroke()
+  ctx.restore()
+}
+//
+// The roots under the title: from its middle out either way, thinning,
+// twigs off them, some hanging down in the middle; golden specks of light
+// on them, each with a soft glow.
+//
+function drawTitleRoots(ctx, rng, title) {
+  const colors = CFG.visual.colors.ready
+  const x = title.ox
+  const y = title.oy + TITLE_FONT_SIZE * HALF_SHARE + ROOTS_GAP
+  const span = title.w * ROOTS_SPAN * HALF_SHARE
+  const specks = []
+  ctx.lineCap = 'round'
+  ctx.strokeStyle = colors.ornament
+  for (const side of [-1, 1]) {
+    const pts = rootLine(rng, x, y, side * span, ROOT_SAG)
+    strokeTapered(ctx, pts, ROOT_W * 1.8, ROOT_W * 0.3)
+    for (let i = 1; i <= ROOT_LIMBS; i++) {
+      const at = pts[Math.floor(pts.length * i / (ROOT_LIMBS + 1))]
+      const twig = rootLine(rng, at.x, at.y, side * span * TWIG_SHARE * (0.5 + rng()), TWIG_SAG * (rng() < HALF_SHARE ? -1 : 1))
+      strokeTapered(ctx, twig, ROOT_W * 0.9, ROOT_W * 0.2)
+      specks.push(twig[twig.length - 1])
+    }
+    specks.push(pts[pts.length - 1])
+  }
+  for (let i = 0; i < ROOT_HANG.count; i++) {
+    const from = x + (i - (ROOT_HANG.count - 1) * HALF_SHARE) * HANG_GAP
+    const long = ROOT_HANG.long[0] + rng() * (ROOT_HANG.long[1] - ROOT_HANG.long[0])
+    const pts = hangLine(rng, from, y, long)
+    strokeTapered(ctx, pts, ROOT_W * 1.5, ROOT_W * 0.2)
+    specks.push(pts[pts.length - 1])
+  }
+  for (let i = specks.length; i < ROOT_SPECKS; i++) specks.push({ x: x + (rng() * 2 - 1) * span, y: y + (rng() - HALF_SHARE) * ROOTS_GAP * 2 })
+  specks.forEach(p => drawSpeck(ctx, p, colors))
+}
+//
+// A root's line of points from (x, y) out by `dx`, sagging `sag` px at its
+// middle, a little uneven.
+//
+function rootLine(rng, x, y, dx, sag) {
+  const pts = []
+  for (let i = 0; i <= ROOT_STEPS; i++) {
+    const u = i / ROOT_STEPS
+    pts.push({ x: x + dx * u, y: y + Math.sin(Math.PI * u) * sag + (rng() - HALF_SHARE) * ROOT_JITTER })
+  }
+  return pts
+}
+//
+// A root hanging from (x, y) `long` px down, swaying a little either way.
+//
+function hangLine(rng, x, y, long) {
+  const pts = []
+  const lean = (rng() * 2 - 1) * HANG_LEAN
+  for (let i = 0; i <= ROOT_STEPS; i++) {
+    const u = i / ROOT_STEPS
+    pts.push({ x: x + lean * u + Math.sin(u * Math.PI * 2 + rng()) * HANG_WAVE, y: y + long * u })
+  }
+  return pts
+}
+//
+// A line through `pts` thinning from `from` px wide to `to`.
+//
+function strokeTapered(ctx, pts, from, to) {
+  for (let i = 1; i < pts.length; i++) {
+    ctx.lineWidth = from + (to - from) * i / (pts.length - 1)
+    ctx.beginPath()
+    ctx.moveTo(pts[i - 1].x, pts[i - 1].y)
+    ctx.lineTo(pts[i].x, pts[i].y)
+    ctx.stroke()
+  }
+}
+//
+// A golden speck of light with its glow.
+//
+function drawSpeck(ctx, p, colors) {
+  const glow = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, SPECK_GLOW)
+  glow.addColorStop(0, colors.title)
+  glow.addColorStop(SPECK_CORE, colors.titleDeep)
+  glow.addColorStop(1, 'rgba(0, 0, 0, 0)')
+  ctx.fillStyle = glow
+  ctx.globalAlpha = SPECK_ALPHA
+  ctx.fillRect(p.x - SPECK_GLOW, p.y - SPECK_GLOW, SPECK_GLOW * 2, SPECK_GLOW * 2)
+  ctx.globalAlpha = 1
 }
 //
 // Draws the center illustration: eye_big.png centred on the horizon.
@@ -1077,47 +1233,6 @@ function createReadyHero(k) {
     heroLookLeftDone: false,
     heroLookLeftTimer: 0
   }
-}
-
-/**
- * Picks all letters from the title text object and returns position info.
- * @param {Object} k - Kaplay instance
- * @param {Object} titleTextObj - Title text object
- * @param {string} titleString - Title string
- * @param {number} fontSize - Font size
- * @param {string} fontFamily - Font family
- * @returns {Array} Array of letter info objects
- */
-function pickLettersFromTitle(k, titleTextObj, titleString, fontSize, fontFamily) {
-  const letterInfos = []
-  const centers = measureTitleLetterCenters(k, titleTextObj, titleString, fontSize, fontFamily)
-  titleString.split('').forEach((char, charIndex) => {
-    if (char.trim().length === 0) return
-    letterInfos.push({
-      char,
-      x: centers[charIndex].x,
-      y: centers[charIndex].y
-    })
-  })
-  return letterInfos
-}
-//
-// Centres of every title glyph, matching the on-screen k.text layout.
-//
-function measureTitleLetterCenters(k, titleTextObj, titleString, fontSize, fontFamily) {
-  const originY = titleTextObj.pos.y
-  const fmt = k.formatText({
-    text: titleString,
-    size: fontSize,
-    font: fontFamily
-  })
-  const totalW = titleTextObj.width || fmt.width
-  const originX = titleTextObj.pos.x - totalW / 2
-  const charW = totalW / Math.max(1, titleString.length)
-  return titleString.split('').map((_, i) => ({
-    x: originX + i * charW + charW / 2,
-    y: originY
-  }))
 }
 
 //

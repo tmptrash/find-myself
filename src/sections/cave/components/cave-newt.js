@@ -453,9 +453,13 @@ const CROUCH_RATE = 6
 // its back's edge: lit over STRIPE_RATE⁻¹ s as it grows hungry, and gone
 // as slowly once it has eaten its fill. Its glow: STRIPE_GLOW layers,
 // each [width px, opacity], widest and faintest first, the last its core.
+// Two of its points more than STRIPE_JUMP steps of its spine apart (its
+// back's edge pulled across a tight bend) are not joined: no stroke ever
+// cuts across its body.
 // A newt whose stripe is not lit never bites the hero (cave-eco.js).
 //
 const STRIPE_IN = 2
+const STRIPE_JUMP = 3
 const STRIPE_RATE = 1.5
 const STRIPE_GLOW = [[3.4, 0.16], [1.8, 0.3], [0.8, 0.75]]
 const STRIPE_LEAST = 0.02
@@ -698,7 +702,7 @@ export function create(cfg) {
  * it — fear first.
  * @param {Object} inst - Newt
  * @param {number} dt - Seconds since it last thought
- * @param {Object} told - What its senses give it (cave-eco.js): danger (the climber or the hero is known to be near) at dangerX; contact (the hero is on its body and it is hungry: no fear, it turns on him); rival (another newt it knows of near by, null: none); prey (what it knows it could eat, null: nothing) of preyKind at preyX, whether its mouth has reached it (touch), whether it is only a spot something stirred at (quiet: it goes there at a walk and waits); den (a burrow near by with a woodlouse in it, -1: none)
+ * @param {Object} told - What its senses give it (cave-eco.js): danger (the climber or the hero is known to be near) at dangerX; contact (the hero is on its body and it is hungry: no fear, it turns on him); rival (another newt it knows of near by, null: none); prey (what it knows it could eat, null: nothing) of preyKind at preyX — easy (a woodlouse on its back: it goes for it hungry or not) —, whether its mouth has reached it (touch), whether it is only a spot something stirred at (quiet: it goes there at a walk and waits); den (a burrow near by with a woodlouse in it, -1: none)
  * @param {Object} eco - The burrows' world (its time, floors)
  */
 export function think(inst, dt, told, eco) {
@@ -718,10 +722,11 @@ export function think(inst, dt, told, eco) {
   inst.state === STATE.FIGHT && setState(inst, STATE.ROAM)
   if (inst.state === STATE.EAT && inst.t < inst.waitFor) return
   const hungry = isHungry(inst)
-  if (hungry && told.prey && told.touch) return snap(inst, told)
+  const keen = hungry || told.easy
+  if (keen && told.prey && told.touch) return snap(inst, told)
   if (hungry && told.den >= 0 && !isTaken(inst, told.den)) return raid(inst, told.den)
   if (hungry && told.prey && told.quiet) return stalk(inst, told.preyX)
-  if (hungry && told.prey) return hunt(inst, told.preyX, told.preyY)
+  if (keen && told.prey) return hunt(inst, told.preyX, told.preyY)
   if (inst.state === STATE.HUNT) return watch(inst)
   if (inst.state === STATE.WATCH && (Math.abs(inst.goal - inst.x) > ARRIVE || inst.t < inst.waitFor)) return
   if (inst.state === STATE.HOME && inst.into >= 0 && !isTaken(inst, inst.into)) return
@@ -785,7 +790,8 @@ export function feed(inst, worth) {
  * STRIPE_IN px inside it — dimmer where its body lies farther from the
  * eye (drawn darker: gone at FAR_DARKEST), in runs of alike darkness
  * (STRIPE_SHADE_STEP) — broken where its back swaps sides (its body bent
- * back on itself: see EcoAtlas.drawStrip). Drawn right after its own
+ * back on itself: see EcoAtlas.drawStrip) and where its back's edge is
+ * pulled apart across a bend (STRIPE_JUMP). Drawn right after its own
  * newt, so a newt lying over it covers its stripe as well.
  * @param {Object} inst - Newt
  * @param {Object} k - Kaplay instance
@@ -806,7 +812,8 @@ export function drawStripe(inst, k, parts, colors, view) {
   for (let i = from; i <= neck; i++) {
     const v = Math.min(1, EcoAtlas.backOf(part, i / (SPINE - 1)) + STRIPE_IN / part.h)
     const at = EcoAtlas.stripRow(k, part, inst.xs, inst.ys, SPINE, i, inst.ups[i], girth, v, inst.stripePool[i] ??= k.vec2(0, 0))
-    if (i > from && inst.ups[i] !== inst.ups[i - 1]) {
+    const jump = run.length > 0 && Math.hypot(at.x - run[run.length - 1].x, at.y - run[run.length - 1].y) > LENGTH / (SPINE - 1) * STRIPE_JUMP
+    if (i > from && (jump || inst.ups[i] !== inst.ups[i - 1])) {
       drawStripeRun(inst, k, colors, run, shade)
       run.length = 0
       shade = inst.shade[i]
@@ -3007,7 +3014,7 @@ function rigidHead(inst) {
   let step = LENGTH / (SPINE - 1)
   let dx = inst.xs[SPINE - 1] - inst.xs[neck]
   const dy = inst.ys[SPINE - 1] - inst.ys[neck]
-  if (t.on) {
+  if (t.on && t.swing) {
     dx = (headStillBack(inst) ? t.from : -t.from) * Math.max(Math.abs(dx), Math.abs(dy) * HEAD_LEVEL)
     step *= headWidth(inst)
   }

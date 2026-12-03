@@ -20,13 +20,16 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // The ball (BALL_R px round: its shell's whole length laid round a ring —
 // LEN / CURL_ARC px to the strip's middle line and half the shell's
 // drawn height, 9 px, beyond that — less a pixel it sinks into the
-// ground; as big as the woodlouse is) is a body of its own: on a floor it rolls
+// ground; as big as the woodlouse is) is a body of its own — on a floor
+// it lies on the soil itself, not on the floor's walking line (rays
+// straight down at BALL_FEEL points across it: restY): on a floor it rolls
 // down the slope (ROLL_G), slowed by ROLL_DRAG, at rest once slower than
 // REST_SPEED on a slope under REST_SLOPE; past a floor's end, or pushed
 // off, it falls (FALL_G) and lands on whatever is under it — a floor, or
 // a stone hanging in the air (read off the ground itself) — with a bounce
 // of BOUNCE from falls faster than BOUNCE_FROM, and a tremor. The hero
-// walking into it pushes it before him (PUSH of his speed); he may stand
+// walking into it pushes it before him (PUSH of his speed), as a newt
+// does with its nose (nudge); he may stand
 // on it (it gives the level a line along its top) — it does not roll or
 // open while he does (its time to open counts again once he is off). Over a
 // burrow's mouth it drops in: on its own kind's narrow mouth (no faster
@@ -57,6 +60,8 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // sight, then opens, and walks out the way it went in. Running from a
 // threat it ducks into the nearest burrow of any kind. A newt lying in
 // a burrow it has walked into eats it (cave-eco.js).
+// One kept in a pen (keepWithin: a stretch of its floor, see cave-eco.js)
+// goes nowhere past its ends — not to crawl, eat, climb nor hide.
 // In a row: woodlice going down the same burrow go one behind the other,
 // IN_LINE px apart (middle to middle) — down its way, a ball rolling down
 // it too, as in front of its mouth. A burrow holds as many as lie IN_LINE
@@ -88,6 +93,7 @@ import * as Sense from '../utils/cave-eco-sense.js'
 //
 export const STATE = { WALK: 'walking', ESCAPE: 'escaping', CURLED: 'curled', ROLLING: 'rolling', UPSIDE: 'upsideDown', RECOVER: 'recovering', HIDING: 'hiding' }
 export const BALL_R = 15.4
+export const PIECE = 1 / 3
 const BODY_UP = 9
 const WALK = 22
 const RUN = 58
@@ -99,7 +105,31 @@ const PAUSE_RANGE = 3
 const SHUN = 25
 const IN_LINE = 50
 const DEN_FIT = 26
+//
+// Eaten on its back by a newt, a piece at a bite (PIECE of it each,
+// PIECES in all):
+// what is left of it drawn that much shorter, its legs fainter, kept on
+// its back BITTEN_HOLD s more after each bite — and, bitten once, it
+// never rights itself again.
+//
+const PIECES = Math.round(1 / PIECE)
+const BITTEN_HOLD = 4
 const MOUTH = { CLEAR: 0, BUSY: 1, FULL: 2 }
+const BALL_FEEL = [-0.7, -0.35, 0, 0.35, 0.7]
+//
+// Its ball's picture is no round wheel: the shell stands SHELL_OUT px out
+// of the strip's middle line at its middle, thinning to nothing at its
+// ends (as the sine's power OUT_TAIL toward the tail, OUT_HEAD toward the
+// head) — so lying or rolling out on a floor its picture is set down (its
+// lie) till the lowest edge of its ring (looked for at LIE_SAMPLES points
+// along it) is SHELL_SINK px into the ground, eased at LIE_RATE per s.
+//
+const SHELL_OUT = 7.6
+const OUT_TAIL = 1.8
+const OUT_HEAD = 0.8
+const LIE_SAMPLES = 24
+const SHELL_SINK = 1
+const LIE_RATE = 18
 const CLIMB_CHANCE = 0.3
 const NEWT_DEN_CHANCE = 0.2
 const CLIMB_NEAR = 260
@@ -296,6 +326,9 @@ export function create(cfg) {
     shunX: 0,
     shunFor: 0,
     queued: false,
+    pen: null,
+    lie: 0,
+    left: 1,
     goal: cfg.x,
     wait: Math.random() * PAUSE_RANGE,
     flipFor: 0,
@@ -367,7 +400,7 @@ export function think(inst, dt, told, eco) {
   inst.wait -= dt
   if (inst.into >= 0 || inst.wantClimb >= 0 || inst.wait > 0) return
   if (inst.awake >= AWAKE && goHome(inst, eco)) return
-  const hungry = inst.energy < HUNGRY && !Number.isNaN(told.foodX)
+  const hungry = inst.energy < HUNGRY && !Number.isNaN(told.foodX) && inPen(inst, told.foodX)
   inst.atFood = hungry && Math.abs(told.foodX - inst.x) <= ARRIVE
   inst.goal = hungry ? told.foodX : roamGoal(inst, eco)
   inst.wait = hungry ? 0 : PAUSE + Math.random() * PAUSE_RANGE
@@ -390,6 +423,7 @@ export function onUpdate(inst, dt, eco, seen) {
   move(inst, dt, eco, seen)
   catchJump(inst, x, y, dt)
   slipOn(inst, dt)
+  layLie(inst, dt)
 }
 
 /**
@@ -493,6 +527,47 @@ export function fling(inst, fromX) {
  */
 export function shuns(inst, x) {
   return inst.shunFor > 0 && inst.shunX === x
+}
+
+/**
+ * Keeps it in a pen: on its floor from x1 to x2 only (see the header).
+ * @param {Object} inst - Woodlouse
+ * @param {number} x1 - World X of the pen's left end
+ * @param {number} x2 - World X of the pen's right end
+ */
+export function keepWithin(inst, x1, x2) {
+  inst.pen = { x1, x2 }
+}
+
+/**
+ * A newt has bitten a piece off it (see PIECES): true once nothing is
+ * left of it.
+ * @param {Object} inst - Woodlouse
+ * @returns {boolean}
+ */
+export function bitten(inst) {
+  inst.left = Math.max(0, inst.left - 1 / PIECES)
+  inst.state === STATE.RECOVER && setState(inst, STATE.UPSIDE)
+  inst.flipFor = Math.max(inst.flipFor, inst.t + BITTEN_HOLD)
+  return inst.left <= 0
+}
+
+/**
+ * Something going along its floor (a newt's nose) has come up against the
+ * ball from `fromX`, heading `way` (1 / -1) at `speed` px/s: the ball is
+ * pushed on before it (PUSH of that), as by the hero — not one held, plugged
+ * nor stood on.
+ * @param {Object} inst - Woodlouse
+ * @param {number} fromX - World X of what pushes it (its front)
+ * @param {number} way - The way it heads
+ * @param {number} speed - Its pace (px/s)
+ */
+export function nudge(inst, fromX, way, speed) {
+  const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING
+  if (!ball || inst.coiled || inst.plug || inst.stood || !inst.grounded || inst.den >= 0) return
+  inst.vx = way * Math.max(Math.abs(inst.vx), speed * PUSH)
+  inst.x = fromX + way * BALL_R
+  setState(inst, STATE.ROLLING)
 }
 
 /**
@@ -627,7 +702,7 @@ function lineSpan(inst) {
 }
 function lineAt(inst, x) {
   const dx = x - inst.x
-  return lineSpan(inst) && Math.abs(dx) <= BALL_R * LINE_HALF ? inst.y - Math.sqrt(BALL_R * BALL_R - dx * dx) : null
+  return lineSpan(inst) && Math.abs(dx) <= BALL_R * LINE_HALF ? inst.y + inst.lie - Math.sqrt(BALL_R * BALL_R - dx * dx) : null
 }
 function setState(inst, state) {
   inst.state = state
@@ -716,7 +791,8 @@ function goHome(inst, eco) {
 }
 //
 // The nearest woodlouse hole (or — `newtToo` — any hole) on a floor that
-// is not plugged (nor, asked for `who`, full: see IN_LINE): to one side
+// is not plugged (nor, asked for `who`, full — see IN_LINE — or out of
+// its pen): to one side
 // of x only (side 1 / -1), on either (0), or — side below -1 — any at
 // all, plugged or not (its home). -1 for none.
 //
@@ -725,7 +801,7 @@ function nearestHole(holes, floor, x, side, newtToo = false, who = null, eco = n
   for (let i = 0; i < holes.length; i++) {
     const hole = holes[i]
     if ((hole.kind !== Burrow.HOLE_KIND.LOUSE && !newtToo) || hole.floor !== floor || ((hole.plug || hole.blocked) && side >= -1)) continue
-    if (who && mouthOf(who, eco, i) === MOUTH.FULL) continue
+    if (who && (mouthOf(who, eco, i) === MOUTH.FULL || !inPen(who, hole.x))) continue
     if (side !== 0 && side >= -1 && (hole.x - x) * side < 0) continue
     best = best < 0 || Math.abs(hole.x - x) < Math.abs(holes[best].x - x) ? i : best
   }
@@ -741,7 +817,7 @@ function nearestHole(holes, floor, x, side, newtToo = false, who = null, eco = n
 function walk(inst, dt, eco, seen) {
   if (inst.into >= 0 && !lineUp(inst, eco)) return
   const floor = eco.floors[inst.floor]
-  const goal = Math.max(floor.x1, Math.min(floor.x2, inst.goal))
+  const goal = toPen(inst, Math.max(floor.x1, Math.min(floor.x2, inst.goal)))
   const dx = goal - inst.x
   const speed = inst.state === STATE.ESCAPE ? RUN : WALK
   if (Math.abs(dx) > 1 && Math.sign(dx) !== inst.dir) {
@@ -767,7 +843,7 @@ function aimAtWall(inst) {
   let best = -1
   for (let i = 0; i < inst.climbs.length; i++) {
     const climb = inst.climbs[i]
-    if (climb.floor !== inst.floor || Math.abs(climb.x - inst.x) > CLIMB_NEAR) continue
+    if (climb.floor !== inst.floor || Math.abs(climb.x - inst.x) > CLIMB_NEAR || !inPen(inst, climb.x)) continue
     best = best < 0 || Math.abs(climb.x - inst.x) < Math.abs(inst.climbs[best].x - inst.x) ? i : best
   }
   if (best < 0) return
@@ -969,18 +1045,30 @@ function giveUp(inst) {
   return false
 }
 //
-// Somewhere to crawl to on its floor, ROAM_MIN..ROAM px off: either way
-// at random (the way with room, near a floor's end); while it shuns a
-// stalk-eye (SHUN), away from it.
+// Somewhere to crawl to on its floor (in its pen), ROAM_MIN..ROAM px
+// off: either way at random (the way with room, near an end); while it
+// shuns a stalk-eye (SHUN), away from it.
 //
 function roamGoal(inst, eco) {
   const floor = eco.floors[inst.floor]
   if (!floor) return inst.x
   const far = ROAM_MIN + Math.random() * (ROAM - ROAM_MIN)
-  if (inst.shunFor > 0) return inst.x + (inst.x >= inst.shunX ? far : -far)
+  if (inst.shunFor > 0) return toPen(inst, inst.x + (inst.x >= inst.shunX ? far : -far))
   const way = Math.random() < HALF ? -1 : 1
-  const room = way > 0 ? floor.x2 - inst.x : inst.x - floor.x1
-  return inst.x + (room < ROAM_MIN ? -way : way) * far
+  const room = way > 0 ? toPen(inst, floor.x2) - inst.x : inst.x - toPen(inst, floor.x1)
+  return toPen(inst, inst.x + (room < ROAM_MIN ? -way : way) * far)
+}
+//
+// Whether x lies in its pen (anywhere, kept in none).
+//
+function inPen(inst, x) {
+  return !inst.pen || (x >= inst.pen.x1 && x <= inst.pen.x2)
+}
+//
+// X brought into its pen.
+//
+function toPen(inst, x) {
+  return inst.pen ? Math.max(inst.pen.x1, Math.min(inst.pen.x2, x)) : x
 }
 //
 // A ball come to rest in a newt's chamber: the ground shakes with it.
@@ -1086,6 +1174,40 @@ function catchJump(inst, x, y, dt) {
   inst.slip.y -= dy
 }
 //
+// Its picture set down onto the ground (see SHELL_OUT): a ball lying or
+// rolling out on a floor by as much as its ring's lowest edge stands
+// short of BALL_R; else not at all.
+//
+function layLie(inst, dt) {
+  const ball = (inst.state === STATE.CURLED || inst.state === STATE.ROLLING) && inst.curl >= 1 && inst.grounded && inst.den < 0 && inst.climb < 0 && !inst.coiled && !inst.plug
+  const want = ball ? BALL_R + SHELL_SINK - lowestEdge(inst) : 0
+  inst.lie += (want - inst.lie) * Math.min(1, LIE_RATE * dt)
+}
+//
+// How far under its middle the lowest edge of its ring lies now, curled
+// as layShell lays it, turned as far as it has rolled.
+//
+function lowestEdge(inst) {
+  const r = LEN / CURL_ARC
+  const c = Math.cos(inst.roll)
+  const s = Math.sin(inst.roll)
+  let low = -Infinity
+  for (let i = 0; i <= LIE_SAMPLES; i++) {
+    const u = i / LIE_SAMPLES
+    const a = CURL_ARC * (u - HALF)
+    const out = 1 + shellOut(u) / r
+    low = Math.max(low, (r * Math.sin(a) * inst.dir * s - r * Math.cos(a) * c) * out)
+  }
+  return low
+}
+//
+// How far the shell stands out of the strip's middle line `u` of the way
+// along it (see SHELL_OUT).
+//
+function shellOut(u) {
+  return SHELL_OUT * Math.pow(Math.sin(Math.PI * u), u < HALF ? OUT_TAIL : OUT_HEAD)
+}
+//
 // Its slip eased out.
 //
 function slipOn(inst, dt) {
@@ -1159,13 +1281,28 @@ function rollOn(inst, dt, eco) {
   inst.x += inst.vx * dt
   hitWalls(inst)
   if (floor && inst.x > floor.x1 - EDGE_OUT && inst.x < floor.x2 + EDGE_OUT) {
-    inst.y = Habitat.walkY(floor, inst.x) - BALL_R
+    inst.y = restY(inst, floor)
     return dropIn(inst, floor, eco)
   }
   const under = Ground.raycast(inst.x, inst.y, BALL_R + GROUND_PROBE)
   inst.floor = -1
   inst.grounded = under !== null
   inst.y = under === null ? inst.y : under - BALL_R
+}
+//
+// Its middle lying on the soil under it (see BALL_FEEL): the lowest that
+// clears the ground under each of those points — rays from as high as
+// the floor's line would hold it, below its own top — else on that line.
+//
+function restY(inst, floor) {
+  const line = Habitat.walkY(floor, inst.x) - BALL_R
+  let y = Infinity
+  for (let i = 0; i < BALL_FEEL.length; i++) {
+    const dx = BALL_FEEL[i] * BALL_R
+    const ground = Rays.drop(inst.x + dx, line, BALL_R * 2)
+    ground !== null && (y = Math.min(y, ground - Math.sqrt(BALL_R * BALL_R - dx * dx)))
+  }
+  return Number.isFinite(y) ? y : line
 }
 function hitWalls(inst) {
   const x1 = Layout.wallFaceOver(-1, inst.y - BALL_R, inst.y + BALL_R) + BALL_R
@@ -1324,9 +1461,9 @@ function drawOut(inst, k, parts) {
   const side = yaw ? yaw.side : inst.dir
   if (yaw) layYaw(inst, yaw)
   else if (inst.climb >= 0) layOnWall(inst)
-  else layShell(inst.sx, inst.sy, inst.x + inst.slip.x, ground - up - hopOf(inst) + inst.slip.y, inst.tilt * (1 - inst.curl) + inst.roll * inst.curl + spin * inst.dir, inst.curl, inst.dir, 1, upright ? inst.bend : 0)
+  else layShell(inst.sx, inst.sy, inst.x + inst.slip.x, ground - up - hopOf(inst) + inst.slip.y + inst.lie, inst.tilt * (1 - inst.curl) + inst.roll * inst.curl + spin * inst.dir, inst.curl, inst.dir, inst.left, upright ? inst.bend : 0)
   const stepping = upright && !yaw
-  stepping ? drawLegs(inst, k, parts, 0, FAR_LEGS, true, side) : drawLooseLegs(k, parts, inst.sx, inst.sy, side, yaw ? YAW_FOLD : inst.curl, kickOf(inst), inst.t * WAVE_HZ * TAU + inst.phase, 1)
+  stepping ? drawLegs(inst, k, parts, 0, FAR_LEGS, true, side) : drawLooseLegs(k, parts, inst.sx, inst.sy, side, yaw ? YAW_FOLD : inst.curl, kickOf(inst), inst.t * WAVE_HZ * TAU + inst.phase, inst.left)
   drawShell(k, parts, inst.sx, inst.sy, side, inst.curl, yaw ? 1 - yaw.fade : 1)
   yaw?.fade > 0 && layYaw(inst, yawOf(inst, 1))
   yaw?.fade > 0 && drawShell(k, parts, inst.sx, inst.sy, -side, 0, yaw.fade)
@@ -1524,7 +1661,7 @@ function move(inst, dt, eco, seen) {
     return
   }
   if (ball) roll(inst, dt, eco)
-  else if (inst.state === STATE.UPSIDE) inst.t >= inst.flipFor && setState(inst, STATE.RECOVER)
+  else if (inst.state === STATE.UPSIDE) inst.t >= inst.flipFor && inst.left >= 1 && setState(inst, STATE.RECOVER)
   else if (inst.state === STATE.RECOVER) inst.t >= (inst.flipFor > 0 ? RIGHT_TIME : OPEN_TIME) && standUp(inst)
   else if (inst.climb >= 0) climbOn(inst, dt)
   else walk(inst, dt, eco, seen)

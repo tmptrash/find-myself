@@ -36,7 +36,9 @@ import * as Platform from './cave-platform.js'
 //   or more in its floor, a way from each down to it — a newt goes in at
 //   one and may come out at another (one with a single mouth, where the
 //   floor has no room for more, has no `room`: its way's legs end at its
-//   chamber). Seen whole in the soil's cut: a
+//   chamber). No two alike: each its own `shape` (its bore's width, its
+//   chamber's size — a small cell, a wide hall, a long flat gallery, a
+//   deep round one), ways steep or gently stepped. Seen whole in the soil's cut: a
 //   mouth in a floor (DEN[kind].half px to either side, standing DEN_LIP
 //   px open over the soil's top), a way going down from it by its `legs`
 //   (the first never steeper than about 55°: a newt goes in along it
@@ -98,29 +100,33 @@ const LOUSE_HOLES = [
 const NEWT_BURROWS = [
   {
     floor: 'passage',
+    shape: { wall: 12, room: [28, 16] },
     mouths: [
-      { x: 840, side: -1, legs: [[30, 40], [26, 30], [34, 36], [26, 8]] }
+      { x: 840, side: -1, legs: [[28, 38], [30, 22], [36, 34], [22, 10], [18, -6]] }
     ]
   },
   {
     floor: 'passage',
     room: { x: 1850, deep: 140 },
+    shape: { wall: 14, room: [46, 24] },
     mouths: [
-      { x: 1725, side: 1, legs: [[30, 40], [26, 36], [14, 50]] },
-      { x: 2000, side: -1, legs: [[30, 40], [36, 36], [16, 46]] }
+      { x: 1725, side: 1, legs: [[24, 34], [40, 20], [14, 52]] },
+      { x: 2000, side: -1, legs: [[34, 44], [20, 40], [24, 30]] }
     ]
   },
   {
     floor: 'passage',
     room: { x: 2268, deep: 132 },
+    shape: { wall: 13, room: [30, 18] },
     mouths: [
-      { x: 2150, side: 1, legs: [[30, 40], [24, 36], [10, 46]] },
-      { x: 2385, side: -1, legs: [[30, 40], [26, 32], [12, 46]] }
+      { x: 2150, side: 1, legs: [[30, 42], [16, 46], [8, 20]] },
+      { x: 2385, side: -1, legs: [[36, 30], [30, 20], [18, 46]] }
     ]
   },
   {
     floor: 'deep',
     room: { x: 1125, deep: 125 },
+    shape: { wall: 12, room: [54, 16] },
     mouths: [
       { x: 1010, side: 1, legs: [[28, 36], [26, 26], [8, 22]] },
       { x: 1245, side: -1, legs: [[30, 40], [30, 36], [12, 52]] }
@@ -128,18 +134,20 @@ const NEWT_BURROWS = [
   },
   {
     floor: 'deep',
-    room: { x: 1560, deep: 115 },
+    room: { x: 1560, deep: 150 },
+    shape: { wall: 15, room: [32, 26] },
     mouths: [
-      { x: 1440, side: 1, legs: [[30, 40], [28, 40], [12, 58]] },
-      { x: 1640, side: -1, legs: [[26, 36], [12, 56]] }
+      { x: 1440, side: 1, legs: [[28, 40], [22, 44], [12, 58]] },
+      { x: 1640, side: -1, legs: [[26, 36], [10, 50], [8, 30]] }
     ]
   },
   {
     floor: 'deep',
-    room: { x: 2520, deep: 118 },
+    room: { x: 2520, deep: 100 },
+    shape: { wall: 12, room: [40, 18] },
     mouths: [
-      { x: 2400, side: 1, legs: [[30, 40], [26, 30], [10, 40]] },
-      { x: 2650, side: -1, legs: [[30, 40], [24, 40], [16, 24]] }
+      { x: 2400, side: 1, legs: [[34, 30], [30, 26], [12, 30]] },
+      { x: 2650, side: -1, legs: [[28, 40], [30, 18], [14, 26]] }
     ]
   }
 ]
@@ -558,7 +566,7 @@ function layBurrow(spec, i, holes) {
   const floor = Habitat.get().find(f => f.id === spec.floor)
   const to = spec.room ? { x: spec.room.x, y: Habitat.topY(floor, spec.room.x) + spec.room.deep } : null
   const lodge = { who: null }
-  const mouths = spec.mouths.map((mouth, n) => layHole({ ...mouth, floor: spec.floor }, HOLE_KIND.NEWT, i * NEWT_BURROWS.length + n, to))
+  const mouths = spec.mouths.map((mouth, n) => layHole({ ...mouth, floor: spec.floor, shape: { ...spec.shape, ...mouth.shape } }, HOLE_KIND.NEWT, i * NEWT_BURROWS.length + n, to))
   const mates = mouths.map((hole, n) => holes.length + n)
   mouths.forEach(hole => {
     hole.lodge = lodge

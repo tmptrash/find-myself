@@ -1,6 +1,6 @@
 import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
 import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
-import { clearPictureRect, cutPicture, loadPictureImage } from './forest-picture.js'
+import { clearPictureRect, cutPicture, lazyPicture, pictureOf } from './forest-picture.js'
 import { isWorldSpanInView } from './forest-static-bake.js'
 import { bakeForestFootPlants } from './forest-foot-plants.js'
 import { STONE_KIND, forestGroundStones } from './forest-stones.js'
@@ -13,8 +13,8 @@ import * as EarthMerge from './forest-earth-merge.js'
 // the layout wants the landing; the level builds the branch platform from
 // treeData.horizBranch. The broken branch on the picture is the one that
 // falls from it (forest-horiz-fall-twig.js). Stones, mushrooms, ferns and
-// grass hide the seam where the trunk meets its roots. The picture starts
-// loading with this module (game boot); sprites are baked once per live k.
+// grass hide the seam where the trunk meets its roots. The picture loads
+// once first asked for (lazyPicture); sprites are baked once per live k.
 //
 const URL = 'forest/right_tree.png'
 const SPRITE_PREFIX = 'forest0-right-tree-v6'
@@ -78,7 +78,7 @@ const PLANT_MUSH_GAP = 46
 const PLANT_SPOTTED_SHARE = 0.75
 const PLANT_TUFT_OVERHANG = 20
 const PLANT_TUFT_STEP = 7
-const picture = loadPictureImage(URL)
+const picture = lazyPicture(URL)
 const bakedByK = new WeakMap()
 let sheet = null
 
@@ -106,7 +106,7 @@ export function buildForestShoreTreeLayout(buoySpots, floorY) {
  * @returns {Promise<void>}
  */
 export async function loadForestShoreTree() {
-  sheet ??= await picture
+  sheet ??= await pictureOf(picture)
 }
 
 /**

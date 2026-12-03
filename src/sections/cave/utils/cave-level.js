@@ -1,7 +1,7 @@
 import { CFG } from '../../../cfg.js'
 import * as Hero from '../../../components/hero.js'
 import * as LevelIndicator from '../../../components/lesson-indicator.js'
-import { EYE_ART } from '../../../utils/eye-hud.js'
+import { EYE_ART, hasPicture, loadPictures } from '../../../utils/eye-hud.js'
 import * as Sound from '../../../utils/sound.js'
 import * as FpsCounter from '../../../utils/fps-counter.js'
 import * as CanvasBackdrop from '../../../utils/canvas-backdrop.js'
@@ -85,7 +85,7 @@ const KEY_REACHED = 'cave.reached'           // Menu shows the cave's icon once 
 // dev scene.
 //
 const KEY_KEPT = 'cave.inhabitants'
-const KEEP_VERSION = 1
+const KEEP_VERSION = 3
 const PAGE_HIDE = 'pagehide'
 //
 // Draw order: back (parallax), the fireflies (behind the soil: they fly
@@ -248,11 +248,11 @@ const BITE_BODY = [0.35, 0.85]
 // down, as tight as his body is wide there (HERO_COIL_R px round). Caught,
 // he is out of the world at once and drawn where he stood, his eyes shut,
 // pinched in at the coil by up to PINCH of his width as it squeezes (the
-// coil drawn in with him) and shaking HERO_COIL_SHAKE px, then breaks
-// into his fireflies. He comes back RESPAWN_BACK px from its foot the way
-// he came up to it, along its floor (no nearer its ends than
-// RESPAWN_EDGE px; off the lake: on toward the stalk-eye RESPAWN_DRY_STEP
-// px at a time till dry) — to pass it again. Round a woodlouse going by
+// coil drawn in with him) and shaking HERO_COIL_SHAKE px; then it flings
+// him back the way he came up to it — not killed: from where he was held
+// in an arc THROW_ARC px over the higher of its ends onto its floor
+// THROW_BACK px from its foot (see spotBefore), no control till he lands
+// — to pass it again. Round a woodlouse going by
 // it — curled up at once into a hard ball (Woodlouse.coil) — LOUSE_COIL_HALF
 // px either way of its middle, as tight as the ball is round, pressing
 // nothing in; held only LOUSE_HOLD s, then flung off (Woodlouse.fling).
@@ -272,6 +272,8 @@ const HERO_COIL_DY = 3
 const HERO_COIL_HALF = 15
 const HERO_COIL_R = 16.5
 const HERO_COIL_SHAKE = 1.5
+const THROW_BACK = 260
+const THROW_ARC = 70
 const RESPAWN_BACK = 380
 const RESPAWN_EDGE = 40
 const RESPAWN_DRY_STEP = 20
@@ -305,12 +307,14 @@ const HERO_TOUCH_R = 12
 const LOUSE_TOUCH_R = 14
 const LOUSE_THUMP = 0.4
 //
-// Killed, he comes back where he died (a little before it: his last safe
-// spot, or before the stalk-eye that killed him) NEAR_LIVES times on end;
-// killed once more, back at the level's start (and so on again from
-// there).
+// Killed by a creature (a newt, the climber), however often, he comes
+// back before it, never at the level's start: on the floor he last stood
+// safe on, RESPAWN_BACK px from where he died back along the way he went
+// (heroWay: the way of his last step along of at least WAY_STEP px; see
+// spotBefore). A stalk-eye does not kill him: it throws him back (see
+// THROW_BACK).
 //
-const NEAR_LIVES = 5
+const WAY_STEP = 0.5
 //
 // The giant's dev scene: keys holding it in a state (the hero's x for a
 // surfacing under him), one to let it be, one toggling its debug overlay.
@@ -478,12 +482,12 @@ const LURKER_DRIP = 0.3
 const TRUMPET_GULP = 0.6
 //
 // The hero the trumpeter spat out flies up over onto the right bank: to
-// SPIT_LAND_DX px past its tip (its ground found within SPIT_SEARCH px up
-// or down), his arc's top SPIT_ARC px over the higher of its ends; the
-// spit is a wet slosh, SPIT_LOUD (it is by the hero).
+// SPIT_LAND_DX px past its tip, his arc's top SPIT_ARC px over the higher
+// of its ends; the spit is a wet slosh, SPIT_LOUD (it is by the hero). A
+// throw's landing ground is found within LAND_SEARCH px up or down.
 //
 const SPIT_LAND_DX = 70
-const SPIT_SEARCH = 400
+const LAND_SEARCH = 400
 const SPIT_ARC = 70
 const SPIT_LOUD = 1
 //
@@ -529,7 +533,7 @@ const CONTROLS_OPACITY = 0.6
 
 /**
  * Builds the whole cave level inside the active scene (once the prop
- * sheets are in; a direct start loads them first).
+ * sheets and its eye's picture are in; a direct start loads them first).
  * @param {Object} k - Kaplay instance
  * @param {Object} [opts]
  * @param {boolean} [opts.giantDev=false] - The giant's dev scene: the giant stays in the lake, keys drive its states, its debug overlay toggles
@@ -538,7 +542,7 @@ export function create(k, opts = {}) {
   set(KEY_LAST_LESSON, SCENE_NAME)
   get(KEY_REACHED, false) || set(KEY_REACHED, true)
   CanvasBackdrop.applyCanvasBackdrop(k, CAVE_CFG.colors.frame)
-  Atlas.isLoaded() ? build(k, opts) : Atlas.load().then(() => build(k, opts))
+  Atlas.isLoaded() && hasPicture(EYE_ART.CAVE) ? build(k, opts) : Promise.all([Atlas.load(), loadPictures([EYE_ART.CAVE])]).then(() => build(k, opts))
 }
 //
 // Every part of the level, then its update and draw passes.
@@ -609,13 +613,13 @@ function build(k, opts) {
     dead: false,
     drown: null,
     inTrumpet: false,
-    spat: false,
+    thrown: false,
     lastFeet: null,
     respawnAt: 0,
     bitten: null,
     coiledHero: null,
     coilSpots: [],
-    deaths: 0,
+    heroWay: 1,
     heroWas: { x: 0, y: 0, ok: false },
     haggyWas: { x: 0, y: 0, ok: false },
     heroPace: 0,
@@ -757,7 +761,7 @@ function updateHero(inst, char) {
   // add), letting him creep along them.
   //
   inst.heroInst.freePos = ridesLurker(inst) || ridesPads(inst) || Boolean(ridesStrider(inst))
-  inst.spat && settleSpit(inst, char)
+  inst.thrown && settleThrow(inst, char)
   char.isGrounded() && Hero.snapPosToPixels(inst.heroInst)
   rideGround(inst, char)
   trackLanding(inst, char)
@@ -883,16 +887,19 @@ function trackSafeSpot(inst, char) {
   set(KEY_SAFE_SPOT, inst.safe)
 }
 //
-// What a stalk-eye may coil round within r px of a point: the hero —
-// alive and about, not while he is safe after a respawn — else a newt,
-// else a woodlouse going by, else a runner on a top; nothing while the
-// layers panel hides the stalk-eyes (nor an animal it hides).
+// What a stalk-eye may coil round within r px of a point: the nearest of
+// the hero (alive and about, not while he is safe after a respawn), a
+// newt, a woodlouse going by and a runner on a top — he comes first no
+// more than they do; nothing while the layers panel hides the stalk-eyes
+// (nor an animal it hides).
 //
 function stalkEyePrey(inst, x, y, r) {
   if (!shows(inst, Layers.LAYER.STALK_EYE)) return null
   const hero = heroFor(inst, Layers.LAYER.STALK_EYE)
-  if (hero && Math.hypot(hero.x - x, hero.y - y) <= r) return COIL_HERO
-  return Eco.newtNear(inst.eco, x, y, r) ?? Eco.louseNear(inst.eco, x, y, r) ?? runnerNear(inst, x, y, r)
+  const heroD = hero ? Math.hypot(hero.x - x, hero.y - y) : Infinity
+  const runner = runnerNear(inst, x, y, Math.min(r, heroD))
+  const near = runner ? Math.hypot(runner.pos.x - x, runner.pos.y - y) : Math.min(r, heroD)
+  return Eco.preyNear(inst.eco, x, y, near) ?? runner ?? (heroD <= r ? COIL_HERO : null)
 }
 //
 // The nearest runner about on a top (see RUNNER_UPRIGHT) within r px of a
@@ -988,8 +995,19 @@ function coiledLouse(louse, out) {
 //
 function trackPaces(inst) {
   const dt = inst.k.dt()
-  inst.heroPace = paceOf(inst.heroWas, heroPos(inst), dt)
+  const hero = heroPos(inst)
+  noteHeroWay(inst, hero)
+  inst.heroPace = paceOf(inst.heroWas, hero, dt)
   inst.haggyPace = paceOf(inst.haggyWas, shows(inst, Layers.LAYER.HAGGY) ? inst.haggy.body : null, dt)
+}
+//
+// The way the hero goes along (see WAY_STEP): a step put elsewhere at
+// once (see PACE_SNAP) is none.
+//
+function noteHeroWay(inst, at) {
+  const was = inst.heroWas
+  const dx = at && was.ok ? at.x - was.x : 0
+  Math.abs(dx) >= WAY_STEP && Math.abs(dx) <= PACE_SNAP && (inst.heroWay = Math.sign(dx))
 }
 function paceOf(was, at, dt) {
   const step = at && was.ok ? Math.hypot(at.x - was.x, at.y - was.y) : 0
@@ -1065,7 +1083,6 @@ function onCoilCatch(inst, prey, i) {
   takeHero(inst, false)
   CaveSound.playRopeStrain(inst.caveSound, StalkEye.holdTime(eye), HERO_COIL_LOUD)
   inst.coiledHero = { x: inst.deathX, y: inst.deathY, eye: i }
-  respawnBefore(inst, i)
 }
 //
 // A newt caught by a stalk-eye: held fast, the stalk creaking round it,
@@ -1094,8 +1111,7 @@ function catchLouse(inst, louse, eye) {
 }
 //
 // A stalk-eye lets its prey go: a newt runs off out of its reach, a
-// woodlouse is flung off, a runner bolts; the hero breaks into his
-// fireflies and comes back soon after.
+// woodlouse is flung off, a runner bolts; the hero is thrown back.
 //
 function onCoilLetGo(inst, prey, i) {
   const eye = inst.stalkEyes[i]
@@ -1106,23 +1122,58 @@ function onCoilLetGo(inst, prey, i) {
   const held = inst.coiledHero
   if (!held) return
   inst.coiledHero = null
-  CaveSound.playSparkBurst(inst.caveSound)
-  DeathFireflies.burst(inst.deathFlies, held.x, held.y, DEATH_BURST_COUNT)
-  inst.respawnAt = inst.k.time() + RESPAWN_DELAY
+  flingHero(inst, held, i)
 }
 //
-// Killed by a stalk-eye, he comes back on its floor RESPAWN_BACK px from
-// it on the side he came up to it from (see COIL_HERO).
+// Let go by a stalk-eye, the hero is himself again where it held him and
+// flies back the way he came up to it (see THROW_BACK), facing it, no
+// control till he lands.
 //
-function respawnBefore(inst, i) {
-  const spot = Layout.STALK_EYES[i]
+function flingHero(inst, held, i) {
   const eye = inst.stalkEyes[i]
-  const floor = Layout.PLATFORMS.find(p => p.id === spot.on)
-  const side = StalkEye.cameFrom(eye) || (inst.deathX < eye.x ? -1 : 1)
-  let x = Math.max(floor.x1 + RESPAWN_EDGE, Math.min(floor.x2 - RESPAWN_EDGE, eye.x + side * RESPAWN_BACK))
-  while (Math.abs(x - eye.x) > RESPAWN_DRY_STEP && Layout.isInLake(x, Ground.standPoseOn(floor, x).y)) x -= side * RESPAWN_DRY_STEP
-  inst.safe = { id: floor.id, x: Math.round(x) }
+  const side = StalkEye.cameFrom(eye) || (held.x < eye.x ? -1 : 1)
+  const floor = Layout.PLATFORMS.find(p => p.id === Layout.STALK_EYES[i].on)
+  const to = spotBefore(floor, eye.x, side, THROW_BACK)
+  inst.dead = false
+  inst.respawnAt = 0
+  spawnHero(inst, held)
+  const hero = inst.heroInst
+  const v = throwTo(held, to, THROW_ARC)
+  hero.direction = -side
+  hero.controlsDisabled = true
+  hero.character.vel.x = v.x
+  hero.character.vel.y = v.y
+  inst.thrown = true
+}
+//
+// Killed out on the ground by a newt or the climber, he comes back on
+// the floor he last stood safe on, back along the way he went from where
+// he died (see WAY_STEP).
+//
+function respawnBehind(inst) {
+  const floor = inst.safe && Layout.PLATFORMS.find(p => p.id === inst.safe.id)
+  floor && respawnBefore(inst, floor, inst.deathX, -inst.heroWay)
+}
+//
+// Where he comes back from now on: on a floor RESPAWN_BACK px from a spot
+// to one side of it.
+//
+function respawnBefore(inst, floor, x0, side) {
+  inst.safe = { id: floor.id, x: Math.round(spotBefore(floor, x0, side, RESPAWN_BACK)) }
   set(KEY_SAFE_SPOT, inst.safe)
+}
+//
+// A spot on a floor `back` px from x0 to one side of it (no nearer its
+// ends than RESPAWN_EDGE px — on one too short for that, at its middle;
+// off the lake: on toward x0 RESPAWN_DRY_STEP px at a time till dry).
+//
+function spotBefore(floor, x0, side, back) {
+  const middle = (floor.x1 + floor.x2) * HALF
+  const lo = Math.min(floor.x1 + RESPAWN_EDGE, middle)
+  const hi = Math.max(floor.x2 - RESPAWN_EDGE, middle)
+  let x = Math.max(lo, Math.min(hi, x0 + side * back))
+  while (Math.abs(x - x0) > RESPAWN_DRY_STEP && Layout.isInLake(x, Ground.standPoseOn(floor, x).y)) x -= side * RESPAWN_DRY_STEP
+  return x
 }
 //
 // The hero in a stalk-eye's coil: where he stood, his eyes shut, pinched
@@ -1238,8 +1289,6 @@ function drawDrowningHero(inst) {
 }
 function updateRespawn(inst) {
   if (inst.k.time() < inst.respawnAt) return
-  inst.deaths++
-  inst.deaths > NEAR_LIVES && backToStart(inst)
   const pose = respawnPose(inst)
   inst.lakeDeath = false
   spawnHero(inst, pose)
@@ -1247,16 +1296,6 @@ function updateRespawn(inst) {
   Eco.clearNewtsAt(inst.eco, pose.x, pose.y + Layout.HERO_FEET_DY, RESPAWN_CLEAR)
   Fireflies.burst(inst.fireflies, pose.x, pose.y, RESPAWN_BURST_COUNT)
   inst.dead = false
-}
-//
-// Killed once too often (see NEAR_LIVES): he comes back at the level's
-// start, his count begun anew.
-//
-function backToStart(inst) {
-  inst.deaths = 0
-  inst.lakeDeath = false
-  inst.safe = { id: Layout.START_PLATFORM, x: Layout.ENTRY_X }
-  set(KEY_SAFE_SPOT, inst.safe)
 }
 //
 // Where he comes back: in the corridor under the lake while the layers
@@ -1362,7 +1401,7 @@ function spawnHero(inst, pose) {
   inst.prevBottom = pose.y + Layout.HERO_FEET_DY
   inst.lastFeet = null
   inst.inTrumpet = false
-  inst.spat = false
+  inst.thrown = false
   inst.rodeStep = false
   inst.onMoving = false
   inst.stepPlatform = null
@@ -1810,13 +1849,15 @@ function updateHaggy(inst, food) {
 //
 // A hand of the climber has caught something: a runner is gone from its
 // run (it turns up again after a while); the hero is the climber's — out
-// of the world, his eyes shut, drawn in its hand till it bites; a
-// woodlouse or a newt is out of the burrows' world.
+// of the world, his eyes shut, drawn in its hand till it bites (he comes
+// back behind where it took him: respawnBehind); a woodlouse or a newt is
+// out of the burrows' world.
 //
 function onHaggySeize(inst, prey) {
   if (prey.kind === Eco.KIND) return Eco.seize(inst.eco, prey)
   if (prey.kind === HaggyPrey.KIND_RUNNER) return Runner.snatch(prey.runner, Runner.backSpot(prey.runner), () => heroPos(inst))
   takeHero(inst, false)
+  respawnBehind(inst)
 }
 //
 // A hand of the climber has taken a hold: a soft pat, heard only near —
@@ -1830,7 +1871,8 @@ function onHaggyGrip(inst, x, y) {
 //
 // A hungry newt has bitten the hero (its jaws closed at x, y): a small wet
 // bite right by him; he is out of the world, dented where it bit him (see
-// HERO_BITTEN), then breaks into his fireflies and comes back.
+// HERO_BITTEN), then breaks into his fireflies and comes back behind
+// where it bit him (respawnBehind).
 //
 function onNewtBiteHero(inst, x, y) {
   const char = inst.heroInst?.character
@@ -1838,6 +1880,7 @@ function onNewtBiteHero(inst, x, y) {
   CaveSound.playBite(inst.caveSound, FIGHT_LOUD)
   const side = x < char.pos.x ? -1 : 1
   takeHero(inst, false)
+  respawnBehind(inst)
   inst.bitten = { x: inst.deathX, y: inst.deathY, bite: y - inst.deathY, side, t: 0 }
   inst.respawnAt = inst.k.time() + HERO_BITTEN + RESPAWN_DELAY
 }
@@ -1903,7 +1946,7 @@ function onNewtStep(inst, x, y, speed) {
 // climber's jaws but FIGHT_LOUD as loud.
 //
 function onNewtFight(inst, x, y) {
-  if (!shows(inst, Layers.LAYER.NEWT) && !shows(inst, Layers.LAYER.BLIND_NEWT)) return
+  if (!shows(inst, Layers.LAYER.BLIND_NEWT)) return
   const near = CaveSound.nearOf(heroFocus(inst), x, y, SPLASH_HEAR) * HAGGY_BITE_LOUD * FIGHT_LOUD
   CaveSound.playBite(inst.caveSound, near)
 }
@@ -2306,7 +2349,7 @@ function spitHero(inst, at) {
   if (!char?.exists?.()) return
   shows(inst, Layers.LAYER.TRUMPET) && CaveSound.playSlosh(inst.caveSound, SPIT_LOUD)
   inst.inTrumpet = false
-  inst.spat = true
+  inst.thrown = true
   hero.isSubmerging = false
   hero.drownSinkX = null
   hero.drownSinkY = null
@@ -2314,34 +2357,34 @@ function spitHero(inst, at) {
   char.hidden = false
   char.moveTo(at.x, at.y)
   char.gravityScale = 1
-  const v = spitThrow(at)
+  const v = throwTo(at, Layout.BANK_TIP_X2 + SPIT_LAND_DX, SPIT_ARC)
   char.vel.x = v.x
   char.vel.y = v.y
   inst.prevBottom = at.y + Layout.HERO_FEET_DY
   inst.lastFeet = null
 }
 //
-// The throw from `at` that lands his feet SPIT_LAND_DX px past the right
-// bank's tip, over an arc SPIT_ARC px high.
+// The throw from `at` that lands his feet on the ground at x, over an arc
+// `arc` px high.
 //
-function spitThrow(at) {
-  const x = Layout.BANK_TIP_X2 + SPIT_LAND_DX
-  const hit = Ground.walkUnder(x, at.y - SPIT_SEARCH, at.y + SPIT_SEARCH)
+function throwTo(at, x, arc) {
+  const hit = Ground.walkUnder(x, at.y - LAND_SEARCH, at.y + LAND_SEARCH)
   const y = (hit ? hit.y : at.y) - Layout.HERO_FEET_DY
   const g = CFG.game.gravity
-  const apex = Math.min(at.y, y) - SPIT_ARC
+  const apex = Math.min(at.y, y) - arc
   const up = Math.sqrt(2 * g * (at.y - apex))
   const time = up / g + Math.sqrt(2 * (y - apex) / g)
   return { x: (x - at.x) / time, y: -up }
 }
 //
-// Landed after a spit: his slide stopped, his controls back.
+// Landed after a throw (spat out, flung off): his slide stopped, his
+// controls back.
 //
-function settleSpit(inst, char) {
+function settleThrow(inst, char) {
   if (!char.isGrounded()) return
   char.vel.x = 0
   inst.heroInst.controlsDisabled = false
-  inst.spat = false
+  inst.thrown = false
 }
 function drawRunners(inst) {
   if (!shows(inst, Layers.LAYER.RUNNERS)) return

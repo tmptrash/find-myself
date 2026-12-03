@@ -1,13 +1,11 @@
 import * as PolyBatch from '../../../utils/poly-batch.js'
-import { createSeededRandom } from '../../../utils/seeded-random.js'
-import { creatureColors, eyeVeins, bulbSpots, addBulbEye, addStalk, addStalkVein, addBuds, addLeaflets, makePoints, LID_POOL } from '../utils/cave-creature-paint.js'
+import { creatureColors, addBulbEye, addStalk, addStalkVein, addLeaflets, makePoints, LID_POOL } from '../utils/cave-creature-paint.js'
 //
 // Cave section icon on the menu: the level's stalk-eye (cave-stalk-eye.js)
 // cut short and calm, as the forest icon is the forest's — a rose
 // contoured stalk with a lit line and an ochre vein up it, small round
-// leaves along it and a few pale buds, swaying a little, topped by its
-// bloodshot eye in a fleshy bulb (tufts on its back, lit top, pale spots),
-// open over its whole head, behind lids that shut from above; its pupil
+// leaves along it, swaying a little, topped by its eye in a fleshy bulb
+// (tufts on its back, lit top), open over its whole head, behind lids that shut from above; its pupil
 // follows the hero and it blinks now and then. Drawn live with the cave
 // creatures' look (cave-creature-paint.js), in icon px round the pose's
 // centre (scaled with the pose).
@@ -28,29 +26,21 @@ const SWAY_PX = 2.5
 const SWAY_SPEED = 1.4
 //
 // Up the stalk (icon px): its leaves (LEAFLETS: one every `step` px
-// between its `from` and `to` shares, `len` long, `w` of that wide), its
-// vein (VEIN: `w` wide, wandering `wave` of its half width off its middle,
-// `apart` rad a point) and its buds (BUDS: `u` of the way up on its
-// `side`; BUD: a stem `stem` long and `w` wide, a cap `cap` round).
+// between its `from` and `to` shares, `len` long, `w` of that wide) and
+// its vein (VEIN: `w` wide, wandering `wave` of its half width off its
+// middle, `apart` rad a point).
 //
 const LEAFLETS = { step: 9, len: 7, w: 0.62, from: 0.1, to: 0.8 }
 const VEIN = { w: 0.9, wave: 0.45, apart: 0.35 }
-const BUDS = [{ u: 0.3, side: 1 }, { u: 0.55, side: -1 }]
-const BUD = { stem: 4, w: 1, cap: 1.8 }
 //
 // The eye: its ball's radius (its bulb round it as the level's), the
 // pupil's share of it, how far of it the pupil looks off its middle, its
-// contour, veins (reaching in to VEIN_INNER of it), the bulb's SPOTS
-// spots (SPOT_SIZE big).
+// contour.
 //
 const EYE_R = 14
 const PUPIL_SHARE = 0.3
 const LOOK_FRAC = 0.42
 const EYE_CONTOUR = 1.8
-const EYE_VEINS = 4
-const VEIN_INNER = 0.3
-const SPOTS = 6
-const SPOT_SIZE = [0.6, 1.4]
 const SEED = 4252
 //
 // Blinks: a pause of BLINK_MIN..MAX s, then the lids shut and open again
@@ -78,7 +68,6 @@ const LID_RATE = 8
  */
 export function create(cfg) {
   const { k } = cfg
-  const rng = createSeededRandom(SEED)
   const inst = {
     k,
     getPose: cfg.getPose,
@@ -91,8 +80,7 @@ export function create(cfg) {
     veinPts: makePoints(POINTS),
     leaflets: { ...LEAFLETS },
     vein: { ...VEIN },
-    bud: { ...BUD },
-    eye: { x: 0, y: 0, r: 0, lookX: 0, lookY: 0, pupilR: 0, close: 0, squint: 0, way: -Math.PI / 2, lit: { x: 0, y: 0, r: 0 }, veins: eyeVeins(rng, EYE_VEINS, VEIN_INNER), spots: bulbSpots(rng, SPOTS, SPOT_SIZE), rim: { pool: makePoints(LID_POOL), run: [] } },
+    eye: { x: 0, y: 0, r: 0, lookX: 0, lookY: 0, pupilR: 0, close: 0, squint: 0, way: -Math.PI / 2, lit: { x: 0, y: 0, r: 0 }, rim: { pool: makePoints(LID_POOL), run: [] } },
     time: 0,
     blinkWait: randomIn(BLINK_MIN, BLINK_MAX),
     blinkT: 0,
@@ -134,8 +122,7 @@ function blink(inst, dt) {
   return 0
 }
 //
-// The buds behind the stalk, the stalk with its lit line, its vein and
-// its leaves, then the eye in its bulb on top, turned the way the stalk
+// The stalk with its lit line, its vein and its leaves, then the eye in its bulb on top, turned the way the stalk
 // runs into it.
 //
 function onDraw(inst) {
@@ -145,7 +132,6 @@ function onDraw(inst) {
   const pts = stalkPoints(inst, pose)
   const { batch, colors, eye } = inst
   scaleParts(inst, s)
-  addBuds(batch, pts, W_BASE * s, W_TIP * s, BUDS, inst.bud, colors, CONTOUR_PAD * s)
   addStalk(batch, pts, W_BASE * s, W_TIP * s, colors, CONTOUR_PAD * s, LIGHT_FRAC)
   addStalkVein(batch, pts, inst.veinPts, W_BASE * s, W_TIP * s, inst.vein, SEED, colors.stalkVein)
   addLeaflets(batch, pts, W_BASE * s, W_TIP * s, inst.leaflets, colors, 1)
@@ -175,15 +161,12 @@ function stalkPoints(inst, pose) {
   return inst.points
 }
 //
-// The stalk's leaves, vein and buds at the pose's scale.
+// The stalk's leaves and vein at the pose's scale.
 //
 function scaleParts(inst, s) {
   inst.leaflets.step = LEAFLETS.step * s
   inst.leaflets.len = LEAFLETS.len * s
   inst.vein.w = VEIN.w * s
-  inst.bud.stem = BUD.stem * s
-  inst.bud.w = BUD.w * s
-  inst.bud.cap = BUD.cap * s
 }
 //
 // The pupil turned toward the look-at point, as far as LOOK_FRAC of the

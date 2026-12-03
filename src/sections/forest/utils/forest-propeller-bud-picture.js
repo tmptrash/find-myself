@@ -1,4 +1,4 @@
-import { loadPictureImage, cutSheetPieces } from './forest-picture.js'
+import { lazyPicture, pictureOf, cutSheetPieces } from './forest-picture.js'
 import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas, applyForestFilmGrainToCanvas } from './forest-parallax-grain.js'
 import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
 import { createCanvasAtlasBuilder } from '../../../utils/helper.js'
@@ -8,8 +8,8 @@ import { createCanvasAtlasBuilder } from '../../../utils/helper.js'
 // frames of its spinning seed propeller, its leafy cone body and its
 // hooded head (black eyes painted in, turned a little to the right), baked at
 // world size into one atlas once per live k, graded and grained like the
-// forest's other baked material. The picture starts loading with this
-// module (game boot).
+// forest's other baked material. The picture loads once first asked for
+// (lazyPicture).
 //
 // Assembled (sheet px) the bud stands on FEET, a little above the cone's
 // tip so it tucks into the ground; the head's middle sits at HEAD_AT so
@@ -53,7 +53,7 @@ const PROP_FRAMES = [
   { x: 1012, y: 355, w: 342, h: 231, hub: { x: 1186, y: 463 } }
 ]
 const PROP_SCALE = 0.875
-const image = loadPictureImage(URL)
+const image = lazyPicture(URL)
 const bakedByK = new WeakMap()
 
 /**
@@ -72,7 +72,7 @@ const bakedByK = new WeakMap()
 export async function load(k, headSize, pupilHex) {
   const cached = bakedByK.get(k)
   if (cached) return cached
-  const img = await image
+  const img = await pictureOf(image)
   if (!img) return null
   const scale = headSize / (HEAD_R * 2)
   const rects = [BODY, HEAD, ...PROP_FRAMES]

@@ -1,14 +1,14 @@
 import { createCanvasAtlasBuilder, shuffledCopy } from '../../../utils/helper.js'
 import { applyForestFilmGrainToCanvas } from './forest-parallax-grain.js'
-import { cutPicture, loadPictureImage } from './forest-picture.js'
+import { cutPicture, lazyPicture, pictureOf } from './forest-picture.js'
 //
 // Clouds of forest level 0, cut from assets/forest/clouds.png: a few of the
 // sheet's clouds drifting slowly left to right along the top of the whole
 // level, in front of the parallax forest. They live in the world, so the
 // camera passes them by; each wraps round from the level's right end to its
 // left one. The sheet's faint white speckle round the clouds is cut
-// away (alpha under SPECK_ALPHA). The sheet starts loading with this module
-// (game boot); sprites are baked once per live k.
+// away (alpha under SPECK_ALPHA). The sheet loads once first asked for
+// (lazyPicture); sprites are baked once per live k.
 //
 const URL = 'forest/clouds.png'
 const GRAIN_SEED = 7900
@@ -42,7 +42,7 @@ const CLOUD_SPEED = 4
 const CLOUD_SPEED_JITTER = 0.4
 const CLOUD_BAND_H = 150
 const VIEW_PAD = 20
-const picture = loadPictureImage(URL).then(img => img && cutSpeckle(img))
+const picture = lazyPicture(URL, cutSpeckle)
 const bakedByK = new WeakMap()
 let sheet = null
 
@@ -51,7 +51,7 @@ let sheet = null
  * @returns {Promise<void>}
  */
 export async function loadForestClouds() {
-  sheet ??= await picture
+  sheet ??= await pictureOf(picture)
 }
 
 /**

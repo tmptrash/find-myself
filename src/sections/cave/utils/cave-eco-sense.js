@@ -1,4 +1,3 @@
-import * as Surface from './cave-surface.js'
 //
 // What the burrows' animals can know of one another (cave-eco.js): no one
 // is ever told where another is — each finds out by its own senses, and
@@ -12,9 +11,6 @@ import * as Surface from './cave-surface.js'
 //   of them are kept; one older than KEEP s is forgotten. A tremor made on
 //   no floor (floor -1: on a stone hanging in the air) is not kept at all.
 //   What feels it learns the spot it came from, never who made it.
-// - Sight: a straight line from the eye, no farther than `range`, no
-//   wider than `half` rad either side of the way the eye looks, and never
-//   through soil.
 //
 export const SRC = { HERO: 1, WORM: 2, LOUSE: 3, NEWT: 4, BEAST: 5 }
 const TREMORS = 32
@@ -91,25 +87,4 @@ export function felt(inst, now, floor, x, since, least, notSrc, out) {
     out.src = inst.src[i]
   }
   return found
-}
-
-/**
- * Whether an eye sees a spot: within its range, within its cone, no soil
- * between.
- * @param {number} ex - The eye's world X
- * @param {number} ey - The eye's world Y
- * @param {number} dir - The way it looks along the floor: 1 right, -1 left
- * @param {number} x - The spot's world X
- * @param {number} y - The spot's world Y
- * @param {number} range - How far it sees (px)
- * @param {number} half - Half its cone (rad), 0 for all round
- * @returns {boolean}
- */
-export function sees(ex, ey, dir, x, y, range, half) {
-  const dx = x - ex
-  const dy = y - ey
-  const d = Math.hypot(dx, dy)
-  if (d > range) return false
-  if (half > 0 && Math.abs(Math.atan2(dy, dx * dir)) > half) return false
-  return d < 1 || !Surface.raycast(ex, ey, dx / d, dy / d, d)
 }

@@ -39,8 +39,7 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // than HOLE_SPEED) it sticks, SINK px deep, and plugs it (pushed harder
 // it comes out again); down a newt's wide one (no faster than DEN_SPEED)
 // it rolls on (gathering DEN_ROLL px/s² up to DEN_ROLL_MOST) to the
-// chamber and lies there — where a newt may eat it, ball or not — till
-// it opens and walks out; it goes in, and onto a mouth, never with a
+// chamber and lies there till it opens and walks out; it goes in, and onto a mouth, never with a
 // jerk (the step between eased out as its slip). A hard landing right
 // beside a ball only makes it hop (HOP); it throws a walking one on its
 // back for FLIP..+RANGE s; a landing a little farther off makes a walking
@@ -53,19 +52,23 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // px/s up — falling and landing as any ball.
 // Not hungry nor tired it crawls about its floor: on to a spot ROAM_MIN..
 // ROAM px off either way (the way with room near a floor's end; for SHUN
-// s after a stalk-eye has flung it, away from that one — which leaves it
-// be meanwhile: shuns), a new one every PAUSE..+RANGE s — standing only
-// once it is there early.
+// s after a stalk-eye has flung it, away from that one while within
+// SHUN_NEAR px of its foot — that one leaves it be meanwhile: shuns), a
+// new one as soon as it gets there, or after PAUSE..+RANGE s on its way
+// (it thinks better of it): it never stands still.
 // One energy (0 … 1), falling by BURN a second and given back only by
-// what it eats: under HUNGRY it goes for the food it is told of. Awake
+// what it eats: under HUNGRY it goes for the food it is told of, and
+// eats creeping to and fro over it (FEED_REACH px either way). Awake
 // and about for AWAKE s it goes home: it walks into a burrow of its kind
 // (now and then a newt's: it does not know whose it is), along its way
 // to the chamber, curls up there and sleeps SLEEP..+RANGE s in plain
 // sight, then opens, and walks out the way it went in. Running from a
-// threat it ducks into the nearest burrow of any kind. A newt lying in
-// a burrow it has walked into eats it (cave-eco.js).
+// threat it ducks into the nearest burrow of any kind.
 // One kept in a pen (keepWithin: a stretch of its floor, see cave-eco.js)
-// goes nowhere past its ends — not to crawl, eat, climb nor hide.
+// goes nowhere past its ends — not to crawl, eat nor hide — and never
+// climbs a wall. Put out of it (the hero rolls it off, a stalk-eye flings
+// it) it crawls slowly back in; the stalk-eye that has flung it it shuns
+// till it is back in its pen, so that one leaves it be as it goes by.
 // In a row: woodlice going down the same burrow go one behind the other,
 // IN_LINE px apart (middle to middle) — down its way, a ball rolling down
 // it too, as in front of its mouth. A burrow holds as many as lie IN_LINE
@@ -73,15 +76,16 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // making for a full one goes elsewhere (fleeing, it curls up; a ball
 // rolls on over it); while its mouth is not clear (one in it near the
 // mouth, or one on its way out) it waits IN_LINE px in front of it, those
-// that come after it behind it. One lying deeper heads out only once
-// those nearer the mouth have gone.
+// that come after it behind it — pacing to and fro there, up to
+// QUEUE_PACE px back from its place, at QUEUE_HZ rad/s. One lying deeper
+// heads out only once those nearer the mouth have gone.
 // It climbs walls (cave-eco-climb.js: up a wall's face from a floor's
 // end, or over a floor's edge down the slab's side — never onto a
 // ceiling): now and then (CLIMB_CHANCE of its roams, a climb within
 // CLIMB_NEAR px of it on its floor) it walks to the foot of one and on
 // up it, its body lying along the face and its legs on it, CLIMB_LEAST
-// px up at least and as far as the face goes at most; it rests there
-// CLIMB_REST..+RANGE s, turns round and comes back down. Anything that
+// px up at least and as far as the face goes at most; there it turns
+// round at once and comes back down. Anything that
 // frightens it there, or the ground shaking, and it curls up and drops
 // off the wall.
 // Turning round it turns its body about upright (TURN_TIME s: quick, yet
@@ -107,20 +111,21 @@ const ROAM = 220
 const PAUSE = 1
 const PAUSE_RANGE = 3
 const SHUN = 25
+const SHUN_NEAR = 200
+const FEED_REACH = 16
 const IN_LINE = 50
+const QUEUE_PACE = 24
+const QUEUE_HZ = 1.6
 const DEN_FIT = 26
 //
-// Eaten by a newt — on its back out in the cave, or lying in a newt's
-// burrow — a piece at a bite (PIECE of it each, PIECES in all), torn off
-// its front end: its head end first.
-// - The newt's jaws close on that end (seize). Out on a floor it is laid
-//   with that end toward the newt, the rest of it ahead of the newt's
-//   snout, and dragged along the floor till the end lies in the jaws
-//   (DRAG_MOST px at the most; its slip eased out) — the newt going for
-//   that end from then on (biteSpot); in a burrow its ring is
-//   held before the newt's snout (inst.grip: its middle RING px ahead of
-//   the mouth), turned — at GRIP_TURN per s — till the end it is being
-//   eaten from lies in the jaws.
+// Eaten by a newt — on its back out in the cave — a piece at a bite
+// (PIECE of it each, PIECES in all), torn off its front end: its head end
+// first.
+// - The newt's jaws close on that end (seize): it is laid with that end
+//   toward the newt, the rest of it ahead of the newt's snout, and dragged
+//   along the floor till the end lies in the jaws (DRAG_MOST px at the
+//   most; its slip eased out) — the newt going for that end from then on
+//   (biteSpot).
 // - The newt pulls (tug, 0 … 1): it is drawn up to TUG px toward the newt
 //   and shakes (SHAKE rad at SHAKE_HZ) — then the piece tears off (bitten):
 //   it springs back (its slip) and shakes on for SHAKE_TIME s; all the
@@ -131,7 +136,7 @@ const DEN_FIT = 26
 //   the cut, TORN_HALF px either way), its head gone with the first piece
 //   and each leg with the piece it was on; kept on its back BITTEN_HOLD s
 //   more after each bite — and, bitten once, it never rights itself
-//   again, nor gets up out of a burrow.
+//   again.
 // - The piece (bitten) is drawn in the newt's jaws as a short straight
 //   strip of the shell's picture where it was torn from, at its own size,
 //   sticking out of them (its middle PIECE_OUT of its length out:
@@ -142,7 +147,6 @@ const BITTEN_HOLD = 4
 const TUG = 7
 const PIECE_OUT = 0.3
 const DRAG_MOST = 30
-const GRIP_TURN = 7
 const SHAKE = 0.22
 const SHAKE_HZ = 11
 const SHAKE_TIME = 0.5
@@ -178,8 +182,6 @@ const CLIMB_CHANCE = 0.3
 const NEWT_DEN_CHANCE = 0.2
 const CLIMB_NEAR = 260
 const CLIMB_LEAST = 30
-const CLIMB_REST = 1
-const CLIMB_REST_RANGE = 3
 const BURN = 0.0025
 const HUNGRY = 0.6
 const AWAKE = 150
@@ -374,7 +376,6 @@ export function create(cfg) {
     pen: null,
     lie: 0,
     top: new Float32Array(TOP_HALF * 2 + 1).fill(Infinity),
-    grip: null,
     toNewt: { x: 0, y: 0 },
     pull: 0,
     shake: 0,
@@ -398,7 +399,6 @@ export function create(cfg) {
     climbTo: 0,
     climbUp: 1,
     climbV: 0,
-    atTop: false,
     p: { x: 0, y: 0 },
     q: { x: 0, y: 0, nx: 0, ny: -1, tx: 1, ty: 0, ux: 1, uy: 0 },
     atFood: false,
@@ -433,14 +433,14 @@ export function think(inst, dt, told, eco) {
   inst.energy = Math.max(0, inst.energy - BURN * dt)
   inst.stood = eco.hero.ride === inst.id
   inst.calm = told.threat || inst.stood ? 0 : inst.calm + dt
-  inst.shunFor = Math.max(0, inst.shunFor - dt)
+  inst.shunFor = inPen(inst, inst.x) ? Math.max(0, inst.shunFor - dt) : inst.shunFor
   if (inst.coiled || inst.den >= 0) return
   if (inst.state === STATE.UPSIDE || inst.state === STATE.RECOVER || inst.state === STATE.ROLLING) return
   if (inst.state === STATE.CURLED) {
     inst.calm >= inst.openAfter && !inst.stood && inst.curl >= 1 && open(inst)
     return
   }
-  if (inst.climb >= 0) return onWall(inst, dt, told)
+  if (inst.climb >= 0) return onWall(inst, told)
   if (told.threat) {
     const runs = told.threatD > CURL_R && flee(inst, told.threatX, eco)
     runs || curlUp(inst)
@@ -449,14 +449,14 @@ export function think(inst, dt, told, eco) {
   inst.state = STATE.WALK
   inst.awake += dt
   inst.wait -= dt
-  if (inst.into >= 0 || inst.wantClimb >= 0 || inst.wait > 0) return
+  if (inst.into >= 0 || inst.wantClimb >= 0 || (inst.wait > 0 && Math.abs(inst.goal - inst.x) > ARRIVE)) return
   if (inst.awake >= AWAKE && goHome(inst, eco)) return
   const hungry = inst.energy < HUNGRY && !Number.isNaN(told.foodX) && inPen(inst, told.foodX)
-  inst.atFood = hungry && Math.abs(told.foodX - inst.x) <= ARRIVE
-  inst.goal = hungry ? told.foodX : roamGoal(inst, eco)
-  inst.wait = hungry ? 0 : PAUSE + Math.random() * PAUSE_RANGE
+  inst.atFood = hungry && Math.abs(told.foodX - inst.x) <= FEED_REACH
+  inst.goal = hungry ? told.foodX + (Math.random() * 2 - 1) * FEED_REACH : roamGoal(inst, eco)
+  inst.wait = PAUSE + Math.random() * PAUSE_RANGE
   inst.wantClimb = -1
-  !hungry && Math.random() < CLIMB_CHANCE && aimAtWall(inst)
+  !hungry && !inst.pen && Math.random() < CLIMB_CHANCE && aimAtWall(inst)
 }
 
 /**
@@ -583,31 +583,30 @@ export function shuns(inst, x) {
 }
 
 /**
- * Keeps it in a pen: on its floor from x1 to x2 only (see the header).
+ * Keeps it in a pen: on its floor between the pen's ends only (see the
+ * header).
  * @param {Object} inst - Woodlouse
- * @param {number} x1 - World X of the pen's left end
- * @param {number} x2 - World X of the pen's right end
+ * @param {{x1: number, x2: number}} pen - Its pen (one of Layout.LOUSE_PENS)
  */
-export function keepWithin(inst, x1, x2) {
-  inst.pen = { x1, x2 }
+export function keepWithin(inst, pen) {
+  inst.pen = pen
 }
 
 /**
  * A newt's jaws have closed on its front end to tear a piece off it (see
- * PIECES): out on a floor it is turned and dragged till that end lies in
- * the jaws, in a burrow its ring is held before the snout from now on.
+ * PIECES): it is turned and dragged along the floor till that end lies in
+ * the jaws.
  * @param {Object} inst - Woodlouse
  * @param {number} x - World X of the newt's mouth
- * @param {number} y - World Y of it
  * @param {number} ax - The way the newt's head points (a unit way), X
  * @param {number} ay - Y of it
  */
-export function seize(inst, x, y, ax, ay) {
+export function seize(inst, x, ax, ay) {
   inst.toNewt.x = -ax
   inst.toNewt.y = -ay
   inst.state === STATE.RECOVER && setState(inst, STATE.UPSIDE)
   inst.flipFor = Math.max(inst.flipFor, inst.t + BITTEN_HOLD)
-  inst.den >= 0 ? gripInDen(inst, x, y, ax, ay) : dragTo(inst, x, ax)
+  dragTo(inst, x, ax)
 }
 
 /**
@@ -672,6 +671,18 @@ export function nudge(inst, fromX, way, speed) {
 }
 
 /**
+ * Its ball shoved along the ground by dx px (another ball parting from
+ * it): it rolls that far — one shoved back as far as it rolled on stays
+ * still, never spinning where it lies.
+ * @param {Object} inst - Woodlouse
+ * @param {number} dx - Px along the ground
+ */
+export function shove(inst, dx) {
+  inst.x += dx
+  inst.roll += dx / BALL_R
+}
+
+/**
  * Whether its ball does not give way to another rolling into it: plugging
  * a hole, or stood on by the hero.
  * @param {Object} inst - Woodlouse
@@ -689,7 +700,17 @@ export function isFast(inst) {
 export function feed(inst, worth) {
   inst.energy = Math.min(1, inst.energy + worth)
   inst.atFood = false
-  inst.wait = PAUSE
+}
+
+/**
+ * Whether it is a ball out on the ground, free to be pushed (not held,
+ * plugging a hole nor stood on).
+ * @param {Object} inst - Woodlouse
+ * @returns {boolean}
+ */
+export function isBall(inst) {
+  const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING
+  return inst.live && ball && inst.den < 0 && inst.grounded && !inst.coiled && !isFast(inst)
 }
 
 /**
@@ -722,16 +743,6 @@ export function thudOf(inst) {
   const thud = inst.thud
   inst.thud = 0
   return thud
-}
-
-/**
- * The burrow it lies in, in its chamber (-1: none, or still on its way
- * down or out).
- * @param {Object} inst - Woodlouse
- * @returns {number} The burrow's index
- */
-export function lair(inst) {
-  return inst.live && inst.den >= 0 && inst.stage === DEN.REST ? inst.den : -1
 }
 
 /**
@@ -886,7 +897,6 @@ function offWall(inst) {
   inst.x += inst.q.nx * (BALL_R - BODY_UP)
   inst.y += inst.q.ny * (BALL_R - BODY_UP)
   inst.climb = -1
-  inst.atTop = false
 }
 //
 // A ball stopped where it is: at rest, its time to open drawn anew.
@@ -999,7 +1009,7 @@ function aimAtWall(inst) {
   let best = -1
   for (let i = 0; i < inst.climbs.length; i++) {
     const climb = inst.climbs[i]
-    if (climb.floor !== inst.floor || Math.abs(climb.x - inst.x) > CLIMB_NEAR || !inPen(inst, climb.x)) continue
+    if (climb.floor !== inst.floor || Math.abs(climb.x - inst.x) > CLIMB_NEAR) continue
     best = best < 0 || Math.abs(climb.x - inst.x) < Math.abs(inst.climbs[best].x - inst.x) ? i : best
   }
   if (best < 0) return
@@ -1017,23 +1027,18 @@ function startClimb(inst) {
   inst.climbS = 0
   inst.climbTo = CLIMB_LEAST + Math.random() * Math.max(0, climb.len - CLIMB_LEAST)
   inst.climbUp = climb.end
-  inst.atTop = false
 }
 //
-// Its thoughts on a wall: frightened, it curls up and drops off; up as
-// far as it meant, it rests, then heads back down.
+// Its thoughts on a wall: frightened, it curls up and drops off.
 //
-function onWall(inst, dt, told) {
-  if (told.threat) return curlUp(inst)
-  inst.wait -= dt
-  if (!inst.atTop || inst.wait > 0) return
-  inst.atTop = false
-  inst.climbTo = 0
+function onWall(inst, told) {
+  told.threat && curlUp(inst)
 }
 //
 // On along its wall toward where it heads (turning round there first, on
-// the spot): its body along the face, its belly to it; at the top it
-// rests; back at the foot it walks off along its floor.
+// the spot): its body along the face, its belly to it; up as far as it
+// meant, it heads back down; back at the foot it walks off along its
+// floor.
 //
 function climbOn(inst, dt) {
   const climb = inst.climbs[inst.climb]
@@ -1053,12 +1058,7 @@ function climbOn(inst, dt) {
   inst.tilt += wrap(Math.atan2(inst.q.uy * inst.climbUp, inst.q.ux * inst.climbUp) - inst.tilt) * Math.min(1, TILT_RATE * dt)
   bendTo(inst, 0, dt)
   if (way !== 0) return
-  inst.climbTo > 0 ? restOnWall(inst) : offFoot(inst, climb)
-}
-function restOnWall(inst) {
-  if (inst.atTop) return
-  inst.atTop = true
-  inst.wait = CLIMB_REST + Math.random() * CLIMB_REST_RANGE
+  inst.climbTo > 0 ? (inst.climbTo = 0) : offFoot(inst, climb)
 }
 //
 // Back down at the wall's foot: on its floor again, walking off it.
@@ -1106,7 +1106,7 @@ function burrow(inst, dt, eco) {
     inst.denS = Math.max(inst.denS, Math.min(end, inst.denS + WALK * dt))
     inst.stage = inst.denS >= end && there ? DEN.REST : DEN.IN
   } else if (inst.stage === DEN.REST) {
-    rested(inst, eco) && inst.curl >= 1 && inst.left >= 1 && wayOut(inst, eco) && wakeUp(inst)
+    rested(inst, eco) && inst.curl >= 1 && wayOut(inst, eco) && wakeUp(inst)
   } else if (inst.curl <= 0) {
     inst.denS -= WALK * dt
   }
@@ -1136,10 +1136,12 @@ function aheadOf(inst, eco) {
 }
 //
 // The deepest it may go down its burrow now (px along the way): IN_LINE
-// short of the one `ahead` of it, else the chamber's end.
+// short of the one `ahead` of it, else the chamber's end — and never
+// past a newt lying in the burrow (hole.room, cave-eco.js).
 //
 function rowEnd(inst, ahead) {
-  return ahead ? ahead.denS - IN_LINE : inst.holes[inst.den].den.len
+  const hole = inst.holes[inst.den]
+  return Math.min(ahead ? ahead.denS - IN_LINE : hole.den.len, hole.room - BALL_R)
 }
 //
 // Whether nothing is in its way out: no other woodlouse nearer the mouth
@@ -1154,8 +1156,9 @@ function wayOut(inst, eco) {
 }
 //
 // How burrow `i` stands for one more (see IN_LINE): FULL (no room left
-// for it, the one nearest the mouth lying still), BUSY (its mouth not
-// clear: one in it too near the mouth, or one on its way out) or CLEAR.
+// for it, the one nearest the mouth lying still, or a newt in it too near
+// the mouth), BUSY (its mouth not clear: one in it too near the mouth, or
+// one on its way out) or CLEAR.
 //
 function mouthOf(inst, eco, i) {
   let near = null
@@ -1165,6 +1168,7 @@ function mouthOf(inst, eco, i) {
     if (other.stage === DEN.OUT) return MOUTH.BUSY
     near = !near || other.denS < near.denS ? other : near
   }
+  if (inst.holes[i].room - BALL_R < DEN_FIT) return MOUTH.FULL
   if (!near || near.denS - IN_LINE >= DEN_FIT) return MOUTH.CLEAR
   return near.stage === DEN.REST ? MOUTH.FULL : MOUTH.BUSY
 }
@@ -1179,15 +1183,21 @@ function lineUp(inst, eco) {
   if (mouth === MOUTH.FULL) return giveUp(inst)
   const x = inst.holes[inst.into].x
   const side = inst.x < x ? -1 : 1
-  let at = mouth === MOUTH.CLEAR ? x : x + side * IN_LINE
+  let at = mouth === MOUTH.CLEAR ? x : x + side * (IN_LINE + pacing(inst))
   for (let i = 0; i < eco.lice.length; i++) {
     const other = eco.lice[i]
     const ahead = other !== inst && other.live && other.den < 0 && other.into === inst.into && (other.x - x) * side >= 0 && Math.abs(other.x - x) < Math.abs(inst.x - x)
-    ahead && (at = side > 0 ? Math.max(at, other.x + IN_LINE) : Math.min(at, other.x - IN_LINE))
+    ahead && (at = side > 0 ? Math.max(at, other.x + IN_LINE + pacing(inst)) : Math.min(at, other.x - IN_LINE - pacing(inst)))
   }
   inst.goal = at
   inst.queued = at !== x
   return true
+}
+//
+// How far back from its place in a row it paces now (see QUEUE_PACE).
+//
+function pacing(inst) {
+  return QUEUE_PACE * (1 - Math.cos(inst.t * QUEUE_HZ)) * HALF
 }
 //
 // The burrow it made for is full: fleeing, it curls up where it is; else
@@ -1203,16 +1213,17 @@ function giveUp(inst) {
 //
 // Somewhere to crawl to on its floor (in its pen), ROAM_MIN..ROAM px
 // off: either way at random (the way with room, near an end); while it
-// shuns a stalk-eye (SHUN), away from it.
+// shuns a stalk-eye (SHUN) near by, away from it.
 //
 function roamGoal(inst, eco) {
   const floor = eco.floors[inst.floor]
   if (!floor) return inst.x
   const far = ROAM_MIN + Math.random() * (ROAM - ROAM_MIN)
-  if (inst.shunFor > 0) return toPen(inst, inst.x + (inst.x >= inst.shunX ? far : -far))
   const way = Math.random() < HALF ? -1 : 1
   const room = way > 0 ? toPen(inst, floor.x2) - inst.x : inst.x - toPen(inst, floor.x1)
-  return toPen(inst, inst.x + (room < ROAM_MIN ? -way : way) * far)
+  const shuns = inst.shunFor > 0 && Math.abs(inst.x - inst.shunX) < SHUN_NEAR
+  const to = shuns ? inst.x + (inst.x >= inst.shunX ? far : -far) : inst.x + (room < ROAM_MIN ? -way : way) * far
+  return toPen(inst, Math.max(floor.x1, Math.min(floor.x2, to)))
 }
 //
 // Whether x lies in its pen (anywhere, kept in none).
@@ -1534,12 +1545,11 @@ function slipFrom(inst, x, y) {
 //
 // Where its ball is drawn (its middle), written to `out`: out on a floor
 // its own middle; down a burrow off its place there, as drawInDen lays it
-// — or, held there by a newt eating it, where it is held (inst.grip).
 //
 function ballAt(inst, out) {
-  if (inst.den < 0 || inst.grip) {
-    out.x = inst.grip ? inst.grip.x : inst.x
-    out.y = inst.grip ? inst.grip.y : inst.y
+  if (inst.den < 0) {
+    out.x = inst.x
+    out.y = inst.y
     return out
   }
   const off = BODY_UP - DEN_LOW - ((SPINE_UP - PIVOT - DEN_LOW) * (1 - inst.curl) + BALL_R * inst.curl)
@@ -1743,27 +1753,6 @@ function shakeOf(inst) {
   return Math.sin(inst.t * SHAKE_HZ * TAU) * (TREMBLE + (SHAKE - TREMBLE) * hard)
 }
 //
-// Held before a newt's snout in a burrow (see the eating): its ring's
-// middle RING px ahead of the mouth, the step from where it lay eased out
-// (its slip).
-//
-function gripInDen(inst, x, y, ax, ay) {
-  const was = ballAt(inst, inst.p)
-  const wx = was.x
-  const wy = was.y
-  inst.grip = { x: x + ax * RING, y: y + ay * RING, ax, ay }
-  inst.slip.x += wx - inst.grip.x
-  inst.slip.y += wy - inst.grip.y
-}
-//
-// How its ring is turned for the end it is being eaten from to lie in
-// the jaws: toward the newt from its middle.
-//
-function gripRoll(inst) {
-  const a = CURL_ARC * (inst.left - HALF)
-  return Math.atan2(-inst.grip.ay, -inst.grip.ax) - Math.atan2(-Math.cos(a), Math.sin(a) * inst.dir)
-}
-//
 // Out on a floor, on its back: laid for its body to run on from the end
 // it is eaten from the way the newt's head points (`ax`: the rest of it
 // ahead of the newt's snout) — turned end for end where it does not (its
@@ -1899,7 +1888,6 @@ function drawLooseLegs(k, parts, xs, ys, dir, curl, kick, phase, opacity, left =
 function move(inst, dt, eco, seen) {
   inst.t += dt
   inst.shake = Math.max(0, inst.shake - dt)
-  inst.grip && (inst.roll += wrap(gripRoll(inst) - inst.roll) * Math.min(1, GRIP_TURN * dt))
   inst.turn = Math.min(1, inst.turn + dt / TURN_TIME)
   inst.stood = eco.hero.ride === inst.id
   inst.calm = inst.stood ? 0 : inst.calm

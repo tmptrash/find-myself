@@ -554,7 +554,6 @@ export const CAVE_CFG = {
       glowAphid: { start: 44, low: 36, most: 58, every: [6, 10] },
       worm: { start: 4, low: 3, most: 4, every: [40, 50] },
       louse: { start: 7, low: 5, most: 8, every: [35, 45] },
-      newt: { start: 2, low: 2, most: 2, every: [25, 20] },
       blindNewt: { start: 2, low: 2, most: 2, every: [25, 20] }
     },
     //
@@ -592,7 +591,6 @@ export const CAVE_CFG = {
       blood: '#a3141c',         // A newt's blood: a drop's glossy core
       bloodDark: '#520a0d',     // The same toward a drop's rim, and dried on the soil; the torn edge of a bitten newt
       flesh: '#b8323c',         // A bitten newt's raw flesh, in the middle of its torn end
-      newtLid: '#c6742d',       // The seeing newt's eyelid: its head's orange-brown skin
       newtMouth: '#3a1418',     // Inside a newt's open mouth: dark red-brown
       newtStripe: '#ff2a3c',    // A hungry newt's glowing back stripe (the climber's hunting red)
       newtStripeCore: '#ff9aa2', // Its bright core
@@ -617,7 +615,6 @@ export const CAVE_CFG = {
     thornTip: '#d9c7a4',        // Bone-pale thorn tips
     sclera: '#efe6d2',          // Lit eye white, warm cream
     scleraShade: '#c99d93',     // Its shaded underside, pinkish (bloodshot)
-    vein: '#b33a37',            // Red veins in the white
     iris: '#8e2424',            // Red iris ring (the menu's eye)
     irisOuter: '#5e6a2a',       // The level's eye's iris: olive round its rim
     irisInner: '#b38a36',       // …amber round its pupil
@@ -627,9 +624,7 @@ export const CAVE_CFG = {
     leafLight: '#a3b25a',       // Leaf and leaflet midrib
     bulb: '#9a3f48',            // The fleshy bulb the level's eye sits in, and its lids
     bulbLight: '#bd5f63',       // Its lit top
-    bulbSpot: '#d8b25e',        // The pale ochre spots on it
     lidRim: '#d07c70',          // Its lids' thick rims
-    bud: '#dcc79a',             // The pale little buds up its stalk
     rootContour: '#120a0a',     // Its roots in the soil: contour, near black
     root: '#4a1f1c',            // Root body, a dark dried-blood brown
     rootLight: '#6b2e27',       // Root's lit middle

@@ -1,14 +1,14 @@
 import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
 import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
-import { loadPictureImage, pictureFringeAlpha } from './forest-picture.js'
+import { lazyPicture, pictureOf, pictureFringeAlpha } from './forest-picture.js'
 import { loadForestGroundElements } from './forest-ground-element.js'
 //
 // Stones of forest level 0, cut from assets/forest/stones.png (its stray
 // backdrop fringe wiped). Bare stones lie on the lake's bed; mossy ones and
 // the ones with plants stand on the ground. The sheet's row of rectangular dry-stone wall pieces
 // is not used. The stones buried in the
-// earth band come from assets/forest/stones_ground.png. The sheets start
-// loading with this module (game boot) and are cut once per page; sprites
+// earth band come from assets/forest/stones_ground.png. The sheets load
+// once first asked for (lazyPicture) and are cut once per page; sprites
 // are baked per live k.
 //
 const URL = 'forest/stones.png'
@@ -175,8 +175,8 @@ const GROUND_STONES = [
   { x: 8, y: 638, w: 326, h: 256 },
   { x: 635, y: 623, w: 351, h: 278 }
 ]
-const sheet = loadPictureImage(URL)
-const groundSheet = loadPictureImage(GROUND_URL)
+const sheet = lazyPicture(URL)
+const groundSheet = lazyPicture(GROUND_URL)
 let cuts = null
 let groundCuts = null
 
@@ -188,7 +188,7 @@ let groundCuts = null
  */
 export async function loadForestStones() {
   if (cuts) return cuts
-  const [img, groundImg] = await Promise.all([sheet, groundSheet, loadForestGroundElements()])
+  const [img, groundImg] = await Promise.all([pictureOf(sheet), pictureOf(groundSheet), loadForestGroundElements()])
   groundImg && (groundCuts ??= cutSheet(groundImg, GROUND_STONES).map(c => c.canvas))
   if (!img) return null
   cuts ??= cutSheet(img, STONES)

@@ -1,5 +1,5 @@
 import { shuffledCopy } from '../../../utils/helper.js'
-import { loadPictureImage, wipePictureFringe } from './forest-picture.js'
+import { lazyPicture, pictureOf, wipePictureFringe } from './forest-picture.js'
 //
 // Bushes of the parallax rows, cut from pictures (their stray backdrop
 // fringe wiped): the near row from assets/forest/bushes.png, the middle row
@@ -7,7 +7,7 @@ import { loadPictureImage, wipePictureFringe } from './forest-picture.js'
 // round in a new random order), each a little bigger or smaller and some
 // mirrored, overlapping their neighbours, their bottoms sunk a little under
 // the ground line. The row's baked canvas then gets its depth blur, grade
-// and haze. The sheets start loading with this module (game boot).
+// and haze. The sheets load once first asked for (lazyPicture).
 //
 export const BUSH_SHEET = { NEAR: 'near', MID: 'mid' }
 //
@@ -53,8 +53,7 @@ const MIRROR_SHARE = 0.5
 const STEP_MIN = 0.5
 const STEP_RANGE = 0.3
 const SINK_SHARE = 0.08
-const pictures = Object.fromEntries(Object.entries(SHEETS).map(([id, sheet]) =>
-  [id, loadPictureImage(sheet.url).then(img => img && wipePictureFringe(img))]))
+const pictures = Object.fromEntries(Object.entries(SHEETS).map(([id, sheet]) => [id, lazyPicture(sheet.url, wipePictureFringe)]))
 const ready = {}
 
 /**
@@ -62,7 +61,7 @@ const ready = {}
  * @returns {Promise<void>}
  */
 export async function loadForestPictureBushes() {
-  await Promise.all(Object.entries(pictures).map(async ([id, picture]) => { ready[id] ??= await picture }))
+  await Promise.all(Object.entries(pictures).map(async ([id, picture]) => { ready[id] ??= await pictureOf(picture) }))
 }
 
 /**

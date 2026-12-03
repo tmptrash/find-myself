@@ -3,7 +3,7 @@ import { createSeededRandom, nextSeed } from '../../../utils/seeded-random.js'
 import { forestContactShadowRgb, paintForestContactShadow } from '../utils/forest-atmosphere.js'
 import { FOREST_PAL } from '../utils/forest-palette.js'
 import { drawStaticDecorSprite, ensureStaticDecorSprite, isWorldSpanInView, staticBakeHolder } from '../utils/forest-static-bake.js'
-import { loadPictureImage } from '../utils/forest-picture.js'
+import { lazyPicture, pictureOf } from '../utils/forest-picture.js'
 import { drawForestPlant, forestPlantBounds } from '../utils/forest-plants.js'
 import { drawForestMushroom, forestMushroomBounds } from '../utils/forest-mushrooms.js'
 import * as ForestGroundLine from '../utils/forest-ground-line.js'
@@ -73,7 +73,7 @@ const HILL_RECT = { x: 33, y: 128, w: 1979, h: 555 }
 const HILL_W = 680
 const HILL_SINK = 3
 const HILL_BOUNDS_PAD = 2
-const hillPicture = loadPictureImage(HILL_URL)
+const hillPicture = lazyPicture(HILL_URL)
 let hillImage = null
 
 /**
@@ -81,7 +81,7 @@ let hillImage = null
  * @returns {Promise<void>}
  */
 export async function loadForestFloorHill() {
-  hillImage ??= await hillPicture
+  hillImage ??= await pictureOf(hillPicture)
 }
 
 /**

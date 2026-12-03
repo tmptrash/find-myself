@@ -190,7 +190,7 @@ export const PLATFORMS = [
     x1: BURROW_SHAFT[1],
     x2: WORLD_W,
     y: 1640,
-    top: [[BURROW_SHAFT[1], 1640], [390, 1626], [470, 1578], [540, 1592], [640, 1648], [780, 1652], [860, 1640], [980, 1630], [1100, 1636], [1190, 1640], [1290, 1590], [1400, 1556], [1520, 1562], [1620, 1610], [1760, 1630], [1880, 1640], [2000, 1632], [2120, 1640], [2210, 1652], [2300, PASSAGE_FLOOR_Y], [2460, 1648], [2600, PASSAGE_FLOOR_Y], [WORLD_W, PASSAGE_FLOOR_Y - 4]],
+    top: [[BURROW_SHAFT[1], 1640], [390, 1626], [470, 1578], [540, 1592], [640, 1648], [780, 1652], [860, 1640], [980, 1630], [1100, 1636], [1190, 1640], [1290, 1590], [1400, 1556], [1520, 1562], [1620, 1610], [1760, 1630], [1880, 1640], [2000, 1632], [2080, 1618], [2150, 1596], [2228, 1646], [2300, PASSAGE_FLOOR_Y], [2460, 1648], [2600, PASSAGE_FLOOR_Y], [WORLD_W, PASSAGE_FLOOR_Y - 4]],
     bottom: [[BURROW_SHAFT[1], 1885], [600, 1865], [860, 1880], [1100, 1880], [1300, 1920], [1600, 1890], [1880, 1870], [2120, 1875], [2400, 1910], [WORLD_W, 1890]],
     kind: K.LEDGE,
     seed: 59
@@ -233,7 +233,8 @@ export const PLATFORMS = [
 //
 // The stalk-eyes along the hero's way through both corridors under the
 // lake (STALK_EYE_SCALE of their art; in the upper one two, one in its
-// left part and one in its right, PASSAGE_RIGHT_EYE_X), each clear of
+// left part and one in its right, PASSAGE_RIGHT_EYE_X — the floor rising
+// steeply just left of that one, up into a hump —), each clear of
 // the burrows' mouths and the worms' nets, and one on the right bank by
 // the drop to the shafts, asleep till he wakes it (`sleeps`) and woken
 // only by what moves near it (`gentle`: he may creep by it); the dormant
@@ -243,21 +244,40 @@ export const PLATFORMS = [
 //
 const STALK_EYE_SCALE = 0.6
 const PASSAGE_RIGHT_EYE_X = 2240
+const PASSAGE_LEFT_EYE_X = 1090
 export const STALK_EYES = [
   { x: PASSAGE_RIGHT_EYE_X, on: 'passage', scale: STALK_EYE_SCALE, seed: 4251 },
-  { x: 1090, on: 'passage', scale: STALK_EYE_SCALE, seed: 4253 },
+  { x: PASSAGE_LEFT_EYE_X, on: 'passage', scale: STALK_EYE_SCALE, seed: 4253 },
   { x: 820, on: 'deep', scale: STALK_EYE_SCALE, seed: 4254 },
   { x: 1580, on: 'deep', scale: STALK_EYE_SCALE, seed: 4255 },
   { x: 2450, on: 'deep', scale: STALK_EYE_SCALE, seed: 4256 },
   { x: 2420, on: HALL_FLOOR_ID, scale: STALK_EYE_SCALE, seed: 4257, sleeps: true, gentle: true }
 ]
 //
-// The upper corridor's end past its right stalk-eye (from LOUSE_PEN_GAP px
-// on from its foot to the world's edge): `count` woodlice live there and
-// never go back past it (cave-eco.js).
+// The woodlice's pens in the upper corridor (cave-eco.js): in each,
+// `count` woodlice live, crawl to and fro along it and never go past its
+// ends — nor up a wall. One in front of its right stalk-eye (from
+// LOUSE_PEN_GAP px on from its foot — just out of its reach while it is
+// calm, cave-stalk-eye.js COIL_R at its scale — to LOUSE_PEN_END: just
+// past the mouth of the woodlice's hole there, cave-burrow.js, and short
+// of the foot of the corridor's right wall); one between its two
+// stalk-eyes (LOUSE_PEN_GAP px clear of either).
 //
-const LOUSE_PEN_GAP = 70
-export const LOUSE_PEN = { on: 'passage', x1: PASSAGE_RIGHT_EYE_X + LOUSE_PEN_GAP, x2: WORLD_W, count: 2 }
+const LOUSE_PEN_GAP = 130
+const LOUSE_PEN_END = 2632
+export const LOUSE_PENS = [
+  { on: 'passage', x1: PASSAGE_RIGHT_EYE_X + LOUSE_PEN_GAP, x2: LOUSE_PEN_END, count: 2 },
+  { on: 'passage', x1: PASSAGE_LEFT_EYE_X + LOUSE_PEN_GAP, x2: PASSAGE_RIGHT_EYE_X - LOUSE_PEN_GAP, count: 5 }
+]
+//
+// The blind newt's pen in the upper corridor right of its left stalk-eye:
+// the stretch round the deep two-mouthed burrow there (cave-burrow.js,
+// its mouths at 1330 and 1480), wide enough for it to come out of either
+// mouth all the way; `count` newts live there, never go past its ends,
+// never climb, and often hide down that burrow — kept for them alone
+// (cave-newt.js keepWithin).
+//
+export const NEWT_PEN = { on: 'passage', x1: 1170, x2: 1640, count: 1 }
 export const LANTERN = { x: 195, y: BANK_Y, on: HALL_FLOOR_ID }
 //
 // Bounds for ambient fireflies: the hall under its ceiling.

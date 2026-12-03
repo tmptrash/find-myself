@@ -79,12 +79,23 @@ export function create(k) {
 }
 
 /**
- * Decodes the eyes' pictures and cuts their sheets (once per page). Call
- * before load().
+ * Decodes eyes' pictures and cuts their sheets (once per page each) — all
+ * of them, or the ones asked for (the engine's boot loads the forest's
+ * only: the cave's is the cave level's to load). Call before load().
+ * @param {Array<string>} [arts] - EYE_ART values (default: every one)
  * @returns {Promise<void>}
  */
-export async function loadPictures() {
-  await Promise.all(Object.values(ARTS).map(loadSheet))
+export async function loadPictures(arts = Object.values(EYE_ART)) {
+  await Promise.all(arts.map(art => loadSheet(ARTS[art])))
+}
+
+/**
+ * Whether an eye's picture has been decoded and cut (loadPictures).
+ * @param {string} art - One of EYE_ART
+ * @returns {boolean}
+ */
+export function hasPicture(art) {
+  return sheets.has(ARTS[art].url)
 }
 
 /**

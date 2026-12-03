@@ -3,7 +3,7 @@ import { getRGB, parseHex } from '../utils/helper.js'
 import { createSeededRandom } from '../utils/seeded-random.js'
 import { applyForestFilmGrainToCanvas } from '../sections/forest/utils/forest-parallax-grain.js'
 import { paintMossStrand } from '../utils/draw-moss-strand.js'
-import { loadPictureImage } from '../sections/forest/utils/forest-picture.js'
+import { lazyPicture, pictureOf } from '../sections/forest/utils/forest-picture.js'
 //
 // Global Yes / No confirm dialog, usable from any scene, drawn as a forest
 // signboard: a wooden board (the plank picture assets/forest/dialog.png,
@@ -283,7 +283,7 @@ const VIGNETTE_EDGE_ALPHA = 0.97
 const BAKE_PAD = 26
 const SPRITE_PREFIX = 'confirm-dialog-v6'
 const GRAIN_SEED = 8221
-const boardPictureLoad = loadPictureImage(BOARD_PICTURE_URL)
+const boardPictureLoad = lazyPicture(BOARD_PICTURE_URL)
 let boardPicture = null
 const DEG = Math.PI / 180
 
@@ -347,7 +347,7 @@ export function create(cfg) {
  * @returns {Promise<void>}
  */
 export async function loadConfirmDialogArt() {
-  boardPicture ??= await boardPictureLoad
+  boardPicture ??= await pictureOf(boardPictureLoad)
 }
 
 /**

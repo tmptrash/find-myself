@@ -22,6 +22,11 @@ const PACK = {
 const HUB_LOADER_BAR_PCT = 80
 const LOADER_START_BAR_PCT = 5
 const LOADER_DONE_BAR_PCT = 100
+//
+// On the way to the menu, the bar follows its pictures still coming in
+// (BootLoader.followLoads) up to MENU_LOADS_BAR_PCT; its bakes take it on.
+//
+const MENU_LOADS_BAR_PCT = 90
 const LOADER_YIELD_FRAMES = 2
 //
 // Pack key active when the last prepareSceneAssets completed.
@@ -198,11 +203,15 @@ function releaseMenuOnLeave(k) {
   })
 }
 //
-// Lets the loader paint, then bakes the menu for the current size.
+// Lets the loader paint, then bakes the menu for the current size — the
+// bar following its pictures as they come in (the ready screen began
+// loading them: on a slow line some may still be on their way).
 //
 async function rebakeMenu(k) {
+  BootLoader.followLoads(LOADER_START_BAR_PCT, MENU_LOADS_BAR_PCT)
   await BootLoader.yieldForGpu(LOADER_YIELD_FRAMES)
   await prewarmMenuAssets(k)
+  BootLoader.stopFollowingLoads()
   BootLoader.setLoaderBarPct(LOADER_DONE_BAR_PCT)
 }
 //

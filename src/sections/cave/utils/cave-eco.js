@@ -15,7 +15,7 @@ import * as Rays from './cave-eco-ray.js'
 import * as Sense from './cave-eco-sense.js'
 //
 // The living world of the burrows under the lake hall: aphids on the
-// plants, earthworms in the soil, woodlice and two newts on the floors,
+// plants, earthworms in the soil, woodlice and blind newts on the floors,
 // the cave's runners (its cockroaches) and the climber over them all.
 // Nothing here is staged for the hero: every animal has its own needs
 // (energy, fear), knows only what its own senses reach
@@ -52,15 +52,20 @@ import * as Sense from './cave-eco-sense.js'
 // in a burrow's chamber and comes out of it. A count set by hand (the
 // layers panel, setCount) is what that kind then tends to, low and most
 // alike; each woodlouse and newt has its slot in what the climber is
-// told of (a new one made as more are needed).
+// told of (a new one made as more are needed). The pens (Layout.LOUSE_PENS,
+// Layout.NEWT_PEN) keep their own counts apart (their newcomers under
+// PEN_KEY and the pen's place, NEWT_PEN_KEY): the rest of each kind are
+// free and go wherever they will.
 //
 export const KIND = 'eco'
 export const RUNNER_SHOWN = 'runner'
 export const CLIMBER_SHOWN = 'climber'
-export const KINDS = { GLOW_APHID: 'glowAphid', WORM: 'worm', LOUSE: 'louse', NEWT: 'newt', BLIND_NEWT: 'blindNewt' }
+export const KINDS = { GLOW_APHID: 'glowAphid', WORM: 'worm', LOUSE: 'louse', BLIND_NEWT: 'blindNewt' }
 const E = CAVE_CFG.eco
 const THINK = { aphid: [1.4, 3.5], worm: [0.5, 2], louse: [0.25, 1], newt: [0.15, 0.4] }
 const THINK_SPREAD = 0.3
+const PEN_KEY = 'pen'
+const NEWT_PEN_KEY = 'newtPen'
 const STEP_GAP = 0.06
 const SEEN_PAD = 140
 const TEND = 1
@@ -78,16 +83,14 @@ const WORM_REACH = 44
 // out draws back from; how far a woodlouse knows a newt or the climber,
 // and the hero only when he comes running right at it; how far it knows
 // food, and how high over the floor an aphid is still within a walker's
-// reach. A newt's eye: its place on its head, its range and half cone,
-// and how far it knows the climber all round; a blind newt's touch and
-// the weakest tremor it heeds; how much a kind of prey draws it (WANT),
+// reach. A newt (blind): its touch and the weakest tremor it heeds; how
+// much a kind of prey draws it (WANT),
 // the farther the less (halved at WANT_FAR px); it bites only once its
-// nose is within NOSE_TOUCH px of the prey (cave-newt.js noseOf). Both
-// newts fear the hero and run from him (away from where he is beside
-// them): the one that sees, once he is in its eye's cone or within
-// HERO_NEAR px of it anywhere round — but not a hero who has stood still
-// on the ground HERO_STILL_AFTER s (under HERO_STILL px/s): it sees only
-// what moves —; either, once it feels his tread. Once he is on its body
+// nose is within NOSE_TOUCH px of the prey (cave-newt.js noseOf) — of a
+// woodlouse on its back within LOUSE_BITE px of its middle: anywhere on
+// its shell, so one rushing at it bites as it comes up to it. A newt
+// fears the hero and runs from him (away from where he is beside it)
+// once it feels his tread. Once he is on its body
 // (any part of it in his box: HERO_HALF_W px either side of his middle,
 // HERO_TALL px up from his feet, TOUCH_PAD px round it), still or not: a
 // hungry newt (its stripe lit, cave-newt.js) forgets its fear and turns
@@ -98,23 +101,23 @@ const WORM_REACH = 44
 // shut, and if it is on him still then (its nose, or any of it), the
 // hero dies;
 // a sated one runs from him and never touches him. A woodlouse thrown on
-// its back within FLIP_HEAR px of a newt on its floor is known to it, seen
-// or not, and draws it hungry or not (told.easy): it rushes at it and eats
-// it there a piece at a bite: its jaws close on the woodlouse's front
+// its back within FLIP_HEAR px of a newt on its floor is known to it,
+// and draws it hungry or not (told.easy), afraid or not — the hero's
+// tread and, sated, his touch are no danger to it then (the climber still is: flippedNear): it rushes at it
+// (cave-newt.js RUSH; within FLIP_HEAR px nothing but the hero draws it
+// more: WANT.louse) and eats it there a piece at a bite: its jaws close on the woodlouse's front
 // end (Woodlouse.seize), it pulls at it for TEAR s (the woodlouse drawn
 // toward it and shaking, its own head coming up: newt.tear) till the
 // piece tears off (Woodlouse.bitten) — held in its jaws and chewed; each
-// worth its share of the woodlouse's energy. A ball in a
-// newt's way it pushes on with its nose (NUDGE px ahead of it, as tall as
-// the newt stands — Woodlouse.nudge). A woodlouse that lies in a newt's burrow
-// (a ball rolled in) a newt knows of from DEN_SCENT px of that burrow's
-// mouth, and eats there — a piece at a bite, each chewed up before it
-// tears off the next, till none is left — unless its energy is over
-// DEN_FULL before it has begun; as it eats a woodlouse that walks into the
-// burrow it lies in. Nothing else gives a newt energy.
-// A newt knows of the other newt on its floor — the one that sees within
-// RIVAL_SIGHT px ahead of it or RIVAL_NEAR px round it, the blind one
-// within RIVAL_FEEL px — and may go for it (cave-newt.js): once its mouth
+// worth its share of the woodlouse's energy. A ball in a newt's way it
+// pushes on with its nose (NUDGE px ahead of it, NUDGE_UP px up or down
+// of it — Woodlouse.nudge), its head dipping to it from DIP_AHEAD px off;
+// its nose up to a ball's radius into the ball still pushes it (a
+// running newt's long steps carried its nose through). A woodlouse lying
+// in a newt's burrow (a ball rolled in, or one that walked in) is left
+// be: a newt eats only out in the cave. Nothing else gives a newt energy.
+// A newt knows of another newt on its floor within RIVAL_FEEL px of it
+// and may go for it (cave-newt.js): once its mouth
 // is within FIGHT_REACH px of the other's body it bites, FIGHT_BLOOD drops
 // of blood fly, and the two run apart.
 // The hero standing over a burrow's mouth closes it (BLOCK_PAD px past
@@ -129,33 +132,24 @@ const LOUSE_BEAST = 160
 const LOUSE_TRAMPLE = 48
 const LOUSE_TRAMPLE_SPEED = 60
 const LOUSE_FOOD = 420
-const FLIP_HEAR = 220
+const FLIP_HEAR = 450
 const NUDGE = 4
-const NUDGE_UP = 30
+const NUDGE_UP = 36
+const DIP_AHEAD = 70
 const REACH_UP = 26
-const EYE = [8, -7]
-const SIGHT = 370
-const SIGHT_HALF = 0.95
-const SIGHT_BEAST = 340
 const TOUCH = 34
 const NOSE_TOUCH = 8
+const LOUSE_BITE = 16
 const FEEL = 0.08
 const FEEL_BEAST = 0.2
-const WANT = { louse: 3, worm: 2, aphid: 1, runner: 2.5, hero: 6 }
+const WANT = { louse: 5, worm: 2, aphid: 1, runner: 2.5, hero: 6 }
 const WANT_FAR = 240
-const HERO_NEAR = 170
-const HERO_STILL = 15
-const HERO_STILL_AFTER = 0.25
 const HERO_HALF_W = 13
 const HERO_TALL = 62
 const HERO_BITE_UP = 10
 const GAPE_FROM = 60
 const TOUCH_PAD = 3
 const TOUCH_EVERY = 3
-const DEN_SCENT = 170
-const DEN_FULL = 0.97
-const RIVAL_SIGHT = 240
-const RIVAL_NEAR = 70
 const RIVAL_FEEL = 90
 const FIGHT_REACH = 14
 const FIGHT_BLOOD = 7
@@ -313,17 +307,17 @@ export function create(cfg) {
     roachHunger: [],
     roachAt: 0,
     roachIn: ROACH_EVERY,
-    hero: { live: false, x: 0, y: 0, feet: 0, vx: 0, grounded: false, floor: -1, ride: null, stillFor: 0, prey: false },
+    hero: { live: false, x: 0, y: 0, feet: 0, vx: 0, grounded: false, floor: -1, ride: null, prey: false },
     beast: { live: false, x: 0, y: 0 },
     view: { left: 0, top: 0, right: 0, bottom: 0 },
-    told: { threat: false, threatX: 0, threatD: 0, foodX: NaN, danger: false, dangerX: 0, rival: null, prey: null, preyKind: null, easy: false, preyX: 0, preyY: 0, touch: false, contact: false, quiet: false, den: -1, want: 0 },
+    told: { threat: false, threatX: 0, threatD: 0, foodX: NaN, danger: false, dangerX: 0, rival: null, prey: null, preyKind: null, easy: false, preyX: 0, preyY: 0, touch: false, contact: false, quiet: false, want: 0 },
     felt: { x: 0, y: 0, power: 0, src: 0 },
     spot: { x: 0, y: 0 },
     biteAt: { x: 0, y: 0 },
     tendIn: TEND,
-    arrive: { glowAphid: 0, worm: 0, louse: 0, newt: 0, blindNewt: 0, pen: 0 },
+    arrive: { glowAphid: 0, worm: 0, louse: 0, blindNewt: 0, [NEWT_PEN_KEY]: 0, ...Object.fromEntries(Layout.LOUSE_PENS.map((pen, i) => [PEN_KEY + i, 0])) },
     pops: { ...E.population },
-    shown: { glowAphid: true, worm: true, louse: true, newt: true, blindNewt: true, runner: true, climber: true, ray: E.showGround },
+    shown: { glowAphid: true, worm: true, louse: true, blindNewt: true, runner: true, climber: true, ray: E.showGround },
     beings: [],
     lines: [],
     stripe: { glow: getRGB(cfg.k, E.colors.newtStripe), core: getRGB(cfg.k, E.colors.newtStripeCore) },
@@ -338,8 +332,9 @@ export function create(cfg) {
   }
   layLitter(inst)
   addSlots(inst)
+  reservePenBurrow(inst)
   cfg.kept ? settleKept(inst, cfg.kept) : settle(inst)
-  for (let i = penned(inst); i < Layout.LOUSE_PEN.count; i++) addPenLouse(inst, false)
+  fillPens(inst)
   return inst
 }
 
@@ -355,8 +350,8 @@ export function keep(inst) {
   return {
     aphids: inst.aphids.filter(aphid => aphid.live).map(aphid => ({ host: aphid.host, at: aphid.at })),
     worms: inst.worms.filter(worm => worm.live).map(worm => ({ net: worm.index, at: wormPoint(worm) })),
-    lice: inst.lice.filter(louse => louse.live).map(louse => ({ floor: louse.floor, x: Math.round(louse.x), dir: louse.dir, den: louse.den, pen: Boolean(louse.pen) })),
-    newts: inst.newts.filter(newt => newt.live).map(newt => ({ blind: newt.blind, floor: newt.floor, x: Math.round(newt.x), dir: newt.dir, den: newt.den }))
+    lice: inst.lice.filter(louse => louse.live).map(louse => ({ floor: louse.floor, x: Math.round(louse.x), dir: louse.dir, den: louse.den, pen: Layout.LOUSE_PENS.indexOf(louse.pen) })),
+    newts: inst.newts.filter(newt => newt.live).map(newt => ({ floor: newt.floor, x: Math.round(newt.x), dir: newt.dir, den: newt.den, pen: Boolean(newt.pen) }))
   }
 }
 
@@ -372,6 +367,7 @@ export function onUpdate(inst, dt, now) {
   const started = performance.now()
   inst.time += dt
   take(inst, now, dt)
+  markBurrows(inst)
   tend(inst, dt)
   for (let i = 0; i < inst.aphids.length; i++) runAphid(inst, inst.aphids[i], dt)
   for (let i = 0; i < inst.worms.length; i++) runWorm(inst, inst.worms[i], dt)
@@ -424,7 +420,7 @@ export function onDrawNewts(inst, view) {
   if (!inst.parts) return
   const started = performance.now()
   const shown = inst.shown
-  for (let i = 0; i < inst.newts.length; i++) shown[newtKind(inst.newts[i])] && drawNewt(inst, inst.newts[i], view)
+  for (let i = 0; i < inst.newts.length && shown.blindNewt; i++) drawNewt(inst, inst.newts[i], view)
   for (let i = 0; i < inst.lice.length && shown.louse; i++) inst.lice[i].coiled && Woodlouse.onDraw(inst.lice[i], inst.k, inst.parts, view)
   drawHeldPrey(inst)
   inst.stats.newtsMs += (performance.now() - started - inst.stats.newtsMs) * PERF_EASE
@@ -535,7 +531,7 @@ export function beings(inst) {
 export function seize(inst, prey) {
   const animal = prey.animal
   if (!animal?.live) return
-  prey.held = { louse: prey.louse, blind: Boolean(animal.blind), energy: animal.energy, bittenAt: -1, woundX: 0, woundY: 0, woundAt: -Infinity, dripAt: 0, drawnAt: -Infinity }
+  prey.held = { louse: prey.louse, energy: animal.energy, bittenAt: -1, woundX: 0, woundY: 0, woundAt: -Infinity, dripAt: 0, drawnAt: -Infinity }
   prey.louse ? Woodlouse.remove(animal) : (animal.live = false)
   inst.stats.eaten.byBeast++
 }
@@ -592,24 +588,26 @@ export function isLouse(inst, animal) {
 }
 
 /**
- * The nearest newt a stalk-eye may coil round (cave-newt.js isCoilable;
- * one the layers panel shows) whose middle lies within r px of a point.
+ * The nearest of the newts and the woodlice a stalk-eye standing at a
+ * point may coil round (a newt: cave-newt.js isCoilable, one the layers
+ * panel shows; a woodlouse: see louseNear) whose middle lies within r px
+ * of it.
  * @param {Object} inst - The world
- * @param {number} x - World X
- * @param {number} y - World Y
+ * @param {number} x - World X of the stalk-eye's foot
+ * @param {number} y - World Y of the stalk-eye's foot
  * @param {number} r - Px
- * @returns {Object|null} The newt, null: none
+ * @returns {Object|null} The newt or the woodlouse, null: none
  */
-export function newtNear(inst, x, y, r) {
+export function preyNear(inst, x, y, r) {
   let best = null
   let near = r
   for (let i = 0; i < inst.newts.length; i++) {
     const newt = inst.newts[i]
-    if (!Newt.isCoilable(newt) || !inst.shown[newtKind(newt)]) continue
+    if (!Newt.isCoilable(newt) || !inst.shown.blindNewt) continue
     const d = Math.hypot(Newt.middleOf(newt, inst.spot).x - x, inst.spot.y - y)
     d <= near && (near = d, best = newt)
   }
-  return best
+  return louseNear(inst, x, y, near) ?? best
 }
 
 /**
@@ -627,7 +625,7 @@ export function scareNewts(inst, caught, r, fromX, reach) {
   const y = inst.spot.y
   for (let i = 0; i < inst.newts.length; i++) {
     const newt = inst.newts[i]
-    if (newt === caught || newt.floor !== caught.floor || !Newt.isAbout(newt) || !inst.shown[newtKind(newt)]) continue
+    if (newt === caught || newt.floor !== caught.floor || !Newt.isAbout(newt) || !inst.shown.blindNewt) continue
     Math.hypot(Newt.middleOf(newt, inst.spot).x - x, inst.spot.y - y) <= r && Newt.scare(newt, fromX, inst, reach)
   }
 }
@@ -664,7 +662,7 @@ export function motionNear(inst, x, y, r) {
   let sum = 0
   for (let i = 0; i < inst.newts.length; i++) {
     const newt = inst.newts[i]
-    if (!Newt.isAbout(newt) || !inst.shown[newtKind(newt)]) continue
+    if (!Newt.isAbout(newt) || !inst.shown.blindNewt) continue
     Math.hypot(Newt.middleOf(newt, inst.spot).x - x, inst.spot.y - y) <= r && (sum += newt.speed)
   }
   for (let i = 0; i < inst.lice.length && inst.shown.louse; i++) {
@@ -689,7 +687,7 @@ export function nearestSeen(inst, x, y, r, out) {
   let near = Infinity
   for (let i = 0; i < inst.newts.length; i++) {
     const newt = inst.newts[i]
-    if (!Newt.isAbout(newt) || !inst.shown[newtKind(newt)]) continue
+    if (!Newt.isAbout(newt) || !inst.shown.blindNewt) continue
     near = closerOf(Newt.middleOf(newt, inst.spot), x, y, r, near, out)
   }
   for (let i = 0; i < inst.lice.length && inst.shown.louse; i++) Woodlouse.isAbout(inst.lice[i]) && (near = closerOf(inst.lice[i], x, y, r, near, out))
@@ -713,7 +711,7 @@ export function drop(inst, prey, x, y) {
   if (!held) return
   const floor = floorNear(inst, x, y)
   const slot = slotFor(inst, held.louse)
-  const placed = held.louse ? placeLouse(inst, slot, { floor: floor.i, x }) : placeNewt(inst, slot, { blind: held.blind, floor: floor.i, x })
+  const placed = held.louse ? placeLouse(inst, slot, { floor: floor.i, x }) : placeNewt(inst, slot, { floor: floor.i, x })
   if (!placed) return
   const animal = inst.beings[slot].prey.animal
   animal.energy = held.energy
@@ -748,23 +746,11 @@ export function drawHeld(inst, prey, at, angle, bites, chew, jaws = null) {
   const share = piece ? (1 - CHEWED * chew) / prey.bites : Math.max(0, 1 - bites / prey.bites)
   held.louse
     ? Woodlouse.drawHeld(inst.k, inst.parts, inst.held, at.x + Math.cos(turn) * HELD_IN, at.y + Math.sin(turn) * HELD_IN, turn, struggle, share, inst.time)
-    : Newt.drawHeld(inst.k, inst.parts, inst.held, held.blind, at.x, at.y, turn, struggle, share, piece ? HALF : gripOf(prey, bites, share), inst.time, piece ? null : jaws)
+    : Newt.drawHeld(inst.k, inst.parts, inst.held, at.x, at.y, turn, struggle, share, piece ? HALF : gripOf(prey, bites, share), inst.time, piece ? null : jaws)
   if (held.louse || piece || bites < 1) return
   held.woundX = inst.held.woundX
   held.woundY = inst.held.woundY
   held.woundAt = inst.time
-}
-
-/**
- * Which of KINDS an animal of a kind's list is (the newts' list holds
- * both kinds of newt).
- * @param {Object} animal - An aphid, a worm, a woodlouse or a newt
- * @param {string} kind - KINDS of the list it is in
- * @returns {string} KINDS
- */
-export function kindOf(animal, kind) {
-  if (kind === KINDS.NEWT || kind === KINDS.BLIND_NEWT) return newtKind(animal)
-  return kind
 }
 
 /**
@@ -786,12 +772,7 @@ export function defaultCount(kind) {
 export function count(inst, kind) {
   if (kind === KINDS.WORM) return inst.worms.length
   if (kind === KINDS.LOUSE) return inst.lice.length
-  let n = 0
-  if (kind === KINDS.NEWT || kind === KINDS.BLIND_NEWT) {
-    for (let i = 0; i < inst.newts.length; i++) n += newtKind(inst.newts[i]) === kind ? 1 : 0
-    return n
-  }
-  return inst.aphids.length
+  return kind === KINDS.BLIND_NEWT ? inst.newts.length : inst.aphids.length
 }
 
 /**
@@ -833,11 +814,6 @@ function closerOf(at, x, y, r, near, out) {
   return d
 }
 //
-// Which of KINDS a newt is.
-function newtKind(newt) {
-  return newt.blind ? KINDS.BLIND_NEWT : KINDS.NEWT
-}
-//
 // One more of a kind (false where there is no room for it): a woodlouse
 // or a newt given a new slot when every slot of its sort is taken.
 //
@@ -846,7 +822,7 @@ function addOf(inst, kind) {
   if (kind === KINDS.WORM) return addWorm(inst)
   const louse = kind === KINDS.LOUSE
   slotFor(inst, louse)
-  return louse ? addLouse(inst, false) : addNewt(inst, kind === KINDS.BLIND_NEWT, false)
+  return louse ? addLouse(inst, false) : addNewt(inst, false)
 }
 //
 // The last `n` of a kind gone (a woodlouse unplugs its hole, a newt
@@ -856,7 +832,7 @@ function takeAway(inst, kind, n) {
   const list = listOf(inst, kind)
   for (let i = list.length - 1; i >= 0 && n > 0; i--) {
     const animal = list[i]
-    if (!animal.live || kindOf(animal, kind) !== kind) continue
+    if (!animal.live) continue
     n--
     if (kind === KINDS.GLOW_APHID) Aphid.remove(animal)
     else if (kind === KINDS.LOUSE) Woodlouse.remove(animal)
@@ -868,7 +844,7 @@ function takeAway(inst, kind, n) {
 function listOf(inst, kind) {
   if (kind === KINDS.WORM) return inst.worms
   if (kind === KINDS.LOUSE) return inst.lice
-  return kind === KINDS.NEWT || kind === KINDS.BLIND_NEWT ? inst.newts : inst.aphids
+  return kind === KINDS.BLIND_NEWT ? inst.newts : inst.aphids
 }
 //
 // Where the hand holds a newt being eaten: its share of what is left,
@@ -938,8 +914,7 @@ function settle(inst) {
   for (let i = 0; i < pop.glowAphid.start; i++) addAphid(inst, true)
   for (let i = 0; i < pop.worm.start; i++) addWorm(inst)
   for (let i = 0; i < pop.louse.start; i++) addLouse(inst, false)
-  for (let i = 0; i < pop.newt.start; i++) addNewt(inst, false, false)
-  for (let i = 0; i < pop.blindNewt.start; i++) addNewt(inst, true, false)
+  for (let i = 0; i < pop.blindNewt.start; i++) addNewt(inst, false)
 }
 //
 // The climber's list: a slot for as many woodlice and newts as there may
@@ -948,7 +923,7 @@ function settle(inst) {
 function addSlots(inst) {
   const pop = E.population
   for (let i = 0; i < pop.louse.most; i++) addSlot(inst, true)
-  for (let i = 0; i < pop.newt.most + pop.blindNewt.most; i++) addSlot(inst, false)
+  for (let i = 0; i < pop.blindNewt.most; i++) addSlot(inst, false)
 }
 //
 // The animals put back where they were kept (keep) — each that still fits
@@ -958,8 +933,8 @@ function addSlots(inst) {
 function settleKept(inst, kept) {
   for (const was of kept.aphids ?? []) inst.hosts[was.host] && placeAphid(inst, was.host, true, was.at)
   for (const was of kept.worms ?? []) isChamberOf(inst.nets[was.net], was.at) && placeWorm(inst, was.net, was.at)
-  for (const was of kept.lice ?? []) keptOnFloor(inst, was) && placeLouse(inst, slotFor(inst, true), was)
-  for (const was of kept.newts ?? []) keptOnFloor(inst, was) && placeNewt(inst, slotFor(inst, false), was)
+  for (const was of kept.lice ?? []) keptOnFloor(inst, was) && placeLouse(inst, slotFor(inst, true), { ...was, pen: Layout.LOUSE_PENS[was.pen] })
+  for (const was of kept.newts ?? []) keptOnFloor(inst, was) && placeNewt(inst, slotFor(inst, false), { ...was, pen: was.pen ? Layout.NEWT_PEN : null })
 }
 //
 // A free slot of the climber's list for a woodlouse or a newt — one more
@@ -1076,44 +1051,79 @@ function addLouse(inst, newcomer) {
   return placeLouse(inst, slot, { floor: hole.floor, x, den: newcomer ? inst.holes.indexOf(hole) : -1 })
 }
 //
-// A woodlouse for the pen (Layout.LOUSE_PEN; a newcomer up one of the
-// woodlice's holes in it, if any, else on its floor there) — false when
-// there is no slot for it.
+// Every pen brought up to its count (those kept back in it counted).
 //
-function addPenLouse(inst, newcomer) {
-  const pen = Layout.LOUSE_PEN
+function fillPens(inst) {
+  for (const pen of Layout.LOUSE_PENS) {
+    for (let i = pennedLice(inst, pen); i < pen.count; i++) addPenLouse(inst, pen, false)
+  }
+  for (let i = pennedNewts(inst); i < Layout.NEWT_PEN.count; i++) addPenNewt(inst, false)
+}
+//
+// A woodlouse for a pen (one of Layout.LOUSE_PENS; a newcomer up one of
+// the woodlice's holes in it, if any, else on its floor there) — false
+// when there is no slot for it.
+//
+function addPenLouse(inst, pen, newcomer) {
   const floor = inst.floors.find(f => f.id === pen.on)
   const x1 = Math.max(floor.x1, pen.x1)
   const x2 = Math.min(floor.x2, pen.x2)
   const holes = inst.holes.filter(hole => hole.kind === Burrow.HOLE_KIND.LOUSE && hole.floor === floor.i && !hole.plug && hole.x >= x1 && hole.x <= x2)
   const hole = newcomer && holes.length ? holes[Math.floor(Math.random() * holes.length)] : null
   const x = hole ? hole.x : x1 + Math.random() * (x2 - x1)
-  return placeLouse(inst, slotFor(inst, true), { floor: floor.i, x, den: hole ? inst.holes.indexOf(hole) : -1, pen: true })
+  return placeLouse(inst, slotFor(inst, true), { floor: floor.i, x, den: hole ? inst.holes.indexOf(hole) : -1, pen })
 }
 //
-// How many woodlice live in the pen now.
+// The pen's newt (Layout.NEWT_PEN): a newcomer up its burrow (if no newt
+// lies in it), else on its floor there — false when there is no slot
+// for it.
 //
-function penned(inst) {
-  return inst.lice.reduce((sum, louse) => sum + (louse.live && louse.pen ? 1 : 0), 0)
+function addPenNewt(inst, newcomer) {
+  const pen = Layout.NEWT_PEN
+  const floor = inst.floors.find(f => f.id === pen.on)
+  const holes = inst.holes.filter(hole => hole.reserved && !hole.lodge.who)
+  const hole = holes.length ? holes[Math.floor(Math.random() * holes.length)] : null
+  const x = hole ? hole.x : pen.x1 + Math.random() * (pen.x2 - pen.x1)
+  return placeNewt(inst, slotFor(inst, false), { floor: floor.i, x, den: newcomer && hole ? inst.holes.indexOf(hole) : -1, pen })
 }
 //
-// The pen's own population: always its count, a newcomer as often as the
-// woodlice's.
+// The newt burrows in the newts' pen are kept for its newts.
 //
-function penPop(lice) {
-  const n = Layout.LOUSE_PEN.count
-  return { start: n, low: n, most: n, every: lice.every }
+function reservePenBurrow(inst) {
+  const pen = Layout.NEWT_PEN
+  const floor = inst.floors.find(f => f.id === pen.on)
+  for (const hole of inst.holes) hole.reserved = hole.kind === Burrow.HOLE_KIND.NEWT && hole.floor === floor.i && hole.x >= pen.x1 && hole.x <= pen.x2
+}
+//
+// How many woodlice live in a pen now; how many newts in the newts' pen;
+// how many of a list live in none.
+//
+function pennedLice(inst, pen) {
+  return inst.lice.reduce((sum, louse) => sum + (louse.live && louse.pen === pen ? 1 : 0), 0)
+}
+function pennedNewts(inst) {
+  return inst.newts.reduce((sum, newt) => sum + (newt.live && newt.pen ? 1 : 0), 0)
+}
+function unpenned(list) {
+  return list.reduce((sum, animal) => sum + (animal.live && !animal.pen ? 1 : 0), 0)
+}
+//
+// A pen's own population: always its count, a newcomer as often as its
+// kind's.
+//
+function penPop(pen, kind) {
+  return { start: pen.count, low: pen.count, most: pen.count, every: kind.every }
 }
 //
 // A woodlouse in a slot of the climber's list: on its floor at `at.x`
-// (its way `at.dir`, if given; kept in the pen, `at.pen`), or lying in
+// (its way `at.dir`, if given; kept in a pen, `at.pen`), or lying in
 // burrow `at.den` (-1: none).
 //
 function placeLouse(inst, slot, at) {
   if (slot < 0) return false
   const floor = inst.floors[at.floor]
   const louse = Woodlouse.create({ floor, x: Math.max(floor.x1, Math.min(floor.x2, at.x)), id: slot, parts: inst.parts, holes: inst.holes })
-  at.pen && Woodlouse.keepWithin(louse, Layout.LOUSE_PEN.x1, Layout.LOUSE_PEN.x2)
+  at.pen && Woodlouse.keepWithin(louse, at.pen)
   at.dir && (louse.dir = at.dir < 0 ? -1 : 1)
   at.den >= 0 && Woodlouse.comeUpAt(louse, inst, at.den, TEND)
   louse.thinkAt = inst.time + Math.random() * THINK.louse[1]
@@ -1128,15 +1138,15 @@ function placeLouse(inst, slot, at) {
 // with every hole taken, out on the floor by any of them; false when its
 // slot is taken.
 //
-function addNewt(inst, blind, newcomer) {
+function addNewt(inst, newcomer) {
   const slot = freeSlot(inst, false)
-  const all = inst.holes.filter(hole => hole.kind === Burrow.HOLE_KIND.NEWT)
+  const all = inst.holes.filter(hole => hole.kind === Burrow.HOLE_KIND.NEWT && !hole.reserved)
   const free = all.filter(hole => !hole.lodge.who)
   const unseen = free.filter(hole => !isSeen(inst, hole.x, hole.y))
   const holes = unseen.length ? unseen : free.length ? free : all
   if (slot < 0 || !holes.length) return false
   const hole = holes[Math.floor(Math.random() * holes.length)]
-  return placeNewt(inst, slot, { blind, floor: hole.floor, x: hole.x, den: newcomer && !hole.lodge.who ? inst.holes.indexOf(hole) : -1 })
+  return placeNewt(inst, slot, { floor: hole.floor, x: hole.x, den: newcomer && !hole.lodge.who ? inst.holes.indexOf(hole) : -1 })
 }
 //
 // A newt in a slot of the climber's list: on its floor at `at.x` (its way
@@ -1146,7 +1156,8 @@ function addNewt(inst, blind, newcomer) {
 function placeNewt(inst, slot, at) {
   if (slot < 0) return false
   const floor = inst.floors[at.floor]
-  const newt = Newt.create({ blind: Boolean(at.blind), floor, x: Math.max(floor.x1, Math.min(floor.x2, at.x)), parts: inst.parts, holes: inst.holes })
+  const newt = Newt.create({ floor, x: Math.max(floor.x1, Math.min(floor.x2, at.x)), parts: inst.parts, holes: inst.holes })
+  at.pen && Newt.keepWithin(newt, at.pen)
   at.dir && (newt.dir = at.dir < 0 ? -1 : 1)
   at.den >= 0 && !inst.holes[at.den].lodge.who && inst.holes[at.den].kind === Burrow.HOLE_KIND.NEWT && Newt.comeUpAt(newt, inst, at.den, TEND)
   newt.thinkAt = inst.time + Math.random() * THINK.newt[1]
@@ -1172,7 +1183,6 @@ function take(inst, now, dt) {
     hero.ride = now.hero.grounded ? now.hero.on ?? null : null
     hero.prey = now.hero.prey !== false
   }
-  hero.stillFor = hero.live && hero.grounded && Math.abs(hero.vx) < HERO_STILL ? hero.stillFor + dt : 0
   for (let i = 0; i < inst.holes.length; i++) inst.holes[i].blocked = isBlocked(inst.holes[i], hero)
   inst.beast.live = Boolean(now.beast)
   inst.beast.x = now.beast ? now.beast.x : 0
@@ -1181,6 +1191,30 @@ function take(inst, now, dt) {
   inst.view.right = now.view.right + SEEN_PAD
   inst.view.top = now.view.top - SEEN_PAD
   inst.view.bottom = now.view.bottom + SEEN_PAD
+}
+//
+// What lies in the burrows' ways this frame: a way with a woodlouse in it
+// is shut for a newt (choked; chokeS: the deepest such woodlouse's
+// middle, px along it), and a woodlouse goes no deeper down a way than
+// the newt lying in that burrow leaves it room (room: px along it,
+// Newt.roomIn).
+//
+function markBurrows(inst) {
+  const holes = inst.holes
+  for (let i = 0; i < holes.length; i++) {
+    const hole = holes[i]
+    const newt = hole.lodge.who
+    hole.choked = false
+    hole.chokeS = 0
+    hole.room = newt?.live ? Newt.roomIn(newt, i) : Infinity
+  }
+  for (let i = 0; i < inst.lice.length; i++) {
+    const louse = inst.lice[i]
+    if (!louse.live || louse.den < 0) continue
+    const hole = holes[louse.den]
+    hole.choked = true
+    hole.chokeS = Math.max(hole.chokeS, louse.denS)
+  }
 }
 //
 // Whether the hero stands right over a burrow's mouth (within
@@ -1388,7 +1422,6 @@ function runNewt(inst, newt, dt) {
     newt.heroPrey = inst.told.prey === inst.hero
     newt.chase = inst.told.preyKind === PREY.RUNNER && inst.told.prey && !newt.bite ? inst.told.prey : null
     newt.bite && settleBite(inst, newt)
-    eatInLair(inst, newt)
   }
   const move = stride(newt, dt, seen, since > 0)
   move > 0 && Newt.onUpdate(newt, move, inst, seen)
@@ -1399,7 +1432,7 @@ function runNewt(inst, newt, dt) {
   Newt.snapped(newt) && newt.heroPrey && huntsHero(inst, newt) && (noseOnHero(inst, newt) || touchesHero(inst, newt)) && biteHero(inst, newt)
   newt.chase && chaseRunner(inst, newt)
   Newt.chewed(newt) && Newt.holding(newt) && inst.onCrunch?.(newt.x, newt.y, CHEW_CRUNCH)
-  seen && inst.shown[newtKind(newt)] && Newt.stepped(newt) && heardStep(inst, newt)
+  seen && inst.shown.blindNewt && Newt.stepped(newt) && heardStep(inst, newt)
 }
 //
 // A newt's nose has come onto the hero it hunts (checked every frame, not
@@ -1422,18 +1455,13 @@ function heardStep(inst, newt) {
   inst.onStep?.(newt.x, newt.y, newt.speed)
 }
 //
-// What a newt out in the cave knows (in a burrow, nothing). The one that
-// sees: the climber in plain sight anywhere round (or its hand's hold
-// felt) is danger before all; else — hungry — the hero it sees moving or
-// that touches it, and of all the prey its eye picks out, the one that
-// draws it most. The blind one: the hero on its body, what its head
-// touches; else where the ground last shook — the climber's hand as a
-// danger, anything else (the hero's tread too) as a spot worth going to.
+// What a newt out in the cave knows (in a burrow, nothing): the hero on
+// its body, what its head touches, a woodlouse thrown on its back near
+// by; else where the ground last shook — the climber's hand as a danger,
+// anything else (the hero's tread too) as a spot worth going to.
 //
 function senseNewt(inst, newt) {
   const told = inst.told
-  const ex = newt.x + EYE[0] * newt.dir
-  const ey = newt.y + EYE[1]
   told.danger = false
   told.rival = null
   told.prey = null
@@ -1441,26 +1469,22 @@ function senseNewt(inst, newt) {
   told.touch = false
   told.contact = false
   told.quiet = false
-  told.den = -1
   told.want = 0
   if (!Newt.isAbout(newt)) return told
-  newt.blind ? feelFor(inst, newt, told) : lookFor(inst, newt, told, ex, ey)
-  told.danger || findRival(inst, newt, told, ex, ey)
-  told.danger || told.prey === inst.hero || scentDen(inst, newt, told)
-  inst.shown[newtKind(newt)] || forgetPrey(told)
+  feelFor(inst, newt, told)
+  told.danger || findRival(inst, newt, told)
+  inst.shown.blindNewt || forgetPrey(told)
   return told
 }
 //
-// The other newt on its floor, if it knows of it: seen ahead of it or
-// near it, or — the blind one — felt close by.
+// Another newt on its floor, if it knows of it: felt close by.
 //
-function findRival(inst, newt, told, ex, ey) {
+function findRival(inst, newt, told) {
   for (let i = 0; i < inst.newts.length; i++) {
     const other = inst.newts[i]
     if (other === newt || !Newt.isAbout(other) || other.floor !== newt.floor) continue
     const d = Math.hypot(other.x - newt.x, other.y - newt.y)
-    const known = newt.blind ? d <= RIVAL_FEEL : d <= RIVAL_NEAR || Sense.sees(ex, ey, newt.dir, other.x, other.y, RIVAL_SIGHT, SIGHT_HALF)
-    if (!known) continue
+    if (d > RIVAL_FEEL) continue
     told.rival = other
     return
   }
@@ -1495,58 +1519,22 @@ function bleedHeld(inst) {
   }
 }
 //
-// A burrow as the world starts: no newt lodged in it, nothing plugging it.
+// A burrow as the world starts: no newt lodged in it, nothing plugging it
+// nor lying in it.
 //
 function freeHole(hole) {
   hole.lodge.who = null
   hole.plug = null
   hole.blocked = false
-}
-//
-// A woodlouse lying in a newt's burrow on this newt's floor, the burrow's
-// mouth within DEN_SCENT px of it: it knows of it (it will go down after
-// it).
-//
-function scentDen(inst, newt, told) {
-  for (let i = 0; i < inst.lice.length && inst.shown.louse; i++) {
-    const lair = Woodlouse.lair(inst.lice[i])
-    const hole = lair >= 0 ? inst.holes[lair] : null
-    if (!hole || hole.kind !== Burrow.HOLE_KIND.NEWT || hole.floor !== newt.floor || Math.abs(hole.x - newt.x) > DEN_SCENT) continue
-    told.den = lair
-    return
-  }
-}
-//
-// A newt lying in a burrow, gone in to its chamber, with a woodlouse lying in the
-// same burrow: it eats it there, ball or not — one it has not begun on
-// only if it is hungry at all (see DEN_FULL) — tearing a piece off it,
-// chewing it up, then the next, as it does out on a floor; it stays down
-// there till none is left and it has chewed the last piece (newt.meal).
-//
-function eatInLair(inst, newt) {
-  const louse = lairMeal(inst, newt)
-  const chewing = Newt.isChewing(newt)
-  newt.meal = Boolean(louse) || (Newt.lair(newt) >= 0 && chewing)
-  louse && !chewing && !newt.tear && seizeLouse(inst, newt, louse, E.diet.newt.louse)
-}
-//
-// The woodlouse a newt lying in its burrow may eat there (null: none, or
-// it is not lying in one).
-//
-function lairMeal(inst, newt) {
-  const lair = Newt.lair(newt)
-  if (lair < 0 || !inst.shown.louse || !inst.shown[newtKind(newt)]) return null
-  for (let i = 0; i < inst.lice.length; i++) {
-    const louse = inst.lice[i]
-    if (louse.live && Woodlouse.lair(louse) === lair && (louse.left < 1 || newt.energy < DEN_FULL)) return louse
-  }
-  return null
+  hole.choked = false
+  hole.chokeS = 0
+  hole.room = Infinity
 }
 //
 // Whether a newt minds the hero at all: it is shown, he is about.
 //
 function mindsHero(inst, newt) {
-  return inst.shown[newtKind(newt)] && inst.hero.live
+  return inst.shown.blindNewt && inst.hero.live
 }
 //
 // Whether a newt may bite the hero now: it minds him, it is hungry, and
@@ -1556,13 +1544,14 @@ function huntsHero(inst, newt) {
   return mindsHero(inst, newt) && Newt.isHungry(newt) && inst.hero.prey
 }
 //
-// The hero on a newt's body (either newt): hungry, it turns on him to
-// bite him (its fear gone: told.contact); sated, it runs from him. Whether
-// he is on it.
+// The hero on a newt's body: hungry, it turns on him to
+// bite him (its fear gone: told.contact); sated, it runs from him — but
+// not while it is `bold` (easy prey lies by it: it lets him be). Whether
+// he is on it and it heeds him.
 //
-function heroOnIt(inst, newt, told) {
+function heroOnIt(inst, newt, told, bold) {
   if (!mindsHero(inst, newt) || !touchesHero(inst, newt)) return false
-  if (!huntsHero(inst, newt)) return fearHero(told, inst.hero.x)
+  if (!huntsHero(inst, newt)) return !bold && fearHero(told, inst.hero.x)
   told.contact = true
   tellHero(inst, newt, told)
   return true
@@ -1574,7 +1563,7 @@ function fearHero(told, x) {
 }
 //
 // Any part of a newt's body (every TOUCH_EVERY point of its spine) in the
-// hero's box: it feels him, the one that sees as the blind one, whether
+// hero's box: it feels him, whether
 // he moves or not.
 //
 function touchesHero(inst, newt) {
@@ -1605,16 +1594,6 @@ function noseOnHero(inst, newt) {
   return Math.abs(nose.x - hero.x) <= HERO_HALF_W + NOSE_TOUCH && nose.y >= hero.feet - HERO_TALL && nose.y <= hero.feet + NOSE_TOUCH
 }
 //
-// The hero as the newt that sees him knows of him: in its eye's cone or
-// near it round about while he moves (one who stands still it does not
-// see).
-//
-function seesHero(inst, newt, ex, ey) {
-  const hero = inst.hero
-  const moving = hero.stillFor < HERO_STILL_AFTER
-  return mindsHero(inst, newt) && moving && (Sense.sees(ex, ey, newt.dir, hero.x, hero.y, SIGHT, SIGHT_HALF) || Sense.sees(ex, ey, newt.dir, hero.x, hero.y, HERO_NEAR, 0))
-}
-//
 // The hero as the newt's prey: the best there is, his feet where it goes,
 // its nose aimed HERO_BITE_UP px over them.
 //
@@ -1627,55 +1606,26 @@ function tellHero(inst, newt, told) {
   told.preyY = hero.feet - HERO_BITE_UP
   told.touch = noseOnHero(inst, newt)
 }
-function lookFor(inst, newt, told, ex, ey) {
-  const beast = inst.beast
-  if (beast.live && Sense.sees(ex, ey, newt.dir, beast.x, beast.y, SIGHT_BEAST, 0)) {
-    told.danger = true
-    told.dangerX = beast.x
-    return
-  }
-  if (heroOnIt(inst, newt, told) && told.danger) return
-  if (!told.contact) {
-    feltDanger(inst, newt, told)
-    if (told.danger) return
-    if (seesHero(inst, newt, ex, ey)) return fearHero(told, inst.hero.x)
-  }
-  for (let i = 0; i < inst.lice.length; i++) {
-    const louse = inst.lice[i]
-    inst.shown.louse && Woodlouse.isAbout(louse) && Woodlouse.isHelpless(louse) && louse.floor === newt.floor && spotLouse(inst, told, newt, louse, ex, ey, true)
-  }
-  for (let i = 0; i < inst.worms.length; i++) {
-    const worm = inst.worms[i]
-    inst.shown.worm && worm.live && Worm.isBare(worm) && worm.floor === newt.floor && spot(told, newt, worm, PREY.WORM, worm.x, worm.y, ex, ey, true)
-  }
-  for (let i = 0; i < inst.aphids.length; i++) {
-    const aphid = inst.aphids[i]
-    aphid.live && inst.shown.glowAphid && aphid.floor === newt.floor && Math.abs(aphid.x - newt.x) < SIGHT && isInReach(inst, aphid) && spot(told, newt, aphid, PREY.APHID, aphid.x, aphid.y, ex, ey, true)
-  }
-  for (let i = 0; i < inst.runners.length; i++) {
-    const runner = inst.runners[i]
-    inst.shown.runner && isCatchable(runner, newt.floor) && spot(told, newt, runner, PREY.RUNNER, runner.pos.x, runner.pos.y, ex, ey, true)
-  }
-}
 function feelFor(inst, newt, told) {
-  if (heroOnIt(inst, newt, told) && told.danger) return
+  const bold = flippedNear(inst, newt)
+  if (heroOnIt(inst, newt, told, bold) && told.danger) return
   for (let i = 0; i < inst.lice.length; i++) {
     const louse = inst.lice[i]
-    inst.shown.louse && Woodlouse.isAbout(louse) && Woodlouse.isHelpless(louse) && spotLouse(inst, told, newt, louse, 0, 0, false)
+    inst.shown.louse && Woodlouse.isAbout(louse) && Woodlouse.isHelpless(louse) && spotLouse(inst, told, newt, louse)
   }
   for (let i = 0; i < inst.worms.length; i++) {
     const worm = inst.worms[i]
-    inst.shown.worm && worm.live && Worm.isBare(worm) && spot(told, newt, worm, PREY.WORM, worm.x, worm.y, 0, 0, false)
+    inst.shown.worm && worm.live && Worm.isBare(worm) && spot(told, newt, worm, PREY.WORM, worm.x, worm.y, false)
   }
   for (let i = 0; i < inst.aphids.length; i++) {
     const aphid = inst.aphids[i]
-    aphid.live && inst.shown.glowAphid && aphid.floor === newt.floor && isInReach(inst, aphid) && spot(told, newt, aphid, PREY.APHID, aphid.x, aphid.y, 0, 0, false)
+    aphid.live && inst.shown.glowAphid && aphid.floor === newt.floor && isInReach(inst, aphid) && spot(told, newt, aphid, PREY.APHID, aphid.x, aphid.y, false)
   }
   for (let i = 0; i < inst.runners.length; i++) {
     const runner = inst.runners[i]
-    inst.shown.runner && isCatchable(runner, newt.floor) && spot(told, newt, runner, PREY.RUNNER, runner.pos.x, runner.pos.y, 0, 0, false)
+    inst.shown.runner && isCatchable(runner, newt.floor) && spot(told, newt, runner, PREY.RUNNER, runner.pos.x, runner.pos.y, false)
   }
-  const shaken = told.contact ? false : feltDanger(inst, newt, told)
+  const shaken = told.contact ? false : feltDanger(inst, newt, told, bold)
   if (!shaken || told.danger || told.prey) return
   told.prey = inst.felt
   told.preyKind = PREY.SPOT
@@ -1684,29 +1634,31 @@ function feelFor(inst, newt, told) {
 }
 //
 // What a newt feels through the ground since it last felt (inst.felt):
-// the hero's tread (one it minds), or the climber's hand hard enough, is
-// danger — for the newt that sees as for the blind one. Whether anything
+// the hero's tread (one it minds; not while it is `bold`: easy prey lies
+// by it), or the climber's hand hard enough, is danger. Whether anything
 // shook.
 //
-function feltDanger(inst, newt, told) {
+function feltDanger(inst, newt, told, bold = false) {
   const shaken = Sense.felt(inst.tremors, inst.time, newt.floor, newt.x, newt.feltAt, FEEL, Sense.SRC.NEWT, inst.felt)
   newt.feltAt = inst.time
-  const hero = inst.felt.src === Sense.SRC.HERO && mindsHero(inst, newt)
+  const hero = !bold && inst.felt.src === Sense.SRC.HERO && mindsHero(inst, newt)
   if (!shaken || !(hero || (inst.felt.src === Sense.SRC.BEAST && inst.felt.power >= FEEL_BEAST))) return shaken
   told.danger = true
   told.dangerX = inst.felt.x
   return shaken
 }
 //
-// One thing a newt might eat, weighed against what it already knows of:
-// by sight only if its eye picks it out, by touch only if its head is on
-// it; the more it is wanted and the nearer, the better — within bite once
-// its nose is on it.
+// One thing a newt might eat, weighed against what it already knows of
+// (never one out of its pen, kept in one): by touch only if its head is
+// on it, unless it knows of it all the same (`heard`); the more it is
+// wanted and the nearer, the better — within bite once its nose is on
+// it.
 //
-function spot(told, newt, prey, kind, x, y, ex, ey, bySight) {
+function spot(told, newt, prey, kind, x, y, heard) {
+  if (newt.pen && (x < newt.pen.x1 || x > newt.pen.x2)) return
   const d = Math.hypot(x - newt.x, y - newt.y)
   const near = d <= (kind === PREY.APHID ? TOUCH + REACH_UP : TOUCH)
-  if (bySight !== null && (bySight ? !Sense.sees(ex, ey, newt.dir, x, y, SIGHT, SIGHT_HALF) && !near : !near)) return
+  if (!heard && !near) return
   const want = WANT[kind] / (1 + d / WANT_FAR)
   if (want <= told.want) return
   const nose = Newt.noseOf(newt)
@@ -1716,17 +1668,23 @@ function spot(told, newt, prey, kind, x, y, ex, ey, bySight) {
   told.easy = kind === PREY.LOUSE
   told.preyX = x
   told.preyY = y
-  told.touch = Math.hypot(x - nose.x, y - nose.y) <= (kind === PREY.RUNNER ? RUNNER_BITE : NOSE_TOUCH)
+  told.touch = Math.hypot(x - nose.x, y - nose.y) <= biteReach(kind)
+}
+//
+// How near its nose must come to a kind of prey's spot to bite it.
+//
+function biteReach(kind) {
+  if (kind === PREY.RUNNER) return RUNNER_BITE
+  return kind === PREY.LOUSE ? LOUSE_BITE : NOSE_TOUCH
 }
 //
 // A woodlouse on its back as a newt's prey: where its jaws go for it
 // (Woodlouse.biteSpot: its middle, or the end it has begun to eat it
-// from) — known by sight (`bySight` true), by touch, or, near enough,
-// without either (hearsFlip).
+// from) — known by touch, or, near enough, without it (hearsFlip).
 //
-function spotLouse(inst, told, newt, louse, ex, ey, bySight) {
+function spotLouse(inst, told, newt, louse) {
   const at = Woodlouse.biteSpot(louse, inst.biteAt)
-  spot(told, newt, louse, PREY.LOUSE, at.x, at.y, ex, ey, hearsFlip(newt, louse) ? null : bySight)
+  spot(told, newt, louse, PREY.LOUSE, at.x, at.y, hearsFlip(newt, louse))
 }
 //
 // A newt has bitten: what its mouth was on is taken — if it still can be
@@ -1741,7 +1699,7 @@ function settleBite(inst, newt) {
   if (kind === PREY.SPOT) return
   if (kind === PREY.HERO) return Newt.startBite(newt)
   if (kind === PREY.RUNNER) return biteRunner(inst, newt, prey)
-  if (!prey.live || !isShownPrey(inst, kind, prey) || !inst.shown[newtKind(newt)] || (kind === PREY.WORM && !Worm.isBare(prey)) || (kind === PREY.LOUSE && !Woodlouse.isHelpless(prey))) return
+  if (!prey.live || !isShownPrey(inst, kind, prey) || !inst.shown.blindNewt || (kind === PREY.WORM && !Worm.isBare(prey)) || (kind === PREY.LOUSE && !Woodlouse.isHelpless(prey))) return
   if (kind === PREY.LOUSE) return newt.tear || seizeLouse(inst, newt, prey, diet[kind])
   const mouthful = MOUTHFUL[kind]
   Newt.takeMouthful(newt, mouthful.body, mouthful.bit, mouthful.scale, mouthful.bitScale)
@@ -1750,13 +1708,12 @@ function settleBite(inst, newt) {
   Newt.feed(newt, diet[kind])
 }
 //
-// A newt's jaws close on a woodlouse (on its back, see FLIP_HEAR; or
-// lying in its burrow) to tear a piece off it: it stays where it is and
-// pulls (tearOn) for TEAR s.
+// A newt's jaws close on a woodlouse on its back (see FLIP_HEAR) to tear
+// a piece off it: it stays where it is and pulls (tearOn) for TEAR s.
 //
 function seizeLouse(inst, newt, louse, worth) {
   const mouth = Newt.noseOf(newt)
-  Woodlouse.seize(louse, mouth.x, mouth.y, Math.cos(mouth.angle), Math.sin(mouth.angle))
+  Woodlouse.seize(louse, mouth.x, Math.cos(mouth.angle), Math.sin(mouth.angle))
   newt.tear = { louse, worth, t: 0 }
   Newt.feed(newt, 0)
 }
@@ -1791,6 +1748,17 @@ function biteLouse(inst, newt, louse, worth) {
   inst.stats.eaten[PREY.LOUSE]++
 }
 //
+// Whether a woodlouse lies on its back within FLIP_HEAR px of a newt, on
+// its floor (shown): easy prey that makes it bold (see FLIP_HEAR).
+//
+function flippedNear(inst, newt) {
+  for (let i = 0; i < inst.lice.length && inst.shown.louse; i++) {
+    const louse = inst.lice[i]
+    if (Woodlouse.isAbout(louse) && Woodlouse.isHelpless(louse) && hearsFlip(newt, louse)) return true
+  }
+  return false
+}
+//
 // Whether a newt knows of a woodlouse on its back without seeing it: on
 // its floor, within FLIP_HEAR px.
 //
@@ -1798,7 +1766,8 @@ function hearsFlip(newt, louse) {
   return louse.floor === newt.floor && Math.abs(louse.x - newt.x) <= FLIP_HEAR
 }
 //
-// The balls lying in a newt's way are pushed on by its nose (see NUDGE).
+// The balls lying in a newt's way are pushed on by its nose (see NUDGE):
+// its head dips to one as it comes up to it.
 //
 function nudgeBalls(inst, newt) {
   if (newt.speed <= 0 || !inst.shown.louse) return
@@ -1807,7 +1776,9 @@ function nudgeBalls(inst, newt) {
   for (let i = 0; i < inst.lice.length; i++) {
     const louse = inst.lice[i]
     const gap = (louse.x - front) * newt.dir
-    louse.floor === newt.floor && gap > 0 && gap < Woodlouse.BALL_R && Math.abs(louse.y - nose.y) < NUDGE_UP && Woodlouse.nudge(louse, front, newt.dir, newt.speed)
+    if (louse.floor !== newt.floor || gap <= -Woodlouse.BALL_R || gap >= DIP_AHEAD || !Woodlouse.isBall(louse)) continue
+    Newt.dipAt(newt, louse.x, louse.y)
+    gap < Woodlouse.BALL_R && Math.abs(louse.y - nose.y) < NUDGE_UP && Woodlouse.nudge(louse, front, newt.dir, newt.speed)
   }
 }
 //
@@ -1817,7 +1788,7 @@ function nudgeBalls(inst, newt) {
 //
 function biteRunner(inst, newt, runner) {
   newt.chase = null
-  if (!Runner.isAbout(runner) || !inst.shown.runner || !inst.shown[newtKind(newt)]) return
+  if (!Runner.isAbout(runner) || !inst.shown.runner || !inst.shown.blindNewt) return
   const mouthful = MOUTHFUL[PREY.RUNNER]
   Runner.snatch(runner, Runner.backSpot(runner), null)
   Newt.takeMouthful(newt, mouthful.body, mouthful.bit, mouthful.scale, mouthful.bitScale, runner)
@@ -1836,7 +1807,7 @@ function isCatchable(runner, floor) {
 //
 function chaseRunner(inst, newt) {
   const runner = newt.chase
-  if (!Newt.isHunting(newt) || !inst.shown.runner || !inst.shown[newtKind(newt)] || !isCatchable(runner, newt.floor)) return
+  if (!Newt.isHunting(newt) || !inst.shown.runner || !inst.shown.blindNewt || !isCatchable(runner, newt.floor)) return
   const nose = Newt.noseOf(newt)
   Math.hypot(runner.pos.x - nose.x, runner.pos.y - nose.y) <= RUNNER_BITE && biteRunner(inst, newt, runner)
 }
@@ -1848,7 +1819,7 @@ function chaseRunner(inst, newt) {
 //
 function drawHeldPrey(inst) {
   for (let i = 0; i < inst.newts.length; i++) {
-    const hold = inst.shown[newtKind(inst.newts[i])] ? Newt.holding(inst.newts[i]) : null
+    const hold = inst.shown.blindNewt ? Newt.holding(inst.newts[i]) : null
     if (!hold) continue
     if (hold.held.xs) {
       Woodlouse.drawPiece(inst.k, inst.parts, hold.held, hold.x, hold.y, hold.angle, PIECE_LEAST + (1 - PIECE_LEAST) * hold.left)
@@ -1861,7 +1832,11 @@ function drawHeldPrey(inst) {
 // Two balls that have rolled into each other part, and pass their speed
 // on to one another — but one that does not give way (plugging a hole, or
 // stood on by the hero: Woodlouse.isFast) stays where it is and takes no
-// speed: the other is parted from it all the way, and stops.
+// speed: the other is parted from it all the way, and stops. They part
+// along the ground only as far as they must to lie BALL_GAP apart middle
+// to middle — one lying over the other on a steep slope barely moves (a
+// shove the whole width of a ball sent it up the slope, to roll straight
+// back down into the other: it shook up and down for good).
 //
 function partBalls(inst) {
   for (let i = 0; i < inst.lice.length; i++) {
@@ -1870,13 +1845,14 @@ function partBalls(inst) {
     for (let j = i + 1; j < inst.lice.length; j++) {
       const b = inst.lice[j]
       const dx = b.x - a.x
-      if (b.curl < 1 || !Woodlouse.isAbout(b) || Math.abs(dx) >= BALL_GAP || Math.abs(b.y - a.y) >= BALL_GAP) continue
-      const push = (BALL_GAP - Math.abs(dx)) * HALF * (dx >= 0 ? 1 : -1)
+      const dy = b.y - a.y
+      if (b.curl < 1 || !Woodlouse.isAbout(b) || Math.hypot(dx, dy) >= BALL_GAP) continue
+      const push = (Math.sqrt(BALL_GAP * BALL_GAP - dy * dy) - Math.abs(dx)) * HALF * (dx >= 0 ? 1 : -1)
       const fastA = Woodlouse.isFast(a)
       const fastB = Woodlouse.isFast(b)
       const va = a.vx
-      fastA || (a.x -= push * (fastB ? 2 : 1))
-      fastB || (b.x += push * (fastA ? 2 : 1))
+      fastA || Woodlouse.shove(a, -push * (fastB ? 2 : 1))
+      fastB || Woodlouse.shove(b, push * (fastA ? 2 : 1))
       a.vx = fastA || fastB ? 0 : b.vx
       b.vx = fastA || fastB ? 0 : va
     }
@@ -1928,15 +1904,17 @@ function clear(list) {
 //
 function welcome(inst, dt) {
   const pop = inst.pops
-  const blind = inst.newts.reduce((sum, n) => sum + (n.blind ? 1 : 0), 0)
   const plants = inst.hosts.filter(host => !Aphid.isPerch(host))
   const green = plants.reduce((sum, host) => sum + host.food, 0) / (plants.length || 1)
   arriveIf(inst, dt, 'glowAphid', pop.glowAphid, inst.aphids.length, green >= E.needs.green) && addAphid(inst, false) && inst.stats.arrived++
   arriveIf(inst, dt, 'worm', pop.worm, inst.worms.length, true) && addWorm(inst) && inst.stats.arrived++
-  arriveIf(inst, dt, 'louse', pop.louse, inst.lice.length, inst.aphids.length >= E.needs.aphidsForLouse) && addLouse(inst, true) && inst.stats.arrived++
-  arriveIf(inst, dt, 'pen', penPop(pop.louse), penned(inst), true) && addPenLouse(inst, true) && inst.stats.arrived++
-  arriveIf(inst, dt, 'newt', pop.newt, inst.newts.length - blind, inst.aphids.length >= E.needs.aphidsForNewt) && addNewt(inst, false, true) && inst.stats.arrived++
-  arriveIf(inst, dt, 'blindNewt', pop.blindNewt, blind, inst.aphids.length >= E.needs.aphidsForNewt) && addNewt(inst, true, true) && inst.stats.arrived++
+  arriveIf(inst, dt, 'louse', pop.louse, unpenned(inst.lice), inst.aphids.length >= E.needs.aphidsForLouse) && addLouse(inst, true) && inst.stats.arrived++
+  arriveIf(inst, dt, 'blindNewt', pop.blindNewt, unpenned(inst.newts), inst.aphids.length >= E.needs.aphidsForNewt) && addNewt(inst, true) && inst.stats.arrived++
+  for (let i = 0; i < Layout.LOUSE_PENS.length; i++) {
+    const pen = Layout.LOUSE_PENS[i]
+    arriveIf(inst, dt, PEN_KEY + i, penPop(pen, pop.louse), pennedLice(inst, pen), true) && addPenLouse(inst, pen, true) && inst.stats.arrived++
+  }
+  arriveIf(inst, dt, NEWT_PEN_KEY, penPop(Layout.NEWT_PEN, pop.blindNewt), pennedNewts(inst), true) && addPenNewt(inst, true) && inst.stats.arrived++
 }
 //
 // One kind's clock: true when a newcomer is due now.
@@ -1962,7 +1940,7 @@ function tellBeings(inst) {
     const slot = inst.beings[i]
     const animal = slot.prey.animal
     const louse = slot.prey.louse
-    const about = Boolean(animal?.live) && (louse ? Woodlouse.isAbout(animal) && inst.shown.louse : Newt.isAbout(animal) && inst.shown[newtKind(animal)])
+    const about = Boolean(animal?.live) && (louse ? Woodlouse.isAbout(animal) && inst.shown.louse : Newt.isAbout(animal) && inst.shown.blindNewt)
     about && (louse ? place(slot.pos, animal.x, animal.y) : Newt.middleOf(animal, slot.pos))
     slot.at = about ? slot.pos : null
   }
@@ -1983,7 +1961,6 @@ function isShownPrey(inst, kind, prey) {
 //
 function forgetPrey(told) {
   told.prey = null
-  told.den = -1
 }
 function drawLitter(inst, litter, view) {
   if (litter.amount <= LITTER_SHOWN || litter.x < view.left || litter.x > view.right || litter.y < view.top || litter.y > view.bottom) return

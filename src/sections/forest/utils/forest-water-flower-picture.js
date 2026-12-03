@@ -1,4 +1,4 @@
-import { loadPictureImage, wipePictureFringe, cutPicture } from './forest-picture.js'
+import { lazyPicture, pictureOf, wipePictureFringe, cutPicture } from './forest-picture.js'
 import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
 import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
 import { hash01 } from './forest-organic-motion.js'
@@ -9,8 +9,8 @@ import { FOREST_PAL } from './forest-palette.js'
 // the ground and arching over to the left, where its leafy bell hangs open
 // downwards, so a bubble drawn behind the picture seems to grow out of the
 // bell's mouth. Cut from assets/forest/water_flower.png and baked at world
-// size once per live k. The picture starts loading with this module (game
-// boot).
+// size once per live k. The picture loads once first asked for
+// (lazyPicture).
 //
 const URL = 'forest/water_flower.png'
 const SPRITE = 'forest0-water-flower-v4'
@@ -50,7 +50,7 @@ const SPOT_LIGHT_LIFT = 0.3
 const SPOT_EDGE_TAPER = 0.5
 const SPOT_SEED = 41.7
 const SPOT_COLORS = FOREST_PAL.waterFlower
-const image = loadPictureImage(URL)
+const image = lazyPicture(URL)
 const bakedByK = new WeakMap()
 
 /**
@@ -66,7 +66,7 @@ const bakedByK = new WeakMap()
 export async function load(k, height) {
   const cached = bakedByK.get(k)
   if (cached) return cached
-  const img = await image
+  const img = await pictureOf(image)
   if (!img) return null
   const scale = height / PLANT.h
   const clean = wipePictureFringe(img)

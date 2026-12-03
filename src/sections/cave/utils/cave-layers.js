@@ -76,7 +76,6 @@ export const LAYER = {
   GLOW_APHID: Eco.KINDS.GLOW_APHID,
   WORM: Eco.KINDS.WORM,
   LOUSE: Eco.KINDS.LOUSE,
-  NEWT: Eco.KINDS.NEWT,
   BLIND_NEWT: Eco.KINDS.BLIND_NEWT,
   FISH: 'fish',
   GIANT: 'giant',
@@ -101,7 +100,6 @@ const GROUPS = [
       { key: LAYER.GLOW_APHID, label: 'glowing aphids', count: true },
       { key: LAYER.WORM, label: 'worms', count: true },
       { key: LAYER.LOUSE, label: 'woodlice', count: true },
-      { key: LAYER.NEWT, label: 'newts', count: true },
       { key: LAYER.BLIND_NEWT, label: 'blind newts', count: true },
       { key: LAYER.FISH, label: 'fish' },
       { key: LAYER.GIANT, label: 'lake giant' },
@@ -129,7 +127,7 @@ const GROUPS = [
     ]
   }
 ]
-const ECO_KEYS = [LAYER.GLOW_APHID, LAYER.WORM, LAYER.LOUSE, LAYER.NEWT, LAYER.BLIND_NEWT, LAYER.RAY]
+const ECO_KEYS = [LAYER.GLOW_APHID, LAYER.WORM, LAYER.LOUSE, LAYER.BLIND_NEWT, LAYER.RAY]
 const NEEDS = [{ key: 'energy', most: 1 }, { key: 'fear', most: 4 }]
 //
 // The watch list's kinds, in the order it shows them (each under its
@@ -139,7 +137,6 @@ const NEEDS = [{ key: 'energy', most: 1 }, { key: 'fear', most: 4 }]
 const TYPES = [
   { name: 'climber', group: 'climber', one: true },
   { name: 'runner', group: 'runners' },
-  { name: 'newt', group: 'newts' },
   { name: 'blind newt', group: 'blind newts' },
   { name: 'woodlouse', group: 'woodlice' },
   { name: 'worm', group: 'worms' },
@@ -580,7 +577,7 @@ function refreshList(inst) {
   const entries = []
   shows(inst, LAYER.HAGGY) && entries.push({ type: TYPE.climber, animal: level.haggy })
   shows(inst, LAYER.RUNNERS) && level.runners.forEach(runner => entries.push({ type: TYPE.runner, animal: runner }))
-  addKind(inst, entries, eco.newts, Eco.KINDS.NEWT, newt => (newt.blind ? TYPE['blind newt'] : TYPE.newt))
+  addKind(inst, entries, eco.newts, Eco.KINDS.BLIND_NEWT, () => TYPE['blind newt'])
   addKind(inst, entries, eco.lice, Eco.KINDS.LOUSE, () => TYPE.woodlouse)
   addKind(inst, entries, eco.worms, Eco.KINDS.WORM, () => TYPE.worm)
   addKind(inst, entries, eco.aphids, Eco.KINDS.GLOW_APHID, () => TYPE['glowing aphid'])
@@ -597,11 +594,11 @@ function refreshList(inst) {
   pick(inst, at)
 }
 //
-// The animals of one of the burrows' lists whose own kind is shown, each
-// of the watch list's kind `typeOf` gives it.
+// The animals of one of the burrows' lists, while their kind is shown,
+// each of the watch list's kind `typeOf` gives it.
 //
 function addKind(inst, entries, list, kind, typeOf) {
-  list.forEach(animal => shows(inst, Eco.kindOf(animal, kind)) && entries.push({ type: typeOf(animal), animal }))
+  shows(inst, kind) && list.forEach(animal => entries.push({ type: typeOf(animal), animal }))
 }
 //
 // The entries put in their kinds' order (as they were within a kind) and

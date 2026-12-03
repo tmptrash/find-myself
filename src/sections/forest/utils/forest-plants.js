@@ -1,10 +1,10 @@
-import { cutSheetPieces, loadPictureImage } from './forest-picture.js'
+import { cutSheetPieces, lazyPicture, pictureOf } from './forest-picture.js'
 //
 // Forest plants cut from assets/forest/grass.png (its stray backdrop fringe
 // wiped, each plant cut on its own): every call picks one of the sheet's
 // plants with its seeded random (mirrored at random) and stands it on the
-// base point, as tall as asked. The sheet starts loading with this module
-// (game boot) and is cut once per page; nothing is drawn before.
+// base point, as tall as asked. The sheet loads once first asked for
+// (lazyPicture) and is cut once per page; nothing is drawn before.
 //
 const URL = 'forest/grass.png'
 //
@@ -92,7 +92,7 @@ const DEFAULT_SIZE_RANGE = 8
 const MAX_ASPECT = 2.84
 const MIRROR_SHARE = 0.5
 const BOUNDS_PAD = 4
-const sheet = loadPictureImage(URL)
+const sheet = lazyPicture(URL)
 let cuts = null
 
 /**
@@ -101,7 +101,7 @@ let cuts = null
  */
 export async function loadForestPlants() {
   if (cuts) return
-  const img = await sheet
+  const img = await pictureOf(sheet)
   cuts ??= img && cutSheetPieces(img, PLANTS)
 }
 

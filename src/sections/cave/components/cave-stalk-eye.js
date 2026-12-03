@@ -3,7 +3,7 @@ import { getRGB } from '../../../utils/helper.js'
 import * as PolyBatch from '../../../utils/poly-batch.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { CAVE_CFG } from '../cfg.js'
-import { closeness, creatureColors, eyeVeins, bulbSpots, addBulbEye, addStalk, addStalkVein, addBuds, addThorns, addLeaflets, addLeafInk, fillArc, makePoints, LID_POOL } from '../utils/cave-creature-paint.js'
+import { closeness, creatureColors, addBulbEye, addStalk, addStalkVein, addThorns, addLeaflets, addLeafInk, fillArc, makePoints, LID_POOL } from '../utils/cave-creature-paint.js'
 import { BULB_EYE } from '../utils/cave-bulb-eye.js'
 //
 // The stalk-eyes along the corridors under the lake: the forest's
@@ -12,8 +12,7 @@ import { BULB_EYE } from '../utils/cave-bulb-eye.js'
 // contoured stalk with a lit line and an ochre vein up it (STALK_VEIN),
 // thick at its foot, its roots spread out over the ground there, out of a
 // ring of broad leaves — small leaves along it, put away for thorns when
-// it means harm (see ARM), and a few pale buds (BUDS) — topped by one
-// big bloodshot eye in a fleshy bulb, open over its whole head, behind
+// it means harm (see ARM) — topped by one big eye in a fleshy bulb, open over its whole head, behind
 // lids that shut from above as a man's do (addBulbEye; falling asleep it
 // rolls its eye up under them before they shut: SLEEP_ROLL). Each
 // joint sways a little behind the one below it. It opens its eye as
@@ -62,7 +61,7 @@ const SWAY_SPEED = 1.1
 const TENSE_SWAY_SPEED = 2.4
 const SWAY_LAG = 0.55
 const SMOOTH = 4
-const THORNS = { step: 16, len: 15, tipLen: 9, from: 0.08, to: 0.9 }
+const THORNS = { step: 16, len: 24, tipLen: 14, from: 0.08, to: 0.9 }
 //
 // Roots at its foot, spread out over the ground (each `dx` off its foot,
 // heading `angle`, bending `bend` over `len` px, `w` of its foot's width
@@ -238,25 +237,19 @@ const RAGE_BULGE = 0.18
 const RAGE_REACH = 1.3
 const RAGE_AFTER = 0.1
 //
-// The eye: radius, contour, veins (reaching in to VEIN_INNER of the
-// radius), pupil share (relaxed → tense), how far the pupil moves off
-// centre (and, as it falls asleep, how far of that up it rolls:
-// SLEEP_ROLL — all of it once its lids are ROLL_BY of the way shut, the
-// pupil gone up before they cover it; waking, it comes down as they
-// open), wander clock, look easing, blink clock; its bulb's SPOTS spots
-// (each BULB_EYE.spot of the bulb out, SPOT_SIZE big, at random).
+// The eye: radius, contour, pupil share (relaxed → tense), how far the
+// pupil moves off centre (and, as it falls asleep, how far of that up it
+// rolls: SLEEP_ROLL — all of it once its lids are ROLL_BY of the way
+// shut, the pupil gone up before they cover it; waking, it comes down as
+// they open), wander clock, look easing, blink clock.
 //
 const EYE_R = 26
 const EYE_CONTOUR = 1.8
-const EYE_VEINS = 4
-const VEIN_INNER = 0.3
 const PUPIL_RELAXED = 0.3
 const PUPIL_TENSE = 0.18
 const LOOK_FRAC = 0.42
 const SLEEP_ROLL = 1
 const ROLL_BY = 0.3
-const SPOTS = 6
-const SPOT_SIZE = [0.6, 1.4]
 const WANDER_MIN = 1.5
 const WANDER_RANGE = 3
 const LOOK_EASE = 6
@@ -279,14 +272,10 @@ const BLADE_SWAY_SPEED = 1.2
 //
 // Up its stalk: an ochre vein (STALK_VEIN: `w` px wide, wandering `wave`
 // of the stalk's half width off its middle, `apart` rad a joint —
-// VEIN_ON_SMOOTH: the same a point of its smooth line) and pale buds
-// (BUDS: `u` of the way up, on its `side`; each a stem BUD.stem px long,
-// BUD.w px wide, under a round cap BUD.cap px round; times its scale).
+// VEIN_ON_SMOOTH: the same a point of its smooth line).
 //
 const STALK_VEIN = { w: 1.1, wave: 0.45, apart: 1.7 }
 const VEIN_ON_SMOOTH = { ...STALK_VEIN, apart: STALK_VEIN.apart / SMOOTH }
-const BUDS = [{ u: 0.3, side: 1 }, { u: 0.47, side: -1 }, { u: 0.64, side: 1 }]
-const BUD = { stem: 6, w: 1.4, cap: 2.6 }
 const CULL_PAD = 80
 const HALF = 0.5
 
@@ -297,7 +286,7 @@ const HALF = 0.5
  * @param {number} cfg.x - Foot X (world)
  * @param {number} cfg.y - Foot Y (ground line)
  * @param {number} [cfg.scale=1] - How big it is drawn (and how far it reaches)
- * @param {number} [cfg.seed] - Its own sway and veins (else all alike)
+ * @param {number} [cfg.seed] - Its own sway and vein (else all alike)
  * @param {boolean} [cfg.sleeps=false] - It starts asleep (see WAKE)
  * @param {boolean} [cfg.gentle=false] - Only what moves near it wakes it (see GENTLE_BLOW)
  * @param {(x: number, y: number, r: number) => number} [cfg.heedNear] - How much prey moves within r px of a point (px/s; a gentle one's heed)
@@ -379,8 +368,7 @@ export function create(cfg) {
     blades: BLADES.map(def => ({ ...def, dx: def.dx * scale, len: def.len * scale, sway: 0 })),
     smooth: makePoints(SEGMENTS * SMOOTH),
     veinPts: makePoints(SEGMENTS * SMOOTH),
-    bud: { stem: BUD.stem * scale, w: BUD.w * scale, cap: BUD.cap * scale },
-    eye: { x: 0, y: 0, r: EYE_R * scale, lookX: 0, lookY: 0, pupilR: 0, close: 0, squint: 0, lit: { x: 0, y: 0, r: 0 }, way: -Math.PI / 2, veins: eyeVeins(rng, EYE_VEINS, VEIN_INNER), spots: bulbSpots(rng, SPOTS, SPOT_SIZE), rim: { pool: makePoints(LID_POOL), run: [] } },
+    eye: { x: 0, y: 0, r: EYE_R * scale, lookX: 0, lookY: 0, pupilR: 0, close: 0, squint: 0, lit: { x: 0, y: 0, r: 0 }, way: -Math.PI / 2, rim: { pool: makePoints(LID_POOL), run: [] } },
     wanderAt: 0,
     wanderX: 0,
     wanderY: 0,
@@ -1043,7 +1031,6 @@ function onDraw(inst) {
   const { batch, colors } = inst
   inst.roots.forEach(root => addStalk(batch, root.pts, root.w, root.w * ROOT_TIP, colors, CONTOUR_PAD, LIGHT_FRAC))
   smoothStalk(inst)
-  addBuds(batch, inst.smooth, inst.wBase, inst.tipW, BUDS, inst.bud, colors, CONTOUR_PAD)
   addStalk(batch, inst.smooth, inst.wBase, inst.tipW, colors, CONTOUR_PAD, LIGHT_FRAC)
   addStalkVein(batch, inst.smooth, inst.veinPts, inst.wBase, inst.tipW, VEIN_ON_SMOOTH, inst.seed, colors.stalkVein)
   addArms(inst, inst.smooth)

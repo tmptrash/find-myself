@@ -346,6 +346,12 @@ const MENU_SCENE_GUARD_DELAY = 0.2
 const MENU_BAKE_INPUTS_HOLD = 2
 const MENU_PREWARM_YIELD_FRAMES = 2
 const menuPrewarmedSize = new WeakMap()
+//
+// The menu's bakes under way per live k (its size and promise: see
+// prewarmMenuAssets), and its pictures' loads (loadMenuArt).
+//
+const menuPrewarming = new WeakMap()
+const menuArtLoads = new WeakMap()
 const MENU_LEAVE_BG_HEX = '#1A1A1A'
 //
 // The menu shows all at once: a solid cover (the leave cover's colour)
@@ -492,25 +498,38 @@ export function sceneMenu(k) {
 
 /**
  * Bakes the menu's heavy static assets ahead of time on the given live
- * Kaplay instance — the backdrops (night, forest, cave) for the current window size, the hero
- * cursor and the baked texts. Called under the first boot loader, so the
+ * Kaplay instance — the backdrops (night, forest, cave) for the current
+ * window size, the hero cursor and the baked texts — loading their
+ * pictures first. Started while the ready screen shows (in the
+ * background) or under the loader on the way to the menu; asked again
+ * while it is under way, it is the same work (menuPrewarming), so the
  * first menu visit only reuses loaded sprites.
  * @param {Object} k - Kaplay inst (native-resolution engine)
  * @returns {Promise<void>} Resolves when every bake is loaded into k
  */
-export async function prewarmMenuAssets(k) {
+export function prewarmMenuAssets(k) {
   const size = menuBakeSize(k)
-  recomputeMenuBgLayout(k.width(), k.height())
-  await Promise.all([loadForestMenuBackdropArt(), Clouds.loadForestClouds(), ConfirmDialog.loadConfirmDialogArt(), loadMenuForestLife(k), CaveAtlas.load()])
-  buildMenuNightSprite(k)
-  await BootLoader.yieldForGpu(MENU_PREWARM_YIELD_FRAMES)
-  loadMenuForestLayerSprites(k)
-  await BootLoader.yieldForGpu(MENU_PREWARM_YIELD_FRAMES)
-  CaveMenuBg.prewarm(k, k.width(), k.height())
-  await BootLoader.yieldForGpu(MENU_PREWARM_YIELD_FRAMES)
-  await document.fonts?.load?.(`${MENU_HINT_SIZE}px ${MENU_TEXT_FONT}`)
-  loadMenuAssets(k)
-  menuPrewarmedSize.set(k, size)
+  const going = menuPrewarming.get(k)
+  if (going?.size === size) return going.promise
+  const promise = bakeMenuAssets(k, size)
+  menuPrewarming.set(k, { size, promise })
+  promise.then(() => forgetPrewarm(k, promise), () => forgetPrewarm(k, promise))
+  return promise
+}
+
+/**
+ * Loads the menu's pictures and the sprites cut from them that do not
+ * depend on the screen's size (its bakes do: prewarmMenuAssets) — asked
+ * for again while under way or done, the same loads. The ready screen
+ * starts them, so on a slow line the menu's pictures come in while the
+ * player reads it.
+ * @param {Object} k - Kaplay inst
+ * @returns {Promise<Array>} Resolves once all of them are in
+ */
+export function loadMenuArt(k) {
+  const loads = menuArtLoads.get(k) ?? Promise.all([loadForestMenuBackdropArt(), Clouds.loadForestClouds(), ConfirmDialog.loadConfirmDialogArt(), loadMenuForestLife(k), CaveAtlas.load()])
+  menuArtLoads.set(k, loads)
+  return loads
 }
 
 /**
@@ -1758,4 +1777,27 @@ function composeMenuNightCanvas(width, height) {
   picture.width = 0
   picture.height = 0
   return canvas
+}
+//
+// The menu's bakes under way are done (or failed): asked again, they run
+// anew (see prewarmMenuAssets).
+//
+function forgetPrewarm(k, promise) {
+  menuPrewarming.get(k)?.promise === promise && menuPrewarming.delete(k)
+}
+//
+// The menu's bakes for one size (see prewarmMenuAssets).
+//
+async function bakeMenuAssets(k, size) {
+  await loadMenuArt(k)
+  recomputeMenuBgLayout(k.width(), k.height())
+  buildMenuNightSprite(k)
+  await BootLoader.yieldForGpu(MENU_PREWARM_YIELD_FRAMES)
+  loadMenuForestLayerSprites(k)
+  await BootLoader.yieldForGpu(MENU_PREWARM_YIELD_FRAMES)
+  CaveMenuBg.prewarm(k, k.width(), k.height())
+  await BootLoader.yieldForGpu(MENU_PREWARM_YIELD_FRAMES)
+  await document.fonts?.load?.(`${MENU_HINT_SIZE}px ${MENU_TEXT_FONT}`)
+  loadMenuAssets(k)
+  menuPrewarmedSize.set(k, size)
 }

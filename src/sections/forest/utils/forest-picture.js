@@ -1,3 +1,4 @@
+import * as LoadProgress from '../../../utils/load-progress.js'
 //
 // Shared helpers for forest art cut from picture sheets: loading a sheet,
 // wiping the stray backdrop fringe some sheets carry round their shapes
@@ -16,14 +17,37 @@ const FRINGE_SATURATION = 120
 const PIECE_SOLID_SHARE = 0.5
 
 /**
- * Loads a picture.
+ * Loads a picture (counted for the loader's bar: load-progress.js).
  * @param {string} url - Picture URL
  * @returns {Promise<HTMLImageElement|null>} The image (null if it fails to load)
  */
 export function loadPictureImage(url) {
   const img = new Image()
   img.src = url
-  return img.decode().then(() => img, () => null)
+  return LoadProgress.track(img.decode().then(() => img, () => null))
+}
+
+/**
+ * A picture loaded only once it is first asked for (pictureOf) — not as
+ * its module loads: then every picture of the game began loading at boot,
+ * the first screen's own waiting behind all of them on a slow line.
+ * @param {string} url - Picture URL
+ * @param {(img: HTMLImageElement) => *} [prepare] - What is made of it once loaded (not called if it fails)
+ * @returns {{url: string, prepare: Function|null, load: Promise|null}}
+ */
+export function lazyPicture(url, prepare = null) {
+  return { url, prepare, load: null }
+}
+
+/**
+ * A lazy picture's load (made ready by its `prepare`), started the first
+ * time it is asked for.
+ * @param {Object} lazy - From lazyPicture
+ * @returns {Promise<*>} The image or what `prepare` made of it (null if it failed to load)
+ */
+export function pictureOf(lazy) {
+  lazy.load ??= loadPictureImage(lazy.url).then(img => (img && lazy.prepare ? lazy.prepare(img) : img))
+  return lazy.load
 }
 
 /**

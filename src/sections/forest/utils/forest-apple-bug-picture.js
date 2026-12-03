@@ -1,4 +1,4 @@
-import { loadPictureImage, cutSheetPieces } from './forest-picture.js'
+import { lazyPicture, pictureOf, cutSheetPieces } from './forest-picture.js'
 import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
 import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
 import { createCanvasAtlasBuilder } from '../../../utils/helper.js'
@@ -8,8 +8,8 @@ import { createCanvasAtlasBuilder } from '../../../utils/helper.js'
 // leaves, long body, mossy one-eyed head, two antennae and one leg (a thigh
 // and a foot) that every one of its eight legs is drawn from, baked at
 // world size into one atlas once per live k and graded and grained like the
-// forest's other baked material. The picture starts loading with this
-// module (game boot).
+// forest's other baked material. The picture loads once first asked for
+// (lazyPicture).
 //
 // Every part sits in the sheet's own px as the assembled bug faces right,
 // seen from its side: the leaf hood's box moved to SHELL_AT (down onto the
@@ -73,7 +73,7 @@ const LEGS = [
   { hip: { x: 475, y: 433 }, place: 0.3, far: true, group: 1 },
   { hip: { x: 585, y: 433 }, place: 1, far: true, group: 0 }
 ]
-const image = loadPictureImage(URL)
+const image = lazyPicture(URL)
 const bakedByK = new WeakMap()
 
 /**
@@ -92,7 +92,7 @@ const bakedByK = new WeakMap()
 export async function load(k, shellWidth) {
   const cached = bakedByK.get(k)
   if (cached) return cached
-  const img = await image
+  const img = await pictureOf(image)
   if (!img) return null
   const scale = shellWidth / SHELL.w
   const rects = [SHELL, BODY, HEAD, ANTENNA_NEAR, ANTENNA_FAR, ...LEG_PIECES]

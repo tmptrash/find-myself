@@ -1,4 +1,4 @@
-import { loadPictureImage } from './forest-picture.js'
+import { lazyPicture, pictureOf } from './forest-picture.js'
 import { applyForestGameplaySharpBake } from './forest-focus-depth.js'
 //
 // The trampoline mushrooms' pictures from assets/forest/big_mushrooms.png
@@ -7,8 +7,8 @@ import { applyForestGameplaySharpBake } from './forest-focus-depth.js'
 // cap with brown spots — for the second (on the ground to the right), the
 // 5th — a small brown one on a tall stem — for the third (in the cave).
 // Baked once per live k at the trampolines' cap height; the
-// level squashes the sprite as the hero lands. The sheet starts loading
-// with this module (game boot).
+// level squashes the sprite as the hero lands. The sheet loads once first
+// asked for (lazyPicture).
 //
 // The sheet may come without transparency (a light grey/white checker
 // painted in its background), so every mushroom is cut from its box and
@@ -74,7 +74,7 @@ const SQUEEZE_FRAMES = SQUEEZE_WIDE_FRAMES + Math.round(IDLE_SQUEEZE_MAX / SQUEE
 const SQUEEZE_COLS = 4
 const SQUEEZE_SUFFIX = '-squeeze'
 const MIDDLE_ALPHA = 128
-const sheet = loadPictureImage(URL)
+const sheet = lazyPicture(URL)
 let cuts = null
 
 /**
@@ -84,7 +84,7 @@ let cuts = null
  */
 export async function load() {
   if (cuts) return
-  const img = await sheet
+  const img = await pictureOf(sheet)
   cuts ??= img && MUSHROOMS.map(box => cutKeyed(img, box))
 }
 

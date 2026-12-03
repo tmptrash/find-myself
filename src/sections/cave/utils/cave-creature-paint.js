@@ -5,28 +5,15 @@ import { CAVE_CFG } from '../cfg.js'
 import { BULB_EYE, upperEdge, lowerEdge, halfHeight } from './cave-bulb-eye.js'
 //
 // Shared live look of the cave's hostile stalk-eye (in the level and in
-// the menu's picture), drawn into one polygon batch per frame: bloodshot
-// eyes in fleshy bulbs, thorny (or leafy) contoured stalks with a vein
-// and buds, and leaf blades. Kin of the forest's eye-berry look
+// the menu's picture), drawn into one polygon batch per frame: eyes in
+// fleshy bulbs, thorny (or leafy) contoured stalks with a vein, and leaf
+// blades. Kin of the forest's eye-berry look
 // (forest-eye-berry.js), with CAVE_CFG.creature colours.
 //
 // An eyeball: the forest berry ball (contour, pinkish shaded underside,
-// cream lit face), red veins running in from the rim (VEIN_* — each a
-// short wandering line, thinner toward its end, leaving the rim within
-// VEIN_SPREAD of its even share of the turn), an iris ring IRIS_FRAC times
-// the pupil round it, the pupil and a small glint up right.
+// cream lit face), an iris ring IRIS_FRAC times the pupil round it, the
+// pupil and a small glint up right.
 //
-const VEIN_SPREAD = 0.8
-const VEIN_FORK_CHANCE = 0.5
-const VEIN_FROM = 0.95
-const VEIN_TO_MIN = 0.4
-const VEIN_TO_RANGE = 0.25
-const VEIN_W = 0.11
-const VEIN_W_MIN = 0.6
-const VEIN_WANDER = 0.35
-const VEIN_FORK_AT = 0.5
-const VEIN_FORK_TURN = 0.6
-const VEIN_FORK_LEN = 0.3
 const IRIS_FRAC = 1.55
 const GLINT_X = 0.3
 const GLINT_Y = -0.35
@@ -41,11 +28,6 @@ const THORN_LEAN = 0.6
 const THORN_BASE = 0.55
 const THORN_TIP = 0.35
 const THORN_CONTOUR = 1.2
-//
-// Pale buds behind a stalk: each stem leaning BUD_LEAN of its length back
-// toward the stalk's root.
-//
-const BUD_LEAN = 0.5
 //
 // Leaflets on a stalk are round little leaves: as wide along them as the
 // LEAF_ROUND power of the sine of how far along (round-bellied, round at
@@ -68,15 +50,12 @@ export const LEAF_LOOK = { shape: LEAF_SHAPE, contour: LEAF_CONTOUR, rib: LEAF_R
 // the bulb's tufts, the bulb with its lit top, the eyeball in it (its
 // iris olive round amber), its two lids laid in
 // LID_COLS columns across the ball — the upper one lit where the bulb's
-// lit top lies on it — each lid's edge a rim LID_RIM px wide, contoured;
-// then the bulb's spots wherever flesh shows under them (not on the open
-// ball, SPOT_CLEAR of their radius kept off it).
+// lit top lies on it — each lid's edge a rim LID_RIM px wide, contoured.
 //
 const LID_RIM = 1.4
 const LID_COLS = 16
-const SPOT_CLEAR = 1.2
 export const LID_POOL = LID_COLS
-const COLOR_KEYS = ['contour', 'stem', 'stemLight', 'stalkVein', 'thorn', 'thornTip', 'sclera', 'scleraShade', 'vein', 'irisOuter', 'irisInner', 'pupil', 'glint', 'leaf', 'leafLight', 'bulb', 'bulbLight', 'bulbSpot', 'lidRim', 'bud']
+const COLOR_KEYS = ['contour', 'stem', 'stemLight', 'stalkVein', 'thorn', 'thornTip', 'sclera', 'scleraShade', 'irisOuter', 'irisInner', 'pupil', 'glint', 'leaf', 'leafLight', 'bulb', 'bulbLight', 'lidRim']
 const colorCache = new WeakMap()
 
 /**
@@ -93,45 +72,11 @@ export function creatureColors(k) {
 }
 
 /**
- * Seeded vein layout of one eye: where each vein leaves the rim, how far
- * in it runs, how it wanders and where it forks.
- * @param {() => number} rng - Seeded random
- * @param {number} count - Number of veins
- * @param {number} [inner=VEIN_TO_MIN] - How far in the shortest-reaching vein ends (share of the radius from the centre; smaller reaches deeper)
- * @returns {Array<Object>} Vein layout (pass to addBulbEye)
- */
-export function eyeVeins(rng, count, inner = VEIN_TO_MIN) {
-  const veins = []
-  for (let i = 0; i < count; i++) {
-    veins.push({
-      a: (i + rng() * VEIN_SPREAD) / count * Math.PI * 2,
-      to: inner + rng() * VEIN_TO_RANGE,
-      bend: (rng() * 2 - 1) * VEIN_WANDER,
-      fork: rng() < VEIN_FORK_CHANCE ? -1 : 1
-    })
-  }
-  return veins
-}
-
-/**
- * Seeded pale spots of a bulb eye's bulb (see addBulbEye): each at its
- * angle, BULB_EYE.spot of the bulb out, `size` times BULB_EYE.spotR.
- * @param {() => number} rng - Seeded random
- * @param {number} count - How many
- * @param {number[]} size - [from, to]
- * @returns {Array<{a: number, d: number, size: number}>}
- */
-export function bulbSpots(rng, count, size) {
-  return Array.from({ length: count }, () => ({ a: rng() * Math.PI * 2, d: BULB_EYE.spot[0] + rng() * (BULB_EYE.spot[1] - BULB_EYE.spot[0]), size: size[0] + rng() * (size[1] - size[0]) }))
-}
-
-/**
  * Queues the level's stalk-eye's eye: the fleshy bulb it sits in (its
- * tufts, its lit top), the eyeball, the lids over it — shut as far as
- * eye.close, squinting as far as eye.squint — and the bulb's spots on
- * whatever flesh shows (see cave-bulb-eye.js).
+ * tufts, its lit top), the eyeball and the lids over it — shut as far as
+ * eye.close, squinting as far as eye.squint (see cave-bulb-eye.js).
  * @param {Object} batch - PolyBatch inst
- * @param {Object} eye - {x, y, r: the eyeball's middle and radius, lookX, lookY: its pupil's offset, pupilR, close: 0 open … 1 shut, squint: 0 … 1, way: the way its stalk runs into it (rad), veins: from eyeVeins(), spots: [{a, d, size}] its bulb's (angle, share of its radius out, size), rim: {pool: LID_POOL + 1 points, run: []} for its lids' rims, lit: {x, y, r} written: its bulb's lit top}
+ * @param {Object} eye - {x, y, r: the eyeball's middle and radius, lookX, lookY: its pupil's offset, pupilR, close: 0 open … 1 shut, squint: 0 … 1, way: the way its stalk runs into it (rad), rim: {pool: LID_POOL + 1 points, run: []} for its lids' rims, lit: {x, y, r} written: its bulb's lit top}
  * @param {Object} colors - From creatureColors()
  * @param {number} contourW - Contour ring width
  */
@@ -158,7 +103,6 @@ export function addBulbEye(batch, eye, colors, contourW) {
   PolyBatch.addDisc(batch, lit.x, lit.y, lit.r, colors.bulbLight)
   addBall(batch, eye, colors, contourW)
   addLids(batch, eye, colors, contourW)
-  addSpots(batch, eye, cx, cy, R, colors, contourW)
 }
 
 /**
@@ -282,41 +226,6 @@ export function addStalkVein(batch, line, out, wBase, wTip, vein, phase, color) 
 }
 
 /**
- * Queues pale buds behind a stalk (their stems come out from under its
- * edge): each `u` of the way up its line, on its `side`, a stem leaning
- * back toward the root (BUD_LEAN) under a round cap, contoured.
- * @param {Object} batch - PolyBatch inst
- * @param {Array<{x: number, y: number}>} line - The stalk's middle line, root first
- * @param {number} wBase - The stalk's width at its root
- * @param {number} wTip - At its tip
- * @param {Array<{u: number, side: number}>} buds - Where they grow
- * @param {{stem: number, w: number, cap: number}} bud - A stem's length and width, its cap's radius
- * @param {Object} colors - From creatureColors()
- * @param {number} contourPad - Contour width
- */
-export function addBuds(batch, line, wBase, wTip, buds, bud, colors, contourPad) {
-  const n = line.length - 1
-  for (const def of buds) {
-    const at = def.u * n
-    const i = Math.min(n - 1, Math.floor(at))
-    const a = line[i]
-    const b = line[i + 1]
-    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1
-    const nx = -(b.y - a.y) / len * def.side
-    const ny = (b.x - a.x) / len * def.side
-    const half = (wBase + (wTip - wBase) * def.u) / 2
-    const x = a.x + (b.x - a.x) * (at - i) + nx * half
-    const y = a.y + (b.y - a.y) * (at - i) + ny * half
-    const tx = x + (nx - (b.x - a.x) / len * BUD_LEAN) * bud.stem
-    const ty = y + (ny - (b.y - a.y) / len * BUD_LEAN) * bud.stem
-    PolyBatch.addLine(batch, x, y, tx, ty, bud.w + contourPad, colors.contour)
-    PolyBatch.addDisc(batch, tx, ty, bud.cap + contourPad / 2, colors.contour)
-    PolyBatch.addLine(batch, x, y, tx, ty, bud.w, colors.bud)
-    PolyBatch.addDisc(batch, tx, ty, bud.cap, colors.bud)
-  }
-}
-
-/**
  * Fills pts with an arc: from (x, y) heading `angle`, bending by `bend`
  * rad over its length (shaped by pow), segments of segLen px.
  * @param {Array<{x: number, y: number}>} pts - Points to fill (length = segments + 1)
@@ -360,24 +269,6 @@ export function makePoints(segments) {
   return Array.from({ length: segments + 1 }, () => ({ x: 0, y: 0 }))
 }
 //
-// One vein: from the rim toward the centre, wandering, thinning, forking once.
-//
-function addVein(batch, x, y, r, v, color) {
-  const w = Math.max(VEIN_W_MIN, r * VEIN_W)
-  const ax = x + Math.cos(v.a) * r * VEIN_FROM
-  const ay = y + Math.sin(v.a) * r * VEIN_FROM
-  const mid = v.a + v.bend
-  const mr = r * (VEIN_FROM + v.to) / 2
-  const bx = x + Math.cos(mid) * mr
-  const by = y + Math.sin(mid) * mr
-  const cx = x + Math.cos(v.a - v.bend) * r * v.to
-  const cy = y + Math.sin(v.a - v.bend) * r * v.to
-  PolyBatch.addLine(batch, ax, ay, bx, by, w, color)
-  PolyBatch.addLine(batch, bx, by, cx, cy, w * VEIN_FORK_AT, color)
-  const fa = Math.atan2(by - ay, bx - ax) + v.fork * VEIN_FORK_TURN
-  PolyBatch.addLine(batch, bx, by, bx + Math.cos(fa) * r * VEIN_FORK_LEN, by + Math.sin(fa) * r * VEIN_FORK_LEN, w * VEIN_FORK_AT, color)
-}
-//
 // One thorn on the stalk's edge: a contoured dark triangle, its point bone-pale.
 //
 function addThorn(batch, at, side, half, len, colors) {
@@ -402,7 +293,7 @@ function addThorn(batch, at, side, half, len, colors) {
 }
 //
 // The eyeball in its bulb: its contour, its shaded white and lit face,
-// its veins, its iris (olive round amber), its pupil and its glint.
+// its iris (olive round amber), its pupil and its glint.
 //
 function addBall(batch, eye, colors, contourW) {
   const { x, y, r, pupilR } = eye
@@ -411,7 +302,6 @@ function addBall(batch, eye, colors, contourW) {
   PolyBatch.addDisc(batch, x, y, r + contourW, colors.contour)
   PolyBatch.addDisc(batch, x, y, r, colors.scleraShade)
   PolyBatch.addDisc(batch, x + r * FOREST_SUN_LIT_OFFSET_X, y + r * FOREST_SUN_LIT_OFFSET_Y, r * FOREST_EYE_LIT_FRAC, colors.sclera)
-  eye.veins.forEach(v => addVein(batch, x, y, r, v, colors.vein))
   PolyBatch.addDisc(batch, px, py, pupilR * IRIS_FRAC, colors.irisOuter)
   PolyBatch.addDisc(batch, px, py, pupilR * IRIS_FRAC * BULB_EYE.irisInner, colors.irisInner)
   PolyBatch.addDisc(batch, px, py, pupilR, colors.pupil)
@@ -485,30 +375,6 @@ function addRim(batch, eye, R, upper, colors, contourW) {
   if (run.length < 2) return
   PolyBatch.addTaperedRibbon(batch, run, LID_RIM + contourW, LID_RIM + contourW, colors.contour, true)
   PolyBatch.addTaperedRibbon(batch, run, LID_RIM, LID_RIM, colors.lidRim, true)
-}
-//
-// The bulb's pale spots (round its middle cx, cy; R its radius) wherever
-// they lie on flesh: off the ball, or on it under a lid (see SPOT_CLEAR).
-//
-function addSpots(batch, eye, cx, cy, R, colors, contourW) {
-  const ball = eye.r + contourW
-  for (const spot of eye.spots) {
-    const x = cx + Math.cos(spot.a) * R * spot.d
-    const y = cy + Math.sin(spot.a) * R * spot.d
-    const r = R * BULB_EYE.spotR * spot.size
-    isOnOpenBall(eye, ball, x - eye.x, y - eye.y, r * SPOT_CLEAR) || PolyBatch.addDisc(batch, x, y, r, colors.bulbSpot)
-  }
-}
-//
-// Whether a spot (dx, dy off the ball's middle, `clear` round) comes onto
-// the open part of the ball (R its radius).
-//
-function isOnOpenBall(eye, R, dx, dy, clear) {
-  if (Math.hypot(dx, dy) > R + clear) return false
-  const u = Math.max(-1, Math.min(1, dx / R))
-  const top = upperEdge(R, u, eye.close, eye.squint)
-  const bottom = lowerEdge(R, u, eye.close, eye.squint)
-  return bottom > top && dy > top - clear && dy < bottom + clear
 }
 //
 // A leaf's outline one long and one wide, its foot at the origin heading

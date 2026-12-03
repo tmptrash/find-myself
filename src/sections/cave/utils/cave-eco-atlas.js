@@ -102,12 +102,10 @@ const SWAPS_MOST = 4
 const SWAP_EASE = 8
 const STRIP_CORNERS = (STRIP_MAX + SWAPS_MOST * (CAP_STEPS * 2 + 1)) * (PIECE_ROWS + 1)
 //
-// The newts' lower jaws (cut out of their bodies' pictures, see `jaw`):
-// the seeing one's along the dark crease of its lip, the blind one's
-// (whose lip does not show) along the lower edge of its snout, under its
+// The newt's lower jaw (cut out of its body's picture, see `jaw`): its
+// lip does not show, so along the lower edge of its snout, under its
 // nostrils. OPEN names a body's picture with its jaw cut out.
 //
-const NEWT_JAW = { name: 'newtJaw', lip: [[0.8575, 0.5522], [0.8816, 0.5313], [0.9058, 0.5164], [0.936, 0.4985], [0.9662, 0.4866], [0.9934, 0.4657]], throat: 0.8394 }
 const BLIND_JAW = { name: 'blindNewtJaw', lip: [[0.8856, 0.7782], [0.9225, 0.7657], [0.9533, 0.7448], [0.9779, 0.7113], [1.0025, 0.6695]], throat: 0.8702 }
 const OPEN = 'Open'
 const MID_COLS = 64
@@ -122,13 +120,10 @@ const PARTS = [
   { name: 'wormBody', piece: 'wormBody', size: SIZE.worm, kind: KIND.STRIP },
   { name: 'louseShell', piece: 'louseShell', size: SIZE.louse, kind: KIND.STRIP },
   { name: 'louseHead', piece: 'louseHead', size: SIZE.louse, pivot: [0.2, 0.5] },
-  { name: 'newtBody', piece: 'newtBody', size: SIZE.newt, kind: KIND.STRIP, mid: true, jaw: NEWT_JAW },
   { name: 'blindNewtBody', piece: 'blindNewtBody', size: SIZE.newt, kind: KIND.STRIP, mid: true, jaw: BLIND_JAW },
   ...limbs('glowAphid', SIZE.glow, 3),
   ...limbs('louse', SIZE.louse, 5),
-  ...limbs('newt', SIZE.newtLeg, 4),
   ...limbs('blindNewt', SIZE.newtLeg, 4),
-  ...rooted('newtHand', SIZE.newtLeg, 4, 'l'),
   ...rooted('blindNewtHand', SIZE.newtLeg, 4, 'l'),
   ...rooted('blindNewtGill', SIZE.newt, 4, 'r')
 ]

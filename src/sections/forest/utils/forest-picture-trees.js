@@ -1,11 +1,12 @@
 import { shuffledCopy } from '../../../utils/helper.js'
+import { lazyPicture, pictureOf } from './forest-picture.js'
 //
 // Trees of forest level 0's parallax rows, cut from pictures: the far row
 // from assets/forest/trees_far.png, the middle and near rows from
 // assets/forest/trees_mid.png. Each row stands its trees on the ground line,
 // each a little bigger or smaller and some mirrored so repeats do not read as
 // copies; the row's baked canvas then gets its depth blur, grade and haze.
-// The pictures start loading with this module (game boot) and are prepared
+// The pictures load once first asked for (lazyPicture) and are prepared
 // once per page.
 //
 export const TREE_SHEET = { FAR: 'far', MID: 'mid' }
@@ -74,7 +75,12 @@ const MIRROR_SHARE = 0.5
 const TREE_SOLID_ALPHA = 24
 const TREE_FRINGE_PX = 2
 const RGBA = 4
-const pictures = Object.fromEntries(Object.entries(SHEETS).map(([id, sheet]) => [id, loadPicture(sheet)]))
+//
+// Each picture's trees ready to draw once it has loaded: each cut out of
+// the image (or of a copy with its backdrop fringes wiped out) on its own
+// canvas.
+//
+const pictures = Object.fromEntries(Object.entries(SHEETS).map(([id, sheet]) => [id, lazyPicture(sheet.url, img => isolateTrees(sheet.wipeFringe ? wipeFringe(img) : img, sheet))]))
 const ready = {}
 
 /**
@@ -82,7 +88,7 @@ const ready = {}
  * @returns {Promise<void>}
  */
 export async function loadForestPictureTrees() {
-  await Promise.all(Object.entries(pictures).map(async ([id, picture]) => { ready[id] ??= await picture }))
+  await Promise.all(Object.entries(pictures).map(async ([id, picture]) => { ready[id] ??= await pictureOf(picture) }))
 }
 
 /**
@@ -114,16 +120,6 @@ export function drawForestPictureTrees(ctx, sheetId, xs, baseY, scale) {
     ctx.drawImage(trees[sheet.trees.indexOf(tree)], tree.x - tree.footX, -h, tree.w, h)
     ctx.restore()
   })
-}
-//
-// A picture's trees ready to draw (null if it fails to load): each cut out
-// of the image (or of a copy with its backdrop fringes wiped out) on its
-// own canvas.
-//
-function loadPicture(sheet) {
-  const img = new Image()
-  img.src = sheet.url
-  return img.decode().then(() => isolateTrees(sheet.wipeFringe ? wipeFringe(img) : img, sheet), () => null)
 }
 //
 // Each tree of a picture cut out on its own canvas, its neighbours' bits

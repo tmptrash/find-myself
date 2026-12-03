@@ -3,6 +3,7 @@ import * as CaveLoaderEye from '../sections/cave/utils/cave-loader-eye.js'
 import { CFG } from '../cfg.js'
 import { focusGameCanvas } from './canvas-focus.js'
 import * as EyeMotion from './loader-eye-motion.js'
+import * as LoadProgress from './load-progress.js'
 //
 // Shared DOM loader. Fatal errors may replace innerHTML —
 // ensureLoaderStructure() rebuilds the eye before reuse. Its eye follows
@@ -117,6 +118,12 @@ let loaderBarCreepPerSec = 22
 let loaderBarCreepHeadroom = 12
 const LOADER_BAR_CREEP_PER_SEC_DEFAULT = 22
 const LOADER_BAR_CREEP_HEADROOM_DEFAULT = 12
+//
+// Following the pictures loading (followLoads): the bar is set from their
+// share in (load-progress.js) every FOLLOW_EVERY_MS.
+//
+const FOLLOW_EVERY_MS = 200
+let followTimer = null
 //
 // Displayed length may creep slightly ahead of the last reported value (headroom)
 // so short gaps between yields still show motion — never past reported + headroom.
@@ -285,6 +292,26 @@ export function setLoaderBarPct(pct) {
   if (clamped <= loaderBarReportedPct) return
   loaderBarReportedPct = clamped
   isLoaderVisible() && startLoaderBarAnimation()
+}
+/**
+ * Moves the bar along with the pictures loading (load-progress.js): from
+ * `from` % to `to` % as the share of those asked for since `mark` comes
+ * in — till stopFollowingLoads (one follow at a time).
+ * @param {number} from - Bar % with none of them in
+ * @param {number} to - Bar % with all of them in
+ * @param {{done: number}} [mark=LoadProgress.mark()] - Where to count from (LoadProgress.START: the page's start)
+ */
+export function followLoads(from, to, mark = LoadProgress.mark()) {
+  stopFollowingLoads()
+  followTimer = setInterval(followTick, FOLLOW_EVERY_MS, from, to, mark)
+}
+
+/**
+ * Stops the bar following the pictures loading (see followLoads).
+ */
+export function stopFollowingLoads() {
+  followTimer && clearInterval(followTimer)
+  followTimer = null
 }
 /**
  * Resolves after the given number of animation frames.
@@ -673,4 +700,10 @@ function stopLoaderBarAnimation() {
 
 function wait(sec) {
   return new Promise(resolve => setTimeout(resolve, sec * 1000))
+}
+//
+// One step of following the pictures loading (see followLoads).
+//
+function followTick(from, to, mark) {
+  setLoaderBarPct(from + (to - from) * LoadProgress.shareSince(mark))
 }

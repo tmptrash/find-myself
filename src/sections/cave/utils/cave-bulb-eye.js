@@ -6,8 +6,7 @@
 //
 // The bulb (BULB_EYE): `bulb` times the eyeball round, set `back` of the
 // ball's radius back behind it (away from where it looks), its lit top
-// (`lit` of it round, `litAt` of it up and back from its middle), pale
-// spots `spotR` of it round (times their size) `spot` of it out, little
+// (`lit` of it round, `litAt` of it up and back from its middle), little
 // flesh leaves on its back (`tufts`: each `a` rad off straight back, `len`
 // of the ball's radius long, `tuftW` of that wide, from `tuftRoot` of the
 // bulb out); the ball's iris olive round amber (`irisInner` of its ring
@@ -33,8 +32,6 @@ export const BULB_EYE = {
   back: 0.08,
   lit: 0.55,
   litAt: 0.3,
-  spotR: 0.07,
-  spot: [0.3, 0.9],
   tufts: [{ a: -0.75, len: 0.7 }, { a: 0, len: 0.95 }, { a: 0.75, len: 0.65 }],
   tuftW: 0.45,
   tuftRoot: 0.85,

@@ -1,9 +1,9 @@
-import { loadPictureImage } from './forest-picture.js'
+import { lazyPicture, pictureOf } from './forest-picture.js'
 //
 // The things that lie in the soil layers (bones, skulls, fossils, shells,
 // seeds, nuggets, rocks), cut apart from assets/forest/elements_ground.png:
 // a sheet on a transparent backdrop where every thing stands free of the
-// others. The sheet starts loading with this module and is cut once per page,
+// others. The sheet loads once first asked for (lazyPicture) and is cut once per page,
 // each piece onto its own canvas. A pixel belongs to a piece when its
 // opacity is at least SOLID_ALPHA (the faint shadow haze round the things
 // is left out, so it can never join two neighbours or come along as
@@ -14,7 +14,7 @@ const SOLID_ALPHA = 64
 const MIN_AREA = 30
 const RGBA = 4
 const ALPHA_OFFSET = 3
-const sheet = loadPictureImage(URL)
+const sheet = lazyPicture(URL)
 let pieces = null
 
 /**
@@ -23,7 +23,7 @@ let pieces = null
  */
 export async function loadForestGroundElements() {
   if (pieces) return pieces
-  const img = await sheet
+  const img = await pictureOf(sheet)
   pieces = img ? cutElements(img) : []
   return pieces
 }

@@ -1,4 +1,4 @@
-import { loadPictureImage, wipePictureFringe, cutPicture } from './forest-picture.js'
+import { lazyPicture, pictureOf, wipePictureFringe, cutPicture } from './forest-picture.js'
 import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
 import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
 
@@ -47,7 +47,7 @@ const FLOOR = [
   { x: 1580, y: 645 }
 ]
 const PILE_X = 1460
-const image = loadPictureImage(URL)
+const image = lazyPicture(URL)
 const bakedByK = new WeakMap()
 
 /**
@@ -61,7 +61,7 @@ const bakedByK = new WeakMap()
 export async function load(k, width) {
   const cached = bakedByK.get(k)
   if (cached) return cached
-  const img = await image
+  const img = await pictureOf(image)
   if (!img) return null
   const place = layout(width)
   const clean = wipePictureFringe(img)

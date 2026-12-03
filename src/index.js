@@ -1,4 +1,5 @@
 import * as BootLoader from "./utils/boot-loader.js"
+import * as LoadProgress from "./utils/load-progress.js"
 import { prepareSceneAssetsThenEnterScene } from "./utils/lesson-assets.js"
 import { bootEngine, RESOLUTION_MODE } from "./utils/game-engine.js"
 import { disposeActiveEngineForHotReload, setActiveEngine } from "./utils/engine-switch.js"
@@ -13,6 +14,15 @@ import { fitPageSize } from "./utils/page-size.js"
 // Level scenes' names begin with this.
 //
 const LEVEL_SCENE_PREFIX = 'lesson-'
+//
+// The first screen. Booting into it, the loader's bar follows the pictures
+// coming in (BootLoader.followLoads, from BOOT_BAR_FROM % to BOOT_BAR_TO %)
+// and stays up till the screen has been built and drawn (ready.js hides
+// it); the menu's pictures load while it shows.
+//
+const READY_SCENE = 'ready'
+const BOOT_BAR_FROM = 5
+const BOOT_BAR_TO = 95
 //
 // Force dark background for all elements
 //
@@ -40,16 +50,18 @@ if (!import.meta.hot?.data.gameBooted) {
 /**
  * Top-level boot sequence: boots the native-resolution engine that "ready",
  * "menu", Forest and Cave all share (see game-engine.js and
- * engine-switch.js), bakes the menu's heavy assets under the same first
- * loader (so the first menu visit has no pause), then enters "ready" directly
- * with no engine swap.
+ * engine-switch.js), then enters the first scene directly with no engine
+ * swap: "ready" under the loader, its bar moving as its pictures come in
+ * (the menu's load while it shows — on a slow line the first screen came
+ * only after minutes of a still bar, all of the menu's pictures loaded
+ * first); "menu" with its heavy assets baked first.
  */
 async function boot() {
   SoftwareCanvas.create()
   NoMouse.create()
   PerfReadout.create()
   ContextRecovery.create()
-  const startScene = new URLSearchParams(location.search).get('scene') || 'ready'
+  const startScene = new URLSearchParams(location.search).get('scene') || READY_SCENE
   BootLoader.setLoaderScene(startScene)
   BootLoader.showLoader()
   BootLoader.setLoaderBarPct(0)
@@ -61,6 +73,10 @@ async function boot() {
   }
   setActiveEngine(k, RESOLUTION_MODE.NATIVE)
   installWindowResizeReboot()
+  if (startScene === READY_SCENE) {
+    BootLoader.followLoads(BOOT_BAR_FROM, BOOT_BAR_TO, LoadProgress.START)
+    return prepareSceneAssetsThenEnterScene(k, READY_SCENE, undefined, { retainLoader: true })
+  }
   //
   // Started straight at a level (?scene=lesson-…), the menu is not baked
   // here: its pictures would be freed again as the level starts, after

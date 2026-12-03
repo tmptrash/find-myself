@@ -3,6 +3,8 @@ import { parseHex, getColor, bindStartGameKeys } from '../utils/helper.js'
 import * as CanvasBackdrop from '../utils/canvas-backdrop.js'
 import * as Sound from '../utils/sound.js'
 import { goToMenuAfterAssets } from '../utils/lesson-assets.js'
+import * as BootLoader from '../utils/boot-loader.js'
+import { loadMenuArt } from './menu.js'
 import * as NoMouse from '../utils/no-mouse.js'
 import * as Fullscreen from '../utils/fullscreen.js'
 import { unloadSprite } from '../utils/sprite-unload.js'
@@ -53,6 +55,12 @@ const VIGNETTE_FROM = 0.45
 //
 const TOUCH_HINT = 'tap anywhere to start'
 const TOUCH_HINT_SPRITE = 'ready-touch-hint'
+//
+// The loader stays up till the built screen has been drawn SHOWN_FRAMES
+// times; its bar then runs out to LOADER_DONE_PCT.
+//
+const SHOWN_FRAMES = 2
+const LOADER_DONE_PCT = 100
 const TOUCH_HINT_SHADOW_OFFSET = 1
 const TOUCH_HINT_PAD = 4
 //
@@ -679,6 +687,11 @@ export function sceneReady(k) {
       //
       READY_SCREEN_SPRITES.forEach(name => unloadSprite(k, name))
     })
+    //
+    // Built: once drawn, the loader goes (it covered this screen's
+    // pictures coming in) and the menu's pictures load while it shows.
+    //
+    showReadyScreen(k)
   })
 }
 //
@@ -1637,3 +1650,16 @@ function heroWatchSpriteName(spider) {
   const len = Math.hypot(dx, dy) || 1
   return heroLookSpriteName(HERO_SPRITE_PREFIX, dx / len, dy / len)
 }
+//
+// The ready screen has been drawn (SHOWN_FRAMES on): the loader's bar runs
+// out and it goes; the menu's pictures start loading (a picture it could
+// not load the menu bakes without: nothing to do here).
+//
+async function showReadyScreen(k) {
+  await BootLoader.yieldForGpu(SHOWN_FRAMES)
+  BootLoader.stopFollowingLoads()
+  BootLoader.setLoaderBarPct(LOADER_DONE_PCT)
+  BootLoader.hideLoader()
+  loadMenuArt(k).catch(ignoreLoadError)
+}
+function ignoreLoadError() {}

@@ -11,9 +11,9 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { getRGB } from '../../../utils/helper.js'
 import { CAVE_CFG } from '../cfg.js'
 //
-// The two newts of the burrows (cave-eco.js) — the one that sees and the
-// blind one: the same body and the same wants, told of the world by
-// different senses (cave-eco.js works out what each can know: `told`).
+// The newts of the burrows (cave-eco.js): blind, told of the world by
+// touch and by the tremors of the ground (cave-eco.js works out what one
+// can know: `told`).
 // A newt darts along a floor: short sharp dashes with pauses between
 // (DASH..+RANGE s on, PAUSE..+RANGE s still; hunting, fighting or
 // fleeing it hardly pauses), lifting its head to look about while it
@@ -84,18 +84,24 @@ import { CAVE_CFG } from '../cfg.js'
 //   SCATTER s; let be, it leaves the other be for LET_BE s;
 // - hungry (its energy under HUNGRY) with prey it knows of: it hunts (HUNT px/s) —
 //   and bites what it has reached (cave-eco.js says what the bite took);
-//   then it eats, still, for EAT s per worth of the meal; a woodlouse it
-//   knows to lie in a burrow near by it goes down after (raid);
+//   then it eats, still, for EAT s per worth of the meal; a woodlouse on
+//   its back (told.easy), hungry or not, it rushes at (RUSH px/s, no
+//   pauses between its dashes) to have it before it rights itself —
+//   leaving off for it a fight, or its way into a burrow to hide in;
 // - its prey lost: it goes to where it last knew it and waits there
-//   (WATCH..+RANGE s; the blind one, which only ever knows a spot the
-//   ground shook at, walks there quietly and waits WATCH_BLIND times as
-//   long — at a worm's mouth that is an ambush);
+//   (WATCH..+RANGE s; knowing only a spot the ground shook at, it walks
+//   there quietly — at a worm's mouth that is an ambush);
 // - else it roams its floor, up to ROAM px at a time — sated, now and
 //   then (WANDER_OFF of its roams) down a burrow to lie there
 //   SLEEP..+RANGE s; hungry, it comes up out of one once it has lain
 //   there DEN_HUNGRY_STAY s and is no longer afraid.
 //   A burrow another newt lies in, or whose mouth the hero stands over,
 //   is never one it goes for.
+// One kept in a pen (keepWithin: a stretch of its floor, Layout.NEWT_PEN)
+// goes nowhere past its ends (its goals brought into it, whatever it is
+// after: cave-eco.js tells it of no prey out of it), never climbs, and
+// hides down its pen's burrow often (PEN_HIDE of its roams, for
+// PEN_SLEEP..+RANGE s) — a burrow no other newt goes down (`reserved`).
 // One energy (0 … 1) is all it needs: it falls by BURN a second (and by
 // BURN_MOVING more while it moves — in a burrow too), and only a meal
 // gives it back (by the meal's worth), never a rest.
@@ -114,7 +120,14 @@ import { CAVE_CFG } from '../cfg.js'
 // again the other way, never folded — crawls up the way and out onto the floor
 // to the side with room for it; it is out once its tail is OUT_CLEAR px
 // clear of the mouth — a mouth the hero stands over it waits under
-// (MOUTH_WAIT px down) until he is gone. On the floor by a burrow it is
+// (MOUTH_WAIT px down) until he is gone. A woodlouse lying in a way
+// (a ball rolled in over it, or one gone down to sleep: hole.choked,
+// cave-eco.js) shuts that way for it: it goes out by another mouth whose
+// way is clear, and with none it lies waiting in the chamber till a
+// woodlouse has crawled out by itself; one in its way as it comes up it
+// waits under (CHOKE_GAP px under its middle). A woodlouse going down
+// its burrow stops short of it (roomIn): over its tail in its own way,
+// CHAMBER_KEEP px short of the chamber in the others while it lies there. On the floor by a burrow it is
 // in, its body sinks to the mouth over the last MOUTH_BLEND px; the ground
 // under it there is the floor's line, not felt (MOUTH_RAY px either side
 // of the mouth: a ray would fall in). A point between its place on the
@@ -295,6 +308,7 @@ const SMOOTH = 16
 const WALK = 115
 const HUNT = 270
 const FLEE = 300
+const RUSH = 380
 const DASH = 0.2
 const DASH_RANGE = 0.32
 const PAUSE = 0.25
@@ -351,22 +365,6 @@ const BIT_G = 500
 const BIT_LIFE = 1.4
 const BIT_FADE = 0.5
 //
-// The newt that sees blinks as a lizard does: its lower lid rises over
-// its eye and sinks again (BLINK_TIME s) every BLINK_EVERY..+RANGE s. Its
-// eye on its body's picture: EYE_U of the way to its snout, EYE_V of the
-// picture's height down from its back, EYE_RX of its length and EYE_RY of
-// its height round; the lid a LID_SIDES-gon of its skin's colour round the
-// part of the eye it covers.
-//
-const BLINK_TIME = 0.2
-const BLINK_EVERY = 2.5
-const BLINK_RANGE = 5
-const EYE_U = 0.8834
-const EYE_V = 0.2836
-const EYE_RX = 0.033
-const EYE_RY = 0.15
-const LID_SIDES = 14
-//
 // Its mouth opens as it eats: its lower jaw (cave-eco-atlas.js `jaw`)
 // turns down about the mouth's corner — JAW_CHEW rad at the height of
 // each chew, JAW_WIDE as it closes in on what it hunts (from JAW_NEAR px
@@ -388,17 +386,18 @@ const JAW_NEAR = 45
 const JAW_RATE = 16
 const JAW_SNAP = 45
 const JAW_SHUT = 0.03
-const WATCH = 2.5
-const WATCH_RANGE = 2.5
-const WATCH_BLIND = 2.6
+const WATCH = 6.5
+const WATCH_RANGE = 6.5
 const FEAR = 4
 const SHUN = 20
 const HIDE = 9
 const HIDE_RANGE = 9
 const SLEEP = 12
 const SLEEP_RANGE = 14
-const RAID_STAY = 4
 const WANDER_OFF = 0.12
+const PEN_HIDE = 0.5
+const PEN_SLEEP = 3
+const PEN_SLEEP_RANGE = 6
 const FIGHT_CHANCE = 0.5
 const PEACE = 18
 const PEACE_RANGE = 22
@@ -416,6 +415,10 @@ const DEN_AHEAD = 3
 const MOUTH_BLEND = 16
 const MOUTH_RAY = 20
 const MOUTH_WAIT = 14
+const CHOKE_GAP = 22
+const CHAMBER_KEEP = 40
+const ROOM_GAP = 6
+const NO_EXIT = -1
 const OUT_CLEAR = 12
 //
 // A burrow with more than one mouth: it makes up its mind as it gets to
@@ -427,8 +430,8 @@ const EXIT_OTHER = 0.85
 //
 // Its look: its head's nod while it looks about (LOOK px
 // at LOOK_HZ); shoulders and hips (the spine's point each pair of legs
-// hangs from, its hips' places there: the far leg first), its step; the
-// blind one's gills on its neck (GILL_AT: spine point): they always lie
+// hangs from, its hips' places there: the far leg first), its step; its
+// gills on its neck (GILL_AT: spine point): they always lie
 // back along its body — toward its tail as its spine runs there, not as
 // its head happens to look —, each lifted GILL_TURN + i × GILL_FAN off
 // that line, waving GILL_WAVE rad at GILL_HZ.
@@ -554,13 +557,13 @@ const AXIS_SPAN = 6
 const SQUEEZE_W = 4
 const DOWN = Math.PI / 2
 const HALF = 0.5
+const PREFIX = 'blindNewt'
 const MIDDLE = Math.round((SPINE - 1) * HALF)
 const TAU = Math.PI * 2
 
 /**
  * Creates a newt standing on a floor.
  * @param {Object} cfg
- * @param {boolean} cfg.blind - The blind one (its own picture, gills, senses)
  * @param {Object} cfg.floor - The floor it stands on (Habitat)
  * @param {number} cfg.x - World X of its head
  * @param {Object} cfg.parts - The animals' parts (EcoAtlas.bake)
@@ -568,7 +571,7 @@ const TAU = Math.PI * 2
  * @returns {Object} Newt
  */
 export function create(cfg) {
-  const prefix = cfg.blind ? 'blindNewt' : 'newt'
+  const prefix = PREFIX
   const dir = Math.random() < HALF ? -1 : 1
   const inst = {
     live: true,
@@ -576,7 +579,6 @@ export function create(cfg) {
     coilAt: [],
     coilPinch: 0,
     coilWay: { x: 0, y: 0, ax: 1, ay: 0, r: 0 },
-    blind: cfg.blind,
     prefix,
     holes: cfg.holes,
     floor: cfg.floor.i,
@@ -586,6 +588,8 @@ export function create(cfg) {
     dist: 0,
     dir,
     speed: 0,
+    rush: false,
+    pen: null,
     turn: { on: false, phi: 0, x0: 0, from: 1, a: 0, b: 0, z0: 0, endedAt: -Infinity, swing: false, inDen: false, u: 0, px: 0, mirrored: false },
     outline: Surface.crawlRuns(),
     run: -1,
@@ -618,7 +622,6 @@ export function create(cfg) {
     waitFor: 0,
     bite: null,
     biteKind: null,
-    meal: false,
     tear: null,
     pull: 0,
     into: -1,
@@ -642,12 +645,9 @@ export function create(cfg) {
     mouth: { x: 0, y: 0, angle: 0 },
     hold: { held: null, chewed: 0, left: 0, x: 0, y: 0, angle: 0 },
     aim: { on: false, x: 0, y: 0 },
+    dip: { on: false, x: 0, y: 0 },
     aimLift: 0,
     bits: Array.from({ length: BITS_MOST }, () => ({ life: 0, x: 0, y: 0, vx: 0, vy: 0, rot: 0, spin: 0, down: false, part: '', scale: 1 })),
-    blinkIn: BLINK_EVERY + Math.random() * BLINK_RANGE,
-    blinkT: -1,
-    lid: null,
-    lidColor: null,
     jaw: 0,
     lunge: 0,
     snapFor: 0,
@@ -706,29 +706,29 @@ export function create(cfg) {
  * it — fear first.
  * @param {Object} inst - Newt
  * @param {number} dt - Seconds since it last thought
- * @param {Object} told - What its senses give it (cave-eco.js): danger (the climber or the hero is known to be near) at dangerX; contact (the hero is on its body and it is hungry: no fear, it turns on him); rival (another newt it knows of near by, null: none); prey (what it knows it could eat, null: nothing) of preyKind at preyX — easy (a woodlouse on its back: it goes for it hungry or not) —, whether its mouth has reached it (touch), whether it is only a spot something stirred at (quiet: it goes there at a walk and waits); den (a burrow near by with a woodlouse in it, -1: none)
+ * @param {Object} told - What its senses give it (cave-eco.js): danger (the climber or the hero is known to be near) at dangerX; contact (the hero is on its body and it is hungry: no fear, it turns on him); rival (another newt it knows of near by, null: none); prey (what it knows it could eat, null: nothing) of preyKind at preyX — easy (a woodlouse on its back: it rushes at it hungry or not, and fears no more) —, whether its mouth has reached it (touch), whether it is only a spot something stirred at (quiet: it goes there at a walk and waits)
  * @param {Object} eco - The burrows' world (its time, floors)
  */
 export function think(inst, dt, told, eco) {
   inst.energy = Math.max(0, inst.energy - (BURN + (inst.speed > 0 ? BURN_MOVING : 0)) * dt)
   inst.bite = null
-  inst.fear = told.danger ? FEAR : told.contact ? 0 : Math.max(0, inst.fear - dt)
+  inst.fear = told.danger ? FEAR : told.contact || told.easy ? 0 : Math.max(0, inst.fear - dt)
   inst.fearX = told.danger ? told.dangerX : inst.fearX
   inst.shunFor = Math.max(0, inst.shunFor - dt)
   inst.aim.on = false
+  inst.rush = told.easy
   if (inst.fall.on || inst.coiled) return
   if (inst.state === STATE.HIDING && inst.den >= 0) return hungryInDen(inst, eco)
   if (inst.run >= 0) return onWall(inst, dt, eco)
-  if (inst.passing && inst.into >= 0 && !isTaken(inst, inst.into)) return
+  if (inst.passing && inst.into >= 0 && !isTaken(inst, inst.into) && !told.easy) return
   if (inst.fear > 0) return flee(inst, inst.fearX, eco.floors[inst.floor])
-  if (inst.state === STATE.HIDING) return
-  if (told.rival && eco.time >= inst.peaceAt && fightOrLetBe(inst, told.rival, eco)) return
+  if (inst.state === STATE.HIDING && !told.easy) return
+  if (told.rival && !told.easy && eco.time >= inst.peaceAt && fightOrLetBe(inst, told.rival, eco)) return
   inst.state === STATE.FIGHT && setState(inst, STATE.ROAM)
   if (inst.state === STATE.EAT && inst.t < inst.waitFor) return
   const hungry = isHungry(inst)
   const keen = hungry || told.easy
   if (keen && told.prey && told.touch) return snap(inst, told)
-  if (hungry && told.den >= 0 && !isTaken(inst, told.den)) return raid(inst, told.den)
   if (hungry && told.prey && told.quiet) return stalk(inst, told.preyX)
   if (keen && told.prey) return hunt(inst, told.preyX, told.preyY)
   if (inst.state === STATE.HUNT) return watch(inst)
@@ -757,7 +757,6 @@ export function onUpdate(inst, dt, eco, seen) {
   chew(inst, dt)
   openJaw(inst, dt)
   moveBits(inst, dt, floor)
-  blink(inst, dt)
   if (inst.fall.on) return layFalling(inst)
   inst.stillFor = inst.speed > 0 || inst.coiled ? 0 : inst.stillFor + dt
   const up = inst.stillFor < LIE_AFTER
@@ -842,6 +841,32 @@ export function stepped(inst) {
   const was = inst.landedSeen
   inst.landedSeen = landed
   return landed > was
+}
+
+/**
+ * How far down way `i` of the burrow it lies in a woodlouse may go now (px
+ * from that way's mouth, see the header): over its tail in its own way
+ * (over its head as it comes up), short of the chamber in another while
+ * it lies there.
+ * @param {Object} inst - Newt (lying in a burrow)
+ * @param {number} i - The index of one of its burrow's mouths
+ * @returns {number}
+ */
+export function roomIn(inst, i) {
+  const len = inst.holes[i].den.len
+  if (inst.den < 0) return len
+  if (i !== inst.den) return inst.stage === DEN.IN ? len : len - CHAMBER_KEEP
+  return (inst.stage === DEN.OUT ? inst.denS : inst.denS - LENGTH) - ROOM_GAP
+}
+
+/**
+ * Keeps it in a pen: on its floor between the pen's ends only, hiding
+ * down the burrow there (see the header).
+ * @param {Object} inst - Newt
+ * @param {{x1: number, x2: number}} pen - Its pen (Layout.NEWT_PEN)
+ */
+export function keepWithin(inst, pen) {
+  inst.pen = pen
 }
 
 /**
@@ -937,16 +962,6 @@ export function scatter(inst, fromX, eco) {
  */
 export function isAbout(inst) {
   return inst.live && inst.den < 0
-}
-
-/**
- * The burrow it lies in right now, gone all the way in (-1: none, or
- * still on its way in or out).
- * @param {Object} inst - Newt
- * @returns {number} The burrow's index
- */
-export function lair(inst) {
-  return inst.live && inst.den >= 0 && inst.stage === DEN.REST ? inst.den : -1
 }
 
 /**
@@ -1145,6 +1160,20 @@ export function takeMouthful(inst, body, bit, scale, bitScale, held = null) {
 }
 
 /**
+ * Something lies in its way just ahead (a woodlouse's ball it is about to
+ * push on: cave-eco.js): out on a floor its head dips toward it till the
+ * next frame, so its nose comes onto it (as onto prey it hunts).
+ * @param {Object} inst - Newt
+ * @param {number} x - World X of it
+ * @param {number} y - World Y of it
+ */
+export function dipAt(inst, x, y) {
+  inst.dip.on = true
+  inst.dip.x = x
+  inst.dip.y = y
+}
+
+/**
  * It pulls at what its jaws have closed on (a piece of a woodlouse it
  * tears off: cave-eco.js): out on a floor its head comes up PULL_LIFT px
  * the harder it pulls.
@@ -1153,15 +1182,6 @@ export function takeMouthful(inst, body, bit, scale, bitScale, held = null) {
  */
 export function pullAt(inst, share) {
   inst.pull = share
-}
-
-/**
- * Whether it has a mouthful still to chew.
- * @param {Object} inst - Newt
- * @returns {boolean}
- */
-export function isChewing(inst) {
-  return inst.mouthful.left > 0
 }
 
 /**
@@ -1204,7 +1224,6 @@ export function chewed(inst) {
  * @param {Object} k - Kaplay instance
  * @param {Object} parts - The animals' parts
  * @param {{xs: Float32Array, ys: Float32Array, girth: Float32Array, woundX: number, woundY: number, wound: Object}} spine - Arrays to lay its body in (SPINE points at least) and its wound's (pts, idx, teeth, rim and core colours)
- * @param {boolean} blind - The blind one's picture
  * @param {number} x - World X of the hand's grip
  * @param {number} y - World Y of the hand's grip
  * @param {number} turn - The way its bitten end lies from the grip (rad)
@@ -1214,12 +1233,11 @@ export function chewed(inst) {
  * @param {number} time - The world's time (s)
  * @param {{squeeze: number, tear: number, deep: number, gap: number}|null} [jaws=null] - The climber's jaws on its bitten end (see BITE_PINCH): squeeze 0 … 1 as they close on it `deep` px from its end, tear 1 … 0 once they have bitten a piece off, `gap` px from its end to the mouth's front
  */
-export function drawHeld(k, parts, spine, blind, x, y, turn, struggle, share, grip, time, jaws = null) {
-  const prefix = blind ? 'blindNewt' : 'newt'
-  const body = parts[`${prefix}Body`]
+export function drawHeld(k, parts, spine, x, y, turn, struggle, share, grip, time, jaws = null) {
+  const body = parts[`${PREFIX}Body`]
   writhe(spine, x, y, turn, struggle, share, grip, time, Boolean(jaws))
   jaws && shapeBite(spine, share, jaws)
-  drawLooseLegs(k, parts, prefix, spine.xs, spine.ys, share, struggle, time)
+  drawLooseLegs(k, parts, PREFIX, spine.xs, spine.ys, share, struggle, time)
   EcoAtlas.drawStrip(k, body, spine.xs, spine.ys, SPINE, 1, spine.girth, 1, share)
   spine.woundX = spine.xs[SPINE - 1]
   spine.woundY = spine.ys[SPINE - 1]
@@ -1227,8 +1245,8 @@ export function drawHeld(k, parts, spine, blind, x, y, turn, struggle, share, gr
 }
 
 /**
- * Draws the newt: its far legs, its body laid along its trail, the blind
- * one's gills, its near legs —
+ * Draws the newt: its far legs, its body laid along its trail, its
+ * gills, its near legs —
  * each leg with its hand on the ground, or on a burrow's floor.
  * @param {Object} inst - Newt
  * @param {Object} k - Kaplay instance
@@ -1251,8 +1269,7 @@ export function onDraw(inst, k, parts, view) {
   hindBack && drawLeg(inst, k, parts, inst.hind, 1, 3, inst.hindSide < 0, true, inst.hindHand)
   open && drawGape(inst, k, body)
   EcoAtlas.drawStrip(k, open ? parts[EcoAtlas.openOf(name)] : body, inst.xs, inst.ys, SPINE, inst.ups, inst.deep ? inst.girth : null, 1, 1, inst.deep ? inst.shade : null)
-  inst.blind && drawGills(inst, k, parts)
-  inst.blind || drawLid(inst, k, body)
+  drawGills(inst, k, parts)
   inst.mouthful.left > 0 && drawMouthful(inst, k, parts, body)
   open && drawJaw(inst, k, parts[body.jaw.name])
   frontBack || drawLeg(inst, k, parts, inst.front, 1, 1, inst.frontSide < 0, false, inst.frontHand)
@@ -1287,8 +1304,7 @@ function idleLook(inst) {
 function chew(inst, dt) {
   const m = inst.mouthful
   if (m.left <= 0) return
-  const lying = inst.den >= 0 && inst.stage === DEN.REST
-  if (inst.state !== STATE.EAT && !lying) {
+  if (inst.state !== STATE.EAT) {
     m.left = 0
     m.held = null
     return
@@ -1299,7 +1315,7 @@ function chew(inst, dt) {
   m.left--
   inst.chews++
   m.left > 0 || (m.held = null)
-  for (let n = 0; n < BITS_PER_CHEW && !lying; n++) tearBit(inst)
+  for (let n = 0; n < BITS_PER_CHEW; n++) tearBit(inst)
 }
 function tearBit(inst) {
   const bit = inst.bits.find(b => b.life <= 0)
@@ -1456,60 +1472,6 @@ function onStrip(inst, part, u, v, out) {
   return out
 }
 //
-// A blink now and then (the newt that sees only) — never as it turns
-// round (its eye drawn in with its head: the lid would cover it all).
-//
-function blink(inst, dt) {
-  if (inst.blind) return
-  if (inst.turn.on) {
-    inst.blinkT = -1
-    return
-  }
-  if (inst.blinkT >= 0) {
-    inst.blinkT += dt
-    inst.blinkT >= BLINK_TIME && (inst.blinkT = -1)
-    return
-  }
-  inst.blinkIn -= dt
-  if (inst.blinkIn > 0) return
-  inst.blinkIn = BLINK_EVERY + Math.random() * BLINK_RANGE
-  inst.blinkT = 0
-}
-//
-// Its lower lid over its eye, as far up as the blink has it: the lower
-// part of the eye's oval, found on its body's strip (between the strip's
-// points either side of EYE_U, EYE_V of the picture's height from its
-// back's side) — as narrow as the eye is drawn there (its head drawn in
-// through a swing: its strip's points closer than a step apart), never
-// wider than the eye itself.
-//
-function drawLid(inst, k, part) {
-  if (inst.blinkT < 0) return
-  const shut = Math.sin(Math.PI * inst.blinkT / BLINK_TIME)
-  const at = EYE_U * (SPINE - 1)
-  const i = Math.min(SPINE - 2, Math.floor(at))
-  const f = at - i
-  const tx = inst.xs[i + 1] - inst.xs[i]
-  const ty = inst.ys[i + 1] - inst.ys[i]
-  const len = Math.hypot(tx, ty) || 1
-  const up = inst.ups[i + 1]
-  const nx = ty / len * up
-  const ny = -tx / len * up
-  const off = (HALF - EYE_V) * part.h
-  const ry = EYE_RY * part.h
-  const cx = inst.xs[i] + tx * f + nx * (off - ry * (1 - shut))
-  const cy = inst.ys[i] + ty * f + ny * (off - ry * (1 - shut))
-  inst.lid ??= Array.from({ length: LID_SIDES }, () => k.vec2(0, 0))
-  inst.lidColor ??= getRGB(k, CAVE_CFG.eco.colors.newtLid)
-  for (let s = 0; s < LID_SIDES; s++) {
-    const a = s / LID_SIDES * TAU
-    const u = Math.cos(a) * EYE_RX * (SPINE - 1) * Math.min(len, LENGTH / (SPINE - 1))
-    const v = Math.sin(a) * ry * shut
-    inst.lid[s].set(cx + tx / len * u + nx * v, cy + ty / len * u + ny * v)
-  }
-  k.drawPolygon({ pts: inst.lid, color: inst.lidColor })
-}
-//
 // From danger: away from it, for the nearest free burrow of its kind on
 // its floor that lies that way, and down it; with none it runs on that
 // way (never back past the danger to a burrow behind it; on out of a
@@ -1605,30 +1567,24 @@ function hunt(inst, x, y) {
   inst.aim.y = y
   inst.goal = x - (nose.x - inst.x)
   inst.into = -1
+  inst.passing = false
   inst.state === STATE.HUNT || bolt(inst, STATE.HUNT)
 }
 //
-// Its head lifted or dipped toward the prey it hunts once within
-// AIM_NEAR px of it, so its nose comes onto it; else eased back level.
+// Its head lifted or dipped, so its nose comes onto what lies just ahead
+// in its way (dipAt) — else onto the prey it hunts once within AIM_NEAR
+// px of it —; else eased back level.
 //
 function aimHead(inst, dt) {
-  const near = inst.aim.on && inst.state === STATE.HUNT && Math.abs(inst.aim.x - inst.x) < AIM_NEAR
-  if (!near) {
+  const hunt = inst.aim.on && inst.state === STATE.HUNT && Math.abs(inst.aim.x - inst.x) < AIM_NEAR
+  const at = inst.dip.on ? inst.dip : hunt ? inst.aim : null
+  inst.dip.on = false
+  if (!at) {
     inst.aimLift -= inst.aimLift * Math.min(1, REACH_RATE * dt)
     return
   }
   const nose = mouthAt(inst)
-  inst.aimLift = Math.max(REACH_LEAST, Math.min(REACH_MOST, inst.aimLift + (nose.y - inst.aim.y) * REACH_RATE * dt))
-}
-//
-// After a woodlouse that lies in a burrow: to that burrow and down it
-// (what it finds there is the world's to settle).
-//
-function raid(inst, hole) {
-  inst.into = hole
-  inst.goal = inst.holes[hole].x
-  inst.waitFor = RAID_STAY
-  inst.state === STATE.HOME || bolt(inst, STATE.HOME)
+  inst.aimLift = Math.max(REACH_LEAST, Math.min(REACH_MOST, inst.aimLift + (nose.y - at.y) * REACH_RATE * dt))
 }
 //
 // Toward a spot it only knows something stirred at: at a walk, so as not
@@ -1643,7 +1599,7 @@ function stalk(inst, x) {
 // Its prey is lost: it goes on to where it last knew it and waits.
 //
 function watch(inst) {
-  inst.waitFor = (WATCH + Math.random() * WATCH_RANGE) * (inst.blind ? WATCH_BLIND : 1)
+  inst.waitFor = WATCH + Math.random() * WATCH_RANGE
   setState(inst, STATE.WATCH)
 }
 //
@@ -1664,7 +1620,7 @@ function goHome(inst) {
   if (hole < 0) return false
   inst.into = hole
   inst.goal = inst.holes[hole].x
-  inst.waitFor = SLEEP + Math.random() * SLEEP_RANGE
+  inst.waitFor = inst.pen ? PEN_SLEEP + Math.random() * PEN_SLEEP_RANGE : SLEEP + Math.random() * SLEEP_RANGE
   setState(inst, STATE.HOME)
   return true
 }
@@ -1675,20 +1631,22 @@ function goHome(inst) {
 function roam(inst, floor) {
   inst.state === STATE.ROAM || setState(inst, STATE.ROAM)
   if (Math.abs(inst.goal - inst.x) > ARRIVE) return
-  if (!isHungry(inst) && Math.random() < WANDER_OFF && goHome(inst)) return
+  if (!isHungry(inst) && Math.random() < (inst.pen ? PEN_HIDE : WANDER_OFF) && goHome(inst)) return
   if (Math.random() < WALL_CHANCE && toWall(inst, floor)) return
-  inst.goal = Math.max(floor.x1, Math.min(floor.x2, keepOff(inst, inst.x + (Math.random() - HALF) * 2 * ROAM)))
+  inst.goal = toPen(inst, Math.max(floor.x1, Math.min(floor.x2, keepOff(inst, inst.x + (Math.random() - HALF) * 2 * ROAM))))
 }
 //
 // The nearest newt burrow on its floor no other newt lies in, out of a
-// place it shuns: to one side of it (1 / -1) or on either (0); -1 for
-// none.
+// place it shuns — kept in a pen, one in it; else not one kept for a
+// pen's newt (`reserved`): to one side of it (1 / -1) or on either (0);
+// -1 for none.
 //
 function nearestHole(inst, side) {
   let best = -1
   for (let i = 0; i < inst.holes.length; i++) {
     const hole = inst.holes[i]
     if (hole.kind !== Burrow.HOLE_KIND.NEWT || hole.floor !== inst.floor || isTaken(inst, i) || isShunned(inst, hole.x)) continue
+    if (inst.pen ? toPen(inst, hole.x) !== hole.x : hole.reserved) continue
     if (side !== 0 && (hole.x - inst.x) * side < 0) continue
     best = best < 0 || Math.abs(hole.x - inst.x) < Math.abs(inst.holes[best].x - inst.x) ? i : best
   }
@@ -1696,7 +1654,13 @@ function nearestHole(inst, side) {
 }
 function isTaken(inst, hole) {
   const at = inst.holes[hole]
-  return at.blocked || (Boolean(at.lodge.who) && at.lodge.who !== inst)
+  return at.blocked || at.choked || (Boolean(at.lodge.who) && at.lodge.who !== inst)
+}
+//
+// X brought into its pen (anywhere, kept in none).
+//
+function toPen(inst, x) {
+  return inst.pen ? Math.max(inst.pen.x1, Math.min(inst.pen.x2, x)) : x
 }
 //
 // Toward its goal in dashes: still between them (hardly at all while it
@@ -1707,6 +1671,7 @@ function isTaken(inst, hole) {
 function run(inst, dt, eco, floor) {
   if (inst.run >= 0) return climb(inst, dt, eco, floor)
   if (inst.turn.on && inst.turn.swing) return swingOnFloor(inst, dt)
+  inst.into < 0 && !inst.passing && (inst.goal = toPen(inst, inst.goal))
   const goal = Math.max(floor.x1, Math.min(floor.x2, inst.goal))
   const dx = goal - inst.x
   const base = topSpeed(inst)
@@ -1714,7 +1679,7 @@ function run(inst, dt, eco, floor) {
   dashes(inst, dt)
   const going = inst.turn.on || (Math.abs(dx) > ARRIVE * HALF && (inst.dash > 0 || isTurning(inst)) && inst.state !== STATE.EAT)
   inst.speed = going ? top : 0
-  if (!going) return
+  if (!going) return inst.into >= 0 && Math.abs(inst.holes[inst.into].x - inst.x) <= ARRIVE && atMouth(inst, eco, floor)
   if (inst.turn.on) return turnOnFloor(inst, turnPace(base) * dt, floor)
   inst.passing && Math.abs(dx) <= ARRIVE && backToMouth(inst)
   const back = Math.sign(dx) !== inst.dir
@@ -1729,19 +1694,30 @@ function run(inst, dt, eco, floor) {
 }
 //
 // Its dashes and the pauses between them (hardly any while it hunts,
-// fights or flees).
+// fights or flees; none while it rushes at a woodlouse on its back).
 //
 function dashes(inst, dt) {
-  const keen = inst.state === STATE.HUNT || inst.state === STATE.FLEE || inst.state === STATE.FIGHT
   inst.pause -= dt
   inst.dash -= dt
   if (inst.dash > 0 || inst.pause > 0) return
   inst.dash = DASH + Math.random() * DASH_RANGE
-  inst.pause = inst.dash + (keen ? HUNT_PAUSE : PAUSE + Math.random() * PAUSE_RANGE)
+  inst.pause = inst.dash + restAfterDash(inst)
+}
+function restAfterDash(inst) {
+  if (isRushing(inst)) return 0
+  const keen = inst.state === STATE.HUNT || inst.state === STATE.FLEE || inst.state === STATE.FIGHT
+  return keen ? HUNT_PAUSE : PAUSE + Math.random() * PAUSE_RANGE
 }
 function topSpeed(inst) {
+  if (isRushing(inst)) return RUSH
   if (inst.state === STATE.HUNT || inst.state === STATE.FIGHT) return HUNT
   return inst.state === STATE.FLEE ? FLEE : WALK
+}
+//
+// Whether it rushes at a woodlouse on its back now (see RUSH).
+//
+function isRushing(inst) {
+  return inst.rush && inst.state === STATE.HUNT
 }
 //
 // At the mouth of the burrow it made for: in, head first — heading the
@@ -1749,15 +1725,16 @@ function topSpeed(inst) {
 // would fold double at the lip), it runs on past the mouth — its head
 // its LENGTH and ENTER_PAST px more past it —, swings round there about
 // its middle (its head then ENTER_PAST px on past the mouth, the other way
-// round) and comes back to go in (in at once where the floor has no room
-// for that) — set on it, nothing it thinks meanwhile
-// takes it off that (see think) while the burrow stays free.
+// round) and comes back to go in (in at once where the floor — or its
+// pen — has no room for that) — set on it, nothing it thinks meanwhile
+// but a woodlouse on its back takes it off that (see think) while the
+// burrow stays free. Already there and still, it sees to it at once.
 //
 function atMouth(inst, eco, floor) {
   const hole = inst.holes[inst.into]
   if (isTaken(inst, inst.into)) return missedHole(inst)
   const past = hole.x - hole.side * (LENGTH + ENTER_PAST)
-  if (inst.dir === hole.side || past < floor.x1 || past > floor.x2) return goDown(inst, eco)
+  if (inst.dir === hole.side || past < floor.x1 || past > floor.x2 || toPen(inst, past) !== past) return goDown(inst, eco)
   inst.goal = past
   inst.passing = true
 }
@@ -1991,6 +1968,7 @@ function arcSpeed(t, phi) {
 // stretch (a wall, a ceiling); false when it does not.
 //
 function toWall(inst, floor, dir = inst.dir, fleeing = false) {
+  if (inst.pen) return false
   const near = Climb.nearest(inst.x, Habitat.topY(floor, inst.x), WALL_FIND)
   if (!near) return false
   const run = inst.outline[near.r]
@@ -2410,14 +2388,13 @@ function land(inst, eco) {
 }
 //
 // Held in a stalk-eye's coil: its legs kicking loose off its belly
-// (behind its body), its body, its gills or its lid.
+// (behind its body), its body, its gills.
 //
 function drawCoiled(inst, k, parts) {
   const body = parts[`${inst.prefix}Body`]
   for (let n = 0; n < HELD_LEGS.length; n++) drawKickingLeg(inst, k, parts, n)
   EcoAtlas.drawStrip(k, body, inst.xs, inst.ys, SPINE, inst.ups, inst.girth, 1, 1, inst.deep ? inst.shade : null)
-  inst.blind && drawGills(inst, k, parts)
-  inst.blind || drawLid(inst, k, body)
+  drawGills(inst, k, parts)
 }
 //
 // Held in a stalk-eye's coil, its body pressed in (thinner) where the
@@ -2460,12 +2437,12 @@ function squirm(inst) {
 //
 // Falling and lying: its legs (behind its body), its body (one side up
 // all along it once it has turned over — fall.side —, else as it hung),
-// the blind one's gills (on its back: as on its belly, turned over).
+// its gills (on its back: as on its belly, turned over).
 //
 function drawFalling(inst, k, parts) {
   for (let n = 0; n < HELD_LEGS.length; n++) drawFallLeg(inst, k, parts, n)
   EcoAtlas.drawStrip(k, parts[`${inst.prefix}Body`], inst.xs, inst.ys, SPINE, inst.fall.side || inst.ups)
-  inst.blind && drawGills(inst, k, parts, inst.ups[GILL_AT] !== inst.fall.dir)
+  drawGills(inst, k, parts, inst.ups[GILL_AT] !== inst.fall.dir)
 }
 //
 // A leg as it falls and lies: flailing down off its belly, then — on its
@@ -2526,9 +2503,7 @@ function goDown(inst, eco) {
 }
 //
 // In a burrow: down its way to the chamber, lying there along it till
-// its time is up — and, a meal lying by it there (meal: a woodlouse it
-// eats a piece at a time, cave-eco.js), till that is gone —, then on
-// through the chamber and up another of its ways
+// its time is up, then on through the chamber and up another of its ways
 // — or round in the chamber and back up its own (see emerge) — and out
 // onto the floor (to a side with room for all of it) — waiting under a
 // mouth the hero stands over —, on until its tail is clear of the mouth.
@@ -2546,12 +2521,12 @@ function burrow(inst, dt, eco, floor) {
     rested && reachChamber(inst, eco, hole)
     inst.stage = rested ? DEN.REST : DEN.IN
   } else if (inst.stage === DEN.REST) {
-    eco.time >= inst.emergeAt && !inst.meal && emerge(inst, floor, hole)
+    eco.time >= inst.emergeAt && emerge(inst, floor, hole)
   } else if (inst.stage === DEN.TURN) {
     swingOn(inst, dt)
     inst.turn.on || leave(inst, floor, hole)
   } else {
-    const s = Math.min(inst.denS, Math.max(hole.blocked ? MOUTH_WAIT : 0, inst.denS - pace * dt))
+    const s = Math.min(inst.denS, Math.max(hole.blocked ? MOUTH_WAIT : 0, hole.choked ? hole.chokeS + CHOKE_GAP : 0, inst.denS - pace * dt))
     inst.speed = s < inst.denS ? pace : 0
     inst.dist += inst.denS - s
     inst.denS = s
@@ -2570,14 +2545,23 @@ function reachChamber(inst, eco, hole) {
   inst.rush && inst.exitTo !== inst.den && (inst.emergeAt = eco.time)
 }
 //
+// Whether a mouth's way is open for it to come out by: no hero over the
+// mouth, no woodlouse in the way.
+//
+function isOpen(hole) {
+  return !hole.blocked && !hole.choked
+}
+//
 // Its time in the burrow is up: out at the mouth it made up its mind for
-// (picked again if that is blocked now) — another's, whose way comes into
-// the chamber from the other side, it heads on into straight through the
-// chamber; for its own it turns round in the chamber first.
+// (picked again if that is shut now; with every way shut, it waits) —
+// another's, whose way comes into the chamber from the other side, it
+// heads on into straight through the chamber; for its own it turns round
+// in the chamber first.
 //
 function emerge(inst, floor, hole) {
-  const kept = inst.exitTo >= 0 && !inst.holes[inst.exitTo].blocked && (inst.holes[inst.exitTo].mates ?? []).includes(inst.den)
+  const kept = inst.exitTo >= 0 && isOpen(inst.holes[inst.exitTo]) && (inst.holes[inst.exitTo].mates ?? []).includes(inst.den)
   const exit = kept ? inst.exitTo : exitOf(inst, hole)
+  if (exit === NO_EXIT) return
   if (exit === inst.den) return turnInChamber(inst, hole)
   inst.den = exit
   inst.denS = inst.holes[exit].den.len
@@ -2585,13 +2569,15 @@ function emerge(inst, floor, hole) {
 }
 //
 // The mouth it comes out at: another of its burrow's whose way comes into
-// the chamber from the other side (EXIT_OTHER of the time; always, with
-// the hero over its own), else its own (and its own while all the others
-// are blocked or in a place it shuns).
+// the chamber from the other side and is open (EXIT_OTHER of the time;
+// always, with its own shut), else its own (and its own while all the
+// others are shut or in a place it shuns) — while a woodlouse lies in its
+// own way, none (NO_EXIT) unless another is open.
 //
 function exitOf(inst, hole) {
-  const others = (hole.mates ?? []).filter(i => i !== inst.den && inst.holes[i].side !== hole.side && !inst.holes[i].blocked && !isShunned(inst, inst.holes[i].x))
-  if (!others.length || (!hole.blocked && Math.random() >= EXIT_OTHER)) return inst.den
+  const others = (hole.mates ?? []).filter(i => i !== inst.den && inst.holes[i].side !== hole.side && isOpen(inst.holes[i]) && !isShunned(inst, inst.holes[i].x))
+  if (!others.length) return hole.choked ? NO_EXIT : inst.den
+  if (isOpen(hole) && Math.random() >= EXIT_OTHER) return inst.den
   return others[Math.floor(Math.random() * others.length)]
 }
 //
@@ -3469,7 +3455,7 @@ function towardDown(angle, share) {
   return angle + off * Math.min(1, share)
 }
 //
-// The blind newt's gills on its neck, lying back toward its tail along
+// Its gills on its neck, lying back toward its tail along
 // its spine there (the picture's plume runs to its left: mirrored when
 // the tail lies to the right), fanned a little up off that line, waving
 // slowly — on its back (`belly`), turned over with it: mirrored across

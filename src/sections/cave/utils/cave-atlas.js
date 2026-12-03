@@ -32,9 +32,8 @@ import { loadForestGroundElements, forestBuriedElements } from '../../forest/uti
 // thigh and one shin per leg: aphid_light.png (the glowing aphid: its
 // spotted dome with its head, two feelers), worm.png
 // (the earthworm, one long ringed body), woodlouse.png (the woodlouse:
-// its plated shell and its head), triton_eyes.png and triton_no_eyes.png
-// (the two newts, the one that sees and the blind one: the body with its
-// head and tail, per leg a hand too; the blind one's four feathery
+// its plated shell and its head), triton_no_eyes.png (the blind newt:
+// the body with its head and tail, per leg a hand too, its four feathery
 // gills),
 // plant_left.png (the lurker plant under the left bank taken apart: its
 // upper and lower jaw, an eye on its stalk, its long scaled neck with the
@@ -85,7 +84,6 @@ const SHEET = {
   APHID_LIGHT: 'aphidLight',
   WORM: 'worm',
   WOODLOUSE: 'woodlouse',
-  NEWT: 'newt',
   NEWT_BLIND: 'newtBlind'
 }
 //
@@ -122,7 +120,6 @@ const SHEETS = {
   [SHEET.APHID_LIGHT]: { url: 'cave0/aphid_light.png', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
   [SHEET.WORM]: { url: 'cave0/worm.png', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
   [SHEET.WOODLOUSE]: { url: 'cave0/woodlouse.png', checker: true, isolate: { alpha: 128, keep: 1 } },
-  [SHEET.NEWT]: { url: 'cave0/triton_eyes.png', checker: true, isolate: { alpha: 128, keep: 1 } },
   [SHEET.NEWT_BLIND]: { url: 'cave0/triton_no_eyes.png', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } }
 }
 const BLOCK_URL = 'cave0/ground_block.png'
@@ -1042,19 +1039,6 @@ kitMoss0: [SHEET.SMALL, 33, 16, 245, 95],
   louseShin2: [SHEET.WOODLOUSE, 685, 752, 120, 204],
   louseShin3: [SHEET.WOODLOUSE, 924, 753, 119, 202],
   louseShin4: [SHEET.WOODLOUSE, 1161, 745, 117, 210],
-  newtBody: [SHEET.NEWT, 63, 9, 1656, 335],
-  newtThigh0: [SHEET.NEWT, 209, 355, 164, 183],
-  newtThigh1: [SHEET.NEWT, 583, 354, 184, 176],
-  newtThigh2: [SHEET.NEWT, 959, 356, 176, 183],
-  newtThigh3: [SHEET.NEWT, 1302, 351, 180, 179],
-  newtShin0: [SHEET.NEWT, 222, 528, 120, 209],
-  newtShin1: [SHEET.NEWT, 584, 528, 117, 210],
-  newtShin2: [SHEET.NEWT, 963, 528, 121, 209],
-  newtShin3: [SHEET.NEWT, 1300, 527, 117, 210],
-  newtHand0: [SHEET.NEWT, 221, 741, 167, 116],
-  newtHand1: [SHEET.NEWT, 598, 741, 170, 119],
-  newtHand2: [SHEET.NEWT, 959, 741, 163, 116],
-  newtHand3: [SHEET.NEWT, 1312, 742, 169, 118],
   blindNewtBody: [SHEET.NEWT_BLIND, 76, 139, 1626, 239],
   blindNewtThigh0: [SHEET.NEWT_BLIND, 210, 386, 163, 150],
   blindNewtThigh1: [SHEET.NEWT_BLIND, 488, 386, 170, 147],

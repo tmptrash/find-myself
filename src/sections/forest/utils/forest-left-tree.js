@@ -1,7 +1,7 @@
 import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
 import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
 import { bakeForestFootPlants } from './forest-foot-plants.js'
-import { clearPictureRect } from './forest-picture.js'
+import { clearPictureRect, lazyPicture, pictureOf } from './forest-picture.js'
 import { FOREST_PAL, forestRgb } from './forest-palette.js'
 
 //
@@ -10,8 +10,8 @@ import { FOREST_PAL, forestRgb } from './forest-palette.js'
 // ground line, its roots go under it into the earth. The loose apple on the
 // right of the picture is the one apples growing in the crown are drawn
 // from (also a green copy of it for young ones); the hero knocks them loose
-// from the start branch (the long low left branch). The picture starts
-// loading with this module (game boot); bakes are once per live k.
+// from the start branch (the long low left branch). The picture loads once
+// first asked for (lazyPicture); bakes are once per live k.
 //
 const URL = 'forest/left_tree.png'
 const SCALE = 0.47
@@ -90,7 +90,7 @@ const BRANCH_DROP = 2
 const APPLE_HANGS = [
   { x: 814, y: 530 }, { x: 760, y: 470 }, { x: 870, y: 470 }, { x: 845, y: 395 }, { x: 790, y: 410 }
 ]
-const image = loadImage(URL)
+const image = lazyPicture(URL)
 const bakedByK = new WeakMap()
 const appleByK = new WeakMap()
 let picture = null
@@ -100,7 +100,7 @@ let picture = null
  * @returns {Promise<void>}
  */
 export async function loadForestLeftTreePicture() {
-  picture ??= await image
+  picture ??= await pictureOf(image)
 }
 
 /**
@@ -143,7 +143,7 @@ export function drawLeftTreeToCanvas(ctx, foot, scale) {
 export async function bakeLeftTree(k, foot, clear = null) {
   const cached = bakedByK.get(k)
   if (cached) return cached
-  const img = await image
+  const img = await pictureOf(image)
   if (!img) return null
   const crown = bakePart(k, img, CROWN, 'crown', CROWN_CLEAR).name
   const roots = bakePart(k, img, ROOTS, 'roots').name
@@ -168,7 +168,7 @@ export async function bakeLeftTree(k, foot, clear = null) {
 export async function bakeLeftTreeApple(k) {
   const cached = appleByK.get(k)
   if (cached) return cached
-  const img = await image
+  const img = await pictureOf(image)
   if (!img) return null
   const apple = bakePart(k, img, APPLE, 'apple')
   const out = {
@@ -307,12 +307,4 @@ function bakeFootPlants(k, foot, clear) {
 function toWorld(foot, px, py, scale = 1) {
   const s = SCALE * scale
   return { x: foot.x + (px - TRUNK_X) * s, y: foot.y + (py - (CROWN.y + CROWN.h)) * s }
-}
-//
-// The picture as an image (null if it fails to load).
-//
-function loadImage(url) {
-  const img = new Image()
-  img.src = url
-  return img.decode().then(() => img, () => null)
 }

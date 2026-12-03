@@ -1,5 +1,5 @@
 import { CFG } from '../cfg.js'
-import { loadPictureImage } from '../sections/forest/utils/forest-picture.js'
+import { lazyPicture, pictureOf } from '../sections/forest/utils/forest-picture.js'
 import { parseHex } from './helper.js'
 //
 // The hero's frames cut from assets/hero.png: the leg-less run body (top
@@ -8,7 +8,7 @@ import { parseHex } from './helper.js'
 // bottom row cut off under its crotch, IDLE.bottomY — its painted legs are
 // dropped; its eye rings are empty, the pupils are painted into them here).
 // The legs of the run and the idle stance are drawn live by hero-legs.js.
-// The sheet starts loading with this module (game boot).
+// The sheet loads once first asked for (lazyPicture).
 //
 // A sheet exported on an opaque paper background (or with the paper's white
 // left in its figures' soft edge) is keyed out once on load (see
@@ -137,7 +137,7 @@ export const IDLE_HIP_POINTS = IDLE_HIPS.map(hip => ({
   x: IDLE_CENTER_X + (hip.x - IDLE.centerX) * IDLE_SCALE,
   y: RUN_BODY_BOTTOM_Y - (IDLE.bottomY - hip.y) * IDLE_SCALE
 }))
-const sheet = loadPictureImage(URL)
+const sheet = lazyPicture(URL)
 let picture = null
 
 /**
@@ -146,7 +146,7 @@ let picture = null
  */
 export async function load() {
   if (picture) return
-  const img = await sheet
+  const img = await pictureOf(sheet)
   picture ??= img && keyOutBackground(img)
 }
 

@@ -1,6 +1,6 @@
 import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
 import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
-import { cutPicture, loadPictureImage, wipePictureFringe } from './forest-picture.js'
+import { cutPicture, lazyPicture, pictureOf, wipePictureFringe } from './forest-picture.js'
 import { bakeForestFootPlants } from './forest-foot-plants.js'
 import { STONE_KIND, forestGroundStones } from './forest-stones.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
@@ -14,8 +14,8 @@ import * as EarthMerge from './forest-earth-merge.js'
 // its bomb sits in the fork of its trunk (components/spiky-tomato.js).
 // Ferns, grass and sometimes a mossy stone stand over the seam between the
 // trunk and its roots.
-// Spots take the pictures in turn. The sheet starts loading with this
-// module (game boot); sprites are baked once per live k.
+// Spots take the pictures in turn. The sheet loads once first asked for
+// (lazyPicture); sprites are baked once per live k.
 //
 const URL = 'forest/bombs.png'
 const SPRITE_PREFIX = 'forest0-bomb-tree-v1'
@@ -83,17 +83,14 @@ const STONE_W = 24
 const bakedByK = new WeakMap()
 const plantsByK = new WeakMap()
 let sheet = null
-const picture = loadPictureImage(URL).then(img => {
-  sheet ??= img && wipePictureFringe(img)
-  return sheet
-})
+const picture = lazyPicture(URL, wipePictureFringe)
 
 /**
  * Waits for the bomb tree sheet (once per page).
  * @returns {Promise<void>}
  */
 export async function loadForestBombTrees() {
-  await picture
+  sheet ??= await pictureOf(picture)
 }
 
 /**

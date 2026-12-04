@@ -138,7 +138,8 @@ function onFrame(inst, t) {
 }
 //
 // Writes the frame stats, the page's share of them, memory and the page /
-// canvas geometry.
+// canvas geometry: `name:value` pairs (a value's unit right after it), a
+// space between two.
 //
 function show(inst, t) {
   inst.lastShow = t
@@ -155,15 +156,15 @@ function show(inst, t) {
   inst.gl ??= glRenderer(canvas)
   const fs = fullscreenRequests()
   inst.el.textContent =
-    `fps ${(inst.samples.length / secs).toFixed(0)}  p50 ${at(dt, P50).toFixed(1)}  p95 ${at(dt, P95).toFixed(1)}  max ${at(dt, 1).toFixed(1)} ms  missed ${(dropped / secs).toFixed(1)}/s\n` +
-    `js p50 ${at(js, P50).toFixed(1)}  p95 ${at(js, P95).toFixed(1)}  max ${at(js, 1).toFixed(1)} ms  late p50 ${at(late, P50).toFixed(1)}  p95 ${at(late, P95).toFixed(1)}  max ${at(late, 1).toFixed(1)} ms\n` +
-    `heap ${(inst.heap / BYTES_PER_MB).toFixed(0)} MB  lowest ${(inst.heapMin / BYTES_PER_MB).toFixed(0)} MB  page up ${(t / MS_PER_MIN).toFixed(1)} min\n` +
-    `heap +${(grown / BYTES_PER_MB / secs).toFixed(0)} MB/s  gc ${(collected / secs).toFixed(1)}/s  long tasks ${inst.longTasks}\n` +
-    `win ${window.innerWidth}x${window.innerHeight} dpr ${window.devicePixelRatio}\n` +
-    `canvas buf ${canvas?.width}x${canvas?.height} css ${rect?.width.toFixed(0)}x${rect?.height.toFixed(0)}\n` +
-    `fullscreen ${Boolean(document.fullscreenElement)} app ${isApp()} mode ${displayMode()} reboots ${getResizeRebootCount()}\n` +
-    `fs asked ${fs.asked} granted ${fs.granted} refused ${fs.refused || '-'}\n` +
-    `gl ${inst.gl ?? 'n/a'}`
+    `fps:${(inst.samples.length / secs).toFixed(0)} p50:${at(dt, P50).toFixed(1)}ms p95:${at(dt, P95).toFixed(1)}ms max:${at(dt, 1).toFixed(1)}ms missed:${(dropped / secs).toFixed(1)}/s\n` +
+    `js.p50:${at(js, P50).toFixed(1)}ms js.p95:${at(js, P95).toFixed(1)}ms js.max:${at(js, 1).toFixed(1)}ms late.p50:${at(late, P50).toFixed(1)}ms late.p95:${at(late, P95).toFixed(1)}ms late.max:${at(late, 1).toFixed(1)}ms\n` +
+    `heap:${(inst.heap / BYTES_PER_MB).toFixed(0)}MB heap.lowest:${(inst.heapMin / BYTES_PER_MB).toFixed(0)}MB up:${(t / MS_PER_MIN).toFixed(1)}min\n` +
+    `heap.growth:+${(grown / BYTES_PER_MB / secs).toFixed(0)}MB/s gc:${(collected / secs).toFixed(1)}/s long.tasks:${inst.longTasks}\n` +
+    `win:${window.innerWidth}x${window.innerHeight} dpr:${window.devicePixelRatio}\n` +
+    `canvas.buf:${canvas?.width}x${canvas?.height} canvas.css:${rect?.width.toFixed(0)}x${rect?.height.toFixed(0)}\n` +
+    `fullscreen:${Boolean(document.fullscreenElement)} app:${isApp()} mode:${displayMode()} reboots:${getResizeRebootCount()}\n` +
+    `fs.asked:${fs.asked} fs.granted:${fs.granted} fs.refused:${fs.refused || '-'}\n` +
+    `gl:${inst.gl ?? 'n/a'}`
 }
 function sortedOf(inst, key) {
   return inst.samples.map(s => s[key]).sort((a, b) => a - b)

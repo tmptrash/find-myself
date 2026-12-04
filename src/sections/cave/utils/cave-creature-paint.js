@@ -43,7 +43,7 @@ const THORN_PTS = 8
 const THORN_SINK = 0.5
 const THORN_SHAPE = thornShape()
 const THORN_STRIP = stripIndices(THORN_SHAPE.length / 2)
-const TUFT_SPIKE = 1
+const TUFT_SPIKE = 0.87
 const TUFT_SPIKE_BASE = 0.56
 //
 // Leaflets on a stalk are round little leaves: as wide along them as the

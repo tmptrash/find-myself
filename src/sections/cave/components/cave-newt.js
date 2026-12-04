@@ -87,7 +87,8 @@ import { CAVE_CFG } from '../cfg.js'
 //   then it eats, still, for EAT s per worth of the meal; a woodlouse on
 //   its back (told.easy), hungry or not, it rushes at (RUSH px/s, no
 //   pauses between its dashes) to have it before it rights itself —
-//   leaving off for it a fight, or its way into a burrow to hide in;
+//   leaving off for it a fight, or its way into a burrow to hide in; a
+//   pen's newt out of its pen too, back in once it has done;
 // - its prey lost: it goes to where it last knew it and waits there
 //   (WATCH..+RANGE s; knowing only a spot the ground shook at, it walks
 //   there quietly — at a worm's mouth that is an ambush);
@@ -1021,24 +1022,27 @@ export function drop(inst, eco, xs, ys, fromX) {
 
 /**
  * Whether a stalk-eye may coil round it now: alive and out on its floor,
- * walking (not turning round, climbing, falling) — and not held already.
+ * on its feet there — turning round too (the coil ends the turn) — not
+ * climbing nor falling, and not held already.
  * @param {Object} inst - Newt
  * @returns {boolean}
  */
 export function isCoilable(inst) {
-  return inst.live && !inst.coiled && inst.den < 0 && inst.run < 0 && !inst.fall.on && !inst.turn.on
+  return inst.live && !inst.coiled && inst.den < 0 && inst.run < 0 && !inst.fall.on
 }
 
 /**
- * A stalk-eye has coiled round it: it stays where it was caught, held
- * fast, struggling (see SQUIRM), its body pressed in by `pinch` of its
- * thickness where the coil lies on it (see SQUEEZE_W).
+ * A stalk-eye has coiled round it: it stays where it was caught (a turn
+ * it was making ends there), held fast, struggling (see SQUIRM), its
+ * body pressed in by `pinch` of its thickness where the coil lies on it
+ * (see SQUEEZE_W).
  * @param {Object} inst - Newt
  * @param {number[]} at - Where the coil lies on its outline: px along its body from its middle (along the way axisOf gives)
  * @param {number} pinch - How far it is pressed in there (of its thickness)
  */
 export function coil(inst, at, pinch) {
   inst.coiled = true
+  inst.turn.on = false
   inst.speed = 0
   inst.bite = null
   inst.coilAt = at.slice()
@@ -1609,13 +1613,13 @@ function watch(inst) {
   setState(inst, STATE.WATCH)
 }
 //
-// Lying in a burrow: out at once at the hero come into its pen (a pen's
-// newt), or at a woodlouse thrown on its back near by; hungry, out after
-// a while (hungryInDen).
+// Lying in a burrow: out at once at a woodlouse thrown on its back near
+// by (before anything else), or at the hero come into its pen (a pen's
+// newt); hungry, out after a while (hungryInDen).
 //
 function inDen(inst, told, eco) {
-  if (told.call) return comeOutAt(inst, told.callX, eco)
   if (!Number.isNaN(told.flipX)) return comeOutAt(inst, told.flipX, eco)
+  if (told.call) return comeOutAt(inst, told.callX, eco)
   hungryInDen(inst, eco)
 }
 //
@@ -1691,7 +1695,8 @@ function toPen(inst, x) {
   return inst.pen ? Math.max(inst.pen.x1, Math.min(inst.pen.x2, x)) : x
 }
 //
-// Toward its goal in dashes: still between them (hardly at all while it
+// Toward its goal in dashes (kept in its pen, but while it rushes at a
+// woodlouse on its back): still between them (hardly at all while it
 // hunts, fights or flees); the other way, it turns round first along its
 // arc; at the burrow it makes for, down it — if no other newt has gone
 // down it meanwhile. A fast dash shakes the ground.
@@ -1699,7 +1704,7 @@ function toPen(inst, x) {
 function run(inst, dt, eco, floor) {
   if (inst.run >= 0) return climb(inst, dt, eco, floor)
   if (inst.turn.on && inst.turn.swing) return swingOnFloor(inst, dt)
-  inst.into < 0 && !inst.passing && (inst.goal = toPen(inst, inst.goal))
+  inst.into < 0 && !inst.passing && !inst.rush && (inst.goal = toPen(inst, inst.goal))
   const goal = Math.max(floor.x1, Math.min(floor.x2, inst.goal))
   const dx = goal - inst.x
   const base = topSpeed(inst)

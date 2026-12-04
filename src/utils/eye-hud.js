@@ -13,7 +13,10 @@ import { unloadSprite } from './sprite-unload.js'
 //   through pixels that are see-through (under PAPER_ALPHA) or paper white
 //   (every channel PAPER_LIGHT or more, PAPER_NEUTRAL apart at the most),
 //   then FRINGE_PX rings more of light pixels (FRINGE_LIGHT or more) round
-//   it — the soft edge the paper leaves;
+//   it — the soft edge the paper leaves; and every pocket of paper the
+//   ink shuts in (between roots, under a leaf: the flood from the border
+//   cannot reach it) as big as POCKET_MIN px or bigger (a smaller one may
+//   be a glint of the art's own);
 // - its frames are the FRAMES runs of columns that hold ink (COL_INK px or
 //   more; runs under FRAME_MIN_W px wide are stray dirt), left to right;
 //   the frames are not drawn on an even grid, so each is cut about its own
@@ -51,6 +54,7 @@ const PAPER_LIGHT = 236
 const PAPER_NEUTRAL = 16
 const FRINGE_PX = 2
 const FRINGE_LIGHT = 205
+const POCKET_MIN = 40
 const COL_INK = 3
 const FRAME_MIN_W = 80
 const CUT_PAD = 6
@@ -270,6 +274,7 @@ function keyOut(image) {
   }
   for (let i = 0; i < n; i++) paper[stack[i]] = isPaper(px, stack[i]) ? 1 : 0
   spread(paper, stack, n, w, h, j => isPaper(px, j))
+  keyPockets(paper, px, stack, w, h)
   for (let ring = 0; ring < FRINGE_PX; ring++) fringe(paper, stack, px, w, h)
   for (let j = 0; j < paper.length; j++) paper[j] && (px[j * RGBA + RGB] = 0)
   return paper
@@ -298,6 +303,44 @@ function take(paper, stack, n, j, fits) {
   paper[j] = 1
   stack[n] = j
   return n + 1
+}
+//
+// The pockets of paper the ink shuts in (see the header), keyed out: each
+// 4-connected run of paper pixels the border's flood left, POCKET_MIN px
+// or bigger.
+//
+function keyPockets(paper, px, stack, w, h) {
+  const seen = new Uint8Array(w * h)
+  for (let start = 0; start < paper.length; start++) {
+    if (paper[start] || seen[start] || !isPaper(px, start)) continue
+    const size = floodPocket(paper, seen, stack, px, start, w, h)
+    if (size < POCKET_MIN) continue
+    for (let i = 0; i < size; i++) paper[stack[i]] = 1
+  }
+}
+//
+// One pocket from `start`: marked seen, its pixels left at the start of
+// `stack`; how many.
+//
+function floodPocket(paper, seen, stack, px, start, w, h) {
+  let size = 1
+  stack[0] = start
+  seen[start] = 1
+  for (let head = 0; head < size; head++) {
+    const j = stack[head]
+    const x = j % w
+    size = pocketStep(paper, seen, stack, px, size, x > 0 ? j - 1 : -1)
+    size = pocketStep(paper, seen, stack, px, size, x < w - 1 ? j + 1 : -1)
+    size = pocketStep(paper, seen, stack, px, size, j >= w ? j - w : -1)
+    size = pocketStep(paper, seen, stack, px, size, j < w * (h - 1) ? j + w : -1)
+  }
+  return size
+}
+function pocketStep(paper, seen, stack, px, size, j) {
+  if (j < 0 || seen[j] || paper[j] || !isPaper(px, j)) return size
+  seen[j] = 1
+  stack[size] = j
+  return size + 1
 }
 //
 // One more ring of the backdrop: the light pixels right beside it (found

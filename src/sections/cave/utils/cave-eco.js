@@ -104,8 +104,10 @@ const WORM_REACH = 44
 // its back within FLIP_HEAR px of a newt on its floor is known to it,
 // and draws it hungry or not (told.easy), afraid or not — the hero's
 // tread and, sated, his touch are no danger to it then (the climber still is: flippedNear): it rushes at it
-// (cave-newt.js RUSH; within FLIP_HEAR px nothing but the hero draws it
-// more: WANT.louse) and eats it there a piece at a bite: its jaws close on the woodlouse's front
+// (cave-newt.js RUSH) before anything else — the nearest such one, over
+// any other prey, the hero (on its body, or in a pen's newt's pen) too
+// (goForFlipped); a pen's newt runs out of its pen for it, along its
+// floor, and back in once it is eaten — and eats it there a piece at a bite: its jaws close on the woodlouse's front
 // end (Woodlouse.seize), it pulls at it for TEAR s (the woodlouse drawn
 // toward it and shaking, its own head coming up: newt.tear) till the
 // piece tears off (Woodlouse.bitten) — held in its jaws and chewed; each
@@ -1609,13 +1611,13 @@ function guardAgainst(inst, newt, told) {
 }
 //
 // The hero on a newt's body: hungry, it turns on him to
-// bite him (its fear gone: told.contact); sated, it runs from him — but
-// not while it is `bold` (easy prey lies by it: it lets him be). Whether
-// he is on it and it heeds him.
+// bite him (its fear gone: told.contact); sated, it runs from him (with
+// a woodlouse on its back near by it heeds him not: goForFlipped).
+// Whether he is on it and it heeds him.
 //
-function heroOnIt(inst, newt, told, bold) {
+function heroOnIt(inst, newt, told) {
   if (!mindsHero(inst, newt) || !touchesHero(inst, newt)) return false
-  if (!huntsHero(inst, newt)) return !bold && fearHero(told, inst.hero.x)
+  if (!huntsHero(inst, newt)) return fearHero(told, inst.hero.x)
   told.contact = true
   tellHero(inst, newt, told)
   return true
@@ -1671,9 +1673,10 @@ function tellHero(inst, newt, told) {
   told.touch = noseOnHero(inst, newt)
 }
 function feelFor(inst, newt, told) {
+  const flipped = flippedNear(inst, newt)
+  if (flipped) return goForFlipped(inst, newt, told, flipped)
   if (told.call && huntsHero(inst, newt)) return guardAgainst(inst, newt, told)
-  const bold = Boolean(flippedNear(inst, newt))
-  if (heroOnIt(inst, newt, told, bold) && told.danger) return
+  if (heroOnIt(inst, newt, told) && told.danger) return
   for (let i = 0; i < inst.lice.length; i++) {
     const louse = inst.lice[i]
     inst.shown.louse && Woodlouse.isAbout(louse) && Woodlouse.isHelpless(louse) && spotLouse(inst, told, newt, louse)
@@ -1690,12 +1693,21 @@ function feelFor(inst, newt, told) {
     const runner = inst.runners[i]
     inst.shown.runner && isCatchable(runner, newt.floor) && spot(told, newt, runner, PREY.RUNNER, runner.pos.x, runner.pos.y, false)
   }
-  const shaken = told.contact ? false : feltDanger(inst, newt, told, bold)
+  const shaken = told.contact ? false : feltDanger(inst, newt, told)
   if (!shaken || told.danger || told.prey) return
   told.prey = inst.felt
   told.preyKind = PREY.SPOT
   told.preyX = inst.felt.x
   told.quiet = true
+}
+//
+// A woodlouse on its back near by: the newt's prey before anything else
+// (see FLIP_HEAR; out of its pen, for a pen's newt) — only the climber's
+// hand through the ground is a danger to it then.
+//
+function goForFlipped(inst, newt, told, louse) {
+  spotLouse(inst, told, newt, louse, true)
+  feltDanger(inst, newt, told, true)
 }
 //
 // What a newt feels through the ground since it last felt (inst.felt):
@@ -1714,13 +1726,13 @@ function feltDanger(inst, newt, told, bold = false) {
 }
 //
 // One thing a newt might eat, weighed against what it already knows of
-// (never one out of its pen, kept in one): by touch only if its head is
-// on it, unless it knows of it all the same (`heard`); the more it is
-// wanted and the nearer, the better — within bite once its nose is on
-// it.
+// (never one out of its pen, kept in one — unless `free`: a woodlouse on
+// its back): by touch only if its head is on it, unless it knows of it
+// all the same (`heard`); the more it is wanted and the nearer, the
+// better — within bite once its nose is on it.
 //
-function spot(told, newt, prey, kind, x, y, heard) {
-  if (newt.pen && (x < newt.pen.x1 || x > newt.pen.x2)) return
+function spot(told, newt, prey, kind, x, y, heard, free = false) {
+  if (!free && newt.pen && (x < newt.pen.x1 || x > newt.pen.x2)) return
   const d = Math.hypot(x - newt.x, y - newt.y)
   const near = d <= (kind === PREY.APHID ? TOUCH + REACH_UP : TOUCH)
   if (!heard && !near) return
@@ -1745,11 +1757,12 @@ function biteReach(kind) {
 //
 // A woodlouse on its back as a newt's prey: where its jaws go for it
 // (Woodlouse.biteSpot: its middle, or the end it has begun to eat it
-// from) — known by touch, or, near enough, without it (hearsFlip).
+// from) — known by touch, or, near enough, without it (hearsFlip);
+// `free`: even out of a pen's newt's pen.
 //
-function spotLouse(inst, told, newt, louse) {
+function spotLouse(inst, told, newt, louse, free = false) {
   const at = Woodlouse.biteSpot(louse, inst.biteAt)
-  spot(told, newt, louse, PREY.LOUSE, at.x, at.y, hearsFlip(newt, louse))
+  spot(told, newt, louse, PREY.LOUSE, at.x, at.y, hearsFlip(newt, louse), free)
 }
 //
 // A newt has bitten: what its mouth was on is taken — if it still can be
@@ -1813,16 +1826,18 @@ function biteLouse(inst, newt, louse, worth) {
   inst.stats.eaten[PREY.LOUSE]++
 }
 //
-// A woodlouse lying on its back within FLIP_HEAR px of a newt, on its
-// floor (shown; in its pen, for a pen's newt): easy prey that makes it
-// bold (see FLIP_HEAR) — null: none.
+// The nearest woodlouse lying on its back within FLIP_HEAR px of a newt,
+// on its floor (shown; a pen's newt's too, in its pen or not): easy prey
+// it goes for before anything else (see FLIP_HEAR) — null: none.
 //
 function flippedNear(inst, newt) {
+  let best = null
   for (let i = 0; i < inst.lice.length && inst.shown.louse; i++) {
     const louse = inst.lice[i]
-    if (Woodlouse.isAbout(louse) && Woodlouse.isHelpless(louse) && hearsFlip(newt, louse) && (!newt.pen || (louse.x >= newt.pen.x1 && louse.x <= newt.pen.x2))) return louse
+    if (!Woodlouse.isAbout(louse) || !Woodlouse.isHelpless(louse) || !hearsFlip(newt, louse)) continue
+    best = !best || Math.abs(louse.x - newt.x) < Math.abs(best.x - newt.x) ? louse : best
   }
-  return null
+  return best
 }
 //
 // Whether a newt knows of a woodlouse on its back without seeing it: on

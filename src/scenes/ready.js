@@ -93,8 +93,18 @@ const INSTRUCTIONS_TITLE = 'rootward'
 // SPRIG_PHASE rad on from the one before, harder and softer as gusts come
 // and go (GUST_HZ rad/s; never under GUST_LEAST of the sway). Their
 // pictures (SPRIG_KINDS: the twig as a run of [x, y] points up from its
-// foot, SPRIG_W px wide; its leaves — at which point of that run, to
-// which side, how long) are baked side by side on one sheet, SPRIG_CELL
+// foot; its leaves — at which point of that run, to which side, how long)
+// are drawn as a live plant's: the stem a smooth curve through those
+// points (STEM_STEPS a stretch), STEM_FOOT px thick at its foot thinning
+// to STEM_TIP, its bark going green up it and lit along one side
+// (STEM_LIT px, STEM_LIT_ALPHA); a leaf on a stalk PETIOLE of its length,
+// out from the stem LEAF_OUT rad, its blade a pointed oval LEAF_WIDE of
+// its length wide (its upper half the wider by LEAF_ASYM), its tip bent
+// up LEAF_CURL of its length — lit along its upper edge, shaded along
+// its lower, rimmed dark (LEAF_RIM px), a lit midrib (LEAF_RIB of it,
+// RIB_ALPHA) and LEAF_VEINS pairs of side veins (VEIN_ALPHA); a bud at
+// the stem's tip (BUD_LEN px, BUD_WIDE of that across). They are baked
+// side by side on one sheet, SPRIG_CELL
 // px a cell, the foot at the middle of a cell's bottom edge, sampled
 // smoothly (they turn) — a texture of its own: packed, it would open a
 // whole 2048² page for the smoothly sampled sprites.
@@ -125,7 +135,40 @@ const SPRIG_KINDS = [
 ]
 const SPRIG_SPRITE = 'ready-title-sprigs'
 const SPRIG_CELL = 64
-const SPRIG_W = 2
+const STEM_STEPS = 6
+const STEM_FOOT = 2.6
+const STEM_TIP = 0.9
+const STEM_LIT = 0.6
+const STEM_LIT_ALPHA = 0.55
+const PETIOLE = 0.16
+const LEAF_OUT = 0.95
+const LEAF_WIDE = 0.42
+const LEAF_ASYM = 0.12
+const LEAF_CURL = 0.12
+const LEAF_RIM = 0.7
+const LEAF_RIB = 0.85
+const RIB_ALPHA = 0.7
+const LEAF_VEINS = 2
+const VEIN_ALPHA = 0.4
+const VEIN_W = 0.45
+const BUD_LEN = 4.5
+const BUD_WIDE = 0.45
+//
+// The shapes: a blade's upper and lower edge as bezier handles (each
+// [share of its length along, share of that half's width out] twice); a
+// side vein running VEIN_RUN of the length on and VEIN_REACH of its half
+// out; a bud's foot BUD_FOOT of its half width across, its belly at
+// BUD_BELLY of its length swelling BUD_SWELL of it out, its seam from
+// BUD_SEAM[0] to [1] of it.
+//
+const BLADE_UP = [0.18, 1.1, 0.62, 1.05]
+const BLADE_DOWN = [0.66, 0.95, 0.2, 1.05]
+const VEIN_RUN = 0.14
+const VEIN_REACH = 0.55
+const BUD_FOOT = 0.6
+const BUD_BELLY = 0.55
+const BUD_SWELL = 1.2
+const BUD_SEAM = [0.25, 0.85]
 const SPRIG_SINK = 4
 const SPRIG_IN = 3
 const SPRIG_INK = 0.5
@@ -142,10 +185,6 @@ const ROOT_STEPS = 10
 const FOOT_SLACK = 1
 const GUST_HZ = 0.55
 const GUST_LEAST = 0.35
-const LEAF_TILT = 0.55
-const LEAF_WIDE = 0.45
-const LEAF_VEIN = 0.8
-const LEAF_VEIN_ALPHA = 0.45
 const HALF_SHARE = 0.5
 const RGBA = 4
 const BYTE_MAX = 255
@@ -1167,39 +1206,157 @@ function bakeSprigSheet(k) {
   canvas.height = 0
 }
 //
-// One sprig up from its foot at (x, y): its twig, then its leaves on it.
+// One sprig up from its foot at (x, y) (see the header): its stem, its
+// leaves on it, its bud at its tip.
 //
 function drawSprig(ctx, kind, x, y) {
   const colors = CFG.visual.colors.ready
-  ctx.strokeStyle = colors.twig
-  ctx.lineWidth = SPRIG_W
-  ctx.lineCap = 'round'
-  ctx.lineJoin = 'round'
-  ctx.beginPath()
-  kind.twig.forEach(([dx, dy], i) => (i ? ctx.lineTo(x + dx, y + dy) : ctx.moveTo(x + dx, y + dy)))
-  ctx.stroke()
-  kind.leaves.forEach(leaf => drawLeaf(ctx, x + kind.twig[leaf.at][0], y + kind.twig[leaf.at][1], leaf.side, leaf.len, colors))
+  const stem = stemOf(kind, x, y)
+  drawStem(ctx, stem, colors)
+  kind.leaves.forEach(leaf => drawLeaf(ctx, stem[leaf.at * STEM_STEPS], leaf.side, leaf.len, colors))
+  drawBud(ctx, stem[stem.length - 1], colors)
 }
 //
-// One leaf of a sprig: a lens `len` px long tipped up and out to `side`
-// (LEAF_TILT rad), as wide as LEAF_WIDE of it, its vein lit.
+// A sprig's stem: a Catmull-Rom curve through its kind's points (STEM_STEPS
+// points a stretch), each with the way it heads there (a, rad).
 //
-function drawLeaf(ctx, x, y, side, len, colors) {
-  ctx.save()
-  ctx.translate(x, y)
-  ctx.rotate(-side * LEAF_TILT)
-  ctx.fillStyle = colors.sprout
+function stemOf(kind, x, y) {
+  const p = kind.twig.map(([dx, dy]) => ({ x: x + dx, y: y + dy }))
+  const pts = []
+  for (let i = 0; i < p.length - 1; i++) {
+    for (let s = 0; s < STEM_STEPS; s++) pts.push(catmullAt(p[Math.max(0, i - 1)], p[i], p[i + 1], p[Math.min(p.length - 1, i + 2)], s / STEM_STEPS))
+  }
+  pts.push({ ...p[p.length - 1] })
+  for (let i = 0; i < pts.length; i++) {
+    const from = pts[Math.max(0, i - 1)]
+    const to = pts[Math.min(pts.length - 1, i + 1)]
+    pts[i].a = Math.atan2(to.y - from.y, to.x - from.x)
+  }
+  return pts
+}
+function catmullAt(p0, p1, p2, p3, t) {
+  return { x: catmull(p0.x, p1.x, p2.x, p3.x, t), y: catmull(p0.y, p1.y, p2.y, p3.y, t) }
+}
+function catmull(a, b, c, d, t) {
+  return HALF_SHARE * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t)
+}
+//
+// The stem: its outline from its foot's thickness to its tip's, bark
+// going green up it, a lit line along its left.
+//
+function drawStem(ctx, pts, colors) {
+  const n = pts.length - 1
+  const sides = pts.map((p, i) => ({ p, half: (STEM_FOOT + (STEM_TIP - STEM_FOOT) * i / n) * HALF_SHARE, nx: -Math.sin(p.a), ny: Math.cos(p.a) }))
+  const bark = ctx.createLinearGradient(pts[0].x, pts[0].y, pts[n].x, pts[n].y)
+  bark.addColorStop(0, colors.twig)
+  bark.addColorStop(1, colors.sproutDark)
+  ctx.fillStyle = bark
   ctx.beginPath()
-  ctx.moveTo(0, 0)
-  ctx.quadraticCurveTo(side * len * HALF_SHARE, -len * LEAF_WIDE, side * len, 0)
-  ctx.quadraticCurveTo(side * len * HALF_SHARE, len * LEAF_WIDE * HALF_SHARE, 0, 0)
+  sides.forEach((s, i) => (i ? ctx.lineTo(s.p.x + s.nx * s.half, s.p.y + s.ny * s.half) : ctx.moveTo(s.p.x + s.nx * s.half, s.p.y + s.ny * s.half)))
+  for (let i = n; i >= 0; i--) ctx.lineTo(sides[i].p.x - sides[i].nx * sides[i].half, sides[i].p.y - sides[i].ny * sides[i].half)
+  ctx.closePath()
   ctx.fill()
-  ctx.strokeStyle = colors.title
-  ctx.globalAlpha = LEAF_VEIN_ALPHA
-  ctx.lineWidth = 1
+  ctx.save()
+  ctx.globalAlpha = STEM_LIT_ALPHA
+  ctx.strokeStyle = colors.twigLight
+  ctx.lineWidth = STEM_LIT
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  sides.forEach((s, i) => (i ? ctx.lineTo(s.p.x - s.nx * s.half * HALF_SHARE, s.p.y - s.ny * s.half * HALF_SHARE) : ctx.moveTo(s.p.x - s.nx * s.half * HALF_SHARE, s.p.y - s.ny * s.half * HALF_SHARE)))
+  ctx.stroke()
+  ctx.restore()
+}
+//
+// One leaf out of the stem at `at`, `len` px long to `side` (see the
+// header): its stalk, then its blade — its upper edge (the sky's side,
+// either way it points) lit.
+//
+function drawLeaf(ctx, at, side, len, colors) {
+  const a = at.a + side * LEAF_OUT
+  const stalk = len * PETIOLE
+  const blade = len - stalk
+  ctx.save()
+  ctx.translate(at.x, at.y)
+  ctx.rotate(a)
+  ctx.scale(1, Math.cos(a) > 0 ? -1 : 1)
+  ctx.strokeStyle = colors.sproutDark
+  ctx.lineWidth = STEM_TIP
+  ctx.lineCap = 'round'
   ctx.beginPath()
   ctx.moveTo(0, 0)
-  ctx.lineTo(side * len * LEAF_VEIN, 0)
+  ctx.lineTo(stalk, 0)
+  ctx.stroke()
+  ctx.translate(stalk, 0)
+  drawBlade(ctx, blade, colors)
+  ctx.restore()
+}
+//
+// A leaf's blade `len` px long from the origin along +x, its upper (+y)
+// half the lit one: filled light to dark across it, rimmed, its midrib
+// and side veins.
+//
+function drawBlade(ctx, len, colors) {
+  const up = len * LEAF_WIDE * (HALF_SHARE + LEAF_ASYM)
+  const down = len * LEAF_WIDE * (HALF_SHARE - LEAF_ASYM)
+  const tip = len * LEAF_CURL
+  const shade = ctx.createLinearGradient(0, up, 0, -down)
+  shade.addColorStop(0, colors.sproutLight)
+  shade.addColorStop(HALF_SHARE, colors.sprout)
+  shade.addColorStop(1, colors.sproutDark)
+  ctx.beginPath()
+  ctx.moveTo(0, 0)
+  ctx.bezierCurveTo(len * BLADE_UP[0], up * BLADE_UP[1], len * BLADE_UP[2], up * BLADE_UP[3], len, tip)
+  ctx.bezierCurveTo(len * BLADE_DOWN[0], -down * BLADE_DOWN[1], len * BLADE_DOWN[2], -down * BLADE_DOWN[3], 0, 0)
+  ctx.fillStyle = shade
+  ctx.fill()
+  ctx.lineWidth = LEAF_RIM
+  ctx.strokeStyle = colors.sproutEdge
+  ctx.stroke()
+  ctx.globalAlpha = RIB_ALPHA
+  ctx.strokeStyle = colors.sproutLight
+  ctx.lineWidth = VEIN_W
+  ctx.beginPath()
+  ctx.moveTo(0, 0)
+  ctx.quadraticCurveTo(len * HALF_SHARE, tip * HALF_SHARE * HALF_SHARE, len * LEAF_RIB, tip * LEAF_RIB * LEAF_RIB)
+  ctx.stroke()
+  ctx.globalAlpha = VEIN_ALPHA
+  ctx.strokeStyle = colors.sproutDark
+  ctx.beginPath()
+  for (let k = 1; k <= LEAF_VEINS; k++) {
+    const u = k / (LEAF_VEINS + 1) * LEAF_RIB
+    const y = tip * u * u
+    ctx.moveTo(len * u, y)
+    ctx.lineTo(len * (u + VEIN_RUN), y + up * VEIN_REACH * (1 - u))
+    ctx.moveTo(len * u, y)
+    ctx.lineTo(len * (u + VEIN_RUN), y - down * VEIN_REACH * (1 - u))
+  }
+  ctx.stroke()
+}
+//
+// The bud at the stem's tip `at`, heading on its way: a pale teardrop,
+// rimmed, its two folded leaves' seam down its middle.
+//
+function drawBud(ctx, at, colors) {
+  const w = BUD_LEN * BUD_WIDE * HALF_SHARE
+  ctx.save()
+  ctx.translate(at.x, at.y)
+  ctx.rotate(at.a)
+  ctx.beginPath()
+  ctx.moveTo(0, -w * BUD_FOOT)
+  ctx.quadraticCurveTo(BUD_LEN * BUD_BELLY, -w * BUD_SWELL, BUD_LEN, 0)
+  ctx.quadraticCurveTo(BUD_LEN * BUD_BELLY, w * BUD_SWELL, 0, w * BUD_FOOT)
+  ctx.closePath()
+  ctx.fillStyle = colors.sproutLight
+  ctx.fill()
+  ctx.lineWidth = LEAF_RIM
+  ctx.strokeStyle = colors.sproutEdge
+  ctx.stroke()
+  ctx.globalAlpha = VEIN_ALPHA
+  ctx.strokeStyle = colors.sproutDark
+  ctx.lineWidth = VEIN_W
+  ctx.beginPath()
+  ctx.moveTo(BUD_LEN * BUD_SEAM[0], 0)
+  ctx.lineTo(BUD_LEN * BUD_SEAM[1], 0)
   ctx.stroke()
   ctx.restore()
 }

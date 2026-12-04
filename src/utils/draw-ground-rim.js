@@ -3,6 +3,14 @@
 // reference's busy edge — a dark wavy soil lip, crumbly earth lumps, patches
 // of moss and dry litter that change colour along the run, and a few
 // fallen twigs. The walkable line itself stays at floorY.
+// The light specks along a cushion's top (about every RIM_SPECK_SPACING
+// px, RIM_SPECK_CHANCE of the spots) are no squares but small lumpy blots:
+// SPECK_PTS points round each, SPECK_R..+RANGE px out, each SPECK_LUMP
+// of that in or out, turned at random and set off its spot by up to
+// SPECK_SHIFT px along and SPECK_DOWN px down; now and then (SPECK_TWIN)
+// a smaller one (SPECK_TWIN_SIZE) SPECK_TWIN_OFF px by it. All of that is
+// drawn from the spot itself (spotNoise, SPOT_HASH) so the rim's own
+// random run — and every cushion it lays out — stays as it was.
 //
 const RIM_STEP = 3
 const RIM_LIP_DEPTH_MIN = 2
@@ -22,7 +30,19 @@ const RIM_PATCH_RISE_RANGE = 3
 const RIM_PATCH_SINK = 2
 const RIM_PATCH_JITTER = 1.2
 const RIM_SPECK_SPACING = 4
-const RIM_SPECK_PX = 2
+const RIM_SPECK_CHANCE = 0.6
+const SPECK_PTS = 6
+const SPECK_R = 0.55
+const SPECK_R_RANGE = 0.75
+const SPECK_LUMP = 0.4
+const SPECK_SHIFT = 1.4
+const SPECK_DOWN = 1.6
+const SPECK_TWIN = 0.35
+const SPECK_TWIN_SIZE = 0.6
+const SPECK_TWIN_OFF = 1.6
+const SPOT_HASH = { x: 12.9898, y: 78.233, k: 37.719, scale: 43758.5453 }
+const TAU = Math.PI * 2
+const HALF = 0.5
 const RIM_LUMP_SPACING_MIN = 10
 const RIM_LUMP_SPACING_RANGE = 22
 const RIM_LUMP_R_MIN = 1.5
@@ -145,8 +165,51 @@ function paintPatch(ctx, run, px1, px2, base, light) {
   ctx.fill()
   ctx.fillStyle = light
   for (let i = 0; i < tops.length; i += Math.max(1, Math.round(RIM_SPECK_SPACING / RIM_STEP))) {
-    rng() < 0.6 && ctx.fillRect(Math.round(tops[i].x), Math.round(tops[i].y), RIM_SPECK_PX, RIM_SPECK_PX - 1)
+    rng() < RIM_SPECK_CHANCE && paintSpeck(ctx, tops[i].x, tops[i].y)
   }
+}
+//
+// One light speck by a cushion's top spot (see the header): a lumpy blot,
+// and now and then a smaller one by it.
+//
+function paintSpeck(ctx, x, y) {
+  const cx = x + (spotNoise(x, y, 0) - HALF) * 2 * SPECK_SHIFT
+  const cy = y + spotNoise(x, y, 1) * SPECK_DOWN
+  const r = SPECK_R + spotNoise(x, y, 2) * SPECK_R_RANGE
+  paintBlot(ctx, cx, cy, r, x, y)
+  if (spotNoise(x, y, 3) >= SPECK_TWIN) return
+  const a = spotNoise(x, y, 4) * TAU
+  paintBlot(ctx, cx + Math.cos(a) * SPECK_TWIN_OFF, cy + Math.sin(a) * SPECK_TWIN_OFF, r * SPECK_TWIN_SIZE, y, x)
+}
+//
+// A lumpy round blot `r` px across about (cx, cy): its SPECK_PTS points
+// (drawn from the seed point sx, sy) joined by curves through their
+// middles.
+//
+function paintBlot(ctx, cx, cy, r, sx, sy) {
+  const turn = spotNoise(sx, sy, SPECK_PTS + 1) * TAU
+  const pts = []
+  for (let i = 0; i < SPECK_PTS; i++) {
+    const a = turn + i * TAU / SPECK_PTS
+    const out = r * (1 + (spotNoise(sx, sy, SPECK_PTS + 2 + i) - HALF) * 2 * SPECK_LUMP)
+    pts.push([cx + Math.cos(a) * out, cy + Math.sin(a) * out])
+  }
+  const last = pts[SPECK_PTS - 1]
+  ctx.beginPath()
+  ctx.moveTo((last[0] + pts[0][0]) * HALF, (last[1] + pts[0][1]) * HALF)
+  for (let i = 0; i < SPECK_PTS; i++) {
+    const p = pts[i]
+    const q = pts[(i + 1) % SPECK_PTS]
+    ctx.quadraticCurveTo(p[0], p[1], (p[0] + q[0]) * HALF, (p[1] + q[1]) * HALF)
+  }
+  ctx.fill()
+}
+//
+// A number 0 … 1 fixed for a spot and a key (see SPOT_HASH).
+//
+function spotNoise(x, y, key) {
+  const v = Math.sin(x * SPOT_HASH.x + y * SPOT_HASH.y + key * SPOT_HASH.k) * SPOT_HASH.scale
+  return v - Math.floor(v)
 }
 function paintTwigs(ctx, x1, x2, floorY, rng, color) {
   ctx.strokeStyle = color

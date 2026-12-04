@@ -62,7 +62,7 @@ const SWAY_SPEED = 1.1
 const TENSE_SWAY_SPEED = 2.4
 const SWAY_LAG = 0.55
 const SMOOTH = 4
-const THORNS = { step: 16, len: 30, tipLen: 18, from: 0.08, to: 0.9 }
+const THORNS = { step: 16, len: 26, tipLen: 16, from: 0.08, to: 0.9 }
 //
 // Roots at its foot, spread out over the ground (each `dx` off its foot,
 // heading `angle`, bending `bend` over `len` px, `w` of its foot's width
@@ -118,8 +118,12 @@ const ARM_ALARM = 0.12
 // TOUCH_GAP s without a touch — and it is wide awake, armed and on guard
 // at once, and for STRUCK s after it not spent (a touch rouses it even
 // just after a lunge) — and it lunges at once at what touched it
-// (touchedBy), whatever else is nearer: nothing gets past under it (while
-// it holds prey it goes on holding it: then one may slip by).
+// (touchedBy), whatever else is nearer: nothing gets past under it —
+// drawing its stalk back after a lunge it lunges again from there (not at
+// what it has just let go: letGo). What touches it while it is busy
+// (lunging, holding, letting go) it keeps in mind (pending) and lunges at
+// as soon as it has let go — if that is still in its reach and may still
+// be caught (cfg.mayTake).
 // A gentle one (cfg.gentle) is woken by what moves near it alone: it does
 // not feel a touch, nor a footfall — only a blow at least GENTLE_BLOW
 // hard (a landing), as a thud off to its side — and it lunges only once
@@ -296,6 +300,7 @@ const HALF = 0.5
  * @param {(x: number, y: number, r: number, out: {x: number, y: number}) => boolean} cfg.findSight - The nearest thing it watches within r px of a point (its eye; written to out); false: none
  * @param {(x: number, y: number, r: number) => *} cfg.findPrey - Prey within r px of a point (null: none)
  * @param {(prey: *, out: Object) => boolean} cfg.shapeOf - The prey's body as the coil lies round it, written to out: its middle (x, y), the way along it (ax, ay: a unit way), how far along it either way the coil goes (half), its radius there (r) — pinched in by `pinch` of it at the middle, less away from it (a bell `spread` px wide) — or, for a body not straight nor even (a newt), `bodyAt(of, along, out)` giving its middle and radius (x, y, r) `along` px from its middle; whether it is squeezed to death (kills); how long it is held (hold, s; 0: HOLD..+RANGE); how much higher its eye sits over it (eyeUp px: over a small body its eye would hide it); false once it is gone
+ * @param {(prey: *) => boolean} [cfg.mayTake] - Whether prey may still be caught now (one that touched it while it was busy, now that it is free)
  * @param {(prey: *) => void} cfg.onCatch - It has caught the prey
  * @param {(prey: *) => void} cfg.onLetGo - It lets the prey go (the hero: he is dead)
  * @param {() => {left: number, top: number, right: number, bottom: number}} cfg.getView - Visible world rect
@@ -335,6 +340,9 @@ export function create(cfg) {
     sight: { x: 0, y: 0 },
     findPrey: cfg.findPrey,
     shapeOf: cfg.shapeOf,
+    mayTake: cfg.mayTake ?? takesAny,
+    pending: null,
+    letGo: null,
     onCatch: cfg.onCatch,
     onLetGo: cfg.onLetGo,
     getView: cfg.getView,
@@ -530,8 +538,9 @@ export function touched(inst) {
 
 /**
  * Prey has touched it (see touches): as touched — and it lunges at that
- * very prey at once, whatever else is nearer, unless it holds or lunges at
- * something already (a gentle one feels nothing).
+ * very prey at once, whatever else is nearer (drawing its stalk back,
+ * too); busy with something else, it keeps that one in mind and lunges
+ * at it once free (see the header; a gentle one feels nothing).
  * @param {Object} inst - Stalk-eye inst
  * @param {*} prey - What touched it (as its findPrey gives prey)
  */
@@ -539,7 +548,12 @@ export function touchedBy(inst, prey) {
   if (inst.hidden || inst.gentle) return
   touched(inst)
   const coil = inst.coil
-  if (coil.stage !== STAGE.NONE || !inst.shapeOf(prey, coil.shape)) return
+  if (coil.stage === STAGE.RETRACT && prey === inst.letGo) return
+  if (coil.stage !== STAGE.NONE && coil.stage !== STAGE.RETRACT) {
+    prey !== coil.prey && (inst.pending = prey)
+    return
+  }
+  if (!inst.shapeOf(prey, coil.shape)) return
   coil.prey = prey
   startLunge(inst)
 }
@@ -706,6 +720,30 @@ function preyInReach(inst) {
   return prey && inst.shapeOf(prey, inst.coil.shape) && inst.coil.shape.y <= inst.y + inst.coilBelow ? prey : null
 }
 //
+// Its stalk drawn back: free again.
+//
+function freeAgain(inst) {
+  inst.coil.stage = STAGE.NONE
+  inst.letGo = null
+}
+//
+// At what touched it while it was busy (see touchedBy) — as soon as it
+// has let go, if that is still in its reach and may still be caught.
+//
+function goForPending(inst) {
+  const coil = inst.coil
+  const prey = inst.pending
+  inst.pending = null
+  if (!prey || prey === inst.letGo || !inst.mayTake(prey) || !inst.shapeOf(prey, coil.shape)) return
+  const near = Math.hypot(coil.shape.x - inst.x, coil.shape.y - inst.y) <= inst.coilR * reachOf(inst)
+  if (!near || coil.shape.y > inst.y + inst.coilBelow) return
+  coil.prey = prey
+  startLunge(inst)
+}
+function takesAny() {
+  return true
+}
+//
 // How much farther it reaches now (1 … RAGE_REACH, by its fury).
 //
 function reachOf(inst) {
@@ -713,10 +751,13 @@ function reachOf(inst) {
 }
 //
 // The lunge begins: at the spot its coil would begin round the prey as
-// it lies now.
+// it lies now, its stalk eased out from where it stands now (drawing back
+// after a lunge, too: inst.from).
 //
 function startLunge(inst) {
   const coil = inst.coil
+  copyPoints(inst.reach, inst.from)
+  inst.pending = inst.pending === coil.prey ? null : inst.pending
   coil.stage = STAGE.LUNGE
   coil.t = 0
   inst.nearFor = 0
@@ -749,7 +790,7 @@ function lunge(inst, dt) {
   seen && followPrey(inst, dt)
   const u = ease(coil.t / LUNGE)
   layReach(inst, coil.aim)
-  for (let i = 0; i <= SEGMENTS; i++) mixPoint(inst.reach[i], inst.pts[i], inst.reach[i], u)
+  for (let i = 0; i <= SEGMENTS; i++) mixPoint(inst.reach[i], inst.from[i], inst.reach[i], u)
   inst.loopCount = 0
   setEye(inst, inst.reach[SEGMENTS])
   if (coil.t < LUNGE) return
@@ -814,16 +855,18 @@ function startRetract(inst) {
   copyPoints(inst.reach, inst.from)
   coil.stage = STAGE.RETRACT
   coil.t = 0
+  inst.letGo = coil.prey
   coil.prey = null
   inst.loopCount = 0
   inst.restFor = inst.struckFor > 0 ? 0 : COOL
+  goForPending(inst)
 }
 function retract(inst) {
   const coil = inst.coil
   const u = ease(coil.t / RETRACT)
   for (let i = 0; i <= SEGMENTS; i++) mixPoint(inst.reach[i], inst.from[i], inst.pts[i], u)
   setEye(inst, inst.reach[SEGMENTS])
-  coil.t >= RETRACT && (coil.stage = STAGE.NONE)
+  coil.t >= RETRACT && freeAgain(inst)
 }
 //
 // Its stalk coiled `share` of the way round its prey: from its foot to

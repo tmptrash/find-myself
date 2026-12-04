@@ -43,9 +43,13 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // jerk (the step between eased out as its slip). A hard landing right
 // beside a ball only makes it hop (HOP); it throws a walking one on its
 // back for FLIP..+RANGE s; a landing a little farther off makes a walking
-// one curl up.
+// one curl up — each after its own start (up to STARTLE_LAG s).
 // It opens after OPEN..+RANGE s without a threat (drawn anew each time it
-// curls up), at rest, and walks off. A stalk-eye may coil round it as it
+// curls up), at rest, and walks off. Each woodlouse has its own pace
+// (drawn once, see paceOf): it curls in and out over CURL_TIME times its
+// CURL_PACE, stands up from its back OPEN_TIME times its OPEN_PACE after
+// opening, and waits SHY times longer or shorter to open — so a crowd
+// startled together never curls nor opens as one. A stalk-eye may coil round it as it
 // goes by, or as its ball rolls by (coil): it curls up at once (a rolling
 // ball stops), a hard ball the coil cannot crush,
 // and held in it it is flung off (fling) FLING_X px/s back the way it came
@@ -214,6 +218,10 @@ const FLING_MOST = 480
 const PEN_LAND = 120
 const LOB = 70
 const OPEN_TIME = 0.6
+const CURL_PACE = [0.6, 1.7]
+const OPEN_PACE = [0.6, 1.8]
+const SHY = [0.6, 1.5]
+const STARTLE_LAG = 0.35
 const FLIP = 8
 const FLIP_RANGE = 3
 const RIGHT_TIME = 0.9
@@ -355,6 +363,7 @@ const TAU = Math.PI * 2
  * @returns {Object} Woodlouse
  */
 export function create(cfg) {
+  const pace = paceOf()
   const inst = {
     live: true,
     id: `louse${cfg.id}`,
@@ -376,7 +385,9 @@ export function create(cfg) {
     energy: HALF + Math.random() * HALF,
     awake: Math.random() * AWAKE * HALF,
     calm: 0,
-    openAfter: OPEN + Math.random() * OPEN_RANGE,
+    pace,
+    openAfter: (OPEN + Math.random() * OPEN_RANGE) * pace.shy,
+    startleIn: -1,
     coiled: false,
     shunX: 0,
     shunFor: 0,
@@ -504,7 +515,7 @@ export function dropAt(inst, x, y) {
   inst.wantClimb = -1
   inst.climb = -1
   inst.calm = 0
-  inst.openAfter = OPEN + Math.random() * OPEN_RANGE
+  inst.openAfter = openDelay(inst)
   inst.grounded = false
   setState(inst, STATE.CURLED)
 }
@@ -536,7 +547,7 @@ export function jolt(inst) {
 export function startle(inst) {
   if (inst.state !== STATE.WALK && inst.state !== STATE.ESCAPE) return
   inst.calm = 0
-  curlUp(inst)
+  inst.startleIn < 0 && (inst.startleIn = Math.random() * STARTLE_LAG)
 }
 
 /**
@@ -578,7 +589,7 @@ export function fling(inst, fromX) {
   inPen(inst, inst.x) || !floor ? throwBack(inst, fromX) : lobToPen(inst, floor)
   inst.grounded = false
   inst.calm = 0
-  inst.openAfter = OPEN + Math.random() * OPEN_RANGE
+  inst.openAfter = openDelay(inst)
   inst.shunX = fromX
   inst.shunFor = SHUN
   unplug(inst)
@@ -889,7 +900,7 @@ function curlUp(inst) {
   inst.vx = 0
   inst.vy = 0
   inst.grounded = !wall
-  inst.openAfter = OPEN + Math.random() * OPEN_RANGE
+  inst.openAfter = openDelay(inst)
   setState(inst, STATE.CURLED)
 }
 //
@@ -907,7 +918,7 @@ function offWall(inst) {
 function stopBall(inst) {
   inst.vx = 0
   inst.vy = 0
-  inst.openAfter = OPEN + Math.random() * OPEN_RANGE
+  inst.openAfter = openDelay(inst)
   setState(inst, STATE.CURLED)
 }
 //
@@ -1271,7 +1282,7 @@ function landInDen(inst, eco, hole) {
   inst.stage = DEN.REST
   inst.vx = 0
   inst.calm = 0
-  inst.openAfter = OPEN + Math.random() * OPEN_RANGE
+  inst.openAfter = openDelay(inst)
   setState(inst, STATE.CURLED)
   Sense.shake(eco.tremors, eco.time, hole.x, hole.y, hole.floor, LAND_TREMOR, Sense.SRC.LOUSE)
 }
@@ -1922,8 +1933,9 @@ function move(inst, dt, eco, seen) {
   inst.turn = Math.min(1, inst.turn + dt / TURN_TIME)
   inst.stood = eco.hero.ride === inst.id
   inst.calm = inst.stood ? 0 : inst.calm
+  startleOn(inst, dt)
   const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING || (inst.den >= 0 && inst.stage === DEN.REST)
-  inst.curl = Math.max(0, Math.min(1, inst.curl + (ball ? dt : -dt) / CURL_TIME))
+  inst.curl = Math.max(0, Math.min(1, inst.curl + (ball ? dt : -dt) / (CURL_TIME * inst.pace.curl)))
   inst.placed = inst.placed && !inst.coiled
   if (inst.coiled) return
   if (inst.den >= 0) {
@@ -1933,11 +1945,39 @@ function move(inst, dt, eco, seen) {
   }
   if (ball) roll(inst, dt, eco)
   else if (inst.state === STATE.UPSIDE) inst.t >= inst.flipFor && inst.left >= 1 && setState(inst, STATE.RECOVER)
-  else if (inst.state === STATE.RECOVER) inst.t >= (inst.flipFor > 0 ? RIGHT_TIME : OPEN_TIME) && standUp(inst)
+  else if (inst.state === STATE.RECOVER) inst.t >= (inst.flipFor > 0 ? RIGHT_TIME : OPEN_TIME * inst.pace.open) && standUp(inst)
   else if (inst.climb >= 0) climbOn(inst, dt)
   else walk(inst, dt, eco, seen)
   const walking = inst.state === STATE.WALK || inst.state === STATE.ESCAPE
   seen && walking ? carry(inst, dt) : (inst.placed = false)
+}
+//
+// A startled woodlouse curls up once its own start is up (see
+// STARTLE_LAG) — if it is still on its feet out on its floor then.
+//
+function startleOn(inst, dt) {
+  if (inst.startleIn < 0) return
+  inst.startleIn -= dt
+  if (inst.startleIn >= 0) return
+  inst.startleIn = -1
+  const walking = inst.state === STATE.WALK || inst.state === STATE.ESCAPE
+  walking && inst.den < 0 && !inst.coiled && curlUp(inst)
+}
+//
+// A woodlouse's own pace (see CURL_PACE): its curling, its standing up
+// and its shyness, each drawn once.
+//
+function paceOf() {
+  return { curl: randomIn(CURL_PACE), open: randomIn(OPEN_PACE), shy: randomIn(SHY) }
+}
+function randomIn([from, to]) {
+  return from + Math.random() * (to - from)
+}
+//
+// How long it waits to open this time (see OPEN, SHY).
+//
+function openDelay(inst) {
+  return (OPEN + Math.random() * OPEN_RANGE) * inst.pace.shy
 }
 //
 // An angle brought round into -π … π.

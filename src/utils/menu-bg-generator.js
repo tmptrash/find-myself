@@ -31,7 +31,7 @@ import { groundEarthLayersColor, paintLayeredEarthBand } from '../sections/fores
 import { FOREST_LAYER_GRADE, applyParallaxPostFxToContext } from '../sections/forest/utils/forest-parallax-grain.js'
 import { forestDepthBlurRadiusPx } from '../sections/forest/utils/forest-focus-depth.js'
 import { forestFloorPainterColors } from '../sections/forest/components/forest-floor.js'
-import { drawGroundRimToCanvas } from './draw-ground-rim.js'
+import { drawGroundRimToCanvas, drawMossToCanvas } from './draw-ground-rim.js'
 //
 // Canvas matches the live kaplay viewport (native window resolution) so the
 // sprite needs no stretching when drawn full-screen. These start out at the
@@ -142,6 +142,14 @@ const DECOR_NIGHT = 0.22
 const SOIL_NIGHT = 0.35
 const RIM_NIGHT = 0.12
 const RIM_SCALE = 2
+//
+// Moss along the whole ground line over the decor's feet (paintFrontMoss):
+// as the rim's moss at the middle, MOSS_EDGE_GROW times as big at either
+// edge (growing as the MOSS_EDGE_POW power of the way out there).
+//
+const MOSS_EDGE_GROW = 1.8
+const MOSS_EDGE_POW = 1.4
+const HALF_W = 0.5
 //
 // Its moss and litter cushions (and twigs) sink into the rim's dark soil
 // lip by design, which reads as soil here: they are painted apart and laid
@@ -289,7 +297,8 @@ export function generateMenuBackgroundLayers(bgFillHex = DEFAULT_BG_FILL_HEX, op
   //
   // Composition order: sky/moon, the far tree rows, the layered soil over
   // the sky below ground, buried stones; then on the front plane the front
-  // row, the level's ragged ground rim, and ground decor standing on it.
+  // row, the level's ragged ground rim, ground decor standing on it, and
+  // moss over the decor's feet along the whole ground line.
   //
   // Grass, fireflies and clouds are intentionally NOT painted here — the
   // `ready` scene renders them as animated overlays.
@@ -306,6 +315,7 @@ export function generateMenuBackgroundLayers(bgFillHex = DEFAULT_BG_FILL_HEX, op
   paintTreeRow(fctx, rows[FRONT_ROW], s, night, rowNight[FRONT_ROW], blur)
   paintGroundRim(fctx, night)
   paintGroundDecor(fctx, s, night)
+  paintFrontMoss(fctx, night)
   return { back, front }
 }
 
@@ -420,6 +430,26 @@ function paintTreeRow(ctx, row, s, night, amount, blur) {
     grade: FOREST_LAYER_GRADE[row.grade]
   })
   composeTinted(ctx, layer, night, amount)
+}
+//
+// Moss over the ground decor's feet, from the left edge to the right one,
+// bigger toward either (see MOSS_EDGE_GROW): painted as the rim is
+// (RIM_SCALE larger, raised onto the lip), tinted towards the night.
+//
+function paintFrontMoss(ctx, night) {
+  const layer = newLayer()
+  const lctx = layer.getContext('2d')
+  const w = CANVAS_W / RIM_SCALE
+  lctx.scale(RIM_SCALE, RIM_SCALE)
+  drawMossToCanvas(lctx, {
+    x1: 0,
+    x2: w,
+    floorY: GROUND_Y / RIM_SCALE - CUSHION_LIFT,
+    rng: Math.random,
+    colors: forestFloorPainterColors().rim,
+    grow: x => 1 + (MOSS_EDGE_GROW - 1) * Math.pow(Math.abs(x - w * HALF_W) / (w * HALF_W), MOSS_EDGE_POW)
+  })
+  composeTinted(ctx, layer, night, RIM_NIGHT)
 }
 //
 // Ground stones, plants and mushrooms standing on the ground line (cut off

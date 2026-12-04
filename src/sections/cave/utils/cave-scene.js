@@ -42,6 +42,10 @@ const WALL_TOP_Y = 0
 // below this.
 //
 const CEILING_REACH_Y = 720
+//
+// The ceiling's ragged underside starts this far into a wall's face.
+//
+const FACE_TUCK = 8
 let submersionBottom = null
 
 /**
@@ -147,10 +151,12 @@ function wallMass(dir) {
 //
 // Ceiling in two soil masses either side of the roots' hole, left
 // unshaded (the platforms' colour): a ragged underside (edgeB) along its
-// line, a ragged lip down each wandering side of the hole (the
-// underside's pieces turned on their side, as on a ledge's free end, the
-// chain run so their ragged side faces the hole) and a corner piece where
-// the lip meets the underside.
+// line — from where it comes down into the wall (FACE_TUCK px into it),
+// not on along the line under the wall's soil, whose last pieces stuck
+// out of the wall's face as a shelf —, a ragged lip down each wandering
+// side of the hole (the underside's pieces turned on their side, as on a
+// ledge's free end, the chain run so their ragged side faces the hole)
+// and a corner piece where the lip meets the underside.
 //
 function paintCeiling(ctx, rect) {
   if (rect.y1 > CEILING_REACH_Y) return
@@ -192,7 +198,7 @@ function ceilingBody(outerX, lip) {
   return {
     core,
     edges: [
-      { name: 'edgeB', pts: under },
+      { name: 'edgeB', pts: under.filter(pt => Layout.leftWallX(pt.y) - FACE_TUCK <= pt.x && pt.x <= Layout.rightWallX(pt.y) + FACE_TUCK) },
       { name: 'edgeB', pts: lip > 0 ? lipPts.slice().reverse() : lipPts }
     ],
     corners: [{ name: lip > 0 ? 'cornerBR' : 'cornerBL', x: lipX, y: lipY }]

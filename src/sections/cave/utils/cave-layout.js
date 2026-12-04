@@ -13,8 +13,22 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 // is the bottom of the world; stalk-eyes stand along the way through
 // both.
 //
+//
+// The slabs of soil are thick: the hall's floor (the lake's bed) grows
+// HALL_GROW px down from the shape it was drawn at, the upper corridor's
+// PASSAGE_GROW, the soil under the lower one GROUND_GROW — everything
+// under each moved down that much (grownY: the Y's below are written as
+// they were drawn, under HALL_LINE the upper corridor's, under
+// PASSAGE_LINE the lower one's), the world that much taller.
+//
+const HALL_GROW = 230
+const PASSAGE_GROW = 240
+const GROUND_GROW = 200
+const HALL_LINE = 1300
+const PASSAGE_LINE = 1860
+const DRAWN_H = 2380
 export const WORLD_W = 2760
-export const WORLD_H = 2380
+export const WORLD_H = DRAWN_H + HALL_GROW + PASSAGE_GROW + GROUND_GROW
 //
 // Invisible wall bodies along both edges; the painted earth is wider and
 // ragged, so the hero can tuck slightly into its broken outline.
@@ -121,8 +135,7 @@ const K = PLATFORM_KIND
 // the right one ends at the shaft (SHAFT_X1).
 //
 const BANK_Y = 780
-export const PASSAGE_TOP_Y = 1310
-const PASSAGE_FLOOR_Y = 1655
+export const PASSAGE_TOP_Y = grownY(1310)
 const SHAFT_X1 = 2500
 //
 // The lake hall's underside — the upper burrow's ceiling — hangs in
@@ -131,7 +144,7 @@ const SHAFT_X1 = 2500
 // a flat stretch or a small bump there, never an even wave —, never so
 // low that the corridor under it gets narrow.
 //
-const HALL_UNDERSIDE = [[0, 1314], [70, 1326], [150, 1318], [215, 1352], [280, 1340], [350, 1384], [420, 1361], [470, 1372], [560, 1330], [610, 1338], [690, 1324], [770, 1376], [830, 1352], [880, 1408], [960, 1366], [1030, 1342], [1120, 1350], [1170, 1336], [1240, 1372], [1300, 1360], [1350, 1330], [1450, 1340], [1520, 1322], [1600, 1360], [1650, 1344], [1720, 1392], [1790, 1404], [1850, 1368], [1930, 1336], [2010, 1352], [2080, 1342], [2140, 1384], [2190, 1372], [2260, 1330], [2330, 1346], [2400, 1372], [2450, 1358], [SHAFT_X1, 1330]]
+const HALL_UNDERSIDE = grownKnots([[0, 1314], [70, 1326], [150, 1318], [215, 1352], [280, 1340], [350, 1384], [420, 1361], [470, 1372], [560, 1330], [610, 1338], [690, 1324], [770, 1376], [830, 1352], [880, 1408], [960, 1366], [1030, 1342], [1120, 1350], [1170, 1336], [1240, 1372], [1300, 1360], [1350, 1330], [1450, 1340], [1520, 1322], [1600, 1360], [1650, 1344], [1720, 1392], [1790, 1404], [1850, 1368], [1930, 1336], [2010, 1352], [2080, 1342], [2140, 1384], [2190, 1372], [2260, 1330], [2330, 1346], [2400, 1372], [2450, 1358], [SHAFT_X1, 1330]])
 //
 // The burrows: the upper corridor's floor is one slab (`passage`, which
 // the shaft by the right wall comes down to) from the right wall to a
@@ -150,7 +163,7 @@ const HALL_UNDERSIDE = [[0, 1314], [70, 1326], [150, 1318], [215, 1352], [280, 1
 //
 const BURROW_SHAFT = [WALL_COLLIDE_W, 310]
 const SHAFT_STEP_DX = { left: 18, right: 44 }
-const DEEP_FLOOR_Y = 2180
+const DEEP_FLOOR_Y = grownY(2180)
 //
 // The shaft's last step stands out in the lower corridor, past the slab's
 // end: within a jump of the floor there and of the step above it.
@@ -175,6 +188,14 @@ const SHAFT_L_IN = 34
 const PERCH_X = 410
 const PERCH_Y = 688
 const SHAFT_R_IN = 114
+//
+// Where the slabs grew (see HALL_GROW) the shafts grew longer: more stones
+// zigzag down them there — SHAFT_FILL in the right shaft, between its
+// stone at 1275 and the next one, GAP_FILL in the burrows' shaft, between
+// its third stone and its fourth (world Y's).
+//
+const SHAFT_FILL = [1340, 1405, 1470, 1530]
+const GAP_FILL = [2126, 2188, 2250, 2313]
 export const PLATFORMS = [
   {
     id: HALL_FLOOR_ID,
@@ -191,9 +212,9 @@ export const PLATFORMS = [
     id: 'passage',
     x1: BURROW_SHAFT[1],
     x2: WORLD_W,
-    y: 1640,
-    top: [[BURROW_SHAFT[1], 1640], [390, 1626], [470, 1578], [540, 1592], [640, 1648], [780, 1652], [860, 1640], [980, 1630], [1100, 1636], [1190, 1640], [1290, 1590], [1400, 1556], [1520, 1562], [1620, 1610], [1760, 1630], [1880, 1640], [2000, 1632], [2080, 1618], [2150, 1596], [2228, 1646], [2300, PASSAGE_FLOOR_Y], [2460, 1648], [2600, PASSAGE_FLOOR_Y], [WORLD_W, PASSAGE_FLOOR_Y - 4]],
-    bottom: [[BURROW_SHAFT[1], 1885], [600, 1865], [860, 1880], [1100, 1880], [1300, 1920], [1600, 1890], [1880, 1870], [2120, 1875], [2400, 1910], [WORLD_W, 1890]],
+    y: grownY(1640),
+    top: grownKnots([[BURROW_SHAFT[1], 1640], [390, 1626], [470, 1578], [540, 1592], [640, 1648], [780, 1652], [860, 1640], [980, 1630], [1100, 1636], [1190, 1640], [1290, 1590], [1400, 1556], [1520, 1562], [1620, 1610], [1760, 1630], [1880, 1640], [2000, 1632], [2080, 1618], [2150, 1596], [2228, 1646], [2300, 1655], [2460, 1648], [2600, 1655], [WORLD_W, 1651]]),
+    bottom: grownKnots([[BURROW_SHAFT[1], 1885], [600, 1865], [860, 1880], [1100, 1880], [1300, 1920], [1600, 1890], [1880, 1870], [2120, 1875], [2400, 1910], [WORLD_W, 1890]]),
     kind: K.LEDGE,
     seed: 59
   },
@@ -214,23 +235,31 @@ export const PLATFORMS = [
   { id: 'shaft9', x: shaftR(20), y: 1120, w: 60, piece: 'float4', kind: K.FLOAT, seed: 69 },
   { id: 'shaft10', x: shaftL(5), y: 1202, w: 55, piece: 'float17', kind: K.FLOAT, seed: 70 },
   { id: 'shaft11', x: shaftR(27), y: 1275, w: 60, piece: 'float3', kind: K.FLOAT, seed: 71 },
-  { id: 'shaft12', x: shaftL(0), y: 1360, w: 60, piece: 'float9', kind: K.FLOAT, seed: 72 },
-  { id: 'shaft13', x: shaftR(11), y: 1440, w: 60, piece: 'float6', kind: K.FLOAT, seed: 73 },
-  { id: 'shaft14', x: shaftL(0), y: 1514, w: 55, piece: 'float13', kind: K.FLOAT, seed: 74 },
-  { id: 'shaft15', x: shaftR(35), y: 1544, w: 60, piece: 'float4', kind: K.FLOAT, seed: 75 },
-  { id: 'gap1', x: shaftStep(0), y: 1700, w: 60, piece: 'float6', kind: K.FLOAT, seed: 101 },
-  { id: 'gap2', x: shaftStep(1), y: 1772, w: 55, piece: 'float1', kind: K.FLOAT, seed: 102 },
-  { id: 'gap3', x: shaftStep(-1), y: 1834, w: 60, piece: 'float3', kind: K.FLOAT, seed: 103 },
-  { id: 'gap4', x: shaftStep(1), y: 1906, w: 60, piece: 'float8', kind: K.FLOAT, seed: 104 },
-  { id: 'gap5', x: shaftStep(-1), y: 1978, w: 55, piece: 'float4', kind: K.FLOAT, seed: 105 },
-  { id: 'gap6', x: shaftStep(1), y: 2050, w: 60, piece: 'float17', kind: K.FLOAT, seed: 117 },
-  { id: 'gap7', x: GAP7_X, y: 2068, w: 55, piece: 'float9', kind: K.FLOAT, seed: 118 },
-  { id: 'burrowA', x: 700, y: 1573, w: 60, piece: 'float17', kind: K.FLOAT, seed: 111 },
-  { id: 'burrowB', x: 1705, y: 1531, w: 60, piece: 'float4', kind: K.FLOAT, seed: 112 },
-  { id: 'deepA', x: 440, y: 2039, w: 60, piece: 'float8', kind: K.FLOAT, seed: 113 },
-  { id: 'deepB', x: 1340, y: 2058, w: 60, piece: 'float6', kind: K.FLOAT, seed: 114 },
-  { id: 'deepC', x: 1480, y: 2026, w: 55, piece: 'float1', kind: K.FLOAT, seed: 115 },
-  { id: 'deepD', x: 2330, y: 2060, w: 60, piece: 'float3', kind: K.FLOAT, seed: 116 }
+  { id: 'shaft11a', x: shaftL(8), y: SHAFT_FILL[0], w: 55, piece: 'float13', kind: K.FLOAT, seed: 76 },
+  { id: 'shaft11b', x: shaftR(14), y: SHAFT_FILL[1], w: 60, piece: 'float6', kind: K.FLOAT, seed: 77 },
+  { id: 'shaft11c', x: shaftL(3), y: SHAFT_FILL[2], w: 60, piece: 'float16', kind: K.FLOAT, seed: 78 },
+  { id: 'shaft11d', x: shaftR(24), y: SHAFT_FILL[3], w: 55, piece: 'float1', kind: K.FLOAT, seed: 79 },
+  { id: 'shaft12', x: shaftL(0), y: grownY(1360), w: 60, piece: 'float9', kind: K.FLOAT, seed: 72 },
+  { id: 'shaft13', x: shaftR(11), y: grownY(1440), w: 60, piece: 'float6', kind: K.FLOAT, seed: 73 },
+  { id: 'shaft14', x: shaftL(0), y: grownY(1514), w: 55, piece: 'float13', kind: K.FLOAT, seed: 74 },
+  { id: 'shaft15', x: shaftR(35), y: grownY(1544), w: 60, piece: 'float4', kind: K.FLOAT, seed: 75 },
+  { id: 'gap1', x: shaftStep(0), y: grownY(1700), w: 60, piece: 'float6', kind: K.FLOAT, seed: 101 },
+  { id: 'gap2', x: shaftStep(1), y: grownY(1772), w: 55, piece: 'float1', kind: K.FLOAT, seed: 102 },
+  { id: 'gap3', x: shaftStep(-1), y: grownY(1834), w: 60, piece: 'float3', kind: K.FLOAT, seed: 103 },
+  { id: 'gap3a', x: shaftStep(1), y: GAP_FILL[0], w: 55, piece: 'float9', kind: K.FLOAT, seed: 119 },
+  { id: 'gap3b', x: shaftStep(-1), y: GAP_FILL[1], w: 60, piece: 'float15', kind: K.FLOAT, seed: 120 },
+  { id: 'gap3c', x: shaftStep(1), y: GAP_FILL[2], w: 60, piece: 'float3', kind: K.FLOAT, seed: 121 },
+  { id: 'gap3d', x: shaftStep(-1), y: GAP_FILL[3], w: 55, piece: 'float8', kind: K.FLOAT, seed: 122 },
+  { id: 'gap4', x: shaftStep(1), y: grownY(1906), w: 60, piece: 'float8', kind: K.FLOAT, seed: 104 },
+  { id: 'gap5', x: shaftStep(-1), y: grownY(1978), w: 55, piece: 'float4', kind: K.FLOAT, seed: 105 },
+  { id: 'gap6', x: shaftStep(1), y: grownY(2050), w: 60, piece: 'float17', kind: K.FLOAT, seed: 117 },
+  { id: 'gap7', x: GAP7_X, y: grownY(2068), w: 55, piece: 'float9', kind: K.FLOAT, seed: 118 },
+  { id: 'burrowA', x: 700, y: grownY(1573), w: 60, piece: 'float17', kind: K.FLOAT, seed: 111 },
+  { id: 'burrowB', x: 1705, y: grownY(1531), w: 60, piece: 'float4', kind: K.FLOAT, seed: 112 },
+  { id: 'deepA', x: 440, y: grownY(2039), w: 60, piece: 'float8', kind: K.FLOAT, seed: 113 },
+  { id: 'deepB', x: 1340, y: grownY(2058), w: 60, piece: 'float6', kind: K.FLOAT, seed: 114 },
+  { id: 'deepC', x: 1480, y: grownY(2026), w: 55, piece: 'float1', kind: K.FLOAT, seed: 115 },
+  { id: 'deepD', x: 2330, y: grownY(2060), w: 60, piece: 'float3', kind: K.FLOAT, seed: 116 }
 ].map(p => (p.kind === K.FLOAT ? { ...p, x1: p.x - p.w / 2, x2: p.x + p.w / 2 } : p))
 //
 // The stalk-eyes along the hero's way through both corridors under the
@@ -367,6 +396,18 @@ const CORNER_STEPS = 8
 const HALF = 0.5
 let ceilingBulges = null
 const wallJags = new Map()
+
+/**
+ * A world Y under the hall as it was drawn, moved down as the slabs over
+ * it have grown (see HALL_GROW): by HALL_GROW under HALL_LINE (the upper
+ * corridor's), by PASSAGE_GROW more under PASSAGE_LINE (the lower one's);
+ * above them as it is.
+ * @param {number} y - Y as drawn
+ * @returns {number} World Y
+ */
+export function grownY(y) {
+  return y + (y > HALL_LINE ? HALL_GROW : 0) + (y > PASSAGE_LINE ? PASSAGE_GROW : 0)
+}
 
 /**
  * Ragged underside of the ceiling at world X (the entry hole not cut).
@@ -697,4 +738,11 @@ function isInOval(h, x, y, margin) {
   const hx = (x - h.x) / (h.rx + margin)
   const hy = (y - h.y) / (h.ry + margin)
   return hx * hx + hy * hy < 1
+}
+//
+// [x, y] knots as drawn, their Y's moved down as the slabs over them grew
+// (grownY).
+//
+function grownKnots(knots) {
+  return knots.map(([x, y]) => [x, grownY(y)])
 }

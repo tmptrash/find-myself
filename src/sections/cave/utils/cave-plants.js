@@ -137,9 +137,12 @@ const ROOT_H_RANGE = 60
 // every loneGap..+loneGapRange px (LONE_LEAF_SHARE of the islands' and
 // lone ones leafy, the rest sprouts), so no stretch of a top is bare. Each
 // where it can grow (moved on past a stone, else left out; the spots kept
-// clear keep only their kitR clear of it). FRONT_SHARE of the kit's
-// pieces on the tops grow in front of the hero (cave-front.js paints
-// them), the rest behind him. Under the ledges and the ceiling VINE_CHANCE
+// clear keep only their kitR clear of it). The low greenery grows in
+// front of the hero (cave-front.js paints it): FRONT_SHARE of the kit's
+// pieces on the tops — all of them —, and of the bigger plants the low
+// ones (FRONT_KINDS: sprouts and tiny ones); the tall ones (bushes,
+// mushrooms, stems) stand behind him, hiding nothing of him (the glow
+// aphids live on them, cave-aphid.js). Under the ledges and the ceiling VINE_CHANCE
 // of the hanging plants are the kit's vines, at VINE_SCALE of their size.
 //
 const KIT_MOSS = 'kitMoss'
@@ -162,7 +165,8 @@ const ISLE_MIN = 2
 const ISLE_RANGE = 1
 const ISLE_SPREAD = 14
 const LONE_LEAF_SHARE = 0.5
-const FRONT_SHARE = 0.7
+const FRONT_SHARE = 1
+const FRONT_KINDS = ['sprout', 'tiny']
 const KIT_SCALES = { [KIT_SPROUT]: SPROUT_SCALE, [KIT_MOSS]: MOSS_SCALE }
 const VINE_CHANCE = 0.4
 const VINE_SCALE = 0.45
@@ -355,8 +359,8 @@ function place() {
 // hall's underside BURROW_KEEP stay — of those that hang from a ceiling
 // or a ledge's underside (roots too) only BURROW_KEEP_HUNG — picked by a
 // draw of their own (the hall's greenery is as it was), and those that
-// stay are BURROW_SIZE of their size and never grow in front of what
-// walks there.
+// stay are BURROW_SIZE of their size (the low greenery still in front of
+// the hero).
 //
 function thinBurrows(all) {
   const rng = createSeededRandom(BURROW_SEED)
@@ -369,7 +373,7 @@ function thinBurrows(all) {
 //
 function shrunk(pl, size) {
   const box = { x1: pl.x + (pl.box.x1 - pl.x) * size, x2: pl.x + (pl.box.x2 - pl.x) * size, y1: pl.y + (pl.box.y1 - pl.y) * size, y2: pl.y + (pl.box.y2 - pl.y) * size }
-  return { ...pl, h: pl.h * size, box, front: false }
+  return { ...pl, h: pl.h * size, box }
 }
 //
 // A small platform's one plant: over the lake one of FLOAT_KINDS; in the
@@ -381,6 +385,7 @@ function placeOnFloat(rng, out, p) {
   const low = isLow(p)
   const kind = pickKind(rng, low ? BEDS[Math.floor(rng() * BEDS.length)].kinds : FLOAT_KINDS)
   const plant = standing(pickName(rng, kind), x, (kind.hMin + rng() * kind.hRange) * (low ? FLOAT_SHRINK : 1), rng() < HALF, topOf(p))
+  plant.front = isLowGreen(plant.name)
   plant.fits && out.push(plant)
 }
 function placeOnTop(rng, out, p) {
@@ -401,6 +406,7 @@ function placeOnTop(rng, out, p) {
       x = stone.x2 + STONE_CLEAR + (x - plant.box.x1) + STEP
       plant = standing(name, x, h, flip, ground)
     }
+    plant.front = isLowGreen(name)
     x < to && plant.fits && isClear(x, p.id) && !inLake(x, ground(x)) && out.push(plant)
   }
 }
@@ -463,6 +469,7 @@ function placeBed(rng, out, p, bed) {
       x = stone.x2 + STONE_CLEAR + (x - plant.box.x1) + STEP
       plant = standing(name, x, h, flip, ground)
     }
+    plant.front = isLowGreen(name)
     x < bed.x2 && plant.fits && isClear(x, p.id) && out.push(plant)
   }
 }
@@ -553,6 +560,13 @@ function kitHeight(rng, name, scale) {
 //
 function bigStonesOn(p) {
   return Platform.frontStones().filter(stone => stone.p === p).map(stone => ({ x1: stone.x - Atlas.widthAt(stone.name, stone.h) / 2, x2: stone.x + Atlas.widthAt(stone.name, stone.h) / 2 }))
+}
+//
+// Whether a plant is of the low greenery that grows in front of the hero
+// (see FRONT_KINDS).
+//
+function isLowGreen(name) {
+  return FRONT_KINDS.some(prefix => name.startsWith(prefix))
 }
 //
 // The stone (with its joints) a plant would stand on, if any.

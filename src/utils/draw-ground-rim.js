@@ -30,6 +30,7 @@ const RIM_PATCH_RISE_RANGE = 3
 const RIM_PATCH_SINK = 2
 const RIM_PATCH_JITTER = 1.2
 const RIM_SPECK_SPACING = 4
+const MOSS_GAP_SHARE = 0.4
 const RIM_SPECK_CHANCE = 0.6
 const SPECK_PTS = 6
 const SPECK_R = 0.55
@@ -85,6 +86,30 @@ export function drawGroundRimToCanvas(ctx, opts) {
   paintLumps(ground, x1, x2, floorY, rng, colors.earth)
   paintPatches(parts.cushions ?? ctx, { x1, x2, floorY, rng, colors, taper })
   paintTwigs(parts.twigs ?? ctx, x1, x2, floorY, rng, colors.soil)
+}
+
+/**
+ * Moss cushions alone along [x1, x2] at floorY (as the rim's moss
+ * patches, tapered at their ends, laid end to end with MOSS_GAP_SHARE of
+ * the rim's gaps between them), each `grow(x)` times as long and as high
+ * at its start x — to lay over whatever stands on the ground line.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {Object} opts
+ * @param {number} opts.x1 - Left world X
+ * @param {number} opts.x2 - Right world X
+ * @param {number} opts.floorY - Ground Y
+ * @param {() => number} opts.rng - Random in [0, 1)
+ * @param {{moss: string, mossLight: string}} opts.colors - CSS colours
+ * @param {(x: number) => number} opts.grow - A cushion's size at an X (1: the rim's own)
+ */
+export function drawMossToCanvas(ctx, opts) {
+  const { x1, x2, floorY, rng, colors, grow } = opts
+  for (let x = x1; x < x2;) {
+    const scale = grow(x)
+    const len = (RIM_PATCH_MIN + rng() * RIM_PATCH_RANGE) * scale
+    paintPatch(ctx, { floorY, rng, taper: true, scale }, x, Math.min(x2, x + len), colors.moss, colors.mossLight)
+    x += len + rng() * RIM_PATCH_GAP_MAX * MOSS_GAP_SHARE
+  }
 }
 
 /**
@@ -144,11 +169,12 @@ function paintPatches(ctx, run) {
 //
 // One cushion: its top arches up from the line (and, tapered, from its own
 // foot RIM_PATCH_SINK px under it, its ragged edge calming toward the ends
-// too, so both ends meet the foot in a point).
+// too, so both ends meet the foot in a point) — `run.scale` times as high
+// (1 when not given).
 //
 function paintPatch(ctx, run, px1, px2, base, light) {
   const { floorY, rng, taper } = run
-  const rise = RIM_PATCH_RISE_MIN + rng() * RIM_PATCH_RISE_RANGE
+  const rise = (RIM_PATCH_RISE_MIN + rng() * RIM_PATCH_RISE_RANGE) * (run.scale ?? 1)
   const edge = taper ? RIM_PATCH_SINK : 0
   const w = px2 - px1
   const tops = []

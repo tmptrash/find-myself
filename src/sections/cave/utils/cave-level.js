@@ -85,7 +85,7 @@ const KEY_REACHED = 'cave.reached'           // Menu shows the cave's icon once 
 // dev scene.
 //
 const KEY_KEPT = 'cave.inhabitants'
-const KEEP_VERSION = 4
+const KEEP_VERSION = 5
 const PAGE_HIDE = 'pagehide'
 //
 // Draw order: the back wall, the fireflies (behind the soil: they fly
@@ -141,7 +141,7 @@ const Z_ECO = Z_WORLD + 0.75
 //
 const HAGGY_SEED = 4711
 const Z_HAGGY_BACK = Z_WORLD + 0.385
-const HAGGY_START = { x: 1450, y: 1470 }
+const HAGGY_START = { x: 1450, y: Layout.grownY(1470) }
 //
 // What the blind climber (cave-haggy.js) may touch and eat: the hero
 // (his body BEING_HERO_R px round) and the runners (cave-haggy-prey.js).
@@ -212,6 +212,7 @@ const LAKE_SKY_TOP = 140
 const LAKE_SKY_LOW = 30
 const Z_LIGHTS = 9
 const Z_FRONT = CFG.visual.zIndex.player + 1
+const Z_FRONT_PLANTS = CFG.visual.zIndex.player + 0.25
 const Z_NEWTS = CFG.visual.zIndex.player + 0.5
 const Z_BITTEN_HERO = CFG.visual.zIndex.player
 const Z_LURKER_TOP = Z_FRONT + 0.5
@@ -229,6 +230,15 @@ const PINCH_SPREAD = 14
 const BULGE = 0.16
 const BULGE_UP = 20
 const PINCH_OVERLAP = 0.6
+//
+// In the trumpeter's funnel (see drawBittenHero `funnel`): the hero
+// squeezed under its rim, the full squeeze FUNNEL_RAMP px under it; his
+// head over it pressed out up to HEAD_SWELL of his width (at PINCH),
+// HEAD_RAMP px over the rim on up.
+//
+const FUNNEL_RAMP = 26
+const HEAD_SWELL = 0.12
+const HEAD_RAMP = 18
 //
 // A newt's bite: the hero, out of the world at once, is drawn where he
 // stood, his eyes shut, his body dented in from the newt's side where its
@@ -366,6 +376,20 @@ const PHYSICS_STEP = 1 / 50
 const RIDE_SLACK = 16
 const RIDE_EPS = 1
 const PARK_Y = -10000
+//
+// The soil's sides stop the hero as its tops hold him up (blockSides): a
+// step that carries his leading edge (SIDE_HALF px off his middle) into
+// soil anywhere from SIDE_FROM px over his feet up to SIDE_TO px (read
+// every SIDE_STEP px) — soil his edge was not in a step before: a
+// platform's end, a stone's side — is taken back, and he stands against
+// it. A slope under his feet is no side (it rises less than SIDE_FROM
+// over his half width); inside the soil already — jumping up through a
+// ledge from under it — nothing stops him.
+//
+const SIDE_HALF = 12
+const SIDE_FROM = 22
+const SIDE_TO = 58
+const SIDE_STEP = 6
 //
 // The side walls are broken rock standing out past their straight
 // colliders, their foot curving up into them (cave-layout.js): the hero
@@ -770,6 +794,7 @@ function updateHero(inst, char) {
   inst.thrown && settleThrow(inst, char)
   char.isGrounded() && Hero.snapPosToPixels(inst.heroInst)
   rideGround(inst, char)
+  blockSides(inst, char)
   trackLanding(inst, char)
   Lantern.onUpdate(inst.lantern, shows(inst, Layers.LAYER.MUSHROOM) ? inst.heroInst : null) && lanternBounce(inst)
   trackSafeSpot(inst, char)
@@ -1537,6 +1562,27 @@ function rideGround(inst, char) {
   bottom > hit.y + CATCH_EMBED && Hero.shift(inst.heroInst, 0, hit.y + CATCH_EMBED - bottom)
 }
 //
+// The soil's sides stop him (see SIDE_HALF): a step into soil his leading
+// edge was not in taken back.
+//
+function blockSides(inst, char) {
+  const x = char.pos.x
+  const prevX = inst.sideX ?? x
+  inst.sideX = x
+  if (x === prevX) return
+  const feet = char.pos.y + Layout.HERO_FEET_DY
+  const lead = Math.sign(x - prevX) * SIDE_HALF
+  if (!soilInBand(x + lead, feet) || soilInBand(prevX + lead, feet)) return
+  Hero.shift(inst.heroInst, prevX - x, 0)
+  inst.sideX = prevX
+}
+function soilInBand(x, feet) {
+  for (let up = SIDE_FROM; up <= SIDE_TO; up += SIDE_STEP) {
+    if (Surface.isSoil(x, feet - up)) return true
+  }
+  return false
+}
+//
 // What he stood on is gone from under him on dry land (a woodlouse's ball
 // opened, taken or knocked away; its layer hidden): the step is parked and
 // he falls from where he is. Kaplay carries a rider along with his
@@ -1744,7 +1790,8 @@ function createHud(inst) {
 // hero (behind the soil), the terrain (the lake's bowl in it) with the
 // lake's algae and the lantern, the see-through water,
 // the fish's splashes and the striders on it, the mushroom's fireflies,
-// the stones in front of the hero and the screen frame.
+// the low plants in front of the hero (under the newts), the stones in
+// front of him and the screen frame.
 //
 function addDrawLayers(inst) {
   const k = inst.k
@@ -1775,7 +1822,8 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_BITTEN_HERO), { draw: () => drawBittenByNewt(inst) }])
   k.add([k.z(Z_BITTEN_HERO), { draw: () => drawCoiledHero(inst) }])
   k.add([k.z(Z_LIGHTS), { draw: () => drawLights(inst) }])
-  k.add([k.z(Z_FRONT), { draw: () => Front.onDraw(inst.front, View.worldRect(inst.view)) }])
+  k.add([k.z(Z_FRONT_PLANTS), { draw: () => Front.onDraw(inst.front, View.worldRect(inst.view), Front.FRONT_PART.PLANTS) }])
+  k.add([k.z(Z_FRONT), { draw: () => Front.onDraw(inst.front, View.worldRect(inst.view), Front.FRONT_PART.STONES) }])
   k.add([k.z(Z_GIANT_DEBUG), { draw: () => inst.giantDebug && Giant.onDrawDebug(inst.giant) }])
   inst.layers && k.add([k.z(Z_LAYERS), { draw: () => Layers.onDraw(inst.layers) }])
   k.add([k.z(Z_FRAME), { draw: () => View.onDrawFrame(inst.view) }])
@@ -2178,7 +2226,7 @@ function drawEatenHero(inst, at, angle, bite = null) {
   k.pushTranslate(k.vec2(at.x, at.y))
   k.pushRotate(angle)
   if (bite === null) Hero.drawStandingHero(k, inst.eatenLegs, { x: 0, y: 0, sprite, groundY: null })
-  else drawBittenHero(inst, sprite, bite, PINCH + PINCH_PULSE * (HALF + HALF * Math.sin(inst.k.time() * PINCH_HZ * TAU)), 0, null)
+  else drawBittenHero(inst, sprite, bite, PINCH + PINCH_PULSE * (HALF + HALF * Math.sin(inst.k.time() * PINCH_HZ * TAU)), 0, null, true)
   k.popTransform()
 }
 //
@@ -2192,9 +2240,11 @@ function drawEatenHero(inst, at, angle, bite = null) {
 // as it works on him, PINCH_HZ times a second) or dented in from one
 // (side -1 / 1: a newt's jaws, his other side kept where it is); his legs
 // as ever — dangling, or standing on the ground `groundY` px under his
-// centre.
+// centre. In the trumpeter's funnel (`funnel`: `bite` its rim) it is his
+// body under the rim that is squeezed and his head over it that is
+// pressed out (see FUNNEL_RAMP).
 //
-function drawBittenHero(inst, sprite, bite, squeeze, side, groundY) {
+function drawBittenHero(inst, sprite, bite, squeeze, side, groundY, funnel = false) {
   const k = inst.k
   const legs = inst.eatenLegs
   const data = k.getSprite(sprite)?.data
@@ -2206,12 +2256,23 @@ function drawBittenHero(inst, sprite, bite, squeeze, side, groundY) {
   const top = legs.bodyDy - data.height * HALF
   for (let b = 0; b < PINCH_BANDS; b++) {
     const y = top + (b + HALF) * h
-    const near = (y - bite) / PINCH_SPREAD
-    const over = (y - bite + BULGE_UP) / PINCH_SPREAD
-    const wide = 1 - squeeze * Math.exp(-near * near) + BULGE * squeeze / PINCH * Math.exp(-over * over)
+    const wide = bandWide(y, bite, squeeze, funnel)
     k.drawSprite({ sprite, quad: inst.pinchQuads[b], width: w * wide, height: h + PINCH_OVERLAP, pos: k.vec2(side * w * (wide - 1) * HALF, y), anchor: 'center' })
   }
   Hero.drawStandingHeroLegs(legs, cfg, true)
+}
+//
+// How wide a band of the bitten hero is drawn (of his width) `y` px from
+// his centre (see drawBittenHero).
+//
+function bandWide(y, bite, squeeze, funnel) {
+  if (funnel) {
+    const d = y - bite
+    return d > 0 ? 1 - squeeze * Math.min(1, d / FUNNEL_RAMP) : 1 + HEAD_SWELL * squeeze / PINCH * Math.min(1, -d / HEAD_RAMP)
+  }
+  const near = (y - bite) / PINCH_SPREAD
+  const over = (y - bite + BULGE_UP) / PINCH_SPREAD
+  return 1 - squeeze * Math.exp(-near * near) + BULGE * squeeze / PINCH * Math.exp(-over * over)
 }
 //
 // Its head broke the surface (bursting out, or dragging the hero under):

@@ -287,7 +287,8 @@ function drawWorldLife(inst) {
   inst.lake && Lurker.isOut(inst.lurker) && !Lurker.amongPlants(inst.lurker) && Lurker.onDraw(inst.lurker, inst.world, drawHeldRunner, true)
   inst.runners.forEach(runner => Runner.onDraw(runner, inst.world))
   Fireflies.onDraw(inst.fireflies, inst.world.top, inst.world.bottom)
-  inst.front && Front.onDraw(inst.front, inst.world)
+  inst.front && Front.onDraw(inst.front, inst.world, Front.FRONT_PART.PLANTS)
+  inst.front && Front.onDraw(inst.front, inst.world, Front.FRONT_PART.STONES)
   inst.haggy && Haggy.onDraw(inst.haggy, HaggyPrey.onDraw)
 }
 //

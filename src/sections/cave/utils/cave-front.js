@@ -11,12 +11,15 @@ import * as Plants from './cave-plants.js'
 // the platform, walked over). Each lies on the surface on its joints of
 // soil, drawn over the hero — he walks behind it, his feet hidden for a
 // few steps — a little darker than the soil behind, nearer the eye, out of
-// the light. With them, as darkened, the small plants that grow in front
-// of him (cave-plants.js: most of the greenery kit's). All are baked once per page into one atlas (each in its own
+// the light. With them, as darkened, the low plants that grow in front
+// of him (cave-plants.js: the greenery). All are baked once per page into one atlas (each in its own
 // cell, clipped to it; a plant's cell is its box and PLANT_PAD px round
-// it), loaded once per live k.
+// it), loaded once per live k; the stones and the plants are drawn apart
+// (FRONT_PART), so a level can lay the plants under what walks in front of
+// the hero and the stones over it.
 //
-const SPRITE = 'cave0-front-v6'
+export const FRONT_PART = { STONES: 'stones', PLANTS: 'plants' }
+const SPRITE = 'cave0-front-v7'
 const GRAIN_SEED = 9600
 const COLOR = CAVE_CFG.front
 //
@@ -47,13 +50,17 @@ export function create(k) {
 }
 
 /**
- * Draws the stones (and the plants, unless inst.plants is off: the layers
- * panel hides them) the window overlaps (over the hero).
+ * Draws the stones or the plants (FRONT_PART; the plants unless
+ * inst.plants is off: the layers panel hides them) the window overlaps
+ * (over the hero).
  * @param {Object} inst - Front stones instance
  * @param {{left: number, top: number, right: number, bottom: number}} view - Visible world rect
+ * @param {string} part - One of FRONT_PART
  */
-export function onDraw(inst, view) {
-  inst.cells.forEach(cell => drawCell(inst, cell, view))
+export function onDraw(inst, view, part) {
+  const plants = part === FRONT_PART.PLANTS
+  if (plants && !inst.plants) return
+  for (let i = 0; i < inst.cells.length; i++) Boolean(inst.cells[i].plant) === plants && drawCell(inst, inst.cells[i], view)
 }
 
 /**
@@ -70,7 +77,6 @@ export function stoneLayers() {
 // One cell, where the window overlaps it.
 //
 function drawCell(inst, cell, view) {
-  if (cell.plant && !inst.plants) return
   if (cell.x >= view.right || cell.x + cell.w <= view.left || cell.y >= view.bottom || cell.y + cell.h <= view.top) return
   inst.k.drawSprite({ sprite: SPRITE, quad: cell.quad, width: cell.w, height: cell.h, pos: inst.pos.set(cell.x, cell.y) })
 }

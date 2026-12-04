@@ -44,8 +44,8 @@ const RUMBLE_HOLD_RANGE = 6
 const PARAM_SMOOTH = 0.08
 const LAKE_Y = Layout.LAKE_SURFACE_Y
 //
-// Drip sources: where they fall (world X, Y), base period and pitch; the
-// lake's plop. Each is panned by where it falls beside the hero (PAN_SPAN
+// Drip sources: where they fall (world X, Y — under the hall as drawn,
+// see Layout.grownY), base period and pitch; the lake's plop. Each is panned by where it falls beside the hero (PAN_SPAN
 // px off him: all the way, PAN_MOST at most).
 //
 const DRIP_SOURCES = [
@@ -53,10 +53,10 @@ const DRIP_SOURCES = [
   { x: 2250, y: 700, period: 3.7, pitch: 1350 },
   { x: 1300, y: LAKE_Y, period: 4.3, pitch: 560, plop: true },
   { x: 1800, y: LAKE_Y, period: 6.2, pitch: 470, plop: true },
-  { x: 900, y: 1460, period: 2.9, pitch: 1500 },
-  { x: 2000, y: 1500, period: 5.1, pitch: 2100 },
-  { x: 600, y: 2040, period: 3.3, pitch: 1600 },
-  { x: 2350, y: 2070, period: 4.7, pitch: 1900 }
+  { x: 900, y: Layout.grownY(1460), period: 2.9, pitch: 1500 },
+  { x: 2000, y: Layout.grownY(1500), period: 5.1, pitch: 2100 },
+  { x: 600, y: Layout.grownY(2040), period: 3.3, pitch: 1600 },
+  { x: 2350, y: Layout.grownY(2070), period: 4.7, pitch: 1900 }
 ]
 const PAN_SPAN = 900
 const PAN_MOST = 0.8

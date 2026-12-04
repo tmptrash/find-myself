@@ -12,8 +12,9 @@ import * as Layout from './cave-layout.js'
 //   corner at a free end, running on into a wall or into the mass it joins
 //   — and a slope piece on each of its rises and falls;
 // - a ground is the same soil down to the world's bottom;
-// - a float is a short stone platform of platforms.png hanging in the air,
-//   its flat top on its line.
+// - a float is a short soil platform of platforms.png hanging in the air,
+//   the middle of its top on its line (a top flat, sloping, dished or
+//   arched: the hero walks it as drawn).
 //
 // A ledge's or a ground's top carries clusters of stones — one big, a
 // few small round it — resting on the art's own surface, each on a heap
@@ -462,7 +463,7 @@ function groundBody(p) {
 }
 //
 // A float: its piece of platforms.png scaled to its width, the middle of
-// its flat top on the platform's line — drawn FLOAT_DEEP times as deep
+// its top on the platform's line — drawn FLOAT_DEEP times as deep
 // as the piece is (stretched down from that line: a stone of some
 // depth, no thin chip).
 //

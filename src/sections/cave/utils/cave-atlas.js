@@ -186,8 +186,12 @@ const NEIGHBOURS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], 
 // rising / falling to the right. Joints: jointMound (heaps), jointBed
 // (long beds), jointWedge and jointPatch (loose) for stones.png;
 // groundArc (arcs, bedding a stone upside down) and groundHeap (heaps)
-// for ground_stones.png. float: short soil platforms of platforms.png
-// that hang in the air (flat tops), narrowest first.
+// for ground_stones.png. float: soil platforms of platforms.png that
+// hang in the air, narrowest first — three lumps (the last two hanging
+// to a point), a wide one with a crater in its top, a dish, a slope, one
+// with drips hanging under it, an arch, a block (the sheet's two long
+// thin ledges are left out: as narrow as a float is they would be a
+// sliver).
 //
 const PIECES = {
   top0: [SHEET.TOP, 5, 39, 2162, 306],
@@ -551,26 +555,15 @@ const PIECES = {
   groundHeap18: [SHEET.GROUND_JOINTS, 1174, 742, 208, 67],
   groundHeap19: [SHEET.GROUND_JOINTS, 1413, 729, 254, 77],
   groundHeap20: [SHEET.GROUND_JOINTS, 1696, 743, 197, 62],
-  float0: [SHEET.FLOATS, 1184, 712, 92, 82],
-  float1: [SHEET.FLOATS, 26, 453, 104, 85],
-  float2: [SHEET.FLOATS, 35, 30, 123, 95],
-  float3: [SHEET.FLOATS, 231, 300, 124, 90],
-  float4: [SHEET.FLOATS, 969, 517, 128, 72],
-  float5: [SHEET.FLOATS, 611, 712, 133, 99],
-  float6: [SHEET.FLOATS, 437, 504, 139, 83],
-  float7: [SHEET.FLOATS, 1038, 23, 165, 108],
-  float8: [SHEET.FLOATS, 198, 27, 171, 107],
-  float9: [SHEET.FLOATS, 1206, 291, 177, 116],
-  float10: [SHEET.FLOATS, 15, 306, 177, 123],
-  float11: [SHEET.FLOATS, 1213, 563, 189, 122],
-  float12: [SHEET.FLOATS, 586, 170, 192, 99],
-  float13: [SHEET.FLOATS, 1093, 427, 197, 115],
-  float14: [SHEET.FLOATS, 685, 302, 198, 95],
-  float15: [SHEET.FLOATS, 371, 710, 199, 97],
-  float16: [SHEET.FLOATS, 1111, 160, 203, 119],
-  float17: [SHEET.FLOATS, 1434, 593, 221, 94],
-  float18: [SHEET.FLOATS, 1430, 324, 224, 92],
-  float19: [SHEET.FLOATS, 418, 292, 224, 123],
+  float0: [SHEET.FLOATS, 18, 64, 265, 162],
+  float1: [SHEET.FLOATS, 949, 962, 287, 209],
+  float2: [SHEET.FLOATS, 17, 951, 319, 250],
+  float3: [SHEET.FLOATS, 365, 941, 551, 278],
+  float4: [SHEET.FLOATS, 13, 735, 582, 183],
+  float5: [SHEET.FLOATS, 657, 246, 586, 218],
+  float6: [SHEET.FLOATS, 621, 700, 622, 227],
+  float7: [SHEET.FLOATS, 16, 273, 628, 178],
+  float8: [SHEET.FLOATS, 15, 472, 633, 236],
   upB0: [SHEET.PLANTS2, 2, 16, 172, 126],
   upB1: [SHEET.PLANTS2, 170, 26, 189, 118],
   upB2: [SHEET.PLANTS2, 360, 22, 148, 119],

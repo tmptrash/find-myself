@@ -106,7 +106,7 @@ export const HERO_FEET_DY = 38
 //
 // Platform kinds: ledge (a slab of soil in the air, maybe running into a
 // wall or into another mass), ground (soil down to the world bottom),
-// float (a short stone platform of platforms.png hanging in the air).
+// float (a short soil platform of platforms.png hanging in the air).
 //
 export const PLATFORM_KIND = {
   LEDGE: 'ledge',
@@ -124,8 +124,8 @@ const K = PLATFORM_KIND
 // free left end shows a face only down to that Y; below it the ledge runs
 // on into the mass next to it), `under` (its underside continues that
 // platform's) and `hollows` (hollows cut into it under its top, see
-// BANK_HOLLOW_L). A float is `w` px wide, centred on `x`, its flat top at
-// `y`, cut from piece `piece` of platforms.png.
+// BANK_HOLLOW_L). A float is `w` px wide, centred on `x`, the middle of
+// its top at `y`, cut from piece `piece` of platforms.png.
 // Floats step within a run-jump of each other (reach ≈ 147 px, rise
 // ≈ 100 px) down the shaft, zigzagging between two columns of floats —
 // and far enough apart for the climber's head to pass between one and
@@ -189,13 +189,16 @@ const PERCH_X = 410
 const PERCH_Y = 688
 const SHAFT_R_IN = 114
 //
-// Where the slabs grew (see HALL_GROW) the shafts grew longer: more stones
-// zigzag down them there — SHAFT_FILL in the right shaft, between its
-// stone at 1275 and the next one, GAP_FILL in the burrows' shaft, between
-// its third stone and its fourth (world Y's).
+// Where the slabs grew (see HALL_GROW) the shafts grew longer: three
+// more stones step down each of them there, as far apart as the stones
+// above (a closer step leaves the climber's head no way between them) —
+// SHAFT_FILL in the right shaft, between its stone at 1275 and the next
+// one, GAP_FILL in the burrows' shaft, between its third stone and its
+// fourth (world Y's); the zigzag goes on, the last of the three in the
+// shaft's middle.
 //
-const SHAFT_FILL = [1340, 1405, 1470, 1530]
-const GAP_FILL = [2126, 2188, 2250, 2313]
+const SHAFT_FILL = [1354, 1433, 1512]
+const GAP_FILL = [2142, 2220, 2298]
 export const PLATFORMS = [
   {
     id: HALL_FLOOR_ID,
@@ -227,39 +230,37 @@ export const PLATFORMS = [
     kind: K.GROUND,
     seed: 97
   },
-  { id: 'perch', x: PERCH_X, y: PERCH_Y, w: 56, piece: 'float4', kind: K.FLOAT, seed: 64 },
-  { id: 'shaft5', x: shaftR(7), y: 815, w: 50, piece: 'float8', kind: K.FLOAT, seed: 65 },
-  { id: 'shaft6', x: shaftL(5), y: 880, w: 60, piece: 'float15', kind: K.FLOAT, seed: 66 },
-  { id: 'shaft7', x: shaftR(20), y: 960, w: 47, piece: 'float1', kind: K.FLOAT, seed: 67 },
-  { id: 'shaft8', x: shaftL(13), y: 1040, w: 60, piece: 'float16', kind: K.FLOAT, seed: 68 },
-  { id: 'shaft9', x: shaftR(20), y: 1120, w: 60, piece: 'float4', kind: K.FLOAT, seed: 69 },
-  { id: 'shaft10', x: shaftL(5), y: 1202, w: 55, piece: 'float17', kind: K.FLOAT, seed: 70 },
-  { id: 'shaft11', x: shaftR(27), y: 1275, w: 60, piece: 'float3', kind: K.FLOAT, seed: 71 },
-  { id: 'shaft11a', x: shaftL(8), y: SHAFT_FILL[0], w: 55, piece: 'float13', kind: K.FLOAT, seed: 76 },
+  { id: 'perch', x: PERCH_X, y: PERCH_Y, w: 56, piece: 'float3', kind: K.FLOAT, seed: 64 },
+  { id: 'shaft5', x: shaftR(7), y: 815, w: 50, piece: 'float5', kind: K.FLOAT, seed: 65 },
+  { id: 'shaft6', x: shaftL(5), y: 880, w: 60, piece: 'float7', kind: K.FLOAT, seed: 66 },
+  { id: 'shaft7', x: shaftR(20), y: 960, w: 47, piece: 'float6', kind: K.FLOAT, seed: 67 },
+  { id: 'shaft8', x: shaftL(13), y: 1040, w: 60, piece: 'float5', kind: K.FLOAT, seed: 68 },
+  { id: 'shaft9', x: shaftR(20), y: 1120, w: 60, piece: 'float7', kind: K.FLOAT, seed: 69 },
+  { id: 'shaft10', x: shaftL(5), y: 1202, w: 55, piece: 'float6', kind: K.FLOAT, seed: 70 },
+  { id: 'shaft11', x: shaftR(27), y: 1275, w: 60, piece: 'float5', kind: K.FLOAT, seed: 71 },
+  { id: 'shaft11a', x: shaftL(8), y: SHAFT_FILL[0], w: 55, piece: 'float7', kind: K.FLOAT, seed: 76 },
   { id: 'shaft11b', x: shaftR(14), y: SHAFT_FILL[1], w: 60, piece: 'float6', kind: K.FLOAT, seed: 77 },
-  { id: 'shaft11c', x: shaftL(3), y: SHAFT_FILL[2], w: 60, piece: 'float16', kind: K.FLOAT, seed: 78 },
-  { id: 'shaft11d', x: shaftR(24), y: SHAFT_FILL[3], w: 55, piece: 'float1', kind: K.FLOAT, seed: 79 },
-  { id: 'shaft12', x: shaftL(0), y: grownY(1360), w: 60, piece: 'float9', kind: K.FLOAT, seed: 72 },
+  { id: 'shaft11c', x: shaftMid(), y: SHAFT_FILL[2], w: 60, piece: 'float5', kind: K.FLOAT, seed: 78 },
+  { id: 'shaft12', x: shaftL(0), y: grownY(1360), w: 60, piece: 'float7', kind: K.FLOAT, seed: 72 },
   { id: 'shaft13', x: shaftR(11), y: grownY(1440), w: 60, piece: 'float6', kind: K.FLOAT, seed: 73 },
-  { id: 'shaft14', x: shaftL(0), y: grownY(1514), w: 55, piece: 'float13', kind: K.FLOAT, seed: 74 },
-  { id: 'shaft15', x: shaftR(35), y: grownY(1544), w: 60, piece: 'float4', kind: K.FLOAT, seed: 75 },
-  { id: 'gap1', x: shaftStep(0), y: grownY(1700), w: 60, piece: 'float6', kind: K.FLOAT, seed: 101 },
-  { id: 'gap2', x: shaftStep(1), y: grownY(1772), w: 55, piece: 'float1', kind: K.FLOAT, seed: 102 },
-  { id: 'gap3', x: shaftStep(-1), y: grownY(1834), w: 60, piece: 'float3', kind: K.FLOAT, seed: 103 },
-  { id: 'gap3a', x: shaftStep(1), y: GAP_FILL[0], w: 55, piece: 'float9', kind: K.FLOAT, seed: 119 },
-  { id: 'gap3b', x: shaftStep(-1), y: GAP_FILL[1], w: 60, piece: 'float15', kind: K.FLOAT, seed: 120 },
-  { id: 'gap3c', x: shaftStep(1), y: GAP_FILL[2], w: 60, piece: 'float3', kind: K.FLOAT, seed: 121 },
-  { id: 'gap3d', x: shaftStep(-1), y: GAP_FILL[3], w: 55, piece: 'float8', kind: K.FLOAT, seed: 122 },
-  { id: 'gap4', x: shaftStep(1), y: grownY(1906), w: 60, piece: 'float8', kind: K.FLOAT, seed: 104 },
-  { id: 'gap5', x: shaftStep(-1), y: grownY(1978), w: 55, piece: 'float4', kind: K.FLOAT, seed: 105 },
-  { id: 'gap6', x: shaftStep(1), y: grownY(2050), w: 60, piece: 'float17', kind: K.FLOAT, seed: 117 },
-  { id: 'gap7', x: GAP7_X, y: grownY(2068), w: 55, piece: 'float9', kind: K.FLOAT, seed: 118 },
-  { id: 'burrowA', x: 700, y: grownY(1573), w: 60, piece: 'float17', kind: K.FLOAT, seed: 111 },
-  { id: 'burrowB', x: 1705, y: grownY(1531), w: 60, piece: 'float4', kind: K.FLOAT, seed: 112 },
-  { id: 'deepA', x: 440, y: grownY(2039), w: 60, piece: 'float8', kind: K.FLOAT, seed: 113 },
-  { id: 'deepB', x: 1340, y: grownY(2058), w: 60, piece: 'float6', kind: K.FLOAT, seed: 114 },
-  { id: 'deepC', x: 1480, y: grownY(2026), w: 55, piece: 'float1', kind: K.FLOAT, seed: 115 },
-  { id: 'deepD', x: 2330, y: grownY(2060), w: 60, piece: 'float3', kind: K.FLOAT, seed: 116 }
+  { id: 'shaft14', x: shaftL(0), y: grownY(1514), w: 55, piece: 'float5', kind: K.FLOAT, seed: 74 },
+  { id: 'shaft15', x: shaftR(35), y: grownY(1544), w: 60, piece: 'float7', kind: K.FLOAT, seed: 75 },
+  { id: 'gap1', x: shaftStep(0), y: grownY(1700), w: 60, piece: 'float1', kind: K.FLOAT, seed: 101 },
+  { id: 'gap2', x: shaftStep(1), y: grownY(1772), w: 45, piece: 'float2', kind: K.FLOAT, seed: 102 },
+  { id: 'gap3', x: shaftStep(-1), y: grownY(1834), w: 60, piece: 'float0', kind: K.FLOAT, seed: 103 },
+  { id: 'gap3a', x: shaftStep(1), y: GAP_FILL[0], w: 45, piece: 'float1', kind: K.FLOAT, seed: 119 },
+  { id: 'gap3b', x: shaftStep(-1), y: GAP_FILL[1], w: 60, piece: 'float2', kind: K.FLOAT, seed: 120 },
+  { id: 'gap3c', x: shaftStep(0), y: GAP_FILL[2], w: 60, piece: 'float0', kind: K.FLOAT, seed: 121 },
+  { id: 'gap4', x: shaftStep(1), y: grownY(1906), w: 60, piece: 'float1', kind: K.FLOAT, seed: 104 },
+  { id: 'gap5', x: shaftStep(-1), y: grownY(1978), w: 55, piece: 'float2', kind: K.FLOAT, seed: 105 },
+  { id: 'gap6', x: shaftStep(1), y: grownY(2050), w: 60, piece: 'float0', kind: K.FLOAT, seed: 117 },
+  { id: 'gap7', x: GAP7_X, y: grownY(2068), w: 55, piece: 'float0', kind: K.FLOAT, seed: 118 },
+  { id: 'burrowA', x: 700, y: grownY(1573), w: 60, piece: 'float4', kind: K.FLOAT, seed: 111 },
+  { id: 'burrowB', x: 1705, y: grownY(1531), w: 60, piece: 'float3', kind: K.FLOAT, seed: 112 },
+  { id: 'deepA', x: 440, y: grownY(2039), w: 60, piece: 'float0', kind: K.FLOAT, seed: 113 },
+  { id: 'deepB', x: 1340, y: grownY(2058), w: 60, piece: 'float8', kind: K.FLOAT, seed: 114 },
+  { id: 'deepC', x: 1480, y: grownY(2026), w: 55, piece: 'float2', kind: K.FLOAT, seed: 115 },
+  { id: 'deepD', x: 2330, y: grownY(2060), w: 60, piece: 'float1', kind: K.FLOAT, seed: 116 }
 ].map(p => (p.kind === K.FLOAT ? { ...p, x1: p.x - p.w / 2, x2: p.x + p.w / 2 } : p))
 //
 // The stalk-eyes along the hero's way through both corridors under the
@@ -684,6 +685,12 @@ function shaftStep(side) {
 }
 function shaftR(dx) {
   return WORLD_W - SHAFT_R_IN - dx
+}
+//
+// The middle between the right shaft's two columns.
+//
+function shaftMid() {
+  return (shaftL(0) + shaftR(0)) / 2
 }
 function baseKnots(p) {
   return p.top ?? [[p.x1, p.y], [p.x2, p.y]]

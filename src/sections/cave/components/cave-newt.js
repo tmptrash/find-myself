@@ -1109,8 +1109,10 @@ export function axisOf(inst, out) {
 
 /**
  * Its body `along` px from its middle along it (along the way axisOf
- * gives; its points eased between): the middle of its body there and
- * half its thickness (written to `out`: x, y, r).
+ * gives; its points eased between) as it is drawn now: the middle of its
+ * body there and half its thickness (written to `out`: x, y, r) — both
+ * as thin as its strip is drawn there (girth: farther from the eye, or
+ * pressed in by a coil), its strip thinned about its spine.
  * @param {Object} inst - Newt
  * @param {number} along - Px along its body from its middle
  * @param {Object} out - Written
@@ -1121,9 +1123,12 @@ export function bodyAt(inst, along, out) {
   const i = Math.min(SPINE - 2, Math.floor(at))
   const t = at - i
   const name = `${inst.prefix}Body`
-  out.x = inst.mx[i] + (inst.mx[i + 1] - inst.mx[i]) * t
-  out.y = inst.my[i] + (inst.my[i + 1] - inst.my[i]) * t
-  out.r = EcoAtlas.bodyHalf(name, at / (SPINE - 1))
+  const girth = inst.girth[i] + (inst.girth[i + 1] - inst.girth[i]) * t
+  const sx = inst.xs[i] + (inst.xs[i + 1] - inst.xs[i]) * t
+  const sy = inst.ys[i] + (inst.ys[i + 1] - inst.ys[i]) * t
+  out.x = sx + (inst.mx[i] + (inst.mx[i + 1] - inst.mx[i]) * t - sx) * girth
+  out.y = sy + (inst.my[i] + (inst.my[i + 1] - inst.my[i]) * t - sy) * girth
+  out.r = EcoAtlas.bodyHalf(name, at / (SPINE - 1)) * girth
   return out
 }
 
@@ -2458,13 +2463,16 @@ function drawKickingLeg(inst, k, parts, n) {
 // up or down by SQUIRM px times the square of how far out it lies past
 // its held middle (SQUIRM_HELD of its points either side of it) toward
 // its end, in a wave running down it SQUIRM_HZ times a second
-// (SQUIRM_WAVE rad a point on).
+// (SQUIRM_WAVE rad a point on) — the middle of its body with it, so the
+// coil's ends stay on its body as drawn.
 //
 function squirm(inst) {
   const held = SQUIRM_HELD * (SPINE - 1)
   for (let i = 0; i < SPINE; i++) {
     const out = Math.max(0, Math.abs(i - MIDDLE) - held) / (MIDDLE - held)
-    inst.ys[i] += SQUIRM * out * out * Math.sin(inst.phase * SQUIRM_HZ - i * SQUIRM_WAVE)
+    const dy = SQUIRM * out * out * Math.sin(inst.phase * SQUIRM_HZ - i * SQUIRM_WAVE)
+    inst.ys[i] += dy
+    inst.my[i] += dy
   }
 }
 //

@@ -251,9 +251,10 @@ const BITE_DENT = 0.42
 const BITE_BODY = [0.35, 0.85]
 //
 // A stalk-eye's coil round its prey (cave-stalk-eye.js shapeOf): round a
-// newt's middle, NEWT_COIL_HALF px along it either way, as tight as its
-// body is thick there, pressing it in by NEWT_SQUEEZE of that where it
-// lies on it (loops drawn in with it); round the hero (COIL_HERO) up from his legs to under his eyes —
+// newt's middle, NEWT_COIL_HALF px along it either way, pressing it in by
+// NEWT_SQUEEZE of its thickness where it lies on it — its loops on its
+// body as drawn (Newt.bodyAt: as thin as it is drawn, pressed in under
+// them), so they pinch nothing more; round the hero (COIL_HERO) up from his legs to under his eyes —
 // its middle HERO_COIL_DY px under his centre, HERO_COIL_HALF px up and
 // down, as tight as his body is wide there (HERO_COIL_R px round). Caught,
 // he is out of the world at once and drawn where he stood, his eyes shut,
@@ -1000,7 +1001,7 @@ function coiledNewt(newt, out) {
   if (!newt.live || newt.den >= 0) return false
   Newt.axisOf(newt, out)
   out.half = NEWT_COIL_HALF
-  out.pinch = NEWT_SQUEEZE
+  out.pinch = 0
   out.spread = Infinity
   out.of = newt
   out.bodyAt = Newt.bodyAt

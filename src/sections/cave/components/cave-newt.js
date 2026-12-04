@@ -548,17 +548,24 @@ const WOUND_SEED = 1000
 // Held in a stalk-eye's coil (coil): its head and tail thrashing (see
 // squirm) — SQUIRM px at their ends, its middle SQUIRM_HELD of its
 // points either side held still, SQUIRM_HZ times a second, SQUIRM_WAVE
-// rad a point on down it —, its legs kicking hard (COIL_KICK rad,
-// COIL_KICK_HZ times a second); the coil lies along its body as its
-// points AXIS_SPAN either side of its middle lie, pressing it in where it
-// lies on its outline (over SQUEEZE_W px either side of each spot).
+// rad a point on down it —, its legs kicking hard under its body: each
+// hanging straight down from its hip, a fore leg leaning COIL_SPLAY rad
+// toward its head and a hind one toward its tail, swung COIL_KICK rad
+// either way COIL_KICK_HZ times a second, its shin bent in under the body
+// COIL_BEND rad, give or take COIL_BEND_SWING of the swing; the coil lies
+// along its body as its points AXIS_SPAN either side of its middle lie,
+// pressing it in where it lies on its outline (over SQUEEZE_W px either
+// side of each spot).
 //
 const SQUIRM = 9
 const SQUIRM_HELD = 0.2
 const SQUIRM_HZ = 3.4
 const SQUIRM_WAVE = 0.25
-const COIL_KICK = 1.25
+const COIL_KICK = 0.4
 const COIL_KICK_HZ = 7
+const COIL_SPLAY = 0.35
+const COIL_BEND = 0.6
+const COIL_BEND_SWING = 0.5
 const AXIS_SPAN = 6
 const SQUEEZE_W = 4
 const DOWN = Math.PI / 2
@@ -2425,8 +2432,8 @@ function land(inst, eco) {
   setState(inst, STATE.FLEE)
 }
 //
-// Held in a stalk-eye's coil: its legs kicking loose off its belly
-// (behind its body), its body, its gills.
+// Held in a stalk-eye's coil: its legs kicking under its body (behind
+// it), its body, its gills.
 //
 function drawCoiled(inst, k, parts) {
   const body = parts[`${inst.prefix}Body`]
@@ -2448,15 +2455,16 @@ function pressIn(inst) {
   }
 }
 //
-// A leg kicking off its belly (the side away from its back there), hard
-// (see COIL_KICK).
+// A leg kicking under its body, whichever way the body lies (see
+// COIL_SPLAY): `lean` 1 leans it to the right, -1 to the left.
 //
 function drawKickingLeg(inst, k, parts, n) {
   const at = HELD_LEGS[n]
-  const tx = (inst.xs[at + 1] - inst.xs[at - 1]) * inst.ups[at]
-  const ty = (inst.ys[at + 1] - inst.ys[at - 1]) * inst.ups[at]
+  const head = Math.sign(inst.xs[at + 1] - inst.xs[at - 1]) || 1
+  const lean = (at >= SHOULDER ? 1 : -1) * head
   const swing = Math.sin(inst.phase * COIL_KICK_HZ + n * HELD_STEP * SPINE) * COIL_KICK
-  EcoAtlas.drawLooseLeg(k, parts[`${inst.prefix}Thigh${n}`], parts[`${inst.prefix}Shin${n}`], inst.xs[at], inst.ys[at], Math.atan2(tx, -ty) + swing, HELD_BEND + swing, false, 1, 1, parts[`${inst.prefix}Hand${n}`])
+  const bend = lean * (COIL_BEND + swing * COIL_BEND_SWING)
+  EcoAtlas.drawLooseLeg(k, parts[`${inst.prefix}Thigh${n}`], parts[`${inst.prefix}Shin${n}`], inst.xs[at], inst.ys[at], DOWN - lean * COIL_SPLAY + swing, bend, false, 1, 1, parts[`${inst.prefix}Hand${n}`])
 }
 //
 // Held in a stalk-eye's coil, its head and tail thrash: each point moved

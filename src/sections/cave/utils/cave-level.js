@@ -385,7 +385,9 @@ const PARK_Y = -10000
 // platform's end, a stone's side — is taken back, and he stands against
 // it. A slope under his feet is no side (it rises less than SIDE_FROM
 // over his half width); inside the soil already — jumping up through a
-// ledge from under it — nothing stops him.
+// ledge from under it — nothing stops him. Nor does a float's side (a
+// small platform hanging in the air: Platform.isFloatAt): he goes by it,
+// and lands on it only from above.
 //
 const SIDE_HALF = 12
 const SIDE_FROM = 22
@@ -1579,7 +1581,7 @@ function blockSides(inst, char) {
 }
 function soilInBand(x, feet) {
   for (let up = SIDE_FROM; up <= SIDE_TO; up += SIDE_STEP) {
-    if (Surface.isSoil(x, feet - up)) return true
+    if (Surface.isSoil(x, feet - up) && !Platform.isFloatAt(x, feet - up)) return true
   }
   return false
 }

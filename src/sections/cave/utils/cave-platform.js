@@ -185,6 +185,7 @@ const FLOAT_PAD = 8
 const FLOAT_DEEP = 1.6
 const layers = new Map()
 const surfaces = new Map()
+const floatSolids = new Map()
 const bulges = new Map()
 const bigStones = new Map()
 const stoneSpans = new Map()
@@ -215,6 +216,7 @@ export function layerOf(p) {
   const layer = float ? floatLayer(p) : Earth.soilLayer(bodyOf(p), p.seed)
   layer.surface = scanSurface(layer)
   surfaces.set(p.id, { x0: layer.x, tops: layer.surface })
+  float && floatSolids.set(p.id, solidOf(layer))
   //
   // Built again after releaseLayers(): its stones are laid anew, not twice.
   //
@@ -232,6 +234,25 @@ export function layerOf(p) {
  */
 export function releaseLayers() {
   layers.clear()
+}
+
+/**
+ * Whether a float's own art (a small platform hanging in the air) is
+ * solid at a world point — read off every float built so far (each is
+ * built with the level's soil, before anything asks).
+ * @param {number} x - World X
+ * @param {number} y - World Y
+ * @returns {boolean}
+ */
+export function isFloatAt(x, y) {
+  const px = Math.round(x)
+  const py = Math.round(y)
+  for (const solid of floatSolids.values()) {
+    const c = px - solid.x
+    const r = py - solid.y
+    if (c >= 0 && r >= 0 && c < solid.w && r < solid.h && solid.cells[r * solid.w + c]) return true
+  }
+  return false
 }
 
 /**
@@ -626,6 +647,17 @@ function scanSurface(layer) {
     }
   }
   return tops
+}
+//
+// A layer's solid pixels (one read of a canvas made for reading back):
+// its top-left in the world, its size and a cell per pixel.
+//
+function solidOf(layer) {
+  const { width: w, height: h } = layer.canvas
+  const data = layer.ctx.getImageData(0, 0, w, h).data
+  const cells = new Uint8Array(w * h)
+  for (let i = 0; i < cells.length; i++) cells[i] = data[i * RGBA + ALPHA_OFFSET] >= SOLID_ALPHA ? 1 : 0
+  return { x: layer.x, y: layer.y, w, h, cells }
 }
 //
 // A face's X at a Y (between its points, held at its ends).

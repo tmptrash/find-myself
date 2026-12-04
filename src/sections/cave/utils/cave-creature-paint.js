@@ -21,15 +21,24 @@ const GLINT_R = 0.26
 //
 // Thorns along a stalk: one every THORN_STEP px of its length (alternating
 // sides), leaning toward the tip by THORN_LEAN rad, base THORN_BASE times
-// as wide as long; contour, then one bone-white body. The bulb's tufts
-// (green leaves, as the stalk's leaflets) turn to thick white spikes as
-// it arms (eye.arm: the tufts drawn in, the spikes put out in their
-// stead, TUFT_SPIKE of a tuft's length, TUFT_SPIKE_BASE of their own
-// length wide at the root).
+// as wide as long; contour, then one bone-white body. A thorn is no
+// straight triangle: its sides curve in (its width falls off as the
+// THORN_TAPER power of what is left of it, so it flares at its root and
+// runs out to a needle point) and it bends on toward the stalk's tip like
+// a claw (its tip THORN_HOOK of its root's width aside; THORN_PTS points a
+// side). The bulb's tufts (green leaves, as the stalk's leaflets) turn to
+// thick white spikes of that shape as it arms (eye.arm: the tufts drawn
+// in, the spikes put out in their stead, TUFT_SPIKE of a tuft's length,
+// TUFT_SPIKE_BASE of their own length wide at the root).
 //
 const THORN_LEAN = 0.6
 const THORN_BASE = 0.62
 const THORN_CONTOUR = 1.2
+const THORN_TAPER = 1.8
+const THORN_HOOK = 0.45
+const THORN_PTS = 8
+const THORN_SHAPE = thornShape()
+const THORN_STRIP = stripIndices(THORN_SHAPE.length / 2)
 const TUFT_SPIKE = 1.1
 const TUFT_SPIKE_BASE = 0.7
 //
@@ -278,37 +287,34 @@ export function makePoints(segments) {
   return Array.from({ length: segments + 1 }, () => ({ x: 0, y: 0 }))
 }
 //
-// One thorn on the stalk's edge: a bone-white triangle in a dark contour.
+// One thorn on the stalk's edge, its root a px inside it, bent on toward
+// the stalk's tip (see THORN_HOOK).
 //
 function addThorn(batch, at, side, half, len, colors) {
   const nx = -Math.sin(at.a) * side
   const ny = Math.cos(at.a) * side
   const out = Math.atan2(ny, nx) + side * -THORN_LEAN
-  const dirX = Math.cos(out)
-  const dirY = Math.sin(out)
-  const bx = at.x + nx * half
-  const by = at.y + ny * half
-  const base = len * THORN_BASE / 2
-  const tx = Math.cos(at.a) * base
-  const ty = Math.sin(at.a) * base
-  const tipX = bx + dirX * len
-  const tipY = by + dirY * len
-  const c = THORN_CONTOUR
-  PolyBatch.addTriangle(batch, bx - tx * (1 + c / base) - nx * c, by - ty * (1 + c / base) - ny * c, bx + tx * (1 + c / base) - nx * c, by + ty * (1 + c / base) - ny * c, tipX + dirX * c, tipY + dirY * c, colors.contour)
-  PolyBatch.addTriangle(batch, bx - tx - nx, by - ty - ny, bx + tx - nx, by + ty - ny, tipX, tipY, colors.thorn)
+  const toTip = Math.sin(at.a - out) < 0 ? -1 : 1
+  addSpike(batch, at.x + nx * (half - 1), at.y + ny * (half - 1), out, len, len * THORN_BASE * toTip, colors)
 }
 //
 // One thick spike out of the bulb's back where a tuft grows (see
-// TUFT_SPIKE): a bone-white triangle in a dark contour from its root
-// heading `a`.
+// TUFT_SPIKE), from its root heading `a`.
 //
 function addTuftSpike(batch, x, y, a, len, colors) {
-  const dirX = Math.cos(a)
-  const dirY = Math.sin(a)
-  const half = len * TUFT_SPIKE_BASE / 2
+  addSpike(batch, x, y, a, len, len * TUFT_SPIKE_BASE, colors)
+}
+//
+// A thorn's shape (see THORN_TAPER) from (x, y) heading `a`, `len` long,
+// `w` wide at its root (its sign: which way it bends): a dark contour,
+// then the bone-white body.
+//
+function addSpike(batch, x, y, a, len, w, colors) {
+  const cos = Math.cos(a)
+  const sin = Math.sin(a)
   const c = THORN_CONTOUR
-  PolyBatch.addTriangle(batch, x + dirY * (half + c), y - dirX * (half + c), x - dirY * (half + c), y + dirX * (half + c), x + dirX * (len + c), y + dirY * (len + c), colors.contour)
-  PolyBatch.addTriangle(batch, x + dirY * half, y - dirX * half, x - dirY * half, y + dirX * half, x + dirX * len, y + dirY * len, colors.thorn)
+  PolyBatch.addShape(batch, THORN_SHAPE, THORN_STRIP, x - cos * c, y - sin * c, len + c * 2, w + Math.sign(w) * c * 2, cos, sin, colors.contour)
+  PolyBatch.addShape(batch, THORN_SHAPE, THORN_STRIP, x, y, len, w, cos, sin, colors.thorn)
 }
 //
 // The eyeball in its bulb: its contour, its shaded white and lit face,
@@ -404,6 +410,29 @@ function leafShape() {
   for (let i = 0; i <= LEAF_SIDE_PTS; i++) pts.push([i / LEAF_SIDE_PTS, Math.sin(Math.PI * i / LEAF_SIDE_PTS) ** LEAF_ROUND * 0.5])
   for (let i = LEAF_SIDE_PTS - 1; i >= 1; i--) pts.push([i / LEAF_SIDE_PTS, -(Math.sin(Math.PI * i / LEAF_SIDE_PTS) ** LEAF_ROUND) * 0.5])
   return pts
+}
+//
+// A thorn's outline one long and one wide at its root, heading +x: pairs
+// of points (one each side) from its root to its tip (see THORN_TAPER,
+// THORN_HOOK).
+//
+function thornShape() {
+  const pts = []
+  for (let i = 0; i <= THORN_PTS; i++) {
+    const u = i / THORN_PTS
+    const half = Math.pow(1 - u, THORN_TAPER) / 2
+    const bend = THORN_HOOK * u * u
+    pts.push([u, bend + half], [u, bend - half])
+  }
+  return pts
+}
+//
+// Triangles along a strip of point pairs (`pairs` of them, side by side).
+//
+function stripIndices(pairs) {
+  const out = []
+  for (let i = 0; i < pairs - 1; i++) out.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2)
+  return out
 }
 //
 // A fan of triangles from a shape's first point (its middle) round the

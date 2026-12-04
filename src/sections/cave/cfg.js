@@ -21,31 +21,11 @@ export const CAVE_CFG = {
     fps: '#ffffff'              // FPS readout
   },
   //
-  // Back of the cave: the far wall is the soil block studded with ground
-  // stones, its rock bulging, ledged and cracked, pulled deep into the
-  // dark teal.
+  // Back of the cave (cave-backdrop.js): layers of the platforms' soil
+  // stepping back into each opening, each darker than the one before it.
   //
   backdrop: {
-    wallShade: '#0a1b22',       // Colour the far wall is pulled toward: dark petrol blue
-    bulgeLight: '#2e4246',      // The lit top of a bulge of the far wall's rock (dim cool grey-teal)
-    bulgeDark: '#020607',       // Its shaded foot
-    crack: '#010304',           // A crack or a ledge's shadow, near black
-    lit: '#273a3e',             // The lit edge over a crack, a ledge's lip
-    massLight: '#27403f',       // The far plane's huge soft rock masses, their lit tops (grey-teal)
-    massDark: '#03090b',        // Their shaded undersides
-    tunnel: '#020607',          // The mouth of a distant tunnel, almost black blue
-    farGlow: '#5a8c95',         // Faint cold light from a far opening
-    midTint: '#3a4744',         // The middle plane's rock's hue (its soil's light kept): graphite, grey-green
-    midDim: '#93a3a9',          // …darkened by this (multiplied), cold, by its distance
-    midShade: '#0f1c21',        // Its stalactites' dark tips
-    midLit: '#5d7470',          // The cold light on its mounds' tops
-    nearTint: '#3a3430',        // The near plane's rock's hue: a dark grey-brown
-    nearDim: '#5e6268',         // …darkened by this (multiplied), with a cold cast, out of the light
-    nearShade: '#0b1214',       // Its stalactites' dark tips, its roots and mushrooms shaded toward it
-    nearLit: '#4a4640',         // The dim light on its mounds' tops
-    glowCap: '#8fe6d6',         // A rare glowing mushroom's cap (pale blue-green)
-    glowStem: '#3c6a64',        // Its stem
-    glowHalo: '#5fd6c6'         // The soft light round it
+    cool: '#0a1b22'             // What the back wall's soil is pulled toward, more the deeper its layer: dark petrol blue
   },
   //
   // Stones in front of the hero (cave-front.js): pulled toward the

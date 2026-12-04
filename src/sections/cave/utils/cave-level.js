@@ -88,7 +88,7 @@ const KEY_KEPT = 'cave.inhabitants'
 const KEEP_VERSION = 4
 const PAGE_HIDE = 'pagehide'
 //
-// Draw order: back (parallax), the fireflies (behind the soil: they fly
+// Draw order: the back wall, the fireflies (behind the soil: they fly
 // only in the open between the platforms), the far row of stones paving
 // the left hollow's mouth, the lake's giant and its fish (behind the soil:
 // the bed's walls — and the near row of those stones — hide them as they
@@ -1669,9 +1669,8 @@ function feelTouch(inst) {
 //
 // A woodlouse going by within a stalk-eye's reach puts it on guard; one
 // touching it (walking or its ball rolling by; not the one it is going
-// for already) it goes for — but not one it flung lately (shuns: that
-// one only rouses it). A newt out on its floor touching it, it goes for
-// too (NEWT_TOUCH_R).
+// for already) it goes for, every time. A newt out on its floor touching
+// it, it goes for too (NEWT_TOUCH_R).
 //
 function feelLice(inst) {
   for (let i = 0; i < inst.stalkEyes.length; i++) {
@@ -1679,7 +1678,7 @@ function feelLice(inst) {
     const louse = Eco.louseNear(inst.eco, eye.x, eye.y, StalkEye.guardReach(eye))
     louse && louse.vx !== 0 && StalkEye.alarm(eye, louse.x, louse.y)
     const toucher = Eco.louseTouching(inst.eco, eye, StalkEye.touches, LOUSE_TOUCH_R, StalkEye.preyOf(eye))
-    toucher && (Woodlouse.shuns(toucher, eye.x) ? StalkEye.touched(eye) : StalkEye.touchedBy(eye, toucher))
+    toucher && StalkEye.touchedBy(eye, toucher)
     const newt = Eco.newtTouching(inst.eco, eye, StalkEye.touches, NEWT_TOUCH_R, StalkEye.preyOf(eye))
     newt && StalkEye.touchedBy(eye, newt)
   }
@@ -1727,9 +1726,10 @@ function createHud(inst) {
   LevelIndicator.revealLifeHud(inst.lifeEye)
 }
 //
-// Draw passes: the back world (parallax), the fireflies, the giant and
-// the fish, the drowning hero (behind the soil), the terrain (the lake's
-// bowl in it) with the lake's algae and the lantern, the see-through water,
+// Draw passes: the back wall (its own parallax layer, see
+// cave-backdrop.js), the fireflies, the giant and the fish, the drowning
+// hero (behind the soil), the terrain (the lake's bowl in it) with the
+// lake's algae and the lantern, the see-through water,
 // the fish's splashes and the striders on it, the mushroom's fireflies,
 // the stones in front of the hero and the screen frame.
 //

@@ -46,9 +46,9 @@ const SHADE = CAVE_CFG.earth.shade
 const SHADE_AMOUNT = 0.35
 const SEED = 7300
 const BURROW_SEED = 7400
-const BURROW_KEEP = 0.32
-const BURROW_KEEP_HUNG = 0.07
-const BURROW_SIZE = 0.62
+const BURROW_KEEP = 0.85
+const BURROW_KEEP_HUNG = 0.25
+const BURROW_SIZE = 0.85
 //
 // Growing out of the soil: the edge's slope is read SLOPE_SPAN px (or the
 // foot's half width, if wider) either side of the foot; a plant leans at
@@ -350,10 +350,10 @@ function place() {
   return thinBurrows(out)
 }
 //
-// The burrows under the lake hall are far barer than the hall, so that
-// what lives there is seen: of the plants that reach below the hall's
-// underside only BURROW_KEEP stay — of those that hang from a ceiling or
-// a ledge's underside (roots too) only BURROW_KEEP_HUNG — picked by a
+// The corridors under the lake hall are a little barer than the hall, so
+// that what lives there is seen: of the plants that reach below the
+// hall's underside BURROW_KEEP stay — of those that hang from a ceiling
+// or a ledge's underside (roots too) only BURROW_KEEP_HUNG — picked by a
 // draw of their own (the hall's greenery is as it was), and those that
 // stay are BURROW_SIZE of their size and never grow in front of what
 // walks there.

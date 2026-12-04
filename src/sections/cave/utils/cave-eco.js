@@ -538,8 +538,8 @@ export function seize(inst, prey) {
 
 /**
  * The nearest woodlouse a stalk-eye standing at a point may coil round
- * (cave-woodlouse.js isCoilable; one the layers panel shows; not one it
- * has flung lately: shuns) whose middle lies within r px of it.
+ * (cave-woodlouse.js isCoilable; one the layers panel shows) whose middle
+ * lies within r px of it.
  * @param {Object} inst - The world
  * @param {number} x - World X of the stalk-eye's foot
  * @param {number} y - World Y of the stalk-eye's foot
@@ -551,7 +551,7 @@ export function louseNear(inst, x, y, r) {
   let near = r
   for (let i = 0; i < inst.lice.length && inst.shown.louse; i++) {
     const louse = inst.lice[i]
-    if (!Woodlouse.isCoilable(louse) || Woodlouse.shuns(louse, x)) continue
+    if (!Woodlouse.isCoilable(louse)) continue
     const d = Math.hypot(louse.x - x, louse.y - y)
     d <= near && (near = d, best = louse)
   }
@@ -1269,8 +1269,8 @@ function tend(inst, dt) {
 // A pen kept stocked (Layout.LOUSE_PENS `refill`) with none of its own
 // left alive (all eaten) while the hero has not gone past its stalk-eye:
 // the woodlouse nearest that on its left, out on the pen's floor, is
-// moved into it — it crawls there and on under the stalk-eye (flung back
-// by it once, it shuns it after: see Woodlouse.keepWithin).
+// moved into it — it crawls there, and the stalk-eye it passes catches it
+// and flings it on into its pen (see Woodlouse.fling).
 //
 function restock(inst, pen) {
   const floor = inst.floors.find(f => f.id === pen.on)

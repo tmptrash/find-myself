@@ -49,11 +49,16 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // goes by, or as its ball rolls by (coil): it curls up at once (a rolling
 // ball stops), a hard ball the coil cannot crush,
 // and held in it it is flung off (fling) FLING_X px/s back the way it came
-// to it and FLING_UP px/s up — falling and landing as any ball.
+// to it and FLING_UP px/s up — falling and landing as any ball; one out
+// of its pen is lobbed into it instead: onto the spot PEN_LAND px inside
+// it, LOB px over the higher of where it was and that spot (at most
+// FLING_MOST px/s across), landing there dead (none of its speed across
+// kept; out of sight set down there at once) — past the stalk-eye's
+// reach, so one crawling back in past a stalk-eye gets there.
 // Not hungry nor tired it crawls about its floor: on to a spot ROAM_MIN..
 // ROAM px off either way (the way with room near a floor's end; for SHUN
 // s after a stalk-eye has flung it, away from that one while within
-// SHUN_NEAR px of its foot — that one leaves it be meanwhile: shuns), a
+// SHUN_NEAR px of its foot), a
 // new one as soon as it gets there, or after PAUSE..+RANGE s on its way
 // (it thinks better of it): it never stands still.
 // One energy (0 … 1), falling by BURN a second and given back only by
@@ -68,7 +73,7 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // goes nowhere past its ends — not to crawl, eat nor hide — and never
 // climbs a wall. Put out of it (the hero rolls it off, a stalk-eye flings
 // it) it crawls slowly back in; the stalk-eye that has flung it it shuns
-// till it is back in its pen, so that one leaves it be as it goes by.
+// till it is back in its pen (it roams away from that one).
 // In a row: woodlice going down the same burrow go one behind the other,
 // IN_LINE px apart (middle to middle) — down its way, a ball rolling down
 // it too, as in front of its mouth. A burrow holds as many as lie IN_LINE
@@ -205,6 +210,9 @@ const OPEN = 5
 const OPEN_RANGE = 15
 const FLING_X = 240
 const FLING_UP = 320
+const FLING_MOST = 480
+const PEN_LAND = 120
+const LOB = 70
 const OPEN_TIME = 0.6
 const FLIP = 8
 const FLIP_RANGE = 3
@@ -373,6 +381,8 @@ export function create(cfg) {
     shunX: 0,
     shunFor: 0,
     cameFrom: 0,
+    lob: false,
+    lobTo: 0,
     queued: false,
     pen: null,
     lie: 0,
@@ -556,15 +566,16 @@ export function coil(inst) {
 
 /**
  * The stalk-eye lets it go: flung off back the way it came (rolled or
- * walked) to it — cameFrom, taken as it was caught —, a ball in the air
- * (see FLING_X); it keeps away from it a while (SHUN).
+ * walked) to it — cameFrom, taken as it was caught —, or, out of its pen,
+ * lobbed into its pen; a ball in the air (see FLING_X, PEN_LAND); it keeps
+ * away from it a while (SHUN).
  * @param {Object} inst - Woodlouse
  * @param {number} fromX - World X of the stalk-eye's foot
  */
 export function fling(inst, fromX) {
   inst.coiled = false
-  inst.vx = (inst.cameFrom || (inst.x >= fromX ? 1 : -1)) * FLING_X
-  inst.vy = -FLING_UP
+  const floor = inst.pen && Habitat.get().find(f => f.id === inst.pen.on)
+  inPen(inst, inst.x) || !floor ? throwBack(inst, fromX) : lobToPen(inst, floor)
   inst.grounded = false
   inst.calm = 0
   inst.openAfter = OPEN + Math.random() * OPEN_RANGE
@@ -572,17 +583,6 @@ export function fling(inst, fromX) {
   inst.shunFor = SHUN
   unplug(inst)
   setState(inst, STATE.ROLLING)
-}
-
-/**
- * Whether it keeps away from the stalk-eye standing at x (one that has
- * flung it lately: SHUN) — that one leaves it be meanwhile.
- * @param {Object} inst - Woodlouse
- * @param {number} x - World X of the stalk-eye's foot
- * @returns {boolean}
- */
-export function shuns(inst, x) {
-  return inst.shunFor > 0 && inst.shunX === x
 }
 
 /**
@@ -1229,6 +1229,30 @@ function roamGoal(inst, eco) {
   return toPen(inst, Math.max(floor.x1, Math.min(floor.x2, to)))
 }
 //
+// Flung by a stalk-eye standing at fromX back the way it came (or away
+// from the eye).
+//
+function throwBack(inst, fromX) {
+  inst.vx = (inst.cameFrom || (inst.x >= fromX ? 1 : -1)) * FLING_X
+  inst.vy = -FLING_UP
+  inst.lob = false
+}
+//
+// Lobbed into its pen (on `floor`): up fast enough to rise LOB px over the
+// higher of where it is and the spot PEN_LAND px inside the pen, across
+// fast enough to come down on that spot (see the header).
+//
+function lobToPen(inst, floor) {
+  const to = inst.x < inst.pen.x1 ? inst.pen.x1 + PEN_LAND : inst.pen.x2 - PEN_LAND
+  const rise = inst.y - (Habitat.walkY(floor, to) - BALL_R)
+  const up = Math.sqrt(2 * FALL_G * (Math.max(0, rise) + LOB))
+  const air = (up + Math.sqrt(up * up - 2 * FALL_G * rise)) / FALL_G
+  inst.vx = Math.max(-FLING_MOST, Math.min(FLING_MOST, (to - inst.x) / air))
+  inst.vy = -up
+  inst.lob = true
+  inst.lobTo = to
+}
+//
 // Whether x lies in its pen (anywhere, kept in none).
 //
 function inPen(inst, x) {
@@ -1415,10 +1439,13 @@ function roll(inst, dt, eco) {
 }
 //
 // Far out of sight nothing pushes it: a ball in the air is set down on
-// what is under it, a rolling one stops.
+// what is under it (one lobbed into its pen, on the spot it was lobbed
+// to), a rolling one stops.
 //
 function settle(inst, eco) {
   const floor = inst.floor >= 0 ? eco.floors[inst.floor] : Habitat.under(inst.x, inst.y, BALL_R)
+  inst.lob && (inst.x = inst.lobTo)
+  inst.lob = false
   inst.vx = 0
   inst.vy = 0
   if (!floor) return
@@ -1581,7 +1608,8 @@ function fall(inst, dt, eco) {
   inst.floor = Habitat.near(inst.x, under, GROUND_PROBE, EDGE_SLACK)
   inst.vy = hard ? -inst.vy * BOUNCE : 0
   inst.grounded = !hard
-  inst.vx *= LAND_KEEP
+  inst.vx *= inst.lob ? 0 : LAND_KEEP
+  inst.lob = false
   Sense.shake(eco.tremors, eco.time, inst.x, under, inst.floor, LAND_TREMOR, Sense.SRC.LOUSE)
 }
 //

@@ -1,4 +1,5 @@
 import { getResizeRebootCount } from './window-resize.js'
+import { fullscreenRequests } from './fullscreen.js'
 import { get, set } from './progress.js'
 //
 // URL flag that turns the readout on (e.g. /?scene=lesson-forest.0&perf=1)
@@ -14,6 +15,7 @@ const FLAG_OFF = ['0', 'false', 'off']
 const PROGRESS_KEY = 'perfTouchReadout'
 const TOGGLE_TOUCHES = 3
 const STANDALONE_QUERY = '(display-mode: standalone), (display-mode: fullscreen)'
+const DISPLAY_MODES = ['fullscreen', 'standalone', 'minimal-ui', 'browser']
 const WINDOW_MS = 3000
 const REFRESH_MS = 500
 const MS_PER_SEC = 1000
@@ -47,7 +49,8 @@ const STYLE = 'position:fixed;top:4px;right:4px;z-index:99999;background:#000a;c
  *   leaking, and the two tell how fast — then how fast it grows between
  *   collections, collections a second and long tasks so far;
  * - what the browser gives the page (window size, pixel ratio, canvas
- *   buffer and CSS size, fullscreen, the GPU it draws with).
+ *   buffer and CSS size, fullscreen and the display mode, how the page's
+ *   fullscreen requests went, the GPU it draws with).
  * A DOM element outside the canvas. While it is on, the page's frame
  * callbacks are timed (requestAnimationFrame is wrapped).
  * @returns {Object} Readout inst
@@ -144,6 +147,7 @@ function show(inst, t) {
   const canvas = document.querySelector('canvas')
   const rect = canvas?.getBoundingClientRect()
   inst.gl ??= glRenderer(canvas)
+  const fs = fullscreenRequests()
   inst.el.textContent =
     `fps ${(inst.samples.length / secs).toFixed(0)}  p50 ${at(dt, P50).toFixed(1)}  p95 ${at(dt, P95).toFixed(1)}  max ${at(dt, 1).toFixed(1)} ms  missed ${(dropped / secs).toFixed(1)}/s\n` +
     `js p50 ${at(js, P50).toFixed(1)}  p95 ${at(js, P95).toFixed(1)}  max ${at(js, 1).toFixed(1)} ms  late p50 ${at(late, P50).toFixed(1)}  p95 ${at(late, P95).toFixed(1)}  max ${at(late, 1).toFixed(1)} ms\n` +
@@ -151,7 +155,8 @@ function show(inst, t) {
     `heap +${(grown / BYTES_PER_MB / secs).toFixed(0)} MB/s  gc ${(collected / secs).toFixed(1)}/s  long tasks ${inst.longTasks}\n` +
     `win ${window.innerWidth}x${window.innerHeight} dpr ${window.devicePixelRatio}\n` +
     `canvas buf ${canvas?.width}x${canvas?.height} css ${rect?.width.toFixed(0)}x${rect?.height.toFixed(0)}\n` +
-    `fullscreen ${Boolean(document.fullscreenElement)} app ${isApp()} reboots ${getResizeRebootCount()}\n` +
+    `fullscreen ${Boolean(document.fullscreenElement)} app ${isApp()} mode ${displayMode()} reboots ${getResizeRebootCount()}\n` +
+    `fs asked ${fs.asked} granted ${fs.granted} refused ${fs.refused || '-'}\n` +
     `gl ${inst.gl ?? 'n/a'}`
 }
 function sortedOf(inst, key) {
@@ -159,6 +164,13 @@ function sortedOf(inst, key) {
 }
 function at(sorted, q) {
   return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))]
+}
+//
+// The display mode the browser reports (an installed app's, or the
+// fullscreen the API gives).
+//
+function displayMode() {
+  return DISPLAY_MODES.find(mode => window.matchMedia(`(display-mode: ${mode})`).matches) ?? '?'
 }
 // True when started from the Home Screen / installed as an app
 function isApp() {

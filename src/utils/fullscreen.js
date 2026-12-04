@@ -74,12 +74,14 @@ let kaplayRef = null
 let backVisible = true
 //
 // On a phone the game enters the browser's fullscreen (the Fullscreen API,
-// as the fullscreen button does) on the first tap: Android Chrome draws a
-// page in API fullscreen straight to the screen at the display's full rate
-// (120 Hz), while a page under the browser's bars — or an installed app
-// opened from its icon, fullscreen by its manifest but not by the API — is
-// held to about 80 fps. A page needs a tap for it, so the first one after
-// the page shows does it. A game on a device stays fullscreen in either
+// as the fullscreen button does) on the first tap: Android Chrome holds a
+// page's frames to 60 Hz on a faster screen (its main-frame throttle) but
+// runs one in API fullscreen at the display's full rate (120 Hz) — a page
+// under the browser's bars, or an installed app made fullscreen by its
+// manifest alone, measured 70-80 fps. So the installed app opens
+// `standalone` (manifest.webmanifest: its bars showing) and goes
+// fullscreen through the API, as a tab does. A page needs a tap for it,
+// so the first one after the page shows does it. A game on a device stays fullscreen in either
 // orientation: whenever the page has dropped out of it (a rotation in some
 // browsers, the system back gesture, a reload) the next tap brings it
 // back. Only the fullscreen button turns that off. On an iPhone, which has
@@ -87,6 +89,7 @@ let backVisible = true
 // game from the Home Screen instead (once per page).
 //
 const AUTO_FULLSCREEN_EVENT = 'touchend'
+const requests = { asked: 0, granted: 0, refused: '' }
 let autoFullscreenOff = false
 let autoFullscreenInstalled = false
 let installHintShown = false
@@ -134,6 +137,15 @@ export function createFullscreenButton(k) {
   } else if (escBtn) {
     applyHudButtonReleased(escBtn)
   }
+}
+
+/**
+ * How the page's fullscreen requests went (for the perf readout): how many
+ * were made, how many the browser granted, why it last refused one.
+ * @returns {{asked: number, granted: number, refused: string}}
+ */
+export function fullscreenRequests() {
+  return requests
 }
 
 /**
@@ -285,12 +297,19 @@ function canRequestFullscreen() {
 }
 //
 // The page's root goes fullscreen (the browser may refuse: no tap, or a
-// browser without it — then nothing changes).
+// browser without it — then nothing changes); the outcome counted.
 //
 function requestPageFullscreen() {
   const target = document.documentElement
+  requests.asked++
   const request = target.requestFullscreen?.() ?? target.webkitRequestFullscreen?.()
-  request?.catch?.(() => {})
+  request?.then?.(noteGranted, noteRefused)
+}
+function noteGranted() {
+  requests.granted++
+}
+function noteRefused(err) {
+  requests.refused = err?.name ?? String(err)
 }
 //
 // See AUTO_FULLSCREEN_EVENT: listens for taps once per page life.

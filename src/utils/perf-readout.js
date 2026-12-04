@@ -31,7 +31,13 @@ const GC_DROP_BYTES = 1e6
 const BYTES_PER_MB = 1e6
 const MS_PER_MIN = 60000
 const LONG_TASK = 'longtask'
-const STYLE = 'position:fixed;top:4px;right:4px;z-index:99999;background:#000a;color:#fff;font:11px monospace;padding:4px 6px;border-radius:4px;white-space:pre;pointer-events:none'
+//
+// Its box: never wider than the window less its margins (a long line
+// wraps instead, at a space or, a long word, anywhere), its font a
+// little smaller on a phone's narrow screen (FONT: CSS clamp).
+//
+const FONT = 'clamp(8px, 2.6vw, 11px)'
+const STYLE = `position:fixed;top:4px;right:4px;z-index:99999;box-sizing:border-box;max-width:calc(100vw - 8px);background:#000a;color:#fff;font:${FONT} monospace;padding:4px 6px;border-radius:4px;white-space:pre-wrap;overflow-wrap:anywhere;pointer-events:none`
 
 /**
  * Debug readout (with `?perf=1`, or toggled by a three-finger tap): where a

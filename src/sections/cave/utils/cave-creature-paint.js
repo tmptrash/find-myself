@@ -26,21 +26,25 @@ const GLINT_R = 0.26
 // THORN_TAPER power of what is left of it, so it flares at its root and
 // runs out to a needle point) and it bends on toward the stalk's tip like
 // a claw (its tip THORN_HOOK of its root's width aside; THORN_PTS points a
-// side). The bulb's tufts (green leaves, as the stalk's leaflets) turn to
-// thick white spikes of that shape as it arms (eye.arm: the tufts drawn
+// side). Its root lies THORN_SINK of the stalk's half width inside the
+// stalk, which is drawn over it (addThorns goes first), so it comes out of
+// the stalk's own contour, already narrowed. The bulb's tufts (green
+// leaves, as the stalk's leaflets) turn to thick white spikes of that
+// shape as it arms (eye.arm: the tufts drawn
 // in, the spikes put out in their stead, TUFT_SPIKE of a tuft's length,
 // TUFT_SPIKE_BASE of their own length wide at the root).
 //
 const THORN_LEAN = 0.6
-const THORN_BASE = 0.62
+const THORN_BASE = 0.5
 const THORN_CONTOUR = 1.2
-const THORN_TAPER = 1.8
+const THORN_TAPER = 1.4
 const THORN_HOOK = 0.45
 const THORN_PTS = 8
+const THORN_SINK = 0.5
 const THORN_SHAPE = thornShape()
 const THORN_STRIP = stripIndices(THORN_SHAPE.length / 2)
-const TUFT_SPIKE = 1.1
-const TUFT_SPIKE_BASE = 0.7
+const TUFT_SPIKE = 1
+const TUFT_SPIKE_BASE = 0.56
 //
 // Leaflets on a stalk are round little leaves: as wide along them as the
 // LEAF_ROUND power of the sine of how far along (round-bellied, round at
@@ -287,15 +291,16 @@ export function makePoints(segments) {
   return Array.from({ length: segments + 1 }, () => ({ x: 0, y: 0 }))
 }
 //
-// One thorn on the stalk's edge, its root a px inside it, bent on toward
-// the stalk's tip (see THORN_HOOK).
+// One thorn on the stalk's edge, its root inside the stalk (see
+// THORN_SINK), bent on toward the stalk's tip (see THORN_HOOK).
 //
 function addThorn(batch, at, side, half, len, colors) {
   const nx = -Math.sin(at.a) * side
   const ny = Math.cos(at.a) * side
   const out = Math.atan2(ny, nx) + side * -THORN_LEAN
   const toTip = Math.sin(at.a - out) < 0 ? -1 : 1
-  addSpike(batch, at.x + nx * (half - 1), at.y + ny * (half - 1), out, len, len * THORN_BASE * toTip, colors)
+  const root = half * (1 - THORN_SINK)
+  addSpike(batch, at.x + nx * root, at.y + ny * root, out, len, len * THORN_BASE * toTip, colors)
 }
 //
 // One thick spike out of the bulb's back where a tuft grows (see

@@ -62,7 +62,7 @@ const SWAY_SPEED = 1.1
 const TENSE_SWAY_SPEED = 2.4
 const SWAY_LAG = 0.55
 const SMOOTH = 4
-const THORNS = { step: 16, len: 34, tipLen: 20, from: 0.08, to: 0.9 }
+const THORNS = { step: 16, len: 30, tipLen: 18, from: 0.08, to: 0.9 }
 //
 // Roots at its foot, spread out over the ground (each `dx` off its foot,
 // heading `angle`, bending `bend` over `len` px, `w` of its foot's width
@@ -1013,18 +1013,20 @@ function tickBlink(inst, dt) {
   inst.eye.close = Math.max(inst.blinkT >= 0 ? Math.sin(Math.PI * inst.blinkT) : 0, SPENT_LID * inst.spent, 1 - inst.awake)
 }
 //
-// Blades, the stalk, its thorns, its loops' far halves, the impulse
-// climbing it, then the eye (coiled round prey, the eye goes over it) —
-// one batch.
+// Its roots, its thorns (under the stalk: their roots go into it), the
+// stalk, its leaves, the blades at its foot, its loops' far halves, the
+// impulse climbing it, then the eye (coiled round prey, the eye goes over
+// it) — one batch.
 //
 function onDraw(inst) {
   if (inst.hidden || isOutOfView(inst)) return
   const { batch, colors } = inst
   inst.roots.forEach(root => addStalk(batch, root.pts, root.w, root.w * ROOT_TIP, colors, CONTOUR_PAD, LIGHT_FRAC))
   smoothStalk(inst)
+  inst.arm > 0 && addThorns(batch, inst.smooth, inst.wBase, inst.tipW, inst.thorns, colors)
   addStalk(batch, inst.smooth, inst.wBase, inst.tipW, colors, CONTOUR_PAD, LIGHT_FRAC)
   addStalkVein(batch, inst.smooth, inst.veinPts, inst.wBase, inst.tipW, VEIN_ON_SMOOTH, inst.seed, colors.stalkVein)
-  addArms(inst, inst.smooth)
+  inst.arm < 1 && addLeaflets(batch, inst.smooth, inst.wBase, inst.tipW, inst.leaflets, colors, 1 - inst.arm)
   inst.blades.forEach(blade => addLeafInk(batch, inst.x + blade.dx, inst.y, blade.angle + blade.sway, blade.len, blade.len * blade.w, colors.leaf, colors.leafLight, colors.contour))
   addLoops(inst, false)
   inst.surge >= 0 && addSurge(inst)
@@ -1076,14 +1078,6 @@ function onDrawOver(inst) {
   PolyBatch.flush(inst.batch, inst.k)
 }
 //
-// Along a stretch of its stalk: its leaves as far out as it is calm, its
-// thorns as far out as it is armed.
-//
-function addArms(inst, pts) {
-  inst.arm < 1 && addLeaflets(inst.batch, pts, inst.wBase, inst.tipW, inst.leaflets, inst.colors, 1 - inst.arm)
-  inst.arm > 0 && addThorns(inst.batch, pts, inst.wBase, inst.tipW, inst.thorns, inst.colors)
-}
-//
 // Whether all of it lies out of sight (reaching out, as far as it may
 // reach).
 //
@@ -1109,8 +1103,8 @@ function addLoops(inst, front) {
     while (i < inst.loopCount && inst.front[i] === at) run.push(inst.loops[i++])
     prev = run[run.length - 1]
     if (at !== side) continue
-    addStalk(inst.batch, run, inst.tipW, inst.tipW, inst.colors, CONTOUR_PAD, LIGHT_FRAC, true)
     addThorns(inst.batch, run, inst.tipW, inst.tipW, inst.thorns, inst.colors)
+    addStalk(inst.batch, run, inst.tipW, inst.tipW, inst.colors, CONTOUR_PAD, LIGHT_FRAC, true)
   }
 }
 //

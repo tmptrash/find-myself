@@ -21,13 +21,17 @@ const GLINT_R = 0.26
 //
 // Thorns along a stalk: one every THORN_STEP px of its length (alternating
 // sides), leaning toward the tip by THORN_LEAN rad, base THORN_BASE times
-// as wide as long; contour, dark body, then the bone-pale last THORN_TIP
-// share of it.
+// as wide as long; contour, then one bone-white body. The bulb's tufts
+// (green leaves, as the stalk's leaflets) turn to thick white spikes as
+// it arms (eye.arm: the tufts drawn in, the spikes put out in their
+// stead, TUFT_SPIKE of a tuft's length, TUFT_SPIKE_BASE of their own
+// length wide at the root).
 //
 const THORN_LEAN = 0.6
-const THORN_BASE = 0.55
-const THORN_TIP = 0.35
+const THORN_BASE = 0.62
 const THORN_CONTOUR = 1.2
+const TUFT_SPIKE = 1.1
+const TUFT_SPIKE_BASE = 0.7
 //
 // Leaflets on a stalk are round little leaves: as wide along them as the
 // LEAF_ROUND power of the sine of how far along (round-bellied, round at
@@ -55,7 +59,7 @@ export const LEAF_LOOK = { shape: LEAF_SHAPE, contour: LEAF_CONTOUR, rib: LEAF_R
 const LID_RIM = 1.4
 const LID_COLS = 16
 export const LID_POOL = LID_COLS
-const COLOR_KEYS = ['contour', 'stem', 'stemLight', 'stalkVein', 'thorn', 'thornTip', 'sclera', 'scleraShade', 'irisOuter', 'irisInner', 'pupil', 'glint', 'leaf', 'leafLight', 'bulb', 'bulbLight', 'lidRim']
+const COLOR_KEYS = ['contour', 'stem', 'stemLight', 'stalkVein', 'thorn', 'sclera', 'scleraShade', 'irisOuter', 'irisInner', 'pupil', 'glint', 'leaf', 'leafLight', 'bulb', 'bulbLight', 'lidRim']
 const colorCache = new WeakMap()
 
 /**
@@ -73,10 +77,11 @@ export function creatureColors(k) {
 
 /**
  * Queues the level's stalk-eye's eye: the fleshy bulb it sits in (its
- * tufts, its lit top), the eyeball and the lids over it — shut as far as
- * eye.close, squinting as far as eye.squint (see cave-bulb-eye.js).
+ * tufts — thick spikes in their stead as far as eye.arm —, its lit top),
+ * the eyeball and the lids over it — shut as far as eye.close, squinting
+ * as far as eye.squint (see cave-bulb-eye.js).
  * @param {Object} batch - PolyBatch inst
- * @param {Object} eye - {x, y, r: the eyeball's middle and radius, lookX, lookY: its pupil's offset, pupilR, close: 0 open … 1 shut, squint: 0 … 1, way: the way its stalk runs into it (rad), rim: {pool: LID_POOL + 1 points, run: []} for its lids' rims, lit: {x, y, r} written: its bulb's lit top}
+ * @param {Object} eye - {x, y, r: the eyeball's middle and radius, lookX, lookY: its pupil's offset, pupilR, close: 0 open … 1 shut, squint: 0 … 1, arm: 0 calm … 1 its tufts all spikes (optional), way: the way its stalk runs into it (rad), rim: {pool: LID_POOL + 1 points, run: []} for its lids' rims, lit: {x, y, r} written: its bulb's lit top}
  * @param {Object} colors - From creatureColors()
  * @param {number} contourW - Contour ring width
  */
@@ -88,11 +93,15 @@ export function addBulbEye(batch, eye, colors, contourW) {
   const cx = eye.x + bx * eye.r * BULB_EYE.back
   const cy = eye.y + by * eye.r * BULB_EYE.back
   const back = Math.atan2(by, bx)
+  const arm = eye.arm ?? 0
   for (const tuft of BULB_EYE.tufts) {
     const a = back + tuft.a
     const len = eye.r * tuft.len
     const root = R * BULB_EYE.tuftRoot
-    addLeafInk(batch, cx + Math.cos(a) * root, cy + Math.sin(a) * root, a, len, len * BULB_EYE.tuftW, colors.bulb, colors.bulbLight, colors.contour)
+    const x = cx + Math.cos(a) * root
+    const y = cy + Math.sin(a) * root
+    arm < 1 && addLeafInk(batch, x, y, a, len * (1 - arm), len * (1 - arm) * BULB_EYE.tuftW, colors.leaf, colors.leafLight, colors.contour)
+    arm > 0 && addTuftSpike(batch, x, y, a, len * TUFT_SPIKE * arm, colors)
   }
   const lit = eye.lit
   lit.x = cx - R * BULB_EYE.litAt * 0.5
@@ -269,7 +278,7 @@ export function makePoints(segments) {
   return Array.from({ length: segments + 1 }, () => ({ x: 0, y: 0 }))
 }
 //
-// One thorn on the stalk's edge: a contoured dark triangle, its point bone-pale.
+// One thorn on the stalk's edge: a bone-white triangle in a dark contour.
 //
 function addThorn(batch, at, side, half, len, colors) {
   const nx = -Math.sin(at.a) * side
@@ -287,9 +296,19 @@ function addThorn(batch, at, side, half, len, colors) {
   const c = THORN_CONTOUR
   PolyBatch.addTriangle(batch, bx - tx * (1 + c / base) - nx * c, by - ty * (1 + c / base) - ny * c, bx + tx * (1 + c / base) - nx * c, by + ty * (1 + c / base) - ny * c, tipX + dirX * c, tipY + dirY * c, colors.contour)
   PolyBatch.addTriangle(batch, bx - tx - nx, by - ty - ny, bx + tx - nx, by + ty - ny, tipX, tipY, colors.thorn)
-  const sx = bx + dirX * len * (1 - THORN_TIP)
-  const sy = by + dirY * len * (1 - THORN_TIP)
-  PolyBatch.addTriangle(batch, sx - tx * THORN_TIP, sy - ty * THORN_TIP, sx + tx * THORN_TIP, sy + ty * THORN_TIP, tipX, tipY, colors.thornTip)
+}
+//
+// One thick spike out of the bulb's back where a tuft grows (see
+// TUFT_SPIKE): a bone-white triangle in a dark contour from its root
+// heading `a`.
+//
+function addTuftSpike(batch, x, y, a, len, colors) {
+  const dirX = Math.cos(a)
+  const dirY = Math.sin(a)
+  const half = len * TUFT_SPIKE_BASE / 2
+  const c = THORN_CONTOUR
+  PolyBatch.addTriangle(batch, x + dirY * (half + c), y - dirX * (half + c), x - dirY * (half + c), y + dirX * (half + c), x + dirX * (len + c), y + dirY * (len + c), colors.contour)
+  PolyBatch.addTriangle(batch, x + dirY * half, y - dirX * half, x - dirY * half, y + dirX * half, x + dirX * len, y + dirY * len, colors.thorn)
 }
 //
 // The eyeball in its bulb: its contour, its shaded white and lit face,

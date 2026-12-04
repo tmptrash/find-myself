@@ -48,8 +48,8 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // curls up), at rest, and walks off. A stalk-eye may coil round it as it
 // goes by, or as its ball rolls by (coil): it curls up at once (a rolling
 // ball stops), a hard ball the coil cannot crush,
-// and held in it it is flung off (fling) FLING_X px/s aside and FLING_UP
-// px/s up — falling and landing as any ball.
+// and held in it it is flung off (fling) FLING_X px/s back the way it came
+// to it and FLING_UP px/s up — falling and landing as any ball.
 // Not hungry nor tired it crawls about its floor: on to a spot ROAM_MIN..
 // ROAM px off either way (the way with room near a floor's end; for SHUN
 // s after a stalk-eye has flung it, away from that one while within
@@ -206,8 +206,8 @@ const OPEN_RANGE = 15
 const FLING_X = 240
 const FLING_UP = 320
 const OPEN_TIME = 0.6
-const FLIP = 5
-const FLIP_RANGE = 2
+const FLIP = 8
+const FLIP_RANGE = 3
 const RIGHT_TIME = 0.9
 const HOP = 150
 const ROLL_G = 900
@@ -372,6 +372,7 @@ export function create(cfg) {
     coiled: false,
     shunX: 0,
     shunFor: 0,
+    cameFrom: 0,
     queued: false,
     pen: null,
     lie: 0,
@@ -547,20 +548,22 @@ export function isCoilable(inst) {
  * @param {Object} inst - Woodlouse
  */
 export function coil(inst) {
+  inst.cameFrom = inst.state === STATE.ROLLING && inst.vx !== 0 ? -Math.sign(inst.vx) : -inst.dir
   inst.calm = 0
   inst.state === STATE.ROLLING ? stopBall(inst) : curlUp(inst)
   inst.coiled = true
 }
 
 /**
- * The stalk-eye lets it go: flung off away from its foot, a ball in the
- * air (see FLING_X); it keeps away from it a while (SHUN).
+ * The stalk-eye lets it go: flung off back the way it came (rolled or
+ * walked) to it — cameFrom, taken as it was caught —, a ball in the air
+ * (see FLING_X); it keeps away from it a while (SHUN).
  * @param {Object} inst - Woodlouse
  * @param {number} fromX - World X of the stalk-eye's foot
  */
 export function fling(inst, fromX) {
   inst.coiled = false
-  inst.vx = (inst.x >= fromX ? 1 : -1) * FLING_X
+  inst.vx = (inst.cameFrom || (inst.x >= fromX ? 1 : -1)) * FLING_X
   inst.vy = -FLING_UP
   inst.grounded = false
   inst.calm = 0

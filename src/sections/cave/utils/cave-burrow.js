@@ -107,20 +107,11 @@ const NEWT_BURROWS = [
   },
   {
     floor: 'passage',
-    room: { x: 1405, deep: 185 },
+    room: { x: 1460, deep: 185 },
     shape: { wall: 13, room: [34, 20] },
     mouths: [
-      { x: 1330, side: 1, legs: [[28, 36], [20, 44], [14, 40]] },
-      { x: 1480, side: -1, legs: [[30, 40], [22, 50], [14, 44]] }
-    ]
-  },
-  {
-    floor: 'passage',
-    room: { x: 1850, deep: 140 },
-    shape: { wall: 14, room: [46, 24] },
-    mouths: [
-      { x: 1725, side: 1, legs: [[24, 34], [40, 20], [14, 52]] },
-      { x: 2000, side: -1, legs: [[34, 44], [20, 40], [24, 30]] }
+      { x: 1390, side: 1, legs: [[24, 34], [18, 46], [12, 44]] },
+      { x: 1530, side: -1, legs: [[24, 34], [18, 46], [12, 40]] }
     ]
   },
   {

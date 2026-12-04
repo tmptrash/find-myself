@@ -127,9 +127,11 @@ const SHAFT_X1 = 2500
 //
 // The lake hall's underside — the upper burrow's ceiling — hangs in
 // uneven bulges and hollows from PASSAGE_TOP_Y down ([x, y] knots, eased
-// between), never so low that the corridor under it gets narrow.
+// between): knots at uneven steps and of uneven depth — a deep lobe here,
+// a flat stretch or a small bump there, never an even wave —, never so
+// low that the corridor under it gets narrow.
 //
-const HALL_UNDERSIDE = [[0, 1312], [150, 1350], [290, 1318], [430, 1372], [560, 1330], [700, 1360], [820, 1318], [980, 1388], [1120, 1340], [1250, 1376], [1400, 1326], [1540, 1368], [1680, 1322], [1830, 1394], [1990, 1340], [2130, 1370], [2280, 1324], [2420, 1356], [SHAFT_X1, 1330]]
+const HALL_UNDERSIDE = [[0, 1314], [70, 1326], [150, 1318], [215, 1352], [280, 1340], [350, 1384], [420, 1361], [470, 1372], [560, 1330], [610, 1338], [690, 1324], [770, 1376], [830, 1352], [880, 1408], [960, 1366], [1030, 1342], [1120, 1350], [1170, 1336], [1240, 1372], [1300, 1360], [1350, 1330], [1450, 1340], [1520, 1322], [1600, 1360], [1650, 1344], [1720, 1392], [1790, 1404], [1850, 1368], [1930, 1336], [2010, 1352], [2080, 1342], [2140, 1384], [2190, 1372], [2260, 1330], [2330, 1346], [2400, 1372], [2450, 1358], [SHAFT_X1, 1330]]
 //
 // The burrows: the upper corridor's floor is one slab (`passage`, which
 // the shaft by the right wall comes down to) from the right wall to a
@@ -260,24 +262,28 @@ export const STALK_EYES = [
 // LOUSE_PEN_GAP px on from its foot — just out of its reach while it is
 // calm, cave-stalk-eye.js COIL_R at its scale — to LOUSE_PEN_END: just
 // past the mouth of the woodlice's hole there, cave-burrow.js, and short
-// of the foot of the corridor's right wall); one between its two
-// stalk-eyes (LOUSE_PEN_GAP px clear of either).
+// of the foot of the corridor's right wall) — kept stocked while the
+// hero has not gone past that stalk-eye (`refill`: its x): with none of
+// its own left alive, the woodlouse nearest it on its left moves into it
+// (cave-eco.js); one between its two stalk-eyes (LOUSE_PEN_GAP px clear
+// of either).
 //
 const LOUSE_PEN_GAP = 130
 const LOUSE_PEN_END = 2632
 export const LOUSE_PENS = [
-  { on: 'passage', x1: PASSAGE_RIGHT_EYE_X + LOUSE_PEN_GAP, x2: LOUSE_PEN_END, count: 2 },
+  { on: 'passage', x1: PASSAGE_RIGHT_EYE_X + LOUSE_PEN_GAP, x2: LOUSE_PEN_END, count: 2, refill: PASSAGE_RIGHT_EYE_X },
   { on: 'passage', x1: PASSAGE_LEFT_EYE_X + LOUSE_PEN_GAP, x2: PASSAGE_RIGHT_EYE_X - LOUSE_PEN_GAP, count: 5 }
 ]
 //
 // The blind newt's pen in the upper corridor right of its left stalk-eye:
-// the stretch round the deep two-mouthed burrow there (cave-burrow.js,
-// its mouths at 1330 and 1480), wide enough for it to come out of either
-// mouth all the way; `count` newts live there, never go past its ends,
-// never climb, and often hide down that burrow — kept for them alone
-// (cave-newt.js keepWithin).
+// the stretch round the deep two-mouthed burrow on the hill's flat top
+// there (cave-burrow.js, its mouths at 1390 and 1530 — a ball rolls into
+// them easily), wide enough for it to come out of either mouth all the
+// way; `count` newts live there, never go past its ends, never climb,
+// often hide down that burrow — kept for them alone — and come out at
+// the hero the moment he steps into it (cave-newt.js keepWithin).
 //
-export const NEWT_PEN = { on: 'passage', x1: 1170, x2: 1640, count: 1 }
+export const NEWT_PEN = { on: 'passage', x1: 1220, x2: 1700, count: 1 }
 export const LANTERN = { x: 195, y: BANK_Y, on: HALL_FLOOR_ID }
 //
 // Bounds for ambient fireflies: the hall under its ceiling.

@@ -85,7 +85,7 @@ const KEY_REACHED = 'cave.reached'           // Menu shows the cave's icon once 
 // dev scene.
 //
 const KEY_KEPT = 'cave.inhabitants'
-const KEEP_VERSION = 3
+const KEEP_VERSION = 4
 const PAGE_HIDE = 'pagehide'
 //
 // Draw order: back (parallax), the fireflies (behind the soil: they fly
@@ -248,17 +248,18 @@ const BITE_BODY = [0.35, 0.85]
 // down, as tight as his body is wide there (HERO_COIL_R px round). Caught,
 // he is out of the world at once and drawn where he stood, his eyes shut,
 // pinched in at the coil by up to PINCH of his width as it squeezes (the
-// coil drawn in with him) and shaking HERO_COIL_SHAKE px; then it flings
-// him back the way he came up to it — not killed: from where he was held
-// in an arc THROW_ARC px over the higher of its ends onto its floor
-// THROW_BACK px from its foot (see spotBefore), no control till he lands
-// — to pass it again. Round a woodlouse going by
+// coil drawn in with him) and shaking HERO_COIL_SHAKE px; then it shoves
+// him aside, back the way he came up to it — not killed: from where he
+// was held in a low arc (THROW_ARC px over the higher of its ends) onto
+// its floor THROW_BACK px from its foot (see spotBefore), no control till
+// he lands — to pass it again. Round a woodlouse going by
 // it — curled up at once into a hard ball (Woodlouse.coil) — LOUSE_COIL_HALF
 // px either way of its middle, as tight as the ball is round, pressing
 // nothing in; held only LOUSE_HOLD s, then flung off (Woodlouse.fling).
 // Round a runner standing on a top (its down within RUNNER_UPRIGHT of
 // straight down): along its body (Runner.axisOf), pressing it in by
-// RUNNER_SQUEEZE, held as a newt is, then let go to bolt (Runner.uncoil).
+// RUNNER_SQUEEZE, held as a newt is — its eye RUNNER_EYE_UP px higher
+// over it, so as not to hide it —, then let go to bolt (Runner.uncoil).
 //
 const COIL_HERO = 'hero'
 const PREY_KIND = { HERO: 'hero', LOUSE: 'louse', RUNNER: 'runner', NEWT: 'newt' }
@@ -268,12 +269,13 @@ const LOUSE_COIL_HALF = 9
 const LOUSE_HOLD = 1.1
 const RUNNER_UPRIGHT = 0.7
 const RUNNER_SQUEEZE = 0.12
+const RUNNER_EYE_UP = 22
 const HERO_COIL_DY = 3
 const HERO_COIL_HALF = 15
 const HERO_COIL_R = 16.5
 const HERO_COIL_SHAKE = 1.5
-const THROW_BACK = 260
-const THROW_ARC = 70
+const THROW_BACK = 170
+const THROW_ARC = 18
 const RESPAWN_BACK = 380
 const RESPAWN_EDGE = 40
 const RESPAWN_DRY_STEP = 20
@@ -295,16 +297,20 @@ const HERO_COIL_LOUD = 1
 // and his landing (LAND_THUMP) — within a stalk-eye's reach they put it
 // on guard (StalkEye.stepNear), as each step of a newt's, a woodlouse and
 // a runner going by within it do (StalkEye.alarm); and the thud of a woodlouse
-// falling (LOUSE_THUMP at its loudest). The hero touching it (his body
-// HERO_TOUCH_R px round about his middle; not while he is safe just after
-// coming back, blinking) or a woodlouse going by (LOUSE_TOUCH_R) rouses it
-// at once (StalkEye.touched).
+// falling (LOUSE_THUMP at its loudest). Whatever touches its stalk or
+// its eye's bulb it goes for at once (StalkEye.touchedBy): the hero (his
+// body HERO_TOUCH_R px round about his middle; not while he is safe just
+// after coming back, blinking), a woodlouse going by or its ball rolling
+// by (LOUSE_TOUCH_R), a newt (NEWT_TOUCH_R at each of its spine's points
+// felt) or a runner (RUNNER_TOUCH_R).
 //
 const PACE_SNAP = 60
 const STEP_THUMP = 0.6
 const LAND_THUMP = 1
 const HERO_TOUCH_R = 12
 const LOUSE_TOUCH_R = 14
+const NEWT_TOUCH_R = 8
+const RUNNER_TOUCH_R = 10
 const LOUSE_THUMP = 0.4
 //
 // Killed by a creature (a newt, the climber), however often, he comes
@@ -698,7 +704,7 @@ function build(k, opts) {
   inst.haggyHeld = (prey, at, angle, bites, kick, chew, claws, jaws) => drawHaggyHeld(inst, prey, at, angle, bites, kick, chew, claws, jaws)
   const getHeroPos = () => heroPos(inst)
   const getView = () => View.worldRect(inst.view)
-  inst.stalkEyes = Layout.STALK_EYES.map((spot, i) => StalkEye.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, sleeps: spot.sleeps, gentle: spot.gentle, heedNear: (x, y, r) => preyMotionNear(inst, x, y, r), getHeroPos, getView, motionNear: (x, y, r) => motionNear(inst, x, y, r), findSight: (x, y, r, out) => sightNear(inst, x, y, r, out), findPrey: (x, y, r) => stalkEyePrey(inst, x, y, r), shapeOf: (prey, out) => coiledShape(inst, prey, out), onCatch: prey => onCoilCatch(inst, prey, i), onLetGo: prey => onCoilLetGo(inst, prey, i) }))
+  inst.stalkEyes = Layout.STALK_EYES.map((spot, i) => StalkEye.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, sleeps: spot.sleeps, gentle: spot.gentle, heedNear: (x, y, r) => preyMotionNear(inst, x, y, r), getView, motionNear: (x, y, r) => motionNear(inst, x, y, r), findSight: (x, y, r, out) => sightNear(inst, x, y, r, out), findPrey: (x, y, r) => stalkEyePrey(inst, x, y, r), shapeOf: (prey, out) => coiledShape(inst, prey, out), onCatch: prey => onCoilCatch(inst, prey, i), onLetGo: prey => onCoilLetGo(inst, prey, i) }))
   const rootNet = StalkRoots.createNet({ k, z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) })
   inst.stalkRoots = Layout.STALK_EYES.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.stalkEyes[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => StalkEye.enrage(inst.stalkEyes[i]) }))
   inst.bubbles = Bubbles.create({ k, lake, onPop: (x, r) => onBubblePop(inst, x, r) })
@@ -949,6 +955,7 @@ function coiledShape(inst, prey, out) {
   out.bodyAt = null
   out.kills = true
   out.hold = 0
+  out.eyeUp = 0
   return true
 }
 function coiledNewt(newt, out) {
@@ -961,6 +968,7 @@ function coiledNewt(newt, out) {
   out.bodyAt = Newt.bodyAt
   out.kills = false
   out.hold = 0
+  out.eyeUp = 0
   return true
 }
 function coiledRunner(inst, runner, out) {
@@ -972,6 +980,7 @@ function coiledRunner(inst, runner, out) {
   out.bodyAt = null
   out.kills = false
   out.hold = 0
+  out.eyeUp = RUNNER_EYE_UP
   return true
 }
 function coiledLouse(louse, out) {
@@ -988,6 +997,7 @@ function coiledLouse(louse, out) {
   out.bodyAt = null
   out.kills = false
   out.hold = LOUSE_HOLD
+  out.eyeUp = 0
   return true
 }
 //
@@ -1126,12 +1136,12 @@ function onCoilLetGo(inst, prey, i) {
 }
 //
 // Let go by a stalk-eye, the hero is himself again where it held him and
-// flies back the way he came up to it (see THROW_BACK), facing it, no
-// control till he lands.
+// flies back the way he came up to it — against the way he last went
+// (heroWay) — (see THROW_BACK), facing it, no control till he lands.
 //
 function flingHero(inst, held, i) {
   const eye = inst.stalkEyes[i]
-  const side = StalkEye.cameFrom(eye) || (held.x < eye.x ? -1 : 1)
+  const side = -inst.heroWay
   const floor = Layout.PLATFORMS.find(p => p.id === Layout.STALK_EYES[i].on)
   const to = spotBefore(floor, eye.x, side, THROW_BACK)
   inst.dead = false
@@ -1650,35 +1660,42 @@ function feelStep(inst, x, y) {
   for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.stepNear(inst.stalkEyes[i], x, y, STEP_THUMP)
 }
 //
-// The stalk-eyes the hero touches are roused (see HERO_TOUCH_R).
+// The hero touching a stalk-eye (see HERO_TOUCH_R): it goes for him.
 //
 function feelTouch(inst) {
   const hero = heroFor(inst, Layers.LAYER.STALK_EYE)
-  for (let i = 0; hero && i < inst.stalkEyes.length; i++) StalkEye.touches(inst.stalkEyes[i], hero.x, hero.y, HERO_TOUCH_R) && StalkEye.touched(inst.stalkEyes[i])
+  for (let i = 0; hero && i < inst.stalkEyes.length; i++) StalkEye.touches(inst.stalkEyes[i], hero.x, hero.y, HERO_TOUCH_R) && StalkEye.touchedBy(inst.stalkEyes[i], COIL_HERO)
 }
 //
-// A woodlouse going by within a stalk-eye's reach puts it on guard, and
-// touching it rouses it (one standing still leaves it be, as the one it
-// is going for already).
+// A woodlouse going by within a stalk-eye's reach puts it on guard; one
+// touching it (walking or its ball rolling by; not the one it is going
+// for already) it goes for — but not one it flung lately (shuns: that
+// one only rouses it). A newt out on its floor touching it, it goes for
+// too (NEWT_TOUCH_R).
 //
 function feelLice(inst) {
   for (let i = 0; i < inst.stalkEyes.length; i++) {
     const eye = inst.stalkEyes[i]
     const louse = Eco.louseNear(inst.eco, eye.x, eye.y, StalkEye.guardReach(eye))
     louse && louse.vx !== 0 && StalkEye.alarm(eye, louse.x, louse.y)
-    Eco.louseTouches(inst.eco, eye, StalkEye.touches, LOUSE_TOUCH_R, StalkEye.preyOf(eye)) && StalkEye.touched(eye)
+    const toucher = Eco.louseTouching(inst.eco, eye, StalkEye.touches, LOUSE_TOUCH_R, StalkEye.preyOf(eye))
+    toucher && (Woodlouse.shuns(toucher, eye.x) ? StalkEye.touched(eye) : StalkEye.touchedBy(eye, toucher))
+    const newt = Eco.newtTouching(inst.eco, eye, StalkEye.touches, NEWT_TOUCH_R, StalkEye.preyOf(eye))
+    newt && StalkEye.touchedBy(eye, newt)
   }
 }
 //
 // A runner going by on a top within a stalk-eye's reach puts it on guard
 // at once, as a woodlouse does (it lunges before the runner is past) —
-// not a gentle one: only its prey's own moving rouses that one.
+// not a gentle one: only its prey's own moving rouses that one; one
+// touching it (RUNNER_TOUCH_R), it goes for.
 //
 function feelRunners(inst) {
   for (let i = 0; i < inst.stalkEyes.length; i++) {
     const eye = inst.stalkEyes[i]
     const runner = eye.gentle ? null : runnerNear(inst, eye.x, eye.y, StalkEye.guardReach(eye))
     runner && runner.speed > 0 && StalkEye.alarm(eye, runner.pos.x, runner.pos.y)
+    runner && StalkEye.touches(eye, runner.pos.x, runner.pos.y, RUNNER_TOUCH_R) && StalkEye.touchedBy(eye, runner)
   }
 }
 //

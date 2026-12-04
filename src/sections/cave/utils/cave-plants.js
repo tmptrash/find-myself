@@ -104,11 +104,11 @@ const FLOAT_KINDS = [
 // small platform is FLOAT_SHRINK of its bed size. LOW_SEED seeds the beds.
 //
 const BEDS = [
-  { kinds: [{ prefixes: ['shroom'], hMin: 26, hRange: 16, weight: 3 }, { prefixes: ['tiny', 'tinyB'], hMin: 12, hRange: 8, weight: 2 }], gap: 22, kit: { moss: 0.5, leaves: 1, sprouts: 4 } },
-  { kinds: [{ prefixes: ['bush'], hMin: 32, hRange: 18, weight: 3 }, { prefixes: ['sprout'], hMin: 20, hRange: 10, weight: 1 }], gap: 28, kit: { moss: 0.9, leaves: 2, sprouts: 3 } },
-  { kinds: [{ prefixes: ['grow'], hMin: 40, hRange: 22, weight: 2 }, { prefixes: ['upB'], hMin: 34, hRange: 20, weight: 2 }], gap: 26, kit: { moss: 0.7, leaves: 3, sprouts: 2 } },
-  { kinds: [{ prefixes: ['sprout', 'sproutB'], hMin: 20, hRange: 12, weight: 3 }, { prefixes: ['tinyB'], hMin: 12, hRange: 8, weight: 2 }], gap: 18, kit: { moss: 1, leaves: 2, sprouts: 5 } },
-  { kinds: [{ prefixes: ['upB'], hMin: 30, hRange: 22, weight: 3 }, { prefixes: ['shroom'], hMin: 22, hRange: 12, weight: 1 }], gap: 26, kit: { moss: 0.8, leaves: 3, sprouts: 3 } }
+  { kinds: [{ prefixes: ['shroom'], hMin: 26, hRange: 16, weight: 3 }, { prefixes: ['tiny', 'tinyB'], hMin: 12, hRange: 8, weight: 2 }], gap: 15, kit: { moss: 0.7, leaves: 2, sprouts: 5 } },
+  { kinds: [{ prefixes: ['bush'], hMin: 32, hRange: 18, weight: 3 }, { prefixes: ['sprout'], hMin: 20, hRange: 10, weight: 1 }], gap: 19, kit: { moss: 1, leaves: 3, sprouts: 4 } },
+  { kinds: [{ prefixes: ['grow'], hMin: 40, hRange: 22, weight: 2 }, { prefixes: ['upB'], hMin: 34, hRange: 20, weight: 2 }], gap: 18, kit: { moss: 0.9, leaves: 4, sprouts: 3 } },
+  { kinds: [{ prefixes: ['sprout', 'sproutB'], hMin: 20, hRange: 12, weight: 3 }, { prefixes: ['tinyB'], hMin: 12, hRange: 8, weight: 2 }], gap: 13, kit: { moss: 1, leaves: 3, sprouts: 6 } },
+  { kinds: [{ prefixes: ['upB'], hMin: 30, hRange: 22, weight: 3 }, { prefixes: ['shroom'], hMin: 22, hRange: 12, weight: 1 }], gap: 18, kit: { moss: 1, leaves: 4, sprouts: 4 } }
 ]
 const BED_LEN = 120
 const BED_LEN_RANGE = 160
@@ -151,13 +151,13 @@ const SPROUT_SCALE = 0.48
 const MOSS_SCALE = 0.24
 const KIT_SIZE_JITTER = 0.15
 const KIT_MIN_H = 6
-const KIT_GROUND = { gap: 26, gapRange: 38, moss: 0.65, leavesMin: 1, leavesRange: 2, sprouts: 4, sproutGap: 14, sproutGapRange: 20, isles: true, loneGap: 24, loneGapRange: 46 }
-const KIT_FLOAT = { gap: 50, gapRange: 70, moss: 0.15, leavesMin: 0, leavesRange: 1, sprouts: 2, sproutGap: 0, sproutGapRange: 0, isles: false, loneGap: 40, loneGapRange: 60 }
+const KIT_GROUND = { gap: 18, gapRange: 26, moss: 0.85, leavesMin: 1, leavesRange: 3, sprouts: 5, sproutGap: 10, sproutGapRange: 14, isles: true, loneGap: 16, loneGapRange: 30 }
+const KIT_FLOAT = { gap: 34, gapRange: 46, moss: 0.3, leavesMin: 0, leavesRange: 2, sprouts: 3, sproutGap: 0, sproutGapRange: 0, isles: false, loneGap: 28, loneGapRange: 40 }
 const KIT_SPREAD = 26
 const SPROUT_SPREAD = 42
 const MOSS_SPREAD = 0.5
-const ISLE_GAP = 70
-const ISLE_GAP_RANGE = 90
+const ISLE_GAP = 48
+const ISLE_GAP_RANGE = 60
 const ISLE_MIN = 2
 const ISLE_RANGE = 1
 const ISLE_SPREAD = 14
@@ -175,12 +175,12 @@ const RGBA = 4
 // or a wall it keeps. Under a ledge a kit's vine hangs LEDGE_VINE_CHANCE
 // of the times (else one of the sheets' hanging plants, their 4th row).
 //
-const UP_GAP = 32
-const HANG_GAP = 100
-const HANG_LEDGE_GAP = 40
+const UP_GAP = 22
+const HANG_GAP = 52
+const HANG_LEDGE_GAP = 28
 const LEDGE_VINE_CHANCE = 0.15
-const SIDE_GAP = 65
-const WALL_UP_GAP = 36
+const SIDE_GAP = 42
+const WALL_UP_GAP = 24
 const GAP_RANGE = 60
 const STONE_CLEAR = 6
 const END_CLEAR = 30
@@ -190,8 +190,8 @@ const WALL_CLEAR = 20
 // the ceiling, never over one another nor over a hanging plant (ROOT_CLEAR
 // px beside it at least: a root that would overlap one moves on past it).
 //
-const ROOT_GAP = 70
-const ROOT_GAP_RANGE = 90
+const ROOT_GAP = 56
+const ROOT_GAP_RANGE = 70
 const ROOT_CLEAR = 6
 //
 // Gaps between plants are uneven: most come short — a clump, CLUMP_SHARE

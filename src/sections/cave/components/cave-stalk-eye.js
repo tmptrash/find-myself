@@ -12,7 +12,8 @@ import { BULB_EYE } from '../utils/cave-bulb-eye.js'
 // contoured stalk with a lit line and an ochre vein up it (STALK_VEIN),
 // thick at its foot, its roots spread out over the ground there, out of a
 // ring of broad leaves — small leaves along it, put away for thorns when
-// it means harm (see ARM) — topped by one big eye in a fleshy bulb, open over its whole head, behind
+// it means harm (see ARM: the tufts on its bulb's back turn to thick
+// spikes then too) — topped by one big eye in a fleshy bulb, open over its whole head, behind
 // lids that shut from above as a man's do (addBulbEye; falling asleep it
 // rolls its eye up under them before they shut: SLEEP_ROLL). Each
 // joint sways a little behind the one below it. It opens its eye as
@@ -61,7 +62,7 @@ const SWAY_SPEED = 1.1
 const TENSE_SWAY_SPEED = 2.4
 const SWAY_LAG = 0.55
 const SMOOTH = 4
-const THORNS = { step: 16, len: 24, tipLen: 14, from: 0.08, to: 0.9 }
+const THORNS = { step: 16, len: 34, tipLen: 20, from: 0.08, to: 0.9 }
 //
 // Roots at its foot, spread out over the ground (each `dx` off its foot,
 // heading `angle`, bending `bend` over `len` px, `w` of its foot's width
@@ -111,14 +112,14 @@ const STIR_HOLD = 0.5
 const ALARM_HOLD = 1.5
 const ARM_ALARM = 0.12
 //
-// Touched (touched: the hero or a woodlouse brushing by, its body within
-// TOUCH px of its stalk — as wide as it is there — or of its eye's bulb;
-// see touches): its stalk twitches — a shudder as when enraged (JOLT),
-// anew only after TOUCH_GAP s without a touch — and it is wide awake,
-// armed and on guard at once, and for STRUCK s after it not spent (a
-// touch rouses it even just after a lunge) and lunging at prey within its
-// reach at once — the hero does not get past under it (while it holds
-// prey it goes on holding it: he may slip by then).
+// Touched (touched: anything brushing by, its body within TOUCH px of its
+// stalk — as wide as it is there — or of its eye's bulb; see touches):
+// its stalk twitches — a shudder as when enraged (JOLT), anew only after
+// TOUCH_GAP s without a touch — and it is wide awake, armed and on guard
+// at once, and for STRUCK s after it not spent (a touch rouses it even
+// just after a lunge) — and it lunges at once at what touched it
+// (touchedBy), whatever else is nearer: nothing gets past under it (while
+// it holds prey it goes on holding it: then one may slip by).
 // A gentle one (cfg.gentle) is woken by what moves near it alone: it does
 // not feel a touch, nor a footfall — only a blow at least GENTLE_BLOW
 // hard (a landing), as a thud off to its side — and it lunges only once
@@ -170,7 +171,8 @@ const LEAN_EASE = 3
 // length of its body (shapeOf: a newt along it, the hero up it from his
 // legs) — each loop COIL_ROUND as deep as it is wide seen from the side,
 // its near half drawn over the prey and its far half behind, its eye on
-// its end EYE_OVER of its radius off the prey — and holds it: a newt or a
+// its end EYE_OVER of its radius off the prey (shapeOf's eyeUp px higher)
+// — and holds it: a newt or a
 // runner HOLD..+HOLD_RANGE s, kicking, other prey as long as shapeOf's hold says
 // (a woodlouse's ball), the hero SQUEEZE s, squeezed tighter and
 // tighter (squeezeOf) — its eye squinting as it squeezes either
@@ -290,11 +292,10 @@ const HALF = 0.5
  * @param {boolean} [cfg.sleeps=false] - It starts asleep (see WAKE)
  * @param {boolean} [cfg.gentle=false] - Only what moves near it wakes it (see GENTLE_BLOW)
  * @param {(x: number, y: number, r: number) => number} [cfg.heedNear] - How much prey moves within r px of a point (px/s; a gentle one's heed)
- * @param {() => ({x: number, y: number}|null)} cfg.getHeroPos - Hero centre, null when there is none
  * @param {(x: number, y: number, r: number) => number} cfg.motionNear - How much moves within r px of a point (px/s, all paces together)
  * @param {(x: number, y: number, r: number, out: {x: number, y: number}) => boolean} cfg.findSight - The nearest thing it watches within r px of a point (its eye; written to out); false: none
  * @param {(x: number, y: number, r: number) => *} cfg.findPrey - Prey within r px of a point (null: none)
- * @param {(prey: *, out: Object) => boolean} cfg.shapeOf - The prey's body as the coil lies round it, written to out: its middle (x, y), the way along it (ax, ay: a unit way), how far along it either way the coil goes (half), its radius there (r) — pinched in by `pinch` of it at the middle, less away from it (a bell `spread` px wide) — or, for a body not straight nor even (a newt), `bodyAt(of, along, out)` giving its middle and radius (x, y, r) `along` px from its middle; whether it is squeezed to death (kills); how long it is held (hold, s; 0: HOLD..+RANGE); false once it is gone
+ * @param {(prey: *, out: Object) => boolean} cfg.shapeOf - The prey's body as the coil lies round it, written to out: its middle (x, y), the way along it (ax, ay: a unit way), how far along it either way the coil goes (half), its radius there (r) — pinched in by `pinch` of it at the middle, less away from it (a bell `spread` px wide) — or, for a body not straight nor even (a newt), `bodyAt(of, along, out)` giving its middle and radius (x, y, r) `along` px from its middle; whether it is squeezed to death (kills); how long it is held (hold, s; 0: HOLD..+RANGE); how much higher its eye sits over it (eyeUp px: over a small body its eye would hide it); false once it is gone
  * @param {(prey: *) => void} cfg.onCatch - It has caught the prey
  * @param {(prey: *) => void} cfg.onLetGo - It lets the prey go (the hero: he is dead)
  * @param {() => {left: number, top: number, right: number, bottom: number}} cfg.getView - Visible world rect
@@ -329,7 +330,6 @@ export function create(cfg) {
     roots: FOOT_ROOTS.map(def => footRoot(def, x, y, scale)),
     coilBelow: COIL_BELOW * scale,
     lungeHit: LUNGE_HIT * scale,
-    getHeroPos: cfg.getHeroPos,
     motionNear: cfg.motionNear,
     findSight: cfg.findSight,
     sight: { x: 0, y: 0 },
@@ -343,9 +343,7 @@ export function create(cfg) {
     nearFor: 0,
     restFor: 0,
     spent: 0,
-    cameFrom: 0,
-    away: true,
-    coil: { stage: STAGE.NONE, t: 0, prey: null, holdFor: 0, aim: { x: 0, y: 0 }, at: { x: 0, y: 0 }, shape: { x: 0, y: 0, ax: 1, ay: 0, half: 0, r: 0, pinch: 0, spread: 1, of: null, bodyAt: null, kills: false, hold: 0 }, body: { x: 0, y: 0, r: 0 }, nx: 0, ny: -1 },
+    coil: { stage: STAGE.NONE, t: 0, prey: null, holdFor: 0, aim: { x: 0, y: 0 }, at: { x: 0, y: 0 }, shape: { x: 0, y: 0, ax: 1, ay: 0, half: 0, r: 0, pinch: 0, spread: 1, of: null, bodyAt: null, kills: false, hold: 0, eyeUp: 0 }, body: { x: 0, y: 0, r: 0 }, nx: 0, ny: -1 },
     reach: makePoints(SEGMENTS),
     from: makePoints(SEGMENTS),
     loops: makePoints(COILS * TURN_PTS + 1),
@@ -368,7 +366,7 @@ export function create(cfg) {
     blades: BLADES.map(def => ({ ...def, dx: def.dx * scale, len: def.len * scale, sway: 0 })),
     smooth: makePoints(SEGMENTS * SMOOTH),
     veinPts: makePoints(SEGMENTS * SMOOTH),
-    eye: { x: 0, y: 0, r: EYE_R * scale, lookX: 0, lookY: 0, pupilR: 0, close: 0, squint: 0, lit: { x: 0, y: 0, r: 0 }, way: -Math.PI / 2, rim: { pool: makePoints(LID_POOL), run: [] } },
+    eye: { x: 0, y: 0, r: EYE_R * scale, lookX: 0, lookY: 0, pupilR: 0, close: 0, squint: 0, arm: 0, lit: { x: 0, y: 0, r: 0 }, way: -Math.PI / 2, rim: { pool: makePoints(LID_POOL), run: [] } },
     wanderAt: 0,
     wanderX: 0,
     wanderY: 0,
@@ -408,7 +406,6 @@ export function onUpdate(inst) {
   updateRage(inst, dt)
   inst.touchFor = Math.max(0, inst.touchFor - dt)
   inst.struckFor = Math.max(0, inst.struckFor - dt)
-  noteApproach(inst, inst.getHeroPos())
   wake(inst, dt)
   inst.restFor = Math.max(0, inst.restFor - dt)
   inst.spent += ((inst.restFor > 0 ? 1 : 0) - inst.spent) * Math.min(1, dt * SPENT_EASE)
@@ -463,16 +460,6 @@ export function contactsOf(inst, out) {
   out.length = 0
   for (let m = 0; m <= COILS * 2; m++) out.push(away * (-shape.half + shape.half * m / COILS))
   return out
-}
-
-/**
- * Which side of it the hero came up to it from, last time he came near
- * (-1: from its left, 1: from its right, 0: not yet).
- * @param {Object} inst - Stalk-eye inst
- * @returns {number}
- */
-export function cameFrom(inst) {
-  return inst.cameFrom
 }
 
 /**
@@ -539,6 +526,22 @@ export function touched(inst) {
   inst.stirFor = STIR_HOLD
   inst.alarmFor = ALARM_HOLD
   inst.restFor = 0
+}
+
+/**
+ * Prey has touched it (see touches): as touched — and it lunges at that
+ * very prey at once, whatever else is nearer, unless it holds or lunges at
+ * something already (a gentle one feels nothing).
+ * @param {Object} inst - Stalk-eye inst
+ * @param {*} prey - What touched it (as its findPrey gives prey)
+ */
+export function touchedBy(inst, prey) {
+  if (inst.hidden || inst.gentle) return
+  touched(inst)
+  const coil = inst.coil
+  if (coil.stage !== STAGE.NONE || !inst.shapeOf(prey, coil.shape)) return
+  coil.prey = prey
+  startLunge(inst)
 }
 
 /**
@@ -673,18 +676,6 @@ function armUp(inst, dt) {
   inst.arm = Math.max(0, Math.min(inst.awake, inst.arm + (want ? dt : -dt) / (guard ? ARM_ALARM : ARM_TIME)))
   inst.thorns.len = inst.thornLen * inst.arm
   inst.thorns.tipLen = inst.thornTip * inst.arm
-}
-//
-// The side the hero comes up to it from: the side he is on when he comes
-// within WATCH_REACH of it.
-//
-function noteApproach(inst, hero) {
-  if (!hero || Math.hypot(hero.x - inst.x, hero.y - inst.y) > WATCH_REACH) {
-    inst.away = true
-    return
-  }
-  inst.away && (inst.cameFrom = hero.x < inst.x ? -1 : 1)
-  inst.away = false
 }
 //
 // How long prey has been within its reach: COIL_AFTER s on end (enraged
@@ -852,7 +843,7 @@ function layCoil(inst, share) {
   const last = steps > 0 ? inst.loops[steps - 1] : inst.reach[SEGMENTS]
   const out = inst.loops[steps]
   out.x = last.x + coil.nx * inst.eye.r * EYE_OVER
-  out.y = last.y + coil.ny * inst.eye.r * EYE_OVER
+  out.y = last.y + coil.ny * inst.eye.r * EYE_OVER - coil.shape.eyeUp
   inst.front[steps] = 1
   inst.loopCount = steps + 1
   setEye(inst, out)
@@ -1048,6 +1039,7 @@ function addEye(inst) {
   const n = inst.loopCount
   const from = n > 1 ? inst.loops[n - 2] : n === 1 ? inst.reach[SEGMENTS] : inst.reach[SEGMENTS - 1]
   inst.eye.way = Math.atan2(inst.eye.y - from.y, inst.eye.x - from.x)
+  inst.eye.arm = inst.arm
   addBulbEye(inst.batch, inst.eye, inst.colors, EYE_CONTOUR)
 }
 //

@@ -7,7 +7,7 @@
 // The bulb (BULB_EYE): `bulb` times the eyeball round, set `back` of the
 // ball's radius back behind it (away from where it looks), its lit top
 // (`lit` of it round, `litAt` of it up and back from its middle), little
-// flesh leaves on its back (`tufts`: each `a` rad off straight back, `len`
+// green leaves on its back (`tufts`: each `a` rad off straight back, `len`
 // of the ball's radius long, `tuftW` of that wide, from `tuftRoot` of the
 // bulb out); the ball's iris olive round amber (`irisInner` of its ring
 // amber).

@@ -198,7 +198,7 @@ function buildEye(inst) {
 // bulb's back is, each frame): contours, bodies, lit midribs.
 //
 function buildTufts(g) {
-  const inks = leafInks(C.bulb, C.bulbLight)
+  const inks = leafInks(C.leaf, C.leafLight)
   const root = BULB_R * BULB_EYE.tuftRoot
   const d = { contour: '', body: '', rib: '' }
   for (const tuft of BULB_EYE.tufts) {

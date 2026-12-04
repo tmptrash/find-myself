@@ -102,6 +102,9 @@ import { CAVE_CFG } from '../cfg.js'
 // after: cave-eco.js tells it of no prey out of it), never climbs, and
 // hides down its pen's burrow often (PEN_HIDE of its roams, for
 // PEN_SLEEP..+RANGE s) — a burrow no other newt goes down (`reserved`).
+// It guards its pen: the hero stepping into it, it comes out of its
+// burrow at once by the mouth nearest him (comeOutAt) and goes for him,
+// hungry or not, afraid of nothing he does.
 // One energy (0 … 1) is all it needs: it falls by BURN a second (and by
 // BURN_MOVING more while it moves — in a burrow too), and only a meal
 // gives it back (by the meal's worth), never a rest.
@@ -126,8 +129,10 @@ import { CAVE_CFG } from '../cfg.js'
 // way is clear, and with none it lies waiting in the chamber till a
 // woodlouse has crawled out by itself; one in its way as it comes up it
 // waits under (CHOKE_GAP px under its middle). A woodlouse going down
-// its burrow stops short of it (roomIn): over its tail in its own way,
-// CHAMBER_KEEP px short of the chamber in the others while it lies there. On the floor by a burrow it is
+// its burrow stops short of it (roomIn): over its tail in its own way
+// (and goes not in at all while it turns round or comes up that way),
+// CHAMBER_KEEP px short of the chamber in the others while it lies there.
+// On the floor by a burrow it is
 // in, its body sinks to the mouth over the last MOUTH_BLEND px; the ground
 // under it there is the floor's line, not felt (MOUTH_RAY px either side
 // of the mouth: a ray would fall in). A point between its place on the
@@ -706,7 +711,7 @@ export function create(cfg) {
  * it — fear first.
  * @param {Object} inst - Newt
  * @param {number} dt - Seconds since it last thought
- * @param {Object} told - What its senses give it (cave-eco.js): danger (the climber or the hero is known to be near) at dangerX; contact (the hero is on its body and it is hungry: no fear, it turns on him); rival (another newt it knows of near by, null: none); prey (what it knows it could eat, null: nothing) of preyKind at preyX — easy (a woodlouse on its back: it rushes at it hungry or not, and fears no more) —, whether its mouth has reached it (touch), whether it is only a spot something stirred at (quiet: it goes there at a walk and waits)
+ * @param {Object} told - What its senses give it (cave-eco.js): danger (the climber or the hero is known to be near) at dangerX; contact (the hero is on its body and it is hungry, or — a pen's newt — in its pen: no fear, it turns on him); call (a pen's newt: the hero has come into its pen — lying in its burrow, it comes out at once at callX's side); flipX (lying in a burrow: a woodlouse on its back near by — NaN: none — out at once at its side); rival (another newt it knows of near by, null: none); prey (what it knows it could eat, null: nothing) of preyKind at preyX — easy (a woodlouse on its back: it rushes at it hungry or not, and fears no more) —, whether its mouth has reached it (touch), whether it is only a spot something stirred at (quiet: it goes there at a walk and waits)
  * @param {Object} eco - The burrows' world (its time, floors)
  */
 export function think(inst, dt, told, eco) {
@@ -718,7 +723,7 @@ export function think(inst, dt, told, eco) {
   inst.aim.on = false
   inst.rush = told.easy
   if (inst.fall.on || inst.coiled) return
-  if (inst.state === STATE.HIDING && inst.den >= 0) return hungryInDen(inst, eco)
+  if (inst.state === STATE.HIDING && inst.den >= 0) return inDen(inst, told, eco)
   if (inst.run >= 0) return onWall(inst, dt, eco)
   if (inst.passing && inst.into >= 0 && !isTaken(inst, inst.into) && !told.easy) return
   if (inst.fear > 0) return flee(inst, inst.fearX, eco.floors[inst.floor])
@@ -727,7 +732,7 @@ export function think(inst, dt, told, eco) {
   inst.state === STATE.FIGHT && setState(inst, STATE.ROAM)
   if (inst.state === STATE.EAT && inst.t < inst.waitFor) return
   const hungry = isHungry(inst)
-  const keen = hungry || told.easy
+  const keen = hungry || told.easy || told.contact
   if (keen && told.prey && told.touch) return snap(inst, told)
   if (hungry && told.prey && told.quiet) return stalk(inst, told.preyX)
   if (keen && told.prey) return hunt(inst, told.preyX, told.preyY)
@@ -845,9 +850,9 @@ export function stepped(inst) {
 
 /**
  * How far down way `i` of the burrow it lies in a woodlouse may go now (px
- * from that way's mouth, see the header): over its tail in its own way
- * (over its head as it comes up), short of the chamber in another while
- * it lies there.
+ * from that way's mouth, see the header): over its tail in its own way —
+ * none at all while it turns round to come up it or comes up it —, short
+ * of the chamber in another while it lies there.
  * @param {Object} inst - Newt (lying in a burrow)
  * @param {number} i - The index of one of its burrow's mouths
  * @returns {number}
@@ -856,7 +861,8 @@ export function roomIn(inst, i) {
   const len = inst.holes[i].den.len
   if (inst.den < 0) return len
   if (i !== inst.den) return inst.stage === DEN.IN ? len : len - CHAMBER_KEEP
-  return (inst.stage === DEN.OUT ? inst.denS : inst.denS - LENGTH) - ROOM_GAP
+  if (inst.stage === DEN.OUT || inst.stage === DEN.TURN) return 0
+  return inst.denS - LENGTH - ROOM_GAP
 }
 
 /**
@@ -1601,6 +1607,28 @@ function stalk(inst, x) {
 function watch(inst) {
   inst.waitFor = WATCH + Math.random() * WATCH_RANGE
   setState(inst, STATE.WATCH)
+}
+//
+// Lying in a burrow: out at once at the hero come into its pen (a pen's
+// newt), or at a woodlouse thrown on its back near by; hungry, out after
+// a while (hungryInDen).
+//
+function inDen(inst, told, eco) {
+  if (told.call) return comeOutAt(inst, told.callX, eco)
+  if (!Number.isNaN(told.flipX)) return comeOutAt(inst, told.flipX, eco)
+  hungryInDen(inst, eco)
+}
+//
+// Out of its burrow at once (once down in the chamber), by the open
+// mouth nearest x (the hero come into its pen, a woodlouse on its back).
+//
+function comeOutAt(inst, x, eco) {
+  if (inst.stage !== DEN.REST) return
+  const hole = inst.holes[inst.den]
+  const open = (hole.mates ?? [inst.den]).filter(i => i === inst.den ? !hole.choked : isOpen(inst.holes[i]) && inst.holes[i].side !== hole.side)
+  if (!open.length) return
+  inst.exitTo = open.reduce((best, i) => (Math.abs(inst.holes[i].x - x) < Math.abs(inst.holes[best].x - x) ? i : best))
+  inst.emergeAt = eco.time
 }
 //
 // Lying in a burrow, hungry: once it has lain there DEN_HUNGRY_STAY s and

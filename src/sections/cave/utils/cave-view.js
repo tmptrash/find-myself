@@ -22,7 +22,7 @@ const CORNER_ARC_END = 1.5
 // in the forest): he sits toward the trailing edge, more of the cave shows
 // ahead of him.
 //
-const LOOK_DOWN_FRAC = 0.12
+export const LOOK_DOWN_FRAC = 0.12
 const FOLLOW_RATE = 6
 const FALL_FOLLOW_RATE = 11
 const FALL_SPEED_FROM = 300

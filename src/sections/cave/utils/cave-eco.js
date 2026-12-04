@@ -132,7 +132,7 @@ const LOUSE_BEAST = 160
 const LOUSE_TRAMPLE = 48
 const LOUSE_TRAMPLE_SPEED = 60
 const LOUSE_FOOD = 420
-const FLIP_HEAR = 450
+const FLIP_HEAR = 1000
 const NUDGE = 4
 const NUDGE_UP = 36
 const DIP_AHEAD = 70
@@ -310,7 +310,7 @@ export function create(cfg) {
     hero: { live: false, x: 0, y: 0, feet: 0, vx: 0, grounded: false, floor: -1, ride: null, prey: false },
     beast: { live: false, x: 0, y: 0 },
     view: { left: 0, top: 0, right: 0, bottom: 0 },
-    told: { threat: false, threatX: 0, threatD: 0, foodX: NaN, danger: false, dangerX: 0, rival: null, prey: null, preyKind: null, easy: false, preyX: 0, preyY: 0, touch: false, contact: false, quiet: false, want: 0 },
+    told: { threat: false, threatX: 0, threatD: 0, foodX: NaN, danger: false, dangerX: 0, rival: null, prey: null, preyKind: null, easy: false, preyX: 0, preyY: 0, touch: false, contact: false, quiet: false, want: 0, call: false, callX: 0, flipX: NaN },
     felt: { x: 0, y: 0, power: 0, src: 0 },
     spot: { x: 0, y: 0 },
     biteAt: { x: 0, y: 0 },
@@ -559,22 +559,45 @@ export function louseNear(inst, x, y, r) {
 }
 
 /**
- * Whether a woodlouse going by (on its feet and moving, shown; not
- * `except`) touches a thing, as `touches(of, x, y, r)` tells for a body r
- * px round at its middle.
+ * A woodlouse going by (on its feet and moving, or its ball rolling;
+ * shown; not `except`) that touches a thing, as `touches(of, x, y, r)`
+ * tells for a body r px round at its middle (a ball: as round as it is).
  * @param {Object} inst - The world
  * @param {*} of - What it may touch (passed on to `touches`)
  * @param {(of: *, x: number, y: number, r: number) => boolean} touches - Whether a body touches it
- * @param {number} r - A woodlouse's body's radius (px)
+ * @param {number} r - A walking woodlouse's body's radius (px)
  * @param {*} except - A woodlouse left out (the one it goes for already), or null
- * @returns {boolean}
+ * @returns {Object|null} The woodlouse, null: none
  */
-export function louseTouches(inst, of, touches, r, except) {
+export function louseTouching(inst, of, touches, r, except) {
   for (let i = 0; i < inst.lice.length && inst.shown.louse; i++) {
     const louse = inst.lice[i]
-    if (louse !== except && Woodlouse.isCoilable(louse) && louse.vx !== 0 && touches(of, louse.x, louse.y, r)) return true
+    const round = Woodlouse.isBall(louse) ? Woodlouse.BALL_R : r
+    if (louse !== except && Woodlouse.isCoilable(louse) && louse.vx !== 0 && touches(of, louse.x, louse.y, round)) return louse
   }
-  return false
+  return null
+}
+
+/**
+ * A newt out on its floor (one a stalk-eye may coil round, shown; not
+ * `except`) any part of whose body (every TOUCH_EVERY point of its spine)
+ * touches a thing, as `touches(of, x, y, r)` tells for a body r px round.
+ * @param {Object} inst - The world
+ * @param {*} of - What it may touch (passed on to `touches`)
+ * @param {(of: *, x: number, y: number, r: number) => boolean} touches - Whether a body touches it
+ * @param {number} r - A newt's body's radius (px)
+ * @param {*} except - A newt left out (the one it goes for already), or null
+ * @returns {Object|null} The newt, null: none
+ */
+export function newtTouching(inst, of, touches, r, except) {
+  for (let i = 0; i < inst.newts.length && inst.shown.blindNewt; i++) {
+    const newt = inst.newts[i]
+    if (newt === except || !Newt.isCoilable(newt)) continue
+    for (let j = 0; j < newt.xs.length; j += TOUCH_EVERY) {
+      if (touches(of, newt.xs[j], newt.ys[j], r)) return newt
+    }
+  }
+  return null
 }
 
 /**
@@ -1240,6 +1263,25 @@ function tend(inst, dt) {
   for (let i = 0; i < inst.organic.length; i++) inst.organic[i] = Math.min(1, inst.organic[i] + grow.organic * TEND)
   for (let i = 0; i < inst.litter.length; i++) inst.litter[i].amount = Math.min(1, inst.litter[i].amount + grow.litter * TEND)
   welcome(inst, TEND)
+  for (const pen of Layout.LOUSE_PENS) pen.refill && restock(inst, pen)
+}
+//
+// A pen kept stocked (Layout.LOUSE_PENS `refill`) with none of its own
+// left alive (all eaten) while the hero has not gone past its stalk-eye:
+// the woodlouse nearest that on its left, out on the pen's floor, is
+// moved into it — it crawls there and on under the stalk-eye (flung back
+// by it once, it shuns it after: see Woodlouse.keepWithin).
+//
+function restock(inst, pen) {
+  const floor = inst.floors.find(f => f.id === pen.on)
+  if ((inst.hero.live && inst.hero.x > pen.refill) || pennedLice(inst, pen) > 0) return
+  let best = null
+  for (let i = 0; i < inst.lice.length; i++) {
+    const louse = inst.lice[i]
+    if (!louse.live || louse.den >= 0 || louse.coiled || louse.floor !== floor.i || louse.x >= pen.refill) continue
+    best = !best || louse.x > best.x ? louse : best
+  }
+  best && Woodlouse.keepWithin(best, pen)
 }
 //
 // When an animal's next thought is due: sooner in sight than out of it,
@@ -1455,10 +1497,13 @@ function heardStep(inst, newt) {
   inst.onStep?.(newt.x, newt.y, newt.speed)
 }
 //
-// What a newt out in the cave knows (in a burrow, nothing): the hero on
-// its body, what its head touches, a woodlouse thrown on its back near
-// by; else where the ground last shook — the climber's hand as a danger,
-// anything else (the hero's tread too) as a spot worth going to.
+// What a newt out in the cave knows (in a burrow, nothing — but a pen's
+// newt the hero stepping into its pen: told.call; any, a woodlouse thrown
+// on its back near by: told.flipX): the hero on its body
+// (a pen's newt: in its pen), what its head touches, a woodlouse thrown
+// on its back near by; else where the ground last shook — the climber's
+// hand as a danger, anything else (the hero's tread too) as a spot worth
+// going to.
 //
 function senseNewt(inst, newt) {
   const told = inst.told
@@ -1470,6 +1515,9 @@ function senseNewt(inst, newt) {
   told.contact = false
   told.quiet = false
   told.want = 0
+  told.call = Boolean(newt.pen) && heroInPen(inst, newt)
+  told.callX = inst.hero.x
+  told.flipX = newt.den >= 0 ? flippedNear(inst, newt)?.x ?? NaN : NaN
   if (!Newt.isAbout(newt)) return told
   feelFor(inst, newt, told)
   told.danger || findRival(inst, newt, told)
@@ -1537,11 +1585,27 @@ function mindsHero(inst, newt) {
   return inst.shown.blindNewt && inst.hero.live
 }
 //
-// Whether a newt may bite the hero now: it minds him, it is hungry, and
-// he may be bitten (not safe after coming back from a death).
+// Whether a newt may bite the hero now: it minds him, it is hungry (a
+// pen's newt, hungry or not), and he may be bitten (not safe after coming
+// back from a death).
 //
 function huntsHero(inst, newt) {
-  return mindsHero(inst, newt) && Newt.isHungry(newt) && inst.hero.prey
+  return mindsHero(inst, newt) && (Boolean(newt.pen) || Newt.isHungry(newt)) && inst.hero.prey
+}
+//
+// Whether the hero stands on a pen's newt's floor in its pen.
+//
+function heroInPen(inst, newt) {
+  const hero = inst.hero
+  return hero.live && hero.floor === newt.floor && hero.x >= newt.pen.x1 && hero.x <= newt.pen.x2
+}
+//
+// A pen's newt with the hero in its pen: he is its prey, before anything
+// else, and it fears him not (told.contact).
+//
+function guardAgainst(inst, newt, told) {
+  told.contact = true
+  tellHero(inst, newt, told)
 }
 //
 // The hero on a newt's body: hungry, it turns on him to
@@ -1607,7 +1671,8 @@ function tellHero(inst, newt, told) {
   told.touch = noseOnHero(inst, newt)
 }
 function feelFor(inst, newt, told) {
-  const bold = flippedNear(inst, newt)
+  if (told.call && huntsHero(inst, newt)) return guardAgainst(inst, newt, told)
+  const bold = Boolean(flippedNear(inst, newt))
   if (heroOnIt(inst, newt, told, bold) && told.danger) return
   for (let i = 0; i < inst.lice.length; i++) {
     const louse = inst.lice[i]
@@ -1635,13 +1700,13 @@ function feelFor(inst, newt, told) {
 //
 // What a newt feels through the ground since it last felt (inst.felt):
 // the hero's tread (one it minds; not while it is `bold`: easy prey lies
-// by it), or the climber's hand hard enough, is danger. Whether anything
-// shook.
+// by it; never for a pen's newt), or the climber's hand hard enough, is
+// danger. Whether anything shook.
 //
 function feltDanger(inst, newt, told, bold = false) {
   const shaken = Sense.felt(inst.tremors, inst.time, newt.floor, newt.x, newt.feltAt, FEEL, Sense.SRC.NEWT, inst.felt)
   newt.feltAt = inst.time
-  const hero = !bold && inst.felt.src === Sense.SRC.HERO && mindsHero(inst, newt)
+  const hero = !bold && !newt.pen && inst.felt.src === Sense.SRC.HERO && mindsHero(inst, newt)
   if (!shaken || !(hero || (inst.felt.src === Sense.SRC.BEAST && inst.felt.power >= FEEL_BEAST))) return shaken
   told.danger = true
   told.dangerX = inst.felt.x
@@ -1748,15 +1813,16 @@ function biteLouse(inst, newt, louse, worth) {
   inst.stats.eaten[PREY.LOUSE]++
 }
 //
-// Whether a woodlouse lies on its back within FLIP_HEAR px of a newt, on
-// its floor (shown): easy prey that makes it bold (see FLIP_HEAR).
+// A woodlouse lying on its back within FLIP_HEAR px of a newt, on its
+// floor (shown; in its pen, for a pen's newt): easy prey that makes it
+// bold (see FLIP_HEAR) — null: none.
 //
 function flippedNear(inst, newt) {
   for (let i = 0; i < inst.lice.length && inst.shown.louse; i++) {
     const louse = inst.lice[i]
-    if (Woodlouse.isAbout(louse) && Woodlouse.isHelpless(louse) && hearsFlip(newt, louse)) return true
+    if (Woodlouse.isAbout(louse) && Woodlouse.isHelpless(louse) && hearsFlip(newt, louse) && (!newt.pen || (louse.x >= newt.pen.x1 && louse.x <= newt.pen.x2))) return louse
   }
-  return false
+  return null
 }
 //
 // Whether a newt knows of a woodlouse on its back without seeing it: on
@@ -1767,10 +1833,11 @@ function hearsFlip(newt, louse) {
 }
 //
 // The balls lying in a newt's way are pushed on by its nose (see NUDGE):
-// its head dips to one as it comes up to it.
+// its head dips to one as it comes up to it — not by a newt the layers
+// panel hides.
 //
 function nudgeBalls(inst, newt) {
-  if (newt.speed <= 0 || !inst.shown.louse) return
+  if (newt.speed <= 0 || !inst.shown.louse || !inst.shown.blindNewt) return
   const nose = Newt.noseOf(newt)
   const front = nose.x + newt.dir * NUDGE
   for (let i = 0; i < inst.lice.length; i++) {

@@ -872,7 +872,7 @@ The game must work on phones and tablets in **landscape and portrait**, not only
 - Textures stay **≤ 2048 px** on a side (many mobile GPUs refuse 4096+, the texture then draws black). Split wide bakes into tiles (see `PAR_TILE_W` in forest `level0.js`).
 
 ### Camera
-- Upright (portrait), a level's camera leads the hero: it sits toward the trailing edge so more of the level shows ahead of him (`LEAD_SHARE` in `src/sections/forest/utils/forest-camera.js`). The lead moves only while he runs, takes a new way only after `LEAD_TURN_HOLD` of running that way, and eases over by distance run (`LEAD_CATCH`, `LEAD_RAMP`, `LEAD_SOFT`) — never snap it. Every new level's camera follows the same rules.
+- Upright (portrait), and on a touch device held on its side, a level's camera leads the hero: it sits toward the trailing edge so more of the level shows ahead of him (`LEAD_SHARE`, `LEAD_SHARE_WIDE` in `src/utils/camera-lead.js`). The lead moves only while he runs, takes a new way only after `LEAD_TURN_HOLD` of running that way, and eases over by distance run (`LEAD_CATCH`, `LEAD_RAMP`, `LEAD_SOFT`) — never snap it. Every new level's camera follows the same rules.
 - Upright, the playfield stands on the screen's bottom edge (`playfieldScreenRect`); the band above it shows the level's own sky, never a void bar.
 
 ### Touch input and HUD

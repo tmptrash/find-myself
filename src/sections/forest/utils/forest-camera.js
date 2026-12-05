@@ -20,8 +20,8 @@ const FOLLOW_Y_RATE = 8
 //
 const FILM_FOLLOW_Y_RATE = 30
 //
-// On a screen held upright the camera leads the running hero (look-ahead,
-// camera-lead.js).
+// On a screen held upright, and on a phone or a tablet held on its side,
+// the camera leads the running hero (look-ahead, camera-lead.js).
 //
 
 /**
@@ -59,7 +59,7 @@ export function create(cfg) {
     // 1 = full playfield; higher values zoom in (Kaplay camScale).
     //
     zoom: 1,
-    lead: Lead.create(),
+    lead: Lead.create(k),
     shakeAmp: 0,
     shakeDuration: 0,
     shakeElapsed: 0,

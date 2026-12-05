@@ -1468,10 +1468,11 @@ function settle(inst, eco) {
 }
 //
 // The hero walking into the ball pushes it on before him — not from on
-// top of it, nor past it in the air.
+// top of it, nor past it in the air, nor a ball in the air itself (one a
+// stalk-eye has flung off goes by him).
 //
 function pushed(inst, hero) {
-  if (!hero.live || inst.stood || !hero.grounded || Math.abs(hero.vx) < 1) return
+  if (!hero.live || inst.stood || !hero.grounded || !inst.grounded || Math.abs(hero.vx) < 1) return
   const side = Math.sign(inst.x - hero.x)
   const near = Math.abs(inst.x - hero.x) < BALL_R + HERO_HALF
   const level = hero.feet > inst.y - BALL_R * PUSH_HIGH && hero.feet < inst.y + BALL_R + PUSH_LOW

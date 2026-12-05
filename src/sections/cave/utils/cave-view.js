@@ -18,9 +18,9 @@ const CORNER_ARC_END = 1.5
 // smooth follow speed, and a faster catch-up while falling — blended in
 // with the fall speed (between FALL_SPEED_FROM and FALL_SPEED_TO) and eased
 // over time, so the camera never lurches when the rate changes. On a
-// screen held upright it also leads the running hero (camera-lead.js, as
-// in the forest): he sits toward the trailing edge, more of the cave shows
-// ahead of him.
+// screen held upright, and on a phone or a tablet held on its side, it
+// also leads the running hero (camera-lead.js, as in the forest): he sits
+// toward the trailing edge, more of the cave shows ahead of him.
 //
 export const LOOK_DOWN_FRAC = 0.12
 const FOLLOW_RATE = 6
@@ -56,7 +56,7 @@ export function create(k) {
     camX: winW / 2,
     camY: winH / 2,
     rate: FOLLOW_RATE,
-    lead: Lead.create(),
+    lead: Lead.create(k),
     frameRgb: getRGB(k, CAVE_CFG.colors.frame)
   }
 }

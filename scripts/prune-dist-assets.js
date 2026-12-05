@@ -12,7 +12,7 @@ import { basename, extname, join, relative, sep } from 'node:path'
 // Nothing is touched in assets/ itself, and the dev server serves it whole.
 //
 const TEXT = ['.js', '.css', '.html', '.webmanifest']
-const KEEP = ['favicon.ico', 'icon.png', 'manifest.webmanifest']
+const KEEP = ['favicon.ico', 'apple-touch-icon.png', 'manifest.webmanifest']
 const MB = 1024 * 1024
 
 /**
@@ -41,11 +41,18 @@ function prune(inst) {
   if (!existsSync(inst.dist) || !existsSync(inst.assets)) return
   const built = filesUnder(inst.dist)
   const text = built.filter(file => TEXT.includes(extname(file))).map(file => readFileSync(file, 'utf8')).join('\n')
-  const unused = built.filter(file => isCopyOf(inst, file) && !KEEP.includes(basename(file)) && !text.includes(basename(file)))
+  const unused = built.filter(file => isCopyOf(inst, file) && !KEEP.includes(basename(file)) && !isNamedIn(text, basename(file)))
   const freed = unused.reduce((sum, file) => sum + statSync(file).size, 0)
   unused.forEach(file => unlinkSync(file))
   dropEmptyFolders(inst.dist)
   process.stdout.write(`prune-dist-assets: ${unused.length} unused files out of dist/, ${(freed / MB).toFixed(1)} MB\n`)
+}
+//
+// Whether the text names a file: its name whole, not the end of a longer
+// one (icon.png is not named by apple-touch-icon.png).
+//
+function isNamedIn(text, name) {
+  return new RegExp(`(?<![\\w.-])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(text)
 }
 //
 // Whether a file of dist/ is a copy of one of assets/ (the same path under

@@ -27,11 +27,11 @@
 		},
 		"mac": {
 			"target": "dmg",
-			"icon": "assets/icon.png"
+			"icon": "assets/icon-512.png"
 		},
 		"win": {
 			"target": "nsis",
-			"icon": "assets/icon.png"
+			"icon": "assets/icon-512.png"
 		},
 		"linux": {
 			"target": "AppImage"

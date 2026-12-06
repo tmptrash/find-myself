@@ -27,8 +27,8 @@ import * as Eco from './cave-eco.js'
 // of dots (LEADER_DOTS, cut off where the bar ends) and a button at the
 // right that folds that part away or opens it again (FOLD: what it says
 // open, folded). Over the boxes two buttons tick or untick every box at
-// once (ALL_ON, ALL_OFF). A box of its own puts the hero in the
-// corridor under the lake (and back where he stood). A layer unticked is
+// once (ALL_ON, ALL_OFF). A box of its own ("before lake") puts the hero
+// at the level's start, unticked on the lake's right bank. A layer unticked is
 // gone for the hero too (the level: nothing of it takes, stabs or carries
 // him), and its animals are left out of the list. The list is read anew every LIST_EVERY
 // s. The plants painted into the cave's rock (roots, hanging plants, the
@@ -173,7 +173,7 @@ const GONE = 'none'
  * @param {Object} cfg.k - Kaplay instance
  * @param {Object} cfg.level - The cave level (its eco, haggy, runners, front, stalkEyes)
  * @param {() => void} cfg.onLines - Called once the hero's standing lines change (the woodlice more or fewer, a layer he may stand on shown or hidden)
- * @param {(on: boolean) => void} cfg.onPassage - The hero box ticked (put him in the corridor under the lake) or not (back)
+ * @param {(on: boolean) => void} cfg.onBeforeLake - The hero box ticked (put him at the level's start, before the lake) or not (on the lake's right bank)
  * @param {(n: number) => void} cfg.onRunners - The runners' count field set (that many runners now)
  * @returns {Object|null} Panel inst, null when the URL does not ask for it
  */
@@ -185,7 +185,7 @@ export function create(cfg) {
     k: cfg.k,
     level: cfg.level,
     onLines: cfg.onLines,
-    onPassage: cfg.onPassage,
+    onBeforeLake: cfg.onBeforeLake,
     onRunners: cfg.onRunners,
     root,
     hidden: {},
@@ -473,17 +473,17 @@ function countOf(inst, key) {
   return key === LAYER.RUNNERS ? inst.level.runners.length : Eco.count(inst.level.eco, key)
 }
 //
-// The hero's box, last in the Debug group: ticked, he is put in the
-// corridor under the lake.
+// The hero's box, last in the Debug group: ticked, he is put at the
+// level's start, before the lake; unticked, on its right bank.
 //
 function addHero(inst) {
   const line = document.createElement('label')
   line.style.cssText = ROW_STYLE
   const box = document.createElement('input')
   box.type = 'checkbox'
-  box.addEventListener('change', () => inst.onPassage(box.checked))
+  box.addEventListener('change', () => inst.onBeforeLake(box.checked))
   const name = document.createElement('span')
-  name.textContent = 'under the lake'
+  name.textContent = 'before lake'
   name.style.cssText = NAME_STYLE
   line.append(box, name)
   inst.boxes.append(line)

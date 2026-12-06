@@ -55,9 +55,12 @@ const DRIP_SOURCES = [
   { x: 1800, y: LAKE_Y, period: 6.2, pitch: 470, plop: true },
   { x: 900, y: Layout.grownY(1460), period: 2.9, pitch: 1500 },
   { x: 2000, y: Layout.grownY(1500), period: 5.1, pitch: 2100 },
-  { x: 600, y: Layout.grownY(2040), period: 3.3, pitch: 1600 },
-  { x: 2350, y: Layout.grownY(2070), period: 4.7, pitch: 1900 }
+  { x: 3400, y: 1250, period: 4.7, pitch: 1900 }
 ]
+//
+// A drop seen falling (cave-drip.js) hitting the floor: a drip's pitch.
+//
+const SEEN_DROP = { pitch: 1750 }
 const PAN_SPAN = 900
 const PAN_MOST = 0.8
 //
@@ -551,6 +554,21 @@ export function muffled(ear, y) {
 export function playFishSplash(inst, strength, near) {
   if (!ready(inst)) return
   near > 0 && playDrip(inst, FISH_SPLASH, near * strength * FISH_SPLASH_GAIN, 0)
+}
+
+/**
+ * A drop seen falling hitting the floor at x (cave-drip.js): a drip's
+ * click and ring, faded by its distance from the hero and panned by where
+ * it falls beside him.
+ * @param {Object} inst - Cave sound instance
+ * @param {{x: number, y: number}} ear - Where the hero is
+ * @param {number} x - World X of the drop
+ * @param {number} y - World Y it hits
+ */
+export function playSeenDrop(inst, ear, x, y) {
+  if (!ready(inst)) return
+  const near = nearOf(ear, x, y, DRIP_HEAR)
+  near > 0 && playDrip(inst, SEEN_DROP, near, panOf(ear, x))
 }
 
 /**

@@ -290,22 +290,15 @@ const STAR_AREA_RIGHT_RATIO = 0.97
 //
 const MOON_ZONE_MARGIN = 40
 //
-// Wandering fireflies — never higher than the front-layer tree
-// canopy so they read as flying AMONG the trees rather than across
-// the open sky. Each firefly drifts on a slowly rotating velocity
-// vector and twinkles independently. The vertical clamp uses the
-// front-tree silhouette top from menu-bg-generator (`FIREFLY_MIN_Y`).
+// Wandering fireflies over the whole height of the screen — the sky, the
+// trees and the dark ground band under them — FIREFLY_EDGE_INSET px clear
+// of its edges. Each firefly drifts on a slowly rotating velocity vector
+// and twinkles independently.
 //
 const FIREFLY_COUNT = 40
-//
-// Design-reference top of the sky band (front-tree canopy). Kept as a ratio
-// of the reference screen height so it scales with GROUND_Y the same way at
-// any resolution instead of clipping the firefly band on shorter windows.
-//
-const FIREFLY_MIN_Y_RATIO = 320 / CFG.visual.screen.height
 const FIREFLY_EDGE_INSET = 80
-let FIREFLY_MIN_Y = FIREFLY_MIN_Y_RATIO * CFG.visual.screen.height
-let FIREFLY_MAX_Y = MENU_BG_GROUND_Y - 8
+let FIREFLY_MIN_Y = FIREFLY_EDGE_INSET
+let FIREFLY_MAX_Y = CFG.visual.screen.height - FIREFLY_EDGE_INSET
 let FIREFLY_MIN_X = FIREFLY_EDGE_INSET
 let FIREFLY_MAX_X = MENU_BG_CANVAS_W - FIREFLY_EDGE_INSET
 const FIREFLY_SPEED_MIN = 12
@@ -491,8 +484,8 @@ function recomputeReadyLayout(k) {
   VIEW_H = Math.round(k.height() / VIEW_SCALE)
   recomputeMenuBgLayout(VIEW_W, VIEW_H)
   HINT_Y = VIEW_H - HINT_BOTTOM_MARGIN
-  FIREFLY_MIN_Y = FIREFLY_MIN_Y_RATIO * VIEW_H
-  FIREFLY_MAX_Y = MENU_BG_GROUND_Y - 8
+  FIREFLY_MIN_Y = FIREFLY_EDGE_INSET
+  FIREFLY_MAX_Y = VIEW_H - FIREFLY_EDGE_INSET
   FIREFLY_MIN_X = FIREFLY_EDGE_INSET
   FIREFLY_MAX_X = MENU_BG_CANVAS_W - FIREFLY_EDGE_INSET
   LIFE_WIDTH = EyeHud.widthAt(EyeHud.EYE_ART.FOREST, LIFE_HEIGHT)
@@ -1421,9 +1414,8 @@ function createReadyHero(k) {
 /**
  * Builds a wandering-firefly field. Each firefly has a 2D position,
  * a velocity that periodically retargets to a new random direction,
- * and a twinkle phase that modulates its alpha. Fireflies stay below
- * the front-layer tree canopy (`FIREFLY_MIN_Y`) so they never fly
- * higher than the visible trees.
+ * and a twinkle phase that modulates its alpha. Fireflies fly over the
+ * whole height of the screen (FIREFLY_MIN_Y..FIREFLY_MAX_Y).
  */
 function createFireflyField() {
   const fireflies = []

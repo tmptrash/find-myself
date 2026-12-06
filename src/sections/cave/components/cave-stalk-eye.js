@@ -100,6 +100,9 @@ const ROOT_SEGS = 4
 // thorns out within ARM_ALARM s with prey anywhere within WAKE_R, and it
 // lunges at prey come within its reach after RAGE_AFTER s — the hero does
 // not stamp by it long. Touching it (see TOUCH_GAP) rouses it harder.
+// A watchful one (cfg.watchful: one that guards a way) never dozes and is
+// on guard all the time, and is spent only WATCH_COOL s after it lets go
+// (see COOL) — nothing slips by it while it rests.
 //
 const WAKE_R = 420
 const WAKE_RATE = 2.8
@@ -210,6 +213,7 @@ const SQUEEZE = 1.5
 const UNWIND = 0.4
 const RETRACT = 0.5
 const COOL = 8
+const WATCH_COOL = 2
 const SPENT_LID = 0.55
 const SPENT_DROOP = 0.5
 const SPENT_EASE = 2
@@ -295,6 +299,7 @@ const HALF = 0.5
  * @param {number} [cfg.seed] - Its own sway and vein (else all alike)
  * @param {boolean} [cfg.sleeps=false] - It starts asleep (see WAKE)
  * @param {boolean} [cfg.gentle=false] - Only what moves near it wakes it (see GENTLE_BLOW)
+ * @param {boolean} [cfg.watchful=false] - Never dozes, always on guard, spent only briefly (see WATCH_COOL): it guards a way
  * @param {(x: number, y: number, r: number) => number} [cfg.heedNear] - How much prey moves within r px of a point (px/s; a gentle one's heed)
  * @param {(x: number, y: number, r: number) => number} cfg.motionNear - How much moves within r px of a point (px/s, all paces together)
  * @param {(x: number, y: number, r: number, out: {x: number, y: number}) => boolean} cfg.findSight - The nearest thing it watches within r px of a point (its eye; written to out); false: none
@@ -328,6 +333,7 @@ export function create(cfg) {
     touchFor: 0,
     struckFor: 0,
     gentle: Boolean(cfg.gentle),
+    watchful: Boolean(cfg.watchful),
     heedNear: cfg.heedNear ?? null,
     heed: 0,
     arm: 0,
@@ -654,10 +660,10 @@ function twitch(inst) {
 function wake(inst, dt) {
   if (dt <= 0) return
   inst.stirFor = Math.max(0, inst.stirFor - dt)
-  inst.alarmFor = Math.max(0, inst.alarmFor - dt)
+  inst.alarmFor = inst.watchful ? ALARM_HOLD : Math.max(0, inst.alarmFor - dt)
   const was = inst.awake
   const coil = inst.coil.stage
-  coil !== STAGE.NONE && coil !== STAGE.RETRACT ? (inst.awake = 1) : stirOrDoze(inst, dt)
+  coil !== STAGE.NONE && coil !== STAGE.RETRACT || inst.watchful ? (inst.awake = 1) : stirOrDoze(inst, dt)
   inst.gentle && inst.heedNear && heedPrey(inst, dt)
   const shut = 1 - inst.awake
   inst.roll = inst.awake < was ? Math.max(inst.roll, Math.min(1, shut / ROLL_BY)) : Math.min(inst.roll, shut)
@@ -858,7 +864,7 @@ function startRetract(inst) {
   inst.letGo = coil.prey
   coil.prey = null
   inst.loopCount = 0
-  inst.restFor = inst.struckFor > 0 ? 0 : COOL
+  inst.restFor = inst.struckFor > 0 ? 0 : inst.watchful ? WATCH_COOL : COOL
   goForPending(inst)
 }
 function retract(inst) {

@@ -706,6 +706,13 @@ still use the fixed canvas.
     `k.width()`/`k.height()`, and call it as the **first line** inside the
     scene's `k.scene(name, () => { ... })` callback, before anything else
     reads those constants. See `recomputeForestScreenLayout()` in `level0.js`.
+- A level that builds its picture after its scene starts (pictures still
+  loading, bakes run asynchronously) exposes a promise that it is ready
+  (Cave: `whenBuilt()`, Forest: `waitForForestLevel0Bootstrap()`) and is
+  listed in `levelReady()` (`lesson-assets.js`): `enterPreparedScene` keeps
+  the loader up until the scene has really started (Kaplay switches scenes
+  at the frame's end), that promise has resolved and the first frames are
+  drawn. Never an empty screen after the loader.
 - Stop any level-specific looping audio (ambient music, rain, etc.) via a
   registered teardown callback (see `registerForestNativeTeardown()`), not only
   via `k.onSceneLeave()` — leaving the native engine for a resolution swap
@@ -876,7 +883,7 @@ The game must work on phones and tablets in **landscape and portrait**, not only
 - Upright, the playfield stands on the screen's bottom edge (`playfieldScreenRect`); the band above it shows the level's own sky, never a void bar.
 
 ### Touch input and HUD
-- Run/jump buttons: `src/utils/touch-controls.js`. They are created hidden and shown by the level once its picture is built (`setVisible(true)`), sit under the level's entry fade, shrink on narrow screens, and upright the two run arrows stand together at the left. Their face is see-through; the icon stays solid.
+- Run/jump buttons: `src/utils/touch-controls.js`. They are created hidden and shown by the level once its picture is built (`setVisible(true)`), sit under the level's entry fade, and the two run arrows stand together at the left. The layout is in CSS px for the screen's short side (shrunk on narrow screens), so a device turned on its side shows the buttons at the same spots and size as upright. Their face is see-through; the icon stays solid.
 - Fullscreen / back buttons: `src/utils/fullscreen.js` (DOM, left edge `BTN_MARGIN`, the levels' FPS readout lines up with them via `hudLeftWorldX`). iPhone has no page fullscreen: the button explains Add to Home Screen; in standalone mode it is hidden.
 - Every action reachable by keyboard must also be reachable by touch (a tap target, or a tap anywhere where that is the only action — ready, menu outside the level panel).
 - Keyboard-only hints get a touch wording on touch devices.

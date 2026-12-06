@@ -1,6 +1,6 @@
 import { CFG } from '../cfg.js'
 import { isTouchDevice } from './touch-input.js'
-import { hiddenBottom, pageHeight } from './page-size.js'
+import { hiddenBottom, pageHeight, pageWidth } from './page-size.js'
 import { applyForestFilmGrainToCanvas } from '../sections/forest/utils/forest-parallax-grain.js'
 
 //
@@ -30,8 +30,6 @@ let mouseUpHook = null
 // On-screen control layout (50% larger than base, a clear gap between left/right)
 //
 const ARROW_SIZE = 108
-const ARROW_CENTER_GAP = 190
-const ARROW_MARGIN_X = 36
 const JUMP_ARROW_MARGIN_X = 36
 const CIRCLE_RADIUS = 62
 //
@@ -41,23 +39,20 @@ const CIRCLE_RADIUS = 62
 //
 const CONTROL_BOTTOM_MARGIN = 36
 //
-// The full layout needs a screen this wide (both arrows, the jump button and
-// the gaps between them). On a narrower one (a phone held upright) the whole
-// layout — sizes, margins, gaps and hit areas — shrinks by width /
-// CONTROLS_FULL_W, still along the bottom edge.
+// The run arrows stand side by side at the left, ARROW_PAIR_GAP apart and
+// only ARROW_MARGIN_X in from the screen's side, the jump button at the
+// right; the arrows' hit areas reach only halfway to each other. The
+// layout is laid out in CSS px for the screen's short side, so a device
+// turned on its side shows its buttons at the very spots, of the very size,
+// they have held upright: a short side narrower than CONTROLS_FULL_W
+// shrinks the whole layout — sizes, margins, gaps and hit areas — by short
+// side / CONTROLS_FULL_W (then turned into the engine's units, whose CSS
+// px a world px is differs by orientation: game-engine.js).
 //
-const CONTROLS_FULL_W = 570
-//
-// Held upright (taller than wide) the run arrows stand side by side at the
-// left, ARROW_PAIR_GAP_UPRIGHT apart and only ARROW_MARGIN_X_UPRIGHT in from
-// the screen's side, the jump button still at the right; that layout needs
-// CONTROLS_FULL_W_UPRIGHT. The arrows' hit areas reach only halfway to each
-// other there.
-//
-const ARROW_MARGIN_X_UPRIGHT = 8
-const ARROW_PAIR_GAP_UPRIGHT = 24
-const ARROW_CENTER_GAP_UPRIGHT = CIRCLE_RADIUS * 2 + ARROW_PAIR_GAP_UPRIGHT
-const CONTROLS_FULL_W_UPRIGHT = 500
+const ARROW_MARGIN_X = 8
+const ARROW_PAIR_GAP = 24
+const ARROW_CENTER_GAP = CIRCLE_RADIUS * 2 + ARROW_PAIR_GAP
+const CONTROLS_FULL_W = 500
 //
 // Touch hit area is much larger than the visible circle (especially horizontally)
 // so fingers can land near a button without missing it. Vertical padding stays
@@ -179,13 +174,12 @@ export function create(k, opts = {}) {
   // Canvas-level CSS so the browser never scrolls/zooms on game touches
   //
   k.canvas && (k.canvas.style.touchAction = 'none')
-  const upright = k.height() > k.width()
-  const centerGap = upright ? ARROW_CENTER_GAP_UPRIGHT : ARROW_CENTER_GAP
-  const scale = Math.min(1, k.width() / (upright ? CONTROLS_FULL_W_UPRIGHT : CONTROLS_FULL_W))
+  const cssPerUnit = pageWidth() / k.width()
+  const scale = Math.min(1, Math.min(pageWidth(), pageHeight()) / CONTROLS_FULL_W) / cssPerUnit
   const centerY = k.height() * (1 - hiddenBottom() / pageHeight()) - (CONTROL_BOTTOM_MARGIN + CIRCLE_RADIUS) * scale
-  const leftX = ((upright ? ARROW_MARGIN_X_UPRIGHT : ARROW_MARGIN_X) + CIRCLE_RADIUS) * scale
-  const rightX = leftX + centerGap * scale
-  const arrowHalfW = Math.min(HIT_HALF_WIDTH, centerGap / 2)
+  const leftX = (ARROW_MARGIN_X + CIRCLE_RADIUS) * scale
+  const rightX = leftX + ARROW_CENTER_GAP * scale
+  const arrowHalfW = Math.min(HIT_HALF_WIDTH, ARROW_CENTER_GAP / 2)
   const jumpX = k.width() - (JUMP_ARROW_MARGIN_X + CIRCLE_RADIUS) * scale
   //
   // Fresh scene mount — clear stale fingers. The jump handler stays: levels

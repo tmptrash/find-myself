@@ -83,7 +83,7 @@ export function tickLegs(inst, dt, hurry) {
         leg.swing = 0
         leg.footX = leg.plantX
         leg.footY = footGround(inst, leg.plantX)
-        onFootPlant(inst)
+        onFootPlant(inst, leg.footX)
       }
       return
     }
@@ -190,10 +190,15 @@ function neighbourStepping(inst, index) {
   const legs = inst.legs
   return (legs[index - 2]?.swing ?? 0) > 0 || (legs[index + 2]?.swing ?? 0) > 0 || (legs[index ^ 1]?.swing ?? 0) > 0
 }
-
-function onFootPlant(inst) {
+//
+// A foot set down at x taps — not in the lake (swimming, or a foot within
+// its span as it wades in): the water takes the sound.
+//
+function onFootPlant(inst, x) {
   const sfx = inst.sfx
-  if (!sfx || sfx._forestSfxMuted || !inst.k || !inst.footHearable) return
+  const water = inst.water
+  if (!sfx || sfx._forestSfxMuted || !inst.k || !inst.footHearable || inst.swimming) return
+  if (water && x > water.x1 && x < water.x2) return
   const now = inst.k.time()
   if (now < (inst.footSoundUntil ?? 0)) return
   inst.footSoundUntil = now + FOOT_SOUND_GAP

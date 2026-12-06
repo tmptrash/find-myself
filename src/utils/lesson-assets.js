@@ -4,6 +4,7 @@ import { ensureEngineForScene, getActiveResolutionMode, resolutionModeForScene, 
 import { waitForForestLevel0Bootstrap } from '../sections/forest/scenes/level0.js'
 import { RESOLUTION_MODE } from './game-engine.js'
 import { isMenuPrewarmed, prewarmMenuAssets, releaseMenuAssets } from '../scenes/menu.js'
+import * as CaveLevel from '../sections/cave/utils/cave-level.js'
 
 const FOREST_LEVEL0_SCENE = 'lesson-forest.0'
 const FOREST_SCENE_PREFIX = 'lesson-forest'
@@ -116,6 +117,10 @@ export function onEngineResolutionSwapped() {
  * on the fixed engine) needs a differently sized engine than the one passed
  * in — ensureEngineForScene transparently swaps to it first, tearing down and
  * rebooting the whole Kaplay instance when needed (see engine-switch.js).
+ * afterGo (where callers drop the loader) runs only once the scene has
+ * really started (Kaplay switches at the frame's end), the level is ready
+ * to be seen (the forest's init, the cave's pictures loaded and its level
+ * built) and its first frames are drawn — never over an empty screen.
  * @param {Object} k
  * @param {string} sceneName
  * @param {Function} [afterGo]
@@ -134,8 +139,11 @@ export async function enterPreparedScene(k, sceneName, afterGo) {
   switched && await prepareSceneAssets(liveK, sceneName, { deferLoaderReveal: true })
   setActiveSceneName(sceneName)
   sceneName.startsWith(LEVEL_SCENE_PREFIX) && releaseMenuOnLeave(liveK)
+  const entered = sceneEntered(liveK)
   liveK.go(sceneName)
-  sceneName === FOREST_LEVEL0_SCENE && await waitForForestLevel0Bootstrap()
+  await entered
+  await levelReady(sceneName)
+  await BootLoader.yieldForGpu(LOADER_YIELD_FRAMES)
   afterGo?.(liveK)
 }
 
@@ -201,6 +209,29 @@ function releaseMenuOnLeave(k) {
     ev.cancel()
     releaseMenuAssets(k)
   })
+}
+//
+// Resolves once the scene change asked for next has run: Kaplay leaves the
+// old scene and calls the new one's callback in the same step at the
+// frame's end, so by the time this resumes the new scene is set up.
+//
+function sceneEntered(k) {
+  return new Promise(resolve => {
+    const ev = k.onSceneLeave(() => {
+      ev.cancel()
+      resolve()
+    })
+  })
+}
+//
+// Resolves once a just-entered level can be seen: the forest's scene init
+// through, the cave's pictures in and its level built (other scenes are
+// set up in their callback). A failed load lets the loader go all the same.
+//
+function levelReady(sceneName) {
+  if (sceneName === FOREST_LEVEL0_SCENE) return waitForForestLevel0Bootstrap()
+  if (sceneName === CaveLevel.SCENE_NAME) return CaveLevel.whenBuilt().catch(() => {})
+  return Promise.resolve()
 }
 //
 // Lets the loader paint, then bakes the menu for the current size — the

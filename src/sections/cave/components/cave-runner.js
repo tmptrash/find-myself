@@ -855,16 +855,15 @@ export function coil(inst) {
 }
 
 /**
- * The stalk-eye lets the runner go: it bolts away from it (as when
- * startled).
+ * The stalk-eye lets the runner go: it bolts back the way it came along
+ * its run (as when startled) — held, it kept the way it went.
  * @param {Object} inst - Runner instance
- * @param {{x: number, y: number}} from - The stalk-eye's foot (world)
  */
-export function uncoil(inst, from) {
+export function uncoil(inst) {
   inst.coiled = false
   inst.startledFor = STARTLE_TIME + inst.rng() * STARTLE_TIME_RANGE
   inst.stillFor = 0
-  inst.dir = gainFrom(inst, from) >= 0 ? inst.dir : -inst.dir
+  inst.dir = -inst.dir
   dash(inst)
 }
 

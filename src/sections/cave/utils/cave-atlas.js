@@ -34,7 +34,7 @@ import { loadForestGroundElements, forestBuriedElements } from '../../forest/uti
 // (the earthworm, one long ringed body), woodlouse.png (the woodlouse:
 // its plated shell and its head), triton_no_eyes.png (the blind newt:
 // the body with its head and tail, per leg a hand too, its four feathery
-// gills),
+// gills), slug.png (the slug on the chamber's prong, whole),
 // plant_left.png (the lurker plant under the left bank taken apart: its
 // upper and lower jaw, an eye on its stalk, its long scaled neck with the
 // collar at its top, the rosette of leaves it grows out of and one leaf
@@ -84,7 +84,8 @@ const SHEET = {
   APHID_LIGHT: 'aphidLight',
   WORM: 'worm',
   WOODLOUSE: 'woodlouse',
-  NEWT_BLIND: 'newtBlind'
+  NEWT_BLIND: 'newtBlind',
+  SLUG: 'slug'
 }
 //
 // Per sheet: its file, its alpha remap [lo, hi], whether its colour is
@@ -120,7 +121,8 @@ const SHEETS = {
   [SHEET.APHID_LIGHT]: { url: 'cave0/aphid_light.png', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
   [SHEET.WORM]: { url: 'cave0/worm.png', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
   [SHEET.WOODLOUSE]: { url: 'cave0/woodlouse.png', checker: true, isolate: { alpha: 128, keep: 1 } },
-  [SHEET.NEWT_BLIND]: { url: 'cave0/triton_no_eyes.png', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } }
+  [SHEET.NEWT_BLIND]: { url: 'cave0/triton_no_eyes.png', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
+  [SHEET.SLUG]: { url: 'cave0/slug.png', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } }
 }
 const BLOCK_URL = 'cave0/ground_block.png'
 const BYTE_MAX = 255
@@ -989,6 +991,7 @@ kitMoss0: [SHEET.SMALL, 33, 16, 245, 95],
   runnerFoot2: [SHEET.RUNNER, 832, 903, 99, 143],
   runnerFoot3: [SHEET.RUNNER, 1259, 899, 109, 142],
   lantern: [SHEET.MUSHROOM, 46, 94, 1167, 1128],
+  slug: [SHEET.SLUG, 196, 58, 1340, 792],
   striderBody: [SHEET.STRIDER, 95, 30, 653, 316],
   striderHead: [SHEET.STRIDER, 811, 159, 198, 169],
   striderFeeler: [SHEET.STRIDER, 1260, 179, 179, 122],

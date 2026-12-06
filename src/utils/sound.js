@@ -39,8 +39,15 @@ const APPLE_THUD_NOISE_MIX = 0.35
 const APPLE_THUD_SILENT = 0.001
 //
 // Menu click envelopes end at this gain (exponential ramps cannot reach 0).
+// Its soil hiss is brown noise: each sample the last one leaked by
+// BROWN_LEAK plus BROWN_STEP of white noise, raised by BROWN_GAIN; each of
+// its crumbs HALF_CRUMB..1 as loud as the others at its time.
 //
 const MENU_CLICK_SILENCE = 0.001
+const BROWN_STEP = 0.02
+const BROWN_LEAK = 1 / 1.02
+const BROWN_GAIN = 3.5
+const HALF_CRUMB = 0.5
 //
 // The ear-tree's shake: a muffled puff of noise (low-passed, its cutoff
 // sliding from cutoffStart to cutoffEnd Hz, swelling in over noiseAttack
@@ -1004,50 +1011,39 @@ export function playCrunchSound(instance) {
 }
 
 /**
- * Plays the calm tap of switching the selected level in the menu: a low
- * sine tone swelling in slowly, sinking a little and dying away, with
- * barely a breath of noise.
+ * Plays the switch of the selected level in the menu: a spade pushed into
+ * soil — a soft low thump, the earth hissing aside and its crumbs
+ * trickling down (CFG.audio.sfx.menuClick).
  * @param {Object} instance - Sound instance from create()
  */
 export function playMenuClickSound(instance) {
   const cfg = CFG.audio.sfx.menuClick
   const ctx = instance.audioContext
   const now = ctx.currentTime
-  const end = now + cfg.duration
-  const frames = Math.ceil(ctx.sampleRate * cfg.duration)
-  const buffer = ctx.createBuffer(1, frames, ctx.sampleRate)
-  const data = buffer.getChannelData(0)
-  for (let i = 0; i < frames; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / frames)
-  const tone = ctx.createBiquadFilter()
-  tone.type = 'lowpass'
-  tone.frequency.setValueAtTime(cfg.lowpass, now)
-  tone.connect(instance.spawnGain)
-  const noise = ctx.createBufferSource()
-  noise.buffer = buffer
   const highpass = ctx.createBiquadFilter()
   highpass.type = 'highpass'
-  highpass.frequency.setValueAtTime(cfg.noiseHighpass, now)
-  const noiseGain = ctx.createGain()
-  noiseGain.gain.setValueAtTime(MENU_CLICK_SILENCE, now)
-  noiseGain.gain.linearRampToValueAtTime(cfg.volume, now + cfg.attack)
-  noiseGain.gain.exponentialRampToValueAtTime(MENU_CLICK_SILENCE, end)
-  noise.connect(highpass)
-  highpass.connect(noiseGain)
-  noiseGain.connect(tone)
-  const blip = ctx.createOscillator()
-  blip.type = 'sine'
-  blip.frequency.setValueAtTime(cfg.blipFreqStart, now)
-  blip.frequency.exponentialRampToValueAtTime(cfg.blipFreqEnd, end)
-  const blipGain = ctx.createGain()
-  blipGain.gain.setValueAtTime(MENU_CLICK_SILENCE, now)
-  blipGain.gain.linearRampToValueAtTime(cfg.blipVolume, now + cfg.attack)
-  blipGain.gain.exponentialRampToValueAtTime(MENU_CLICK_SILENCE, end)
-  blip.connect(blipGain)
-  blipGain.connect(tone)
-  noise.start(now)
-  noise.stop(end)
-  blip.start(now)
-  blip.stop(end)
+  highpass.frequency.setValueAtTime(cfg.highpass, now)
+  const muffle = ctx.createBiquadFilter()
+  muffle.type = 'lowpass'
+  muffle.frequency.setValueAtTime(cfg.lowpass, now)
+  highpass.connect(muffle)
+  muffle.connect(instance.spawnGain)
+  const soil = ctx.createBufferSource()
+  soil.buffer = soilBuffer(ctx, cfg)
+  soil.connect(highpass)
+  const thump = ctx.createOscillator()
+  thump.type = 'sine'
+  thump.frequency.setValueAtTime(cfg.thumpFreqStart, now)
+  thump.frequency.exponentialRampToValueAtTime(cfg.thumpFreqEnd, now + cfg.thumpDuration)
+  const thumpGain = ctx.createGain()
+  thumpGain.gain.setValueAtTime(MENU_CLICK_SILENCE, now)
+  thumpGain.gain.linearRampToValueAtTime(cfg.thumpVolume, now + cfg.attack)
+  thumpGain.gain.exponentialRampToValueAtTime(MENU_CLICK_SILENCE, now + cfg.thumpDuration)
+  thump.connect(thumpGain)
+  thumpGain.connect(instance.spawnGain)
+  soil.start(now)
+  thump.start(now)
+  thump.stop(now + cfg.thumpDuration)
 }
 /**
  * Play evil laugh sound effect (sinister laugh for life counter)
@@ -2060,4 +2056,29 @@ function playFlowerPebbleTick(ctx, at) {
   env.connect(ctx.destination)
   noise.start(at)
   noise.stop(at + FLOWER_GULP_PEBBLE_SEC)
+}
+//
+// The soil of the menu's level switch (cfg: CFG.audio.sfx.menuClick): a
+// brown hiss of earth pushed aside — in over `attack`, dying away to the
+// end — and crumbs ticking over it, crowded at the start and fewer as
+// they settle (their times as u^crumbFall), each a short decaying tick,
+// the later the quieter.
+//
+function soilBuffer(ctx, cfg) {
+  const frames = Math.ceil(ctx.sampleRate * cfg.duration)
+  const buffer = ctx.createBuffer(1, frames, ctx.sampleRate)
+  const data = buffer.getChannelData(0)
+  const rise = cfg.attack * ctx.sampleRate
+  let brown = 0
+  for (let i = 0; i < frames; i++) {
+    brown = (brown + (Math.random() * 2 - 1) * BROWN_STEP) * BROWN_LEAK
+    data[i] = brown * BROWN_GAIN * cfg.soilVolume * Math.min(1, i / rise) * (1 - i / frames) ** cfg.soilFade
+  }
+  const tick = Math.ceil(cfg.crumbLen * ctx.sampleRate)
+  for (let n = 0; n < cfg.crumbs; n++) {
+    const at = Math.floor(Math.random() ** cfg.crumbFall * (frames - tick))
+    const loud = cfg.crumbVolume * (1 - at / frames) * (HALF_CRUMB + Math.random() * HALF_CRUMB)
+    for (let j = 0; j < tick; j++) data[at + j] += (Math.random() * 2 - 1) * loud * (1 - j / tick)
+  }
+  return buffer
 }

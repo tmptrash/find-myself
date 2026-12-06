@@ -603,6 +603,39 @@ export function newtTouching(inst, of, touches, r, except) {
 }
 
 /**
+ * The nearest aphid (one the layers panel shows) within r px of a point
+ * that walks on its floor toward a host past that point the way `side`
+ * bars (cave-aphid.js isGoingPast): what a stalk-eye guarding a way takes.
+ * @param {Object} inst - The world
+ * @param {number} x - World X of the stalk-eye's foot
+ * @param {number} y - World Y of the stalk-eye's foot
+ * @param {number} r - Px
+ * @param {number} side - The side it bars (-1: left, 1: right)
+ * @returns {Object|null} The aphid, null: none
+ */
+export function aphidNear(inst, x, y, r, side) {
+  let best = null
+  let near = r
+  for (let i = 0; i < inst.aphids.length && inst.shown.glowAphid; i++) {
+    const aphid = inst.aphids[i]
+    if (!Aphid.isGoingPast(aphid, x, side)) continue
+    const d = Math.hypot(aphid.x - x, aphid.y - y)
+    d <= near && (near = d, best = aphid)
+  }
+  return best
+}
+
+/**
+ * Whether an animal is one of the world's aphids.
+ * @param {Object} inst - The world
+ * @param {Object} animal - Any animal
+ * @returns {boolean}
+ */
+export function isAphid(inst, animal) {
+  return inst.aphids.includes(animal)
+}
+
+/**
  * Whether an animal is one of the world's woodlice.
  * @param {Object} inst - The world
  * @param {Object} animal - Any animal
@@ -952,11 +985,11 @@ function addSlots(inst) {
 }
 //
 // The animals put back where they were kept (keep) — each that still fits
-// the world as it is now (its host and point, its net and chamber, its
-// floor, its burrow free).
+// the world as it is now (its host and point, in the aphids' home; its net
+// and chamber, its floor, its burrow free).
 //
 function settleKept(inst, kept) {
-  for (const was of kept.aphids ?? []) inst.hosts[was.host] && placeAphid(inst, was.host, true, was.at)
+  for (const was of kept.aphids ?? []) isAphidHome(inst.hosts[was.host]) && placeAphid(inst, was.host, true, was.at)
   for (const was of kept.worms ?? []) isChamberOf(inst.nets[was.net], was.at) && placeWorm(inst, was.net, was.at)
   for (const was of kept.lice ?? []) keptOnFloor(inst, was) && placeLouse(inst, slotFor(inst, true), { ...was, pen: Layout.LOUSE_PENS[was.pen] })
   for (const was of kept.newts ?? []) keptOnFloor(inst, was) && placeNewt(inst, slotFor(inst, false), { ...was, pen: was.pen ? Layout.NEWT_PEN : null })
@@ -1018,19 +1051,24 @@ function freeSlot(inst, louse) {
   return inst.beings.findIndex(slot => slot.prey.louse === louse && !slot.prey.animal?.live)
 }
 //
-// An aphid on the host that has the most food for the fewest sitters;
-// false when no host can take one.
+// An aphid on the host that has the most food for the fewest sitters, in
+// the aphids' home (Layout.APHID_HOME: none grows anywhere else); false
+// when no host can take one.
 //
 function addAphid(inst, grown) {
   let best = -1
   let bestScore = 0
   for (let i = 0; i < inst.hosts.length; i++) {
+    if (!isAphidHome(inst.hosts[i])) continue
     const score = inst.hosts[i].food / (1 + inst.hosts[i].sitters) * (HALF + Math.random())
     score > bestScore && (best = i)
     bestScore = Math.max(bestScore, score)
   }
   if (best < 0) return false
   return placeAphid(inst, best, grown)
+}
+function isAphidHome(host) {
+  return Boolean(host) && host.x >= Layout.APHID_HOME.x1 && host.x <= Layout.APHID_HOME.x2
 }
 function placeAphid(inst, host, grown, at) {
   const aphid = Aphid.create({ hosts: inst.hosts, host, parts: inst.parts, grown, at })

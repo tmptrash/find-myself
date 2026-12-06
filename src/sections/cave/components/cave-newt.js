@@ -624,6 +624,7 @@ export function create(cfg) {
     stripePool: [],
     fear: 0,
     fearX: 0,
+    cameFrom: 1,
     shunX: 0,
     shunFar: 0,
     shunFor: 0,
@@ -1048,6 +1049,7 @@ export function isCoilable(inst) {
  * @param {number} pinch - How far it is pressed in there (of its thickness)
  */
 export function coil(inst, at, pinch) {
+  inst.cameFrom = -inst.dir || 1
   inst.coiled = true
   inst.turn.on = false
   inst.speed = 0
@@ -1057,8 +1059,9 @@ export function coil(inst, at, pinch) {
 }
 
 /**
- * The stalk-eye has let it go: it runs from there (as from danger) out of
- * its reach, and keeps out of it a while (see scare).
+ * The stalk-eye has let it go: it runs back the way it came to it
+ * (cameFrom, taken as it was caught; as from danger) out of its reach,
+ * and keeps out of it a while (see scare).
  * @param {Object} inst - Newt
  * @param {number} fromX - World X of the stalk-eye's foot
  * @param {Object} eco - The burrows' world (its floors)
@@ -1068,27 +1071,30 @@ export function uncoil(inst, fromX, eco, reach) {
   inst.coiled = false
   inst.frontSet = false
   inst.hindSet = false
-  scare(inst, fromX, eco, reach)
+  scare(inst, fromX, eco, reach, inst.x - inst.cameFrom)
 }
 
 /**
  * A stalk-eye has struck near it (caught another newt) or let it go: it
- * runs from its foot (as from danger) out of its reach, and keeps out of
- * it a while (see SHUN) — out on its floor at once (unless it is on its
- * way down a burrow already), on a wall or falling as soon as it is down.
+ * runs from its foot (or from runFrom: let go, from just behind itself,
+ * so back the way it came) as from danger, out of its reach, and keeps
+ * out of it a while (see SHUN) — out on its floor at once (unless it is
+ * on its way down a burrow already), on a wall or falling as soon as it
+ * is down.
  * @param {Object} inst - Newt
  * @param {number} fromX - World X of the stalk-eye's foot
  * @param {Object} eco - The burrows' world (its floors)
  * @param {number} reach - How far from its foot the stalk-eye catches prey (px)
+ * @param {number} [runFrom=fromX] - World X it runs away from
  */
-export function scare(inst, fromX, eco, reach) {
+export function scare(inst, fromX, eco, reach, runFrom = fromX) {
   inst.fear = FEAR
-  inst.fearX = fromX
+  inst.fearX = runFrom
   inst.shunX = fromX
   inst.shunFar = reach + LENGTH
   inst.shunFor = SHUN
   const free = !inst.coiled && inst.den < 0 && inst.run < 0 && !inst.fall.on && !inst.passing
-  free && flee(inst, fromX, eco.floors[inst.floor])
+  free && flee(inst, runFrom, eco.floors[inst.floor])
 }
 
 /**

@@ -18,7 +18,20 @@ export const CAVE_CFG = {
     swarm: '#ffd860',           // The lantern mushroom's fireflies, warm yellow
     swarmCore: '#fff3c0',
     rootLight: '#d8b06a',       // Daylight spilling in through the roots' hole
-    fps: '#ffffff'              // FPS readout
+    fps: '#ffffff',             // FPS readout
+    //
+    // The hole in the chamber's ceiling a drop now and then falls from
+    // (cave-drip.js): its dark pit and wet rim, the drop and its glint,
+    // the puddle the drops have made under it.
+    //
+    drip: {
+      hole: '#140c0a',          // The pit in the soil's underside
+      rim: '#6b5444',           // Its wet rim, a little lighter than the soil
+      drop: '#9fcfd2',          // The drop and its splash, pale water teal
+      shine: '#eefbfa',         // The glint on the drop, the rings on the puddle
+      puddle: '#1b3a3d',        // The puddle's water: dark teal over the soil
+      puddleShine: '#5f9497'    // The lit line of its surface
+    }
   },
   //
   // Back of the cave (cave-backdrop.js): layers of the platforms' soil
@@ -526,15 +539,16 @@ export const CAVE_CFG = {
     debugBones: ['#ff5a5a', '#ffb347', '#ffe066', '#7ddc6e', '#4fc3f7', '#9575cd', '#f06292']
   },
   //
-  // The burrows' living world (cave-eco.js): the two corridors under the
-  // lake hall and the animals that live there by their own needs, with or
-  // without the hero. `floors`: the platforms they walk (cave-habitat.js).
+  // The burrows' living world (cave-eco.js): the corridor under the lake
+  // hall, the chamber it runs into, and the animals that live there by
+  // their own needs, with or without the hero. `floors`: the platforms
+  // they walk (cave-habitat.js).
   // Colours: what they have dug into the soil (cave-burrow.js) is painted
   // in the soil's own brown a few shades darker, never black; the glowing
   // aphid's light is the only cool colour down here.
   //
   eco: {
-    floors: ['passage', 'deep'],
+    floors: ['passage'],
     //
     // Whether the surface the walkers' rays land on is drawn, as a red
     // line (cave-eco-ray.js): not, but from the layers panel.
@@ -548,7 +562,7 @@ export const CAVE_CFG = {
     population: {
       glowAphid: { start: 44, low: 36, most: 58, every: [6, 10] },
       worm: { start: 4, low: 3, most: 4, every: [40, 50] },
-      louse: { start: 7, low: 5, most: 8, every: [35, 45] },
+      louse: { start: 8, low: 6, most: 9, every: [35, 45] },
       blindNewt: { start: 2, low: 2, most: 2, every: [25, 20] }
     },
     //

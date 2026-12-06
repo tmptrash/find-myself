@@ -7,19 +7,25 @@ import * as Layout from '../utils/cave-layout.js'
 import * as Surface from '../utils/cave-surface.js'
 //
 // The stalk-eyes' roots in the soil — one living thing, its roots like
-// pipes run into one pipe: a trunk (NET) running through the slab under
-// the corridor below the lake (its `passage` line), down the cave's right
-// wall into the deep ground, joined there by the line along under the
-// deepest corridor (its `main` line) — itself fed from the lake hall's
-// slab (its `hall` line: under the lake, along to the cave's left wall,
-// down it and on under the deepest corridor) — and down on out of the
-// world's bottom as one thick root; and each stalk-eye's own root out of
-// its very foot (TOP_IN px up under it, straight down out of it first) to
-// the nearest point of the trunk's line its floor feeds (ROOT_LINE), where
-// it turns into the trunk and runs on along it JOIN_RUN px the way the
-// trunk runs (as one pipe runs into another: no seam, no corner — the turn
-// rounded off: its JOIN_ROUND points either side of it eased JOIN_PASSES
-// times toward their neighbours). No root ends anywhere. All of them put
+// pipes run into one pipe: a line (NET) through the lake hall's slab (its
+// `hall` line: from under the tongue's root, under the lake, along to the
+// cave's left wall, down it and round into the corridor's floor), running
+// on into the line under that floor (its `passage` line, on under the
+// chamber), and that on into the trunk — round and down on out of the
+// world's bottom as one thick root; no line turns a corner: every bend of
+// its knots is rounded off into an arc (ROUND_R px either side of it at
+// the most, never more than ROUND_SHARE of either side, ROUND_PTS points;
+// a bend gentler than ROUND_STRAIGHT, as a cosine, is left), and one line
+// runs on into the next where both go the same way. Each stalk-eye's own
+// root comes out of its very foot (TOP_IN px up under it) and sweeps round
+// in one arc into the trunk's line its floor feeds (ROOT_LINE): leaving
+// the foot straight down, it comes into the line the way that runs, ARC_REACH
+// of its depth on past the line's point under the foot (a cubic curve, its
+// handles ARC_HANDLE of the way between its ends, grown through a point
+// every ARC_STEP px of it); there it runs on along the line JOIN_RUN px
+// (as one pipe runs into another: no seam, no corner — the join rounded
+// off: its JOIN_ROUND points either side of it eased JOIN_PASSES times
+// toward their neighbours). No root ends anywhere. All of them put
 // out small rootlets along them (ROOTLETS: see utils/rootlet.js — every
 // `every` px a hair `long` px, off at `turn` rad, `w` of the root's width
 // at its base; ranges are [from, to]; none on an eye's root's first NECK
@@ -48,11 +54,17 @@ import * as Surface from '../utils/cave-surface.js'
 // drawn from it in one batch.
 //
 const NET = {
-  hall: { pts: grown([[2440, 1050], [2300, 1200], [2000, 1240], [1500, 1250], [1000, 1250], [600, 1220], [300, 1200], [120, 1230], [30, 1450], [30, 1700], [30, 2000], [30, 2200], [100, 2320], [400, 2330], [700, 2330]]), w: [3.5, 5.5] },
-  passage: { pts: grown([[980, 1835], [1500, 1830], [2100, 1825], [2600, 1830], [2725, 1930], [2740, 1990], [2732, 2120], [2700, 2290]]), w: [3.5, 6] },
-  main: { pts: grown([[700, 2330], [1200, 2325], [1700, 2335], [2200, 2330], [2700, 2300]]), w: [3.5, 6.5] },
-  trunk: { pts: grown([[2700, 2300], [2690, 2355]]), w: [8, 9], toBottom: true }
+  hall: { pts: grown([[2440, 1050], [2300, 1200], [2000, 1240], [1500, 1250], [1000, 1250], [600, 1220], [300, 1200], [120, 1230], [30, 1450], [30, 1835], [260, 1835]]), w: [3.5, 5.5] },
+  passage: { pts: grown([[260, 1835], [900, 1830], [1500, 1835], [2100, 1830], [2700, 1840], [3300, 1840], [3500, 1840]]), w: [3.5, 6.5] },
+  trunk: { pts: grown([[3500, 1840], [3700, 1840], [3700, 2050]]), w: [8, 9], toBottom: true }
 }
+const ROUND_R = 110
+const ROUND_SHARE = 0.45
+const ROUND_PTS = 8
+const ROUND_STRAIGHT = 0.995
+const ARC_REACH = 0.9
+const ARC_HANDLE = 0.5
+const ARC_STEP = 30
 const NET_SEED = 7333
 const STEP = 9
 const WOBBLE = 0.22
@@ -64,7 +76,7 @@ const NECK = 70
 const JOIN_RUN = 40
 const JOIN_ROUND = 3
 const JOIN_PASSES = 3
-const ROOT_LINE = { passage: 'passage', deep: 'main', [Layout.START_PLATFORM]: 'hall' }
+const ROOT_LINE = { passage: 'passage', [Layout.START_PLATFORM]: 'hall' }
 const SOIL_PAD = 10
 const STEER = 0.15
 const STEER_TRIES = 7
@@ -98,7 +110,7 @@ const SPRITE = 'cave0-stalk-roots'
 // live k (GLOW_PX across, grained; CLEAR: the hex alpha of their rim).
 //
 const PULSE = { speed: 320, most: 5, every: [16, 30], near: 1000, feel: 130, rest: 8, tail: 110, beads: 10, r: 15, core: 0.4 }
-const FEEDS = { hall: 'main', passage: 'trunk', main: 'trunk', trunk: null }
+const FEEDS = { hall: 'passage', passage: 'trunk', trunk: null }
 const GLOW_PX = 64
 const GLOW_SPRITE = 'cave0-root-pulse'
 const CORE_SPRITE = 'cave0-root-pulse-core'
@@ -167,7 +179,7 @@ export function create(cfg) {
  * @param {number} cfg.z - Draw layer (just over the soil)
  * @param {() => {left: number, top: number, right: number, bottom: number}} cfg.getView - Visible world rect
  * @param {() => boolean} [cfg.isShown] - Whether the stalk-eyes are shown (the layers panel)
- * @returns {Object} The trunk: its lines (passage, main) for the eyes' roots to join
+ * @returns {Object} The trunk: its lines (hall, passage) for the eyes' roots to join
  */
 export function createNet(cfg) {
   const rng = createSeededRandom(NET_SEED)
@@ -345,13 +357,51 @@ function bakeGlow(k, sprite, ink, seed) {
 //
 function layRoot(rng, x, y, w, line) {
   const main = [{ x, y: y - TOP_IN, s: 0, w: 0 }, { x, y: y + SOIL_PAD, s: TOP_IN + SOIL_PAD, w: 0 }]
-  const j = nearestOf(line, x)
-  growTo(rng, main, line[j], y + SOIL_PAD)
+  const j = joinOf(line, x, y)
+  arcTo(rng, main, line, j, y + SOIL_PAD)
   widen(main, w, line[j].w)
   const join = main.length - 1
   joinRun(main, line, j)
   roundJoin(main, join)
   return { main, last: j + main.length - 1 - join }
+}
+//
+// Where an eye's root comes into its trunk's line: past the line's point
+// under its foot, the way the line runs, ARC_REACH of the line's depth
+// under the foot along it (no farther than its last point).
+//
+function joinOf(line, x, y) {
+  const under = nearestOf(line, x)
+  const reach = Math.abs(line[under].y - y) * ARC_REACH
+  let j = under
+  while (j < line.length - 1 && line[j].s - line[under].s < reach) j++
+  return j
+}
+//
+// An eye's root grown on from its last point round into the trunk's line
+// at its point j (see ARC_REACH): along a cubic leaving straight down and
+// coming in the way the line runs there.
+//
+function arcTo(rng, pts, line, j, floor) {
+  const a = pts[pts.length - 1]
+  const b = line[j]
+  const prev = line[Math.max(0, j - 1)]
+  const next = line[Math.min(line.length - 1, j + 1)]
+  const run = Math.hypot(next.x - prev.x, next.y - prev.y) || 1
+  const h = Math.hypot(b.x - a.x, b.y - a.y) * ARC_HANDLE
+  const c1 = { x: a.x, y: a.y + h }
+  const c2 = { x: b.x - (next.x - prev.x) / run * h, y: b.y - (next.y - prev.y) / run * h }
+  const long = (Math.hypot(c1.x - a.x, c1.y - a.y) + Math.hypot(c2.x - c1.x, c2.y - c1.y) + Math.hypot(b.x - c2.x, b.y - c2.y) + Math.hypot(b.x - a.x, b.y - a.y)) * HALF
+  const n = Math.max(1, Math.ceil(long / ARC_STEP))
+  for (let i = 1; i < n; i++) growTo(rng, pts, cubicAt(a, c1, c2, b, i / n), floor)
+  growTo(rng, pts, b, floor)
+}
+function cubicAt(a, c1, c2, b, t) {
+  const u = 1 - t
+  return {
+    x: u * u * u * a.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * b.x,
+    y: u * u * u * a.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * b.y
+  }
 }
 //
 // An eye's feed path (see PULSE): its own root out of its foot, on along
@@ -416,15 +466,49 @@ function joinRun(pts, line, j) {
 // edge (`toBottom`: it runs on out of the world there).
 //
 function layLine(rng, spec) {
-  const [x, y] = spec.pts[0]
+  const knots = rounded(spec.pts)
+  const [x, y] = knots[0]
   const pts = [{ x, y, s: 0, w: 0 }]
-  for (let n = 1; n < spec.pts.length; n++) growTo(rng, pts, { x: spec.pts[n][0], y: spec.pts[n][1] }, -Infinity)
+  for (let n = 1; n < knots.length; n++) growTo(rng, pts, { x: knots[n][0], y: knots[n][1] }, -Infinity)
   if (spec.toBottom) {
     const last = pts[pts.length - 1]
     pts.push({ x: last.x, y: Layout.WORLD_H, s: last.s + Layout.WORLD_H - last.y, w: 0 })
   }
   widen(pts, spec.w[0], spec.w[1])
   return pts
+}
+//
+// A line's knots with every bend rounded off into an arc (see ROUND_R):
+// the knot cut off, a curve in its place from the point ROUND_R before it
+// to the point ROUND_R past it, the knot its control point.
+//
+function rounded(knots) {
+  const out = [knots[0]]
+  for (let i = 1; i < knots.length - 1; i++) {
+    const [px, py] = knots[i]
+    const inX = px - knots[i - 1][0]
+    const inY = py - knots[i - 1][1]
+    const outX = knots[i + 1][0] - px
+    const outY = knots[i + 1][1] - py
+    const inLen = Math.hypot(inX, inY) || 1
+    const outLen = Math.hypot(outX, outY) || 1
+    const r = Math.min(ROUND_R, inLen * ROUND_SHARE, outLen * ROUND_SHARE)
+    if ((inX * outX + inY * outY) / (inLen * outLen) > ROUND_STRAIGHT) {
+      out.push(knots[i])
+      continue
+    }
+    const ax = px - inX / inLen * r
+    const ay = py - inY / inLen * r
+    const bx = px + outX / outLen * r
+    const by = py + outY / outLen * r
+    for (let n = 0; n <= ROUND_PTS; n++) {
+      const t = n / ROUND_PTS
+      const u = 1 - t
+      out.push([u * u * ax + 2 * u * t * px + t * t * bx, u * u * ay + 2 * u * t * py + t * t * by])
+    }
+  }
+  out.push(knots[knots.length - 1])
+  return out
 }
 //
 // A line grown on from its last point to `to` through the soil, never back

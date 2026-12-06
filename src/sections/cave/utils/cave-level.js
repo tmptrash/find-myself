@@ -15,6 +15,8 @@ import { bindBackToMenuKeys, releaseGamePhysicalKeys, getRGB } from '../../../ut
 import { applyForestHudSharpBake } from '../../forest/utils/forest-focus-depth.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Lantern from '../components/cave-lantern.js'
+import * as Slug from '../components/cave-slug.js'
+import * as Drip from '../components/cave-drip.js'
 import * as Platform from './cave-platform.js'
 import * as Fireflies from '../components/cave-fireflies.js'
 import * as DeathFireflies from '../../../components/death-fireflies.js'
@@ -48,6 +50,7 @@ import * as CaveSound from './cave-sound.js'
 import * as Eco from './cave-eco.js'
 import * as Newt from '../components/cave-newt.js'
 import * as Woodlouse from '../components/cave-woodlouse.js'
+import * as Aphid from '../components/cave-aphid.js'
 import * as View from './cave-view.js'
 import * as Layers from './cave-layers.js'
 //
@@ -75,6 +78,10 @@ const KEY_SAFE_SPOT = 'cave.safeSpot'
 const SAFE_STEP = 150
 const KEY_REACHED = 'cave.reached'           // Menu shows the cave's icon once the hero got here
 //
+// Resolves once the level last entered is built (create, whenBuilt).
+//
+let built = Promise.resolve()
+//
 // Its inhabitants stay where they were: as the level is left (its scene,
 // its engine, or the page hidden or closed — PAGE_HIDE) every one's place
 // is written to KEY_KEPT (KEEP_VERSION: a keep of another make is let
@@ -85,7 +92,7 @@ const KEY_REACHED = 'cave.reached'           // Menu shows the cave's icon once 
 // dev scene.
 //
 const KEY_KEPT = 'cave.inhabitants'
-const KEEP_VERSION = 5
+const KEEP_VERSION = 6
 const PAGE_HIDE = 'pagehide'
 //
 // Draw order: the back wall, the fireflies (behind the soil: they fly
@@ -214,6 +221,10 @@ const Z_LIGHTS = 9
 const Z_FRONT = CFG.visual.zIndex.player + 1
 const Z_FRONT_PLANTS = CFG.visual.zIndex.player + 0.25
 const Z_NEWTS = CFG.visual.zIndex.player + 0.5
+//
+// The slug on the prong over the plants growing there with it.
+//
+const Z_SLUG = Z_NEWTS
 const Z_BITTEN_HERO = CFG.visual.zIndex.player
 const Z_LURKER_TOP = Z_FRONT + 0.5
 const Z_HAGGY = Z_FRONT + 0.2
@@ -271,13 +282,23 @@ const BITE_BODY = [0.35, 0.85]
 // straight down): along its body (Runner.axisOf), pressing it in by
 // RUNNER_SQUEEZE, held as a newt is — its eye RUNNER_EYE_UP px higher
 // over it, so as not to hide it —, then let go to bolt (Runner.uncoil).
+// Round an aphid walking past one that guards a way (Aphid.isGoingPast):
+// APHID_COIL_HALF px either way of its middle, APHID_COIL_R px round,
+// pressing nothing in, its eye APHID_EYE_UP px higher over it (else its
+// bulb hides it all), its creak APHID_STRAIN as loud as round bigger
+// prey; held APHID_HOLD s, then thrown back the way it came (Aphid.toss).
 //
 const COIL_HERO = 'hero'
-const PREY_KIND = { HERO: 'hero', LOUSE: 'louse', RUNNER: 'runner', NEWT: 'newt' }
+const PREY_KIND = { HERO: 'hero', LOUSE: 'louse', APHID: 'aphid', RUNNER: 'runner', NEWT: 'newt' }
 const NEWT_COIL_HALF = 22
 const NEWT_SQUEEZE = 0.15
 const LOUSE_COIL_HALF = 9
 const LOUSE_HOLD = 1.1
+const APHID_COIL_HALF = 7
+const APHID_COIL_R = 5
+const APHID_HOLD = 0.9
+const APHID_EYE_UP = 16
+const APHID_STRAIN = 0.45
 const RUNNER_UPRIGHT = 0.7
 const RUNNER_SQUEEZE = 0.12
 const RUNNER_EYE_UP = 22
@@ -421,11 +442,6 @@ const UNDER_REACH = 48
 const LANTERN_RESPAWN_DX = 90
 const RIGHT_BANK_RESPAWN_DX = 90
 //
-// Where the layers panel's hero box puts him: the upper corridor's floor
-// under the lake's middle.
-//
-const PASSAGE_SPOT = { on: 'passage', x: 1100 }
-//
 // Killed out of the water, he breaks into DEATH_BURST_COUNT white fireflies
 // where he was (components/death-fireflies.js, drawn at Z_DEATH_FLIES in
 // front of the world), lining up along his outline first; dying in the
@@ -566,7 +582,8 @@ const CONTROLS_OPACITY = 0.6
 
 /**
  * Builds the whole cave level inside the active scene (once the prop
- * sheets and its eye's picture are in; a direct start loads them first).
+ * sheets and its eye's picture are in; on a slow line that takes a while,
+ * and whoever entered the scene keeps the loader up till then: whenBuilt).
  * @param {Object} k - Kaplay instance
  * @param {Object} [opts]
  * @param {boolean} [opts.giantDev=false] - The giant's dev scene: the giant stays in the lake, keys drive its states, its debug overlay toggles
@@ -575,7 +592,17 @@ export function create(k, opts = {}) {
   set(KEY_LAST_LESSON, SCENE_NAME)
   get(KEY_REACHED, false) || set(KEY_REACHED, true)
   CanvasBackdrop.applyCanvasBackdrop(k, CAVE_CFG.colors.frame)
-  Atlas.isLoaded() && hasPicture(EYE_ART.CAVE) ? build(k, opts) : Promise.all([Atlas.load(), loadPictures([EYE_ART.CAVE])]).then(() => build(k, opts))
+  const ready = Atlas.isLoaded() && hasPicture(EYE_ART.CAVE)
+  ready && build(k, opts)
+  built = ready ? Promise.resolve() : Promise.all([Atlas.load(), loadPictures([EYE_ART.CAVE])]).then(() => build(k, opts))
+}
+
+/**
+ * Resolves once the level last entered is built (see create).
+ * @returns {Promise<void>}
+ */
+export function whenBuilt() {
+  return built
 }
 //
 // Every part of the level, then its update and draw passes.
@@ -638,6 +665,8 @@ function build(k, opts) {
     lakeSky: null,
     swarm: Swarm.create({ k }),
     lantern: createLantern(k),
+    slug: Slug.create({ k, p: Layout.PLATFORMS.find(p => p.id === Layout.SLUG.on), x1: Layout.SLUG.x1, x2: Layout.SLUG.x2 }),
+    drip: null,
     swarmIn: 0,
     platformByBody: new Map(),
     movingLines: [],
@@ -660,8 +689,7 @@ function build(k, opts) {
     graceUntil: 0,
     rightBank: false,
     crossedLake: false,
-    inPassage: false,
-    passageFrom: null,
+    beforeLake: false,
     deathX: 0,
     deathY: 0,
     lakeDeath: false,
@@ -731,16 +759,17 @@ function build(k, opts) {
   inst.haggyHeld = (prey, at, angle, bites, kick, chew, claws, jaws) => drawHaggyHeld(inst, prey, at, angle, bites, kick, chew, claws, jaws)
   const getHeroPos = () => heroPos(inst)
   const getView = () => View.worldRect(inst.view)
-  inst.stalkEyes = Layout.STALK_EYES.map((spot, i) => StalkEye.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, sleeps: spot.sleeps, gentle: spot.gentle, heedNear: (x, y, r) => preyMotionNear(inst, x, y, r), getView, motionNear: (x, y, r) => motionNear(inst, x, y, r), findSight: (x, y, r, out) => sightNear(inst, x, y, r, out), findPrey: (x, y, r) => stalkEyePrey(inst, x, y, r), shapeOf: (prey, out) => coiledShape(inst, prey, out), mayTake: prey => mayCoil(inst, prey), onCatch: prey => onCoilCatch(inst, prey, i), onLetGo: prey => onCoilLetGo(inst, prey, i) }))
+  inst.stalkEyes = Layout.STALK_EYES.map((spot, i) => StalkEye.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, sleeps: spot.sleeps, gentle: spot.gentle, watchful: Boolean(spot.guard), heedNear: (x, y, r) => preyMotionNear(inst, x, y, r), getView, motionNear: (x, y, r) => motionNear(inst, x, y, r), findSight: (x, y, r, out) => sightNear(inst, x, y, r, out), findPrey: (x, y, r) => stalkEyePrey(inst, x, y, r, spot.guard ?? 0), shapeOf: (prey, out) => coiledShape(inst, prey, out), mayTake: prey => mayCoil(inst, prey, i), onCatch: prey => onCoilCatch(inst, prey, i), onLetGo: prey => onCoilLetGo(inst, prey, i) }))
   const rootNet = StalkRoots.createNet({ k, z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) })
   inst.stalkRoots = Layout.STALK_EYES.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.stalkEyes[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => StalkEye.enrage(inst.stalkEyes[i]) }))
   inst.bubbles = Bubbles.create({ k, lake, onPop: (x, r) => onBubblePop(inst, x, r) })
+  inst.drip = Drip.create({ k, x: Layout.CHAMBER_DRIP.x, onHit: (x, y) => CaveSound.playSeenDrop(inst.caveSound, heroFocus(inst), x, y) })
   inst.bridge = StriderBridge.create({ k, striders: inst.striders, from: Pads.crownLine(pads).span().x2, to: Layout.BANK_TIP_X2, stop: inst.trumpet.x })
   createBodies(inst)
   setMovingLines(inst)
   spawnHero(inst, startPose(inst))
   createHud(inst)
-  inst.layers = Layers.create({ k, level: inst, onLines: () => setMovingLines(inst), onPassage: on => putInPassage(inst, on), onRunners: n => setRunnerCount(inst, n) })
+  inst.layers = Layers.create({ k, level: inst, onLines: () => setMovingLines(inst), onBeforeLake: on => putBeforeLake(inst, on), onRunners: n => setRunnerCount(inst, n) })
   inst.layers && setMovingLines(inst)
   initTouchInput(k)
   TouchControls.create(k, { opacity: CONTROLS_OPACITY })
@@ -778,6 +807,8 @@ function onUpdate(inst) {
   feelLice(inst)
   feelRunners(inst)
   for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.onUpdate(inst.stalkEyes[i])
+  Slug.onUpdate(inst.slug, k.dt())
+  Drip.onUpdate(inst.drip, k.dt())
   Layers.onUpdate(inst.layers)
   const focus = heroFocus(inst)
   CaveSound.onUpdate(inst.caveSound, k.dt(), focus)
@@ -924,16 +955,17 @@ function trackSafeSpot(inst, char) {
 // What a stalk-eye may coil round within r px of a point: the nearest of
 // the hero (alive and about, not while he is safe after a respawn), a
 // newt, a woodlouse going by and a runner on a top — he comes first no
-// more than they do; nothing while the layers panel hides the stalk-eyes
-// (nor an animal it hides).
+// more than they do —, else, for one that guards a way (`guard`: the side
+// it bars), an aphid walking past it; nothing while the layers panel
+// hides the stalk-eyes (nor an animal it hides).
 //
-function stalkEyePrey(inst, x, y, r) {
+function stalkEyePrey(inst, x, y, r, guard) {
   if (!shows(inst, Layers.LAYER.STALK_EYE)) return null
   const hero = heroFor(inst, Layers.LAYER.STALK_EYE)
   const heroD = hero ? Math.hypot(hero.x - x, hero.y - y) : Infinity
   const runner = runnerNear(inst, x, y, Math.min(r, heroD))
   const near = runner ? Math.hypot(runner.pos.x - x, runner.pos.y - y) : Math.min(r, heroD)
-  return Eco.preyNear(inst.eco, x, y, near) ?? runner ?? (heroD <= r ? COIL_HERO : null)
+  return Eco.preyNear(inst.eco, x, y, near) ?? runner ?? (heroD <= r ? COIL_HERO : null) ?? (guard ? Eco.aphidNear(inst.eco, x, y, r, guard) : null)
 }
 //
 // The nearest runner about on a top (see RUNNER_UPRIGHT) within r px of a
@@ -953,32 +985,37 @@ function runnerNear(inst, x, y, r) {
 // Whether a stalk-eye may still go for what touched it while it was busy
 // (see StalkEye.touchedBy), now that it is free: as one it may coil round
 // when it first touches it — a woodlouse or a newt on its floor, a runner
-// about, the hero while he may be its prey.
+// about, the hero while he may be its prey, an aphid still walking past
+// the `i`th one as it guards its way.
 //
-function mayCoil(inst, prey) {
+function mayCoil(inst, prey, i) {
   const kind = preyKind(inst, prey)
   if (kind === PREY_KIND.LOUSE) return Woodlouse.isCoilable(prey)
+  if (kind === PREY_KIND.APHID) return Aphid.isGoingPast(prey, inst.stalkEyes[i].x, Layout.STALK_EYES[i].guard ?? 0)
   if (kind === PREY_KIND.NEWT) return Newt.isCoilable(prey)
   if (kind === PREY_KIND.RUNNER) return Runner.isAbout(prey)
   return Boolean(heroFor(inst, Layers.LAYER.STALK_EYE))
 }
 //
-// What kind of prey a stalk-eye holds: the hero, a woodlouse, a runner or
-// a newt.
+// What kind of prey a stalk-eye holds: the hero, a woodlouse, an aphid, a
+// runner or a newt.
 //
 function preyKind(inst, prey) {
   if (prey === COIL_HERO) return PREY_KIND.HERO
   if (Eco.isLouse(inst.eco, prey)) return PREY_KIND.LOUSE
+  if (Eco.isAphid(inst.eco, prey)) return PREY_KIND.APHID
   return inst.runners.includes(prey) ? PREY_KIND.RUNNER : PREY_KIND.NEWT
 }
 //
 // The prey's body as a stalk-eye's coil lies round it (see COIL_HERO);
 // false once it is gone (a newt eaten or gone down a burrow, a woodlouse
-// taken, a runner hidden, the hero dead of something else before it caught him).
+// or an aphid taken, a runner hidden, the hero dead of something else
+// before it caught him).
 //
 function coiledShape(inst, prey, out) {
   const kind = preyKind(inst, prey)
-  if (kind === PREY_KIND.LOUSE) return coiledLouse(prey, out)
+  if (kind === PREY_KIND.LOUSE) return prey.live && prey.den < 0 && coiledSmall(out, prey.x, prey.y, LOUSE_COIL_HALF, Woodlouse.BALL_R, LOUSE_HOLD, 0)
+  if (kind === PREY_KIND.APHID) return prey.live && coiledSmall(out, prey.x, prey.y, APHID_COIL_HALF, APHID_COIL_R, APHID_HOLD, APHID_EYE_UP)
   if (kind === PREY_KIND.RUNNER) return coiledRunner(inst, prey, out)
   if (kind === PREY_KIND.NEWT) return coiledNewt(prey, out)
   const held = inst.coiledHero
@@ -1024,21 +1061,25 @@ function coiledRunner(inst, runner, out) {
   out.eyeUp = RUNNER_EYE_UP
   return true
 }
-function coiledLouse(louse, out) {
-  if (!louse.live || louse.den >= 0) return false
-  out.x = louse.x
-  out.y = louse.y
+//
+// A small body lying along the floor (a woodlouse's ball, an aphid):
+// `half` px either way of its middle, `r` px round, pressing nothing in,
+// held `hold` s, the eye `eyeUp` px higher over it.
+//
+function coiledSmall(out, x, y, half, r, hold, eyeUp) {
+  out.x = x
+  out.y = y
   out.ax = 1
   out.ay = 0
-  out.half = LOUSE_COIL_HALF
-  out.r = Woodlouse.BALL_R
+  out.half = half
+  out.r = r
   out.pinch = 0
   out.spread = Infinity
   out.of = null
   out.bodyAt = null
   out.kills = false
-  out.hold = LOUSE_HOLD
-  out.eyeUp = 0
+  out.hold = hold
+  out.eyeUp = eyeUp
   return true
 }
 //
@@ -1070,7 +1111,7 @@ function paceOf(was, at, dt) {
 //
 // How much moves within r px of a point: the hero, the newts, the
 // woodlice, the climber and the runners, their paces together (px/s) —
-// not the aphids: the stalk-eyes leave things that small be.
+// not the aphids: too small to rouse a stalk-eye.
 //
 function motionNear(inst, x, y, r) {
   const hero = heroPos(inst)
@@ -1127,6 +1168,7 @@ function onCoilCatch(inst, prey, i) {
   const eye = inst.stalkEyes[i]
   const kind = preyKind(inst, prey)
   if (kind === PREY_KIND.LOUSE) return catchLouse(inst, prey, eye)
+  if (kind === PREY_KIND.APHID) return catchAphid(inst, prey, eye)
   if (kind === PREY_KIND.RUNNER) return catchRunner(inst, prey, eye)
   if (kind === PREY_KIND.NEWT) return catchNewt(inst, prey, eye)
   const char = inst.heroInst?.character
@@ -1161,14 +1203,24 @@ function catchLouse(inst, louse, eye) {
   CaveSound.playRopeStrain(inst.caveSound, StalkEye.holdTime(eye), CaveSound.nearOf(heroFocus(inst), louse.x, louse.y, COIL_HEAR))
 }
 //
-// A stalk-eye lets its prey go: a newt runs off out of its reach, a
-// woodlouse is flung off, a runner bolts; the hero is thrown back.
+// An aphid caught by a stalk-eye that guards a way: still in its coil,
+// the stalk creaking round it, softly (APHID_STRAIN).
+//
+function catchAphid(inst, aphid, eye) {
+  Aphid.seize(aphid)
+  CaveSound.playRopeStrain(inst.caveSound, StalkEye.holdTime(eye), CaveSound.nearOf(heroFocus(inst), aphid.x, aphid.y, COIL_HEAR) * APHID_STRAIN)
+}
+//
+// A stalk-eye lets its prey go, every one back the way it came to it: a
+// newt runs off out of its reach, a woodlouse is flung off, an aphid
+// thrown, a runner bolts; the hero is thrown back.
 //
 function onCoilLetGo(inst, prey, i) {
   const eye = inst.stalkEyes[i]
   const kind = preyKind(inst, prey)
   if (kind === PREY_KIND.LOUSE) return prey.live && Woodlouse.fling(prey, eye.x)
-  if (kind === PREY_KIND.RUNNER) return prey.coiled && Runner.uncoil(prey, eye)
+  if (kind === PREY_KIND.APHID) return prey.live && Aphid.toss(prey, eye.x)
+  if (kind === PREY_KIND.RUNNER) return prey.coiled && Runner.uncoil(prey)
   if (kind === PREY_KIND.NEWT) return prey.live && Newt.uncoil(prey, eye.x, inst.eco, StalkEye.catchReach(eye))
   const held = inst.coiledHero
   if (!held) return
@@ -1178,11 +1230,12 @@ function onCoilLetGo(inst, prey, i) {
 //
 // Let go by a stalk-eye, the hero is himself again where it held him and
 // flies back the way he came up to it — against the way he last went
-// (heroWay) — (see THROW_BACK), facing it, no control till he lands.
+// (heroWay; never moved yet: away from its foot) — (see THROW_BACK),
+// facing it, no control till he lands.
 //
 function flingHero(inst, held, i) {
   const eye = inst.stalkEyes[i]
-  const side = -inst.heroWay
+  const side = -inst.heroWay || Math.sign(held.x - eye.x) || 1
   const floor = Layout.PLATFORMS.find(p => p.id === Layout.STALK_EYES[i].on)
   const to = spotBefore(floor, eye.x, side, THROW_BACK)
   inst.dead = false
@@ -1207,11 +1260,23 @@ function respawnBehind(inst) {
 }
 //
 // Where he comes back from now on: on a floor RESPAWN_BACK px from a spot
-// to one side of it.
+// to one side of it — never past a stalk-eye that guards a way from the
+// side he died on: there no nearer it than where it throws him
+// (THROW_BACK), so dying is no way by it.
 //
 function respawnBefore(inst, floor, x0, side) {
-  inst.safe = { id: floor.id, x: Math.round(spotBefore(floor, x0, side, RESPAWN_BACK)) }
+  const x = Layout.STALK_EYES.reduce((at, eye) => guardedSpot(floor, eye, x0, at), spotBefore(floor, x0, side, RESPAWN_BACK))
+  inst.safe = { id: floor.id, x: Math.round(x) }
   set(KEY_SAFE_SPOT, inst.safe)
+}
+//
+// A comeback spot `x` on a floor kept on the side of a guarding stalk-eye
+// the spot he died at (x0) lies on (see respawnBefore).
+//
+function guardedSpot(floor, eye, x0, x) {
+  const side = Math.sign(x0 - eye.x)
+  if (!eye.guard || eye.on !== floor.id || !side || (x - eye.x) * side >= THROW_BACK) return x
+  return spotBefore(floor, eye.x, side, THROW_BACK)
 }
 //
 // A spot on a floor `back` px from x0 to one side of it (no nearer its
@@ -1349,30 +1414,26 @@ function updateRespawn(inst) {
   inst.dead = false
 }
 //
-// Where he comes back: in the corridor under the lake while the layers
-// panel's box says so, by the lake after a death in it, else where he
-// last stood safe.
+// Where he comes back: at the level's start while the layers panel's
+// "before lake" box says so, by the lake after a death in it, else where
+// he last stood safe.
 //
 function respawnPose(inst) {
-  if (inst.inPassage) return passagePose()
+  if (inst.beforeLake) return entryPose()
   return inst.lakeDeath ? lakeBankPose(inst) : startPose(inst)
 }
-function passagePose() {
-  return Ground.standPoseOn(Layout.PLATFORMS.find(p => p.id === PASSAGE_SPOT.on), PASSAGE_SPOT.x)
-}
 //
-// The layers panel's hero box: ticked, he is put in the corridor under
-// the lake; unticked, back where he stood when it was ticked — at once
-// while he is in play (dead, sinking, in the trumpet or held, he comes
-// back where the box says when he respawns).
+// The layers panel's "before lake" box: ticked, he is put at the level's
+// start (under the roots' hole, before the lake); unticked, on the lake's
+// right bank — at once while he is in play (dead, sinking, in the trumpet
+// or held, he comes back where the box says when he respawns).
 //
-function putInPassage(inst, on) {
+function putBeforeLake(inst, on) {
   const char = inst.heroInst?.character
   const free = !inst.dead && !inst.drown && !inst.inTrumpet && Boolean(char?.exists?.())
-  inst.inPassage = on
-  on && free && (inst.passageFrom = { x: char.pos.x, y: char.pos.y })
-  const pose = on ? passagePose() : inst.passageFrom
-  if (!free || !pose) return
+  inst.beforeLake = on
+  if (!free) return
+  const pose = on ? entryPose() : rightBankPose()
   spawnHero(inst, pose)
   View.snapTo(inst.view, pose.x, pose.y)
 }
@@ -1395,7 +1456,13 @@ function isRespawnGrace(inst) {
 function startPose(inst) {
   const saved = inst.safe && Layout.PLATFORMS.find(p => p.id === inst.safe.id)
   const pose = saved && inst.safe.x >= saved.x1 && inst.safe.x <= saved.x2 ? Ground.standPoseOn(saved, inst.safe.x) : null
-  return pose && !Layout.isInLake(pose.x, pose.y) ? pose : Ground.standPoseOn(Layout.PLATFORMS.find(p => p.id === Layout.START_PLATFORM), Layout.ENTRY_X)
+  return pose && !Layout.isInLake(pose.x, pose.y) ? pose : entryPose()
+}
+//
+// On the ledge under the roots' hole, where he first lands.
+//
+function entryPose() {
+  return Ground.standPoseOn(Layout.PLATFORMS.find(p => p.id === Layout.START_PLATFORM), Layout.ENTRY_X)
 }
 //
 // Which bank of the lake the hero stood on last (on solid ground; the
@@ -1410,7 +1477,10 @@ function trackBank(inst, x) {
 // Back from a lake death on the bank he came from.
 //
 function lakeBankPose(inst) {
-  return inst.rightBank ? Ground.standPoseOn(Layout.lakeFloor(), Layout.BANK_TIP_X2 + RIGHT_BANK_RESPAWN_DX) : lanternPose()
+  return inst.rightBank ? rightBankPose() : lanternPose()
+}
+function rightBankPose() {
+  return Ground.standPoseOn(Layout.lakeFloor(), Layout.BANK_TIP_X2 + RIGHT_BANK_RESPAWN_DX)
 }
 //
 // By the lantern mushroom, on the lake's side of it.
@@ -1805,6 +1875,7 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_HAGGY_BACK), { draw: () => drawHaggyBehind(inst) }])
   k.add([k.z(Z_DROWN_HERO), { draw: () => drawDrowningHero(inst) }])
   k.add([k.z(Z_TERRAIN), { draw: () => drawTerrain(inst) }])
+  k.add([k.z(Z_SLUG), { draw: () => Slug.onDraw(inst.slug) }])
   k.add([k.z(Z_RUNNERS), { draw: () => drawRunners(inst) }])
   k.add([k.z(Z_PAVE_BACK), { draw: () => LakeBed.onDrawBack(k) }])
   k.add([k.z(Z_GIANT), { draw: () => drawGiant(inst) }])
@@ -1840,6 +1911,7 @@ function drawTerrain(inst) {
   Terrain.onDraw(inst.terrain, view)
   shows(inst, Layers.LAYER.ALGAE) && CaveLake.onDrawAlgae(inst.lake)
   shows(inst, Layers.LAYER.MUSHROOM) && Lantern.onDraw(inst.lantern)
+  Drip.onDraw(inst.drip)
 }
 //
 // What the layers panel (cave-layers.js) may hide: each drawn only while

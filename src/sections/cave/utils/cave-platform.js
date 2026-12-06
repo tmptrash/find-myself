@@ -174,7 +174,7 @@ const SURFACE_TURN = 0.2
 const SURFACE_END_CLEAR = 50
 const LAKE_CLEAR = 30
 const SPOT_CLEAR = 75
-const SPOTS = [Layout.LANTERN, ...Layout.STALK_EYES, { x: Layout.ENTRY_X, on: Layout.START_PLATFORM }]
+const SPOTS = [Layout.LANTERN, ...Layout.STALK_EYES, { x: Layout.ENTRY_X, on: Layout.START_PLATFORM }, Layout.CHAMBER_DRIP]
 const SOLID_ALPHA = 128
 const RGBA = 4
 const ALPHA_OFFSET = 3
@@ -571,8 +571,9 @@ function line(x1, x2, yAt) {
   return pts
 }
 //
-// Clusters of stones resting on the top here and there (none in the lake
-// or by the level's creatures), each stone on the art's own surface.
+// Clusters of stones resting on the top here and there (none in the lake,
+// by the level's creatures or in the puddle under the dripping hole), each
+// stone on the art's own surface.
 //
 function surfaceStones(layer, p) {
   const rng = createSeededRandom(p.seed + 5)

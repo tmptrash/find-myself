@@ -29,7 +29,7 @@ import * as Platform from './cave-platform.js'
 //   lit lower lip. All of it is laid out once, by the net's own seed —
 //   every picture of the cave shows the same walls. A worm goes by the
 //   nets' own ways only (hops: for every two points of a net, the tunnel
-//   to take first). The upper corridor, under the lake, has no net.
+//   to take first). Both nets lie under the corridor's right part.
 // - the woodlice's burrows (LOUSE_HOLES), each a den of its own, and the
 //   newts' (NEWT_BURROWS): each of theirs one deep chamber (`room`: its
 //   middle at x, `deep` px under the floor's top there) with two mouths
@@ -83,19 +83,17 @@ import * as Platform from './cave-platform.js'
 export const HOLE_KIND = { LOUSE: 'louse', NEWT: 'newt' }
 const COLORS = CAVE_CFG.eco.colors
 const WORM_NETS = [
-  { floor: 'deep', x1: 180, x2: 620, deep: [26, 66], nodes: 6, exits: [0, 3, 5], seed: 37 },
-  { floor: 'deep', x1: 1960, x2: 2360, deep: [26, 66], nodes: 6, exits: [1, 4], seed: 41 }
+  { floor: 'passage', x1: 1960, x2: 2320, deep: [26, 66], nodes: 6, exits: [0, 3, 5], seed: 37 },
+  { floor: 'passage', x1: 2380, x2: 2700, deep: [26, 66], nodes: 6, exits: [1, 4], seed: 41 }
 ]
 const LOUSE_HOLES = [
+  { floor: 'passage', x: 300, side: -1 },
   { floor: 'passage', x: 700, side: 1 },
   { floor: 'passage', x: 1010, side: 1 },
-  { floor: 'deep', x: 134, side: -1 },
-  { floor: 'deep', x: 930, side: 1 },
   { floor: 'passage', x: 1150, side: -1 },
   { floor: 'passage', x: 1645, side: -1 },
-  { floor: 'deep', x: 1700, side: 1 },
-  { floor: 'passage', x: 2600, side: 1 },
-  { floor: 'deep', x: 1880, side: 1 }
+  { floor: 'passage', x: 3960, side: -1 },
+  { floor: 'passage', x: 4150, side: 1 }
 ]
 const NEWT_BURROWS = [
   {
@@ -115,30 +113,10 @@ const NEWT_BURROWS = [
     ]
   },
   {
-    floor: 'deep',
-    room: { x: 1125, deep: 125 },
-    shape: { wall: 12, room: [54, 16] },
+    floor: 'passage',
+    shape: { wall: 13, room: [32, 18] },
     mouths: [
-      { x: 1010, side: 1, legs: [[28, 36], [26, 26], [8, 22]] },
-      { x: 1245, side: -1, legs: [[30, 40], [30, 36], [12, 52]] }
-    ]
-  },
-  {
-    floor: 'deep',
-    room: { x: 1560, deep: 150 },
-    shape: { wall: 15, room: [32, 26] },
-    mouths: [
-      { x: 1440, side: 1, legs: [[28, 40], [22, 44], [12, 58]] },
-      { x: 1640, side: -1, legs: [[26, 36], [10, 50], [8, 30]] }
-    ]
-  },
-  {
-    floor: 'deep',
-    room: { x: 2520, deep: 100 },
-    shape: { wall: 12, room: [40, 18] },
-    mouths: [
-      { x: 2400, side: 1, legs: [[34, 30], [30, 26], [12, 30]] },
-      { x: 2650, side: -1, legs: [[28, 40], [30, 18], [14, 26]] }
+      { x: 3560, side: -1, legs: [[18, 44], [12, 58], [24, 52], [34, 24]] }
     ]
   }
 ]

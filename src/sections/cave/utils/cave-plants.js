@@ -257,18 +257,21 @@ const WALL_PLATFORM_CLEAR = 40
 // x and half width round it — the stalk-eyes on the corridors' floors, the
 // lantern on the hall's, the roots' hole (the ledge the hero lands on; on
 // the ceiling only the hole itself and ENTRY_RIM px round it, so plants
-// hang round its mouth) — and the narrower half width the greenery
-// kit's small plants keep (kitR: they may grow round the lantern's foot
-// and where the hero lands).
+// hang round its mouth), the puddle under the dripping hole
+// (Layout.CHAMBER_DRIP, PUDDLE_CLEAR px either way) — and the narrower
+// half width the greenery kit's small plants keep (kitR: they may grow
+// round the lantern's foot and where the hero lands).
 //
 const CEILING = 'ceiling'
 const STALK_EYE_CLEAR = 110
 const STALK_EYE_KIT_CLEAR = 40
+const PUDDLE_CLEAR = 40
 const CLEAR = [
   ...Layout.STALK_EYES.map(eye => ({ x: eye.x, r: STALK_EYE_CLEAR * eye.scale, kitR: STALK_EYE_KIT_CLEAR * eye.scale, on: [eye.on] })),
   { x: Layout.LANTERN.x, r: 70, kitR: 45, on: [Layout.LANTERN.on] },
   { x: Layout.ENTRY_X, r: Layout.ENTRY_HALF_W + 50, kitR: 0, on: [Layout.START_PLATFORM] },
-  { x: Layout.ENTRY_X, r: Layout.ENTRY_HALF_W + ENTRY_RIM, kitR: 0, on: [CEILING] }
+  { x: Layout.ENTRY_X, r: Layout.ENTRY_HALF_W + ENTRY_RIM, kitR: 0, on: [CEILING] },
+  { x: Layout.CHAMBER_DRIP.x, r: PUDDLE_CLEAR, kitR: PUDDLE_CLEAR, on: [Layout.CHAMBER_DRIP.on] }
 ]
 let plants = null
 const feet = new Map()

@@ -41,8 +41,17 @@ import * as Plants from '../utils/cave-plants.js'
 // floor runs into it — not high: WALL_SPOTS px up it (cave-eco-climb.js),
 // its body WALL_OFF px off the face, standing on it (tilted up to
 // WALL_TILT, not TILT_MAX).
+// A stalk-eye that guards a way (cave-level.js) takes one walking on the
+// floor toward a host past it (isGoingPast): held in its coil it hangs
+// still (seize); let go (toss) it is thrown TOSS_X..+TOSS_X_RANGE px/s
+// back the way it came and TOSS_UP px/s up, falls (TOSS_G px/s²)
+// tumbling (TUMBLE rad/s) — moved in steps of at most FLY_STEP s (out of
+// sight it is moved seldom and far) — and, down on its floor again, walks
+// to the nearest plant on that side of the eye (one with LEAVE_FOOD at
+// least, else any). It never goes past that eye again (its fence: no
+// host beyond it is ever its way).
 //
-const STATE = { FEED: 0, CREEP: 1, WALK: 2 }
+const STATE = { FEED: 0, CREEP: 1, WALK: 2, FLY: 3 }
 const HOST_MIN_H = 13
 const HOST_FLOOR_REACH = 30
 const HOST_SEED = 5100
@@ -71,6 +80,12 @@ const ARRIVE = 2
 const FREEZE = 1.6
 const TILT_MAX = 1.1
 const TURN_RATE = 5
+const TOSS_X = 200
+const TOSS_X_RANGE = 120
+const TOSS_UP = 260
+const TOSS_G = 700
+const TUMBLE = 9
+const FLY_STEP = 1 / 30
 //
 // Turning round over TURN_TIME s it swings toward the eye as a plump body
 // does: seen head or tail on it is round (BODY_WIDE of its length), its
@@ -154,7 +169,11 @@ export function create(cfg) {
     lag: 0,
     legs: Legs.create({ hips: HIPS, thigh: cfg.parts[`${NAMES.thigh}0`].len, shin: cfg.parts[`${NAMES.shin}0`].len, stride: STRIDE, lift: LIFT, bend: 1 }),
     pose: { x: 0, y: 0, fx: 1, fy: 0, side: 1, speed: 0, rays: false },
-    placed: false
+    placed: false,
+    held: false,
+    vx: 0,
+    vy: 0,
+    fence: null
   }
   host.sitters++
   return inst
@@ -231,10 +250,50 @@ export function onUpdate(inst, dt, seen) {
   inst.age = Math.min(GROW, inst.age + dt)
   inst.turn = Math.min(1, inst.turn + dt / TURN_TIME)
   inst.still = Math.max(0, inst.still - dt)
+  if (inst.held) return seen && !inst.placed && carry(inst, dt, false)
+  if (inst.state === STATE.FLY) return fly(inst, dt, seen)
   const moving = inst.still <= 0 && inst.state !== STATE.FEED
   moving && inst.state === STATE.CREEP && creep(inst, dt)
   moving && inst.state === STATE.WALK && walk(inst, dt)
   seen ? carry(inst, dt, moving) : (inst.placed = false)
+}
+
+/**
+ * Whether a stalk-eye standing at a point and barring the way past it to
+ * one side may take the aphid: it walks on its floor (not held, not
+ * thrown) toward a host on that side of the point.
+ * @param {Object} inst - Aphid
+ * @param {number} x - World X of the stalk-eye's foot
+ * @param {number} side - The side it bars (-1: left, 1: right; 0: none)
+ * @returns {boolean}
+ */
+export function isGoingPast(inst, x, side) {
+  return inst.live && !inst.held && inst.state === STATE.WALK && (inst.hosts[inst.host].x - x) * side < 0
+}
+
+/**
+ * A stalk-eye has caught the aphid: it hangs still in its coil till let go.
+ * @param {Object} inst - Aphid
+ */
+export function seize(inst) {
+  inst.held = true
+}
+
+/**
+ * A stalk-eye lets the aphid go: it is thrown back the way it came — away
+ * from the host it was walking to (else away from the eye) — and never
+ * goes past that eye again (see TOSS_X).
+ * @param {Object} inst - Aphid
+ * @param {number} fromX - World X of the stalk-eye's foot
+ */
+export function toss(inst, fromX) {
+  const side = Math.sign(inst.x - inst.hosts[inst.host].x) || Math.sign(inst.x - fromX) || 1
+  inst.held = false
+  inst.fence = { x: fromX, side }
+  inst.vx = side * (TOSS_X + Math.random() * TOSS_X_RANGE)
+  inst.vy = -TOSS_UP
+  inst.state = STATE.FLY
+  inst.leaving = false
 }
 
 /**
@@ -429,7 +488,7 @@ function perchNear(inst) {
   let best = -1
   for (let i = 0; i < inst.hosts.length; i++) {
     const host = inst.hosts[i]
-    if (!host.perch || host.floor !== from.floor || Math.abs(host.x - from.x) > PERCH_REACH) continue
+    if (!host.perch || host.floor !== from.floor || Math.abs(host.x - from.x) > PERCH_REACH || !isPast(inst, host)) continue
     const better = best < 0 || host.sitters < inst.hosts[best].sitters || (host.sitters === inst.hosts[best].sitters && Math.random() < HALF)
     better && (best = i)
   }
@@ -490,9 +549,31 @@ function richerHost(inst) {
   let best = -1
   for (let i = 0; i < inst.hosts.length; i++) {
     const host = inst.hosts[i]
-    if (i === inst.host || host.floor !== from.floor || host.food < ENTER_FOOD || Math.abs(host.x - from.x) > HOST_REACH) continue
+    if (i === inst.host || host.floor !== from.floor || host.food < ENTER_FOOD || Math.abs(host.x - from.x) > HOST_REACH || !isPast(inst, host)) continue
     const better = best < 0 || host.sitters < inst.hosts[best].sitters || (host.sitters === inst.hosts[best].sitters && Math.abs(host.x - from.x) < Math.abs(inst.hosts[best].x - from.x))
     better && (best = i)
+  }
+  return best
+}
+//
+// Whether a host lies on its side of its fence (see TOSS_X; no fence: any).
+//
+function isPast(inst, host) {
+  return !inst.fence || (host.x - inst.fence.x) * inst.fence.side > 0
+}
+//
+// The plant on its floor past its fence nearest to it that has LEAVE_FOOD
+// at least (else the nearest past it at all); -1 for none.
+//
+function hostPast(inst) {
+  let best = -1
+  let fed = false
+  for (let i = 0; i < inst.hosts.length; i++) {
+    const host = inst.hosts[i]
+    if (host.perch || host.floor !== inst.floor || !isPast(inst, host)) continue
+    const rich = host.food >= LEAVE_FOOD
+    const better = best < 0 || (rich && !fed) || (rich === fed && Math.abs(host.x - inst.x) < Math.abs(inst.hosts[best].x - inst.x))
+    better && (best = i, fed = rich)
   }
   return best
 }
@@ -546,6 +627,38 @@ function walk(inst, dt) {
   creepTo(inst, anyLinked(host, 0))
 }
 //
+// Thrown off a stalk-eye: flying, tumbling, till it is down on its floor
+// again (see FLY_STEP); its legs held under it as it flies.
+//
+function fly(inst, dt, seen) {
+  for (let t = dt; t > 0 && inst.state === STATE.FLY; t -= FLY_STEP) flyStep(inst, Math.min(t, FLY_STEP))
+  seen ? carry(inst, dt, true) : (inst.placed = false)
+}
+function flyStep(inst, dt) {
+  const floor = Habitat.get()[inst.floor]
+  inst.vy += TOSS_G * dt
+  inst.x = Math.max(floor.x1, Math.min(floor.x2, inst.x + inst.vx * dt))
+  inst.y += inst.vy * dt
+  inst.angle += TUMBLE * Math.sign(inst.vx) * dt
+  const ground = Habitat.topY(floor, inst.x) - WALK_LIFT
+  inst.vy > 0 && inst.y >= ground && land(inst, ground)
+}
+//
+// Down on its floor after a throw it walks to a plant past its fence
+// (hostPast; none: on to the one it was going to), its body coming round
+// upright again as it goes (heading).
+//
+function land(inst, ground) {
+  const to = hostPast(inst)
+  inst.y = ground
+  inst.angle = Math.atan2(Math.sin(inst.angle), Math.cos(inst.angle))
+  inst.state = STATE.WALK
+  if (to < 0) return
+  inst.hosts[inst.host].sitters--
+  inst.host = to
+  inst.hosts[to].sitters++
+}
+//
 // The body turns toward the way it goes (never past its host's tilt:
 // TILT_MAX on a plant, it does not stand on its head) and faces that way — coming round to it over
 // TURN_TIME s (see EcoAtlas.pushTurn), never flipping at once.
@@ -560,7 +673,8 @@ function heading(inst, dx, dy, dt) {
 }
 //
 // The legs under a body in sight: set down afresh when it comes into
-// sight, carried on while it moves.
+// sight (and every frame of a throw: under it in the air), carried on
+// while it moves.
 //
 function carry(inst, dt, moving) {
   const pose = inst.pose
@@ -572,7 +686,7 @@ function carry(inst, dt, moving) {
   pose.speed = inst.state === STATE.WALK ? WALK : CREEP
   pose.rays = inst.state === STATE.WALK
   if (inst.placed && !moving) return
-  inst.placed ? Legs.onUpdate(inst.legs, pose, dt) : Legs.place(inst.legs, pose)
+  inst.placed && inst.state !== STATE.FLY ? Legs.onUpdate(inst.legs, pose, dt) : Legs.place(inst.legs, pose)
   inst.placed = true
 }
 function drawLegs(inst, k, parts, from, to, far, opacity) {

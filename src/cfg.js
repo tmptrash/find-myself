@@ -872,19 +872,25 @@ export const CFG = {
     //
     sfx: {
       //
-      // Menu level switch: a calm low hum of a tap — a quiet tone that
-      // swells in slowly, sinks a little and dies away long, barely a
-      // breath of noise under it.
+      // Menu level switch: a spade pushed into soil — a soft muffled push
+      // (a low thump), the earth hissing aside and its crumbs trickling
+      // down, crowded at first and fewer as they settle.
       //
       menuClick: {
-        volume: MASTER_VOLUME * 0.005,  // Barely a breath of noise under the tap
-        duration: 0.26,                 // Long enough to die away, not to stop
-        attack: 0.055,                  // Slow onset — a soft touch, no click at the start
-        noiseHighpass: 500,
-        lowpass: 400,                   // Rounds the tap off (no ring)
-        blipFreqStart: 190,
-        blipFreqEnd: 162,               // A small fall: a settling tone, not a blip
-        blipVolume: MASTER_VOLUME * 0.065
+        duration: 0.36,                 // The whole sound, the last crumbs settled
+        attack: 0.014,                  // A soft push, no click at the start
+        soilVolume: MASTER_VOLUME * 0.16,  // Brown hiss of the earth pushed aside
+        soilFade: 1.6,                  // How fast the hiss dies (power of what is left)
+        crumbs: 22,                     // Crumbs of earth ticking down
+        crumbLen: 0.005,                // One crumb's tick (s)
+        crumbFall: 2.2,                 // Crumbs crowd the start: their times as u^crumbFall
+        crumbVolume: MASTER_VOLUME * 0.03,
+        highpass: 160,                  // No rumble under the soil
+        lowpass: 1500,                  // Muffled: earth, not gravel
+        thumpFreqStart: 118,
+        thumpFreqEnd: 56,               // The push sinks into the ground
+        thumpDuration: 0.1,
+        thumpVolume: MASTER_VOLUME * 0.04
       },
       jump: MASTER_VOLUME * 0.62,
       land: MASTER_VOLUME * 0.613,

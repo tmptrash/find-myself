@@ -48,6 +48,14 @@ const WATER_MARGIN = 8
 //
 const HOLLOW_MARGIN = 12
 //
+// Nor into the pool in the chamber's pocket (Layout.POCKET_POOL): every
+// column of it deeper than POOL_DEEP px under its level is water, from
+// POOL_MARGIN px over that level down to its floor — and POOL_MARGIN px
+// round it along its shores, so what runs there turns back short of it.
+//
+const POOL_MARGIN = 14
+const POOL_DEEP = 1
+//
 // The lake's water reaches LAKE_BELOW px under its surface at most (no
 // open air there: isOpenAir).
 //
@@ -470,7 +478,7 @@ function splitLoop(m, pts, coarse) {
 }
 //
 // Whether a point lies inside the mask's room (WALL_MARGIN px in from its
-// edges) and not in the lake's water (where it has one).
+// edges) and not in the lake's water nor the pool's (where it has them).
 //
 function isInRoom(m, p) {
   if (p.x - m.ox < WALL_MARGIN || p.x - m.ox > m.roomW - WALL_MARGIN) return false
@@ -506,11 +514,24 @@ function bridgeTight(tight, pts) {
   }
 }
 function isUnderWater(p) {
-  if (Layout.inHollow(p.x, p.y, HOLLOW_MARGIN)) return true
+  if (Layout.inHollow(p.x, p.y, HOLLOW_MARGIN) || isInPool(p)) return true
   const { x0, tops, beds } = Ground.waterColumns()
   for (let c = Math.round(p.x) - WATER_MARGIN; c <= Math.round(p.x) + WATER_MARGIN; c++) {
     const i = c - x0
     if (!Number.isNaN(tops[i] ?? NaN) && p.y > Math.min(tops[i], Layout.LAKE_SURFACE_Y) - WATER_MARGIN && p.y < beds[i] + WATER_MARGIN) return true
+  }
+  return false
+}
+//
+// Whether a point lies in the pool's water or by it (see POOL_MARGIN).
+//
+function isInPool(p) {
+  const pool = Layout.POCKET_POOL
+  if (p.x < pool.x1 - POOL_MARGIN || p.x > pool.x2 + POOL_MARGIN || p.y < pool.level - POOL_MARGIN) return false
+  const floor = Layout.PLATFORMS.find(f => f.id === pool.on)
+  for (let c = Math.max(pool.x1, Math.round(p.x) - POOL_MARGIN); c <= Math.min(pool.x2, Math.round(p.x) + POOL_MARGIN); c++) {
+    const bed = Platform.surfaceAt(floor, c)
+    if (bed - pool.level > POOL_DEEP && p.y < bed + POOL_MARGIN) return true
   }
   return false
 }

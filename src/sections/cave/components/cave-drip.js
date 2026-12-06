@@ -3,34 +3,51 @@ import * as PolyBatch from '../../../utils/poly-batch.js'
 import { CAVE_CFG } from '../cfg.js'
 //
 // The drops falling from the small holes the upper lake's channels come
-// out of (Layout.CHAMBER_DRIPS), each hole on its own: every GAP..+GAP_RANGE
-// s a drop gathers at its mouth — swelling over GATHER s to DROP_R px
-// round, hanging lower as it grows (HANG of its radius) —, lets go and
-// falls (FALL_G px/s²), drawn longer the faster it falls (a tail over it
-// STRETCH px per px/s, TAIL_MOST at the most); where it meets what lies
-// under it (its `floor`: the soil, or the pool's surface) it bursts into
-// SPLASH droplets thrown up and out (SPLASH_UP..+RANGE px/s up, SPLASH_OUT
-// either way) that fall back and are gone where they come down to that
-// line again, and the level hears it and the water feels it (onHit).
-// Drawn as flat shapes in one batch: the drops (a disc, a point over it
-// and a glint), the droplets (CAVE_CFG.colors.drip).
+// out of (Layout.CHAMBER_DRIPS), each hole on its own. Every
+// GAP..+GAP_RANGE s a drop gathers at its mouth: over GATHER s it swells
+// to DROP_R px round, hanging under the mouth on a broad neck (its middle
+// HANG of its radius under it, the neck NECK_TOP of its radius wide a side
+// at the mouth, NECK_BASE at the drop); then over STRETCH_TIME s it
+// stretches down — its middle sinking STRETCH_DOWN px further, faster and
+// faster, it draws out into a pear (a round PEAR of its radius over its
+// middle, shrinking by PEAR_SHRINK) and its neck thins to NECK_LEAST px —
+// and lets go, falling on from there at the speed it was sinking at (FALL_G
+// px/s²), drawn longer the faster it falls (a tail over it TAIL_PER_SPEED
+// px per px/s, TAIL_MOST at the most). What is left of its neck at the
+// mouth (a bead BEAD_R px round) draws back in over BEAD_TIME s. Where the
+// drop meets what lies under it (its `floor`: the soil, or the pool's
+// surface) it bursts into SPLASH droplets thrown up and out
+// (SPLASH_UP..+RANGE px/s up, SPLASH_OUT either way) that fall back and are
+// gone where they come down to that line again, and the level hears it and
+// the water feels it (onHit). Drawn as flat shapes in one batch: the
+// drops (rounds, their neck or tail, a glint), the beads, the droplets
+// (CAVE_CFG.colors.drip).
 //
 const GAP = 2.4
 const GAP_RANGE = 3.2
 const GATHER = 1.1
 const DROP_R = 3.2
-const HANG = 1.4
+const HANG = 1
+const NECK_TOP = 0.9
+const NECK_BASE = 0.75
+const STRETCH_TIME = 0.45
+const STRETCH_DOWN = 5
+const PEAR = 0.6
+const PEAR_SHRINK = 0.3
+const NECK_LEAST = 0.3
 const FALL_G = 1600
-const STRETCH = 0.012
+const TAIL_PER_SPEED = 0.012
 const TAIL_MOST = 14
 const GLINT = 0.35
+const BEAD_R = 1.3
+const BEAD_TIME = 0.3
 const SPLASH = 5
 const SPLASH_UP = 90
 const SPLASH_UP_RANGE = 120
 const SPLASH_OUT = 70
 const SPLASH_R = 1.3
 const SPLASH_G = 900
-const STAGE = { WAIT: 0, GATHER: 1, FALL: 2 }
+const STAGE = { WAIT: 0, GATHER: 1, STRETCH: 2, FALL: 3 }
 const C = CAVE_CFG.colors.drip
 
 /**
@@ -53,7 +70,8 @@ export function create(cfg) {
 }
 
 /**
- * Runs every drop on (waiting, gathering, falling) and its splash.
+ * Runs every drop on (waiting, gathering, stretching, falling), its bead
+ * and its splash.
  * @param {Object} inst - Drip inst
  * @param {number} dt - Seconds since the last frame
  */
@@ -62,14 +80,16 @@ export function onUpdate(inst, dt) {
 }
 
 /**
- * Draws the drops and their splashes.
+ * Draws the drops, their beads and their splashes.
  * @param {Object} inst - Drip inst
  */
 export function onDraw(inst) {
   const { batch, colors } = inst
   inst.drops.forEach(drop => {
-    drop.stage === STAGE.GATHER && addDrop(inst, drop.x, drop.top + DROP_R * HANG * drop.t / GATHER, DROP_R * drop.t / GATHER, 0)
-    drop.stage === STAGE.FALL && addDrop(inst, drop.x, drop.y, DROP_R, Math.min(TAIL_MOST, drop.vy * STRETCH))
+    drop.bead > 0 && PolyBatch.addDisc(batch, drop.x, drop.top, BEAD_R * drop.bead / BEAD_TIME, colors.drop)
+    drop.stage === STAGE.GATHER && addHanging(inst, drop, DROP_R * drop.t / GATHER, 0)
+    drop.stage === STAGE.STRETCH && addHanging(inst, drop, DROP_R, drop.t / STRETCH_TIME)
+    drop.stage === STAGE.FALL && addFalling(inst, drop)
     drop.splash.forEach(bit => bit.on && PolyBatch.addDisc(batch, bit.x, bit.y, SPLASH_R, colors.drop))
   })
   PolyBatch.flush(batch, inst.k)
@@ -84,35 +104,73 @@ function newDrop(hole) {
     wait: GAP + GAP_RANGE,
     y: hole.top,
     vy: 0,
+    bead: 0,
     splash: Array.from({ length: SPLASH }, () => ({ x: 0, y: 0, vx: 0, vy: 0, on: false }))
   }
 }
 function stepDrop(inst, drop, dt) {
   drop.t += dt
+  drop.bead = Math.max(0, drop.bead - dt)
   drop.splash.forEach(bit => bit.on && stepSplash(drop, bit, dt))
   if (drop.stage === STAGE.WAIT) return drop.t >= drop.wait && setStage(drop, STAGE.GATHER)
-  if (drop.stage === STAGE.GATHER) return drop.t >= GATHER && setStage(drop, STAGE.FALL)
+  if (drop.stage === STAGE.GATHER) return drop.t >= GATHER && setStage(drop, STAGE.STRETCH)
+  if (drop.stage === STAGE.STRETCH) return drop.t >= STRETCH_TIME && letGo(drop)
   drop.vy += FALL_G * dt
   drop.y += drop.vy * dt
   drop.y >= drop.floor && land(inst, drop)
 }
 //
-// A drop at its height `y` (its middle), `r` px round, with a point `tail`
-// px over it (0: just the round of a hanging drop's neck) and a glint.
+// Where a hanging drop's middle is, `r` px round, `u` of the way through
+// its stretch (0: not stretching).
 //
-function addDrop(inst, x, y, r, tail) {
+function hangY(drop, r, u) {
+  return drop.top + r * HANG + STRETCH_DOWN * u * u
+}
+//
+// A drop hanging from the mouth, `r` px round, `u` of the way through its
+// stretch: its neck up to the mouth (thinning as it stretches), the round
+// over its middle it draws out into, its own round, a glint.
+//
+function addHanging(inst, drop, r, u) {
   const { batch, colors } = inst
+  const x = drop.x
   if (r <= 0) return
-  PolyBatch.addTriangle(batch, x - r, y, x + r, y, x, y - r - tail, colors.drop)
-  PolyBatch.addDisc(batch, x, y, r, colors.drop)
-  PolyBatch.addDisc(batch, x - r * GLINT, y - r * GLINT, r * GLINT, colors.shine)
+  const y = hangY(drop, r, u)
+  const top = Math.max(NECK_LEAST, r * NECK_TOP * (1 - u))
+  const base = r * NECK_BASE
+  PolyBatch.addTriangle(batch, x - top, drop.top, x + top, drop.top, x + base, y, colors.drop)
+  PolyBatch.addTriangle(batch, x - top, drop.top, x + base, y, x - base, y, colors.drop)
+  u > 0 && PolyBatch.addDisc(batch, x, y - r * PEAR * u, r * (1 - PEAR_SHRINK * u), colors.drop)
+  addRound(inst, x, y, r)
+}
+//
+// A falling drop: a point over it (longer the faster it falls), its round,
+// a glint.
+//
+function addFalling(inst, drop) {
+  const r = DROP_R
+  const tail = Math.min(TAIL_MOST, drop.vy * TAIL_PER_SPEED)
+  PolyBatch.addTriangle(inst.batch, drop.x - r, drop.y, drop.x + r, drop.y, drop.x, drop.y - r - tail, inst.colors.drop)
+  addRound(inst, drop.x, drop.y, r)
+}
+function addRound(inst, x, y, r) {
+  PolyBatch.addDisc(inst.batch, x, y, r, inst.colors.drop)
+  PolyBatch.addDisc(inst.batch, x - r * GLINT, y - r * GLINT, r * GLINT, inst.colors.shine)
 }
 function setStage(drop, stage) {
   drop.stage = stage
   drop.t = 0
-  drop.y = drop.top
-  drop.vy = 0
   stage === STAGE.WAIT && (drop.wait = GAP + Math.random() * GAP_RANGE)
+}
+//
+// Stretched out, the drop lets go: falling on from where it hangs at the
+// speed it was sinking at, a bead of its neck left at the mouth.
+//
+function letGo(drop) {
+  drop.y = hangY(drop, DROP_R, 1)
+  drop.vy = 2 * STRETCH_DOWN / STRETCH_TIME
+  drop.bead = BEAD_TIME
+  setStage(drop, STAGE.FALL)
 }
 //
 // A drop hits what lies under it: its splash flies, the level hears it.

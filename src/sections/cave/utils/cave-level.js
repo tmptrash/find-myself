@@ -94,7 +94,7 @@ let built = Promise.resolve()
 // dev scene.
 //
 const KEY_KEPT = 'cave.inhabitants'
-const KEEP_VERSION = 7
+const KEEP_VERSION = 8
 const PAGE_HIDE = 'pagehide'
 //
 // Draw order: the back wall, the fireflies (behind the soil: they fly
@@ -770,7 +770,9 @@ function build(k, opts) {
     onSwallow: (prey, at) => onLurkerSwallow(inst, prey, at),
     onSplash: x => onLurkerSplash(inst, x),
     onDrip: x => onLurkerDrip(inst, x),
-    onFishLunge: (fish, from) => onLurkerLunge(inst, fish, from),
+    fishGap: Fish.distanceTo,
+    onFishLunge: (fish, from) => Fish.dart(fish, from.x),
+    onLungeSnap: at => onLungeSnap(inst, at),
     school: inst.fish,
     fishHead: Fish.swimmingHead,
     giant: null
@@ -2435,13 +2437,11 @@ function bandWide(y, bite, squeeze, funnel) {
   return 1 - squeeze * Math.exp(-near * near) + BULGE * squeeze / PINCH * Math.exp(-over * over)
 }
 //
-// The flytrap snapped at a fish under the water: the fish bolts off away
-// from its jaws; the snap is heard muffled (LUNGE_SNAP of a bite's).
+// The flytrap snapped at a fish under the water (it had darted off as it
+// wound up): the snap is heard muffled (LUNGE_SNAP of a bite's).
 //
-function onLurkerLunge(inst, fish, from) {
-  const head = Fish.swimmingHead(fish)
-  head && Fish.bolt(fish, Math.sign(head.x - from.x) || 1)
-  shows(inst, Layers.LAYER.LURKER) && CaveSound.playSnap(inst.caveSound, CaveSound.nearOf(heroFocus(inst), from.x, from.y, SPLASH_HEAR) * LUNGE_SNAP)
+function onLungeSnap(inst, at) {
+  shows(inst, Layers.LAYER.LURKER) && CaveSound.playSnap(inst.caveSound, CaveSound.nearOf(heroFocus(inst), at.x, at.y, SPLASH_HEAR) * LUNGE_SNAP)
 }
 //
 // Its head broke the surface (bursting out, or dragging the hero under):

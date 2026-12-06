@@ -12,7 +12,8 @@ import * as Layout from './cave-layout.js'
 // lake. The pieces leaving a fork stand FORK_SPREAD px or so apart (each
 // FORK_SPREAD_MIN..+RANGE of it; SPREAD_SHRINK of that at the next fork).
 // Every piece wanders (bowed up to BOW px, wiggled up to WIGGLE px along
-// its length) and narrows from one fork to the next: WIDTHS are the half
+// its length; straight out of its ends, so a trunk comes out of its mouth
+// right over its drops) and narrows from one fork to the next: WIDTHS are the half
 // widths at the mouth, the first fork, the second and the tips. Each piece
 // is a polygon round its middle line (a point every STEP px), each fork a
 // round (JOINT_SIDES points) as wide as the pieces meeting there; either
@@ -144,7 +145,8 @@ function pieceOf(rng, a, b, w1, w2) {
   const n = Math.max(2, Math.ceil(len / STEP))
   return Array.from({ length: n + 1 }, (_, i) => {
     const t = i / n
-    const off = Math.sin(Math.PI * t) * (bow + Math.sin(TAU * t + phase) * wiggle)
+    const ends = Math.sin(Math.PI * t)
+    const off = ends * ends * (bow + Math.sin(TAU * t + phase) * wiggle)
     return { x: a.x + dx * t + nx * off, y: a.y + dy * t + ny * off, w: w1 + (w2 - w1) * t }
   })
 }

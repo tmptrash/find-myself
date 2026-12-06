@@ -11,13 +11,21 @@ import * as Surface from './cave-surface.js'
 //
 // The lake in the ceiling's soil over the chamber's right end
 // (Layout.UPPER_LAKE), seen cut away from the side: the shared water
-// (components/water.js) in the big lake's colours, filling its room from
+// (components/water.js) in the big lake's colours (clearer:
+// CAVE_CFG.water.upperTune), filling its room from
 // its surface — SURFACE_UP px over the world's top, out of sight — down to
 // its bed (BED_OVERLAP px into the soil); and what lies in it, drawn under
 // the soil (onDrawBed: only the room cut out of the ceiling shows it):
-// STONES of the ground's rocks half sunk into its bed (STONE_H..+RANGE px
-// tall, STONE_SINK of them in it, kept STONE_CLEAR px off its bank), the
-// big lake's swaying algae, and FISH small fish of the big lake's kinds
+// sand drifted over its bed (CAVE_CFG.colors.upperSand) — SAND_H px deep
+// over it, drifts swelling SAND_DRIFT px more every SAND_DRIFT_LEN px,
+// rippled SAND_RIPPLE px every SAND_RIPPLE_LEN px, none where the bed is
+// steeper than SAND_STEEP (its slope read SAND_SLOPE_DX px either side),
+// on down SAND_UNDER px into the soil; its crest lit SAND_RIM px thick,
+// SAND_GRAINS dark and light grains a px of its length speckled over it —,
+// STONES of the ground's rocks and PEBBLES smaller ones half sunk into
+// that sand (STONE_H..+RANGE and PEBBLE_H..+RANGE px tall, STONE_SINK of
+// them in it, kept STONE_CLEAR px off its bank), the big lake's swaying
+// algae rooted in it, and FISH small fish of the big lake's kinds
 // (FISH_LEN px long; their pictures cut from the big lake's, baked at
 // FISH_BAKE over that size and grained), each swimming level across the
 // lake at its own depth and pace (FISH_SPEED..+RANGE px/s, bobbing
@@ -46,12 +54,27 @@ const WATER_KEY = 'cave0-upper-lake'
 const SURFACE_UP = 70
 const BED_OVERLAP = 4
 const SEED = 7700
-const STONES = 7
+const SAND = CAVE_CFG.colors.upperSand
+const SAND_H = 9
+const SAND_DRIFT = 4
+const SAND_DRIFT_LEN = 170
+const SAND_RIPPLE = 1.2
+const SAND_RIPPLE_LEN = 14
+const SAND_STEEP = 1.2
+const SAND_SLOPE_DX = 6
+const SAND_UNDER = 6
+const SAND_RIM = 1.5
+const SAND_GRAINS = 0.6
+const SAND_STEP = 2
+const STONES = 14
 const STONE_H = 9
-const STONE_H_RANGE = 10
+const STONE_H_RANGE = 12
+const PEBBLES = 26
+const PEBBLE_H = 4
+const PEBBLE_H_RANGE = 3
 const STONE_SINK = 0.35
 const STONE_CLEAR = 90
-const STONE_SPRITE = 'cave0-upper-lake-stones-v1'
+const STONE_SPRITE = 'cave0-upper-lake-bed-v2'
 const STONE_GRAIN_SEED = 7710
 const CHANNEL_SPRITE = 'cave0-upper-lake-channels-v1'
 const CHANNEL_GRAIN_SEED = 7730
@@ -71,10 +94,10 @@ const FISH_BOB_HZ = 0.35
 const FISH_BEAT_HZ = 1.4
 const FISH_BEAT_PER_SPEED = 0.04
 const FISH_WAG_FROM = 0.35
-const FISH_WAG = 2.2
+const FISH_WAG = 1.1
 const FISH_WAG_LAG = 2.4
 const FISH_FAN_FROM = 0.72
-const FISH_FAN_SQUEEZE = 0.45
+const FISH_FAN_SQUEEZE = 0.22
 const FISH_STRIPS = 10
 const FISH_STRIP_OVERLAP = 0.8
 const FISH_OUT = 120
@@ -109,12 +132,12 @@ export function create(k) {
     waveX1: columns[0].x,
     waveX2: columns[columns.length - 1].x + 1,
     palette: { water: COLORS.water, paint: COLORS.paint },
-    tune: COLORS.tune
+    tune: COLORS.upperTune
   })
   const rng = createSeededRandom(SEED)
   const look = bakedFor.get(k) ?? bake(k, rng)
   bakedFor.set(k, look)
-  const algae = Lake.createAlgaeField(k, { paint: COLORS.paint, x1: lake.x1 + STONE_CLEAR, x2: Layout.WORLD_W, surfaceY, bedAt: Layout.upperBedAt })
+  const algae = Lake.createAlgaeField(k, { paint: COLORS.paint, x1: lake.x1 + STONE_CLEAR, x2: Layout.WORLD_W, surfaceY, bedAt: sandTop })
   const fish = Array.from({ length: FISH }, (_, i) => newFish(rng, i))
   const quads = Array.from({ length: FISH_STRIPS }, (_, i) => k.quad(1 - (i + 1) / FISH_STRIPS, 0, 1 / FISH_STRIPS, 1))
   const spine = Array.from({ length: FISH_STRIPS + 1 }, () => ({ x: 0, y: 0 }))
@@ -165,8 +188,8 @@ export function onDraw(inst, view) {
   view.top < inst.look.box.y2 && Water.onDraw(inst.water, view)
 }
 //
-// The bed's stones (one picture over the lake's span) and the fish's
-// pictures, baked on this k.
+// The bed's sand and stones (one picture over the lake's span) and the
+// fish's pictures, baked on this k.
 //
 function bake(k, rng) {
   const lake = Layout.UPPER_LAKE
@@ -176,15 +199,55 @@ function bake(k, rng) {
   canvas.height = box.y2 - box.y1
   const ctx = canvas.getContext('2d')
   ctx.translate(-box.x1, -box.y1)
-  for (let i = 0; i < STONES; i++) {
+  paintSand(ctx, rng)
+  for (let i = 0; i < STONES + PEBBLES; i++) {
     const x = lake.x1 + STONE_CLEAR + rng() * (Layout.WORLD_W - lake.x1 - STONE_CLEAR)
-    const h = STONE_H + rng() * STONE_H_RANGE
-    Atlas.drawPiece(ctx, Atlas.GROUND_ROCKS[Math.floor(rng() * Atlas.GROUND_ROCKS.length)], x, Layout.upperBedAt(x) + h * STONE_SINK, h, { flip: rng() < HALF })
+    const h = i < STONES ? STONE_H + rng() * STONE_H_RANGE : PEBBLE_H + rng() * PEBBLE_H_RANGE
+    Atlas.drawPiece(ctx, Atlas.GROUND_ROCKS[Math.floor(rng() * Atlas.GROUND_ROCKS.length)], x, sandTop(x) + h * STONE_SINK, h, { flip: rng() < HALF })
   }
   applyForestFilmGrainToCanvas(canvas, STONE_GRAIN_SEED)
   k.loadSprite(STONE_SPRITE, canvas, { singular: true, filter: 'linear' })
   const fish = bakeFish(k)
   return { box, fish, channels: bakeChannels(k) }
+}
+//
+// The sand over the bed (see SAND_H): its body down into the soil, its lit
+// crest, its grains.
+//
+function paintSand(ctx, rng) {
+  const lake = Layout.UPPER_LAKE
+  const tops = []
+  for (let x = lake.x1; x <= Layout.WORLD_W; x += SAND_STEP) tops.push({ x, y: sandTop(x) })
+  ctx.fillStyle = SAND.sand
+  ctx.beginPath()
+  tops.forEach((pt, i) => (i ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y)))
+  for (let i = tops.length - 1; i >= 0; i--) ctx.lineTo(tops[i].x, Layout.upperBedAt(tops[i].x) + SAND_UNDER)
+  ctx.closePath()
+  ctx.fill()
+  ctx.strokeStyle = SAND.light
+  ctx.lineWidth = SAND_RIM
+  ctx.beginPath()
+  tops.forEach((pt, i) => (i ? ctx.lineTo(pt.x, pt.y + SAND_RIM * HALF) : ctx.moveTo(pt.x, pt.y + SAND_RIM * HALF)))
+  ctx.stroke()
+  const grains = Math.round((Layout.WORLD_W - lake.x1) * SAND_GRAINS)
+  for (let i = 0; i < grains; i++) {
+    const x = lake.x1 + rng() * (Layout.WORLD_W - lake.x1)
+    const top = sandTop(x) + SAND_RIM
+    const deep = Layout.upperBedAt(x) + SAND_UNDER - top
+    ctx.fillStyle = rng() < HALF ? SAND.dark : SAND.light
+    deep > 1 && ctx.fillRect(Math.round(x), Math.round(top + rng() * deep), 1, 1)
+  }
+}
+//
+// The sand's top at a world X (see SAND_H): the bed where it is too steep
+// for any to lie on it.
+//
+function sandTop(x) {
+  const bed = Layout.upperBedAt(x)
+  const slope = Math.abs(Layout.upperBedAt(x + SAND_SLOPE_DX) - Layout.upperBedAt(x - SAND_SLOPE_DX)) / (2 * SAND_SLOPE_DX)
+  const lies = Math.max(0, 1 - slope / SAND_STEEP)
+  const swell = (Math.sin(TAU * x / SAND_DRIFT_LEN) * HALF + HALF) * SAND_DRIFT + Math.sin(TAU * x / SAND_RIPPLE_LEN) * SAND_RIPPLE
+  return bed - (SAND_H + swell) * lies
 }
 //
 // The water down the channels (one picture over all of them): each piece

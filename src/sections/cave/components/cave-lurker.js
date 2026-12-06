@@ -181,14 +181,23 @@ const FISH_ABOVE = 40
 const FISH_LEAN = 22
 //
 // A fish swimming within FISH_LUNGE_R px of its head (resting,
-// FISH_LUNGE_REST..+RANGE s since its last lunge) it lunges at: its head
-// shoots up to FISH_LUNGE_REACH px toward it at FISH_LUNGE_SPEED px/s, its
-// jaws flung wide, then snaps them shut and draws back (FISH_LUNGE_TIME s
-// all told, the first FISH_LUNGE_OUT of it out). It never catches one:
-// the fish bolts off at the snap (ctx.onFishLunge).
+// FISH_LUNGE_REST..+RANGE s since its last lunge; none already within
+// FISH_LUNGE_CLEAR px of its jaws' tips) it lunges at — and the
+// fish sees it coming and darts off at once (ctx.onFishLunge): over
+// FISH_LUNGE_WIND s it draws its head FISH_LUNGE_BACK px back, its jaws
+// opening; then it shoots it up to FISH_LUNGE_REACH px toward where the
+// fish is by then — its jaws' tips (JAW_LEN px out from its head) never
+// nearer to any of the fish than FISH_LUNGE_CLEAR px: it never touches
+// one — at FISH_LUNGE_SPEED px/s, its jaws flung wide, snaps them
+// shut (ctx.onLungeSnap) and draws back (FISH_LUNGE_TIME s from the
+// wind-up's end, the first FISH_LUNGE_OUT of it out).
 //
 const FISH_LUNGE_R = 140
+const FISH_LUNGE_WIND = 0.2
+const FISH_LUNGE_BACK = 8
 const FISH_LUNGE_REACH = 60
+const FISH_LUNGE_CLEAR = 20
+const JAW_LEN = JAW_TOP.hinge.x * SCALE
 const FISH_LUNGE_SPEED = 650
 const FISH_LUNGE_TIME = 0.45
 const FISH_LUNGE_OUT = 0.3
@@ -520,6 +529,7 @@ export function create(cfg) {
     lungeTo: { x: 0, y: 0 },
     lungeWay: { x: 0, y: 0 },
     lungeFish: null,
+    lungeSnap: false,
     fishSeen: null,
     hideFor: 0,
     giantHead: null,
@@ -554,6 +564,9 @@ export function create(cfg) {
  * @param {(x: number) => void} ctx.onDrip - A drop from its mouth fell into the water
  * @param {Array<Object>} ctx.school - The lake's fish
  * @param {(fish: Object) => {x: number, y: number}|null} ctx.fishHead - A fish's head while it swims in the water
+ * @param {(fish: Object, p: {x: number, y: number}) => number} ctx.fishGap - How near any of a fish's body comes to a point
+ * @param {(fish: Object, from: {x: number, y: number}) => void} ctx.onFishLunge - It is about to lunge at a fish from its head
+ * @param {(at: {x: number, y: number}) => void} ctx.onLungeSnap - Its jaws snapped shut at the end of a lunge
  * @param {{pts: Array<{x: number, y: number}>}|null} ctx.giant - The giant's body in the lake (its spine, head first), else null
  */
 export function onUpdate(inst, ctx) {
@@ -752,7 +765,7 @@ function decide(inst, ctx, near, dt) {
   inst.watchT = share > 0 ? inst.watchT + dt : 0
   inst.watchT > WATCH_MAX && (inst.calmFor = WATCH_REST)
   const fish = near ? null : fishNear(inst, ctx)
-  if (fish && inst.lungeIn <= 0 && startLunge(inst, fish)) return
+  if (fish && inst.lungeIn <= 0 && startLunge(inst, ctx, fish)) return
   inst.look = near ?? fish ?? inst.bankEdge
   inst.state = share > 0 ? STATE.WATCH : STATE.REST
   const turn = fish && Math.hypot(fish.x - inst.rest.x, fish.y - inst.rest.y) > FISH_NEAR && fish.y < inst.rest.y - FISH_ABOVE
@@ -827,42 +840,72 @@ function fishNear(inst, ctx) {
 }
 //
 // Lunges at the fish seen if its head is within FISH_LUNGE_R px of its own
-// (true: lunging), the way kept within its upper sector.
+// and all of it clear of its jaws' tips (true: lunging): the fish told at
+// once, its head drawn back for the wind-up.
 //
-function startLunge(inst, head) {
-  const way = { x: head.x - inst.head.x, y: head.y - inst.head.y }
-  const d = Math.hypot(way.x, way.y)
-  if (d > FISH_LUNGE_R || d < TINY) return false
-  way.x /= d
-  way.y /= d
-  keepUp(way)
-  const reach = Math.min(d, FISH_LUNGE_REACH)
-  inst.lungeT = FISH_LUNGE_TIME
+function startLunge(inst, ctx, head) {
+  const d = Math.hypot(head.x - inst.head.x, head.y - inst.head.y)
+  if (d > FISH_LUNGE_R || ctx.fishGap(inst.fishSeen, inst.head) - JAW_LEN < FISH_LUNGE_CLEAR) return false
+  wayTo(inst, head)
+  inst.lungeT = FISH_LUNGE_WIND + FISH_LUNGE_TIME
   inst.lungeIn = FISH_LUNGE_REST + Math.random() * FISH_LUNGE_REST_RANGE
-  inst.lungeWay.x = way.x
-  inst.lungeWay.y = way.y
-  inst.lungeTo.x = inst.head.x + way.x * reach
-  inst.lungeTo.y = inst.head.y + way.y * reach
+  inst.lungeTo.x = inst.head.x - inst.lungeWay.x * FISH_LUNGE_BACK
+  inst.lungeTo.y = inst.head.y - inst.lungeWay.y * FISH_LUNGE_BACK
   inst.lungeFish = inst.fishSeen
   inst.look = head
   inst.state = STATE.REST
+  ctx.onFishLunge(inst.lungeFish, inst.head)
   return true
 }
 //
-// A lunge on: out at the fish, jaws flung wide; then (the fish told once,
-// at the snap) its jaws shut and its head back toward its rest.
+// A lunge on: the wind-up (head back, jaws opening); out at where the fish
+// is now (aimLunge), jaws flung wide; then the snap, its jaws shut and its
+// head back toward its rest.
 //
 function lunge(inst, ctx, dt) {
+  if (inst.lungeT > FISH_LUNGE_TIME) {
+    moveTo(inst, inst.lungeTo, FISH_LUNGE_BACK / FISH_LUNGE_WIND, dt)
+    turnTo(inst, inst.lungeWay.x, inst.lungeWay.y, dt)
+    inst.jaw += (WIDE - inst.jaw) * Math.min(1, OPEN_RATE * dt)
+    return
+  }
+  inst.lungeFish && aimLunge(inst, ctx)
   if (inst.lungeT > FISH_LUNGE_TIME * (1 - FISH_LUNGE_OUT)) {
     moveTo(inst, inst.lungeTo, FISH_LUNGE_SPEED, dt)
     turnTo(inst, inst.lungeWay.x, inst.lungeWay.y, dt)
     inst.jaw += (WIDE - inst.jaw) * Math.min(1, SHUT_RATE * dt)
     return
   }
-  inst.lungeFish && ctx.onFishLunge(inst.lungeFish, inst.head)
-  inst.lungeFish = null
+  inst.lungeSnap && ctx.onLungeSnap(inst.head)
+  inst.lungeSnap = false
   ease(inst, inst.rest, REST_DIR, dt)
   inst.jaw += (SHUT - inst.jaw) * Math.min(1, SHUT_RATE * dt)
+}
+//
+// Where the lunge goes, the wind-up over: toward the fish's head where it
+// has darted to by now (on the same way if it is out of the water), its
+// jaws' tips stopping FISH_LUNGE_CLEAR px short of the nearest of it.
+//
+function aimLunge(inst, ctx) {
+  const fish = inst.lungeFish
+  const head = ctx.fishHead(fish)
+  inst.lungeFish = null
+  inst.lungeSnap = true
+  head && wayTo(inst, head)
+  const reach = Math.max(0, Math.min(FISH_LUNGE_REACH, ctx.fishGap(fish, inst.head) - JAW_LEN - FISH_LUNGE_CLEAR))
+  inst.lungeTo.x = inst.head.x + inst.lungeWay.x * reach
+  inst.lungeTo.y = inst.head.y + inst.lungeWay.y * reach
+}
+//
+// The lunge's way from its head toward a point, kept within its upper
+// sector.
+//
+function wayTo(inst, p) {
+  const way = inst.lungeWay
+  const d = Math.hypot(p.x - inst.head.x, p.y - inst.head.y) || 1
+  way.x = (p.x - inst.head.x) / d
+  way.y = (p.y - inst.head.y) / d
+  keepUp(way)
 }
 //
 // Watching a fish: the head leaning a little toward it off its rest, turned

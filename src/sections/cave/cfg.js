@@ -20,13 +20,21 @@ export const CAVE_CFG = {
     rootLight: '#d8b06a',       // Daylight spilling in through the roots' hole
     fps: '#ffffff',             // FPS readout
     //
-    // The hole in the pocket's roof a drop now and then falls from into
-    // its pool (cave-drip.js): its dark pit and wet rim, the drop and its
-    // glint.
+    // The drops falling from the holes the upper lake's channels come out
+    // of (cave-drip.js): the drop and its splash, its glint.
     //
     drip: {
       drop: '#9fcfd2',          // The drop and its splash, pale water teal
       shine: '#eefbfa'          // The glint on the drop
+    },
+    //
+    // The sand on the upper lake's bed (cave-upper-lake.js), seen through
+    // its water: a muted ochre, its lit crest and its dark grains.
+    //
+    upperSand: {
+      sand: '#b08a4e',          // The sand's body
+      light: '#dcb878',         // Its rippled crest, lit from over the water
+      dark: '#6a4f2a'           // Dark grains and the shade under its crest
     }
   },
   //
@@ -71,6 +79,14 @@ export const CAVE_CFG = {
     //
     tune: {
       gradient: { deepFrom: 0.04, deepTo: 0.8, deepMid: 0.5, deepAlpha: 0.8 }
+    },
+    //
+    // The upper lake (cave-upper-lake.js) is clearer: its dark starts
+    // lower and stays lighter, so its sandy bed and its stones show
+    // through it.
+    //
+    upperTune: {
+      gradient: { deepFrom: 0.2, deepTo: 1, deepMid: 0.5, deepAlpha: 0.42 }
     },
     paint: {
       light: '#4f9a92',

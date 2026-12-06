@@ -294,6 +294,15 @@ const BOLT_SPEED = 95
 const BOLT_REACH = 600
 const BOLT_TIME = 4
 //
+// Darting off (something snapping at it under the water): it flees as
+// from any threat, but at once — swimming at DART_SPEED px/s on the spot
+// (or as fast as it already swam), turning away at DART_TURN rad/s for
+// DART_TIME s.
+//
+const DART_SPEED = 210
+const DART_TURN = 10
+const DART_TIME = 0.35
+//
 // Side fins (pectoral, pelvic): where each is rooted on the whole picture
 // (its u along the body and px off the spine), its rest angle and flap
 // (degrees); flaps per s. A spine seen nearly end-on (its ends within
@@ -462,7 +471,8 @@ export function create(cfg) {
     mesh: SkinMesh.create({ k, picture: A.picture, scale: cfg.size / TEX_PER_PX, cols: MESH_COLS, rows: MESH_ROWS, joints: MESH_JOINTS, anchor: MESH_ANCHOR, blend: MESH_BLEND }),
     flat: MESH_JOINTS.map(() => ({ x: 0, y: 0 })),
     finAt: { x: 0, y: 0 },
-    giantSide: 0
+    giantSide: 0,
+    dartT: 0
   }
   inst.mouthAt = { at: inst.joints[0], size: cfg.size }
   pickRoam(inst)
@@ -557,6 +567,30 @@ export function eat(inst) {
   inst.mode = MODE.GONE
   inst.prey = null
   inst.goneFor = RESPAWN + inst.rng() * RESPAWN_RANGE
+}
+
+/**
+ * Something snaps at the fish under the water from a world X: it darts
+ * off away from there at once (see DART_SPEED) — unless it is out of the
+ * water or held.
+ * @param {Object} inst - Fish instance
+ * @param {number} fromX - World X of what snaps at it
+ */
+export function dart(inst, fromX) {
+  if (inst.mode === MODE.JUMP || inst.mode === MODE.GONE || inst.mode === MODE.ENTER || inst.mode === MODE.HELD) return
+  flee(inst, fromX)
+  inst.speed = Math.max(inst.speed, DART_SPEED)
+  inst.dartT = DART_TIME
+}
+
+/**
+ * How near any of the fish's body (its spine's joints) comes to a point.
+ * @param {Object} inst - Fish instance
+ * @param {{x: number, y: number}} p - World point
+ * @returns {number} Px
+ */
+export function distanceTo(inst, p) {
+  return inst.joints.reduce((least, j) => Math.min(least, Math.hypot(j.x - p.x, j.y - p.y)), Infinity)
 }
 
 /**
@@ -1349,7 +1383,9 @@ function swim(inst, dt) {
   const t = inst.target
   const want = { x: t.x - head.x, y: t.y - head.y, z: t.z - head.z }
   const fast = inst.frenzy || inst.mode === MODE.HUNT || inst.mode === MODE.FLEE || inst.mode === MODE.BOLT
-  const rate = Math.min(fast ? TURN_RATE_FAST : TURN_RATE, inst.speed / (TURN_R * BODY_LEN * inst.size))
+  inst.dartT = Math.max(0, inst.dartT - dt)
+  const top = inst.dartT > 0 ? DART_TURN : fast ? TURN_RATE_FAST : TURN_RATE
+  const rate = Math.min(top, inst.speed / (TURN_R * BODY_LEN * inst.size))
   if (Math.hypot(want.x, want.y, want.z) > 1 && rate > 0 && !inTurn(head, inst.h, t, inst.speed / rate)) {
     Swim.setDir(want, want.x, want.y, want.z)
     Swim.setDir(want, want.x, Swim.clamp(want.y, -MAX_PITCH, MAX_PITCH), want.z)

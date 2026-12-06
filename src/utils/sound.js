@@ -39,15 +39,17 @@ const APPLE_THUD_NOISE_MIX = 0.35
 const APPLE_THUD_SILENT = 0.001
 //
 // Menu click envelopes end at this gain (exponential ramps cannot reach 0).
-// Its soil hiss is brown noise: each sample the last one leaked by
-// BROWN_LEAK plus BROWN_STEP of white noise, raised by BROWN_GAIN; each of
-// its crumbs HALF_CRUMB..1 as loud as the others at its time.
+// Its squash is brown noise: each sample the last one leaked by
+// BROWN_LEAK plus BROWN_STEP of white noise, raised by BROWN_GAIN; each
+// tick of its shell rises over CRACK_ATTACK s and is CRACK_FADE..1 as
+// loud as the loudest.
 //
 const MENU_CLICK_SILENCE = 0.001
 const BROWN_STEP = 0.02
 const BROWN_LEAK = 1 / 1.02
 const BROWN_GAIN = 3.5
-const HALF_CRUMB = 0.5
+const CRACK_ATTACK = 0.002
+const CRACK_FADE = 0.35
 //
 // The ear-tree's shake: a muffled puff of noise (low-passed, its cutoff
 // sliding from cutoffStart to cutoffEnd Hz, swelling in over noiseAttack
@@ -1011,39 +1013,29 @@ export function playCrunchSound(instance) {
 }
 
 /**
- * Plays the switch of the selected level in the menu: a spade pushed into
- * soil — a soft low thump, the earth hissing aside and its crumbs
- * trickling down (CFG.audio.sfx.menuClick).
+ * Plays the switch of the selected level in the menu: a short bite into a
+ * runner's shell — the body squashed, the shell cracking
+ * (CFG.audio.sfx.menuClick).
  * @param {Object} instance - Sound instance from create()
  */
 export function playMenuClickSound(instance) {
   const cfg = CFG.audio.sfx.menuClick
   const ctx = instance.audioContext
   const now = ctx.currentTime
-  const highpass = ctx.createBiquadFilter()
-  highpass.type = 'highpass'
-  highpass.frequency.setValueAtTime(cfg.highpass, now)
+  const squash = ctx.createBufferSource()
+  squash.buffer = brownBuffer(ctx, cfg.squashTime)
   const muffle = ctx.createBiquadFilter()
   muffle.type = 'lowpass'
-  muffle.frequency.setValueAtTime(cfg.lowpass, now)
-  highpass.connect(muffle)
-  muffle.connect(instance.spawnGain)
-  const soil = ctx.createBufferSource()
-  soil.buffer = soilBuffer(ctx, cfg)
-  soil.connect(highpass)
-  const thump = ctx.createOscillator()
-  thump.type = 'sine'
-  thump.frequency.setValueAtTime(cfg.thumpFreqStart, now)
-  thump.frequency.exponentialRampToValueAtTime(cfg.thumpFreqEnd, now + cfg.thumpDuration)
-  const thumpGain = ctx.createGain()
-  thumpGain.gain.setValueAtTime(MENU_CLICK_SILENCE, now)
-  thumpGain.gain.linearRampToValueAtTime(cfg.thumpVolume, now + cfg.attack)
-  thumpGain.gain.exponentialRampToValueAtTime(MENU_CLICK_SILENCE, now + cfg.thumpDuration)
-  thump.connect(thumpGain)
-  thumpGain.connect(instance.spawnGain)
-  soil.start(now)
-  thump.start(now)
-  thump.stop(now + cfg.thumpDuration)
+  muffle.frequency.setValueAtTime(cfg.squashLowpass, now)
+  const squashGain = ctx.createGain()
+  squashGain.gain.setValueAtTime(MENU_CLICK_SILENCE, now)
+  squashGain.gain.linearRampToValueAtTime(cfg.squashVolume, now + cfg.attack)
+  squashGain.gain.exponentialRampToValueAtTime(MENU_CLICK_SILENCE, now + cfg.squashTime)
+  squash.connect(muffle)
+  muffle.connect(squashGain)
+  squashGain.connect(instance.spawnGain)
+  squash.start(now)
+  for (let i = 0; i < cfg.cracks; i++) menuCrack(ctx, instance.spawnGain, now + Math.random() * cfg.crackSpread, cfg)
 }
 /**
  * Play evil laugh sound effect (sinister laugh for life counter)
@@ -2058,27 +2050,36 @@ function playFlowerPebbleTick(ctx, at) {
   noise.stop(at + FLOWER_GULP_PEBBLE_SEC)
 }
 //
-// The soil of the menu's level switch (cfg: CFG.audio.sfx.menuClick): a
-// brown hiss of earth pushed aside — in over `attack`, dying away to the
-// end — and crumbs ticking over it, crowded at the start and fewer as
-// they settle (their times as u^crumbFall), each a short decaying tick,
-// the later the quieter.
+// Brown noise `time` s long (see BROWN_STEP): the menu switch's squash.
 //
-function soilBuffer(ctx, cfg) {
-  const frames = Math.ceil(ctx.sampleRate * cfg.duration)
+function brownBuffer(ctx, time) {
+  const frames = Math.ceil(ctx.sampleRate * time)
   const buffer = ctx.createBuffer(1, frames, ctx.sampleRate)
   const data = buffer.getChannelData(0)
-  const rise = cfg.attack * ctx.sampleRate
   let brown = 0
   for (let i = 0; i < frames; i++) {
     brown = (brown + (Math.random() * 2 - 1) * BROWN_STEP) * BROWN_LEAK
-    data[i] = brown * BROWN_GAIN * cfg.soilVolume * Math.min(1, i / rise) * (1 - i / frames) ** cfg.soilFade
-  }
-  const tick = Math.ceil(cfg.crumbLen * ctx.sampleRate)
-  for (let n = 0; n < cfg.crumbs; n++) {
-    const at = Math.floor(Math.random() ** cfg.crumbFall * (frames - tick))
-    const loud = cfg.crumbVolume * (1 - at / frames) * (HALF_CRUMB + Math.random() * HALF_CRUMB)
-    for (let j = 0; j < tick; j++) data[at + j] += (Math.random() * 2 - 1) * loud * (1 - j / tick)
+    data[i] = brown * BROWN_GAIN
   }
   return buffer
+}
+//
+// One tick of the shell cracking at `at`: a band of white noise, its own
+// pitch and loudness (see CRACK_FADE).
+//
+function menuCrack(ctx, out, at, cfg) {
+  const src = ctx.createBufferSource()
+  src.buffer = createReadyTvNoiseBuffer(ctx, cfg.crackTime)
+  const band = ctx.createBiquadFilter()
+  band.type = 'bandpass'
+  band.frequency.value = cfg.crackBand + Math.random() * cfg.crackBandRange
+  band.Q.value = cfg.crackQ
+  const g = ctx.createGain()
+  g.gain.setValueAtTime(MENU_CLICK_SILENCE, at)
+  g.gain.linearRampToValueAtTime(cfg.crackVolume * (CRACK_FADE + Math.random() * (1 - CRACK_FADE)), at + CRACK_ATTACK)
+  g.gain.exponentialRampToValueAtTime(MENU_CLICK_SILENCE, at + cfg.crackTime)
+  src.connect(band)
+  band.connect(g)
+  g.connect(out)
+  src.start(at)
 }

@@ -14,6 +14,7 @@ import {
 } from '../sections/forest/scenes/level0.js'
 import { ensureEngineForScene, getActiveEngine } from './engine-switch.js'
 import { focusGameCanvas } from './canvas-focus.js'
+import { setBackHeld } from './fullscreen.js'
 
 /**
  * Level transition configuration - maps current level to next level
@@ -155,10 +156,12 @@ export function createLevelTransition(k, currentLevel, onComplete) {
     skipInputCancels: []
   }
   //
-  // The touch run/jump buttons hide for the whole transition; the next level
-  // scene re-creates them.
+  // The touch run/jump buttons hide for the whole transition (the next level
+  // scene re-creates them), and so does the Back button — through the black
+  // pauses as under the loader — till the level shows.
   //
   TouchControls.setVisible(false)
+  setBackHeld(true)
   //
   // From a level or a menu-section entry the backdrop takes the menu colour
   // too, so Kaplay's clear colour and the CSS letterbox bars match.
@@ -196,6 +199,7 @@ export function createLevelTransition(k, currentLevel, onComplete) {
     if (inst.skipped) return
     if (phase !== 'asset_prepare' && !inst.skipEnabled) return
     inst.skipped = true
+    setBackHeld(false)
     bumpPrepareCancelNonce()
     endTransitionInput(transitionK)
     isForestPrelevel && BootLoader.hideLoader()
@@ -293,6 +297,7 @@ export function createLevelTransition(k, currentLevel, onComplete) {
           overlay?.exists?.() && transitionK.destroy(overlay)
           transitionK._transitionOverlay === overlay && (transitionK._transitionOverlay = null)
           BootLoader.hideLoader()
+          setBackHeld(false)
         })
       } finally {
         resetPhysicalInputLayer()

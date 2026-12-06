@@ -65,9 +65,10 @@ const HIT_HALF_HEIGHT = 90
 // colors.touchControls), baked once per live k: a barely-there green-black
 // disc (DISC_ALPHA) with film grain and no rim, and a flat cream arrow
 // (ARROW_BAKE_SCALE of the hit arrow's size) ringed by a thin green-black
-// contour, solid — only the disc is see-through.
+// contour, a little see-through itself (ARROW_ALPHA).
 //
 const DISC_ALPHA = 0.1
+const ARROW_ALPHA = 0.7
 const ARROW_CONTOUR_W = 3
 const ARROW_BAKE_SCALE = 0.72
 const BAKE_PAD = 2
@@ -274,6 +275,7 @@ function bakeButton(type, seed) {
 //
 function paintArrow(ctx, c, type, colors) {
   const pts = arrowPoints(type).map(([x, y]) => [c + x, c + y])
+  ctx.globalAlpha = ARROW_ALPHA
   ctx.lineJoin = 'round'
   ctx.lineWidth = ARROW_CONTOUR_W
   ctx.strokeStyle = colors.contour
@@ -281,6 +283,7 @@ function paintArrow(ctx, c, type, colors) {
   ctx.stroke()
   ctx.fillStyle = colors.arrow
   ctx.fill()
+  ctx.globalAlpha = 1
 }
 function traceArrow(ctx, pts) {
   ctx.beginPath()

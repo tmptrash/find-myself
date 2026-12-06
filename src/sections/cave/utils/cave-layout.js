@@ -12,8 +12,9 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 // Under the lake hall one corridor runs from the left wall into that
 // chamber, its floor (`passage`) one slab of soil from wall to wall: low
 // and level under the lake, then a long slope up through the chamber to a
-// crest under the right wall, past it down into a pocket under a lobe of
-// that wall (LOBE). The cave's small animals live along it (cave-eco.js);
+// crest under the right wall, past it down into a pool at the wall's foot
+// (POCKET_POOL), fed drop by drop from a lake over the chamber, in the
+// ceiling's soil (UPPER_LAKE). The cave's small animals live along it (cave-eco.js);
 // stalk-eyes stand along the way, the chamber's one guarding the way into
 // the corridor (see STALK_EYES).
 //
@@ -37,8 +38,9 @@ export const WALL_COLLIDE_W = 56
 // Ceiling over the hall and the chamber, a thin band of soil under the
 // top of the world: a calm base line (x, Y knots, eased between them) —
 // low over the entry alcove, rising and falling gently along the way, a
-// deep dip where the hall ends over the tongue's root (room to go by
-// under it still) — shaped like a platform's underside (cave-platform.js):
+// shallow dip where the hall ends over the tongue's root (high enough
+// over the stalk-eye standing there for it to rise to its full height
+// with room over it) — shaped like a platform's underside (cave-platform.js):
 // broad lobes and fine ones, and soil bulging down here and there.
 //
 const CEILING_KNOTS = [
@@ -52,10 +54,10 @@ const CEILING_KNOTS = [
   { x: 1650, y: 330 },
   { x: 1950, y: 345 },
   { x: 2140, y: 360 },
-  { x: 2260, y: 470 },
-  { x: 2350, y: 560 },
-  { x: 2440, y: 540 },
-  { x: 2540, y: 430 },
+  { x: 2260, y: 410 },
+  { x: 2350, y: 432 },
+  { x: 2440, y: 424 },
+  { x: 2540, y: 390 },
   { x: 2680, y: 350 },
   { x: 2900, y: 320 },
   { x: 3200, y: 300 },
@@ -133,7 +135,8 @@ const K = PLATFORM_KIND
 // `joinR` (its right end runs on into the mass next to it), `faceTo` (its
 // free left end shows a face only down to that Y; below it the ledge runs
 // on into the mass next to it), `under` (its underside continues that
-// platform's) and `hollows` (hollows cut into it under its top, see
+// platform's), `edgeGap` (a box its underside's edge is not laid in) and
+// `hollows` (hollows cut into it under its top, see
 // BANK_HOLLOW_L). A float is `w` px wide, centred on `x`, the middle of
 // its top at `y`, cut from piece `piece` of platforms.png. Platforms are
 // painted in this order (a later one over an earlier one: the tongue over
@@ -162,38 +165,47 @@ const HALL_UNDERSIDE = grownKnots([[0, 1314], [70, 1326], [150, 1318], [215, 135
 // bottom of that sweep, its left end deep in that mass (`faceTo`: no face
 // shows there; the tongue's underside comes down past the prong's own
 // there, so it grows out of it as thick as it is), halfway down to the
-// floor under it.
+// floor under it. The tongue's underside is no seam across the prong's
+// root (its `edgeGap`: no edge laid there, PRONG_JOIN_PAD px past the
+// prong's top and bottom): its outline runs on into the prong's own.
 //
 const TONGUE_TIP_X = 3780
 const TONGUE_TOP = [[2330, 772], [2470, 724], [2620, 650], [2760, 590], [2900, 552], [3100, 536], [3350, 534], [3600, 540], [TONGUE_TIP_X, 548]]
 const TONGUE_UNDER = [[2260, 1560], [2360, 1520], [2460, 1400], [2560, 1240], [2650, 1100], [2720, 1000], [2770, 966], [2805, 900], [2840, 800], [2890, 735], [2960, 690], [3150, 652], [3450, 640], [TONGUE_TIP_X, 636]]
 const PRONG = { x1: 2600, x2: 2960, top: 1062, tipTop: 1052, bottom: 1150, tipBottom: 1140 }
+const PRONG_JOIN_PAD = 6
 //
 // The corridor's floor (world Y's): level under the lake (a small mound
 // under its middle stalk-eye), then from the tongue's root a long slope up
 // through the chamber — never steeper than the hero walks (cave-ground.js
-// WALK_MAX_SLOPE) — easing off on a shelf under the chamber's stalk-eye,
+// WALK_MAX_SLOPE) — easing off onto a small crest under the chamber's
+// stalk-eye with a dip right of it (a woodlouse's ball rolling down the
+// slope stops there, short of the eye, never rolling on past it),
 // steeper again on up to a crest (PASSAGE_CREST_X: a short level run)
-// under the right wall, past it down into the pocket under the wall's
-// lobe (LOBE) — a niche the hero fits in, water standing in it
-// (POCKET_POOL) — and on to the wall's foot.
+// under the right wall, past it down into a basin at the wall's foot —
+// its bottom flat, water standing in it (POCKET_POOL).
 //
+export const GUARD_EYE_X = 2890
 const PASSAGE_CREST_X = 4100
-const PASSAGE_TOP = [[0, 1872], [180, 1868], [420, 1874], [640, 1868], [860, 1872], [1080, 1878], [1300, 1870], [1500, 1876], [1660, 1866], [1740, 1830], [1800, 1816], [1860, 1830], [1940, 1868], [2150, 1878], [2280, 1860], [2420, 1802], [2560, 1730], [2700, 1656], [2790, 1612], [2850, 1594], [2930, 1584], [3010, 1570], [3150, 1530], [3300, 1474], [3450, 1405], [3600, 1328], [3750, 1250], [3880, 1182], [3990, 1130], [4045, 1108], [PASSAGE_CREST_X, 1105], [4130, 1108], [4165, 1126], [4205, 1162], [4250, 1180], [4300, 1188], [WORLD_W, 1192]]
+const PASSAGE_TOP = [[0, 1872], [180, 1868], [420, 1874], [640, 1868], [860, 1872], [1080, 1878], [1300, 1870], [1500, 1876], [1660, 1866], [1740, 1830], [1800, 1816], [1860, 1830], [1940, 1868], [2150, 1878], [2280, 1860], [2420, 1802], [2560, 1730], [2700, 1656], [2780, 1617], [2830, 1592], [2875, 1568], [GUARD_EYE_X, 1564], [2925, 1568], [2965, 1580], [3010, 1574], [3150, 1530], [3300, 1474], [3450, 1405], [3600, 1328], [3750, 1250], [3880, 1182], [3990, 1130], [4045, 1108], [PASSAGE_CREST_X, 1105], [4130, 1108], [4195, 1145], [4232, 1200], [4268, 1230], [4320, 1240], [WORLD_W, 1242]]
 //
-// A lobe of the right wall juts out over the pocket past the crest, its
-// tip pointing back into the chamber, its top rising into the wall, its
-// underside the pocket's roof (a ledge running into the wall).
-//
-const LOBE = { x1: 4160, top: [[4160, 960], [4240, 934], [4320, 920], [WORLD_W, 914]], bottom: [[4160, 996], [4220, 1012], [4300, 1032], [WORLD_W, 1042]] }
-const LOBE_ID = 'lobe'
-//
-// The pocket holds water (cave-pool.js): its surface at `level` — under
-// the crest's top, so it never spills over — from where the pocket's floor
+// The basin holds water (cave-pool.js): its surface at `level` — under
+// the crest's top, so it never spills over — from where the basin's floor
 // first dips under it (looked for from x1) on to the wall (x2), shallow:
 // the hero wades in it.
 //
-export const POCKET_POOL = { on: 'passage', x1: 4140, x2: WORLD_W - WALL_COLLIDE_W, level: 1150 }
+export const POCKET_POOL = { on: 'passage', x1: 4140, x2: WORLD_W - WALL_COLLIDE_W, level: 1140 }
+//
+// A lake lies over the chamber's right end in the ceiling's soil, seen cut
+// away from the side, its water up out of the world's top: from its steep
+// left bank (x1) its bed runs on to the world's right edge (`bed`: [x, y]
+// knots, eased between them as the ceiling's are), BED_SINK px of soil
+// lies under it down to the ceiling's underside at least; stones and
+// algae on its bed, small fish now and then swimming by (cave-upper-lake.js).
+// Through that soil one thin crack (`crack`: its x) leaks down to the hole
+// in the ceiling over the pool, which the drops fall from (CHAMBER_DRIP).
+//
+export const UPPER_LAKE = { x1: 3720, crack: 4250, bed: [[3720, -60], [3745, 60], [3790, 150], [3880, 198], [4020, 222], [4180, 232], [4330, 228], [WORLD_W + 60, 224]] }
 //
 // A small platform hangs just right of the dry mushroom, low enough for the
 // hero to jump onto from the bank and high enough for a runner to run
@@ -220,6 +232,7 @@ export const PLATFORMS = [
     y: BANK_Y,
     top: [[0, BANK_Y], [395, BANK_Y], [470, 800], [520, 814], [700, 818], [820, 820], [BANK_TIP_X, BANK_TIP_Y], [BANK_HOLLOW_L.floor.x, BANK_HOLLOW_L.floor.y], [1010, 1100], [1100, 1117], [1200, 1110], [1400, 1122], [1550, 1112], [1700, 1120], [1850, 1110], [1880, 1117], [1970, 1100], [BANK_HOLLOW_R.floor.x, BANK_HOLLOW_R.floor.y], [BANK_TIP_X2, BANK_TIP_Y], [2140, 802], [2185, BANK_Y], ...TONGUE_TOP],
     bottom: [...HALL_UNDERSIDE, ...TONGUE_UNDER],
+    edgeGap: { x1: PRONG.x1, x2: PRONG.x2, y1: PRONG.top - PRONG_JOIN_PAD, y2: PRONG.bottom + PRONG_JOIN_PAD },
     hollows: [BANK_HOLLOW_L, BANK_HOLLOW_R],
     kind: K.LEDGE,
     seed: 31
@@ -233,23 +246,13 @@ export const PLATFORMS = [
     kind: K.GROUND,
     seed: 59
   },
-  {
-    id: LOBE_ID,
-    x1: LOBE.x1,
-    x2: WORLD_W,
-    y: LOBE.top[0][1],
-    top: LOBE.top,
-    bottom: LOBE.bottom,
-    kind: K.LEDGE,
-    seed: 73
-  },
   { id: 'perch', x: PERCH_X, y: PERCH_Y, w: 56, piece: 'float3', kind: K.FLOAT, seed: 64 }
 ].map(p => (p.kind === K.FLOAT ? { ...p, x1: p.x - p.w / 2, x2: p.x + p.w / 2 } : p))
 //
 // The stalk-eyes along the hero's way (STALK_EYE_SCALE of their art),
 // each throwing what it seizes back the way that came: in the corridor
 // one by its left end and one on the mound under its middle; the
-// chamber's on the shelf of its slope under the prong (GUARD_EYE_X: it
+// chamber's on the crest of its slope under the prong (GUARD_EYE_X: it
 // guards the way into the corridor — `guard`: the side it keeps, GUARD_SIDE
 // right —, never dozing, the aphids walking by it to the other side its
 // prey too, and nothing gets by it by dying); one on the tongue's root by
@@ -259,7 +262,6 @@ export const PLATFORMS = [
 // stands on; `y` is its base line, the art's own top is cave-ground.js's).
 //
 const STALK_EYE_SCALE = 0.6
-export const GUARD_EYE_X = 2880
 const GUARD_SIDE = 1
 export const STALK_EYES = [
   { x: 930, on: 'passage', scale: STALK_EYE_SCALE, seed: 4253 },
@@ -292,11 +294,11 @@ export const NEWT_PEN = { on: 'passage', x1: 3260, x2: 3860, count: 1 }
 //
 export const APHID_HOME = { x1: GUARD_EYE_X + 80, x2: WORLD_W }
 //
-// A hole in the lobe's underside, the pocket's roof (`under` it): now and
-// then a drop gathers there and falls (cave-drip.js) into the pool under
-// it (`on` that floor); no stone lies there (cave-platform.js).
+// The hole in the ceiling under the upper lake's crack: now and then a
+// drop gathers there and falls (cave-drip.js) into the pool under it
+// (`on` that floor); no stone lies there (cave-platform.js).
 //
-export const CHAMBER_DRIP = { x: 4255, on: 'passage', under: LOBE_ID }
+export const CHAMBER_DRIP = { x: UPPER_LAKE.crack, on: 'passage' }
 //
 // A slug lives on the prong, over the chamber's stalk-eye (cave-slug.js),
 // creeping along its top between x1 and x2 (where the tongue over it
@@ -398,6 +400,22 @@ const wallJags = new Map()
  */
 export function grownY(y) {
   return y + (y > HALL_LINE ? HALL_GROW : 0)
+}
+
+/**
+ * The upper lake's bed at world X (UPPER_LAKE.bed's knots eased between;
+ * past its ends, its end knots').
+ * @param {number} x - World X
+ * @returns {number} World Y of the bed
+ */
+export function upperBedAt(x) {
+  const bed = UPPER_LAKE.bed
+  const i = bed.findIndex(([kx]) => kx >= x)
+  if (i <= 0) return bed[i < 0 ? bed.length - 1 : 0][1]
+  const [ax, ay] = bed[i - 1]
+  const [bx, by] = bed[i]
+  const u = (x - ax) / (bx - ax)
+  return ay + (by - ay) * u * u * (3 - 2 * u)
 }
 
 /**

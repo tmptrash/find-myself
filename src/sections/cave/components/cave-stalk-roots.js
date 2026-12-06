@@ -12,17 +12,21 @@ import * as Surface from '../utils/cave-surface.js'
 // cave's left wall, down it and round into the corridor's floor), running
 // on into the line under that floor (its `passage` line, on under the
 // chamber), and that on into the trunk — round and down on out of the
-// world's bottom as one thick root; no line turns a corner: every bend of
-// its knots is rounded off into an arc (ROUND_R px either side of it at
+// world's bottom as one thick root; none runs straight: every stretch of
+// its knots longer than ROAM_STEP px roams off it on the way (points every
+// ROAM_STEP px or so, each ROAM px at most aside), and no line turns a
+// corner: every bend of those is rounded off into an arc (ROUND_R px either side of it at
 // the most, never more than ROUND_SHARE of either side, ROUND_PTS points;
 // a bend gentler than ROUND_STRAIGHT, as a cosine, is left), and one line
 // runs on into the next where both go the same way. Each stalk-eye's own
 // root comes out of its very foot (TOP_IN px up under it) and sweeps round
 // in one arc into the trunk's line its floor feeds (ROOT_LINE): leaving
-// the foot straight down, it comes into the line the way that runs, ARC_REACH
-// of its depth on past the line's point under the foot (a cubic curve, its
-// handles ARC_HANDLE of the way between its ends, grown through a point
-// every ARC_STEP px of it); there it runs on along the line JOIN_RUN px
+// the foot down, it comes into the line the way that runs, ARC_REACH of
+// its depth on past the line's point under the foot (a cubic curve, its
+// handles ARC_HANDLE..+ARC_HANDLE_RANGE of the way between its ends, each
+// swung ARC_SWAY of that aside its own way — a lopsided, wilful sweep —,
+// grown through a point every ARC_STEP px of it); there it runs on along
+// the line JOIN_RUN px
 // (as one pipe runs into another: no seam, no corner — the join rounded
 // off: its JOIN_ROUND points either side of it eased JOIN_PASSES times
 // toward their neighbours). No root ends anywhere. All of them put
@@ -63,12 +67,16 @@ const ROUND_SHARE = 0.45
 const ROUND_PTS = 8
 const ROUND_STRAIGHT = 0.995
 const ARC_REACH = 0.9
-const ARC_HANDLE = 0.5
+const ARC_HANDLE = 0.38
+const ARC_HANDLE_RANGE = 0.3
+const ARC_SWAY = 0.45
 const ARC_STEP = 30
+const ROAM_STEP = 220
+const ROAM = 55
 const NET_SEED = 7333
 const STEP = 9
-const WOBBLE = 0.22
-const TOWARD = 0.3
+const WOBBLE = 0.42
+const TOWARD = 0.22
 const NEAR = 14
 const MOST_STEPS = 600
 const TOP_IN = 4
@@ -388,9 +396,15 @@ function arcTo(rng, pts, line, j, floor) {
   const prev = line[Math.max(0, j - 1)]
   const next = line[Math.min(line.length - 1, j + 1)]
   const run = Math.hypot(next.x - prev.x, next.y - prev.y) || 1
-  const h = Math.hypot(b.x - a.x, b.y - a.y) * ARC_HANDLE
-  const c1 = { x: a.x, y: a.y + h }
-  const c2 = { x: b.x - (next.x - prev.x) / run * h, y: b.y - (next.y - prev.y) / run * h }
+  const far = Math.hypot(b.x - a.x, b.y - a.y)
+  const h1 = far * (ARC_HANDLE + rng() * ARC_HANDLE_RANGE)
+  const h2 = far * (ARC_HANDLE + rng() * ARC_HANDLE_RANGE)
+  const tx = (next.x - prev.x) / run
+  const ty = (next.y - prev.y) / run
+  const sway1 = (rng() * 2 - 1) * ARC_SWAY * h1
+  const sway2 = (rng() * 2 - 1) * ARC_SWAY * h2
+  const c1 = { x: a.x + sway1, y: a.y + h1 }
+  const c2 = { x: b.x - tx * h2 - ty * sway2, y: b.y - ty * h2 + tx * sway2 }
   const long = (Math.hypot(c1.x - a.x, c1.y - a.y) + Math.hypot(c2.x - c1.x, c2.y - c1.y) + Math.hypot(b.x - c2.x, b.y - c2.y) + Math.hypot(b.x - a.x, b.y - a.y)) * HALF
   const n = Math.max(1, Math.ceil(long / ARC_STEP))
   for (let i = 1; i < n; i++) growTo(rng, pts, cubicAt(a, c1, c2, b, i / n), floor)
@@ -466,7 +480,7 @@ function joinRun(pts, line, j) {
 // edge (`toBottom`: it runs on out of the world there).
 //
 function layLine(rng, spec) {
-  const knots = rounded(spec.pts)
+  const knots = rounded(roamed(rng, spec.pts))
   const [x, y] = knots[0]
   const pts = [{ x, y, s: 0, w: 0 }]
   for (let n = 1; n < knots.length; n++) growTo(rng, pts, { x: knots[n][0], y: knots[n][1] }, -Infinity)
@@ -476,6 +490,26 @@ function layLine(rng, spec) {
   }
   widen(pts, spec.w[0], spec.w[1])
   return pts
+}
+//
+// A line's knots with every stretch longer than ROAM_STEP px roaming off
+// it (see ROAM): points along it about ROAM_STEP px apart, each pushed
+// aside its own way.
+//
+function roamed(rng, knots) {
+  const out = [knots[0]]
+  for (let i = 1; i < knots.length; i++) {
+    const [ax, ay] = knots[i - 1]
+    const [bx, by] = knots[i]
+    const long = Math.hypot(bx - ax, by - ay)
+    const n = Math.floor(long / ROAM_STEP)
+    for (let j = 1; j < n; j++) {
+      const off = (rng() * 2 - 1) * ROAM
+      out.push([ax + (bx - ax) * j / n - (by - ay) / long * off, ay + (by - ay) * j / n + (bx - ax) / long * off])
+    }
+    out.push(knots[i])
+  }
+  return out
 }
 //
 // A line's knots with every bend rounded off into an arc (see ROUND_R):

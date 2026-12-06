@@ -46,6 +46,19 @@ const CEILING_REACH_Y = 720
 // The ceiling's ragged underside starts this far into a wall's face.
 //
 const FACE_TUCK = 8
+//
+// The upper lake's crack (Layout.UPPER_LAKE): from CRACK_OVER px up in its
+// bed down to CRACK_UNDER px past the ceiling's underside, CRACK_W px
+// either side of a line that wavers CRACK_WOBBLE px over CRACK_WAVES
+// half-swings (none at its ends: it leaves the bed and meets the hole
+// right over the drops), a point every CRACK_STEP px.
+//
+const CRACK_OVER = 6
+const CRACK_UNDER = 6
+const CRACK_W = 1.6
+const CRACK_WOBBLE = 4
+const CRACK_WAVES = 3
+const CRACK_STEP = 6
 let submersionBottom = null
 
 /**
@@ -168,7 +181,7 @@ function paintCeiling(ctx, rect) {
 function ceilingMasses() {
   return [
     { body: ceilingBody(-ART_PAD, 1), opts: { key: 'ceilingL', seed: CEILING_SEED, plain: true } },
-    { body: ceilingBody(Layout.WORLD_W + ART_PAD, -1), opts: { key: 'ceilingR', seed: CEILING_SEED + 1, plain: true } }
+    { body: withUpperLake(ceilingBody(Layout.WORLD_W + ART_PAD, -1)), opts: { key: 'ceilingR', seed: CEILING_SEED + 1, plain: true } }
   ]
 }
 //
@@ -203,6 +216,36 @@ function ceilingBody(outerX, lip) {
     ],
     corners: [{ name: lip > 0 ? 'cornerBR' : 'cornerBL', x: lipX, y: lipY }]
   }
+}
+//
+// The upper lake cut out of the right ceiling mass (Layout.UPPER_LAKE):
+// its water's room from over the world's top down to its bed, the bed
+// laid as a ragged soil top (an edge chain, the soil under it), and the
+// thin crack through the soil under it down to the hole in the ceiling.
+//
+function withUpperLake(body) {
+  const lake = Layout.UPPER_LAKE
+  const right = Layout.WORLD_W + ART_PAD
+  const bed = []
+  for (let x = lake.x1; x < right; x += OUTLINE_STEP) bed.push({ x, y: Layout.upperBedAt(x) })
+  bed.push({ x: right, y: Layout.upperBedAt(right) })
+  const room = [{ x: lake.x1, y: -ART_PAD }, ...bed, { x: right, y: -ART_PAD }]
+  const crack = crackAt(lake.crack)
+  return { ...body, holes: [{ first: room, last: room }, { first: crack, last: crack }], edges: [...body.edges, { name: 'edgeT', pts: bed }] }
+}
+function crackAt(x) {
+  const top = Layout.upperBedAt(x) - CRACK_OVER
+  const bottom = Layout.ceilingBottomAt(x) + CRACK_UNDER
+  const left = []
+  const right = []
+  for (let y = top; y <= bottom; y += CRACK_STEP) {
+    const wave = Math.sin(Math.PI * CRACK_WAVES * (y - top) / (bottom - top)) * CRACK_WOBBLE
+    left.push({ x: x + wave - CRACK_W, y })
+    right.push({ x: x + wave + CRACK_W, y })
+  }
+  left.push({ x: x - CRACK_W, y: bottom })
+  right.push({ x: x + CRACK_W, y: bottom })
+  return [...left, ...right.reverse()]
 }
 function hexAlpha(hex, alpha) {
   return hex + Math.round(alpha * BYTE_MAX).toString(HEX_RADIX).padStart(2, '0')

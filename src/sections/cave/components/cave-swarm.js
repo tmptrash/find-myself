@@ -23,18 +23,19 @@ import * as Layout from '../utils/cave-layout.js'
 // gets small random shoves now and then. The middle itself drifts a
 // little round where the swarm stays.
 //
-// The hero drives them as simply as a ball: while he runs at the swarm
-// within SCARE_R px of its middle, the middle goes on ahead of him the way
-// he runs, level (at its own height, never up or down), as far as there
+// The hero bumps them on as a ball: when he moves at the swarm — its
+// middle within SCARE_R px of him, ahead of him the way he moves and no
+// more than HIT_HALF px off his line (running under it or over it, or
+// away from it, he lets it be) — its middle goes on ahead of him the way
+// he moves, level as he runs, up as he jumps up into it, as far as there
 // is open air that way, never faster than it must to keep ahead of him;
-// at the soil it stops; a hero leaving the ground stops it where it is
-// (so a run at it and a jump carry him over it). As it takes fright its fireflies start out from
+// at the soil it stops. As it takes fright its fireflies start out from
 // its middle a little (STARTLE_SPEED), each its own way, and gather again
 // on their springs — the swarm keeps its loose, round, every-which-way
 // shape all the while; it never flattens. A hero standing still they let
-// be (they may fly through him). A hero jumping over it — in the air over
-// its middle, rising or falling — sends it down: it scatters and sinks
-// slowly to the lake's left edge (see SCATTER_*).
+// be (they may fly through him). A hero coming down onto it from over its
+// middle sends it down: it scatters and sinks slowly to the lake's left
+// edge (see SCATTER_*).
 // There it stays; once the hero has let it be for REST_TIME s (counted
 // from when it has come down) it flies home and every firefly goes back
 // into a hole of the mushroom, fading into it.
@@ -116,19 +117,17 @@ const WANDER_WX = 0.45
 const WANDER_WY = 0.7
 const HOVER_SPEED = 60
 const FLEE_SPEED = 300
-const AVOID_PACE = 1.2
-const CENTER_ACCEL = 700
+const AVOID_PACE = 1.35
+const CENTER_ACCEL = 1200
 const RETURN_SPEED = 90
 const SLOW_WITHIN = 40
 //
 // Fear: not before FEAR_DELAY s after they came out (they are seen coming
-// out first); the hero within SCARE_R px of the middle; a hero running
-// slower than HERO_MOVING px/s counts as standing; how far ahead the
-// middle aims as it goes on (FLEE_DIST), how close to soil (WALL_CLEAR
-// px); its way is looked for anew every AVOID_GAP s. A run toward it
-// counts however high it flies, and with it right over him (within
-// OVERHEAD_DX px along) a run either way does: it is driven the way he
-// runs. Taking
+// out first); the hero within SCARE_R px of the middle, no more than
+// HIT_HALF px off his line; a hero moving slower than HERO_MOVING px/s
+// counts as standing; how far ahead the middle aims as it goes on
+// (FLEE_DIST), how close to soil (WALL_CLEAR px); its way is looked for
+// anew every AVOID_GAP s. Taking
 // fright, each firefly is shoved off the middle at STARTLE_SPEED..+RANGE
 // px/s (straight out from it, turned by up to STARTLE_SPREAD rad). The
 // hero's motion is eased over
@@ -136,12 +135,12 @@ const SLOW_WITHIN = 40
 // (he came back to life elsewhere) is no motion.
 //
 const FEAR_DELAY = 1.2
-const SCARE_R = 160
+const SCARE_R = 140
+const HIT_HALF = 50
 const HERO_MOVING = 80
-const FLEE_DIST = 140
+const FLEE_DIST = 120
 const WALL_CLEAR = 36
 const AVOID_GAP = 0.1
-const OVERHEAD_DX = 30
 const STARTLE_SPEED = 40
 const STARTLE_SPEED_RANGE = 50
 const STARTLE_SPREAD = 0.6
@@ -311,8 +310,7 @@ export function onUpdate(inst, heroPos, airborne = false) {
   inst.scatterT !== null && (inst.scatterT += dt) >= SCATTER_TIME + REGROUP_TIME && (inst.scatterT = null)
   const ready = Boolean(heroPos) && inst.fearIn <= 0
   ready && !inst.sinking && airborne && jumpedOn(inst, heroPos) && scatterDown(inst)
-  ready && !inst.sinking && airborne && inst.fleeing && holdStill(inst)
-  ready && !inst.sinking && !airborne && inst.avoidIn <= 0 && near(inst.center, heroPos, SCARE_R) && shyAway(inst, heroPos)
+  ready && !inst.sinking && inst.avoidIn <= 0 && near(inst.center, heroPos, SCARE_R) && shyAway(inst, heroPos)
   updateState(inst, dt)
   updateCeiling(inst)
   const cx = inst.center.x
@@ -437,41 +435,38 @@ function trackHero(inst, heroPos, dt) {
   inst.heroVel.y += ((heroPos.y - last.y) / dt - inst.heroVel.y) * ease
 }
 //
-// The hero jumping over it: in the air close over its middle.
+// The hero coming down onto it: in the air close over its middle,
+// falling.
 //
 function jumpedOn(inst, heroPos) {
-  return near(inst.center, heroPos, JUMP_R) && heroPos.y < inst.center.y - JUMP_ABOVE
+  return near(inst.center, heroPos, JUMP_R) && heroPos.y < inst.center.y - JUMP_ABOVE && inst.heroVel.y > HERO_MOVING
 }
 //
-// The hero close and running at it: the middle goes on ahead of him the
-// way he runs, level, as far as the air is open that way, as fast as it
-// must to keep ahead.
+// The hero close and moving at it, it on his line (see HIT_HALF): the
+// middle goes on ahead of him the way he moves, as far as the air is open
+// that way, as fast as it must to keep ahead; bumped up, the head's height
+// it keeps under rises with it.
 //
 function shyAway(inst, heroPos) {
   const v = inst.heroVel
-  const dx = inst.center.x - heroPos.x
-  const way = Math.abs(dx) < OVERHEAD_DX ? Math.sign(v.x) : Math.sign(dx)
-  const closing = v.x * way
-  if (closing < HERO_MOVING) return
+  const speed = Math.hypot(v.x, v.y)
+  if (speed < HERO_MOVING) return
+  const way = { x: v.x / speed, y: v.y / speed }
+  const ox = inst.center.x - heroPos.x
+  const oy = inst.center.y - heroPos.y
+  if (ox * way.x + oy * way.y <= 0 || Math.abs(ox * way.y - oy * way.x) > HIT_HALF) return
   inst.avoidIn = AVOID_GAP
-  inst.anchor.x = inst.center.x + way * openRoom(inst.center, { x: way, y: 0 })
-  inst.anchor.y = Math.max(inst.center.y, inst.ceilY + SPREAD_Y)
+  const room = openRoom(inst.center, way)
+  inst.anchor.x = inst.center.x + way.x * room
+  inst.anchor.y = inst.center.y + way.y * room
+  way.y < 0 && inst.ceilY !== -Infinity && (inst.ceilY = Math.min(inst.ceilY, inst.anchor.y - SPREAD_Y))
   inst.path = []
   inst.state = STATE.OUT
   inst.calm = REST_TIME
   inst.fleeing || startle(inst)
   inst.fleeing = true
-  inst.fleeSpeed = Math.min(FLEE_SPEED, Math.max(HOVER_SPEED, closing * AVOID_PACE))
+  inst.fleeSpeed = Math.min(FLEE_SPEED, Math.max(HOVER_SPEED, speed * AVOID_PACE))
   inst.flies.forEach(fly => fly.phase === PHASE.HOME && (fly.phase = PHASE.FLY))
-}
-//
-// The hero has jumped: the middle goes no farther ahead of him (it slows
-// to a stop where it is).
-//
-function holdStill(inst) {
-  inst.anchor.x = inst.center.x
-  inst.anchor.y = inst.center.y
-  inst.fleeing = false
 }
 //
 // Taking fright: every firefly at large starts out from the middle a

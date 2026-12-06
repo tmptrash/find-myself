@@ -872,25 +872,22 @@ export const CFG = {
     //
     sfx: {
       //
-      // Menu level switch: a spade pushed into soil — a soft muffled push
-      // (a low thump), the earth hissing aside and its crumbs trickling
-      // down, crowded at first and fewer as they settle.
+      // Menu level switch: a bite into a runner's shell, as the climber's
+      // (cave-sound.js playCrunch), short — the body squashed (a muffled
+      // brown-noise thump) and its shell cracking: a few bright ticks.
       //
       menuClick: {
-        duration: 0.18,                 // The whole sound, the last crumbs settled: short
-        attack: 0.014,                  // A soft push, no click at the start
-        soilVolume: MASTER_VOLUME * 0.16,  // Brown hiss of the earth pushed aside
-        soilFade: 2.2,                  // How fast the hiss dies (power of what is left)
-        crumbs: 12,                     // Crumbs of earth ticking down
-        crumbLen: 0.005,                // One crumb's tick (s)
-        crumbFall: 2.6,                 // Crumbs crowd the start: their times as u^crumbFall
-        crumbVolume: MASTER_VOLUME * 0.03,
-        highpass: 160,                  // No rumble under the soil
-        lowpass: 1500,                  // Muffled: earth, not gravel
-        thumpFreqStart: 118,
-        thumpFreqEnd: 56,               // The push sinks into the ground
-        thumpDuration: 0.06,
-        thumpVolume: MASTER_VOLUME * 0.04
+        squashTime: 0.14,               // The squash, from its onset to silence
+        attack: 0.01,                   // No click at its start
+        squashLowpass: 460,             // Muffled: flesh, not stone
+        squashVolume: MASTER_VOLUME * 0.3,
+        cracks: 5,                      // Ticks of the shell
+        crackSpread: 0.11,              // All of them within this long (s)
+        crackTime: 0.024,               // One tick (s)
+        crackBand: 1300,                // Its band: crackBand..+crackBandRange Hz
+        crackBandRange: 1100,
+        crackQ: 2.2,
+        crackVolume: MASTER_VOLUME * 0.18
       },
       jump: MASTER_VOLUME * 0.62,
       land: MASTER_VOLUME * 0.613,

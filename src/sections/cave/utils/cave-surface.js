@@ -59,6 +59,16 @@ const TIGHT_BRIDGE_PX = 40
 const MIN_RUN = 120
 const CLIMB_MIN_RUN = 40
 //
+// The upper lake's room and its crack (Layout.UPPER_LAKE: cut out of the
+// ceiling's soil for the eye alone, cave-scene.js) count as soil — nothing
+// of the cave flies, crawls or climbs in there: LAKE_FILL_PAD px round the
+// room, CRACK_FILL px either side of the crack down to CRACK_FILL_UP px
+// over the ceiling's underside.
+//
+const LAKE_FILL_PAD = 20
+const CRACK_FILL = 8
+const CRACK_FILL_UP = 4
+//
 // Marching squares: the outline's segments per cell case (corner bits:
 // top-left 8, top-right 4, bottom-right 2, bottom-left 1), as pairs of the
 // cell's edges; the two saddles keep their solid corners apart.
@@ -259,6 +269,7 @@ function solidMask() {
   const data = new Uint8Array(w * h)
   Layout.PLATFORMS.forEach(p => stampLayer(data, w, h, Platform.layerOf(p)))
   Scene.roomLayers().forEach(layer => stampLayer(data, w, h, layer))
+  fillUpperLake(data, w, h)
   mask = { data, w, h, ox: 0, oy: 0, roomW: Layout.WORLD_W, roomH: Layout.WORLD_H, lake: true, runs: null }
   return mask
 }
@@ -279,6 +290,19 @@ function stampLayer(data, w, h, layer) {
       data[my * w + mx] = 1
     }
   }
+}
+//
+// The upper lake's room and crack made solid in the mask (see LAKE_FILL_PAD).
+//
+function fillUpperLake(data, w, h) {
+  const lake = Layout.UPPER_LAKE
+  for (let x = Math.floor(lake.x1 - LAKE_FILL_PAD); x < w - PAD; x++) fillColumn(data, w, h, x, -PAD, Layout.upperBedAt(x) + LAKE_FILL_PAD)
+  for (let x = lake.crack - CRACK_FILL; x <= lake.crack + CRACK_FILL; x++) fillColumn(data, w, h, x, Layout.upperBedAt(x), Layout.ceilingBottomAt(x) - CRACK_FILL_UP)
+}
+function fillColumn(data, w, h, x, y1, y2) {
+  const mx = x + PAD
+  if (mx < 0 || mx >= w) return
+  for (let my = Math.max(0, Math.round(y1) + PAD); my <= Math.min(h - 1, Math.round(y2) + PAD); my++) data[my * w + mx] = 1
 }
 function isSolidIn(m, x, y) {
   const mx = Math.round(x - m.ox) + PAD

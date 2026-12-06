@@ -1439,10 +1439,12 @@ function bendTo(inst, want, dt) {
 //
 function roll(inst, dt, eco) {
   if (dt > COARSE) return settle(inst, eco)
+  const x0 = inst.x
   pushed(inst, eco.hero)
   inst.grounded ? rollOn(inst, dt, eco) : fall(inst, dt, eco)
+  againstHero(inst, eco.hero)
   const moving = !inst.grounded || Math.abs(inst.vx) > REST_SPEED
-  inst.roll += inst.vx * dt / BALL_R
+  inst.roll += (inst.x - x0) / BALL_R
   moving !== (inst.state === STATE.ROLLING) && setState(inst, moving ? STATE.ROLLING : STATE.CURLED)
   if (!moving || !inst.grounded || inst.floor < 0 || Math.abs(inst.vx) < ROLL_TREMOR_FROM || eco.time - inst.shookAt < ROLL_TREMOR_EVERY) return
   inst.shookAt = eco.time
@@ -1472,14 +1474,36 @@ function settle(inst, eco) {
 // stalk-eye has flung off goes by him).
 //
 function pushed(inst, hero) {
-  if (!hero.live || inst.stood || !hero.grounded || !inst.grounded || Math.abs(hero.vx) < 1) return
+  if (!hero.grounded || Math.abs(hero.vx) < 1 || !touching(inst, hero)) return
   const side = Math.sign(inst.x - hero.x)
-  const near = Math.abs(inst.x - hero.x) < BALL_R + HERO_HALF
-  const level = hero.feet > inst.y - BALL_R * PUSH_HIGH && hero.feet < inst.y + BALL_R + PUSH_LOW
-  if (!near || !level || side !== Math.sign(hero.vx)) return
+  if (side !== Math.sign(hero.vx)) return
   inst.vx = side * Math.max(Math.abs(inst.vx), Math.abs(hero.vx) * PUSH)
   inst.x = hero.x + side * (BALL_R + HERO_HALF)
   Math.abs(inst.vx) > HOLE_SPEED && unplug(inst)
+}
+//
+// A ball against the hero's side never rolls on into him: it lies against
+// him there, still — whether he pushes it this moment or not (going up a
+// slope he is now and then no longer on the ground or no longer moving
+// for a frame, and the ball rolled back into him and was shoved out again:
+// it jerked).
+//
+function againstHero(inst, hero) {
+  if (!touching(inst, hero)) return
+  const side = Math.sign(inst.x - hero.x) || 1
+  inst.x = hero.x + side * (BALL_R + HERO_HALF)
+  Math.sign(inst.vx) === -side && (inst.vx = 0)
+}
+//
+// The ball on the ground beside the live hero, his feet within its height
+// — his feet carried along the slope to the ball (up a slope the ball
+// lies higher than his feet by as much as the ground rises between them).
+//
+function touching(inst, hero) {
+  if (!hero.live || inst.stood || !inst.grounded) return false
+  const floor = inst.floor >= 0 ? Habitat.get()[inst.floor] : null
+  const feet = hero.feet + (floor ? Habitat.slope(floor, inst.x) * (inst.x - hero.x) : 0)
+  return Math.abs(inst.x - hero.x) < BALL_R + HERO_HALF && feet > inst.y - BALL_R * PUSH_HIGH && feet < inst.y + BALL_R + PUSH_LOW
 }
 //
 // On the ground: down the slope, slowed by its drag; off a floor's end,

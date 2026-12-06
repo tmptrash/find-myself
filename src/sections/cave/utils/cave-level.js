@@ -18,6 +18,7 @@ import * as Lantern from '../components/cave-lantern.js'
 import * as Slug from '../components/cave-slug.js'
 import * as Drip from '../components/cave-drip.js'
 import * as Pool from './cave-pool.js'
+import * as UpperLake from './cave-upper-lake.js'
 import * as Platform from './cave-platform.js'
 import * as Fireflies from '../components/cave-fireflies.js'
 import * as DeathFireflies from '../../../components/death-fireflies.js'
@@ -224,11 +225,14 @@ const Z_FRONT_PLANTS = CFG.visual.zIndex.player + 0.25
 const Z_NEWTS = CFG.visual.zIndex.player + 0.5
 //
 // The slug on the prong over the plants growing there with it. The pool
-// in the chamber's pocket goes over the hero (he wades in it: his feet
-// show through its water), under the plants in front.
+// in the chamber's basin goes over the hero (he wades in it: his feet
+// show through its water), under the plants in front. What lies in the
+// upper lake goes under the soil (only its room cut out of the ceiling
+// shows it), as the big lake's fish do.
 //
 const Z_SLUG = Z_NEWTS
 const Z_POOL = CFG.visual.zIndex.player + 0.1
+const Z_UPPER_BED = Z_FISH
 const Z_BITTEN_HERO = CFG.visual.zIndex.player
 const Z_LURKER_TOP = Z_FRONT + 0.5
 const Z_HAGGY = Z_FRONT + 0.2
@@ -800,7 +804,8 @@ function build(k, opts) {
   inst.stalkRoots = Layout.STALK_EYES.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.stalkEyes[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => StalkEye.enrage(inst.stalkEyes[i]) }))
   inst.bubbles = Bubbles.create({ k, lake, onPop: (x, r) => onBubblePop(inst, x, r) })
   inst.pool = Pool.create(k)
-  inst.drip = Drip.create({ k, x: Layout.CHAMBER_DRIP.x, top: Platform.undersideAt(Layout.PLATFORMS.find(p => p.id === Layout.CHAMBER_DRIP.under), Layout.CHAMBER_DRIP.x), floor: inst.pool.level, onHit: (x, y) => onDripHit(inst, x, y) })
+  inst.upperLake = UpperLake.create(k)
+  inst.drip = Drip.create({ k, x: Layout.CHAMBER_DRIP.x, top: Layout.ceilingBottomAt(Layout.CHAMBER_DRIP.x), floor: inst.pool.level, onHit: (x, y) => onDripHit(inst, x, y) })
   inst.bridge = StriderBridge.create({ k, striders: inst.striders, from: Pads.crownLine(pads).span().x2, to: Layout.BANK_TIP_X2, stop: inst.trumpet.x })
   createBodies(inst)
   setMovingLines(inst)
@@ -1944,6 +1949,8 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_LURKER_TOP), { draw: () => lurkerLayer(inst) === Z_LURKER_TOP && drawLurker(inst, true) }])
   k.add([k.z(Z_WATER), { draw: () => CaveLake.onDraw(inst.lake, View.worldRect(inst.view)) }])
   k.add([k.z(Z_POOL), { draw: () => Pool.onDraw(inst.pool, View.worldRect(inst.view)) }])
+  k.add([k.z(Z_UPPER_BED), { draw: () => UpperLake.onDrawBed(inst.upperLake, View.worldRect(inst.view)) }])
+  k.add([k.z(Z_WATER), { draw: () => UpperLake.onDraw(inst.upperLake, View.worldRect(inst.view)) }])
   k.add([k.z(Z_LAKE_SURFACE), { draw: () => drawLakeSurface(inst) }])
   k.add([k.z(Z_ECO), { draw: () => Eco.onDraw(inst.eco, View.worldRect(inst.view)) }])
   k.add([k.z(Z_NEWTS), { draw: () => Eco.onDrawNewts(inst.eco, View.worldRect(inst.view)) }])
@@ -2251,8 +2258,9 @@ function lurkerMayTake(inst, runner) {
 //
 // The lurker caught something (its jaws snap shut): a runner is gone (for
 // a while, the snap heard as far as a fish's splash); the hero
-// is eaten — gone at once, a lake death (he comes back by the lantern
-// once it has swallowed him).
+// is eaten — its jaws snapping shut on him right by his ears, he is gone
+// at once, a lake death (he comes back by the lantern once it has
+// swallowed him).
 //
 function onLurkerSeize(inst, prey) {
   if (prey.runner) {
@@ -2261,6 +2269,7 @@ function onLurkerSeize(inst, prey) {
     Runner.snatch(prey.runner, Runner.backSpot(prey.runner), () => heroPos(inst))
     return
   }
+  CaveSound.playSnap(inst.caveSound, 1)
   takeHero(inst, true)
 }
 //
@@ -2635,6 +2644,7 @@ function drawCoiledRunners(inst) {
 function updateLakeLife(inst) {
   CaveLake.onUpdate(inst.lake)
   Pool.onUpdate(inst.pool)
+  UpperLake.onUpdate(inst.upperLake, inst.k.dt())
   const ctx = inst.fishCtx
   const char = inst.heroInst?.character
   const hero = !inst.dead && char?.exists?.() ? char.pos : null

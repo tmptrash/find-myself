@@ -393,7 +393,8 @@ function ledgeBody(p) {
   const core = joinedBelow
     ? [...top, ...coreR, ...under, { x: underL, y: p.faceTo }, ...coreL]
     : [...top, ...coreR, ...under, ...coreL]
-  const edges = [{ name: 'edgeB', pts: line(underL, xr, bottomAt) }]
+  const underEdge = line(underL, xr, bottomAt)
+  const edges = (p.edgeGap ? chainsOutside(underEdge, p.edgeGap) : [underEdge]).map(pts => ({ name: 'edgeB', pts }))
   const corners = []
   span.freeL && edges.push({ name: 'edgeB', pts: faceL })
   span.freeR && edges.push({ name: 'edgeB', pts: faceR.slice().reverse() })
@@ -411,6 +412,20 @@ function ledgeBody(p) {
   hollows.forEach(h => edges.push({ name: 'edgeB', pts: Layout.hollowArc(h) }))
   const holes = hollows.map(h => ({ first: Layout.hollowOutline(h), last: Layout.hollowOutline(h, HOLLOW_SPILL) }))
   return { core, edges, corners, top: topOf(p, span), slopes: slopesOf(p), envelope, holes, feathers: joinedBelow ? [joinFeather(p, underL)] : [] }
+}
+//
+// A chain with its points inside a box left out (a ledge's underside where
+// another ledge grows out of it — `edgeGap`: no seam across that one's
+// root, its own outline runs on from it), split where they were.
+//
+function chainsOutside(pts, box) {
+  const chains = [[]]
+  pts.forEach(pt => {
+    const inside = pt.x >= box.x1 && pt.x <= box.x2 && pt.y >= box.y1 && pt.y <= box.y2
+    if (!inside) return chains[chains.length - 1].push(pt)
+    chains[chains.length - 1].length && chains.push([])
+  })
+  return chains.filter(chain => chain.length > 1)
 }
 //
 // A free end's face from its top corner (x0, y0) down to its bottom

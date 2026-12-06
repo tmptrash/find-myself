@@ -74,9 +74,11 @@ let escBtn = null
 let kaplayRef = null
 let backVisible = true
 //
-// Whether the loader is on screen (the Back button hides under it).
+// Whether the loader is on screen, whether a level is being entered (the
+// Back button hides under the one and through the other).
 //
 let loaderUp = false
+let backHeld = false
 //
 // On a phone the game enters the browser's fullscreen (the Fullscreen API,
 // as the fullscreen button does) on the first tap: Android Chrome holds a
@@ -163,7 +165,17 @@ export function fullscreenRequests() {
  */
 export function setBackVisible(visible) {
   backVisible = visible
-  escBtn && (escBtn.style.display = visible && !loaderUp ? '' : 'none')
+  escBtn && (escBtn.style.display = visible && !loaderUp && !backHeld ? '' : 'none')
+}
+
+/**
+ * Hides the Back button while a level is being entered (its black pauses
+ * and its loader), whatever setBackVisible says; shows it again after.
+ * @param {boolean} held - True while the level is on its way
+ */
+export function setBackHeld(held) {
+  backHeld = held
+  setBackVisible(backVisible)
 }
 
 /**

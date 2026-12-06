@@ -877,19 +877,19 @@ export const CFG = {
       // down, crowded at first and fewer as they settle.
       //
       menuClick: {
-        duration: 0.36,                 // The whole sound, the last crumbs settled
+        duration: 0.18,                 // The whole sound, the last crumbs settled: short
         attack: 0.014,                  // A soft push, no click at the start
         soilVolume: MASTER_VOLUME * 0.16,  // Brown hiss of the earth pushed aside
-        soilFade: 1.6,                  // How fast the hiss dies (power of what is left)
-        crumbs: 22,                     // Crumbs of earth ticking down
+        soilFade: 2.2,                  // How fast the hiss dies (power of what is left)
+        crumbs: 12,                     // Crumbs of earth ticking down
         crumbLen: 0.005,                // One crumb's tick (s)
-        crumbFall: 2.2,                 // Crumbs crowd the start: their times as u^crumbFall
+        crumbFall: 2.6,                 // Crumbs crowd the start: their times as u^crumbFall
         crumbVolume: MASTER_VOLUME * 0.03,
         highpass: 160,                  // No rumble under the soil
         lowpass: 1500,                  // Muffled: earth, not gravel
         thumpFreqStart: 118,
         thumpFreqEnd: 56,               // The push sinks into the ground
-        thumpDuration: 0.1,
+        thumpDuration: 0.06,
         thumpVolume: MASTER_VOLUME * 0.04
       },
       jump: MASTER_VOLUME * 0.62,

@@ -109,6 +109,10 @@ let loaderHideHandler = null
 
 export const DEFAULT_GPU_YIELD_FRAMES = 2
 //
+// Told whenever the loader comes on screen or goes (onLoaderToggle).
+//
+let loaderToggleListener = null
+//
 // Reported progress (truth) vs displayed stalk length (smooth creep between reports).
 //
 let loaderBarReportedPct = 0
@@ -240,6 +244,16 @@ export function showLoader(opts = {}) {
   document.querySelectorAll('canvas').forEach(canvas => {
     keepIds.includes(canvas.id) || (canvas.style.visibility = 'hidden')
   })
+  loaderToggleListener?.(true)
+}
+
+/**
+ * Asks to be told whenever the loader comes on screen (true) or goes
+ * (false) — the HUD's back button hides under it.
+ * @param {(visible: boolean) => void} listener - The one listener (a later call replaces it)
+ */
+export function onLoaderToggle(listener) {
+  loaderToggleListener = listener
 }
 /**
  * Opaque loader backdrop again after the CRT intro canvas is removed.
@@ -383,6 +397,7 @@ function finishHideLoader() {
     canvas.style.visibility = 'visible'
   })
   focusGameCanvas()
+  loaderToggleListener?.(false)
 }
 //
 // Stalk-eye only; the panel turns into a plate over CRT snow.

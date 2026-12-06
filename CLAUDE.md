@@ -712,7 +712,10 @@ still use the fixed canvas.
   listed in `levelReady()` (`lesson-assets.js`): `enterPreparedScene` keeps
   the loader up until the scene has really started (Kaplay switches scenes
   at the frame's end), that promise has resolved and the first frames are
-  drawn. Never an empty screen after the loader.
+  drawn. Never an empty screen after the loader. Such a build runs inside
+  an engine frame (Cave: `inFrame` in `cave-level.js`), so an error in it
+  (or a picture that failed to load) shows Kaplay's error screen with the
+  message — never swallow it into a silent dark screen.
 - Stop any level-specific looping audio (ambient music, rain, etc.) via a
   registered teardown callback (see `registerForestNativeTeardown()`), not only
   via `k.onSceneLeave()` — leaving the native engine for a resolution swap

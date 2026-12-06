@@ -93,7 +93,7 @@ const LOUSE_HOLES = [
   { floor: 'passage', x: 1150, side: -1 },
   { floor: 'passage', x: 1645, side: -1 },
   { floor: 'passage', x: 3960, side: -1 },
-  { floor: 'passage', x: 4150, side: 1 }
+  { floor: 'passage', x: 4090, side: 1 }
 ]
 const NEWT_BURROWS = [
   {
@@ -331,11 +331,16 @@ function paintUnderTop(ctx, dug, paintDug) {
 }
 //
 // The burrows' top: nothing of them lies higher than DIG_OVER px over
-// the highest of the floors' base lines — a picture of the cave above
-// that (the menu's) is painted without laying them out at all.
+// the highest point of the floors' base lines (a floor's knots, not its
+// start: the corridor's floor climbs a long way up the chamber) — a
+// picture of the cave above that (the menu's) is painted without laying
+// them out at all.
 //
 function topY() {
-  return Math.min(...CAVE_CFG.eco.floors.map(id => Layout.PLATFORMS.find(p => p.id === id).y)) - DIG_OVER
+  return Math.min(...CAVE_CFG.eco.floors.map(id => highestOf(Layout.PLATFORMS.find(p => p.id === id)))) - DIG_OVER
+}
+function highestOf(p) {
+  return p.top ? Math.min(...p.top.map(([, y]) => y)) : p.y
 }
 //
 // A worm net: its chambers, the tunnels between them, its mouths and the

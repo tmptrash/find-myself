@@ -81,8 +81,10 @@ async function boot() {
   // Started straight at a level (?scene=lesson-…), the menu is not baked
   // here: its pictures would be freed again as the level starts, after
   // seconds of baking under the loader — the way back to the menu bakes
-  // them then (goToMenuAfterAssets).
+  // them then (goToMenuAfterAssets). The loader stays up till the scene is
+  // ready to be seen (a level's pictures in and its level built), then
+  // goes.
   //
   startScene.startsWith(LEVEL_SCENE_PREFIX) || await prewarmMenuAssets(k)
-  await prepareSceneAssetsThenEnterScene(k, startScene)
+  await prepareSceneAssetsThenEnterScene(k, startScene, BootLoader.hideLoader, { retainLoader: true })
 }

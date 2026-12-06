@@ -159,31 +159,41 @@ const HALL_UNDERSIDE = grownKnots([[0, 1314], [70, 1326], [150, 1318], [215, 135
 // walks; its underside rises from the lake slab's in a sweep up into the
 // notch over the prong, then runs out under the top to the tip, a thick
 // slab all the way. The prong (PRONG) runs out of the tongue's mass at the
-// bottom of that sweep, its left end in that mass (`faceTo`: no face shows
-// there), halfway down to the floor under it.
+// bottom of that sweep, its left end deep in that mass (`faceTo`: no face
+// shows there; the tongue's underside comes down past the prong's own
+// there, so it grows out of it as thick as it is), halfway down to the
+// floor under it.
 //
 const TONGUE_TIP_X = 3780
 const TONGUE_TOP = [[2330, 772], [2470, 724], [2620, 650], [2760, 590], [2900, 552], [3100, 536], [3350, 534], [3600, 540], [TONGUE_TIP_X, 548]]
 const TONGUE_UNDER = [[2260, 1560], [2360, 1520], [2460, 1400], [2560, 1240], [2650, 1100], [2720, 1000], [2770, 966], [2805, 900], [2840, 800], [2890, 735], [2960, 690], [3150, 652], [3450, 640], [TONGUE_TIP_X, 636]]
-const PRONG = { x1: 2680, x2: 2960, top: 1062, tipTop: 1052, bottom: 1150, tipBottom: 1140 }
+const PRONG = { x1: 2600, x2: 2960, top: 1062, tipTop: 1052, bottom: 1150, tipBottom: 1140 }
 //
 // The corridor's floor (world Y's): level under the lake (a small mound
 // under its middle stalk-eye), then from the tongue's root a long slope up
 // through the chamber — never steeper than the hero walks (cave-ground.js
 // WALK_MAX_SLOPE) — easing off on a shelf under the chamber's stalk-eye,
-// steeper again on up to a crest (PASSAGE_CREST_X: a short level run,
-// where the drops from the ceiling have made a puddle) under the right
-// wall, past it down into the pocket under the wall's lobe (LOBE) — a niche
-// the hero fits in — and on to the wall's foot.
+// steeper again on up to a crest (PASSAGE_CREST_X: a short level run)
+// under the right wall, past it down into the pocket under the wall's
+// lobe (LOBE) — a niche the hero fits in, water standing in it
+// (POCKET_POOL) — and on to the wall's foot.
 //
 const PASSAGE_CREST_X = 4100
-const PASSAGE_TOP = [[0, 1872], [180, 1868], [420, 1874], [640, 1868], [860, 1872], [1080, 1878], [1300, 1870], [1500, 1876], [1660, 1866], [1740, 1830], [1800, 1816], [1860, 1830], [1940, 1868], [2150, 1878], [2280, 1860], [2420, 1802], [2560, 1730], [2700, 1656], [2790, 1612], [2850, 1594], [2930, 1584], [3010, 1570], [3150, 1530], [3300, 1474], [3450, 1405], [3600, 1328], [3750, 1250], [3880, 1182], [3990, 1130], [4045, 1108], [PASSAGE_CREST_X, 1105], [4130, 1107], [4170, 1122], [4230, 1148], [4300, 1172], [WORLD_W, 1180]]
+const PASSAGE_TOP = [[0, 1872], [180, 1868], [420, 1874], [640, 1868], [860, 1872], [1080, 1878], [1300, 1870], [1500, 1876], [1660, 1866], [1740, 1830], [1800, 1816], [1860, 1830], [1940, 1868], [2150, 1878], [2280, 1860], [2420, 1802], [2560, 1730], [2700, 1656], [2790, 1612], [2850, 1594], [2930, 1584], [3010, 1570], [3150, 1530], [3300, 1474], [3450, 1405], [3600, 1328], [3750, 1250], [3880, 1182], [3990, 1130], [4045, 1108], [PASSAGE_CREST_X, 1105], [4130, 1108], [4165, 1126], [4205, 1162], [4250, 1180], [4300, 1188], [WORLD_W, 1192]]
 //
 // A lobe of the right wall juts out over the pocket past the crest, its
 // tip pointing back into the chamber, its top rising into the wall, its
 // underside the pocket's roof (a ledge running into the wall).
 //
-const LOBE = { x1: 4160, top: [[4160, 978], [4240, 948], [4320, 932], [WORLD_W, 926]], bottom: [[4160, 1015], [4220, 1040], [4300, 1072], [WORLD_W, 1085]] }
+const LOBE = { x1: 4160, top: [[4160, 960], [4240, 934], [4320, 920], [WORLD_W, 914]], bottom: [[4160, 996], [4220, 1012], [4300, 1032], [WORLD_W, 1042]] }
+const LOBE_ID = 'lobe'
+//
+// The pocket holds water (cave-pool.js): its surface at `level` — under
+// the crest's top, so it never spills over — from where the pocket's floor
+// first dips under it (looked for from x1) on to the wall (x2), shallow:
+// the hero wades in it.
+//
+export const POCKET_POOL = { on: 'passage', x1: 4140, x2: WORLD_W - WALL_COLLIDE_W, level: 1150 }
 //
 // A small platform hangs just right of the dry mushroom, low enough for the
 // hero to jump onto from the bank and high enough for a runner to run
@@ -224,7 +234,7 @@ export const PLATFORMS = [
     seed: 59
   },
   {
-    id: 'lobe',
+    id: LOBE_ID,
     x1: LOBE.x1,
     x2: WORLD_W,
     y: LOBE.top[0][1],
@@ -261,12 +271,12 @@ export const STALK_EYES = [
 // The woodlice's pens (cave-eco.js): in each, `count` woodlice live,
 // crawl to and fro along it and never go past its ends — nor up a wall.
 // One by the corridor's left end, short of its first stalk-eye's reach;
-// one in the chamber over its crest and in the pocket past it, where the
-// drops from the hole in the ceiling fall (CHAMBER_DRIP).
+// one in the chamber up its slope to its crest, by the pool in the pocket
+// past it (POCKET_POOL) — not into the water.
 //
 export const LOUSE_PENS = [
   { on: 'passage', x1: 230, x2: 690, count: 3 },
-  { on: 'passage', x1: 3900, x2: 4320, count: 5 }
+  { on: 'passage', x1: 3900, x2: 4180, count: 5 }
 ]
 //
 // The blind newt's pen in the chamber right of its stalk-eye, round the
@@ -282,12 +292,11 @@ export const NEWT_PEN = { on: 'passage', x1: 3260, x2: 3860, count: 1 }
 //
 export const APHID_HOME = { x1: GUARD_EYE_X + 80, x2: WORLD_W }
 //
-// A hole in the chamber's ceiling up by the right wall: now and then a
-// drop gathers there and falls (cave-drip.js) into the puddle on the
-// crest under it (`on` that floor), the woodlice's pen; no stone lies
-// there (cave-platform.js).
+// A hole in the lobe's underside, the pocket's roof (`under` it): now and
+// then a drop gathers there and falls (cave-drip.js) into the pool under
+// it (`on` that floor); no stone lies there (cave-platform.js).
 //
-export const CHAMBER_DRIP = { x: PASSAGE_CREST_X - 20, on: 'passage' }
+export const CHAMBER_DRIP = { x: 4255, on: 'passage', under: LOBE_ID }
 //
 // A slug lives on the prong, over the chamber's stalk-eye (cave-slug.js),
 // creeping along its top between x1 and x2 (where the tongue over it

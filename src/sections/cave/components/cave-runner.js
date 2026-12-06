@@ -414,6 +414,17 @@ const PIECE_KEY = 4096
 const FLESH_W = 44
 const atlasFor = new WeakMap()
 const belowFor = new WeakMap()
+//
+// The level's runs a runner runs on (levelRuns): every crawl run but
+// those round a floating platform (Layout's FLOAT kind: a small slab
+// hanging in the air — runners going round and round it looked wrong),
+// a run whose every point lies within FLOAT_PAD px of one's span, from
+// FLOAT_PAD px over its top's height to FLOAT_DEEP px under it; kept per
+// crawl-run list (one a page).
+//
+const FLOAT_PAD = 40
+const FLOAT_DEEP = 90
+const runsFor = new WeakMap()
 let atlas = null
 
 /**
@@ -533,7 +544,7 @@ export const DEFAULT_COUNT = SET_COUNT
  */
 export function createAll(k, kept = null, below = SET_BELOW) {
   const rng = createSeededRandom(SET_SEED)
-  const all = Surface.crawlRuns()
+  const all = levelRuns()
   const runs = all.filter(run => run.len >= SET_MIN_RUN && !isBelow(run, run.len * HALF))
   const total = runs.reduce((sum, run) => sum + run.len, 0)
   const tops = huntingTops(runs)
@@ -564,7 +575,7 @@ export function createAll(k, kept = null, below = SET_BELOW) {
  * @returns {Object} Runner instance
  */
 export function spawn(k, below) {
-  const all = Surface.crawlRuns()
+  const all = levelRuns()
   const runs = all.filter(run => run.len >= SET_MIN_RUN && !isBelow(run, run.len * HALF))
   const deep = belowSpots(all)
   const under = below && deep.length > 0
@@ -593,7 +604,7 @@ export function belowShare(count) {
  * @returns {{x: number, y: number}} World spot (for snatch, comeFrom)
  */
 export function backSpot(inst) {
-  const deep = inst.below ? belowSpots(Surface.crawlRuns()) : []
+  const deep = inst.below ? belowSpots(levelRuns()) : []
   if (!deep.length) return entrySpot()
   const at = deep[Math.floor(Math.random() * deep.length)]
   return { x: at.x, y: at.y }
@@ -607,7 +618,7 @@ export function backSpot(inst) {
  * @returns {{run: number, s: number, dir: number, below: boolean}|null} Null on a run of another mask
  */
 export function keep(inst) {
-  const run = Surface.crawlRuns().indexOf(inst.run)
+  const run = levelRuns().indexOf(inst.run)
   return run < 0 ? null : { run, s: Math.round(inst.s), dir: inst.dir, below: Boolean(inst.below) }
 }
 
@@ -748,7 +759,7 @@ export function entrySpot() {
  * @param {{x: number, y: number}|null} to - World spot it runs to
  */
 export function comeFrom(inst, from, to) {
-  const at = nearestOn(inst.mask ? Surface.crawlRunsOf(inst.mask) : Surface.crawlRuns(), from)
+  const at = nearestOn(inst.mask ? Surface.crawlRunsOf(inst.mask) : levelRuns(), from)
   if (!at) return
   inst.run = at.run
   inst.s = at.s
@@ -951,7 +962,7 @@ function crossEntry(inst) {
   const here = inst.run.pts[inst.dir > 0 ? inst.run.pts.length - 1 : 0]
   if (!isEntryTop(here)) return false
   const side = Math.sign(here.x - Layout.ENTRY_X)
-  const runs = inst.mask ? Surface.crawlRunsOf(inst.mask) : Surface.crawlRuns()
+  const runs = inst.mask ? Surface.crawlRunsOf(inst.mask) : levelRuns()
   for (let i = 0; i < runs.length; i++) {
     for (let end = 0; end < 2 && !runs[i].closed; end++) {
       const p = runs[i].pts[end ? runs[i].pts.length - 1 : 0]
@@ -1872,4 +1883,15 @@ function buildAtlas() {
     h: p.src.height
   }))
   return { canvas, parts }
+}
+//
+// The level's crawl runs but those round a floating platform (FLOAT_PAD).
+//
+function levelRuns() {
+  const all = Surface.crawlRuns()
+  runsFor.has(all) || runsFor.set(all, all.filter(run => !isRoundFloat(run)))
+  return runsFor.get(all)
+}
+function isRoundFloat(run) {
+  return Layout.PLATFORMS.some(p => p.kind === Layout.PLATFORM_KIND.FLOAT && run.pts.every(pt => pt.x > p.x1 - FLOAT_PAD && pt.x < p.x2 + FLOAT_PAD && pt.y > p.y - FLOAT_PAD && pt.y < p.y + FLOAT_DEEP))
 }

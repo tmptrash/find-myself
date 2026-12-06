@@ -17,6 +17,7 @@ import { CAVE_CFG } from '../cfg.js'
 import * as Lantern from '../components/cave-lantern.js'
 import * as Slug from '../components/cave-slug.js'
 import * as Drip from '../components/cave-drip.js'
+import * as Pool from './cave-pool.js'
 import * as Platform from './cave-platform.js'
 import * as Fireflies from '../components/cave-fireflies.js'
 import * as DeathFireflies from '../../../components/death-fireflies.js'
@@ -92,7 +93,7 @@ let built = Promise.resolve()
 // dev scene.
 //
 const KEY_KEPT = 'cave.inhabitants'
-const KEEP_VERSION = 6
+const KEEP_VERSION = 7
 const PAGE_HIDE = 'pagehide'
 //
 // Draw order: the back wall, the fireflies (behind the soil: they fly
@@ -222,9 +223,12 @@ const Z_FRONT = CFG.visual.zIndex.player + 1
 const Z_FRONT_PLANTS = CFG.visual.zIndex.player + 0.25
 const Z_NEWTS = CFG.visual.zIndex.player + 0.5
 //
-// The slug on the prong over the plants growing there with it.
+// The slug on the prong over the plants growing there with it. The pool
+// in the chamber's pocket goes over the hero (he wades in it: his feet
+// show through its water), under the plants in front.
 //
 const Z_SLUG = Z_NEWTS
+const Z_POOL = CFG.visual.zIndex.player + 0.1
 const Z_BITTEN_HERO = CFG.visual.zIndex.player
 const Z_LURKER_TOP = Z_FRONT + 0.5
 const Z_HAGGY = Z_FRONT + 0.2
@@ -484,6 +488,18 @@ const HERO_FALL_WAVE = 1.6
 const LURKER_WAVE = 1.2
 const BUBBLE_WAVE = 0.04
 //
+// The pool in the chamber's pocket: a drop falling into it breaks its
+// surface DRIP_WAVE as hard as a fish's splash; the hero wading in it
+// breaks it POOL_STEP_WAVE a step (POOL_LAND_WAVE landing in it) and each
+// step of his is a splash of POOL_STEP_SPLASH (landing: POOL_LAND_SPLASH)
+// instead of his footfall on the earth.
+//
+const DRIP_WAVE = 0.25
+const POOL_STEP_WAVE = 0.45
+const POOL_LAND_WAVE = 1
+const POOL_STEP_SPLASH = 0.25
+const POOL_LAND_SPLASH = 0.6
+//
 // Drowning (like the forest lake): the hero shuts his eyes in his calm
 // pose and sinks slowly, drawn whole as one picture behind the soil and
 // under the water (seen through it); once he is all down in the lake bed's
@@ -517,7 +533,7 @@ const FPS_FONT_SCALE = 0.7
 // The hero bounced off the dry mushroom: its crumbs and dust first, its
 // fireflies coming out of its holes SWARM_DELAY s later.
 //
-const SWARM_DELAY = 0.35
+const SWARM_DELAY = 0.12
 //
 // The hero snatched by the lurker: he is stuck in its jaws while it chews
 // (it draws him there), then gone (his fireflies burst out of its jaws)
@@ -594,7 +610,7 @@ export function create(k, opts = {}) {
   CanvasBackdrop.applyCanvasBackdrop(k, CAVE_CFG.colors.frame)
   const ready = Atlas.isLoaded() && hasPicture(EYE_ART.CAVE)
   ready && build(k, opts)
-  built = ready ? Promise.resolve() : Promise.all([Atlas.load(), loadPictures([EYE_ART.CAVE])]).then(() => build(k, opts))
+  built = ready ? Promise.resolve() : Promise.all([Atlas.load(), loadPictures([EYE_ART.CAVE])]).then(() => inFrame(k, () => build(k, opts)), err => inFrame(k, () => failed(err)))
 }
 
 /**
@@ -603,6 +619,26 @@ export function create(k, opts = {}) {
  */
 export function whenBuilt() {
   return built
+}
+//
+// Runs fn in the engine's next frame — an error in it is the engine's to
+// show (its error screen with the message, never a silent dark one) —
+// resolving once it has run, however it went.
+//
+function inFrame(k, fn) {
+  return new Promise(resolve => k.wait(0, () => {
+    try {
+      fn()
+    } finally {
+      resolve()
+    }
+  }))
+}
+//
+// The level's pictures could not be loaded: the engine shows why.
+//
+function failed(err) {
+  throw err
 }
 //
 // Every part of the level, then its update and draw passes.
@@ -763,7 +799,8 @@ function build(k, opts) {
   const rootNet = StalkRoots.createNet({ k, z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) })
   inst.stalkRoots = Layout.STALK_EYES.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.stalkEyes[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => StalkEye.enrage(inst.stalkEyes[i]) }))
   inst.bubbles = Bubbles.create({ k, lake, onPop: (x, r) => onBubblePop(inst, x, r) })
-  inst.drip = Drip.create({ k, x: Layout.CHAMBER_DRIP.x, onHit: (x, y) => CaveSound.playSeenDrop(inst.caveSound, heroFocus(inst), x, y) })
+  inst.pool = Pool.create(k)
+  inst.drip = Drip.create({ k, x: Layout.CHAMBER_DRIP.x, top: Platform.undersideAt(Layout.PLATFORMS.find(p => p.id === Layout.CHAMBER_DRIP.under), Layout.CHAMBER_DRIP.x), floor: inst.pool.level, onHit: (x, y) => onDripHit(inst, x, y) })
   inst.bridge = StriderBridge.create({ k, striders: inst.striders, from: Pads.crownLine(pads).span().x2, to: Layout.BANK_TIP_X2, stop: inst.trumpet.x })
   createBodies(inst)
   setMovingLines(inst)
@@ -1531,7 +1568,22 @@ function spawnHero(inst, pose) {
   !prev && View.snapTo(inst.view, pose.x, pose.y)
 }
 //
-// Footsteps: a soft scuff on the mossy earth; how many have come in a
+// A drop has fallen into the pool: heard, and its surface rings.
+//
+function onDripHit(inst, x, y) {
+  CaveSound.playSeenDrop(inst.caveSound, heroFocus(inst), x, y)
+  Pool.disturb(inst.pool, x, DRIP_WAVE)
+}
+//
+// A step (or a landing) in the pool: a splash, the water rocked at his feet.
+//
+function wadeStep(inst, x, land) {
+  CaveSound.playFishSplash(inst.caveSound, land ? POOL_LAND_SPLASH : POOL_STEP_SPLASH, 1)
+  Pool.disturb(inst.pool, x, land ? POOL_LAND_WAVE : POOL_STEP_WAVE)
+}
+//
+// Footsteps: a soft scuff on the mossy earth (wading in the pool, a
+// splash: wadeStep); how many have come in a
 // row is kept (what the climber may feel as a tremor); the burrows'
 // world feels each of them, and every landing, through the floor he is
 // on — and so do the stalk-eyes' roots in the soil under him, every
@@ -1540,7 +1592,9 @@ function spawnHero(inst, pose) {
 function playHeroStep(inst, hero, land) {
   const now = inst.k.time()
   const pos = hero.character?.pos
-  hero.sfx && CaveSound.playStoneStep(inst.caveSound, land)
+  const wet = Boolean(pos) && Pool.holds(inst.pool, pos.x, pos.y + Layout.HERO_FEET_DY)
+  wet && wadeStep(inst, pos.x, land)
+  !wet && hero.sfx && CaveSound.playStoneStep(inst.caveSound, land)
   pos && land && Eco.heroLanded(inst.eco, pos.x, pos.y + Layout.HERO_FEET_DY, inst.stepPlatform?.id, inst.airFor)
   pos && land && feelLanding(inst, pos.x, pos.y + Layout.HERO_FEET_DY)
   pos && !land && Eco.heroStepped(inst.eco, pos.x, pos.y + Layout.HERO_FEET_DY, inst.stepPlatform?.id)
@@ -1889,6 +1943,7 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_LURKER_OUT), { draw: () => lurkerLayer(inst) === Z_LURKER_OUT && drawLurker(inst, true) }])
   k.add([k.z(Z_LURKER_TOP), { draw: () => lurkerLayer(inst) === Z_LURKER_TOP && drawLurker(inst, true) }])
   k.add([k.z(Z_WATER), { draw: () => CaveLake.onDraw(inst.lake, View.worldRect(inst.view)) }])
+  k.add([k.z(Z_POOL), { draw: () => Pool.onDraw(inst.pool, View.worldRect(inst.view)) }])
   k.add([k.z(Z_LAKE_SURFACE), { draw: () => drawLakeSurface(inst) }])
   k.add([k.z(Z_ECO), { draw: () => Eco.onDraw(inst.eco, View.worldRect(inst.view)) }])
   k.add([k.z(Z_NEWTS), { draw: () => Eco.onDrawNewts(inst.eco, View.worldRect(inst.view)) }])
@@ -2579,6 +2634,7 @@ function drawCoiledRunners(inst) {
 //
 function updateLakeLife(inst) {
   CaveLake.onUpdate(inst.lake)
+  Pool.onUpdate(inst.pool)
   const ctx = inst.fishCtx
   const char = inst.heroInst?.character
   const hero = !inst.dead && char?.exists?.() ? char.pos : null

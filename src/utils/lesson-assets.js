@@ -225,12 +225,13 @@ function sceneEntered(k) {
 }
 //
 // Resolves once a just-entered level can be seen: the forest's scene init
-// through, the cave's pictures in and its level built (other scenes are
-// set up in their callback). A failed load lets the loader go all the same.
+// through, the cave's pictures in and its level built — or the engine's
+// error screen up, if that failed (other scenes are set up in their
+// callback).
 //
 function levelReady(sceneName) {
   if (sceneName === FOREST_LEVEL0_SCENE) return waitForForestLevel0Bootstrap()
-  if (sceneName === CaveLevel.SCENE_NAME) return CaveLevel.whenBuilt().catch(() => {})
+  if (sceneName === CaveLevel.SCENE_NAME) return CaveLevel.whenBuilt()
   return Promise.resolve()
 }
 //

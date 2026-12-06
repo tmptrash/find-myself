@@ -68,8 +68,13 @@ function onWindowResize() {
   clearTimeout(resizeTimer)
   resizeTimer = setTimeout(() => applyWindowResize(), RESIZE_DEBOUNCE_MS)
 }
+//
+// A loader already up (a level loading, a scene change) is not this one's
+// to take: it covers the canvas anyway, and a resize that comes to nothing
+// must not hide it (uncoverCanvas).
+//
 function coverCanvas() {
-  if (coverShown || resizeBusy) return
+  if (coverShown || resizeBusy || BootLoader.isLoaderVisible()) return
   coverShown = true
   BootLoader.setLoaderScene(getActiveSceneName())
   BootLoader.showLoader()

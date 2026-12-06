@@ -20,17 +20,15 @@ export const CAVE_CFG = {
     rootLight: '#d8b06a',       // Daylight spilling in through the roots' hole
     fps: '#ffffff',             // FPS readout
     //
-    // The hole in the chamber's ceiling a drop now and then falls from
-    // (cave-drip.js): its dark pit and wet rim, the drop and its glint,
-    // the puddle the drops have made under it.
+    // The hole in the pocket's roof a drop now and then falls from into
+    // its pool (cave-drip.js): its dark pit and wet rim, the drop and its
+    // glint.
     //
     drip: {
       hole: '#140c0a',          // The pit in the soil's underside
       rim: '#6b5444',           // Its wet rim, a little lighter than the soil
       drop: '#9fcfd2',          // The drop and its splash, pale water teal
-      shine: '#eefbfa',         // The glint on the drop, the rings on the puddle
-      puddle: '#1b3a3d',        // The puddle's water: dark teal over the soil
-      puddleShine: '#5f9497'    // The lit line of its surface
+      shine: '#eefbfa'          // The glint on the drop
     }
   },
   //

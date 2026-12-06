@@ -1,5 +1,6 @@
 import { CFG } from '../cfg.js'
 import { isTouchDevice } from './touch-input.js'
+import { isLoaderVisible, onLoaderToggle } from './boot-loader.js'
 import { parseHex } from './helper.js'
 import { applyForestFilmGrainToCanvas } from '../sections/forest/utils/forest-parallax-grain.js'
 
@@ -73,6 +74,10 @@ let escBtn = null
 let kaplayRef = null
 let backVisible = true
 //
+// Whether the loader is on screen (the Back button hides under it).
+//
+let loaderUp = false
+//
 // On a phone the game enters the browser's fullscreen (the Fullscreen API,
 // as the fullscreen button does) on the first tap: Android Chrome holds a
 // page's frames to 60 Hz on a faster screen (its main-frame throttle) but
@@ -133,6 +138,8 @@ export function createFullscreenButton(k) {
       top: standalone ? BTN_TOP : BTN_TOP + BTN_HEIGHT + BTN_GAP,
       onClick: () => dispatchEscape(kaplayRef)
     })
+    loaderUp = isLoaderVisible()
+    onLoaderToggle(onLoader)
     setBackVisible(backVisible)
   } else if (escBtn) {
     applyHudButtonReleased(escBtn)
@@ -149,13 +156,14 @@ export function fullscreenRequests() {
 }
 
 /**
- * Shows or hides the Back button (a scene it leads nowhere from hides it).
- * Fullscreen stays. Safe before the button exists: the choice is applied on creation.
+ * Shows or hides the Back button (a scene it leads nowhere from hides it;
+ * it is hidden under the loader whatever this says). Fullscreen stays.
+ * Safe before the button exists: the choice is applied on creation.
  * @param {boolean} visible - True to show
  */
 export function setBackVisible(visible) {
   backVisible = visible
-  escBtn && (escBtn.style.display = visible ? '' : 'none')
+  escBtn && (escBtn.style.display = visible && !loaderUp ? '' : 'none')
 }
 
 /**
@@ -171,6 +179,13 @@ export function hudLeftWorldX(k) {
 //
 // Builds a fixed-position HUD button anchored to the top-left of the viewport.
 //
+//
+// The loader has come on screen or gone: the Back button hides under it.
+//
+function onLoader(visible) {
+  loaderUp = visible
+  setBackVisible(backVisible)
+}
 function createHudButton(opts) {
   const { icon, ariaLabel, width, top, onClick } = opts
   const btn = document.createElement('button')

@@ -258,20 +258,25 @@ const WALL_PLATFORM_CLEAR = 40
 // lantern on the hall's, the roots' hole (the ledge the hero lands on; on
 // the ceiling only the hole itself and ENTRY_RIM px round it, so plants
 // hang round its mouth), the pool in the chamber's pocket
-// (Layout.POCKET_POOL, POOL_CLEAR px past either end) — and the narrower
-// half width the greenery kit's small plants keep (kitR: they may grow
-// round the lantern's foot and where the hero lands).
+// (Layout.POCKET_POOL, POOL_CLEAR px past either end), on the ceiling the
+// holes the upper lake's drops fall from (no plant's root within
+// DRIP_CLEAR px of one, its leaves clear of it: no drop falls through a
+// plant) — and the narrower half width the greenery kit's small plants
+// keep (kitR: they may grow round the lantern's foot and where the hero
+// lands).
 //
 const CEILING = 'ceiling'
 const STALK_EYE_CLEAR = 110
 const STALK_EYE_KIT_CLEAR = 40
 const POOL_CLEAR = 20
+const DRIP_CLEAR = 36
 const CLEAR = [
   ...Layout.STALK_EYES.map(eye => ({ x: eye.x, r: STALK_EYE_CLEAR * eye.scale, kitR: STALK_EYE_KIT_CLEAR * eye.scale, on: [eye.on] })),
   { x: Layout.LANTERN.x, r: 70, kitR: 45, on: [Layout.LANTERN.on] },
   { x: Layout.ENTRY_X, r: Layout.ENTRY_HALF_W + 50, kitR: 0, on: [Layout.START_PLATFORM] },
   { x: Layout.ENTRY_X, r: Layout.ENTRY_HALF_W + ENTRY_RIM, kitR: 0, on: [CEILING] },
-  { x: (Layout.POCKET_POOL.x1 + Layout.POCKET_POOL.x2) * HALF, r: (Layout.POCKET_POOL.x2 - Layout.POCKET_POOL.x1) * HALF + POOL_CLEAR, kitR: (Layout.POCKET_POOL.x2 - Layout.POCKET_POOL.x1) * HALF + POOL_CLEAR, on: [Layout.POCKET_POOL.on] }
+  { x: (Layout.POCKET_POOL.x1 + Layout.POCKET_POOL.x2) * HALF, r: (Layout.POCKET_POOL.x2 - Layout.POCKET_POOL.x1) * HALF + POOL_CLEAR, kitR: (Layout.POCKET_POOL.x2 - Layout.POCKET_POOL.x1) * HALF + POOL_CLEAR, on: [Layout.POCKET_POOL.on] },
+  ...Layout.CHAMBER_DRIPS.map(spot => ({ x: spot.x, r: DRIP_CLEAR, kitR: DRIP_CLEAR, on: [CEILING] }))
 ]
 let plants = null
 const feet = new Map()

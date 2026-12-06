@@ -205,9 +205,11 @@ const DEG = 180 / Math.PI
 //
 // A fish's splash sounds full within the hero's reach and fades out over
 // SPLASH_HEAR px from him (CaveSound.nearOf: by the true distance, and
-// faint through the soil between the lake hall and the burrows).
+// faint through the soil between the lake hall and the burrows); the
+// flytrap's snap at a fish under the water LUNGE_SNAP of that.
 //
 const SPLASH_HEAR = 900
+const LUNGE_SNAP = 0.45
 //
 // The giant's breath carries farther: full near the hero, gone BREATH_HEAR
 // px from him.
@@ -228,11 +230,13 @@ const Z_NEWTS = CFG.visual.zIndex.player + 0.5
 // in the chamber's basin goes over the hero (he wades in it: his feet
 // show through its water), under the plants in front. What lies in the
 // upper lake goes under the soil (only its room cut out of the ceiling
-// shows it), as the big lake's fish do.
+// shows it), as the big lake's fish do; the channels its water seeps down
+// through are a trace in that soil, as the stalk-eyes' roots are.
 //
 const Z_SLUG = Z_NEWTS
 const Z_POOL = CFG.visual.zIndex.player + 0.1
 const Z_UPPER_BED = Z_FISH
+const Z_UPPER_CHANNELS = Z_STALK_ROOTS
 const Z_BITTEN_HERO = CFG.visual.zIndex.player
 const Z_LURKER_TOP = Z_FRONT + 0.5
 const Z_HAGGY = Z_FRONT + 0.2
@@ -426,17 +430,15 @@ const SIDE_STEP = 6
 // The side walls are broken rock standing out past their straight
 // colliders, their foot curving up into them (cave-layout.js): the hero
 // stops at the rock — his hitbox at most WALL_TOUCH px into the face's
-// outmost point over his height — and, on the ground within TOE_NEAR px
-// of a face, before the curve at its foot gets steep: the walking line
-// under his leading toe never more than TOE_RISE px over the line under
-// him (looked for TOE_TRIES px back at most). Standing on something that
-// moves (a woodlouse's ball), he never steps toward where the floor it
-// lies on (its line within UNDER_REACH px of his feet under him) rises
-// more than TOE_RISE px over his feet under either toe (in its rock up to
-// his knees, he would fall through it as he stepped off).
+// outmost point over his height —, and up the curve at a wall's foot he
+// climbs as high as that lets him. Standing on something that moves (a
+// woodlouse's ball), he never steps toward where the floor it lies on (its
+// line within UNDER_REACH px of his feet under him) rises more than
+// TOE_RISE px over his feet under either toe (looked for TOE_TRIES px back
+// at most; in its rock up to his knees, he would fall through it as he
+// stepped off).
 //
 const WALL_TOUCH = 4
-const TOE_NEAR = 170
 const TOE_RISE = 12
 const TOE_TRIES = 120
 const UNDER_REACH = 48
@@ -499,6 +501,7 @@ const BUBBLE_WAVE = 0.04
 // instead of his footfall on the earth.
 //
 const DRIP_WAVE = 0.25
+const DRIP_LOOK = 30
 const POOL_STEP_WAVE = 0.45
 const POOL_LAND_WAVE = 1
 const POOL_STEP_SPLASH = 0.25
@@ -767,6 +770,7 @@ function build(k, opts) {
     onSwallow: (prey, at) => onLurkerSwallow(inst, prey, at),
     onSplash: x => onLurkerSplash(inst, x),
     onDrip: x => onLurkerDrip(inst, x),
+    onFishLunge: (fish, from) => onLurkerLunge(inst, fish, from),
     school: inst.fish,
     fishHead: Fish.swimmingHead,
     giant: null
@@ -805,7 +809,7 @@ function build(k, opts) {
   inst.bubbles = Bubbles.create({ k, lake, onPop: (x, r) => onBubblePop(inst, x, r) })
   inst.pool = Pool.create(k)
   inst.upperLake = UpperLake.create(k)
-  inst.drip = Drip.create({ k, x: Layout.CHAMBER_DRIP.x, top: Layout.ceilingBottomAt(Layout.CHAMBER_DRIP.x), floor: inst.pool.level, onHit: (x, y) => onDripHit(inst, x, y) })
+  inst.drip = Drip.create({ k, holes: Layout.CHAMBER_DRIPS.map(spot => dripHole(inst, spot)), onHit: (x, y) => onDripHit(inst, x, y) })
   inst.bridge = StriderBridge.create({ k, striders: inst.striders, from: Pads.crownLine(pads).span().x2, to: Layout.BANK_TIP_X2, stop: inst.trumpet.x })
   createBodies(inst)
   setMovingLines(inst)
@@ -1573,7 +1577,22 @@ function spawnHero(inst, pose) {
   !prev && View.snapTo(inst.view, pose.x, pose.y)
 }
 //
-// A drop has fallen into the pool: heard, and its surface rings.
+// A hole the upper lake's drops fall from: its mouth where the ceiling's
+// soil ends over it (looked for up from DRIP_LOOK px under the ceiling's
+// line), its drops falling to the pool's surface over the pool, else to
+// the top of the soil under it (its spot's floor).
+//
+function dripHole(inst, spot) {
+  const x = spot.x
+  const under = Layout.ceilingBottomAt(x)
+  const top = Surface.raycast(x, under + DRIP_LOOK, 0, -1, DRIP_LOOK * 2)?.y ?? under
+  const pool = inst.pool
+  const floor = x >= pool.x1 && x < pool.x2 ? pool.level : Platform.surfaceAt(Layout.PLATFORMS.find(p => p.id === spot.on), x)
+  return { x, top, floor }
+}
+//
+// A drop has fallen onto the floor or into the pool: heard, and the pool's
+// surface rings where it hit it.
 //
 function onDripHit(inst, x, y) {
   CaveSound.playSeenDrop(inst.caveSound, heroFocus(inst), x, y)
@@ -1705,7 +1724,7 @@ function blockSides(inst, char) {
   const feet = char.pos.y + Layout.HERO_FEET_DY
   const lead = Math.sign(x - prevX) * SIDE_HALF
   if (!soilInBand(x + lead, feet) || soilInBand(prevX + lead, feet)) return
-  Hero.shift(inst.heroInst, prevX - x, 0)
+  moveBack(inst, char, prevX - x)
   inst.sideX = prevX
 }
 function soilInBand(x, feet) {
@@ -1785,8 +1804,8 @@ function settleOnStep(inst, char) {
 }
 //
 // Run after the hero's own move each frame (his own update, so he is
-// never drawn in the rock): back out of a wall's broken face, and back
-// down off the steep curve at a wall's foot — only while he is in play
+// never drawn in the rock): back out of a wall's broken face (moveBack) —
+// only while he is in play
 // (not sinking in the lake with no body, dead, nor in the trumpet). His middle is his X, not his
 // hitbox's (that shifts a few px as his sprite's frame changes size, and
 // would nudge him off the wall as he stops).
@@ -1802,11 +1821,26 @@ function keepOffWalls(inst, char) {
   const right = Layout.wallFaceOver(1, top, bottom) + WALL_TOUCH - half
   let x = Math.max(left, Math.min(right, mid))
   const grounded = inst.rodeStep || char.isGrounded()
-  grounded && inst.stepPlatform && mid - left < TOE_NEAR && (x = offFoot(inst.stepPlatform, x, half, -1))
-  grounded && inst.stepPlatform && right - mid < TOE_NEAR && (x = offFoot(inst.stepPlatform, x, half, 1))
   const floor = grounded && inst.stepPlatform?.moving ? Ground.walkUnder(mid, bottom - UNDER_REACH, bottom + UNDER_REACH, true)?.platform : null
   floor && (x = offLedge(floor, offLedge(floor, x, half, bottom, -1), half, bottom, 1))
-  x !== mid && Hero.shift(inst.heroInst, x - mid, 0)
+  x !== mid && moveBack(inst, char, x - mid)
+}
+//
+// The hero moved `dx` back across (out of a wall, off a side he walked
+// into): on a still floor he and his step go onto its line there too — his
+// step up that line as he walked in taken back whole (left over it, he
+// fell back down to it the next frame: he bobbed as he pressed on).
+//
+function moveBack(inst, char, dx) {
+  const p = (inst.rodeStep || char.isGrounded()) && !inst.stepPlatform?.moving ? inst.stepPlatform : null
+  const to = p ? Ground.walkOn(p, char.pos.x + dx) : null
+  if (to === null) {
+    Hero.shift(inst.heroInst, dx, 0)
+    return
+  }
+  const top = restTop(inst, to)
+  placeStep(inst.step, inst.step.pos.x, top)
+  Hero.shift(inst.heroInst, dx, top - (char.pos.y + Hero.feetEdgeDy(inst.heroInst)))
 }
 //
 // X moved back from the rock of the floor `p` on one side (side -1: the
@@ -1818,20 +1852,6 @@ function offLedge(p, x, half, feet, side) {
   for (let n = 0; n < TOE_TRIES; n++) {
     const toe = Ground.walkOn(p, x + side * half)
     if (toe === null || toe >= feet - TOE_RISE) return x
-    x -= side
-  }
-  return x
-}
-//
-// X moved back from a wall (side -1: the left one, 1: the right one)
-// until the walking line under the toe on that side is no more than
-// TOE_RISE px over the line under the hero.
-//
-function offFoot(p, x, half, side) {
-  for (let n = 0; n < TOE_TRIES; n++) {
-    const under = Ground.walkOn(p, x)
-    const toe = Ground.walkOn(p, x + side * half)
-    if (under === null || toe === null || under - toe <= TOE_RISE) return x
     x -= side
   }
   return x
@@ -1950,6 +1970,7 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_WATER), { draw: () => CaveLake.onDraw(inst.lake, View.worldRect(inst.view)) }])
   k.add([k.z(Z_POOL), { draw: () => Pool.onDraw(inst.pool, View.worldRect(inst.view)) }])
   k.add([k.z(Z_UPPER_BED), { draw: () => UpperLake.onDrawBed(inst.upperLake, View.worldRect(inst.view)) }])
+  k.add([k.z(Z_UPPER_CHANNELS), { draw: () => UpperLake.onDrawChannels(inst.upperLake, View.worldRect(inst.view)) }])
   k.add([k.z(Z_WATER), { draw: () => UpperLake.onDraw(inst.upperLake, View.worldRect(inst.view)) }])
   k.add([k.z(Z_LAKE_SURFACE), { draw: () => drawLakeSurface(inst) }])
   k.add([k.z(Z_ECO), { draw: () => Eco.onDraw(inst.eco, View.worldRect(inst.view)) }])
@@ -2412,6 +2433,15 @@ function bandWide(y, bite, squeeze, funnel) {
   const near = (y - bite) / PINCH_SPREAD
   const over = (y - bite + BULGE_UP) / PINCH_SPREAD
   return 1 - squeeze * Math.exp(-near * near) + BULGE * squeeze / PINCH * Math.exp(-over * over)
+}
+//
+// The flytrap snapped at a fish under the water: the fish bolts off away
+// from its jaws; the snap is heard muffled (LUNGE_SNAP of a bite's).
+//
+function onLurkerLunge(inst, fish, from) {
+  const head = Fish.swimmingHead(fish)
+  head && Fish.bolt(fish, Math.sign(head.x - from.x) || 1)
+  shows(inst, Layers.LAYER.LURKER) && CaveSound.playSnap(inst.caveSound, CaveSound.nearOf(heroFocus(inst), from.x, from.y, SPLASH_HEAR) * LUNGE_SNAP)
 }
 //
 // Its head broke the surface (bursting out, or dragging the hero under):

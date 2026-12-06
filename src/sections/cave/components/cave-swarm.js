@@ -117,8 +117,8 @@ const WANDER_WX = 0.45
 const WANDER_WY = 0.7
 const HOVER_SPEED = 60
 const FLEE_SPEED = 300
-const AVOID_PACE = 1.35
-const CENTER_ACCEL = 1200
+const AVOID_PACE = 1.5
+const CENTER_ACCEL = 1600
 const RETURN_SPEED = 90
 const SLOW_WITHIN = 40
 //
@@ -135,18 +135,30 @@ const SLOW_WITHIN = 40
 // (he came back to life elsewhere) is no motion.
 //
 const FEAR_DELAY = 1.2
-const SCARE_R = 140
-const HIT_HALF = 50
+const SCARE_R = 170
+const HIT_HALF = 60
 const HERO_MOVING = 80
 const FLEE_DIST = 120
 const WALL_CLEAR = 36
 const AVOID_GAP = 0.1
-const STARTLE_SPEED = 40
-const STARTLE_SPEED_RANGE = 50
+const STARTLE_SPEED = 70
+const STARTLE_SPEED_RANGE = 60
 const STARTLE_SPREAD = 0.6
 const HERO_VEL_EASE = 10
 const HERO_JUMP_PX = 100
 const WORLD_MARGIN = 40
+//
+// Bounced off him as it shies away: the middle shoved at once to
+// BOUNCE_PACE times his speed his way (no more than BOUNCE_MOST px/s, nor
+// so fast that it cannot stop short of the soil ahead; it eases off from
+// there to its flight's pace), and every firefly within BOUNCE_R px of
+// him shoved straight off him at BOUNCE_FLY..+RANGE px/s.
+//
+const BOUNCE_PACE = 2
+const BOUNCE_MOST = 520
+const BOUNCE_R = 90
+const BOUNCE_FLY = 160
+const BOUNCE_FLY_RANGE = 120
 //
 // The water's level is a floor for all of it: no firefly at large comes
 // within WATER_CLEAR px of the lake's surface height (eased back up
@@ -467,6 +479,23 @@ function shyAway(inst, heroPos) {
   inst.fleeing = true
   inst.fleeSpeed = Math.min(FLEE_SPEED, Math.max(HOVER_SPEED, speed * AVOID_PACE))
   inst.flies.forEach(fly => fly.phase === PHASE.HOME && (fly.phase = PHASE.FLY))
+  bounce(inst, heroPos, way, Math.min(speed * BOUNCE_PACE, BOUNCE_MOST, Math.sqrt(2 * CENTER_ACCEL * room)))
+}
+//
+// Bounced off him (see BOUNCE_PACE): the middle shoved his way to `kick`
+// px/s (never slowed by it), the fireflies near him straight off him.
+//
+function bounce(inst, heroPos, way, kick) {
+  const add = Math.max(0, kick - (inst.centerV.x * way.x + inst.centerV.y * way.y))
+  inst.centerV.x += way.x * add
+  inst.centerV.y += way.y * add
+  inst.flies.forEach(fly => {
+    if (fly.phase !== PHASE.FLY || !near(fly, heroPos, BOUNCE_R)) return
+    const off = unit(fly.x - heroPos.x, fly.y - heroPos.y)
+    const speed = BOUNCE_FLY + inst.rng() * BOUNCE_FLY_RANGE
+    fly.vx += off.x * speed
+    fly.vy += off.y * speed
+  })
 }
 //
 // Taking fright: every firefly at large starts out from the middle a

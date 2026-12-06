@@ -202,10 +202,12 @@ export const POCKET_POOL = { on: 'passage', x1: 4140, x2: WORLD_W - WALL_COLLIDE
 // knots, eased between them as the ceiling's are), BED_SINK px of soil
 // lies under it down to the ceiling's underside at least; stones and
 // algae on its bed, small fish now and then swimming by (cave-upper-lake.js).
-// Through that soil one thin crack (`crack`: its x) leaks down to the hole
-// in the ceiling over the pool, which the drops fall from (CHAMBER_DRIP).
+// Through that soil its water seeps down in channels like roots upside
+// down (cave-channels.js), each into a small hole in the ceiling's
+// underside (`outlets`: their x; the last over the pool, the rest left of
+// it), which the drops fall from (CHAMBER_DRIPS).
 //
-export const UPPER_LAKE = { x1: 3720, crack: 4250, bed: [[3720, -60], [3745, 60], [3790, 150], [3880, 198], [4020, 222], [4180, 232], [4330, 228], [WORLD_W + 60, 224]] }
+export const UPPER_LAKE = { x1: 3720, outlets: [3815, 3905, 3990, 4075, 4250], bed: [[3720, -60], [3745, 60], [3790, 150], [3880, 198], [4020, 222], [4180, 232], [4330, 228], [WORLD_W + 60, 224]] }
 //
 // A small platform hangs just right of the dry mushroom, low enough for the
 // hero to jump onto from the bank and high enough for a runner to run
@@ -294,11 +296,12 @@ export const NEWT_PEN = { on: 'passage', x1: 3260, x2: 3860, count: 1 }
 //
 export const APHID_HOME = { x1: GUARD_EYE_X + 80, x2: WORLD_W }
 //
-// The hole in the ceiling under the upper lake's crack: now and then a
-// drop gathers there and falls (cave-drip.js) into the pool under it
-// (`on` that floor); no stone lies there (cave-platform.js).
+// The holes in the ceiling the upper lake's channels come out of: now and
+// then a drop gathers in each and falls (cave-drip.js) onto the floor
+// under it (`on`), or into the pool; no stone lies where they fall
+// (cave-platform.js).
 //
-export const CHAMBER_DRIP = { x: UPPER_LAKE.crack, on: 'passage' }
+export const CHAMBER_DRIPS = UPPER_LAKE.outlets.map(x => ({ x, on: 'passage' }))
 //
 // A slug lives on the prong, over the chamber's stalk-eye (cave-slug.js),
 // creeping along its top between x1 and x2 (where the tongue over it
@@ -332,6 +335,12 @@ const WALL_JAG_SEED = 401
 const FACE_SAMPLE = 6
 const LEFT_WALL_SEED = 1.7
 const RIGHT_WALL_SEED = 3.1
+//
+// The right wall's face over the pool's pocket bends this way and that
+// (RIGHT_BENDS: world Y, px into the room; eased between, none past its
+// ends) so it does not stand plumb over it.
+//
+const RIGHT_BENDS = [[470, 0], [540, 22], [620, 50], [700, 34], [770, 4], [850, -6], [930, 24], [1010, 36], [1080, 14], [1130, 0]]
 //
 // Ceiling underside: broad lobes and fine ones (stretch, height), soil
 // bulging down every BULGE_GAP..+RANGE px, BULGE_DEPTH..+RANGE deep,
@@ -409,13 +418,7 @@ export function grownY(y) {
  * @returns {number} World Y of the bed
  */
 export function upperBedAt(x) {
-  const bed = UPPER_LAKE.bed
-  const i = bed.findIndex(([kx]) => kx >= x)
-  if (i <= 0) return bed[i < 0 ? bed.length - 1 : 0][1]
-  const [ax, ay] = bed[i - 1]
-  const [bx, by] = bed[i]
-  const u = (x - ax) / (bx - ax)
-  return ay + (by - ay) * u * u * (3 - 2 * u)
+  return easedAt(UPPER_LAKE.bed, x)
 }
 
 /**
@@ -621,7 +624,7 @@ export function leftWallX(y) {
  * @returns {number}
  */
 export function rightWallX(y) {
-  return WORLD_W - WALL_COLLIDE_W - WALL_ART_INSET - wallWave(y, RIGHT_WALL_SEED)
+  return WORLD_W - WALL_COLLIDE_W - WALL_ART_INSET - wallWave(y, RIGHT_WALL_SEED) - easedAt(RIGHT_BENDS, y)
 }
 
 /**
@@ -637,6 +640,18 @@ export function wallFaceOver(side, y1, y2) {
   let face = side < 0 ? leftWallX(y2) : rightWallX(y2)
   for (let y = y1; y < y2; y += FACE_SAMPLE) face = side < 0 ? Math.max(face, leftWallX(y)) : Math.min(face, rightWallX(y))
   return face
+}
+//
+// A value along knots ([at, value], `at` rising) at `at`: eased between
+// two knots; past either end, that end knot's.
+//
+function easedAt(knots, at) {
+  const i = knots.findIndex(([k]) => k >= at)
+  if (i <= 0) return knots[i < 0 ? knots.length - 1 : 0][1]
+  const [a, av] = knots[i - 1]
+  const [b, bv] = knots[i]
+  const u = (at - a) / (b - a)
+  return av + (bv - av) * u * u * (3 - 2 * u)
 }
 //
 // A wall face's wave at Y (positive: into the room): its lobes and its

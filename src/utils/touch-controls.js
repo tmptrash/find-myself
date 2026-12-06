@@ -65,10 +65,10 @@ const HIT_HALF_HEIGHT = 90
 // colors.touchControls), baked once per live k: a barely-there green-black
 // disc (DISC_ALPHA) with film grain and no rim, and a flat cream arrow
 // (ARROW_BAKE_SCALE of the hit arrow's size) ringed by a thin green-black
-// contour, a little see-through itself (ARROW_ALPHA).
+// contour, well see-through itself (ARROW_ALPHA).
 //
 const DISC_ALPHA = 0.1
-const ARROW_ALPHA = 0.7
+const ARROW_ALPHA = 0.45
 const ARROW_CONTOUR_W = 3
 const ARROW_BAKE_SCALE = 0.72
 const BAKE_PAD = 2

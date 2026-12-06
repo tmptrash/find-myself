@@ -133,7 +133,9 @@ const CORNER_REACH = 110
 //
 // A top run steeper than this (px over the run) gets a slope piece — not
 // one steeper than SLOPE_MAX (px per px): a drop that sheer (into a bank's
-// hollow) is no slope a piece could lie on.
+// hollow) is no slope a piece could lie on; nor one in the pool's basin
+// (Layout.POCKET_POOL): the floor's fillet lifts the top there off the
+// knots, and a piece laid on them would stick up out of its bottom.
 //
 const SLOPE_MIN_RISE = 10
 const SLOPE_MAX = 5
@@ -174,7 +176,7 @@ const SURFACE_TURN = 0.2
 const SURFACE_END_CLEAR = 50
 const LAKE_CLEAR = 30
 const SPOT_CLEAR = 75
-const SPOTS = [Layout.LANTERN, ...Layout.STALK_EYES, { x: Layout.ENTRY_X, on: Layout.START_PLATFORM }, Layout.CHAMBER_DRIP]
+const SPOTS = [Layout.LANTERN, ...Layout.STALK_EYES, { x: Layout.ENTRY_X, on: Layout.START_PLATFORM }, ...Layout.CHAMBER_DRIPS]
 const SOLID_ALPHA = 128
 const RGBA = 4
 const ALPHA_OFFSET = 3
@@ -365,7 +367,9 @@ function topOf(p, span) {
   return { x1: span.x1, x2: span.x2, at: x => baseAt(p, x), fadeL: span.freeL, fadeR: span.freeR }
 }
 function slopesOf(p) {
-  return Layout.baseSegments(p).filter(s => Math.abs(s.y2 - s.y1) > SLOPE_MIN_RISE && Math.abs(s.y2 - s.y1) <= SLOPE_MAX * (s.x2 - s.x1)).map(s => ({ x1: s.x1, x2: s.x2 }))
+  const pool = Layout.POCKET_POOL
+  const inPool = s => p.id === pool.on && s.x2 > pool.x1 && s.x1 < pool.x2
+  return Layout.baseSegments(p).filter(s => Math.abs(s.y2 - s.y1) > SLOPE_MIN_RISE && Math.abs(s.y2 - s.y1) <= SLOPE_MAX * (s.x2 - s.x1) && !inPool(s)).map(s => ({ x1: s.x1, x2: s.x2 }))
 }
 //
 // A ledge: its core between the top and the lobed underside, the

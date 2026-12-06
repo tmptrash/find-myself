@@ -25,8 +25,6 @@ export const CAVE_CFG = {
     // glint.
     //
     drip: {
-      hole: '#140c0a',          // The pit in the soil's underside
-      rim: '#6b5444',           // Its wet rim, a little lighter than the soil
       drop: '#9fcfd2',          // The drop and its splash, pale water teal
       shine: '#eefbfa'          // The glint on the drop
     }

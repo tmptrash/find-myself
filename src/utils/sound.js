@@ -1004,8 +1004,9 @@ export function playCrunchSound(instance) {
 }
 
 /**
- * Plays the soft tap of switching the selected level in the menu: a low
- * falling sine blip swelling in gently, with a faint breath of noise.
+ * Plays the calm tap of switching the selected level in the menu: a low
+ * sine tone swelling in slowly, sinking a little and dying away, with
+ * barely a breath of noise.
  * @param {Object} instance - Sound instance from create()
  */
 export function playMenuClickSound(instance) {

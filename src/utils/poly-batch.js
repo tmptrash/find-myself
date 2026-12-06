@@ -21,7 +21,7 @@ const discUnitCache = new Map()
  * @returns {Object} Batch inst
  */
 export function create() {
-  return { pts: [], colors: [], opacities: [], fades: false, indices: [], indexCount: 0, count: 0 }
+  return { pts: [], colors: [], indices: [], indexCount: 0, count: 0 }
 }
 
 /**
@@ -48,7 +48,6 @@ export function clampBelow(inst, maxY, x1, x2) {
 export function reset(inst) {
   inst.count = 0
   inst.indexCount = 0
-  inst.fades = false
 }
 
 /**
@@ -292,30 +291,6 @@ export function addTaperedRibbon(inst, pts, wBase, wTip, color, capTip = true) {
 }
 
 /**
- * Fades the vertices added since a mark by their height: clear at y0,
- * opaque from y1 down to y1End, clear again at y2 (linear in between, clear
- * outside). Opacity is linear in y across every triangle, so the fade is
- * exact for triangles that do not straddle y1 or y1End.
- * @param {Object} inst - Batch inst
- * @param {number} from - First vertex index to fade (inst.count before adding them)
- * @param {number} y0 - Fade-in start (clear)
- * @param {number} y1 - Fully opaque from here
- * @param {number} y2 - Fade-out end (clear)
- * @param {number} [y1End=y1] - Fully opaque down to here
- */
-export function fadeBand(inst, from, y0, y1, y2, y1End = y1) {
-  const count = inst.count
-  const pts = inst.pts
-  const ops = inst.opacities
-  for (let i = from; i < count; i++) {
-    const y = pts[i].y
-    if (y < y1) ops[i] = clamp01((y - y0) / (y1 - y0))
-    else ops[i] = y <= y1End ? 1 : clamp01((y2 - y) / (y2 - y1End))
-  }
-  inst.fades = true
-}
-
-/**
  * Draws everything collected so far in one call and clears the batch.
  * @param {Object} inst - Batch inst
  * @param {Object} k - Kaplay instance
@@ -330,28 +305,9 @@ export function flush(inst, k, opacity = 1, shiftY = 0, maxY = Infinity, minY = 
     inst.colors.length = inst.count
     inst.indices.length !== inst.indexCount && (inst.indices.length = inst.indexCount)
     if (shiftY !== 0 || maxY < Infinity || minY > -Infinity) shiftVertices(inst.pts, shiftY, maxY, minY)
-    k.drawPolygon({
-      pts: inst.pts,
-      colors: inst.colors,
-      indices: inst.indices,
-      ...polygonOpacity(inst, opacity)
-    })
+    k.drawPolygon({ pts: inst.pts, colors: inst.colors, indices: inst.indices, opacity })
   }
   reset(inst)
-}
-//
-// Shared opacity, or per-vertex opacities (the shared one folded in) once a
-// vertex of this batch fades.
-//
-function polygonOpacity(inst, opacity) {
-  if (!inst.fades) return opacity < 1 ? { opacity } : {}
-  const count = inst.count
-  const ops = inst.opacities
-  ops.length = count
-  if (opacity < 1) {
-    for (let i = 0; i < count; i++) ops[i] *= opacity
-  }
-  return { opacities: ops }
 }
 function addTriIndices(inst, a, b, c) {
   const out = inst.indices
@@ -360,9 +316,6 @@ function addTriIndices(inst, a, b, c) {
   out[n + 1] = b
   out[n + 2] = c
   inst.indexCount = n + 3
-}
-function clamp01(v) {
-  return Math.max(0, Math.min(1, v))
 }
 function shiftVertices(pts, shiftY, maxY, minY) {
   for (let i = 0; i < pts.length; i++) {
@@ -390,5 +343,4 @@ function setVertex(inst, i, x, y, color) {
   p.x = x
   p.y = y
   inst.colors[i] = color
-  inst.opacities[i] = 1
 }

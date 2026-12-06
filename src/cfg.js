@@ -304,23 +304,19 @@ export const CFG = {
         eyeLid: "#2D2925",             // Edge of a lid closing over an eye (the eye rings' ink)
         sheetEdge: "#4D4740",          // hero.png's outline, for the soft edge left where its paper background is keyed out
         //
-        // Live running legs: contours sampled from the leg pieces of
-        // hero.png. The near leg takes the run body's own colour and both
-        // legs' joins its tone there (sampled from the bake; the fallbacks
-        // only until it is); the far leg is the sheet's grey one, toned
-        // down to the graded body.
+        // Live legs. Both take the body's own line colour, the near leg
+        // the run body's own colour too, and both legs' joins its tone
+        // there (all sampled from the bake; the colours under legNear only
+        // until it is); the far leg is the sheet's grey one, toned down to
+        // the graded body: the lit core its fill rounds to.
         //
         legNear: {
-          outline: "#5C564E",          // Contour
+          outline: "#605B54",          // Line colour (both legs) before it is sampled
           joinFallback: "#C8BEB0",     // Body tone at the join before it is sampled
           bodyFallback: "#DDD4C6"      // Body colour (near leg) before it is sampled
         },
         legFar: {
-          outline: "#474542",          // Contour
-          shade: "#6C6B68",            // Fill sides
-          mid: "#85837F",              // Between sides and core
-          core: "#8C8883",             // Lit core
-          streak: "#7E7C78"            // Fur streaks
+          core: "#8C8883"              // Lit core
         }
       },
       //
@@ -876,18 +872,19 @@ export const CFG = {
     //
     sfx: {
       //
-      // Menu level switch: a soft low tap — a quick falling blip that
-      // swells in gently, a faint breath of noise under it.
+      // Menu level switch: a calm low hum of a tap — a quiet tone that
+      // swells in slowly, sinks a little and dies away long, barely a
+      // breath of noise under it.
       //
       menuClick: {
-        volume: MASTER_VOLUME * 0.016,  // Faint breath of noise under the tap
-        duration: 0.14,
-        attack: 0.022,                  // Slow onset — a soft touch, no click at the start
+        volume: MASTER_VOLUME * 0.005,  // Barely a breath of noise under the tap
+        duration: 0.26,                 // Long enough to die away, not to stop
+        attack: 0.055,                  // Slow onset — a soft touch, no click at the start
         noiseHighpass: 500,
-        lowpass: 560,                   // Rounds the tap off (no ring)
-        blipFreqStart: 250,
-        blipFreqEnd: 175,
-        blipVolume: MASTER_VOLUME * 0.12
+        lowpass: 400,                   // Rounds the tap off (no ring)
+        blipFreqStart: 190,
+        blipFreqEnd: 162,               // A small fall: a settling tone, not a blip
+        blipVolume: MASTER_VOLUME * 0.065
       },
       jump: MASTER_VOLUME * 0.62,
       land: MASTER_VOLUME * 0.613,

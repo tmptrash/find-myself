@@ -1332,7 +1332,6 @@ function addSmoothBladeRibbon(batch, pts, wMax, color) {
   const base = batch.count
   const bPts = batch.pts
   const bColors = batch.colors
-  const bOps = batch.opacities
   let prevNx = 0
   let prevNy = 0
   for (let i = 0; i < n; i++) {
@@ -1376,8 +1375,6 @@ function addSmoothBladeRibbon(batch, pts, wMax, color) {
     p1.y = cur.y - ny * half
     bColors[v0] = color
     bColors[v1] = color
-    bOps[v0] = 1
-    bOps[v1] = 1
   }
   for (let i = 0; i < last; i++) PolyBatch.addQuadIndices(batch, base + i * 2, base + i * 2 + 2, base + i * 2 + 3, base + i * 2 + 1)
   batch.count = base + n * 2

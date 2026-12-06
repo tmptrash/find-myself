@@ -40,6 +40,7 @@ import { paintPlate } from '../sections/cave/utils/cave-plate.js'
 import * as ConfirmDialog from '../components/confirm-dialog.js'
 import * as QuestionDrift from '../components/question-drift.js'
 import { addForestFilmGrainOverlayLayer, applyForestFilmGrainToCanvas } from '../sections/forest/utils/forest-parallax-grain.js'
+import { isTouchDevice } from '../utils/touch-input.js'
 //
 // Level list: a vertical column of levels, the hero standing left of it as
 // the cursor. A level the player can enter shows its picture (the forest's
@@ -285,7 +286,9 @@ const MENU_TEXT_HEX = CFG.visual.colors.hero.eyeWhite
 const MENU_TEXT_SHADOW_HEX = CFG.visual.colors.outline
 //
 // Key hint at the bottom: key names in the hint gold, their meaning in the
-// text cream, pairs spaced apart.
+// text cream, pairs spaced apart — on a phone or a tablet what a tap does
+// instead (MENU_TOUCH_HINT_ITEMS: the back button is on the screen's edge,
+// a restart is asked about when a level with saved progress is entered).
 //
 const MENU_HINT_SIZE = 16
 const MENU_HINT_OPACITY = 0.8
@@ -295,6 +298,11 @@ const MENU_HINT_ITEMS = [
   { key: 'enter', label: 'restart' },
   { key: 'esc', label: 'back' }
 ]
+const MENU_TOUCH_HINT_ITEMS = [
+  { key: 'tap a row', label: 'choose' },
+  { key: 'tap its eye', label: 'play' }
+]
+const MENU_HINT_KIND = { KEYS: 'keys', TOUCH: 'touch' }
 const MENU_HINT_KEY_GAP = ' '
 const MENU_HINT_ITEM_GAP = '     '
 const MENU_HINT_SPRITE = 'menu-hint'
@@ -409,6 +417,7 @@ export function sceneMenu(k) {
     const forestLayout = forestMenuLayout(k.width(), k.height())
     const forestPieces = loadMenuForestLayerSprites(k)
     const inst = {
+      hintSprite: menuHintSpriteName(layout.s, isTouchDevice()),
       k,
       sound,
       music,
@@ -737,9 +746,11 @@ function selectLevel(inst, index) {
   Sound.playMenuClickSound(inst.sound)
 }
 //
-// A click or tap on a row selects it and asks whether to start that level
-// over (Yes) or continue it (No) when it has saved progress; otherwise it
-// enters at once. A click elsewhere continues the last level.
+// A tap on a row selects that level (the hero goes over to it); a tap on
+// its icon — the eye on its stalk, the right half of the row from midway
+// between the hero and the icon — also enters it, asking whether to start
+// it over (Yes) or continue it (No) when it has saved progress. A tap
+// elsewhere continues the last level.
 //
 function onPointerActivate(inst) {
   if (inst.isLeavingScene) return false
@@ -750,8 +761,12 @@ function onPointerActivate(inst) {
   const level = levelUnderPointer(inst)
   if (!level) return continueOnTouchOutsidePanel(inst)
   selectLevel(inst, level.index)
-  askRestartOrEnter(inst, level)
+  isPointerOnIcon(inst) && askRestartOrEnter(inst, level)
   return true
+}
+function isPointerOnIcon(inst) {
+  const { layout } = inst
+  return inst.k.mousePos().x >= (layout.heroX + layout.columnX) / 2
 }
 //
 // A level with saved progress asks first; a fresh one just starts.
@@ -1353,7 +1368,7 @@ function drawLevelTexts(inst) {
   if (inst.isLeavingScene) return
   const { k, layout } = inst
   k.drawSprite({
-    sprite: menuHintSpriteName(layout.s),
+    sprite: inst.hintSprite,
     pos: k.vec2(k.width() / 2, layout.hintY),
     anchor: 'center',
     opacity: MENU_HINT_OPACITY
@@ -1487,20 +1502,23 @@ function loadMenuTextSprites(k) {
   loadMenuHintSprite(k, s)
 }
 //
-// Key hint line: each key in the hint gold, then its meaning in the text
-// cream, with a dark drop shadow under both.
+// Key hint line (or, on a touch device, the tap hint): each key in the
+// hint gold, then its meaning in the text cream, with a dark drop shadow
+// under both.
 //
 function loadMenuHintSprite(k, s) {
-  const name = menuHintSpriteName(s)
+  const touch = isTouchDevice()
+  const name = menuHintSpriteName(s, touch)
   if (k.getSprite(name)) return
+  const items = touch ? MENU_TOUCH_HINT_ITEMS : MENU_HINT_ITEMS
   const size = Math.round(MENU_HINT_SIZE * s)
   const probe = document.createElement('canvas').getContext('2d')
   probe.font = `${size}px ${MENU_TEXT_FONT}`
   const runs = []
-  MENU_HINT_ITEMS.forEach((item, i) => {
+  items.forEach((item, i) => {
     runs.push({ text: item.key, color: FOREST_PAL.menuHintKey })
     runs.push({ text: MENU_HINT_KEY_GAP + item.label, color: MENU_TEXT_HEX })
-    i < MENU_HINT_ITEMS.length - 1 && runs.push({ text: MENU_HINT_ITEM_GAP, color: null })
+    i < items.length - 1 && runs.push({ text: MENU_HINT_ITEM_GAP, color: null })
   })
   const width = runs.reduce((sum, run) => sum + probe.measureText(run.text).width, 0)
   const canvas = document.createElement('canvas')
@@ -1522,8 +1540,8 @@ function loadMenuHintSprite(k, s) {
   applyForestFilmGrainToCanvas(canvas, MENU_HINT_GRAIN_SEED)
   k.loadSprite(name, canvas)
 }
-function menuHintSpriteName(s) {
-  return `${MENU_HINT_SPRITE}-v3-${Math.round(MENU_HINT_SIZE * s)}`
+function menuHintSpriteName(s, touch) {
+  return `${MENU_HINT_SPRITE}-v3-${touch ? MENU_HINT_KIND.TOUCH : MENU_HINT_KIND.KEYS}-${Math.round(MENU_HINT_SIZE * s)}`
 }
 //
 // "?" baked into a canvas sized to the glyph's ink box (measured, not the

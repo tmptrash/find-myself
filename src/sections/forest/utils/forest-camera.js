@@ -195,6 +195,7 @@ function placeCamera(inst, heroX, pixelAlignX, filmShare = 0) {
   filmShare > 0 && (inst.lead.lastX = null)
   const aimX = heroX + lead
   const clampedX = Math.max(inst.minCamX, Math.min(inst.maxCamX, aimX))
+  filmShare > 0 || Lead.settle(inst.lead, heroX, clampedX)
   //
   // A film's subject near the playfield's left side (Valera on the island)
   // is still centred: as far as the film has taken over, the camera may pass

@@ -20,7 +20,12 @@ const CORNER_ARC_END = 1.5
 // over time, so the camera never lurches when the rate changes. On a
 // screen held upright, and on a phone or a tablet held on its side, it
 // also leads the running hero (camera-lead.js, as in the forest): he sits
-// toward the trailing edge, more of the cave shows ahead of him.
+// toward the trailing edge, more of the cave shows ahead of him — and
+// there it holds him tight across (no easing after him on that axis, as
+// in the forest): eased, he first drifted ahead on the screen as the
+// camera fell behind, then back as the lead took over, and moved on the
+// screen by a pixel this frame and none the next as the eased camera and
+// he each kept to whole pixels.
 //
 export const LOOK_DOWN_FRAC = 0.12
 const FOLLOW_RATE = 6
@@ -86,7 +91,9 @@ export function follow(inst, x, y, vy) {
   const fall = Math.max(0, Math.min(1, (vy - FALL_SPEED_FROM) / (FALL_SPEED_TO - FALL_SPEED_FROM)))
   inst.rate += (FOLLOW_RATE + (FALL_FOLLOW_RATE - FOLLOW_RATE) * fall - inst.rate) * (1 - Math.exp(-RATE_EASE * dt))
   const t = 1 - Math.exp(-inst.rate * dt)
-  inst.camX += (clampX(inst, x + Lead.update(inst.lead, inst.k, x, inst.winW)) - inst.camX) * t
+  const aimX = clampX(inst, x + Lead.update(inst.lead, inst.k, x, inst.winW))
+  inst.camX = Lead.leads(inst.lead) ? aimX : inst.camX + (aimX - inst.camX) * t
+  Lead.settle(inst.lead, x, inst.camX)
   inst.camY += (clampY(inst, y + inst.winH * LOOK_DOWN_FRAC) - inst.camY) * t
   apply(inst)
 }

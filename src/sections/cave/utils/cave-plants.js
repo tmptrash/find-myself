@@ -49,6 +49,10 @@ const BURROW_SEED = 7400
 const BURROW_KEEP = 0.85
 const BURROW_KEEP_HUNG = 0.25
 const BURROW_SIZE = 0.85
+const GARDEN_SEED = 7450
+const GARDEN_GAP = 70
+const GARDEN_GAP_RANGE = 40
+const GARDEN_TILT = 0.75
 //
 // Growing out of the soil: the edge's slope is read SLOPE_SPAN px (or the
 // foot's half width, if wider) either side of the foot; a plant leans at
@@ -248,10 +252,14 @@ const FLOAT_PLANT_SPREAD = 0.3
 const FLOAT_KIT_CLEAR = 8
 //
 // A wall's face is open between the ceiling (WALL_CEIL_CLEAR under it)
-// and the platforms running into it (kept WALL_PLATFORM_CLEAR clear).
+// and the platforms running into it (kept WALL_PLATFORM_CLEAR clear) —
+// the right one's down to POOL_WALL_CLEAR px over the pool's level only:
+// the pool in the chamber's pocket lies against it, and nothing grows in
+// its water.
 //
 const WALL_CEIL_CLEAR = 60
 const WALL_PLATFORM_CLEAR = 40
+const POOL_WALL_CLEAR = 70
 //
 // Spots kept clear, each on what it is on (a platform's id, or CEILING):
 // x and half width round it — the stalk-eyes on the corridors' floors, the
@@ -359,7 +367,39 @@ function place() {
   placeInEntry(rng, out)
   placeOnBank(rng, out)
   Layout.PLATFORMS.filter(p => p.kind === Layout.PLATFORM_KIND.FLOAT && p.w >= FLOAT_PLANT_MIN_W).forEach(p => placeOnFloat(rng, out, p))
-  return thinBurrows(out)
+  const garden = gardenOf(out)
+  return [...thinBurrows(out), ...garden.map(pl => (pl.box.y2 < Layout.PASSAGE_TOP_Y ? pl : shrunk(pl, BURROW_SIZE)))]
+}
+//
+// The aphids' home (Layout.APHID_HOME) on the pool's floor, up to short of
+// the pool, grows thicker with plants they feed on: one of UP_KINDS every
+// GARDEN_GAP..+RANGE px where none stands within GARDEN_GAP * HALF px yet
+// (moved on past a big stone; over the small ones baked into the soil, as
+// the kit's greenery grows), up its slope too (no steeper than GARDEN_TILT rad; its own draw: the
+// rest of the cave's greenery stays as it was; sized down under the hall's
+// floor as the corridors' plants are).
+//
+function gardenOf(all) {
+  const rng = createSeededRandom(GARDEN_SEED)
+  const p = Layout.PLATFORMS.find(q => q.id === Layout.POCKET_POOL.on)
+  const stones = Platform.frontStones().filter(stone => stone.p === p).map(stone => ({ x1: stone.x - Atlas.widthAt(stone.name, stone.h) * HALF, x2: stone.x + Atlas.widthAt(stone.name, stone.h) * HALF }))
+  const ground = topOf(p)
+  const out = []
+  for (let x = Layout.APHID_HOME.x1 + rng() * GARDEN_GAP; x < Layout.POCKET_POOL.x1; x += GARDEN_GAP + rng() * GARDEN_GAP_RANGE) {
+    const kind = pickKind(rng, UP_KINDS)
+    const name = pickName(rng, kind)
+    const h = kind.hMin + rng() * kind.hRange
+    const flip = rng() < HALF
+    let plant = standing(name, x, h, flip, ground)
+    for (let stone = onStone(plant, stones); stone; stone = onStone(plant, stones)) {
+      x = stone.x2 + STONE_CLEAR + (x - plant.box.x1) + STEP
+      plant = standing(name, x, h, flip, ground)
+    }
+    const crowded = all.some(pl => pl.up && !pl.front && Math.abs(pl.x - x) < GARDEN_GAP * HALF)
+    const grows = plant.dip <= plant.h * DIP_SHARE && Math.abs(Math.atan(plant.slope)) <= GARDEN_TILT
+    x < Layout.POCKET_POOL.x1 && grows && !crowded && isClear(x, p.id) && out.push(plant)
+  }
+  return out
 }
 //
 // The corridors under the lake hall are a little barer than the hall, so
@@ -680,9 +720,10 @@ function hanging(name, x, h, flip, ceilingAt, sink) {
 // sloping down to the right turns it clockwise), `edge.sink` px into the
 // soil — and deeper by as far as the edge falls away from its line under
 // the foot, so no part of the foot is in the air; `fits` unless that
-// would bury too much of it or the edge is too steep. Cut off along the
-// edge: its outline runs along the edge over its width (CLIP_DROP px on
-// the open side) and round its far side.
+// would bury too much of it or the edge is too steep (`dip`: how far the
+// edge falls away, `slope`: its slope, kept for a looser test). Cut off
+// along the edge: its outline runs along the edge over its width
+// (CLIP_DROP px on the open side) and round its far side.
 //
 function rooted(name, x, h, flip, edge) {
   const w = Atlas.widthAt(name, h)
@@ -704,7 +745,7 @@ function rooted(name, x, h, flip, edge) {
   const clip = [{ x: box.x1, y: edge.up ? box.y1 : box.y2 }]
   for (let ex = box.x1; ex < box.x2 + STEP; ex += STEP) clip.push({ x: ex, y: edge.lineAt(ex) + CLIP_DROP * away })
   clip.push({ x: box.x2 + STEP, y: edge.up ? box.y1 : box.y2 })
-  return { name, x: cx, y: edge.up ? top + h : top, h, flip, hang: !edge.up, up: edge.up, angle, pivot, box, clip, fits }
+  return { name, x: cx, y: edge.up ? top + h : top, h, flip, hang: !edge.up, up: edge.up, angle, pivot, box, clip, fits, dip: gap, slope }
 }
 //
 // The box round a piece w × h turned by `angle` about a point `pivot` px
@@ -812,7 +853,7 @@ function placeAlong(rng, out, face) {
 }
 //
 // Where a wall's face is bare: from under the ceiling down, less the
-// platforms that run into it.
+// platforms that run into it (and on the right, the pool by it).
 //
 function wallOpenings(dir) {
   const wallX = dir < 0 ? Layout.WALL_COLLIDE_W : Layout.WORLD_W - Layout.WALL_COLLIDE_W
@@ -822,7 +863,8 @@ function wallOpenings(dir) {
       y1: Layout.topAt(p, wallX) - WALL_PLATFORM_CLEAR,
       y2: p.kind === Layout.PLATFORM_KIND.LEDGE ? Platform.undersideAt(p, wallX) + WALL_PLATFORM_CLEAR : Infinity
     }))
-    .sort((a, b) => a.y1 - b.y1)
+  dir > 0 && taken.push({ y1: Layout.POCKET_POOL.level - POOL_WALL_CLEAR, y2: Infinity })
+  taken.sort((a, b) => a.y1 - b.y1)
   const open = []
   let y = Layout.ceilingBottomAt(wallX) + WALL_CEIL_CLEAR
   taken.forEach(t => {

@@ -8,6 +8,7 @@ import * as Atlas from './cave-atlas.js'
 import * as Channels from './cave-channels.js'
 import { FISH_TYPES, paintFishAtlas } from './cave-fish-paint.js'
 import * as Layout from './cave-layout.js'
+import * as Sand from './cave-sand.js'
 import * as Surface from './cave-surface.js'
 //
 // The lake in the ceiling's soil over the chamber's right end
@@ -17,12 +18,8 @@ import * as Surface from './cave-surface.js'
 // SURFACE_UP px over the world's top, out of sight — down to its bed
 // (BED_OVERLAP px into the soil); and what lies in it, drawn under the
 // soil (onDrawBed: only the room cut out of the ceiling shows it):
-// sand drifted over its bed (CAVE_CFG.colors.upperSand) — SAND_H px deep
-// over it, drifts swelling SAND_DRIFT px more every SAND_DRIFT_LEN px,
-// rippled SAND_RIPPLE px every SAND_RIPPLE_LEN px, none where the bed is
-// steeper than SAND_STEEP (its slope read SAND_SLOPE_DX px either side),
-// on down SAND_UNDER px into the soil; its crest lit SAND_RIM px thick,
-// SAND_GRAINS dark and light grains a px of its length speckled over it —,
+// sand drifted over its bed (cave-sand.js, of SAND_LOOK: its depth, its
+// drifts and ripples, the steepest bed it lies on),
 // STONES of the ground's rocks and PEBBLES smaller ones half sunk into
 // that sand (STONE_H..+RANGE and PEBBLE_H..+RANGE px tall, STONE_SINK of
 // them in it, kept STONE_CLEAR px off its left bank and BANK_CLEAR px off
@@ -43,18 +40,7 @@ const WATER_KEY = 'cave0-upper-lake'
 const SURFACE_UP = 70
 const BED_OVERLAP = 12
 const SEED = 7700
-const SAND = CAVE_CFG.colors.upperSand
-const SAND_H = 9
-const SAND_DRIFT = 4
-const SAND_DRIFT_LEN = 170
-const SAND_RIPPLE = 1.2
-const SAND_RIPPLE_LEN = 14
-const SAND_STEEP = 1.2
-const SAND_SLOPE_DX = 6
-const SAND_UNDER = 6
-const SAND_RIM = 1.5
-const SAND_GRAINS = 0.6
-const SAND_STEP = 2
+const SAND_LOOK = { h: 9, drift: 4, driftLen: 170, ripple: 1.2, rippleLen: 14, steep: 1.2 }
 const STONES = 14
 const STONE_H = 9
 const STONE_H_RANGE = 12
@@ -80,7 +66,6 @@ const FISH_GRAIN_SEED = 7720
 const FISH_TOP = 26
 const FISH_BED_CLEAR = 22
 const FISH_ROOM = 12
-const TAU = Math.PI * 2
 const HALF = 0.5
 const bakedFor = new WeakMap()
 
@@ -179,7 +164,7 @@ function bake(k, rng) {
   canvas.height = box.y2 - box.y1
   const ctx = canvas.getContext('2d')
   ctx.translate(-box.x1, -box.y1)
-  paintSand(ctx, rng)
+  Sand.paint(ctx, rng, SAND_LOOK, Layout.upperBedAt, lake.x1, lake.x2)
   for (let i = 0; i < STONES + PEBBLES; i++) {
     const x = lake.x1 + STONE_CLEAR + rng() * (lake.x2 - BANK_CLEAR - lake.x1 - STONE_CLEAR)
     const h = i < STONES ? STONE_H + rng() * STONE_H_RANGE : PEBBLE_H + rng() * PEBBLE_H_RANGE
@@ -191,43 +176,10 @@ function bake(k, rng) {
   return { box, fish, channels: bakeChannels(k) }
 }
 //
-// The sand over the bed (see SAND_H): its body down into the soil, its lit
-// crest, its grains.
-//
-function paintSand(ctx, rng) {
-  const lake = Layout.UPPER_LAKE
-  const tops = []
-  for (let x = lake.x1; x <= lake.x2; x += SAND_STEP) tops.push({ x, y: sandTop(x) })
-  ctx.fillStyle = SAND.sand
-  ctx.beginPath()
-  tops.forEach((pt, i) => (i ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y)))
-  for (let i = tops.length - 1; i >= 0; i--) ctx.lineTo(tops[i].x, Layout.upperBedAt(tops[i].x) + SAND_UNDER)
-  ctx.closePath()
-  ctx.fill()
-  ctx.strokeStyle = SAND.light
-  ctx.lineWidth = SAND_RIM
-  ctx.beginPath()
-  tops.forEach((pt, i) => (i ? ctx.lineTo(pt.x, pt.y + SAND_RIM * HALF) : ctx.moveTo(pt.x, pt.y + SAND_RIM * HALF)))
-  ctx.stroke()
-  const grains = Math.round((lake.x2 - lake.x1) * SAND_GRAINS)
-  for (let i = 0; i < grains; i++) {
-    const x = lake.x1 + rng() * (lake.x2 - lake.x1)
-    const top = sandTop(x) + SAND_RIM
-    const deep = Layout.upperBedAt(x) + SAND_UNDER - top
-    ctx.fillStyle = rng() < HALF ? SAND.dark : SAND.light
-    deep > 1 && ctx.fillRect(Math.round(x), Math.round(top + rng() * deep), 1, 1)
-  }
-}
-//
-// The sand's top at a world X (see SAND_H): the bed where it is too steep
-// for any to lie on it.
+// The sand's top at a world X (see SAND_LOOK).
 //
 function sandTop(x) {
-  const bed = Layout.upperBedAt(x)
-  const slope = Math.abs(Layout.upperBedAt(x + SAND_SLOPE_DX) - Layout.upperBedAt(x - SAND_SLOPE_DX)) / (2 * SAND_SLOPE_DX)
-  const lies = Math.max(0, 1 - slope / SAND_STEEP)
-  const swell = (Math.sin(TAU * x / SAND_DRIFT_LEN) * HALF + HALF) * SAND_DRIFT + Math.sin(TAU * x / SAND_RIPPLE_LEN) * SAND_RIPPLE
-  return bed - (SAND_H + swell) * lies
+  return Sand.topAt(SAND_LOOK, Layout.upperBedAt, x)
 }
 //
 // The water down the channels (one picture over all of them): each piece

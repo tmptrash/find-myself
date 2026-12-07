@@ -1,208 +1,735 @@
+import { getRGB } from '../../../utils/helper.js'
+import * as PolyBatch from '../../../utils/poly-batch.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
+import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from '../utils/cave-atlas.js'
-import * as Platform from '../utils/cave-platform.js'
 //
-// The slug (slug.png: a fat pale-orange slug with blue spots, its two eyes
-// on stalks, facing right) on the prong over the chamber's stalk-eye: it
-// creeps to and fro along the prong's top between its stretch's ends
-// (Layout.SLUG x1..x2) as a worm does: its head reaching on while its
-// tail holds (its body stretching to STRETCH over its length), then its
-// tail drawn up after it while its head holds (back to 1 - STRETCH), its
-// middle arching up off the soil (ARCH px at the most) as it gathers —
-// one such step every so long that it makes CREEP px/s, each half eased
-// in and out. Stretched it is a little thinner, gathered a little thicker
-// (THICK of its height either way).
-// At either end it turns round over TURN s: its head bends back and
-// creeps back along its body on the far side of it (drawn BACK_UP px
-// higher and dimmed to BACK_DIM: behind it), the bend running from its
-// head to its tail — its body as wide all along as it is, rounded over
-// the bend either side of it (over BEND_R px of its length its back curves
-// down toward its sole, to BEND_LEAST of its height at the bend: no cut
-// shows there) — till it lies the other way, its tail where its tail was.
-// It lies along the soil under it: its sole a smooth curve through the
-// soil's top under its two ends and its middle (each that top averaged
-// over SOLE_AVG px either way: no crumb of the ground kinks it), FOOT_SINK
-// px into it; it is drawn in STRIPS upright slices of its picture, each
-// standing on that curve and leaning with it (no more than LEAN_MOST rad;
-// each slice STRIP_OVERLAP px wider than its share, so no seam shows). It
-// is SLUG_H px tall, dimmed to TINT in the cave's dark. It has no body:
-// nothing stands on it, nothing hunts it. Baked once per live k at
-// BAKE_SCALE over its drawn size, grained.
+// A slug (slug.png: a fat pale-orange slug with blue spots, its tail to the
+// left, its head to the right, two eyes on stalks over it), living on its
+// own on the soil: it creeps on, stops now and then, looks at what lies
+// ahead, turns round, pulls its eyes in when something comes at it, falls
+// when it is pushed off what it lies on and lands soft.
 //
-const SPRITE = 'cave0-slug-v1'
+// Its picture is cut once per live k (bake): the two eye stalks (of the
+// picture over DOME — an arch over its head from DOME.x1 to DOME.x2,
+// DOME.top high at DOME.mid, DOME.left / DOME.right at its ends — the
+// biggest piece either side of DOME.split, the back one left of it) apart
+// from its body; each stalk
+// into its stem (baked upright: its base at the foot of its canvas, its
+// eye's middle at the top) and its eye (all of it within the eye's radius
+// of its pupil's middle: the stalk's top down to the pupil, EYE_GROW more,
+// EYE_PAD px round) — so an eye is moved, never squeezed. Baked at
+// BAKE_SCALE over its drawn size (SLUG_H px for the whole picture), grained,
+// dimmed to TINT in the cave's dark.
+//
+// Its body is a mesh (COLS × ROWS cells over the picture from BODY_TOP down,
+// its rows closer toward its sole: ROW_BIAS) laid along what it lies on:
+// its sole a smooth curve through the soil's top (`surface`) under its two
+// ends and its middle (each averaged over SOLE_AVG px either way: no crumb
+// of the ground kinks it), SOLE_Y on the picture FOOT_SINK px into it; each
+// column stands on that curve square to it (leaning LEAN_MOST at the
+// most). Over its sole (the last
+// SOLE_BAND px of the picture) muscle waves run on from its tail toward its
+// head: each part of the sole pushed on and back along it (WAVE_LEN of its
+// length a wave; up to the cfg's waveAmp px at full pace, fading with its
+// pace and dying away as it stops) while the flank over it swells a little
+// with them (FLANK of that, over the FLANK_BAND px over the sole). Its
+// tail (TAIL_SHARE of its length) stretches up to TAIL_STRETCH longer as it
+// creeps, easing after its pace (TAIL_EASE); its front stays as it is.
+//
+// Turning round (the cfg's turnTime) it swings its head round toward the
+// eye and back along its body: each part of it turns half a circle in
+// depth, its head first and its tail last (TURN_LAG of the turn behind),
+// its picture shown foreshortened as it turns (the turned part over the
+// rest: nearer the eye), its middle staying where it was.
+//
+// Its two eye stalks sway on their own (STALK_SWAY rad on two slow waves of
+// STALK_HZ, each its own phases; reaching STALK_EXT longer or shorter now
+// and then), following what they turn to at the cfg's stalkReact a
+// second: ahead and down (GAZE_TILT) at what it looks at; pulled in to
+// RETRACT_EXT of their length at RETRACT_RATE when something comes at it
+// (the hero within FEAR_R px of its head moving faster than FEAR_SPEED
+// px/s, or its own fall), let out again at RECOVER_RATE once all has been
+// calm CALM_TIME s.
+//
+// Its ways: creeping (the cfg's crawlSpeed, its pace easing at ACCEL
+// px/s²); now and then (IDLE_CHANCE a second) resting IDLE_TIME..+RANGE s;
+// before the end of where it may creep (its span, x1..x2), an edge
+// (nothing to lie on LOOK_AHEAD px past its head) or a rise or a drop
+// steeper than MAX_SLOPE it stops and looks at it INSPECT_TIME..+RANGE s, then turns.
+// Nothing under its middle (the hero pushed it off — he shoves it before
+// him, its body kept HERO_HALF px off his middle while his feet are within
+// HERO_BAND px of its height) it falls (FALL_G px/s²) till it comes down on
+// something (`landing`), there squashed LAND_SQUASH flatter (and as much
+// longer) and getting its shape back over the cfg's fallRecover s.
+//
+// Its slime trail: a point under its tail end every TRAIL_STEP px it
+// creeps (TRAIL_MOST at the most), drawn as a thin line (TRAIL_W px) of
+// CAVE_CFG.colors.slime TRAIL_ALPHA see-through, fading out over the cfg's
+// trailLife s in TRAIL_BANDS steps (one draw for each).
+//
+const SPRITE_BODY = 'cave0-slug-body-v2'
+const SPRITE_STEM = 'cave0-slug-stem-v2-'
+const SPRITE_EYE = 'cave0-slug-eye-v2-'
 const PIECE = 'slug'
 const GRAIN_SEED = 9620
 const SLUG_H = 46
 const BAKE_SCALE = 2
 const TINT = 0.82
-const BACK_DIM = 0.72
-const BACK_UP = 5
 const BYTE_MAX = 255
-const CREEP = 5
-const STRETCH = 0.13
-const ARCH = 7
-const THICK = 0.06
-const TURN = 2.4
-const BEND_R = 24
-const BEND_LEAST = 0.45
-const STRIPS = 12
-const STRIP_OVERLAP = 2
-const SOLE_AVG = 8
+const DOME = { x1: 975, x2: 1340, mid: 1090, top: 300, left: 357, right: 440, split: 1128 }
+const STALK_ALPHA = 32
+const PUPIL_DARK = 60
+const EYE_GROW = 1.05
+const EYE_PAD = 4
+const STEM_PAD = 6
+const BASE_BAND = 10
+const LUMA = { r: 0.299, g: 0.587, b: 0.114 }
+const BODY_TOP = 270
+const SOLE_Y = 762
+const SOLE_BAND = 120
+const FLANK_BAND = 220
+const FLANK = 0.35
+const COLS = 24
+const ROWS = 6
+const ROW_BIAS = 1.6
+const FOOT_SINK = 1
 const LEAN_MOST = 0.5
-const FOOT_SINK = 3
-const DEG = 180 / Math.PI
+const SOLE_AVG = 8
+const WAVE_LEN = 0.34
+const TAIL_SHARE = 0.3
+const TAIL_STRETCH = 0.08
+const TAIL_EASE = 1.2
+const WAVE_EASE = 1.5
+const ACCEL = 4
+const TURN_LAG = 0.6
+const STALK_SWAY = 0.14
+const STALK_HZ = [0.13, 0.31]
+const STALK_EXT = 0.06
+const STALK_EXT_HZ = 0.09
+const GAZE_TILT = 0.35
+const RETRACT_EXT = 0.3
+const RETRACT_RATE = 14
+const RECOVER_RATE = 1.2
+const FEAR_R = 60
+const FEAR_SPEED = 40
+const CALM_TIME = 1.5
+const IDLE_CHANCE = 0.06
+const IDLE_TIME = 2
+const IDLE_TIME_RANGE = 3
+const LOOK_AHEAD = 6
+const MAX_SLOPE = 0.45
+const INSPECT_TIME = 1.2
+const INSPECT_TIME_RANGE = 1
+const HERO_HALF = 14
+const HERO_BAND = 8
+const FALL_G = 900
+const LAND_SQUASH = 0.22
+const TRAIL_STEP = 3
+const TRAIL_MOST = 160
+const TRAIL_W = 1.3
+const TRAIL_ALPHA = 0.32
+const TRAIL_BANDS = 4
+const TRAIL_GAP = 12
+const STATE = { IDLE: 'idle', CRAWL: 'crawl', INSPECT: 'inspect', TURN: 'turn', RETRACT: 'retract', FALL: 'fall', LAND: 'land' }
+const CFG = CAVE_CFG.slug
 const HALF = 0.5
-const bakedFor = new WeakSet()
+const TAU = Math.PI * 2
+const looks = new WeakMap()
 
 /**
- * Creates the slug creeping on a platform's top.
+ * Creates a slug lying on something.
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
- * @param {Object} cfg.p - PLATFORMS entry it creeps on
- * @param {number} cfg.x1 - Left end of its stretch (world X)
- * @param {number} cfg.x2 - Right end of its stretch (world X)
+ * @param {*} cfg.support - What it lies on (handed back to `surface`)
+ * @param {(support: *, x: number) => number|null} cfg.surface - The soil's top of a support at a world X (null: nothing there)
+ * @param {(x: number, y1: number, y2: number) => {support: *, y: number}|null} cfg.landing - What a falling slug at a world X comes down on between two world Y's
+ * @param {number} cfg.x - World X of its middle
+ * @param {number} [cfg.x1] - Left end of where it creeps (world X; none: anywhere)
+ * @param {number} [cfg.x2] - Right end of where it creeps
+ * @param {number} [cfg.dir=1] - Way it faces (1: right)
+ * @param {number} [cfg.seed=0] - Its own draw (its stalks' sway)
  * @returns {Object} Slug inst
  */
 export function create(cfg) {
-  const { k, p, x1, x2 } = cfg
-  bake(k)
-  const w = Atlas.widthAt(PIECE, SLUG_H)
-  const tint = Math.round(BYTE_MAX * TINT)
-  const back = Math.round(BYTE_MAX * TINT * BACK_DIM)
+  const { k } = cfg
+  const look = looks.get(k) ?? bake(k)
+  looks.set(k, look)
+  const dir = cfg.dir ?? 1
+  const seed = cfg.seed ?? 0
+  const len = look.w * look.scale
+  const verts = (COLS + 1) * (ROWS + 1)
   return {
     k,
-    p,
-    w,
-    x1,
-    x2,
-    tail: (x1 + x2) * HALF - w * HALF,
-    dir: 1,
-    len: w * (1 - STRETCH),
-    step: 0,
-    cycle: 2 * STRETCH * w / CREEP,
-    turn: 0,
-    quads: Array.from({ length: STRIPS }, (_, i) => k.quad(i / STRIPS, 0, 1 / STRIPS, 1)),
-    strips: Array.from({ length: STRIPS }, () => ({ x: 0, facing: 1, back: false, lift: 0, round: 1 })),
-    tintRgb: k.rgb(tint, tint, tint),
-    backRgb: k.rgb(back, back, back)
+    look,
+    support: cfg.support,
+    surface: cfg.surface,
+    landing: cfg.landing,
+    x1: cfg.x1 ?? -Infinity,
+    x2: cfg.x2 ?? Infinity,
+    dir,
+    head: cfg.x + dir * len * HALF,
+    len,
+    y: cfg.surface(cfg.support, cfg.x) ?? 0,
+    vy: 0,
+    speed: 0,
+    state: STATE.CRAWL,
+    wait: 0,
+    phase: 0,
+    waveK: 0,
+    tailK: 0,
+    turnP: 0,
+    tailX0: 0,
+    landT: 0,
+    calmFor: 0,
+    retracted: false,
+    gaze: 0,
+    t: seed * TAU,
+    stalks: look.stalks.map((stalk, i) => ({ ext: 1, sway: 0, phases: [seed + i * 1.7, seed * 2.3 + i, seed * 0.7 + i * 2.9] })),
+    pts: Array.from({ length: verts }, () => k.vec2(0, 0)),
+    uv: look.uv,
+    back: [],
+    front: [],
+    cols: Array.from({ length: COLS + 1 }, () => ({ x: 0, y: 0, nx: 0, ny: -1, tx: 1, ty: 0, cos: 1 })),
+    trail: [],
+    walked: 0,
+    batch: PolyBatch.create(),
+    tint: k.rgb(Math.round(BYTE_MAX * TINT), Math.round(BYTE_MAX * TINT), Math.round(BYTE_MAX * TINT)),
+    slime: getRGB(k, CAVE_CFG.colors.slime),
+    pos: k.vec2(0, 0)
   }
 }
 
 /**
- * Creeps it on a step (or on with its turn).
+ * Runs it on: its ways, its fall, its waves, its stalks, its trail.
  * @param {Object} inst - Slug inst
  * @param {number} dt - Seconds since the last frame
+ * @param {{x: number, feet: number, vx: number}|null} [hero] - The hero (null: none about)
  */
-export function onUpdate(inst, dt) {
-  if (inst.turn > 0) {
-    inst.turn = Math.max(0, inst.turn - dt)
-    inst.turn === 0 && (inst.dir = -inst.dir)
-    return
-  }
-  inst.step = (inst.step + dt / inst.cycle) % 1
-  const head = inst.tail + inst.dir * inst.len
-  inst.len = lengthAt(inst)
-  inst.step >= HALF && (inst.tail = head - inst.dir * inst.len)
-  const reach = inst.tail + inst.dir * inst.len
-  if (inst.dir > 0 ? reach < inst.x2 : reach > inst.x1) return
-  inst.turn = TURN
-  inst.step = 0
+export function onUpdate(inst, dt, hero = null) {
+  if (dt <= 0) return
+  inst.t += dt
+  const threat = inst.state !== STATE.FALL && inst.state !== STATE.LAND && fears(inst, hero)
+  threat && inst.state !== STATE.RETRACT && setState(inst, STATE.RETRACT)
+  inst.calmFor = threat ? CALM_TIME : Math.max(0, inst.calmFor - dt)
+  hero && inst.state !== STATE.FALL && inst.state !== STATE.TURN && pushedBy(inst, hero)
+  STEPS[inst.state](inst, dt)
+  const ground = inst.state === STATE.FALL ? null : inst.surface(inst.support, middleOf(inst))
+  ground !== null && (inst.y = ground)
+  inst.state !== STATE.FALL && inst.state !== STATE.TURN && ground === null && startFall(inst)
+  const share = inst.speed / CFG.crawlSpeed
+  inst.waveK += (share - inst.waveK) * Math.min(1, WAVE_EASE * dt)
+  inst.tailK += (share - inst.tailK) * Math.min(1, TAIL_EASE * dt)
+  inst.phase = (inst.phase + (CFG.waveHzRest * inst.waveK + CFG.waveHz * inst.speed) * TAU * dt) % TAU
+  moveStalks(inst, dt)
+  ageTrail(inst)
 }
 
 /**
- * Draws it along the soil's top where it is (see STRIPS): what of it has
- * bent back behind it first, then the rest.
+ * Draws its slime trail, its eye stalks (behind it) and its body.
  * @param {Object} inst - Slug inst
  */
 export function onDraw(inst) {
-  const bent = inst.turn > 0 ? 1 - inst.turn / TURN : 0
-  const fold = inst.len * (1 - bent)
-  const arch = inst.turn > 0 || inst.step < HALF ? 0 : Math.sin(Math.PI * (inst.step - HALF) / HALF) * ARCH
-  const stretched = (inst.len / inst.w - 1 + STRETCH) / (2 * STRETCH)
-  const h = SLUG_H * (1 + THICK * (1 - 2 * stretched))
+  const k = inst.k
+  const frame = k.getSprite(SPRITE_BODY)?.data?.frames?.[0]
+  if (!frame) return
+  drawTrail(inst)
+  pose(inst)
+  inst.look.stalks.forEach((stalk, i) => drawStalk(inst, stalk, inst.stalks[i]))
+  inst.back.length && k.drawPolygon({ pts: inst.pts, uv: inst.uv, indices: inst.back, tex: frame.tex, color: inst.tint })
+  inst.front.length && k.drawPolygon({ pts: inst.pts, uv: inst.uv, indices: inst.front, tex: frame.tex, color: inst.tint })
+}
+
+//
+// What it does each frame in each of its ways.
+//
+const STEPS = {
+  [STATE.CRAWL]: crawl,
+  [STATE.IDLE]: rest,
+  [STATE.INSPECT]: inspect,
+  [STATE.TURN]: turn,
+  [STATE.RETRACT]: retract,
+  [STATE.FALL]: fall,
+  [STATE.LAND]: land
+}
+function crawl(inst, dt) {
+  ease(inst, CFG.crawlSpeed, dt)
+  inst.head += inst.dir * inst.speed * dt
+  trailOn(inst, inst.speed * dt)
+  inst.gaze += -inst.gaze * Math.min(1, CFG.stalkReact * dt)
+  if (blocked(inst)) {
+    setState(inst, STATE.INSPECT)
+    inst.wait = INSPECT_TIME + Math.random() * INSPECT_TIME_RANGE
+    return
+  }
+  Math.random() < IDLE_CHANCE * dt && rest(inst, 0, true)
+}
+//
+// Resting where it is (`start`: it has just stopped to rest).
+//
+function rest(inst, dt, start = false) {
+  if (start) {
+    setState(inst, STATE.IDLE)
+    inst.wait = IDLE_TIME + Math.random() * IDLE_TIME_RANGE
+    return
+  }
+  ease(inst, 0, dt)
+  inst.head += inst.dir * inst.speed * dt
+  inst.wait -= dt
+  inst.wait <= 0 && setState(inst, STATE.CRAWL)
+}
+function inspect(inst, dt) {
+  ease(inst, 0, dt)
+  inst.head += inst.dir * inst.speed * dt
+  inst.gaze += (1 - inst.gaze) * Math.min(1, CFG.stalkReact * dt)
+  inst.wait -= dt
+  inst.wait > 0 || inst.speed > 0 || startTurn(inst)
+}
+function startTurn(inst) {
+  setState(inst, STATE.TURN)
+  inst.turnP = 0
+  inst.tailX0 = inst.head - inst.dir * inst.len
+}
+function turn(inst, dt) {
+  inst.gaze += -inst.gaze * Math.min(1, CFG.stalkReact * dt)
+  inst.turnP = Math.min(1, inst.turnP + dt / CFG.turnTime)
+  if (inst.turnP < 1) return
+  inst.head = inst.tailX0
+  inst.dir = -inst.dir
+  setState(inst, STATE.CRAWL)
+}
+function retract(inst, dt) {
+  ease(inst, 0, dt * RETRACT_RATE / ACCEL)
+  inst.head += inst.dir * inst.speed * dt
+  inst.calmFor <= 0 && setState(inst, STATE.CRAWL)
+}
+function startFall(inst) {
+  inst.vy = 0
+  inst.speed = 0
+  setState(inst, STATE.FALL)
+}
+function fall(inst, dt) {
+  const from = inst.y
+  inst.vy += FALL_G * dt
+  inst.y += inst.vy * dt
+  const hit = inst.landing(middleOf(inst), from, inst.y)
+  if (!hit) return
+  inst.support = hit.support
+  inst.y = hit.y
+  inst.x1 = -Infinity
+  inst.x2 = Infinity
+  inst.landT = 0
+  setState(inst, STATE.LAND)
+}
+function land(inst, dt) {
+  inst.landT += dt
+  inst.landT >= CFG.fallRecover && setState(inst, STATE.CRAWL)
+}
+function setState(inst, state) {
+  inst.state = state
+  inst.retracted = state === STATE.RETRACT || state === STATE.FALL || state === STATE.LAND
+}
+//
+// Its pace eased toward `want` (see ACCEL).
+//
+function ease(inst, want, dt) {
+  const d = want - inst.speed
+  inst.speed += Math.sign(d) * Math.min(Math.abs(d), ACCEL * dt)
+}
+//
+// What stops it creeping on: the end of its span, an edge, a steep rise
+// or drop.
+//
+function blocked(inst) {
+  const ahead = inst.head + inst.dir * LOOK_AHEAD
+  const tail = inst.head - inst.dir * inst.len
+  if (Math.max(ahead, tail) > inst.x2 || Math.min(ahead, tail) < inst.x1) return true
+  const y = inst.surface(inst.support, ahead)
+  const here = inst.surface(inst.support, inst.head)
+  return y === null || here === null || Math.abs(here - y) / LOOK_AHEAD > MAX_SLOPE
+}
+//
+// Whether something comes at it (see FEAR_R).
+//
+function fears(inst, hero) {
+  return Boolean(hero) && Math.abs(hero.vx) > FEAR_SPEED && Math.hypot(hero.x - inst.head, hero.feet - soleAtMiddle(inst)) < FEAR_R
+}
+//
+// Shoved on before the hero walking into it (see HERO_HALF).
+//
+function pushedBy(inst, hero) {
+  const mid = middleOf(inst)
+  const sole = inst.surface(inst.support, mid)
+  if (sole === null || hero.feet < sole - inst.look.h - HERO_BAND || hero.feet > sole + HERO_BAND) return
+  const left = Math.min(inst.head, inst.head - inst.dir * inst.len)
+  const right = left + inst.len
+  if (hero.x < mid && hero.vx > 0 && hero.x + HERO_HALF > left) inst.head += hero.x + HERO_HALF - left
+  else if (hero.x >= mid && hero.vx < 0 && hero.x - HERO_HALF < right) inst.head -= right - (hero.x - HERO_HALF)
+}
+function middleOf(inst) {
+  return inst.state === STATE.TURN ? inst.tailX0 + inst.dir * inst.len * HALF : inst.head - inst.dir * inst.len * HALF
+}
+function soleAtMiddle(inst) {
+  return inst.state === STATE.FALL ? inst.y : inst.surface(inst.support, middleOf(inst)) ?? inst.y
+}
+//
+// Its stalks swaying, reaching, looking, pulled in or let out.
+//
+function moveStalks(inst, dt) {
+  inst.stalks.forEach(stalk => {
+    const [a, b, c] = stalk.phases
+    stalk.sway = (Math.sin(inst.t * STALK_HZ[0] * TAU + a) + Math.sin(inst.t * STALK_HZ[1] * TAU + b) * HALF) * STALK_SWAY
+    const want = inst.retracted ? RETRACT_EXT : 1 + Math.sin(inst.t * STALK_EXT_HZ * TAU + c) * STALK_EXT
+    const rate = want < stalk.ext ? (inst.retracted ? RETRACT_RATE : CFG.stalkReact) : (inst.calmFor > 0 ? 0 : RECOVER_RATE)
+    stalk.ext += (want - stalk.ext) * Math.min(1, rate * dt)
+  })
+}
+//
+// A point of its trail under its tail end every TRAIL_STEP px it creeps.
+//
+function trailOn(inst, step) {
+  inst.walked += step
+  if (inst.walked < TRAIL_STEP) return
+  inst.walked = 0
+  const x = inst.head - inst.dir * inst.len
+  const y = inst.surface(inst.support, x)
+  y !== null && inst.trail.push({ x, y, t: inst.t })
+  inst.trail.length > TRAIL_MOST && inst.trail.shift()
+}
+function ageTrail(inst) {
+  while (inst.trail.length && inst.t - inst.trail[0].t > CFG.trailLife) inst.trail.shift()
+}
+//
+// Its body's mesh laid for this frame: each column on the soil (or level
+// in the air, falling), its sole's waves, its turn.
+//
+function pose(inst) {
+  const { look, cols } = inst
+  const falling = inst.state === STATE.FALL
+  const squash = inst.state === STATE.LAND ? LAND_SQUASH * (1 - inst.landT / CFG.fallRecover) ** 2 : 0
+  const turning = inst.state === STATE.TURN
+  let along = 0
+  cols.forEach((col, c) => {
+    const px = c / COLS * look.w
+    const fromHead = (look.w - px) * look.scale * (1 + squash * HALF) * (1 + stretchAt(inst, px))
+    col.cos = turning ? Math.cos(turnAt(inst, px)) : 1
+    col.d = fromHead
+  })
+  const tailX = turning ? inst.tailX0 : inst.head - inst.dir * cols[0].d
+  const offset = turning ? inst.len * cols.reduce((sum, col) => sum + (1 - col.cos) * HALF, 0) / cols.length : 0
   let left = Infinity
   let right = -Infinity
-  inst.strips.forEach((strip, i) => {
-    const s = (i + HALF) / STRIPS * inst.len
-    const t = s / inst.len * 2 - 1
-    strip.back = s > fold
-    strip.x = inst.tail + inst.dir * (strip.back ? 2 * fold - s : s)
-    strip.facing = strip.back ? -inst.dir : inst.dir
-    strip.lift = strip.back ? BACK_UP : arch * (1 - t * t)
-    strip.round = bent > 0 ? roundAt(Math.abs(s - fold)) : 1
-    left = Math.min(left, strip.x)
-    right = Math.max(right, strip.x)
+  for (let c = 0; c < cols.length; c++) {
+    along += c ? (cols[c - 1].d - cols[c].d) * (turning ? (cols[c].cos + cols[c - 1].cos) * HALF : 1) : 0
+    cols[c].x = tailX + inst.dir * (offset + along)
+    left = Math.min(left, cols[c].x)
+    right = Math.max(right, cols[c].x)
+  }
+  const sole = soleOf(inst, left, right, falling)
+  cols.forEach(col => {
+    const t = (col.x - sole.mid) / sole.half
+    const lean = Math.max(-LEAN_MOST, Math.min(LEAN_MOST, Math.atan((sole.tilt + 2 * t * sole.bow) / sole.half)))
+    col.y = sole.m + t * sole.tilt + t * t * sole.bow + FOOT_SINK
+    col.tx = Math.cos(lean)
+    col.ty = Math.sin(lean)
+    col.nx = Math.sin(lean)
+    col.ny = -Math.cos(lean)
   })
-  const sole = soleOf(inst, left, right)
-  const step = inst.len / STRIPS
-  inst.strips.forEach((strip, i) => strip.back && drawStrip(inst, i, strip, sole, step, h))
-  inst.strips.forEach((strip, i) => strip.back || drawStrip(inst, i, strip, sole, step, h))
+  layVertices(inst, squash)
+  layIndices(inst)
 }
 //
-// How tall it stands `d` px of its length off the bend of its turn (see
-// BEND_R): a quarter circle down to BEND_LEAST at the bend.
+// The curve its sole lies on between two world X's: through the soil's top
+// (averaged) under both and their middle — level at its height falling.
 //
-function roundAt(d) {
-  if (d >= BEND_R) return 1
-  const u = 1 - d / BEND_R
-  return Math.max(BEND_LEAST, Math.sqrt(1 - u * u))
-}
-//
-// Its length at this point of its step: stretching over the first half,
-// gathering over the second, each eased.
-//
-function lengthAt(inst) {
-  const u = inst.step < HALF ? inst.step / HALF : 1 - (inst.step - HALF) / HALF
-  const eased = u * u * (3 - 2 * u)
-  return inst.w * (1 - STRETCH + 2 * STRETCH * eased)
-}
-//
-// The curve its sole lies on between two world X's: through the soil's
-// top (averaged) under both and their middle.
-//
-function soleOf(inst, left, right) {
+function soleOf(inst, left, right, falling) {
   const half = Math.max(1, (right - left) * HALF)
-  const a = groundAt(inst, left)
-  const m = groundAt(inst, left + half)
-  const b = groundAt(inst, right)
+  const a = falling ? inst.y : groundAt(inst, left)
+  const m = falling ? inst.y : groundAt(inst, left + half)
+  const b = falling ? inst.y : groundAt(inst, right)
   return { mid: left + half, half, m, tilt: (b - a) * HALF, bow: (a + b) * HALF - m }
 }
+//
+// The soil's top at a world X averaged over SOLE_AVG px either way (where
+// there is any; under none, the soil under its middle).
+//
 function groundAt(inst, x) {
-  const p = inst.p
-  return (Platform.surfaceAt(p, x - SOLE_AVG) + Platform.surfaceAt(p, x) + Platform.surfaceAt(p, x + SOLE_AVG)) / 3
+  let sum = 0
+  let n = 0
+  for (let dx = -SOLE_AVG; dx <= SOLE_AVG; dx += SOLE_AVG) {
+    const y = inst.surface(inst.support, x + dx)
+    y !== null && (sum += y, n++)
+  }
+  return n ? sum / n : soleAtMiddle(inst)
 }
 //
-// The i-th slice from its tail, standing on its sole where it is (lifted
-// as its body arches, or as it lies behind), leaning with the sole there:
-// the picture's slice for that part of it (mirrored facing left).
+// Every vertex of the mesh off its column's sole point: up square to the
+// soil by its height over the picture's sole (squashed landing), on along
+// the soil by its sole's wave (and its flank's swell).
 //
-function drawStrip(inst, i, strip, sole, step, h) {
+function layVertices(inst, squash) {
+  const { look, cols, pts } = inst
+  const amp = CFG.waveAmp * inst.waveK
+  for (let c = 0; c <= COLS; c++) {
+    const col = cols[c]
+    const px = c / COLS * look.w
+    const wave = Math.sin(TAU * px / (look.w * WAVE_LEN) - inst.phase)
+    const way = inst.dir * Math.sign(col.cos || 1) * Math.abs(col.cos)
+    for (let r = 0; r <= ROWS; r++) {
+      const py = look.rows[r]
+      const sole = smooth((py - (SOLE_Y - SOLE_BAND)) / SOLE_BAND)
+      const flank = smooth((py - (SOLE_Y - FLANK_BAND)) / (FLANK_BAND - SOLE_BAND)) * (1 - sole)
+      const up = (SOLE_Y - py) * look.scale * (1 - squash) + flank * FLANK * amp * Math.max(0, wave) ** 2
+      const on = sole * amp * wave * way
+      pts[c * (ROWS + 1) + r].set(col.x + col.tx * on * inst.dir + col.nx * up, col.y + col.ty * on * inst.dir + col.ny * up)
+    }
+  }
+}
+//
+// The mesh's triangles, the part of it turned round (nearer the eye) last.
+//
+function layIndices(inst) {
+  const { back, front, cols } = inst
+  back.length = 0
+  front.length = 0
+  for (let c = 0; c < COLS; c++) {
+    const out = (cols[c].cos + cols[c + 1].cos) * HALF < 0 ? front : back
+    for (let r = 0; r < ROWS; r++) {
+      const a = c * (ROWS + 1) + r
+      const b = a + ROWS + 1
+      out.push(a, b, b + 1, a, b + 1, a + 1)
+    }
+  }
+}
+//
+// How far round a part of it `px` along its picture has turned (rad): its
+// head first, its tail TURN_LAG of the turn behind.
+//
+function turnAt(inst, px) {
+  const p = inst.turnP * (1 + TURN_LAG) - TURN_LAG * (1 - px / inst.look.w)
+  return Math.PI * smooth(p)
+}
+//
+// How much longer a part of its tail is, stretched as it creeps.
+//
+function stretchAt(inst, px) {
+  const tail = inst.look.w * TAIL_SHARE
+  return px >= tail ? 0 : TAIL_STRETCH * inst.tailK * smooth(1 - px / tail)
+}
+function smooth(u) {
+  const t = Math.max(0, Math.min(1, u))
+  return t * t * (3 - 2 * t)
+}
+//
+// An eye stalk off its base on the head (where the mesh has it now): its
+// stem stretched along its way (`ext`), its eye at the stem's end.
+//
+function drawStalk(inst, stalk, live) {
   const k = inst.k
-  const t = (strip.x - sole.mid) / sole.half
-  const lean = Math.max(-LEAN_MOST, Math.min(LEAN_MOST, Math.atan((sole.tilt + 2 * t * sole.bow) / sole.half)))
-  k.drawSprite({
-    sprite: SPRITE,
-    quad: inst.quads[i],
-    pos: k.vec2(strip.x, sole.m + t * sole.tilt + t * t * sole.bow + FOOT_SINK - strip.lift),
-    anchor: 'bot',
-    width: step + STRIP_OVERLAP,
-    height: h * strip.round,
-    angle: lean * DEG,
-    flipX: strip.facing < 0,
-    color: strip.back ? inst.backRgb : inst.tintRgb
-  })
+  const base = meshAt(inst, stalk.base.x, stalk.base.y)
+  const head = inst.cols[COLS]
+  const facing = inst.dir * Math.sign(head.cos || 1)
+  const lean = Math.atan2(head.ty, head.tx) * inst.dir
+  const angle = stalk.angle + live.sway - inst.gaze * GAZE_TILT
+  const ux = Math.cos(angle) * facing
+  const uy = Math.sin(angle)
+  const wx = ux * Math.cos(lean) - uy * Math.sin(lean)
+  const wy = ux * Math.sin(lean) + uy * Math.cos(lean)
+  const len = stalk.len * live.ext * Math.max(Math.abs(head.cos), HALF)
+  inst.pos.x = base.x
+  inst.pos.y = base.y
+  k.drawSprite({ sprite: stalk.stem, pos: inst.pos, anchor: 'bot', width: stalk.stemW, height: len, angle: Math.atan2(wx, -wy) * 180 / Math.PI, flipX: facing < 0, color: inst.tint })
+  inst.pos.x = base.x + wx * len
+  inst.pos.y = base.y + wy * len
+  k.drawSprite({ sprite: stalk.eye, pos: inst.pos, anchor: 'center', width: stalk.eyeW, height: stalk.eyeW, flipX: facing < 0, color: inst.tint })
 }
 //
-// Its picture, baked once per live k (at BAKE_SCALE over its drawn size).
+// Where a point of its picture (px) lies on the mesh now.
+//
+function meshAt(inst, px, py) {
+  const { look, pts } = inst
+  const u = Math.max(0, Math.min(COLS - 1e-6, px / look.w * COLS))
+  const c = Math.floor(u)
+  let r = 0
+  while (r < ROWS - 1 && look.rows[r + 1] < py) r++
+  const v = Math.max(0, Math.min(1, (py - look.rows[r]) / (look.rows[r + 1] - look.rows[r])))
+  const a = pts[c * (ROWS + 1) + r]
+  const b = pts[(c + 1) * (ROWS + 1) + r]
+  const d = pts[c * (ROWS + 1) + r + 1]
+  const e = pts[(c + 1) * (ROWS + 1) + r + 1]
+  const f = u - c
+  return {
+    x: (a.x * (1 - f) + b.x * f) * (1 - v) + (d.x * (1 - f) + e.x * f) * v,
+    y: (a.y * (1 - f) + b.y * f) * (1 - v) + (d.y * (1 - f) + e.y * f) * v
+  }
+}
+//
+// Its slime trail: each piece in the band of its age, one draw a band.
+//
+function drawTrail(inst) {
+  const { trail, batch, k } = inst
+  for (let band = TRAIL_BANDS - 1; band >= 0; band--) {
+    for (let i = 1; i < trail.length; i++) {
+      const a = trail[i - 1]
+      const b = trail[i]
+      const age = (inst.t - b.t) / CFG.trailLife
+      Math.min(TRAIL_BANDS - 1, Math.floor(age * TRAIL_BANDS)) === band && Math.abs(b.x - a.x) < TRAIL_GAP && PolyBatch.addLine(batch, a.x, a.y, b.x, b.y, TRAIL_W, inst.slime)
+    }
+    PolyBatch.flush(batch, k, TRAIL_ALPHA * (1 - band / TRAIL_BANDS))
+  }
+}
+//
+// Its pictures, cut and baked on this k (see DOME): the body's (its mesh's
+// rows and texture spots kept), each stalk's stem and eye.
 //
 function bake(k) {
-  if (bakedFor.has(k)) return
-  const h = SLUG_H * BAKE_SCALE
+  const src = Atlas.piece(PIECE)
+  const w = src.width
+  const h = src.height
+  const image = src.getContext('2d').getImageData(0, 0, w, h)
+  const parts = stalkParts(image)
+  const f = SLUG_H * BAKE_SCALE / h
+  const body = document.createElement('canvas')
+  body.width = Math.round(w * f)
+  body.height = Math.round((h - BODY_TOP) * f)
+  const cut = document.createElement('canvas')
+  cut.width = w
+  cut.height = h
+  const bodyImage = new ImageData(new Uint8ClampedArray(image.data), w, h)
+  parts.forEach(part => part.pixels.forEach(i => (bodyImage.data[i * 4 + 3] = 0)))
+  cut.getContext('2d').putImageData(bodyImage, 0, 0)
+  body.getContext('2d').drawImage(cut, 0, BODY_TOP, w, h - BODY_TOP, 0, 0, body.width, body.height)
+  applyForestFilmGrainToCanvas(body, GRAIN_SEED)
+  k.loadSprite(SPRITE_BODY, body, { singular: true, filter: 'linear' })
+  const scale = SLUG_H / h
+  const rows = Array.from({ length: ROWS + 1 }, (_, r) => BODY_TOP + (h - BODY_TOP) * (r / ROWS) ** (1 / ROW_BIAS))
+  const uv = []
+  for (let c = 0; c <= COLS; c++) rows.forEach(y => uv.push(k.vec2(c / COLS, (y - BODY_TOP) / (h - BODY_TOP))))
+  const stalks = parts.map((part, i) => bakeStalk(k, image, part, i, f, scale))
+  return { w, h: (SOLE_Y - BODY_TOP) * scale, scale, rows, uv, stalks }
+}
+//
+// The two eye stalks: the biggest piece of the picture over DOME (alpha
+// STALK_ALPHA at least) either side of DOME.split, the back one first;
+// each its pixels (index into the picture).
+//
+function stalkParts(image) {
+  return [[DOME.x1, DOME.split - 1], [DOME.split, Math.min(DOME.x2, image.width - 1)]].map(([x1, x2]) => {
+    const seen = new Uint8Array(image.width * image.height)
+    let best = null
+    for (let x = x1; x <= x2; x++) {
+      for (let y = 0; y < domeY(x); y++) {
+        const i = y * image.width + x
+        if (seen[i] || image.data[i * 4 + 3] < STALK_ALPHA) continue
+        const part = flood(image, seen, i, x1, x2)
+        best = !best || part.pixels.length > best.pixels.length ? part : best
+      }
+    }
+    return best
+  })
+}
+function flood(image, seen, start, x1, x2) {
+  const { width: w, data } = image
+  const pixels = []
+  const stack = [start]
+  seen[start] = 1
+  while (stack.length) {
+    const i = stack.pop()
+    pixels.push(i)
+    const x = i % w
+    const y = (i - x) / w
+    const near = [x > x1 ? i - 1 : -1, x < x2 ? i + 1 : -1, y > 0 ? i - w : -1, y + 1 < domeY(x) ? i + w : -1]
+    near.forEach(j => j >= 0 && !seen[j] && data[j * 4 + 3] >= STALK_ALPHA && (seen[j] = 1, stack.push(j)))
+  }
+  return { pixels }
+}
+//
+// The arch over the head the stalks are cut off at (picture px).
+//
+function domeY(x) {
+  if (x < DOME.x1 || x > DOME.x2) return 0
+  const side = x < DOME.mid ? (DOME.mid - x) / (DOME.mid - DOME.x1) : (x - DOME.mid) / (DOME.x2 - DOME.mid)
+  const end = x < DOME.mid ? DOME.left : DOME.right
+  return DOME.top + (end - DOME.top) * side * side
+}
+//
+// One stalk baked: its eye (round its pupil's middle) and its stem (the
+// rest of it, turned upright about its base).
+//
+function bakeStalk(k, image, part, i, f, scale) {
+  const { width: w, data } = image
+  let px = 0
+  let py = 0
+  let dark = 0
+  let top = Infinity
+  let bx = 0
+  let bases = 0
+  part.pixels.forEach(p => {
+    const x = p % w
+    const y = (p - x) / w
+    top = Math.min(top, y)
+    const luma = data[p * 4] * LUMA.r + data[p * 4 + 1] * LUMA.g + data[p * 4 + 2] * LUMA.b
+    luma < PUPIL_DARK && data[p * 4 + 3] > BYTE_MAX * HALF && (px += x, py += y, dark++)
+    y > domeY(x) - BASE_BAND && (bx += x, bases++)
+  })
+  const eye = { x: px / Math.max(1, dark), y: py / Math.max(1, dark) }
+  const r = (eye.y - top) * EYE_GROW
+  const base = { x: bx / Math.max(1, bases), y: domeY(bx / Math.max(1, bases)) }
+  const angle = Math.atan2(eye.y - base.y, eye.x - base.x)
+  const len = Math.hypot(eye.x - base.x, eye.y - base.y)
+  const eyeCanvas = pieceCanvas(image, part.pixels, p => dist(p, w, eye) <= r)
+  const stemCanvas = pieceCanvas(image, part.pixels, p => dist(p, w, eye) > r)
+  const half = part.pixels.reduce((most, p) => Math.max(most, Math.abs(cross(p, w, base, angle))), 0) + STEM_PAD
+  const stem = document.createElement('canvas')
+  stem.width = Math.ceil(half * 2 * f)
+  stem.height = Math.ceil((len + STEM_PAD) * f)
+  const ctx = stem.getContext('2d')
+  ctx.translate(stem.width * HALF, stem.height)
+  ctx.scale(f, f)
+  ctx.rotate(-Math.PI * HALF - angle)
+  ctx.translate(-base.x, -base.y)
+  ctx.drawImage(stemCanvas, 0, 0)
+  const eyeSize = Math.ceil((r + EYE_PAD) * 2 * f)
+  const eyeOut = document.createElement('canvas')
+  eyeOut.width = eyeSize
+  eyeOut.height = eyeSize
+  eyeOut.getContext('2d').drawImage(eyeCanvas, eye.x - r - EYE_PAD, eye.y - r - EYE_PAD, (r + EYE_PAD) * 2, (r + EYE_PAD) * 2, 0, 0, eyeSize, eyeSize)
+  applyForestFilmGrainToCanvas(stem, GRAIN_SEED + 1 + i * 2)
+  applyForestFilmGrainToCanvas(eyeOut, GRAIN_SEED + 2 + i * 2)
+  k.loadSprite(SPRITE_STEM + i, stem, { singular: true, filter: 'linear' })
+  k.loadSprite(SPRITE_EYE + i, eyeOut, { singular: true, filter: 'linear' })
+  return {
+    stem: SPRITE_STEM + i,
+    eye: SPRITE_EYE + i,
+    base,
+    angle,
+    len: len * scale,
+    stemW: stem.width / f * scale,
+    eyeW: eyeSize / f * scale
+  }
+}
+//
+// A canvas of the whole picture's size holding only those of a piece's
+// pixels that `keep` takes.
+//
+function pieceCanvas(image, pixels, keep) {
+  const { width: w, height: h, data } = image
+  const out = new ImageData(w, h)
+  pixels.forEach(p => keep(p) && out.data.set(data.subarray(p * 4, p * 4 + 4), p * 4))
   const canvas = document.createElement('canvas')
-  canvas.width = Math.round(Atlas.widthAt(PIECE, h))
+  canvas.width = w
   canvas.height = h
-  Atlas.drawPiece(canvas.getContext('2d'), PIECE, canvas.width / 2, h, h)
-  applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
-  k.loadSprite(SPRITE, canvas, { singular: true, filter: 'linear' })
-  bakedFor.add(k)
+  canvas.getContext('2d').putImageData(out, 0, 0)
+  return canvas
+}
+function dist(p, w, at) {
+  const x = p % w
+  return Math.hypot(x - at.x, (p - x) / w - at.y)
+}
+//
+// How far a pixel lies off a line through `at` heading `angle` (px).
+//
+function cross(p, w, at, angle) {
+  const x = p % w
+  return (x - at.x) * Math.sin(angle) - ((p - x) / w - at.y) * Math.cos(angle)
 }

@@ -17,6 +17,10 @@ import * as Layout from './cave-layout.js'
 // A tremor of the ground is felt only on the floor it was made on: a
 // stone hanging in the air is no floor (floorOf: -1), so nothing made on
 // it reaches the soil.
+// The pool in the chamber's pocket (Layout.POCKET_POOL) lies on its floor:
+// every column of it whose soil's top as drawn (not the floor's own top,
+// held at its end short of the wall) lies more than POOL_DEEP px under its
+// level is water (poolSpan), which nothing of the floor walks into.
 //
 const STEP = 2
 const EDGE_IN = 16
@@ -25,7 +29,9 @@ const FOOT_RUN = 8
 const FOOT_RISE = 8
 const FOOT_BAND = 16
 const SLOPE_SPAN = 6
+const POOL_DEEP = 1
 let floors = null
+const pools = new Map()
 
 /**
  * The floors (built once per page).
@@ -65,6 +71,65 @@ export function topY(f, x) {
  */
 export function slope(f, x) {
   return (walkY(f, x + SLOPE_SPAN) - walkY(f, x - SLOPE_SPAN)) / (SLOPE_SPAN * 2)
+}
+
+/**
+ * The pool's water along a floor (its first and last column, found once);
+ * null on any other floor.
+ * @param {Object} f - Floor
+ * @returns {{x1: number, x2: number}|null}
+ */
+export function poolSpan(f) {
+  if (f.id !== Layout.POCKET_POOL.on) return null
+  if (pools.has(f.id)) return pools.get(f.id)
+  const pool = Layout.POCKET_POOL
+  let x1 = Infinity
+  let x2 = -Infinity
+  for (let x = Math.floor(pool.x1); x <= pool.x2; x++) {
+    if (Ground.topAt(f.p, x) - pool.level <= POOL_DEEP) continue
+    x1 = Math.min(x1, x)
+    x2 = Math.max(x2, x)
+  }
+  const span = x1 <= x2 ? { x1, x2 } : null
+  pools.set(f.id, span)
+  return span
+}
+
+/**
+ * A step along a floor stopped `shore` px short of the pool's water
+ * (poolSpan) on the side `from` is on; one from in the water or at its
+ * edge goes where it goes.
+ * @param {Object} f - Floor
+ * @param {number} from - World X it steps from
+ * @param {number} to - World X it would step to
+ * @param {number} shore - How far short of the water (px)
+ * @returns {number} World X
+ */
+export function dryStep(f, from, to, shore) {
+  const span = poolSpan(f)
+  if (!span) return to
+  if (from <= span.x1 - shore) return Math.min(to, span.x1 - shore)
+  return from >= span.x2 + shore ? Math.max(to, span.x2 + shore) : to
+}
+
+/**
+ * Where an animal on a floor may walk to: a spot held short of the pool's
+ * water as dryStep holds it — for one in the water or at its edge, out of
+ * it: its nearer shore that lies on the floor (else the other).
+ * @param {Object} f - Floor
+ * @param {number} from - World X of the animal
+ * @param {number} x - World X it would go to
+ * @param {number} shore - How far short of the water (px)
+ * @returns {number} World X
+ */
+export function dryGoal(f, from, x, shore) {
+  const span = poolSpan(f)
+  if (!span || from <= span.x1 - shore || from >= span.x2 + shore) return dryStep(f, from, x, shore)
+  const left = span.x1 - shore
+  const right = span.x2 + shore
+  const near = from - span.x1 < span.x2 - from ? left : right
+  const far = near === left ? right : left
+  return near >= f.x1 && near <= f.x2 ? near : far
 }
 
 /**

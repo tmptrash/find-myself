@@ -28,10 +28,16 @@ export const CAVE_CFG = {
       shine: '#eefbfa'          // The glint on the drop
     },
     //
-    // The sand on the upper lake's bed (cave-upper-lake.js), seen through
-    // its water: a muted ochre, its lit crest and its dark grains.
+    // The slug's slime trail on the soil (cave-slug.js): a faint wet sheen.
     //
-    upperSand: {
+    slime: '#d6e8e2',
+    devSoil: '#4a3226',         // The slug's dev scene (slug-dev.js): its test floors
+    //
+    // The sand on the beds under water (cave-sand.js: the upper lake's, the
+    // pool's), seen through the water: a muted ochre, its lit crest and its
+    // dark grains.
+    //
+    sand: {
       sand: '#b08a4e',          // The sand's body
       light: '#dcb878',         // Its rippled crest, lit from over the water
       dark: '#6a4f2a'           // Dark grains and the shade under its crest
@@ -154,6 +160,25 @@ export const CAVE_CFG = {
     sand: '#a98e66',
     farShade: 0.35,
     depthShade: 0.3
+  },
+  //
+  // The slug on the chamber's prong (cave-slug.js): how fast it creeps
+  // (crawlSpeed, px/s); its sole's muscle waves — waveHz times a second for
+  // every px/s of its pace (waveHzRest more, hardly moving), up to waveAmp
+  // px along its sole at full pace; how fast its eye stalks follow what it
+  // looks at (stalkReact, per s); how long it takes to turn round
+  // (turnTime, s) and to get its shape back after a fall (fallRecover, s);
+  // how long its slime trail lasts (trailLife, s).
+  //
+  slug: {
+    crawlSpeed: 5,
+    waveHz: 0.16,
+    waveHzRest: 0.1,
+    waveAmp: 1.3,
+    stalkReact: 3,
+    turnTime: 5,
+    fallRecover: 0.9,
+    trailLife: 30
   },
   //
   // The lurker plant by the left bank (cave-lurker.js, plant_left.png):
@@ -572,7 +597,7 @@ export const CAVE_CFG = {
     // (between the two newcomers arrive far more seldom).
     //
     population: {
-      glowAphid: { start: 44, low: 36, most: 58, every: [6, 10] },
+      glowAphid: { start: 70, low: 58, most: 86, every: [5, 8] },
       worm: { start: 4, low: 3, most: 4, every: [40, 50] },
       louse: { start: 8, low: 6, most: 9, every: [35, 45] },
       blindNewt: { start: 2, low: 2, most: 2, every: [25, 20] }

@@ -222,6 +222,13 @@ const HEMMED_TIME = 1.5
 const PINCH_SIDE = 40
 const STARTLE_R = 300
 const STARTLE_TIME = 1.2
+//
+// Flung off by a stalk-eye (fling): it flies back the way it came to it,
+// FLING_UP px over the higher end of its flight, down on its run FLING_RUN
+// px back from where it was held.
+//
+const FLING_RUN = 90
+const FLING_UP = 40
 const STARTLE_TIME_RANGE = 1.4
 const STARTLE_AWAY = 0.7
 const HERO_STILL = 15
@@ -888,6 +895,26 @@ export function uncoil(inst) {
   inst.stillFor = 0
   inst.dir = -inst.dir
   dash(inst)
+}
+
+/**
+ * A stalk-eye lets the runner go flinging it off (see FLING_RUN): it flies
+ * back the way it came, lands on its run there and bolts on (as uncoil).
+ * @param {Object} inst - Runner instance
+ */
+export function fling(inst) {
+  uncoil(inst)
+  const run = inst.run
+  const s1 = run.closed ? (inst.s + inst.dir * FLING_RUN + run.len) % run.len : Math.max(END_PAD + 1, Math.min(run.len - END_PAD - 1, inst.s + inst.dir * FLING_RUN))
+  const land = Surface.sample(run, s1, inst.landAt)
+  const jump = { t: 0, crouch: 0, T: 0, x0: inst.pos.x, y0: inst.pos.y, x1: land.x, y1: land.y - HIP_LIFT * inst.unit, h: 0, s1, fx: inst.f.x, fy: inst.f.y, dx: inst.d.x, dy: inst.d.y, f: null }
+  jump.h = (jump.y0 + jump.y1) * HALF - (Math.min(jump.y0, jump.y1) - FLING_UP)
+  jump.T = 2 * Math.sqrt(2 * jump.h / JUMP_G)
+  inst.jump = jump
+  inst.speed = 0
+  inst.dip = 0
+  inst.dipV = 0
+  inst.legs.forEach(leg => (leg.step = null))
 }
 
 /**

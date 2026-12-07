@@ -228,13 +228,15 @@ const Z_NEWTS = CFG.visual.zIndex.player + 0.5
 //
 // The slug on the prong over the plants growing there with it. The pool
 // in the chamber's basin goes over the hero (he wades in it: his feet
-// show through its water), under the plants in front. What lies in the
+// show through its water), under the plants in front; the sand and grass
+// on its floor over the soil, behind him. What lies in the
 // upper lake goes under the soil (only its room cut out of the ceiling
 // shows it), as the big lake's fish do; the channels its water seeps down
 // through are a trace in that soil, as the stalk-eyes' roots are.
 //
 const Z_SLUG = Z_NEWTS
 const Z_POOL = CFG.visual.zIndex.player + 0.1
+const Z_POOL_BED = Z_TERRAIN + 0.01
 const Z_UPPER_BED = Z_FISH
 const Z_UPPER_CHANNELS = Z_STALK_ROOTS
 const Z_BITTEN_HERO = CFG.visual.zIndex.player
@@ -446,6 +448,14 @@ const SIDE_STEP = 6
 //
 const WALL_TOUCH = 4
 const TOE_RISE = 12
+//
+// Wading in the pool (his feet more than WADE_DEEP px under its level) he
+// stays in its water: his body (POOL_SIDE_PAD px past his hitbox) never
+// past its right end — there its water stops against the bank's face, and
+// he stood half out of it.
+//
+const WADE_DEEP = 2
+const POOL_SIDE_PAD = 4
 const TOE_TRIES = 120
 const UNDER_REACH = 48
 //
@@ -714,7 +724,7 @@ function build(k, opts) {
     lakeSky: null,
     swarm: Swarm.create({ k }),
     lantern: createLantern(k),
-    slug: Slug.create({ k, p: Layout.PLATFORMS.find(p => p.id === Layout.SLUG.on), x1: Layout.SLUG.x1, x2: Layout.SLUG.x2 }),
+    slug: Slug.create({ k, support: Layout.PLATFORMS.find(p => p.id === Layout.SLUG.on), surface: slugSurface, landing: slugLanding, x: (Layout.SLUG.x1 + Layout.SLUG.x2) * HALF, x1: Layout.SLUG.x1, x2: Layout.SLUG.x2 }),
     drip: null,
     swarmIn: 0,
     platformByBody: new Map(),
@@ -853,13 +863,14 @@ function onUpdate(inst) {
   releaseSwarm(inst)
   driveSwarm(inst)
   updateLakeLife(inst)
+  char?.exists?.() && keepOnRide(inst, char)
   for (let i = 0; i < inst.stalkRoots.length; i++) StalkRoots.onUpdate(inst.stalkRoots[i], k.dt())
   trackPaces(inst)
   feelTouch(inst)
   feelLice(inst)
   feelRunners(inst)
   for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.onUpdate(inst.stalkEyes[i])
-  Slug.onUpdate(inst.slug, k.dt())
+  Slug.onUpdate(inst.slug, k.dt(), slugHero(inst))
   Drip.onUpdate(inst.drip, k.dt())
   Layers.onUpdate(inst.layers)
   const focus = heroFocus(inst)
@@ -1272,7 +1283,7 @@ function onCoilLetGo(inst, prey, i) {
   const kind = preyKind(inst, prey)
   if (kind === PREY_KIND.LOUSE) return prey.live && Woodlouse.fling(prey, eye.x)
   if (kind === PREY_KIND.APHID) return prey.live && Aphid.toss(prey, eye.x)
-  if (kind === PREY_KIND.RUNNER) return prey.coiled && Runner.uncoil(prey)
+  if (kind === PREY_KIND.RUNNER) return prey.coiled && Runner.fling(prey)
   if (kind === PREY_KIND.NEWT) return prey.live && Newt.uncoil(prey, eye.x, inst.eco, StalkEye.catchReach(eye))
   const held = inst.coiledHero
   if (!held) return
@@ -1721,6 +1732,44 @@ function rideGround(inst, char) {
   bottom > hit.y + CATCH_EMBED && Hero.shift(inst.heroInst, 0, hit.y + CATCH_EMBED - bottom)
 }
 //
+// What he rides (a strider, the lurker's head, a woodlouse's ball, the pad
+// plant's crown) moves on after his step is laid in a frame (rideGround):
+// his step is laid again where it is now, so that Kaplay — after this
+// frame's update, with his body's — carries him with it this same frame
+// (laid where it had been a frame ago, he lagged a frame behind it and
+// slid to and fro on its back as it rowed).
+//
+function keepOnRide(inst, char) {
+  const p = inst.stepPlatform
+  if (!inst.onMoving || !p?.moving || !inst.movingLines.includes(p)) return
+  const span = p.span()
+  const y = span && Ground.walkOn(p, char.pos.x)
+  if (y === null || !span) return
+  inst.step.width = span.x2 - span.x1
+  placeStep(inst.step, span.x1, y)
+}
+//
+// What the slug lies on, to it: a platform's soil top as drawn where the
+// hero could stand on it (null off its ends); what it comes down on
+// falling — a still platform's.
+//
+function slugSurface(p, x) {
+  return Ground.walkOn(p, x) === null ? null : Platform.surfaceAt(p, x)
+}
+function slugLanding(x, y1, y2) {
+  const hit = Ground.walkUnder(x, y1, y2, true)
+  return hit ? { support: hit.platform, y: Platform.surfaceAt(hit.platform, x) } : null
+}
+//
+// The hero to the slug (that he comes at it, that he shoves it): his
+// middle, his feet, his pace along the way he goes.
+//
+function slugHero(inst) {
+  const char = inst.heroInst?.character
+  if (inst.dead || inst.drown || !char?.exists?.()) return null
+  return { x: char.pos.x, feet: char.pos.y + Layout.HERO_FEET_DY, vx: inst.heroWay * inst.heroPace }
+}
+//
 // The soil's sides stop him (see SIDE_HALF): a step into soil his leading
 // edge was not in taken back.
 //
@@ -1812,11 +1861,12 @@ function settleOnStep(inst, char) {
 }
 //
 // Run after the hero's own move each frame (his own update, so he is
-// never drawn in the rock): back out of a wall's broken face (moveBack) —
-// only while he is in play
-// (not sinking in the lake with no body, dead, nor in the trumpet). His middle is his X, not his
-// hitbox's (that shifts a few px as his sprite's frame changes size, and
-// would nudge him off the wall as he stops).
+// never drawn in the rock): back out of a wall's broken face (moveBack),
+// and wading, back into the pool's water (see WADE_DEEP) — only while he
+// is in play (not sinking in the lake with no body, dead, nor in the
+// trumpet). His middle is his X, not his hitbox's (that shifts a few px as
+// his sprite's frame changes size, and would nudge him off the wall as he
+// stops).
 //
 function keepOffWalls(inst, char) {
   if (inst.drown || inst.dead || inst.inTrumpet || !char.has('body')) return
@@ -1828,6 +1878,9 @@ function keepOffWalls(inst, char) {
   const left = Layout.wallFaceOver(-1, top, bottom) - WALL_TOUCH + half
   const right = Layout.wallFaceOver(1, top, bottom) + WALL_TOUCH - half
   let x = Math.max(left, Math.min(right, mid))
+  const pool = inst.pool
+  const wading = Boolean(pool) && bottom > pool.level + WADE_DEEP && mid > pool.x1 && mid < pool.x2 + half
+  wading && (x = Math.min(x, pool.x2 - half - POOL_SIDE_PAD))
   const grounded = inst.rodeStep || char.isGrounded()
   const floor = grounded && inst.stepPlatform?.moving ? Ground.walkUnder(mid, bottom - UNDER_REACH, bottom + UNDER_REACH, true)?.platform : null
   floor && (x = offLedge(floor, offLedge(floor, x, half, bottom, -1), half, bottom, 1))
@@ -1976,6 +2029,7 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_LURKER_OUT), { draw: () => lurkerLayer(inst) === Z_LURKER_OUT && drawLurker(inst, true) }])
   k.add([k.z(Z_LURKER_TOP), { draw: () => lurkerLayer(inst) === Z_LURKER_TOP && drawLurker(inst, true) }])
   k.add([k.z(Z_WATER), { draw: () => CaveLake.onDraw(inst.lake, View.worldRect(inst.view)) }])
+  k.add([k.z(Z_POOL_BED), { draw: () => Pool.onDrawBed(inst.pool, View.worldRect(inst.view)) }])
   k.add([k.z(Z_POOL), { draw: () => Pool.onDraw(inst.pool, View.worldRect(inst.view)) }])
   k.add([k.z(Z_UPPER_BED), { draw: () => UpperLake.onDrawBed(inst.upperLake, View.worldRect(inst.view)) }])
   k.add([k.z(Z_UPPER_CHANNELS), { draw: () => UpperLake.onDrawChannels(inst.upperLake, View.worldRect(inst.view)) }])

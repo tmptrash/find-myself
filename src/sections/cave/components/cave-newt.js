@@ -573,6 +573,16 @@ const HALF = 0.5
 const PREFIX = 'blindNewt'
 const MIDDLE = Math.round((SPINE - 1) * HALF)
 const TAU = Math.PI * 2
+//
+// The pool in the chamber's pocket (Habitat.dryGoal) it keeps out of: its
+// head goes no nearer the water than POOL_SHORE px; one in it walks out.
+//
+const POOL_SHORE = 8
+//
+// Let go by a stalk-eye (uncoil) it is tossed up TOSS_UP px/s, falls back
+// down and lies stunned as any newt fallen, then runs back the way it came.
+//
+const TOSS_UP = 260
 
 /**
  * Creates a newt standing on a floor.
@@ -1059,9 +1069,9 @@ export function coil(inst, at, pinch) {
 }
 
 /**
- * The stalk-eye has let it go: it runs back the way it came to it
- * (cameFrom, taken as it was caught; as from danger) out of its reach,
- * and keeps out of it a while (see scare).
+ * The stalk-eye has let it go, tossing it up (see TOSS_UP): down again it
+ * runs back the way it came to it (cameFrom, taken as it was caught; as
+ * from danger) out of its reach, and keeps out of it a while (see scare).
  * @param {Object} inst - Newt
  * @param {number} fromX - World X of the stalk-eye's foot
  * @param {Object} eco - The burrows' world (its floors)
@@ -1072,6 +1082,7 @@ export function uncoil(inst, fromX, eco, reach) {
   inst.frontSet = false
   inst.hindSet = false
   scare(inst, fromX, eco, reach, inst.x - inst.cameFrom)
+  startFall(inst, eco) && (inst.fall.vy = -TOSS_UP)
 }
 
 /**
@@ -1723,7 +1734,7 @@ function run(inst, dt, eco, floor) {
   if (inst.run >= 0) return climb(inst, dt, eco, floor)
   if (inst.turn.on && inst.turn.swing) return swingOnFloor(inst, dt)
   inst.into < 0 && !inst.passing && !inst.rush && (inst.goal = toPen(inst, inst.goal))
-  const goal = Math.max(floor.x1, Math.min(floor.x2, inst.goal))
+  const goal = Habitat.dryGoal(floor, inst.x, Math.max(floor.x1, Math.min(floor.x2, inst.goal)), POOL_SHORE)
   const dx = goal - inst.x
   const base = topSpeed(inst)
   const top = isTurning(inst) ? Math.max(base, TURN_RUSH) : base
@@ -1736,7 +1747,7 @@ function run(inst, dt, eco, floor) {
   const back = Math.sign(dx) !== inst.dir
   if (back && canTurn(inst) && isOut(inst)) return inst.into >= 0 ? startSwing(inst, dx) : startTurn(inst, floor)
   const step = back ? top * dt : Math.min(Math.abs(dx), top * dt)
-  inst.x = Math.max(floor.x1, Math.min(floor.x2, inst.x + inst.dir * step))
+  inst.x = Habitat.dryStep(floor, inst.x, Math.max(floor.x1, Math.min(floor.x2, inst.x + inst.dir * step)), POOL_SHORE)
   inst.dist += step
   if (inst.into >= 0 && Math.abs(inst.holes[inst.into].x - inst.x) <= ARRIVE) return atMouth(inst, eco, floor)
   if (inst.speed < TREMOR_FROM || eco.time - inst.shookAt < TREMOR_EVERY) return

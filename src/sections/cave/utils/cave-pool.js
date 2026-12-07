@@ -1,7 +1,11 @@
+import { createSeededRandom } from '../../../utils/seeded-random.js'
+import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
+import * as Lake from '../../../components/lake.js'
 import * as Water from '../../../components/water.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Layout from './cave-layout.js'
 import * as Platform from './cave-platform.js'
+import * as Sand from './cave-sand.js'
 //
 // The water in the pocket past the chamber's crest (Layout.POCKET_POOL):
 // the shared water (components/water.js) of the lake's own colours and
@@ -12,11 +16,24 @@ import * as Platform from './cave-platform.js'
 // across all of it: the drops falling into it and the hero wading in it
 // break it (disturb). It is shallow: the hero walks on its floor, the
 // water over his feet (holds).
+// On its floor lies a little sand (cave-sand.js, of SAND_LOOK; under its
+// water only: its top SAND_UNDER_WATER px under its level at the most;
+// baked once per live k with its grains, grained, SAND_PAD px round), and
+// in it grow two small tufts of the big lake's grass (ALGAE): drawn behind
+// the hero (onDrawBed), under the water.
 //
 const COLORS = CAVE_CFG.water
 const WATER_KEY = 'cave0-pool'
 const SHALLOW = 1
 const BED_OVERLAP = 4
+const SAND_LOOK = { h: 5, drift: 2, driftLen: 60, ripple: 0.8, rippleLen: 11, steep: 1.3, under: 1 }
+const SAND_UNDER_WATER = 3
+const SAND_PAD = 8
+const SAND_SEED = 7750
+const SAND_GRAIN_SEED = 7760
+const SAND_SPRITE = 'cave0-pool-sand-v1'
+const ALGAE = [{ t: 0.3, kind: 'grass' }, { t: 0.78, kind: 'grass' }]
+const bakedFor = new WeakMap()
 
 /**
  * The pool on this k.
@@ -41,7 +58,12 @@ export function create(k) {
     palette: { water: COLORS.water, paint: COLORS.paint },
     tune: COLORS.tune
   })
-  return { k, water, x1: water.x1, x2: water.x2, level: spec.level, floor }
+  const look = { ...SAND_LOOK, least: spec.level + SAND_UNDER_WATER }
+  const bedAt = x => Platform.surfaceAt(floor, x)
+  const sand = bakedFor.get(k) ?? bakeSand(k, look, bedAt, water.x1, water.x2 - 1, spec.level)
+  bakedFor.set(k, sand)
+  const algae = Lake.createAlgaeField(k, { paint: COLORS.paint, x1: water.x1, x2: water.x2, surfaceY: spec.level, bedAt: x => Sand.topAt(look, bedAt, x), tufts: ALGAE })
+  return { k, water, x1: water.x1, x2: water.x2, level: spec.level, floor, sand, algae }
 }
 
 /**
@@ -85,10 +107,40 @@ export function surfaceAt(inst, x) {
 }
 
 /**
+ * Draws its floor's sand and grass (behind the hero).
+ * @param {Object} inst - Pool instance
+ * @param {{left: number, right: number, top: number, bottom: number}} view - Visible world rect
+ */
+export function onDrawBed(inst, view) {
+  const k = inst.k
+  const box = inst.sand
+  if (view.right < box.x1 || view.left > box.x2 || view.bottom < box.y1 || view.top > box.y2) return
+  k.drawSprite({ sprite: SAND_SPRITE, pos: k.vec2(box.x1, box.y1) })
+  Lake.drawAlgaeField(k, inst.algae)
+}
+
+/**
  * Draws the water (its band and body), then the surface's highlights.
  * @param {Object} inst - Pool instance
  * @param {{left: number, right: number}} view - Visible world rect
  */
 export function onDraw(inst, view) {
   Water.onDraw(inst.water, view) && Water.onDrawHighlights(inst.water)
+}
+//
+// Its floor's sand baked into one picture over its span (see SAND_LOOK).
+//
+function bakeSand(k, look, bedAt, x1, x2, level) {
+  let deepest = level
+  for (let x = x1; x <= x2; x++) deepest = Math.max(deepest, bedAt(x))
+  const box = { x1: Math.floor(x1) - SAND_PAD, y1: Math.floor(level) - SAND_PAD, x2: Math.ceil(x2) + SAND_PAD, y2: Math.ceil(deepest) + SAND_PAD }
+  const canvas = document.createElement('canvas')
+  canvas.width = box.x2 - box.x1
+  canvas.height = box.y2 - box.y1
+  const ctx = canvas.getContext('2d')
+  ctx.translate(-box.x1, -box.y1)
+  Sand.paint(ctx, createSeededRandom(SAND_SEED), look, bedAt, x1, x2)
+  applyForestFilmGrainToCanvas(canvas, SAND_GRAIN_SEED)
+  k.loadSprite(SAND_SPRITE, canvas, { singular: true, filter: 'linear' })
+  return box
 }

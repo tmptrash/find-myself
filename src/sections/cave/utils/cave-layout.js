@@ -178,16 +178,16 @@ const PRONG_JOIN_PAD = 6
 // The corridor's floor (world Y's): level under the lake (a small mound
 // under its middle stalk-eye), then from the tongue's root a long slope up
 // through the chamber — never steeper than the hero walks (cave-ground.js
-// WALK_MAX_SLOPE) — easing off onto a small crest under the chamber's
-// stalk-eye with a dip right of it (a woodlouse's ball rolling down the
-// slope stops there, short of the eye, never rolling on past it),
-// steeper again on up to a crest (PASSAGE_CREST_X: a short level run)
+// WALK_MAX_SLOPE) — up onto a high mound under the chamber's stalk-eye,
+// with a deep hollow right of it, its bottom a long level run (a woodlouse's ball
+// rolling down the slope stops there, short of the eye, never rolling on
+// past it), steeper again on up to a crest (PASSAGE_CREST_X: a short level run)
 // under the right wall, past it down into a basin at the wall's foot —
 // its bottom flat, water standing in it (POCKET_POOL).
 //
 export const GUARD_EYE_X = 2890
 const PASSAGE_CREST_X = 4100
-const PASSAGE_TOP = [[0, 1872], [180, 1868], [420, 1874], [640, 1868], [860, 1872], [1080, 1878], [1300, 1870], [1500, 1876], [1660, 1866], [1740, 1830], [1800, 1816], [1860, 1830], [1940, 1868], [2150, 1878], [2280, 1860], [2420, 1802], [2560, 1730], [2700, 1656], [2780, 1617], [2830, 1592], [2875, 1568], [GUARD_EYE_X, 1564], [2925, 1568], [2965, 1580], [3010, 1574], [3150, 1530], [3300, 1474], [3450, 1405], [3600, 1328], [3750, 1250], [3880, 1182], [3990, 1130], [4045, 1108], [PASSAGE_CREST_X, 1105], [4130, 1108], [4195, 1145], [4232, 1200], [4268, 1230], [4320, 1240], [WORLD_W, 1242]]
+const PASSAGE_TOP = [[0, 1872], [180, 1868], [420, 1874], [640, 1868], [860, 1872], [1080, 1878], [1300, 1870], [1500, 1876], [1660, 1866], [1740, 1830], [1800, 1816], [1860, 1830], [1940, 1868], [2150, 1878], [2280, 1860], [2420, 1802], [2560, 1730], [2700, 1656], [2780, 1612], [2830, 1574], [2862, 1520], [GUARD_EYE_X, 1492], [2918, 1498], [2948, 1548], [2980, 1590], [3010, 1598], [3150, 1598], [3230, 1552], [3330, 1491], [3450, 1412], [3600, 1328], [3750, 1250], [3880, 1182], [3990, 1130], [4045, 1108], [PASSAGE_CREST_X, 1105], [4130, 1108], [4195, 1145], [4232, 1200], [4268, 1230], [4320, 1240], [WORLD_W, 1242]]
 //
 // The basin holds water (cave-pool.js): its surface at `level` — under
 // the crest's top, so it never spills over — from where the basin's floor
@@ -339,9 +339,10 @@ const RIGHT_WALL_SEED = 3.1
 //
 // The right wall's face over the pool's pocket bends this way and that
 // (RIGHT_BENDS: world Y, px into the room; eased between, none past its
-// ends) so it does not stand plumb over it.
+// ends) so it does not stand plumb over it — not down by the pool: there
+// it comes down onto the floor's edge as it was.
 //
-const RIGHT_BENDS = [[470, 0], [540, 22], [620, 50], [700, 34], [770, 4], [850, -6], [930, 24], [1010, 36], [1080, 14], [1130, 0]]
+const RIGHT_BENDS = [[470, 0], [540, 22], [620, 50], [700, 34], [770, 4], [850, -6], [920, 26], [980, 14], [1040, 0]]
 //
 // Ceiling underside: broad lobes and fine ones (stretch, height), soil
 // bulging down every BULGE_GAP..+RANGE px, BULGE_DEPTH..+RANGE deep,

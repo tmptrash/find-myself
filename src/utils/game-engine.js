@@ -7,6 +7,7 @@ import { sceneForestLevel0 } from "../sections/forest/scenes/level0.js"
 import { sceneForestComplete } from "../sections/forest/scenes/forest-complete.js"
 import { sceneCaveLevel0 } from "../sections/cave/scenes/level0.js"
 import { sceneCaveGiantDev } from "../sections/cave/scenes/giant-dev.js"
+import { sceneCaveSlugDev } from "../sections/cave/scenes/slug-dev.js"
 import { loadHeroSprites, loadHeroPicture } from "../components/hero.js"
 import * as EyeHud from "./eye-hud.js"
 import * as TouchInput from "./touch-input.js"
@@ -586,7 +587,8 @@ function buildSetupTasks(k) {
     () => sceneForestLevel0(k),
     () => sceneForestComplete(k),
     () => sceneCaveLevel0(k),
-    () => sceneCaveGiantDev(k)
+    () => sceneCaveGiantDev(k),
+    () => sceneCaveSlugDev(k)
   ]
 }
 /**

@@ -53,12 +53,8 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // goes by, or as its ball rolls by (coil): it curls up at once (a rolling
 // ball stops), a hard ball the coil cannot crush,
 // and held in it it is flung off (fling) FLING_X px/s back the way it came
-// to it and FLING_UP px/s up — falling and landing as any ball; one out
-// of its pen is lobbed into it instead: onto the spot PEN_LAND px inside
-// it, LOB px over the higher of where it was and that spot (at most
-// FLING_MOST px/s across), landing there dead (none of its speed across
-// kept; out of sight set down there at once) — past the stalk-eye's
-// reach, so one crawling back in past a stalk-eye gets there.
+// to it (out of its pen or in it) and FLING_UP px/s up — falling and
+// landing as any ball.
 // Not hungry nor tired it crawls about its floor: on to a spot ROAM_MIN..
 // ROAM px off either way (the way with room near a floor's end; for SHUN
 // s after a stalk-eye has flung it, away from that one while within
@@ -214,9 +210,6 @@ const OPEN = 5
 const OPEN_RANGE = 15
 const FLING_X = 240
 const FLING_UP = 320
-const FLING_MOST = 480
-const PEN_LAND = 120
-const LOB = 70
 const OPEN_TIME = 0.6
 const CURL_PACE = [0.6, 1.7]
 const OPEN_PACE = [0.6, 1.8]
@@ -239,15 +232,14 @@ const REST_SLOPE = 0.14
 //
 const LEAN_SPEED = 30
 //
-// The pool in the chamber's pocket (Layout.POCKET_POOL: every column of
-// its floor whose soil lies over POOL_DEEP px under its level is water)
-// it keeps out of: walking there, it goes no nearer the water than
-// POOL_SHORE px (its middle) and turns back; a ball rolling at it stops at
-// its edge as at a wall.
+// The pool in the chamber's pocket (Habitat.poolSpan) it keeps out of:
+// walking there, it goes no nearer the water than POOL_SHORE px (its
+// middle; more than a ball's radius, so that curling up there it does not
+// lie in it) and turns back; a ball rolling at it stops at its edge as at a
+// wall. One in it all the same (thrown in) opens at once if it is a ball,
+// and walks out to its nearer shore.
 //
-const POOL_SHORE = 14
-const POOL_DEEP = 1
-const pools = new Map()
+const POOL_SHORE = 18
 const BOUNCE = 0.28
 const BOUNCE_FROM = 240
 const LAND_KEEP = 0.8
@@ -409,8 +401,6 @@ export function create(cfg) {
     shunX: 0,
     shunFor: 0,
     cameFrom: 0,
-    lob: false,
-    lobTo: 0,
     queued: false,
     pen: null,
     lie: 0,
@@ -476,6 +466,12 @@ export function think(inst, dt, told, eco) {
   inst.calm = told.threat || inst.stood ? 0 : inst.calm + dt
   inst.shunFor = inPen(inst, inst.x) ? Math.max(0, inst.shunFor - dt) : inst.shunFor
   if (inst.coiled || inst.den >= 0) return
+  const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING
+  if (ball && inst.grounded && !inst.stood && inst.curl >= 1 && inWater(inst, eco.floors[inst.floor])) {
+    inst.vx = 0
+    open(inst)
+    return
+  }
   if (inst.state === STATE.UPSIDE || inst.state === STATE.RECOVER || inst.state === STATE.ROLLING) return
   if (inst.state === STATE.CURLED) {
     inst.calm >= inst.openAfter && !inst.stood && inst.curl >= 1 && open(inst)
@@ -596,16 +592,14 @@ export function coil(inst) {
 
 /**
  * The stalk-eye lets it go: flung off back the way it came (rolled or
- * walked) to it — cameFrom, taken as it was caught —, or, out of its pen,
- * lobbed into its pen; a ball in the air (see FLING_X, PEN_LAND); it keeps
- * away from it a while (SHUN).
+ * walked) to it — cameFrom, taken as it was caught —, a ball in the air
+ * (see FLING_X); it keeps away from it a while (SHUN).
  * @param {Object} inst - Woodlouse
  * @param {number} fromX - World X of the stalk-eye's foot
  */
 export function fling(inst, fromX) {
   inst.coiled = false
-  const floor = inst.pen && Habitat.get().find(f => f.id === inst.pen.on)
-  inPen(inst, inst.x) || !floor ? throwBack(inst, fromX) : lobToPen(inst, floor)
+  throwBack(inst, fromX)
   inst.grounded = false
   inst.calm = 0
   inst.openAfter = openDelay(inst)
@@ -1016,7 +1010,7 @@ function nearestHole(holes, floor, x, side, newtToo = false, who = null, eco = n
 function walk(inst, dt, eco, seen) {
   if (inst.into >= 0 && !lineUp(inst, eco)) return
   const floor = eco.floors[inst.floor]
-  const goal = keepDry(inst, floor, toPen(inst, Math.max(floor.x1, Math.min(floor.x2, inst.goal))), POOL_SHORE)
+  const goal = Habitat.dryGoal(floor, inst.x, toPen(inst, Math.max(floor.x1, Math.min(floor.x2, inst.goal))), POOL_SHORE)
   const dx = goal - inst.x
   const speed = inst.state === STATE.ESCAPE ? RUN : WALK
   if (Math.abs(dx) > 1 && Math.sign(dx) !== inst.dir) {
@@ -1265,22 +1259,6 @@ function roamGoal(inst, eco) {
 function throwBack(inst, fromX) {
   inst.vx = (inst.cameFrom || (inst.x >= fromX ? 1 : -1)) * FLING_X
   inst.vy = -FLING_UP
-  inst.lob = false
-}
-//
-// Lobbed into its pen (on `floor`): up fast enough to rise LOB px over the
-// higher of where it is and the spot PEN_LAND px inside the pen, across
-// fast enough to come down on that spot (see the header).
-//
-function lobToPen(inst, floor) {
-  const to = inst.x < inst.pen.x1 ? inst.pen.x1 + PEN_LAND : inst.pen.x2 - PEN_LAND
-  const rise = inst.y - (Habitat.walkY(floor, to) - BALL_R)
-  const up = Math.sqrt(2 * FALL_G * (Math.max(0, rise) + LOB))
-  const air = (up + Math.sqrt(up * up - 2 * FALL_G * rise)) / FALL_G
-  inst.vx = Math.max(-FLING_MOST, Math.min(FLING_MOST, (to - inst.x) / air))
-  inst.vy = -up
-  inst.lob = true
-  inst.lobTo = to
 }
 //
 // Whether x lies in its pen (anywhere, kept in none).
@@ -1471,13 +1449,10 @@ function roll(inst, dt, eco) {
 }
 //
 // Far out of sight nothing pushes it: a ball in the air is set down on
-// what is under it (one lobbed into its pen, on the spot it was lobbed
-// to), a rolling one stops.
+// what is under it, a rolling one stops.
 //
 function settle(inst, eco) {
   const floor = inst.floor >= 0 ? eco.floors[inst.floor] : Habitat.under(inst.x, inst.y, BALL_R)
-  inst.lob && (inst.x = inst.lobTo)
-  inst.lob = false
   inst.vx = 0
   inst.vy = 0
   if (!floor) return
@@ -1583,41 +1558,21 @@ function restYAt(floor, x) {
 }
 //
 // A ball that has rolled into the pool's water from its side of it (see
-// POOL_SHORE) put back at its edge, stopped.
+// POOL_SHORE) put back at its edge, stopped (one already in it rolls on:
+// it opens and walks out).
 //
 function keepBallDry(inst, floor, was) {
-  const x = keepDry({ x: was }, floor, inst.x, BALL_R)
+  const x = Habitat.dryStep(floor, was, inst.x, BALL_R)
   if (x === inst.x) return
   inst.x = x
   inst.vx = 0
 }
 //
-// A spot `x` on a floor held short of the pool's water by `shore` px on
-// the side `who` is on (one already in it is let walk out).
+// Whether it lies in the pool's water on its floor.
 //
-function keepDry(who, floor, x, shore) {
-  const span = poolOn(floor)
-  if (!span) return x
-  if (who.x <= span.x1 - shore) return Math.min(x, span.x1 - shore)
-  return who.x >= span.x2 + shore ? Math.max(x, span.x2 + shore) : x
-}
-//
-// The pool's water along a floor (null on any other floor), found once.
-//
-function poolOn(floor) {
-  if (floor.id !== Layout.POCKET_POOL.on) return null
-  if (pools.has(floor.id)) return pools.get(floor.id)
-  const pool = Layout.POCKET_POOL
-  let x1 = Infinity
-  let x2 = -Infinity
-  for (let x = Math.floor(pool.x1); x <= pool.x2; x++) {
-    if (Habitat.topY(floor, x) - pool.level <= POOL_DEEP) continue
-    x1 = Math.min(x1, x)
-    x2 = Math.max(x2, x)
-  }
-  const span = x1 <= x2 ? { x1, x2 } : null
-  pools.set(floor.id, span)
-  return span
+function inWater(inst, floor) {
+  const span = floor && Habitat.poolSpan(floor)
+  return Boolean(span) && inst.x > span.x1 && inst.x < span.x2
 }
 function hitWalls(inst) {
   const x1 = Layout.wallFaceOver(-1, inst.y - BALL_R, inst.y + BALL_R) + BALL_R
@@ -1716,8 +1671,7 @@ function fall(inst, dt, eco) {
   inst.floor = Habitat.near(inst.x, under, GROUND_PROBE, EDGE_SLACK)
   inst.vy = hard ? -inst.vy * BOUNCE : 0
   inst.grounded = !hard
-  inst.vx *= inst.lob ? 0 : LAND_KEEP
-  inst.lob = false
+  inst.vx *= LAND_KEEP
   Sense.shake(eco.tremors, eco.time, inst.x, under, inst.floor, LAND_TREMOR, Sense.SRC.LOUSE)
 }
 //

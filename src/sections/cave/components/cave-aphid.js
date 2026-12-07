@@ -50,7 +50,11 @@ import * as Plants from '../utils/cave-plants.js'
 // to the nearest plant on that side of the eye (one with LEAVE_FOOD at
 // least, else any). It never goes past that eye again (its fence: no
 // host beyond it is ever its way).
+// Nor does it walk through the pool in the chamber's pocket
+// (Habitat.poolSpan): a host it could get to only by wading it (its foot
+// beyond the water, or within POOL_SHORE px of it) is never its way.
 //
+const POOL_SHORE = 6
 const STATE = { FEED: 0, CREEP: 1, WALK: 2, FLY: 3 }
 const HOST_MIN_H = 13
 const HOST_FLOOR_REACH = 30
@@ -488,7 +492,7 @@ function perchNear(inst) {
   let best = -1
   for (let i = 0; i < inst.hosts.length; i++) {
     const host = inst.hosts[i]
-    if (!host.perch || host.floor !== from.floor || Math.abs(host.x - from.x) > PERCH_REACH || !isPast(inst, host)) continue
+    if (!host.perch || host.floor !== from.floor || Math.abs(host.x - from.x) > PERCH_REACH || !canReach(inst, host)) continue
     const better = best < 0 || host.sitters < inst.hosts[best].sitters || (host.sitters === inst.hosts[best].sitters && Math.random() < HALF)
     better && (best = i)
   }
@@ -549,17 +553,21 @@ function richerHost(inst) {
   let best = -1
   for (let i = 0; i < inst.hosts.length; i++) {
     const host = inst.hosts[i]
-    if (i === inst.host || host.floor !== from.floor || host.food < ENTER_FOOD || Math.abs(host.x - from.x) > HOST_REACH || !isPast(inst, host)) continue
+    if (i === inst.host || host.floor !== from.floor || host.food < ENTER_FOOD || Math.abs(host.x - from.x) > HOST_REACH || !canReach(inst, host)) continue
     const better = best < 0 || host.sitters < inst.hosts[best].sitters || (host.sitters === inst.hosts[best].sitters && Math.abs(host.x - from.x) < Math.abs(inst.hosts[best].x - from.x))
     better && (best = i)
   }
   return best
 }
 //
-// Whether a host lies on its side of its fence (see TOSS_X; no fence: any).
+// Whether it may go to a host: one on its side of its fence (see TOSS_X;
+// no fence: any) that it gets to without wading the pool (see
+// POOL_SHORE).
 //
-function isPast(inst, host) {
-  return !inst.fence || (host.x - inst.fence.x) * inst.fence.side > 0
+function canReach(inst, host) {
+  const span = Habitat.poolSpan(Habitat.get()[host.floor])
+  const dry = !span || Math.max(inst.x, host.x) < span.x1 - POOL_SHORE || Math.min(inst.x, host.x) > span.x2 + POOL_SHORE
+  return dry && (!inst.fence || (host.x - inst.fence.x) * inst.fence.side > 0)
 }
 //
 // The plant on its floor past its fence nearest to it that has LEAVE_FOOD
@@ -570,7 +578,7 @@ function hostPast(inst) {
   let fed = false
   for (let i = 0; i < inst.hosts.length; i++) {
     const host = inst.hosts[i]
-    if (host.perch || host.floor !== inst.floor || !isPast(inst, host)) continue
+    if (host.perch || host.floor !== inst.floor || !canReach(inst, host)) continue
     const rich = host.food >= LEAVE_FOOD
     const better = best < 0 || (rich && !fed) || (rich === fed && Math.abs(host.x - inst.x) < Math.abs(inst.hosts[best].x - inst.x))
     better && (best = i, fed = rich)

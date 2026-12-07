@@ -24,6 +24,7 @@ import * as Fireflies from '../components/cave-fireflies.js'
 import * as DeathFireflies from '../../../components/death-fireflies.js'
 import * as StalkEye from '../components/cave-stalk-eye.js'
 import * as StalkRoots from '../components/cave-stalk-roots.js'
+import * as ThornShooter from '../components/cave-thorn-shooter.js'
 import * as Runner from '../components/cave-runner.js'
 import * as Swarm from '../components/cave-swarm.js'
 import * as Strider from '../components/cave-strider.js'
@@ -322,6 +323,27 @@ const HERO_COIL_R = 16.5
 const HERO_COIL_SHAKE = 1.5
 const THROW_BACK = 170
 const THROW_ARC = 18
+//
+// A stalk-eye with a perch (Layout.STALK_EYES `perch`: the platform its
+// throw lifts the hero onto) bears him on its head while it holds any
+// prey but him (StalkEye perch); letting that go — flinging it — it
+// flings him up too, as high as puts his feet PERCH_OVER px over that
+// platform's top at the top of his flight: he comes down on it.
+//
+const PERCH_OVER = 46
+//
+// A thorn shooter's thorn (cave-thorn-shooter.js) hits the hero where its
+// tip comes within THORN_HIT_HALF px of his middle across and from
+// THORN_HIT_UP px over his middle down to his feet — he dies and comes
+// back behind where it hit him —, a woodlouse, a newt or a runner whose
+// body comes within THORN_HIT_R px of it: the woodlouse is knocked rolling off, the newt
+// runs THORN_SCARE px off, the runner bolts. Its shot and its going in
+// are heard as far as SPLASH_HEAR.
+//
+const THORN_HIT_HALF = 12
+const THORN_HIT_UP = 30
+const THORN_HIT_R = 10
+const THORN_SCARE = 220
 const RESPAWN_BACK = 380
 const RESPAWN_EDGE = 40
 const RESPAWN_DRY_STEP = 20
@@ -819,9 +841,13 @@ function build(k, opts) {
   inst.haggyHeld = (prey, at, angle, bites, kick, chew, claws, jaws) => drawHaggyHeld(inst, prey, at, angle, bites, kick, chew, claws, jaws)
   const getHeroPos = () => heroPos(inst)
   const getView = () => View.worldRect(inst.view)
-  inst.stalkEyes = Layout.STALK_EYES.map((spot, i) => StalkEye.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, sleeps: spot.sleeps, gentle: spot.gentle, watchful: Boolean(spot.guard), heedNear: (x, y, r) => preyMotionNear(inst, x, y, r), getView, motionNear: (x, y, r) => motionNear(inst, x, y, r), findSight: (x, y, r, out) => sightNear(inst, x, y, r, out), findPrey: (x, y, r) => stalkEyePrey(inst, x, y, r, spot.guard ?? 0), shapeOf: (prey, out) => coiledShape(inst, prey, out), mayTake: prey => mayCoil(inst, prey, i), onCatch: prey => onCoilCatch(inst, prey, i), onLetGo: prey => onCoilLetGo(inst, prey, i) }))
+  inst.stalkEyes = Layout.STALK_EYES.map((spot, i) => StalkEye.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, sleeps: spot.sleeps, gentle: spot.gentle, watchful: Boolean(spot.guard), heedNear: (x, y, r) => preyMotionNear(inst, x, y, r), getView, motionNear: (x, y, r) => motionNear(inst, x, y, r), findSight: (x, y, r, out) => sightNear(inst, x, y, r, out), findPrey: (x, y, r) => stalkEyePrey(inst, x, y, r, spot.guard ?? 0), shapeOf: (prey, out) => coiledShape(inst, prey, out), mayTake: prey => mayCoil(inst, prey, i), onCatch: prey => onCoilCatch(inst, prey, i), onLetGo: prey => onCoilLetGo(inst, prey, i), perch: spot.perch ? spares : null }))
   const rootNet = StalkRoots.createNet({ k, z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) })
-  inst.stalkRoots = Layout.STALK_EYES.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.stalkEyes[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => StalkEye.enrage(inst.stalkEyes[i]) }))
+  inst.shooters = Layout.THORN_SHOOTERS.map(spot => ThornShooter.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, findTarget: (x, y, r, out) => shooterTarget(inst, x, y, r, out), isClear: clearBetween, isSolid: Surface.isSoil, strike: (x, y) => thornStrike(inst, x, y), onShoot: (x, y) => onThornSound(inst, x, y, true), onStick: (x, y) => onThornSound(inst, x, y, false), getView }))
+  inst.stalkRoots = [
+    ...Layout.STALK_EYES.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.stalkEyes[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => StalkEye.enrage(inst.stalkEyes[i]) })),
+    ...Layout.THORN_SHOOTERS.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.shooters[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => ThornShooter.rouse(inst.shooters[i]) }))
+  ]
   inst.bubbles = Bubbles.create({ k, lake, onPop: (x, r) => onBubblePop(inst, x, r) })
   inst.pool = Pool.create(k)
   inst.upperLake = UpperLake.create(k)
@@ -869,7 +895,9 @@ function onUpdate(inst) {
   feelTouch(inst)
   feelLice(inst)
   feelRunners(inst)
+  for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.bear(inst.stalkEyes[i], ridesEye(inst, i))
   for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.onUpdate(inst.stalkEyes[i])
+  for (let i = 0; i < inst.shooters.length; i++) ThornShooter.onUpdate(inst.shooters[i], k.dt())
   Slug.onUpdate(inst.slug, k.dt(), slugHero(inst))
   Drip.onUpdate(inst.drip, k.dt())
   Layers.onUpdate(inst.layers)
@@ -883,11 +911,12 @@ function updateHero(inst, char) {
   // Pixel snap only on the ground: Kaplay steps physics at a fixed rate and
   // smooths the body between steps only while nothing else moves it, so
   // snapping in the air made jumps and falls stutter. Not while he rides
-  // the lurker's head, the pad plant's leaves or a strider: Kaplay carries
+  // the lurker's head, the pad plant's leaves, a strider or a stalk-eye's
+  // head: Kaplay carries
   // him by their slow fractions of a pixel, which rounding would lose (or
   // add), letting him creep along them.
   //
-  inst.heroInst.freePos = ridesLurker(inst) || ridesPads(inst) || Boolean(ridesStrider(inst))
+  inst.heroInst.freePos = ridesLurker(inst) || ridesPads(inst) || Boolean(ridesStrider(inst)) || ridesAnyEye(inst)
   inst.thrown && settleThrow(inst, char)
   char.isGrounded() && Hero.snapPosToPixels(inst.heroInst)
   rideGround(inst, char)
@@ -1280,6 +1309,7 @@ function catchAphid(inst, aphid, eye) {
 //
 function onCoilLetGo(inst, prey, i) {
   const eye = inst.stalkEyes[i]
+  ridesEye(inst, i) && launchOffEye(inst, i)
   const kind = preyKind(inst, prey)
   if (kind === PREY_KIND.LOUSE) return prey.live && Woodlouse.fling(prey, eye.x)
   if (kind === PREY_KIND.APHID) return prey.live && Aphid.toss(prey, eye.x)
@@ -1311,6 +1341,79 @@ function flingHero(inst, held, i) {
   hero.character.vel.x = v.x
   hero.character.vel.y = v.y
   inst.thrown = true
+}
+//
+// Flung up off a stalk-eye's head with what it held (see PERCH_OVER).
+//
+function launchOffEye(inst, i) {
+  const char = inst.heroInst.character
+  const onto = Layout.PLATFORMS.find(p => p.id === Layout.STALK_EYES[i].perch)
+  const rise = Math.max(0, char.pos.y + Layout.HERO_FEET_DY - onto.y + PERCH_OVER)
+  dropOffStep(inst)
+  char.jump(Math.sqrt(2 * CFG.game.gravity * rise))
+}
+//
+// What a stalk-eye with a perch bears him over: any prey but him.
+//
+function spares(prey) {
+  return prey !== COIL_HERO
+}
+//
+// The nearest of what a thorn shooter shoots at within r px of a point
+// (its middle written to out, and its pace along: the hero's): a newt, a
+// woodlouse, a runner, the hero (not while he is safe after a respawn) —
+// never an aphid; false: none.
+//
+function shooterTarget(inst, x, y, r, out) {
+  if (!shows(inst, Layers.LAYER.STALK_EYE)) return false
+  let near = Eco.nearestSeen(inst.eco, x, y, r, out)
+  for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) Runner.isAbout(inst.runners[i]) && (near = nearer(inst.runners[i].pos, x, y, near, out))
+  out.vx = 0
+  const hero = heroFor(inst, Layers.LAYER.STALK_EYE)
+  const d = hero ? Math.hypot(hero.x - x, hero.y - y) : Infinity
+  if (d < near) {
+    near = d
+    out.x = hero.x
+    out.y = hero.y
+    out.vx = inst.heroWay * inst.heroPace
+  }
+  return near <= r
+}
+//
+// Whether nothing solid lies between two points (a thorn shooter's beak
+// and what it aims at).
+//
+function clearBetween(x1, y1, x2, y2) {
+  const d = Math.hypot(x2 - x1, y2 - y1)
+  return d === 0 || !Surface.raycast(x1, y1, (x2 - x1) / d, (y2 - y1) / d, d)
+}
+//
+// A thorn's tip at a point: what it hits there (see THORN_HIT_HALF);
+// true: it hit something.
+//
+function thornStrike(inst, x, y) {
+  const hero = heroFor(inst, Layers.LAYER.STALK_EYE)
+  if (hero && Math.abs(x - hero.x) <= THORN_HIT_HALF && y >= hero.y - THORN_HIT_UP && y <= hero.y + Layout.HERO_FEET_DY) {
+    killHero(inst)
+    respawnBehind(inst)
+    return true
+  }
+  const animal = Eco.beings(inst.eco).find(slot => slot.at && Math.hypot(slot.at.x - x, slot.at.y - y) <= slot.r + THORN_HIT_R)?.prey.animal
+  animal && (Eco.isLouse(inst.eco, animal) ? Woodlouse.fling(animal, x) : Newt.scare(animal, x, inst.eco, THORN_SCARE))
+  const runner = animal ? null : runnerNear(inst, x, y, RUNNER_TOUCH_R + THORN_HIT_R)
+  runner && Runner.startle(runner, { x, y })
+  const hit = Boolean(animal || runner)
+  hit && onThornSound(inst, x, y, false)
+  return hit
+}
+//
+// A thorn shooter's shot (`shot`) or a thorn going in at a point, heard
+// as near as it is.
+//
+function onThornSound(inst, x, y, shot) {
+  if (!shows(inst, Layers.LAYER.STALK_EYE)) return
+  const near = CaveSound.nearOf(heroFocus(inst), x, y, SPLASH_HEAR)
+  shot ? CaveSound.playThornShot(inst.caveSound, near) : CaveSound.playThornHit(inst.caveSound, near)
 }
 //
 // Killed out on the ground by a newt or the climber, he comes back on
@@ -1932,11 +2035,12 @@ function feelStep(inst, x, y) {
   for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.stepNear(inst.stalkEyes[i], x, y, STEP_THUMP)
 }
 //
-// The hero touching a stalk-eye (see HERO_TOUCH_R): it goes for him.
+// The hero touching a stalk-eye (see HERO_TOUCH_R): it goes for him — not
+// one he stands on.
 //
 function feelTouch(inst) {
   const hero = heroFor(inst, Layers.LAYER.STALK_EYE)
-  for (let i = 0; hero && i < inst.stalkEyes.length; i++) StalkEye.touches(inst.stalkEyes[i], hero.x, hero.y, HERO_TOUCH_R) && StalkEye.touchedBy(inst.stalkEyes[i], COIL_HERO)
+  for (let i = 0; hero && i < inst.stalkEyes.length; i++) !ridesEye(inst, i) && StalkEye.touches(inst.stalkEyes[i], hero.x, hero.y, HERO_TOUCH_R) && StalkEye.touchedBy(inst.stalkEyes[i], COIL_HERO)
 }
 //
 // A woodlouse going by within a stalk-eye's reach puts it on guard; one
@@ -2392,6 +2496,18 @@ function onLurkerSwallow(inst, prey, at) {
   inst.deathX = at.x
   inst.deathY = at.y
   inst.respawnAt = inst.k.time() + EATEN_RESPAWN
+}
+//
+// Whether the hero stands on the `i`th stalk-eye's head (on the step laid
+// along its perch), on any of them.
+//
+function ridesEye(inst, i) {
+  const line = StalkEye.perchLine(inst.stalkEyes[i])
+  const char = inst.heroInst?.character
+  return Boolean(line && char?.exists?.()) && inst.stepPlatform === line && char.curPlatform?.() === inst.step
+}
+function ridesAnyEye(inst) {
+  return inst.stalkEyes.some((eye, i) => ridesEye(inst, i))
 }
 //
 // Whether the hero stands on the lurker's jaws (on the step laid along
@@ -2908,7 +3024,8 @@ function keptPoint(p) {
 }
 //
 // The lines the hero can stand on that move (the lurker's head, the pad
-// plant's crown, the striders, the burrows' curled woodlice) — those the
+// plant's crown, the striders, the burrows' curled woodlice, the guard
+// stalk-eye's head) — those the
 // layers panel shows: one hidden from under him lets him drop
 // (rideGround).
 //
@@ -2918,6 +3035,7 @@ function setMovingLines(inst) {
   shows(inst, Layers.LAYER.PADS) && lines.push(Pads.crownLine(inst.pads))
   shows(inst, Layers.LAYER.STRIDERS) && lines.push(...inst.striders.map(Strider.line))
   shows(inst, Layers.LAYER.LOUSE) && lines.push(...Eco.standLines(inst.eco))
+  shows(inst, Layers.LAYER.STALK_EYE) && lines.push(...inst.stalkEyes.map(StalkEye.perchLine).filter(Boolean))
   inst.movingLines = lines
   Ground.setMovingLines(lines)
 }

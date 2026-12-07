@@ -290,6 +290,26 @@ export function closeness(far, near, dist) {
 export function makePoints(segments) {
   return Array.from({ length: segments + 1 }, () => ({ x: 0, y: 0 }))
 }
+
+/**
+ * Queues a thorn's shape (see THORN_TAPER) from (x, y) heading `a`, `len`
+ * long, `w` wide at its root (its sign: which way it bends): a dark
+ * contour, then the bone-white body.
+ * @param {Object} batch - PolyBatch inst
+ * @param {number} x - Its root X
+ * @param {number} y - Its root Y
+ * @param {number} a - Its way (rad)
+ * @param {number} len - Its length
+ * @param {number} w - Its width at its root (signed)
+ * @param {Object} colors - From creatureColors()
+ */
+export function addSpike(batch, x, y, a, len, w, colors) {
+  const cos = Math.cos(a)
+  const sin = Math.sin(a)
+  const c = THORN_CONTOUR
+  PolyBatch.addShape(batch, THORN_SHAPE, THORN_STRIP, x - cos * c, y - sin * c, len + c * 2, w + Math.sign(w) * c * 2, cos, sin, colors.contour)
+  PolyBatch.addShape(batch, THORN_SHAPE, THORN_STRIP, x, y, len, w, cos, sin, colors.thorn)
+}
 //
 // One thorn on the stalk's edge, its root inside the stalk (see
 // THORN_SINK), bent on toward the stalk's tip (see THORN_HOOK).
@@ -308,18 +328,6 @@ function addThorn(batch, at, side, half, len, colors) {
 //
 function addTuftSpike(batch, x, y, a, len, colors) {
   addSpike(batch, x, y, a, len, len * TUFT_SPIKE_BASE, colors)
-}
-//
-// A thorn's shape (see THORN_TAPER) from (x, y) heading `a`, `len` long,
-// `w` wide at its root (its sign: which way it bends): a dark contour,
-// then the bone-white body.
-//
-function addSpike(batch, x, y, a, len, w, colors) {
-  const cos = Math.cos(a)
-  const sin = Math.sin(a)
-  const c = THORN_CONTOUR
-  PolyBatch.addShape(batch, THORN_SHAPE, THORN_STRIP, x - cos * c, y - sin * c, len + c * 2, w + Math.sign(w) * c * 2, cos, sin, colors.contour)
-  PolyBatch.addShape(batch, THORN_SHAPE, THORN_STRIP, x, y, len, w, cos, sin, colors.thorn)
 }
 //
 // The eyeball in its bulb: its contour, its shaded white and lit face,

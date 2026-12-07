@@ -253,12 +253,13 @@ export const PLATFORMS = [
 ].map(p => (p.kind === K.FLOAT ? { ...p, x1: p.x - p.w / 2, x2: p.x + p.w / 2 } : p))
 //
 // The stalk-eyes along the hero's way (STALK_EYE_SCALE of their art),
-// each throwing what it seizes back the way that came: in the corridor
-// one by its left end and one on the mound under its middle; the
+// each throwing what it seizes back the way that came: the
 // chamber's on the crest of its slope under the prong (GUARD_EYE_X: it
 // guards the way into the corridor — `guard`: the side it keeps, GUARD_SIDE
 // right —, never dozing, the aphids walking by it to the other side its
-// prey too, and nothing gets by it by dying); one on the tongue's root by
+// prey too, and nothing gets by it by dying; holding other prey than the
+// hero it bears him on its head, and flinging it flings him up onto the
+// prong: `perch`); one on the tongue's root by
 // the hall's end, asleep till he wakes it (`sleeps`) and woken only by
 // what moves near it (`gentle`: he may creep by it); the dormant lantern
 // mushroom left of where the hero lands (`on` names the platform each
@@ -267,15 +268,22 @@ export const PLATFORMS = [
 const STALK_EYE_SCALE = 0.6
 const GUARD_SIDE = 1
 export const STALK_EYES = [
-  { x: 930, on: 'passage', scale: STALK_EYE_SCALE, seed: 4253 },
-  { x: 1800, on: 'passage', scale: STALK_EYE_SCALE, seed: 4251 },
-  { x: GUARD_EYE_X, on: 'passage', scale: STALK_EYE_SCALE, seed: 4254, guard: GUARD_SIDE },
+  { x: GUARD_EYE_X, on: 'passage', scale: STALK_EYE_SCALE, seed: 4254, guard: GUARD_SIDE, perch: 'prong' },
   { x: 2420, on: HALL_FLOOR_ID, scale: STALK_EYE_SCALE, seed: 4257, sleeps: true, gentle: true }
+]
+//
+// The thorn shooters in the corridor (cave-thorn-shooter.js; as big as
+// the stalk-eyes): one by its left end, one on the mound under its
+// middle.
+//
+export const THORN_SHOOTERS = [
+  { x: 930, on: 'passage', scale: STALK_EYE_SCALE, seed: 4253 },
+  { x: 1800, on: 'passage', scale: STALK_EYE_SCALE, seed: 4251 }
 ]
 //
 // The woodlice's pens (cave-eco.js): in each, `count` woodlice live,
 // crawl to and fro along it and never go past its ends — nor up a wall.
-// One by the corridor's left end, short of its first stalk-eye's reach;
+// One by the corridor's left end, short of its first thorn shooter's reach;
 // one in the chamber up its slope to its crest, by the pool in the pocket
 // past it (POCKET_POOL) — not into the water.
 //

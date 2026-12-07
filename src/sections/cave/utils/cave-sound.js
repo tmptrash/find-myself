@@ -218,6 +218,28 @@ const SNAP_CRACKLE_RANGE = 1500
 const SNAP_CRACKLE_TIME = 0.022
 const SNAP_CRACKLE_SHARE = 0.5
 //
+// The thorn shooter's shot (cave-thorn-shooter.js): a dry pop of its beak
+// (THORN_POP_BAND, Q THORN_POP_Q, THORN_POP_TIME s) and the thorn's hiss
+// through the air, a band of noise falling from THORN_HISS_FROM to
+// THORN_HISS_TO Hz (Q THORN_HISS_Q, in over THORN_HISS_ATTACK s, gone in
+// THORN_HISS_TIME s, THORN_HISS_SHARE as loud), THORN_GAIN loud by the
+// hero, faded with distance; the thorn going in (into soil or a body): a
+// short dull tick (THORN_HIT_LP, THORN_HIT_TIME s, THORN_HIT_GAIN).
+//
+const THORN_POP_BAND = 1700
+const THORN_POP_Q = 2.2
+const THORN_POP_TIME = 0.04
+const THORN_HISS_FROM = 5200
+const THORN_HISS_TO = 1400
+const THORN_HISS_Q = 3
+const THORN_HISS_ATTACK = 0.01
+const THORN_HISS_TIME = 0.22
+const THORN_HISS_SHARE = 0.6
+const THORN_GAIN = 0.32
+const THORN_HIT_LP = 900
+const THORN_HIT_TIME = 0.05
+const THORN_HIT_GAIN = 0.3
+//
 // A tick — one small dry crack of a shell: a narrow band of noise (Q
 // TICK_Q) swelling in over TICK_ATTACK s (no click) and gone at once; a
 // crackle is a few of them at uneven moments, each TICK_FADE … 1 as loud,
@@ -695,6 +717,29 @@ export function playSnap(inst, near) {
   softBurst(inst, inst.white, at, 'bandpass', SNAP_BAND, SNAP_Q, SNAP_TIME, gain)
   softBurst(inst, inst.brown, at, 'lowpass', SNAP_THUD_LP, 1, SNAP_THUD_TIME, gain * SNAP_THUD_SHARE)
   crackle(inst, at, SNAP_CRACKLES, SNAP_CRACKLE_SPREAD, SNAP_CRACKLE_BAND, SNAP_CRACKLE_RANGE, SNAP_CRACKLE_TIME, gain * SNAP_CRACKLE_SHARE)
+}
+
+/**
+ * The thorn shooter shoots its thorn: its beak's pop, the thorn's hiss.
+ * @param {Object} inst - Cave sound instance
+ * @param {number} near - 1 by the hero, falling off with distance
+ */
+export function playThornShot(inst, near) {
+  if (!ready(inst) || near <= 0) return
+  const at = inst.ctx.currentTime
+  const gain = THORN_GAIN * near
+  softBurst(inst, inst.white, at, 'bandpass', THORN_POP_BAND, THORN_POP_Q, THORN_POP_TIME, gain)
+  sweep(inst, inst.white, at, 'bandpass', THORN_HISS_FROM, THORN_HISS_TO, THORN_HISS_Q, THORN_HISS_ATTACK, THORN_HISS_TIME, gain * THORN_HISS_SHARE)
+}
+
+/**
+ * A thorn going in, into the soil or a body: a short dull tick.
+ * @param {Object} inst - Cave sound instance
+ * @param {number} near - 1 by the hero, falling off with distance
+ */
+export function playThornHit(inst, near) {
+  if (!ready(inst) || near <= 0) return
+  softBurst(inst, inst.brown, inst.ctx.currentTime, 'lowpass', THORN_HIT_LP, 1, THORN_HIT_TIME, THORN_HIT_GAIN * near)
 }
 
 /**

@@ -564,9 +564,9 @@ export const CFG = {
           pupil: PALETTE.gray0,        // Berry pupil
           stem: PALETTE.red0,          // Red stalk and berry stems
           stemLight: PALETTE.red2,     // Lit edge of the stalk
-          undergroundStem: PALETTE.brown0,     // Buried stalk — a step off the earth fill
-          undergroundStemLight: PALETTE.brown1, // Buried stalk lit line, barely lighter
-          undergroundStemContour: PALETTE.rose0, // Buried stalk outline melts into the earth
+          rootContour: '#120a0a',      // The stalks' roots in the soil (as the cave's): contour, near black
+          root: '#4a1f1c',             // Root body, a dark dried-blood brown
+          rootLight: '#6b2e27',        // Root's lit middle
           vine: PALETTE.green0,        // Tentacle vines
           leaf: PALETTE.green1,        // Leaf body
           leafLight: PALETTE.green2,   // Lit half of the leaf
@@ -731,6 +731,13 @@ export const CFG = {
         menuPanelForest: { fill: PALETTE.blue4, contour: PALETTE.gray0, light: PALETTE.blue5 },
         menuPanelCave: { contour: PALETTE.sand2, light: PALETTE.sand4 },
         menuPanelCloud: { light: '#e8decd', mid: '#d9d4c6', shade: '#c3c8bf', deep: '#afb9b4' },
+        //
+        // The fireflies over the forest card's cloud: drawn in normal blend
+        // (a glow added to the light cream would vanish), a saturated amber
+        // halo, a yellow core and a dark gold rim round it, so they read on
+        // the cream and on the cooler puffs alike.
+        //
+        menuPanelFirefly: { halo: '#f2a900', core: '#ffe23d', rim: '#a86a00' },
         //
         // Menu key hint: the key names in a warm gold, their meaning in the
         // cream text tone.

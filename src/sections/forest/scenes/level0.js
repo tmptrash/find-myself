@@ -1889,7 +1889,8 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       spots: chainBuoySpots,
       woodPlatformBands: chainBuoyWoodBands,
       platformXMargin: FOREST_CHAIN_BUOY_PLATFORM_X_MARGIN,
-      earthBottomY: PLAYFIELD_EARTH_BOTTOM_Y
+      earthBottomY: PLAYFIELD_EARTH_BOTTOM_Y,
+      rootSpan: forestChainBuoyRootSpan(inst.lakeX2)
     })
     ChainBuoy.prewarm(inst.chainBuoys)
     const shoreTreeLayout = ShoreTree.buildForestShoreTreeLayout(chainBuoySpots, FLOOR_Y)
@@ -3311,6 +3312,13 @@ function buildForestChainBuoySpot(x, opts = null) {
     eyeRadius: opts?.eyeRadius,
     pupilRadius: opts?.pupilRadius
   }
+}
+//
+// Where the stalk-eyes' roots may run under the ground: east of the lake,
+// short of the cave's mouth by as much as the eyes keep off it.
+//
+function forestChainBuoyRootSpan(lakeX2) {
+  return { x1: lakeX2, x2: getCrackZone(WORLD_W, FLOOR_Y).x1 - FOREST_CAVE_DECOR_CLEAR }
 }
 function tryAddForestChainBuoySpot(spots, x, lakeX1, lakeX2, eastX1, cave, woodBands, earTreeSpots, trampX, branchTrampX) {
   if (Math.abs(x - TREE_X) < FOREST_CHAIN_BUOY_TREE_CLEAR_HALF) return false

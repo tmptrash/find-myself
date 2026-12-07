@@ -3,15 +3,16 @@ import { getRGB } from '../../../utils/helper.js'
 import * as PolyBatch from '../../../utils/poly-batch.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { CAVE_CFG } from '../cfg.js'
-import { closeness, creatureColors, addBulbEye, addStalk, addStalkVein, addThorns, addLeaflets, addLeafInk, fillArc, makePoints, LID_POOL } from '../utils/cave-creature-paint.js'
+import { closeness, creatureColors, addBulbEye, addStalk, addStalkVein, addThorns, addLeaflets, makePoints, LID_POOL } from '../utils/cave-creature-paint.js'
 import { BULB_EYE } from '../utils/cave-bulb-eye.js'
+import * as Foot from '../utils/cave-stalk-foot.js'
 //
 // The stalk-eyes along the corridors under the lake: the forest's
 // stalk-eye grown hostile, each drawn `scale` times as big as its art (its
 // stalk, leaves and eye, and how far it reaches). A tall rose-red
 // contoured stalk with a lit line and an ochre vein up it (STALK_VEIN),
 // thick at its foot, its roots spread out over the ground there, out of a
-// ring of broad leaves — small leaves along it, put away for thorns when
+// ring of broad leaves (cave-stalk-foot.js) — small leaves along it, put away for thorns when
 // it means harm (see ARM: the tufts on its bulb's back turn to thick
 // spikes then too) — topped by one big eye in a fleshy bulb, open over its whole head, behind
 // lids that shut from above as a man's do (addBulbEye; falling asleep it
@@ -32,7 +33,9 @@ import { BULB_EYE } from '../utils/cave-bulb-eye.js'
 // it soon flings off, the hero it squeezes to death. An impulse come up its roots
 // enrages it (see RAGE). Drawn live in one polygon batch, just behind the
 // hero — its loops' near halves and its eye, coiled round its prey, just
-// over him.
+// over him (not while he stands on it).
+// One given a perch (cfg.perch) bears the hero on its head while it holds
+// prey the perch allows (PERCH): a line over its bulb he may stand on.
 //
 const Z = CFG.visual.zIndex.player - 0.5
 const Z_OVER = CFG.visual.zIndex.player + 0.6
@@ -63,22 +66,6 @@ const TENSE_SWAY_SPEED = 2.4
 const SWAY_LAG = 0.55
 const SMOOTH = 4
 const THORNS = { step: 16, len: 26, tipLen: 16, from: 0.08, to: 0.9 }
-//
-// Roots at its foot, spread out over the ground (each `dx` off its foot,
-// heading `angle`, bending `bend` over `len` px, `w` of its foot's width
-// at its base, ROOT_TIP of that at its tip; times its scale), laid in
-// ROOT_SEGS pieces.
-//
-const FOOT_ROOTS = [
-  { dx: -4, angle: Math.PI - 0.1, bend: -0.6, len: 36, w: 0.36 },
-  { dx: -3, angle: Math.PI - 0.45, bend: -0.5, len: 27, w: 0.3 },
-  { dx: -1, angle: Math.PI - 0.95, bend: -0.3, len: 17, w: 0.24 },
-  { dx: 4, angle: 0.1, bend: 0.6, len: 34, w: 0.36 },
-  { dx: 3, angle: 0.45, bend: 0.5, len: 25, w: 0.3 },
-  { dx: 1, angle: 0.95, bend: 0.3, len: 16, w: 0.24 }
-]
-const ROOT_TIP = 0.12
-const ROOT_SEGS = 4
 //
 // Wake. Asleep — its eye shut, its stalk drooping (SPENT_DROOP) — it
 // seizes nothing. Things moving within WAKE_R px of its foot (the hero, a
@@ -268,18 +255,6 @@ const BLINK_RANGE = 8
 const BLINK_SEC = 0.26
 const SEED = 4251
 //
-// Broad leaves at its foot (`dx` off it, `angle`, `len` long, `w` of that
-// wide; times its scale), swaying BLADE_SWAY rad at BLADE_SWAY_SPEED.
-//
-const BLADES = [
-  { dx: -8, angle: -2.75, len: 34, w: 0.5, phase: 0.6 },
-  { dx: -4, angle: -2.2, len: 40, w: 0.5, phase: 1.7 },
-  { dx: 4, angle: -0.95, len: 38, w: 0.5, phase: 2.5 },
-  { dx: 8, angle: -0.4, len: 32, w: 0.5, phase: 0.2 }
-]
-const BLADE_SWAY = 0.05
-const BLADE_SWAY_SPEED = 1.2
-//
 // Up its stalk: an ochre vein (STALK_VEIN: `w` px wide, wandering `wave`
 // of the stalk's half width off its middle, `apart` rad a joint —
 // VEIN_ON_SMOOTH: the same a point of its smooth line).
@@ -287,6 +262,12 @@ const BLADE_SWAY_SPEED = 1.2
 const STALK_VEIN = { w: 1.1, wave: 0.45, apart: 1.7 }
 const VEIN_ON_SMOOTH = { ...STALK_VEIN, apart: STALK_VEIN.apart / SMOOTH }
 const CULL_PAD = 80
+//
+// Its perch: the top of its bulb (with its contour) PERCH_SHARE of its
+// radius either side of its middle, there while it holds its prey still
+// (STAGE.HOLD).
+//
+const PERCH_SHARE = 0.75
 const HALF = 0.5
 
 /**
@@ -308,6 +289,7 @@ const HALF = 0.5
  * @param {(prey: *) => boolean} [cfg.mayTake] - Whether prey may still be caught now (one that touched it while it was busy, now that it is free)
  * @param {(prey: *) => void} cfg.onCatch - It has caught the prey
  * @param {(prey: *) => void} cfg.onLetGo - It lets the prey go (the hero: he is dead)
+ * @param {(prey: *) => boolean} [cfg.perch] - Whether the hero may stand on its head while it holds this prey (none: never; see PERCH_SHARE)
  * @param {() => {left: number, top: number, right: number, bottom: number}} cfg.getView - Visible world rect
  * @returns {Object} Stalk-eye inst
  */
@@ -338,7 +320,7 @@ export function create(cfg) {
     heed: 0,
     arm: 0,
     leaflets: { ...THORNS, step: THORNS.step * scale, len: LEAFLET.len * scale, w: LEAFLET.w },
-    roots: FOOT_ROOTS.map(def => footRoot(def, x, y, scale)),
+    foot: Foot.create(x, y, scale, W_BASE * scale),
     coilBelow: COIL_BELOW * scale,
     lungeHit: LUNGE_HIT * scale,
     motionNear: cfg.motionNear,
@@ -351,6 +333,9 @@ export function create(cfg) {
     letGo: null,
     onCatch: cfg.onCatch,
     onLetGo: cfg.onLetGo,
+    perch: cfg.perch ?? null,
+    line: null,
+    ridden: false,
     getView: cfg.getView,
     tension: 0,
     bow: 0,
@@ -377,7 +362,6 @@ export function create(cfg) {
     time: rng() * Math.PI * 2,
     seed: cfg.seed ?? SEED,
     pts: makePoints(SEGMENTS),
-    blades: BLADES.map(def => ({ ...def, dx: def.dx * scale, len: def.len * scale, sway: 0 })),
     smooth: makePoints(SEGMENTS * SMOOTH),
     veinPts: makePoints(SEGMENTS * SMOOTH),
     eye: { x: 0, y: 0, r: EYE_R * scale, lookX: 0, lookY: 0, pupilR: 0, close: 0, squint: 0, arm: 0, lit: { x: 0, y: 0, r: 0 }, way: -Math.PI / 2, rim: { pool: makePoints(LID_POOL), run: [] } },
@@ -390,6 +374,7 @@ export function create(cfg) {
     colors: creatureColors(k),
     hidden: false
   }
+  inst.line = inst.perch ? { moving: true, id: `stalkEye${inst.seed}`, span: () => perchSpan(inst), at: px => perchAt(inst, px) } : null
   k.add([
     k.z(Z),
     {
@@ -432,7 +417,7 @@ export function onUpdate(inst) {
   poseStalk(inst)
   runCoil(inst, dt)
   inst.tipW += ((inst.coil.stage === STAGE.NONE ? inst.wTip : inst.wBase * COIL_W) - inst.tipW) * Math.min(1, dt * TIP_EASE)
-  inst.blades.forEach(blade => (blade.sway = Math.sin(inst.time * BLADE_SWAY_SPEED + blade.phase) * BLADE_SWAY))
+  Foot.sway(inst.foot, inst.time)
   squint(inst, dt)
   aimEye(inst, seen, dt)
   tickBlink(inst, dt)
@@ -562,6 +547,25 @@ export function touchedBy(inst, prey) {
   if (!inst.shapeOf(prey, coil.shape)) return
   coil.prey = prey
   startLunge(inst)
+}
+
+/**
+ * The line over its head the hero may stand on (see PERCH_SHARE): its
+ * span null while it bears no one there; null for one with no perch.
+ * @param {Object} inst - Stalk-eye inst
+ * @returns {{moving: boolean, id: string, span: () => ({x1: number, x2: number}|null), at: (x: number) => (number|null)}|null}
+ */
+export function perchLine(inst) {
+  return inst.line
+}
+
+/**
+ * Whether the hero stands on its head now (its eye then drawn behind him).
+ * @param {Object} inst - Stalk-eye inst
+ * @param {boolean} ridden - He stands there
+ */
+export function bear(inst, ridden) {
+  inst.ridden = ridden
 }
 
 /**
@@ -1065,21 +1069,22 @@ function tickBlink(inst, dt) {
 // Its roots, its thorns (under the stalk: their roots go into it), the
 // stalk, its leaves, the blades at its foot, its loops' far halves, the
 // impulse climbing it, then the eye (coiled round prey, the eye goes over
-// it) — one batch.
+// it — but under the hero standing on it) — one batch.
 //
 function onDraw(inst) {
   if (inst.hidden || isOutOfView(inst)) return
   const { batch, colors } = inst
-  inst.roots.forEach(root => addStalk(batch, root.pts, root.w, root.w * ROOT_TIP, colors, CONTOUR_PAD, LIGHT_FRAC))
+  Foot.addRoots(batch, inst.foot, colors, CONTOUR_PAD, LIGHT_FRAC)
   smoothStalk(inst)
   inst.arm > 0 && addThorns(batch, inst.smooth, inst.wBase, inst.tipW, inst.thorns, colors)
   addStalk(batch, inst.smooth, inst.wBase, inst.tipW, colors, CONTOUR_PAD, LIGHT_FRAC)
   addStalkVein(batch, inst.smooth, inst.veinPts, inst.wBase, inst.tipW, VEIN_ON_SMOOTH, inst.seed, colors.stalkVein)
   inst.arm < 1 && addLeaflets(batch, inst.smooth, inst.wBase, inst.tipW, inst.leaflets, colors, 1 - inst.arm)
-  inst.blades.forEach(blade => addLeafInk(batch, inst.x + blade.dx, inst.y, blade.angle + blade.sway, blade.len, blade.len * blade.w, colors.leaf, colors.leafLight, colors.contour))
+  Foot.addBlades(batch, inst.foot, colors)
   addLoops(inst, false)
   inst.surge >= 0 && addSurge(inst)
-  inst.loopCount > 0 || addEye(inst)
+  const under = inst.loopCount === 0 || inst.ridden
+  under && addEye(inst)
   PolyBatch.flush(batch, inst.k)
 }
 //
@@ -1118,12 +1123,13 @@ function catmullRom(a, b, c, d, t) {
   return HALF * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t)
 }
 //
-// Coiled round prey: its loops' near halves and its eye, over the prey.
+// Coiled round prey: its loops' near halves and its eye (not with the
+// hero on it), over the prey.
 //
 function onDrawOver(inst) {
   if (inst.hidden || inst.loopCount === 0 || isOutOfView(inst)) return
   addLoops(inst, true)
-  addEye(inst)
+  inst.ridden || addEye(inst)
   PolyBatch.flush(inst.batch, inst.k)
 }
 //
@@ -1157,13 +1163,24 @@ function addLoops(inst, front) {
   }
 }
 //
-// One of the roots at its foot (see FOOT_ROOTS): its points and its width
-// at its base.
+// Its perch's span and its top at a world X (see PERCH_SHARE): there only
+// while it holds still prey its perch allows.
 //
-function footRoot(def, x, y, scale) {
-  const pts = makePoints(ROOT_SEGS)
-  fillArc(pts, x + def.dx * scale, y, def.angle, def.bend, 1, def.len * scale / ROOT_SEGS)
-  return { pts, w: def.w * W_BASE * scale }
+function perchSpan(inst) {
+  const coil = inst.coil
+  if (inst.hidden || coil.stage !== STAGE.HOLD || !inst.perch(coil.prey)) return null
+  const half = perchR(inst) * PERCH_SHARE
+  return { x1: inst.eye.x - half, x2: inst.eye.x + half }
+}
+function perchAt(inst, x) {
+  const span = perchSpan(inst)
+  if (!span || x < span.x1 || x > span.x2) return null
+  const r = perchR(inst)
+  const dx = x - inst.eye.x
+  return inst.eye.y - Math.sqrt(r * r - dx * dx)
+}
+function perchR(inst) {
+  return inst.eye.r * BULB_EYE.bulb + EYE_CONTOUR
 }
 //
 // The impulse on its way up the stalk: a glow with a hot core at its

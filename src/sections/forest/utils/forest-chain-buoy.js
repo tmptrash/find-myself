@@ -1,11 +1,10 @@
 import * as PolyBatch from '../../../utils/poly-batch.js'
-import * as Rootlet from '../../../utils/rootlet.js'
+import * as RootNet from '../../../utils/root-net.js'
 import { createSeededRandom, nextSeed } from '../../../utils/seeded-random.js'
 import { forestFloorPainterColors } from '../components/forest-floor.js'
 import { addLiddedEyeBerry, addTaperedPass } from './forest-eye-berry.js'
 import { FOREST_PAL, forestRgb } from './forest-palette.js'
 import {
-  colorKey,
   cssRgb,
   drawStaticDecorSprite,
   ensureStaticDecorSprite,
@@ -96,25 +95,38 @@ const BUOY_SIDE_ARM_LEN_MULT = 2.6
 const BUOY_SIDE_ARM_DROP = 0.35
 const BUOY_SIDE_BALL_RADIUS_MULT = 0.95
 //
-// Crooked underground continuation of the red stalk — baked once, no sway,
-// from the ground line to the bottom of the playfield earth band. Earth-toned
-// inks and low opacity so it is only a faint trace in the soil.
+// The stalk-eyes' roots in the soil, as the cave's (utils/root-net.js):
+// one root system, its trunk a line under the ground ROOT_DEPTH of the
+// earth's depth down, running from ROOT_TAIL px right of the rightmost
+// shown eye on left to ROOT_LEAD px left of the leftmost (inside the
+// `rootSpan` it is given, ROOT_SLACK px in from its ends), each end
+// turning down on out of the earth's bottom (ROOT_OUT px past it), ROOT_W
+// px thick from its start to its end; each shown eye's own root out of its
+// foot round into it, joining it the way it runs (so the rightmost's
+// joins it short of its right end, never alongside it).
+// Every line keeps ROOT_TOP_PAD px under the ground line and inside the
+// span; a rootlet is cut short where it would come up nearer the ground
+// line. Inks: the stalk's at the foot, the roots' own below
+// (forestEyeFlower root…), solid. Baked once per live k and eye layout
+// (film grain), in tiles ROOT_TILE_W px wide (each clipped to its own
+// part, so none is drawn twice where they meet), merged into the earth
+// band's sprite in the level (undergroundLayers) and drawn by themselves
+// where they are not.
 //
-const BUOY_UNDERGROUND_BAKE_SLOT = 'buoyUndergroundStemCrooked'
-const BUOY_UNDERGROUND_OPACITY = 0.55
-const BUOY_UNDERGROUND_GRAIN_SEED = 0.53
-const BUOY_UNDERGROUND_SEGMENT_LEN = 22
-const BUOY_UNDERGROUND_WOBBLE = 0.34
-const BUOY_UNDERGROUND_BIAS = 0.038
-const BUOY_UNDERGROUND_ANGLE_SPREAD = 0.55
-//
-// The underground stalk is a root: small rootlets all along it past its
-// first BUOY_ROOTLETS.from px (see utils/rootlet.js: one every `every` px,
-// `long` px, off at `turn` rad, `w` of the stalk's width at its base),
-// the same for every picture (seeded by its place, BUOY_ROOTLET_SEED).
-//
-const BUOY_ROOTLETS = { from: 12, every: [14, 32], long: [10, 26], turn: [0.4, 1], bend: 1.1, w: 0.85, tip: 0.7, steps: 4 }
-const BUOY_ROOTLET_SEED = 6151
+const ROOT_DEPTH = 0.58
+const ROOT_TAIL = 60
+const ROOT_LEAD = 220
+const ROOT_SLACK = 20
+const ROOT_OUT = 40
+const ROOT_W = [4.5, 5.5]
+const ROOT_TOP_PAD = 10
+const ROOT_TILE_W = 1024
+const ROOT_BOX_PAD = 6
+const ROOT_HOLDER = 'chain-buoy-roots'
+const ROOT_BAKE_SLOT = 'tile'
+const ROOT_NET_SEED = 6143
+const ROOT_LETS_SEED = 6151
+const ROOT_GRAIN_SEED = 6163
 //
 // Ferns and long leaves at the seabed anchor — baked once like the root fan.
 //
@@ -159,6 +171,9 @@ const BUOY_CULL_PAD = 60
  * @param {Object} cfg.k - Kaplay inst
  * @param {Array<{x: number, groundY: number}>} cfg.spots - World anchor points
  * @param {number} cfg.earthBottomY - Deepest Y of the underground earth band
+ * @param {Array<{x1: number, x2: number}>} [cfg.woodPlatformBands] - Wood platforms the buoys under which stay hidden
+ * @param {number} [cfg.platformXMargin] - Px past a platform's ends still under it
+ * @param {{x1: number, x2: number}|null} [cfg.rootSpan] - World X span the roots keep inside (none: any)
  * @returns {Object} Chain-buoy inst
  */
 export function create(cfg) {
@@ -207,23 +222,17 @@ export function create(cfg) {
       armDx,
       chainPts: Array.from({ length: segmentCount + 1 }, () => ({ x: spot.x, y: spot.groundY })),
       _bakeK: null,
-      _bakedStem: null,
       _bakedBack: null,
       _bakedFront: null,
-      undergroundPts: buildBuoyUndergroundPoints(
-        spot.x,
-        spot.groundY,
-        earthBottomY,
-        spot.undergroundSegLen ?? BUOY_UNDERGROUND_SEGMENT_LEN,
-        spot.seed ?? (spot.x * 0.041 + i * 1.7)
-      ),
       baseGreenery: buildBuoyBaseGreenery(spot.x, spot.groundY, spot.seed ?? (spot.x * 0.041 + i * 1.7))
     }
   })
-  return {
+  const inst = {
     k,
     earthBottomY,
     buoys,
+    roots: null,
+    rootTiles: null,
     visibleScratch: [],
     pupilScratch: { x: 0, y: 0 },
     sights: [],
@@ -234,6 +243,8 @@ export function create(cfg) {
     prevHeroX: null,
     bodyBatch: PolyBatch.create()
   }
+  inst.roots = layRoots(inst, cfg.rootSpan ?? null)
+  return inst
 }
 
 /**
@@ -295,7 +306,7 @@ export function triggerBuoyLandBlink(buoy) {
 }
 
 /**
- * Bakes every buoy's underground stalk and base greenery now (at level
+ * Bakes the roots and every buoy's base greenery now (at level
  * load) instead of on its first frame on screen, which hitched the game as
  * the hero ran up to a buoy.
  * @param {Object} inst - Chain-buoy inst
@@ -304,20 +315,17 @@ export function prewarm(inst) {
   for (let i = 0; i < inst.buoys.length; i++) {
     ensureBuoyBakes(inst.k, inst.buoys[i])
   }
+  rootTilesOf(inst)
 }
 
 /**
- * The shown buoys' underground stalks as static layers for the merged earth
- * sprite (forest-earth-merge.js), back to front.
+ * The roots' tiles as static layers for the merged earth sprite
+ * (forest-earth-merge.js).
  * @param {Object} inst - Chain-buoy inst
- * @returns {Array<{sprite: string, x: number, y: number, opacity: number}>}
+ * @returns {Array<{sprite: string, x: number, y: number}>}
  */
 export function undergroundLayers(inst) {
-  return inst.buoys
-    .filter(buoy => isBuoyShown(inst, buoy))
-    .map(buoy => ensureBuoyBakes(inst.k, buoy).stem)
-    .filter(Boolean)
-    .map(baked => ({ sprite: baked.sprite, x: baked.x, y: baked.y, opacity: BUOY_UNDERGROUND_OPACITY }))
+  return rootTilesOf(inst).map(baked => ({ sprite: baked.sprite, x: baked.x, y: baked.y }))
 }
 
 /**
@@ -342,9 +350,9 @@ export function onDraw(inst, colors, view = null) {
       visible.push(buoy)
     }
   }
+  drawRoots(inst, view)
   const n = visible.length
   if (!n) return
-  for (let i = 0; i < n; i++) drawBuoyUndergroundStem(inst, visible[i])
   for (let i = 0; i < n; i++) drawStaticDecorSprite(k, visible[i]._bakedBack)
   const batch = inst.bodyBatch
   PolyBatch.reset(batch)
@@ -355,48 +363,83 @@ export function onDraw(inst, colors, view = null) {
   PolyBatch.flush(batch, k)
   for (let i = 0; i < n; i++) drawStaticDecorSprite(k, visible[i]._bakedFront)
 }
-//
-// Wobbly polyline from the ground anchor to the earth-band floor (root-like,
-// but one continuous stalk — no branches).
-//
-function buildBuoyUndergroundPoints(x, groundY, earthBottomY, segLen, seed) {
-  if (earthBottomY == null || earthBottomY <= groundY) return [{ x, y: groundY }]
-  const rng = createSeededRandom(Math.floor(seed * 7919) + Math.floor(x * 17))
-  const points = [{ x, y: groundY }]
-  let cx = x
-  let cy = groundY
-  const side = rng() > 0.5 ? 1 : -1
-  let angle = Math.PI / 2 + side * rng() * 0.14
-  while (cy < earthBottomY - 0.5) {
-    const step = Math.min(segLen * (0.82 + rng() * 0.38), earthBottomY - cy)
-    angle += (rng() - 0.5) * BUOY_UNDERGROUND_WOBBLE + side * BUOY_UNDERGROUND_BIAS
-    const minA = Math.PI / 2 - BUOY_UNDERGROUND_ANGLE_SPREAD
-    const maxA = Math.PI / 2 + BUOY_UNDERGROUND_ANGLE_SPREAD
-    angle = Math.max(minA, Math.min(maxA, angle))
-    cx += Math.cos(angle) * step
-    cy += Math.sin(angle) * step
-    points.push({ x: cx, y: cy })
-  }
-  const last = points[points.length - 1]
-  last.x = cx
-  last.y = earthBottomY
-  return points
-}
 function ensureBuoyBakes(k, buoy) {
-  if (buoy._bakeK === k) return { stem: buoy._bakedStem, back: buoy._bakedBack, front: buoy._bakedFront }
+  if (buoy._bakeK === k) return
   const greeneryColors = buoyGreeneryPainterColors()
   buoy._bakeK = k
-  buoy._bakedStem = bakeBuoyUndergroundStem(k, buoy)
   buoy._bakedBack = bakeBuoyBaseGreeneryBack(k, buoy, greeneryColors)
   buoy._bakedFront = bakeBuoyBaseGreeneryFront(k, buoy, greeneryColors)
-  return { stem: buoy._bakedStem, back: buoy._bakedBack, front: buoy._bakedFront }
 }
 //
-// Baked underground stalk — same tapered passes as the stem above ground.
+// The roots' tiles in view that the merged earth sprite does not hold.
 //
-function drawBuoyUndergroundStem(inst, buoy) {
-  const baked = buoy._bakedStem
-  baked && !EarthMerge.isMerged(inst, baked.sprite) && drawStaticDecorSprite(inst.k, baked, BUOY_UNDERGROUND_OPACITY)
+function drawRoots(inst, view) {
+  const tiles = rootTilesOf(inst)
+  for (let i = 0; i < tiles.length; i++) {
+    const tile = tiles[i]
+    isWorldSpanInView(tile.x, tile.x + tile.w, view) && !EarthMerge.isMerged(inst, tile.sprite) && drawStaticDecorSprite(inst.k, tile)
+  }
+}
+//
+// The root system (see ROOT_DEPTH): the trunk's line, the shown eyes'
+// roots into it, the rootlets along them all; null with no eye shown.
+//
+function layRoots(inst, span) {
+  const shown = inst.buoys.filter(buoy => isBuoyShown(inst, buoy))
+  if (!shown.length || inst.earthBottomY == null) return null
+  const xs = shown.map(buoy => buoy.x)
+  const ground = Math.min(...shown.map(buoy => buoy.groundY))
+  const bottom = inst.earthBottomY
+  const x1 = Math.max(Math.min(...xs) - ROOT_LEAD, (span?.x1 ?? -Infinity) + ROOT_SLACK)
+  const x2 = Math.min(Math.max(...xs) + ROOT_TAIL, (span?.x2 ?? Infinity) - ROOT_SLACK)
+  const y = ground + (bottom - ground) * ROOT_DEPTH
+  const soil = { x1: span?.x1 ?? x1 - ROOT_SLACK, x2: span?.x2 ?? x2 + ROOT_SLACK, top: ground + ROOT_TOP_PAD, bottom: bottom + ROOT_OUT + ROOT_SLACK }
+  const grows = growsIn(soil)
+  const keeps = keepsIn(soil)
+  const rng = createSeededRandom(ROOT_NET_SEED)
+  const line = RootNet.growLine(rng, [[x2, bottom + ROOT_OUT], [x2, y], [x1, y], [x1, bottom + ROOT_OUT]], grows)
+  RootNet.widen(line, ROOT_W[0], ROOT_W[1])
+  const roots = shown.map(buoy => RootNet.layRoot(rng, buoy.x, buoy.groundY, buoy.segmentWidth, line, grows).main)
+  return {
+    lines: [line],
+    roots,
+    rootlets: [...RootNet.sproutAll(createSeededRandom(ROOT_LETS_SEED), [line], 0, keeps), ...RootNet.sproutAll(rng, roots, RootNet.NECK, keeps)],
+    key: xs.map(Math.round).join(',')
+  }
+}
+//
+// Where the roots' lines may grow (inside the span, under the ground line
+// by ROOT_TOP_PAD px), and where their rootlets may.
+//
+function growsIn(soil) {
+  return (x, y) => x >= soil.x1 && x <= soil.x2 && y >= soil.top && y <= soil.bottom
+}
+function keepsIn(soil) {
+  return (x, y) => y >= soil.top
+}
+//
+// The roots' tiles on this live k (baked once, see ROOT_TILE_W): nothing
+// of them past the earth's bottom.
+//
+function rootTilesOf(inst) {
+  if (inst.rootTiles) return inst.rootTiles
+  const net = inst.roots
+  inst.rootTiles = []
+  if (!net) return inst.rootTiles
+  const box = RootNet.boxOf([...net.lines, ...net.roots, ...net.rootlets], ROOT_BOX_PAD)
+  const holder = staticBakeHolder(inst.k, ROOT_HOLDER)
+  for (let x = box.x1, i = 0; x < box.x2; x += ROOT_TILE_W, i++) {
+    const part = { x1: x, y1: box.y1, x2: Math.min(box.x2, x + ROOT_TILE_W), y2: Math.min(box.y2, inst.earthBottomY) }
+    const baked = ensureStaticDecorSprite(inst.k, holder, `${ROOT_BAKE_SLOT}${i}`, `${net.key}|${part.x1}`, part, ctx => paintRootTile(ctx, net, part), ROOT_GRAIN_SEED + i)
+    baked && inst.rootTiles.push(baked)
+  }
+  return inst.rootTiles
+}
+function paintRootTile(ctx, net, part) {
+  ctx.beginPath()
+  ctx.rect(part.x1, part.y1, part.x2 - part.x1, part.y2 - part.y1)
+  ctx.clip()
+  RootNet.paint(ctx, net, FOREST_PAL.forestEyeFlower, 0, 0)
 }
 //
 // Buoys under a wood platform stay hidden, except the one holding the prize eye.
@@ -404,87 +447,11 @@ function drawBuoyUndergroundStem(inst, buoy) {
 function isBuoyShown(inst, buoy) {
   return buoy.prizeEye || !chainBuoyXUnderWoodPlatform(buoy.x, inst.woodPlatformBands, inst.platformXMargin)
 }
-function bakeBuoyUndergroundStem(k, buoy) {
-  const pts = buoy.undergroundPts
-  if (!pts || pts.length < 2) return null
-  const inks = buoyUndergroundStemColors()
-  const key = colorKey(inks.contour, inks.stem, inks.stemLight)
-  const rootlets = buoyRootlets(buoy)
-  return ensureStaticDecorSprite(k, buoyBakeHolder(k, buoy), BUOY_UNDERGROUND_BAKE_SLOT, key,
-    buoyUndergroundStemBounds(pts, buoy.segmentWidth, rootlets),
-    ctx => paintBuoyUndergroundStem(ctx, pts, buoy.segmentWidth, inks, rootlets),
-    buoy.x * BUOY_UNDERGROUND_GRAIN_SEED)
-}
-//
-// The underground stalk's rootlets (laid once per buoy): its width at a
-// point as its tapered passes have it there.
-//
-function buoyRootlets(buoy) {
-  const pts = buoy.undergroundPts
-  const w = buoy.segmentWidth
-  const last = pts.length - 1
-  buoy.undergroundRootlets ??= Rootlet.sprout(createSeededRandom(BUOY_ROOTLET_SEED + Math.round(buoy.x)), pts, at => w + (w * BUOY_STALK_TIP_FRAC - w) * at / last, BUOY_ROOTLETS)
-  return buoy.undergroundRootlets
-}
 //
 // Bakes are kept per live k and buoy place, so a scene restart reuses them.
 //
 function buoyBakeHolder(k, buoy) {
   return staticBakeHolder(k, `chain-buoy-${buoy.x}`)
-}
-function buoyUndergroundStemColors() {
-  const pal = FOREST_PAL.forestEyeFlower
-  return {
-    contour: forestRgb(pal.undergroundStemContour),
-    stem: forestRgb(pal.undergroundStem),
-    stemLight: forestRgb(pal.undergroundStemLight)
-  }
-}
-function buoyUndergroundStemBounds(pts, segmentWidth, rootlets) {
-  const pad = segmentWidth + BUOY_CONTOUR_PAD + 2
-  const bounds = { x1: Infinity, y1: Infinity, x2: -Infinity, y2: -Infinity }
-  pts.concat(...rootlets).forEach(p => {
-    bounds.x1 = Math.min(bounds.x1, p.x - pad)
-    bounds.y1 = Math.min(bounds.y1, p.y - pad)
-    bounds.x2 = Math.max(bounds.x2, p.x + pad)
-    bounds.y2 = Math.max(bounds.y2, p.y + pad)
-  })
-  return bounds
-}
-//
-// The underground stalk and its rootlets: their contours, then their
-// bodies, then their lit lines — each ink over all of them, so no
-// rootlet's contour crosses the stalk.
-//
-function paintBuoyUndergroundStem(ctx, pts, segmentWidth, colors, rootlets) {
-  const w = segmentWidth
-  const wTip = w * BUOY_STALK_TIP_FRAC
-  const wLight = w * BUOY_STALK_LIGHT_FRAC
-  const wLightTip = wTip * BUOY_STALK_LIGHT_FRAC
-  paintTaperedPassCanvas(ctx, pts, w + BUOY_CONTOUR_PAD, wTip + BUOY_CONTOUR_PAD, cssRgb(colors.contour))
-  Rootlet.stroke(ctx, rootlets, cssRgb(colors.contour), 1, BUOY_CONTOUR_PAD)
-  paintTaperedPassCanvas(ctx, pts, w, wTip, cssRgb(colors.stem))
-  Rootlet.stroke(ctx, rootlets, cssRgb(colors.stem), 1, 0)
-  paintTaperedPassCanvas(ctx, pts, wLight, wLightTip, cssRgb(colors.stemLight))
-  Rootlet.stroke(ctx, rootlets, cssRgb(colors.stemLight), BUOY_STALK_LIGHT_FRAC, 0)
-}
-function paintTaperedPassCanvas(ctx, pts, wBase, wTip, colorCss) {
-  ctx.strokeStyle = colorCss
-  ctx.fillStyle = colorCss
-  ctx.lineCap = 'round'
-  ctx.lineJoin = 'round'
-  const last = pts.length - 1
-  for (let i = 0; i < last; i++) {
-    const w = wBase + (wTip - wBase) * (i / last)
-    ctx.lineWidth = w
-    ctx.beginPath()
-    ctx.moveTo(pts[i].x, pts[i].y)
-    ctx.lineTo(pts[i + 1].x, pts[i + 1].y)
-    ctx.stroke()
-    ctx.beginPath()
-    ctx.arc(pts[i + 1].x, pts[i + 1].y, w * 0.5, 0, Math.PI * 2)
-    ctx.fill()
-  }
 }
 //
 // Back layer: ferns and left-leaning blades under the stalk; front layer:

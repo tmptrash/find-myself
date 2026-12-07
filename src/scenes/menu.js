@@ -29,6 +29,7 @@ import * as TreeFruit from '../sections/forest/utils/forest-tree-fruit.js'
 import { bakeLeftTreeApple, leftTreeApplePicture, leftTreeApples } from '../sections/forest/utils/forest-left-tree.js'
 import { createForestMidges, updateForestMidges } from '../sections/forest/utils/forest-level-atmosphere.js'
 import * as MenuEyeStalk from '../sections/forest/components/menu-eye-stalk.js'
+import * as MenuFirefly from '../sections/forest/components/menu-firefly.js'
 import * as CaveMenuStalkEye from '../sections/cave/components/cave-menu-stalk-eye.js'
 import * as CaveAtlas from '../sections/cave/utils/cave-atlas.js'
 import { createSeededRandom } from '../utils/seeded-random.js'
@@ -107,7 +108,8 @@ const MENU_HINT_BOTTOM = 26
 // right of the icons and PANEL_END_SHARE of a row step past the first and
 // last rows. The card shows the selected level's own ground at
 // PANEL_ART_ALPHA over its colour at PANEL_FILL_ALPHA, alive: for the
-// forest the inside of a cloud, its puffs drifting; for the cave its far
+// forest the inside of a cloud, its puffs drifting, fireflies in front of
+// them (menu-firefly.js); for the cave its far
 // wall over its soil, a runner hunting fireflies there. It is drawn inside
 // the card's rounded
 // shape (a stencil mask); over it a lit top band fading out over
@@ -439,6 +441,7 @@ export function sceneMenu(k) {
       bgOpacity: { [BACKDROP_FOREST]: 0, [BACKDROP_CAVE]: 0, [BACKDROP_NIGHT]: 0, [BACKDROP_MYSTERY]: 0 },
       panelCave: 0,
       panelFade: 0,
+      panelFireflies: null,
       cavePanel: null,
       caveBg: CaveMenuBg.create({ k, width: k.width(), height: k.height(), onSplash: (strength, near) => CaveSound.playFishSplash(caveSound, strength, near), onSnap: near => CaveSound.playSnap(caveSound, near), onBubble: (r, near) => CaveSound.playBubble(caveSound, r, near), onCrunch: (near, strength, time) => CaveSound.playCrunch(caveSound, near, strength, time), onGrip: near => CaveSound.playGrip(caveSound, near) }),
       mysteryBg: QuestionDrift.create({
@@ -483,6 +486,7 @@ export function sceneMenu(k) {
     k.add([k.z(MENU_VEIL_Z), { draw: () => drawBackdropVeil(inst) }])
     inst.panel = loadMenuPanel(k, layout)
     inst.panelDraws = createPanelDraws(inst)
+    inst.panelFireflies = MenuFirefly.create({ k, box: inst.panel, s: layout.s })
     inst.cavePanel = CaveMenuPanel.create({ k, panel: inst.panel, ground: caveGround(layout) })
     inst.panelCave = levels[selected].section === CAVE_SECTION ? 1 : 0
     k.add([k.z(MENU_PANEL_Z), { draw: () => drawMenuPanel(inst) }])
@@ -891,6 +895,7 @@ function onUpdate(inst) {
   updateBackdropFade(inst, level.backdrop, dt)
   updatePanelLook(inst, level, dt)
   inst.panelCave > MENU_FADE_EPS && CaveMenuPanel.onUpdate(inst.cavePanel)
+  inst.panelCave < OPAQUE - MENU_FADE_EPS && MenuFirefly.onUpdate(inst.panelFireflies, dt)
   inst.bgOpacity[BACKDROP_CAVE] > MENU_FADE_EPS && CaveMenuBg.onUpdate(inst.caveBg)
   inst.bgOpacity[BACKDROP_MYSTERY] > MENU_FADE_EPS && QuestionDrift.onUpdate(inst.mysteryBg, dt)
   ChainBuoy.onUpdate(inst.forestEyes, hero.pos.x, hero.pos.y, dt, ChainBuoy.collectSights(inst.forestEyes, inst.crawler, inst.forestLife?.bud), true, inst.crawler)
@@ -1184,7 +1189,8 @@ function drawPanelMask(inst) {
 }
 //
 // The forest card's ground: the cloud's cream, then its rows of puffs,
-// each strip drifting at its own pace (drawn twice so it wraps round).
+// each strip drifting at its own pace (drawn twice so it wraps round), and
+// the fireflies in front of them.
 //
 function drawPanelCloud(inst) {
   const { k, panel } = inst
@@ -1195,6 +1201,7 @@ function drawPanelCloud(inst) {
     k.drawSprite({ sprite, pos: k.vec2(panel.x1 - off, panel.y1), opacity: inst.panelFade * MENU_PANEL_ART_ALPHA })
     k.drawSprite({ sprite, pos: k.vec2(panel.x1 - off + panel.tileW, panel.y1), opacity: inst.panelFade * MENU_PANEL_ART_ALPHA })
   })
+  MenuFirefly.onDraw(inst.panelFireflies, inst.panelFade)
 }
 //
 // The cave card's ground: the cave's far wall, its soil (the cave eye grows

@@ -198,8 +198,9 @@ export const POCKET_POOL = { on: 'passage', x1: 4140, x2: WORLD_W - WALL_COLLIDE
 //
 // A lake lies over the chamber's right end in the ceiling's soil, seen cut
 // away from the side, its water up out of the world's top: from its steep
-// left bank (x1) its bed runs on to the world's right edge (`bed`: [x, y]
-// knots, eased between them as the ceiling's are), BED_SINK px of soil
+// left bank (x1) its bed runs on to its steep right bank (x2), short of
+// the right wall's face (`bed`: [x, y] knots, eased between them as the
+// ceiling's are; past its banks, over its water's surface), BED_SINK px of soil
 // lies under it down to the ceiling's underside at least; stones and
 // algae on its bed, small fish now and then swimming by (cave-upper-lake.js).
 // Through that soil its water seeps down in channels like roots upside
@@ -207,7 +208,7 @@ export const POCKET_POOL = { on: 'passage', x1: 4140, x2: WORLD_W - WALL_COLLIDE
 // underside (`outlets`: their x; the last over the pool, the rest left of
 // it), which the drops fall from (CHAMBER_DRIPS).
 //
-export const UPPER_LAKE = { x1: 3720, outlets: [3815, 3905, 3990, 4075, 4250], bed: [[3720, -60], [3745, 60], [3790, 150], [3880, 198], [4020, 222], [4180, 232], [4330, 228], [WORLD_W + 60, 224]] }
+export const UPPER_LAKE = { x1: 3720, x2: 4304, outlets: [3815, 3905, 3990, 4075, 4250], bed: [[3720, -90], [3745, 60], [3790, 150], [3880, 198], [4020, 222], [4180, 232], [4240, 229], [4272, 212], [4290, 170], [4298, 100], [4302, 0], [4304, -90]] }
 //
 // A small platform hangs just right of the dry mushroom, low enough for the
 // hero to jump onto from the bank and high enough for a runner to run

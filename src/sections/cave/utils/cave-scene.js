@@ -211,11 +211,10 @@ function ceilingBody(outerX, lip) {
 //
 function withUpperLake(body) {
   const lake = Layout.UPPER_LAKE
-  const right = Layout.WORLD_W + ART_PAD
   const bed = []
-  for (let x = lake.x1; x < right; x += OUTLINE_STEP) bed.push({ x, y: Layout.upperBedAt(x) })
-  bed.push({ x: right, y: Layout.upperBedAt(right) })
-  const room = [{ x: lake.x1, y: -ART_PAD }, ...bed, { x: right, y: -ART_PAD }]
+  for (let x = lake.x1; x < lake.x2; x += OUTLINE_STEP) bed.push({ x, y: Layout.upperBedAt(x) })
+  bed.push({ x: lake.x2, y: Layout.upperBedAt(lake.x2) })
+  const room = [{ x: lake.x1, y: -ART_PAD }, ...bed, { x: lake.x2, y: -ART_PAD }]
   return { ...body, holes: [{ first: room, last: room }], edges: [...body.edges, { name: 'edgeT', pts: bed }] }
 }
 function hexAlpha(hex, alpha) {

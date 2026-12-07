@@ -300,7 +300,7 @@ function stampLayer(data, w, h, layer) {
 //
 function fillUpperLake(data, w, h) {
   const lake = Layout.UPPER_LAKE
-  for (let x = Math.floor(lake.x1 - LAKE_FILL_PAD); x < w - PAD; x++) fillColumn(data, w, h, x, -PAD, Layout.upperBedAt(x) + LAKE_FILL_PAD)
+  for (let x = Math.floor(lake.x1 - LAKE_FILL_PAD); x <= lake.x2 + LAKE_FILL_PAD; x++) fillColumn(data, w, h, x, -PAD, Layout.upperBedAt(x) + LAKE_FILL_PAD)
 }
 function fillColumn(data, w, h, x, y1, y2) {
   const mx = x + PAD

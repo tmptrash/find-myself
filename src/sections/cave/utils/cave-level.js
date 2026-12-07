@@ -758,10 +758,12 @@ function build(k, opts) {
     threats: [],
     giant: null,
     school: inst.fish,
+    dread: Lurker.headOf(inst.lurker),
     onCatch: prey => onFishCatch(inst, prey),
     onSplash: (x, strength) => onFishSplash(inst, x, strength)
   }
   inst.lurkerCtx = {
+    ...Fish.forLurker(inst.fish),
     hero: null,
     sinking: null,
     runners: inst.runners,
@@ -770,11 +772,7 @@ function build(k, opts) {
     onSwallow: (prey, at) => onLurkerSwallow(inst, prey, at),
     onSplash: x => onLurkerSplash(inst, x),
     onDrip: x => onLurkerDrip(inst, x),
-    fishGap: Fish.distanceTo,
-    onFishLunge: (fish, from) => Fish.dart(fish, from.x),
     onLungeSnap: at => onLungeSnap(inst, at),
-    school: inst.fish,
-    fishHead: Fish.swimmingHead,
     giant: null
   }
   inst.trumpetCtx = {

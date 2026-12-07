@@ -631,6 +631,16 @@ export function isOut(inst) {
 }
 
 /**
+ * Its head, wherever it is (for the fish to fear: the same point all
+ * along).
+ * @param {Object} inst - Lurker instance
+ * @returns {{x: number, y: number}}
+ */
+export function headOf(inst) {
+  return inst.head
+}
+
+/**
  * Its head while it is near the surface or out of the water (for what
  * lives on the surface to fear), else null.
  * @param {Object} inst - Lurker instance

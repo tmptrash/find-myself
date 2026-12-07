@@ -162,12 +162,20 @@ const BOUNCE_FLY_RANGE = 120
 //
 // The water's level is a floor for all of it: no firefly at large comes
 // within WATER_CLEAR px of the lake's surface height (eased back up
-// there), and the middle stays SPREAD_Y px higher still — over the lake,
-// where the ground under the swarm lies deep under the water, as anywhere.
-// So is the ground under the head's height it keeps to: a firefly at
-// large stays GROUND_CLEAR px over it.
+// there; never within WATER_TOUCH px: its glow never touches the water),
+// and the middle stays SPREAD_Y px higher still — over the lake, where the
+// ground under the swarm lies deep under the water, as anywhere. So is
+// the ground under the head's height it keeps to: a firefly at large
+// stays GROUND_CLEAR px over it.
+// Over the lake it keeps within the fish's leap: shoved up, its middle
+// goes no higher than LAKE_HIGH px over the water, and the head's height
+// it keeps under sinks back to the water's own at LAKE_SINK px/s (it
+// settles back down slowly).
 //
-const WATER_CLEAR = 10
+const WATER_CLEAR = 18
+const WATER_TOUCH = 12
+const LAKE_HIGH = 150
+const LAKE_SINK = 18
 const GROUND_CLEAR = 8
 const WATER_FLOOR = Layout.LAKE_SURFACE_Y - WATER_CLEAR
 const CENTER_FLOOR = WATER_FLOOR - SPREAD_Y
@@ -324,7 +332,7 @@ export function onUpdate(inst, heroPos, airborne = false) {
   ready && !inst.sinking && airborne && jumpedOn(inst, heroPos) && scatterDown(inst)
   ready && !inst.sinking && inst.avoidIn <= 0 && near(inst.center, heroPos, SCARE_R) && shyAway(inst, heroPos)
   updateState(inst, dt)
-  updateCeiling(inst)
+  updateCeiling(inst, dt)
   const cx = inst.center.x
   const cy = inst.center.y
   moveCenter(inst, dt)
@@ -471,6 +479,8 @@ function shyAway(inst, heroPos) {
   const room = openRoom(inst.center, way)
   inst.anchor.x = inst.center.x + way.x * room
   inst.anchor.y = inst.center.y + way.y * room
+  overLake(inst.anchor) && (inst.anchor.y = Math.max(inst.anchor.y, Layout.LAKE_SURFACE_Y - LAKE_HIGH))
+  const reach = Math.hypot(inst.anchor.x - inst.center.x, inst.anchor.y - inst.center.y)
   way.y < 0 && inst.ceilY !== -Infinity && (inst.ceilY = Math.min(inst.ceilY, inst.anchor.y - SPREAD_Y))
   inst.path = []
   inst.state = STATE.OUT
@@ -479,7 +489,7 @@ function shyAway(inst, heroPos) {
   inst.fleeing = true
   inst.fleeSpeed = Math.min(FLEE_SPEED, Math.max(HOVER_SPEED, speed * AVOID_PACE))
   inst.flies.forEach(fly => fly.phase === PHASE.HOME && (fly.phase = PHASE.FLY))
-  bounce(inst, heroPos, way, Math.min(speed * BOUNCE_PACE, BOUNCE_MOST, Math.sqrt(2 * CENTER_ACCEL * room)))
+  bounce(inst, heroPos, way, Math.min(speed * BOUNCE_PACE, BOUNCE_MOST, Math.sqrt(2 * CENTER_ACCEL * reach)))
 }
 //
 // Bounced off him (see BOUNCE_PACE): the middle shoved his way to `kick`
@@ -721,11 +731,16 @@ function steer(inst, fly, dt, pull) {
 //
 // The head's height the swarm keeps under: over the ground under its
 // middle while it is out (not while it sinks or goes home); it rises with
-// higher ground and never lowers on its own.
+// higher ground and never lowers on its own — but over the lake, slowly
+// (LAKE_SINK).
 //
-function updateCeiling(inst) {
+function updateCeiling(inst, dt) {
   const want = inst.state === STATE.OUT && !inst.sinking ? headCeiling(inst.center) : -Infinity
-  if (want === -Infinity || inst.ceilY === -Infinity || want < inst.ceilY) inst.ceilY = want
+  if (want === -Infinity || inst.ceilY === -Infinity || want < inst.ceilY) {
+    inst.ceilY = want
+    return
+  }
+  overLake(inst.center) && (inst.ceilY = Math.min(want, inst.ceilY + LAKE_SINK * dt))
 }
 //
 // Where a loop's point `oy` px off its middle lies: the loops' middle is
@@ -756,7 +771,7 @@ function keepOverGround(inst, fly) {
   const floor = floorY(inst)
   if (fly.y <= floor) return
   fly.vy = Math.min(fly.vy, (floor - fly.y) * EDGE_RATE)
-  fly.y = Math.min(fly.y, Layout.LAKE_SURFACE_Y)
+  fly.y = Math.min(fly.y, Layout.LAKE_SURFACE_Y - WATER_TOUCH)
 }
 //
 // How low a firefly at large flies: over the ground under the head's
@@ -772,9 +787,11 @@ function floorY(inst) {
 //
 function headCeiling(p) {
   const hit = Surface.raycast(p.x, p.y, 0, 1, GROUND_LOOK)
-  const overLake = p.x > Layout.LAKE_X1 && p.x < Layout.LAKE_X2 && p.y < Layout.LAKE_SURFACE_Y
-  const ground = overLake ? Math.min(hit ? hit.y : Infinity, Layout.LAKE_SURFACE_Y) : hit?.y
+  const ground = overLake(p) ? Math.min(hit ? hit.y : Infinity, Layout.LAKE_SURFACE_Y) : hit?.y
   return ground === undefined ? -Infinity : ground - HEAD_HEIGHT
+}
+function overLake(p) {
+  return p.x > Layout.LAKE_X1 && p.x < Layout.LAKE_X2 && p.y < Layout.LAKE_SURFACE_Y
 }
 //
 // Back into its hole on a stiff spring; once there it sits right in it

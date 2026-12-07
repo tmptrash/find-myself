@@ -89,11 +89,13 @@ const SPLASH_HEAR = 900
 //
 // Softer sounds off the same splash: a drop from the lurker's mouth
 // (DRIP_SPLASH of a fish's), the trumpeter's gulp (GULP_SPLASH), the
-// lurker's head breaking the surface (LURKER_SPLASH).
+// lurker's head breaking the surface (LURKER_SPLASH); its jaws snapping at
+// a fish under the water LUNGE_SNAP of a snap on a runner.
 //
 const DRIP_SPLASH = 0.3
 const GULP_SPLASH = 0.6
 const LURKER_SPLASH = 1
+const LUNGE_SNAP = 0.45
 //
 // A popping bubble breaks the lake's surface BUBBLE_WAVE per px of its
 // radius (CaveLake.disturb, 1: a full fish splash).
@@ -173,7 +175,7 @@ export function create(cfg) {
       isOpen: ready ? isOpenAir : undefined
     })
   }
-  inst.fishCtx = { prey: [], swarmPrey: [], swarm: null, threats: [], giant: null, school: inst.fish, onCatch: prey => Fireflies.eat(inst.fireflies, prey, inst.lakeSky), onSplash: (x, strength) => splash(inst, cfg.onSplash, x, strength) }
+  inst.fishCtx = { prey: [], swarmPrey: [], swarm: null, threats: [], giant: null, school: inst.fish, dread: inst.lurker && Lurker.headOf(inst.lurker), onCatch: prey => Fireflies.eat(inst.fireflies, prey, inst.lakeSky), onSplash: (x, strength) => splash(inst, cfg.onSplash, x, strength) }
   lake && createLakeLife(inst, cfg.onSplash, cfg.onSnap)
   inst.haggy && createHaggyLife(inst, cfg.onCrunch, cfg.onGrip)
   return inst
@@ -372,6 +374,7 @@ function createLakeLife(inst, onSplash, onSnap) {
   inst.bridge = StriderBridge.create({ k: inst.k, striders: inst.striders, from: Pads.crownLine(inst.pads).span().x2, to: Layout.BANK_TIP_X2, stop: inst.trumpet.x })
   inst.giantCtx = { school: inst.fish, headOf: Fish.swimmingHead, canEat: Fish.isSmall, middleOf: Fish.middle, onChase: Fish.bolt, onSeize: Fish.seize, onHold: Fish.hold, onEat: Fish.eat, onBreath: () => {} }
   inst.lurkerCtx = {
+    ...Fish.forLurker(inst.fish),
     hero: null,
     sinking: null,
     runners: inst.runners,
@@ -380,8 +383,7 @@ function createLakeLife(inst, onSplash, onSnap) {
     onSwallow: () => {},
     onSplash: x => splash(inst, onSplash, x, LURKER_SPLASH),
     onDrip: x => splash(inst, onSplash, x, DRIP_SPLASH),
-    school: inst.fish,
-    fishHead: Fish.swimmingHead,
+    onLungeSnap: at => onSnap?.(nearMiddle(inst.place, at.x) * LUNGE_SNAP),
     giant: null
   }
   inst.trumpetCtx = {

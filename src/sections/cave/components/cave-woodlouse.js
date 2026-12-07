@@ -231,6 +231,13 @@ const ROLL_DRAG = 180
 const FALL_G = 1500
 const REST_SPEED = 7
 const REST_SLOPE = 0.14
+//
+// A ball lying against another down the slope from it (restL / restR, set
+// by cave-eco.js) and slower than LEAN_SPEED px/s rests on it: the slope
+// no longer rolls it on (pressed into a hollow by the others it shook,
+// rolled in and shoved back every other frame).
+//
+const LEAN_SPEED = 30
 const BOUNCE = 0.28
 const BOUNCE_FROM = 240
 const LAND_KEEP = 0.8
@@ -406,6 +413,8 @@ export function create(cfg) {
     wait: Math.random() * PAUSE_RANGE,
     flipFor: 0,
     stood: false,
+    restL: false,
+    restR: false,
     plug: null,
     home: nearestHole(cfg.holes, cfg.floor.i, cfg.x, -1),
     into: -1,
@@ -1518,8 +1527,10 @@ function rollOn(inst, dt, eco) {
   const floor = inst.floor >= 0 ? eco.floors[inst.floor] : null
   const slope = floor ? Habitat.slope(floor, inst.x) : 0
   const pull = ROLL_G * slope / Math.hypot(1, slope)
+  const leans = Math.abs(inst.vx) < LEAN_SPEED && (pull > 0 ? inst.restR : pull < 0 && inst.restL)
+  leans && (inst.vx = 0)
   const drag = Math.min(Math.abs(inst.vx), ROLL_DRAG * dt) * Math.sign(inst.vx)
-  inst.vx += pull * dt - drag
+  inst.vx += (leans ? 0 : pull) * dt - drag
   Math.abs(inst.vx) < REST_SPEED && Math.abs(slope) < REST_SLOPE && (inst.vx = 0)
   inst.x += inst.vx * dt
   hitWalls(inst)
@@ -1533,16 +1544,27 @@ function rollOn(inst, dt, eco) {
   inst.y = under === null ? inst.y : under - BALL_R
 }
 //
-// Its middle lying on the soil under it (see BALL_FEEL): the lowest that
-// clears the ground under each of those points — rays from as high as
-// the floor's line would hold it, below its own top — else on that line.
+// Its middle lying on the soil under it (see BALL_FEEL), read with its
+// middle at the whole px either side of where it is and eased between (the
+// rays land on whole px: a ball still but for a fraction of a px on a
+// steep slope — pressed in a hollow by others — hopped up and down).
 //
 function restY(inst, floor) {
-  const line = Habitat.walkY(floor, inst.x) - BALL_R
+  const x0 = Math.floor(inst.x)
+  const y0 = restYAt(floor, x0)
+  return y0 + (restYAt(floor, x0 + 1) - y0) * (inst.x - x0)
+}
+//
+// A ball's middle lying on the soil with it at x: the lowest that clears
+// the ground under each of its points — rays from as high as the floor's
+// line would hold it, below its own top — else on that line.
+//
+function restYAt(floor, x) {
+  const line = Habitat.walkY(floor, x) - BALL_R
   let y = Infinity
   for (let i = 0; i < BALL_FEEL.length; i++) {
     const dx = BALL_FEEL[i] * BALL_R
-    const ground = Rays.drop(inst.x + dx, line, BALL_R * 2, true)
+    const ground = Rays.drop(x + dx, line, BALL_R * 2, true)
     ground !== null && (y = Math.min(y, ground - Math.sqrt(BALL_R * BALL_R - dx * dx)))
   }
   return Number.isFinite(y) ? y : line

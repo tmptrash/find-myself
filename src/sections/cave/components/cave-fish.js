@@ -111,6 +111,22 @@ const HOVER_CHANCE = 0.35
 const HOVER_TIME = 1.5
 const HOVER_TIME_RANGE = 2.5
 //
+// The lurker plant by the left bank (ctx.dread: its head) it fears: it
+// roams no nearer to it along the lake than DREAD_R px, and roaming or
+// picking at the bed within SHY_R px of it, it swims off. But now and then
+// (DARE of its roams) it noses up to it: to DARE_NEAR..+RANGE px off its
+// head, over it (DARE_SPREAD rad either side of straight up; within
+// DARE_Z of its depth's range in z), at its slowest pace — till the plant
+// lunges and it darts off (dart).
+//
+const DREAD_R = 190
+const SHY_R = 130
+const DARE = 0.12
+const DARE_NEAR = 100
+const DARE_NEAR_RANGE = 30
+const DARE_SPREAD = 0.8
+const DARE_Z = 0.3
+//
 // Picking at the bed: rested, about as often as it goes for a firefly
 // (FORAGE_SHARE of the times it is ready to feed, never in a frenzy) — and
 // on FORAGE_CHANCE of its new spots besides — it goes down to a spot on
@@ -472,7 +488,9 @@ export function create(cfg) {
     flat: MESH_JOINTS.map(() => ({ x: 0, y: 0 })),
     finAt: { x: 0, y: 0 },
     giantSide: 0,
-    dartT: 0
+    dartT: 0,
+    dread: null,
+    daring: false
   }
   inst.mouthAt = { at: inst.joints[0], size: cfg.size }
   pickRoam(inst)
@@ -532,6 +550,7 @@ export function keepAll(school) {
  * @param {Array<{x: number, y: number}>} ctx.threats - Things in the water it flees
  * @param {{pts: Array<{x: number, y: number}>, up: Array<number>, down: Array<number>}|null} [ctx.giant] - The giant's spine and outline over and under it (Giant.bodyLine), kept clear of
  * @param {Array<Object>} ctx.school - Every fish of the lake
+ * @param {{x: number, y: number}|null} [ctx.dread] - The lurker plant's head, feared (see DREAD_R)
  * @param {(prey: Object) => void} ctx.onCatch - A firefly was eaten
  * @param {(x: number, strength: number) => void} ctx.onSplash - It broke the surface
  */
@@ -581,6 +600,16 @@ export function dart(inst, fromX) {
   flee(inst, fromX)
   inst.speed = Math.max(inst.speed, DART_SPEED)
   inst.dartT = DART_TIME
+}
+
+/**
+ * What the lurker plant (cave-lurker.js) is to know of a school and do to
+ * its fish: its ctx's fish part.
+ * @param {Array<Object>} school - Fish instances
+ * @returns {{school: Array<Object>, fishHead: Function, fishGap: Function, onFishLunge: Function}}
+ */
+export function forLurker(school) {
+  return { school, fishHead: swimmingHead, fishGap: distanceTo, onFishLunge: (fish, from) => dart(fish, from.x) }
 }
 
 /**
@@ -872,11 +901,13 @@ function decide(inst, ctx, dt) {
     return
   }
   inst.frenzy = isFeeding(inst, ctx.swarm)
+  inst.dread = ctx.dread ?? null
   const head = inst.joints[0]
   const near = ctx.giant && inst.mode !== MODE.FLEE && nearGiant(ctx.giant, head, GIANT_LOOK)
   near && dodgeGiant(inst, near)
   const threat = ctx.threats.find(t => Math.abs(t.x - head.x) < FLEE_R && Math.abs(t.y - head.y) < FLEE_R)
   if (threat && inst.mode !== MODE.FLEE) flee(inst, threat.x)
+  isShy(inst) && flee(inst, inst.dread.x)
   if (inst.mode === MODE.FLEE) {
     if (Swim.dist3(head, inst.target) < ROAM_ARRIVE || inst.modeT >= FLEE_TIME) toCruise(inst)
     return
@@ -1274,7 +1305,13 @@ function pickRoam(inst) {
     toForage(inst)
     return
   }
-  const x = Swim.clamp(head.x + (inst.rng() * 2 - 1) * ROAM_REACH, inst.minX, inst.maxX)
+  inst.daring = Boolean(inst.dread) && inst.rng() < DARE
+  if (inst.daring) {
+    noseUp(inst, inst.dread)
+    return
+  }
+  const near = Swim.clamp(head.x + (inst.rng() * 2 - 1) * ROAM_REACH, inst.minX, inst.maxX)
+  const x = inst.dread && Math.abs(near - inst.dread.x) < DREAD_R ? awayFrom(inst, inst.dread, near) : near
   const top = topFor(inst, x, TOP_PAD)
   const bottom = Math.max(top, bottomFor(inst, x) - ROAM_BED)
   inst.target.x = x
@@ -1283,6 +1320,39 @@ function pickRoam(inst) {
   inst.want = CRUISE_SPEED + inst.rng() * CRUISE_SPEED_RANGE
   inst.roamIn = ROAM_TIME + inst.rng() * ROAM_TIME_RANGE
   inst.hoverIn = 0
+}
+//
+// Nosing up to the lurker plant (see DARE): a spot over its head.
+//
+function noseUp(inst, dread) {
+  const a = -Math.PI * HALF + (inst.rng() * 2 - 1) * DARE_SPREAD
+  const d = DARE_NEAR + inst.rng() * DARE_NEAR_RANGE
+  const x = Swim.clamp(dread.x + Math.cos(a) * d, inst.minX, inst.maxX)
+  const top = topFor(inst, x, TOP_PAD)
+  inst.target.x = x
+  inst.target.y = Swim.clamp(dread.y + Math.sin(a) * d, top, Math.max(top, bottomFor(inst, x) - ROAM_BED))
+  inst.target.z = (inst.rng() * 2 - 1) * Z_MAX * DARE_Z
+  inst.want = CRUISE_SPEED
+  inst.roamIn = ROAM_TIME + inst.rng() * ROAM_TIME_RANGE
+  inst.hoverIn = 0
+}
+//
+// A spot along the lake DREAD_R px off the lurker plant: on the side the
+// spot it would have roamed to lies, else (no room there) the other.
+//
+function awayFrom(inst, dread, x) {
+  const side = Math.sign(x - dread.x) || 1
+  const out = Swim.clamp(dread.x + side * DREAD_R, inst.minX, inst.maxX)
+  return Math.abs(out - dread.x) >= DREAD_R ? out : Swim.clamp(dread.x - side * DREAD_R, inst.minX, inst.maxX)
+}
+//
+// Roaming or picking at the bed within SHY_R px of the lurker plant, not
+// nosing up to it.
+//
+function isShy(inst) {
+  const head = inst.joints[0]
+  const d = inst.dread
+  return Boolean(d) && !inst.daring && (inst.mode === MODE.CRUISE || inst.mode === MODE.FORAGE) && Math.hypot(head.x - d.x, head.y - d.y) < SHY_R
 }
 //
 // The nearest firefly over the water that no other fish is after — in the

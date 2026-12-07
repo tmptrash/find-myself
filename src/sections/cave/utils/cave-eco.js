@@ -266,7 +266,16 @@ const BITE_BLOOD = 12
 const DRIP_EVERY = 0.2
 const BLEED = 6
 const WOUND_SEEN = 0.25
+//
+// Two balls lie BALL_GAP apart middle to middle at the nearest; knocking
+// into each other faster than BALL_BOUNCE_FROM px/s they give back
+// BALL_BOUNCE of their speed toward each other, slower none (partBalls).
+//
 const BALL_GAP = Woodlouse.BALL_R * 2
+const BALL_BOUNCE = 0.15
+const BALL_BOUNCE_FROM = 60
+const BALL_PASSES = 4
+const LEAN_SLACK = 1
 const PERF_EASE = 0.05
 const TIE = 0.05
 const HALF = 0.5
@@ -1949,16 +1958,20 @@ function drawHeldPrey(inst) {
   }
 }
 //
-// Two balls that have rolled into each other part, and pass their speed
-// on to one another — but one that does not give way (plugging a hole, or
-// stood on by the hero: Woodlouse.isFast) stays where it is and takes no
-// speed: the other is parted from it all the way, and stops. They part
-// along the ground only as far as they must to lie BALL_GAP apart middle
-// to middle — one lying over the other on a steep slope barely moves (a
-// shove the whole width of a ball sent it up the slope, to roll straight
-// back down into the other: it shook up and down for good).
+// Two balls that have rolled into each other part; coming together, they
+// roll on at one speed (meet) — but one that does not give way (plugging
+// a hole, or stood on by the hero: Woodlouse.isFast) stays where it is
+// and takes no speed: the other is parted from it all the way, and stops.
+// They part along the ground only as far as they must to lie BALL_GAP
+// apart middle to middle — one lying over the other on a steep slope
+// barely moves (a shove the whole width of a ball sent it up the slope,
+// to roll straight back down into the other: it shook up and down for
+// good). Two within LEAN_SLACK px of that lie against each other
+// (Woodlouse restL / restR).
 //
 function partBalls(inst) {
+  const pairs = []
+  inst.lice.forEach(louse => (louse.restL = louse.restR = false))
   for (let i = 0; i < inst.lice.length; i++) {
     const a = inst.lice[i]
     if (a.curl < 1 || !Woodlouse.isAbout(a)) continue
@@ -1966,17 +1979,36 @@ function partBalls(inst) {
       const b = inst.lice[j]
       const dx = b.x - a.x
       const dy = b.y - a.y
-      if (b.curl < 1 || !Woodlouse.isAbout(b) || Math.hypot(dx, dy) >= BALL_GAP) continue
+      const gap = Math.hypot(dx, dy)
+      if (b.curl < 1 || !Woodlouse.isAbout(b) || gap >= BALL_GAP + LEAN_SLACK) continue
+      dx >= 0 ? (a.restR = b.restL = true) : (a.restL = b.restR = true)
+      if (gap >= BALL_GAP) continue
       const push = (Math.sqrt(BALL_GAP * BALL_GAP - dy * dy) - Math.abs(dx)) * HALF * (dx >= 0 ? 1 : -1)
       const fastA = Woodlouse.isFast(a)
       const fastB = Woodlouse.isFast(b)
-      const va = a.vx
       fastA || Woodlouse.shove(a, -push * (fastB ? 2 : 1))
       fastB || Woodlouse.shove(b, push * (fastA ? 2 : 1))
-      a.vx = fastA || fastB ? 0 : b.vx
-      b.vx = fastA || fastB ? 0 : va
+      fastA || fastB ? (a.vx = b.vx = 0) : pairs.push({ a, b, way: dx >= 0 ? 1 : -1 })
     }
   }
+  for (let n = 0; n < BALL_PASSES; n++) pairs.forEach(meet)
+}
+//
+// Two balls touching, rolling together (see BALL_BOUNCE): of their speed
+// toward each other only a hard knock gives a little back — all the balls
+// in a row settled together over BALL_PASSES rounds (in a hollow — the
+// pool's basin — the slopes rolled the outer ones into the middle one
+// from both sides every frame, and passed on one at a time the knocks
+// shook them there for good).
+//
+function meet(pair) {
+  const { a, b, way } = pair
+  const closing = (b.vx - a.vx) * way
+  if (closing >= 0) return
+  const both = (a.vx + b.vx) * HALF
+  const bounce = -closing > BALL_BOUNCE_FROM ? BALL_BOUNCE : 0
+  a.vx = both - bounce * (a.vx - both)
+  b.vx = both - bounce * (b.vx - both)
 }
 //
 // The runners' share: one of them in turn grows hungrier; hungry, it is

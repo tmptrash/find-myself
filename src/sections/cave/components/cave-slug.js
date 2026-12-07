@@ -42,16 +42,23 @@ import * as Atlas from '../utils/cave-atlas.js'
 // tail (TAIL_SHARE of its length) stretches up to TAIL_STRETCH longer as it
 // creeps, easing after its pace (TAIL_EASE); its front stays as it is.
 //
-// Turning round (the cfg's turnTime, setting off and coming to rest
-// gently) it creeps round a U in depth: on along its way, round half a
-// circle TURN_R of its length round toward the eye, and back the other
-// way along itself, nearer the eye — its head first, the rest of it after
-// it along that way; each part of it shown where its place on that way
-// lies, seen from the side (the parts past the bend over the rest), a
-// part going round the bend no shorter than TURN_THICK of its length (a
-// body seen end on is as thick as it is wide: never a flat sheet) — but
-// turned from one way to the other over FLIP_ARC rad of the bend, so
-// nothing of it ever jumps; it ends where it started, facing the other
+// Turning round (setting off and coming to rest gently, its quickest
+// part — TURN_PEAK times its mean pace — no faster than it creeps) it
+// creeps round a U in depth: on along its way, round half a circle TURN_R
+// of its length round toward the eye (less where the end of what it lies
+// on comes sooner: its bend never goes out over the air, TURN_R_LEAST of
+// its length at the least), and back the other way along itself, nearer
+// the eye — its head first, the rest of it after it along that way; each
+// part of it shown where its place on that way lies, seen from the side
+// (the parts past the bend over the rest), a part going round the bend
+// no shorter than TURN_THICK of its length (a body seen end on is as
+// thick as it is wide: never a flat sheet) — but turned from one way to
+// the other over FLIP_ARC rad of the bend, so nothing of it ever jumps;
+// its outline round the bend's far end rounded off (TURN_CAP of its
+// height round), not a straight up and down edge — all but its head
+// (TURN_CAP_FROM of its length back from its tip; easing in over as much
+// again behind it): the head is round of itself, and lowered there its
+// eye stalks stood off it; it ends where it started, facing the other
 // way.
 //
 // Its two eye stalks sway on their own (STALK_SWAY rad on two slow waves of
@@ -66,20 +73,25 @@ import * as Atlas from '../utils/cave-atlas.js'
 // Its ways: creeping (the cfg's crawlSpeed, its pace easing at ACCEL
 // px/s²); now and then (IDLE_CHANCE a second) resting IDLE_TIME..+RANGE s;
 // before the end of where it may creep (its span, x1..x2), an edge
-// (nothing to lie on LOOK_AHEAD px past its head) or a rise or a drop
-// steeper than MAX_SLOPE it stops and looks at it INSPECT_TIME..+RANGE s, then turns.
-// Nothing under its middle (the hero pushed it off — he shoves it before
-// him, its body kept HERO_HALF px off his middle while his feet are within
-// HERO_BAND px of its height) it falls (FALL_G px/s²) till it comes down on
+// (nothing to lie on as far past its head as its turn's bend reaches,
+// twice LOOK_AHEAD px more) or a rise or a drop steeper than MAX_SLOPE it stops
+// and looks at it INSPECT_TIME..+RANGE s, then turns.
+// Nothing under its middle (the hero pushed it off — walking into it he
+// shoves it before him, no farther a frame than he steps, its body kept
+// HERO_HALF px off his middle while his feet are within HERO_BAND px of
+// its height; landing by it or on it he shoves it not) it falls (FALL_G px/s²) till it comes down on
 // something (`landing`), there squashed LAND_SQUASH flatter (and as much
 // longer) and getting its shape back over the cfg's fallRecover s.
 //
-// Fallen onto a round thing (cling: the guarding stalk-eye's eye) it wraps
-// itself round it over CLING_WRAP s — its sole bent from all but straight
-// (CLING_FLAT of the bend) to round it, its middle drawn onto its top from
-// where it caught hold — and stays there for good, following it as it sways, its sole
-// CLING_SINK px into it, its eyes on their stalks waving about CLING_SWAY
-// times as far as they sway (pulled in till it has wrapped itself round).
+// Fallen onto a round thing (cling: the guarding stalk-eye's eye) it drapes
+// itself over it over CLING_WRAP s — its sole bent from all but straight
+// (CLING_FLAT of the bend) to an arc CLING_ARC times as wide round as that
+// thing, the arc's top drawn from where it caught hold down to CLING_COVER
+// of its own height under the thing's middle: its body lies across the
+// thing's face, hiding it, its ends hanging down either side — and stays
+// there for good, following it as it sways and shudders, its eyes on
+// their stalks waving about CLING_SWAY times as far as they sway (pulled
+// in till it has draped itself over it).
 //
 // Its slime trail: a point under its tail end every TRAIL_STEP px it
 // creeps (TRAIL_MOST at the most), drawn as a thin line (TRAIL_W px) of
@@ -126,6 +138,10 @@ const ACCEL = 4
 const TURN_R = 0.32
 const TURN_THICK = 0.8
 const FLIP_ARC = 0.35
+const TURN_PEAK = 1.5
+const TURN_R_LEAST = 0.08
+const TURN_CAP = 0.75
+const TURN_CAP_FROM = 0.25
 const STALK_SWAY = 0.14
 const STALK_HZ = [0.13, 0.31]
 const STALK_EXT = 0.06
@@ -156,12 +172,14 @@ const TRAIL_BANDS = 8
 const TRAIL_GAP = 12
 const CLING_WRAP = 0.6
 const CLING_FLAT = 0.08
-const CLING_SINK = 2
+const CLING_ARC = 1.6
+const CLING_COVER = 0.3
 const CLING_SWAY = 2
 const STATE = { IDLE: 'idle', CRAWL: 'crawl', INSPECT: 'inspect', TURN: 'turn', RETRACT: 'retract', FALL: 'fall', LAND: 'land', CLING: 'cling' }
 const CFG = CAVE_CFG.slug
 const HALF = 0.5
 const TAU = Math.PI * 2
+const EDGE_EPS = 1e-6
 const looks = new WeakMap()
 
 /**
@@ -206,6 +224,7 @@ export function create(cfg) {
     waveK: 0,
     tailK: 0,
     turnP: 0,
+    turnR: 0,
     tailX0: 0,
     landT: 0,
     calmFor: 0,
@@ -217,7 +236,7 @@ export function create(cfg) {
     uv: look.uv,
     back: [],
     front: [],
-    cols: Array.from({ length: COLS + 1 }, () => ({ x: 0, y: 0, nx: 0, ny: -1, tx: 1, ty: 0, cos: 1, shown: 1, d: 0 })),
+    cols: Array.from({ length: COLS + 1 }, () => ({ x: 0, y: 0, nx: 0, ny: -1, tx: 1, ty: 0, cos: 1, shown: 1, cap: 1, d: 0 })),
     sole: null,
     laid: false,
     trail: [],
@@ -226,6 +245,7 @@ export function create(cfg) {
     tint: k.rgb(Math.round(BYTE_MAX * TINT), Math.round(BYTE_MAX * TINT), Math.round(BYTE_MAX * TINT)),
     slime: getRGB(k, CAVE_CFG.colors.slime),
     pos: k.vec2(0, 0),
+    under: { shown: 1, tx: 1, ty: 0 },
     clingTo: null,
     clingT: 0,
     clingDx: 0,
@@ -238,7 +258,7 @@ export function create(cfg) {
  * Runs it on: its ways, its fall, its waves, its stalks, its trail.
  * @param {Object} inst - Slug inst
  * @param {number} dt - Seconds since the last frame
- * @param {{x: number, feet: number, vx: number}|null} [hero] - The hero (null: none about)
+ * @param {{x: number, feet: number, vx: number, grounded: boolean}|null} [hero] - The hero (null: none about)
  */
 export function onUpdate(inst, dt, hero = null) {
   if (dt <= 0) return
@@ -247,7 +267,7 @@ export function onUpdate(inst, dt, hero = null) {
   const threat = inst.state !== STATE.FALL && inst.state !== STATE.LAND && fears(inst, hero)
   threat && inst.state !== STATE.RETRACT && setState(inst, STATE.RETRACT)
   inst.calmFor = threat ? CALM_TIME : Math.max(0, inst.calmFor - dt)
-  hero && inst.state !== STATE.FALL && inst.state !== STATE.TURN && pushedBy(inst, hero)
+  hero && inst.state !== STATE.FALL && inst.state !== STATE.TURN && pushedBy(inst, hero, dt)
   STEPS[inst.state](inst, dt)
   const ground = inst.state === STATE.FALL ? null : inst.surface(inst.support, middleOf(inst))
   ground !== null && (inst.y = ground)
@@ -360,10 +380,23 @@ function startTurn(inst) {
   setState(inst, STATE.TURN)
   inst.turnP = 0
   inst.tailX0 = inst.head - inst.dir * inst.len
+  inst.turnR = Math.max(inst.len * TURN_R_LEAST, Math.min(inst.len * TURN_R, roomAhead(inst) - LOOK_AHEAD))
+}
+//
+// How far on past its head what it lies on goes (as far as its turn's
+// bend may reach at the most); its bend stays LOOK_AHEAD px short of that.
+//
+function roomAhead(inst) {
+  const most = inst.len * TURN_R
+  for (let d = LOOK_AHEAD; d <= most; d += LOOK_AHEAD) {
+    const x = inst.head + inst.dir * d
+    if (x > inst.x2 || x < inst.x1 || inst.surface(inst.support, x) === null) return d - LOOK_AHEAD
+  }
+  return most
 }
 function turn(inst, dt) {
   inst.gaze += -inst.gaze * Math.min(1, CFG.stalkReact * dt)
-  inst.turnP = Math.min(1, inst.turnP + dt / CFG.turnTime)
+  inst.turnP = Math.min(1, inst.turnP + dt * CFG.crawlSpeed / ((inst.len + Math.PI * inst.turnR) * TURN_PEAK))
   if (inst.turnP < 1) return
   inst.head = inst.tailX0
   inst.dir = -inst.dir
@@ -428,11 +461,12 @@ function ease(inst, want, dt) {
 //
 function blocked(inst) {
   const ahead = inst.head + inst.dir * LOOK_AHEAD
+  const bend = inst.head + inst.dir * (LOOK_AHEAD * 2 + inst.len * TURN_R)
   const tail = inst.head - inst.dir * inst.len
-  if (Math.max(ahead, tail) > inst.x2 || Math.min(ahead, tail) < inst.x1) return true
+  if (Math.max(bend, tail) > inst.x2 || Math.min(bend, tail) < inst.x1) return true
   const y = inst.surface(inst.support, ahead)
   const here = inst.surface(inst.support, inst.head)
-  return y === null || here === null || Math.abs(here - y) / LOOK_AHEAD > MAX_SLOPE
+  return y === null || here === null || inst.surface(inst.support, bend) === null || Math.abs(here - y) / LOOK_AHEAD > MAX_SLOPE
 }
 //
 // Whether something comes at it (see FEAR_R).
@@ -441,16 +475,18 @@ function fears(inst, hero) {
   return Boolean(hero) && Math.abs(hero.vx) > FEAR_SPEED && Math.hypot(hero.x - inst.head, hero.feet - soleAtMiddle(inst)) < FEAR_R
 }
 //
-// Shoved on before the hero walking into it (see HERO_HALF).
+// Shoved on before the hero walking into it, no farther than he steps
+// this frame (see HERO_HALF; not by him in the air).
 //
-function pushedBy(inst, hero) {
+function pushedBy(inst, hero, dt) {
   const mid = middleOf(inst)
   const sole = inst.surface(inst.support, mid)
-  if (sole === null || hero.feet < sole - inst.look.h - HERO_BAND || hero.feet > sole + HERO_BAND) return
+  if (!hero.grounded || sole === null || hero.feet < sole - inst.look.h - HERO_BAND || hero.feet > sole + HERO_BAND) return
   const left = Math.min(inst.head, inst.head - inst.dir * inst.len)
   const right = left + inst.len
-  if (hero.x < mid && hero.vx > 0 && hero.x + HERO_HALF > left) inst.head += hero.x + HERO_HALF - left
-  else if (hero.x >= mid && hero.vx < 0 && hero.x - HERO_HALF < right) inst.head -= right - (hero.x - HERO_HALF)
+  const step = Math.abs(hero.vx) * dt
+  if (hero.x < mid && hero.vx > 0 && hero.x + HERO_HALF > left) inst.head += Math.min(step, hero.x + HERO_HALF - left)
+  else if (hero.x >= mid && hero.vx < 0 && hero.x - HERO_HALF < right) inst.head -= Math.min(step, right - (hero.x - HERO_HALF))
 }
 function middleOf(inst) {
   return inst.state === STATE.TURN ? inst.tailX0 + inst.dir * inst.len * HALF : inst.head - inst.dir * inst.len * HALF
@@ -499,6 +535,7 @@ function pose(inst, dt) {
     col.d = (look.w - px) * look.scale * (1 + squash * HALF) * (1 + stretchAt(inst, px))
     col.cos = 1
     col.shown = 1
+    col.cap = 1
   })
   if (inst.state === STATE.CLING) return wrapRound(inst)
   inst.state === STATE.TURN ? layTurn(inst) : cols.forEach(col => (col.x = inst.head - inst.dir * col.d))
@@ -523,16 +560,19 @@ function pose(inst, dt) {
   inst.laid = true
 }
 //
-// Its body wrapped round what it clings to (see CLING_WRAP): its sole on
-// an arc whose top lies on that thing's top, bent from all but straight
-// to round it, each column square to the arc.
+// Its body draped over what it clings to (see CLING_WRAP): its sole on an
+// arc bent from all but straight to CLING_ARC times as wide round as the
+// thing, its top from where it caught hold onto the thing's face, each
+// column square to the arc.
 //
 function wrapRound(inst) {
   const { cols, bulb } = inst
   const u = smooth(inst.clingT / CLING_WRAP)
-  const r = (bulb.r - CLING_SINK) / (CLING_FLAT + (1 - CLING_FLAT) * u)
+  const r = bulb.r * CLING_ARC / (CLING_FLAT + (1 - CLING_FLAT) * u)
+  const caught = bulb.y - bulb.r + inst.clingDy
+  const top = caught + (bulb.y + inst.look.h * CLING_COVER - caught) * u
   const cx = bulb.x + inst.clingDx * (1 - u)
-  const cy = bulb.y - bulb.r + CLING_SINK + r + inst.clingDy * (1 - u)
+  const cy = top + r
   const half = cols[0].d * HALF
   cols.forEach(col => {
     const a = inst.dir * (half - col.d) / r
@@ -556,7 +596,7 @@ function wrapRound(inst) {
 function layTurn(inst) {
   const cols = inst.cols
   const long = cols[0].d
-  const r = inst.len * TURN_R
+  const r = inst.turnR
   const tail = smooth(inst.turnP) * (long + Math.PI * r)
   for (let c = 0; c < cols.length; c++) {
     const s = tail + long - cols[c].d
@@ -565,6 +605,25 @@ function layTurn(inst) {
   }
   cols[0].x = turnX(inst, tail, long, r)
   for (let c = 1; c < cols.length; c++) cols[c].x = cols[c - 1].x + inst.dir * (cols[c - 1].d - cols[c].d) * (cols[c].shown + cols[c - 1].shown) * HALF
+  capTurn(inst)
+}
+//
+// The bend's far end rounded off (see TURN_CAP): each part going round the
+// bend (as much as it runs across the eye's way) lower the nearer it lies
+// to the outline's far end, on a round of TURN_CAP of its height — its
+// head left as it is (TURN_CAP_FROM).
+//
+function capTurn(inst) {
+  const cols = inst.cols
+  let far = -Infinity
+  cols.forEach(col => (far = Math.max(far, col.x * inst.dir)))
+  const round = inst.look.h * TURN_CAP
+  const head = inst.len * TURN_CAP_FROM
+  cols.forEach(col => {
+    const d = far - col.x * inst.dir
+    const arc = d >= round ? 1 : Math.sqrt(1 - ((round - d) / round) ** 2)
+    col.cap = 1 - (1 - Math.abs(col.cos)) * (1 - arc) * smooth((col.d - head) / head)
+  })
 }
 //
 // How long a part of it `s` px along the U looks seen from the side, by
@@ -654,7 +713,7 @@ function layVertices(inst, squash) {
       const py = look.rows[r]
       const sole = smooth((py - (SOLE_Y - SOLE_BAND)) / SOLE_BAND)
       const flank = smooth((py - (SOLE_Y - FLANK_BAND)) / (FLANK_BAND - SOLE_BAND)) * (1 - sole)
-      const up = (SOLE_Y - py) * look.scale * (1 - squash) + flank * FLANK * amp * Math.max(0, wave) ** 2
+      const up = ((SOLE_Y - py) * look.scale * (1 - squash) + flank * FLANK * amp * Math.max(0, wave) ** 2) * col.cap
       const on = sole * amp * wave * way
       pts[c * (ROWS + 1) + r].set(col.x + col.tx * on * inst.dir + col.nx * up, col.y + col.ty * on * inst.dir + col.ny * up)
     }
@@ -691,16 +750,19 @@ function smooth(u) {
 // An eye stalk off its base on the head (where the mesh has it now): its
 // stem stretched along its way (`ext`; as much of its way as runs across
 // the eye's shown shorter, its head turned toward the eye), its root on
-// down into the head, its eye at the stem's end.
+// down into the head, its eye at the stem's end — turned and leaning as
+// the body under its base is (eased between the two columns about it,
+// not as the head's tip is: going round a bend the tip turns first, and
+// the stalks stood off the head).
 //
 function drawStalk(inst, stalk, live) {
   const k = inst.k
   const base = meshAt(inst, stalk.base.x, stalk.base.y)
-  const head = inst.cols[COLS]
-  const facing = inst.dir * Math.sign(head.shown || 1)
-  const lean = Math.atan2(head.ty, head.tx) * inst.dir
+  const under = colAt(inst, stalk.base.x)
+  const facing = inst.dir * Math.sign(under.shown || 1)
+  const lean = Math.atan2(under.ty, under.tx) * inst.dir
   const angle = stalk.angle + live.sway - inst.gaze * GAZE_TILT
-  const ux = Math.cos(angle) * inst.dir * head.shown
+  const ux = Math.cos(angle) * inst.dir * under.shown
   const uy = Math.sin(angle)
   const shown = Math.hypot(ux, uy)
   const wx = (ux * Math.cos(lean) - uy * Math.sin(lean)) / shown
@@ -716,11 +778,27 @@ function drawStalk(inst, stalk, live) {
   k.drawSprite({ sprite: stalk.eye, pos: inst.pos, anchor: 'center', width: stalk.eyeW, height: stalk.eyeW, flipX: facing < 0, color: inst.tint })
 }
 //
+// The body's way and how it is shown under a point of its picture (px
+// across): eased between the two columns about it (written to inst.under).
+//
+function colAt(inst, px) {
+  const at = Math.max(0, Math.min(COLS - EDGE_EPS, px / inst.look.w * COLS))
+  const c = Math.floor(at)
+  const f = at - c
+  const a = inst.cols[c]
+  const b = inst.cols[c + 1]
+  const out = inst.under
+  out.shown = a.shown + (b.shown - a.shown) * f
+  out.tx = a.tx + (b.tx - a.tx) * f
+  out.ty = a.ty + (b.ty - a.ty) * f
+  return out
+}
+//
 // Where a point of its picture (px) lies on the mesh now.
 //
 function meshAt(inst, px, py) {
   const { look, pts } = inst
-  const u = Math.max(0, Math.min(COLS - 1e-6, px / look.w * COLS))
+  const u = Math.max(0, Math.min(COLS - EDGE_EPS, px / look.w * COLS))
   const c = Math.floor(u)
   let r = 0
   while (r < ROWS - 1 && look.rows[r + 1] < py) r++

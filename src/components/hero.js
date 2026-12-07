@@ -210,6 +210,13 @@ const LOOK_VECTORS = Array.from({ length: LOOK_DIRECTIONS }, (_, i) => ({ x: Mat
 const LOOK_TARGETS = [LOOK_AHEAD, ...LOOK_VECTORS]
 const WINK_SIDES = [-1, 0, 1]
 //
+// Panic under water (setPanic): his eyes dart about at once (no easing),
+// a new way every PANIC_LOOK..+RANGE s — any of the look directions but
+// the one they look now.
+//
+const PANIC_LOOK = 0.05
+const PANIC_LOOK_RANGE = 0.09
+//
 // Dozing off (heroes created with `dozes`): standing still on the ground for
 // DOZE_DELAY_SEC, the hero first looks straight ahead (DOZE_LOOK_SEC), then
 // his lids close slowly over DOZE_CLOSE_SEC through the DOZE_LIDS frames
@@ -384,6 +391,10 @@ export function create(config) {
     targetEyeX: 0,
     targetEyeY: 0,
     eyeTimer: 0,
+    panic: false,
+    panicIn: 0,
+    panicDir: -1,
+    panicLook: null,
     currentEyeSprite: null,
     eyesClosed: false,  // When true, idle uses the closed-eyes sprite (calm)
     //
@@ -573,6 +584,33 @@ export function heroLookSpriteName(prefix, x, y) {
  */
 export function heroWinkSpriteName(prefix, side) {
   return `${prefix}_wink_${Math.round(Math.max(-1, Math.min(1, side)))}`
+}
+
+/**
+ * Panic under water: his eyes dart about (see PANIC_LOOK) — standing, or
+ * sinking in a lake (the level draws him with panicSprite), never shut.
+ * @param {Object} inst - Hero instance
+ * @param {boolean} on - Whether he panics now
+ */
+export function setPanic(inst, on) {
+  inst.panic = Boolean(on)
+}
+
+/**
+ * The look frame his eyes have darted to now in a panic (see PANIC_LOOK),
+ * on to another one once its time is up.
+ * @param {Object} inst - Hero instance
+ * @param {number} dt - Seconds since the last call
+ * @returns {string} Sprite name
+ */
+export function panicSprite(inst, dt) {
+  inst.panicIn -= dt
+  if (inst.panicIn > 0 && inst.panicLook) return inst.panicLook
+  inst.panicIn = PANIC_LOOK + Math.random() * PANIC_LOOK_RANGE
+  const dir = Math.floor(Math.random() * (LOOK_DIRECTIONS - 1))
+  inst.panicDir = dir >= inst.panicDir && inst.panicDir >= 0 ? dir + 1 : dir
+  inst.panicLook = `${inst.spritePrefix}_look_${inst.panicDir}`
+  return inst.panicLook
 }
 
 /**
@@ -1412,6 +1450,15 @@ function keepFeetEdge(inst, sink, prevTuck) {
  * @param {Object} inst - Hero instance
  */
 function updateIdleAnimation(inst) {
+  //
+  // Panicking under water: his eyes dart about, shut or not
+  //
+  if (inst.panic) {
+    inst.isRunning = false
+    inst.wasJumping = false
+    useHeroSprite(inst, panicSprite(inst, inst.k.dt()))
+    return
+  }
   //
   // Calm: hold the closed-eyes idle frame and skip all eye wander/tracking
   //

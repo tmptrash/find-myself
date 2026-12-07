@@ -101,6 +101,25 @@ const ELEMENT_TURN = 1.1
 const ELEMENT_CLOSEST = 1.3
 const AREA_UNIT = 10000
 //
+// The soil block repeats every block across and down (soilTile, from the
+// world's corner): along those joins more is laid in the soil, so no
+// straight line shows — one every SEAM_GAP..+RANGE px down a join across
+// and along one down, SEAM_JITTER px off it at the most: a stone of the
+// SEAM_STONE size, or (SEAM_ELEMENT_SHARE of them) one of the forest's
+// buried elements, none nearer another stone than SEAM_CLOSEST of their
+// summed radii; drawn by a draw of their own (SEAM_SEED, by the body's
+// corner), the rest of the soil laid as it was.
+//
+const SEAM_GAP = 30
+const SEAM_GAP_RANGE = 34
+const SEAM_JITTER = 20
+const SEAM_STONE = { hMin: 9, hRange: 16 }
+const SEAM_ELEMENT_SHARE = 0.25
+const SEAM_CLOSEST = 0.8
+const SEAM_SEED = 8800
+const SEAM_SEED_ROW = 7919
+const HALF = 0.5
+//
 // Edge pieces: step between two in a chain (share of a piece's length
 // along it), how far in from the box the ragged face runs (sheet px),
 // jitter across the chain (world px).
@@ -416,7 +435,57 @@ function paintCore(ctx, rng, core, bare) {
   const stones = scatter(rng, box, soilRocks(), SOIL_STONES, STONE_CLOSEST, inside)
   paintElements(ctx, rng, box, core)
   stones.forEach(stone => embedStone(ctx, rng, stone))
+  paintSeams(ctx, box, core, inside, stones)
   ctx.restore()
+}
+//
+// Stones and buried elements laid along the soil block's joins (see
+// SEAM_GAP), clear of what lies in the soil already.
+//
+function paintSeams(ctx, box, core, inside, laid) {
+  const rng = createSeededRandom(SEAM_SEED + Math.round(box.x1) + Math.round(box.y1) * SEAM_SEED_ROW)
+  const grid = new Map()
+  laid.forEach(stone => addToGrid(grid, stone))
+  const names = soilRocks()
+  const pictures = Atlas.elements()
+  const soil = Atlas.soilColor()
+  seamSpots(rng, box, soilTile().width).forEach(spot => {
+    if (pictures.length && rng() < SEAM_ELEMENT_SHARE) return laySeamElement(ctx, rng, pictures, soil, spot, core, grid)
+    const name = names[Math.floor(rng() * names.length)]
+    const h = Math.min(Atlas.naturalHeight(name), SEAM_STONE.hMin + rng() * SEAM_STONE.hRange)
+    const stone = { name, h, x: spot.x, y: spot.y, flip: rng() < HALF, angle: (rng() * 2 - 1) * TURN }
+    stone.r = Math.min(h, Atlas.widthAt(name, h)) * RADIUS_SHARE
+    if (!inside(stone.x, stone.y, stone.r) || crowds(grid, stone, SEAM_CLOSEST)) return
+    addToGrid(grid, stone)
+    embedStone(ctx, rng, stone)
+  })
+}
+//
+// The spots along the joins of the soil block (`period` px apart across
+// and down) within a box (see SEAM_GAP).
+//
+function seamSpots(rng, box, period) {
+  const spots = []
+  for (let x = Math.ceil(box.x1 / period) * period; x <= box.x2; x += period) {
+    for (let y = box.y1 + rng() * SEAM_GAP; y <= box.y2; y += SEAM_GAP + rng() * SEAM_GAP_RANGE) spots.push({ x: x + (rng() * 2 - 1) * SEAM_JITTER, y })
+  }
+  for (let y = Math.ceil(box.y1 / period) * period; y <= box.y2; y += period) {
+    for (let x = box.x1 + rng() * SEAM_GAP; x <= box.x2; x += SEAM_GAP + rng() * SEAM_GAP_RANGE) spots.push({ x, y: y + (rng() * 2 - 1) * SEAM_JITTER })
+  }
+  return spots
+}
+//
+// One of the forest's buried elements at a spot on a join, if it fits in
+// the core clear of the rest.
+//
+function laySeamElement(ctx, rng, pictures, soil, spot, core, grid) {
+  const picture = pictures[Math.floor(rng() * pictures.length)]
+  const k = Math.min(1, (ELEMENT_MIN + rng() * ELEMENT_RANGE) / Math.max(picture.width, picture.height))
+  const e = { w: picture.width * k, h: picture.height * k, x: spot.x, y: spot.y, r: 0 }
+  e.r = Math.max(e.w, e.h) * HALF
+  if (!fitsInside(core, e.x, e.y, e.r) || crowds(grid, e, SEAM_CLOSEST)) return
+  addToGrid(grid, e)
+  drawElement(ctx, rng, picture, e, soil)
 }
 //
 // The block resized to SOIL_SCALE, once per page: the block over a copy of
@@ -470,13 +539,19 @@ function paintElements(ctx, rng, box, poly) {
     const r = Math.max(e.w, e.h) / 2
     if (!fitsInside(poly, e.x, e.y, r) || placed.some(o => Math.hypot(o.x - e.x, o.y - e.y) < (o.r + r) * ELEMENT_CLOSEST)) continue
     placed.push({ x: e.x, y: e.y, r })
-    ctx.save()
-    ctx.translate(e.x, e.y)
-    ctx.rotate((rng() * 2 - 1) * ELEMENT_TURN)
-    rng() < 0.5 && ctx.scale(-1, 1)
-    ctx.drawImage(soilTintedPicture(picture, e.w, e.h, soil), -e.w / 2, -e.h / 2)
-    ctx.restore()
+    drawElement(ctx, rng, picture, e, soil)
   }
+}
+//
+// A buried element tinted with the soil, turned a little, maybe mirrored.
+//
+function drawElement(ctx, rng, picture, e, soil) {
+  ctx.save()
+  ctx.translate(e.x, e.y)
+  ctx.rotate((rng() * 2 - 1) * ELEMENT_TURN)
+  rng() < HALF && ctx.scale(-1, 1)
+  ctx.drawImage(soilTintedPicture(picture, e.w, e.h, soil), -e.w / 2, -e.h / 2)
+  ctx.restore()
 }
 //
 // A soft dark ellipse (a stone's contact shadow).

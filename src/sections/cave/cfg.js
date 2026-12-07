@@ -166,9 +166,9 @@ export const CAVE_CFG = {
   // (crawlSpeed, px/s); its sole's muscle waves — waveHz times a second for
   // every px/s of its pace (waveHzRest more, hardly moving), up to waveAmp
   // px along its sole at full pace; how fast its eye stalks follow what it
-  // looks at (stalkReact, per s); how long it takes to turn round
-  // (turnTime, s) and to get its shape back after a fall (fallRecover, s);
-  // how long its slime trail lasts (trailLife, s).
+  // looks at (stalkReact, per s); how long it takes to get its shape back
+  // after a fall (fallRecover, s); how long its slime trail lasts
+  // (trailLife, s). It turns round no faster than it creeps.
   //
   slug: {
     crawlSpeed: 5,
@@ -176,7 +176,6 @@ export const CAVE_CFG = {
     waveHzRest: 0.1,
     waveAmp: 1.3,
     stalkReact: 3,
-    turnTime: 10,
     fallRecover: 0.9,
     trailLife: 14
   },

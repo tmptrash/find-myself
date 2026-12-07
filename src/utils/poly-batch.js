@@ -239,8 +239,9 @@ export function addPolyline(inst, pts, width, color) {
  * @param {number} wTip - Width at the tip
  * @param {Object} color - Kaplay colour
  * @param {boolean} [capTip=true] - Round the tip when thicker than a hairline
+ * @param {ArrayLike<number>|null} [shape=null] - Each point's width times this (a shrivelled stalk: pinched in here and there)
  */
-export function addTaperedRibbon(inst, pts, wBase, wTip, color, capTip = true) {
+export function addTaperedRibbon(inst, pts, wBase, wTip, color, capTip = true, shape = null) {
   const n = pts.length
   if (n < 2) return
   const last = n - 1
@@ -279,7 +280,7 @@ export function addTaperedRibbon(inst, pts, wBase, wTip, color, capTip = true) {
     prevNx = nx1
     prevNy = ny1
     hasPrev = true
-    const half = (wBase + (wTip - wBase) * (i / last)) * 0.5
+    const half = (wBase + (wTip - wBase) * (i / last)) * 0.5 * (shape ? shape[i] : 1)
     const v = base + i * 2
     setVertex(inst, v, cur.x + nx * half, cur.y + ny * half, color)
     setVertex(inst, v + 1, cur.x - nx * half, cur.y - ny * half, color)

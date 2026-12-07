@@ -178,6 +178,29 @@ const WITHER = 1.6
 const WITHER_SPREAD = 0.7
 const HIT_PAD = 2
 const DRY_MIX = 0.8
+//
+// Drying, its neck shrivels (as far as it has dried; its eyes stay as they
+// were the moment it was struck, still): pinched in at PINCHES spots along
+// it (each PINCH_FROM..+RANGE of the way up, its width taken in by
+// PINCH_DEPTH..+RANGE at the most, over PINCH_SPAN of its length either
+// way) and split by CRACKS dark cracks across it (each CRACK_FROM..+RANGE
+// of the way up, from near its middle to either side, CRACK_LEN of its
+// width long at the most, in CRACK_KINKS bends zigzagging CRACK_ZIG of
+// that off its way, CRACK_W px wide).
+//
+const PINCHES = 3
+const PINCH_FROM = 0.15
+const PINCH_RANGE = 0.75
+const PINCH_DEPTH = 0.35
+const PINCH_DEPTH_RANGE = 0.25
+const PINCH_SPAN = 0.07
+const CRACKS = 5
+const CRACK_FROM = 0.1
+const CRACK_RANGE = 0.85
+const CRACK_LEN = 0.9
+const CRACK_KINKS = 3
+const CRACK_ZIG = 0.7
+const CRACK_W = 1
 const LUMA = { r: 0.299, g: 0.587, b: 0.114 }
 const BYTE_MAX = 255
 //
@@ -273,6 +296,10 @@ export function create(cfg) {
     onWither: cfg.onWither ?? null,
     dryTo: getRGB(k, CAVE_CFG.creature.dry),
     paint: null,
+    shrivel: new Float32Array(SEGMENTS + 1).fill(1),
+    pinches: Array.from({ length: PINCHES }, () => ({ at: PINCH_FROM + rng() * PINCH_RANGE, depth: PINCH_DEPTH + rng() * PINCH_DEPTH_RANGE })),
+    cracks: Array.from({ length: CRACKS }, () => ({ at: CRACK_FROM + rng() * CRACK_RANGE, side: rng() < HALF ? -1 : 1, zig: Array.from({ length: CRACK_KINKS }, () => rng() * 2 - 1) })),
+    crackAt: { x: 0, y: 0, a: 0 },
     seen: false,
     awake: 0,
     side: rng() < HALF ? -1 : 1,
@@ -299,6 +326,7 @@ export function create(cfg) {
   inst.bend = bendFor(inst, inst.want)
   inst.aimBend = inst.bend
   inst.paint = inst.dry < 0 ? inst.colors : dryPaint(inst)
+  inst.dry >= 0 && shrivel(inst)
   pose(inst)
   k.add([
     k.z(Z),
@@ -675,6 +703,47 @@ function dryOn(inst, dt) {
   if (inst.dry < 0 || inst.dry >= 1) return
   inst.dry = Math.min(1, inst.dry + dt / WITHER)
   tintDry(inst)
+  shrivel(inst)
+}
+//
+// Its neck pinched in as far as it has dried (see PINCHES).
+//
+function shrivel(inst) {
+  const dried = inst.dry * inst.dry * (3 - 2 * inst.dry)
+  for (let i = 0; i <= SEGMENTS; i++) {
+    const u = i / SEGMENTS
+    let take = 0
+    inst.pinches.forEach(p => (take = Math.max(take, p.depth * Math.exp(-(((u - p.at) / PINCH_SPAN) ** 2)))))
+    inst.shrivel[i] = 1 - take * dried
+  }
+}
+//
+// Its cracks, as long as it has dried (see CRACKS): zigzags across its
+// neck in the contour's colour.
+//
+function addCracks(inst, colors) {
+  const at = inst.crackAt
+  inst.cracks.forEach(crack => {
+    pointOn(inst.pts, crack.at, at)
+    const i = Math.round(crack.at * SEGMENTS)
+    const half = (inst.wBase + (inst.wTip - inst.wBase) * crack.at) * HALF * inst.shrivel[i]
+    const nx = -Math.sin(at.a) * crack.side
+    const ny = Math.cos(at.a) * crack.side
+    const tx = Math.cos(at.a)
+    const ty = Math.sin(at.a)
+    const long = half * 2 * CRACK_LEN * inst.dry
+    let x = at.x - nx * half * HALF
+    let y = at.y - ny * half * HALF
+    crack.zig.forEach((zig, n) => {
+      const step = long / CRACK_KINKS
+      const off = zig * step * CRACK_ZIG * (n % 2 ? -1 : 1)
+      const x2 = x + nx * step + tx * off
+      const y2 = y + ny * step + ty * off
+      PolyBatch.addLine(inst.batch, x, y, x2, y2, CRACK_W, colors.contour)
+      x = x2
+      y = y2
+    })
+  })
 }
 //
 // Its own colours to dry (copies of its living ones, tinted as far as it
@@ -800,7 +869,12 @@ function updateEye(inst, eye, i, dt) {
   const open = Math.max(0, Math.min(1, (inst.awake - i * EYE_LAG) / (1 - (EYES.length - 1) * EYE_LAG)))
   ball.close = Math.max(1 - open, blinkOf(inst, eye, dt))
 }
+//
+// Its pupil glides toward what it watches, else about (see LOOK_EASE);
+// withering or withered, it stays where it was.
+//
 function look(inst, eye, dt) {
+  if (inst.dry >= 0) return
   const ball = eye.ball
   eye.wanderIn -= dt
   eye.wanderIn <= 0 && (eye.wanderIn = WANDER + inst.rng() * WANDER_RANGE, eye.wanderA = inst.rng() * Math.PI * 2)
@@ -868,8 +942,9 @@ function addPlant(inst) {
   Foot.addRoots(batch, inst.foot, colors, CONTOUR_PAD, LIGHT_FRAC)
   inst.eyes.forEach(eye => addStalk(batch, eye.pts, eyeW, eyeTip, colors, CONTOUR_PAD, LIGHT_FRAC))
   addLeaflets(batch, inst.pts, inst.wBase, inst.wTip, inst.leaflets, colors, 1)
-  addStalk(batch, inst.pts, inst.wBase, inst.wTip, colors, CONTOUR_PAD, LIGHT_FRAC)
+  addStalk(batch, inst.pts, inst.wBase, inst.wTip, colors, CONTOUR_PAD, LIGHT_FRAC, false, inst.dry > 0 ? inst.shrivel : null)
   addStalkVein(batch, inst.pts, inst.veinPts, inst.wBase, inst.wTip, STALK_VEIN, inst.seed, colors.stalkVein)
+  inst.dry > 0 && addCracks(inst, colors)
   Foot.addBlades(batch, inst.foot, colors)
   addCup(inst)
   inst.eyes.forEach(eye => addBulbEye(batch, eye.ball, colors, EYE_CONTOUR))

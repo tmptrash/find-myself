@@ -131,6 +131,13 @@ const POSE_BODY = 3
 const FILL_W = LEG_W + LEG_OUTLINE
 const FOOT_R = LEG_W / 2 + LEG_OUTLINE
 const REACH = BONE_LEN * 2 - 0.01
+//
+// The upper bone's line is read past its ends no farther than BONE_PAST of
+// its length (boneXAt): a bone lying all but level — a foot planted up a
+// steep slope as high as its hip — threw that x hundreds of px out, and
+// the legs' mesh spread across the screen in a long white stripe.
+//
+const BONE_PAST = 1.5
 const MIN_REACH = 2
 const EPS = 1e-6
 const STAND_MIN_LEN = 6
@@ -784,11 +791,11 @@ function sampleSilhouette(ctx, w, h) {
   })
 }
 //
-// The upper bone's x at a height.
+// The upper bone's x at a height (along its line, see BONE_PAST).
 //
 function boneXAt(leg, y) {
   const drop = leg.ky - leg.hy
-  return drop > EPS ? leg.hx + (leg.kx - leg.hx) * (y - leg.hy) / drop : leg.hx
+  return drop > EPS ? leg.hx + (leg.kx - leg.hx) * Math.max(-BONE_PAST, Math.min(1 + BONE_PAST, (y - leg.hy) / drop)) : leg.hx
 }
 //
 // A leg's join as it lies now: the level its fill starts at, and where its

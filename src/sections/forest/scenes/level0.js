@@ -4458,10 +4458,9 @@ function drawForestDrownHeroClipped(inst) {
   if (!char?.pos) return
   const k = inst.k
   const surfaceY = lakeSurfaceWorldYAt(inst, char.pos.x)
-  const prefix = hero.spritePrefix || hero.type
-  const outlineClosed = `${prefix}_closed`
+  const outline = drownSprite(inst)
   const layers = []
-  k.getSprite(outlineClosed) && layers.push({ sprite: outlineClosed, opacity: 1 })
+  k.getSprite(outline) && layers.push({ sprite: outline, opacity: 1 })
   if (!layers.length) return
   const scale = char.scale?.x ?? 1
   const fullH = Hero.HERO_BAKE_SPRITE_SIZE * scale
@@ -4512,9 +4511,17 @@ function drawForestDrownHeroUnderwater(inst) {
   if (!inst.forestDrownHeroClipLock || inst.deathHandled) return
   const char = inst.heroInst?.character
   if (!char?.pos || !inst.zones._lake) return
-  if (!inst.k.getSprite(`${inst.heroInst.spritePrefix || inst.heroInst.type}_closed`)) return
+  if (!inst.k.getSprite(drownSprite(inst))) return
   inst.drownDraws ??= { hero: () => drawDrownHeroUnderWave(inst), mask: () => drawDrownHeroMask(inst) }
   inst.k.drawMasked(inst.drownDraws.hero, inst.drownDraws.mask)
+}
+//
+// The sinking hero's picture: his idle frame, his eyes darting about in a
+// panic (Hero.panicSprite) — shut till the first dart.
+//
+function drownSprite(inst) {
+  const hero = inst.heroInst
+  return inst.drownLook ?? `${hero.spritePrefix || hero.type}_closed`
 }
 //
 // The sinking hero from the water line down, whole: his legs behind and in
@@ -4531,7 +4538,7 @@ function drawDrownHeroUnderWave(inst) {
   inst.drownHeroLegs ??= Hero.createStandLegs(k)
   Hero.drawStandingHeroLegs(inst.drownHeroLegs, legs, false)
   visibleH > 0 && k.drawSprite({
-    sprite: `${inst.heroInst.spritePrefix || inst.heroInst.type}_closed`,
+    sprite: drownSprite(inst),
     pos: k.vec2(char.pos.x, surfaceY + visibleH * HALF),
     anchor: 'center',
     width: fullH,
@@ -5754,6 +5761,7 @@ function registerDrownLateSink(inst) {
     const ch = inst.heroInst?.character
     ch && (ch.hidden = true)
     inst.drowning && !inst.deathHandled && applyDrownSinkPose(inst)
+    inst.drowning && !inst.deathHandled && (inst.drownLook = Hero.panicSprite(inst.heroInst, inst.k.dt()))
   })
   inst.drownCharSink = char?.onUpdate(() => {
     if (!inst.forestDrownHeroClipLock) return
@@ -5781,9 +5789,10 @@ function startDrowning(inst) {
   inst.heroInst.controlsDisabled = true
   inst.heroInst.suppressDust = true
   //
-  // The sinking hero shuts his eyes and drops into a clean idle pose —
-  // enterCalmPose clears any mid-air jump/run frame so the hero never rests
-  // on the water surface sideways.
+  // The sinking hero drops into a clean idle pose (drawn with his eyes
+  // darting about in a panic: drownSprite) — enterCalmPose clears any
+  // mid-air jump/run frame so the hero never rests on the water surface
+  // sideways.
   //
   Hero.enterCalmPose(inst.heroInst)
   Hero.applyCalmIdleSprite(inst.heroInst)

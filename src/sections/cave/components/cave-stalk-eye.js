@@ -38,8 +38,10 @@ import * as Foot from '../utils/cave-stalk-foot.js'
 // prey the perch allows (PERCH): a line over its bulb he may stand on.
 // Blinded (blind: the slug fallen onto its eye and wrapped round it) it
 // lets go what it holds and thrashes THRASH s — a shudder anew every
-// THRASH_GAP s — then its eye stays shut for good: it watches, feels and
-// seizes nothing any more, its thorns drawn in, only swaying.
+// THRASH_GAP s, THRASH_JOLT times as hard as a twitch, dying down to
+// THRASH_LAST of that at the end — then its eye stays shut for good: it
+// watches, feels and seizes nothing any more, its thorns drawn in, only
+// swaying.
 //
 const Z = CFG.visual.zIndex.player - 0.5
 const Z_OVER = CFG.visual.zIndex.player + 0.6
@@ -287,8 +289,10 @@ const PERCH_SHARE = 0.75
 // its radius over it.
 //
 const BURY_SLACK = 4
-const THRASH = 2.4
+const THRASH = 6
 const THRASH_GAP = 0.3
+const THRASH_JOLT = 2.8
+const THRASH_LAST = 0.35
 const HALF = 0.5
 
 /**
@@ -727,6 +731,7 @@ function thrashOn(inst, dt) {
   if (inst.thrashIn > 0) return
   inst.thrashIn = THRASH_GAP
   twitch(inst)
+  inst.jolt = THRASH_JOLT * (THRASH_LAST + (1 - THRASH_LAST) * Math.max(0, inst.thrash) / THRASH)
 }
 //
 // Its stalk twitches: the shudder (JOLT) started over at full strength.

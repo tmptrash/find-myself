@@ -597,10 +597,14 @@ const POOL_SHORE = 8
 // legs kicking), crouches LAND_CROUCH s and runs back the way it came — let
 // go by one that guards a way, over to the side it keeps: its middle
 // thrown to TOSS_CLEAR px past that one's foot at the least, TOSS_ON px on
-// from where it was, landing there as its flight ends (fall.flight).
+// from where it was, landing there as its flight ends (fall.flight). For
+// QUICK_AFTER s after that any fall of its comes down on its feet too
+// (running off down the slope it was thrown onto, it is never stunned
+// on its back).
 //
 const TOSS_UP = 260
 const LAND_CROUCH = 0.12
+const QUICK_AFTER = 2.5
 const TOSS_CLEAR = 90
 const TOSS_ON = 30
 
@@ -660,6 +664,7 @@ export function create(cfg) {
     shunFar: 0,
     shunFor: 0,
     stungFor: 0,
+    quickFor: 0,
     rival: null,
     peaceAt: PEACE + Math.random() * PEACE_RANGE,
     goal: cfg.x,
@@ -762,6 +767,7 @@ export function think(inst, dt, told, eco) {
   inst.fearX = told.danger ? told.dangerX : inst.fearX
   inst.shunFor = Math.max(0, inst.shunFor - dt)
   inst.stungFor = Math.max(0, inst.stungFor - dt)
+  inst.quickFor = Math.max(0, inst.quickFor - dt)
   inst.aim.on = false
   inst.rush = told.easy
   if (inst.fall.on || inst.coiled) return
@@ -1110,10 +1116,10 @@ export function uncoil(inst, fromX, eco, reach, side = 0) {
   const mid = inst.xs[MIDDLE]
   const shift = side ? tossedTo(mid, fromX, side) - mid : 0
   scare(inst, fromX, eco, reach, side ? mid + shift - side * LENGTH : inst.x - inst.cameFrom)
+  inst.quickFor = QUICK_AFTER
   if (!startFall(inst, eco, shift)) return
   const fall = inst.fall
   fall.vy = -TOSS_UP
-  fall.quick = true
   fall.flight = (TOSS_UP + Math.sqrt(TOSS_UP * TOSS_UP + 2 * FALL_G * fall.h)) / FALL_G
 }
 
@@ -2246,7 +2252,8 @@ function startFall(inst, eco, shift = 0) {
   if (under < 0) return false
   const fall = inst.fall
   fall.on = true
-  fall.quick = false
+  fall.quick = inst.quickFor > 0
+  fall.flight = 0
   fall.stage = FALL.AIR
   fall.t = 0
   fall.stun = between(STUN)
@@ -2401,7 +2408,7 @@ function bounceOn(fall, dt) {
 //
 function layFalling(inst) {
   const fall = inst.fall
-  const u = fall.quick && fall.stage === FALL.AIR ? Math.min(1, fall.t / fall.flight) : fallen(fall)
+  const u = fall.flight > 0 && fall.stage === FALL.AIR ? Math.min(1, fall.t / fall.flight) : fallen(fall)
   const ease = u * u * (3 - 2 * u)
   const roll = fall.stage === FALL.RIGHT ? fall.t / RIGHT_TIME : 0
   const lift = fall.hop - Math.sin(Math.PI * roll) * RIGHT_HOP

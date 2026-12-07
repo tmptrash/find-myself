@@ -792,6 +792,7 @@ function build(k, opts) {
     dead: false,
     underFor: 0,
     drown: null,
+    drownLook: null,
     inTrumpet: false,
     thrown: false,
     lastFeet: null,
@@ -986,11 +987,12 @@ function updateHero(inst, char) {
   y > FALL_OUT_Y && killHero(inst)
 }
 //
-// How long he has been all under the pool's water (see POOL_DROWN):
-// whether he drowns now.
+// How long he has been all under the pool's water (see POOL_DROWN), his
+// eyes darting about in a panic all the while: whether he drowns now.
 //
 function holdBreath(inst, char) {
   const under = Pool.holds(inst.pool, char.pos.x, char.pos.y + Layout.HERO_FEET_DY - POOL_HEAD)
+  Hero.setPanic(inst.heroInst, under)
   inst.underFor = under ? inst.underFor + inst.k.dt() : 0
   return inst.underFor >= POOL_DROWN
 }
@@ -1680,6 +1682,7 @@ function updateDrown(inst) {
   const d = inst.drown
   const hero = inst.heroInst
   d.t += inst.k.dt()
+  inst.drownLook = Hero.panicSprite(hero, inst.k.dt())
   hero.drownSinkY = d.y + DROWN_SINK_SPEED * d.t
   const top = hero.drownSinkY - Hero.HERO_BAKE_SPRITE_SIZE * HALF
   const bed = CaveLake.bedTopAt(inst.lake, d.x)
@@ -1694,16 +1697,17 @@ function updateDrown(inst) {
   inst.respawnAt = inst.k.time() + DROWN_RESPAWN_DELAY
 }
 //
-// The sinking hero: his calm closed-eyes picture on his legs standing as
-// in idle, whole, behind the soil (the lake bed hides what of him has gone
-// into it) and under the water.
+// The sinking hero: his idle picture, his eyes darting about in a panic
+// (Hero.panicSprite), on his legs standing as in idle, whole, behind the
+// soil (the lake bed hides what of him has gone into it) and under the
+// water.
 //
 function drawDrowningHero(inst) {
   const hero = inst.heroInst
   const char = hero?.character
   if (!inst.drown || !char?.exists?.()) return
   const k = inst.k
-  const sprite = `${hero.spritePrefix}_closed`
+  const sprite = inst.drownLook ?? `${hero.spritePrefix}_closed`
   if (!k.getSprite(sprite)) return
   inst.drownLegs ??= Hero.createStandLegs(k)
   Hero.drawStandingHero(k, inst.drownLegs, { x: char.pos.x, y: char.pos.y, sprite, flipX: char.flipX, groundY: char.pos.y + Hero.HERO_FEET_OFFSET_Y })
@@ -2004,12 +2008,12 @@ function slugLanding(x, y1, y2) {
 }
 //
 // The hero to the slug (that he comes at it, that he shoves it): his
-// middle, his feet, his pace along the way he goes.
+// middle, his feet, his pace along the way he goes, whether he stands.
 //
 function slugHero(inst) {
   const char = inst.heroInst?.character
   if (inst.dead || inst.drown || !char?.exists?.()) return null
-  return { x: char.pos.x, feet: char.pos.y + Layout.HERO_FEET_DY, vx: inst.heroWay * inst.heroPace }
+  return { x: char.pos.x, feet: char.pos.y + Layout.HERO_FEET_DY, vx: inst.heroWay * inst.heroPace, grounded: char.isGrounded() }
 }
 //
 // The soil's sides stop him (see SIDE_HALF): a step into soil his leading

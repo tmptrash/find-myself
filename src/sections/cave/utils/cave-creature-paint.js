@@ -161,15 +161,16 @@ export function addLeafInk(batch, x, y, a, len, w, body, light, contour) {
  * @param {number} contourPad - Extra width of the contour
  * @param {number} lightFrac - Lit line width share
  * @param {boolean} [roundRoot=false] - Its root end rounded as its tip is
+ * @param {ArrayLike<number>|null} [shape=null] - Each point's width times this, its contour's too (pinched in here and there)
  */
-export function addStalk(batch, pts, wBase, wTip, colors, contourPad, lightFrac, roundRoot = false) {
+export function addStalk(batch, pts, wBase, wTip, colors, contourPad, lightFrac, roundRoot = false, shape = null) {
   const root = pts[0]
   roundRoot && PolyBatch.addDisc(batch, root.x, root.y, (wBase + contourPad) * 0.5, colors.contour)
-  PolyBatch.addTaperedRibbon(batch, pts, wBase + contourPad, wTip + contourPad, colors.contour, true)
+  PolyBatch.addTaperedRibbon(batch, pts, wBase + contourPad, wTip + contourPad, colors.contour, true, shape)
   roundRoot && PolyBatch.addDisc(batch, root.x, root.y, wBase * 0.5, colors.stem)
-  PolyBatch.addTaperedRibbon(batch, pts, wBase, wTip, colors.stem, true)
+  PolyBatch.addTaperedRibbon(batch, pts, wBase, wTip, colors.stem, true, shape)
   roundRoot && PolyBatch.addDisc(batch, root.x, root.y, wBase * lightFrac * 0.5, colors.stemLight)
-  PolyBatch.addTaperedRibbon(batch, pts, wBase * lightFrac, wTip * lightFrac, colors.stemLight, true)
+  PolyBatch.addTaperedRibbon(batch, pts, wBase * lightFrac, wTip * lightFrac, colors.stemLight, true, shape)
 }
 
 /**

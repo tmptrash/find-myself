@@ -3,27 +3,42 @@ import * as Layout from './cave-layout.js'
 //
 // The channels the upper lake's water seeps down through its soil to the
 // chamber under it (Layout.UPPER_LAKE.outlets), each like a root turned
-// upside down: from its mouth — a small hole in the ceiling's underside
+// upside down. From its mouth — a small hole in the ceiling's underside
 // where the drops gather (laid MOUTH_UNDER px past its line: whatever of
-// it hangs out under the soil is not drawn) — its trunk climbs to a fork FORK_AT of the way up to
-// the lake's bed (FORK_SWAY px aside at the most), there parts in two
-// branches climbing TWIG_AT of the way on up, each of those parting in two
-// twigs, or three (THREE of the time), that reach BED_OVER px up into the
+// it hangs out under the soil is not drawn) — its trunk goes straight up
+// to MOUTH_STRAIGHT px over that line (right over its drops), then
+// wanders on up in TRUNK_KINKS..+RANGE crooked stretches, each leaning on
+// from the last by up to TRUNK_SWAY px aside, to a fork FORK_AT..+RANGE
+// of the way up to the lake's bed; now and then (SIDE_CHANCE at a kink)
+// a side twig leaves it for the bed SIDE_REACH..+RANGE px aside (SIDE_W of
+// the trunk's width there). At the fork it parts in two branches, or
+// three (THREE of the time), climbing TWIG_AT of the way on up, each of
+// those parting in two twigs or three that reach BED_OVER px up into the
 // lake. The pieces leaving a fork stand FORK_SPREAD px or so apart (each
 // FORK_SPREAD_MIN..+RANGE of it; SPREAD_SHRINK of that at the next fork).
-// Every piece wanders (bowed up to BOW px, wiggled up to WIGGLE px along
-// its length; straight out of its ends, so a trunk comes out of its mouth
-// right over its drops) and narrows from one fork to the next: WIDTHS are the half
-// widths at the mouth, the first fork, the second and the tips. Each piece
-// is a polygon round its middle line (a point every STEP px), each fork a
-// round (JOINT_SIDES points) as wide as the pieces meeting there; either
-// can be drawn narrower by `shrink` px a side (never under LEAST_W). Laid
-// once, the same every time.
+// Every piece wanders (the trunk's stretches bowed up to TRUNK_BOW px and
+// wiggled up to TRUNK_WIGGLE px along them, the rest BOW and WIGGLE;
+// straight out of their ends) and narrows from one fork to the next:
+// WIDTHS are the half widths at the mouth, the first fork, the second and
+// the tips. Each piece is a polygon round its middle line (a point every
+// STEP px), each fork or kink a round (JOINT_SIDES points) as wide as the
+// pieces meeting there; either can be drawn narrower by `shrink` px a side
+// (never under LEAST_W). Laid once, the same every time.
 //
 const SEED = 7790
 const MOUTH_UNDER = 12
-const FORK_AT = 0.4
-const FORK_SWAY = 5
+const MOUTH_STRAIGHT = 8
+const TRUNK_KINKS = 2
+const TRUNK_KINKS_RANGE = 2
+const TRUNK_SWAY = 12
+const TRUNK_BOW = 9
+const TRUNK_WIGGLE = 5
+const SIDE_CHANCE = 0.45
+const SIDE_REACH = 16
+const SIDE_REACH_RANGE = 22
+const SIDE_W = 0.7
+const FORK_AT = 0.35
+const FORK_AT_RANGE = 0.25
 const TWIG_AT = 0.5
 const BED_OVER = 6
 const THREE = 0.4
@@ -31,8 +46,8 @@ const FORK_SPREAD = 34
 const FORK_SPREAD_MIN = 0.7
 const FORK_SPREAD_RANGE = 0.6
 const SPREAD_SHRINK = 0.45
-const BOW = 5
-const WIGGLE = 2.5
+const BOW = 7
+const WIGGLE = 3.5
 const WIDTHS = [2.8, 2, 1.4, 1]
 const STEP = 3
 const JOINT_SIDES = 10
@@ -102,16 +117,33 @@ export function boxOf(pad) {
   }
 }
 //
-// One outlet's root: its trunk up from its mouth to the first fork, then
+// One outlet's root: its trunk up from its mouth — straight, then in
+// crooked stretches, a side twig now and then — to the first fork, then
 // its branches and twigs.
 //
 function layRoot(rng, out, x) {
   const under = Layout.ceilingBottomAt(x)
-  const mouth = { x, y: under + MOUTH_UNDER }
-  const fork = { x: x + (rng() * 2 - 1) * FORK_SWAY, y: under + (Layout.upperBedAt(x) - under) * FORK_AT }
-  out.pieces.push(pieceOf(rng, mouth, fork, WIDTHS[0], WIDTHS[1]))
-  out.joints.push({ ...fork, r: WIDTHS[1] })
-  layForks(rng, out, fork, 2, FORK_SPREAD, 1)
+  const fork = under + (Layout.upperBedAt(x) - under) * (FORK_AT + rng() * FORK_AT_RANGE)
+  const kinks = TRUNK_KINKS + Math.floor(rng() * (TRUNK_KINKS_RANGE + 1))
+  let from = { x, y: under - MOUTH_STRAIGHT, r: WIDTHS[0] }
+  out.pieces.push(pieceOf(rng, { x, y: under + MOUTH_UNDER }, from, WIDTHS[0], WIDTHS[0], 0, 0))
+  let lean = 0
+  for (let i = 1; i <= kinks; i++) {
+    lean += (rng() * 2 - 1) * TRUNK_SWAY
+    const to = { x: x + lean, y: from.y + (fork - from.y) / (kinks - i + 1), r: WIDTHS[0] + (WIDTHS[1] - WIDTHS[0]) * i / kinks }
+    out.pieces.push(pieceOf(rng, from, to, from.r, to.r, TRUNK_BOW, TRUNK_WIGGLE))
+    out.joints.push(to)
+    i < kinks && rng() < SIDE_CHANCE && laySide(rng, out, to)
+    from = to
+  }
+  layForks(rng, out, from, rng() < THREE ? 3 : 2, FORK_SPREAD, 1)
+}
+//
+// A side twig off the trunk at a kink, up to the bed beside it.
+//
+function laySide(rng, out, from) {
+  const x = from.x + (rng() < HALF ? -1 : 1) * (SIDE_REACH + rng() * SIDE_REACH_RANGE)
+  out.pieces.push(pieceOf(rng, from, { x, y: Layout.upperBedAt(x) - BED_OVER }, from.r * SIDE_W, WIDTHS[WIDTHS.length - 1], BOW, WIGGLE))
 }
 //
 // The pieces leaving a fork (`count` of them, `spread` px apart or so):
@@ -123,24 +155,24 @@ function layForks(rng, out, from, count, spread, level) {
     const x = from.x + (i - (count - 1) * HALF) * spread * (FORK_SPREAD_MIN + rng() * FORK_SPREAD_RANGE)
     const bed = Layout.upperBedAt(x)
     const to = { x, y: last ? bed - BED_OVER : from.y + (bed - from.y) * TWIG_AT }
-    out.pieces.push(pieceOf(rng, from, to, WIDTHS[level], WIDTHS[level + 1]))
+    out.pieces.push(pieceOf(rng, from, to, WIDTHS[level], WIDTHS[level + 1], BOW, WIGGLE))
     if (last) continue
     out.joints.push({ ...to, r: WIDTHS[level + 1] })
     layForks(rng, out, to, rng() < THREE ? 3 : 2, spread * SPREAD_SHRINK, level + 1)
   }
 }
 //
-// A piece's middle line from a to b, wandering (see BOW), its half width
-// running from w1 to w2.
+// A piece's middle line from a to b, wandering (bowed up to `bowMost` px,
+// wiggled up to `wiggleMost` px), its half width running from w1 to w2.
 //
-function pieceOf(rng, a, b, w1, w2) {
+function pieceOf(rng, a, b, w1, w2, bowMost, wiggleMost) {
   const dx = b.x - a.x
   const dy = b.y - a.y
   const len = Math.hypot(dx, dy) || 1
   const nx = -dy / len
   const ny = dx / len
-  const bow = (rng() * 2 - 1) * BOW
-  const wiggle = (rng() * 2 - 1) * WIGGLE
+  const bow = (rng() * 2 - 1) * bowMost
+  const wiggle = (rng() * 2 - 1) * wiggleMost
   const phase = rng() * TAU
   const n = Math.max(2, Math.ceil(len / STEP))
   return Array.from({ length: n + 1 }, (_, i) => {

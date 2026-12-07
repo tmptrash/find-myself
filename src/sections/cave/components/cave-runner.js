@@ -196,6 +196,14 @@ const DASH_TIME = 0.15
 const DASH_TIME_RANGE = 0.45
 const PAUSE_TIME = 0.12
 const PAUSE_TIME_RANGE = 0.8
+//
+// Sent in from out of sight (comeFrom) it hurries to where it is sent:
+// its dashes HURRY_PACE times as fast and HURRY_DASH times as long, its
+// pauses HURRY_PAUSE as long — till it gets there.
+//
+const HURRY_PACE = 1.8
+const HURRY_DASH = 1.6
+const HURRY_PAUSE = 0.25
 const ACCEL = 1800
 const BRAKE = 2600
 const REVERSE_CHANCE = 0.25
@@ -517,6 +525,7 @@ export function create(cfg) {
     toward: null,
     goal: null,
     goalFor: 0,
+    hurry: false,
     below: false,
     landed: 0,
     landedSeen: 0,
@@ -753,7 +762,8 @@ export function entrySpot() {
 /**
  * Moves the runner to `from` (on the nearest run there) and sends it
  * toward `to` from there — or, with nowhere to go that it can get to,
- * COME_IN px on along its run (in from the run's nearer end).
+ * COME_IN px on along its run (in from the run's nearer end) — in a hurry
+ * (see HURRY_PACE).
  * @param {Object} inst - Runner instance
  * @param {{x: number, y: number}} from - World spot it turns up at
  * @param {{x: number, y: number}|null} to - World spot it runs to
@@ -771,8 +781,9 @@ export function comeFrom(inst, from, to) {
   placeBody(inst)
   inst.legs.forEach(leg => plantAt(inst, leg))
   inst.goal = null
-  if ((to && sendTo(inst, to)) || at.run.closed) return
-  setGoal(inst, inst.s < at.run.len * HALF ? Math.min(at.run.len, inst.s + COME_IN) : Math.max(0, inst.s - COME_IN))
+  const sent = Boolean(to) && sendTo(inst, to)
+  sent || at.run.closed || setGoal(inst, inst.s < at.run.len * HALF ? Math.min(at.run.len, inst.s + COME_IN) : Math.max(0, inst.s - COME_IN))
+  inst.hurry = inst.goal !== null
 }
 
 /**
@@ -1023,6 +1034,7 @@ function nearestOn(runs, p) {
 }
 function setGoal(inst, s) {
   inst.goal = s
+  inst.hurry = false
   inst.goalFor = GOAL_TIME
   inst.mode = MODE.PAUSE
   inst.timer = 0
@@ -1414,9 +1426,10 @@ function nextMode(inst) {
     return
   }
   const rng = inst.rng
+  const hurry = inst.hurry && inst.goal !== null
   inst.mode = MODE.DASH
-  inst.timer = DASH_TIME + rng() * DASH_TIME_RANGE
-  inst.dashSpeed = (DASH_SPEED + rng() * DASH_SPEED_RANGE) * inst.unit / SCALE
+  inst.timer = (DASH_TIME + rng() * DASH_TIME_RANGE) * (hurry ? HURRY_DASH : 1)
+  inst.dashSpeed = (DASH_SPEED + rng() * DASH_SPEED_RANGE) * inst.unit / SCALE * (hurry ? HURRY_PACE : 1)
   if (inst.goal !== null) {
     inst.dir = Math.sign(goalGap(inst)) || inst.dir
     return
@@ -1427,7 +1440,7 @@ function pause(inst) {
   inst.fleeing = false
   inst.bolting = false
   inst.mode = MODE.PAUSE
-  inst.timer = PAUSE_TIME + inst.rng() * PAUSE_TIME_RANGE
+  inst.timer = (PAUSE_TIME + inst.rng() * PAUSE_TIME_RANGE) * (inst.hurry && inst.goal !== null ? HURRY_PAUSE : 1)
 }
 //
 // What it fears close by — the hero (a standing one it gets used to: he

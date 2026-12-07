@@ -112,16 +112,18 @@ const HOVER_TIME = 1.5
 const HOVER_TIME_RANGE = 2.5
 //
 // The lurker plant by the left bank (ctx.dread: its head) it fears: it
-// roams no nearer to it along the lake than DREAD_R px, and roaming or
-// picking at the bed within SHY_R px of it, it swims off. But now and then
-// (DARE of its roams) it noses up to it: to DARE_NEAR..+RANGE px off its
-// head, over it (DARE_SPREAD rad either side of straight up; within
-// DARE_Z of its depth's range in z), at its slowest pace — till the plant
-// lunges and it darts off (dart).
+// roams and picks at the bed no nearer to it along the lake than DREAD_R
+// px, and passing within AVOID_R px of it, it swims round it — the way it
+// heads turned off it, the harder the nearer (AVOID_PUSH right by it). But now and then (DARE
+// of its roams) it noses up to it: to DARE_NEAR..+RANGE px off its head,
+// over it (DARE_SPREAD rad either side of straight up; within DARE_Z of
+// its depth's range in z), at its slowest pace — till the plant lunges
+// and it darts off (dart).
 //
 const DREAD_R = 190
-const SHY_R = 130
-const DARE = 0.12
+const AVOID_R = 170
+const AVOID_PUSH = 3.5
+const DARE = 0.18
 const DARE_NEAR = 100
 const DARE_NEAR_RANGE = 30
 const DARE_SPREAD = 0.8
@@ -310,14 +312,20 @@ const BOLT_SPEED = 95
 const BOLT_REACH = 600
 const BOLT_TIME = 4
 //
-// Darting off (something snapping at it under the water): it flees as
-// from any threat, but at once — swimming at DART_SPEED px/s on the spot
-// (or as fast as it already swam), turning away at DART_TURN rad/s for
-// DART_TIME s.
+// Darting off (something snapping at it under the water), as a startled
+// fish does: for DART_TIME s it turns at DART_TURN rad/s however fast it
+// swims (its body bending after its head), toward a spot DART_REACH px
+// away from what snapped — mostly aside (at least DART_SIDE of the way
+// along the lake) —, and DART_TURN_TIME s into that, turned, it shoots
+// off at DART_SPEED px/s (or as fast as it already swam), slowing back to
+// its fleeing pace.
 //
-const DART_SPEED = 210
-const DART_TURN = 10
-const DART_TIME = 0.35
+const DART_SPEED = 280
+const DART_TURN = 18
+const DART_TIME = 0.45
+const DART_TURN_TIME = 0.15
+const DART_REACH = 220
+const DART_SIDE = 0.6
 //
 // Side fins (pectoral, pelvic): where each is rooted on the whole picture
 // (its u along the body and px off the spine), its rest angle and flap
@@ -589,16 +597,28 @@ export function eat(inst) {
 }
 
 /**
- * Something snaps at the fish under the water from a world X: it darts
- * off away from there at once (see DART_SPEED) — unless it is out of the
- * water or held.
+ * Something snaps at the fish under the water: it darts off away from it
+ * at once (see DART_TIME) — unless it is out of the water or held.
  * @param {Object} inst - Fish instance
- * @param {number} fromX - World X of what snaps at it
+ * @param {{x: number, y: number}} from - World point that snaps at it
  */
-export function dart(inst, fromX) {
+export function dart(inst, from) {
   if (inst.mode === MODE.JUMP || inst.mode === MODE.GONE || inst.mode === MODE.ENTER || inst.mode === MODE.HELD) return
-  flee(inst, fromX)
-  inst.speed = Math.max(inst.speed, DART_SPEED)
+  const head = inst.joints[0]
+  const d = Math.hypot(head.x - from.x, head.y - from.y) || 1
+  const ay = (head.y - from.y) / d
+  const along = (head.x - from.x) / d
+  const ax = Math.abs(along) < DART_SIDE ? (Math.sign(along) || inst.facing) * DART_SIDE : along
+  const x = Swim.clamp(head.x + ax * DART_REACH, inst.minX, inst.maxX)
+  const top = topFor(inst, x, TOP_PAD)
+  inst.mode = MODE.FLEE
+  inst.modeT = 0
+  inst.prey = null
+  inst.daring = false
+  inst.want = FLEE_SPEED
+  inst.target.x = x
+  inst.target.y = Swim.clamp(head.y + ay * DART_REACH, top, Math.max(top, bottomFor(inst, x)))
+  inst.target.z = head.z
   inst.dartT = DART_TIME
 }
 
@@ -609,7 +629,7 @@ export function dart(inst, fromX) {
  * @returns {{school: Array<Object>, fishHead: Function, fishGap: Function, onFishLunge: Function}}
  */
 export function forLurker(school) {
-  return { school, fishHead: swimmingHead, fishGap: distanceTo, onFishLunge: (fish, from) => dart(fish, from.x) }
+  return { school, fishHead: swimmingHead, fishGap: distanceTo, onFishLunge: dart }
 }
 
 /**
@@ -907,7 +927,6 @@ function decide(inst, ctx, dt) {
   near && dodgeGiant(inst, near)
   const threat = ctx.threats.find(t => Math.abs(t.x - head.x) < FLEE_R && Math.abs(t.y - head.y) < FLEE_R)
   if (threat && inst.mode !== MODE.FLEE) flee(inst, threat.x)
-  isShy(inst) && flee(inst, inst.dread.x)
   if (inst.mode === MODE.FLEE) {
     if (Swim.dist3(head, inst.target) < ROAM_ARRIVE || inst.modeT >= FLEE_TIME) toCruise(inst)
     return
@@ -934,7 +953,8 @@ function decide(inst, ctx, dt) {
 //
 function toForage(inst) {
   const head = inst.joints[0]
-  const x = Swim.clamp(head.x + (inst.rng() * 2 - 1) * FORAGE_REACH, inst.minX, inst.maxX)
+  const near = Swim.clamp(head.x + (inst.rng() * 2 - 1) * FORAGE_REACH, inst.minX, inst.maxX)
+  const x = inst.dread && Math.abs(near - inst.dread.x) < DREAD_R ? awayFrom(inst, inst.dread, near) : near
   inst.mode = MODE.FORAGE
   inst.modeT = 0
   inst.peckFor = 0
@@ -1346,13 +1366,17 @@ function awayFrom(inst, dread, x) {
   return Math.abs(out - dread.x) >= DREAD_R ? out : Swim.clamp(dread.x - side * DREAD_R, inst.minX, inst.maxX)
 }
 //
-// Roaming or picking at the bed within SHY_R px of the lurker plant, not
-// nosing up to it.
+// The way it heads (unit `want`) turned off the lurker plant within
+// AVOID_R px of it (see AVOID_PUSH): it swims round it.
 //
-function isShy(inst) {
+function steerOff(inst, want) {
   const head = inst.joints[0]
-  const d = inst.dread
-  return Boolean(d) && !inst.daring && (inst.mode === MODE.CRUISE || inst.mode === MODE.FORAGE) && Math.hypot(head.x - d.x, head.y - d.y) < SHY_R
+  const dx = head.x - inst.dread.x
+  const dy = head.y - inst.dread.y
+  const d = Math.hypot(dx, dy)
+  if (d >= AVOID_R || d < TINY) return
+  const push = (1 - d / AVOID_R) * AVOID_PUSH
+  Swim.setDir(want, want.x + dx / d * push, want.y + dy / d * push, want.z)
 }
 //
 // The nearest firefly over the water that no other fish is after — in the
@@ -1453,12 +1477,15 @@ function swim(inst, dt) {
   const t = inst.target
   const want = { x: t.x - head.x, y: t.y - head.y, z: t.z - head.z }
   const fast = inst.frenzy || inst.mode === MODE.HUNT || inst.mode === MODE.FLEE || inst.mode === MODE.BOLT
+  const darting = inst.dartT > 0
+  const kick = darting && inst.dartT > DART_TIME - DART_TURN_TIME && inst.dartT - dt <= DART_TIME - DART_TURN_TIME
   inst.dartT = Math.max(0, inst.dartT - dt)
-  const top = inst.dartT > 0 ? DART_TURN : fast ? TURN_RATE_FAST : TURN_RATE
-  const rate = Math.min(top, inst.speed / (TURN_R * BODY_LEN * inst.size))
+  kick && (inst.speed = Math.max(inst.speed, DART_SPEED))
+  const rate = darting ? DART_TURN : Math.min(fast ? TURN_RATE_FAST : TURN_RATE, inst.speed / (TURN_R * BODY_LEN * inst.size))
   if (Math.hypot(want.x, want.y, want.z) > 1 && rate > 0 && !inTurn(head, inst.h, t, inst.speed / rate)) {
     Swim.setDir(want, want.x, want.y, want.z)
     Swim.setDir(want, want.x, Swim.clamp(want.y, -MAX_PITCH, MAX_PITCH), want.z)
+    inst.dread && !inst.daring && !darting && steerOff(inst, want)
     Swim.turnToward(inst.h, want, rate * dt, inst.turnSide)
   }
   inst.speed += Swim.clamp(inst.want * inst.pace - inst.speed, -ACCEL * dt, ACCEL * dt)

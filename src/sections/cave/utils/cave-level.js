@@ -590,8 +590,8 @@ const VISIT_AWAY_RATE = 0.25
 //
 const CALL_ZONE_X = 560
 const CALL_ZONE_TOP = 360
-const CALL_AFTER = 4
-const CALL_AFTER_RANGE = 4
+const CALL_AFTER = 1
+const CALL_AFTER_RANGE = 0.5
 const CALL_NEAR = 180
 const CALL_FAR = 460
 const CALL_SPOT_EVERY = 12

@@ -41,7 +41,7 @@ import * as Surface from './cave-surface.js'
 const COLORS = CAVE_CFG.water
 const WATER_KEY = 'cave0-upper-lake'
 const SURFACE_UP = 70
-const BED_OVERLAP = 4
+const BED_OVERLAP = 12
 const SEED = 7700
 const SAND = CAVE_CFG.colors.upperSand
 const SAND_H = 9
@@ -73,7 +73,7 @@ const CHANNEL_PAD = 4
 const RGBA = 4
 const ALPHA = 3
 const FISH = 3
-const FISH_LEN = 30
+const FISH_LEN = 36
 const FISH_BAKE = 2
 const FISH_SPRITE = 'cave0-upper-fish-v1'
 const FISH_GRAIN_SEED = 7720

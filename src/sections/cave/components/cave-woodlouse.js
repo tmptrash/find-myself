@@ -479,6 +479,7 @@ export function think(inst, dt, told, eco) {
   }
   if (inst.climb >= 0) return onWall(inst, told)
   if (told.threat) {
+    if (wadeOut(inst, eco.floors[inst.floor])) return
     const runs = told.threatD > CURL_R && flee(inst, told.threatX, eco)
     runs || curlUp(inst)
     return
@@ -536,11 +537,12 @@ export function dropAt(inst, x, y) {
 }
 
 /**
- * A hard landing beside it: a walking woodlouse is thrown on its back; a
- * ball only hops.
+ * A hard landing beside it: a walking woodlouse is thrown on its back (in
+ * the pool's water: it runs out of it, see wadeOut); a ball only hops.
  * @param {Object} inst - Woodlouse
+ * @param {Object} floor - Its floor
  */
-export function jolt(inst) {
+export function jolt(inst, floor) {
   if (inst.climb >= 0) return curlUp(inst)
   if (inst.state === STATE.CURLED || inst.state === STATE.ROLLING) {
     inst.vy = -HOP
@@ -549,6 +551,7 @@ export function jolt(inst) {
     return
   }
   if (inst.state !== STATE.WALK && inst.state !== STATE.ESCAPE) return
+  if (wadeOut(inst, floor)) return
   inst.flipFor = FLIP + Math.random() * FLIP_RANGE
   inst.into = -1
   setState(inst, STATE.UPSIDE)
@@ -556,11 +559,14 @@ export function jolt(inst) {
 
 /**
  * The ground has jumped under it (the hero came down near by, not right
- * on it): a walking woodlouse curls up where it stands.
+ * on it): a walking woodlouse curls up where it stands (in the pool's
+ * water: it runs out of it, see wadeOut).
  * @param {Object} inst - Woodlouse
+ * @param {Object} floor - Its floor
  */
-export function startle(inst) {
+export function startle(inst, floor) {
   if (inst.state !== STATE.WALK && inst.state !== STATE.ESCAPE) return
+  if (wadeOut(inst, floor)) return
   inst.calm = 0
   inst.startleIn < 0 && (inst.startleIn = Math.random() * STARTLE_LAG)
 }
@@ -1566,6 +1572,19 @@ function keepBallDry(inst, floor, was) {
   if (x === inst.x) return
   inst.x = x
   inst.vx = 0
+}
+//
+// In the pool's water a scare never turns it over nor curls it up (it
+// would lie on its back under the water): it runs out of the water to its
+// nearer shore; false: it is not in the water.
+//
+function wadeOut(inst, floor) {
+  if (!inWater(inst, floor)) return false
+  inst.into = -1
+  inst.goal = Habitat.dryGoal(floor, inst.x, inst.x, POOL_SHORE)
+  inst.calm = 0
+  setState(inst, STATE.ESCAPE)
+  return true
 }
 //
 // Whether it lies in the pool's water on its floor.

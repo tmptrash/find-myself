@@ -30,8 +30,11 @@ import * as Platform from './cave-platform.js'
 //   every picture of the cave shows the same walls. A worm goes by the
 //   nets' own ways only (hops: for every two points of a net, the tunnel
 //   to take first). Both nets lie under the corridor's right part.
-// - the woodlice's burrows (LOUSE_HOLES), each a den of its own, and the
-//   newts' (NEWT_BURROWS): each of theirs one deep chamber (`room`: its
+// - the woodlice's burrows (LOUSE_HOLES), each a den of its own (one by
+//   the pool's left bank, a long `tunnel`, drops steeply by the bank and
+//   bows on wide bends deep under the pool's bed, then out of the world
+//   to the right: the pool's woodlice come in that way, cave-eco.js), and
+//   the newts' (NEWT_BURROWS): each of theirs one deep chamber (`room`: its
 //   middle at x, `deep` px under the floor's top there) with two mouths
 //   or more in its floor, a way from each down to it — a newt goes in at
 //   one and may come out at another (one with a single mouth, where the
@@ -93,7 +96,8 @@ const LOUSE_HOLES = [
   { floor: 'passage', x: 1150, side: -1 },
   { floor: 'passage', x: 1645, side: -1 },
   { floor: 'passage', x: 3960, side: -1 },
-  { floor: 'passage', x: 4090, side: 1 }
+  { floor: 'passage', x: 4090, side: 1 },
+  { floor: 'passage', x: 4128, side: 1, legs: [[18, 26], [26, 62], [42, 66], [56, 34], [70, 8], [70, -14], [60, -20]], shape: { bend: 44 }, tunnel: true }
 ]
 const NEWT_BURROWS = [
   {
@@ -526,7 +530,7 @@ function layHole(spec, kind, i, to) {
   const at = corners[corners.length - 1]
   const line = denLine(rng, deep, x, y, spec.side)
   const den = measured({ xs: line.xs.slice(0, line.mid + 1), ys: line.ys.slice(0, line.mid + 1) })
-  const hole = { kind, floor: floor.i, x, y, half: shape.half, side: spec.side, plug: null, lodge: { who: null }, mates: null, den, at, floorOff: null, bore: null, pebbles: [], crumbs: [], box: null }
+  const hole = { kind, floor: floor.i, x, y, half: shape.half, side: spec.side, tunnel: Boolean(spec.tunnel), plug: null, lodge: { who: null }, mates: null, den, at, floorOff: null, bore: null, pebbles: [], crumbs: [], box: null }
   cutBore(rng, hole, line, deep)
   hole.box = boxOf([{ xs: hole.bore.lx, ys: hole.bore.ly }, { xs: hole.bore.rx, ys: hole.bore.ry }])
   return hole

@@ -69,6 +69,13 @@ const NEWT_PEN_KEY = 'newtPen'
 const STEP_GAP = 0.06
 const SEEN_PAD = 140
 const TEND = 1
+//
+// The pool's woodlice: with none left in its pen (the pen the woodlice's
+// tunnel opens in: Burrow's `tunnel` hole) — eaten, or rolled and flung
+// out of it — one comes up that tunnel from far off every TUNNEL_EVERY s
+// till one is there again.
+//
+const TUNNEL_EVERY = 8
 const PLENTY_RATE = 0.3
 const LITTER_GAP = 150
 const LITTER_GAP_RANGE = 170
@@ -155,6 +162,11 @@ const TOUCH_EVERY = 3
 const RIVAL_FEEL = 90
 const FIGHT_REACH = 14
 const FIGHT_BLOOD = 7
+//
+// The hero within HERO_NEAR px of a newt out of a pen (its feet from its
+// head): it knows of him, still or not (heroNear).
+//
+const HERO_NEAR = 110
 const BLOCK_PAD = 12
 const PREY = { APHID: 'aphid', WORM: 'worm', LOUSE: 'louse', RUNNER: 'runner', SPOT: 'spot', HERO: 'hero' }
 //
@@ -326,6 +338,7 @@ export function create(cfg) {
     spot: { x: 0, y: 0 },
     biteAt: { x: 0, y: 0 },
     tendIn: TEND,
+    tunnelIn: TUNNEL_EVERY,
     arrive: { glowAphid: 0, worm: 0, louse: 0, blindNewt: 0, [NEWT_PEN_KEY]: 0, ...Object.fromEntries(Layout.LOUSE_PENS.map((pen, i) => [PEN_KEY + i, 0])) },
     pops: { ...E.population },
     shown: { glowAphid: true, worm: true, louse: true, blindNewt: true, runner: true, climber: true, ray: E.showGround },
@@ -480,11 +493,11 @@ export function heroLanded(inst, x, y, on, air) {
     if (louse.floor !== floor || d > CURL_R || !Woodlouse.isAbout(louse)) continue
     if (d > FLIP_R || air < HARD_AIR) {
       inst.stats.curls += walking ? 1 : 0
-      Woodlouse.startle(louse)
+      Woodlouse.startle(louse, inst.floors[louse.floor])
       continue
     }
     inst.stats.flips += walking ? 1 : 0
-    Woodlouse.jolt(louse)
+    Woodlouse.jolt(louse, inst.floors[louse.floor])
   }
 }
 
@@ -1180,6 +1193,13 @@ function unpenned(list) {
   return list.reduce((sum, animal) => sum + (animal.live && !animal.pen ? 1 : 0), 0)
 }
 //
+// The live woodlice within a pen's ends on its floor (`floor`: its index),
+// its own or not, crawling or down a burrow there.
+//
+function liceIn(inst, pen, floor) {
+  return inst.lice.reduce((sum, louse) => sum + (louse.live && louse.floor === floor && louse.x >= pen.x1 && louse.x <= pen.x2 ? 1 : 0), 0)
+}
+//
 // A pen's own population: always its count, a newcomer as often as its
 // kind's.
 //
@@ -1313,6 +1333,24 @@ function tend(inst, dt) {
   for (let i = 0; i < inst.litter.length; i++) inst.litter[i].amount = Math.min(1, inst.litter[i].amount + grow.litter * TEND)
   welcome(inst, TEND)
   for (const pen of Layout.LOUSE_PENS) pen.refill && restock(inst, pen)
+  throughTunnel(inst)
+}
+//
+// One more woodlouse up the tunnel for the pool's pen while none is in it
+// (see TUNNEL_EVERY).
+//
+function throughTunnel(inst) {
+  const den = inst.holes.findIndex(hole => hole.tunnel)
+  const hole = inst.holes[den]
+  const pen = hole && Layout.LOUSE_PENS.find(p => hole.x >= p.x1 && hole.x <= p.x2)
+  if (!pen || liceIn(inst, pen, hole.floor) > 0) {
+    inst.tunnelIn = TUNNEL_EVERY
+    return
+  }
+  inst.tunnelIn -= TEND
+  if (inst.tunnelIn > 0) return
+  inst.tunnelIn = TUNNEL_EVERY
+  placeLouse(inst, slotFor(inst, true), { floor: hole.floor, x: hole.x, den, pen }) && inst.stats.arrived++
 }
 //
 // A pen kept stocked (Layout.LOUSE_PENS `refill`) with none of its own
@@ -1635,11 +1673,11 @@ function mindsHero(inst, newt) {
 }
 //
 // Whether a newt may bite the hero now: it minds him, it is hungry (a
-// pen's newt, hungry or not), and he may be bitten (not safe after coming
-// back from a death).
+// pen's newt or a bold one — its temper, cave-newt.js — hungry or not),
+// and he may be bitten (not safe after coming back from a death).
 //
 function huntsHero(inst, newt) {
-  return mindsHero(inst, newt) && (Boolean(newt.pen) || Newt.isHungry(newt)) && inst.hero.prey
+  return mindsHero(inst, newt) && (Boolean(newt.pen) || newt.bold || Newt.isHungry(newt)) && inst.hero.prey
 }
 //
 // Whether the hero stands on a pen's newt's floor in its pen.
@@ -1665,6 +1703,19 @@ function guardAgainst(inst, newt, told) {
 function heroOnIt(inst, newt, told) {
   if (!mindsHero(inst, newt) || !touchesHero(inst, newt)) return false
   if (!huntsHero(inst, newt)) return fearHero(told, inst.hero.x)
+  told.contact = true
+  tellHero(inst, newt, told)
+  return true
+}
+//
+// The hero close by a newt out of a pen (within HERO_NEAR px of it, on
+// its floor) — keeping still or not: one that bites him (huntsHero)
+// turns on him; any other runs from him. Whether he is near it.
+//
+function heroNear(inst, newt, told) {
+  const hero = inst.hero
+  if (!mindsHero(inst, newt) || newt.pen || hero.floor !== newt.floor || Math.hypot(hero.x - newt.x, hero.feet - newt.y) > HERO_NEAR) return false
+  if (!huntsHero(inst, newt)) return fearHero(told, hero.x)
   told.contact = true
   tellHero(inst, newt, told)
   return true
@@ -1724,6 +1775,7 @@ function feelFor(inst, newt, told) {
   if (flipped) return goForFlipped(inst, newt, told, flipped)
   if (told.call && huntsHero(inst, newt)) return guardAgainst(inst, newt, told)
   if (heroOnIt(inst, newt, told) && told.danger) return
+  if (heroNear(inst, newt, told) && told.danger) return
   for (let i = 0; i < inst.lice.length; i++) {
     const louse = inst.lice[i]
     inst.shown.louse && Woodlouse.isAbout(louse) && Woodlouse.isHelpless(louse) && spotLouse(inst, told, newt, louse)

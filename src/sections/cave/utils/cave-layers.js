@@ -97,10 +97,10 @@ const GROUPS = [
     rows: [
       { key: LAYER.HAGGY, label: 'climber' },
       { key: LAYER.RUNNERS, label: 'runners', count: true },
-      { key: LAYER.GLOW_APHID, label: 'glowing aphids', count: true },
+      { key: LAYER.GLOW_APHID, label: 'aphids', count: true },
       { key: LAYER.WORM, label: 'worms', count: true },
       { key: LAYER.LOUSE, label: 'woodlice', count: true },
-      { key: LAYER.BLIND_NEWT, label: 'blind newts', count: true },
+      { key: LAYER.BLIND_NEWT, label: 'newts', count: true },
       { key: LAYER.FISH, label: 'fish' },
       { key: LAYER.GIANT, label: 'lake giant' },
       { key: LAYER.LURKER, label: 'lurker' },
@@ -137,10 +137,10 @@ const NEEDS = [{ key: 'energy', most: 1 }, { key: 'fear', most: 4 }]
 const TYPES = [
   { name: 'climber', group: 'climber', one: true },
   { name: 'runner', group: 'runners' },
-  { name: 'blind newt', group: 'blind newts' },
+  { name: 'blind newt', group: 'newts' },
   { name: 'woodlouse', group: 'woodlice' },
   { name: 'worm', group: 'worms' },
-  { name: 'glowing aphid', group: 'glowing aphids' }
+  { name: 'glowing aphid', group: 'aphids' }
 ]
 const TYPE = Object.fromEntries(TYPES.map((type, i) => [type.name, i]))
 const NONE = -1

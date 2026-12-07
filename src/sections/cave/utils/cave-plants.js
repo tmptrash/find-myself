@@ -50,9 +50,14 @@ const BURROW_KEEP = 0.85
 const BURROW_KEEP_HUNG = 0.25
 const BURROW_SIZE = 0.85
 const GARDEN_SEED = 7450
+const GARDEN_LEFT_FROM = 2380
+const GARDEN_LEFT_CLEAR = 30
 const GARDEN_GAP = 70
 const GARDEN_GAP_RANGE = 40
 const GARDEN_TILT = 0.75
+const GARDEN_LEFT_GAP = 32
+const GARDEN_LEFT_GAP_RANGE = 18
+const GARDEN_LEFT_TILT = 1.05
 //
 // Growing out of the soil: the edge's slope is read SLOPE_SPAN px (or the
 // foot's half width, if wider) either side of the foot; a plant leans at
@@ -373,11 +378,16 @@ function place() {
 //
 // The aphids' home (Layout.APHID_HOME) on the pool's floor, up to short of
 // the pool, grows thicker with plants they feed on: one of UP_KINDS every
-// GARDEN_GAP..+RANGE px where none stands within GARDEN_GAP * HALF px yet
-// (moved on past a big stone; over the small ones baked into the soil, as
-// the kit's greenery grows), up its slope too (no steeper than GARDEN_TILT rad; its own draw: the
-// rest of the cave's greenery stays as it was; sized down under the hall's
-// floor as the corridors' plants are).
+// GARDEN_GAP..+RANGE px where none stands within `gap` * HALF px yet on
+// that floor (its foot within its height of the new one's; moved on past
+// a big stone; over the small ones baked into the soil, as the kit's
+// greenery grows), up its slope too (no steeper than GARDEN_TILT rad).
+// Thicker still the slope up to the chamber's stalk-eye on its left,
+// from GARDEN_LEFT_FROM up to GARDEN_LEFT_CLEAR px short of its foot: one
+// every GARDEN_LEFT_GAP..+RANGE px, up to GARDEN_LEFT_TILT rad steep, as
+// near the stalk-eye as the kit's small greenery grows (`kit`, see CLEAR).
+// Its own draw: the rest of the cave's greenery stays as it was; sized
+// down under the hall's floor as the corridors' plants are.
 //
 function gardenOf(all) {
   const rng = createSeededRandom(GARDEN_SEED)
@@ -385,7 +395,18 @@ function gardenOf(all) {
   const stones = Platform.frontStones().filter(stone => stone.p === p).map(stone => ({ x1: stone.x - Atlas.widthAt(stone.name, stone.h) * HALF, x2: stone.x + Atlas.widthAt(stone.name, stone.h) * HALF }))
   const ground = topOf(p)
   const out = []
-  for (let x = Layout.APHID_HOME.x1 + rng() * GARDEN_GAP; x < Layout.POCKET_POOL.x1; x += GARDEN_GAP + rng() * GARDEN_GAP_RANGE) {
+  const spans = [
+    { x1: Layout.APHID_HOME.x1, x2: Layout.POCKET_POOL.x1, gap: GARDEN_GAP, range: GARDEN_GAP_RANGE, tilt: GARDEN_TILT, kit: false },
+    { x1: GARDEN_LEFT_FROM, x2: Layout.GUARD_EYE_X - GARDEN_LEFT_CLEAR, gap: GARDEN_LEFT_GAP, range: GARDEN_LEFT_GAP_RANGE, tilt: GARDEN_LEFT_TILT, kit: true }
+  ]
+  spans.forEach(span => plantSpan(rng, all, out, p, stones, ground, span))
+  return out
+}
+//
+// The garden's plants over one stretch of its floor (see gardenOf).
+//
+function plantSpan(rng, all, out, p, stones, ground, span) {
+  for (let x = span.x1 + rng() * span.gap; x < span.x2; x += span.gap + rng() * span.range) {
     const kind = pickKind(rng, UP_KINDS)
     const name = pickName(rng, kind)
     const h = kind.hMin + rng() * kind.hRange
@@ -395,11 +416,10 @@ function gardenOf(all) {
       x = stone.x2 + STONE_CLEAR + (x - plant.box.x1) + STEP
       plant = standing(name, x, h, flip, ground)
     }
-    const crowded = all.some(pl => pl.up && !pl.front && Math.abs(pl.x - x) < GARDEN_GAP * HALF)
-    const grows = plant.dip <= plant.h * DIP_SHARE && Math.abs(Math.atan(plant.slope)) <= GARDEN_TILT
-    x < Layout.POCKET_POOL.x1 && grows && !crowded && isClear(x, p.id) && out.push(plant)
+    const crowded = all.some(pl => pl.up && !pl.front && Math.abs(pl.x - x) < span.gap * HALF && Math.abs(pl.y - plant.y) < plant.h)
+    const grows = plant.dip <= plant.h * DIP_SHARE && Math.abs(Math.atan(plant.slope)) <= span.tilt
+    x < span.x2 && grows && !crowded && isClear(x, p.id, span.kit) && out.push(plant)
   }
-  return out
 }
 //
 // The corridors under the lake hall are a little barer than the hall, so

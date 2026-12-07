@@ -216,6 +216,7 @@ export function layerOf(p) {
   if (layers.has(p.id)) return layers.get(p.id)
   const float = p.kind === Layout.PLATFORM_KIND.FLOAT
   const layer = float ? floatLayer(p) : Earth.soilLayer(bodyOf(p), p.seed)
+  p.topClip && clipTop(layer, p.topClip)
   layer.surface = scanSurface(layer)
   surfaces.set(p.id, { x0: layer.x, tops: layer.surface })
   float && floatSolids.set(p.id, solidOf(layer))
@@ -701,4 +702,17 @@ function bottomLine(p, x) {
   const [bx, by] = p.bottom[i]
   const u = bx === ax ? 0 : Math.max(0, Math.min(1, (x - ax) / (bx - ax)))
   return ay + (by - ay) * u * u * (BOTTOM_EASE - (BOTTOM_EASE - 1) * u)
+}
+//
+// A platform's painted top trimmed (its `topClip`): from world X `from` on
+// to its end, nothing of it over world Y `y` — no lumps of the pieces at
+// its free end standing up over its top there (its context draws in world
+// px).
+//
+function clipTop(layer, clip) {
+  const { ctx, canvas } = layer
+  ctx.save()
+  ctx.globalCompositeOperation = 'destination-out'
+  ctx.fillRect(clip.from, layer.y, layer.x + canvas.width - clip.from, clip.y - layer.y)
+  ctx.restore()
 }

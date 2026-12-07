@@ -20,13 +20,15 @@ import * as Foot from '../utils/cave-stalk-foot.js'
 // off again at DOZE_RATE, all three. Awake, each eye watches one of what
 // is about within WATCH_R px, switching to another now and then
 // (SWITCH..+RANGE s; all of them on what it shoots at while it shoots).
-// What it shoots at: the nearest within SHOOT_R px of its foot — yet no
-// nearer its cup than MIN_SHOT px (its fang would start past it) — with
-// nothing solid between its cup and it (isClear); its neck bends round to
-// aim its cup at that (see BEND_STIFF), leading it by its pace.
-// Shooters joined by a root (link) shoot as one: once their fangs have
-// all grown and one of them is aimed, all that have something to shoot at
-// draw their heads back over READY s — the tell — and shoot at once: each
+// What it shoots at: what its group has picked (onUpdateGroup) — the hero
+// first, else what it had picked while it is still there, else the
+// nearest — while that is within SHOOT_R px of its foot, no nearer its cup
+// than MIN_SHOT px (its fang would start past it) and nothing solid lies
+// between its cup and it (isClear); its neck bends round to aim its cup at
+// it (see BEND_STIFF), leading it by its pace.
+// Shooters joined by a root (link) pick one prey and shoot as one: once
+// their fangs have all grown and one of them is aimed, all that can shoot
+// at it draw their heads back over READY s — the tell — and shoot at once: each
 // fang flies off straight along its aim (THORN_SPEED px/s), unchanged all
 // the way, each head jerks on after it and swings back. Then they rest
 // while new fangs grow out of their cups (REGROW s). A flying fang that
@@ -56,19 +58,25 @@ const LEAFLETS = { step: 16, len: 11, w: 0.62, from: 0.08, to: 0.5 }
 // Its pose: from its foot straight up, leaning LEAN rad its aim's way,
 // its neck bowed S_BOW rad the other way over its lower part (an S), and
 // bending over toward its top (BEND_POW: the most of the bend near it)
-// until its top heads where it aims — from its cup at what it watches
-// (where that will be when the fang gets there), else, its cup hanging,
-// REST_AIM rad off straight down to the side it last looked to. Its bend
+// until its top heads where it aims — from AIM_FROM of its height up its
+// neck (not from its cup, which the bend moves: it chased itself and shook)
+// at its prey (where that will be when the fang gets there), else, its cup
+// hanging, REST_AIM rad off straight down to the side it last looked to —
+// the side it leans to turning only once its prey is SIDE_DEAD px past its
+// foot the other way (a prey right at its foot never sets it swinging from
+// side to side). Its bend
 // is a spring (BEND_STIFF, BEND_DAMP): it swings after its aim, a little
 // past it and back — a supple neck —, never more than BEND_MOST rad. Each
 // joint sways SWAY rad at SWAY_SPEED, SWAY_LAG behind the one below.
 //
 const LEAN = 0.18
+const AIM_FROM = 0.75
+const SIDE_DEAD = 40
 const S_BOW = 0.32
 const BEND_POW = 2.2
 const REST_AIM = 0.9
 const BEND_STIFF = 24
-const BEND_DAMP = 6
+const BEND_DAMP = 9
 const BEND_MOST = 3
 const SWAY = 0.09
 const SWAY_SPEED = 1.3
@@ -79,14 +87,14 @@ const SWAY_LAG = 0.4
 // aim. Drawn back: its bend DRAW_BACK rad less at the end of READY; the
 // shot jerks it SNAP of that the other way, eased back at PULL_EASE per s.
 //
-const WAKE_R = 230
+const WAKE_R = 680
 const WAKE_RATE = 2.5
 const DOZE_RATE = 0.4
-const WATCH_R = 340
+const WATCH_R = 740
 const AROUND_MOST = 4
 const SWITCH = 0.8
 const SWITCH_RANGE = 1.6
-const SHOOT_R = 220
+const SHOOT_R = 680
 const MIN_SHOT = 60
 const AIM_TOL = 0.15
 const READY = 0.45
@@ -114,11 +122,15 @@ const CUP_W = 20
 const CUP_BACK = 4
 const GAPE = 0.35
 const THORN_IN = 0.55
-const THORN_LEN = 84
+const THORN_LEN = 56
 const THORN_W = 0.2
 //
-// A flying fang (its tip leading): THORN_SPEED px/s off the cup, straight;
-// stuck STUCK s, then fading out over FADE s; FLY_MOST px at the most.
+// A flying fang (its tip leading): THORN_SPEED px/s off the cup — each
+// shot up to THORN_SPEED_SPREAD of that faster or slower, and of one
+// volley each comes to its prey ARRIVE_GAP s or more after any other
+// (slowed for that, to THORN_SLOWEST of THORN_SPEED at the least) —,
+// straight; stuck STUCK s, then fading out over FADE s; FLY_MOST px at
+// the most.
 // Its splinters: SHARDS of them, each SHARD_LEN..+RANGE px long (of its
 // width THORN_W), off from where it hit at SHARD_SPEED..+RANGE px/s every
 // way (and on along its flight by SHARD_ON of its speed), spinning up to
@@ -126,9 +138,12 @@ const THORN_W = 0.2
 // SHARD_LIFE..+RANGE s.
 //
 const THORN_SPEED = 560
+const THORN_SPEED_SPREAD = 0.25
+const ARRIVE_GAP = 0.18
+const THORN_SLOWEST = 0.55
 const STUCK = 3
 const FADE = 0.8
-const FLY_MOST = 700
+const FLY_MOST = 1200
 const SHARDS = 9
 const SHARD_LEN = 5
 const SHARD_LEN_RANGE = 6
@@ -183,7 +198,7 @@ const RIGHT_ANGLE = Math.PI / 2
  * @param {number} cfg.y - Foot Y (ground line)
  * @param {number} [cfg.scale=1] - How big it is drawn
  * @param {number} [cfg.seed] - Its own sway, vein, blinks
- * @param {(x: number, y: number, r: number, out: Array<{x: number, y: number, vx: number, d: number}>) => number} cfg.findAround - What is about within r px of a point (anything but an aphid), nearest first, written to out (its middle, pace along, how far): how many
+ * @param {(x: number, y: number, r: number, out: Array<{x: number, y: number, vx: number, d: number, who: *, hero: boolean}>) => number} cfg.findAround - What is about within r px of a point (anything but an aphid), nearest first, written to out (its middle, pace along, how far, what it is, whether it is the hero): how many
  * @param {(x1: number, y1: number, x2: number, y2: number) => boolean} cfg.isClear - Whether nothing solid lies between two points
  * @param {(x: number, y: number) => boolean} cfg.isSolid - Whether a point is in the soil
  * @param {(x: number, y: number) => boolean} cfg.strike - A thorn's tip at a point: whether it hits something there (the level sees to what it does)
@@ -207,7 +222,7 @@ export function create(cfg) {
     wBase: W_BASE * scale,
     wTip: W_TIP * scale,
     findAround: cfg.findAround,
-    around: Array.from({ length: AROUND_MOST }, () => ({ x: 0, y: 0, vx: 0, d: 0 })),
+    around: Array.from({ length: AROUND_MOST }, () => ({ x: 0, y: 0, vx: 0, d: 0, who: null, hero: false })),
     aroundN: 0,
     group: null,
     isClear: cfg.isClear,
@@ -240,7 +255,7 @@ export function create(cfg) {
     colors: creatureColors(k),
     hidden: false
   }
-  inst.group = { members: [inst], t: -1 }
+  inst.group = newGroup([inst])
   inst.want = restAim(inst)
   inst.bend = bendFor(inst, inst.want)
   pose(inst)
@@ -266,7 +281,7 @@ export function onUpdate(inst, dt) {
   inst.aroundN = inst.hidden ? 0 : inst.findAround(inst.x, inst.y, WATCH_R, inst.around)
   const near = inst.aroundN > 0 && inst.around[0].d <= WAKE_R
   inst.awake = Math.max(0, Math.min(1, inst.awake + (near ? WAKE_RATE : -DOZE_RATE) * dt))
-  inst.seen = near && pickTarget(inst)
+  inst.seen = !inst.hidden && canShoot(inst, inst.group.prey)
   inst.grow = Math.min(1, inst.grow + dt / REGROW)
   inst.gape += -inst.gape * Math.min(1, dt * PULL_EASE)
   aim(inst, dt)
@@ -293,7 +308,7 @@ export function onUpdate(inst, dt) {
  * @returns {Object} Their group (for onUpdateGroup)
  */
 export function link(list) {
-  const group = { members: list, t: -1 }
+  const group = newGroup(list)
   list.forEach(inst => (inst.group = group))
   return group
 }
@@ -306,6 +321,7 @@ export function link(list) {
  * @param {number} dt - Frame time (s)
  */
 export function onUpdateGroup(group, dt) {
+  pickPrey(group)
   if (group.t >= 0) {
     group.t += dt
     group.members.forEach(inst => inst.readyT >= 0 && (inst.readyT = inst.seen ? group.t : -1))
@@ -325,37 +341,67 @@ export function onUpdateGroup(group, dt) {
 export function rouse(inst) {
   inst.hidden || (inst.awake = 1)
 }
+function newGroup(members) {
+  return { members, t: -1, prey: null, arrivals: [] }
+}
 //
-// What it shoots at (inst.target): the nearest of what is about within
-// SHOOT_R px of its foot, no nearer its cup than MIN_SHOT px, in the
-// open (see the header); false: none.
+// The group's prey (see the header): the hero if any of them may shoot at
+// him, else the one it had while one of them still may, else the nearest
+// any of them may shoot at; null: none.
 //
-function pickTarget(inst) {
+function pickPrey(group) {
+  let best = null
+  let hero = null
+  let kept = null
+  group.members.forEach(inst => {
+    for (let i = 0; i < inst.aroundN; i++) {
+      const at = inst.around[i]
+      if (!mayAimAt(inst, at)) continue
+      at.hero && (hero = at)
+      at.who === group.prey && (kept = at)
+      best = !best || at.d < best.d ? at : best
+    }
+  })
+  group.prey = (hero ?? kept ?? best)?.who ?? null
+}
+//
+// Whether it may shoot at what is about at `at`: within SHOOT_R px of its
+// foot, no nearer its cup than MIN_SHOT px, in the open.
+//
+function mayAimAt(inst, at) {
   const tip = inst.tip
+  return at.d <= SHOOT_R && Math.hypot(at.x - tip.x, at.y - tip.y) >= MIN_SHOT && inst.isClear(tip.x, tip.y, at.x, at.y)
+}
+//
+// Whether it may shoot at its group's prey now (where that is written to
+// inst.target).
+//
+function canShoot(inst, prey) {
+  if (!prey) return false
   for (let i = 0; i < inst.aroundN; i++) {
     const at = inst.around[i]
-    if (at.d > SHOOT_R) return false
-    if (Math.hypot(at.x - tip.x, at.y - tip.y) < MIN_SHOT || !inst.isClear(tip.x, tip.y, at.x, at.y)) continue
+    if (at.who !== prey) continue
     inst.target.x = at.x
     inst.target.y = at.y
     inst.target.vx = at.vx
-    return true
+    return mayAimAt(inst, at)
   }
   return false
 }
 //
-// Where it would aim now (see LEAN): from its cup at what it watches, led
-// by its pace over the fang's flight there; else its cup hanging to its
+// Where it would aim now (see LEAN): at its prey from up its neck, led by
+// its pace over the fang's flight there; else its cup hanging to its
 // side. Its bend swung after that on its spring (see BEND_STIFF).
 //
 function aim(inst, dt) {
   const watching = inst.seen && inst.awake > HALF
   if (watching) {
     const t = inst.target
-    const tip = inst.tip
-    const x = t.x + t.vx * Math.hypot(t.x - tip.x, t.y - tip.y) / THORN_SPEED
-    inst.side = x >= inst.x ? 1 : -1
-    inst.want = Math.atan2(t.y - tip.y, x - tip.x)
+    const fromY = inst.y - SEGMENTS * inst.segLen * AIM_FROM
+    const x = t.x + t.vx * Math.hypot(t.x - inst.x, t.y - fromY) / THORN_SPEED
+    const across = (x - inst.x) * inst.side
+    across < -SIDE_DEAD && (inst.side = -inst.side)
+    inst.want = Math.atan2(t.y - fromY, x - inst.x)
   } else {
     inst.want = restAim(inst)
   }
@@ -392,30 +438,52 @@ function isGrown(inst) {
   return inst.grow >= 1
 }
 //
-// A volley's end: each of them drawn back shoots.
+// A volley's end: each of them drawn back shoots (`arrivals`: when its
+// fangs reach the prey, s after the shot).
 //
 function volley(group) {
   group.t = -1
+  group.arrivals.length = 0
   group.members.forEach(inst => {
-    inst.readyT >= 0 && shoot(inst)
+    inst.readyT >= 0 && shoot(inst, group.arrivals)
     inst.readyT = -1
   })
 }
 //
-// The shot: the fang off its cup along its aim (from where it lay in it),
-// the cup jerked open and on after it, a new fang to grow.
+// The shot: the fang off its cup (from where it lay in it) straight at
+// its prey, led by its pace, coming to it apart from the volley's other
+// fangs (`arrivals`, see ARRIVE_GAP); the cup jerked open and on after
+// it, a new fang to grow.
 //
-function shoot(inst) {
-  const a = inst.want
+function shoot(inst, arrivals) {
   const tip = inst.tip
+  const t = inst.target
+  const far = Math.hypot(t.x - tip.x, t.y - tip.y)
+  const when = arrivalApart(arrivals, far / (THORN_SPEED * (1 + (inst.rng() * 2 - 1) * THORN_SPEED_SPREAD)))
+  const speed = Math.max(THORN_SPEED * THORN_SLOWEST, far / when)
+  arrivals.push(when)
+  arrivals.sort(byTime)
+  const a = Math.atan2(t.y - tip.y, t.x + t.vx * far / speed - tip.x)
   const on = CUP_LEN * THORN_IN * inst.scale + THORN_LEN * inst.scale
-  inst.thorns.push({ x: tip.x + Math.cos(a) * on, y: tip.y + Math.sin(a) * on, vx: Math.cos(a) * THORN_SPEED, vy: Math.sin(a) * THORN_SPEED, a, flown: 0, stuck: -1, fade: 1, gone: false })
+  inst.thorns.push({ x: tip.x + Math.cos(a) * on, y: tip.y + Math.sin(a) * on, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, speed, a, flown: 0, stuck: -1, fade: 1, gone: false })
   inst.grow = 0
   inst.pull = -SNAP
   inst.gape = GAPE
   inst.onShoot?.(tip.x, tip.y)
 }
 //
+// When a fang flying `when` s would come to its prey, put off past every
+// other of its volley's (`arrivals`, soonest first) it would come too
+// close to (ARRIVE_GAP).
+//
+function arrivalApart(arrivals, when) {
+  let at = when
+  for (let i = 0; i < arrivals.length; i++) Math.abs(at - arrivals[i]) < ARRIVE_GAP && (at = arrivals[i] + ARRIVE_GAP)
+  return at
+}
+function byTime(a, b) {
+  return a - b
+}//
 // A fang on its way, straight on (its tip leading), till it hits
 // something (it bursts: shatter), goes into the soil (stuck there a
 // while, then fading out) or has flown too far (fading out at once).
@@ -429,7 +497,7 @@ function fly(inst, thorn, dt) {
   }
   thorn.x += thorn.vx * dt
   thorn.y += thorn.vy * dt
-  thorn.flown += THORN_SPEED * dt
+  thorn.flown += thorn.speed * dt
   if (inst.strike(thorn.x, thorn.y)) return shatter(inst, thorn)
   if (inst.isSolid(thorn.x, thorn.y)) {
     thorn.stuck = 0

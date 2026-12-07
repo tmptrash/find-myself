@@ -176,7 +176,7 @@ export const CAVE_CFG = {
     waveHzRest: 0.1,
     waveAmp: 1.3,
     stalkReact: 3,
-    turnTime: 5,
+    turnTime: 10,
     fallRecover: 0.9,
     trailLife: 30
   },

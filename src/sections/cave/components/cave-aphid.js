@@ -3,6 +3,7 @@ import * as Atlas from '../utils/cave-atlas.js'
 import * as Climb from '../utils/cave-eco-climb.js'
 import * as EcoAtlas from '../utils/cave-eco-atlas.js'
 import * as Habitat from '../utils/cave-habitat.js'
+import * as Layout from '../utils/cave-layout.js'
 import * as Legs from '../utils/cave-eco-legs.js'
 import * as Platform from '../utils/cave-platform.js'
 import * as Plants from '../utils/cave-plants.js'
@@ -30,6 +31,16 @@ import * as Plants from '../utils/cave-plants.js'
 // least ENTER_FOOD and the fewest sitters (WALK px/s on the floor).
 // Something big right by it (cave-eco.js tells it so) keeps it still for
 // FREEZE s.
+// Little by little they creep down to that eye: now and then (DRIFT_CHANCE
+// of the times it moves on) one goes on to the nearest plant on its floor
+// on the eye's side of it (within HOST_REACH px; more than DRIFT_SHORT px
+// short of the eye, out of its reach), rich or not.
+// Now and then (PROBE_CHANCE of the times it moves on), one living within
+// PROBE_REACH px right of the chamber's guarding stalk-eye
+// (Layout.GUARD_EYE_X) tries to get by it: it sets off for the plant on
+// its floor past the eye nearest to it (PROBE_PAST px past it at least),
+// up over the eye's mound — and is caught and thrown back (its fence then
+// keeps it from trying again).
 // Now and then (PERCH_CHANCE of the times it moves on) it leaves its
 // plant for a perch on its floor within PERCH_REACH px — a host with no
 // food (perch: it creeps on up it without a stop to its highest spot,
@@ -99,6 +110,11 @@ const TURN_TIME = 0.45
 const BODY_WIDE = 0.7
 const LEG_OUT = 2.5
 const PERCH_CHANCE = 0.25
+const PROBE_CHANCE = 0.06
+const DRIFT_CHANCE = 0.18
+const DRIFT_SHORT = 130
+const PROBE_REACH = 450
+const PROBE_PAST = 30
 const PERCH_REACH = 320
 const STONE_GAP = 6
 const STONE_EDGE = 0.12
@@ -238,6 +254,8 @@ export function think(inst, dt, scared) {
   inst.wait -= dt
   if (inst.wait > 0 || inst.still > 0) return
   inst.dest = host.food < LEAVE_FOOD ? richerHost(inst) : -1
+  inst.dest < 0 && Math.random() < DRIFT_CHANCE && (inst.dest = driftHost(inst))
+  inst.dest < 0 && Math.random() < PROBE_CHANCE && (inst.dest = probeHost(inst))
   inst.dest < 0 && !host.perch && Math.random() < PERCH_CHANCE && (inst.dest = perchNear(inst))
   inst.leaving = inst.dest >= 0
   inst.leaving && inst.at === 0 ? startWalk(inst) : creepTo(inst, inst.leaving ? host.parent[inst.at] : anyLinked(host, inst.at))
@@ -556,6 +574,38 @@ function richerHost(inst) {
     if (i === inst.host || host.floor !== from.floor || host.food < ENTER_FOOD || Math.abs(host.x - from.x) > HOST_REACH || !canReach(inst, host)) continue
     const better = best < 0 || host.sitters < inst.hosts[best].sitters || (host.sitters === inst.hosts[best].sitters && Math.abs(host.x - from.x) < Math.abs(inst.hosts[best].x - from.x))
     better && (best = i)
+  }
+  return best
+}
+//
+// The next plant on toward the guarding stalk-eye (see DRIFT_CHANCE): the
+// nearest one on its floor between it and DRIFT_SHORT px short of the eye;
+// -1: none.
+//
+function driftHost(inst) {
+  const eye = Layout.GUARD_EYE_X
+  if (inst.x < eye) return -1
+  let best = -1
+  for (let i = 0; i < inst.hosts.length; i++) {
+    const host = inst.hosts[i]
+    if (i === inst.host || host.perch || host.floor !== inst.floor || host.x >= inst.x || host.x <= eye + DRIFT_SHORT || inst.x - host.x > HOST_REACH || !canReach(inst, host)) continue
+    best = best < 0 || host.x > inst.hosts[best].x ? i : best
+  }
+  return best
+}
+//
+// A plant past the guarding stalk-eye to try to get to (see PROBE_CHANCE):
+// the one nearest the eye on its floor past it; -1: none (or it lives too
+// far off, or has been thrown back already).
+//
+function probeHost(inst) {
+  const eye = Layout.GUARD_EYE_X
+  if (inst.fence || inst.x < eye || inst.x - eye > PROBE_REACH) return -1
+  let best = -1
+  for (let i = 0; i < inst.hosts.length; i++) {
+    const host = inst.hosts[i]
+    if (host.perch || host.floor !== inst.floor || host.x > eye - PROBE_PAST || !canReach(inst, host)) continue
+    best = best < 0 || host.x > inst.hosts[best].x ? i : best
   }
   return best
 }

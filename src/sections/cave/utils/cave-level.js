@@ -186,7 +186,7 @@ const FIGHT_LOUD = 0.45
 // A newt's footfall: heard within NEWT_STEP_HEAR px of the hero, a slow
 // step NEWT_STEP_SOFT as loud as one at NEWT_STEP_FAST px/s or faster.
 //
-const NEWT_STEP_HEAR = 520
+const NEWT_STEP_HEAR = 800
 const NEWT_STEP_SOFT = 0.45
 const NEWT_STEP_FAST = 280
 //
@@ -209,13 +209,13 @@ const DEG = 180 / Math.PI
 // faint through the soil between the lake hall and the burrows); the
 // flytrap's snap at a fish under the water LUNGE_SNAP of that.
 //
-const SPLASH_HEAR = 900
+const SPLASH_HEAR = 1400
 const LUNGE_SNAP = 0.45
 //
 // The giant's breath carries farther: full near the hero, gone BREATH_HEAR
 // px from him.
 //
-const BREATH_HEAR = 2000
+const BREATH_HEAR = 2600
 //
 // A firefly a fish ate lights up again over the lake, from LAKE_SKY_TOP
 // down to LAKE_SKY_LOW px over the surface (where the fish can reach it).
@@ -309,6 +309,7 @@ const NEWT_COIL_HALF = 22
 const NEWT_SQUEEZE = 0.15
 const LOUSE_COIL_HALF = 9
 const LOUSE_HOLD = 1.1
+const ROLL_BELOW = 80
 const APHID_COIL_HALF = 7
 const APHID_COIL_R = 5
 const APHID_HOLD = 0.9
@@ -336,9 +337,10 @@ const PERCH_OVER = 46
 // tip comes within THORN_HIT_HALF px of his middle across and from
 // THORN_HIT_UP px over his middle down to his feet — he dies and comes
 // back behind where it hit him —, a woodlouse, a newt or a runner whose
-// body comes within THORN_HIT_R px of it: the woodlouse is knocked rolling off, the newt
-// runs THORN_SCARE px off, the runner bolts. Its shot and its going in
-// are heard as far as SPLASH_HEAR.
+// body comes within THORN_HIT_R px of it: the woodlouse is knocked
+// rolling off, the newt bolts THORN_SCARE px off at the least (stung:
+// Newt.sting), the runner bolts. Its shot and its going in are heard as
+// far as SPLASH_HEAR.
 //
 const THORN_HIT_HALF = 12
 const THORN_HIT_UP = 30
@@ -354,7 +356,7 @@ const RESPAWN_DRY_STEP = 20
 // HERO_COIL_LOUD: in full).
 //
 const NEWT_ALARM = 600
-const COIL_HEAR = 900
+const COIL_HEAR = 1400
 const HERO_COIL_LOUD = 1
 //
 // What the stalk-eyes watch and wake to: the hero, the newts, the
@@ -1118,7 +1120,7 @@ function preyKind(inst, prey) {
 //
 function coiledShape(inst, prey, out) {
   const kind = preyKind(inst, prey)
-  if (kind === PREY_KIND.LOUSE) return prey.live && prey.den < 0 && coiledSmall(out, prey.x, prey.y, LOUSE_COIL_HALF, Woodlouse.BALL_R, LOUSE_HOLD, 0)
+  if (kind === PREY_KIND.LOUSE) return prey.live && prey.den < 0 && coiledSmall(out, prey.x, prey.y, LOUSE_COIL_HALF, Woodlouse.BALL_R, LOUSE_HOLD, 0) && rollingIn(out, prey)
   if (kind === PREY_KIND.APHID) return prey.live && coiledSmall(out, prey.x, prey.y, APHID_COIL_HALF, APHID_COIL_R, APHID_HOLD, APHID_EYE_UP)
   if (kind === PREY_KIND.RUNNER) return coiledRunner(inst, prey, out)
   if (kind === PREY_KIND.NEWT) return coiledNewt(prey, out)
@@ -1163,6 +1165,15 @@ function coiledRunner(inst, runner, out) {
   out.kills = false
   out.hold = 0
   out.eyeUp = RUNNER_EYE_UP
+  return true
+}
+//
+// A woodlouse's ball rolling at a stalk-eye down the slope it stands on is
+// caught even ROLL_BELOW px under its foot (shape's `below`): one rolling
+// fast up its mound and back slipped by under its reach.
+//
+function rollingIn(out, louse) {
+  out.below = Woodlouse.isBall(louse) && louse.vx !== 0 ? ROLL_BELOW : 0
   return true
 }
 //
@@ -1373,40 +1384,45 @@ function spares(prey) {
 //
 // What is about a thorn shooter within r px of a point, nearest first
 // (written to out, as many as it holds: each one's middle, pace along —
-// the hero's — and how far): the hero (not while he is safe after a
-// respawn), the newts and the woodlice out in the cave, the runners —
-// never an aphid; how many.
+// the hero's —, how far, what it is and whether it is the hero): the hero
+// (not while he is safe after a respawn), the newts and the woodlice out
+// in the cave, the runners — never an aphid; how many.
 //
 function shooterAround(inst, x, y, r, out) {
   if (!shows(inst, Layers.LAYER.STALK_EYE)) return 0
   let n = 0
-  const hero = heroFor(inst, Layers.LAYER.STALK_EYE)
-  hero && (n = keepNearest(out, n, x, y, r, hero, inst.heroWay * inst.heroPace))
   const beings = Eco.beings(inst.eco)
-  for (let i = 0; i < beings.length; i++) beings[i].at && (n = keepNearest(out, n, x, y, r, beings[i].at, 0))
-  for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) Runner.isAbout(inst.runners[i]) && (n = keepNearest(out, n, x, y, r, inst.runners[i].pos, 0))
+  for (let i = 0; i < beings.length; i++) beings[i].at && (n = keepNearest(out, n, x, y, r, beings[i].at, 0, beings[i].prey.animal))
+  for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) Runner.isAbout(inst.runners[i]) && (n = keepNearest(out, n, x, y, r, inst.runners[i].pos, 0, inst.runners[i]))
+  const hero = heroFor(inst, Layers.LAYER.STALK_EYE)
+  hero && (n = keepNearest(out, n, x, y, r, hero, inst.heroWay * inst.heroPace, COIL_HERO))
   return n
 }
 //
-// A body at `at` put into a list kept nearest first (n of it filled, as
-// many as it holds), if within r px of (x, y) and nearer than its last;
-// how many it holds now.
+// A body at `at` (`who`) put into a list kept nearest first (n of it
+// filled, as many as it holds), if within r px of (x, y) and nearer than
+// its last — the hero always kept; how many it holds now.
 //
-function keepNearest(out, n, x, y, r, at, vx) {
+function keepNearest(out, n, x, y, r, at, vx, who) {
   const d = Math.hypot(at.x - x, at.y - y)
-  if (d > r || (n === out.length && d >= out[n - 1].d)) return n
-  let i = Math.min(n, out.length - 1)
+  const full = n === out.length
+  if (d > r || (full && d >= out[n - 1].d && who !== COIL_HERO)) return n
+  let i = full ? n - 1 : n
   for (; i > 0 && out[i - 1].d > d; i--) {
     out[i].x = out[i - 1].x
     out[i].y = out[i - 1].y
     out[i].vx = out[i - 1].vx
     out[i].d = out[i - 1].d
+    out[i].who = out[i - 1].who
+    out[i].hero = out[i - 1].hero
   }
   out[i].x = at.x
   out[i].y = at.y
   out[i].vx = vx
   out[i].d = d
-  return Math.min(n + 1, out.length)
+  out[i].who = who
+  out[i].hero = who === COIL_HERO
+  return full ? n : n + 1
 }
 //
 // Whether nothing solid lies between two points (a thorn shooter's beak
@@ -1428,7 +1444,7 @@ function thornStrike(inst, x, y) {
     return true
   }
   const animal = Eco.beings(inst.eco).find(slot => slot.at && Math.hypot(slot.at.x - x, slot.at.y - y) <= slot.r + THORN_HIT_R)?.prey.animal
-  animal && (Eco.isLouse(inst.eco, animal) ? Woodlouse.fling(animal, x) : Newt.scare(animal, x, inst.eco, THORN_SCARE))
+  animal && (Eco.isLouse(inst.eco, animal) ? Woodlouse.fling(animal, x) : Newt.sting(animal, x, inst.eco, THORN_SCARE))
   const runner = animal ? null : runnerNear(inst, x, y, RUNNER_TOUCH_R + THORN_HIT_R)
   runner && Runner.startle(runner, { x, y })
   const hit = Boolean(animal || runner)
@@ -2300,7 +2316,7 @@ function onHaggySeize(inst, prey) {
 //
 function onHaggyGrip(inst, x, y) {
   const focus = heroFocus(inst)
-  shows(inst, Layers.LAYER.HAGGY) && CaveSound.playGrip(inst.caveSound, HaggyPrey.gripNear(x, y, focus) * CaveSound.muffled(focus, y))
+  shows(inst, Layers.LAYER.HAGGY) && CaveSound.playGrip(inst.caveSound, HaggyPrey.gripNear(x, y, focus) * CaveSound.muffled(focus, x, y))
   Eco.beastGripped(inst.eco, x, y)
 }
 //

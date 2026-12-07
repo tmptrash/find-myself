@@ -1,5 +1,6 @@
 import { CFG } from '../../../cfg.js'
 import * as Layout from './cave-layout.js'
+import * as Platform from './cave-platform.js'
 //
 // Procedural cave ambience on the shared AudioContext (Sound.create()):
 // independent drip sources with their own rhythm, pitch and pan; a faint
@@ -66,13 +67,15 @@ const PAN_MOST = 0.8
 //
 // How a sound fades with its distance from the hero: full by him, down
 // as the HEAR_CURVE power of what is left of its reach, gone at its reach
-// (each sound its own); heard through the soil between the lake hall and
-// the burrows under it (over PASSAGE_TOP_Y and under it) THROUGH_SOIL as
-// loud.
+// (each sound its own); heard through the lake hall's floor — the one in
+// the hall over it, the other under it (the corridor, the chamber under
+// the tongue), where it runs — THROUGH_SOIL as loud. Not by height alone:
+// the chamber is open from its floor up to the tongue, and a sound down
+// there heard from the slope up to the pool came through as through soil.
 //
-const HEAR_CURVE = 2
+const HEAR_CURVE = 1.5
 const THROUGH_SOIL = 0.1
-const DRIP_HEAR = 1300
+const DRIP_HEAR = 1800
 //
 // A fish's splash: a lake drop (plop) from the middle, FISH_SPLASH_GAIN
 // times a drip's loudness.
@@ -541,8 +544,8 @@ export function setVolume(inst, volume) {
 /**
  * How loud a sound at (x, y) is heard by the hero at `ear` (0 … 1): full
  * by him, fading as the HEAR_CURVE power of what is left of its reach,
- * gone `hear` px off — THROUGH_SOIL of that between the lake hall and the
- * burrows under it.
+ * gone `hear` px off — THROUGH_SOIL of that through the lake hall's
+ * floor.
  * @param {{x: number, y: number}} ear - Where the hero is
  * @param {number} x - World X of the sound
  * @param {number} y - World Y of the sound
@@ -551,19 +554,20 @@ export function setVolume(inst, volume) {
  */
 export function nearOf(ear, x, y, hear) {
   const left = Math.max(0, 1 - Math.hypot(x - ear.x, y - ear.y) / hear)
-  return Math.pow(left, HEAR_CURVE) * muffled(ear, y)
+  return Math.pow(left, HEAR_CURVE) * muffled(ear, x, y)
 }
 
 /**
- * How much of a sound at height y gets to the hero at `ear` through the
- * soil: all of it in the same part of the cave, THROUGH_SOIL between the
- * lake hall and the burrows.
+ * How much of a sound at (x, y) gets to the hero at `ear` through the
+ * soil: all of it in the same part of the cave, THROUGH_SOIL through the
+ * lake hall's floor.
  * @param {{x: number, y: number}} ear - Where the hero is
+ * @param {number} x - World X of the sound
  * @param {number} y - World Y of the sound
  * @returns {number}
  */
-export function muffled(ear, y) {
-  return (y < Layout.PASSAGE_TOP_Y) === (ear.y < Layout.PASSAGE_TOP_Y) ? 1 : THROUGH_SOIL
+export function muffled(ear, x, y) {
+  return inHall(x, y) === inHall(ear.x, ear.y) ? 1 : THROUGH_SOIL
 }
 
 /**
@@ -1321,4 +1325,12 @@ function noiseBuffer(ctx, brown) {
     data[i] = brown ? last * BROWN_GAIN : white
   }
   return buffer
+}
+//
+// Whether a point lies over the lake hall's floor (in the hall), where
+// that floor runs.
+//
+function inHall(x, y) {
+  const hall = Layout.PLATFORMS.find(p => p.id === Layout.START_PLATFORM)
+  return x >= hall.x1 && x <= hall.x2 && y < Platform.undersideAt(hall, x)
 }

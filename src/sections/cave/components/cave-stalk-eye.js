@@ -352,7 +352,7 @@ export function create(cfg) {
     nearFor: 0,
     restFor: 0,
     spent: 0,
-    coil: { stage: STAGE.NONE, t: 0, prey: null, holdFor: 0, aim: { x: 0, y: 0 }, at: { x: 0, y: 0 }, shape: { x: 0, y: 0, ax: 1, ay: 0, half: 0, r: 0, pinch: 0, spread: 1, of: null, bodyAt: null, kills: false, hold: 0, eyeUp: 0 }, body: { x: 0, y: 0, r: 0 }, nx: 0, ny: -1 },
+    coil: { stage: STAGE.NONE, t: 0, prey: null, holdFor: 0, aim: { x: 0, y: 0 }, at: { x: 0, y: 0 }, shape: { x: 0, y: 0, ax: 1, ay: 0, half: 0, r: 0, pinch: 0, spread: 1, of: null, bodyAt: null, kills: false, hold: 0, eyeUp: 0, below: 0 }, body: { x: 0, y: 0, r: 0 }, nx: 0, ny: -1 },
     reach: makePoints(SEGMENTS),
     from: makePoints(SEGMENTS),
     loops: makePoints(COILS * TURN_PTS + 1),
@@ -738,7 +738,7 @@ function lungeAfter(inst) {
 //
 function preyInReach(inst) {
   const prey = inst.findPrey(inst.x, inst.y, inst.coilR * reachOf(inst))
-  return prey && sees(inst, prey) && inst.coil.shape.y <= inst.y + inst.coilBelow ? prey : null
+  return prey && sees(inst, prey) && notBelow(inst, inst.coil.shape) ? prey : null
 }
 //
 // Its stalk drawn back: free again.
@@ -757,7 +757,7 @@ function goForPending(inst) {
   inst.pending = null
   if (!prey || prey === inst.letGo || !inst.mayTake(prey) || !sees(inst, prey)) return
   const near = Math.hypot(coil.shape.x - inst.x, coil.shape.y - inst.y) <= inst.coilR * reachOf(inst)
-  if (!near || coil.shape.y > inst.y + inst.coilBelow) return
+  if (!near || !notBelow(inst, coil.shape)) return
   coil.prey = prey
   startLunge(inst)
 }
@@ -770,9 +770,18 @@ function takesAny() {
 //
 function sees(inst, prey) {
   const shape = inst.coil.shape
+  shape.below = 0
   if (!inst.shapeOf(prey, shape)) return false
   const ground = inst.groundAt?.(shape.x) ?? null
   return ground === null || shape.y - shape.r <= ground + BURY_SLACK
+}
+//
+// Whether prey lies no lower under its foot than it reaches down (its
+// COIL_BELOW, or as far as the prey's shape lets it: a ball rolling at
+// it down the slope its foot stands on, `below`).
+//
+function notBelow(inst, shape) {
+  return shape.y <= inst.y + Math.max(inst.coilBelow, shape.below)
 }
 //
 // Its stalk, its loops and its eye kept over the soil (see BURY_SLACK).
@@ -844,7 +853,7 @@ function lunge(inst, dt) {
   setEye(inst, inst.reach[SEGMENTS])
   if (coil.t < LUNGE) return
   const shape = coil.shape
-  const near = Math.hypot(shape.x - inst.x, shape.y - inst.y) <= inst.coilR * reachOf(inst) * LUNGE_OUT && shape.y <= inst.y + inst.coilBelow
+  const near = Math.hypot(shape.x - inst.x, shape.y - inst.y) <= inst.coilR * reachOf(inst) * LUNGE_OUT && notBelow(inst, shape)
   const there = seen && near && Math.hypot(coil.at.x - coil.aim.x, coil.at.y - coil.aim.y) <= inst.lungeHit
   there ? catchPrey(inst) : startRetract(inst)
 }

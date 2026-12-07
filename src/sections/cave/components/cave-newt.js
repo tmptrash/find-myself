@@ -395,6 +395,19 @@ const JAW_SHUT = 0.03
 const WATCH = 6.5
 const WATCH_RANGE = 6.5
 const FEAR = 4
+//
+// Stung by a thorn shooter's fang (sting): it bolts from where it was hit,
+// STUNG_RUSH times as fast as it flees and with no pause between its
+// dashes, for STUNG s (and flees on after that as from any danger).
+//
+const STUNG = 2.5
+const STUNG_RUSH = 1.6
+//
+// Its temper: BOLD_SHARE of the newts are bold (`bold`) — the hero close
+// by one, it turns on him, hungry or not (cave-eco.js); a timid one runs
+// from him unless it is hungry.
+//
+const BOLD_SHARE = 0.4
 const SHUN = 20
 const HIDE = 9
 const HIDE_RANGE = 9
@@ -626,6 +639,7 @@ export function create(cfg) {
     state: STATE.ROAM,
     t: 0,
     energy: HALF + HALF * Math.random(),
+    bold: Math.random() < BOLD_SHARE,
     restAt: 0,
     crouch: 0,
     landedSeen: 0,
@@ -638,6 +652,7 @@ export function create(cfg) {
     shunX: 0,
     shunFar: 0,
     shunFor: 0,
+    stungFor: 0,
     rival: null,
     peaceAt: PEACE + Math.random() * PEACE_RANGE,
     goal: cfg.x,
@@ -739,6 +754,7 @@ export function think(inst, dt, told, eco) {
   inst.fear = told.danger ? FEAR : told.contact || told.easy ? 0 : Math.max(0, inst.fear - dt)
   inst.fearX = told.danger ? told.dangerX : inst.fearX
   inst.shunFor = Math.max(0, inst.shunFor - dt)
+  inst.stungFor = Math.max(0, inst.stungFor - dt)
   inst.aim.on = false
   inst.rush = told.easy
   if (inst.fall.on || inst.coiled) return
@@ -1106,6 +1122,20 @@ export function scare(inst, fromX, eco, reach, runFrom = fromX) {
   inst.shunFor = SHUN
   const free = !inst.coiled && inst.den < 0 && inst.run < 0 && !inst.fall.on && !inst.passing
   free && flee(inst, runFrom, eco.floors[inst.floor])
+}
+
+/**
+ * A thorn shooter's fang has hit it at a world X: it bolts from there (see
+ * STUNG), out of the shooter's reach.
+ * @param {Object} inst - Newt
+ * @param {number} fromX - World X where it was hit
+ * @param {Object} eco - The burrows' world (its floors)
+ * @param {number} reach - How far it runs from there at the least (px)
+ */
+export function sting(inst, fromX, eco, reach) {
+  scare(inst, fromX, eco, reach)
+  inst.stungFor = STUNG
+  inst.fear = Math.max(inst.fear, STUNG)
 }
 
 /**
@@ -1766,11 +1796,12 @@ function dashes(inst, dt) {
   inst.pause = inst.dash + restAfterDash(inst)
 }
 function restAfterDash(inst) {
-  if (isRushing(inst)) return 0
+  if (isRushing(inst) || inst.stungFor > 0) return 0
   const keen = inst.state === STATE.HUNT || inst.state === STATE.FLEE || inst.state === STATE.FIGHT
   return keen ? HUNT_PAUSE : PAUSE + Math.random() * PAUSE_RANGE
 }
 function topSpeed(inst) {
+  if (inst.stungFor > 0) return FLEE * STUNG_RUSH
   if (isRushing(inst)) return RUSH
   if (inst.state === STATE.HUNT || inst.state === STATE.FIGHT) return HUNT
   return inst.state === STATE.FLEE ? FLEE : WALK
@@ -2309,11 +2340,20 @@ function dropOn(inst, dt, eco) {
   Sense.shake(eco.tremors, eco.time, fall.cx, Habitat.walkY(floor, fall.cx), fall.floor, LAND_TREMOR, Sense.SRC.NEWT)
 }
 //
+// How much of its fall it has fallen (0 … 1): tossed up off a floor (a
+// stalk-eye's throw: its way down none at all, its fall going up first) it
+// is none of the way down yet — not a share past either end, which threw
+// its body's points thousands of px off.
+//
+function fallen(fall) {
+  return fall.h > 0 ? Math.max(0, Math.min(1, fall.dy / fall.h)) : 1
+}
+//
 // Its bow: in the air toward AIR_BOW (most halfway down, writhing), down
 // toward none — on a spring, so it slaps flat and rings a little.
 //
 function springBow(fall, dt) {
-  const u = fall.h > 0 ? fall.dy / fall.h : 1
+  const u = fallen(fall)
   const want = fall.stage === FALL.AIR ? AIR_BOW * Math.sin(Math.PI * u) * (1 + AIR_WRITHE * Math.sin(fall.t * AIR_WRITHE_HZ * TAU)) : 0
   fall.bowV += ((want - fall.bow) * BOW_SPRING - fall.bowV * BOW_DAMP) * dt
   fall.bow += fall.bowV * dt
@@ -2337,7 +2377,7 @@ function bounceOn(fall, dt) {
 //
 function layFalling(inst) {
   const fall = inst.fall
-  const u = fall.h > 0 ? fall.dy / fall.h : 1
+  const u = fallen(fall)
   const ease = u * u * (3 - 2 * u)
   const roll = fall.stage === FALL.RIGHT ? fall.t / RIGHT_TIME : 0
   const lift = fall.hop - Math.sin(Math.PI * roll) * RIGHT_HOP

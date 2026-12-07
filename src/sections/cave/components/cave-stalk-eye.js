@@ -268,6 +268,14 @@ const CULL_PAD = 80
 // (STAGE.HOLD).
 //
 const PERCH_SHARE = 0.75
+//
+// Never under the soil (cfg.groundAt: its floor's top): prey lying all
+// under that top (more than BURY_SLACK px: gone down a burrow) it neither
+// lunges at nor holds on to, and no part of it — its stalk, its loops —
+// ever goes more than BURY_SLACK px under it, nor its eye's middle under
+// its radius over it.
+//
+const BURY_SLACK = 4
 const HALF = 0.5
 
 /**
@@ -290,6 +298,7 @@ const HALF = 0.5
  * @param {(prey: *) => void} cfg.onCatch - It has caught the prey
  * @param {(prey: *) => void} cfg.onLetGo - It lets the prey go (the hero: he is dead)
  * @param {(prey: *) => boolean} [cfg.perch] - Whether the hero may stand on its head while it holds this prey (none: never; see PERCH_SHARE)
+ * @param {(x: number) => number|null} [cfg.groundAt] - Its floor's top at a world X (null: none there; see BURY_SLACK)
  * @param {() => {left: number, top: number, right: number, bottom: number}} cfg.getView - Visible world rect
  * @returns {Object} Stalk-eye inst
  */
@@ -334,6 +343,7 @@ export function create(cfg) {
     onCatch: cfg.onCatch,
     onLetGo: cfg.onLetGo,
     perch: cfg.perch ?? null,
+    groundAt: cfg.groundAt ?? null,
     line: null,
     ridden: false,
     getView: cfg.getView,
@@ -416,6 +426,7 @@ export function onUpdate(inst) {
   leanToward(inst, seen ? inst.sight : null, dist, dt)
   poseStalk(inst)
   runCoil(inst, dt)
+  keepOverGround(inst)
   inst.tipW += ((inst.coil.stage === STAGE.NONE ? inst.wTip : inst.wBase * COIL_W) - inst.tipW) * Math.min(1, dt * TIP_EASE)
   Foot.sway(inst.foot, inst.time)
   squint(inst, dt)
@@ -544,7 +555,7 @@ export function touchedBy(inst, prey) {
     prey !== coil.prey && (inst.pending = prey)
     return
   }
-  if (!inst.shapeOf(prey, coil.shape)) return
+  if (!sees(inst, prey)) return
   coil.prey = prey
   startLunge(inst)
 }
@@ -727,7 +738,7 @@ function lungeAfter(inst) {
 //
 function preyInReach(inst) {
   const prey = inst.findPrey(inst.x, inst.y, inst.coilR * reachOf(inst))
-  return prey && inst.shapeOf(prey, inst.coil.shape) && inst.coil.shape.y <= inst.y + inst.coilBelow ? prey : null
+  return prey && sees(inst, prey) && inst.coil.shape.y <= inst.y + inst.coilBelow ? prey : null
 }
 //
 // Its stalk drawn back: free again.
@@ -744,7 +755,7 @@ function goForPending(inst) {
   const coil = inst.coil
   const prey = inst.pending
   inst.pending = null
-  if (!prey || prey === inst.letGo || !inst.mayTake(prey) || !inst.shapeOf(prey, coil.shape)) return
+  if (!prey || prey === inst.letGo || !inst.mayTake(prey) || !sees(inst, prey)) return
   const near = Math.hypot(coil.shape.x - inst.x, coil.shape.y - inst.y) <= inst.coilR * reachOf(inst)
   if (!near || coil.shape.y > inst.y + inst.coilBelow) return
   coil.prey = prey
@@ -752,6 +763,29 @@ function goForPending(inst) {
 }
 function takesAny() {
   return true
+}
+//
+// Whether prey is there to it (its shape written to the coil's): there,
+// and not gone down under the soil (see BURY_SLACK).
+//
+function sees(inst, prey) {
+  const shape = inst.coil.shape
+  if (!inst.shapeOf(prey, shape)) return false
+  const ground = inst.groundAt?.(shape.x) ?? null
+  return ground === null || shape.y - shape.r <= ground + BURY_SLACK
+}
+//
+// Its stalk, its loops and its eye kept over the soil (see BURY_SLACK).
+//
+function keepOverGround(inst) {
+  if (!inst.groundAt || inst.coil.stage === STAGE.NONE) return
+  for (let i = 1; i <= SEGMENTS; i++) overGround(inst, inst.reach[i], 0)
+  for (let i = 0; i < inst.loopCount; i++) overGround(inst, inst.loops[i], 0)
+  overGround(inst, inst.eye, inst.eye.r + BURY_SLACK)
+}
+function overGround(inst, p, lift) {
+  const ground = inst.groundAt(p.x)
+  ground !== null && p.y > ground + BURY_SLACK - lift && (p.y = ground + BURY_SLACK - lift)
 }
 //
 // How much farther it reaches now (1 … RAGE_REACH, by its fury).
@@ -781,8 +815,13 @@ function runCoil(inst, dt) {
   const coil = inst.coil
   if (coil.stage === STAGE.NONE) return copyPoints(inst.pts, inst.reach)
   coil.t += dt
-  const held = coil.stage === STAGE.WRAP || coil.stage === STAGE.HOLD || coil.stage === STAGE.UNWIND
-  held && !inst.shapeOf(coil.prey, coil.shape) && coil.stage !== STAGE.UNWIND && letGo(inst)
+  //
+  // Winding round its prey and holding it, it follows it; let go, it
+  // unwinds from where it held it — never after it (a newt it lets go
+  // drops off the mound, and it would have gone on down with it).
+  //
+  const held = coil.stage === STAGE.WRAP || coil.stage === STAGE.HOLD
+  held && !sees(inst, coil.prey) && letGo(inst)
   if (coil.stage === STAGE.LUNGE) return lunge(inst, dt)
   if (coil.stage === STAGE.RETRACT) return retract(inst)
   if (coil.stage === STAGE.WRAP) return wrap(inst)
@@ -796,7 +835,7 @@ function runCoil(inst, dt) {
 //
 function lunge(inst, dt) {
   const coil = inst.coil
-  const seen = inst.shapeOf(coil.prey, coil.shape)
+  const seen = sees(inst, coil.prey)
   seen && followPrey(inst, dt)
   const u = ease(coil.t / LUNGE)
   layReach(inst, coil.aim)
@@ -843,10 +882,12 @@ function hold(inst) {
   coil.t >= coil.holdFor && letGo(inst)
 }
 //
-// It lets go of its prey and unwinds.
+// It lets go of its prey and unwinds (round the prey's body as it last
+// held it: a newt's own body no longer laid under its loops).
 //
 function letGo(inst) {
   const coil = inst.coil
+  coil.shape.bodyAt = null
   inst.onLetGo(coil.prey)
   coil.stage = STAGE.UNWIND
   coil.t = 0

@@ -473,8 +473,10 @@ const TOE_RISE = 12
 //
 // Wading in the pool (his feet more than WADE_DEEP px under its level) he
 // stays in its water: his body (POOL_SIDE_PAD px past his hitbox) never
-// past its right end — there its water stops against the bank's face, and
-// he stood half out of it.
+// past its right end — there its water stops against the wall's face, and
+// he stood half out of it. What of him goes into its banks' soil under
+// its level (a foot's corner on its sloping floor) is not drawn (see
+// Pool.drawBank): seen over that soil, it showed out of the water.
 //
 const WADE_DEEP = 2
 const POOL_SIDE_PAD = 4
@@ -746,7 +748,7 @@ function build(k, opts) {
     lakeSky: null,
     swarm: Swarm.create({ k }),
     lantern: createLantern(k),
-    slug: Slug.create({ k, support: Layout.PLATFORMS.find(p => p.id === Layout.SLUG.on), surface: slugSurface, landing: slugLanding, x: (Layout.SLUG.x1 + Layout.SLUG.x2) * HALF, x1: Layout.SLUG.x1, x2: Layout.SLUG.x2 }),
+    slug: Slug.create({ k, support: Layout.PLATFORMS.find(p => p.id === Layout.SLUG.on), surface: soilTop, landing: slugLanding, x: (Layout.SLUG.x1 + Layout.SLUG.x2) * HALF, x1: Layout.SLUG.x1, x2: Layout.SLUG.x2 }),
     drip: null,
     swarmIn: 0,
     platformByBody: new Map(),
@@ -841,15 +843,20 @@ function build(k, opts) {
   inst.haggyHeld = (prey, at, angle, bites, kick, chew, claws, jaws) => drawHaggyHeld(inst, prey, at, angle, bites, kick, chew, claws, jaws)
   const getHeroPos = () => heroPos(inst)
   const getView = () => View.worldRect(inst.view)
-  inst.stalkEyes = Layout.STALK_EYES.map((spot, i) => StalkEye.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, sleeps: spot.sleeps, gentle: spot.gentle, watchful: Boolean(spot.guard), heedNear: (x, y, r) => preyMotionNear(inst, x, y, r), getView, motionNear: (x, y, r) => motionNear(inst, x, y, r), findSight: (x, y, r, out) => sightNear(inst, x, y, r, out), findPrey: (x, y, r) => stalkEyePrey(inst, x, y, r, spot.guard ?? 0), shapeOf: (prey, out) => coiledShape(inst, prey, out), mayTake: prey => mayCoil(inst, prey, i), onCatch: prey => onCoilCatch(inst, prey, i), onLetGo: prey => onCoilLetGo(inst, prey, i), perch: spot.perch ? spares : null }))
+  const eyeFloors = Layout.STALK_EYES.map(floorOf)
+  inst.stalkEyes = Layout.STALK_EYES.map((spot, i) => StalkEye.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, sleeps: spot.sleeps, gentle: spot.gentle, watchful: Boolean(spot.guard), heedNear: (x, y, r) => preyMotionNear(inst, x, y, r), getView, motionNear: (x, y, r) => motionNear(inst, x, y, r), findSight: (x, y, r, out) => sightNear(inst, x, y, r, out), findPrey: (x, y, r) => stalkEyePrey(inst, x, y, r, spot.guard ?? 0), shapeOf: (prey, out) => coiledShape(inst, prey, out), mayTake: prey => mayCoil(inst, prey, i), onCatch: prey => onCoilCatch(inst, prey, i), onLetGo: prey => onCoilLetGo(inst, prey, i), perch: spot.perch ? spares : null, groundAt: x => soilTop(eyeFloors[i], x) }))
   const rootNet = StalkRoots.createNet({ k, z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) })
-  inst.shooters = Layout.THORN_SHOOTERS.map(spot => ThornShooter.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, findTarget: (x, y, r, out) => shooterTarget(inst, x, y, r, out), isClear: clearBetween, isSolid: Surface.isSoil, strike: (x, y) => thornStrike(inst, x, y), onShoot: (x, y) => onThornSound(inst, x, y, true), onStick: (x, y) => onThornSound(inst, x, y, false), getView }))
+  inst.shooters = Layout.THORN_SHOOTERS.map(spot => ThornShooter.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, findAround: (x, y, r, out) => shooterAround(inst, x, y, r, out), isClear: clearBetween, isSolid: Surface.isSoil, strike: (x, y) => thornStrike(inst, x, y), onShoot: (x, y) => onThornSound(inst, x, y, true), onStick: (x, y) => onThornSound(inst, x, y, false), getView }))
+  inst.shooterGroup = ThornShooter.link(inst.shooters)
+  const shooterRoots = Layout.THORN_SHOOTERS.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.shooters[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => ThornShooter.rouse(inst.shooters[i]) }))
+  StalkRoots.bond(rootNet, shooterRoots[0], shooterRoots[1])
   inst.stalkRoots = [
     ...Layout.STALK_EYES.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.stalkEyes[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => StalkEye.enrage(inst.stalkEyes[i]) })),
-    ...Layout.THORN_SHOOTERS.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.shooters[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => ThornShooter.rouse(inst.shooters[i]) }))
+    ...shooterRoots
   ]
   inst.bubbles = Bubbles.create({ k, lake, onPop: (x, r) => onBubblePop(inst, x, r) })
   inst.pool = Pool.create(k)
+  inst.poolBank = () => Pool.drawBank(inst.pool)
   inst.upperLake = UpperLake.create(k)
   inst.drip = Drip.create({ k, holes: Layout.CHAMBER_DRIPS.map(spot => dripHole(inst, spot)), onHit: (x, y) => onDripHit(inst, x, y) })
   inst.bridge = StriderBridge.create({ k, striders: inst.striders, from: Pads.crownLine(pads).span().x2, to: Layout.BANK_TIP_X2, stop: inst.trumpet.x })
@@ -898,6 +905,7 @@ function onUpdate(inst) {
   for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.bear(inst.stalkEyes[i], ridesEye(inst, i))
   for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.onUpdate(inst.stalkEyes[i])
   for (let i = 0; i < inst.shooters.length; i++) ThornShooter.onUpdate(inst.shooters[i], k.dt())
+  ThornShooter.onUpdateGroup(inst.shooterGroup, k.dt())
   Slug.onUpdate(inst.slug, k.dt(), slugHero(inst))
   Drip.onUpdate(inst.drip, k.dt())
   Layers.onUpdate(inst.layers)
@@ -912,12 +920,16 @@ function updateHero(inst, char) {
   // smooths the body between steps only while nothing else moves it, so
   // snapping in the air made jumps and falls stutter. Not while he rides
   // the lurker's head, the pad plant's leaves, a strider or a stalk-eye's
-  // head: Kaplay carries
-  // him by their slow fractions of a pixel, which rounding would lose (or
-  // add), letting him creep along them.
+  // head: Kaplay carries him by their slow fractions of a pixel, which
+  // rounding would lose (or add), letting him creep along them.
   //
   inst.heroInst.freePos = ridesLurker(inst) || ridesPads(inst) || Boolean(ridesStrider(inst)) || ridesAnyEye(inst)
   inst.thrown && settleThrow(inst, char)
+  //
+  // Wading in the pool, what of him goes into its banks is hidden
+  // (Pool.drawBank).
+  //
+  Hero.setClipOut(inst.heroInst, Pool.holds(inst.pool, char.pos.x, char.pos.y + Layout.HERO_FEET_DY) ? inst.poolBank : null)
   char.isGrounded() && Hero.snapPosToPixels(inst.heroInst)
   rideGround(inst, char)
   blockSides(inst, char)
@@ -1359,25 +1371,42 @@ function spares(prey) {
   return prey !== COIL_HERO
 }
 //
-// The nearest of what a thorn shooter shoots at within r px of a point
-// (its middle written to out, and its pace along: the hero's): a newt, a
-// woodlouse, a runner, the hero (not while he is safe after a respawn) —
-// never an aphid; false: none.
+// What is about a thorn shooter within r px of a point, nearest first
+// (written to out, as many as it holds: each one's middle, pace along —
+// the hero's — and how far): the hero (not while he is safe after a
+// respawn), the newts and the woodlice out in the cave, the runners —
+// never an aphid; how many.
 //
-function shooterTarget(inst, x, y, r, out) {
-  if (!shows(inst, Layers.LAYER.STALK_EYE)) return false
-  let near = Eco.nearestSeen(inst.eco, x, y, r, out)
-  for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) Runner.isAbout(inst.runners[i]) && (near = nearer(inst.runners[i].pos, x, y, near, out))
-  out.vx = 0
+function shooterAround(inst, x, y, r, out) {
+  if (!shows(inst, Layers.LAYER.STALK_EYE)) return 0
+  let n = 0
   const hero = heroFor(inst, Layers.LAYER.STALK_EYE)
-  const d = hero ? Math.hypot(hero.x - x, hero.y - y) : Infinity
-  if (d < near) {
-    near = d
-    out.x = hero.x
-    out.y = hero.y
-    out.vx = inst.heroWay * inst.heroPace
+  hero && (n = keepNearest(out, n, x, y, r, hero, inst.heroWay * inst.heroPace))
+  const beings = Eco.beings(inst.eco)
+  for (let i = 0; i < beings.length; i++) beings[i].at && (n = keepNearest(out, n, x, y, r, beings[i].at, 0))
+  for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) Runner.isAbout(inst.runners[i]) && (n = keepNearest(out, n, x, y, r, inst.runners[i].pos, 0))
+  return n
+}
+//
+// A body at `at` put into a list kept nearest first (n of it filled, as
+// many as it holds), if within r px of (x, y) and nearer than its last;
+// how many it holds now.
+//
+function keepNearest(out, n, x, y, r, at, vx) {
+  const d = Math.hypot(at.x - x, at.y - y)
+  if (d > r || (n === out.length && d >= out[n - 1].d)) return n
+  let i = Math.min(n, out.length - 1)
+  for (; i > 0 && out[i - 1].d > d; i--) {
+    out[i].x = out[i - 1].x
+    out[i].y = out[i - 1].y
+    out[i].vx = out[i - 1].vx
+    out[i].d = out[i - 1].d
   }
-  return near <= r
+  out[i].x = at.x
+  out[i].y = at.y
+  out[i].vx = vx
+  out[i].d = d
+  return Math.min(n + 1, out.length)
 }
 //
 // Whether nothing solid lies between two points (a thorn shooter's beak
@@ -1852,11 +1881,11 @@ function keepOnRide(inst, char) {
   placeStep(inst.step, span.x1, y)
 }
 //
-// What the slug lies on, to it: a platform's soil top as drawn where the
-// hero could stand on it (null off its ends); what it comes down on
-// falling — a still platform's.
+// A platform's soil top as drawn where the hero could stand on it (null
+// off its ends): what the slug lies on, what a stalk-eye keeps over; what
+// the slug comes down on falling — a still platform's.
 //
-function slugSurface(p, x) {
+function soilTop(p, x) {
   return Ground.walkOn(p, x) === null ? null : Platform.surfaceAt(p, x)
 }
 function slugLanding(x, y1, y2) {
@@ -2074,8 +2103,12 @@ function feelRunners(inst) {
   }
 }
 //
-// A creature's or the lantern's spot with its foot on its platform's top.
+// The platform a creature's spot names; the spot with its foot on that
+// platform's top.
 //
+function floorOf(spot) {
+  return Layout.PLATFORMS.find(p => p.id === spot.on)
+}
 function rootedOn(spot) {
   return { x: spot.x, y: Ground.topAt(Layout.PLATFORMS.find(p => p.id === spot.on), spot.x) }
 }

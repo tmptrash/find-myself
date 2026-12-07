@@ -314,9 +314,10 @@ export const CHAMBER_DRIPS = UPPER_LAKE.outlets.map(x => ({ x, on: 'passage' }))
 //
 // A slug lives on the prong, over the chamber's stalk-eye (cave-slug.js),
 // creeping along its top between x1 and x2 (where the tongue over it
-// leaves it room).
+// leaves it room: on left up to where the tongue's underside comes down
+// into the notch over it).
 //
-export const SLUG = { on: 'prong', x1: 2800, x2: 2950 }
+export const SLUG = { on: 'prong', x1: 2750, x2: 2950 }
 export const LANTERN = { x: 195, y: BANK_Y, on: HALL_FLOOR_ID }
 //
 // Bounds for ambient fireflies: the hall under its ceiling (FIREFLY_X2:

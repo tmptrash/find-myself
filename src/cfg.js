@@ -733,11 +733,12 @@ export const CFG = {
         menuPanelCloud: { light: '#e8decd', mid: '#d9d4c6', shade: '#c3c8bf', deep: '#afb9b4' },
         //
         // The fireflies over the forest card's cloud: drawn in normal blend
-        // (a glow added to the light cream would vanish), a saturated amber
-        // halo, a yellow core and a dark gold rim round it, so they read on
-        // the cream and on the cooler puffs alike.
+        // (a glow added to the light cream would vanish), a soft honey halo,
+        // a pale warm-yellow core and a muted gold-brown rim round it, so
+        // they read on the cream and on the cooler puffs alike without
+        // glaring.
         //
-        menuPanelFirefly: { halo: '#f2a900', core: '#ffe23d', rim: '#a86a00' },
+        menuPanelFirefly: { halo: '#dcb363', core: '#fbeab0', rim: '#9a7a46' },
         //
         // Menu key hint: the key names in a warm gold, their meaning in the
         // cream text tone.

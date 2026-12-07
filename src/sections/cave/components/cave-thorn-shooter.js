@@ -1,42 +1,51 @@
 import { CFG } from '../../../cfg.js'
 import * as PolyBatch from '../../../utils/poly-batch.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
-import { creatureColors, addBulbEye, addStalk, addStalkVein, addLeaflets, addLeafInk, addSpike, makePoints, LID_POOL } from '../utils/cave-creature-paint.js'
+import { creatureColors, addBulbEye, addStalk, addStalkVein, addLeaflets, addSpike, makePoints, LID_POOL } from '../utils/cave-creature-paint.js'
 import * as Foot from '../utils/cave-stalk-foot.js'
 //
 // The thorn shooters in the corridor under the lake: kin of the
 // stalk-eye (cave-stalk-eye.js), drawn `scale` times their art — the same
 // rose-red contoured stalk with a lit line and an ochre vein up it and
 // small leaves along its lower part, its roots and broad leaves at its
-// foot (cave-stalk-foot.js) —, but its stalk curves over at its top into
-// a beak, two horny jaws with a thorn between them, and three small eyes
-// in fleshy bulbs look out off it on short stalks of their own (EYES).
-// Asleep, all three eyes shut. Anything but an aphid within WAKE_R px of
-// its foot (findTarget) opens them, one after another (EYE_LAG), at
-// WAKE_RATE a second; with nothing there they doze off again at
-// DOZE_RATE, all three. Awake, its eyes watch the nearest of them and its
-// stalk bends round to aim its beak at it (see AIM_EASE), leading it by
-// its pace; wide awake, its thorn grown, with that one within SHOOT_R px
-// of its foot — yet no nearer its beak than MIN_SHOT px (its thorn
-// would start past it) — and nothing solid between its beak and it (isClear), it
-// draws its head back over READY s — the tell — and shoots: the thorn
-// flies off along its aim (THORN_SPEED px/s, falling THORN_FALL px/s²),
-// its head jerks on after it and swings back. A new thorn grows in its
-// beak over REGROW s. A flying thorn ends in what it hits (strike: the
-// level says what it hit), or stuck in the soil (isSolid) for STUCK s,
-// or past FLY_MOST px — and sinks away over SINK s. Drawn live in one
-// polygon batch, just behind the hero.
+// foot (cave-stalk-foot.js) —, but its long supple neck rises in an S and
+// curves over at its top into a cup with pointed sepals at its mouth
+// (CALYX), a long fang coming out of it, and three small eyes in fleshy
+// bulbs look out off it on short stalks of their own (EYES).
+// It never seizes anything: it only shoots its fang.
+// What is about it (findAround: the hero, the newts, the woodlice, the
+// runners — never an aphid —, nearest first): asleep, all three eyes
+// shut; anything within WAKE_R px of its foot opens them, one after
+// another (EYE_LAG), at WAKE_RATE a second; with nothing there they doze
+// off again at DOZE_RATE, all three. Awake, each eye watches one of what
+// is about within WATCH_R px, switching to another now and then
+// (SWITCH..+RANGE s; all of them on what it shoots at while it shoots).
+// What it shoots at: the nearest within SHOOT_R px of its foot — yet no
+// nearer its cup than MIN_SHOT px (its fang would start past it) — with
+// nothing solid between its cup and it (isClear); its neck bends round to
+// aim its cup at that (see BEND_STIFF), leading it by its pace.
+// Shooters joined by a root (link) shoot as one: once their fangs have
+// all grown and one of them is aimed, all that have something to shoot at
+// draw their heads back over READY s — the tell — and shoot at once: each
+// fang flies off straight along its aim (THORN_SPEED px/s), unchanged all
+// the way, each head jerks on after it and swings back. Then they rest
+// while new fangs grow out of their cups (REGROW s). A flying fang that
+// hits something (strike: the level says what it hit) bursts into
+// splinters of itself (SHARDS); one that goes into the soil (isSolid)
+// stays stuck there STUCK s, then fades out over FADE s; one past
+// FLY_MOST px fades out at once. Drawn live in one polygon batch, just
+// behind the hero (a fading fang in a pass of its own).
 //
 const Z = CFG.visual.zIndex.player - 0.5
 //
 // The stalk: SEGMENTS joints SEG_LEN px apart, W_BASE px wide at its foot,
-// W_TIP at its top (the beak's root), its contour CONTOUR_PAD px, its lit
+// W_TIP at its top (the cup's root), its contour CONTOUR_PAD px, its lit
 // line LIGHT_FRAC of it; its vein (STALK_VEIN: see cave-creature-paint.js
 // addStalkVein); leaflets (LEAFLETS: as the stalk-eye's) along its lower
 // part.
 //
-const SEGMENTS = 9
-const SEG_LEN = 30
+const SEGMENTS = 14
+const SEG_LEN = 20
 const W_BASE = 15
 const W_TIP = 11
 const CONTOUR_PAD = 2.4
@@ -45,31 +54,38 @@ const STALK_VEIN = { w: 1.1, wave: 0.45, apart: 1.7 }
 const LEAFLETS = { step: 16, len: 11, w: 0.62, from: 0.08, to: 0.5 }
 //
 // Its pose: from its foot straight up, leaning LEAN rad its aim's way,
+// its neck bowed S_BOW rad the other way over its lower part (an S), and
 // bending over toward its top (BEND_POW: the most of the bend near it)
-// until its top heads where it aims — from its beak at what it watches
-// (where that will be when the thorn gets there, and as much higher as
-// the thorn falls on its way), else, its beak hanging, REST_AIM rad off
-// straight down to the side it last looked to; the bend
-// eased there at AIM_EASE per s, never more than BEND_MOST rad. Each joint
-// sways SWAY rad at SWAY_SPEED, SWAY_LAG behind the one below.
+// until its top heads where it aims — from its cup at what it watches
+// (where that will be when the fang gets there), else, its cup hanging,
+// REST_AIM rad off straight down to the side it last looked to. Its bend
+// is a spring (BEND_STIFF, BEND_DAMP): it swings after its aim, a little
+// past it and back — a supple neck —, never more than BEND_MOST rad. Each
+// joint sways SWAY rad at SWAY_SPEED, SWAY_LAG behind the one below.
 //
 const LEAN = 0.18
-const BEND_POW = 2.4
+const S_BOW = 0.32
+const BEND_POW = 2.2
 const REST_AIM = 0.9
-const AIM_EASE = 4
+const BEND_STIFF = 24
+const BEND_DAMP = 6
 const BEND_MOST = 3
-const SWAY = 0.06
+const SWAY = 0.09
 const SWAY_SPEED = 1.3
-const SWAY_LAG = 0.5
+const SWAY_LAG = 0.4
 //
-// Waking and shooting (see the header). Aimed: its top heads within
-// AIM_TOL rad of its aim. Drawn back: its bend DRAW_BACK rad less at the
-// end of READY; the shot jerks it SNAP of that the other way, eased back
-// at PULL_EASE per s.
+// Waking, watching and shooting (see the header): what is about is kept
+// in AROUND_MOST slots. Aimed: its top heads within AIM_TOL rad of its
+// aim. Drawn back: its bend DRAW_BACK rad less at the end of READY; the
+// shot jerks it SNAP of that the other way, eased back at PULL_EASE per s.
 //
 const WAKE_R = 230
 const WAKE_RATE = 2.5
 const DOZE_RATE = 0.4
+const WATCH_R = 340
+const AROUND_MOST = 4
+const SWITCH = 0.8
+const SWITCH_RANGE = 1.6
 const SHOOT_R = 220
 const MIN_SHOT = 60
 const AIM_TOL = 0.15
@@ -77,31 +93,52 @@ const READY = 0.45
 const DRAW_BACK = 0.55
 const SNAP = 0.8
 const PULL_EASE = 7
-const REGROW = 2.4
+const REGROW = 3.6
 //
-// The beak: two jaws (leaf shapes in the stalk's inks) JAW_LEN px long,
-// JAW_W of that wide, GAPE rad apart round a grown thorn (none round no
-// thorn), GAPE_SNAP more just after a shot. The thorn between them: from
-// THORN_IN px back inside the beak, THORN_LEN px long, THORN_W of that
-// wide at its root (as it grows: as much of it as has grown).
+// The cup at its top (CALYX: its outline, one long and one wide, from the
+// neck's end on — a middle point first, then round it — flaring into two
+// pointed sepals with its mouth between them): CUP_LEN px long, CUP_W
+// wide, CUP_BACK px of it over the neck's end; contoured CONTOUR_PAD px,
+// a lit line LIGHT_FRAC of its width along it; it opens GAPE more just
+// after a shot, easing back at PULL_EASE per s. The fang in it: its root
+// THORN_IN of the cup's length on from the neck's end (under the cup),
+// THORN_LEN px long, THORN_W of that wide at its root. A new one grows
+// out of the cup: as long as it has grown (eased), but its root as thick
+// as the root of its square root (stubby when it starts, slender once
+// grown).
 //
-const JAW_LEN = 32
-const JAW_W = 0.46
-const GAPE = 0.22
-const GAPE_SNAP = 0.5
-const THORN_IN = 6
-const THORN_LEN = 44
-const THORN_W = 0.24
+const CALYX = [[0.42, 0], [0, -0.28], [0.3, -0.46], [0.6, -0.5], [0.84, -0.54], [1.12, -0.8], [0.88, -0.32], [0.92, -0.12], [0.92, 0.12], [0.88, 0.32], [1.12, 0.8], [0.84, 0.54], [0.6, 0.5], [0.3, 0.46], [0, 0.28]]
+const CALYX_FAN = CALYX.slice(1).flatMap((_, i) => [0, i + 1, i + 2 < CALYX.length ? i + 2 : 1])
+const CUP_LEN = 26
+const CUP_W = 20
+const CUP_BACK = 4
+const GAPE = 0.35
+const THORN_IN = 0.55
+const THORN_LEN = 84
+const THORN_W = 0.2
 //
-// A flying thorn (its tip leading): THORN_SPEED px/s off the beak,
-// falling THORN_FALL px/s²; stuck STUCK s, sinking away over SINK s; gone
-// past FLY_MOST px.
+// A flying fang (its tip leading): THORN_SPEED px/s off the cup, straight;
+// stuck STUCK s, then fading out over FADE s; FLY_MOST px at the most.
+// Its splinters: SHARDS of them, each SHARD_LEN..+RANGE px long (of its
+// width THORN_W), off from where it hit at SHARD_SPEED..+RANGE px/s every
+// way (and on along its flight by SHARD_ON of its speed), spinning up to
+// SHARD_SPIN rad/s, falling SHARD_FALL px/s², shrinking away over
+// SHARD_LIFE..+RANGE s.
 //
 const THORN_SPEED = 560
-const THORN_FALL = 160
 const STUCK = 3
-const SINK = 0.5
+const FADE = 0.8
 const FLY_MOST = 700
+const SHARDS = 9
+const SHARD_LEN = 5
+const SHARD_LEN_RANGE = 6
+const SHARD_SPEED = 60
+const SHARD_SPEED_RANGE = 140
+const SHARD_ON = 0.15
+const SHARD_SPIN = 14
+const SHARD_FALL = 520
+const SHARD_LIFE = 0.45
+const SHARD_LIFE_RANGE = 0.35
 //
 // The eyes: each off the stalk `at` of its length up, its stalk heading
 // `turn` rad off the main stalk's way there, bending `bend` over `len` px,
@@ -146,11 +183,11 @@ const RIGHT_ANGLE = Math.PI / 2
  * @param {number} cfg.y - Foot Y (ground line)
  * @param {number} [cfg.scale=1] - How big it is drawn
  * @param {number} [cfg.seed] - Its own sway, vein, blinks
- * @param {(x: number, y: number, r: number, out: {x: number, y: number, vx: number}) => boolean} cfg.findTarget - The nearest of what it shoots at (anything but an aphid) within r px of a point: its middle and pace along (written to out); false: none
+ * @param {(x: number, y: number, r: number, out: Array<{x: number, y: number, vx: number, d: number}>) => number} cfg.findAround - What is about within r px of a point (anything but an aphid), nearest first, written to out (its middle, pace along, how far): how many
  * @param {(x1: number, y1: number, x2: number, y2: number) => boolean} cfg.isClear - Whether nothing solid lies between two points
  * @param {(x: number, y: number) => boolean} cfg.isSolid - Whether a point is in the soil
  * @param {(x: number, y: number) => boolean} cfg.strike - A thorn's tip at a point: whether it hits something there (the level sees to what it does)
- * @param {(x: number, y: number) => void} [cfg.onShoot] - It has shot from its beak at a point
+ * @param {(x: number, y: number) => void} [cfg.onShoot] - It has shot from its cup at a point
  * @param {(x: number, y: number) => void} [cfg.onStick] - A thorn has gone into the soil at a point
  * @param {() => {left: number, top: number, right: number, bottom: number}} cfg.getView - Visible world rect
  * @returns {Object} Thorn shooter inst
@@ -169,7 +206,10 @@ export function create(cfg) {
     segLen: SEG_LEN * scale,
     wBase: W_BASE * scale,
     wTip: W_TIP * scale,
-    findTarget: cfg.findTarget,
+    findAround: cfg.findAround,
+    around: Array.from({ length: AROUND_MOST }, () => ({ x: 0, y: 0, vx: 0, d: 0 })),
+    aroundN: 0,
+    group: null,
     isClear: cfg.isClear,
     isSolid: cfg.isSolid,
     strike: cfg.strike,
@@ -184,6 +224,7 @@ export function create(cfg) {
     side: rng() < HALF ? -1 : 1,
     want: 0,
     bend: 0,
+    bendV: 0,
     pull: 0,
     readyT: -1,
     grow: 1,
@@ -193,11 +234,13 @@ export function create(cfg) {
     veinPts: makePoints(SEGMENTS),
     eyes: EYES.map(def => makeEye(def, scale, rng)),
     thorns: [],
+    shards: [],
     tip: { x, y, a: UP },
     batch: PolyBatch.create(),
     colors: creatureColors(k),
     hidden: false
   }
+  inst.group = { members: [inst], t: -1 }
   inst.want = restAim(inst)
   inst.bend = bendFor(inst, inst.want)
   pose(inst)
@@ -213,27 +256,65 @@ export function create(cfg) {
 }
 
 /**
- * Wakes it, aims, draws back and shoots; flies its thorns. Call once per
- * frame.
+ * Wakes it, watches, aims, draws back; grows its fang, flies its fangs.
+ * Call once per frame, before its group's onUpdateGroup.
  * @param {Object} inst - Thorn shooter inst
  * @param {number} dt - Frame time (s)
  */
 export function onUpdate(inst, dt) {
   inst.time += dt
-  inst.seen = !inst.hidden && inst.findTarget(inst.x, inst.y, WAKE_R, inst.target)
-  inst.awake = Math.max(0, Math.min(1, inst.awake + (inst.seen ? WAKE_RATE : -DOZE_RATE) * dt))
+  inst.aroundN = inst.hidden ? 0 : inst.findAround(inst.x, inst.y, WATCH_R, inst.around)
+  const near = inst.aroundN > 0 && inst.around[0].d <= WAKE_R
+  inst.awake = Math.max(0, Math.min(1, inst.awake + (near ? WAKE_RATE : -DOZE_RATE) * dt))
+  inst.seen = near && pickTarget(inst)
   inst.grow = Math.min(1, inst.grow + dt / REGROW)
-  inst.gape += (GAPE * inst.grow - inst.gape) * Math.min(1, dt * PULL_EASE)
+  inst.gape += -inst.gape * Math.min(1, dt * PULL_EASE)
   aim(inst, dt)
-  drawBack(inst, dt)
+  const drawn = inst.readyT >= 0 ? inst.readyT / READY : 0
+  inst.pull += (drawn - inst.pull) * Math.min(1, dt * PULL_EASE)
   pose(inst)
   Foot.sway(inst.foot, inst.time)
   inst.eyes.forEach((eye, i) => updateEye(inst, eye, i, dt))
   inst.hidden && (inst.thorns.length = 0)
   for (let i = inst.thorns.length - 1; i >= 0; i--) {
     fly(inst, inst.thorns[i], dt)
-    inst.thorns[i].sink >= 1 && inst.thorns.splice(i, 1)
+    inst.thorns[i].gone && inst.thorns.splice(i, 1)
   }
+  for (let i = inst.shards.length - 1; i >= 0; i--) {
+    flyShard(inst.shards[i], dt)
+    inst.shards[i].t >= inst.shards[i].life && inst.shards.splice(i, 1)
+  }
+}
+
+/**
+ * Joins shooters by a root: from now on they shoot as one (see the
+ * header).
+ * @param {Array<Object>} list - Thorn shooter insts
+ * @returns {Object} Their group (for onUpdateGroup)
+ */
+export function link(list) {
+  const group = { members: list, t: -1 }
+  list.forEach(inst => (inst.group = group))
+  return group
+}
+
+/**
+ * Their volleys: once all their fangs have grown and one of them is
+ * aimed, all that have something to shoot at draw back together and
+ * shoot at once (see READY). Call once per frame, after their onUpdate.
+ * @param {Object} group - From link
+ * @param {number} dt - Frame time (s)
+ */
+export function onUpdateGroup(group, dt) {
+  if (group.t >= 0) {
+    group.t += dt
+    group.members.forEach(inst => inst.readyT >= 0 && (inst.readyT = inst.seen ? group.t : -1))
+    group.t >= READY && volley(group)
+    return
+  }
+  if (!group.members.every(isGrown) || !group.members.some(isAimed)) return
+  group.t = 0
+  group.members.forEach(inst => (inst.readyT = mayShoot(inst) ? 0 : -1))
 }
 
 /**
@@ -245,24 +326,41 @@ export function rouse(inst) {
   inst.hidden || (inst.awake = 1)
 }
 //
-// Where it would aim now (see LEAN): from its beak at what it watches,
-// led by its pace over the thorn's flight there, as much higher as the
-// thorn falls on the way; else its beak hanging to its side.
+// What it shoots at (inst.target): the nearest of what is about within
+// SHOOT_R px of its foot, no nearer its cup than MIN_SHOT px, in the
+// open (see the header); false: none.
+//
+function pickTarget(inst) {
+  const tip = inst.tip
+  for (let i = 0; i < inst.aroundN; i++) {
+    const at = inst.around[i]
+    if (at.d > SHOOT_R) return false
+    if (Math.hypot(at.x - tip.x, at.y - tip.y) < MIN_SHOT || !inst.isClear(tip.x, tip.y, at.x, at.y)) continue
+    inst.target.x = at.x
+    inst.target.y = at.y
+    inst.target.vx = at.vx
+    return true
+  }
+  return false
+}
+//
+// Where it would aim now (see LEAN): from its cup at what it watches, led
+// by its pace over the fang's flight there; else its cup hanging to its
+// side. Its bend swung after that on its spring (see BEND_STIFF).
 //
 function aim(inst, dt) {
   const watching = inst.seen && inst.awake > HALF
   if (watching) {
     const t = inst.target
     const tip = inst.tip
-    const flight = Math.hypot(t.x - tip.x, t.y - tip.y) / THORN_SPEED
-    const x = t.x + t.vx * flight
-    const y = t.y - THORN_FALL * flight * flight * HALF
+    const x = t.x + t.vx * Math.hypot(t.x - tip.x, t.y - tip.y) / THORN_SPEED
     inst.side = x >= inst.x ? 1 : -1
-    inst.want = Math.atan2(y - tip.y, x - tip.x)
+    inst.want = Math.atan2(t.y - tip.y, x - tip.x)
   } else {
     inst.want = restAim(inst)
   }
-  inst.bend += (bendFor(inst, inst.want) - inst.bend) * Math.min(1, dt * AIM_EASE)
+  inst.bendV += ((bendFor(inst, inst.want) - inst.bend) * BEND_STIFF - inst.bendV * BEND_DAMP) * dt
+  inst.bend = Math.max(-BEND_MOST, Math.min(BEND_MOST, inst.bend + inst.bendV * dt))
 }
 function restAim(inst) {
   return DOWN - inst.side * REST_AIM
@@ -280,63 +378,59 @@ function bendFor(inst, want) {
   return Math.max(-BEND_MOST, Math.min(BEND_MOST, round))
 }
 //
-// Drawing back to shoot (see READY): started once it is wide awake, its
-// thorn grown, aimed at what it watches, that within SHOOT_R px of its
-// foot and in the open; called off if that is gone; at its end the shot.
-// The pull eased toward how far it is drawn back.
+// Whether it may shoot now: wide awake, its fang grown, something to
+// shoot at (and aimed at it: isAimed).
 //
-function drawBack(inst, dt) {
-  if (inst.readyT >= 0) {
-    inst.readyT = inst.seen ? inst.readyT + dt : -1
-    inst.readyT >= READY && shoot(inst)
-  } else if (mayShoot(inst)) {
-    inst.readyT = 0
-  }
-  const drawn = inst.readyT >= 0 ? inst.readyT / READY : 0
-  inst.pull += (drawn - inst.pull) * Math.min(1, dt * PULL_EASE)
-}
 function mayShoot(inst) {
-  const t = inst.target
-  if (!inst.seen || inst.awake < 1 || inst.grow < 1) return false
-  if (Math.hypot(t.x - inst.x, t.y - inst.y) > SHOOT_R || Math.hypot(t.x - inst.tip.x, t.y - inst.tip.y) < MIN_SHOT) return false
+  return inst.seen && inst.awake >= 1 && isGrown(inst)
+}
+function isAimed(inst) {
   const off = Math.atan2(Math.sin(inst.tip.a - inst.want), Math.cos(inst.tip.a - inst.want))
-  return Math.abs(off) <= AIM_TOL && inst.isClear(inst.tip.x, inst.tip.y, t.x, t.y)
+  return mayShoot(inst) && Math.abs(off) <= AIM_TOL
+}
+function isGrown(inst) {
+  return inst.grow >= 1
 }
 //
-// The shot: the thorn off its beak along its aim, the beak jerked open
-// and on after it, a new thorn to grow.
+// A volley's end: each of them drawn back shoots.
+//
+function volley(group) {
+  group.t = -1
+  group.members.forEach(inst => {
+    inst.readyT >= 0 && shoot(inst)
+    inst.readyT = -1
+  })
+}
+//
+// The shot: the fang off its cup along its aim (from where it lay in it),
+// the cup jerked open and on after it, a new fang to grow.
 //
 function shoot(inst) {
   const a = inst.want
   const tip = inst.tip
-  const len = THORN_LEN * inst.scale
-  inst.thorns.push({ x: tip.x + Math.cos(a) * (len - THORN_IN * inst.scale), y: tip.y + Math.sin(a) * (len - THORN_IN * inst.scale), vx: Math.cos(a) * THORN_SPEED, vy: Math.sin(a) * THORN_SPEED, a, flown: 0, stuck: -1, sink: 0 })
-  inst.readyT = -1
+  const on = CUP_LEN * THORN_IN * inst.scale + THORN_LEN * inst.scale
+  inst.thorns.push({ x: tip.x + Math.cos(a) * on, y: tip.y + Math.sin(a) * on, vx: Math.cos(a) * THORN_SPEED, vy: Math.sin(a) * THORN_SPEED, a, flown: 0, stuck: -1, fade: 1, gone: false })
   inst.grow = 0
   inst.pull = -SNAP
-  inst.gape = GAPE + GAPE_SNAP
+  inst.gape = GAPE
   inst.onShoot?.(tip.x, tip.y)
 }
 //
-// A thorn on its way: on along its flight (its tip leading) till it hits
-// something, goes into the soil or has flown too far; then stuck there
-// a while and sinking away.
+// A fang on its way, straight on (its tip leading), till it hits
+// something (it bursts: shatter), goes into the soil (stuck there a
+// while, then fading out) or has flown too far (fading out at once).
 //
 function fly(inst, thorn, dt) {
   if (thorn.stuck >= 0) {
     thorn.stuck += dt
-    thorn.sink = Math.max(0, thorn.stuck - STUCK) / SINK
+    thorn.fade = 1 - Math.max(0, thorn.stuck - STUCK) / FADE
+    thorn.gone = thorn.fade <= 0
     return
   }
-  thorn.vy += THORN_FALL * dt
   thorn.x += thorn.vx * dt
   thorn.y += thorn.vy * dt
-  thorn.a = Math.atan2(thorn.vy, thorn.vx)
-  thorn.flown += Math.hypot(thorn.vx, thorn.vy) * dt
-  if (inst.strike(thorn.x, thorn.y)) {
-    thorn.stuck = STUCK
-    return
-  }
+  thorn.flown += THORN_SPEED * dt
+  if (inst.strike(thorn.x, thorn.y)) return shatter(inst, thorn)
   if (inst.isSolid(thorn.x, thorn.y)) {
     thorn.stuck = 0
     inst.onStick?.(thorn.x, thorn.y)
@@ -345,9 +439,40 @@ function fly(inst, thorn, dt) {
   thorn.flown > FLY_MOST && (thorn.stuck = STUCK)
 }
 //
-// Its stalk's joints: from its foot straight up leaning its aim's way,
-// bent over toward its top (less as it is drawn back), swaying; its top
-// and the way it heads (inst.tip).
+// A fang burst where it hit: gone, its splinters flying off (see SHARDS).
+//
+function shatter(inst, thorn) {
+  thorn.gone = true
+  const rng = inst.rng
+  const len = THORN_LEN * inst.scale
+  for (let i = 0; i < SHARDS; i++) {
+    const along = rng()
+    const a = rng() * Math.PI * 2
+    const speed = SHARD_SPEED + rng() * SHARD_SPEED_RANGE
+    inst.shards.push({
+      x: thorn.x - Math.cos(thorn.a) * len * along,
+      y: thorn.y - Math.sin(thorn.a) * len * along,
+      vx: Math.cos(a) * speed + thorn.vx * SHARD_ON,
+      vy: Math.sin(a) * speed + thorn.vy * SHARD_ON,
+      a: rng() * Math.PI * 2,
+      spin: (rng() * 2 - 1) * SHARD_SPIN,
+      len: (SHARD_LEN + rng() * SHARD_LEN_RANGE) * inst.scale,
+      life: SHARD_LIFE + rng() * SHARD_LIFE_RANGE,
+      t: 0
+    })
+  }
+}
+function flyShard(shard, dt) {
+  shard.t += dt
+  shard.vy += SHARD_FALL * dt
+  shard.x += shard.vx * dt
+  shard.y += shard.vy * dt
+  shard.a += shard.spin * dt
+}
+//
+// Its neck's joints: from its foot straight up leaning its aim's way,
+// bowed the other way low down (S_BOW), bent over toward its top (less as
+// it is drawn back), swaying; its top and the way it heads (inst.tip).
 //
 function pose(inst) {
   const pts = inst.pts
@@ -358,7 +483,7 @@ function pose(inst) {
   let a = from
   for (let i = 1; i <= SEGMENTS; i++) {
     const u = i / SEGMENTS
-    a = from + bend * Math.pow(u, BEND_POW) + SWAY * u * Math.sin(inst.time * SWAY_SPEED - i * SWAY_LAG)
+    a = from - inst.side * S_BOW * Math.sin(Math.PI * u) + bend * Math.pow(u, BEND_POW) + SWAY * u * Math.sin(inst.time * SWAY_SPEED - i * SWAY_LAG)
     pts[i].x = pts[i - 1].x + Math.cos(a) * inst.segLen
     pts[i].y = pts[i - 1].y + Math.sin(a) * inst.segLen
   }
@@ -376,6 +501,8 @@ function makeEye(def, scale, rng) {
     pts: makePoints(EYE_SEGS),
     ball: { x: 0, y: 0, r: EYE_R * scale, lookX: 0, lookY: 0, pupilR: EYE_R * scale * PUPIL, close: 1, squint: 0, arm: 0, lit: { x: 0, y: 0, r: 0 }, way: UP, rim: { pool: makePoints(LID_POOL), run: [] } },
     at: { x: 0, y: 0, a: 0 },
+    pick: 0,
+    switchIn: rng() * SWITCH,
     wanderIn: rng() * WANDER,
     wanderA: rng() * Math.PI * 2,
     blinkIn: BLINK + rng() * BLINK_RANGE,
@@ -383,8 +510,8 @@ function makeEye(def, scale, rng) {
   }
 }
 //
-// An eye on its stalk off the main stalk, looking at what it watches (or
-// about), as open as it is awake (see EYE_LAG), blinking.
+// An eye on its stalk off the main stalk, looking at what it watches (see
+// SWITCH; else about), as open as it is awake (see EYE_LAG), blinking.
 //
 function updateEye(inst, eye, i, dt) {
   const at = pointOn(inst.pts, eye.def.at, eye.at)
@@ -410,9 +537,21 @@ function look(inst, eye, dt) {
   const ball = eye.ball
   eye.wanderIn -= dt
   eye.wanderIn <= 0 && (eye.wanderIn = WANDER + inst.rng() * WANDER_RANGE, eye.wanderA = inst.rng() * Math.PI * 2)
-  const a = inst.seen ? Math.atan2(inst.target.y - ball.y, inst.target.x - ball.x) : eye.wanderA
+  eye.switchIn -= dt
+  const due = eye.switchIn <= 0 || (eye.pick >= inst.aroundN && inst.aroundN > 0)
+  due && switchEye(inst, eye)
+  const shooting = inst.seen && (inst.readyT >= 0 || inst.pull < 0)
+  const at = shooting ? inst.target : eye.pick < inst.aroundN ? inst.around[eye.pick] : null
+  const a = at ? Math.atan2(at.y - ball.y, at.x - ball.x) : eye.wanderA
   ball.lookX = Math.cos(a) * ball.r * LOOK_FRAC
   ball.lookY = Math.sin(a) * ball.r * LOOK_FRAC
+}
+//
+// An eye turned to another of what is about (any of them, at random).
+//
+function switchEye(inst, eye) {
+  eye.switchIn = SWITCH + inst.rng() * SWITCH_RANGE
+  eye.pick = inst.aroundN > 0 ? Math.floor(inst.rng() * inst.aroundN) : 0
 }
 function blinkOf(inst, eye, dt) {
   if (eye.blinkT >= 0) {
@@ -441,14 +580,17 @@ function pointOn(pts, u, out) {
 }
 //
 // Its roots; its eyes' stalks (their roots behind its own); its leaflets,
-// its stalk and vein; the broad leaves at its foot; the thorn in its beak
-// and the jaws round it; its eyes; then the thorns in flight — one batch.
+// its neck and vein; the broad leaves at its foot; the fang in its cup and
+// the cup round it; its eyes; then the fangs in flight and the splinters
+// — one batch; a fading fang after it, each in a pass of its own.
 //
 function onDraw(inst) {
   if (inst.hidden) return
   isOutOfView(inst) || addPlant(inst)
-  inst.thorns.forEach(thorn => addFlying(inst, thorn))
+  inst.thorns.forEach(thorn => thorn.fade >= 1 && addFlying(inst, thorn))
+  inst.shards.forEach(shard => addShard(inst, shard))
   PolyBatch.flush(inst.batch, inst.k)
+  inst.thorns.forEach(thorn => thorn.fade < 1 && drawFading(inst, thorn))
 }
 function addPlant(inst) {
   const { batch, colors } = inst
@@ -460,34 +602,59 @@ function addPlant(inst) {
   addStalk(batch, inst.pts, inst.wBase, inst.wTip, colors, CONTOUR_PAD, LIGHT_FRAC)
   addStalkVein(batch, inst.pts, inst.veinPts, inst.wBase, inst.wTip, STALK_VEIN, inst.seed, colors.stalkVein)
   Foot.addBlades(batch, inst.foot, colors)
-  addBeak(inst)
+  addCup(inst)
   inst.eyes.forEach(eye => addBulbEye(batch, eye.ball, colors, EYE_CONTOUR))
 }
 //
-// The beak at its top: the thorn (as much as has grown) between its jaws,
-// the jaws over its root.
+// The cup at its top (see CALYX): the fang (as much as has grown, see
+// THORN_W) first, its root under the cup; then the cup over it —
+// contoured, its body, its lit line.
 //
-function addBeak(inst) {
+function addCup(inst) {
   const { batch, colors, tip, scale } = inst
-  const a = tip.a
-  const back = THORN_IN * scale
-  const len = THORN_LEN * scale * inst.grow
-  len > 0 && addSpike(batch, tip.x - Math.cos(a) * back, tip.y - Math.sin(a) * back, a, len, len * THORN_W, colors)
-  const jaw = JAW_LEN * scale
-  addLeafInk(batch, tip.x, tip.y, a - inst.gape, jaw, jaw * JAW_W, colors.stem, colors.stemLight, colors.contour)
-  addLeafInk(batch, tip.x, tip.y, a + inst.gape, jaw, jaw * JAW_W, colors.stem, colors.stemLight, colors.contour)
+  const c = Math.cos(tip.a)
+  const s = Math.sin(tip.a)
+  const full = THORN_LEN * scale
+  const len = full * grown(inst.grow)
+  const cup = CUP_LEN * scale
+  const wide = CUP_W * scale * (1 + inst.gape)
+  const ox = tip.x - c * CUP_BACK * scale
+  const oy = tip.y - s * CUP_BACK * scale
+  len > 0 && addSpike(batch, ox + c * cup * THORN_IN, oy + s * cup * THORN_IN, tip.a, len, full * THORN_W * Math.sqrt(inst.grow), colors)
+  PolyBatch.addShape(batch, CALYX, CALYX_FAN, ox - c * CONTOUR_PAD, oy - s * CONTOUR_PAD, cup + CONTOUR_PAD * 2, wide + CONTOUR_PAD * 2, c, s, colors.contour)
+  PolyBatch.addShape(batch, CALYX, CALYX_FAN, ox, oy, cup, wide, c, s, colors.stem)
+  PolyBatch.addShape(batch, CALYX, CALYX_FAN, ox, oy, cup, wide * LIGHT_FRAC, c, s, colors.stemLight)
+}
+function grown(u) {
+  return u * u * (3 - 2 * u)
 }
 //
-// A thorn in flight or stuck (its tip at x, y), shorter as it sinks away.
+// A fang in flight or stuck (its tip at x, y), as it left the cup.
 //
 function addFlying(inst, thorn) {
-  const len = THORN_LEN * inst.scale * (1 - thorn.sink)
-  if (len <= 0) return
+  const len = THORN_LEN * inst.scale
   const view = inst.getView()
   if (thorn.x < view.left - len || thorn.x > view.right + len || thorn.y < view.top - len || thorn.y > view.bottom + len) return
   const c = Math.cos(thorn.a)
   const s = Math.sin(thorn.a)
   addSpike(inst.batch, thorn.x - c * len, thorn.y - s * len, thorn.a, len, len * THORN_W, inst.colors)
+}
+//
+// A stuck fang fading out: drawn on its own at its opacity.
+//
+function drawFading(inst, thorn) {
+  addFlying(inst, thorn)
+  PolyBatch.flush(inst.batch, inst.k, thorn.fade)
+}
+//
+// A splinter of a fang, shrinking away over its life.
+//
+function addShard(inst, shard) {
+  const len = shard.len * (1 - shard.t / shard.life)
+  if (len <= 0) return
+  const c = Math.cos(shard.a)
+  const s = Math.sin(shard.a)
+  addSpike(inst.batch, shard.x - c * len * HALF, shard.y - s * len * HALF, shard.a, len, len * THORN_W * 2, inst.colors)
 }
 //
 // Whether all of the plant lies out of sight.

@@ -8,8 +8,8 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 // second and turned back off the box's edges; each bobs BOB px up and down
 // at BOB_HZ and glows and dims by FLICKER of its light at
 // FLICKER_HZ..+RANGE. The cloud is light, so an additive glow would vanish
-// in it: they are drawn in normal blend, a saturated amber halo with a
-// yellow core in a dark gold rim (FOREST_PAL.menuPanelFirefly) — one
+// in it: they are drawn in normal blend, a soft honey halo with a pale
+// warm-yellow core in a muted gold rim (FOREST_PAL.menuPanelFirefly) — one
 // sprite HALO_R design px in radius (CORE_R, RIM inside it), baked once per
 // live k and menu scale, film grain included. Seeded (SEED), so the card
 // opens on the same swarm.
@@ -26,13 +26,13 @@ const FLICKER_HZ = 0.5
 const FLICKER_HZ_RANGE = 0.9
 const HALO_R = 17
 const HALO_MID = 0.4
-const HALO_ALPHA = 0.95
-const HALO_MID_ALPHA = 0.6
+const HALO_ALPHA = 0.8
+const HALO_MID_ALPHA = 0.42
 const CORE_R = 3.4
 const RIM = 1.4
 const SEED = 4471
 const GRAIN_SEED = 4479
-const SPRITE = 'menu-firefly-v3-'
+const SPRITE = 'menu-firefly-v4-'
 const SCALE_DIGITS = 2
 const BYTE_MAX = 255
 const HEX_RADIX = 16

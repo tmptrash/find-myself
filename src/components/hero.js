@@ -335,6 +335,8 @@ export function create(config) {
     k,
     type,
     drawScale,
+    clipOut: null,
+    drawFn: null,
     controllable,
     isStatic,
     fixed,
@@ -1768,6 +1770,16 @@ export function shift(inst, dx, dy) {
 }
 
 /**
+ * Hides what of the hero lies where `drawMask` draws (none: all of him
+ * shows) — a level's soil that he wades into, say.
+ * @param {Object} inst - Hero instance
+ * @param {(() => void)|null} drawMask - Draws the region he is hidden in
+ */
+export function setClipOut(inst, drawMask) {
+  inst.clipOut = drawMask
+}
+
+/**
  * Makes Kaplay let go of the platform it has the hero standing on, his
  * speed kept: it carries a rider along with his platform, so one about to
  * be moved away from under him would take him with it.
@@ -1945,6 +1957,15 @@ function poseStanding(inst) {
 function drawHeroPass(inst) {
   const ch = inst.character
   if (!ch?.exists?.() || ch.hidden) return
+  if (!inst.clipOut) return drawScaled(inst)
+  inst.drawFn ??= () => drawScaled(inst)
+  inst.k.drawSubtracted(inst.drawFn, inst.clipOut)
+}
+//
+// The hero drawn as big as drawScale has him (round his middle).
+//
+function drawScaled(inst) {
+  const ch = inst.character
   if (inst.drawScale === 1) {
     drawHero(inst)
     return

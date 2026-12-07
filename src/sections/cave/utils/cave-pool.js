@@ -6,16 +6,23 @@ import { CAVE_CFG } from '../cfg.js'
 import * as Layout from './cave-layout.js'
 import * as Platform from './cave-platform.js'
 import * as Sand from './cave-sand.js'
+import * as Surface from './cave-surface.js'
 //
 // The water in the pocket past the chamber's crest (Layout.POCKET_POOL):
 // the shared water (components/water.js) of the lake's own colours and
 // springs, filling every column of the pocket whose soil's top lies under
 // the pool's level (deeper than SHALLOW px: no film of water over the
-// pocket's mouth), from that level down to the soil, BED_OVERLAP px into
-// it so no gap shows under the soil's lumps. Its surface's springs run
+// pocket's mouth) and that is open just under that level (SURFACE_PROBE px:
+// none over the soil of the wall it lies against, whose face comes down
+// past its floor's top), from that level down to the soil, BED_OVERLAP px
+// into it so no gap shows under the soil's lumps. Its surface's springs run
 // across all of it: the drops falling into it and the hero wading in it
 // break it (disturb). It is shallow: the hero walks on its floor, the
 // water over his feet (holds).
+// What of the hero goes into its banks' soil under its level is hidden
+// (drawBank: the soil from BANK_MARGIN px either side of it, every
+// BANK_STEP px, from where it starts under the level down BANK_DEEP px;
+// its shape found once).
 // On its floor lies a little sand (cave-sand.js, of SAND_LOOK; under its
 // water only: its top SAND_UNDER_WATER px under its level at the most;
 // baked once per live k with its grains, grained, SAND_PAD px round), and
@@ -25,6 +32,10 @@ import * as Sand from './cave-sand.js'
 const COLORS = CAVE_CFG.water
 const WATER_KEY = 'cave0-pool'
 const SHALLOW = 1
+const SURFACE_PROBE = 2
+const BANK_MARGIN = 40
+const BANK_STEP = 2
+const BANK_DEEP = 140
 const BED_OVERLAP = 4
 const SAND_LOOK = { h: 5, drift: 2, driftLen: 60, ripple: 0.8, rippleLen: 11, steep: 1.3, under: 1 }
 const SAND_UNDER_WATER = 3
@@ -46,7 +57,7 @@ export function create(k) {
   const columns = []
   for (let x = Math.floor(spec.x1); x <= spec.x2; x++) {
     const bed = Platform.surfaceAt(floor, x)
-    bed - spec.level > SHALLOW && columns.push({ x, top: spec.level, y: bed + BED_OVERLAP })
+    bed - spec.level > SHALLOW && !Surface.isSoil(x, spec.level + SURFACE_PROBE) && columns.push({ x, top: spec.level, y: bed + BED_OVERLAP })
   }
   const water = Water.create({
     k,
@@ -63,7 +74,7 @@ export function create(k) {
   const sand = bakedFor.get(k) ?? bakeSand(k, look, bedAt, water.x1, water.x2 - 1, spec.level)
   bakedFor.set(k, sand)
   const algae = Lake.createAlgaeField(k, { paint: COLORS.paint, x1: water.x1, x2: water.x2, surfaceY: spec.level, bedAt: x => Sand.topAt(look, bedAt, x), tufts: ALGAE })
-  return { k, water, x1: water.x1, x2: water.x2, level: spec.level, floor, sand, algae }
+  return { k, water, x1: water.x1, x2: water.x2, level: spec.level, floor, sand, algae, bank: bankShape(k, water.x1, water.x2, spec.level) }
 }
 
 /**
@@ -107,6 +118,15 @@ export function surfaceAt(inst, x) {
 }
 
 /**
+ * Draws the soil of its banks under its level (see BANK_MARGIN): where
+ * the hero wading in it is hidden.
+ * @param {Object} inst - Pool instance
+ */
+export function drawBank(inst) {
+  inst.k.drawPolygon(inst.bank)
+}
+
+/**
  * Draws its floor's sand and grass (behind the hero).
  * @param {Object} inst - Pool instance
  * @param {{left: number, right: number, top: number, bottom: number}} view - Visible world rect
@@ -126,6 +146,22 @@ export function onDrawBed(inst, view) {
  */
 export function onDraw(inst, view) {
   Water.onDraw(inst.water, view) && Water.onDrawHighlights(inst.water)
+}
+//
+// Its banks' soil under its level as one polygon of upright strips (see
+// BANK_MARGIN): each from the first soil under the level down.
+//
+function bankShape(k, x1, x2, level) {
+  const pts = []
+  const indices = []
+  for (let x = x1 - BANK_MARGIN; x <= x2 + BANK_MARGIN; x += BANK_STEP) {
+    let top = level
+    while (top < level + BANK_DEEP && !Surface.isSoil(x, top)) top++
+    const i = pts.length
+    pts.push(k.vec2(x, top), k.vec2(x + BANK_STEP, top), k.vec2(x + BANK_STEP, level + BANK_DEEP), k.vec2(x, level + BANK_DEEP))
+    indices.push(i, i + 1, i + 2, i, i + 2, i + 3)
+  }
+  return { pts, indices }
 }
 //
 // Its floor's sand baked into one picture over its span (see SAND_LOOK).

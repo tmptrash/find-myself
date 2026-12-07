@@ -46,6 +46,17 @@ const PAD = 6
 const GRAIN_SEED = 7301
 const SPRITE = 'cave0-stalk-roots'
 //
+// A bond (bond): a root of its own between two roots only, from BOND_FROM
+// px down one root's line to as far down the other's, sagging BOND_SAG px
+// under the straight way between them (knots BOND_KNOTS apart along it),
+// BOND_W px thick (seeded BOND_SEED).
+//
+const BOND_FROM = 60
+const BOND_SAG = 30
+const BOND_KNOTS = 4
+const BOND_W = 4.5
+const BOND_SEED = 7369
+//
 // Impulses along the roots — the eye's alarm. One sets off by itself now
 // and then (every PULSE.every s while the hero is within PULSE.near px of
 // the foot) at the root system's very edge, out of the ground where its
@@ -142,6 +153,29 @@ export function createNet(cfg) {
   const net = { k: cfg.k, seed: NET_SEED, lines, all, branches: [], rootlets: RootNet.sproutAll(createSeededRandom(ROOTLET_SEED), all, 0, keepsRootlet), getView: cfg.getView, isShown: cfg.isShown ?? null }
   cfg.k.add([cfg.k.z(cfg.z), { draw: () => drawCells(net, bakesOf(net)) }])
   return net
+}
+
+/**
+ * Joins two roots with a root of their own, running between them alone
+ * (see BOND_FROM) — baked with the rest of the root system.
+ * @param {Object} net - The root system's trunk (createNet)
+ * @param {Object} a - One roots inst (create)
+ * @param {Object} b - The other
+ */
+export function bond(net, a, b) {
+  const rng = createSeededRandom(BOND_SEED)
+  const from = pointDown(a.roots[0][0], BOND_FROM)
+  const to = pointDown(b.roots[0][0], BOND_FROM)
+  const knots = []
+  for (let i = 0; i <= BOND_KNOTS; i++) {
+    const u = i / BOND_KNOTS
+    knots.push([from.x + (to.x - from.x) * u, from.y + (to.y - from.y) * u + BOND_SAG * Math.sin(Math.PI * u)])
+  }
+  const line = RootNet.growLine(rng, knots, inSoil)
+  RootNet.widen(line, BOND_W, BOND_W)
+  markHid(line)
+  net.all.push(line)
+  net.rootlets.push(...RootNet.sproutAll(rng, [line], 0, keepsRootlet))
 }
 
 /**
@@ -323,6 +357,13 @@ function onAlong(path, line, from) {
     const p = line[i]
     path.push({ x: p.x, y: p.y, s: last.s + Math.hypot(p.x - last.x, p.y - last.y), w: p.w, hid: p.hid })
   }
+}
+//
+// The point of a root's line `s` px down it from its foot (its last, a
+// root shorter than that).
+//
+function pointDown(pts, s) {
+  return pts.find(p => p.s >= s) ?? pts[pts.length - 1]
 }
 //
 // One of the trunk's lines (NET): grown from point to point of it, its

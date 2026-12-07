@@ -42,14 +42,17 @@ import * as Atlas from '../utils/cave-atlas.js'
 // tail (TAIL_SHARE of its length) stretches up to TAIL_STRETCH longer as it
 // creeps, easing after its pace (TAIL_EASE); its front stays as it is.
 //
-// Turning round (the cfg's turnTime) it creeps round a U in depth: on
-// along its way, round half a circle TURN_R of its length round toward
-// the eye, and back the other way along itself, nearer the eye — its head
-// first, the rest of it after it along that way; each part of it shown
-// where its place on that way lies, seen from the side (the parts past
-// the bend over the rest), a part going round the bend no shorter than
-// TURN_THICK of its length (a body seen end on is as thick as it is wide:
-// never a flat sheet); it ends where it started, facing the other way.
+// Turning round (the cfg's turnTime, setting off and coming to rest
+// gently) it creeps round a U in depth: on along its way, round half a
+// circle TURN_R of its length round toward the eye, and back the other
+// way along itself, nearer the eye — its head first, the rest of it after
+// it along that way; each part of it shown where its place on that way
+// lies, seen from the side (the parts past the bend over the rest), a
+// part going round the bend no shorter than TURN_THICK of its length (a
+// body seen end on is as thick as it is wide: never a flat sheet) — but
+// turned from one way to the other over FLIP_ARC rad of the bend, so
+// nothing of it ever jumps; it ends where it started, facing the other
+// way.
 //
 // Its two eye stalks sway on their own (STALK_SWAY rad on two slow waves of
 // STALK_HZ, each its own phases; reaching STALK_EXT longer or shorter now
@@ -71,10 +74,17 @@ import * as Atlas from '../utils/cave-atlas.js'
 // something (`landing`), there squashed LAND_SQUASH flatter (and as much
 // longer) and getting its shape back over the cfg's fallRecover s.
 //
+// Fallen onto a round thing (cling: the guarding stalk-eye's eye) it wraps
+// itself round it over CLING_WRAP s — its sole bent from all but straight
+// (CLING_FLAT of the bend) to round it, its middle drawn onto its top from
+// where it caught hold — and stays there for good, following it as it sways, its sole
+// CLING_SINK px into it, its eyes on their stalks waving about CLING_SWAY
+// times as far as they sway (pulled in till it has wrapped itself round).
+//
 // Its slime trail: a point under its tail end every TRAIL_STEP px it
 // creeps (TRAIL_MOST at the most), drawn as a thin line (TRAIL_W px) of
 // CAVE_CFG.colors.slime TRAIL_ALPHA see-through, fading out over the cfg's
-// trailLife s in TRAIL_BANDS steps (one draw for each).
+// trailLife s in TRAIL_BANDS steps (one draw for each), then gone.
 //
 const SPRITE_BODY = 'cave0-slug-body-v3'
 const SPRITE_STEM = 'cave0-slug-stem-v3-'
@@ -115,6 +125,7 @@ const WAVE_EASE = 1.5
 const ACCEL = 4
 const TURN_R = 0.32
 const TURN_THICK = 0.8
+const FLIP_ARC = 0.35
 const STALK_SWAY = 0.14
 const STALK_HZ = [0.13, 0.31]
 const STALK_EXT = 0.06
@@ -141,9 +152,13 @@ const TRAIL_STEP = 3
 const TRAIL_MOST = 160
 const TRAIL_W = 1.3
 const TRAIL_ALPHA = 0.32
-const TRAIL_BANDS = 4
+const TRAIL_BANDS = 8
 const TRAIL_GAP = 12
-const STATE = { IDLE: 'idle', CRAWL: 'crawl', INSPECT: 'inspect', TURN: 'turn', RETRACT: 'retract', FALL: 'fall', LAND: 'land' }
+const CLING_WRAP = 0.6
+const CLING_FLAT = 0.08
+const CLING_SINK = 2
+const CLING_SWAY = 2
+const STATE = { IDLE: 'idle', CRAWL: 'crawl', INSPECT: 'inspect', TURN: 'turn', RETRACT: 'retract', FALL: 'fall', LAND: 'land', CLING: 'cling' }
 const CFG = CAVE_CFG.slug
 const HALF = 0.5
 const TAU = Math.PI * 2
@@ -202,14 +217,20 @@ export function create(cfg) {
     uv: look.uv,
     back: [],
     front: [],
-    cols: Array.from({ length: COLS + 1 }, () => ({ x: 0, y: 0, nx: 0, ny: -1, tx: 1, ty: 0, cos: 1, d: 0 })),
+    cols: Array.from({ length: COLS + 1 }, () => ({ x: 0, y: 0, nx: 0, ny: -1, tx: 1, ty: 0, cos: 1, shown: 1, d: 0 })),
     sole: null,
+    laid: false,
     trail: [],
     walked: 0,
     batch: PolyBatch.create(),
     tint: k.rgb(Math.round(BYTE_MAX * TINT), Math.round(BYTE_MAX * TINT), Math.round(BYTE_MAX * TINT)),
     slime: getRGB(k, CAVE_CFG.colors.slime),
-    pos: k.vec2(0, 0)
+    pos: k.vec2(0, 0),
+    clingTo: null,
+    clingT: 0,
+    clingDx: 0,
+    clingDy: 0,
+    bulb: { x: 0, y: 0, r: 0 }
   }
 }
 
@@ -222,6 +243,7 @@ export function create(cfg) {
 export function onUpdate(inst, dt, hero = null) {
   if (dt <= 0) return
   inst.t += dt
+  if (inst.state === STATE.CLING) return clingOn(inst, dt)
   const threat = inst.state !== STATE.FALL && inst.state !== STATE.LAND && fears(inst, hero)
   threat && inst.state !== STATE.RETRACT && setState(inst, STATE.RETRACT)
   inst.calmFor = threat ? CALM_TIME : Math.max(0, inst.calmFor - dt)
@@ -240,6 +262,41 @@ export function onUpdate(inst, dt, hero = null) {
 }
 
 /**
+ * The stretch of it falling now (its ends' world X's, its sole's Y and how
+ * fast it falls; written to out); null while it is not falling.
+ * @param {Object} inst - Slug inst
+ * @param {{x1: number, x2: number, y: number, vy: number}} out - Written
+ * @returns {{x1: number, x2: number, y: number, vy: number}|null}
+ */
+export function fallSpan(inst, out) {
+  if (inst.state !== STATE.FALL) return null
+  const mid = middleOf(inst)
+  out.x1 = mid - inst.len * HALF
+  out.x2 = mid + inst.len * HALF
+  out.y = inst.y
+  out.vy = inst.vy
+  return out
+}
+
+/**
+ * It has fallen onto a round thing (the guarding stalk-eye's eye): it
+ * wraps itself round it and stays there for good (see CLING_WRAP).
+ * @param {Object} inst - Slug inst
+ * @param {(out: {x: number, y: number, r: number}) => Object} bulbOf - That thing's middle and radius now (written to out)
+ * @param {boolean} [atOnce=false] - Wrapped round it already (kept from before)
+ */
+export function cling(inst, bulbOf, atOnce = false) {
+  inst.clingTo = bulbOf
+  bulbOf(inst.bulb)
+  inst.clingDx = atOnce ? 0 : middleOf(inst) - inst.bulb.x
+  inst.clingDy = atOnce ? 0 : inst.y - (inst.bulb.y - inst.bulb.r)
+  inst.clingT = atOnce ? CLING_WRAP : 0
+  inst.speed = 0
+  inst.vy = 0
+  setState(inst, STATE.CLING)
+}
+
+/**
  * Draws its slime trail, its eye stalks (behind it) and its body (as
  * onUpdate laid it).
  * @param {Object} inst - Slug inst
@@ -247,7 +304,7 @@ export function onUpdate(inst, dt, hero = null) {
 export function onDraw(inst) {
   const k = inst.k
   const frame = k.getSprite(SPRITE_BODY)?.data?.frames?.[0]
-  if (!frame || !inst.sole) return
+  if (!frame || !inst.laid) return
   drawTrail(inst)
   inst.look.stalks.forEach((stalk, i) => drawStalk(inst, stalk, inst.stalks[i]))
   inst.back.length && k.drawPolygon({ pts: inst.pts, uv: inst.uv, indices: inst.back, tex: frame.tex, color: inst.tint })
@@ -341,7 +398,22 @@ function land(inst, dt) {
 }
 function setState(inst, state) {
   inst.state = state
-  inst.retracted = state === STATE.RETRACT || state === STATE.FALL || state === STATE.LAND
+  inst.retracted = state === STATE.RETRACT || state === STATE.FALL || state === STATE.LAND || state === STATE.CLING
+}
+//
+// Clinging (see CLING_WRAP): wrapping itself round what it fell onto,
+// then holding on as that sways, its stalks waving.
+//
+function clingOn(inst, dt) {
+  inst.clingT = Math.min(CLING_WRAP, inst.clingT + dt)
+  inst.retracted = inst.clingT < CLING_WRAP
+  inst.clingTo(inst.bulb)
+  inst.waveK += -inst.waveK * Math.min(1, WAVE_EASE * dt)
+  inst.tailK += -inst.tailK * Math.min(1, TAIL_EASE * dt)
+  inst.phase = (inst.phase + CFG.waveHzRest * TAU * dt) % TAU
+  moveStalks(inst, dt)
+  ageTrail(inst)
+  pose(inst, dt)
 }
 //
 // Its pace eased toward `want` (see ACCEL).
@@ -390,9 +462,10 @@ function soleAtMiddle(inst) {
 // Its stalks swaying, reaching, looking, pulled in or let out.
 //
 function moveStalks(inst, dt) {
+  const far = inst.state === STATE.CLING ? CLING_SWAY : 1
   inst.stalks.forEach(stalk => {
     const [a, b, c] = stalk.phases
-    stalk.sway = (Math.sin(inst.t * STALK_HZ[0] * TAU + a) + Math.sin(inst.t * STALK_HZ[1] * TAU + b) * HALF) * STALK_SWAY
+    stalk.sway = (Math.sin(inst.t * STALK_HZ[0] * TAU + a) + Math.sin(inst.t * STALK_HZ[1] * TAU + b) * HALF) * STALK_SWAY * far
     const want = inst.retracted ? RETRACT_EXT : 1 + Math.sin(inst.t * STALK_EXT_HZ * TAU + c) * STALK_EXT
     const rate = want < stalk.ext ? (inst.retracted ? RETRACT_RATE : CFG.stalkReact) : (inst.calmFor > 0 ? 0 : RECOVER_RATE)
     stalk.ext += (want - stalk.ext) * Math.min(1, rate * dt)
@@ -425,7 +498,9 @@ function pose(inst, dt) {
     const px = c / COLS * look.w
     col.d = (look.w - px) * look.scale * (1 + squash * HALF) * (1 + stretchAt(inst, px))
     col.cos = 1
+    col.shown = 1
   })
+  if (inst.state === STATE.CLING) return wrapRound(inst)
   inst.state === STATE.TURN ? layTurn(inst) : cols.forEach(col => (col.x = inst.head - inst.dir * col.d))
   let left = Infinity
   let right = -Infinity
@@ -445,25 +520,65 @@ function pose(inst, dt) {
   })
   layVertices(inst, squash)
   layIndices(inst)
+  inst.laid = true
+}
+//
+// Its body wrapped round what it clings to (see CLING_WRAP): its sole on
+// an arc whose top lies on that thing's top, bent from all but straight
+// to round it, each column square to the arc.
+//
+function wrapRound(inst) {
+  const { cols, bulb } = inst
+  const u = smooth(inst.clingT / CLING_WRAP)
+  const r = (bulb.r - CLING_SINK) / (CLING_FLAT + (1 - CLING_FLAT) * u)
+  const cx = bulb.x + inst.clingDx * (1 - u)
+  const cy = bulb.y - bulb.r + CLING_SINK + r + inst.clingDy * (1 - u)
+  const half = cols[0].d * HALF
+  cols.forEach(col => {
+    const a = inst.dir * (half - col.d) / r
+    col.nx = Math.sin(a)
+    col.ny = -Math.cos(a)
+    col.tx = -col.ny
+    col.ty = col.nx
+    col.x = cx + col.nx * r
+    col.y = cy + col.ny * r
+  })
+  layVertices(inst, 0)
+  layIndices(inst)
+  inst.laid = true
 }
 //
 // Its columns turning round (see TURN_R): its tail `turnP` of the way
-// along the U, each column on along it from there; seen from the side,
-// each step along it shown as long as it runs across the eye's way (no
-// shorter than TURN_THICK of it), and which way it runs there (cos).
+// along the U (eased in and out), each column on along it from there;
+// seen from the side, each step along it shown as long as it runs across
+// the eye's way (see turnShown), and which way it runs there (cos).
 //
 function layTurn(inst) {
   const cols = inst.cols
   const long = cols[0].d
   const r = inst.len * TURN_R
-  const tail = inst.turnP * (long + Math.PI * r)
-  for (let c = 0; c < cols.length; c++) cols[c].cos = turnCos(tail + long - cols[c].d, long, r)
-  cols[0].x = turnX(inst, tail, long, r)
-  for (let c = 1; c < cols.length; c++) {
-    const cos = (cols[c].cos + cols[c - 1].cos) * HALF
-    const shown = (cos >= 0 ? 1 : -1) * Math.max(Math.abs(cos), TURN_THICK)
-    cols[c].x = cols[c - 1].x + inst.dir * (cols[c - 1].d - cols[c].d) * shown
+  const tail = smooth(inst.turnP) * (long + Math.PI * r)
+  for (let c = 0; c < cols.length; c++) {
+    const s = tail + long - cols[c].d
+    cols[c].cos = turnCos(s, long, r)
+    cols[c].shown = turnShown(s, long, r)
   }
+  cols[0].x = turnX(inst, tail, long, r)
+  for (let c = 1; c < cols.length; c++) cols[c].x = cols[c - 1].x + inst.dir * (cols[c - 1].d - cols[c].d) * (cols[c].shown + cols[c - 1].shown) * HALF
+}
+//
+// How long a part of it `s` px along the U looks seen from the side, by
+// the way it runs there (signed): as it runs, but going round the bend
+// no shorter than TURN_THICK — turned over from the one way to the other
+// within FLIP_ARC rad either side of the bend's middle, not at once.
+//
+function turnShown(s, long, r) {
+  if (s <= long) return 1
+  if (s >= long + Math.PI * r) return -1
+  const a = (s - long) / r
+  const cos = Math.cos(a)
+  if (Math.abs(cos) >= TURN_THICK) return cos
+  return TURN_THICK * Math.max(-1, Math.min(1, (Math.PI * HALF - a) / FLIP_ARC))
 }
 //
 // The way along the U at `s` px along it (its first leg `long` px, its
@@ -582,10 +697,10 @@ function drawStalk(inst, stalk, live) {
   const k = inst.k
   const base = meshAt(inst, stalk.base.x, stalk.base.y)
   const head = inst.cols[COLS]
-  const facing = inst.dir * Math.sign(head.cos || 1)
+  const facing = inst.dir * Math.sign(head.shown || 1)
   const lean = Math.atan2(head.ty, head.tx) * inst.dir
   const angle = stalk.angle + live.sway - inst.gaze * GAZE_TILT
-  const ux = Math.cos(angle) * facing * Math.max(Math.abs(head.cos), TURN_THICK)
+  const ux = Math.cos(angle) * inst.dir * head.shown
   const uy = Math.sin(angle)
   const shown = Math.hypot(ux, uy)
   const wx = (ux * Math.cos(lean) - uy * Math.sin(lean)) / shown

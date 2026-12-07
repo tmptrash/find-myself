@@ -178,7 +178,7 @@ export const CAVE_CFG = {
     stalkReact: 3,
     turnTime: 10,
     fallRecover: 0.9,
-    trailLife: 30
+    trailLife: 14
   },
   //
   // The lurker plant by the left bank (cave-lurker.js, plant_left.png):
@@ -674,7 +674,8 @@ export const CAVE_CFG = {
     root: '#4a1f1c',            // Root body, a dark dried-blood brown
     rootLight: '#6b2e27',       // Root's lit middle
     rootPulse: '#ff3d24',       // An alarm running up a root to the eye: hot blood-red glow
-    rootPulseCore: '#ffd2a6'    // Its white-hot core
+    rootPulseCore: '#ffd2a6',   // Its white-hot core
+    dry: '#7a6446'              // A withered thorn shooter: every colour of it goes toward this dry, dead-grass brown
   },
   //
   // The layers panel (cave-layers.js, `?layers=1`): its see-through

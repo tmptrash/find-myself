@@ -292,6 +292,21 @@ export function makePoints(segments) {
 }
 
 /**
+ * How far a point lies from the segment a..b (a stalk's piece).
+ * @param {number} x - World X
+ * @param {number} y - World Y
+ * @param {{x: number, y: number}} a - One end
+ * @param {{x: number, y: number}} b - The other end
+ * @returns {number} px
+ */
+export function toSegment(x, y, a, b) {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / ((dx * dx + dy * dy) || 1)))
+  return Math.hypot(x - a.x - dx * t, y - a.y - dy * t)
+}
+
+/**
  * Queues a thorn's shape (see THORN_TAPER) from (x, y) heading `a`, `len`
  * long, `w` wide at its root (its sign: which way it bends): a dark
  * contour, then the bone-white body.

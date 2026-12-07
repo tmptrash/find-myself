@@ -25,7 +25,10 @@ const CORNER_ARC_END = 1.5
 // in the forest): eased, he first drifted ahead on the screen as the
 // camera fell behind, then back as the lead took over, and moved on the
 // screen by a pixel this frame and none the next as the eased camera and
-// he each kept to whole pixels.
+// he each kept to whole pixels. Coming to rest (he has stopped), the
+// camera never creeps slower than MIN_PACE px/s: its last pixels go by at
+// a steady beat, not ever further apart — the world stepping a pixel now
+// and then at uneven gaps read as the camera jerking.
 //
 export const LOOK_DOWN_FRAC = 0.12
 const FOLLOW_RATE = 6
@@ -33,6 +36,7 @@ const FALL_FOLLOW_RATE = 11
 const FALL_SPEED_FROM = 300
 const FALL_SPEED_TO = 900
 const RATE_EASE = 4
+const MIN_PACE = 120
 const ROTATE_TR = 90
 const ROTATE_BR = 180
 const ROTATE_BL = 270
@@ -92,9 +96,9 @@ export function follow(inst, x, y, vy) {
   inst.rate += (FOLLOW_RATE + (FALL_FOLLOW_RATE - FOLLOW_RATE) * fall - inst.rate) * (1 - Math.exp(-RATE_EASE * dt))
   const t = 1 - Math.exp(-inst.rate * dt)
   const aimX = clampX(inst, x + Lead.update(inst.lead, inst.k, x, inst.winW))
-  inst.camX = Lead.leads(inst.lead) ? aimX : inst.camX + (aimX - inst.camX) * t
+  inst.camX = Lead.leads(inst.lead) ? aimX : approach(inst.camX, aimX, t, dt)
   Lead.settle(inst.lead, x, inst.camX)
-  inst.camY += (clampY(inst, y + inst.winH * LOOK_DOWN_FRAC) - inst.camY) * t
+  inst.camY = approach(inst.camY, clampY(inst, y + inst.winH * LOOK_DOWN_FRAC), t, dt)
   apply(inst)
 }
 
@@ -161,6 +165,15 @@ function apply(inst) {
   const camPosX = r.left - inst.winX + inst.screenW / 2
   const camPosY = r.top - inst.winY + inst.screenH / 2
   inst.k.camPos(camPosX, camPosY)
+}
+//
+// One frame of the camera's way toward where it aims: `t` of the way
+// there, but MIN_PACE px/s at the least (and never past it).
+//
+function approach(from, to, t, dt) {
+  const d = to - from
+  const step = Math.max(Math.abs(d) * t, MIN_PACE * dt)
+  return Math.abs(d) <= step ? to : from + Math.sign(d) * step
 }
 function clampX(inst, x) {
   const half = inst.winW / 2

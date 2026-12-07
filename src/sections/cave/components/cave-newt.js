@@ -592,10 +592,17 @@ const TAU = Math.PI * 2
 //
 const POOL_SHORE = 8
 //
-// Let go by a stalk-eye (uncoil) it is tossed up TOSS_UP px/s, falls back
-// down and lies stunned as any newt fallen, then runs back the way it came.
+// Let go by a stalk-eye (uncoil) it is tossed up TOSS_UP px/s and falls
+// back down onto its feet (fall.quick: never stunned on its back, its
+// legs kicking), crouches LAND_CROUCH s and runs back the way it came — let
+// go by one that guards a way, over to the side it keeps: its middle
+// thrown to TOSS_CLEAR px past that one's foot at the least, TOSS_ON px on
+// from where it was, landing there as its flight ends (fall.flight).
 //
 const TOSS_UP = 260
+const LAND_CROUCH = 0.12
+const TOSS_CLEAR = 90
+const TOSS_ON = 30
 
 /**
  * Creates a newt standing on a floor.
@@ -635,7 +642,7 @@ export function create(cfg) {
     runTo: 0,
     runBack: false,
     runFlee: false,
-    fall: { on: false, stage: FALL.AIR, side: 0, bouts: new Float32Array(BOUTS.length * 2), bout: -1, t: 0, stun: 0, twitch: 0, dy: 0, vy: 0, h: 0, cx: 0, cy: 0, dir: 1, floor: -1, bow: 0, bowV: 0, hop: 0, hopV: 0, xs: new Float32Array(SPINE), ys: new Float32Array(SPINE), ups: new Int8Array(SPINE), tx: new Float32Array(SPINE), ty: new Float32Array(SPINE) },
+    fall: { on: false, quick: false, flight: 0, stage: FALL.AIR, side: 0, bouts: new Float32Array(BOUTS.length * 2), bout: -1, t: 0, stun: 0, twitch: 0, dy: 0, vy: 0, h: 0, cx: 0, cy: 0, dir: 1, floor: -1, bow: 0, bowV: 0, hop: 0, hopV: 0, xs: new Float32Array(SPINE), ys: new Float32Array(SPINE), ups: new Int8Array(SPINE), tx: new Float32Array(SPINE), ty: new Float32Array(SPINE) },
     state: STATE.ROAM,
     t: 0,
     energy: HALF + HALF * Math.random(),
@@ -1087,18 +1094,27 @@ export function coil(inst, at, pinch) {
 /**
  * The stalk-eye has let it go, tossing it up (see TOSS_UP): down again it
  * runs back the way it came to it (cameFrom, taken as it was caught; as
- * from danger) out of its reach, and keeps out of it a while (see scare).
+ * from danger) out of its reach, and keeps out of it a while (see scare)
+ * — one that guards a way throws it over to the side it keeps and it runs
+ * on that way (see TOSS_CLEAR).
  * @param {Object} inst - Newt
  * @param {number} fromX - World X of the stalk-eye's foot
  * @param {Object} eco - The burrows' world (its floors)
  * @param {number} reach - How far from its foot the stalk-eye catches prey (px)
+ * @param {number} [side=0] - The side it is thrown to (-1: left, 1: right; 0: back the way it came)
  */
-export function uncoil(inst, fromX, eco, reach) {
+export function uncoil(inst, fromX, eco, reach, side = 0) {
   inst.coiled = false
   inst.frontSet = false
   inst.hindSet = false
-  scare(inst, fromX, eco, reach, inst.x - inst.cameFrom)
-  startFall(inst, eco) && (inst.fall.vy = -TOSS_UP)
+  const mid = inst.xs[MIDDLE]
+  const shift = side ? tossedTo(mid, fromX, side) - mid : 0
+  scare(inst, fromX, eco, reach, side ? mid + shift - side * LENGTH : inst.x - inst.cameFrom)
+  if (!startFall(inst, eco, shift)) return
+  const fall = inst.fall
+  fall.vy = -TOSS_UP
+  fall.quick = true
+  fall.flight = (TOSS_UP + Math.sqrt(TOSS_UP * TOSS_UP + 2 * FALL_G * fall.h)) / FALL_G
 }
 
 /**
@@ -2230,6 +2246,7 @@ function startFall(inst, eco, shift = 0) {
   if (under < 0) return false
   const fall = inst.fall
   fall.on = true
+  fall.quick = false
   fall.stage = FALL.AIR
   fall.t = 0
   fall.stun = between(STUN)
@@ -2257,6 +2274,12 @@ function startFall(inst, eco, shift = 0) {
   return true
 }
 //
+// Where a newt let go by a stalk-eye guarding a way lands, its middle at
+// `mid` (see TOSS_CLEAR): past that one's foot on the side it keeps.
+//
+function tossedTo(mid, fromX, side) {
+  return side > 0 ? Math.max(mid, fromX + TOSS_CLEAR) + TOSS_ON : Math.min(mid, fromX - TOSS_CLEAR) - TOSS_ON
+}//
 // The floor right under a point (its line the nearest below it, the
 // point within its span) when nothing hard lies between them — the floor's
 // index, else -1.
@@ -2315,6 +2338,7 @@ function fallOn(inst, dt, eco) {
   springBow(fall, dt)
   if (fall.stage === FALL.AIR) return dropOn(inst, dt, eco)
   bounceOn(fall, dt)
+  if (fall.quick) return fall.t >= LAND_CROUCH && land(inst, eco)
   if (fall.stage === FALL.DOWN && fall.t >= fall.stun) return nextStage(fall, FALL.TWITCH)
   fall.stage === FALL.TWITCH && startBout(fall)
   if (fall.stage === FALL.TWITCH && fall.t >= fall.twitch) return nextStage(fall, FALL.RIGHT)
@@ -2370,18 +2394,18 @@ function bounceOn(fall, dt) {
 //
 // Its body as it falls and lies: from how it lay as it let go (dropped as
 // far as it has fallen) toward how it will lie on its floor, by how far it
-// has fallen — on its back from halfway down, bowed (its ends lifted off
+// has fallen (tossed, fall.quick: by how far through its flight it is) — on its back from halfway down, bowed (its ends lifted off
 // its middle, across the line from its tail to its head), its tail
 // flicking as it comes to, hopping as it bounces and as it rolls back
 // onto its feet (upright again halfway through the roll).
 //
 function layFalling(inst) {
   const fall = inst.fall
-  const u = fallen(fall)
+  const u = fall.quick && fall.stage === FALL.AIR ? Math.min(1, fall.t / fall.flight) : fallen(fall)
   const ease = u * u * (3 - 2 * u)
   const roll = fall.stage === FALL.RIGHT ? fall.t / RIGHT_TIME : 0
   const lift = fall.hop - Math.sin(Math.PI * roll) * RIGHT_HOP
-  const ups = roll >= HALF ? fall.dir : fall.stage !== FALL.AIR || u >= HALF ? -fall.dir : 0
+  const ups = fall.quick || roll >= HALF ? fall.dir : fall.stage !== FALL.AIR || u >= HALF ? -fall.dir : 0
   for (let i = 0; i < SPINE; i++) {
     inst.xs[i] = fall.xs[i] + (fall.tx[i] - fall.xs[i]) * ease
     inst.ys[i] = fall.ys[i] + fall.dy + (fall.ty[i] - fall.ys[i] - fall.dy) * ease + lift
@@ -2553,7 +2577,8 @@ function drawFalling(inst, k, parts) {
 //
 // A leg as it falls and lies: flailing down off its belly, then — on its
 // back — limp up in the air, twitching as it comes to, swung over its
-// head as it rolls back onto its feet.
+// head as it rolls back onto its feet (tossed off a stalk-eye, fall.quick:
+// down under it all the way, flailing).
 //
 function drawFallLeg(inst, k, parts, n) {
   const fall = inst.fall
@@ -2566,9 +2591,10 @@ function drawFallLeg(inst, k, parts, n) {
   const b = fall.stage === FALL.TWITCH ? boutAt(fall) : -1
   const twitch = b < 0 ? 0 : boutPower(fall, b) * TWITCH_KICK * Math.sin((fall.t - fall.bouts[b * 2]) * (TWITCH_HZ[0] + (TWITCH_HZ[1] - TWITCH_HZ[0]) * n / (HELD_LEGS.length - 1)) * TAU + n * TWITCH_APART)
   const roll = fall.stage === FALL.RIGHT ? Math.min(1, fall.t / RIGHT_TIME) : 0
+  const limp = !fall.quick
   let way = DOWN + flail
-  if (fall.stage === FALL.AIR && back) way = UP + flop + flail
-  else if (fall.stage !== FALL.AIR) way = UP + flop * (1 - HALF * coming) * (1 - roll) + twitch + Math.PI * roll * fall.dir
+  if (limp && fall.stage === FALL.AIR && back) way = UP + flop + flail
+  else if (limp && fall.stage !== FALL.AIR) way = UP + flop * (1 - HALF * coming) * (1 - roll) + twitch + Math.PI * roll * fall.dir
   const bend = HELD_BEND + (fall.stage === FALL.AIR ? flail : twitch)
   EcoAtlas.drawLooseLeg(k, parts[`${inst.prefix}Thigh${n}`], parts[`${inst.prefix}Shin${n}`], inst.xs[at], inst.ys[at], way, bend, false, 1, 1, parts[`${inst.prefix}Hand${n}`])
 }

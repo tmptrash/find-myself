@@ -1,7 +1,9 @@
 import { CFG } from '../../../cfg.js'
+import { getRGB } from '../../../utils/helper.js'
 import * as PolyBatch from '../../../utils/poly-batch.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
-import { creatureColors, addBulbEye, addStalk, addStalkVein, addLeaflets, addSpike, makePoints, LID_POOL } from '../utils/cave-creature-paint.js'
+import { CAVE_CFG } from '../cfg.js'
+import { creatureColors, addBulbEye, addStalk, addStalkVein, addLeaflets, addSpike, makePoints, toSegment, LID_POOL } from '../utils/cave-creature-paint.js'
 import * as Foot from '../utils/cave-stalk-foot.js'
 //
 // The thorn shooters in the corridor under the lake: kin of the
@@ -25,7 +27,8 @@ import * as Foot from '../utils/cave-stalk-foot.js'
 // nearest — while that is within SHOOT_R px of its foot, no nearer its cup
 // than MIN_SHOT px (its fang would start past it) and nothing solid lies
 // between its cup and it (isClear); its neck bends round to aim its cup at
-// it (see BEND_STIFF), leading it by its pace.
+// it (see BEND_STIFF), leading it by its pace — right at its foot too, its
+// neck curled over into a hook, its cup hanging down at it (bendAt).
 // Shooters joined by a root (link) pick one prey and shoot as one: once
 // their fangs have all grown and one of them is aimed, all that can shoot
 // at it draw their heads back over READY s — the tell — and shoot at once: each
@@ -37,6 +40,11 @@ import * as Foot from '../utils/cave-stalk-foot.js'
 // stays stuck there STUCK s, then fades out over FADE s; one past
 // FLY_MOST px fades out at once. Drawn live in one polygon batch, just
 // behind the hero (a fading fang in a pass of its own).
+// A fang that hits another of its group (its neck, its cup, an eye's
+// bulb: hitsPlant) bursts there and withers it, and down their root the
+// others with it WITHER_SPREAD s later: each dries up over WITHER s — its
+// colours going DRY_MIX of the way to CAVE_CFG.creature.dry, its eyes
+// shut, its cup hanging, its sway dying away — and never moves again.
 //
 const Z = CFG.visual.zIndex.player - 0.5
 //
@@ -58,16 +66,18 @@ const LEAFLETS = { step: 16, len: 11, w: 0.62, from: 0.08, to: 0.5 }
 // Its pose: from its foot straight up, leaning LEAN rad its aim's way,
 // its neck bowed S_BOW rad the other way over its lower part (an S), and
 // bending over toward its top (BEND_POW: the most of the bend near it)
-// until its top heads where it aims — from AIM_FROM of its height up its
-// neck (not from its cup, which the bend moves: it chased itself and shook)
-// at its prey (where that will be when the fang gets there), else, its cup
+// until its cup heads at its prey (where that will be when the fang gets
+// there; how fast it moves read from AIM_FROM of its height up its neck)
+// from where that bend puts the cup — the bend found for its pose as it
+// stands, not as it sways (bendAt: AIM_SCAN bends tried, BEND_MOST either
+// way at the most; it never chases its own cup) —, else, its cup
 // hanging, REST_AIM rad off straight down to the side it last looked to —
 // the side it leans to turning only once its prey is SIDE_DEAD px past its
 // foot the other way (a prey right at its foot never sets it swinging from
 // side to side). Its bend
 // is a spring (BEND_STIFF, BEND_DAMP): it swings after its aim, a little
-// past it and back — a supple neck —, never more than BEND_MOST rad. Each
-// joint sways SWAY rad at SWAY_SPEED, SWAY_LAG behind the one below.
+// past it and back — a supple neck. Each joint sways SWAY rad at
+// SWAY_SPEED, SWAY_LAG behind the one below.
 //
 const LEAN = 0.18
 const AIM_FROM = 0.75
@@ -77,7 +87,10 @@ const BEND_POW = 2.2
 const REST_AIM = 0.9
 const BEND_STIFF = 24
 const BEND_DAMP = 9
-const BEND_MOST = 3
+const BEND_MOST = 4.6
+const AIM_SCAN = 46
+const NECK_CURL = Array.from({ length: SEGMENTS + 1 }, (_, i) => Math.pow(i / SEGMENTS, BEND_POW))
+const NECK_BOW = Array.from({ length: SEGMENTS + 1 }, (_, i) => Math.sin(Math.PI * i / SEGMENTS))
 const SWAY = 0.09
 const SWAY_SPEED = 1.3
 const SWAY_LAG = 0.4
@@ -95,7 +108,7 @@ const AROUND_MOST = 4
 const SWITCH = 0.8
 const SWITCH_RANGE = 1.6
 const SHOOT_R = 680
-const MIN_SHOT = 60
+const MIN_SHOT = 40
 const AIM_TOL = 0.15
 const READY = 0.45
 const DRAW_BACK = 0.55
@@ -122,8 +135,8 @@ const CUP_W = 20
 const CUP_BACK = 4
 const GAPE = 0.35
 const THORN_IN = 0.55
-const THORN_LEN = 56
-const THORN_W = 0.2
+const THORN_LEN = 46
+const THORN_W = 0.3
 //
 // A flying fang (its tip leading): THORN_SPEED px/s off the cup — each
 // shot up to THORN_SPEED_SPREAD of that faster or slower, and of one
@@ -155,13 +168,28 @@ const SHARD_FALL = 520
 const SHARD_LIFE = 0.45
 const SHARD_LIFE_RANGE = 0.35
 //
+// Withered (see the header): a fang's tip (where it is and half a frame
+// back, so a fast one never skips a thin neck) within HIT_PAD px of a
+// plant's neck, its cup or an eye's bulb hits it; drying, its colours go
+// to the dry colour at their own lightness (LUMA weights), BYTE_MAX at
+// the most.
+//
+const WITHER = 1.6
+const WITHER_SPREAD = 0.7
+const HIT_PAD = 2
+const DRY_MIX = 0.8
+const LUMA = { r: 0.299, g: 0.587, b: 0.114 }
+const BYTE_MAX = 255
+//
 // The eyes: each off the stalk `at` of its length up, its stalk heading
 // `turn` rad off the main stalk's way there, bending `bend` over `len` px,
 // in EYE_SEGS pieces, EYE_STALK_W px wide at its root, EYE_STALK_TIP at
 // its tip; the eyeball EYE_R px round (its bulb: cave-bulb-eye.js), its
 // contour EYE_CONTOUR, its pupil PUPIL of it, looking LOOK_FRAC of it off
 // its middle (at what it watches; else about, a new way every
-// WANDER..+RANGE s). Eye i opens over the awakeness from i * EYE_LAG on
+// WANDER..+RANGE s) — gliding there at LOOK_EASE a second, never jumping
+// from one side to the other. Eye i opens over the awakeness from
+// i * EYE_LAG on
 // (the last all the way open when it is wide awake), and blinks every
 // BLINK..+RANGE s, for BLINK_SEC.
 //
@@ -177,6 +205,7 @@ const EYE_R = 12
 const EYE_CONTOUR = 1.5
 const PUPIL = 0.3
 const LOOK_FRAC = 0.42
+const LOOK_EASE = 5
 const EYE_LAG = 0.25
 const WANDER = 1.5
 const WANDER_RANGE = 3
@@ -204,6 +233,8 @@ const RIGHT_ANGLE = Math.PI / 2
  * @param {(x: number, y: number) => boolean} cfg.strike - A thorn's tip at a point: whether it hits something there (the level sees to what it does)
  * @param {(x: number, y: number) => void} [cfg.onShoot] - It has shot from its cup at a point
  * @param {(x: number, y: number) => void} [cfg.onStick] - A thorn has gone into the soil at a point
+ * @param {boolean} [cfg.withered=false] - It is dry already (see WITHER): it never moves
+ * @param {() => void} [cfg.onWither] - It has begun to wither
  * @param {() => {left: number, top: number, right: number, bottom: number}} cfg.getView - Visible world rect
  * @returns {Object} Thorn shooter inst
  */
@@ -234,6 +265,14 @@ export function create(cfg) {
     foot: Foot.create(x, y, scale, W_BASE * scale),
     leaflets: { ...LEAFLETS, step: LEAFLETS.step * scale, len: LEAFLETS.len * scale },
     target: { x: 0, y: 0, vx: 0 },
+    aimBend: 0,
+    probe: { x: 0, y: 0, a: 0 },
+    cupEnd: { x: 0, y: 0 },
+    dry: cfg.withered ? 1 : -1,
+    dryIn: -1,
+    onWither: cfg.onWither ?? null,
+    dryTo: getRGB(k, CAVE_CFG.creature.dry),
+    paint: null,
     seen: false,
     awake: 0,
     side: rng() < HALF ? -1 : 1,
@@ -258,6 +297,8 @@ export function create(cfg) {
   inst.group = newGroup([inst])
   inst.want = restAim(inst)
   inst.bend = bendFor(inst, inst.want)
+  inst.aimBend = inst.bend
+  inst.paint = inst.dry < 0 ? inst.colors : dryPaint(inst)
   pose(inst)
   k.add([
     k.z(Z),
@@ -277,14 +318,16 @@ export function create(cfg) {
  * @param {number} dt - Frame time (s)
  */
 export function onUpdate(inst, dt) {
-  inst.time += dt
-  inst.aroundN = inst.hidden ? 0 : inst.findAround(inst.x, inst.y, WATCH_R, inst.around)
+  dryOn(inst, dt)
+  const life = inst.dry < 0 ? 1 : 1 - inst.dry
+  inst.time += dt * life
+  inst.aroundN = inst.hidden || inst.dry >= 0 ? 0 : inst.findAround(inst.x, inst.y, WATCH_R, inst.around)
   const near = inst.aroundN > 0 && inst.around[0].d <= WAKE_R
-  inst.awake = Math.max(0, Math.min(1, inst.awake + (near ? WAKE_RATE : -DOZE_RATE) * dt))
-  inst.seen = !inst.hidden && canShoot(inst, inst.group.prey)
+  inst.awake = Math.max(0, Math.min(life, inst.awake + (near ? WAKE_RATE : -DOZE_RATE) * dt))
+  inst.seen = !inst.hidden && inst.dry < 0 && canShoot(inst, inst.group.prey)
   inst.grow = Math.min(1, inst.grow + dt / REGROW)
   inst.gape += -inst.gape * Math.min(1, dt * PULL_EASE)
-  aim(inst, dt)
+  aim(inst, dt * life)
   const drawn = inst.readyT >= 0 ? inst.readyT / READY : 0
   inst.pull += (drawn - inst.pull) * Math.min(1, dt * PULL_EASE)
   pose(inst)
@@ -339,7 +382,16 @@ export function onUpdateGroup(group, dt) {
  * @param {Object} inst - Thorn shooter inst
  */
 export function rouse(inst) {
-  inst.hidden || (inst.awake = 1)
+  inst.hidden || inst.dry >= 0 || (inst.awake = 1)
+}
+
+/**
+ * Whether it has withered (or is withering: see WITHER).
+ * @param {Object} inst - Thorn shooter inst
+ * @returns {boolean}
+ */
+export function isWithered(inst) {
+  return inst.dry >= 0
 }
 function newGroup(members) {
   return { members, t: -1, prey: null, arrivals: [] }
@@ -401,12 +453,68 @@ function aim(inst, dt) {
     const x = t.x + t.vx * Math.hypot(t.x - inst.x, t.y - fromY) / THORN_SPEED
     const across = (x - inst.x) * inst.side
     across < -SIDE_DEAD && (inst.side = -inst.side)
-    inst.want = Math.atan2(t.y - fromY, x - inst.x)
+    inst.aimBend = bendAt(inst, x, t.y)
+    inst.want = UP + inst.side * LEAN + inst.aimBend
   } else {
     inst.want = restAim(inst)
+    inst.aimBend = bendFor(inst, inst.want)
   }
-  inst.bendV += ((bendFor(inst, inst.want) - inst.bend) * BEND_STIFF - inst.bendV * BEND_DAMP) * dt
+  inst.bendV += ((inst.aimBend - inst.bend) * BEND_STIFF - inst.bendV * BEND_DAMP) * dt
   inst.bend = Math.max(-BEND_MOST, Math.min(BEND_MOST, inst.bend + inst.bendV * dt))
+}
+//
+// The bend that heads its cup at a point from where that bend puts the
+// cup (its pose unswayed): of AIM_SCAN + 1 bends tried, the ones whose cup
+// heads there (between two tried, where the miss changes its sign), the
+// one nearest the bend it aims with now; none doing it (the point by its
+// neck), the one whose cup heads nearest there.
+//
+function bendAt(inst, x, y) {
+  let best = NaN
+  let near = Infinity
+  let closest = 0
+  let least = Infinity
+  let lastB = 0
+  let lastE = NaN
+  for (let n = 0; n <= AIM_SCAN; n++) {
+    const b = -BEND_MOST + 2 * BEND_MOST * n / AIM_SCAN
+    const e = missOf(inst, b, x, y)
+    Math.abs(e) < least && (least = Math.abs(e), closest = b)
+    if (n > 0 && Math.sign(e) !== Math.sign(lastE) && Math.abs(e - lastE) < Math.PI) {
+      const zero = lastB + (b - lastB) * lastE / (lastE - e)
+      Math.abs(zero - inst.aimBend) < near && (near = Math.abs(zero - inst.aimBend), best = zero)
+    }
+    lastB = b
+    lastE = e
+  }
+  return Number.isNaN(best) ? closest : best
+}
+//
+// How far off a point its cup heads with a bend (rad, signed).
+//
+function missOf(inst, bend, x, y) {
+  const at = tipOf(inst, bend, inst.probe)
+  const to = Math.atan2(y - at.y, x - at.x)
+  return Math.atan2(Math.sin(to - at.a), Math.cos(to - at.a))
+}
+//
+// Where its top lies and heads with a bend, its pose unswayed and not
+// drawn back (as pose lays it; written to out).
+//
+function tipOf(inst, bend, out) {
+  const from = UP + inst.side * LEAN
+  let x = inst.x
+  let y = inst.y
+  let a = from
+  for (let i = 1; i <= SEGMENTS; i++) {
+    a = from - inst.side * S_BOW * NECK_BOW[i] + bend * NECK_CURL[i]
+    x += Math.cos(a) * inst.segLen
+    y += Math.sin(a) * inst.segLen
+  }
+  out.x = x
+  out.y = y
+  out.a = a
+  return out
 }
 function restAim(inst) {
   return DOWN - inst.side * REST_AIM
@@ -428,7 +536,7 @@ function bendFor(inst, want) {
 // shoot at (and aimed at it: isAimed).
 //
 function mayShoot(inst) {
-  return inst.seen && inst.awake >= 1 && isGrown(inst)
+  return inst.seen && inst.dry < 0 && inst.awake >= 1 && isGrown(inst)
 }
 function isAimed(inst) {
   const off = Math.atan2(Math.sin(inst.tip.a - inst.want), Math.cos(inst.tip.a - inst.want))
@@ -499,12 +607,103 @@ function fly(inst, thorn, dt) {
   thorn.y += thorn.vy * dt
   thorn.flown += thorn.speed * dt
   if (inst.strike(thorn.x, thorn.y)) return shatter(inst, thorn)
+  const plant = plantHit(inst, thorn, dt)
+  if (plant) {
+    shatter(inst, thorn)
+    return wither(plant)
+  }
   if (inst.isSolid(thorn.x, thorn.y)) {
     thorn.stuck = 0
     inst.onStick?.(thorn.x, thorn.y)
     return
   }
   thorn.flown > FLY_MOST && (thorn.stuck = STUCK)
+}
+//
+// The plant of its group (not itself) a fang's tip is in now or was half a
+// frame back (see HIT_PAD); null: none.
+//
+function plantHit(inst, thorn, dt) {
+  const members = inst.group.members
+  const backX = thorn.x - thorn.vx * dt * HALF
+  const backY = thorn.y - thorn.vy * dt * HALF
+  for (let i = 0; i < members.length; i++) {
+    const other = members[i]
+    if (other !== inst && !other.hidden && (hitsPlant(other, thorn.x, thorn.y) || hitsPlant(other, backX, backY))) return other
+  }
+  return null
+}
+//
+// Whether a point is in a plant: its neck (as wide as it is there), its
+// cup or an eye's bulb (HIT_PAD px round them too).
+//
+function hitsPlant(inst, x, y) {
+  const pts = inst.pts
+  for (let i = 1; i <= SEGMENTS; i++) {
+    const half = (inst.wBase + (inst.wTip - inst.wBase) * i / SEGMENTS) * HALF
+    if (toSegment(x, y, pts[i - 1], pts[i]) <= half + HIT_PAD) return true
+  }
+  const tip = inst.tip
+  const cup = CUP_LEN * inst.scale
+  inst.cupEnd.x = tip.x + Math.cos(tip.a) * cup
+  inst.cupEnd.y = tip.y + Math.sin(tip.a) * cup
+  if (toSegment(x, y, tip, inst.cupEnd) <= CUP_W * inst.scale * HALF + HIT_PAD) return true
+  return inst.eyes.some(eye => Math.hypot(x - eye.ball.x, y - eye.ball.y) <= eye.ball.r + HIT_PAD)
+}
+//
+// Struck by a fang: it begins to wither, and the rest of its group after
+// it down their root (see WITHER_SPREAD).
+//
+function wither(inst) {
+  if (inst.dry >= 0) return
+  inst.dry = 0
+  inst.dryIn = -1
+  inst.readyT = -1
+  inst.paint = dryPaint(inst)
+  inst.group.members.forEach(other => other.dry < 0 && other.dryIn < 0 && (other.dryIn = WITHER_SPREAD))
+  inst.onWither?.()
+}
+//
+// Its withering on: the root's word come (dryIn), it begins; drying, its
+// colours on toward the dry one.
+//
+function dryOn(inst, dt) {
+  if (inst.dryIn >= 0) {
+    inst.dryIn -= dt
+    inst.dryIn < 0 && wither(inst)
+  }
+  if (inst.dry < 0 || inst.dry >= 1) return
+  inst.dry = Math.min(1, inst.dry + dt / WITHER)
+  tintDry(inst)
+}
+//
+// Its own colours to dry (copies of its living ones, tinted as far as it
+// has dried).
+//
+function dryPaint(inst) {
+  inst.paint = Object.fromEntries(Object.entries(inst.colors).map(([key, c]) => [key, inst.k.rgb(c.r, c.g, c.b)]))
+  tintDry(inst)
+  return inst.paint
+}
+//
+// Each of its colours DRY_MIX of the way (as far as it has dried) to the
+// dry colour at that colour's own lightness: dark stays dark, light light.
+//
+function tintDry(inst) {
+  const mix = DRY_MIX * inst.dry
+  const to = inst.dryTo
+  const toL = lumaOf(to) || 1
+  for (const key in inst.colors) {
+    const from = inst.colors[key]
+    const out = inst.paint[key]
+    const f = lumaOf(from) / toL
+    out.r = from.r + (Math.min(BYTE_MAX, to.r * f) - from.r) * mix
+    out.g = from.g + (Math.min(BYTE_MAX, to.g * f) - from.g) * mix
+    out.b = from.b + (Math.min(BYTE_MAX, to.b * f) - from.b) * mix
+  }
+}
+function lumaOf(c) {
+  return c.r * LUMA.r + c.g * LUMA.g + c.b * LUMA.b
 }
 //
 // A fang burst where it hit: gone, its splinters flying off (see SHARDS).
@@ -551,7 +750,7 @@ function pose(inst) {
   let a = from
   for (let i = 1; i <= SEGMENTS; i++) {
     const u = i / SEGMENTS
-    a = from - inst.side * S_BOW * Math.sin(Math.PI * u) + bend * Math.pow(u, BEND_POW) + SWAY * u * Math.sin(inst.time * SWAY_SPEED - i * SWAY_LAG)
+    a = from - inst.side * S_BOW * NECK_BOW[i] + bend * NECK_CURL[i] + SWAY * u * Math.sin(inst.time * SWAY_SPEED - i * SWAY_LAG)
     pts[i].x = pts[i - 1].x + Math.cos(a) * inst.segLen
     pts[i].y = pts[i - 1].y + Math.sin(a) * inst.segLen
   }
@@ -611,8 +810,9 @@ function look(inst, eye, dt) {
   const shooting = inst.seen && (inst.readyT >= 0 || inst.pull < 0)
   const at = shooting ? inst.target : eye.pick < inst.aroundN ? inst.around[eye.pick] : null
   const a = at ? Math.atan2(at.y - ball.y, at.x - ball.x) : eye.wanderA
-  ball.lookX = Math.cos(a) * ball.r * LOOK_FRAC
-  ball.lookY = Math.sin(a) * ball.r * LOOK_FRAC
+  const ease = Math.min(1, dt * LOOK_EASE)
+  ball.lookX += (Math.cos(a) * ball.r * LOOK_FRAC - ball.lookX) * ease
+  ball.lookY += (Math.sin(a) * ball.r * LOOK_FRAC - ball.lookY) * ease
 }
 //
 // An eye turned to another of what is about (any of them, at random).
@@ -661,7 +861,8 @@ function onDraw(inst) {
   inst.thorns.forEach(thorn => thorn.fade < 1 && drawFading(inst, thorn))
 }
 function addPlant(inst) {
-  const { batch, colors } = inst
+  const { batch } = inst
+  const colors = inst.paint
   const eyeW = EYE_STALK_W * inst.scale
   const eyeTip = EYE_STALK_TIP * inst.scale
   Foot.addRoots(batch, inst.foot, colors, CONTOUR_PAD, LIGHT_FRAC)
@@ -679,7 +880,8 @@ function addPlant(inst) {
 // contoured, its body, its lit line.
 //
 function addCup(inst) {
-  const { batch, colors, tip, scale } = inst
+  const { batch, tip, scale } = inst
+  const colors = inst.paint
   const c = Math.cos(tip.a)
   const s = Math.sin(tip.a)
   const full = THORN_LEN * scale

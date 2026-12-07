@@ -109,6 +109,11 @@ export const BALL_R = 15.4
 export const PIECE = 1 / 3
 const BODY_UP = 9
 const WALK = 22
+//
+// Up the long tunnel under the pool (a burrow's `tunnel`) it scurries at
+// TUNNEL_WALK px/s: it comes in from far off.
+//
+const TUNNEL_WALK = 60
 const RUN = 58
 const ARRIVE = 5
 const ROAM_MIN = 70
@@ -598,14 +603,16 @@ export function coil(inst) {
 
 /**
  * The stalk-eye lets it go: flung off back the way it came (rolled or
- * walked) to it — cameFrom, taken as it was caught —, a ball in the air
- * (see FLING_X); it keeps away from it a while (SHUN).
+ * walked) to it — cameFrom, taken as it was caught; by one that guards a
+ * way, to the side it keeps —, a ball in the air (see FLING_X); it keeps
+ * away from it a while (SHUN).
  * @param {Object} inst - Woodlouse
  * @param {number} fromX - World X of the stalk-eye's foot
+ * @param {number} [side=0] - The side it is flung to (-1: left, 1: right; 0: back the way it came)
  */
-export function fling(inst, fromX) {
+export function fling(inst, fromX, side = 0) {
   inst.coiled = false
-  throwBack(inst, fromX)
+  throwBack(inst, fromX, side)
   inst.grounded = false
   inst.calm = 0
   inst.openAfter = openDelay(inst)
@@ -1141,7 +1148,7 @@ function burrow(inst, dt, eco) {
   } else if (inst.stage === DEN.REST) {
     rested(inst, eco) && inst.curl >= 1 && wayOut(inst, eco) && wakeUp(inst)
   } else if (inst.curl <= 0) {
-    inst.denS -= WALK * dt
+    inst.denS -= (hole.tunnel ? TUNNEL_WALK : WALK) * dt
   }
   placeInDen(inst, dt)
   inst.stage === DEN.OUT && inst.denS <= 0 && comeOut(inst, eco, hole)
@@ -1259,11 +1266,11 @@ function roamGoal(inst, eco) {
   return toPen(inst, Math.max(floor.x1, Math.min(floor.x2, to)))
 }
 //
-// Flung by a stalk-eye standing at fromX back the way it came (or away
-// from the eye).
+// Flung by a stalk-eye standing at fromX to `side`, else back the way it
+// came (or away from the eye).
 //
-function throwBack(inst, fromX) {
-  inst.vx = (inst.cameFrom || (inst.x >= fromX ? 1 : -1)) * FLING_X
+function throwBack(inst, fromX, side) {
+  inst.vx = (side || inst.cameFrom || (inst.x >= fromX ? 1 : -1)) * FLING_X
   inst.vy = -FLING_UP
 }
 //

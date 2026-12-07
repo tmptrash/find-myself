@@ -55,9 +55,10 @@ const GARDEN_LEFT_CLEAR = 30
 const GARDEN_GAP = 70
 const GARDEN_GAP_RANGE = 40
 const GARDEN_TILT = 0.75
-const GARDEN_LEFT_GAP = 32
-const GARDEN_LEFT_GAP_RANGE = 18
-const GARDEN_LEFT_TILT = 1.05
+const GARDEN_LEFT_GAP = 16
+const GARDEN_LEFT_GAP_RANGE = 10
+const GARDEN_LEFT_DIP = 0.5
+const GARDEN_LEFT_TILT = 1.15
 //
 // Growing out of the soil: the edge's slope is read SLOPE_SPAN px (or the
 // foot's half width, if wider) either side of the foot; a plant leans at
@@ -384,7 +385,9 @@ function place() {
 // greenery grows), up its slope too (no steeper than GARDEN_TILT rad).
 // Thicker still the slope up to the chamber's stalk-eye on its left,
 // from GARDEN_LEFT_FROM up to GARDEN_LEFT_CLEAR px short of its foot: one
-// every GARDEN_LEFT_GAP..+RANGE px, up to GARDEN_LEFT_TILT rad steep, as
+// every GARDEN_LEFT_GAP..+RANGE px, up to GARDEN_LEFT_TILT rad steep (its
+// edge falling away under its foot by GARDEN_LEFT_DIP of its height at the
+// most), behind the big stones there too (their foot hidden by them), as
 // near the stalk-eye as the kit's small greenery grows (`kit`, see CLEAR).
 // Its own draw: the rest of the cave's greenery stays as it was; sized
 // down under the hall's floor as the corridors' plants are.
@@ -396,8 +399,8 @@ function gardenOf(all) {
   const ground = topOf(p)
   const out = []
   const spans = [
-    { x1: Layout.APHID_HOME.x1, x2: Layout.POCKET_POOL.x1, gap: GARDEN_GAP, range: GARDEN_GAP_RANGE, tilt: GARDEN_TILT, kit: false },
-    { x1: GARDEN_LEFT_FROM, x2: Layout.GUARD_EYE_X - GARDEN_LEFT_CLEAR, gap: GARDEN_LEFT_GAP, range: GARDEN_LEFT_GAP_RANGE, tilt: GARDEN_LEFT_TILT, kit: true }
+    { x1: Layout.APHID_HOME.x1, x2: Layout.POCKET_POOL.x1, gap: GARDEN_GAP, range: GARDEN_GAP_RANGE, tilt: GARDEN_TILT, dip: DIP_SHARE, kit: false, rocks: true },
+    { x1: GARDEN_LEFT_FROM, x2: Layout.GUARD_EYE_X - GARDEN_LEFT_CLEAR, gap: GARDEN_LEFT_GAP, range: GARDEN_LEFT_GAP_RANGE, tilt: GARDEN_LEFT_TILT, dip: GARDEN_LEFT_DIP, kit: true, rocks: false }
   ]
   spans.forEach(span => plantSpan(rng, all, out, p, stones, ground, span))
   return out
@@ -412,12 +415,12 @@ function plantSpan(rng, all, out, p, stones, ground, span) {
     const h = kind.hMin + rng() * kind.hRange
     const flip = rng() < HALF
     let plant = standing(name, x, h, flip, ground)
-    for (let stone = onStone(plant, stones); stone; stone = onStone(plant, stones)) {
+    for (let stone = span.rocks && onStone(plant, stones); stone; stone = onStone(plant, stones)) {
       x = stone.x2 + STONE_CLEAR + (x - plant.box.x1) + STEP
       plant = standing(name, x, h, flip, ground)
     }
     const crowded = all.some(pl => pl.up && !pl.front && Math.abs(pl.x - x) < span.gap * HALF && Math.abs(pl.y - plant.y) < plant.h)
-    const grows = plant.dip <= plant.h * DIP_SHARE && Math.abs(Math.atan(plant.slope)) <= span.tilt
+    const grows = plant.dip <= plant.h * span.dip && Math.abs(Math.atan(plant.slope)) <= span.tilt
     x < span.x2 && grows && !crowded && isClear(x, p.id, span.kit) && out.push(plant)
   }
 }

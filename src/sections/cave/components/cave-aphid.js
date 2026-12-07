@@ -34,7 +34,12 @@ import * as Plants from '../utils/cave-plants.js'
 // Little by little they creep down to that eye: now and then (DRIFT_CHANCE
 // of the times it moves on) one goes on to the nearest plant on its floor
 // on the eye's side of it (within HOST_REACH px; more than DRIFT_SHORT px
-// short of the eye, out of its reach), rich or not.
+// short of the eye, out of its reach), rich or not. A plant past that eye
+// is never one it moves to as it feeds (nor after a throw): only a try to
+// get by it (below) goes there — while the way past it is barred
+// (cfg.way: its `open` set once the eye is blind). The way open, they
+// creep on down past it to the plants on its other side, DRIFT_PAST px
+// past it at the most, and feed on either side of it.
 // Now and then (PROBE_CHANCE of the times it moves on), one living within
 // PROBE_REACH px right of the chamber's guarding stalk-eye
 // (Layout.GUARD_EYE_X) tries to get by it: it sets off for the plant on
@@ -113,6 +118,7 @@ const PERCH_CHANCE = 0.25
 const PROBE_CHANCE = 0.06
 const DRIFT_CHANCE = 0.18
 const DRIFT_SHORT = 130
+const DRIFT_PAST = 520
 const PROBE_REACH = 450
 const PROBE_PAST = 30
 const PERCH_REACH = 320
@@ -158,6 +164,7 @@ const masks = new Map()
  * @param {Object} cfg.parts - The animals' parts (EcoAtlas.bake)
  * @param {boolean} [cfg.grown=true] - False for a newcomer: it grows in
  * @param {number} [cfg.at] - The host's point it sits at (where it was kept; else one at random)
+ * @param {{open: boolean}} cfg.way - The way past the guarding stalk-eye (shared by all of them; see DRIFT_PAST)
  * @returns {Object} Aphid
  */
 export function create(cfg) {
@@ -193,7 +200,8 @@ export function create(cfg) {
     held: false,
     vx: 0,
     vy: 0,
-    fence: null
+    fence: null,
+    way: cfg.way
   }
   host.sitters++
   return inst
@@ -510,7 +518,7 @@ function perchNear(inst) {
   let best = -1
   for (let i = 0; i < inst.hosts.length; i++) {
     const host = inst.hosts[i]
-    if (!host.perch || host.floor !== from.floor || Math.abs(host.x - from.x) > PERCH_REACH || !canReach(inst, host)) continue
+    if (!host.perch || host.floor !== from.floor || Math.abs(host.x - from.x) > PERCH_REACH || !canReach(inst, host) || isBarred(inst, host)) continue
     const better = best < 0 || host.sitters < inst.hosts[best].sitters || (host.sitters === inst.hosts[best].sitters && Math.random() < HALF)
     better && (best = i)
   }
@@ -571,7 +579,7 @@ function richerHost(inst) {
   let best = -1
   for (let i = 0; i < inst.hosts.length; i++) {
     const host = inst.hosts[i]
-    if (i === inst.host || host.floor !== from.floor || host.food < ENTER_FOOD || Math.abs(host.x - from.x) > HOST_REACH || !canReach(inst, host)) continue
+    if (i === inst.host || host.floor !== from.floor || host.food < ENTER_FOOD || Math.abs(host.x - from.x) > HOST_REACH || !canReach(inst, host) || isBarred(inst, host)) continue
     const better = best < 0 || host.sitters < inst.hosts[best].sitters || (host.sitters === inst.hosts[best].sitters && Math.abs(host.x - from.x) < Math.abs(inst.hosts[best].x - from.x))
     better && (best = i)
   }
@@ -579,16 +587,18 @@ function richerHost(inst) {
 }
 //
 // The next plant on toward the guarding stalk-eye (see DRIFT_CHANCE): the
-// nearest one on its floor between it and DRIFT_SHORT px short of the eye;
-// -1: none.
+// nearest one on its floor between it and DRIFT_SHORT px short of the eye
+// — the way past it open, between it and DRIFT_PAST px past the eye; -1:
+// none.
 //
 function driftHost(inst) {
   const eye = Layout.GUARD_EYE_X
-  if (inst.x < eye) return -1
+  const stop = inst.way.open ? eye - DRIFT_PAST : eye + DRIFT_SHORT
+  if (inst.x < stop) return -1
   let best = -1
   for (let i = 0; i < inst.hosts.length; i++) {
     const host = inst.hosts[i]
-    if (i === inst.host || host.perch || host.floor !== inst.floor || host.x >= inst.x || host.x <= eye + DRIFT_SHORT || inst.x - host.x > HOST_REACH || !canReach(inst, host)) continue
+    if (i === inst.host || host.perch || host.floor !== inst.floor || host.x >= inst.x || host.x <= stop || inst.x - host.x > HOST_REACH || !canReach(inst, host)) continue
     best = best < 0 || host.x > inst.hosts[best].x ? i : best
   }
   return best
@@ -600,7 +610,7 @@ function driftHost(inst) {
 //
 function probeHost(inst) {
   const eye = Layout.GUARD_EYE_X
-  if (inst.fence || inst.x < eye || inst.x - eye > PROBE_REACH) return -1
+  if (inst.way.open || inst.fence || inst.x < eye || inst.x - eye > PROBE_REACH) return -1
   let best = -1
   for (let i = 0; i < inst.hosts.length; i++) {
     const host = inst.hosts[i]
@@ -617,7 +627,15 @@ function probeHost(inst) {
 function canReach(inst, host) {
   const span = Habitat.poolSpan(Habitat.get()[host.floor])
   const dry = !span || Math.max(inst.x, host.x) < span.x1 - POOL_SHORE || Math.min(inst.x, host.x) > span.x2 + POOL_SHORE
-  return dry && (!inst.fence || (host.x - inst.fence.x) * inst.fence.side > 0)
+  return dry && (!inst.fence || inst.way.open || (host.x - inst.fence.x) * inst.fence.side > 0)
+}
+//
+// Whether a host lies past the guarding stalk-eye from it while the way
+// past it is barred (see DRIFT_PAST).
+//
+function isBarred(inst, host) {
+  const eye = Layout.GUARD_EYE_X
+  return !inst.way.open && (inst.x - eye) * (host.x - eye) < 0
 }
 //
 // The plant on its floor past its fence nearest to it that has LEAVE_FOOD
@@ -628,7 +646,7 @@ function hostPast(inst) {
   let fed = false
   for (let i = 0; i < inst.hosts.length; i++) {
     const host = inst.hosts[i]
-    if (host.perch || host.floor !== inst.floor || !canReach(inst, host)) continue
+    if (host.perch || host.floor !== inst.floor || !canReach(inst, host) || isBarred(inst, host)) continue
     const rich = host.food >= LEAVE_FOOD
     const better = best < 0 || (rich && !fed) || (rich === fed && Math.abs(host.x - inst.x) < Math.abs(inst.hosts[best].x - inst.x))
     better && (best = i, fed = rich)

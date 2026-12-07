@@ -821,19 +821,21 @@ export function playFlesh(inst, near, chew) {
 /**
  * The climber's jaws crunching a runner: its body squashed, its shell
  * crackling lightly within `time` s — a whole bite, or (strength under 1)
- * a chew: fewer ticks, quieter.
+ * a chew: fewer ticks, quieter. A newt's jaws on a woodlouse's shell:
+ * the crackle alone (`squash` false), no squashed body under it.
  * @param {Object} inst - Cave sound instance
  * @param {number} near - 1 by the hero, falling off with distance
  * @param {number} strength - 1: a bite; less: a chew
  * @param {number} time - How long the jaws take (s)
+ * @param {boolean} [squash=true] - The body squashed under the crackle too
  */
-export function playCrunch(inst, near, strength, time) {
+export function playCrunch(inst, near, strength, time, squash = true) {
   if (!ready(inst) || near <= 0) return
   const at = inst.ctx.currentTime
   const tint = vary(CRUNCH_TINT)
   const gain = CRUNCH_GAIN * near * strength * vary(CRUNCH_LOUD_VARY)
   const cracks = Math.max(CRUNCH_MIN_CRACKS, Math.round(CRUNCH_CRACKS * strength * vary(CRUNCH_COUNT_VARY)))
-  softBurst(inst, inst.brown, at, 'lowpass', CRUNCH_SQUASH_LP * tint, 1, Math.max(CRUNCH_SQUASH_MIN, time), gain * CRUNCH_SQUASH_SHARE)
+  squash && softBurst(inst, inst.brown, at, 'lowpass', CRUNCH_SQUASH_LP * tint, 1, Math.max(CRUNCH_SQUASH_MIN, time), gain * CRUNCH_SQUASH_SHARE)
   crackle(inst, at, cracks, time, CRUNCH_BAND * tint, CRUNCH_BAND_RANGE * tint, CRUNCH_TIME * vary(CRUNCH_TIME_VARY), gain * CRUNCH_TICK_SHARE)
 }
 

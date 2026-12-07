@@ -170,12 +170,16 @@ const HALL_UNDERSIDE = grownKnots([[0, 1314], [70, 1326], [150, 1318], [215, 135
 // slug creeps on out to its very end). The tongue's underside is no seam
 // across the prong's root (its `edgeGap`: no edge laid there,
 // PRONG_JOIN_PAD px past the prong's top and bottom): its outline runs
-// on into the prong's own.
+// on into the prong's own. The prong's tip stands right over the chamber's
+// stalk-eye (GUARD_EYE_X): what falls off it falls onto that eye. The
+// tongue's top over its tip trimmed flat as well, level with the top
+// before it (TONGUE_TIP_CLIP: no bump past its last stone).
 //
 const TONGUE_TIP_X = 3780
 const TONGUE_TOP = [[2330, 772], [2470, 724], [2620, 650], [2760, 590], [2900, 552], [3100, 536], [3350, 534], [3600, 540], [TONGUE_TIP_X, 548]]
 const TONGUE_UNDER = [[2260, 1560], [2360, 1520], [2460, 1400], [2560, 1240], [2650, 1100], [2720, 1000], [2770, 966], [2805, 900], [2840, 800], [2890, 735], [2960, 690], [3150, 652], [3450, 640], [TONGUE_TIP_X, 636]]
-const PRONG = { x1: 2600, x2: 2960, top: 1062, tipTop: 1052, bottom: 1150, tipBottom: 1140, clip: { from: 2900, y: 1070 } }
+const PRONG = { x1: 2600, x2: 2925, top: 1062, tipTop: 1052, bottom: 1150, tipBottom: 1140, clip: { from: 2865, y: 1070 } }
+const TONGUE_TIP_CLIP = { from: 3710, y: 569 }
 const PRONG_JOIN_PAD = 6
 //
 // The corridor's floor (world Y's): level under the lake (a small mound
@@ -188,9 +192,9 @@ const PRONG_JOIN_PAD = 6
 // under the right wall, past it down into a basin at the wall's foot —
 // its bottom flat, water standing in it (POCKET_POOL).
 //
-export const GUARD_EYE_X = 2890
+export const GUARD_EYE_X = 2925
 const PASSAGE_CREST_X = 4100
-const PASSAGE_TOP = [[0, 1872], [180, 1868], [420, 1874], [640, 1868], [860, 1872], [1080, 1878], [1300, 1870], [1500, 1876], [1660, 1866], [1740, 1830], [1800, 1816], [1860, 1830], [1940, 1868], [2150, 1878], [2280, 1860], [2420, 1802], [2560, 1730], [2700, 1656], [2780, 1606], [2830, 1556], [2862, 1492], [GUARD_EYE_X, 1462], [2918, 1468], [2948, 1532], [2980, 1586], [3010, 1598], [3150, 1598], [3230, 1552], [3330, 1491], [3450, 1412], [3600, 1328], [3750, 1250], [3880, 1182], [3990, 1130], [4045, 1108], [PASSAGE_CREST_X, 1105], [4130, 1108], [4195, 1145], [4232, 1200], [4268, 1230], [4320, 1240], [WORLD_W, 1242]]
+const PASSAGE_TOP = [[0, 1872], [180, 1868], [420, 1874], [640, 1868], [860, 1872], [1080, 1878], [1300, 1870], [1500, 1876], [1660, 1866], [1740, 1830], [1800, 1816], [1860, 1830], [1940, 1868], [2150, 1878], [2280, 1860], [2420, 1802], [2560, 1730], [2700, 1656], [2815, 1606], [2865, 1556], [2897, 1492], [GUARD_EYE_X, 1462], [2953, 1468], [2983, 1532], [3015, 1586], [3045, 1598], [3150, 1598], [3230, 1552], [3330, 1491], [3450, 1412], [3600, 1328], [3750, 1250], [3880, 1182], [3990, 1130], [4045, 1108], [PASSAGE_CREST_X, 1105], [4130, 1108], [4195, 1145], [4232, 1200], [4268, 1230], [4320, 1240], [WORLD_W, 1242]]
 //
 // The basin holds water (cave-pool.js): its surface at `level` — under
 // the crest's top, so it never spills over — from where the basin's floor
@@ -240,6 +244,7 @@ export const PLATFORMS = [
     top: [[0, BANK_Y], [395, BANK_Y], [470, 800], [520, 814], [700, 818], [820, 820], [BANK_TIP_X, BANK_TIP_Y], [BANK_HOLLOW_L.floor.x, BANK_HOLLOW_L.floor.y], [1010, 1100], [1100, 1117], [1200, 1110], [1400, 1122], [1550, 1112], [1700, 1120], [1850, 1110], [1880, 1117], [1970, 1100], [BANK_HOLLOW_R.floor.x, BANK_HOLLOW_R.floor.y], [BANK_TIP_X2, BANK_TIP_Y], [2140, 802], [2185, BANK_Y], ...TONGUE_TOP],
     bottom: [...HALL_UNDERSIDE, ...TONGUE_UNDER],
     edgeGap: { x1: PRONG.x1, x2: PRONG.x2, y1: PRONG.top - PRONG_JOIN_PAD, y2: PRONG.bottom + PRONG_JOIN_PAD },
+    topClip: TONGUE_TIP_CLIP,
     hollows: [BANK_HOLLOW_L, BANK_HOLLOW_R],
     kind: K.LEDGE,
     seed: 31
@@ -321,7 +326,7 @@ export const CHAMBER_DRIPS = UPPER_LAKE.outlets.map(x => ({ x, on: 'passage' }))
 // leaves it room: on left up to where the tongue's underside comes down
 // into the notch over it).
 //
-export const SLUG = { on: 'prong', x1: 2750, x2: 2962 }
+export const SLUG = { on: 'prong', x1: 2750, x2: 2927 }
 export const LANTERN = { x: 195, y: BANK_Y, on: HALL_FLOOR_ID }
 //
 // Bounds for ambient fireflies: the hall under its ceiling (FIREFLY_X2:

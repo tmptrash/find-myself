@@ -80,6 +80,8 @@ const KEY_LAST_LESSON = 'lastLesson'
 const KEY_SAFE_SPOT = 'cave.safeSpot'
 const SAFE_STEP = 150
 const KEY_REACHED = 'cave.reached'           // Menu shows the cave's icon once the hero got here
+const KEY_SHOOTERS_DRY = 'cave.shootersDry'  // The thorn shooters have shot each other and withered
+const KEY_GUARD_BLIND = 'cave.guardBlind'    // The slug has blinded the guarding stalk-eye: the way past it is open
 //
 // Resolves once the level last entered is built (create, whenBuilt).
 //
@@ -308,7 +310,7 @@ const PREY_KIND = { HERO: 'hero', LOUSE: 'louse', APHID: 'aphid', RUNNER: 'runne
 const NEWT_COIL_HALF = 22
 const NEWT_SQUEEZE = 0.15
 const LOUSE_COIL_HALF = 9
-const LOUSE_HOLD = 1.1
+const LOUSE_HOLD = 1.8
 const ROLL_BELOW = 80
 const APHID_COIL_HALF = 7
 const APHID_COIL_R = 5
@@ -328,10 +330,20 @@ const THROW_ARC = 18
 // A stalk-eye with a perch (Layout.STALK_EYES `perch`: the platform its
 // throw lifts the hero onto) bears him on its head while it holds any
 // prey but him (StalkEye perch); letting that go — flinging it — it
-// flings him up too, as high as puts his feet PERCH_OVER px over that
-// platform's top at the top of his flight: he comes down on it.
+// flings him up and over too, as high as puts his feet PERCH_OVER px over
+// that platform's top at the top of his flight: he comes down on it,
+// PERCH_IN px in from its end nearer the eye (no control till he lands).
+// The slug pushed off that platform's end falls onto the eye under it
+// (any of it within SLUG_ONTO px of the eye's bulb as it falls past it, or
+// its sole — at its ends and its middle, SLUG_HALF_H px round — touching
+// the eye's stalk wherever it reaches just then): it wraps itself round
+// the eye and blinds it for good — the way past it open (Eco.openWay),
+// kept so (KEY_GUARD_BLIND).
 //
 const PERCH_OVER = 46
+const PERCH_IN = 70
+const SLUG_ONTO = 15
+const SLUG_HALF_H = 9
 //
 // A thorn shooter's thorn (cave-thorn-shooter.js) hits the hero where its
 // tip comes within THORN_HIT_HALF px of his middle across and from
@@ -372,7 +384,15 @@ const HERO_COIL_LOUD = 1
 // body HERO_TOUCH_R px round about his middle; not while he is safe just
 // after coming back, blinking), a woodlouse going by or its ball rolling
 // by (LOUSE_TOUCH_R), a newt (NEWT_TOUCH_R at each of its spine's points
-// felt) or a runner (RUNNER_TOUCH_R).
+// felt) or a runner (RUNNER_TOUCH_R) — and one that guards a way an aphid
+// walking past it within APHID_TOUCH_R px of its foot (resting after a
+// catch or busy with one, it still takes it: none creeps by it then).
+// Nothing gets by one that guards a way: a woodlouse touching it on its
+// way to the side it bars faster than SWAT_PACE px/s (a ball come rolling
+// down the chamber's long slope and flying on over its mound) it knocks
+// away at once over to the side it keeps (Woodlouse.fling), and a newt
+// touching it while it is busy with other prey it turns back to that side
+// (Newt.scare).
 //
 const PACE_SNAP = 60
 const STEP_THUMP = 0.6
@@ -381,6 +401,8 @@ const HERO_TOUCH_R = 12
 const LOUSE_TOUCH_R = 14
 const NEWT_TOUCH_R = 8
 const RUNNER_TOUCH_R = 10
+const APHID_TOUCH_R = 20
+const SWAT_PACE = 120
 const LOUSE_THUMP = 0.4
 //
 // Killed by a creature (a newt, the climber), however often, he comes
@@ -512,6 +534,13 @@ const RESPAWN_GRACE_SEC = CFG.game.respawnGraceSec
 const RESPAWN_CLEAR = 260
 const RESPAWN_BLINK_SEC = CFG.game.respawnBlinkSec
 const DEATH_SHAKE = 5
+//
+// Under the pool's water (Layout.POCKET_POOL) with all of him — his head,
+// POOL_HEAD px over his feet, under its surface too — POOL_DROWN s on end,
+// he drowns there; any of him over it, he breathes.
+//
+const POOL_HEAD = 60
+const POOL_DROWN = 3
 const FALL_OUT_Y = Layout.WORLD_H + 120
 //
 // A landing sounds after this long in the air (a jump or a fall, not a
@@ -751,6 +780,9 @@ function build(k, opts) {
     swarm: Swarm.create({ k }),
     lantern: createLantern(k),
     slug: Slug.create({ k, support: Layout.PLATFORMS.find(p => p.id === Layout.SLUG.on), surface: soilTop, landing: slugLanding, x: (Layout.SLUG.x1 + Layout.SLUG.x2) * HALF, x1: Layout.SLUG.x1, x2: Layout.SLUG.x2 }),
+    slugFall: { x1: 0, x2: 0, y: 0, vy: 0 },
+    slugBulb: { x: 0, y: 0, r: 0 },
+    guard: -1,
     drip: null,
     swarmIn: 0,
     platformByBody: new Map(),
@@ -758,6 +790,7 @@ function build(k, opts) {
     heroInst: null,
     safe: get(KEY_SAFE_SPOT, null),
     dead: false,
+    underFor: 0,
     drown: null,
     inTrumpet: false,
     thrown: false,
@@ -789,7 +822,7 @@ function build(k, opts) {
     fps: null,
     lifeEye: null
   }
-  inst.eco = Eco.create({ k, runners: inst.runners, onFight: (x, y) => onNewtFight(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y) => onNewtBiteHero(inst, x, y), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength) => onNewtCrunch(inst, x, y, strength), kept: kept?.eco })
+  inst.eco = Eco.create({ k, runners: inst.runners, onFight: (x, y) => onNewtFight(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y) => onNewtBiteHero(inst, x, y), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength) => onNewtCrunch(inst, x, y, strength), kept: kept?.eco, wayOpen: get(KEY_GUARD_BLIND, false) })
   Fireflies.setNest(inst.fireflies, Lantern.holes(inst.lantern))
   const lakeSpan = CaveLake.openSpan(lake)
   inst.lakeSky = { x1: lakeSpan.x1, x2: lakeSpan.x2, y1: Layout.LAKE_SURFACE_Y - LAKE_SKY_TOP, y2: Layout.LAKE_SURFACE_Y - LAKE_SKY_LOW }
@@ -847,8 +880,10 @@ function build(k, opts) {
   const getView = () => View.worldRect(inst.view)
   const eyeFloors = Layout.STALK_EYES.map(floorOf)
   inst.stalkEyes = Layout.STALK_EYES.map((spot, i) => StalkEye.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, sleeps: spot.sleeps, gentle: spot.gentle, watchful: Boolean(spot.guard), heedNear: (x, y, r) => preyMotionNear(inst, x, y, r), getView, motionNear: (x, y, r) => motionNear(inst, x, y, r), findSight: (x, y, r, out) => sightNear(inst, x, y, r, out), findPrey: (x, y, r) => stalkEyePrey(inst, x, y, r, spot.guard ?? 0), shapeOf: (prey, out) => coiledShape(inst, prey, out), mayTake: prey => mayCoil(inst, prey, i), onCatch: prey => onCoilCatch(inst, prey, i), onLetGo: prey => onCoilLetGo(inst, prey, i), perch: spot.perch ? spares : null, groundAt: x => soilTop(eyeFloors[i], x) }))
+  inst.guard = Layout.STALK_EYES.findIndex(spot => spot.guard)
+  get(KEY_GUARD_BLIND, false) && blindGuard(inst, true)
   const rootNet = StalkRoots.createNet({ k, z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) })
-  inst.shooters = Layout.THORN_SHOOTERS.map(spot => ThornShooter.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, findAround: (x, y, r, out) => shooterAround(inst, x, y, r, out), isClear: clearBetween, isSolid: Surface.isSoil, strike: (x, y) => thornStrike(inst, x, y), onShoot: (x, y) => onThornSound(inst, x, y, true), onStick: (x, y) => onThornSound(inst, x, y, false), getView }))
+  inst.shooters = Layout.THORN_SHOOTERS.map(spot => ThornShooter.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, findAround: (x, y, r, out) => shooterAround(inst, x, y, r, out), isClear: clearBetween, isSolid: Surface.isSoil, strike: (x, y) => thornStrike(inst, x, y), onShoot: (x, y) => onThornSound(inst, x, y, true), onStick: (x, y) => onThornSound(inst, x, y, false), withered: get(KEY_SHOOTERS_DRY, false), onWither: () => keepWithered(inst), getView }))
   inst.shooterGroup = ThornShooter.link(inst.shooters)
   const shooterRoots = Layout.THORN_SHOOTERS.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.shooters[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => ThornShooter.rouse(inst.shooters[i]) }))
   StalkRoots.bond(rootNet, shooterRoots[0], shooterRoots[1])
@@ -903,12 +938,14 @@ function onUpdate(inst) {
   trackPaces(inst)
   feelTouch(inst)
   feelLice(inst)
+  feelAphids(inst)
   feelRunners(inst)
   for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.bear(inst.stalkEyes[i], ridesEye(inst, i))
   for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.onUpdate(inst.stalkEyes[i])
   for (let i = 0; i < inst.shooters.length; i++) ThornShooter.onUpdate(inst.shooters[i], k.dt())
   ThornShooter.onUpdateGroup(inst.shooterGroup, k.dt())
   Slug.onUpdate(inst.slug, k.dt(), slugHero(inst))
+  slugOntoEye(inst)
   Drip.onUpdate(inst.drip, k.dt())
   Layers.onUpdate(inst.layers)
   const focus = heroFocus(inst)
@@ -932,6 +969,7 @@ function updateHero(inst, char) {
   // (Pool.drawBank).
   //
   Hero.setClipOut(inst.heroInst, Pool.holds(inst.pool, char.pos.x, char.pos.y + Layout.HERO_FEET_DY) ? inst.poolBank : null)
+  if (holdBreath(inst, char)) return killHero(inst)
   char.isGrounded() && Hero.snapPosToPixels(inst.heroInst)
   rideGround(inst, char)
   blockSides(inst, char)
@@ -946,6 +984,15 @@ function updateHero(inst, char) {
   const held = (shows(inst, Layers.LAYER.PADS) && Pads.holds(inst.pads, x, feet)) || (shows(inst, Layers.LAYER.STRIDERS) && inst.striders.some(strider => Strider.holds(strider, x, feet)))
   if (Layout.isInLake(x, y) && !held) return startDrown(inst, char)
   y > FALL_OUT_Y && killHero(inst)
+}
+//
+// How long he has been all under the pool's water (see POOL_DROWN):
+// whether he drowns now.
+//
+function holdBreath(inst, char) {
+  const under = Pool.holds(inst.pool, char.pos.x, char.pos.y + Layout.HERO_FEET_DY - POOL_HEAD)
+  inst.underFor = under ? inst.underFor + inst.k.dt() : 0
+  return inst.underFor >= POOL_DROWN
 }
 //
 // Landings are heard by the level, not by the hero's own landing hook (it
@@ -1326,18 +1373,20 @@ function catchAphid(inst, aphid, eye) {
   CaveSound.playRopeStrain(inst.caveSound, StalkEye.holdTime(eye), CaveSound.nearOf(heroFocus(inst), aphid.x, aphid.y, COIL_HEAR) * APHID_STRAIN)
 }
 //
-// A stalk-eye lets its prey go, every one back the way it came to it: a
-// newt runs off out of its reach, a woodlouse is flung off, an aphid
-// thrown, a runner bolts; the hero is thrown back.
+// A stalk-eye lets its prey go, every one back the way it came to it — one
+// that guards a way, every animal over to the side it keeps: a newt runs
+// off out of its reach, a woodlouse is flung off, an aphid thrown, a
+// runner bolts; the hero is thrown back.
 //
 function onCoilLetGo(inst, prey, i) {
   const eye = inst.stalkEyes[i]
   ridesEye(inst, i) && launchOffEye(inst, i)
   const kind = preyKind(inst, prey)
-  if (kind === PREY_KIND.LOUSE) return prey.live && Woodlouse.fling(prey, eye.x)
+  const side = Layout.STALK_EYES[i].guard ?? 0
+  if (kind === PREY_KIND.LOUSE) return prey.live && Woodlouse.fling(prey, eye.x, side)
   if (kind === PREY_KIND.APHID) return prey.live && Aphid.toss(prey, eye.x)
   if (kind === PREY_KIND.RUNNER) return prey.coiled && Runner.fling(prey)
-  if (kind === PREY_KIND.NEWT) return prey.live && Newt.uncoil(prey, eye.x, inst.eco, StalkEye.catchReach(eye))
+  if (kind === PREY_KIND.NEWT) return prey.live && Newt.uncoil(prey, eye.x, inst.eco, StalkEye.catchReach(eye), side)
   const held = inst.coiledHero
   if (!held) return
   inst.coiledHero = null
@@ -1366,14 +1415,58 @@ function flingHero(inst, held, i) {
   inst.thrown = true
 }
 //
-// Flung up off a stalk-eye's head with what it held (see PERCH_OVER).
+// Flung up off a stalk-eye's head with what it held, over onto its perch
+// (see PERCH_OVER).
 //
 function launchOffEye(inst, i) {
   const char = inst.heroInst.character
   const onto = Layout.PLATFORMS.find(p => p.id === Layout.STALK_EYES[i].perch)
-  const rise = Math.max(0, char.pos.y + Layout.HERO_FEET_DY - onto.y + PERCH_OVER)
+  const x = Math.abs(char.pos.x - onto.x2) < Math.abs(char.pos.x - onto.x1) ? onto.x2 - PERCH_IN : onto.x1 + PERCH_IN
+  const feet = char.pos.y + Layout.HERO_FEET_DY
+  const land = soilTop(onto, x) ?? onto.y
+  const g = CFG.game.gravity
+  const apex = Math.min(feet, land) - PERCH_OVER
+  const up = Math.sqrt(2 * g * (feet - apex))
+  const time = up / g + Math.sqrt(2 * (land - apex) / g)
   dropOffStep(inst)
-  char.jump(Math.sqrt(2 * CFG.game.gravity * rise))
+  char.jump(up)
+  char.vel.x = (x - char.pos.x) / time
+  inst.heroInst.controlsDisabled = true
+  inst.thrown = true
+}
+//
+// The slug falling past the guarding stalk-eye's eye, any of it over the
+// eye's bulb (see SLUG_ONTO), its sole come down within the bulb's height:
+// it lands on it.
+//
+function slugOntoEye(inst) {
+  const eye = inst.stalkEyes[inst.guard]
+  const fall = eye && Slug.fallSpan(inst.slug, inst.slugFall)
+  if (!fall || StalkEye.isBlind(eye) || !shows(inst, Layers.LAYER.STALK_EYE)) return
+  const bulb = StalkEye.bulbOf(eye, inst.slugBulb)
+  const over = fall.x1 - SLUG_ONTO <= bulb.x + bulb.r && fall.x2 + SLUG_ONTO >= bulb.x - bulb.r
+  const onBulb = over && fall.y >= bulb.y - bulb.r && fall.y <= bulb.y + bulb.r
+  const y = fall.y - SLUG_HALF_H
+  const onStalk = StalkEye.touches(eye, fall.x1, y, SLUG_HALF_H) || StalkEye.touches(eye, (fall.x1 + fall.x2) * HALF, y, SLUG_HALF_H) || StalkEye.touches(eye, fall.x2, y, SLUG_HALF_H)
+  if (onBulb || onStalk) blindGuard(inst, false)
+}
+//
+// The slug wrapped round the guarding stalk-eye's eye: it blinds it for
+// good, the way past it open (see SLUG_ONTO; at once: kept from before).
+//
+function blindGuard(inst, atOnce) {
+  const eye = inst.stalkEyes[inst.guard]
+  Slug.cling(inst.slug, out => StalkEye.bulbOf(eye, out), atOnce)
+  StalkEye.blind(eye, atOnce)
+  Eco.openWay(inst.eco)
+  atOnce || set(KEY_GUARD_BLIND, true)
+}
+//
+// The thorn shooters all withered (see ThornShooter.isWithered): so they
+// stay, next time too.
+//
+function keepWithered(inst) {
+  inst.shooters.every(ThornShooter.isWithered) && set(KEY_SHOOTERS_DRY, true)
 }
 //
 // What a stalk-eye with a perch bears him over: any prey but him.
@@ -1476,7 +1569,7 @@ function respawnBehind(inst) {
 // (THROW_BACK), so dying is no way by it.
 //
 function respawnBefore(inst, floor, x0, side) {
-  const x = Layout.STALK_EYES.reduce((at, eye) => guardedSpot(floor, eye, x0, at), spotBefore(floor, x0, side, RESPAWN_BACK))
+  const x = Layout.STALK_EYES.reduce((at, eye, i) => (StalkEye.isBlind(inst.stalkEyes[i]) ? at : guardedSpot(floor, eye, x0, at)), spotBefore(floor, x0, side, RESPAWN_BACK))
   inst.safe = { id: floor.id, x: Math.round(x) }
   set(KEY_SAFE_SPOT, inst.safe)
 }
@@ -1536,6 +1629,7 @@ function killHero(inst) {
   const hero = inst.heroInst
   const char = hero.character
   inst.dead = true
+  inst.underFor = 0
   inst.deathX = char.pos.x
   inst.deathY = char.pos.y
   inst.lakeDeath = inst.deathX >= Layout.LAKE_X1 && inst.deathX <= Layout.LAKE_X2
@@ -2088,6 +2182,18 @@ function feelTouch(inst) {
   for (let i = 0; hero && i < inst.stalkEyes.length; i++) !ridesEye(inst, i) && StalkEye.touches(inst.stalkEyes[i], hero.x, hero.y, HERO_TOUCH_R) && StalkEye.touchedBy(inst.stalkEyes[i], COIL_HERO)
 }
 //
+// An aphid walking past a stalk-eye that guards a way, at its foot (see
+// APHID_TOUCH_R): it goes for it.
+//
+function feelAphids(inst) {
+  for (let i = 0; i < inst.stalkEyes.length && shows(inst, Layers.LAYER.STALK_EYE); i++) {
+    const eye = inst.stalkEyes[i]
+    const guard = Layout.STALK_EYES[i].guard ?? 0
+    const aphid = guard ? Eco.aphidNear(inst.eco, eye.x, eye.y, APHID_TOUCH_R, guard) : null
+    aphid && aphid !== StalkEye.preyOf(eye) && StalkEye.touchedBy(eye, aphid)
+  }
+}
+//
 // A woodlouse going by within a stalk-eye's reach puts it on guard; one
 // touching it (walking or its ball rolling by; not the one it is going
 // for already) it goes for, every time. A newt out on its floor touching
@@ -2096,13 +2202,32 @@ function feelTouch(inst) {
 function feelLice(inst) {
   for (let i = 0; i < inst.stalkEyes.length; i++) {
     const eye = inst.stalkEyes[i]
+    const guard = Layout.STALK_EYES[i].guard ?? 0
     const louse = Eco.louseNear(inst.eco, eye.x, eye.y, StalkEye.guardReach(eye))
     louse && louse.vx !== 0 && StalkEye.alarm(eye, louse.x, louse.y)
+    const rushing = guard ? Eco.louseRushing(inst.eco, eye, StalkEye.touches, LOUSE_TOUCH_R, -guard, SWAT_PACE) : null
+    rushing && swat(eye, rushing, guard)
     const toucher = Eco.louseTouching(inst.eco, eye, StalkEye.touches, LOUSE_TOUCH_R, StalkEye.preyOf(eye))
-    toucher && StalkEye.touchedBy(eye, toucher)
+    toucher && toucher !== rushing && StalkEye.touchedBy(eye, toucher)
     const newt = Eco.newtTouching(inst.eco, eye, StalkEye.touches, NEWT_TOUCH_R, StalkEye.preyOf(eye))
-    newt && StalkEye.touchedBy(eye, newt)
+    newt && (guard && StalkEye.preyOf(eye) ? turnBack(inst, eye, newt, guard) : StalkEye.touchedBy(eye, newt))
   }
+}
+//
+// A woodlouse rushing by a stalk-eye that guards a way knocked away over
+// to the side it keeps (see SWAT_PACE); it twitches with it.
+//
+function swat(eye, louse, side) {
+  StalkEye.touched(eye)
+  Woodlouse.fling(louse, eye.x, side)
+}
+//
+// A newt brushing by a stalk-eye that guards a way, busy with other prey:
+// it runs back to the side the eye keeps (see SWAT_PACE).
+//
+function turnBack(inst, eye, newt, side) {
+  StalkEye.touched(eye)
+  Newt.scare(newt, eye.x, inst.eco, StalkEye.catchReach(eye), newt.x - side * Newt.LENGTH)
 }
 //
 // A runner going by on a top within a stalk-eye's reach puts it on guard
@@ -2367,12 +2492,13 @@ function drawBittenByNewt(inst) {
   k.popTransform()
 }
 //
-// A newt's jaws on a runner it caught: the climber's crunch, NEWT_CRUNCH
-// as loud (a small mouth), heard as far as a splash.
+// A newt's jaws on what it eats (a runner, a woodlouse's pieces): the
+// crackle of the climber's crunch alone (no squashed body under it),
+// NEWT_CRUNCH as loud (a small mouth), heard as far as a splash.
 //
 function onNewtCrunch(inst, x, y, strength) {
   const near = CaveSound.nearOf(heroFocus(inst), x, y, SPLASH_HEAR) * NEWT_CRUNCH
-  CaveSound.playCrunch(inst.caveSound, near, strength, HaggyPrey.crunchTime(strength))
+  CaveSound.playCrunch(inst.caveSound, near, strength, HaggyPrey.crunchTime(strength), false)
 }
 //
 // A falling woodlouse has hit the ground: the same quiet rustle, louder

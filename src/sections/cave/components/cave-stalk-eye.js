@@ -3,7 +3,7 @@ import { getRGB } from '../../../utils/helper.js'
 import * as PolyBatch from '../../../utils/poly-batch.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { CAVE_CFG } from '../cfg.js'
-import { closeness, creatureColors, addBulbEye, addStalk, addStalkVein, addThorns, addLeaflets, makePoints, LID_POOL } from '../utils/cave-creature-paint.js'
+import { closeness, creatureColors, addBulbEye, addStalk, addStalkVein, addThorns, addLeaflets, makePoints, toSegment, LID_POOL } from '../utils/cave-creature-paint.js'
 import { BULB_EYE } from '../utils/cave-bulb-eye.js'
 import * as Foot from '../utils/cave-stalk-foot.js'
 //
@@ -36,6 +36,10 @@ import * as Foot from '../utils/cave-stalk-foot.js'
 // over him (not while he stands on it).
 // One given a perch (cfg.perch) bears the hero on its head while it holds
 // prey the perch allows (PERCH): a line over its bulb he may stand on.
+// Blinded (blind: the slug fallen onto its eye and wrapped round it) it
+// lets go what it holds and thrashes THRASH s — a shudder anew every
+// THRASH_GAP s — then its eye stays shut for good: it watches, feels and
+// seizes nothing any more, its thorns drawn in, only swaying.
 //
 const Z = CFG.visual.zIndex.player - 0.5
 const Z_OVER = CFG.visual.zIndex.player + 0.6
@@ -132,8 +136,10 @@ const GENTLE_BLOW = 1
 // within ARM_R px of its foot (times its scale; RAGE_REACH times as far
 // enraged; a sleeper: as far as it wakes, WAKE_R), it draws them in and
 // puts out its thorns over ARM_TIME s — no farther than it is awake (a
-// sleeper's come out as it wakes), back again once there is none — and
-// lunges only armed; its loops round prey are thorny too.
+// sleeper's come out as it wakes), back again over ARM_TIME s once there
+// is none (a watchful one keeps them out through its short rest after a
+// catch: they never flicker in and out between catches) — and lunges
+// only armed; its loops round prey are thorny too.
 //
 const LEAFLET = { len: 11, w: 0.62 }
 const ARM_R = 340
@@ -173,7 +179,11 @@ const LEAN_EASE = 3
 // (SQUINT_FROM of the way at once, all of it at the end; eased at
 // SQUINT_EASE per s, its pupil kept in the slit); then lets it go
 // (onLetGo: the newt runs, the woodlouse is flung, the runner bolts, the
-// hero breaks),
+// hero breaks) — which end of the prey's body its coil begins at and on
+// which side of it are fixed as it catches it (a body squirming in its
+// coil, or lying right at its foot, never turns them round: no loop
+// jumps round it), and its eye on their end glides after the body it
+// holds (HOLD_EYE_EASE a second) rather than shaking with it,
 // unwinds over UNWIND s and draws back up over RETRACT s. Then it
 // is spent for COOL s (after a miss too): it seizes nothing, its eye half
 // shut (SPENT_LID), its stalk drooping SPENT_DROOP rad (eased at
@@ -210,6 +220,7 @@ const TURN_PTS = 16
 const COIL_TOWARD = 0.5
 const COIL_W = 0.55
 const TIP_EASE = 8
+const HOLD_EYE_EASE = 5
 const STAGE = { NONE: 0, LUNGE: 1, WRAP: 2, HOLD: 3, UNWIND: 4, RETRACT: 5 }
 const TURN = Math.PI * 2
 //
@@ -276,6 +287,8 @@ const PERCH_SHARE = 0.75
 // its radius over it.
 //
 const BURY_SLACK = 4
+const THRASH = 2.4
+const THRASH_GAP = 0.3
 const HALF = 0.5
 
 /**
@@ -352,7 +365,7 @@ export function create(cfg) {
     nearFor: 0,
     restFor: 0,
     spent: 0,
-    coil: { stage: STAGE.NONE, t: 0, prey: null, holdFor: 0, aim: { x: 0, y: 0 }, at: { x: 0, y: 0 }, shape: { x: 0, y: 0, ax: 1, ay: 0, half: 0, r: 0, pinch: 0, spread: 1, of: null, bodyAt: null, kills: false, hold: 0, eyeUp: 0, below: 0 }, body: { x: 0, y: 0, r: 0 }, nx: 0, ny: -1 },
+    coil: { stage: STAGE.NONE, t: 0, prey: null, holdFor: 0, aim: { x: 0, y: 0 }, at: { x: 0, y: 0 }, fixed: false, away: 1, up: 1, eyeAt: { x: 0, y: 0 }, shape: { x: 0, y: 0, ax: 1, ay: 0, half: 0, r: 0, pinch: 0, spread: 1, of: null, bodyAt: null, kills: false, hold: 0, eyeUp: 0, below: 0 }, body: { x: 0, y: 0, r: 0 }, nx: 0, ny: -1 },
     reach: makePoints(SEGMENTS),
     from: makePoints(SEGMENTS),
     loops: makePoints(COILS * TURN_PTS + 1),
@@ -382,6 +395,9 @@ export function create(cfg) {
     blinkT: -1,
     batch: PolyBatch.create(),
     colors: creatureColors(k),
+    blind: false,
+    thrash: 0,
+    thrashIn: 0,
     hidden: false
   }
   inst.line = inst.perch ? { moving: true, id: `stalkEye${inst.seed}`, span: () => perchSpan(inst), at: px => perchAt(inst, px) } : null
@@ -410,7 +426,8 @@ export function create(cfg) {
  */
 export function onUpdate(inst) {
   const dt = inst.k.dt()
-  const seen = inst.findSight(inst.eye.x, inst.eye.y, WATCH_REACH, inst.sight)
+  thrashOn(inst, dt)
+  const seen = !inst.blind && inst.findSight(inst.eye.x, inst.eye.y, WATCH_REACH, inst.sight)
   const dist = seen ? Math.hypot(inst.sight.x - inst.x, inst.sight.y - inst.y) : Infinity
   updateRage(inst, dt)
   inst.touchFor = Math.max(0, inst.touchFor - dt)
@@ -432,6 +449,46 @@ export function onUpdate(inst) {
   squint(inst, dt)
   aimEye(inst, seen, dt)
   tickBlink(inst, dt)
+}
+
+/**
+ * The slug has fallen onto its eye and wraps round it: it lets go what
+ * it holds, thrashes, and is blind for good (see THRASH).
+ * @param {Object} inst - Stalk-eye inst
+ * @param {boolean} [atOnce=false] - Blind already (kept from before): no thrashing
+ */
+export function blind(inst, atOnce = false) {
+  if (inst.blind) return
+  inst.blind = true
+  inst.pending = null
+  const coil = inst.coil.stage
+  if (coil === STAGE.WRAP || coil === STAGE.HOLD) letGo(inst)
+  else coil === STAGE.LUNGE && startRetract(inst)
+  inst.thrash = atOnce ? 0 : THRASH
+  inst.thrashIn = 0
+}
+
+/**
+ * Whether it is blind (see blind).
+ * @param {Object} inst - Stalk-eye inst
+ * @returns {boolean}
+ */
+export function isBlind(inst) {
+  return inst.blind
+}
+
+/**
+ * Its eye's bulb as it is now: its middle and its radius (with its
+ * contour; written to out).
+ * @param {Object} inst - Stalk-eye inst
+ * @param {{x: number, y: number, r: number}} out - Written
+ * @returns {{x: number, y: number, r: number}} out
+ */
+export function bulbOf(inst, out) {
+  out.x = inst.eye.x
+  out.y = inst.eye.y
+  out.r = perchR(inst)
+  return out
 }
 
 /**
@@ -466,7 +523,7 @@ export function holdTime(inst) {
  */
 export function contactsOf(inst, out) {
   const shape = inst.coil.shape
-  const away = (shape.x - inst.x) * shape.ax + (shape.y - inst.y) * shape.ay < 0 ? -1 : 1
+  const away = awayOf(inst)
   out.length = 0
   for (let m = 0; m <= COILS * 2; m++) out.push(away * (-shape.half + shape.half * m / COILS))
   return out
@@ -527,7 +584,7 @@ export function guardReach(inst) {
  * @param {Object} inst - Stalk-eye inst
  */
 export function touched(inst) {
-  if (inst.hidden || inst.gentle) return
+  if (inst.hidden || inst.gentle || inst.blind) return
   inst.touchFor <= 0 && twitch(inst)
   inst.touchFor = TOUCH_GAP
   inst.struckFor = STRUCK
@@ -547,7 +604,7 @@ export function touched(inst) {
  * @param {*} prey - What touched it (as its findPrey gives prey)
  */
 export function touchedBy(inst, prey) {
-  if (inst.hidden || inst.gentle) return
+  if (inst.hidden || inst.gentle || inst.blind) return
   touched(inst)
   const coil = inst.coil
   if (coil.stage === STAGE.RETRACT && prey === inst.letGo) return
@@ -598,7 +655,7 @@ export function preyOf(inst) {
  * @returns {boolean}
  */
 export function touches(inst, x, y, r) {
-  if (inst.hidden) return false
+  if (inst.hidden || inst.blind) return false
   if (Math.hypot(x - inst.eye.x, y - inst.eye.y) <= inst.eye.r * BULB_EYE.bulb + r + TOUCH) return true
   const line = inst.reach
   for (let i = 1; i <= SEGMENTS; i++) {
@@ -661,8 +718,18 @@ function flinch(inst) {
   inst.rage = RAGE
 }
 //
-// Its stalk twitches: the shudder (JOLT) started over at full strength.
+// Blinded, it thrashes (see THRASH): a shudder anew every THRASH_GAP s.
 //
+function thrashOn(inst, dt) {
+  if (inst.thrash <= 0) return
+  inst.thrash -= dt
+  inst.thrashIn -= dt
+  if (inst.thrashIn > 0) return
+  inst.thrashIn = THRASH_GAP
+  twitch(inst)
+}
+//
+// Its stalk twitches: the shudder (JOLT) started over at full strength.
 function twitch(inst) {
   inst.jolt = 1
   inst.joltT = 0
@@ -707,8 +774,9 @@ function armUp(inst, dt) {
   const coil = inst.coil.stage
   const busy = coil !== STAGE.NONE && coil !== STAGE.RETRACT
   const guard = inst.alarmFor > 0
-  const want = busy || (inst.restFor <= 0 && Boolean(inst.findPrey(inst.x, inst.y, guard ? Math.max(WAKE_R, inst.armR) : inst.armR * reachOf(inst))))
-  inst.arm = Math.max(0, Math.min(inst.awake, inst.arm + (want ? dt : -dt) / (guard ? ARM_ALARM : ARM_TIME)))
+  const rests = inst.restFor > 0 && !inst.watchful
+  const want = busy || (!inst.blind && !rests && Boolean(inst.findPrey(inst.x, inst.y, guard ? Math.max(WAKE_R, inst.armR) : inst.armR * reachOf(inst))))
+  inst.arm = Math.max(0, Math.min(inst.awake, inst.arm + (want ? dt / (guard ? ARM_ALARM : ARM_TIME) : -dt / ARM_TIME)))
   inst.thorns.len = inst.thornLen * inst.arm
   inst.thorns.tipLen = inst.thornTip * inst.arm
 }
@@ -720,7 +788,7 @@ function armUp(inst, dt) {
 //
 function watchPrey(inst, dt) {
   const coil = inst.coil
-  if (coil.stage !== STAGE.NONE) return
+  if (coil.stage !== STAGE.NONE || inst.blind) return
   const prey = inst.restFor > 0 ? null : preyInReach(inst)
   inst.nearFor = prey && prey === coil.prey ? inst.nearFor + dt : 0
   coil.prey = prey
@@ -833,9 +901,9 @@ function runCoil(inst, dt) {
   held && !sees(inst, coil.prey) && letGo(inst)
   if (coil.stage === STAGE.LUNGE) return lunge(inst, dt)
   if (coil.stage === STAGE.RETRACT) return retract(inst)
-  if (coil.stage === STAGE.WRAP) return wrap(inst)
-  if (coil.stage === STAGE.HOLD) return hold(inst)
-  unwind(inst)
+  if (coil.stage === STAGE.WRAP) return wrap(inst, dt)
+  if (coil.stage === STAGE.HOLD) return hold(inst, dt)
+  unwind(inst, dt)
 }
 //
 // Lunging: its stalk eased from where it stood onto the spot it aims at,
@@ -873,21 +941,25 @@ function followPrey(inst, dt) {
 }
 function catchPrey(inst) {
   const coil = inst.coil
+  coil.fixed = false
+  coil.away = awayOf(inst)
+  coil.up = sideOf(inst, coil.shape.ax * coil.away, coil.shape.ay * coil.away)
+  coil.fixed = true
   coil.stage = STAGE.WRAP
   coil.t = 0
   coil.holdFor = coil.shape.kills ? SQUEEZE : coil.shape.hold || HOLD + Math.random() * HOLD_RANGE
   inst.onCatch(coil.prey)
 }
-function wrap(inst) {
+function wrap(inst, dt) {
   const coil = inst.coil
-  layCoil(inst, ease(coil.t / WRAP))
+  layCoil(inst, ease(coil.t / WRAP), dt)
   if (coil.t < WRAP) return
   coil.stage = STAGE.HOLD
   coil.t = 0
 }
-function hold(inst) {
+function hold(inst, dt) {
   const coil = inst.coil
-  layCoil(inst, 1)
+  layCoil(inst, 1, dt)
   coil.t >= coil.holdFor && letGo(inst)
 }
 //
@@ -901,9 +973,9 @@ function letGo(inst) {
   coil.stage = STAGE.UNWIND
   coil.t = 0
 }
-function unwind(inst) {
+function unwind(inst, dt) {
   const coil = inst.coil
-  layCoil(inst, 1 - ease(coil.t / UNWIND))
+  layCoil(inst, 1 - ease(coil.t / UNWIND), dt)
   coil.t >= UNWIND && startRetract(inst)
 }
 //
@@ -912,6 +984,7 @@ function unwind(inst) {
 //
 function startRetract(inst) {
   const coil = inst.coil
+  coil.fixed = false
   copyPoints(inst.reach, inst.from)
   coil.stage = STAGE.RETRACT
   coil.t = 0
@@ -931,9 +1004,9 @@ function retract(inst) {
 //
 // Its stalk coiled `share` of the way round its prey: from its foot to
 // where the coil begins, its loops on round the prey from there, its eye
-// on their end, off the prey.
+// on their end, off the prey (holding it, gliding there: HOLD_EYE_EASE).
 //
-function layCoil(inst, share) {
+function layCoil(inst, share, dt) {
   const coil = inst.coil
   layReach(inst, loopAt(inst, 0, coil.at))
   const end = TURN * COILS * share
@@ -945,8 +1018,11 @@ function layCoil(inst, share) {
   }
   const last = steps > 0 ? inst.loops[steps - 1] : inst.reach[SEGMENTS]
   const out = inst.loops[steps]
-  out.x = last.x + coil.nx * inst.eye.r * EYE_OVER
-  out.y = last.y + coil.ny * inst.eye.r * EYE_OVER - coil.shape.eyeUp
+  const glide = coil.stage === STAGE.HOLD ? Math.min(1, HOLD_EYE_EASE * dt) : 1
+  coil.eyeAt.x += (last.x + coil.nx * inst.eye.r * EYE_OVER - coil.eyeAt.x) * glide
+  coil.eyeAt.y += (last.y + coil.ny * inst.eye.r * EYE_OVER - coil.shape.eyeUp - coil.eyeAt.y) * glide
+  out.x = coil.eyeAt.x
+  out.y = coil.eyeAt.y
   inst.front[steps] = 1
   inst.loopCount = steps + 1
   setEye(inst, out)
@@ -960,10 +1036,10 @@ function layCoil(inst, share) {
 function loopAt(inst, a, out) {
   const coil = inst.coil
   const shape = coil.shape
-  const away = (shape.x - inst.x) * shape.ax + (shape.y - inst.y) * shape.ay < 0 ? -1 : 1
+  const away = awayOf(inst)
   const ax = shape.ax * away
   const ay = shape.ay * away
-  const up = sideOf(inst, ax, ay)
+  const up = coil.fixed ? coil.up : sideOf(inst, ax, ay)
   coil.nx = -ay * up
   coil.ny = ax * up
   const mid = -shape.half + 2 * shape.half * a / (TURN * COILS)
@@ -975,6 +1051,16 @@ function loopAt(inst, a, out) {
   out.x = cx + ax * along + coil.nx * r * Math.cos(a)
   out.y = cy + ay * along + coil.ny * r * Math.cos(a)
   return out
+}
+//
+// Which way along the prey's body its coil runs (1: the way shapeOf gives,
+// -1: the other): from the end nearer its foot — as fixed at the catch.
+//
+function awayOf(inst) {
+  const coil = inst.coil
+  const shape = coil.shape
+  if (coil.fixed) return coil.away
+  return (shape.x - inst.x) * shape.ax + (shape.y - inst.y) * shape.ay < 0 ? -1 : 1
 }
 //
 // Which side of the prey's body (across its way along it, ax ay) its coil
@@ -1004,15 +1090,6 @@ function layReach(inst, to) {
     inst.reach[i].x = v * v * v * inst.x + 3 * v * v * u * x1 + 3 * v * u * u * x2 + u * u * u * to.x
     inst.reach[i].y = v * v * v * inst.y + 3 * v * v * u * y1 + 3 * v * u * u * y2 + u * u * u * to.y
   }
-}
-//
-// How far a point lies from the segment a..b.
-//
-function toSegment(x, y, a, b) {
-  const dx = b.x - a.x
-  const dy = b.y - a.y
-  const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / ((dx * dx + dy * dy) || 1)))
-  return Math.hypot(x - a.x - dx * t, y - a.y - dy * t)
 }
 function setEye(inst, at) {
   inst.eye.x = at.x
@@ -1113,7 +1190,7 @@ function tickBlink(inst, dt) {
     inst.blinkWait -= dt
     inst.blinkWait <= 0 && (inst.blinkT = 0)
   }
-  inst.eye.close = Math.max(inst.blinkT >= 0 ? Math.sin(Math.PI * inst.blinkT) : 0, SPENT_LID * inst.spent, 1 - inst.awake)
+  inst.eye.close = inst.blind ? 1 : Math.max(inst.blinkT >= 0 ? Math.sin(Math.PI * inst.blinkT) : 0, SPENT_LID * inst.spent, 1 - inst.awake)
 }
 //
 // Its roots, its thorns (under the stalk: their roots go into it), the
@@ -1218,7 +1295,7 @@ function addLoops(inst, front) {
 //
 function perchSpan(inst) {
   const coil = inst.coil
-  if (inst.hidden || coil.stage !== STAGE.HOLD || !inst.perch(coil.prey)) return null
+  if (inst.hidden || inst.blind || coil.stage !== STAGE.HOLD || !inst.perch(coil.prey)) return null
   const half = perchR(inst) * PERCH_SHARE
   return { x1: inst.eye.x - half, x2: inst.eye.x + half }
 }

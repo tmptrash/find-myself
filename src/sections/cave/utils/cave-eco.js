@@ -70,10 +70,12 @@ const STEP_GAP = 0.06
 const SEEN_PAD = 140
 const TEND = 1
 //
-// The pool's woodlice: with none left in its pen (the pen the woodlice's
-// tunnel opens in: Burrow's `tunnel` hole) — eaten, or rolled and flung
-// out of it — one comes up that tunnel from far off every TUNNEL_EVERY s
-// till one is there again.
+// The pool's woodlice: with none to be seen out on the chamber's floor
+// (right of the guarding stalk-eye, Layout.GUARD_EYE_X — eaten, rolled
+// off, or all hidden down their burrows) and fewer there in all than the
+// pen the woodlice's tunnel opens in keeps (Burrow's `tunnel` hole), one
+// comes up that tunnel from far off every TUNNEL_EVERY s till one is out
+// there again.
 //
 const TUNNEL_EVERY = 8
 const PLENTY_RATE = 0.3
@@ -304,6 +306,7 @@ const HALF = 0.5
  * @param {(x: number, y: number, speed: number) => void} [cfg.onThud] - A woodlouse in sight (and shown) falling has hit the ground there at `speed` px/s
  * @param {(x: number, y: number, speed: number) => void} [cfg.onStep] - A foot of a newt in sight (and shown) has come down there, the newt going at `speed` px/s (no oftener than STEP_GAP s a newt)
  * @param {Object|null} [cfg.kept] - Its animals' places as keep gave them: they start there (else as the world first fills)
+ * @param {boolean} [cfg.wayOpen=false] - The way past the guarding stalk-eye is open already (see openWay)
  * @returns {Object} The world
  */
 export function create(cfg) {
@@ -339,6 +342,7 @@ export function create(cfg) {
     biteAt: { x: 0, y: 0 },
     tendIn: TEND,
     tunnelIn: TUNNEL_EVERY,
+    way: { open: Boolean(cfg.wayOpen) },
     arrive: { glowAphid: 0, worm: 0, louse: 0, blindNewt: 0, [NEWT_PEN_KEY]: 0, ...Object.fromEntries(Layout.LOUSE_PENS.map((pen, i) => [PEN_KEY + i, 0])) },
     pops: { ...E.population },
     shown: { glowAphid: true, worm: true, louse: true, blindNewt: true, runner: true, climber: true, ray: E.showGround },
@@ -458,6 +462,16 @@ export function onDrawNewts(inst, view) {
  */
 export function onDrawBlood(inst, view) {
   Blood.onDraw(inst.blood, inst.k, inst.parts, view, inst.shown.climber)
+}
+
+/**
+ * The guarding stalk-eye is blind: the way past it is open — the aphids
+ * creep on past it to the plants on its other side (cave-aphid.js
+ * DRIFT_PAST).
+ * @param {Object} inst - The world
+ */
+export function openWay(inst) {
+  inst.way.open = true
 }
 
 /**
@@ -598,6 +612,27 @@ export function louseTouching(inst, of, touches, r, except) {
     const louse = inst.lice[i]
     const round = Woodlouse.isBall(louse) ? Woodlouse.BALL_R : r
     if (louse !== except && Woodlouse.isCoilable(louse) && louse.vx !== 0 && touches(of, louse.x, louse.y, round)) return louse
+  }
+  return null
+}
+
+/**
+ * A woodlouse (shown, out of the burrows, not held) going `way` faster
+ * than `pace` — on its feet, rolling or flying — that touches a thing, as
+ * `touches(of, x, y, r)` tells (a ball: as round as it is; else `r`).
+ * @param {Object} inst - The world
+ * @param {*} of - What it may touch (passed on to `touches`)
+ * @param {(of: *, x: number, y: number, r: number) => boolean} touches - Whether a body touches it
+ * @param {number} r - A walking woodlouse's body's radius (px)
+ * @param {number} way - The way it goes (-1: left, 1: right)
+ * @param {number} pace - Px/s it goes faster than
+ * @returns {Object|null} The woodlouse, null: none
+ */
+export function louseRushing(inst, of, touches, r, way, pace) {
+  for (let i = 0; i < inst.lice.length && inst.shown.louse; i++) {
+    const louse = inst.lice[i]
+    const round = louse.state === Woodlouse.STATE.ROLLING || louse.state === Woodlouse.STATE.CURLED ? Woodlouse.BALL_R : r
+    if (louse.live && louse.den < 0 && !louse.coiled && louse.vx * way > pace && touches(of, louse.x, louse.y, round)) return louse
   }
   return null
 }
@@ -1093,7 +1128,7 @@ function isAphidHome(host) {
   return Boolean(host) && host.x >= Layout.APHID_HOME.x1 && host.x <= Layout.APHID_HOME.x2
 }
 function placeAphid(inst, host, grown, at) {
-  const aphid = Aphid.create({ hosts: inst.hosts, host, parts: inst.parts, grown, at })
+  const aphid = Aphid.create({ hosts: inst.hosts, host, parts: inst.parts, grown, at, way: inst.way })
   aphid.thinkAt = inst.time + Math.random() * THINK.aphid[1]
   aphid.thoughtAt = inst.time
   inst.aphids.push(aphid)
@@ -1193,11 +1228,11 @@ function unpenned(list) {
   return list.reduce((sum, animal) => sum + (animal.live && !animal.pen ? 1 : 0), 0)
 }
 //
-// The live woodlice within a pen's ends on its floor (`floor`: its index),
-// its own or not, crawling or down a burrow there.
+// The live woodlice on a floor (`floor`: its index) right of the guarding
+// stalk-eye: those out on it (`out`), else all of them, down a burrow too.
 //
-function liceIn(inst, pen, floor) {
-  return inst.lice.reduce((sum, louse) => sum + (louse.live && louse.floor === floor && louse.x >= pen.x1 && louse.x <= pen.x2 ? 1 : 0), 0)
+function liceRight(inst, floor, out) {
+  return inst.lice.reduce((sum, louse) => sum + (louse.live && louse.floor === floor && louse.x > Layout.GUARD_EYE_X && (!out || louse.den < 0) ? 1 : 0), 0)
 }
 //
 // A pen's own population: always its count, a newcomer as often as its
@@ -1336,14 +1371,14 @@ function tend(inst, dt) {
   throughTunnel(inst)
 }
 //
-// One more woodlouse up the tunnel for the pool's pen while none is in it
-// (see TUNNEL_EVERY).
+// One more woodlouse up the tunnel for the pool's pen while none is out
+// on the chamber's floor (see TUNNEL_EVERY).
 //
 function throughTunnel(inst) {
   const den = inst.holes.findIndex(hole => hole.tunnel)
   const hole = inst.holes[den]
   const pen = hole && Layout.LOUSE_PENS.find(p => hole.x >= p.x1 && hole.x <= p.x2)
-  if (!pen || liceIn(inst, pen, hole.floor) > 0) {
+  if (!pen || liceRight(inst, hole.floor, true) > 0 || liceRight(inst, hole.floor, false) >= pen.count) {
     inst.tunnelIn = TUNNEL_EVERY
     return
   }

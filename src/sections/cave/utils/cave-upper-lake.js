@@ -34,9 +34,9 @@ import * as Surface from './cave-surface.js'
 // FISH_BED_CLEAR px over the sand. Its pictures are baked once per live k.
 // Its water seeps down through the soil under it in channels
 // (cave-channels.js), drawn over that soil (onDrawChannels; nothing of them
-// out of the soil, nor over the bed: they run up under its sand): their
-// walls dark (the water's darkest shade), the water in them its own colour
-// CHANNEL_RIM px a side in.
+// out of the soil, nor in the wet band under its bed: they come out of
+// the foot of it): their walls dark (the water's darkest shade), the
+// water in them its own colour CHANNEL_RIM px a side in.
 //
 const COLORS = CAVE_CFG.water
 const WATER_KEY = 'cave0-upper-lake'
@@ -232,7 +232,8 @@ function sandTop(x) {
 //
 // The water down the channels (one picture over all of them): each piece
 // and fork filled dark, then its water inside, CHANNEL_RIM px a side in;
-// all of it outside the soil, or over the bed (in its sand), cleared.
+// all of it outside the soil, or over the foot of the wet band the water
+// leaves on the soil under its bed (BED_OVERLAP), cleared.
 //
 function bakeChannels(k) {
   const box = Channels.boxOf(CHANNEL_PAD)
@@ -257,7 +258,7 @@ function keepInSoil(ctx, box) {
   const h = box.y2 - box.y1
   const image = ctx.getImageData(0, 0, w, h)
   for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) Surface.isSoil(box.x1 + x, box.y1 + y) && box.y1 + y >= Layout.upperBedAt(box.x1 + x) || (image.data[(y * w + x) * RGBA + ALPHA] = 0)
+    for (let x = 0; x < w; x++) Surface.isSoil(box.x1 + x, box.y1 + y) && box.y1 + y >= Layout.upperBedAt(box.x1 + x) + BED_OVERLAP || (image.data[(y * w + x) * RGBA + ALPHA] = 0)
   }
   ctx.putImageData(image, 0, 0)
 }

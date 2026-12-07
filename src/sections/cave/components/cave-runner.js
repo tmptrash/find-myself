@@ -373,9 +373,10 @@ const HUNT_BAND = 120
 // One that was
 // caught does not turn up out of nowhere: it comes back in by the cave's
 // way in — at the top of the roots' shaft (the world's top edge, out of
-// sight), on one of its two walls (ENTRY_WALL px either side of its
-// middle: entrySpot) — and runs down into the cave: toward where it is
-// sent, or, sent nowhere it can get to, COME_IN px on along its run. A held runner is
+// sight), on its left wall (ENTRY_WALL px left of its middle: entrySpot;
+// the one the hero sees from where he lands) — and runs down into the
+// cave: toward where it is sent, or, sent nowhere it can get to, COME_IN
+// px on along its run. A held runner is
 // drawn with the middle of its body (HELD_UP sheet px over its hips) at
 // the point it is held by — or, gripped farther back, with a point so
 // many sheet px behind that at it; kicking, its toes swing KICK_PX sheet
@@ -752,11 +753,11 @@ export function dare(inst, to) {
 
 /**
  * Where a runner comes back into the cave: the top of the way in (the
- * roots' shaft, at the world's top edge), by one of its two walls.
+ * roots' shaft, at the world's top edge), by its left wall.
  * @returns {{x: number, y: number}} World spot (for snatch, comeFrom)
  */
 export function entrySpot() {
-  return { x: Layout.ENTRY_X + (Math.random() < HALF ? -ENTRY_WALL : ENTRY_WALL), y: 0 }
+  return { x: Layout.ENTRY_X - ENTRY_WALL, y: 0 }
 }
 
 /**

@@ -397,7 +397,12 @@ const GIANT_DEBUG_KEY = 'g'
 // Kaplay lands him on it. Just off something that moves (a woodlouse's
 // ball lying at the foot of a slope), the line of a floor STEP_UP px over
 // his feet at most catches him too — he steps up onto it (caught only
-// under his feet, he fell through the floor's rock).
+// under his feet, he fell through the floor's rock). So does the line of
+// the floor he was last on wherever it lies SLIP_UP px over his feet at
+// most: by a steep rise (the pool's banks) that line stands well over the
+// soil itself, and a hero moved on sideways under it — off his step, or
+// coming down along it — was caught nowhere and fell through the soil out
+// of the world.
 //
 const BODY_ABOVE_WORLD = 400
 const STEP_H = 40
@@ -405,6 +410,7 @@ const CATCH_TOL = 6
 const CATCH_EMBED = 2
 const CATCH_AHEAD = 1.5
 const STEP_UP = 18
+const SLIP_UP = 48
 const NO_SHIFT = { x: 0, y: 0 }
 const PHYSICS_STEP = 1 / 50
 const RIDE_SLACK = 16
@@ -568,8 +574,8 @@ const SPIT_LOUD = 1
 // by) and running off to where the hero is; every VISIT_EVERY..+RANGE s the hero
 // spends on the lake's left bank (VISIT_AWAY_RATE as often while he is not
 // on it) one runs out onto it, VISIT_IN..+RANGE px short of its edge —
-// one already on the bank's run, else one out of sight, coming in at the
-// way in.
+// one already on the bank's run, else one out of sight, coming in down the
+// way in's left wall.
 //
 const VISIT_EVERY = 20
 const VISIT_EVERY_RANGE = 20
@@ -582,11 +588,11 @@ const VISIT_AWAY_RATE = 0.25
 // runners for long — once none has been in it, in view, for
 // CALL_AFTER..+RANGE s, one runs in to a spot of the runs there in view
 // CALL_NEAR..CALL_FAR px from him (the spots every CALL_SPOT_EVERY run
-// points): one within CALL_REACH px of it whose run passes it, else one
-// from out of sight, coming in down the way in — turning up on its wall
-// CALL_HIDE px over the view's top, never lower than CALL_SHAFT_LOW (still
-// in the shaft): one sent from farther along its run, or from the world's
-// top, took up to half a minute to come.
+// points): one from out of sight, coming in down the way in's left wall —
+// turning up on it CALL_HIDE px over the view's top, never lower than
+// CALL_SHAFT_LOW (still in the shaft): one sent from the world's top took
+// up to half a minute to come —, else (none out of sight) one within
+// CALL_REACH px of it whose run passes it.
 //
 const CALL_ZONE_X = 560
 const CALL_ZONE_TOP = 360
@@ -1701,7 +1707,9 @@ function rideGround(inst, char) {
   }
   if (char.curPlatform?.() === step) return
   const ahead = Math.max(CATCH_TOL, (char.vel?.y ?? 0) * Math.max(inst.k.dt(), PHYSICS_STEP) * CATCH_AHEAD)
-  const hit = rising ? null : Ground.walkUnder(char.pos.x, Math.min(prevBottom, bottom) - (offMoving ? STEP_UP : CATCH_TOL), bottom + ahead)
+  const slipped = !rising && !inst.stepPlatform?.moving && lineY !== null && lineY < bottom - CATCH_TOL && lineY >= bottom - SLIP_UP
+  const from = slipped ? lineY - CATCH_TOL : Math.min(prevBottom, bottom) - (offMoving ? STEP_UP : CATCH_TOL)
+  const hit = rising ? null : Ground.walkUnder(char.pos.x, from, bottom + ahead)
   if (!hit) {
     placeStep(step, 0, PARK_Y)
     return
@@ -2488,9 +2496,9 @@ function callRunnerIn(inst) {
   inst.callAfter = CALL_AFTER + Math.random() * CALL_AFTER_RANGE
   inst.callSpots ??= wayInSpots()
   const spot = callSpot(inst.callSpots, hero, view)
-  if (!spot || about.some(runner => isWithin(runner.pos, spot, CALL_REACH) && Runner.sendTo(runner, spot))) return
+  if (!spot) return
   const away = about.filter(runner => !inView(runner.pos, view))
-  away.length && Runner.comeFrom(away[Math.floor(Math.random() * away.length)], entryOver(view), spot)
+  away.length ? Runner.comeFrom(away[Math.floor(Math.random() * away.length)], entryOver(view), spot) : about.some(runner => isWithin(runner.pos, spot, CALL_REACH) && Runner.sendTo(runner, spot))
 }
 //
 // The runners about that live in the lake hall (those under the lake are
@@ -2522,7 +2530,7 @@ function setRunnerCount(inst, n) {
   inst.haggyCtx.beings.length = 0
 }
 //
-// Where a called runner turns up: on a wall of the way in, just over the
+// Where a called runner turns up: on the way in's left wall, just over the
 // view's top (out of sight, a moment's run from it).
 //
 function entryOver(view) {

@@ -238,6 +238,16 @@ const REST_SLOPE = 0.14
 // rolled in and shoved back every other frame).
 //
 const LEAN_SPEED = 30
+//
+// The pool in the chamber's pocket (Layout.POCKET_POOL: every column of
+// its floor whose soil lies over POOL_DEEP px under its level is water)
+// it keeps out of: walking there, it goes no nearer the water than
+// POOL_SHORE px (its middle) and turns back; a ball rolling at it stops at
+// its edge as at a wall.
+//
+const POOL_SHORE = 14
+const POOL_DEEP = 1
+const pools = new Map()
 const BOUNCE = 0.28
 const BOUNCE_FROM = 240
 const LAND_KEEP = 0.8
@@ -1006,7 +1016,7 @@ function nearestHole(holes, floor, x, side, newtToo = false, who = null, eco = n
 function walk(inst, dt, eco, seen) {
   if (inst.into >= 0 && !lineUp(inst, eco)) return
   const floor = eco.floors[inst.floor]
-  const goal = toPen(inst, Math.max(floor.x1, Math.min(floor.x2, inst.goal)))
+  const goal = keepDry(inst, floor, toPen(inst, Math.max(floor.x1, Math.min(floor.x2, inst.goal))), POOL_SHORE)
   const dx = goal - inst.x
   const speed = inst.state === STATE.ESCAPE ? RUN : WALK
   if (Math.abs(dx) > 1 && Math.sign(dx) !== inst.dir) {
@@ -1532,8 +1542,10 @@ function rollOn(inst, dt, eco) {
   const drag = Math.min(Math.abs(inst.vx), ROLL_DRAG * dt) * Math.sign(inst.vx)
   inst.vx += (leans ? 0 : pull) * dt - drag
   Math.abs(inst.vx) < REST_SPEED && Math.abs(slope) < REST_SLOPE && (inst.vx = 0)
+  const was = inst.x
   inst.x += inst.vx * dt
   hitWalls(inst)
+  floor && keepBallDry(inst, floor, was)
   if (floor && inst.x > floor.x1 - EDGE_OUT && inst.x < floor.x2 + EDGE_OUT) {
     inst.y = restY(inst, floor)
     return dropIn(inst, floor, eco)
@@ -1568,6 +1580,44 @@ function restYAt(floor, x) {
     ground !== null && (y = Math.min(y, ground - Math.sqrt(BALL_R * BALL_R - dx * dx)))
   }
   return Number.isFinite(y) ? y : line
+}
+//
+// A ball that has rolled into the pool's water from its side of it (see
+// POOL_SHORE) put back at its edge, stopped.
+//
+function keepBallDry(inst, floor, was) {
+  const x = keepDry({ x: was }, floor, inst.x, BALL_R)
+  if (x === inst.x) return
+  inst.x = x
+  inst.vx = 0
+}
+//
+// A spot `x` on a floor held short of the pool's water by `shore` px on
+// the side `who` is on (one already in it is let walk out).
+//
+function keepDry(who, floor, x, shore) {
+  const span = poolOn(floor)
+  if (!span) return x
+  if (who.x <= span.x1 - shore) return Math.min(x, span.x1 - shore)
+  return who.x >= span.x2 + shore ? Math.max(x, span.x2 + shore) : x
+}
+//
+// The pool's water along a floor (null on any other floor), found once.
+//
+function poolOn(floor) {
+  if (floor.id !== Layout.POCKET_POOL.on) return null
+  if (pools.has(floor.id)) return pools.get(floor.id)
+  const pool = Layout.POCKET_POOL
+  let x1 = Infinity
+  let x2 = -Infinity
+  for (let x = Math.floor(pool.x1); x <= pool.x2; x++) {
+    if (Habitat.topY(floor, x) - pool.level <= POOL_DEEP) continue
+    x1 = Math.min(x1, x)
+    x2 = Math.max(x2, x)
+  }
+  const span = x1 <= x2 ? { x1, x2 } : null
+  pools.set(floor.id, span)
+  return span
 }
 function hitWalls(inst) {
   const x1 = Layout.wallFaceOver(-1, inst.y - BALL_R, inst.y + BALL_R) + BALL_R

@@ -61,19 +61,18 @@ import * as Atlas from '../utils/cave-atlas.js'
 // no shorter than TURN_THICK of its length (a body seen end on is as
 // thick as it is wide: never a flat sheet) — but turned from one way to
 // the other over FLIP_ARC rad of the bend, so nothing of it ever jumps;
-// its outline round the bend's far end rounded off (TURN_CAP of its
-// height round), not a straight up and down edge: a part is lowered by
-// how far it runs across the eye's way there (the sine of its turn, all
-// of it from TURN_CAP_FULL on — weighed by how much it runs across, the
-// head's neck coming back round stood up at the far end as a cut), its
-// head (TURN_HEAD of its length back from its tip; easing in over as much
-// again behind it) no lower than TURN_HEAD_LOW of its height, so its eye
-// stalks stay up on it — and not lowered at all while its tip leads on
-// round the bend, till it has turned so far that it runs across the eye's
-// way no more than TURN_LEAD (eased in from there till it runs across it
-// all): its nose is round of itself, and lowered as it set off round the
-// bend the head was squashed into an upright cut; it ends where it
-// started, facing the other way.
+// and its side round the bend bulges out as the body is round across: a
+// part pushed on out the bend's way by up to TURN_BULGE of its own height
+// (the picture's body over its sole there, TOP_ALPHA opaque, read off at
+// bake) — most at BULGE_AT of that height, round from there up to none at
+// its top and down to BULGE_SOLE of the most at its sole (pushed as much
+// all the way down, its side stood upright there) —, as far as it runs
+// across the eye's way (the share it does not run along it, to the
+// TURN_BULGE_POW): seen end on at the bend's far end, its outline is the
+// round of its side, never an upright cut; and never lowered: its head
+// and its eye stalks keep their height (lowered there, the head sank and
+// its stalks stood out of it cut off); it ends where it started, facing
+// the other way.
 //
 // Its two eye stalks sway on their own (STALK_SWAY rad on two slow waves of
 // STALK_HZ, each its own phases; reaching STALK_EXT longer or shorter now
@@ -87,8 +86,8 @@ import * as Atlas from '../utils/cave-atlas.js'
 // Its ways: creeping (the cfg's crawlSpeed, its pace easing at ACCEL
 // px/s²); now and then (IDLE_CHANCE a second) resting IDLE_TIME..+RANGE s;
 // before the end of where it may creep (its span, x1..x2), an edge
-// (nothing to lie on as far past its head as its turn's bend reaches,
-// twice LOOK_AHEAD px more) or a rise or a drop steeper than MAX_SLOPE it stops
+// (nothing to lie on as far past its head as its turn's bend and its
+// side's bulge reach, twice LOOK_AHEAD px more) or a rise or a drop steeper than MAX_SLOPE it stops
 // and looks at it INSPECT_TIME..+RANGE s, then turns.
 // Nothing under its middle (the hero pushed it off — walking into it he
 // shoves it before him, no farther a frame than he steps, its body kept
@@ -161,11 +160,11 @@ const TURN_THICK = 0.8
 const FLIP_ARC = 0.35
 const TURN_PEAK = 1.5
 const TURN_R_LEAST = 0.08
-const TURN_CAP = 0.75
-const TURN_CAP_FULL = 0.5
-const TURN_HEAD = 0.25
-const TURN_HEAD_LOW = 0.6
-const TURN_LEAD = 0.5
+const TURN_BULGE = 0.32
+const TURN_BULGE_POW = 2
+const BULGE_AT = 0.35
+const BULGE_SOLE = 0.55
+const TOP_ALPHA = 128
 const STALK_SWAY = 0.14
 const STALK_HZ = [0.13, 0.31]
 const STALK_EXT = 0.06
@@ -261,7 +260,7 @@ export function create(cfg) {
     uv: look.uv,
     back: [],
     front: [],
-    cols: Array.from({ length: COLS + 1 }, () => ({ x: 0, y: 0, nx: 0, ny: -1, tx: 1, ty: 0, cos: 1, shown: 1, cap: 1, d: 0 })),
+    cols: Array.from({ length: COLS + 1 }, () => ({ x: 0, y: 0, nx: 0, ny: -1, tx: 1, ty: 0, cos: 1, shown: 1, d: 0 })),
     sole: null,
     laid: false,
     trail: [],
@@ -421,19 +420,27 @@ function startTurn(inst) {
   setState(inst, STATE.TURN)
   inst.turnP = 0
   inst.tailX0 = inst.head - inst.dir * inst.len
-  inst.turnR = Math.max(inst.len * TURN_R_LEAST, Math.min(inst.len * TURN_R, roomAhead(inst) - LOOK_AHEAD))
+  inst.turnR = Math.max(inst.len * TURN_R_LEAST, Math.min(inst.len * TURN_R, roomAhead(inst) - LOOK_AHEAD - bulgeMost(inst)))
 }
 //
 // How far on past its head what it lies on goes (as far as its turn's
-// bend may reach at the most); its bend stays LOOK_AHEAD px short of that.
+// bend and its side's bulge may reach at the most); its bend's bulge
+// stays LOOK_AHEAD px short of that.
 //
 function roomAhead(inst) {
-  const most = inst.len * TURN_R
+  const most = inst.len * TURN_R + bulgeMost(inst) + LOOK_AHEAD
   for (let d = LOOK_AHEAD; d <= most; d += LOOK_AHEAD) {
     const x = inst.head + inst.dir * d
     if (x > inst.x2 || x < inst.x1 || inst.surface(inst.support, x) === null) return d - LOOK_AHEAD
   }
   return most
+}
+//
+// How far its side bulges out at the most going round the bend (see
+// TURN_BULGE).
+//
+function bulgeMost(inst) {
+  return inst.look.h * TURN_BULGE
 }
 function turn(inst, dt) {
   inst.gaze += -inst.gaze * Math.min(1, CFG.stalkReact * dt)
@@ -514,7 +521,7 @@ function ease(inst, want, dt) {
 //
 function blocked(inst) {
   const ahead = inst.head + inst.dir * LOOK_AHEAD
-  const bend = inst.head + inst.dir * (LOOK_AHEAD * 2 + inst.len * TURN_R)
+  const bend = inst.head + inst.dir * (LOOK_AHEAD * 2 + inst.len * TURN_R + bulgeMost(inst))
   const tail = inst.head - inst.dir * inst.len
   if (Math.max(bend, tail) > inst.x2 || Math.min(bend, tail) < inst.x1) return true
   const y = inst.surface(inst.support, ahead)
@@ -588,7 +595,6 @@ function pose(inst, dt) {
     col.d = (look.w - px) * look.scale * (1 + squash * HALF) * (1 + stretchAt(inst, px))
     col.cos = 1
     col.shown = 1
-    col.cap = 1
   })
   if (inst.state === STATE.CLING) return wrapRound(inst)
   inst.state === STATE.TURN ? layTurn(inst) : cols.forEach(col => (col.x = inst.head - inst.dir * col.d))
@@ -669,29 +675,6 @@ function layTurn(inst) {
   }
   cols[0].x = turnX(inst, tail, long, r)
   for (let c = 1; c < cols.length; c++) cols[c].x = cols[c - 1].x + inst.dir * (cols[c - 1].d - cols[c].d) * (cols[c].shown + cols[c - 1].shown) * HALF
-  capTurn(inst)
-}
-//
-// The bend's far end rounded off (see TURN_CAP): each part going round the
-// bend (as it runs across the eye's way, see TURN_CAP_FULL) lower the
-// nearer it lies to the outline's far end, on a round of TURN_CAP of its
-// height — its head no lower than TURN_HEAD_LOW of its height, and left
-// as it is while its tip leads round the bend (see TURN_LEAD).
-//
-function capTurn(inst) {
-  const cols = inst.cols
-  let far = -Infinity
-  cols.forEach(col => (far = Math.max(far, col.x * inst.dir)))
-  const round = inst.look.h * TURN_CAP
-  const head = inst.len * TURN_HEAD
-  const lead = smooth(cols[COLS].cos / TURN_LEAD)
-  cols.forEach(col => {
-    const d = far - col.x * inst.dir
-    const ofHead = 1 - smooth((col.d - head) / head)
-    const arc = d >= round ? 1 : Math.sqrt(1 - ((round - d) / round) ** 2)
-    const share = Math.min(1, Math.sqrt(1 - col.cos * col.cos) / TURN_CAP_FULL) * (1 - lead * ofHead)
-    col.cap = 1 - share * (1 - arc) * (1 - TURN_HEAD_LOW * ofHead)
-  })
 }
 //
 // How long a part of it `s` px along the U looks seen from the side, by
@@ -767,7 +750,8 @@ function groundAt(inst, x) {
 //
 // Every vertex of the mesh off its column's sole point: up square to the
 // soil by its height over the picture's sole (squashed landing), on along
-// the soil by its sole's wave (and its flank's swell).
+// the soil by its sole's wave (and its flank's swell), and — going round
+// the bend — out the bend's way by its side's bulge (see TURN_BULGE).
 //
 function layVertices(inst, squash) {
   const { look, cols, pts } = inst
@@ -777,15 +761,27 @@ function layVertices(inst, squash) {
     const px = c / COLS * look.w
     const wave = Math.sin(TAU * px / (look.w * WAVE_LEN) - inst.phase)
     const way = inst.dir * Math.sign(col.cos || 1) * Math.abs(col.cos)
+    const tall = SOLE_Y - look.tops[c]
+    const bulge = TURN_BULGE * tall * look.scale * (1 - Math.abs(col.cos)) ** TURN_BULGE_POW
     for (let r = 0; r <= ROWS; r++) {
       const py = look.rows[r]
       const sole = smooth((py - (SOLE_Y - SOLE_BAND)) / SOLE_BAND)
       const flank = smooth((py - (SOLE_Y - FLANK_BAND)) / (FLANK_BAND - SOLE_BAND)) * (1 - sole)
-      const up = ((SOLE_Y - py) * look.scale * (1 - squash) + flank * FLANK * amp * Math.max(0, wave) ** 2) * col.cap
-      const on = sole * amp * wave * way
+      const up = (SOLE_Y - py) * look.scale * (1 - squash) + flank * FLANK * amp * Math.max(0, wave) ** 2
+      const t = tall > 0 ? Math.max(0, Math.min(1, (SOLE_Y - py) / tall)) : 1
+      const on = sole * amp * wave * way + bulge * sideRound(t)
       pts[c * (ROWS + 1) + r].set(col.x + col.tx * on * inst.dir + col.nx * up, col.y + col.ty * on * inst.dir + col.ny * up)
     }
   }
+}
+//
+// How far its side bulges out at a share of its height (see BULGE_AT): a
+// quarter ellipse up to none at its top, a flatter one down to BULGE_SOLE
+// at its sole.
+//
+function sideRound(t) {
+  if (t >= BULGE_AT) return Math.sqrt(Math.max(0, 1 - ((t - BULGE_AT) / (1 - BULGE_AT)) ** 2))
+  return Math.sqrt(1 - ((BULGE_AT - t) / BULGE_AT) ** 2 * (1 - BULGE_SOLE * BULGE_SOLE))
 }
 //
 // The mesh's triangles, the part of it turned round (nearer the eye) last.
@@ -925,7 +921,24 @@ function bake(k) {
   const uv = []
   for (let c = 0; c <= COLS; c++) rows.forEach(y => uv.push(k.vec2(c / COLS, (y - BODY_TOP) / (h - BODY_TOP))))
   const stalks = parts.map((part, i) => bakeStalk(k, src, image, part, i, f, scale))
-  return { w, h: (SOLE_Y - BODY_TOP) * scale, scale, rows, uv, stalks }
+  return { w, h: (SOLE_Y - BODY_TOP) * scale, scale, rows, uv, stalks, tops: bodyTops(bodyImage) }
+}
+//
+// The top of the picture's body (its stalks cut away) over each column of
+// the mesh: its highest pixel at least TOP_ALPHA opaque within the
+// column's width (the sole where there is none).
+//
+function bodyTops(image) {
+  const { width: w, data } = image
+  const half = w / COLS * HALF
+  return Array.from({ length: COLS + 1 }, (_, c) => {
+    const x1 = Math.max(0, Math.round(c / COLS * w - half))
+    const x2 = Math.min(w - 1, Math.round(c / COLS * w + half))
+    for (let y = BODY_TOP; y < SOLE_Y; y++) {
+      for (let x = x1; x <= x2; x++) if (data[(y * w + x) * 4 + 3] >= TOP_ALPHA) return y
+    }
+    return SOLE_Y
+  })
 }
 //
 // The two eye stalks: the biggest piece of the picture over DOME (alpha

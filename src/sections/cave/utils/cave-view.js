@@ -1,5 +1,6 @@
 import { getRGB } from '../../../utils/helper.js'
 import * as Lead from '../../../utils/camera-lead.js'
+import { raiseOf } from '../../../utils/camera-raise.js'
 import * as Layout from './cave-layout.js'
 import { CAVE_CFG } from '../cfg.js'
 //
@@ -14,8 +15,10 @@ const CORNER_RADIUS = 20
 const CORNER_SPRITE = 'cave0-corner-v1'
 const CORNER_ARC_END = 1.5
 //
-// Camera: hero sits a little above the window centre (the level descends),
-// smooth follow speed, and a faster catch-up while falling — blended in
+// Camera: hero sits a little above the window centre (the level descends;
+// on a phone or a tablet the camera stands higher and he under the
+// centre: camera-raise.js, lookOf), smooth follow speed, and a faster
+// catch-up while falling — blended in
 // with the fall speed (between FALL_SPEED_FROM and FALL_SPEED_TO) and eased
 // over time, so the camera never lurches when the rate changes. On a
 // screen held upright, and on a phone or a tablet held on its side, it
@@ -30,7 +33,7 @@ const CORNER_ARC_END = 1.5
 // a steady beat, not ever further apart — the world stepping a pixel now
 // and then at uneven gaps read as the camera jerking.
 //
-export const LOOK_DOWN_FRAC = 0.12
+const LOOK_DOWN_FRAC = 0.12
 const FOLLOW_RATE = 6
 const FALL_FOLLOW_RATE = 11
 const FALL_SPEED_FROM = 300
@@ -64,6 +67,7 @@ export function create(k) {
     winH,
     camX: winW / 2,
     camY: winH / 2,
+    look: lookOf(winH),
     rate: FOLLOW_RATE,
     lead: Lead.create(k),
     frameRgb: getRGB(k, CAVE_CFG.colors.frame)
@@ -79,8 +83,18 @@ export function create(k) {
 export function snapTo(inst, x, y) {
   Lead.reset(inst.lead, x)
   inst.camX = clampX(inst, x)
-  inst.camY = clampY(inst, y + inst.winH * LOOK_DOWN_FRAC)
+  inst.camY = clampY(inst, y + inst.look)
   apply(inst)
+}
+
+/**
+ * How far under the hero (world px) the camera centres for a window this
+ * tall (see LOOK_DOWN_FRAC; negative: over him).
+ * @param {number} h - Window height (world px)
+ * @returns {number}
+ */
+export function lookOf(h) {
+  return h * LOOK_DOWN_FRAC - raiseOf(h)
 }
 
 /**
@@ -98,7 +112,7 @@ export function follow(inst, x, y, vy) {
   const aimX = clampX(inst, x + Lead.update(inst.lead, inst.k, x, inst.winW))
   inst.camX = Lead.leads(inst.lead) ? aimX : approach(inst.camX, aimX, t, dt)
   Lead.settle(inst.lead, x, inst.camX)
-  inst.camY = approach(inst.camY, clampY(inst, y + inst.winH * LOOK_DOWN_FRAC), t, dt)
+  inst.camY = approach(inst.camY, clampY(inst, y + inst.look), t, dt)
   apply(inst)
 }
 

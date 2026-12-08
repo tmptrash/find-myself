@@ -1,4 +1,5 @@
 import * as Lead from '../../../utils/camera-lead.js'
+import { raiseOf } from '../../../utils/camera-raise.js'
 //
 // Forest level camera — one world pixel is always one screen pixel. The
 // playfield (a fixed world rectangle) fills the whole screen and the camera
@@ -11,7 +12,8 @@ import * as Lead from '../../../utils/camera-lead.js'
 //
 // With a vertical rest the camera stays at the height it has for a hero at
 // restY and only rises by as much as he climbs above riseY (higher than the
-// rest, e.g. a high branch).
+// rest, e.g. a high branch). On a phone or a tablet it stands higher over
+// him (camera-raise.js: he is under the screen's middle).
 //
 const FOLLOW_Y_RATE = 8
 //
@@ -54,6 +56,7 @@ export function create(cfg) {
     minCamY,
     maxCamY: minCamY + playH - viewH,
     camY: minCamY,
+    raise: raiseOf(viewH),
     rest,
     //
     // 1 = full playfield; higher values zoom in (Kaplay camScale).
@@ -136,7 +139,7 @@ export function followHero(inst, heroX, heroY, pixelAlignX = true, freeY = false
   // point — no upright look-ahead, and free to rise above the playfield's top
   // (its sky band shows there) instead of keeping the hero's framing.
   //
-  const clamped = clampCamY(inst, followY(inst, heroY, freeY))
+  const clamped = clampCamY(inst, followY(inst, heroY, freeY) - inst.raise)
   const targetY = filmShare > 0 ? clamped + (Math.min(inst.maxCamY, heroY) - clamped) * filmShare : clamped
   inst.camY += (targetY - inst.camY) * Math.min(1, inst.k.dt() * (filmShare > 0 ? FILM_FOLLOW_Y_RATE : FOLLOW_Y_RATE))
   placeCamera(inst, heroX, pixelAlignX, filmShare)
@@ -150,7 +153,7 @@ export function followHero(inst, heroX, heroY, pixelAlignX = true, freeY = false
  * @param {boolean} [freeY=false] - Follow him vertically everywhere (ignore the rest)
  */
 export function snapToHero(inst, heroX, heroY, freeY = false) {
-  inst.camY = clampCamY(inst, followY(inst, heroY, freeY))
+  inst.camY = clampCamY(inst, followY(inst, heroY, freeY) - inst.raise)
   Lead.reset(inst.lead, heroX)
   placeCamera(inst, heroX, true)
 }

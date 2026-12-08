@@ -6,7 +6,7 @@ import * as Atlas from './cave-atlas.js'
 import * as Earth from './cave-earth.js'
 import * as Layout from './cave-layout.js'
 import * as Surface from './cave-surface.js'
-import { LOOK_DOWN_FRAC } from './cave-view.js'
+import { lookOf } from './cave-view.js'
 //
 // The back of the cave: one picture behind the platforms on its own
 // parallax layer (it goes by SPEED as fast as the world as the camera
@@ -170,7 +170,7 @@ export function paintBackdrop(ctx, rect) {
 function bakeLayer(k, view) {
   const pic = picture()
   const xs = axisPieces(view.w, Layout.WORLD_W, 0)
-  const ys = axisPieces(view.h, Layout.WORLD_H, view.h * LOOK_DOWN_FRAC)
+  const ys = axisPieces(view.h, Layout.WORLD_H, lookOf(view.h))
   const canvas = document.createElement('canvas')
   canvas.width = Math.ceil(xs.len / BAKE_DOWN)
   canvas.height = Math.ceil(ys.len / BAKE_DOWN)

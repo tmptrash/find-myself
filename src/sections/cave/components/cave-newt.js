@@ -38,7 +38,8 @@ import { CAVE_CFG } from '../cfg.js'
 // over itself as it went in. Then it swings round where it stands as it
 // does in a chamber — its body drawn in along the floor toward its middle
 // and out again the other way, never folded. What still runs the old
-// way lies farther from the eye: drawn that much higher, thinner by
+// way lies farther from the eye: drawn only FAR_LIFT as much higher (all
+// of it, it rose off the ground as it came round), thinner by
 // FAR_THIN of itself per px farther (FAR_LEAST at the least) and darker
 // by FAR_DARK (FAR_DARKEST at the most), a pair of legs under a part of it
 // darker than LEGS_BEHIND drawn behind its body as its far legs are, its legs
@@ -165,6 +166,7 @@ const TURN = { a: 18, b: 14 }
 const TURN_PACE = 1.2
 const TURN_RUSH = 260
 const TURN_GAP = 50
+const FAR_LIFT = 0.2
 const FAR_THIN = 0.006
 const FAR_LEAST = 0.75
 const FAR_DARK = 0.025
@@ -3107,8 +3109,8 @@ function lay(inst, floor, seen, dt = 0) {
   for (let i = 0; i < SPINE; i++) {
     inst.fixed[i] || layOnFloor(inst, i, mouth, look)
     const far = inst.pz[i] - inst.z
-    inst.xs[i] += inst.pnx[i] * far
-    inst.ys[i] += inst.pny[i] * far
+    inst.xs[i] += inst.pnx[i] * far * FAR_LIFT
+    inst.ys[i] += inst.pny[i] * far * FAR_LIFT
     inst.girth[i] = Math.max(FAR_LEAST, 1 - far * FAR_THIN)
     inst.shade[i] = Math.min(FAR_DARKEST, Math.max(0, far * FAR_DARK))
     inst.deep ||= far > 0
@@ -3530,10 +3532,10 @@ function carry(inst, dt) {
   inst.hind.stride = stride
   inst.frontSide = setPose(inst, SHOULDER, DEN_REACH)
   inst.frontSet ? Legs.onUpdate(inst.front, inst.pose, dt) : Legs.place(inst.front, inst.pose)
-  layHands(inst.frontHands, inst.front, inst.pose, inst.pnx[SHOULDER], inst.pny[SHOULDER])
+  layHands(inst.frontHands, inst.front, inst.pose)
   inst.hindSide = setPose(inst, HIP, -DEN_REACH)
   inst.hindSet ? Legs.onUpdate(inst.hind, inst.pose, dt) : Legs.place(inst.hind, inst.pose)
-  layHands(inst.hindHands, inst.hind, inst.pose, inst.pnx[HIP], inst.pny[HIP])
+  layHands(inst.hindHands, inst.hind, inst.pose)
   inst.frontSet = true
   inst.hindSet = true
   clearOfMouth(inst)
@@ -3570,7 +3572,7 @@ function setPose(inst, at, reach) {
   pose.rays = onFloor
   pose.drop = dropOf(inDen ? Burrow.floorAt(inst.holes[inst.pden[at]], inst.pv[at]) : -1, onFloor, legs)
   pose.reach = inDen ? reach : undefined
-  pose.up = onFloor ? inst.pz[at] - inst.z : 0
+  pose.up = onFloor ? (inst.pz[at] - inst.z) * FAR_LIFT : 0
   return pose.side
 }
 //
@@ -3592,21 +3594,23 @@ function drawLeg(inst, k, parts, legs, i, n, mirrored, far, hand) {
 // floor the ground right under it (felt HAND_FEEL px either side of its
 // foot: a slope, a stone's rounded top — a side more than HAND_EDGE px off
 // the foot's own ground is over an edge: the hand lies along its own
-// side), else what the body lies along (`nx`, `ny`: the way that faces
-// off it, a wall's, a burrow's) — the picture's
+// side), else what its feet stand on as its legs are set (pose: the side
+// they reach to from the way the body runs — a wall, a ceiling, a
+// burrow's floor, its feet splayed along it; the spine's own normal there
+// turned the hands round in a burrow) — the picture's
 // fingers along that the way the body runs (pose), its palm to it (the
 // foot stands its sole over it: legs.sole), turned, and mirrored where
 // that frame turns the other way. A foot in the air hangs its fingers
 // down (up to HAND_DROOP rad at the top of its step) and lays them flat
 // again as it comes down.
 //
-function layHands(hands, legs, pose, nx, ny) {
+function layHands(hands, legs, pose) {
   for (let i = 0; i < legs.n; i++) {
     const hand = hands[i]
     const slope = pose.rays ? slopeUnder(legs, i, pose) : null
     const len = Math.hypot(slope ?? 0, 1)
-    const gx = slope === null ? nx : slope / len
-    const gy = slope === null ? ny : -1 / len
+    const gx = slope === null ? pose.fy * pose.side : slope / len
+    const gy = slope === null ? -pose.fx * pose.side : -1 / len
     const way = -gy * pose.fx + gx * pose.fy >= 0 ? 1 : -1
     const tx = -gy * way
     const ty = gx * way

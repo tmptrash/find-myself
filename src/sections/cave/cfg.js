@@ -93,7 +93,12 @@ export const CAVE_CFG = {
     // as the rock there — the layer's rockiness times the clusters (smooth
     // noise over `cluster` px, nothing under clusterLo, whole from
     // clusterHi: dense groups, clean stretches between; clusterFloor of
-    // the layer's rock even there). Sizes big to
+    // the layer's rock even there) — and along the soil block's joins
+    // (where its picture repeats: a straight line would show) as rocky as
+    // seamRock within seamReach px of a join, the more the nearer, patchy
+    // along it (seamLeast … 1 by a noise over seamPatch px), a spot
+    // looked at every seamStep px along it besides: groups of stones over
+    // every join. Sizes big to
     // small, by `share` of the stones: height (px: least, range), how much
     // of it sinks under the soil (`burial`: least, range), how far it is
     // pulled toward the soil's own colour (`blend`) or toward the cool
@@ -115,6 +120,11 @@ export const CAVE_CFG = {
       clusterLo: 0.38,
       clusterHi: 0.58,
       clusterFloor: 0.06,
+      seamReach: 34,
+      seamStep: 8,
+      seamRock: 0.95,
+      seamLeast: 0.35,
+      seamPatch: 90,
       sizes: [
         { share: 0.05, h: [40, 34], burial: [0.18, 0.22], blend: 0.04, cool: 0.1, closest: 1.15, rock: 0.45 },
         { share: 0.22, h: [18, 18], burial: [0.22, 0.28], blend: 0.12, cool: 0.1, closest: 1, rock: 0.2 },

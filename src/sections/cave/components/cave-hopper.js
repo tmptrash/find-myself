@@ -24,11 +24,22 @@ import * as Surface from '../utils/cave-surface.js'
 // its leap (or AIR_OPEN s into it) it spreads its wings (over OPEN_TIME s)
 // and flies on, flapping at FLAP_HZ: its flight eased (FLY_EASE a second)
 // to FLY_SPEED px/s the way it faces, sinking only FLY_SINK px/s — for
-// FLY_TIME..+RANGE s, most often short (the share of RANGE squared), now
-// and then long enough to cross the lake; fleeing, as often long as
-// short. Then it folds them and drops. Where its middle
-// meets the soil it lands — on the crawl run there (within LAND_FIND px):
-// its feet put down at once. A jump is tried before it is taken (its whole
+// FLY_TIME..+RANGE s at the most (of its own reach: temper.reach), most
+// often short (the share of RANGE squared), now and then long enough to
+// cross the lake; fleeing, as often long as short. On the way it decides
+// for itself when to come down: after FLY_LEAST s, every DECIDE_EVERY s
+// as likely as its own urge (temper.urge a second), if folding its wings
+// now lands it well, it folds them. Then it drops. Where its middle
+// meets the soil it lands — on the crawl run there (within LAND_FIND px;
+// hitting soil with none that near, it grabs the nearest within GRAB_FIND
+// px — a platform's side, its underside — and jumps on from there; with
+// none at all it stops dead and drops): its feet put down at once.
+// Each has a temper of its own, drawn when it is made (TEMPER: least,
+// range): how far it likes to fly (`reach`, of FLY_TIME_RANGE), its urge
+// to come down (`urge`), how often it jumps (`jumps`, times
+// JUMP_EVERY..+RANGE), its pace (`pace`, times WALK_SPEED), how near it
+// lets the hero come (`fear`, times FEAR_R) and how hard it springs
+// (`spring`, times JUMP_SPEED). A jump is tried before it is taken (its whole
 // flight worked out by the same steps, SIM_STEP s each, for SIM_MOST s at
 // the most): only one that lands on soil it may walk on, crosses no water
 // (the lake, the pool) and stays in the world — the first such of its
@@ -90,6 +101,10 @@ const SIM_STEP = 1 / 30
 const SIM_MOST = 9
 const MARCH = 3
 const AIR_MOST = 11
+const FLY_LEAST = 0.35
+const DECIDE_EVERY = 0.2
+const GRAB_FIND = 70
+const TEMPER = { reach: [0.25, 0.75], urge: [0.15, 1.1], jumps: [0.6, 0.9], pace: [0.7, 0.6], fear: [0.8, 0.5], spring: [0.88, 0.24] }
 //
 // Legs (sheet px in its frame): each pair's hip (a point of the body's
 // sprite, levelled with it), where its foot rests (ahead of the hip, on
@@ -186,6 +201,8 @@ export function create(cfg) {
     way: Math.random() < HALF ? -1 : 1,
     speed: 0,
     modeFor: PAUSE_TIME * Math.random(),
+    temper: temperOf(),
+    decideIn: 0,
     jumpIn: JUMP_EVERY + Math.random() * JUMP_EVERY_RANGE,
     planIn: 0,
     launchFly: 0,
@@ -283,7 +300,7 @@ export function onDraw(inst, view) {
 // a jump.
 //
 function onSoil(inst, dt, hero, seen) {
-  const near = hero && Math.hypot(hero.x - inst.x, hero.y - inst.y) < FEAR_R
+  const near = hero && Math.hypot(hero.x - inst.x, hero.y - inst.y) < FEAR_R * inst.temper.fear
   if (near && inst.mode !== MODE.SQUAT) planJump(inst, hero.x)
   inst.modeFor -= dt
   if (inst.mode === MODE.SQUAT) return squat(inst, dt)
@@ -291,7 +308,7 @@ function onSoil(inst, dt, hero, seen) {
   inst.jumpIn -= inst.mode === MODE.PAUSE ? dt : 0
   if (inst.modeFor > 0) return frame(inst)
   if (seen && inst.mode === MODE.PAUSE && inst.jumpIn <= 0) {
-    inst.jumpIn = JUMP_EVERY + Math.random() * JUMP_EVERY_RANGE
+    inst.jumpIn = (JUMP_EVERY + Math.random() * JUMP_EVERY_RANGE) * inst.temper.jumps
     planJump(inst, null)
     if (inst.mode === MODE.SQUAT) return frame(inst)
   }
@@ -308,7 +325,7 @@ function setMode(inst, mode, time, range) {
 function startWalk(inst) {
   const away = Math.hypot(inst.x - inst.home.x, inst.y - inst.home.y) > HOME_R
   away ? (inst.way = Math.sign((inst.home.x - inst.x) * inst.p.tx + (inst.home.y - inst.y) * inst.p.ty) || inst.way) : Math.random() < TURN_CHANCE && (inst.way = -inst.way)
-  inst.speed = WALK_SPEED + Math.random() * WALK_SPEED_RANGE
+  inst.speed = (WALK_SPEED + Math.random() * WALK_SPEED_RANGE) * inst.temper.pace
   setMode(inst, MODE.WALK, WALK_TIME, WALK_TIME_RANGE)
 }
 function walk(inst, dt) {
@@ -372,7 +389,7 @@ function planJump(inst, fromX) {
   }
   if (fromX === null) return
   inst.way = Math.sign((inst.x - fromX) * inst.p.tx) || inst.way
-  inst.speed = WALK_SPEED + WALK_SPEED_RANGE
+  inst.speed = (WALK_SPEED + WALK_SPEED_RANGE) * inst.temper.pace
   setMode(inst, MODE.WALK, WALK_TIME, WALK_TIME_RANGE)
 }
 //
@@ -385,12 +402,12 @@ function tryLaunch(inst, side, angle, fromX) {
   const along = Math.sign(p.tx) === side || p.tx === 0 ? 1 : -1
   const tx = p.tx * along
   const ty = p.ty * along
-  const vx = (tx * Math.cos(angle) + p.nx * Math.sin(angle)) * JUMP_SPEED
-  const vy = (ty * Math.cos(angle) + p.ny * Math.sin(angle)) * JUMP_SPEED
+  const vx = (tx * Math.cos(angle) + p.nx * Math.sin(angle)) * JUMP_SPEED * inst.temper.spring
+  const vy = (ty * Math.cos(angle) + p.ny * Math.sin(angle)) * JUMP_SPEED * inst.temper.spring
   const share = fromX === null ? Math.random() * Math.random() : Math.random()
-  const flyFor = FLY_TIME + share * FLY_TIME_RANGE
+  const flyFor = FLY_TIME + share * FLY_TIME_RANGE * inst.temper.reach
   const face = Math.sign(vx) || side
-  const hit = simulate(inst, vx, vy, flyFor, face)
+  const hit = simulate(inst, inst.x, inst.y, vx, vy, 0, flyFor, face)
   if (!hit || (fromX !== null && Math.abs(hit.x - fromX) < Math.abs(inst.x - fromX))) return false
   inst.vx = vx
   inst.vy = vy
@@ -399,17 +416,18 @@ function tryLaunch(inst, side, angle, fromX) {
   return true
 }
 //
-// A flight followed through (see fly) from where it stands: the run's
-// point it lands on, or null (water, out of the world, no soil to walk
-// on, or none within SIM_MOST s).
+// A flight followed through (see fly) from a point (where it stands, or
+// where it is in the air `t0` s into its flight): the run's point it
+// lands on, or null (water, out of the world, no soil to walk on, or none
+// within SIM_MOST s).
 //
-function simulate(inst, vx, vy, flyFor, face) {
+function simulate(inst, x, y, vx, vy, t0, flyFor, face) {
   const f = inst.sim
-  f.x = inst.x
-  f.y = inst.y
+  f.x = x
+  f.y = y
   f.vx = vx
   f.vy = vy
-  for (let t = 0; t < SIM_MOST; t += SIM_STEP) {
+  for (let t = t0; t < t0 + SIM_MOST; t += SIM_STEP) {
     const wasX = f.x
     const wasY = f.y
     airStep(f, SIM_STEP, t, flyFor, face)
@@ -479,11 +497,47 @@ function fly(inst, dt) {
   inst.gx = -inst.hy * inst.face
   inst.gy = inst.hx * inst.face
   const hit = meet(wasX, wasY, inst.x, inst.y)
-  const at = hit && nearestOn(inst, hit.x, hit.y, LAND_FIND)
-  if (at) return settleOn(inst, at.run, at.s, Math.sign(at.tx * inst.face) || 1)
+  if (hit) return grab(inst, hit, wasX, wasY)
+  decide(inst, dt)
   if (inst.airFor < AIR_MOST && inst.y < Layout.WORLD_H && !Layout.isInLake(inst.x, inst.y)) return
   const home = nearestOn(inst, inst.home.x, inst.home.y, Infinity)
   home && settleOn(inst, home.run, home.s, inst.way)
+}
+//
+// It has met the soil at `hit`: down on the run there (LAND_FIND px) —
+// else it grabs the nearest within GRAB_FIND (a side, an underside);
+// with none, it stops dead short of the soil (at its last place in the
+// air) and drops.
+//
+function grab(inst, hit, wasX, wasY) {
+  const at = nearestOn(inst, hit.x, hit.y, LAND_FIND) ?? nearestOn(inst, hit.x, hit.y, GRAB_FIND)
+  if (at) return settleOn(inst, at.run, at.s, Math.sign(at.tx * inst.face) || 1)
+  inst.x = wasX
+  inst.y = wasY
+  inst.vx = 0
+  inst.vy = 0
+  inst.flyFor = Math.min(inst.flyFor, inst.airFor - AIR_OPEN)
+}
+//
+// On the wing it decides when to come down (see FLY_LEAST, DECIDE_EVERY,
+// temper.urge): folding its wings now, it must land well.
+//
+function decide(inst, dt) {
+  const flying = inst.airFor - AIR_OPEN
+  if (flying < FLY_LEAST || flying >= inst.flyFor) return
+  inst.decideIn -= dt
+  if (inst.decideIn > 0) return
+  inst.decideIn = DECIDE_EVERY
+  if (Math.random() >= inst.temper.urge * DECIDE_EVERY) return
+  simulate(inst, inst.x, inst.y, inst.vx, inst.vy, inst.airFor, flying, inst.face) && (inst.flyFor = flying)
+}
+//
+// A temper of its own (see TEMPER).
+//
+function temperOf() {
+  const out = {}
+  for (const key in TEMPER) out[key] = TEMPER[key][0] + Math.random() * TEMPER[key][1]
+  return out
 }
 //
 // The crawl run's point nearest a world point within `reach` px (null

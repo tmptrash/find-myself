@@ -1,3 +1,4 @@
+import { CFG } from '../../../cfg.js'
 import { solveTwoBone } from '../../../utils/two-bone-ik.js'
 import * as Layout from '../utils/cave-layout.js'
 import * as Parts from '../utils/cave-jumper-parts.js'
@@ -25,7 +26,11 @@ import * as Surface from '../utils/cave-surface.js'
 // it may land on are laid out by CELL px cells (every LAND_EVERY-th
 // point of the runs; the perches apart), built once per page: it looks
 // among the perches near it first (PERCH_SHARE of its landings: there
-// are far fewer of them), else among the soil's spots.
+// are far fewer of them), else among the soil's spots — only one it can
+// come in to on a clear way (to a point AIR_PAD × APPROACH off it: never
+// through a platform).
+// It is quicker than the hero: its darts DART_PACE times his run, its
+// flight from a fear FLEE_PACE times his jump's start.
 // It fears everyone and everything (onUpdate's threats: the hero, every
 // animal about, the other flies — each with its own reach): anything
 // within its reach sends it off at once, sitting or flying, FLEE..+RANGE
@@ -34,9 +39,11 @@ import * as Surface from '../utils/cave-surface.js'
 // way) at FLEE_SPEED px/s; it then hangs there only FLEE_HOVER..+RANGE s
 // — and off again at once if anything is still within reach.
 // It darts to, and lands on, nothing within WARY times the reach of what
-// it fears. A lure (the hero standing still: onUpdate's lure) within
-// LURE_R px draws it: LURE_CHANCE of its moves are darts to a spot
-// LURE_NEAR..+RANGE px off it, where it hangs about him.
+// it fears. A lure (the hero standing still: onUpdate's lure) draws only
+// a curious fly (the level says which: some of them): within LURE_R px of it, LURE_CHANCE of
+// its moves are darts to a spot LURE_NEAR..+RANGE px off it, where it
+// hangs only LURE_HOVER..+RANGE s before the next — it flies about him
+// till he moves.
 // Out of sight (onUpdate's seen) it lives on coarsely: every
 // OFF_EVERY..+RANGE s its time so far is spent at once — a dart ends
 // where it was going, a landing on its spot, a hover or a sit runs down —
@@ -58,12 +65,14 @@ import * as Surface from '../utils/cave-surface.js'
 const UNIT = 0.042
 const BODY = { piece: 'flyBody', origin: { x: 250, y: 228 } }
 const LIFT = 75
-const SPEED = 240
-const ACCEL = 9
+const DART_PACE = 1.8
+const FLEE_PACE = 1.25
+const SPEED = CFG.game.moveSpeed * DART_PACE
+const ACCEL = 12
 const BRAKE_R = 14
 const ARRIVE = 4
-const HOVER = 1.6
-const HOVER_RANGE = 3.4
+const HOVER = 3
+const HOVER_RANGE = 5
 const HOVER_DRIFT = 5
 const DRIFT_EVERY = 0.3
 const DART = 60
@@ -80,7 +89,10 @@ const JITTER = 1.6
 const JITTER_HZ = 7
 const LAND_CHANCE = 0.4
 const LURE_R = 480
-const LURE_CHANCE = 0.7
+const LURE_CHANCE = 0.9
+const LURE_HOVER = 0.4
+const LURE_HOVER_RANGE = 0.9
+const APPROACH = 1.5
 const LURE_NEAR = 30
 const LURE_RANGE = 45
 const OFF_EVERY = 0.4
@@ -100,7 +112,7 @@ const RUB_HZ = 5
 const RUB = 1.2
 const FLEE = 170
 const FLEE_RANGE = 120
-const FLEE_SPEED = 520
+const FLEE_SPEED = CFG.game.jumpForce * FLEE_PACE
 const FLEE_SPREAD = 0.9
 const FLEE_NEAR = 0.4
 const CORNER_TRIES = 4
@@ -176,6 +188,7 @@ const landIndex = { runs: null, perches: null, soil: null, perch: null }
  * @param {number} cfg.x - World X of its spot
  * @param {number} cfg.y - World Y of its spot
  * @param {Array<{x: number, y: number}>} cfg.perches - Spots it may land on besides the soil (one array for all the flies: the spots are indexed once)
+ * @param {boolean} cfg.curious - Whether a lure draws it (see LURE_R)
  * @returns {Object} Fly inst
  */
 export function create(cfg) {
@@ -212,6 +225,8 @@ export function create(cfg) {
     threats: null,
     threatCount: 0,
     lure: null,
+    curious: cfg.curious,
+    lured: false,
     seen: false,
     lag: 0,
     offIn: Math.random() * OFF_EVERY,
@@ -238,7 +253,7 @@ export function create(cfg) {
 export function onUpdate(inst, dt, threats, count, lure, seen) {
   inst.threats = threats
   inst.threatCount = count
-  inst.lure = lure
+  inst.lure = inst.curious ? lure : null
   inst.seen = seen
   if (!seen) return offSight(inst, dt)
   inst.t += dt + inst.lag
@@ -348,8 +363,18 @@ function fly(inst, dt) {
   if (!inst.dart) return inst.hoverFor <= 0 && nextMove(inst)
   const arrived = Math.hypot(inst.tx - inst.x, inst.ty - inst.y) < ARRIVE
   if (!arrived && !blocked && inst.dartFor > 0) return
-  hangAt(inst, inst.fleeFor > 0 ? FLEE_HOVER + Math.random() * FLEE_HOVER_RANGE : HOVER + Math.random() * HOVER_RANGE)
+  hangAt(inst, hoverTime(inst))
   inst.fleeFor = 0
+  inst.lured = false
+}
+//
+// How long it hangs where a dart ended: a while — but only a moment after
+// a flight from a fear (then off again if need be), and a short one by
+// the lure (on round him).
+//
+function hoverTime(inst) {
+  if (inst.fleeFor > 0) return FLEE_HOVER + Math.random() * FLEE_HOVER_RANGE
+  return inst.lured ? LURE_HOVER + Math.random() * LURE_HOVER_RANGE : HOVER + Math.random() * HOVER_RANGE
 }
 //
 // Hanging in the air: its spot drifting a little now and then.
@@ -473,6 +498,7 @@ function toLure(inst) {
     const y = lure.y + Math.sin(a) * r
     if (!Surface.isOpenAir(x, y, AIR_PAD) || wary(inst, x, y) || !clearWay(inst, x, y)) continue
     dartTo(inst, x, y)
+    inst.lured = true
     return true
   }
   return false
@@ -537,7 +563,9 @@ function landOn(inst, spots) {
     const spot = spots[Math.floor(Math.random() * spots.length)]
     const ax = spot.x + spot.nx * LIFT * UNIT
     const ay = spot.y + spot.ny * LIFT * UNIT
-    if (!Surface.isOpenAir(spot.x + spot.nx * AIR_PAD, spot.y + spot.ny * AIR_PAD, AIR_PAD * HALF) || Layout.isInLake(ax, ay) || wary(inst, spot.x, spot.y)) continue
+    const px = spot.x + spot.nx * AIR_PAD * APPROACH
+    const py = spot.y + spot.ny * AIR_PAD * APPROACH
+    if (!Surface.isOpenAir(spot.x + spot.nx * AIR_PAD, spot.y + spot.ny * AIR_PAD, AIR_PAD * HALF) || Layout.isInLake(ax, ay) || wary(inst, spot.x, spot.y) || !clearWay(inst, px, py)) continue
     inst.mode = MODE.LAND
     inst.dart = true
     inst.spot = spot

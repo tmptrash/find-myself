@@ -154,8 +154,11 @@ const DEN_FIT = 26
 //   while it is being eaten it trembles (TREMBLE rad).
 // - What is left of it lies where it lay (its tail where it was), its
 //   picture cut where the piece came off (the strip's picture from its
-//   tail as far as it is left) and ragged there (EcoAtlas.drawTorn across
-//   the cut, TORN_HALF px either way), its head gone with the first piece
+//   tail as far as it is left) and ragged there — torn, not cut: teeth of
+//   its own shell standing out of the cut up to TORN_DEPTH px
+//   (EcoAtlas.drawStrip), over them a dark rim and pale tatters of flesh
+//   (EcoAtlas.drawTorn, TORN_HALF px either way), both a tear's own
+//   (biteSeed: the piece torn off and what is left match) —, its head gone with the first piece
 //   and each leg with the piece it was on; kept on its back BITTEN_HOLD s
 //   more after each bite — and, bitten once, it never rights itself
 //   again.
@@ -174,6 +177,8 @@ const SHAKE_HZ = 11
 const SHAKE_TIME = 0.5
 const TREMBLE = 0.06
 const TORN_HALF = 6.5
+const TORN_DEPTH = 5
+const BITE_SEED = 997
 const MOUTH = { CLEAR: 0, BUSY: 1, FULL: 2 }
 const EXIT = { NONE: -1, WAIT: -2 }
 const BALL_FEEL = [-0.7, -0.35, 0, 0.35, 0.7]
@@ -900,9 +905,10 @@ export function drawPiece(k, parts, piece, x, y, turn, size) {
     piece.ys[i] = my + s * at
     piece.girth[i] = size
   }
-  drawShell(k, parts, piece.xs, piece.ys, c >= 0 ? 1 : -1, 0, 1, piece.from, piece.to, piece.girth)
-  EcoAtlas.drawTorn(k, piece.xs[0], piece.ys[0], -c, -s, TORN_HALF * size, size)
-  piece.to < 1 && EcoAtlas.drawTorn(k, piece.xs[SHELL - 1], piece.ys[SHELL - 1], c, s, TORN_HALF * size, size)
+  const seed = biteSeed(piece.from)
+  EcoAtlas.drawTorn(k, piece.xs[0], piece.ys[0], -c, -s, TORN_HALF * size, size, 1, seed)
+  piece.to < 1 && EcoAtlas.drawTorn(k, piece.xs[SHELL - 1], piece.ys[SHELL - 1], c, s, TORN_HALF * size, size, 1, biteSeed(piece.to))
+  drawShell(k, parts, piece.xs, piece.ys, c >= 0 ? 1 : -1, 0, 1, piece.from, piece.to, piece.girth, TORN_DEPTH * size, piece.to < 1 ? TORN_DEPTH * size : 0, seed)
 }
 //
 // The line along the ball's top the hero may stand on: while it is a ball
@@ -1962,8 +1968,8 @@ function drawInDen(inst, k, parts) {
   const at = ballAt(inst, inst.p)
   layShell(inst.sx, inst.sy, at.x + inst.slip.x + pulledX(inst), at.y + inst.slip.y + pulledY(inst), turn, inst.curl, inst.dir, inst.left, inst.bend, true)
   upright ? drawLegs(inst, k, parts, 0, FAR_LEGS, true, inst.dir) : drawLooseLegs(k, parts, inst.sx, inst.sy, inst.dir, inst.curl, KICK.curled, inst.t * WAVE_HZ * TAU + inst.phase, 1, inst.left)
-  drawShell(k, parts, inst.sx, inst.sy, inst.dir, inst.curl, 1, 0, inst.left)
   inst.left < 1 && drawTornEnd(inst, k)
+  drawShell(k, parts, inst.sx, inst.sy, inst.dir, inst.curl, 1, 0, inst.left, null, 0, inst.left < 1 ? TORN_DEPTH : 0, biteSeed(inst.left))
   upright && drawLegs(inst, k, parts, FAR_LEGS, inst.legs.n, false, inst.dir)
 }
 //
@@ -1975,7 +1981,14 @@ function drawTornEnd(inst, k) {
   const tx = inst.sx[e] - inst.sx[e - 1]
   const ty = inst.sy[e] - inst.sy[e - 1]
   const len = Math.hypot(tx, ty) || 1
-  EcoAtlas.drawTorn(k, inst.sx[e], inst.sy[e], tx / len, ty / len, TORN_HALF)
+  EcoAtlas.drawTorn(k, inst.sx[e], inst.sy[e], tx / len, ty / len, TORN_HALF, 1, 1, biteSeed(inst.left))
+}
+//
+// The seed of the tear at a place along it (both sides of one tear alike:
+// the piece in the jaws and what is left).
+//
+function biteSeed(at) {
+  return Math.round(at * BITE_SEED)
 }
 //
 // How far it is drawn toward the newt pulling at it (see TUG).
@@ -2082,7 +2095,7 @@ function layShell(xs, ys, cx, cy, rot, curl, dir, share, bend, keep = false) {
 // middle line toward its belly; drawn in as it curls; while its front is
 // there).
 //
-function drawShell(k, parts, xs, ys, dir, curl, opacity, from = 0, to = 1, girth = null) {
+function drawShell(k, parts, xs, ys, dir, curl, opacity, from = 0, to = 1, girth = null, tornTail = 0, tornHead = 0, seed = 0) {
   const at = (HEAD_HOLE[0] - from) / (to - from) * (SHELL - 1)
   const n = Math.max(0, Math.min(SHELL - 2, Math.floor(at)))
   const tx = xs[n + 1] - xs[n]
@@ -2102,7 +2115,7 @@ function drawShell(k, parts, xs, ys, dir, curl, opacity, from = 0, to = 1, girth
     EcoAtlas.drawPart(k, parts.louseBelly, mx, my, 0, false, (curl - BELLY_FROM) / (1 - BELLY_FROM) * opacity, across / parts.louseBelly.w)
   }
   to >= 1 && EcoAtlas.drawPart(k, parts.louseHead, hx, hy, Math.atan2(ty * dir, tx * dir), dir < 0, opacity * (1 - curl), (1 - HEAD_IN * curl) * (girth ? girth[n] : 1))
-  EcoAtlas.drawStrip(k, parts.louseShell, xs, ys, SHELL, dir < 0 ? -1 : 1, girth, opacity, to, null, from)
+  EcoAtlas.drawStrip(k, parts.louseShell, xs, ys, SHELL, dir < 0 ? -1 : 1, girth, opacity, to, null, from, tornTail, tornHead, seed)
 }
 //
 // Its legs with nothing under them (on its back, curling, held): one at

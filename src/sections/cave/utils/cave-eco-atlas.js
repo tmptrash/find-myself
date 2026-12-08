@@ -49,16 +49,38 @@ import * as Atlas from './cave-atlas.js'
 // one strip ends where the next begins, its top on the other side — so
 // it is never twisted into a bow; and it may show only the first `uTo`
 // of its picture (a body bitten short) — or, laid with one side all along,
-// only its picture from `uFrom` to `uTo` (a piece torn out of it).
+// only its picture from `uFrom` to `uTo` (a piece torn out of it) — an
+// end of it torn (drawStrip's tornTail, tornHead) ragged: TEETH teeth of
+// its own picture standing out of it to that depth (each TOOTH_MIN … 1
+// of it), their widths off even by up to TOOTH_SPREAD of a tooth, their
+// tips off their middles by up to TOOTH_LEAN of it — a bite's own
+// (its seed: jag).
 //
 const SPRITE = 'cave0-eco-v2'
 //
 // A torn end's tatters (drawTorn): each [where across the end, of its
 // half thickness; how wide it is there, of the same; how far out it
-// stands, px], and its dark rim's half width (px).
+// stands, px] — each a dark rag (the torn rim's colour) with a pale strip
+// of flesh along it, TORN_PALE as wide and TORN_PALE_OUT as long.
 //
-const TORN = [[-0.74, 0.24, 2.4], [-0.24, 0.3, 4.2], [0.26, 0.24, 2.8], [0.72, 0.26, 3.6]]
-const TORN_RIM = 0.9
+const TORN = [[-0.8, 0.24, 2.2], [-0.48, 0.3, 3.6], [-0.14, 0.26, 2.6], [0.16, 0.32, 4], [0.48, 0.24, 2.4], [0.8, 0.28, 3.2]]
+const TORN_PALE = 0.5
+const TORN_PALE_OUT = 0.8
+//
+// A bite's own tatters: each moved up to TORN_SHIFT of the half thickness
+// across, TORN_WIDE of its width wider or narrower, TORN_OUT of its
+// length longer or shorter (jag, by the bite's seed).
+//
+const TORN_SHIFT = 0.16
+const TORN_WIDE = 0.5
+const TORN_OUT = 0.6
+const TEETH = 6
+const TOOTH_MIN = 0.3
+const TOOTH_SPREAD = 0.7
+const TOOTH_LEAN = 0.6
+const JAG_A = 12.9898
+const JAG_B = 78.233
+const JAG_C = 43758.5453
 const GRAIN_SEED = 9900
 const BAKE_OVER = 2
 const ATLAS_W = 512
@@ -141,7 +163,7 @@ export function bake(k) {
   if (!atlas) return null
   k.loadSprite(SPRITE, atlas.canvas, { singular: true, filter: 'linear' })
   const parts = Object.fromEntries(Object.entries(atlas.parts).map(([name, part]) => [name, { ...part, anchor: k.vec2(part.ax, part.ay), anchorMirrored: k.vec2(-part.ax, part.ay) }]))
-  bakedFor.set(k, { parts, v: k.vec2(0, 0), far: getRGB(k, COLORS.farLeg), torn: { flesh: getRGB(k, COLORS.louseFlesh), rim: getRGB(k, COLORS.louseTorn), p: [k.vec2(0, 0), k.vec2(0, 0), k.vec2(0, 0), k.vec2(0, 0)] }, pts: [], uv: [], idx: [], colors: [], uFrom: 0, cross: { x: 0, y: 0, nx: 0, ny: 0, full: 0, top: 0, bottom: 0, upFull: 0, downFull: 0, vTop: 0, vBot: 0, vMid: 0, fold: STRIP_FOLD }, way: { tx: 1, ty: 0 }, sx: new Float32Array(STRIP_MAX), sy: new Float32Array(STRIP_MAX), pool: Array.from({ length: STRIP_CORNERS }, () => k.vec2(0, 0)), uvPool: Array.from({ length: STRIP_CORNERS }, () => k.vec2(0, 0)), colorPool: Array.from({ length: STRIP_CORNERS }, () => k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX)) })
+  bakedFor.set(k, { parts, v: k.vec2(0, 0), far: getRGB(k, COLORS.farLeg), torn: { flesh: getRGB(k, COLORS.louseFlesh), rim: getRGB(k, COLORS.louseTorn), p: [k.vec2(0, 0), k.vec2(0, 0), k.vec2(0, 0)] }, pts: [], uv: [], idx: [], colors: [], uFrom: 0, cross: { x: 0, y: 0, nx: 0, ny: 0, full: 0, top: 0, bottom: 0, upFull: 0, downFull: 0, vTop: 0, vBot: 0, vMid: 0, fold: STRIP_FOLD }, way: { tx: 1, ty: 0 }, sx: new Float32Array(STRIP_MAX), sy: new Float32Array(STRIP_MAX), pool: Array.from({ length: STRIP_CORNERS }, () => k.vec2(0, 0)), uvPool: Array.from({ length: STRIP_CORNERS }, () => k.vec2(0, 0)), colorPool: Array.from({ length: STRIP_CORNERS }, () => k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX)) })
   return parts
 }
 
@@ -346,11 +368,13 @@ export function drawLooseLeg(k, thigh, shin, x, y, way, bend, mirrored, opacity 
 }
 
 /**
- * Draws the torn end of a body a piece was ripped off (a woodlouse's):
- * across the body at (x, y) — `half` px either way of it — a dark rim, and
- * ragged tatters of pale flesh standing out of it along (tx, ty) (TORN:
- * each tatter's place across the end, of `half`, how wide it is there,
- * and how far out it stands, px times `size`).
+ * Draws the torn flesh at the end of a body a piece was ripped off (a
+ * woodlouse's): across the body at (x, y) — `half` px either way of it —
+ * ragged tatters standing out of it along (tx, ty) (TORN: each tatter's
+ * place across the end, of `half`, how wide it is there, and how far out
+ * it stands, px times `size`), dark with pale flesh along them — drawn
+ * under the shell's own torn teeth (drawStrip's tornTail, tornHead), so
+ * they show between and past them.
  * @param {Object} k - Kaplay instance
  * @param {number} x - World X of the middle of the end
  * @param {number} y - World Y of it
@@ -359,32 +383,34 @@ export function drawLooseLeg(k, thigh, shin, x, y, way, bend, mirrored, opacity 
  * @param {number} half - Half the body's thickness there (px)
  * @param {number} [size=1] - How big the tatters are drawn
  * @param {number} [opacity=1]
+ * @param {number} [seed=0] - The bite's own (its tatters' places, widths and lengths, see TORN_SHIFT)
  */
-export function drawTorn(k, x, y, tx, ty, half, size = 1, opacity = 1) {
+export function drawTorn(k, x, y, tx, ty, half, size = 1, opacity = 1, seed = 0) {
   const torn = bakedFor.get(k).torn
-  const [a, b, c, d] = torn.p
   const nx = -ty
   const ny = tx
-  const rim = TORN_RIM * size
-  a.x = x + nx * half - tx * rim
-  a.y = y + ny * half - ty * rim
-  b.x = x - nx * half - tx * rim
-  b.y = y - ny * half - ty * rim
-  c.x = x - nx * half + tx * rim
-  c.y = y - ny * half + ty * rim
-  d.x = x + nx * half + tx * rim
-  d.y = y + ny * half + ty * rim
-  k.drawPolygon({ pts: torn.p, color: torn.rim, opacity })
   for (let i = 0; i < TORN.length; i++) {
-    const [at, wide, out] = TORN[i]
-    a.x = x + nx * half * (at - wide)
-    a.y = y + ny * half * (at - wide)
-    b.x = x + nx * half * (at + wide)
-    b.y = y + ny * half * (at + wide)
-    c.x = x + nx * half * at + tx * out * size
-    c.y = y + ny * half * at + ty * out * size
-    k.drawTriangle({ p1: a, p2: b, p3: c, color: torn.flesh, opacity })
+    const at = TORN[i][0] + (jag(seed, i) * 2 - 1) * TORN_SHIFT
+    const wide = TORN[i][1] * (1 + (jag(seed, i + TORN.length) * 2 - 1) * TORN_WIDE)
+    const out = TORN[i][2] * (1 + (jag(seed, i + TORN.length * 2) * 2 - 1) * TORN_OUT) * size
+    const lean = (jag(seed, i + TORN.length * 3) * 2 - 1) * wide * half
+    tatter(k, torn, torn.rim, x, y, nx, ny, tx, ty, half * at, half * wide, out, lean, opacity)
+    tatter(k, torn, torn.flesh, x, y, nx, ny, tx, ty, half * at, half * wide * TORN_PALE, out * TORN_PALE_OUT, lean * TORN_PALE, opacity)
   }
+}
+//
+// One rag of a torn end: `at` px across it, `wide` px either way, its tip
+// `out` px out and `lean` px aside.
+//
+function tatter(k, torn, color, x, y, nx, ny, tx, ty, at, wide, out, lean, opacity) {
+  const [a, b, c] = torn.p
+  a.x = x + nx * (at - wide)
+  a.y = y + ny * (at - wide)
+  b.x = x + nx * (at + wide)
+  b.y = y + ny * (at + wide)
+  c.x = x + nx * (at + lean) + tx * out
+  c.y = y + ny * (at + lean) + ty * out
+  k.drawTriangle({ p1: a, p2: b, p3: c, color, opacity })
 }
 
 /**
@@ -405,8 +431,11 @@ export function drawTorn(k, x, y, tx, ty, half, size = 1, opacity = 1) {
  * @param {number} [uTo=1] - How much of its picture, from the tail, is laid along the spine
  * @param {Float32Array|null} [shade=null] - How much darker it is drawn at each point (0 … 1: black), for what lies farther from the eye
  * @param {number} [uFrom=0] - Where along its picture, from the tail, what is laid along the spine starts (only with one side for the whole strip)
+ * @param {number} [tornTail=0] - How deep its tail end is torn ragged (px; 0: whole) — with one side for the whole strip
+ * @param {number} [tornHead=0] - How deep its head end is
+ * @param {number} [seed=0] - The bite's own (its teeth)
  */
-export function drawStrip(k, part, xs, ys, count, side, girth = null, opacity = 1, uTo = 1, shade = null, uFrom = 0) {
+export function drawStrip(k, part, xs, ys, count, side, girth = null, opacity = 1, uTo = 1, shade = null, uFrom = 0, tornTail = 0, tornHead = 0, seed = 0) {
   const own = bakedFor.get(k)
   own.uFrom = uFrom
   const frame = k.getSprite(SPRITE)?.data?.frames?.[0]
@@ -419,7 +448,58 @@ export function drawStrip(k, part, xs, ys, count, side, girth = null, opacity = 
   own.colors.length = 0
   own.cross.fold = typeof side === 'number' ? STRIP_FOLD : PIECE_FOLD
   typeof side === 'number' ? drawRun(own, part, q, xs, ys, count, side, girth, uTo, shade) : drawPieces(own, part, q, xs, ys, count, side, girth, uTo, shade)
+  const crosses = own.pts.length
+  typeof side === 'number' && tornTail > 0 && addTeeth(own, xs, ys, count, 0, tornTail, seed)
+  typeof side === 'number' && tornHead > 0 && addTeeth(own, xs, ys, count, crosses - 2, tornHead, seed + 1)
   k.drawPolygon({ pts: own.pts, uv: own.uv, indices: own.idx, tex: frame.tex, opacity, colors: shade ? own.colors : undefined })
+}
+//
+// A torn end's teeth (see TEETH): on the end cross at `cross` (0: the
+// tail's), each a triangle from a stretch of that cross out to a tip,
+// its picture carried on past the end as far as the tip stands out.
+//
+function addTeeth(own, xs, ys, count, cross, depth, seed) {
+  const tail = cross === 0
+  const end = tail ? 0 : count - 1
+  const prev = tail ? 1 : count - 2
+  const inner = tail ? cross + 2 : cross - 2
+  const dx = xs[end] - xs[prev]
+  const dy = ys[end] - ys[prev]
+  const len = Math.hypot(dx, dy) || 1
+  const du = (own.uv[cross].x - own.uv[inner].x) / len
+  let t0 = 0
+  for (let j = 0; j < TEETH; j++) {
+    const t1 = j === TEETH - 1 ? 1 : (j + 1 + (jag(seed, j) - HALF) * TOOTH_SPREAD) / TEETH
+    const tm = (t0 + t1) * HALF + (jag(seed, j + TEETH) - HALF) * (t1 - t0) * TOOTH_LEAN
+    const out = depth * (TOOTH_MIN + (1 - TOOTH_MIN) * jag(seed, j + TEETH * 2))
+    const at = own.pts.length
+    addCorner(own, cross, t0, 0, 0, 0)
+    addCorner(own, cross, t1, 0, 0, 0)
+    addCorner(own, cross, tm, dx / len * out, dy / len * out, du * out)
+    own.idx.push(at, at + 1, at + 2)
+    t0 = t1
+  }
+}
+//
+// A corner `t` of the way across an end cross (from its top), moved by
+// (ox, oy), its picture by `du` along it.
+//
+function addCorner(own, cross, t, ox, oy, du) {
+  const at = own.pts.length
+  const a = own.pts[cross]
+  const b = own.pts[cross + 1]
+  const ua = own.uv[cross]
+  const ub = own.uv[cross + 1]
+  own.pts.push(own.pool[at].set(a.x + (b.x - a.x) * t + ox, a.y + (b.y - a.y) * t + oy))
+  own.uv.push(own.uvPool[at].set(ua.x + (ub.x - ua.x) * t + du, ua.y + (ub.y - ua.y) * t))
+  own.colors.length && own.colors.push(own.colors[cross])
+}
+//
+// A bite's own value (0 … 1) for its i-th part.
+//
+function jag(seed, i) {
+  const s = Math.sin(seed * JAG_A + i * JAG_B) * JAG_C
+  return s - Math.floor(s)
 }
 //
 // A strip whose top lies on one side all along (`side` 1 / -1) — or on

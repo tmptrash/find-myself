@@ -22,13 +22,18 @@ import * as Layout from './cave-layout.js'
 // colouring (warm: toward the soil, else cool), and kept only clear of
 // the others laid (by their sizes' `closest`); a middling one gathers a
 // few small ones round it (stones.group). In a seam they lie flat, packed
-// tight. A stone keeps a seed of its own (its buried line's wavering).
+// tight. Along the joins of the soil's repeating picture (every `period`
+// px across and down) the rock rises toward stones.seamRock (seamAt), and
+// more spots are looked at there — every stones.seamStep px along each
+// join, off it by up to its reach —: groups of stones lie over the joins. A stone keeps a seed of its own
+// (its buried line's wavering).
 //
 const G = CAVE_CFG.earth.strata
 const S = CAVE_CFG.earth.stones
 const SEED = 4711
 const WAVE_SEED = 4712
 const CLUSTER_SEED = 4713
+const SEAM_SEED = 4714
 const WAVE_Y = 3
 const KIND = { CLAY: 'clay', SOIL: 'soil', STONY: 'stony', SEAM: 'seam' }
 //
@@ -72,26 +77,36 @@ export function layerAt(x, y) {
  * @param {(x: number, y: number, r: number) => boolean} inside - Whether a stone of radius r may lie at (x, y)
  * @param {Array<string>} names - Stone pieces to pick from
  * @param {number} seed - The box's seed
+ * @param {number} period - How far apart the soil picture's joins lie, across and down (px)
  * @returns {Array<{name: string, x: number, y: number, h: number, r: number, flip: boolean, angle: number, burial: number, tint: string, tintAmount: number, size: number, seed: number}>} Its stones; `size` the index of its size (0: big), `tint` one of TINT
  */
-export function placeStones(box, inside, names, seed) {
+export function placeStones(box, inside, names, seed, period) {
   const rng = createSeededRandom(seed)
   const grid = new Map()
   const out = []
   const tries = Math.round(box.w * box.h / AREA_UNIT * S.density)
-  for (let i = 0; i < tries; i++) {
-    const x = box.x1 + rng() * box.w
-    const y = box.y1 + rng() * box.h
-    const layer = layerAt(x, y)
-    const rock = rockOf(layer, x) * clusterAt(x, y)
-    if (rng() >= rock) continue
-    const size = sizeOf(rng(), rock)
-    const stone = lay(rng, names, size, x, y, layer)
-    if (!keep(grid, stone, inside, layer)) continue
-    out.push(stone)
-    size === 1 && gather(rng, names, stone, grid, inside, out)
+  for (let i = 0; i < tries; i++) tryAt(rng, names, grid, inside, out, period, box.x1 + rng() * box.w, box.y1 + rng() * box.h)
+  for (let x = Math.ceil(box.x1 / period) * period; x <= box.x1 + box.w; x += period) {
+    for (let y = box.y1; y <= box.y1 + box.h; y += S.seamStep) tryAt(rng, names, grid, inside, out, period, x + (rng() * 2 - 1) * S.seamReach, y + rng() * S.seamStep)
+  }
+  for (let y = Math.ceil(box.y1 / period) * period; y <= box.y1 + box.h; y += period) {
+    for (let x = box.x1; x <= box.x1 + box.w; x += S.seamStep) tryAt(rng, names, grid, inside, out, period, x + rng() * S.seamStep, y + (rng() * 2 - 1) * S.seamReach)
   }
   return out.sort((a, b) => b.size - a.size)
+}
+//
+// A spot looked at: a stone kept there as likely as the rock is (its
+// layer's and the clusters', or a join's), of a size, clear of the rest.
+//
+function tryAt(rng, names, grid, inside, out, period, x, y) {
+  const layer = layerAt(x, y)
+  const rock = Math.max(rockOf(layer, x) * clusterAt(x, y), seamAt(x, y, period) * S.seamRock)
+  if (rng() >= rock) return
+  const size = sizeOf(rng(), rock)
+  const stone = lay(rng, names, size, x, y, layer)
+  if (!keep(grid, stone, inside, layer)) return
+  out.push(stone)
+  size === 1 && gather(rng, names, stone, grid, inside, out)
 }
 //
 // The layers top to bottom over the whole cave (see strata).
@@ -134,6 +149,18 @@ function clusterAt(x, y) {
   const n = fbm2(x / S.cluster, y / S.cluster, CLUSTER_SEED)
   const t = Math.max(0, Math.min(1, (n - S.clusterLo) / (S.clusterHi - S.clusterLo)))
   return S.clusterFloor + (1 - S.clusterFloor) * t * t * (3 - 2 * t)
+}
+//
+// How near a join of the soil's picture a point lies (0 … 1: on it; see
+// stones.seamReach), patchy along it.
+//
+function seamAt(x, y, period) {
+  const ex = period * HALF - Math.abs((((x % period) + period) % period) - period * HALF)
+  const ey = period * HALF - Math.abs((((y % period) + period) % period) - period * HALF)
+  const d = Math.min(ex, ey)
+  if (d >= S.seamReach) return 0
+  const t = 1 - d / S.seamReach
+  return t * t * (S.seamLeast + (1 - S.seamLeast) * fbm2(x / S.seamPatch, y / S.seamPatch, SEAM_SEED))
 }
 //
 // A size by the sizes' shares — a smaller one where the rock is too thin

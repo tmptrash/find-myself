@@ -114,13 +114,17 @@ const JUMPER_SPREAD = 60
 // way) and of the lake's water, none nearer another than FLY_APART px
 // (FLY_TRIES looks at the most).
 // The hero standing still (no faster than HERO_STILL px/s, on the ground,
-// for HERO_CALM s) is no fear of theirs but a lure (cave-fly.js); once he
+// for HERO_CALM s) is no fear of theirs but a lure — of CURIOUS of every
+// CURIOUS_OF flies (in the order they are laid out, so some near him
+// anywhere; cave-fly.js) —; once he
 // moves — runs, jumps — he is their fear again at once. Near the view
 // (SEEN_PAD px round it) the grasshoppers and the flies live in full;
 // farther out cheaply (see their modules), the flies there no fear of
 // one another.
 //
 const FLY_SEED = 6061
+const CURIOUS = 2
+const CURIOUS_OF = 5
 const FLY_CLEAR = 40
 const FLY_APART = 130
 const FLY_TRIES = 6000
@@ -1212,7 +1216,7 @@ function newHopper(inst, i) {
 }
 function newFly(inst, i) {
   const spot = inst.flyHomes[i % inst.flyHomes.length]
-  return Fly.create({ k: inst.k, parts: inst.jumperParts, x: spot.x, y: spot.y, perches: inst.flyPerches })
+  return Fly.create({ k: inst.k, parts: inst.jumperParts, x: spot.x, y: spot.y, perches: inst.flyPerches, curious: i % CURIOUS_OF < CURIOUS })
 }
 //
 // The flies' spots (see FLY_SEED).

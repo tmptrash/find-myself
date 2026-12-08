@@ -448,7 +448,7 @@ function paintCore(ctx, rng, core, bare) {
   }
   const inside = (sx, sy, r) => fitsInside(core, sx, sy, r * STONE_INSET)
   paintPatches(ctx, rng, box, core)
-  const stones = Strata.placeStones(box, inside, soilRocks(), Math.floor(rng() * SEED_RANGE))
+  const stones = Strata.placeStones(box, inside, soilRocks(), Math.floor(rng() * SEED_RANGE), soilTile().width)
   paintElements(ctx, rng, box, core)
   stones.forEach(stone => buryStone(ctx, stone))
   paintSoilVariation(ctx, rng, box)

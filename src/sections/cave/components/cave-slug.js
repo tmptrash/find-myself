@@ -20,8 +20,15 @@ import * as Atlas from '../utils/cave-atlas.js'
 // of its pupil's middle: the stalk's top down to the pupil, EYE_GROW more,
 // EYE_PAD px round) — so an eye is moved, never squeezed. A stem goes on
 // STEM_ROOT px down into the head under its base (the head's own flesh
-// there, as wide as the stem): drawn behind the body, it fills the cut
-// between them however the stalk sways — no gap ever shows at its foot.
+// there, as wide as the stem is over its first ROOT_BAND px, ROOT_PAD px
+// more either side — as wide as the whole stalk with its eye, it stood
+// out past the head's outline going round its bend as a stub): drawn
+// behind the body, it fills the cut between them however the stalk
+// sways — no gap ever shows at its foot; drawn smaller (narrower and
+// shorter) as the body under its base is seen end on going round a bend,
+// from as long as TURN_THICK of it down to none at ROOT_HIDE (the head
+// there is a sliver its stem stands on the end of, and the root hung out
+// of it sideways as a stub).
 // Baked at BAKE_SCALE over its drawn size (SLUG_H px for the whole
 // picture), grained, dimmed to TINT in the cave's dark.
 //
@@ -125,6 +132,9 @@ const EYE_GROW = 1.05
 const EYE_PAD = 4
 const STEM_PAD = 6
 const STEM_ROOT = 40
+const ROOT_BAND = 60
+const ROOT_PAD = 4
+const ROOT_HIDE = 0.5
 const BASE_BAND = 10
 const LUMA = { r: 0.299, g: 0.587, b: 0.114 }
 const BODY_TOP = 270
@@ -827,9 +837,10 @@ function drawStalk(inst, stalk, live) {
   const wy = (ux * Math.sin(lean) + uy * Math.cos(lean)) / shown
   const len = stalk.len * live.ext * shown
   const turn = Math.atan2(wx, -wy) * 180 / Math.PI
+  const root = smooth((Math.abs(under.shown) - ROOT_HIDE) / (TURN_THICK - ROOT_HIDE))
   inst.pos.x = base.x
   inst.pos.y = base.y
-  k.drawSprite({ sprite: stalk.stem, quad: stalk.lower, pos: inst.pos, anchor: 'top', width: stalk.stemW, height: stalk.root, angle: turn, flipX: facing < 0, color: inst.tint })
+  root > 0 && k.drawSprite({ sprite: stalk.stem, quad: stalk.lower, pos: inst.pos, anchor: 'top', width: stalk.stemW * root, height: stalk.root * root, angle: turn, flipX: facing < 0, color: inst.tint })
   k.drawSprite({ sprite: stalk.stem, quad: stalk.upper, pos: inst.pos, anchor: 'bot', width: stalk.stemW, height: stalk.tall * live.ext * shown, angle: turn, flipX: facing < 0, color: inst.tint })
   inst.pos.x = base.x + wx * len
   inst.pos.y = base.y + wy * len
@@ -989,6 +1000,8 @@ function bakeStalk(k, src, image, part, i, f, scale) {
   const eyeCanvas = pieceCanvas(image, part.pixels, p => dist(p, w, eye) <= r)
   const stemCanvas = pieceCanvas(image, part.pixels, p => dist(p, w, eye) > r)
   const half = part.pixels.reduce((most, p) => Math.max(most, Math.abs(cross(p, w, base, angle))), 0) + STEM_PAD
+  const foot = part.pixels.filter(p => dist(p, w, eye) > r && along(p, w, base, angle) < ROOT_BAND)
+  const rootHalf = foot.reduce((most, p) => Math.max(most, Math.abs(cross(p, w, base, angle))), 0) + ROOT_PAD
   const stem = document.createElement('canvas')
   stem.width = Math.ceil(half * 2 * f)
   stem.height = Math.ceil((len + STEM_PAD + STEM_ROOT) * f)
@@ -997,7 +1010,7 @@ function bakeStalk(k, src, image, part, i, f, scale) {
   ctx.scale(f, f)
   ctx.save()
   ctx.beginPath()
-  ctx.rect(-half, 0, half * 2, STEM_ROOT)
+  ctx.rect(-rootHalf, 0, rootHalf * 2, STEM_ROOT)
   ctx.clip()
   ctx.rotate(-Math.PI * HALF - angle)
   ctx.translate(-base.x, -base.y)
@@ -1054,4 +1067,11 @@ function dist(p, w, at) {
 function cross(p, w, at, angle) {
   const x = p % w
   return (x - at.x) * Math.sin(angle) - ((p - x) / w - at.y) * Math.cos(angle)
+}
+//
+// How far on along a line through `at` heading `angle` a pixel lies (px).
+//
+function along(p, w, at, angle) {
+  const x = p % w
+  return (x - at.x) * Math.cos(angle) + ((p - x) / w - at.y) * Math.sin(angle)
 }

@@ -833,10 +833,24 @@ function bakePlateBoard(lines, lineH, s, boardH, hangRoom, pal, plate) {
   const w = BOARD_W * s
   const canvas = newCanvas(w + pad * 2, boardH + pad * 2 + hangRoom)
   const ctx = canvas.getContext('2d')
-  plate(ctx, pad, pad, w, boardH, PAD_SEED)
+  paintScaledPlate(ctx, plate, pad, pad, w, boardH, s, PAD_SEED)
   paintQuestion(ctx, lines, lineH, pad, w, s, pal)
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
   return canvas
+}
+//
+// A plate painted as on a full-size board and drawn `s` as big on a
+// smaller one (painted at a small board's own size, its soil pieces stayed
+// full size: its sides hung down past it); on a bigger one painted at its
+// size (never blown up blurry).
+//
+function paintScaledPlate(ctx, plate, x, y, w, h, s, seed, bare = false) {
+  const f = Math.min(1, s)
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.scale(f, f)
+  plate(ctx, 0, 0, w / f, h / f, seed, bare)
+  ctx.restore()
 }
 //
 // The cave board: the pad leaf's underside band, its top, veins and lit
@@ -1128,7 +1142,7 @@ function bakePlateTag(label, s, selected, pal, plate) {
   const outline = raggedRectPath(pad, pad, w, h, BOARD_CHAMFER * s * TAG_CHAMFER_SCALE, BOARD_EDGE_STEP * s * TAG_EDGE_STEP_SCALE, TAG_JITTER * s, rng)
   ctx.save()
   ctx.clip(outline)
-  plate(ctx, pad - bleed, pad - bleed, w + bleed * 2, h + bleed * 2, PAD_SEED + label.length, true)
+  paintScaledPlate(ctx, plate, pad - bleed, pad - bleed, w + bleed * 2, h + bleed * 2, s, PAD_SEED + label.length, true)
   if (selected) {
     ctx.globalAlpha = PLATE_SELECTED_TINT
     ctx.fillStyle = pal.tagSelected

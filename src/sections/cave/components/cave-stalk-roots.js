@@ -1,8 +1,10 @@
+import { parseHex } from '../../../utils/helper.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as RootNet from '../../../utils/root-net.js'
 import * as Burrow from '../utils/cave-burrow.js'
+import { dryTone, DRY_MIX } from '../utils/cave-creature-paint.js'
 import * as Layout from '../utils/cave-layout.js'
 import * as Surface from '../utils/cave-surface.js'
 //
@@ -57,6 +59,22 @@ const BOND_KNOTS = 4
 const BOND_W = 4.5
 const BOND_SEED = 7369
 //
+// Roots that dry (create `dries`: the thorn shooters' own, and the bond
+// between them): as their plants wither (setDry) they go the way the
+// plants' colours go (dryTone) — a bake of their own in the dry inks
+// (DRY_INKS, film grain DRY_GRAIN on from the rest's seed), less every
+// living line's body where one runs through them (ERASE: drawn out with
+// SOLID, no contour — a dried root's dark edge never crosses a living
+// trunk), drawn over the rest as far as they have dried; impulses no
+// longer run along them once they have begun to dry.
+//
+const DRY_INKS = ['rootContour', 'root', 'rootLight', 'contour', 'stem', 'stemLight']
+const DRY_GRAIN = 1
+const DRY_SPRITE = 'cave0-stalk-roots-dry'
+const SOLID = '#000000'
+const NONE = 'rgba(0, 0, 0, 0)'
+const ERASE = { rootContour: NONE, contour: NONE, root: SOLID, stem: SOLID, rootLight: SOLID, stemLight: SOLID }
+//
 // Impulses along the roots — the eye's alarm. One sets off by itself now
 // and then (every PULSE.every s while the hero is within PULSE.near px of
 // the foot) at the root system's very edge, out of the ground where its
@@ -102,6 +120,7 @@ const glowFor = new WeakSet()
  * @param {() => void} [cfg.onPulse] - An impulse has come to the stalk's foot
  * @param {Object} cfg.net - The root system's trunk (createNet) its root runs to (and is baked with)
  * @param {string} cfg.on - The floor it stands on (the trunk's line its root runs to: ROOT_LINE)
+ * @param {boolean} [cfg.dries=false] - Its root dries as its plant withers (see DRY_INKS)
  * @returns {Object} Roots inst
  */
 export function create(cfg) {
@@ -120,6 +139,8 @@ export function create(cfg) {
     getHeroPos: cfg.getHeroPos,
     isShown: cfg.isShown ?? null,
     onPulse: cfg.onPulse ?? null,
+    net: cfg.net,
+    dries: Boolean(cfg.dries),
     roots: [[root.main]],
     path: feedPath(root, cfg.net.lines, line),
     pulses: [],
@@ -129,8 +150,10 @@ export function create(cfg) {
     at: k.vec2(0, 0)
   }
   inst.nextIn = between(rng, PULSE.every)
+  const rootlets = RootNet.sproutAll(rng, inst.roots[0], RootNet.NECK, keepsRootlet)
   cfg.net.branches.push(inst.roots[0])
-  cfg.net.rootlets.push(...RootNet.sproutAll(rng, inst.roots[0], RootNet.NECK, keepsRootlet))
+  cfg.net.rootlets.push(...rootlets)
+  inst.dries && (cfg.net.dry.roots.push(root.main), cfg.net.dry.rootlets.push(...rootlets))
   k.add([k.z(cfg.z), { draw: () => onDraw(inst) }])
   return inst
 }
@@ -150,9 +173,28 @@ export function createNet(cfg) {
   const rng = createSeededRandom(NET_SEED)
   const lines = Object.fromEntries(Object.entries(NET).map(([name, spec]) => [name, layLine(rng, spec)]))
   const all = Object.values(lines)
-  const net = { k: cfg.k, seed: NET_SEED, lines, all, branches: [], rootlets: RootNet.sproutAll(createSeededRandom(ROOTLET_SEED), all, 0, keepsRootlet), getView: cfg.getView, isShown: cfg.isShown ?? null }
-  cfg.k.add([cfg.k.z(cfg.z), { draw: () => drawCells(net, bakesOf(net)) }])
+  const net = {
+    k: cfg.k,
+    seed: NET_SEED,
+    lines,
+    all,
+    branches: [],
+    rootlets: RootNet.sproutAll(createSeededRandom(ROOTLET_SEED), all, 0, keepsRootlet),
+    dry: { lines: [], roots: [], rootlets: [], share: 0 },
+    getView: cfg.getView,
+    isShown: cfg.isShown ?? null
+  }
+  cfg.k.add([cfg.k.z(cfg.z), { draw: () => drawNet(net) }])
   return net
+}
+
+/**
+ * How far the drying roots (see DRY_INKS) have dried: 0 … 1.
+ * @param {Object} net - The root system's trunk (createNet)
+ * @param {number} share - As far as their plants have withered
+ */
+export function setDry(net, share) {
+  net.dry.share = share
 }
 
 /**
@@ -174,8 +216,10 @@ export function bond(net, a, b) {
   const line = RootNet.growLine(rng, knots, inSoil)
   RootNet.widen(line, BOND_W, BOND_W)
   markHid(line)
+  const rootlets = RootNet.sproutAll(rng, [line], 0, keepsRootlet)
   net.all.push(line)
-  net.rootlets.push(...RootNet.sproutAll(rng, [line], 0, keepsRootlet))
+  net.rootlets.push(...rootlets)
+  a.dries && b.dries && (net.dry.lines.push(line), net.dry.rootlets.push(...rootlets))
 }
 
 /**
@@ -212,7 +256,7 @@ export function onUpdate(inst, dt) {
  * @param {number} y
  */
 export function feel(inst, x, y) {
-  if (inst.isShown && !inst.isShown()) return
+  if ((inst.isShown && !inst.isShown()) || isDrying(inst)) return
   for (let r = 0; r < inst.roots.length; r++) {
     if (inst.time < inst.restUntil[r]) continue
     const s = nearestOn(inst.roots[r][0], x, y)
@@ -230,25 +274,35 @@ export function onDraw(inst) {
   inst.pulses.length && drawPulses(inst, inst.getView())
 }
 //
-// The baked cells in view drawn (none while the stalk-eyes are hidden).
+// The root system (none while the stalk-eyes are hidden): its baked cells
+// in view, the drying roots' dry ones over them as far as they have dried
+// (see DRY_INKS).
 //
-function drawCells(owner, cells) {
-  if (owner.isShown && !owner.isShown()) return
-  const view = owner.getView()
+function drawNet(net) {
+  if (net.isShown && !net.isShown()) return
+  const bakes = bakesOf(net)
+  const view = net.getView()
+  drawCells(net, bakes.cells, SPRITE, 1, view)
+  net.dry.share > 0 && drawCells(net, bakes.dry, DRY_SPRITE, net.dry.share, view)
+}
+function drawCells(net, cells, sprite, opacity, view) {
   for (let i = 0; i < cells.length; i++) {
     const c = cells[i]
     if (c.at.x > view.right || c.at.x + CELL < view.left || c.at.y > view.bottom || c.at.y + CELL < view.top) continue
-    owner.k.drawSprite({ sprite: SPRITE, quad: c.quad, pos: c.at, width: CELL, height: CELL })
+    net.k.drawSprite({ sprite, quad: c.quad, pos: c.at, width: CELL, height: CELL, opacity })
   }
 }
 //
 // A new impulse of its own: at the root system's edge, its whole feed path
-// to go (see PULSE).
+// to go (see PULSE; none along a drying root).
 //
 function sendPulse(inst) {
   inst.nextIn = between(inst.rng, PULSE.every)
   const long = inst.path[inst.path.length - 1].s
-  inst.time >= inst.restUntil[0] && startPulse(inst, 0, long, Math.max(PULSE.speed, long / PULSE.most))
+  inst.time >= inst.restUntil[0] && !isDrying(inst) && startPulse(inst, 0, long, Math.max(PULSE.speed, long / PULSE.most))
+}
+function isDrying(inst) {
+  return inst.dries && inst.net.dry.share > 0
 }
 function startPulse(inst, r, s, speed) {
   inst.restUntil[r] = inst.time + PULSE.rest
@@ -405,28 +459,53 @@ function between(rng, [from, to]) {
 // The root system's bake on this live k (made once): the trunk's lines
 // and every eye's root, painted as one (nothing of them past the world's
 // bottom), its inked cells kept on one atlas — each cell's place in the
-// world (`at`) and its part of the atlas (`quad`) come back.
+// world (`at`) and its part of the atlas (`quad`) come back; and the
+// drying roots' dry bake the same way (see DRY_INKS).
 //
 function bakesOf(net) {
   const own = bakedFor.get(net.k)
   if (own) return own
-  const cells = bakeRoot(net)
-  bakedFor.set(net.k, cells)
-  return cells
+  const bakes = { cells: bakeRoot(net), dry: bakeDry(net) }
+  bakedFor.set(net.k, bakes)
+  return bakes
 }
 function bakeRoot(net) {
-  const k = net.k
   const box = RootNet.boxOf([...net.all, ...net.branches.flat(), ...net.rootlets], PAD)
-  const w = Math.ceil(box.x2 - box.x1)
-  const h = Math.ceil(Math.min(box.y2, Layout.WORLD_H) - box.y1)
-  const whole = document.createElement('canvas')
-  whole.width = w
-  whole.height = h
+  const whole = rootCanvas(box)
   const ctx = whole.getContext('2d', { willReadFrequently: true })
   RootNet.paint(ctx, { lines: net.all, roots: net.branches.flat(), rootlets: net.rootlets }, C, box.x1, box.y1)
+  return packCells(net.k, whole, box, SPRITE, GRAIN_SEED + net.seed)
+}
+function bakeDry(net) {
+  const dry = net.dry
+  if (!dry.lines.length && !dry.roots.length) return []
+  const box = RootNet.boxOf([...dry.lines, ...dry.roots, ...dry.rootlets], PAD)
+  const canvas = rootCanvas(box)
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  RootNet.paint(ctx, { lines: dry.lines, roots: dry.roots, rootlets: dry.rootlets }, dryInks(), box.x1, box.y1)
+  ctx.globalCompositeOperation = 'destination-out'
+  RootNet.paint(ctx, { lines: net.all.filter(line => !dry.lines.includes(line)), roots: net.branches.flat().filter(root => !dry.roots.includes(root)), rootlets: [] }, ERASE, box.x1, box.y1)
+  ctx.globalCompositeOperation = 'source-over'
+  return packCells(net.k, canvas, box, DRY_SPRITE, GRAIN_SEED + net.seed + DRY_GRAIN)
+}
+function rootCanvas(box) {
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.ceil(box.x2 - box.x1)
+  canvas.height = Math.ceil(Math.min(box.y2, Layout.WORLD_H) - box.y1)
+  return canvas
+}
+//
+// A painted picture (its top left at the box's) as cells: cut where the
+// burrows hollow it, grained, its inked cells laid side by side on one
+// atlas loaded as `sprite`; the picture freed.
+//
+function packCells(k, whole, box, sprite, grain) {
+  const w = whole.width
+  const h = whole.height
+  const ctx = whole.getContext('2d', { willReadFrequently: true })
   ctx.translate(-box.x1, -box.y1)
   Burrow.cutBores(ctx, { x1: box.x1, y1: box.y1, x2: box.x1 + w, y2: box.y1 + h }, BORE_SHOW)
-  applyForestFilmGrainToCanvas(whole, GRAIN_SEED + net.seed)
+  applyForestFilmGrainToCanvas(whole, grain)
   const inked = inkedCells(ctx.getImageData(0, 0, w, h))
   const slot = CELL + EDGE * 2
   const cols = Math.floor(ATLAS_W / slot)
@@ -440,10 +519,23 @@ function bakeRoot(net) {
     actx.drawImage(whole, cx * CELL - EDGE, cy * CELL - EDGE, slot, slot, ax, ay, slot, slot)
     return { at: k.vec2(box.x1 + cx * CELL, box.y1 + cy * CELL), quad: k.quad((ax + EDGE) / atlas.width, (ay + EDGE) / atlas.height, CELL / atlas.width, CELL / atlas.height) }
   })
-  k.loadSprite(SPRITE, atlas, { singular: true })
+  k.loadSprite(sprite, atlas, { singular: true })
   whole.width = 0
   whole.height = 0
   return cells
+}
+//
+// The roots' and stalks' inks gone dry (see DRY_INKS), as canvas colours.
+//
+function dryInks() {
+  const [r, g, b] = parseHex(C.dry)
+  const to = { r, g, b }
+  return Object.fromEntries(DRY_INKS.map(key => [key, dryCss(C[key], to)]))
+}
+function dryCss(hex, to) {
+  const [r, g, b] = parseHex(hex)
+  const c = dryTone({ r, g, b }, to, DRY_MIX, { r: 0, g: 0, b: 0 })
+  return `rgb(${Math.round(c.r)}, ${Math.round(c.g)}, ${Math.round(c.b)})`
 }
 //
 // The cells of a picture ([column, row] each, CELL px a cell) that hold

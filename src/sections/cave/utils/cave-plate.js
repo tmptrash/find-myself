@@ -7,7 +7,9 @@ import * as Earth from './cave-earth.js'
 //
 //
 // The top strips' line sits this far under the plate's top (their lumps
-// rise above it).
+// rise above it). The soil's own top (Earth.TOP_INSET under that line) is
+// the plate's face: the side edges and the top corners start there — on
+// the strips' line their ragged tops stood up past the face as ears.
 //
 const TOP_DROP = 14
 
@@ -23,24 +25,25 @@ const TOP_DROP = 14
  */
 export function paintPlate(ctx, x, y, w, h, seed, bare = false) {
   const topY = y + TOP_DROP
+  const faceY = topY + Earth.TOP_INSET
   const x2 = x + w
   const y2 = y + h
   const inset = Earth.CORE_INSET
   const body = {
     core: [
-      { x: x + inset, y: topY + Earth.TOP_INSET },
-      { x: x2 - inset, y: topY + Earth.TOP_INSET },
+      { x: x + inset, y: faceY },
+      { x: x2 - inset, y: faceY },
       { x: x2 - inset, y: y2 - inset },
       { x: x + inset, y: y2 - inset }
     ],
     edges: [
       { name: 'edgeB', pts: [{ x, y: y2 }, { x: x2, y: y2 }] },
-      { name: 'edgeL', pts: [{ x, y: topY }, { x, y: y2 }] },
-      { name: 'edgeR', pts: [{ x: x2, y: topY }, { x: x2, y: y2 }] }
+      { name: 'edgeL', pts: [{ x, y: faceY }, { x, y: y2 }] },
+      { name: 'edgeR', pts: [{ x: x2, y: faceY }, { x: x2, y: y2 }] }
     ],
     corners: [
-      { name: 'cornerTL', x, y: topY },
-      { name: 'cornerTR', x: x2, y: topY },
+      { name: 'cornerTL', x, y: faceY },
+      { name: 'cornerTR', x: x2, y: faceY },
       { name: 'cornerBL', x, y: y2 },
       { name: 'cornerBR', x: x2, y: y2 }
     ],

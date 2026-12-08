@@ -3,7 +3,7 @@ import { getRGB } from '../../../utils/helper.js'
 import * as PolyBatch from '../../../utils/poly-batch.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { CAVE_CFG } from '../cfg.js'
-import { creatureColors, addBulbEye, addStalk, addStalkVein, addLeaflets, addSpike, makePoints, toSegment, LID_POOL } from '../utils/cave-creature-paint.js'
+import { creatureColors, addBulbEye, addStalk, addStalkVein, addLeaflets, addSpike, makePoints, toSegment, dryTone, DRY_MIX, LID_POOL } from '../utils/cave-creature-paint.js'
 import * as Foot from '../utils/cave-stalk-foot.js'
 //
 // The thorn shooters in the corridor under the lake: kin of the
@@ -44,7 +44,8 @@ import * as Foot from '../utils/cave-stalk-foot.js'
 // bulb: hitsPlant) bursts there and withers it, and down their root the
 // others with it WITHER_SPREAD s later: each dries up over WITHER s — its
 // colours going DRY_MIX of the way to CAVE_CFG.creature.dry, its eyes
-// shut, its cup hanging, its sway dying away — and never moves again.
+// shut, its cup hanging, its sway dying away — and never moves again (the
+// root it grows from drying with it: dryness).
 //
 const Z = CFG.visual.zIndex.player - 0.5
 //
@@ -171,13 +172,11 @@ const SHARD_LIFE_RANGE = 0.35
 // Withered (see the header): a fang's tip (where it is and half a frame
 // back, so a fast one never skips a thin neck) within HIT_PAD px of a
 // plant's neck, its cup or an eye's bulb hits it; drying, its colours go
-// to the dry colour at their own lightness (LUMA weights), BYTE_MAX at
-// the most.
+// to the dry colour at their own lightness (dryTone).
 //
 const WITHER = 1.6
 const WITHER_SPREAD = 0.7
 const HIT_PAD = 2
-const DRY_MIX = 0.8
 //
 // Drying, its neck shrivels (as far as it has dried; its eyes stay as they
 // were the moment it was struck, still): pinched in at PINCHES spots along
@@ -201,8 +200,6 @@ const CRACK_LEN = 0.9
 const CRACK_KINKS = 3
 const CRACK_ZIG = 0.7
 const CRACK_W = 1
-const LUMA = { r: 0.299, g: 0.587, b: 0.114 }
-const BYTE_MAX = 255
 //
 // The eyes: each off the stalk `at` of its length up, its stalk heading
 // `turn` rad off the main stalk's way there, bending `bend` over `len` px,
@@ -420,6 +417,16 @@ export function rouse(inst) {
  */
 export function isWithered(inst) {
   return inst.dry >= 0
+}
+
+/**
+ * How far it has dried: 0 living … 1 withered (the root it grows from
+ * dries with it: cave-stalk-roots.js setDry).
+ * @param {Object} inst - Thorn shooter inst
+ * @returns {number}
+ */
+export function dryness(inst) {
+  return Math.max(0, inst.dry)
 }
 function newGroup(members) {
   return { members, t: -1, prey: null, arrivals: [] }
@@ -760,19 +767,7 @@ function dryPaint(inst) {
 //
 function tintDry(inst) {
   const mix = DRY_MIX * inst.dry
-  const to = inst.dryTo
-  const toL = lumaOf(to) || 1
-  for (const key in inst.colors) {
-    const from = inst.colors[key]
-    const out = inst.paint[key]
-    const f = lumaOf(from) / toL
-    out.r = from.r + (Math.min(BYTE_MAX, to.r * f) - from.r) * mix
-    out.g = from.g + (Math.min(BYTE_MAX, to.g * f) - from.g) * mix
-    out.b = from.b + (Math.min(BYTE_MAX, to.b * f) - from.b) * mix
-  }
-}
-function lumaOf(c) {
-  return c.r * LUMA.r + c.g * LUMA.g + c.b * LUMA.b
+  for (const key in inst.colors) dryTone(inst.colors[key], inst.dryTo, mix, inst.paint[key])
 }
 //
 // A fang burst where it hit: gone, its splinters flying off (see SHARDS).

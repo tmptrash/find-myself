@@ -333,16 +333,18 @@ const THROW_ARC = 18
 // flings him up and over too, as high as puts his feet PERCH_OVER px over
 // that platform's top at the top of his flight: he comes down on it,
 // PERCH_IN px in from its end nearer the eye (no control till he lands).
-// The slug pushed off that platform's end falls onto the eye under it
-// (any of it within SLUG_ONTO px of the eye's bulb as it falls past it, or
-// its sole — at its ends and its middle, SLUG_HALF_H px round — touching
-// the eye's stalk wherever it reaches just then): it wraps itself round
-// the eye and blinds it for good — the way past it open (Eco.openWay),
-// kept so (KEY_GUARD_BLIND).
+// The slug pushed off that platform's end falls onto the eye under it:
+// its middle within SLUG_AIM px of the bulb across, it drifts over the
+// bulb's middle as it falls (Slug.aimFall); any of it within SLUG_ONTO px
+// of the eye's bulb as it falls past it, or its sole — at its ends and its
+// middle, SLUG_HALF_H px round — touching the eye's stalk wherever it
+// reaches just then, it wraps itself round the eye and blinds it for good
+// — the way past it open (Eco.openWay), kept so (KEY_GUARD_BLIND).
 //
 const PERCH_OVER = 46
 const PERCH_IN = 70
 const SLUG_ONTO = 15
+const SLUG_AIM = 90
 const SLUG_HALF_H = 9
 //
 // A thorn shooter's thorn (cave-thorn-shooter.js) hits the hero where its
@@ -358,7 +360,8 @@ const THORN_HIT_HALF = 12
 const THORN_HIT_UP = 30
 const THORN_HIT_R = 10
 const THORN_SCARE = 220
-const RESPAWN_BACK = 380
+const RESPAWN_BACK = 200
+const RESPAWN_LEAST = 60
 const RESPAWN_EDGE = 40
 const RESPAWN_DRY_STEP = 20
 //
@@ -781,7 +784,7 @@ function build(k, opts) {
     lantern: createLantern(k),
     slug: Slug.create({ k, support: Layout.PLATFORMS.find(p => p.id === Layout.SLUG.on), surface: soilTop, landing: slugLanding, x: (Layout.SLUG.x1 + Layout.SLUG.x2) * HALF, x1: Layout.SLUG.x1, x2: Layout.SLUG.x2 }),
     slugFall: { x1: 0, x2: 0, y: 0, vy: 0 },
-    slugBulb: { x: 0, y: 0, r: 0 },
+    slugBulb: { x: 0, y: 0, r: 0, way: 0 },
     guard: -1,
     drip: null,
     swarmIn: 0,
@@ -789,10 +792,12 @@ function build(k, opts) {
     movingLines: [],
     heroInst: null,
     safe: get(KEY_SAFE_SPOT, null),
+    comeback: null,
     dead: false,
     underFor: 0,
     drown: null,
     drownLook: null,
+    drownShake: null,
     inTrumpet: false,
     thrown: false,
     lastFeet: null,
@@ -884,9 +889,10 @@ function build(k, opts) {
   inst.guard = Layout.STALK_EYES.findIndex(spot => spot.guard)
   get(KEY_GUARD_BLIND, false) && blindGuard(inst, true)
   const rootNet = StalkRoots.createNet({ k, z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) })
+  inst.rootNet = rootNet
   inst.shooters = Layout.THORN_SHOOTERS.map(spot => ThornShooter.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, findAround: (x, y, r, out) => shooterAround(inst, x, y, r, out), isClear: clearBetween, isSolid: Surface.isSoil, strike: (x, y) => thornStrike(inst, x, y), onShoot: (x, y) => onThornSound(inst, x, y, true), onStick: (x, y) => onThornSound(inst, x, y, false), withered: get(KEY_SHOOTERS_DRY, false), onWither: () => keepWithered(inst), getView }))
   inst.shooterGroup = ThornShooter.link(inst.shooters)
-  const shooterRoots = Layout.THORN_SHOOTERS.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.shooters[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => ThornShooter.rouse(inst.shooters[i]) }))
+  const shooterRoots = Layout.THORN_SHOOTERS.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.shooters[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, dries: true, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => ThornShooter.rouse(inst.shooters[i]) }))
   StalkRoots.bond(rootNet, shooterRoots[0], shooterRoots[1])
   inst.stalkRoots = [
     ...Layout.STALK_EYES.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.stalkEyes[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => StalkEye.enrage(inst.stalkEyes[i]) })),
@@ -945,6 +951,7 @@ function onUpdate(inst) {
   for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.onUpdate(inst.stalkEyes[i])
   for (let i = 0; i < inst.shooters.length; i++) ThornShooter.onUpdate(inst.shooters[i], k.dt())
   ThornShooter.onUpdateGroup(inst.shooterGroup, k.dt())
+  StalkRoots.setDry(inst.rootNet, inst.shooters.reduce((sum, shooter) => sum + ThornShooter.dryness(shooter), 0) / inst.shooters.length)
   Slug.onUpdate(inst.slug, k.dt(), slugHero(inst))
   slugOntoEye(inst)
   Drip.onUpdate(inst.drip, k.dt())
@@ -1437,15 +1444,16 @@ function launchOffEye(inst, i) {
   inst.thrown = true
 }
 //
-// The slug falling past the guarding stalk-eye's eye, any of it over the
-// eye's bulb (see SLUG_ONTO), its sole come down within the bulb's height:
-// it lands on it.
+// The slug falling toward the guarding stalk-eye's eye: steered over the
+// bulb's middle (see SLUG_AIM); any of it over the bulb (see SLUG_ONTO),
+// its sole come down within the bulb's height: it lands on it.
 //
 function slugOntoEye(inst) {
   const eye = inst.stalkEyes[inst.guard]
   const fall = eye && Slug.fallSpan(inst.slug, inst.slugFall)
   if (!fall || StalkEye.isBlind(eye) || !shows(inst, Layers.LAYER.STALK_EYE)) return
   const bulb = StalkEye.bulbOf(eye, inst.slugBulb)
+  Math.abs((fall.x1 + fall.x2) * HALF - bulb.x) <= SLUG_AIM && fall.y < bulb.y - bulb.r && Slug.aimFall(inst.slug, bulb.x, bulb.y - bulb.r)
   const over = fall.x1 - SLUG_ONTO <= bulb.x + bulb.r && fall.x2 + SLUG_ONTO >= bulb.x - bulb.r
   const onBulb = over && fall.y >= bulb.y - bulb.r && fall.y <= bulb.y + bulb.r
   const y = fall.y - SLUG_HALF_H
@@ -1535,7 +1543,6 @@ function thornStrike(inst, x, y) {
   const hero = heroFor(inst, Layers.LAYER.STALK_EYE)
   if (hero && Math.abs(x - hero.x) <= THORN_HIT_HALF && y >= hero.y - THORN_HIT_UP && y <= hero.y + Layout.HERO_FEET_DY) {
     killHero(inst)
-    respawnBehind(inst)
     return true
   }
   const animal = Eco.beings(inst.eco).find(slot => slot.at && Math.hypot(slot.at.x - x, slot.at.y - y) <= slot.r + THORN_HIT_R)?.prey.animal
@@ -1556,9 +1563,9 @@ function onThornSound(inst, x, y, shot) {
   shot ? CaveSound.playThornShot(inst.caveSound, near) : CaveSound.playThornHit(inst.caveSound, near)
 }
 //
-// Killed out on the ground by a newt or the climber, he comes back on
-// the floor he last stood safe on, back along the way he went from where
-// he died (see WAY_STEP).
+// Killed out on the ground, he comes back on the floor he last stood safe
+// on, a little back along the way he went from where he died (see
+// WAY_STEP): going left into what killed him, to its right, and so on.
 //
 function respawnBehind(inst) {
   const floor = inst.safe && Layout.PLATFORMS.find(p => p.id === inst.safe.id)
@@ -1566,14 +1573,29 @@ function respawnBehind(inst) {
 }
 //
 // Where he comes back from now on: on a floor RESPAWN_BACK px from a spot
-// to one side of it — never past a stalk-eye that guards a way from the
+// to one side of it — but dying again ahead of where he last came back
+// (comeback), no farther back than that (RESPAWN_LEAST px at the least):
+// each death a little farther back, he was put nearer and nearer the
+// level's start —; never past a stalk-eye that guards a way from the
 // side he died on: there no nearer it than where it throws him
-// (THROW_BACK), so dying is no way by it.
+// (THROW_BACK), so dying is no way by it; never in the pool.
 //
 function respawnBefore(inst, floor, x0, side) {
-  const x = Layout.STALK_EYES.reduce((at, eye, i) => (StalkEye.isBlind(inst.stalkEyes[i]) ? at : guardedSpot(floor, eye, x0, at)), spotBefore(floor, x0, side, RESPAWN_BACK))
+  const last = inst.comeback
+  const toLast = last?.id === floor.id ? (last.x - x0) * side : -1
+  const back = toLast >= 0 ? Math.max(RESPAWN_LEAST, Math.min(RESPAWN_BACK, toLast)) : RESPAWN_BACK
+  const x = Layout.STALK_EYES.reduce((at, eye, i) => (StalkEye.isBlind(inst.stalkEyes[i]) ? at : guardedSpot(floor, eye, x0, at)), outOfPool(floor, spotBefore(floor, x0, side, back)))
   inst.safe = { id: floor.id, x: Math.round(x) }
+  inst.comeback = inst.safe
   set(KEY_SAFE_SPOT, inst.safe)
+}
+//
+// A comeback spot out of the pool's water (Layout.POCKET_POOL): on its
+// floor RESPAWN_EDGE px short of it.
+//
+function outOfPool(floor, x) {
+  const pool = Layout.POCKET_POOL
+  return floor.id === pool.on && x > pool.x1 - RESPAWN_EDGE && x < pool.x2 ? pool.x1 - RESPAWN_EDGE : x
 }
 //
 // A comeback spot `x` on a floor kept on the side of a guarding stalk-eye
@@ -1623,8 +1645,9 @@ function heroFor(inst, layer) {
   return isRespawnGrace(inst) || !shows(inst, layer) ? null : heroPos(inst)
 }
 //
-// Fell out of the world: the hero breaks into white fireflies and comes
-// back on the last safe platform.
+// Killed (fallen out of the world, drowned in the pool, a fang): the hero
+// breaks into white fireflies and comes back a little behind where he
+// died (respawnBehind; by the lake: on its bank).
 //
 function killHero(inst) {
   const k = inst.k
@@ -1635,6 +1658,7 @@ function killHero(inst) {
   inst.deathX = char.pos.x
   inst.deathY = char.pos.y
   inst.lakeDeath = inst.deathX >= Layout.LAKE_X1 && inst.deathX <= Layout.LAKE_X2
+  inst.lakeDeath || respawnBehind(inst)
   inst.respawnAt = k.time() + RESPAWN_DELAY
   hero.controllable = false
   hero.isDying = true
@@ -1683,6 +1707,7 @@ function updateDrown(inst) {
   const hero = inst.heroInst
   d.t += inst.k.dt()
   inst.drownLook = Hero.panicSprite(hero, inst.k.dt())
+  inst.drownShake = Hero.panicShake(hero, inst.k.dt())
   hero.drownSinkY = d.y + DROWN_SINK_SPEED * d.t
   const top = hero.drownSinkY - Hero.HERO_BAKE_SPRITE_SIZE * HALF
   const bed = CaveLake.bedTopAt(inst.lake, d.x)
@@ -1698,9 +1723,9 @@ function updateDrown(inst) {
 }
 //
 // The sinking hero: his idle picture, his eyes darting about in a panic
-// (Hero.panicSprite), on his legs standing as in idle, whole, behind the
-// soil (the lake bed hides what of him has gone into it) and under the
-// water.
+// (Hero.panicSprite), trembling (Hero.panicShake), on his legs standing as
+// in idle, whole, behind the soil (the lake bed hides what of him has
+// gone into it) and under the water.
 //
 function drawDrowningHero(inst) {
   const hero = inst.heroInst
@@ -1709,8 +1734,10 @@ function drawDrowningHero(inst) {
   const k = inst.k
   const sprite = inst.drownLook ?? `${hero.spritePrefix}_closed`
   if (!k.getSprite(sprite)) return
+  const x = char.pos.x + (inst.drownShake?.x ?? 0)
+  const y = char.pos.y + (inst.drownShake?.y ?? 0)
   inst.drownLegs ??= Hero.createStandLegs(k)
-  Hero.drawStandingHero(k, inst.drownLegs, { x: char.pos.x, y: char.pos.y, sprite, flipX: char.flipX, groundY: char.pos.y + Hero.HERO_FEET_OFFSET_Y })
+  Hero.drawStandingHero(k, inst.drownLegs, { x, y, sprite, flipX: char.flipX, groundY: y + Hero.HERO_FEET_OFFSET_Y })
 }
 function updateRespawn(inst) {
   if (inst.k.time() < inst.respawnAt) return

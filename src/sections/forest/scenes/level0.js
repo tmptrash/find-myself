@@ -4488,7 +4488,7 @@ function drawForestDrownHeroClipped(inst) {
   for (const layer of layers) {
     const opts = {
       sprite: layer.sprite,
-      pos: k.vec2(char.pos.x, drawY),
+      pos: k.vec2(char.pos.x + drownShakeX(inst), drawY),
       anchor: 'center',
       width: fullW,
       height: visibleH,
@@ -4524,6 +4524,13 @@ function drownSprite(inst) {
   return inst.drownLook ?? `${hero.spritePrefix || hero.type}_closed`
 }
 //
+// How far across the sinking hero trembles now (Hero.panicShake; across
+// only: his cut at the water line stays on it).
+//
+function drownShakeX(inst) {
+  return inst.drownShake?.x ?? 0
+}
+//
 // The sinking hero from the water line down, whole: his legs behind and in
 // front of his body's part under the wave.
 //
@@ -4534,12 +4541,13 @@ function drawDrownHeroUnderWave(inst) {
   const topY = char.pos.y - fullH * HALF
   const surfaceY = Math.max(topY, lakeSurfaceWorldYAt(inst, char.pos.x))
   const visibleH = topY + fullH - surfaceY
-  const legs = { x: char.pos.x, y: char.pos.y, groundY: char.pos.y + Hero.HERO_FEET_OFFSET_Y, opacity: char.opacity ?? 1 }
+  const x = char.pos.x + drownShakeX(inst)
+  const legs = { x, y: char.pos.y, groundY: char.pos.y + Hero.HERO_FEET_OFFSET_Y, opacity: char.opacity ?? 1 }
   inst.drownHeroLegs ??= Hero.createStandLegs(k)
   Hero.drawStandingHeroLegs(inst.drownHeroLegs, legs, false)
   visibleH > 0 && k.drawSprite({
     sprite: drownSprite(inst),
-    pos: k.vec2(char.pos.x, surfaceY + visibleH * HALF),
+    pos: k.vec2(x, surfaceY + visibleH * HALF),
     anchor: 'center',
     width: fullH,
     height: visibleH,
@@ -5762,6 +5770,7 @@ function registerDrownLateSink(inst) {
     ch && (ch.hidden = true)
     inst.drowning && !inst.deathHandled && applyDrownSinkPose(inst)
     inst.drowning && !inst.deathHandled && (inst.drownLook = Hero.panicSprite(inst.heroInst, inst.k.dt()))
+    inst.drowning && !inst.deathHandled && (inst.drownShake = Hero.panicShake(inst.heroInst, inst.k.dt()))
   })
   inst.drownCharSink = char?.onUpdate(() => {
     if (!inst.forestDrownHeroClipLock) return

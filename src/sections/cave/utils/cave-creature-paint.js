@@ -72,6 +72,15 @@ export const LEAF_LOOK = { shape: LEAF_SHAPE, contour: LEAF_CONTOUR, rib: LEAF_R
 const LID_RIM = 1.4
 const LID_COLS = 16
 export const LID_POOL = LID_COLS
+//
+// Withering (a thorn shooter, the roots it grows from: dryTone): a colour
+// goes DRY_MIX of the way (as far as it has dried) to the dry colour at
+// its own lightness (LUMA weights, BYTE_MAX at the most) — dark stays
+// dark, light light.
+//
+export const DRY_MIX = 0.8
+const LUMA = { r: 0.299, g: 0.587, b: 0.114 }
+const BYTE_MAX = 255
 const COLOR_KEYS = ['contour', 'stem', 'stemLight', 'stalkVein', 'thorn', 'sclera', 'scleraShade', 'irisOuter', 'irisInner', 'pupil', 'glint', 'leaf', 'leafLight', 'bulb', 'bulbLight', 'lidRim']
 const colorCache = new WeakMap()
 
@@ -308,6 +317,22 @@ export function toSegment(x, y, a, b) {
 }
 
 /**
+ * A colour gone toward the dry one at its own lightness (see DRY_MIX).
+ * @param {{r: number, g: number, b: number}} from - The living colour
+ * @param {{r: number, g: number, b: number}} to - The dry colour
+ * @param {number} mix - How far toward it (0 … 1)
+ * @param {{r: number, g: number, b: number}} out - Written
+ * @returns {{r: number, g: number, b: number}} out
+ */
+export function dryTone(from, to, mix, out) {
+  const f = lumaOf(from) / (lumaOf(to) || 1)
+  out.r = from.r + (Math.min(BYTE_MAX, to.r * f) - from.r) * mix
+  out.g = from.g + (Math.min(BYTE_MAX, to.g * f) - from.g) * mix
+  out.b = from.b + (Math.min(BYTE_MAX, to.b * f) - from.b) * mix
+  return out
+}
+
+/**
  * Queues a thorn's shape (see THORN_TAPER) from (x, y) heading `a`, `len`
  * long, `w` wide at its root (its sign: which way it bends): a dark
  * contour, then the bone-white body.
@@ -492,4 +517,7 @@ function pointAt(pts, dist) {
     dist -= len
   }
   return { x: pts[0].x, y: pts[0].y, a: 0 }
+}
+function lumaOf(c) {
+  return c.r * LUMA.r + c.g * LUMA.g + c.b * LUMA.b
 }

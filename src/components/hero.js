@@ -212,10 +212,15 @@ const WINK_SIDES = [-1, 0, 1]
 //
 // Panic under water (setPanic): his eyes dart about at once (no easing),
 // a new way every PANIC_LOOK..+RANGE s — any of the look directions but
-// the one they look now.
+// the one they look now; and he trembles — all of him put up to
+// PANIC_SHAKE px off his place either way, anew every PANIC_SHAKE_GAP s
+// (panicShake; a level drawing him sinking puts him there itself).
 //
 const PANIC_LOOK = 0.05
 const PANIC_LOOK_RANGE = 0.09
+const PANIC_SHAKE = 1
+const PANIC_SHAKE_GAP = 0.04
+const NO_SHAKE = { x: 0, y: 0 }
 //
 // Dozing off (heroes created with `dozes`): standing still on the ground for
 // DOZE_DELAY_SEC, the hero first looks straight ahead (DOZE_LOOK_SEC), then
@@ -395,6 +400,8 @@ export function create(config) {
     panicIn: 0,
     panicDir: -1,
     panicLook: null,
+    shake: { x: 0, y: 0 },
+    shakeIn: 0,
     currentEyeSprite: null,
     eyesClosed: false,  // When true, idle uses the closed-eyes sprite (calm)
     //
@@ -587,8 +594,9 @@ export function heroWinkSpriteName(prefix, side) {
 }
 
 /**
- * Panic under water: his eyes dart about (see PANIC_LOOK) — standing, or
- * sinking in a lake (the level draws him with panicSprite), never shut.
+ * Panic under water: his eyes dart about (see PANIC_LOOK) and he trembles
+ * — standing, or sinking in a lake (the level draws him with panicSprite
+ * and panicShake), never shut.
  * @param {Object} inst - Hero instance
  * @param {boolean} on - Whether he panics now
  */
@@ -611,6 +619,22 @@ export function panicSprite(inst, dt) {
   inst.panicDir = dir >= inst.panicDir && inst.panicDir >= 0 ? dir + 1 : dir
   inst.panicLook = `${inst.spritePrefix}_look_${inst.panicDir}`
   return inst.panicLook
+}
+
+/**
+ * How far off his place he has trembled now in a panic (see PANIC_SHAKE),
+ * a new way once its time is up.
+ * @param {Object} inst - Hero instance
+ * @param {number} dt - Seconds since the last call
+ * @returns {{x: number, y: number}} World px (his own, kept)
+ */
+export function panicShake(inst, dt) {
+  inst.shakeIn -= dt
+  if (inst.shakeIn > 0) return inst.shake
+  inst.shakeIn = PANIC_SHAKE_GAP
+  inst.shake.x = Math.round((Math.random() * 2 - 1) * PANIC_SHAKE)
+  inst.shake.y = Math.round((Math.random() * 2 - 1) * PANIC_SHAKE)
+  return inst.shake
 }
 
 /**
@@ -895,6 +919,7 @@ function onUpdate(inst) {
   // Virtual jump button (touch devices)
   //
   TouchControls.processVirtualJump()
+  inst.panic && panicShake(inst, inst.k.dt())
   //
   // Lake drowning in forest — position/opacity are driven by the scene sink tween.
   //
@@ -2009,17 +2034,19 @@ function drawHeroPass(inst) {
   inst.k.drawSubtracted(inst.drawFn, inst.clipOut)
 }
 //
-// The hero drawn as big as drawScale has him (round his middle).
+// The hero drawn as big as drawScale has him (round his middle), trembling
+// in a panic (see PANIC_SHAKE).
 //
 function drawScaled(inst) {
   const ch = inst.character
-  if (inst.drawScale === 1) {
+  const shake = inst.panic ? inst.shake : NO_SHAKE
+  if (inst.drawScale === 1 && !shake.x && !shake.y) {
     drawHero(inst)
     return
   }
   const k = inst.k
   k.pushTransform()
-  k.pushTranslate(k.vec2(ch.pos.x, ch.pos.y))
+  k.pushTranslate(k.vec2(ch.pos.x + shake.x, ch.pos.y + shake.y))
   k.pushScale(k.vec2(inst.drawScale, inst.drawScale))
   k.pushTranslate(k.vec2(-ch.pos.x, -ch.pos.y))
   drawHero(inst)

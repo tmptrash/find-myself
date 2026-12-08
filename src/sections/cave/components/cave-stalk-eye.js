@@ -37,11 +37,14 @@ import * as Foot from '../utils/cave-stalk-foot.js'
 // One given a perch (cfg.perch) bears the hero on its head while it holds
 // prey the perch allows (PERCH): a line over its bulb he may stand on.
 // Blinded (blind: the slug fallen onto its eye and wrapped round it) it
-// lets go what it holds and thrashes THRASH s — a shudder anew every
-// THRASH_GAP s, THRASH_JOLT times as hard as a twitch, dying down to
-// THRASH_LAST of that at the end — then its eye stays shut for good: it
-// watches, feels and seizes nothing any more, its thorns drawn in, only
-// swaying.
+// lets go what it holds and thrashes THRASH s to shake it off — every
+// THRASH_GAP..+RANGE s a shudder THRASH_JOLT times as hard as a twitch and
+// a lurch of its stalk to one side or the other (up to THRASH_TOSS rad
+// bent at its tip, mostly the other way than the last, eased in at
+// THRASH_TOSS_EASE a second), both dying down to THRASH_LAST of that at
+// the end — then its eye stays shut for good: it watches, feels and
+// seizes nothing any more, its thorns drawn in, its eye (and the tufts on
+// its bulb's back, set by where it looks) still, only swaying.
 //
 const Z = CFG.visual.zIndex.player - 0.5
 const Z_OVER = CFG.visual.zIndex.player + 0.6
@@ -290,9 +293,14 @@ const PERCH_SHARE = 0.75
 //
 const BURY_SLACK = 4
 const THRASH = 6
-const THRASH_GAP = 0.3
-const THRASH_JOLT = 2.8
+const THRASH_GAP = 0.22
+const THRASH_GAP_RANGE = 0.2
+const THRASH_JOLT = 3.6
 const THRASH_LAST = 0.35
+const THRASH_TOSS = 0.55
+const THRASH_TOSS_LEAST = 0.4
+const THRASH_TOSS_SWAP = 0.75
+const THRASH_TOSS_EASE = 12
 const HALF = 0.5
 
 /**
@@ -402,6 +410,8 @@ export function create(cfg) {
     blind: false,
     thrash: 0,
     thrashIn: 0,
+    toss: 0,
+    tossTo: 0,
     hidden: false
   }
   inst.line = inst.perch ? { moving: true, id: `stalkEye${inst.seed}`, span: () => perchSpan(inst), at: px => perchAt(inst, px) } : null
@@ -482,16 +492,17 @@ export function isBlind(inst) {
 }
 
 /**
- * Its eye's bulb as it is now: its middle and its radius (with its
- * contour; written to out).
+ * Its eye's bulb as it is now: its middle, its radius (with its contour)
+ * and the way its stalk runs into it (rad, as last drawn; written to out).
  * @param {Object} inst - Stalk-eye inst
- * @param {{x: number, y: number, r: number}} out - Written
- * @returns {{x: number, y: number, r: number}} out
+ * @param {{x: number, y: number, r: number, way: number}} out - Written
+ * @returns {{x: number, y: number, r: number, way: number}} out
  */
 export function bulbOf(inst, out) {
   out.x = inst.eye.x
   out.y = inst.eye.y
   out.r = perchR(inst)
+  out.way = inst.eye.way
   return out
 }
 
@@ -722,19 +733,29 @@ function flinch(inst) {
   inst.rage = RAGE
 }
 //
-// Blinded, it thrashes (see THRASH): a shudder anew every THRASH_GAP s.
+// Blinded, it thrashes (see THRASH): a shudder and a lurch anew every
+// THRASH_GAP..+RANGE s; its stalk eased after the lurch (straight again
+// once it is done).
 //
 function thrashOn(inst, dt) {
-  if (inst.thrash <= 0) return
+  inst.toss += (inst.tossTo - inst.toss) * Math.min(1, dt * THRASH_TOSS_EASE)
+  if (inst.thrash <= 0) {
+    inst.tossTo = 0
+    return
+  }
   inst.thrash -= dt
   inst.thrashIn -= dt
   if (inst.thrashIn > 0) return
-  inst.thrashIn = THRASH_GAP
+  inst.thrashIn = THRASH_GAP + Math.random() * THRASH_GAP_RANGE
   twitch(inst)
-  inst.jolt = THRASH_JOLT * (THRASH_LAST + (1 - THRASH_LAST) * Math.max(0, inst.thrash) / THRASH)
+  const strength = THRASH_LAST + (1 - THRASH_LAST) * Math.max(0, inst.thrash) / THRASH
+  const side = Math.random() < THRASH_TOSS_SWAP ? -Math.sign(inst.tossTo || 1) : Math.sign(inst.tossTo || 1)
+  inst.jolt = THRASH_JOLT * strength
+  inst.tossTo = side * THRASH_TOSS * strength * (THRASH_TOSS_LEAST + (1 - THRASH_TOSS_LEAST) * Math.random())
 }
 //
 // Its stalk twitches: the shudder (JOLT) started over at full strength.
+//
 function twitch(inst) {
   inst.jolt = 1
   inst.joltT = 0
@@ -1140,7 +1161,7 @@ function poseStalk(inst) {
   for (let i = 1; i <= SEGMENTS; i++) {
     const u = i / SEGMENTS
     const sway = (Math.sin(inst.time * SWAY_SPEED - i * SWAY_LAG) * SWAY + Math.sin(inst.joltT * JOLT_HZ - i * SWAY_LAG) * JOLT * inst.jolt) * u
-    const a = -Math.PI / 2 + (REST_LEAN + REST_BEND * u) * relax + sway + inst.bow * u + droop * u
+    const a = -Math.PI / 2 + (REST_LEAN + REST_BEND * u) * relax + sway + (inst.bow + inst.toss) * u + droop * u
     pts[i].x = pts[i - 1].x + Math.cos(a) * inst.segLen
     pts[i].y = pts[i - 1].y + Math.sin(a) * inst.segLen
   }
@@ -1152,6 +1173,7 @@ function poseStalk(inst) {
 // watches (`seen`), else to a spot it looks at.
 //
 function aimEye(inst, seen, dt) {
+  if (inst.blind) return
   const eye = inst.eye
   const reach = eye.r * LOOK_FRAC
   const stage = inst.coil.stage

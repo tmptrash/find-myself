@@ -76,7 +76,8 @@ import { CAVE_CFG } from '../cfg.js'
 //   that has caught another newt, it flees its foot so, and for SHUN s
 //   keeps out of its reach (as far off its foot
 //   as the eye reaches and its own LENGTH more: shunned): no burrow or
-//   way out of one there, its roams stopped short of there;
+//   way out of one there, its roams stopped short of there, and no prey
+//   there (not even a woodlouse on its back) draws it back in;
 // - another newt it knows of near by: now and then (FIGHT_CHANCE, once
 //   it has been at peace PEACE..+RANGE s) it goes for it (HUNT px/s) —
 //   cave-eco.js settles the bite once its mouth is on the other's body —,
@@ -301,6 +302,7 @@ const UP = -Math.PI / 2
 const LIE_SPAN = 20
 const LIE_SAMPLES = 5
 const LIE_PASSES = 6
+const LIE_FIT = 3
 //
 // Let go by the climber in the air, it falls from where it hung onto the
 // floor under its middle — or, with none clear under it, under a spot
@@ -763,27 +765,29 @@ export function create(cfg) {
 export function think(inst, dt, told, eco) {
   inst.energy = Math.max(0, inst.energy - (BURN + (inst.speed > 0 ? BURN_MOVING : 0)) * dt)
   inst.bite = null
-  inst.fear = told.danger ? FEAR : told.contact || told.easy ? 0 : Math.max(0, inst.fear - dt)
-  inst.fearX = told.danger ? told.dangerX : inst.fearX
   inst.shunFor = Math.max(0, inst.shunFor - dt)
+  const prey = Boolean(told.prey) && !isShunned(inst, told.preyX)
+  const easy = told.easy && prey
+  inst.fear = told.danger ? FEAR : told.contact || easy ? 0 : Math.max(0, inst.fear - dt)
+  inst.fearX = told.danger ? told.dangerX : inst.fearX
   inst.stungFor = Math.max(0, inst.stungFor - dt)
   inst.quickFor = Math.max(0, inst.quickFor - dt)
   inst.aim.on = false
-  inst.rush = told.easy
+  inst.rush = easy
   if (inst.fall.on || inst.coiled) return
   if (inst.state === STATE.HIDING && inst.den >= 0) return inDen(inst, told, eco)
   if (inst.run >= 0) return onWall(inst, dt, eco)
-  if (inst.passing && inst.into >= 0 && !isTaken(inst, inst.into) && !told.easy) return
+  if (inst.passing && inst.into >= 0 && !isTaken(inst, inst.into) && !easy) return
   if (inst.fear > 0) return flee(inst, inst.fearX, eco.floors[inst.floor])
-  if (inst.state === STATE.HIDING && !told.easy) return
-  if (told.rival && !told.easy && eco.time >= inst.peaceAt && fightOrLetBe(inst, told.rival, eco)) return
+  if (inst.state === STATE.HIDING && !easy) return
+  if (told.rival && !easy && eco.time >= inst.peaceAt && fightOrLetBe(inst, told.rival, eco)) return
   inst.state === STATE.FIGHT && setState(inst, STATE.ROAM)
   if (inst.state === STATE.EAT && inst.t < inst.waitFor) return
   const hungry = isHungry(inst)
-  const keen = hungry || told.easy || told.contact
-  if (keen && told.prey && told.touch) return snap(inst, told)
-  if (hungry && told.prey && told.quiet) return stalk(inst, told.preyX)
-  if (keen && told.prey) return hunt(inst, told.preyX, told.preyY)
+  const keen = hungry || easy || told.contact
+  if (keen && prey && told.touch) return snap(inst, told)
+  if (hungry && prey && told.quiet) return stalk(inst, told.preyX)
+  if (keen && prey) return hunt(inst, told.preyX, told.preyY)
   if (inst.state === STATE.HUNT) return watch(inst)
   if (inst.state === STATE.WATCH && (Math.abs(inst.goal - inst.x) > ARRIVE || inst.t < inst.waitFor)) return
   if (inst.state === STATE.HOME && inst.into >= 0 && !isTaken(inst, inst.into)) return
@@ -2309,23 +2313,41 @@ function floorUnder(eco, x, y) {
 //
 // How it will lie once down: along its floor's line, its middle over the
 // spot it falls to, its head the way it pointed — lying flat (BODY_LOW),
-// its tail and head as on a floor. A body lies across the floor's bumps,
-// not down into every nick of its line: at each point on the highest of
-// the floor within LIE_SPAN px (LIE_SAMPLES looks), smoothed
-// (LIE_PASSES) — a corner in the line would break its spine.
+// its tail and head as on a floor; its points as far apart along the
+// floor as along its body, the floor's rise taken in (LIE_FIT tries at
+// each step: spaced across alone, on the mound's slope it lay half as
+// long again). A body lies across the floor's bumps, not down into every
+// nick of its line: at each point on the highest of the floor within
+// LIE_SPAN px (LIE_SAMPLES looks), smoothed (LIE_PASSES) — a corner in
+// the line would break its spine.
 //
 function landPose(inst, floor) {
   const fall = inst.fall
   const step = LENGTH / (SPINE - 1)
   const mid = Math.floor(SPINE * HALF)
+  fall.tx[mid] = Math.max(floor.x1, Math.min(floor.x2, fall.cx))
+  fall.ty[mid] = topNear(floor, fall.tx[mid])
+  for (let i = mid + 1; i < SPINE; i++) layAlong(fall, floor, i, i - 1, step * fall.dir)
+  for (let i = mid - 1; i >= 0; i--) layAlong(fall, floor, i, i + 1, -step * fall.dir)
   for (let i = 0; i < SPINE; i++) {
     const along = i / (SPINE - 1)
-    fall.tx[i] = Math.max(floor.x1, Math.min(floor.x2, fall.cx + (i - mid) * step * fall.dir))
-    fall.ty[i] = topNear(floor, fall.tx[i]) - BODY_LOW + (1 - along) * TAIL_DOWN - along * along * HEAD_UP
+    fall.ty[i] += -BODY_LOW + (1 - along) * TAIL_DOWN - along * along * HEAD_UP
   }
   for (let pass = 0; pass < LIE_PASSES; pass++) {
     for (let i = 1; i < SPINE - 1; i++) fall.ty[i] += ((fall.ty[i - 1] + fall.ty[i + 1]) * HALF - fall.ty[i]) * HALF
   }
+}
+//
+// A point of its body laid `step` px on along the floor from the one
+// laid before it (see LIE_FIT).
+//
+function layAlong(fall, floor, i, from, step) {
+  const x0 = fall.tx[from]
+  const y0 = fall.ty[from]
+  let dx = step
+  for (let n = 0; n < LIE_FIT; n++) dx *= Math.abs(step) / (Math.hypot(dx, topNear(floor, x0 + dx) - y0) || 1)
+  fall.tx[i] = Math.max(floor.x1, Math.min(floor.x2, x0 + dx))
+  fall.ty[i] = topNear(floor, fall.tx[i])
 }
 function topNear(floor, x) {
   let top = Infinity

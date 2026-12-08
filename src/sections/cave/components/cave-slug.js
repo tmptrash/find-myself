@@ -55,11 +55,13 @@ import * as Atlas from '../utils/cave-atlas.js'
 // thick as it is wide: never a flat sheet) — but turned from one way to
 // the other over FLIP_ARC rad of the bend, so nothing of it ever jumps;
 // its outline round the bend's far end rounded off (TURN_CAP of its
-// height round), not a straight up and down edge — all but its head
-// (TURN_CAP_FROM of its length back from its tip; easing in over as much
-// again behind it): the head is round of itself, and lowered there its
-// eye stalks stood off it; it ends where it started, facing the other
-// way.
+// height round), not a straight up and down edge: a part is lowered by
+// how far it runs across the eye's way there (the sine of its turn, all
+// of it from TURN_CAP_FULL on — weighed by how much it runs across, the
+// head's neck coming back round stood up at the far end as a cut), its
+// head (TURN_HEAD of its length back from its tip; easing in over as much
+// again behind it) no lower than TURN_HEAD_LOW of its height, so its eye
+// stalks stay up on it; it ends where it started, facing the other way.
 //
 // Its two eye stalks sway on their own (STALK_SWAY rad on two slow waves of
 // STALK_HZ, each its own phases; reaching STALK_EXT longer or shorter now
@@ -81,17 +83,21 @@ import * as Atlas from '../utils/cave-atlas.js'
 // HERO_HALF px off his middle while his feet are within HERO_BAND px of
 // its height; landing by it or on it he shoves it not) it falls (FALL_G px/s²) till it comes down on
 // something (`landing`), there squashed LAND_SQUASH flatter (and as much
-// longer) and getting its shape back over the cfg's fallRecover s.
+// longer) and getting its shape back over the cfg's fallRecover s. Falling
+// toward a mark (aimFall: the guarding stalk-eye's eye under it) it drifts
+// across as it falls, its middle over the mark by the time it is down to
+// it.
 //
-// Fallen onto a round thing (cling: the guarding stalk-eye's eye) it drapes
-// itself over it over CLING_WRAP s — its sole bent from all but straight
-// (CLING_FLAT of the bend) to an arc CLING_ARC times as wide round as that
-// thing, the arc's top drawn from where it caught hold down to CLING_COVER
-// of its own height under the thing's middle: its body lies across the
-// thing's face, hiding it, its ends hanging down either side — and stays
-// there for good, following it as it sways and shudders, its eyes on
-// their stalks waving about CLING_SWAY times as far as they sway (pulled
-// in till it has draped itself over it).
+// Fallen onto a round thing (cling: the guarding stalk-eye's eye) it wraps
+// itself round it over CLING_WRAP s — its sole bent from all but straight
+// (CLING_FLAT of the bend) round a ring CLING_RING of that thing's radius
+// (never so tight its ends would pass each other: CLING_SPAN rad round at
+// the most), its middle turned from on top of the thing to its far side
+// from the stalk (the ring's gap where the stalk goes in), CLING_SQUASH
+// flatter, hugging it — and stays there for good, following it as it
+// sways and thrashes, its eyes on their stalks waving about CLING_SWAY
+// times as far as they sway (pulled in till it has wrapped itself round
+// it).
 //
 // Its slime trail: a point under its tail end every TRAIL_STEP px it
 // creeps (TRAIL_MOST at the most), drawn as a thin line (TRAIL_W px) of
@@ -141,7 +147,9 @@ const FLIP_ARC = 0.35
 const TURN_PEAK = 1.5
 const TURN_R_LEAST = 0.08
 const TURN_CAP = 0.75
-const TURN_CAP_FROM = 0.25
+const TURN_CAP_FULL = 0.5
+const TURN_HEAD = 0.25
+const TURN_HEAD_LOW = 0.35
 const STALK_SWAY = 0.14
 const STALK_HZ = [0.13, 0.31]
 const STALK_EXT = 0.06
@@ -172,8 +180,9 @@ const TRAIL_BANDS = 8
 const TRAIL_GAP = 12
 const CLING_WRAP = 0.6
 const CLING_FLAT = 0.08
-const CLING_ARC = 1.6
-const CLING_COVER = 0.3
+const CLING_RING = 0.7
+const CLING_SPAN = 5.8
+const CLING_SQUASH = 0.3
 const CLING_SWAY = 2
 const STATE = { IDLE: 'idle', CRAWL: 'crawl', INSPECT: 'inspect', TURN: 'turn', RETRACT: 'retract', FALL: 'fall', LAND: 'land', CLING: 'cling' }
 const CFG = CAVE_CFG.slug
@@ -250,7 +259,10 @@ export function create(cfg) {
     clingT: 0,
     clingDx: 0,
     clingDy: 0,
-    bulb: { x: 0, y: 0, r: 0 }
+    bulb: { x: 0, y: 0, r: 0, way: -Math.PI * HALF },
+    aimX: 0,
+    aimY: 0,
+    aimed: false
   }
 }
 
@@ -299,17 +311,30 @@ export function fallSpan(inst, out) {
 }
 
 /**
+ * Falling, it drifts across toward a mark this frame (see aimFall in the
+ * header): its middle over it by the time it is down to it.
+ * @param {Object} inst - Slug inst
+ * @param {number} x - The mark's world X
+ * @param {number} y - The mark's world Y (where its sole meets it)
+ */
+export function aimFall(inst, x, y) {
+  inst.aimX = x
+  inst.aimY = y
+  inst.aimed = true
+}
+
+/**
  * It has fallen onto a round thing (the guarding stalk-eye's eye): it
  * wraps itself round it and stays there for good (see CLING_WRAP).
  * @param {Object} inst - Slug inst
- * @param {(out: {x: number, y: number, r: number}) => Object} bulbOf - That thing's middle and radius now (written to out)
+ * @param {(out: {x: number, y: number, r: number, way: number}) => Object} bulbOf - That thing's middle, radius and the way its stalk runs into it (rad) now (written to out)
  * @param {boolean} [atOnce=false] - Wrapped round it already (kept from before)
  */
 export function cling(inst, bulbOf, atOnce = false) {
   inst.clingTo = bulbOf
   bulbOf(inst.bulb)
   inst.clingDx = atOnce ? 0 : middleOf(inst) - inst.bulb.x
-  inst.clingDy = atOnce ? 0 : inst.y - (inst.bulb.y - inst.bulb.r)
+  inst.clingDy = atOnce ? 0 : inst.y - (inst.bulb.y - ringOf(inst))
   inst.clingT = atOnce ? CLING_WRAP : 0
   inst.speed = 0
   inst.vy = 0
@@ -416,6 +441,8 @@ function fall(inst, dt) {
   const from = inst.y
   inst.vy += FALL_G * dt
   inst.y += inst.vy * dt
+  inst.aimed && driftTo(inst, dt)
+  inst.aimed = false
   const hit = inst.landing(middleOf(inst), from, inst.y)
   if (!hit) return
   inst.support = hit.support
@@ -424,6 +451,16 @@ function fall(inst, dt) {
   inst.x2 = Infinity
   inst.landT = 0
   setState(inst, STATE.LAND)
+}
+//
+// Drifting across toward its mark (see aimFall): what is left between its
+// middle and the mark spread over the time it still takes to fall to it.
+//
+function driftTo(inst, dt) {
+  const drop = inst.aimY - inst.y
+  const left = drop > 0 ? (Math.sqrt(inst.vy * inst.vy + 2 * FALL_G * drop) - inst.vy) / FALL_G : 0
+  const off = inst.aimX - middleOf(inst)
+  inst.head += left > dt ? off * dt / left : off
 }
 function land(inst, dt) {
   inst.landT += dt
@@ -560,32 +597,43 @@ function pose(inst, dt) {
   inst.laid = true
 }
 //
-// Its body draped over what it clings to (see CLING_WRAP): its sole on an
-// arc bent from all but straight to CLING_ARC times as wide round as the
-// thing, its top from where it caught hold onto the thing's face, each
-// column square to the arc.
+// Its body wrapped round what it clings to (see CLING_WRAP): its sole on
+// an arc bent from all but straight round the ring, its middle turned
+// from on top of the thing to its far side from the stalk and drawn from
+// where it caught hold onto the ring, each column square to the arc;
+// flattened as it hugs.
 //
 function wrapRound(inst) {
   const { cols, bulb } = inst
   const u = smooth(inst.clingT / CLING_WRAP)
-  const r = bulb.r * CLING_ARC / (CLING_FLAT + (1 - CLING_FLAT) * u)
-  const caught = bulb.y - bulb.r + inst.clingDy
-  const top = caught + (bulb.y + inst.look.h * CLING_COVER - caught) * u
-  const cx = bulb.x + inst.clingDx * (1 - u)
-  const cy = top + r
+  const ring = ringOf(inst)
+  const r = ring / (CLING_FLAT + (1 - CLING_FLAT) * u)
+  const top = -Math.PI * HALF
+  const turn = bulb.way - top
+  const at = top + Math.atan2(Math.sin(turn), Math.cos(turn)) * u
+  const ox = Math.cos(at)
+  const oy = Math.sin(at)
+  const cx = bulb.x + ox * (ring - r) + inst.clingDx * (1 - u)
+  const cy = bulb.y + oy * (ring - r) + inst.clingDy * (1 - u)
   const half = cols[0].d * HALF
   cols.forEach(col => {
-    const a = inst.dir * (half - col.d) / r
-    col.nx = Math.sin(a)
-    col.ny = -Math.cos(a)
+    const a = at + inst.dir * (half - col.d) / r
+    col.nx = Math.cos(a)
+    col.ny = Math.sin(a)
     col.tx = -col.ny
     col.ty = col.nx
     col.x = cx + col.nx * r
     col.y = cy + col.ny * r
   })
-  layVertices(inst, 0)
+  layVertices(inst, CLING_SQUASH * u)
   layIndices(inst)
   inst.laid = true
+}
+//
+// The ring its sole wraps round (see CLING_RING, CLING_SPAN).
+//
+function ringOf(inst) {
+  return Math.max(inst.bulb.r * CLING_RING, inst.len / CLING_SPAN)
 }
 //
 // Its columns turning round (see TURN_R): its tail `turnP` of the way
@@ -609,20 +657,21 @@ function layTurn(inst) {
 }
 //
 // The bend's far end rounded off (see TURN_CAP): each part going round the
-// bend (as much as it runs across the eye's way) lower the nearer it lies
-// to the outline's far end, on a round of TURN_CAP of its height — its
-// head left as it is (TURN_CAP_FROM).
+// bend (as it runs across the eye's way, see TURN_CAP_FULL) lower the
+// nearer it lies to the outline's far end, on a round of TURN_CAP of its
+// height — its head no lower than TURN_HEAD_LOW of its height.
 //
 function capTurn(inst) {
   const cols = inst.cols
   let far = -Infinity
   cols.forEach(col => (far = Math.max(far, col.x * inst.dir)))
   const round = inst.look.h * TURN_CAP
-  const head = inst.len * TURN_CAP_FROM
+  const head = inst.len * TURN_HEAD
   cols.forEach(col => {
     const d = far - col.x * inst.dir
+    const low = TURN_HEAD_LOW * (1 - smooth((col.d - head) / head))
     const arc = d >= round ? 1 : Math.sqrt(1 - ((round - d) / round) ** 2)
-    col.cap = 1 - (1 - Math.abs(col.cos)) * (1 - arc) * smooth((col.d - head) / head)
+    col.cap = 1 - Math.min(1, Math.sqrt(1 - col.cos * col.cos) / TURN_CAP_FULL) * (1 - arc) * (1 - low)
   })
 }
 //

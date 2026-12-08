@@ -188,6 +188,15 @@ const FIGHT_BLOOD = 7
 // head): it knows of him, still or not (heroNear).
 //
 const HERO_NEAR = 110
+//
+// The newts' pen's newt hears the hero running or jumping by its pen
+// (a step or a landing of his on its floor within PEN_HEAR px of the
+// pen's ends, or in it): for PEN_ALARM s after that it is called as by
+// him stepping into its pen — out of its burrow and at him, as far as its
+// pen lets it (cave-newt.js keepWithin).
+//
+const PEN_HEAR = 350
+const PEN_ALARM = 3
 const BLOCK_PAD = 12
 const PREY = { APHID: 'aphid', WORM: 'worm', LOUSE: 'louse', RUNNER: 'runner', SPOT: 'spot', HERO: 'hero' }
 //
@@ -364,6 +373,7 @@ export function create(cfg) {
     tendIn: TEND,
     tunnelIn: TUNNEL_EVERY,
     nestIn: NEST_EVERY,
+    penAlarmUntil: -Infinity,
     pit: { holes: burrows.holes.flatMap((hole, i) => (hole.pit ? [i] : [])), gnawed: cfg.pitGnawed ? 1 : 0, gnawing: false },
     onGnawed: cfg.onGnawed ?? null,
     way: { open: Boolean(cfg.wayOpen) },
@@ -555,6 +565,7 @@ export function bitten(inst, prey, x, y) {
 export function heroLanded(inst, x, y, on, air) {
   const floor = Habitat.floorOf(on)
   Sense.shake(inst.tremors, inst.time, x, y, floor, Math.min(1, LAND + LAND_AIR * air), Sense.SRC.HERO)
+  alarmPen(inst, x, floor)
   if (floor < 0) return
   for (let i = 0; i < inst.lice.length; i++) {
     const louse = inst.lice[i]
@@ -579,7 +590,9 @@ export function heroLanded(inst, x, y, on, air) {
  * @param {string|undefined} on - The id of what he walks on
  */
 export function heroStepped(inst, x, y, on) {
-  Sense.shake(inst.tremors, inst.time, x, y, Habitat.floorOf(on), STEP, Sense.SRC.HERO)
+  const floor = Habitat.floorOf(on)
+  Sense.shake(inst.tremors, inst.time, x, y, floor, STEP, Sense.SRC.HERO)
+  alarmPen(inst, x, floor)
 }
 
 /**
@@ -1721,7 +1734,8 @@ function heardStep(inst, newt) {
 }
 //
 // What a newt out in the cave knows (in a burrow, nothing — but a pen's
-// newt the hero stepping into its pen: told.call; any, a woodlouse thrown
+// newt the hero stepping into its pen, or running or jumping by it (see
+// PEN_HEAR): told.call; any, a woodlouse thrown
 // on its back near by: told.flipX): the hero on its body
 // (a pen's newt: in its pen), what its head touches, a woodlouse thrown
 // on its back near by; else where the ground last shook — the climber's
@@ -1738,7 +1752,7 @@ function senseNewt(inst, newt) {
   told.contact = false
   told.quiet = false
   told.want = 0
-  told.call = Boolean(newt.pen) && heroInPen(inst, newt)
+  told.call = Boolean(newt.pen) && (heroInPen(inst, newt) || inst.time < inst.penAlarmUntil)
   told.callX = inst.hero.x
   told.flipX = newt.den >= 0 ? flippedNear(inst, newt)?.x ?? NaN : NaN
   if (!Newt.isAbout(newt)) return told
@@ -1814,6 +1828,15 @@ function mindsHero(inst, newt) {
 //
 function huntsHero(inst, newt) {
   return mindsHero(inst, newt) && (Boolean(newt.pen) || newt.bold || Newt.isHungry(newt)) && inst.hero.prey
+}
+//
+// A step or a landing of the hero's at x on a floor (its index): by the
+// newts' pen, its newt hears it (see PEN_HEAR).
+//
+function alarmPen(inst, x, floor) {
+  const pen = Layout.NEWT_PEN
+  if (floor < 0 || inst.floors[floor].id !== pen.on || x < pen.x1 - PEN_HEAR || x > pen.x2 + PEN_HEAR) return
+  inst.penAlarmUntil = inst.time + PEN_ALARM
 }
 //
 // Whether the hero stands on a pen's newt's floor in its pen.

@@ -35,6 +35,12 @@ import { loadForestGroundElements, forestBuriedElements } from '../../forest/uti
 // its plated shell and its head), triton_no_eyes.png (the blind newt:
 // the body with its head and tail, per leg a hand too, its four feathery
 // gills), slug.png (the slug on the chamber's prong, whole),
+// jumpers.png (two flying insects taken apart: the grasshopper —
+// cave-hopper.js: its body with its eye, a big and a small wing, two
+// feathery feelers, its jumping leg's femur, toothed tibia and clawed
+// foot, the joints' balls, and of its two walking pairs a thigh, a shin
+// and a clawed foot each — and the fly — cave-fly.js: its domed body
+// with its eyes, a wing, two forked feelers, a thigh and two shins),
 // plant_left.png (the lurker plant under the left bank taken apart: its
 // upper and lower jaw, an eye on its stalk, its long scaled neck with the
 // collar at its top, the rosette of leaves it grows out of and one leaf
@@ -85,7 +91,8 @@ const SHEET = {
   WORM: 'worm',
   WOODLOUSE: 'woodlouse',
   NEWT_BLIND: 'newtBlind',
-  SLUG: 'slug'
+  SLUG: 'slug',
+  JUMPERS: 'jumpers'
 }
 //
 // Per sheet: its file, its alpha remap [lo, hi], whether its colour is
@@ -122,7 +129,8 @@ const SHEETS = {
   [SHEET.WORM]: { url: 'cave0/compact/worm.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
   [SHEET.WOODLOUSE]: { url: 'cave0/compact/woodlouse.webp', checker: true, isolate: { alpha: 128, keep: 1 } },
   [SHEET.NEWT_BLIND]: { url: 'cave0/compact/triton_no_eyes.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
-  [SHEET.SLUG]: { url: 'cave0/compact/slug.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } }
+  [SHEET.SLUG]: { url: 'cave0/compact/slug.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
+  [SHEET.JUMPERS]: { url: 'cave0/compact/jumpers.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } }
 }
 const BLOCK_URL = 'cave0/compact/ground_block.webp'
 const BYTE_MAX = 255
@@ -992,6 +1000,33 @@ kitMoss0: [SHEET.SMALL, 33, 16, 245, 95],
   runnerFoot3: [SHEET.RUNNER, 1259, 899, 109, 142],
   lantern: [SHEET.MUSHROOM, 46, 94, 1167, 1128],
   slug: [SHEET.SLUG, 196, 58, 1340, 792],
+  hopperBody: [SHEET.JUMPERS, 20, 194, 396, 219],
+  hopperWing0: [SHEET.JUMPERS, 377, 64, 325, 229],
+  hopperWing1: [SHEET.JUMPERS, 425, 285, 252, 131],
+  hopperFeeler0: [SHEET.JUMPERS, 678, 115, 151, 282],
+  hopperFeeler1: [SHEET.JUMPERS, 835, 98, 142, 299],
+  hopperFemur: [SHEET.JUMPERS, 1098, 21, 186, 160],
+  hopperTibia: [SHEET.JUMPERS, 959, 170, 108, 219],
+  hopperHindFoot: [SHEET.JUMPERS, 907, 431, 69, 43],
+  hopperBall0: [SHEET.JUMPERS, 1050, 127, 40, 39],
+  hopperBall1: [SHEET.JUMPERS, 958, 397, 33, 33],
+  hopperBall2: [SHEET.JUMPERS, 1232, 195, 42, 41],
+  hopperBall3: [SHEET.JUMPERS, 1160, 325, 35, 34],
+  hopperBall4: [SHEET.JUMPERS, 1372, 222, 38, 38],
+  hopperBall5: [SHEET.JUMPERS, 1320, 335, 32, 33],
+  hopperThigh0: [SHEET.JUMPERS, 1179, 239, 70, 77],
+  hopperThigh1: [SHEET.JUMPERS, 1333, 264, 54, 63],
+  hopperShin0: [SHEET.JUMPERS, 1164, 366, 33, 57],
+  hopperShin1: [SHEET.JUMPERS, 1327, 373, 32, 55],
+  hopperFoot0: [SHEET.JUMPERS, 1114, 423, 74, 49],
+  hopperFoot1: [SHEET.JUMPERS, 1280, 427, 71, 46],
+  flyBody: [SHEET.JUMPERS, 44, 510, 431, 243],
+  flyWing: [SHEET.JUMPERS, 49, 793, 354, 175],
+  flyFeeler0: [SHEET.JUMPERS, 519, 535, 148, 193],
+  flyFeeler1: [SHEET.JUMPERS, 713, 535, 152, 196],
+  flyThigh: [SHEET.JUMPERS, 906, 481, 129, 154],
+  flyShin0: [SHEET.JUMPERS, 1005, 589, 97, 152],
+  flyShin1: [SHEET.JUMPERS, 1129, 589, 96, 152],
   striderBody: [SHEET.STRIDER, 95, 30, 653, 316],
   striderHead: [SHEET.STRIDER, 811, 159, 198, 169],
   striderFeeler: [SHEET.STRIDER, 1260, 179, 179, 122],

@@ -1,0 +1,671 @@
+import { CFG } from '../../../cfg.js'
+import { solveTwoBone } from '../../../utils/two-bone-ik.js'
+import * as Layout from '../utils/cave-layout.js'
+import * as Parts from '../utils/cave-jumper-parts.js'
+import * as Surface from '../utils/cave-surface.js'
+//
+// The grasshopper (jumpers.png's upper insect, cave-jumper-parts.js): a
+// green body with its eye, two feathery feelers, two wings folded flat
+// along its back, two walking pairs of legs (a thigh, a shin and a clawed
+// foot each) and its big jumping pair (a femur, a toothed tibia, a clawed
+// foot). It walks over every side of the soil — tops, sides and undersides
+// (cave-surface.js's crawl runs) — slower than a runner: short walks at
+// WALK_SPEED..+RANGE for WALK_TIME..+RANGE s and still pauses of
+// PAUSE_TIME..+RANGE s, now and then turning back (TURN_CHANCE), turning
+// back at a run's end. Every JUMP_EVERY..+RANGE s, as it pauses, it jumps
+// — and at once when the hero comes within FEAR_R px of it, or a landing
+// or a jump of his comes within STARTLE_R px (startle): away from him
+// (a jump looked for no oftener than every PLAN_GAP s).
+// A jump: it squats (SQUAT s, its body SQUAT_DIP sheet px nearer the
+// soil), then springs off its surface at JUMP_SPEED px/s, JUMP_ANGLES rad
+// off the surface toward the way it faces (or away from the hero) — its
+// jumping legs' feet kept on the soil while those legs straighten, then
+// trailing — under the world's gravity (GRAVITY of it); past the top of
+// its leap (or AIR_OPEN s into it) it spreads its wings (over OPEN_TIME s)
+// and flies on for FLY_TIME..+RANGE s, flapping at FLAP_HZ: it falls only
+// GLIDE_G px/s² (no faster than GLIDE_FALL px/s) and keeps GLIDE_SPEED px/s
+// on the way it faces; then it folds them and drops. Where its middle
+// meets the soil it lands — on the crawl run there (within LAND_FIND px):
+// its feet put down at once. A jump is tried before it is taken (its whole
+// flight worked out by the same steps, SIM_STEP s each, for SIM_MOST s at
+// the most): only one that lands on soil it may walk on, crosses no water
+// (the lake, the pool) and stays in the world — the first such of its
+// angles, the way it faces first (fleeing: away from the hero first);
+// with none it walks away. Far from home (HOME_R px from where it was put)
+// it turns home first.
+// Its body rides LIFT sheet px over its surface, along the run's tangent.
+// Its legs are solved by two-bone IK (utils/two-bone-ik.js) in its own
+// frame (sheet px: x to its head, y toward its surface; drawn UNIT world
+// px a sheet px, the whole of it mirrored when it faces the other way).
+// Each foot stays put on the soil (found by a ray along its down from
+// RAY_UP sheet px over its rest spot) till it lags STEP_TRIGGER sheet px
+// off that spot; then it steps — STEP_TIME s, lifted STEP_LIFT, put down
+// STEP_LEAD ahead of the spot — in two tripods taking turns. In the air
+// its walking legs are tucked under it and its jumping legs trail. Its
+// wings open about their root (cave-jumper-parts.js drawFolded): folded,
+// FOLD_ACROSS of their width, lying back along its body; spread, up off
+// its back, their tips flapping FLAP_AMP rad either way — the near pair
+// over its body, the far big wing behind it. Its feelers sway (FEELER_SWAY
+// rad at FEELER_HZ). Drawn only near the view (VIEW_PAD px).
+//
+const UNIT = 0.085
+const GRAVITY = 0.6
+const G = CFG.game.gravity * GRAVITY
+const BODY = { piece: 'hopperBody', origin: { x: 210, y: 200 }, level: 20 }
+const LIFT = 55
+const WALK_SPEED = 24
+const WALK_SPEED_RANGE = 16
+const WALK_TIME = 0.4
+const WALK_TIME_RANGE = 1.2
+const PAUSE_TIME = 0.8
+const PAUSE_TIME_RANGE = 2.2
+const TURN_CHANCE = 0.3
+const END_PAD = 10
+const JUMP_EVERY = 6
+const JUMP_EVERY_RANGE = 9
+const FEAR_R = 120
+const STARTLE_R = 220
+const PLAN_GAP = 0.4
+const HOME_R = 700
+const SQUAT = 0.14
+const SQUAT_DIP = 22
+const JUMP_SPEED = 470
+const JUMP_ANGLES = [0.95, 1.15, 0.75, 1.35]
+const AIR_OPEN = 0.3
+const OPEN_TIME = 0.12
+const FLY_TIME = 0.6
+const FLY_TIME_RANGE = 0.9
+const FLAP_HZ = 14
+const FLAP_AMP = 0.5
+const GLIDE_G = 380
+const GLIDE_FALL = 110
+const GLIDE_SPEED = 170
+const GLIDE_EASE = 2.5
+const LAND_FIND = 22
+const SIM_STEP = 1 / 30
+const SIM_MOST = 3.5
+const MARCH = 3
+const AIR_MOST = 5
+//
+// Legs (sheet px in its frame): each pair's hip (a point of the body's
+// sprite, levelled with it), where its foot rests (ahead of the hip, on
+// the soil: LIFT under the body's middle line), its bones (pieces and
+// their joints: p at the body's end, q at the far end), the balls at its
+// hip and knee, its foot (from the ankle to the toe, pointing the way
+// `toe` says: 1 to the head), the way its knee bends (`bend`, in its
+// frame: 1 clockwise), and how big it is drawn (`scale`: at its size the
+// walking legs read short). Its far side's legs: hips FAR_HIP off, feet
+// FAR_LIFT over the soil, darker.
+//
+const LEGS = [
+  { name: 'hind', hip: { x: 172, y: 207 }, rest: -24, bend: 1, scale: 0.9, toe: -1, thigh: { piece: 'hopperFemur', p: { x: 38, y: 32 }, q: { x: 172, y: 146 } }, shin: { piece: 'hopperTibia', p: { x: 92, y: 8 }, q: { x: 17, y: 210 } }, foot: { piece: 'hopperHindFoot', p: { x: 61, y: 10 }, q: { x: 5, y: 32 } }, knee: 'hopperBall0', ankle: 'hopperBall1' },
+  { name: 'mid', hip: { x: 245, y: 186 }, rest: 12, bend: 1, scale: 1.25, toe: 1, thigh: { piece: 'hopperThigh1', p: { x: 43, y: 8 }, q: { x: 9, y: 55 } }, shin: { piece: 'hopperShin1', p: { x: 15, y: 5 }, q: { x: 19, y: 49 } }, foot: { piece: 'hopperFoot1', p: { x: 66, y: 9 }, q: { x: 4, y: 35 } }, hipBall: 'hopperBall4', knee: 'hopperBall5' },
+  { name: 'front', hip: { x: 285, y: 166 }, rest: 40, bend: -1, scale: 1.25, toe: 1, thigh: { piece: 'hopperThigh0', p: { x: 57, y: 10 }, q: { x: 10, y: 67 } }, shin: { piece: 'hopperShin0', p: { x: 15, y: 5 }, q: { x: 19, y: 51 } }, foot: { piece: 'hopperFoot0', p: { x: 68, y: 10 }, q: { x: 4, y: 39 } }, hipBall: 'hopperBall2', knee: 'hopperBall3' }
+]
+const FAR_HIP = { x: -10, y: -12 }
+const FAR_LIFT = 8
+const BALL_SCALE = 0.8
+const FOOT_DOWN = 0.2
+const RAY_UP = 40
+const STEP_TRIGGER = 38
+const STEP_TIME = 0.12
+const STEP_LIFT = 26
+const STEP_LEAD = 18
+const IK_MARGIN = 0.5
+//
+// In the air (its frame): the walking legs' feet tucked TUCK px under
+// their hips and TUCK_BACK behind them; the jumping legs' trailing back
+// TRAIL px behind their hips and TRAIL_DOWN under them, once they have
+// let go of the soil (stretched to PUSH of their reach).
+//
+const TUCK = 60
+const TUCK_BACK = 30
+const TRAIL = 300
+const TRAIL_DOWN = 120
+const PUSH = 0.97
+//
+// Wings and feelers: each wing's piece, root and tip in it, its size
+// folded (`scale`) and spread (`spread`); where on the body's sprite they
+// grow; folded they lie back along it (FOLD_ANGLE off its line, FOLD_LONG
+// of their length, FOLD_ACROSS of their width);
+// spread they stand SPREAD_ANGLE rad off its line, the small one
+// SMALL_LAG of a flap behind the big one. The feelers' pieces, roots and
+// tips, where on the head they grow, their angle forward and up
+// (FEELER_ANGLE), their size (FEELER_SCALE).
+//
+const WINGS = [
+  { piece: 'hopperWing0', root: { x: 319, y: 218 }, tip: { x: 6, y: 41 }, lag: 0, scale: 0.55, spread: 0.85 },
+  { piece: 'hopperWing1', root: { x: 247, y: 83 }, tip: { x: 5, y: 30 }, lag: 0.35, scale: 0.55, spread: 0.8 }
+]
+const WING_ROOT = { x: 232, y: 52 }
+const FOLD_ANGLE = Math.PI + 0.12
+const FOLD_LONG = 0.95
+const FOLD_ACROSS = 0.16
+const SPREAD_ANGLE = -1.85
+const FEELERS = [
+  { piece: 'hopperFeeler0', root: { x: 121, y: 277 }, tip: { x: 20, y: 6 }, far: true, phase: 0 },
+  { piece: 'hopperFeeler1', root: { x: 27, y: 293 }, tip: { x: 120, y: 5 }, far: false, phase: 1.3 }
+]
+const FEELER_ROOT = { x: 336, y: 16 }
+const FEELER_ANGLE = -0.38
+const FEELER_FAR = 0.18
+const FEELER_SCALE = 0.3
+const FEELER_SWAY = 0.12
+const FEELER_HZ = 1.6
+const VIEW_PAD = 80
+const TAU = Math.PI * 2
+const HALF = 0.5
+const DEG = 180 / Math.PI
+const MODE = { WALK: 'walk', PAUSE: 'pause', SQUAT: 'squat', AIR: 'air' }
+const HIPS = LEGS.map(leg => toFrame(leg.hip))
+const WING_AT = toFrame(WING_ROOT)
+const FEELER_AT = toFrame(FEELER_ROOT)
+
+/**
+ * A grasshopper on the crawl run nearest a spot.
+ * @param {Object} cfg
+ * @param {Object} cfg.k - Kaplay instance
+ * @param {Object} cfg.parts - The jumpers' parts (cave-jumper-parts.js create)
+ * @param {number} cfg.x - World X of its spot
+ * @param {number} cfg.y - World Y of its spot
+ * @returns {Object} Grasshopper inst
+ */
+export function create(cfg) {
+  const inst = {
+    k: cfg.k,
+    parts: cfg.parts,
+    home: { x: cfg.x, y: cfg.y },
+    runs: Surface.crawlRuns(),
+    mode: MODE.PAUSE,
+    run: null,
+    s: 0,
+    way: Math.random() < HALF ? -1 : 1,
+    speed: 0,
+    modeFor: PAUSE_TIME * Math.random(),
+    jumpIn: JUMP_EVERY + Math.random() * JUMP_EVERY_RANGE,
+    planIn: 0,
+    launchFly: 0,
+    launchFace: 1,
+    x: cfg.x,
+    y: cfg.y,
+    hx: 1,
+    hy: 0,
+    gx: 0,
+    gy: 1,
+    dip: 0,
+    vx: 0,
+    vy: 0,
+    face: 1,
+    airFor: 0,
+    flyFor: 0,
+    open: 0,
+    flap: 0,
+    t: Math.random() * TAU,
+    feet: LEGS.flatMap(() => [false, true]).map(far => ({ far, x: 0, y: 0, fromX: 0, fromY: 0, toX: 0, toY: 0, step: 1, held: false })),
+    group: 0,
+    p: { x: 0, y: 0, nx: 0, ny: -1, tx: 1, ty: 0 },
+    q: { x: 0, y: 0 },
+    knee: { x: 0, y: 0 },
+    sim: { x: 0, y: 0, vx: 0, vy: 0 }
+  }
+  const at = nearestOn(inst, cfg.x, cfg.y, Infinity)
+  at && settleOn(inst, at.run, at.s, inst.way)
+  return inst
+}
+
+/**
+ * Runs it on by a frame: its walks and pauses, its fear of the hero, its
+ * jumps and flights, its legs and wings.
+ * @param {Object} inst - Grasshopper inst
+ * @param {number} dt - Frame time (s)
+ * @param {{x: number, y: number}|null} hero - The hero's middle (null: he is not about)
+ */
+export function onUpdate(inst, dt, hero) {
+  if (!inst.run && inst.mode !== MODE.AIR) return
+  inst.t += dt
+  inst.planIn -= dt
+  inst.mode === MODE.AIR ? fly(inst, dt) : onSoil(inst, dt, hero)
+  const spread = inst.mode === MODE.AIR && inst.airFor > AIR_OPEN && inst.airFor < AIR_OPEN + inst.flyFor
+  inst.open += ((spread ? 1 : 0) - inst.open) * Math.min(1, dt / OPEN_TIME)
+  inst.flap += dt * FLAP_HZ * inst.open
+  inst.mode === MODE.AIR ? airLegs(inst) : stepLegs(inst, dt)
+}
+
+/**
+ * A landing or a jump of the hero's at a point: near it, it jumps away
+ * (see STARTLE_R).
+ * @param {Object} inst - Grasshopper inst
+ * @param {number} x - World X
+ * @param {number} y - World Y
+ */
+export function startle(inst, x, y) {
+  if (inst.mode === MODE.AIR || inst.mode === MODE.SQUAT || Math.hypot(x - inst.x, y - inst.y) > STARTLE_R) return
+  planJump(inst, x)
+}
+
+/**
+ * Draws it, near the view.
+ * @param {Object} inst - Grasshopper inst
+ * @param {{left: number, top: number, right: number, bottom: number}} view - Visible world rect
+ */
+export function onDraw(inst, view) {
+  if (inst.x < view.left - VIEW_PAD || inst.x > view.right + VIEW_PAD || inst.y < view.top - VIEW_PAD || inst.y > view.bottom + VIEW_PAD) return
+  const k = inst.k
+  const mirror = inst.hx * inst.gy - inst.hy * inst.gx < 0 ? -1 : 1
+  k.pushTransform()
+  k.pushTranslate(inst.parts.v.set(inst.x, inst.y))
+  k.pushRotate(Math.atan2(inst.hy, inst.hx) * DEG)
+  k.pushScale(inst.parts.s.set(UNIT, UNIT * mirror))
+  drawFeeler(inst, FEELERS[0])
+  drawWing(inst, WINGS[0], true)
+  for (let i = 0; i < LEGS.length; i++) drawLeg(inst, i * 2 + 1)
+  Parts.drawPart(inst.parts, BODY.piece, 0, inst.dip, BODY.origin, BODY.level, 1)
+  for (let i = 0; i < LEGS.length; i++) drawLeg(inst, i * 2)
+  drawWing(inst, WINGS[1], false)
+  drawWing(inst, WINGS[0], false)
+  drawFeeler(inst, FEELERS[1])
+  k.popTransform()
+}
+//
+// On its surface: fear first, then its walks and pauses, its squat before
+// a jump.
+//
+function onSoil(inst, dt, hero) {
+  const near = hero && Math.hypot(hero.x - inst.x, hero.y - inst.y) < FEAR_R
+  if (near && inst.mode !== MODE.SQUAT) planJump(inst, hero.x)
+  inst.modeFor -= dt
+  if (inst.mode === MODE.SQUAT) return squat(inst, dt)
+  inst.mode === MODE.WALK ? walk(inst, dt) : (inst.speed = 0)
+  inst.jumpIn -= inst.mode === MODE.PAUSE ? dt : 0
+  if (inst.modeFor > 0) return frame(inst)
+  if (inst.mode === MODE.PAUSE && inst.jumpIn <= 0) {
+    inst.jumpIn = JUMP_EVERY + Math.random() * JUMP_EVERY_RANGE
+    planJump(inst, null)
+    if (inst.mode === MODE.SQUAT) return frame(inst)
+  }
+  inst.mode === MODE.WALK ? setMode(inst, MODE.PAUSE, PAUSE_TIME, PAUSE_TIME_RANGE) : startWalk(inst)
+  frame(inst)
+}
+function setMode(inst, mode, time, range) {
+  inst.mode = mode
+  inst.modeFor = time + Math.random() * range
+}
+//
+// A walk: the way it faces, or (TURN_CHANCE) back — home first when far.
+//
+function startWalk(inst) {
+  const away = Math.hypot(inst.x - inst.home.x, inst.y - inst.home.y) > HOME_R
+  away ? (inst.way = Math.sign((inst.home.x - inst.x) * inst.p.tx + (inst.home.y - inst.y) * inst.p.ty) || inst.way) : Math.random() < TURN_CHANCE && (inst.way = -inst.way)
+  inst.speed = WALK_SPEED + Math.random() * WALK_SPEED_RANGE
+  setMode(inst, MODE.WALK, WALK_TIME, WALK_TIME_RANGE)
+}
+function walk(inst, dt) {
+  const run = inst.run
+  const s = inst.s + inst.way * inst.speed * dt
+  if (!run.closed && (s < END_PAD || s > run.len - END_PAD)) {
+    inst.way = -inst.way
+    return
+  }
+  inst.s = run.closed ? ((s % run.len) + run.len) % run.len : s
+}
+//
+// Its body on its run: its middle LIFT over the run's point, its line
+// along the run's tangent the way it heads, its down into the soil (its
+// squat is drawn: its body lowered by inst.dip in its own frame).
+//
+function frame(inst) {
+  Surface.sample(inst.run, inst.s, inst.p)
+  const p = inst.p
+  inst.hx = p.tx * inst.way
+  inst.hy = p.ty * inst.way
+  inst.gx = -p.nx
+  inst.gy = -p.ny
+  inst.x = p.x + p.nx * LIFT * UNIT
+  inst.y = p.y + p.ny * LIFT * UNIT
+}
+function settleOn(inst, run, s, way) {
+  inst.run = run
+  inst.s = s
+  inst.way = way
+  inst.mode = MODE.PAUSE
+  inst.modeFor = PAUSE_TIME
+  inst.dip = 0
+  frame(inst)
+  for (let i = 0; i < inst.feet.length; i++) plantAt(inst, i, 0)
+}
+//
+// The squat before a spring: its hips sink, then it springs off.
+//
+function squat(inst, dt) {
+  inst.dip = Math.min(SQUAT_DIP, inst.dip + SQUAT_DIP * dt / SQUAT)
+  frame(inst)
+  inst.modeFor <= 0 && springOff(inst)
+}
+//
+// A jump worked out first (see SIM_STEP): the way away from a threat at
+// `fromX` first (else the way it faces), each of its angles; the first
+// that lands on soil it may walk on is the one it squats for — with none,
+// it walks off away (a threat) or stays.
+//
+function planJump(inst, fromX) {
+  if (inst.planIn > 0) return
+  inst.planIn = PLAN_GAP
+  const ways = fromX === null ? [inst.face, -inst.face] : [Math.sign(inst.x - fromX) || inst.face, -(Math.sign(inst.x - fromX) || inst.face)]
+  for (const side of ways) {
+    for (const angle of JUMP_ANGLES) {
+      if (!tryLaunch(inst, side, angle, fromX)) continue
+      setMode(inst, MODE.SQUAT, SQUAT, 0)
+      return
+    }
+  }
+  if (fromX === null) return
+  inst.way = Math.sign((inst.x - fromX) * inst.p.tx) || inst.way
+  inst.speed = WALK_SPEED + WALK_SPEED_RANGE
+  setMode(inst, MODE.WALK, WALK_TIME, WALK_TIME_RANGE)
+}
+//
+// One launch tried: off the surface toward `side` (world, along X) at
+// `angle` off it; kept (its velocity, its flight time) if its whole flight
+// lands well — and, fleeing, not back toward the threat.
+//
+function tryLaunch(inst, side, angle, fromX) {
+  const p = inst.p
+  const along = Math.sign(p.tx) === side || p.tx === 0 ? 1 : -1
+  const tx = p.tx * along
+  const ty = p.ty * along
+  const vx = (tx * Math.cos(angle) + p.nx * Math.sin(angle)) * JUMP_SPEED
+  const vy = (ty * Math.cos(angle) + p.ny * Math.sin(angle)) * JUMP_SPEED
+  const flyFor = FLY_TIME + Math.random() * FLY_TIME_RANGE
+  const face = Math.sign(vx) || side
+  const hit = simulate(inst, vx, vy, flyFor, face)
+  if (!hit || (fromX !== null && Math.abs(hit.x - fromX) < Math.abs(inst.x - fromX))) return false
+  inst.vx = vx
+  inst.vy = vy
+  inst.launchFly = flyFor
+  inst.launchFace = face
+  return true
+}
+//
+// A flight followed through (see fly) from where it stands: the run's
+// point it lands on, or null (water, out of the world, no soil to walk
+// on, or none within SIM_MOST s).
+//
+function simulate(inst, vx, vy, flyFor, face) {
+  const f = inst.sim
+  f.x = inst.x
+  f.y = inst.y
+  f.vx = vx
+  f.vy = vy
+  for (let t = 0; t < SIM_MOST; t += SIM_STEP) {
+    const was = { x: f.x, y: f.y }
+    airStep(f, SIM_STEP, t, flyFor, face)
+    if (f.x < 0 || f.x > Layout.WORLD_W || f.y < 0 || f.y > Layout.WORLD_H || Layout.isInLake(f.x, f.y)) return null
+    const hit = t > SIM_STEP ? meet(was.x, was.y, f.x, f.y) : null
+    if (hit) return Layout.isInLake(hit.x, hit.y - LAND_FIND) ? null : nearestOn(inst, hit.x, hit.y, LAND_FIND)
+  }
+  return null
+}
+//
+// One step of a flight: falling (GRAVITY of the world's), but while its
+// wings are spread (from AIR_OPEN s on, flyFor s) gliding — falling
+// GLIDE_G, no faster than GLIDE_FALL, held at GLIDE_SPEED the way it faces.
+//
+function airStep(f, dt, t, flyFor, face) {
+  const flying = t > AIR_OPEN && t < AIR_OPEN + flyFor
+  if (flying) {
+    f.vy = Math.min(GLIDE_FALL, f.vy + GLIDE_G * dt)
+    f.vx += (face * GLIDE_SPEED - f.vx) * Math.min(1, GLIDE_EASE * dt)
+  } else {
+    f.vy += G * dt
+  }
+  f.x += f.vx * dt
+  f.y += f.vy * dt
+}
+//
+// Where a straight move from one point to another first meets the soil
+// (every MARCH px of it), or null.
+//
+function meet(x1, y1, x2, y2) {
+  const len = Math.hypot(x2 - x1, y2 - y1)
+  const n = Math.max(1, Math.ceil(len / MARCH))
+  for (let i = 1; i <= n; i++) {
+    const x = x1 + (x2 - x1) * i / n
+    const y = y1 + (y2 - y1) * i / n
+    if (Surface.isSoil(x, y)) return { x, y }
+  }
+  return null
+}
+//
+// Off its surface: the jump it planned, its jumping legs' feet held on
+// the soil while those legs straighten.
+//
+function springOff(inst) {
+  inst.mode = MODE.AIR
+  inst.airFor = 0
+  inst.flyFor = inst.launchFly
+  inst.face = inst.launchFace
+  inst.dip = 0
+  inst.run = null
+  for (let i = 0; i < inst.feet.length; i++) inst.feet[i].held = LEGS[legOf(i)].name === LEGS[0].name
+}
+//
+// In the air: its flight on by a step (see airStep); its body turned to
+// the way it faces, pitched a little with its flight; landed where it
+// meets the soil — or put back home, lost (AIR_MOST s, out of the world).
+//
+function fly(inst, dt) {
+  const was = { x: inst.x, y: inst.y }
+  airStep(inst, dt, inst.airFor, inst.flyFor, inst.face)
+  inst.airFor += dt
+  const pitch = Math.atan2(inst.vy, Math.abs(inst.vx) + GLIDE_SPEED) * HALF
+  inst.hx = Math.cos(pitch) * inst.face
+  inst.hy = Math.sin(pitch)
+  inst.gx = -inst.hy * inst.face
+  inst.gy = inst.hx * inst.face
+  const hit = meet(was.x, was.y, inst.x, inst.y)
+  const at = hit && nearestOn(inst, hit.x, hit.y, LAND_FIND)
+  if (at) return settleOn(inst, at.run, at.s, Math.sign(at.tx * inst.face) || 1)
+  if (inst.airFor < AIR_MOST && inst.y < Layout.WORLD_H && !Layout.isInLake(inst.x, inst.y)) return
+  const home = nearestOn(inst, inst.home.x, inst.home.y, Infinity)
+  home && settleOn(inst, home.run, home.s, inst.way)
+}
+//
+// The crawl run's point nearest a world point within `reach` px (null
+// for none): its run, its place along it, its tangent's X, its place.
+//
+function nearestOn(inst, x, y, reach) {
+  let best = null
+  let bestD = reach * reach
+  for (const run of inst.runs) {
+    for (let i = 0; i < run.pts.length; i++) {
+      const pt = run.pts[i]
+      const d = (pt.x - x) * (pt.x - x) + (pt.y - y) * (pt.y - y)
+      if (d >= bestD) continue
+      bestD = d
+      best = { run, s: run.s[i], tx: pt.tx, x: pt.x, y: pt.y }
+    }
+  }
+  return best
+}
+//
+// The legs on its surface: each foot put down by a ray at its rest spot;
+// a foot left STEP_TRIGGER behind steps, a tripod at a time.
+//
+function stepLegs(inst, dt) {
+  let stepping = false
+  for (let i = 0; i < inst.feet.length; i++) {
+    const foot = inst.feet[i]
+    foot.held = false
+    if (foot.step < 1) {
+      foot.step = Math.min(1, foot.step + dt / STEP_TIME)
+      const up = Math.sin(foot.step * Math.PI) * STEP_LIFT * UNIT
+      foot.x = foot.fromX + (foot.toX - foot.fromX) * foot.step - inst.gx * up
+      foot.y = foot.fromY + (foot.toY - foot.fromY) * foot.step - inst.gy * up
+      stepping = true
+    }
+  }
+  if (stepping) return
+  for (let i = 0; i < inst.feet.length; i++) {
+    if (tripodOf(i) !== inst.group) continue
+    const rest = restOf(inst, i, inst.q)
+    const lx = toLocalX(inst, inst.feet[i].x, inst.feet[i].y)
+    Math.abs(lx - rest.x) > STEP_TRIGGER && startStep(inst, i)
+  }
+  inst.group = 1 - inst.group
+}
+function startStep(inst, i) {
+  const foot = inst.feet[i]
+  foot.fromX = foot.x
+  foot.fromY = foot.y
+  const spot = spotOf(inst, i, Math.sign(inst.speed) * STEP_LEAD)
+  foot.toX = spot.x
+  foot.toY = spot.y
+  foot.step = 0
+}
+function plantAt(inst, i, ahead) {
+  const foot = inst.feet[i]
+  const spot = spotOf(inst, i, ahead)
+  foot.x = spot.x
+  foot.y = spot.y
+  foot.step = 1
+}
+//
+// Where a foot comes down: a ray along its down from RAY_UP over its rest
+// spot (`ahead` sheet px on), else the spot itself.
+//
+function spotOf(inst, i, ahead) {
+  const rest = restOf(inst, i, inst.q)
+  const lx = rest.x + ahead
+  const sx = toWorldX(inst, lx, rest.y - RAY_UP)
+  const sy = toWorldY(inst, lx, rest.y - RAY_UP)
+  const hit = Surface.raycast(sx, sy, inst.gx, inst.gy, RAY_UP * 2 * UNIT)
+  const far = inst.feet[i].far ? FAR_LIFT * UNIT : 0
+  return hit ? { x: hit.x - inst.gx * far, y: hit.y - inst.gy * far } : { x: toWorldX(inst, lx, rest.y), y: toWorldY(inst, lx, rest.y) }
+}
+//
+// A foot's rest spot in its frame: ahead of its hip on the soil.
+//
+function restOf(inst, i, out) {
+  const leg = LEGS[legOf(i)]
+  const hip = HIPS[legOf(i)]
+  out.x = hip.x + leg.rest + (inst.feet[i].far ? FAR_HIP.x : 0)
+  out.y = LIFT
+  return out
+}
+//
+// The legs in the air: a jumping leg's foot held on the soil till that
+// leg is stretched (PUSH of its reach), then trailing; the walking legs
+// tucked under it.
+//
+function airLegs(inst) {
+  for (let i = 0; i < inst.feet.length; i++) {
+    const foot = inst.feet[i]
+    const n = legOf(i)
+    const hip = hipOf(inst, i)
+    const reach = (boneLen(LEGS[n].thigh) + boneLen(LEGS[n].shin)) * LEGS[n].scale * PUSH * UNIT
+    const hx = toWorldX(inst, hip.x, hip.y)
+    const hy = toWorldY(inst, hip.x, hip.y)
+    foot.held = foot.held && Math.hypot(foot.x - hx, foot.y - hy) < reach
+    if (foot.held) continue
+    const back = n === 0 ? TRAIL : TUCK_BACK
+    const down = n === 0 ? TRAIL_DOWN : TUCK
+    foot.x = toWorldX(inst, hip.x - back, hip.y + down)
+    foot.y = toWorldY(inst, hip.x - back, hip.y + down)
+  }
+}
+//
+// A leg drawn in its frame: the thigh and the shin solved from its hip to
+// its foot, the balls at its joints, its foot from the ankle.
+//
+function drawLeg(inst, i) {
+  const leg = LEGS[legOf(i)]
+  const foot = inst.feet[i]
+  const hip = hipOf(inst, i)
+  const fx = toLocalX(inst, foot.x, foot.y)
+  const fy = toLocalY(inst, foot.x, foot.y)
+  const a = boneLen(leg.thigh) * leg.scale
+  const b = boneLen(leg.shin) * leg.scale
+  const knee = solveTwoBone(hip.x, hip.y, fx, fy, a, b, leg.bend, IK_MARGIN, inst.knee)
+  const ax = knee.x + (fx - knee.x) * Math.min(1, b / (Math.hypot(fx - knee.x, fy - knee.y) || 1))
+  const ay = knee.y + (fy - knee.y) * Math.min(1, b / (Math.hypot(fx - knee.x, fy - knee.y) || 1))
+  const far = foot.far
+  const parts = inst.parts
+  Parts.drawBone(parts, leg.thigh.piece, leg.thigh.p, leg.thigh.q, hip.x, hip.y, knee.x, knee.y, leg.scale, far)
+  Parts.drawBone(parts, leg.shin.piece, leg.shin.p, leg.shin.q, knee.x, knee.y, ax, ay, leg.scale, far)
+  Parts.drawFolded(parts, leg.foot.piece, leg.foot.p, leg.foot.q, ax, ay, leg.toe > 0 ? FOOT_DOWN : Math.PI - FOOT_DOWN, leg.scale, leg.scale, far)
+  leg.hipBall && drawBall(inst, leg.hipBall, hip.x, hip.y, leg.scale, far)
+  drawBall(inst, leg.knee, knee.x, knee.y, leg.scale, far)
+  leg.ankle && drawBall(inst, leg.ankle, ax, ay, leg.scale, far)
+}
+function drawBall(inst, piece, x, y, scale, far) {
+  const part = inst.parts.parts.get(piece)
+  Parts.drawPart(inst.parts, piece, x, y, { x: part.w * HALF, y: part.h * HALF }, 0, scale * BALL_SCALE, scale * BALL_SCALE, far)
+}
+//
+// A wing about its root on its back: folded back along it, or spread up
+// off it and flapping (inst.open, inst.flap).
+//
+function drawWing(inst, wing, far) {
+  const u = inst.open
+  const beat = Math.sin((inst.flap - wing.lag) * TAU) * FLAP_AMP * u
+  const angle = FOLD_ANGLE + (SPREAD_ANGLE - FOLD_ANGLE) * u + beat
+  const size = wing.scale + (wing.spread - wing.scale) * u
+  const long = size * (FOLD_LONG + (1 - FOLD_LONG) * u)
+  const across = size * (FOLD_ACROSS + (1 - FOLD_ACROSS) * u)
+  Parts.drawFolded(inst.parts, wing.piece, wing.root, wing.tip, WING_AT.x, WING_AT.y + inst.dip, angle, long, across, far)
+}
+function drawFeeler(inst, feeler) {
+  const sway = Math.sin(inst.t * FEELER_HZ * TAU + feeler.phase) * FEELER_SWAY
+  const angle = FEELER_ANGLE + (feeler.far ? -FEELER_FAR : 0) + sway
+  Parts.drawFolded(inst.parts, feeler.piece, feeler.root, feeler.tip, FEELER_AT.x, FEELER_AT.y + inst.dip, angle, FEELER_SCALE, FEELER_SCALE, feeler.far)
+}
+//
+// A leg's hip in its frame (the far side's FAR_HIP off), its body's squat
+// taken in.
+//
+function hipOf(inst, i) {
+  const hip = HIPS[legOf(i)]
+  const far = inst.feet[i].far
+  inst.q.x = hip.x + (far ? FAR_HIP.x : 0)
+  inst.q.y = hip.y + (far ? FAR_HIP.y : 0) + inst.dip
+  return inst.q
+}
+function legOf(i) {
+  return i >> 1
+}
+//
+// Which tripod a foot steps with: the near front and hind with the far
+// middle, and the other three.
+//
+function tripodOf(i) {
+  return (legOf(i) + i % 2) % 2
+}
+function boneLen(bone) {
+  return Math.hypot(bone.q.x - bone.p.x, bone.q.y - bone.p.y)
+}
+//
+// Its frame and the world: sheet px in its frame (x to its head, y toward
+// its surface, UNIT world px each) from and to world px.
+//
+function toWorldX(inst, lx, ly) {
+  return inst.x + (inst.hx * lx + inst.gx * ly) * UNIT
+}
+function toWorldY(inst, lx, ly) {
+  return inst.y + (inst.hy * lx + inst.gy * ly) * UNIT
+}
+function toLocalX(inst, x, y) {
+  return ((x - inst.x) * inst.hx + (y - inst.y) * inst.hy) / UNIT
+}
+function toLocalY(inst, x, y) {
+  return ((x - inst.x) * inst.gx + (y - inst.y) * inst.gy) / UNIT
+}
+//
+// A point of the body's sprite in its frame: off the body's origin, turned
+// as the sprite is drawn (BODY.level degrees).
+//
+function toFrame(pt) {
+  const a = BODY.level / DEG
+  const dx = pt.x - BODY.origin.x
+  const dy = pt.y - BODY.origin.y
+  return { x: dx * Math.cos(a) - dy * Math.sin(a), y: dx * Math.sin(a) + dy * Math.cos(a) }
+}

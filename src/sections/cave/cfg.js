@@ -121,6 +121,17 @@ export const CAVE_CFG = {
     flesh: '#7a3b2e'
   },
   //
+  // The grasshoppers and the flies (cave-hopper.js, cave-fly.js; their
+  // parts: cave-jumper-parts.js): as the runners, their parts pulled a
+  // little toward the cave's dark, the far legs, wing and feeler darker
+  // still.
+  //
+  jumpers: {
+    shade: '#0b1216',
+    shadeAmount: 0.16,
+    farShade: 0.5
+  },
+  //
   // The water striders on the lake (cave-strider.js): as the runners,
   // their parts pulled a little toward the cave's dark, the far legs and
   // feeler darker still.

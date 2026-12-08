@@ -210,10 +210,11 @@ const PASSAGE_TOP = [[0, 1872], [180, 1868], [420, 1874], [640, 1868], [860, 187
 //
 // The basin holds water (cave-pool.js): its surface at `level` — under
 // the crest's top, so it never spills over — from where the basin's floor
-// first dips under it (looked for from x1) on to the wall (x2), shallow:
-// the hero wades in it.
+// first dips under it (looked for from `from`, the crest's top) on to the
+// wall (x2), shallow: the hero wades in it; x1 is where its basin is held
+// to begin (what grows, walks and lands by it keeps to that).
 //
-export const POCKET_POOL = { on: 'passage', x1: 4140, x2: WORLD_W - WALL_COLLIDE_W, level: 1140 }
+export const POCKET_POOL = { on: 'passage', x1: 4140, x2: WORLD_W - WALL_COLLIDE_W, level: 1140, from: PASSAGE_CREST_X }
 //
 // The shaft by the left wall: the corridor's floor ends at SHAFT_X, short
 // of the wall's face, and past its end the hero drops into the depths.
@@ -382,7 +383,8 @@ export const LOUSE_PENS = [
 // mouth of the burrow going down under the floor there (cave-burrow.js):
 // `count` newts live there, never go past its ends, never climb, often
 // hide down that burrow — kept for them alone — and come out at the hero
-// the moment he steps into it (cave-newt.js keepWithin).
+// the moment he steps into it, or runs or jumps by it (cave-eco.js
+// PEN_HEAR; cave-newt.js keepWithin).
 //
 export const NEWT_PEN = { on: 'passage', x1: 3260, x2: 3860, count: 1 }
 //
@@ -405,6 +407,16 @@ export const CHAMBER_DRIPS = UPPER_LAKE.outlets.map(x => ({ x, on: 'passage' }))
 //
 export const SLUG = { on: 'prong', x1: 2750, x2: 2927 }
 export const LANTERN = { x: 195, y: BANK_Y, on: HALL_FLOOR_ID }
+//
+// The grasshoppers (cave-hopper.js) are put on the soil nearest each of
+// HOPPERS (the hall's floor past the lantern, the corridor, the chamber's
+// slope, the depths past their pit); the flies (cave-fly.js) at each of
+// FLIES in open air, each keeping round its own spot: over the hall's
+// floor, in the corridor, in the chamber, in the depths by their nest and
+// past their pit.
+//
+export const HOPPERS = [{ x: 640, y: 800 }, { x: 1350, y: 1860 }, { x: 3420, y: 1400 }, { x: 2050, y: 2780 }]
+export const FLIES = [{ x: 700, y: 640 }, { x: 1700, y: 1700 }, { x: 3300, y: 1250 }, { x: 600, y: 2600 }, { x: 2100, y: 2550 }]
 //
 // Bounds for ambient fireflies: the hall under its ceiling (FIREFLY_X2:
 // its right end, short of the tongue's rise).

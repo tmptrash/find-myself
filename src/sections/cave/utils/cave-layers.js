@@ -35,8 +35,10 @@ import * as Eco from './cave-eco.js'
 // box is ticked (unticked at first, as the rays' surface is). A layer unticked is
 // gone for the hero too (the level: nothing of it takes, stabs or carries
 // him), and its animals are left out of the list. The list is read anew every LIST_EVERY
-// s. The plants painted into the cave's rock (roots, hanging plants, the
-// floors' grasses) are part of its picture and stay as they are. The game
+// s. The plants painted into the cave's rock (hanging plants, the floors'
+// grasses) have a box of their own: unticked, the rock is drawn baked
+// again without them (cave-terrain.js); the cave's background has one
+// too. The game
 // takes no mouse (no-mouse.js): the panel is let through, the cursor
 // shown over it. Which boxes are ticked and which parts are folded are
 // kept between loads (KEY_SAVED), written only when one of them changes.
@@ -72,8 +74,9 @@ const BYTE_DIGITS = 2
 const C = CAVE_CFG.layers
 
 /**
- * What the panel can hide: every live-drawn kind of animal and plant, and
- * the rays' surface (the burrows' kinds keep cave-eco.js's names).
+ * What the panel can hide: every live-drawn kind of animal and plant, the
+ * plants painted into the rock, the background, and the rays' surface
+ * (the burrows' kinds keep cave-eco.js's names).
  */
 export const LAYER = {
   HAGGY: 'haggy',
@@ -89,7 +92,11 @@ export const LAYER = {
   FIREFLIES: 'fireflies',
   SWARM: 'swarm',
   SLUG: 'slug',
+  HOPPERS: 'hoppers',
+  FLIES: 'flies',
   FRONT_PLANTS: 'frontPlants',
+  ROCK_PLANTS: 'rockPlants',
+  BACKDROP: 'backdrop',
   PADS: 'pads',
   TRUMPET: 'trumpet',
   ALGAE: 'algae',
@@ -114,13 +121,16 @@ const GROUPS = [
       { key: LAYER.STRIDERS, label: 'striders' },
       { key: LAYER.FIREFLIES, label: 'fireflies' },
       { key: LAYER.SWARM, label: 'swarm' },
-      { key: LAYER.SLUG, label: 'slug' }
+      { key: LAYER.SLUG, label: 'slug' },
+      { key: LAYER.HOPPERS, label: 'grasshoppers' },
+      { key: LAYER.FLIES, label: 'flies' }
     ]
   },
   {
     title: 'Plants',
     rows: [
       { key: LAYER.FRONT_PLANTS, label: 'front plants' },
+      { key: LAYER.ROCK_PLANTS, label: 'rock plants' },
       { key: LAYER.PADS, label: 'lily pads' },
       { key: LAYER.TRUMPET, label: 'trumpet' },
       { key: LAYER.ALGAE, label: 'algae' },
@@ -129,9 +139,15 @@ const GROUPS = [
     ]
   },
   {
+    title: 'World',
+    rows: [
+      { key: LAYER.BACKDROP, label: 'background' }
+    ]
+  },
+  {
     title: 'Debug',
     rows: [
-      { key: LAYER.RAY, label: 'ground red line' },
+      { key: LAYER.RAY, label: 'red line' },
       { key: LAYER.TRACK, label: 'level track', off: true }
     ]
   }

@@ -56,8 +56,9 @@ let submersionBottom = null
  * @param {CanvasRenderingContext2D} ctx - World-translated context
  * @param {{x1: number, y1: number, x2: number, y2: number}} rect - World rect to cover
  * @param {boolean} [withLake=false] - Tint what lies under the lake's surface
+ * @param {boolean} [withPlants=true] - Paint its plants too (the layers panel may leave them out)
  */
-export function paintTerrain(ctx, rect, withLake = false) {
+export function paintTerrain(ctx, rect, withLake = false, withPlants = true) {
   const water = Ground.waterColumns()
   const inLake = withLake && overlaps(rect, water.x0, Layout.LAKE_SURFACE_Y, water.x0 + water.tops.length, deepestSubmersion())
   overlaps(rect, -ART_PAD, WALL_TOP_Y, Layout.WALL_COLLIDE_W * 3, Layout.WORLD_H + ART_PAD) && paintWall(ctx, -1)
@@ -65,7 +66,7 @@ export function paintTerrain(ctx, rect, withLake = false) {
   paintCeiling(ctx, rect)
   Layout.PLATFORMS.forEach(p => Platform.paint(ctx, rect, p))
   Burrow.paint(ctx, rect)
-  Plants.paint(ctx, rect)
+  withPlants && Plants.paint(ctx, rect)
   inLake && paintSubmersion(ctx)
   inLake && LakeBed.paint(ctx, rect)
 }

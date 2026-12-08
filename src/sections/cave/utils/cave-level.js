@@ -26,6 +26,9 @@ import * as StalkEye from '../components/cave-stalk-eye.js'
 import * as StalkRoots from '../components/cave-stalk-roots.js'
 import * as ThornShooter from '../components/cave-thorn-shooter.js'
 import * as Stone from '../components/cave-stone.js'
+import * as Hopper from '../components/cave-hopper.js'
+import * as Fly from '../components/cave-fly.js'
+import * as JumperParts from './cave-jumper-parts.js'
 import * as Runner from '../components/cave-runner.js'
 import * as Swarm from '../components/cave-swarm.js'
 import * as Strider from '../components/cave-strider.js'
@@ -91,6 +94,12 @@ const KEY_PIT_DRY = 'cave.pitDry'            // The woodlice shut in the pit hav
 // depths' pit.
 //
 const PIT_EYE_CLEAR = 240
+//
+// The flies (cave-fly.js) fear everything that comes near them: the
+// hero within FLY_FEAR.hero px, a newt, a woodlouse or a runner about
+// within its own, the climber, a grasshopper.
+//
+const FLY_FEAR = { hero: 130, newt: 80, louse: 55, runner: 70, beast: 150, hopper: 60 }
 const STONE_LEAP = 40
 //
 // Resolves once the level last entered is built (create, whenBuilt).
@@ -135,6 +144,8 @@ const Z_TERRAIN = Z_WORLD + 0.4
 //
 const Z_STALK_ROOTS = Z_TERRAIN + 0.005
 const Z_RUNNERS = Z_WORLD + 0.38
+const Z_HOPPERS = Z_RUNNERS + 0.001
+const Z_FLIES_OVER_ECO = 0.02
 const Z_STONE = Z_TERRAIN - 0.002
 const Z_WATER = Z_WORLD + 0.6
 //
@@ -855,6 +866,11 @@ function build(k, opts) {
     stoneMouth: -1,
     stoneSaved: null,
     stoneFrom: null,
+    jumperParts: null,
+    hoppers: [],
+    flies: [],
+    flyThreats: [],
+    threatCount: 0,
     pitEye: -1,
     pitDry: get(KEY_PIT_DRY, false),
     ecoNow: { hero: null, beast: null, view: { left: 0, top: 0, right: 0, bottom: 0 } },
@@ -942,6 +958,7 @@ function build(k, opts) {
   inst.drip = Drip.create({ k, holes: Layout.CHAMBER_DRIPS.map(spot => dripHole(inst, spot)), onHit: (x, y) => onDripHit(inst, x, y) })
   inst.bridge = StriderBridge.create({ k, striders: inst.striders, from: Pads.crownLine(pads).span().x2, to: Layout.BANK_TIP_X2, stop: inst.trumpet.x })
   createBodies(inst)
+  createJumpers(inst)
   setMovingLines(inst)
   spawnHero(inst, startPose(inst))
   createHud(inst)
@@ -973,6 +990,7 @@ function onUpdate(inst) {
   Fireflies.onUpdate(inst.fireflies, heroPos(inst))
   updateEco(inst)
   updateRunners(inst)
+  updateJumpers(inst)
   updateLurker(inst)
   releaseSwarm(inst)
   driveSwarm(inst)
@@ -1087,8 +1105,63 @@ function updateEco(inst) {
   View.worldRect(inst.view, now.view)
   Eco.onUpdate(inst.eco, dt, now)
 }
+//
+// The grasshoppers and the flies (cave-hopper.js, cave-fly.js), each at
+// its spot (Layout.HOPPERS, Layout.FLIES), all from one atlas of parts.
+//
+function createJumpers(inst) {
+  const k = inst.k
+  inst.jumperParts = JumperParts.create(k)
+  inst.hoppers = Layout.HOPPERS.map(spot => Hopper.create({ k, parts: inst.jumperParts, x: spot.x, y: spot.y }))
+  inst.flies = Layout.FLIES.map(spot => Fly.create({ k, parts: inst.jumperParts, x: spot.x, y: spot.y }))
+}
+//
+// The grasshoppers mind the hero; the flies everything near them (see
+// FLY_FEAR: what is shown and about — the grasshoppers too).
+//
+function updateJumpers(inst) {
+  const dt = inst.k.dt()
+  const hero = heroPos(inst)
+  for (let i = 0; i < inst.hoppers.length; i++) Hopper.onUpdate(inst.hoppers[i], dt, hero)
+  const count = flyThreats(inst, hero)
+  for (let i = 0; i < inst.flies.length; i++) Fly.onUpdate(inst.flies[i], dt, inst.flyThreats, count)
+}
+//
+// What the flies fear this frame, laid out in a pool kept between frames
+// (no allocation once it has grown): how many of it hold now.
+//
+function flyThreats(inst, hero) {
+  inst.threatCount = 0
+  hero && addThreat(inst, hero.x, hero.y, FLY_FEAR.hero)
+  const eco = inst.eco
+  for (let i = 0; i < eco.newts.length && shows(inst, Layers.LAYER.BLIND_NEWT); i++) eco.newts[i].live && eco.newts[i].den < 0 && addThreat(inst, eco.newts[i].x, eco.newts[i].y, FLY_FEAR.newt)
+  for (let i = 0; i < eco.lice.length && shows(inst, Layers.LAYER.LOUSE); i++) eco.lice[i].live && eco.lice[i].den < 0 && addThreat(inst, eco.lice[i].x, eco.lice[i].y, FLY_FEAR.louse)
+  for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) Runner.isAbout(inst.runners[i]) && addThreat(inst, inst.runners[i].pos.x, inst.runners[i].pos.y, FLY_FEAR.runner)
+  inst.haggy.visible && shows(inst, Layers.LAYER.HAGGY) && addThreat(inst, inst.haggy.body.x, inst.haggy.body.y, FLY_FEAR.beast)
+  for (let i = 0; i < inst.hoppers.length && shows(inst, Layers.LAYER.HOPPERS); i++) addThreat(inst, inst.hoppers[i].x, inst.hoppers[i].y, FLY_FEAR.hopper)
+  return inst.threatCount
+}
+function addThreat(inst, x, y, r) {
+  const pool = inst.flyThreats
+  inst.threatCount === pool.length && pool.push({ x: 0, y: 0, r: 0 })
+  const threat = pool[inst.threatCount++]
+  threat.x = x
+  threat.y = y
+  threat.r = r
+}
+function drawHoppers(inst) {
+  if (!shows(inst, Layers.LAYER.HOPPERS)) return
+  const view = View.worldRect(inst.view)
+  for (let i = 0; i < inst.hoppers.length; i++) Hopper.onDraw(inst.hoppers[i], view)
+}
+function drawFlies(inst) {
+  if (!shows(inst, Layers.LAYER.FLIES)) return
+  const view = View.worldRect(inst.view)
+  for (let i = 0; i < inst.flies.length; i++) Fly.onDraw(inst.flies[i], view)
+}
 function startleRunners(inst, at) {
   for (let i = 0; i < inst.runners.length; i++) Runner.startle(inst.runners[i], at)
+  for (let i = 0; i < inst.hoppers.length; i++) Hopper.startle(inst.hoppers[i], at.x, at.y)
 }
 //
 // The hero bounced off the dry mushroom: its sound now, its fireflies a
@@ -2464,6 +2537,8 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_TERRAIN), { draw: () => drawTerrain(inst) }])
   k.add([k.z(Z_SLUG), { draw: () => shows(inst, Layers.LAYER.SLUG) && Slug.onDraw(inst.slug) }])
   k.add([k.z(Z_RUNNERS), { draw: () => drawRunners(inst) }])
+  k.add([k.z(Z_HOPPERS), { draw: () => drawHoppers(inst) }])
+  k.add([k.z(Z_ECO + Z_FLIES_OVER_ECO), { draw: () => drawFlies(inst) }])
   k.add([k.z(Z_PAVE_BACK), { draw: () => LakeBed.onDrawBack(k) }])
   k.add([k.z(Z_GIANT), { draw: () => drawGiant(inst) }])
   k.add([k.z(Z_FISH), { draw: () => drawFish(inst) }])
@@ -2497,11 +2572,11 @@ function addDrawLayers(inst) {
 }
 function drawWorld(inst) {
   const view = View.worldRect(inst.view)
-  Backdrop.onDraw(inst.backdrop, view)
+  shows(inst, Layers.LAYER.BACKDROP) && Backdrop.onDraw(inst.backdrop, view)
 }
 function drawTerrain(inst) {
   const view = View.worldRect(inst.view)
-  Terrain.onDraw(inst.terrain, view)
+  Terrain.onDraw(inst.terrain, view, shows(inst, Layers.LAYER.ROCK_PLANTS))
   shows(inst, Layers.LAYER.ALGAE) && CaveLake.onDrawAlgae(inst.lake)
   shows(inst, Layers.LAYER.MUSHROOM) && Lantern.onDraw(inst.lantern)
   Drip.onDraw(inst.drip)

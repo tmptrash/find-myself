@@ -1,0 +1,188 @@
+import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
+import { CAVE_CFG } from '../cfg.js'
+import * as Atlas from './cave-atlas.js'
+//
+// The jumpers' parts — the grasshopper's and the fly's pieces of
+// jumpers.png (cave-atlas.js) — on one atlas: laid out once per page at
+// BAKE_SCALE of their sheet size (as fine as the most the game draws them
+// at, on a phone too), pulled toward the cave's dark (CAVE_CFG.jumpers:
+// shade, shadeAmount), grained, and loaded once per live k. Every part is
+// drawn from it (one texture: all the jumpers in one batch), each turned
+// and sized about a pivot of its own (drawPart), laid along a bone from
+// one point to another (drawBone: a leg's thigh or shin, from its joint
+// at the body's end to the one at its far end), or folded about a hinge
+// (drawFolded: a wing, its width drawn in across its own length). A far
+// part (the far side's legs, wing and feeler) is drawn farShade as light.
+// A jumper turned the other way is drawn mirrored as a whole (its own
+// transform), never part by part.
+//
+const SPRITE = 'cave0-jumpers'
+const BAKE_SCALE = 0.3
+const ATLAS_W = 512
+const ATLAS_GAP = 3
+const GRAIN_SEED = 9480
+const BYTE_MAX = 255
+const DEG = 180 / Math.PI
+const COLOR = CAVE_CFG.jumpers
+const NAMES = [
+  'hopperBody', 'hopperWing0', 'hopperWing1', 'hopperFeeler0', 'hopperFeeler1', 'hopperFemur', 'hopperTibia', 'hopperHindFoot',
+  'hopperBall0', 'hopperBall1', 'hopperBall2', 'hopperBall3', 'hopperBall4', 'hopperBall5',
+  'hopperThigh0', 'hopperThigh1', 'hopperShin0', 'hopperShin1', 'hopperFoot0', 'hopperFoot1',
+  'flyBody', 'flyWing', 'flyFeeler0', 'flyFeeler1', 'flyThigh', 'flyShin0', 'flyShin1'
+]
+let atlas = null
+const loadedFor = new WeakSet()
+
+/**
+ * The parts on this k (their atlas baked once per page, loaded once per
+ * live k).
+ * @param {Object} k - Kaplay instance
+ * @returns {Object} Parts inst: what drawPart, drawBone and drawFolded draw with
+ */
+export function create(k) {
+  atlas ??= bakeAtlas()
+  loadedFor.has(k) || k.loadSprite(SPRITE, atlas.canvas, { singular: true, filter: 'linear' })
+  loadedFor.add(k)
+  const far = Math.round(BYTE_MAX * COLOR.farShade)
+  return { k, parts: atlas.parts, anchors: new Map(), v: k.vec2(0, 0), s: k.vec2(1, 1), near: k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX), far: k.rgb(far, far, far) }
+}
+
+/**
+ * Draws a part with its pivot (sheet px in its piece) at a world point,
+ * turned and sized about it.
+ * @param {Object} inst - Parts inst
+ * @param {string} name - Piece name
+ * @param {number} x - World X of its pivot
+ * @param {number} y - World Y of its pivot
+ * @param {{x: number, y: number}} pivot - Pivot in the piece (sheet px)
+ * @param {number} angle - Turn (degrees)
+ * @param {number} sx - World px per sheet px across (positive)
+ * @param {number} [sy=sx] - World px per sheet px down (positive)
+ * @param {boolean} [far=false] - A far side's part (darker)
+ * @param {number} [opacity=1] - Opacity
+ */
+export function drawPart(inst, name, x, y, pivot, angle, sx, sy = sx, far = false, opacity = 1) {
+  const part = inst.parts.get(name)
+  inst.k.drawSprite({
+    sprite: SPRITE,
+    quad: part.quad,
+    width: part.w * sx,
+    height: part.h * sy,
+    pos: inst.v.set(x, y),
+    anchor: anchorOf(inst, part, pivot),
+    angle,
+    color: far ? inst.far : inst.near,
+    opacity
+  })
+}
+
+/**
+ * Draws a part laid along a bone: its joint `p` (sheet px in its piece)
+ * on the world point a, its joint `q` on b — turned and drawn out along
+ * its own line to meet both, `thick` world px per sheet px across it.
+ * @param {Object} inst - Parts inst
+ * @param {string} name - Piece name
+ * @param {{x: number, y: number}} p - Its joint at the bone's first end (sheet px)
+ * @param {{x: number, y: number}} q - Its joint at the far end
+ * @param {number} ax - World X of the bone's first end
+ * @param {number} ay - World Y of it
+ * @param {number} bx - World X of its far end
+ * @param {number} by - World Y of it
+ * @param {number} thick - World px per sheet px across the bone
+ * @param {boolean} [far=false] - A far side's part (darker)
+ * @param {number} [mirror=1] - -1: the piece drawn mirrored across its own line (a bone bent the other way)
+ */
+export function drawBone(inst, name, p, q, ax, ay, bx, by, thick, far = false, mirror = 1) {
+  const k = inst.k
+  const vx = q.x - p.x
+  const vy = q.y - p.y
+  const own = Math.hypot(vx, vy) || 1
+  const reach = Math.hypot(bx - ax, by - ay)
+  k.pushTransform()
+  k.pushTranslate(inst.v.set(ax, ay))
+  k.pushRotate(Math.atan2(by - ay, bx - ax) * DEG)
+  k.pushScale(inst.s.set(reach / own, thick * mirror))
+  k.pushRotate(-Math.atan2(vy, vx) * DEG)
+  drawPart(inst, name, 0, 0, p, 0, 1, 1, far)
+  k.popTransform()
+}
+
+/**
+ * Draws a part folded about a hinge: its root (sheet px in its piece) on
+ * a world point, its line from root to tip turned to `angle` and drawn
+ * `long` world px per sheet px along it, `across` across it (a folded
+ * wing: little; spread: as long).
+ * @param {Object} inst - Parts inst
+ * @param {string} name - Piece name
+ * @param {{x: number, y: number}} root - Its root (sheet px)
+ * @param {{x: number, y: number}} tip - Its tip (sheet px)
+ * @param {number} x - World X of the root
+ * @param {number} y - World Y of the root
+ * @param {number} angle - Where its root-to-tip line points (rad)
+ * @param {number} long - World px per sheet px along that line
+ * @param {number} across - World px per sheet px across it (signed: below 0 turned over)
+ * @param {boolean} [far=false] - A far side's part (darker)
+ * @param {number} [opacity=1] - Opacity
+ */
+export function drawFolded(inst, name, root, tip, x, y, angle, long, across, far = false, opacity = 1) {
+  const k = inst.k
+  k.pushTransform()
+  k.pushTranslate(inst.v.set(x, y))
+  k.pushRotate(angle * DEG)
+  k.pushScale(inst.s.set(long, across))
+  k.pushRotate(-Math.atan2(tip.y - root.y, tip.x - root.x) * DEG)
+  drawPart(inst, name, 0, 0, root, 0, 1, 1, far, opacity)
+  k.popTransform()
+}
+//
+// A pivot as Kaplay's anchor (each axis -1 … 1 over the part), made once
+// per pivot.
+//
+function anchorOf(inst, part, pivot) {
+  let anchor = inst.anchors.get(pivot)
+  anchor || inst.anchors.set(pivot, (anchor = inst.k.vec2(pivot.x / part.w * 2 - 1, pivot.y / part.h * 2 - 1)))
+  return anchor
+}
+//
+// Every part on one canvas (BAKE_SCALE of its sheet size, on shelves
+// ATLAS_W px wide), pulled toward the cave's dark and grained; each
+// part's quad on it and its sheet size.
+//
+function bakeAtlas() {
+  const placed = []
+  let x = ATLAS_GAP
+  let y = ATLAS_GAP
+  let shelf = 0
+  for (const name of NAMES) {
+    const src = Atlas.piece(name)
+    const w = Math.ceil(src.width * BAKE_SCALE)
+    const h = Math.ceil(src.height * BAKE_SCALE)
+    if (x + w + ATLAS_GAP > ATLAS_W) {
+      x = ATLAS_GAP
+      y += shelf + ATLAS_GAP
+      shelf = 0
+    }
+    placed.push({ name, src, x, y, w, h })
+    x += w + ATLAS_GAP
+    shelf = Math.max(shelf, h)
+  }
+  const canvas = document.createElement('canvas')
+  canvas.width = ATLAS_W
+  canvas.height = y + shelf + ATLAS_GAP
+  const ctx = canvas.getContext('2d')
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
+  placed.forEach(p => ctx.drawImage(p.src, p.x, p.y, p.w, p.h))
+  ctx.globalCompositeOperation = 'source-atop'
+  ctx.globalAlpha = COLOR.shadeAmount
+  ctx.fillStyle = COLOR.shade
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
+  const parts = new Map()
+  placed.forEach(p => parts.set(p.name, {
+    quad: { x: p.x / canvas.width, y: p.y / canvas.height, w: p.w / canvas.width, h: p.h / canvas.height },
+    w: p.src.width,
+    h: p.src.height
+  }))
+  return { canvas, parts }
+}

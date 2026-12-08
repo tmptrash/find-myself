@@ -1,6 +1,7 @@
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from './cave-atlas.js'
+import * as Burrow from './cave-burrow.js'
 import * as Layout from './cave-layout.js'
 import * as Platform from './cave-platform.js'
 //
@@ -277,13 +278,17 @@ const POOL_WALL_CLEAR = 70
 // DRIP_CLEAR px of one, its leaves clear of it: no drop falls through a
 // plant) — and the narrower half width the greenery kit's small plants
 // keep (kitR: they may grow round the lantern's foot and where the hero
-// lands).
+// lands). Nothing grows on a burrow's mouth either (Burrow.mouths: MOUTH_CLEAR
+// px past either side of one, the kit's small plants MOUTH_KIT_CLEAR): a
+// plant's root standing in a hole dug in the floor.
 //
 const CEILING = 'ceiling'
 const STALK_EYE_CLEAR = 110
 const STALK_EYE_KIT_CLEAR = 40
 const POOL_CLEAR = 20
 const DRIP_CLEAR = 36
+const MOUTH_CLEAR = 46
+const MOUTH_KIT_CLEAR = 30
 const CLEAR = [
   ...Layout.STALK_EYES.map(eye => ({ x: eye.x, r: STALK_EYE_CLEAR * eye.scale, kitR: STALK_EYE_KIT_CLEAR * eye.scale, on: [eye.on] })),
   { x: Layout.LANTERN.x, r: 70, kitR: 45, on: [Layout.LANTERN.on] },
@@ -293,6 +298,7 @@ const CLEAR = [
   ...Layout.CHAMBER_DRIPS.map(spot => ({ x: spot.x, r: DRIP_CLEAR, kitR: DRIP_CLEAR, on: [CEILING] }))
 ]
 let plants = null
+let burrowMouths = null
 const feet = new Map()
 const beds = new Map()
 
@@ -972,7 +978,9 @@ function nextGap(rng, gap, range) {
   return rng() < CLUMP_CHANCE ? usual * (CLUMP_SHARE + rng() * CLUMP_RANGE) : usual * (OPEN_SHARE + rng() * rng() * OPEN_RANGE)
 }
 function isClear(x, on, kit = false) {
-  return CLEAR.every(c => !c.on.includes(on) || Math.abs(x - c.x) > (kit ? c.kitR : c.r))
+  burrowMouths ??= Burrow.mouths()
+  return CLEAR.every(c => !c.on.includes(on) || Math.abs(x - c.x) > (kit ? c.kitR : c.r)) &&
+    burrowMouths.every(m => m.on !== on || Math.abs(x - m.x) > m.half + (kit ? MOUTH_KIT_CLEAR : MOUTH_CLEAR))
 }
 //
 // Nothing grows up out of the lake's bowl or right at its edge (its algae

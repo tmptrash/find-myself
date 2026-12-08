@@ -259,6 +259,20 @@ export function paint(ctx, rect) {
 }
 
 /**
+ * Every mouth dug in a floor — the burrows' and the worms' tunnels' (what
+ * grows keeps off them: cave-plants.js) —, laid out once.
+ * @returns {Array<{on: string, x: number, half: number}>} Each one's floor (its platform's id), its middle and half width
+ */
+export function mouths() {
+  const all = get()
+  const floors = Habitat.get()
+  return [
+    ...all.holes.map(hole => ({ on: floors[hole.floor].id, x: hole.x, half: hole.half })),
+    ...all.nets.flatMap(net => net.points.filter(point => point.mouth).map(point => ({ on: floors[net.floor].id, x: point.x, half: MOUTH_RX })))
+  ]
+}
+
+/**
  * Whether a world point lies in a burrow's bore (the worms' thin tunnels
  * are not counted, nor a pit's: what grows in the soil shows across it).
  * @param {number} x - World X

@@ -1,5 +1,6 @@
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
+import { seamFringeOffset } from '../../forest/utils/forest-soil-seam.js'
 import * as Lake from '../../../components/lake.js'
 import * as Water from '../../../components/water.js'
 import { CAVE_CFG } from '../cfg.js'
@@ -10,12 +11,20 @@ import * as Surface from './cave-surface.js'
 //
 // The water in the pocket past the chamber's crest (Layout.POCKET_POOL):
 // the shared water (components/water.js) of the lake's own colours and
-// springs, filling every column of the pocket whose soil's top lies under
-// the pool's level (deeper than SHALLOW px: no film of water over the
-// pocket's mouth) and that is open just under that level (SURFACE_PROBE px:
+// springs, filling every column of the pocket — looked for from `from`
+// on, the crest's top — whose soil's top as drawn (its lumps too: the first soil
+// under the level, BED_LOOK px down at the most) lies under the pool's
+// level (deeper than SHALLOW px: no film of water over the pocket's mouth;
 // none over the soil of the wall it lies against, whose face comes down
-// past its floor's top), from that level down to the soil, BED_OVERLAP px
-// into it so no gap shows under the soil's lumps. Its surface's springs run
+// past its floor's top): the water thins out to nothing at its shore,
+// never cut off upright. It fills from that level down into the soil
+// there — WET px or so, its lower edge torn as the forest's soil seams are
+// (seamFringeOffset, WET_SEAM of its seam index; BED_OVERLAP px at the
+// least: no gap under the soil's lumps, and the sand on its floor — down
+// to Sand's own depth in the soil — always under it), never deeper there
+// than the water over it (it thins out with the water toward the shore):
+// the wet soil under it reads as a torn band, no smooth line. Its
+// surface's springs run
 // across all of it: the drops falling into it and the hero wading in it
 // break it (disturb). It is shallow: the hero walks on its floor, the
 // water over his feet (holds).
@@ -32,11 +41,13 @@ import * as Surface from './cave-surface.js'
 const COLORS = CAVE_CFG.water
 const WATER_KEY = 'cave0-pool'
 const SHALLOW = 1
-const SURFACE_PROBE = 2
+const BED_LOOK = 200
+const WET = 10
+const WET_SEAM = 23
 const BANK_MARGIN = 40
 const BANK_STEP = 2
 const BANK_DEEP = 140
-const BED_OVERLAP = 4
+const BED_OVERLAP = 7
 const SAND_LOOK = { h: 5, drift: 2, driftLen: 60, ripple: 0.8, rippleLen: 11, steep: 1.3, under: 1 }
 const SAND_UNDER_WATER = 3
 const SAND_PAD = 8
@@ -55,9 +66,11 @@ export function create(k) {
   const spec = Layout.POCKET_POOL
   const floor = Layout.PLATFORMS.find(p => p.id === spec.on)
   const columns = []
-  for (let x = Math.floor(spec.x1); x <= spec.x2; x++) {
-    const bed = Platform.surfaceAt(floor, x)
-    bed - spec.level > SHALLOW && !Surface.isSoil(x, spec.level + SURFACE_PROBE) && columns.push({ x, top: spec.level, y: bed + BED_OVERLAP })
+  for (let x = Math.floor(spec.from); x <= spec.x2; x++) {
+    let bed = spec.level
+    while (bed < spec.level + BED_LOOK && !Surface.isSoil(x, bed)) bed++
+    const deep = bed - spec.level
+    deep > SHALLOW && columns.push({ x, top: spec.level, y: bed + Math.min(deep, Math.max(BED_OVERLAP, WET + seamFringeOffset(x, WET_SEAM))) })
   }
   const water = Water.create({
     k,

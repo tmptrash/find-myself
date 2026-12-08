@@ -177,9 +177,11 @@ const HALL_UNDERSIDE = grownKnots([[0, 1314], [70, 1326], [150, 1318], [215, 135
 // bottom of that sweep, its left end deep in that mass (`faceTo`: no face
 // shows there; the tongue's underside comes down past the prong's own
 // there, so it grows out of it as thick as it is), halfway down to the
-// floor under it; its top over its tip trimmed flat, level with the top
-// before it (`clip`: from its X on, nothing over its Y — no step: the
-// slug creeps on out to its very end). The tongue's underside is no seam
+// floor under it — thickest at its root (its underside swept down there
+// to `rootBottom`, a bracket under it), thinning in a sweep out to its
+// tip (PRONG_TOP, PRONG_BOTTOM: never a wedge), the tip a round nose
+// (its `end`, cave-platform.js: the top curving down into a face that
+// bows out under it and hardly leans in). The tongue's underside is no seam
 // across the prong's root (its `edgeGap`: no edge laid there,
 // PRONG_JOIN_PAD px past the prong's top and bottom): its outline runs
 // on into the prong's own. The prong's tip stands right over the chamber's
@@ -190,7 +192,9 @@ const HALL_UNDERSIDE = grownKnots([[0, 1314], [70, 1326], [150, 1318], [215, 135
 const TONGUE_TIP_X = 3780
 const TONGUE_TOP = [[2330, 772], [2470, 724], [2620, 650], [2760, 590], [2900, 552], [3100, 536], [3350, 534], [3600, 540], [TONGUE_TIP_X, 548]]
 const TONGUE_UNDER = [[2260, 1560], [2360, 1520], [2460, 1400], [2560, 1240], [2650, 1100], [2720, 1000], [2770, 966], [2805, 900], [2840, 800], [2890, 735], [2960, 690], [3150, 652], [3450, 640], [TONGUE_TIP_X, 636]]
-const PRONG = { x1: 2600, x2: 2925, top: 1062, tipTop: 1052, bottom: 1150, tipBottom: 1140, clip: { from: 2865, y: 1070 } }
+const PRONG = { x1: 2600, x2: 2925, top: 1062, rootBottom: 1212, end: { round: 24, lean: 4, bow: 10, share: 1 } }
+const PRONG_TOP = [[PRONG.x1, PRONG.top], [2700, 1059], [2790, 1058], [2850, 1061], [PRONG.x2, 1066]]
+const PRONG_BOTTOM = [[PRONG.x1, PRONG.rootBottom], [2650, 1206], [2690, 1194], [2725, 1179], [2762, 1167], [2800, 1159], [2838, 1153], [2870, 1148], [2894, 1141], [PRONG.x2, 1132]]
 const TONGUE_TIP_CLIP = { from: 3710, y: 569 }
 const PRONG_JOIN_PAD = 6
 //
@@ -287,10 +291,10 @@ export const PLATFORMS = [
     x1: PRONG.x1,
     x2: PRONG.x2,
     y: PRONG.top,
-    top: [[PRONG.x1, PRONG.top], [PRONG.x2, PRONG.tipTop]],
-    bottom: [[PRONG.x1, PRONG.bottom], [PRONG.x2, PRONG.tipBottom]],
+    top: PRONG_TOP,
+    bottom: PRONG_BOTTOM,
     faceTo: PRONG.top,
-    topClip: PRONG.clip,
+    end: PRONG.end,
     kind: K.LEDGE,
     seed: 47
   },
@@ -301,7 +305,7 @@ export const PLATFORMS = [
     y: BANK_Y,
     top: [[0, BANK_Y], [395, BANK_Y], [470, 800], [520, 814], [700, 818], [820, 820], [BANK_TIP_X, BANK_TIP_Y], [BANK_HOLLOW_L.floor.x, BANK_HOLLOW_L.floor.y], [1010, 1100], [1100, 1117], [1200, 1110], [1400, 1122], [1550, 1112], [1700, 1120], [1850, 1110], [1880, 1117], [1970, 1100], [BANK_HOLLOW_R.floor.x, BANK_HOLLOW_R.floor.y], [BANK_TIP_X2, BANK_TIP_Y], [2140, 802], [2185, BANK_Y], ...TONGUE_TOP],
     bottom: [...HALL_UNDERSIDE, ...TONGUE_UNDER],
-    edgeGap: { x1: PRONG.x1, x2: PRONG.x2, y1: PRONG.top - PRONG_JOIN_PAD, y2: PRONG.bottom + PRONG_JOIN_PAD },
+    edgeGap: { x1: PRONG.x1, x2: PRONG.x2, y1: PRONG.top - PRONG_JOIN_PAD, y2: PRONG.rootBottom + PRONG_JOIN_PAD },
     topClip: TONGUE_TIP_CLIP,
     hollows: [BANK_HOLLOW_L, BANK_HOLLOW_R],
     kind: K.LEDGE,

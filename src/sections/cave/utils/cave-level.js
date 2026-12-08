@@ -109,8 +109,9 @@ const FLY_FEAR = { hero: 190, newt: 120, louse: 75, runner: 100, beast: 230, hop
 const JUMPER_SPREAD = 60
 //
 // The flies' spots (Layout.FLY_COUNT of them, more round again: the layers
-// panel): laid out once per page from FLY_SEED — points of the cave's
-// open air FLY_CLEAR px clear of the soil (so none in a burrow's narrow
+// panel): laid out once per page from FLY_SEED, points of the cave's open
+// air from FLY_ABOVE_POOL px over the pocket's pool down (FLY_TOP: none
+// over the lake up top, and they keep under it), FLY_CLEAR px clear of the soil (so none in a burrow's narrow
 // way) and of the lake's water, none nearer another than FLY_APART px
 // (FLY_TRIES looks at the most).
 // The hero standing still (no faster than HERO_STILL px/s, on the ground,
@@ -120,9 +121,17 @@ const JUMPER_SPREAD = 60
 // moves — runs, jumps — he is their fear again at once. Near the view
 // (SEEN_PAD px round it) the grasshoppers and the flies live in full;
 // farther out cheaply (see their modules), the flies there no fear of
-// one another.
+// one another. They never fly through the hero: his ellipse (HERO_RX ×
+// HERO_RY round HERO_MID_DY under his middle, FLY_BODY_PAD more) is
+// theirs to fly round.
 //
 const FLY_SEED = 6061
+const FLY_ABOVE_POOL = 150
+const FLY_TOP = Layout.POCKET_POOL.level - FLY_ABOVE_POOL
+const HERO_MID_DY = 7
+const HERO_RX = 20
+const HERO_RY = 31
+const FLY_BODY_PAD = 8
 const CURIOUS = 2
 const CURIOUS_OF = 5
 const FLY_CLEAR = 40
@@ -913,6 +922,7 @@ function build(k, opts) {
     jumperParts: null,
     flyPerches: null,
     flyHomes: null,
+    flyBody: { x: 0, y: 0, rx: 0, ry: 0 },
     jumperView: { left: 0, top: 0, right: 0, bottom: 0 },
     heroStill: 0,
     heroWasX: 0,
@@ -1216,7 +1226,7 @@ function newHopper(inst, i) {
 }
 function newFly(inst, i) {
   const spot = inst.flyHomes[i % inst.flyHomes.length]
-  return Fly.create({ k: inst.k, parts: inst.jumperParts, x: spot.x, y: spot.y, perches: inst.flyPerches, curious: i % CURIOUS_OF < CURIOUS })
+  return Fly.create({ k: inst.k, parts: inst.jumperParts, x: spot.x, y: spot.y, perches: inst.flyPerches, curious: i % CURIOUS_OF < CURIOUS, top: FLY_TOP })
 }
 //
 // The flies' spots (see FLY_SEED).
@@ -1226,7 +1236,7 @@ function flyHomes() {
   const out = []
   for (let n = 0; n < FLY_TRIES && out.length < Layout.FLY_COUNT; n++) {
     const x = rng() * Layout.WORLD_W
-    const y = rng() * Layout.WORLD_H
+    const y = FLY_TOP + rng() * (Layout.WORLD_H - FLY_TOP)
     if (!Surface.isOpenAir(x, y, FLY_CLEAR) || Layout.isInLake(x, y) || out.some(p => Math.hypot(p.x - x, p.y - y) < FLY_APART)) continue
     out.push({ x, y })
   }
@@ -1234,13 +1244,14 @@ function flyHomes() {
 }
 //
 // What the flies may land on besides the soil: every spot the aphids sit
-// on (the plants, the big stones' tops, the walls' feet), the lily pads'
+// on on a plant (not their perches by the walls and on the stones: off
+// the soil, a fly sat there in the air), the lily pads'
 // crown of leaves (a spot every PERCH_STEP px) and the lantern mushroom's
 // cap (PERCH_CAP of its half width either side of its top).
 //
 function flyPerches(inst) {
   const out = []
-  inst.eco.hosts.forEach(host => host.xs.forEach((x, i) => out.push({ x, y: host.ys[i] })))
+  inst.eco.hosts.forEach(host => Aphid.isPerch(host) || host.xs.forEach((x, i) => out.push({ x, y: host.ys[i] })))
   const span = Pads.crownSpan(inst.pads)
   const crown = Pads.crownLine(inst.pads)
   for (let x = span.x1 + PERCH_STEP; x < span.x2; x += PERCH_STEP) {
@@ -1260,9 +1271,22 @@ function updateJumpers(inst) {
   const hero = heroPos(inst)
   const view = View.worldRect(inst.view, inst.jumperView)
   const calm = heroCalm(inst, hero, dt)
-  for (let i = 0; i < inst.hoppers.length; i++) Hopper.onUpdate(inst.hoppers[i], dt, hero, nearView(view, inst.hoppers[i]))
+  for (let i = 0; i < inst.hoppers.length; i++) Hopper.onUpdate(inst.hoppers[i], dt, hero, nearView(view, inst.hoppers[i]), inst.heroStill)
   const count = flyThreats(inst, calm ? null : hero)
-  for (let i = 0; i < inst.flies.length; i++) Fly.onUpdate(inst.flies[i], dt, inst.flyThreats, count, calm ? hero : null, nearView(view, inst.flies[i]))
+  const body = heroBody(inst, hero)
+  for (let i = 0; i < inst.flies.length; i++) Fly.onUpdate(inst.flies[i], dt, inst.flyThreats, count, calm ? hero : null, nearView(view, inst.flies[i]), body)
+}
+//
+// The hero's ellipse the flies fly round (null while he is gone).
+//
+function heroBody(inst, hero) {
+  if (!hero) return null
+  const b = inst.flyBody
+  b.x = hero.x
+  b.y = hero.y + HERO_MID_DY
+  b.rx = HERO_RX + FLY_BODY_PAD
+  b.ry = HERO_RY + FLY_BODY_PAD
+  return b
 }
 //
 // Whether the hero has stood still long enough to be no fear of the

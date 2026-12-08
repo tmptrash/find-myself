@@ -93,12 +93,13 @@ export const CAVE_CFG = {
     // as the rock there — the layer's rockiness times the clusters (smooth
     // noise over `cluster` px, nothing under clusterLo, whole from
     // clusterHi: dense groups, clean stretches between; clusterFloor of
-    // the layer's rock even there) — and along the soil block's joins
-    // (where its picture repeats: a straight line would show) as rocky as
-    // seamRock within seamReach px of a join, the more the nearer, patchy
-    // along it (seamLeast … 1 by a noise over seamPatch px), a spot
-    // looked at every seamStep px along it besides: groups of stones over
-    // every join. Sizes big to
+    // the layer's rock even there). Over the soil block's joins (where its
+    // picture repeats: a straight line would show) lie small groups of
+    // stones, `seamLen` px long (least, range), `seamGap` px apart (least,
+    // range), each of seamCount (least, range) stones up to seamAcross px
+    // off the join — seamMiddling of them middling, the rest small — laid
+    // with their length along it (turned up to seamTurn off it), sunk
+    // only seamBurial (least, range): they hide the join. Sizes big to
     // small, by `share` of the stones: height (px: least, range), how much
     // of it sinks under the soil (`burial`: least, range), how far it is
     // pulled toward the soil's own colour (`blend`) or toward the cool
@@ -120,11 +121,13 @@ export const CAVE_CFG = {
       clusterLo: 0.38,
       clusterHi: 0.58,
       clusterFloor: 0.06,
-      seamReach: 34,
-      seamStep: 8,
-      seamRock: 0.95,
-      seamLeast: 0.35,
-      seamPatch: 90,
+      seamLen: [22, 40],
+      seamGap: [60, 110],
+      seamAcross: 11,
+      seamCount: [2, 3],
+      seamMiddling: 0.3,
+      seamTurn: 0.22,
+      seamBurial: [0.06, 0.16],
       sizes: [
         { share: 0.05, h: [40, 34], burial: [0.18, 0.22], blend: 0.04, cool: 0.1, closest: 1.15, rock: 0.45 },
         { share: 0.22, h: [18, 18], burial: [0.22, 0.28], blend: 0.12, cool: 0.1, closest: 1, rock: 0.2 },
@@ -233,7 +236,18 @@ export const CAVE_CFG = {
   jumpers: {
     shade: '#0b1216',
     shadeAmount: 0.16,
-    farShade: 0.5
+    farShade: 0.5,
+    //
+    // A fly's parts are baked mostly grey (flyGrey: `keep` of their
+    // saturation left, `lift` times as light, cave-jumper-parts.js); each
+    // fly is tinted one of flyTints (its parts' colours times it: orange
+    // as painted — twice as likely —, rust, gold, sand, olive, moss,
+    // slate, mauve, coral) and lit flyLight (least, range) of that; its
+    // wings stay as painted, only lit.
+    //
+    flyGrey: { keep: 0.35, lift: 1.3 },
+    flyTints: ['#ffb070', '#ffb070', '#ff9870', '#ffd870', '#f0c090', '#d0d878', '#a8d098', '#98b8d8', '#c0a0d0', '#ff9a88'],
+    flyLight: [0.85, 0.25]
   },
   //
   // The water striders on the lake (cave-strider.js): as the runners,

@@ -1,5 +1,7 @@
 import { CFG } from '../../../cfg.js'
+import { parseHex } from '../../../utils/helper.js'
 import { solveTwoBone } from '../../../utils/two-bone-ik.js'
+import { CAVE_CFG } from '../cfg.js'
 import * as Layout from '../utils/cave-layout.js'
 import * as Parts from '../utils/cave-jumper-parts.js'
 import * as Surface from '../utils/cave-surface.js'
@@ -30,7 +32,15 @@ import * as Surface from '../utils/cave-surface.js'
 // come in to on a clear way (to a point AIR_PAD × APPROACH off it: never
 // through a platform).
 // It is quicker than the hero: its darts DART_PACE times his run, its
-// flight from a fear FLEE_PACE times his jump's start.
+// flight from a fear FLEE_PACE times his jump's start. It never flies
+// through him (onUpdate's body: an ellipse round him): no way it takes
+// runs through it, and met on the way it slides round it. It keeps under
+// a height of its own (cfg.top: no way of it, nor spot to land on,
+// above). A spot of the soil it lands on only where a ray in from the
+// way it comes meets the soil (APPROACH + 1 of AIR_PAD long) — never in
+// the air off it.
+// Its colours: one of jumpers.flyTints times its picture's, flyLight of
+// it (cfg.js), its far parts farShade of that; its wings only lit.
 // It fears everyone and everything (onUpdate's threats: the hero, every
 // animal about, the other flies — each with its own reach): anything
 // within its reach sends it off at once, sitting or flying, FLEE..+RANGE
@@ -65,6 +75,10 @@ import * as Surface from '../utils/cave-surface.js'
 const UNIT = 0.042
 const BODY = { piece: 'flyBody', origin: { x: 250, y: 228 } }
 const LIFT = 75
+const TINTS = CAVE_CFG.jumpers.flyTints.map(hex => parseHex(hex)).map(([r, g, b]) => ({ r, g, b }))
+const LIGHT = CAVE_CFG.jumpers.flyLight
+const PARTS_FAR = CAVE_CFG.jumpers.farShade
+const BYTE_MAX = 255
 const DART_PACE = 1.8
 const FLEE_PACE = 1.25
 const SPEED = CFG.game.moveSpeed * DART_PACE
@@ -189,10 +203,20 @@ const landIndex = { runs: null, perches: null, soil: null, perch: null }
  * @param {number} cfg.y - World Y of its spot
  * @param {Array<{x: number, y: number}>} cfg.perches - Spots it may land on besides the soil (one array for all the flies: the spots are indexed once)
  * @param {boolean} cfg.curious - Whether a lure draws it (see LURE_R)
+ * @param {number} cfg.top - World Y it keeps under
  * @returns {Object} Fly inst
  */
 export function create(cfg) {
+  const tint = TINTS[Math.floor(Math.random() * TINTS.length)]
+  const light = LIGHT[0] + Math.random() * LIGHT[1]
+  const far = light * PARTS_FAR
   return {
+    nearColor: cfg.k.rgb(Math.min(BYTE_MAX, tint.r * light), Math.min(BYTE_MAX, tint.g * light), Math.min(BYTE_MAX, tint.b * light)),
+    farColor: cfg.k.rgb(tint.r * far, tint.g * far, tint.b * far),
+    wingColor: cfg.k.rgb(Math.min(BYTE_MAX, BYTE_MAX * light), Math.min(BYTE_MAX, BYTE_MAX * light), Math.min(BYTE_MAX, BYTE_MAX * light)),
+    wingFarColor: cfg.k.rgb(BYTE_MAX * far, BYTE_MAX * far, BYTE_MAX * far),
+    top: cfg.top,
+    body: null,
     k: cfg.k,
     parts: cfg.parts,
     home: { x: cfg.x, y: cfg.y },
@@ -249,10 +273,12 @@ export function create(cfg) {
  * @param {number} count - How many of `threats` hold now (the first ones)
  * @param {{x: number, y: number}|null} lure - What draws it now (null: nothing)
  * @param {boolean} seen - Whether it is near the view
+ * @param {{x: number, y: number, rx: number, ry: number}|null} body - The hero's ellipse it keeps out of (null: none)
  */
-export function onUpdate(inst, dt, threats, count, lure, seen) {
+export function onUpdate(inst, dt, threats, count, lure, seen, body) {
   inst.threats = threats
   inst.threatCount = count
+  inst.body = body
   inst.lure = inst.curious ? lure : null
   inst.seen = seen
   if (!seen) return offSight(inst, dt)
@@ -281,6 +307,7 @@ export function onDraw(inst, view) {
   const k = inst.k
   const mirror = inst.hx * inst.gy - inst.hy * inst.gx < 0 ? -1 : 1
   const jitter = inst.mode === MODE.SIT ? 0 : Math.sin(inst.t * JITTER_HZ * TAU) * JITTER
+  Parts.tint(inst.parts, inst.nearColor, inst.farColor)
   k.pushTransform()
   k.pushTranslate(inst.parts.v.set(inst.x, inst.y + jitter))
   k.pushRotate(Math.atan2(inst.hy, inst.hx) * DEG)
@@ -293,6 +320,7 @@ export function onDraw(inst, view) {
   drawWings(inst, false)
   drawFeeler(inst, FEELERS[1])
   k.popTransform()
+  Parts.tint(inst.parts, null, null)
 }
 //
 // Whether anything it fears is within its reach of it: the way away from
@@ -394,11 +422,24 @@ function hover(inst, dt) {
 // off its spot).
 //
 function clearWay(inst, x, y) {
+  if (y < inst.top || inBody(inst, x, y)) return false
   const d = Math.hypot(x - inst.x, y - inst.y)
   for (let t = WAY_STEP; t < d; t += WAY_STEP) {
-    if (!Surface.isOpenAir(inst.x + (x - inst.x) * t / d, inst.y + (y - inst.y) * t / d, AIR_PAD * HALF)) return false
+    const px = inst.x + (x - inst.x) * t / d
+    const py = inst.y + (y - inst.y) * t / d
+    if (!Surface.isOpenAir(px, py, AIR_PAD * HALF) || inBody(inst, px, py)) return false
   }
   return true
+}
+//
+// Whether a point lies in the hero's ellipse (onUpdate's body).
+//
+function inBody(inst, x, y) {
+  const b = inst.body
+  if (!b) return false
+  const u = (x - b.x) / b.rx
+  const v = (y - b.y) / b.ry
+  return u * u + v * v < 1
 }
 function hangAt(inst, time) {
   inst.dart = false
@@ -417,7 +458,8 @@ function dartTo(inst, x, y) {
 }
 //
 // On toward its spot (braking within BRAKE_R px of it; weaving while it
-// darts): false where the way on runs out of open air into the soil's
+// darts; slid round the hero met on the way): false where the way on runs
+// out of open air into the soil's
 // margin (it stops there) — but coming in to land it goes on to the soil
 // it lands on, and one still in that margin (just up off its spot) goes
 // on out of it.
@@ -432,8 +474,16 @@ function steer(inst, dt) {
   const ease = Math.min(1, ACCEL * dt)
   inst.vx += ((dx * want - dy * weave) / d - inst.vx) * ease
   inst.vy += ((dy * want + dx * weave) / d - inst.vy) * ease
-  const nx = inst.x + inst.vx * dt
-  const ny = inst.y + inst.vy * dt
+  let nx = inst.x + inst.vx * dt
+  let ny = inst.y + inst.vy * dt
+  if (inBody(inst, nx, ny)) {
+    const b = inst.body
+    const u = (nx - b.x) / b.rx
+    const v = (ny - b.y) / b.ry
+    const len = Math.hypot(u, v) || 1
+    nx = b.x + u / len * b.rx
+    ny = b.y + v / len * b.ry
+  }
   if (inst.mode !== MODE.LAND && !Surface.isOpenAir(nx, ny, AIR_PAD * HALF) && Surface.isOpenAir(inst.x, inst.y, AIR_PAD * HALF)) {
     inst.vx = 0
     inst.vy = 0
@@ -565,7 +615,8 @@ function landOn(inst, spots) {
     const ay = spot.y + spot.ny * LIFT * UNIT
     const px = spot.x + spot.nx * AIR_PAD * APPROACH
     const py = spot.y + spot.ny * AIR_PAD * APPROACH
-    if (!Surface.isOpenAir(spot.x + spot.nx * AIR_PAD, spot.y + spot.ny * AIR_PAD, AIR_PAD * HALF) || Layout.isInLake(ax, ay) || wary(inst, spot.x, spot.y) || !clearWay(inst, px, py)) continue
+    if (spot.y < inst.top || !Surface.isOpenAir(spot.x + spot.nx * AIR_PAD, spot.y + spot.ny * AIR_PAD, AIR_PAD * HALF) || Layout.isInLake(ax, ay) || wary(inst, spot.x, spot.y) || !clearWay(inst, px, py)) continue
+    if (spot.soil && !Surface.raycast(px, py, -spot.nx, -spot.ny, AIR_PAD * (APPROACH + 1))) continue
     inst.mode = MODE.LAND
     inst.dart = true
     inst.spot = spot
@@ -586,18 +637,18 @@ function landCells(inst) {
   if (landIndex.runs === inst.runs && landIndex.perches === inst.perches) return landIndex
   const soil = new Map()
   const perch = new Map()
-  inst.runs.forEach(run => run.pts.forEach((p, i) => i % LAND_EVERY || addSpot(soil, p.x, p.y, p.nx, p.ny)))
-  inst.perches.forEach(p => addSpot(perch, p.x, p.y, 0, -1))
+  inst.runs.forEach(run => run.pts.forEach((p, i) => i % LAND_EVERY || addSpot(soil, p.x, p.y, p.nx, p.ny, true)))
+  inst.perches.forEach(p => addSpot(perch, p.x, p.y, 0, -1, false))
   landIndex.runs = inst.runs
   landIndex.perches = inst.perches
   landIndex.soil = soil
   landIndex.perch = perch
   return landIndex
 }
-function addSpot(cells, x, y, nx, ny) {
+function addSpot(cells, x, y, nx, ny, soil) {
   const key = Math.floor(x / CELL) * CELL_KEY + Math.floor(y / CELL)
   cells.has(key) || cells.set(key, [])
-  cells.get(key).push({ x, y, nx, ny })
+  cells.get(key).push({ x, y, nx, ny, soil })
 }
 //
 // Down on its spot: its body along it (facing as it came: the spot's
@@ -709,11 +760,16 @@ function drawLeg(inst, i) {
   Parts.drawBone(inst.parts, leg.shin, SHIN.p, SHIN.q, knee.x, knee.y, ax, ay, LEG_SCALE, far)
 }
 //
-// Its wings (the near pair over its body, or the far one behind it):
-// sitting, folded back along it; flying, beating — drawn see-through,
-// a fainter one trailing it.
+// Its wings (the near pair over its body, or the far one behind it), in
+// their own colours (only lit): sitting, folded back along it; flying,
+// beating — drawn see-through, a fainter one trailing it.
 //
 function drawWings(inst, far) {
+  Parts.tint(inst.parts, inst.wingColor, inst.wingFarColor)
+  drawWingPair(inst, far)
+  Parts.tint(inst.parts, inst.nearColor, inst.farColor)
+}
+function drawWingPair(inst, far) {
   const up = far ? FAR_WING_UP : 0
   if (inst.mode === MODE.SIT) {
     Parts.drawFolded(inst.parts, WING.piece, WING.root, WING.tip, WING_AT.x, WING_AT.y, FOLD_ANGLE + up, WING.scale * FOLD_LONG, WING.scale * FOLD_ACROSS, far)

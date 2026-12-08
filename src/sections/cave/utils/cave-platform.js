@@ -64,7 +64,8 @@ const BULGE_HALF_RANGE = 60
 const BULGE_SEED = 9
 //
 // A free end is no square cut, and no two ends alike (each end's shape is
-// picked from the platform's seed and its side): its top rounds down into
+// picked from the platform's seed and its side; a platform's own `end`
+// overrides any of it): its top rounds down into
 // the face over END_ROUND..+RANGE px; the face leans in by
 // END_LEAN..+RANGE px toward the bottom and bows out by up to END_BOW px
 // on the way; over END_TAPER..+RANGE px the ledge thins to
@@ -467,7 +468,8 @@ function endShape(p, side) {
     lean: END_LEAN + rng() * END_LEAN_RANGE,
     bow: rng() * END_BOW,
     taper: END_TAPER + rng() * END_TAPER_RANGE,
-    share: END_SHARE + rng() * END_SHARE_RANGE
+    share: END_SHARE + rng() * END_SHARE_RANGE,
+    ...p.end
   }
   endShapes.set(key, shape)
   return shape

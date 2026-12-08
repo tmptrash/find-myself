@@ -80,9 +80,15 @@ const TILE_INSET = 0.01
 // joint: `turn` rad at a full curl (1) spread over KNUCKLE_BEND px from
 // where it leaves the palm, its claw `hook` rad more over JOINT_BEND px
 // round its joint; open wide they bend the other way (curl below 0).
+// The palm's back (PALM_BACK: behind the wrist, over the arm's end) fades
+// in from nothing at its edge to whole at the wrist, and over its last
+// WRIST_FLARE px an arm widens (or narrows) to that back's width: arm and
+// hand meet with no step and no seam across.
 //
 const WRIST = { x: 1050, y: 696 }
-const PALM = { poly: [[1035, 660], [1080, 659], [1110, 652], [1130, 665], [1133, 690], [1133, 715], [1125, 735], [1105, 740], [1080, 734], [1035, 734]], pivot: WRIST }
+const PALM_BACK = { x: 1035, top: 660, bottom: 734 }
+const PALM = { poly: [[PALM_BACK.x, PALM_BACK.top], [1080, 659], [1110, 652], [1130, 665], [1133, 690], [1133, 715], [1125, 735], [1105, 740], [1080, 734], [PALM_BACK.x, PALM_BACK.bottom]], pivot: WRIST }
+const WRIST_FLARE = 26
 const FINGERS = [
   {
     cuts: [
@@ -181,6 +187,7 @@ const JOINT_BEND = 39
 //
 const SPINE_POINTS = A.segments * A.subdivide + 1
 const HALF_W = TILE.h * ARM_SCALE * 0.5 * A.thickness
+const WRIST_HALF = (PALM_BACK.bottom - PALM_BACK.top) * ARM_SCALE * 0.5
 //
 // The head turning round (0: the side it had, 1: the side it turns to)
 // goes through five pictures: the old side, that side half turned, face
@@ -641,13 +648,17 @@ export function drawButtons(inst, arm) {
 // only girth.wrist of that change, so it always fits the hand — times
 // the limb's own thickness (arm.own.wide: no two are alike), and thinner
 // the tenser it is (life.tension.thin of it at the most; its flared root
-// not: where it leaves the head, a limb is as thick whatever it does).
+// not: where it leaves the head, a limb is as thick whatever it does) —
+// eased over its last WRIST_FLARE px to the palm's back (WRIST_HALF).
 //
 function halfWidth(arm, u) {
+  const len = arm.len || 1
   const girth = 1 + (arm.swell - 1) * (1 - (1 - GIRTH.wrist) * u)
-  const root = Math.max(0, 1 - u * (arm.len || 1) / ROOT_FLARE_LEN)
+  const root = Math.max(0, 1 - u * len / ROOT_FLARE_LEN)
   const tense = 1 - TENSE_THIN * arm.tension * (1 - root)
-  return HALF_W * arm.own.wide * girth * tense * (A.taper[0] + (A.taper[1] - A.taper[0]) * u) * (1 + ROOT_FLARE * root * root)
+  const half = HALF_W * arm.own.wide * girth * tense * (A.taper[0] + (A.taper[1] - A.taper[0]) * u) * (1 + ROOT_FLARE * root * root)
+  const t = Math.max(0, Math.min(1, (1 - u) * len / WRIST_FLARE))
+  return WRIST_HALF + (half - WRIST_HALF) * t * t * (3 - 2 * t)
 }
 //
 // How lit a limb's skin is `s` px from its root (the crease there, see
@@ -1106,7 +1117,7 @@ function buildAtlas() {
     cutOut('frontJaw', front, origin, [FRONT_JAW], boxOf(FRONT_JAW), FRONT.pivot, FRONT_SCALE),
     { name: 'band', src: armTile(arm), pivot: origin, scale: ARM_SCALE },
     { name: 'lock', src: lockPicture(arm), pivot: origin, scale: LOCK_SCALE },
-    cutOut('palm', arm, ARM_AT, [PALM.poly], boxOf(PALM.poly), PALM.pivot, ARM_SCALE),
+    fadeBack(cutOut('palm', arm, ARM_AT, [PALM.poly], boxOf(PALM.poly), PALM.pivot, ARM_SCALE), PALM_BACK.x, WRIST.x),
     { name: 'button', src: button, pivot: { x: button.width * HALF, y: button.height * HALF }, scale: BUTTON_SCALE }
   ]
   rigs ??= FINGERS.map(fingerRig)
@@ -1182,6 +1193,20 @@ function cutOut(name, src, at, polys, box, pivot, scale) {
   ctx.globalCompositeOperation = 'source-in'
   ctx.drawImage(src, at.x - box.x, at.y - box.y)
   return { name, src: canvas, pivot: { x: pivot.x - box.x, y: pivot.y - box.y }, scale }
+}
+//
+// A cut piece's back faded in (see PALM_BACK): nothing at sheet X `from`
+// (its box's left edge), whole from `to` on.
+//
+function fadeBack(piece, from, to) {
+  const ctx = piece.src.getContext('2d')
+  const fade = ctx.createLinearGradient(0, 0, to - from, 0)
+  fade.addColorStop(0, hexAlpha(C.tint, 0))
+  fade.addColorStop(1, C.tint)
+  ctx.globalCompositeOperation = 'destination-in'
+  ctx.fillStyle = fade
+  ctx.fillRect(0, 0, piece.src.width, piece.src.height)
+  return piece
 }
 function fillPoly(ctx, poly, ox, oy) {
   ctx.beginPath()

@@ -143,11 +143,10 @@ const DEN_FIT = 26
 // Eaten by a newt — on its back out in the cave — a piece at a bite
 // (PIECE of it each, PIECES in all), torn off its front end: its head end
 // first.
-// - The newt's jaws close on that end (seize): it is laid with that end
-//   toward the newt, the rest of it ahead of the newt's snout, and dragged
-//   along the floor till the end lies in the jaws (DRAG_MOST px at the
-//   most; its slip eased out) — the newt going for that end from then on
-//   (biteSpot).
+// - The newt goes to that end (biteSpot: its head end while it is whole,
+//   then the torn end) and its jaws close on it there (seize): it stays
+//   where it lies — nothing of it is drawn to the newt's mouth; the newt
+//   comes to what is left of it for every bite.
 // - The newt pulls (tug, 0 … 1): it is drawn up to TUG px toward the newt
 //   and shakes (SHAKE rad at SHAKE_HZ) — then the piece tears off (bitten):
 //   it springs back (its slip) and shakes on for SHAKE_TIME s; all the
@@ -171,7 +170,6 @@ const PIECES = Math.round(1 / PIECE)
 const BITTEN_HOLD = 4
 const TUG = 7
 const PIECE_OUT = 0.3
-const DRAG_MOST = 30
 const SHAKE = 0.22
 const SHAKE_HZ = 11
 const SHAKE_TIME = 0.5
@@ -659,33 +657,30 @@ export function keepWithin(inst, pen) {
 
 /**
  * A newt's jaws have closed on its front end to tear a piece off it (see
- * PIECES): it is turned and dragged along the floor till that end lies in
- * the jaws.
+ * PIECES): it stays where it lies, on its back, the newt's way kept (what
+ * a pull draws it toward).
  * @param {Object} inst - Woodlouse
- * @param {number} x - World X of the newt's mouth
  * @param {number} ax - The way the newt's head points (a unit way), X
  * @param {number} ay - Y of it
  */
-export function seize(inst, x, ax, ay) {
+export function seize(inst, ax, ay) {
   inst.toNewt.x = -ax
   inst.toNewt.y = -ay
   inst.state === STATE.RECOVER && setState(inst, STATE.UPSIDE)
   inst.flipFor = Math.max(inst.flipFor, inst.t + BITTEN_HOLD)
-  dragTo(inst, x, ax)
 }
 
 /**
- * Where a newt's jaws go for it out on a floor (written to `out`): its
- * middle while it is whole; once a piece is torn off it, the end it is
- * being eaten from, as it was last drawn.
+ * Where a newt's jaws go for it out on a floor (written to `out`): the
+ * end it is eaten from — its head end while it is whole, then the torn
+ * end —, as it was last drawn.
  * @param {Object} inst - Woodlouse
  * @param {{x: number, y: number}} out - Written
  * @returns {{x: number, y: number}} out
  */
 export function biteSpot(inst, out) {
-  const torn = inst.left < 1
-  out.x = torn ? inst.sx[SHELL - 1] : inst.x
-  out.y = torn ? inst.sy[SHELL - 1] : inst.y
+  out.x = inst.sx[SHELL - 1]
+  out.y = inst.sy[SHELL - 1]
   return out
 }
 
@@ -2008,27 +2003,6 @@ function shakeOf(inst) {
   if (inst.left >= 1 && inst.pull <= 0 && inst.shake <= 0) return 0
   const hard = Math.max(inst.pull, inst.shake / SHAKE_TIME)
   return Math.sin(inst.t * SHAKE_HZ * TAU) * (TREMBLE + (SHAKE - TREMBLE) * hard)
-}
-//
-// Out on a floor, on its back: laid for its body to run on from the end
-// it is eaten from the way the newt's head points (`ax`: the rest of it
-// ahead of the newt's snout) — turned end for end where it does not (its
-// picture, as it was last drawn, mirrored about its middle) — and dragged
-// along the floor till that end lies at the mouth's x (DRAG_MOST px at
-// the most), onto the ground there; the step eased out (its slip).
-//
-function dragTo(inst, x, ax) {
-  const head = SHELL - 1
-  const mid = inst.x + inst.slip.x
-  const ahead = (mid - inst.sx[head]) * ax > 0
-  const end = ahead ? inst.sx[head] : 2 * mid - inst.sx[head]
-  const dx = Math.max(-DRAG_MOST, Math.min(DRAG_MOST, x - end))
-  const y = (Rays.down(inst.x + dx, inst.y) ?? inst.y + BODY_UP) - BODY_UP
-  ahead || (inst.dir = -inst.dir)
-  inst.slip.x -= dx
-  inst.slip.y -= y - inst.y
-  inst.x += dx
-  inst.y = y
 }
 //
 // How far it has turned over (rad; 0 on its feet, π on its back): going

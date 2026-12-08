@@ -22,18 +22,17 @@ import * as Layout from './cave-layout.js'
 // colouring (warm: toward the soil, else cool), and kept only clear of
 // the others laid (by their sizes' `closest`); a middling one gathers a
 // few small ones round it (stones.group). In a seam they lie flat, packed
-// tight. Along the joins of the soil's repeating picture (every `period`
-// px across and down) the rock rises toward stones.seamRock (seamAt), and
-// more spots are looked at there — every stones.seamStep px along each
-// join, off it by up to its reach —: groups of stones lie over the joins. A stone keeps a seed of its own
-// (its buried line's wavering).
+// tight. Over the joins of the soil's repeating picture (every `period`
+// px across and down) lie small groups of stones along the join, their
+// length along it (seamGroups, see stones.seamLen). A stone keeps a seed
+// of its own (its buried line's wavering). MIDDLING is the middling
+// size's index (stones.sizes).
 //
 const G = CAVE_CFG.earth.strata
 const S = CAVE_CFG.earth.stones
 const SEED = 4711
 const WAVE_SEED = 4712
 const CLUSTER_SEED = 4713
-const SEAM_SEED = 4714
 const WAVE_Y = 3
 const KIND = { CLAY: 'clay', SOIL: 'soil', STONY: 'stony', SEAM: 'seam' }
 //
@@ -51,6 +50,7 @@ const GRID_CELL = 48
 const GRID_REACH = 2
 const SEED_RANGE = 1e9
 const HALF = 0.5
+const MIDDLING = 1
 let layers = null
 
 /**
@@ -85,28 +85,23 @@ export function placeStones(box, inside, names, seed, period) {
   const grid = new Map()
   const out = []
   const tries = Math.round(box.w * box.h / AREA_UNIT * S.density)
-  for (let i = 0; i < tries; i++) tryAt(rng, names, grid, inside, out, period, box.x1 + rng() * box.w, box.y1 + rng() * box.h)
-  for (let x = Math.ceil(box.x1 / period) * period; x <= box.x1 + box.w; x += period) {
-    for (let y = box.y1; y <= box.y1 + box.h; y += S.seamStep) tryAt(rng, names, grid, inside, out, period, x + (rng() * 2 - 1) * S.seamReach, y + rng() * S.seamStep)
-  }
-  for (let y = Math.ceil(box.y1 / period) * period; y <= box.y1 + box.h; y += period) {
-    for (let x = box.x1; x <= box.x1 + box.w; x += S.seamStep) tryAt(rng, names, grid, inside, out, period, x + rng() * S.seamStep, y + (rng() * 2 - 1) * S.seamReach)
-  }
+  seamGroups(rng, names, grid, inside, out, period, box)
+  for (let i = 0; i < tries; i++) tryAt(rng, names, grid, inside, out, box.x1 + rng() * box.w, box.y1 + rng() * box.h)
   return out.sort((a, b) => b.size - a.size)
 }
 //
 // A spot looked at: a stone kept there as likely as the rock is (its
-// layer's and the clusters', or a join's), of a size, clear of the rest.
+// layer's and the clusters'), of a size, clear of the rest.
 //
-function tryAt(rng, names, grid, inside, out, period, x, y) {
+function tryAt(rng, names, grid, inside, out, x, y) {
   const layer = layerAt(x, y)
-  const rock = Math.max(rockOf(layer, x) * clusterAt(x, y), seamAt(x, y, period) * S.seamRock)
+  const rock = rockOf(layer, x) * clusterAt(x, y)
   if (rng() >= rock) return
   const size = sizeOf(rng(), rock)
   const stone = lay(rng, names, size, x, y, layer)
   if (!keep(grid, stone, inside, layer)) return
   out.push(stone)
-  size === 1 && gather(rng, names, stone, grid, inside, out)
+  size === MIDDLING && gather(rng, names, stone, grid, inside, out)
 }
 //
 // The layers top to bottom over the whole cave (see strata).
@@ -151,16 +146,39 @@ function clusterAt(x, y) {
   return S.clusterFloor + (1 - S.clusterFloor) * t * t * (3 - 2 * t)
 }
 //
-// How near a join of the soil's picture a point lies (0 … 1: on it; see
-// stones.seamReach), patchy along it.
+// Small groups of stones over the joins of the soil's picture in a box
+// (see stones.seamLen): down every join across it, along every join
+// down it.
 //
-function seamAt(x, y, period) {
-  const ex = period * HALF - Math.abs((((x % period) + period) % period) - period * HALF)
-  const ey = period * HALF - Math.abs((((y % period) + period) % period) - period * HALF)
-  const d = Math.min(ex, ey)
-  if (d >= S.seamReach) return 0
-  const t = 1 - d / S.seamReach
-  return t * t * (S.seamLeast + (1 - S.seamLeast) * fbm2(x / S.seamPatch, y / S.seamPatch, SEAM_SEED))
+function seamGroups(rng, names, grid, inside, out, period, box) {
+  for (let x = Math.ceil(box.x1 / period) * period; x <= box.x1 + box.w; x += period) {
+    let y = box.y1 + rng() * S.seamGap[1]
+    while (y <= box.y1 + box.h) y += groupOn(rng, names, grid, inside, out, x, y, true)
+  }
+  for (let y = Math.ceil(box.y1 / period) * period; y <= box.y1 + box.h; y += period) {
+    let x = box.x1 + rng() * S.seamGap[1]
+    while (x <= box.x1 + box.w) x += groupOn(rng, names, grid, inside, out, x, y, false)
+  }
+}
+//
+// One group starting at (x, y) on a join (down it: `down`), its stones
+// along it; how far on the next one starts.
+//
+function groupOn(rng, names, grid, inside, out, x, y, down) {
+  const len = S.seamLen[0] + rng() * S.seamLen[1]
+  const n = S.seamCount[0] + Math.floor(rng() * (S.seamCount[1] + 1))
+  for (let i = 0; i < n; i++) {
+    const along = len * (i + rng()) / n
+    const across = (rng() * 2 - 1) * S.seamAcross
+    const sx = down ? x + across : x + along
+    const sy = down ? y + along : y + across
+    const layer = layerAt(sx, sy)
+    const stone = lay(rng, names, rng() < S.seamMiddling ? MIDDLING : S.sizes.length - 1, sx, sy, layer)
+    stone.angle = (down ? Math.PI * HALF : 0) + (rng() * 2 - 1) * S.seamTurn
+    stone.burial = S.seamBurial[0] + rng() * S.seamBurial[1]
+    keep(grid, stone, inside, layer) && out.push(stone)
+  }
+  return len + S.seamGap[0] + rng() * S.seamGap[1]
 }
 //
 // A size by the sizes' shares — a smaller one where the rock is too thin

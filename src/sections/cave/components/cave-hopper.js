@@ -46,6 +46,12 @@ import * as Surface from '../utils/cave-surface.js'
 // angles, the way it faces first (fleeing: away from the hero first);
 // with none it walks away. Far from home (HOME_R px from where it was put)
 // it turns home first.
+// A hero standing still (onUpdate's still) it fears less and less: its
+// fear's reach shrinks over CALM_TIME s (times its temper.fear: the bolder
+// sooner) to CALM_LEAST of it; once he has stood CALM_NEAR s, now and then
+// (CURIOSITY of its walks) it walks toward him when he is within
+// APPROACH_R px, and stops APPROACH_GAP px short of its reach. The moment
+// he moves its fear is whole again — and near him, it jumps away.
 // Out of sight (onUpdate's seen) it only walks: it neither jumps nor
 // minds the hero, and its legs are not worked out — put down anew under
 // it once it is in sight again.
@@ -81,6 +87,12 @@ const JUMP_EVERY = 6
 const JUMP_EVERY_RANGE = 9
 const FEAR_R = 120
 const STARTLE_R = 220
+const CALM_TIME = 7
+const CALM_LEAST = 0.25
+const CALM_NEAR = 2
+const CURIOSITY = 0.6
+const APPROACH_R = 360
+const APPROACH_GAP = 14
 const PLAN_GAP = 0.4
 const HOME_R = 700
 const SQUAT = 0.14
@@ -202,6 +214,9 @@ export function create(cfg) {
     speed: 0,
     modeFor: PAUSE_TIME * Math.random(),
     temper: temperOf(),
+    hero: null,
+    still: 0,
+    toHero: false,
     decideIn: 0,
     jumpIn: JUMP_EVERY + Math.random() * JUMP_EVERY_RANGE,
     planIn: 0,
@@ -242,12 +257,15 @@ export function create(cfg) {
  * @param {number} dt - Frame time (s)
  * @param {{x: number, y: number}|null} hero - The hero's middle (null: he is not about)
  * @param {boolean} seen - Whether it is near the view
+ * @param {number} still - How long the hero has stood still (s; 0: he moves)
  */
-export function onUpdate(inst, dt, hero, seen) {
+export function onUpdate(inst, dt, hero, seen, still) {
   if (!inst.run && inst.mode !== MODE.AIR) return
   inst.t += dt
   inst.planIn -= dt
-  inst.mode === MODE.AIR ? fly(inst, dt) : onSoil(inst, dt, seen ? hero : null, seen)
+  inst.hero = seen ? hero : null
+  inst.still = still
+  inst.mode === MODE.AIR ? fly(inst, dt) : onSoil(inst, dt, inst.hero, seen)
   const spread = inst.mode === MODE.AIR && inst.airFor > AIR_OPEN && inst.airFor < AIR_OPEN + inst.flyFor
   inst.open += ((spread ? 1 : 0) - inst.open) * Math.min(1, dt / OPEN_TIME)
   inst.flap += dt * FLAP_HZ * inst.open
@@ -300,8 +318,10 @@ export function onDraw(inst, view) {
 // a jump.
 //
 function onSoil(inst, dt, hero, seen) {
-  const near = hero && Math.hypot(hero.x - inst.x, hero.y - inst.y) < FEAR_R * inst.temper.fear
-  if (near && inst.mode !== MODE.SQUAT) planJump(inst, hero.x)
+  const d = hero ? Math.hypot(hero.x - inst.x, hero.y - inst.y) : Infinity
+  const reach = fearReach(inst)
+  if (d < reach && inst.mode !== MODE.SQUAT) planJump(inst, hero.x)
+  inst.mode === MODE.WALK && inst.toHero && d < reach + APPROACH_GAP && setMode(inst, MODE.PAUSE, PAUSE_TIME, PAUSE_TIME_RANGE)
   inst.modeFor -= dt
   if (inst.mode === MODE.SQUAT) return squat(inst, dt)
   inst.mode === MODE.WALK ? walk(inst, dt) : (inst.speed = 0)
@@ -315,18 +335,33 @@ function onSoil(inst, dt, hero, seen) {
   inst.mode === MODE.WALK ? setMode(inst, MODE.PAUSE, PAUSE_TIME, PAUSE_TIME_RANGE) : startWalk(inst)
   frame(inst)
 }
+//
+// How near it lets the hero come (see CALM_TIME).
+//
+function fearReach(inst) {
+  const calm = Math.max(CALM_LEAST, 1 - inst.still / (CALM_TIME * inst.temper.fear))
+  return FEAR_R * inst.temper.fear * calm
+}
 function setMode(inst, mode, time, range) {
   inst.mode = mode
   inst.modeFor = time + Math.random() * range
 }
 //
-// A walk: the way it faces, or (TURN_CHANCE) back — home first when far.
+// A walk: the way it faces, or (TURN_CHANCE) back — toward a still hero
+// now and then (see CALM_NEAR), home first when far.
 //
 function startWalk(inst) {
-  const away = Math.hypot(inst.x - inst.home.x, inst.y - inst.home.y) > HOME_R
-  away ? (inst.way = Math.sign((inst.home.x - inst.x) * inst.p.tx + (inst.home.y - inst.y) * inst.p.ty) || inst.way) : Math.random() < TURN_CHANCE && (inst.way = -inst.way)
+  const hero = inst.hero
+  inst.toHero = Boolean(hero) && inst.still >= CALM_NEAR && Math.hypot(hero.x - inst.x, hero.y - inst.y) < APPROACH_R && Math.random() < CURIOSITY
+  inst.way = walkWay(inst)
   inst.speed = (WALK_SPEED + Math.random() * WALK_SPEED_RANGE) * inst.temper.pace
   setMode(inst, MODE.WALK, WALK_TIME, WALK_TIME_RANGE)
+}
+function walkWay(inst) {
+  const far = Math.hypot(inst.x - inst.home.x, inst.y - inst.home.y) > HOME_R
+  const to = inst.toHero ? inst.hero : far && inst.home
+  if (to) return Math.sign((to.x - inst.x) * inst.p.tx + (to.y - inst.y) * inst.p.ty) || inst.way
+  return Math.random() < TURN_CHANCE ? -inst.way : inst.way
 }
 function walk(inst, dt) {
   const run = inst.run

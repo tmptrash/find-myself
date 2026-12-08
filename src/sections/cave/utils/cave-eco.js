@@ -115,8 +115,9 @@ const WORM_REACH = 44
 // much a kind of prey draws it (WANT),
 // the farther the less (halved at WANT_FAR px); it bites only once its
 // nose is within NOSE_TOUCH px of the prey (cave-newt.js noseOf) — of a
-// woodlouse on its back within LOUSE_BITE px of its middle: anywhere on
-// its shell, so one rushing at it bites as it comes up to it. A newt
+// woodlouse on its back within LOUSE_BITE px of the end it eats it from
+// (its head end, then the torn end: it walks up to what is left of it for
+// every bite). A newt
 // fears the hero and runs from him (away from where he is beside it)
 // once it feels his tread. Once he is on its body
 // (any part of it in his box: HERO_HALF_W px either side of his middle,
@@ -180,7 +181,7 @@ const NEWT_R = 9
 const REACH_UP = 26
 const TOUCH = 34
 const NOSE_TOUCH = 8
-const LOUSE_BITE = 16
+const LOUSE_BITE = 9
 const FEEL = 0.08
 const FEEL_BEAST = 0.2
 const WANT = { louse: 5, worm: 2, aphid: 1, runner: 2.5, hero: 6 }
@@ -2061,7 +2062,7 @@ function settleBite(inst, newt) {
 //
 function seizeLouse(inst, newt, louse, worth) {
   const mouth = Newt.noseOf(newt)
-  Woodlouse.seize(louse, mouth.x, Math.cos(mouth.angle), Math.sin(mouth.angle))
+  Woodlouse.seize(louse, Math.cos(mouth.angle), Math.sin(mouth.angle))
   newt.tear = { louse, worth, t: 0 }
   Newt.feed(newt, 0)
 }

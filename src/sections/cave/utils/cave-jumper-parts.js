@@ -12,7 +12,12 @@ import * as Atlas from './cave-atlas.js'
 // one point to another (drawBone: a leg's thigh or shin, from its joint
 // at the body's end to the one at its far end), or folded about a hinge
 // (drawFolded: a wing, its width drawn in across its own length). A far
-// part (the far side's legs, wing and feeler) is drawn farShade as light.
+// part (the far side's legs, wing and feeler) is drawn farShade as light;
+// a creature of its own colours sets them for its own draw (tint).
+// The fly's parts (GREYED; not its wings) are baked mostly grey
+// (CAVE_CFG.jumpers.flyGrey: `keep` of their colours' saturation left,
+// `lift` times as light), so a fly's own tint gives them any colour, not
+// only shades of the painted orange.
 // A jumper turned the other way is drawn mirrored as a whole (its own
 // transform), never part by part.
 //
@@ -30,6 +35,9 @@ const NAMES = [
   'hopperThigh0', 'hopperThigh1', 'hopperShin0', 'hopperShin1', 'hopperFoot0', 'hopperFoot1',
   'flyBody', 'flyWing', 'flyFeeler0', 'flyFeeler1', 'flyThigh', 'flyShin0', 'flyShin1'
 ]
+const GREYED = new Set(['flyBody', 'flyFeeler0', 'flyFeeler1', 'flyThigh', 'flyShin0', 'flyShin1'])
+const LUMA = [0.299, 0.587, 0.114]
+const RGBA = 4
 let atlas = null
 const loadedFor = new WeakSet()
 
@@ -44,7 +52,19 @@ export function create(k) {
   loadedFor.has(k) || k.loadSprite(SPRITE, atlas.canvas, { singular: true, filter: 'linear' })
   loadedFor.add(k)
   const far = Math.round(BYTE_MAX * COLOR.farShade)
-  return { k, parts: atlas.parts, anchors: new Map(), v: k.vec2(0, 0), s: k.vec2(1, 1), near: k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX), far: k.rgb(far, far, far) }
+  return { k, parts: atlas.parts, anchors: new Map(), v: k.vec2(0, 0), s: k.vec2(1, 1), near: k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX), far: k.rgb(far, far, far), tintNear: null, tintFar: null }
+}
+
+/**
+ * Tints what is drawn next (a creature of its own colours: its near and
+ * its far parts' colours; null: as painted).
+ * @param {Object} inst - Parts inst
+ * @param {Object|null} near - Colour of its near parts
+ * @param {Object|null} far - Colour of its far parts
+ */
+export function tint(inst, near, far) {
+  inst.tintNear = near
+  inst.tintFar = far
 }
 
 /**
@@ -71,7 +91,7 @@ export function drawPart(inst, name, x, y, pivot, angle, sx, sy = sx, far = fals
     pos: inst.v.set(x, y),
     anchor: anchorOf(inst, part, pivot),
     angle,
-    color: far ? inst.far : inst.near,
+    color: far ? inst.tintFar ?? inst.far : inst.tintNear ?? inst.near,
     opacity
   })
 }
@@ -173,6 +193,7 @@ function bakeAtlas() {
   ctx.imageSmoothingEnabled = true
   ctx.imageSmoothingQuality = 'high'
   placed.forEach(p => ctx.drawImage(p.src, p.x, p.y, p.w, p.h))
+  placed.forEach(p => GREYED.has(p.name) && toGrey(ctx, p))
   ctx.globalCompositeOperation = 'source-atop'
   ctx.globalAlpha = COLOR.shadeAmount
   ctx.fillStyle = COLOR.shade
@@ -185,4 +206,19 @@ function bakeAtlas() {
     h: p.src.height
   }))
   return { canvas, parts }
+}
+//
+// A part's colours drawn mostly to grey and lifted (see GREYED).
+//
+function toGrey(ctx, p) {
+  const img = ctx.getImageData(p.x, p.y, p.w, p.h)
+  const d = img.data
+  const { keep, lift } = COLOR.flyGrey
+  for (let i = 0; i < d.length; i += RGBA) {
+    const l = d[i] * LUMA[0] + d[i + 1] * LUMA[1] + d[i + 2] * LUMA[2]
+    d[i] = (l + (d[i] - l) * keep) * lift
+    d[i + 1] = (l + (d[i + 1] - l) * keep) * lift
+    d[i + 2] = (l + (d[i + 2] - l) * keep) * lift
+  }
+  ctx.putImageData(img, p.x, p.y)
 }

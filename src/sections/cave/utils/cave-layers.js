@@ -5,6 +5,7 @@ import { CAVE_CFG } from '../cfg.js'
 import * as Haggy from '../components/cave-haggy.js'
 import * as Runner from '../components/cave-runner.js'
 import * as Eco from './cave-eco.js'
+import * as Layout from './cave-layout.js'
 //
 // The layers panel (`?layers=1` in the URL): a see-through panel flush in
 // the top left corner over the cave level (as the perf readout sits in
@@ -12,8 +13,9 @@ import * as Eco from './cave-eco.js'
 // each kind of animal and plant of the level that is drawn live (and for
 // the surface the burrows' walkers' rays land on); the burrows' kinds with
 // a field of how many there are (a new count makes or takes away animals
-// at once, cave-eco.js setCount), and so do the runners (the level makes
-// or takes them away). Under them a list of every animal in
+// at once, cave-eco.js setCount), and so do the runners, the
+// grasshoppers and the flies (the level makes or takes them away:
+// LEVEL_KINDS). Under them a list of every animal in
 // the level: the one picked is watched — its state read out every
 // READ_EVERY s (its own plain values, MAX_FIELDS of them at most), its
 // needs (NEEDS: each 0 … its most) as sliders that set them as they are
@@ -122,8 +124,8 @@ const GROUPS = [
       { key: LAYER.FIREFLIES, label: 'fireflies' },
       { key: LAYER.SWARM, label: 'swarm' },
       { key: LAYER.SLUG, label: 'slug' },
-      { key: LAYER.HOPPERS, label: 'grasshoppers' },
-      { key: LAYER.FLIES, label: 'flies' }
+      { key: LAYER.HOPPERS, label: 'grasshoppers', count: true },
+      { key: LAYER.FLIES, label: 'flies', count: true }
     ]
   },
   {
@@ -153,6 +155,11 @@ const GROUPS = [
   }
 ]
 const ECO_KEYS = [LAYER.GLOW_APHID, LAYER.WORM, LAYER.LOUSE, LAYER.BLIND_NEWT, LAYER.RAY]
+//
+// The kinds with a count field the level keeps itself (not cave-eco.js):
+// the level's list of each.
+//
+const LEVEL_KINDS = { [LAYER.RUNNERS]: 'runners', [LAYER.HOPPERS]: 'hoppers', [LAYER.FLIES]: 'flies' }
 const NEEDS = [{ key: 'energy', most: 1 }, { key: 'fear', most: 4 }]
 //
 // The watch list's kinds, in the order it shows them (each under its
@@ -197,10 +204,10 @@ const GONE = 'none'
  * Creates the panel when the URL asks for it (`?layers=1`).
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
- * @param {Object} cfg.level - The cave level (its eco, haggy, runners, front, stalkEyes, slug)
+ * @param {Object} cfg.level - The cave level (its eco, haggy, runners, hoppers, flies, front, stalkEyes, slug)
  * @param {() => void} cfg.onLines - Called once the hero's standing lines change (the woodlice more or fewer, a layer he may stand on shown or hidden)
  * @param {(on: boolean) => void} cfg.onBeforeLake - The hero box ticked (put him at the level's start, before the lake) or not (on the lake's right bank)
- * @param {(n: number) => void} cfg.onRunners - The runners' count field set (that many runners now)
+ * @param {(key: string, n: number) => void} cfg.onCount - A count field of a kind the level keeps itself set (LEVEL_KINDS: that many of it now)
  * @returns {Object|null} Panel inst, null when the URL does not ask for it
  */
 export function create(cfg) {
@@ -212,7 +219,7 @@ export function create(cfg) {
     level: cfg.level,
     onLines: cfg.onLines,
     onBeforeLake: cfg.onBeforeLake,
-    onRunners: cfg.onRunners,
+    onCount: cfg.onCount,
     root,
     hidden: {},
     ticks: {},
@@ -434,7 +441,7 @@ function addGroup(inst, group) {
 // A layer's box, as it was kept (else shown, or not for one `off` at
 // first; the rays' surface always as cave-eco.js has it at first: off,
 // whatever was kept), and — for a
-// burrows' kind — its count field.
+// burrows' kind or one the level keeps (LEVEL_KINDS) — its count field.
 //
 function addRow(inst, row) {
   const line = document.createElement('label')
@@ -469,8 +476,13 @@ function countField(inst, key) {
 function defaultOf(key) {
   const label = document.createElement('span')
   label.style.cssText = DEFAULT_STYLE
-  label.textContent = String(key === LAYER.RUNNERS ? Runner.DEFAULT_COUNT : Eco.defaultCount(key))
+  label.textContent = String(defaultCount(key))
   return label
+}
+function defaultCount(key) {
+  if (key === LAYER.RUNNERS) return Runner.DEFAULT_COUNT
+  if (key === LAYER.HOPPERS) return Layout.HOPPERS.length
+  return key === LAYER.FLIES ? Layout.FLIES.length : Eco.defaultCount(key)
 }
 //
 // A box ticked or not: the layer shown or hidden — the burrows' kinds and
@@ -494,19 +506,18 @@ function show(inst, key, on) {
   key === LAYER.HAGGY && Eco.setShown(level.eco, Eco.CLIMBER_SHOWN, on)
 }
 function setCount(inst, key, field) {
-  const runners = key === LAYER.RUNNERS
   const n = Math.max(0, Math.round(Number(field.value) || 0))
-  runners ? inst.onRunners(n) : Eco.setCount(inst.level.eco, key, n)
+  LEVEL_KINDS[key] ? inst.onCount(key, n) : Eco.setCount(inst.level.eco, key, n)
   field.value = String(countOf(inst, key))
   key === LAYER.LOUSE && inst.onLines()
   refreshList(inst)
 }
 //
-// How many there are of a kind with a count field: the level's runners,
-// or a burrows' kind (cave-eco.js).
+// How many there are of a kind with a count field: one the level keeps
+// (LEVEL_KINDS), or a burrows' kind (cave-eco.js).
 //
 function countOf(inst, key) {
-  return key === LAYER.RUNNERS ? inst.level.runners.length : Eco.count(inst.level.eco, key)
+  return LEVEL_KINDS[key] ? inst.level[LEVEL_KINDS[key]].length : Eco.count(inst.level.eco, key)
 }
 //
 // The hero's box, last in the Debug group: ticked, he is put at the

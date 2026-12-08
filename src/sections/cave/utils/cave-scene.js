@@ -1,3 +1,4 @@
+import { seamFringeMaxOffset, seamFringeOffset } from '../../forest/utils/forest-soil-seam.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from './cave-atlas.js'
 import * as Burrow from './cave-burrow.js'
@@ -22,10 +23,14 @@ const OUTLINE_STEP = 8
 // point of that (measured off the bed), so it never stops short of the
 // bed anywhere; it darkens toward the water's own depth colour
 // (depthDark), so the bed lies in the dark the deep water does, not in a
-// lighter band under it.
+// lighter band under it. Its lower edge is torn as the forest's soil
+// layers meet (forest-soil-seam.js: SUBMERSION_TEAR times its offsets, a
+// seam of its own, SUBMERSION_SEAM), never a smooth line under the bed.
 //
 const WATER = CAVE_CFG.water
 const SUBMERSION_INTO_BED = 30
+const SUBMERSION_TEAR = 1.6
+const SUBMERSION_SEAM = 31
 const SUBMERSION_TOP_ALPHA = 0.25
 const SUBMERSION_DEEP_ALPHA = 0.75
 const BYTE_MAX = 255
@@ -106,7 +111,7 @@ function paintSubmersion(ctx) {
   g.addColorStop(1, hexAlpha(WATER.paint.depthDark, SUBMERSION_DEEP_ALPHA))
   ctx.save()
   ctx.beginPath()
-  tops.forEach((y, i) => Number.isNaN(y) || ctx.rect(x0 + i, y, 1, beds[i] + SUBMERSION_INTO_BED - y))
+  tops.forEach((y, i) => Number.isNaN(y) || ctx.rect(x0 + i, y, 1, beds[i] + SUBMERSION_INTO_BED + seamFringeOffset(x0 + i, SUBMERSION_SEAM) * SUBMERSION_TEAR - y))
   ctx.clip()
   ctx.globalCompositeOperation = 'source-atop'
   ctx.fillStyle = g
@@ -115,13 +120,14 @@ function paintSubmersion(ctx) {
 }
 //
 // The lowest Y the tint reaches: SUBMERSION_INTO_BED under the bed's
-// deepest point (measured once per page).
+// deepest point, and its torn edge's deepest tongue (measured once per
+// page).
 //
 function deepestSubmersion() {
   if (submersionBottom !== null) return submersionBottom
   let bed = Layout.LAKE_SURFACE_Y
   Ground.waterColumns().beds.forEach(y => Number.isNaN(y) || (bed = Math.max(bed, y)))
-  submersionBottom = bed + SUBMERSION_INTO_BED
+  submersionBottom = bed + SUBMERSION_INTO_BED + seamFringeMaxOffset() * SUBMERSION_TEAR
   return submersionBottom
 }
 //

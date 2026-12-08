@@ -383,7 +383,8 @@ const BIT_FADE = 0.5
 // Its mouth opens as it eats: its lower jaw (cave-eco-atlas.js `jaw`)
 // turns down about the mouth's corner — JAW_CHEW rad at the height of
 // each chew, JAW_WIDE as it closes in on what it hunts (from JAW_NEAR px
-// off it, the wider the nearer), shut at the bite —, opening at JAW_RATE
+// off it — off where its nose would be on it, not off where its pen
+// stops it: reachX —, the wider the nearer), shut at the bite —, opening at JAW_RATE
 // per s and snapping shut at JAW_SNAP; past JAW_SHUT it is drawn open:
 // its body without its jaw, the jaw turned, the dark of its mouth between
 // them, its mouthful held between its lips. Going for the hero it opens
@@ -458,7 +459,9 @@ const EXIT_OTHER = 0.85
 //
 // Its look: its head's nod while it looks about (LOOK px
 // at LOOK_HZ); shoulders and hips (the spine's point each pair of legs
-// hangs from, its hips' places there: the far leg first), its step; its
+// hangs from, its hips' places there: the far leg first), its step (long
+// for its legs: they may be drawn out to LEG_STRETCH of their length to
+// reach it); its
 // gills on its neck (GILL_AT: spine point): they always lie
 // back along its body — toward its tail as its spine runs there, not as
 // its head happens to look —, each lifted GILL_TURN + i × GILL_FAN off
@@ -469,14 +472,15 @@ const LOOK_HZ = 0.35
 const SHOULDER = 39
 const HIP = 28
 const PAIR = [[3, 4], [-3, 4]]
-const STRIDE = 30
-const LIFT = 6
+const STRIDE = 40
+const LIFT = 7
+const LEG_STRETCH = 1.1
 //
 // Fleeing it runs low and long-legged: its body FLEE_CROUCH px nearer the
 // ground (eased at CROUCH_RATE per s), its steps FLEE_STRIDE px — its
 // legs reach that far only that low.
 //
-const FLEE_STRIDE = 40
+const FLEE_STRIDE = 48
 const FLEE_CROUCH = 6
 const CROUCH_RATE = 6
 //
@@ -596,8 +600,13 @@ const PREFIX = 'blindNewt'
 const MIDDLE = Math.round((SPINE - 1) * HALF)
 const TAU = Math.PI * 2
 //
-// The pool in the chamber's pocket (Habitat.dryGoal) it keeps out of: its
-// head goes no nearer the water than POOL_SHORE px; one in it walks out.
+// The pool in the chamber's pocket (Habitat.dryGoal) it keeps out of — it
+// fears water: its head goes no nearer the water than POOL_SHORE px (nor
+// does a turn's arc take it nearer); it drops off a wall or a ceiling
+// only where all of it lands clear of the water (fallDry); one with any
+// of it in the water (dropped in by the climber, tossed in) runs out of
+// it to its nearer shore and on till all of it is out (wadeOut), heeding
+// nothing else meanwhile.
 //
 const POOL_SHORE = 8
 //
@@ -677,6 +686,7 @@ export function create(cfg) {
     rival: null,
     peaceAt: PEACE + Math.random() * PEACE_RANGE,
     goal: cfg.x,
+    reachX: cfg.x,
     dash: 0,
     pause: Math.random() * PAUSE_RANGE,
     waitFor: 0,
@@ -754,6 +764,13 @@ export function create(cfg) {
     seen: false,
     thinkAt: 0,
     heardAt: 0,
+    met: null,
+    climbs: false,
+    wade: false,
+    over: null,
+    overR: 0,
+    overOn: false,
+    overAhead: false,
     lag: 0
   }
   spread(inst)
@@ -784,6 +801,8 @@ export function think(inst, dt, told, eco) {
   if (inst.fall.on || inst.coiled) return
   if (inst.state === STATE.HIDING && inst.den >= 0) return inDen(inst, told, eco)
   if (inst.run >= 0) return onWall(inst, dt, eco)
+  inst.wade = inWater(inst, eco.floors[inst.floor])
+  if (inst.wade) return wadeOut(inst, eco.floors[inst.floor])
   if (inst.passing && inst.into >= 0 && !isTaken(inst, inst.into) && !easy) return
   if (inst.fear > 0) return flee(inst, inst.fearX, eco.floors[inst.floor])
   if (inst.state === STATE.HIDING && !easy) return
@@ -1276,6 +1295,32 @@ export function dipAt(inst, x, y) {
 }
 
 /**
+ * A ball in its way it goes over rather than push on (a woodlouse's:
+ * cave-eco.js), told every frame while it lies just ahead: its body laid
+ * over the ball's top where any of it lies over the ball (its legs step
+ * onto it by their own rays), till all of it has passed it — or, the ball
+ * no longer told nor under it, at once. Null: it goes over none now.
+ * @param {Object} inst - Newt
+ * @param {{x: number, y: number}|null} ball - The ball (its middle)
+ * @param {number} r - Its radius (px)
+ */
+export function climbOver(inst, ball, r) {
+  inst.overOn = inst.overOn && ball === inst.over
+  inst.over = ball
+  inst.overR = r
+  inst.overAhead = Boolean(ball)
+}
+
+/**
+ * The ball it goes over now (climbOver; null: none).
+ * @param {Object} inst - Newt
+ * @returns {Object|null}
+ */
+export function climbing(inst) {
+  return inst.over
+}
+
+/**
  * It pulls at what its jaws have closed on (a piece of a woodlouse it
  * tears off: cave-eco.js): out on a floor its head comes up PULL_LIFT px
  * the harder it pulls.
@@ -1490,7 +1535,7 @@ function drawBits(inst, k, parts) {
 //
 function openJaw(inst, dt) {
   const m = inst.mouthful
-  const closing = inst.state === STATE.HUNT && inst.den < 0 && inst.run < 0 ? Math.max(0, 1 - Math.abs(inst.goal - inst.x) / JAW_NEAR) : 0
+  const closing = inst.state === STATE.HUNT && inst.den < 0 && inst.run < 0 ? Math.max(0, 1 - Math.abs(inst.reachX - inst.x) / JAW_NEAR) : 0
   inst.snapFor = Math.max(0, inst.snapFor - dt)
   const shut = inst.snapFor > 0 && inst.snapFor <= BITE_SHUT
   shut && !inst.snapped && (inst.snapNow = inst.snapped = true)
@@ -1667,7 +1712,8 @@ function hunt(inst, x, y) {
   inst.aim.on = true
   inst.aim.x = x
   inst.aim.y = y
-  inst.goal = x - (nose.x - inst.x)
+  inst.reachX = x - (nose.x - inst.x)
+  inst.goal = inst.reachX
   inst.into = -1
   inst.passing = false
   inst.state === STATE.HUNT || bolt(inst, STATE.HUNT)
@@ -1797,7 +1843,8 @@ function run(inst, dt, eco, floor) {
   if (inst.run >= 0) return climb(inst, dt, eco, floor)
   if (inst.turn.on && inst.turn.swing) return swingOnFloor(inst, dt)
   inst.into < 0 && !inst.passing && !inst.rush && (inst.goal = toPen(inst, inst.goal))
-  const goal = Habitat.dryGoal(floor, inst.x, Math.max(floor.x1, Math.min(floor.x2, inst.goal)), POOL_SHORE)
+  const want = Math.max(floor.x1, Math.min(floor.x2, inst.goal))
+  const goal = inst.wade ? want : Habitat.dryGoal(floor, inst.x, want, POOL_SHORE)
   const dx = goal - inst.x
   const base = topSpeed(inst)
   const top = isTurning(inst) ? Math.max(base, TURN_RUSH) : base
@@ -1920,8 +1967,54 @@ function startTurn(inst, floor) {
   t.x0 = inst.x
   t.from = inst.dir
   t.z0 = inst.z
-  t.a = Math.max(ARC_LEAST, Math.min(TURN.a, t.from > 0 ? floor.x2 - inst.x : inst.x - floor.x1))
+  t.a = Math.max(ARC_LEAST, Math.min(TURN.a, t.from > 0 ? floor.x2 - inst.x : inst.x - floor.x1, roomToWater(inst, floor)))
   t.b = TURN.b
+}
+//
+// How far it may go on the way it heads before it comes POOL_SHORE px
+// short of the pool's water on its floor (Infinity: no water that way).
+//
+function roomToWater(inst, floor) {
+  const span = Habitat.poolSpan(floor)
+  if (!span) return Infinity
+  if (inst.dir > 0 && inst.x < span.x1) return span.x1 - POOL_SHORE - inst.x
+  return inst.dir < 0 && inst.x > span.x2 ? inst.x - span.x2 - POOL_SHORE : Infinity
+}
+//
+// Whether any of it out on its floor lies in the pool's water.
+//
+function inWater(inst, floor) {
+  const span = Habitat.poolSpan(floor)
+  if (!span) return false
+  for (let i = 0; i < SPINE; i++) {
+    if (inst.pden[i] < 0 && inst.xs[i] > span.x1 && inst.xs[i] < span.x2) return true
+  }
+  return false
+}
+//
+// Out of the water at a run: to its nearer shore (Habitat.dryGoal) and
+// its length on past it, so all of it comes out — straight there (wade:
+// at the water's edge dryGoal would hold its head there for good).
+//
+function wadeOut(inst, floor) {
+  const span = Habitat.poolSpan(floor)
+  const shore = Habitat.dryGoal(floor, inst.x, inst.x, POOL_SHORE)
+  inst.goal = Math.max(floor.x1, Math.min(floor.x2, shore < span.x1 ? shore - LENGTH : shore + LENGTH))
+  inst.into = -1
+  inst.passing = false
+  inst.state === STATE.FLEE || bolt(inst, STATE.FLEE)
+}
+//
+// A drop off a wall or a ceiling it chooses (FALL_CHANCE, running on or
+// back from a danger): only where all of it lands clear of the pool's
+// water, POOL_SHORE px short of it.
+//
+function fallDry(inst, eco) {
+  const mid = inst.xs[MIDDLE]
+  const under = floorUnder(eco, mid, inst.ys[MIDDLE])
+  const span = under >= 0 ? Habitat.poolSpan(eco.floors[under]) : null
+  if (span && mid + LENGTH * HALF > span.x1 - POOL_SHORE && mid - LENGTH * HALF < span.x2 + POOL_SHORE) return false
+  return startFall(inst, eco)
 }
 //
 // A turn round on a floor on its way into a burrow: it swings round where
@@ -2145,7 +2238,7 @@ function reachAlong(run, s, way, p) {
 // away from it, as one that ran up there from the danger does.
 //
 function onWall(inst, dt, eco) {
-  if (Math.random() < FALL_CHANCE * dt && hangs(inst) && startFall(inst, eco)) return
+  if (Math.random() < FALL_CHANCE * dt && hangs(inst) && fallDry(inst, eco)) return
   if (inst.fear <= 0 || inst.runFlee) return
   if (isCutOff(inst)) return fleeOnWall(inst, eco)
   if (inst.runBack) return
@@ -2183,7 +2276,7 @@ function goFarther(inst, eco) {
     inst.runTo = to
     return
   }
-  startFall(inst, eco) || (inst.runBack = true)
+  fallDry(inst, eco) || (inst.runBack = true)
 }
 //
 // Along the outline in dashes toward where it heads (as far as it meant
@@ -2221,7 +2314,7 @@ function climb(inst, dt, eco, floor) {
 function arrived(inst, floor, eco) {
   if (inst.runBack) return offWall(inst, floor)
   if (inst.runFlee && inst.fear > 0) return goFarther(inst, eco)
-  if (inst.runFlee && startFall(inst, eco)) return
+  if (inst.runFlee && fallDry(inst, eco)) return
   inst.runBack = true
 }
 function startRunTurn(inst) {
@@ -2811,7 +2904,7 @@ function comeOut(inst) {
 // A pair of legs (the far one first).
 //
 function newLegs(parts, prefix) {
-  return Legs.create({ hips: PAIR, thigh: parts[`${prefix}Thigh0`].len, shin: parts[`${prefix}Shin0`].len, stride: STRIDE, lift: LIFT, bend: -1 })
+  return Legs.create({ hips: PAIR, thigh: parts[`${prefix}Thigh0`].len, shin: parts[`${prefix}Shin0`].len, stride: STRIDE, lift: LIFT, bend: -1, stretch: LEG_STRETCH })
 }
 //
 // Its trail laid afresh: straight back along its floor behind its head
@@ -3357,6 +3450,27 @@ function feelGround(inst, floor, rays, mouth) {
     for (let j = from + 1; j < i && from >= 0; j++) inst.ground[j] = inst.ground[from] + (inst.ground[i] - inst.ground[from]) * (j - from) / (i - from)
     from = i
   }
+  inst.over && overBall(inst)
+}
+//
+// The ball it goes over (climbOver) as its ground where any of it lies
+// over it: the ball's top there. Once all of it has passed the ball (or
+// the ball is neither under it nor told to lie ahead any more), it is
+// done with it.
+//
+function overBall(inst) {
+  const ball = inst.over
+  const r = inst.overR
+  let on = false
+  for (let i = 0; i < SPINE; i++) {
+    const dx = inst.xs[i] - ball.x
+    if (Math.abs(dx) >= r) continue
+    on = true
+    inst.ground[i] = Math.min(inst.ground[i], ball.y - Math.sqrt(r * r - dx * dx))
+  }
+  !on && (inst.overOn || !inst.overAhead) && (inst.over = null)
+  inst.overOn = on
+  inst.overAhead = false
 }
 //
 // The ground at x: felt by a ray (`ray`), but by a burrow's mouth (within

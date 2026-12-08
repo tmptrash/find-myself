@@ -122,13 +122,16 @@ const WORM_REACH = 44
 // (any part of it in his box: HERO_HALF_W px either side of his middle,
 // HERO_TALL px up from his feet, TOUCH_PAD px round it), still or not: a
 // hungry newt (its stripe lit, cave-newt.js) forgets its fear and turns
-// on him as its best prey (WANT.hero) — its mouth opening wide as its
-// nose comes within GAPE_FROM px of him; its nose on that box, it goes to
+// on him as its best prey (WANT.hero); its nose on that box, it goes to
 // bite (HERO_BITE_UP px over his feet is where it aims) — as it does
 // when it turns on him at a touch: its mouth opens wide, its jaws snap
 // shut, and if it is on him still then (its nose, or any of it), the
 // hero dies;
-// a sated one runs from him and never touches him. A woodlouse thrown on
+// a sated one runs from him and never touches him. Any newt out of its
+// burrow that would bite him (huntsHero: a pen's newt, a bold or a hungry
+// one) opens its mouth as he comes within GAPE_FROM px of its nose, the
+// nearer the wider, and shuts it as he goes — hunting him or not. A
+// woodlouse thrown on
 // its back within FLIP_HEAR px of a newt on its floor is known to it,
 // and draws it hungry or not (told.easy), afraid or not — the hero's
 // tread and, sated, his touch are no danger to it then (the climber still is: flippedNear): it rushes at it
@@ -143,7 +146,12 @@ const WORM_REACH = 44
 // pushes on with its nose (NUDGE px ahead of it, NUDGE_UP px up or down
 // of it — Woodlouse.nudge), its head dipping to it from DIP_AHEAD px off;
 // its nose up to a ball's radius into the ball still pushes it (a
-// running newt's long steps carried its nose through). A woodlouse lying
+// running newt's long steps carried its nose through) — or, as it first
+// comes up to one lying still (slower than BALL_STILL px/s), now and then
+// (CLIMB_CHANCE) it goes over it instead (Newt.climbOver: the ball held
+// still under it meanwhile). A newt's body, lying or standing, is in the
+// balls' way (NEWT_R px round its spine: ballsOffNewts): one rolling into
+// it stops against it, none rolls through it. A woodlouse lying
 // in a newt's burrow (a ball rolled in, or one that walked in) is left
 // be: a newt eats only out in the cave. Nothing else gives a newt energy.
 // A newt knows of another newt on its floor within RIVAL_FEEL px of it
@@ -166,6 +174,9 @@ const FLIP_HEAR = 1000
 const NUDGE = 4
 const NUDGE_UP = 36
 const DIP_AHEAD = 70
+const BALL_STILL = 20
+const CLIMB_CHANCE = 0.4
+const NEWT_R = 9
 const REACH_UP = 26
 const TOUCH = 34
 const NOSE_TOUCH = 8
@@ -177,7 +188,7 @@ const WANT_FAR = 240
 const HERO_HALF_W = 13
 const HERO_TALL = 62
 const HERO_BITE_UP = 10
-const GAPE_FROM = 60
+const GAPE_FROM = 90
 const TOUCH_PAD = 3
 const TOUCH_EVERY = 3
 const RIVAL_FEEL = 90
@@ -438,6 +449,7 @@ export function onUpdate(inst, dt, now) {
   for (let i = 0; i < inst.newts.length; i++) runNewt(inst, inst.newts[i], dt)
   for (let i = 0; i < inst.newts.length; i++) settleFight(inst, inst.newts[i])
   partBalls(inst)
+  ballsOffNewts(inst)
   bleedHeld(inst)
   Blood.onUpdate(inst.blood, dt)
   feedRunners(inst, dt)
@@ -1705,8 +1717,9 @@ function runNewt(inst, newt, dt) {
   move > 0 && Newt.onUpdate(newt, move, inst, seen)
   newt.tear && tearOn(inst, newt, dt)
   Newt.isAbout(newt) && newt.run < 0 && nudgeBalls(inst, newt)
-  const goes = newt.heroPrey && Newt.isHunting(newt) && huntsHero(inst, newt) && gapeAtHero(inst, newt)
-  goes && noseOnHero(inst, newt) && Newt.startBite(newt)
+  const hunts = Newt.isAbout(newt) && huntsHero(inst, newt)
+  hunts && gapeAtHero(inst, newt)
+  hunts && newt.heroPrey && Newt.isHunting(newt) && noseOnHero(inst, newt) && Newt.startBite(newt)
   Newt.snapped(newt) && newt.heroPrey && huntsHero(inst, newt) && (noseOnHero(inst, newt) || touchesHero(inst, newt)) && biteHero(inst, newt)
   newt.chase && chaseRunner(inst, newt)
   Newt.chewed(newt) && Newt.holding(newt) && inst.onCrunch?.(newt.x, newt.y, CHEW_CRUNCH)
@@ -1897,20 +1910,19 @@ function touchesHero(inst, newt) {
   return false
 }
 //
-// A newt's nose on the hero's box (within NOSE_TOUCH px of it): it bites.
-//
-//
-// Going for the hero, it opens its mouth as its nose closes in on where
-// it aims (HERO_BITE_UP px over his feet): from GAPE_FROM px off him on,
-// the nearer the wider. True, so the bite goes on.
+// A newt that would bite the hero opens its mouth as its nose closes in
+// on where it would aim (HERO_BITE_UP px over his feet): from GAPE_FROM
+// px off him on, the nearer the wider; farther, it is shut.
 //
 function gapeAtHero(inst, newt) {
   const hero = inst.hero
   const nose = Newt.noseOf(newt)
   const d = Math.max(0, Math.abs(nose.x - hero.x) - HERO_HALF_W)
   Newt.gapeAt(newt, Math.max(0, 1 - Math.max(d, Math.abs(nose.y - (hero.feet - HERO_BITE_UP)) - HERO_BITE_UP) / GAPE_FROM))
-  return true
 }
+//
+// A newt's nose on the hero's box (within NOSE_TOUCH px of it): it bites.
+//
 function noseOnHero(inst, newt) {
   const hero = inst.hero
   const nose = Newt.noseOf(newt)
@@ -2110,6 +2122,8 @@ function hearsFlip(newt, louse) {
 // panel hides.
 //
 function nudgeBalls(inst, newt) {
+  const over = Newt.climbing(newt)
+  over && (Woodlouse.isBall(over) && inst.shown.louse ? (over.vx = 0) : Newt.climbOver(newt, null, 0))
   if (newt.speed <= 0 || !inst.shown.louse || !inst.shown.blindNewt) return
   const nose = Newt.noseOf(newt)
   const front = nose.x + newt.dir * NUDGE
@@ -2117,9 +2131,60 @@ function nudgeBalls(inst, newt) {
     const louse = inst.lice[i]
     const gap = (louse.x - front) * newt.dir
     if (louse.floor !== newt.floor || gap <= -Woodlouse.BALL_R || gap >= DIP_AHEAD || !Woodlouse.isBall(louse)) continue
+    if (goesOver(newt, louse)) {
+      Newt.climbOver(newt, louse, Woodlouse.BALL_R)
+      continue
+    }
     Newt.dipAt(newt, louse.x, louse.y)
     gap < Woodlouse.BALL_R && Math.abs(louse.y - nose.y) < NUDGE_UP && Woodlouse.nudge(louse, front, newt.dir, newt.speed)
   }
+}
+//
+// Whether a newt goes over a ball in its way rather than push it on:
+// decided as it first comes up to it (one lying still only: CLIMB_CHANCE),
+// kept while it is the last ball it came up to.
+//
+function goesOver(newt, louse) {
+  if (newt.met === louse) return newt.climbs
+  newt.met = louse
+  newt.climbs = Math.abs(louse.vx) < BALL_STILL && Math.random() < CLIMB_CHANCE
+  return newt.climbs
+}
+//
+// A newt's body in the balls' way (NEWT_R px round every TOUCH_EVERY-th
+// point of its spine out on a floor — lying or standing, all of it out or
+// its tail out of a burrow's mouth): a ball come
+// into it is put back out on its own side, along the ground (as balls
+// part: partBalls) — rolling into it, it stops there, giving back
+// BALL_BOUNCE of a hard knock, and lies against it. Not the ball a newt
+// goes over (Newt.climbing).
+//
+function ballsOffNewts(inst) {
+  if (!inst.shown.louse || !inst.shown.blindNewt) return
+  for (let i = 0; i < inst.lice.length; i++) {
+    const louse = inst.lice[i]
+    if (!Woodlouse.isBall(louse)) continue
+    for (let j = 0; j < inst.newts.length; j++) offNewt(inst.newts[j], louse)
+  }
+}
+function offNewt(newt, louse) {
+  if (!newt.live || newt.run >= 0 || newt.floor !== louse.floor || Newt.climbing(newt) === louse) return
+  const reach = Woodlouse.BALL_R + NEWT_R
+  let side = 0
+  let to = louse.x
+  for (let i = 0; i < newt.xs.length; i += TOUCH_EVERY) {
+    if (newt.pden[i] >= 0) continue
+    const dx = louse.x - newt.xs[i]
+    const dy = louse.y - newt.ys[i]
+    if (dx * dx + dy * dy >= reach * reach) continue
+    side ||= Math.sign(dx) || 1
+    const x = newt.xs[i] + side * Math.sqrt(reach * reach - dy * dy)
+    to = side > 0 ? Math.max(to, x) : Math.min(to, x)
+  }
+  if (!side) return
+  Woodlouse.shove(louse, to - louse.x)
+  side > 0 ? (louse.restL = true) : (louse.restR = true)
+  louse.vx * side < 0 && (louse.vx = Math.abs(louse.vx) > BALL_BOUNCE_FROM ? -louse.vx * BALL_BOUNCE : 0)
 }
 //
 // A newt has caught a runner: it is gone from its run (to turn up again

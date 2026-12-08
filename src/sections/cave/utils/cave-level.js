@@ -100,6 +100,11 @@ const PIT_EYE_CLEAR = 240
 // within its own, the climber, a grasshopper.
 //
 const FLY_FEAR = { hero: 130, newt: 80, louse: 55, runner: 70, beast: 150, hopper: 60 }
+//
+// Grasshoppers added past one at each spot (the layers panel) are put up
+// to this many px either way off it.
+//
+const JUMPER_SPREAD = 60
 const STONE_LEAP = 40
 //
 // Resolves once the level last entered is built (create, whenBuilt).
@@ -295,7 +300,8 @@ const HEAD_RAMP = 18
 // stood, his eyes shut, his body dented in from the newt's side where its
 // jaws closed (kept on his body: BITE_BODY of his height down it at the
 // highest and lowest) — deeper and deeper over HERO_BITTEN s, to
-// BITE_DENT of his width — then he breaks into his fireflies there.
+// BITE_DENT of his width — then he breaks into his fireflies there (but
+// in the pool's water: burstHero).
 //
 const HERO_BITTEN = 0.35
 const BITE_DENT = 0.42
@@ -962,7 +968,7 @@ function build(k, opts) {
   setMovingLines(inst)
   spawnHero(inst, startPose(inst))
   createHud(inst)
-  inst.layers = Layers.create({ k, level: inst, onLines: () => setMovingLines(inst), onBeforeLake: on => putBeforeLake(inst, on), onRunners: n => setRunnerCount(inst, n) })
+  inst.layers = Layers.create({ k, level: inst, onLines: () => setMovingLines(inst), onBeforeLake: on => putBeforeLake(inst, on), onCount: (key, n) => setKindCount(inst, key, n) })
   inst.layers && setMovingLines(inst)
   initTouchInput(k)
   TouchControls.create(k, { opacity: CONTROLS_OPACITY })
@@ -1110,10 +1116,24 @@ function updateEco(inst) {
 // its spot (Layout.HOPPERS, Layout.FLIES), all from one atlas of parts.
 //
 function createJumpers(inst) {
-  const k = inst.k
-  inst.jumperParts = JumperParts.create(k)
-  inst.hoppers = Layout.HOPPERS.map(spot => Hopper.create({ k, parts: inst.jumperParts, x: spot.x, y: spot.y }))
-  inst.flies = Layout.FLIES.map(spot => Fly.create({ k, parts: inst.jumperParts, x: spot.x, y: spot.y }))
+  inst.jumperParts = JumperParts.create(inst.k)
+  setKindCount(inst, Layers.LAYER.HOPPERS, Layout.HOPPERS.length)
+  setKindCount(inst, Layers.LAYER.FLIES, Layout.FLIES.length)
+}
+//
+// The i-th grasshopper or fly: at its kind's spots in turn — a
+// grasshopper past the first round of them up to JUMPER_SPREAD px either
+// way off its spot (two on one spot would stand as one; it is put on the
+// surface nearest), a fly right at it (it darts off at once).
+//
+function newHopper(inst, i) {
+  const spot = Layout.HOPPERS[i % Layout.HOPPERS.length]
+  const off = i < Layout.HOPPERS.length ? 0 : (Math.random() * 2 - 1) * JUMPER_SPREAD
+  return Hopper.create({ k: inst.k, parts: inst.jumperParts, x: spot.x + off, y: spot.y })
+}
+function newFly(inst, i) {
+  const spot = Layout.FLIES[i % Layout.FLIES.length]
+  return Fly.create({ k: inst.k, parts: inst.jumperParts, x: spot.x, y: spot.y })
 }
 //
 // The grasshoppers mind the hero; the flies everything near them (see
@@ -1858,8 +1878,17 @@ function killHero(inst) {
   hero.character = null
   releaseGamePhysicalKeys()
   k.shake(DEATH_SHAKE)
+  burstHero(inst, inst.deathX, inst.deathY)
+}
+//
+// The hero breaks into his fireflies at his middle (x, y), with their
+// sound — but not in the pool's water (his feet in it: he is under it):
+// there he is just gone, a ring on the water over him.
+//
+function burstHero(inst, x, y) {
+  if (Pool.holds(inst.pool, x, y + Layout.HERO_FEET_DY)) return Pool.disturb(inst.pool, x, POOL_LAND_WAVE)
   CaveSound.playSparkBurst(inst.caveSound)
-  DeathFireflies.burst(inst.deathFlies, inst.deathX, inst.deathY, DEATH_BURST_COUNT)
+  DeathFireflies.burst(inst.deathFlies, x, y, DEATH_BURST_COUNT)
 }
 //
 // Falling into the lake: controls off, no gravity, a splash, the calm
@@ -2707,8 +2736,8 @@ function onNewtBiteHero(inst, x, y) {
 }
 //
 // The hero a newt has bitten, dented deeper and deeper; at the end of it
-// he breaks into his fireflies there. True while he is so (nothing else
-// of his death goes on meanwhile).
+// he breaks into his fireflies there (burstHero). True while he is so
+// (nothing else of his death goes on meanwhile).
 //
 function updateBitten(inst) {
   const bitten = inst.bitten
@@ -2716,8 +2745,7 @@ function updateBitten(inst) {
   bitten.t += inst.k.dt()
   if (bitten.t < HERO_BITTEN) return true
   inst.bitten = null
-  CaveSound.playSparkBurst(inst.caveSound)
-  DeathFireflies.burst(inst.deathFlies, bitten.x, bitten.y, DEATH_BURST_COUNT)
+  burstHero(inst, bitten.x, bitten.y)
   return true
 }
 function drawBittenByNewt(inst) {
@@ -2818,8 +2846,7 @@ function onHaggyDrop(inst, prey, x, y) {
   prey.kind === PREY_HERO && burstEatenHero(inst, x, y)
 }
 function burstEatenHero(inst, x, y) {
-  CaveSound.playSparkBurst(inst.caveSound)
-  DeathFireflies.burst(inst.deathFlies, x, y, DEATH_BURST_COUNT)
+  burstHero(inst, x, y)
   inst.deathX = x
   inst.deathY = y
   inst.respawnAt = inst.k.time() + EATEN_RESPAWN
@@ -3096,6 +3123,18 @@ function callRunnerIn(inst) {
 //
 function hallRunners(inst) {
   return inst.runners.filter(runner => Runner.isAbout(runner) && !runner.below)
+}
+//
+// A count set by the layers panel for a kind the level keeps itself: the
+// runners (setRunnerCount), the grasshoppers or the flies — the last ones
+// taken away, or new ones made (newHopper, newFly).
+//
+function setKindCount(inst, key, n) {
+  if (key === Layers.LAYER.RUNNERS) return setRunnerCount(inst, n)
+  const hoppers = key === Layers.LAYER.HOPPERS
+  const list = hoppers ? inst.hoppers : inst.flies
+  list.length = Math.min(list.length, n)
+  while (list.length < n) list.push(hoppers ? newHopper(inst, list.length) : newFly(inst, list.length))
 }
 //
 // The runners' count set by the layers panel: some taken away or new ones

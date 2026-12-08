@@ -34,14 +34,22 @@ import * as Surface from '../utils/cave-surface.js'
 // way) at FLEE_SPEED px/s; it then hangs there only FLEE_HOVER..+RANGE s
 // — and off again at once if anything is still within reach.
 // It darts to, and lands on, nothing within WARY times the reach of what
-// it fears.
+// it fears. A lure (the hero standing still: onUpdate's lure) within
+// LURE_R px draws it: LURE_CHANCE of its moves are darts to a spot
+// LURE_NEAR..+RANGE px off it, where it hangs about him.
+// Out of sight (onUpdate's seen) it lives on coarsely: every
+// OFF_EVERY..+RANGE s its time so far is spent at once — a dart ends
+// where it was going, a landing on its spot, a hover or a sit runs down —
+// with no fear, no flight and no legs worked out; it is not drawn.
 // In the air its body leans with its pull (PITCH rad at most) and turns
 // to face the way it goes (once faster than FACE_SPEED that way); its
 // legs hang under it (HANG), swinging a little; its wings buzz — each
 // one's tip aimed at a point swung round its root BUZZ_HZ times a second
-// up and back (WING_UP rad off its body's line, BUZZ_AMP either way),
-// drawn twice half a beat apart, see-through (GHOST): a blur, as a fly's
-// wings are. Its legs are solved by two-bone IK in its own frame (sheet
+// up and back (WING_UP rad off its body's line, BUZZ_AMP either way) —
+// slow enough to be seen beating at any frame rate (at 30 a second, 60
+// frames caught them at the same two places every frame: they stood
+// still) —, see-through (GHOST), a fainter one GHOST_LAG of a beat behind
+// (GHOST_TRAIL): a blur trailing the beat. Its legs are solved by two-bone IK in its own frame (sheet
 // px: x to its head, y toward what it stands on; UNIT world px each; all
 // of it mirrored when it faces the other way); sitting, each foot rests
 // where a ray from RAY_UP sheet px over its spot meets the soil (on a
@@ -54,8 +62,8 @@ const SPEED = 240
 const ACCEL = 9
 const BRAKE_R = 14
 const ARRIVE = 4
-const HOVER = 0.8
-const HOVER_RANGE = 1.8
+const HOVER = 1.6
+const HOVER_RANGE = 3.4
 const HOVER_DRIFT = 5
 const DRIFT_EVERY = 0.3
 const DART = 60
@@ -71,6 +79,12 @@ const HOME_SPREAD = 1
 const JITTER = 1.6
 const JITTER_HZ = 7
 const LAND_CHANCE = 0.4
+const LURE_R = 480
+const LURE_CHANCE = 0.7
+const LURE_NEAR = 30
+const LURE_RANGE = 45
+const OFF_EVERY = 0.4
+const OFF_RANGE = 0.3
 const LAND_R = 320
 const LAND_SAMPLES = 16
 const LAND_NEAR = 3
@@ -86,7 +100,7 @@ const RUB_HZ = 5
 const RUB = 1.2
 const FLEE = 170
 const FLEE_RANGE = 120
-const FLEE_SPEED = 420
+const FLEE_SPEED = 520
 const FLEE_SPREAD = 0.9
 const FLEE_NEAR = 0.4
 const CORNER_TRIES = 4
@@ -95,10 +109,12 @@ const FLEE_HOVER_RANGE = 0.5
 const WARY = 1.5
 const PITCH = 0.35
 const FACE_SPEED = 30
-const BUZZ_HZ = 30
+const BUZZ_HZ = 13
 const BUZZ_AMP = 0.85
 const WING_UP = -2.05
-const GHOST = 0.5
+const GHOST = 0.75
+const GHOST_TRAIL = 0.3
+const GHOST_LAG = 0.15
 const WING = { piece: 'flyWing', root: { x: 348, y: 40 }, tip: { x: 5, y: 130 }, scale: 0.75 }
 const WING_ROOT = { x: 262, y: 24 }
 const FOLD_ANGLE = Math.PI - 0.28
@@ -195,6 +211,10 @@ export function create(cfg) {
     near: [],
     threats: null,
     threatCount: 0,
+    lure: null,
+    seen: false,
+    lag: 0,
+    offIn: Math.random() * OFF_EVERY,
     awayX: 0,
     awayY: 0,
     t: Math.random() * TAU,
@@ -207,18 +227,33 @@ export function create(cfg) {
 
 /**
  * Runs it on by a frame: its fear first, then its hovering, darts,
- * landing and sitting.
+ * landing and sitting — out of sight, coarsely now and then.
  * @param {Object} inst - Fly inst
  * @param {number} dt - Frame time (s)
  * @param {Array<{x: number, y: number, r: number, who: Object|null}>} threats - What it fears now: each one's middle, how near it may come, and who it is (a fly is none of its own fears)
  * @param {number} count - How many of `threats` hold now (the first ones)
+ * @param {{x: number, y: number}|null} lure - What draws it now (null: nothing)
+ * @param {boolean} seen - Whether it is near the view
  */
-export function onUpdate(inst, dt, threats, count) {
-  inst.t += dt
+export function onUpdate(inst, dt, threats, count, lure, seen) {
   inst.threats = threats
   inst.threatCount = count
+  inst.lure = lure
+  inst.seen = seen
+  if (!seen) return offSight(inst, dt)
+  inst.t += dt + inst.lag
+  inst.lag = 0
   inst.fleeFor <= 0 && scared(inst) && flee(inst)
   inst.mode === MODE.SIT ? sit(inst, dt) : fly(inst, dt)
+}
+
+/**
+ * Whether it is near the view now (as its last update was told).
+ * @param {Object} inst - Fly inst
+ * @returns {boolean}
+ */
+export function isSeen(inst) {
+  return inst.seen
 }
 
 /**
@@ -409,6 +444,7 @@ function landing(inst, blocked) {
 // in open air (home-ward when far), clear of what it fears.
 //
 function nextMove(inst) {
+  if (inst.lure && Math.random() < LURE_CHANCE && toLure(inst)) return
   if (Math.random() < LAND_CHANCE && landSpot(inst)) return
   const homeward = Math.hypot(inst.x - inst.home.x, inst.y - inst.home.y) > HOME_R
   const toHome = Math.atan2(inst.home.y - inst.y, inst.home.x - inst.x)
@@ -422,6 +458,53 @@ function nextMove(inst) {
     return
   }
   hangAt(inst, HOVER)
+}
+//
+// A dart to a spot about the lure (see LURE_R): false where it is too far
+// or none is clear.
+//
+function toLure(inst) {
+  const lure = inst.lure
+  if (Math.hypot(lure.x - inst.x, lure.y - inst.y) > LURE_R) return false
+  for (let n = 0; n < TRIES; n++) {
+    const a = Math.random() * TAU
+    const r = LURE_NEAR + Math.random() * LURE_RANGE
+    const x = lure.x + Math.cos(a) * r
+    const y = lure.y + Math.sin(a) * r
+    if (!Surface.isOpenAir(x, y, AIR_PAD) || wary(inst, x, y) || !clearWay(inst, x, y)) continue
+    dartTo(inst, x, y)
+    return true
+  }
+  return false
+}
+//
+// Out of sight: its time kept (lag) and spent at once every OFF_EVERY..
+// +RANGE s — a dart or a landing is over (it is where it was going), a
+// sit or a hover runs down and its next move is chosen.
+//
+function offSight(inst, dt) {
+  inst.lag += dt
+  inst.offIn -= dt
+  if (inst.offIn > 0) return
+  inst.offIn = OFF_EVERY + Math.random() * OFF_RANGE
+  const spent = inst.lag
+  inst.lag = 0
+  inst.t += spent
+  inst.fleeFor = 0
+  if (inst.mode === MODE.LAND) return sitDown(inst)
+  if (inst.mode === MODE.SIT) {
+    inst.sitFor -= spent
+    inst.sitFor <= 0 && takeOff(inst)
+    return
+  }
+  if (inst.dart) {
+    inst.x = inst.tx
+    inst.y = inst.ty
+    hangAt(inst, HOVER + Math.random() * HOVER_RANGE)
+    return
+  }
+  inst.hoverFor -= spent
+  inst.hoverFor <= 0 && nextMove(inst)
 }
 //
 // A spot to land on within LAND_R px: a perch now and then (PERCH_SHARE),
@@ -599,8 +682,8 @@ function drawLeg(inst, i) {
 }
 //
 // Its wings (the near pair over its body, or the far one behind it):
-// sitting, folded back along it; flying, buzzing — drawn twice half a
-// beat apart, see-through.
+// sitting, folded back along it; flying, beating — drawn see-through,
+// a fainter one trailing it.
 //
 function drawWings(inst, far) {
   const up = far ? FAR_WING_UP : 0
@@ -609,8 +692,8 @@ function drawWings(inst, far) {
     return
   }
   for (let ghost = 0; ghost < 2; ghost++) {
-    const angle = WING_UP + up + Math.sin((inst.t * BUZZ_HZ + ghost * HALF) * TAU) * BUZZ_AMP
-    Parts.drawFolded(inst.parts, WING.piece, WING.root, WING.tip, WING_AT.x, WING_AT.y, angle, WING.scale, WING.scale, far, GHOST)
+    const angle = WING_UP + up + Math.sin((inst.t * BUZZ_HZ - ghost * GHOST_LAG) * TAU) * BUZZ_AMP
+    Parts.drawFolded(inst.parts, WING.piece, WING.root, WING.tip, WING_AT.x, WING_AT.y, angle, WING.scale, WING.scale, far, ghost ? GHOST_TRAIL : GHOST)
   }
 }
 function drawFeeler(inst, feeler) {

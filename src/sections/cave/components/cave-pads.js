@@ -153,9 +153,9 @@ export function bear(inst, riding) {
 /**
  * Runs its leaves' give under the hero and their rocking on the waves on.
  * @param {Object} inst - Pads instance
+ * @param {number} [dt] - Seconds to run it on by (the frame's own when left out)
  */
-export function onUpdate(inst) {
-  const dt = inst.k.dt()
+export function onUpdate(inst, dt = inst.k.dt()) {
   const to = inst.ridden ? SAG_HOLD : 0
   inst.sagV += (SAG_K * (to - inst.sag) - SAG_DAMP * inst.sagV) * dt
   inst.sag += inst.sagV * dt

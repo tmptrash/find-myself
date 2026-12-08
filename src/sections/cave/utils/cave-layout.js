@@ -410,13 +410,12 @@ export const LANTERN = { x: 195, y: BANK_Y, on: HALL_FLOOR_ID }
 //
 // The grasshoppers (cave-hopper.js) are put on the soil nearest each of
 // HOPPERS (the hall's floor past the lantern, the corridor, the chamber's
-// slope, the depths past their pit); the flies (cave-fly.js) at each of
-// FLIES in open air, each keeping round its own spot: over the hall's
-// floor, in the corridor, in the chamber, in the depths by their nest and
-// past their pit.
+// slope, the depths past their pit); FLY_COUNT flies (cave-fly.js) are
+// spread through the whole cave's open air (cave-level.js lays their
+// spots out), each keeping round its own spot.
 //
 export const HOPPERS = [{ x: 640, y: 800 }, { x: 1350, y: 1860 }, { x: 3420, y: 1400 }, { x: 2050, y: 2780 }]
-export const FLIES = [{ x: 700, y: 640 }, { x: 1700, y: 1700 }, { x: 3300, y: 1250 }, { x: 600, y: 2600 }, { x: 2100, y: 2550 }]
+export const FLY_COUNT = 50
 //
 // Bounds for ambient fireflies: the hall under its ceiling (FIREFLY_X2:
 // its right end, short of the tongue's rise).

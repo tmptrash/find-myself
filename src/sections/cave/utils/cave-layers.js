@@ -482,7 +482,7 @@ function defaultOf(key) {
 function defaultCount(key) {
   if (key === LAYER.RUNNERS) return Runner.DEFAULT_COUNT
   if (key === LAYER.HOPPERS) return Layout.HOPPERS.length
-  return key === LAYER.FLIES ? Layout.FLIES.length : Eco.defaultCount(key)
+  return key === LAYER.FLIES ? Layout.FLY_COUNT : Eco.defaultCount(key)
 }
 //
 // A box ticked or not: the layer shown or hidden — the burrows' kinds and

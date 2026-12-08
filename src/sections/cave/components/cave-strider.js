@@ -309,9 +309,9 @@ export function keep(inst) {
  * @param {Object} inst - Strider instance
  * @param {Array<{x: number, y: number}>} threats - Everything it may fear (world points)
  * @param {Array<Object>} peers - Every strider of the lake (itself included)
+ * @param {number} [dt] - Seconds to run it on by (the frame's own when left out)
  */
-export function onUpdate(inst, threats, peers) {
-  const dt = inst.k.dt()
+export function onUpdate(inst, threats, peers, dt = inst.k.dt()) {
   inst.restIn -= dt
   inst.fleeHold -= dt
   inst.startle && (inst.startle.t -= dt) <= 0 && (inst.startle = null)

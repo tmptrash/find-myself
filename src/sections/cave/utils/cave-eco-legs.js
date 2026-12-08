@@ -62,6 +62,7 @@ const URGENT = 0.92
  * @param {number} cfg.lift - How high a stepping foot is lifted (px)
  * @param {number} cfg.bend - Which way the knees bend: 1 ahead and away from the ground, -1 back
  * @param {number} [cfg.stretch=1] - How many times its length a leg may be drawn out to reach its foot
+ * @param {number} [cfg.sole=0] - How far over the ground its rays find a foot (its joint) stands: what lies flat under it (a hand) between them
  * @returns {Object} Legs
  */
 export function create(cfg) {
@@ -75,6 +76,7 @@ export function create(cfg) {
     lift: cfg.lift,
     bend: cfg.bend,
     stretch: cfg.stretch ?? 1,
+    sole: cfg.sole ?? 0,
     hx: new Float32Array(n),
     hy: new Float32Array(n),
     kx: new Float32Array(n),
@@ -145,11 +147,11 @@ function restY(inst, pose, i, lead) {
   return inst.hy[i] + pose.fy * (lead + long * (pose.reach ?? 0)) + pose.fx * pose.side * long * (pose.drop ?? DROP)
 }
 //
-// Where a foot set at (x, y) comes down: on the ground its ray finds
-// under that spot, else right there.
+// Where a foot set at (x, y) comes down: `sole` px over the ground its
+// ray finds under that spot, else right there.
 //
 function groundY(inst, pose, i, x, y) {
-  return pose.rays ? (Rays.down(x, inst.hy[i] + (pose.up ?? 0)) ?? y) - (pose.up ?? 0) : y
+  return pose.rays ? (Rays.down(x, inst.hy[i] + (pose.up ?? 0)) ?? y + inst.sole) - (pose.up ?? 0) - inst.sole : y
 }
 //
 // A planted foot: left too far behind (and its neighbours down) it starts

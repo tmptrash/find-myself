@@ -35,6 +35,9 @@ import * as Surface from '../utils/cave-surface.js'
 // angles, the way it faces first (fleeing: away from the hero first);
 // with none it walks away. Far from home (HOME_R px from where it was put)
 // it turns home first.
+// Out of sight (onUpdate's seen) it only walks: it neither jumps nor
+// minds the hero, and its legs are not worked out — put down anew under
+// it once it is in sight again.
 // Its body rides LIFT sheet px over its surface, along the run's tangent.
 // Its legs are solved by two-bone IK (utils/two-bone-ik.js) in its own
 // frame (sheet px: x to its head, y toward its surface; drawn UNIT world
@@ -71,9 +74,9 @@ const PLAN_GAP = 0.4
 const HOME_R = 700
 const SQUAT = 0.14
 const SQUAT_DIP = 22
-const JUMP_SPEED = 470
-const JUMP_ANGLES = [0.95, 1.15, 0.75, 1.35]
-const AIR_OPEN = 0.3
+const JUMP_SPEED = 640
+const JUMP_ANGLES = [1.1, 1.25, 0.9, 1.4]
+const AIR_OPEN = 0.42
 const OPEN_TIME = 0.12
 const FLY_TIME = 0.8
 const FLY_TIME_RANGE = 5.5
@@ -207,7 +210,8 @@ export function create(cfg) {
     p: { x: 0, y: 0, nx: 0, ny: -1, tx: 1, ty: 0 },
     q: { x: 0, y: 0 },
     knee: { x: 0, y: 0 },
-    sim: { x: 0, y: 0, vx: 0, vy: 0 }
+    sim: { x: 0, y: 0, vx: 0, vy: 0 },
+    legsAway: false
   }
   const at = nearestOn(inst, cfg.x, cfg.y, Infinity)
   at && settleOn(inst, at.run, at.s, inst.way)
@@ -220,15 +224,22 @@ export function create(cfg) {
  * @param {Object} inst - Grasshopper inst
  * @param {number} dt - Frame time (s)
  * @param {{x: number, y: number}|null} hero - The hero's middle (null: he is not about)
+ * @param {boolean} seen - Whether it is near the view
  */
-export function onUpdate(inst, dt, hero) {
+export function onUpdate(inst, dt, hero, seen) {
   if (!inst.run && inst.mode !== MODE.AIR) return
   inst.t += dt
   inst.planIn -= dt
-  inst.mode === MODE.AIR ? fly(inst, dt) : onSoil(inst, dt, hero)
+  inst.mode === MODE.AIR ? fly(inst, dt) : onSoil(inst, dt, seen ? hero : null, seen)
   const spread = inst.mode === MODE.AIR && inst.airFor > AIR_OPEN && inst.airFor < AIR_OPEN + inst.flyFor
   inst.open += ((spread ? 1 : 0) - inst.open) * Math.min(1, dt / OPEN_TIME)
   inst.flap += dt * FLAP_HZ * inst.open
+  if (!seen) {
+    inst.legsAway = true
+    return
+  }
+  inst.legsAway && inst.mode !== MODE.AIR && replant(inst)
+  inst.legsAway = false
   inst.mode === MODE.AIR ? airLegs(inst) : stepLegs(inst, dt)
 }
 
@@ -271,7 +282,7 @@ export function onDraw(inst, view) {
 // On its surface: fear first, then its walks and pauses, its squat before
 // a jump.
 //
-function onSoil(inst, dt, hero) {
+function onSoil(inst, dt, hero, seen) {
   const near = hero && Math.hypot(hero.x - inst.x, hero.y - inst.y) < FEAR_R
   if (near && inst.mode !== MODE.SQUAT) planJump(inst, hero.x)
   inst.modeFor -= dt
@@ -279,7 +290,7 @@ function onSoil(inst, dt, hero) {
   inst.mode === MODE.WALK ? walk(inst, dt) : (inst.speed = 0)
   inst.jumpIn -= inst.mode === MODE.PAUSE ? dt : 0
   if (inst.modeFor > 0) return frame(inst)
-  if (inst.mode === MODE.PAUSE && inst.jumpIn <= 0) {
+  if (seen && inst.mode === MODE.PAUSE && inst.jumpIn <= 0) {
     inst.jumpIn = JUMP_EVERY + Math.random() * JUMP_EVERY_RANGE
     planJump(inst, null)
     if (inst.mode === MODE.SQUAT) return frame(inst)
@@ -526,6 +537,12 @@ function startStep(inst, i) {
   foot.toX = spot.x
   foot.toY = spot.y
   foot.step = 0
+}
+//
+// Every foot put down anew at its rest spot (back in sight).
+//
+function replant(inst) {
+  for (let i = 0; i < inst.feet.length; i++) plantAt(inst, i, 0)
 }
 function plantAt(inst, i, ahead) {
   const foot = inst.feet[i]

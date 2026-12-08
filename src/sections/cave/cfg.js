@@ -64,7 +64,101 @@ export const CAVE_CFG = {
   // ceiling, under a laid stone (its contact shadow) and over the plants.
   //
   earth: {
-    shade: '#0b1216'            // Cool blue-black depth shade
+    shade: '#0b1216',           // Cool blue-black depth shade
+    //
+    // The geology the stones lie by (cave-strata.js): horizontal layers
+    // down the whole cave, `thick` px thick (least, range) — of kinds by
+    // `kinds` shares (clay, plain soil, stony soil), `seamChance` of the
+    // boundaries a thin stony seam (`seamThick`) —, each kind's rockiness
+    // (`rock`: least, range; a seam's whole) — more or less of it along
+    // the layer in lenses `lens` px long (lensLeast … lensLeast + 2 ×
+    // (1 - lensLeast) of it) —, their boundaries wavering `waveAmp` px over
+    // `wave` px; a layer's own warmth or coolness, at most `tone` of a tint.
+    //
+    strata: {
+      thick: [60, 120],
+      kinds: [0.24, 0.44, 0.32],
+      lens: 700,
+      lensLeast: 0.35,
+      seamChance: 0.3,
+      seamThick: [10, 14],
+      rock: { clay: [0.06, 0.1], soil: [0.32, 0.25], stony: [0.75, 0.25], seam: 1 },
+      wave: 320,
+      waveAmp: 28,
+      tone: 0.05
+    },
+    //
+    // The stones in the soil (cave-strata.js lays them, cave-earth.js buries
+    // them): `density` spots looked at per 100×100 px, each kept as likely
+    // as the rock there — the layer's rockiness times the clusters (smooth
+    // noise over `cluster` px, nothing under clusterLo, whole from
+    // clusterHi: dense groups, clean stretches between; clusterFloor of
+    // the layer's rock even there). Sizes big to
+    // small, by `share` of the stones: height (px: least, range), how much
+    // of it sinks under the soil (`burial`: least, range), how far it is
+    // pulled toward the soil's own colour (`blend`) or toward the cool
+    // shade (`cool`), how close two may lie (`closest`: share of their
+    // summed radii), the rock it needs (`rock`: else it is laid a size
+    // smaller). `warm` of the stones take the soil's colour (`warmBlend`
+    // more of it), the rest keep their cool greys. A middling one has
+    // `group` (least, range) small ones by it, `groupReach` (least, range)
+    // of its radius off. Buried: the soil's line over it wavers `wave` px
+    // (or waveShare of its height) over `waveLen` px (or waveLenShare of
+    // it), soft `soft` px up from it; a soft shade `ao` strong
+    // runs `aoH` px up the stone from the line; a big or middling one lies
+    // in packed soil (`packed` of the dark tint round it, `packedReach` of
+    // its width) with a narrow shade along its line (`contact`).
+    //
+    stones: {
+      density: 10,
+      cluster: 240,
+      clusterLo: 0.38,
+      clusterHi: 0.58,
+      clusterFloor: 0.06,
+      sizes: [
+        { share: 0.05, h: [40, 34], burial: [0.18, 0.22], blend: 0.04, cool: 0.1, closest: 1.15, rock: 0.45 },
+        { share: 0.22, h: [18, 18], burial: [0.22, 0.28], blend: 0.12, cool: 0.1, closest: 1, rock: 0.2 },
+        { share: 0.73, h: [9, 9], burial: [0.22, 0.6], blend: 0.26, cool: 0.06, closest: 0.85, rock: 0 }
+      ],
+      warm: 0.4,
+      warmBlend: 0.22,
+      group: [1, 3],
+      groupReach: [1.5, 1.6],
+      wave: 1.6,
+      waveShare: 0.09,
+      waveLen: 7,
+      waveLenShare: 0.4,
+      soft: 2,
+      ao: 0.3,
+      aoH: 5,
+      packed: 0.14,
+      packedReach: 0.9,
+      contact: 0.2
+    },
+    //
+    // The soil's own quiet changes (cave-earth.js, over its core at
+    // `step` px a sample, eased between): damp darker patches (`damp`,
+    // as strong as `dampAlpha`, where noise over `dampScale` px passes
+    // dampFrom), looser lighter ground (`loose`, `looseAlpha`, its own
+    // noise over `looseScale` px from looseFrom), each layer's tone
+    // (strata.tone), and thin crooked cracks (`crack`, `crackAlpha`)
+    // in clay and plain soil, `cracks` per 100×100 px, CRACK… of
+    // cave-earth.js long.
+    //
+    soil: {
+      step: 10,
+      damp: '#1c100c',
+      dampAlpha: 0.16,
+      dampScale: 300,
+      dampFrom: 0.5,
+      loose: '#c08d68',
+      looseAlpha: 0.08,
+      looseScale: 210,
+      looseFrom: 0.55,
+      crack: '#1a0e0a',
+      crackAlpha: 0.32,
+      cracks: 0.012
+    }
   },
   //
   // The lake in the hall's floor (cave-lake.js, components/water.js) in

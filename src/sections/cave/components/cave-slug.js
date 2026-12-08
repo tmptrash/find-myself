@@ -189,6 +189,11 @@ const FALL_G = 900
 const LAND_SQUASH = 0.22
 const TRAIL_STEP = 3
 const TRAIL_MOST = 160
+//
+// It is drawn only near the view: VIEW_PAD px round its body (and its
+// trail's reach behind it).
+//
+const VIEW_PAD = 120
 const TRAIL_W = 1.3
 const TRAIL_ALPHA = 0.32
 const TRAIL_BANDS = 8
@@ -358,13 +363,14 @@ export function cling(inst, bulbOf, atOnce = false) {
 
 /**
  * Draws its slime trail, its eye stalks (behind it) and its body (as
- * onUpdate laid it).
+ * onUpdate laid it) — nothing while none of it is near the view.
  * @param {Object} inst - Slug inst
+ * @param {{left: number, top: number, right: number, bottom: number}} view - Visible world rect
  */
-export function onDraw(inst) {
+export function onDraw(inst, view) {
   const k = inst.k
   const frame = k.getSprite(SPRITE_BODY)?.data?.frames?.[0]
-  if (!frame || !inst.laid) return
+  if (!frame || !inst.laid || !nearView(inst, view)) return
   drawTrail(inst)
   inst.look.stalks.forEach((stalk, i) => drawStalk(inst, stalk, inst.stalks[i]))
   inst.back.length && k.drawPolygon({ pts: inst.pts, uv: inst.uv, indices: inst.back, tex: frame.tex, color: inst.tint })
@@ -881,6 +887,25 @@ function meshAt(inst, px, py) {
 //
 // Its slime trail: each piece in the band of its age, one draw a band.
 //
+//
+// Whether any of it is near the view: its body's points VIEW_PAD px round
+// (its stalks), on along its trail as far as a trail reaches.
+//
+function nearView(inst, view) {
+  let x1 = Infinity
+  let x2 = -Infinity
+  let y1 = Infinity
+  let y2 = -Infinity
+  for (let i = 0; i < inst.pts.length; i++) {
+    const p = inst.pts[i]
+    x1 = Math.min(x1, p.x)
+    x2 = Math.max(x2, p.x)
+    y1 = Math.min(y1, p.y)
+    y2 = Math.max(y2, p.y)
+  }
+  const reach = VIEW_PAD + TRAIL_STEP * TRAIL_MOST
+  return x2 + reach > view.left && x1 - reach < view.right && y2 + VIEW_PAD > view.top && y1 - VIEW_PAD < view.bottom
+}
 function drawTrail(inst) {
   const { trail, batch, k } = inst
   for (let band = TRAIL_BANDS - 1; band >= 0; band--) {

@@ -475,6 +475,10 @@ const SHOULDER = 39
 const HIP = 28
 const PAIR = [[3, 4], [-3, 4]]
 const LEG_LONG = 1.3
+const SOLE = 0.4
+const HAND_FEEL = 4
+const HAND_EDGE = 5
+const HAND_DROOP = 0.9
 const STRIDE = 44
 const LIFT = 9
 //
@@ -758,8 +762,8 @@ export function create(cfg) {
     hindSet: false,
     frontSide: 1,
     hindSide: 1,
-    frontHand: { angle: 0, mirrored: false },
-    hindHand: { angle: 0, mirrored: false },
+    frontHands: [{ angle: 0, mirrored: false }, { angle: 0, mirrored: false }],
+    hindHands: [{ angle: 0, mirrored: false }, { angle: 0, mirrored: false }],
     pose: { x: 0, y: 0, fx: 1, fy: 0, side: 1, speed: 0, rays: false, drop: undefined, reach: undefined, up: 0 },
     p: { x: 0, y: 0 },
     q: { x: 0, y: 0 },
@@ -1412,17 +1416,17 @@ export function onDraw(inst, k, parts, view) {
   body.jaw && hingeOf(inst, body)
   const frontBack = inst.shade[SHOULDER] > LEGS_BEHIND
   const hindBack = inst.shade[HIP] > LEGS_BEHIND
-  drawLeg(inst, k, parts, inst.front, 0, 0, inst.frontSide < 0, true, inst.frontHand)
-  drawLeg(inst, k, parts, inst.hind, 0, 2, inst.hindSide < 0, true, inst.hindHand)
-  frontBack && drawLeg(inst, k, parts, inst.front, 1, 1, inst.frontSide < 0, true, inst.frontHand)
-  hindBack && drawLeg(inst, k, parts, inst.hind, 1, 3, inst.hindSide < 0, true, inst.hindHand)
+  drawLeg(inst, k, parts, inst.front, 0, 0, inst.frontSide < 0, true, inst.frontHands[0])
+  drawLeg(inst, k, parts, inst.hind, 0, 2, inst.hindSide < 0, true, inst.hindHands[0])
+  frontBack && drawLeg(inst, k, parts, inst.front, 1, 1, inst.frontSide < 0, true, inst.frontHands[1])
+  hindBack && drawLeg(inst, k, parts, inst.hind, 1, 3, inst.hindSide < 0, true, inst.hindHands[1])
   open && drawGape(inst, k, body)
   EcoAtlas.drawStrip(k, open ? parts[EcoAtlas.openOf(name)] : body, inst.xs, inst.ys, SPINE, inst.ups, inst.deep ? inst.girth : null, 1, 1, inst.deep ? inst.shade : null)
   drawGills(inst, k, parts)
   inst.mouthful.left > 0 && drawMouthful(inst, k, parts, body)
   open && drawJaw(inst, k, parts[body.jaw.name])
-  frontBack || drawLeg(inst, k, parts, inst.front, 1, 1, inst.frontSide < 0, false, inst.frontHand)
-  hindBack || drawLeg(inst, k, parts, inst.hind, 1, 3, inst.hindSide < 0, false, inst.hindHand)
+  frontBack || drawLeg(inst, k, parts, inst.front, 1, 1, inst.frontSide < 0, false, inst.frontHands[1])
+  hindBack || drawLeg(inst, k, parts, inst.hind, 1, 3, inst.hindSide < 0, false, inst.hindHands[1])
   drawBits(inst, k, parts)
 }
 //
@@ -2906,7 +2910,7 @@ function comeOut(inst) {
 // A pair of legs (the far one first).
 //
 function newLegs(parts, prefix) {
-  return Legs.create({ hips: PAIR, thigh: parts[`${prefix}Thigh0`].len * LEG_LONG, shin: parts[`${prefix}Shin0`].len * LEG_LONG, stride: STRIDE, lift: LIFT, bend: -1 })
+  return Legs.create({ hips: PAIR, thigh: parts[`${prefix}Thigh0`].len * LEG_LONG, shin: parts[`${prefix}Shin0`].len * LEG_LONG, stride: STRIDE, lift: LIFT, bend: -1, sole: parts[`${prefix}Hand0`].h * LEG_LONG * SOLE })
 }
 //
 // Its trail laid afresh: straight back along its floor behind its head
@@ -3476,12 +3480,16 @@ function overBall(inst) {
 }
 //
 // The ground at x: felt by a ray (`ray`), but by a burrow's mouth (within
-// MOUTH_RAY px of it) and wherever it finds nothing, the floor's line.
+// MOUTH_RAY px of it) and wherever it finds nothing, the floor's line —
+// the ground alone, past what moves on it (a woodlouse's ball lying
+// against its head lifted its head onto the ball's top and off again as
+// the ball rocked: its face jerked; a ball it goes over it is told of:
+// climbOver).
 //
 function groundAt(floor, x, ray, mouth) {
   const line = Habitat.walkY(floor, x)
   if (!ray || (mouth && Math.abs(x - mouth.x) < MOUTH_RAY)) return line
-  return Rays.down(x, line - BODY_UP) ?? line
+  return Rays.down(x, line - BODY_UP, true) ?? line
 }
 //
 // Its body as laid eased from its body as last drawn (see EASE_RATE): a
@@ -3521,11 +3529,11 @@ function carry(inst, dt) {
   inst.front.stride = stride
   inst.hind.stride = stride
   inst.frontSide = setPose(inst, SHOULDER, DEN_REACH)
-  layHand(inst.frontHand, inst.pose, inst.pnx[SHOULDER], inst.pny[SHOULDER])
   inst.frontSet ? Legs.onUpdate(inst.front, inst.pose, dt) : Legs.place(inst.front, inst.pose)
+  layHands(inst.frontHands, inst.front, inst.pose, inst.pnx[SHOULDER], inst.pny[SHOULDER])
   inst.hindSide = setPose(inst, HIP, -DEN_REACH)
-  layHand(inst.hindHand, inst.pose, inst.pnx[HIP], inst.pny[HIP])
   inst.hindSet ? Legs.onUpdate(inst.hind, inst.pose, dt) : Legs.place(inst.hind, inst.pose)
+  layHands(inst.hindHands, inst.hind, inst.pose, inst.pnx[HIP], inst.pny[HIP])
   inst.frontSet = true
   inst.hindSet = true
   clearOfMouth(inst)
@@ -3571,8 +3579,8 @@ function setPose(inst, at, reach) {
 // off a wall or a ceiling, as it stands on a floor.
 //
 function dropOf(under, onFloor, legs) {
-  if (under >= 0) return (under - PAIR[0][1]) / (legs.thigh + legs.shin)
-  return onFloor ? undefined : (RUN_BODY_UP - PAIR[0][1]) / (legs.thigh + legs.shin)
+  if (under >= 0) return (under - PAIR[0][1] - legs.sole) / (legs.thigh + legs.shin)
+  return onFloor ? undefined : (RUN_BODY_UP - PAIR[0][1] - legs.sole) / (legs.thigh + legs.shin)
 }
 function drawLeg(inst, k, parts, legs, i, n, mirrored, far, hand) {
   EcoAtlas.drawLimb(k, parts[`${inst.prefix}Thigh${n}`], legs.hx[i], legs.hy[i], legs.kx[i], legs.ky[i], mirrored, far, 1, LEG_LONG)
@@ -3580,17 +3588,46 @@ function drawLeg(inst, k, parts, legs, i, n, mirrored, far, hand) {
   EcoAtlas.drawPart(k, parts[`${inst.prefix}Hand${n}`], legs.fx[i], legs.fy[i], hand.angle, hand.mirrored, 1, LEG_LONG, far)
 }
 //
-// A pair of its hands laid flat on what it walks on (`nx`, `ny`: the way
-// that faces off it): the picture's fingers along that surface the way its
-// body runs (pose), its palm to it — turned, and mirrored where that frame
-// turns the other way (a floor: flat, as ever; a wall: along the wall).
+// A pair of its hands, each laid flat on what its foot stands on: on a
+// floor the ground right under it (felt HAND_FEEL px either side of its
+// foot: a slope, a stone's rounded top — a side more than HAND_EDGE px off
+// the foot's own ground is over an edge: the hand lies along its own
+// side), else what the body lies along (`nx`, `ny`: the way that faces
+// off it, a wall's, a burrow's) — the picture's
+// fingers along that the way the body runs (pose), its palm to it (the
+// foot stands its sole over it: legs.sole), turned, and mirrored where
+// that frame turns the other way. A foot in the air hangs its fingers
+// down (up to HAND_DROOP rad at the top of its step) and lays them flat
+// again as it comes down.
 //
-function layHand(hand, pose, nx, ny) {
-  const way = -ny * pose.fx + nx * pose.fy >= 0 ? 1 : -1
-  const ux = -ny * way
-  const uy = nx * way
-  hand.mirrored = ux * ny - uy * nx > 0
-  hand.angle = Math.atan2(uy, ux) + (hand.mirrored ? Math.PI : 0)
+function layHands(hands, legs, pose, nx, ny) {
+  for (let i = 0; i < legs.n; i++) {
+    const hand = hands[i]
+    const slope = pose.rays ? slopeUnder(legs, i, pose) : null
+    const len = Math.hypot(slope ?? 0, 1)
+    const gx = slope === null ? nx : slope / len
+    const gy = slope === null ? ny : -1 / len
+    const way = -gy * pose.fx + gx * pose.fy >= 0 ? 1 : -1
+    const tx = -gy * way
+    const ty = gx * way
+    const droop = Math.sin(Math.min(1, legs.t[i]) * Math.PI) * HAND_DROOP
+    hand.mirrored = tx * gy - ty * gx > 0
+    hand.angle = Math.atan2(ty * Math.cos(droop) - gy * Math.sin(droop), tx * Math.cos(droop) - gx * Math.sin(droop)) + (hand.mirrored ? Math.PI : 0)
+  }
+}
+//
+// How the ground runs under a foot (px down per px right; null: nothing
+// to read it by).
+//
+function slopeUnder(legs, i, pose) {
+  const own = legs.fy[i] + legs.sole + (pose.up ?? 0)
+  const left = Rays.down(legs.fx[i] - HAND_FEEL, own, true)
+  const right = Rays.down(legs.fx[i] + HAND_FEEL, own, true)
+  const leftOk = left !== null && Math.abs(left - own) <= HAND_EDGE
+  const rightOk = right !== null && Math.abs(right - own) <= HAND_EDGE
+  if (leftOk && rightOk) return (right - left) / (HAND_FEEL * 2)
+  if (leftOk) return (own - left) / HAND_FEEL
+  return rightOk ? (right - own) / HAND_FEEL : null
 }
 //
 // A held newt's body: from the hand's grip at (x, y) — `grip` of the way

@@ -74,9 +74,10 @@ export function create(k) {
 /**
  * Runs the surface's springs on by this frame's time.
  * @param {Object} inst - Lake instance
+ * @param {number} [dt] - Seconds to run it on by (the frame's own when left out)
  */
-export function onUpdate(inst) {
-  Water.onUpdate(inst.water)
+export function onUpdate(inst, dt = inst.k.dt()) {
+  Water.onUpdate(inst.water, dt)
 }
 
 /**

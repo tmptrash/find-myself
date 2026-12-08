@@ -40,9 +40,10 @@ export function create(cfg) {
  * Runs them on (Bubbles.onUpdate).
  * @param {Object} inst - Bubbles instance
  * @param {Array<{at: {x: number, y: number}, size: number}>} [mouths] - The swimming fish's mouths
+ * @param {number} [dt] - Seconds to run it on by (the frame's own when left out)
  */
-export function onUpdate(inst, mouths) {
-  Bubbles.onUpdate(inst, mouths)
+export function onUpdate(inst, mouths, dt = inst.k.dt()) {
+  Bubbles.onUpdate(inst, mouths, dt)
 }
 
 /**

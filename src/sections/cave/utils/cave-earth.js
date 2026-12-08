@@ -1,7 +1,9 @@
 import { CAVE_CFG } from '../cfg.js'
 import { soilTintedPicture } from '../../forest/utils/forest-underground.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
+import { fbm2, noise1 } from '../../../utils/value-noise.js'
 import * as Atlas from './cave-atlas.js'
+import * as Strata from './cave-strata.js'
 //
 // Canvas2D assembly of the cave's soil (the platforms, the walls, the
 // ceiling and the lake bed) out of the painted soil kit (cave-atlas.js),
@@ -9,10 +11,14 @@ import * as Atlas from './cave-atlas.js'
 //
 // 1. the soil block (ground_block.png), tiled seamlessly in world space,
 //    fills the body's core outline;
-// 2. stones of both stone sheets of mixed sizes are laid into it, each
-//    on a soft contact shadow with a soil patch (joints.png) over its
-//    foot, so it sits in the earth; a few soil patches and the forest's
-//    buried elements lie loose in it;
+// 2. the stones of both stone sheets are buried in it where the cave's
+//    geology lays them (cave-strata.js: clustered, by the layers, few big
+//    and many small) — the soil itself over each one's lower part, its
+//    line wavering, a soft shade up the stone from it, packed soil and a
+//    narrow shade round the bigger ones; a few soil patches and the
+//    forest's buried elements lie loose in it; then the soil's own quiet
+//    changes over all of it (damp, loose ground, the layers' tones, thin
+//    cracks: paintSoilVariation);
 // 3. ragged edge pieces (corners.png) run in chains along the body's
 //    free sides and underside, fading inward into the core;
 // 4. corner pieces close its corners;
@@ -34,18 +40,45 @@ const SOIL_SCALE = 0.375
 export const CORE_INSET = 16
 export const TOP_INSET = 22
 //
-// Stones laid into the soil, big to small: height in world px (never more
-// than on the sheet) and how many tries per 100×100 px of soil; how close
-// two may come (share of their summed radii — over 1 they keep apart),
-// how far one sits in from the core outline (share of its radius).
+// A stone buried in the soil sits this far in from the core outline
+// (share of its radius); see CAVE_CFG.earth.stones for the rest. The
+// soil over it is drawn on a scratch canvas BURY_PAD px round the stone,
+// its line read every WAVE_STEP px; packed soil lies PACKED_FLAT as tall
+// as wide, the narrow shade along the line CONTACT_H px tall, both only
+// round the stones of size BURY_BIG or bigger (0: the biggest).
 //
-const SOIL_STONES = [
-  { hMin: 34, hRange: 30, density: 0.28 },
-  { hMin: 16, hRange: 14, density: 1 },
-  { hMin: 8, hRange: 6, density: 1.6 }
-]
-const STONE_CLOSEST = 1.15
 const STONE_INSET = 1.1
+const BURY_PAD = 6
+const WAVE_STEP = 2
+const SOFT_ALPHA = 0.5
+const PACKED_FLAT = 0.6
+const CONTACT_H = 3
+const CONTACT_W = 0.5
+const BURY_BIG = 1
+const STONES = CAVE_CFG.earth.stones
+//
+// The soil's quiet changes (CAVE_CFG.earth.soil): sampled every `step` px
+// on two small canvases (dark, light) eased up over the core; cracks
+// CRACK_LEN..+RANGE px long in CRACK_SEGS..+RANGE crooked pieces (each
+// turned up to CRACK_BEND rad off the last), headed within CRACK_TILT rad
+// of level, CRACK_W px wide, with a branch now and then (CRACK_BRANCH,
+// BRANCH_SHARE as long) — only where the rock is under CRACK_ROCK.
+//
+const SOIL = CAVE_CFG.earth.soil
+const DAMP_SEED = 5101
+const LOOSE_SEED = 5102
+const CRACK_LEN = 18
+const CRACK_LEN_RANGE = 34
+const CRACK_SEGS = 5
+const CRACK_SEGS_RANGE = 4
+const CRACK_BEND = 0.55
+const CRACK_TILT = 0.7
+const CRACK_W = 1
+const CRACK_BRANCH = 0.4
+const BRANCH_SHARE = 0.45
+const CRACK_ROCK = 0.5
+const SEED_RANGE = 1e9
+const HEX_PAIR = 2
 //
 // A laid stone: pulled toward the shade (it sits in the dark earth), on a
 // contact shadow (its size and place as shares of the stone, opacity),
@@ -94,30 +127,12 @@ const PATCH_DENSITY = 0.12
 const PATCH_W_MIN = 40
 const PATCH_W_RANGE = 60
 const PATCH_ALPHA = 0.8
-const ELEMENT_DENSITY = 0.22
+const ELEMENT_DENSITY = 0.15
 const ELEMENT_MIN = 20
 const ELEMENT_RANGE = 24
 const ELEMENT_TURN = 1.1
 const ELEMENT_CLOSEST = 1.3
 const AREA_UNIT = 10000
-//
-// The soil block repeats every block across and down (soilTile, from the
-// world's corner): along those joins more is laid in the soil, so no
-// straight line shows — one every SEAM_GAP..+RANGE px down a join across
-// and along one down, SEAM_JITTER px off it at the most: a stone of the
-// SEAM_STONE size, or (SEAM_ELEMENT_SHARE of them) one of the forest's
-// buried elements, none nearer another stone than SEAM_CLOSEST of their
-// summed radii; drawn by a draw of their own (SEAM_SEED, by the body's
-// corner), the rest of the soil laid as it was.
-//
-const SEAM_GAP = 30
-const SEAM_GAP_RANGE = 34
-const SEAM_JITTER = 20
-const SEAM_STONE = { hMin: 9, hRange: 16 }
-const SEAM_ELEMENT_SHARE = 0.25
-const SEAM_CLOSEST = 0.8
-const SEAM_SEED = 8800
-const SEAM_SEED_ROW = 7919
 const HALF = 0.5
 //
 // Edge pieces: step between two in a chain (share of a piece's length
@@ -202,6 +217,7 @@ const NEIGHBOURS = [1, -1, 0, 0]
 const layers = new Map()
 const baselines = new Map()
 let blockTile = null
+let scratch = null
 const slopeFits = new Map()
 const slopesFaded = new Map()
 const topsFaded = new Map()
@@ -416,8 +432,8 @@ function massLayer(body, opts) {
 }
 //
 // The core: the soil block, then (unless bare) the loose patches, the
-// forest's elements and the stones laid into it (kept inside it; the
-// stones over the elements).
+// forest's elements, the stones buried in it (kept inside it, over the
+// elements) and the soil's quiet changes over all of it.
 //
 function paintCore(ctx, rng, core, bare) {
   const box = bounds(core)
@@ -432,60 +448,200 @@ function paintCore(ctx, rng, core, bare) {
   }
   const inside = (sx, sy, r) => fitsInside(core, sx, sy, r * STONE_INSET)
   paintPatches(ctx, rng, box, core)
-  const stones = scatter(rng, box, soilRocks(), SOIL_STONES, STONE_CLOSEST, inside)
+  const stones = Strata.placeStones(box, inside, soilRocks(), Math.floor(rng() * SEED_RANGE))
   paintElements(ctx, rng, box, core)
-  stones.forEach(stone => embedStone(ctx, rng, stone))
-  paintSeams(ctx, box, core, inside, stones)
+  stones.forEach(stone => buryStone(ctx, stone))
+  paintSoilVariation(ctx, rng, box)
   ctx.restore()
 }
 //
-// Stones and buried elements laid along the soil block's joins (see
-// SEAM_GAP), clear of what lies in the soil already.
+// A stone buried in the soil: packed soil and a narrow shade round a big
+// one; the stone (coloured toward the soil or the cool shade) with the
+// soil itself over its lower part — its line wavering, soft for a few px
+// over it — and a soft shade up the stone from the line; drawn on the
+// scratch canvas, then into the core.
 //
-function paintSeams(ctx, box, core, inside, laid) {
-  const rng = createSeededRandom(SEAM_SEED + Math.round(box.x1) + Math.round(box.y1) * SEAM_SEED_ROW)
-  const grid = new Map()
-  laid.forEach(stone => addToGrid(grid, stone))
-  const names = soilRocks()
-  const pictures = Atlas.elements()
-  const soil = Atlas.soilColor()
-  seamSpots(rng, box, soilTile().width).forEach(spot => {
-    if (pictures.length && rng() < SEAM_ELEMENT_SHARE) return laySeamElement(ctx, rng, pictures, soil, spot, core, grid)
-    const name = names[Math.floor(rng() * names.length)]
-    const h = Math.min(Atlas.naturalHeight(name), SEAM_STONE.hMin + rng() * SEAM_STONE.hRange)
-    const stone = { name, h, x: spot.x, y: spot.y, flip: rng() < HALF, angle: (rng() * 2 - 1) * TURN }
-    stone.r = Math.min(h, Atlas.widthAt(name, h)) * RADIUS_SHARE
-    if (!inside(stone.x, stone.y, stone.r) || crowds(grid, stone, SEAM_CLOSEST)) return
-    addToGrid(grid, stone)
-    embedStone(ctx, rng, stone)
-  })
+function buryStone(ctx, stone) {
+  const w = Atlas.widthAt(stone.name, stone.h)
+  const size = Math.ceil(Math.hypot(w, stone.h)) + BURY_PAD * 2
+  const sx = Math.floor(stone.x - size * HALF)
+  const sy = Math.floor(stone.y - size * HALF)
+  const line = stone.y + stone.h * HALF - stone.h * stone.burial
+  stone.size <= BURY_BIG && paintPacked(ctx, stone, w, line)
+  const s = scratchOf(size)
+  const sc = s.ctx
+  sc.clearRect(0, 0, size, size)
+  sc.save()
+  sc.translate(-sx, -sy)
+  Atlas.drawPiece(sc, stone.name, stone.x, stone.y + stone.h * HALF, stone.h, { flip: stone.flip, angle: stone.angle })
+  sc.globalCompositeOperation = 'source-atop'
+  sc.globalAlpha = stone.tintAmount
+  sc.fillStyle = stone.tint === Strata.TINT.SOIL ? soilHex() : COLORS.shade
+  sc.fillRect(sx, sy, size, size)
+  sc.globalAlpha = 1
+  const g = sc.createLinearGradient(0, line - STONES.aoH, 0, line)
+  g.addColorStop(0, hexAlpha(COLORS.shade, 0))
+  g.addColorStop(1, hexAlpha(COLORS.shade, STONES.ao))
+  sc.fillStyle = g
+  sc.fillRect(sx, line - STONES.aoH - stone.h * STONES.waveShare, size, STONES.aoH + stone.h * STONES.waveShare * 2)
+  sc.fillStyle = s.soil
+  sc.globalAlpha = SOFT_ALPHA
+  fillUnder(sc, stone, sx, size, line - STONES.soft)
+  sc.globalAlpha = 1
+  fillUnder(sc, stone, sx, size, line)
+  sc.restore()
+  ctx.drawImage(s.canvas, 0, 0, size, size, sx, sy, size, size)
 }
 //
-// The spots along the joins of the soil block (`period` px apart across
-// and down) within a box (see SEAM_GAP).
+// Packed soil round a big stone (a soft darker patch) and a narrow shade
+// along its soil line (see STONES.packed, STONES.contact).
 //
-function seamSpots(rng, box, period) {
-  const spots = []
-  for (let x = Math.ceil(box.x1 / period) * period; x <= box.x2; x += period) {
-    for (let y = box.y1 + rng() * SEAM_GAP; y <= box.y2; y += SEAM_GAP + rng() * SEAM_GAP_RANGE) spots.push({ x: x + (rng() * 2 - 1) * SEAM_JITTER, y })
-  }
-  for (let y = Math.ceil(box.y1 / period) * period; y <= box.y2; y += period) {
-    for (let x = box.x1 + rng() * SEAM_GAP; x <= box.x2; x += SEAM_GAP + rng() * SEAM_GAP_RANGE) spots.push({ x, y: y + (rng() * 2 - 1) * SEAM_JITTER })
-  }
-  return spots
+function paintPacked(ctx, stone, w, line) {
+  softEllipse(ctx, stone.x, stone.y, w * STONES.packedReach, w * STONES.packedReach * PACKED_FLAT, SOIL.damp, STONES.packed)
+  softEllipse(ctx, stone.x, line, w * CONTACT_W, CONTACT_H, COLORS.shade, STONES.contact)
+}
+function softEllipse(ctx, x, y, rx, ry, color, alpha) {
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1)
+  g.addColorStop(0, hexAlpha(color, alpha))
+  g.addColorStop(1, hexAlpha(color, 0))
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.scale(rx, ry)
+  ctx.fillStyle = g
+  ctx.beginPath()
+  ctx.arc(0, 0, 1, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.restore()
 }
 //
-// One of the forest's buried elements at a spot on a join, if it fits in
-// the core clear of the rest.
+// Fills what lies under a stone's soil line (`line`, wavering by the
+// stone's own seed) across the scratch canvas.
 //
-function laySeamElement(ctx, rng, pictures, soil, spot, core, grid) {
-  const picture = pictures[Math.floor(rng() * pictures.length)]
-  const k = Math.min(1, (ELEMENT_MIN + rng() * ELEMENT_RANGE) / Math.max(picture.width, picture.height))
-  const e = { w: picture.width * k, h: picture.height * k, x: spot.x, y: spot.y, r: 0 }
-  e.r = Math.max(e.w, e.h) * HALF
-  if (!fitsInside(core, e.x, e.y, e.r) || crowds(grid, e, SEAM_CLOSEST)) return
-  addToGrid(grid, e)
-  drawElement(ctx, rng, picture, e, soil)
+function fillUnder(sc, stone, sx, size, line) {
+  const amp = Math.max(STONES.wave, stone.h * STONES.waveShare)
+  const len = Math.max(STONES.waveLen, stone.h * STONES.waveLenShare)
+  sc.beginPath()
+  sc.moveTo(sx, line + size)
+  for (let x = sx; x <= sx + size; x += WAVE_STEP) sc.lineTo(x, line + (noise1(x / len, stone.seed) * 2 - 1) * amp)
+  sc.lineTo(sx + size, line + size)
+  sc.closePath()
+  sc.fill()
+}
+//
+// The scratch canvas a stone is buried on (grown to the biggest asked
+// for, once per page), with the soil block as a fill in world space.
+//
+function scratchOf(size) {
+  if (scratch && scratch.canvas.width >= size) return scratch
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d')
+  scratch = { canvas, ctx, soil: ctx.createPattern(soilTile(), 'repeat') }
+  return scratch
+}
+//
+// The soil block's own colour (Atlas.soilColor), as hex.
+//
+function soilHex() {
+  const c = Atlas.soilColor()
+  return '#' + [c.r, c.g, c.b].map(v => Math.round(v).toString(HEX_RADIX).padStart(HEX_PAIR, '0')).join('')
+}
+//
+// The soil's quiet changes over everything painted in the core (see
+// SOIL): damp darker patches and the cool layers' shade, looser lighter
+// ground (the less, the rockier) and the warm layers' tone — sampled
+// every SOIL.step px, eased up over the box —, and thin cracks.
+//
+function paintSoilVariation(ctx, rng, box) {
+  const step = SOIL.step
+  const cols = Math.ceil(box.w / step) + 2
+  const rows = Math.ceil(box.h / step) + 2
+  const dark = new ImageData(cols, rows)
+  const light = new ImageData(cols, rows)
+  const dc = rgbOf(SOIL.damp)
+  const lc = rgbOf(SOIL.loose)
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < cols; i++) {
+      const x = box.x1 + (i - 1) * step
+      const y = box.y1 + (j - 1) * step
+      const layer = Strata.layerAt(x, y)
+      const damp = ramp(fbm2(x / SOIL.dampScale, y / SOIL.dampScale, DAMP_SEED), SOIL.dampFrom) * SOIL.dampAlpha + Math.max(0, -layer.tone)
+      const loose = ramp(fbm2(x / SOIL.looseScale, y / SOIL.looseScale, LOOSE_SEED), SOIL.looseFrom) * SOIL.looseAlpha * (1 - layer.rock) + Math.max(0, layer.tone)
+      setPixel(dark, (j * cols + i) * RGBA, dc, damp)
+      setPixel(light, (j * cols + i) * RGBA, lc, loose)
+    }
+  }
+  ctx.save()
+  ctx.globalCompositeOperation = 'source-atop'
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
+  const at = step * (1 + HALF)
+  ctx.drawImage(canvasOf(dark), box.x1 - at, box.y1 - at, cols * step, rows * step)
+  ctx.drawImage(canvasOf(light), box.x1 - at, box.y1 - at, cols * step, rows * step)
+  ctx.restore()
+  paintCracks(ctx, rng, box)
+}
+function setPixel(data, at, c, alpha) {
+  data.data[at] = c.r
+  data.data[at + 1] = c.g
+  data.data[at + 2] = c.b
+  data.data[at + 3] = Math.round(Math.min(1, alpha) * BYTE_MAX)
+}
+function canvasOf(data) {
+  const canvas = document.createElement('canvas')
+  canvas.width = data.width
+  canvas.height = data.height
+  canvas.getContext('2d').putImageData(data, 0, 0)
+  return canvas
+}
+function ramp(n, from) {
+  const t = Math.max(0, Math.min(1, (n - from) / (1 - from)))
+  return t * t * (3 - 2 * t)
+}
+function rgbOf(hex) {
+  const v = parseInt(hex.slice(1), HEX_RADIX)
+  return { r: (v >> 16) & BYTE_MAX, g: (v >> 8) & BYTE_MAX, b: v & BYTE_MAX }
+}
+//
+// Thin crooked cracks (see CRACK_LEN), where the soil is not stony.
+//
+function paintCracks(ctx, rng, box) {
+  const n = Math.round(box.w * box.h / AREA_UNIT * SOIL.cracks)
+  ctx.save()
+  ctx.strokeStyle = hexAlpha(SOIL.crack, SOIL.crackAlpha)
+  ctx.lineWidth = CRACK_W
+  ctx.lineJoin = 'round'
+  ctx.lineCap = 'round'
+  for (let i = 0; i < n; i++) {
+    const x = box.x1 + rng() * box.w
+    const y = box.y1 + rng() * box.h
+    const way = (rng() * 2 - 1) * CRACK_TILT + (rng() < HALF ? 0 : Math.PI)
+    Strata.layerAt(x, y).rock < CRACK_ROCK && crack(ctx, rng, x, y, way, CRACK_LEN + rng() * CRACK_LEN_RANGE, true)
+  }
+  ctx.restore()
+}
+function crack(ctx, rng, x, y, way, len, branch) {
+  const n = CRACK_SEGS + Math.floor(rng() * CRACK_SEGS_RANGE)
+  let a = way
+  let px = x
+  let py = y
+  ctx.beginPath()
+  ctx.moveTo(px, py)
+  for (let i = 0; i < n; i++) {
+    a += (rng() * 2 - 1) * CRACK_BEND
+    px += Math.cos(a) * len / n
+    py += Math.sin(a) * len / n
+    ctx.lineTo(px, py)
+    branch && i === n >> 1 && rng() < CRACK_BRANCH && crackBranch(ctx, rng, px, py, a, len)
+  }
+  ctx.stroke()
+}
+function crackBranch(ctx, rng, x, y, a, len) {
+  ctx.stroke()
+  crack(ctx, rng, x, y, a + (rng() < HALF ? 1 : -1) * CRACK_TILT, len * BRANCH_SHARE, false)
+  ctx.beginPath()
+  ctx.moveTo(x, y)
 }
 //
 // The block resized to SOIL_SCALE, once per page: the block over a copy of

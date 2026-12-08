@@ -82,9 +82,10 @@ export function create(cfg) {
 /**
  * Runs the surface's springs on by this frame's time.
  * @param {Object} inst - Water instance
+ * @param {number} [dt] - Seconds to run it on by (the frame's own when left out)
  */
-export function onUpdate(inst) {
-  Wave.onUpdate(inst.wave, inst.k.dt())
+export function onUpdate(inst, dt = inst.k.dt()) {
+  Wave.onUpdate(inst.wave, dt)
 }
 
 /**

@@ -561,9 +561,9 @@ export function keepAll(school) {
  * @param {{x: number, y: number}|null} [ctx.dread] - The lurker plant's head, feared (see DREAD_R)
  * @param {(prey: Object) => void} ctx.onCatch - A firefly was eaten
  * @param {(x: number, strength: number) => void} ctx.onSplash - It broke the surface
+ * @param {number} [dt] - Seconds to run it on by (the frame's own when left out)
  */
-export function onUpdate(inst, ctx) {
-  const dt = inst.k.dt()
+export function onUpdate(inst, ctx, dt = inst.k.dt()) {
   if (dt <= 0) return
   inst.modeT += dt
   inst.cooldown -= dt

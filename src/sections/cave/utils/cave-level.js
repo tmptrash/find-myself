@@ -10,6 +10,7 @@ import { set, get } from '../../../utils/progress.js'
 import { initTouchInput, isTouchDevice } from '../../../utils/touch-input.js'
 import { hudLeftWorldX } from '../../../utils/fullscreen.js'
 import { goToMenuAfterAssets } from '../../../utils/lesson-assets.js'
+import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { registerNativeTeardown } from '../../../utils/engine-switch.js'
 import { bindBackToMenuKeys, releaseGamePhysicalKeys, getRGB } from '../../../utils/helper.js'
 import { applyForestHudSharpBake } from '../../forest/utils/forest-focus-depth.js'
@@ -106,6 +107,36 @@ const FLY_FEAR = { hero: 190, newt: 120, louse: 75, runner: 100, beast: 230, hop
 // to this many px either way off it.
 //
 const JUMPER_SPREAD = 60
+//
+// The flies' spots (Layout.FLY_COUNT of them, more round again: the layers
+// panel): laid out once per page from FLY_SEED — points of the cave's
+// open air FLY_CLEAR px clear of the soil (so none in a burrow's narrow
+// way) and of the lake's water, none nearer another than FLY_APART px
+// (FLY_TRIES looks at the most).
+// The hero standing still (no faster than HERO_STILL px/s, on the ground,
+// for HERO_CALM s) is no fear of theirs but a lure (cave-fly.js); once he
+// moves — runs, jumps — he is their fear again at once. Near the view
+// (SEEN_PAD px round it) the grasshoppers and the flies live in full;
+// farther out cheaply (see their modules), the flies there no fear of
+// one another.
+//
+const FLY_SEED = 6061
+const FLY_CLEAR = 40
+const FLY_APART = 130
+const FLY_TRIES = 6000
+const HERO_STILL = 20
+const HERO_CALM = 0.7
+const SEEN_PAD = 120
+//
+// The lake's life lives in full only while the lake is near the view:
+// lakeBox, LAKE_PAD px round its water, LAKE_ABOVE px over its surface
+// (what rises out of it); else every LAKE_EVERY-th frame, at most
+// LAKE_DT_MOST s at once (updateLakeSide).
+//
+const LAKE_PAD = 150
+const LAKE_ABOVE = 500
+const LAKE_EVERY = 3
+const LAKE_DT_MOST = 0.06
 const PERCH_STEP = 14
 const PERCH_CAP = [-0.15, 0, 0.15]
 const STONE_LEAP = 40
@@ -877,6 +908,16 @@ function build(k, opts) {
     stoneFrom: null,
     jumperParts: null,
     flyPerches: null,
+    flyHomes: null,
+    jumperView: { left: 0, top: 0, right: 0, bottom: 0 },
+    heroStill: 0,
+    heroWasX: 0,
+    heroWasY: 0,
+    drawView: { left: 0, top: 0, right: 0, bottom: 0 },
+    lakeBox: lakeBoxOf(),
+    lakeSeen: true,
+    lakeSkip: 0,
+    lakeLag: 0,
     hoppers: [],
     flies: [],
     flyThreats: [],
@@ -1001,10 +1042,11 @@ function onUpdate(inst) {
   updateEco(inst)
   updateRunners(inst)
   updateJumpers(inst)
-  updateLurker(inst)
+  updateLakeSide(inst)
   releaseSwarm(inst)
   driveSwarm(inst)
-  updateLakeLife(inst)
+  Pool.onUpdate(inst.pool)
+  UpperLake.onUpdate(inst.upperLake, k.dt())
   char?.exists?.() && keepOnRide(inst, char)
   for (let i = 0; i < inst.stalkRoots.length; i++) StalkRoots.onUpdate(inst.stalkRoots[i], k.dt())
   trackPaces(inst)
@@ -1025,7 +1067,37 @@ function onUpdate(inst) {
   const focus = heroFocus(inst)
   CaveSound.onUpdate(inst.caveSound, k.dt(), focus)
   View.follow(inst.view, focus.x, focus.y, focus.vy, focus.grounded)
+  View.worldRect(inst.view, inst.drawView)
+  inst.lakeSeen = overlapsRect(inst.drawView, inst.lakeBox)
   inst.fps && FpsCounter.onUpdate(inst.fps)
+}
+//
+// The lake's life — its water, fish, giant, lurker, trumpeter, pads,
+// striders, bubbles: every frame while the lake is near the view
+// (lakeSeen: lakeBox round it); else every LAKE_EVERY-th frame, run on by
+// the time gone since (no more than LAKE_DT_MOST s at once) — on as ever,
+// for a third of the work, and nothing of it drawn.
+//
+function updateLakeSide(inst) {
+  inst.lakeLag += inst.k.dt()
+  inst.lakeSkip = inst.lakeSeen ? 0 : (inst.lakeSkip + 1) % LAKE_EVERY
+  if (inst.lakeSkip) return
+  const dt = Math.min(LAKE_DT_MOST, inst.lakeLag)
+  inst.lakeLag = 0
+  updateLurker(inst, dt)
+  updateLakeLife(inst, dt)
+}
+function overlapsRect(view, box) {
+  return box.x2 > view.left && box.x1 < view.right && box.y2 > view.top && box.y1 < view.bottom
+}
+//
+// The rect round the lake (see LAKE_PAD, LAKE_ABOVE) its life is seen in
+// (measured once per level: its water's deepest bed).
+//
+function lakeBoxOf() {
+  let bed = Layout.LAKE_SURFACE_Y
+  Ground.waterColumns().beds.forEach(y => Number.isNaN(y) || (bed = Math.max(bed, y)))
+  return { x1: Layout.LAKE_X1 - LAKE_PAD, x2: Layout.LAKE_X2 + LAKE_PAD, y1: Layout.LAKE_SURFACE_Y - LAKE_ABOVE, y2: bed + LAKE_PAD }
 }
 function updateHero(inst, char) {
   //
@@ -1117,13 +1189,15 @@ function updateEco(inst) {
 }
 //
 // The grasshoppers and the flies (cave-hopper.js, cave-fly.js), each at
-// its spot (Layout.HOPPERS, Layout.FLIES), all from one atlas of parts.
+// its spot (Layout.HOPPERS; the flies' laid out: flyHomes), all from one
+// atlas of parts.
 //
 function createJumpers(inst) {
   inst.jumperParts = JumperParts.create(inst.k)
   inst.flyPerches = flyPerches(inst)
+  inst.flyHomes = flyHomes()
   setKindCount(inst, Layers.LAYER.HOPPERS, Layout.HOPPERS.length)
-  setKindCount(inst, Layers.LAYER.FLIES, Layout.FLIES.length)
+  setKindCount(inst, Layers.LAYER.FLIES, inst.flyHomes.length)
 }
 //
 // The i-th grasshopper or fly: at its kind's spots in turn — a
@@ -1137,8 +1211,22 @@ function newHopper(inst, i) {
   return Hopper.create({ k: inst.k, parts: inst.jumperParts, x: spot.x + off, y: spot.y })
 }
 function newFly(inst, i) {
-  const spot = Layout.FLIES[i % Layout.FLIES.length]
+  const spot = inst.flyHomes[i % inst.flyHomes.length]
   return Fly.create({ k: inst.k, parts: inst.jumperParts, x: spot.x, y: spot.y, perches: inst.flyPerches })
+}
+//
+// The flies' spots (see FLY_SEED).
+//
+function flyHomes() {
+  const rng = createSeededRandom(FLY_SEED)
+  const out = []
+  for (let n = 0; n < FLY_TRIES && out.length < Layout.FLY_COUNT; n++) {
+    const x = rng() * Layout.WORLD_W
+    const y = rng() * Layout.WORLD_H
+    if (!Surface.isOpenAir(x, y, FLY_CLEAR) || Layout.isInLake(x, y) || out.some(p => Math.hypot(p.x - x, p.y - y) < FLY_APART)) continue
+    out.push({ x, y })
+  }
+  return out
 }
 //
 // What the flies may land on besides the soil: every spot the aphids sit
@@ -1166,9 +1254,27 @@ function flyPerches(inst) {
 function updateJumpers(inst) {
   const dt = inst.k.dt()
   const hero = heroPos(inst)
-  for (let i = 0; i < inst.hoppers.length; i++) Hopper.onUpdate(inst.hoppers[i], dt, hero)
-  const count = flyThreats(inst, hero)
-  for (let i = 0; i < inst.flies.length; i++) Fly.onUpdate(inst.flies[i], dt, inst.flyThreats, count)
+  const view = View.worldRect(inst.view, inst.jumperView)
+  const calm = heroCalm(inst, hero, dt)
+  for (let i = 0; i < inst.hoppers.length; i++) Hopper.onUpdate(inst.hoppers[i], dt, hero, nearView(view, inst.hoppers[i]))
+  const count = flyThreats(inst, calm ? null : hero)
+  for (let i = 0; i < inst.flies.length; i++) Fly.onUpdate(inst.flies[i], dt, inst.flyThreats, count, calm ? hero : null, nearView(view, inst.flies[i]))
+}
+//
+// Whether the hero has stood still long enough to be no fear of the
+// flies (see HERO_CALM).
+//
+function heroCalm(inst, hero, dt) {
+  const char = inst.heroInst?.character
+  const moved = hero ? Math.hypot(hero.x - inst.heroWasX, hero.y - inst.heroWasY) : 0
+  const still = Boolean(hero) && dt > 0 && moved <= HERO_STILL * dt && char.isGrounded?.() === true
+  inst.heroStill = still ? inst.heroStill + dt : 0
+  inst.heroWasX = hero?.x ?? 0
+  inst.heroWasY = hero?.y ?? 0
+  return inst.heroStill >= HERO_CALM
+}
+function nearView(view, at) {
+  return at.x > view.left - SEEN_PAD && at.x < view.right + SEEN_PAD && at.y > view.top - SEEN_PAD && at.y < view.bottom + SEEN_PAD
 }
 //
 // What the flies fear this frame, laid out in a pool kept between frames
@@ -1185,7 +1291,7 @@ function flyThreats(inst, hero) {
   for (let i = 0; i < inst.hoppers.length && shows(inst, Layers.LAYER.HOPPERS); i++) addThreat(inst, inst.hoppers[i].x, inst.hoppers[i].y, FLY_FEAR.hopper)
   for (let i = 0; i < inst.striders.length && shows(inst, Layers.LAYER.STRIDERS); i++) addThreat(inst, inst.striders[i].x, inst.striders[i].y, FLY_FEAR.strider)
   shows(inst, Layers.LAYER.SLUG) && addThreat(inst, inst.slug.head, inst.slug.y, FLY_FEAR.slug)
-  for (let i = 0; i < inst.flies.length && shows(inst, Layers.LAYER.FLIES); i++) addThreat(inst, inst.flies[i].x, inst.flies[i].y, FLY_FEAR.fly, inst.flies[i])
+  for (let i = 0; i < inst.flies.length && shows(inst, Layers.LAYER.FLIES); i++) Fly.isSeen(inst.flies[i]) && addThreat(inst, inst.flies[i].x, inst.flies[i].y, FLY_FEAR.fly, inst.flies[i])
   return inst.threatCount
 }
 function addThreat(inst, x, y, r, who = null) {
@@ -1199,12 +1305,12 @@ function addThreat(inst, x, y, r, who = null) {
 }
 function drawHoppers(inst) {
   if (!shows(inst, Layers.LAYER.HOPPERS)) return
-  const view = View.worldRect(inst.view)
+  const view = inst.drawView
   for (let i = 0; i < inst.hoppers.length; i++) Hopper.onDraw(inst.hoppers[i], view)
 }
 function drawFlies(inst) {
   if (!shows(inst, Layers.LAYER.FLIES)) return
-  const view = View.worldRect(inst.view)
+  const view = inst.drawView
   for (let i = 0; i < inst.flies.length; i++) Fly.onDraw(inst.flies[i], view)
 }
 function startleRunners(inst, at) {
@@ -2588,54 +2694,54 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_WORLD), { draw: () => drawWorld(inst) }])
   k.add([k.z(Z_FIREFLIES), { draw: () => drawFireflies(inst) }])
   k.add([k.z(Z_HAGGY), { draw: () => drawHaggy(inst) }])
-  k.add([k.z(Z_BLOOD), { draw: () => Eco.onDrawBlood(inst.eco, View.worldRect(inst.view)) }])
+  k.add([k.z(Z_BLOOD), { draw: () => Eco.onDrawBlood(inst.eco, inst.drawView) }])
   k.add([k.z(Z_HAGGY_BACK), { draw: () => drawHaggyBehind(inst) }])
   k.add([k.z(Z_DROWN_HERO), { draw: () => drawDrowningHero(inst) }])
   k.add([k.z(Z_TERRAIN), { draw: () => drawTerrain(inst) }])
-  k.add([k.z(Z_SLUG), { draw: () => shows(inst, Layers.LAYER.SLUG) && Slug.onDraw(inst.slug) }])
+  k.add([k.z(Z_SLUG), { draw: () => shows(inst, Layers.LAYER.SLUG) && Slug.onDraw(inst.slug, inst.drawView) }])
   k.add([k.z(Z_RUNNERS), { draw: () => drawRunners(inst) }])
   k.add([k.z(Z_HOPPERS), { draw: () => drawHoppers(inst) }])
   k.add([k.z(Z_ECO + Z_FLIES_OVER_ECO), { draw: () => drawFlies(inst) }])
-  k.add([k.z(Z_PAVE_BACK), { draw: () => LakeBed.onDrawBack(k) }])
+  k.add([k.z(Z_PAVE_BACK), { draw: () => inst.lakeSeen && LakeBed.onDrawBack(k) }])
   k.add([k.z(Z_GIANT), { draw: () => drawGiant(inst) }])
   k.add([k.z(Z_FISH), { draw: () => drawFish(inst) }])
   k.add([k.z(Z_LURKER), { draw: () => drawPads(inst) }])
   k.add([k.z(Z_LURKER), { draw: () => drawTrumpet(inst) }])
-  k.add([k.z(Z_TRUMPET_SHINE), { draw: () => shows(inst, Layers.LAYER.TRUMPET) && Trumpet.onDrawShine(inst.trumpet, View.worldRect(inst.view)) }])
+  k.add([k.z(Z_TRUMPET_SHINE), { draw: () => inst.lakeSeen && shows(inst, Layers.LAYER.TRUMPET) && Trumpet.onDrawShine(inst.trumpet, inst.drawView) }])
   k.add([k.z(Z_LURKER), { draw: () => drawRosette(inst) }])
   k.add([k.z(Z_LURKER), { draw: () => drawLurker(inst, false) }])
   k.add([k.z(Z_LURKER_PLANTS), { draw: () => lurkerLayer(inst) === Z_LURKER_PLANTS && drawLurker(inst, true) }])
   k.add([k.z(Z_LURKER_OUT), { draw: () => lurkerLayer(inst) === Z_LURKER_OUT && drawLurker(inst, true) }])
   k.add([k.z(Z_LURKER_TOP), { draw: () => lurkerLayer(inst) === Z_LURKER_TOP && drawLurker(inst, true) }])
-  k.add([k.z(Z_WATER), { draw: () => CaveLake.onDraw(inst.lake, View.worldRect(inst.view)) }])
-  k.add([k.z(Z_POOL_BED), { draw: () => Pool.onDrawBed(inst.pool, View.worldRect(inst.view)) }])
-  k.add([k.z(Z_POOL), { draw: () => Pool.onDraw(inst.pool, View.worldRect(inst.view)) }])
-  k.add([k.z(Z_UPPER_BED), { draw: () => UpperLake.onDrawBed(inst.upperLake, View.worldRect(inst.view)) }])
-  k.add([k.z(Z_UPPER_CHANNELS), { draw: () => UpperLake.onDrawChannels(inst.upperLake, View.worldRect(inst.view)) }])
-  k.add([k.z(Z_WATER), { draw: () => UpperLake.onDraw(inst.upperLake, View.worldRect(inst.view)) }])
+  k.add([k.z(Z_WATER), { draw: () => inst.lakeSeen && CaveLake.onDraw(inst.lake, inst.drawView) }])
+  k.add([k.z(Z_POOL_BED), { draw: () => Pool.onDrawBed(inst.pool, inst.drawView) }])
+  k.add([k.z(Z_POOL), { draw: () => Pool.onDraw(inst.pool, inst.drawView) }])
+  k.add([k.z(Z_UPPER_BED), { draw: () => UpperLake.onDrawBed(inst.upperLake, inst.drawView) }])
+  k.add([k.z(Z_UPPER_CHANNELS), { draw: () => UpperLake.onDrawChannels(inst.upperLake, inst.drawView) }])
+  k.add([k.z(Z_WATER), { draw: () => UpperLake.onDraw(inst.upperLake, inst.drawView) }])
   k.add([k.z(Z_LAKE_SURFACE), { draw: () => drawLakeSurface(inst) }])
-  k.add([k.z(Z_ECO), { draw: () => Eco.onDraw(inst.eco, View.worldRect(inst.view)) }])
-  k.add([k.z(Z_STONE), { draw: () => Stone.onDraw(inst.stone, View.worldRect(inst.view)) }])
-  k.add([k.z(Z_NEWTS), { draw: () => Eco.onDrawNewts(inst.eco, View.worldRect(inst.view)) }])
+  k.add([k.z(Z_ECO), { draw: () => Eco.onDraw(inst.eco, inst.drawView) }])
+  k.add([k.z(Z_STONE), { draw: () => Stone.onDraw(inst.stone, inst.drawView) }])
+  k.add([k.z(Z_NEWTS), { draw: () => Eco.onDrawNewts(inst.eco, inst.drawView) }])
   k.add([k.z(Z_NEWTS), { draw: () => drawCoiledRunners(inst) }])
   k.add([k.z(Z_BITTEN_HERO), { draw: () => drawBittenByNewt(inst) }])
   k.add([k.z(Z_BITTEN_HERO), { draw: () => drawCoiledHero(inst) }])
   k.add([k.z(Z_LIGHTS), { draw: () => drawLights(inst) }])
-  k.add([k.z(Z_FRONT_PLANTS), { draw: () => Front.onDraw(inst.front, View.worldRect(inst.view), Front.FRONT_PART.PLANTS) }])
-  k.add([k.z(Z_FRONT), { draw: () => Front.onDraw(inst.front, View.worldRect(inst.view), Front.FRONT_PART.STONES) }])
+  k.add([k.z(Z_FRONT_PLANTS), { draw: () => Front.onDraw(inst.front, inst.drawView, Front.FRONT_PART.PLANTS) }])
+  k.add([k.z(Z_FRONT), { draw: () => Front.onDraw(inst.front, inst.drawView, Front.FRONT_PART.STONES) }])
   k.add([k.z(Z_GIANT_DEBUG), { draw: () => inst.giantDebug && Giant.onDrawDebug(inst.giant) }])
   inst.layers && k.add([k.z(Z_LAYERS), { draw: () => Layers.onDraw(inst.layers) }])
   k.add([k.z(Z_FRAME), { draw: () => View.onDrawFrame(inst.view) }])
 }
 function drawWorld(inst) {
-  const view = View.worldRect(inst.view)
+  const view = inst.drawView
   shows(inst, Layers.LAYER.BACKDROP) && Backdrop.onDraw(inst.backdrop, view)
 }
 function drawTerrain(inst) {
-  const view = View.worldRect(inst.view)
+  const view = inst.drawView
   Terrain.onDraw(inst.terrain, view, shows(inst, Layers.LAYER.ROCK_PLANTS))
-  shows(inst, Layers.LAYER.ALGAE) && CaveLake.onDrawAlgae(inst.lake)
-  shows(inst, Layers.LAYER.MUSHROOM) && Lantern.onDraw(inst.lantern)
+  inst.lakeSeen && shows(inst, Layers.LAYER.ALGAE) && CaveLake.onDrawAlgae(inst.lake)
+  shows(inst, Layers.LAYER.MUSHROOM) && Lantern.onDraw(inst.lantern, view)
   Drip.onDraw(inst.drip)
 }
 //
@@ -2652,23 +2758,23 @@ function drawHaggyBehind(inst) {
   shows(inst, Layers.LAYER.HAGGY) && Haggy.onDrawBehind(inst.haggy)
 }
 function drawGiant(inst) {
-  shows(inst, Layers.LAYER.GIANT) && Giant.onDraw(inst.giant, View.worldRect(inst.view), drawHeldFish)
+  inst.lakeSeen && shows(inst, Layers.LAYER.GIANT) && Giant.onDraw(inst.giant, inst.drawView, drawHeldFish)
 }
 function drawPads(inst) {
-  shows(inst, Layers.LAYER.PADS) && Pads.onDraw(inst.pads, View.worldRect(inst.view))
+  inst.lakeSeen && shows(inst, Layers.LAYER.PADS) && Pads.onDraw(inst.pads, inst.drawView)
 }
 function drawTrumpet(inst) {
-  shows(inst, Layers.LAYER.TRUMPET) && Trumpet.onDraw(inst.trumpet, View.worldRect(inst.view), inst.trumpetDraw)
+  inst.lakeSeen && shows(inst, Layers.LAYER.TRUMPET) && Trumpet.onDraw(inst.trumpet, inst.drawView, inst.trumpetDraw)
 }
 function drawRosette(inst) {
-  shows(inst, Layers.LAYER.LURKER) && Lurker.onDrawRosette(inst.lurker, View.worldRect(inst.view))
+  inst.lakeSeen && shows(inst, Layers.LAYER.LURKER) && Lurker.onDrawRosette(inst.lurker, inst.drawView)
 }
 //
 // The additive glow over the world: the cave's fireflies going in and out
 // of the mushroom, and its own.
 //
 function drawLights(inst) {
-  const view = View.worldRect(inst.view)
+  const view = inst.drawView
   shows(inst, Layers.LAYER.FIREFLIES) && Fireflies.onDrawNest(inst.fireflies, view.top, view.bottom)
   shows(inst, Layers.LAYER.SWARM) && Swarm.onDraw(inst.swarm)
 }
@@ -2900,7 +3006,7 @@ function drawHaggyHeld(inst, prey, at, angle, bites, kick, chew, claws, jaws = n
 // in the lake near it; not while he is safe after a respawn) and the
 // runners about.
 //
-function updateLurker(inst) {
+function updateLurker(inst, dt) {
   const ctx = inst.lurkerCtx
   const char = inst.heroInst?.character
   ctx.hero = heroFor(inst, Layers.LAYER.LURKER)
@@ -2908,8 +3014,8 @@ function updateLurker(inst) {
   ctx.giant = Giant.bodyLine(inst.giant)
   Lurker.bear(inst.lurker, ridesLurker(inst))
   Pads.bear(inst.pads, ridesPads(inst))
-  Pads.onUpdate(inst.pads)
-  Lurker.onUpdate(inst.lurker, ctx)
+  Pads.onUpdate(inst.pads, dt)
+  Lurker.onUpdate(inst.lurker, ctx, dt)
 }
 //
 // Whether the lurker may take a runner: both shown, the runner about.
@@ -3023,7 +3129,7 @@ function lurkerLayer(inst) {
   return ridesLurker(inst) ? Z_LURKER_OUT : Z_LURKER_TOP
 }
 function drawLurker(inst, over) {
-  shows(inst, Layers.LAYER.LURKER) && Lurker.onDraw(inst.lurker, View.worldRect(inst.view), (prey, at, angle, size) => (prey.runner ? Runner.drawHeld(prey.runner, at, angle, size) : drawEatenHero(inst, at, angle)), over)
+  inst.lakeSeen && shows(inst, Layers.LAYER.LURKER) && Lurker.onDraw(inst.lurker, inst.drawView, (prey, at, angle, size) => (prey.runner ? Runner.drawHeld(prey.runner, at, angle, size) : drawEatenHero(inst, at, angle)), over)
 }
 //
 // The hero stuck in the lurker's jaws (or the climber's hand): his calm
@@ -3311,7 +3417,7 @@ function settleThrow(inst, char) {
 }
 function drawRunners(inst) {
   if (!shows(inst, Layers.LAYER.RUNNERS)) return
-  const view = View.worldRect(inst.view)
+  const view = inst.drawView
   inst.runners.forEach(runner => runner.coiled || Runner.onDraw(runner, view))
 }
 //
@@ -3320,7 +3426,7 @@ function drawRunners(inst) {
 //
 function drawCoiledRunners(inst) {
   if (!shows(inst, Layers.LAYER.RUNNERS)) return
-  const view = View.worldRect(inst.view)
+  const view = inst.drawView
   inst.runners.forEach(runner => runner.coiled && Runner.onDraw(runner, view))
 }
 //
@@ -3334,10 +3440,8 @@ function drawCoiledRunners(inst) {
 // the giant; bubbles rise from the bed (and out of the fish's mouths) now
 // and then.
 //
-function updateLakeLife(inst) {
-  CaveLake.onUpdate(inst.lake)
-  Pool.onUpdate(inst.pool)
-  UpperLake.onUpdate(inst.upperLake, inst.k.dt())
+function updateLakeLife(inst, dt) {
+  CaveLake.onUpdate(inst.lake, dt)
   const ctx = inst.fishCtx
   const char = inst.heroInst?.character
   const hero = !inst.dead && char?.exists?.() ? char.pos : null
@@ -3348,14 +3452,14 @@ function updateLakeLife(inst) {
   ctx.swarmPrey.forEach(fly => ctx.prey.push(fly))
   ctx.swarm = Swarm.center(inst.swarm)
   const fish = shows(inst, Layers.LAYER.FISH)
-  Giant.onUpdate(inst.giant, { school: inst.fish, headOf: Fish.swimmingHead, canEat: fish && shows(inst, Layers.LAYER.GIANT) ? Fish.isSmall : noEating, middleOf: Fish.middle, onChase: Fish.bolt, onSeize: Fish.seize, onHold: Fish.hold, onEat: Fish.eat, onBreath: (exhale, x) => onGiantBreath(inst, exhale, x) })
+  Giant.onUpdate(inst.giant, { school: inst.fish, headOf: Fish.swimmingHead, canEat: fish && shows(inst, Layers.LAYER.GIANT) ? Fish.isSmall : noEating, middleOf: Fish.middle, onChase: Fish.bolt, onSeize: Fish.seize, onHold: Fish.hold, onEat: Fish.eat, onBreath: (exhale, x) => onGiantBreath(inst, exhale, x) }, dt)
   ctx.threats.length = 0
   inst.drown && hero && ctx.threats.push(hero)
   ctx.giant = Giant.bodyLine(inst.giant)
-  inst.fish.forEach(fish => Fish.onUpdate(fish, ctx))
+  inst.fish.forEach(fish => Fish.onUpdate(fish, ctx, dt))
   inst.trumpetCtx.school = fish && shows(inst, Layers.LAYER.TRUMPET) ? inst.fish : NO_PREY
-  Trumpet.onUpdate(inst.trumpet, inst.trumpetCtx)
-  Bubbles.onUpdate(inst.bubbles, Fish.swimmingMouths(inst.fish, inst.fishMouths))
+  Trumpet.onUpdate(inst.trumpet, inst.trumpetCtx, dt)
+  Bubbles.onUpdate(inst.bubbles, Fish.swimmingMouths(inst.fish, inst.fishMouths), dt)
   const fears = inst.striderFears
   fears.length = 0
   hero && fears.push(hero)
@@ -3371,8 +3475,8 @@ function updateLakeLife(inst) {
   lurker && fears.push(lurker)
   const ridden = ridesStrider(inst)
   inst.striders.forEach(strider => Strider.bear(strider, strider === ridden ? inst.heroInst.direction || 1 : 0))
-  StriderBridge.onUpdate(inst.bridge, ridden)
-  inst.striders.forEach(strider => Strider.onUpdate(strider, fears, inst.striders))
+  StriderBridge.onUpdate(inst.bridge, ridden, dt)
+  inst.striders.forEach(strider => Strider.onUpdate(strider, fears, inst.striders, dt))
 }
 function noEating() {
   return false
@@ -3413,8 +3517,8 @@ function drawHeldFish(fish, view, cut) {
 // The fish far to near (deeper in z first), then the sand they spill.
 //
 function drawFish(inst) {
-  if (!shows(inst, Layers.LAYER.FISH)) return
-  const view = View.worldRect(inst.view)
+  if (!inst.lakeSeen || !shows(inst, Layers.LAYER.FISH)) return
+  const view = inst.drawView
   inst.fish.sort((a, b) => Fish.depth(b) - Fish.depth(a))
   inst.fish.forEach(fish => Fish.onDraw(fish, view))
   inst.fish.forEach(fish => Fish.onDrawSand(fish))
@@ -3427,7 +3531,8 @@ function drawFish(inst) {
 // switch between them is one more batch for the GPU.
 //
 function drawLakeSurface(inst) {
-  const view = View.worldRect(inst.view)
+  if (!inst.lakeSeen) return
+  const view = inst.drawView
   const striders = shows(inst, Layers.LAYER.STRIDERS)
   shows(inst, Layers.LAYER.FISH) && inst.fish.forEach(fish => Fish.onDrawSplash(fish))
   Bubbles.onDraw(inst.bubbles, view)
@@ -3438,7 +3543,7 @@ function drawLakeSurface(inst) {
   striders && inst.striders.forEach(strider => Strider.onDraw(strider, view))
 }
 function drawFireflies(inst) {
-  const view = View.worldRect(inst.view)
+  const view = inst.drawView
   shows(inst, Layers.LAYER.FIREFLIES) && Fireflies.onDraw(inst.fireflies, view.top, view.bottom)
 }
 //

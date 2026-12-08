@@ -339,9 +339,9 @@ export function create(cfg) {
  * @param {(fish: Object, at: Object, angle: number, dir: Object, share: number) => void} ctx.holdFish - Holds it with its middle at `at` (Fish.hold)
  * @param {(fish: Object) => void} ctx.onCatch - It has eaten that fish (it is gone)
  * @param {(at: {x: number, y: number}) => void} ctx.onSpit - It spat the hero out (his centre now)
+ * @param {number} [dt] - Seconds to run it on by (the frame's own when left out)
  */
-export function onUpdate(inst, ctx) {
-  const dt = inst.k.dt()
+export function onUpdate(inst, ctx, dt = inst.k.dt()) {
   if (dt <= 0) return
   inst.stateT += dt
   const near = nearFish(inst, ctx)

@@ -568,9 +568,9 @@ export function create(cfg) {
  * @param {(fish: Object, from: {x: number, y: number}) => void} ctx.onFishLunge - It is about to lunge at a fish from its head
  * @param {(at: {x: number, y: number}) => void} ctx.onLungeSnap - Its jaws snapped shut at the end of a lunge
  * @param {{pts: Array<{x: number, y: number}>}|null} ctx.giant - The giant's body in the lake (its spine, head first), else null
+ * @param {number} [dt] - Seconds to run it on by (the frame's own when left out)
  */
-export function onUpdate(inst, ctx) {
-  const dt = inst.k.dt()
+export function onUpdate(inst, ctx, dt = inst.k.dt()) {
   if (dt <= 0) return
   inst.stateT += dt
   inst.sway += SWAY_HZ * FULL_TURN * dt

@@ -105,9 +105,9 @@ export function create(cfg) {
  * then out of a fish's mouth, every bubble rising, the pops fading.
  * @param {Object} inst - Bubbles instance
  * @param {Array<{at: {x: number, y: number}, size: number}>} [mouths=[]] - The swimming fish's mouths (their head, their size; the same object for a fish all along)
+ * @param {number} [dt] - Seconds to run it on by (the frame's own when left out)
  */
-export function onUpdate(inst, mouths = []) {
-  const dt = inst.k.dt()
+export function onUpdate(inst, mouths = [], dt = inst.k.dt()) {
   if (dt <= 0) return
   inst.burstIn -= dt
   inst.burstIn <= 0 && burst(inst)

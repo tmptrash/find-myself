@@ -59,9 +59,9 @@ export function create(cfg) {
  * hero stands on one of them too), scattering them.
  * @param {Object} inst - Bridge instance
  * @param {Object|null} ridden - The strider the hero stands on, or null
+ * @param {number} [dt] - Seconds to run it on by (the frame's own when left out)
  */
-export function onUpdate(inst, ridden) {
-  const dt = inst.k.dt()
+export function onUpdate(inst, ridden, dt = inst.k.dt()) {
   if (inst.holdLeft > 0) {
     retreat(inst, Boolean(ridden))
     ridden || (inst.holdLeft -= dt)

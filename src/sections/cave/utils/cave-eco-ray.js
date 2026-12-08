@@ -55,10 +55,11 @@ export function create(k) {
  * Casts a ray down onto the ground round a spot.
  * @param {number} x - World X
  * @param {number} y - World Y of the spot
+ * @param {boolean} [still=false] - Onto the ground alone, past what moves (a curled woodlouse's top)
  * @returns {number|null} World Y of the ground there, null for none within reach
  */
-export function down(x, y) {
-  const at = Ground.raycast(x, y - UP, UP + DEPTH)
+export function down(x, y, still = false) {
+  const at = Ground.raycast(x, y - UP, UP + DEPTH, still)
   return at === null ? null : at + sag(x, at)
 }
 

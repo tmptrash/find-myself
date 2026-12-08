@@ -524,9 +524,9 @@ export function create(cfg) {
  * @param {(fish: Object, at: Object, angle: number, dir: Object, share: number) => void} ctx.onHold - Holds a fish in the jaws (Fish.hold)
  * @param {(fish: Object) => void} ctx.onEat - A fish is swallowed (gone)
  * @param {(exhale: boolean, x: number) => void} ctx.onBreath - It breathes out (true) or in at world X
+ * @param {number} [dt] - Seconds to run it on by (the frame's own when left out)
  */
-export function onUpdate(inst, ctx) {
-  const dt = inst.k.dt()
+export function onUpdate(inst, ctx, dt = inst.k.dt()) {
   if (dt <= 0) return
   inst.modeT += dt
   updatePuffs(inst, dt)

@@ -31,6 +31,11 @@ const DUST_GRAIN_SEED = 9320
 export const LANTERN_H = 92
 const BAKE_SCALE = 2
 const TINT = 0.55
+//
+// It is drawn (its crumbs and dust too) only within VIEW_PAD px of the
+// view.
+//
+const VIEW_PAD = 160
 const BYTE_MAX = 255
 //
 // The cap a falling hero bounces off: its share of the width, and its top
@@ -277,9 +282,11 @@ export function onUpdate(inst, heroInst) {
  * Draws the mushroom (squashed by its spring), then the crumbs falling
  * off it and its dust.
  * @param {Object} inst - Lantern instance
+ * @param {{left: number, top: number, right: number, bottom: number}} [view] - Visible world rect (none: drawn wherever it is)
  */
-export function onDraw(inst) {
+export function onDraw(inst, view = null) {
   const k = inst.k
+  if (view && (inst.x + inst.w + VIEW_PAD < view.left || inst.x - inst.w - VIEW_PAD > view.right || inst.y + VIEW_PAD < view.top || inst.y - LANTERN_H - VIEW_PAD > view.bottom)) return
   k.drawSprite({
     sprite: SPRITE,
     pos: k.vec2(inst.x, inst.y),

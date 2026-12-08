@@ -38,8 +38,10 @@ import * as Platform from './cave-platform.js'
 //   none is left about there), the burrow under the depths' stalk-eye
 //   (PITS: a woodlice's burrow as a newts' is laid — a V, its two mouths
 //   either side of the eye, out of its reach, their ways down to the one
-//   chamber under its foot, Layout.PIT; `pit`: the eye's roots show
-//   across it, not cut away behind it), and
+//   chamber under its foot, Layout.PIT: each way down by uneven legs and
+//   wandering (`wander` px), never a straight cut, flattening as it comes
+//   to the chamber, so the V's bottom is a rounded bowl, no sharp corner;
+//   `pit`: the eye's roots show across it, not cut away behind it), and
 //   the newts' (NEWT_BURROWS): each of theirs one deep chamber (`room`: its
 //   middle at x, `deep` px under the floor's top there) with two mouths
 //   or more in its floor, a way from each down to it — a newt goes in at
@@ -111,10 +113,10 @@ const PITS = [
     floor: Layout.PIT.on,
     kind: HOLE_KIND.LOUSE,
     room: { x: Layout.PIT.x, deep: Layout.PIT.deep },
-    shape: { half: 11, wall: 11, room: [26, 18], bend: 50 },
+    shape: { half: 11, wall: 11, room: [36, 22], bend: 36, wander: 5 },
     mouths: [
-      { x: Layout.PIT.x1, side: 1, legs: [[22, 30]] },
-      { x: Layout.PIT.x2, side: -1, legs: [[22, 30]] }
+      { x: Layout.PIT.x1, side: 1, legs: [[20, 28], [34, 40], [30, 26], [44, 38], [36, 22]] },
+      { x: Layout.PIT.x2, side: -1, legs: [[24, 32], [28, 30], [40, 36], [32, 24], [42, 30]] }
     ]
   }
 ]

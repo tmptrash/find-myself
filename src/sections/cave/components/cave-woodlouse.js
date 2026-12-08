@@ -81,9 +81,14 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // across all its ways: none lies on another at its bottom. Its rest
 // over, it goes out by the way it came in — that mouth shut (plugged, or
 // the hero standing on it), by another into the same chamber; with every
-// one of them shut it stays down there till one opens (lying curled — or
-// gnawing at the roots there, `gnaw`: cave-eco.js, opened out, nibbling
-// GNAW_PX px to and fro along its way at GNAW_HZ rad/s). A burrow holds as many as lie IN_LINE
+// one of them shut it crawls on up its own way till its snout is at the
+// mouth (SNOUT px of its body short of the way's top: against the hero's
+// feet, or the stone lying in it) and stops there, IN_LINE behind one
+// stopped before it. Stopped there WAIT_TURN s, it turns back down and
+// out by another way, if one is open by then. Shut in a pit with enough
+// others, it goes back down and gnaws at the roots there (`gnaw`:
+// cave-eco.js — opened out, nibbling GNAW_PX px to and fro along its way
+// at GNAW_HZ rad/s). A burrow holds as many as lie IN_LINE
 // apart from its chamber's end up to DEN_FIT px under its mouth: one
 // making for a full one goes elsewhere (fleeing, it curls up; a ball
 // rolls on over it); while its mouth is not clear (one in it near the
@@ -170,6 +175,7 @@ const SHAKE_TIME = 0.5
 const TREMBLE = 0.06
 const TORN_HALF = 6.5
 const MOUTH = { CLEAR: 0, BUSY: 1, FULL: 2 }
+const EXIT = { NONE: -1, WAIT: -2 }
 const BALL_FEEL = [-0.7, -0.35, 0, 0.35, 0.7]
 //
 // Its ball's picture is no round wheel: the shell stands SHELL_OUT px out
@@ -218,6 +224,8 @@ const DEN_LOOK = 4
 const DEN_AWAY = 34
 const GNAW_PX = 3
 const GNAW_HZ = 14
+const SNOUT = 2
+const WAIT_TURN = 2
 const CURL_TIME = 0.4
 const CURL_R = 66
 const OPEN = 5
@@ -431,6 +439,8 @@ export function create(cfg) {
     restR: false,
     plug: null,
     gnaw: false,
+    leaving: false,
+    waited: 0,
     home: nearestHole(cfg.holes, cfg.floor.i, cfg.x, -1),
     into: -1,
     den: -1,
@@ -1139,14 +1149,18 @@ function goDown(inst, eco, hole) {
 // curled there once that one lies still too — asleep till its time is
 // up, or till it feels safe again —, then, opened, walking out the way
 // it came in, or another into the same chamber (once those nearer the
-// mouth have gone, and its mouth is not shut: exitOf; one on its way out
-// waits where it is while its mouth is shut). Gnawing, it stays.
+// mouth have gone: leave), up to its mouth while that is shut (walkOut).
+// Told to gnaw, one on its way out turns back down; gnawing, it stays.
 //
 function burrow(inst, dt, eco) {
   const hole = inst.holes[inst.den]
   const ahead = aheadOf(inst, eco)
   const end = rowEnd(inst, ahead)
   const there = !ahead || ahead.stage === DEN.REST
+  if (inst.gnaw && inst.stage === DEN.OUT) {
+    inst.stage = DEN.IN
+    inst.leaving = false
+  }
   if (inst.stage === DEN.FALL) {
     const v = Math.min(DEN_ROLL_MOST, Math.abs(inst.vx) + DEN_ROLL * dt)
     const s = Math.max(inst.denS, Math.min(end, inst.denS + v * dt))
@@ -1158,9 +1172,9 @@ function burrow(inst, dt, eco) {
     inst.denS = Math.max(inst.denS, Math.min(end, inst.denS + WALK * dt))
     inst.stage = inst.denS >= end && there ? DEN.REST : DEN.IN
   } else if (inst.stage === DEN.REST) {
-    !inst.gnaw && rested(inst, eco) && inst.curl >= 1 && leave(inst, eco)
-  } else if (inst.curl <= 0 && !isShut(hole)) {
-    inst.denS -= (hole.tunnel ? TUNNEL_WALK : WALK) * dt
+    inst.leaving ? leave(inst, eco) : !inst.gnaw && rested(inst, eco) && inst.curl >= 1 && leave(inst, eco)
+  } else if (inst.curl <= 0) {
+    walkOut(inst, dt, eco, hole)
   }
   placeInDen(inst, dt)
   inst.stage === DEN.OUT && inst.denS <= 0 && comeOut(inst, eco, inst.holes[inst.den])
@@ -1169,38 +1183,77 @@ function burrow(inst, dt, eco) {
 // Its rest over in a chamber: out by the first way that lets it (see
 // exitOf) — by another way into the chamber, once it has crawled down to
 // the chamber's middle (where every way ends), taken over onto that way
-// there — or on down there.
+// there; with every mouth shut, up its own way (to its snout at the
+// mouth: walkOut); while an open one is not free yet, on down there.
 //
 function leave(inst, eco) {
   const out = exitOf(inst, eco)
-  if (out < 0) return
-  if (out !== inst.den && inst.denS < inst.holes[inst.den].den.len - ARRIVE) {
+  if (out === EXIT.WAIT) return
+  if (out >= 0 && out !== inst.den && inst.denS < inst.holes[inst.den].den.len - ARRIVE) {
     inst.stage = DEN.IN
+    inst.leaving = true
     return
   }
-  if (out !== inst.den) {
+  if (out === EXIT.NONE && !wayOut(inst, eco, inst.den, inst.denS)) return
+  inst.leaving = false
+  if (out >= 0 && out !== inst.den) {
     inst.den = out
     inst.denS = inst.holes[out].den.len
   }
   wakeUp(inst)
 }
 //
+// On its way out: up its way — while its mouth is shut, no farther than
+// its snout at the mouth, nor nearer than IN_LINE behind one on the way
+// before it (outStop); stopped at a shut mouth WAIT_TURN s, back down for
+// another way out if one is open now.
+//
+function walkOut(inst, dt, eco, hole) {
+  const stop = outStop(inst, eco, hole)
+  const step = (hole.tunnel ? TUNNEL_WALK : WALK) * dt
+  inst.denS = Math.max(stop, inst.denS - step)
+  inst.waited = isShut(hole) && inst.denS - stop < ARRIVE ? inst.waited + dt : 0
+  if (inst.waited < WAIT_TURN) return
+  inst.waited = 0
+  const out = exitOf(inst, eco)
+  if (out < 0 || out === inst.den) return
+  inst.stage = DEN.IN
+  inst.leaving = true
+}
+//
+// How far up its way one going out may come now (px along it from the
+// mouth): its snout at a shut mouth (see SNOUT), IN_LINE behind the
+// nearest one before it on the way.
+//
+function outStop(inst, eco, hole) {
+  let stop = isShut(hole) ? LEN * HALF - SNOUT : -Infinity
+  for (let i = 0; i < eco.lice.length; i++) {
+    const other = eco.lice[i]
+    if (other !== inst && other.live && other.den === inst.den && other.denS < inst.denS) stop = Math.max(stop, other.denS + IN_LINE)
+  }
+  return stop
+}
+//
 // The way out it may take now: its own, else another of its burrow's
 // into the same chamber — one whose mouth is not shut, that no other
 // woodlouse still lies in nearer the mouth (wayOut) and that has none
 // within IN_LINE px of its end (one gone out that way just now: they
-// leave in a row, never one on another); -1: none.
+// leave in a row, never one on another); EXIT.WAIT while one is open but
+// not free yet, EXIT.NONE with every mouth shut.
 //
 function exitOf(inst, eco) {
   const hole = inst.holes[inst.den]
-  if (!isShut(hole) && wayOut(inst, eco, inst.den, inst.denS)) return inst.den
+  let open = !isShut(hole)
+  if (open && wayOut(inst, eco, inst.den, inst.denS)) return inst.den
   const mates = hole.mates ?? []
   for (let i = 0; i < mates.length; i++) {
     const mate = mates[i]
+    if (mate === inst.den || isShut(inst.holes[mate])) continue
+    open = true
     const len = inst.holes[mate].den.len
-    if (mate !== inst.den && !isShut(inst.holes[mate]) && wayOut(inst, eco, mate, len) && !eco.lice.some(other => other.live && other.den === mate && len - other.denS < IN_LINE)) return mate
+    if (wayOut(inst, eco, mate, len) && !eco.lice.some(other => other.live && other.den === mate && len - other.denS < IN_LINE)) return mate
   }
-  return -1
+  return open ? EXIT.WAIT : EXIT.NONE
 }
 //
 // Whether a burrow's mouth is shut: plugged (a ball, a stone in it) or
@@ -2083,7 +2136,7 @@ function move(inst, dt, eco, seen) {
   inst.stood = eco.hero.ride === inst.id
   inst.calm = inst.stood ? 0 : inst.calm
   startleOn(inst, dt)
-  const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING || (inst.den >= 0 && inst.stage === DEN.REST && !inst.gnaw)
+  const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING || (inst.den >= 0 && inst.stage === DEN.REST && !inst.gnaw && !inst.leaving)
   inst.curl = Math.max(0, Math.min(1, inst.curl + (ball ? dt : -dt) / (CURL_TIME * inst.pace.curl)))
   inst.placed = inst.placed && !inst.coiled
   if (inst.coiled) return

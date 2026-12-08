@@ -19,6 +19,7 @@ import { resetPhysicalInputLayer } from "./helper.js"
 import { unlockWaterStepsAudio, unlockEarTreeWhisperAudio, watchEngineAudio } from "./sound.js"
 import { fitPageSize, pageHeight, pageWidth } from "./page-size.js"
 import { unloadSprite } from "./sprite-unload.js"
+import { settledWithin } from './settled-within.js'
 
 //
 // The engine can boot in two resolution modes:
@@ -602,12 +603,6 @@ function buildSoundTasks(k) {
     ['whisper', './sounds/compact/whisper.m4a']
   ]
   return sounds.map(([name, path]) => () => settledWithin(k.loadSound(name, path), LOAD_STALL_MS))
-}
-//
-// A load's promise, settled within `ms` at the latest (else let go of).
-//
-function settledWithin(load, ms) {
-  return Promise.race([Promise.resolve(load), new Promise(resolve => setTimeout(resolve, ms))])
 }
 /**
  * Run a list of async task factories with a fixed concurrency limit.

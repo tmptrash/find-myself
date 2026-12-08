@@ -812,6 +812,7 @@ These rules complement sections 3, 13, 14, and 15. They describe **how procedura
 
 - Walkable ground reads as a **value band** separate from walls; top edge often has a lighter rim (grass, moss, lit stone); mass below stays darker.
 - Ground/platform **bottoms**: broken or wavy silhouettes, not perfect rectangles.
+- **New caves, walls, faces and burrows are never ruler-straight and never bend at a right angle**: uneven, a little chaotic, as in nature — a wall face by uneven steps and small shelves, a burrow's way wandering by legs of uneven length, a floor rising into a wall as a heap of scree, never a square inner corner.
 - **Nothing “alive green” below the ground line** unless the design explicitly calls for it — roots and underfill match soil/rock tones.
 - Large flat ground strips should not **steal attention** from the play path (value and saturation controlled in section cfg).
 

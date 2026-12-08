@@ -500,28 +500,21 @@ export function openWay(inst) {
 }
 
 /**
- * The pit's mouth nearest a world X within `reach` px of it: its index
- * among the burrows' mouths and its X (null: none).
+ * The pit's mouths: each one's index among the burrows' mouths and its X.
  * @param {Object} inst - The world
- * @param {number} x - World X
- * @param {number} reach - Px
- * @returns {{i: number, x: number}|null}
+ * @returns {Array<{i: number, x: number}>}
  */
-export function pitMouth(inst, x, reach) {
-  let best = -1
-  for (const i of inst.pit.holes) {
-    const d = Math.abs(inst.holes[i].x - x)
-    d <= reach && (best < 0 || d < Math.abs(inst.holes[best].x - x)) && (best = i)
-  }
-  return best < 0 ? null : { i: best, x: inst.holes[best].x }
+export function pitMouths(inst) {
+  return inst.pit.holes.map(i => ({ i, x: inst.holes[i].x }))
 }
 
 /**
  * A burrow's mouth (by its index) plugged by something lying in it (the
- * depths' stone): nothing goes in or out there.
+ * depths' stone) — nothing goes in or out there —, or (`by` null) that
+ * gone from it.
  * @param {Object} inst - The world
  * @param {number} i - The mouth's index
- * @param {Object} by - What lies in it
+ * @param {Object|null} by - What lies in it
  */
 export function plug(inst, i, by) {
   inst.holes[i].plug = by

@@ -1,24 +1,28 @@
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from '../utils/cave-atlas.js'
+import * as Ground from '../utils/cave-ground.js'
 import * as Layout from '../utils/cave-layout.js'
-import * as Platform from '../utils/cave-platform.js'
 //
 // The stone in the depths (Layout.PIT_STONE): a big rock of the cave's
 // own kit (Atlas piece PIECE, H px tall — bigger than any stone lying
 // about, and shaded toward the room's dark only SHADE of what the front
 // stones are: it stands out as a thing to move —, grained; baked once per
-// live k) lying on the
-// floor's soil, its foot SINK_IN px into it, tilted as the soil under it
-// runs. The hero pushes it along before him (press): walking into its
-// side on the ground he moves it PUSH of his step — he goes on at that
-// share of his pace — never past the floor's end (END_PAD px short of
-// it); jumping into it, or once it is stuck, it stops him. Its top is a
-// line he may stand on (`line`: rounded off toward its ends, its body
-// BODY_W of its picture's width). Pushed onto the pit's right mouth
-// (within PLUG_REACH px of it: Layout.PIT x2) it drops into it — its foot
-// SINK px down the mouth — and stays there for good, plugging it
-// (cave-eco.js: nothing goes in or out there).
+// live k) lying on the floor's walking line, its foot SINK_IN px into it,
+// tilted as that line runs under it — both eased (FOOT_EASE, TILT_EASE a
+// second): it rides over the floor's small bumps, never jolts.
+// The hero pushes it before him (update): walking into its side on the
+// ground he drives it at PUSH of his pace, the stone gathering that
+// speed over a moment (PUSH_EASE a second: it is heavy) and sliding on a
+// little once he stops (slowed by DRAG px/s²) — he goes no faster than it
+// moves; jumping into it, it stops him. It goes no nearer the floor's ends
+// than END_PAD px. Its top is a line he may stand on (`line`: rounded off
+// toward its ends, its body BODY_W of its picture's width).
+// Over a mouth of the pit (Layout.PIT) it sinks into it, SINK px at the
+// mouth's middle (less and less out to SINK_SPAN px either side), and
+// plugs it while it lies within PLUG_REACH px of it (plugging: cave-eco.js
+// — nothing goes in or out there); sliding on there unpushed, it settles
+// in that hollow and stops; pushed on, it rises out of it again.
 //
 const PIECE = 'rock0'
 const H = 60
@@ -28,9 +32,14 @@ const TOP_UP = 0.92
 const TOP_ROUND = 0.3
 const SINK_IN = 3
 const SINK = 12
-const PUSH = 0.45
-const END_PAD = 40
+const SINK_SPAN = 34
 const PLUG_REACH = 12
+const PUSH = 0.45
+const PUSH_EASE = 5
+const DRAG = 450
+const FOOT_EASE = 14
+const TILT_EASE = 10
+const END_PAD = 40
 const PRESS_UNDER = 10
 const LINE_ID = 'pitStone'
 const SPRITE = 'cave0-pit-stone'
@@ -42,11 +51,12 @@ const DEG = 180 / Math.PI
 const bakedFor = new WeakSet()
 
 /**
- * Lays the stone on its floor (or, kept from before, in the pit's mouth).
+ * Lays the stone on its floor: where it was left (kept), else at its
+ * spot.
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
- * @param {number} cfg.mouthX - World X of the pit's mouth it plugs
- * @param {boolean} [cfg.stuck=false] - It lies in that mouth already
+ * @param {Array<{i: number, x: number}>} cfg.mouths - The pit's mouths it may plug (their indices among the burrows' mouths, their X)
+ * @param {number} [cfg.x] - Where it was left (world X)
  * @returns {Object} Stone inst
  */
 export function create(cfg) {
@@ -54,58 +64,71 @@ export function create(cfg) {
   const p = Layout.PLATFORMS.find(q => q.id === Layout.PIT_STONE.on)
   const w = Atlas.widthAt(PIECE, H)
   bake(k, w)
+  const half = w * BODY_W * HALF
   const inst = {
     k,
     p,
     w,
-    half: w * BODY_W * HALF,
-    mouthX: cfg.mouthX,
-    x2: p.x2 - END_PAD,
-    x: cfg.stuck ? cfg.mouthX : Layout.PIT_STONE.x,
+    half,
+    mouths: cfg.mouths,
+    x1: p.x1 + END_PAD + half,
+    x2: p.x2 - END_PAD - half,
+    x: 0,
+    vx: 0,
     foot: 0,
     angle: 0,
-    stuck: Boolean(cfg.stuck),
     line: null,
     pos: k.vec2(0, 0)
   }
+  inst.x = Math.max(inst.x1, Math.min(inst.x2, cfg.x ?? Layout.PIT_STONE.x))
+  inst.foot = footAt(inst, inst.x)
+  inst.angle = tiltAt(inst, inst.x)
   inst.line = { moving: true, id: LINE_ID, span: () => ({ x1: inst.x - inst.half, x2: inst.x + inst.half }), at: x => topAt(inst, x) }
-  settle(inst)
   return inst
 }
 
 /**
- * The hero against its side this frame (moved from fromX to x, his feet
- * at `feet`, `half` px either side of his middle): on the ground he
- * pushes it on before him; how far he must go back across so he only
- * touches it (0: he is not in it).
+ * Moves the stone on by a frame — pushed by the hero against its side
+ * (on the ground, walking into it), else sliding to a stop — and says
+ * how far he must go back across so he only touches it.
  * @param {Object} inst - Stone inst
- * @param {number} fromX - His X last frame
- * @param {number} x - His X now
- * @param {number} feet - His feet's Y
- * @param {number} half - His half width
- * @param {boolean} grounded - Whether he walks on the ground
- * @returns {number} Px to move him back by (signed)
+ * @param {number} dt - Frame time (s)
+ * @param {{fromX: number, x: number, feet: number, half: number, grounded: boolean}|null} hero - The hero this frame (his X before and after his own move, his feet's Y, his half width, whether he walks on the ground); null while he is not in play
+ * @returns {number} Px to move him back by (signed; 0: he is not in it)
  */
-export function press(inst, fromX, x, feet, half, grounded) {
-  const side = Math.sign(inst.x - fromX) || 1
-  if (feet < (topAt(inst, x) ?? inst.foot - H) + PRESS_UNDER) return 0
-  const over = side * (x + side * half - (inst.x - side * inst.half))
-  if (over <= 0) return 0
-  const move = grounded && !inst.stuck ? over * PUSH : 0
-  const to = Math.max(inst.mouthX, Math.min(inst.x2, inst.x + side * move))
-  const moved = Math.abs(to - inst.x)
-  inst.x = to
-  inst.x - inst.mouthX <= PLUG_REACH ? plugIn(inst) : settle(inst)
-  return -side * (over - moved)
+export function update(inst, dt, hero) {
+  const side = hero ? Math.sign(inst.x - hero.fromX) || 1 : 1
+  const pace = hero && dt > 0 ? (hero.x - hero.fromX) / dt : 0
+  const pushing = hero && hero.grounded && pace * side > 0 && overOf(inst, hero, side) > 0
+  if (pushing) inst.vx += (pace * PUSH - inst.vx) * (1 - Math.exp(-PUSH_EASE * dt))
+  else inst.vx = plugging(inst) >= 0 ? 0 : Math.sign(inst.vx) * Math.max(0, Math.abs(inst.vx) - DRAG * dt)
+  const to = inst.x + inst.vx * dt
+  const x = Math.max(inst.x1, Math.min(inst.x2, to))
+  x !== to && (inst.vx = 0)
+  inst.x = x
+  inst.foot += (footAt(inst, x) - inst.foot) * (1 - Math.exp(-FOOT_EASE * dt))
+  inst.angle += (tiltAt(inst, x) - inst.angle) * (1 - Math.exp(-TILT_EASE * dt))
+  return hero ? -side * Math.max(0, overOf(inst, hero, side)) : 0
 }
 
 /**
- * Whether it lies in the pit's mouth (see PLUG_REACH).
+ * The pit's mouth it plugs now (its index among the burrows' mouths; -1:
+ * none — see PLUG_REACH).
+ * @param {Object} inst - Stone inst
+ * @returns {number}
+ */
+export function plugging(inst) {
+  const mouth = inst.mouths.find(m => Math.abs(m.x - inst.x) <= PLUG_REACH)
+  return mouth ? mouth.i : -1
+}
+
+/**
+ * Whether it lies still (not pushed, not sliding).
  * @param {Object} inst - Stone inst
  * @returns {boolean}
  */
-export function isStuck(inst) {
-  return inst.stuck
+export function isStill(inst) {
+  return inst.vx === 0
 }
 
 /**
@@ -118,23 +141,35 @@ export function onDraw(inst, view) {
   inst.k.drawSprite({ sprite: SPRITE, pos: inst.pos.set(inst.x, inst.foot + PAD), anchor: 'bot', angle: inst.angle })
 }
 //
-// In the mouth for good: dropped into it, plugging it.
+// How far the hero's leading edge has gone into its side (px; 0 or less:
+// not in it) — none while he stands on it (his feet not PRESS_UNDER px
+// under its top there).
 //
-function plugIn(inst) {
-  inst.x = inst.mouthX
-  inst.stuck = true
-  settle(inst)
+function overOf(inst, hero, side) {
+  if (hero.feet < (topAt(inst, hero.x) ?? inst.foot - H) + PRESS_UNDER) return 0
+  return side * (hero.x + side * hero.half - (inst.x - side * inst.half))
 }
 //
-// Its foot on the soil under it — the highest of it across its body,
-// SINK_IN px into it (down the mouth by SINK once stuck) — and its tilt
-// as the soil runs from one end of its body to the other.
+// Where its foot rests at X: on the floor's walking line, SINK_IN px into
+// it, sunk into a pit's mouth there (see SINK_SPAN).
 //
-function settle(inst) {
-  const left = Platform.surfaceAt(inst.p, inst.x - inst.half)
-  const right = Platform.surfaceAt(inst.p, inst.x + inst.half)
-  inst.foot = Math.min(left, right, Platform.surfaceAt(inst.p, inst.x)) + SINK_IN + (inst.stuck ? SINK : 0)
-  inst.angle = Math.atan2(right - left, inst.half * 2) * DEG
+function footAt(inst, x) {
+  let sink = 0
+  for (const mouth of inst.mouths) {
+    const u = Math.max(0, 1 - Math.abs(mouth.x - x) / SINK_SPAN)
+    sink = Math.max(sink, SINK * u * u * (3 - 2 * u))
+  }
+  return walkAt(inst, x) + SINK_IN + sink
+}
+//
+// Its tilt at X (degrees): as the walking line runs from one end of its
+// body to the other.
+//
+function tiltAt(inst, x) {
+  return Math.atan2(walkAt(inst, x + inst.half) - walkAt(inst, x - inst.half), inst.half * 2) * DEG
+}
+function walkAt(inst, x) {
+  return Ground.walkOn(inst.p, x) ?? Layout.topAt(inst.p, x)
 }
 //
 // Its top at X (null off it): TOP_UP of its height over its foot in the

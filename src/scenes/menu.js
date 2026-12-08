@@ -41,6 +41,7 @@ import * as ConfirmDialog from '../components/confirm-dialog.js'
 import * as QuestionDrift from '../components/question-drift.js'
 import { addForestFilmGrainOverlayLayer, applyForestFilmGrainToCanvas } from '../sections/forest/utils/forest-parallax-grain.js'
 import { isTouchDevice } from '../utils/touch-input.js'
+import { settledWithin, FONT_WAIT_MS } from '../utils/settled-within.js'
 //
 // Level list: a vertical column of levels, the hero standing left of it as
 // the cursor. A level the player can enter shows its picture (the forest's
@@ -1815,7 +1816,7 @@ async function bakeMenuAssets(k, size) {
   await BootLoader.yieldForGpu(MENU_PREWARM_YIELD_FRAMES)
   CaveMenuBg.prewarm(k, k.width(), k.height())
   await BootLoader.yieldForGpu(MENU_PREWARM_YIELD_FRAMES)
-  await document.fonts?.load?.(`${MENU_HINT_SIZE}px ${MENU_TEXT_FONT}`)
+  await settledWithin(document.fonts?.load?.(`${MENU_HINT_SIZE}px ${MENU_TEXT_FONT}`), FONT_WAIT_MS)
   loadMenuAssets(k)
   menuPrewarmedSize.set(k, size)
 }

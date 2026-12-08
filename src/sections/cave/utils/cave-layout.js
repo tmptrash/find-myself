@@ -218,7 +218,10 @@ export const POCKET_POOL = { on: 'passage', x1: 4140, x2: WORLD_W - WALL_COLLIDE
 // The slab's underside (PASSAGE_UNDER, world Y's, eased between the knots
 // as a ledge's are) is the depths' ceiling, high over their floor all
 // along; past it the slab's mass comes down steeply to under the world's
-// bottom, its face meeting the depths' floor a little right of
+// bottom — by uneven steps (knots close and of uneven rise, steep runs
+// and small shelves by turns, each eased: a broken rock face, no smooth
+// curve) — its face meeting the depths'
+// floor a little right of
 // DEPTHS_END (where that floor runs on into it, DEPTHS_JOIN_PAD px on: its
 // soil fills under the slab's face as that leans away right toward the
 // bottom; no ragged underside of
@@ -229,18 +232,21 @@ const SHAFT_X = 210
 const DEPTHS_END = 2520
 const JOIN_EDGE_PAD = 20
 const DEPTHS_JOIN_PAD = 140
-const PASSAGE_UNDER = [[SHAFT_X, 2150], [480, 2184], [760, 2162], [1040, 2198], [1320, 2170], [1600, 2214], [1900, 2186], [2200, 2228], [2380, 2290], [2470, 2420], [2620, 3200]]
+const DEPTHS_MEET_Y = 2760
+const PASSAGE_UNDER = [[SHAFT_X, 2150], [480, 2184], [760, 2162], [1040, 2198], [1320, 2170], [1600, 2214], [1900, 2186], [2200, 2228], [2380, 2290], [2436, 2336], [2450, 2420], [2494, 2462], [2506, 2560], [2534, 2596], [2546, 2700], [2576, 2850], [2600, 2930], [2610, 3040], [2650, 3250]]
 //
 // The depths' floor (world Y's): from the left wall, where the woodlice
 // live (5), lightly rolling on past the burrow under the stalk-eye (6: its
 // mouths at PIT x1 and x2, its chamber DEEP px under the eye) to a low
 // rise the stone lies on (7: PIT_STONE), the floor falling gently from it
 // toward the burrow's right mouth — pushed that way, the stone comes to
-// that mouth and closes it — then on to the slab's face.
+// that mouth and closes it — then on to the slab's face, rising into it
+// as a heap of scree (DEPTHS_MEET_Y at the floor's end and on up under the
+// slab's mass): no square corner where the two meet.
 //
 export const PIT = { on: 'depths', x1: 900, x: 1150, x2: 1400, deep: 210 }
 export const PIT_STONE = { on: 'depths', x: 1660 }
-const DEPTHS_TOP = [[0, 2786], [140, 2796], [300, 2784], [470, 2796], [640, 2788], [790, 2798], [PIT.x1, 2800], [1020, 2806], [PIT.x, 2800], [1280, 2806], [PIT.x2, 2798], [1530, 2786], [1650, 2770], [1760, 2774], [1880, 2790], [2060, 2798], [2240, 2788], [2400, 2796], [DEPTHS_END, 2794]]
+const DEPTHS_TOP = [[0, 2786], [140, 2796], [300, 2784], [470, 2796], [640, 2788], [790, 2798], [PIT.x1, 2800], [1020, 2806], [PIT.x, 2800], [1280, 2806], [PIT.x2, 2798], [1530, 2786], [1650, 2770], [1760, 2774], [1880, 2790], [2060, 2798], [2240, 2788], [2380, 2792], [2450, 2784], [DEPTHS_END, DEPTHS_MEET_Y], [2600, 2690]]
 //
 // A lake lies over the chamber's right end in the ceiling's soil, seen cut
 // away from the side, its water up out of the world's top: from its steep
@@ -306,7 +312,7 @@ export const PLATFORMS = [
     y: PASSAGE_TOP[0][1],
     top: PASSAGE_TOP,
     bottom: PASSAGE_UNDER,
-    edgeGap: { x1: DEPTHS_END - JOIN_EDGE_PAD, x2: WORLD_W, y1: DEPTHS_TOP[DEPTHS_TOP.length - 1][1] - JOIN_EDGE_PAD, y2: WORLD_H * 2 },
+    edgeGap: { x1: DEPTHS_END - JOIN_EDGE_PAD, x2: WORLD_W, y1: DEPTHS_MEET_Y - JOIN_EDGE_PAD, y2: WORLD_H * 2 },
     kind: K.LEDGE,
     seed: 59
   },

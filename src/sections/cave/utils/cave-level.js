@@ -84,14 +84,13 @@ const SAFE_STEP = 150
 const KEY_REACHED = 'cave.reached'           // Menu shows the cave's icon once the hero got here
 const KEY_SHOOTERS_DRY = 'cave.shootersDry'  // The thorn shooters have shot each other and withered
 const KEY_GUARD_BLIND = 'cave.guardBlind'    // The slug has blinded the guarding stalk-eye: the way past it is open
-const KEY_PIT_STONE = 'cave.pitStone'        // The depths' stone lies in the pit's right mouth
+const KEY_PIT_STONE = 'cave.pitStone'        // Where the depths' stone was left (world X)
 const KEY_PIT_DRY = 'cave.pitDry'            // The woodlice shut in the pit have gnawed its stalk-eye's roots through
 //
-// The depths' stone is pushed into the pit's mouth within PIT_MOUTH_REACH
-// px of its right end (Layout.PIT x2: the mouth itself may lie a little off
-// it, cave-burrow.js); it is drawn just over the burrows' small animals.
+// A respawn keeps PIT_EYE_CLEAR px off the living stalk-eye over the
+// depths' pit; the depths' stone is drawn just over the burrows' small
+// animals.
 //
-const PIT_MOUTH_REACH = 80
 const PIT_EYE_CLEAR = 240
 const Z_STONE_OVER_ECO = 0.01
 const STONE_LEAP = 40
@@ -853,7 +852,7 @@ function build(k, opts) {
     eco: null,
     stone: null,
     stoneMouth: -1,
-    stonePlugged: false,
+    stoneSaved: null,
     stoneFrom: null,
     pitEye: -1,
     pitDry: get(KEY_PIT_DRY, false),
@@ -1510,27 +1509,33 @@ function blindGuard(inst, atOnce) {
   atOnce || set(KEY_GUARD_BLIND, true)
 }
 //
-// The depths' stone: in the pit's right mouth already (kept:
-// KEY_PIT_STONE — it plugs it at once), else on its floor where it lies.
+// The depths' stone: where it was left (kept: KEY_PIT_STONE), else at its
+// spot.
 //
 function createStone(inst) {
-  const mouth = Eco.pitMouth(inst.eco, Layout.PIT.x2, PIT_MOUTH_REACH)
-  const stone = Stone.create({ k: inst.k, mouthX: mouth.x, stuck: get(KEY_PIT_STONE, false) })
-  inst.stoneMouth = mouth.i
-  inst.stonePlugged = Stone.isStuck(stone)
-  inst.stonePlugged && Eco.plug(inst.eco, mouth.i, stone)
+  const kept = get(KEY_PIT_STONE, null)
+  const stone = Stone.create({ k: inst.k, mouths: Eco.pitMouths(inst.eco), x: typeof kept === 'number' ? kept : undefined })
+  inst.stoneSaved = Math.round(stone.x)
   return stone
 }
 //
-// The pit under the depths' stalk-eye this frame: the stone come to lie
-// in its mouth plugs it (kept from then on); the eye and its roots wither
-// as far as the woodlice shut in it have gnawed them.
+// The pit under the depths' stalk-eye this frame: the mouth the stone
+// lies in is plugged (the one it has left free again), where it has come
+// to rest is kept (written once it lies still somewhere new); the eye and
+// its roots wither as far as the woodlice shut in the pit have gnawed
+// them.
 //
 function updatePit(inst) {
-  if (Stone.isStuck(inst.stone) && !inst.stonePlugged) {
-    inst.stonePlugged = true
-    Eco.plug(inst.eco, inst.stoneMouth, inst.stone)
-    set(KEY_PIT_STONE, true)
+  const mouth = Stone.plugging(inst.stone)
+  if (mouth !== inst.stoneMouth) {
+    inst.stoneMouth >= 0 && Eco.plug(inst.eco, inst.stoneMouth, null)
+    mouth >= 0 && Eco.plug(inst.eco, mouth, inst.stone)
+    inst.stoneMouth = mouth
+  }
+  const x = Math.round(inst.stone.x)
+  if (Stone.isStill(inst.stone) && x !== inst.stoneSaved) {
+    inst.stoneSaved = x
+    set(KEY_PIT_STONE, x)
   }
   const gnawed = Eco.pitGnawed(inst.eco)
   StalkEye.setDry(inst.stalkEyes[inst.pitEye], gnawed)
@@ -1546,18 +1551,18 @@ function onPitGnawed(inst) {
   set(KEY_PIT_DRY, true)
 }
 //
-// The hero against the depths' stone's side, after his own move: walking
-// into it on the ground he pushes it on before him, else (in the air, or
-// once it is stuck) it stops him (Stone.press) — set back as off a wall,
+// The depths' stone moved on by a frame, after the hero's own move:
+// walking into its side on the ground he pushes it on before him, else
+// (in the air) it stops him (Stone.update) — set back as off a wall,
 // before he is drawn. A move longer than STONE_LEAP px (a respawn) is no
 // step into it.
 //
 function pushStone(inst, char) {
   const x = char.pos.x
   const from = inst.stoneFrom ?? x
-  inst.stoneFrom = x
-  if (inst.drown || inst.dead || inst.inTrumpet || !char.has('body') || x === from || Math.abs(x - from) > STONE_LEAP) return
-  const back = Stone.press(inst.stone, from, x, char.pos.y + Layout.HERO_FEET_DY, SIDE_HALF, inst.rodeStep || char.isGrounded())
+  const inPlay = !inst.drown && !inst.dead && !inst.inTrumpet && char.has('body') && Math.abs(x - from) <= STONE_LEAP
+  const hero = inPlay ? { fromX: from, x, feet: char.pos.y + Layout.HERO_FEET_DY, half: SIDE_HALF, grounded: inst.rodeStep || char.isGrounded() } : null
+  const back = Stone.update(inst.stone, inst.k.dt(), hero)
   back && moveBack(inst, char, back)
   inst.stoneFrom = char.pos.x
 }

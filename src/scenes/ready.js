@@ -25,6 +25,7 @@ import {
 } from '../utils/menu-bg-generator.js'
 import { drawForestFilmGrainWorldPatch } from '../sections/forest/utils/forest-parallax-grain.js'
 import * as EyeHud from '../utils/eye-hud.js'
+import { settledWithin, FONT_WAIT_MS } from '../utils/settled-within.js'
 
 //
 // Hint flicker — pinned at the very bottom of the screen so the
@@ -544,10 +545,12 @@ export function sceneReady(k) {
     Fullscreen.setBackVisible(false)
     k.onSceneLeave(() => Fullscreen.setBackVisible(true))
     //
-    // Wait for @font-face fonts to finish loading before any canvas text sampling.
+    // Wait for @font-face fonts to finish loading before any canvas text
+    // sampling — FONT_WAIT_MS at the most: a stalled font request never
+    // keeps the loader up.
     //
     if (document.fonts && document.fonts.ready) {
-      try { await document.fonts.ready } catch {}
+      try { await settledWithin(document.fonts.ready, FONT_WAIT_MS) } catch {}
     }
     if (entry.left) return
     //

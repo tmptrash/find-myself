@@ -50,7 +50,10 @@ const PHASE_OUT = 'out'
 const PHASE_BREAK = 'break'
 //
 // Board: plank size, padding around the question and the tag row, the
-// ragged outline (vertex step and jitter, chamfered corners).
+// ragged outline (vertex step and jitter, chamfered corners). A plate
+// (cfg.paintPlate) shows its face only cfg.plateFaceDrop px under its top:
+// the question goes that much lower, so it has as much plate over it as
+// the tags have under them (BOARD_PAD_BOTTOM).
 //
 const BOARD_W = 640
 //
@@ -302,6 +305,7 @@ const DEG = Math.PI / 180
  * @param {string} [cfg.look=LOOKS.FOREST] - Look of the board (forest signboard or cave leaf)
  * @param {Function} [cfg.paintPlate] - Cave look: paints the board and the tags as plates instead of leaves,
  *   (ctx, x, y, w, h, seed, bare) filling that rect of a canvas (bare: a tag, nothing laid in it)
+ * @param {number} [cfg.plateFaceDrop=0] - How far under a plate's top (px, painted at full size) its face begins
  * @returns {Object} Dialog inst
  */
 export function create(cfg) {
@@ -726,7 +730,9 @@ function bakeSprites(k, cfg, s, look, pal) {
   const lines = cfg.question.split('\n')
   const lineH = Math.ceil(QUESTION_SIZE * TEXT_LINE_HEIGHT)
   const questionH = lines.length * lineH + (lines.length - 1) * QUESTION_LINE_GAP
-  const boardH = (BOARD_PAD_TOP + questionH + QUESTION_TO_TAGS + TAG_H + BOARD_PAD_BOTTOM) * s
+  const plate = cave ? cfg.paintPlate : null
+  const top = plate ? BOARD_PAD_BOTTOM + (cfg.plateFaceDrop ?? 0) * Math.min(1, s) / s : BOARD_PAD_TOP
+  const boardH = (top + questionH + QUESTION_TO_TAGS + TAG_H + BOARD_PAD_BOTTOM) * s
   const key = `${SPRITE_PREFIX}-${look}${cfg.paintPlate ? PLATE_KEY : ''}-${Math.round(s * 1000)}-${cfg.question.length}`
   const load = (name, bake) => {
     k.getSprite(name) || k.loadSprite(name, bake())
@@ -734,9 +740,8 @@ function bakeSprites(k, cfg, s, look, pal) {
   }
   const pad = BAKE_PAD * s
   const hangRoom = cave ? PAD_HANG_ROOM * s : 0
-  const plate = cave ? cfg.paintPlate : null
-  const board = load(`${key}-board`, () => bakeLookBoard(lines, lineH, s, boardH, hangRoom, pal, cave, plate))
-  const tagsY = (BOARD_PAD_TOP + questionH + QUESTION_TO_TAGS + TAG_H / 2) * s
+  const board = load(`${key}-board`, () => bakeLookBoard(lines, lineH, s, boardH, hangRoom, pal, cave, plate, top))
+  const tagsY = (top + questionH + QUESTION_TO_TAGS + TAG_H / 2) * s
   const tagHalfGap = (TAG_W + TAG_GAP) / 2 * s
   const tags = [cfg.yesLabel, cfg.noLabel].map((label, i) => ({
     normal: load(`${key}-tag-${i}`, () => (plate ? bakePlateTag(label, s, false, pal, plate) : bakeTag(label, s, false, cave, pal))),
@@ -820,21 +825,21 @@ function paintDrawnBoard(ctx, pad, w, boardH, s, pal) {
 // The board of a look: the forest plank, the cave's pad leaf or, when the
 // cave look is given a plate painter, its plate.
 //
-function bakeLookBoard(lines, lineH, s, boardH, hangRoom, pal, cave, plate) {
-  if (plate) return bakePlateBoard(lines, lineH, s, boardH, hangRoom, pal, plate)
+function bakeLookBoard(lines, lineH, s, boardH, hangRoom, pal, cave, plate, top) {
+  if (plate) return bakePlateBoard(lines, lineH, s, boardH, hangRoom, pal, plate, top)
   return cave ? bakePadBoard(lines, lineH, s, boardH, hangRoom, pal) : bakeBoard(lines, lineH, s, boardH, pal)
 }
 //
 // The cave board as a plate (painted by the caller) with the painted
 // question.
 //
-function bakePlateBoard(lines, lineH, s, boardH, hangRoom, pal, plate) {
+function bakePlateBoard(lines, lineH, s, boardH, hangRoom, pal, plate, top) {
   const pad = BAKE_PAD * s
   const w = BOARD_W * s
   const canvas = newCanvas(w + pad * 2, boardH + pad * 2 + hangRoom)
   const ctx = canvas.getContext('2d')
   paintScaledPlate(ctx, plate, pad, pad, w, boardH, s, PAD_SEED)
-  paintQuestion(ctx, lines, lineH, pad, w, s, pal)
+  paintQuestion(ctx, lines, lineH, pad, w, s, pal, top)
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
   return canvas
 }
@@ -1010,14 +1015,15 @@ function paintStemKnob(ctx, x, y, s, pal) {
   ctx.fill()
 }
 //
-// The question painted over the board, with a dark shadow.
+// The question painted over the board, with a dark shadow, its first
+// line `top` design px under the board's top.
 //
-function paintQuestion(ctx, lines, lineH, pad, w, s, pal) {
+function paintQuestion(ctx, lines, lineH, pad, w, s, pal, top = BOARD_PAD_TOP) {
   ctx.font = `${Math.round(QUESTION_SIZE * s)}px ${CFG.visual.fonts.regularFull}`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'top'
   lines.forEach((line, i) => {
-    const y = pad + (BOARD_PAD_TOP + i * (lineH + QUESTION_LINE_GAP)) * s
+    const y = pad + (top + i * (lineH + QUESTION_LINE_GAP)) * s
     ctx.fillStyle = pal.textShadow
     ctx.fillText(line, pad + w / 2 + QUESTION_SHADOW * s, y + QUESTION_SHADOW * s)
     ctx.fillStyle = pal.text

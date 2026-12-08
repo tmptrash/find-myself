@@ -141,7 +141,9 @@ const K = PLATFORM_KIND
 // eased between; else a fixed thickness),
 // `joinR` (its right end runs on into the mass next to it — a ground's
 // too: the depths' floor into the corridor slab's —, `joinPad` px on into
-// it, if given), `faceTo` (its
+// it, if given; the hero's walking line runs on to `walkTo`, if given:
+// under that mass, so its face stops him — the animals stop at `x2`),
+// `faceTo` (its
 // free left end shows a face only down to that Y; below it the ledge runs
 // on into the mass next to it), `under` (its underside continues that
 // platform's), `edgeGap` (a box its underside's edge is not laid in) and
@@ -224,7 +226,8 @@ export const POCKET_POOL = { on: 'passage', x1: 4140, x2: WORLD_W - WALL_COLLIDE
 // floor a little right of
 // DEPTHS_END (where that floor runs on into it, DEPTHS_JOIN_PAD px on: its
 // soil fills under the slab's face as that leans away right toward the
-// bottom; no ragged underside of
+// bottom; the hero's walking line DEPTHS_WALK_ON px on under the slab, up
+// to its face; no ragged underside of
 // the slab is laid under that floor's top, JOIN_EDGE_PAD px over it at
 // the most — no seam through the soil there).
 //
@@ -232,6 +235,8 @@ const SHAFT_X = 210
 const DEPTHS_END = 2520
 const JOIN_EDGE_PAD = 20
 const DEPTHS_JOIN_PAD = 140
+const DEPTHS_WALK_ON = 100
+const DEPTHS_WALL_UP = 300
 const DEPTHS_MEET_Y = 2760
 const PASSAGE_UNDER = [[SHAFT_X, 2150], [480, 2184], [760, 2162], [1040, 2198], [1320, 2170], [1600, 2214], [1900, 2186], [2200, 2228], [2380, 2290], [2436, 2336], [2450, 2420], [2494, 2462], [2506, 2560], [2534, 2596], [2546, 2700], [2576, 2850], [2600, 2930], [2610, 3040], [2650, 3250]]
 //
@@ -245,6 +250,13 @@ const PASSAGE_UNDER = [[SHAFT_X, 2150], [480, 2184], [760, 2162], [1040, 2198], 
 // slab's mass): no square corner where the two meet.
 //
 export const PIT = { on: 'depths', x1: 900, x: 1150, x2: 1400, deep: 210 }
+//
+// The depths' right wall (the corridor slab's face there): its face lies
+// between x1 and x2 at any height a body over the depths' floor stands at
+// (from y1 down: DEPTHS_WALL_UP px over where the floor meets it) — a
+// wall the hero is kept off (cave-level.js keepOffWalls).
+//
+export const DEPTHS_WALL = { x1: DEPTHS_END, x2: DEPTHS_END + DEPTHS_WALK_ON, y1: DEPTHS_MEET_Y - DEPTHS_WALL_UP, on: 'passage' }
 export const PIT_STONE = { on: 'depths', x: 1660 }
 const DEPTHS_TOP = [[0, 2786], [140, 2796], [300, 2784], [470, 2796], [640, 2788], [790, 2798], [PIT.x1, 2800], [1020, 2806], [PIT.x, 2800], [1280, 2806], [PIT.x2, 2798], [1530, 2786], [1650, 2770], [1760, 2774], [1880, 2790], [2060, 2798], [2240, 2788], [2380, 2792], [2450, 2784], [DEPTHS_END, DEPTHS_MEET_Y], [2600, 2690]]
 //
@@ -302,6 +314,7 @@ export const PLATFORMS = [
     top: DEPTHS_TOP,
     joinR: true,
     joinPad: DEPTHS_JOIN_PAD,
+    walkTo: DEPTHS_END + DEPTHS_WALK_ON,
     kind: K.GROUND,
     seed: 67
   },

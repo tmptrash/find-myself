@@ -88,11 +88,9 @@ const KEY_PIT_STONE = 'cave.pitStone'        // Where the depths' stone was left
 const KEY_PIT_DRY = 'cave.pitDry'            // The woodlice shut in the pit have gnawed its stalk-eye's roots through
 //
 // A respawn keeps PIT_EYE_CLEAR px off the living stalk-eye over the
-// depths' pit; the depths' stone is drawn just over the burrows' small
-// animals.
+// depths' pit.
 //
 const PIT_EYE_CLEAR = 240
-const Z_STONE_OVER_ECO = 0.01
 const STONE_LEAP = 40
 //
 // Resolves once the level last entered is built (create, whenBuilt).
@@ -121,7 +119,8 @@ const PAGE_HIDE = 'pagehide'
 // plant (behind the soil while its head is
 // under the water, in front of it once out),
 // the runner insects (behind the soil
-// and its plants: they run behind the leaves), terrain, the lake water,
+// and its plants: they run behind the leaves), the depths' stone (behind
+// the soil and its grass too: its foot sunk in them), terrain, the lake water,
 // what is on its surface (the fish's splashes, the water striders), the
 // mushroom's fireflies, the hero and creatures (player z), the stones in
 // front of him, the frame.
@@ -136,6 +135,7 @@ const Z_TERRAIN = Z_WORLD + 0.4
 //
 const Z_STALK_ROOTS = Z_TERRAIN + 0.005
 const Z_RUNNERS = Z_WORLD + 0.38
+const Z_STONE = Z_TERRAIN - 0.002
 const Z_WATER = Z_WORLD + 0.6
 //
 // The trumpeter's open eyes shine through the murky water: over its paint.
@@ -520,6 +520,7 @@ const SIDE_STEP = 6
 // stepped off).
 //
 const WALL_TOUCH = 4
+const WALL_SCAN = 2
 const TOE_RISE = 12
 //
 // Wading in the pool (his feet more than WADE_DEEP px under its level) he
@@ -2253,7 +2254,8 @@ function settleOnStep(inst, char) {
 }
 //
 // Run after the hero's own move each frame (his own update, so he is
-// never drawn in the rock): back out of a wall's broken face (moveBack),
+// never drawn in the rock): back out of a wall's broken face (the side
+// walls', the depths' right wall's: depthsWallX — moveBack),
 // and wading, back into the pool's water (see WADE_DEEP) — only while he
 // is in play (not sinking in the lake with no body, dead, nor in the
 // trumpet). His middle is his X, not his hitbox's (that shifts a few px as
@@ -2268,7 +2270,7 @@ function keepOffWalls(inst, char) {
   const top = box.pos.y
   const bottom = top + box.height
   const left = Layout.wallFaceOver(-1, top, bottom) - WALL_TOUCH + half
-  const right = Layout.wallFaceOver(1, top, bottom) + WALL_TOUCH - half
+  const right = Math.min(Layout.wallFaceOver(1, top, bottom), depthsWallX(mid + half, top, bottom)) + WALL_TOUCH - half
   let x = Math.max(left, Math.min(right, mid))
   const pool = inst.pool
   const wading = Boolean(pool) && bottom > pool.level + WADE_DEEP && mid > pool.x1 && mid < pool.x2 + half
@@ -2277,6 +2279,23 @@ function keepOffWalls(inst, char) {
   const floor = grounded && inst.stepPlatform?.moving ? Ground.walkUnder(mid, bottom - UNDER_REACH, bottom + UNDER_REACH, true)?.platform : null
   floor && (x = offLedge(floor, offLedge(floor, x, half, bottom, -1), half, bottom, 1))
   x !== mid && moveBack(inst, char, x - mid)
+}
+//
+// The depths' right wall (Layout.DEPTHS_WALL) by a body from `top` to
+// `bottom` reaching right to `reach`: the X of its face at the body's top
+// (it leans away right toward the bottom: the top meets it first) — the
+// first X, every WALL_SCAN px from the wall's start, where the slab's
+// underside reaches down to that height; Infinity anywhere else (over the
+// depths, or short of the wall).
+//
+function depthsWallX(reach, top, bottom) {
+  const wall = Layout.DEPTHS_WALL
+  if (bottom < wall.y1 || reach < wall.x1) return Infinity
+  const slab = Layout.PLATFORMS.find(p => p.id === wall.on)
+  for (let x = wall.x1; x <= wall.x2; x += WALL_SCAN) {
+    if (Platform.undersideAt(slab, x) >= top) return x
+  }
+  return Infinity
 }
 //
 // The hero moved `dx` back across (out of a wall, off a side he walked
@@ -2464,7 +2483,7 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_WATER), { draw: () => UpperLake.onDraw(inst.upperLake, View.worldRect(inst.view)) }])
   k.add([k.z(Z_LAKE_SURFACE), { draw: () => drawLakeSurface(inst) }])
   k.add([k.z(Z_ECO), { draw: () => Eco.onDraw(inst.eco, View.worldRect(inst.view)) }])
-  k.add([k.z(Z_ECO + Z_STONE_OVER_ECO), { draw: () => Stone.onDraw(inst.stone, View.worldRect(inst.view)) }])
+  k.add([k.z(Z_STONE), { draw: () => Stone.onDraw(inst.stone, View.worldRect(inst.view)) }])
   k.add([k.z(Z_NEWTS), { draw: () => Eco.onDrawNewts(inst.eco, View.worldRect(inst.view)) }])
   k.add([k.z(Z_NEWTS), { draw: () => drawCoiledRunners(inst) }])
   k.add([k.z(Z_BITTEN_HERO), { draw: () => drawBittenByNewt(inst) }])

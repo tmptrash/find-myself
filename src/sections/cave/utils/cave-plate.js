@@ -12,6 +12,11 @@ import * as Earth from './cave-earth.js'
 // the strips' line their ragged tops stood up past the face as ears.
 //
 const TOP_DROP = 14
+//
+// How far under the plate's top its face begins (the confirm dialog keeps
+// its question that far lower: confirm-dialog.js plateFaceDrop).
+//
+export const FACE_DROP = TOP_DROP + Earth.TOP_INSET
 
 /**
  * Paints a soil plate filling the rect (x, y, w, h) of a canvas.

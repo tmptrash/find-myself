@@ -49,9 +49,12 @@ import * as Foot from '../utils/cave-stalk-foot.js'
 // cave-eco.js) it withers as far as they have gnawed: every colour of it
 // goes DRY_MIX of the way to the dry one at its own lightness (dryTone,
 // as a withered thorn shooter's), its stalk droops DRY_DROOP rad more,
-// its eye half shut (DRY_LID); gnawed through, it is dead — as one
-// blinded, at once: it lets go what it holds and watches, feels and
-// seizes nothing any more, its eye shut.
+// its eye half shut (DRY_LID), and it moves the less and the slower (its
+// sway, its twitches, its leaves: as much as is left of its life);
+// gnawed through, it is dead — as one blinded, at once: it lets go what
+// it holds and watches, feels and seizes nothing any more, its eye shut;
+// once its stalk is drawn back and no longer bowed (STILL_BOW rad at the
+// most) it stands quite still for good, nothing of it moving (`still`).
 //
 const Z = CFG.visual.zIndex.player - 0.5
 const Z_OVER = CFG.visual.zIndex.player + 0.6
@@ -310,6 +313,7 @@ const THRASH_TOSS_SWAP = 0.75
 const THRASH_TOSS_EASE = 12
 const DRY_DROOP = 0.7
 const DRY_LID = 0.5
+const STILL_BOW = 0.01
 const HALF = 0.5
 
 /**
@@ -418,6 +422,7 @@ export function create(cfg) {
     colors: creatureColors(k),
     paint: null,
     dry: 0,
+    still: false,
     dryTo: getRGB(k, CAVE_CFG.creature.dry),
     blind: false,
     thrash: 0,
@@ -448,10 +453,12 @@ export function create(cfg) {
 }
 
 /**
- * Sways the stalk and turns the eye. Call once per frame.
+ * Sways the stalk and turns the eye (nothing once it is dead and still).
+ * Call once per frame.
  * @param {Object} inst - Stalk-eye inst
  */
 export function onUpdate(inst) {
+  if (inst.still) return
   const dt = inst.k.dt()
   thrashOn(inst, dt)
   const seen = !inst.blind && inst.findSight(inst.eye.x, inst.eye.y, WATCH_REACH, inst.sight)
@@ -465,17 +472,18 @@ export function onUpdate(inst) {
   armUp(inst, dt)
   const calm = Math.max(inst.fury, closeness(TENSE_FAR, TENSE_NEAR, dist)) * (1 - inst.spent) * inst.awake
   inst.tension += (calm - inst.tension) * Math.min(1, dt * TENSE_EASE)
-  inst.time += dt * (1 + (TENSE_SWAY_SPEED - 1) * inst.tension)
+  inst.time += dt * (1 + (TENSE_SWAY_SPEED - 1) * inst.tension) * (1 - inst.dry)
   watchPrey(inst, dt)
   leanToward(inst, seen ? inst.sight : null, dist, dt)
   poseStalk(inst)
   runCoil(inst, dt)
   keepOverGround(inst)
   inst.tipW += ((inst.coil.stage === STAGE.NONE ? inst.wTip : inst.wBase * COIL_W) - inst.tipW) * Math.min(1, dt * TIP_EASE)
-  Foot.sway(inst.foot, inst.time)
+  Foot.sway(inst.foot, inst.time, 1 - inst.dry)
   squint(inst, dt)
   aimEye(inst, seen, dt)
   tickBlink(inst, dt)
+  inst.still = inst.dry >= 1 && inst.coil.stage === STAGE.NONE && Math.abs(inst.bow) < STILL_BOW
 }
 
 /**
@@ -1187,7 +1195,7 @@ function poseStalk(inst) {
   pts[0].y = inst.y
   for (let i = 1; i <= SEGMENTS; i++) {
     const u = i / SEGMENTS
-    const sway = (Math.sin(inst.time * SWAY_SPEED - i * SWAY_LAG) * SWAY + Math.sin(inst.joltT * JOLT_HZ - i * SWAY_LAG) * JOLT * inst.jolt) * u
+    const sway = (Math.sin(inst.time * SWAY_SPEED - i * SWAY_LAG) * SWAY + Math.sin(inst.joltT * JOLT_HZ - i * SWAY_LAG) * JOLT * inst.jolt) * u * (1 - inst.dry)
     const a = -Math.PI / 2 + (REST_LEAN + REST_BEND * u) * relax + sway + (inst.bow + inst.toss) * u + droop * u
     pts[i].x = pts[i - 1].x + Math.cos(a) * inst.segLen
     pts[i].y = pts[i - 1].y + Math.sin(a) * inst.segLen

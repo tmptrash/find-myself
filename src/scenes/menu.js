@@ -36,7 +36,7 @@ import * as CaveMenuBg from '../sections/cave/utils/cave-menu-bg.js'
 import * as CaveMenuPanel from '../sections/cave/utils/cave-menu-panel.js'
 import * as CaveScene from '../sections/cave/utils/cave-scene.js'
 import * as CaveSound from '../sections/cave/utils/cave-sound.js'
-import { paintPlate } from '../sections/cave/utils/cave-plate.js'
+import { paintPlate, FACE_DROP as PLATE_FACE_DROP } from '../sections/cave/utils/cave-plate.js'
 import * as ConfirmDialog from '../components/confirm-dialog.js'
 import * as QuestionDrift from '../components/question-drift.js'
 import { addForestFilmGrainOverlayLayer, applyForestFilmGrainToCanvas } from '../sections/forest/utils/forest-parallax-grain.js'
@@ -725,7 +725,8 @@ function createRestartDialog(inst, look) {
     onSelect: () => Sound.playMenuClickSound(inst.sound),
     z: MENU_DIALOG_Z,
     look,
-    paintPlate: look === ConfirmDialog.LOOKS.CAVE && CaveAtlas.isLoaded() ? paintPlate : null
+    paintPlate: look === ConfirmDialog.LOOKS.CAVE && CaveAtlas.isLoaded() ? paintPlate : null,
+    plateFaceDrop: PLATE_FACE_DROP
   })
 }
 //

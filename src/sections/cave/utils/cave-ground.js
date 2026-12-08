@@ -267,10 +267,14 @@ function scanWater(layer) {
 }
 //
 // Only the platform's own span is walked: art past its ends (a ledge's
-// soil running on under the mass beside it) is not.
+// soil running on under the mass beside it) is not — but for as far as
+// it says the hero walks on past its right end (`walkTo`: on under the
+// mass it runs into, so the mass's face stops him, and he never falls
+// through a gap short of it).
 //
 function clipToSpan(raw, p) {
-  raw.tops.forEach((_, c) => (raw.x0 + c < p.x1 || raw.x0 + c > p.x2) && (raw.tops[c] = NaN))
+  const x2 = p.walkTo ?? p.x2
+  raw.tops.forEach((_, c) => (raw.x0 + c < p.x1 || raw.x0 + c > x2) && (raw.tops[c] = NaN))
 }
 //
 // A line's ends where its side drops away (a free end's rounded corner,

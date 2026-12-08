@@ -45,12 +45,14 @@ export function create(x, y, scale, stalkW) {
 }
 
 /**
- * Sways its leaves.
+ * Sways its leaves (as far as its plant still lives: a withered one's
+ * hang still).
  * @param {Object} inst - Foot inst
  * @param {number} time - The stalk's own clock (s)
+ * @param {number} [life=1] - How much of the sway is left (0 … 1)
  */
-export function sway(inst, time) {
-  inst.blades.forEach(blade => (blade.sway = Math.sin(time * BLADE_SWAY_SPEED + blade.phase) * BLADE_SWAY))
+export function sway(inst, time, life = 1) {
+  inst.blades.forEach(blade => (blade.sway = Math.sin(time * BLADE_SWAY_SPEED + blade.phase) * BLADE_SWAY * life))
 }
 
 /**

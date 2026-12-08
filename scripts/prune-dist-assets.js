@@ -8,7 +8,10 @@ import { basename, extname, join, relative, sep } from 'node:path'
 // about a third of its size. Once the bundle is written, every copied
 // file the bundle does not name is taken out of dist/ again: a file stays
 // if the built code, styles, page or manifest (TEXT: by their endings)
-// hold its name, or if it is one the browser asks for by itself (KEEP).
+// hold its name, or if it is one the browser asks for by itself (KEEP) —
+// and what a copied file that stays names stays with it (a stylesheet's
+// fonts), but not what one that goes named: the original stylesheet,
+// read with the rest, kept the TTFs it names beside their compact copies.
 // Nothing is touched in assets/ itself, and the dev server serves it whole.
 //
 const TEXT = ['.js', '.css', '.html', '.webmanifest']
@@ -40,12 +43,26 @@ export function create(cfg = {}) {
 function prune(inst) {
   if (!existsSync(inst.dist) || !existsSync(inst.assets)) return
   const built = filesUnder(inst.dist)
-  const text = built.filter(file => TEXT.includes(extname(file))).map(file => readFileSync(file, 'utf8')).join('\n')
-  const unused = built.filter(file => isCopyOf(inst, file) && !KEEP.includes(basename(file)) && !isNamedIn(text, basename(file)))
+  const copies = built.filter(file => isCopyOf(inst, file) && !KEEP.includes(basename(file)))
+  const kept = new Set(built.filter(file => !copies.includes(file)))
+  let text = textOf([...kept])
+  let named = []
+  do {
+    named = copies.filter(file => !kept.has(file) && isNamedIn(text, basename(file)))
+    named.forEach(file => kept.add(file))
+    text = textOf(named)
+  } while (named.length)
+  const unused = copies.filter(file => !kept.has(file))
   const freed = unused.reduce((sum, file) => sum + statSync(file).size, 0)
   unused.forEach(file => unlinkSync(file))
   dropEmptyFolders(inst.dist)
   process.stdout.write(`prune-dist-assets: ${unused.length} unused files out of dist/, ${(freed / MB).toFixed(1)} MB\n`)
+}
+//
+// What the text files among `files` say (TEXT), as one text.
+//
+function textOf(files) {
+  return files.filter(file => TEXT.includes(extname(file))).map(file => readFileSync(file, 'utf8')).join('\n')
 }
 //
 // Whether the text names a file: its name whole, not the end of a longer

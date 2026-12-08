@@ -789,7 +789,7 @@ const DROWN_RESPAWN_LAKE_CLEARANCE = 56
 //
 // Ambient birds loop for the whole level.
 //
-const FOREST_BIRDS_AUDIO_SRC = './sounds/birds.mp3'
+const FOREST_BIRDS_AUDIO_SRC = './sounds/compact/birds.m4a'
 const FOREST_BIRDS_PLAYBACK_RATE = 1
 //
 // Birds low-pass cutoff — high enough to keep the full, bright mix.

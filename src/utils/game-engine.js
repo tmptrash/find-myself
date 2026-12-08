@@ -578,8 +578,8 @@ function onWebGLContextRestored() {}
  */
 function buildSetupTasks(k) {
   return [
-    () => k.loadFont(CFG.visual.fonts.regularFull.replace(/'/g, ''), "./fonts/JetBrainsMono_Regular.ttf"),
-    () => k.loadFont(CFG.visual.fonts.thinFull.replace(/'/g, ''), "./fonts/JetBrainsMono_Thin.ttf"),
+    () => k.loadFont(CFG.visual.fonts.regularFull.replace(/'/g, ''), "./fonts/compact/JetBrainsMono_Regular.woff2"),
+    () => k.loadFont(CFG.visual.fonts.thinFull.replace(/'/g, ''), "./fonts/compact/JetBrainsMono_Thin.woff2"),
     () => loadHeroSprites(k),
     () => sceneReady(k),
     () => sceneForestHeroFramesPreview(k),
@@ -597,9 +597,9 @@ function buildSetupTasks(k) {
  */
 function buildSoundTasks(k) {
   const sounds = [
-    ['birds', './sounds/birds.mp3'],
+    ['birds', './sounds/compact/birds.m4a'],
     ['water-steps', './sounds/water_steps.mp3'],
-    ['whisper', './sounds/whisper.mp3']
+    ['whisper', './sounds/compact/whisper.m4a']
   ]
   return sounds.map(([name, path]) => () => settledWithin(k.loadSound(name, path), LOAD_STALL_MS))
 }

@@ -436,7 +436,7 @@ export function setAmbientVolume(instance, volume) {
 // what made the ear-tree whisper never actually play. A single looping
 // <audio> element, unlocked by an early user gesture, plays reliably.
 //
-const EAR_TREE_WHISPER_URL = './sounds/whisper.mp3'
+const EAR_TREE_WHISPER_URL = './sounds/compact/whisper.m4a'
 let earTreeWhisperAudio = null
 function getEarTreeWhisperAudio() {
   if (earTreeWhisperAudio) return earTreeWhisperAudio

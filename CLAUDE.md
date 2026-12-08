@@ -14,6 +14,7 @@ This is a Kaplay.js-based 2D platformer game with procedural graphics and audio,
 - **Zip release**: `npm run zip` builds and zips `dist/` into `dist/game.zip`.
 - **Unused assets**: the build copies all of `assets/` into `dist/`; `scripts/prune-dist-assets.js` (a Vite plugin, build only) then removes every copied file the bundle does not name (references, drafts, notes). A file the game loads must appear in the code by its file name.
 - **Compact pictures**: the game loads `assets/**/compact/*.webp`, not the original PNGs. `npm run compact` (`scripts/compact-assets.js`) makes them from the originals: unused parts wiped, cropped, scaled down to the largest size the game draws them at (measured on a 4K screen too), WebP; and writes `src/compact-assets.js` (each copy's original size and crop). `loadPictureImage` (`forest-picture.js`) draws a copy back on a canvas of its original's size, so cut rects stay in the original's pixels. The originals stay in `assets/` as the source and are pruned from `dist/`. After changing an original (or cutting a new part of it, or drawing it larger), re-run `npm run compact`; a new picture goes into the script's `PICTURES` with its scale, and the code names its compact copy. Read a loaded picture's size by `width`/`height` (a copy comes back as a canvas: no `naturalWidth`).
+- **Compact sounds and fonts**: the same script makes `assets/sounds/compact/*.m4a` (AAC of the long recordings — birds, whisper — by macOS's `afconvert`: that part runs on a Mac only; the short ones stay MP3, an AAC of them is no smaller) and `assets/fonts/compact/*.woff2` with their stylesheet `jetbrains_mono_compact.css` (the same tables as the TTFs, Brotli-packed: every glyph identical). The code and `index.html` name the compact copies. A compact copy never takes its original's file name: the build keeps a file by its name, so a same-named copy would keep the original in `dist/` too.
 - **No linter, no formatter, no test suite** are configured in this project (no `.eslintrc`/`.prettierrc`, no `test` script). The rules in this document are the only enforced style — there is no automated check to lean on, so apply them manually and verify behavior by running `npm run dev`.
 - **Language**: plain JavaScript (ES modules), no TypeScript. `@types/node` is a devDependency only for editor tooling — do not add `.ts` files or type annotations.
 - **Kaplay.js version is pinned to an alpha** (`kaplay@4000.0.0-alpha.27.1` in `package.json`). Its API can differ from released-version docs/examples found online or in training data — always check actual usage in this codebase before trusting outside Kaplay examples.
@@ -492,12 +493,12 @@ src/
     └── transition.js                 # Level transitions
 
 assets/
-├── fonts/                            # Custom fonts
+├── fonts/                            # Custom fonts (compact/: the WOFF2s and stylesheet the game loads)
 │   ├── JetBrainsMono_Regular.ttf
 │   ├── JetBrainsMono_Thin.ttf
 │   └── jetbrains_mono.css
 ├── forest/, cave0/                   # Section art (pictures, refs); compact/ in each: the copies the game loads
-├── sounds/                           # birds, water_steps, whisper .mp3
+├── sounds/                           # birds, water_steps, whisper .mp3 (compact/: the long ones as .m4a)
 └── cursor.css                        # Custom cursor styles
 ```
 

@@ -3,6 +3,7 @@ import { getActiveSceneName } from './engine-switch.js'
 import { rebootIntoActiveScene } from './scene-reboot.js'
 import { fitPageSize } from './page-size.js'
 import { areRebootsHeld } from './reboot-hold.js'
+import { isTouchDevice } from './touch-input.js'
 
 //
 // Debounce so dragging a window edge does not reboot on every pixel.
@@ -16,11 +17,17 @@ const HELD_RETRY_MS = 250
 const MIN_SIZE_DELTA = 4
 //
 // A window that keeps changing size (some phone web-app modes do) must not
-// reboot the engine over and over: after RESIZE_LOOP_MAX reboots within
-// RESIZE_LOOP_WINDOW_MS further resizes are ignored until it has been quiet
-// — but never a turn of the phone (the window's long side swapped): the
+// reboot the engine over and over: on a touch device, after RESIZE_LOOP_MAX
+// reboots within RESIZE_LOOP_WINDOW_MS a further resize waits (`stale`: the
+// engine stays as it is, laid out for the size before) till the oldest of
+// those reboots is that long past, and is looked at again then — never
+// dropped: left for good, the scene stood in the corner of a canvas of the
+// new size (the menu and its backdrop laid out for the smaller window) —
+// but never a turn of the phone (the window's long side swapped): the
 // player turns it, it is no loop, and the scene must be laid out anew
-// however often it comes.
+// however often it comes. A desktop window is rebooted for every size it
+// comes to rest at: dragged out step by step, its last size was the one
+// dropped.
 //
 const RESIZE_LOOP_MAX = 3
 const RESIZE_LOOP_WINDOW_MS = 20000
@@ -30,6 +37,7 @@ let lastW = 0
 let lastH = 0
 let resizeTimer = null
 let resizeBusy = false
+let stale = false
 let installed = false
 let rebootCount = 0
 //
@@ -93,7 +101,7 @@ async function applyWindowResize() {
   }
   const w = window.innerWidth
   const h = window.innerHeight
-  if (Math.abs(w - lastW) < MIN_SIZE_DELTA && Math.abs(h - lastH) < MIN_SIZE_DELTA) {
+  if (!stale && Math.abs(w - lastW) < MIN_SIZE_DELTA && Math.abs(h - lastH) < MIN_SIZE_DELTA) {
     uncoverCanvas()
     return
   }
@@ -103,10 +111,13 @@ async function applyWindowResize() {
   fitPageSize()
   const now = performance.now()
   while (rebootTimes.length && now - rebootTimes[0] > RESIZE_LOOP_WINDOW_MS) rebootTimes.shift()
-  if (!turned && rebootTimes.length >= RESIZE_LOOP_MAX) {
+  if (isTouchDevice() && !turned && rebootTimes.length >= RESIZE_LOOP_MAX) {
+    stale = true
     uncoverCanvas()
+    resizeTimer = setTimeout(applyWindowResize, RESIZE_LOOP_WINDOW_MS - (now - rebootTimes[0]))
     return
   }
+  stale = false
   coverShown = false
   rebootTimes.push(now)
   rebootCount++

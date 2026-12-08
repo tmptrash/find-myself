@@ -78,6 +78,25 @@ const TEND = 1
 // there again.
 //
 const TUNNEL_EVERY = 8
+//
+// The depths' woodlice: with none of a pen's own left about in it (out
+// on its floor between its ends, or down a burrow there that is no pit —
+// all shut in the pit, flung out of it, eaten), one comes up the nest in
+// it (Burrow's `nest` hole) every NEST_EVERY s till one is about there
+// again.
+//
+const NEST_EVERY = 6
+//
+// The pit under the depths' stalk-eye (Burrow's `pit` holes, its mouths):
+// with every mouth of it shut (plugged — the stone lying in it — or the
+// hero standing on it) and PIT_GNAWERS woodlice at least down in it,
+// those lying in its chamber gnaw at the eye's roots there (each one's
+// `gnaw`); after GNAW s of that in all the roots are gnawed through
+// (pit.gnawed: 0 … 1; onGnawed — the eye withers). Gnawing stopped (a
+// mouth opened), what is gnawed stays gnawed.
+//
+const PIT_GNAWERS = 3
+const GNAW = 8
 const PLENTY_RATE = 0.3
 const LITTER_GAP = 150
 const LITTER_GAP_RANGE = 170
@@ -307,6 +326,8 @@ const HALF = 0.5
  * @param {(x: number, y: number, speed: number) => void} [cfg.onStep] - A foot of a newt in sight (and shown) has come down there, the newt going at `speed` px/s (no oftener than STEP_GAP s a newt)
  * @param {Object|null} [cfg.kept] - Its animals' places as keep gave them: they start there (else as the world first fills)
  * @param {boolean} [cfg.wayOpen=false] - The way past the guarding stalk-eye is open already (see openWay)
+ * @param {boolean} [cfg.pitGnawed=false] - The roots in the pit are gnawed through already (see GNAW)
+ * @param {() => void} [cfg.onGnawed] - The woodlice shut in the pit have gnawed its stalk-eye's roots through
  * @returns {Object} The world
  */
 export function create(cfg) {
@@ -342,6 +363,9 @@ export function create(cfg) {
     biteAt: { x: 0, y: 0 },
     tendIn: TEND,
     tunnelIn: TUNNEL_EVERY,
+    nestIn: NEST_EVERY,
+    pit: { holes: burrows.holes.flatMap((hole, i) => (hole.pit ? [i] : [])), gnawed: cfg.pitGnawed ? 1 : 0, gnawing: false },
+    onGnawed: cfg.onGnawed ?? null,
     way: { open: Boolean(cfg.wayOpen) },
     arrive: { glowAphid: 0, worm: 0, louse: 0, blindNewt: 0, [NEWT_PEN_KEY]: 0, ...Object.fromEntries(Layout.LOUSE_PENS.map((pen, i) => [PEN_KEY + i, 0])) },
     pops: { ...E.population },
@@ -396,6 +420,7 @@ export function onUpdate(inst, dt, now) {
   inst.time += dt
   take(inst, now, dt)
   markBurrows(inst)
+  gnawPit(inst, dt)
   tend(inst, dt)
   for (let i = 0; i < inst.aphids.length; i++) runAphid(inst, inst.aphids[i], dt)
   for (let i = 0; i < inst.worms.length; i++) runWorm(inst, inst.worms[i], dt)
@@ -472,6 +497,44 @@ export function onDrawBlood(inst, view) {
  */
 export function openWay(inst) {
   inst.way.open = true
+}
+
+/**
+ * The pit's mouth nearest a world X within `reach` px of it: its index
+ * among the burrows' mouths and its X (null: none).
+ * @param {Object} inst - The world
+ * @param {number} x - World X
+ * @param {number} reach - Px
+ * @returns {{i: number, x: number}|null}
+ */
+export function pitMouth(inst, x, reach) {
+  let best = -1
+  for (const i of inst.pit.holes) {
+    const d = Math.abs(inst.holes[i].x - x)
+    d <= reach && (best < 0 || d < Math.abs(inst.holes[best].x - x)) && (best = i)
+  }
+  return best < 0 ? null : { i: best, x: inst.holes[best].x }
+}
+
+/**
+ * A burrow's mouth (by its index) plugged by something lying in it (the
+ * depths' stone): nothing goes in or out there.
+ * @param {Object} inst - The world
+ * @param {number} i - The mouth's index
+ * @param {Object} by - What lies in it
+ */
+export function plug(inst, i, by) {
+  inst.holes[i].plug = by
+}
+
+/**
+ * How far the woodlice shut in the pit have gnawed its stalk-eye's roots
+ * through (0 … 1, see GNAW).
+ * @param {Object} inst - The world
+ * @returns {number}
+ */
+export function pitGnawed(inst) {
+  return inst.pit.gnawed
 }
 
 /**
@@ -1163,7 +1226,7 @@ function placeWorm(inst, index, at) {
 //
 function addLouse(inst, newcomer) {
   const slot = freeSlot(inst, true)
-  const holes = inst.holes.filter(hole => hole.kind === Burrow.HOLE_KIND.LOUSE && !hole.plug)
+  const holes = inst.holes.filter(hole => hole.kind === Burrow.HOLE_KIND.LOUSE && !hole.plug && !hole.pit)
   if (slot < 0 || !holes.length) return false
   const hole = holes[Math.floor(Math.random() * holes.length)]
   const floor = inst.floors[hole.floor]
@@ -1188,7 +1251,7 @@ function addPenLouse(inst, pen, newcomer) {
   const floor = inst.floors.find(f => f.id === pen.on)
   const x1 = Math.max(floor.x1, pen.x1)
   const x2 = Math.min(floor.x2, pen.x2)
-  const holes = inst.holes.filter(hole => hole.kind === Burrow.HOLE_KIND.LOUSE && hole.floor === floor.i && !hole.plug && hole.x >= x1 && hole.x <= x2)
+  const holes = inst.holes.filter(hole => hole.kind === Burrow.HOLE_KIND.LOUSE && hole.floor === floor.i && !hole.plug && !hole.pit && hole.x >= x1 && hole.x <= x2)
   const hole = newcomer && holes.length ? holes[Math.floor(Math.random() * holes.length)] : null
   const x = hole ? hole.x : x1 + Math.random() * (x2 - x1)
   return placeLouse(inst, slotFor(inst, true), { floor: floor.i, x, den: hole ? inst.holes.indexOf(hole) : -1, pen })
@@ -1369,6 +1432,51 @@ function tend(inst, dt) {
   welcome(inst, TEND)
   for (const pen of Layout.LOUSE_PENS) pen.refill && restock(inst, pen)
   throughTunnel(inst)
+  fromNest(inst)
+}
+//
+// One more woodlouse up the depths' nest while none of its pen's own is
+// about in that pen (see NEST_EVERY).
+//
+function fromNest(inst) {
+  const den = inst.holes.findIndex(hole => hole.nest)
+  const hole = inst.holes[den]
+  const pen = hole && Layout.LOUSE_PENS.find(p => p.on === inst.floors[hole.floor].id && hole.x >= p.x1 && hole.x <= p.x2)
+  if (!pen || liceAbout(inst, pen) > 0) {
+    inst.nestIn = NEST_EVERY
+    return
+  }
+  inst.nestIn -= TEND
+  if (inst.nestIn > 0) return
+  inst.nestIn = NEST_EVERY
+  placeLouse(inst, slotFor(inst, true), { floor: hole.floor, x: hole.x, den, pen }) && inst.stats.arrived++
+}
+//
+// How many of a pen's own woodlice are about in it: out on its floor
+// between its ends, or down a burrow there that is no pit.
+//
+function liceAbout(inst, pen) {
+  return inst.lice.reduce((sum, louse) => sum + (louse.live && louse.pen === pen && louse.x >= pen.x1 && louse.x <= pen.x2 && (louse.den < 0 || !inst.holes[louse.den].pit) ? 1 : 0), 0)
+}
+//
+// The pit this frame (see GNAW): whether it is shut all round with enough
+// woodlice down in it, those in its chamber told to gnaw — and the roots
+// gnawed on.
+//
+function gnawPit(inst, dt) {
+  const pit = inst.pit
+  if (!pit.holes.length) return
+  const shut = pit.holes.every(i => inst.holes[i].plug || inst.holes[i].blocked)
+  let inside = 0
+  for (let i = 0; i < inst.lice.length; i++) inst.lice[i].live && isInPit(inst, inst.lice[i]) && inside++
+  pit.gnawing = shut && inside >= PIT_GNAWERS && pit.gnawed < 1
+  for (let i = 0; i < inst.lice.length; i++) inst.lice[i].gnaw = pit.gnawing && isInPit(inst, inst.lice[i])
+  if (!pit.gnawing) return
+  pit.gnawed = Math.min(1, pit.gnawed + dt / GNAW)
+  pit.gnawed >= 1 && inst.onGnawed?.()
+}
+function isInPit(inst, louse) {
+  return louse.den >= 0 && inst.holes[louse.den].pit
 }
 //
 // One more woodlouse up the tunnel for the pool's pen while none is out

@@ -483,10 +483,10 @@ function placeOnTop(rng, out, p) {
 }
 //
 // Whether a platform lies low, under the hall's floor (the passage, the
-// shaft's lower platforms): its greenery grows in beds.
+// depths' floor, the shaft's lower platforms): its greenery grows in beds.
 //
 function isLow(p) {
-  return p.kind === Layout.PLATFORM_KIND.GROUND || (p.kind === Layout.PLATFORM_KIND.FLOAT && p.y > Layout.lakeFloor().y + LAKE_DEPTH)
+  return p.y > Layout.lakeFloor().y + LAKE_DEPTH
 }
 //
 // A low platform's beds along its top (laid out once): each a stretch with

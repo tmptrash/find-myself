@@ -576,7 +576,8 @@ export const CAVE_CFG = {
   },
   //
   // The burrows' living world (cave-eco.js): the corridor under the lake
-  // hall, the chamber it runs into, and the animals that live there by
+  // hall, the chamber it runs into, the depths under the corridor (their
+  // floor, `depths`), and the animals that live there by
   // their own needs, with or without the hero. `floors`: the platforms
   // they walk (cave-habitat.js).
   // Colours: what they have dug into the soil (cave-burrow.js) is painted
@@ -584,7 +585,7 @@ export const CAVE_CFG = {
   // aphid's light is the only cool colour down here.
   //
   eco: {
-    floors: ['passage'],
+    floors: ['passage', 'depths'],
     //
     // Whether the surface the walkers' rays land on is drawn, as a red
     // line (cave-eco-ray.js): not, but from the layers panel.

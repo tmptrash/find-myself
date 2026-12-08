@@ -348,14 +348,14 @@ function bodyOf(p) {
 }
 //
 // Where the art runs: past the world's side at an end that runs into a
-// wall, on into the mass a joined end runs into, else the platform's own
-// end.
+// wall, on into the mass a joined end runs into (JOIN_PAD px, or its own
+// `joinPad`), else the platform's own end.
 //
 function artSpan(p) {
   const wallR = p.x2 >= Layout.WORLD_W
   return {
     x1: p.x1 <= 0 ? -ART_PAD : p.x1,
-    x2: wallR ? Layout.WORLD_W + ART_PAD : p.x2 + (p.joinR ? JOIN_PAD : 0),
+    x2: wallR ? Layout.WORLD_W + ART_PAD : p.x2 + (p.joinR ? p.joinPad ?? JOIN_PAD : 0),
     freeL: p.x1 > 0,
     freeR: !wallR && !p.joinR
   }
@@ -697,7 +697,8 @@ function faceXAt(pts, y) {
 //
 function bottomLine(p, x) {
   if (!Array.isArray(p.bottom)) return p.bottom
-  const i = Math.min(p.bottom.length - 1, Math.max(1, p.bottom.findIndex(knot => knot[0] >= x)))
+  const past = p.bottom.findIndex(knot => knot[0] >= x)
+  const i = past < 0 ? p.bottom.length - 1 : Math.max(1, past)
   const [ax, ay] = p.bottom[i - 1]
   const [bx, by] = p.bottom[i]
   const u = bx === ax ? 0 : Math.max(0, Math.min(1, (x - ax) / (bx - ax)))

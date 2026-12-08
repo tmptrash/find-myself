@@ -57,9 +57,11 @@ import { CAVE_CFG } from '../cfg.js'
 // each — on the ground drawn as far away as that part of it lies.
 // It climbs too: now and then (WALL_CHANCE of its roams) it goes off its
 // floor along the soil's outline (cave-surface.js crawl runs: up a wall,
-// over onto a ceiling, down a slab's side — upright, overhanging or
-// upside down) WALL_GO..+RANGE px — never up out of the burrows (over
-// PASSAGE_TOP_Y + WALL_TOP) — turns round there and comes back down to
+// over onto a ceiling — upright, overhanging or upside down)
+// WALL_GO..+RANGE px — never up out of the burrows (over
+// PASSAGE_TOP_Y + WALL_TOP), nor down more than WALL_DOWN px under where
+// it left its floor (over the corridor's free end, down the slab's face
+// into the shaft and on under it) — turns round there and comes back down to
 // its floor. Off the floor its body lies along the face RUN_BODY_UP px
 // off it, its back away from it, its feet on it; frightened there it
 // heads straight back down (and flees once it is on its floor) — unless
@@ -236,6 +238,7 @@ const WALL_GO = 200
 const WALL_GO_RANGE = 500
 const WALL_STEP = 4
 const WALL_TOP = -10
+const WALL_DOWN = 24
 const WALL_FIND = 24
 const WALL_LEAST = 60
 const OFF_FLOOR_NX = 0.7
@@ -2108,19 +2111,20 @@ function toWall(inst, floor, dir = inst.dir, fleeing = false) {
 }
 //
 // How far along the outline from s (its way along it `way`) it will go:
-// WALL_GO..+RANGE px, never past an open run's end nor up out of the
-// burrows; null when that stretch never leaves the floor or is shorter
-// than WALL_LEAST.
+// WALL_GO..+RANGE px, never past an open run's end, up out of the
+// burrows nor down under where it sets off (see WALL_DOWN); null when
+// that stretch never leaves the floor or is shorter than WALL_LEAST.
 //
 function reachAlong(run, s, way, p) {
   const want = WALL_GO + Math.random() * WALL_GO_RANGE
+  const lowest = Surface.sample(run, s, p).y + WALL_DOWN
   let left = false
   let d = 0
   for (let next = WALL_STEP; next <= want; next += WALL_STEP) {
     const at = s + way * next
     if (!run.closed && (at < 0 || at > run.len)) break
     Surface.sample(run, at, p)
-    if (p.y < Layout.PASSAGE_TOP_Y + WALL_TOP) break
+    if (p.y < Layout.PASSAGE_TOP_Y + WALL_TOP || p.y > lowest) break
     left ||= Math.abs(p.nx) > OFF_FLOOR_NX || p.ny > OFF_FLOOR_NY
     d = next
   }

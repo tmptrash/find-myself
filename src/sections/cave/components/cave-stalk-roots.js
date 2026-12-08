@@ -11,12 +11,19 @@ import * as Surface from '../utils/cave-surface.js'
 // The stalk-eyes' roots in the soil — one living thing (utils/root-net.js:
 // how its lines roam, round off, sweep into one another and are painted):
 // a line (NET) through the lake hall's slab (its `hall` line: from under
-// the tongue's root, under the lake, along to the cave's left wall, down
-// it and round into the corridor's floor), running on into the line under
-// that floor (its `passage` line, on under the chamber), and that on into
-// the trunk — round and down on out of the world's bottom as one thick
-// root. Each stalk-eye's own root sweeps round into the trunk's line its
-// floor feeds (ROOT_LINE). No root ends anywhere. Every line keeps
+// the tongue's root, under the lake, along to the cave's left wall and
+// down it — past the shaft into the depths — round into the depths'
+// floor; knots no farther apart down the wall than its narrow soil lets
+// a line roam: it runs down it, never tangled), running on into the line
+// under that floor (its `depths` line,
+// up through the corridor slab's mass where it comes down to the bottom,
+// to under the chamber: JOIN_X), and that on into the line under the
+// chamber (`passage`) and the trunk — round and down on out of the
+// world's bottom as one thick root. The corridor's own line (`corridor`:
+// from its first thorn shooter on under its floor) runs into the chamber's
+// line there too. Each stalk-eye's own root sweeps round into the trunk's
+// line under it (lineFor: the corridor's left of JOIN_X, the chamber's
+// right of it). No root ends anywhere. Every line keeps
 // SOIL_PAD px of soil over and under it as it grows, and every rootlet is
 // cut short where it would leave the soil or come into a burrow. Earth-dark
 // inks (CAVE_CFG.creature root…), solid, drawn just over the soil, behind
@@ -30,13 +37,16 @@ import * as Surface from '../utils/cave-surface.js'
 // where the whole picture took 17 — and the cells in view are drawn from
 // it in one batch.
 //
+const JOIN_X = 2760
 const NET = {
-  hall: { pts: grown([[2440, 1050], [2300, 1200], [2000, 1240], [1500, 1250], [1000, 1250], [600, 1220], [300, 1200], [120, 1230], [30, 1450], [30, 1835], [260, 1835]]), w: [3.5, 5.5] },
-  passage: { pts: grown([[260, 1835], [900, 1830], [1500, 1835], [2100, 1830], [2700, 1840], [3300, 1840], [3500, 1840]]), w: [3.5, 6.5] },
+  hall: { pts: grown([[2440, 1050], [2300, 1200], [2000, 1240], [1500, 1250], [1000, 1250], [600, 1220], [300, 1200], [120, 1230], [30, 1450], [34, 1650], [28, 1850], [34, 2050], [30, 2250], [36, 2450], [44, 2650], [80, 2800], [200, 2855]]), w: [3.5, 5] },
+  depths: { pts: grown([[200, 2855], [700, 2850], [1150, 2862], [1700, 2850], [2300, 2858], [2560, 2860], [2700, 2780], [2730, 2560], [2740, 2350], [2750, 2150], [2755, 1950], [JOIN_X, 1835]]), w: [5, 6] },
+  corridor: { pts: grown([[900, 1832], [1500, 1835], [2100, 1830], [JOIN_X, 1835]]), w: [3.5, 5.5] },
+  passage: { pts: grown([[JOIN_X, 1835], [3300, 1840], [3500, 1840]]), w: [6, 6.5] },
   trunk: { pts: grown([[3500, 1840], [3700, 1840], [3700, 2050]]), w: [8, 9], toBottom: true }
 }
 const NET_SEED = 7333
-const ROOT_LINE = { passage: 'passage', [Layout.START_PLATFORM]: 'hall' }
+const ROOT_LINE = { passage: 'corridor', depths: 'depths', [Layout.START_PLATFORM]: 'hall' }
 const SOIL_PAD = 10
 const BORE_SHOW = 0.3
 const ROOTLET_SEED = 7351
@@ -59,15 +69,17 @@ const BOND_KNOTS = 4
 const BOND_W = 4.5
 const BOND_SEED = 7369
 //
-// Roots that dry (create `dries`: the thorn shooters' own, and the bond
-// between them): as their plants wither (setDry) they go the way the
-// plants' colours go (dryTone) — a bake of their own in the dry inks
-// (DRY_INKS, film grain DRY_GRAIN on from the rest's seed), less every
-// living line's body where one runs through them (ERASE: drawn out with
-// SOLID, no contour — a dried root's dark edge never crosses a living
-// trunk), drawn over the rest as far as they have dried; impulses no
-// longer run along them once they have begun to dry.
+// Roots that dry (create `dries`: the group of DRIES they dry with — the
+// thorn shooters' own and the bond between them, the depths' stalk-eye's
+// own): as their plants wither (setDry, a group at a time) they go the
+// way the plants' colours go (dryTone) — a bake of their own for each
+// group in the dry inks (DRY_INKS, film grain DRY_GRAIN on from the
+// rest's seed), less every other line's body where one runs through them
+// (ERASE: drawn out with SOLID, no contour — a dried root's dark edge
+// never crosses a living trunk), drawn over the rest as far as they have
+// dried; impulses no longer run along them once they have begun to dry.
 //
+export const DRIES = { SHOOTERS: 'shooters', PIT: 'pit' }
 const DRY_INKS = ['rootContour', 'root', 'rootLight', 'contour', 'stem', 'stemLight']
 const DRY_GRAIN = 1
 const DRY_SPRITE = 'cave0-stalk-roots-dry'
@@ -92,7 +104,7 @@ const ERASE = { rootContour: NONE, contour: NONE, root: SOLID, stem: SOLID, root
 // live k (GLOW_PX across, grained; CLEAR: the hex alpha of their rim).
 //
 const PULSE = { speed: 320, most: 5, every: [16, 30], near: 1000, feel: 130, rest: 8, tail: 110, beads: 10, r: 15, core: 0.4 }
-const FEEDS = { hall: 'passage', passage: 'trunk', trunk: null }
+const FEEDS = { hall: 'depths', depths: 'passage', corridor: 'passage', passage: 'trunk', trunk: null }
 const GLOW_PX = 64
 const GLOW_SPRITE = 'cave0-root-pulse'
 const CORE_SPRITE = 'cave0-root-pulse-core'
@@ -120,13 +132,13 @@ const glowFor = new WeakSet()
  * @param {() => void} [cfg.onPulse] - An impulse has come to the stalk's foot
  * @param {Object} cfg.net - The root system's trunk (createNet) its root runs to (and is baked with)
  * @param {string} cfg.on - The floor it stands on (the trunk's line its root runs to: ROOT_LINE)
- * @param {boolean} [cfg.dries=false] - Its root dries as its plant withers (see DRY_INKS)
+ * @param {string} [cfg.dries] - The group of DRIES its root dries with as its plant withers (see DRY_INKS); none: it never dries
  * @returns {Object} Roots inst
  */
 export function create(cfg) {
   const { k } = cfg
   const rng = createSeededRandom(cfg.seed)
-  const line = ROOT_LINE[cfg.on]
+  const line = lineFor(cfg.on, cfg.x)
   const root = RootNet.layRoot(rng, cfg.x, cfg.y, cfg.width, cfg.net.lines[line], inSoil)
   markHid(root.main)
   const inst = {
@@ -140,7 +152,7 @@ export function create(cfg) {
     isShown: cfg.isShown ?? null,
     onPulse: cfg.onPulse ?? null,
     net: cfg.net,
-    dries: Boolean(cfg.dries),
+    dries: cfg.dries ?? null,
     roots: [[root.main]],
     path: feedPath(root, cfg.net.lines, line),
     pulses: [],
@@ -153,7 +165,7 @@ export function create(cfg) {
   const rootlets = RootNet.sproutAll(rng, inst.roots[0], RootNet.NECK, keepsRootlet)
   cfg.net.branches.push(inst.roots[0])
   cfg.net.rootlets.push(...rootlets)
-  inst.dries && (cfg.net.dry.roots.push(root.main), cfg.net.dry.rootlets.push(...rootlets))
+  inst.dries && (cfg.net.dry[inst.dries].roots.push(root.main), cfg.net.dry[inst.dries].rootlets.push(...rootlets))
   k.add([k.z(cfg.z), { draw: () => onDraw(inst) }])
   return inst
 }
@@ -180,7 +192,7 @@ export function createNet(cfg) {
     all,
     branches: [],
     rootlets: RootNet.sproutAll(createSeededRandom(ROOTLET_SEED), all, 0, keepsRootlet),
-    dry: { lines: [], roots: [], rootlets: [], share: 0 },
+    dry: Object.fromEntries(Object.values(DRIES).map(group => [group, { lines: [], roots: [], rootlets: [], share: 0 }])),
     getView: cfg.getView,
     isShown: cfg.isShown ?? null
   }
@@ -189,12 +201,13 @@ export function createNet(cfg) {
 }
 
 /**
- * How far the drying roots (see DRY_INKS) have dried: 0 … 1.
+ * How far a group of the drying roots (see DRY_INKS) has dried: 0 … 1.
  * @param {Object} net - The root system's trunk (createNet)
+ * @param {string} group - One of DRIES
  * @param {number} share - As far as their plants have withered
  */
-export function setDry(net, share) {
-  net.dry.share = share
+export function setDry(net, group, share) {
+  net.dry[group].share = share
 }
 
 /**
@@ -219,7 +232,7 @@ export function bond(net, a, b) {
   const rootlets = RootNet.sproutAll(rng, [line], 0, keepsRootlet)
   net.all.push(line)
   net.rootlets.push(...rootlets)
-  a.dries && b.dries && (net.dry.lines.push(line), net.dry.rootlets.push(...rootlets))
+  a.dries && a.dries === b.dries && (net.dry[a.dries].lines.push(line), net.dry[a.dries].rootlets.push(...rootlets))
 }
 
 /**
@@ -283,7 +296,7 @@ function drawNet(net) {
   const bakes = bakesOf(net)
   const view = net.getView()
   drawCells(net, bakes.cells, SPRITE, 1, view)
-  net.dry.share > 0 && drawCells(net, bakes.dry, DRY_SPRITE, net.dry.share, view)
+  for (const group in bakes.dry) net.dry[group].share > 0 && drawCells(net, bakes.dry[group], dryName(group), net.dry[group].share, view)
 }
 function drawCells(net, cells, sprite, opacity, view) {
   for (let i = 0; i < cells.length; i++) {
@@ -302,7 +315,7 @@ function sendPulse(inst) {
   inst.time >= inst.restUntil[0] && !isDrying(inst) && startPulse(inst, 0, long, Math.max(PULSE.speed, long / PULSE.most))
 }
 function isDrying(inst) {
-  return inst.dries && inst.net.dry.share > 0
+  return Boolean(inst.dries) && inst.net.dry[inst.dries].share > 0
 }
 function startPulse(inst, r, s, speed) {
   inst.restUntil[r] = inst.time + PULSE.rest
@@ -465,7 +478,7 @@ function between(rng, [from, to]) {
 function bakesOf(net) {
   const own = bakedFor.get(net.k)
   if (own) return own
-  const bakes = { cells: bakeRoot(net), dry: bakeDry(net) }
+  const bakes = { cells: bakeRoot(net), dry: Object.fromEntries(Object.keys(net.dry).map(group => [group, bakeDry(net, group)])) }
   bakedFor.set(net.k, bakes)
   return bakes
 }
@@ -476,8 +489,8 @@ function bakeRoot(net) {
   RootNet.paint(ctx, { lines: net.all, roots: net.branches.flat(), rootlets: net.rootlets }, C, box.x1, box.y1)
   return packCells(net.k, whole, box, SPRITE, GRAIN_SEED + net.seed)
 }
-function bakeDry(net) {
-  const dry = net.dry
+function bakeDry(net, group) {
+  const dry = net.dry[group]
   if (!dry.lines.length && !dry.roots.length) return []
   const box = RootNet.boxOf([...dry.lines, ...dry.roots, ...dry.rootlets], PAD)
   const canvas = rootCanvas(box)
@@ -486,7 +499,13 @@ function bakeDry(net) {
   ctx.globalCompositeOperation = 'destination-out'
   RootNet.paint(ctx, { lines: net.all.filter(line => !dry.lines.includes(line)), roots: net.branches.flat().filter(root => !dry.roots.includes(root)), rootlets: [] }, ERASE, box.x1, box.y1)
   ctx.globalCompositeOperation = 'source-over'
-  return packCells(net.k, canvas, box, DRY_SPRITE, GRAIN_SEED + net.seed + DRY_GRAIN)
+  return packCells(net.k, canvas, box, dryName(group), GRAIN_SEED + net.seed + DRY_GRAIN)
+}
+//
+// A group's dry bake's sprite.
+//
+function dryName(group) {
+  return `${DRY_SPRITE}-${group}`
 }
 function rootCanvas(box) {
   const canvas = document.createElement('canvas')
@@ -552,6 +571,14 @@ function inkedCells(image) {
   const cells = []
   has.forEach((on, i) => on && cells.push([i % cols, Math.floor(i / cols)]))
   return cells
+}
+//
+// The trunk's line an eye standing on a floor at X sweeps its root into
+// (ROOT_LINE): on the corridor's floor, its own line left of where that
+// runs into the chamber's (JOIN_X), the chamber's right of it.
+//
+function lineFor(on, x) {
+  return ROOT_LINE[on] === ROOT_LINE.passage && x >= JOIN_X ? 'passage' : ROOT_LINE[on]
 }
 //
 // A net's points as drawn, their Y's moved down as the slabs over them

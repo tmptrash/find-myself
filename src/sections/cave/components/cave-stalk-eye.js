@@ -3,7 +3,7 @@ import { getRGB } from '../../../utils/helper.js'
 import * as PolyBatch from '../../../utils/poly-batch.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { CAVE_CFG } from '../cfg.js'
-import { closeness, creatureColors, addBulbEye, addStalk, addStalkVein, addThorns, addLeaflets, makePoints, toSegment, LID_POOL } from '../utils/cave-creature-paint.js'
+import { closeness, creatureColors, addBulbEye, addStalk, addStalkVein, addThorns, addLeaflets, makePoints, toSegment, dryTone, DRY_MIX, LID_POOL } from '../utils/cave-creature-paint.js'
 import { BULB_EYE } from '../utils/cave-bulb-eye.js'
 import * as Foot from '../utils/cave-stalk-foot.js'
 //
@@ -45,6 +45,13 @@ import * as Foot from '../utils/cave-stalk-foot.js'
 // the end — then its eye stays shut for good: it watches, feels and
 // seizes nothing any more, its thorns drawn in, its eye (and the tufts on
 // its bulb's back, set by where it looks) still, only swaying.
+// Gnawed at its roots (setDry: the woodlice shut in the burrow under it,
+// cave-eco.js) it withers as far as they have gnawed: every colour of it
+// goes DRY_MIX of the way to the dry one at its own lightness (dryTone,
+// as a withered thorn shooter's), its stalk droops DRY_DROOP rad more,
+// its eye half shut (DRY_LID); gnawed through, it is dead — as one
+// blinded, at once: it lets go what it holds and watches, feels and
+// seizes nothing any more, its eye shut.
 //
 const Z = CFG.visual.zIndex.player - 0.5
 const Z_OVER = CFG.visual.zIndex.player + 0.6
@@ -301,6 +308,8 @@ const THRASH_TOSS = 0.55
 const THRASH_TOSS_LEAST = 0.4
 const THRASH_TOSS_SWAP = 0.75
 const THRASH_TOSS_EASE = 12
+const DRY_DROOP = 0.7
+const DRY_LID = 0.5
 const HALF = 0.5
 
 /**
@@ -407,6 +416,9 @@ export function create(cfg) {
     blinkT: -1,
     batch: PolyBatch.create(),
     colors: creatureColors(k),
+    paint: null,
+    dry: 0,
+    dryTo: getRGB(k, CAVE_CFG.creature.dry),
     blind: false,
     thrash: 0,
     thrashIn: 0,
@@ -414,6 +426,7 @@ export function create(cfg) {
     tossTo: 0,
     hidden: false
   }
+  inst.paint = inst.colors
   inst.line = inst.perch ? { moving: true, id: `stalkEye${inst.seed}`, span: () => perchSpan(inst), at: px => perchAt(inst, px) } : null
   k.add([
     k.z(Z),
@@ -483,12 +496,26 @@ export function blind(inst, atOnce = false) {
 }
 
 /**
- * Whether it is blind (see blind).
+ * Whether it is blind (see blind) — or dead, gnawed through.
  * @param {Object} inst - Stalk-eye inst
  * @returns {boolean}
  */
 export function isBlind(inst) {
   return inst.blind
+}
+
+/**
+ * Withers it as far as its roots are gnawed through (never back): its
+ * colours, its droop, its lids (see DRY_DROOP); all the way, it is dead.
+ * @param {Object} inst - Stalk-eye inst
+ * @param {number} share - How far gnawed through (0 … 1)
+ */
+export function setDry(inst, share) {
+  if (share <= inst.dry) return
+  inst.dry = Math.min(1, share)
+  inst.paint === inst.colors && (inst.paint = Object.fromEntries(Object.entries(inst.colors).map(([key, c]) => [key, inst.k.rgb(c.r, c.g, c.b)])))
+  for (const key in inst.colors) dryTone(inst.colors[key], inst.dryTo, DRY_MIX * inst.dry, inst.paint[key])
+  inst.dry >= 1 && blind(inst, true)
 }
 
 /**
@@ -1155,7 +1182,7 @@ function leanToward(inst, seen, dist, dt) {
 function poseStalk(inst) {
   const pts = inst.pts
   const relax = Math.max(0, 1 - Math.abs(inst.bow) / LEAN)
-  const droop = Math.sign(REST_LEAN) * SPENT_DROOP * Math.max(inst.spent, 1 - inst.awake)
+  const droop = Math.sign(REST_LEAN) * (SPENT_DROOP * Math.max(inst.spent, 1 - inst.awake) + DRY_DROOP * inst.dry)
   pts[0].x = inst.x
   pts[0].y = inst.y
   for (let i = 1; i <= SEGMENTS; i++) {
@@ -1217,7 +1244,7 @@ function tickBlink(inst, dt) {
     inst.blinkWait -= dt
     inst.blinkWait <= 0 && (inst.blinkT = 0)
   }
-  inst.eye.close = inst.blind ? 1 : Math.max(inst.blinkT >= 0 ? Math.sin(Math.PI * inst.blinkT) : 0, SPENT_LID * inst.spent, 1 - inst.awake)
+  inst.eye.close = inst.blind ? 1 : Math.max(inst.blinkT >= 0 ? Math.sin(Math.PI * inst.blinkT) : 0, SPENT_LID * inst.spent, DRY_LID * inst.dry, 1 - inst.awake)
 }
 //
 // Its roots, its thorns (under the stalk: their roots go into it), the
@@ -1227,7 +1254,7 @@ function tickBlink(inst, dt) {
 //
 function onDraw(inst) {
   if (inst.hidden || isOutOfView(inst)) return
-  const { batch, colors } = inst
+  const { batch, paint: colors } = inst
   Foot.addRoots(batch, inst.foot, colors, CONTOUR_PAD, LIGHT_FRAC)
   smoothStalk(inst)
   inst.arm > 0 && addThorns(batch, inst.smooth, inst.wBase, inst.tipW, inst.thorns, colors)
@@ -1250,7 +1277,7 @@ function addEye(inst) {
   const from = n > 1 ? inst.loops[n - 2] : n === 1 ? inst.reach[SEGMENTS] : inst.reach[SEGMENTS - 1]
   inst.eye.way = Math.atan2(inst.eye.y - from.y, inst.eye.x - from.x)
   inst.eye.arm = inst.arm
-  addBulbEye(inst.batch, inst.eye, inst.colors, EYE_CONTOUR)
+  addBulbEye(inst.batch, inst.eye, inst.paint, EYE_CONTOUR)
 }
 //
 // The stalk's smooth line (inst.smooth): a Catmull-Rom curve through its
@@ -1312,8 +1339,8 @@ function addLoops(inst, front) {
     while (i < inst.loopCount && inst.front[i] === at) run.push(inst.loops[i++])
     prev = run[run.length - 1]
     if (at !== side) continue
-    addThorns(inst.batch, run, inst.tipW, inst.tipW, inst.thorns, inst.colors)
-    addStalk(inst.batch, run, inst.tipW, inst.tipW, inst.colors, CONTOUR_PAD, LIGHT_FRAC, true)
+    addThorns(inst.batch, run, inst.tipW, inst.tipW, inst.thorns, inst.paint)
+    addStalk(inst.batch, run, inst.tipW, inst.tipW, inst.paint, CONTOUR_PAD, LIGHT_FRAC, true)
   }
 }
 //

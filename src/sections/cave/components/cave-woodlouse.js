@@ -37,7 +37,7 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // open while he does (its time to open counts again once he is off). Over a
 // burrow's mouth it drops in: on its own kind's narrow mouth (no faster
 // than HOLE_SPEED) it sticks, SINK px deep, and plugs it (pushed harder
-// it comes out again); down a newt's wide one (no faster than DEN_SPEED)
+// it comes out again); down a newt's wide one, or a pit (no faster than DEN_SPEED)
 // it rolls on (gathering DEN_ROLL px/s² up to DEN_ROLL_MOST) to the
 // chamber and lies there till it opens and walks out; it goes in, and onto a mouth, never with a
 // jerk (the step between eased out as its slip). A hard landing right
@@ -76,7 +76,14 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // till it is back in its pen (it roams away from that one).
 // In a row: woodlice going down the same burrow go one behind the other,
 // IN_LINE px apart (middle to middle) — down its way, a ball rolling down
-// it too, as in front of its mouth. A burrow holds as many as lie IN_LINE
+// it too, as in front of its mouth; in a burrow of more mouths than one
+// (its ways run into one chamber) the row is counted from the chamber
+// across all its ways: none lies on another at its bottom. Its rest
+// over, it goes out by the way it came in — that mouth shut (plugged, or
+// the hero standing on it), by another into the same chamber; with every
+// one of them shut it stays down there till one opens (lying curled — or
+// gnawing at the roots there, `gnaw`: cave-eco.js, opened out, nibbling
+// GNAW_PX px to and fro along its way at GNAW_HZ rad/s). A burrow holds as many as lie IN_LINE
 // apart from its chamber's end up to DEN_FIT px under its mouth: one
 // making for a full one goes elsewhere (fleeing, it curls up; a ball
 // rolls on over it); while its mouth is not clear (one in it near the
@@ -209,6 +216,8 @@ const DEN_ROLL = 420
 const DEN_ROLL_MOST = 150
 const DEN_LOOK = 4
 const DEN_AWAY = 34
+const GNAW_PX = 3
+const GNAW_HZ = 14
 const CURL_TIME = 0.4
 const CURL_R = 66
 const OPEN = 5
@@ -421,6 +430,7 @@ export function create(cfg) {
     restL: false,
     restR: false,
     plug: null,
+    gnaw: false,
     home: nearestHole(cfg.holes, cfg.floor.i, cfg.x, -1),
     into: -1,
     den: -1,
@@ -1128,7 +1138,9 @@ function goDown(inst, eco, hole) {
 // down it) — no nearer than IN_LINE behind one deeper in it —, lying
 // curled there once that one lies still too — asleep till its time is
 // up, or till it feels safe again —, then, opened, walking out the way
-// it came in (once those nearer the mouth have gone: wayOut).
+// it came in, or another into the same chamber (once those nearer the
+// mouth have gone, and its mouth is not shut: exitOf; one on its way out
+// waits where it is while its mouth is shut). Gnawing, it stays.
 //
 function burrow(inst, dt, eco) {
   const hole = inst.holes[inst.den]
@@ -1146,12 +1158,56 @@ function burrow(inst, dt, eco) {
     inst.denS = Math.max(inst.denS, Math.min(end, inst.denS + WALK * dt))
     inst.stage = inst.denS >= end && there ? DEN.REST : DEN.IN
   } else if (inst.stage === DEN.REST) {
-    rested(inst, eco) && inst.curl >= 1 && wayOut(inst, eco) && wakeUp(inst)
-  } else if (inst.curl <= 0) {
+    !inst.gnaw && rested(inst, eco) && inst.curl >= 1 && leave(inst, eco)
+  } else if (inst.curl <= 0 && !isShut(hole)) {
     inst.denS -= (hole.tunnel ? TUNNEL_WALK : WALK) * dt
   }
   placeInDen(inst, dt)
-  inst.stage === DEN.OUT && inst.denS <= 0 && comeOut(inst, eco, hole)
+  inst.stage === DEN.OUT && inst.denS <= 0 && comeOut(inst, eco, inst.holes[inst.den])
+}
+//
+// Its rest over in a chamber: out by the first way that lets it (see
+// exitOf) — by another way into the chamber, once it has crawled down to
+// the chamber's middle (where every way ends), taken over onto that way
+// there — or on down there.
+//
+function leave(inst, eco) {
+  const out = exitOf(inst, eco)
+  if (out < 0) return
+  if (out !== inst.den && inst.denS < inst.holes[inst.den].den.len - ARRIVE) {
+    inst.stage = DEN.IN
+    return
+  }
+  if (out !== inst.den) {
+    inst.den = out
+    inst.denS = inst.holes[out].den.len
+  }
+  wakeUp(inst)
+}
+//
+// The way out it may take now: its own, else another of its burrow's
+// into the same chamber — one whose mouth is not shut, that no other
+// woodlouse still lies in nearer the mouth (wayOut) and that has none
+// within IN_LINE px of its end (one gone out that way just now: they
+// leave in a row, never one on another); -1: none.
+//
+function exitOf(inst, eco) {
+  const hole = inst.holes[inst.den]
+  if (!isShut(hole) && wayOut(inst, eco, inst.den, inst.denS)) return inst.den
+  const mates = hole.mates ?? []
+  for (let i = 0; i < mates.length; i++) {
+    const mate = mates[i]
+    const len = inst.holes[mate].den.len
+    if (mate !== inst.den && !isShut(inst.holes[mate]) && wayOut(inst, eco, mate, len) && !eco.lice.some(other => other.live && other.den === mate && len - other.denS < IN_LINE)) return mate
+  }
+  return -1
+}
+//
+// Whether a burrow's mouth is shut: plugged (a ball, a stone in it) or
+// the hero standing on it.
+//
+function isShut(hole) {
+  return Boolean(hole.plug) || hole.blocked
 }
 //
 // Its rest in the chamber over: asleep, its time is up; a ball rolled in,
@@ -1162,17 +1218,29 @@ function rested(inst, eco) {
   return inst.state === STATE.CURLED && inst.calm >= inst.openAfter
 }
 //
-// The nearest other woodlouse deeper down its burrow than it (null:
+// The nearest other woodlouse deeper down its burrow than it — nearer
+// the chamber, in its own way or another into the same chamber (null:
 // none).
 //
 function aheadOf(inst, eco) {
+  const hole = inst.holes[inst.den]
+  const left = hole.den.len - inst.denS
   let ahead = null
   for (let i = 0; i < eco.lice.length; i++) {
     const other = eco.lice[i]
-    if (other === inst || !other.live || other.den !== inst.den || other.denS <= inst.denS) continue
-    ahead = !ahead || other.denS < ahead.denS ? other : ahead
+    if (other === inst || !other.live || other.den < 0 || (other.den !== inst.den && !hole.mates?.includes(other.den))) continue
+    const otherLeft = leftOf(other)
+    if (otherLeft >= left) continue
+    ahead = !ahead || otherLeft > leftOf(ahead) ? other : ahead
   }
   return ahead
+}
+//
+// How far short of its chamber's middle a woodlouse in a burrow lies
+// (px along its way).
+//
+function leftOf(inst) {
+  return inst.holes[inst.den].den.len - inst.denS
 }
 //
 // The deepest it may go down its burrow now (px along the way): IN_LINE
@@ -1181,16 +1249,17 @@ function aheadOf(inst, eco) {
 //
 function rowEnd(inst, ahead) {
   const hole = inst.holes[inst.den]
-  return Math.min(ahead ? ahead.denS - IN_LINE : hole.den.len, hole.room - BALL_R)
+  return Math.min(hole.den.len - (ahead ? leftOf(ahead) + IN_LINE : 0), hole.room - BALL_R)
 }
 //
-// Whether nothing is in its way out: no other woodlouse nearer the mouth
-// in its burrow but those on their way out already.
+// Whether nothing is in its way out along way `den` from `s` px down it:
+// no other woodlouse nearer the mouth there but those on their way out
+// already.
 //
-function wayOut(inst, eco) {
+function wayOut(inst, eco, den, s) {
   for (let i = 0; i < eco.lice.length; i++) {
     const other = eco.lice[i]
-    if (other !== inst && other.live && other.den === inst.den && other.denS < inst.denS && other.stage !== DEN.OUT) return false
+    if (other !== inst && other.live && other.den === den && other.denS < s && other.stage !== DEN.OUT) return false
   }
   return true
 }
@@ -1321,7 +1390,8 @@ function comeOut(inst, eco, hole) {
 }
 //
 // Its place in the burrow — on the bore's floor at its place along the
-// way, crouched DEN_LOW px lower than it walks out on a floor —, the way
+// way (gnawing, nibbling to and fro by it: see GNAW_PX), crouched DEN_LOW
+// px lower than it walks out on a floor —, the way
 // it lies along it there (headed in, or — coming out — headed out), and
 // how far the way turns between its two ends (what its body bends by) —
 // its tilt and bend eased to the way's over `dt` s (or, just put there,
@@ -1336,8 +1406,9 @@ function placeInDen(inst, dt = Infinity) {
   const tilt = wayTilt(inst, den, inst.denS, out)
   inst.tilt += wrap(tilt - inst.tilt) * Math.min(1, TILT_RATE * dt)
   bendTo(inst, (front - back) * inst.dir, dt)
-  Burrow.pointOn(den, inst.denS, inst.p)
-  const down = Burrow.floorAt(hole, inst.denS) - (BODY_UP - DEN_LOW)
+  const at = inst.denS - (inst.gnaw ? GNAW_PX * (1 - Math.cos(inst.t * GNAW_HZ)) * HALF : 0)
+  Burrow.pointOn(den, at, inst.p)
+  const down = Burrow.floorAt(hole, at) - (BODY_UP - DEN_LOW)
   inst.x = inst.p.x - Math.sin(tilt) * down
   inst.y = inst.p.y + Math.cos(tilt) * down
 }
@@ -1609,15 +1680,16 @@ function hitWalls(inst) {
 }
 //
 // Over a burrow's mouth on its floor slowly enough, the ball drops in:
-// down a newt's wide burrow (at up to DEN_SPEED; its mouth clear: see
-// IN_LINE), or onto its own kind's narrow mouth (at up to HOLE_SPEED).
+// down a newt's wide burrow or a pit (at up to DEN_SPEED; its mouth
+// clear: see IN_LINE), or onto its own kind's narrow mouth (at up to
+// HOLE_SPEED).
 //
 function dropIn(inst, floor, eco) {
   const speed = Math.abs(inst.vx)
   if (speed > DEN_SPEED) return
   for (let i = 0; i < inst.holes.length; i++) {
     const hole = inst.holes[i]
-    const wide = hole.kind === Burrow.HOLE_KIND.NEWT
+    const wide = hole.kind === Burrow.HOLE_KIND.NEWT || hole.pit
     if (hole.floor !== floor.i || hole.plug || speed > (wide ? DEN_SPEED : HOLE_SPEED) || Math.abs(hole.x - inst.x) > hole.half * HOLE_FIT) continue
     if (wide && mouthOf(inst, eco, i) !== MOUTH.CLEAR) continue
     wide ? rollDown(inst, i) : stickIn(inst, hole)
@@ -2011,7 +2083,7 @@ function move(inst, dt, eco, seen) {
   inst.stood = eco.hero.ride === inst.id
   inst.calm = inst.stood ? 0 : inst.calm
   startleOn(inst, dt)
-  const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING || (inst.den >= 0 && inst.stage === DEN.REST)
+  const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING || (inst.den >= 0 && inst.stage === DEN.REST && !inst.gnaw)
   inst.curl = Math.max(0, Math.min(1, inst.curl + (ball ? dt : -dt) / (CURL_TIME * inst.pace.curl)))
   inst.placed = inst.placed && !inst.coiled
   if (inst.coiled) return

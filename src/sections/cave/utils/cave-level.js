@@ -25,6 +25,7 @@ import * as DeathFireflies from '../../../components/death-fireflies.js'
 import * as StalkEye from '../components/cave-stalk-eye.js'
 import * as StalkRoots from '../components/cave-stalk-roots.js'
 import * as ThornShooter from '../components/cave-thorn-shooter.js'
+import * as Stone from '../components/cave-stone.js'
 import * as Runner from '../components/cave-runner.js'
 import * as Swarm from '../components/cave-swarm.js'
 import * as Strider from '../components/cave-strider.js'
@@ -83,6 +84,17 @@ const SAFE_STEP = 150
 const KEY_REACHED = 'cave.reached'           // Menu shows the cave's icon once the hero got here
 const KEY_SHOOTERS_DRY = 'cave.shootersDry'  // The thorn shooters have shot each other and withered
 const KEY_GUARD_BLIND = 'cave.guardBlind'    // The slug has blinded the guarding stalk-eye: the way past it is open
+const KEY_PIT_STONE = 'cave.pitStone'        // The depths' stone lies in the pit's right mouth
+const KEY_PIT_DRY = 'cave.pitDry'            // The woodlice shut in the pit have gnawed its stalk-eye's roots through
+//
+// The depths' stone is pushed into the pit's mouth within PIT_MOUTH_REACH
+// px of its right end (Layout.PIT x2: the mouth itself may lie a little off
+// it, cave-burrow.js); it is drawn just over the burrows' small animals.
+//
+const PIT_MOUTH_REACH = 80
+const PIT_EYE_CLEAR = 240
+const Z_STONE_OVER_ECO = 0.01
+const STONE_LEAP = 40
 //
 // Resolves once the level last entered is built (create, whenBuilt).
 //
@@ -98,7 +110,7 @@ let built = Promise.resolve()
 // dev scene.
 //
 const KEY_KEPT = 'cave.inhabitants'
-const KEEP_VERSION = 8
+const KEEP_VERSION = 9
 const PAGE_HIDE = 'pagehide'
 //
 // Draw order: the back wall, the fireflies (behind the soil: they fly
@@ -839,13 +851,20 @@ function build(k, opts) {
     eatenLegs: null,
     heldHero: null,
     eco: null,
+    stone: null,
+    stoneMouth: -1,
+    stonePlugged: false,
+    stoneFrom: null,
+    pitEye: -1,
+    pitDry: get(KEY_PIT_DRY, false),
     ecoNow: { hero: null, beast: null, view: { left: 0, top: 0, right: 0, bottom: 0 } },
     ecoHero: { x: 0, y: 0, feet: 0, vx: 0, grounded: false, on: undefined, prey: false },
     heroLastX: null,
     fps: null,
     lifeEye: null
   }
-  inst.eco = Eco.create({ k, runners: inst.runners, onFight: (x, y) => onNewtFight(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y) => onNewtBiteHero(inst, x, y), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength) => onNewtCrunch(inst, x, y, strength), kept: kept?.eco, wayOpen: get(KEY_GUARD_BLIND, false) })
+  inst.eco = Eco.create({ k, runners: inst.runners, onFight: (x, y) => onNewtFight(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y) => onNewtBiteHero(inst, x, y), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength) => onNewtCrunch(inst, x, y, strength), kept: kept?.eco, wayOpen: get(KEY_GUARD_BLIND, false), pitGnawed: inst.pitDry, onGnawed: () => onPitGnawed(inst) })
+  inst.stone = createStone(inst)
   Fireflies.setNest(inst.fireflies, Lantern.holes(inst.lantern))
   const lakeSpan = CaveLake.openSpan(lake)
   inst.lakeSky = { x1: lakeSpan.x1, x2: lakeSpan.x2, y1: Layout.LAKE_SURFACE_Y - LAKE_SKY_TOP, y2: Layout.LAKE_SURFACE_Y - LAKE_SKY_LOW }
@@ -904,15 +923,16 @@ function build(k, opts) {
   const eyeFloors = Layout.STALK_EYES.map(floorOf)
   inst.stalkEyes = Layout.STALK_EYES.map((spot, i) => StalkEye.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, sleeps: spot.sleeps, gentle: spot.gentle, watchful: Boolean(spot.guard), heedNear: (x, y, r) => preyMotionNear(inst, x, y, r), getView, motionNear: (x, y, r) => motionNear(inst, x, y, r), findSight: (x, y, r, out) => sightNear(inst, x, y, r, out), findPrey: (x, y, r) => stalkEyePrey(inst, x, y, r, spot.guard ?? 0), shapeOf: (prey, out) => coiledShape(inst, prey, out), mayTake: prey => mayCoil(inst, prey, i), onCatch: prey => onCoilCatch(inst, prey, i), onLetGo: prey => onCoilLetGo(inst, prey, i), perch: spot.perch ? spares : null, groundAt: x => soilTop(eyeFloors[i], x) }))
   inst.guard = Layout.STALK_EYES.findIndex(spot => spot.guard)
+  inst.pitEye = Layout.STALK_EYES.findIndex(spot => spot.pit)
   get(KEY_GUARD_BLIND, false) && blindGuard(inst, true)
   const rootNet = StalkRoots.createNet({ k, z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) })
   inst.rootNet = rootNet
   inst.shooters = Layout.THORN_SHOOTERS.map(spot => ThornShooter.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, findAround: (x, y, r, out) => shooterAround(inst, x, y, r, out), isClear: clearBetween, isSolid: Surface.isSoil, strike: (x, y) => thornStrike(inst, x, y), onShoot: (x, y) => onThornSound(inst, x, y, true), onStick: (x, y) => onThornSound(inst, x, y, false), withered: get(KEY_SHOOTERS_DRY, false), onWither: () => keepWithered(inst), getView }))
   inst.shooterGroup = ThornShooter.link(inst.shooters)
-  const shooterRoots = Layout.THORN_SHOOTERS.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.shooters[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, dries: true, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => ThornShooter.rouse(inst.shooters[i]) }))
+  const shooterRoots = Layout.THORN_SHOOTERS.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.shooters[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, dries: StalkRoots.DRIES.SHOOTERS, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => ThornShooter.rouse(inst.shooters[i]) }))
   StalkRoots.bond(rootNet, shooterRoots[0], shooterRoots[1])
   inst.stalkRoots = [
-    ...Layout.STALK_EYES.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.stalkEyes[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => StalkEye.enrage(inst.stalkEyes[i]) })),
+    ...Layout.STALK_EYES.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.stalkEyes[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, dries: spot.pit ? StalkRoots.DRIES.PIT : undefined, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => StalkEye.enrage(inst.stalkEyes[i]) })),
     ...shooterRoots
   ]
   inst.bubbles = Bubbles.create({ k, lake, onPop: (x, r) => onBubblePop(inst, x, r) })
@@ -968,7 +988,8 @@ function onUpdate(inst) {
   for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.onUpdate(inst.stalkEyes[i])
   for (let i = 0; i < inst.shooters.length; i++) ThornShooter.onUpdate(inst.shooters[i], k.dt())
   ThornShooter.onUpdateGroup(inst.shooterGroup, k.dt())
-  StalkRoots.setDry(inst.rootNet, inst.shooters.reduce((sum, shooter) => sum + ThornShooter.dryness(shooter), 0) / inst.shooters.length)
+  StalkRoots.setDry(inst.rootNet, StalkRoots.DRIES.SHOOTERS, inst.shooters.reduce((sum, shooter) => sum + ThornShooter.dryness(shooter), 0) / inst.shooters.length)
+  updatePit(inst)
   shows(inst, Layers.LAYER.SLUG) && Slug.onUpdate(inst.slug, k.dt(), slugHero(inst))
   slugOntoEye(inst)
   Drip.onUpdate(inst.drip, k.dt())
@@ -1489,6 +1510,58 @@ function blindGuard(inst, atOnce) {
   atOnce || set(KEY_GUARD_BLIND, true)
 }
 //
+// The depths' stone: in the pit's right mouth already (kept:
+// KEY_PIT_STONE — it plugs it at once), else on its floor where it lies.
+//
+function createStone(inst) {
+  const mouth = Eco.pitMouth(inst.eco, Layout.PIT.x2, PIT_MOUTH_REACH)
+  const stone = Stone.create({ k: inst.k, mouthX: mouth.x, stuck: get(KEY_PIT_STONE, false) })
+  inst.stoneMouth = mouth.i
+  inst.stonePlugged = Stone.isStuck(stone)
+  inst.stonePlugged && Eco.plug(inst.eco, mouth.i, stone)
+  return stone
+}
+//
+// The pit under the depths' stalk-eye this frame: the stone come to lie
+// in its mouth plugs it (kept from then on); the eye and its roots wither
+// as far as the woodlice shut in it have gnawed them.
+//
+function updatePit(inst) {
+  if (Stone.isStuck(inst.stone) && !inst.stonePlugged) {
+    inst.stonePlugged = true
+    Eco.plug(inst.eco, inst.stoneMouth, inst.stone)
+    set(KEY_PIT_STONE, true)
+  }
+  const gnawed = Eco.pitGnawed(inst.eco)
+  StalkEye.setDry(inst.stalkEyes[inst.pitEye], gnawed)
+  StalkRoots.setDry(inst.rootNet, StalkRoots.DRIES.PIT, gnawed)
+}
+//
+// The woodlice shut in the pit have gnawed its stalk-eye's roots through:
+// it is dead for good (kept).
+//
+function onPitGnawed(inst) {
+  if (inst.pitDry) return
+  inst.pitDry = true
+  set(KEY_PIT_DRY, true)
+}
+//
+// The hero against the depths' stone's side, after his own move: walking
+// into it on the ground he pushes it on before him, else (in the air, or
+// once it is stuck) it stops him (Stone.press) — set back as off a wall,
+// before he is drawn. A move longer than STONE_LEAP px (a respawn) is no
+// step into it.
+//
+function pushStone(inst, char) {
+  const x = char.pos.x
+  const from = inst.stoneFrom ?? x
+  inst.stoneFrom = x
+  if (inst.drown || inst.dead || inst.inTrumpet || !char.has('body') || x === from || Math.abs(x - from) > STONE_LEAP) return
+  const back = Stone.press(inst.stone, from, x, char.pos.y + Layout.HERO_FEET_DY, SIDE_HALF, inst.rodeStep || char.isGrounded())
+  back && moveBack(inst, char, back)
+  inst.stoneFrom = char.pos.x
+}
+//
 // The thorn shooters all withered (see ThornShooter.isWithered): so they
 // stay, next time too.
 //
@@ -1612,7 +1685,8 @@ function comebackSpot(inst, s, from) {
 //
 // The spot on the floor nearest the track's point `at` px along it, kept
 // off its ends — null in the lake or the pool, or by a guarding stalk-eye
-// (see RESPAWN_BACK).
+// (see RESPAWN_BACK) or the living one over the depths' pit (within
+// PIT_EYE_CLEAR px of its foot: past its reach).
 //
 function spotAlong(inst, at) {
   const p = Track.pointAt(inst.track, at, inst.trackAt)
@@ -1643,7 +1717,7 @@ function inPool(floor, x) {
   return floor.id === pool.on && x > pool.x1 - RESPAWN_EDGE && x < pool.x2
 }
 function nearGuard(inst, floor, x) {
-  return Layout.STALK_EYES.some((eye, i) => eye.guard && eye.on === floor.id && !StalkEye.isBlind(inst.stalkEyes[i]) && Math.abs(x - eye.x) < THROW_BACK)
+  return Layout.STALK_EYES.some((eye, i) => (eye.guard || eye.pit) && eye.on === floor.id && !StalkEye.isBlind(inst.stalkEyes[i]) && Math.abs(x - eye.x) < (eye.guard ? THROW_BACK : PIT_EYE_CLEAR))
 }
 //
 // A spot on a floor `back` px from x0 to one side of it (no nearer its
@@ -2153,6 +2227,7 @@ function restTop(inst, y) {
 // moved otherwise, he was collided where he had been and pushed again.
 //
 function afterHeroMove(inst, char) {
+  pushStone(inst, char)
   keepOffWalls(inst, char)
   settleOnStep(inst, char)
 }
@@ -2384,6 +2459,7 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_WATER), { draw: () => UpperLake.onDraw(inst.upperLake, View.worldRect(inst.view)) }])
   k.add([k.z(Z_LAKE_SURFACE), { draw: () => drawLakeSurface(inst) }])
   k.add([k.z(Z_ECO), { draw: () => Eco.onDraw(inst.eco, View.worldRect(inst.view)) }])
+  k.add([k.z(Z_ECO + Z_STONE_OVER_ECO), { draw: () => Stone.onDraw(inst.stone, View.worldRect(inst.view)) }])
   k.add([k.z(Z_NEWTS), { draw: () => Eco.onDrawNewts(inst.eco, View.worldRect(inst.view)) }])
   k.add([k.z(Z_NEWTS), { draw: () => drawCoiledRunners(inst) }])
   k.add([k.z(Z_BITTEN_HERO), { draw: () => drawBittenByNewt(inst) }])
@@ -3281,6 +3357,7 @@ function setMovingLines(inst) {
   shows(inst, Layers.LAYER.STRIDERS) && lines.push(...inst.striders.map(Strider.line))
   shows(inst, Layers.LAYER.LOUSE) && lines.push(...Eco.standLines(inst.eco))
   shows(inst, Layers.LAYER.STALK_EYE) && lines.push(...inst.stalkEyes.map(StalkEye.perchLine).filter(Boolean))
+  lines.push(inst.stone.line)
   inst.movingLines = lines
   Ground.setMovingLines(lines)
 }

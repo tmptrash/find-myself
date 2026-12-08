@@ -33,7 +33,13 @@ import * as Platform from './cave-platform.js'
 // - the woodlice's burrows (LOUSE_HOLES), each a den of its own (one by
 //   the pool's left bank, a long `tunnel`, drops steeply by the bank and
 //   bows on wide bends deep under the pool's bed, then out of the world
-//   to the right: the pool's woodlice come in that way, cave-eco.js), and
+//   to the right: the pool's woodlice come in that way, cave-eco.js; one
+//   by the depths' left wall their `nest`: woodlice come up out of it when
+//   none is left about there), the burrow under the depths' stalk-eye
+//   (PITS: a woodlice's burrow as a newts' is laid — a V, its two mouths
+//   either side of the eye, out of its reach, their ways down to the one
+//   chamber under its foot, Layout.PIT; `pit`: the eye's roots show
+//   across it, not cut away behind it), and
 //   the newts' (NEWT_BURROWS): each of theirs one deep chamber (`room`: its
 //   middle at x, `deep` px under the floor's top there) with two mouths
 //   or more in its floor, a way from each down to it — a newt goes in at
@@ -90,15 +96,29 @@ const WORM_NETS = [
   { floor: 'passage', x1: 2380, x2: 2700, deep: [26, 66], nodes: 6, exits: [1, 4], seed: 41 }
 ]
 const LOUSE_HOLES = [
-  { floor: 'passage', x: 300, side: -1 },
+  { floor: 'passage', x: 330, side: -1 },
   { floor: 'passage', x: 700, side: 1 },
   { floor: 'passage', x: 1010, side: 1 },
   { floor: 'passage', x: 1150, side: -1 },
   { floor: 'passage', x: 1645, side: -1 },
   { floor: 'passage', x: 3960, side: -1 },
   { floor: 'passage', x: 4090, side: 1 },
-  { floor: 'passage', x: 4128, side: 1, legs: [[18, 26], [26, 62], [42, 66], [56, 34], [70, 8], [70, -14], [60, -20]], shape: { bend: 44 }, tunnel: true }
+  { floor: 'passage', x: 4128, side: 1, legs: [[18, 26], [26, 62], [42, 66], [56, 34], [70, 8], [70, -14], [60, -20]], shape: { bend: 44 }, tunnel: true },
+  { floor: Layout.PIT.on, x: 160, side: -1, legs: [[16, 25], [30, 30], [30, 12]], nest: true }
 ]
+const PITS = [
+  {
+    floor: Layout.PIT.on,
+    kind: HOLE_KIND.LOUSE,
+    room: { x: Layout.PIT.x, deep: Layout.PIT.deep },
+    shape: { half: 11, wall: 11, room: [26, 18], bend: 50 },
+    mouths: [
+      { x: Layout.PIT.x1, side: 1, legs: [[22, 30]] },
+      { x: Layout.PIT.x2, side: -1, legs: [[22, 30]] }
+    ]
+  }
+]
+const PIT_SEED_AT = 50
 const NEWT_BURROWS = [
   {
     floor: 'passage',
@@ -217,6 +237,7 @@ export function get() {
   const holes = LOUSE_HOLES.map((spec, i) => layHole(spec, HOLE_KIND.LOUSE, i, null))
   const digs = holes.map(hole => ({ floor: hole.floor, box: hole.box, holes: [hole] }))
   NEWT_BURROWS.forEach((spec, i) => digs.push(layBurrow(spec, i, holes)))
+  PITS.forEach((spec, i) => digs.push(layBurrow({ ...spec, pit: true }, PIT_SEED_AT + i, holes)))
   burrows = { nets: WORM_NETS.map(layNet), holes, digs }
   return burrows
 }
@@ -237,7 +258,7 @@ export function paint(ctx, rect) {
 
 /**
  * Whether a world point lies in a burrow's bore (the worms' thin tunnels
- * are not counted).
+ * are not counted, nor a pit's: what grows in the soil shows across it).
  * @param {number} x - World X
  * @param {number} y - World Y
  * @returns {boolean}
@@ -246,7 +267,7 @@ export function isDug(x, y) {
   const holes = get().holes
   for (let i = 0; i < holes.length; i++) {
     const box = holes[i].box
-    if (x >= box.x1 && x <= box.x2 && y >= box.y1 && y <= box.y2 && inBore(holes[i].bore, x, y)) return true
+    if (!holes[i].pit && x >= box.x1 && x <= box.x2 && y >= box.y1 && y <= box.y2 && inBore(holes[i].bore, x, y)) return true
   }
   return false
 }
@@ -265,7 +286,7 @@ export function cutBores(ctx, rect, keep = 0) {
   ctx.globalCompositeOperation = 'destination-out'
   ctx.globalAlpha = 1 - keep
   ctx.fillStyle = COLORS.boreDeep
-  get().holes.forEach(hole => overlaps(hole.box, rect) && fillWay(ctx, hole.bore, 0))
+  get().holes.forEach(hole => !hole.pit && overlaps(hole.box, rect) && fillWay(ctx, hole.bore, 0))
   ctx.restore()
 }
 
@@ -530,21 +551,22 @@ function layHole(spec, kind, i, to) {
   const at = corners[corners.length - 1]
   const line = denLine(rng, deep, x, y, spec.side)
   const den = measured({ xs: line.xs.slice(0, line.mid + 1), ys: line.ys.slice(0, line.mid + 1) })
-  const hole = { kind, floor: floor.i, x, y, half: shape.half, side: spec.side, tunnel: Boolean(spec.tunnel), plug: null, lodge: { who: null }, mates: null, den, at, floorOff: null, bore: null, pebbles: [], crumbs: [], box: null }
+  const hole = { kind, floor: floor.i, x, y, half: shape.half, side: spec.side, tunnel: Boolean(spec.tunnel), nest: Boolean(spec.nest), pit: Boolean(spec.pit), plug: null, lodge: { who: null }, mates: null, den, at, floorOff: null, bore: null, pebbles: [], crumbs: [], box: null }
   cutBore(rng, hole, line, deep)
   hole.box = boxOf([{ xs: hole.bore.lx, ys: hole.bore.ly }, { xs: hole.bore.rx, ys: hole.bore.ry }])
   return hole
 }
 //
-// A newts' burrow: its mouths, each its way down to the one chamber
-// (added to `holes`; mates: all their indices there; one lodge for all of
-// them — a newt in it has the whole of it), and the burrow as painted.
+// A burrow of more mouths than one (a newts' — or, of `kind`, a pit):
+// its mouths, each its way down to the one chamber (added to `holes`;
+// mates: all their indices there; one lodge for all of them — a newt in
+// it has the whole of it), and the burrow as painted.
 //
 function layBurrow(spec, i, holes) {
   const floor = Habitat.get().find(f => f.id === spec.floor)
   const to = spec.room ? { x: spec.room.x, y: Habitat.topY(floor, spec.room.x) + spec.room.deep } : null
   const lodge = { who: null }
-  const mouths = spec.mouths.map((mouth, n) => layHole({ ...mouth, floor: spec.floor, shape: { ...spec.shape, ...mouth.shape } }, HOLE_KIND.NEWT, i * NEWT_BURROWS.length + n, to))
+  const mouths = spec.mouths.map((mouth, n) => layHole({ ...mouth, floor: spec.floor, pit: spec.pit, shape: { ...spec.shape, ...mouth.shape } }, spec.kind ?? HOLE_KIND.NEWT, i * NEWT_BURROWS.length + n, to))
   const mates = mouths.map((hole, n) => holes.length + n)
   mouths.forEach(hole => {
     hole.lodge = lodge

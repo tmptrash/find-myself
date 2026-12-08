@@ -43,6 +43,7 @@ import * as Scene from './cave-scene.js'
 import * as LakeBed from './cave-lake-bed.js'
 import * as Layout from './cave-layout.js'
 import * as Surface from './cave-surface.js'
+import * as Track from './cave-track.js'
 import * as Terrain from './cave-terrain.js'
 import * as Backdrop from './cave-backdrop.js'
 import * as Front from './cave-front.js'
@@ -360,10 +361,6 @@ const THORN_HIT_HALF = 12
 const THORN_HIT_UP = 30
 const THORN_HIT_R = 10
 const THORN_SCARE = 220
-const RESPAWN_BACK = 200
-const RESPAWN_LEAST = 60
-const RESPAWN_EDGE = 40
-const RESPAWN_DRY_STEP = 20
 //
 // A newt caught by a stalk-eye: the other newts on its floor within
 // NEWT_ALARM px of it run off out of the stalk-eye's reach; the creak of
@@ -408,14 +405,30 @@ const APHID_TOUCH_R = 20
 const SWAT_PACE = 120
 const LOUSE_THUMP = 0.4
 //
-// Killed by a creature (a newt, the climber), however often, he comes
-// back before it, never at the level's start: on the floor he last stood
-// safe on, RESPAWN_BACK px from where he died back along the way he went
-// (heroWay: the way of his last step along of at least WAY_STEP px; see
-// spotBefore). A stalk-eye does not kill him: it throws him back (see
-// THROW_BACK).
+// Killed out of the lake (a fang, a newt, the climber, a fall, the pool),
+// however often, he comes back a little earlier in the level than where
+// he died, never at its start: RESPAWN_BACK px back along the level's
+// track (cave-track.js: from the start along the hall, the tongue, down
+// into the chamber and left along the corridor) from the track's point
+// nearest where he died — but dying again ahead of where he last came
+// back (comeback), no farther back than that (RESPAWN_LEAST px at the
+// least): each death a little farther back, he was put nearer and nearer
+// the level's start. He stands on the floor whose walking line lies
+// nearest that point, no nearer its ends than RESPAWN_EDGE px — not in
+// the lake or the pool, nor within THROW_BACK px of a stalk-eye guarding
+// a way: the spot looked for RESPAWN_STEP px at a time back along the
+// track (as far as RESPAWN_SEARCH px), else on toward where he died. A
+// stalk-eye does not kill him: it throws him back the way he went (heroWay:
+// the way of his last step along of at least WAY_STEP px; see
+// spotBefore, off the lake RESPAWN_DRY_STEP px at a time).
 //
 const WAY_STEP = 0.5
+const RESPAWN_BACK = 200
+const RESPAWN_LEAST = 60
+const RESPAWN_EDGE = 40
+const RESPAWN_STEP = 20
+const RESPAWN_SEARCH = 600
+const RESPAWN_DRY_STEP = 20
 //
 // The giant's dev scene: keys holding it in a state (the hero's x for a
 // surfacing under him), one to let it be, one toggling its debug overlay.
@@ -511,10 +524,12 @@ const TOE_TRIES = 120
 const UNDER_REACH = 48
 //
 // Death and respawn. A death at the lake (drowned, or fallen out of the
-// world over it) brings him back to the bank he last stood on: on the left
-// by the lantern mushroom, LANTERN_RESPAWN_DX px on from it toward the lake
-// (clear of its cap); once he has crossed it, on the right bank
-// RIGHT_BANK_RESPAWN_DX px in from its tip.
+// world over it — up in the hall, over the corridor's top: a death in the
+// corridor under the lake brought him back up on the bank, far back
+// toward the level's start) brings him back to the bank he last stood
+// on: on the left by the lantern mushroom, LANTERN_RESPAWN_DX px on from
+// it toward the lake (clear of its cap); once he has crossed it, on the
+// right bank RIGHT_BANK_RESPAWN_DX px in from its tip.
 //
 const LANTERN_RESPAWN_DX = 90
 const RIGHT_BANK_RESPAWN_DX = 90
@@ -793,6 +808,8 @@ function build(k, opts) {
     heroInst: null,
     safe: get(KEY_SAFE_SPOT, null),
     comeback: null,
+    track: Track.create(),
+    trackAt: { x: 0, y: 0 },
     dead: false,
     underFor: 0,
     drown: null,
@@ -952,7 +969,7 @@ function onUpdate(inst) {
   for (let i = 0; i < inst.shooters.length; i++) ThornShooter.onUpdate(inst.shooters[i], k.dt())
   ThornShooter.onUpdateGroup(inst.shooterGroup, k.dt())
   StalkRoots.setDry(inst.rootNet, inst.shooters.reduce((sum, shooter) => sum + ThornShooter.dryness(shooter), 0) / inst.shooters.length)
-  Slug.onUpdate(inst.slug, k.dt(), slugHero(inst))
+  shows(inst, Layers.LAYER.SLUG) && Slug.onUpdate(inst.slug, k.dt(), slugHero(inst))
   slugOntoEye(inst)
   Drip.onUpdate(inst.drip, k.dt())
   Layers.onUpdate(inst.layers)
@@ -1451,7 +1468,7 @@ function launchOffEye(inst, i) {
 function slugOntoEye(inst) {
   const eye = inst.stalkEyes[inst.guard]
   const fall = eye && Slug.fallSpan(inst.slug, inst.slugFall)
-  if (!fall || StalkEye.isBlind(eye) || !shows(inst, Layers.LAYER.STALK_EYE)) return
+  if (!fall || StalkEye.isBlind(eye) || !shows(inst, Layers.LAYER.STALK_EYE) || !shows(inst, Layers.LAYER.SLUG)) return
   const bulb = StalkEye.bulbOf(eye, inst.slugBulb)
   Math.abs((fall.x1 + fall.x2) * HALF - bulb.x) <= SLUG_AIM && fall.y < bulb.y - bulb.r && Slug.aimFall(inst.slug, bulb.x, bulb.y - bulb.r)
   const over = fall.x1 - SLUG_ONTO <= bulb.x + bulb.r && fall.x2 + SLUG_ONTO >= bulb.x - bulb.r
@@ -1563,48 +1580,70 @@ function onThornSound(inst, x, y, shot) {
   shot ? CaveSound.playThornShot(inst.caveSound, near) : CaveSound.playThornHit(inst.caveSound, near)
 }
 //
-// Killed out on the ground, he comes back on the floor he last stood safe
-// on, a little back along the way he went from where he died (see
-// WAY_STEP): going left into what killed him, to its right, and so on.
+// Killed out on the ground, he comes back a little earlier along the
+// level's track than where he died (see RESPAWN_BACK).
 //
 function respawnBehind(inst) {
-  const floor = inst.safe && Layout.PLATFORMS.find(p => p.id === inst.safe.id)
-  floor && respawnBefore(inst, floor, inst.deathX, -inst.heroWay)
-}
-//
-// Where he comes back from now on: on a floor RESPAWN_BACK px from a spot
-// to one side of it — but dying again ahead of where he last came back
-// (comeback), no farther back than that (RESPAWN_LEAST px at the least):
-// each death a little farther back, he was put nearer and nearer the
-// level's start —; never past a stalk-eye that guards a way from the
-// side he died on: there no nearer it than where it throws him
-// (THROW_BACK), so dying is no way by it; never in the pool.
-//
-function respawnBefore(inst, floor, x0, side) {
+  const s = Track.along(inst.track, inst.deathX, inst.deathY)
   const last = inst.comeback
-  const toLast = last?.id === floor.id ? (last.x - x0) * side : -1
-  const back = toLast >= 0 ? Math.max(RESPAWN_LEAST, Math.min(RESPAWN_BACK, toLast)) : RESPAWN_BACK
-  const x = Layout.STALK_EYES.reduce((at, eye, i) => (StalkEye.isBlind(inst.stalkEyes[i]) ? at : guardedSpot(floor, eye, x0, at)), outOfPool(floor, spotBefore(floor, x0, side, back)))
-  inst.safe = { id: floor.id, x: Math.round(x) }
-  inst.comeback = inst.safe
+  const back = last && s >= last.s ? Math.max(RESPAWN_LEAST, Math.min(RESPAWN_BACK, s - last.s)) : RESPAWN_BACK
+  const spot = comebackSpot(inst, s, Math.max(0, s - back))
+  if (!spot) return
+  inst.comeback = { s: spot.s }
+  inst.safe = { id: spot.floor.id, x: Math.round(spot.x) }
   set(KEY_SAFE_SPOT, inst.safe)
 }
 //
-// A comeback spot out of the pool's water (Layout.POCKET_POOL): on its
-// floor RESPAWN_EDGE px short of it.
+// The first spot he may come back at `from` px along the track: back
+// along it toward the start (as far as RESPAWN_SEARCH px), else on toward
+// where he died (`s`).
 //
-function outOfPool(floor, x) {
-  const pool = Layout.POCKET_POOL
-  return floor.id === pool.on && x > pool.x1 - RESPAWN_EDGE && x < pool.x2 ? pool.x1 - RESPAWN_EDGE : x
+function comebackSpot(inst, s, from) {
+  for (let d = 0; d <= RESPAWN_SEARCH && from - d >= 0; d += RESPAWN_STEP) {
+    const spot = spotAlong(inst, from - d)
+    if (spot) return spot
+  }
+  for (let at = from + RESPAWN_STEP; at < s; at += RESPAWN_STEP) {
+    const spot = spotAlong(inst, at)
+    if (spot) return spot
+  }
+  return null
 }
 //
-// A comeback spot `x` on a floor kept on the side of a guarding stalk-eye
-// the spot he died at (x0) lies on (see respawnBefore).
+// The spot on the floor nearest the track's point `at` px along it, kept
+// off its ends — null in the lake or the pool, or by a guarding stalk-eye
+// (see RESPAWN_BACK).
 //
-function guardedSpot(floor, eye, x0, x) {
-  const side = Math.sign(x0 - eye.x)
-  if (!eye.guard || eye.on !== floor.id || !side || (x - eye.x) * side >= THROW_BACK) return x
-  return spotBefore(floor, eye.x, side, THROW_BACK)
+function spotAlong(inst, at) {
+  const p = Track.pointAt(inst.track, at, inst.trackAt)
+  const floor = floorNear(p.x, p.y)
+  if (!floor) return null
+  const x = Math.max(floor.x1 + RESPAWN_EDGE, Math.min(floor.x2 - RESPAWN_EDGE, p.x))
+  const pose = Ground.standPoseOn(floor, x)
+  if (Layout.isInLake(pose.x, pose.y) || inPool(floor, x) || nearGuard(inst, floor, x)) return null
+  return { floor, x, s: at }
+}
+//
+// The still floor whose walking line lies nearest a point (straight over
+// or under it).
+//
+function floorNear(x, y) {
+  let best = null
+  let gap = Infinity
+  for (const p of Layout.PLATFORMS) {
+    const walk = p.moving ? null : Ground.walkOn(p, x)
+    if (walk === null || Math.abs(walk - y) >= gap) continue
+    best = p
+    gap = Math.abs(walk - y)
+  }
+  return best
+}
+function inPool(floor, x) {
+  const pool = Layout.POCKET_POOL
+  return floor.id === pool.on && x > pool.x1 - RESPAWN_EDGE && x < pool.x2
+}
+function nearGuard(inst, floor, x) {
+  return Layout.STALK_EYES.some((eye, i) => eye.guard && eye.on === floor.id && !StalkEye.isBlind(inst.stalkEyes[i]) && Math.abs(x - eye.x) < THROW_BACK)
 }
 //
 // A spot on a floor `back` px from x0 to one side of it (no nearer its
@@ -1657,7 +1696,7 @@ function killHero(inst) {
   inst.underFor = 0
   inst.deathX = char.pos.x
   inst.deathY = char.pos.y
-  inst.lakeDeath = inst.deathX >= Layout.LAKE_X1 && inst.deathX <= Layout.LAKE_X2
+  inst.lakeDeath = inst.deathX >= Layout.LAKE_X1 && inst.deathX <= Layout.LAKE_X2 && inst.deathY < Layout.PASSAGE_TOP_Y
   inst.lakeDeath || respawnBehind(inst)
   inst.respawnAt = k.time() + RESPAWN_DELAY
   hero.controllable = false
@@ -2324,7 +2363,7 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_HAGGY_BACK), { draw: () => drawHaggyBehind(inst) }])
   k.add([k.z(Z_DROWN_HERO), { draw: () => drawDrowningHero(inst) }])
   k.add([k.z(Z_TERRAIN), { draw: () => drawTerrain(inst) }])
-  k.add([k.z(Z_SLUG), { draw: () => Slug.onDraw(inst.slug) }])
+  k.add([k.z(Z_SLUG), { draw: () => shows(inst, Layers.LAYER.SLUG) && Slug.onDraw(inst.slug) }])
   k.add([k.z(Z_RUNNERS), { draw: () => drawRunners(inst) }])
   k.add([k.z(Z_PAVE_BACK), { draw: () => LakeBed.onDrawBack(k) }])
   k.add([k.z(Z_GIANT), { draw: () => drawGiant(inst) }])

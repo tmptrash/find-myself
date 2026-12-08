@@ -19,7 +19,8 @@ import * as Eco from './cave-eco.js'
 // needs (NEEDS: each 0 … its most) as sliders that set them as they are
 // moved (it acts on them as it next thinks), and its skeleton drawn over
 // it in the world: the line through its back's points (the middle of its
-// body where it has that apart: mx, my; or each limb's)
+// body where it has that apart: mx, my; or each limb's; the slug's: its
+// sole's, column by column)
 // BONE_W px thick, every bend point a dot JOINT_R px round, its legs'
 // bones hip to knee to foot — where it has none, a ring MARK_R px round.
 // The panel has two parts, Layers (the boxes) and Watch (the list and
@@ -28,7 +29,10 @@ import * as Eco from './cave-eco.js'
 // right that folds that part away or opens it again (FOLD: what it says
 // open, folded). Over the boxes two buttons tick or untick every box at
 // once (ALL_ON, ALL_OFF). A box of its own ("before lake") puts the hero
-// at the level's start, unticked on the lake's right bank. A layer unticked is
+// at the level's start, unticked on the lake's right bank. The level's
+// track (cave-track.js: what "earlier in the level" means for where he
+// comes back after a death) is drawn as a line TRACK_W px wide while its
+// box is ticked (unticked at first, as the rays' surface is). A layer unticked is
 // gone for the hero too (the level: nothing of it takes, stabs or carries
 // him), and its animals are left out of the list. The list is read anew every LIST_EVERY
 // s. The plants painted into the cave's rock (roots, hanging plants, the
@@ -54,6 +58,7 @@ const MARK_W = 2
 const BONE_W = 1.5
 const JOINT_R = 1.6
 const LEG_PTS = 3
+const TRACK_W = 2
 const FOLD = ['−', '+']
 const FOLD_KEY = { LAYERS: 'layers', WATCH: 'watch' }
 const LEADER_DOTS = 80
@@ -83,13 +88,15 @@ export const LAYER = {
   STRIDERS: 'striders',
   FIREFLIES: 'fireflies',
   SWARM: 'swarm',
+  SLUG: 'slug',
   FRONT_PLANTS: 'frontPlants',
   PADS: 'pads',
   TRUMPET: 'trumpet',
   ALGAE: 'algae',
   STALK_EYE: 'stalkEye',
   MUSHROOM: 'mushroom',
-  RAY: 'ray'
+  RAY: 'ray',
+  TRACK: 'track'
 }
 const GROUPS = [
   {
@@ -106,7 +113,8 @@ const GROUPS = [
       { key: LAYER.LURKER, label: 'lurker' },
       { key: LAYER.STRIDERS, label: 'striders' },
       { key: LAYER.FIREFLIES, label: 'fireflies' },
-      { key: LAYER.SWARM, label: 'swarm' }
+      { key: LAYER.SWARM, label: 'swarm' },
+      { key: LAYER.SLUG, label: 'slug' }
     ]
   },
   {
@@ -123,7 +131,8 @@ const GROUPS = [
   {
     title: 'Debug',
     rows: [
-      { key: LAYER.RAY, label: 'ground red line' }
+      { key: LAYER.RAY, label: 'ground red line' },
+      { key: LAYER.TRACK, label: 'level track', off: true }
     ]
   }
 ]
@@ -132,7 +141,7 @@ const NEEDS = [{ key: 'energy', most: 1 }, { key: 'fear', most: 4 }]
 //
 // The watch list's kinds, in the order it shows them (each under its
 // group's title): the name an entry takes (numbered within its kind but
-// the climber, of which there is one) and the group's.
+// the climber and the slug, of which there is one each) and the group's.
 //
 const TYPES = [
   { name: 'climber', group: 'climber', one: true },
@@ -140,7 +149,8 @@ const TYPES = [
   { name: 'blind newt', group: 'newts' },
   { name: 'woodlouse', group: 'woodlice' },
   { name: 'worm', group: 'worms' },
-  { name: 'glowing aphid', group: 'aphids' }
+  { name: 'glowing aphid', group: 'aphids' },
+  { name: 'slug', group: 'slug', one: true }
 ]
 const TYPE = Object.fromEntries(TYPES.map((type, i) => [type.name, i]))
 const NONE = -1
@@ -171,7 +181,7 @@ const GONE = 'none'
  * Creates the panel when the URL asks for it (`?layers=1`).
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
- * @param {Object} cfg.level - The cave level (its eco, haggy, runners, front, stalkEyes)
+ * @param {Object} cfg.level - The cave level (its eco, haggy, runners, front, stalkEyes, slug)
  * @param {() => void} cfg.onLines - Called once the hero's standing lines change (the woodlice more or fewer, a layer he may stand on shown or hidden)
  * @param {(on: boolean) => void} cfg.onBeforeLake - The hero box ticked (put him at the level's start, before the lake) or not (on the lake's right bank)
  * @param {(n: number) => void} cfg.onRunners - The runners' count field set (that many runners now)
@@ -204,6 +214,7 @@ export function create(cfg) {
     mark: getRGB(cfg.k, C.marker),
     joint: getRGB(cfg.k, C.joint),
     pools: new Map(),
+    trackPts: null,
     boxes: document.createElement('div'),
     watch: document.createElement('div'),
     saved: get(KEY_SAVED, null) ?? { shown: {}, folds: {} },
@@ -245,15 +256,19 @@ export function onUpdate(inst) {
 }
 
 /**
- * Draws the ring round the watched animal (in world space).
+ * Draws the level's track while its box is ticked, and the skeleton (or
+ * the ring) of the watched animal (in world space).
  * @param {Object|null} inst - Panel inst
  */
 export function onDraw(inst) {
-  const animal = inst?.watched?.animal
+  if (!inst) return
+  inst.hidden[LAYER.TRACK] || drawTrack(inst)
+  const animal = inst.watched?.animal
   if (!animal) return
   let drawn = drawChain(inst, animal.mx ?? animal.xs, animal.my ?? animal.ys) + drawChain(inst, animal.sx, animal.sy)
   for (const part of Object.values(animal)) drawn += drawLeg(inst, part)
   for (const arm of animal.arms ?? []) drawn += drawSpine(inst, arm.spine)
+  animal === inst.level.slug && (drawn += drawSpine(inst, animal.cols))
   const at = spotOf(animal)
   drawn || !at || inst.k.drawCircle({ pos: inst.k.vec2(at.x, at.y), radius: MARK_R, fill: false, outline: { width: MARK_W, color: inst.mark } })
 }
@@ -347,6 +362,10 @@ function fold(part, el, words) {
 // The watched animal's back as a line through its points, a dot on each
 // (how many it drew: 1, or 0 when it has no such points).
 //
+function drawTrack(inst) {
+  inst.trackPts ??= inst.level.track.pts.map(p => inst.k.vec2(p.x, p.y))
+  inst.k.drawLines({ pts: inst.trackPts, width: TRACK_W, color: inst.mark })
+}
 function drawChain(inst, xs, ys) {
   if (!xs || !ys || xs.length < 2) return 0
   const pts = poolOf(inst, xs.length)
@@ -396,8 +415,9 @@ function addGroup(inst, group) {
   group.rows.forEach(row => addRow(inst, row))
 }
 //
-// A layer's box, as it was kept (else shown; the rays' surface always as
-// cave-eco.js has it at first: off, whatever was kept), and — for a
+// A layer's box, as it was kept (else shown, or not for one `off` at
+// first; the rays' surface always as cave-eco.js has it at first: off,
+// whatever was kept), and — for a
 // burrows' kind — its count field.
 //
 function addRow(inst, row) {
@@ -406,7 +426,7 @@ function addRow(inst, row) {
   const box = document.createElement('input')
   box.type = 'checkbox'
   const kept = inst.saved.shown?.[row.key]
-  box.checked = row.key === LAYER.RAY ? inst.level.eco.shown.ray : typeof kept === 'boolean' ? kept : true
+  box.checked = row.key === LAYER.RAY ? inst.level.eco.shown.ray : typeof kept === 'boolean' ? kept : !row.off
   show(inst, row.key, box.checked)
   inst.ticks[row.key] = box
   box.addEventListener('change', () => flip(inst, row.key, box.checked))
@@ -581,6 +601,7 @@ function refreshList(inst) {
   addKind(inst, entries, eco.lice, Eco.KINDS.LOUSE, () => TYPE.woodlouse)
   addKind(inst, entries, eco.worms, Eco.KINDS.WORM, () => TYPE.worm)
   addKind(inst, entries, eco.aphids, Eco.KINDS.GLOW_APHID, () => TYPE['glowing aphid'])
+  shows(inst, LAYER.SLUG) && entries.push({ type: TYPE.slug, animal: level.slug })
   nameEntries(entries)
   Object.entries(inst.counts).forEach(([key, field]) => document.activeElement === field || (field.value = String(countOf(inst, key))))
   const listKey = entries.map(entry => entry.name).join('|')

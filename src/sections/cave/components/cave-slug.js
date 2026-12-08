@@ -61,7 +61,12 @@ import * as Atlas from '../utils/cave-atlas.js'
 // head's neck coming back round stood up at the far end as a cut), its
 // head (TURN_HEAD of its length back from its tip; easing in over as much
 // again behind it) no lower than TURN_HEAD_LOW of its height, so its eye
-// stalks stay up on it; it ends where it started, facing the other way.
+// stalks stay up on it — and not lowered at all while its tip leads on
+// round the bend, till it has turned so far that it runs across the eye's
+// way no more than TURN_LEAD (eased in from there till it runs across it
+// all): its nose is round of itself, and lowered as it set off round the
+// bend the head was squashed into an upright cut; it ends where it
+// started, facing the other way.
 //
 // Its two eye stalks sway on their own (STALK_SWAY rad on two slow waves of
 // STALK_HZ, each its own phases; reaching STALK_EXT longer or shorter now
@@ -149,7 +154,8 @@ const TURN_R_LEAST = 0.08
 const TURN_CAP = 0.75
 const TURN_CAP_FULL = 0.5
 const TURN_HEAD = 0.25
-const TURN_HEAD_LOW = 0.35
+const TURN_HEAD_LOW = 0.6
+const TURN_LEAD = 0.5
 const STALK_SWAY = 0.14
 const STALK_HZ = [0.13, 0.31]
 const STALK_EXT = 0.06
@@ -659,7 +665,8 @@ function layTurn(inst) {
 // The bend's far end rounded off (see TURN_CAP): each part going round the
 // bend (as it runs across the eye's way, see TURN_CAP_FULL) lower the
 // nearer it lies to the outline's far end, on a round of TURN_CAP of its
-// height — its head no lower than TURN_HEAD_LOW of its height.
+// height — its head no lower than TURN_HEAD_LOW of its height, and left
+// as it is while its tip leads round the bend (see TURN_LEAD).
 //
 function capTurn(inst) {
   const cols = inst.cols
@@ -667,11 +674,13 @@ function capTurn(inst) {
   cols.forEach(col => (far = Math.max(far, col.x * inst.dir)))
   const round = inst.look.h * TURN_CAP
   const head = inst.len * TURN_HEAD
+  const lead = smooth(cols[COLS].cos / TURN_LEAD)
   cols.forEach(col => {
     const d = far - col.x * inst.dir
-    const low = TURN_HEAD_LOW * (1 - smooth((col.d - head) / head))
+    const ofHead = 1 - smooth((col.d - head) / head)
     const arc = d >= round ? 1 : Math.sqrt(1 - ((round - d) / round) ** 2)
-    col.cap = 1 - Math.min(1, Math.sqrt(1 - col.cos * col.cos) / TURN_CAP_FULL) * (1 - arc) * (1 - low)
+    const share = Math.min(1, Math.sqrt(1 - col.cos * col.cos) / TURN_CAP_FULL) * (1 - lead * ofHead)
+    col.cap = 1 - share * (1 - arc) * (1 - TURN_HEAD_LOW * ofHead)
   })
 }
 //

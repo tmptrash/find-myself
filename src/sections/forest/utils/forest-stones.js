@@ -11,8 +11,8 @@ import { loadForestGroundElements } from './forest-ground-element.js'
 // once first asked for (lazyPicture) and are cut once per page; sprites
 // are baked per live k.
 //
-const URL = 'forest/stones.png'
-const GROUND_URL = 'forest/stones_ground.png'
+const URL = 'forest/compact/stones.webp'
+const GROUND_URL = 'forest/compact/stones_ground.webp'
 //
 // Each stone is cut from its rect plus CROP_PAD; what touches that crop's
 // border, apart from the stone itself (the biggest piece), belongs to a
@@ -276,8 +276,8 @@ export function forestLakeBedStones() {
 //
 function cutSheet(img, rects) {
   const canvas = document.createElement('canvas')
-  canvas.width = img.naturalWidth
-  canvas.height = img.naturalHeight
+  canvas.width = img.width
+  canvas.height = img.height
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   ctx.drawImage(img, 0, 0)
   const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data

@@ -6,7 +6,7 @@ import { cutSheetPieces, lazyPicture, pictureOf } from './forest-picture.js'
 // base point, as tall as asked. The sheet loads once first asked for
 // (lazyPicture) and is cut once per page; nothing is drawn before.
 //
-const URL = 'forest/grass.png'
+const URL = 'forest/compact/grass.webp'
 //
 // The plants on the sheet (px).
 //

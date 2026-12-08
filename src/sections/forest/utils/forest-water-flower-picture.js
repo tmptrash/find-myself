@@ -12,7 +12,7 @@ import { FOREST_PAL } from './forest-palette.js'
 // size once per live k. The picture loads once first asked for
 // (lazyPicture).
 //
-const URL = 'forest/water_flower.png'
+const URL = 'forest/compact/water_flower.webp'
 const SPRITE = 'forest0-water-flower-v4'
 const GRAIN_SEED = 6301
 //

@@ -10,7 +10,7 @@ import * as ThoughtBubble from './thought-bubble.js'
 //
 // It is BUBBLE_W world px wide — wider than the dream so its lettering reads.
 //
-const URL = 'forest/level_start.png'
+const URL = 'forest/compact/level_start.webp'
 const SPRITE_PREFIX = 'forest0-start-bubble'
 const GRAIN_SEED = 9320
 const BUBBLE_W = 260

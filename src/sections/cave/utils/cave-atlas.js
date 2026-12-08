@@ -99,32 +99,32 @@ const SHEET = {
 //
 const SMALL_KEEP = 14
 const SHEETS = {
-  [SHEET.PLANTS]: { url: 'cave0/plants.png', alpha: [40, 200] },
-  [SHEET.PLANTS2]: { url: 'cave0/plants2.png', alpha: [40, 200], isolate: { alpha: 20, keep: 4 } },
-  [SHEET.ROOTS]: { url: 'cave0/roots.png', alpha: [40, 200], isolate: { alpha: 20, keep: 4 } },
-  [SHEET.SMALL]: { url: 'cave0/small_plants.png', alpha: [40, 200], isolate: { alpha: 20, keep: SMALL_KEEP } },
-  [SHEET.ROCKS]: { url: 'cave0/stones.png', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
-  [SHEET.GROUND_STONES]: { url: 'cave0/ground_stones.png', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
-  [SHEET.JOINTS]: { url: 'cave0/joints.png', alpha: [6, 170], soil: true, isolate: { alpha: 100, keep: 8 } },
-  [SHEET.GROUND_JOINTS]: { url: 'cave0/joints_ground_stones.png', alpha: [6, 170], soil: true, isolate: { alpha: 100, keep: 8 } },
-  [SHEET.CORNERS]: { url: 'cave0/corners.png', soil: true, dewhite: 30, sharpen: 2.5 },
-  [SHEET.FLOATS]: { url: 'cave0/platforms.png', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
-  [SHEET.TOP]: { url: 'cave0/ground_top.png', alpha: [6, 250], soil: true, dewhite: 170, sharpen: 3 },
-  [SHEET.RUNNER]: { url: 'cave0/runner.png', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
-  [SHEET.MUSHROOM]: { url: 'cave0/mushroom.png', alpha: [40, 200] },
-  [SHEET.STRIDER]: { url: 'cave0/strider.png', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
-  [SHEET.CREATURE]: { url: 'cave0/creature.png', alpha: [8, 240], isolate: { alpha: 40, keep: 3 } },
-  [SHEET.LURKER]: { url: 'cave0/plant_left.png', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
-  [SHEET.PADS]: { url: 'cave0/plant_mid.png', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
-  [SHEET.TRUMPET]: { url: 'cave0/plant_right.png', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
-  [SHEET.HAGGY]: { url: 'cave0/haggy_waggy.png', alpha: [40, 200], isolate: { alpha: 128, keep: 3 } },
-  [SHEET.APHID_LIGHT]: { url: 'cave0/aphid_light.png', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
-  [SHEET.WORM]: { url: 'cave0/worm.png', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
-  [SHEET.WOODLOUSE]: { url: 'cave0/woodlouse.png', checker: true, isolate: { alpha: 128, keep: 1 } },
-  [SHEET.NEWT_BLIND]: { url: 'cave0/triton_no_eyes.png', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
-  [SHEET.SLUG]: { url: 'cave0/slug.png', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } }
+  [SHEET.PLANTS]: { url: 'cave0/compact/plants.webp', alpha: [40, 200] },
+  [SHEET.PLANTS2]: { url: 'cave0/compact/plants2.webp', alpha: [40, 200], isolate: { alpha: 20, keep: 4 } },
+  [SHEET.ROOTS]: { url: 'cave0/compact/roots.webp', alpha: [40, 200], isolate: { alpha: 20, keep: 4 } },
+  [SHEET.SMALL]: { url: 'cave0/compact/small_plants.webp', alpha: [40, 200], isolate: { alpha: 20, keep: SMALL_KEEP } },
+  [SHEET.ROCKS]: { url: 'cave0/compact/stones.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
+  [SHEET.GROUND_STONES]: { url: 'cave0/compact/ground_stones.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
+  [SHEET.JOINTS]: { url: 'cave0/compact/joints.webp', alpha: [6, 170], soil: true, isolate: { alpha: 100, keep: 8 } },
+  [SHEET.GROUND_JOINTS]: { url: 'cave0/compact/joints_ground_stones.webp', alpha: [6, 170], soil: true, isolate: { alpha: 100, keep: 8 } },
+  [SHEET.CORNERS]: { url: 'cave0/compact/corners.webp', soil: true, dewhite: 30, sharpen: 2.5 },
+  [SHEET.FLOATS]: { url: 'cave0/compact/platforms.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
+  [SHEET.TOP]: { url: 'cave0/compact/ground_top.webp', alpha: [6, 250], soil: true, dewhite: 170, sharpen: 3 },
+  [SHEET.RUNNER]: { url: 'cave0/compact/runner.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
+  [SHEET.MUSHROOM]: { url: 'cave0/compact/mushroom.webp', alpha: [40, 200] },
+  [SHEET.STRIDER]: { url: 'cave0/compact/strider.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
+  [SHEET.CREATURE]: { url: 'cave0/compact/creature.webp', alpha: [8, 240], isolate: { alpha: 40, keep: 3 } },
+  [SHEET.LURKER]: { url: 'cave0/compact/plant_left.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
+  [SHEET.PADS]: { url: 'cave0/compact/plant_mid.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
+  [SHEET.TRUMPET]: { url: 'cave0/compact/plant_right.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
+  [SHEET.HAGGY]: { url: 'cave0/compact/haggy_waggy.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 3 } },
+  [SHEET.APHID_LIGHT]: { url: 'cave0/compact/aphid_light.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
+  [SHEET.WORM]: { url: 'cave0/compact/worm.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
+  [SHEET.WOODLOUSE]: { url: 'cave0/compact/woodlouse.webp', checker: true, isolate: { alpha: 128, keep: 1 } },
+  [SHEET.NEWT_BLIND]: { url: 'cave0/compact/triton_no_eyes.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
+  [SHEET.SLUG]: { url: 'cave0/compact/slug.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } }
 }
-const BLOCK_URL = 'cave0/ground_block.png'
+const BLOCK_URL = 'cave0/compact/ground_block.webp'
 const BYTE_MAX = 255
 const HALF_SHARE = 0.5
 const RGBA = 4

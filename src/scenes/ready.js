@@ -532,27 +532,36 @@ export function sceneReady(k) {
     recomputeReadyLayout(k)
     applyReadyViewScale(k)
     //
+    // The screen is built after waits (fonts, pictures). Left meanwhile — a
+    // resize rebooted the engine into this scene while a tap's way out of
+    // the last one went on into the menu — nothing more of it is built: it
+    // was built into the menu instead (the title over its backdrop, the
+    // back button hidden there). Ready is the first screen: Back would
+    // lead nowhere, so it goes at once, not after the waits.
+    //
+    const entry = { left: false }
+    k.onSceneLeave(() => (entry.left = true))
+    Fullscreen.setBackVisible(false)
+    k.onSceneLeave(() => Fullscreen.setBackVisible(true))
+    //
     // Wait for @font-face fonts to finish loading before any canvas text sampling.
     //
     if (document.fonts && document.fonts.ready) {
       try { await document.fonts.ready } catch {}
     }
+    if (entry.left) return
     //
     // The forest pictures the baked background is made of (trees, stones,
     // mushrooms).
     //
     await loadMenuBackgroundArt()
+    if (entry.left) return
     //
     // Hero frames (shared by every hero; a no-op once baked on this k)
     //
     loadHeroSprites(k)
     CanvasBackdrop.applyCanvasBackdrop(k, CFG.visual.colors.ready.background)
     k.onSceneLeave(() => CanvasBackdrop.clearCanvasBackdrop(k))
-    //
-    // Ready is the first screen: Back would lead nowhere
-    //
-    Fullscreen.setBackVisible(false)
-    k.onSceneLeave(() => Fullscreen.setBackVisible(true))
     k.get("word-pile-text").forEach(obj => obj.destroy())
     k.get("word-pile-outline").forEach(obj => obj.destroy())
     k.get("flying-word").forEach(obj => obj.destroy())

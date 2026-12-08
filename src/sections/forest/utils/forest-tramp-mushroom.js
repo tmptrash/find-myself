@@ -15,7 +15,7 @@ import { applyForestGameplaySharpBake } from './forest-focus-depth.js'
 // keyed: the light, colourless pixels reachable from the box's border are
 // background (the mushroom's dark contour stops the fill).
 //
-const URL = 'forest/big_mushrooms.png'
+const URL = 'forest/compact/big_mushrooms.webp'
 const SPRITE_PREFIX = 'forest0-tramp-mushroom-v4'
 const GRAIN_SEED = 7180
 //

@@ -367,8 +367,8 @@ function halve(src) {
 //
 function keyBackground(img) {
   const canvas = document.createElement('canvas')
-  canvas.width = img.naturalWidth
-  canvas.height = img.naturalHeight
+  canvas.width = img.width
+  canvas.height = img.height
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   ctx.drawImage(img, 0, 0)
   const image = ctx.getImageData(0, 0, canvas.width, canvas.height)

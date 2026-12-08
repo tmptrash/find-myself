@@ -10,7 +10,7 @@ import { cutPicture, lazyPicture, pictureOf } from './forest-picture.js'
 // away (alpha under SPECK_ALPHA). The sheet loads once first asked for
 // (lazyPicture); sprites are baked once per live k.
 //
-const URL = 'forest/clouds.png'
+const URL = 'forest/compact/clouds.webp'
 const GRAIN_SEED = 7900
 const SPECK_ALPHA = 48
 //
@@ -143,8 +143,8 @@ function bakeSprites(k) {
 //
 function cutSpeckle(img) {
   const canvas = document.createElement('canvas')
-  canvas.width = img.naturalWidth
-  canvas.height = img.naturalHeight
+  canvas.width = img.width
+  canvas.height = img.height
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   ctx.drawImage(img, 0, 0)
   const data = ctx.getImageData(0, 0, canvas.width, canvas.height)

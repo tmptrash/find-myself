@@ -16,7 +16,7 @@ import * as EarthMerge from './forest-earth-merge.js'
 // grass hide the seam where the trunk meets its roots. The picture loads
 // once first asked for (lazyPicture); sprites are baked once per live k.
 //
-const URL = 'forest/right_tree.png'
+const URL = 'forest/compact/right_tree.webp'
 const SPRITE_PREFIX = 'forest0-right-tree-v6'
 const GRAIN_SEED = 7700
 const SHORE_TREE_LEFT_OF_EYE = 175

@@ -16,7 +16,7 @@ import * as ThoughtBubble from './thought-bubble.js'
 // AWAKE_RESET_SEC more in the level since the last one (that time is saved
 // under AWAKE_KEY every AWAKE_SAVE_SEC, so reloads and deaths keep it).
 //
-const URL = 'forest/level_end.png'
+const URL = 'forest/compact/level_end.webp'
 const SPRITE_PREFIX = 'forest0-dream-bubble'
 const GRAIN_SEED = 9310
 const BUBBLE_W = 200

@@ -28,7 +28,7 @@ import { parseHex } from './helper.js'
 //     RUN_BODY_BOTTOM_Y too, scaled (IDLE_SCALE) to stand as tall as the run
 //     body, so both stand on the same live legs at the same height.
 //
-const URL = 'hero.png'
+const URL = 'compact/hero.webp'
 export const FRAME_SIZE = 96
 const PICTURE_SCALE = 70 / 171
 export const FEET_Y = 86

@@ -10,7 +10,7 @@ import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
 // back, cut from assets/forest/tunnel.png and baked at world size once per
 // live k.
 //
-const URL = 'forest/tunnel.png'
+const URL = 'forest/compact/tunnel.webp'
 const SPRITE = 'forest0-bug-tunnel-v4'
 const GRAIN_SEED = 6417
 //

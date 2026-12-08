@@ -13,7 +13,7 @@ import { FOREST_PAL, forestRgb } from './forest-palette.js'
 // from the start branch (the long low left branch). The picture loads once
 // first asked for (lazyPicture); bakes are once per live k.
 //
-const URL = 'forest/left_tree.png'
+const URL = 'forest/compact/left_tree.webp'
 const SCALE = 0.47
 const SPRITE_PREFIX = 'forest0-left-tree-v6'
 const GRAIN_SEED = 6002

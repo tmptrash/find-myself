@@ -1,3 +1,4 @@
+import { COMPACT_ASSETS } from '../../../compact-assets.js'
 import * as LoadProgress from '../../../utils/load-progress.js'
 //
 // Shared helpers for forest art cut from picture sheets: loading a sheet,
@@ -15,16 +16,25 @@ const FRINGE_SATURATION = 120
 // A sheet pixel is part of a shape's solid body from this share of opacity.
 //
 const PIECE_SOLID_SHARE = 0.5
+//
+// A picture's URL as COMPACT_ASSETS names it: without a leading './'.
+//
+const LEADING_DOT = /^\.\//
 
 /**
- * Loads a picture (counted for the loader's bar: load-progress.js).
+ * Loads a picture (counted for the loader's bar: load-progress.js). A
+ * compact copy (compact-assets.js: cropped and scaled down from its
+ * original) comes back as a canvas of its original's size, the copy drawn
+ * at its crop's place — so every rect cut out of it in the original's
+ * pixels still holds.
  * @param {string} url - Picture URL
- * @returns {Promise<HTMLImageElement|null>} The image (null if it fails to load)
+ * @returns {Promise<HTMLImageElement|HTMLCanvasElement|null>} The picture (null if it fails to load)
  */
 export function loadPictureImage(url) {
   const img = new Image()
+  const compact = COMPACT_ASSETS[url.replace(LEADING_DOT, '')]
   img.src = url
-  return LoadProgress.track(img.decode().then(() => img, () => null))
+  return LoadProgress.track(img.decode().then(() => (compact ? expandCompact(img, compact) : img), () => null))
 }
 
 /**
@@ -32,7 +42,7 @@ export function loadPictureImage(url) {
  * its module loads: then every picture of the game began loading at boot,
  * the first screen's own waiting behind all of them on a slow line.
  * @param {string} url - Picture URL
- * @param {(img: HTMLImageElement) => *} [prepare] - What is made of it once loaded (not called if it fails)
+ * @param {(img: HTMLImageElement|HTMLCanvasElement) => *} [prepare] - What is made of it once loaded (not called if it fails)
  * @returns {{url: string, prepare: Function|null, load: Promise|null}}
  */
 export function lazyPicture(url, prepare = null) {
@@ -66,13 +76,13 @@ export function pictureFringeAlpha(data, i) {
 /**
  * Copy of a picture without its backdrop fringe (one pixel read of the
  * loaded image, never of a drawn GPU canvas).
- * @param {HTMLImageElement} img - Loaded picture
+ * @param {HTMLImageElement|HTMLCanvasElement} img - Loaded picture
  * @returns {HTMLCanvasElement}
  */
 export function wipePictureFringe(img) {
   const canvas = document.createElement('canvas')
-  canvas.width = img.naturalWidth
-  canvas.height = img.naturalHeight
+  canvas.width = img.width
+  canvas.height = img.height
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   ctx.drawImage(img, 0, 0)
   const data = ctx.getImageData(0, 0, canvas.width, canvas.height)
@@ -121,13 +131,13 @@ export function clearPictureRect(canvas, rect, clear, scale) {
  * centre of its bounding box, with the soft pixels on its rim, so a rect
  * that overlaps a neighbour's never takes a piece of it (one pixel read of
  * the loaded image, never of a drawn GPU canvas).
- * @param {HTMLImageElement} img - Loaded sheet
+ * @param {HTMLImageElement|HTMLCanvasElement} img - Loaded sheet
  * @param {Array<{x: number, y: number, w: number, h: number}>} rects - Shape rects on the sheet (px)
  * @returns {Array<HTMLCanvasElement>} One canvas per rect, rect-sized
  */
 export function cutSheetPieces(img, rects) {
-  const w = img.naturalWidth
-  const h = img.naturalHeight
+  const w = img.width
+  const h = img.height
   const sheet = document.createElement('canvas')
   sheet.width = w
   sheet.height = h
@@ -214,4 +224,18 @@ function pieceOwners(alpha, w, h, rects) {
     }
   }
   return owner
+}
+//
+// A compact copy drawn back on a canvas of its original's size, at its
+// crop's place, smoothly scaled up.
+//
+function expandCompact(img, compact) {
+  const canvas = document.createElement('canvas')
+  canvas.width = compact.w
+  canvas.height = compact.h
+  const ctx = canvas.getContext('2d')
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(img, compact.x, compact.y, compact.cw, compact.ch)
+  return canvas
 }

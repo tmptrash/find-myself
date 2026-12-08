@@ -9,7 +9,7 @@ import { lazyPicture, pictureOf } from './forest-picture.js'
 // is left out, so it can never join two neighbours or come along as
 // backdrop); the pieces are the 8-connected groups of such pixels.
 //
-const URL = 'forest/elements_ground.png'
+const URL = 'forest/compact/elements_ground.webp'
 const SOLID_ALPHA = 64
 const MIN_AREA = 30
 const RGBA = 4
@@ -40,8 +40,8 @@ export function forestBuriedElements() {
 // Reads the sheet once, keys out the paper and cuts every piece.
 //
 function cutElements(img) {
-  const w = img.naturalWidth
-  const h = img.naturalHeight
+  const w = img.width
+  const h = img.height
   const canvas = document.createElement('canvas')
   canvas.width = w
   canvas.height = h

@@ -43,8 +43,8 @@ import { unloadSprite } from './sprite-unload.js'
 //
 export const EYE_ART = { FOREST: 'forest', CAVE: 'cave' }
 const ARTS = {
-  [EYE_ART.FOREST]: { sprite: 'eye-line-forest', url: './forest/eye_line.png' },
-  [EYE_ART.CAVE]: { sprite: 'eye-line-cave', url: './cave0/eye_line.png' }
+  [EYE_ART.FOREST]: { sprite: 'eye-line-forest', url: './forest/compact/eye_line.webp' },
+  [EYE_ART.CAVE]: { sprite: 'eye-line-cave', url: './cave0/compact/eye_line.webp' }
 }
 const FRAMES = 3
 const SHEET_H = 512
@@ -227,8 +227,8 @@ async function loadSheet(art) {
 //
 function cutSheet(img) {
   const full = document.createElement('canvas')
-  full.width = img.naturalWidth
-  full.height = img.naturalHeight
+  full.width = img.width
+  full.height = img.height
   const ctx = full.getContext('2d', { willReadFrequently: true })
   ctx.drawImage(img, 0, 0)
   const image = ctx.getImageData(0, 0, full.width, full.height)

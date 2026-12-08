@@ -975,7 +975,7 @@ function onUpdate(inst) {
   Layers.onUpdate(inst.layers)
   const focus = heroFocus(inst)
   CaveSound.onUpdate(inst.caveSound, k.dt(), focus)
-  View.follow(inst.view, focus.x, focus.y, focus.vy)
+  View.follow(inst.view, focus.x, focus.y, focus.vy, focus.grounded)
   inst.fps && FpsCounter.onUpdate(inst.fps)
 }
 function updateHero(inst, char) {
@@ -1088,8 +1088,8 @@ function releaseSwarm(inst) {
 }
 function heroFocus(inst) {
   const char = inst.heroInst?.character
-  if (inst.dead || !char?.exists?.()) return { x: inst.deathX, y: inst.deathY, vy: 0 }
-  return { x: char.pos.x, y: char.pos.y, vy: char.vel?.y ?? 0 }
+  if (inst.dead || !char?.exists?.()) return { x: inst.deathX, y: inst.deathY, vy: 0, grounded: false }
+  return { x: char.pos.x, y: char.pos.y, vy: char.vel?.y ?? 0, grounded: Boolean(char.isGrounded?.()) }
 }
 //
 // The hero's centre for the creatures' eyes (none while he is dead or

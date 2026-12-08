@@ -17,7 +17,7 @@ import * as EarthMerge from './forest-earth-merge.js'
 // Spots take the pictures in turn. The sheet loads once first asked for
 // (lazyPicture); sprites are baked once per live k.
 //
-const URL = 'forest/bombs.png'
+const URL = 'forest/compact/bombs.webp'
 const SPRITE_PREFIX = 'forest0-bomb-tree-v1'
 const GRAIN_SEED = 7400
 //

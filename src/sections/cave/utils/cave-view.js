@@ -31,7 +31,15 @@ const CORNER_ARC_END = 1.5
 // he each kept to whole pixels. Coming to rest (he has stopped), the
 // camera never creeps slower than MIN_PACE px/s: its last pixels go by at
 // a steady beat, not ever further apart — the world stepping a pixel now
-// and then at uneven gaps read as the camera jerking.
+// and then at uneven gaps read as the camera jerking. Up and down it aims
+// at his height smoothed (aimY): running over the ground's rises and dips
+// it follows them only at GROUND_RATE a second — the camera glides on, not
+// jolted up and down by every bump under him — the faster the further he
+// has got from it (the rate grown by the square of that over GROUND_LAG
+// px: up a long slope he never leaves the screen's middle far behind);
+// off the ground (a jump, a fall) the aim keeps to him (AIR_RATE), and
+// the change between the two is eased (RATE_EASE); the aim, too, never
+// creeps slower than AIM_MIN_PACE px/s as it comes to him.
 //
 const LOOK_DOWN_FRAC = 0.12
 const FOLLOW_RATE = 6
@@ -40,6 +48,10 @@ const FALL_SPEED_FROM = 300
 const FALL_SPEED_TO = 900
 const RATE_EASE = 4
 const MIN_PACE = 120
+const GROUND_RATE = 1.8
+const GROUND_LAG = 50
+const AIR_RATE = 30
+const AIM_MIN_PACE = 24
 const ROTATE_TR = 90
 const ROTATE_BR = 180
 const ROTATE_BL = 270
@@ -69,6 +81,8 @@ export function create(k) {
     camY: winH / 2,
     look: lookOf(winH),
     rate: FOLLOW_RATE,
+    aimY: winH / 2,
+    aimRate: AIR_RATE,
     lead: Lead.create(k),
     frameRgb: getRGB(k, CAVE_CFG.colors.frame)
   }
@@ -83,6 +97,7 @@ export function create(k) {
 export function snapTo(inst, x, y) {
   Lead.reset(inst.lead, x)
   inst.camX = clampX(inst, x)
+  inst.aimY = y
   inst.camY = clampY(inst, y + inst.look)
   apply(inst)
 }
@@ -98,21 +113,27 @@ export function lookOf(h) {
 }
 
 /**
- * Smoothly follows a world point; faster while it falls.
+ * Smoothly follows a world point; faster while it falls, its height
+ * smoothed while it runs on the ground (see GROUND_RATE).
  * @param {Object} inst - View instance
  * @param {number} x - World X
  * @param {number} y - World Y
  * @param {number} vy - Vertical speed (px/s)
+ * @param {boolean} [grounded=false] - Whether it stands or runs on the ground
  */
-export function follow(inst, x, y, vy) {
+export function follow(inst, x, y, vy, grounded = false) {
   const dt = inst.k.dt()
+  const lag = y - inst.aimY
+  const aimRate = grounded ? GROUND_RATE * (1 + (lag / GROUND_LAG) ** 2) : AIR_RATE
+  inst.aimRate += (aimRate - inst.aimRate) * (1 - Math.exp(-RATE_EASE * dt))
+  inst.aimY = approach(inst.aimY, y, 1 - Math.exp(-inst.aimRate * dt), dt, AIM_MIN_PACE)
   const fall = Math.max(0, Math.min(1, (vy - FALL_SPEED_FROM) / (FALL_SPEED_TO - FALL_SPEED_FROM)))
   inst.rate += (FOLLOW_RATE + (FALL_FOLLOW_RATE - FOLLOW_RATE) * fall - inst.rate) * (1 - Math.exp(-RATE_EASE * dt))
   const t = 1 - Math.exp(-inst.rate * dt)
   const aimX = clampX(inst, x + Lead.update(inst.lead, inst.k, x, inst.winW))
   inst.camX = Lead.leads(inst.lead) ? aimX : approach(inst.camX, aimX, t, dt)
   Lead.settle(inst.lead, x, inst.camX)
-  inst.camY = approach(inst.camY, clampY(inst, y + inst.look), t, dt)
+  inst.camY = approach(inst.camY, clampY(inst, inst.aimY + inst.look), t, dt)
   apply(inst)
 }
 
@@ -181,12 +202,13 @@ function apply(inst) {
   inst.k.camPos(camPosX, camPosY)
 }
 //
-// One frame of the camera's way toward where it aims: `t` of the way
-// there, but MIN_PACE px/s at the least (and never past it).
+// One frame of the camera's (or its aim's) way toward where it aims: `t`
+// of the way there, but `least` px/s at the least (MIN_PACE; never past
+// it).
 //
-function approach(from, to, t, dt) {
+function approach(from, to, t, dt, least = MIN_PACE) {
   const d = to - from
-  const step = Math.max(Math.abs(d) * t, MIN_PACE * dt)
+  const step = Math.max(Math.abs(d) * t, least * dt)
   return Math.abs(d) <= step ? to : from + Math.sign(d) * step
 }
 function clampX(inst, x) {

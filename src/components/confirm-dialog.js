@@ -87,7 +87,7 @@ const BOARD_SEED = 7121
 //
 // The plank picture and the board's rect on it (px).
 //
-const BOARD_PICTURE_URL = 'forest/dialog.png'
+const BOARD_PICTURE_URL = 'forest/compact/dialog.webp'
 const BOARD_PICTURE_RECT = { x: 32, y: 251, w: 1472, h: 558 }
 //
 // Cave board: a pad leaf — a rounded-square oval (SQUARENESS: superellipse

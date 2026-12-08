@@ -17,7 +17,7 @@ import { createCanvasAtlasBuilder } from '../../../utils/helper.js'
 // the stalk grows out of CROWN, right over the feet. NECK is where the
 // head meets the body. Its local frame starts at the feet, x right, y down.
 //
-const URL = 'forest/propeller.png'
+const URL = 'forest/compact/propeller.webp'
 const GRAIN_SEED = 7301
 const BODY = { x: 300, y: 645, w: 342, h: 400 }
 const HEAD = { x: 836, y: 713, w: 276, h: 250 }

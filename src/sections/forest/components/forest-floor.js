@@ -68,7 +68,7 @@ const MUSH_GROUP_HALF_W = 16
 // HILL_SINK px under it) and its width in the world; the slope climbs to
 // the right edge.
 //
-const HILL_URL = 'forest/hill.png'
+const HILL_URL = 'forest/compact/hill.webp'
 const HILL_RECT = { x: 33, y: 128, w: 1979, h: 555 }
 const HILL_W = 680
 const HILL_SINK = 3

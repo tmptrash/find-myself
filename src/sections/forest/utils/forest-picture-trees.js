@@ -21,7 +21,7 @@ export const TREE_SHEET = { FAR: 'far', MID: 'mid' }
 const MID_SHEET_SCALE = 724 / 682
 const SHEETS = {
   [TREE_SHEET.FAR]: {
-    url: 'forest/trees_far.png',
+    url: 'forest/compact/trees_far.webp',
     top: 40,
     foot: 660,
     scale: 1,
@@ -38,7 +38,7 @@ const SHEETS = {
     ]
   },
   [TREE_SHEET.MID]: {
-    url: 'forest/trees_mid.png',
+    url: 'forest/compact/trees_mid.webp',
     top: 27,
     foot: 623,
     scale: MID_SHEET_SCALE,
@@ -200,8 +200,8 @@ function growInto(keep, px, w, h) {
 //
 function wipeFringe(img) {
   const canvas = document.createElement('canvas')
-  canvas.width = img.naturalWidth
-  canvas.height = img.naturalHeight
+  canvas.width = img.width
+  canvas.height = img.height
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   ctx.drawImage(img, 0, 0)
   const data = ctx.getImageData(0, 0, canvas.width, canvas.height)

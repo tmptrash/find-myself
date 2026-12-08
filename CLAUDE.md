@@ -13,6 +13,7 @@ This is a Kaplay.js-based 2D platformer game with procedural graphics and audio,
 - **Electron desktop build**: `npm run electron` runs the app in Electron against the current build; `npm run bin` builds and packages via `electron-builder` (dmg/nsis/AppImage per `package.json`'s `build` config).
 - **Zip release**: `npm run zip` builds and zips `dist/` into `dist/game.zip`.
 - **Unused assets**: the build copies all of `assets/` into `dist/`; `scripts/prune-dist-assets.js` (a Vite plugin, build only) then removes every copied file the bundle does not name (references, drafts, notes). A file the game loads must appear in the code by its file name.
+- **Compact pictures**: the game loads `assets/**/compact/*.webp`, not the original PNGs. `npm run compact` (`scripts/compact-assets.js`) makes them from the originals: unused parts wiped, cropped, scaled down to the largest size the game draws them at (measured on a 4K screen too), WebP; and writes `src/compact-assets.js` (each copy's original size and crop). `loadPictureImage` (`forest-picture.js`) draws a copy back on a canvas of its original's size, so cut rects stay in the original's pixels. The originals stay in `assets/` as the source and are pruned from `dist/`. After changing an original (or cutting a new part of it, or drawing it larger), re-run `npm run compact`; a new picture goes into the script's `PICTURES` with its scale, and the code names its compact copy. Read a loaded picture's size by `width`/`height` (a copy comes back as a canvas: no `naturalWidth`).
 - **No linter, no formatter, no test suite** are configured in this project (no `.eslintrc`/`.prettierrc`, no `test` script). The rules in this document are the only enforced style — there is no automated check to lean on, so apply them manually and verify behavior by running `npm run dev`.
 - **Language**: plain JavaScript (ES modules), no TypeScript. `@types/node` is a devDependency only for editor tooling — do not add `.ts` files or type annotations.
 - **Kaplay.js version is pinned to an alpha** (`kaplay@4000.0.0-alpha.27.1` in `package.json`). Its API can differ from released-version docs/examples found online or in training data — always check actual usage in this codebase before trusting outside Kaplay examples.
@@ -495,7 +496,7 @@ assets/
 │   ├── JetBrainsMono_Regular.ttf
 │   ├── JetBrainsMono_Thin.ttf
 │   └── jetbrains_mono.css
-├── forest/, cave0/                   # Section art (pictures, refs)
+├── forest/, cave0/                   # Section art (pictures, refs); compact/ in each: the copies the game loads
 ├── sounds/                           # birds, water_steps, whisper .mp3
 └── cursor.css                        # Custom cursor styles
 ```

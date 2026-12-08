@@ -40,8 +40,8 @@ const MID_BUSHES = [
   { x: 1333, y: 499, w: 300, h: 203 }
 ]
 const SHEETS = {
-  [BUSH_SHEET.NEAR]: { url: 'forest/bushes.png', bushes: NEAR_BUSHES },
-  [BUSH_SHEET.MID]: { url: 'forest/bushes_mid.png', bushes: MID_BUSHES }
+  [BUSH_SHEET.NEAR]: { url: 'forest/compact/bushes.webp', bushes: NEAR_BUSHES },
+  [BUSH_SHEET.MID]: { url: 'forest/compact/bushes_mid.webp', bushes: MID_BUSHES }
 }
 //
 // Per bush: its size varies this much around the row's scale, this share is

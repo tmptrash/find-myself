@@ -19,7 +19,7 @@ import { createCanvasAtlasBuilder } from '../../../utils/helper.js'
 // front. The body's origin (low in the body, under the hips) is where the
 // bug's local frame starts; it is x forward, y down.
 //
-const URL = 'forest/apple_bug.png'
+const URL = 'forest/compact/apple_bug.webp'
 const GRAIN_SEED = 6501
 const SHELL = { x: 64, y: 119, w: 596, h: 323 }
 const SHELL_AT = { x: 64, y: 154 }

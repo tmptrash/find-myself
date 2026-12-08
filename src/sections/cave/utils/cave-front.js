@@ -12,14 +12,16 @@ import * as Plants from './cave-plants.js'
 // soil, drawn over the hero — he walks behind it, his feet hidden for a
 // few steps — a little darker than the soil behind, nearer the eye, out of
 // the light. With them, as darkened, the low plants that grow in front
-// of him (cave-plants.js: the greenery). All are baked once per page into one atlas (each in its own
-// cell, clipped to it; a plant's cell is its box and PLANT_PAD px round
-// it), loaded once per live k; the stones and the plants are drawn apart
-// (FRONT_PART), so a level can lay the plants under what walks in front of
-// the hero and the stones over it.
+// of him (cave-plants.js: the greenery); and, as they are painted in the
+// terrain (not darkened), the plants behind him that stand up out of the
+// soil or a wall (Plants.upAndOut: drawn again over what walks behind
+// them, between the terrain and the hero). All are baked once per page
+// into one atlas (each in its own cell, clipped to it; a plant's cell is
+// its box and PLANT_PAD px round it), loaded once per live k; each part
+// is drawn apart (FRONT_PART), so a level lays each where it belongs.
 //
-export const FRONT_PART = { STONES: 'stones', PLANTS: 'plants' }
-const SPRITE = 'cave0-front-v7'
+export const FRONT_PART = { STONES: 'stones', PLANTS: 'plants', ROCK_PLANTS: 'rockPlants' }
+const SPRITE = 'cave0-front-v8'
 const GRAIN_SEED = 9600
 const COLOR = CAVE_CFG.front
 //
@@ -50,17 +52,16 @@ export function create(k) {
 }
 
 /**
- * Draws the stones or the plants (FRONT_PART; the plants unless
- * inst.plants is off: the layers panel hides them) the window overlaps
- * (over the hero).
+ * Draws one part (FRONT_PART: the stones, the plants in front of the hero
+ * unless inst.plants is off — the layers panel hides them —, or the
+ * standing plants behind him) where the window overlaps it.
  * @param {Object} inst - Front stones instance
  * @param {{left: number, top: number, right: number, bottom: number}} view - Visible world rect
  * @param {string} part - One of FRONT_PART
  */
 export function onDraw(inst, view, part) {
-  const plants = part === FRONT_PART.PLANTS
-  if (plants && !inst.plants) return
-  for (let i = 0; i < inst.cells.length; i++) Boolean(inst.cells[i].plant) === plants && drawCell(inst, inst.cells[i], view)
+  if (part === FRONT_PART.PLANTS && !inst.plants) return
+  for (let i = 0; i < inst.cells.length; i++) inst.cells[i].part === part && drawCell(inst, inst.cells[i], view)
 }
 
 /**
@@ -71,7 +72,7 @@ export function onDraw(inst, view, part) {
  */
 export function stoneLayers() {
   atlas ??= bakeAtlas()
-  return atlas.cells.filter(cell => cell.stone).map(cellLayer)
+  return atlas.cells.filter(cell => cell.part === FRONT_PART.STONES).map(cellLayer)
 }
 //
 // One cell, where the window overlaps it.
@@ -92,21 +93,20 @@ function cellLayer(cell) {
   return { canvas, ctx, x: cell.x, y: cell.y }
 }
 //
-// Every front stone in its own cell of one canvas (world px), shaded
-// toward the room's dark and grained; each cell's world rect and quad.
+// Every front stone and plant in its own cell of one canvas (world px),
+// shaded toward the room's dark — then the standing plants behind the
+// hero, as the terrain has them — and grained; each cell's world rect and
+// quad.
 //
 function bakeAtlas() {
   const shelves = { ax: CELL_GAP, ay: CELL_GAP, shelf: 0 }
   const cells = Platform.frontStones().map(stone => {
     const w = Math.ceil(Atlas.widthAt(stone.name, stone.h) * CELL_W_SHARE)
     const up = Math.ceil(stone.h * CELL_UP)
-    return { stone, ...shelve(shelves, w, up + CELL_DOWN), x: Math.round(stone.x - w / 2), y: Math.round(stone.foot - up) }
+    return { stone, part: FRONT_PART.STONES, ...shelve(shelves, w, up + CELL_DOWN), x: Math.round(stone.x - w / 2), y: Math.round(stone.foot - up) }
   })
-  const plantCells = Plants.frontPlants().map(plant => {
-    const x = Math.floor(plant.box.x1) - PLANT_PAD
-    const y = Math.floor(plant.box.y1) - PLANT_PAD
-    return { plant, ...shelve(shelves, Math.ceil(plant.box.x2) + PLANT_PAD - x, Math.ceil(plant.box.y2) + PLANT_PAD - y), x, y }
-  })
+  const plantCells = Plants.frontPlants().map(plant => plantCell(shelves, plant, FRONT_PART.PLANTS))
+  const rockCells = Plants.upAndOut().map(plant => plantCell(shelves, plant, FRONT_PART.ROCK_PLANTS))
   const canvas = document.createElement('canvas')
   canvas.width = ATLAS_W
   canvas.height = shelves.ay + shelves.shelf + CELL_GAP
@@ -117,10 +117,21 @@ function bakeAtlas() {
   ctx.globalAlpha = COLOR.shadeAmount
   ctx.fillStyle = COLOR.shade
   ctx.fillRect(0, 0, canvas.width, canvas.height)
-  cells.push(...plantCells)
+  ctx.globalCompositeOperation = 'source-over'
+  ctx.globalAlpha = 1
+  rockCells.forEach(cell => paintPlantCell(ctx, cell))
+  cells.push(...plantCells, ...rockCells)
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
   cells.forEach(cell => (cell.quad = { x: cell.ax / canvas.width, y: cell.ay / canvas.height, w: cell.w / canvas.width, h: cell.h / canvas.height }))
   return { canvas, cells }
+}
+//
+// A plant's cell (its box and PLANT_PAD px round it) on the shelves.
+//
+function plantCell(shelves, plant, part) {
+  const x = Math.floor(plant.box.x1) - PLANT_PAD
+  const y = Math.floor(plant.box.y1) - PLANT_PAD
+  return { plant, part, ...shelve(shelves, Math.ceil(plant.box.x2) + PLANT_PAD - x, Math.ceil(plant.box.y2) + PLANT_PAD - y), x, y }
 }
 //
 // The next free cell of w × h on the atlas's shelves (a new shelf once the

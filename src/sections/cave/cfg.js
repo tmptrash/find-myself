@@ -99,7 +99,10 @@ export const CAVE_CFG = {
     // range), each of seamCount (least, range) stones up to seamAcross px
     // off the join — seamMiddling of them middling, the rest small — laid
     // with their length along it (turned up to seamTurn off it), sunk
-    // only seamBurial (least, range): they hide the join. Sizes big to
+    // only seamBurial (least, range): they hide the join. Where two joins
+    // cross (a corner of four blocks) a heap of them: crossCount (least,
+    // range) stones within crossReach px of the crossing, crossMiddling
+    // of them middling, each along one of the two joins. Sizes big to
     // small, by `share` of the stones: height (px: least, range), how much
     // of it sinks under the soil (`burial`: least, range), how far it is
     // pulled toward the soil's own colour (`blend`) or toward the cool
@@ -121,11 +124,14 @@ export const CAVE_CFG = {
       clusterLo: 0.38,
       clusterHi: 0.58,
       clusterFloor: 0.06,
-      seamLen: [22, 40],
-      seamGap: [60, 110],
-      seamAcross: 11,
-      seamCount: [2, 3],
-      seamMiddling: 0.3,
+      seamLen: [26, 44],
+      seamGap: [34, 60],
+      seamAcross: 18,
+      seamCount: [3, 3],
+      seamMiddling: 0.35,
+      crossCount: [7, 4],
+      crossReach: 34,
+      crossMiddling: 0.4,
       seamTurn: 0.22,
       seamBurial: [0.06, 0.16],
       sizes: [

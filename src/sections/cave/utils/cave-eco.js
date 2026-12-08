@@ -400,6 +400,7 @@ export function create(cfg) {
     onFight: cfg.onFight ?? null,
     onStep: cfg.onStep ?? null,
     onBiteHero: cfg.onBiteHero ?? null,
+    biter: null,
     onThud: cfg.onThud ?? null,
     onCrunch: cfg.onCrunch ?? null,
     stats: { eaten: { aphid: 0, worm: 0, louse: 0, runner: 0, byBeast: 0 }, arrived: 0, flips: 0, curls: 0, fights: 0, updateMs: 0, drawMs: 0, newtsMs: 0 }
@@ -484,22 +485,48 @@ export function onDraw(inst, view) {
 }
 
 /**
- * Draws the newts in sight — in front of the hero, so a newt biting him
- * is seen at it: each newt, its stripe, the runners and the woodlice's
- * pieces in their jaws — and
- * the woodlice a stalk-eye holds (its coil's far half behind them, its
- * near half over them).
+ * Draws the newts in sight — behind the hero and the plants (the level
+ * lays them so) — but the one biting him (onDrawBiter): each newt, its
+ * stripe, the runners and the woodlice's pieces in their jaws.
  * @param {Object} inst - The world
  * @param {{left: number, top: number, right: number, bottom: number}} view - World rect in sight
  */
 export function onDrawNewts(inst, view) {
   if (!inst.parts) return
   const started = performance.now()
-  const shown = inst.shown
-  for (let i = 0; i < inst.newts.length && shown.blindNewt; i++) drawNewt(inst, inst.newts[i], view)
-  for (let i = 0; i < inst.lice.length && shown.louse; i++) inst.lice[i].coiled && Woodlouse.onDraw(inst.lice[i], inst.k, inst.parts, view)
+  for (let i = 0; i < inst.newts.length && inst.shown.blindNewt; i++) inst.newts[i] === inst.biter || drawNewt(inst, inst.newts[i], view)
   drawHeldPrey(inst)
   inst.stats.newtsMs += (performance.now() - started - inst.stats.newtsMs) * PERF_EASE
+}
+
+/**
+ * Draws the newt that has bitten the hero — in front of him, so it is
+ * seen at it — till forgetBiter.
+ * @param {Object} inst - The world
+ * @param {{left: number, top: number, right: number, bottom: number}} view - World rect in sight
+ */
+export function onDrawBiter(inst, view) {
+  inst.parts && inst.biter && inst.shown.blindNewt && drawNewt(inst, inst.biter, view)
+}
+
+/**
+ * The bite on the hero is over: the newt that bit him is drawn with the
+ * rest again.
+ * @param {Object} inst - The world
+ */
+export function forgetBiter(inst) {
+  inst.biter = null
+}
+
+/**
+ * Draws the woodlice a stalk-eye holds (the level lays them between its
+ * coil's far half and its near half).
+ * @param {Object} inst - The world
+ * @param {{left: number, top: number, right: number, bottom: number}} view - World rect in sight
+ */
+export function onDrawCoiled(inst, view) {
+  if (!inst.parts || !inst.shown.louse) return
+  for (let i = 0; i < inst.lice.length; i++) inst.lice[i].coiled && Woodlouse.onDraw(inst.lice[i], inst.k, inst.parts, view)
 }
 
 /**
@@ -1734,6 +1761,7 @@ function runNewt(inst, newt, dt) {
 //
 function biteHero(inst, newt) {
   newt.heroPrey = false
+  inst.biter = newt
   Newt.bitHero(newt)
   const nose = Newt.noseOf(newt)
   inst.onBiteHero?.(nose.x, nose.y)

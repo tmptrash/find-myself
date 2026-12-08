@@ -110,9 +110,9 @@ const JUMPER_SPREAD = 60
 //
 // The flies' spots (Layout.FLY_COUNT of them, more round again: the layers
 // panel): laid out once per page from FLY_SEED, points of the cave's open
-// air from FLY_ABOVE_POOL px over the pocket's pool down (FLY_TOP: none
-// over the lake up top, and they keep under it), FLY_CLEAR px clear of the soil (so none in a burrow's narrow
-// way) and of the lake's water, none nearer another than FLY_APART px
+// air under Layout.JUMPER_TOP (they keep under it too), FLY_CLEAR px clear
+// of the soil (so none in a burrow's narrow way) and of the pool's water,
+// not in the lake's, none nearer another than FLY_APART px
 // (FLY_TRIES looks at the most).
 // The hero standing still (no faster than HERO_STILL px/s, on the ground,
 // for HERO_CALM s) is no fear of theirs but a lure — of CURIOUS of every
@@ -123,15 +123,18 @@ const JUMPER_SPREAD = 60
 // farther out cheaply (see their modules), the flies there no fear of
 // one another. They never fly through the hero: his ellipse (HERO_RX ×
 // HERO_RY round HERO_MID_DY under his middle, FLY_BODY_PAD more) is
-// theirs to fly round.
+// theirs to fly round. Once he has stood still HERO_REST s they may land
+// on that ellipse (up to REST_MOST of them at once), drawn over him
+// (Z_HERO_FLIES, under the plants in front of him).
 //
 const FLY_SEED = 6061
-const FLY_ABOVE_POOL = 150
-const FLY_TOP = Layout.POCKET_POOL.level - FLY_ABOVE_POOL
 const HERO_MID_DY = 7
 const HERO_RX = 20
 const HERO_RY = 31
 const FLY_BODY_PAD = 8
+const HERO_REST = 3
+const REST_MOST = 3
+const Z_HERO_FLIES = CFG.visual.zIndex.player + 0.15
 const CURIOUS = 2
 const CURIOUS_OF = 5
 const FLY_CLEAR = 40
@@ -213,10 +216,15 @@ const Z_LURKER_PLANTS = Z_WORLD + 0.395
 const Z_LAKE_SURFACE = Z_WORLD + 0.7
 //
 // The burrows' animals (cave-eco.js) draw over the soil and its plants,
-// behind the hero — but the newts, in front of him (a newt biting him is
-// seen at it), behind the stones and plants in front of him (Z_NEWTS).
+// behind the hero — but the newts behind the plants too: they draw just
+// over the terrain (Z_NEWTS), the standing plants of the terrain again
+// over them (Z_NEWT_PLANTS, cave-front.js), the plants in front of the
+// hero over him; only a newt biting him draws in front of him (Z_HELD:
+// seen at it).
 //
 const Z_ECO = Z_WORLD + 0.75
+const Z_NEWTS = Z_TERRAIN + 0.02
+const Z_NEWT_PLANTS = Z_NEWTS + 0.005
 //
 // The climber (cave-haggy.js) draws in front of everything that stands in
 // the cave — the soil, the water, the hero and the stones and plants in
@@ -302,9 +310,11 @@ const LAKE_SKY_LOW = 30
 const Z_LIGHTS = 9
 const Z_FRONT = CFG.visual.zIndex.player + 1
 const Z_FRONT_PLANTS = CFG.visual.zIndex.player + 0.25
-const Z_NEWTS = CFG.visual.zIndex.player + 0.5
+const Z_HELD = CFG.visual.zIndex.player + 0.5
 //
-// The slug on the prong over the plants growing there with it. The pool
+// The slug on the prong over the plants growing there with it; what a
+// stalk-eye holds between its coil's far half and its near half, and the
+// newt biting the hero over him (Z_HELD). The pool
 // in the chamber's basin goes over the hero (he wades in it: his feet
 // show through its water), under the plants in front; the sand and grass
 // on its floor over the soil, behind him. What lies in the
@@ -312,7 +322,7 @@ const Z_NEWTS = CFG.visual.zIndex.player + 0.5
 // shows it), as the big lake's fish do; the channels its water seeps down
 // through are a trace in that soil, as the stalk-eyes' roots are.
 //
-const Z_SLUG = Z_NEWTS
+const Z_SLUG = Z_HELD
 const Z_POOL = CFG.visual.zIndex.player + 0.1
 const Z_POOL_BED = Z_TERRAIN + 0.01
 const Z_UPPER_BED = Z_FISH
@@ -923,6 +933,8 @@ function build(k, opts) {
     flyPerches: null,
     flyHomes: null,
     flyBody: { x: 0, y: 0, rx: 0, ry: 0 },
+    flyRest: { x: 0, y: 0, rx: HERO_RX, ry: HERO_RY, full: false },
+    newtsOut: [],
     jumperView: { left: 0, top: 0, right: 0, bottom: 0 },
     heroStill: 0,
     heroWasX: 0,
@@ -1222,11 +1234,11 @@ function createJumpers(inst) {
 function newHopper(inst, i) {
   const spot = Layout.HOPPERS[i % Layout.HOPPERS.length]
   const off = i < Layout.HOPPERS.length ? 0 : (Math.random() * 2 - 1) * JUMPER_SPREAD
-  return Hopper.create({ k: inst.k, parts: inst.jumperParts, x: spot.x + off, y: spot.y })
+  return Hopper.create({ k: inst.k, parts: inst.jumperParts, x: spot.x + off, y: spot.y, top: Layout.JUMPER_TOP })
 }
 function newFly(inst, i) {
   const spot = inst.flyHomes[i % inst.flyHomes.length]
-  return Fly.create({ k: inst.k, parts: inst.jumperParts, x: spot.x, y: spot.y, perches: inst.flyPerches, curious: i % CURIOUS_OF < CURIOUS, top: FLY_TOP })
+  return Fly.create({ k: inst.k, parts: inst.jumperParts, x: spot.x, y: spot.y, perches: inst.flyPerches, curious: i % CURIOUS_OF < CURIOUS, top: Layout.JUMPER_TOP })
 }
 //
 // The flies' spots (see FLY_SEED).
@@ -1236,8 +1248,8 @@ function flyHomes() {
   const out = []
   for (let n = 0; n < FLY_TRIES && out.length < Layout.FLY_COUNT; n++) {
     const x = rng() * Layout.WORLD_W
-    const y = FLY_TOP + rng() * (Layout.WORLD_H - FLY_TOP)
-    if (!Surface.isOpenAir(x, y, FLY_CLEAR) || Layout.isInLake(x, y) || out.some(p => Math.hypot(p.x - x, p.y - y) < FLY_APART)) continue
+    const y = Layout.JUMPER_TOP + rng() * (Layout.WORLD_H - Layout.JUMPER_TOP)
+    if (!Surface.isOpenAir(x, y, FLY_CLEAR) || Layout.isInLake(x, y) || Layout.isInPool(x, y, FLY_CLEAR) || out.some(p => Math.hypot(p.x - x, p.y - y) < FLY_APART)) continue
     out.push({ x, y })
   }
   return out
@@ -1271,10 +1283,37 @@ function updateJumpers(inst) {
   const hero = heroPos(inst)
   const view = View.worldRect(inst.view, inst.jumperView)
   const calm = heroCalm(inst, hero, dt)
-  for (let i = 0; i < inst.hoppers.length; i++) Hopper.onUpdate(inst.hoppers[i], dt, hero, nearView(view, inst.hoppers[i]), inst.heroStill)
+  const newts = newtsOut(inst)
+  for (let i = 0; i < inst.hoppers.length; i++) Hopper.onUpdate(inst.hoppers[i], dt, hero, nearView(view, inst.hoppers[i]), inst.heroStill, newts)
   const count = flyThreats(inst, calm ? null : hero)
   const body = heroBody(inst, hero)
-  for (let i = 0; i < inst.flies.length; i++) Fly.onUpdate(inst.flies[i], dt, inst.flyThreats, count, calm ? hero : null, nearView(view, inst.flies[i]), body)
+  const rest = heroRest(inst, hero)
+  for (let i = 0; i < inst.flies.length; i++) Fly.onUpdate(inst.flies[i], dt, inst.flyThreats, count, calm ? hero : null, nearView(view, inst.flies[i]), body, rest)
+}
+//
+// The newts out in the cave (not in their dens; shown) the grasshoppers
+// fear, in a list kept between frames.
+//
+function newtsOut(inst) {
+  const out = inst.newtsOut
+  out.length = 0
+  const newts = inst.eco.newts
+  for (let i = 0; i < newts.length && shows(inst, Layers.LAYER.BLIND_NEWT); i++) newts[i].live && newts[i].den < 0 && out.push(newts[i])
+  return out
+}
+//
+// The hero's own ellipse the flies may land on once he has rested
+// HERO_REST s (null till then), full with REST_MOST of them on him.
+//
+function heroRest(inst, hero) {
+  if (!hero || inst.heroStill < HERO_REST) return null
+  const r = inst.flyRest
+  r.x = hero.x
+  r.y = hero.y + HERO_MID_DY
+  let on = 0
+  for (let i = 0; i < inst.flies.length; i++) Fly.isOnHero(inst.flies[i]) && on++
+  r.full = on >= REST_MOST
+  return r
 }
 //
 // The hero's ellipse the flies fly round (null while he is gone).
@@ -1336,10 +1375,14 @@ function drawHoppers(inst) {
   const view = inst.drawView
   for (let i = 0; i < inst.hoppers.length; i++) Hopper.onDraw(inst.hoppers[i], view)
 }
-function drawFlies(inst) {
+//
+// The flies: those on the hero (onHero) in their own pass over him, the
+// rest under him.
+//
+function drawFlies(inst, onHero) {
   if (!shows(inst, Layers.LAYER.FLIES)) return
   const view = inst.drawView
-  for (let i = 0; i < inst.flies.length; i++) Fly.onDraw(inst.flies[i], view)
+  for (let i = 0; i < inst.flies.length; i++) Fly.isOnHero(inst.flies[i]) === onHero && Fly.onDraw(inst.flies[i], view)
 }
 function startleRunners(inst, at) {
   for (let i = 0; i < inst.runners.length; i++) Runner.startle(inst.runners[i], at)
@@ -2713,9 +2756,9 @@ function createHud(inst) {
 // cave-backdrop.js), the fireflies, the giant and the fish, the drowning
 // hero (behind the soil), the terrain (the lake's bowl in it) with the
 // lake's algae and the lantern, the see-through water,
-// the fish's splashes and the striders on it, the mushroom's fireflies,
-// the low plants in front of the hero (under the newts), the stones in
-// front of him and the screen frame.
+// the fish's splashes and the striders on it, the newts and the standing
+// plants again over them, the mushroom's fireflies, the low plants in
+// front of the hero, the stones in front of him and the screen frame.
 //
 function addDrawLayers(inst) {
   const k = inst.k
@@ -2729,7 +2772,8 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_SLUG), { draw: () => shows(inst, Layers.LAYER.SLUG) && Slug.onDraw(inst.slug, inst.drawView) }])
   k.add([k.z(Z_RUNNERS), { draw: () => drawRunners(inst) }])
   k.add([k.z(Z_HOPPERS), { draw: () => drawHoppers(inst) }])
-  k.add([k.z(Z_ECO + Z_FLIES_OVER_ECO), { draw: () => drawFlies(inst) }])
+  k.add([k.z(Z_ECO + Z_FLIES_OVER_ECO), { draw: () => drawFlies(inst, false) }])
+  k.add([k.z(Z_HERO_FLIES), { draw: () => drawFlies(inst, true) }])
   k.add([k.z(Z_PAVE_BACK), { draw: () => inst.lakeSeen && LakeBed.onDrawBack(k) }])
   k.add([k.z(Z_GIANT), { draw: () => drawGiant(inst) }])
   k.add([k.z(Z_FISH), { draw: () => drawFish(inst) }])
@@ -2751,7 +2795,10 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_ECO), { draw: () => Eco.onDraw(inst.eco, inst.drawView) }])
   k.add([k.z(Z_STONE), { draw: () => Stone.onDraw(inst.stone, inst.drawView) }])
   k.add([k.z(Z_NEWTS), { draw: () => Eco.onDrawNewts(inst.eco, inst.drawView) }])
-  k.add([k.z(Z_NEWTS), { draw: () => drawCoiledRunners(inst) }])
+  k.add([k.z(Z_NEWT_PLANTS), { draw: () => shows(inst, Layers.LAYER.ROCK_PLANTS) && Front.onDraw(inst.front, inst.drawView, Front.FRONT_PART.ROCK_PLANTS) }])
+  k.add([k.z(Z_HELD), { draw: () => Eco.onDrawCoiled(inst.eco, inst.drawView) }])
+  k.add([k.z(Z_HELD), { draw: () => drawCoiledRunners(inst) }])
+  k.add([k.z(Z_HELD), { draw: () => Eco.onDrawBiter(inst.eco, inst.drawView) }])
   k.add([k.z(Z_BITTEN_HERO), { draw: () => drawBittenByNewt(inst) }])
   k.add([k.z(Z_BITTEN_HERO), { draw: () => drawCoiledHero(inst) }])
   k.add([k.z(Z_LIGHTS), { draw: () => drawLights(inst) }])
@@ -2907,6 +2954,7 @@ function updateBitten(inst) {
   bitten.t += inst.k.dt()
   if (bitten.t < HERO_BITTEN) return true
   inst.bitten = null
+  Eco.forgetBiter(inst.eco)
   burstHero(inst, bitten.x, bitten.y)
   return true
 }

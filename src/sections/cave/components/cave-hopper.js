@@ -41,19 +41,24 @@ import * as Surface from '../utils/cave-surface.js'
 // lets the hero come (`fear`, times FEAR_R) and how hard it springs
 // (`spring`, times JUMP_SPEED). A jump is tried before it is taken (its whole
 // flight worked out by the same steps, SIM_STEP s each, for SIM_MOST s at
-// the most): only one that lands on soil it may walk on, crosses no water
-// (the lake, the pool) and stays in the world — the first such of its
+// the most): only one that lands on soil it may walk on, under its height
+// (cfg.top), crosses no water (the lake, the pool) and stays in the
+// world — the first such of its
 // angles, the way it faces first (fleeing: away from the hero first);
-// with none it walks away. Far from home (HOME_R px from where it was put)
-// it turns home first.
+// with none it walks away; nor does it walk into the pool (it turns back
+// POOL_SHORE px over its level) or up over its height. Far from home (HOME_R px from where it was put) it turns
+// home first.
 // A hero standing still (onUpdate's still) it fears less and less: its
 // fear's reach shrinks over CALM_TIME s (times its temper.fear: the bolder
 // sooner) to CALM_LEAST of it; once he has stood CALM_NEAR s, now and then
 // (CURIOSITY of its walks) it walks toward him when he is within
 // APPROACH_R px, and stops APPROACH_GAP px short of its reach. The moment
 // he moves its fear is whole again — and near him, it jumps away.
+// It fears the newts too (onUpdate's newts), never less: one within
+// NEWT_FEAR_R px (times its temper.fear) sends it off away from it, as
+// the hero does.
 // Out of sight (onUpdate's seen) it only walks: it neither jumps nor
-// minds the hero, and its legs are not worked out — put down anew under
+// minds the hero or the newts, and its legs are not worked out — put down anew under
 // it once it is in sight again.
 // Its body rides LIFT sheet px over its surface, along the run's tangent.
 // Its legs are solved by two-bone IK (utils/two-bone-ik.js) in its own
@@ -93,8 +98,10 @@ const CALM_NEAR = 2
 const CURIOSITY = 0.6
 const APPROACH_R = 360
 const APPROACH_GAP = 14
+const NEWT_FEAR_R = 150
 const PLAN_GAP = 0.4
 const HOME_R = 700
+const POOL_SHORE = 4
 const SQUAT = 0.14
 const SQUAT_DIP = 22
 const JUMP_SPEED = 640
@@ -199,11 +206,13 @@ const FEELER_AT = toFrame(FEELER_ROOT)
  * @param {Object} cfg.parts - The jumpers' parts (cave-jumper-parts.js create)
  * @param {number} cfg.x - World X of its spot
  * @param {number} cfg.y - World Y of its spot
+ * @param {number} cfg.top - World Y it lands under
  * @returns {Object} Grasshopper inst
  */
 export function create(cfg) {
   const inst = {
     k: cfg.k,
+    top: cfg.top,
     parts: cfg.parts,
     home: { x: cfg.x, y: cfg.y },
     runs: Surface.crawlRuns(),
@@ -216,6 +225,7 @@ export function create(cfg) {
     temper: temperOf(),
     hero: null,
     still: 0,
+    newts: [],
     toHero: false,
     decideIn: 0,
     jumpIn: JUMP_EVERY + Math.random() * JUMP_EVERY_RANGE,
@@ -243,6 +253,7 @@ export function create(cfg) {
     q: { x: 0, y: 0 },
     knee: { x: 0, y: 0 },
     sim: { x: 0, y: 0, vx: 0, vy: 0 },
+    ahead: { x: 0, y: 0, nx: 0, ny: -1, tx: 1, ty: 0 },
     legsAway: false
   }
   const at = nearestOn(inst, cfg.x, cfg.y, Infinity)
@@ -258,13 +269,15 @@ export function create(cfg) {
  * @param {{x: number, y: number}|null} hero - The hero's middle (null: he is not about)
  * @param {boolean} seen - Whether it is near the view
  * @param {number} still - How long the hero has stood still (s; 0: he moves)
+ * @param {Array<{x: number, y: number}>} newts - The newts out in the cave
  */
-export function onUpdate(inst, dt, hero, seen, still) {
+export function onUpdate(inst, dt, hero, seen, still, newts) {
   if (!inst.run && inst.mode !== MODE.AIR) return
   inst.t += dt
   inst.planIn -= dt
   inst.hero = seen ? hero : null
   inst.still = still
+  inst.newts = newts
   inst.mode === MODE.AIR ? fly(inst, dt) : onSoil(inst, dt, inst.hero, seen)
   const spread = inst.mode === MODE.AIR && inst.airFor > AIR_OPEN && inst.airFor < AIR_OPEN + inst.flyFor
   inst.open += ((spread ? 1 : 0) - inst.open) * Math.min(1, dt / OPEN_TIME)
@@ -321,6 +334,8 @@ function onSoil(inst, dt, hero, seen) {
   const d = hero ? Math.hypot(hero.x - inst.x, hero.y - inst.y) : Infinity
   const reach = fearReach(inst)
   if (d < reach && inst.mode !== MODE.SQUAT) planJump(inst, hero.x)
+  const newt = seen && inst.mode !== MODE.SQUAT ? nearNewt(inst) : null
+  newt && planJump(inst, newt.x)
   inst.mode === MODE.WALK && inst.toHero && d < reach + APPROACH_GAP && setMode(inst, MODE.PAUSE, PAUSE_TIME, PAUSE_TIME_RANGE)
   inst.modeFor -= dt
   if (inst.mode === MODE.SQUAT) return squat(inst, dt)
@@ -334,6 +349,20 @@ function onSoil(inst, dt, hero, seen) {
   }
   inst.mode === MODE.WALK ? setMode(inst, MODE.PAUSE, PAUSE_TIME, PAUSE_TIME_RANGE) : startWalk(inst)
   frame(inst)
+}
+//
+// The nearest newt within its fear of them (see NEWT_FEAR_R), or null.
+//
+function nearNewt(inst) {
+  let near = null
+  let best = NEWT_FEAR_R * inst.temper.fear
+  for (let i = 0; i < inst.newts.length; i++) {
+    const d = Math.hypot(inst.newts[i].x - inst.x, inst.newts[i].y - inst.y)
+    if (d >= best) continue
+    best = d
+    near = inst.newts[i]
+  }
+  return near
 }
 //
 // How near it lets the hero come (see CALM_TIME).
@@ -366,11 +395,22 @@ function walkWay(inst) {
 function walk(inst, dt) {
   const run = inst.run
   const s = inst.s + inst.way * inst.speed * dt
-  if (!run.closed && (s < END_PAD || s > run.len - END_PAD)) {
+  if ((!run.closed && (s < END_PAD || s > run.len - END_PAD)) || barred(inst, run, s)) {
     inst.way = -inst.way
     return
   }
   inst.s = run.closed ? ((s % run.len) + run.len) % run.len : s
+}
+//
+// Whether the run's point at `s` lies in the pool or over its height (its
+// walk turns back).
+//
+function barred(inst, run, s) {
+  Surface.sample(run, s, inst.ahead)
+  return inst.ahead.y < inst.top || Layout.isInPool(inst.ahead.x, inst.ahead.y, POOL_SHORE)
+}
+function isWater(x, y) {
+  return Layout.isInLake(x, y) || Layout.isInPool(x, y)
 }
 //
 // Its body on its run: its middle LIFT over the run's point, its line
@@ -466,9 +506,9 @@ function simulate(inst, x, y, vx, vy, t0, flyFor, face) {
     const wasX = f.x
     const wasY = f.y
     airStep(f, SIM_STEP, t, flyFor, face)
-    if (f.x < 0 || f.x > Layout.WORLD_W || f.y < 0 || f.y > Layout.WORLD_H || Layout.isInLake(f.x, f.y)) return null
+    if (f.x < 0 || f.x > Layout.WORLD_W || f.y < 0 || f.y > Layout.WORLD_H || isWater(f.x, f.y)) return null
     const hit = t > SIM_STEP ? meet(wasX, wasY, f.x, f.y) : null
-    if (hit) return Layout.isInLake(hit.x, hit.y - LAND_FIND) ? null : nearestOn(inst, hit.x, hit.y, LAND_FIND)
+    if (hit) return hit.y < inst.top || isWater(hit.x, hit.y - LAND_FIND) ? null : nearestOn(inst, hit.x, hit.y, LAND_FIND)
   }
   return null
 }
@@ -534,7 +574,7 @@ function fly(inst, dt) {
   const hit = meet(wasX, wasY, inst.x, inst.y)
   if (hit) return grab(inst, hit, wasX, wasY)
   decide(inst, dt)
-  if (inst.airFor < AIR_MOST && inst.y < Layout.WORLD_H && !Layout.isInLake(inst.x, inst.y)) return
+  if (inst.airFor < AIR_MOST && inst.y < Layout.WORLD_H && !isWater(inst.x, inst.y)) return
   const home = nearestOn(inst, inst.home.x, inst.home.y, Infinity)
   home && settleOn(inst, home.run, home.s, inst.way)
 }

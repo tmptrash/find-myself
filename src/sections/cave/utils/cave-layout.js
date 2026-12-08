@@ -181,7 +181,10 @@ const HALL_UNDERSIDE = grownKnots([[0, 1314], [70, 1326], [150, 1318], [215, 135
 // to `rootBottom`, a bracket under it), thinning in a sweep out to its
 // tip (PRONG_TOP, PRONG_BOTTOM: never a wedge), the tip a round nose
 // (its `end`, cave-platform.js: the top curving down into a face that
-// bows out under it and hardly leans in). The tongue's underside is no seam
+// bows out under it and hardly leans in); its painted top over the tip
+// trimmed along that curve (`clip`: from its X on, nothing over the top
+// line and `along` px under it — the top strip's cut lies that low along
+// the prong, and a lump of it stood up over the tip like a horn). The tongue's underside is no seam
 // across the prong's root (its `edgeGap`: no edge laid there,
 // PRONG_JOIN_PAD px past the prong's top and bottom): its outline runs
 // on into the prong's own. The prong's tip stands right over the chamber's
@@ -192,9 +195,9 @@ const HALL_UNDERSIDE = grownKnots([[0, 1314], [70, 1326], [150, 1318], [215, 135
 const TONGUE_TIP_X = 3780
 const TONGUE_TOP = [[2330, 772], [2470, 724], [2620, 650], [2760, 590], [2900, 552], [3100, 536], [3350, 534], [3600, 540], [TONGUE_TIP_X, 548]]
 const TONGUE_UNDER = [[2260, 1560], [2360, 1520], [2460, 1400], [2560, 1240], [2650, 1100], [2720, 1000], [2770, 966], [2805, 900], [2840, 800], [2890, 735], [2960, 690], [3150, 652], [3450, 640], [TONGUE_TIP_X, 636]]
-const PRONG = { x1: 2600, x2: 2925, top: 1062, rootBottom: 1212, end: { round: 24, lean: 4, bow: 10, share: 1 } }
+const PRONG = { x1: 2600, x2: 2925, top: 1062, rootBottom: 1212, end: { round: 24, lean: 4, bow: 10, share: 1 }, clip: { from: 2890, along: 17 } }
 const PRONG_TOP = [[PRONG.x1, PRONG.top], [2700, 1059], [2790, 1058], [2850, 1061], [PRONG.x2, 1066]]
-const PRONG_BOTTOM = [[PRONG.x1, PRONG.rootBottom], [2650, 1206], [2690, 1194], [2725, 1179], [2762, 1167], [2800, 1159], [2838, 1153], [2870, 1148], [2894, 1141], [PRONG.x2, 1132]]
+const PRONG_BOTTOM = [[PRONG.x1, PRONG.rootBottom], [2650, 1206], [2690, 1194], [2725, 1179], [2762, 1167], [2800, 1159], [2838, 1153], [2870, 1150], [2894, 1149], [PRONG.x2, 1150]]
 const TONGUE_TIP_CLIP = { from: 3710, y: 569 }
 const PRONG_JOIN_PAD = 6
 //
@@ -219,6 +222,14 @@ const PASSAGE_TOP = [[0, 1872], [180, 1868], [420, 1874], [640, 1868], [860, 187
 // to begin (what grows, walks and lands by it keeps to that).
 //
 export const POCKET_POOL = { on: 'passage', x1: 4140, x2: WORLD_W - WALL_COLLIDE_W, level: 1140, from: PASSAGE_CREST_X }
+//
+// Its floor lies POOL_DEEPEST px under its level at the most. The
+// grasshoppers and the flies live from JUMPER_ABOVE_POOL px over its
+// level down (JUMPER_TOP: none over the lake).
+//
+const POOL_DEEPEST = 110
+const JUMPER_ABOVE_POOL = 150
+export const JUMPER_TOP = POCKET_POOL.level - JUMPER_ABOVE_POOL
 //
 // The shaft by the left wall: the corridor's floor ends at SHAFT_X, short
 // of the wall's face, and past its end the hero drops into the depths.
@@ -295,6 +306,7 @@ export const PLATFORMS = [
     bottom: PRONG_BOTTOM,
     faceTo: PRONG.top,
     end: PRONG.end,
+    topClip: PRONG.clip,
     kind: K.LEDGE,
     seed: 47
   },
@@ -413,12 +425,13 @@ export const SLUG = { on: 'prong', x1: 2750, x2: 2927 }
 export const LANTERN = { x: 195, y: BANK_Y, on: HALL_FLOOR_ID }
 //
 // The grasshoppers (cave-hopper.js) are put on the soil nearest each of
-// HOPPERS (the hall's floor past the lantern, the corridor, the chamber's
-// slope, the depths past their pit); FLY_COUNT flies (cave-fly.js) are
-// spread through the whole cave's open air (cave-level.js lays their
-// spots out), each keeping round its own spot.
+// HOPPERS (the passage's crest by the pool, the corridor, the chamber's
+// slope, the depths past their pit: all under JUMPER_TOP); FLY_COUNT
+// flies (cave-fly.js) are spread through the cave's open air under
+// JUMPER_TOP (cave-level.js lays their spots out), each keeping round its
+// own spot.
 //
-export const HOPPERS = [{ x: 640, y: 800 }, { x: 1350, y: 1860 }, { x: 3420, y: 1400 }, { x: 2050, y: 2780 }]
+export const HOPPERS = [{ x: 4000, y: 1110 }, { x: 1350, y: 1860 }, { x: 3420, y: 1400 }, { x: 2050, y: 2780 }]
 export const FLY_COUNT = 50
 //
 // Bounds for ambient fireflies: the hall under its ceiling (FIREFLY_X2:
@@ -709,6 +722,18 @@ export function lakeFloor() {
 export function isInLake(x, y) {
   const feet = y + HERO_FEET_DY
   return x > LAKE_X1 && x < LAKE_X2 && feet > LAKE_SURFACE_Y && feet < PASSAGE_TOP_Y
+}
+
+/**
+ * Whether a point lies in the pocket's pool (POCKET_POOL): in its water,
+ * or within `pad` px over its level.
+ * @param {number} x - World X
+ * @param {number} y - World Y
+ * @param {number} [pad=0] - Px over its level counted in
+ * @returns {boolean}
+ */
+export function isInPool(x, y, pad = 0) {
+  return x > POCKET_POOL.x1 && x < POCKET_POOL.x2 && y > POCKET_POOL.level - pad && y < POCKET_POOL.level + POOL_DEEPEST
 }
 
 /**

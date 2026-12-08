@@ -12,8 +12,9 @@ import * as Surface from '../utils/cave-surface.js'
 // hangs in the air a while (HOVER..+RANGE s), trembling there (JITTER px
 // at JITTER_HZ) as its spot drifts (HOVER_DRIFT px, a new drift every
 // DRIFT_EVERY s), then darts off on one way to a spot DART..+RANGE px off
-// in open air, the way there clear (Surface.isOpenAir, AIR_PAD px clear,
-// read every WAY_STEP px; back toward home once it is HOME_R px from where
+// in open air, the way there clear (isAir: Surface.isOpenAir, AIR_PAD px
+// clear, and no water — not the lake's, nor the pool's or POOL_PAD px over
+// it —, read every WAY_STEP px; back toward home once it is HOME_R px from where
 // it was put; TRIES tries) — fast (up to SPEED
 // px/s, its pull ACCEL a second), weaving a little either side of its way
 // (WOBBLE px/s at WOBBLE_HZ), braking sharp (BRAKE_R px) — and hangs
@@ -39,6 +40,13 @@ import * as Surface from '../utils/cave-surface.js'
 // above). A spot of the soil it lands on only where a ray in from the
 // way it comes meets the soil (APPROACH + 1 of AIR_PAD long) — never in
 // the air off it.
+// On a hero resting long (onUpdate's rest: his ellipse, its `full` once
+// enough flies sit on him) a curious fly now and then (REST_CHANCE of its
+// moves, within LURE_R of him) lands on him instead — on his top half
+// (REST_ARC rad either side of straight up, REST_TRIES spots looked at),
+// coming in through his margin — and sits there; once he is no longer
+// resting it is off at once. On him (isOnHero) it is drawn over him (the
+// level's own pass), till it is out of his margin again.
 // Its colours: one of jumpers.flyTints times its picture's, flyLight of
 // it (cfg.js), its far parts farShade of that; its wings only lit.
 // It fears everyone and everything (onUpdate's threats: the hero, every
@@ -97,6 +105,7 @@ const WOBBLE_HZ = 3.5
 const TRIES = 12
 const WAY_STEP = 8
 const AIR_PAD = 14
+const POOL_PAD = 12
 const HOME_R = 300
 const HOME_SPREAD = 1
 const JITTER = 1.6
@@ -114,6 +123,9 @@ const OFF_RANGE = 0.3
 const LAND_R = 320
 const LAND_SAMPLES = 16
 const LAND_NEAR = 3
+const REST_CHANCE = 0.5
+const REST_ARC = 1
+const REST_TRIES = 4
 const LAND_MOST = 2
 const LAND_EVERY = 3
 const PERCH_SHARE = 0.5
@@ -217,6 +229,8 @@ export function create(cfg) {
     wingFarColor: cfg.k.rgb(BYTE_MAX * far, BYTE_MAX * far, BYTE_MAX * far),
     top: cfg.top,
     body: null,
+    rest: null,
+    onHero: false,
     k: cfg.k,
     parts: cfg.parts,
     home: { x: cfg.x, y: cfg.y },
@@ -274,11 +288,13 @@ export function create(cfg) {
  * @param {{x: number, y: number}|null} lure - What draws it now (null: nothing)
  * @param {boolean} seen - Whether it is near the view
  * @param {{x: number, y: number, rx: number, ry: number}|null} body - The hero's ellipse it keeps out of (null: none)
+ * @param {{x: number, y: number, rx: number, ry: number, full: boolean}|null} rest - The hero resting long: his own ellipse it may land on (null: he is not)
  */
-export function onUpdate(inst, dt, threats, count, lure, seen, body) {
+export function onUpdate(inst, dt, threats, count, lure, seen, body, rest) {
   inst.threats = threats
   inst.threatCount = count
   inst.body = body
+  inst.rest = rest
   inst.lure = inst.curious ? lure : null
   inst.seen = seen
   if (!seen) return offSight(inst, dt)
@@ -286,6 +302,16 @@ export function onUpdate(inst, dt, threats, count, lure, seen, body) {
   inst.lag = 0
   inst.fleeFor <= 0 && scared(inst) && flee(inst)
   inst.mode === MODE.SIT ? sit(inst, dt) : fly(inst, dt)
+}
+
+/**
+ * Whether it is on the hero (sitting on him, coming in to him or just
+ * off him): the level draws it over him.
+ * @param {Object} inst - Fly inst
+ * @returns {boolean}
+ */
+export function isOnHero(inst) {
+  return inst.onHero
 }
 
 /**
@@ -368,7 +394,7 @@ function flee(inst) {
     const r = (FLEE + Math.random() * FLEE_RANGE) * (cornered ? FLEE_NEAR : 1)
     const x = inst.x + Math.cos(a) * r
     const y = inst.y + Math.sin(a) * r
-    if (!Surface.isOpenAir(x, y, AIR_PAD) || !clearWay(inst, x, y)) continue
+    if (!isAir(x, y, AIR_PAD) || !clearWay(inst, x, y)) continue
     takeOff(inst)
     dartTo(inst, x, y)
     inst.fleeFor = r / FLEE_SPEED + DART_MOST * HALF
@@ -387,6 +413,7 @@ function fly(inst, dt) {
   const blocked = !steer(inst, dt)
   lean(inst)
   if (inst.mode === MODE.LAND) return landing(inst, blocked)
+  inst.onHero && !inBody(inst, inst.x, inst.y) && (inst.onHero = false)
   hangLegs(inst)
   if (!inst.dart) return inst.hoverFor <= 0 && nextMove(inst)
   const arrived = Math.hypot(inst.tx - inst.x, inst.ty - inst.y) < ARRIVE
@@ -414,7 +441,7 @@ function hover(inst, dt) {
   inst.driftIn = DRIFT_EVERY * (HALF + Math.random())
   const x = inst.ax + (Math.random() * 2 - 1) * HOVER_DRIFT
   const y = inst.ay + (Math.random() * 2 - 1) * HOVER_DRIFT
-  Surface.isOpenAir(x, y, AIR_PAD * HALF) && ((inst.tx = x), (inst.ty = y))
+  isAir(x, y, AIR_PAD * HALF) && ((inst.tx = x), (inst.ty = y))
 }
 //
 // Whether the straight way from it to a spot runs through open air (read
@@ -427,9 +454,16 @@ function clearWay(inst, x, y) {
   for (let t = WAY_STEP; t < d; t += WAY_STEP) {
     const px = inst.x + (x - inst.x) * t / d
     const py = inst.y + (y - inst.y) * t / d
-    if (!Surface.isOpenAir(px, py, AIR_PAD * HALF) || inBody(inst, px, py)) return false
+    if (!isAir(px, py, AIR_PAD * HALF) || inBody(inst, px, py)) return false
   }
   return true
+}
+//
+// Open air `pad` px clear of the soil, and no water: not the lake's, nor
+// the pool's or POOL_PAD px over it.
+//
+function isAir(x, y, pad) {
+  return Surface.isOpenAir(x, y, pad) && !Layout.isInLake(x, y) && !Layout.isInPool(x, y, POOL_PAD)
 }
 //
 // Whether a point lies in the hero's ellipse (onUpdate's body).
@@ -476,7 +510,7 @@ function steer(inst, dt) {
   inst.vy += ((dy * want + dx * weave) / d - inst.vy) * ease
   let nx = inst.x + inst.vx * dt
   let ny = inst.y + inst.vy * dt
-  if (inBody(inst, nx, ny)) {
+  if (!(inst.onHero && inst.mode === MODE.LAND) && inBody(inst, nx, ny)) {
     const b = inst.body
     const u = (nx - b.x) / b.rx
     const v = (ny - b.y) / b.ry
@@ -484,7 +518,7 @@ function steer(inst, dt) {
     nx = b.x + u / len * b.rx
     ny = b.y + v / len * b.ry
   }
-  if (inst.mode !== MODE.LAND && !Surface.isOpenAir(nx, ny, AIR_PAD * HALF) && Surface.isOpenAir(inst.x, inst.y, AIR_PAD * HALF)) {
+  if (inst.mode !== MODE.LAND && !isAir(nx, ny, AIR_PAD * HALF) && isAir(inst.x, inst.y, AIR_PAD * HALF)) {
     inst.vx = 0
     inst.vy = 0
     return false
@@ -519,6 +553,7 @@ function landing(inst, blocked) {
 // in open air (home-ward when far), clear of what it fears.
 //
 function nextMove(inst) {
+  if (inst.rest && !inst.rest.full && inst.curious && Math.random() < REST_CHANCE && landOnHero(inst)) return
   if (inst.lure && Math.random() < LURE_CHANCE && toLure(inst)) return
   if (Math.random() < LAND_CHANCE && landSpot(inst)) return
   const homeward = Math.hypot(inst.x - inst.home.x, inst.y - inst.home.y) > HOME_R
@@ -528,7 +563,7 @@ function nextMove(inst) {
     const r = DART + Math.random() * DART_RANGE
     const x = inst.x + Math.cos(a) * r
     const y = inst.y + Math.sin(a) * r
-    if (!Surface.isOpenAir(x, y, AIR_PAD) || wary(inst, x, y) || !clearWay(inst, x, y)) continue
+    if (!isAir(x, y, AIR_PAD) || wary(inst, x, y) || !clearWay(inst, x, y)) continue
     dartTo(inst, x, y)
     return
   }
@@ -546,7 +581,7 @@ function toLure(inst) {
     const r = LURE_NEAR + Math.random() * LURE_RANGE
     const x = lure.x + Math.cos(a) * r
     const y = lure.y + Math.sin(a) * r
-    if (!Surface.isOpenAir(x, y, AIR_PAD) || wary(inst, x, y) || !clearWay(inst, x, y)) continue
+    if (!isAir(x, y, AIR_PAD) || wary(inst, x, y) || !clearWay(inst, x, y)) continue
     dartTo(inst, x, y)
     inst.lured = true
     return true
@@ -615,7 +650,7 @@ function landOn(inst, spots) {
     const ay = spot.y + spot.ny * LIFT * UNIT
     const px = spot.x + spot.nx * AIR_PAD * APPROACH
     const py = spot.y + spot.ny * AIR_PAD * APPROACH
-    if (spot.y < inst.top || !Surface.isOpenAir(spot.x + spot.nx * AIR_PAD, spot.y + spot.ny * AIR_PAD, AIR_PAD * HALF) || Layout.isInLake(ax, ay) || wary(inst, spot.x, spot.y) || !clearWay(inst, px, py)) continue
+    if (spot.y < inst.top || !isAir(spot.x + spot.nx * AIR_PAD, spot.y + spot.ny * AIR_PAD, AIR_PAD * HALF) || Layout.isInLake(ax, ay) || wary(inst, spot.x, spot.y) || !clearWay(inst, px, py)) continue
     if (spot.soil && !Surface.raycast(px, py, -spot.nx, -spot.ny, AIR_PAD * (APPROACH + 1))) continue
     inst.mode = MODE.LAND
     inst.dart = true
@@ -626,6 +661,25 @@ function landOn(inst, spots) {
     return true
   }
   return false
+}
+//
+// A landing on the resting hero (see REST_CHANCE): REST_TRIES spots of his
+// top half, each with his outline's outward normal there.
+//
+function landOnHero(inst) {
+  const r = inst.rest
+  if (Math.hypot(r.x - inst.x, r.y - inst.y) > LURE_R) return false
+  const spots = inst.near
+  spots.length = 0
+  for (let n = 0; n < REST_TRIES; n++) {
+    const a = -Math.PI * HALF + (Math.random() * 2 - 1) * REST_ARC
+    const nx = Math.cos(a) / r.rx
+    const ny = Math.sin(a) / r.ry
+    const len = Math.hypot(nx, ny)
+    spots.push({ x: r.x + Math.cos(a) * r.rx, y: r.y + Math.sin(a) * r.ry, nx: nx / len, ny: ny / len, soil: false, hero: true })
+  }
+  inst.onHero = landOn(inst, spots)
+  return inst.onHero
 }
 //
 // The spots it may land on, by CELL px cells: every LAND_EVERY-th point
@@ -681,10 +735,10 @@ function sitDown(inst) {
 // Its body LIFT off the soil itself: found by a ray in from AIR_PAD px
 // off its spot (a smoothed run lies a px or two off the soil — the fly's
 // legs are hardly longer than that); the spot itself when the ray meets
-// none (a perch).
+// none (a perch) and on the hero.
 //
 function seat(inst, p) {
-  const hit = Surface.raycast(p.x + p.nx * AIR_PAD, p.y + p.ny * AIR_PAD, inst.gx, inst.gy, AIR_PAD * 2)
+  const hit = inst.onHero ? null : Surface.raycast(p.x + p.nx * AIR_PAD, p.y + p.ny * AIR_PAD, inst.gx, inst.gy, AIR_PAD * 2)
   const x = hit ? hit.x : p.x
   const y = hit ? hit.y : p.y
   inst.x = x - inst.gx * LIFT * UNIT
@@ -695,6 +749,7 @@ function seat(inst, p) {
 // off again once its time is up.
 //
 function sit(inst, dt) {
+  if (inst.onHero && !inst.rest) return takeOff(inst)
   inst.sitFor -= dt
   inst.rubFor -= dt
   inst.rubFor <= 0 && Math.random() < RUB_CHANCE * dt && (inst.rubFor = RUB)

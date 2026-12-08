@@ -24,7 +24,8 @@ import * as Layout from './cave-layout.js'
 // few small ones round it (stones.group). In a seam they lie flat, packed
 // tight. Over the joins of the soil's repeating picture (every `period`
 // px across and down) lie small groups of stones along the join, their
-// length along it (seamGroups, see stones.seamLen). A stone keeps a seed
+// length along it (seamGroups, see stones.seamLen), and a heap where two
+// joins cross (crossHeap, see stones.crossCount). A stone keeps a seed
 // of its own (its buried line's wavering). MIDDLING is the middling
 // size's index (stones.sizes).
 //
@@ -146,18 +147,33 @@ function clusterAt(x, y) {
   return S.clusterFloor + (1 - S.clusterFloor) * t * t * (3 - 2 * t)
 }
 //
-// Small groups of stones over the joins of the soil's picture in a box
-// (see stones.seamLen): down every join across it, along every join
-// down it.
+// Stones over the joins of the soil's picture in a box: a heap at every
+// crossing in it (see stones.crossCount), small groups (see stones.seamLen)
+// down every join across it and along every join down it.
 //
 function seamGroups(rng, names, grid, inside, out, period, box) {
   for (let x = Math.ceil(box.x1 / period) * period; x <= box.x1 + box.w; x += period) {
+    for (let cy = Math.ceil(box.y1 / period) * period; cy <= box.y1 + box.h; cy += period) crossHeap(rng, names, grid, inside, out, x, cy)
     let y = box.y1 + rng() * S.seamGap[1]
     while (y <= box.y1 + box.h) y += groupOn(rng, names, grid, inside, out, x, y, true)
   }
   for (let y = Math.ceil(box.y1 / period) * period; y <= box.y1 + box.h; y += period) {
     let x = box.x1 + rng() * S.seamGap[1]
     while (x <= box.x1 + box.w) x += groupOn(rng, names, grid, inside, out, x, y, false)
+  }
+}
+//
+// A heap of stones where two joins cross at (x, y) (see stones.crossCount):
+// each laid along one of the two, the middling ones first (the small ones
+// keep clear of them).
+//
+function crossHeap(rng, names, grid, inside, out, x, y) {
+  const n = S.crossCount[0] + Math.floor(rng() * (S.crossCount[1] + 1))
+  for (let i = 0; i < n; i++) {
+    const down = rng() < HALF
+    const a = rng() * Math.PI * 2
+    const d = S.crossReach * Math.sqrt(rng())
+    layAlong(rng, names, grid, inside, out, x + Math.cos(a) * d, y + Math.sin(a) * d, i < n * S.crossMiddling ? MIDDLING : S.sizes.length - 1, down)
   }
 }
 //
@@ -170,15 +186,21 @@ function groupOn(rng, names, grid, inside, out, x, y, down) {
   for (let i = 0; i < n; i++) {
     const along = len * (i + rng()) / n
     const across = (rng() * 2 - 1) * S.seamAcross
-    const sx = down ? x + across : x + along
-    const sy = down ? y + along : y + across
-    const layer = layerAt(sx, sy)
-    const stone = lay(rng, names, rng() < S.seamMiddling ? MIDDLING : S.sizes.length - 1, sx, sy, layer)
-    stone.angle = (down ? Math.PI * HALF : 0) + (rng() * 2 - 1) * S.seamTurn
-    stone.burial = S.seamBurial[0] + rng() * S.seamBurial[1]
-    keep(grid, stone, inside, layer) && out.push(stone)
+    layAlong(rng, names, grid, inside, out, down ? x + across : x + along, down ? y + along : y + across, rng() < S.seamMiddling ? MIDDLING : S.sizes.length - 1, down)
   }
   return len + S.seamGap[0] + rng() * S.seamGap[1]
+}
+//
+// A stone of a size over a join at (x, y), its length along it (down it:
+// `down`; turned up to stones.seamTurn off it), sunk only
+// stones.seamBurial — kept where it is clear.
+//
+function layAlong(rng, names, grid, inside, out, x, y, size, down) {
+  const layer = layerAt(x, y)
+  const stone = lay(rng, names, size, x, y, layer)
+  stone.angle = (down ? Math.PI * HALF : 0) + (rng() * 2 - 1) * S.seamTurn
+  stone.burial = S.seamBurial[0] + rng() * S.seamBurial[1]
+  keep(grid, stone, inside, layer) && out.push(stone)
 }
 //
 // A size by the sizes' shares — a smaller one where the rock is too thin

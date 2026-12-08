@@ -99,6 +99,7 @@ const TAPER_MAX_THICK = 220
 // height, seed), and how far down from the top corner it starts to wave.
 //
 const FACE_STEP = 6
+const CLIP_STEP = 2
 const FACE_STRETCH = 1.2
 const FACE_AMP = 6
 const FACE_SEED_MUL = 4.1
@@ -217,7 +218,7 @@ export function layerOf(p) {
   if (layers.has(p.id)) return layers.get(p.id)
   const float = p.kind === Layout.PLATFORM_KIND.FLOAT
   const layer = float ? floatLayer(p) : Earth.soilLayer(bodyOf(p), p.seed)
-  p.topClip && clipTop(layer, p.topClip)
+  p.topClip && clipTop(layer, p.topClip, p)
   layer.surface = scanSurface(layer)
   surfaces.set(p.id, { x0: layer.x, tops: layer.surface })
   float && floatSolids.set(p.id, solidOf(layer))
@@ -708,14 +709,22 @@ function bottomLine(p, x) {
 }
 //
 // A platform's painted top trimmed (its `topClip`): from world X `from` on
-// to its end, nothing of it over world Y `y` — no lumps of the pieces at
-// its free end standing up over its top there (its context draws in world
+// to its end, nothing of it over world Y `y` — or, with `along`, over its
+// top line (baseAt) and `along` px under it, every CLIP_STEP px: the cut
+// follows its free end's rounding down — no lumps of the pieces at its
+// free end standing up over its top there (its context draws in world
 // px).
 //
-function clipTop(layer, clip) {
+function clipTop(layer, clip, p) {
   const { ctx, canvas } = layer
+  const right = layer.x + canvas.width
   ctx.save()
   ctx.globalCompositeOperation = 'destination-out'
-  ctx.fillRect(clip.from, layer.y, layer.x + canvas.width - clip.from, clip.y - layer.y)
+  ctx.beginPath()
+  ctx.moveTo(clip.from, layer.y)
+  for (let x = clip.from; x <= right; x += CLIP_STEP) ctx.lineTo(x, clip.along === undefined ? clip.y : baseAt(p, x) + clip.along)
+  ctx.lineTo(right, layer.y)
+  ctx.closePath()
+  ctx.fill()
   ctx.restore()
 }

@@ -767,8 +767,9 @@ function jointNames(kind, ground) {
 }
 //
 // Edge pieces along a chain line, evenly spaced from end to end (none
-// reaching past an end), each turned to the line and maybe mirrored along
-// it.
+// reaching past an end: on a chain shorter than a piece laid along it,
+// only the piece's middle, as long as the chain), each turned to the line
+// and maybe mirrored along it.
 //
 function paintEdgeChain(ctx, rng, edge) {
   const src = Atlas.piece(edge.name)
@@ -778,18 +779,20 @@ function paintEdgeChain(ctx, rng, edge) {
   const path = pathOf(edge.pts)
   const run = Math.max(0, path.length - piece)
   const n = Math.ceil(run / (piece * EDGE_STEP))
+  const short = alongX && path.length < piece
+  const w = short ? path.length / SOIL_SCALE : src.width
   for (let i = 0; i <= n; i++) {
     const at = pointAt(path, n ? piece / 2 + run * i / n : path.length / 2)
     const flip = rng() < 0.5
     const jitter = (rng() * 2 - 1) * EDGE_JITTER
     Atlas.drawSlice(ctx, edge.name, {
-      u: 0,
-      w: src.width,
+      u: (src.width - w) / 2,
+      w,
       flip: alongX && flip,
       flipY: !alongX && flip,
       scale: SOIL_SCALE,
       angle: alongX ? at.angle : at.angle - Math.PI / 2,
-      px: edgePivotX(edge.name, src),
+      px: short ? w / 2 : edgePivotX(edge.name, src),
       py: edgePivotY(edge.name, src),
       x: at.x - Math.sin(at.angle) * jitter,
       y: at.y + Math.cos(at.angle) * jitter

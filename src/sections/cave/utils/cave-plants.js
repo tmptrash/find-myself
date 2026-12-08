@@ -323,6 +323,17 @@ export function frontPlants() {
 }
 
 /**
+ * The plants behind the hero that stand up out of the soil's top or out
+ * of a wall's face — not the hanging ones (cave-front.js bakes them again
+ * to draw over what walks behind them).
+ * @returns {Array<{box: {x1: number, y1: number, x2: number, y2: number}}>} Plants, each with its world box
+ */
+export function upAndOut() {
+  plants ??= place()
+  return plants.filter(pl => !pl.front && !pl.hang)
+}
+
+/**
  * The plants that grow up out of the soil's top behind the hero (what the
  * aphids live on, cave-aphid.js), each as it is painted.
  * @returns {Array<{name: string, x: number, y: number, h: number, flip: boolean, angle: number, pivot: number}>}

@@ -459,9 +459,11 @@ const EXIT_OTHER = 0.85
 //
 // Its look: its head's nod while it looks about (LOOK px
 // at LOOK_HZ); shoulders and hips (the spine's point each pair of legs
-// hangs from, its hips' places there: the far leg first), its step (long
-// for its legs: they may be drawn out to LEG_STRETCH of their length to
-// reach it); its
+// hangs from, its hips' places there: the far leg first), its legs drawn
+// LEG_LONG times their pieces' size (long enough for a step that shows:
+// with its hips as high as they stand, the art's own legs reached barely
+// half of STRIDE ahead, and feet left behind out of reach jumped back
+// under their hips), its step; its
 // gills on its neck (GILL_AT: spine point): they always lie
 // back along its body — toward its tail as its spine runs there, not as
 // its head happens to look —, each lifted GILL_TURN + i × GILL_FAN off
@@ -472,15 +474,15 @@ const LOOK_HZ = 0.35
 const SHOULDER = 39
 const HIP = 28
 const PAIR = [[3, 4], [-3, 4]]
-const STRIDE = 40
-const LIFT = 7
-const LEG_STRETCH = 1.1
+const LEG_LONG = 1.3
+const STRIDE = 44
+const LIFT = 9
 //
 // Fleeing it runs low and long-legged: its body FLEE_CROUCH px nearer the
 // ground (eased at CROUCH_RATE per s), its steps FLEE_STRIDE px — its
 // legs reach that far only that low.
 //
-const FLEE_STRIDE = 48
+const FLEE_STRIDE = 52
 const FLEE_CROUCH = 6
 const CROUCH_RATE = 6
 //
@@ -2679,7 +2681,7 @@ function drawKickingLeg(inst, k, parts, n) {
   const lean = (at >= SHOULDER ? 1 : -1) * head
   const swing = Math.sin(inst.phase * COIL_KICK_HZ + n * HELD_STEP * SPINE) * COIL_KICK
   const bend = lean * (COIL_BEND + swing * COIL_BEND_SWING)
-  EcoAtlas.drawLooseLeg(k, parts[`${inst.prefix}Thigh${n}`], parts[`${inst.prefix}Shin${n}`], inst.xs[at], inst.ys[at], DOWN - lean * COIL_SPLAY + swing, bend, false, 1, 1, parts[`${inst.prefix}Hand${n}`])
+  EcoAtlas.drawLooseLeg(k, parts[`${inst.prefix}Thigh${n}`], parts[`${inst.prefix}Shin${n}`], inst.xs[at], inst.ys[at], DOWN - lean * COIL_SPLAY + swing, bend, false, 1, LEG_LONG, parts[`${inst.prefix}Hand${n}`])
 }
 //
 // Held in a stalk-eye's coil, its head and tail thrash: each point moved
@@ -2730,7 +2732,7 @@ function drawFallLeg(inst, k, parts, n) {
   if (limp && fall.stage === FALL.AIR && back) way = UP + flop + flail
   else if (limp && fall.stage !== FALL.AIR) way = UP + flop * (1 - HALF * coming) * (1 - roll) + twitch + Math.PI * roll * fall.dir
   const bend = HELD_BEND + (fall.stage === FALL.AIR ? flail : twitch)
-  EcoAtlas.drawLooseLeg(k, parts[`${inst.prefix}Thigh${n}`], parts[`${inst.prefix}Shin${n}`], inst.xs[at], inst.ys[at], way, bend, false, 1, 1, parts[`${inst.prefix}Hand${n}`])
+  EcoAtlas.drawLooseLeg(k, parts[`${inst.prefix}Thigh${n}`], parts[`${inst.prefix}Shin${n}`], inst.xs[at], inst.ys[at], way, bend, false, 1, LEG_LONG, parts[`${inst.prefix}Hand${n}`])
 }
 //
 // Legs hanging loose off a body (of which `share` is left): at its hips
@@ -2744,7 +2746,7 @@ function drawLooseLegs(k, parts, prefix, xs, ys, share, kick, time) {
     const tx = xs[at + 1] - xs[at - 1]
     const ty = ys[at + 1] - ys[at - 1]
     const swing = Math.sin(time * HELD_KICK_HZ * TAU + n * HELD_STEP * SPINE) * HELD_KICK * kick
-    EcoAtlas.drawLooseLeg(k, parts[`${prefix}Thigh${n}`], parts[`${prefix}Shin${n}`], xs[at], ys[at], Math.atan2(tx, -ty) + swing, HELD_BEND + swing, false, 1, 1, parts[`${prefix}Hand${n}`])
+    EcoAtlas.drawLooseLeg(k, parts[`${prefix}Thigh${n}`], parts[`${prefix}Shin${n}`], xs[at], ys[at], Math.atan2(tx, -ty) + swing, HELD_BEND + swing, false, 1, LEG_LONG, parts[`${prefix}Hand${n}`])
   }
 }
 //
@@ -2904,7 +2906,7 @@ function comeOut(inst) {
 // A pair of legs (the far one first).
 //
 function newLegs(parts, prefix) {
-  return Legs.create({ hips: PAIR, thigh: parts[`${prefix}Thigh0`].len, shin: parts[`${prefix}Shin0`].len, stride: STRIDE, lift: LIFT, bend: -1, stretch: LEG_STRETCH })
+  return Legs.create({ hips: PAIR, thigh: parts[`${prefix}Thigh0`].len * LEG_LONG, shin: parts[`${prefix}Shin0`].len * LEG_LONG, stride: STRIDE, lift: LIFT, bend: -1 })
 }
 //
 // Its trail laid afresh: straight back along its floor behind its head
@@ -3573,9 +3575,9 @@ function dropOf(under, onFloor, legs) {
   return onFloor ? undefined : (RUN_BODY_UP - PAIR[0][1]) / (legs.thigh + legs.shin)
 }
 function drawLeg(inst, k, parts, legs, i, n, mirrored, far, hand) {
-  EcoAtlas.drawLimb(k, parts[`${inst.prefix}Thigh${n}`], legs.hx[i], legs.hy[i], legs.kx[i], legs.ky[i], mirrored, far)
-  EcoAtlas.drawLimb(k, parts[`${inst.prefix}Shin${n}`], legs.kx[i], legs.ky[i], legs.fx[i], legs.fy[i], mirrored, far)
-  EcoAtlas.drawPart(k, parts[`${inst.prefix}Hand${n}`], legs.fx[i], legs.fy[i], hand.angle, hand.mirrored, 1, 1, far)
+  EcoAtlas.drawLimb(k, parts[`${inst.prefix}Thigh${n}`], legs.hx[i], legs.hy[i], legs.kx[i], legs.ky[i], mirrored, far, 1, LEG_LONG)
+  EcoAtlas.drawLimb(k, parts[`${inst.prefix}Shin${n}`], legs.kx[i], legs.ky[i], legs.fx[i], legs.fy[i], mirrored, far, 1, LEG_LONG)
+  EcoAtlas.drawPart(k, parts[`${inst.prefix}Hand${n}`], legs.fx[i], legs.fy[i], hand.angle, hand.mirrored, 1, LEG_LONG, far)
 }
 //
 // A pair of its hands laid flat on what it walks on (`nx`, `ny`: the way

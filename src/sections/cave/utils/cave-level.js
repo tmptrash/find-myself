@@ -97,14 +97,17 @@ const PIT_EYE_CLEAR = 240
 //
 // The flies (cave-fly.js) fear everything that comes near them: the
 // hero within FLY_FEAR.hero px, a newt, a woodlouse or a runner about
-// within its own, the climber, a grasshopper.
+// within its own, the climber, a grasshopper, a strider, the slug — and
+// one another, close by (they scatter).
 //
-const FLY_FEAR = { hero: 130, newt: 80, louse: 55, runner: 70, beast: 150, hopper: 60 }
+const FLY_FEAR = { hero: 190, newt: 120, louse: 75, runner: 100, beast: 230, hopper: 90, strider: 80, slug: 100, fly: 34 }
 //
 // Grasshoppers added past one at each spot (the layers panel) are put up
 // to this many px either way off it.
 //
 const JUMPER_SPREAD = 60
+const PERCH_STEP = 14
+const PERCH_CAP = [-0.15, 0, 0.15]
 const STONE_LEAP = 40
 //
 // Resolves once the level last entered is built (create, whenBuilt).
@@ -873,6 +876,7 @@ function build(k, opts) {
     stoneSaved: null,
     stoneFrom: null,
     jumperParts: null,
+    flyPerches: null,
     hoppers: [],
     flies: [],
     flyThreats: [],
@@ -1117,6 +1121,7 @@ function updateEco(inst) {
 //
 function createJumpers(inst) {
   inst.jumperParts = JumperParts.create(inst.k)
+  inst.flyPerches = flyPerches(inst)
   setKindCount(inst, Layers.LAYER.HOPPERS, Layout.HOPPERS.length)
   setKindCount(inst, Layers.LAYER.FLIES, Layout.FLIES.length)
 }
@@ -1133,7 +1138,26 @@ function newHopper(inst, i) {
 }
 function newFly(inst, i) {
   const spot = Layout.FLIES[i % Layout.FLIES.length]
-  return Fly.create({ k: inst.k, parts: inst.jumperParts, x: spot.x, y: spot.y })
+  return Fly.create({ k: inst.k, parts: inst.jumperParts, x: spot.x, y: spot.y, perches: inst.flyPerches })
+}
+//
+// What the flies may land on besides the soil: every spot the aphids sit
+// on (the plants, the big stones' tops, the walls' feet), the lily pads'
+// crown of leaves (a spot every PERCH_STEP px) and the lantern mushroom's
+// cap (PERCH_CAP of its half width either side of its top).
+//
+function flyPerches(inst) {
+  const out = []
+  inst.eco.hosts.forEach(host => host.xs.forEach((x, i) => out.push({ x, y: host.ys[i] })))
+  const span = Pads.crownSpan(inst.pads)
+  const crown = Pads.crownLine(inst.pads)
+  for (let x = span.x1 + PERCH_STEP; x < span.x2; x += PERCH_STEP) {
+    const y = crown.at(x)
+    y !== null && out.push({ x, y })
+  }
+  const cap = Lantern.holes(inst.lantern)
+  PERCH_CAP.forEach(share => out.push({ x: cap.x + share * inst.lantern.capHalfW, y: cap.top }))
+  return out
 }
 //
 // The grasshoppers mind the hero; the flies everything near them (see
@@ -1159,15 +1183,19 @@ function flyThreats(inst, hero) {
   for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) Runner.isAbout(inst.runners[i]) && addThreat(inst, inst.runners[i].pos.x, inst.runners[i].pos.y, FLY_FEAR.runner)
   inst.haggy.visible && shows(inst, Layers.LAYER.HAGGY) && addThreat(inst, inst.haggy.body.x, inst.haggy.body.y, FLY_FEAR.beast)
   for (let i = 0; i < inst.hoppers.length && shows(inst, Layers.LAYER.HOPPERS); i++) addThreat(inst, inst.hoppers[i].x, inst.hoppers[i].y, FLY_FEAR.hopper)
+  for (let i = 0; i < inst.striders.length && shows(inst, Layers.LAYER.STRIDERS); i++) addThreat(inst, inst.striders[i].x, inst.striders[i].y, FLY_FEAR.strider)
+  shows(inst, Layers.LAYER.SLUG) && addThreat(inst, inst.slug.head, inst.slug.y, FLY_FEAR.slug)
+  for (let i = 0; i < inst.flies.length && shows(inst, Layers.LAYER.FLIES); i++) addThreat(inst, inst.flies[i].x, inst.flies[i].y, FLY_FEAR.fly, inst.flies[i])
   return inst.threatCount
 }
-function addThreat(inst, x, y, r) {
+function addThreat(inst, x, y, r, who = null) {
   const pool = inst.flyThreats
-  inst.threatCount === pool.length && pool.push({ x: 0, y: 0, r: 0 })
+  inst.threatCount === pool.length && pool.push({ x: 0, y: 0, r: 0, who: null })
   const threat = pool[inst.threatCount++]
   threat.x = x
   threat.y = y
   threat.r = r
+  threat.who = who
 }
 function drawHoppers(inst) {
   if (!shows(inst, Layers.LAYER.HOPPERS)) return

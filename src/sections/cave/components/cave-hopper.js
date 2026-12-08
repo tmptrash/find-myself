@@ -22,9 +22,11 @@ import * as Surface from '../utils/cave-surface.js'
 // jumping legs' feet kept on the soil while those legs straighten, then
 // trailing — under the world's gravity (GRAVITY of it); past the top of
 // its leap (or AIR_OPEN s into it) it spreads its wings (over OPEN_TIME s)
-// and flies on for FLY_TIME..+RANGE s, flapping at FLAP_HZ: it falls only
-// GLIDE_G px/s² (no faster than GLIDE_FALL px/s) and keeps GLIDE_SPEED px/s
-// on the way it faces; then it folds them and drops. Where its middle
+// and flies on, flapping at FLAP_HZ: its flight eased (FLY_EASE a second)
+// to FLY_SPEED px/s the way it faces, sinking only FLY_SINK px/s — for
+// FLY_TIME..+RANGE s, most often short (the share of RANGE squared), now
+// and then long enough to cross the lake; fleeing, as often long as
+// short. Then it folds them and drops. Where its middle
 // meets the soil it lands — on the crawl run there (within LAND_FIND px):
 // its feet put down at once. A jump is tried before it is taken (its whole
 // flight worked out by the same steps, SIM_STEP s each, for SIM_MOST s at
@@ -48,13 +50,13 @@ import * as Surface from '../utils/cave-surface.js'
 // over its body, the far big wing behind it. Its feelers sway (FEELER_SWAY
 // rad at FEELER_HZ). Drawn only near the view (VIEW_PAD px).
 //
-const UNIT = 0.085
+const UNIT = 0.064
 const GRAVITY = 0.6
 const G = CFG.game.gravity * GRAVITY
 const BODY = { piece: 'hopperBody', origin: { x: 210, y: 200 }, level: 20 }
 const LIFT = 55
-const WALK_SPEED = 24
-const WALK_SPEED_RANGE = 16
+const WALK_SPEED = 18
+const WALK_SPEED_RANGE = 12
 const WALK_TIME = 0.4
 const WALK_TIME_RANGE = 1.2
 const PAUSE_TIME = 0.8
@@ -73,19 +75,18 @@ const JUMP_SPEED = 470
 const JUMP_ANGLES = [0.95, 1.15, 0.75, 1.35]
 const AIR_OPEN = 0.3
 const OPEN_TIME = 0.12
-const FLY_TIME = 0.6
-const FLY_TIME_RANGE = 0.9
+const FLY_TIME = 0.8
+const FLY_TIME_RANGE = 5.5
 const FLAP_HZ = 14
 const FLAP_AMP = 0.5
-const GLIDE_G = 380
-const GLIDE_FALL = 110
-const GLIDE_SPEED = 170
-const GLIDE_EASE = 2.5
+const FLY_SPEED = 240
+const FLY_SINK = 12
+const FLY_EASE = 2.5
 const LAND_FIND = 22
 const SIM_STEP = 1 / 30
-const SIM_MOST = 3.5
+const SIM_MOST = 9
 const MARCH = 3
-const AIR_MOST = 5
+const AIR_MOST = 11
 //
 // Legs (sheet px in its frame): each pair's hip (a point of the body's
 // sprite, levelled with it), where its foot rests (ahead of the hip, on
@@ -375,7 +376,8 @@ function tryLaunch(inst, side, angle, fromX) {
   const ty = p.ty * along
   const vx = (tx * Math.cos(angle) + p.nx * Math.sin(angle)) * JUMP_SPEED
   const vy = (ty * Math.cos(angle) + p.ny * Math.sin(angle)) * JUMP_SPEED
-  const flyFor = FLY_TIME + Math.random() * FLY_TIME_RANGE
+  const share = fromX === null ? Math.random() * Math.random() : Math.random()
+  const flyFor = FLY_TIME + share * FLY_TIME_RANGE
   const face = Math.sign(vx) || side
   const hit = simulate(inst, vx, vy, flyFor, face)
   if (!hit || (fromX !== null && Math.abs(hit.x - fromX) < Math.abs(inst.x - fromX))) return false
@@ -397,24 +399,26 @@ function simulate(inst, vx, vy, flyFor, face) {
   f.vx = vx
   f.vy = vy
   for (let t = 0; t < SIM_MOST; t += SIM_STEP) {
-    const was = { x: f.x, y: f.y }
+    const wasX = f.x
+    const wasY = f.y
     airStep(f, SIM_STEP, t, flyFor, face)
     if (f.x < 0 || f.x > Layout.WORLD_W || f.y < 0 || f.y > Layout.WORLD_H || Layout.isInLake(f.x, f.y)) return null
-    const hit = t > SIM_STEP ? meet(was.x, was.y, f.x, f.y) : null
+    const hit = t > SIM_STEP ? meet(wasX, wasY, f.x, f.y) : null
     if (hit) return Layout.isInLake(hit.x, hit.y - LAND_FIND) ? null : nearestOn(inst, hit.x, hit.y, LAND_FIND)
   }
   return null
 }
 //
 // One step of a flight: falling (GRAVITY of the world's), but while its
-// wings are spread (from AIR_OPEN s on, flyFor s) gliding — falling
-// GLIDE_G, no faster than GLIDE_FALL, held at GLIDE_SPEED the way it faces.
+// wings are spread (from AIR_OPEN s on, flyFor s) flying — eased to
+// FLY_SPEED the way it faces, sinking FLY_SINK.
 //
 function airStep(f, dt, t, flyFor, face) {
   const flying = t > AIR_OPEN && t < AIR_OPEN + flyFor
   if (flying) {
-    f.vy = Math.min(GLIDE_FALL, f.vy + GLIDE_G * dt)
-    f.vx += (face * GLIDE_SPEED - f.vx) * Math.min(1, GLIDE_EASE * dt)
+    const ease = Math.min(1, FLY_EASE * dt)
+    f.vy += (FLY_SINK - f.vy) * ease
+    f.vx += (face * FLY_SPEED - f.vx) * ease
   } else {
     f.vy += G * dt
   }
@@ -454,15 +458,16 @@ function springOff(inst) {
 // meets the soil — or put back home, lost (AIR_MOST s, out of the world).
 //
 function fly(inst, dt) {
-  const was = { x: inst.x, y: inst.y }
+  const wasX = inst.x
+  const wasY = inst.y
   airStep(inst, dt, inst.airFor, inst.flyFor, inst.face)
   inst.airFor += dt
-  const pitch = Math.atan2(inst.vy, Math.abs(inst.vx) + GLIDE_SPEED) * HALF
+  const pitch = Math.atan2(inst.vy, Math.abs(inst.vx) + FLY_SPEED) * HALF
   inst.hx = Math.cos(pitch) * inst.face
   inst.hy = Math.sin(pitch)
   inst.gx = -inst.hy * inst.face
   inst.gy = inst.hx * inst.face
-  const hit = meet(was.x, was.y, inst.x, inst.y)
+  const hit = meet(wasX, wasY, inst.x, inst.y)
   const at = hit && nearestOn(inst, hit.x, hit.y, LAND_FIND)
   if (at) return settleOn(inst, at.run, at.s, Math.sign(at.tx * inst.face) || 1)
   if (inst.airFor < AIR_MOST && inst.y < Layout.WORLD_H && !Layout.isInLake(inst.x, inst.y)) return

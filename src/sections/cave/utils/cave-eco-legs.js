@@ -12,7 +12,11 @@ import * as Rays from './cave-eco-ray.js'
 // the foot lies `stride` × BEHIND behind that rest spot — behind it the
 // way the body heads, never ahead of it — and neither leg next to it is
 // in the air, it steps: over stepTime s to a spot `stride` × AHEAD ahead
-// of the rest spot, lifted `lift` px at the top of its arc. A body that
+// of the rest spot, lifted `lift` px at the top of its arc — one left
+// behind so far it is about to go out of reach (URGENT of the leg's
+// reach) steps even while a neighbour is in the air (a fast walker's feet
+// waited for their neighbours, fell out of reach and jumped back under
+// their hips). A body that
 // stands still (slower than STILL px/s) steps only a foot left badly out
 // of place — more than `stride` × SETTLE from its rest spot, farther than
 // any step leaves one — and onto that spot itself: it does not shuffle
@@ -46,6 +50,7 @@ const STEP_MIN = 0.05
 const STEP_MAX = 0.22
 const SLACK = 0.02
 const PLANTED = 1
+const URGENT = 0.92
 
 /**
  * Creates a set of legs (all feet under their hips once placed).
@@ -160,7 +165,8 @@ function plant(inst, pose, i, reach) {
     inst.fy[i] = groundY(inst, pose, i, rx, ry)
     return
   }
-  const free = (i === 0 || inst.t[i - 1] >= PLANTED) && (i === inst.n - 1 || inst.t[i + 1] >= PLANTED)
+  const urgent = Math.hypot(inst.fx[i] - inst.hx[i], inst.fy[i] - inst.hy[i]) > reach * URGENT
+  const free = urgent || ((i === 0 || inst.t[i - 1] >= PLANTED) && (i === inst.n - 1 || inst.t[i + 1] >= PLANTED))
   const still = pose.speed < STILL
   const due = still ? Math.hypot(rx - inst.fx[i], ry - inst.fy[i]) >= inst.stride * SETTLE : behind >= inst.stride * BEHIND
   if (!due || !free) return

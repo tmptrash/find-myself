@@ -5,23 +5,36 @@ import * as Surface from '../utils/cave-surface.js'
 //
 // The fly (jumpers.png's lower insect, cave-jumper-parts.js): a domed
 // orange body with its eyes, two forked feelers, a pair of wings, three
-// pairs of legs (a thigh and a shin each). It flies as a fly does: never
-// long on one way — every RETARGET..+RANGE s it darts for a new spot
-// DART..+RANGE px off in open air (Surface.isOpenAir, AIR_PAD px clear;
-// back toward home once it is HOME_R px from where it was put; TRIES
-// tries), getting there fast (up to SPEED px/s, its pull ACCEL a second)
-// and braking sharp, hovering there now and then (HOVER_CHANCE, for
-// HOVER..+RANGE s) — and all the while it trembles in the air (JITTER px
-// at JITTER_HZ). Now and then (LAND_CHANCE of its darts) it lands: on a
-// crawl run's point within LAND_R px of it with open air off it (cave-
-// surface.js: a top, a wall, a ceiling alike), sits LIFT sheet px off it,
-// its legs on it, its wings folded back, for SIT..+RANGE s — rubbing its
-// front legs together now and then (RUB_CHANCE, RUB_HZ, RUB s) — and
-// flies off again. It fears everyone and everything: anything that comes
-// within its reach of it (the hero, a newt, a woodlouse, a runner, the
-// climber, a grasshopper — each with its own reach: onUpdate's threats)
-// sends it off at once, FLEE_SPEED px/s away from it (FLEE px, off any
-// soil), sitting or flying.
+// pairs of legs (a thigh and a shin each). It flies as a fly does: it
+// hangs in the air a while (HOVER..+RANGE s), trembling there (JITTER px
+// at JITTER_HZ) as its spot drifts (HOVER_DRIFT px, a new drift every
+// DRIFT_EVERY s), then darts off on one way to a spot DART..+RANGE px off
+// in open air, the way there clear (Surface.isOpenAir, AIR_PAD px clear,
+// read every WAY_STEP px; back toward home once it is HOME_R px from where
+// it was put; TRIES tries) — fast (up to SPEED
+// px/s, its pull ACCEL a second), weaving a little either side of its way
+// (WOBBLE px/s at WOBBLE_HZ), braking sharp (BRAKE_R px) — and hangs
+// there again; a dart that meets soil or takes longer than DART_MOST s
+// ends where it is. After a hover it now and then (LAND_CHANCE) lands
+// instead: on anything within LAND_R px of it with open air off it — the
+// soil (cave-surface.js crawl runs: a top, a wall, a ceiling alike) or a
+// perch the level gives (cfg.perches: the plants' and stones' spots the
+// aphids sit on) —, sits LIFT sheet px off it, its legs on it, its wings
+// folded back, for SIT..+RANGE s — rubbing its front legs together now
+// and then (RUB_CHANCE, RUB_HZ, RUB s) — and flies off again. The spots
+// it may land on are laid out by CELL px cells (every LAND_EVERY-th
+// point of the runs; the perches apart), built once per page: it looks
+// among the perches near it first (PERCH_SHARE of its landings: there
+// are far fewer of them), else among the soil's spots.
+// It fears everyone and everything (onUpdate's threats: the hero, every
+// animal about, the other flies — each with its own reach): anything
+// within its reach sends it off at once, sitting or flying, FLEE..+RANGE
+// px away from all of them together (a fly's own turn of up to
+// FLEE_SPREAD rad either way: flies by one another scatter every which
+// way) at FLEE_SPEED px/s; it then hangs there only FLEE_HOVER..+RANGE s
+// — and off again at once if anything is still within reach.
+// It darts to, and lands on, nothing within WARY times the reach of what
+// it fears.
 // In the air its body leans with its pull (PITCH rad at most) and turns
 // to face the way it goes (once faster than FACE_SPEED that way); its
 // legs hang under it (HANG), swinging a little; its wings buzz — each
@@ -31,8 +44,8 @@ import * as Surface from '../utils/cave-surface.js'
 // wings are. Its legs are solved by two-bone IK in its own frame (sheet
 // px: x to its head, y toward what it stands on; UNIT world px each; all
 // of it mirrored when it faces the other way); sitting, each foot rests
-// where a ray from RAY_UP sheet px over its spot meets the soil. Drawn
-// only near the view (VIEW_PAD px).
+// where a ray from RAY_UP sheet px over its spot meets the soil (on a
+// perch, the perch's own level). Drawn only near the view (VIEW_PAD px).
 //
 const UNIT = 0.042
 const BODY = { piece: 'flyBody', origin: { x: 250, y: 228 } }
@@ -40,30 +53,46 @@ const LIFT = 75
 const SPEED = 240
 const ACCEL = 9
 const BRAKE_R = 14
-const RETARGET = 0.12
-const RETARGET_RANGE = 0.45
-const DART = 25
-const DART_RANGE = 75
-const TRIES = 10
+const ARRIVE = 4
+const HOVER = 0.8
+const HOVER_RANGE = 1.8
+const HOVER_DRIFT = 5
+const DRIFT_EVERY = 0.3
+const DART = 60
+const DART_RANGE = 160
+const DART_MOST = 1.6
+const WOBBLE = 45
+const WOBBLE_HZ = 3.5
+const TRIES = 12
+const WAY_STEP = 8
 const AIR_PAD = 14
-const HOME_R = 260
-const HOVER_CHANCE = 0.3
-const HOVER = 0.15
-const HOVER_RANGE = 0.45
+const HOME_R = 300
+const HOME_SPREAD = 1
 const JITTER = 1.6
 const JITTER_HZ = 7
-const LAND_CHANCE = 0.08
-const LAND_R = 150
-const LAND_SAMPLES = 60
+const LAND_CHANCE = 0.4
+const LAND_R = 320
+const LAND_SAMPLES = 16
 const LAND_NEAR = 3
-const SIT = 1.5
-const SIT_RANGE = 4
+const LAND_MOST = 2
+const LAND_EVERY = 3
+const PERCH_SHARE = 0.5
+const CELL = 128
+const CELL_KEY = 100000
+const SIT = 2
+const SIT_RANGE = 6
 const RUB_CHANCE = 0.5
 const RUB_HZ = 5
 const RUB = 1.2
-const FLEE = 150
+const FLEE = 170
+const FLEE_RANGE = 120
 const FLEE_SPEED = 420
-const FLEE_TIME = 0.45
+const FLEE_SPREAD = 0.9
+const FLEE_NEAR = 0.4
+const CORNER_TRIES = 4
+const FLEE_HOVER = 0.3
+const FLEE_HOVER_RANGE = 0.5
+const WARY = 1.5
 const PITCH = 0.35
 const FACE_SPEED = 30
 const BUZZ_HZ = 30
@@ -117,6 +146,11 @@ const MODE = { FLY: 'fly', LAND: 'land', SIT: 'sit' }
 const HIPS = LEGS.map(leg => toFrame(leg.hip))
 const WING_AT = toFrame(WING_ROOT)
 const FEELER_AT = toFrame(FEELER_ROOT)
+//
+// The spots to land on by cells (landCells), laid out once for all the
+// flies of a page.
+//
+const landIndex = { runs: null, perches: null, soil: null, perch: null }
 
 /**
  * A fly at a spot in open air (its home).
@@ -125,6 +159,7 @@ const FEELER_AT = toFrame(FEELER_ROOT)
  * @param {Object} cfg.parts - The jumpers' parts (cave-jumper-parts.js create)
  * @param {number} cfg.x - World X of its spot
  * @param {number} cfg.y - World Y of its spot
+ * @param {Array<{x: number, y: number}>} cfg.perches - Spots it may land on besides the soil (one array for all the flies: the spots are indexed once)
  * @returns {Object} Fly inst
  */
 export function create(cfg) {
@@ -133,15 +168,21 @@ export function create(cfg) {
     parts: cfg.parts,
     home: { x: cfg.x, y: cfg.y },
     runs: Surface.crawlRuns(),
+    perches: cfg.perches,
     mode: MODE.FLY,
+    dart: false,
     x: cfg.x,
     y: cfg.y,
     vx: 0,
     vy: 0,
     tx: cfg.x,
     ty: cfg.y,
-    nextIn: 0,
-    hoverFor: 0,
+    ax: cfg.x,
+    ay: cfg.y,
+    hoverFor: Math.random() * HOVER,
+    driftIn: 0,
+    dartFor: 0,
+    landFor: 0,
     fleeFor: 0,
     sitFor: 0,
     rubFor: 0,
@@ -150,8 +191,12 @@ export function create(cfg) {
     hy: 0,
     gx: 0,
     gy: 1,
-    run: null,
-    s: 0,
+    spot: null,
+    near: [],
+    threats: null,
+    threatCount: 0,
+    awayX: 0,
+    awayY: 0,
     t: Math.random() * TAU,
     feet: LEGS.flatMap(() => [false, true]).map(far => ({ far, x: 0, y: 0 })),
     p: { x: 0, y: 0, nx: 0, ny: -1, tx: 1, ty: 0 },
@@ -161,17 +206,18 @@ export function create(cfg) {
 }
 
 /**
- * Runs it on by a frame: its fear first, then its darts, hovering,
+ * Runs it on by a frame: its fear first, then its hovering, darts,
  * landing and sitting.
  * @param {Object} inst - Fly inst
  * @param {number} dt - Frame time (s)
- * @param {Array<{x: number, y: number, r: number}>} threats - What it fears now: each one's middle and how near it may come
+ * @param {Array<{x: number, y: number, r: number, who: Object|null}>} threats - What it fears now: each one's middle, how near it may come, and who it is (a fly is none of its own fears)
  * @param {number} count - How many of `threats` hold now (the first ones)
  */
 export function onUpdate(inst, dt, threats, count) {
   inst.t += dt
-  const threat = nearestThreat(inst, threats, count)
-  threat && flee(inst, threat)
+  inst.threats = threats
+  inst.threatCount = count
+  inst.fleeFor <= 0 && scared(inst) && flee(inst)
   inst.mode === MODE.SIT ? sit(inst, dt) : fly(inst, dt)
 }
 
@@ -199,130 +245,268 @@ export function onDraw(inst, view) {
   k.popTransform()
 }
 //
-// The nearest thing within its reach of it (null: none).
+// Whether anything it fears is within its reach of it: the way away from
+// all of them, each the more the nearer (awayX, awayY).
 //
-function nearestThreat(inst, threats, count) {
-  let best = null
-  let bestD = Infinity
-  for (let i = 0; i < count; i++) {
-    const th = threats[i]
-    const d = Math.hypot(th.x - inst.x, th.y - inst.y)
-    if (d < th.r && d < bestD) {
-      best = th
-      bestD = d
-    }
+function scared(inst) {
+  let any = false
+  inst.awayX = 0
+  inst.awayY = 0
+  for (let i = 0; i < inst.threatCount; i++) {
+    const th = inst.threats[i]
+    const dx = inst.x - th.x
+    const dy = inst.y - th.y
+    const d = Math.hypot(dx, dy)
+    if (th.who === inst || d >= th.r) continue
+    const w = (th.r - d) / th.r / (d || 1)
+    inst.awayX += dx * w
+    inst.awayY += dy * w
+    any = true
   }
-  return best
+  return any
 }
 //
-// Off at once, away from what frightened it: a spot FLEE px off on the
-// far side of it in open air (the most open of a few tries).
+// Whether a spot lies within WARY times the reach of anything it fears.
 //
-function flee(inst, threat) {
-  if (inst.fleeFor > 0) return
-  const away = Math.atan2(inst.y - threat.y, inst.x - threat.x)
-  for (let n = 0; n < TRIES; n++) {
-    const a = away + (Math.random() - HALF) * Math.PI * (n / TRIES)
-    const x = inst.x + Math.cos(a) * FLEE
-    const y = inst.y + Math.sin(a) * FLEE
-    if (!Surface.isOpenAir(x, y, AIR_PAD)) continue
+function wary(inst, x, y) {
+  for (let i = 0; i < inst.threatCount; i++) {
+    const th = inst.threats[i]
+    if (th.who !== inst && Math.hypot(th.x - x, th.y - y) < th.r * WARY) return true
+  }
+  return false
+}
+//
+// Off at once, away from what frightened it (see FLEE_SPREAD): a spot
+// FLEE..+RANGE px off in open air, at FLEE_SPEED — cornered (none that
+// way), FLEE_NEAR of that far any way at all (past what it fears, too;
+// TRIES × (CORNER_TRIES - 1) tries: a cramped corridor's ends leave few).
+//
+function flee(inst) {
+  const away = Math.atan2(inst.awayY, inst.awayX)
+  const turn = (Math.random() * 2 - 1) * FLEE_SPREAD
+  for (let n = 0; n < TRIES * CORNER_TRIES; n++) {
+    const cornered = n >= TRIES
+    const a = cornered ? Math.random() * TAU : away + turn + (Math.random() - HALF) * Math.PI * (n / TRIES)
+    const r = (FLEE + Math.random() * FLEE_RANGE) * (cornered ? FLEE_NEAR : 1)
+    const x = inst.x + Math.cos(a) * r
+    const y = inst.y + Math.sin(a) * r
+    if (!Surface.isOpenAir(x, y, AIR_PAD) || !clearWay(inst, x, y)) continue
     takeOff(inst)
-    inst.tx = x
-    inst.ty = y
-    inst.fleeFor = FLEE_TIME
-    inst.hoverFor = 0
-    inst.nextIn = FLEE_TIME
+    dartTo(inst, x, y)
+    inst.fleeFor = r / FLEE_SPEED + DART_MOST * HALF
     return
   }
 }
 //
-// In the air: on toward its spot (braking within BRAKE_R px of it), its
-// next dart or its landing when its time is up.
+// In the air: hanging about its spot, or darting on its way, or coming
+// in to land; its pose.
 //
 function fly(inst, dt) {
   inst.fleeFor -= dt
+  inst.dartFor -= dt
+  inst.landFor -= dt
+  inst.dart || hover(inst, dt)
+  const blocked = !steer(inst, dt)
+  lean(inst)
+  if (inst.mode === MODE.LAND) return landing(inst, blocked)
+  hangLegs(inst)
+  if (!inst.dart) return inst.hoverFor <= 0 && nextMove(inst)
+  const arrived = Math.hypot(inst.tx - inst.x, inst.ty - inst.y) < ARRIVE
+  if (!arrived && !blocked && inst.dartFor > 0) return
+  hangAt(inst, inst.fleeFor > 0 ? FLEE_HOVER + Math.random() * FLEE_HOVER_RANGE : HOVER + Math.random() * HOVER_RANGE)
+  inst.fleeFor = 0
+}
+//
+// Hanging in the air: its spot drifting a little now and then.
+//
+function hover(inst, dt) {
   inst.hoverFor -= dt
-  inst.nextIn -= dt
+  inst.driftIn -= dt
+  if (inst.driftIn > 0) return
+  inst.driftIn = DRIFT_EVERY * (HALF + Math.random())
+  const x = inst.ax + (Math.random() * 2 - 1) * HOVER_DRIFT
+  const y = inst.ay + (Math.random() * 2 - 1) * HOVER_DRIFT
+  Surface.isOpenAir(x, y, AIR_PAD * HALF) && ((inst.tx = x), (inst.ty = y))
+}
+//
+// Whether the straight way from it to a spot runs through open air (read
+// every WAY_STEP px; its own start may lie in the soil's margin, just up
+// off its spot).
+//
+function clearWay(inst, x, y) {
+  const d = Math.hypot(x - inst.x, y - inst.y)
+  for (let t = WAY_STEP; t < d; t += WAY_STEP) {
+    if (!Surface.isOpenAir(inst.x + (x - inst.x) * t / d, inst.y + (y - inst.y) * t / d, AIR_PAD * HALF)) return false
+  }
+  return true
+}
+function hangAt(inst, time) {
+  inst.dart = false
+  inst.hoverFor = time
+  inst.driftIn = 0
+  inst.ax = inst.x
+  inst.ay = inst.y
+  inst.tx = inst.x
+  inst.ty = inst.y
+}
+function dartTo(inst, x, y) {
+  inst.dart = true
+  inst.tx = x
+  inst.ty = y
+  inst.dartFor = DART_MOST
+}
+//
+// On toward its spot (braking within BRAKE_R px of it; weaving while it
+// darts): false where the way on runs out of open air into the soil's
+// margin (it stops there) — but coming in to land it goes on to the soil
+// it lands on, and one still in that margin (just up off its spot) goes
+// on out of it.
+//
+function steer(inst, dt) {
   const top = inst.fleeFor > 0 ? FLEE_SPEED : SPEED
   const dx = inst.tx - inst.x
   const dy = inst.ty - inst.y
   const d = Math.hypot(dx, dy) || 1
   const want = Math.min(top, top * d / BRAKE_R)
+  const weave = inst.dart && inst.mode === MODE.FLY ? Math.sin(inst.t * WOBBLE_HZ * TAU) * WOBBLE * Math.min(1, d / BRAKE_R) : 0
   const ease = Math.min(1, ACCEL * dt)
-  inst.vx += (dx / d * want - inst.vx) * ease
-  inst.vy += (dy / d * want - inst.vy) * ease
+  inst.vx += ((dx * want - dy * weave) / d - inst.vx) * ease
+  inst.vy += ((dy * want + dx * weave) / d - inst.vy) * ease
   const nx = inst.x + inst.vx * dt
   const ny = inst.y + inst.vy * dt
-  Surface.isOpenAir(nx, ny, AIR_PAD * HALF) || inst.mode === MODE.LAND ? ((inst.x = nx), (inst.y = ny)) : (inst.nextIn = 0)
+  if (inst.mode !== MODE.LAND && !Surface.isOpenAir(nx, ny, AIR_PAD * HALF) && Surface.isOpenAir(inst.x, inst.y, AIR_PAD * HALF)) {
+    inst.vx = 0
+    inst.vy = 0
+    return false
+  }
+  inst.x = nx
+  inst.y = ny
+  return true
+}
+//
+// Its body leaning with its pull and facing the way it goes.
+//
+function lean(inst) {
   Math.abs(inst.vx) > FACE_SPEED && (inst.face = Math.sign(inst.vx))
   const pitch = Math.max(-PITCH, Math.min(PITCH, inst.vy / SPEED * PITCH))
   inst.hx = Math.cos(pitch) * inst.face
   inst.hy = Math.sin(pitch)
   inst.gx = -inst.hy * inst.face
   inst.gy = inst.hx * inst.face
-  if (inst.mode === MODE.LAND) return d < LAND_NEAR && sitDown(inst)
-  hangLegs(inst)
-  inst.nextIn <= 0 && inst.hoverFor <= 0 && nextDart(inst)
 }
 //
-// A new dart: now and then a landing, now and then a hover where it is,
-// else a spot DART..+RANGE px off in open air (home-ward when far).
+// Coming in to land: down once at its spot; given up (back to hanging in
+// the air) once it takes longer than LAND_MOST s.
 //
-function nextDart(inst) {
-  inst.nextIn = RETARGET + Math.random() * RETARGET_RANGE
+function landing(inst, blocked) {
+  if (Math.hypot(inst.tx - inst.x, inst.ty - inst.y) < LAND_NEAR) return sitDown(inst)
+  if (!blocked && inst.landFor > 0) return
+  inst.mode = MODE.FLY
+  hangAt(inst, HOVER)
+}
+//
+// Its hover over: now and then a landing, else a dart DART..+RANGE px off
+// in open air (home-ward when far), clear of what it fears.
+//
+function nextMove(inst) {
   if (Math.random() < LAND_CHANCE && landSpot(inst)) return
-  if (Math.random() < HOVER_CHANCE) {
-    inst.hoverFor = HOVER + Math.random() * HOVER_RANGE
-    inst.tx = inst.x
-    inst.ty = inst.y
-    return
-  }
   const homeward = Math.hypot(inst.x - inst.home.x, inst.y - inst.home.y) > HOME_R
+  const toHome = Math.atan2(inst.home.y - inst.y, inst.home.x - inst.x)
   for (let n = 0; n < TRIES; n++) {
-    const a = homeward ? Math.atan2(inst.home.y - inst.y, inst.home.x - inst.x) + (Math.random() - HALF) : Math.random() * TAU
+    const a = homeward ? toHome + (Math.random() * 2 - 1) * HOME_SPREAD : Math.random() * TAU
     const r = DART + Math.random() * DART_RANGE
     const x = inst.x + Math.cos(a) * r
     const y = inst.y + Math.sin(a) * r
-    if (!Surface.isOpenAir(x, y, AIR_PAD)) continue
-    inst.tx = x
-    inst.ty = y
+    if (!Surface.isOpenAir(x, y, AIR_PAD) || wary(inst, x, y) || !clearWay(inst, x, y)) continue
+    dartTo(inst, x, y)
     return
   }
+  hangAt(inst, HOVER)
 }
 //
-// A spot to land on: a crawl run's point within LAND_R px with open air
-// off it (LAND_SAMPLES looks), the fly sitting LIFT off it.
+// A spot to land on within LAND_R px: a perch now and then (PERCH_SHARE),
+// else a spot of the soil.
 //
 function landSpot(inst) {
-  for (let n = 0; n < LAND_SAMPLES; n++) {
-    const run = inst.runs[Math.floor(Math.random() * inst.runs.length)]
-    const i = Math.floor(Math.random() * run.pts.length)
-    const pt = run.pts[i]
-    if (Math.hypot(pt.x - inst.x, pt.y - inst.y) > LAND_R) continue
-    const ax = pt.x + pt.nx * LIFT * UNIT
-    const ay = pt.y + pt.ny * LIFT * UNIT
-    if (!Surface.isOpenAir(pt.x + pt.nx * AIR_PAD, pt.y + pt.ny * AIR_PAD, AIR_PAD * HALF) || Layout.isInLake(ax, ay)) continue
+  const index = landCells(inst)
+  return (Math.random() < PERCH_SHARE && landOn(inst, nearSpots(inst, index.perch))) || landOn(inst, nearSpots(inst, index.soil))
+}
+//
+// The spots of a kind within LAND_R px of it (into inst.near).
+//
+function nearSpots(inst, cells) {
+  const near = inst.near
+  near.length = 0
+  for (let cx = Math.floor((inst.x - LAND_R) / CELL); cx <= Math.floor((inst.x + LAND_R) / CELL); cx++) {
+    for (let cy = Math.floor((inst.y - LAND_R) / CELL); cy <= Math.floor((inst.y + LAND_R) / CELL); cy++) {
+      const cell = cells.get(cx * CELL_KEY + cy)
+      for (let i = 0; cell && i < cell.length; i++) Math.hypot(cell[i].x - inst.x, cell[i].y - inst.y) <= LAND_R && near.push(cell[i])
+    }
+  }
+  return near
+}
+//
+// One of the spots (LAND_SAMPLES looks): open air off it, not in the
+// lake, clear of what it fears; it comes in to sit LIFT off it.
+//
+function landOn(inst, spots) {
+  for (let n = 0; n < LAND_SAMPLES && spots.length; n++) {
+    const spot = spots[Math.floor(Math.random() * spots.length)]
+    const ax = spot.x + spot.nx * LIFT * UNIT
+    const ay = spot.y + spot.ny * LIFT * UNIT
+    if (!Surface.isOpenAir(spot.x + spot.nx * AIR_PAD, spot.y + spot.ny * AIR_PAD, AIR_PAD * HALF) || Layout.isInLake(ax, ay) || wary(inst, spot.x, spot.y)) continue
     inst.mode = MODE.LAND
-    inst.run = run
-    inst.s = run.s[i]
+    inst.dart = true
+    inst.spot = spot
     inst.tx = ax
     inst.ty = ay
+    inst.landFor = LAND_MOST
     return true
   }
   return false
 }
 //
-// Down on its spot: its body along the run (facing as it came), its feet
-// put on the soil, its wings folded.
+// The spots it may land on, by CELL px cells: every LAND_EVERY-th point
+// of the crawl runs (their outward normals; `soil`), every perch (facing
+// up; `perch`) — laid out once for all the flies (anew only for other
+// runs or perches).
+//
+function landCells(inst) {
+  if (landIndex.runs === inst.runs && landIndex.perches === inst.perches) return landIndex
+  const soil = new Map()
+  const perch = new Map()
+  inst.runs.forEach(run => run.pts.forEach((p, i) => i % LAND_EVERY || addSpot(soil, p.x, p.y, p.nx, p.ny)))
+  inst.perches.forEach(p => addSpot(perch, p.x, p.y, 0, -1))
+  landIndex.runs = inst.runs
+  landIndex.perches = inst.perches
+  landIndex.soil = soil
+  landIndex.perch = perch
+  return landIndex
+}
+function addSpot(cells, x, y, nx, ny) {
+  const key = Math.floor(x / CELL) * CELL_KEY + Math.floor(y / CELL)
+  cells.has(key) || cells.set(key, [])
+  cells.get(key).push({ x, y, nx, ny })
+}
+//
+// Down on its spot: its body along it (facing as it came: the spot's
+// tangent, its normal turned), its feet put on it, its wings folded.
 //
 function sitDown(inst) {
+  const spot = inst.spot
+  const p = inst.p
   inst.mode = MODE.SIT
+  inst.dart = false
   inst.vx = 0
   inst.vy = 0
   inst.sitFor = SIT + Math.random() * SIT_RANGE
   inst.rubFor = 0
-  Surface.sample(inst.run, inst.s, inst.p)
-  const p = inst.p
+  p.x = spot.x
+  p.y = spot.y
+  p.nx = spot.nx
+  p.ny = spot.ny
+  p.tx = -spot.ny
+  p.ty = spot.nx
   const way = Math.sign(p.tx * inst.face + p.ty * inst.face) || 1
   inst.hx = p.tx * way
   inst.hy = p.ty * way
@@ -333,9 +517,9 @@ function sitDown(inst) {
 }
 //
 // Its body LIFT off the soil itself: found by a ray in from AIR_PAD px
-// off the run's point (a smoothed run lies a px or two off the soil —
-// the fly's legs are hardly longer than that); the run's point when the
-// ray meets none.
+// off its spot (a smoothed run lies a px or two off the soil — the fly's
+// legs are hardly longer than that); the spot itself when the ray meets
+// none (a perch).
 //
 function seat(inst, p) {
   const hit = Surface.raycast(p.x + p.nx * AIR_PAD, p.y + p.ny * AIR_PAD, inst.gx, inst.gy, AIR_PAD * 2)
@@ -354,13 +538,16 @@ function sit(inst, dt) {
   inst.rubFor <= 0 && Math.random() < RUB_CHANCE * dt && (inst.rubFor = RUB)
   inst.sitFor <= 0 && takeOff(inst)
 }
+//
+// Up off its spot into the air (its hover over at once: off it goes).
+//
 function takeOff(inst) {
   if (inst.mode === MODE.FLY) return
   inst.mode = MODE.FLY
-  inst.run = null
-  inst.nextIn = 0
+  inst.spot = null
   inst.y -= inst.gy * LIFT * UNIT * HALF
   inst.x -= inst.gx * LIFT * UNIT * HALF
+  hangAt(inst, 0)
 }
 //
 // A foot sitting: where a ray from over its rest spot meets the soil.

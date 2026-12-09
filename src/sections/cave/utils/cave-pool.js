@@ -10,8 +10,8 @@ import * as Sand from './cave-sand.js'
 import * as Surface from './cave-surface.js'
 //
 // The water in the pocket past the chamber's crest (Layout.POCKET_POOL):
-// the shared water (components/water.js) of the lake's own colours and
-// springs, filling every column of the pocket — looked for from `from`
+// the shared water (components/water.js) — muddy, of its own colours
+// (CAVE_CFG.pool) — and the lake's springs, filling every column of the pocket — looked for from `from`
 // on, the crest's top — whose soil's top as drawn (its lumps too: the first soil
 // under the level, BED_LOOK px down at the most) lies under the pool's
 // level (deeper than SHALLOW px: no film of water over the pocket's mouth;
@@ -38,7 +38,7 @@ import * as Surface from './cave-surface.js'
 // in it grow two small tufts of the big lake's grass (ALGAE): drawn behind
 // the hero (onDrawBed), under the water.
 //
-const COLORS = CAVE_CFG.water
+const COLORS = CAVE_CFG.pool
 const WATER_KEY = 'cave0-pool'
 const SHALLOW = 1
 const BED_LOOK = 200

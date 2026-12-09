@@ -360,9 +360,10 @@ export function standShift(x, y, facing, groundAt) {
  * line all round them (world space).
  * @param {Object} inst - Legs inst
  * @param {number} [opacity=1] - Shared opacity
+ * @param {{shader: string, uniform: Object}|null} [look=null] - A look laid over them (a shader and its uniforms)
  */
-export function drawBehind(inst, opacity = 1) {
-  drawLayer(inst, BEHIND, opacity)
+export function drawBehind(inst, opacity = 1, look = null) {
+  drawLayer(inst, BEHIND, opacity, look)
 }
 
 /**
@@ -374,9 +375,10 @@ export function drawBehind(inst, opacity = 1) {
  * to the legs' own — higher up it would read as a line into the body.
  * @param {Object} inst - Legs inst
  * @param {number} [opacity=1] - Shared opacity
+ * @param {{shader: string, uniform: Object}|null} [look=null] - A look laid over them (a shader and its uniforms)
  */
-export function drawFront(inst, opacity = 1) {
-  drawLayer(inst, FRONT, opacity)
+export function drawFront(inst, opacity = 1, look = null) {
+  drawLayer(inst, FRONT, opacity, look)
 }
 //
 // One leg's pose state and its join's shape (fillet, veil, contour cap).
@@ -464,12 +466,12 @@ function fillStartY(leg) {
 // vertices he has. A shared opacity under 1 goes into a copy of their
 // opacities (the engine takes a vertex's own opacity as it is).
 //
-function drawLayer(inst, layer, opacity) {
+function drawLayer(inst, layer, opacity, look) {
   hasMoved(inst) && shadeMesh(inst)
   const shape = inst.mesh.layers[layer].shape
   if (!shape.indices.length) return
   opacity < 1 && fadeShape(shape, opacity)
-  inst.k.drawPolygon({ pts: shape.pts, colors: shape.colors, indices: shape.indices, opacities: opacity < 1 ? shape.faded : shape.ops })
+  inst.k.drawPolygon({ pts: shape.pts, colors: shape.colors, indices: shape.indices, opacities: opacity < 1 ? shape.faded : shape.ops, shader: look?.shader, uniform: look?.uniform })
 }
 function fadeShape(shape, opacity) {
   shape.faded.length = shape.ops.length

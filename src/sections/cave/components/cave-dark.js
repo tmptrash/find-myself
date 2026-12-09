@@ -1,4 +1,5 @@
 import * as Darkness from '../../../utils/darkness.js'
+import * as NoMouse from '../../../utils/no-mouse.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Layout from '../utils/cave-layout.js'
 import * as Surface from '../utils/cave-surface.js'
@@ -12,9 +13,11 @@ import * as Surface from '../utils/cave-surface.js'
 //   in its glow's muted turquoise, wavering APHID_FLICKER of that (its own
 //   breath: its phase); the hero a faint one of his own (HERO_REACH,
 //   HERO_POWER) — enough to see him, not the way;
-// - for trying it out (`?darklight=1` in the URL only): a light at the
-//   pointer (TEST_REACH, TEST_POWER), a click leaving one where it is, a
-//   right click taking those away again.
+// - for trying it out (`?darklight=1` in the URL only; the game takes no
+//   mouse otherwise): a light as an aphid's (TEST_REACH, TEST_POWER) going
+//   to and fro along the corridor TEST_LIFT px over its floor between
+//   TEST_FROM and TEST_TO at TEST_SPEED px/s, a click leaving another one
+//   where it is, CLEAR_KEY taking those away again.
 //
 const APHID_REACH = 240
 const APHID_POWER = 1.4
@@ -24,10 +27,14 @@ const HERO_POWER = 0.55
 const TEST_REACH = 240
 const TEST_POWER = 1.4
 const TEST_FLICKER = 0.12
+const TEST_LIFT = 40
+const TEST_FROM = 380
+const TEST_TO = 2860
+const TEST_SPEED = 70
+const CLEAR_KEY = 'k'
 const URL_FLAG = 'darklight'
 const FLAG_ON = '1'
-const LEFT = 'left'
-const RIGHT = 'right'
+const FLOOR = Layout.PLATFORMS.find(p => p.id === 'passage')
 const C = CAVE_CFG.dark
 const D = Layout.DARK
 const AREA = {
@@ -65,7 +72,9 @@ export function create(cfg) {
     pool: [],
     hero: Darkness.makeLight({ x: 0, y: 0, r: HERO_REACH, power: HERO_POWER, color: C.hero }),
     test: null,
+    testWay: 1,
     dropped: [],
+    stopPress: null,
     dark: null
   }
   inst.dark = Darkness.create({
@@ -81,6 +90,15 @@ export function create(cfg) {
   new URLSearchParams(window.location.search).get(URL_FLAG) === FLAG_ON && startTest(inst)
   return inst
 }
+
+/**
+ * The level gone: what it listened to let go of.
+ * @param {Object} inst - Dark inst
+ */
+export function destroy(inst) {
+  inst.stopPress?.()
+  inst.stopPress = null
+}
 //
 // The lights it keeps this frame: one for every glowing aphid (kept in a
 // pool, one a slot), the hero's, the pointer's while trying it out.
@@ -92,7 +110,7 @@ function lightsOf(inst) {
   for (let i = 0; i < aphids.length; i++) aphids[i].live && lit.push(aphidLight(inst, lit.length, aphids[i]))
   const hero = inst.heroAt()
   hero && lit.push(placed(inst.hero, hero.x, hero.y))
-  inst.test && lit.push(placed(inst.test, ...pointer(inst)))
+  inst.test && lit.push(inst.test)
   return lit
 }
 function aphidLight(inst, n, aphid) {
@@ -106,25 +124,35 @@ function placed(light, x, y) {
   return light
 }
 //
-// Trying it out (see the header): the pointer's light, and the clicks.
+// Trying it out (see the header): the light going along the corridor,
+// the clicks and the key.
 //
 function startTest(inst) {
-  inst.test = Darkness.makeLight({ x: 0, y: 0, r: TEST_REACH, power: TEST_POWER, color: C.aphid, flicker: TEST_FLICKER })
-  inst.k.onMousePress(LEFT, () => dropTest(inst))
-  inst.k.onMousePress(RIGHT, () => clearTest(inst))
+  inst.test = Darkness.makeLight({ x: TEST_FROM, y: 0, r: TEST_REACH, power: TEST_POWER, color: C.aphid, flicker: TEST_FLICKER })
+  inst.stopPress = NoMouse.onMousePress(at => dropTest(inst, at))
+  inst.k.onKeyPress(CLEAR_KEY, () => clearTest(inst))
+  inst.k.onUpdate(() => moveTest(inst))
 }
-function dropTest(inst) {
-  const [x, y] = pointer(inst)
-  const light = Darkness.makeLight({ x, y, r: TEST_REACH, power: TEST_POWER, color: C.aphid, flicker: TEST_FLICKER })
+function moveTest(inst) {
+  const light = inst.test
+  light.x += inst.testWay * TEST_SPEED * inst.k.dt()
+  light.x > TEST_TO && (inst.testWay = -1)
+  light.x < TEST_FROM && (inst.testWay = 1)
+  light.y = Layout.topAt(FLOOR, light.x) - TEST_LIFT
+}
+//
+// A click (page px) leaves a light where it is in the world.
+//
+function dropTest(inst, at) {
+  const k = inst.k
+  const box = k.canvas.getBoundingClientRect()
+  const world = k.toWorld(k.vec2((at.x - box.left) * k.width() / box.width, (at.y - box.top) * k.height() / box.height))
+  const light = Darkness.makeLight({ x: world.x, y: world.y, r: TEST_REACH, power: TEST_POWER, color: C.aphid, flicker: TEST_FLICKER })
   inst.dropped.push(Darkness.addLight(inst.dark, light))
 }
 function clearTest(inst) {
   inst.dropped.forEach(light => Darkness.removeLight(inst.dark, light))
   inst.dropped.length = 0
-}
-function pointer(inst) {
-  const at = inst.k.toWorld(inst.k.mousePos())
-  return [at.x, at.y]
 }
 //
 // 0 at `from`, 1 at `to` (either way), eased between them.

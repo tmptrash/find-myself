@@ -732,15 +732,14 @@ export function seize(inst, prey) {
  * @param {number} x - World X of the stalk-eye's foot
  * @param {number} y - World Y of the stalk-eye's foot
  * @param {number} r - Px
- * @param {{x: number, side: number}|null} [half=null] - Only on this half (see onHalf)
  * @returns {Object|null} The woodlouse, null: none
  */
-export function louseNear(inst, x, y, r, half = null) {
+export function louseNear(inst, x, y, r) {
   let best = null
   let near = r
   for (let i = 0; i < inst.lice.length && inst.shown.louse; i++) {
     const louse = inst.lice[i]
-    if (!Woodlouse.isCoilable(louse) || !onHalf(half, louse.x)) continue
+    if (!Woodlouse.isCoilable(louse)) continue
     const d = Math.hypot(louse.x - x, louse.y - y)
     d <= near && (near = d, best = louse)
   }
@@ -862,29 +861,18 @@ export function isLouse(inst, animal) {
  * @param {number} x - World X of the stalk-eye's foot
  * @param {number} y - World Y of the stalk-eye's foot
  * @param {number} r - Px
- * @param {{x: number, side: number}|null} [half=null] - Only on this half (see onHalf)
  * @returns {Object|null} The newt or the woodlouse, null: none
  */
-export function preyNear(inst, x, y, r, half = null) {
+export function preyNear(inst, x, y, r) {
   let best = null
   let near = r
   for (let i = 0; i < inst.newts.length; i++) {
     const newt = inst.newts[i]
     if (!Newt.isCoilable(newt) || !inst.shown.blindNewt) continue
     const d = Math.hypot(Newt.middleOf(newt, inst.spot).x - x, inst.spot.y - y)
-    onHalf(half, inst.spot.x) && d <= near && (near = d, best = newt)
+    d <= near && (near = d, best = newt)
   }
-  return louseNear(inst, x, y, near, half) ?? best
-}
-
-/**
- * Whether a world X lies on a half of the world (all of it: no half).
- * @param {{x: number, side: number}|null} half - From x on to its side (1: right, -1: left)
- * @param {number} x - World X
- * @returns {boolean}
- */
-export function onHalf(half, x) {
-  return !half || (half.side > 0 ? x >= half.x : x < half.x)
+  return louseNear(inst, x, y, near) ?? best
 }
 
 /**
@@ -958,18 +946,17 @@ export function motionNear(inst, x, y, r) {
  * @param {number} y - World Y
  * @param {number} r - Px
  * @param {{x: number, y: number}} out - Written
- * @param {{x: number, side: number}|null} [half=null] - Only on this half (see onHalf)
  * @returns {number} How far it is (Infinity: none)
  */
-export function nearestSeen(inst, x, y, r, out, half = null) {
+export function nearestSeen(inst, x, y, r, out) {
   let near = Infinity
   for (let i = 0; i < inst.newts.length; i++) {
     const newt = inst.newts[i]
     if (!Newt.isAbout(newt) || !inst.shown.blindNewt) continue
     const at = Newt.middleOf(newt, inst.spot)
-    onHalf(half, at.x) && (near = closerOf(at, x, y, r, near, out))
+    near = closerOf(at, x, y, r, near, out)
   }
-  for (let i = 0; i < inst.lice.length && inst.shown.louse; i++) Woodlouse.isAbout(inst.lice[i]) && onHalf(half, inst.lice[i].x) && (near = closerOf(inst.lice[i], x, y, r, near, out))
+  for (let i = 0; i < inst.lice.length && inst.shown.louse; i++) Woodlouse.isAbout(inst.lice[i]) && (near = closerOf(inst.lice[i], x, y, r, near, out))
   return near
 }
 

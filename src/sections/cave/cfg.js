@@ -231,6 +231,40 @@ export const CAVE_CFG = {
     }
   },
   //
+  // The pool in the chamber's pocket (cave-pool.js): muddy water — the
+  // shared water over a brown of its own (its paint as the lake's: see
+  // water), thick: its dark starts right under its surface and soon hides
+  // all in it (tune: the depth gradient's overrides).
+  //
+  pool: {
+    water: '#4b3a22',
+    tune: {
+      gradient: { deepFrom: 0, deepTo: 0.55, deepMid: 0.75, deepAlpha: 0.96, lightAlpha: 0.12 }
+    },
+    paint: {
+      light: '#7d6844',
+      deep: '#221a0e',
+      surfaceLine: '#b59e74',
+      surfaceBand: '#6f5b39',
+      highlight: '#c8b48c',
+      highlightShade: '#2b2113',
+      depthLight: '#6f5b39',
+      depthDark: '#1a1309',
+      algae: '#3c3a1c',
+      algaeLight: '#56522a',
+      algaeDark: '#25240f'
+    }
+  },
+  //
+  // The pool's mud on the hero (cave-mud.js): its blotches' colours, lit
+  // and dark, and the stain it leaves on the rest of him.
+  //
+  mud: {
+    light: '#7a5634',           // A blotch's lit mud: wet brown
+    dark: '#3d2814',            // Its darker, thicker mud
+    stain: '#b89a74'            // The rest of him, stained: a dull tan
+  },
+  //
   // The runner insects (cave-runner.js): their painted parts pulled a
   // little toward the cave's dark (shadeAmount), the far legs and the far
   // feeler darker still (farShade: how much of their light is taken);

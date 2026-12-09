@@ -189,17 +189,17 @@ const HALL_UNDERSIDE = grownKnots([[0, 1314], [70, 1326], [150, 1318], [215, 135
 // across the prong's root (its `edgeGap`: no edge laid there,
 // PRONG_JOIN_PAD px past the prong's top and bottom): its outline runs
 // on into the prong's own. The prong's tip stands right over the head of
-// the chamber's left stalk-eye (left of GUARD_EYE_X, leaning left): what
-// falls off it falls onto that eye. The
+// the chamber's stalk-eye (GUARD_EYE_X): what falls off it falls onto
+// that eye. The
 // tongue's top over its tip trimmed flat as well, level with the top
 // before it (TONGUE_TIP_CLIP: no bump past its last stone).
 //
 const TONGUE_TIP_X = 3780
 const TONGUE_TOP = [[2330, 772], [2470, 724], [2620, 650], [2760, 590], [2900, 552], [3100, 536], [3350, 534], [3600, 540], [TONGUE_TIP_X, 548]]
 const TONGUE_UNDER = [[2260, 1560], [2360, 1520], [2460, 1400], [2560, 1240], [2650, 1100], [2720, 1000], [2770, 966], [2805, 900], [2840, 800], [2890, 735], [2960, 690], [3150, 652], [3450, 640], [TONGUE_TIP_X, 636]]
-const PRONG = { x1: 2600, x2: 2880, top: 1062, rootBottom: 1212, end: { round: 24, lean: 4, bow: 10, share: 1 }, clip: { from: 2845, along: 17 } }
-const PRONG_TOP = [[PRONG.x1, PRONG.top], [2700, 1059], [2790, 1058], [2840, 1061], [PRONG.x2, 1066]]
-const PRONG_BOTTOM = [[PRONG.x1, PRONG.rootBottom], [2650, 1206], [2690, 1194], [2725, 1179], [2762, 1167], [2800, 1159], [2838, 1153], [2860, 1151], [PRONG.x2, 1150]]
+const PRONG = { x1: 2600, x2: 2925, top: 1062, rootBottom: 1212, end: { round: 24, lean: 4, bow: 10, share: 1 }, clip: { from: 2890, along: 17 } }
+const PRONG_TOP = [[PRONG.x1, PRONG.top], [2700, 1059], [2790, 1058], [2850, 1061], [PRONG.x2, 1066]]
+const PRONG_BOTTOM = [[PRONG.x1, PRONG.rootBottom], [2650, 1206], [2690, 1194], [2725, 1179], [2762, 1167], [2800, 1159], [2838, 1153], [2870, 1150], [2894, 1149], [PRONG.x2, 1150]]
 const TONGUE_TIP_CLIP = { from: 3710, y: 569 }
 const PRONG_JOIN_PAD = 6
 //
@@ -369,17 +369,13 @@ export const PLATFORMS = [
 //
 // The stalk-eyes along the hero's way (STALK_EYE_SCALE of their art),
 // each throwing what it seizes back the way that came: the
-// chamber's two on the crest of its slope under the prong, out of one
-// foot (GUARD_EYE_X), each leaning to its own side and watching and
-// seizing only what is on that side of their foot (`side`) — they guard
-// the way into the corridor (`guard`: the side each keeps), never dozing,
-// the aphids walking by to the other side their prey too, and nothing
-// gets by them by dying: the right one, holding other prey than the hero,
-// bears him on its head, and flinging it flings him up onto the prong
-// (`perch`); the left one lets nothing of him by (`strict`: it drops what
-// it holds and goes for him), only the slug falling off the prong's end
-// onto its eye blinds it (`slug`) — its root is the right one's (`twin`:
-// not painted again); one on the tongue's root by
+// chamber's one on the crest of its slope under the prong's tip
+// (GUARD_EYE_X) guards the way into the corridor (`guard`: the side it
+// keeps — everything it seizes it throws over there, the hero too),
+// never dozing, the aphids walking by to the other side its prey too; it
+// lets nothing of him by (`strict`: holding other prey, it drops it and
+// goes for him), only the slug falling off the prong's end onto its eye
+// blinds it (`slug`); one on the tongue's root by
 // the hall's end, asleep till he wakes it (`sleeps`) and woken only by
 // what moves near it (`gentle`: he may creep by it); one in the depths
 // over the burrow there (`pit`: drawn as painted, eye_roots.png, its
@@ -391,8 +387,7 @@ export const PLATFORMS = [
 //
 const STALK_EYE_SCALE = 0.6
 export const STALK_EYES = [
-  { x: GUARD_EYE_X, on: 'passage', scale: STALK_EYE_SCALE, seed: 4254, guard: 1, side: 1, perch: 'prong' },
-  { x: GUARD_EYE_X, on: 'passage', scale: STALK_EYE_SCALE, seed: 4262, guard: -1, side: -1, strict: true, slug: true, twin: true },
+  { x: GUARD_EYE_X, on: 'passage', scale: STALK_EYE_SCALE, seed: 4254, guard: 1, strict: true, slug: true },
   { x: 2420, on: HALL_FLOOR_ID, scale: STALK_EYE_SCALE, seed: 4257, sleeps: true, gentle: true },
   { x: PIT.x, on: PIT.on, scale: STALK_EYE_SCALE, seed: 4259, pit: true }
 ]
@@ -445,10 +440,12 @@ export const APHID_HOME = { x1: GUARD_EYE_X + 80, x2: WORLD_W }
 // chamber's stalk-eyes on the mound left to the corridor's end and down
 // the shaft into the top of the depths' slope. Its outline (world [x, y],
 // a shape of its own — never the soil's) runs through the soil round the
-// corridor some 70 px into its ceiling and 60 px into its floor's slab —
-// so its edge, feathered `feather` px, fades in the soil, never across
-// open air —, and across the shaft under the corridor's end, where the
-// way down leaves the dark. Right of `clear` (the stalk-eyes' foot) none
+// corridor some 170 px into its ceiling and 160 px into its floor's slab
+// (less where the soil is thinner; under the prong, its top — the slug's
+// way — kept out of it) — its floor's and its ceiling's faces
+// as dark as its air, its edge, feathered `feather` px, fading in the
+// soil, never across open air —, and across the shaft under the
+// corridor's end, where the way down leaves the dark. Right of `clear` (the stalk-eyes' foot) none
 // of it, all of it left of `full`; from there it deepens to `deep`. The
 // rect its map covers: x1 … x2, y1 … y2.
 //
@@ -457,8 +454,8 @@ export const DARK = {
   x2: 3136,
   y1: 1000,
   y2: 2240,
-  outline: [[3000, 1040], [2850, 1070], [2800, 1090], [2700, 1110], [2600, 1110], [2550, 1170], [2500, 1280], [2450, 1340], [2400, 1400], [2350, 1440], [2300, 1465], [2250, 1490], [2000, 1495], [1800, 1490], [1500, 1480], [1200, 1495], [1000, 1495], [700, 1480], [500, 1505], [300, 1505], [150, 1470], [-60, 1470], [-60, 2070], [180, 2070], [330, 2060], [420, 1935], [700, 1930], [1000, 1935], [1300, 1930], [1600, 1930], [1700, 1905], [1750, 1885], [1800, 1875], [1850, 1885], [1900, 1905], [1950, 1925], [2200, 1935], [2250, 1925], [2300, 1912], [2350, 1890], [2400, 1870], [2450, 1846], [2500, 1820], [2550, 1795], [2600, 1770], [2650, 1742], [2700, 1716], [2750, 1694], [2800, 1672], [2850, 1630], [2900, 1550], [3000, 1620]],
-  feather: 70,
+  outline: [[3000, 1180], [2900, 1180], [2850, 1180], [2800, 1185], [2750, 1185], [2700, 1170], [2650, 1110], [2600, 1100], [2550, 1100], [2500, 1190], [2450, 1250], [2400, 1310], [2350, 1350], [2300, 1380], [2250, 1400], [1700, 1400], [1200, 1400], [750, 1400], [700, 1390], [300, 1390], [150, 1380], [-60, 1380], [-60, 2080], [330, 2080], [400, 2000], [700, 2000], [800, 2030], [1600, 2030], [1700, 2015], [1750, 1995], [1800, 1985], [1850, 1995], [1900, 2015], [1950, 2030], [2300, 2020], [2350, 1990], [2400, 1970], [2450, 1945], [2500, 1920], [2550, 1895], [2600, 1870], [2650, 1840], [2700, 1815], [2750, 1795], [2800, 1770], [2850, 1730], [2900, 1650], [3000, 1720]],
+  feather: 90,
   clear: GUARD_EYE_X - 30,
   full: 2700,
   deep: 1000
@@ -483,12 +480,19 @@ export const LANTERN = { x: 195, y: BANK_Y, on: HALL_FLOOR_ID }
 // nearest each of HOPPERS (the passage's crest by the pool, the corridor,
 // the chamber's slope, the depths past their pit), the rest on tops of
 // the soil cave-level.js picks — all under JUMPER_TOP; FLY_COUNT flies
-// (cave-fly.js) are spread through the cave's open air under JUMPER_TOP
-// (cave-level.js lays their spots out), each keeping round its own spot.
+// (cave-fly.js) swarm round the muddy pool in the chamber's pocket, in
+// their zone (FLY_ZONE: over its water and the slope down to it, under
+// JUMPER_TOP — never toward the corridor's dark; cave-level.js lays their
+// spots out in it), each keeping round its own spot. Lifting the hero
+// (cave-level.js) they carry him over the chamber, his middle as high as
+// FLY_DROP's `over`, and set him down on the prong's top at its x, a
+// little in from its tip — by the slug's way off it.
 //
 export const HOPPERS = [{ x: 4000, y: 1110 }, { x: 1350, y: 1860 }, { x: 3420, y: 1400 }, { x: 2050, y: 2780 }]
 export const HOPPER_COUNT = 20
-export const FLY_COUNT = 30
+export const FLY_COUNT = 12
+export const FLY_ZONE = { x1: 3700, y1: JUMPER_TOP, x2: WORLD_W - WALL_COLLIDE_W, y2: 1320 }
+export const FLY_DROP = { on: 'prong', x: PRONG.x2 - 70, over: 860 }
 //
 // Bounds for ambient fireflies: the hall under its ceiling (FIREFLY_X2:
 // its right end, short of the tongue's rise).

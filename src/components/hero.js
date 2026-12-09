@@ -348,6 +348,7 @@ export function create(config) {
     type,
     drawScale,
     clipOut: null,
+    look: null,
     drawFn: null,
     controllable,
     isStatic,
@@ -1842,6 +1843,16 @@ export function shift(inst, dx, dy) {
 }
 
 /**
+ * A look laid over the hero as he is drawn — his body and his legs alike,
+ * through a shader of the caller's (mud on him, say); null: none.
+ * @param {Object} inst - Hero instance
+ * @param {{shader: string, uniform: Object}|null} look - The shader's name and its uniforms
+ */
+export function setLook(inst, look) {
+  inst.look = look
+}
+
+/**
  * Hides what of the hero lies where `drawMask` draws (none: all of him
  * shows) — a level's soil that he wades into, say.
  * @param {Object} inst - Hero instance
@@ -2063,21 +2074,24 @@ function drawStanding(inst) {
     anchor: 'center',
     flipX: ch.flipX,
     scale: ch.scale,
-    opacity: ch.opacity ?? 1
+    opacity: ch.opacity ?? 1,
+    shader: inst.look?.shader,
+    uniform: inst.look?.uniform
   })
 }
 function drawIdlePose(inst) {
   const ch = inst.character
-  drawBodyOverStandLegs(inst.k, inst.standLegs, inst.currentEyeSprite, ch.pos.x, ch.pos.y, ch.flipX, ch.opacity ?? 1)
+  drawBodyOverStandLegs(inst.k, inst.standLegs, inst.currentEyeSprite, ch.pos.x, ch.pos.y, ch.flipX, ch.opacity ?? 1, inst.look)
 }
 //
 // The standing legs' contours, the idle body over their hips (moved with
-// their surface shift), then their fills over its bottom contour.
+// their surface shift), then their fills over its bottom contour — a look
+// laid over all of it (setLook), if any.
 //
-function drawBodyOverStandLegs(k, legs, sprite, x, y, flipX, opacity) {
-  HeroLegs.drawBehind(legs, opacity)
-  k.drawSprite({ sprite, pos: k.vec2(x, y + legs.bodyDy), anchor: 'center', flipX, opacity })
-  HeroLegs.drawFront(legs, opacity)
+function drawBodyOverStandLegs(k, legs, sprite, x, y, flipX, opacity, look = null) {
+  HeroLegs.drawBehind(legs, opacity, look)
+  k.drawSprite({ sprite, pos: k.vec2(x, y + legs.bodyDy), anchor: 'center', flipX, opacity, shader: look?.shader, uniform: look?.uniform })
+  HeroLegs.drawFront(legs, opacity, look)
 }
 //
 // A standing pair posed at once on a flat ground line (or dangling).
@@ -2088,23 +2102,26 @@ function poseStandingLegs(legs, x, y, groundY) {
 }
 function drawRunPose(inst) {
   const ch = inst.character
-  drawRunBodyOverLegs(inst.k, inst.legs, ch.pos.x, ch.pos.y, inst.direction, ch.opacity ?? 1)
+  drawRunBodyOverLegs(inst.k, inst.legs, ch.pos.x, ch.pos.y, inst.direction, ch.opacity ?? 1, inst.look)
 }
 //
 // The far leg and the near leg's contour, the run body over their hips
 // (moved with the legs' bob and surface shift), then the near leg's fill
-// over the body's bottom contour.
+// over the body's bottom contour — a look laid over all of it (setLook),
+// if any.
 //
-function drawRunBodyOverLegs(k, legs, x, y, facing, opacity) {
-  HeroLegs.drawBehind(legs, opacity)
+function drawRunBodyOverLegs(k, legs, x, y, facing, opacity, look = null) {
+  HeroLegs.drawBehind(legs, opacity, look)
   k.drawSprite({
     sprite: RUN_BODY_SPRITE,
     pos: k.vec2(x, y + legs.bodyDy),
     anchor: 'center',
     flipX: facing === -1,
-    opacity
+    opacity,
+    shader: look?.shader,
+    uniform: look?.uniform
   })
-  HeroLegs.drawFront(legs, opacity)
+  HeroLegs.drawFront(legs, opacity, look)
 }
 //
 // Surface Y under a point: a ray HeroLegs.RAY_DEPTH px straight down,

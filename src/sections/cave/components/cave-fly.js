@@ -41,12 +41,14 @@ import * as Surface from '../utils/cave-surface.js'
 // above). A spot of the soil it lands on only where a ray in from the
 // way it comes meets the soil (APPROACH + 1 of AIR_PAD long) — never in
 // the air off it.
-// On a hero resting long (onUpdate's rest: his ellipse, its `full` once
-// enough flies sit on him) a curious fly now and then (REST_CHANCE of its
-// moves, within LURE_R of him) lands on him instead — on his top half
-// (REST_ARC rad either side of straight up, REST_TRIES spots looked at),
-// coming in through his margin — and sits there; once he is no longer
-// resting it is off at once. On him, or on a plant in front of him (a
+// A hero that draws the flies (onUpdate's rest: his ellipse, its `full`
+// once all of them sit on him — the level's bait: muddy and still) cuts
+// its hover short (BAIT_HOVER s at the most) — off its spot too, sitting
+// anywhere else —, and its next move is a landing on him — anywhere on him
+// but under his feet (BAIT_ARC rad either side of straight up, BAIT_TRIES
+// spots looked at), coming in through his margin — and it sits there;
+// once he no longer draws them it is off at once. On him, or on a plant in
+// front of him (a
 // perch with `front`), it is drawn over him or over those plants (overOf:
 // the level's own passes) — till it is out of his margin again, or
 // FRONT_LEAVE px off that perch.
@@ -60,11 +62,14 @@ import * as Surface from '../utils/cave-surface.js'
 // way) at FLEE_SPEED px/s; it then hangs there only FLEE_HOVER..+RANGE s
 // — and off again at once if anything is still within reach.
 // It darts to, and lands on, nothing within WARY times the reach of what
-// it fears. A lure (the hero standing still: onUpdate's lure) draws only
-// a curious fly (the level says which: some of them): within LURE_R px of it, LURE_CHANCE of
-// its moves are darts to a spot LURE_NEAR..+RANGE px off it, where it
-// hangs only LURE_HOVER..+RANGE s before the next — it flies about him
-// till he moves.
+// it fears.
+// One given a zone (cfg.zone) keeps in it: none of its ways nor spots out
+// of it (outside it, back home straight off); one of a swarm (cfg.swarm)
+// hardly hangs anywhere (SWARM_HOVER..+RANGE s) and seldom lands
+// (SWARM_LAND of its moves): always on the wing about its home.
+// Carried (carry: the flies on the hero lifting him), it stays where it
+// sat on him as he goes, wings beating, its feet on him, bobbing a little
+// (CARRY_BOB px at CARRY_BOB_HZ); let go (release) it flies off.
 // Out of sight (onUpdate's seen) it lives on coarsely: every
 // OFF_EVERY..+RANGE s its time so far is spent at once — a dart ends
 // where it was going, a landing on its spot, a hover or a sit runs down —
@@ -117,21 +122,20 @@ const HOME_SPREAD = 1
 const JITTER = 1.6
 const JITTER_HZ = 7
 const LAND_CHANCE = 0.6
-const LURE_R = 480
-const LURE_CHANCE = 0.9
-const LURE_HOVER = 0.4
-const LURE_HOVER_RANGE = 0.9
 const APPROACH = 1.5
-const LURE_NEAR = 30
-const LURE_RANGE = 45
 const OFF_EVERY = 0.4
 const OFF_RANGE = 0.3
 const LAND_R = 320
 const LAND_SAMPLES = 16
 const LAND_NEAR = 3
-const REST_CHANCE = 0.5
-const REST_ARC = 1
-const REST_TRIES = 4
+const BAIT_ARC = 2.2
+const BAIT_TRIES = 6
+const BAIT_HOVER = 0.3
+const SWARM_HOVER = 0.5
+const SWARM_HOVER_RANGE = 1.2
+const SWARM_LAND = 0.15
+const CARRY_BOB = 1.2
+const CARRY_BOB_HZ = 3
 const LAND_MOST = 2
 const LAND_EVERY = 3
 const PERCH_SHARE = 0.65
@@ -203,7 +207,7 @@ const VIEW_PAD = 60
 const TAU = Math.PI * 2
 const HALF = 0.5
 const DEG = 180 / Math.PI
-const MODE = { FLY: 'fly', LAND: 'land', SIT: 'sit' }
+const MODE = { FLY: 'fly', LAND: 'land', SIT: 'sit', CARRY: 'carry' }
 const HIPS = LEGS.map(leg => toFrame(leg.hip))
 const WING_AT = toFrame(WING_ROOT)
 const FEELER_AT = toFrame(FEELER_ROOT)
@@ -226,8 +230,9 @@ export const OVER = { NONE: 0, HERO: 1, FRONT: 2 }
  * @param {number} cfg.x - World X of its spot
  * @param {number} cfg.y - World Y of its spot
  * @param {Array<{x: number, y: number}>} cfg.perches - Spots it may land on besides the soil (one array for all the flies: the spots are indexed once)
- * @param {boolean} cfg.curious - Whether a lure draws it (see LURE_R)
  * @param {number} cfg.top - World Y it keeps under
+ * @param {{x1: number, y1: number, x2: number, y2: number}} [cfg.zone] - The rect it keeps within (none: anywhere)
+ * @param {boolean} [cfg.swarm=false] - One of a swarm (see SWARM_HOVER)
  * @param {{mask: Object, x1: number, y1: number, x2: number, y2: number}} [cfg.world] - A world of its own instead of the level's (the menu's panel): its soil (a Surface mask) and the rect it keeps within; no water in it
  * @returns {Object} Fly inst
  */
@@ -279,9 +284,11 @@ export function create(cfg) {
     near: [],
     threats: null,
     threatCount: 0,
-    lure: null,
-    curious: cfg.curious,
-    lured: false,
+    zone: cfg.zone ?? null,
+    swarm: Boolean(cfg.swarm),
+    anchor: null,
+    ox: 0,
+    oy: 0,
     seen: false,
     lag: 0,
     offIn: Math.random() * OFF_EVERY,
@@ -302,23 +309,62 @@ export function create(cfg) {
  * @param {number} dt - Frame time (s)
  * @param {Array<{x: number, y: number, r: number, who: Object|null}>} threats - What it fears now: each one's middle, how near it may come, and who it is (a fly is none of its own fears)
  * @param {number} count - How many of `threats` hold now (the first ones)
- * @param {{x: number, y: number}|null} lure - What draws it now (null: nothing)
  * @param {boolean} seen - Whether it is near the view
  * @param {{x: number, y: number, rx: number, ry: number}|null} body - The hero's ellipse it keeps out of (null: none)
- * @param {{x: number, y: number, rx: number, ry: number, full: boolean}|null} rest - The hero resting long: his own ellipse it may land on (null: he is not)
+ * @param {{x: number, y: number, rx: number, ry: number, full: boolean}|null} rest - The hero drawing the flies: his own ellipse it lands on (null: he does not)
  */
-export function onUpdate(inst, dt, threats, count, lure, seen, body, rest) {
+export function onUpdate(inst, dt, threats, count, seen, body, rest) {
+  if (inst.mode === MODE.CARRY) return carried(inst, dt)
   inst.threats = threats
   inst.threatCount = count
   inst.body = body
   inst.rest = rest
-  inst.lure = inst.curious ? lure : null
   inst.seen = seen
   if (!seen) return offSight(inst, dt)
   inst.t += dt + inst.lag
   inst.lag = 0
   inst.fleeFor <= 0 && scared(inst) && flee(inst)
+  baited(inst) && inst.mode === MODE.FLY && !inst.dart && (inst.hoverFor = Math.min(inst.hoverFor, BAIT_HOVER))
   inst.mode === MODE.SIT ? sit(inst, dt) : fly(inst, dt)
+}
+
+/**
+ * Whether it sits on the hero now.
+ * @param {Object} inst - Fly inst
+ * @returns {boolean}
+ */
+export function isOnHero(inst) {
+  return inst.mode === MODE.SIT && inst.over === OVER.HERO
+}
+
+/**
+ * Lifting the hero with the others: from now on where it sits on him it
+ * stays as he goes (`anchor`: his middle, moved by the level), its wings
+ * beating.
+ * @param {Object} inst - Fly inst
+ * @param {{x: number, y: number}} anchor - The hero's middle
+ */
+export function carry(inst, anchor) {
+  inst.mode = MODE.CARRY
+  inst.anchor = anchor
+  inst.ox = inst.x - anchor.x
+  inst.oy = inst.y - anchor.y
+  for (let i = 0; i < inst.feet.length; i++) {
+    inst.feet[i].ox = inst.feet[i].x - anchor.x
+    inst.feet[i].oy = inst.feet[i].y - anchor.y
+  }
+}
+
+/**
+ * The hero set down: it lets go of him and flies off.
+ * @param {Object} inst - Fly inst
+ */
+export function release(inst) {
+  if (inst.mode !== MODE.CARRY) return
+  inst.mode = MODE.FLY
+  inst.anchor = null
+  inst.spot = null
+  hangAt(inst, 0)
 }
 
 /**
@@ -447,16 +493,36 @@ function fly(inst, dt) {
   if (!arrived && !blocked && inst.dartFor > 0) return
   hangAt(inst, hoverTime(inst))
   inst.fleeFor = 0
-  inst.lured = false
 }
 //
 // How long it hangs where a dart ended: a while — but only a moment after
-// a flight from a fear (then off again if need be), and a short one by
-// the lure (on round him).
+// a flight from a fear (then off again if need be), and hardly at all in
+// a swarm.
 //
 function hoverTime(inst) {
   if (inst.fleeFor > 0) return FLEE_HOVER + Math.random() * FLEE_HOVER_RANGE
-  return inst.lured ? LURE_HOVER + Math.random() * LURE_HOVER_RANGE : HOVER + Math.random() * HOVER_RANGE
+  return inst.swarm ? SWARM_HOVER + Math.random() * SWARM_HOVER_RANGE : HOVER + Math.random() * HOVER_RANGE
+}
+//
+// Whether the hero draws it now (onUpdate's rest), and there is room on
+// him yet.
+//
+function baited(inst) {
+  return Boolean(inst.rest) && !inst.rest.full
+}
+//
+// Carried with the hero: where it sat on him as he goes (bobbing a
+// little), its feet on him too.
+//
+function carried(inst, dt) {
+  const a = inst.anchor
+  inst.t += dt
+  inst.x = a.x + inst.ox
+  inst.y = a.y + inst.oy + Math.sin(inst.t * CARRY_BOB_HZ * TAU) * CARRY_BOB
+  for (let i = 0; i < inst.feet.length; i++) {
+    inst.feet[i].x = a.x + inst.feet[i].ox
+    inst.feet[i].y = a.y + inst.feet[i].oy
+  }
 }
 //
 // Hanging in the air: its spot drifting a little now and then.
@@ -487,15 +553,20 @@ function clearWay(inst, x, y) {
 }
 //
 // Open air `pad` px clear of the soil, and no water: not the lake's, nor
-// the pool's or POOL_PAD px over it — in a world of its own (cfg.world),
-// clear of its soil and `pad` px inside its rect.
+// the pool's or POOL_PAD px over it — within its zone, if it has one; in a
+// world of its own (cfg.world), clear of its soil and `pad` px inside its
+// rect.
 //
 function isAir(inst, x, y, pad) {
   const w = inst.world
-  if (!w) return Surface.isOpenAir(x, y, pad) && !Layout.isInLake(x, y) && !Layout.isInPool(x, y, POOL_PAD)
+  if (!w) return inZone(inst, x, y, pad) && Surface.isOpenAir(x, y, pad) && !Layout.isInLake(x, y) && !Layout.isInPool(x, y, POOL_PAD)
   if (x - pad < w.x1 || x + pad > w.x2 || y - pad < w.y1 || y + pad > w.y2) return false
   const m = w.mask
   return !Surface.isSoilIn(m, x, y) && !Surface.isSoilIn(m, x - pad, y) && !Surface.isSoilIn(m, x + pad, y) && !Surface.isSoilIn(m, x, y - pad) && !Surface.isSoilIn(m, x, y + pad)
+}
+function inZone(inst, x, y, pad) {
+  const z = inst.zone
+  return !z || (x - pad >= z.x1 && x + pad <= z.x2 && y - pad >= z.y1 && y + pad <= z.y2)
 }
 //
 // Where a ray meets the soil of its world (null: within maxDist it does not).
@@ -587,13 +658,14 @@ function landing(inst, blocked) {
   hangAt(inst, HOVER)
 }
 //
-// Its hover over: now and then a landing, else a dart DART..+RANGE px off
-// in open air (home-ward when far), clear of what it fears.
+// Its hover over: a landing on the hero drawing it; out of its zone, home
+// straight off; else now and then a landing, else a dart DART..+RANGE px
+// off in open air (home-ward when far), clear of what it fears.
 //
 function nextMove(inst) {
-  if (inst.rest && !inst.rest.full && inst.curious && Math.random() < REST_CHANCE && landOnHero(inst)) return
-  if (inst.lure && Math.random() < LURE_CHANCE && toLure(inst)) return
-  if (Math.random() < LAND_CHANCE && landSpot(inst)) return
+  if (baited(inst) && landOnHero(inst)) return
+  if (!inZone(inst, inst.x, inst.y, 0)) return dartTo(inst, inst.home.x, inst.home.y)
+  if (Math.random() < (inst.swarm ? SWARM_LAND : LAND_CHANCE) && landSpot(inst)) return
   const homeward = Math.hypot(inst.x - inst.home.x, inst.y - inst.home.y) > HOME_R
   const toHome = Math.atan2(inst.home.y - inst.y, inst.home.x - inst.x)
   for (let n = 0; n < TRIES; n++) {
@@ -606,25 +678,6 @@ function nextMove(inst) {
     return
   }
   hangAt(inst, HOVER)
-}
-//
-// A dart to a spot about the lure (see LURE_R): false where it is too far
-// or none is clear.
-//
-function toLure(inst) {
-  const lure = inst.lure
-  if (Math.hypot(lure.x - inst.x, lure.y - inst.y) > LURE_R) return false
-  for (let n = 0; n < TRIES; n++) {
-    const a = Math.random() * TAU
-    const r = LURE_NEAR + Math.random() * LURE_RANGE
-    const x = lure.x + Math.cos(a) * r
-    const y = lure.y + Math.sin(a) * r
-    if (!isAir(inst, x, y, AIR_PAD) || wary(inst, x, y) || !clearWay(inst, x, y)) continue
-    dartTo(inst, x, y)
-    inst.lured = true
-    return true
-  }
-  return false
 }
 //
 // Out of sight: its time kept (lag) and spent at once every OFF_EVERY..
@@ -719,16 +772,15 @@ function offOver(inst) {
   return Math.hypot(inst.x - inst.overX, inst.y - inst.overY) > FRONT_LEAVE
 }
 //
-// A landing on the resting hero (see REST_CHANCE): REST_TRIES spots of his
-// top half, each with his outline's outward normal there.
+// A landing on the hero drawing it (see BAIT_ARC): BAIT_TRIES spots of
+// him, each with his outline's outward normal there.
 //
 function landOnHero(inst) {
   const r = inst.rest
-  if (Math.hypot(r.x - inst.x, r.y - inst.y) > LURE_R) return false
   const spots = inst.near
   spots.length = 0
-  for (let n = 0; n < REST_TRIES; n++) {
-    const a = -Math.PI * HALF + (Math.random() * 2 - 1) * REST_ARC
+  for (let n = 0; n < BAIT_TRIES; n++) {
+    const a = -Math.PI * HALF + (Math.random() * 2 - 1) * BAIT_ARC
     const nx = Math.cos(a) / r.rx
     const ny = Math.sin(a) / r.ry
     const len = Math.hypot(nx, ny)
@@ -801,10 +853,11 @@ function seat(inst, p) {
 }
 //
 // Sitting: its time on its spot, rubbing its front legs now and then;
-// off again once its time is up.
+// off again once its time is up — at once off the hero no longer drawing
+// it, or off anything else while he does.
 //
 function sit(inst, dt) {
-  if (inst.over === OVER.HERO && !inst.rest) return takeOff(inst)
+  if (inst.over === OVER.HERO ? !inst.rest : baited(inst)) return takeOff(inst)
   inst.sitFor -= dt
   inst.rubFor -= dt
   inst.rubFor <= 0 && Math.random() < RUB_CHANCE * dt && (inst.rubFor = RUB)

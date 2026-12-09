@@ -148,7 +148,7 @@ function createRunner(k, mask) {
 // A fly of the panel's own world at a spot in its air.
 //
 function createFly(inst, x, y) {
-  return Fly.create({ k: inst.k, parts: inst.parts, x, y, perches: NO_PERCHES, curious: false, top: inst.world.y1, world: inst.world })
+  return Fly.create({ k: inst.k, parts: inst.parts, x, y, perches: NO_PERCHES, top: inst.world.y1, world: inst.world })
 }
 //
 // The flies on by a frame, fearing the runner and one another; each one's
@@ -165,7 +165,7 @@ function updateFlies(inst) {
   }
   for (let i = 0; i < inst.flies.length; i++) {
     const fly = inst.flies[i]
-    Fly.onUpdate(fly, dt, inst.threats, inst.threats.length, null, true, null, null)
+    Fly.onUpdate(fly, dt, inst.threats, inst.threats.length, true, null, null)
     inst.onBuzz?.(i, Fly.isFlying(fly) ? FLY_NEAR : 0, inst.ear, fly.x, fly.tone)
   }
 }

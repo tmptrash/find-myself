@@ -34,18 +34,13 @@ import * as EyeArt from './cave-stalk-eye-art.js'
 // it soon flings off, the hero it squeezes to death. An impulse come up its roots
 // enrages it (see RAGE). Drawn live in one polygon batch, just behind the
 // hero — its loops' near halves and its eye, coiled round its prey, just
-// over him (not while he stands on it).
-// One that keeps a side (cfg.side: one of two out of one foot) leans to
-// that side (SIDE_LEAN, bowing SIDE_BEND more toward its top), and looks
-// only that way: its eye wanders over that half, the level shows it what
-// is on that side alone (findSight, findPrey). A strict one (cfg.findFoe:
-// one nothing gets by) goes for its foe as soon as that is within its own
+// over him.
+// A strict one (cfg.findFoe: one nothing gets by) goes for its foe as soon
+// as that is within its own
 // reach of it (cfg.foeReach px of its foot, cfg.foeBelow px under it at
 // the most: its stalk whips out that far) — never resting first; holding
 // other prey then, it drops it (its loops gone at once, FOE_UNWIND) and
 // goes for its foe from there.
-// One given a perch (cfg.perch) bears the hero on its head while it holds
-// prey the perch allows (PERCH): a line over its bulb he may stand on.
 // Blinded (blind: the slug fallen onto its eye and wrapped round it) it
 // lets go what it holds and thrashes THRASH s to shake it off — every
 // THRASH_GAP..+RANGE s a shudder THRASH_JOLT times as hard as a twitch and
@@ -93,8 +88,6 @@ const REST_LEAN = -0.18
 const REST_BEND = 0.3
 const ART_LEAN = 0.1
 const ART_BEND = -0.48
-const SIDE_LEAN = 0.3
-const SIDE_BEND = 0.2
 const SWAY = 0.08
 const SWAY_SPEED = 1.1
 const TENSE_SWAY_SPEED = 2.4
@@ -307,12 +300,6 @@ const STALK_VEIN = { w: 1.1, wave: 0.45, apart: 1.7 }
 const VEIN_ON_SMOOTH = { ...STALK_VEIN, apart: STALK_VEIN.apart / SMOOTH }
 const CULL_PAD = 80
 //
-// Its perch: the top of its bulb (with its contour) PERCH_SHARE of its
-// radius either side of its middle, there while it holds its prey still
-// (STAGE.HOLD).
-//
-const PERCH_SHARE = 0.75
-//
 // Never under the soil (cfg.groundAt: its floor's top): prey lying all
 // under that top (more than BURY_SLACK px: gone down a burrow) it neither
 // lunges at nor holds on to, and no part of it — its stalk, its loops —
@@ -354,10 +341,8 @@ const HALF = 0.5
  * @param {(prey: *) => void} cfg.onCatch - It has caught the prey
  * @param {(prey: *) => void} cfg.onLetGo - It lets the prey go (the hero: he is dead)
  * @param {(strength: number) => void} [cfg.onThrash] - Blinded, it tosses its head (as hard as `strength`, 0 … 1)
- * @param {(prey: *) => boolean} [cfg.perch] - Whether the hero may stand on its head while it holds this prey (none: never; see PERCH_SHARE)
  * @param {(x: number) => number|null} [cfg.groundAt] - Its floor's top at a world X (null: none there; see BURY_SLACK)
  * @param {boolean} [cfg.art=false] - Drawn as painted (eye_roots.png: cave-stalk-eye-art.js) instead of by code
- * @param {number} [cfg.side=0] - The side it keeps (-1 left, 1 right; 0: none): it leans and looks that way
  * @param {(x: number, y: number, r: number) => *} [cfg.findFoe] - Its foe within r px of a point (null: none): one it drops everything for, never resting first (a strict one)
  * @param {number} [cfg.foeReach] - How far from its foot it lunges at its foe (px; else as at any prey)
  * @param {number} [cfg.foeBelow] - How far under its foot it reaches its foe (px; else as any prey)
@@ -405,10 +390,7 @@ export function create(cfg) {
     onCatch: cfg.onCatch,
     onLetGo: cfg.onLetGo,
     onThrash: cfg.onThrash ?? null,
-    perch: cfg.perch ?? null,
     groundAt: cfg.groundAt ?? null,
-    line: null,
-    ridden: false,
     getView: cfg.getView,
     tension: 0,
     bow: 0,
@@ -456,13 +438,11 @@ export function create(cfg) {
     tossTo: 0,
     hidden: false,
     art: cfg.art ? EyeArt.create({ k, length: SEGMENTS * SEG_LEN * scale }) : null,
-    side: cfg.side ?? 0,
     findFoe: cfg.findFoe ?? null,
     foeReach: cfg.foeReach ?? COIL_R * scale,
     foeBelow: cfg.foeBelow ?? COIL_BELOW * scale
   }
   inst.paint = inst.colors
-  inst.line = inst.perch ? { moving: true, id: `stalkEye${inst.seed}`, span: () => perchSpan(inst), at: px => perchAt(inst, px) } : null
   k.add([
     k.z(Z),
     {
@@ -566,7 +546,7 @@ export function setDry(inst, share) {
 export function bulbOf(inst, out) {
   out.x = inst.eye.x
   out.y = inst.eye.y
-  out.r = perchR(inst)
+  out.r = bulbR(inst)
   out.way = inst.eye.way
   return out
 }
@@ -695,25 +675,6 @@ export function touchedBy(inst, prey) {
   if (!sees(inst, prey)) return
   coil.prey = prey
   startLunge(inst)
-}
-
-/**
- * The line over its head the hero may stand on (see PERCH_SHARE): its
- * span null while it bears no one there; null for one with no perch.
- * @param {Object} inst - Stalk-eye inst
- * @returns {{moving: boolean, id: string, span: () => ({x1: number, x2: number}|null), at: (x: number) => (number|null)}|null}
- */
-export function perchLine(inst) {
-  return inst.line
-}
-
-/**
- * Whether the hero stands on its head now (its eye then drawn behind him).
- * @param {Object} inst - Stalk-eye inst
- * @param {boolean} ridden - He stands there
- */
-export function bear(inst, ridden) {
-  inst.ridden = ridden
 }
 
 /**
@@ -1267,9 +1228,9 @@ function leanToward(inst, seen, dist, dt) {
 function poseStalk(inst) {
   const pts = inst.pts
   const relax = Math.max(0, 1 - Math.abs(inst.bow) / LEAN)
-  const droop = (inst.side || Math.sign(REST_LEAN)) * (SPENT_DROOP * Math.max(inst.spent, 1 - inst.awake) + DRY_DROOP * inst.dry)
-  const lean = inst.side ? inst.side * SIDE_LEAN : inst.art ? ART_LEAN : REST_LEAN
-  const bend = inst.side ? inst.side * SIDE_BEND : inst.art ? ART_BEND : REST_BEND
+  const droop = Math.sign(REST_LEAN) * (SPENT_DROOP * Math.max(inst.spent, 1 - inst.awake) + DRY_DROOP * inst.dry)
+  const lean = inst.art ? ART_LEAN : REST_LEAN
+  const bend = inst.art ? ART_BEND : REST_BEND
   pts[0].x = inst.x
   pts[0].y = inst.y
   for (let i = 1; i <= SEGMENTS; i++) {
@@ -1319,7 +1280,7 @@ function tickWander(inst, reach) {
   if (inst.k.time() < inst.wanderAt) return
   const a = Math.random() * Math.PI * 2
   const r = Math.random() * reach
-  inst.wanderX = inst.side ? inst.side * Math.abs(Math.cos(a)) * r : Math.cos(a) * r
+  inst.wanderX = Math.cos(a) * r
   inst.wanderY = Math.sin(a) * r
   inst.wanderAt = inst.k.time() + WANDER_MIN + Math.random() * WANDER_RANGE
 }
@@ -1352,8 +1313,7 @@ function onDraw(inst) {
   Foot.addBlades(batch, inst.foot, colors)
   addLoops(inst, false)
   inst.surge >= 0 && addSurge(inst)
-  const under = inst.loopCount === 0 || inst.ridden
-  under && addEye(inst)
+  inst.loopCount === 0 && addEye(inst)
   PolyBatch.flush(batch, inst.k)
 }
 //
@@ -1371,22 +1331,22 @@ function addEye(inst) {
 // Drawn as painted (cave-stalk-eye-art.js): the stalk (no thorns: it
 // arms itself unseen), its neck and its loops' far halves, the impulse
 // climbing it, then its head and eye (coiled round prey, those go over
-// it — but under the hero standing on it).
+// it).
 //
 function onDrawArt(inst) {
   EyeArt.drawStalk(inst.art, inst.reach, inst.dry)
   EyeArt.drawCoil(inst.art, inst.reach[SEGMENTS - 1], inst.reach[SEGMENTS], inst.loops, inst.front, inst.loopCount, false, inst.dry)
   inst.surge >= 0 && addSurge(inst)
   PolyBatch.flush(inst.batch, inst.k)
-  ;(inst.loopCount === 0 || inst.ridden) && drawArtHead(inst)
+  inst.loopCount === 0 && drawArtHead(inst)
 }
 //
 // Coiled round prey, drawn as painted: its loops' near halves and its
-// head (not with the hero on it), over the prey.
+// head, over the prey.
 //
 function onDrawArtOver(inst) {
   EyeArt.drawCoil(inst.art, inst.reach[SEGMENTS - 1], inst.reach[SEGMENTS], inst.loops, inst.front, inst.loopCount, true, inst.dry)
-  inst.ridden || drawArtHead(inst)
+  drawArtHead(inst)
 }
 //
 // Its painted head, turned the way its stalk runs into it (as addEye),
@@ -1426,14 +1386,13 @@ function catmullRom(a, b, c, d, t) {
   return HALF * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t)
 }
 //
-// Coiled round prey: its loops' near halves and its eye (not with the
-// hero on it), over the prey.
+// Coiled round prey: its loops' near halves and its eye, over the prey.
 //
 function onDrawOver(inst) {
   if (inst.hidden || inst.loopCount === 0 || isOutOfView(inst)) return
   if (inst.art) return onDrawArtOver(inst)
   addLoops(inst, true)
-  inst.ridden || addEye(inst)
+  addEye(inst)
   PolyBatch.flush(inst.batch, inst.k)
 }
 //
@@ -1467,23 +1426,9 @@ function addLoops(inst, front) {
   }
 }
 //
-// Its perch's span and its top at a world X (see PERCH_SHARE): there only
-// while it holds still prey its perch allows.
+// Its bulb's radius with its contour.
 //
-function perchSpan(inst) {
-  const coil = inst.coil
-  if (inst.hidden || inst.blind || coil.stage !== STAGE.HOLD || !inst.perch(coil.prey)) return null
-  const half = perchR(inst) * PERCH_SHARE
-  return { x1: inst.eye.x - half, x2: inst.eye.x + half }
-}
-function perchAt(inst, x) {
-  const span = perchSpan(inst)
-  if (!span || x < span.x1 || x > span.x2) return null
-  const r = perchR(inst)
-  const dx = x - inst.eye.x
-  return inst.eye.y - Math.sqrt(r * r - dx * dx)
-}
-function perchR(inst) {
+function bulbR(inst) {
   return inst.eye.r * BULB_EYE.bulb + EYE_CONTOUR
 }
 //

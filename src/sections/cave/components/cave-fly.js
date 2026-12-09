@@ -226,6 +226,7 @@ export const OVER = { NONE: 0, HERO: 1, FRONT: 2 }
  * @param {Array<{x: number, y: number}>} cfg.perches - Spots it may land on besides the soil (one array for all the flies: the spots are indexed once)
  * @param {boolean} cfg.curious - Whether a lure draws it (see LURE_R)
  * @param {number} cfg.top - World Y it keeps under
+ * @param {{mask: Object, x1: number, y1: number, x2: number, y2: number}} [cfg.world] - A world of its own instead of the level's (the menu's panel): its soil (a Surface mask) and the rect it keeps within; no water in it
  * @returns {Object} Fly inst
  */
 export function create(cfg) {
@@ -246,7 +247,8 @@ export function create(cfg) {
     k: cfg.k,
     parts: cfg.parts,
     home: { x: cfg.x, y: cfg.y },
-    runs: Surface.crawlRuns(),
+    runs: cfg.world ? Surface.crawlRunsOf(cfg.world.mask) : Surface.crawlRuns(),
+    world: cfg.world ?? null,
     perches: cfg.perches,
     mode: MODE.FLY,
     dart: false,
@@ -416,7 +418,7 @@ function flee(inst) {
     const r = (FLEE + Math.random() * FLEE_RANGE) * (cornered ? FLEE_NEAR : 1)
     const x = inst.x + Math.cos(a) * r
     const y = inst.y + Math.sin(a) * r
-    if (!isAir(x, y, AIR_PAD) || !clearWay(inst, x, y)) continue
+    if (!isAir(inst, x, y, AIR_PAD) || !clearWay(inst, x, y)) continue
     takeOff(inst)
     dartTo(inst, x, y)
     inst.fleeFor = r / FLEE_SPEED + DART_MOST * HALF
@@ -463,7 +465,7 @@ function hover(inst, dt) {
   inst.driftIn = DRIFT_EVERY * (HALF + Math.random())
   const x = inst.ax + (Math.random() * 2 - 1) * HOVER_DRIFT
   const y = inst.ay + (Math.random() * 2 - 1) * HOVER_DRIFT
-  isAir(x, y, AIR_PAD * HALF) && ((inst.tx = x), (inst.ty = y))
+  isAir(inst, x, y, AIR_PAD * HALF) && ((inst.tx = x), (inst.ty = y))
 }
 //
 // Whether the straight way from it to a spot runs through open air (read
@@ -476,16 +478,27 @@ function clearWay(inst, x, y) {
   for (let t = WAY_STEP; t < d; t += WAY_STEP) {
     const px = inst.x + (x - inst.x) * t / d
     const py = inst.y + (y - inst.y) * t / d
-    if (!isAir(px, py, AIR_PAD * HALF) || inBody(inst, px, py)) return false
+    if (!isAir(inst, px, py, AIR_PAD * HALF) || inBody(inst, px, py)) return false
   }
   return true
 }
 //
 // Open air `pad` px clear of the soil, and no water: not the lake's, nor
-// the pool's or POOL_PAD px over it.
+// the pool's or POOL_PAD px over it — in a world of its own (cfg.world),
+// clear of its soil and `pad` px inside its rect.
 //
-function isAir(x, y, pad) {
-  return Surface.isOpenAir(x, y, pad) && !Layout.isInLake(x, y) && !Layout.isInPool(x, y, POOL_PAD)
+function isAir(inst, x, y, pad) {
+  const w = inst.world
+  if (!w) return Surface.isOpenAir(x, y, pad) && !Layout.isInLake(x, y) && !Layout.isInPool(x, y, POOL_PAD)
+  if (x - pad < w.x1 || x + pad > w.x2 || y - pad < w.y1 || y + pad > w.y2) return false
+  const m = w.mask
+  return !Surface.isSoilIn(m, x, y) && !Surface.isSoilIn(m, x - pad, y) && !Surface.isSoilIn(m, x + pad, y) && !Surface.isSoilIn(m, x, y - pad) && !Surface.isSoilIn(m, x, y + pad)
+}
+//
+// Where a ray meets the soil of its world (null: within maxDist it does not).
+//
+function ray(inst, x, y, dx, dy, maxDist) {
+  return inst.world ? Surface.raycastIn(inst.world.mask, x, y, dx, dy, maxDist) : Surface.raycast(x, y, dx, dy, maxDist)
 }
 //
 // Whether a point lies in the hero's ellipse (onUpdate's body).
@@ -540,7 +553,7 @@ function steer(inst, dt) {
     nx = b.x + u / len * b.rx
     ny = b.y + v / len * b.ry
   }
-  if (inst.mode !== MODE.LAND && !isAir(nx, ny, AIR_PAD * HALF) && isAir(inst.x, inst.y, AIR_PAD * HALF)) {
+  if (inst.mode !== MODE.LAND && !isAir(inst, nx, ny, AIR_PAD * HALF) && isAir(inst, inst.x, inst.y, AIR_PAD * HALF)) {
     inst.vx = 0
     inst.vy = 0
     return false
@@ -585,7 +598,7 @@ function nextMove(inst) {
     const r = DART + Math.random() * DART_RANGE
     const x = inst.x + Math.cos(a) * r
     const y = inst.y + Math.sin(a) * r
-    if (!isAir(x, y, AIR_PAD) || wary(inst, x, y) || !clearWay(inst, x, y)) continue
+    if (!isAir(inst, x, y, AIR_PAD) || wary(inst, x, y) || !clearWay(inst, x, y)) continue
     dartTo(inst, x, y)
     return
   }
@@ -603,7 +616,7 @@ function toLure(inst) {
     const r = LURE_NEAR + Math.random() * LURE_RANGE
     const x = lure.x + Math.cos(a) * r
     const y = lure.y + Math.sin(a) * r
-    if (!isAir(x, y, AIR_PAD) || wary(inst, x, y) || !clearWay(inst, x, y)) continue
+    if (!isAir(inst, x, y, AIR_PAD) || wary(inst, x, y) || !clearWay(inst, x, y)) continue
     dartTo(inst, x, y)
     inst.lured = true
     return true
@@ -672,8 +685,8 @@ function landOn(inst, spots) {
     const ay = spot.y + spot.ny * LIFT * UNIT
     const px = spot.x + spot.nx * AIR_PAD * APPROACH
     const py = spot.y + spot.ny * AIR_PAD * APPROACH
-    if (spot.y < inst.top || !isAir(spot.x + spot.nx * AIR_PAD, spot.y + spot.ny * AIR_PAD, AIR_PAD * HALF) || Layout.isInLake(ax, ay) || wary(inst, spot.x, spot.y) || !clearWay(inst, px, py)) continue
-    if (spot.soil && !Surface.raycast(px, py, -spot.nx, -spot.ny, AIR_PAD * (APPROACH + 1))) continue
+    if (spot.y < inst.top || !isAir(inst, spot.x + spot.nx * AIR_PAD, spot.y + spot.ny * AIR_PAD, AIR_PAD * HALF) || (!inst.world && Layout.isInLake(ax, ay)) || wary(inst, spot.x, spot.y) || !clearWay(inst, px, py)) continue
+    if (spot.soil && !ray(inst, px, py, -spot.nx, -spot.ny, AIR_PAD * (APPROACH + 1))) continue
     inst.mode = MODE.LAND
     inst.dart = true
     inst.spot = spot
@@ -777,7 +790,7 @@ function sitDown(inst) {
 // none (a perch) and on the hero.
 //
 function seat(inst, p) {
-  const hit = inst.over === OVER.HERO ? null : Surface.raycast(p.x + p.nx * AIR_PAD, p.y + p.ny * AIR_PAD, inst.gx, inst.gy, AIR_PAD * 2)
+  const hit = inst.over === OVER.HERO ? null : ray(inst, p.x + p.nx * AIR_PAD, p.y + p.ny * AIR_PAD, inst.gx, inst.gy, AIR_PAD * 2)
   const x = hit ? hit.x : p.x
   const y = hit ? hit.y : p.y
   inst.x = x - inst.gx * LIFT * UNIT
@@ -815,7 +828,7 @@ function restFoot(inst, i) {
   const lx = hip.x + leg.rest + (far ? FAR_HIP.x : 0)
   const sx = toWorldX(inst, lx, LIFT - RAY_UP)
   const sy = toWorldY(inst, lx, LIFT - RAY_UP)
-  const hit = Surface.raycast(sx, sy, inst.gx, inst.gy, RAY_UP * 2 * UNIT)
+  const hit = ray(inst, sx, sy, inst.gx, inst.gy, RAY_UP * 2 * UNIT)
   const lift = far ? FAR_LIFT * UNIT : 0
   inst.feet[i].x = hit ? hit.x - inst.gx * lift : toWorldX(inst, lx, LIFT)
   inst.feet[i].y = hit ? hit.y - inst.gy * lift : toWorldY(inst, lx, LIFT)

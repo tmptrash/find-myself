@@ -10,6 +10,7 @@ export const COMPACT_ASSETS = {
   'cave0/compact/corners.webp': { w: 1774, h: 887, x: 0, y: 0, cw: 1774, ch: 887 },
   'cave0/compact/creature.webp': { w: 1774, h: 887, x: 0, y: 0, cw: 1762, ch: 887 },
   'cave0/compact/eye_line.webp': { w: 2170, h: 725, x: 19, y: 0, cw: 2139, ch: 725 },
+  'cave0/compact/eye_roots.webp': { w: 1446, h: 1087, x: 13, y: 0, cw: 1433, ch: 1083 },
   'cave0/compact/ground_block.webp': { w: 1254, h: 1254, x: 0, y: 0, cw: 1254, ch: 1254 },
   'cave0/compact/ground_stones.webp': { w: 1672, h: 941, x: 0, y: 0, cw: 1672, ch: 941 },
   'cave0/compact/ground_top.webp': { w: 2172, h: 724, x: 0, y: 0, cw: 2172, ch: 724 },

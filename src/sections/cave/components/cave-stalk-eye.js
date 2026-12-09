@@ -6,6 +6,7 @@ import { CAVE_CFG } from '../cfg.js'
 import { closeness, creatureColors, addBulbEye, addStalk, addStalkVein, addThorns, addLeaflets, makePoints, toSegment, dryTone, DRY_MIX, LID_POOL } from '../utils/cave-creature-paint.js'
 import { BULB_EYE } from '../utils/cave-bulb-eye.js'
 import * as Foot from '../utils/cave-stalk-foot.js'
+import * as EyeArt from './cave-stalk-eye-art.js'
 //
 // The stalk-eyes along the corridors under the lake: the forest's
 // stalk-eye grown hostile, each drawn `scale` times as big as its art (its
@@ -65,7 +66,9 @@ const TENSE_EASE = 2
 //
 // Stalk: segments, segment length, widths, contour, lit line; at rest it
 // leans REST_LEAN rad (toward the exit, where the hero comes from) and
-// bows REST_BEND. Sway SWAY rad at
+// bows REST_BEND — one drawn as painted (cfg.art: cave-stalk-eye-art.js)
+// stands as its picture's stalk does, leaning ART_LEAN and bowing
+// ART_BEND (its head over to the left). Sway SWAY rad at
 // SWAY_SPEED (faster by TENSE_SWAY_SPEED when tense), each joint
 // SWAY_LAG behind the one below. It is drawn as a smooth curve through
 // its joints (SMOOTH points a segment), so however it bends — reaching
@@ -79,6 +82,8 @@ const CONTOUR_PAD = 2.4
 const LIGHT_FRAC = 0.35
 const REST_LEAN = -0.18
 const REST_BEND = 0.3
+const ART_LEAN = 0.1
+const ART_BEND = -0.48
 const SWAY = 0.08
 const SWAY_SPEED = 1.1
 const TENSE_SWAY_SPEED = 2.4
@@ -338,6 +343,7 @@ const HALF = 0.5
  * @param {(strength: number) => void} [cfg.onThrash] - Blinded, it tosses its head (as hard as `strength`, 0 … 1)
  * @param {(prey: *) => boolean} [cfg.perch] - Whether the hero may stand on its head while it holds this prey (none: never; see PERCH_SHARE)
  * @param {(x: number) => number|null} [cfg.groundAt] - Its floor's top at a world X (null: none there; see BURY_SLACK)
+ * @param {boolean} [cfg.art=false] - Drawn as painted (eye_roots.png: cave-stalk-eye-art.js) instead of by code
  * @param {() => {left: number, top: number, right: number, bottom: number}} cfg.getView - Visible world rect
  * @returns {Object} Stalk-eye inst
  */
@@ -431,7 +437,8 @@ export function create(cfg) {
     thrashIn: 0,
     toss: 0,
     tossTo: 0,
-    hidden: false
+    hidden: false,
+    art: cfg.art ? EyeArt.create({ k, length: SEGMENTS * SEG_LEN * scale }) : null
   }
   inst.paint = inst.colors
   inst.line = inst.perch ? { moving: true, id: `stalkEye${inst.seed}`, span: () => perchSpan(inst), at: px => perchAt(inst, px) } : null
@@ -1194,12 +1201,14 @@ function poseStalk(inst) {
   const pts = inst.pts
   const relax = Math.max(0, 1 - Math.abs(inst.bow) / LEAN)
   const droop = Math.sign(REST_LEAN) * (SPENT_DROOP * Math.max(inst.spent, 1 - inst.awake) + DRY_DROOP * inst.dry)
+  const lean = inst.art ? ART_LEAN : REST_LEAN
+  const bend = inst.art ? ART_BEND : REST_BEND
   pts[0].x = inst.x
   pts[0].y = inst.y
   for (let i = 1; i <= SEGMENTS; i++) {
     const u = i / SEGMENTS
     const sway = (Math.sin(inst.time * SWAY_SPEED - i * SWAY_LAG) * SWAY + Math.sin(inst.joltT * JOLT_HZ - i * SWAY_LAG) * JOLT * inst.jolt) * u * (1 - inst.dry)
-    const a = -Math.PI / 2 + (REST_LEAN + REST_BEND * u) * relax + sway + (inst.bow + inst.toss) * u + droop * u
+    const a = -Math.PI / 2 + (lean + bend * u) * relax + sway + (inst.bow + inst.toss) * u + droop * u
     pts[i].x = pts[i - 1].x + Math.cos(a) * inst.segLen
     pts[i].y = pts[i - 1].y + Math.sin(a) * inst.segLen
   }
@@ -1265,6 +1274,7 @@ function tickBlink(inst, dt) {
 //
 function onDraw(inst) {
   if (inst.hidden || isOutOfView(inst)) return
+  if (inst.art) return onDrawArt(inst)
   const { batch, paint: colors } = inst
   Foot.addRoots(batch, inst.foot, colors, CONTOUR_PAD, LIGHT_FRAC)
   smoothStalk(inst)
@@ -1289,6 +1299,43 @@ function addEye(inst) {
   inst.eye.way = Math.atan2(inst.eye.y - from.y, inst.eye.x - from.x)
   inst.eye.arm = inst.arm
   addBulbEye(inst.batch, inst.eye, inst.paint, EYE_CONTOUR)
+}
+//
+// Drawn as painted (cave-stalk-eye-art.js): its thorns (under the stalk),
+// the stalk, its neck and its loops' far halves, the impulse climbing
+// it, then its head and eye (coiled round prey, those go over it — but
+// under the hero standing on it).
+//
+function onDrawArt(inst) {
+  smoothStalk(inst)
+  inst.arm > 0 && addThorns(inst.batch, inst.smooth, inst.wBase, inst.tipW, inst.thorns, inst.paint)
+  PolyBatch.flush(inst.batch, inst.k)
+  EyeArt.drawStalk(inst.art, inst.reach, inst.dry)
+  EyeArt.drawCoil(inst.art, inst.reach[SEGMENTS - 1], inst.reach[SEGMENTS], inst.loops, inst.front, inst.loopCount, false, inst.dry)
+  inst.surge >= 0 && addSurge(inst)
+  PolyBatch.flush(inst.batch, inst.k)
+  ;(inst.loopCount === 0 || inst.ridden) && drawArtHead(inst)
+}
+//
+// Coiled round prey, drawn as painted: its loops' near halves and its
+// head (not with the hero on it), over the prey.
+//
+function onDrawArtOver(inst) {
+  EyeArt.drawCoil(inst.art, inst.reach[SEGMENTS - 1], inst.reach[SEGMENTS], inst.loops, inst.front, inst.loopCount, true, inst.dry)
+  inst.ridden || drawArtHead(inst)
+}
+//
+// Its painted head, turned the way its stalk runs into it (as addEye),
+// the eye in it looking as its own would (its look and pupil to their
+// reach and rest).
+//
+function drawArtHead(inst) {
+  const n = inst.loopCount
+  const eye = inst.eye
+  const from = n > 1 ? inst.loops[n - 2] : n === 1 ? inst.reach[SEGMENTS] : inst.reach[SEGMENTS - 1]
+  eye.way = Math.atan2(eye.y - from.y, eye.x - from.x)
+  const reach = eye.r * LOOK_FRAC
+  EyeArt.drawHead(inst.art, eye, eye.lookX / reach, eye.lookY / reach, eye.pupilR / (eye.r * PUPIL_RELAXED), inst.dry)
 }
 //
 // The stalk's smooth line (inst.smooth): a Catmull-Rom curve through its
@@ -1320,6 +1367,7 @@ function catmullRom(a, b, c, d, t) {
 //
 function onDrawOver(inst) {
   if (inst.hidden || inst.loopCount === 0 || isOutOfView(inst)) return
+  if (inst.art) return onDrawArtOver(inst)
   addLoops(inst, true)
   inst.ridden || addEye(inst)
   PolyBatch.flush(inst.batch, inst.k)

@@ -208,6 +208,7 @@ const FEELER_AT = toFrame(FEELER_ROOT)
  * @param {number} cfg.x - World X of its spot
  * @param {number} cfg.y - World Y of its spot
  * @param {number} cfg.top - World Y it lands under
+ * @param {(x: number, y: number) => void} [cfg.onJump] - It springs off its surface at (x, y)
  * @returns {Object} Grasshopper inst
  */
 export function create(cfg) {
@@ -256,7 +257,8 @@ export function create(cfg) {
     knee: { x: 0, y: 0 },
     sim: { x: 0, y: 0, vx: 0, vy: 0 },
     ahead: { x: 0, y: 0, nx: 0, ny: -1, tx: 1, ty: 0 },
-    legsAway: false
+    legsAway: false,
+    onJump: cfg.onJump ?? null
   }
   const at = nearestOn(inst, cfg.x, cfg.y, Infinity)
   at && settleOn(inst, at.run, at.s, inst.way)
@@ -557,10 +559,11 @@ function meet(x1, y1, x2, y2) {
   return null
 }
 //
-// Off its surface: the jump it planned, its jumping legs' feet held on
-// the soil while those legs straighten.
+// Off its surface (heard: cfg.onJump): the jump it planned, its jumping
+// legs' feet held on the soil while those legs straighten.
 //
 function springOff(inst) {
+  inst.onJump?.(inst.x, inst.y)
   inst.mode = MODE.AIR
   inst.airFor = 0
   inst.flyFor = inst.launchFly

@@ -23,6 +23,7 @@ import * as UpperLake from './cave-upper-lake.js'
 import * as Platform from './cave-platform.js'
 import * as Fireflies from '../components/cave-fireflies.js'
 import * as DeathFireflies from '../../../components/death-fireflies.js'
+import * as PitRoots from '../components/cave-pit-roots.js'
 import * as StalkEye from '../components/cave-stalk-eye.js'
 import * as StalkRoots from '../components/cave-stalk-roots.js'
 import * as ThornShooter from '../components/cave-thorn-shooter.js'
@@ -44,6 +45,7 @@ import * as HeldHero from '../components/cave-held-hero.js'
 import * as Pads from '../components/cave-pads.js'
 import * as Trumpet from '../components/cave-trumpet.js'
 import * as Atlas from './cave-atlas.js'
+import * as EyeRootsArt from './cave-eye-roots-art.js'
 import * as Scene from './cave-scene.js'
 import * as LakeBed from './cave-lake-bed.js'
 import * as Layout from './cave-layout.js'
@@ -315,12 +317,13 @@ const SPLASH_HEAR = 1400
 // witherPit) withering is heard WITHER_HEAR px off; the slug's splat
 // on the guarding stalk-eye's head and the head tossing SLUG_HEAR px; the
 // flies' buzz and the grasshoppers' wings BUZZ_HEAR px (cave-sound.js
-// setBuzz, setWings).
+// setBuzz, setWings); a grasshopper springing off HOP_HEAR px.
 //
 const WITHER_HEAR = 1400
 const PIT_WITHER = 6
 const SLUG_HEAR = 1400
 const BUZZ_HEAR = 420
+const HOP_HEAR = 600
 const LUNGE_SNAP = 0.45
 //
 // The giant's breath carries farther: full near the hero, gone BREATH_HEAR
@@ -819,7 +822,7 @@ export function create(k, opts = {}) {
   CanvasBackdrop.applyCanvasBackdrop(k, CAVE_CFG.colors.frame)
   const ready = Atlas.isLoaded() && hasPicture(EYE_ART.CAVE)
   ready && build(k, opts)
-  built = ready ? Promise.resolve() : Promise.all([Atlas.load(), loadPictures([EYE_ART.CAVE])]).then(() => inFrame(k, () => build(k, opts)), err => inFrame(k, () => failed(err)))
+  built = ready ? Promise.resolve() : Promise.all([Atlas.load(), EyeRootsArt.load(), loadPictures([EYE_ART.CAVE])]).then(() => inFrame(k, () => build(k, opts)), err => inFrame(k, () => failed(err)))
 }
 
 /**
@@ -979,6 +982,7 @@ function build(k, opts) {
     flyThreats: [],
     threatCount: 0,
     pitEye: -1,
+    pitRoots: null,
     pitDry: get(KEY_PIT_DRY, false),
     pitWither: 0,
     pitWithering: false,
@@ -1046,7 +1050,7 @@ function build(k, opts) {
   const getHeroPos = () => heroPos(inst)
   const getView = () => View.worldRect(inst.view)
   const eyeFloors = Layout.STALK_EYES.map(floorOf)
-  inst.stalkEyes = Layout.STALK_EYES.map((spot, i) => StalkEye.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, sleeps: spot.sleeps, gentle: spot.gentle, watchful: Boolean(spot.guard), heedNear: (x, y, r) => preyMotionNear(inst, x, y, r), getView, motionNear: (x, y, r) => motionNear(inst, x, y, r), findSight: (x, y, r, out) => sightNear(inst, x, y, r, out), findPrey: (x, y, r) => stalkEyePrey(inst, x, y, r, spot.guard ?? 0), shapeOf: (prey, out) => coiledShape(inst, prey, out), mayTake: prey => mayCoil(inst, prey, i), onCatch: prey => onCoilCatch(inst, prey, i), onLetGo: prey => onCoilLetGo(inst, prey, i), onThrash: strength => onEyeThrash(inst, i, strength), perch: spot.perch ? spares : null, groundAt: x => soilTop(eyeFloors[i], x) }))
+  inst.stalkEyes = Layout.STALK_EYES.map((spot, i) => StalkEye.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, sleeps: spot.sleeps, gentle: spot.gentle, watchful: Boolean(spot.guard), heedNear: (x, y, r) => preyMotionNear(inst, x, y, r), getView, motionNear: (x, y, r) => motionNear(inst, x, y, r), findSight: (x, y, r, out) => sightNear(inst, x, y, r, out), findPrey: (x, y, r) => stalkEyePrey(inst, x, y, r, spot.guard ?? 0), shapeOf: (prey, out) => coiledShape(inst, prey, out), mayTake: prey => mayCoil(inst, prey, i), onCatch: prey => onCoilCatch(inst, prey, i), onLetGo: prey => onCoilLetGo(inst, prey, i), onThrash: strength => onEyeThrash(inst, i, strength), perch: spot.perch ? spares : null, groundAt: x => soilTop(eyeFloors[i], x), art: Boolean(spot.pit) }))
   inst.guard = Layout.STALK_EYES.findIndex(spot => spot.guard)
   inst.pitEye = Layout.STALK_EYES.findIndex(spot => spot.pit)
   get(KEY_GUARD_BLIND, false) && blindGuard(inst, true)
@@ -1057,11 +1061,12 @@ function build(k, opts) {
   const shooterRoots = Layout.THORN_SHOOTERS.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.shooters[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, dries: StalkRoots.DRIES.SHOOTERS, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => ThornShooter.rouse(inst.shooters[i]) }))
   StalkRoots.bond(rootNet, shooterRoots[0], shooterRoots[1])
   inst.stalkRoots = [
-    ...Layout.STALK_EYES.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.stalkEyes[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, dries: spot.pit ? StalkRoots.DRIES.PIT : undefined, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => StalkEye.enrage(inst.stalkEyes[i]) })),
+    ...Layout.STALK_EYES.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.stalkEyes[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, dries: spot.pit ? StalkRoots.DRIES.PIT : undefined, unseen: Boolean(spot.pit), isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => StalkEye.enrage(inst.stalkEyes[i]) })),
     ...shooterRoots
   ]
+  inst.pitRoots = inst.pitEye >= 0 ? PitRoots.create({ k, ...rootedOn(Layout.STALK_EYES[inst.pitEye]), z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) }) : null
   inst.pitEye >= 0 && inst.pitDry && dryPit(inst, 1)
-  inst.pitEye >= 0 && Eco.setPitRoot(inst.eco, StalkRoots.nearestOnRoot(inst.stalkRoots[inst.pitEye], Layout.PIT.x, rootedOn(Layout.STALK_EYES[inst.pitEye]).y + Layout.PIT.deep, { x: 0, y: 0 }))
+  inst.pitRoots && Eco.setPitRoot(inst.eco, PitRoots.gnawSpot(inst.pitRoots, Layout.PIT.x, rootedOn(Layout.STALK_EYES[inst.pitEye]).y + Layout.PIT.deep, { x: 0, y: 0 }))
   inst.bubbles = Bubbles.create({ k, lake, onPop: (x, r) => onBubblePop(inst, x, r) })
   inst.pool = Pool.create(k)
   inst.poolBank = () => Pool.drawBank(inst.pool)
@@ -1268,7 +1273,14 @@ function createJumpers(inst) {
 function newHopper(inst, i) {
   const spot = inst.hopperHomes[i % inst.hopperHomes.length]
   const off = i < inst.hopperHomes.length ? 0 : (Math.random() * 2 - 1) * JUMPER_SPREAD
-  return Hopper.create({ k: inst.k, parts: inst.jumperParts, x: spot.x + off, y: spot.y, top: Layout.JUMPER_TOP })
+  return Hopper.create({ k: inst.k, parts: inst.jumperParts, x: spot.x + off, y: spot.y, top: Layout.JUMPER_TOP, onJump: (x, y) => onHopperJump(inst, x, y) })
+}
+//
+// A grasshopper springs off: a light, soft push-off, as loud as it is
+// near the hero.
+//
+function onHopperJump(inst, x, y) {
+  CaveSound.playHop(inst.caveSound, CaveSound.nearOf(heroFocus(inst), x, y, HOP_HEAR))
 }
 function newFly(inst, i) {
   const spot = inst.flyHomes[i % inst.flyHomes.length]
@@ -1952,6 +1964,7 @@ function dryPit(inst, share) {
   inst.pitWither = share
   StalkEye.setDry(inst.stalkEyes[inst.pitEye], share)
   StalkRoots.setDry(inst.rootNet, StalkRoots.DRIES.PIT, share)
+  PitRoots.setDry(inst.pitRoots, share)
 }
 //
 // The woodlice shut in the pit have gnawed its stalk-eye's roots through:

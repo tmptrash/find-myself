@@ -294,20 +294,47 @@ const SQUEAK_VARY = 0.15
 const SQUEAK_TRILL = 0.03
 const SQUEAK_TRILL_HZ = 38
 //
-// The grasshoppers' wings flapping: WING_VOICES voices, each a dry
-// papery rattle — noise in a band about WING_BAND Hz (Q WING_Q) chopped
-// at about WING_HZ beats a second (each voice WING_HZ_VARY of it apart:
-// WING_CHOP of its loudness taken at every beat's off half) — WING_GAIN
-// loud with a grasshopper flying right by the hero. The level gives each
-// voice a grasshopper flapping near him (setWings).
+// The grasshoppers' wings flapping: WING_VOICES voices, each buzzing as a
+// fly does (see BUZZ_VOICES) but bigger — a sawtooth lower, about WING_HZ
+// (the voices WING_SPREAD of it apart), wobbling WING_WOBBLE of its pitch
+// at WING_WOBBLE_HZ … half again, through a band about WING_BAND Hz (Q
+// WING_Q), its beats heard in its loudness: WING_FLUTTER of it at
+// WING_FLUTTER_HZ … half again — and a faint papery rasp in it (noise
+// about WING_RASP_BAND Hz, Q WING_RASP_Q, WING_RASP of the buzz's
+// loudness, beating with it) — WING_GAIN loud with a grasshopper flying
+// right by the hero. The level gives each voice a grasshopper flapping
+// near him (setWings).
 //
 export const WING_VOICES = 3
-const WING_BAND = 3800
-const WING_Q = 1.3
-const WING_HZ = 14
-const WING_HZ_VARY = 0.12
-const WING_CHOP = 0.85
-const WING_GAIN = 0.12
+const WING_HZ = 130
+const WING_SPREAD = 0.3
+const WING_WOBBLE = 0.05
+const WING_WOBBLE_HZ = 2.5
+const WING_BAND = 650
+const WING_Q = 0.8
+const WING_FLUTTER = 0.45
+const WING_FLUTTER_HZ = 14
+const WING_RASP = 0.25
+const WING_RASP_BAND = 2600
+const WING_RASP_Q = 1.2
+const WING_GAIN = 0.05
+//
+// A grasshopper springing off: a light, soft push-off — a little puff of
+// low noise (HOP_LP Hz, HOP_TIME s) with a faint soft tap in it (a sine
+// gliding HOP_TAP_FROM → HOP_TAP_TO Hz over HOP_TAP_TIME s, HOP_TAP_SHARE
+// as loud), each a little different (HOP_JITTER of its pitch,
+// HOP_LOUD_VARY of its loudness): HOP_GAIN loud by the hero.
+//
+const HOP_GAIN = 0.06
+const HOP_LP = 900
+const HOP_TIME = 0.07
+const HOP_TAP_FROM = 260
+const HOP_TAP_TO = 140
+const HOP_TAP_TIME = 0.06
+const HOP_TAP_ATTACK = 0.006
+const HOP_TAP_SHARE = 0.6
+const HOP_JITTER = 0.2
+const HOP_LOUD_VARY = 0.3
 //
 // The flies' buzz: BUZZ_VOICES voices, each a sawtooth about BUZZ_HZ (the
 // voices BUZZ_SPREAD of it apart) wobbling BUZZ_WOBBLE of its pitch at
@@ -823,6 +850,21 @@ export function playRustle(inst, near) {
 }
 
 /**
+ * A grasshopper springing off the soil: a light, soft push-off (see
+ * HOP_GAIN).
+ * @param {Object} inst - Cave sound instance
+ * @param {number} near - 1 by the hero, falling off with distance
+ */
+export function playHop(inst, near) {
+  if (!ready(inst) || near <= 0) return
+  const at = inst.ctx.currentTime
+  const pitch = 1 + (Math.random() - HALF) * HOP_JITTER
+  const gain = HOP_GAIN * near * vary(HOP_LOUD_VARY)
+  softBurst(inst, inst.brown, at, 'lowpass', HOP_LP * pitch, 1, HOP_TIME, gain)
+  padTone(inst, at, HOP_TAP_FROM * pitch, HOP_TAP_TO * pitch, HOP_TAP_ATTACK, HOP_TAP_TIME, gain * HOP_TAP_SHARE)
+}
+
+/**
  * A newt's footfall on the soil: deeper than a runner's rustle (see
  * NEWT_STEP_GAIN), as quick.
  * @param {Object} inst - Cave sound instance
@@ -1154,27 +1196,45 @@ export function stop(inst) {
 // stopped with the bus's loops).
 //
 function buzzVoice(inst, i) {
-  if (inst.buzz[i]) return inst.buzz[i]
+  inst.buzz[i] ??= humVoice(inst, {
+    pitch: BUZZ_HZ * (1 + (i / BUZZ_VOICES - HALF) * BUZZ_SPREAD),
+    wobble: BUZZ_WOBBLE,
+    wobbleHz: BUZZ_WOBBLE_HZ,
+    band: BUZZ_BAND,
+    q: BUZZ_Q,
+    flutter: BUZZ_FLUTTER,
+    flutterHz: BUZZ_FLUTTER_HZ,
+    rasp: 0
+  })
+  return inst.buzz[i]
+}
+//
+// An insect's hum (made silent): a sawtooth at `pitch` wobbling `wobble`
+// of it at `wobbleHz` … half again, through a band about `band` Hz (Q
+// `q`) — with `rasp` as loud a noise band in it (WING_RASP_BAND) — its
+// loudness fluttering `flutter` of it at `flutterHz` … half again; its
+// nodes kept in the bus's loops.
+//
+function humVoice(inst, cfg) {
   const { ctx } = inst
   const now = ctx.currentTime
-  const pitch = BUZZ_HZ * (1 + (i / BUZZ_VOICES - HALF) * BUZZ_SPREAD)
   const osc = ctx.createOscillator()
   osc.type = 'sawtooth'
-  osc.frequency.value = pitch
+  osc.frequency.value = cfg.pitch
   const wobble = ctx.createOscillator()
-  wobble.frequency.value = BUZZ_WOBBLE_HZ * (1 + Math.random() * HALF)
+  wobble.frequency.value = cfg.wobbleHz * (1 + Math.random() * HALF)
   const depth = ctx.createGain()
-  depth.gain.value = pitch * BUZZ_WOBBLE
+  depth.gain.value = cfg.pitch * cfg.wobble
   const band = ctx.createBiquadFilter()
   band.type = 'bandpass'
-  band.frequency.value = BUZZ_BAND
-  band.Q.value = BUZZ_Q
+  band.frequency.value = cfg.band
+  band.Q.value = cfg.q
   const flutter = ctx.createGain()
-  flutter.gain.value = 1 - BUZZ_FLUTTER
+  flutter.gain.value = 1 - cfg.flutter
   const flap = ctx.createOscillator()
-  flap.frequency.value = BUZZ_FLUTTER_HZ * (1 + Math.random() * HALF)
+  flap.frequency.value = cfg.flutterHz * (1 + Math.random() * HALF)
   const flapDepth = ctx.createGain()
-  flapDepth.gain.value = BUZZ_FLUTTER
+  flapDepth.gain.value = cfg.flutter
   const level = ctx.createGain()
   level.gain.value = 0
   const pan = ctx.createStereoPanner()
@@ -1190,9 +1250,31 @@ function buzzVoice(inst, i) {
   osc.start(now)
   wobble.start(now)
   flap.start(now)
-  inst.loops.push([osc, wobble, depth, band, flutter, flap, flapDepth, level, pan])
-  inst.buzz[i] = { level, pan }
-  return inst.buzz[i]
+  const nodes = [osc, wobble, depth, band, flutter, flap, flapDepth, level, pan]
+  cfg.rasp > 0 && nodes.push(...raspInto(inst, flutter, cfg.rasp, now))
+  inst.loops.push(nodes)
+  return { level, pan }
+}
+//
+// The rasp in a hum: looped noise in its band (WING_RASP_BAND, Q
+// WING_RASP_Q), `share` as loud, into the hum's fluttering gain; its nodes.
+//
+function raspInto(inst, flutter, share, now) {
+  const { ctx } = inst
+  const src = ctx.createBufferSource()
+  src.buffer = inst.white
+  src.loop = true
+  const band = ctx.createBiquadFilter()
+  band.type = 'bandpass'
+  band.frequency.value = WING_RASP_BAND
+  band.Q.value = WING_RASP_Q
+  const g = ctx.createGain()
+  g.gain.value = share
+  src.connect(band)
+  band.connect(g)
+  g.connect(flutter)
+  src.start(now, Math.random() * NOISE_SECONDS)
+  return [src, band, g]
 }
 //
 // One squeak of the slug (see THRASH_SQUEAKS): a tone leaping up and
@@ -1225,41 +1307,20 @@ function squeak(inst, at, gain) {
 }
 //
 // A voice of the grasshoppers' wings (made at its first use, silent; its
-// nodes stopped with the bus's loops): looped noise in its band, chopped
-// by a square wave at its beat.
+// nodes stopped with the bus's loops): a hum as the flies' (see
+// WING_VOICES).
 //
 function wingVoice(inst, i) {
-  if (inst.wings[i]) return inst.wings[i]
-  const { ctx } = inst
-  const now = ctx.currentTime
-  const src = ctx.createBufferSource()
-  src.buffer = inst.white
-  src.loop = true
-  const band = ctx.createBiquadFilter()
-  band.type = 'bandpass'
-  band.frequency.value = WING_BAND
-  band.Q.value = WING_Q
-  const chop = ctx.createGain()
-  chop.gain.value = 1 - WING_CHOP * HALF
-  const beat = ctx.createOscillator()
-  beat.type = 'square'
-  beat.frequency.value = WING_HZ * (1 + (i / WING_VOICES - HALF) * WING_HZ_VARY)
-  const beatDepth = ctx.createGain()
-  beatDepth.gain.value = WING_CHOP * HALF
-  const level = ctx.createGain()
-  level.gain.value = 0
-  const pan = ctx.createStereoPanner()
-  beat.connect(beatDepth)
-  beatDepth.connect(chop.gain)
-  src.connect(band)
-  band.connect(chop)
-  chop.connect(level)
-  level.connect(pan)
-  pan.connect(inst.out)
-  src.start(now, Math.random() * NOISE_SECONDS)
-  beat.start(now)
-  inst.loops.push([src, band, chop, beat, beatDepth, level, pan])
-  inst.wings[i] = { level, pan }
+  inst.wings[i] ??= humVoice(inst, {
+    pitch: WING_HZ * (1 + (i / WING_VOICES - HALF) * WING_SPREAD),
+    wobble: WING_WOBBLE,
+    wobbleHz: WING_WOBBLE_HZ,
+    band: WING_BAND,
+    q: WING_Q,
+    flutter: WING_FLUTTER,
+    flutterHz: WING_FLUTTER_HZ,
+    rasp: WING_RASP
+  })
   return inst.wings[i]
 }
 //

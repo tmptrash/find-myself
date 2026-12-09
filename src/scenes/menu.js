@@ -86,17 +86,19 @@ const LEVELS = [
 //
 // Layout in design px at MENU_REF_HEIGHT, scaled with the window height (and
 // with the width on a narrow window — a phone held upright — so the key hint
-// fits across at MENU_REF_WIDTH); a touch device held on its side lays it
-// out for MENU_TOUCH_REF_HEIGHT instead (its screen is small: at the
-// desktop's height its rows were too small to read and tap); the column
-// stands at MENU_COLUMN_X_FRAC of the width, never so far left that the
-// level panel leaves the screen (MENU_PANEL_MIN_MARGIN) — on its side,
-// nor that it runs under the fullscreen and back buttons at the left
-// edge — centred on MENU_COLUMN_Y_FRAC of the height.
+// fits across at MENU_REF_WIDTH). A phone or a tablet (a touch device, or a
+// window under MENU_SMALL_SIDE CSS px across its short side) lays it out
+// by its long and short sides whichever way it is held, so the panel is
+// as big on its side as upright (by its height there its rows came out
+// too small to read and tap). The column stands at MENU_COLUMN_X_FRAC of
+// the width, never so far left that the level panel leaves the screen
+// (MENU_PANEL_MIN_MARGIN) — on a touch device on its side, nor that it
+// runs under the fullscreen and back buttons at the left edge — centred
+// on MENU_COLUMN_Y_FRAC of the height.
 //
 const MENU_REF_HEIGHT = 1080
 const MENU_REF_WIDTH = 760
-const MENU_TOUCH_REF_HEIGHT = 560
+const MENU_SMALL_SIDE = 600
 const MENU_PANEL_MIN_MARGIN = 12
 //
 // On small layouts (a phone) the hero cursor shrinks with the layout like the
@@ -115,9 +117,9 @@ const MENU_HINT_BOTTOM = 26
 // last rows. The card shows the selected level's own ground at
 // PANEL_ART_ALPHA over its colour at PANEL_FILL_ALPHA, alive: for the
 // forest the inside of a cloud, its puffs drifting; for the cave its far
-// wall over its soil, a runner hunting fireflies there. It is drawn inside
-// the card's rounded
-// shape (a stencil mask); over it a lit top band fading out over
+// wall over its soil, a runner hunting the flies buzzing there. It is
+// drawn inside the card's rounded shape (a stencil mask); over it a lit
+// top band fading out over
 // PANEL_LIGHT_SHARE of its height and a thin dark contour. Its pictures are
 // baked once per live k and window size, film grain included. A new
 // selection cross-fades the cards at MENU_PANEL_FADE_RATE per second.
@@ -490,7 +492,7 @@ export function sceneMenu(k) {
     k.add([k.z(MENU_VEIL_Z), { draw: () => drawBackdropVeil(inst) }])
     inst.panel = loadMenuPanel(k, layout)
     inst.panelDraws = createPanelDraws(inst)
-    inst.cavePanel = CaveMenuPanel.create({ k, panel: inst.panel, ground: caveGround(layout) })
+    inst.cavePanel = CaveMenuPanel.create({ k, panel: inst.panel, ground: caveGround(layout), onBuzz: (i, near, ear, x) => CaveSound.setBuzz(caveSound, i, near, ear, x) })
     inst.panelCave = levels[selected].section === CAVE_SECTION ? 1 : 0
     k.add([k.z(MENU_PANEL_Z), { draw: () => drawMenuPanel(inst) }])
     k.add([k.z(MENU_ICON_Z), { draw: () => drawLevelIcons(inst) }])
@@ -625,7 +627,10 @@ function buildMenuLevel(level, index, layout, progress) {
 //
 function computeMenuLayout(k) {
   const side = isTouchDevice() && k.width() > k.height()
-  const s = Math.min(k.height() / (side ? MENU_TOUCH_REF_HEIGHT : MENU_REF_HEIGHT), k.width() / MENU_REF_WIDTH)
+  const small = isTouchDevice() || Math.min(window.innerWidth, window.innerHeight) < MENU_SMALL_SIDE
+  const long = small ? Math.max(k.width(), k.height()) : k.height()
+  const across = small ? Math.min(k.width(), k.height()) : k.width()
+  const s = Math.min(long / MENU_REF_HEIGHT, across / MENU_REF_WIDTH)
   const step = MENU_ITEM_STEP * s
   const panelReach = (MENU_HERO_GAP + MENU_PANEL_LEFT_PAD + MENU_PANEL_PAD) * s + MENU_PANEL_MIN_MARGIN + (side ? hudRightWorldX(k) : 0)
   const columnX = Math.round(Math.max(k.width() * MENU_COLUMN_X_FRAC, panelReach))
@@ -1163,7 +1168,7 @@ function drawMenuPanel(inst) {
   const pos = k.vec2(panel.x1 - panel.pad, panel.y1 - panel.pad)
   const cave = inst.panelCave
   //
-  // The cave look whole and opaque underneath (its runner and fireflies
+  // The cave look whole and opaque underneath (its runner and flies
   // with it), the forest look over it fading: every part of a look comes
   // in at once.
   //
@@ -1207,7 +1212,7 @@ function drawPanelCloud(inst) {
 }
 //
 // The cave card's ground: the cave's far wall, its soil (the cave eye grows
-// out of it) and the runner hunting fireflies over it (cave-menu-panel.js).
+// out of it) and the runner hunting the flies over it (cave-menu-panel.js).
 //
 function drawPanelCave(inst) {
   CaveMenuPanel.onDraw(inst.cavePanel)

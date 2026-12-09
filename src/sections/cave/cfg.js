@@ -822,6 +822,31 @@ export const CAVE_CFG = {
     dry: '#7a6446'              // A withered thorn shooter: every colour of it goes toward this dry, dead-grass brown
   },
   //
+  // The depths' stalk-eye as painted (eye_roots.png: cave-stalk-eye-art.js)
+  // and its roots under the pit (cave-pit-roots.js): the picture pulled
+  // `shadeAmount` toward `shade` (the roots, in the soil, `rootsShade`
+  // of the way toward `rootsDark`); the eye drawn live in its painted
+  // opening — its white, the white's shaded top under the upper lid, the
+  // iris's rim, body and the olive ring round its pupil, the pupil and
+  // its glint — and the lids that shut over it: their flesh and the lit
+  // rim along their edge.
+  //
+  rootEye: {
+    shade: '#0b1216',           // The cave's dark the stalk is pulled toward
+    shadeAmount: 0.18,
+    rootsDark: '#24100e',       // Deep soil-red the roots go toward
+    rootsShade: 0.35,
+    sclera: '#e6d9cb',          // Eye white, warm cream as painted
+    scleraShade: '#b59486',     // Its shaded top under the upper lid
+    irisRim: '#8f3c10',         // Iris rim, burnt orange
+    iris: '#cf7d1f',            // Iris body, amber-orange
+    irisInner: '#6f7a3a',       // Olive ring round the pupil
+    pupil: '#0c0a0b',           // Pupil
+    glint: '#f3efe8',           // Glint on the pupil
+    lid: '#b8483f',             // Lid flesh, the painted lids' red
+    lidLight: '#ec9a7c'         // Lit rim along a lid's edge
+  },
+  //
   // The layers panel (cave-layers.js, `?layers=1`): its see-through
   // backing (panel, panelAlpha of it showing), its text, and the bones
   // and bend points of the animal it watches.

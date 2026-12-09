@@ -133,6 +133,7 @@ const glowFor = new WeakSet()
  * @param {Object} cfg.net - The root system's trunk (createNet) its root runs to (and is baked with)
  * @param {string} cfg.on - The floor it stands on (the trunk's line its root runs to: ROOT_LINE)
  * @param {string} [cfg.dries] - The group of DRIES its root dries with as its plant withers (see DRY_INKS); none: it never dries
+ * @param {boolean} [cfg.unseen=false] - Its root is not painted (a picture of its roots shows them: cave-pit-roots.js) — the impulses still run up it
  * @returns {Object} Roots inst
  */
 export function create(cfg) {
@@ -162,32 +163,9 @@ export function create(cfg) {
     at: k.vec2(0, 0)
   }
   inst.nextIn = between(rng, PULSE.every)
-  const rootlets = RootNet.sproutAll(rng, inst.roots[0], RootNet.NECK, keepsRootlet)
-  cfg.net.branches.push(inst.roots[0])
-  cfg.net.rootlets.push(...rootlets)
-  inst.dries && (cfg.net.dry[inst.dries].roots.push(root.main), cfg.net.dry[inst.dries].rootlets.push(...rootlets))
+  cfg.unseen || paintWith(inst, cfg.net, root)
   k.add([k.z(cfg.z), { draw: () => onDraw(inst) }])
   return inst
-}
-
-/**
- * The point of its root nearest a world point (written to out).
- * @param {Object} inst - Roots inst
- * @param {number} x - World X
- * @param {number} y - World Y
- * @param {{x: number, y: number}} out - Written
- * @returns {{x: number, y: number}} out
- */
-export function nearestOnRoot(inst, x, y, out) {
-  let best = Infinity
-  for (const p of inst.roots[0][0]) {
-    const d = Math.hypot(p.x - x, p.y - y)
-    if (d >= best) continue
-    best = d
-    out.x = p.x
-    out.y = p.y
-  }
-  return out
 }
 
 /**
@@ -305,6 +283,16 @@ export function feel(inst, x, y) {
 export function onDraw(inst) {
   if (inst.isShown && !inst.isShown()) return
   inst.pulses.length && drawPulses(inst, inst.getView())
+}
+//
+// A stalk-eye's root (its rootlets sprouted) baked with the root system's
+// — and with its drying group's.
+//
+function paintWith(inst, net, root) {
+  const rootlets = RootNet.sproutAll(inst.rng, inst.roots[0], RootNet.NECK, keepsRootlet)
+  net.branches.push(inst.roots[0])
+  net.rootlets.push(...rootlets)
+  inst.dries && (net.dry[inst.dries].roots.push(root.main), net.dry[inst.dries].rootlets.push(...rootlets))
 }
 //
 // The root system (none while the stalk-eyes are hidden): its baked cells

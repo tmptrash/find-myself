@@ -440,7 +440,7 @@ export const APHID_HOME = { x1: GUARD_EYE_X + 80, x2: WORLD_W }
 // chamber's stalk-eyes on the mound left to the corridor's end and down
 // the shaft into the top of the depths' slope. Its outline (world [x, y],
 // a shape of its own — never the soil's) runs through the soil round the
-// corridor some 170 px into its ceiling and 160 px into its floor's slab
+// corridor some 230 px into its ceiling and its floor's slab
 // (less where the soil is thinner; under the prong, its top — the slug's
 // way — kept out of it) — its floor's and its ceiling's faces
 // as dark as its air, its edge, feathered `feather` px, fading in the
@@ -454,10 +454,10 @@ export const DARK = {
   x2: 3136,
   y1: 1000,
   y2: 2240,
-  outline: [[3000, 1180], [2900, 1180], [2850, 1180], [2800, 1185], [2750, 1185], [2700, 1170], [2650, 1110], [2600, 1100], [2550, 1100], [2500, 1190], [2450, 1250], [2400, 1310], [2350, 1350], [2300, 1380], [2250, 1400], [1700, 1400], [1200, 1400], [750, 1400], [700, 1390], [300, 1390], [150, 1380], [-60, 1380], [-60, 2080], [330, 2080], [400, 2000], [700, 2000], [800, 2030], [1600, 2030], [1700, 2015], [1750, 1995], [1800, 1985], [1850, 1995], [1900, 2015], [1950, 2030], [2300, 2020], [2350, 1990], [2400, 1970], [2450, 1945], [2500, 1920], [2550, 1895], [2600, 1870], [2650, 1840], [2700, 1815], [2750, 1795], [2800, 1770], [2850, 1730], [2900, 1650], [3000, 1720]],
+  outline: [[3000, 1180], [2900, 1180], [2850, 1180], [2800, 1185], [2750, 1185], [2700, 1170], [2650, 1110], [2600, 1100], [2550, 1100], [2500, 1122], [2450, 1182], [2400, 1250], [2350, 1288], [2300, 1314], [2250, 1330], [700, 1330], [300, 1320], [-60, 1320], [-60, 2080], [330, 2080], [400, 2000], [700, 2030], [800, 2100], [1600, 2105], [1700, 2078], [1750, 2058], [1800, 2048], [1850, 2058], [1900, 2079], [1950, 2096], [2300, 2100], [2350, 2061], [2400, 2040], [2450, 2016], [2500, 1991], [2550, 1965], [2600, 1939], [2650, 1912], [2700, 1886], [2750, 1864], [2800, 1842], [2850, 1800], [2900, 1720], [3000, 1790]],
   feather: 90,
   clear: GUARD_EYE_X - 30,
-  full: 2700,
+  full: 2760,
   deep: 1000
 }
 //
@@ -482,8 +482,9 @@ export const LANTERN = { x: 195, y: BANK_Y, on: HALL_FLOOR_ID }
 // the soil cave-level.js picks — all under JUMPER_TOP; FLY_COUNT flies
 // (cave-fly.js) swarm round the muddy pool in the chamber's pocket, in
 // their zone (FLY_ZONE: over its water and the slope down to it, under
-// JUMPER_TOP — never toward the corridor's dark; cave-level.js lays their
-// spots out in it), each keeping round its own spot. Lifting the hero
+// JUMPER_TOP — room to scatter in, never toward the corridor's dark), each
+// keeping round its own spot right over the pool (FLY_HOME: cave-level.js
+// lays them out there). Lifting the hero
 // (cave-level.js) they carry him over the chamber, his middle as high as
 // FLY_DROP's `over`, and set him down on the prong's top at its x, a
 // little in from its tip — by the slug's way off it.
@@ -491,7 +492,8 @@ export const LANTERN = { x: 195, y: BANK_Y, on: HALL_FLOOR_ID }
 export const HOPPERS = [{ x: 4000, y: 1110 }, { x: 1350, y: 1860 }, { x: 3420, y: 1400 }, { x: 2050, y: 2780 }]
 export const HOPPER_COUNT = 20
 export const FLY_COUNT = 12
-export const FLY_ZONE = { x1: 3700, y1: JUMPER_TOP, x2: WORLD_W - WALL_COLLIDE_W, y2: 1320 }
+export const FLY_ZONE = { x1: 3400, y1: JUMPER_TOP, x2: WORLD_W - WALL_COLLIDE_W, y2: 1320 }
+export const FLY_HOME = { x1: 3880, y1: JUMPER_TOP, x2: WORLD_W - WALL_COLLIDE_W, y2: 1150 }
 export const FLY_DROP = { on: 'prong', x: PRONG.x2 - 70, over: 860 }
 //
 // Bounds for ambient fireflies: the hall under its ceiling (FIREFLY_X2:

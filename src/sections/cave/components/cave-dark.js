@@ -11,8 +11,7 @@ import * as Surface from '../utils/cave-surface.js'
 //   cave's soil blocking light;
 // - every glowing aphid a light APHID_REACH px round, APHID_POWER strong,
 //   in its glow's muted turquoise, wavering APHID_FLICKER of that (its own
-//   breath: its phase); the hero a faint one of his own (HERO_REACH,
-//   HERO_POWER) — enough to see him, not the way;
+//   breath: its phase) — the hero gives none;
 // - for trying it out (`?darklight=1` in the URL only; the game takes no
 //   mouse otherwise): a light as an aphid's (TEST_REACH, TEST_POWER) going
 //   to and fro along the corridor TEST_LIFT px over its floor between
@@ -22,8 +21,6 @@ import * as Surface from '../utils/cave-surface.js'
 const APHID_REACH = 240
 const APHID_POWER = 1.4
 const APHID_FLICKER = 0.12
-const HERO_REACH = 64
-const HERO_POWER = 0.55
 const TEST_REACH = 240
 const TEST_POWER = 1.4
 const TEST_FLICKER = 0.12
@@ -57,7 +54,6 @@ const AREA = {
  * @param {number} cfg.z - Draw layer (over the world, under the HUD)
  * @param {() => {left: number, top: number, right: number, bottom: number}} cfg.getView - Visible world rect
  * @param {() => Array<{x: number, y: number, live: boolean, phase: number}>} cfg.aphids - The glowing aphids (none while they are hidden)
- * @param {() => {x: number, y: number}|null} cfg.heroAt - The hero's middle (null: not about)
  * @param {(out: Array<{x: number, y: number, r: number}>) => number} cfg.shades - Writes the bodies throwing shadows; how many
  * @param {() => number} cfg.ambient - How much light the aphids come into it bring to all of it (0 … 1)
  * @returns {Object} Dark inst
@@ -67,10 +63,8 @@ export function create(cfg) {
   const inst = {
     k,
     aphids: cfg.aphids,
-    heroAt: cfg.heroAt,
     lit: [],
     pool: [],
-    hero: Darkness.makeLight({ x: 0, y: 0, r: HERO_REACH, power: HERO_POWER, color: C.hero }),
     test: null,
     testWay: 1,
     dropped: [],
@@ -101,15 +95,13 @@ export function destroy(inst) {
 }
 //
 // The lights it keeps this frame: one for every glowing aphid (kept in a
-// pool, one a slot), the hero's, the pointer's while trying it out.
+// pool, one a slot), the one going along the corridor while trying it out.
 //
 function lightsOf(inst) {
   const lit = inst.lit
   lit.length = 0
   const aphids = inst.aphids()
   for (let i = 0; i < aphids.length; i++) aphids[i].live && lit.push(aphidLight(inst, lit.length, aphids[i]))
-  const hero = inst.heroAt()
-  hero && lit.push(placed(inst.hero, hero.x, hero.y))
   inst.test && lit.push(inst.test)
   return lit
 }

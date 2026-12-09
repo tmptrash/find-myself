@@ -106,7 +106,7 @@ const PIT_EYE_CLEAR = 240
 // within its own, the climber, a grasshopper, a strider, the slug — and
 // one another, close by (they scatter).
 //
-const FLY_FEAR = { hero: 190, newt: 120, louse: 75, runner: 100, beast: 230, hopper: 90, strider: 80, slug: 100, fly: 34 }
+const FLY_FEAR = { hero: 240, newt: 120, louse: 75, runner: 100, beast: 230, hopper: 90, strider: 80, slug: 100, fly: 34 }
 //
 // Grasshoppers added past one at each spot (the layers panel) are put up
 // to this many px either way off it.
@@ -114,15 +114,16 @@ const FLY_FEAR = { hero: 190, newt: 120, louse: 75, runner: 100, beast: 230, hop
 const JUMPER_SPREAD = 60
 //
 // The flies' spots (Layout.FLY_COUNT of them, more round again: the layers
-// panel): laid out once per page from FLY_SEED, points of their zone
-// (Layout.FLY_ZONE, round the muddy pool: they swarm there and keep in
-// it), FLY_CLEAR px clear of the soil (so none in a burrow's narrow way)
+// panel): laid out once per page from FLY_SEED, points right over the
+// muddy pool (Layout.FLY_HOME: they swarm there, within their zone,
+// Layout.FLY_ZONE), FLY_CLEAR px clear of the soil (so none in a burrow's narrow way)
 // and of the pool's water, none nearer another than FLY_APART px
 // (FLY_TRIES looks at the most).
 // The hero standing still (no faster than HERO_STILL px/s, on the ground,
 // for HERO_CALM s) is no fear of theirs; once he moves — runs, jumps — he
-// is their fear again at once. Muddy from the pool (cave-mud.js) and
-// standing still so in their zone, out of its water, he draws them all,
+// is their fear again at once, muddy or not. Muddy all over from the pool
+// (cave-mud.js) and standing still so a long while (BAIT_STILL s) in their
+// zone, out of its water, he draws them all,
 // fearing nothing else then: they land on him, all round his ellipse
 // (HERO_RX × HERO_RY round HERO_MID_DY under his middle), and once all of
 // them sit on him they lift him and carry him onto the prong
@@ -139,9 +140,10 @@ const HERO_MID_DY = 7
 const HERO_RX = 20
 const HERO_RY = 31
 const FLY_BODY_PAD = 8
+const BAIT_STILL = 3
 const Z_HERO_FLIES = CFG.visual.zIndex.player + 0.15
 const FLY_CLEAR = 40
-const FLY_APART = 55
+const FLY_APART = 45
 const FLY_TRIES = 6000
 //
 // The grasshoppers' spots past Layout.HOPPERS (Layout.HOPPER_COUNT in
@@ -1091,14 +1093,14 @@ function build(k, opts) {
   gnawAt && inst.pitDry && PitRoots.chewThrough(inst.pitRoots, gnawAt.x, gnawAt.y)
   inst.bubbles = Bubbles.create({ k, lake, onPop: (x, r) => onBubblePop(inst, x, r) })
   inst.pool = Pool.create(k)
-  inst.mud = Mud.create({ k })
+  inst.mud = Mud.create({ k, feet: Layout.HERO_FEET_DY, tall: POOL_HEAD })
   inst.poolBank = () => Pool.drawBank(inst.pool)
   inst.upperLake = UpperLake.create(k)
   inst.drip = Drip.create({ k, holes: Layout.CHAMBER_DRIPS.map(spot => dripHole(inst, spot)), onHit: (x, y) => onDripHit(inst, x, y) })
   inst.bridge = StriderBridge.create({ k, striders: inst.striders, from: Pads.crownLine(pads).span().x2, to: Layout.BANK_TIP_X2, stop: inst.trumpet.x })
   createBodies(inst)
   createJumpers(inst)
-  inst.dark = Dark.create({ k, z: Z_DARK, getView, aphids: () => (shows(inst, Layers.LAYER.GLOW_APHID) ? inst.eco.aphids : NO_PREY), heroAt: () => heroPos(inst), shades: out => darkShades(inst, out), ambient: () => inst.darkLift })
+  inst.dark = Dark.create({ k, z: Z_DARK, getView, aphids: () => (shows(inst, Layers.LAYER.GLOW_APHID) ? inst.eco.aphids : NO_PREY), shades: out => darkShades(inst, out), ambient: () => inst.darkLift })
   setMovingLines(inst)
   spawnHero(inst, startPose(inst))
   createHud(inst)
@@ -1333,7 +1335,7 @@ function hopperHomes() {
 function flyHomes() {
   const rng = createSeededRandom(FLY_SEED)
   const out = []
-  const zone = Layout.FLY_ZONE
+  const zone = Layout.FLY_HOME
   for (let n = 0; n < FLY_TRIES && out.length < Layout.FLY_COUNT; n++) {
     const x = zone.x1 + FLY_CLEAR + rng() * (zone.x2 - zone.x1 - FLY_CLEAR * 2)
     const y = zone.y1 + FLY_CLEAR + rng() * (zone.y2 - zone.y1 - FLY_CLEAR * 2)
@@ -1377,7 +1379,7 @@ function updateJumpers(inst) {
   const calm = heroCalm(inst, hero, dt)
   const newts = newtsOut(inst)
   for (let i = 0; i < inst.hoppers.length; i++) Hopper.onUpdate(inst.hoppers[i], dt, hero, nearView(view, inst.hoppers[i]), inst.heroStill, newts)
-  const bait = calm && drawsFlies(inst, hero) ? heroRest(inst, hero) : null
+  const bait = inst.heroStill >= BAIT_STILL && drawsFlies(inst, hero) ? heroRest(inst, hero) : null
   const count = bait ? 0 : flyThreats(inst, calm || FlyLift.isOn(inst.lift) ? null : hero)
   const body = FlyLift.isOn(inst.lift) ? null : heroBody(inst, hero)
   for (let i = 0; i < inst.flies.length; i++) Fly.onUpdate(inst.flies[i], dt, inst.flyThreats, count, nearView(view, inst.flies[i]), body, bait)
@@ -1397,7 +1399,8 @@ function drawsFlies(inst, hero) {
 }
 //
 // All the flies on him: they lift him (no control, no weight: carried
-// along FlyLift's curve onto the prong).
+// along FlyLift's curve onto the prong — standing as on the ground the
+// while, full height and idle, his legs hanging).
 //
 function liftHero(inst, hero) {
   const flies = inst.flies.filter(Fly.isOnHero)
@@ -1406,6 +1409,7 @@ function liftHero(inst, hero) {
   const char = h.character
   dropOffStep(inst)
   h.controlsDisabled = true
+  h.carrierGrounded = true
   char.gravityScale = 0
   char.vel.x = 0
   char.vel.y = 0
@@ -1434,20 +1438,25 @@ function setDown(inst) {
   if (!char?.exists?.()) return
   char.gravityScale = 1
   h.controlsDisabled = false
+  h.carrierGrounded = false
   inst.prevBottom = undefined
   inst.sideX = char.pos.x
   inst.lastFeet = null
 }
 //
-// The pool's mud on him (cave-mud.js): all under its water, he comes out
-// muddy all over; on his way after that it wears off; drawn over him.
+// The pool's mud on him (cave-mud.js): in its water, muddy as high on him
+// as it comes (all over once he has been all under it); on his way after
+// that it wears off (the faster in the air); drawn over him.
 //
 function trackMud(inst, char) {
-  const moved = Math.hypot(char.pos.x - inst.mudX, char.pos.y - inst.mudY)
-  inst.mudX = char.pos.x
-  inst.mudY = char.pos.y
-  inst.underFor > 0 ? Mud.soak(inst.mud) : Mud.wipe(inst.mud, moved)
-  Hero.setLook(inst.heroInst, Mud.lookOf(inst.mud, char.pos.x, char.pos.y, inst.heroInst.direction))
+  const { x, y } = char.pos
+  const feet = y + Layout.HERO_FEET_DY
+  const moved = Math.hypot(x - inst.mudX, y - inst.mudY)
+  const share = inst.underFor > 0 ? 1 : Pool.holds(inst.pool, x, feet) ? (feet - inst.pool.level) / POOL_HEAD : 0
+  inst.mudX = x
+  inst.mudY = y
+  share > 0 ? Mud.soak(inst.mud, share) : Mud.wipe(inst.mud, moved, !char.isGrounded())
+  Hero.setLook(inst.heroInst, Mud.lookOf(inst.mud, x, y, inst.heroInst.direction))
 }
 //
 // The flies' buzz (CaveSound.BUZZ_VOICES voices) and the grasshoppers'
@@ -2385,7 +2394,6 @@ function killHero(inst) {
   const char = hero.character
   inst.dead = true
   inst.underFor = 0
-  Mud.clear(inst.mud)
   inst.deathX = char.pos.x
   inst.deathY = char.pos.y
   inst.lakeDeath = inst.deathX >= Layout.LAKE_X1 && inst.deathX <= Layout.LAKE_X2 && inst.deathY < Layout.PASSAGE_TOP_Y
@@ -2484,6 +2492,7 @@ function updateRespawn(inst) {
   const pose = respawnPose(inst)
   inst.lakeDeath = false
   spawnHero(inst, pose)
+  Mud.clear(inst.mud)
   startRespawnGrace(inst)
   Eco.clearNewtsAt(inst.eco, pose.x, pose.y + Layout.HERO_FEET_DY, RESPAWN_CLEAR)
   Fireflies.burst(inst.fireflies, pose.x, pose.y, RESPAWN_BURST_COUNT)

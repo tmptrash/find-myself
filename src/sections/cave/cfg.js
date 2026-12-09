@@ -860,16 +860,16 @@ export const CAVE_CFG = {
   // src/utils/darkness.js): how much of its light the world there keeps
   // unlit by the entrance (`near`) and deepest in (`far`), the dark's hue
   // and its own air over it; the light of the glowing aphids (their glow's
-  // cyan, muted), of the ambient they bring in, and the hero's own faint one.
+  // cyan, muted) and of the ambient they bring in. Dark enough that nothing
+  // of the corridor's inside reads unlit — its way only felt.
   //
   dark: {
-    near: 0.18,
-    far: 0.07,
+    near: 0.06,
+    far: 0.025,
     tint: '#7fa3bb',            // Cool blue-teal: the unlit cave goes blue-green-black, never grey
     air: '#03111a',             // The dark's air: a deep blue-green black added where it is dark
     aphid: '#9be6d8',           // An aphid's light: soft muted turquoise
-    ambient: '#7cc9bd',         // The light the aphids in the corridor bring to all of it
-    hero: '#d9dccf'             // The faint light round the hero: a pale neutral, just enough to see him
+    ambient: '#7cc9bd'          // The light the aphids in the corridor bring to all of it
   },
   //
   // The depths' stalk-eye as painted (eye_roots.png: cave-stalk-eye-art.js)

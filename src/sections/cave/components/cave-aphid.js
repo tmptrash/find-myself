@@ -37,9 +37,12 @@ import * as Plants from '../utils/cave-plants.js'
 // short of the eye, out of its reach), rich or not. A plant past that eye
 // is never one it moves to as it feeds (nor after a throw): only a try to
 // get by it (below) goes there — while the way past it is barred
-// (cfg.way: its `open` set once the eye is blind). The way open, they
-// creep on down past it to the plants on its other side, DRIFT_PAST px
-// past it at the most, and feed on either side of it.
+// (cfg.way: its `open` set once the eye is blind). The way open, every one
+// still on the eye's near side leaves its plant at once and runs (RUSH
+// times its pace) to the glade past the eye — a plant on its floor between
+// GLADE_IN and DRIFT_PAST px past it, the one with the fewest on it — and
+// from then on they creep on down past it as they will, DRIFT_PAST px past
+// it at the most, and feed on either side of it.
 // Now and then (PROBE_CHANCE of the times it moves on), one living within
 // PROBE_REACH px right of the chamber's guarding stalk-eye
 // (Layout.GUARD_EYE_X) tries to get by it: it sets off for the plant on
@@ -119,6 +122,8 @@ const PROBE_CHANCE = 0.06
 const DRIFT_CHANCE = 0.18
 const DRIFT_SHORT = 130
 const DRIFT_PAST = 520
+const GLADE_IN = 40
+const RUSH = 3
 const PROBE_REACH = 450
 const PROBE_PAST = 30
 const PERCH_REACH = 320
@@ -189,6 +194,7 @@ export function create(cfg) {
     still: 0,
     energy: 1 - Math.random() * HALF,
     leaving: false,
+    rushing: false,
     dest: -1,
     age: cfg.grown === false ? 0 : GROW,
     phase: Math.random() * TAU,
@@ -260,8 +266,10 @@ export function think(inst, dt, scared) {
   host.food -= bite
   inst.energy = Math.min(1, inst.energy + bite * FOOD_VALUE)
   inst.wait -= dt
-  if (inst.wait > 0 || inst.still > 0) return
-  inst.dest = host.food < LEAVE_FOOD ? richerHost(inst) : -1
+  const glade = gladeHost(inst)
+  if ((inst.wait > 0 && glade < 0) || inst.still > 0) return
+  inst.rushing = glade >= 0
+  inst.dest = glade >= 0 ? glade : host.food < LEAVE_FOOD ? richerHost(inst) : -1
   inst.dest < 0 && Math.random() < DRIFT_CHANCE && (inst.dest = driftHost(inst))
   inst.dest < 0 && Math.random() < PROBE_CHANCE && (inst.dest = probeHost(inst))
   inst.dest < 0 && !host.perch && Math.random() < PERCH_CHANCE && (inst.dest = perchNear(inst))
@@ -586,6 +594,23 @@ function richerHost(inst) {
   return best
 }
 //
+// The way past the guarding stalk-eye open, one still on its near side:
+// the glade's plant it runs to (see GLADE_IN); -1: none (or it is past
+// the eye already, or on its way there).
+//
+function gladeHost(inst) {
+  const eye = Layout.GUARD_EYE_X
+  if (!inst.way.open || inst.x <= eye || inst.rushing) return -1
+  let best = -1
+  for (let i = 0; i < inst.hosts.length; i++) {
+    const host = inst.hosts[i]
+    if (host.perch || host.floor !== inst.floor || host.x > eye - GLADE_IN || host.x < eye - DRIFT_PAST || !canReach(inst, host)) continue
+    const fewer = best < 0 || host.sitters < inst.hosts[best].sitters || (host.sitters === inst.hosts[best].sitters && Math.random() < HALF)
+    fewer && (best = i)
+  }
+  return best
+}
+//
 // The next plant on toward the guarding stalk-eye (see DRIFT_CHANCE): the
 // nearest one on its floor between it and DRIFT_SHORT px short of the eye
 // — the way past it open, between it and DRIFT_PAST px past the eye; -1:
@@ -676,7 +701,7 @@ function creep(inst, dt) {
   const host = inst.hosts[inst.host]
   const dx = host.xs[inst.to] - host.xs[inst.at]
   const dy = host.ys[inst.to] - host.ys[inst.at]
-  inst.u = Math.min(1, inst.u + CREEP * dt / (Math.hypot(dx, dy) || 1))
+  inst.u = Math.min(1, inst.u + CREEP * paceOf(inst) * dt / (Math.hypot(dx, dy) || 1))
   inst.x = host.xs[inst.at] + dx * inst.u
   inst.y = host.ys[inst.at] + dy * inst.u
   heading(inst, dx, dy, dt)
@@ -686,7 +711,14 @@ function creep(inst, dt) {
   if (inst.leaving) return creepTo(inst, host.parent[inst.at])
   if (host.perch && inst.at < host.top) return creepTo(inst, inst.at + 1)
   inst.state = STATE.FEED
+  inst.rushing = false
   inst.wait = FEED_TIME + Math.random() * FEED_TIME_RANGE
+}
+//
+// How much faster than its own pace it goes now (see RUSH).
+//
+function paceOf(inst) {
+  return inst.rushing ? RUSH : 1
 }
 //
 // Along the floor to its new host's foot, then up onto it.
@@ -695,7 +727,7 @@ function walk(inst, dt) {
   const host = inst.hosts[inst.host]
   const floor = Habitat.get()[host.floor]
   const dx = host.x - inst.x
-  inst.x += Math.sign(dx) * Math.min(Math.abs(dx), WALK * dt)
+  inst.x += Math.sign(dx) * Math.min(Math.abs(dx), WALK * paceOf(inst) * dt)
   inst.y = Habitat.topY(floor, inst.x) - WALK_LIFT
   heading(inst, dx, Habitat.slope(floor, inst.x) * dx, dt)
   if (Math.abs(dx) > ARRIVE) return
@@ -759,7 +791,7 @@ function carry(inst, dt, moving) {
   pose.fx = Math.cos(inst.angle) * (inst.mirrored ? -1 : 1)
   pose.fy = Math.sin(inst.angle)
   pose.side = inst.mirrored ? -1 : 1
-  pose.speed = inst.state === STATE.WALK ? WALK : CREEP
+  pose.speed = (inst.state === STATE.WALK ? WALK : CREEP) * paceOf(inst)
   pose.rays = inst.state === STATE.WALK
   if (inst.placed && !moving) return
   inst.placed && inst.state !== STATE.FLY ? Legs.onUpdate(inst.legs, pose, dt) : Legs.place(inst.legs, pose)

@@ -65,8 +65,9 @@ import * as Surface from '../utils/cave-surface.js'
 // it fears.
 // One given a zone (cfg.zone) keeps in it: none of its ways nor spots out
 // of it (outside it, back home straight off); one of a swarm (cfg.swarm)
-// hardly hangs anywhere (SWARM_HOVER..+RANGE s) and seldom lands
-// (SWARM_LAND of its moves): always on the wing about its home.
+// hardly hangs anywhere (SWARM_HOVER..+RANGE s), seldom lands (SWARM_LAND
+// of its moves) and makes back toward its home once SWARM_HOME_R px off
+// it: always on the wing about its home, scattering and drawn back.
 // Carried (carry: the flies on the hero lifting him), it stays where it
 // sat on him as he goes, wings beating, its feet on him, bobbing a little
 // (CARRY_BOB px at CARRY_BOB_HZ); let go (release) it flies off.
@@ -134,6 +135,7 @@ const BAIT_HOVER = 0.3
 const SWARM_HOVER = 0.5
 const SWARM_HOVER_RANGE = 1.2
 const SWARM_LAND = 0.15
+const SWARM_HOME_R = 150
 const CARRY_BOB = 1.2
 const CARRY_BOB_HZ = 3
 const LAND_MOST = 2
@@ -147,8 +149,8 @@ const FRONT_LEAVE = 24
 const RUB_CHANCE = 0.5
 const RUB_HZ = 5
 const RUB = 1.2
-const FLEE = 170
-const FLEE_RANGE = 120
+const FLEE = 240
+const FLEE_RANGE = 160
 const FLEE_SPEED = CFG.game.jumpForce * FLEE_PACE
 const FLEE_SPREAD = 0.9
 const FLEE_NEAR = 0.4
@@ -666,7 +668,7 @@ function nextMove(inst) {
   if (baited(inst) && landOnHero(inst)) return
   if (!inZone(inst, inst.x, inst.y, 0)) return dartTo(inst, inst.home.x, inst.home.y)
   if (Math.random() < (inst.swarm ? SWARM_LAND : LAND_CHANCE) && landSpot(inst)) return
-  const homeward = Math.hypot(inst.x - inst.home.x, inst.y - inst.home.y) > HOME_R
+  const homeward = Math.hypot(inst.x - inst.home.x, inst.y - inst.home.y) > (inst.swarm ? SWARM_HOME_R : HOME_R)
   const toHome = Math.atan2(inst.home.y - inst.y, inst.home.x - inst.x)
   for (let n = 0; n < TRIES; n++) {
     const a = homeward ? toHome + (Math.random() * 2 - 1) * HOME_SPREAD : Math.random() * TAU

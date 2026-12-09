@@ -266,9 +266,14 @@ const LEAN_SPEED = 30
 // middle; more than a ball's radius, so that curling up there it does not
 // lie in it) and turns back; a ball rolling at it stops at its edge as at a
 // wall. One in it all the same (thrown in) opens at once if it is a ball,
-// and walks out to its nearer shore.
+// and walks out to its nearer shore and WALK_OFF px on, away from the
+// water; out of it, for WET_BRAVE s nothing makes it curl up there (with
+// no burrow to run to by the pool, it did, right at the shore): scared, it
+// crawls on off away from the water.
 //
 const POOL_SHORE = 18
+const WALK_OFF = 140
+const WET_BRAVE = 3
 const BOUNCE = 0.28
 const BOUNCE_FROM = 240
 const LAND_KEEP = 0.8
@@ -424,6 +429,7 @@ export function create(cfg) {
     energy: HALF + Math.random() * HALF,
     awake: Math.random() * AWAKE * HALF,
     calm: 0,
+    wetFor: 0,
     pace,
     openAfter: (OPEN + Math.random() * OPEN_RANGE) * pace.shy,
     startleIn: -1,
@@ -499,11 +505,13 @@ export function think(inst, dt, told, eco) {
   inst.energy = Math.max(0, inst.energy - BURN * dt)
   inst.stood = eco.hero.ride === inst.id
   inst.calm = told.threat || inst.stood ? 0 : inst.calm + dt
+  inst.wetFor = Math.max(0, inst.wetFor - dt)
   inst.shunFor = inPen(inst, inst.x) ? Math.max(0, inst.shunFor - dt) : inst.shunFor
   if (inst.coiled || inst.den >= 0) return
   const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING
   if (ball && inst.grounded && !inst.stood && inst.curl >= 1 && inWater(inst, eco.floors[inst.floor])) {
     inst.vx = 0
+    inst.wetFor = WET_BRAVE
     open(inst)
     return
   }
@@ -515,6 +523,7 @@ export function think(inst, dt, told, eco) {
   if (inst.climb >= 0) return onWall(inst, told)
   if (told.threat) {
     if (wadeOut(inst, eco.floors[inst.floor])) return
+    if (inst.wetFor > 0) return crawlOff(inst, eco.floors[inst.floor])
     const runs = told.threatD > CURL_R && flee(inst, told.threatX, eco)
     runs || curlUp(inst)
     return
@@ -1754,15 +1763,26 @@ function keepBallDry(inst, floor, was) {
 //
 // In the pool's water a scare never turns it over nor curls it up (it
 // would lie on its back under the water): it runs out of the water to its
-// nearer shore; false: it is not in the water.
+// nearer shore and on off it (see WALK_OFF); false: it is not in the
+// water.
 //
 function wadeOut(inst, floor) {
   if (!inWater(inst, floor)) return false
-  inst.into = -1
-  inst.goal = Habitat.dryGoal(floor, inst.x, inst.x, POOL_SHORE)
   inst.calm = 0
-  setState(inst, STATE.ESCAPE)
+  inst.wetFor = WET_BRAVE
+  crawlOff(inst, floor)
   return true
+}
+//
+// Off away from the pool's water: to its nearer shore and WALK_OFF px on.
+//
+function crawlOff(inst, floor) {
+  const shore = Habitat.dryGoal(floor, inst.x, inst.x, POOL_SHORE)
+  const span = Habitat.poolSpan(floor)
+  const way = span && shore >= span.x2 ? 1 : -1
+  inst.into = -1
+  inst.goal = toPen(inst, Math.max(floor.x1, Math.min(floor.x2, shore + way * WALK_OFF)))
+  setState(inst, STATE.ESCAPE)
 }
 //
 // Whether it lies in the pool's water on its floor.

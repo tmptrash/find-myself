@@ -179,9 +179,12 @@ const OUTER_SIDES = {
 //
 // A soil sheet's see-through pixels (its fades) are lighter dust over
 // nothing; their colour goes toward the block's the more see-through they
-// are: weight 1 - alpha^FADE_POW.
+// are: weight 1 - alpha^FADE_POW (SOIL_FADE: that weight for each whole
+// alpha, as most pixels have it — a power a pixel was a tenth of a
+// second of every level's loading).
 //
 const FADE_POW = 2.5
+const SOIL_FADE = Float64Array.from({ length: BYTE_MAX + 1 }, (_, alpha) => 1 - Math.pow(alpha / BYTE_MAX, FADE_POW))
 //
 // A pixel this opaque counts as solid in a piece's outline.
 //
@@ -1120,7 +1123,8 @@ export const FLOATS = pieceNames('float')
  * @returns {Array<string>}
  */
 export function pieceNames(prefix) {
-  return Object.keys(PIECES).filter(name => new RegExp(`^${prefix}\\d+$`).test(name))
+  const numbered = new RegExp(`^${prefix}\\d+$`)
+  return Object.keys(PIECES).filter(name => numbered.test(name))
 }
 
 /**
@@ -1266,10 +1270,9 @@ export function piece(name) {
   const canvas = document.createElement('canvas')
   canvas.width = w
   canvas.height = h
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })
-  ctx.drawImage(img, sx, sy, w, h, 0, 0, w, h)
-  const image = ctx.getImageData(0, 0, w, h)
-  sheet.soil && matchSoil(image.data, soilMatchOf(key), sheet.dewhite && { w, h, sides: OUTER_SIDES[name] ?? '', band: sheet.dewhite })
+  const ctx = canvas.getContext('2d', { willReadFrequently: !img.getContext })
+  const image = cutPixels(img, ctx, sx, sy, w, h)
+  sheet.soil && matchSoil(image.data, soilMatchOf(key), sheet.dewhite && whiteBand(name, w, h, sheet.dewhite))
   sheet.checker && clearChecker(image.data, w, h)
   sheet.alpha && remapAlpha(image.data, sheet.alpha)
   sheet.sharpen && sharpenFades(image.data, sheet.sharpen)
@@ -1421,6 +1424,18 @@ function matchSoil(data, match, dewhite) {
   const target = soilMean()
   for (let i = 0; i < data.length; i += RGBA) {
     const t = dewhite ? whiteShare(data, i, match, dewhite) : 0
+    //
+    // No white in it: its alpha stays whole, its weight is the table's
+    // (the same numbers as below, without the two powers)
+    //
+    if (t === 0) {
+      const toSoil = SOIL_FADE[data[i + 3]]
+      for (let c = 0; c < 3; c++) {
+        const own = data[i + c] * match.gain[c]
+        data[i + c] = own + (target[c] - own) * toSoil
+      }
+      continue
+    }
     const keep = Math.max(WHITE_KEEP, 1 - t)
     const alpha = data[i + 3] * Math.pow(Math.max(0, 1 - t * WHITE_ALPHA_GAIN), WHITE_FADE_POW)
     const toSoil = 1 - Math.pow(alpha / BYTE_MAX, FADE_POW)
@@ -1439,15 +1454,24 @@ function whiteShare(data, i, match, piece) {
   const x = p % piece.w
   const y = (p - x) / piece.w
   const fromOuter = Math.min(
-    piece.sides.includes('l') ? x : Infinity,
-    piece.sides.includes('r') ? piece.w - 1 - x : Infinity,
-    piece.sides.includes('t') ? y : Infinity,
-    piece.sides.includes('b') ? piece.h - 1 - y : Infinity
+    piece.l ? x : Infinity,
+    piece.r ? piece.w - 1 - x : Infinity,
+    piece.t ? y : Infinity,
+    piece.b ? piece.h - 1 - y : Infinity
   )
   const lum = (data[i] + data[i + 1] + data[i + 2]) / 3
   const share = Math.max(0, Math.min(1, (lum - match.lum) / (BYTE_MAX - match.lum)))
   if (data[i + 3] < HAZE_ALPHA) return share
   return share * Math.max(0, Math.min(1, (fromOuter - piece.band) / OUTER_SOFT))
+}
+//
+// What whiteShare reads of a piece: its size, its sheet's outer band and
+// which of its sides are ragged outer ones (looked up once a piece, not
+// once a pixel).
+//
+function whiteBand(name, w, h, band) {
+  const sides = OUTER_SIDES[name] ?? ''
+  return { w, h, band, l: sides.includes('l'), r: sides.includes('r'), t: sides.includes('t'), b: sides.includes('b') }
 }
 //
 // A sheet's soil: the per-channel gain that takes its mean onto the
@@ -1474,6 +1498,24 @@ function imageData(img) {
   return ctx.getImageData(0, 0, img.width, img.height).data
 }
 //
+// A rect of a sheet's pixels: read straight off the sheet where it is a
+// canvas (a compact copy comes as one, forest-picture.js) — drawn into a
+// piece's canvas first and read back from that, every piece cost a read
+// of the sheet off the GPU, most of a level's loading time; a sheet that
+// is a plain image is drawn into `ctx` (the rect's own canvas) and read
+// there. A piece cut the first way gets a canvas not set for frequent
+// reading (piece()): set so and only ever written to, Chrome scales it by
+// another filter than the canvas the old way left, and every bake made
+// of the pieces came out a shade different from the ones the level was
+// tuned by.
+//
+function cutPixels(img, ctx, sx, sy, w, h) {
+  const own = img.getContext?.('2d')
+  if (own) return own.getImageData(sx, sy, w, h)
+  ctx.drawImage(img, sx, sy, w, h, 0, 0, w, h)
+  return ctx.getImageData(0, 0, w, h)
+}
+//
 // Mean colour of the opaque, dark (soil) pixels.
 //
 function meanSoil(data) {
@@ -1496,13 +1538,14 @@ function isolate(data, w, h, opts) {
   const solid = new Uint8Array(w * h)
   for (let p = 0; p < w * h; p++) solid[p] = data[p * RGBA + 3] >= opts.alpha ? 1 : 0
   const label = new Int32Array(w * h)
+  const stack = new Int32Array(w * h)
   let best = 0
   let bestSize = 0
   let id = 0
   for (let p = 0; p < w * h; p++) {
     if (!solid[p] || label[p]) continue
     id++
-    const size = floodFill(solid, label, w, h, p, id)
+    const size = floodFill(solid, label, stack, w, h, p, id)
     size > bestSize && (best = id)
     bestSize = Math.max(bestSize, size)
   }
@@ -1512,24 +1555,28 @@ function isolate(data, w, h, opts) {
   for (let p = 0; p < w * h; p++) kept[p] || (data[p * RGBA + 3] = 0)
 }
 //
-// Labels the solid island round `start` (8-connected); its size.
+// Labels the solid island round `start` (8-connected); its size. `stack`
+// is the caller's, a pixel long for every pixel of the piece (each one is
+// pushed once at most): a plain array grown and shrunk a pixel at a time
+// took most of a piece's preparing.
 //
-function floodFill(solid, label, w, h, start, id) {
-  const stack = [start]
-  label[start] = id
+function floodFill(solid, label, stack, w, h, start, id) {
+  let top = 0
   let size = 0
-  while (stack.length) {
-    const p = stack.pop()
+  stack[top++] = start
+  label[start] = id
+  while (top) {
+    const p = stack[--top]
     size++
     const x = p % w
     const y = (p - x) / w
-    for (const [dx, dy] of NEIGHBOURS) {
-      const nx = x + dx
-      const ny = y + dy
+    for (let n = 0; n < NEIGHBOURS.length; n++) {
+      const nx = x + NEIGHBOURS[n][0]
+      const ny = y + NEIGHBOURS[n][1]
       const q = ny * w + nx
       if (nx < 0 || ny < 0 || nx >= w || ny >= h || !solid[q] || label[q]) continue
       label[q] = id
-      stack.push(q)
+      stack[top++] = q
     }
   }
   return size

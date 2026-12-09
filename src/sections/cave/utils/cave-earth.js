@@ -213,7 +213,6 @@ const HAZE_HI = 190
 const ISLAND_ALPHA = 128
 const ISLAND_MIN = 400
 const RGBA = 4
-const NEIGHBOURS = [1, -1, 0, 0]
 const layers = new Map()
 const baselines = new Map()
 let blockTile = null
@@ -1079,26 +1078,44 @@ function hardenEdges(ctx, w, h) {
 //
 function clearSpecks(data, w, h) {
   const seen = new Uint8Array(w * h)
-  const stack = []
-  const island = []
+  const island = new Int32Array(w * h)
   for (let start = 0; start < w * h; start++) {
     if (seen[start] || data[start * RGBA + 3] < ISLAND_ALPHA) continue
-    island.length = 0
-    stack.push(start)
-    seen[start] = 1
-    while (stack.length) {
-      const p = stack.pop()
-      island.push(p)
-      const x = p % w
-      for (let n = 0; n < NEIGHBOURS.length; n++) {
-        const q = n < 2 ? (x + NEIGHBOURS[n] >= 0 && x + NEIGHBOURS[n] < w ? p + NEIGHBOURS[n] : -1) : p + (n === 2 ? w : -w)
-        if (q < 0 || q >= w * h || seen[q] || data[q * RGBA + 3] < ISLAND_ALPHA) continue
-        seen[q] = 1
-        stack.push(q)
-      }
-    }
-    island.length < ISLAND_MIN && island.forEach(p => (data[p * RGBA + 3] = 0))
+    const size = floodIsland(data, seen, island, start, w, h)
+    if (size >= ISLAND_MIN) continue
+    for (let i = 0; i < size; i++) data[island[i] * RGBA + 3] = 0
   }
+}
+//
+// The solid island round `start` (4-connected): marked seen, its pixels
+// left at the start of `island` (which is its own queue: a layer's body
+// is millions of px, a plain array of them took most of the time); how
+// many.
+//
+function floodIsland(data, seen, island, start, w, h) {
+  let size = 0
+  let head = 0
+  island[size++] = start
+  seen[start] = 1
+  while (head < size) {
+    const p = island[head++]
+    const x = p % w
+    size = joinIsland(data, seen, island, size, x + 1 < w ? p + 1 : -1)
+    size = joinIsland(data, seen, island, size, x > 0 ? p - 1 : -1)
+    size = joinIsland(data, seen, island, size, p + w < w * h ? p + w : -1)
+    size = joinIsland(data, seen, island, size, p - w)
+  }
+  return size
+}
+//
+// Takes pixel q (-1 and less: none there) into the island if it is solid
+// and not yet seen; the island's size after.
+//
+function joinIsland(data, seen, island, size, q) {
+  if (q < 0 || seen[q] || data[q * RGBA + 3] < ISLAND_ALPHA) return size
+  seen[q] = 1
+  island[size] = q
+  return size + 1
 }
 //
 // The body faded out across a rect: gone at its x1, whole at its x2.

@@ -242,11 +242,14 @@ export async function bootEngine(resolutionMode) {
   const soundTasks = buildSoundTasks(k)
   totalTasks = setupTasks.length + soundTasks.length
   //
-  // Phase 1: synchronous setup work, yielding to the GPU between steps
+  // Phase 1: synchronous setup work, yielding to the GPU after a step that
+  // uploads to it (the hero's bakes). The others only queue a font or
+  // register a scene: two frames waited after each of them were a third
+  // of a second of every boot with nothing to wait for.
   //
   for (const task of setupTasks) {
     try {
-      task()
+      task.run()
     } catch (_) {
       //
       // If any single task fails, continue with the rest
@@ -254,7 +257,7 @@ export async function bootEngine(resolutionMode) {
     }
     completedTasks++
     updateLoaderBar()
-    await BootLoader.yieldForGpu(BootLoader.DEFAULT_GPU_YIELD_FRAMES)
+    task.gpu && await BootLoader.yieldForGpu(BootLoader.DEFAULT_GPU_YIELD_FRAMES)
   }
   //
   // Phase 2: parallel-limited sound loading — actually awaits each network load
@@ -574,22 +577,23 @@ function onWebGLContextRestored() {}
 
 /**
  * Build the list of synchronous setup tasks (fonts, minimal sprites, scene
- * registration). Identical for every resolution mode so both engines can
- * reach any scene — only the canvas/coordinate configuration differs.
+ * registration), each with `run` and, where it uploads to the GPU, `gpu`.
+ * Identical for every resolution mode so both engines can reach any scene
+ * — only the canvas/coordinate configuration differs.
  */
 function buildSetupTasks(k) {
   return [
-    () => k.loadFont(CFG.visual.fonts.regularFull.replace(/'/g, ''), "./fonts/compact/JetBrainsMono_Regular.woff2"),
-    () => k.loadFont(CFG.visual.fonts.thinFull.replace(/'/g, ''), "./fonts/compact/JetBrainsMono_Thin.woff2"),
-    () => loadHeroSprites(k),
-    () => sceneReady(k),
-    () => sceneForestHeroFramesPreview(k),
-    () => sceneMenu(k),
-    () => sceneForestLevel0(k),
-    () => sceneForestComplete(k),
-    () => sceneCaveLevel0(k),
-    () => sceneCaveGiantDev(k),
-    () => sceneCaveSlugDev(k)
+    { run: () => k.loadFont(CFG.visual.fonts.regularFull.replace(/'/g, ''), "./fonts/compact/JetBrainsMono_Regular.woff2") },
+    { run: () => k.loadFont(CFG.visual.fonts.thinFull.replace(/'/g, ''), "./fonts/compact/JetBrainsMono_Thin.woff2") },
+    { run: () => loadHeroSprites(k), gpu: true },
+    { run: () => sceneReady(k) },
+    { run: () => sceneForestHeroFramesPreview(k) },
+    { run: () => sceneMenu(k) },
+    { run: () => sceneForestLevel0(k) },
+    { run: () => sceneForestComplete(k) },
+    { run: () => sceneCaveLevel0(k) },
+    { run: () => sceneCaveGiantDev(k) },
+    { run: () => sceneCaveSlugDev(k) }
   ]
 }
 /**

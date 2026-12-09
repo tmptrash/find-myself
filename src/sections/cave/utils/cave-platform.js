@@ -188,6 +188,13 @@ const ALPHA_OFFSET = 3
 const FLOAT_PAD = 8
 const FLOAT_DEEP = 1.6
 const layers = new Map()
+//
+// Where each platform's layer lies (world rect), kept once it has been
+// built: its picture may be let go (releaseLayers) and a later bake of a
+// small rect — the forest's glimpse of the cave — then builds only the
+// platforms that reach it, not all of them to draw two.
+//
+const boxes = new Map()
 const surfaces = new Map()
 const floatSolids = new Map()
 const bulges = new Map()
@@ -197,15 +204,16 @@ const endShapes = new Map()
 
 /**
  * Paints a platform (its layer, built once per page) where it reaches into
- * a world rect.
+ * a world rect; a platform known not to reach it is left unbuilt.
  * @param {CanvasRenderingContext2D} ctx - World-translated context
  * @param {{x1: number, y1: number, x2: number, y2: number}} rect - World rect to cover
  * @param {Object} p - PLATFORMS entry
  */
 export function paint(ctx, rect, p) {
+  const known = boxes.get(p.id)
+  if (known && !reaches(known, rect)) return
   const layer = layerOf(p)
-  const fits = layer.x < rect.x2 && layer.x + layer.canvas.width > rect.x1 && layer.y < rect.y2 && layer.y + layer.canvas.height > rect.y1
-  fits && ctx.drawImage(layer.canvas, layer.x, layer.y)
+  reaches(boxes.get(p.id), rect) && ctx.drawImage(layer.canvas, layer.x, layer.y)
 }
 
 /**
@@ -229,6 +237,7 @@ export function layerOf(p) {
   stoneSpans.delete(p.id)
   float || surfaceStones(layer, p)
   layers.set(p.id, layer)
+  boxes.set(p.id, { x1: layer.x, y1: layer.y, x2: layer.x + layer.canvas.width, y2: layer.y + layer.canvas.height })
   return layer
 }
 
@@ -341,6 +350,12 @@ export function endFace(p, side) {
 export function baseAt(p, x) {
   const y = Layout.topAt(p, x) + Layout.profileNoise(x / TOP_WAVE_STRETCH, p.seed * TOP_WAVE_SEED_MUL) * TOP_WAVE
   return y + endRound(p, x, 1) - Layout.wallFillet(x, y, wallScale(p))
+}
+//
+// Whether a layer's world rect and a world rect overlap.
+//
+function reaches(box, rect) {
+  return box.x1 < rect.x2 && box.x2 > rect.x1 && box.y1 < rect.y2 && box.y2 > rect.y1
 }
 //
 // The soil body of a platform.

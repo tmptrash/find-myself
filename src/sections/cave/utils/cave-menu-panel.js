@@ -42,7 +42,7 @@ const GROUND_SEED = 9460
 // (FLY_FEAR_RUNNER, FLY_FEAR_FLY px). One the runner catches comes back
 // in at once at one of the panel's upper corners (FLY_RETURN px in from
 // it). Each buzzes while it flies (cfg.onBuzz: a voice of the cave's buzz
-// each, FLY_NEAR loud — the panel is right by the hero's cursor).
+// each, FLY_NEAR loud: quiet — a hum under the menu, not over it).
 //
 const FLY_COUNT = 2
 const FLY_INSET = 6
@@ -50,7 +50,7 @@ const FLY_HOMES = [{ x: 0.3, y: 0.4 }, { x: 0.7, y: 0.6 }]
 const FLY_FEAR_RUNNER = 100
 const FLY_FEAR_FLY = 34
 const FLY_RETURN = 24
-const FLY_NEAR = 0.6
+const FLY_NEAR = 0.22
 const NO_PERCHES = []
 //
 // The runner: its size, its seed; it starts RUNNER_START of the way along
@@ -70,7 +70,7 @@ const soilFor = new Map()
  * @param {Object} cfg.k - Kaplay instance
  * @param {{x1: number, y1: number, w: number, h: number}} cfg.panel - The panel's card (screen)
  * @param {{y: number, eyeX: number}} cfg.ground - The soil's line (screen Y) through the eye's foot at eyeX
- * @param {(i: number, near: number, ear: {x: number, y: number}, x: number) => void} [cfg.onBuzz] - Fly i buzzes as loud as `near` (0: it sits) at screen X `x`, heard from `ear`
+ * @param {(i: number, near: number, ear: {x: number, y: number}, x: number, tone: Object) => void} [cfg.onBuzz] - Fly i buzzes in its own tone as loud as `near` (0: it sits) at screen X `x`, heard from `ear`
  * @returns {Object} Panel inside instance
  */
 export function create(cfg) {
@@ -166,7 +166,7 @@ function updateFlies(inst) {
   for (let i = 0; i < inst.flies.length; i++) {
     const fly = inst.flies[i]
     Fly.onUpdate(fly, dt, inst.threats, inst.threats.length, null, true, null, null)
-    inst.onBuzz?.(i, Fly.isFlying(fly) ? FLY_NEAR : 0, inst.ear, fly.x)
+    inst.onBuzz?.(i, Fly.isFlying(fly) ? FLY_NEAR : 0, inst.ear, fly.x, fly.tone)
   }
 }
 //

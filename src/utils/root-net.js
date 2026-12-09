@@ -18,9 +18,10 @@ import * as Rootlet from './rootlet.js'
 // through a point every ARC_STEP px of it); there it runs on along the
 // line JOIN_RUN px (as one pipe runs into another: no seam, no corner —
 // the join rounded off: its JOIN_ROUND points either side of it eased
-// JOIN_PASSES times toward their neighbours). All of them put out small
-// rootlets (ROOTLETS: see rootlet.js; none on an eye's root's first NECK
-// px). An eye's root is the stalk itself going on down into the ground:
+// JOIN_PASSES times toward their neighbours). All of them put out
+// rootlets that fork on twice over (ROOTLETS: see rootlet.js; none on an
+// eye's root's first NECK px) — a fork whose parent was cut short before
+// it is dropped with it. An eye's root is the stalk itself going on down into the ground:
 // as thick as the stalk's foot, its inks the stalk's turning to the
 // root's own over NECK px, narrowing to the trunk's width where it meets
 // it. Every line grows from point to point (TOWARD of the way to the next
@@ -51,13 +52,26 @@ const MOST_STEPS = 600
 const TOP_IN = 4
 const ROOT_DIP = 10
 const JOIN_RUN = 40
+const START_NEAR = 80
 const JOIN_ROUND = 3
 const JOIN_PASSES = 3
 const STEER = 0.15
 const STEER_TRIES = 7
 const CONTOUR = 2
 const LIGHT = 0.3
-const ROOTLETS = { every: [18, 40], long: [9, 22], turn: [0.6, 1.1], bend: 1.5, w: 0.45, tip: 0.35, steps: 5 }
+const ROOTLETS = {
+  every: [16, 34],
+  long: [18, 42],
+  turn: [0.55, 1.1],
+  bend: 1.5,
+  w: 0.5,
+  tip: 0.9,
+  steps: 7,
+  forks: [
+    { count: [1, 3], along: [0.3, 0.85], long: 0.55, w: 0.7, turn: [0.45, 0.95] },
+    { count: [0, 2], along: [0.35, 0.85], long: 0.5, w: 0.7, turn: [0.45, 0.95] }
+  ]
+}
 const HALF = 0.5
 //
 // An eye's root's first NECK px (stalk inks turning to the root's, no
@@ -126,11 +140,15 @@ export function layRoot(rng, x, y, w, line, soil) {
 export function sproutAll(rng, lines, from, keep) {
   const out = []
   for (const pts of lines) {
-    for (const rootlet of Rootlet.sprout(rng, pts, at => pts[Math.min(pts.length - 1, Math.round(at))].w, { ...ROOTLETS, from })) {
+    const rootlets = Rootlet.sprout(rng, pts, at => pts[Math.min(pts.length - 1, Math.round(at))].w, { ...ROOTLETS, from })
+    const lengths = []
+    rootlets.forEach(rootlet => {
       const left = rootlet.findIndex(p => !keep(p.x, p.y))
       const kept = left < 0 ? rootlet : rootlet.slice(0, left)
-      kept.length > 1 && out.push(kept)
-    }
+      const alive = rootlet.parent < 0 || lengths[rootlet.parent] > rootlet.at
+      lengths.push(alive ? kept.length : 0)
+      alive && kept.length > 1 && out.push(kept)
+    })
   }
   return out
 }
@@ -180,10 +198,14 @@ export function paint(ctx, net, inks, ox, oy) {
 //
 // Where an eye's root comes into its trunk's line: past the line's point
 // under its foot, the way the line runs, ARC_REACH of the line's depth
-// under the foot along it (no farther than its last point).
+// under the foot along it (no farther than its last point) — but into
+// the line's very start where the foot stands over that (the line's point
+// under it no more than START_NEAR px along it, or past its start): the
+// line then begins in the eye, no end of it left lying loose in the soil.
 //
 function joinOf(line, x, y) {
   const under = nearestOf(line, x)
+  if (line[under].s <= START_NEAR) return 0
   const reach = Math.abs(line[under].y - y) * ARC_REACH
   let j = under
   while (j < line.length - 1 && line[j].s - line[under].s < reach) j++

@@ -82,6 +82,8 @@ import * as Surface from '../utils/cave-surface.js'
 // of it mirrored when it faces the other way); sitting, each foot rests
 // where a ray from RAY_UP sheet px over its spot meets the soil (on a
 // perch, the perch's own level). Drawn only near the view (VIEW_PAD px).
+// Each one has a buzz of its own (`tone`: its pitch, its timbre and how
+// fast it flutters, each 0 … 1 — cave-sound.js setBuzz hears them).
 //
 const UNIT = 0.042
 const BODY = { piece: 'flyBody', origin: { x: 250, y: 228 } }
@@ -238,6 +240,7 @@ export function create(cfg) {
     farColor: cfg.k.rgb(tint.r * far, tint.g * far, tint.b * far),
     wingColor: cfg.k.rgb(Math.min(BYTE_MAX, BYTE_MAX * light), Math.min(BYTE_MAX, BYTE_MAX * light), Math.min(BYTE_MAX, BYTE_MAX * light)),
     wingFarColor: cfg.k.rgb(BYTE_MAX * far, BYTE_MAX * far, BYTE_MAX * far),
+    tone: { pitch: Math.random(), band: Math.random(), flap: Math.random() },
     top: cfg.top,
     body: null,
     rest: null,

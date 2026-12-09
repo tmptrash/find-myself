@@ -822,6 +822,22 @@ export const CAVE_CFG = {
     dry: '#7a6446'              // A withered thorn shooter: every colour of it goes toward this dry, dead-grass brown
   },
   //
+  // The dark of the corridor past the chamber's stalk-eyes (cave-dark.js,
+  // src/utils/darkness.js): how much of its light the world there keeps
+  // unlit by the entrance (`near`) and deepest in (`far`), the dark's hue
+  // and its own air over it; the light of the glowing aphids (their glow's
+  // cyan, muted), of the ambient they bring in, and the hero's own faint one.
+  //
+  dark: {
+    near: 0.18,
+    far: 0.07,
+    tint: '#7fa3bb',            // Cool blue-teal: the unlit cave goes blue-green-black, never grey
+    air: '#03111a',             // The dark's air: a deep blue-green black added where it is dark
+    aphid: '#9be6d8',           // An aphid's light: soft muted turquoise
+    ambient: '#7cc9bd',         // The light the aphids in the corridor bring to all of it
+    hero: '#d9dccf'             // The faint light round the hero: a pale neutral, just enough to see him
+  },
+  //
   // The depths' stalk-eye as painted (eye_roots.png: cave-stalk-eye-art.js)
   // and its roots under the pit (cave-pit-roots.js): the picture pulled
   // `shadeAmount` toward `shade` (the roots, in the soil, `rootsShade`

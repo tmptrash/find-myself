@@ -36,14 +36,16 @@ import * as Platform from './cave-platform.js'
 //   to the right: the pool's woodlice come in that way, cave-eco.js;
 //   another in the depths' right part, down on wide bends out of the
 //   world's bottom: the woodlice right of the depths' stalk-eye come in
-//   that way; one by the depths' left wall their `nest`: woodlice come up
-//   out of it when none is left about there), the burrow under the depths' stalk-eye
+//   that way; one at the foot of the depths' slope their `nest`, down
+//   under the slope on wide bends out of the world's bottom too: those
+//   left of that eye come in that way), the burrow under the depths' stalk-eye
 //   (PITS: a woodlice's burrow as a newts' is laid — a V, its two mouths
 //   either side of the eye, out of its reach, their ways down to the one
 //   chamber under its foot, Layout.PIT: each way down by uneven legs and
 //   wandering (`wander` px), never a straight cut, flattening as it comes
 //   to the chamber, so the V's bottom is a rounded bowl, no sharp corner;
-//   `pit`: the eye's roots show across it, not cut away behind it), and
+//   `pit`: the eye's roots show across it darkened, not cut away behind
+//   it — shadePitBores), and
 //   the newts' (NEWT_BURROWS): each of theirs one deep chamber (`room`: its
 //   middle at x, `deep` px under the floor's top there) with two mouths
 //   or more in its floor, a way from each down to it — a newt goes in at
@@ -102,7 +104,7 @@ const WORM_NETS = [
   { floor: 'passage', x1: 2380, x2: 2700, deep: [26, 66], nodes: 6, exits: [1, 4], seed: 41 }
 ]
 const LOUSE_HOLES = [
-  { floor: 'passage', x: 330, side: -1 },
+  { floor: 'passage', x: 470, side: -1 },
   { floor: 'passage', x: 700, side: 1 },
   { floor: 'passage', x: 1010, side: 1 },
   { floor: 'passage', x: 1150, side: -1 },
@@ -111,7 +113,7 @@ const LOUSE_HOLES = [
   { floor: 'passage', x: 4090, side: 1 },
   { floor: 'passage', x: 4128, side: 1, legs: [[18, 26], [26, 62], [42, 66], [56, 34], [70, 8], [70, -14], [60, -20]], shape: { bend: 44 }, tunnel: true },
   { floor: Layout.PIT.on, x: 2250, side: 1, legs: [[20, 24], [38, 28], [10, 56], [34, 42], [8, 74], [30, 52], [12, 70], [20, 48]], shape: { bend: 40 }, tunnel: true },
-  { floor: Layout.PIT.on, x: 160, side: -1, legs: [[16, 25], [30, 30], [30, 12]], nest: true }
+  { floor: Layout.PIT.on, x: 1300, side: -1, legs: [[22, 26], [40, 30], [14, 58], [36, 44], [12, 76], [34, 56], [16, 72], [24, 50]], shape: { bend: 40 }, nest: true }
 ]
 const PITS = [
   {
@@ -316,6 +318,29 @@ export function cutBores(ctx, rect, keep = 0) {
   ctx.globalAlpha = 1 - keep
   ctx.fillStyle = COLORS.boreDeep
   get().holes.forEach(hole => !hole.pit && overlaps(hole.box, rect) && fillWay(ctx, hole.bore, 0))
+  ctx.restore()
+}
+
+/**
+ * Shades what is drawn on a context behind the pit's bores (the
+ * stalk-eye's roots it runs through): pulled `shade` of the way toward the
+ * bores' deep colour and `fade` of it gone — seen dark at the back of the
+ * hollow, the burrow lying in front of them.
+ * @param {CanvasRenderingContext2D} ctx - World-translated context
+ * @param {{x1: number, y1: number, x2: number, y2: number}} rect - World rect it covers
+ * @param {number} shade - How far toward the bores' deep colour (0 … 1)
+ * @param {number} fade - How much of it is gone there (0 … 1)
+ */
+export function shadePitBores(ctx, rect, shade, fade) {
+  const pits = get().holes.filter(hole => hole.pit && overlaps(hole.box, rect))
+  ctx.save()
+  ctx.globalCompositeOperation = 'source-atop'
+  ctx.globalAlpha = shade
+  ctx.fillStyle = COLORS.boreDeep
+  pits.forEach(hole => fillWay(ctx, hole.bore, 0))
+  ctx.globalCompositeOperation = 'destination-out'
+  ctx.globalAlpha = fade
+  pits.forEach(hole => fillWay(ctx, hole.bore, 0))
   ctx.restore()
 }
 

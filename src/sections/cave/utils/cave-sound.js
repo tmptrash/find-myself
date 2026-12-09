@@ -294,30 +294,30 @@ const SQUEAK_VARY = 0.15
 const SQUEAK_TRILL = 0.03
 const SQUEAK_TRILL_HZ = 38
 //
-// The grasshoppers' wings flapping: WING_VOICES voices, each buzzing as a
-// fly does (see BUZZ_VOICES) but bigger — a sawtooth lower, about WING_HZ
-// (the voices WING_SPREAD of it apart), wobbling WING_WOBBLE of its pitch
-// at WING_WOBBLE_HZ … half again, through a band about WING_BAND Hz (Q
-// WING_Q), its beats heard in its loudness: WING_FLUTTER of it at
-// WING_FLUTTER_HZ … half again — and a faint papery rasp in it (noise
-// about WING_RASP_BAND Hz, Q WING_RASP_Q, WING_RASP of the buzz's
-// loudness, beating with it) — WING_GAIN loud with a grasshopper flying
-// right by the hero. The level gives each voice a grasshopper flapping
-// near him (setWings).
+// The grasshoppers' wings flapping: WING_VOICES voices, each a deep dry
+// rattle — nothing like a fly's thin even buzz: a sawtooth low, about
+// WING_HZ (the voices WING_SPREAD of it apart), wobbling WING_WOBBLE of
+// its pitch at WING_WOBBLE_HZ … half again, through a low band about
+// WING_BAND Hz (Q WING_Q), chopped hard by its wingbeats (WING_FLUTTER
+// of its loudness at WING_FLUTTER_HZ … half again: a clatter, each beat
+// heard), with a loud papery rasp in it (noise about WING_RASP_BAND Hz,
+// Q WING_RASP_Q, WING_RASP of the rattle's loudness, beating with it) —
+// WING_GAIN loud with a grasshopper flying right by the hero. The level
+// gives each voice a grasshopper flapping near him (setWings).
 //
 export const WING_VOICES = 3
-const WING_HZ = 130
-const WING_SPREAD = 0.3
-const WING_WOBBLE = 0.05
-const WING_WOBBLE_HZ = 2.5
-const WING_BAND = 650
-const WING_Q = 0.8
-const WING_FLUTTER = 0.45
-const WING_FLUTTER_HZ = 14
-const WING_RASP = 0.25
-const WING_RASP_BAND = 2600
-const WING_RASP_Q = 1.2
-const WING_GAIN = 0.05
+const WING_HZ = 68
+const WING_SPREAD = 0.25
+const WING_WOBBLE = 0.03
+const WING_WOBBLE_HZ = 1.5
+const WING_BAND = 420
+const WING_Q = 1.2
+const WING_FLUTTER = 0.85
+const WING_FLUTTER_HZ = 24
+const WING_RASP = 0.6
+const WING_RASP_BAND = 1700
+const WING_RASP_Q = 1.4
+const WING_GAIN = 0.07
 //
 // A grasshopper springing off: a light, soft push-off — a little puff of
 // low noise (HOP_LP Hz, HOP_TIME s) with a faint soft tap in it (a sine
@@ -336,24 +336,30 @@ const HOP_TAP_SHARE = 0.6
 const HOP_JITTER = 0.2
 const HOP_LOUD_VARY = 0.3
 //
-// The flies' buzz: BUZZ_VOICES voices, each a sawtooth about BUZZ_HZ (the
-// voices BUZZ_SPREAD of it apart) wobbling BUZZ_WOBBLE of its pitch at
-// BUZZ_WOBBLE_HZ … half again, through a band about BUZZ_BAND Hz (Q
-// BUZZ_Q), fluttering BUZZ_FLUTTER of its loudness at BUZZ_FLUTTER_HZ …
-// half again — very light: BUZZ_GAIN loud with a fly right by the hero.
-// The level gives each voice a fly in the air near him (setBuzz): the
-// more there are, the more of them sound at once.
+// The flies' buzz: BUZZ_VOICES voices, each a sawtooth about BUZZ_HZ
+// wobbling BUZZ_WOBBLE of its pitch at BUZZ_WOBBLE_HZ … half again, through
+// a band about BUZZ_BAND Hz (Q BUZZ_Q), fluttering BUZZ_FLUTTER of its
+// loudness at BUZZ_FLUTTER_HZ — very light: BUZZ_GAIN loud with a fly
+// right by the hero. The level gives each voice a fly in the air near him
+// (setBuzz), and the voice takes that fly's own tone (its `tone`, 0 … 1
+// each: its pitch up to BUZZ_SPREAD of BUZZ_HZ apart from another's, its
+// band BUZZ_BAND_SPREAD of BUZZ_BAND, its flutter BUZZ_FLAP_SPREAD of
+// BUZZ_FLUTTER_HZ), going over to it in TONE_GLIDE s: no two flies buzz
+// alike. The more of them about, the more of them sound at once.
 //
 export const BUZZ_VOICES = 6
 const BUZZ_HZ = 210
-const BUZZ_SPREAD = 0.35
+const BUZZ_SPREAD = 0.5
 const BUZZ_WOBBLE = 0.04
 const BUZZ_WOBBLE_HZ = 3.5
 const BUZZ_BAND = 900
+const BUZZ_BAND_SPREAD = 0.7
 const BUZZ_Q = 0.8
 const BUZZ_FLUTTER = 0.35
 const BUZZ_FLUTTER_HZ = 11
+const BUZZ_FLAP_SPREAD = 0.6
 const BUZZ_GAIN = 0.035
+const TONE_GLIDE = 0.02
 //
 // The lurker's jaws snapping shut on a runner: a crisp crack of noise
 // (SNAP_BAND, Q SNAP_Q, SNAP_TIME s) over a short wet thump (SNAP_THUD_LP,
@@ -945,17 +951,20 @@ export function setWings(inst, i, near, ear, x) {
 
 /**
  * One voice of the flies' buzz (see BUZZ_VOICES) set to a fly in the air:
- * as loud as it is near the hero, panned to its side of him (0: silent).
+ * in that fly's own tone, as loud as it is near the hero, panned to its
+ * side of him (0: silent).
  * @param {Object} inst - Cave sound instance
  * @param {number} i - The voice (0 … BUZZ_VOICES - 1)
  * @param {number} near - 1 by the hero, falling off with distance (0: no fly)
  * @param {{x: number, y: number}} ear - Where the hero is
  * @param {number} x - World X of the fly
+ * @param {{pitch: number, band: number, flap: number}} [tone] - The fly's own buzz (each 0 … 1; none: the voice keeps the one it has)
  */
-export function setBuzz(inst, i, near, ear, x) {
+export function setBuzz(inst, i, near, ear, x, tone) {
   if (!ready(inst) || (near <= 0 && !inst.buzz[i])) return
   const voice = buzzVoice(inst, i)
   const now = inst.ctx.currentTime
+  tone && voice.tone !== tone && tuneBuzz(voice, tone, now)
   setSmooth(voice.level.gain, BUZZ_GAIN * near, now)
   setSmooth(voice.pan.pan, panOf(ear, x), now)
 }
@@ -1197,7 +1206,7 @@ export function stop(inst) {
 //
 function buzzVoice(inst, i) {
   inst.buzz[i] ??= humVoice(inst, {
-    pitch: BUZZ_HZ * (1 + (i / BUZZ_VOICES - HALF) * BUZZ_SPREAD),
+    pitch: BUZZ_HZ,
     wobble: BUZZ_WOBBLE,
     wobbleHz: BUZZ_WOBBLE_HZ,
     band: BUZZ_BAND,
@@ -1209,11 +1218,24 @@ function buzzVoice(inst, i) {
   return inst.buzz[i]
 }
 //
+// A buzz's voice gone over to a fly's own tone (see BUZZ_SPREAD): its
+// pitch (and its wobble's depth with it), its band, its flutter.
+//
+function tuneBuzz(voice, tone, now) {
+  const pitch = BUZZ_HZ * (1 + (tone.pitch - HALF) * BUZZ_SPREAD)
+  voice.tone = tone
+  voice.osc.frequency.setTargetAtTime(pitch, now, TONE_GLIDE)
+  voice.depth.gain.setTargetAtTime(pitch * BUZZ_WOBBLE, now, TONE_GLIDE)
+  voice.band.frequency.setTargetAtTime(BUZZ_BAND * (1 + (tone.band - HALF) * BUZZ_BAND_SPREAD), now, TONE_GLIDE)
+  voice.flap.frequency.setTargetAtTime(BUZZ_FLUTTER_HZ * (1 + (tone.flap - HALF) * BUZZ_FLAP_SPREAD), now, TONE_GLIDE)
+}
+//
 // An insect's hum (made silent): a sawtooth at `pitch` wobbling `wobble`
 // of it at `wobbleHz` … half again, through a band about `band` Hz (Q
 // `q`) — with `rasp` as loud a noise band in it (WING_RASP_BAND) — its
 // loudness fluttering `flutter` of it at `flutterHz` … half again; its
-// nodes kept in the bus's loops.
+// nodes kept in the bus's loops (its level, its pan, and what tunes it:
+// its tone, its wobble's depth, its band, its flutter).
 //
 function humVoice(inst, cfg) {
   const { ctx } = inst
@@ -1253,7 +1275,7 @@ function humVoice(inst, cfg) {
   const nodes = [osc, wobble, depth, band, flutter, flap, flapDepth, level, pan]
   cfg.rasp > 0 && nodes.push(...raspInto(inst, flutter, cfg.rasp, now))
   inst.loops.push(nodes)
-  return { level, pan }
+  return { level, pan, osc, depth, band, flap, tone: null }
 }
 //
 // The rasp in a hum: looped noise in its band (WING_RASP_BAND, Q

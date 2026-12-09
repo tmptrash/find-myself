@@ -81,9 +81,10 @@ const TUNNEL_EVERY = 8
 //
 // The depths' woodlice: with none of a pen's own left about in it (out
 // on its floor between its ends, or down a burrow there that is no pit —
-// all down in the pit, flung out of it, eaten), one comes up the nest in
-// it (Burrow's `nest` hole) every NEST_EVERY s till one is about there
-// again.
+// all down in the pit, flung out of it, eaten) — a pen kept stocked
+// (`stock`): with fewer than its count about —, one comes up the nest in
+// it (Burrow's `nest` hole) every NEST_EVERY s till one is (its count
+// are) about there again; up its tunnel the same (TUNNEL_EVERY).
 //
 const NEST_EVERY = 6
 //
@@ -125,8 +126,11 @@ const WORM_REACH = 44
 // the farther the less (halved at WANT_FAR px); it bites only once its
 // nose is within NOSE_TOUCH px of the prey (cave-newt.js noseOf) — of a
 // woodlouse on its back within LOUSE_BITE px of the end it eats it from
-// (its head end, then the torn end: it walks up to what is left of it for
-// every bite). A newt
+// along the floor, and LOUSE_DIP px over or under it at the most (its
+// head dips and lifts only so far: lying lower than its own ground — by
+// a burrow's mouth, down a slope —, it is bitten from above) (its head
+// end, then the torn end: it walks up to what is left of it for every
+// bite). A newt
 // fears the hero and runs from him (away from where he is beside it)
 // once it feels his tread. Once he is on its body
 // (any part of it in his box: HERO_HALF_W px either side of his middle,
@@ -191,6 +195,7 @@ const REACH_UP = 26
 const TOUCH = 34
 const NOSE_TOUCH = 8
 const LOUSE_BITE = 9
+const LOUSE_DIP = 24
 const FEEL = 0.08
 const FEEL_BEAST = 0.2
 const WANT = { louse: 5, worm: 2, aphid: 1, runner: 2.5, hero: 6 }
@@ -727,14 +732,15 @@ export function seize(inst, prey) {
  * @param {number} x - World X of the stalk-eye's foot
  * @param {number} y - World Y of the stalk-eye's foot
  * @param {number} r - Px
+ * @param {{x: number, side: number}|null} [half=null] - Only on this half (see onHalf)
  * @returns {Object|null} The woodlouse, null: none
  */
-export function louseNear(inst, x, y, r) {
+export function louseNear(inst, x, y, r, half = null) {
   let best = null
   let near = r
   for (let i = 0; i < inst.lice.length && inst.shown.louse; i++) {
     const louse = inst.lice[i]
-    if (!Woodlouse.isCoilable(louse)) continue
+    if (!Woodlouse.isCoilable(louse) || !onHalf(half, louse.x)) continue
     const d = Math.hypot(louse.x - x, louse.y - y)
     d <= near && (near = d, best = louse)
   }
@@ -856,18 +862,29 @@ export function isLouse(inst, animal) {
  * @param {number} x - World X of the stalk-eye's foot
  * @param {number} y - World Y of the stalk-eye's foot
  * @param {number} r - Px
+ * @param {{x: number, side: number}|null} [half=null] - Only on this half (see onHalf)
  * @returns {Object|null} The newt or the woodlouse, null: none
  */
-export function preyNear(inst, x, y, r) {
+export function preyNear(inst, x, y, r, half = null) {
   let best = null
   let near = r
   for (let i = 0; i < inst.newts.length; i++) {
     const newt = inst.newts[i]
     if (!Newt.isCoilable(newt) || !inst.shown.blindNewt) continue
     const d = Math.hypot(Newt.middleOf(newt, inst.spot).x - x, inst.spot.y - y)
-    d <= near && (near = d, best = newt)
+    onHalf(half, inst.spot.x) && d <= near && (near = d, best = newt)
   }
-  return louseNear(inst, x, y, near) ?? best
+  return louseNear(inst, x, y, near, half) ?? best
+}
+
+/**
+ * Whether a world X lies on a half of the world (all of it: no half).
+ * @param {{x: number, side: number}|null} half - From x on to its side (1: right, -1: left)
+ * @param {number} x - World X
+ * @returns {boolean}
+ */
+export function onHalf(half, x) {
+  return !half || (half.side > 0 ? x >= half.x : x < half.x)
 }
 
 /**
@@ -941,16 +958,18 @@ export function motionNear(inst, x, y, r) {
  * @param {number} y - World Y
  * @param {number} r - Px
  * @param {{x: number, y: number}} out - Written
+ * @param {{x: number, side: number}|null} [half=null] - Only on this half (see onHalf)
  * @returns {number} How far it is (Infinity: none)
  */
-export function nearestSeen(inst, x, y, r, out) {
+export function nearestSeen(inst, x, y, r, out, half = null) {
   let near = Infinity
   for (let i = 0; i < inst.newts.length; i++) {
     const newt = inst.newts[i]
     if (!Newt.isAbout(newt) || !inst.shown.blindNewt) continue
-    near = closerOf(Newt.middleOf(newt, inst.spot), x, y, r, near, out)
+    const at = Newt.middleOf(newt, inst.spot)
+    onHalf(half, at.x) && (near = closerOf(at, x, y, r, near, out))
   }
-  for (let i = 0; i < inst.lice.length && inst.shown.louse; i++) Woodlouse.isAbout(inst.lice[i]) && (near = closerOf(inst.lice[i], x, y, r, near, out))
+  for (let i = 0; i < inst.lice.length && inst.shown.louse; i++) Woodlouse.isAbout(inst.lice[i]) && onHalf(half, inst.lice[i].x) && (near = closerOf(inst.lice[i], x, y, r, near, out))
   return near
 }
 
@@ -1528,7 +1547,7 @@ function fromNest(inst) {
   const den = inst.holes.findIndex(hole => hole.nest)
   const hole = inst.holes[den]
   const pen = hole && Layout.LOUSE_PENS.find(p => p.on === inst.floors[hole.floor].id && hole.x >= p.x1 && hole.x <= p.x2)
-  if (!pen || liceAbout(inst, pen) > 0) {
+  if (!pen || liceAbout(inst, pen) >= (pen.stock ? pen.count : 1)) {
     inst.nestIn = NEST_EVERY
     return
   }
@@ -1592,7 +1611,8 @@ function isInPit(inst, louse) {
 function throughTunnel(inst, tunnel) {
   const hole = inst.holes[tunnel.den]
   const pen = Layout.LOUSE_PENS.find(p => p.on === inst.floors[hole.floor].id && hole.x >= p.x1 && hole.x <= p.x2)
-  if (!pen || liceRight(inst, hole.floor, true, pen.from) > 0 || liceRight(inst, hole.floor, false, pen.from) >= pen.count) {
+  const full = pen && (pen.stock ? liceAbout(inst, pen) >= pen.count : liceRight(inst, hole.floor, true, pen.from) > 0 || liceRight(inst, hole.floor, false, pen.from) >= pen.count)
+  if (!pen || full) {
     tunnel.wait = TUNNEL_EVERY
     return
   }
@@ -2104,14 +2124,20 @@ function spot(told, newt, prey, kind, x, y, heard, free = false) {
   told.easy = kind === PREY.LOUSE
   told.preyX = x
   told.preyY = y
-  told.touch = Math.hypot(x - nose.x, y - nose.y) <= biteReach(kind)
+  told.touch = kind === PREY.LOUSE ? reachesLouse(nose, x, y) : Math.hypot(x - nose.x, y - nose.y) <= biteReach(kind)
+}
+//
+// Whether a newt's nose is on a woodlouse's bite spot (x, y): see
+// LOUSE_BITE, LOUSE_DIP.
+//
+function reachesLouse(nose, x, y) {
+  return Math.abs(x - nose.x) <= LOUSE_BITE && Math.abs(y - nose.y) <= LOUSE_DIP
 }
 //
 // How near its nose must come to a kind of prey's spot to bite it.
 //
 function biteReach(kind) {
-  if (kind === PREY.RUNNER) return RUNNER_BITE
-  return kind === PREY.LOUSE ? LOUSE_BITE : NOSE_TOUCH
+  return kind === PREY.RUNNER ? RUNNER_BITE : NOSE_TOUCH
 }
 //
 // A woodlouse on its back as a newt's prey: where its jaws go for it

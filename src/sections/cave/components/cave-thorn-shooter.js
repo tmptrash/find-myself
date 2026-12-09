@@ -75,10 +75,15 @@ const LEAFLETS = { step: 16, len: 11, w: 0.62, from: 0.08, to: 0.5 }
 // hanging, REST_AIM rad off straight down to the side it last looked to —
 // the side it leans to turning only once its prey is SIDE_DEAD px past its
 // foot the other way (a prey right at its foot never sets it swinging from
-// side to side). Its bend
+// side to side) — and then going over to it, its lean and its S with
+// it, at LEAN_TURN of the way a second (eased at both ends), never
+// at once. Its bend
 // is a spring (BEND_STIFF, BEND_DAMP): it swings after its aim, a little
-// past it and back — a supple neck. Each joint sways SWAY rad at
-// SWAY_SPEED, SWAY_LAG behind the one below.
+// past it and back — a supple neck —, never faster than BEND_SPEED rad/s.
+// Drawn back, its bend lessens toward straight (the way it bends read
+// softly: all of it only from BEND_SOFT rad on, so a bend going through
+// straight never jerks it). Each joint sways SWAY rad at SWAY_SPEED,
+// SWAY_LAG behind the one below.
 //
 const LEAN = 0.18
 const AIM_FROM = 0.75
@@ -89,6 +94,9 @@ const REST_AIM = 0.9
 const BEND_STIFF = 24
 const BEND_DAMP = 9
 const BEND_MOST = 4.6
+const BEND_SPEED = 5
+const BEND_SOFT = 0.3
+const LEAN_TURN = 1.8
 const AIM_SCAN = 46
 const NECK_CURL = Array.from({ length: SEGMENTS + 1 }, (_, i) => Math.pow(i / SEGMENTS, BEND_POW))
 const NECK_BOW = Array.from({ length: SEGMENTS + 1 }, (_, i) => Math.sin(Math.PI * i / SEGMENTS))
@@ -99,7 +107,9 @@ const SWAY_LAG = 0.4
 // Waking, watching and shooting (see the header): what is about is kept
 // in AROUND_MOST slots. Aimed: its top heads within AIM_TOL rad of its
 // aim. Drawn back: its bend DRAW_BACK rad less at the end of READY; the
-// shot jerks it SNAP of that the other way, eased back at PULL_EASE per s.
+// shot jerks it SNAP of that the other way, eased back at PULL_EASE per s
+// — its head (and its cup's mouth: GAPE) going after all that on a spring
+// (SNAP_STIFF, SNAP_DAMP: hardly swinging past), quick but smooth.
 //
 const WAKE_R = 680
 const WAKE_RATE = 2.5
@@ -115,6 +125,8 @@ const READY = 0.45
 const DRAW_BACK = 0.55
 const SNAP = 0.8
 const PULL_EASE = 7
+const SNAP_STIFF = 140
+const SNAP_DAMP = 24
 const REGROW = 3.6
 //
 // The cup at its top (CALYX: its outline, one long and one wide, from the
@@ -122,7 +134,7 @@ const REGROW = 3.6
 // pointed sepals with its mouth between them): CUP_LEN px long, CUP_W
 // wide, CUP_BACK px of it over the neck's end; contoured CONTOUR_PAD px,
 // a lit line LIGHT_FRAC of its width along it; it opens GAPE more just
-// after a shot, easing back at PULL_EASE per s. The fang in it: its root
+// after a shot (see SNAP_STIFF), easing back at PULL_EASE per s. The fang in it: its root
 // THORN_IN of the cup's length on from the neck's end (under the cup),
 // THORN_LEN px long, THORN_W of that wide at its root. A new one grows
 // out of the cup: as long as it has grown (eased), but its root as thick
@@ -300,13 +312,18 @@ export function create(cfg) {
     seen: false,
     awake: 0,
     side: rng() < HALF ? -1 : 1,
+    lean: 0,
     want: 0,
     bend: 0,
     bendV: 0,
     pull: 0,
+    pullV: 0,
+    recoil: 0,
     readyT: -1,
     grow: 1,
     gape: 0,
+    gapeV: 0,
+    opening: 0,
     time: rng() * Math.PI * 2,
     pts: makePoints(SEGMENTS),
     veinPts: makePoints(SEGMENTS),
@@ -319,6 +336,7 @@ export function create(cfg) {
     hidden: false
   }
   inst.group = newGroup([inst])
+  inst.lean = inst.side
   inst.want = restAim(inst)
   inst.bend = bendFor(inst, inst.want)
   inst.aimBend = inst.bend
@@ -351,10 +369,8 @@ export function onUpdate(inst, dt) {
   inst.awake = Math.max(0, Math.min(life, inst.awake + (near ? WAKE_RATE : -DOZE_RATE) * dt))
   inst.seen = !inst.hidden && inst.dry < 0 && canShoot(inst, inst.group.prey)
   inst.grow = Math.min(1, inst.grow + dt / REGROW)
-  inst.gape += -inst.gape * Math.min(1, dt * PULL_EASE)
   aim(inst, dt * life)
-  const drawn = inst.readyT >= 0 ? inst.readyT / READY : 0
-  inst.pull += (drawn - inst.pull) * Math.min(1, dt * PULL_EASE)
+  recoilOn(inst, dt)
   pose(inst)
   Foot.sway(inst.foot, inst.time)
   inst.eyes.forEach((eye, i) => updateEye(inst, eye, i, dt))
@@ -488,14 +504,32 @@ function aim(inst, dt) {
     const x = t.x + t.vx * Math.hypot(t.x - inst.x, t.y - fromY) / THORN_SPEED
     const across = (x - inst.x) * inst.side
     across < -SIDE_DEAD && (inst.side = -inst.side)
+    turnLean(inst, dt)
     inst.aimBend = bendAt(inst, x, t.y)
-    inst.want = UP + inst.side * LEAN + inst.aimBend
+    inst.want = UP + leanOf(inst) * LEAN + inst.aimBend
   } else {
+    turnLean(inst, dt)
     inst.want = restAim(inst)
     inst.aimBend = bendFor(inst, inst.want)
   }
   inst.bendV += ((inst.aimBend - inst.bend) * BEND_STIFF - inst.bendV * BEND_DAMP) * dt
+  inst.bendV = Math.max(-BEND_SPEED, Math.min(BEND_SPEED, inst.bendV))
   inst.bend = Math.max(-BEND_MOST, Math.min(BEND_MOST, inst.bend + inst.bendV * dt))
+}
+//
+// Its lean going over to the side it leans to (see LEAN_TURN).
+//
+function turnLean(inst, dt) {
+  const step = LEAN_TURN * 2 * dt
+  inst.lean += Math.max(-step, Math.min(step, inst.side - inst.lean))
+}
+//
+// How far it leans to its right now (-1 … 1), eased at both ends of a
+// turn over.
+//
+function leanOf(inst) {
+  const u = (inst.lean + 1) * HALF
+  return (u * u * (3 - 2 * u)) * 2 - 1
 }
 //
 // The bend that heads its cup at a point from where that bend puts the
@@ -537,12 +571,13 @@ function missOf(inst, bend, x, y) {
 // drawn back (as pose lays it; written to out).
 //
 function tipOf(inst, bend, out) {
-  const from = UP + inst.side * LEAN
+  const lean = leanOf(inst)
+  const from = UP + lean * LEAN
   let x = inst.x
   let y = inst.y
   let a = from
   for (let i = 1; i <= SEGMENTS; i++) {
-    a = from - inst.side * S_BOW * NECK_BOW[i] + bend * NECK_CURL[i]
+    a = from - lean * S_BOW * NECK_BOW[i] + bend * NECK_CURL[i]
     x += Math.cos(a) * inst.segLen
     y += Math.sin(a) * inst.segLen
   }
@@ -561,7 +596,7 @@ function restAim(inst) {
 // frame to the next) —, BEND_MOST at the most.
 //
 function bendFor(inst, want) {
-  const from = UP + inst.side * LEAN
+  const from = UP + leanOf(inst) * LEAN
   const turn = Math.atan2(Math.sin(want - from), Math.cos(want - from))
   const round = turn * inst.side < 0 && Math.abs(turn) > RIGHT_ANGLE ? turn + inst.side * Math.PI * 2 : turn
   return Math.max(-BEND_MOST, Math.min(BEND_MOST, round))
@@ -610,9 +645,24 @@ function shoot(inst, arrivals) {
   const on = CUP_LEN * THORN_IN * inst.scale + THORN_LEN * inst.scale
   inst.thorns.push({ x: tip.x + Math.cos(a) * on, y: tip.y + Math.sin(a) * on, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, speed, a, flown: 0, stuck: -1, fade: 1, gone: false })
   inst.grow = 0
-  inst.pull = -SNAP
-  inst.gape = GAPE
+  inst.recoil = SNAP
+  inst.opening = GAPE
   inst.onShoot?.(tip.x, tip.y)
+}
+//
+// Drawn back while it gets ready, jerked on after a shot and its cup's
+// mouth opened (both easing away): its head and its mouth going after
+// that on their springs (see SNAP_STIFF).
+//
+function recoilOn(inst, dt) {
+  const ease = Math.min(1, dt * PULL_EASE)
+  inst.recoil -= inst.recoil * ease
+  inst.opening -= inst.opening * ease
+  const drawn = inst.readyT >= 0 ? inst.readyT / READY : -inst.recoil
+  inst.pullV += ((drawn - inst.pull) * SNAP_STIFF - inst.pullV * SNAP_DAMP) * dt
+  inst.pull += inst.pullV * dt
+  inst.gapeV += ((inst.opening - inst.gape) * SNAP_STIFF - inst.gapeV * SNAP_DAMP) * dt
+  inst.gape += inst.gapeV * dt
 }
 //
 // When a fang flying `when` s would come to its prey, put off past every
@@ -807,14 +857,15 @@ function flyShard(shard, dt) {
 //
 function pose(inst) {
   const pts = inst.pts
-  const bend = inst.bend - Math.sign(inst.bend) * DRAW_BACK * inst.pull
-  const from = UP + inst.side * LEAN
+  const bend = inst.bend - Math.max(-1, Math.min(1, inst.bend / BEND_SOFT)) * DRAW_BACK * inst.pull
+  const lean = leanOf(inst)
+  const from = UP + lean * LEAN
   pts[0].x = inst.x
   pts[0].y = inst.y
   let a = from
   for (let i = 1; i <= SEGMENTS; i++) {
     const u = i / SEGMENTS
-    a = from - inst.side * S_BOW * NECK_BOW[i] + bend * NECK_CURL[i] + SWAY * u * Math.sin(inst.time * SWAY_SPEED - i * SWAY_LAG)
+    a = from - lean * S_BOW * NECK_BOW[i] + bend * NECK_CURL[i] + SWAY * u * Math.sin(inst.time * SWAY_SPEED - i * SWAY_LAG)
     pts[i].x = pts[i - 1].x + Math.cos(a) * inst.segLen
     pts[i].y = pts[i - 1].y + Math.sin(a) * inst.segLen
   }

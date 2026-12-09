@@ -8,14 +8,15 @@ import { basename, extname, join, relative, sep } from 'node:path'
 // about a third of its size. Once the bundle is written, every copied
 // file the bundle does not name is taken out of dist/ again: a file stays
 // if the built code, styles, page or manifest (TEXT: by their endings)
-// hold its name, or if it is one the browser asks for by itself (KEEP) —
+// hold its name, or if it is one the browser asks for by itself (KEEP: the
+// page's manifest; its icons the manifest and the page name) —
 // and what a copied file that stays names stays with it (a stylesheet's
 // fonts), but not what one that goes named: the original stylesheet,
 // read with the rest, kept the TTFs it names beside their compact copies.
 // Nothing is touched in assets/ itself, and the dev server serves it whole.
 //
 const TEXT = ['.js', '.css', '.html', '.webmanifest']
-const KEEP = ['favicon.ico', 'apple-touch-icon.png', 'manifest.webmanifest']
+const KEEP = ['manifest.webmanifest']
 const MB = 1024 * 1024
 
 /**

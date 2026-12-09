@@ -13,8 +13,10 @@ import * as Surface from '../utils/cave-surface.js'
 // SINK px under the stalk's foot and faded out into the soil over its
 // top rows, pulled toward the soil's deep red (CAVE_CFG.rootEye
 // rootsShade of the way to rootsDark); only what lies in the soil is
-// kept, and across a burrow's hollow BORE_SHOW of it (but for the pit's:
-// the roots run through it — Burrow.cutBores) — the other roots' way.
+// kept, and across a burrow's hollow BORE_SHOW of it (Burrow.cutBores) —
+// the other roots' way; across the pit's own (its V and chamber, which
+// lie in front of them) they show dark: PIT_SHADE of the way to the
+// bore's deep colour, PIT_FADE of them gone (Burrow.shadePitBores).
 // Drawn just over the soil, behind all that lives in the cave (as those
 // roots are). The woodlice gnawing them bite pieces off (bite): the root
 // nearest a woodlouse's mouth (within BITE.reach px) loses a bite BITE.r..
@@ -32,6 +34,8 @@ const SPRITE = 'cave0-pit-roots'
 const SCALE = 0.26
 const SINK = 8
 const BORE_SHOW = 0.3
+const PIT_SHADE = 0.5
+const PIT_FADE = 0.2
 const GRAIN_SEED = 9530
 const ATLAS_GAP = 2
 const SOLID = 200
@@ -252,6 +256,7 @@ function bakeOf(k, x, y) {
   ctx.save()
   ctx.translate(-x, -y)
   Burrow.cutBores(ctx, { x1: x, y1: y, x2: x + w, y2: y + h }, BORE_SHOW)
+  Burrow.shadePitBores(ctx, { x1: x, y1: y, x2: x + w, y2: y + h }, PIT_SHADE, PIT_FADE)
   ctx.restore()
   const atlas = document.createElement('canvas')
   atlas.width = w * 2 + ATLAS_GAP * 3

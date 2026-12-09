@@ -1,10 +1,15 @@
 //
-// Rootlets along a root: small side roots it puts out now and then along
-// its line, each a short hair off to one side or the other, bent a little
-// on along its length and tapering to a point. Laid by a seeded random —
-// every picture shows the same ones.
+// Rootlets along a root: side roots it puts out now and then along its
+// line, each a hair off to one side or the other, bent a little on along
+// its length and tapering to a point — and branching as a root does
+// (spec.forks: each fork level puts `count` [min, max] smaller ones off
+// every rootlet of the level before, somewhere in `along` [min, max] of
+// its length, `long` times its length and `w` times its width there,
+// leaving it `turn` [min, max] rad off its way): a fractal fringe. Laid by
+// a seeded random — every picture shows the same ones.
 //
 const HALF = 0.5
+const PAD_SHARE = 0.45
 
 /**
  * Lays the rootlets along a root's line.
@@ -20,7 +25,8 @@ const HALF = 0.5
  * @param {number} spec.w - A rootlet's width at its base, of the root's there
  * @param {number} spec.tip - A rootlet's width at its tip (px)
  * @param {number} spec.steps - Pieces a rootlet is laid in
- * @returns {Array<Array<{x: number, y: number, w: number}>>} Each rootlet's points, its base first, with its width there
+ * @param {Array<{count: number[], along: number[], long: number, w: number, turn: number[]}>} [spec.forks] - Its branching, level by level (see the module's note)
+ * @returns {Array<Array<{x: number, y: number, w: number}>>} Each rootlet's points, its base first, with its width there — a fork's also its `parent` (index in this list, the one before it) and `at` (the parent's point it leaves from); -1 for one off the root
  */
 export function sprout(rng, pts, widthAt, spec) {
   const out = []
@@ -32,7 +38,11 @@ export function sprout(rng, pts, widthAt, spec) {
     const len = Math.hypot(b.x - a.x, b.y - a.y)
     while (len > 0 && next <= s + len) {
       const u = (next - s) / len
-      out.push(rootlet(rng, a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u, Math.atan2(b.y - a.y, b.x - a.x), widthAt(i - 1 + u) * spec.w, spec))
+      const base = rootlet(rng, a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u, Math.atan2(b.y - a.y, b.x - a.x), widthAt(i - 1 + u) * spec.w, between(rng, spec.long), spec.turn, spec)
+      base.parent = -1
+      base.at = 0
+      out.push(base)
+      forkOff(rng, out, out.length - 1, spec, 0)
       next += between(rng, spec.every)
     }
     s += len
@@ -42,7 +52,10 @@ export function sprout(rng, pts, widthAt, spec) {
 
 /**
  * Strokes rootlets in one ink: each piece as wide as the rootlet is there
- * (times `share`, plus `pad`), round-capped so the pieces join smoothly.
+ * (times `share`, plus `pad` — a contour's pad no wider than PAD_SHARE of
+ * the rootlet's own width there: so its ink shows the same all along it,
+ * to its tip, never a dark hair round a thread of it), round-capped so
+ * the pieces join smoothly.
  * @param {CanvasRenderingContext2D} ctx - Context to paint on
  * @param {Array<Array<{x: number, y: number, w: number}>>} rootlets - From sprout
  * @param {string} ink - CSS colour
@@ -57,7 +70,7 @@ export function stroke(ctx, rootlets, ink, share, pad, ox = 0, oy = 0) {
   ctx.strokeStyle = ink
   for (const pts of rootlets) {
     for (let i = 1; i < pts.length; i++) {
-      ctx.lineWidth = pts[i - 1].w * share + pad
+      ctx.lineWidth = pts[i - 1].w * share + Math.min(pad, pts[i - 1].w * PAD_SHARE)
       ctx.beginPath()
       ctx.moveTo(pts[i - 1].x - ox, pts[i - 1].y - oy)
       ctx.lineTo(pts[i].x - ox, pts[i].y - oy)
@@ -66,15 +79,40 @@ export function stroke(ctx, rootlets, ink, share, pad, ox = 0, oy = 0) {
   }
 }
 //
-// One rootlet off a point of the root headed `way`: off to a side picked
-// at random, bending on one way along its pieces, its width falling from
-// `w` to the spec's tip.
+// The forks of the rootlet at `index` of `out` (its fork level `level`),
+// and theirs on down (see spec.forks).
 //
-function rootlet(rng, x, y, way, w, spec) {
+function forkOff(rng, out, index, spec, level) {
+  const fork = spec.forks?.[level]
+  if (!fork) return
+  const parent = out[index]
+  const count = Math.round(between(rng, fork.count))
+  const long = pathLength(parent)
+  for (let n = 0; n < count; n++) {
+    const at = Math.min(parent.length - 2, Math.max(1, Math.round(between(rng, fork.along) * (parent.length - 1))))
+    const a = parent[at]
+    const b = parent[at + 1]
+    const child = rootlet(rng, a.x, a.y, Math.atan2(b.y - a.y, b.x - a.x), a.w * fork.w, long * fork.long, fork.turn, spec)
+    child.parent = index
+    child.at = at
+    out.push(child)
+    forkOff(rng, out, out.length - 1, spec, level + 1)
+  }
+}
+function pathLength(pts) {
+  let sum = 0
+  for (let i = 1; i < pts.length; i++) sum += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y)
+  return sum
+}
+//
+// One rootlet `long` px off a point headed `way`: off to a side picked at
+// random (`turn` [min, max] rad off that way), bending on one way along
+// its pieces, its width falling from `w` to the spec's tip.
+//
+function rootlet(rng, x, y, way, w, long, turn, spec) {
   const side = rng() < HALF ? -1 : 1
-  const long = between(rng, spec.long)
   const bend = (rng() - HALF) * 2 * spec.bend / spec.steps
-  let a = way + side * between(rng, spec.turn)
+  let a = way + side * between(rng, turn)
   const pts = [{ x, y, w }]
   for (let n = 1; n <= spec.steps; n++) {
     a += bend

@@ -18,12 +18,13 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 // cave's small animals live along it (cave-eco.js); stalk-eyes stand
 // along the way, the chamber's one guarding the way into the corridor
 // (see STALK_EYES). Down the shaft (SHAFT_X: the corridor's left end)
-// the hero drops into the depths under the corridor: a low cave on the
-// world's bottom (`depths`, DEPTHS_Y), its ceiling the corridor slab's
-// underside, its right wall that slab's mass coming down to the bottom
-// (DEPTHS_END). There the woodlice live by the left wall (5), a
-// stalk-eye stands over a V-shaped burrow (6, PIT) and a stone lies
-// right of it (7, PIT_STONE).
+// the hero goes into the depths under the corridor: a low cave on the
+// world's bottom (`depths`), its ceiling the corridor slab's underside,
+// its right wall that slab's mass coming down to the bottom (DEPTHS_END),
+// its left wall a slope of soil (DEPTHS_SLOPE) rolling down from a ledge
+// by the world's wall under the shaft to its floor — he walks it back up.
+// There the woodlice live at the slope's foot (5), a stalk-eye stands over
+// a V-shaped burrow (6, PIT) and a stone lies right of it (7, PIT_STONE).
 //
 //
 // The slab under the lake is thick: it grows HALL_GROW px down from the
@@ -187,17 +188,18 @@ const HALL_UNDERSIDE = grownKnots([[0, 1314], [70, 1326], [150, 1318], [215, 135
 // the prong, and a lump of it stood up over the tip like a horn). The tongue's underside is no seam
 // across the prong's root (its `edgeGap`: no edge laid there,
 // PRONG_JOIN_PAD px past the prong's top and bottom): its outline runs
-// on into the prong's own. The prong's tip stands right over the chamber's
-// stalk-eye (GUARD_EYE_X): what falls off it falls onto that eye. The
+// on into the prong's own. The prong's tip stands right over the head of
+// the chamber's left stalk-eye (left of GUARD_EYE_X, leaning left): what
+// falls off it falls onto that eye. The
 // tongue's top over its tip trimmed flat as well, level with the top
 // before it (TONGUE_TIP_CLIP: no bump past its last stone).
 //
 const TONGUE_TIP_X = 3780
 const TONGUE_TOP = [[2330, 772], [2470, 724], [2620, 650], [2760, 590], [2900, 552], [3100, 536], [3350, 534], [3600, 540], [TONGUE_TIP_X, 548]]
 const TONGUE_UNDER = [[2260, 1560], [2360, 1520], [2460, 1400], [2560, 1240], [2650, 1100], [2720, 1000], [2770, 966], [2805, 900], [2840, 800], [2890, 735], [2960, 690], [3150, 652], [3450, 640], [TONGUE_TIP_X, 636]]
-const PRONG = { x1: 2600, x2: 2925, top: 1062, rootBottom: 1212, end: { round: 24, lean: 4, bow: 10, share: 1 }, clip: { from: 2890, along: 17 } }
-const PRONG_TOP = [[PRONG.x1, PRONG.top], [2700, 1059], [2790, 1058], [2850, 1061], [PRONG.x2, 1066]]
-const PRONG_BOTTOM = [[PRONG.x1, PRONG.rootBottom], [2650, 1206], [2690, 1194], [2725, 1179], [2762, 1167], [2800, 1159], [2838, 1153], [2870, 1150], [2894, 1149], [PRONG.x2, 1150]]
+const PRONG = { x1: 2600, x2: 2880, top: 1062, rootBottom: 1212, end: { round: 24, lean: 4, bow: 10, share: 1 }, clip: { from: 2845, along: 17 } }
+const PRONG_TOP = [[PRONG.x1, PRONG.top], [2700, 1059], [2790, 1058], [2840, 1061], [PRONG.x2, 1066]]
+const PRONG_BOTTOM = [[PRONG.x1, PRONG.rootBottom], [2650, 1206], [2690, 1194], [2725, 1179], [2762, 1167], [2800, 1159], [2838, 1153], [2860, 1151], [PRONG.x2, 1150]]
 const TONGUE_TIP_CLIP = { from: 3710, y: 569 }
 const PRONG_JOIN_PAD = 6
 //
@@ -232,7 +234,9 @@ const JUMPER_ABOVE_POOL = 150
 export const JUMPER_TOP = POCKET_POOL.level - JUMPER_ABOVE_POOL
 //
 // The shaft by the left wall: the corridor's floor ends at SHAFT_X, short
-// of the wall's face, and past its end the hero drops into the depths.
+// of the wall's face, and past its end the hero drops onto the depths'
+// slope (DEPTHS_SLOPE) — the slab's underside high enough over the slope
+// where it runs under it to walk it up.
 // The slab's underside (PASSAGE_UNDER, world Y's, eased between the knots
 // as a ledge's are) is the depths' ceiling, high over their floor all
 // along; past it the slab's mass comes down steeply to under the world's
@@ -247,16 +251,30 @@ export const JUMPER_TOP = POCKET_POOL.level - JUMPER_ABOVE_POOL
 // the slab is laid under that floor's top, JOIN_EDGE_PAD px over it at
 // the most — no seam through the soil there).
 //
-const SHAFT_X = 210
+const SHAFT_X = 300
 const DEPTHS_END = 2520
 const JOIN_EDGE_PAD = 20
 const DEPTHS_JOIN_PAD = 140
 const DEPTHS_WALK_ON = 100
 const DEPTHS_WALL_UP = 300
 const DEPTHS_MEET_Y = 2760
-const PASSAGE_UNDER = [[SHAFT_X, 2150], [480, 2184], [760, 2162], [1040, 2198], [1320, 2170], [1600, 2214], [1900, 2186], [2200, 2228], [2380, 2290], [2436, 2336], [2450, 2420], [2494, 2462], [2506, 2560], [2534, 2596], [2546, 2700], [2576, 2850], [2600, 2930], [2610, 3040], [2650, 3250]]
+const PASSAGE_UNDER = [[SHAFT_X, 1924], [344, 1946], [400, 1972], [470, 1998], [540, 2024], [610, 2058], [700, 2102], [800, 2150], [1040, 2198], [1320, 2170], [1600, 2214], [1900, 2186], [2200, 2228], [2380, 2290], [2436, 2336], [2450, 2420], [2494, 2462], [2506, 2560], [2534, 2596], [2546, 2700], [2576, 2850], [2600, 2930], [2610, 3040], [2650, 3250]]
 //
-// The depths' floor (world Y's): from the left wall, where the woodlice
+// The depths' left wall (world [x, y] knots of the floor's top line): a
+// slope of soil from a ledge by the world's wall a little under the
+// corridor's floor — the hero jumps over the shaft from it onto the
+// corridor's end, a hop of a hundred px — rolling down to the depths'
+// floor to the right: steep runs of uneven length (never steeper than
+// the hero walks up: 58° at the most) and gentler stretches by turns,
+// here and there rising 20 px or so before it falls on (a hump), every
+// bend eased round — no step anywhere. Where it runs under the corridor's
+// slab, the slab's end is a thin tip thickening on to the right
+// (PASSAGE_UNDER): over the slope room for him all along.
+//
+const DEPTHS_SLOPE = [[0, 1880], [200, 1884], [236, 1926], [266, 1958], [306, 2020], [334, 2034], [360, 2030], [384, 2050], [436, 2126], [470, 2142], [520, 2122], [548, 2130], [590, 2194], [630, 2252], [662, 2262], [714, 2240], [740, 2248], [784, 2314], [826, 2376], [858, 2386], [906, 2366], [932, 2374], [976, 2440], [1016, 2498], [1046, 2508], [1090, 2572], [1124, 2622], [1148, 2630], [1188, 2690], [1218, 2734], [1244, 2770], [1272, 2789], [1306, 2797]]
+const DEPTHS_FLOOR_Y = 2796
+//
+// The depths' floor (world Y's): from the slope's foot, where the woodlice
 // live (5), lightly rolling on past the burrow under the stalk-eye (6: its
 // mouths at PIT x1 and x2, its chamber DEEP px under the eye) to a low
 // rise the stone lies on (7: PIT_STONE), the floor falling gently from it
@@ -265,7 +283,7 @@ const PASSAGE_UNDER = [[SHAFT_X, 2150], [480, 2184], [760, 2162], [1040, 2198], 
 // as a heap of scree (DEPTHS_MEET_Y at the floor's end and on up under the
 // slab's mass): no square corner where the two meet.
 //
-export const PIT = { on: 'depths', x1: 900, x: 1150, x2: 1400, deep: 210 }
+export const PIT = { on: 'depths', x1: 1420, x: 1670, x2: 1920, deep: 210 }
 //
 // The depths' right wall (the corridor slab's face there): its face lies
 // between x1 and x2 at any height a body over the depths' floor stands at
@@ -273,8 +291,8 @@ export const PIT = { on: 'depths', x1: 900, x: 1150, x2: 1400, deep: 210 }
 // wall the hero is kept off (cave-level.js keepOffWalls).
 //
 export const DEPTHS_WALL = { x1: DEPTHS_END, x2: DEPTHS_END + DEPTHS_WALK_ON, y1: DEPTHS_MEET_Y - DEPTHS_WALL_UP, on: 'passage' }
-export const PIT_STONE = { on: 'depths', x: 1660 }
-const DEPTHS_TOP = [[0, 2786], [140, 2796], [300, 2784], [470, 2796], [640, 2788], [790, 2798], [PIT.x1, 2800], [1020, 2806], [PIT.x, 2800], [1280, 2806], [PIT.x2, 2798], [1530, 2786], [1650, 2770], [1760, 2774], [1880, 2790], [2060, 2798], [2240, 2788], [2380, 2792], [2450, 2784], [DEPTHS_END, DEPTHS_MEET_Y], [2600, 2690]]
+export const PIT_STONE = { on: 'depths', x: 2130 }
+const DEPTHS_TOP = [...DEPTHS_SLOPE, [PIT.x1, 2800], [1540, 2806], [PIT.x, 2800], [1800, 2806], [PIT.x2, 2798], [2000, 2788], [2080, 2774], [2130, 2770], [2190, 2776], [2270, 2790], [2350, 2794], [2410, 2792], [2464, 2784], [DEPTHS_END, DEPTHS_MEET_Y], [2600, 2690]]
 //
 // A lake lies over the chamber's right end in the ceiling's soil, seen cut
 // away from the side, its water up out of the world's top: from its steep
@@ -327,7 +345,7 @@ export const PLATFORMS = [
     id: PIT.on,
     x1: 0,
     x2: DEPTHS_END,
-    y: DEPTHS_TOP[0][1],
+    y: DEPTHS_FLOOR_Y,
     top: DEPTHS_TOP,
     joinR: true,
     joinPad: DEPTHS_JOIN_PAD,
@@ -351,12 +369,17 @@ export const PLATFORMS = [
 //
 // The stalk-eyes along the hero's way (STALK_EYE_SCALE of their art),
 // each throwing what it seizes back the way that came: the
-// chamber's on the crest of its slope under the prong (GUARD_EYE_X: it
-// guards the way into the corridor — `guard`: the side it keeps, GUARD_SIDE
-// right —, never dozing, the aphids walking by it to the other side its
-// prey too, and nothing gets by it by dying; holding other prey than the
-// hero it bears him on its head, and flinging it flings him up onto the
-// prong: `perch`); one on the tongue's root by
+// chamber's two on the crest of its slope under the prong, out of one
+// foot (GUARD_EYE_X), each leaning to its own side and watching and
+// seizing only what is on that side of their foot (`side`) — they guard
+// the way into the corridor (`guard`: the side each keeps), never dozing,
+// the aphids walking by to the other side their prey too, and nothing
+// gets by them by dying: the right one, holding other prey than the hero,
+// bears him on its head, and flinging it flings him up onto the prong
+// (`perch`); the left one lets nothing of him by (`strict`: it drops what
+// it holds and goes for him), only the slug falling off the prong's end
+// onto its eye blinds it (`slug`) — its root is the right one's (`twin`:
+// not painted again); one on the tongue's root by
 // the hall's end, asleep till he wakes it (`sleeps`) and woken only by
 // what moves near it (`gentle`: he may creep by it); one in the depths
 // over the burrow there (`pit`: drawn as painted, eye_roots.png, its
@@ -367,9 +390,9 @@ export const PLATFORMS = [
 // stands on; `y` is its base line, the art's own top is cave-ground.js's).
 //
 const STALK_EYE_SCALE = 0.6
-const GUARD_SIDE = 1
 export const STALK_EYES = [
-  { x: GUARD_EYE_X, on: 'passage', scale: STALK_EYE_SCALE, seed: 4254, guard: GUARD_SIDE, perch: 'prong' },
+  { x: GUARD_EYE_X, on: 'passage', scale: STALK_EYE_SCALE, seed: 4254, guard: 1, side: 1, perch: 'prong' },
+  { x: GUARD_EYE_X, on: 'passage', scale: STALK_EYE_SCALE, seed: 4262, guard: -1, side: -1, strict: true, slug: true, twin: true },
   { x: 2420, on: HALL_FLOOR_ID, scale: STALK_EYE_SCALE, seed: 4257, sleeps: true, gentle: true },
   { x: PIT.x, on: PIT.on, scale: STALK_EYE_SCALE, seed: 4259, pit: true }
 ]
@@ -388,18 +411,20 @@ export const THORN_SHOOTERS = [
 // One by the corridor's left end, short of its first thorn shooter's reach;
 // one in the chamber up its slope to its crest, by the pool in the pocket
 // past it (POCKET_POOL) — not into the water; one in the depths from the
-// left wall to the burrow's left mouth under the stalk-eye there (PIT),
+// slope's foot to the burrow's left mouth under the stalk-eye there (PIT),
 // out of that eye's reach, and one from its right mouth on toward the
 // depths' right end. A pen with a woodlice's tunnel in it (cave-burrow.js
 // `tunnel`) is stocked through it with any of them gone right of `from`
-// (cave-eco.js: the pool's right of the chamber's stalk-eye, the depths'
-// right of theirs).
+// (cave-eco.js: the pool's right of the chamber's stalk-eye); one kept
+// stocked (`stock`: the depths' two) gets a newcomer up its tunnel out of
+// the world (its `nest` on the left, its `tunnel` on the right) whenever
+// fewer than its count are about in it.
 //
 export const LOUSE_PENS = [
-  { on: 'passage', x1: 250, x2: 690, count: 3 },
+  { on: 'passage', x1: 430, x2: 690, count: 3 },
   { on: 'passage', x1: 3900, x2: 4180, count: 5, from: GUARD_EYE_X },
-  { on: PIT.on, x1: 110, x2: PIT.x1 + 10, count: 5 },
-  { on: PIT.on, x1: PIT.x2 - 10, x2: 2420, count: 2, from: PIT.x }
+  { on: PIT.on, x1: 1290, x2: PIT.x1 + 10, count: 3, stock: true },
+  { on: PIT.on, x1: PIT.x2 - 10, x2: 2420, count: 3, from: PIT.x, stock: true }
 ]
 //
 // The blind newt's pen in the chamber right of its stalk-eye, round the
@@ -416,6 +441,29 @@ export const NEWT_PEN = { on: 'passage', x1: 3260, x2: 3860, count: 1 }
 //
 export const APHID_HOME = { x1: GUARD_EYE_X + 80, x2: WORLD_W }
 //
+// The dark corridor (cave-dark.js, src/utils/darkness.js): from the
+// chamber's stalk-eyes on the mound left to the corridor's end and down
+// the shaft into the top of the depths' slope. Its outline (world [x, y],
+// a shape of its own — never the soil's) runs through the soil round the
+// corridor some 70 px into its ceiling and 60 px into its floor's slab —
+// so its edge, feathered `feather` px, fades in the soil, never across
+// open air —, and across the shaft under the corridor's end, where the
+// way down leaves the dark. Right of `clear` (the stalk-eyes' foot) none
+// of it, all of it left of `full`; from there it deepens to `deep`. The
+// rect its map covers: x1 … x2, y1 … y2.
+//
+export const DARK = {
+  x1: -64,
+  x2: 3136,
+  y1: 1000,
+  y2: 2240,
+  outline: [[3000, 1040], [2850, 1070], [2800, 1090], [2700, 1110], [2600, 1110], [2550, 1170], [2500, 1280], [2450, 1340], [2400, 1400], [2350, 1440], [2300, 1465], [2250, 1490], [2000, 1495], [1800, 1490], [1500, 1480], [1200, 1495], [1000, 1495], [700, 1480], [500, 1505], [300, 1505], [150, 1470], [-60, 1470], [-60, 2070], [180, 2070], [330, 2060], [420, 1935], [700, 1930], [1000, 1935], [1300, 1930], [1600, 1930], [1700, 1905], [1750, 1885], [1800, 1875], [1850, 1885], [1900, 1905], [1950, 1925], [2200, 1935], [2250, 1925], [2300, 1912], [2350, 1890], [2400, 1870], [2450, 1846], [2500, 1820], [2550, 1795], [2600, 1770], [2650, 1742], [2700, 1716], [2750, 1694], [2800, 1672], [2850, 1630], [2900, 1550], [3000, 1620]],
+  feather: 70,
+  clear: GUARD_EYE_X - 30,
+  full: 2700,
+  deep: 1000
+}
+//
 // The holes in the ceiling the upper lake's channels come out of: now and
 // then a drop gathers in each and falls (cave-drip.js) onto the floor
 // under it (`on`), or into the pool; no stone lies where they fall
@@ -428,7 +476,7 @@ export const CHAMBER_DRIPS = UPPER_LAKE.outlets.map(x => ({ x, on: 'passage' }))
 // leaves it room: on left up to where the tongue's underside comes down
 // into the notch over it).
 //
-export const SLUG = { on: 'prong', x1: 2750, x2: 2927 }
+export const SLUG = { on: 'prong', x1: 2750, x2: PRONG.x2 + 2 }
 export const LANTERN = { x: 195, y: BANK_Y, on: HALL_FLOOR_ID }
 //
 // HOPPER_COUNT grasshoppers (cave-hopper.js): the first put on the soil

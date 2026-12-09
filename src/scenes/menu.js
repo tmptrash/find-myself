@@ -492,7 +492,7 @@ export function sceneMenu(k) {
     k.add([k.z(MENU_VEIL_Z), { draw: () => drawBackdropVeil(inst) }])
     inst.panel = loadMenuPanel(k, layout)
     inst.panelDraws = createPanelDraws(inst)
-    inst.cavePanel = CaveMenuPanel.create({ k, panel: inst.panel, ground: caveGround(layout), onBuzz: (i, near, ear, x) => CaveSound.setBuzz(caveSound, i, near, ear, x) })
+    inst.cavePanel = CaveMenuPanel.create({ k, panel: inst.panel, ground: caveGround(layout), onBuzz: (i, near, ear, x, tone) => CaveSound.setBuzz(caveSound, i, near, ear, x, tone) })
     inst.panelCave = levels[selected].section === CAVE_SECTION ? 1 : 0
     k.add([k.z(MENU_PANEL_Z), { draw: () => drawMenuPanel(inst) }])
     k.add([k.z(MENU_ICON_Z), { draw: () => drawLevelIcons(inst) }])

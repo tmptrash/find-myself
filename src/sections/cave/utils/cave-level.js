@@ -23,6 +23,7 @@ import * as UpperLake from './cave-upper-lake.js'
 import * as Platform from './cave-platform.js'
 import * as Fireflies from '../components/cave-fireflies.js'
 import * as DeathFireflies from '../../../components/death-fireflies.js'
+import * as Dark from '../components/cave-dark.js'
 import * as PitRoots from '../components/cave-pit-roots.js'
 import * as StalkEye from '../components/cave-stalk-eye.js'
 import * as StalkRoots from '../components/cave-stalk-roots.js'
@@ -368,6 +369,7 @@ const Z_LURKER_TOP = Z_FRONT + 0.5
 const Z_HAGGY = Z_FRONT + 0.2
 const Z_BLOOD = Z_HAGGY + 0.01
 const Z_DEATH_FLIES = Z_FRONT + 0.25
+const Z_DARK = Z_FRONT + 0.7
 const Z_FRAME = CFG.visual.zIndex.ui - 1
 const Z_GIANT_DEBUG = Z_FRAME - 1
 const Z_LAYERS = Z_FRAME - 2
@@ -412,8 +414,10 @@ const BITE_BODY = [0.35, 0.85]
 // coil drawn in with him) and shaking HERO_COIL_SHAKE px; then it shoves
 // him aside, back the way he came up to it — not killed: from where he
 // was held in a low arc (THROW_ARC px over the higher of its ends) onto
-// its floor THROW_BACK px from its foot (see spotBefore), no control till
-// he lands — to pass it again. Round a woodlouse going by
+// its floor THROW_BACK px on from where it held him, away from it (from
+// its foot, held over it: see spotBefore) — never back up a slope toward
+// it, caught down there by a long reach —, no control till he lands — to
+// pass it again. Round a woodlouse going by
 // it — curled up at once into a hard ball (Woodlouse.coil) — LOUSE_COIL_HALF
 // px either way of its middle, as tight as the ball is round, pressing
 // nothing in; held only LOUSE_HOLD s, then flung off (Woodlouse.fling).
@@ -442,7 +446,20 @@ const APHID_STRAIN = 0.45
 const RUNNER_UPRIGHT = 0.7
 const RUNNER_SQUEEZE = 0.12
 const RUNNER_EYE_UP = 22
+//
+// The dark corridor (cave-dark.js): every glowing aphid a light there
+// (cave-dark.js); the bodies throwing its shadows (DARK_BODY:
+// their radii, px; in it or DARK_REACH px right of it); each aphid come
+// over into it lifts its dark by DARK_LIFT (eased at DARK_LIFT_EASE a
+// second): a colony of them lights all of it, dimly.
+//
+const DARK_REACH = 300
+const DARK_BODY = { hero: 17, louse: 7, newt: 12, runner: 9, hopper: 6 }
+const DARK_LIFT = 0.12
+const DARK_LIFT_EASE = 0.6
 const HERO_COIL_DY = 3
+const FOE_REACH = 360
+const FOE_BELOW = 240
 const HERO_COIL_HALF = 15
 const HERO_COIL_R = 16.5
 const HERO_COIL_SHAKE = 1.5
@@ -972,8 +989,8 @@ function build(k, opts) {
     flyBody: { x: 0, y: 0, rx: 0, ry: 0 },
     flyRest: { x: 0, y: 0, rx: HERO_RX, ry: HERO_RY, full: false },
     newtsOut: [],
-    buzzSlots: Array.from({ length: CaveSound.BUZZ_VOICES }, () => ({ near: 0, x: 0 })),
-    wingSlots: Array.from({ length: CaveSound.WING_VOICES }, () => ({ near: 0, x: 0 })),
+    buzzSlots: Array.from({ length: CaveSound.BUZZ_VOICES }, () => ({ near: 0, x: 0, who: null })),
+    wingSlots: Array.from({ length: CaveSound.WING_VOICES }, () => ({ near: 0, x: 0, who: null })),
     jumperView: { left: 0, top: 0, right: 0, bottom: 0 },
     heroStill: 0,
     heroWasX: 0,
@@ -989,6 +1006,8 @@ function build(k, opts) {
     threatCount: 0,
     pitEye: -1,
     pitRoots: null,
+    dark: null,
+    darkLift: 0,
     pitDry: get(KEY_PIT_DRY, false),
     pitWither: 0,
     pitWithering: false,
@@ -1056,8 +1075,8 @@ function build(k, opts) {
   const getHeroPos = () => heroPos(inst)
   const getView = () => View.worldRect(inst.view)
   const eyeFloors = Layout.STALK_EYES.map(floorOf)
-  inst.stalkEyes = Layout.STALK_EYES.map((spot, i) => StalkEye.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, sleeps: spot.sleeps, gentle: spot.gentle, watchful: Boolean(spot.guard), heedNear: (x, y, r) => preyMotionNear(inst, x, y, r), getView, motionNear: (x, y, r) => motionNear(inst, x, y, r), findSight: (x, y, r, out) => sightNear(inst, x, y, r, out), findPrey: (x, y, r) => stalkEyePrey(inst, x, y, r, spot.guard ?? 0), shapeOf: (prey, out) => coiledShape(inst, prey, out), mayTake: prey => mayCoil(inst, prey, i), onCatch: prey => onCoilCatch(inst, prey, i), onLetGo: prey => onCoilLetGo(inst, prey, i), onThrash: strength => onEyeThrash(inst, i, strength), perch: spot.perch ? spares : null, groundAt: x => soilTop(eyeFloors[i], x), art: Boolean(spot.pit) }))
-  inst.guard = Layout.STALK_EYES.findIndex(spot => spot.guard)
+  inst.stalkEyes = Layout.STALK_EYES.map((spot, i) => createStalkEye(inst, spot, i, eyeFloors[i], getView))
+  inst.guard = Layout.STALK_EYES.findIndex(spot => spot.slug)
   inst.pitEye = Layout.STALK_EYES.findIndex(spot => spot.pit)
   get(KEY_GUARD_BLIND, false) && blindGuard(inst, true)
   const rootNet = StalkRoots.createNet({ k, z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) })
@@ -1067,7 +1086,7 @@ function build(k, opts) {
   const shooterRoots = Layout.THORN_SHOOTERS.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.shooters[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, dries: StalkRoots.DRIES.SHOOTERS, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => ThornShooter.rouse(inst.shooters[i]) }))
   StalkRoots.bond(rootNet, shooterRoots[0], shooterRoots[1])
   inst.stalkRoots = [
-    ...Layout.STALK_EYES.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.stalkEyes[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, dries: spot.pit ? StalkRoots.DRIES.PIT : undefined, unseen: Boolean(spot.pit), isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => StalkEye.enrage(inst.stalkEyes[i]) })),
+    ...Layout.STALK_EYES.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.stalkEyes[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, dries: spot.pit ? StalkRoots.DRIES.PIT : undefined, unseen: Boolean(spot.pit || spot.twin), isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => StalkEye.enrage(inst.stalkEyes[i]) })),
     ...shooterRoots
   ]
   inst.pitRoots = inst.pitEye >= 0 ? PitRoots.create({ k, ...rootedOn(Layout.STALK_EYES[inst.pitEye]), z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) }) : null
@@ -1083,6 +1102,7 @@ function build(k, opts) {
   inst.bridge = StriderBridge.create({ k, striders: inst.striders, from: Pads.crownLine(pads).span().x2, to: Layout.BANK_TIP_X2, stop: inst.trumpet.x })
   createBodies(inst)
   createJumpers(inst)
+  inst.dark = Dark.create({ k, z: Z_DARK, getView, aphids: () => (shows(inst, Layers.LAYER.GLOW_APHID) ? inst.eco.aphids : NO_PREY), heroAt: () => heroPos(inst), shades: out => darkShades(inst, out), ambient: () => inst.darkLift })
   setMovingLines(inst)
   spawnHero(inst, startPose(inst))
   createHud(inst)
@@ -1115,6 +1135,7 @@ function onUpdate(inst) {
   updateEco(inst)
   updateRunners(inst)
   updateJumpers(inst)
+  liftDark(inst, k.dt())
   updateLakeSide(inst)
   releaseSwarm(inst)
   driveSwarm(inst)
@@ -1366,35 +1387,52 @@ function updateJumpers(inst) {
 // The flies' buzz (CaveSound.BUZZ_VOICES voices) and the grasshoppers'
 // wings (CaveSound.WING_VOICES): the nearest of those in the air (a fly)
 // or flapping (a grasshopper) within BUZZ_HEAR px of the hero, one a
-// voice, as loud as they are near — the more of them about, the more
-// voices over one another; none of a kind while its layer is hidden.
+// voice, as loud as they are near — a fly in its own tone — the more of
+// them about, the more voices over one another; none of a kind while its
+// layer is hidden.
 //
 function updateWingSounds(inst) {
   const ear = heroFocus(inst)
   heard(inst.buzzSlots, shows(inst, Layers.LAYER.FLIES) ? inst.flies : NO_PREY, Fly.isFlying, ear)
   heard(inst.wingSlots, shows(inst, Layers.LAYER.HOPPERS) ? inst.hoppers : NO_PREY, Hopper.isFlapping, ear)
-  for (let i = 0; i < inst.buzzSlots.length; i++) CaveSound.setBuzz(inst.caveSound, i, inst.buzzSlots[i].near, ear, inst.buzzSlots[i].x)
+  for (let i = 0; i < inst.buzzSlots.length; i++) CaveSound.setBuzz(inst.caveSound, i, inst.buzzSlots[i].near, ear, inst.buzzSlots[i].x, inst.buzzSlots[i].who?.tone)
   for (let i = 0; i < inst.wingSlots.length; i++) CaveSound.setWings(inst.caveSound, i, inst.wingSlots[i].near, ear, inst.wingSlots[i].x)
 }
 //
-// The loudest of a list heard (isOn), one in each slot.
+// The loudest of a list heard (isOn), one in each slot: one still heard
+// keeps its slot (its voice stays its own), the others take the quietest
+// slots, if they are louder than those.
 //
 function heard(slots, list, isOn, ear) {
-  for (let i = 0; i < slots.length; i++) slots[i].near = 0
-  for (let i = 0; i < list.length; i++) {
-    const near = isOn(list[i]) ? CaveSound.nearOf(ear, list[i].x, list[i].y, BUZZ_HEAR) : 0
-    near > 0 && takeVoice(slots, near, list[i].x)
+  for (let i = 0; i < slots.length; i++) {
+    const who = slots[i].who
+    slots[i].near = who && isOn(who) ? CaveSound.nearOf(ear, who.x, who.y, BUZZ_HEAR) : 0
+    slots[i].x = who ? who.x : 0
   }
+  for (let i = 0; i < list.length; i++) {
+    const near = isOn(list[i]) && !holdsVoice(slots, list[i]) ? CaveSound.nearOf(ear, list[i].x, list[i].y, BUZZ_HEAR) : 0
+    near > 0 && takeVoice(slots, near, list[i])
+  }
+}
+//
+// Whether one already has a voice of its own.
+//
+function holdsVoice(slots, who) {
+  for (let i = 0; i < slots.length; i++) {
+    if (slots[i].who === who) return true
+  }
+  return false
 }
 //
 // One heard put in the quietest voice, if it is louder than that.
 //
-function takeVoice(slots, near, x) {
+function takeVoice(slots, near, who) {
   let low = 0
   for (let i = 1; i < slots.length; i++) slots[i].near < slots[low].near && (low = i)
   if (near <= slots[low].near) return
   slots[low].near = near
-  slots[low].x = x
+  slots[low].x = who.x
+  slots[low].who = who
 }
 //
 // The newts out in the cave (not in their dens; shown) the grasshoppers
@@ -1520,6 +1558,44 @@ function heroFocus(inst) {
 // The hero's centre for the creatures' eyes (none while he is dead or
 // drowning).
 //
+//
+// The bodies throwing shadows in the dark corridor (Dark): the hero and
+// the animals out on the floors there — their middles and radii (see
+// DARK_BODY; written to out); how many.
+//
+function darkShades(inst, out) {
+  const eco = inst.eco
+  const hero = heroPos(inst)
+  let n = hero ? addShade(out, 0, hero.x, hero.y, DARK_BODY.hero) : 0
+  for (let i = 0; i < eco.lice.length; i++) eco.lice[i].live && eco.lice[i].den < 0 && (n = addShade(out, n, eco.lice[i].x, eco.lice[i].y, DARK_BODY.louse))
+  for (let i = 0; i < eco.newts.length; i++) eco.newts[i].live && eco.newts[i].den < 0 && (n = addShade(out, n, eco.newts[i].x, eco.newts[i].y, DARK_BODY.newt))
+  for (let i = 0; i < inst.runners.length; i++) Runner.isAbout(inst.runners[i]) && (n = addShade(out, n, inst.runners[i].pos.x, inst.runners[i].pos.y, DARK_BODY.runner))
+  for (let i = 0; i < inst.hoppers.length; i++) n = addShade(out, n, inst.hoppers[i].x, inst.hoppers[i].y, DARK_BODY.hopper)
+  return n
+}
+//
+// A body written to out at n if there is room and it lies in the dark
+// corridor (or DARK_REACH px right of it); how many are written then.
+//
+function addShade(out, n, x, y, r) {
+  const box = Layout.DARK
+  if (n >= out.length || x < box.x1 || x > box.x2 + DARK_REACH || y < box.y1 || y > box.y2) return n
+  out[n].x = x
+  out[n].y = y
+  out[n].r = r
+  return n + 1
+}
+//
+// The dark corridor's dark lifted as aphids come over into it (left of
+// the chamber's stalk-eyes' foot): DARK_LIFT a one, eased at
+// DARK_LIFT_EASE a second.
+//
+function liftDark(inst, dt) {
+  let over = 0
+  for (let i = 0; i < inst.eco.aphids.length; i++) inst.eco.aphids[i].live && inst.eco.aphids[i].x < Layout.DARK.clear && over++
+  const want = Math.min(1, over * DARK_LIFT)
+  inst.darkLift += (want - inst.darkLift) * Math.min(1, dt * DARK_LIFT_EASE)
+}
 function heroPos(inst) {
   const char = inst.heroInst?.character
   return inst.dead || inst.drown || !char?.exists?.() ? null : char.pos
@@ -1556,32 +1632,79 @@ function trackSafeSpot(inst, char) {
   set(KEY_SAFE_SPOT, inst.safe)
 }
 //
+// The i-th stalk-eye on its spot (Layout.STALK_EYES): one that keeps a
+// side (`side`) shown and given as prey only what is on that side of its
+// foot (half); a strict one (`strict`) given the hero as its foe there,
+// lunging at him FOE_REACH px from its foot and FOE_BELOW px under it —
+// all the way down the slope its side falls away on, not up onto the
+// prong over it.
+//
+function createStalkEye(inst, spot, i, floor, getView) {
+  const half = spot.side ? { x: spot.x, side: spot.side } : null
+  return StalkEye.create({
+    k: inst.k,
+    ...rootedOn(spot),
+    scale: spot.scale,
+    seed: spot.seed,
+    sleeps: spot.sleeps,
+    gentle: spot.gentle,
+    watchful: Boolean(spot.guard),
+    side: spot.side ?? 0,
+    heedNear: (x, y, r) => preyMotionNear(inst, x, y, r),
+    getView,
+    motionNear: (x, y, r) => motionNear(inst, x, y, r),
+    findSight: (x, y, r, out) => sightNear(inst, x, y, r, out, half),
+    findPrey: (x, y, r) => stalkEyePrey(inst, x, y, r, spot.guard ?? 0, half),
+    findFoe: spot.strict ? (x, y, r) => heroNear(inst, x, y, r, half) : null,
+    foeReach: spot.strict ? FOE_REACH : undefined,
+    foeBelow: spot.strict ? FOE_BELOW : undefined,
+    shapeOf: (prey, out) => coiledShape(inst, prey, out),
+    mayTake: prey => mayCoil(inst, prey, i),
+    onCatch: prey => onCoilCatch(inst, prey, i),
+    onLetGo: prey => onCoilLetGo(inst, prey, i),
+    onThrash: strength => onEyeThrash(inst, i, strength),
+    perch: spot.perch ? spares : null,
+    groundAt: x => soilTop(floor, x),
+    art: Boolean(spot.pit)
+  })
+}
+//
 // What a stalk-eye may coil round within r px of a point: the nearest of
 // the hero (alive and about, not while he is safe after a respawn), a
 // newt, a woodlouse going by and a runner on a top — he comes first no
 // more than they do —, else, for one that guards a way (`guard`: the side
-// it bars), an aphid walking past it; nothing while the layers panel
-// hides the stalk-eyes (nor an animal it hides).
+// it bars), an aphid walking past it while the way is not open; only on
+// its half (one that keeps a side); nothing while the layers panel hides
+// the stalk-eyes (nor an animal it hides).
 //
-function stalkEyePrey(inst, x, y, r, guard) {
+function stalkEyePrey(inst, x, y, r, guard, half) {
   if (!shows(inst, Layers.LAYER.STALK_EYE)) return null
   const hero = heroFor(inst, Layers.LAYER.STALK_EYE)
-  const heroD = hero ? Math.hypot(hero.x - x, hero.y - y) : Infinity
-  const runner = runnerNear(inst, x, y, Math.min(r, heroD))
+  const heroD = hero && Eco.onHalf(half, hero.x) ? Math.hypot(hero.x - x, hero.y - y) : Infinity
+  const runner = runnerNear(inst, x, y, Math.min(r, heroD), half)
   const near = runner ? Math.hypot(runner.pos.x - x, runner.pos.y - y) : Math.min(r, heroD)
-  return Eco.preyNear(inst.eco, x, y, near) ?? runner ?? (heroD <= r ? COIL_HERO : null) ?? (guard ? Eco.aphidNear(inst.eco, x, y, r, guard) : null)
+  return Eco.preyNear(inst.eco, x, y, near, half) ?? runner ?? (heroD <= r ? COIL_HERO : null) ?? (guard ? Eco.aphidNear(inst.eco, x, y, r, guard) : null)
+}
+//
+// The hero as a strict stalk-eye's foe: alive and about within r px of a
+// point, on its half (null: not).
+//
+function heroNear(inst, x, y, r, half) {
+  if (!shows(inst, Layers.LAYER.STALK_EYE)) return null
+  const hero = heroFor(inst, Layers.LAYER.STALK_EYE)
+  return hero && Eco.onHalf(half, hero.x) && Math.hypot(hero.x - x, hero.y - y) <= r ? COIL_HERO : null
 }
 //
 // The nearest runner about on a top (see RUNNER_UPRIGHT) within r px of a
 // point, while the layers panel shows the runners (null: none).
 //
-function runnerNear(inst, x, y, r) {
+function runnerNear(inst, x, y, r, half = null) {
   let best = null
   let near = r
   for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) {
     const runner = inst.runners[i]
     const d = Math.hypot(runner.pos.x - x, runner.pos.y - y)
-    Runner.isAbout(runner) && !runner.jump && runner.d.y > RUNNER_UPRIGHT && d <= near && (near = d, best = runner)
+    Runner.isAbout(runner) && !runner.jump && runner.d.y > RUNNER_UPRIGHT && Eco.onHalf(half, runner.pos.x) && d <= near && (near = d, best = runner)
   }
   return best
 }
@@ -1750,15 +1873,21 @@ function preyMotionNear(inst, x, y, r) {
 }
 //
 // The nearest of the hero, a newt, a woodlouse, the climber and a runner
-// within r px of a point (written to out): what a stalk-eye watches;
-// false: none.
+// within r px of a point (written to out) — on a half only, for one that
+// keeps a side (see Eco.onHalf): what a stalk-eye watches; false: none.
 //
-function sightNear(inst, x, y, r, out) {
-  let near = Eco.nearestSeen(inst.eco, x, y, r, out)
-  near = nearer(heroPos(inst), x, y, near, out)
-  near = nearer(shows(inst, Layers.LAYER.HAGGY) ? inst.haggy.body : null, x, y, near, out)
-  for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) Runner.isAbout(inst.runners[i]) && (near = nearer(inst.runners[i].pos, x, y, near, out))
+function sightNear(inst, x, y, r, out, half) {
+  let near = Eco.nearestSeen(inst.eco, x, y, r, out, half)
+  near = nearer(onHalfOf(half, heroPos(inst)), x, y, near, out)
+  near = nearer(onHalfOf(half, shows(inst, Layers.LAYER.HAGGY) ? inst.haggy.body : null), x, y, near, out)
+  for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) Runner.isAbout(inst.runners[i]) && (near = nearer(onHalfOf(half, inst.runners[i].pos), x, y, near, out))
   return near <= r
+}
+//
+// A point if it lies on a half (see Eco.onHalf), else null.
+//
+function onHalfOf(half, at) {
+  return at && Eco.onHalf(half, at.x) ? at : null
 }
 //
 // How far `at` lies from a point, written to out, if nearer than `near`
@@ -1846,14 +1975,15 @@ function onCoilLetGo(inst, prey, i) {
 //
 // Let go by a stalk-eye, the hero is himself again where it held him and
 // flies back the way he came up to it — against the way he last went
-// (heroWay; never moved yet: away from its foot) — (see THROW_BACK),
-// facing it, no control till he lands.
+// (heroWay; never moved yet: away from its foot) — on from where it held
+// him (see THROW_BACK), facing it, no control till he lands.
 //
 function flingHero(inst, held, i) {
   const eye = inst.stalkEyes[i]
   const side = -inst.heroWay || Math.sign(held.x - eye.x) || 1
   const floor = Layout.PLATFORMS.find(p => p.id === Layout.STALK_EYES[i].on)
-  const to = spotBefore(floor, eye.x, side, THROW_BACK)
+  const from = side > 0 ? Math.max(eye.x, held.x) : Math.min(eye.x, held.x)
+  const to = spotBefore(floor, from, side, THROW_BACK)
   inst.dead = false
   inst.respawnAt = 0
   spawnHero(inst, held)

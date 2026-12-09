@@ -369,7 +369,7 @@ const MOUTH_DOWN = 3
 //
 const AIM_NEAR = 40
 const REACH_RATE = 6
-const REACH_LEAST = -26
+const REACH_LEAST = -40
 const REACH_MOST = 22
 const CHEWS = 4
 const CHEW_TIME = 0.5
@@ -1715,14 +1715,16 @@ function snap(inst, told) {
 }
 //
 // After its prey at (x, y): for where its nose comes over it, its head
-// aimed at it once near (aimHead).
+// aimed at it once near (aimHead) — its nose taken never to lie behind
+// its head (just after a turn its neck still points back: a goal worked
+// out from that would lie past the prey, and it would run on by it).
 //
 function hunt(inst, x, y) {
   const nose = mouthAt(inst)
   inst.aim.on = true
   inst.aim.x = x
   inst.aim.y = y
-  inst.reachX = x - (nose.x - inst.x)
+  inst.reachX = x - inst.dir * Math.max(0, (nose.x - inst.x) * inst.dir)
   inst.goal = inst.reachX
   inst.into = -1
   inst.passing = false
@@ -2162,10 +2164,12 @@ function smooth(u) {
 //
 // Whether it may turn round again: not before its head has gone TURN_GAP
 // px on from its last turn (else one bend would pile on the next — until
-// then it runs on a little past where it meant to turn).
+// then it runs on a little past where it meant to turn); but rushing at a
+// woodlouse on its back it turns for it at once, its last turn done —
+// running on past it, it would come back to it only to run past it again.
 //
 function canTurn(inst) {
-  return inst.dist - inst.turn.endedAt >= TURN_GAP
+  return inst.dist - inst.turn.endedAt >= TURN_GAP || (isRushing(inst) && !inst.turn.on)
 }
 //
 // Whether it is turning round: its head on its arc, or its body still

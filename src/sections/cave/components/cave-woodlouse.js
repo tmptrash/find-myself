@@ -475,6 +475,7 @@ export function create(cfg) {
     bend: 0,
     sx: new Float32Array(SHELL),
     sy: new Float32Array(SHELL),
+    laid: false,
     placed: false,
     line: null,
     span: { x1: 0, x2: 0 },
@@ -543,6 +544,7 @@ export function think(inst, dt, told, eco) {
 export function onUpdate(inst, dt, eco, seen) {
   const x = inst.x
   const y = inst.y
+  inst.laid = false
   move(inst, dt, eco, seen)
   catchJump(inst, x, y, dt)
   slipOn(inst, dt)
@@ -679,12 +681,14 @@ export function seize(inst, ax, ay) {
 /**
  * Where a newt's jaws go for it out on a floor (written to `out`): the
  * end it is eaten from — its head end while it is whole, then the torn
- * end —, as it was last drawn.
+ * end —, as it lies now (its shell laid out here if it has not been
+ * drawn since it last moved: out of sight, it is not drawn at all).
  * @param {Object} inst - Woodlouse
  * @param {{x: number, y: number}} out - Written
  * @returns {{x: number, y: number}} out
  */
 export function biteSpot(inst, out) {
+  inst.laid || (inst.den >= 0 ? layInDen(inst) : layOut(inst))
   out.x = inst.sx[SHELL - 1]
   out.y = inst.sy[SHELL - 1]
   return out
@@ -1920,23 +1924,38 @@ function drawLegs(inst, k, parts, from, to, far, side) {
 // it, rolling, going over onto its back, lying there, righting itself.
 //
 function drawOut(inst, k, parts) {
-  const spin = spinOf(inst)
-  const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING || (inst.state === STATE.RECOVER && inst.flipFor <= 0)
-  const ground = inst.y + (ball ? BALL_R : BODY_UP)
-  const up = SPINE_UP - PIVOT + (BALL_R - SPINE_UP + PIVOT) * Math.max(inst.curl, (1 - Math.cos(spin)) * HALF)
-  const upright = (inst.state === STATE.WALK || inst.state === STATE.ESCAPE) && inst.curl <= 0 && inst.placed
-  const yaw = isYawing(inst) ? yawOf(inst, 0) : null
+  const yaw = layOut(inst)
   const side = yaw ? yaw.side : inst.dir
-  if (yaw) layYaw(inst, yaw)
-  else if (inst.climb >= 0) layOnWall(inst)
-  else layShell(inst.sx, inst.sy, inst.x + inst.slip.x + pulledX(inst), ground - up - hopOf(inst) + inst.slip.y + inst.lie + pulledY(inst), inst.tilt * (1 - inst.curl) + inst.roll * inst.curl + spin * inst.dir + shakeOf(inst), inst.curl, inst.dir, inst.left, upright ? inst.bend : 0, true)
-  const stepping = upright && !yaw
+  const stepping = isUpright(inst) && !yaw
   stepping ? drawLegs(inst, k, parts, 0, FAR_LEGS, true, side) : drawLooseLegs(k, parts, inst.sx, inst.sy, side, yaw ? YAW_FOLD : inst.curl, kickOf(inst), inst.t * WAVE_HZ * TAU + inst.phase, 1, inst.left)
   drawShell(k, parts, inst.sx, inst.sy, side, inst.curl, yaw ? 1 - yaw.fade : 1, 0, inst.left)
   inst.left < 1 && drawTornEnd(inst, k)
   yaw?.fade > 0 && layYaw(inst, yawOf(inst, 1))
   yaw?.fade > 0 && drawShell(k, parts, inst.sx, inst.sy, -side, 0, yaw.fade)
   stepping && drawLegs(inst, k, parts, FAR_LEGS, inst.legs.n, false, side)
+}
+//
+// Its shell laid out where it is out in the cave: turning round on its
+// feet (that turn returned, else null), on a wall, or on a floor —
+// walking, curled, rolling or on its back.
+//
+function layOut(inst) {
+  const spin = spinOf(inst)
+  const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING || (inst.state === STATE.RECOVER && inst.flipFor <= 0)
+  const ground = inst.y + (ball ? BALL_R : BODY_UP)
+  const up = SPINE_UP - PIVOT + (BALL_R - SPINE_UP + PIVOT) * Math.max(inst.curl, (1 - Math.cos(spin)) * HALF)
+  const yaw = isYawing(inst) ? yawOf(inst, 0) : null
+  inst.laid = true
+  if (yaw) layYaw(inst, yaw)
+  else if (inst.climb >= 0) layOnWall(inst)
+  else layShell(inst.sx, inst.sy, inst.x + inst.slip.x + pulledX(inst), ground - up - hopOf(inst) + inst.slip.y + inst.lie + pulledY(inst), inst.tilt * (1 - inst.curl) + inst.roll * inst.curl + spin * inst.dir + shakeOf(inst), inst.curl, inst.dir, inst.left, isUpright(inst) ? inst.bend : 0, true)
+  return yaw
+}
+//
+// Whether it stands on its legs out in the cave, walking.
+//
+function isUpright(inst) {
+  return (inst.state === STATE.WALK || inst.state === STATE.ESCAPE) && inst.curl <= 0 && inst.placed
 }
 //
 // Its shell on a wall: along the face, its belly to it — its pivot
@@ -1984,6 +2003,15 @@ function layYaw(inst, yaw) {
   layShell(inst.sx, inst.sy, yaw.mx - PIVOT * Math.sin(yaw.rot), yaw.my + PIVOT * Math.cos(yaw.rot), yaw.rot, 0, yaw.side, yaw.share, yaw.arc)
 }
 //
+// Its shell laid out in a burrow, on the bore's floor where it is.
+//
+function layInDen(inst) {
+  const turn = inst.tilt * (1 - inst.curl) + inst.roll * inst.curl + shakeOf(inst)
+  const at = ballAt(inst, inst.p)
+  inst.laid = true
+  layShell(inst.sx, inst.sy, at.x + inst.slip.x + pulledX(inst), at.y + inst.slip.y + pulledY(inst), turn, inst.curl, inst.dir, inst.left, inst.bend, true)
+}
+//
 // The legs' pose while it turns round: under its body as it lies on the
 // screen, its hips along its length as much of it as shows.
 //
@@ -2004,10 +2032,8 @@ function yawPose(inst, pose) {
 // has rolled.
 //
 function drawInDen(inst, k, parts) {
-  const turn = inst.tilt * (1 - inst.curl) + inst.roll * inst.curl + shakeOf(inst)
   const upright = inst.placed && inst.curl <= 0
-  const at = ballAt(inst, inst.p)
-  layShell(inst.sx, inst.sy, at.x + inst.slip.x + pulledX(inst), at.y + inst.slip.y + pulledY(inst), turn, inst.curl, inst.dir, inst.left, inst.bend, true)
+  layInDen(inst)
   upright ? drawLegs(inst, k, parts, 0, FAR_LEGS, true, inst.dir) : drawLooseLegs(k, parts, inst.sx, inst.sy, inst.dir, inst.curl, KICK.curled, inst.t * WAVE_HZ * TAU + inst.phase, 1, inst.left)
   inst.left < 1 && drawTornEnd(inst, k)
   drawShell(k, parts, inst.sx, inst.sy, inst.dir, inst.curl, 1, 0, inst.left, null, 0, inst.left < 1 ? TORN_DEPTH : 0, biteSeed(inst.left))

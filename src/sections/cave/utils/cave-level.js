@@ -314,7 +314,8 @@ const SPLASH_HEAR = 1400
 // A thorn shooter (or the pit's stalk-eye: over PIT_WITHER s, see
 // witherPit) withering is heard WITHER_HEAR px off; the slug's splat
 // on the guarding stalk-eye's head and the head tossing SLUG_HEAR px; the
-// flies' buzz BUZZ_HEAR px (cave-sound.js setBuzz).
+// flies' buzz and the grasshoppers' wings BUZZ_HEAR px (cave-sound.js
+// setBuzz, setWings).
 //
 const WITHER_HEAR = 1400
 const PIT_WITHER = 6
@@ -963,6 +964,7 @@ function build(k, opts) {
     flyRest: { x: 0, y: 0, rx: HERO_RX, ry: HERO_RY, full: false },
     newtsOut: [],
     buzzSlots: Array.from({ length: CaveSound.BUZZ_VOICES }, () => ({ near: 0, x: 0 })),
+    wingSlots: Array.from({ length: CaveSound.WING_VOICES }, () => ({ near: 0, x: 0 })),
     jumperView: { left: 0, top: 0, right: 0, bottom: 0 },
     heroStill: 0,
     heroWasX: 0,
@@ -1338,29 +1340,36 @@ function updateJumpers(inst) {
   const body = heroBody(inst, hero)
   const rest = heroRest(inst, hero)
   for (let i = 0; i < inst.flies.length; i++) Fly.onUpdate(inst.flies[i], dt, inst.flyThreats, count, calm ? hero : null, nearView(view, inst.flies[i]), body, rest)
-  updateBuzz(inst)
+  updateWingSounds(inst)
 }
 //
-// The flies' buzz (CaveSound.BUZZ_VOICES voices): the nearest of those in
-// the air within BUZZ_HEAR px of the hero, one a voice, as loud as they
-// are near — the more of them about, the more voices over one another;
-// none while the flies' layer is hidden.
+// The flies' buzz (CaveSound.BUZZ_VOICES voices) and the grasshoppers'
+// wings (CaveSound.WING_VOICES): the nearest of those in the air (a fly)
+// or flapping (a grasshopper) within BUZZ_HEAR px of the hero, one a
+// voice, as loud as they are near — the more of them about, the more
+// voices over one another; none of a kind while its layer is hidden.
 //
-function updateBuzz(inst) {
+function updateWingSounds(inst) {
   const ear = heroFocus(inst)
-  const slots = inst.buzzSlots
-  for (let i = 0; i < slots.length; i++) slots[i].near = 0
-  for (let i = 0; i < inst.flies.length && shows(inst, Layers.LAYER.FLIES); i++) {
-    const fly = inst.flies[i]
-    const near = Fly.isFlying(fly) ? CaveSound.nearOf(ear, fly.x, fly.y, BUZZ_HEAR) : 0
-    near > 0 && takeBuzz(slots, near, fly.x)
-  }
-  for (let i = 0; i < slots.length; i++) CaveSound.setBuzz(inst.caveSound, i, slots[i].near, ear, slots[i].x)
+  heard(inst.buzzSlots, shows(inst, Layers.LAYER.FLIES) ? inst.flies : NO_PREY, Fly.isFlying, ear)
+  heard(inst.wingSlots, shows(inst, Layers.LAYER.HOPPERS) ? inst.hoppers : NO_PREY, Hopper.isFlapping, ear)
+  for (let i = 0; i < inst.buzzSlots.length; i++) CaveSound.setBuzz(inst.caveSound, i, inst.buzzSlots[i].near, ear, inst.buzzSlots[i].x)
+  for (let i = 0; i < inst.wingSlots.length; i++) CaveSound.setWings(inst.caveSound, i, inst.wingSlots[i].near, ear, inst.wingSlots[i].x)
 }
 //
-// A fly heard put in the quietest voice, if it is louder than that.
+// The loudest of a list heard (isOn), one in each slot.
 //
-function takeBuzz(slots, near, x) {
+function heard(slots, list, isOn, ear) {
+  for (let i = 0; i < slots.length; i++) slots[i].near = 0
+  for (let i = 0; i < list.length; i++) {
+    const near = isOn(list[i]) ? CaveSound.nearOf(ear, list[i].x, list[i].y, BUZZ_HEAR) : 0
+    near > 0 && takeVoice(slots, near, list[i].x)
+  }
+}
+//
+// One heard put in the quietest voice, if it is louder than that.
+//
+function takeVoice(slots, near, x) {
   let low = 0
   for (let i = 1; i < slots.length; i++) slots[i].near < slots[low].near && (low = i)
   if (near <= slots[low].near) return
@@ -1874,8 +1883,8 @@ function slugOntoEye(inst) {
   if (onBulb || onStalk) blindGuard(inst, false)
 }
 //
-// A blinded stalk-eye tossing its head: a whoosh as hard as the toss
-// (the slug on it flapping), heard SLUG_HEAR px off.
+// A blinded stalk-eye tossing its head to shake the slug off: a whistle
+// and the slug's squeaks as hard as the toss, heard SLUG_HEAR px off.
 //
 function onEyeThrash(inst, i, strength) {
   const bulb = StalkEye.bulbOf(inst.stalkEyes[i], inst.slugBulb)
@@ -2524,8 +2533,7 @@ function rideGround(inst, char) {
     if (inst.stepPlatform.moving && !span) return dropOffStep(inst)
     const gap = step.pos.y - bottom
     Math.abs(gap) > RIDE_EPS && Math.abs(gap) <= RIDE_SLACK && Hero.shift(inst.heroInst, 0, gap)
-    span && (step.width = span.x2 - span.x1)
-    lineY === null || (span ? placeStep(step, span.x1, lineY) : placeStep(step, step.pos.x, restTop(inst, lineY)))
+    span ? stepOnSpan(inst, span, char.pos.x) : lineY === null || placeStep(step, step.pos.x, restTop(inst, lineY))
     return
   }
   if (char.curPlatform?.() === step) return
@@ -2555,8 +2563,18 @@ function keepOnRide(inst, char) {
   const p = inst.stepPlatform
   if (!inst.onMoving || !p?.moving || !inst.movingLines.includes(p)) return
   const span = p.span()
-  const y = span && Ground.walkOn(p, char.pos.x)
-  if (y === null || !span) return
+  span && stepOnSpan(inst, span, char.pos.x)
+}
+//
+// His step laid along what he rides (its span), at its line's height
+// under his X held within the span: standing on the very edge of it (his
+// feet a px or two past its line's end — a strider's back) the step still
+// goes on with it and he with it — never left on a step standing still
+// over the water while it rows away from under him.
+//
+function stepOnSpan(inst, span, x) {
+  const y = Ground.walkOn(inst.stepPlatform, Math.max(span.x1, Math.min(span.x2, x)))
+  if (y === null) return
   inst.step.width = span.x2 - span.x1
   placeStep(inst.step, span.x1, y)
 }

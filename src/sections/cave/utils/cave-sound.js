@@ -264,29 +264,50 @@ const SPLAT_DROP_BAND = 1500
 const SPLAT_DROP_TIME = 0.03
 const SPLAT_DROP_SHARE = 0.3
 //
-// A blinded stalk-eye tossing its head (each lurch, as hard as it is): a
-// whoosh of its head through the air (noise rising from THRASH_FROM to
-// THRASH_TO Hz, Q THRASH_Q, in over THRASH_ATTACK s, THRASH_TIME s), the
-// slug on it flapping wet (under THRASH_FLAP_LP Hz, THRASH_FLAP_AT s in,
-// THRASH_FLAP_TIME s, THRASH_FLAP_SHARE as loud) and its stalk creaking
-// (THRASH_CREAKS ticks within THRASH_TIME s, THRASH_CREAK_BAND … +RANGE
-// Hz, THRASH_CREAK_SHARE as loud); THRASH_GAIN loud by the hero.
+// A blinded stalk-eye tossing its head to shake the slug off (each
+// lurch, as hard as it is): a thin whistle of the air past its head —
+// noise in a narrow band (Q THRASH_WHISTLE_Q) rising from THRASH_FROM to
+// THRASH_TO Hz, in over THRASH_ATTACK s, gone by THRASH_TIME s — and the
+// slug squeaking on it: THRASH_SQUEAKS short squeaks (the first at once,
+// the rest within THRASH_SQUEAK_SPREAD s), each a tone leaping from
+// THRASH_SQUEAK_FROM to THRASH_SQUEAK_PEAK Hz (each SQUEAK_VARY of that
+// off) in THRASH_SQUEAK_UP s and falling back to THRASH_SQUEAK_TO of the
+// peak by THRASH_SQUEAK_TIME s, trilling SQUEAK_TRILL of its pitch at
+// SQUEAK_TRILL_HZ, THRASH_SQUEAK_SHARE as loud; THRASH_GAIN loud by the
+// hero.
 //
-const THRASH_GAIN = 0.3
-const THRASH_FROM = 500
-const THRASH_TO = 1700
-const THRASH_Q = 0.9
-const THRASH_ATTACK = 0.06
-const THRASH_TIME = 0.32
-const THRASH_FLAP_LP = 300
-const THRASH_FLAP_AT = 0.12
-const THRASH_FLAP_TIME = 0.1
-const THRASH_FLAP_SHARE = 0.7
-const THRASH_CREAKS = 3
-const THRASH_CREAK_BAND = 700
-const THRASH_CREAK_RANGE = 600
-const THRASH_CREAK_TIME = 0.05
-const THRASH_CREAK_SHARE = 0.4
+const THRASH_GAIN = 0.22
+const THRASH_FROM = 1300
+const THRASH_TO = 3600
+const THRASH_WHISTLE_Q = 14
+const THRASH_ATTACK = 0.05
+const THRASH_TIME = 0.3
+const THRASH_SQUEAKS = 2
+const THRASH_SQUEAK_SPREAD = 0.2
+const THRASH_SQUEAK_FROM = 1700
+const THRASH_SQUEAK_PEAK = 3400
+const THRASH_SQUEAK_TO = 0.7
+const THRASH_SQUEAK_UP = 0.035
+const THRASH_SQUEAK_TIME = 0.12
+const THRASH_SQUEAK_SHARE = 0.35
+const SQUEAK_VARY = 0.15
+const SQUEAK_TRILL = 0.03
+const SQUEAK_TRILL_HZ = 38
+//
+// The grasshoppers' wings flapping: WING_VOICES voices, each a dry
+// papery rattle — noise in a band about WING_BAND Hz (Q WING_Q) chopped
+// at about WING_HZ beats a second (each voice WING_HZ_VARY of it apart:
+// WING_CHOP of its loudness taken at every beat's off half) — WING_GAIN
+// loud with a grasshopper flying right by the hero. The level gives each
+// voice a grasshopper flapping near him (setWings).
+//
+export const WING_VOICES = 3
+const WING_BAND = 3800
+const WING_Q = 1.3
+const WING_HZ = 14
+const WING_HZ_VARY = 0.12
+const WING_CHOP = 0.85
+const WING_GAIN = 0.12
 //
 // The flies' buzz: BUZZ_VOICES voices, each a sawtooth about BUZZ_HZ (the
 // voices BUZZ_SPREAD of it apart) wobbling BUZZ_WOBBLE of its pitch at
@@ -603,6 +624,7 @@ export function create(sfx, volume = 1) {
     white: noiseBuffer(ctx, false),
     swamp: loadSwamp(ctx),
     buzz: [],
+    wings: [],
     stopped: false
   }
 }
@@ -847,8 +869,8 @@ export function playSplat(inst, near) {
 }
 
 /**
- * A blinded stalk-eye tossing its head with the slug on it: a whoosh, a
- * wet flap, its stalk creaking (see THRASH_GAIN).
+ * A blinded stalk-eye tossing its head to shake the slug off: a thin
+ * whistle, the slug squeaking (see THRASH_GAIN).
  * @param {Object} inst - Cave sound instance
  * @param {number} near - 1 by the hero, falling off with distance
  * @param {number} strength - How hard the toss is (0 … 1)
@@ -857,9 +879,26 @@ export function playThrash(inst, near, strength) {
   if (!ready(inst) || near <= 0) return
   const at = inst.ctx.currentTime
   const gain = THRASH_GAIN * near * strength
-  sweep(inst, inst.white, at, 'bandpass', THRASH_FROM, THRASH_TO, THRASH_Q, THRASH_ATTACK, THRASH_TIME, gain)
-  softBurst(inst, inst.brown, at + THRASH_FLAP_AT, 'lowpass', THRASH_FLAP_LP, 1, THRASH_FLAP_TIME, gain * THRASH_FLAP_SHARE)
-  crackle(inst, at, THRASH_CREAKS, THRASH_TIME, THRASH_CREAK_BAND, THRASH_CREAK_RANGE, THRASH_CREAK_TIME, gain * THRASH_CREAK_SHARE)
+  sweep(inst, inst.white, at, 'bandpass', THRASH_FROM, THRASH_TO, THRASH_WHISTLE_Q, THRASH_ATTACK, THRASH_TIME, gain)
+  for (let i = 0; i < THRASH_SQUEAKS; i++) squeak(inst, at + (i ? Math.random() * THRASH_SQUEAK_SPREAD : 0), gain * THRASH_SQUEAK_SHARE)
+}
+
+/**
+ * One voice of the grasshoppers' wings (see WING_VOICES) set to one
+ * flapping near the hero: as loud as it is near, panned to its side of
+ * him (0: silent).
+ * @param {Object} inst - Cave sound instance
+ * @param {number} i - The voice (0 … WING_VOICES - 1)
+ * @param {number} near - 1 by the hero, falling off with distance (0: none)
+ * @param {{x: number, y: number}} ear - Where the hero is
+ * @param {number} x - World X of the grasshopper
+ */
+export function setWings(inst, i, near, ear, x) {
+  if (!ready(inst) || (near <= 0 && !inst.wings[i])) return
+  const voice = wingVoice(inst, i)
+  const now = inst.ctx.currentTime
+  setSmooth(voice.level.gain, WING_GAIN * near, now)
+  setSmooth(voice.pan.pan, panOf(ear, x), now)
 }
 
 /**
@@ -1154,6 +1193,74 @@ function buzzVoice(inst, i) {
   inst.loops.push([osc, wobble, depth, band, flutter, flap, flapDepth, level, pan])
   inst.buzz[i] = { level, pan }
   return inst.buzz[i]
+}
+//
+// One squeak of the slug (see THRASH_SQUEAKS): a tone leaping up and
+// falling back, trilling.
+//
+function squeak(inst, at, gain) {
+  const { ctx } = inst
+  const peak = THRASH_SQUEAK_PEAK * (1 + (Math.random() * 2 - 1) * SQUEAK_VARY)
+  const osc = ctx.createOscillator()
+  osc.type = 'sine'
+  osc.frequency.setValueAtTime(THRASH_SQUEAK_FROM, at)
+  osc.frequency.exponentialRampToValueAtTime(peak, at + THRASH_SQUEAK_UP)
+  osc.frequency.exponentialRampToValueAtTime(peak * THRASH_SQUEAK_TO, at + THRASH_SQUEAK_TIME)
+  const trill = ctx.createOscillator()
+  trill.frequency.value = SQUEAK_TRILL_HZ
+  const depth = ctx.createGain()
+  depth.gain.value = peak * SQUEAK_TRILL
+  const g = ctx.createGain()
+  g.gain.setValueAtTime(SILENT, at)
+  g.gain.linearRampToValueAtTime(gain, at + THRASH_SQUEAK_UP)
+  g.gain.exponentialRampToValueAtTime(SILENT, at + THRASH_SQUEAK_TIME)
+  trill.connect(depth)
+  depth.connect(osc.frequency)
+  osc.connect(g)
+  g.connect(inst.out)
+  osc.start(at)
+  trill.start(at)
+  osc.stop(at + THRASH_SQUEAK_TIME)
+  trill.stop(at + THRASH_SQUEAK_TIME)
+}
+//
+// A voice of the grasshoppers' wings (made at its first use, silent; its
+// nodes stopped with the bus's loops): looped noise in its band, chopped
+// by a square wave at its beat.
+//
+function wingVoice(inst, i) {
+  if (inst.wings[i]) return inst.wings[i]
+  const { ctx } = inst
+  const now = ctx.currentTime
+  const src = ctx.createBufferSource()
+  src.buffer = inst.white
+  src.loop = true
+  const band = ctx.createBiquadFilter()
+  band.type = 'bandpass'
+  band.frequency.value = WING_BAND
+  band.Q.value = WING_Q
+  const chop = ctx.createGain()
+  chop.gain.value = 1 - WING_CHOP * HALF
+  const beat = ctx.createOscillator()
+  beat.type = 'square'
+  beat.frequency.value = WING_HZ * (1 + (i / WING_VOICES - HALF) * WING_HZ_VARY)
+  const beatDepth = ctx.createGain()
+  beatDepth.gain.value = WING_CHOP * HALF
+  const level = ctx.createGain()
+  level.gain.value = 0
+  const pan = ctx.createStereoPanner()
+  beat.connect(beatDepth)
+  beatDepth.connect(chop.gain)
+  src.connect(band)
+  band.connect(chop)
+  chop.connect(level)
+  level.connect(pan)
+  pan.connect(inst.out)
+  src.start(now, Math.random() * NOISE_SECONDS)
+  beat.start(now)
+  inst.loops.push([src, band, chop, beat, beatDepth, level, pan])
+  inst.wings[i] = { level, pan }
+  return inst.wings[i]
 }
 //
 // The rumble's level: a new one now and then, eased there.

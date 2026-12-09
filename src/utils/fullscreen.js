@@ -188,6 +188,16 @@ export function hudLeftWorldX(k) {
   return BTN_MARGIN * k.width() / window.innerWidth
 }
 
+/**
+ * World X of the buttons' right edge (CSS px → the engine's world px):
+ * what lies right of it is clear of them.
+ * @param {Object} k - Kaplay instance
+ * @returns {number}
+ */
+export function hudRightWorldX(k) {
+  return (BTN_MARGIN + FULLSCREEN_BTN_WIDTH) * k.width() / window.innerWidth
+}
+
 //
 // Builds a fixed-position HUD button anchored to the top-left of the viewport.
 //

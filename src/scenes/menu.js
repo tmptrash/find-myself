@@ -41,6 +41,7 @@ import * as ConfirmDialog from '../components/confirm-dialog.js'
 import * as QuestionDrift from '../components/question-drift.js'
 import { addForestFilmGrainOverlayLayer, applyForestFilmGrainToCanvas } from '../sections/forest/utils/forest-parallax-grain.js'
 import { isTouchDevice } from '../utils/touch-input.js'
+import { hudRightWorldX } from '../utils/fullscreen.js'
 import { settledWithin, FONT_WAIT_MS } from '../utils/settled-within.js'
 //
 // Level list: a vertical column of levels, the hero standing left of it as
@@ -85,12 +86,17 @@ const LEVELS = [
 //
 // Layout in design px at MENU_REF_HEIGHT, scaled with the window height (and
 // with the width on a narrow window — a phone held upright — so the key hint
-// fits across at MENU_REF_WIDTH); the column stands at MENU_COLUMN_X_FRAC of
-// the width, never so far left that the level panel leaves the screen
-// (MENU_PANEL_MIN_MARGIN), centred on MENU_COLUMN_Y_FRAC of the height.
+// fits across at MENU_REF_WIDTH); a touch device held on its side lays it
+// out for MENU_TOUCH_REF_HEIGHT instead (its screen is small: at the
+// desktop's height its rows were too small to read and tap); the column
+// stands at MENU_COLUMN_X_FRAC of the width, never so far left that the
+// level panel leaves the screen (MENU_PANEL_MIN_MARGIN) — on its side,
+// nor that it runs under the fullscreen and back buttons at the left
+// edge — centred on MENU_COLUMN_Y_FRAC of the height.
 //
 const MENU_REF_HEIGHT = 1080
 const MENU_REF_WIDTH = 760
+const MENU_TOUCH_REF_HEIGHT = 560
 const MENU_PANEL_MIN_MARGIN = 12
 //
 // On small layouts (a phone) the hero cursor shrinks with the layout like the
@@ -618,9 +624,10 @@ function buildMenuLevel(level, index, layout, progress) {
 // hint Y.
 //
 function computeMenuLayout(k) {
-  const s = Math.min(k.height() / MENU_REF_HEIGHT, k.width() / MENU_REF_WIDTH)
+  const side = isTouchDevice() && k.width() > k.height()
+  const s = Math.min(k.height() / (side ? MENU_TOUCH_REF_HEIGHT : MENU_REF_HEIGHT), k.width() / MENU_REF_WIDTH)
   const step = MENU_ITEM_STEP * s
-  const panelReach = (MENU_HERO_GAP + MENU_PANEL_LEFT_PAD + MENU_PANEL_PAD) * s + MENU_PANEL_MIN_MARGIN
+  const panelReach = (MENU_HERO_GAP + MENU_PANEL_LEFT_PAD + MENU_PANEL_PAD) * s + MENU_PANEL_MIN_MARGIN + (side ? hudRightWorldX(k) : 0)
   const columnX = Math.round(Math.max(k.width() * MENU_COLUMN_X_FRAC, panelReach))
   return {
     s,

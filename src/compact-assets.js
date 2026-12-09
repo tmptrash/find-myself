@@ -41,7 +41,7 @@ export const COMPACT_ASSETS = {
   'forest/compact/clouds.webp': { w: 2172, h: 724, x: 29, y: 3, cw: 2119, ch: 721 },
   'forest/compact/dialog.webp': { w: 1536, h: 1024, x: 0, y: 17, cw: 1522, ch: 1007 },
   'forest/compact/elements_ground.webp': { w: 1535, h: 1024, x: 0, y: 4, cw: 1528, ch: 1020 },
-  'forest/compact/eye_line.webp': { w: 2170, h: 725, x: 0, y: 0, cw: 2170, ch: 725 },
+  'forest/compact/eye_line.webp': { w: 838, h: 312, x: 16, y: 8, cw: 806, ch: 298 },
   'forest/compact/grass.webp': { w: 2172, h: 724, x: 0, y: 0, cw: 2164, ch: 724 },
   'forest/compact/hill.webp': { w: 2048, h: 768, x: 26, y: 11, cw: 1993, ch: 713 },
   'forest/compact/left_tree.webp': { w: 1086, h: 1448, x: 0, y: 7, cw: 1072, ch: 1441 },

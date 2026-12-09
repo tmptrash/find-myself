@@ -111,6 +111,7 @@ const OPEN_TIME = 0.12
 const FLY_TIME = 0.8
 const FLY_TIME_RANGE = 5.5
 const FLAP_HZ = 14
+const FLAP_HEARD = 0.3
 const FLAP_AMP = 0.5
 const FLY_SPEED = 240
 const FLY_SINK = 12
@@ -223,6 +224,7 @@ export function create(cfg) {
     speed: 0,
     modeFor: PAUSE_TIME * Math.random(),
     temper: temperOf(),
+    seen: false,
     hero: null,
     still: 0,
     newts: [],
@@ -275,6 +277,7 @@ export function onUpdate(inst, dt, hero, seen, still, newts) {
   if (!inst.run && inst.mode !== MODE.AIR) return
   inst.t += dt
   inst.planIn -= dt
+  inst.seen = seen
   inst.hero = seen ? hero : null
   inst.still = still
   inst.newts = newts
@@ -301,6 +304,16 @@ export function onUpdate(inst, dt, hero, seen, still, newts) {
 export function startle(inst, x, y) {
   if (inst.mode === MODE.AIR || inst.mode === MODE.SQUAT || Math.hypot(x - inst.x, y - inst.y) > STARTLE_R) return
   planJump(inst, x)
+}
+
+/**
+ * Whether it is flapping its wings near the view (heard: its wings
+ * FLAP_HEARD spread at least).
+ * @param {Object} inst - Grasshopper inst
+ * @returns {boolean}
+ */
+export function isFlapping(inst) {
+  return inst.seen && inst.open > FLAP_HEARD
 }
 
 /**

@@ -117,7 +117,7 @@ const PICTURES = [
   { src: 'forest/clouds.png', scale: 1 },
   { src: 'forest/dialog.png', scale: 1 },
   { src: 'forest/elements_ground.png', scale: 0.6 },
-  { src: 'forest/eye_line.png', scale: 0.8 },
+  { src: 'forest/eye_line.png', scale: 1 },
   { src: 'forest/grass.png', scale: 0.6 },
   { src: 'forest/hill.png', scale: 0.8 },
   { src: 'forest/left_tree.png', scale: 1 },

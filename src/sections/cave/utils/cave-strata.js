@@ -21,8 +21,9 @@ import * as Layout from './cave-layout.js'
 // shallow, now and then — the product of two draws — nearly all), its
 // colouring (warm: toward the soil, else cool), and kept only clear of
 // the others laid (by their sizes' `closest`); a middling one gathers a
-// few small ones round it (stones.group). In a seam they lie flat, packed
-// tight. Over the joins of the soil's repeating picture (every `period`
+// few small ones round it (stones.group). In a seam they lie flatter
+// (SEAM_TURN) and closer (SEAM_CLOSEST), in its patches only
+// (strata.seamPatch). Over the joins of the soil's repeating picture (every `period`
 // px across and down) lie small groups of stones along the join, their
 // length along it (seamGroups, see stones.seamLen), and a heap where two
 // joins cross (crossHeap, see stones.crossCount). A stone keeps a seed
@@ -45,8 +46,8 @@ const KINDS = [KIND.CLAY, KIND.SOIL, KIND.STONY]
 const AREA_UNIT = 10000
 const RADIUS_SHARE = 0.46
 const TURN = 0.35
-const SEAM_TURN = 0.12
-const SEAM_CLOSEST = 0.7
+const SEAM_TURN = 0.45
+const SEAM_CLOSEST = 0.95
 const GRID_CELL = 48
 const GRID_REACH = 2
 const SEED_RANGE = 1e9
@@ -131,11 +132,16 @@ function pick(u, items, shares) {
 }
 //
 // A layer's rockiness at x: more or less of it along the layer (lenses,
-// see strata.lens), a seam's whole all along.
+// see strata.lens), a seam's whole in its patches (strata.seamPatch) and
+// none between them.
 //
 function rockOf(layer, x) {
-  if (layer.kind === KIND.SEAM) return layer.rock
+  if (layer.kind === KIND.SEAM) return layer.rock * seamPatch(layer, x)
   return Math.min(1, layer.rock * (G.lensLeast + noise1(x / G.lens, layer.seed) * 2 * (1 - G.lensLeast)))
+}
+function seamPatch(layer, x) {
+  const t = Math.max(0, Math.min(1, (noise1(x / G.seamPatch, layer.seed) - G.seamPatchLo) / (G.seamPatchHi - G.seamPatchLo)))
+  return t * t * (3 - 2 * t)
 }
 //
 // The clusters (see stones.cluster): stones.clusterFloor in the clean
@@ -164,8 +170,8 @@ function seamGroups(rng, names, grid, inside, out, period, box) {
 }
 //
 // A heap of stones where two joins cross at (x, y) (see stones.crossCount):
-// each laid along one of the two, the middling ones first (the small ones
-// keep clear of them).
+// each along one of the two or any way (layAlong), the middling ones
+// first (the small ones keep clear of them).
 //
 function crossHeap(rng, names, grid, inside, out, x, y) {
   const n = S.crossCount[0] + Math.floor(rng() * (S.crossCount[1] + 1))
@@ -183,22 +189,25 @@ function crossHeap(rng, names, grid, inside, out, x, y) {
 function groupOn(rng, names, grid, inside, out, x, y, down) {
   const len = S.seamLen[0] + rng() * S.seamLen[1]
   const n = S.seamCount[0] + Math.floor(rng() * (S.seamCount[1] + 1))
+  const shift = (rng() * 2 - 1) * S.seamShift
   for (let i = 0; i < n; i++) {
-    const along = len * (i + rng()) / n
-    const across = (rng() * 2 - 1) * S.seamAcross
+    const along = len * rng()
+    const across = shift + (rng() + rng() - 1) * S.seamAcross
     layAlong(rng, names, grid, inside, out, down ? x + across : x + along, down ? y + along : y + across, rng() < S.seamMiddling ? MIDDLING : S.sizes.length - 1, down)
   }
   return len + S.seamGap[0] + rng() * S.seamGap[1]
 }
 //
-// A stone of a size over a join at (x, y), its length along it (down it:
-// `down`; turned up to stones.seamTurn off it), sunk only
+// A stone of a size over a join at (x, y): stones.seamAligned of the
+// time its length along it (down it: `down`; turned up to
+// stones.seamTurn off it), else turned any way; sunk only
 // stones.seamBurial — kept where it is clear.
 //
 function layAlong(rng, names, grid, inside, out, x, y, size, down) {
   const layer = layerAt(x, y)
   const stone = lay(rng, names, size, x, y, layer)
-  stone.angle = (down ? Math.PI * HALF : 0) + (rng() * 2 - 1) * S.seamTurn
+  const along = (down ? Math.PI * HALF : 0) + (rng() * 2 - 1) * S.seamTurn
+  stone.angle = rng() < S.seamAligned ? along : rng() * Math.PI
   stone.burial = S.seamBurial[0] + rng() * S.seamBurial[1]
   keep(grid, stone, inside, layer) && out.push(stone)
 }

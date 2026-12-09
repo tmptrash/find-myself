@@ -160,6 +160,7 @@ const LIE_AFTER = 0.8
 const LIE_RATE = 3
 const HEAD_UP = 7
 const TAIL_DOWN = 5
+const BELLY_SLOPE = 1.5
 const TRAIL_STEP = 2
 const TRAIL_MOST = 140
 const TURN = { a: 18, b: 14 }
@@ -701,6 +702,7 @@ export function create(cfg) {
     bite: null,
     biteKind: null,
     tear: null,
+    flipped: null,
     pull: 0,
     into: -1,
     passing: false,
@@ -1816,14 +1818,14 @@ function roam(inst, floor) {
 //
 // The nearest newt burrow on its floor no other newt lies in, out of a
 // place it shuns — kept in a pen, one in it; else not one kept for a
-// pen's newt (`reserved`): to one side of it (1 / -1) or on either (0);
-// -1 for none.
+// pen's newt (`reserved`); never the tunnel newcomers come in by
+// (`tunnel`): to one side of it (1 / -1) or on either (0); -1 for none.
 //
 function nearestHole(inst, side) {
   let best = -1
   for (let i = 0; i < inst.holes.length; i++) {
     const hole = inst.holes[i]
-    if (hole.kind !== Burrow.HOLE_KIND.NEWT || hole.floor !== inst.floor || isTaken(inst, i) || isShunned(inst, hole.x)) continue
+    if (hole.kind !== Burrow.HOLE_KIND.NEWT || hole.tunnel || hole.floor !== inst.floor || isTaken(inst, i) || isShunned(inst, hole.x)) continue
     if (inst.pen ? toPen(inst, hole.x) !== hole.x : hole.reserved) continue
     if (side !== 0 && (hole.x - inst.x) * side < 0) continue
     best = best < 0 || Math.abs(hole.x - inst.x) < Math.abs(inst.holes[best].x - inst.x) ? i : best
@@ -3120,6 +3122,7 @@ function lay(inst, floor, seen, dt = 0) {
   }
   isTurning(inst) && smoothFold(inst)
   settle(inst, dt)
+  for (let i = 0; i < SPINE; i++) inst.fixed[i] || inst.pden[i] >= 0 || keepBelly(inst, i, mouth)
   rigidHead(inst)
   inst.pden[SPINE - 1 - HEAD_PTS] >= 0 && holdNeck(inst)
   easeNeck(inst)
@@ -3400,13 +3403,43 @@ function holdTogether(inst) {
 }
 //
 // A point of it on the floor: over the ground there by what that part
-// of the body is held at, less by a burrow's mouth it passes through.
+// of the body is held at — never so low that its belly goes into the
+// ground (bellyAt) — less by a burrow's mouth it passes through.
 //
 function layOnFloor(inst, i, mouth, look) {
   const along = i / (SPINE - 1)
   const up = BODY_LOW + (BODY_HIGH - BODY_LOW) * inst.rise - inst.crouch * FLEE_CROUCH - (1 - along) * TAIL_DOWN + along * along * (HEAD_UP + look)
-  const sink = mouth ? Math.min(1, Math.abs(inst.xs[i] - mouth.x) / MOUTH_BLEND) : 1
-  inst.ys[i] = inst.ground[i] - up * sink
+  inst.ys[i] = inst.ground[i] - Math.max(up, bellyAt(inst, i)) * mouthSink(inst, i, mouth)
+}
+//
+// Its belly kept out of the ground after its back is smoothed and eased
+// (both may draw a point down past where it was laid).
+//
+function keepBelly(inst, i, mouth) {
+  inst.ys[i] = Math.min(inst.ys[i], inst.ground[i] - bellyAt(inst, i) * mouthSink(inst, i, mouth))
+}
+//
+// How much of its height over the floor a point keeps by a burrow's mouth
+// it passes through (MOUTH_BLEND px either side of it: less, the nearer).
+//
+function mouthSink(inst, i, mouth) {
+  return mouth ? Math.min(1, Math.abs(inst.xs[i] - mouth.x) / MOUTH_BLEND) : 1
+}
+//
+// How far over the ground its spine must lie at point i for its belly
+// to rest on the ground, not in it: its belly's depth under the spine
+// (its picture's), the more the steeper the ground there (up to
+// BELLY_SLOPE).
+//
+function bellyAt(inst, i) {
+  const u = i / (SPINE - 1)
+  const name = `${inst.prefix}Body`
+  const deep = EcoAtlas.midDrop(name, u) + EcoAtlas.bodyHalf(name, u)
+  const a = Math.max(0, i - 1)
+  const b = Math.min(SPINE - 1, i + 1)
+  const run = Math.abs(inst.xs[b] - inst.xs[a])
+  const slope = run > 0 ? Math.min(BELLY_SLOPE, Math.abs(inst.ground[b] - inst.ground[a]) / run) : 0
+  return deep * Math.sqrt(1 + slope * slope)
 }
 //
 // A point of it down a burrow's way: the middle of its body there on the

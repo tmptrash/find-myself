@@ -141,14 +141,9 @@ const GROUPS = [
     ]
   },
   {
-    title: 'World',
-    rows: [
-      { key: LAYER.BACKDROP, label: 'background' }
-    ]
-  },
-  {
     title: 'Debug',
     rows: [
+      { key: LAYER.BACKDROP, label: 'background' },
       { key: LAYER.RAY, label: 'red line' },
       { key: LAYER.TRACK, label: 'level track', off: true }
     ]
@@ -481,7 +476,7 @@ function defaultOf(key) {
 }
 function defaultCount(key) {
   if (key === LAYER.RUNNERS) return Runner.DEFAULT_COUNT
-  if (key === LAYER.HOPPERS) return Layout.HOPPERS.length
+  if (key === LAYER.HOPPERS) return Layout.HOPPER_COUNT
   return key === LAYER.FLIES ? Layout.FLY_COUNT : Eco.defaultCount(key)
 }
 //

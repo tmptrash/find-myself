@@ -276,7 +276,9 @@ const POOL_WALL_CLEAR = 70
 // (Layout.POCKET_POOL, POOL_CLEAR px past either end), on the ceiling the
 // holes the upper lake's drops fall from (no plant's root within
 // DRIP_CLEAR px of one, its leaves clear of it: no drop falls through a
-// plant) — and the narrower half width the greenery kit's small plants
+// plant), the slug's prong's free end (PRONG_END_CLEAR px of it from its
+// tip, over, under and on its face: nothing in its way out there) — and
+// the narrower half width the greenery kit's small plants
 // keep (kitR: they may grow round the lantern's foot and where the hero
 // lands). Nothing grows on a burrow's mouth either (Burrow.mouths: MOUTH_CLEAR
 // px past either side of one, the kit's small plants MOUTH_KIT_CLEAR): a
@@ -287,6 +289,7 @@ const STALK_EYE_CLEAR = 110
 const STALK_EYE_KIT_CLEAR = 40
 const POOL_CLEAR = 20
 const DRIP_CLEAR = 36
+const PRONG_END_CLEAR = 90
 const MOUTH_CLEAR = 46
 const MOUTH_KIT_CLEAR = 30
 const CLEAR = [
@@ -295,7 +298,8 @@ const CLEAR = [
   { x: Layout.ENTRY_X, r: Layout.ENTRY_HALF_W + 50, kitR: 0, on: [Layout.START_PLATFORM] },
   { x: Layout.ENTRY_X, r: Layout.ENTRY_HALF_W + ENTRY_RIM, kitR: 0, on: [CEILING] },
   { x: (Layout.POCKET_POOL.x1 + Layout.POCKET_POOL.x2) * HALF, r: (Layout.POCKET_POOL.x2 - Layout.POCKET_POOL.x1) * HALF + POOL_CLEAR, kitR: (Layout.POCKET_POOL.x2 - Layout.POCKET_POOL.x1) * HALF + POOL_CLEAR, on: [Layout.POCKET_POOL.on] },
-  ...Layout.CHAMBER_DRIPS.map(spot => ({ x: spot.x, r: DRIP_CLEAR, kitR: DRIP_CLEAR, on: [CEILING] }))
+  ...Layout.CHAMBER_DRIPS.map(spot => ({ x: spot.x, r: DRIP_CLEAR, kitR: DRIP_CLEAR, on: [CEILING] })),
+  { x: Layout.SLUG.x2, r: PRONG_END_CLEAR, kitR: PRONG_END_CLEAR, on: [Layout.SLUG.on] }
 ]
 let plants = null
 let burrowMouths = null
@@ -675,17 +679,20 @@ function placeUnder(rng, out, p) {
 //
 // A ledge's free end (side -1: the left one): a short face gets a side
 // plant at its middle now and then; a face at least TALL_FACE px tall is
-// grown over like a wall, END_FACE_CLEAR px clear of its top and bottom.
+// grown over like a wall, END_FACE_CLEAR px clear of its top and bottom —
+// none kept where the end is kept clear (they are picked all the same:
+// what grows after them stays as it was).
 //
 function placeOnEnd(rng, out, p, side) {
   const face = Platform.endFace(p, side)
   if (!face) return
+  const kept = isClear(side < 0 ? p.x1 : p.x2, p.id) ? out : []
   if (face.y2 - face.y1 < TALL_FACE) {
     const mid = (face.y1 + face.y2) * HALF
-    rng() < END_SIDE_CHANCE && out.push(sideways(rng, face.at(mid), mid, side, face.at))
+    rng() < END_SIDE_CHANCE && kept.push(sideways(rng, face.at(mid), mid, side, face.at))
     return
   }
-  placeAlong(rng, out, { at: face.at, out: side, y1: face.y1 + END_FACE_CLEAR, y2: face.y2 - END_FACE_CLEAR })
+  placeAlong(rng, kept, { at: face.at, out: side, y1: face.y1 + END_FACE_CLEAR, y2: face.y2 - END_FACE_CLEAR })
 }
 function placeUnderCeiling(rng, out) {
   for (let x = Layout.WALL_COLLIDE_W + WALL_CLEAR + rng() * HANG_GAP; x < Layout.WORLD_W - Layout.WALL_COLLIDE_W - WALL_CLEAR; x += nextGap(rng, HANG_GAP, GAP_RANGE)) {

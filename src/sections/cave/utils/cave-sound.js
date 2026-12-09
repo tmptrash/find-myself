@@ -199,6 +199,114 @@ const RUSTLE_GRAIN_SHARE = 0.45
 const RUSTLE_JITTER = 0.25
 const RUSTLE_LOUD_VARY = 0.3
 //
+// A newt's foot is heavier than a runner's: a deep soft thud (under
+// NEWT_STEP_LP Hz, NEWT_STEP_THUD_TIME s) with a duller rustle over it
+// (NEWT_STEP_BAND Hz, NEWT_STEP_RUSTLE_SHARE as loud) and its grit lower
+// (NEWT_STEP_GRAIN_BAND) — as quick as a rustle; NEWT_STEP_GAIN loud.
+//
+const NEWT_STEP_GAIN = 0.1
+const NEWT_STEP_LP = 190
+const NEWT_STEP_THUD_TIME = 0.07
+const NEWT_STEP_BAND = 1300
+const NEWT_STEP_RUSTLE_SHARE = 0.45
+const NEWT_STEP_GRAIN_BAND = 2600
+//
+// A thorn shooter withering (cave-thorn-shooter.js): a dry papery sigh — a
+// band of noise sinking from WITHER_SIGH_FROM to WITHER_SIGH_TO Hz (Q
+// WITHER_SIGH_Q, in over WITHER_SIGH_ATTACK s, gone by WITHER_TIME s,
+// WITHER_SIGH_SHARE as loud) — WITHER_CRACKS dry crackles within
+// WITHER_TIME s (WITHER_CRACK_BAND … +RANGE Hz, WITHER_CRACK_TIME s each)
+// and a low groan of its neck sagging (WITHER_GROAN_FROM … _TO Hz,
+// WITHER_GROAN_SHARE as loud); WITHER_GAIN loud by the hero.
+//
+const WITHER_GAIN = 0.22
+const WITHER_TIME = 1.6
+const WITHER_SIGH_FROM = 2600
+const WITHER_SIGH_TO = 650
+const WITHER_SIGH_Q = 1.2
+const WITHER_SIGH_ATTACK = 0.25
+const WITHER_SIGH_SHARE = 0.45
+const WITHER_CRACKS = 14
+const WITHER_CRACK_BAND = 2000
+const WITHER_CRACK_RANGE = 2800
+const WITHER_CRACK_TIME = 0.02
+const WITHER_GROAN_FROM = 150
+const WITHER_GROAN_TO = 70
+const WITHER_GROAN_ATTACK = 0.3
+const WITHER_GROAN_SHARE = 0.35
+//
+// The slug landing on a stalk-eye's head: a wet splat — a soft low thud
+// (under SPLAT_LP Hz, SPLAT_THUD_TIME s), a wet smack of noise falling from
+// SPLAT_WET_FROM to SPLAT_WET_TO Hz (Q SPLAT_WET_Q, SPLAT_WET_TIME s,
+// SPLAT_WET_SHARE as loud), a body tone sinking SPLAT_BODY_FROM … _TO Hz
+// (SPLAT_BODY_TIME s, SPLAT_BODY_SHARE as loud) and SPLAT_DROPS tiny wet
+// ticks (SPLAT_DROP_BAND … 1.5 times it Hz) from SPLAT_DROP_FROM s within
+// SPLAT_DROP_SPREAD s; SPLAT_GAIN loud by the hero.
+//
+const SPLAT_GAIN = 0.5
+const SPLAT_LP = 380
+const SPLAT_THUD_TIME = 0.14
+const SPLAT_WET_FROM = 2200
+const SPLAT_WET_TO = 420
+const SPLAT_WET_Q = 1.6
+const SPLAT_WET_ATTACK = 0.004
+const SPLAT_WET_TIME = 0.18
+const SPLAT_WET_SHARE = 0.7
+const SPLAT_BODY_FROM = 210
+const SPLAT_BODY_TO = 85
+const SPLAT_BODY_ATTACK = 0.006
+const SPLAT_BODY_TIME = 0.16
+const SPLAT_BODY_SHARE = 0.6
+const SPLAT_DROPS = 4
+const SPLAT_DROP_FROM = 0.03
+const SPLAT_DROP_SPREAD = 0.14
+const SPLAT_DROP_BAND = 1500
+const SPLAT_DROP_TIME = 0.03
+const SPLAT_DROP_SHARE = 0.3
+//
+// A blinded stalk-eye tossing its head (each lurch, as hard as it is): a
+// whoosh of its head through the air (noise rising from THRASH_FROM to
+// THRASH_TO Hz, Q THRASH_Q, in over THRASH_ATTACK s, THRASH_TIME s), the
+// slug on it flapping wet (under THRASH_FLAP_LP Hz, THRASH_FLAP_AT s in,
+// THRASH_FLAP_TIME s, THRASH_FLAP_SHARE as loud) and its stalk creaking
+// (THRASH_CREAKS ticks within THRASH_TIME s, THRASH_CREAK_BAND … +RANGE
+// Hz, THRASH_CREAK_SHARE as loud); THRASH_GAIN loud by the hero.
+//
+const THRASH_GAIN = 0.3
+const THRASH_FROM = 500
+const THRASH_TO = 1700
+const THRASH_Q = 0.9
+const THRASH_ATTACK = 0.06
+const THRASH_TIME = 0.32
+const THRASH_FLAP_LP = 300
+const THRASH_FLAP_AT = 0.12
+const THRASH_FLAP_TIME = 0.1
+const THRASH_FLAP_SHARE = 0.7
+const THRASH_CREAKS = 3
+const THRASH_CREAK_BAND = 700
+const THRASH_CREAK_RANGE = 600
+const THRASH_CREAK_TIME = 0.05
+const THRASH_CREAK_SHARE = 0.4
+//
+// The flies' buzz: BUZZ_VOICES voices, each a sawtooth about BUZZ_HZ (the
+// voices BUZZ_SPREAD of it apart) wobbling BUZZ_WOBBLE of its pitch at
+// BUZZ_WOBBLE_HZ … half again, through a band about BUZZ_BAND Hz (Q
+// BUZZ_Q), fluttering BUZZ_FLUTTER of its loudness at BUZZ_FLUTTER_HZ …
+// half again — very light: BUZZ_GAIN loud with a fly right by the hero.
+// The level gives each voice a fly in the air near him (setBuzz): the
+// more there are, the more of them sound at once.
+//
+export const BUZZ_VOICES = 6
+const BUZZ_HZ = 210
+const BUZZ_SPREAD = 0.35
+const BUZZ_WOBBLE = 0.04
+const BUZZ_WOBBLE_HZ = 3.5
+const BUZZ_BAND = 900
+const BUZZ_Q = 0.8
+const BUZZ_FLUTTER = 0.35
+const BUZZ_FLUTTER_HZ = 11
+const BUZZ_GAIN = 0.035
+//
 // The lurker's jaws snapping shut on a runner: a crisp crack of noise
 // (SNAP_BAND, Q SNAP_Q, SNAP_TIME s) over a short wet thump (SNAP_THUD_LP,
 // SNAP_THUD_TIME s), SNAP_GAIN loud by the hero, faded with distance —
@@ -494,6 +602,7 @@ export function create(sfx, volume = 1) {
     brown: noiseBuffer(ctx, true),
     white: noiseBuffer(ctx, false),
     swamp: loadSwamp(ctx),
+    buzz: [],
     stopped: false
   }
 }
@@ -689,6 +798,85 @@ export function playRustle(inst, near) {
   softBurst(inst, inst.white, at, 'bandpass', RUSTLE_BAND * pitch, RUSTLE_Q, RUSTLE_TIME, gain)
   softBurst(inst, inst.brown, at, 'lowpass', RUSTLE_PAD_LP * pitch, 1, RUSTLE_PAD_TIME, gain * RUSTLE_PAD_SHARE)
   for (let i = 0; i < RUSTLE_GRAINS; i++) burst(inst, at + Math.random() * RUSTLE_GRAIN_SPREAD, 'bandpass', RUSTLE_GRAIN_BAND * pitch * (1 + Math.random() * HALF), RUSTLE_GRAIN_TIME, gain * RUSTLE_GRAIN_SHARE, inst.out)
+}
+
+/**
+ * A newt's footfall on the soil: deeper than a runner's rustle (see
+ * NEWT_STEP_GAIN), as quick.
+ * @param {Object} inst - Cave sound instance
+ * @param {number} near - 1 by the hero, falling off with distance (less for a slow step)
+ */
+export function playNewtStep(inst, near) {
+  if (!ready(inst) || near <= 0) return
+  const at = inst.ctx.currentTime
+  const pitch = 1 + (Math.random() - HALF) * RUSTLE_JITTER
+  const gain = NEWT_STEP_GAIN * near * vary(RUSTLE_LOUD_VARY)
+  softBurst(inst, inst.brown, at, 'lowpass', NEWT_STEP_LP * pitch, 1, NEWT_STEP_THUD_TIME, gain)
+  softBurst(inst, inst.white, at, 'bandpass', NEWT_STEP_BAND * pitch, RUSTLE_Q, RUSTLE_TIME, gain * NEWT_STEP_RUSTLE_SHARE)
+  for (let i = 0; i < RUSTLE_GRAINS; i++) burst(inst, at + Math.random() * RUSTLE_GRAIN_SPREAD, 'bandpass', NEWT_STEP_GRAIN_BAND * pitch * (1 + Math.random() * HALF), RUSTLE_GRAIN_TIME, gain * RUSTLE_GRAIN_SHARE, inst.out)
+}
+
+/**
+ * A thorn shooter beginning to wither: a dry sigh, crackles, a low groan
+ * (see WITHER_GAIN).
+ * @param {Object} inst - Cave sound instance
+ * @param {number} near - 1 by the hero, falling off with distance
+ */
+export function playWither(inst, near) {
+  if (!ready(inst) || near <= 0) return
+  const at = inst.ctx.currentTime
+  const gain = WITHER_GAIN * near
+  sweep(inst, inst.white, at, 'bandpass', WITHER_SIGH_FROM, WITHER_SIGH_TO, WITHER_SIGH_Q, WITHER_SIGH_ATTACK, WITHER_TIME, gain * WITHER_SIGH_SHARE)
+  crackle(inst, at, WITHER_CRACKS, WITHER_TIME, WITHER_CRACK_BAND, WITHER_CRACK_RANGE, WITHER_CRACK_TIME, gain)
+  padTone(inst, at, WITHER_GROAN_FROM, WITHER_GROAN_TO, WITHER_GROAN_ATTACK, WITHER_TIME, gain * WITHER_GROAN_SHARE)
+}
+
+/**
+ * The slug landing on a stalk-eye's head: a wet splat (see SPLAT_GAIN).
+ * @param {Object} inst - Cave sound instance
+ * @param {number} near - 1 by the hero, falling off with distance
+ */
+export function playSplat(inst, near) {
+  if (!ready(inst) || near <= 0) return
+  const at = inst.ctx.currentTime
+  const gain = SPLAT_GAIN * near
+  softBurst(inst, inst.brown, at, 'lowpass', SPLAT_LP, 1, SPLAT_THUD_TIME, gain)
+  sweep(inst, inst.white, at, 'bandpass', SPLAT_WET_FROM, SPLAT_WET_TO, SPLAT_WET_Q, SPLAT_WET_ATTACK, SPLAT_WET_TIME, gain * SPLAT_WET_SHARE)
+  padTone(inst, at, SPLAT_BODY_FROM, SPLAT_BODY_TO, SPLAT_BODY_ATTACK, SPLAT_BODY_TIME, gain * SPLAT_BODY_SHARE)
+  for (let i = 0; i < SPLAT_DROPS; i++) burst(inst, at + SPLAT_DROP_FROM + Math.random() * SPLAT_DROP_SPREAD, 'bandpass', SPLAT_DROP_BAND * (1 + Math.random() * HALF), SPLAT_DROP_TIME, gain * SPLAT_DROP_SHARE, inst.out)
+}
+
+/**
+ * A blinded stalk-eye tossing its head with the slug on it: a whoosh, a
+ * wet flap, its stalk creaking (see THRASH_GAIN).
+ * @param {Object} inst - Cave sound instance
+ * @param {number} near - 1 by the hero, falling off with distance
+ * @param {number} strength - How hard the toss is (0 … 1)
+ */
+export function playThrash(inst, near, strength) {
+  if (!ready(inst) || near <= 0) return
+  const at = inst.ctx.currentTime
+  const gain = THRASH_GAIN * near * strength
+  sweep(inst, inst.white, at, 'bandpass', THRASH_FROM, THRASH_TO, THRASH_Q, THRASH_ATTACK, THRASH_TIME, gain)
+  softBurst(inst, inst.brown, at + THRASH_FLAP_AT, 'lowpass', THRASH_FLAP_LP, 1, THRASH_FLAP_TIME, gain * THRASH_FLAP_SHARE)
+  crackle(inst, at, THRASH_CREAKS, THRASH_TIME, THRASH_CREAK_BAND, THRASH_CREAK_RANGE, THRASH_CREAK_TIME, gain * THRASH_CREAK_SHARE)
+}
+
+/**
+ * One voice of the flies' buzz (see BUZZ_VOICES) set to a fly in the air:
+ * as loud as it is near the hero, panned to its side of him (0: silent).
+ * @param {Object} inst - Cave sound instance
+ * @param {number} i - The voice (0 … BUZZ_VOICES - 1)
+ * @param {number} near - 1 by the hero, falling off with distance (0: no fly)
+ * @param {{x: number, y: number}} ear - Where the hero is
+ * @param {number} x - World X of the fly
+ */
+export function setBuzz(inst, i, near, ear, x) {
+  if (!ready(inst) || (near <= 0 && !inst.buzz[i])) return
+  const voice = buzzVoice(inst, i)
+  const now = inst.ctx.currentTime
+  setSmooth(voice.level.gain, BUZZ_GAIN * near, now)
+  setSmooth(voice.pan.pan, panOf(ear, x), now)
 }
 
 /**
@@ -921,6 +1109,51 @@ export function stop(inst) {
   }))
   inst.loops = []
   inst.out.disconnect()
+}
+//
+// A voice of the flies' buzz (made at its first use, silent; its nodes
+// stopped with the bus's loops).
+//
+function buzzVoice(inst, i) {
+  if (inst.buzz[i]) return inst.buzz[i]
+  const { ctx } = inst
+  const now = ctx.currentTime
+  const pitch = BUZZ_HZ * (1 + (i / BUZZ_VOICES - HALF) * BUZZ_SPREAD)
+  const osc = ctx.createOscillator()
+  osc.type = 'sawtooth'
+  osc.frequency.value = pitch
+  const wobble = ctx.createOscillator()
+  wobble.frequency.value = BUZZ_WOBBLE_HZ * (1 + Math.random() * HALF)
+  const depth = ctx.createGain()
+  depth.gain.value = pitch * BUZZ_WOBBLE
+  const band = ctx.createBiquadFilter()
+  band.type = 'bandpass'
+  band.frequency.value = BUZZ_BAND
+  band.Q.value = BUZZ_Q
+  const flutter = ctx.createGain()
+  flutter.gain.value = 1 - BUZZ_FLUTTER
+  const flap = ctx.createOscillator()
+  flap.frequency.value = BUZZ_FLUTTER_HZ * (1 + Math.random() * HALF)
+  const flapDepth = ctx.createGain()
+  flapDepth.gain.value = BUZZ_FLUTTER
+  const level = ctx.createGain()
+  level.gain.value = 0
+  const pan = ctx.createStereoPanner()
+  wobble.connect(depth)
+  depth.connect(osc.frequency)
+  flap.connect(flapDepth)
+  flapDepth.connect(flutter.gain)
+  osc.connect(band)
+  band.connect(flutter)
+  flutter.connect(level)
+  level.connect(pan)
+  pan.connect(inst.out)
+  osc.start(now)
+  wobble.start(now)
+  flap.start(now)
+  inst.loops.push([osc, wobble, depth, band, flutter, flap, flapDepth, level, pan])
+  inst.buzz[i] = { level, pan }
+  return inst.buzz[i]
 }
 //
 // The rumble's level: a new one now and then, eased there.

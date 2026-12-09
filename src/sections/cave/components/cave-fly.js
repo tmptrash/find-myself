@@ -9,7 +9,8 @@ import * as Surface from '../utils/cave-surface.js'
 // The fly (jumpers.png's lower insect, cave-jumper-parts.js): a domed
 // orange body with its eyes, two forked feelers, a pair of wings, three
 // pairs of legs (a thigh and a shin each). It flies as a fly does: it
-// hangs in the air a while (HOVER..+RANGE s), trembling there (JITTER px
+// hangs in the air a while (HOVER..+RANGE s; its first hover, put at its
+// home, up to START_HOVER s only), trembling there (JITTER px
 // at JITTER_HZ) as its spot drifts (HOVER_DRIFT px, a new drift every
 // DRIFT_EVERY s), then darts off on one way to a spot DART..+RANGE px off
 // in open air, the way there clear (isAir: Surface.isOpenAir, AIR_PAD px
@@ -45,8 +46,10 @@ import * as Surface from '../utils/cave-surface.js'
 // moves, within LURE_R of him) lands on him instead — on his top half
 // (REST_ARC rad either side of straight up, REST_TRIES spots looked at),
 // coming in through his margin — and sits there; once he is no longer
-// resting it is off at once. On him (isOnHero) it is drawn over him (the
-// level's own pass), till it is out of his margin again.
+// resting it is off at once. On him, or on a plant in front of him (a
+// perch with `front`), it is drawn over him or over those plants (overOf:
+// the level's own passes) — till it is out of his margin again, or
+// FRONT_LEAVE px off that perch.
 // Its colours: one of jumpers.flyTints times its picture's, flyLight of
 // it (cfg.js), its far parts farShade of that; its wings only lit.
 // It fears everyone and everything (onUpdate's threats: the hero, every
@@ -93,10 +96,11 @@ const SPEED = CFG.game.moveSpeed * DART_PACE
 const ACCEL = 12
 const BRAKE_R = 14
 const ARRIVE = 4
-const HOVER = 3
-const HOVER_RANGE = 5
-const HOVER_DRIFT = 5
-const DRIFT_EVERY = 0.3
+const HOVER = 6
+const HOVER_RANGE = 8
+const START_HOVER = 2
+const HOVER_DRIFT = 3
+const DRIFT_EVERY = 1.2
 const DART = 60
 const DART_RANGE = 160
 const DART_MOST = 1.6
@@ -110,7 +114,7 @@ const HOME_R = 300
 const HOME_SPREAD = 1
 const JITTER = 1.6
 const JITTER_HZ = 7
-const LAND_CHANCE = 0.4
+const LAND_CHANCE = 0.6
 const LURE_R = 480
 const LURE_CHANCE = 0.9
 const LURE_HOVER = 0.4
@@ -128,11 +132,12 @@ const REST_ARC = 1
 const REST_TRIES = 4
 const LAND_MOST = 2
 const LAND_EVERY = 3
-const PERCH_SHARE = 0.5
+const PERCH_SHARE = 0.65
 const CELL = 128
 const CELL_KEY = 100000
-const SIT = 2
-const SIT_RANGE = 6
+const SIT = 12
+const SIT_RANGE = 18
+const FRONT_LEAVE = 24
 const RUB_CHANCE = 0.5
 const RUB_HZ = 5
 const RUB = 1.2
@@ -206,6 +211,11 @@ const FEELER_AT = toFrame(FEELER_ROOT)
 //
 const landIndex = { runs: null, perches: null, soil: null, perch: null }
 
+//
+// What a fly is drawn over (overOf).
+//
+export const OVER = { NONE: 0, HERO: 1, FRONT: 2 }
+
 /**
  * A fly at a spot in open air (its home).
  * @param {Object} cfg
@@ -230,7 +240,9 @@ export function create(cfg) {
     top: cfg.top,
     body: null,
     rest: null,
-    onHero: false,
+    over: OVER.NONE,
+    overX: 0,
+    overY: 0,
     k: cfg.k,
     parts: cfg.parts,
     home: { x: cfg.x, y: cfg.y },
@@ -246,7 +258,7 @@ export function create(cfg) {
     ty: cfg.y,
     ax: cfg.x,
     ay: cfg.y,
-    hoverFor: Math.random() * HOVER,
+    hoverFor: Math.random() * START_HOVER,
     driftIn: 0,
     dartFor: 0,
     landFor: 0,
@@ -305,13 +317,23 @@ export function onUpdate(inst, dt, threats, count, lure, seen, body, rest) {
 }
 
 /**
- * Whether it is on the hero (sitting on him, coming in to him or just
- * off him): the level draws it over him.
+ * What it is drawn over (OVER): the hero or the plants in front of him
+ * while it sits on them, comes in to them or is just off them; else
+ * nothing (the level draws it under him).
+ * @param {Object} inst - Fly inst
+ * @returns {number} One of OVER
+ */
+export function overOf(inst) {
+  return inst.over
+}
+
+/**
+ * Whether it is in the air near the view (buzzing).
  * @param {Object} inst - Fly inst
  * @returns {boolean}
  */
-export function isOnHero(inst) {
-  return inst.onHero
+export function isFlying(inst) {
+  return inst.seen && inst.mode !== MODE.SIT
 }
 
 /**
@@ -413,7 +435,7 @@ function fly(inst, dt) {
   const blocked = !steer(inst, dt)
   lean(inst)
   if (inst.mode === MODE.LAND) return landing(inst, blocked)
-  inst.onHero && !inBody(inst, inst.x, inst.y) && (inst.onHero = false)
+  inst.over !== OVER.NONE && offOver(inst) && (inst.over = OVER.NONE)
   hangLegs(inst)
   if (!inst.dart) return inst.hoverFor <= 0 && nextMove(inst)
   const arrived = Math.hypot(inst.tx - inst.x, inst.ty - inst.y) < ARRIVE
@@ -510,7 +532,7 @@ function steer(inst, dt) {
   inst.vy += ((dy * want + dx * weave) / d - inst.vy) * ease
   let nx = inst.x + inst.vx * dt
   let ny = inst.y + inst.vy * dt
-  if (!(inst.onHero && inst.mode === MODE.LAND) && inBody(inst, nx, ny)) {
+  if (!(inst.over === OVER.HERO && inst.mode === MODE.LAND) && inBody(inst, nx, ny)) {
     const b = inst.body
     const u = (nx - b.x) / b.rx
     const v = (ny - b.y) / b.ry
@@ -658,9 +680,27 @@ function landOn(inst, spots) {
     inst.tx = ax
     inst.ty = ay
     inst.landFor = LAND_MOST
+    inst.over = overFor(spot)
+    inst.overX = spot.x
+    inst.overY = spot.y
     return true
   }
   return false
+}
+//
+// What a fly on a spot is drawn over (OVER).
+//
+function overFor(spot) {
+  if (spot.hero) return OVER.HERO
+  return spot.front ? OVER.FRONT : OVER.NONE
+}
+//
+// Whether it has left what it was drawn over: out of the hero's margin,
+// or FRONT_LEAVE px off its perch.
+//
+function offOver(inst) {
+  if (inst.over === OVER.HERO) return !inBody(inst, inst.x, inst.y)
+  return Math.hypot(inst.x - inst.overX, inst.y - inst.overY) > FRONT_LEAVE
 }
 //
 // A landing on the resting hero (see REST_CHANCE): REST_TRIES spots of his
@@ -678,8 +718,7 @@ function landOnHero(inst) {
     const len = Math.hypot(nx, ny)
     spots.push({ x: r.x + Math.cos(a) * r.rx, y: r.y + Math.sin(a) * r.ry, nx: nx / len, ny: ny / len, soil: false, hero: true })
   }
-  inst.onHero = landOn(inst, spots)
-  return inst.onHero
+  return landOn(inst, spots)
 }
 //
 // The spots it may land on, by CELL px cells: every LAND_EVERY-th point
@@ -692,17 +731,17 @@ function landCells(inst) {
   const soil = new Map()
   const perch = new Map()
   inst.runs.forEach(run => run.pts.forEach((p, i) => i % LAND_EVERY || addSpot(soil, p.x, p.y, p.nx, p.ny, true)))
-  inst.perches.forEach(p => addSpot(perch, p.x, p.y, 0, -1, false))
+  inst.perches.forEach(p => addSpot(perch, p.x, p.y, 0, -1, false, Boolean(p.front)))
   landIndex.runs = inst.runs
   landIndex.perches = inst.perches
   landIndex.soil = soil
   landIndex.perch = perch
   return landIndex
 }
-function addSpot(cells, x, y, nx, ny, soil) {
+function addSpot(cells, x, y, nx, ny, soil, front = false) {
   const key = Math.floor(x / CELL) * CELL_KEY + Math.floor(y / CELL)
   cells.has(key) || cells.set(key, [])
-  cells.get(key).push({ x, y, nx, ny, soil })
+  cells.get(key).push({ x, y, nx, ny, soil, front })
 }
 //
 // Down on its spot: its body along it (facing as it came: the spot's
@@ -738,7 +777,7 @@ function sitDown(inst) {
 // none (a perch) and on the hero.
 //
 function seat(inst, p) {
-  const hit = inst.onHero ? null : Surface.raycast(p.x + p.nx * AIR_PAD, p.y + p.ny * AIR_PAD, inst.gx, inst.gy, AIR_PAD * 2)
+  const hit = inst.over === OVER.HERO ? null : Surface.raycast(p.x + p.nx * AIR_PAD, p.y + p.ny * AIR_PAD, inst.gx, inst.gy, AIR_PAD * 2)
   const x = hit ? hit.x : p.x
   const y = hit ? hit.y : p.y
   inst.x = x - inst.gx * LIFT * UNIT
@@ -749,7 +788,7 @@ function seat(inst, p) {
 // off again once its time is up.
 //
 function sit(inst, dt) {
-  if (inst.onHero && !inst.rest) return takeOff(inst)
+  if (inst.over === OVER.HERO && !inst.rest) return takeOff(inst)
   inst.sitFor -= dt
   inst.rubFor -= dt
   inst.rubFor <= 0 && Math.random() < RUB_CHANCE * dt && (inst.rubFor = RUB)

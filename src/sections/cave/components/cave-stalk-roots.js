@@ -171,6 +171,26 @@ export function create(cfg) {
 }
 
 /**
+ * The point of its root nearest a world point (written to out).
+ * @param {Object} inst - Roots inst
+ * @param {number} x - World X
+ * @param {number} y - World Y
+ * @param {{x: number, y: number}} out - Written
+ * @returns {{x: number, y: number}} out
+ */
+export function nearestOnRoot(inst, x, y, out) {
+  let best = Infinity
+  for (const p of inst.roots[0][0]) {
+    const d = Math.hypot(p.x - x, p.y - y)
+    if (d >= best) continue
+    best = d
+    out.x = p.x
+    out.y = p.y
+  }
+  return out
+}
+
+/**
  * Lays the stalk-eyes' root system's trunk out (once) and draws all of
  * the root system — the trunk and every eye's root (create, its
  * `branches`) — every frame from its bakes (see NET).

@@ -72,7 +72,9 @@ export const CAVE_CFG = {
     // boundaries a thin stony seam (`seamThick`) —, each kind's rockiness
     // (`rock`: least, range; a seam's whole) — more or less of it along
     // the layer in lenses `lens` px long (lensLeast … lensLeast + 2 ×
-    // (1 - lensLeast) of it) —, their boundaries wavering `waveAmp` px over
+    // (1 - lensLeast) of it; a seam only in patches: its noise over
+    // seamPatch px, nothing under seamPatchLo, whole from seamPatchHi) —,
+    // their boundaries wavering `waveAmp` px over
     // `wave` px; a layer's own warmth or coolness, at most `tone` of a tint.
     //
     strata: {
@@ -81,7 +83,10 @@ export const CAVE_CFG = {
       lens: 700,
       lensLeast: 0.35,
       seamChance: 0.3,
-      seamThick: [10, 14],
+      seamThick: [18, 14],
+      seamPatch: 260,
+      seamPatchLo: 0.42,
+      seamPatchHi: 0.7,
       rock: { clay: [0.06, 0.1], soil: [0.32, 0.25], stony: [0.75, 0.25], seam: 1 },
       wave: 320,
       waveAmp: 28,
@@ -97,9 +102,11 @@ export const CAVE_CFG = {
     // picture repeats: a straight line would show) lie small groups of
     // stones, `seamLen` px long (least, range), `seamGap` px apart (least,
     // range), each of seamCount (least, range) stones up to seamAcross px
-    // off the join — seamMiddling of them middling, the rest small — laid
-    // with their length along it (turned up to seamTurn off it), sunk
-    // only seamBurial (least, range): they hide the join. Where two joins
+    // off the join (a group's middle up to seamShift px off it, its stones
+    // heaped round that) — seamMiddling of them middling, the rest small —,
+    // seamAligned of them with their length along it (turned up to
+    // seamTurn off it), the rest any way, sunk only seamBurial (least,
+    // range): they hide the join, no line of them shows. Where two joins
     // cross (a corner of four blocks) a heap of them: crossCount (least,
     // range) stones within crossReach px of the crossing, crossMiddling
     // of them middling, each along one of the two joins. Sizes big to
@@ -125,14 +132,16 @@ export const CAVE_CFG = {
       clusterHi: 0.58,
       clusterFloor: 0.06,
       seamLen: [26, 44],
-      seamGap: [34, 60],
-      seamAcross: 18,
-      seamCount: [3, 3],
+      seamGap: [60, 140],
+      seamAcross: 20,
+      seamShift: 34,
+      seamAligned: 0.5,
+      seamCount: [2, 2],
       seamMiddling: 0.35,
       crossCount: [7, 4],
       crossReach: 34,
       crossMiddling: 0.4,
-      seamTurn: 0.22,
+      seamTurn: 0.4,
       seamBurial: [0.06, 0.16],
       sizes: [
         { share: 0.05, h: [40, 34], burial: [0.18, 0.22], blend: 0.04, cool: 0.1, closest: 1.15, rock: 0.45 },

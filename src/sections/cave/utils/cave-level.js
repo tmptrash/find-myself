@@ -125,7 +125,8 @@ const JUMPER_SPREAD = 60
 // HERO_RY round HERO_MID_DY under his middle, FLY_BODY_PAD more) is
 // theirs to fly round. Once he has stood still HERO_REST s they may land
 // on that ellipse (up to REST_MOST of them at once), drawn over him
-// (Z_HERO_FLIES, under the plants in front of him).
+// (Z_HERO_FLIES, under the plants in front of him); one on a plant in
+// front of him is drawn over those plants (Z_FRONT_FLIES).
 //
 const FLY_SEED = 6061
 const HERO_MID_DY = 7
@@ -140,6 +141,20 @@ const CURIOUS_OF = 5
 const FLY_CLEAR = 40
 const FLY_APART = 130
 const FLY_TRIES = 6000
+//
+// The grasshoppers' spots past Layout.HOPPERS (Layout.HOPPER_COUNT in
+// all, more round again: the layers panel): points of the soil's tops
+// (crawl runs facing up more than HOPPER_UP) under Layout.JUMPER_TOP,
+// picked once per page from HOPPER_SEED (HOPPER_TRIES looks at the most)
+// — open air HOPPER_ROOM px over them HOPPER_ROOM px clear (no burrow's
+// narrow way), not in the lake or the pool, none nearer another than
+// HOPPER_APART px.
+//
+const HOPPER_SEED = 6161
+const HOPPER_UP = 0.7
+const HOPPER_ROOM = 30
+const HOPPER_APART = 220
+const HOPPER_TRIES = 4000
 const HERO_STILL = 20
 const HERO_CALM = 0.7
 const SEEN_PAD = 120
@@ -295,6 +310,16 @@ const DEG = 180 / Math.PI
 // flytrap's snap at a fish under the water LUNGE_SNAP of that.
 //
 const SPLASH_HEAR = 1400
+//
+// A thorn shooter (or the pit's stalk-eye: over PIT_WITHER s, see
+// witherPit) withering is heard WITHER_HEAR px off; the slug's splat
+// on the guarding stalk-eye's head and the head tossing SLUG_HEAR px; the
+// flies' buzz BUZZ_HEAR px (cave-sound.js setBuzz).
+//
+const WITHER_HEAR = 1400
+const PIT_WITHER = 6
+const SLUG_HEAR = 1400
+const BUZZ_HEAR = 420
 const LUNGE_SNAP = 0.45
 //
 // The giant's breath carries farther: full near the hero, gone BREATH_HEAR
@@ -310,6 +335,7 @@ const LAKE_SKY_LOW = 30
 const Z_LIGHTS = 9
 const Z_FRONT = CFG.visual.zIndex.player + 1
 const Z_FRONT_PLANTS = CFG.visual.zIndex.player + 0.25
+const Z_FRONT_FLIES = Z_FRONT_PLANTS + 0.01
 const Z_HELD = CFG.visual.zIndex.player + 0.5
 //
 // The slug on the prong over the plants growing there with it; what a
@@ -932,9 +958,11 @@ function build(k, opts) {
     jumperParts: null,
     flyPerches: null,
     flyHomes: null,
+    hopperHomes: null,
     flyBody: { x: 0, y: 0, rx: 0, ry: 0 },
     flyRest: { x: 0, y: 0, rx: HERO_RX, ry: HERO_RY, full: false },
     newtsOut: [],
+    buzzSlots: Array.from({ length: CaveSound.BUZZ_VOICES }, () => ({ near: 0, x: 0 })),
     jumperView: { left: 0, top: 0, right: 0, bottom: 0 },
     heroStill: 0,
     heroWasX: 0,
@@ -950,6 +978,8 @@ function build(k, opts) {
     threatCount: 0,
     pitEye: -1,
     pitDry: get(KEY_PIT_DRY, false),
+    pitWither: 0,
+    pitWithering: false,
     ecoNow: { hero: null, beast: null, view: { left: 0, top: 0, right: 0, bottom: 0 } },
     ecoHero: { x: 0, y: 0, feet: 0, vx: 0, grounded: false, on: undefined, prey: false },
     heroLastX: null,
@@ -1014,13 +1044,13 @@ function build(k, opts) {
   const getHeroPos = () => heroPos(inst)
   const getView = () => View.worldRect(inst.view)
   const eyeFloors = Layout.STALK_EYES.map(floorOf)
-  inst.stalkEyes = Layout.STALK_EYES.map((spot, i) => StalkEye.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, sleeps: spot.sleeps, gentle: spot.gentle, watchful: Boolean(spot.guard), heedNear: (x, y, r) => preyMotionNear(inst, x, y, r), getView, motionNear: (x, y, r) => motionNear(inst, x, y, r), findSight: (x, y, r, out) => sightNear(inst, x, y, r, out), findPrey: (x, y, r) => stalkEyePrey(inst, x, y, r, spot.guard ?? 0), shapeOf: (prey, out) => coiledShape(inst, prey, out), mayTake: prey => mayCoil(inst, prey, i), onCatch: prey => onCoilCatch(inst, prey, i), onLetGo: prey => onCoilLetGo(inst, prey, i), perch: spot.perch ? spares : null, groundAt: x => soilTop(eyeFloors[i], x) }))
+  inst.stalkEyes = Layout.STALK_EYES.map((spot, i) => StalkEye.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, sleeps: spot.sleeps, gentle: spot.gentle, watchful: Boolean(spot.guard), heedNear: (x, y, r) => preyMotionNear(inst, x, y, r), getView, motionNear: (x, y, r) => motionNear(inst, x, y, r), findSight: (x, y, r, out) => sightNear(inst, x, y, r, out), findPrey: (x, y, r) => stalkEyePrey(inst, x, y, r, spot.guard ?? 0), shapeOf: (prey, out) => coiledShape(inst, prey, out), mayTake: prey => mayCoil(inst, prey, i), onCatch: prey => onCoilCatch(inst, prey, i), onLetGo: prey => onCoilLetGo(inst, prey, i), onThrash: strength => onEyeThrash(inst, i, strength), perch: spot.perch ? spares : null, groundAt: x => soilTop(eyeFloors[i], x) }))
   inst.guard = Layout.STALK_EYES.findIndex(spot => spot.guard)
   inst.pitEye = Layout.STALK_EYES.findIndex(spot => spot.pit)
   get(KEY_GUARD_BLIND, false) && blindGuard(inst, true)
   const rootNet = StalkRoots.createNet({ k, z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) })
   inst.rootNet = rootNet
-  inst.shooters = Layout.THORN_SHOOTERS.map(spot => ThornShooter.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, findAround: (x, y, r, out) => shooterAround(inst, x, y, r, out), isClear: clearBetween, isSolid: Surface.isSoil, strike: (x, y) => thornStrike(inst, x, y), onShoot: (x, y) => onThornSound(inst, x, y, true), onStick: (x, y) => onThornSound(inst, x, y, false), withered: get(KEY_SHOOTERS_DRY, false), onWither: () => keepWithered(inst), getView }))
+  inst.shooters = Layout.THORN_SHOOTERS.map(spot => ThornShooter.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, findAround: (x, y, r, out) => shooterAround(inst, x, y, r, out), isClear: clearBetween, isSolid: Surface.isSoil, strike: (x, y) => thornStrike(inst, x, y), onShoot: (x, y) => onThornSound(inst, x, y, true), onStick: (x, y) => onThornSound(inst, x, y, false), withered: get(KEY_SHOOTERS_DRY, false), onWither: () => onShooterWither(inst, spot), getView }))
   inst.shooterGroup = ThornShooter.link(inst.shooters)
   const shooterRoots = Layout.THORN_SHOOTERS.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.shooters[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, dries: StalkRoots.DRIES.SHOOTERS, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => ThornShooter.rouse(inst.shooters[i]) }))
   StalkRoots.bond(rootNet, shooterRoots[0], shooterRoots[1])
@@ -1028,6 +1058,8 @@ function build(k, opts) {
     ...Layout.STALK_EYES.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.stalkEyes[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, dries: spot.pit ? StalkRoots.DRIES.PIT : undefined, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => StalkEye.enrage(inst.stalkEyes[i]) })),
     ...shooterRoots
   ]
+  inst.pitEye >= 0 && inst.pitDry && dryPit(inst, 1)
+  inst.pitEye >= 0 && Eco.setPitRoot(inst.eco, StalkRoots.nearestOnRoot(inst.stalkRoots[inst.pitEye], Layout.PIT.x, rootedOn(Layout.STALK_EYES[inst.pitEye]).y + Layout.PIT.deep, { x: 0, y: 0 }))
   inst.bubbles = Bubbles.create({ k, lake, onPop: (x, r) => onBubblePop(inst, x, r) })
   inst.pool = Pool.create(k)
   inst.poolBank = () => Pool.drawBank(inst.pool)
@@ -1215,14 +1247,14 @@ function updateEco(inst) {
 }
 //
 // The grasshoppers and the flies (cave-hopper.js, cave-fly.js), each at
-// its spot (Layout.HOPPERS; the flies' laid out: flyHomes), all from one
-// atlas of parts.
+// its spot (laid out: hopperHomes, flyHomes), all from one atlas of parts.
 //
 function createJumpers(inst) {
   inst.jumperParts = JumperParts.create(inst.k)
   inst.flyPerches = flyPerches(inst)
   inst.flyHomes = flyHomes()
-  setKindCount(inst, Layers.LAYER.HOPPERS, Layout.HOPPERS.length)
+  inst.hopperHomes = hopperHomes()
+  setKindCount(inst, Layers.LAYER.HOPPERS, Layout.HOPPER_COUNT)
   setKindCount(inst, Layers.LAYER.FLIES, inst.flyHomes.length)
 }
 //
@@ -1232,13 +1264,28 @@ function createJumpers(inst) {
 // surface nearest), a fly right at it (it darts off at once).
 //
 function newHopper(inst, i) {
-  const spot = Layout.HOPPERS[i % Layout.HOPPERS.length]
-  const off = i < Layout.HOPPERS.length ? 0 : (Math.random() * 2 - 1) * JUMPER_SPREAD
+  const spot = inst.hopperHomes[i % inst.hopperHomes.length]
+  const off = i < inst.hopperHomes.length ? 0 : (Math.random() * 2 - 1) * JUMPER_SPREAD
   return Hopper.create({ k: inst.k, parts: inst.jumperParts, x: spot.x + off, y: spot.y, top: Layout.JUMPER_TOP })
 }
 function newFly(inst, i) {
   const spot = inst.flyHomes[i % inst.flyHomes.length]
   return Fly.create({ k: inst.k, parts: inst.jumperParts, x: spot.x, y: spot.y, perches: inst.flyPerches, curious: i % CURIOUS_OF < CURIOUS, top: Layout.JUMPER_TOP })
+}
+//
+// The grasshoppers' spots (see HOPPER_SEED).
+//
+function hopperHomes() {
+  const rng = createSeededRandom(HOPPER_SEED)
+  const tops = []
+  Surface.crawlRuns().forEach(run => run.pts.forEach(p => p.ny < -HOPPER_UP && p.y > Layout.JUMPER_TOP && tops.push(p)))
+  const out = [...Layout.HOPPERS]
+  for (let n = 0; n < HOPPER_TRIES && out.length < Layout.HOPPER_COUNT && tops.length; n++) {
+    const p = tops[Math.floor(rng() * tops.length)]
+    if (!Surface.isOpenAir(p.x, p.y - HOPPER_ROOM, HOPPER_ROOM) || Layout.isInLake(p.x, p.y) || Layout.isInPool(p.x, p.y, HOPPER_ROOM) || out.some(q => Math.hypot(q.x - p.x, q.y - p.y) < HOPPER_APART)) continue
+    out.push({ x: p.x, y: p.y })
+  }
+  return out
 }
 //
 // The flies' spots (see FLY_SEED).
@@ -1257,13 +1304,15 @@ function flyHomes() {
 //
 // What the flies may land on besides the soil: every spot the aphids sit
 // on on a plant (not their perches by the walls and on the stones: off
-// the soil, a fly sat there in the air), the lily pads'
-// crown of leaves (a spot every PERCH_STEP px) and the lantern mushroom's
-// cap (PERCH_CAP of its half width either side of its top).
+// the soil, a fly sat there in the air), the tops of the plants' leaves
+// (Front.plantPerches: those in front of the hero marked `front`), the
+// lily pads' crown of leaves (a spot every PERCH_STEP px) and the lantern
+// mushroom's cap (PERCH_CAP of its half width either side of its top).
 //
 function flyPerches(inst) {
   const out = []
   inst.eco.hosts.forEach(host => Aphid.isPerch(host) || host.xs.forEach((x, i) => out.push({ x, y: host.ys[i] })))
+  out.push(...Front.plantPerches())
   const span = Pads.crownSpan(inst.pads)
   const crown = Pads.crownLine(inst.pads)
   for (let x = span.x1 + PERCH_STEP; x < span.x2; x += PERCH_STEP) {
@@ -1289,6 +1338,34 @@ function updateJumpers(inst) {
   const body = heroBody(inst, hero)
   const rest = heroRest(inst, hero)
   for (let i = 0; i < inst.flies.length; i++) Fly.onUpdate(inst.flies[i], dt, inst.flyThreats, count, calm ? hero : null, nearView(view, inst.flies[i]), body, rest)
+  updateBuzz(inst)
+}
+//
+// The flies' buzz (CaveSound.BUZZ_VOICES voices): the nearest of those in
+// the air within BUZZ_HEAR px of the hero, one a voice, as loud as they
+// are near — the more of them about, the more voices over one another;
+// none while the flies' layer is hidden.
+//
+function updateBuzz(inst) {
+  const ear = heroFocus(inst)
+  const slots = inst.buzzSlots
+  for (let i = 0; i < slots.length; i++) slots[i].near = 0
+  for (let i = 0; i < inst.flies.length && shows(inst, Layers.LAYER.FLIES); i++) {
+    const fly = inst.flies[i]
+    const near = Fly.isFlying(fly) ? CaveSound.nearOf(ear, fly.x, fly.y, BUZZ_HEAR) : 0
+    near > 0 && takeBuzz(slots, near, fly.x)
+  }
+  for (let i = 0; i < slots.length; i++) CaveSound.setBuzz(inst.caveSound, i, slots[i].near, ear, slots[i].x)
+}
+//
+// A fly heard put in the quietest voice, if it is louder than that.
+//
+function takeBuzz(slots, near, x) {
+  let low = 0
+  for (let i = 1; i < slots.length; i++) slots[i].near < slots[low].near && (low = i)
+  if (near <= slots[low].near) return
+  slots[low].near = near
+  slots[low].x = x
 }
 //
 // The newts out in the cave (not in their dens; shown) the grasshoppers
@@ -1311,7 +1388,7 @@ function heroRest(inst, hero) {
   r.x = hero.x
   r.y = hero.y + HERO_MID_DY
   let on = 0
-  for (let i = 0; i < inst.flies.length; i++) Fly.isOnHero(inst.flies[i]) && on++
+  for (let i = 0; i < inst.flies.length; i++) Fly.overOf(inst.flies[i]) === Fly.OVER.HERO && on++
   r.full = on >= REST_MOST
   return r
 }
@@ -1376,13 +1453,13 @@ function drawHoppers(inst) {
   for (let i = 0; i < inst.hoppers.length; i++) Hopper.onDraw(inst.hoppers[i], view)
 }
 //
-// The flies: those on the hero (onHero) in their own pass over him, the
-// rest under him.
+// The flies drawn over what they are on (Fly.overOf: the hero, the plants
+// in front of him) — each kind in its own pass — or under him.
 //
-function drawFlies(inst, onHero) {
+function drawFlies(inst, over) {
   if (!shows(inst, Layers.LAYER.FLIES)) return
   const view = inst.drawView
-  for (let i = 0; i < inst.flies.length; i++) Fly.isOnHero(inst.flies[i]) === onHero && Fly.onDraw(inst.flies[i], view)
+  for (let i = 0; i < inst.flies.length; i++) Fly.overOf(inst.flies[i]) === over && Fly.onDraw(inst.flies[i], view)
 }
 function startleRunners(inst, at) {
   for (let i = 0; i < inst.runners.length; i++) Runner.startle(inst.runners[i], at)
@@ -1797,11 +1874,21 @@ function slugOntoEye(inst) {
   if (onBulb || onStalk) blindGuard(inst, false)
 }
 //
+// A blinded stalk-eye tossing its head: a whoosh as hard as the toss
+// (the slug on it flapping), heard SLUG_HEAR px off.
+//
+function onEyeThrash(inst, i, strength) {
+  const bulb = StalkEye.bulbOf(inst.stalkEyes[i], inst.slugBulb)
+  CaveSound.playThrash(inst.caveSound, CaveSound.nearOf(heroFocus(inst), bulb.x, bulb.y, SLUG_HEAR), strength)
+}
+//
 // The slug wrapped round the guarding stalk-eye's eye: it blinds it for
-// good, the way past it open (see SLUG_ONTO; at once: kept from before).
+// good, the way past it open (see SLUG_ONTO; at once: kept from before) —
+// a wet splat as it lands (SLUG_HEAR px heard).
 //
 function blindGuard(inst, atOnce) {
   const eye = inst.stalkEyes[inst.guard]
+  atOnce || CaveSound.playSplat(inst.caveSound, CaveSound.nearOf(heroFocus(inst), inst.slug.head, inst.slug.y, SLUG_HEAR))
   Slug.cling(inst.slug, out => StalkEye.bulbOf(eye, out), atOnce)
   StalkEye.blind(eye, atOnce)
   Eco.openWay(inst.eco)
@@ -1821,8 +1908,8 @@ function createStone(inst) {
 // The pit under the depths' stalk-eye this frame: the mouth the stone
 // lies in is plugged (the one it has left free again), where it has come
 // to rest is kept (written once it lies still somewhere new); the eye and
-// its roots wither as far as the woodlice shut in the pit have gnawed
-// them.
+// its roots wither once the woodlice shut in the pit have gnawed its root
+// through (witherPit).
 //
 function updatePit(inst) {
   const mouth = Stone.plugging(inst.stone)
@@ -1836,9 +1923,26 @@ function updatePit(inst) {
     inst.stoneSaved = x
     set(KEY_PIT_STONE, x)
   }
-  const gnawed = Eco.pitGnawed(inst.eco)
-  StalkEye.setDry(inst.stalkEyes[inst.pitEye], gnawed)
-  StalkRoots.setDry(inst.rootNet, StalkRoots.DRIES.PIT, gnawed)
+  witherPit(inst)
+}
+//
+// The pit's stalk-eye: once its root is gnawed through it withers (with
+// its roots) over PIT_WITHER s, a dry sigh as it begins (WITHER_HEAR px
+// heard); kept gnawed through, it is withered already.
+//
+function witherPit(inst) {
+  if (Eco.pitGnawed(inst.eco) < 1 || inst.pitWither >= 1) return
+  if (!inst.pitWithering) {
+    inst.pitWithering = true
+    const root = rootedOn(Layout.STALK_EYES[inst.pitEye])
+    CaveSound.playWither(inst.caveSound, CaveSound.nearOf(heroFocus(inst), root.x, root.y, WITHER_HEAR))
+  }
+  dryPit(inst, Math.min(1, inst.pitWither + inst.k.dt() / PIT_WITHER))
+}
+function dryPit(inst, share) {
+  inst.pitWither = share
+  StalkEye.setDry(inst.stalkEyes[inst.pitEye], share)
+  StalkRoots.setDry(inst.rootNet, StalkRoots.DRIES.PIT, share)
 }
 //
 // The woodlice shut in the pit have gnawed its stalk-eye's roots through:
@@ -1871,6 +1975,15 @@ function pushStone(inst, char) {
 //
 function keepWithered(inst) {
   inst.shooters.every(ThornShooter.isWithered) && set(KEY_SHOOTERS_DRY, true)
+}
+//
+// A thorn shooter has begun to wither: its dry sigh and crackle, heard as
+// far as WITHER_HEAR px; kept once they all have.
+//
+function onShooterWither(inst, spot) {
+  const root = rootedOn(spot)
+  CaveSound.playWither(inst.caveSound, CaveSound.nearOf(heroFocus(inst), root.x, root.y, WITHER_HEAR))
+  keepWithered(inst)
 }
 //
 // What a stalk-eye with a perch bears him over: any prey but him.
@@ -2772,8 +2885,9 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_SLUG), { draw: () => shows(inst, Layers.LAYER.SLUG) && Slug.onDraw(inst.slug, inst.drawView) }])
   k.add([k.z(Z_RUNNERS), { draw: () => drawRunners(inst) }])
   k.add([k.z(Z_HOPPERS), { draw: () => drawHoppers(inst) }])
-  k.add([k.z(Z_ECO + Z_FLIES_OVER_ECO), { draw: () => drawFlies(inst, false) }])
-  k.add([k.z(Z_HERO_FLIES), { draw: () => drawFlies(inst, true) }])
+  k.add([k.z(Z_ECO + Z_FLIES_OVER_ECO), { draw: () => drawFlies(inst, Fly.OVER.NONE) }])
+  k.add([k.z(Z_HERO_FLIES), { draw: () => drawFlies(inst, Fly.OVER.HERO) }])
+  k.add([k.z(Z_FRONT_FLIES), { draw: () => drawFlies(inst, Fly.OVER.FRONT) }])
   k.add([k.z(Z_PAVE_BACK), { draw: () => inst.lakeSeen && LakeBed.onDrawBack(k) }])
   k.add([k.z(Z_GIANT), { draw: () => drawGiant(inst) }])
   k.add([k.z(Z_FISH), { draw: () => drawFish(inst) }])
@@ -2993,12 +3107,12 @@ function onLouseThud(inst, x, y, speed) {
   for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.thump(inst.stalkEyes[i], x, y, LOUSE_THUMP * loud)
 }
 //
-// A newt's foot has come down: a quiet rustle, louder the faster it goes;
-// the stalk-eyes near are on guard.
+// A newt's foot has come down: a deep quiet step (deeper than a runner's
+// rustle), louder the faster it goes; the stalk-eyes near are on guard.
 //
 function onNewtStep(inst, x, y, speed) {
   const loud = NEWT_STEP_SOFT + (1 - NEWT_STEP_SOFT) * Math.min(1, speed / NEWT_STEP_FAST)
-  CaveSound.playRustle(inst.caveSound, CaveSound.nearOf(heroFocus(inst), x, y, NEWT_STEP_HEAR) * loud)
+  CaveSound.playNewtStep(inst.caveSound, CaveSound.nearOf(heroFocus(inst), x, y, NEWT_STEP_HEAR) * loud)
   for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.alarm(inst.stalkEyes[i], x, y)
 }
 //

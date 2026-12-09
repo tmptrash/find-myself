@@ -387,12 +387,17 @@ export const THORN_SHOOTERS = [
 // one in the chamber up its slope to its crest, by the pool in the pocket
 // past it (POCKET_POOL) — not into the water; one in the depths from the
 // left wall to the burrow's left mouth under the stalk-eye there (PIT),
-// out of that eye's reach.
+// out of that eye's reach, and one from its right mouth on toward the
+// depths' right end. A pen with a woodlice's tunnel in it (cave-burrow.js
+// `tunnel`) is stocked through it with any of them gone right of `from`
+// (cave-eco.js: the pool's right of the chamber's stalk-eye, the depths'
+// right of theirs).
 //
 export const LOUSE_PENS = [
   { on: 'passage', x1: 250, x2: 690, count: 3 },
-  { on: 'passage', x1: 3900, x2: 4180, count: 5 },
-  { on: PIT.on, x1: 110, x2: PIT.x1 + 10, count: 5 }
+  { on: 'passage', x1: 3900, x2: 4180, count: 5, from: GUARD_EYE_X },
+  { on: PIT.on, x1: 110, x2: PIT.x1 + 10, count: 5 },
+  { on: PIT.on, x1: PIT.x2 - 10, x2: 2420, count: 2, from: PIT.x }
 ]
 //
 // The blind newt's pen in the chamber right of its stalk-eye, round the
@@ -424,15 +429,16 @@ export const CHAMBER_DRIPS = UPPER_LAKE.outlets.map(x => ({ x, on: 'passage' }))
 export const SLUG = { on: 'prong', x1: 2750, x2: 2927 }
 export const LANTERN = { x: 195, y: BANK_Y, on: HALL_FLOOR_ID }
 //
-// The grasshoppers (cave-hopper.js) are put on the soil nearest each of
-// HOPPERS (the passage's crest by the pool, the corridor, the chamber's
-// slope, the depths past their pit: all under JUMPER_TOP); FLY_COUNT
-// flies (cave-fly.js) are spread through the cave's open air under
-// JUMPER_TOP (cave-level.js lays their spots out), each keeping round its
-// own spot.
+// HOPPER_COUNT grasshoppers (cave-hopper.js): the first put on the soil
+// nearest each of HOPPERS (the passage's crest by the pool, the corridor,
+// the chamber's slope, the depths past their pit), the rest on tops of
+// the soil cave-level.js picks — all under JUMPER_TOP; FLY_COUNT flies
+// (cave-fly.js) are spread through the cave's open air under JUMPER_TOP
+// (cave-level.js lays their spots out), each keeping round its own spot.
 //
 export const HOPPERS = [{ x: 4000, y: 1110 }, { x: 1350, y: 1860 }, { x: 3420, y: 1400 }, { x: 2050, y: 2780 }]
-export const FLY_COUNT = 50
+export const HOPPER_COUNT = 20
+export const FLY_COUNT = 30
 //
 // Bounds for ambient fireflies: the hall under its ceiling (FIREFLY_X2:
 // its right end, short of the tongue's rise).

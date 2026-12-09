@@ -335,6 +335,7 @@ const HALF = 0.5
  * @param {(prey: *) => boolean} [cfg.mayTake] - Whether prey may still be caught now (one that touched it while it was busy, now that it is free)
  * @param {(prey: *) => void} cfg.onCatch - It has caught the prey
  * @param {(prey: *) => void} cfg.onLetGo - It lets the prey go (the hero: he is dead)
+ * @param {(strength: number) => void} [cfg.onThrash] - Blinded, it tosses its head (as hard as `strength`, 0 … 1)
  * @param {(prey: *) => boolean} [cfg.perch] - Whether the hero may stand on its head while it holds this prey (none: never; see PERCH_SHARE)
  * @param {(x: number) => number|null} [cfg.groundAt] - Its floor's top at a world X (null: none there; see BURY_SLACK)
  * @param {() => {left: number, top: number, right: number, bottom: number}} cfg.getView - Visible world rect
@@ -380,6 +381,7 @@ export function create(cfg) {
     letGo: null,
     onCatch: cfg.onCatch,
     onLetGo: cfg.onLetGo,
+    onThrash: cfg.onThrash ?? null,
     perch: cfg.perch ?? null,
     groundAt: cfg.groundAt ?? null,
     line: null,
@@ -787,6 +789,7 @@ function thrashOn(inst, dt) {
   const side = Math.random() < THRASH_TOSS_SWAP ? -Math.sign(inst.tossTo || 1) : Math.sign(inst.tossTo || 1)
   inst.jolt = THRASH_JOLT * strength
   inst.tossTo = side * THRASH_TOSS * strength * (THRASH_TOSS_LEAST + (1 - THRASH_TOSS_LEAST) * Math.random())
+  inst.onThrash?.(strength)
 }
 //
 // Its stalk twitches: the shudder (JOLT) started over at full strength.

@@ -87,8 +87,11 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // stopped before it. Stopped there WAIT_TURN s, it turns back down and
 // out by another way, if one is open by then. Shut in a pit with enough
 // others, it goes back down and gnaws at the roots there (`gnaw`:
-// cave-eco.js — opened out, nibbling GNAW_PX px to and fro along its way
-// at GNAW_HZ rad/s). A burrow holds as many as lie IN_LINE
+// cave-eco.js): it crawls along its way to where the stalk-eye's root
+// comes nearest it (its hole's gnawS; the chamber's end where it has
+// none) — IN_LINE behind one already there — and gnaws at it there
+// (atRoot: opened out, nibbling GNAW_PX px to and fro along its way at
+// GNAW_HZ rad/s). A burrow holds as many as lie IN_LINE
 // apart from its chamber's end up to DEN_FIT px under its mouth: one
 // making for a full one goes elsewhere (fleeing, it curls up; a ball
 // rolls on over it); while its mouth is not clear (one in it near the
@@ -286,6 +289,7 @@ const LAND_TREMOR = 0.45
 const LINE_HALF = 0.82
 const LINE_SPEED = 40
 const GROUND_PROBE = 8
+const FALL_LOOK = 1.5
 const EDGE_SLACK = 22
 const NUDGE = 70
 //
@@ -442,6 +446,7 @@ export function create(cfg) {
     restR: false,
     plug: null,
     gnaw: false,
+    atRoot: false,
     leaving: false,
     waited: 0,
     home: nearestHole(cfg.holes, cfg.floor.i, cfg.x, -1),
@@ -771,6 +776,16 @@ export function feed(inst, worth) {
 export function isBall(inst) {
   const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING
   return inst.live && ball && inst.den < 0 && inst.grounded && !inst.coiled && !isFast(inst)
+}
+
+/**
+ * Whether it is at the stalk-eye's root in the pit, gnawing it (see
+ * gnaw).
+ * @param {Object} inst - Woodlouse
+ * @returns {boolean}
+ */
+export function isAtRoot(inst) {
+  return inst.atRoot
 }
 
 /**
@@ -1162,7 +1177,10 @@ function burrow(inst, dt, eco) {
     inst.stage = DEN.IN
     inst.leaving = false
   }
-  if (inst.stage === DEN.FALL) {
+  inst.atRoot = false
+  if (inst.gnaw && inst.stage !== DEN.FALL) {
+    toRoot(inst, dt, hole, end)
+  } else if (inst.stage === DEN.FALL) {
     const v = Math.min(DEN_ROLL_MOST, Math.abs(inst.vx) + DEN_ROLL * dt)
     const s = Math.max(inst.denS, Math.min(end, inst.denS + v * dt))
     inst.vx = dt > 0 ? Math.min(v, (s - inst.denS) / dt) : v
@@ -1179,6 +1197,18 @@ function burrow(inst, dt, eco) {
   }
   placeInDen(inst, dt)
   inst.stage === DEN.OUT && inst.denS <= 0 && comeOut(inst, eco, inst.holes[inst.den])
+}
+//
+// Told to gnaw: on along its way (or back up it) to its hole's gnawing
+// spot (gnawS; else the chamber's end), no farther than `end` behind the
+// one ahead — and there, at the root.
+//
+function toRoot(inst, dt, hole, end) {
+  const goal = Math.min(end, hole.gnawS ?? end)
+  const step = WALK * dt
+  inst.denS = inst.denS > goal ? Math.max(goal, inst.denS - step) : Math.min(goal, inst.denS + step)
+  inst.stage = inst.denS === goal ? DEN.REST : DEN.IN
+  inst.atRoot = inst.denS === goal && goal === (hole.gnawS ?? end)
 }
 //
 // Its rest over in a chamber: out by the first way that lets it (see
@@ -1460,7 +1490,7 @@ function placeInDen(inst, dt = Infinity) {
   const tilt = wayTilt(inst, den, inst.denS, out)
   inst.tilt += wrap(tilt - inst.tilt) * Math.min(1, TILT_RATE * dt)
   bendTo(inst, (front - back) * inst.dir, dt)
-  const at = inst.denS - (inst.gnaw ? GNAW_PX * (1 - Math.cos(inst.t * GNAW_HZ)) * HALF : 0)
+  const at = inst.denS - (inst.atRoot ? GNAW_PX * (1 - Math.cos(inst.t * GNAW_HZ)) * HALF : 0)
   Burrow.pointOn(den, at, inst.p)
   const down = Burrow.floorAt(hole, at) - (BODY_UP - DEN_LOW)
   inst.x = inst.p.x - Math.sin(tilt) * down
@@ -1663,7 +1693,8 @@ function rollOn(inst, dt, eco) {
     inst.y = restY(inst, floor)
     return dropIn(inst, floor, eco)
   }
-  const under = Ground.raycast(inst.x, inst.y, BALL_R + GROUND_PROBE, true)
+  const from = inst.y - BALL_R * FALL_LOOK
+  const under = Ground.raycast(inst.x, from, inst.y + BALL_R + GROUND_PROBE - from, true)
   inst.floor = -1
   inst.grounded = under !== null
   inst.y = under === null ? inst.y : under - BALL_R
@@ -1805,15 +1836,19 @@ function ballAt(inst, out) {
 //
 // In the air: falling until the ground comes up under it (a floor, or a
 // stone hanging in the air) — a bounce off a hard fall, then at rest on
-// it, the ground shaken; how fast it hit kept (thud) for its sound.
+// it, the ground shaken; how fast it hit kept (thud) for its sound. The
+// ground is felt from FALL_LOOK of its radius over its middle: a slope it
+// runs into side on (its middle already under the slope's top there) is
+// met — landed on, rising or falling —, never passed through.
 //
 function fall(inst, dt, eco) {
   inst.vy += FALL_G * dt
   inst.x += inst.vx * dt
   hitWalls(inst)
   const drop = inst.vy * dt
-  const under = inst.vy > 0 ? Ground.raycast(inst.x, inst.y, BALL_R + drop + 1, true) : null
-  if (under === null) {
+  const from = inst.y - BALL_R * FALL_LOOK
+  const under = Ground.raycast(inst.x, from, inst.y + BALL_R + Math.max(0, drop) + 1 - from, true)
+  if (under === null || (inst.vy <= 0 && under >= inst.y + BALL_R)) {
     inst.y += drop
     return
   }

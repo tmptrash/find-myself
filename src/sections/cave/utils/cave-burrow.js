@@ -33,9 +33,11 @@ import * as Platform from './cave-platform.js'
 // - the woodlice's burrows (LOUSE_HOLES), each a den of its own (one by
 //   the pool's left bank, a long `tunnel`, drops steeply by the bank and
 //   bows on wide bends deep under the pool's bed, then out of the world
-//   to the right: the pool's woodlice come in that way, cave-eco.js; one
-//   by the depths' left wall their `nest`: woodlice come up out of it when
-//   none is left about there), the burrow under the depths' stalk-eye
+//   to the right: the pool's woodlice come in that way, cave-eco.js;
+//   another in the depths' right part, down on wide bends out of the
+//   world's bottom: the woodlice right of the depths' stalk-eye come in
+//   that way; one by the depths' left wall their `nest`: woodlice come up
+//   out of it when none is left about there), the burrow under the depths' stalk-eye
 //   (PITS: a woodlice's burrow as a newts' is laid — a V, its two mouths
 //   either side of the eye, out of its reach, their ways down to the one
 //   chamber under its foot, Layout.PIT: each way down by uneven legs and
@@ -47,7 +49,9 @@ import * as Platform from './cave-platform.js'
 //   or more in its floor, a way from each down to it — a newt goes in at
 //   one and may come out at another (one with a single mouth, where the
 //   floor has no room for more, has no `room`: its way's legs end at its
-//   chamber). No two alike: each its own `shape` (its bore's width, its
+//   chamber; the newts' `tunnel`, from the chamber's crest down deep under
+//   the pool and its woodlice's tunnel and out of the world to the right:
+//   newcomers come in that way, cave-eco.js). No two alike: each its own `shape` (its bore's width, its
 //   chamber's size — a small cell, a wide hall, a long flat gallery, a
 //   deep round one), ways steep or gently stepped. Seen whole in the soil's cut: a
 //   mouth in a floor (DEN[kind].half px to either side, standing DEN_LIP
@@ -106,6 +110,7 @@ const LOUSE_HOLES = [
   { floor: 'passage', x: 3960, side: -1 },
   { floor: 'passage', x: 4090, side: 1 },
   { floor: 'passage', x: 4128, side: 1, legs: [[18, 26], [26, 62], [42, 66], [56, 34], [70, 8], [70, -14], [60, -20]], shape: { bend: 44 }, tunnel: true },
+  { floor: Layout.PIT.on, x: 2250, side: 1, legs: [[20, 24], [38, 28], [10, 56], [34, 42], [8, 74], [30, 52], [12, 70], [20, 48]], shape: { bend: 40 }, tunnel: true },
   { floor: Layout.PIT.on, x: 160, side: -1, legs: [[16, 25], [30, 30], [30, 12]], nest: true }
 ]
 const PITS = [
@@ -143,6 +148,14 @@ const NEWT_BURROWS = [
     shape: { wall: 13, room: [32, 18] },
     mouths: [
       { x: 3560, side: -1, legs: [[18, 44], [12, 58], [24, 52], [34, 24]] }
+    ]
+  },
+  {
+    floor: 'passage',
+    tunnel: true,
+    shape: { wall: 13, room: [30, 17] },
+    mouths: [
+      { x: 4020, side: 1, legs: [[20, 30], [16, 52], [26, 64], [40, 58], [60, 44], [70, 30], [64, 14], [70, 6], [60, -8], [50, 4]] }
     ]
   }
 ]
@@ -567,7 +580,7 @@ function layHole(spec, kind, i, to) {
   const at = corners[corners.length - 1]
   const line = denLine(rng, deep, x, y, spec.side)
   const den = measured({ xs: line.xs.slice(0, line.mid + 1), ys: line.ys.slice(0, line.mid + 1) })
-  const hole = { kind, floor: floor.i, x, y, half: shape.half, side: spec.side, tunnel: Boolean(spec.tunnel), nest: Boolean(spec.nest), pit: Boolean(spec.pit), plug: null, lodge: { who: null }, mates: null, den, at, floorOff: null, bore: null, pebbles: [], crumbs: [], box: null }
+  const hole = { kind, floor: floor.i, x, y, half: shape.half, side: spec.side, tunnel: Boolean(spec.tunnel), nest: Boolean(spec.nest), pit: Boolean(spec.pit), gnawS: null, plug: null, lodge: { who: null }, mates: null, den, at, floorOff: null, bore: null, pebbles: [], crumbs: [], box: null }
   cutBore(rng, hole, line, deep)
   hole.box = boxOf([{ xs: hole.bore.lx, ys: hole.bore.ly }, { xs: hole.bore.rx, ys: hole.bore.ry }])
   return hole
@@ -582,7 +595,7 @@ function layBurrow(spec, i, holes) {
   const floor = Habitat.get().find(f => f.id === spec.floor)
   const to = spec.room ? { x: spec.room.x, y: Habitat.topY(floor, spec.room.x) + spec.room.deep } : null
   const lodge = { who: null }
-  const mouths = spec.mouths.map((mouth, n) => layHole({ ...mouth, floor: spec.floor, pit: spec.pit, shape: { ...spec.shape, ...mouth.shape } }, spec.kind ?? HOLE_KIND.NEWT, i * NEWT_BURROWS.length + n, to))
+  const mouths = spec.mouths.map((mouth, n) => layHole({ ...mouth, floor: spec.floor, pit: spec.pit, tunnel: spec.tunnel, shape: { ...spec.shape, ...mouth.shape } }, spec.kind ?? HOLE_KIND.NEWT, i * NEWT_BURROWS.length + n, to))
   const mates = mouths.map((hole, n) => holes.length + n)
   mouths.forEach(hole => {
     hole.lodge = lodge

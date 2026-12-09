@@ -36,6 +36,15 @@ const CELL_DOWN = 10
 const CELL_GAP = 2
 const ATLAS_W = 2048
 const PLANT_PAD = 2
+//
+// Where a fly may sit on a plant (plantPerches): the top of its leaves in
+// each of PERCH_COLS columns (shares of its cell's width), the first
+// pixel down from BASE_ALPHA alpha.
+//
+const PERCH_COLS = [0.3, 0.5, 0.7]
+const BASE_ALPHA = 160
+const RGBA = 4
+const ALPHA = 3
 let atlas = null
 const loadedFor = new WeakSet()
 
@@ -62,6 +71,16 @@ export function create(k) {
 export function onDraw(inst, view, part) {
   if (part === FRONT_PART.PLANTS && !inst.plants) return
   for (let i = 0; i < inst.cells.length; i++) inst.cells[i].part === part && drawCell(inst, inst.cells[i], view)
+}
+
+/**
+ * Where a fly may sit on the plants (see PERCH_COLS), those in front of
+ * the hero marked `front` (made once per page with the atlas).
+ * @returns {Array<{x: number, y: number, front: boolean}>}
+ */
+export function plantPerches() {
+  atlas ??= bakeAtlas()
+  return atlas.perches
 }
 
 /**
@@ -110,7 +129,7 @@ function bakeAtlas() {
   const canvas = document.createElement('canvas')
   canvas.width = ATLAS_W
   canvas.height = shelves.ay + shelves.shelf + CELL_GAP
-  const ctx = canvas.getContext('2d')
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
   cells.forEach((cell, i) => paintCell(ctx, cell, i))
   plantCells.forEach(cell => paintPlantCell(ctx, cell))
   ctx.globalCompositeOperation = 'source-atop'
@@ -120,10 +139,27 @@ function bakeAtlas() {
   ctx.globalCompositeOperation = 'source-over'
   ctx.globalAlpha = 1
   rockCells.forEach(cell => paintPlantCell(ctx, cell))
+  const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data
+  const perches = [...plantCells, ...rockCells].flatMap(cell => perchesOf(data, canvas.width, cell))
   cells.push(...plantCells, ...rockCells)
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
   cells.forEach(cell => (cell.quad = { x: cell.ax / canvas.width, y: cell.ay / canvas.height, w: cell.w / canvas.width, h: cell.h / canvas.height }))
-  return { canvas, cells }
+  return { canvas, cells, perches }
+}
+//
+// A plant's perches (see PERCH_COLS) read off the atlas.
+//
+function perchesOf(data, w, cell) {
+  const out = []
+  for (const share of PERCH_COLS) {
+    const ax = cell.ax + Math.round(cell.w * share)
+    for (let ay = cell.ay; ay < cell.ay + cell.h; ay++) {
+      if (data[(ay * w + ax) * RGBA + ALPHA] < BASE_ALPHA) continue
+      out.push({ x: cell.x + ax - cell.ax, y: cell.y + ay - cell.ay, front: cell.part === FRONT_PART.PLANTS })
+      break
+    }
+  }
+  return out
 }
 //
 // A plant's cell (its box and PLANT_PAD px round it) on the shelves.

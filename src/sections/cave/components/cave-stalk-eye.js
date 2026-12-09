@@ -259,6 +259,7 @@ const SURGE_CORE = 0.45
 const JOLT = 0.14
 const JOLT_HZ = 19
 const JOLT_FADE = 1.6
+const BITTEN_GAP = 0.7
 const RAGE = 7
 const RAGE_EASE = 4
 const RAGE_BULGE = 0.18
@@ -738,6 +739,18 @@ export function thump(inst, x, y, power) {
   if (near <= 0) return
   inst.awake = Math.min(1, inst.awake + THUMP_WAKE * power * near)
   inst.stirFor = STIR_HOLD
+}
+
+/**
+ * A piece bitten off its roots (the woodlice in the pit under it): it
+ * twitches (JOLT) and blinks, as far as it is still alive — no oftener
+ * than every BITTEN_GAP s (the bites come quicker than that).
+ * @param {Object} inst - Stalk-eye inst
+ */
+export function rootBitten(inst) {
+  if (inst.still || inst.blind || (inst.jolt > 0 && inst.joltT < BITTEN_GAP)) return
+  twitch(inst)
+  inst.blinkT < 0 && (inst.blinkT = 0)
 }
 
 /**
@@ -1301,15 +1314,12 @@ function addEye(inst) {
   addBulbEye(inst.batch, inst.eye, inst.paint, EYE_CONTOUR)
 }
 //
-// Drawn as painted (cave-stalk-eye-art.js): its thorns (under the stalk),
-// the stalk, its neck and its loops' far halves, the impulse climbing
-// it, then its head and eye (coiled round prey, those go over it — but
-// under the hero standing on it).
+// Drawn as painted (cave-stalk-eye-art.js): the stalk (no thorns: it
+// arms itself unseen), its neck and its loops' far halves, the impulse
+// climbing it, then its head and eye (coiled round prey, those go over
+// it — but under the hero standing on it).
 //
 function onDrawArt(inst) {
-  smoothStalk(inst)
-  inst.arm > 0 && addThorns(inst.batch, inst.smooth, inst.wBase, inst.tipW, inst.thorns, inst.paint)
-  PolyBatch.flush(inst.batch, inst.k)
   EyeArt.drawStalk(inst.art, inst.reach, inst.dry)
   EyeArt.drawCoil(inst.art, inst.reach[SEGMENTS - 1], inst.reach[SEGMENTS], inst.loops, inst.front, inst.loopCount, false, inst.dry)
   inst.surge >= 0 && addSurge(inst)

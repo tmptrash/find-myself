@@ -91,7 +91,7 @@ const KEY_REACHED = 'cave.reached'           // Menu shows the cave's icon once 
 const KEY_SHOOTERS_DRY = 'cave.shootersDry'  // The thorn shooters have shot each other and withered
 const KEY_GUARD_BLIND = 'cave.guardBlind'    // The slug has blinded the guarding stalk-eye: the way past it is open
 const KEY_PIT_STONE = 'cave.pitStone'        // Where the depths' stone was left (world X)
-const KEY_PIT_DRY = 'cave.pitDry'            // The woodlice shut in the pit have gnawed its stalk-eye's roots through
+const KEY_PIT_DRY = 'cave.pitDry'            // The woodlice in the pit have gnawed its stalk-eye's roots through
 //
 // A respawn keeps PIT_EYE_CLEAR px off the living stalk-eye over the
 // depths' pit.
@@ -304,6 +304,12 @@ const LOUSE_THUD_FAST = 420
 const RUNNER_STEP_SOFT = 0.25
 const RUNNER_STEP_GAP = 0.07
 const NEWT_CRUNCH = 0.6
+//
+// The woodlice in the pit biting its stalk-eye's roots: GNAW_LOUD of a
+// newt's crunch, a chew GNAW_BITE strong.
+//
+const GNAW_LOUD = 0.4
+const GNAW_BITE = 0.3
 const DEG = 180 / Math.PI
 //
 // A fish's splash sounds full within the hero's reach and fades out over
@@ -992,7 +998,7 @@ function build(k, opts) {
     fps: null,
     lifeEye: null
   }
-  inst.eco = Eco.create({ k, runners: inst.runners, onFight: (x, y) => onNewtFight(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y) => onNewtBiteHero(inst, x, y), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength) => onNewtCrunch(inst, x, y, strength), kept: kept?.eco, wayOpen: get(KEY_GUARD_BLIND, false), pitGnawed: inst.pitDry, onGnawed: () => onPitGnawed(inst) })
+  inst.eco = Eco.create({ k, runners: inst.runners, onFight: (x, y) => onNewtFight(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y) => onNewtBiteHero(inst, x, y), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength) => onNewtCrunch(inst, x, y, strength), kept: kept?.eco, wayOpen: get(KEY_GUARD_BLIND, false), pitGnawed: inst.pitDry, onGnawed: () => onPitGnawed(inst), onBite: (x, y) => onPitBite(inst, x, y) })
   inst.stone = createStone(inst)
   Fireflies.setNest(inst.fireflies, Lantern.holes(inst.lantern))
   const lakeSpan = CaveLake.openSpan(lake)
@@ -1066,7 +1072,9 @@ function build(k, opts) {
   ]
   inst.pitRoots = inst.pitEye >= 0 ? PitRoots.create({ k, ...rootedOn(Layout.STALK_EYES[inst.pitEye]), z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) }) : null
   inst.pitEye >= 0 && inst.pitDry && dryPit(inst, 1)
-  inst.pitRoots && Eco.setPitRoot(inst.eco, PitRoots.gnawSpot(inst.pitRoots, Layout.PIT.x, rootedOn(Layout.STALK_EYES[inst.pitEye]).y + Layout.PIT.deep, { x: 0, y: 0 }))
+  const gnawAt = inst.pitRoots && PitRoots.gnawSpot(inst.pitRoots, Layout.PIT.x, rootedOn(Layout.STALK_EYES[inst.pitEye]).y + Layout.PIT.deep, { x: 0, y: 0 })
+  gnawAt && Eco.setPitRoot(inst.eco, gnawAt)
+  gnawAt && inst.pitDry && PitRoots.chewThrough(inst.pitRoots, gnawAt.x, gnawAt.y)
   inst.bubbles = Bubbles.create({ k, lake, onPop: (x, r) => onBubblePop(inst, x, r) })
   inst.pool = Pool.create(k)
   inst.poolBank = () => Pool.drawBank(inst.pool)
@@ -1929,7 +1937,7 @@ function createStone(inst) {
 // The pit under the depths' stalk-eye this frame: the mouth the stone
 // lies in is plugged (the one it has left free again), where it has come
 // to rest is kept (written once it lies still somewhere new); the eye and
-// its roots wither once the woodlice shut in the pit have gnawed its root
+// its roots wither once the woodlice in the pit have gnawed its root
 // through (witherPit).
 //
 function updatePit(inst) {
@@ -1967,8 +1975,19 @@ function dryPit(inst, share) {
   PitRoots.setDry(inst.pitRoots, share)
 }
 //
-// The woodlice shut in the pit have gnawed its stalk-eye's roots through:
-// it is dead for good (kept).
+// A woodlouse in the pit bites a piece off its stalk-eye's roots: gone
+// from them there, the eye twitching; a quiet crunch (GNAW_LOUD of a
+// newt's, a chew GNAW_BITE strong).
+//
+function onPitBite(inst, x, y) {
+  PitRoots.bite(inst.pitRoots, x, y)
+  StalkEye.rootBitten(inst.stalkEyes[inst.pitEye])
+  const near = CaveSound.nearOf(heroFocus(inst), x, y, SPLASH_HEAR) * GNAW_LOUD
+  CaveSound.playCrunch(inst.caveSound, near, GNAW_BITE, HaggyPrey.crunchTime(GNAW_BITE), false)
+}
+//
+// The woodlice in the pit have gnawed its stalk-eye's roots through: it
+// is dead for good (kept).
 //
 function onPitGnawed(inst) {
   if (inst.pitDry) return

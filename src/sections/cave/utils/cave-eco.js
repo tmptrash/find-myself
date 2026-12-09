@@ -81,25 +81,29 @@ const TUNNEL_EVERY = 8
 //
 // The depths' woodlice: with none of a pen's own left about in it (out
 // on its floor between its ends, or down a burrow there that is no pit —
-// all shut in the pit, flung out of it, eaten), one comes up the nest in
+// all down in the pit, flung out of it, eaten), one comes up the nest in
 // it (Burrow's `nest` hole) every NEST_EVERY s till one is about there
 // again.
 //
 const NEST_EVERY = 6
 //
 // The pit under the depths' stalk-eye (Burrow's `pit` holes, its mouths):
-// with every mouth of it shut (plugged — the stone lying in it — or the
-// hero standing on it) and PIT_GNAWERS woodlice at least down in it,
-// those in it crawl to the eye's root (each one's `gnaw`: on each of its
-// ways the spot nearest the root, looked for every ROOT_STEP px along it,
-// setPitRoot — the chamber's end where the root runs farther than
-// ROOT_REACH px from that way) and gnaw it;
-// after GNAW s of some of them at it (Woodlouse.isAtRoot) the roots are
-// gnawed through (pit.gnawed: 0 … 1; onGnawed — then the eye withers).
-// Gnawing stopped (a mouth opened), what is gnawed stays gnawed.
+// with PIT_GNAWERS woodlice at least down in it, those in it open out of
+// their balls and crawl to the eye's root (each one's `gnaw`: on each of
+// its ways the spot nearest the root, looked for every ROOT_STEP px along
+// it, setPitRoot — the chamber's end where the root runs farther than
+// ROOT_REACH px from that way; those after it in a row behind it) and
+// gnaw at the roots there; after GNAW s of some of them at it
+// (Woodlouse.isAtRoot) the roots are gnawed through (pit.gnawed: 0 … 1;
+// onGnawed — then the eye withers). Every BITE_EVERY..+RANGE s (sooner
+// the more of them gnaw) one of them bites a piece off the roots at its
+// mouth (onBite). Gnawing stopped (fewer of them left in it), what is
+// gnawed stays gnawed.
 //
 const PIT_GNAWERS = 3
 const GNAW = 8
+const BITE_EVERY = 0.45
+const BITE_EVERY_RANGE = 0.35
 const ROOT_REACH = 40
 const ROOT_STEP = 2
 const PLENTY_RATE = 0.3
@@ -353,7 +357,8 @@ const HALF = 0.5
  * @param {Object|null} [cfg.kept] - Its animals' places as keep gave them: they start there (else as the world first fills)
  * @param {boolean} [cfg.wayOpen=false] - The way past the guarding stalk-eye is open already (see openWay)
  * @param {boolean} [cfg.pitGnawed=false] - The roots in the pit are gnawed through already (see GNAW)
- * @param {() => void} [cfg.onGnawed] - The woodlice shut in the pit have gnawed its stalk-eye's roots through
+ * @param {() => void} [cfg.onGnawed] - The woodlice in the pit have gnawed its stalk-eye's roots through
+ * @param {(x: number, y: number) => void} [cfg.onBite] - A woodlouse in the pit has bitten a piece off the roots at its mouth (x, y)
  * @returns {Object} The world
  */
 export function create(cfg) {
@@ -391,8 +396,9 @@ export function create(cfg) {
     tunnels: [],
     nestIn: NEST_EVERY,
     penAlarmUntil: -Infinity,
-    pit: { holes: burrows.holes.flatMap((hole, i) => (hole.pit ? [i] : [])), gnawed: cfg.pitGnawed ? 1 : 0, gnawing: false },
+    pit: { holes: burrows.holes.flatMap((hole, i) => (hole.pit ? [i] : [])), gnawed: cfg.pitGnawed ? 1 : 0, gnawing: false, biteIn: BITE_EVERY, mouth: { x: 0, y: 0 } },
     onGnawed: cfg.onGnawed ?? null,
+    onBite: cfg.onBite ?? null,
     way: { open: Boolean(cfg.wayOpen) },
     arrive: { glowAphid: 0, worm: 0, louse: 0, blindNewt: 0, [NEWT_PEN_KEY]: 0, ...Object.fromEntries(Layout.LOUSE_PENS.map((pen, i) => [PEN_KEY + i, 0])) },
     pops: { ...E.population },
@@ -579,7 +585,7 @@ export function plug(inst, i, by) {
 /**
  * Where the pit's stalk-eye's root runs (its point nearest the pit's
  * chamber): on each way into the pit the spot nearest it, where the
- * woodlice shut in it gnaw it (see ROOT_REACH).
+ * woodlice in it gnaw it (see ROOT_REACH).
  * @param {Object} inst - The world
  * @param {{x: number, y: number}} root - World point of the root
  */
@@ -601,7 +607,7 @@ export function setPitRoot(inst, root) {
 }
 
 /**
- * How far the woodlice shut in the pit have gnawed its stalk-eye's roots
+ * How far the woodlice in the pit have gnawed its stalk-eye's roots
  * through (0 … 1, see GNAW).
  * @param {Object} inst - The world
  * @returns {number}
@@ -1539,21 +1545,42 @@ function liceAbout(inst, pen) {
   return inst.lice.reduce((sum, louse) => sum + (louse.live && louse.pen === pen && louse.x >= pen.x1 && louse.x <= pen.x2 && (louse.den < 0 || !inst.holes[louse.den].pit) ? 1 : 0), 0)
 }
 //
-// The pit this frame (see GNAW): whether it is shut all round with enough
-// woodlice down in it, those in its chamber told to gnaw — and the roots
-// gnawed on.
+// The pit this frame (see GNAW): whether enough woodlice are down in it,
+// those in it told to gnaw — and the roots gnawed on, bitten now and then.
 //
 function gnawPit(inst, dt) {
   const pit = inst.pit
   if (!pit.holes.length) return
-  const shut = pit.holes.every(i => inst.holes[i].plug || inst.holes[i].blocked)
   let inside = 0
   for (let i = 0; i < inst.lice.length; i++) inst.lice[i].live && isInPit(inst, inst.lice[i]) && inside++
-  pit.gnawing = shut && inside >= PIT_GNAWERS && pit.gnawed < 1
-  for (let i = 0; i < inst.lice.length; i++) inst.lice[i].gnaw = pit.gnawing && isInPit(inst, inst.lice[i])
-  if (!pit.gnawing || !inst.lice.some(louse => louse.gnaw && Woodlouse.isAtRoot(louse))) return
+  pit.gnawing = inside >= PIT_GNAWERS && pit.gnawed < 1
+  let biters = 0
+  for (let i = 0; i < inst.lice.length; i++) {
+    const louse = inst.lice[i]
+    louse.gnaw = pit.gnawing && isInPit(inst, louse)
+    louse.gnaw && Woodlouse.isAtRoot(louse) && biters++
+  }
+  if (!pit.gnawing || !biters) return
   pit.gnawed = Math.min(1, pit.gnawed + dt / GNAW)
+  pit.biteIn -= dt * biters
+  pit.biteIn <= 0 && biteRoots(inst, biters)
   pit.gnawed >= 1 && inst.onGnawed?.()
+}
+//
+// One of the woodlice at the roots (any of the `biters` of them) bites a
+// piece off them at its mouth; the next bite's time drawn.
+//
+function biteRoots(inst, biters) {
+  const pit = inst.pit
+  pit.biteIn = BITE_EVERY + Math.random() * BITE_EVERY_RANGE
+  let pick = Math.floor(Math.random() * biters)
+  for (let i = 0; i < inst.lice.length; i++) {
+    const louse = inst.lice[i]
+    if (!louse.gnaw || !Woodlouse.isAtRoot(louse) || pick-- > 0) continue
+    Woodlouse.biteSpot(louse, pit.mouth)
+    inst.onBite?.(pit.mouth.x, pit.mouth.y)
+    return
+  }
 }
 function isInPit(inst, louse) {
   return louse.den >= 0 && inst.holes[louse.den].pit

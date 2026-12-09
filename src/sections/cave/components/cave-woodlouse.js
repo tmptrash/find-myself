@@ -85,14 +85,15 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // mouth (SNOUT px of its body short of the way's top: against the hero's
 // feet, or the stone lying in it) and stops there, IN_LINE behind one
 // stopped before it. Stopped there WAIT_TURN s, it turns back down and
-// out by another way, if one is open by then. Shut in a pit with enough
-// others, it goes back down and gnaws at the roots there (`gnaw`:
-// cave-eco.js): it crawls along its way to where the stalk-eye's root
-// comes nearest it (its hole's gnawS; the chamber's end where it has
-// none) — IN_LINE behind one already there — and gnaws at it there
-// (atRoot: opened out, nibbling GNAW_PX px to and fro along its way at
-// GNAW_HZ rad/s). A burrow holds as many as lie IN_LINE
-// apart from its chamber's end up to DEN_FIT px under its mouth: one
+// out by another way, if one is open by then. In a pit with enough
+// others (`gnaw`: cave-eco.js) it opens out of its ball at once, or turns
+// back down, and gnaws at the roots there: it crawls along its way to
+// where the stalk-eye's root comes nearest it (its hole's gnawS; the
+// chamber's end where it has none) — or IN_LINE behind one already there,
+// the roots all round it — and gnaws at them there (atRoot: opened out,
+// nibbling GNAW_PX px to and fro along its way at GNAW_HZ rad/s). A
+// burrow holds as many as lie IN_LINE apart from its chamber's end up to
+// DEN_FIT px under its mouth: one
 // making for a full one goes elsewhere (fleeing, it curls up; a ball
 // rolls on over it); while its mouth is not clear (one in it near the
 // mouth, or one on its way out) it waits IN_LINE px in front of it, those
@@ -1179,6 +1180,7 @@ function burrow(inst, dt, eco) {
   }
   inst.atRoot = false
   if (inst.gnaw && inst.stage !== DEN.FALL) {
+    inst.state === STATE.CURLED && openToGnaw(inst)
     toRoot(inst, dt, hole, end)
   } else if (inst.stage === DEN.FALL) {
     const v = Math.min(DEN_ROLL_MOST, Math.abs(inst.vx) + DEN_ROLL * dt)
@@ -1199,16 +1201,17 @@ function burrow(inst, dt, eco) {
   inst.stage === DEN.OUT && inst.denS <= 0 && comeOut(inst, eco, inst.holes[inst.den])
 }
 //
-// Told to gnaw: on along its way (or back up it) to its hole's gnawing
-// spot (gnawS; else the chamber's end), no farther than `end` behind the
-// one ahead — and there, at the root.
+// Told to gnaw: opened out of its ball first, on along its way (or back
+// up it) to its hole's gnawing spot (gnawS; else the chamber's end), no
+// farther than `end` behind the one ahead — and there, at the roots.
 //
 function toRoot(inst, dt, hole, end) {
+  if (inst.curl > 0) return
   const goal = Math.min(end, hole.gnawS ?? end)
   const step = WALK * dt
   inst.denS = inst.denS > goal ? Math.max(goal, inst.denS - step) : Math.min(goal, inst.denS + step)
   inst.stage = inst.denS === goal ? DEN.REST : DEN.IN
-  inst.atRoot = inst.denS === goal && goal === (hole.gnawS ?? end)
+  inst.atRoot = inst.denS === goal
 }
 //
 // Its rest over in a chamber: out by the first way that lets it (see
@@ -1448,6 +1451,14 @@ function landInDen(inst, eco, hole) {
   inst.openAfter = openDelay(inst)
   setState(inst, STATE.CURLED)
   Sense.shake(eco.tremors, eco.time, hole.x, hole.y, hole.floor, LAND_TREMOR, Sense.SRC.LOUSE)
+}
+//
+// A ball lying in the pit, told to gnaw: it opens out there (and crawls
+// on to the roots once it has: toRoot).
+//
+function openToGnaw(inst) {
+  inst.roll = 0
+  setState(inst, STATE.HIDING)
 }
 //
 // Curled in a chamber, its rest over: it opens and heads out.

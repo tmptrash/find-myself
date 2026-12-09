@@ -1,12 +1,13 @@
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
+import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as Burrow from '../utils/cave-burrow.js'
 import * as Art from '../utils/cave-eye-roots-art.js'
 import * as Surface from '../utils/cave-surface.js'
 //
 // The roots of the depths' stalk-eye, as painted (eye_roots.png's roots:
 // cave-eye-roots-art.js), spread in the soil under its foot round the pit
-// the woodlice are shut in — the roots they gnaw (gnawSpot: where, the
+// the woodlice crawl into — the roots they gnaw (gnawSpot: where, the
 // root's own pixel nearest the pit's chamber; cave-eco.js setPitRoot).
 // The picture is drawn SCALE world px a picture px, its trunk's flat top
 // SINK px under the stalk's foot and faded out into the soil over its
@@ -15,11 +16,17 @@ import * as Surface from '../utils/cave-surface.js'
 // kept, and across a burrow's hollow BORE_SHOW of it (but for the pit's:
 // the roots run through it — Burrow.cutBores) — the other roots' way.
 // Drawn just over the soil, behind all that lives in the cave (as those
-// roots are). Gnawed through, the eye withers and its roots dry with it
-// (setDry): a dry copy (Art.dryOut) drawn over them as far as they have
-// dried.
-// Baked once per live k (film grain as on every bake), the two copies on
-// one atlas; a pixel at least SOLID opaque counts as a root's.
+// roots are). The woodlice gnawing them bite pieces off (bite): the root
+// nearest a woodlouse's mouth (within BITE.reach px) loses a bite BITE.r..
+// +range px round there, a few crumbs (BITE.crumbs, BITE.crumbR px, up to
+// BITE.spread of the bite off it) round its edge — gnawed through, the
+// roots stay so (chewThrough: BITE.through bites round the spot, BITE.seed
+// their places). Gnawed through, the eye withers and its roots dry with
+// it (setDry): a dry copy (Art.dryOut) drawn over them as far as they
+// have dried. Baked once per live k (film grain as on every bake; baked
+// anew for a scene once bitten), the two copies on one atlas — a bite
+// taken out of both, only its rect sent to the GPU again; a pixel at
+// least SOLID opaque counts as a root's.
 //
 const SPRITE = 'cave0-pit-roots'
 const SCALE = 0.26
@@ -28,8 +35,10 @@ const BORE_SHOW = 0.3
 const GRAIN_SEED = 9530
 const ATLAS_GAP = 2
 const SOLID = 200
+const BITE = { r: 2.4, range: 1.4, reach: 9, crumbs: 3, crumbR: 1.1, spread: 1.6, through: 14, seed: 9541 }
 const RGBA = 4
 const HALF = 0.5
+const TAU = Math.PI * 2
 const C = CAVE_CFG.rootEye
 const bakedFor = new WeakMap()
 
@@ -50,6 +59,7 @@ export function create(cfg) {
   const [bx1, by1] = Art.ROOTS.box
   const x = Math.round(cfg.x - (Art.ROOTS.trunk.x - bx1) * SCALE)
   const y = Math.round(cfg.y + SINK - (Art.ROOTS.trunk.y - by1) * SCALE)
+  bakedFor.get(k)?.bitten && bakedFor.delete(k)
   const bake = bakeOf(k, x, y)
   const inst = {
     k,
@@ -61,7 +71,8 @@ export function create(cfg) {
     isShown: cfg.isShown ?? null,
     draw: { sprite: SPRITE, quad: k.quad(bake.living.x, bake.living.y, bake.living.w, bake.living.h), pos: k.vec2(x, y), width: bake.w, height: bake.h, opacity: 1 },
     living: null,
-    dried: k.quad(bake.dried.x, bake.dried.y, bake.dried.w, bake.dried.h)
+    dried: k.quad(bake.dried.x, bake.dried.y, bake.dried.w, bake.dried.h),
+    at: { x: 0, y: 0 }
   }
   inst.living = inst.draw.quad
   k.add([k.z(cfg.z), { draw: () => onDraw(inst) }])
@@ -75,6 +86,35 @@ export function create(cfg) {
  */
 export function setDry(inst, share) {
   inst.dry = share
+}
+
+/**
+ * A woodlouse bites a piece off the roots at its mouth (world x, y): out
+ * of the root nearest it (see BITE) — none within reach, nothing.
+ * @param {Object} inst - Roots inst
+ * @param {number} x - World X of its mouth
+ * @param {number} y - World Y
+ */
+export function bite(inst, x, y) {
+  const at = nearestRoot(inst, x - inst.x, y - inst.y, BITE.reach)
+  at && chew(inst, at.x, at.y, BITE.r + Math.random() * BITE.range, Math.random)
+}
+
+/**
+ * The roots gnawed through at a world point already (kept so): BITE.through
+ * bites round it, their places seeded.
+ * @param {Object} inst - Roots inst
+ * @param {number} x - World X
+ * @param {number} y - World Y
+ */
+export function chewThrough(inst, x, y) {
+  const rng = createSeededRandom(BITE.seed)
+  for (let i = 0; i < BITE.through; i++) {
+    const a = rng() * TAU
+    const d = rng() * BITE.reach
+    const at = nearestRoot(inst, x - inst.x + Math.cos(a) * d, y - inst.y + Math.sin(a) * d, BITE.reach)
+    at && chew(inst, at.x, at.y, BITE.r + rng() * BITE.range, rng)
+  }
 }
 
 /**
@@ -102,6 +142,77 @@ export function gnawSpot(inst, x, y, out) {
     }
   }
   return out
+}
+//
+// The root's pixel (bake px) nearest a bake point within `reach` px of it
+// (null: none).
+//
+function nearestRoot(inst, px, py, reach) {
+  const { w, h, solid } = inst.bake
+  let best = reach
+  let found = null
+  for (let j = Math.max(0, Math.floor(py - reach)); j <= Math.min(h - 1, Math.ceil(py + reach)); j++) {
+    for (let i = Math.max(0, Math.floor(px - reach)); i <= Math.min(w - 1, Math.ceil(px + reach)); i++) {
+      if (!solid[j * w + i]) continue
+      const d = Math.hypot(i + HALF - px, j + HALF - py)
+      if (d >= best) continue
+      best = d
+      found = inst.at
+      found.x = i + HALF
+      found.y = j + HALF
+    }
+  }
+  return found
+}
+//
+// A bite `r` px round a bake point taken out of both copies (and a few
+// crumbs round its edge), no longer a root's there; its rect sent to the
+// GPU again.
+//
+function chew(inst, px, py, r, rng) {
+  const bake = inst.bake
+  const ctx = bake.ctx
+  const reach = r * (1 + BITE.spread) + BITE.crumbR + 1
+  ctx.save()
+  ctx.globalCompositeOperation = 'destination-out'
+  ctx.fillStyle = C.rootsDark
+  for (const ox of bake.copies) {
+    ctx.beginPath()
+    ctx.arc(ox + px, ATLAS_GAP + py, r, 0, TAU)
+    ctx.fill()
+  }
+  for (let i = 0; i < BITE.crumbs; i++) {
+    const a = rng() * TAU
+    const d = r * (1 + rng() * BITE.spread)
+    for (const ox of bake.copies) {
+      ctx.beginPath()
+      ctx.arc(ox + px + Math.cos(a) * d, ATLAS_GAP + py + Math.sin(a) * d, BITE.crumbR, 0, TAU)
+      ctx.fill()
+    }
+  }
+  ctx.restore()
+  unsolid(bake, px, py, r)
+  bake.bitten = true
+  const tex = inst.k.getSprite(SPRITE)?.data?.frames?.[0]?.tex
+  if (!tex) return
+  for (const ox of bake.copies) {
+    const x1 = Math.max(0, Math.floor(ox + px - reach))
+    const y1 = Math.max(0, Math.floor(ATLAS_GAP + py - reach))
+    const x2 = Math.min(bake.atlas.width, Math.ceil(ox + px + reach))
+    const y2 = Math.min(bake.atlas.height, Math.ceil(ATLAS_GAP + py + reach))
+    tex.update(ctx.getImageData(x1, y1, x2 - x1, y2 - y1), x1, y1)
+  }
+}
+//
+// The pixels within `r` px of a bake point no longer a root's.
+//
+function unsolid(bake, px, py, r) {
+  const { w, h, solid } = bake
+  for (let j = Math.max(0, Math.floor(py - r)); j <= Math.min(h - 1, Math.ceil(py + r)); j++) {
+    for (let i = Math.max(0, Math.floor(px - r)); i <= Math.min(w - 1, Math.ceil(px + r)); i++) {
+      Math.hypot(i + HALF - px, j + HALF - py) <= r && (solid[j * w + i] = 0)
+    }
+  }
 }
 //
 // The roots in view (none while the stalk-eyes are hidden), their dry
@@ -157,6 +268,10 @@ function bakeOf(k, x, y) {
     w,
     h,
     solid,
+    atlas,
+    ctx: actx,
+    copies: [ATLAS_GAP, w + ATLAS_GAP * 2],
+    bitten: false,
     living: { x: ATLAS_GAP / atlas.width, y: ATLAS_GAP / atlas.height, w: w / atlas.width, h: h / atlas.height },
     dried: { x: (w + ATLAS_GAP * 2) / atlas.width, y: ATLAS_GAP / atlas.height, w: w / atlas.width, h: h / atlas.height }
   }

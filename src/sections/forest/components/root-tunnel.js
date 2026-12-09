@@ -1052,11 +1052,22 @@ function onDraw(inst) {
   queueFront(inst)
   PolyBatch.flush(inst.front, inst.k)
 }
+//
+// The deep earth was baked across the view as the tunnel opened; the
+// camera may yet move on sideways (easing after the hero, held at the
+// world's edge): past either end of the bake its mirror image goes on
+// (the same at the seam), never the void.
+//
 function drawDeepEarth(inst) {
   const deep = inst.deep
   const k = inst.k
-  if (!deep || k.camPos().y + k.height() * 0.5 <= inst.earthBottomY) return
+  const cam = k.camPos()
+  if (!deep || cam.y + k.height() * 0.5 <= inst.earthBottomY) return
+  const left = cam.x - k.width() * 0.5
+  const right = left + k.width()
   k.drawSprite({ sprite: deep.name, pos: k.vec2(deep.ox, deep.oy), width: deep.w, height: deep.h })
+  left < deep.ox && k.drawSprite({ sprite: deep.name, pos: k.vec2(deep.ox - deep.w, deep.oy), width: deep.w, height: deep.h, flipX: true })
+  right > deep.ox + deep.w && k.drawSprite({ sprite: deep.name, pos: k.vec2(deep.ox + deep.w, deep.oy), width: deep.w, height: deep.h, flipX: true })
 }
 //
 // The cut in vertical slices, each revealed to a slightly different depth

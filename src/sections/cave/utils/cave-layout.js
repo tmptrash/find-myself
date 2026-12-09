@@ -360,7 +360,7 @@ export const PLATFORMS = [
 // the hall's end, asleep till he wakes it (`sleeps`) and woken only by
 // what moves near it (`gentle`: he may creep by it); one in the depths
 // over the burrow there (`pit`: drawn as painted, eye_roots.png, its
-// painted roots spread round that burrow — the woodlice shut in it gnaw
+// painted roots spread round that burrow — the woodlice down in it gnaw
 // them, and it withers: cave-stalk-eye-art.js, cave-pit-roots.js,
 // cave-eco.js); the dormant lantern
 // mushroom left of where the hero lands (`on` names the platform each

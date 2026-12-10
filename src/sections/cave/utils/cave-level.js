@@ -126,9 +126,11 @@ const JUMPER_SPREAD = 60
 // (cave-mud.js) and standing still so a long while (BAIT_STILL s) in their
 // zone, out of its water, he draws them all,
 // fearing nothing else then: they land on him, all round his ellipse
-// (HERO_RX × HERO_RY round HERO_MID_DY under his middle), and once all of
-// them sit on him they lift him and carry him onto the prong
-// (cave-fly-lift.js) — nothing hunts him meanwhile. Clean (or nearly), he
+// (HERO_RX × HERO_RY round HERO_MID_DY under his middle), and once
+// FLY_LIFT_SHARE of them sit on him — or FLY_LIFT_LEAST at least and no
+// more have come for FLY_LIFT_WAIT s (one stuck or scared off waits no
+// more) — they lift him and carry him onto the prong (cave-fly-lift.js)
+// — nothing hunts him meanwhile. Clean (or nearly), he
 // draws none. Near the view (SEEN_PAD px round it) the grasshoppers and
 // the flies live in full; farther out cheaply (see their modules), the
 // flies there no fear of one another. They never fly through the hero:
@@ -142,6 +144,9 @@ const HERO_RX = 20
 const HERO_RY = 31
 const FLY_BODY_PAD = 8
 const BAIT_STILL = 3
+const FLY_LIFT_SHARE = 0.7
+const FLY_LIFT_LEAST = 3
+const FLY_LIFT_WAIT = 1.5
 const Z_HERO_FLIES = CFG.visual.zIndex.player + 0.15
 const FLY_CLEAR = 40
 const FLY_APART = 45
@@ -191,7 +196,7 @@ let built = Promise.resolve()
 // dev scene.
 //
 const KEY_KEPT = 'cave.inhabitants'
-const KEEP_VERSION = 10
+const KEEP_VERSION = 11
 const PAGE_HIDE = 'pagehide'
 //
 // Draw order: the back wall, the fireflies (behind the soil: they fly
@@ -455,18 +460,32 @@ const RUNNER_SQUEEZE = 0.12
 const RUNNER_EYE_UP = 22
 //
 // The dark under the tongue (cave-dark.js): every glowing aphid a little
-// lamp there; the bodies throwing its shadows (DARK_BODY: their radii, px;
-// in it or DARK_REACH px right of it) — the hero two of them, his head's
-// and his body's (DARK_HERO_DY px up and down off his middle), every lamp
-// by him throwing its own of him onto the cave's far walls; each aphid
-// come by the chamber's stalk-eye into the corridor lifts its dark by
-// DARK_LIFT (eased at DARK_LIFT_EASE a second): a colony of them lights
-// all of it, dimly. The aphids are kept between runs where they were
+// lamp there; the bodies throwing its shadows — each a capsule shaped to
+// it (a stroke from end to end, so round: DARK_BODY's radii, px), in it or
+// DARK_REACH px right of it, in sight or DARK_SEEN px off it, the most of
+// them first: the hero (DARK_HERO: from over his middle to under it),
+// the stalk-eyes and the thorn shooters (each its stalk, DARK_EYE_STALK of
+// its foot's width round, up to its head, and its eye), the newts (each
+// three strokes one after another along its spine: DARK_NEWT, all from
+// one foot under the lowest, DARK_NEWT_FOOT px under it: one shadow), the
+// woodlice (their shells, Woodlouse.shadeOf), the
+// grasshoppers (DARK_HOPPER_HALF px along their heading; on a floor from
+// their feet, in the air or on a wall on their own), the runners, the
+// flies. Every lamp by them throws its own of each onto the cave's far
+// walls, from the feet of one on the ground (a fly's in the air on its
+// own). Each aphid come by the chamber's stalk-eye into the corridor
+// lifts its dark by DARK_LIFT (eased at DARK_LIFT_EASE a second): a colony
+// of them lights all of it, dimly. The aphids are kept between runs where they were
 // (Eco.keep), so the level starts as lit as it was left — not dark first.
 //
 const DARK_REACH = 300
-const DARK_BODY = { hero: 16, louse: 7, newt: 12, runner: 9, hopper: 6 }
-const DARK_HERO_DY = [-14, 12]
+const DARK_BODY = { runner: 9, hopper: 7, fly: 6 }
+const DARK_HERO = { top: -13, bottom: 20, r: 17 }
+const DARK_NEWT = [[0, 0.3, 5], [0.3, 0.65, 9], [0.65, 1, 11]]
+const DARK_NEWT_FOOT = 6
+const DARK_HOPPER_HALF = 8
+const DARK_EYE_STALK = 0.5
+const DARK_SEEN = 240
 const DARK_LIFT = 0.12
 const DARK_LIFT_EASE = 0.6
 const HERO_COIL_DY = 3
@@ -994,6 +1013,8 @@ function build(k, opts) {
     hopperHomes: null,
     flyBody: { x: 0, y: 0, rx: 0, ry: 0 },
     flyRest: { x: 0, y: 0, rx: HERO_RX, ry: HERO_RY, full: false },
+    flyOn: 0,
+    flyOnFor: 0,
     newtsOut: [],
     buzzSlots: Array.from({ length: CaveSound.BUZZ_VOICES }, () => ({ near: 0, x: 0, who: null })),
     wingSlots: Array.from({ length: CaveSound.WING_VOICES }, () => ({ near: 0, x: 0, who: null })),
@@ -1015,6 +1036,7 @@ function build(k, opts) {
     dark: null,
     glowShroom: null,
     darkLift: 0,
+    louseBody: { ax: 0, ay: 0, bx: 0, by: 0, r: 0, foot: null },
     pitDry: get(KEY_PIT_DRY, false),
     pitWither: 0,
     pitWithering: false,
@@ -1391,7 +1413,7 @@ function updateJumpers(inst) {
   const calm = heroCalm(inst, hero, dt)
   const newts = newtsOut(inst)
   for (let i = 0; i < inst.hoppers.length; i++) Hopper.onUpdate(inst.hoppers[i], dt, hero, nearView(view, inst.hoppers[i]), inst.heroStill, newts)
-  const bait = inst.heroStill >= BAIT_STILL && drawsFlies(inst, hero) ? heroRest(inst, hero) : null
+  const bait = inst.heroStill >= BAIT_STILL && drawsFlies(inst, hero) ? heroRest(inst, hero, dt) : null
   const count = bait ? 0 : flyThreats(inst, calm || FlyLift.isOn(inst.lift) ? null : hero)
   const body = FlyLift.isOn(inst.lift) ? null : heroBody(inst, hero)
   for (let i = 0; i < inst.flies.length; i++) Fly.onUpdate(inst.flies[i], dt, inst.flyThreats, count, nearView(view, inst.flies[i]), body, bait)
@@ -1534,15 +1556,18 @@ function newtsOut(inst) {
 }
 //
 // The hero's own ellipse the flies land on, drawn to him (see FLY_SEED):
-// full with all of them sitting on him.
+// full with enough of them sitting on him to lift him (see
+// FLY_LIFT_SHARE: how long their count has stood still, flyOnFor).
 //
-function heroRest(inst, hero) {
+function heroRest(inst, hero, dt) {
   const r = inst.flyRest
   r.x = hero.x
   r.y = hero.y + HERO_MID_DY
   let on = 0
   for (let i = 0; i < inst.flies.length; i++) Fly.isOnHero(inst.flies[i]) && on++
-  r.full = on > 0 && on >= inst.flies.length
+  inst.flyOnFor = on === inst.flyOn ? inst.flyOnFor + dt : 0
+  inst.flyOn = on
+  r.full = on > 0 && (on >= Math.ceil(inst.flies.length * FLY_LIFT_SHARE) || (on >= FLY_LIFT_LEAST && inst.flyOnFor >= FLY_LIFT_WAIT))
   return r
 }
 //
@@ -1652,24 +1677,96 @@ function heroFocus(inst) {
 function darkShades(inst, out) {
   const eco = inst.eco
   const hero = heroPos(inst)
-  let n = hero ? addShade(out, 0, hero.x, hero.y + DARK_HERO_DY[0], DARK_BODY.hero) : 0
-  n = hero ? addShade(out, n, hero.x, hero.y + DARK_HERO_DY[1], DARK_BODY.hero) : n
-  for (let i = 0; i < eco.lice.length; i++) eco.lice[i].live && eco.lice[i].den < 0 && (n = addShade(out, n, eco.lice[i].x, eco.lice[i].y, DARK_BODY.louse))
-  for (let i = 0; i < eco.newts.length; i++) eco.newts[i].live && eco.newts[i].den < 0 && (n = addShade(out, n, eco.newts[i].x, eco.newts[i].y, DARK_BODY.newt))
-  for (let i = 0; i < inst.runners.length; i++) Runner.isAbout(inst.runners[i]) && (n = addShade(out, n, inst.runners[i].pos.x, inst.runners[i].pos.y, DARK_BODY.runner))
-  for (let i = 0; i < inst.hoppers.length; i++) n = addShade(out, n, inst.hoppers[i].x, inst.hoppers[i].y, DARK_BODY.hopper)
+  const view = inst.drawView
+  let n = hero ? addShade(out, 0, view, hero.x, hero.y + DARK_HERO.top, hero.x, hero.y + DARK_HERO.bottom, DARK_HERO.r, hero.y + Layout.HERO_FEET_DY) : 0
+  for (let i = 0; i < inst.stalkEyes.length && shows(inst, Layers.LAYER.STALK_EYE); i++) n = eyeShades(out, n, view, inst.stalkEyes[i], inst.stalkEyes[i].eye)
+  for (let i = 0; i < inst.shooters.length && shows(inst, Layers.LAYER.STALK_EYE); i++) n = eyeShades(out, n, view, inst.shooters[i], inst.shooters[i].tip)
+  for (let i = 0; i < eco.newts.length; i++) eco.newts[i].live && eco.newts[i].den < 0 && (n = newtShades(out, n, view, eco.newts[i]))
+  for (let i = 0; i < eco.lice.length; i++) eco.lice[i].live && eco.lice[i].den < 0 && (n = louseShade(out, n, view, eco.lice[i], inst.louseBody))
+  for (let i = 0; i < inst.hoppers.length && shows(inst, Layers.LAYER.HOPPERS); i++) n = hopperShade(out, n, view, inst.hoppers[i])
+  for (let i = 0; i < inst.runners.length; i++) Runner.isAbout(inst.runners[i]) && (n = addShade(out, n, view, inst.runners[i].pos.x, inst.runners[i].pos.y, inst.runners[i].pos.x, inst.runners[i].pos.y, DARK_BODY.runner, inst.runners[i].pos.y + DARK_BODY.runner))
+  for (let i = 0; i < inst.flies.length && shows(inst, Layers.LAYER.FLIES); i++) n = addShade(out, n, view, inst.flies[i].x, inst.flies[i].y, inst.flies[i].x, inst.flies[i].y, DARK_BODY.fly, null)
   return n
 }
 //
-// A body written to out at n if there is room and it lies in the dark
-// corridor (or DARK_REACH px right of it); how many are written then.
+// A stalk-eye's (or a thorn shooter's) shadows, from its foot: its stalk
+// from its foot up to its head (`head`: x, y), DARK_EYE_STALK of its
+// foot's width round, and its eye (its radius r, if it has one) — both
+// from its foot, as one.
 //
-function addShade(out, n, x, y, r) {
+function eyeShades(out, n, view, eye, head) {
+  if (eye.hidden) return n
+  const r = eye.wBase * DARK_EYE_STALK
+  const tall = eye.y - Math.min(eye.y - r, head.y - (head.r ?? 0))
+  const m = addShade(out, n, view, eye.x, eye.y, head.x, head.y, r, eye.y, eye.x, tall)
+  return head.r ? addShade(out, m, view, head.x, head.y, head.x, head.y, head.r, eye.y, eye.x, tall) : m
+}
+//
+// A newt's shadow: its body one stroke after another along its spine
+// (DARK_NEWT: from and to as shares of the way from its tail to its head,
+// radius px), all from one foot DARK_NEWT_FOOT px under the lowest of
+// them, under its middle, stretched as one — one long whole shape.
+//
+function newtShades(out, n, view, newt) {
+  const last = newt.xs.length - 1
+  let low = -Infinity
+  let top = Infinity
+  for (const [from, to, r] of DARK_NEWT) {
+    const a = Math.round(from * last)
+    const b = Math.round(to * last)
+    low = Math.max(low, newt.ys[a] + r, newt.ys[b] + r)
+    top = Math.min(top, newt.ys[a] - r, newt.ys[b] - r)
+  }
+  const foot = low + DARK_NEWT_FOOT
+  const x = (newt.xs[0] + newt.xs[last]) * HALF
+  let m = n
+  for (const [from, to, r] of DARK_NEWT) {
+    const a = Math.round(from * last)
+    const b = Math.round(to * last)
+    m = addShade(out, m, view, newt.xs[a], newt.ys[a], newt.xs[b], newt.ys[b], r, foot, x, foot - top)
+  }
+  return m
+}
+//
+// A woodlouse's: its shell as it lies (Woodlouse.shadeOf, into body).
+//
+function louseShade(out, n, view, louse, body) {
+  const b = Woodlouse.shadeOf(louse, body)
+  return addShade(out, n, view, b.ax, b.ay, b.bx, b.by, b.r, b.foot)
+}
+//
+// A grasshopper's: its body along its heading, DARK_HOPPER_HALF px either
+// side of its middle — on a floor from its feet, else on its own.
+//
+function hopperShade(out, n, view, hopper) {
+  const r = DARK_BODY.hopper
+  const dx = hopper.hx * DARK_HOPPER_HALF
+  const dy = hopper.hy * DARK_HOPPER_HALF
+  return addShade(out, n, view, hopper.x - dx, hopper.y - dy, hopper.x + dx, hopper.y + dy, r, Hopper.standsOnFloor(hopper) ? hopper.y + r : null)
+}
+//
+// A body written to out at n — a capsule from (ax, ay) to (bx, by), r
+// round, the ground's Y under it (foot: null in the air), the x of its
+// feet and its height over them shared by a body's capsules (null: the
+// capsule's own) — if there is room and its middle lies in the dark
+// corridor (or DARK_REACH px right of it) and in sight (DARK_SEEN px off
+// the view at the most); how many are written then.
+//
+function addShade(out, n, view, ax, ay, bx, by, r, foot, feetX = null, tall = null) {
   const box = Layout.DARK
+  const x = (ax + bx) * HALF
+  const y = (ay + by) * HALF
   if (n >= out.length || x < box.x1 || x > box.x2 + DARK_REACH || y < box.y1 || y > box.y2) return n
-  out[n].x = x
-  out[n].y = y
-  out[n].r = r
+  if (x < view.left - DARK_SEEN || x > view.right + DARK_SEEN || y < view.top - DARK_SEEN || y > view.bottom + DARK_SEEN) return n
+  const shade = out[n]
+  shade.ax = ax
+  shade.ay = ay
+  shade.bx = bx
+  shade.by = by
+  shade.r = r
+  shade.foot = foot
+  shade.x = feetX
+  shade.tall = tall
   return n + 1
 }
 //
@@ -2062,14 +2159,17 @@ function flingHero(inst, held, i) {
   inst.thrown = true
 }
 //
-// The slug falling toward the guarding stalk-eye's eye: steered over the
-// bulb's middle (see SLUG_AIM); any of it over the bulb (see SLUG_ONTO),
-// its sole come down within the bulb's height: it lands on it.
+// The slug falling toward the guarding stalk-eye's eye: the eye stands
+// straight under it all the while (StalkEye.straighten: lets go what it
+// holds); the slug steered over the bulb's middle (see SLUG_AIM); any of
+// it over the bulb (see SLUG_ONTO), its sole come down within the bulb's
+// height: it lands on it.
 //
 function slugOntoEye(inst) {
   const eye = inst.stalkEyes[inst.guard]
   const fall = eye && Slug.fallSpan(inst.slug, inst.slugFall)
   if (!fall || StalkEye.isBlind(eye) || !shows(inst, Layers.LAYER.STALK_EYE) || !shows(inst, Layers.LAYER.SLUG)) return
+  StalkEye.straighten(eye)
   const bulb = StalkEye.bulbOf(eye, inst.slugBulb)
   Math.abs((fall.x1 + fall.x2) * HALF - bulb.x) <= SLUG_AIM && fall.y < bulb.y - bulb.r && Slug.aimFall(inst.slug, bulb.x, bulb.y - bulb.r)
   const over = fall.x1 - SLUG_ONTO <= bulb.x + bulb.r && fall.x2 + SLUG_ONTO >= bulb.x - bulb.r
@@ -2282,17 +2382,32 @@ function onThornSound(inst, x, y, shot) {
 }
 //
 // Killed out on the ground, he comes back a little earlier along the
-// level's track than where he died (see RESPAWN_BACK).
+// level's track than where he died (see RESPAWN_BACK) — killed in the dark
+// corridor past the chamber's stalk-eye, by that stalk-eye's mound
+// (darkComeback).
 //
 function respawnBehind(inst) {
   const s = Track.along(inst.track, inst.deathX, inst.deathY)
   const last = inst.comeback
   const back = last && s >= last.s ? Math.max(RESPAWN_LEAST, Math.min(RESPAWN_BACK, s - last.s)) : RESPAWN_BACK
-  const spot = comebackSpot(inst, s, Math.max(0, s - back))
+  const spot = darkComeback(inst, s) ?? comebackSpot(inst, s, Math.max(0, s - back))
   if (!spot) return
   inst.comeback = { s: spot.s }
   inst.safe = { id: spot.floor.id, x: Math.round(spot.x) }
   set(KEY_SAFE_SPOT, inst.safe)
+}
+//
+// Killed in the dark corridor past the chamber's stalk-eye
+// (Layout.DARK_CORRIDOR), he comes back at once by its mound on the
+// corridor's side of it (its comebackX: the aphids come over light him
+// there, not back in the dark) — when that lies behind where he died.
+//
+function darkComeback(inst, s) {
+  const box = Layout.DARK_CORRIDOR
+  if (inst.deathX < box.x1 || inst.deathX > box.x2 || inst.deathY < box.y1 || inst.deathY > box.y2) return null
+  const floor = Layout.PLATFORMS.find(p => p.id === box.on)
+  const at = Track.along(inst.track, box.comebackX, Layout.topAt(floor, box.comebackX))
+  return at < s ? comebackSpot(inst, s, at) : null
 }
 //
 // The first spot he may come back at `from` px along the track: back

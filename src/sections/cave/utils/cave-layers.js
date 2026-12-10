@@ -171,7 +171,8 @@ const TYPES = [
   { name: 'woodlouse', group: 'woodlice' },
   { name: 'worm', group: 'worms' },
   { name: 'glowing aphid', group: 'aphids' },
-  { name: 'slug', group: 'slug', one: true }
+  { name: 'slug', group: 'slug', one: true },
+  { name: 'fly', group: 'flies' }
 ]
 const TYPE = Object.fromEntries(TYPES.map((type, i) => [type.name, i]))
 const NONE = -1
@@ -637,6 +638,7 @@ function refreshList(inst) {
   addKind(inst, entries, eco.worms, Eco.KINDS.WORM, () => TYPE.worm)
   addKind(inst, entries, eco.aphids, Eco.KINDS.GLOW_APHID, () => TYPE['glowing aphid'])
   shows(inst, LAYER.SLUG) && entries.push({ type: TYPE.slug, animal: level.slug })
+  shows(inst, LAYER.FLIES) && level.flies.forEach(fly => entries.push({ type: TYPE.fly, animal: fly }))
   nameEntries(entries)
   Object.entries(inst.counts).forEach(([key, field]) => document.activeElement === field || (field.value = String(countOf(inst, key))))
   const listKey = entries.map(entry => entry.name).join('|')

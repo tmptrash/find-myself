@@ -670,7 +670,7 @@ function stalkIconCfg(inst, level) {
 // Keyboard and mouse bindings. Menu: up/down (w/s) choose, Space enters the
 // selected level, Enter asks to restart it, Esc goes back; hover
 // selects a row, a click enters it; a click or tap off the level panel
-// continues the last level. While the dialog is open every key and
+// enters the selected level. While the dialog is open every key and
 // click goes to it instead.
 //
 function bindMenuInput(inst) {
@@ -760,11 +760,10 @@ function selectLevel(inst, index) {
   Sound.playMenuClickSound(inst.sound)
 }
 //
-// A tap on a row selects that level (the hero goes over to it); a tap on
-// its icon — the eye on its stalk, the right half of the row from midway
-// between the hero and the icon — also enters it, asking whether to start
-// it over (Yes) or continue it (No) when it has saved progress. A tap
-// elsewhere continues the last level.
+// A tap on a row selects that level (the hero goes over to it) and enters
+// it, asking whether to start it over (Yes) or continue it (No) when it
+// has saved progress — that level, whichever was played last. A tap
+// elsewhere enters the selected level.
 //
 function onPointerActivate(inst) {
   if (inst.isLeavingScene) return false
@@ -775,12 +774,8 @@ function onPointerActivate(inst) {
   const level = levelUnderPointer(inst)
   if (!level) return continueOnTouchOutsidePanel(inst)
   selectLevel(inst, level.index)
-  isPointerOnIcon(inst) && askRestartOrEnter(inst, level)
+  askRestartOrEnter(inst, level)
   return true
-}
-function isPointerOnIcon(inst) {
-  const { layout } = inst
-  return inst.k.mousePos().x >= (layout.heroX + layout.columnX) / 2
 }
 //
 // A level with saved progress asks first; a fresh one just starts.
@@ -795,15 +790,12 @@ function askRestartOrEnter(inst, level) {
   openRestartDialog(inst, level, true)
 }
 //
-// A click or tap anywhere off the level panel continues the level last
-// played (the selected one when nothing is saved yet).
+// A tap anywhere off the level panel enters the selected level (the one
+// last played, till another is picked).
 //
 function continueOnTouchOutsidePanel(inst) {
   if (isPointerOnPanel(inst)) return false
-  const saved = get('lastLesson', null)
-  const level = inst.levels.find(row => saved?.startsWith(row.lessonPrefix)) ?? inst.levels[inst.selected]
-  selectLevel(inst, level.index)
-  enterLevel(inst, level)
+  enterLevel(inst, inst.levels[inst.selected])
   return true
 }
 function isPointerOnPanel(inst) {

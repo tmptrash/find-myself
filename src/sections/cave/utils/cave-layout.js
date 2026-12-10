@@ -264,14 +264,16 @@ const PASSAGE_UNDER = [[SHAFT_X, 1924], [344, 1946], [400, 1972], [470, 1998], [
 // slope of soil from a ledge by the world's wall a little under the
 // corridor's floor — the hero jumps over the shaft from it onto the
 // corridor's end, a hop of a hundred px — rolling down to the depths'
-// floor to the right: steep runs of uneven length (never steeper than
-// the hero walks up: 58° at the most) and gentler stretches by turns,
-// here and there rising 20 px or so before it falls on (a hump), every
-// bend eased round — no step anywhere. Where it runs under the corridor's
+// floor to the right as a ragged shore runs: one long fall, steeper and
+// gentler by its own uneven turns, bumps and short rises all down it —
+// waves of six sizes, from a few hundred px down to a dozen, laid over
+// its smoothed way down; no two stretches alike, none of it a step (never
+// steeper than the hero walks up: 56° at the most, no rise steeper than
+// 26°), every bend eased round. Where it runs under the corridor's
 // slab, the slab's end is a thin tip thickening on to the right
 // (PASSAGE_UNDER): over the slope room for him all along.
 //
-const DEPTHS_SLOPE = [[0, 1880], [200, 1884], [236, 1926], [266, 1958], [306, 2020], [334, 2034], [360, 2030], [384, 2050], [436, 2126], [470, 2142], [520, 2122], [548, 2130], [590, 2194], [630, 2252], [662, 2262], [714, 2240], [740, 2248], [784, 2314], [826, 2376], [858, 2386], [906, 2366], [932, 2374], [976, 2440], [1016, 2498], [1046, 2508], [1090, 2572], [1124, 2622], [1148, 2630], [1188, 2690], [1218, 2734], [1244, 2770], [1272, 2789], [1306, 2797]]
+const DEPTHS_SLOPE = [[0, 1880], [200, 1884], [230, 1929], [245, 1952], [265, 1982], [290, 2019], [310, 2038], [335, 2042], [355, 2039], [375, 2060], [400, 2065], [420, 2086], [445, 2115], [465, 2136], [485, 2139], [510, 2151], [530, 2181], [555, 2218], [575, 2234], [595, 2231], [620, 2254], [640, 2244], [665, 2232], [685, 2241], [705, 2271], [730, 2309], [750, 2335], [775, 2356], [795, 2382], [815, 2380], [840, 2388], [860, 2418], [885, 2443], [905, 2444], [925, 2438], [950, 2462], [970, 2472], [995, 2505], [1015, 2535], [1035, 2565], [1060, 2602], [1080, 2630], [1105, 2643], [1125, 2673], [1145, 2685], [1170, 2705], [1190, 2727], [1215, 2751], [1235, 2753], [1255, 2762], [1280, 2782], [1300, 2789], [1305, 2797]]
 const DEPTHS_FLOOR_Y = 2796
 //
 // The depths' floor (world Y's): from the slope's foot, where the woodlice
@@ -408,6 +410,14 @@ export const THORN_SHOOTERS = [
 //
 export const HAGGY_PEN = { x1: THORN_SHOOTERS[1].x, x2: GUARD_EYE_X, y1: 1250, y2: 2000 }
 //
+// The dark corridor past the chamber's stalk-eye (to the corridor's left
+// end, from over its ceiling down to its floor): killed in it, the hero
+// comes back by that stalk-eye's mound on the corridor's side of it, `x`
+// on its floor — where the aphids come over from the chamber light him
+// (cave-level.js).
+//
+export const DARK_CORRIDOR = { x1: 0, x2: GUARD_EYE_X, y1: 1250, y2: 2050, comebackX: GUARD_EYE_X - 200, on: 'passage' }
+//
 // The woodlice's pens (cave-eco.js): in each, `count` woodlice live,
 // crawl to and fro along it and never go past its ends — nor up a wall.
 // One by the corridor's left end, short of its first thorn shooter's reach;
@@ -458,12 +468,13 @@ export const APHID_HOME = { x1: GUARD_EYE_X + 80, x2: WORLD_W }
 // - along the tongue's top TONGUE_SINK px under it out to its tip, and
 //   from the tip's cliff at that depth to the world's right edge;
 // - down the right edge to the world's bottom, in under the pool's pocket
-//   to RIGHT_X, up to CHAMBER_FLOOR — the soil under the chamber dark down
-//   to there all across —, left to where the corridor's floor slab begins,
-//   and along that slab's underside (SLAB_UNDER, right to left: the ceiling
-//   of the hollows under it — all of the slab dark) to the corridor's
-//   left end, where the way down leaves the dark, down-left from there
-//   off the world's left edge (SHAFT_OUT).
+//   to RIGHT_X, up to DEEP_Y — the soil under the chamber dark down to
+//   there all across —, left to the depths' right wall and up it by its
+//   face (DEPTHS_RIM, a little into the soil: down along the cave's own
+//   shape), and along the corridor's floor slab's underside (SLAB_UNDER,
+//   right to left: the ceiling of the hollows under it — all of the slab
+//   dark) to the corridor's left end, where the way down leaves the dark,
+//   down-left from there off the world's left edge (SHAFT_OUT).
 // Round the upper lake (`lake`: its middle; the halo of the map's rect,
 // over the tongue and on every side of it) all dark within `full` px of
 // it, none past `edge`, eased between — the tongue's floor the darker the
@@ -478,8 +489,8 @@ const LAKE_RIM_PTS = [[2140, 862], [2169, 880], [2220, 900], [2247, 920], [2262,
 const LEFT_TOP = 1100
 const SLAB_UNDER = [[2300, 2260], [2200, 2200], [2100, 2196], [2000, 2175], [1900, 2165], [1800, 2179], [1700, 2202], [1600, 2208], [1500, 2183], [1400, 2167], [1300, 2148], [1200, 2166], [1100, 2183], [1000, 2185], [900, 2157], [800, 2148], [750, 2124], [700, 2082], [650, 2057], [600, 2035], [550, 2005], [500, 1991], [450, 1974], [400, 1952], [340, 1935]]
 const SHAFT_OUT = [[300, 1950], [240, 2010], [170, 2110], [80, 2260], [-60, 2480]]
-const CHAMBER_FLOOR = 1870
-const SLAB_START_X = 2620
+const DEPTHS_RIM = [[2357, 2300], [2451, 2350], [2459, 2400], [2496, 2450], [2512, 2500], [2518, 2550], [2542, 2600], [2554, 2650], [2561, 2700], [2572, 2750]]
+const DEEP_Y = 2790
 const RIGHT_X = 4321
 export const DARK = {
   x1: -64,
@@ -494,8 +505,9 @@ export const DARK = {
     [-60, LEFT_TOP],
     ...SHAFT_OUT.slice().reverse(),
     ...SLAB_UNDER.slice().reverse(),
-    [SLAB_START_X, CHAMBER_FLOOR],
-    [RIGHT_X, CHAMBER_FLOOR],
+    ...DEPTHS_RIM,
+    [DEPTHS_RIM[DEPTHS_RIM.length - 1][0], DEEP_Y],
+    [RIGHT_X, DEEP_Y],
     [RIGHT_X, WORLD_H + 100],
     [WORLD_W + 64, WORLD_H + 100]
   ],

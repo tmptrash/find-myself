@@ -16,7 +16,8 @@ import { CAVE_CFG } from '../cfg.js'
 // him at the most (fewer, smaller ones as he gets cleaner, their edges
 // SOFT); his legs (no picture of their own: moving through blotches laid
 // still they would seem to crawl over them) muddied evenly, LEG_MUD of
-// the way to the mud's middle tone; the rest of him stained toward the
+// the way to the mud's dark side (LEG_TONE of the way from its dark to its
+// light: as dark as the blotches on him); the rest of him stained toward the
 // mud's tan by up to STAIN; none of it over the water's line on him
 // (LINE_SOFT px soft; all over him: a line OVER_ALL px over him); his
 // outline and his pupils (darker than INK) stay as they are.
@@ -33,7 +34,8 @@ const STAIN = 0.55
 const LINE_SOFT = 3
 const OVER_ALL = 1000
 const INK = [0.12, 0.3]
-const LEG_MUD = 0.6
+const LEG_MUD = 0.95
+const LEG_TONE = 0.3
 const BYTE_MAX = 255
 const C = CAVE_CFG.mud
 const loadedFor = new WeakSet()
@@ -74,7 +76,7 @@ vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
   vec3 rgb = c.rgb / c.a;
   float lum = dot(rgb, vec3(0.299, 0.587, 0.114));
   float keep = smoothstep(${INK[0]}, ${INK[1]}, lum) * wet;
-  vec3 mud = mix(u_dark, u_light, mix(noise(p * 3.3 + 9.0), 0.5, u_legs)) / u_byte * (0.55 + 0.45 * lum);
+  vec3 mud = mix(u_dark, u_light, mix(noise(p * 3.3 + 9.0), ${LEG_TONE}, u_legs)) / u_byte * (0.55 + 0.45 * lum);
   vec3 stained = rgb * mix(vec3(1.0), u_stain / u_byte, u_dirt * ${STAIN});
   rgb = mix(rgb, mix(stained, mud, blot), keep);
   return vec4(rgb * c.a, c.a);

@@ -196,6 +196,7 @@ const TAU = Math.PI * 2
 const HALF = 0.5
 const DEG = 180 / Math.PI
 const MODE = { WALK: 'walk', PAUSE: 'pause', SQUAT: 'squat', AIR: 'air' }
+const FLOOR_DOWN = 0.7
 const HIPS = LEGS.map(leg => toFrame(leg.hip))
 const WING_AT = toFrame(WING_ROOT)
 const FEELER_AT = toFrame(FEELER_ROOT)
@@ -316,6 +317,16 @@ export function startle(inst, x, y) {
  */
 export function isFlapping(inst) {
   return inst.seen && inst.open > FLAP_HEARD
+}
+
+/**
+ * Whether it stands on a floor now (not in the air, nor on a wall or a
+ * ceiling: its down within FLOOR_DOWN of straight down).
+ * @param {Object} inst - Hopper inst
+ * @returns {boolean}
+ */
+export function standsOnFloor(inst) {
+  return inst.mode !== MODE.AIR && inst.gy >= FLOOR_DOWN
 }
 
 /**

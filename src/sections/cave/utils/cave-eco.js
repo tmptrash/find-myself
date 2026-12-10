@@ -1050,7 +1050,7 @@ export function count(inst, kind) {
  * @param {number} n - How many
  */
 export function setCount(inst, kind, n) {
-  inst.pops[kind] = { start: n, low: n, most: n, every: E.population[kind].every }
+  inst.pops[kind] = { ...E.population[kind], start: n, low: n, most: n, all: Math.max(n, E.population[kind].all ?? n) }
   for (let tries = 0; tries < n && count(inst, kind) < n; tries++) {
     if (!addOf(inst, kind)) break
   }
@@ -1177,7 +1177,7 @@ function layLitter(inst) {
 //
 function settle(inst) {
   const pop = E.population
-  for (let i = 0; i < pop.glowAphid.start; i++) addAphid(inst, true)
+  spreadAphids(inst, pop.glowAphid.start)
   for (let i = 0; i < pop.worm.start; i++) addWorm(inst)
   for (let i = 0; i < pop.louse.start; i++) addLouse(inst, false)
   for (let i = 0; i < pop.blindNewt.start; i++) addNewt(inst, false)
@@ -1197,7 +1197,7 @@ function addSlots(inst) {
 // chamber, its floor, its burrow free).
 //
 function settleKept(inst, kept) {
-  for (const was of kept.aphids ?? []) isKeptHost(inst, inst.hosts[was.host]) && placeAphid(inst, was.host, true, was.at)
+  for (const was of (kept.aphids ?? []).slice(0, E.population.glowAphid.all)) isKeptHost(inst, inst.hosts[was.host]) && placeAphid(inst, was.host, true, was.at)
   for (const was of kept.worms ?? []) isChamberOf(inst.nets[was.net], was.at) && placeWorm(inst, was.net, was.at)
   for (const was of kept.lice ?? []) keptOnFloor(inst, was) && placeLouse(inst, slotFor(inst, true), { ...was, pen: Layout.LOUSE_PENS[was.pen] })
   for (const was of kept.newts ?? []) keptOnFloor(inst, was) && placeNewt(inst, slotFor(inst, false), { ...was, pen: was.pen ? Layout.NEWT_PEN : null })
@@ -1274,6 +1274,36 @@ function addAphid(inst, grown) {
   }
   if (best < 0) return false
   return placeAphid(inst, best, grown)
+}
+//
+// The aphids the world starts with, `count` of them spread evenly along
+// their home from its first plant to its last: each on the plant nearest
+// its even share of the way that has none yet — the stretch lit by them
+// the same all over.
+//
+function spreadAphids(inst, count) {
+  const homes = []
+  for (let i = 0; i < inst.hosts.length; i++) isAphidHome(inst.hosts[i]) && !Aphid.isPerch(inst.hosts[i]) && homes.push(i)
+  if (!homes.length) return
+  const xs = homes.map(i => inst.hosts[i].x)
+  const x1 = Math.min(...xs)
+  const x2 = Math.max(...xs)
+  for (let i = 0; i < count; i++) placeAphid(inst, nearestFree(inst, homes, x1 + (x2 - x1) * i / Math.max(1, count - 1)), true)
+}
+//
+// The host of `homes` nearest x that no aphid sits on yet (the nearest of
+// all when every one has one).
+//
+function nearestFree(inst, homes, x) {
+  let best = homes[0]
+  let near = Infinity
+  for (const i of homes) {
+    const d = Math.abs(inst.hosts[i].x - x) + (inst.hosts[i].sitters > 0 ? Infinity : 0)
+    if (d >= near) continue
+    near = d
+    best = i
+  }
+  return near < Infinity ? best : homes.reduce((a, b) => (Math.abs(inst.hosts[b].x - x) < Math.abs(inst.hosts[a].x - x) ? b : a))
 }
 //
 // A kept aphid's host it is put back on: one in the aphids' home — or, the
@@ -2452,7 +2482,7 @@ function welcome(inst, dt) {
   const pop = inst.pops
   const plants = inst.hosts.filter(host => !Aphid.isPerch(host))
   const green = plants.reduce((sum, host) => sum + host.food, 0) / (plants.length || 1)
-  arriveIf(inst, dt, 'glowAphid', pop.glowAphid, inst.aphids.length, green >= E.needs.green) && addAphid(inst, false) && inst.stats.arrived++
+  arriveIf(inst, dt, 'glowAphid', pop.glowAphid, homeAphids(inst), green >= E.needs.green && inst.aphids.length < pop.glowAphid.all) && addAphid(inst, false) && inst.stats.arrived++
   arriveIf(inst, dt, 'worm', pop.worm, inst.worms.length, true) && addWorm(inst) && inst.stats.arrived++
   arriveIf(inst, dt, 'louse', pop.louse, unpenned(inst.lice), inst.aphids.length >= E.needs.aphidsForLouse) && addLouse(inst, true) && inst.stats.arrived++
   arriveIf(inst, dt, 'blindNewt', pop.blindNewt, unpenned(inst.newts), inst.aphids.length >= E.needs.aphidsForNewt) && addNewt(inst, true) && inst.stats.arrived++
@@ -2461,6 +2491,15 @@ function welcome(inst, dt) {
     arriveIf(inst, dt, PEN_KEY + i, penPop(pen, pop.louse), pennedLice(inst, pen), true) && addPenLouse(inst, pen, true) && inst.stats.arrived++
   }
   arriveIf(inst, dt, NEWT_PEN_KEY, penPop(Layout.NEWT_PEN, pop.blindNewt), pennedNewts(inst), true) && addPenNewt(inst, true) && inst.stats.arrived++
+}
+//
+// How many aphids live in their home (those come past the guarding
+// stalk-eye into the corridor are not counted: the home keeps its own).
+//
+function homeAphids(inst) {
+  let n = 0
+  for (let i = 0; i < inst.aphids.length; i++) inst.aphids[i].live && inst.aphids[i].x >= Layout.APHID_HOME.x1 && n++
+  return n
 }
 //
 // One kind's clock: true when a newcomer is due now.

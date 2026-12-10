@@ -774,10 +774,13 @@ export const CAVE_CFG = {
     //
     // How many of each kind: `start` at the level's start; `low` — under
     // it a newcomer arrives every[0]..+every[1] s; `most` — never more
-    // (between the two newcomers arrive far more seldom).
+    // (between the two newcomers arrive far more seldom). The aphids
+    // count those in their home (from the pool to the guarding stalk-eye)
+    // only, spread evenly along it at the start; `all` — never more of
+    // them in the whole cave (those come past the eye included).
     //
     population: {
-      glowAphid: { start: 70, low: 58, most: 86, every: [5, 8] },
+      glowAphid: { start: 7, low: 7, most: 7, all: 24, every: [5, 8] },
       worm: { start: 4, low: 3, most: 4, every: [40, 50] },
       louse: { start: 8, low: 6, most: 9, every: [35, 45] },
       blindNewt: { start: 2, low: 2, most: 2, every: [25, 20] }

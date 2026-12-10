@@ -172,6 +172,15 @@ const LEAN_NEAR = 170
 const LEAN = 1.15
 const LEAN_EASE = 3
 //
+// Told to stand straight (straighten: the slug falling onto it), it lets
+// go what it holds or lunges at, starts no lunge, and its stalk comes up
+// straight over its foot — its lean, bend, sway, bow and toss all eased
+// out at STRAIGHT_EASE a second — while it is told so (within
+// STRAIGHT_HOLD s of the last time), then eases back.
+//
+const STRAIGHT_EASE = 10
+const STRAIGHT_HOLD = 0.1
+//
 // The coil. Prey (findPrey: the hero, not while he is safe after a
 // respawn, a newt out on its floor, a woodlouse going by or a runner on a
 // top) within COIL_R px (times its scale;
@@ -384,6 +393,8 @@ export function create(cfg) {
     getView: cfg.getView,
     tension: 0,
     bow: 0,
+    straight: 0,
+    straightFor: 0,
     nearFor: 0,
     restFor: 0,
     spent: 0,
@@ -472,6 +483,7 @@ export function onUpdate(inst) {
   inst.time += dt * (1 + (TENSE_SWAY_SPEED - 1) * inst.tension) * (1 - inst.dry)
   watchPrey(inst, dt)
   leanToward(inst, seen ? inst.sight : null, dist, dt)
+  standStraight(inst, dt)
   poseStalk(inst)
   runCoil(inst, dt)
   keepOverGround(inst)
@@ -481,6 +493,19 @@ export function onUpdate(inst) {
   aimEye(inst, seen, dt)
   tickBlink(inst, dt)
   inst.still = inst.dry >= 1 && inst.coil.stage === STAGE.NONE && Math.abs(inst.bow) < STILL_BOW
+}
+
+/**
+ * Stands it straight now (see STRAIGHT_EASE): the slug falls onto it.
+ * Told every frame it should stay so.
+ * @param {Object} inst - Stalk-eye inst
+ */
+export function straighten(inst) {
+  inst.straightFor = STRAIGHT_HOLD
+  inst.pending = null
+  const coil = inst.coil.stage
+  if (coil === STAGE.WRAP || coil === STAGE.HOLD) letGo(inst)
+  else coil === STAGE.LUNGE && startRetract(inst)
 }
 
 /**
@@ -928,6 +953,7 @@ function reachOf(inst) {
 // after a lunge, too: inst.from).
 //
 function startLunge(inst) {
+  if (inst.straightFor > 0) return
   const coil = inst.coil
   copyPoints(inst.reach, inst.from)
   inst.pending = inst.pending === coil.prey ? null : inst.pending
@@ -1173,13 +1199,22 @@ function leanToward(inst, seen, dist, dt) {
   inst.bow += (want - inst.bow) * Math.min(1, dt * LEAN_EASE)
 }
 //
+// Standing straight while it is told so (see STRAIGHT_EASE).
+//
+function standStraight(inst, dt) {
+  inst.straightFor = Math.max(0, inst.straightFor - dt)
+  inst.straight += ((inst.straightFor > 0 ? 1 : 0) - inst.straight) * Math.min(1, dt * STRAIGHT_EASE)
+}
+//
 // Joint by joint from the foot: each turns by its share of the bow — its
 // own at rest (less the more it bows at the hero; spent or asleep,
 // drooping on over that way), and the bow at him — and sways a little behind the one below
-// (shuddering as it flinches).
+// (shuddering as it flinches); none of it as far as it stands straight
+// (standStraight).
 //
 function poseStalk(inst) {
   const pts = inst.pts
+  const free = 1 - inst.straight
   const relax = Math.max(0, 1 - Math.abs(inst.bow) / LEAN)
   const droop = Math.sign(REST_LEAN) * (SPENT_DROOP * Math.max(inst.spent, 1 - inst.awake) + DRY_DROOP * inst.dry)
   const lean = inst.art ? ART_LEAN : REST_LEAN
@@ -1189,7 +1224,7 @@ function poseStalk(inst) {
   for (let i = 1; i <= SEGMENTS; i++) {
     const u = i / SEGMENTS
     const sway = (Math.sin(inst.time * SWAY_SPEED - i * SWAY_LAG) * SWAY + Math.sin(inst.joltT * JOLT_HZ - i * SWAY_LAG) * JOLT * inst.jolt) * u * (1 - inst.dry)
-    const a = -Math.PI / 2 + (lean + bend * u) * relax + sway + (inst.bow + inst.toss) * u + droop * u
+    const a = -Math.PI / 2 + ((lean + bend * u) * relax + sway + (inst.bow + inst.toss) * u + droop * u) * free
     pts[i].x = pts[i - 1].x + Math.cos(a) * inst.segLen
     pts[i].y = pts[i - 1].y + Math.sin(a) * inst.segLen
   }

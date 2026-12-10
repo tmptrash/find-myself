@@ -40,7 +40,7 @@ const JUMP_EYE_X = 56.5
 const IDLE_CENTER_X = 48
 //
 // Sheet boxes (with a little clear margin round each figure) and anchors in
-// sheet px: eyeX is the centre of the frame's eye ring, topY / bottomY the
+// sheet px: eyeX, eyeY the centre of the frame's eye ring, topY / bottomY the
 // top and bottom of a leg-less body (the idle one's bottom is the cut under
 // its crotch outline), centerX the idle body's middle. RUN_HIPS / IDLE_HIPS
 // are where the legs join a body (on its bottom contour): the run's on its
@@ -49,7 +49,7 @@ const IDLE_CENTER_X = 48
 // painted legs, so the live ones carry its sides on down. JUMP_GROUND_Y is
 // the jump row's ground line (its crouches).
 //
-const RUN_BODY = { x: 78, y: 121, w: 101, h: 143, eyeX: 151.4, topY: 124, bottomY: 261 }
+const RUN_BODY = { x: 78, y: 121, w: 101, h: 143, eyeX: 151.4, eyeY: 153, topY: 124, bottomY: 261 }
 //
 // The clear margin under each jump figure inside its box (sheet px).
 //
@@ -57,13 +57,13 @@ const JUMP_BOX_MARGIN = 3
 const RUN_HIPS = [{ x: 110, y: 260 }, { x: 128, y: 260 }]
 const JUMP_GROUND_Y = 631
 const JUMP = [
-  { x: 81, y: 508, w: 101, h: 126, eyeX: 153.8 },
-  { x: 354, y: 438, w: 96, h: 177, eyeX: 422.8 },
-  { x: 624, y: 453, w: 99, h: 131, eyeX: 695.4 },
-  { x: 898, y: 459, w: 98, h: 98, eyeX: 968.2 },
-  { x: 1172, y: 454, w: 98, h: 131, eyeX: 1243.1 },
-  { x: 1445, y: 435, w: 97, h: 180, eyeX: 1513.2 },
-  { x: 1713, y: 510, w: 101, h: 124, eyeX: 1785.7 }
+  { x: 81, y: 508, w: 101, h: 126, eyeX: 153.8, eyeY: 538.5 },
+  { x: 354, y: 438, w: 96, h: 177, eyeX: 422.8, eyeY: 468 },
+  { x: 624, y: 453, w: 99, h: 131, eyeX: 695.4, eyeY: 481 },
+  { x: 898, y: 459, w: 98, h: 98, eyeX: 968.2, eyeY: 488 },
+  { x: 1172, y: 454, w: 98, h: 131, eyeX: 1243.1, eyeY: 482 },
+  { x: 1445, y: 435, w: 97, h: 180, eyeX: 1513.2, eyeY: 465 },
+  { x: 1713, y: 510, w: 101, h: 124, eyeX: 1785.7, eyeY: 540.5 }
 ]
 const IDLE = { x: 1986, y: 473, w: 92, h: 129, centerX: 2031.5, topY: 476, bottomY: 602 }
 const IDLE_HIPS = [{ x: 2007, y: 601 }, { x: 2056, y: 601 }]
@@ -90,6 +90,11 @@ const GLINT_CUT = 0.7
 //
 const EYE_RING_R = 9.8
 const EYE_INNER_R = 8.5
+//
+// An eye all in all, its ring's line and its soft edge too: EYE_OUTER_R
+// round its centre (sheet px).
+//
+const EYE_OUTER_R = 11.5
 const LID_LINE_W = 2.2
 const LID_SAG = 2
 //
@@ -137,6 +142,27 @@ export const IDLE_HIP_POINTS = IDLE_HIPS.map(hip => ({
   x: IDLE_CENTER_X + (hip.x - IDLE.centerX) * IDLE_SCALE,
   y: RUN_BODY_BOTTOM_Y - (IDLE.bottomY - hip.y) * IDLE_SCALE
 }))
+//
+// The eyes in the baked frames, FRAME_SIZE canvas px (each its centre and
+// its radius, EYE_OUTER_R): the idle frames' two (open or shut), the run
+// body's one, each jump frame's one — what a look laid over him leaves
+// as it is (the cave's mud).
+//
+export const IDLE_EYE_SPOTS = IDLE_EYES.map(eye => ({
+  x: IDLE_CENTER_X + (eye.x - IDLE.centerX) * IDLE_SCALE,
+  y: RUN_BODY_BOTTOM_Y - (IDLE.bottomY - eye.y) * IDLE_SCALE,
+  r: EYE_OUTER_R * IDLE_SCALE
+}))
+export const RUN_EYE_SPOTS = [{
+  x: RUN_EYE_X,
+  y: RUN_BODY_BOTTOM_Y - (RUN_BODY.bottomY - RUN_BODY.eyeY) * RUN_SCALE,
+  r: EYE_OUTER_R * RUN_SCALE
+}]
+export const JUMP_EYE_SPOTS = JUMP.map(box => [{
+  x: JUMP_EYE_X,
+  y: FEET_Y - (JUMP_GROUND_Y - box.eyeY) * PICTURE_SCALE,
+  r: EYE_OUTER_R * PICTURE_SCALE
+}])
 const sheet = lazyPicture(URL)
 let picture = null
 

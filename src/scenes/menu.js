@@ -37,6 +37,7 @@ import * as CaveMenuPanel from '../sections/cave/utils/cave-menu-panel.js'
 import * as CaveScene from '../sections/cave/utils/cave-scene.js'
 import * as CaveSound from '../sections/cave/utils/cave-sound.js'
 import { paintPlate, FACE_DROP as PLATE_FACE_DROP } from '../sections/cave/utils/cave-plate.js'
+import * as CaveDialogRoot from '../sections/cave/utils/cave-dialog-root.js'
 import * as ConfirmDialog from '../components/confirm-dialog.js'
 import * as QuestionDrift from '../components/question-drift.js'
 import { addForestFilmGrainOverlayLayer, applyForestFilmGrainToCanvas } from '../sections/forest/utils/forest-parallax-grain.js'
@@ -322,13 +323,12 @@ const MENU_HINT_GRAIN_SEED = 4411
 // Restart confirm dialog (Enter on a playable level): Restart clears that
 // level's saved state and starts it from its first lesson. The cave's
 // says so under its question (MENU_RESTART_NOTE) and hangs on two of the
-// cave's roots (MENU_DIALOG_ROOTS).
+// cave's roots piercing it (cave-dialog-root.js).
 //
 const MENU_RESTART_QUESTION = 'Restart current level?'
 const MENU_RESTART_NOTE = { [ConfirmDialog.LOOKS.CAVE]: "You'll return to the beginning of the cave." }
 const MENU_RESTART_YES = 'Restart'
 const MENU_RESTART_NO = 'Cancel'
-const MENU_DIALOG_ROOTS = ['root5', 'root3']
 const MENU_DIALOG_Z = CFG.visual.zIndex.ui + 10
 const MENU_KEY_RESTART = 'enter'
 const MENU_KEY_START = 'space'
@@ -745,7 +745,7 @@ function createRestartDialog(inst, look) {
     look,
     paintPlate: cave ? paintPlate : null,
     plateFaceDrop: PLATE_FACE_DROP,
-    roots: cave ? MENU_DIALOG_ROOTS.map(name => CaveAtlas.piece(name)) : null
+    paintRoot: cave ? CaveDialogRoot.paintRoot : null
   })
 }
 //

@@ -235,6 +235,13 @@ vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
 `
 const dimLooks = new WeakMap()
 //
+// The eyes in each baked frame (HeroPicture's spots, by sprite name; none
+// in a blank one): a look given u_eyeA and u_eyeB (x, y, radius in the
+// frame's px; radius 0: none) leaves them as they are (framedUniform).
+//
+const eyeSpots = new Map()
+const NO_EYES = []
+//
 // Dozing off (heroes created with `dozes`): standing still on the ground for
 // DOZE_DELAY_SEC, the hero first looks straight ahead (DOZE_LOOK_SEC), then
 // his lids close slowly over DOZE_CLOSE_SEC through the DOZE_LIDS frames
@@ -739,15 +746,21 @@ export function drawHero(inst) {
  * Draws the hero again as he looks this frame (his look on him too), whole
  * but only `bright` as bright — over what darkens him, so he is never lost
  * in it (the cave's dark). His look's shader takes its brightness as
- * u_dim (setLook); with none, his own dimming shader (DIM_SHADER).
+ * u_dim (setLook); with none, his own dimming shader (DIM_SHADER). What of
+ * him lies where `hide` draws is left out (what he stands in: the pool he
+ * wades in), as is what his own clip hides.
  * @param {Object} inst - Hero instance
  * @param {number} bright - How bright he is drawn (0 … 1)
+ * @param {(() => void)|null} [hide=null] - Draws the region he is not drawn again in
  */
-export function drawHeroOver(inst, bright) {
+export function drawHeroOver(inst, bright, hide = null) {
   const own = inst.look
+  const clip = inst.clipOut
   inst.look = overLookOf(inst, bright)
+  inst.clipOut = hide ?? clip
   drawHeroPass(inst)
   inst.look = own
+  inst.clipOut = clip
 }
 
 /**
@@ -1903,6 +1916,7 @@ export function framedUniform(k, look, sprite) {
   u.u_frameSize.y = q.h
   u.u_size.x = data.width
   u.u_size.y = data.height
+  u.u_eyeA && setEyes(u, eyeSpots.get(sprite) ?? NO_EYES)
   return u
 }
 
@@ -2185,6 +2199,17 @@ function legsLook(look) {
   return look?.legs ?? look
 }
 //
+// A frame's eyes into a look's uniforms (see eyeSpots): the first two,
+// radius 0 for none.
+//
+function setEyes(u, spots) {
+  ;[u.u_eyeA, u.u_eyeB].forEach((eye, i) => {
+    eye.r = spots[i]?.x ?? 0
+    eye.g = spots[i]?.y ?? 0
+    eye.b = spots[i]?.r ?? 0
+  })
+}
+//
 // The look he is drawn again with (drawHeroOver): his own look (or, with
 // none, DIM_SHADER's) copied into objects of its own, u_dim `bright` —
 // never his look's own uniforms changed (the engine sends a draw's
@@ -2256,6 +2281,7 @@ function noGroundAt() {
 //
 function bakeHeroFrames(k) {
   const P = HERO_SPRITE_PREFIX
+  noteEyeSpots()
   commitHeroFrame(k, `${P}_0_0`, HeroPicture.bakeIdleFrame([LOOK_AHEAD, LOOK_AHEAD]), idleBodyGraded)
   LOOK_VECTORS.forEach((look, i) => commitHeroFrame(k, `${P}_look_${i}`, HeroPicture.bakeIdleFrame([look, look])))
   commitHeroFrame(k, `${P}_closed`, HeroPicture.bakeIdleFrame([null, null]))
@@ -2264,6 +2290,16 @@ function bakeHeroFrames(k) {
   commitHeroFrame(k, RUN_BODY_SPRITE, HeroPicture.bakeRunBody(), runBodyGraded)
   commitHeroFrame(k, RUN_BLANK_SPRITE, blankFrame())
   for (let f = 0; f < JUMP_FRAME_COUNT; f++) commitHeroFrame(k, `${P}-jump-${f}`, HeroPicture.bakeJumpFrame(f))
+}
+//
+// Which eyes every baked frame has (see eyeSpots), noted once a page.
+//
+function noteEyeSpots() {
+  if (eyeSpots.size) return
+  heroFrameSpriteNames().forEach(name => eyeSpots.set(name, HeroPicture.IDLE_EYE_SPOTS))
+  eyeSpots.set(RUN_BODY_SPRITE, HeroPicture.RUN_EYE_SPOTS)
+  eyeSpots.set(RUN_BLANK_SPRITE, NO_EYES)
+  HeroPicture.JUMP_EYE_SPOTS.forEach((spots, f) => eyeSpots.set(`${HERO_SPRITE_PREFIX}-jump-${f}`, spots))
 }
 //
 // An empty sprite-sized canvas (the hitbox sprite while the run pass draws).

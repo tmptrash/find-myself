@@ -656,9 +656,11 @@ export function sceneReady(k) {
     readyEyeState.hero = hero
     //
     // The blind newt darting to and fro over the moss and the stones on the
-    // ground the hero stands on (it never bites him).
+    // ground (it never bites the hero), the hero walking that ground too.
     //
     const newt = ReadyNewt.create({ k, w: VIEW_W, h: VIEW_H, ground })
+    hero.walkY = x => ReadyNewt.walkY(newt, x)
+    standOnGround(hero)
     k.add([k.pos(0, 0), k.z(Z_NEWT), {
       update() { ReadyNewt.onUpdate(newt, k.dt()) },
       draw() { ReadyNewt.onDraw(newt) }
@@ -1568,6 +1570,7 @@ function updateReadyHero(k, hero, spiderState, state, sound, dt) {
     state.mouseStillTime += dt
   }
   updateHeroN(k, hero, state, sound, dt)
+  standOnGround(hero)
   if (hero.heroGone) {
     state.heroGoneTime += dt
     if (state.heroGoneTime >= HERO_N_GONE_MENU_DELAY && !state.heroGoneExited) {
@@ -1577,6 +1580,13 @@ function updateReadyHero(k, hero, spiderState, state, sound, dt) {
     }
   }
   updateReadyDepartureFade(k, hero, spiderState)
+}
+//
+// The hero's feet on the ground he walks (the moss and the stones, as the
+// newt walks them: hero.walkY), wherever he is along it.
+//
+function standOnGround(hero) {
+  hero.walkY && (hero.heroY = hero.walkY(hero.heroX) - HERO_FEET_OFFSET_Y)
 }
 //
 // Fades the backdrop while the hero walks right (title + centre eye stay

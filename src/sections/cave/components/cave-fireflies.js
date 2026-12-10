@@ -64,9 +64,10 @@ const RELIGHT_FADE = 1.5
 //
 const OPEN_TRIES = 40
 //
-// They shy away from the hero: within SHY_R px of him (standing, running
-// or in a jump) each is shoved off him at up to SHY_ACC px/s² (more the
-// nearer), the shove dying away at SHY_DRAG per s, and heads on away.
+// They shy away from the hero coming at them through the air: within
+// SHY_R px of him in a jump each is shoved off him at up to SHY_ACC px/s²
+// (more the nearer), the shove dying away at SHY_DRAG per s, and heads on
+// away — one standing on the ground they fly on through as they will.
 //
 const SHY_R = 70
 const SHY_ACC = 900
@@ -233,12 +234,13 @@ export function eat(inst, f, box = null) {
 }
 
 /**
- * Moves ambient fireflies (shying away from the hero) and ages burst
- * sparks.
+ * Moves ambient fireflies (shying away from the hero in a jump) and ages
+ * burst sparks.
  * @param {Object} inst - Fireflies instance
  * @param {{x: number, y: number}|null} [heroPos=null] - The hero's centre (null: none)
+ * @param {boolean} [airborne=false] - Whether he is off the ground
  */
-export function onUpdate(inst, heroPos = null) {
+export function onUpdate(inst, heroPos = null, airborne = false) {
   const dt = inst.k.dt()
   const { bounds } = inst
   const drag = Math.exp(-SHY_DRAG * dt)
@@ -250,7 +252,7 @@ export function onUpdate(inst, heroPos = null) {
     }
     f.fade = Math.min(1, f.fade + dt / RELIGHT_FADE)
     f.heading += (Math.random() - 0.5) * AMBIENT_TURN_RATE * FULL_TURN * dt
-    heroPos && shy(f, heroPos, dt)
+    heroPos && airborne && shy(f, heroPos, dt)
     heroPos && sway(f, inst.hero, dt)
     f.vx *= drag
     f.vy *= drag

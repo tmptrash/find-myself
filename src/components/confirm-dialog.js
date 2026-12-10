@@ -29,8 +29,9 @@ import { lazyPicture, pictureOf } from '../sections/forest/utils/forest-picture.
 // Looks: the forest signboard (default) or the cave's — a pad leaf of the
 // monster plant hung on two of its stems, small leaves for the answers; or,
 // given a plate painter (cfg.paintPlate), a soil plate and small plates
-// for the answers on the same stems — or, given its roots too (cfg.roots),
-// hung on two of the cave's roots (see ROOT_W). Each look has its own
+// for the answers on the same stems — or, given a root painter too
+// (cfg.paintRoot), hung on two of the cave's roots piercing it (see
+// ROOT_W). Each look has its own
 // palette (CFG `confirmDialog` / `confirmDialogCave`) and its own way of
 // hanging (HANGS). A note (cfg.note) may stand under the question in small
 // letters (NOTE_SIZE).
@@ -218,19 +219,32 @@ const VINE_LEAF_TS = [0.16, 0.3, 0.44, 0.58, 0.72, 0.86]
 const VINE_LEAF_SCALE = 1.8
 const VINE_LEAF_ANGLE = 50
 //
-// Cave look given its roots (cfg.roots: pictures of roots hanging from the
-// soil, their strands drawn together at the top, hairy at the tips): it
-// hangs on them instead of stems — each root laid along its way from
-// ROOT_TOP px over the screen's top to its spot on the board as a strip
-// ROOT_W px wide (its picture stretched along the way, VINE_SEGMENTS
-// pieces of strip), on ROOT_GRIP px past that spot (its hairy tips spread
-// over the board's top, holding it), drawn over the board in the look's
-// `root` hue (muted to the dark round it); baked once per k and scale,
-// grained (ROOT_SEED on).
+// Cave look given a root painter (cfg.paintRoot: the cave's roots drawn,
+// cave-dialog-root.js): it hangs on two roots piercing it — each from
+// ROOT_TOP px over the screen's top down to its spot on the board, into a
+// hole through it there (HOLE_R px round, HOLE_FLAT as tall, its lower lip
+// lit HOLE_RIM_W px wide, HOLE_CRACKS cracks HOLE_CRACK of its radius
+// out), on inside it, out of a hole ROOT_EXIT px over its bottom
+// ROOT_SLANT px further out, and on ROOT_TAIL px under it, its tail
+// swaying TAIL_SWAY px at TAIL_HZ — laid along that way as a strip ROOT_W
+// px wide, VINE_SEGMENTS pieces over the board and TAIL_SEGMENTS under
+// it, none where it is inside the board (its picture painted as long as
+// that way is at rest, ROOT_BAKE times finer, grained: ROOT_SEED on).
 //
-const ROOT_W = 96
+const ROOT_W = 110
 const ROOT_TOP = -60
-const ROOT_GRIP = 30
+const ROOT_EXIT = 24
+const ROOT_SLANT = 12
+const ROOT_TAIL = 130
+const TAIL_SWAY = 6
+const TAIL_HZ = 0.4
+const TAIL_SEGMENTS = 10
+const HOLE_R = 11
+const HOLE_FLAT = 0.55
+const HOLE_RIM_W = 2.5
+const HOLE_CRACKS = 3
+const HOLE_CRACK = 0.9
+const ROOT_BAKE = 2
 const ROOT_SEED = 7151
 //
 // Twig cross in the board's top-right corner.
@@ -316,8 +330,8 @@ const SELECTED_PULSE_SPEED = 4
 //
 const VIGNETTE_SCALE = 0.25
 const VIGNETTE_INNER = 0.25
-const VIGNETTE_CENTER_ALPHA = 0.82
-const VIGNETTE_EDGE_ALPHA = 0.96
+const VIGNETTE_CENTER_ALPHA = 0.95
+const VIGNETTE_EDGE_ALPHA = 0.99
 const BAKE_PAD = 26
 const SPRITE_PREFIX = 'confirm-dialog-v6'
 const GRAIN_SEED = 8221
@@ -343,7 +357,7 @@ const HALF = 0.5
  * @param {Function} [cfg.paintPlate] - Cave look: paints the board and the tags as plates instead of leaves,
  *   (ctx, x, y, w, h, seed, bare) filling that rect of a canvas (bare: a tag, nothing laid in it)
  * @param {number} [cfg.plateFaceDrop=0] - How far under a plate's top (px, painted at full size) its face begins
- * @param {Array<HTMLCanvasElement>} [cfg.roots] - Cave look: pictures of two roots to hang it on (see ROOT_W)
+ * @param {(w: number, h: number, seed: number, entry: number, exit: number) => HTMLCanvasElement} [cfg.paintRoot] - Cave look with a plate: paints a root to hang it on (see ROOT_W) — a picture w × h, the board's hole it goes into and the one it comes out of at those shares of its length
  * @returns {Object} Dialog inst
  */
 export function create(cfg) {
@@ -379,8 +393,7 @@ export function create(cfg) {
     burst: [],
     vines: buildVineShapes(),
     hang: HANGS[look],
-    strips: sprites.roots ? sprites.roots.map(() => newStrip(k)) : null,
-    rootTint: sprites.roots ? getRGB(k, pal.root) : null
+    strips: sprites.roots ? sprites.roots.map(() => ({ top: newStrip(k, VINE_SEGMENTS), tail: newStrip(k, TAIL_SEGMENTS) })) : null
   }
   k.add([k.z(cfg.z), { update: () => onUpdate(inst), draw: () => onDraw(inst) }])
   return inst
@@ -683,55 +696,79 @@ function drawVines(inst) {
   })
 }
 //
-// The two roots it hangs on (see ROOT_W): each a strip along its way from
-// over the screen to past its spot on the board.
+// The two roots it hangs on (see ROOT_W): each from over the screen into
+// its hole on the board, and out of its other hole under it — its
+// picture's part over the board on the first, its part under it on the
+// second (the part between inside the board).
 //
 function drawRoots(inst) {
   const { k, s, sprites } = inst
+  const half = ROOT_W * s * HALF
   sprites.nailsAt.forEach((nail, i) => {
     const tex = k.getSprite(sprites.roots[i])?.data?.frames?.[0]?.tex
     if (!tex) return
-    const end = toWorld(inst, nail)
+    const strips = inst.strips[i]
     const top = { x: inst.pivotX + nail.x, y: ROOT_TOP * s }
-    const long = Math.hypot(end.x - top.x, end.y - top.y) || 1
-    const grip = ROOT_GRIP * s / long
-    const path = vinePath(inst, inst.vines[i], top, { x: end.x + (end.x - top.x) * grip, y: end.y + (end.y - top.y) * grip })
-    const strip = inst.strips[i]
-    layStrip(strip, path, ROOT_W * s * HALF)
-    k.drawPolygon({ pts: strip.pts, uv: strip.uv, indices: strip.indices, tex, color: inst.rootTint })
+    layStrip(strips.top, vinePath(inst, inst.vines[i], top, toWorld(inst, nail)), half, 0, sprites.rootShares.entry)
+    layStrip(strips.tail, tailPath(inst, sprites.exitsAt[i], i), half, sprites.rootShares.exit, 1)
+    k.drawPolygon({ pts: strips.top.pts, uv: strips.top.uv, indices: strips.top.indices, tex })
+    k.drawPolygon({ pts: strips.tail.pts, uv: strips.tail.uv, indices: strips.tail.indices, tex })
   })
 }
 //
-// A strip along a way (VINE_SEGMENTS pieces): its two sides' points, its
+// A root's way under the board: from its hole down to ROOT_TAIL px under
+// the board, its tail swaying (see TAIL_SWAY), on the screen.
+//
+function tailPath(inst, exit, i) {
+  const { s, sprites } = inst
+  const pts = []
+  const long = sprites.boardH + ROOT_TAIL * s - exit.y
+  for (let n = 0; n <= TAIL_SEGMENTS; n++) {
+    const t = n / TAIL_SEGMENTS
+    const sway = Math.sin(inst.time * TAIL_HZ * Math.PI * 2 + i * Math.PI) * TAIL_SWAY * s * t * t
+    pts.push(toWorld(inst, { x: exit.x + sway, y: exit.y + long * t }))
+  }
+  return pts
+}
+//
+// A strip along a way of `segments` pieces: its two sides' points, its
 // picture's coordinates on them (across it, along it), its triangles.
 //
-function newStrip(k) {
+function newStrip(k, segments) {
   const pts = []
   const uv = []
   const indices = []
-  for (let i = 0; i <= VINE_SEGMENTS; i++) {
+  for (let i = 0; i <= segments; i++) {
     pts.push(k.vec2(0, 0), k.vec2(0, 0))
-    uv.push(k.vec2(0, i / VINE_SEGMENTS), k.vec2(1, i / VINE_SEGMENTS))
+    uv.push(k.vec2(0, i / segments), k.vec2(1, i / segments))
     const a = i * 2
-    i < VINE_SEGMENTS && indices.push(a, a + 1, a + 3, a, a + 3, a + 2)
+    i < segments && indices.push(a, a + 1, a + 3, a, a + 3, a + 2)
   }
   return { pts, uv, indices }
 }
 //
 // A strip laid along a way's points, `half` px either side of it (square
-// to it at each point: its way there between the points either side).
+// to it at each point: its way there between the points either side),
+// its picture from v1 to v2 of its length along it (by the way's length).
 //
-function layStrip(strip, path, half) {
+function layStrip(strip, path, half, v1, v2) {
+  let total = 0
+  for (let i = 1; i < path.length; i++) total += Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y)
+  let run = 0
   for (let i = 0; i < path.length; i++) {
     const a = path[Math.max(0, i - 1)]
     const b = path[Math.min(path.length - 1, i + 1)]
     const long = Math.hypot(b.x - a.x, b.y - a.y) || 1
     const nx = -(b.y - a.y) / long * half
     const ny = (b.x - a.x) / long * half
+    i > 0 && (run += Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y))
+    const v = v1 + (v2 - v1) * run / (total || 1)
     strip.pts[i * 2].x = path[i].x + nx
     strip.pts[i * 2].y = path[i].y + ny
     strip.pts[i * 2 + 1].x = path[i].x - nx
     strip.pts[i * 2 + 1].y = path[i].y - ny
+    strip.uv[i * 2].y = v
+    strip.uv[i * 2 + 1].y = v
   }
 }
 //
@@ -843,7 +880,13 @@ function bakeSprites(k, cfg, s, look, pal) {
   }
   const pad = BAKE_PAD * s
   const hangRoom = cave ? PAD_HANG_ROOM * s : 0
-  const board = load(`${key}-board`, () => bakeLookBoard(text, s, boardH, hangRoom, pal, cave, plate, top))
+  const attachX = BOARD_W * VINE_ATTACH_FRAC * s
+  const nailY = (cave ? PAD_ATTACH_Y : VINE_NAIL_Y) * s
+  const nailsAt = [{ x: -attachX, y: nailY }, { x: attachX, y: nailY }]
+  const rooted = Boolean(plate && cfg.paintRoot)
+  const exitsAt = nailsAt.map(nail => ({ x: nail.x + Math.sign(nail.x) * ROOT_SLANT * s, y: boardH - ROOT_EXIT * s }))
+  const holes = rooted ? [...nailsAt, ...exitsAt] : []
+  const board = load(`${key}-board`, () => bakeLookBoard(text, s, boardH, hangRoom, pal, cave, plate, top, holes))
   const tagsY = (top + questionH + QUESTION_TO_TAGS + TAG_H / 2) * s
   const tagHalfGap = (TAG_W + TAG_GAP) / 2 * s
   const tags = [cfg.yesLabel, cfg.noLabel].map((label, i) => ({
@@ -858,10 +901,9 @@ function bakeSprites(k, cfg, s, look, pal) {
   const leafPad = BAKE_PAD * s * LEAF_BAKE_PAD
   const leafW = Math.ceil(LEAF_LEN * s + leafPad * 2)
   const vignette = load(`${SPRITE_PREFIX}-${look}-vignette-${k.width()}x${k.height()}`, () => bakeVignette(k.width(), k.height(), pal))
-  const roots = cave && cfg.roots ? cfg.roots.map((src, i) => loadRoot(k, `${key}-root-${i}`, src, s, i)) : null
+  const rootShares = rooted ? sharesOf(k, s, boardH, nailY) : null
+  const roots = rooted ? nailsAt.map((_, i) => loadRoot(k, `${key}-root-${i}`, cfg.paintRoot, s, rootShares, i)) : null
   const knob = cave && !roots ? load(`${key}-knob`, () => bakeKnob(s, pal)) : null
-  const attachX = BOARD_W * VINE_ATTACH_FRAC * s
-  const nailY = (cave ? PAD_ATTACH_Y : VINE_NAIL_Y) * s
   const closeX = (BOARD_W / 2 - (cave ? PAD_CLOSE_INSET : CLOSE_INSET + CLOSE_SIZE / 2)) * s
   const closeY = (cave ? PAD_CLOSE_Y : CLOSE_INSET + CLOSE_SIZE / 2) * s
   return {
@@ -871,26 +913,37 @@ function bakeSprites(k, cfg, s, look, pal) {
     leaves,
     knob,
     roots,
+    rootShares,
+    exitsAt,
     leafStemAnchorX: (2 * leafPad) / leafW - 1,
     vignette,
     boardH,
     boardAnchorY: (2 * pad) / (boardH + pad * 2 + hangRoom) - 1,
     tagsAt: [{ x: -tagHalfGap, y: tagsY }, { x: tagHalfGap, y: tagsY }],
     closeAt: { x: closeX, y: closeY },
-    nailsAt: [{ x: -attachX, y: nailY }, { x: attachX, y: nailY }]
+    nailsAt
   }
 }
 //
-// A root it hangs on (see ROOT_W), loaded on this k once: its picture
-// ROOT_W px wide (as long as it is so), grained, a texture of its own
-// (laid on a strip: its picture's coordinates are the texture's own).
+// How long a root's way is at rest (see ROOT_W: the board hanging still at
+// its rest height) and where on it, as shares of that, it goes into the
+// board and comes out of it.
 //
-function loadRoot(k, name, src, s, i) {
+function sharesOf(k, s, boardH, nailY) {
+  const over = k.height() / 2 - boardH / 2 + nailY - ROOT_TOP * s
+  const inside = boardH - ROOT_EXIT * s - nailY
+  const long = over + inside + (ROOT_EXIT + ROOT_TAIL) * s
+  return { long, entry: over / long, exit: (over + inside) / long }
+}
+//
+// A root it hangs on (see ROOT_W), painted and loaded on this k once:
+// ROOT_W px wide, as long as its way at rest, ROOT_BAKE times finer,
+// grained, a texture of its own (laid on a strip: its picture's
+// coordinates are the texture's own).
+//
+function loadRoot(k, name, paint, s, shares, i) {
   if (k.getSprite(name)) return name
-  const canvas = newCanvas(ROOT_W * s, src.height * ROOT_W * s / src.width)
-  const ctx = canvas.getContext('2d')
-  ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(src, 0, 0, canvas.width, canvas.height)
+  const canvas = paint(ROOT_W * s * ROOT_BAKE, shares.long * ROOT_BAKE, ROOT_SEED + i, shares.entry, shares.exit)
   applyForestFilmGrainToCanvas(canvas, ROOT_SEED + i)
   k.loadSprite(name, canvas, { singular: true, filter: 'linear' })
   return name
@@ -943,25 +996,56 @@ function paintDrawnBoard(ctx, pad, w, boardH, s, pal) {
 }
 //
 // The board of a look: the forest plank, the cave's pad leaf or, when the
-// cave look is given a plate painter, its plate.
+// cave look is given a plate painter, its plate (the holes its roots
+// pierce it through in it: board-local spots).
 //
-function bakeLookBoard(text, s, boardH, hangRoom, pal, cave, plate, top) {
-  if (plate) return bakePlateBoard(text, s, boardH, hangRoom, pal, plate, top)
+function bakeLookBoard(text, s, boardH, hangRoom, pal, cave, plate, top, holes) {
+  if (plate) return bakePlateBoard(text, s, boardH, hangRoom, pal, plate, top, holes)
   return cave ? bakePadBoard(text, s, boardH, hangRoom, pal) : bakeBoard(text, s, boardH, pal)
 }
 //
 // The cave board as a plate (painted by the caller) with the painted
 // question.
 //
-function bakePlateBoard(text, s, boardH, hangRoom, pal, plate, top) {
+function bakePlateBoard(text, s, boardH, hangRoom, pal, plate, top, holes) {
   const pad = BAKE_PAD * s
   const w = BOARD_W * s
   const canvas = newCanvas(w + pad * 2, boardH + pad * 2 + hangRoom)
   const ctx = canvas.getContext('2d')
   paintScaledPlate(ctx, plate, pad, pad, w, boardH, s, PAD_SEED)
+  holes.forEach((hole, i) => paintHole(ctx, pad + w / 2 + hole.x, pad + hole.y, s, pal, i))
   paintQuestion(ctx, text, pad, w, s, pal, top)
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
   return canvas
+}
+//
+// A hole a root pierces the plate through (see HOLE_R): dark, its lower
+// lip lit, a few cracks off it.
+//
+function paintHole(ctx, x, y, s, pal, seed) {
+  const rng = createSeededRandom(PAD_SEED + seed)
+  const r = HOLE_R * s
+  ctx.save()
+  ctx.strokeStyle = pal.hole
+  ctx.lineWidth = Math.max(1, s)
+  ctx.lineCap = 'round'
+  for (let i = 0; i < HOLE_CRACKS; i++) {
+    const a = rng() * Math.PI * 2
+    ctx.beginPath()
+    ctx.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r * HOLE_FLAT)
+    ctx.lineTo(x + Math.cos(a) * r * (1 + HOLE_CRACK), y + Math.sin(a) * r * HOLE_FLAT * (1 + HOLE_CRACK))
+    ctx.stroke()
+  }
+  ctx.fillStyle = pal.hole
+  ctx.beginPath()
+  ctx.ellipse(x, y, r, r * HOLE_FLAT, 0, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.strokeStyle = pal.holeRim
+  ctx.lineWidth = HOLE_RIM_W * s
+  ctx.beginPath()
+  ctx.ellipse(x, y, r, r * HOLE_FLAT, 0, 0, Math.PI)
+  ctx.stroke()
+  ctx.restore()
 }
 //
 // A plate painted as on a full-size board and drawn `s` as big on a

@@ -196,7 +196,7 @@ let built = Promise.resolve()
 // dev scene.
 //
 const KEY_KEPT = 'cave.inhabitants'
-const KEEP_VERSION = 11
+const KEEP_VERSION = 12
 const PAGE_HIDE = 'pagehide'
 //
 // Draw order: the back wall, the fireflies (behind the soil: they fly
@@ -211,11 +211,12 @@ const PAGE_HIDE = 'pagehide'
 // and its plants: they run behind the leaves), the depths' stone (behind
 // the soil and its grass too: its foot sunk in them), terrain, the lake water,
 // what is on its surface (the fish's splashes, the water striders), the
-// mushroom's fireflies, the hero and creatures (player z), the stones in
-// front of him, the frame.
+// mushroom's fireflies, the hero and creatures (player z), the wandering
+// fireflies in front of him (Z_FIREFLIES), the stones in front of him,
+// the frame.
 //
 const Z_WORLD = 0
-const Z_FIREFLIES = Z_WORLD + 0.2
+const Z_FIREFLIES = CFG.visual.zIndex.player + 0.2
 const Z_DROWN_HERO = Z_WORLD + 0.375
 const Z_TERRAIN = Z_WORLD + 0.4
 //
@@ -388,7 +389,9 @@ const Z_OVER_DARK = Z_DARK + 0.05
 // The bodies' shadows on the far walls (cave-dark.js): right over the
 // backdrop, under all else. The hero is never lost in the dark: where it
 // leaves him less than HERO_SEEN of his light he is drawn again over it,
-// whole, that bright (where he is lit as much already, not at all).
+// whole, that bright (where he is lit as much already, not at all) — but
+// under the pool's water what is in it (he wades in it, darkened through
+// it) —, and the white fireflies he breaks into, as bright.
 //
 const Z_DARK_SHADOWS = Z_WORLD + 0.1
 const Z_HERO_SEEN = Z_OVER_DARK + 0.01
@@ -1145,6 +1148,7 @@ function build(k, opts) {
   inst.pool = Pool.create(k)
   inst.mud = Mud.create({ k, feet: Layout.HERO_FEET_DY, tall: POOL_HEAD })
   inst.poolBank = () => Pool.drawBank(inst.pool)
+  inst.poolUnder = () => Pool.drawUnder(inst.pool)
   inst.upperLake = UpperLake.create(k)
   inst.drip = Drip.create({ k, holes: Layout.CHAMBER_DRIPS.map(spot => dripHole(inst, spot)), onHit: (x, y) => onDripHit(inst, x, y) })
   inst.bridge = StriderBridge.create({ k, striders: inst.striders, from: Pads.crownLine(pads).span().x2, to: Layout.BANK_TIP_X2, stop: inst.trumpet.x })
@@ -1181,7 +1185,7 @@ function onUpdate(inst) {
   else if (inst.inTrumpet) holdInTrumpet(inst)
   else if (FlyLift.isOn(inst.lift)) holdInLift(inst, char)
   else char?.exists?.() && updateHero(inst, char)
-  Fireflies.onUpdate(inst.fireflies, heroPos(inst))
+  Fireflies.onUpdate(inst.fireflies, heroPos(inst), isHeroAirborne(inst))
   updateEco(inst)
   updateRunners(inst)
   updateJumpers(inst)
@@ -3276,6 +3280,7 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_OVER_DARK), { draw: () => inst.glowShroom && GlowShroom.onDrawGlow(inst.glowShroom) }])
   k.add([k.z(Z_OVER_DARK), { draw: () => Pool.onDrawGlow(inst.pool) }])
   k.add([k.z(Z_HERO_SEEN), { draw: () => drawHeroSeen(inst) }])
+  k.add([k.z(Z_HERO_SEEN), { draw: () => DeathFireflies.onDrawOver(inst.deathFlies, (x, y) => Math.max(0, HERO_SEEN - Dark.lightAt(inst.dark, x, y))) }])
   k.add([k.z(Z_STONE), { draw: () => Stone.onDraw(inst.stone, inst.drawView) }])
   k.add([k.z(Z_NEWTS), { draw: () => Eco.onDrawNewts(inst.eco, inst.drawView) }])
   k.add([k.z(Z_NEWT_PLANTS), { draw: () => shows(inst, Layers.LAYER.ROCK_PLANTS) && Front.onDraw(inst.front, inst.drawView, Front.FRONT_PART.ROCK_PLANTS) }])
@@ -3294,12 +3299,14 @@ function addDrawLayers(inst) {
 }
 //
 // The hero over the dark (see HERO_SEEN) where it (Dark.lightAt at his
-// middle) leaves him less light than that.
+// middle) leaves him less light than that — what of him is in the pool's
+// water left as it is (seen through it).
 //
 function drawHeroSeen(inst) {
   const hero = heroPos(inst)
-  if (!hero || !inst.dark) return
-  Dark.lightAt(inst.dark, hero.x, hero.y + HERO_MID_DY) < HERO_SEEN && Hero.drawHeroOver(inst.heroInst, HERO_SEEN)
+  if (!hero || !inst.dark || Dark.lightAt(inst.dark, hero.x, hero.y + HERO_MID_DY) >= HERO_SEEN) return
+  const wading = Pool.holds(inst.pool, hero.x, hero.y + Layout.HERO_FEET_DY)
+  Hero.drawHeroOver(inst.heroInst, HERO_SEEN, wading ? inst.poolUnder : null)
 }
 function drawWorld(inst) {
   const view = inst.drawView

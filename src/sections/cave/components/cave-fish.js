@@ -197,7 +197,9 @@ const MIN_DEPTH = 60
 // LEAP_VX px/s along. It gives up after HUNT_GIVE_UP s or once the
 // firefly has been gone LOSE_TIME s; between hunts it rests
 // COOLDOWN..+RANGE s. The mouth gapes within GAPE_R px of the prey and
-// eats it within CATCH_R px — but never a firefly of the swarm: one
+// eats it only once its snout touches it — CATCH_R px from it, along the
+// way the snout went that frame (a fast leap never jumps past it) — but
+// never a firefly of the swarm: one
 // of those dodges the leap once the mouth is within DODGE_R px of it (so
 // the snap goes into thin air).
 //
@@ -267,7 +269,7 @@ const LOSE_TIME = 0.8
 const COOLDOWN = 3
 const COOLDOWN_RANGE = 6
 const GAPE_R = 70
-const CATCH_R = 10
+const CATCH_R = 5
 const DODGE_R = 34
 const MOUTH_EASE = 14
 //
@@ -1450,6 +1452,8 @@ function leap(inst, p, atSwarm) {
 //
 function fly(inst, ctx, dt) {
   const head = inst.joints[0]
+  const fromX = head.x
+  const fromY = head.y
   inst.lastHeadY = head.y
   inst.vel.y += GRAVITY * dt
   head.x += inst.vel.x * dt
@@ -1457,10 +1461,22 @@ function fly(inst, ctx, dt) {
   Swim.setDir(inst.h, inst.vel.x, inst.vel.y, 0)
   inst.beat += BEAT_HZ * inst.tempo * FULL_TURN * dt
   if (!inst.prey || !ctx.prey.includes(inst.prey)) return
-  const reach = ctx.swarmPrey.includes(inst.prey) ? DODGE_R : CATCH_R * inst.size
-  if (!nearPrey(inst, reach)) return
+  const swarm = ctx.swarmPrey.includes(inst.prey)
+  if (swarm ? !nearPrey(inst, DODGE_R) : !touchesPrey(inst, fromX, fromY)) return
   ctx.onCatch(inst.prey)
   inst.prey = null
+}
+//
+// Whether its snout touched its prey this frame (see CATCH_R): on its way
+// from (fromX, fromY) to where it is now.
+//
+function touchesPrey(inst, fromX, fromY) {
+  const head = inst.joints[0]
+  const dx = head.x - fromX
+  const dy = head.y - fromY
+  const long = dx * dx + dy * dy
+  const t = long > 0 ? Math.max(0, Math.min(1, ((inst.prey.x - fromX) * dx + (inst.prey.y - fromY) * dy) / long)) : 0
+  return Math.hypot(inst.prey.x - fromX - dx * t, inst.prey.y - fromY - dy * t) < CATCH_R
 }
 function nearPrey(inst, r) {
   const head = inst.joints[0]

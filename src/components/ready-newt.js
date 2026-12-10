@@ -1,5 +1,3 @@
-import { getRGB } from '../utils/helper.js'
-import { CAVE_CFG } from '../sections/cave/cfg.js'
 import * as Newt from '../sections/cave/components/cave-newt.js'
 import * as EcoAtlas from '../sections/cave/utils/cave-eco-atlas.js'
 import * as Habitat from '../sections/cave/utils/cave-habitat.js'
@@ -10,9 +8,7 @@ import * as Sense from '../sections/cave/utils/cave-eco-sense.js'
 // stones as the background painted them (cfg.ground; Habitat.along: its
 // feet on their tops, its body gliding over them) across the view, EDGE
 // px in from either side, a pen it never leaves (no burrow to go down, no
-// wall to climb). That ground's line, what its feet find, is drawn over it
-// as a red line (as the cave's walkers' rays, cave-eco-ray.js: a point
-// every LINE_STEP px, LINE_W px wide). It darts to and fro along it and, every
+// wall to climb). The hero on the screen walks the same ground (walkY). It darts to and fro along it and, every
 // REST_EVERY..+RANGE s, waits where it is for REST..+RANGE s, lying down
 // on the ground. It is told of nothing (CALM): no danger, no prey, no
 // rival — the hero is nothing to it, it never bites him. It thinks every
@@ -21,8 +17,6 @@ import * as Sense from '../sections/cave/utils/cave-eco-sense.js'
 // MAX_DT only.
 //
 const EDGE = 40
-const LINE_STEP = 4
-const LINE_W = 1.5
 const REST_EVERY = 6
 const REST_EVERY_RANGE = 8
 const REST = 2
@@ -61,8 +55,7 @@ export function create(cfg) {
     thinkAt: 0,
     since: 0,
     restIn: REST_EVERY + Math.random() * REST_EVERY_RANGE,
-    line: lineOf(k, floor),
-    lineColor: getRGB(k, CAVE_CFG.eco.colors.ray)
+    floor
   }
   return inst
 }
@@ -91,21 +84,22 @@ export function onUpdate(inst, dt) {
 }
 
 /**
- * Draws the newt and, over it, its ground's line (in the view's own px:
- * the scene tree's scale applies).
+ * Draws the newt (in the view's own px: the scene tree's scale applies).
  * @param {Object} inst - Ready newt inst
  */
 export function onDraw(inst) {
   Newt.onDraw(inst.newt, inst.k, inst.parts, inst.view)
-  inst.k.drawLines({ pts: inst.line, width: LINE_W, color: inst.lineColor })
 }
-//
-// Its floor's ground as a line (see LINE_STEP), read off it once.
-//
-function lineOf(k, floor) {
-  const pts = []
-  for (let x = floor.x1; x <= floor.x2; x += LINE_STEP) pts.push(k.vec2(x, Habitat.topY(floor, x)))
-  return pts
+
+/**
+ * The line a body rides over the screen's ground at X (the moss and the
+ * stones' upper edge, eased: Habitat.along) — the hero walks it too.
+ * @param {Object} inst - Ready newt inst
+ * @param {number} x - X in the view's px
+ * @returns {number} Y in the view's px
+ */
+export function walkY(inst, x) {
+  return Habitat.walkY(inst.floor, x)
 }
 //
 // Its thoughts, told of nothing (CALM); the next ones THINK s on.

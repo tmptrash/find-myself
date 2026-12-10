@@ -31,6 +31,19 @@ export const CAVE_CFG = {
     // The slug's slime trail on the soil (cave-slug.js): a faint wet sheen.
     //
     slime: '#d6e8e2',
+    //
+    // The roots the menu's restart plate hangs on (cave-dialog-root.js):
+    // the cave's golden-tan roots — lit side, body, shaded side, contour
+    // and fibres — and the holes they pierce the plate through.
+    //
+    dialogRoot: {
+      light: '#d9bd86',         // Lit side of a strand, pale gold
+      base: '#a27d4c',          // A strand's own tan
+      dark: '#5c4128',          // Its shaded side, dark umber
+      line: '#2b1d14',          // Contour and fibres, brown-black
+      hole: '#140c08',          // A hole through the plate, near-black soil
+      holeRim: '#7a5a3f'        // The crumbled lit lip under a hole
+    },
     devSoil: '#4a3226',         // The slug's dev scene (slug-dev.js): its test floors
     //
     // The sand on the beds under water (cave-sand.js: the upper lake's, the
@@ -780,7 +793,7 @@ export const CAVE_CFG = {
     // of them never leave it (the chamber keeps some light).
     //
     population: {
-      glowAphid: { start: 7, low: 7, most: 7, keep: 2, every: [5, 8] },
+      glowAphid: { start: 12, low: 12, most: 12, keep: 3, every: [5, 8] },
       worm: { start: 4, low: 3, most: 4, every: [40, 50] },
       louse: { start: 8, low: 6, most: 9, every: [35, 45] },
       blindNewt: { start: 2, low: 2, most: 2, every: [25, 20] }

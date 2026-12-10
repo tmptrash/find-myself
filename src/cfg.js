@@ -785,8 +785,9 @@ export const CFG = {
           vineLight: PALETTE.rose1,
           twig: PALETTE.brown0,
           twigHover: PALETTE.red3,
-          note: PALETTE.gray5,
-          root: PALETTE.gray4,          // The roots it hangs on, their picture muted to the cave's dark
+          note: PALETTE.gray3,
+          hole: '#140c08',              // A hole a root pierces the plate through, near-black soil
+          holeRim: PALETTE.rose0,       // The crumbled lip under that hole
           veil: '#05101a'               // What its veil darkens the cave to: a deep blue-green black
         },
         //

@@ -110,7 +110,7 @@ export function create(k) {
   const sand = bakedFor.get(k) ?? bakeSand(k, look, bedAt, water.x1, water.x2 - 1, spec.level)
   bakedFor.set(k, sand)
   const algae = Lake.createAlgaeField(k, { paint: COLORS.paint, x1: water.x1, x2: water.x2, surfaceY: spec.level, bedAt: x => Sand.topAt(look, bedAt, x), tufts: ALGAE })
-  return { k, water, x1: water.x1, x2: water.x2, level: spec.level, floor, sand, algae, bank: bankShape(k, water.x1, water.x2, spec.level), halo: getRGB(k, COLORS.glowHalo), glow: CaveGlow.create(k) }
+  return { k, water, x1: water.x1, x2: water.x2, level: spec.level, floor, sand, algae, bank: bankShape(k, water.x1, water.x2, spec.level), under: { pos: k.vec2(water.x1, spec.level), width: water.x2 - water.x1, height: BED_LOOK }, halo: getRGB(k, COLORS.glowHalo), glow: CaveGlow.create(k) }
 }
 
 /**
@@ -181,6 +181,16 @@ export function surfaceAt(inst, x) {
  */
 export function drawBank(inst) {
   inst.k.drawPolygon(inst.bank)
+}
+
+/**
+ * Draws all of it under its level: its banks' soil and its water, down to
+ * its bed (BED_LOOK px) — what of the hero wading in it is in it.
+ * @param {Object} inst - Pool instance
+ */
+export function drawUnder(inst) {
+  inst.k.drawPolygon(inst.bank)
+  inst.k.drawRect(inst.under)
 }
 
 /**

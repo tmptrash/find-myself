@@ -40,9 +40,11 @@ import * as Plants from '../utils/cave-plants.js'
 // (cfg.way: its `open` set once the eye is blind). The way open, every one
 // still on the eye's near side leaves its plant at once and runs (RUSH
 // times its pace) to the glade past the eye — a plant on its floor between
-// GLADE_IN and DRIFT_PAST px past it, the one with the fewest on it — and
-// from then on they creep on down past it as they will, DRIFT_PAST px past
-// it at the most, and feed on either side of it — but the last `way.keep`
+// GLADE_IN px past it and the corridor's right thorn shooter (DRIFT_PAST
+// px past it), the one farthest from every plant an aphid is on there
+// (so they spread along all of it, not crowd by the eye) — and from then
+// on they creep on down past it as they will, DRIFT_PAST px past it at the
+// most, and feed there, never coming back by it — but the last `way.keep`
 // on the eye's near side (`way.home` of them there now, told by
 // cave-eco.js) never leave it: the chamber keeps a little light.
 // Now and then (PROBE_CHANCE of the times it moves on), one living within
@@ -50,8 +52,9 @@ import * as Plants from '../utils/cave-plants.js'
 // (Layout.GUARD_EYE_X) tries to get by it: it sets off for the plant on
 // its floor past the eye nearest to it (PROBE_PAST px past it at least),
 // up over the eye's mound — and is caught and thrown back (its fence then
-// keeps it from trying again); the eye busy, it turns back at its foot
-// (see BAR): while the way is shut none gets by.
+// keeps it from trying again for FENCE_TIME..+RANGE s: they try again and
+// again); the eye busy, it turns back at its foot (see BAR): while the way
+// is shut none gets by.
 // Now and then (PERCH_CHANCE of the times it moves on) it leaves its
 // plant for a perch on its floor within PERCH_REACH px — a host with no
 // food (perch: it creeps on up it without a stop to its highest spot,
@@ -70,8 +73,8 @@ import * as Plants from '../utils/cave-plants.js'
 // tumbling (TUMBLE rad/s) — moved in steps of at most FLY_STEP s (out of
 // sight it is moved seldom and far) — and, down on its floor again, walks
 // to the nearest plant on that side of the eye (one with LEAVE_FOOD at
-// least, else any). It never goes past that eye again (its fence: no
-// host beyond it is ever its way).
+// least, else any). For a while it does not go past that eye again (its
+// fence: no host beyond it is its way, FENCE_TIME..+RANGE s).
 // Nor does it walk through the pool in the chamber's pocket
 // (Habitat.poolSpan): a host it could get to only by wading it (its foot
 // beyond the water, or within POOL_SHORE px of it) is never its way.
@@ -124,7 +127,9 @@ const PERCH_CHANCE = 0.25
 const PROBE_CHANCE = 0.06
 const DRIFT_CHANCE = 0.18
 const DRIFT_SHORT = 130
-const DRIFT_PAST = 520
+const DRIFT_PAST = Layout.GUARD_EYE_X - Layout.THORN_SHOOTERS[Layout.THORN_SHOOTERS.length - 1].x
+const FENCE_TIME = 25
+const FENCE_TIME_RANGE = 20
 const GLADE_IN = 40
 const RUSH = 3
 const PROBE_REACH = 450
@@ -264,6 +269,7 @@ export function isPerch(host) {
 export function think(inst, dt, scared) {
   const host = inst.hosts[inst.host]
   inst.energy = Math.max(0, inst.energy - BURN * dt)
+  inst.fence && (inst.fence.left -= dt) <= 0 && (inst.fence = null)
   scared && (inst.still = FREEZE)
   if (inst.state !== STATE.FEED) return
   const bite = Math.min(host.food, EAT * dt)
@@ -332,7 +338,7 @@ export function seize(inst) {
 export function toss(inst, fromX) {
   const side = Math.sign(inst.x - inst.hosts[inst.host].x) || Math.sign(inst.x - fromX) || 1
   inst.held = false
-  inst.fence = { x: fromX, side }
+  inst.fence = fenceAt(fromX, side)
   inst.vx = side * (TOSS_X + Math.random() * TOSS_X_RANGE)
   inst.vy = -TOSS_UP
   inst.state = STATE.FLY
@@ -604,16 +610,40 @@ function richerHost(inst) {
 // the eye already, or on its way there).
 //
 function gladeHost(inst) {
-  const eye = Layout.GUARD_EYE_X
-  if (!mayCross(inst) || inst.x <= eye || inst.rushing) return -1
+  if (!mayLeaveHome(inst) || inst.rushing) return -1
   let best = -1
+  let far = -1
   for (let i = 0; i < inst.hosts.length; i++) {
     const host = inst.hosts[i]
-    if (host.perch || host.floor !== inst.floor || host.x > eye - GLADE_IN || host.x < eye - DRIFT_PAST || !canReach(inst, host)) continue
-    const fewer = best < 0 || host.sitters < inst.hosts[best].sitters || (host.sitters === inst.hosts[best].sitters && Math.random() < HALF)
-    fewer && (best = i)
+    if (!isGlade(inst, host)) continue
+    const d = gladeGap(inst, host)
+    if (d <= far) continue
+    far = d
+    best = i
   }
   return best
+}
+function isGlade(inst, host) {
+  const eye = Layout.GUARD_EYE_X
+  return !host.perch && host.floor === inst.floor && host.x <= eye - GLADE_IN && host.x >= eye - DRIFT_PAST && canReach(inst, host)
+}
+//
+// How far a glade's plant is from the nearest glade plant an aphid is on
+// (as far as the glade is long when none is).
+//
+function gladeGap(inst, host) {
+  let gap = DRIFT_PAST - (Layout.GUARD_EYE_X - host.x)
+  for (let i = 0; i < inst.hosts.length; i++) {
+    const other = inst.hosts[i]
+    other.sitters > 0 && isGlade(inst, other) && (gap = Math.min(gap, Math.abs(other.x - host.x)))
+  }
+  return gap
+}
+//
+// A fence at a stalk-eye's foot (x), on its `side`, for FENCE_TIME..+RANGE s.
+//
+function fenceAt(x, side) {
+  return { x, side, left: FENCE_TIME + Math.random() * FENCE_TIME_RANGE }
 }
 //
 // The next plant on toward the guarding stalk-eye (see DRIFT_CHANCE): the
@@ -623,7 +653,7 @@ function gladeHost(inst) {
 //
 function driftHost(inst) {
   const eye = Layout.GUARD_EYE_X
-  const stop = mayCross(inst) ? eye - DRIFT_PAST : eye + DRIFT_SHORT
+  const stop = inst.way.open && (inst.x < eye || mayLeaveHome(inst)) ? eye - DRIFT_PAST : eye + DRIFT_SHORT
   if (inst.x < stop) return -1
   let best = -1
   for (let i = 0; i < inst.hosts.length; i++) {
@@ -660,19 +690,19 @@ function canReach(inst, host) {
   return dry && (!inst.fence || inst.way.open || (host.x - inst.fence.x) * inst.fence.side > 0)
 }
 //
-// Whether a host lies past the guarding stalk-eye from it while the way
-// past it is barred (see DRIFT_PAST).
+// Whether a host lies past the guarding stalk-eye from it while it may
+// not go by it that way (see mayLeaveHome: one come over never goes back).
 //
 function isBarred(inst, host) {
   const eye = Layout.GUARD_EYE_X
-  return !mayCross(inst) && (inst.x - eye) * (host.x - eye) < 0
+  return (inst.x - eye) * (host.x - eye) < 0 && !(mayLeaveHome(inst) && host.x < eye)
 }
 //
-// Whether it may go past the guarding stalk-eye: the way open, and it on
-// the far side of it already, or more than `way.keep` on its near side.
+// Whether it may leave its home past the guarding stalk-eye: the way
+// open, it on the home's side of it, more than `way.keep` there.
 //
-function mayCross(inst) {
-  return inst.way.open && (inst.x < Layout.GUARD_EYE_X || inst.way.home > inst.way.keep)
+function mayLeaveHome(inst) {
+  return inst.way.open && inst.x > Layout.GUARD_EYE_X && inst.way.home > inst.way.keep
 }
 //
 // Whether going to a host takes it from its home's side of the guarding
@@ -768,7 +798,7 @@ function isAtBar(inst, host) {
 }
 function turnAtBar(inst) {
   inst.x = Layout.GUARD_EYE_X + BAR
-  inst.fence = { x: Layout.GUARD_EYE_X, side: 1 }
+  inst.fence = fenceAt(Layout.GUARD_EYE_X, 1)
   const to = hostPast(inst)
   if (to < 0) return
   inst.hosts[inst.host].sitters--

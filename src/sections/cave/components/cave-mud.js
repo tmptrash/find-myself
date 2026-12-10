@@ -19,10 +19,10 @@ import { CAVE_CFG } from '../cfg.js'
 // the way to the mud's dark side (LEG_TONE of the way from its dark to its
 // light: as dark as the blotches on him); the rest of him stained toward the
 // mud's tan by up to STAIN; none of it over the water's line on him
-// (LINE_SOFT px soft; all over him: a line OVER_ALL px over him); his
-// outline, his legs' outline, his eyes' rims and pupils (darker than INK:
-// his body's outline is #4D4740, his legs' #605B54, his body far lighter)
-// stay as they are — the mud lies within his contour, never over it.
+// (LINE_SOFT px soft; all over him: a line OVER_ALL px over him), his
+// outline too (as dark as it is under the mud) — but his eyes stay clean
+// (u_eyeA, u_eyeB: where they are in the frame drawn, Hero.framedUniform;
+// EYE_SOFT px soft at their rims).
 //
 const SHADER = 'cave0-mud'
 const CLEAN_RUN = 1400
@@ -35,7 +35,7 @@ const SOFT = 0.12
 const STAIN = 0.55
 const LINE_SOFT = 3
 const OVER_ALL = 1000
-const INK = [0.36, 0.5]
+const EYE_SOFT = 0.75
 const LEG_MUD = 0.95
 const LEG_TONE = 0.3
 const BYTE_MAX = 255
@@ -56,6 +56,11 @@ uniform vec3 u_dark;
 uniform vec3 u_stain;
 uniform float u_byte;
 uniform float u_dim;
+uniform vec3 u_eyeA;
+uniform vec3 u_eyeB;
+float eyeAt(vec2 px, vec3 eye) {
+  return eye.z <= 0.0 ? 0.0 : 1.0 - smoothstep(eye.z - ${EYE_SOFT}, eye.z + ${EYE_SOFT}, length(px - eye.xy));
+}
 float hash(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
   p += dot(p, p + 45.32);
@@ -72,13 +77,14 @@ vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
   if (c.a <= 0.0 || u_dirt <= 0.0) return vec4(c.rgb * u_dim, c.a);
   float wet = smoothstep(u_line - ${LINE_SOFT}.0, u_line + ${LINE_SOFT}.0, pos.y);
   if (wet <= 0.0) return vec4(c.rgb * u_dim, c.a);
-  vec2 p = (uv - u_frame) / u_frameSize * u_size / ${SPOT.toFixed(1)};
+  vec2 px = (uv - u_frame) / u_frameSize * u_size;
+  vec2 p = px / ${SPOT.toFixed(1)};
   float n = noise(p) * 0.6 + noise(mat2(0.8, -0.6, 0.6, 0.8) * p * 2.7 + 3.1) * 0.4;
   float edge = 1.0 - u_dirt * ${COVER};
   float blot = mix(smoothstep(edge, edge + ${SOFT}, n), u_dirt * ${LEG_MUD}, u_legs);
   vec3 rgb = c.rgb / c.a;
   float lum = dot(rgb, vec3(0.299, 0.587, 0.114));
-  float keep = smoothstep(${INK[0]}, ${INK[1]}, lum) * wet;
+  float keep = wet * (1.0 - max(eyeAt(px, u_eyeA), eyeAt(px, u_eyeB)));
   vec3 mud = mix(u_dark, u_light, mix(noise(p * 3.3 + 9.0), ${LEG_TONE}, u_legs)) / u_byte * (0.55 + 0.45 * lum);
   vec3 stained = rgb * mix(vec3(1.0), u_stain / u_byte, u_dirt * ${STAIN});
   rgb = mix(rgb, mix(stained, mud, blot), keep);
@@ -173,7 +179,7 @@ export function lookOf(inst, y) {
 // drawn) or for his legs (1).
 //
 function uniformOf(k, legs) {
-  return { u_frame: k.vec2(0, 0), u_frameSize: k.vec2(1, 1), u_size: k.vec2(1, 1), u_legs: legs, u_dirt: 0, u_line: 0, u_light: k.rgb(...parseHex(C.light)), u_dark: k.rgb(...parseHex(C.dark)), u_stain: k.rgb(...parseHex(C.stain)), u_byte: BYTE_MAX, u_dim: 1 }
+  return { u_frame: k.vec2(0, 0), u_frameSize: k.vec2(1, 1), u_size: k.vec2(1, 1), u_legs: legs, u_dirt: 0, u_line: 0, u_light: k.rgb(...parseHex(C.light)), u_dark: k.rgb(...parseHex(C.dark)), u_stain: k.rgb(...parseHex(C.stain)), u_byte: BYTE_MAX, u_dim: 1, u_eyeA: k.rgb(0, 0, 0), u_eyeB: k.rgb(0, 0, 0) }
 }
 function setDirt(u, dirt, line) {
   u.u_dirt = dirt

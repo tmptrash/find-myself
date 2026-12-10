@@ -1,12 +1,18 @@
+import { getRGB } from '../utils/helper.js'
+import { CAVE_CFG } from '../sections/cave/cfg.js'
 import * as Newt from '../sections/cave/components/cave-newt.js'
 import * as EcoAtlas from '../sections/cave/utils/cave-eco-atlas.js'
 import * as Habitat from '../sections/cave/utils/cave-habitat.js'
 import * as Sense from '../sections/cave/utils/cave-eco-sense.js'
 //
 // The blind newt of the ready screen: the cave's own newt (cave-newt.js)
-// on the screen's ground — a bare floor of its own (Habitat.flat) across
-// the view, EDGE px in from either side, a pen it never leaves (no burrow
-// to go down, no wall to climb). It darts to and fro along it and, every
+// on the screen's ground — a bare floor of its own along the moss and the
+// stones as the background painted them (cfg.ground; Habitat.along: its
+// feet on their tops, its body gliding over them) across the view, EDGE
+// px in from either side, a pen it never leaves (no burrow to go down, no
+// wall to climb). That ground's line, what its feet find, is drawn over it
+// as a red line (as the cave's walkers' rays, cave-eco-ray.js: a point
+// every LINE_STEP px, LINE_W px wide). It darts to and fro along it and, every
 // REST_EVERY..+RANGE s, waits where it is for REST..+RANGE s, lying down
 // on the ground. It is told of nothing (CALM): no danger, no prey, no
 // rival — the hero is nothing to it, it never bites him. It thinks every
@@ -15,6 +21,8 @@ import * as Sense from '../sections/cave/utils/cave-eco-sense.js'
 // MAX_DT only.
 //
 const EDGE = 40
+const LINE_STEP = 4
+const LINE_W = 1.5
 const REST_EVERY = 6
 const REST_EVERY_RANGE = 8
 const REST = 2
@@ -32,14 +40,15 @@ const CALM = Object.freeze({ danger: false, dangerX: 0, rival: null, prey: null,
  * @param {Object} cfg.k - Kaplay instance
  * @param {number} cfg.w - The view's width (its own px)
  * @param {number} cfg.h - The view's height
- * @param {number} cfg.groundY - Y of the ground line its feet stand on
+ * @param {Float32Array} cfg.ground - The ground's Y in each column of the view (the moss and the stones' tops)
  * @returns {Object} Ready newt inst
  */
 export function create(cfg) {
   const { k } = cfg
   const x1 = EDGE
   const x2 = cfg.w - EDGE
-  const floor = Habitat.flat(x1, x2, cfg.groundY)
+  const last = cfg.ground.length - 1
+  const floor = Habitat.along(x1, x2, x => cfg.ground[Math.max(0, Math.min(last, Math.round(x)))])
   const parts = EcoAtlas.bakeNewts(k)
   const newt = Newt.create({ floor, x: x1 + Math.random() * (x2 - x1), parts, holes: [], bare: true })
   Newt.keepWithin(newt, { x1, x2 })
@@ -51,7 +60,9 @@ export function create(cfg) {
     view: { left: 0, top: 0, right: cfg.w, bottom: cfg.h },
     thinkAt: 0,
     since: 0,
-    restIn: REST_EVERY + Math.random() * REST_EVERY_RANGE
+    restIn: REST_EVERY + Math.random() * REST_EVERY_RANGE,
+    line: lineOf(k, floor),
+    lineColor: getRGB(k, CAVE_CFG.eco.colors.ray)
   }
   return inst
 }
@@ -80,11 +91,21 @@ export function onUpdate(inst, dt) {
 }
 
 /**
- * Draws the newt (in the view's own px: the scene tree's scale applies).
+ * Draws the newt and, over it, its ground's line (in the view's own px:
+ * the scene tree's scale applies).
  * @param {Object} inst - Ready newt inst
  */
 export function onDraw(inst) {
   Newt.onDraw(inst.newt, inst.k, inst.parts, inst.view)
+  inst.k.drawLines({ pts: inst.line, width: LINE_W, color: inst.lineColor })
+}
+//
+// Its floor's ground as a line (see LINE_STEP), read off it once.
+//
+function lineOf(k, floor) {
+  const pts = []
+  for (let x = floor.x1; x <= floor.x2; x += LINE_STEP) pts.push(k.vec2(x, Habitat.topY(floor, x)))
+  return pts
 }
 //
 // Its thoughts, told of nothing (CALM); the next ones THINK s on.

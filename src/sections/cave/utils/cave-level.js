@@ -477,12 +477,13 @@ const RUNNER_EYE_UP = 22
 // their feet, in the air or on a wall on their own), the runners, the
 // flies. Every lamp by them throws its own of each onto the cave's far
 // walls, from the feet of one on the ground (a fly's in the air on its
-// own). Each aphid come by the chamber's stalk-eye into the corridor
-// lifts that corridor's dark (and its alone: cave-dark.js) by DARK_LIFT
-// (eased at DARK_LIFT_EASE a second): the whole colony come over lights
-// all of it, dimly — and the chamber it left is dark. The aphids are kept
-// between runs where they were (Eco.keep), so the level starts as lit as
-// it was left — not dark first.
+// own). The aphids come by the chamber's stalk-eye into the corridor
+// light it by their own lamps alone (cave-dark.js: round them, the dark
+// the deeper the farther from them, the soil lit at its face only); how
+// many have come (DARK_LIFT a one, eased at DARK_LIFT_EASE a second:
+// darkLift) lets the climber out of its pen (HAGGY_FREE). The aphids are
+// kept between runs where they were (Eco.keep), so the level starts as lit
+// as it was left — not dark first.
 //
 const DARK_REACH = 300
 const DARK_BODY = { runner: 9, hopper: 7, fly: 6 }
@@ -1141,7 +1142,7 @@ function build(k, opts) {
   createBodies(inst)
   createJumpers(inst)
   inst.glowShroom = GlowShroom.create(k)
-  inst.dark = Dark.create({ k, z: Z_DARK, getView, aphids: () => (shows(inst, Layers.LAYER.GLOW_APHID) ? inst.eco.aphids : NO_PREY), shades: out => darkShades(inst, out), ambient: () => inst.darkLift, showEdge: () => Layers.isOn(inst.layers, Layers.LAYER.DARK_EDGE), lamps: [...(inst.glowShroom ? [GlowShroom.lightOf(inst.glowShroom)] : []), ...Pool.lampsOf(inst.pool)] })
+  inst.dark = Dark.create({ k, z: Z_DARK, getView, aphids: () => (shows(inst, Layers.LAYER.GLOW_APHID) ? inst.eco.aphids : NO_PREY), shades: out => darkShades(inst, out), showEdge: () => Layers.isOn(inst.layers, Layers.LAYER.DARK_EDGE), lamps: [...(inst.glowShroom ? [GlowShroom.lightOf(inst.glowShroom)] : []), ...Pool.lampsOf(inst.pool)] })
   setMovingLines(inst)
   spawnHero(inst, startPose(inst))
   createHud(inst)

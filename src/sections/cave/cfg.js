@@ -776,11 +776,11 @@ export const CAVE_CFG = {
     // it a newcomer arrives every[0]..+every[1] s; `most` — never more
     // (between the two newcomers arrive far more seldom). The aphids
     // start spread evenly along their home, from the pool to the guarding
-    // stalk-eye; those that go over it are of the count still (the
-    // chamber they left stays dark).
+    // stalk-eye; those that go over it are of the count still, but `keep`
+    // of them never leave it (the chamber keeps some light).
     //
     population: {
-      glowAphid: { start: 7, low: 7, most: 7, every: [5, 8] },
+      glowAphid: { start: 7, low: 7, most: 7, keep: 2, every: [5, 8] },
       worm: { start: 4, low: 3, most: 4, every: [40, 50] },
       louse: { start: 8, low: 6, most: 9, every: [35, 45] },
       blindNewt: { start: 2, low: 2, most: 2, every: [25, 20] }
@@ -865,7 +865,7 @@ export const CAVE_CFG = {
   // src/utils/darkness.js): how much of its light the world there keeps
   // unlit by the entrance (`near`) and deepest in (`far`), the dark's hue
   // and its own air over it; the light of the glowing aphids (their glow's
-  // cyan, muted) and of the ambient they bring in. Dark enough that nothing
+  // cyan, muted). Dark enough that nothing
   // of the corridor's inside reads unlit — its way only felt.
   //
   dark: {
@@ -874,7 +874,6 @@ export const CAVE_CFG = {
     tint: '#7fa3bb',            // Cool blue-teal: the unlit cave goes blue-green-black, never grey
     air: '#03111a',             // The dark's air: a deep blue-green black added where it is dark
     aphid: '#9be6d8',           // An aphid's light: soft muted turquoise
-    ambient: '#7cc9bd',         // The light the aphids in the corridor bring to all of it
     glow: 0.14,                 // The aphids' colour laid on what they light fully (a sheen on the dark far walls)
     shroom: '#8ee8f4',          // The glowing mushrooms' light on the prong: cold pale cyan, their caps' own
     shroomHalo: '#c4f6ff',      // The glow round their caps, over the dark

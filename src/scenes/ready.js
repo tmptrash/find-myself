@@ -595,7 +595,7 @@ export function sceneReady(k) {
     // Combined static background — the darkened menu-bg picture plus the
     // bottom description text, baked once into a single full-screen sprite.
     //
-    buildReadyStaticSprite(k)
+    const ground = buildReadyStaticSprite(k)
     k.add([k.pos(0, 0), k.z(Z_SCENERY), { draw() { onDrawBg(k, spiderState) } }])
     k.add([k.pos(0, 0), k.z(Z_SCENERY + 0.5), { draw() { onDrawDescription(k) } }])
     //
@@ -655,10 +655,10 @@ export function sceneReady(k) {
     const hero = createReadyHero(k)
     readyEyeState.hero = hero
     //
-    // The blind newt darting to and fro on the ground the hero stands on
-    // (it never bites him).
+    // The blind newt darting to and fro over the moss and the stones on the
+    // ground the hero stands on (it never bites him).
     //
-    const newt = ReadyNewt.create({ k, w: VIEW_W, h: VIEW_H, groundY: hero.heroY + HERO_FEET_OFFSET_Y })
+    const newt = ReadyNewt.create({ k, w: VIEW_W, h: VIEW_H, ground })
     k.add([k.pos(0, 0), k.z(Z_NEWT), {
       update() { ReadyNewt.onUpdate(newt, k.dt()) },
       draw() { ReadyNewt.onDraw(newt) }
@@ -780,7 +780,8 @@ function onDrawDescription(k) {
 // canvas and loads it as a sprite: the scene background colour, the
 // menu-bg picture (moon, tree layers, rocks, roots, mushrooms) at the
 // darkening alpha the scene used to apply per frame, and the centred
-// description block with its drop shadow.
+// description block with its drop shadow. Returns the ground its newt
+// walks (the moss and the stones' tops: each column's Y).
 //
 function buildReadyStaticSprite(k) {
   const { canvas, ctx } = newBakeCanvas(MENU_BG_CANVAS_W, MENU_BG_CANVAS_H)
@@ -790,7 +791,7 @@ function buildReadyStaticSprite(k) {
   //
   ctx.fillStyle = CFG.visual.colors.ready.background
   ctx.fillRect(0, 0, MENU_BG_CANVAS_W, MENU_BG_CANVAS_H)
-  const { back, front } = generateMenuBackgroundLayers(CFG.visual.colors.ready.background, { skipMoon: true, clearSky: true, treeNight: READY_TREE_NIGHT, sharpTrees: true, treeGap: READY_TREE_GAP, backTrees: READY_BACK_TREES })
+  const { back, front, ground } = generateMenuBackgroundLayers(CFG.visual.colors.ready.background, { skipMoon: true, clearSky: true, treeNight: READY_TREE_NIGHT, sharpTrees: true, treeGap: READY_TREE_GAP, backTrees: READY_BACK_TREES, walk: true })
   ctx.globalAlpha = READY_BG_DARKEN_ALPHA
   ctx.drawImage(back, 0, 0)
   ctx.globalAlpha = 1
@@ -818,6 +819,7 @@ function buildReadyStaticSprite(k) {
   canvas.width = 0
   canvas.height = 0
   buildReadyDescriptionSprite(k)
+  return ground
 }
 //
 // The soil under the ground line laid over with the night soil (see

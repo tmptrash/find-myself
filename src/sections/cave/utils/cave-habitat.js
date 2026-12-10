@@ -30,6 +30,13 @@ const FOOT_RISE = 8
 const FOOT_BAND = 16
 const SLOPE_SPAN = 6
 const POOL_DEEP = 1
+//
+// A floor along a drawn ground (along): the line a body rides over it is
+// the ground's upper edge within RIDE_SPAN px either way, eased over as
+// much again — it glides over the moss's tufts and up over a stone, never
+// into it.
+//
+const RIDE_SPAN = 12
 const FLAT_ID = 'flat'
 let floors = null
 const pools = new Map()
@@ -44,16 +51,25 @@ export function get() {
 }
 
 /**
- * A floor of its own, level at Y from x1 to x2 — no platform, no cave
- * round it (the ready screen's ground: its newt walks it as a bare floor).
+ * A floor of its own along a drawn ground from x1 to x2 — no platform, no
+ * cave round it (the ready screen's moss and stones: its newt walks it as
+ * a bare floor): its top the ground as given, the line a body rides its
+ * upper edge, eased (see RIDE_SPAN).
  * @param {number} x1 - World X of its left end
  * @param {number} x2 - World X of its right end
- * @param {number} y - World Y of its line
+ * @param {(x: number) => number} at - The ground's world Y at a world X
  * @returns {{i: number, id: string, p: null, x1: number, x2: number, walk: Float32Array, top: Float32Array}}
  */
-export function flat(x1, x2, y) {
+export function along(x1, x2, at) {
   const count = Math.floor((x2 - x1) / STEP) + 1
-  return { i: 0, id: FLAT_ID, p: null, x1, x2, walk: new Float32Array(count).fill(y), top: new Float32Array(count).fill(y) }
+  const reach = Math.round(RIDE_SPAN / STEP)
+  const top = new Float32Array(count)
+  const high = new Float32Array(count)
+  const walk = new Float32Array(count)
+  for (let n = 0; n < count; n++) top[n] = at(x1 + n * STEP)
+  for (let n = 0; n < count; n++) high[n] = edgeOf(top, n, reach)
+  for (let n = 0; n < count; n++) walk[n] = meanOf(high, n, reach)
+  return { i: 0, id: FLAT_ID, p: null, x1, x2, walk, top }
 }
 
 /**
@@ -232,6 +248,26 @@ function isWallFoot(p, x, inward) {
   const top = Ground.topAt(p, x)
   const face = Layout.wallFaceOver(-inward, top - FOOT_BAND, top)
   return (face - x) * inward > -WALL_IN || Ground.topAt(p, x + inward * FOOT_RUN) - top > FOOT_RISE
+}
+//
+// The highest (least Y) of a line's samples within `reach` of n.
+//
+function edgeOf(line, n, reach) {
+  let y = Infinity
+  for (let i = Math.max(0, n - reach); i <= Math.min(line.length - 1, n + reach); i++) y = Math.min(y, line[i])
+  return y
+}
+//
+// The mean of a line's samples within `reach` of n.
+//
+function meanOf(line, n, reach) {
+  let sum = 0
+  let count = 0
+  for (let i = Math.max(0, n - reach); i <= Math.min(line.length - 1, n + reach); i++) {
+    sum += line[i]
+    count++
+  }
+  return sum / count
 }
 //
 // A floor's line at X, eased between its two nearest samples.

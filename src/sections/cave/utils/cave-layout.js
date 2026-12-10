@@ -517,18 +517,6 @@ export const DARK = {
   deep: 2300
 }
 //
-// Where the aphids come over past the chamber's stalk-eye light the dark
-// (cave-dark.js: the ambient light's rect, full `softX` px in from its
-// sides, `softY` px in from its top and bottom): from the level's left end
-// to that stalk-eye on its mound, from the dark's top over the corridor
-// (under the prong: that stays dark) down past the dark's bottom under
-// the corridor's floor, LIFT_UNDER px under its lowest (no unlit band
-// left in the soil between them) — the chamber right of the mound and
-// the depths' far chamber left dark.
-//
-const LIFT_UNDER = 140
-export const DARK_LIFT_IN = { x1: DARK.x1, x2: GUARD_EYE_X, y1: LEFT_TOP, y2: Math.max(...SLAB_UNDER.map(([, y]) => y)) + LIFT_UNDER, softX: 360, softY: 160 }
-//
 // The holes in the ceiling the upper lake's channels come out of: now and
 // then a drop gathers in each and falls (cave-drip.js) onto the floor
 // under it (`on`), or into the pool; no stone lies where they fall

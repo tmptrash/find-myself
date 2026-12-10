@@ -156,6 +156,20 @@ const HALF_W = 0.5
 // CUSHION_LIFT rim px higher, their bottoms on the lip's top.
 //
 const CUSHION_LIFT = 3
+//
+// The ground a creature walks (opts.walk: the ready screen's newt): the
+// top of the ground rim, the ground stones and the moss over their feet —
+// not the plants, the mushrooms or the trees, which it passes in front
+// of — read once off those layers, alone, as they are painted: in each
+// column the highest pixel at least WALK_ALPHA opaque between WALK_UP px
+// over the ground line and WALK_DOWN px under it (the ground line where
+// there is none).
+//
+const WALK_UP = 200
+const WALK_DOWN = 20
+const WALK_ALPHA = 128
+const ALPHA = 3
+const RGBA = 4
 const BURIED_COUNT = 12
 const BURIED_SCALE_NEAR = 0.2
 const BURIED_SCALE_FAR = 0.45
@@ -283,7 +297,9 @@ export function generateMenuBackgroundCanvas(bgFillHex = DEFAULT_BG_FILL_HEX, op
  * @param {{scale: number, gap: number, night: number}} [opts.backTrees] - One more row of the far
  *   trees behind all the others: its picture scale and gap (as TREE_ROWS) and its tint toward the
  *   fill colour
- * @returns {{back: HTMLCanvasElement, front: HTMLCanvasElement}}
+ * @param {boolean} [opts.walk=false] - Read the ground a creature walks off it too (see WALK_UP)
+ * @returns {{back: HTMLCanvasElement, front: HTMLCanvasElement, ground: Float32Array|null}} The two
+ *   layers; the ground's Y in each column of the canvas (null unless opts.walk)
  */
 export function generateMenuBackgroundLayers(bgFillHex = DEFAULT_BG_FILL_HEX, opts = {}) {
   const skipMoon = opts.skipMoon === true
@@ -313,10 +329,11 @@ export function generateMenuBackgroundLayers(bgFillHex = DEFAULT_BG_FILL_HEX, op
   paintSoil(ctx, night)
   paintBuriedStones(ctx, s, night)
   paintTreeRow(fctx, rows[FRONT_ROW], s, night, rowNight[FRONT_ROW], blur)
-  paintGroundRim(fctx, night)
-  paintGroundDecor(fctx, s, night)
-  paintFrontMoss(fctx, night)
-  return { back, front }
+  const walk = opts.walk === true ? newBand() : null
+  paintGroundRim(fctx, night, walk)
+  paintGroundDecor(fctx, s, night, walk)
+  paintFrontMoss(fctx, night, walk)
+  return { back, front, ground: walk && groundOf(walk) }
 }
 
 function drawSky(ctx, fillR, fillG, fillB) {
@@ -343,7 +360,7 @@ function paintSoil(ctx, night) {
 // (CUSHION_LIFT) with their ends tapered down onto it, tinted towards the
 // night.
 //
-function paintGroundRim(ctx, night) {
+function paintGroundRim(ctx, night, walk) {
   const layer = newLayer()
   const lctx = layer.getContext('2d')
   const cushions = newLayer()
@@ -363,6 +380,7 @@ function paintGroundRim(ctx, night) {
   lctx.drawImage(cushions, 0, -CUSHION_LIFT * RIM_SCALE)
   cushions.width = 0
   cushions.height = 0
+  walk && stampWalk(walk, layer)
   composeTinted(ctx, layer, night, RIM_NIGHT)
 }
 /**
@@ -436,7 +454,7 @@ function paintTreeRow(ctx, row, s, night, amount, blur) {
 // bigger toward either (see MOSS_EDGE_GROW): painted as the rim is
 // (RIM_SCALE larger, raised onto the lip), tinted towards the night.
 //
-function paintFrontMoss(ctx, night) {
+function paintFrontMoss(ctx, night, walk) {
   const layer = newLayer()
   const lctx = layer.getContext('2d')
   const w = CANVAS_W / RIM_SCALE
@@ -449,13 +467,15 @@ function paintFrontMoss(ctx, night) {
     colors: forestFloorPainterColors().rim,
     grow: x => 1 + (MOSS_EDGE_GROW - 1) * Math.pow(Math.abs(x - w * HALF_W) / (w * HALF_W), MOSS_EDGE_POW)
   })
+  walk && stampWalk(walk, layer)
   composeTinted(ctx, layer, night, RIM_NIGHT)
 }
 //
 // Ground stones, plants and mushrooms standing on the ground line (cut off
-// flat at it), tinted towards the night together.
+// flat at it), tinted towards the night together; the stones on the
+// walked ground too (`walk`, if read).
 //
-function paintGroundDecor(ctx, s, night) {
+function paintGroundDecor(ctx, s, night, walk) {
   const layer = newLayer()
   const lctx = layer.getContext('2d')
   const reserved = []
@@ -466,6 +486,7 @@ function paintGroundDecor(ctx, s, night) {
     if (!spot) continue
     reserved.push({ x: spot.x, halfWidth: spot.w * 0.5 })
     lctx.drawImage(stone, spot.x - spot.w / 2, GROUND_Y + STONE_SINK - spot.h, spot.w, spot.h)
+    walk?.getContext('2d').drawImage(stone, spot.x - spot.w / 2, GROUND_Y + STONE_SINK - spot.h - walkTop(), spot.w, spot.h)
   }
   for (let i = 0; i < PLANT_COUNT; i++) {
     const x = pickXAvoidingCentre(reserved, PLANT_EDGE_MARGIN, PLANT_GAP * s)
@@ -532,6 +553,45 @@ function newLayer() {
   layer.width = CANVAS_W
   layer.height = CANVAS_H
   return layer
+}
+//
+// The band the walked ground is read off (see WALK_UP): the canvas's width,
+// from walkTop() down to WALK_DOWN px under the ground line.
+//
+function newBand() {
+  const band = document.createElement('canvas')
+  band.width = CANVAS_W
+  band.height = WALK_UP + WALK_DOWN
+  return band
+}
+function walkTop() {
+  return GROUND_Y - WALK_UP
+}
+//
+// A layer's part in the walked ground's band, laid onto it.
+//
+function stampWalk(band, layer) {
+  band.getContext('2d').drawImage(layer, 0, -walkTop())
+}
+//
+// The walked ground off its band: in each column the Y of its highest
+// pixel at least WALK_ALPHA opaque (the ground line where none is); the
+// band let go of.
+//
+function groundOf(band) {
+  const { width: w, height: h } = band
+  const data = band.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data
+  const ground = new Float32Array(w).fill(GROUND_Y)
+  for (let x = 0; x < w; x++) {
+    for (let y = 0; y < h; y++) {
+      if (data[(y * w + x) * RGBA + ALPHA] < WALK_ALPHA) continue
+      ground[x] = walkTop() + y
+      break
+    }
+  }
+  band.width = 0
+  band.height = 0
+  return ground
 }
 //
 // Draws a layer onto the scene after tinting its painted pixels towards

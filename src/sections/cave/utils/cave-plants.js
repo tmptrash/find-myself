@@ -282,8 +282,9 @@ const POOL_WALL_CLEAR = 70
 // (Layout.POCKET_POOL, POOL_CLEAR px past either end), on the ceiling the
 // holes the upper lake's drops fall from (no plant's root within
 // DRIP_CLEAR px of one, its leaves clear of it: no drop falls through a
-// plant), the slug's prong's free end (PRONG_END_CLEAR px of it from its
-// tip, over, under and on its face: nothing in its way out there) — and
+// plant), the slug's prong — all of it, from its root to PRONG_END_CLEAR
+// px past its tip (bare soil the slug creeps on, its glowing mushrooms
+// alone on it: cave-glow-shroom.js) — and
 // the narrower half width the greenery kit's small plants
 // keep (kitR: they may grow round the lantern's foot and where the hero
 // lands). Nothing grows on a burrow's mouth either (Burrow.mouths: MOUTH_CLEAR
@@ -296,6 +297,7 @@ const STALK_EYE_KIT_CLEAR = 40
 const POOL_CLEAR = 20
 const DRIP_CLEAR = 36
 const PRONG_END_CLEAR = 90
+const SLUG_PRONG = Layout.PLATFORMS.find(p => p.id === Layout.SLUG.on)
 const MOUTH_CLEAR = 46
 const MOUTH_KIT_CLEAR = 30
 const CLEAR = [
@@ -305,7 +307,7 @@ const CLEAR = [
   { x: Layout.ENTRY_X, r: Layout.ENTRY_HALF_W + ENTRY_RIM, kitR: 0, on: [CEILING] },
   { x: (Layout.POCKET_POOL.x1 + Layout.POCKET_POOL.x2) * HALF, r: (Layout.POCKET_POOL.x2 - Layout.POCKET_POOL.x1) * HALF + POOL_CLEAR, kitR: (Layout.POCKET_POOL.x2 - Layout.POCKET_POOL.x1) * HALF + POOL_CLEAR, on: [Layout.POCKET_POOL.on] },
   ...Layout.CHAMBER_DRIPS.map(spot => ({ x: spot.x, r: DRIP_CLEAR, kitR: DRIP_CLEAR, on: [CEILING] })),
-  { x: Layout.SLUG.x2, r: PRONG_END_CLEAR, kitR: PRONG_END_CLEAR, on: [Layout.SLUG.on] }
+  { x: (SLUG_PRONG.x1 + SLUG_PRONG.x2) * HALF, r: (SLUG_PRONG.x2 - SLUG_PRONG.x1) * HALF + PRONG_END_CLEAR, kitR: (SLUG_PRONG.x2 - SLUG_PRONG.x1) * HALF + PRONG_END_CLEAR, on: [Layout.SLUG.on] }
 ]
 let plants = null
 let burrowMouths = null

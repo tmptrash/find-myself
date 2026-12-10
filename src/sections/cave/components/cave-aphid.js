@@ -42,7 +42,9 @@ import * as Plants from '../utils/cave-plants.js'
 // times its pace) to the glade past the eye — a plant on its floor between
 // GLADE_IN and DRIFT_PAST px past it, the one with the fewest on it — and
 // from then on they creep on down past it as they will, DRIFT_PAST px past
-// it at the most, and feed on either side of it.
+// it at the most, and feed on either side of it — but the last `way.keep`
+// on the eye's near side (`way.home` of them there now, told by
+// cave-eco.js) never leave it: the chamber keeps a little light.
 // Now and then (PROBE_CHANCE of the times it moves on), one living within
 // PROBE_REACH px right of the chamber's guarding stalk-eye
 // (Layout.GUARD_EYE_X) tries to get by it: it sets off for the plant on
@@ -171,7 +173,7 @@ const masks = new Map()
  * @param {Object} cfg.parts - The animals' parts (EcoAtlas.bake)
  * @param {boolean} [cfg.grown=true] - False for a newcomer: it grows in
  * @param {number} [cfg.at] - The host's point it sits at (where it was kept; else one at random)
- * @param {{open: boolean}} cfg.way - The way past the guarding stalk-eye (shared by all of them; see DRIFT_PAST)
+ * @param {{open: boolean, home: number, keep: number}} cfg.way - The way past the guarding stalk-eye (shared by all of them; see DRIFT_PAST): whether it is open, how many of them live on its near side, how many of those stay there
  * @returns {Object} Aphid
  */
 export function create(cfg) {
@@ -276,6 +278,7 @@ export function think(inst, dt, scared) {
   inst.dest < 0 && Math.random() < PROBE_CHANCE && (inst.dest = probeHost(inst))
   inst.dest < 0 && !host.perch && Math.random() < PERCH_CHANCE && (inst.dest = perchNear(inst))
   inst.leaving = inst.dest >= 0
+  inst.leaving && leavesHome(inst, inst.hosts[inst.dest]) && inst.way.home--
   inst.leaving && inst.at === 0 ? startWalk(inst) : creepTo(inst, inst.leaving ? host.parent[inst.at] : anyLinked(host, inst.at))
 }
 
@@ -602,7 +605,7 @@ function richerHost(inst) {
 //
 function gladeHost(inst) {
   const eye = Layout.GUARD_EYE_X
-  if (!inst.way.open || inst.x <= eye || inst.rushing) return -1
+  if (!mayCross(inst) || inst.x <= eye || inst.rushing) return -1
   let best = -1
   for (let i = 0; i < inst.hosts.length; i++) {
     const host = inst.hosts[i]
@@ -620,7 +623,7 @@ function gladeHost(inst) {
 //
 function driftHost(inst) {
   const eye = Layout.GUARD_EYE_X
-  const stop = inst.way.open ? eye - DRIFT_PAST : eye + DRIFT_SHORT
+  const stop = mayCross(inst) ? eye - DRIFT_PAST : eye + DRIFT_SHORT
   if (inst.x < stop) return -1
   let best = -1
   for (let i = 0; i < inst.hosts.length; i++) {
@@ -662,7 +665,21 @@ function canReach(inst, host) {
 //
 function isBarred(inst, host) {
   const eye = Layout.GUARD_EYE_X
-  return !inst.way.open && (inst.x - eye) * (host.x - eye) < 0
+  return !mayCross(inst) && (inst.x - eye) * (host.x - eye) < 0
+}
+//
+// Whether it may go past the guarding stalk-eye: the way open, and it on
+// the far side of it already, or more than `way.keep` on its near side.
+//
+function mayCross(inst) {
+  return inst.way.open && (inst.x < Layout.GUARD_EYE_X || inst.way.home > inst.way.keep)
+}
+//
+// Whether going to a host takes it from its home's side of the guarding
+// stalk-eye past it.
+//
+function leavesHome(inst, host) {
+  return inst.x > Layout.GUARD_EYE_X && host.x < Layout.GUARD_EYE_X
 }
 //
 // The plant on its floor past its fence nearest to it that has LEAVE_FOOD

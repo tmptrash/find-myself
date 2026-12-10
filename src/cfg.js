@@ -759,7 +759,8 @@ export const CFG = {
           vineLight: PALETTE.green1,
           twig: PALETTE.brown1,
           twigHover: PALETTE.gold3,
-          backdrop: PALETTE.gray0
+          note: PALETTE.sand4,
+          veil: '#0a120d'               // What its veil darkens the scene to: a deep green-black
         },
         //
         // Cave look of the confirm dialog: a fleshy pad leaf of the monster
@@ -784,7 +785,9 @@ export const CFG = {
           vineLight: PALETTE.rose1,
           twig: PALETTE.brown0,
           twigHover: PALETTE.red3,
-          backdrop: PALETTE.gray0
+          note: PALETTE.gray5,
+          root: PALETTE.gray4,          // The roots it hangs on, their picture muted to the cave's dark
+          veil: '#05101a'               // What its veil darkens the cave to: a deep blue-green black
         },
         //
         // Parallax forest quadrants — all cool turquoise / blue so the

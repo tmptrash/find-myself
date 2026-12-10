@@ -14,10 +14,7 @@ import { parseHex } from './helper.js'
 // STEP world px a texel, fixed to the world's grid (no swimming as the
 // camera moves) and FB_PAD texels past the view — as how much of the dark
 // is left (its transmission, per colour channel):
-// - first the ambient light (cfg.ambient times look.ambient) as e^−ambient
-//   (START_SHADER) — within cfg.ambientIn only, if given (a rect, full
-//   `softX` px in from its sides and `softY` from its top and bottom, none
-//   at them);
+// - first all of it unlit (START_SHADER: the dark all left);
 // - then the lights by the view, BATCH at a time, each batch's share
 //   multiplied in (LIGHT_SHADER, a multiply): each light (makeLight: where
 //   it is, how far it reaches, its colour and power, a little natural
@@ -131,17 +128,8 @@ precision highp float;
 #endif
 `
 const START_FRAG = `${FRAG_HEAD}
-uniform vec3 u_ambient;
-uniform float u_byte;
-uniform vec2 u_mapPos;
-uniform vec2 u_mapSize;
-uniform vec2 u_ambFrom;
-uniform vec2 u_ambTo;
-uniform vec2 u_ambSoft;
 vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
-  vec2 w = u_mapPos + uv * u_mapSize;
-  vec2 inside = smoothstep(u_ambFrom, u_ambFrom + u_ambSoft, w) * (1.0 - smoothstep(u_ambTo - u_ambSoft, u_ambTo, w));
-  return vec4(exp(-u_ambient * inside.x * inside.y / u_byte), 1.0);
+  return vec4(1.0);
 }
 `
 const LIGHT_FRAG = `${FRAG_HEAD}
@@ -281,11 +269,8 @@ vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
  * @param {string} cfg.look.tint - The dark's hue (hex: its light times this, scaled to be as bright as white on the whole)
  * @param {string} cfg.look.air - The dark's own air added over it (hex, very dark)
  * @param {number} cfg.look.glow - How much of the lights' colour is added where they shine fully (0 … 1)
- * @param {string} cfg.look.ambient - The colour of the ambient light (hex)
  * @param {() => Array<Object>} [cfg.lights] - Lights the level keeps (makeLight), each frame
  * @param {(out: Array<{ax: number, ay: number, bx: number, by: number, r: number, foot: number|null, x: number|null, tall: number|null}>) => number} [cfg.shades] - Writes the bodies throwing shadows, the most of them first (each a capsule: its ends, its radius; the ground's Y under one standing on it — null for one in the air; the x of its feet and its height over them, which a body's capsules share — null: the capsule's own); how many (the first MAX_SHADES throw them)
- * @param {() => number} [cfg.ambient] - How much ambient light there is now (0 … 1)
- * @param {{x1: number, y1: number, x2: number, y2: number, softX: number, softY: number}} [cfg.ambientIn] - The rect the ambient light is in (world px; full `softX` px in from its sides, `softY` from its top and bottom) — all the area if not given
  * @param {() => {left: number, top: number, right: number, bottom: number}} cfg.getView - Visible world rect
  * @param {() => boolean} [cfg.isShown] - Whether it is drawn
  * @param {string} [cfg.edge] - Its edge drawn over it in this colour (hex), to lay it out by (see EDGE_AT); none: not drawn
@@ -302,7 +287,6 @@ export function create(cfg) {
     area,
     lights: cfg.lights ?? null,
     shades: cfg.shades ?? null,
-    ambient: cfg.ambient ?? null,
     getView: cfg.getView,
     isShown: cfg.isShown ?? null,
     edge: cfg.edge ? { color: k.rgb(...parseHex(cfg.edge)), p1: k.vec2(0, 0), p2: k.vec2(0, 0), shown: cfg.showEdge ?? null } : null,
@@ -313,7 +297,6 @@ export function create(cfg) {
     shadeB: Array.from({ length: MAX_SHADES }, () => k.rgb(0, 0, 0)),
     footX: new Array(MAX_SHADES).fill(0),
     deeps: new Array(MAX_SHADES).fill(SHADOW_DEEP),
-    ambientColor: parseHex(look.ambient),
     mapName: `darkness-${area.id}`,
     fb: frameBuffer(k),
     start: null,
@@ -324,8 +307,7 @@ export function create(cfg) {
   }
   const mapAt = { u_mapPos: k.vec2(area.x, area.y), u_mapSize: k.vec2(area.w, area.h) }
   const full = { pos: k.vec2(0, 0), width: k.width(), height: k.height(), fixed: true }
-  const ambientIn = cfg.ambientIn ?? { x1: area.x, y1: area.y, x2: area.x + area.w, y2: area.y + area.h, softX: 1, softY: 1 }
-  inst.start = { ...full, tex: null, quad: k.quad(0, 0, 1, 1), shader: START_SHADER, uniform: { ...mapAt, u_ambient: k.rgb(0, 0, 0), u_byte: BYTE_MAX, u_ambFrom: k.vec2(ambientIn.x1, ambientIn.y1), u_ambTo: k.vec2(ambientIn.x2, ambientIn.y2), u_ambSoft: k.vec2(ambientIn.softX, ambientIn.softY) } }
+  inst.start = { ...full, shader: START_SHADER }
   for (let b = 0; b < MAX_BATCHES; b++) {
     const uniform = {
       ...mapAt,
@@ -559,19 +541,8 @@ function onDraw(inst) {
   const oy = Math.floor(view.top / STEP) * STEP - FB_PAD * STEP
   const spanW = fb.width * STEP
   const spanH = fb.height * STEP
-  const start = inst.start
-  start.tex = tex
-  start.quad.x = (ox - a.x) / a.w
-  start.quad.y = (oy - a.y) / a.h
-  start.quad.w = spanW / a.w
-  start.quad.h = spanH / a.h
   setShades(inst)
-  inst.count = setLights(inst, view, tex, start.quad.x, start.quad.y, start.quad.w, start.quad.h)
-  const level = inst.ambient ? inst.ambient() : 0
-  const ambient = start.uniform.u_ambient
-  ambient.r = inst.ambientColor[0] * level
-  ambient.g = inst.ambientColor[1] * level
-  ambient.b = inst.ambientColor[2] * level
+  inst.count = setLights(inst, view, tex, (ox - a.x) / a.w, (oy - a.y) / a.h, spanW / a.w, spanH / a.h)
   fb.draw(inst.paint)
   bindMap(tex)
   const over = inst.multiply
@@ -605,7 +576,7 @@ function drawEdge(inst, view) {
   }
 }
 //
-// The light into the framebuffer: the ambient, then every batch of lights
+// The light into the framebuffer: all of it unlit, then every batch of lights
 // that has any.
 //
 function paintLight(inst) {

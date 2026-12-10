@@ -404,7 +404,7 @@ export function create(cfg) {
     pit: { holes: burrows.holes.flatMap((hole, i) => (hole.pit ? [i] : [])), gnawed: cfg.pitGnawed ? 1 : 0, gnawing: false, biteIn: BITE_EVERY, mouth: { x: 0, y: 0 } },
     onGnawed: cfg.onGnawed ?? null,
     onBite: cfg.onBite ?? null,
-    way: { open: Boolean(cfg.wayOpen) },
+    way: { open: Boolean(cfg.wayOpen), home: 0, keep: E.population.glowAphid.keep },
     arrive: { glowAphid: 0, worm: 0, louse: 0, blindNewt: 0, [NEWT_PEN_KEY]: 0, ...Object.fromEntries(Layout.LOUSE_PENS.map((pen, i) => [PEN_KEY + i, 0])) },
     pops: { ...E.population },
     shown: { glowAphid: true, worm: true, louse: true, blindNewt: true, runner: true, climber: true, ray: E.showGround },
@@ -462,6 +462,7 @@ export function onUpdate(inst, dt, now) {
   markBurrows(inst)
   gnawPit(inst, dt)
   tend(inst, dt)
+  inst.way.home = homeAphids(inst)
   for (let i = 0; i < inst.aphids.length; i++) runAphid(inst, inst.aphids[i], dt)
   for (let i = 0; i < inst.worms.length; i++) runWorm(inst, inst.worms[i], dt)
   for (let i = 0; i < inst.lice.length; i++) runLouse(inst, inst.lice[i], dt)
@@ -1700,6 +1701,15 @@ function stride(animal, dt, seen, thought) {
   const all = animal.lag
   animal.lag = 0
   return all
+}
+//
+// How many aphids live on their home's side of the guarding stalk-eye
+// (the way past it open, `way.keep` of them stay there: cave-aphid.js).
+//
+function homeAphids(inst) {
+  let n = 0
+  for (let i = 0; i < inst.aphids.length; i++) inst.aphids[i].live && inst.aphids[i].x > Layout.GUARD_EYE_X && n++
+  return n
 }
 function runAphid(inst, aphid, dt) {
   const seen = isSeen(inst, aphid.x, aphid.y)

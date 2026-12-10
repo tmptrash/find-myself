@@ -319,12 +319,16 @@ const MENU_HINT_PAD = 4
 const MENU_HINT_SHADOW_OFFSET = 1.5
 const MENU_HINT_GRAIN_SEED = 4411
 //
-// Restart confirm dialog (Enter on a playable level): Yes clears that
-// level's saved state and starts it from its first lesson.
+// Restart confirm dialog (Enter on a playable level): Restart clears that
+// level's saved state and starts it from its first lesson. The cave's
+// says so under its question (MENU_RESTART_NOTE) and hangs on two of the
+// cave's roots (MENU_DIALOG_ROOTS).
 //
 const MENU_RESTART_QUESTION = 'Restart current level?'
-const MENU_RESTART_YES = 'Yes'
-const MENU_RESTART_NO = 'No'
+const MENU_RESTART_NOTE = { [ConfirmDialog.LOOKS.CAVE]: "You'll return to the beginning of the cave." }
+const MENU_RESTART_YES = 'Restart'
+const MENU_RESTART_NO = 'Cancel'
+const MENU_DIALOG_ROOTS = ['root5', 'root3']
 const MENU_DIALOG_Z = CFG.visual.zIndex.ui + 10
 const MENU_KEY_RESTART = 'enter'
 const MENU_KEY_START = 'space'
@@ -711,7 +715,7 @@ function onStartKey(inst, key) {
 }
 //
 // Drops the level's restart board, its vines creaking as they stretch. A
-// board raised by a click (continueOnNo) also answers "No" by continuing
+// board raised by a click (continueOnNo) also answers "Cancel" by continuing
 // the level, because the click meant "play".
 //
 function openRestartDialog(inst, level, continueOnNo) {
@@ -726,9 +730,11 @@ function openRestartDialog(inst, level, continueOnNo) {
 // signboard, the cave's soil plate).
 //
 function createRestartDialog(inst, look) {
+  const cave = look === ConfirmDialog.LOOKS.CAVE && CaveAtlas.isLoaded()
   return ConfirmDialog.create({
     k: inst.k,
     question: MENU_RESTART_QUESTION,
+    note: MENU_RESTART_NOTE[look],
     yesLabel: MENU_RESTART_YES,
     noLabel: MENU_RESTART_NO,
     onYes: () => restartLevel(inst),
@@ -737,8 +743,9 @@ function createRestartDialog(inst, look) {
     onSelect: () => Sound.playMenuClickSound(inst.sound),
     z: MENU_DIALOG_Z,
     look,
-    paintPlate: look === ConfirmDialog.LOOKS.CAVE && CaveAtlas.isLoaded() ? paintPlate : null,
-    plateFaceDrop: PLATE_FACE_DROP
+    paintPlate: cave ? paintPlate : null,
+    plateFaceDrop: PLATE_FACE_DROP,
+    roots: cave ? MENU_DIALOG_ROOTS.map(name => CaveAtlas.piece(name)) : null
   })
 }
 //
@@ -761,7 +768,7 @@ function selectLevel(inst, index) {
 }
 //
 // A tap on a row selects that level (the hero goes over to it) and enters
-// it, asking whether to start it over (Yes) or continue it (No) when it
+// it, asking whether to start it over (Restart) or continue it (Cancel) when it
 // has saved progress — that level, whichever was played last. A tap
 // elsewhere enters the selected level.
 //

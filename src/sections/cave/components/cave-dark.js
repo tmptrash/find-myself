@@ -6,9 +6,9 @@ import * as Surface from '../utils/cave-surface.js'
 //
 // The dark under the tongue (Layout.DARK), lit by what lives there
 // (src/utils/darkness.js does the dark and its light):
-// - its map: Layout.DARK's outline, coming in over the entrance from
-//   `clear` to `full` and deepening from `full` to `deep` (eased), the
-//   cave's soil blocking light;
+// - its map: Layout.DARK's outline, lit from the way down by the pool
+//   (`light`: none of it within `lit`, all of it past `dark`) and deepening
+//   from `deepFrom` to `deep` (eased), the cave's soil blocking light;
 // - every glowing aphid a little lamp APHID_REACH px round, APHID_POWER strong,
 //   in its glow's muted turquoise, wavering APHID_FLICKER of that (its own
 //   breath: its phase) — the hero gives none;
@@ -42,8 +42,8 @@ const AREA = {
   h: D.y2 - D.y1,
   outline: D.outline,
   feather: D.feather,
-  coverAt: x => 1 - ramp(D.full, D.clear, x),
-  depthAt: x => ramp(D.full, D.deep, x),
+  coverAt: (x, y) => ramp(D.light.lit, D.light.dark, Math.hypot(x - D.light.x, (y - D.light.y) * D.light.squash)),
+  depthAt: x => ramp(D.deepFrom, D.deep, x),
   solidAt: (x, y) => Surface.isSoil(x, y)
 }
 

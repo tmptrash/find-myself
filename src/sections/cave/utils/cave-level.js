@@ -455,7 +455,8 @@ const RUNNER_EYE_UP = 22
 // by him throwing its own of him onto the cave's far walls; each aphid
 // come by the chamber's stalk-eye into the corridor lifts its dark by
 // DARK_LIFT (eased at DARK_LIFT_EASE a second): a colony of them lights
-// all of it, dimly.
+// all of it, dimly. The aphids are kept between runs where they were
+// (Eco.keep), so the level starts as lit as it was left — not dark first.
 //
 const DARK_REACH = 300
 const DARK_BODY = { hero: 16, louse: 7, newt: 12, runner: 9, hopper: 6 }
@@ -1017,6 +1018,7 @@ function build(k, opts) {
     lifeEye: null
   }
   inst.eco = Eco.create({ k, runners: inst.runners, onFight: (x, y) => onNewtFight(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y) => onNewtBiteHero(inst, x, y), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength) => onNewtCrunch(inst, x, y, strength), kept: kept?.eco, wayOpen: get(KEY_GUARD_BLIND, false), pitGnawed: inst.pitDry, onGnawed: () => onPitGnawed(inst), onBite: (x, y) => onPitBite(inst, x, y) })
+  inst.darkLift = darkWant(inst)
   inst.stone = createStone(inst)
   Fireflies.setNest(inst.fireflies, Lantern.holes(inst.lantern))
   const lakeSpan = CaveLake.openSpan(lake)
@@ -1663,15 +1665,20 @@ function addShade(out, n, x, y, r) {
   return n + 1
 }
 //
-// The corridor's dark lifted as aphids come over into it (left of the
-// chamber's stalk-eye's foot): DARK_LIFT a one, eased at DARK_LIFT_EASE a
-// second.
+// The corridor's dark lifted as aphids come over into it, eased at
+// DARK_LIFT_EASE a second.
 //
 function liftDark(inst, dt) {
+  inst.darkLift += (darkWant(inst) - inst.darkLift) * Math.min(1, dt * DARK_LIFT_EASE)
+}
+//
+// How much the aphids over in the corridor (left of the chamber's
+// stalk-eye's foot) lift its dark: DARK_LIFT a one.
+//
+function darkWant(inst) {
   let over = 0
   for (let i = 0; i < inst.eco.aphids.length; i++) inst.eco.aphids[i].live && inst.eco.aphids[i].x < Layout.GUARD_EYE_X && over++
-  const want = Math.min(1, over * DARK_LIFT)
-  inst.darkLift += (want - inst.darkLift) * Math.min(1, dt * DARK_LIFT_EASE)
+  return Math.min(1, over * DARK_LIFT)
 }
 function heroPos(inst) {
   const char = inst.heroInst?.character

@@ -467,10 +467,10 @@ const EXIT_OTHER = 0.85
 // Its look: its head's nod while it looks about (LOOK px
 // at LOOK_HZ); shoulders and hips (the spine's point each pair of legs
 // hangs from, its hips' places there: the far leg first), its legs drawn
-// LEG_LONG times their pieces' size (long enough for a step that shows:
-// with its hips as high as they stand, the art's own legs reached barely
-// half of STRIDE ahead, and feet left behind out of reach jumped back
-// under their hips), its step; its
+// LEG_LONG times their pieces' size (small under its body), its step
+// STRIDE px long and LIFT px high (within their reach from its hips as
+// high as they stand: feet left behind out of reach jump back under their
+// hips); its
 // gills on its neck (GILL_AT: spine point): they always lie
 // back along its body — toward its tail as its spine runs there, not as
 // its head happens to look —, each lifted GILL_TURN + i × GILL_FAN off
@@ -481,13 +481,13 @@ const LOOK_HZ = 0.35
 const SHOULDER = 39
 const HIP = 28
 const PAIR = [[3, 4], [-3, 4]]
-const LEG_LONG = 1.3
+const LEG_LONG = 1
 const SOLE = 0.4
 const HAND_FEEL = 4
 const HAND_EDGE = 5
 const HAND_DROOP = 0.9
-const STRIDE = 44
-const LIFT = 9
+const STRIDE = 32
+const LIFT = 7
 //
 // Fleeing it runs low and long-legged: its body FLEE_CROUCH px nearer the
 // ground (eased at CROUCH_RATE per s), its steps FLEE_STRIDE px — its

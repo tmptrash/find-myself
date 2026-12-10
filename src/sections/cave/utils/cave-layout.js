@@ -449,19 +449,26 @@ export const APHID_HOME = { x1: GUARD_EYE_X + 80, x2: WORLD_W }
 // soil, never across open air —, across the shaft under the corridor's
 // end, where the way down leaves the dark, and from past the depths'
 // right wall (well into its soil) all the way down under the chamber: the
-// soil under the tongue is dark too, down to the world's bottom. Right of
-// `clear` (past the tongue's tip) none of it, all of it left of `full`,
-// straight down from there; from there it deepens to `deep`. The rect its map covers: x1 … x2, y1 … y2.
+// soil under the tongue is dark too, down to the world's bottom — and on
+// right past the tongue's tip, over the slope up to the pool, the pocket
+// and the soil under them to the world's right edge. There it is lit as
+// if from the way down into the chamber right of the tongue's tip (`light`:
+// its top at x, y): none of the dark within `lit` px of it, all of it past
+// `dark` px — the distance taken with its up and down `squash`ed (the dark
+// grows to the left more than downward) —, eased between: the pool's
+// corner bright, ever darker on to the left down the slope, all dark by
+// the stalk-eye on the mound. Left of `deepFrom` it deepens on to `deep`.
+// The rect its map covers: x1 … x2, y1 … y2.
 //
 export const DARK = {
   x1: -64,
-  x2: 3968,
+  x2: WORLD_W + 160,
   y1: 520,
   y2: WORLD_H + 200,
-  outline: [[3900, 660], [3780, 616], [3450, 620], [3150, 632], [2960, 670], [2890, 715], [2840, 780], [2805, 880], [2770, 946], [2720, 980], [2650, 1080], [2550, 1100], [2500, 1122], [2450, 1182], [2400, 1250], [2350, 1288], [2300, 1314], [2250, 1330], [700, 1330], [300, 1320], [-60, 1320], [-60, 2080], [330, 2080], [400, 2000], [700, 2030], [800, 2100], [1600, 2105], [1700, 2078], [1750, 2058], [1800, 2048], [1850, 2058], [1900, 2079], [1950, 2096], [2300, 2100], [2350, 2061], [2400, 2040], [2450, 2016], [2500, 1991], [2550, 1965], [2600, 1939], [2720, 2100], [2720, 3300], [3900, 3300], [3900, 1400]],
+  outline: [[WORLD_W + 64, 560], [3900, 610], [3780, 616], [3450, 620], [3150, 632], [2960, 670], [2890, 715], [2840, 780], [2805, 880], [2770, 946], [2720, 980], [2650, 1080], [2550, 1100], [2500, 1122], [2450, 1182], [2400, 1250], [2350, 1288], [2300, 1314], [2250, 1330], [700, 1330], [300, 1320], [-60, 1320], [-60, 2080], [330, 2080], [400, 2000], [700, 2030], [800, 2100], [1600, 2105], [1700, 2078], [1750, 2058], [1800, 2048], [1850, 2058], [1900, 2079], [1950, 2096], [2300, 2100], [2350, 2061], [2400, 2040], [2450, 2016], [2500, 1991], [2550, 1965], [2600, 1939], [2720, 2100], [2720, 3300], [WORLD_W + 64, 3300]],
   feather: 90,
-  clear: 3880,
-  full: 3700,
+  light: { x: 4060, y: 580, lit: 380, dark: 1250, squash: 0.5 },
+  deepFrom: 3000,
   deep: 1000
 }
 //

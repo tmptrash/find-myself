@@ -1193,11 +1193,11 @@ function addSlots(inst) {
 }
 //
 // The animals put back where they were kept (keep) — each that still fits
-// the world as it is now (its host and point, in the aphids' home; its net
-// and chamber, its floor, its burrow free).
+// the world as it is now (its host and point, isKeptHost; its net and
+// chamber, its floor, its burrow free).
 //
 function settleKept(inst, kept) {
-  for (const was of kept.aphids ?? []) isAphidHome(inst.hosts[was.host]) && placeAphid(inst, was.host, true, was.at)
+  for (const was of kept.aphids ?? []) isKeptHost(inst, inst.hosts[was.host]) && placeAphid(inst, was.host, true, was.at)
   for (const was of kept.worms ?? []) isChamberOf(inst.nets[was.net], was.at) && placeWorm(inst, was.net, was.at)
   for (const was of kept.lice ?? []) keptOnFloor(inst, was) && placeLouse(inst, slotFor(inst, true), { ...was, pen: Layout.LOUSE_PENS[was.pen] })
   for (const was of kept.newts ?? []) keptOnFloor(inst, was) && placeNewt(inst, slotFor(inst, false), { ...was, pen: was.pen ? Layout.NEWT_PEN : null })
@@ -1274,6 +1274,14 @@ function addAphid(inst, grown) {
   }
   if (best < 0) return false
   return placeAphid(inst, best, grown)
+}
+//
+// A kept aphid's host it is put back on: one in the aphids' home — or, the
+// way past the guarding stalk-eye open, any (those come over past it to
+// the glade stay there: the corridor as lit by them as it was left).
+//
+function isKeptHost(inst, host) {
+  return Boolean(host) && (inst.way.open || isAphidHome(host))
 }
 function isAphidHome(host) {
   return Boolean(host) && host.x >= Layout.APHID_HOME.x1 && host.x <= Layout.APHID_HOME.x2

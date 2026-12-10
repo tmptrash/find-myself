@@ -482,9 +482,8 @@ export function onUpdate(inst, dt, now) {
 
 /**
  * Draws what of the world is in sight (all from one atlas) behind the
- * hero: the litter, the worms, the woodlice, the aphids — and, when it is
- * to be shown, the surface its walkers' rays land on (the newts are drawn
- * in front of him: onDrawNewts).
+ * hero: the litter, the worms, the woodlice, the aphids (the newts are
+ * drawn in front of him: onDrawNewts).
  * @param {Object} inst - The world
  * @param {{left: number, top: number, right: number, bottom: number}} view - World rect in sight
  */
@@ -497,8 +496,18 @@ export function onDraw(inst, view) {
   for (let i = 0; i < inst.worms.length && shown.worm; i++) Worm.onDraw(inst.worms[i], k, inst.parts, view)
   for (let i = 0; i < inst.lice.length && shown.louse; i++) inst.lice[i].coiled || Woodlouse.onDraw(inst.lice[i], k, inst.parts, view)
   for (let i = 0; i < inst.aphids.length && shown.glowAphid; i++) Aphid.onDraw(inst.aphids[i], k, inst.parts, view, inst.time)
-  shown.ray && Rays.onDraw(inst.ground, view)
   inst.stats.drawMs += (performance.now() - started - inst.stats.drawMs) * PERF_EASE
+}
+
+/**
+ * Draws the surface its walkers' rays land on, across the level, when it
+ * is to be shown (the layers panel's red line; over everything, the dark
+ * too).
+ * @param {Object} inst - The world
+ * @param {{left: number, top: number, right: number, bottom: number}} view - World rect in sight
+ */
+export function onDrawRay(inst, view) {
+  inst.shown.ray && Rays.onDraw(inst.ground, view)
 }
 
 /**
@@ -1050,7 +1059,7 @@ export function count(inst, kind) {
  * @param {number} n - How many
  */
 export function setCount(inst, kind, n) {
-  inst.pops[kind] = { ...E.population[kind], start: n, low: n, most: n, all: Math.max(n, E.population[kind].all ?? n) }
+  inst.pops[kind] = { start: n, low: n, most: n, every: E.population[kind].every }
   for (let tries = 0; tries < n && count(inst, kind) < n; tries++) {
     if (!addOf(inst, kind)) break
   }
@@ -1197,7 +1206,7 @@ function addSlots(inst) {
 // chamber, its floor, its burrow free).
 //
 function settleKept(inst, kept) {
-  for (const was of (kept.aphids ?? []).slice(0, E.population.glowAphid.all)) isKeptHost(inst, inst.hosts[was.host]) && placeAphid(inst, was.host, true, was.at)
+  for (const was of kept.aphids ?? []) isKeptHost(inst, inst.hosts[was.host]) && placeAphid(inst, was.host, true, was.at)
   for (const was of kept.worms ?? []) isChamberOf(inst.nets[was.net], was.at) && placeWorm(inst, was.net, was.at)
   for (const was of kept.lice ?? []) keptOnFloor(inst, was) && placeLouse(inst, slotFor(inst, true), { ...was, pen: Layout.LOUSE_PENS[was.pen] })
   for (const was of kept.newts ?? []) keptOnFloor(inst, was) && placeNewt(inst, slotFor(inst, false), { ...was, pen: was.pen ? Layout.NEWT_PEN : null })
@@ -2482,7 +2491,7 @@ function welcome(inst, dt) {
   const pop = inst.pops
   const plants = inst.hosts.filter(host => !Aphid.isPerch(host))
   const green = plants.reduce((sum, host) => sum + host.food, 0) / (plants.length || 1)
-  arriveIf(inst, dt, 'glowAphid', pop.glowAphid, homeAphids(inst), green >= E.needs.green && inst.aphids.length < pop.glowAphid.all) && addAphid(inst, false) && inst.stats.arrived++
+  arriveIf(inst, dt, 'glowAphid', pop.glowAphid, inst.aphids.length, green >= E.needs.green) && addAphid(inst, false) && inst.stats.arrived++
   arriveIf(inst, dt, 'worm', pop.worm, inst.worms.length, true) && addWorm(inst) && inst.stats.arrived++
   arriveIf(inst, dt, 'louse', pop.louse, unpenned(inst.lice), inst.aphids.length >= E.needs.aphidsForLouse) && addLouse(inst, true) && inst.stats.arrived++
   arriveIf(inst, dt, 'blindNewt', pop.blindNewt, unpenned(inst.newts), inst.aphids.length >= E.needs.aphidsForNewt) && addNewt(inst, true) && inst.stats.arrived++
@@ -2491,15 +2500,6 @@ function welcome(inst, dt) {
     arriveIf(inst, dt, PEN_KEY + i, penPop(pen, pop.louse), pennedLice(inst, pen), true) && addPenLouse(inst, pen, true) && inst.stats.arrived++
   }
   arriveIf(inst, dt, NEWT_PEN_KEY, penPop(Layout.NEWT_PEN, pop.blindNewt), pennedNewts(inst), true) && addPenNewt(inst, true) && inst.stats.arrived++
-}
-//
-// How many aphids live in their home (those come past the guarding
-// stalk-eye into the corridor are not counted: the home keeps its own).
-//
-function homeAphids(inst) {
-  let n = 0
-  for (let i = 0; i < inst.aphids.length; i++) inst.aphids[i].live && inst.aphids[i].x >= Layout.APHID_HOME.x1 && n++
-  return n
 }
 //
 // One kind's clock: true when a newcomer is due now.

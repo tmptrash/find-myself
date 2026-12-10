@@ -20,6 +20,10 @@ import * as Surface from '../utils/cave-surface.js'
 //   ledges over them and on to the left (one wide lamp a stretch: as cheap
 //   as a few more aphids);
 // - the level's own lamps (cfg.lamps: the glowing mushrooms on the prong);
+// - the light the aphids come over into the corridor past the chamber's
+//   stalk-eye bring (cfg.ambient) in that corridor alone
+//   (Layout.DARK_LIFT_IN): the chamber they left as dark as it is
+//   without them;
 // - for trying it out (`?darklight=1` in the URL only; the game takes no
 //   mouse otherwise): a light as an aphid's (TEST_REACH, TEST_POWER) going
 //   to and fro along the corridor TEST_LIFT px over its floor between
@@ -68,7 +72,7 @@ const AREA = {
  * @param {() => {left: number, top: number, right: number, bottom: number}} cfg.getView - Visible world rect
  * @param {() => Array<{x: number, y: number, live: boolean, phase: number}>} cfg.aphids - The glowing aphids (none while they are hidden)
  * @param {(out: Array<{x: number, y: number, r: number}>) => number} cfg.shades - Writes the bodies throwing shadows; how many
- * @param {() => number} cfg.ambient - How much light the aphids come into it bring to all of it (0 … 1)
+ * @param {() => number} cfg.ambient - How much light the aphids come into the corridor bring to it (0 … 1)
  * @param {Array<Object>} [cfg.lamps=[]] - The level's own lamps (Darkness.makeLight's cfg each)
  * @param {() => boolean} cfg.showEdge - Whether its edge is drawn over it now (laying it out: the layers panel's)
  * @returns {Object} Dark inst
@@ -97,6 +101,7 @@ export function create(cfg) {
     lights: () => lightsOf(inst),
     shades: cfg.shades,
     ambient: cfg.ambient,
+    ambientIn: Layout.DARK_LIFT_IN,
     getView: cfg.getView,
     edge: C.edge,
     showEdge: cfg.showEdge

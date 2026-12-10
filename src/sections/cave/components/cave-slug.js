@@ -29,6 +29,14 @@ import * as Atlas from '../utils/cave-atlas.js'
 // from as long as TURN_THICK of it down to none at ROOT_HIDE (the head
 // there is a sliver its stem stands on the end of, and the root hung out
 // of it sideways as a stub).
+// Where two cut pieces meet, each cut's edge is half see-through, and
+// over each other the two let the dark behind show through as a line: so
+// under the head's cut over a stalk's foot the stem carries the picture
+// there SEAM px either side of the dome (the head's own flesh under it,
+// its own foot over it: across its foot, SEAM_PAD px more either side),
+// and under its eye's edge the eye's own rim (from
+// EYE_UNDER of the eye's radius out) — the cut drawn over something solid
+// of its own colour, no seam ever shows.
 // Baked at BAKE_SCALE over its drawn size (SLUG_H px for the whole
 // picture), grained, dimmed to TINT in the cave's dark.
 //
@@ -130,6 +138,9 @@ const STALK_ALPHA = 32
 const PUPIL_DARK = 60
 const EYE_GROW = 1.05
 const EYE_PAD = 4
+const EYE_UNDER = 0.7
+const SEAM = 18
+const SEAM_PAD = 4
 const STEM_PAD = 6
 const STEM_ROOT = 40
 const ROOT_BAND = 60
@@ -205,6 +216,18 @@ const CLING_RING = 0.7
 const CLING_SPAN = 5.8
 const CLING_SQUASH = 0.3
 const CLING_SWAY = 2
+//
+// Its body for the dark's shadows (shadesOf): SHADE_PARTS capsules — its
+// body in SHADE_SPANS stretches of its columns from its tail to its head,
+// each half as thick as the body is tall at its tallest there (the
+// picture's tops) and that high over its sole, drawn in at its two ends
+// (its tail's tip, its head's round); each of its two stalks' stem,
+// STEM_SHADE of its eye's radius round, and its eye (STALK_SHADES).
+//
+const SHADE_SPANS = [[0, COLS / 3], [COLS / 3, COLS * 2 / 3], [COLS * 2 / 3, COLS]]
+const STEM_SHADE = 0.55
+const STALK_SHADES = 4
+export const SHADE_PARTS = SHADE_SPANS.length + STALK_SHADES
 const STATE = { IDLE: 'idle', CRAWL: 'crawl', INSPECT: 'inspect', TURN: 'turn', RETRACT: 'retract', FALL: 'fall', LAND: 'land', CLING: 'cling' }
 const CFG = CAVE_CFG.slug
 const HALF = 0.5
@@ -263,7 +286,7 @@ export function create(cfg) {
     retracted: false,
     gaze: 0,
     t: seed * TAU,
-    stalks: look.stalks.map((stalk, i) => ({ ext: 1, sway: 0, phases: [seed + i * 1.7, seed * 2.3 + i, seed * 0.7 + i * 2.9] })),
+    stalks: look.stalks.map((stalk, i) => ({ ext: 1, sway: 0, phases: [seed + i * 1.7, seed * 2.3 + i, seed * 0.7 + i * 2.9], bx: 0, by: 0, ex: 0, ey: 0, drawn: false })),
     pts: Array.from({ length: verts }, () => k.vec2(0, 0)),
     uv: look.uv,
     back: [],
@@ -378,6 +401,36 @@ export function onDraw(inst, view) {
   inst.look.stalks.forEach((stalk, i) => drawStalk(inst, stalk, inst.stalks[i]))
   inst.back.length && k.drawPolygon({ pts: inst.pts, uv: inst.uv, indices: inst.back, tex: frame.tex, color: inst.tint })
   inst.front.length && k.drawPolygon({ pts: inst.pts, uv: inst.uv, indices: inst.front, tex: frame.tex, color: inst.tint })
+}
+
+/**
+ * Its body for the dark's shadows (see SHADE_SPANS), as onUpdate laid it
+ * and onDraw drew its stalks, written to `out` from its start: each part a
+ * capsule, all with one foot (the ground's Y under its sole's lowest
+ * point; none while it falls or clings: on their own then), one x (its
+ * middle) and one height — one whole shadow; how many (none before it is
+ * first laid, its stalks before they are first drawn).
+ * @param {Object} inst - Slug inst
+ * @param {Array<{ax: number, ay: number, bx: number, by: number, r: number, foot: number|null, x: number, tall: number}>} out - SHADE_PARTS of them, written
+ * @returns {number} How many parts are written
+ */
+export function shadesOf(inst, out) {
+  if (!inst.laid) return 0
+  const { cols, look } = inst
+  let n = 0
+  for (const [from, to] of SHADE_SPANS) n = bodyShade(out[n], cols[from], cols[to], spanHigh(look, from, to) * HALF, from === 0, to === COLS) ? n + 1 : n
+  for (let i = 0; i < inst.stalks.length; i++) n = stalkShades(inst, out, n, look.stalks[i], inst.stalks[i])
+  const grounded = inst.state !== STATE.FALL && inst.state !== STATE.CLING
+  let foot = -Infinity
+  let top = Infinity
+  for (const col of cols) foot = Math.max(foot, col.y)
+  for (let i = 0; i < n; i++) top = Math.min(top, out[i].ay - out[i].r, out[i].by - out[i].r)
+  for (let i = 0; i < n; i++) {
+    out[i].foot = grounded ? foot : null
+    out[i].x = (cols[0].x + cols[COLS].x) * HALF
+    out[i].tall = foot - top
+  }
+  return n
 }
 
 //
@@ -851,6 +904,63 @@ function drawStalk(inst, stalk, live) {
   inst.pos.x = base.x + wx * len
   inst.pos.y = base.y + wy * len
   k.drawSprite({ sprite: stalk.eye, pos: inst.pos, anchor: 'center', width: stalk.eyeW, height: stalk.eyeW, flipX: facing < 0, color: inst.tint })
+  live.bx = base.x
+  live.by = base.y
+  live.ex = inst.pos.x
+  live.ey = inst.pos.y
+  live.drawn = true
+}
+//
+// A stretch of its body for its shadow: a capsule from one column to
+// another, `r` round, its middle r over its sole — drawn in by r at its
+// tail's end and its head's (`tail`, `head`); false for none (its two
+// ends one: seen end on).
+//
+function bodyShade(part, a, b, r, tail, head) {
+  const ax = a.x + a.nx * r
+  const ay = a.y + a.ny * r
+  const bx = b.x + b.nx * r
+  const by = b.y + b.ny * r
+  const long = Math.hypot(bx - ax, by - ay)
+  if (long < EDGE_EPS) return false
+  const inA = tail ? Math.min(r, long * HALF) / long : 0
+  const inB = head ? Math.min(r, long * HALF) / long : 0
+  part.ax = ax + (bx - ax) * inA
+  part.ay = ay + (by - ay) * inA
+  part.bx = bx - (bx - ax) * inB
+  part.by = by - (by - ay) * inB
+  part.r = r
+  return true
+}
+//
+// How tall its body is at its tallest over a stretch of its columns
+// (world px).
+//
+function spanHigh(look, from, to) {
+  let top = SOLE_Y
+  for (let c = from; c <= to; c++) top = Math.min(top, look.tops[c])
+  return (SOLE_Y - top) * look.scale
+}
+//
+// A stalk's stem and eye for its shadow, where it was drawn last (none
+// before that), written to out at n; how many are written then.
+//
+function stalkShades(inst, out, n, stalk, live) {
+  if (!live.drawn) return n
+  const eyeR = stalk.eyeW * HALF - EYE_PAD * inst.look.scale
+  const stem = out[n]
+  stem.ax = live.bx
+  stem.ay = live.by
+  stem.bx = live.ex
+  stem.by = live.ey
+  stem.r = eyeR * STEM_SHADE
+  const eye = out[n + 1]
+  eye.ax = live.ex
+  eye.ay = live.ey
+  eye.bx = live.ex
+  eye.by = live.ey
+  eye.r = eyeR
+  return n + 2
 }
 //
 // The body's way and how it is shown under a point of its picture (px
@@ -869,7 +979,11 @@ function colAt(inst, px) {
   return out
 }
 //
-// Where a point of its picture (px) lies on the mesh now.
+// Where a point of its picture (px) lies on the mesh now — on the very
+// triangle of its cell it is drawn on (layIndices: corner to far corner),
+// as the picture is laid on it there, not eased across the whole cell (a
+// bent cell is no parallelogram: eased so, a stalk's base sat a px over
+// the head's top drawn under it, the head's cut edge showing as a line).
 //
 function meshAt(inst, px, py) {
   const { look, pts } = inst
@@ -883,10 +997,8 @@ function meshAt(inst, px, py) {
   const d = pts[c * (ROWS + 1) + r + 1]
   const e = pts[(c + 1) * (ROWS + 1) + r + 1]
   const f = u - c
-  return {
-    x: (a.x * (1 - f) + b.x * f) * (1 - v) + (d.x * (1 - f) + e.x * f) * v,
-    y: (a.y * (1 - f) + b.y * f) * (1 - v) + (d.y * (1 - f) + e.y * f) * v
-  }
+  if (f >= v) return { x: a.x + (b.x - a.x) * f + (e.x - b.x) * v, y: a.y + (b.y - a.y) * f + (e.y - b.y) * v }
+  return { x: a.x + (d.x - a.x) * v + (e.x - d.x) * f, y: a.y + (d.y - a.y) * v + (e.y - d.y) * f }
 }
 //
 // Its slime trail: each piece in the band of its age, one draw a band.
@@ -989,6 +1101,13 @@ function stalkParts(image) {
     return best
   })
 }
+//
+// A stalk's piece: the pixels joined to `start` between x1 and x2 over the
+// dome — every step of it over the dome, sideways too (else it ran on
+// along a row under the dome from where the dome is low, and took a band
+// of the head's top with it: the head drawn cut flat, the band turning
+// with the stalk).
+//
 function flood(image, seen, start, x1, x2) {
   const { width: w, data } = image
   const pixels = []
@@ -999,7 +1118,7 @@ function flood(image, seen, start, x1, x2) {
     pixels.push(i)
     const x = i % w
     const y = (i - x) / w
-    const near = [x > x1 ? i - 1 : -1, x < x2 ? i + 1 : -1, y > 0 ? i - w : -1, y + 1 < domeY(x) ? i + w : -1]
+    const near = [x > x1 && y < domeY(x - 1) ? i - 1 : -1, x < x2 && y < domeY(x + 1) ? i + 1 : -1, y > 0 ? i - w : -1, y + 1 < domeY(x) ? i + w : -1]
     near.forEach(j => j >= 0 && !seen[j] && data[j * 4 + 3] >= STALK_ALPHA && (seen[j] = 1, stack.push(j)))
   }
   return { pixels }
@@ -1026,13 +1145,19 @@ function bakeStalk(k, src, image, part, i, f, scale) {
   let top = Infinity
   let bx = 0
   let bases = 0
+  let footX1 = Infinity
+  let footX2 = -Infinity
   part.pixels.forEach(p => {
     const x = p % w
     const y = (p - x) / w
     top = Math.min(top, y)
     const luma = data[p * 4] * LUMA.r + data[p * 4 + 1] * LUMA.g + data[p * 4 + 2] * LUMA.b
     luma < PUPIL_DARK && data[p * 4 + 3] > BYTE_MAX * HALF && (px += x, py += y, dark++)
-    y > domeY(x) - BASE_BAND && (bx += x, bases++)
+    if (y <= domeY(x) - BASE_BAND) return
+    bx += x
+    bases++
+    footX1 = Math.min(footX1, x)
+    footX2 = Math.max(footX2, x)
   })
   const eye = { x: px / Math.max(1, dark), y: py / Math.max(1, dark) }
   const r = (eye.y - top) * EYE_GROW
@@ -1040,7 +1165,7 @@ function bakeStalk(k, src, image, part, i, f, scale) {
   const angle = Math.atan2(eye.y - base.y, eye.x - base.x)
   const len = Math.hypot(eye.x - base.x, eye.y - base.y)
   const eyeCanvas = pieceCanvas(image, part.pixels, p => dist(p, w, eye) <= r)
-  const stemCanvas = pieceCanvas(image, part.pixels, p => dist(p, w, eye) > r)
+  const stemCanvas = pieceCanvas(image, part.pixels, p => dist(p, w, eye) > r * EYE_UNDER)
   const half = part.pixels.reduce((most, p) => Math.max(most, Math.abs(cross(p, w, base, angle))), 0) + STEM_PAD
   const foot = part.pixels.filter(p => dist(p, w, eye) > r && along(p, w, base, angle) < ROOT_BAND)
   const rootHalf = foot.reduce((most, p) => Math.max(most, Math.abs(cross(p, w, base, angle))), 0) + ROOT_PAD
@@ -1060,6 +1185,7 @@ function bakeStalk(k, src, image, part, i, f, scale) {
   ctx.restore()
   ctx.rotate(-Math.PI * HALF - angle)
   ctx.translate(-base.x, -base.y)
+  drawSeam(ctx, src, footX1 - SEAM_PAD, footX2 + SEAM_PAD)
   ctx.drawImage(stemCanvas, 0, 0)
   const eyeSize = Math.ceil((r + EYE_PAD) * 2 * f)
   const eyeOut = document.createElement('canvas')
@@ -1084,6 +1210,22 @@ function bakeStalk(k, src, image, part, i, f, scale) {
     stemW: stem.width / f * scale,
     eyeW: eyeSize / f * scale
   }
+}
+//
+// The picture round a stalk's foot (see SEAM): from SEAM px over the dome
+// to SEAM px under it, from x1 to x2, into the stem's canvas (its
+// transform laid to the picture's own px).
+//
+function drawSeam(ctx, src, x1, x2) {
+  ctx.save()
+  ctx.beginPath()
+  ctx.moveTo(x1, domeY(x1) - SEAM)
+  for (let x = x1; x <= x2; x++) ctx.lineTo(x, domeY(x) - SEAM)
+  for (let x = x2; x >= x1; x--) ctx.lineTo(x, domeY(x) + SEAM)
+  ctx.closePath()
+  ctx.clip()
+  ctx.drawImage(src, 0, 0)
+  ctx.restore()
 }
 //
 // A canvas of the whole picture's size holding only those of a piece's

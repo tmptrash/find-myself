@@ -322,7 +322,7 @@ const MENU_HINT_GRAIN_SEED = 4411
 // Restart confirm dialog (Enter on a playable level): Yes clears that
 // level's saved state and starts it from its first lesson.
 //
-const MENU_RESTART_QUESTION = 'Are you sure you want to start\nthis level from the beginning?'
+const MENU_RESTART_QUESTION = 'Restart current level?'
 const MENU_RESTART_YES = 'Yes'
 const MENU_RESTART_NO = 'No'
 const MENU_DIALOG_Z = CFG.visual.zIndex.ui + 10

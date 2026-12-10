@@ -360,8 +360,9 @@ const Z_FRONT_PLANTS = CFG.visual.zIndex.player + 0.25
 const Z_FRONT_FLIES = Z_FRONT_PLANTS + 0.01
 const Z_HELD = CFG.visual.zIndex.player + 0.5
 //
-// The slug on the prong over the plants growing there with it; what a
-// stalk-eye holds between its coil's far half and its near half, and the
+// The slug on the prong over the plants growing there with it, the glowing
+// mushrooms there in front of it (their light throws its shadow back onto
+// the far walls: Z_GLOW_SHROOM); what a stalk-eye holds between its coil's far half and its near half, and the
 // newt biting the hero over him (Z_HELD). The pool
 // in the chamber's basin goes over the hero (he wades in it: his feet
 // show through its water), under the plants in front; the sand and grass
@@ -371,6 +372,7 @@ const Z_HELD = CFG.visual.zIndex.player + 0.5
 // through are a trace in that soil, as the stalk-eyes' roots are.
 //
 const Z_SLUG = Z_HELD
+const Z_GLOW_SHROOM = Z_SLUG + 0.01
 const Z_POOL = CFG.visual.zIndex.player + 0.1
 const Z_POOL_BED = Z_TERRAIN + 0.01
 const Z_UPPER_BED = Z_FISH
@@ -384,6 +386,7 @@ const Z_DARK = Z_FRONT + 0.7
 const Z_OVER_DARK = Z_DARK + 0.05
 const Z_FRAME = CFG.visual.zIndex.ui - 1
 const Z_GIANT_DEBUG = Z_FRAME - 1
+const Z_RAY = Z_GIANT_DEBUG
 const Z_LAYERS = Z_FRAME - 2
 const PINCH_BANDS = 18
 const PINCH = 0.38
@@ -464,7 +467,8 @@ const RUNNER_EYE_UP = 22
 // it (a stroke from end to end, so round: DARK_BODY's radii, px), in it or
 // DARK_REACH px right of it, in sight or DARK_SEEN px off it, the most of
 // them first: the hero (DARK_HERO: from over his middle to under it),
-// the stalk-eyes and the thorn shooters (each its stalk, DARK_EYE_STALK of
+// the slug (its body and its eye stalks, Slug.shadesOf: one shadow), the
+// stalk-eyes and the thorn shooters (each its stalk, DARK_EYE_STALK of
 // its foot's width round, up to its head, and its eye), the newts (each
 // three strokes one after another along its spine: DARK_NEWT, all from
 // one foot under the lowest, DARK_NEWT_FOOT px under it: one shadow), the
@@ -474,9 +478,11 @@ const RUNNER_EYE_UP = 22
 // flies. Every lamp by them throws its own of each onto the cave's far
 // walls, from the feet of one on the ground (a fly's in the air on its
 // own). Each aphid come by the chamber's stalk-eye into the corridor
-// lifts its dark by DARK_LIFT (eased at DARK_LIFT_EASE a second): a colony
-// of them lights all of it, dimly. The aphids are kept between runs where they were
-// (Eco.keep), so the level starts as lit as it was left — not dark first.
+// lifts that corridor's dark (and its alone: cave-dark.js) by DARK_LIFT
+// (eased at DARK_LIFT_EASE a second): the whole colony come over lights
+// all of it, dimly — and the chamber it left is dark. The aphids are kept
+// between runs where they were (Eco.keep), so the level starts as lit as
+// it was left — not dark first.
 //
 const DARK_REACH = 300
 const DARK_BODY = { runner: 9, hopper: 7, fly: 6 }
@@ -486,7 +492,7 @@ const DARK_NEWT_FOOT = 6
 const DARK_HOPPER_HALF = 8
 const DARK_EYE_STALK = 0.5
 const DARK_SEEN = 240
-const DARK_LIFT = 0.12
+const DARK_LIFT = 0.15
 const DARK_LIFT_EASE = 0.6
 const HERO_COIL_DY = 3
 const HERO_COIL_HALF = 15
@@ -1037,6 +1043,7 @@ function build(k, opts) {
     glowShroom: null,
     darkLift: 0,
     louseBody: { ax: 0, ay: 0, bx: 0, by: 0, r: 0, foot: null },
+    slugBody: Array.from({ length: Slug.SHADE_PARTS }, () => ({ ax: 0, ay: 0, bx: 0, by: 0, r: 0, foot: null, x: 0, tall: 0 })),
     pitDry: get(KEY_PIT_DRY, false),
     pitWither: 0,
     pitWithering: false,
@@ -1679,6 +1686,7 @@ function darkShades(inst, out) {
   const hero = heroPos(inst)
   const view = inst.drawView
   let n = hero ? addShade(out, 0, view, hero.x, hero.y + DARK_HERO.top, hero.x, hero.y + DARK_HERO.bottom, DARK_HERO.r, hero.y + Layout.HERO_FEET_DY) : 0
+  shows(inst, Layers.LAYER.SLUG) && (n = slugShades(out, n, view, inst.slug, inst.slugBody))
   for (let i = 0; i < inst.stalkEyes.length && shows(inst, Layers.LAYER.STALK_EYE); i++) n = eyeShades(out, n, view, inst.stalkEyes[i], inst.stalkEyes[i].eye)
   for (let i = 0; i < inst.shooters.length && shows(inst, Layers.LAYER.STALK_EYE); i++) n = eyeShades(out, n, view, inst.shooters[i], inst.shooters[i].tip)
   for (let i = 0; i < eco.newts.length; i++) eco.newts[i].live && eco.newts[i].den < 0 && (n = newtShades(out, n, view, eco.newts[i]))
@@ -1725,6 +1733,15 @@ function newtShades(out, n, view, newt) {
     const b = Math.round(to * last)
     m = addShade(out, m, view, newt.xs[a], newt.ys[a], newt.xs[b], newt.ys[b], r, foot, x, foot - top)
   }
+  return m
+}
+//
+// The slug's: its body and its eye stalks (Slug.shadesOf, into parts).
+//
+function slugShades(out, n, view, slug, parts) {
+  const count = Slug.shadesOf(slug, parts)
+  let m = n
+  for (let i = 0; i < count; i++) m = addShade(out, m, view, parts[i].ax, parts[i].ay, parts[i].bx, parts[i].by, parts[i].r, parts[i].foot, parts[i].x, parts[i].tall)
   return m
 }
 //
@@ -3207,7 +3224,8 @@ function createHud(inst) {
 // lake's algae and the lantern, the see-through water,
 // the fish's splashes and the striders on it, the newts and the standing
 // plants again over them, the mushroom's fireflies, the low plants in
-// front of the hero, the stones in front of him and the screen frame.
+// front of the hero, the stones in front of him, the walkers' ground
+// (the layers panel's red line, over the dark) and the screen frame.
 //
 function addDrawLayers(inst) {
   const k = inst.k
@@ -3243,7 +3261,7 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_WATER), { draw: () => UpperLake.onDraw(inst.upperLake, inst.drawView) }])
   k.add([k.z(Z_LAKE_SURFACE), { draw: () => drawLakeSurface(inst) }])
   k.add([k.z(Z_ECO), { draw: () => Eco.onDraw(inst.eco, inst.drawView) }])
-  k.add([k.z(Z_ECO), { draw: () => inst.glowShroom && GlowShroom.onDraw(inst.glowShroom) }])
+  k.add([k.z(Z_GLOW_SHROOM), { draw: () => inst.glowShroom && GlowShroom.onDraw(inst.glowShroom) }])
   k.add([k.z(Z_OVER_DARK), { draw: () => inst.glowShroom && GlowShroom.onDrawGlow(inst.glowShroom) }])
   k.add([k.z(Z_OVER_DARK), { draw: () => Pool.onDrawGlow(inst.pool) }])
   k.add([k.z(Z_STONE), { draw: () => Stone.onDraw(inst.stone, inst.drawView) }])
@@ -3258,6 +3276,7 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_FRONT_PLANTS), { draw: () => Front.onDraw(inst.front, inst.drawView, Front.FRONT_PART.PLANTS) }])
   k.add([k.z(Z_FRONT), { draw: () => Front.onDraw(inst.front, inst.drawView, Front.FRONT_PART.STONES) }])
   k.add([k.z(Z_GIANT_DEBUG), { draw: () => inst.giantDebug && Giant.onDrawDebug(inst.giant) }])
+  k.add([k.z(Z_RAY), { draw: () => Eco.onDrawRay(inst.eco, inst.drawView) }])
   inst.layers && k.add([k.z(Z_LAYERS), { draw: () => Layers.onDraw(inst.layers) }])
   k.add([k.z(Z_FRAME), { draw: () => View.onDrawFrame(inst.view) }])
 }

@@ -67,7 +67,7 @@ export function lightOf(inst) {
 }
 
 /**
- * Draws the mushrooms (in the world, under the dark).
+ * Draws the mushrooms (in the world, in front of the slug, under the dark).
  * @param {Object} inst - Glow shroom inst
  */
 export function onDraw(inst) {

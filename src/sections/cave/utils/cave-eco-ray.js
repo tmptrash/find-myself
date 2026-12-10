@@ -15,14 +15,15 @@ import * as Surface from './cave-surface.js'
 // to nothing at its lips (only on the mouth's own floor line, within
 // MOUTH_NEAR px of it; a mouth a curled woodlouse plugs is level) — what
 // walks over it dips a little in; the hero's own ground does not.
-// The surface those rays land on can be shown (CAVE_CFG.eco.showGround):
-// the top of everything under the lake hall that can be stood on — the
-// corridors' floors and every stone hanging in them — and the walls and
-// ceilings a newt climbs (the soil's outline, cave-surface.js crawl runs,
-// where it faces sideways or down: its outward normal tipped more than
-// FACE_NY from straight up), as a red line, read off the ground once (a
-// point every STEP px, in stretches of CHUNK points: only the stretches
-// in sight are drawn).
+// The surface those rays land on can be shown (CAVE_CFG.eco.showGround,
+// the layers panel's red line): the top of everything across the whole
+// level that can be stood on — every floor, ledge and stone hanging in the
+// air — and the walls and ceilings a newt climbs (the soil's outline,
+// cave-surface.js crawl runs, where it faces sideways or down: its
+// outward normal tipped more than FACE_NY from straight up), as a red
+// line over everything (the dark too), read off the ground once (a point
+// every STEP px, in stretches of CHUNK points: only the stretches in sight
+// are drawn).
 //
 const UP = 16
 const DEPTH = 60
@@ -46,7 +47,7 @@ export function create(k) {
     color: getRGB(k, CAVE_CFG.eco.colors.ray),
     chunks: []
   }
-  Layout.PLATFORMS.filter(p => p.y >= Layout.PASSAGE_TOP_Y).forEach(p => lineOf(inst, p))
+  Layout.PLATFORMS.forEach(p => lineOf(inst, p))
   Surface.crawlRuns().forEach(run => facesOf(inst, run))
   return inst
 }
@@ -118,17 +119,15 @@ function sag(x, y) {
   return 0
 }
 //
-// The walls and ceilings along one run of the soil's outline, under the
-// lake hall: stretches of it, broken wherever it faces up (a floor's top,
-// drawn already) or leaves the burrows.
+// The walls and ceilings along one run of the soil's outline: stretches
+// of it, broken wherever it faces up (a floor's top, drawn already).
 //
 function facesOf(inst, run) {
   const p = {}
   let chunk = null
   for (let s = 0; s <= run.len; s += STEP) {
     Surface.sample(run, s, p)
-    const face = p.y >= Layout.PASSAGE_TOP_Y && p.ny > FACE_NY
-    chunk = face ? addPoint(inst, chunk, p.x, p.y) : null
+    chunk = p.ny > FACE_NY ? addPoint(inst, chunk, p.x, p.y) : null
   }
 }
 //

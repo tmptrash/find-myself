@@ -870,7 +870,9 @@ export const CAVE_CFG = {
     air: '#03111a',             // The dark's air: a deep blue-green black added where it is dark
     aphid: '#9be6d8',           // An aphid's light: soft muted turquoise
     ambient: '#7cc9bd',         // The light the aphids in the corridor bring to all of it
-    glow: 0.14                  // The aphids' colour laid on what they light fully (a sheen on the dark far walls)
+    glow: 0.14,                 // The aphids' colour laid on what they light fully (a sheen on the dark far walls)
+    shroom: '#8ee8f4',          // The glowing mushrooms' light on the prong: cold pale cyan, their caps' own
+    shroomHalo: '#c4f6ff'       // The glow round their caps, over the dark
   },
   //
   // The depths' stalk-eye as painted (eye_roots.png: cave-stalk-eye-art.js)

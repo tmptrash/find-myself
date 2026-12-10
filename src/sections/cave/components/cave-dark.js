@@ -6,12 +6,20 @@ import * as Surface from '../utils/cave-surface.js'
 //
 // The dark under the tongue and in it (Layout.DARK), lit by what lives there
 // (src/utils/darkness.js does the dark and its light):
-// - its map: Layout.DARK's outline, all of it dark (nothing but the
-//   aphids lights it), deepening from `deepFrom` to `deep` (eased), the
-//   cave's soil blocking light;
+// - its map: Layout.DARK's outline all dark (`feather` px soft) and round
+//   the upper lake (its halo, `lake`: all of it within `full`, fading out
+//   to `edge`), deepening from `deepFrom` to `deep` (eased), the cave's
+//   soil blocking light;
 // - every glowing aphid a little lamp APHID_REACH px round, APHID_POWER strong,
 //   in its glow's muted turquoise, wavering APHID_FLICKER of that (its own
 //   breath: its phase) — the hero gives none;
+// - and the aphids' light carried far and soft: those of every GLOW_BIN px
+//   wide stretch of the dark together a faint lamp GLOW_REACH px round
+//   (GLOW_POWER an aphid), GLOW_LIFT px over their middle — their strip
+//   lit, the dark round it the deeper the farther from them, up to the
+//   ledges over them and on to the left (one wide lamp a stretch: as cheap
+//   as a few more aphids);
+// - the level's own lamps (cfg.lamps: the glowing mushrooms on the prong);
 // - for trying it out (`?darklight=1` in the URL only; the game takes no
 //   mouse otherwise): a light as an aphid's (TEST_REACH, TEST_POWER) going
 //   to and fro along the corridor TEST_LIFT px over its floor between
@@ -21,6 +29,10 @@ import * as Surface from '../utils/cave-surface.js'
 const APHID_REACH = 320
 const APHID_POWER = 1.6
 const APHID_FLICKER = 0.12
+const GLOW_BIN = 160
+const GLOW_REACH = 900
+const GLOW_POWER = 0.05
+const GLOW_LIFT = 30
 const TEST_REACH = 240
 const TEST_POWER = 1.4
 const TEST_FLICKER = 0.12
@@ -43,6 +55,7 @@ const AREA = {
   outline: D.outline,
   feather: D.feather,
   coverAt: () => 1,
+  halo: (x, y) => 1 - ramp(D.lake.full, D.lake.edge, Math.hypot(x - D.lake.x, y - D.lake.y)),
   depthAt: x => ramp(D.deepFrom, D.deep, x),
   solidAt: (x, y) => Surface.isSoil(x, y)
 }
@@ -56,6 +69,7 @@ const AREA = {
  * @param {() => Array<{x: number, y: number, live: boolean, phase: number}>} cfg.aphids - The glowing aphids (none while they are hidden)
  * @param {(out: Array<{x: number, y: number, r: number}>) => number} cfg.shades - Writes the bodies throwing shadows; how many
  * @param {() => number} cfg.ambient - How much light the aphids come into it bring to all of it (0 … 1)
+ * @param {Array<Object>} [cfg.lamps=[]] - The level's own lamps (Darkness.makeLight's cfg each)
  * @returns {Object} Dark inst
  */
 export function create(cfg) {
@@ -65,6 +79,9 @@ export function create(cfg) {
     aphids: cfg.aphids,
     lit: [],
     pool: [],
+    lamps: (cfg.lamps ?? []).map(lamp => Darkness.makeLight(lamp)),
+    glows: [],
+    bins: new Map(),
     test: null,
     testWay: 1,
     dropped: [],
@@ -102,8 +119,33 @@ function lightsOf(inst) {
   lit.length = 0
   const aphids = inst.aphids()
   for (let i = 0; i < aphids.length; i++) aphids[i].live && lit.push(aphidLight(inst, lit.length, aphids[i]))
+  glowsOf(inst, aphids)
+  inst.lamps.forEach(lamp => lit.push(lamp))
   inst.test && lit.push(inst.test)
   return lit
+}
+//
+// The aphids' far soft light (see GLOW_BIN): every stretch with aphids in
+// it one lamp at their middle, as strong as they are many.
+//
+function glowsOf(inst, aphids) {
+  const bins = inst.bins
+  bins.forEach(bin => (bin.n = 0, bin.x = 0, bin.y = 0))
+  for (let i = 0; i < aphids.length; i++) aphids[i].live && addToBin(bins, aphids[i])
+  let n = 0
+  bins.forEach(bin => bin.n > 0 && inst.lit.push(glowLight(inst, n++, bin)))
+}
+function addToBin(bins, aphid) {
+  const key = Math.floor((aphid.x - D.x1) / GLOW_BIN)
+  const bin = bins.get(key) ?? bins.set(key, { n: 0, x: 0, y: 0 }).get(key)
+  bin.n++
+  bin.x += aphid.x
+  bin.y += aphid.y
+}
+function glowLight(inst, n, bin) {
+  inst.glows[n] ??= Darkness.makeLight({ x: 0, y: 0, r: GLOW_REACH, power: 0, color: C.aphid })
+  inst.glows[n].power = bin.n * GLOW_POWER
+  return placed(inst.glows[n], bin.x / bin.n, bin.y / bin.n - GLOW_LIFT)
 }
 function aphidLight(inst, n, aphid) {
   inst.pool[n] ??= Darkness.makeLight({ x: 0, y: 0, r: APHID_REACH, power: APHID_POWER, color: C.aphid, flicker: APHID_FLICKER })

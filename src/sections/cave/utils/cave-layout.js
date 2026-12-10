@@ -443,31 +443,37 @@ export const APHID_HOME = { x1: GUARD_EYE_X + 80, x2: WORLD_W }
 //
 const LAKE_EYE_ROOT = [[2420, 812], [2438, 830], [2463, 853], [2492, 899], [2524, 945], [2538, 992], [2502, 1028], [2449, 1048], [2405, 1078], [2369, 1117], [2330, 1163], [2273, 1195], [2208, 1212], [2101, 1220], [2000, 1240], [1894, 1240], [1787, 1239], [1689, 1240], [1585, 1253], [1482, 1250], [1375, 1252], [1268, 1236], [1179, 1265], [1074, 1257], [967, 1237], [863, 1221], [756, 1224], [651, 1216], [546, 1218], [439, 1229], [341, 1204], [219, 1214], [130, 1260], [-60, 1260]]
 //
-// The dark (cave-dark.js, src/utils/darkness.js): everything under the
-// tongue — the longest ledge going right from the lake — and the tongue's
-// own soil, from the stalk-eye right of the lake (by its foot) on to the
-// right: the soil under the lake hall's floor from that eye's root down,
-// the chamber with its stalk-eye on the mound, the prong, the slope up to
-// the pool and the pool's pocket (from the cliff at the tongue's tip down,
-// all across to the world's right edge), the corridor on to its end and
-// down the shaft into the top of the depths' slope; only the glowing
-// aphids living there light it. Its outline (world [x, y], a shape of its
-// own — never the soil's) runs along the tongue's top TONGUE_SINK px under
-// it (its floor's face lit, its soil dark), out from the tip's cliff at
-// that depth to the right edge, from the stalk-eye's foot down along its
-// root (as cave-stalk-roots.js grows it: down, round and along under the
-// lake toward the hall's left wall), round the corridor's floor's slab,
-// across the shaft under the corridor's end, where the way down leaves
-// the dark, and from past the depths' right wall (well into its soil) all
-// the way down under the chamber, to the world's bottom; its edge
-// feathered `feather` px. Left of `deepFrom` it deepens on to `deep`. The
-// rect its map covers: x1 … x2, y1 … y2.
+// The dark (cave-dark.js, src/utils/darkness.js), all of it lit only by
+// what glows there:
+// - full under the tongue — the longest ledge going right from the lake —
+//   and in the tongue's own soil, from the stalk-eye right of the lake (by
+//   its foot) on to the right: the soil under the lake hall's floor from
+//   that eye's root down, the chamber with its stalk-eye on the mound, the
+//   prong, the slope up to the pool and the pool's pocket (from the cliff
+//   at the tongue's tip down, all across to the world's right edge), the
+//   corridor on to its end and down the shaft into the top of the depths'
+//   slope. Its outline (world [x, y], a shape of its own — never the
+//   soil's) runs along the tongue's top TONGUE_SINK px under it (its
+//   floor's face lit, its soil dark), out from the tip's cliff at that
+//   depth to the right edge, from the stalk-eye's foot down along its root
+//   (as cave-stalk-roots.js grows it: down, round and along under the lake
+//   toward the hall's left wall), round the corridor's floor's slab,
+//   across the shaft under the corridor's end, where the way down leaves
+//   the dark, and from past the depths' right wall (well into its soil)
+//   all the way down under the chamber, to the world's bottom; its edge
+//   feathered `feather` px;
+// - and round the upper lake (`lake`: its middle; the halo of the map's
+//   rect, over the tongue and on every side of it): all dark within `full`
+//   px of it, none past `edge`, eased between — the tongue's floor the
+//   darker the farther right along it.
+// Left of `deepFrom` it deepens on to `deep`. The rect its map covers:
+// x1 … x2, y1 … y2 (up over the world's top: the upper lake's).
 //
 const TONGUE_SINK = 60
 export const DARK = {
   x1: -64,
   x2: WORLD_W + 160,
-  y1: 520,
+  y1: -100,
   y2: WORLD_H + 200,
   outline: [
     [WORLD_W + 64, TONGUE_TOP[TONGUE_TOP.length - 1][1] + TONGUE_SINK],
@@ -475,6 +481,7 @@ export const DARK = {
     ...LAKE_EYE_ROOT,
     [-60, 2080], [330, 2080], [400, 2000], [700, 2030], [800, 2100], [1600, 2105], [1700, 2078], [1750, 2058], [1800, 2048], [1850, 2058], [1900, 2079], [1950, 2096], [2300, 2100], [2350, 2061], [2400, 2040], [2450, 2016], [2500, 1991], [2550, 1965], [2600, 1939], [2720, 2100], [2720, 3300], [WORLD_W + 64, 3300]
   ],
+  lake: { x: (UPPER_LAKE.x1 + UPPER_LAKE.x2) / 2, y: 110, full: 250, edge: 1800 },
   feather: 90,
   deepFrom: 3000,
   deep: 1000
@@ -494,6 +501,12 @@ export const CHAMBER_DRIPS = UPPER_LAKE.outlets.map(x => ({ x, on: 'passage' }))
 // the tip and off it; going left he passes it by.
 //
 export const SLUG = { on: 'prong', x1: 2750, x2: PRONG.x2 + 2, push: 1 }
+//
+// A cluster of glowing mushrooms on the prong (cave-glow-shroom.js),
+// left of where the slug creeps (SLUG.x1): `h` px tall, their light the
+// prong's in the dark.
+//
+export const GLOW_SHROOM = { on: 'prong', x: 2735, h: 42 }
 export const LANTERN = { x: 195, y: BANK_Y, on: HALL_FLOOR_ID }
 //
 // HOPPER_COUNT grasshoppers (cave-hopper.js): the first put on the soil

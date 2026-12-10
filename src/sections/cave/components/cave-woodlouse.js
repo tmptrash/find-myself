@@ -395,6 +395,14 @@ const DRAW_PAD = 40
 const HALF = 0.5
 const ENDS = [-HALF, HALF]
 const TAU = Math.PI * 2
+//
+// While the way past the chamber's guarding stalk-eye is shut (cfg.way,
+// cave-eco.js: open once the eye is blind) one walking on that eye's floor
+// never goes by it: it stays on its own side, BAR_KEEP px short of the
+// eye's foot.
+//
+const GUARD = Layout.STALK_EYES.find(eye => eye.guard)
+const BAR_KEEP = 14
 
 /**
  * Creates a woodlouse walking on a floor.
@@ -404,6 +412,7 @@ const TAU = Math.PI * 2
  * @param {number} cfg.id - Its number among the woodlice (names its line)
  * @param {Object} cfg.parts - The animals' parts (EcoAtlas.bake)
  * @param {Array<Object>} cfg.holes - Every hole (Burrow.get().holes)
+ * @param {{open: boolean}} [cfg.way] - The way past the guarding stalk-eye (cave-eco.js; none: nothing bars it)
  * @returns {Object} Woodlouse
  */
 export function create(cfg) {
@@ -412,6 +421,7 @@ export function create(cfg) {
     live: true,
     id: `louse${cfg.id}`,
     holes: cfg.holes,
+    way: cfg.way ?? null,
     floor: cfg.floor.i,
     x: cfg.x,
     y: Habitat.walkY(cfg.floor, cfg.x) - BODY_UP,
@@ -1073,7 +1083,7 @@ function nearestHole(holes, floor, x, side, newtToo = false, who = null, eco = n
 function walk(inst, dt, eco, seen) {
   if (inst.into >= 0 && !lineUp(inst, eco)) return
   const floor = eco.floors[inst.floor]
-  const goal = Habitat.dryGoal(floor, inst.x, toPen(inst, Math.max(floor.x1, Math.min(floor.x2, inst.goal))), POOL_SHORE)
+  const goal = Habitat.dryGoal(floor, inst.x, barred(inst, floor, toPen(inst, Math.max(floor.x1, Math.min(floor.x2, inst.goal)))), POOL_SHORE)
   const dx = goal - inst.x
   const speed = inst.state === STATE.ESCAPE ? RUN : WALK
   if (Math.abs(dx) > 1 && Math.sign(dx) !== inst.dir) {
@@ -1453,6 +1463,13 @@ function inPen(inst, x) {
 //
 function toPen(inst, x) {
   return inst.pen ? Math.max(inst.pen.x1, Math.min(inst.pen.x2, x)) : x
+}
+//
+// X kept on its own side of the guarding stalk-eye (see BAR_KEEP).
+//
+function barred(inst, floor, x) {
+  if (!inst.way || inst.way.open || floor.id !== GUARD.on) return x
+  return inst.x >= GUARD.x ? Math.max(x, GUARD.x + BAR_KEEP) : Math.min(x, GUARD.x - BAR_KEEP)
 }
 //
 // A ball come to rest in a newt's chamber: the ground shakes with it.

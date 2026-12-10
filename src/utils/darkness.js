@@ -4,7 +4,8 @@ import { parseHex } from './helper.js'
 // as many as there are (every glowing aphid a little lamp of its own).
 // Its area (world px, fixed whatever the camera does) is an outline of
 // its own — no collision shape — feathered `feather` px soft, times what
-// the level makes of it at a point (coverAt: an entrance fading in), deep
+// the level makes of it at a point (coverAt: an entrance fading in) — or,
+// anywhere in its rect, as much as its halo has there if that is more —, deep
 // in it (depthAt 0 … 1) the darker; what blocks light there (solidAt: the
 // soil) is read from the level once. All three are baked once into a map
 // texture (MAP_STEP world px a texel: cover, depth, soil — a data map,
@@ -186,6 +187,7 @@ vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
  * @param {Array<Array<number>>} cfg.area.outline - [x, y] points round the dark (inside the rect, its feather too)
  * @param {number} cfg.area.feather - How soft its edge is (px)
  * @param {(x: number, y: number) => number} cfg.area.coverAt - How much of the dark there is at a point besides the outline (0 … 1)
+ * @param {(x: number, y: number) => number} [cfg.area.halo] - How much of the dark there is at a point of its rect outside the outline too (0 … 1; where both reach, the more of the two)
  * @param {(x: number, y: number) => number} cfg.area.depthAt - How deep in the dark a point is (0: its entrance … 1)
  * @param {(x: number, y: number) => boolean} cfg.area.solidAt - Whether a point blocks light (soil)
  * @param {Object} cfg.look - How the dark looks
@@ -370,7 +372,7 @@ function bakeMap(area) {
 function writeTexel(area, data, at, x, y, cover) {
   let soil = 0
   for (let t = 0; t < SOIL_TAPS.length; t++) area.solidAt(x + SOIL_TAPS[t][0] * MAP_STEP * HALF * HALF, y + SOIL_TAPS[t][1] * MAP_STEP * HALF * HALF) && (soil += SOIL_TAP)
-  data[at] = Math.round(cover * area.coverAt(x, y) * BYTE_MAX)
+  data[at] = Math.round(Math.max(cover * area.coverAt(x, y), area.halo ? area.halo(x, y) : 0) * BYTE_MAX)
   data[at + 1] = Math.round(area.depthAt(x, y) * BYTE_MAX)
   data[at + 2] = Math.round(soil * BYTE_MAX)
   data[at + 3] = BYTE_MAX

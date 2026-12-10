@@ -113,6 +113,14 @@ import { CAVE_CFG } from '../cfg.js'
 // It guards its pen: the hero stepping into it, it comes out of its
 // burrow at once by the mouth nearest him (comeOutAt) and goes for him,
 // hungry or not, afraid of nothing he does.
+// While the way past the chamber's guarding stalk-eye is shut (cfg.way,
+// cave-eco.js: open once the eye is blind) a newt on that eye's floor
+// never goes by it: its head stays on its own side (barSide: where it
+// came into the cave, up out of a burrow or down from a fall the climber
+// dropped it in — not where the eye's coil left it), BAR_KEEP px short of
+// the eye's foot, whatever it is after (a turn's arc too: see TURN) — one
+// the coil left past that no farther —, and it takes no way up a wall that
+// would bring it over to the other side.
 // One on a bare floor of its own (cfg.bare: the ready screen's newt, a
 // pen's newt with no burrow, told of nothing) walks that floor's line —
 // no cave round it to feel or climb — and now and then is told to wait
@@ -611,6 +619,8 @@ const DOWN = Math.PI / 2
 const HALF = 0.5
 const PREFIX = 'blindNewt'
 const MIDDLE = Math.round((SPINE - 1) * HALF)
+const GUARD = Layout.STALK_EYES.find(eye => eye.guard)
+const BAR_KEEP = 40
 const TAU = Math.PI * 2
 //
 // The pool in the chamber's pocket (Habitat.dryGoal) it keeps out of — it
@@ -646,6 +656,7 @@ const TOSS_ON = 30
  * @param {number} cfg.x - World X of its head
  * @param {Object} cfg.parts - The animals' parts (EcoAtlas.bake)
  * @param {Array<Object>} cfg.holes - Every burrow (Burrow.get().holes)
+ * @param {{open: boolean}} [cfg.way] - The way past the guarding stalk-eye (cave-eco.js; none: nothing bars it)
  * @param {boolean} [cfg.bare=false] - Its floor is a bare one of its own (Habitat.flat): no cave round it — no walls to climb, no rays cast (that floor's line is all the ground there is)
  * @returns {Object} Newt
  */
@@ -672,6 +683,8 @@ export function create(cfg) {
     turn: { on: false, phi: 0, x0: 0, from: 1, a: 0, b: 0, z0: 0, endedAt: -Infinity, swing: false, inDen: false, u: 0, px: 0, mirrored: false },
     outline: cfg.bare ? [] : Surface.crawlRuns(),
     bare: Boolean(cfg.bare),
+    way: cfg.way ?? null,
+    barSide: sideOfBar(cfg.x),
     run: -1,
     runS: 0,
     runWay: 1,
@@ -1090,6 +1103,7 @@ export function comeUpAt(inst, eco, hole, after) {
   inst.den = hole
   inst.floor = at.floor
   inst.x = at.x
+  inst.barSide = sideOfBar(at.x)
   inst.dir = at.side
   inst.denS = at.den.len
   inst.stage = DEN.REST
@@ -1119,6 +1133,7 @@ export function drop(inst, eco, xs, ys, fromX) {
   inst.ups.fill(1)
   const fell = DROP_SHIFTS.some(shift => startFall(inst, eco, shift))
   if (!fell) return false
+  inst.barSide = sideOfBar(inst.fall.cx)
   inst.fear = SCATTER
   inst.fearX = fromX
   setState(inst, STATE.FLEE)
@@ -1857,6 +1872,42 @@ function isTaken(inst, hole) {
   return at.blocked || at.choked || (Boolean(at.lodge.who) && at.lodge.who !== inst)
 }
 //
+// X kept on its own side of the guarding stalk-eye (BAR_KEEP px short of
+// its foot) while the way past it is shut, on that eye's floor.
+//
+function barred(inst, floor, x) {
+  if (!isBarred(inst, floor)) return x
+  const bar = GUARD.x + inst.barSide * BAR_KEEP
+  return inst.barSide > 0 ? Math.max(x, bar) : Math.min(x, bar)
+}
+//
+// A step from `from` to `to` kept on its side of the guarding stalk-eye:
+// never past BAR_KEEP short of its foot — or, left past that, no farther.
+//
+function barStep(inst, floor, from, to) {
+  if (!isBarred(inst, floor)) return to
+  const bar = GUARD.x + inst.barSide * BAR_KEEP
+  return inst.barSide > 0 ? Math.max(to, Math.min(from, bar)) : Math.min(to, Math.max(from, bar))
+}
+function sideOfBar(x) {
+  return x >= GUARD.x ? 1 : -1
+}
+function isBarred(inst, floor) {
+  return Boolean(inst.way) && !inst.way.open && floor.id === GUARD.on
+}
+//
+// Whether a way up a wall from s to `to` along a run goes over to the
+// other side of the guarding stalk-eye while the way past it is shut.
+//
+function crossesBar(inst, floor, run, s, to) {
+  if (!isBarred(inst, floor)) return false
+  const way = Math.sign(to - s)
+  for (let at = s; (to - at) * way > 0; at += way * WALL_STEP) {
+    if ((Surface.sample(run, at, inst.sp).x - GUARD.x) * inst.barSide <= BAR_KEEP) return true
+  }
+  return false
+}
+//
 // X brought into its pen (anywhere, kept in none).
 //
 function toPen(inst, x) {
@@ -1873,6 +1924,7 @@ function run(inst, dt, eco, floor) {
   if (inst.run >= 0) return climb(inst, dt, eco, floor)
   if (inst.turn.on && inst.turn.swing) return swingOnFloor(inst, dt)
   inst.into < 0 && !inst.passing && !inst.rush && (inst.goal = toPen(inst, inst.goal))
+  inst.goal = barred(inst, floor, inst.goal)
   const want = Math.max(floor.x1, Math.min(floor.x2, inst.goal))
   const goal = inst.wade ? want : Habitat.dryGoal(floor, inst.x, want, POOL_SHORE)
   const dx = goal - inst.x
@@ -1887,7 +1939,7 @@ function run(inst, dt, eco, floor) {
   const back = Math.sign(dx) !== inst.dir
   if (back && canTurn(inst) && isOut(inst)) return inst.into >= 0 ? startSwing(inst, dx) : startTurn(inst, floor)
   const step = back ? top * dt : Math.min(Math.abs(dx), top * dt)
-  inst.x = Habitat.dryStep(floor, inst.x, Math.max(floor.x1, Math.min(floor.x2, inst.x + inst.dir * step)), POOL_SHORE)
+  inst.x = barStep(inst, floor, inst.x, Habitat.dryStep(floor, inst.x, Math.max(floor.x1, Math.min(floor.x2, inst.x + inst.dir * step)), POOL_SHORE))
   inst.dist += step
   if (inst.into >= 0 && Math.abs(inst.holes[inst.into].x - inst.x) <= ARRIVE) return atMouth(inst, eco, floor)
   if (inst.speed < TREMOR_FROM || eco.time - inst.shookAt < TREMOR_EVERY) return
@@ -2226,7 +2278,7 @@ function toWall(inst, floor, dir = inst.dir, fleeing = false) {
   const ahead = Surface.sample(run, near.s + WALL_STEP, inst.sp).x
   const way = (ahead - Surface.sample(run, near.s - WALL_STEP, inst.sp).x) * dir >= 0 ? 1 : -1
   const to = reachAlong(run, near.s, way, inst.sp)
-  if (to === null) return false
+  if (to === null || crossesBar(inst, floor, run, near.s, to)) return false
   inst.run = near.r
   inst.runS = near.s
   inst.runWay = way

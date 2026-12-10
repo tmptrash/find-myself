@@ -48,7 +48,8 @@ import * as Plants from '../utils/cave-plants.js'
 // (Layout.GUARD_EYE_X) tries to get by it: it sets off for the plant on
 // its floor past the eye nearest to it (PROBE_PAST px past it at least),
 // up over the eye's mound — and is caught and thrown back (its fence then
-// keeps it from trying again).
+// keeps it from trying again); the eye busy, it turns back at its foot
+// (see BAR): while the way is shut none gets by.
 // Now and then (PERCH_CHANCE of the times it moves on) it leaves its
 // plant for a perch on its floor within PERCH_REACH px — a host with no
 // food (perch: it creeps on up it without a stop to its highest spot,
@@ -126,6 +127,7 @@ const GLADE_IN = 40
 const RUSH = 3
 const PROBE_REACH = 450
 const PROBE_PAST = 30
+const BAR = 6
 const PERCH_REACH = 320
 const STONE_GAP = 6
 const STONE_EDGE = 0.12
@@ -728,11 +730,36 @@ function walk(inst, dt) {
   const floor = Habitat.get()[host.floor]
   const dx = host.x - inst.x
   inst.x += Math.sign(dx) * Math.min(Math.abs(dx), WALK * paceOf(inst) * dt)
+  isAtBar(inst, host) && turnAtBar(inst)
   inst.y = Habitat.topY(floor, inst.x) - WALK_LIFT
   heading(inst, dx, Habitat.slope(floor, inst.x) * dx, dt)
   if (Math.abs(dx) > ARRIVE) return
   inst.at = 0
   creepTo(inst, anyLinked(host, 0))
+}
+//
+// The way past the guarding stalk-eye shut, one going past it (a try:
+// see PROBE_CHANCE) gets no nearer its foot than BAR px — the eye takes it
+// on its way there; busy with other prey, or the aphid out of sight (it
+// moves in long steps then), it turns back there instead, as one thrown
+// back (its fence at the eye; on to a plant on its own side): none gets
+// by the eye while it sees.
+//
+function isAtBar(inst, host) {
+  const eye = Layout.GUARD_EYE_X
+  return !inst.way.open && inst.floor === guardFloor() && host.x < eye && inst.x <= eye + BAR
+}
+function turnAtBar(inst) {
+  inst.x = Layout.GUARD_EYE_X + BAR
+  inst.fence = { x: Layout.GUARD_EYE_X, side: 1 }
+  const to = hostPast(inst)
+  if (to < 0) return
+  inst.hosts[inst.host].sitters--
+  inst.host = to
+  inst.hosts[to].sitters++
+}
+function guardFloor() {
+  return Habitat.floorOf(Layout.STALK_EYES.find(eye => eye.guard).on)
 }
 //
 // Thrown off a stalk-eye: flying, tumbling, till it is down on its floor

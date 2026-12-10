@@ -1408,7 +1408,7 @@ function penPop(pen, kind) {
 function placeLouse(inst, slot, at) {
   if (slot < 0) return false
   const floor = inst.floors[at.floor]
-  const louse = Woodlouse.create({ floor, x: Math.max(floor.x1, Math.min(floor.x2, at.x)), id: slot, parts: inst.parts, holes: inst.holes })
+  const louse = Woodlouse.create({ floor, x: Math.max(floor.x1, Math.min(floor.x2, at.x)), id: slot, parts: inst.parts, holes: inst.holes, way: inst.way })
   at.pen && Woodlouse.keepWithin(louse, at.pen)
   at.dir && (louse.dir = at.dir < 0 ? -1 : 1)
   at.den >= 0 && Woodlouse.comeUpAt(louse, inst, at.den, TEND)
@@ -1446,7 +1446,7 @@ function addNewt(inst, newcomer) {
 function placeNewt(inst, slot, at) {
   if (slot < 0) return false
   const floor = inst.floors[at.floor]
-  const newt = Newt.create({ floor, x: Math.max(floor.x1, Math.min(floor.x2, at.x)), parts: inst.parts, holes: inst.holes })
+  const newt = Newt.create({ floor, x: Math.max(floor.x1, Math.min(floor.x2, at.x)), parts: inst.parts, holes: inst.holes, way: inst.way })
   at.pen && Newt.keepWithin(newt, at.pen)
   at.dir && (newt.dir = at.dir < 0 ? -1 : 1)
   at.den >= 0 && !inst.holes[at.den].lodge.who && inst.holes[at.den].kind === Burrow.HOLE_KIND.NEWT && Newt.comeUpAt(newt, inst, at.den, TEND)

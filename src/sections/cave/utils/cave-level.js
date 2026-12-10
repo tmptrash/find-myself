@@ -24,6 +24,7 @@ import * as Platform from './cave-platform.js'
 import * as Fireflies from '../components/cave-fireflies.js'
 import * as DeathFireflies from '../../../components/death-fireflies.js'
 import * as Dark from '../components/cave-dark.js'
+import * as GlowShroom from '../components/cave-glow-shroom.js'
 import * as PitRoots from '../components/cave-pit-roots.js'
 import * as StalkEye from '../components/cave-stalk-eye.js'
 import * as StalkRoots from '../components/cave-stalk-roots.js'
@@ -371,6 +372,7 @@ const Z_HAGGY = Z_FRONT + 0.2
 const Z_BLOOD = Z_HAGGY + 0.01
 const Z_DEATH_FLIES = Z_FRONT + 0.25
 const Z_DARK = Z_FRONT + 0.7
+const Z_SHROOM_GLOW = Z_DARK + 0.05
 const Z_FRAME = CFG.visual.zIndex.ui - 1
 const Z_GIANT_DEBUG = Z_FRAME - 1
 const Z_LAYERS = Z_FRAME - 2
@@ -1007,6 +1009,7 @@ function build(k, opts) {
     pitEye: -1,
     pitRoots: null,
     dark: null,
+    glowShroom: null,
     darkLift: 0,
     pitDry: get(KEY_PIT_DRY, false),
     pitWither: 0,
@@ -1104,7 +1107,8 @@ function build(k, opts) {
   inst.bridge = StriderBridge.create({ k, striders: inst.striders, from: Pads.crownLine(pads).span().x2, to: Layout.BANK_TIP_X2, stop: inst.trumpet.x })
   createBodies(inst)
   createJumpers(inst)
-  inst.dark = Dark.create({ k, z: Z_DARK, getView, aphids: () => (shows(inst, Layers.LAYER.GLOW_APHID) ? inst.eco.aphids : NO_PREY), shades: out => darkShades(inst, out), ambient: () => inst.darkLift })
+  inst.glowShroom = GlowShroom.create(k)
+  inst.dark = Dark.create({ k, z: Z_DARK, getView, aphids: () => (shows(inst, Layers.LAYER.GLOW_APHID) ? inst.eco.aphids : NO_PREY), shades: out => darkShades(inst, out), ambient: () => inst.darkLift, lamps: inst.glowShroom ? [GlowShroom.lightOf(inst.glowShroom)] : [] })
   setMovingLines(inst)
   spawnHero(inst, startPose(inst))
   createHud(inst)
@@ -2011,20 +2015,19 @@ function catchAphid(inst, aphid, eye) {
   CaveSound.playRopeStrain(inst.caveSound, StalkEye.holdTime(eye), CaveSound.nearOf(heroFocus(inst), aphid.x, aphid.y, COIL_HEAR) * APHID_STRAIN)
 }
 //
-// A stalk-eye lets its prey go, every one back the way it came to it — one
-// that guards a way, every animal over to the side it keeps: a newt runs
-// off out of its reach, a woodlouse is flung off, an aphid thrown, a
-// runner bolts; the hero is thrown back (one that guards a way throws him
-// over to the side it keeps).
+// A stalk-eye lets its prey go, every one back the way it came to it — by
+// one that guards a way too, so no animal gets by it: a newt runs off out
+// of its reach, a woodlouse is flung off, an aphid thrown, a runner bolts;
+// the hero is thrown back (one that guards a way throws him over to the
+// side it keeps).
 //
 function onCoilLetGo(inst, prey, i) {
   const eye = inst.stalkEyes[i]
   const kind = preyKind(inst, prey)
-  const side = Layout.STALK_EYES[i].guard ?? 0
-  if (kind === PREY_KIND.LOUSE) return prey.live && Woodlouse.fling(prey, eye.x, side)
+  if (kind === PREY_KIND.LOUSE) return prey.live && Woodlouse.fling(prey, eye.x)
   if (kind === PREY_KIND.APHID) return prey.live && Aphid.toss(prey, eye.x)
   if (kind === PREY_KIND.RUNNER) return prey.coiled && Runner.fling(prey)
-  if (kind === PREY_KIND.NEWT) return prey.live && Newt.uncoil(prey, eye.x, inst.eco, StalkEye.catchReach(eye), side)
+  if (kind === PREY_KIND.NEWT) return prey.live && Newt.uncoil(prey, eye.x, inst.eco, StalkEye.catchReach(eye))
   const held = inst.coiledHero
   if (!held) return
   inst.coiledHero = null
@@ -3121,6 +3124,8 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_WATER), { draw: () => UpperLake.onDraw(inst.upperLake, inst.drawView) }])
   k.add([k.z(Z_LAKE_SURFACE), { draw: () => drawLakeSurface(inst) }])
   k.add([k.z(Z_ECO), { draw: () => Eco.onDraw(inst.eco, inst.drawView) }])
+  k.add([k.z(Z_ECO), { draw: () => inst.glowShroom && GlowShroom.onDraw(inst.glowShroom) }])
+  k.add([k.z(Z_SHROOM_GLOW), { draw: () => inst.glowShroom && GlowShroom.onDrawGlow(inst.glowShroom) }])
   k.add([k.z(Z_STONE), { draw: () => Stone.onDraw(inst.stone, inst.drawView) }])
   k.add([k.z(Z_NEWTS), { draw: () => Eco.onDrawNewts(inst.eco, inst.drawView) }])
   k.add([k.z(Z_NEWT_PLANTS), { draw: () => shows(inst, Layers.LAYER.ROCK_PLANTS) && Front.onDraw(inst.front, inst.drawView, Front.FRONT_PART.ROCK_PLANTS) }])

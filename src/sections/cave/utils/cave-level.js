@@ -448,19 +448,21 @@ const RUNNER_UPRIGHT = 0.7
 const RUNNER_SQUEEZE = 0.12
 const RUNNER_EYE_UP = 22
 //
-// The dark corridor (cave-dark.js): every glowing aphid a light there
-// (cave-dark.js); the bodies throwing its shadows (DARK_BODY:
-// their radii, px; in it or DARK_REACH px right of it); each aphid come
-// over into it lifts its dark by DARK_LIFT (eased at DARK_LIFT_EASE a
-// second): a colony of them lights all of it, dimly.
+// The dark under the tongue (cave-dark.js): every glowing aphid a little
+// lamp there; the bodies throwing its shadows (DARK_BODY: their radii, px;
+// in it or DARK_REACH px right of it) — the hero two of them, his head's
+// and his body's (DARK_HERO_DY px up and down off his middle), every lamp
+// by him throwing its own of him onto the cave's far walls; each aphid
+// come by the chamber's stalk-eye into the corridor lifts its dark by
+// DARK_LIFT (eased at DARK_LIFT_EASE a second): a colony of them lights
+// all of it, dimly.
 //
 const DARK_REACH = 300
-const DARK_BODY = { hero: 17, louse: 7, newt: 12, runner: 9, hopper: 6 }
+const DARK_BODY = { hero: 16, louse: 7, newt: 12, runner: 9, hopper: 6 }
+const DARK_HERO_DY = [-14, 12]
 const DARK_LIFT = 0.12
 const DARK_LIFT_EASE = 0.6
 const HERO_COIL_DY = 3
-const FOE_REACH = 360
-const FOE_BELOW = 240
 const HERO_COIL_HALF = 15
 const HERO_COIL_R = 16.5
 const HERO_COIL_SHAKE = 1.5
@@ -929,7 +931,7 @@ function build(k, opts) {
     lakeSky: null,
     swarm: Swarm.create({ k }),
     lantern: createLantern(k),
-    slug: Slug.create({ k, support: Layout.PLATFORMS.find(p => p.id === Layout.SLUG.on), surface: soilTop, landing: slugLanding, x: (Layout.SLUG.x1 + Layout.SLUG.x2) * HALF, x1: Layout.SLUG.x1, x2: Layout.SLUG.x2 }),
+    slug: Slug.create({ k, support: Layout.PLATFORMS.find(p => p.id === Layout.SLUG.on), surface: soilTop, landing: slugLanding, x: (Layout.SLUG.x1 + Layout.SLUG.x2) * HALF, x1: Layout.SLUG.x1, x2: Layout.SLUG.x2, push: Layout.SLUG.push }),
     slugFall: { x1: 0, x2: 0, y: 0, vy: 0 },
     slugBulb: { x: 0, y: 0, r: 0, way: 0 },
     guard: -1,
@@ -1640,7 +1642,8 @@ function heroFocus(inst) {
 function darkShades(inst, out) {
   const eco = inst.eco
   const hero = heroPos(inst)
-  let n = hero ? addShade(out, 0, hero.x, hero.y, DARK_BODY.hero) : 0
+  let n = hero ? addShade(out, 0, hero.x, hero.y + DARK_HERO_DY[0], DARK_BODY.hero) : 0
+  n = hero ? addShade(out, n, hero.x, hero.y + DARK_HERO_DY[1], DARK_BODY.hero) : n
   for (let i = 0; i < eco.lice.length; i++) eco.lice[i].live && eco.lice[i].den < 0 && (n = addShade(out, n, eco.lice[i].x, eco.lice[i].y, DARK_BODY.louse))
   for (let i = 0; i < eco.newts.length; i++) eco.newts[i].live && eco.newts[i].den < 0 && (n = addShade(out, n, eco.newts[i].x, eco.newts[i].y, DARK_BODY.newt))
   for (let i = 0; i < inst.runners.length; i++) Runner.isAbout(inst.runners[i]) && (n = addShade(out, n, inst.runners[i].pos.x, inst.runners[i].pos.y, DARK_BODY.runner))
@@ -1660,13 +1663,13 @@ function addShade(out, n, x, y, r) {
   return n + 1
 }
 //
-// The dark corridor's dark lifted as aphids come over into it (left of
-// the chamber's stalk-eyes' foot): DARK_LIFT a one, eased at
-// DARK_LIFT_EASE a second.
+// The corridor's dark lifted as aphids come over into it (left of the
+// chamber's stalk-eye's foot): DARK_LIFT a one, eased at DARK_LIFT_EASE a
+// second.
 //
 function liftDark(inst, dt) {
   let over = 0
-  for (let i = 0; i < inst.eco.aphids.length; i++) inst.eco.aphids[i].live && inst.eco.aphids[i].x < Layout.DARK.clear && over++
+  for (let i = 0; i < inst.eco.aphids.length; i++) inst.eco.aphids[i].live && inst.eco.aphids[i].x < Layout.GUARD_EYE_X && over++
   const want = Math.min(1, over * DARK_LIFT)
   inst.darkLift += (want - inst.darkLift) * Math.min(1, dt * DARK_LIFT_EASE)
 }
@@ -1706,10 +1709,7 @@ function trackSafeSpot(inst, char) {
   set(KEY_SAFE_SPOT, inst.safe)
 }
 //
-// The i-th stalk-eye on its spot (Layout.STALK_EYES): a strict one
-// (`strict`) given the hero as its foe, lunging at him FOE_REACH px from
-// its foot and FOE_BELOW px under it — all the way down the slopes either
-// side of it, not up onto the prong over it.
+// The i-th stalk-eye on its spot (Layout.STALK_EYES).
 //
 function createStalkEye(inst, spot, i, floor, getView) {
   return StalkEye.create({
@@ -1725,9 +1725,6 @@ function createStalkEye(inst, spot, i, floor, getView) {
     motionNear: (x, y, r) => motionNear(inst, x, y, r),
     findSight: (x, y, r, out) => sightNear(inst, x, y, r, out),
     findPrey: (x, y, r) => stalkEyePrey(inst, x, y, r, spot.guard ?? 0),
-    findFoe: spot.strict ? (x, y, r) => heroNear(inst, x, y, r) : null,
-    foeReach: spot.strict ? FOE_REACH : undefined,
-    foeBelow: spot.strict ? FOE_BELOW : undefined,
     shapeOf: (prey, out) => coiledShape(inst, prey, out),
     mayTake: prey => mayCoil(inst, prey, i),
     onCatch: prey => onCoilCatch(inst, prey, i),
@@ -1753,15 +1750,6 @@ function stalkEyePrey(inst, x, y, r, guard) {
   const runner = runnerNear(inst, x, y, Math.min(r, heroD))
   const near = runner ? Math.hypot(runner.pos.x - x, runner.pos.y - y) : Math.min(r, heroD)
   return Eco.preyNear(inst.eco, x, y, near) ?? runner ?? (heroD <= r ? COIL_HERO : null) ?? (guard ? Eco.aphidNear(inst.eco, x, y, r, guard) : null)
-}
-//
-// The hero as a strict stalk-eye's foe: alive and about within r px of a
-// point, on its half (null: not).
-//
-function heroNear(inst, x, y, r) {
-  if (!shows(inst, Layers.LAYER.STALK_EYE)) return null
-  const hero = heroFor(inst, Layers.LAYER.STALK_EYE)
-  return hero && Math.hypot(hero.x - x, hero.y - y) <= r ? COIL_HERO : null
 }
 //
 // The nearest runner about on a top (see RUNNER_UPRIGHT) within r px of a

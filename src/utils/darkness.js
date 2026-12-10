@@ -1,6 +1,7 @@
 import { parseHex } from './helper.js'
 //
-// A dark place in a level, and the small lights that show what is in it.
+// A dark place in a level, and the small lights that show what is in it —
+// as many as there are (every glowing aphid a little lamp of its own).
 // Its area (world px, fixed whatever the camera does) is an outline of
 // its own — no collision shape — feathered `feather` px soft, times what
 // the level makes of it at a point (coverAt: an entrance fading in), deep
@@ -8,41 +9,57 @@ import { parseHex } from './helper.js'
 // soil) is read from the level once. All three are baked once into a map
 // texture (MAP_STEP world px a texel: cover, depth, soil — a data map,
 // never seen, so no film grain on it).
-// Every frame the light there is worked out on the GPU (a shader of its
-// own) into a framebuffer STEP world px a texel, fixed to the world's grid
-// (no swimming as the camera moves) and FB_PAD texels past the view:
-// - without light the world there keeps `near` of its light by the area's
-//   entrance and `far` of it deepest in (look; tinted `tint`, its hue —
-//   the hero still sees that the cave goes on, not where its edges are);
-// - each light (makeLight: where it is, how far it reaches, its colour and
-//   power, a little natural flicker) falls off as the square of what is
-//   left of its reach; on its way it is dimmed by the soil it goes through
-//   (OCCLUDE samples along it: to 1/e by every PENETRATE px of soil — soil
-//   faces toward it lit, never anything through a wall or a ceiling), and
-//   the bodies by it (cfg.shades) throw its shadows — soft, SOFT of a
-//   body's radius at it, SPREAD more a px on past it;
-// - lights add up and the ambient (cfg.ambient times look.ambient) with
-//   them, eased toward full light (never past it: no blown-out spots).
-// That light is then laid over the world under it with a multiply (the
-// world's own colours, lit), and the dark's air (look.air, as much as it
-// is dark) added over it: a deep blue-green black, never a flat grey.
-// MAX_LIGHTS lights and MAX_SHADES bodies the nearest the view at the
-// most (the level gives up to LIST_ROOM times as many shades).
+// Every frame the light there is worked out on the GPU into a framebuffer
+// STEP world px a texel, fixed to the world's grid (no swimming as the
+// camera moves) and FB_PAD texels past the view — as how much of the dark
+// is left (its transmission, per colour channel):
+// - first the ambient light (cfg.ambient times look.ambient) as e^−ambient
+//   (START_SHADER);
+// - then the lights by the view, BATCH at a time, each batch's share
+//   multiplied in (LIGHT_SHADER, a multiply): each light (makeLight: where
+//   it is, how far it reaches, its colour and power, a little natural
+//   flicker) falls off as the square of what is left of its reach; on its
+//   way it is dimmed by the soil it goes through (OCCLUDE samples along
+//   it: to 1/e by every PENETRATE px of soil — soil faces toward it lit,
+//   never anything through a wall or a ceiling), and every body by it
+//   (cfg.shades) throws its shadow from it — so many lamps, many shadows,
+//   each soft (SOFT of a body's radius at it, SPREAD more a px on past it)
+//   and reaching on over the cave's far walls. Light added up so is e^−sum
+//   of it: lamps together never blow a spot out.
+// That is then laid over the world under it with a multiply (APPLY_SHADER:
+// the world keeps `near` of its light unlit by the area's entrance and
+// `far` of it deepest in — look; tinted `tint` —, the lights' share of the
+// rest; its own colours, lit), and over it (AIR_SHADER) the dark's air
+// (look.air, as much as it is dark: a deep blue-green black, never a flat
+// grey) and a sheen of the lights' own colour (look.glow of it where they
+// shine fully: the cave's dark far walls take it, and the shadows on them
+// show). Those two read the map from texture unit MAP_UNIT (bound
+// there here, outside Kaplay's own units: it hands out a new one for
+// every texture given as a uniform, never freeing them, and every engine
+// reboot makes a new map texture). BATCH × MAX_BATCHES lights and
+// MAX_SHADES bodies the nearest the view's middle at the most (the level
+// gives up to LIST_ROOM times as many bodies). Each light's data goes in
+// packed three floats a uniform row (x, y, reach; its colour times its
+// power), the bodies' too (x, y, radius): few rows, as a phone's GPU has.
 //
+const START_SHADER = 'darkness-start'
 const LIGHT_SHADER = 'darkness-light'
+const APPLY_SHADER = 'darkness-apply'
 const AIR_SHADER = 'darkness-air'
-const MAX_LIGHTS = 16
-const MAX_SHADES = 10
+const BATCH = 16
+const MAX_BATCHES = 8
+const MAX_SHADES = 12
 const LIST_ROOM = 4
 const STEP = 4
 const MAP_STEP = 4
 const FB_PAD = 2
-const OCCLUDE = 16
+const OCCLUDE = 12
 const PENETRATE = 10
-const LIGHT_CLEAR = 8
+const LIGHT_CLEAR = 6
 const SOFT = 0.35
-const SPREAD = 0.06
+const SPREAD = 0.03
 const BLUR_PASSES = 3
+const MAP_UNIT = 7
 const SOIL_TAPS = [[-1, -1], [1, -1], [-1, 1], [1, 1]]
 const SOIL_TAP = 0.25
 //
@@ -65,21 +82,19 @@ const FRAG_HEAD = `
 precision highp float;
 #endif
 `
-const LIGHT_FRAG = `${FRAG_HEAD}
-uniform vec2 u_lights[${MAX_LIGHTS}];
-uniform float u_reach[${MAX_LIGHTS}];
-uniform float u_lr[${MAX_LIGHTS}];
-uniform float u_lg[${MAX_LIGHTS}];
-uniform float u_lb[${MAX_LIGHTS}];
-uniform vec2 u_shades[${MAX_SHADES}];
-uniform float u_shadeR[${MAX_SHADES}];
-uniform vec2 u_mapPos;
-uniform vec2 u_mapSize;
-uniform float u_near;
-uniform float u_far;
-uniform vec3 u_tint;
+const START_FRAG = `${FRAG_HEAD}
 uniform vec3 u_ambient;
 uniform float u_byte;
+vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
+  return vec4(exp(-u_ambient / u_byte), 1.0);
+}
+`
+const LIGHT_FRAG = `${FRAG_HEAD}
+uniform vec3 u_light[${BATCH}];
+uniform vec3 u_glow[${BATCH}];
+uniform vec3 u_shade[${MAX_SHADES}];
+uniform vec2 u_mapPos;
+uniform vec2 u_mapSize;
 uniform float u_pen;
 uniform float u_clear;
 uniform float u_soft;
@@ -88,12 +103,12 @@ float shadowOf(vec2 w, vec2 light, vec2 v, float d) {
   float vv = max(dot(v, v), 1.0);
   float lit = 1.0;
   for (int j = 0; j < ${MAX_SHADES}; j++) {
-    float r = u_shadeR[j];
+    float r = u_shade[j].z;
     if (r <= 0.0) continue;
-    vec2 c = u_shades[j] - light;
+    vec2 c = u_shade[j].xy - light;
     float t = dot(c, v) / vv;
     if (t <= 0.0 || t >= 1.0) continue;
-    vec2 s = w - u_shades[j];
+    vec2 s = w - u_shade[j].xy;
     if (dot(s, s) < r * r) continue;
     float off = length(c - v * t);
     float soft = r * u_soft + d * (1.0 - t) * u_spread;
@@ -112,30 +127,47 @@ float soilOn(sampler2D tex, vec2 light, vec2 v, float d) {
 }
 vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
   if (uv.x <= 0.0 || uv.y <= 0.0 || uv.x >= 1.0 || uv.y >= 1.0) return vec4(1.0);
-  vec4 m = texture2D(tex, uv);
-  if (m.r <= 0.0) return vec4(1.0);
+  if (texture2D(tex, uv).r <= 0.0) return vec4(1.0);
   vec2 w = u_mapPos + uv * u_mapSize;
-  vec3 base = mix(u_near, u_far, m.g) * u_tint / max((u_tint.r + u_tint.g + u_tint.b) / 3.0, 1.0);
-  vec3 lit = u_ambient / u_byte;
-  for (int i = 0; i < ${MAX_LIGHTS}; i++) {
-    float reach = u_reach[i];
+  vec3 lit = vec3(0.0);
+  for (int i = 0; i < ${BATCH}; i++) {
+    float reach = u_light[i].z;
     if (reach <= 0.0) continue;
-    vec2 v = w - u_lights[i];
+    vec2 v = w - u_light[i].xy;
     float d = length(v);
     if (d >= reach) continue;
     float f = 1.0 - d / reach;
-    float glow = f * f * exp(-soilOn(tex, u_lights[i], v, d) / u_pen) * shadowOf(w, u_lights[i], v, d);
-    lit += vec3(u_lr[i], u_lg[i], u_lb[i]) * glow;
+    lit += u_glow[i] * f * f * exp(-soilOn(tex, u_light[i].xy, v, d) / u_pen) * shadowOf(w, u_light[i].xy, v, d);
   }
-  vec3 light = base + (vec3(1.0) - base) * (vec3(1.0) - exp(-lit));
-  return vec4(mix(vec3(1.0), light, m.r), 1.0);
+  return vec4(exp(-lit), 1.0);
 }
 `
-const AIR_FRAG = `${FRAG_HEAD}
+const LIT_OF = `${FRAG_HEAD}
+uniform sampler2D u_map;
+uniform vec2 u_mapPos;
+uniform vec2 u_mapSize;
+uniform float u_near;
+uniform float u_far;
+uniform vec3 u_tint;
+vec3 lightOf(vec2 pos, vec2 uv, sampler2D tex) {
+  vec4 m = texture2D(u_map, (pos - u_mapPos) / u_mapSize);
+  vec3 vis = mix(u_near, u_far, m.g) * u_tint / max((u_tint.r + u_tint.g + u_tint.b) / 3.0, 1.0);
+  return 1.0 - m.r * (1.0 - vis) * texture2D(tex, uv).rgb;
+}
+`
+const APPLY_FRAG = `${LIT_OF}
+vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
+  return vec4(lightOf(pos, uv, tex), 1.0);
+}
+`
+const AIR_FRAG = `${LIT_OF}
 uniform vec3 u_air;
 uniform float u_byte;
+uniform float u_glow;
 vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
-  return vec4(u_air / u_byte * (1.0 - texture2D(tex, uv).g), 1.0);
+  float cover = texture2D(u_map, (pos - u_mapPos) / u_mapSize).r;
+  vec3 shine = (1.0 - texture2D(tex, uv).rgb) * cover * u_glow;
+  return vec4(u_air / u_byte * (1.0 - lightOf(pos, uv, tex).g) + shine, 1.0);
 }
 `
 
@@ -161,6 +193,7 @@ vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
  * @param {number} cfg.look.far - The same deepest in
  * @param {string} cfg.look.tint - The dark's hue (hex: its light times this, scaled to be as bright as white on the whole)
  * @param {string} cfg.look.air - The dark's own air added over it (hex, very dark)
+ * @param {number} cfg.look.glow - How much of the lights' colour is added where they shine fully (0 … 1)
  * @param {string} cfg.look.ambient - The colour of the ambient light (hex)
  * @param {() => Array<Object>} [cfg.lights] - Lights the level keeps (makeLight), each frame
  * @param {(out: Array<{x: number, y: number, r: number}>) => number} [cfg.shades] - Writes the bodies throwing shadows (middles, radii); how many
@@ -173,9 +206,10 @@ export function create(cfg) {
   const { k } = cfg
   loadShaders(k)
   const look = cfg.look
+  const area = cfg.area
   const inst = {
     k,
-    area: cfg.area,
+    area,
     lights: cfg.lights ?? null,
     shades: cfg.shades ?? null,
     ambient: cfg.ambient ?? null,
@@ -184,38 +218,37 @@ export function create(cfg) {
     added: [],
     picked: [],
     shadeList: Array.from({ length: MAX_SHADES * LIST_ROOM }, () => ({ x: 0, y: 0, r: 0 })),
+    shadeRows: Array.from({ length: MAX_SHADES }, () => k.rgb(0, 0, 0)),
     ambientColor: parseHex(look.ambient),
-    mapName: `darkness-${cfg.area.id}`,
+    mapName: `darkness-${area.id}`,
     fb: frameBuffer(k),
-    uniform: {
-      u_lights: Array.from({ length: MAX_LIGHTS }, () => k.vec2(0, 0)),
-      u_reach: new Array(MAX_LIGHTS).fill(0),
-      u_lr: new Array(MAX_LIGHTS).fill(0),
-      u_lg: new Array(MAX_LIGHTS).fill(0),
-      u_lb: new Array(MAX_LIGHTS).fill(0),
-      u_shades: Array.from({ length: MAX_SHADES }, () => k.vec2(0, 0)),
-      u_shadeR: new Array(MAX_SHADES).fill(0),
-      u_mapPos: k.vec2(cfg.area.x, cfg.area.y),
-      u_mapSize: k.vec2(cfg.area.w, cfg.area.h),
-      u_near: look.near,
-      u_far: look.far,
-      u_tint: k.rgb(...parseHex(look.tint)),
-      u_ambient: k.rgb(0, 0, 0),
-      u_byte: BYTE_MAX,
+    start: null,
+    batches: [],
+    count: 0,
+    multiply: null,
+    air: null
+  }
+  const mapAt = { u_mapPos: k.vec2(area.x, area.y), u_mapSize: k.vec2(area.w, area.h) }
+  const full = { pos: k.vec2(0, 0), width: k.width(), height: k.height(), fixed: true }
+  inst.start = { ...full, shader: START_SHADER, uniform: { u_ambient: k.rgb(0, 0, 0), u_byte: BYTE_MAX } }
+  for (let b = 0; b < MAX_BATCHES; b++) {
+    const uniform = {
+      ...mapAt,
+      u_light: Array.from({ length: BATCH }, () => k.rgb(0, 0, 0)),
+      u_glow: Array.from({ length: BATCH }, () => k.rgb(0, 0, 0)),
+      u_shade: inst.shadeRows,
       u_pen: PENETRATE,
       u_clear: LIGHT_CLEAR,
       u_soft: SOFT,
       u_spread: SPREAD
-    },
-    pass: null,
-    multiply: null,
-    air: null
+    }
+    inst.batches.push({ ...full, tex: null, quad: k.quad(0, 0, 1, 1), blend: k.BlendMode.Multiply, shader: LIGHT_SHADER, uniform })
   }
-  inst.pass = { pos: k.vec2(0, 0), width: k.width(), height: k.height(), fixed: true, tex: null, quad: k.quad(0, 0, 1, 1), shader: LIGHT_SHADER, uniform: inst.uniform }
-  inst.multiply = { pos: k.vec2(0, 0), width: 0, height: 0, tex: inst.fb.fb.tex, quad: k.quad(0, 0, 1, 1), flipY: true, blend: k.BlendMode.Multiply }
-  inst.air = { ...inst.multiply, quad: inst.multiply.quad, pos: inst.multiply.pos, blend: k.BlendMode.Add, shader: AIR_SHADER, uniform: { u_air: k.rgb(...parseHex(look.air)), u_byte: BYTE_MAX } }
+  const lit = { ...mapAt, u_near: look.near, u_far: look.far, u_tint: k.rgb(...parseHex(look.tint)) }
+  inst.multiply = { pos: k.vec2(0, 0), width: 0, height: 0, tex: inst.fb.fb.tex, quad: k.quad(0, 0, 1, 1), flipY: true, blend: k.BlendMode.Multiply, shader: APPLY_SHADER, uniform: lit }
+  inst.air = { ...inst.multiply, blend: k.BlendMode.Add, shader: AIR_SHADER, uniform: { ...lit, u_air: k.rgb(...parseHex(look.air)), u_byte: BYTE_MAX, u_glow: look.glow } }
   inst.paint = () => paintLight(inst)
-  mapsFor.get(k)?.has(inst.mapName) || loadMap(k, inst.mapName, cfg.area)
+  mapsFor.get(k)?.has(inst.mapName) || loadMap(k, inst.mapName, area)
   k.add([k.z(cfg.z), { draw: () => onDraw(inst) }])
   return inst
 }
@@ -260,13 +293,26 @@ export function removeLight(inst, light) {
   i >= 0 && inst.added.splice(i, 1)
 }
 //
-// The dark's two shaders (once per live k).
+// The dark's shaders (once per live k); the two reading the map told it
+// lies in MAP_UNIT.
 //
 function loadShaders(k) {
   if (shadersFor.has(k)) return
+  k.loadShader(START_SHADER, null, START_FRAG)
   k.loadShader(LIGHT_SHADER, null, LIGHT_FRAG)
+  k.loadShader(APPLY_SHADER, null, APPLY_FRAG)
   k.loadShader(AIR_SHADER, null, AIR_FRAG)
+  const gl = frameBuffer(k).fb.tex.ctx.gl
+  mapUnitOf(k, gl, APPLY_SHADER)
+  mapUnitOf(k, gl, AIR_SHADER)
   shadersFor.add(k)
+}
+function mapUnitOf(k, gl, name) {
+  const program = k.getShader(name).data.glProgram
+  const was = gl.getParameter(gl.CURRENT_PROGRAM)
+  gl.useProgram(program)
+  gl.uniform1i(gl.getUniformLocation(program, 'u_map'), MAP_UNIT)
+  gl.useProgram(was)
 }
 //
 // The framebuffer the light is worked out into (once per live k: its size
@@ -369,20 +415,15 @@ function onDraw(inst) {
   const oy = Math.floor(view.top / STEP) * STEP - FB_PAD * STEP
   const spanW = fb.width * STEP
   const spanH = fb.height * STEP
-  setLights(inst, view)
   setShades(inst, view)
+  inst.count = setLights(inst, view, tex, (ox - a.x) / a.w, (oy - a.y) / a.h, spanW / a.w, spanH / a.h)
   const level = inst.ambient ? inst.ambient() : 0
-  const u = inst.uniform
-  u.u_ambient.r = inst.ambientColor[0] * level
-  u.u_ambient.g = inst.ambientColor[1] * level
-  u.u_ambient.b = inst.ambientColor[2] * level
-  const pass = inst.pass
-  pass.tex = tex
-  pass.quad.x = (ox - a.x) / a.w
-  pass.quad.y = (oy - a.y) / a.h
-  pass.quad.w = spanW / a.w
-  pass.quad.h = spanH / a.h
+  const ambient = inst.start.uniform.u_ambient
+  ambient.r = inst.ambientColor[0] * level
+  ambient.g = inst.ambientColor[1] * level
+  ambient.b = inst.ambientColor[2] * level
   fb.draw(inst.paint)
+  bindMap(tex)
   const over = inst.multiply
   over.pos.x = x1
   over.pos.y = y1
@@ -398,35 +439,60 @@ function onDraw(inst) {
   inst.k.drawUVQuad(inst.air)
 }
 //
-// The light over the framebuffer's world rect, into it.
+// The light into the framebuffer: the ambient, then every batch of lights
+// that has any.
 //
 function paintLight(inst) {
-  inst.k.drawUVQuad(inst.pass)
+  inst.k.drawUVQuad(inst.start)
+  for (let b = 0; b < inst.count; b++) inst.k.drawUVQuad(inst.batches[b])
+}
+//
+// The map in MAP_UNIT for the two passes reading it (Kaplay's own unit,
+// 0, left active).
+//
+function bindMap(tex) {
+  const gl = tex.ctx.gl
+  gl.activeTexture(gl.TEXTURE0 + MAP_UNIT)
+  gl.bindTexture(gl.TEXTURE_2D, tex.glTex)
+  gl.activeTexture(gl.TEXTURE0)
 }
 //
 // The lights shining into the view (the level's and those added), the
-// nearest its middle first, flickering, into the shader's slots.
+// nearest its middle first, flickering, into the batches' slots (their
+// framebuffer rect in the map's coordinates: qx, qy, qw, qh); how many
+// batches hold any.
 //
-function setLights(inst, view) {
+function setLights(inst, view, tex, qx, qy, qw, qh) {
   const picked = inst.picked
   picked.length = 0
   inst.lights && pickLights(picked, inst.lights(), view)
   pickLights(picked, inst.added, view)
-  const midX = (view.left + view.right) * HALF
-  const midY = (view.top + view.bottom) * HALF
-  nearestFirst(picked, Math.min(picked.length, MAX_LIGHTS), midX, midY)
-  const u = inst.uniform
+  const most = BATCH * MAX_BATCHES
+  nearestFirst(picked, Math.min(picked.length, most), (view.left + view.right) * HALF, (view.top + view.bottom) * HALF)
+  const n = Math.min(picked.length, most)
   const t = inst.k.time()
-  for (let i = 0; i < MAX_LIGHTS; i++) {
-    const light = i < picked.length ? picked[i] : null
-    const power = light ? light.power * (1 + light.flicker * flickerOf(light.seed, t)) : 0
-    u.u_lights[i].x = light ? light.x : 0
-    u.u_lights[i].y = light ? light.y : 0
-    u.u_reach[i] = light && power > 0 ? light.r : 0
-    u.u_lr[i] = light ? light.color[0] * power : 0
-    u.u_lg[i] = light ? light.color[1] * power : 0
-    u.u_lb[i] = light ? light.color[2] * power : 0
+  const count = Math.ceil(n / BATCH)
+  for (let b = 0; b < count; b++) {
+    const batch = inst.batches[b]
+    batch.tex = tex
+    batch.quad.x = qx
+    batch.quad.y = qy
+    batch.quad.w = qw
+    batch.quad.h = qh
+    for (let i = 0; i < BATCH; i++) setLight(batch.uniform, i, b * BATCH + i < n ? picked[b * BATCH + i] : null, t)
   }
+  return count
+}
+function setLight(uniform, i, light, t) {
+  const power = light ? light.power * (1 + light.flicker * flickerOf(light.seed, t)) : 0
+  const at = uniform.u_light[i]
+  const glow = uniform.u_glow[i]
+  at.r = light ? light.x : 0
+  at.g = light ? light.y : 0
+  at.b = light && power > 0 ? light.r : 0
+  glow.r = light ? light.color[0] * power : 0
+  glow.g = light ? light.color[1] * power : 0
+  glow.b = light ? light.color[2] * power : 0
 }
 function pickLights(picked, list, view) {
   for (let i = 0; i < list.length; i++) {
@@ -439,17 +505,17 @@ function flickerOf(seed, t) {
 }
 //
 // The bodies by the view (the level's), the nearest its middle first, into
-// the shader's slots.
+// the shader's rows (shared by every batch).
 //
 function setShades(inst, view) {
   const count = inst.shades ? inst.shades(inst.shadeList) : 0
   const n = nearestFirst(inst.shadeList, Math.min(count, MAX_SHADES), (view.left + view.right) * HALF, (view.top + view.bottom) * HALF, count)
-  const u = inst.uniform
   for (let i = 0; i < MAX_SHADES; i++) {
     const shade = i < n ? inst.shadeList[i] : null
-    u.u_shades[i].x = shade ? shade.x : 0
-    u.u_shades[i].y = shade ? shade.y : 0
-    u.u_shadeR[i] = shade ? shade.r : 0
+    const row = inst.shadeRows[i]
+    row.r = shade ? shade.x : 0
+    row.g = shade ? shade.y : 0
+    row.b = shade ? shade.r : 0
   }
 }
 //

@@ -25,6 +25,7 @@ import {
 } from '../utils/menu-bg-generator.js'
 import { drawForestFilmGrainWorldPatch } from '../sections/forest/utils/forest-parallax-grain.js'
 import * as EyeHud from '../utils/eye-hud.js'
+import * as ReadyNewt from '../components/ready-newt.js'
 import { settledWithin, FONT_WAIT_MS } from '../utils/settled-within.js'
 
 //
@@ -255,6 +256,11 @@ const Z_MOON = CFG.visual.zIndex.background + 3
 const Z_FIREFLIES = CFG.visual.zIndex.background + 7
 const Z_ILLUSTRATION = CFG.visual.zIndex.background + 6
 const Z_TITLE = 15
+//
+// The blind newt on the ground: over the backdrop, behind the eye (it
+// floats over the ground the newt runs along) and the hero.
+//
+const Z_NEWT = Z_ILLUSTRATION - 0.5
 const Z_SPIDER = 50
 const Z_HINT = 100
 const Z_FILM_GRAIN = Z_HINT + 5
@@ -555,9 +561,9 @@ export function sceneReady(k) {
     if (entry.left) return
     //
     // The forest pictures the baked background is made of (trees, stones,
-    // mushrooms).
+    // mushrooms), and the newt's sheet.
     //
-    await loadMenuBackgroundArt()
+    await Promise.all([loadMenuBackgroundArt(), ReadyNewt.load()])
     if (entry.left) return
     //
     // Hero frames (shared by every hero; a no-op once baked on this k)
@@ -648,6 +654,15 @@ export function sceneReady(k) {
     const title = bakeReadyTitle(k)
     const hero = createReadyHero(k)
     readyEyeState.hero = hero
+    //
+    // The blind newt darting to and fro on the ground the hero stands on
+    // (it never bites him).
+    //
+    const newt = ReadyNewt.create({ k, w: VIEW_W, h: VIEW_H, groundY: hero.heroY + HERO_FEET_OFFSET_Y })
+    k.add([k.pos(0, 0), k.z(Z_NEWT), {
+      update() { ReadyNewt.onUpdate(newt, k.dt()) },
+      draw() { ReadyNewt.onDraw(newt) }
+    }])
     k.add([k.pos(0, 0), k.z(Z_TITLE), { draw() { onDrawTitle(k, spiderState, title) } }])
     //
     // Shared input-stillness tracker driving the hero departure logic.

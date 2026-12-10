@@ -372,10 +372,10 @@ export const PLATFORMS = [
 // chamber's one on the crest of its slope under the prong's tip
 // (GUARD_EYE_X) guards the way into the corridor (`guard`: the side it
 // keeps — everything it seizes it throws over there, the hero too),
-// never dozing, the aphids walking by to the other side its prey too; it
-// lets nothing of him by (`strict`: holding other prey, it drops it and
-// goes for him), only the slug falling off the prong's end onto its eye
-// blinds it (`slug`); one on the tongue's root by
+// never dozing, the aphids walking by to the other side its prey too —
+// only while it holds other prey may he slip by it; the slug falling off
+// the prong's end onto its eye blinds it for good (`slug`); one on the
+// tongue's root by
 // the hall's end, asleep till he wakes it (`sleeps`) and woken only by
 // what moves near it (`gentle`: he may creep by it); one in the depths
 // over the burrow there (`pit`: drawn as painted, eye_roots.png, its
@@ -387,7 +387,7 @@ export const PLATFORMS = [
 //
 const STALK_EYE_SCALE = 0.6
 export const STALK_EYES = [
-  { x: GUARD_EYE_X, on: 'passage', scale: STALK_EYE_SCALE, seed: 4254, guard: 1, strict: true, slug: true },
+  { x: GUARD_EYE_X, on: 'passage', scale: STALK_EYE_SCALE, seed: 4254, guard: 1, slug: true },
   { x: 2420, on: HALL_FLOOR_ID, scale: STALK_EYE_SCALE, seed: 4257, sleeps: true, gentle: true },
   { x: PIT.x, on: PIT.on, scale: STALK_EYE_SCALE, seed: 4259, pit: true }
 ]
@@ -436,28 +436,32 @@ export const NEWT_PEN = { on: 'passage', x1: 3260, x2: 3860, count: 1 }
 //
 export const APHID_HOME = { x1: GUARD_EYE_X + 80, x2: WORLD_W }
 //
-// The dark corridor (cave-dark.js, src/utils/darkness.js): from the
-// chamber's stalk-eyes on the mound left to the corridor's end and down
-// the shaft into the top of the depths' slope. Its outline (world [x, y],
-// a shape of its own — never the soil's) runs through the soil round the
-// corridor some 230 px into its ceiling and its floor's slab
-// (less where the soil is thinner; under the prong, its top — the slug's
-// way — kept out of it) — its floor's and its ceiling's faces
-// as dark as its air, its edge, feathered `feather` px, fading in the
-// soil, never across open air —, and across the shaft under the
-// corridor's end, where the way down leaves the dark. Right of `clear` (the stalk-eyes' foot) none
-// of it, all of it left of `full`; from there it deepens to `deep`. The
-// rect its map covers: x1 … x2, y1 … y2.
+// The dark (cave-dark.js, src/utils/darkness.js): all under the tongue —
+// the longest ledge going right from the lake — from its tip
+// (TONGUE_TIP_X) left: the chamber with its stalk-eye on the mound and the
+// prong, the corridor on to its end, and down the shaft into the top of
+// the depths' slope; the glowing aphids living there light it. Its
+// outline (world [x, y], a shape of its own — never the soil's) runs along
+// the tongue's underside, a little into it, through the soil round the
+// corridor some 230 px into its ceiling and its floor's slab (less where
+// the soil is thinner) — the faces of the floor and the ceiling as dark as
+// the air between them, its edge, feathered `feather` px, fading in the
+// soil, never across open air —, across the shaft under the corridor's
+// end, where the way down leaves the dark, and from past the depths'
+// right wall (well into its soil) all the way down under the chamber: the
+// soil under the tongue is dark too, down to the world's bottom. Right of
+// `clear` (past the tongue's tip) none of it, all of it left of `full`,
+// straight down from there; from there it deepens to `deep`. The rect its map covers: x1 … x2, y1 … y2.
 //
 export const DARK = {
   x1: -64,
-  x2: 3136,
-  y1: 1000,
-  y2: 2240,
-  outline: [[3000, 1180], [2900, 1180], [2850, 1180], [2800, 1185], [2750, 1185], [2700, 1170], [2650, 1110], [2600, 1100], [2550, 1100], [2500, 1122], [2450, 1182], [2400, 1250], [2350, 1288], [2300, 1314], [2250, 1330], [700, 1330], [300, 1320], [-60, 1320], [-60, 2080], [330, 2080], [400, 2000], [700, 2030], [800, 2100], [1600, 2105], [1700, 2078], [1750, 2058], [1800, 2048], [1850, 2058], [1900, 2079], [1950, 2096], [2300, 2100], [2350, 2061], [2400, 2040], [2450, 2016], [2500, 1991], [2550, 1965], [2600, 1939], [2650, 1912], [2700, 1886], [2750, 1864], [2800, 1842], [2850, 1800], [2900, 1720], [3000, 1790]],
+  x2: 3968,
+  y1: 520,
+  y2: WORLD_H + 200,
+  outline: [[3900, 660], [3780, 616], [3450, 620], [3150, 632], [2960, 670], [2890, 715], [2840, 780], [2805, 880], [2770, 946], [2720, 980], [2650, 1080], [2550, 1100], [2500, 1122], [2450, 1182], [2400, 1250], [2350, 1288], [2300, 1314], [2250, 1330], [700, 1330], [300, 1320], [-60, 1320], [-60, 2080], [330, 2080], [400, 2000], [700, 2030], [800, 2100], [1600, 2105], [1700, 2078], [1750, 2058], [1800, 2048], [1850, 2058], [1900, 2079], [1950, 2096], [2300, 2100], [2350, 2061], [2400, 2040], [2450, 2016], [2500, 1991], [2550, 1965], [2600, 1939], [2720, 2100], [2720, 3300], [3900, 3300], [3900, 1400]],
   feather: 90,
-  clear: GUARD_EYE_X - 30,
-  full: 2760,
+  clear: 3880,
+  full: 3700,
   deep: 1000
 }
 //
@@ -471,9 +475,10 @@ export const CHAMBER_DRIPS = UPPER_LAKE.outlets.map(x => ({ x, on: 'passage' }))
 // A slug lives on the prong, over the chamber's stalk-eye (cave-slug.js),
 // creeping along its top between x1 and x2 (where the tongue over it
 // leaves it room: on left up to where the tongue's underside comes down
-// into the notch over it).
+// into the notch over it). The hero shoves it only right (`push`), toward
+// the tip and off it; going left he passes it by.
 //
-export const SLUG = { on: 'prong', x1: 2750, x2: PRONG.x2 + 2 }
+export const SLUG = { on: 'prong', x1: 2750, x2: PRONG.x2 + 2, push: 1 }
 export const LANTERN = { x: 195, y: BANK_Y, on: HALL_FLOOR_ID }
 //
 // HOPPER_COUNT grasshoppers (cave-hopper.js): the first put on the soil
@@ -492,7 +497,7 @@ export const LANTERN = { x: 195, y: BANK_Y, on: HALL_FLOOR_ID }
 export const HOPPERS = [{ x: 4000, y: 1110 }, { x: 1350, y: 1860 }, { x: 3420, y: 1400 }, { x: 2050, y: 2780 }]
 export const HOPPER_COUNT = 20
 export const FLY_COUNT = 12
-export const FLY_ZONE = { x1: 3400, y1: JUMPER_TOP, x2: WORLD_W - WALL_COLLIDE_W, y2: 1320 }
+export const FLY_ZONE = { x1: 3820, y1: JUMPER_TOP, x2: WORLD_W - WALL_COLLIDE_W, y2: 1320 }
 export const FLY_HOME = { x1: 3880, y1: JUMPER_TOP, x2: WORLD_W - WALL_COLLIDE_W, y2: 1150 }
 export const FLY_DROP = { on: 'prong', x: PRONG.x2 - 70, over: 860 }
 //

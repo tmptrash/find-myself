@@ -35,12 +35,6 @@ import * as EyeArt from './cave-stalk-eye-art.js'
 // enrages it (see RAGE). Drawn live in one polygon batch, just behind the
 // hero — its loops' near halves and its eye, coiled round its prey, just
 // over him.
-// A strict one (cfg.findFoe: one nothing gets by) goes for its foe as soon
-// as that is within its own
-// reach of it (cfg.foeReach px of its foot, cfg.foeBelow px under it at
-// the most: its stalk whips out that far) — never resting first; holding
-// other prey then, it drops it (its loops gone at once, FOE_UNWIND) and
-// goes for its foe from there.
 // Blinded (blind: the slug fallen onto its eye and wrapped round it) it
 // lets go what it holds and thrashes THRASH s to shake it off — every
 // THRASH_GAP..+RANGE s a shudder THRASH_JOLT times as hard as a twitch and
@@ -232,7 +226,6 @@ const HOLD = 2.5
 const HOLD_RANGE = 1.5
 const SQUEEZE = 1.5
 const UNWIND = 0.4
-const FOE_UNWIND = 0.08
 const RETRACT = 0.5
 const COOL = 8
 const WATCH_COOL = 2
@@ -343,9 +336,6 @@ const HALF = 0.5
  * @param {(strength: number) => void} [cfg.onThrash] - Blinded, it tosses its head (as hard as `strength`, 0 … 1)
  * @param {(x: number) => number|null} [cfg.groundAt] - Its floor's top at a world X (null: none there; see BURY_SLACK)
  * @param {boolean} [cfg.art=false] - Drawn as painted (eye_roots.png: cave-stalk-eye-art.js) instead of by code
- * @param {(x: number, y: number, r: number) => *} [cfg.findFoe] - Its foe within r px of a point (null: none): one it drops everything for, never resting first (a strict one)
- * @param {number} [cfg.foeReach] - How far from its foot it lunges at its foe (px; else as at any prey)
- * @param {number} [cfg.foeBelow] - How far under its foot it reaches its foe (px; else as any prey)
  * @param {() => {left: number, top: number, right: number, bottom: number}} cfg.getView - Visible world rect
  * @returns {Object} Stalk-eye inst
  */
@@ -437,10 +427,7 @@ export function create(cfg) {
     toss: 0,
     tossTo: 0,
     hidden: false,
-    art: cfg.art ? EyeArt.create({ k, length: SEGMENTS * SEG_LEN * scale }) : null,
-    findFoe: cfg.findFoe ?? null,
-    foeReach: cfg.foeReach ?? COIL_R * scale,
-    foeBelow: cfg.foeBelow ?? COIL_BELOW * scale
+    art: cfg.art ? EyeArt.create({ k, length: SEGMENTS * SEG_LEN * scale }) : null
   }
   inst.paint = inst.colors
   k.add([
@@ -854,7 +841,7 @@ function armUp(inst, dt) {
 function watchPrey(inst, dt) {
   const coil = inst.coil
   if (coil.stage !== STAGE.NONE || inst.blind) return
-  const prey = foeInReach(inst) ?? (inst.restFor > 0 ? null : preyInReach(inst))
+  const prey = inst.restFor > 0 ? null : preyInReach(inst)
   inst.nearFor = prey && prey === coil.prey ? inst.nearFor + dt : 0
   coil.prey = prey
   prey && inst.awake >= 1 && inst.arm >= 1 && (!inst.gentle || inst.heed >= 1) && inst.nearFor >= lungeAfter(inst) && startLunge(inst)
@@ -865,38 +852,6 @@ function watchPrey(inst, dt) {
 function lungeAfter(inst) {
   if (inst.struckFor > 0) return 0
   return inst.rage > 0 || inst.alarmFor > 0 ? RAGE_AFTER : COIL_AFTER
-}
-//
-// Its foe within its reach (its shape written to the coil's), not under
-// it (a strict one's; null: none).
-//
-function foeInReach(inst) {
-  const foe = inst.findFoe?.(inst.x, inst.y, foeReachOf(inst))
-  return foe && sees(inst, foe) && inst.coil.shape.y <= inst.y + inst.foeBelow ? foe : null
-}
-function foeReachOf(inst) {
-  return Math.max(inst.foeReach, inst.coilR * reachOf(inst))
-}
-//
-// Whether prey is its foe (a strict one's).
-//
-function isFoe(inst, prey) {
-  return Boolean(inst.findFoe) && prey === inst.findFoe(inst.x, inst.y, Infinity)
-}
-//
-// Holding other prey than its foe with the foe come within its reach (a
-// strict one): it drops it at once and goes for the foe (see FOE_UNWIND).
-//
-function dropForFoe(inst) {
-  const coil = inst.coil
-  const foe = inst.findFoe?.(inst.x, inst.y, foeReachOf(inst))
-  if (!foe || foe === coil.prey || inst.blind) return
-  const held = { ...coil.shape }
-  if (!sees(inst, foe) || coil.shape.y > inst.y + inst.foeBelow) return Object.assign(coil.shape, held)
-  Object.assign(coil.shape, held)
-  inst.pending = foe
-  letGo(inst)
-  coil.t = UNWIND - FOE_UNWIND
 }
 //
 // Prey within its reach (its shape written to the coil's), not under it.
@@ -921,7 +876,7 @@ function goForPending(inst) {
   const prey = inst.pending
   inst.pending = null
   if (!prey || prey === inst.letGo || !inst.mayTake(prey) || !sees(inst, prey)) return
-  const near = Math.hypot(coil.shape.x - inst.x, coil.shape.y - inst.y) <= (isFoe(inst, prey) ? foeReachOf(inst) : inst.coilR * reachOf(inst))
+  const near = Math.hypot(coil.shape.x - inst.x, coil.shape.y - inst.y) <= inst.coilR * reachOf(inst)
   if (!near || !notBelow(inst, coil.shape)) return
   coil.prey = prey
   startLunge(inst)
@@ -996,7 +951,6 @@ function runCoil(inst, dt) {
   //
   const held = coil.stage === STAGE.WRAP || coil.stage === STAGE.HOLD
   held && !sees(inst, coil.prey) && letGo(inst)
-  held && coil.stage !== STAGE.UNWIND && dropForFoe(inst)
   if (coil.stage === STAGE.LUNGE) return lunge(inst, dt)
   if (coil.stage === STAGE.RETRACT) return retract(inst)
   if (coil.stage === STAGE.WRAP) return wrap(inst, dt)
@@ -1019,8 +973,7 @@ function lunge(inst, dt) {
   setEye(inst, inst.reach[SEGMENTS])
   if (coil.t < LUNGE) return
   const shape = coil.shape
-  const foe = isFoe(inst, coil.prey)
-  const near = Math.hypot(shape.x - inst.x, shape.y - inst.y) <= (foe ? foeReachOf(inst) : inst.coilR * reachOf(inst)) * LUNGE_OUT && (foe ? shape.y <= inst.y + inst.foeBelow : notBelow(inst, shape))
+  const near = Math.hypot(shape.x - inst.x, shape.y - inst.y) <= inst.coilR * reachOf(inst) * LUNGE_OUT && notBelow(inst, shape)
   const there = seen && near && Math.hypot(coil.at.x - coil.aim.x, coil.at.y - coil.aim.y) <= inst.lungeHit
   there ? catchPrey(inst) : startRetract(inst)
 }
@@ -1401,7 +1354,7 @@ function onDrawOver(inst) {
 //
 function isOutOfView(inst) {
   const view = inst.getView()
-  const pad = CULL_PAD + (inst.coil.stage === STAGE.NONE ? 0 : Math.max(inst.foeReach, inst.coilR * RAGE_REACH))
+  const pad = CULL_PAD + (inst.coil.stage === STAGE.NONE ? 0 : inst.coilR * RAGE_REACH)
   return inst.x + pad < view.left || inst.x - pad > view.right || inst.y - SEGMENTS * inst.segLen - pad > view.bottom || inst.y + pad < view.top
 }
 //

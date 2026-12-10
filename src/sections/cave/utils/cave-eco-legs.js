@@ -1,3 +1,4 @@
+import * as Habitat from './cave-habitat.js'
 import * as Rays from './cave-eco-ray.js'
 //
 // The legs of the burrows' small animals (cave-eco.js): each leg a thigh
@@ -33,7 +34,9 @@ import * as Rays from './cave-eco-ray.js'
 // .reach, of the leg's length: its legs splayed along its body, as a
 // lizard's in a tunnel). A body standing on ground that lies farther from
 // the eye than where its rays land says how much higher that ground is
-// drawn (pose.up, px).
+// drawn (pose.up, px). A walker on a bare floor of its own (pose.floor: a
+// Habitat floor with no cave round it) casts no rays: that floor's line is
+// the ground under every foot.
 // Every foot that comes down from a step is counted (`landed`: what a
 // footfall's sound is told by).
 // A leg may be drawn out a little to reach its foot (cfg.stretch: up to
@@ -148,10 +151,13 @@ function restY(inst, pose, i, lead) {
 }
 //
 // Where a foot set at (x, y) comes down: `sole` px over the ground its
-// ray finds under that spot, else right there.
+// ray finds under that spot (a bare floor's own line), else right there.
 //
 function groundY(inst, pose, i, x, y) {
-  return pose.rays ? (Rays.down(x, inst.hy[i] + (pose.up ?? 0)) ?? y + inst.sole) - (pose.up ?? 0) - inst.sole : y
+  if (!pose.rays) return y
+  const up = pose.up ?? 0
+  const ground = pose.floor ? Habitat.walkY(pose.floor, x) : Rays.down(x, inst.hy[i] + up)
+  return (ground ?? y + inst.sole) - up - inst.sole
 }
 //
 // A planted foot: left too far behind (and its neighbours down) it starts

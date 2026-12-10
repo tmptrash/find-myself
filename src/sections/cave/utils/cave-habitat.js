@@ -30,6 +30,7 @@ const FOOT_RISE = 8
 const FOOT_BAND = 16
 const SLOPE_SPAN = 6
 const POOL_DEEP = 1
+const FLAT_ID = 'flat'
 let floors = null
 const pools = new Map()
 
@@ -40,6 +41,19 @@ const pools = new Map()
 export function get() {
   floors ??= CAVE_CFG.eco.floors.map(build)
   return floors
+}
+
+/**
+ * A floor of its own, level at Y from x1 to x2 — no platform, no cave
+ * round it (the ready screen's ground: its newt walks it as a bare floor).
+ * @param {number} x1 - World X of its left end
+ * @param {number} x2 - World X of its right end
+ * @param {number} y - World Y of its line
+ * @returns {{i: number, id: string, p: null, x1: number, x2: number, walk: Float32Array, top: Float32Array}}
+ */
+export function flat(x1, x2, y) {
+  const count = Math.floor((x2 - x1) / STEP) + 1
+  return { i: 0, id: FLAT_ID, p: null, x1, x2, walk: new Float32Array(count).fill(y), top: new Float32Array(count).fill(y) }
 }
 
 /**

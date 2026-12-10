@@ -4,12 +4,12 @@ import { CAVE_CFG } from '../cfg.js'
 import * as Layout from '../utils/cave-layout.js'
 import * as Surface from '../utils/cave-surface.js'
 //
-// The dark corridor past the chamber's stalk-eyes (Layout.DARK), lit by
-// what lives there (src/utils/darkness.js does the dark and its light):
+// The dark under the tongue (Layout.DARK), lit by what lives there
+// (src/utils/darkness.js does the dark and its light):
 // - its map: Layout.DARK's outline, coming in over the entrance from
 //   `clear` to `full` and deepening from `full` to `deep` (eased), the
 //   cave's soil blocking light;
-// - every glowing aphid a light APHID_REACH px round, APHID_POWER strong,
+// - every glowing aphid a little lamp APHID_REACH px round, APHID_POWER strong,
 //   in its glow's muted turquoise, wavering APHID_FLICKER of that (its own
 //   breath: its phase) — the hero gives none;
 // - for trying it out (`?darklight=1` in the URL only; the game takes no
@@ -18,8 +18,8 @@ import * as Surface from '../utils/cave-surface.js'
 //   TEST_FROM and TEST_TO at TEST_SPEED px/s, a click leaving another one
 //   where it is, CLEAR_KEY taking those away again.
 //
-const APHID_REACH = 240
-const APHID_POWER = 1.4
+const APHID_REACH = 320
+const APHID_POWER = 1.6
 const APHID_FLICKER = 0.12
 const TEST_REACH = 240
 const TEST_POWER = 1.4
@@ -75,7 +75,7 @@ export function create(cfg) {
     k,
     z: cfg.z,
     area: AREA,
-    look: { near: C.near, far: C.far, tint: C.tint, air: C.air, ambient: C.ambient },
+    look: { near: C.near, far: C.far, tint: C.tint, air: C.air, ambient: C.ambient, glow: C.glow },
     lights: () => lightsOf(inst),
     shades: cfg.shades,
     ambient: cfg.ambient,

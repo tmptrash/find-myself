@@ -113,6 +113,10 @@ import { CAVE_CFG } from '../cfg.js'
 // It guards its pen: the hero stepping into it, it comes out of its
 // burrow at once by the mouth nearest him (comeOutAt) and goes for him,
 // hungry or not, afraid of nothing he does.
+// One on a bare floor of its own (cfg.bare: the ready screen's newt, a
+// pen's newt with no burrow, told of nothing) walks that floor's line —
+// no cave round it to feel or climb — and now and then is told to wait
+// where it is (rest).
 // One energy (0 … 1) is all it needs: it falls by BURN a second (and by
 // BURN_MOVING more while it moves — in a burrow too), and only a meal
 // gives it back (by the meal's worth), never a rest.
@@ -642,6 +646,7 @@ const TOSS_ON = 30
  * @param {number} cfg.x - World X of its head
  * @param {Object} cfg.parts - The animals' parts (EcoAtlas.bake)
  * @param {Array<Object>} cfg.holes - Every burrow (Burrow.get().holes)
+ * @param {boolean} [cfg.bare=false] - Its floor is a bare one of its own (Habitat.flat): no cave round it — no walls to climb, no rays cast (that floor's line is all the ground there is)
  * @returns {Object} Newt
  */
 export function create(cfg) {
@@ -665,7 +670,8 @@ export function create(cfg) {
     rush: false,
     pen: null,
     turn: { on: false, phi: 0, x0: 0, from: 1, a: 0, b: 0, z0: 0, endedAt: -Infinity, swing: false, inDen: false, u: 0, px: 0, mirrored: false },
-    outline: Surface.crawlRuns(),
+    outline: cfg.bare ? [] : Surface.crawlRuns(),
+    bare: Boolean(cfg.bare),
     run: -1,
     runS: 0,
     runWay: 1,
@@ -768,7 +774,7 @@ export function create(cfg) {
     hindSide: 1,
     frontHands: [{ angle: 0, mirrored: false }, { angle: 0, mirrored: false }],
     hindHands: [{ angle: 0, mirrored: false }, { angle: 0, mirrored: false }],
-    pose: { x: 0, y: 0, fx: 1, fy: 0, side: 1, speed: 0, rays: false, drop: undefined, reach: undefined, up: 0 },
+    pose: { x: 0, y: 0, fx: 1, fy: 0, side: 1, speed: 0, rays: false, drop: undefined, reach: undefined, up: 0, floor: cfg.bare ? cfg.floor : null },
     p: { x: 0, y: 0 },
     q: { x: 0, y: 0 },
     seen: false,
@@ -862,6 +868,18 @@ export function onUpdate(inst, dt, eco, seen) {
   inst.coiled && pressIn(inst)
   aimHead(inst, dt)
   seen ? carry(inst, dt) : dropLegs(inst)
+}
+
+/**
+ * It stays where it is for `time` s — lying down once it has stood still
+ * a moment (LIE_AFTER) — then roams on (the ready screen's newt waiting).
+ * @param {Object} inst - Newt
+ * @param {number} time - Seconds
+ */
+export function rest(inst, time) {
+  inst.goal = inst.x
+  inst.waitFor = time
+  setState(inst, STATE.WATCH)
 }
 
 /**
@@ -3110,7 +3128,7 @@ function lay(inst, floor, seen, dt = 0) {
     inst.pden[i] >= 0 && (mouth = inst.holes[inst.pden[i]])
     placeAt(inst, i, floor)
   }
-  feelGround(inst, floor, seen, mouth)
+  feelGround(inst, floor, seen && !inst.bare, mouth)
   inst.deep = false
   for (let i = 0; i < SPINE; i++) {
     inst.fixed[i] || layOnFloor(inst, i, mouth, look)
@@ -3657,10 +3675,11 @@ function layHands(hands, legs, pose) {
   }
 }
 //
-// How the ground runs under a foot (px down per px right; null: nothing
-// to read it by).
+// How the ground runs under a foot (px down per px right — on a bare
+// floor, its own line's; null: nothing to read it by).
 //
 function slopeUnder(legs, i, pose) {
+  if (pose.floor) return Habitat.slope(pose.floor, legs.fx[i])
   const own = legs.fy[i] + legs.sole + (pose.up ?? 0)
   const left = Rays.down(legs.fx[i] - HAND_FEEL, own, true)
   const right = Rays.down(legs.fx[i] + HAND_FEEL, own, true)

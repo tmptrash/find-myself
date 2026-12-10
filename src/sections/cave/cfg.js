@@ -869,7 +869,8 @@ export const CAVE_CFG = {
     tint: '#7fa3bb',            // Cool blue-teal: the unlit cave goes blue-green-black, never grey
     air: '#03111a',             // The dark's air: a deep blue-green black added where it is dark
     aphid: '#9be6d8',           // An aphid's light: soft muted turquoise
-    ambient: '#7cc9bd'          // The light the aphids in the corridor bring to all of it
+    ambient: '#7cc9bd',         // The light the aphids in the corridor bring to all of it
+    glow: 0.14                  // The aphids' colour laid on what they light fully (a sheen on the dark far walls)
   },
   //
   // The depths' stalk-eye as painted (eye_roots.png: cave-stalk-eye-art.js)

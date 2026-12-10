@@ -149,22 +149,50 @@ const PARTS = [
   ...rooted('blindNewtHand', SIZE.newtLeg, 4, 'l'),
   ...rooted('blindNewtGill', SIZE.newt, 4, 'r')
 ]
+//
+// The newts' own parts: all a screen that shows a newt and nothing else
+// of the cave needs (the ready screen) — its sheet alone loaded
+// (loadNewts), an atlas of them alone baked (bakeNewts), loaded on a live
+// k under the same name as the whole one, which takes its place there if
+// the cave is built on that k later (bake).
+//
+const NEWT = 'blindNewt'
+const NEWT_PARTS = PARTS.filter(spec => spec.name.startsWith(NEWT))
 const bakedFor = new WeakMap()
 let atlas = null
+let newtAtlas = null
 
 /**
- * Bakes the atlas (once per page) and loads it on this live k (once).
+ * Bakes the atlas (once per page) and loads it on this live k (once — in
+ * place of the newts' alone, if that was loaded on it).
  * @param {Object} k - Kaplay instance
  * @returns {Object|null} The parts by name, each with its size in the world (w, h), its quad, its anchors and, for a limb, its length and the turn of its own axis; null before the sheets are in
  */
 export function bake(k) {
+  const own = bakedFor.get(k)
+  if (own && !own.newtsOnly) return own.parts
+  atlas ??= build(PARTS, true)
+  return atlas && loadOn(k, atlas, false)
+}
+
+/**
+ * Loads the sheet the newts' parts are cut from (alone: see NEWT_PARTS).
+ * @returns {Promise<void>}
+ */
+export function loadNewts() {
+  return Atlas.loadSheetsOf(NEWT_PARTS.map(spec => spec.piece))
+}
+
+/**
+ * Bakes the newts' parts alone (once per page, after loadNewts) and loads
+ * them on this live k (once; the whole atlas, if loaded on it, has them).
+ * @param {Object} k - Kaplay instance
+ * @returns {Object|null} The newts' parts by name (as bake gives them); null before their sheet is in
+ */
+export function bakeNewts(k) {
   if (bakedFor.has(k)) return bakedFor.get(k).parts
-  atlas ??= build()
-  if (!atlas) return null
-  k.loadSprite(SPRITE, atlas.canvas, { singular: true, filter: 'linear' })
-  const parts = Object.fromEntries(Object.entries(atlas.parts).map(([name, part]) => [name, { ...part, anchor: k.vec2(part.ax, part.ay), anchorMirrored: k.vec2(-part.ax, part.ay) }]))
-  bakedFor.set(k, { parts, v: k.vec2(0, 0), far: getRGB(k, COLORS.farLeg), torn: { flesh: getRGB(k, COLORS.louseFlesh), rim: getRGB(k, COLORS.louseTorn), p: [k.vec2(0, 0), k.vec2(0, 0), k.vec2(0, 0)] }, pts: [], uv: [], idx: [], colors: [], uFrom: 0, cross: { x: 0, y: 0, nx: 0, ny: 0, full: 0, top: 0, bottom: 0, upFull: 0, downFull: 0, vTop: 0, vBot: 0, vMid: 0, fold: STRIP_FOLD }, way: { tx: 1, ty: 0 }, sx: new Float32Array(STRIP_MAX), sy: new Float32Array(STRIP_MAX), pool: Array.from({ length: STRIP_CORNERS }, () => k.vec2(0, 0)), uvPool: Array.from({ length: STRIP_CORNERS }, () => k.vec2(0, 0)), colorPool: Array.from({ length: STRIP_CORNERS }, () => k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX)) })
-  return parts
+  newtAtlas ??= build(NEWT_PARTS, false)
+  return newtAtlas && loadOn(k, newtAtlas, true)
 }
 
 /**
@@ -809,13 +837,26 @@ function rooted(prefix, size, count, root) {
   return Array.from({ length: count }, (_, i) => ({ name: `${prefix}${i}`, piece: `${prefix}${i}`, size, root }))
 }
 //
-// The atlas: every part drawn at its world size BAKE_OVER times finer,
-// shelved left to right into rows.
+// An atlas loaded on a live k: its parts with their anchors, and what
+// drawing them there reuses (newtsOnly: the newts' parts alone).
 //
-function build() {
-  const items = PARTS.map(itemOf)
+function loadOn(k, baked, newtsOnly) {
+  k.loadSprite(SPRITE, baked.canvas, { singular: true, filter: 'linear' })
+  const parts = Object.fromEntries(Object.entries(baked.parts).map(([name, part]) => [name, { ...part, anchor: k.vec2(part.ax, part.ay), anchorMirrored: k.vec2(-part.ax, part.ay) }]))
+  bakedFor.set(k, { newtsOnly, parts, v: k.vec2(0, 0), far: getRGB(k, COLORS.farLeg), torn: { flesh: getRGB(k, COLORS.louseFlesh), rim: getRGB(k, COLORS.louseTorn), p: [k.vec2(0, 0), k.vec2(0, 0), k.vec2(0, 0)] }, pts: [], uv: [], idx: [], colors: [], uFrom: 0, cross: { x: 0, y: 0, nx: 0, ny: 0, full: 0, top: 0, bottom: 0, upFull: 0, downFull: 0, vTop: 0, vBot: 0, vMid: 0, fold: STRIP_FOLD }, way: { tx: 1, ty: 0 }, sx: new Float32Array(STRIP_MAX), sy: new Float32Array(STRIP_MAX), pool: Array.from({ length: STRIP_CORNERS }, () => k.vec2(0, 0)), uvPool: Array.from({ length: STRIP_CORNERS }, () => k.vec2(0, 0)), colorPool: Array.from({ length: STRIP_CORNERS }, () => k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX)) })
+  return parts
+}
+//
+// The atlas of these parts (with the spots made here — the belly, the
+// glow, the litter, the blood — when `spots`): every part drawn at its
+// world size BAKE_OVER times finer, shelved left to right into rows; null
+// before their sheets are in.
+//
+function build(specs, spots) {
+  const items = specs.map(itemOf)
   if (items.some(item => !item)) return null
-  items.push(...items.filter(item => item.jaw).flatMap(jawItems), bellyItem(), glowItem(), litterItem(), bloodItem())
+  items.push(...items.filter(item => item.jaw).flatMap(jawItems))
+  spots && items.push(bellyItem(), glowItem(), litterItem(), bloodItem())
   const canvas = document.createElement('canvas')
   canvas.width = ATLAS_W
   let x = GAP

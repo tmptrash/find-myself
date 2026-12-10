@@ -92,7 +92,8 @@ import * as Atlas from '../utils/cave-atlas.js'
 // Nothing under its middle (the hero pushed it off — walking into it he
 // shoves it before him, no farther a frame than he steps, its body kept
 // HERO_HALF px off his middle while his feet are within HERO_BAND px of
-// its height; landing by it or on it he shoves it not) it falls (FALL_G px/s²) till it comes down on
+// its height; landing by it or on it he shoves it not; one shoved only
+// one way, cfg.push, he passes by going the other) it falls (FALL_G px/s²) till it comes down on
 // something (`landing`), there squashed LAND_SQUASH flatter (and as much
 // longer) and getting its shape back over the cfg's fallRecover s. Falling
 // toward a mark (aimFall: the guarding stalk-eye's eye under it) it drifts
@@ -221,6 +222,7 @@ const looks = new WeakMap()
  * @param {number} cfg.x - World X of its middle
  * @param {number} [cfg.x1] - Left end of where it creeps (world X; none: anywhere)
  * @param {number} [cfg.x2] - Right end of where it creeps
+ * @param {number} [cfg.push=0] - The only way the hero shoves it (1: right, -1: left; 0: either way)
  * @param {number} [cfg.dir=1] - Way it faces (1: right)
  * @param {number} [cfg.seed=0] - Its own draw (its stalks' sway)
  * @returns {Object} Slug inst
@@ -240,6 +242,7 @@ export function create(cfg) {
     surface: cfg.surface,
     landing: cfg.landing,
     x1: cfg.x1 ?? -Infinity,
+    push: cfg.push ?? 0,
     x2: cfg.x2 ?? Infinity,
     dir,
     head: cfg.x + dir * len * HALF,
@@ -542,7 +545,8 @@ function fears(inst, hero) {
 }
 //
 // Shoved on before the hero walking into it, no farther than he steps
-// this frame (see HERO_HALF; not by him in the air).
+// this frame (see HERO_HALF; not by him in the air; only its one way, if
+// it has one).
 //
 function pushedBy(inst, hero, dt) {
   const mid = middleOf(inst)
@@ -551,8 +555,8 @@ function pushedBy(inst, hero, dt) {
   const left = Math.min(inst.head, inst.head - inst.dir * inst.len)
   const right = left + inst.len
   const step = Math.abs(hero.vx) * dt
-  if (hero.x < mid && hero.vx > 0 && hero.x + HERO_HALF > left) inst.head += Math.min(step, hero.x + HERO_HALF - left)
-  else if (hero.x >= mid && hero.vx < 0 && hero.x - HERO_HALF < right) inst.head -= Math.min(step, right - (hero.x - HERO_HALF))
+  if (inst.push >= 0 && hero.x < mid && hero.vx > 0 && hero.x + HERO_HALF > left) inst.head += Math.min(step, hero.x + HERO_HALF - left)
+  else if (inst.push <= 0 && hero.x >= mid && hero.vx < 0 && hero.x - HERO_HALF < right) inst.head -= Math.min(step, right - (hero.x - HERO_HALF))
 }
 function middleOf(inst) {
   return inst.state === STATE.TURN ? inst.tailX0 + inst.dir * inst.len * HALF : inst.head - inst.dir * inst.len * HALF

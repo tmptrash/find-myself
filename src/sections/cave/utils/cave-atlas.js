@@ -1133,11 +1133,23 @@ export function pieceNames(prefix) {
  */
 export function load() {
   const keys = Object.keys(SHEETS)
-  loading ??= Promise.all([...keys.map(key => loadPictureImage(SHEETS[key].url)), loadPictureImage(BLOCK_URL), loadForestGroundElements()]).then(images => {
+  loading ??= Promise.all([...keys.map(key => sheets.get(key) ?? loadPictureImage(SHEETS[key].url)), loadPictureImage(BLOCK_URL), loadForestGroundElements()]).then(images => {
     keys.forEach((key, i) => images[i] && sheets.set(key, images[i]))
     block = images[keys.length]
   })
   return loading
+}
+
+/**
+ * Loads only the sheets the named pieces are cut from (each once per
+ * page): for a screen that shows a few of the cave's animals and nothing
+ * else of it (the ready screen's newt). load() takes them as they are.
+ * @param {Array<string>} names - PIECES keys
+ * @returns {Promise<void>}
+ */
+export function loadSheetsOf(names) {
+  const keys = [...new Set(names.map(name => PIECES[name][0]))].filter(key => !sheets.has(key))
+  return Promise.all(keys.map(key => loadPictureImage(SHEETS[key].url))).then(images => keys.forEach((key, i) => images[i] && sheets.set(key, images[i])))
 }
 
 /**

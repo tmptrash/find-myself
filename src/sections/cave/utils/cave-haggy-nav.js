@@ -185,6 +185,25 @@ export function randomNode(n, group, rng) {
 }
 
 /**
+ * A node of a group within a box picked at random (null: none in it).
+ * @param {Object} n - Nav
+ * @param {number} group - Group id
+ * @param {() => number} rng - Random 0 … 1
+ * @param {{x1: number, y1: number, x2: number, y2: number}} box - World box
+ * @returns {Object|null} Node
+ */
+export function randomNodeIn(n, group, rng, box) {
+  const nodes = n.groups.get(group) ?? []
+  let count = 0
+  for (let i = 0; i < nodes.length; i++) isIn(box, nodes[i]) && count++
+  let left = Math.floor(rng() * count)
+  for (let i = 0; i < nodes.length; i++) {
+    if (isIn(box, nodes[i]) && left-- === 0) return nodes[i]
+  }
+  return null
+}
+
+/**
  * A node of a group in an opening (a shaft, a niche, a narrow gap: soil
  * across from its edge) picked at random; with no such node in the group,
  * any node of it.
@@ -243,9 +262,10 @@ export function goalNode(n, x, y, group, reach) {
  * @param {Object} to - Goal node
  * @param {Array<Object>} out - Receives the way's nodes, start first
  * @param {{x: number, y: number, r: number, cost: number}} avoid - A spot to keep clear of (r 0: none)
+ * @param {{x1: number, y1: number, x2: number, y2: number}|null} [within=null] - A box it keeps in: from a node in it, no link out of it (from one out of it, any: it comes in)
  * @returns {number} The way's node count (1: just the start)
  */
-export function findWay(n, from, to, out, avoid) {
+export function findWay(n, from, to, out, avoid, within = null) {
   const s = scratchFor(n)
   s.dist.fill(Infinity)
   s.prev.fill(-1)
@@ -268,7 +288,7 @@ export function findWay(n, from, to, out, avoid) {
       bestD = left
     }
     if (id === to.id) break
-    relax(s, node, to, avoid)
+    relax(s, node, to, avoid, within)
   }
   let count = 0
   for (let id = best; id >= 0; id = s.prev[id]) count++
@@ -411,6 +431,9 @@ function isNarrow(p) {
 function pick(nodes, rng) {
   return nodes?.length ? nodes[Math.floor(rng() * nodes.length)] : null
 }
+function isIn(box, node) {
+  return node.ox >= box.x1 && node.ox <= box.x2 && node.oy >= box.y1 && node.oy <= box.y2
+}
 //
 // Whether the head has room at a point: upright, or (unless `upright`
 // only) turned any of its turns — or, given one (`room`), just that way.
@@ -548,10 +571,12 @@ function scratchFor(n) {
 // had is queued by that way's length plus the straight way left to the
 // goal; a node by the avoided spot counts farther.
 //
-function relax(s, node, to, avoid) {
+function relax(s, node, to, avoid, within) {
   const base = s.dist[node.id]
+  const kept = within && isIn(within, node)
   for (let i = 0; i < node.links.length; i++) {
     const next = node.links[i]
+    if (kept && !isIn(within, next)) continue
     const shun = avoid.r > 0 && vecLen(next.ox - avoid.x, next.oy - avoid.y) < avoid.r ? avoid.cost : 0
     const d = base + vecLen(next.ox - node.ox, next.oy - node.oy) + shun
     if (d >= s.dist[next.id]) continue

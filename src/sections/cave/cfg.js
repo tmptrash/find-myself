@@ -875,7 +875,7 @@ export const CAVE_CFG = {
     glow: 0.14,                 // The aphids' colour laid on what they light fully (a sheen on the dark far walls)
     shroom: '#8ee8f4',          // The glowing mushrooms' light on the prong: cold pale cyan, their caps' own
     shroomHalo: '#c4f6ff',      // The glow round their caps, over the dark
-    edge: '#ff3df0'             // For laying the dark out only: its edge drawn over it (bright magenta; to go once it is laid out)
+    edge: '#ff3df0'             // For laying the dark out only: its edge drawn over it (layers panel: Debug, dark line; bright magenta)
   },
   //
   // The depths' stalk-eye as painted (eye_roots.png: cave-stalk-eye-art.js)

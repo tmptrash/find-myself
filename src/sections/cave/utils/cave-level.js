@@ -251,12 +251,16 @@ const Z_NEWT_PLANTS = Z_NEWTS + 0.005
 // front of him (its legs never go behind the greenery) — but for one
 // finger of every hand that holds on, hooked in behind the edge: that is
 // drawn behind the soil (Z_HAGGY_BACK). It starts in
-// the corridor right under the lake (HAGGY_START: the hold nearest that
-// spot, over the middle slab's hill) and roams the whole cave from there.
+// the corridor between its right thorn shooter and the chamber's
+// stalk-eye (HAGGY_START: the hold nearest that spot) and keeps to that
+// stretch of it (Layout.HAGGY_PEN) — taking the hero there — till the
+// aphids come over by that stalk-eye have lifted the corridor's dark by
+// HAGGY_FREE; then it roams the whole cave.
 //
 const HAGGY_SEED = 4711
 const Z_HAGGY_BACK = Z_WORLD + 0.385
-const HAGGY_START = { x: 1450, y: Layout.grownY(1470) }
+const HAGGY_START = { x: 2350, y: Layout.grownY(1470) }
+const HAGGY_FREE = 0.5
 //
 // What the blind climber (cave-haggy.js) may touch and eat: the hero
 // (his body BEING_HERO_R px round) and the runners (cave-haggy-prey.js).
@@ -1108,7 +1112,7 @@ function build(k, opts) {
   createBodies(inst)
   createJumpers(inst)
   inst.glowShroom = GlowShroom.create(k)
-  inst.dark = Dark.create({ k, z: Z_DARK, getView, aphids: () => (shows(inst, Layers.LAYER.GLOW_APHID) ? inst.eco.aphids : NO_PREY), shades: out => darkShades(inst, out), ambient: () => inst.darkLift, lamps: [...(inst.glowShroom ? [GlowShroom.lightOf(inst.glowShroom)] : []), ...Pool.lampsOf(inst.pool)] })
+  inst.dark = Dark.create({ k, z: Z_DARK, getView, aphids: () => (shows(inst, Layers.LAYER.GLOW_APHID) ? inst.eco.aphids : NO_PREY), shades: out => darkShades(inst, out), ambient: () => inst.darkLift, showEdge: () => Layers.isOn(inst.layers, Layers.LAYER.DARK_EDGE), lamps: [...(inst.glowShroom ? [GlowShroom.lightOf(inst.glowShroom)] : []), ...Pool.lampsOf(inst.pool)] })
   setMovingLines(inst)
   spawnHero(inst, startPose(inst))
   createHud(inst)
@@ -3237,6 +3241,7 @@ function updateHaggy(inst, food) {
   const others = Eco.beings(inst.eco)
   for (let i = 0; i < others.length; i++) HaggyPrey.setBeing(ctx.beings, inst.runners.length + 1 + i, eats ? others[i].at : null, others[i].r, others[i].prey)
   HaggyPrey.onUpdateDare(inst.haggyDare, inst.k.dt(), inst.haggy, inst.runners)
+  Haggy.keepWithin(inst.haggy, inst.darkLift >= HAGGY_FREE ? null : Layout.HAGGY_PEN)
   Haggy.onUpdate(inst.haggy, ctx)
 }
 //

@@ -5,9 +5,7 @@ import { parseHex } from './helper.js'
 // Its area (world px, fixed whatever the camera does) is an outline of
 // its own — no collision shape — feathered `feather` px soft, times what
 // the level makes of it at a point (coverAt: an entrance fading in) — or,
-// anywhere in its rect, as much as its halo has there if that is more; in
-// the soil, with a `band`, only that far along every face of it from its
-// air (parallel to the ground: a distance field over the map) —, deep
+// anywhere in its rect, as much as its halo has there if that is more —, deep
 // in it (depthAt 0 … 1) the darker; what blocks light there (solidAt: the
 // soil) is read from the level once. All three are baked once into a map
 // texture (MAP_STEP world px a texel: cover, depth, soil — a data map,
@@ -65,8 +63,6 @@ const BLUR_PASSES = 3
 const MAP_UNIT = 7
 const SOIL_TAPS = [[-1, -1], [1, -1], [-1, 1], [1, 1]]
 const SOIL_TAP = 0.25
-const FAR = 1e9
-const DIAG = Math.SQRT2
 //
 // Laying the dark out (cfg.edge): its edge — where its cover is EDGE_AT
 // of a byte — drawn over it as a line EDGE_W px wide.
@@ -197,7 +193,6 @@ vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
  * @param {number} cfg.area.h - Its height
  * @param {Array<Array<number>>} cfg.area.outline - [x, y] points round the dark (inside the rect, its feather too)
  * @param {number} cfg.area.feather - How soft its edge is (px)
- * @param {number} [cfg.area.band] - How far into the soil by its air the dark goes, along every face of it (px; then `feather` more, fading): the soil past that lit (none: the outline's cover in the soil too)
  * @param {(x: number, y: number) => number} cfg.area.coverAt - How much of the dark there is at a point besides the outline (0 … 1)
  * @param {(x: number, y: number) => number} [cfg.area.halo] - How much of the dark there is at a point of its rect outside the outline too (0 … 1; where both reach, the more of the two)
  * @param {(x: number, y: number) => number} cfg.area.depthAt - How deep in the dark a point is (0: its entrance … 1)
@@ -215,6 +210,7 @@ vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
  * @param {() => {left: number, top: number, right: number, bottom: number}} cfg.getView - Visible world rect
  * @param {() => boolean} [cfg.isShown] - Whether it is drawn
  * @param {string} [cfg.edge] - Its edge drawn over it in this colour (hex), to lay it out by (see EDGE_AT); none: not drawn
+ * @param {() => boolean} [cfg.showEdge] - Whether that edge is drawn now (none: always)
  * @returns {Object} Darkness inst
  */
 export function create(cfg) {
@@ -230,7 +226,7 @@ export function create(cfg) {
     ambient: cfg.ambient ?? null,
     getView: cfg.getView,
     isShown: cfg.isShown ?? null,
-    edge: cfg.edge ? { color: k.rgb(...parseHex(cfg.edge)), p1: k.vec2(0, 0), p2: k.vec2(0, 0) } : null,
+    edge: cfg.edge ? { color: k.rgb(...parseHex(cfg.edge)), p1: k.vec2(0, 0), p2: k.vec2(0, 0), shown: cfg.showEdge ?? null } : null,
     added: [],
     picked: [],
     shadeList: Array.from({ length: MAX_SHADES * LIST_ROOM }, () => ({ x: 0, y: 0, r: 0 })),
@@ -374,7 +370,6 @@ function bakeMap(area) {
   for (let i = 0; i < cover.length; i++) cover[i] = image.data[i * 4] / BYTE_MAX
   blur(cover, w, h, Math.max(1, Math.round(area.feather / MAP_STEP / Math.sqrt(BLUR_PASSES))))
   const soil = soilField(area, w, h)
-  area.band && bandInSoil(area, cover, soil, w, h)
   for (let j = 0; j < h; j++) {
     for (let i = 0; i < w; i++) writeTexel(area, image.data, j * w + i, area.x + (i + HALF) * MAP_STEP, area.y + (j + HALF) * MAP_STEP, cover[j * w + i], soil[j * w + i])
   }
@@ -396,49 +391,6 @@ function soilAt(area, x, y) {
   let soil = 0
   for (let t = 0; t < SOIL_TAPS.length; t++) area.solidAt(x + SOIL_TAPS[t][0] * MAP_STEP * HALF * HALF, y + SOIL_TAPS[t][1] * MAP_STEP * HALF * HALF) && (soil += SOIL_TAP)
   return soil
-}
-//
-// The dark in the soil as a band along every face of it (area.band): as
-// dark as the air it borders up to `band` px into it, fading out over
-// `feather` px more — parallel to the ground, the ceiling, the walls —,
-// the soil past that as lit as outside the dark. Its air keeps the
-// outline's own cover.
-//
-function bandInSoil(area, cover, soil, w, h) {
-  const dist = distanceTo(cover, soil, w, h)
-  const from = area.band / MAP_STEP
-  const soft = area.feather / MAP_STEP
-  for (let i = 0; i < cover.length; i++) {
-    const u = Math.max(0, Math.min(1, (dist[i] - from) / soft))
-    cover[i] = cover[i] * (1 - soil[i]) + (1 - u * u * (3 - 2 * u)) * soil[i]
-  }
-}
-//
-// How far every texel is from the dark's air (texels; a chamfer distance:
-// two passes, straight steps 1, diagonal ones DIAG).
-//
-function distanceTo(cover, soil, w, h) {
-  const d = new Float32Array(w * h)
-  for (let i = 0; i < d.length; i++) d[i] = soil[i] < HALF && cover[i] >= HALF ? 0 : FAR
-  for (let j = 0; j < h; j++) {
-    for (let i = 0; i < w; i++) d[j * w + i] = nearer(d, w, h, i, j, -1)
-  }
-  for (let j = h - 1; j >= 0; j--) {
-    for (let i = w - 1; i >= 0; i--) d[j * w + i] = nearer(d, w, h, i, j, 1)
-  }
-  return d
-}
-function nearer(d, w, h, i, j, way) {
-  const n = j * w + i
-  const row = j + way
-  let v = d[n]
-  i - way >= 0 && i - way < w && (v = Math.min(v, d[n - way] + 1))
-  if (row < 0 || row >= h) return v
-  const up = row * w + i
-  v = Math.min(v, d[up] + 1)
-  i > 0 && (v = Math.min(v, d[up - 1] + DIAG))
-  i < w - 1 && (v = Math.min(v, d[up + 1] + DIAG))
-  return v
 }
 //
 // One texel of the map: its cover, its depth and its soil, opaque (its
@@ -540,7 +492,7 @@ function onDraw(inst) {
   inst.air.height = over.height
   inst.k.drawUVQuad(over)
   inst.k.drawUVQuad(inst.air)
-  inst.edge && drawEdge(inst, view)
+  inst.edge && (!inst.edge.shown || inst.edge.shown()) && drawEdge(inst, view)
 }
 //
 // The dark's edge over it, where it is in sight (see EDGE_AT).

@@ -34,7 +34,8 @@ import * as Layout from './cave-layout.js'
 // at the level's start, unticked on the lake's right bank. The level's
 // track (cave-track.js: what "earlier in the level" means for where he
 // comes back after a death) is drawn as a line TRACK_W px wide while its
-// box is ticked (unticked at first, as the rays' surface is). A layer unticked is
+// box is ticked (unticked at first, as the rays' surface is); the dark's
+// edge (darkness.js: where it is half dark) while its own is (isOn). A layer unticked is
 // gone for the hero too (the level: nothing of it takes, stabs or carries
 // him), and its animals are left out of the list. The list is read anew every LIST_EVERY
 // s. The plants painted into the cave's rock (hanging plants, the floors'
@@ -105,7 +106,8 @@ export const LAYER = {
   STALK_EYE: 'stalkEye',
   MUSHROOM: 'mushroom',
   RAY: 'ray',
-  TRACK: 'track'
+  TRACK: 'track',
+  DARK_EDGE: 'darkEdge'
 }
 const GROUPS = [
   {
@@ -145,7 +147,8 @@ const GROUPS = [
     rows: [
       { key: LAYER.BACKDROP, label: 'background' },
       { key: LAYER.RAY, label: 'red line' },
-      { key: LAYER.TRACK, label: 'level track', off: true }
+      { key: LAYER.TRACK, label: 'level track', off: true },
+      { key: LAYER.DARK_EDGE, label: 'dark line' }
     ]
   }
 ]
@@ -257,6 +260,16 @@ export function create(cfg) {
  */
 export function shows(inst, key) {
   return !inst || !inst.hidden[key]
+}
+
+/**
+ * Whether a debug layer is drawn: only with the panel, its box ticked.
+ * @param {Object|null} inst - Panel inst
+ * @param {string} key - LAYER
+ * @returns {boolean}
+ */
+export function isOn(inst, key) {
+  return Boolean(inst) && !inst.hidden[key]
 }
 
 /**

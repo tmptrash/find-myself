@@ -531,6 +531,7 @@ export function create(cfg) {
     glanceIn: 0,
     glanceSide: 1,
     avoid: { x: 0, y: 0, r: 0, cost: AVOID.cost, until: 0 },
+    within: null,
     waterAt: -Infinity,
     deafUntil: 0,
     fedUntil: 0,
@@ -703,6 +704,18 @@ export function onDraw(inst, drawHeld) {
 export function onDrawBehind(inst) {
   if (!inst.visible) return
   for (let i = 0; i < inst.arms.length; i++) hooksBehind(inst.arms[i]) && Look.drawHand(inst, inst.arms[i], Look.HAND.BACK)
+}
+
+/**
+ * Keeps it in a box of the cave (null: it roams anywhere): it goes no way
+ * out of it once in it (one it is out of, it comes into), wanders only to
+ * places in it, and hunts and searches only as far as its edge — prey out
+ * of it is out of its reach.
+ * @param {Object} inst - Climber instance
+ * @param {{x1: number, y1: number, x2: number, y2: number}|null} box - The box (world)
+ */
+export function keepWithin(inst, box) {
+  inst.within = box
 }
 
 /**
@@ -1317,7 +1330,7 @@ function planWay(inst) {
   const cur = inst.path[seg]
   const next = inst.path[seg + 1]
   const searching = inst.mood === MOOD.INVESTIGATE
-  const goal = hunting ? Nav.goalNode(inst.nav, inst.target.x, inst.target.y, next.group, HOLD_REACH) : searching ? searchNode(inst, next.group) : wanderNode(inst, next.group)
+  const goal = hunting ? Nav.goalNode(inst.nav, keptX(inst, inst.target.x), keptY(inst, inst.target.y), next.group, HOLD_REACH) : searching ? searchNode(inst, next.group) : wanderNode(inst, next.group)
   inst.time >= inst.avoid.until && (inst.avoid.r = 0)
   inst.plannedAt = inst.time
   inst.plannedTo.x = inst.target.x
@@ -1326,7 +1339,7 @@ function planWay(inst) {
     hunting || searching ? arrive(inst) : (inst.restFor = REST)
     return
   }
-  const count = Nav.findWay(inst.nav, next, goal, inst.way, inst.avoid)
+  const count = Nav.findWay(inst.nav, next, goal, inst.way, inst.avoid, inst.within)
   if (count < 2) return
   const back = inst.way[1] === cur
   inst.path.length = 0
@@ -1342,10 +1355,26 @@ function planWay(inst) {
 function searchNode(inst, group) {
   const a = inst.rng() * FULL_TURN
   const r = inst.rng() * SEARCH_R
-  return Nav.goalNode(inst.nav, inst.target.x + Math.cos(a) * r, inst.target.y + Math.sin(a) * r, group, HOLD_REACH)
+  return Nav.goalNode(inst.nav, keptX(inst, inst.target.x + Math.cos(a) * r), keptY(inst, inst.target.y + Math.sin(a) * r), group, HOLD_REACH)
 }
+//
+// A place to wander to: an opening now and then, else anywhere — kept in
+// a box, anywhere in it (none of its group there: the node nearest the
+// box's middle).
+//
 function wanderNode(inst, group) {
+  const box = inst.within
+  if (box) return Nav.randomNodeIn(inst.nav, group, inst.rng, box) ?? Nav.goalNode(inst.nav, (box.x1 + box.x2) * HALF, (box.y1 + box.y2) * HALF, group, HOLD_REACH)
   return inst.rng() < C.explore.openings ? Nav.openingNode(inst.nav, group, inst.rng) : Nav.randomNode(inst.nav, group, inst.rng)
+}
+//
+// A spot brought into its box (none: as it is).
+//
+function keptX(inst, x) {
+  return inst.within ? Math.max(inst.within.x1, Math.min(inst.within.x2, x)) : x
+}
+function keptY(inst, y) {
+  return inst.within ? Math.max(inst.within.y1, Math.min(inst.within.y2, y)) : y
 }
 //
 // The head: it follows its place on the way as a critically damped spring

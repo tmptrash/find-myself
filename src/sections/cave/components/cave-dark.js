@@ -54,7 +54,6 @@ const AREA = {
   h: D.y2 - D.y1,
   outline: D.outline,
   feather: D.feather,
-  band: D.band,
   coverAt: () => 1,
   halo: (x, y) => 1 - ramp(D.lake.full, D.lake.edge, Math.hypot(x - D.lake.x, y - D.lake.y)),
   depthAt: x => ramp(D.deepFrom, D.deep, x),
@@ -71,6 +70,7 @@ const AREA = {
  * @param {(out: Array<{x: number, y: number, r: number}>) => number} cfg.shades - Writes the bodies throwing shadows; how many
  * @param {() => number} cfg.ambient - How much light the aphids come into it bring to all of it (0 … 1)
  * @param {Array<Object>} [cfg.lamps=[]] - The level's own lamps (Darkness.makeLight's cfg each)
+ * @param {() => boolean} cfg.showEdge - Whether its edge is drawn over it now (laying it out: the layers panel's)
  * @returns {Object} Dark inst
  */
 export function create(cfg) {
@@ -98,7 +98,8 @@ export function create(cfg) {
     shades: cfg.shades,
     ambient: cfg.ambient,
     getView: cfg.getView,
-    edge: C.edge
+    edge: C.edge,
+    showEdge: cfg.showEdge
   })
   new URLSearchParams(window.location.search).get(URL_FLAG) === FLAG_ON && startTest(inst)
   return inst

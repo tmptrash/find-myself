@@ -2,6 +2,7 @@ import { getRGB } from '../../../utils/helper.js'
 import * as NoMouse from '../../../utils/no-mouse.js'
 import { get, set } from '../../../utils/progress.js'
 import { CAVE_CFG } from '../cfg.js'
+import * as Fireflies from '../components/cave-fireflies.js'
 import * as Haggy from '../components/cave-haggy.js'
 import * as Runner from '../components/cave-runner.js'
 import * as Eco from './cave-eco.js'
@@ -14,8 +15,8 @@ import * as Layout from './cave-layout.js'
 // the surface the burrows' walkers' rays land on); the burrows' kinds with
 // a field of how many there are (a new count makes or takes away animals
 // at once, cave-eco.js setCount), and so do the runners, the
-// grasshoppers and the flies (the level makes or takes them away:
-// LEVEL_KINDS). Under them a list of every animal in
+// grasshoppers, the flies and the fireflies (the level makes or takes them
+// away: LEVEL_KINDS). Under them a list of the hero and every animal in
 // the level: the one picked is watched — its state read out every
 // READ_EVERY s (its own plain values, MAX_FIELDS of them at most), its
 // needs (NEEDS: each 0 … its most) as sliders that set them as they are
@@ -123,7 +124,7 @@ const GROUPS = [
       { key: LAYER.GIANT, label: 'lake giant' },
       { key: LAYER.LURKER, label: 'lurker' },
       { key: LAYER.STRIDERS, label: 'striders' },
-      { key: LAYER.FIREFLIES, label: 'fireflies' },
+      { key: LAYER.FIREFLIES, label: 'fireflies', count: true },
       { key: LAYER.SWARM, label: 'swarm' },
       { key: LAYER.SLUG, label: 'slug' },
       { key: LAYER.HOPPERS, label: 'grasshoppers', count: true },
@@ -157,7 +158,7 @@ const ECO_KEYS = [LAYER.GLOW_APHID, LAYER.WORM, LAYER.LOUSE, LAYER.BLIND_NEWT, L
 // The kinds with a count field the level keeps itself (not cave-eco.js):
 // the level's list of each.
 //
-const LEVEL_KINDS = { [LAYER.RUNNERS]: 'runners', [LAYER.HOPPERS]: 'hoppers', [LAYER.FLIES]: 'flies' }
+const LEVEL_KINDS = { [LAYER.RUNNERS]: 'runners', [LAYER.HOPPERS]: 'hoppers', [LAYER.FLIES]: 'flies', [LAYER.FIREFLIES]: 'fireflies' }
 const NEEDS = [{ key: 'energy', most: 1 }, { key: 'fear', most: 4 }]
 //
 // The watch list's kinds, in the order it shows them (each under its
@@ -165,6 +166,7 @@ const NEEDS = [{ key: 'energy', most: 1 }, { key: 'fear', most: 4 }]
 // the climber and the slug, of which there is one each) and the group's.
 //
 const TYPES = [
+  { name: 'hero', group: 'hero', one: true },
   { name: 'climber', group: 'climber', one: true },
   { name: 'runner', group: 'runners' },
   { name: 'blind newt', group: 'newts' },
@@ -491,6 +493,7 @@ function defaultOf(key) {
 function defaultCount(key) {
   if (key === LAYER.RUNNERS) return Runner.DEFAULT_COUNT
   if (key === LAYER.HOPPERS) return Layout.HOPPER_COUNT
+  if (key === LAYER.FIREFLIES) return Layout.FIREFLY_COUNT
   return key === LAYER.FLIES ? Layout.FLY_COUNT : Eco.defaultCount(key)
 }
 //
@@ -523,9 +526,11 @@ function setCount(inst, key, field) {
 }
 //
 // How many there are of a kind with a count field: one the level keeps
-// (LEVEL_KINDS), or a burrows' kind (cave-eco.js).
+// (LEVEL_KINDS: its list, the fireflies' swarm of its own), or a burrows'
+// kind (cave-eco.js).
 //
 function countOf(inst, key) {
+  if (key === LAYER.FIREFLIES) return Fireflies.count(inst.level.fireflies)
   return LEVEL_KINDS[key] ? inst.level[LEVEL_KINDS[key]].length : Eco.count(inst.level.eco, key)
 }
 //
@@ -631,6 +636,8 @@ function refreshList(inst) {
   const level = inst.level
   const eco = level.eco
   const entries = []
+  level.heroInst && entries.push({ type: TYPE.hero, animal: level.heroInst })
+  inst.watched?.type === TYPE.hero && level.heroInst && (inst.watched.animal = level.heroInst)
   shows(inst, LAYER.HAGGY) && entries.push({ type: TYPE.climber, animal: level.haggy })
   shows(inst, LAYER.RUNNERS) && level.runners.forEach(runner => entries.push({ type: TYPE.runner, animal: runner }))
   addKind(inst, entries, eco.newts, Eco.KINDS.BLIND_NEWT, () => TYPE['blind newt'])
@@ -740,10 +747,11 @@ function plainOf(value) {
   return null
 }
 //
-// Where an animal is in the world: the climber's head, a runner's place,
-// a burrows' animal's own x, y.
+// Where an animal is in the world: the hero's body, the climber's head, a
+// runner's place, a burrows' animal's own x, y.
 //
 function spotOf(animal) {
+  if (animal.character) return animal.character.exists?.() ? animal.character.pos : null
   if (animal.body) return animal.body
   if (animal.pos) return animal.pos
   return typeof animal.x === 'number' ? animal : null

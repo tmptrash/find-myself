@@ -828,8 +828,9 @@ export function createStandLegs(k) {
 
 /**
  * Draws a standing hero that is not a hero inst (title scene, a grabbed or
- * drowning hero): an idle sprite on its live legs, its feet on a flat ground
- * line, or dangling with no ground.
+ * drowning hero): an idle sprite on its live legs, its feet on the ground
+ * under each of them (groundAt), on a flat ground line, or dangling with no
+ * ground.
  * @param {Object} k - Kaplay instance
  * @param {Object} legs - From createStandLegs()
  * @param {Object} cfg
@@ -838,11 +839,12 @@ export function createStandLegs(k) {
  * @param {string} cfg.sprite - Idle sprite name
  * @param {boolean} [cfg.flipX=false] - Mirror the body
  * @param {number|null} [cfg.groundY=null] - Ground line Y under the feet, null to let them dangle
+ * @param {(x: number) => number} [cfg.groundAt] - The ground's Y under each foot (over groundY)
  * @param {number} [cfg.opacity=1] - Shared opacity
  */
 export function drawStandingHero(k, legs, cfg) {
   const { x, y, sprite, flipX = false, opacity = 1 } = cfg
-  poseStandingLegs(legs, x, y, cfg.groundY ?? null)
+  poseStandingLegs(legs, x, y, cfg.groundY ?? null, cfg.groundAt)
   drawBodyOverStandLegs(k, legs, sprite, x, y, flipX, opacity)
 }
 
@@ -879,7 +881,8 @@ export function createRunLegs(k) {
 
 /**
  * Draws a running hero that is not a hero inst (title runner, frame
- * sheets): its live legs on a flat ground line and the run body over them.
+ * sheets): its live legs on the ground under each foot (groundAt) or a
+ * flat ground line, and the run body over them.
  * @param {Object} k - Kaplay instance
  * @param {Object} legs - From createRunLegs()
  * @param {Object} cfg
@@ -888,11 +891,12 @@ export function createRunLegs(k) {
  * @param {number} cfg.facing - 1 right, -1 left
  * @param {number} cfg.phase - Gait phase 0..1
  * @param {number} cfg.groundY - Ground line Y under the feet
+ * @param {(x: number) => number} [cfg.groundAt] - The ground's Y under each foot (over groundY)
  * @param {number} [cfg.opacity=1] - Shared opacity
  */
 export function drawRunningHero(k, legs, cfg) {
   const { x, y, facing, phase, groundY, opacity = 1 } = cfg
-  HeroLegs.pose(legs, { x, y, facing, phase, groundAt: flatGroundAt.bind(null, groundY), dt: 0 })
+  HeroLegs.pose(legs, { x, y, facing, phase, groundAt: cfg.groundAt ?? flatGroundAt.bind(null, groundY), dt: 0 })
   drawRunBodyOverLegs(k, legs, x, y, facing, opacity)
 }
 
@@ -2165,9 +2169,9 @@ function drawBodyOverStandLegs(k, legs, sprite, x, y, flipX, opacity, look = nul
 //
 // A standing pair posed at once on a flat ground line (or dangling).
 //
-function poseStandingLegs(legs, x, y, groundY) {
-  const groundAt = groundY === null ? noGroundAt : flatGroundAt.bind(null, groundY)
-  HeroLegs.poseStand(legs, { x, y, groundAt, dt: 0 })
+function poseStandingLegs(legs, x, y, groundY, groundAt = null) {
+  const at = groundAt ?? (groundY === null ? noGroundAt : flatGroundAt.bind(null, groundY))
+  HeroLegs.poseStand(legs, { x, y, groundAt: at, dt: 0 })
 }
 function drawRunPose(inst) {
   const ch = inst.character

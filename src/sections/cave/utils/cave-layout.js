@@ -462,9 +462,10 @@ export const APHID_HOME = { x1: GUARD_EYE_X + 80, x2: WORLD_W }
 //   lake (HALL_FLOOR: that floor's face as drawn, left to right), then down
 //   round the lake's bank by its stones, under the hollow in the bank and
 //   along its bed, a little into the soil (LAKE_RIM_PTS: the water's edge,
-//   right bank down and the bed to the left), and on at LEFT_TOP to
-//   the world's left edge — over the corridor its ceiling's soil dark up to
-//   there;
+//   right bank down and the bed to the left), and on to the world's left
+//   edge, bending up as it nears it (LEFT_BEND: up under the hall's left
+//   end, never a level line run off the screen) — over the corridor its
+//   ceiling's soil dark up to there;
 // - along the tongue's top TONGUE_SINK px under it out to its tip, and
 //   from the tip's cliff at that depth to the world's right edge;
 // - down the right edge to the world's bottom, in under the pool's pocket
@@ -486,7 +487,7 @@ const TONGUE_SINK = 60
 const HALL_SINK = 40
 const HALL_FLOOR = [[2160, 815], [2200, 802], [2240, 799], [2280, 795], [2340, 783], [2400, 764], [2460, 742], [2520, 720], [2580, 691], [2640, 667], [2700, 639], [2760, 616], [2820, 597], [2880, 578]]
 const LAKE_RIM_PTS = [[2140, 862], [2169, 880], [2220, 900], [2247, 920], [2262, 940], [2268, 960], [2267, 980], [2259, 1000], [2241, 1020], [2210, 1040], [2144, 1060], [2067, 1080], [2043, 1100], [1987, 1120], [1920, 1144], [1840, 1150], [1760, 1154], [1640, 1147], [1540, 1140], [1440, 1148], [1360, 1151], [1220, 1142], [1100, 1148], [1040, 1141], [980, 1128], [940, 1115], [900, 1086]]
-const LEFT_TOP = 1100
+const LEFT_BEND = [[640, 1092], [420, 1090], [260, 1072], [150, 1040], [70, 990], [10, 935], [-60, 880]]
 const SLAB_UNDER = [[2300, 2260], [2200, 2200], [2100, 2196], [2000, 2175], [1900, 2165], [1800, 2179], [1700, 2202], [1600, 2208], [1500, 2183], [1400, 2167], [1300, 2148], [1200, 2166], [1100, 2183], [1000, 2185], [900, 2157], [800, 2148], [750, 2124], [700, 2082], [650, 2057], [600, 2035], [550, 2005], [500, 1991], [450, 1974], [400, 1952], [340, 1935]]
 const SHAFT_OUT = [[300, 1950], [240, 2010], [170, 2110], [80, 2260], [-60, 2480]]
 const DEPTHS_RIM = [[2357, 2300], [2451, 2350], [2459, 2400], [2496, 2450], [2512, 2500], [2518, 2550], [2542, 2600], [2554, 2650], [2561, 2700], [2572, 2750]]
@@ -502,7 +503,7 @@ export const DARK = {
     ...TONGUE_TOP.filter(([x]) => x > HALL_FLOOR[HALL_FLOOR.length - 1][0]).reverse().map(([x, y]) => [x, y + TONGUE_SINK]),
     ...HALL_FLOOR.slice().reverse().map(([x, y]) => [x, y + HALL_SINK]),
     ...LAKE_RIM_PTS,
-    [-60, LEFT_TOP],
+    ...LEFT_BEND,
     ...SHAFT_OUT.slice().reverse(),
     ...SLAB_UNDER.slice().reverse(),
     ...DEPTHS_RIM,
@@ -559,11 +560,13 @@ export const FLY_ZONE = { x1: 3820, y1: JUMPER_TOP, x2: WORLD_W - WALL_COLLIDE_W
 export const FLY_HOME = { x1: 3880, y1: JUMPER_TOP, x2: WORLD_W - WALL_COLLIDE_W, y2: 1150 }
 export const FLY_DROP = { on: 'prong', x: PRONG.x2 - 70, over: 860 }
 //
-// Bounds for ambient fireflies: the hall under its ceiling (FIREFLY_X2:
-// its right end, short of the tongue's rise).
+// Ambient fireflies: FIREFLY_COUNT of them (by default: the layers panel
+// sets it), in the hall under its ceiling (FIREFLY_X2: its right end,
+// short of the tongue's rise).
 //
 const FIREFLY_X2 = 2690
 export const FIREFLY_BOUNDS = { x1: 70, y1: 360, x2: FIREFLY_X2, y2: LAKE_SURFACE_Y - 20 }
+export const FIREFLY_COUNT = 44
 //
 // Wall profile, shaped like a platform's underside: inset past the
 // collider, broad lobes and fine ones (stretch, height) — and broken like

@@ -42,8 +42,9 @@ import { CAVE_CFG } from '../cfg.js'
 // of it, it rose off the ground as it came round), thinner by
 // FAR_THIN of itself per px farther (FAR_LEAST at the least) and darker
 // by FAR_DARK (FAR_DARKEST at the most), a pair of legs under a part of it
-// darker than LEGS_BEHIND drawn behind its body as its far legs are, its legs
-// standing that much farther too, the head's part over it (a second turn
+// darker than LEGS_BEHIND drawn behind its body as its far legs are — its
+// feet still on the ground its rays find, every one of them —, the head's
+// part over it (a second turn
 // while the first is still in its body puts what lies behind it farther
 // yet). While its body comes round its bends are not eased (the arc is
 // its shape). Its head never bends: its last HEAD_LEN px lie
@@ -490,7 +491,6 @@ const SHOULDER = 39
 const HIP = 28
 const PAIR = [[3, 4], [-3, 4]]
 const LEG_LONG = 1
-const SOLE = 0.4
 const HAND_FEEL = 4
 const HAND_EDGE = 5
 const HAND_DROOP = 0.9
@@ -787,7 +787,7 @@ export function create(cfg) {
     hindSide: 1,
     frontHands: [{ angle: 0, mirrored: false }, { angle: 0, mirrored: false }],
     hindHands: [{ angle: 0, mirrored: false }, { angle: 0, mirrored: false }],
-    pose: { x: 0, y: 0, fx: 1, fy: 0, side: 1, speed: 0, rays: false, drop: undefined, reach: undefined, up: 0, floor: cfg.bare ? cfg.floor : null },
+    pose: { x: 0, y: 0, fx: 1, fy: 0, side: 1, speed: 0, rays: false, drop: undefined, reach: undefined, floor: cfg.bare ? cfg.floor : null },
     p: { x: 0, y: 0 },
     q: { x: 0, y: 0 },
     seen: false,
@@ -2988,7 +2988,7 @@ function comeOut(inst) {
 // A pair of legs (the far one first).
 //
 function newLegs(parts, prefix) {
-  return Legs.create({ hips: PAIR, thigh: parts[`${prefix}Thigh0`].len * LEG_LONG, shin: parts[`${prefix}Shin0`].len * LEG_LONG, stride: STRIDE, lift: LIFT, bend: -1, sole: parts[`${prefix}Hand0`].h * LEG_LONG * SOLE })
+  return Legs.create({ hips: PAIR, thigh: parts[`${prefix}Thigh0`].len * LEG_LONG, shin: parts[`${prefix}Shin0`].len * LEG_LONG, stride: STRIDE, lift: LIFT, bend: -1, sole: parts[`${prefix}Hand0`].sole * LEG_LONG })
 }
 //
 // Its trail laid afresh: straight back along its floor behind its head
@@ -3679,7 +3679,6 @@ function setPose(inst, at, reach) {
   pose.rays = onFloor
   pose.drop = dropOf(inDen ? Burrow.floorAt(inst.holes[inst.pden[at]], inst.pv[at]) : -1, onFloor, legs)
   pose.reach = inDen ? reach : undefined
-  pose.up = onFloor ? (inst.pz[at] - inst.z) * FAR_LIFT : 0
   return pose.side
 }
 //
@@ -3732,7 +3731,7 @@ function layHands(hands, legs, pose) {
 //
 function slopeUnder(legs, i, pose) {
   if (pose.floor) return Habitat.slope(pose.floor, legs.fx[i])
-  const own = legs.fy[i] + legs.sole + (pose.up ?? 0)
+  const own = legs.fy[i] + legs.sole
   const left = Rays.down(legs.fx[i] - HAND_FEEL, own, true)
   const right = Rays.down(legs.fx[i] + HAND_FEEL, own, true)
   const leftOk = left !== null && Math.abs(left - own) <= HAND_EDGE

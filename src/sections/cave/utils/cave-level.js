@@ -786,10 +786,9 @@ const DROWN_RESPAWN_DELAY = 0.8
 const HALF = 0.5
 const TAU = Math.PI * 2
 //
-// Ambient fireflies: how many; they fly only in the open air of the room,
-// FIREFLY_PAD px clear of the soil and the water.
+// Ambient fireflies (as many as Layout.FIREFLY_COUNT) fly only in the open
+// air of the room, FIREFLY_PAD px clear of the soil and the water.
 //
-const FIREFLY_COUNT = 44
 const FIREFLY_PAD = 10
 //
 // FPS readout over the top-left of the screen (like the forest's; on touch
@@ -951,7 +950,7 @@ function build(k, opts) {
     stepAt: -Infinity,
     landAt: -Infinity,
     runnerPrey: null,
-    fireflies: Fireflies.create({ k, bounds: Layout.FIREFLY_BOUNDS, count: FIREFLY_COUNT, isOpen: (x, y) => Surface.isOpenAir(x, y, FIREFLY_PAD), kept: kept?.fireflies }),
+    fireflies: Fireflies.create({ k, bounds: Layout.FIREFLY_BOUNDS, count: Layout.FIREFLY_COUNT, isOpen: (x, y) => Surface.isOpenAir(x, y, FIREFLY_PAD), kept: kept?.fireflies }),
     runners: Runner.createAll(k, kept?.runners),
     striders: Strider.createAll(k, lake, [Pads.crownSpan(pads)], kept?.striders),
     striderFears: [],
@@ -3831,6 +3830,7 @@ function hallRunners(inst) {
 //
 function setKindCount(inst, key, n) {
   if (key === Layers.LAYER.RUNNERS) return setRunnerCount(inst, n)
+  if (key === Layers.LAYER.FIREFLIES) return Fireflies.setCount(inst.fireflies, n)
   const hoppers = key === Layers.LAYER.HOPPERS
   const list = hoppers ? inst.hoppers : inst.flies
   list.length = Math.min(list.length, n)

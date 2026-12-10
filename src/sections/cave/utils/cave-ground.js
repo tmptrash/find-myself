@@ -64,18 +64,20 @@ let moving = []
 
 /**
  * A ray straight down onto the platforms: the highest point of any platform's
- * line under a foot's sole round x, between fromY and fromY + depth; null
- * when there is none (Hero.setSurfaceRay).
+ * line under a foot's sole round x (`half` px either side: the hero's by
+ * default; 0 — an animal's paw — the line right at x), between fromY and
+ * fromY + depth; null when there is none (Hero.setSurfaceRay).
  * @param {number} x - World X
  * @param {number} fromY - Ray start Y
  * @param {number} depth - Ray length (px, downwards)
  * @param {boolean} [still=false] - Onto the platforms alone, past the moving lines (for a body that is one of them: a woodlouse's ball, never resting on its own top)
+ * @param {number} [half=FOOT_SUPPORT_HALF] - How many px either side of x the sole reaches
  * @returns {number|null} Surface Y
  */
-export function raycast(x, fromY, depth, still = false) {
+export function raycast(x, fromY, depth, still = false, half = FOOT_SUPPORT_HALF) {
   const platforms = Layout.PLATFORMS
   let best = null
-  for (let c = Math.round(x) - FOOT_SUPPORT_HALF; c <= Math.round(x) + FOOT_SUPPORT_HALF; c++) {
+  for (let c = Math.round(x) - half; c <= Math.round(x) + half; c++) {
     for (let i = 0; i < platforms.length; i++) {
       const line = lineOf(platforms[i])
       best = higher(best, line.raw[c - line.x0], fromY, depth)

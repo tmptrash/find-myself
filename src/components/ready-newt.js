@@ -101,6 +101,17 @@ export function onDraw(inst) {
 export function walkY(inst, x) {
   return Habitat.walkY(inst.floor, x)
 }
+
+/**
+ * The very top of the screen's ground at X (the moss and the stones as
+ * drawn: where a foot is put — the hero's too).
+ * @param {Object} inst - Ready newt inst
+ * @param {number} x - X in the view's px
+ * @returns {number} Y in the view's px
+ */
+export function topY(inst, x) {
+  return Habitat.topY(inst.floor, x)
+}
 //
 // Its thoughts, told of nothing (CALM); the next ones THINK s on.
 //

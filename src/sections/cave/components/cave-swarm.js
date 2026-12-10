@@ -26,7 +26,9 @@ import * as Layout from '../utils/cave-layout.js'
 // The hero bumps them on as a ball: when he moves at the swarm — its
 // middle within SCARE_R px of him, ahead of him the way he moves and no
 // more than HIT_HALF px off his line (running under it or over it, or
-// away from it, he lets it be) — its middle goes on ahead of him the way
+// away from it, he lets it be), or he is in it (its middle within
+// SPREAD_X px of him: any way he moves is at it) — its middle goes on
+// ahead of him the way
 // he moves, level as he runs, up as he jumps up into it, as far as there
 // is open air that way, never faster than it must to keep ahead of him;
 // at the soil it stops. As it takes fright its fireflies start out from
@@ -35,7 +37,7 @@ import * as Layout from '../utils/cave-layout.js'
 // shape all the while; it never flattens. A hero standing still they let
 // be (they may fly through him). A hero coming down onto it from over its
 // middle sends it down: it scatters and sinks slowly to the lake's left
-// edge (see SCATTER_*).
+// edge (see SCATTER_*) — and shies away from him on its way down too.
 // There it stays; once the hero has let it be for REST_TIME s (counted
 // from when it has come down) it flies home and every firefly goes back
 // into a hole of the mushroom, fading into it.
@@ -192,7 +194,8 @@ const CENTER_FLOOR = WATER_FLOOR - SPREAD_Y
 // it): along at its height to the open shaft LAKE_SHAFT_IN px short of
 // the lake's left edge, down it, then along over the water (the ledge
 // over the lake's edge shuts the straight way). Its way home goes back up
-// the same shaft. It does not shy away while it sinks.
+// the same shaft. It shies away again once it has gathered (SCATTER_TIME
+// and REGROUP_TIME on) — on its way down too: then it is done sinking.
 //
 const LAKE_SHAFT_IN = 60
 const JUMP_R = 95
@@ -330,7 +333,7 @@ export function onUpdate(inst, heroPos, airborne = false) {
   inst.scatterT !== null && (inst.scatterT += dt) >= SCATTER_TIME + REGROUP_TIME && (inst.scatterT = null)
   const ready = Boolean(heroPos) && inst.fearIn <= 0
   ready && !inst.sinking && airborne && jumpedOn(inst, heroPos) && scatterDown(inst)
-  ready && !inst.sinking && inst.avoidIn <= 0 && near(inst.center, heroPos, SCARE_R) && shyAway(inst, heroPos)
+  ready && inst.avoidIn <= 0 && near(inst.center, heroPos, SCARE_R) && shyAway(inst, heroPos)
   updateState(inst, dt)
   updateCeiling(inst, dt)
   const cx = inst.center.x
@@ -462,10 +465,10 @@ function jumpedOn(inst, heroPos) {
   return near(inst.center, heroPos, JUMP_R) && heroPos.y < inst.center.y - JUMP_ABOVE && inst.heroVel.y > HERO_MOVING
 }
 //
-// The hero close and moving at it, it on his line (see HIT_HALF): the
-// middle goes on ahead of him the way he moves, as far as the air is open
-// that way, as fast as it must to keep ahead; bumped up, the head's height
-// it keeps under rises with it.
+// The hero close and moving at it, it on his line (see HIT_HALF) or him
+// in it: the middle goes on ahead of him the way he moves, as far as the
+// air is open that way, as fast as it must to keep ahead; bumped up, the
+// head's height it keeps under rises with it.
 //
 function shyAway(inst, heroPos) {
   const v = inst.heroVel
@@ -474,8 +477,10 @@ function shyAway(inst, heroPos) {
   const way = { x: v.x / speed, y: v.y / speed }
   const ox = inst.center.x - heroPos.x
   const oy = inst.center.y - heroPos.y
-  if (ox * way.x + oy * way.y <= 0 || Math.abs(ox * way.y - oy * way.x) > HIT_HALF) return
+  const inside = Math.hypot(ox, oy) < SPREAD_X
+  if (!inside && (ox * way.x + oy * way.y <= 0 || Math.abs(ox * way.y - oy * way.x) > HIT_HALF)) return
   inst.avoidIn = AVOID_GAP
+  inst.sinking = false
   const room = openRoom(inst.center, way)
   inst.anchor.x = inst.center.x + way.x * room
   inst.anchor.y = inst.center.y + way.y * room
@@ -536,6 +541,7 @@ function scatterDown(inst) {
   inst.fleeing = false
   inst.sinking = true
   inst.scatterT = 0
+  inst.avoidIn = SCATTER_TIME + REGROUP_TIME
   inst.flies.forEach(fly => {
     if (fly.phase !== PHASE.FLY && fly.phase !== PHASE.HOME) return
     fly.phase = PHASE.FLY

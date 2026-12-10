@@ -17,7 +17,9 @@ import * as Atlas from './cave-atlas.js'
 //   one world point to another (drawLimb);
 // - a picture `rooted` at one of its ends (a feeler, a gill, a hand): its
 //   pivot is the middle of the solid pixels in its outermost ROOT_END
-//   share on that side (l, r, b);
+//   share on that side (l, r, b), and its `sole` how far its lowest solid
+//   pixels lie under that pivot (world px: a hand laid flat with its root
+//   that far over the ground has its palm on it);
 // - a `strip`: a long body drawn bent along its spine (drawStrip), the
 //   middle of its picture's height on the spine — one marked `mid` has
 //   the middle of its body found all along it too (midDrop: where the
@@ -888,6 +890,7 @@ function build(specs, spots) {
       ax: item.pivot[0] * 2 - 1,
       ay: item.pivot[1] * 2 - 1,
       axis: item.axis ?? 0,
+      sole: item.sole ?? 0,
       len: item.len ?? 0,
       mids: item.mids ?? null,
       backs: item.backs ?? null,
@@ -916,6 +919,7 @@ function itemOf(spec) {
   if (spec.root) {
     const at = middleOf(src, spec.root, ROOT_END)
     item.pivot = [at.x / src.width, at.y / src.height]
+    item.sole = (solidBottom(src) - at.y) * spec.size
   }
   const bands = spec.mid ? bodyBands(src) : null
   bands && (item.mids = bands.mids)
@@ -1070,6 +1074,13 @@ function middleOf(src, side, share) {
     }
   }
   return n ? { x: sx / n, y: sy / n } : { x: w * HALF, y: h * HALF }
+}
+//
+// The lowest solid row of a picture (its pixels SOLID_ALPHA opaque).
+//
+function solidBottom(src) {
+  const { width: w, height: h } = src
+  return solidBox(src.getContext('2d').getImageData(0, 0, w, h).data, w, h).y2
 }
 function solidBox(data, w, h) {
   const box = { x1: w, y1: h, x2: 0, y2: 0 }

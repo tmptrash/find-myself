@@ -14,10 +14,10 @@ import { CAVE_CFG } from '../cfg.js'
 // go with it as it bobs, leans, squashes and turns, never slide over it),
 // lit and dark mud mixed, the darker the less he is lit — over COVER of
 // him at the most (fewer, smaller ones as he gets cleaner, their edges
-// SOFT); his legs (no picture of their own: moving through blotches laid
-// still they would seem to crawl over them) muddied evenly, LEG_MUD of
-// the way to the mud's dark side (LEG_TONE of the way from its dark to its
-// light: as dark as the blotches on him); the rest of him stained toward the
+// SOFT); his legs (no picture of their own) blotched alike, the blotches
+// laid by where each point lies on its leg (its uv: px across its bone and
+// along it from the hip, HeroLegs) — they go with a leg as it swings and
+// bends, never crawl over it; the rest of him stained toward the
 // mud's tan by up to STAIN; none of it over the water's line on him
 // (LINE_SOFT px soft; all over him: a line OVER_ALL px over him), his
 // outline too (as dark as it is under the mud) — but his eyes stay clean
@@ -36,8 +36,6 @@ const STAIN = 0.55
 const LINE_SOFT = 3
 const OVER_ALL = 1000
 const EYE_SOFT = 0.75
-const LEG_MUD = 0.95
-const LEG_TONE = 0.3
 const BYTE_MAX = 255
 const C = CAVE_CFG.mud
 const loadedFor = new WeakSet()
@@ -77,15 +75,15 @@ vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
   if (c.a <= 0.0 || u_dirt <= 0.0) return vec4(c.rgb * u_dim, c.a);
   float wet = smoothstep(u_line - ${LINE_SOFT}.0, u_line + ${LINE_SOFT}.0, pos.y);
   if (wet <= 0.0) return vec4(c.rgb * u_dim, c.a);
-  vec2 px = (uv - u_frame) / u_frameSize * u_size;
+  vec2 px = u_legs > 0.5 ? uv : (uv - u_frame) / u_frameSize * u_size;
   vec2 p = px / ${SPOT.toFixed(1)};
   float n = noise(p) * 0.6 + noise(mat2(0.8, -0.6, 0.6, 0.8) * p * 2.7 + 3.1) * 0.4;
   float edge = 1.0 - u_dirt * ${COVER};
-  float blot = mix(smoothstep(edge, edge + ${SOFT}, n), u_dirt * ${LEG_MUD}, u_legs);
+  float blot = smoothstep(edge, edge + ${SOFT}, n);
   vec3 rgb = c.rgb / c.a;
   float lum = dot(rgb, vec3(0.299, 0.587, 0.114));
   float keep = wet * (1.0 - max(eyeAt(px, u_eyeA), eyeAt(px, u_eyeB)));
-  vec3 mud = mix(u_dark, u_light, mix(noise(p * 3.3 + 9.0), ${LEG_TONE}, u_legs)) / u_byte * (0.55 + 0.45 * lum);
+  vec3 mud = mix(u_dark, u_light, noise(p * 3.3 + 9.0)) / u_byte * (0.55 + 0.45 * lum);
   vec3 stained = rgb * mix(vec3(1.0), u_stain / u_byte, u_dirt * ${STAIN});
   rgb = mix(rgb, mix(stained, mud, blot), keep);
   return vec4(rgb * c.a * u_dim, c.a);

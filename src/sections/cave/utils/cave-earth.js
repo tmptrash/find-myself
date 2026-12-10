@@ -227,7 +227,7 @@ const topsFaded = new Map()
  * @param {Object} body
  * @param {Array<{x: number, y: number}>} body.core - Outline the soil block fills (inside the ragged edges)
  * @param {Array<{name: string, pts: Array<{x: number, y: number}>}>} [body.edges] - Edge chains along a ragged face (edgeT / edgeB left to right, edgeL / edgeR top to bottom)
- * @param {Array<{name: string, x: number, y: number}>} [body.corners] - Corner pieces at their outer corner point
+ * @param {Array<{name: string, x: number, y: number, angle?: number}>} [body.corners] - Corner pieces at their outer corner point (turned by angle, rad)
  * @param {{x1: number, x2: number, at: function(number): number, fadeL: boolean, fadeR: boolean}} [body.top] - Top strips along a line, fading out at a free end
  * @param {Array<{x1: number, x2: number}>} [body.slopes] - Runs where the top rises or falls
  * @param {Array<{x1: number, x2: number, y1: number, y2: number}>} [body.feathers] - Rects where the body fades out, gone at x1, whole at x2
@@ -807,7 +807,8 @@ function edgePivotY(name, src) {
   return name === 'edgeB' ? src.height - FACE_IN : src.height / 2
 }
 //
-// A corner piece with its outer corner on the point.
+// A corner piece with its outer corner on the point (turned by its angle,
+// if it has one).
 //
 function paintCorner(ctx, corner) {
   const src = Atlas.piece(corner.name)
@@ -818,7 +819,7 @@ function paintCorner(ctx, corner) {
     u: 0,
     w: src.width,
     scale: SOIL_SCALE,
-    angle: 0,
+    angle: corner.angle ?? 0,
     px: right ? src.width - FACE_IN : FACE_IN,
     py: bottom ? src.height - FACE_IN : FACE_IN,
     x: corner.x,

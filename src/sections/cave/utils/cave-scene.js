@@ -13,6 +13,7 @@ import * as Ground from './cave-ground.js'
 //
 const ART_PAD = 40
 const OUTLINE_STEP = 8
+const CORNER_SPAN = 50
 //
 // Under the lake: everything painted under its water down to
 // SUBMERSION_INTO_BED px into the bowl's soil sinks into the water tint
@@ -182,7 +183,9 @@ function ceilingMasses() {
 // One ceiling mass from its outer end `outerX` to the hole; `lip` is the
 // side the hole is on (1: its right end, -1: its left end). The lip runs
 // down the hole's side (Layout.entrySideX) to where the underside meets
-// it.
+// it; the corner piece there is turned as the underside runs off it
+// (over CORNER_SPAN px): its bottom lies along it, never a flat shelf
+// hanging under a rising underside and broken off in a spike.
 //
 function ceilingBody(outerX, lip) {
   const top = -ART_PAD
@@ -208,7 +211,7 @@ function ceilingBody(outerX, lip) {
       { name: 'edgeB', pts: under.filter(pt => Layout.leftWallX(pt.y) - FACE_TUCK <= pt.x && pt.x <= Layout.rightWallX(pt.y) + FACE_TUCK) },
       { name: 'edgeB', pts: lip > 0 ? lipPts.slice().reverse() : lipPts }
     ],
-    corners: [{ name: lip > 0 ? 'cornerBR' : 'cornerBL', x: lipX, y: lipY }]
+    corners: [{ name: lip > 0 ? 'cornerBR' : 'cornerBL', x: lipX, y: lipY, angle: Math.atan2((Layout.ceilingBottomAt(lipX - lip * CORNER_SPAN) - lipY) * -lip, CORNER_SPAN) }]
   }
 }
 //

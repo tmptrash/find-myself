@@ -137,27 +137,28 @@ export function create(cfg) {
     sparkRgbs: CAVE_CFG.colors.heroSpark.map(hex => getRGB(k, hex)),
     hero: { x: 0, y: 0, vx: 0, vy: 0, known: false }
   }
-  for (let i = 0; i < count; i++) {
-    const spot = keptSpot(inst, bounds, cfg.kept?.[i]) ?? openSpot(inst, bounds)
-    inst.ambient.push({
-      x: spot.x,
-      y: spot.y,
-      heading: Math.random() * FULL_TURN,
-      flickerSpeed: FLICKER_SPEED_MIN + Math.random() * FLICKER_SPEED_RANGE,
-      phase: Math.random() * FULL_TURN,
-      spin: (CORE_SPIN + Math.random() * CORE_SPIN_RANGE) * (Math.random() < HALF ? -1 : 1),
-      orbit: Math.random() * FULL_TURN,
-      fade: 1,
-      vis: 1,
-      vx: 0,
-      vy: 0,
-      state: STATE.FREE,
-      hole: null,
-      stay: 0,
-      leaveT: 0
-    })
-  }
+  for (let i = 0; i < count; i++) inst.ambient.push(newFirefly(keptSpot(inst, bounds, cfg.kept?.[i]) ?? openSpot(inst, bounds), 1))
   return inst
+}
+
+/**
+ * How many ambient fireflies there are.
+ * @param {Object} inst - Fireflies instance
+ * @returns {number}
+ */
+export function count(inst) {
+  return inst.ambient.length
+}
+
+/**
+ * Sets how many ambient fireflies there are: new ones lit up in the open
+ * air of the bounds (fading in), else the last ones put out.
+ * @param {Object} inst - Fireflies instance
+ * @param {number} n - How many
+ */
+export function setCount(inst, n) {
+  inst.ambient.length = Math.min(inst.ambient.length, Math.max(0, n))
+  while (inst.ambient.length < n) inst.ambient.push(newFirefly(openSpot(inst, inst.bounds), 0))
 }
 
 /**
@@ -459,6 +460,28 @@ function keptSpot(inst, box, was) {
   if (!was || !Number.isFinite(was.x) || !Number.isFinite(was.y)) return null
   const inside = was.x >= box.x1 && was.x <= box.x2 && was.y >= box.y1 && was.y <= box.y2
   return inside && (!inst.isOpen || inst.isOpen(was.x, was.y)) ? { x: was.x, y: was.y } : null
+}
+//
+// A free ambient firefly at a spot, lit `fade` of the way.
+//
+function newFirefly(spot, fade) {
+  return {
+    x: spot.x,
+    y: spot.y,
+    heading: Math.random() * FULL_TURN,
+    flickerSpeed: FLICKER_SPEED_MIN + Math.random() * FLICKER_SPEED_RANGE,
+    phase: Math.random() * FULL_TURN,
+    spin: (CORE_SPIN + Math.random() * CORE_SPIN_RANGE) * (Math.random() < HALF ? -1 : 1),
+    orbit: Math.random() * FULL_TURN,
+    fade,
+    vis: 1,
+    vx: 0,
+    vy: 0,
+    state: STATE.FREE,
+    hole: null,
+    stay: 0,
+    leaveT: 0
+  }
 }
 function openSpot(inst, box) {
   let spot = null

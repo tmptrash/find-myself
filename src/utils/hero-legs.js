@@ -13,12 +13,15 @@ import * as HeroPicture from './hero-picture.js'
 // A standing pair's feet stand right under their hips. The body sits at the
 // mean height of their surfaces, held
 // where every leg stays between STAND_MIN_LEN px (hip to foot) and its full
-// reach — so on a slope or a stone one knee folds more than the other. Seen
-// from the front, a folding knee mostly comes forward, so it shows only
-// STAND_KNEE_SHARE of its bend sideways;
-// where the feet's surfaces differ too much for both, the higher foot wins
-// (it never pokes into the body) and the lower one hangs short of its
-// surface.
+// reach — so on a slope or a stone one knee folds more than the other — and
+// it may sink as low as STAND_SINK_MAX px under its hitbox's ground line
+// for a foot to reach a lower surface (a foot over a ledge's edge): the
+// other leg folds short for it, its foot set out sideways from its hip by
+// up to STAND_SPLAY px the more it folds. Seen from the front, a folding
+// knee mostly comes forward, so it shows only STAND_KNEE_SHARE of its bend
+// sideways; where the feet's surfaces differ too much for both, the higher
+// foot wins (it never pokes into the body) and the lower one hangs short of
+// its surface.
 //
 // The legs look like the legs of the hero sheet: the body's own dark line
 // round them and a fill that rounds from it to a light core; a running
@@ -86,7 +89,11 @@ import * as HeroPicture from './hero-picture.js'
 // FILL_W wide: it starts half the contour's width inside the outline,
 // still the line's colour there. The mesh's two layers (behind the body
 // and over it) are shaded in one pass and kept as vertices: legs that have
-// not moved since are drawn as they were, at no more than the draw.
+// not moved since are drawn as they were, at no more than the draw. Each
+// vertex also carries where it lies on its leg (uv: px across the nearest
+// leg's bone and along it from its hip — the far leg's LEG_UV_APART px
+// off the near one's): what is laid over the legs by a look (the cave's
+// mud) lies on them so, going with them as they swing and bend.
 //
 // Sizes are hero sprite px: LEG_W wide inside a LEG_OUTLINE contour, two
 // BONE_LEN bones (hip–knee–foot), the hip HIP_TUCK px up inside the body.
@@ -113,6 +120,7 @@ const BODY_SAMPLE_HALF_W = 3
 const BODY_SAMPLE_TOP = 12
 const BODY_SAMPLE_BOTTOM = 8
 const RGBA = 4
+const LEG_UV_APART = 100
 const SOLID_ALPHA = 128
 const VEIL_INSET = 2
 const MESH_PAD = 2
@@ -140,7 +148,9 @@ const REACH = BONE_LEN * 2 - 0.01
 const BONE_PAST = 1.5
 const MIN_REACH = 2
 const EPS = 1e-6
-const STAND_MIN_LEN = 6
+const STAND_MIN_LEN = 3
+const STAND_SINK_MAX = 14
+const STAND_SPLAY = 3
 const STAND_KNEE_SHARE = 0.3
 //
 // Gait, one cycle per RUN_CYCLE_SEC, the legs half a cycle apart: a foot
@@ -317,7 +327,7 @@ export function poseStand(inst, cfg) {
     planted++
   })
   const mean = planted ? sum / planted : 0
-  const target = clampShift(low > high ? high : Math.max(low, Math.min(high, mean)))
+  const target = clampShift(low > high ? high : Math.max(low, Math.min(high, mean)), STAND_SINK_MAX)
   inst.shift = dt > 0 ? inst.shift + (target - inst.shift) * Math.min(1, dt * SURFACE_SHIFT_RATE) : target
   inst.bodyDy = inst.shift
   inst.bodyX = x
@@ -325,10 +335,13 @@ export function poseStand(inst, cfg) {
   inst.facing = 1
   inst.hips.forEach((hip, i) => {
     const leg = inst.legs[i]
+    const side = Math.sign(hip.x - HALF) || 1
     leg.hx = x + hip.x - HALF
     leg.hy = y + hip.y - HALF - HIP_TUCK + inst.bodyDy
     const ground = inst.ground[i]
-    solveKnee(leg, leg.fx, ground === null ? leg.hy + REACH : ground - FOOT_R, Math.sign(hip.x - HALF) || 1, STAND_KNEE_SHARE)
+    const footY = ground === null ? leg.hy + REACH : ground - FOOT_R
+    leg.fx = leg.hx + side * splayOf(hip, footY - leg.hy)
+    solveKnee(leg, leg.fx, footY, side, STAND_KNEE_SHARE)
     layJoin(leg)
   })
 }
@@ -399,8 +412,17 @@ function veilFadeDepth(standing, far) {
   if (standing) return BLEND_DEPTH
   return far ? FAR_BLEND_DEPTH : RUN_BLEND_DEPTH
 }
-function clampShift(shift) {
-  return Math.max(-SURFACE_RISE_MAX, Math.min(SURFACE_SINK_MAX, shift))
+function clampShift(shift, sink = SURFACE_SINK_MAX) {
+  return Math.max(-SURFACE_RISE_MAX, Math.min(sink, shift))
+}
+//
+// How far out a standing foot is set from under its hip (see STAND_SPLAY):
+// none at the leg's length on flat ground (the hip's own span to the feet
+// line), all of it folded to STAND_MIN_LEN.
+//
+function splayOf(hip, long) {
+  const rest = HeroPicture.FEET_Y - FOOT_R - hip.y + HIP_TUCK
+  return STAND_SPLAY * Math.max(0, Math.min(1, (rest - long) / (rest - STAND_MIN_LEN)))
 }
 //
 // Where a leg is in the gait at a phase: on the surface sliding back
@@ -471,7 +493,7 @@ function drawLayer(inst, layer, opacity, look) {
   const shape = inst.mesh.layers[layer].shape
   if (!shape.indices.length) return
   opacity < 1 && fadeShape(shape, opacity)
-  inst.k.drawPolygon({ pts: shape.pts, colors: shape.colors, indices: shape.indices, opacities: opacity < 1 ? shape.faded : shape.ops, shader: look?.shader, uniform: look?.uniform })
+  inst.k.drawPolygon({ pts: shape.pts, uv: shape.uvs, colors: shape.colors, indices: shape.indices, opacities: opacity < 1 ? shape.faded : shape.ops, shader: look?.shader, uniform: look?.uniform })
 }
 function fadeShape(shape, opacity) {
   shape.faded.length = shape.ops.length
@@ -522,8 +544,8 @@ function shadeMesh(inst) {
     }
   }
   const edge = inst.colors[NEAR_LEG].outline
-  layShape(mesh, mesh.layers[FRONT], null, edge)
-  layShape(mesh, mesh.layers[BEHIND], mesh.layers[FRONT], edge)
+  layShape(mesh, mesh.layers[FRONT], null, edge, inst.legs)
+  layShape(mesh, mesh.layers[BEHIND], mesh.layers[FRONT], edge, inst.legs)
 }
 //
 // A point of a layer taken from the point shaded, which is cleared for the
@@ -582,7 +604,7 @@ function newLayer(size) {
     g: new Float32Array(size),
     b: new Float32Array(size),
     a: new Float32Array(size),
-    shape: { pts: [], colors: [], ops: [], indices: [], faded: [], spare: [] }
+    shape: { pts: [], uvs: [], colors: [], ops: [], indices: [], faded: [], spare: [] }
   }
 }
 //
@@ -592,38 +614,40 @@ function newLayer(size) {
 // (the legs' contours behind the body under their own fills: that cell
 // would never be seen).
 //
-function layShape(mesh, layer, over, edge) {
+function layShape(mesh, layer, over, edge, legs) {
   const { cols, rows } = mesh
   const a = layer.a
   const shape = layer.shape
-  shape.pts.length = shape.colors.length = shape.ops.length = shape.indices.length = 0
+  shape.pts.length = shape.uvs.length = shape.colors.length = shape.ops.length = shape.indices.length = 0
   mesh.slot.fill(-1, 0, cols * rows)
   for (let j = 0; j < rows - 1; j++) {
     for (let i = 0; i < cols - 1; i++) {
       const n = j * cols + i
       if (a[n] <= 0 && a[n + 1] <= 0 && a[n + cols] <= 0 && a[n + cols + 1] <= 0) continue
       if (over && over.a[n] >= 1 && over.a[n + 1] >= 1 && over.a[n + cols] >= 1 && over.a[n + cols + 1] >= 1) continue
-      const p0 = vertexAt(mesh, layer, n, edge)
-      const p1 = vertexAt(mesh, layer, n + 1, edge)
-      const p2 = vertexAt(mesh, layer, n + cols + 1, edge)
-      const p3 = vertexAt(mesh, layer, n + cols, edge)
+      const p0 = vertexAt(mesh, layer, n, edge, legs)
+      const p1 = vertexAt(mesh, layer, n + 1, edge, legs)
+      const p2 = vertexAt(mesh, layer, n + cols + 1, edge, legs)
+      const p3 = vertexAt(mesh, layer, n + cols, edge, legs)
       shape.indices.push(p0, p1, p2, p0, p2, p3)
     }
   }
 }
 //
-// A mesh point's vertex in its layer's shape: its place, colour and
-// opacity; a clear point takes the line's colour (`edge`), so nothing
-// darkens on the way to it.
+// A mesh point's vertex in its layer's shape: its place, where it lies on
+// its leg (legUv), colour and opacity; a clear point takes the line's
+// colour (`edge`), so nothing darkens on the way to it.
 //
-function vertexAt(mesh, layer, n, edge) {
+function vertexAt(mesh, layer, n, edge, legs) {
   if (mesh.slot[n] >= 0) return mesh.slot[n]
   const shape = layer.shape
   const at = shape.pts.length
   const alpha = layer.a[n]
-  const made = shape.spare[at] ?? (shape.spare[at] = { pt: { x: 0, y: 0 }, tint: { r: 0, g: 0, b: 0 } })
+  const made = shape.spare[at] ?? (shape.spare[at] = { pt: { x: 0, y: 0 }, uv: { x: 0, y: 0, gap: 0 }, tint: { r: 0, g: 0, b: 0 } })
   made.pt.x = mesh.x0 + n % mesh.cols
   made.pt.y = mesh.y0 + Math.floor(n / mesh.cols)
+  legUv(legs, made.pt.x, made.pt.y, made.uv)
+  shape.uvs.push(made.uv)
   made.tint.r = alpha > 0 ? layer.r[n] / alpha : edge.r
   made.tint.g = alpha > 0 ? layer.g[n] / alpha : edge.g
   made.tint.b = alpha > 0 ? layer.b[n] / alpha : edge.b
@@ -632,6 +656,36 @@ function vertexAt(mesh, layer, n, edge) {
   shape.ops.push(alpha)
   mesh.slot[n] = at
   return at
+}
+//
+// Where a point lies on the legs (see LEG_UV_APART): across the nearest
+// bone of the nearest leg and along that leg from its hip (written to out).
+//
+function legUv(legs, x, y, out) {
+  out.gap = Infinity
+  for (let i = 0; i < legs.length; i++) {
+    const leg = legs[i]
+    const upper = Math.hypot(leg.kx - leg.hx, leg.ky - leg.hy)
+    boneUv(x, y, leg.hx, leg.hy, leg.kx, leg.ky, 0, i * LEG_UV_APART, out)
+    boneUv(x, y, leg.kx, leg.ky, leg.fx, leg.fy, upper, i * LEG_UV_APART, out)
+  }
+}
+//
+// A point by one bone (from `along` px down its leg, its leg `apart` px
+// off), taken if it lies nearer it than anything before (out.gap).
+//
+function boneUv(x, y, ax, ay, bx, by, along, apart, out) {
+  const dx = bx - ax
+  const dy = by - ay
+  const long = Math.hypot(dx, dy)
+  if (long < EPS) return
+  const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (long * long)))
+  const across = ((x - ax) * dy - (y - ay) * dx) / long
+  const gap = Math.hypot(x - ax - dx * t, y - ay - dy * t)
+  if (gap >= out.gap) return
+  out.gap = gap
+  out.x = across + apart
+  out.y = along + long * t
 }
 //
 // What the legs show at the point, a leg measured only inside its own

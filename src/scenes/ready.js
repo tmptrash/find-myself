@@ -660,6 +660,7 @@ export function sceneReady(k) {
     //
     const newt = ReadyNewt.create({ k, w: VIEW_W, h: VIEW_H, ground })
     hero.walkY = x => ReadyNewt.walkY(newt, x)
+    hero.groundAt = x => ReadyNewt.topY(newt, x)
     standOnGround(hero)
     k.add([k.pos(0, 0), k.z(Z_NEWT), {
       update() { ReadyNewt.onUpdate(newt, k.dt()) },
@@ -1583,7 +1584,8 @@ function updateReadyHero(k, hero, spiderState, state, sound, dt) {
 }
 //
 // The hero's feet on the ground he walks (the moss and the stones, as the
-// newt walks them: hero.walkY), wherever he is along it.
+// newt walks them: hero.walkY), wherever he is along it — each foot on
+// its very top under it (hero.groundAt, drawTitleHero).
 //
 function standOnGround(hero) {
   hero.walkY && (hero.heroY = hero.walkY(hero.heroX) - HERO_FEET_OFFSET_Y)
@@ -1797,7 +1799,8 @@ function drawTitleHero(k, spider) {
     x: spider.heroX,
     y: spider.heroY,
     sprite: heroFrameName(spider),
-    groundY: spider.heroY + HERO_FEET_OFFSET_Y
+    groundY: spider.heroY + HERO_FEET_OFFSET_Y,
+    groundAt: spider.groundAt
   })
 }
 //
@@ -1813,7 +1816,8 @@ function drawTitleRunner(k, spider) {
     y: spider.heroY,
     facing: lookLeft ? -1 : 1,
     phase: frame / HERO_N_RUN_FRAME_COUNT,
-    groundY: spider.heroY + HERO_FEET_OFFSET_Y
+    groundY: spider.heroY + HERO_FEET_OFFSET_Y,
+    groundAt: spider.groundAt
   })
 }
 //

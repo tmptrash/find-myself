@@ -9,8 +9,9 @@ import * as Surface from './cave-surface.js'
 // woodlouse, an aphid on the floor finds what is under its body and
 // under each foot by a ray straight down onto whatever lies there — the
 // soil, a stone hanging in the air, a curled woodlouse (the cave's own
-// Ground.raycast, as the hero's legs use it) — from UP px over the spot
-// to DEPTH px under it. Over a burrow's open mouth the ground they find
+// Ground.raycast, as the hero's legs use it, but right at the spot: no
+// sole's width, so a paw stands on the line shown) — from UP px over the
+// spot to DEPTH px under it. Over a burrow's open mouth the ground they find
 // sags into it: MOUTH_SAG of the mouth's half width at its middle, easing
 // to nothing at its lips (only on the mouth's own floor line, within
 // MOUTH_NEAR px of it; a mouth a curled woodlouse plugs is level) — what
@@ -60,7 +61,7 @@ export function create(k) {
  * @returns {number|null} World Y of the ground there, null for none within reach
  */
 export function down(x, y, still = false) {
-  const at = Ground.raycast(x, y - UP, UP + DEPTH, still)
+  const at = Ground.raycast(x, y - UP, UP + DEPTH, still, 0)
   return at === null ? null : at + sag(x, at)
 }
 

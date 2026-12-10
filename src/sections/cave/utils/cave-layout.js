@@ -436,38 +436,46 @@ export const NEWT_PEN = { on: 'passage', x1: 3260, x2: 3860, count: 1 }
 //
 export const APHID_HOME = { x1: GUARD_EYE_X + 80, x2: WORLD_W }
 //
-// The dark (cave-dark.js, src/utils/darkness.js): all under the tongue —
-// the longest ledge going right from the lake — from its tip
-// (TONGUE_TIP_X) left: the chamber with its stalk-eye on the mound and the
-// prong, the corridor on to its end, and down the shaft into the top of
-// the depths' slope; the glowing aphids living there light it. Its
-// outline (world [x, y], a shape of its own — never the soil's) runs along
-// the tongue's underside, a little into it, through the soil round the
-// corridor some 230 px into its ceiling and its floor's slab (less where
-// the soil is thinner) — the faces of the floor and the ceiling as dark as
-// the air between them, its edge, feathered `feather` px, fading in the
-// soil, never across open air —, across the shaft under the corridor's
-// end, where the way down leaves the dark, and from past the depths'
-// right wall (well into its soil) all the way down under the chamber: the
-// soil under the tongue is dark too, down to the world's bottom — and on
-// right past the tongue's tip, over the slope up to the pool, the pocket
-// and the soil under them to the world's right edge. There it is lit as
-// if from the way down into the chamber right of the tongue's tip (`light`:
-// its top at x, y): none of the dark within `lit` px of it, all of it past
-// `dark` px — the distance taken with its up and down `squash`ed (the dark
-// grows to the left more than downward) —, eased between: the pool's
-// corner bright, ever darker on to the left down the slope, all dark by
-// the stalk-eye on the mound. Left of `deepFrom` it deepens on to `deep`.
-// The rect its map covers: x1 … x2, y1 … y2.
+// The root of the stalk-eye right of the lake (Layout.STALK_EYES' at 2420,
+// as cave-stalk-roots.js grows it, its points every ~100 px): from just
+// under its foot down, round to the left and along under the lake to the
+// hall's left wall — the dark's edge there (DARK).
 //
+const LAKE_EYE_ROOT = [[2420, 812], [2438, 830], [2463, 853], [2492, 899], [2524, 945], [2538, 992], [2502, 1028], [2449, 1048], [2405, 1078], [2369, 1117], [2330, 1163], [2273, 1195], [2208, 1212], [2101, 1220], [2000, 1240], [1894, 1240], [1787, 1239], [1689, 1240], [1585, 1253], [1482, 1250], [1375, 1252], [1268, 1236], [1179, 1265], [1074, 1257], [967, 1237], [863, 1221], [756, 1224], [651, 1216], [546, 1218], [439, 1229], [341, 1204], [219, 1214], [130, 1260], [-60, 1260]]
+//
+// The dark (cave-dark.js, src/utils/darkness.js): everything under the
+// tongue — the longest ledge going right from the lake — and the tongue's
+// own soil, from the stalk-eye right of the lake (by its foot) on to the
+// right: the soil under the lake hall's floor from that eye's root down,
+// the chamber with its stalk-eye on the mound, the prong, the slope up to
+// the pool and the pool's pocket (from the cliff at the tongue's tip down,
+// all across to the world's right edge), the corridor on to its end and
+// down the shaft into the top of the depths' slope; only the glowing
+// aphids living there light it. Its outline (world [x, y], a shape of its
+// own — never the soil's) runs along the tongue's top TONGUE_SINK px under
+// it (its floor's face lit, its soil dark), out from the tip's cliff at
+// that depth to the right edge, from the stalk-eye's foot down along its
+// root (as cave-stalk-roots.js grows it: down, round and along under the
+// lake toward the hall's left wall), round the corridor's floor's slab,
+// across the shaft under the corridor's end, where the way down leaves
+// the dark, and from past the depths' right wall (well into its soil) all
+// the way down under the chamber, to the world's bottom; its edge
+// feathered `feather` px. Left of `deepFrom` it deepens on to `deep`. The
+// rect its map covers: x1 … x2, y1 … y2.
+//
+const TONGUE_SINK = 60
 export const DARK = {
   x1: -64,
   x2: WORLD_W + 160,
   y1: 520,
   y2: WORLD_H + 200,
-  outline: [[WORLD_W + 64, 560], [3900, 610], [3780, 616], [3450, 620], [3150, 632], [2960, 670], [2890, 715], [2840, 780], [2805, 880], [2770, 946], [2720, 980], [2650, 1080], [2550, 1100], [2500, 1122], [2450, 1182], [2400, 1250], [2350, 1288], [2300, 1314], [2250, 1330], [700, 1330], [300, 1320], [-60, 1320], [-60, 2080], [330, 2080], [400, 2000], [700, 2030], [800, 2100], [1600, 2105], [1700, 2078], [1750, 2058], [1800, 2048], [1850, 2058], [1900, 2079], [1950, 2096], [2300, 2100], [2350, 2061], [2400, 2040], [2450, 2016], [2500, 1991], [2550, 1965], [2600, 1939], [2720, 2100], [2720, 3300], [WORLD_W + 64, 3300]],
+  outline: [
+    [WORLD_W + 64, TONGUE_TOP[TONGUE_TOP.length - 1][1] + TONGUE_SINK],
+    ...TONGUE_TOP.filter(([x]) => x >= LAKE_EYE_ROOT[0][0]).reverse().map(([x, y]) => [x, y + TONGUE_SINK]),
+    ...LAKE_EYE_ROOT,
+    [-60, 2080], [330, 2080], [400, 2000], [700, 2030], [800, 2100], [1600, 2105], [1700, 2078], [1750, 2058], [1800, 2048], [1850, 2058], [1900, 2079], [1950, 2096], [2300, 2100], [2350, 2061], [2400, 2040], [2450, 2016], [2500, 1991], [2550, 1965], [2600, 1939], [2720, 2100], [2720, 3300], [WORLD_W + 64, 3300]
+  ],
   feather: 90,
-  light: { x: 4060, y: 580, lit: 380, dark: 1250, squash: 0.5 },
   deepFrom: 3000,
   deep: 1000
 }

@@ -9,12 +9,16 @@ import { CAVE_CFG } from '../cfg.js'
 // shakes it off), till he is clean again; standing still he stays as muddy
 // as he is. Muddy past BAIT and all over, he draws the flies (cave-level.js).
 // Drawn over him as he is (Hero.setLook: a shader of its own, loaded once
-// per live k): blotches of mud — SPOT px across, fixed on his body (they
-// turn with him), lit and dark mud mixed, the darker the less he is lit —
-// over COVER of him at the most (fewer, smaller ones as he gets cleaner,
-// their edges SOFT), the rest of him stained toward the mud's tan by up to
-// STAIN; none of it over the water's line on him (LINE_SOFT px soft; all
-// over him: a line OVER_ALL px over him); his
+// per live k): on his body blotches of mud — SPOT px of its picture
+// across, laid on the picture itself (its own texture's coordinates: they
+// go with it as it bobs, leans, squashes and turns, never slide over it),
+// lit and dark mud mixed, the darker the less he is lit — over COVER of
+// him at the most (fewer, smaller ones as he gets cleaner, their edges
+// SOFT); his legs (no picture of their own: moving through blotches laid
+// still they would seem to crawl over them) muddied evenly, LEG_MUD of
+// the way to the mud's middle tone; the rest of him stained toward the
+// mud's tan by up to STAIN; none of it over the water's line on him
+// (LINE_SOFT px soft; all over him: a line OVER_ALL px over him); his
 // outline and his pupils (darker than INK) stay as they are.
 //
 const SHADER = 'cave0-mud'
@@ -29,6 +33,7 @@ const STAIN = 0.55
 const LINE_SOFT = 3
 const OVER_ALL = 1000
 const INK = [0.12, 0.3]
+const LEG_MUD = 0.6
 const BYTE_MAX = 255
 const C = CAVE_CFG.mud
 const loadedFor = new WeakSet()
@@ -36,8 +41,10 @@ const FRAG = `
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #endif
-uniform vec2 u_at;
-uniform float u_face;
+uniform vec2 u_frame;
+uniform vec2 u_frameSize;
+uniform vec2 u_size;
+uniform float u_legs;
 uniform float u_dirt;
 uniform float u_line;
 uniform vec3 u_light;
@@ -60,14 +67,14 @@ vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
   if (c.a <= 0.0 || u_dirt <= 0.0) return c;
   float wet = smoothstep(u_line - ${LINE_SOFT}.0, u_line + ${LINE_SOFT}.0, pos.y);
   if (wet <= 0.0) return c;
-  vec2 p = (pos - u_at) * vec2(u_face, 1.0) / ${SPOT.toFixed(1)};
+  vec2 p = (uv - u_frame) / u_frameSize * u_size / ${SPOT.toFixed(1)};
   float n = noise(p) * 0.6 + noise(mat2(0.8, -0.6, 0.6, 0.8) * p * 2.7 + 3.1) * 0.4;
   float edge = 1.0 - u_dirt * ${COVER};
-  float blot = smoothstep(edge, edge + ${SOFT}, n);
+  float blot = mix(smoothstep(edge, edge + ${SOFT}, n), u_dirt * ${LEG_MUD}, u_legs);
   vec3 rgb = c.rgb / c.a;
   float lum = dot(rgb, vec3(0.299, 0.587, 0.114));
   float keep = smoothstep(${INK[0]}, ${INK[1]}, lum) * wet;
-  vec3 mud = mix(u_dark, u_light, noise(p * 3.3 + 9.0)) / u_byte * (0.55 + 0.45 * lum);
+  vec3 mud = mix(u_dark, u_light, mix(noise(p * 3.3 + 9.0), 0.5, u_legs)) / u_byte * (0.55 + 0.45 * lum);
   vec3 stained = rgb * mix(vec3(1.0), u_stain / u_byte, u_dirt * ${STAIN});
   rgb = mix(rgb, mix(stained, mud, blot), keep);
   return vec4(rgb * c.a, c.a);
@@ -94,7 +101,9 @@ export function create(cfg) {
     level: 0,
     look: {
       shader: SHADER,
-      uniform: { u_at: k.vec2(0, 0), u_face: 1, u_dirt: 0, u_line: 0, u_light: k.rgb(...parseHex(C.light)), u_dark: k.rgb(...parseHex(C.dark)), u_stain: k.rgb(...parseHex(C.stain)), u_byte: BYTE_MAX }
+      frame: true,
+      uniform: uniformOf(k, 0),
+      legs: { shader: SHADER, uniform: uniformOf(k, 1) }
     }
   }
 }
@@ -141,21 +150,27 @@ export function isBait(inst) {
 }
 
 /**
- * The look to lay over him (Hero.setLook), set to where he is and the way
- * he faces; null: he is clean.
+ * The look to lay over him (Hero.setLook: his body's picture framed, his
+ * legs' its own), its water line set to where he is; null: he is clean.
  * @param {Object} inst - Mud inst
- * @param {number} x - World X of his middle
  * @param {number} y - World Y of his middle
- * @param {number} face - The way he faces (1 / -1)
- * @returns {{shader: string, uniform: Object}|null}
+ * @returns {{shader: string, uniform: Object, frame: boolean, legs: Object}|null}
  */
-export function lookOf(inst, x, y, face) {
+export function lookOf(inst, y) {
   if (inst.dirt <= 0) return null
-  const u = inst.look.uniform
-  u.u_at.x = x
-  u.u_at.y = y
-  u.u_face = face || 1
-  u.u_dirt = inst.dirt
-  u.u_line = inst.level >= ALL_OVER ? y - OVER_ALL : y + inst.feet - inst.level * inst.tall
+  const line = inst.level >= ALL_OVER ? y - OVER_ALL : y + inst.feet - inst.level * inst.tall
+  setDirt(inst.look.uniform, inst.dirt, line)
+  setDirt(inst.look.legs.uniform, inst.dirt, line)
   return inst.look
+}
+//
+// A look's uniforms: for his body (legs 0: its frame set by Hero as it is
+// drawn) or for his legs (1).
+//
+function uniformOf(k, legs) {
+  return { u_frame: k.vec2(0, 0), u_frameSize: k.vec2(1, 1), u_size: k.vec2(1, 1), u_legs: legs, u_dirt: 0, u_line: 0, u_light: k.rgb(...parseHex(C.light)), u_dark: k.rgb(...parseHex(C.dark)), u_stain: k.rgb(...parseHex(C.stain)), u_byte: BYTE_MAX }
+}
+function setDirt(u, dirt, line) {
+  u.u_dirt = dirt
+  u.u_line = line
 }

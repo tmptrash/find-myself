@@ -60,6 +60,7 @@ const GARDEN_LEFT_GAP = 16
 const GARDEN_LEFT_GAP_RANGE = 10
 const GARDEN_LEFT_DIP = 0.5
 const GARDEN_LEFT_TILT = 1.15
+const GARDEN_MOUTH_CLEAR = 6
 //
 // Growing out of the soil: the edge's slope is read SLOPE_SPAN px (or the
 // foot's half width, if wider) either side of the foot; a plant leans at
@@ -200,6 +201,11 @@ const GAP_RANGE = 60
 const STONE_CLEAR = 6
 const END_CLEAR = 30
 const WALL_CLEAR = 20
+//
+// A garden plant whose spot is kept clear (a burrow's mouth, the pool's
+// edge) is moved on CLEAR_STEP px at a time till it is past it.
+//
+const CLEAR_STEP = 8
 //
 // Roots hang about every ROOT_GAP..+ROOT_GAP_RANGE px under the ledges and
 // the ceiling, never over one another nor over a hanging plant (ROOT_CLEAR
@@ -403,7 +409,11 @@ function place() {
 // GARDEN_GAP..+RANGE px where none stands within `gap` * HALF px yet on
 // that floor (its foot within its height of the new one's; moved on past
 // a big stone; over the small ones baked into the soil, as the kit's
-// greenery grows), up its slope too (no steeper than GARDEN_TILT rad).
+// greenery grows; moved on past a spot kept clear too — a burrow's
+// mouth, here only GARDEN_MOUTH_CLEAR px past its lips: the woodlice's
+// burrows lie close by the pool —, so the aphids living on them are spread
+// all along it, up to the pool), up its slope too (no steeper than
+// GARDEN_TILT rad).
 // Thicker still the slope up to the chamber's stalk-eye on its left,
 // from GARDEN_LEFT_FROM up to GARDEN_LEFT_CLEAR px short of its foot: one
 // every GARDEN_LEFT_GAP..+RANGE px, up to GARDEN_LEFT_TILT rad steep (its
@@ -420,7 +430,7 @@ function gardenOf(all) {
   const ground = topOf(p)
   const out = []
   const spans = [
-    { x1: Layout.APHID_HOME.x1, x2: Layout.POCKET_POOL.x1, gap: GARDEN_GAP, range: GARDEN_GAP_RANGE, tilt: GARDEN_TILT, dip: DIP_SHARE, kit: false, rocks: true },
+    { x1: Layout.APHID_HOME.x1, x2: Layout.POCKET_POOL.x1, gap: GARDEN_GAP, range: GARDEN_GAP_RANGE, tilt: GARDEN_TILT, dip: DIP_SHARE, kit: false, rocks: true, mouth: GARDEN_MOUTH_CLEAR },
     { x1: GARDEN_LEFT_FROM, x2: Layout.GUARD_EYE_X - GARDEN_LEFT_CLEAR, gap: GARDEN_LEFT_GAP, range: GARDEN_LEFT_GAP_RANGE, tilt: GARDEN_LEFT_TILT, dip: GARDEN_LEFT_DIP, kit: true, rocks: false }
   ]
   spans.forEach(span => plantSpan(rng, all, out, p, stones, ground, span))
@@ -436,13 +446,13 @@ function plantSpan(rng, all, out, p, stones, ground, span) {
     const h = kind.hMin + rng() * kind.hRange
     const flip = rng() < HALF
     let plant = standing(name, x, h, flip, ground)
-    for (let stone = span.rocks && onStone(plant, stones); stone; stone = onStone(plant, stones)) {
-      x = stone.x2 + STONE_CLEAR + (x - plant.box.x1) + STEP
+    for (let stone = span.rocks && onStone(plant, stones); stone || (x < span.x2 && !isClear(x, p.id, span.kit, span.mouth)); stone = span.rocks && onStone(plant, stones)) {
+      x = stone ? stone.x2 + STONE_CLEAR + (x - plant.box.x1) + STEP : x + CLEAR_STEP
       plant = standing(name, x, h, flip, ground)
     }
     const crowded = all.some(pl => pl.up && !pl.front && Math.abs(pl.x - x) < span.gap * HALF && Math.abs(pl.y - plant.y) < plant.h)
     const grows = plant.dip <= plant.h * span.dip && Math.abs(Math.atan(plant.slope)) <= span.tilt
-    x < span.x2 && grows && !crowded && isClear(x, p.id, span.kit) && out.push(plant)
+    x < span.x2 && grows && !crowded && out.push(plant)
   }
 }
 //
@@ -995,10 +1005,10 @@ function nextGap(rng, gap, range) {
   const usual = gap + range * HALF
   return rng() < CLUMP_CHANCE ? usual * (CLUMP_SHARE + rng() * CLUMP_RANGE) : usual * (OPEN_SHARE + rng() * rng() * OPEN_RANGE)
 }
-function isClear(x, on, kit = false) {
+function isClear(x, on, kit = false, mouth = kit ? MOUTH_KIT_CLEAR : MOUTH_CLEAR) {
   burrowMouths ??= Burrow.mouths()
   return CLEAR.every(c => !c.on.includes(on) || Math.abs(x - c.x) > (kit ? c.kitR : c.r)) &&
-    burrowMouths.every(m => m.on !== on || Math.abs(x - m.x) > m.half + (kit ? MOUTH_KIT_CLEAR : MOUTH_CLEAR))
+    burrowMouths.every(m => m.on !== on || Math.abs(x - m.x) > m.half + mouth)
 }
 //
 // Nothing grows up out of the lake's bowl or right at its edge (its algae

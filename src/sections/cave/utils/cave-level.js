@@ -190,7 +190,7 @@ let built = Promise.resolve()
 // dev scene.
 //
 const KEY_KEPT = 'cave.inhabitants'
-const KEEP_VERSION = 9
+const KEEP_VERSION = 10
 const PAGE_HIDE = 'pagehide'
 //
 // Draw order: the back wall, the fireflies (behind the soil: they fly
@@ -1431,7 +1431,7 @@ function holdInLift(inst, char) {
   char.vel.y = 0
   inst.mudX = at.x
   inst.mudY = at.y
-  Hero.setLook(inst.heroInst, Mud.lookOf(inst.mud, at.x, at.y, inst.heroInst.direction))
+  Hero.setLook(inst.heroInst, Mud.lookOf(inst.mud, at.y))
 }
 //
 // Set down on the prong: his weight and his control back.
@@ -1460,7 +1460,7 @@ function trackMud(inst, char) {
   inst.mudX = x
   inst.mudY = y
   share > 0 ? Mud.soak(inst.mud, share) : Mud.wipe(inst.mud, moved, !char.isGrounded())
-  Hero.setLook(inst.heroInst, Mud.lookOf(inst.mud, x, y, inst.heroInst.direction))
+  Hero.setLook(inst.heroInst, Mud.lookOf(inst.mud, y))
 }
 //
 // The flies' buzz (CaveSound.BUZZ_VOICES voices) and the grasshoppers'
@@ -2367,7 +2367,7 @@ function drawCoiledHero(inst) {
   inst.eatenLegs ??= Hero.createStandLegs(k)
   k.pushTransform()
   k.pushTranslate(k.vec2(held.x + (Math.random() * 2 - 1) * HERO_COIL_SHAKE * squeeze, held.y))
-  drawBittenHero(inst, sprite, HERO_COIL_DY, PINCH * squeeze, 0, Hero.HERO_FEET_OFFSET_Y)
+  drawBittenHero(inst, sprite, HERO_COIL_DY, PINCH * squeeze, 0, Hero.HERO_FEET_OFFSET_Y, false, Mud.lookOf(inst.mud, held.y))
   k.popTransform()
 }
 //
@@ -3299,7 +3299,7 @@ function drawBittenByNewt(inst) {
   const bite = Math.max(top + tall * BITE_BODY[0], Math.min(top + tall * BITE_BODY[1], bitten.bite))
   k.pushTransform()
   k.pushTranslate(k.vec2(bitten.x, bitten.y))
-  drawBittenHero(inst, sprite, bite, BITE_DENT * u * (2 - u), bitten.side, Hero.HERO_FEET_OFFSET_Y)
+  drawBittenHero(inst, sprite, bite, BITE_DENT * u * (2 - u), bitten.side, Hero.HERO_FEET_OFFSET_Y, false, Mud.lookOf(inst.mud, bitten.y))
   k.popTransform()
 }
 //
@@ -3553,13 +3553,14 @@ function drawEatenHero(inst, at, angle, bite = null) {
 // as ever — dangling, or standing on the ground `groundY` px under his
 // centre. In the trumpeter's funnel (`funnel`: `bite` its rim) it is his
 // body under the rim that is squeezed and his head over it that is
-// pressed out (see FUNNEL_RAMP).
+// pressed out (see FUNNEL_RAMP). A look laid over him (`look`: the mud on
+// him, Mud.lookOf) stays on him all the while, his body's on its picture.
 //
-function drawBittenHero(inst, sprite, bite, squeeze, side, groundY, funnel = false) {
+function drawBittenHero(inst, sprite, bite, squeeze, side, groundY, funnel = false, look = null) {
   const k = inst.k
   const legs = inst.eatenLegs
   const data = k.getSprite(sprite)?.data
-  const cfg = { x: 0, y: 0, groundY }
+  const cfg = { x: 0, y: 0, groundY, look }
   Hero.drawStandingHeroLegs(legs, cfg, false)
   inst.pinchQuads ??= Array.from({ length: PINCH_BANDS }, (_, b) => k.quad(0, b / PINCH_BANDS, 1, 1 / PINCH_BANDS))
   const w = data.width
@@ -3568,7 +3569,7 @@ function drawBittenHero(inst, sprite, bite, squeeze, side, groundY, funnel = fal
   for (let b = 0; b < PINCH_BANDS; b++) {
     const y = top + (b + HALF) * h
     const wide = bandWide(y, bite, squeeze, funnel)
-    k.drawSprite({ sprite, quad: inst.pinchQuads[b], width: w * wide, height: h + PINCH_OVERLAP, pos: k.vec2(side * w * (wide - 1) * HALF, y), anchor: 'center' })
+    k.drawSprite({ sprite, quad: inst.pinchQuads[b], width: w * wide, height: h + PINCH_OVERLAP, pos: k.vec2(side * w * (wide - 1) * HALF, y), anchor: 'center', shader: look?.shader, uniform: Hero.framedUniform(k, look, sprite) })
   }
   Hero.drawStandingHeroLegs(legs, cfg, true)
 }

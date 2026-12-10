@@ -814,16 +814,17 @@ export function drawStandingHero(k, legs, cfg) {
  * @param {number} cfg.y - Centre Y
  * @param {number|null} [cfg.groundY=null] - Ground line Y under the feet, null to let them dangle
  * @param {number} [cfg.opacity=1] - Shared opacity
+ * @param {Object|null} [cfg.look=null] - A look laid over them (setLook's)
  * @param {boolean} front - The part over the body (else the one behind it)
  */
 export function drawStandingHeroLegs(legs, cfg, front) {
   const opacity = cfg.opacity ?? 1
   if (front) {
-    HeroLegs.drawFront(legs, opacity)
+    HeroLegs.drawFront(legs, opacity, legsLook(cfg.look))
     return
   }
   poseStandingLegs(legs, cfg.x, cfg.y, cfg.groundY ?? null)
-  HeroLegs.drawBehind(legs, opacity)
+  HeroLegs.drawBehind(legs, opacity, legsLook(cfg.look))
 }
 
 /**
@@ -1843,13 +1844,38 @@ export function shift(inst, dx, dy) {
 }
 
 /**
- * A look laid over the hero as he is drawn — his body and his legs alike,
+ * A look laid over the hero as he is drawn — his body and his legs,
  * through a shader of the caller's (mud on him, say); null: none.
  * @param {Object} inst - Hero instance
- * @param {{shader: string, uniform: Object}|null} look - The shader's name and its uniforms
+ * @param {{shader: string, uniform: Object, frame?: boolean, legs?: Object}|null} look - The shader's name and its uniforms; `frame`: laid on his body's picture itself (framedUniform); `legs`: his legs' own look (else the same)
  */
 export function setLook(inst, look) {
   inst.look = look
+}
+
+/**
+ * The uniforms of a look (setLook) for a draw of a body's picture: a
+ * framed look's are told where that picture lies on its texture (u_frame,
+ * u_frameSize: uv) and how big it is (u_size: px), so what it lays on him
+ * is fixed on the picture however it is drawn.
+ * @param {Object} k - Kaplay instance
+ * @param {Object|null} look - The look (null: none)
+ * @param {string} sprite - The picture's sprite
+ * @returns {Object|undefined} The uniforms
+ */
+export function framedUniform(k, look, sprite) {
+  if (!look?.frame) return look?.uniform
+  const data = k.getSprite(sprite)?.data
+  const q = data?.frames?.[0]?.q
+  if (!q) return look.uniform
+  const u = look.uniform
+  u.u_frame.x = q.x
+  u.u_frame.y = q.y
+  u.u_frameSize.x = q.w
+  u.u_frameSize.y = q.h
+  u.u_size.x = data.width
+  u.u_size.y = data.height
+  return u
 }
 
 /**
@@ -2068,15 +2094,16 @@ function drawScaled(inst) {
 //
 function drawStanding(inst) {
   const ch = inst.character
+  const sprite = inst.currentEyeSprite ?? `${HERO_SPRITE_PREFIX}_0_0`
   inst.k.drawSprite({
-    sprite: inst.currentEyeSprite ?? `${HERO_SPRITE_PREFIX}_0_0`,
+    sprite,
     pos: inst.k.vec2(ch.pos.x, ch.pos.y + inst.standDy),
     anchor: 'center',
     flipX: ch.flipX,
     scale: ch.scale,
     opacity: ch.opacity ?? 1,
     shader: inst.look?.shader,
-    uniform: inst.look?.uniform
+    uniform: framedUniform(inst.k, inst.look, sprite)
   })
 }
 function drawIdlePose(inst) {
@@ -2089,9 +2116,9 @@ function drawIdlePose(inst) {
 // laid over all of it (setLook), if any.
 //
 function drawBodyOverStandLegs(k, legs, sprite, x, y, flipX, opacity, look = null) {
-  HeroLegs.drawBehind(legs, opacity, look)
-  k.drawSprite({ sprite, pos: k.vec2(x, y + legs.bodyDy), anchor: 'center', flipX, opacity, shader: look?.shader, uniform: look?.uniform })
-  HeroLegs.drawFront(legs, opacity, look)
+  HeroLegs.drawBehind(legs, opacity, legsLook(look))
+  k.drawSprite({ sprite, pos: k.vec2(x, y + legs.bodyDy), anchor: 'center', flipX, opacity, shader: look?.shader, uniform: framedUniform(k, look, sprite) })
+  HeroLegs.drawFront(legs, opacity, legsLook(look))
 }
 //
 // A standing pair posed at once on a flat ground line (or dangling).
@@ -2111,7 +2138,7 @@ function drawRunPose(inst) {
 // if any.
 //
 function drawRunBodyOverLegs(k, legs, x, y, facing, opacity, look = null) {
-  HeroLegs.drawBehind(legs, opacity, look)
+  HeroLegs.drawBehind(legs, opacity, legsLook(look))
   k.drawSprite({
     sprite: RUN_BODY_SPRITE,
     pos: k.vec2(x, y + legs.bodyDy),
@@ -2119,9 +2146,15 @@ function drawRunBodyOverLegs(k, legs, x, y, facing, opacity, look = null) {
     flipX: facing === -1,
     opacity,
     shader: look?.shader,
-    uniform: look?.uniform
+    uniform: framedUniform(k, look, RUN_BODY_SPRITE)
   })
-  HeroLegs.drawFront(legs, opacity, look)
+  HeroLegs.drawFront(legs, opacity, legsLook(look))
+}
+//
+// The look his legs are drawn with (setLook: their own, else the body's).
+//
+function legsLook(look) {
+  return look?.legs ?? look
 }
 //
 // Surface Y under a point: a ray HeroLegs.RAY_DEPTH px straight down,

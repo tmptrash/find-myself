@@ -65,6 +65,7 @@ const AREA = {
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
  * @param {number} cfg.z - Draw layer (over the world, under the HUD)
+ * @param {number} cfg.under - Draw layer of the bodies' shadows (right over the far walls)
  * @param {() => {left: number, top: number, right: number, bottom: number}} cfg.getView - Visible world rect
  * @param {() => Array<{x: number, y: number, live: boolean, phase: number}>} cfg.aphids - The glowing aphids (none while they are hidden)
  * @param {(out: Array<{x: number, y: number, r: number}>) => number} cfg.shades - Writes the bodies throwing shadows; how many
@@ -91,6 +92,7 @@ export function create(cfg) {
   inst.dark = Darkness.create({
     k,
     z: cfg.z,
+    under: cfg.under,
     area: AREA,
     look: { near: C.near, far: C.far, tint: C.tint, air: C.air, glow: C.glow },
     lights: () => lightsOf(inst),
@@ -101,6 +103,17 @@ export function create(cfg) {
   })
   new URLSearchParams(window.location.search).get(URL_FLAG) === FLAG_ON && startTest(inst)
   return inst
+}
+
+/**
+ * How lit a spot in the dark is now (see Darkness.lightAt).
+ * @param {Object} inst - Dark inst
+ * @param {number} x - World X
+ * @param {number} y - World Y
+ * @returns {number} 0 … 1
+ */
+export function lightAt(inst, x, y) {
+  return Darkness.lightAt(inst.dark, x, y)
 }
 
 /**

@@ -21,13 +21,22 @@ import { parseHex } from './helper.js'
 //   flicker) falls off as the square of what is left of its reach; on its
 //   way it is dimmed by the soil it goes through (OCCLUDE samples along
 //   it: to 1/e by every PENETRATE px of soil — soil faces toward it lit,
-//   never anything through a wall or a ceiling), and every body by it
-//   (cfg.shades: a capsule each — a stroke from one end to the other, so
-//   round — shaped to the animal) throws its shadow from it — so many
-//   lamps, many shadows. The lamps stand in front, the bodies behind them,
-//   so the shadows fall back, on the far walls only (the open air's: the
-//   parallax backdrop behind; the soil, the bodies' own plane, takes none),
-//   in the body's own shape: one standing on the ground (cfg.shades'
+//   never anything through a wall or a ceiling).
+// Into a second framebuffer as big (SHADE_SHADER, batch by batch, the
+// same lights) goes what of that light the bodies keep off the far walls:
+// every body by a light (cfg.shades: a capsule each — a stroke from one
+// end to the other, so round — shaped to the animal) throws its shadow
+// from it — so many lamps, many shadows —, as e^−(the light it keeps off;
+// where none is kept off, no soil is sampled: only shadows cost). The
+// lamps stand in front, the bodies behind them, so the shadows fall back,
+// on the far walls only (the open air's: the parallax backdrop behind; the
+// soil, the bodies' own plane, takes none), laid on them right where they
+// are drawn (cfg.under: the z just over the backdrop; SHADOW_SHADER, a
+// multiply: what is left of the light there with the shadows, over what
+// is left without them — the dark over all laid on later makes it so) —
+// under every body: each body drawn over its own shadow, the shadow meets
+// it at its outline, from its feet on, never a gap round it,
+// in the body's own shape: one standing on the ground (cfg.shades'
 //   `foot`: the ground's Y under it) from its feet on back into the
 //   distance — up over the parallax behind it, SHADOW_DEEP times as tall
 //   as the body (`tall`) and SHADOW_LEAST px at the least (a low body's
@@ -40,10 +49,8 @@ import { parseHex } from './helper.js'
 //   fly) as on a wall behind it, its plane PROJECT of the way from the
 //   light to the wall, so its shadow there is 1 / PROJECT as big and as
 //   far from the light — soft (SOFT of a body's radius) and softer the
-//   farther the wall point (SPREAD a px). No shadow falls on a body (within
-//   BODY_PAD of one's radius: it stands in front of all of them, its own
-//   too). Light added up so is e^−sum of it: lamps together never blow a
-//   spot out.
+//   farther the wall point (SPREAD a px). Light added up so is e^−sum of
+//   it: lamps together never blow a spot out.
 // That is then laid over the world under it with a multiply (APPLY_SHADER:
 // the world keeps `near` of its light unlit by the area's entrance and
 // `far` of it deepest in — look; tinted `tint` —, the lights' share of the
@@ -51,10 +58,13 @@ import { parseHex } from './helper.js'
 // (look.air, as much as it is dark: a deep blue-green black, never a flat
 // grey) and a sheen of the lights' own colour (look.glow of it where they
 // shine fully: the cave's dark far walls take it, and the shadows on them
-// show). Those two read the map from texture unit MAP_UNIT (bound
-// there here, outside Kaplay's own units: it hands out a new one for
-// every texture given as a uniform, never freeing them, and every engine
-// reboot makes a new map texture). BATCH × MAX_BATCHES lights the
+// show). Those (and the shadows' pass) read the map from texture unit
+// MAP_UNIT, the shadows' framebuffer from SHADE_UNIT (bound there here,
+// outside Kaplay's own units: it hands out a new one for every texture
+// given as a uniform, never freeing them, and every engine reboot makes a
+// new map texture). How lit a spot is can be read on the CPU too
+// (lightAt: its cover and depth off the bake, the lights by it without
+// their soil — the hero, drawn over the dark as much as he would be seen). BATCH × MAX_BATCHES lights the
 // nearest the view's middle and the level's first MAX_SHADES bodies (it
 // gives them the most of them first, up to LIST_ROOM times as many) at
 // the most. Each light's data goes in packed three floats a uniform row
@@ -64,6 +74,8 @@ import { parseHex } from './helper.js'
 //
 const START_SHADER = 'darkness-start'
 const LIGHT_SHADER = 'darkness-light'
+const SHADE_SHADER = 'darkness-shade'
+const SHADOW_SHADER = 'darkness-shadow'
 const APPLY_SHADER = 'darkness-apply'
 const AIR_SHADER = 'darkness-air'
 const BATCH = 16
@@ -81,13 +93,15 @@ const SPREAD = 0.03
 const PROJECT = 0.45
 const SHADOW_DEEP = 2
 const SHADOW_LEAST = 90
-const BODY_PAD = 1.25
 const SHADOW_SIDE = 0.55
 const SHADOW_FADE = 0.65
 const FADE_LEN = 170
 const AIRBORNE_Y = -100000
 const BLUR_PASSES = 3
 const MAP_UNIT = 7
+const SHADE_UNIT = 6
+const SHADOW_NONE = 0.999
+const RGBA = 4
 const SOIL_TAPS = [[-1, -1], [1, -1], [-1, 1], [1, 1]]
 const SOIL_TAP = 0.25
 //
@@ -119,6 +133,8 @@ const HALF = 0.5
 const TAU = Math.PI * 2
 const shadersFor = new WeakSet()
 const buffersFor = new WeakMap()
+const shadeBuffersFor = new WeakMap()
+const fields = new Map()
 const mapsFor = new WeakMap()
 const bakes = new Map()
 const edges = new Map()
@@ -132,19 +148,52 @@ vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
   return vec4(1.0);
 }
 `
-const LIGHT_FRAG = `${FRAG_HEAD}
+const LIGHT_HEAD = `${FRAG_HEAD}
 uniform vec3 u_light[${BATCH}];
 uniform vec3 u_glow[${BATCH}];
+uniform vec2 u_mapPos;
+uniform vec2 u_mapSize;
+uniform float u_pen;
+uniform float u_clear;
+float soilOn(sampler2D tex, vec2 light, vec2 v, float d) {
+  float from = min(0.5, u_clear / max(d, 1.0));
+  float soil = 0.0;
+  for (int s = 0; s < ${OCCLUDE}; s++) {
+    float t = from + (1.0 - from) * (float(s) + 0.5) / ${OCCLUDE}.0;
+    soil += texture2D(tex, (light + v * t - u_mapPos) / u_mapSize).b;
+  }
+  return soil * d * (1.0 - from) / ${OCCLUDE}.0;
+}
+bool outside(vec2 uv) {
+  return uv.x <= 0.0 || uv.y <= 0.0 || uv.x >= 1.0 || uv.y >= 1.0;
+}
+`
+const LIGHT_FRAG = `${LIGHT_HEAD}
+vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
+  if (outside(uv)) return vec4(1.0);
+  vec4 m = texture2D(tex, uv);
+  if (m.r <= 0.0) return vec4(1.0);
+  vec2 w = u_mapPos + uv * u_mapSize;
+  vec3 lit = vec3(0.0);
+  for (int i = 0; i < ${BATCH}; i++) {
+    float reach = u_light[i].z;
+    if (reach <= 0.0) continue;
+    vec2 v = w - u_light[i].xy;
+    float d = length(v);
+    if (d >= reach) continue;
+    float f = 1.0 - d / reach;
+    lit += u_glow[i] * f * f * exp(-soilOn(tex, u_light[i].xy, v, d) / u_pen);
+  }
+  return vec4(exp(-lit), 1.0);
+}
+`
+const SHADE_FRAG = `${LIGHT_HEAD}
 uniform vec3 u_shadeA[${MAX_SHADES}];
 uniform vec3 u_shadeB[${MAX_SHADES}];
 uniform float u_footX[${MAX_SHADES}];
 uniform float u_deep[${MAX_SHADES}];
 uniform float u_side;
 uniform float u_fade;
-uniform vec2 u_mapPos;
-uniform vec2 u_mapSize;
-uniform float u_pen;
-uniform float u_clear;
 uniform float u_soft;
 uniform float u_spread;
 uniform float u_proj;
@@ -178,39 +227,24 @@ float shadowOf(vec2 w, vec2 light, vec2 v, float d) {
   }
   return lit;
 }
-bool onBody(vec2 w) {
-  for (int j = 0; j < ${MAX_SHADES}; j++) {
-    float r = u_shadeA[j].z * ${BODY_PAD};
-    if (r > 0.0 && segDist(w, u_shadeA[j].xy, u_shadeB[j].xy) < r) return true;
-  }
-  return false;
-}
-float soilOn(sampler2D tex, vec2 light, vec2 v, float d) {
-  float from = min(0.5, u_clear / max(d, 1.0));
-  float soil = 0.0;
-  for (int s = 0; s < ${OCCLUDE}; s++) {
-    float t = from + (1.0 - from) * (float(s) + 0.5) / ${OCCLUDE}.0;
-    soil += texture2D(tex, (light + v * t - u_mapPos) / u_mapSize).b;
-  }
-  return soil * d * (1.0 - from) / ${OCCLUDE}.0;
-}
 vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
-  if (uv.x <= 0.0 || uv.y <= 0.0 || uv.x >= 1.0 || uv.y >= 1.0) return vec4(1.0);
+  if (outside(uv)) return vec4(1.0);
   vec4 m = texture2D(tex, uv);
-  if (m.r <= 0.0) return vec4(1.0);
+  if (m.r <= 0.0 || m.b >= 0.5) return vec4(1.0);
   vec2 w = u_mapPos + uv * u_mapSize;
-  bool wall = m.b < 0.5 && !onBody(w);
-  vec3 lit = vec3(0.0);
+  vec3 kept = vec3(0.0);
   for (int i = 0; i < ${BATCH}; i++) {
     float reach = u_light[i].z;
     if (reach <= 0.0) continue;
     vec2 v = w - u_light[i].xy;
     float d = length(v);
     if (d >= reach) continue;
+    float s = shadowOf(w, u_light[i].xy, v, d);
+    if (s >= ${SHADOW_NONE}) continue;
     float f = 1.0 - d / reach;
-    lit += u_glow[i] * f * f * exp(-soilOn(tex, u_light[i].xy, v, d) / u_pen) * (wall ? shadowOf(w, u_light[i].xy, v, d) : 1.0);
+    kept += u_glow[i] * f * f * exp(-soilOn(tex, u_light[i].xy, v, d) / u_pen) * (1.0 - s);
   }
-  return vec4(exp(-lit), 1.0);
+  return vec4(exp(-kept), 1.0);
 }
 `
 const LIT_OF = `${FRAG_HEAD}
@@ -223,15 +257,28 @@ uniform vec3 u_tint;
 float dither() {
   return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
 }
-vec3 lightOf(vec2 pos, vec2 uv, sampler2D tex) {
+vec3 darkOf(vec2 pos) {
   vec4 m = texture2D(u_map, (pos - u_mapPos) / u_mapSize);
   vec3 vis = mix(u_near, u_far, m.g) * u_tint / max((u_tint.r + u_tint.g + u_tint.b) / 3.0, 1.0);
-  return 1.0 - m.r * (1.0 - vis) * texture2D(tex, uv).rgb;
+  return m.r * (1.0 - vis);
+}
+vec3 lightOf(vec2 pos, vec2 uv, sampler2D tex) {
+  return 1.0 - darkOf(pos) * texture2D(tex, uv).rgb;
 }
 `
 const APPLY_FRAG = `${LIT_OF}
 vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
   return vec4(lightOf(pos, uv, tex) + dither() * ${(DITHER / BYTE_MAX).toFixed(5)}, 1.0);
+}
+`
+const SHADOW_FRAG = `${LIT_OF}
+uniform sampler2D u_shade;
+vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
+  vec3 dark = darkOf(pos);
+  vec3 left = texture2D(tex, uv).rgb;
+  vec3 kept = max(texture2D(u_shade, uv).rgb, vec3(0.001));
+  vec3 lit = max(1.0 - dark * left, vec3(0.001));
+  return vec4((1.0 - dark * min(vec3(1.0), left / kept)) / lit, 1.0);
 }
 `
 const AIR_FRAG = `${LIT_OF}
@@ -247,10 +294,11 @@ vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
 
 /**
  * Makes a dark area of a level with its lights (see the header); drawn at
- * its z over everything under it.
+ * its z over everything under it, its bodies' shadows at `under`.
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
  * @param {number} cfg.z - Draw layer (over the world it darkens, under the HUD)
+ * @param {number} [cfg.under] - Draw layer of the bodies' shadows: right over the far walls they fall on, under everything else (none: no shadows)
  * @param {Object} cfg.area - The dark area (world px; one object per level: its bake is kept by it)
  * @param {string} cfg.area.id - Its name (its map's sprite)
  * @param {number} cfg.area.x - Left of the rect its map covers
@@ -299,11 +347,17 @@ export function create(cfg) {
     deeps: new Array(MAX_SHADES).fill(SHADOW_DEEP),
     mapName: `darkness-${area.id}`,
     fb: frameBuffer(k),
+    shadeFb: cfg.under === undefined ? null : shadeBuffer(k),
+    near: look.near,
+    far: look.far,
     start: null,
     batches: [],
+    shadeBatches: [],
     count: 0,
+    ready: false,
     multiply: null,
-    air: null
+    air: null,
+    shadow: null
   }
   const mapAt = { u_mapPos: k.vec2(area.x, area.y), u_mapSize: k.vec2(area.w, area.h) }
   const full = { pos: k.vec2(0, 0), width: k.width(), height: k.height(), fixed: true }
@@ -313,27 +367,49 @@ export function create(cfg) {
       ...mapAt,
       u_light: Array.from({ length: BATCH }, () => k.rgb(0, 0, 0)),
       u_glow: Array.from({ length: BATCH }, () => k.rgb(0, 0, 0)),
-      u_shadeA: inst.shadeA,
-      u_shadeB: inst.shadeB,
-      u_footX: inst.footX,
-      u_deep: inst.deeps,
       u_pen: PENETRATE,
-      u_clear: LIGHT_CLEAR,
-      u_soft: SOFT,
-      u_spread: SPREAD,
-      u_proj: PROJECT,
-      u_side: SHADOW_SIDE,
-      u_fade: SHADOW_FADE
+      u_clear: LIGHT_CLEAR
     }
-    inst.batches.push({ ...full, tex: null, quad: k.quad(0, 0, 1, 1), blend: k.BlendMode.Multiply, shader: LIGHT_SHADER, uniform })
+    const batch = { ...full, tex: null, quad: k.quad(0, 0, 1, 1), blend: k.BlendMode.Multiply, shader: LIGHT_SHADER, uniform }
+    inst.batches.push(batch)
+    inst.shadeBatches.push({
+      ...batch,
+      shader: SHADE_SHADER,
+      uniform: { ...uniform, u_shadeA: inst.shadeA, u_shadeB: inst.shadeB, u_footX: inst.footX, u_deep: inst.deeps, u_soft: SOFT, u_spread: SPREAD, u_proj: PROJECT, u_side: SHADOW_SIDE, u_fade: SHADOW_FADE }
+    })
   }
   const lit = { ...mapAt, u_near: look.near, u_far: look.far, u_tint: k.rgb(...parseHex(look.tint)) }
   inst.multiply = { pos: k.vec2(0, 0), width: 0, height: 0, tex: inst.fb.fb.tex, quad: k.quad(0, 0, 1, 1), flipY: true, blend: k.BlendMode.Multiply, shader: APPLY_SHADER, uniform: lit }
   inst.air = { ...inst.multiply, blend: k.BlendMode.Add, shader: AIR_SHADER, uniform: { ...lit, u_air: k.rgb(...parseHex(look.air)), u_byte: BYTE_MAX, u_glow: look.glow } }
+  inst.shadow = { ...inst.multiply, shader: SHADOW_SHADER }
   inst.paint = () => paintLight(inst)
+  inst.paintShade = () => paintShade(inst)
   mapsFor.get(k)?.has(inst.mapName) || loadMap(k, inst.mapName, area)
+  inst.shadeFb && k.add([k.z(cfg.under), { draw: () => onDrawShadows(inst) }])
   k.add([k.z(cfg.z), { draw: () => onDraw(inst) }])
   return inst
+}
+
+/**
+ * How lit a spot is (green's share of the world's light it keeps, 0 …
+ * 1) — off the bake's cover and depth there and the lights by it as they
+ * are now, their soil not felt (for one in the open air).
+ * @param {Object} inst - Darkness inst
+ * @param {number} x - World X
+ * @param {number} y - World Y
+ * @returns {number}
+ */
+export function lightAt(inst, x, y) {
+  const field = fields.get(inst.area.id)
+  if (!field) return 1
+  const a = inst.area
+  const i = Math.max(0, Math.min(field.w - 1, Math.floor((x - a.x) / MAP_STEP)))
+  const j = Math.max(0, Math.min(field.h - 1, Math.floor((y - a.y) / MAP_STEP)))
+  const at = (j * field.w + i) * RGBA
+  const vis = inst.near + (inst.far - inst.near) * field.data[at + 1] / BYTE_MAX
+  const t = inst.k.time()
+  const lit = litBy(inst.lights ? inst.lights() : [], x, y, t) + litBy(inst.added, x, y, t)
+  return 1 - field.data[at] / BYTE_MAX * (1 - vis) * Math.exp(-lit)
 }
 
 /**
@@ -383,18 +459,22 @@ function loadShaders(k) {
   if (shadersFor.has(k)) return
   k.loadShader(START_SHADER, null, START_FRAG)
   k.loadShader(LIGHT_SHADER, null, LIGHT_FRAG)
+  k.loadShader(SHADE_SHADER, null, SHADE_FRAG)
+  k.loadShader(SHADOW_SHADER, null, SHADOW_FRAG)
   k.loadShader(APPLY_SHADER, null, APPLY_FRAG)
   k.loadShader(AIR_SHADER, null, AIR_FRAG)
   const gl = frameBuffer(k).fb.tex.ctx.gl
-  mapUnitOf(k, gl, APPLY_SHADER)
-  mapUnitOf(k, gl, AIR_SHADER)
+  unitOf(k, gl, APPLY_SHADER, 'u_map', MAP_UNIT)
+  unitOf(k, gl, AIR_SHADER, 'u_map', MAP_UNIT)
+  unitOf(k, gl, SHADOW_SHADER, 'u_map', MAP_UNIT)
+  unitOf(k, gl, SHADOW_SHADER, 'u_shade', SHADE_UNIT)
   shadersFor.add(k)
 }
-function mapUnitOf(k, gl, name) {
+function unitOf(k, gl, name, sampler, unit) {
   const program = k.getShader(name).data.glProgram
   const was = gl.getParameter(gl.CURRENT_PROGRAM)
   gl.useProgram(program)
-  gl.uniform1i(gl.getUniformLocation(program, 'u_map'), MAP_UNIT)
+  gl.uniform1i(gl.getUniformLocation(program, sampler), unit)
   gl.useProgram(was)
 }
 //
@@ -403,7 +483,18 @@ function mapUnitOf(k, gl, name) {
 // it is laid over the world.
 //
 function frameBuffer(k) {
-  if (buffersFor.has(k)) return buffersFor.get(k)
+  buffersFor.has(k) || buffersFor.set(k, makeBuffer(k))
+  return buffersFor.get(k)
+}
+//
+// The framebuffer the light the bodies keep off is worked out into: as
+// the light's.
+//
+function shadeBuffer(k) {
+  shadeBuffersFor.has(k) || shadeBuffersFor.set(k, makeBuffer(k))
+  return shadeBuffersFor.get(k)
+}
+function makeBuffer(k) {
   const fb = k.makeCanvas(Math.ceil(k.width() / STEP) + FB_PAD * 2 + 1, Math.ceil(k.height() / STEP) + FB_PAD * 2 + 1)
   const tex = fb.fb.tex
   const gl = tex.ctx.gl
@@ -411,7 +502,6 @@ function frameBuffer(k) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
   tex.unbind()
-  buffersFor.set(k, fb)
   return fb
 }
 //
@@ -446,6 +536,7 @@ function bakeMap(area) {
   }
   ctx.putImageData(image, 0, 0)
   edges.set(area.id, edgeOf(area, image.data, w, h))
+  fields.set(area.id, { data: image.data, w, h })
   return canvas
 }
 //
@@ -522,20 +613,48 @@ function boxLine(field, line, start, stride, n, r) {
   }
 }
 //
-// The light worked out for the view (see the header), then laid over the
-// world there — the part of it in the area — and the dark's air with it.
+// The bodies' shadows laid on the far walls in sight (see the header),
+// the frame's light worked out for it first.
+//
+function onDrawShadows(inst) {
+  if (inst.isShown && !inst.isShown()) return
+  inst.ready = prepare(inst)
+  if (!inst.ready) return
+  bindTex(inst.k.getSprite(inst.mapName).data.frames[0].tex, MAP_UNIT)
+  bindTex(inst.shadeFb.fb.tex, SHADE_UNIT)
+  inst.k.drawUVQuad(inst.shadow)
+}
+//
+// The light (worked out for this frame by the shadows' pass, else here)
+// laid over the world in sight — the part of it in the area — and the
+// dark's air with it.
 //
 function onDraw(inst) {
   if (inst.isShown && !inst.isShown()) return
+  const ready = inst.ready || prepare(inst)
+  inst.ready = false
+  if (!ready) return
+  bindTex(inst.k.getSprite(inst.mapName).data.frames[0].tex, MAP_UNIT)
+  inst.k.drawUVQuad(inst.multiply)
+  inst.k.drawUVQuad(inst.air)
+  inst.edge && (!inst.edge.shown || inst.edge.shown()) && drawEdge(inst, inst.getView())
+}
+//
+// The frame's light worked out for the view (see the header) — and, with
+// shadows, the light its bodies keep off —, the quads laying them over the
+// world fitted to the part of the area in sight; false for none in sight
+// (or its map not in yet).
+//
+function prepare(inst) {
   const tex = inst.k.getSprite(inst.mapName)?.data?.frames?.[0]?.tex
-  if (!tex) return
+  if (!tex) return false
   const view = inst.getView()
   const a = inst.area
   const x1 = Math.max(view.left, a.x)
   const x2 = Math.min(view.right, a.x + a.w)
   const y1 = Math.max(view.top, a.y)
   const y2 = Math.min(view.bottom, a.y + a.h)
-  if (x2 <= x1 || y2 <= y1) return
+  if (x2 <= x1 || y2 <= y1) return false
   const fb = inst.fb
   const ox = Math.floor(view.left / STEP) * STEP - FB_PAD * STEP
   const oy = Math.floor(view.top / STEP) * STEP - FB_PAD * STEP
@@ -544,21 +663,18 @@ function onDraw(inst) {
   setShades(inst)
   inst.count = setLights(inst, view, tex, (ox - a.x) / a.w, (oy - a.y) / a.h, spanW / a.w, spanH / a.h)
   fb.draw(inst.paint)
-  bindMap(tex)
-  const over = inst.multiply
-  over.pos.x = x1
-  over.pos.y = y1
-  over.width = x2 - x1
-  over.height = y2 - y1
-  over.quad.x = (x1 - ox) / spanW
-  over.quad.y = 1 - (y2 - oy) / spanH
-  over.quad.w = (x2 - x1) / spanW
-  over.quad.h = (y2 - y1) / spanH
-  inst.air.width = over.width
-  inst.air.height = over.height
-  inst.k.drawUVQuad(over)
-  inst.k.drawUVQuad(inst.air)
-  inst.edge && (!inst.edge.shown || inst.edge.shown()) && drawEdge(inst, view)
+  inst.shadeFb?.draw(inst.paintShade)
+  for (const over of [inst.multiply, inst.air, inst.shadow]) {
+    over.pos.x = x1
+    over.pos.y = y1
+    over.width = x2 - x1
+    over.height = y2 - y1
+    over.quad.x = (x1 - ox) / spanW
+    over.quad.y = 1 - (y2 - oy) / spanH
+    over.quad.w = (x2 - x1) / spanW
+    over.quad.h = (y2 - y1) / spanH
+  }
+  return true
 }
 //
 // The dark's edge over it, where it is in sight (see EDGE_AT).
@@ -584,14 +700,38 @@ function paintLight(inst) {
   for (let b = 0; b < inst.count; b++) inst.k.drawUVQuad(inst.batches[b])
 }
 //
-// The map in MAP_UNIT for the two passes reading it (Kaplay's own unit,
-// 0, left active).
+// What the bodies keep off into its framebuffer: none of it first, then
+// every batch of lights that has any (the same batches' lights: each
+// light's slot shared with the light's own batch).
 //
-function bindMap(tex) {
+function paintShade(inst) {
+  inst.k.drawUVQuad(inst.start)
+  for (let b = 0; b < inst.count; b++) inst.k.drawUVQuad(inst.shadeBatches[b])
+}
+//
+// A texture in a unit of its own for the passes reading it (MAP_UNIT,
+// SHADE_UNIT; Kaplay's own unit, 0, left active).
+//
+function bindTex(tex, unit) {
   const gl = tex.ctx.gl
-  gl.activeTexture(gl.TEXTURE0 + MAP_UNIT)
+  gl.activeTexture(gl.TEXTURE0 + unit)
   gl.bindTexture(gl.TEXTURE_2D, tex.glTex)
   gl.activeTexture(gl.TEXTURE0)
+}
+//
+// How much light (green's) a list of lights gives a point, their soil not
+// felt.
+//
+function litBy(list, x, y, t) {
+  let lit = 0
+  for (let i = 0; i < list.length; i++) {
+    const l = list[i]
+    const d = Math.hypot(x - l.x, y - l.y)
+    if (d >= l.r || l.power <= 0) continue
+    const f = 1 - d / l.r
+    lit += l.color[1] * l.power * (1 + l.flicker * flickerOf(l.seed, t)) * f * f
+  }
+  return lit
 }
 //
 // The lights shining into the view (the level's and those added), the
@@ -612,6 +752,7 @@ function setLights(inst, view, tex, qx, qy, qw, qh) {
   for (let b = 0; b < count; b++) {
     const batch = inst.batches[b]
     batch.tex = tex
+    inst.shadeBatches[b].tex = tex
     batch.quad.x = qx
     batch.quad.y = qy
     batch.quad.w = qw

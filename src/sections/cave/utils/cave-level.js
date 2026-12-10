@@ -384,6 +384,15 @@ const Z_BLOOD = Z_HAGGY + 0.01
 const Z_DEATH_FLIES = Z_FRONT + 0.25
 const Z_DARK = Z_FRONT + 0.7
 const Z_OVER_DARK = Z_DARK + 0.05
+//
+// The bodies' shadows on the far walls (cave-dark.js): right over the
+// backdrop, under all else. The hero is never lost in the dark: where it
+// leaves him less than HERO_SEEN of his light he is drawn again over it,
+// whole, that bright (where he is lit as much already, not at all).
+//
+const Z_DARK_SHADOWS = Z_WORLD + 0.1
+const Z_HERO_SEEN = Z_OVER_DARK + 0.01
+const HERO_SEEN = 0.6
 const Z_FRAME = CFG.visual.zIndex.ui - 1
 const Z_GIANT_DEBUG = Z_FRAME - 1
 const Z_RAY = Z_GIANT_DEBUG
@@ -1142,7 +1151,7 @@ function build(k, opts) {
   createBodies(inst)
   createJumpers(inst)
   inst.glowShroom = GlowShroom.create(k)
-  inst.dark = Dark.create({ k, z: Z_DARK, getView, aphids: () => (shows(inst, Layers.LAYER.GLOW_APHID) ? inst.eco.aphids : NO_PREY), shades: out => darkShades(inst, out), showEdge: () => Layers.isOn(inst.layers, Layers.LAYER.DARK_EDGE), lamps: [...(inst.glowShroom ? [GlowShroom.lightOf(inst.glowShroom)] : []), ...Pool.lampsOf(inst.pool)] })
+  inst.dark = Dark.create({ k, z: Z_DARK, under: Z_DARK_SHADOWS, getView, aphids: () => (shows(inst, Layers.LAYER.GLOW_APHID) ? inst.eco.aphids : NO_PREY), shades: out => darkShades(inst, out), showEdge: () => Layers.isOn(inst.layers, Layers.LAYER.DARK_EDGE), lamps: [...(inst.glowShroom ? [GlowShroom.lightOf(inst.glowShroom)] : []), ...Pool.lampsOf(inst.pool)] })
   setMovingLines(inst)
   spawnHero(inst, startPose(inst))
   createHud(inst)
@@ -1679,8 +1688,9 @@ function heroFocus(inst) {
 //
 //
 // The bodies throwing shadows in the dark corridor (Dark): the hero and
-// the animals out on the floors there — their middles and radii (see
-// DARK_BODY; written to out); how many.
+// the animals out on the floors there — none of a kind the layers panel
+// hides — their middles and radii (see DARK_BODY; written to out); how
+// many.
 //
 function darkShades(inst, out) {
   const eco = inst.eco
@@ -1690,10 +1700,10 @@ function darkShades(inst, out) {
   shows(inst, Layers.LAYER.SLUG) && (n = slugShades(out, n, view, inst.slug, inst.slugBody))
   for (let i = 0; i < inst.stalkEyes.length && shows(inst, Layers.LAYER.STALK_EYE); i++) n = eyeShades(out, n, view, inst.stalkEyes[i], inst.stalkEyes[i].eye)
   for (let i = 0; i < inst.shooters.length && shows(inst, Layers.LAYER.STALK_EYE); i++) n = eyeShades(out, n, view, inst.shooters[i], inst.shooters[i].tip)
-  for (let i = 0; i < eco.newts.length; i++) eco.newts[i].live && eco.newts[i].den < 0 && (n = newtShades(out, n, view, eco.newts[i]))
-  for (let i = 0; i < eco.lice.length; i++) eco.lice[i].live && eco.lice[i].den < 0 && (n = louseShade(out, n, view, eco.lice[i], inst.louseBody))
+  for (let i = 0; i < eco.newts.length && shows(inst, Layers.LAYER.BLIND_NEWT); i++) eco.newts[i].live && eco.newts[i].den < 0 && (n = newtShades(out, n, view, eco.newts[i]))
+  for (let i = 0; i < eco.lice.length && shows(inst, Layers.LAYER.LOUSE); i++) eco.lice[i].live && eco.lice[i].den < 0 && (n = louseShade(out, n, view, eco.lice[i], inst.louseBody))
   for (let i = 0; i < inst.hoppers.length && shows(inst, Layers.LAYER.HOPPERS); i++) n = hopperShade(out, n, view, inst.hoppers[i])
-  for (let i = 0; i < inst.runners.length; i++) Runner.isAbout(inst.runners[i]) && (n = addShade(out, n, view, inst.runners[i].pos.x, inst.runners[i].pos.y, inst.runners[i].pos.x, inst.runners[i].pos.y, DARK_BODY.runner, inst.runners[i].pos.y + DARK_BODY.runner))
+  for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) Runner.isAbout(inst.runners[i]) && (n = addShade(out, n, view, inst.runners[i].pos.x, inst.runners[i].pos.y, inst.runners[i].pos.x, inst.runners[i].pos.y, DARK_BODY.runner, inst.runners[i].pos.y + DARK_BODY.runner))
   for (let i = 0; i < inst.flies.length && shows(inst, Layers.LAYER.FLIES); i++) n = addShade(out, n, view, inst.flies[i].x, inst.flies[i].y, inst.flies[i].x, inst.flies[i].y, DARK_BODY.fly, null)
   return n
 }
@@ -3265,6 +3275,7 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_GLOW_SHROOM), { draw: () => inst.glowShroom && GlowShroom.onDraw(inst.glowShroom) }])
   k.add([k.z(Z_OVER_DARK), { draw: () => inst.glowShroom && GlowShroom.onDrawGlow(inst.glowShroom) }])
   k.add([k.z(Z_OVER_DARK), { draw: () => Pool.onDrawGlow(inst.pool) }])
+  k.add([k.z(Z_HERO_SEEN), { draw: () => drawHeroSeen(inst) }])
   k.add([k.z(Z_STONE), { draw: () => Stone.onDraw(inst.stone, inst.drawView) }])
   k.add([k.z(Z_NEWTS), { draw: () => Eco.onDrawNewts(inst.eco, inst.drawView) }])
   k.add([k.z(Z_NEWT_PLANTS), { draw: () => shows(inst, Layers.LAYER.ROCK_PLANTS) && Front.onDraw(inst.front, inst.drawView, Front.FRONT_PART.ROCK_PLANTS) }])
@@ -3280,6 +3291,15 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_RAY), { draw: () => Eco.onDrawRay(inst.eco, inst.drawView) }])
   inst.layers && k.add([k.z(Z_LAYERS), { draw: () => Layers.onDraw(inst.layers) }])
   k.add([k.z(Z_FRAME), { draw: () => View.onDrawFrame(inst.view) }])
+}
+//
+// The hero over the dark (see HERO_SEEN) where it (Dark.lightAt at his
+// middle) leaves him less light than that.
+//
+function drawHeroSeen(inst) {
+  const hero = heroPos(inst)
+  if (!hero || !inst.dark) return
+  Dark.lightAt(inst.dark, hero.x, hero.y + HERO_MID_DY) < HERO_SEEN && Hero.drawHeroOver(inst.heroInst, HERO_SEEN)
 }
 function drawWorld(inst) {
   const view = inst.drawView

@@ -1,5 +1,6 @@
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
+import * as Water from '../../../components/water.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from './cave-atlas.js'
 import * as Layout from './cave-layout.js'
@@ -10,16 +11,19 @@ import * as Ground from './cave-ground.js'
 // curled weed, glowing bulbs) standing on its soil, in clumps and open
 // stretches — only where the bed lies deep enough under the surface for
 // them, never on the banks' slopes — and thick in the hollows under the
-// banks (plants and stones packed in, each under the hollow's ceiling),
-// the hollows' mouths lined with stones (MOUTH_*), both hollows lined
-// with stones all round, a darker wall of them behind (PAVE_*, WALL_*).
-// They are painted into the terrain
-// bake over the bed's own tint (which would hide them in its dark),
-// pulled toward the deep water's dark teal (SHADE_AMOUNT): darker than
-// anything growing on dry land, yet still readable; the water drawn over
-// the lake darkens them on. Placed once per page.
+// banks (plants and stones packed in, each under the hollow's ceiling);
+// both hollows' shores (where the water meets the bank, from the waterline
+// by the bank's face round the hollow to its floor) lined with stones in
+// groups with bare soil between, wet by the water and dry over it
+// (SHORE_*), a darker wall of stones behind (PAVE_*, WALL_*). They are
+// painted into the terrain bake over the bed's own tint (which would hide
+// them in its dark), pulled toward the deep water's dark teal
+// (SHADE_AMOUNT): darker than anything growing on dry land, yet still
+// readable; the water drawn over the lake darkens them on. Placed once
+// per page.
 //
 const SHADE = CAVE_CFG.water.bedShade
+const SOIL = CAVE_CFG.water.shoreSoil
 const SHADE_AMOUNT = 0.3
 const SEED = 7420
 const HALF = 0.5
@@ -68,80 +72,153 @@ const HOLLOW_STONE_CHANCE = 0.45
 const HEADROOM = 8
 const HOLLOW_FIND = 10
 //
-// A hollow's mouth: stones MOUTH_H..+RANGE px high set half into its soil
-// along its ceiling and its floor by the opening (every MOUTH_STEP of its
-// arc's points, MOUTH_COUNT of them each way from the mouth, each with a
-// smaller one MOUTH_PAIR_DX px beside it), CORNER_STONES under the corner
-// over it and MOUTH_FLOOR_COUNT more on the bed out in front of it, every
-// MOUTH_FLOOR_GAP px.
+// A hollow's shore, where the water meets the bank: a line from the bank's
+// face at the waterline (its first column, from the hollow out, whose
+// water starts within FACE_SLACK px of the surface) to the hollow's
+// ceiling, round its arc and on along its floor (the bed evened out over
+// FLOOR_SMOOTH px either way, a point every FLOOR_STEP px) out to PAVE_TO
+// px past the floor's mark, each point with its way into the soil. Along
+// it groups of small stones (SMALL_H..+RANGE px high), GROUP_LEN..+RANGE px
+// long, each stone PACK..+RANGE of its width on from the last (touching,
+// never evenly), MEDIUM_SHARE of them a medium one; the groups apart by
+// soil (GAP_LEN..+RANGE px, a little gravel in it: a spot every
+// GRAVEL_GAP..+RANGE px, PEBBLE_CHANCE of them with a pebble PEBBLE_H..
+// +RANGE px high, so the soil's edge breaks up) or, CONNECT_CHANCE of the
+// time, joined by one medium stone (MEDIUM_H..+RANGE px, BOND..+RANGE px
+// of soil either side of it). A few large ones (ANCHOR_H..+RANGE px) hold
+// the line at ANCHORS shares of it (by the waterline at the face, on the
+// back wall, at the arc's foot), ANCHOR_JITTER px either way, small ones
+// at their foot (see FOOT_COUNT); no other lies right in front of one
+// (within ANCHOR_CLEAR of its width of its middle).
 //
-const MOUTH_H = 12
-const MOUTH_H_RANGE = 10
-const MOUTH_STEP = 2
-const MOUTH_COUNT = 6
-const MOUTH_PAIR_DX = 9
-const MOUTH_PAIR_SHRINK = 0.6
-const CORNER_STONES = 3
-const MOUTH_FLOOR_COUNT = 4
-const MOUTH_FLOOR_GAP = 14
-const MOUTH_SEED = 7470
+const FACE_SLACK = 1
+const FLOOR_STEP = 3
+const SMALL_H = 7
+const SMALL_H_RANGE = 4
+const MEDIUM_H = 12
+const MEDIUM_H_RANGE = 6
+const ANCHOR_H = 22
+const ANCHOR_H_RANGE = 8
+const PEBBLE_H = 3.5
+const PEBBLE_H_RANGE = 2.5
+const GROUP_LEN = 34
+const GROUP_LEN_RANGE = 46
+const PACK = 0.4
+const PACK_RANGE = 0.3
+const MEDIUM_SHARE = 0.35
+const GAP_LEN = 5
+const GAP_LEN_RANGE = 9
+const GRAVEL_GAP = 2.5
+const GRAVEL_GAP_RANGE = 3
+const PEBBLE_CHANCE = 0.75
+const CONNECT_CHANCE = 0.5
+const BOND = 2
+const BOND_RANGE = 4
+const ANCHORS = [0.015, 0.43, 0.8]
+const ANCHOR_JITTER = 12
+const ANCHOR_CLEAR = 0.3
+const COMPANION_CHANCE = 0.7
+const COMPANION_SIZE = 0.5
+const COMPANION_SIZE_RANGE = 0.25
+const COMPANION_DX = 0.4
+const COMPANION_SHIFT = 0.35
+const FOOT_COUNT = 2
+const FOOT_COUNT_RANGE = 1
 //
-// Both hollows lined with stones all round their arcs (each set half into
-// the soil, its middle on the arc) and on along the floor from the arc's
-// foot out to PAVE_TO px past the floor's mark toward the mouth (set half
-// into the bed evened out over FLOOR_SMOOTH px either way, so the arc runs
-// on smoothly down over the floor's drop onto the lake's bed; nothing else
-// of the bed's stands from PAVE_FROM px off that
-// mark on, the near row painted over the rest), PAVE_H..+RANGE px high,
-// one every PAVE_GAP..+RANGE px, never quite on the line: each off it up
-// to PAVE_JITTER px either way, PAVE_DEEP_CHANCE of them up to PAVE_DEEP
-// px deeper into the soil (a ragged edge of stones, not a string of
-// beads); lighter than the bed's other stones (PAVE_SHADE toward the deep:
-// a path that reads through the water) — the near row, painted with the
-// bed (in front of the giant and the fish). Its back wall (the arc's part
-// EMBED_SIDE of its half width or more off its middle, away from the
-// mouth) has more stones sunk into the soil: one every EMBED_GAP..+RANGE
-// px, EMBED_FROM..+RANGE px into it.
+// A stone is set SINK..+RANGE of its depth into the soil (OUT_CHANCE of
+// them only OUT..+RANGE: lying out in the water), a large one
+// ANCHOR_SINK..+RANGE, a pebble PEBBLE_SINK; turned toward its seat (its
+// foot toward the soil, SEAT_SHARE of the way, never past SEAT_TILT) and
+// up to TILT either way on top.
 //
-// Behind it, the far stones (behind the giant and the fish: baked on
-// their own once per live k, grained, PAD px round them, onDrawBack): a
-// wall of stones going in from the mouth under the near row's light ones —
-// WALL_ROWS rows round the arc, each the arc drawn in WALL_SHRINK more
-// toward its middle, WALL_DX0 + WALL_DX px a row further toward the mouth
-// and WALL_UP px a row higher — its lower WALL_MEET share bent down onto
-// the floor (eased in, all of it at the arc's foot): the rows come right
-// down to the bed and meet in one line along it —, one stone every
-// WALL_GAP..+RANGE px, each thrown up to WALL_SCATTER px off its row
+const SINK = 0.35
+const SINK_RANGE = 0.3
+const OUT_CHANCE = 0.18
+const OUT = 0.12
+const OUT_RANGE = 0.12
+const ANCHOR_SINK = 0.45
+const ANCHOR_SINK_RANGE = 0.15
+const PEBBLE_SINK = 0.55
+const SEAT_TILT = 0.55
+const SEAT_SHARE = 0.7
+const TILT = 0.3
+//
+// Wet by the water, dry over it: a stone under the surface is shaded
+// toward the deep teal by WET_TINT at the waterline, easing to DEEP_TINT
+// WET_BAND px under it, and is smaller there (WET_SHRINK of its size at
+// the waterline, its full size WET_BAND px down); one over the surface is
+// not shaded at all. Its side in the soil darkens (from RIM_FROM of the way
+// out from its middle to RIM_ALPHA at its edge: wet where it sits; a dry
+// one DRY_RIM_ALPHA, toward the soil's dark); a stone across the surface
+// is darker in a thin band at the waterline (WATERLINE_UP px over it to
+// WATERLINE_DOWN under, WATERLINE_ALPHA at it); and the soil round a wet
+// stone's seat is damp (`shoreSoil`, BLOT_ALPHA at its middle, BLOT_W of
+// the stone's width along the shore, BLOT_H of its height across it;
+// painted with the terrain only, under the surface).
+//
+const WET_TINT = 0.16
+const DEEP_TINT = 0.05
+const WET_BAND = 40
+const WET_SHRINK = 0.85
+const RIM_FROM = 0.35
+const RIM_ALPHA = 0.45
+const DRY_RIM_ALPHA = 0.3
+const WATERLINE_UP = 3
+const WATERLINE_DOWN = 2
+const WATERLINE_ALPHA = 0.6
+const BLOT_ALPHA = 0.4
+const BLOT_W = 0.75
+const BLOT_H = 0.6
+//
+// DEEP_CHANCE of the groups run on into the bank: one stone of them
+// DEEP_IN..+RANGE px further into the soil than the shore, drier
+// (DEEP_DRY of its tint). On the bank's front over the water (DRY_FROM..
+// DRY_TO px in from its face) DRY_COUNT dry stones DRY_H..+RANGE px high
+// set in its soil, DRY_UNDER px under its top and DRY_ABOVE px over the
+// water (none where less room is left than a pebble's): the lightest of
+// the shore.
+//
+const DEEP_CHANCE = 0.35
+const DEEP_IN = 3
+const DEEP_IN_RANGE = 8
+const DEEP_DRY = 0.4
+const DRY_FROM = 4
+const DRY_TO = 34
+const DRY_COUNT = 3
+const DRY_H = 6
+const DRY_H_RANGE = 5
+const DRY_UNDER = 2
+const DRY_ABOVE = 1
+//
+// A shore stone is drawn and shaded on a scratch canvas STONE_BOX px round
+// its middle (at the target's own scale), then copied over.
+//
+const STONE_BOX = 60
+//
+// Behind the shore, the far stones (behind the giant and the fish: baked
+// on their own once per live k, grained, PAD px round them, onDrawBack): a
+// wall of stones going in from the mouth — WALL_ROWS rows round the
+// hollow's arc, each the arc drawn in WALL_SHRINK more toward its middle,
+// WALL_DX0 + WALL_DX px a row further toward the mouth and WALL_UP px a
+// row higher — its lower WALL_MEET share bent down onto the floor (eased
+// in, all of it at the arc's foot): the rows come right down to the bed
+// and meet in one line along it —, one stone (PAVE_H..+RANGE px high)
+// every WALL_GAP..+RANGE px, each thrown up to WALL_SCATTER px off its row
 // either way (no neat arcs); behind them a second layer of stones half way
-// between every two rows (and between the near arc and the first row),
-// and behind it all the band from the near arc to the last row filled
-// with more (FILL_PER of them at random depths across it every FILL_GAP px
-// along the arc), so no gap shows between the stones; and a thick band
-// along the floor (BACK_FLOOR_ROWS rows BACK_UP px apart, one every
-// BACK_GAP..+RANGE px), the rows' one line run on from
-// BACK_IN px off the back wall out to PAVE_BACK_MORE px past the near
-// row's end.
+// between every two rows (and between the arc and the first row), and
+// behind it all the band from the arc to the last row filled with more
+// (FILL_PER of them at random depths across it every FILL_GAP px along
+// the arc), so no gap shows between the stones; and a thick band along the
+// floor (BACK_FLOOR_ROWS rows BACK_UP px apart, one every BACK_GAP..+RANGE
+// px), the rows' one line run on from BACK_IN px off the back wall out to
+// PAVE_TO + PAVE_BACK_MORE px past the floor's mark. Nothing else of the
+// bed's stands from PAVE_FROM px off that mark on.
 //
 const PAVE_FROM = -110
 const PAVE_TO = 110
 const PAVE_H = 10
 const PAVE_H_RANGE = 9
-const PAVE_GAP = 8
-const PAVE_GAP_RANGE = 6
-const PAVE_JITTER = 6
-const PAVE_DEEP = 9
-const PAVE_DEEP_CHANCE = 0.3
-const PAVE_SHADE = 0.05
 const PAVE_BACK_MORE = 260
-//
-// The near row's rough stones lie out on the soil in places (see
-// EDGE_OUT): under them a seal of stones right on the hollow's true edge,
-// one every SEAL_GAP..+RANGE px, each up to SEAL_IN px out over the water,
-// so the soil's edge never shows between the stones and the lake.
-//
-const SEAL_GAP = 6
-const SEAL_GAP_RANGE = 3
-const SEAL_IN = 6
 const FLOOR_SMOOTH = 45
 const FLOOR_SMOOTH_STEP = 3
 const WALL_ROWS = 4
@@ -165,11 +242,11 @@ const WALL_WAVE_F = 7
 const WALL_WAVE_F2 = 13
 const WALL_WAVE_SHIFT = 0.9
 //
-// The hollow's edge is no clean ellipse: its arc is pushed out into the
-// soil by up to EDGE_OUT px, by two slow waves (EDGE_F1, EDGE_F2 bumps
-// along the half ellipse, their phases different in each hollow), the push
-// fading to nothing at the arc's ends (its top under the bank's edge and
-// its foot on the floor).
+// The far wall's arc is no clean ellipse: pushed out into the soil by up
+// to EDGE_OUT px, by two slow waves (EDGE_F1, EDGE_F2 bumps along the half
+// ellipse, their phases different in each hollow), the push fading to
+// nothing at the arc's ends (its top under the bank's edge and its foot on
+// the floor).
 //
 const EDGE_OUT = 12
 const EDGE_F1 = 5
@@ -180,14 +257,14 @@ const EDGE_PHASE2 = 4.1
 const FILL_GAP = 4
 const FILL_PER = 5
 //
-// The far stones (all darker than the near row's light ones) darken the
-// further into the hollow they lie — a cave going back into the dark: from
-// BACK_LIGHT toward the deep at the wall's outermost arc (by the mouth) to
-// BACK_DARK at the hollow's back wall, by their place along the lake
-// alone (right to left in the left hollow, left to right in the right
-// one); the second layer BETWEEN_EXTRA and the fill FILL_EXTRA darker
-// still; rounded to SHADE_STEPs (every shade of a stone is its own picture
-// in the atlas' cache: a few steps keep that small), never past SHADE_MAX.
+// The far stones darken the further into the hollow they lie — a cave
+// going back into the dark: from BACK_LIGHT toward the deep at the wall's
+// outermost arc (by the mouth) to BACK_DARK at the hollow's back wall, by
+// their place along the lake alone (right to left in the left hollow, left
+// to right in the right one); the second layer BETWEEN_EXTRA and the fill
+// FILL_EXTRA darker still; rounded to SHADE_STEPs (every shade of a stone
+// is its own picture in the atlas' cache: a few steps keep that small),
+// never past SHADE_MAX.
 //
 const BACK_LIGHT = 0.2
 const BACK_DARK = 0.95
@@ -218,16 +295,10 @@ const RUBBLE_PILE_CHANCE = 0.45
 const RUBBLE_TOP_SCALE = 0.8
 const RUBBLE_PILE_DX = 6
 const RUBBLE_SEED = 7630
-const EMBED_SIDE = 0.25
-const EMBED_GAP = 9
-const EMBED_GAP_RANGE = 6
-const EMBED_FROM = 8
-const EMBED_RANGE = 16
 const HOLLOWS = [Layout.BANK_HOLLOW_L, Layout.BANK_HOLLOW_R]
-const PAVE_SEED = 7490
+const SHORE_SEED = 7490
 const WALL_SEED = 7510
 const BACK_FLOOR_SEED = 7550
-const EMBED_SEED = 7570
 const SEED_STEP = 97
 const BACK_SPRITE = 'cave0-pave-back'
 const BACK_GRAIN = 7530
@@ -248,19 +319,20 @@ export function onDrawBack(k) {
 }
 
 /**
- * Paints the stones lining the hollows (round their arcs, sunk into their
- * walls, round their mouths) as they look, for the lake to draw over its
- * water under a light haze of it (cave-lake.js: the stones stay light, the
- * water's edge follows them, not the soil's arc).
+ * Paints the stones of both hollows' shores as they look (wet, dry, sunk
+ * into the soil), for the lake to draw over its water under a light haze
+ * of it (cave-lake.js: the stones stay light, the water's edge runs along
+ * them).
  * @param {CanvasRenderingContext2D} ctx - World-translated context
  */
 export function paintLining(ctx) {
   pieces ??= place()
-  lining.forEach(pc => Atlas.drawPiece(ctx, pc.name, pc.x, pc.y, pc.h, { flip: pc.flip, shade: SHADE, shadeAmount: pc.shade }))
+  const scratch = newScratch(ctx)
+  lining.forEach(pc => drawShore(ctx, pc, scratch))
 }
 
 /**
- * The world rect the hollows' lining stones cover.
+ * The world rect the hollows' shore stones cover.
  * @returns {{x1: number, y1: number, x2: number, y2: number}}
  */
 export function liningBox() {
@@ -274,22 +346,26 @@ export function liningBox() {
 }
 
 /**
- * Paints the bed's stones and plants that reach into a world rect.
+ * Paints the bed's stones and plants, and the shores' stones with the damp
+ * soil round their seats, that reach into a world rect.
  * @param {CanvasRenderingContext2D} ctx - World-translated context
  * @param {{x1: number, y1: number, x2: number, y2: number}} rect - World rect to cover
  */
 export function paint(ctx, rect) {
   pieces ??= place()
-  pieces.forEach(pc => paintPiece(ctx, rect, pc))
+  pieces.forEach(pc => meets(pc.box, rect) && Atlas.drawPiece(ctx, pc.name, pc.x, pc.y, pc.h, { flip: pc.flip, shade: SHADE, shadeAmount: SHADE_AMOUNT }))
+  const shore = lining.filter(pc => meets(pc.box, rect))
+  paintSeats(ctx, rect, shore)
+  const scratch = newScratch(ctx)
+  shore.forEach(pc => drawShore(ctx, pc, scratch))
 }
-function paintPiece(ctx, rect, pc) {
-  pc.box.x2 >= rect.x1 && pc.box.x1 <= rect.x2 && pc.box.y2 >= rect.y1 && pc.box.y1 <= rect.y2 &&
-    Atlas.drawPiece(ctx, pc.name, pc.x, pc.y, pc.h, { flip: pc.flip, shade: SHADE, shadeAmount: pc.shade ?? SHADE_AMOUNT })
+function meets(box, rect) {
+  return box.x2 >= rect.x1 && box.x1 <= rect.x2 && box.y2 >= rect.y1 && box.y1 <= rect.y2
 }
 //
 // Along the bed: clumps and open stretches, stones among the plants,
-// stones first in a clump's paint order so a plant beside one stands over
-// it.
+// stones first in the paint order so a plant beside one stands over it;
+// and both hollows' shores.
 //
 function place() {
   const rng = createSeededRandom(SEED)
@@ -304,15 +380,12 @@ function place() {
     fits(water, x, pc, hollow) && !paved(pc) && out.push(pc)
     x += hollow ? HOLLOW_GAP + rng() * HOLLOW_GAP_RANGE : nextGap(rng)
   }
-  const mouth = []
-  mouthStones(mouth)
-  const lined = HOLLOWS.flatMap((hollow, i) => [...embed(hollow, EMBED_SEED + i * SEED_STEP), ...pave(hollow, PAVE_SEED + i * SEED_STEP)])
-  lining = [...mouth, ...lined]
-  return [...[...out, ...mouth].sort((a, b) => Number(b.stone) - Number(a.stone)), ...lined]
+  lining = HOLLOWS.flatMap((hollow, i) => shore(hollow, SHORE_SEED + i * SEED_STEP))
+  return out.sort((a, b) => Number(b.stone) - Number(a.stone))
 }
 //
 // Whether a piece would stand on a hollow's paved stretch (kept clear for
-// it).
+// its shore and far stones).
 //
 function paved(pc) {
   return HOLLOWS.some(hollow => {
@@ -323,24 +396,321 @@ function paved(pc) {
   })
 }
 //
-// The near row of a hollow: a seal on its true edge, its rough stones over
-// that round its arc, and on along its floor out of its mouth.
+// A hollow's shore stones: its groups, the medium ones joining them and
+// the pebbles in the soil between, the large ones holding the line, the
+// ones run on into the bank and the dry ones over the water — the far ones
+// first, then the line's largest to smallest (the small ones at the large
+// ones' feet, in front of them).
 //
-function pave(hollow, seed) {
+function shore(hollow, seed) {
   const rng = createSeededRandom(seed)
+  const line = shoreLine(hollow)
+  const total = line[line.length - 1].s
+  const row = []
+  const deep = []
+  for (let s = 0; s < total;) {
+    s = group(line, rng, s, Math.min(total, s + GROUP_LEN + rng() * GROUP_LEN_RANGE), row, deep)
+    s = rng() < CONNECT_CHANCE ? bond(line, rng, s, row) : gap(line, rng, s, row)
+  }
+  const anchors = ANCHORS.map(share => {
+    const at = Math.max(0, Math.min(total, share * total + (rng() * 2 - 1) * ANCHOR_JITTER))
+    return seat(line, rng, at, sizeAt(line, rng, at, ANCHOR_H, ANCHOR_H_RANGE), ANCHOR_SINK + rng() * ANCHOR_SINK_RANGE)
+  })
+  const free = row.filter(pc => !anchors.some(a => Math.hypot(pc.x - a.x, pc.y - a.y) < a.w * ANCHOR_CLEAR))
+  const feet = anchors.flatMap(a => atFoot(line, rng, a))
+  return [...deep, ...dryStones(hollow, rng), ...[...anchors, ...free, ...feet].sort((a, b) => b.h - a.h)]
+}
+//
+// A group of stones along the shore from `from` to `to` (each touching
+// the last, COMPANION_CHANCE of them with a smaller one beside it),
+// maybe one of them run on into the bank; returns where it ends.
+//
+function group(line, rng, from, to, row, deep) {
+  let s = from
+  while (s < to) {
+    const medium = rng() < MEDIUM_SHARE
+    const size = sizeAt(line, rng, s, medium ? MEDIUM_H : SMALL_H, medium ? MEDIUM_H_RANGE : SMALL_H_RANGE)
+    const step = size.w * HALF * (PACK + rng() * PACK_RANGE)
+    const sink = sinkOf(rng)
+    row.push(seat(line, rng, s + step, size, sink))
+    rng() < COMPANION_CHANCE && row.push(companion(line, rng, s + step, size, sink))
+    s += step * 2
+  }
+  if (rng() < DEEP_CHANCE) {
+    const at = from + (s - from) * rng()
+    deep.push(seat(line, rng, at, sizeAt(line, rng, at, SMALL_H, SMALL_H_RANGE + MEDIUM_H_RANGE), 1, DEEP_IN + rng() * DEEP_IN_RANGE))
+  }
+  return s
+}
+//
+// One medium stone joining two groups, a little soil either side of it;
+// returns where the next group starts.
+//
+function bond(line, rng, s, row) {
+  const at = s + BOND + rng() * BOND_RANGE
+  const size = sizeAt(line, rng, at, MEDIUM_H, MEDIUM_H_RANGE)
+  row.push(seat(line, rng, at + size.w * HALF, size, sinkOf(rng)))
+  return at + size.w + BOND + rng() * BOND_RANGE
+}
+//
+// Soil between two groups, a little gravel in it; returns where the next
+// group starts.
+//
+function gap(line, rng, s, row) {
+  const end = s + GAP_LEN + rng() * GAP_LEN_RANGE
+  for (let at = s + GRAVEL_GAP * rng(); at < end; at += GRAVEL_GAP + rng() * GRAVEL_GAP_RANGE) {
+    rng() < PEBBLE_CHANCE && row.push(seat(line, rng, at, sizeAt(line, rng, at, PEBBLE_H, PEBBLE_H_RANGE), PEBBLE_SINK))
+  }
+  return end
+}
+function sinkOf(rng) {
+  return rng() < OUT_CHANCE ? OUT + rng() * OUT_RANGE : SINK + rng() * SINK_RANGE
+}
+//
+// A smaller stone beside one of a group (COMPANION_SIZE..+RANGE of its
+// size, up to COMPANION_DX of its width along the shore either way): in
+// front of it, out in the water, or behind it in the soil (COMPANION_SHIFT
+// of its depth either way).
+//
+function companion(line, rng, s, size, sink) {
+  const at = s + (rng() * 2 - 1) * size.w * COMPANION_DX
+  const share = COMPANION_SIZE + rng() * COMPANION_SIZE_RANGE
+  const shift = (rng() < HALF ? -1 : 1) * COMPANION_SHIFT
+  const name = STONES[Math.floor(rng() * STONES.length)]
+  const h = size.h * share
+  return seat(line, rng, at, { name, h, w: Atlas.widthAt(name, h) }, Math.max(OUT, Math.min(1, sink + shift)))
+}
+//
+// Small stones at a large one's foot: FOOT_COUNT..+RANGE of them, out in
+// the water in front of it, spread across its width.
+//
+function atFoot(line, rng, anchor) {
+  const count = FOOT_COUNT + Math.floor(rng() * (FOOT_COUNT_RANGE + 1))
   const out = []
-  alongArc(Layout.hollowArc(hollow), rng, SEAL_GAP, SEAL_GAP_RANGE, p => {
-    const n = arcNormal(hollow, p)
-    const into = -rng() * SEAL_IN
-    out.push(paveStone(rng, p.x + n.x * into, p.y + n.y * into, true, PAVE_SHADE))
-  })
-  alongArc(roughArc(hollow), rng, PAVE_GAP, PAVE_GAP_RANGE, p => {
-    const n = arcNormal(hollow, p)
-    const into = offLine(rng)
-    out.push(paveStone(rng, p.x + n.x * into, p.y + n.y * into, true, PAVE_SHADE))
-  })
-  alongFloor(hollow, hollow.x, PAVE_TO, PAVE_GAP, PAVE_GAP_RANGE, rng, (x, bed) => out.push(paveStone(rng, x, bed + offLine(rng), true, PAVE_SHADE)))
+  for (let i = 0; i < count; i++) {
+    const at = anchor.s + ((i + rng()) / count - HALF) * anchor.w
+    out.push(seat(line, rng, at, sizeAt(line, rng, at, SMALL_H, SMALL_H_RANGE), OUT + rng() * OUT_RANGE))
+  }
   return out
+}
+//
+// A stone's picture and size at a point of the shore (smaller by the
+// waterline).
+//
+function sizeAt(line, rng, s, from, range) {
+  const p = pointAt(line, s)
+  const name = STONES[Math.floor(rng() * STONES.length)]
+  const h = (from + rng() * range) * wetShrink(p.y)
+  return { name, h, w: Atlas.widthAt(name, h) }
+}
+//
+// A stone set into the soil at a point of the shore: `sink` of its depth
+// across the shore in the soil (`deeper` px more: run on into the bank),
+// turned toward its seat; wet under the surface (the damp soil round its
+// seat too, when it lies on the shore), dry over it.
+//
+function seat(line, rng, s, size, sink, deeper = 0) {
+  const p = pointAt(line, s)
+  const angle = seatAngle(p) + (rng() * 2 - 1) * TILT
+  const reach = reachAlong(size, angle, p.nx, p.ny)
+  const into = reach * (2 * sink - 1) + deeper
+  const x = p.x + p.nx * into
+  const y = p.y + p.ny * into
+  const tint = tintAt(y) * (deeper ? DEEP_DRY : 1)
+  const wet = y > Layout.LAKE_SURFACE_Y
+  const blot = wet && !deeper ? { x: p.x, y: p.y, angle: Math.atan2(p.nx, -p.ny), rx: size.w * BLOT_W, ry: size.h * BLOT_H } : null
+  return shoreStone(size, x, y, angle, rng() < FLIP_CHANCE, { s, nx: p.nx, ny: p.ny, reach, tint, wet, blot })
+}
+//
+// The dry stones set in the bank's front over the water, under its top.
+//
+function dryStones(hollow, rng) {
+  const bank = Layout.PLATFORMS.find(p => p.hollows?.includes(hollow))
+  const face = faceX(hollow)
+  const out = []
+  for (let i = 0; i < DRY_COUNT; i++) {
+    const x = face + hollow.side * (DRY_FROM + (DRY_TO - DRY_FROM) * (i + rng()) / DRY_COUNT)
+    const name = STONES[Math.floor(rng() * STONES.length)]
+    const angle = (rng() * 2 - 1) * TILT
+    const top = Ground.topAt(bank, x) + DRY_UNDER
+    const h = DRY_H + rng() * DRY_H_RANGE
+    const size = { name, h, w: Atlas.widthAt(name, h) }
+    const tall = reachAlong(size, angle, 0, 1)
+    const fit = Math.min(1, (Layout.LAKE_SURFACE_Y - DRY_ABOVE - top) / (tall * 2))
+    if (h * fit < PEBBLE_H) continue
+    const fitted = { name, h: h * fit, w: size.w * fit }
+    out.push(shoreStone(fitted, x, top + tall * fit, angle, rng() < FLIP_CHANCE, { nx: hollow.side, ny: 0, reach: reachAlong(fitted, angle, hollow.side, 0), tint: 0, wet: false, blot: null }))
+  }
+  return out
+}
+function shoreStone(size, x, y, angle, flip, look) {
+  const c = Math.abs(Math.cos(angle))
+  const s = Math.abs(Math.sin(angle))
+  const hx = size.w * HALF * c + size.h * HALF * s
+  const hy = size.w * HALF * s + size.h * HALF * c
+  return { ...size, ...look, x, y, angle, flip, stone: true, box: { x1: x - hx, y1: y - hy, x2: x + hx, y2: y + hy } }
+}
+//
+// How far a stone turned by `angle` reaches from its middle along a way
+// (nx, ny).
+//
+function reachAlong(size, angle, nx, ny) {
+  const c = Math.cos(angle)
+  const s = Math.sin(angle)
+  return size.w * HALF * Math.abs(c * nx + s * ny) + size.h * HALF * Math.abs(-s * nx + c * ny)
+}
+//
+// A stone's turn toward its seat: its foot toward the soil (on a floor
+// upright, against a wall leaning into it, under a ceiling upright).
+//
+function seatAngle(p) {
+  return Math.max(-SEAT_TILT, Math.min(SEAT_TILT, Math.atan2(-p.nx, Math.abs(p.ny)))) * SEAT_SHARE
+}
+function tintAt(y) {
+  const under = y - Layout.LAKE_SURFACE_Y
+  return under < 0 ? 0 : WET_TINT + (DEEP_TINT - WET_TINT) * smoothstep(under / WET_BAND)
+}
+function wetShrink(y) {
+  return WET_SHRINK + (1 - WET_SHRINK) * smoothstep((y - Layout.LAKE_SURFACE_Y) / WET_BAND)
+}
+//
+// A hollow's shore line: down the bank's face from the waterline to the
+// hollow's ceiling, round its arc from its top to its foot, then along its
+// floor out of its mouth — each point with its way into the soil and how
+// far along the line it lies (s).
+//
+function shoreLine(hollow) {
+  const water = Ground.waterColumns()
+  const toMouth = -hollow.side
+  const arc = Layout.hollowArc(hollow)
+  const down = hollow.side < 0 ? arc.reverse() : arc
+  const pts = [{ x: faceX(hollow), y: Layout.LAKE_SURFACE_Y, nx: hollow.side, ny: 0 }, ...down.map(p => ({ ...p, ...unit(arcNormal(hollow, p)) }))]
+  const end = hollow.floor.x + toMouth * PAVE_TO
+  for (let x = hollow.x + toMouth * FLOOR_STEP; (end - x) * toMouth > 0; x += toMouth * FLOOR_STEP) {
+    const bed = smoothBed(water, x)
+    Number.isNaN(bed) || pts.push({ x, y: bed, nx: 0, ny: 1 })
+  }
+  let s = 0
+  return pts.map((p, i) => {
+    s += i ? Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y) : 0
+    return { ...p, s }
+  })
+}
+//
+// The bank's face over a hollow: its first column, from the hollow out
+// toward the lake (within its half width), whose water starts at the
+// surface; the face's corner over the mouth when none does.
+//
+function faceX(hollow) {
+  const water = Ground.waterColumns()
+  const from = Math.round(hollow.x)
+  for (let d = 0; d <= hollow.rx; d++) {
+    const x = from - hollow.side * d
+    if (columnOf(water, x).top <= Layout.LAKE_SURFACE_Y + FACE_SLACK) return x
+  }
+  return Layout.hollowCorner(hollow).x
+}
+//
+// The shore's point `s` px along its line, its way into the soil eased
+// between the line's points.
+//
+function pointAt(line, s) {
+  const found = line.findIndex(p => p.s >= s)
+  const i = found < 0 ? line.length - 1 : Math.max(1, found)
+  const a = line[i - 1]
+  const b = line[Math.min(i, line.length - 1)]
+  const u = b.s > a.s ? Math.max(0, Math.min(1, (s - a.s) / (b.s - a.s))) : 0
+  const n = unit({ x: a.nx + (b.nx - a.nx) * u, y: a.ny + (b.ny - a.ny) * u })
+  return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, nx: n.nx, ny: n.ny }
+}
+function unit(v) {
+  const l = Math.hypot(v.x, v.y) || 1
+  return { nx: v.x / l, ny: v.y / l }
+}
+//
+// The damp soil round the wet shore stones' seats, kept under the surface.
+//
+function paintSeats(ctx, rect, stones) {
+  const top = Math.max(rect.y1, Layout.LAKE_SURFACE_Y)
+  if (top >= rect.y2) return
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(rect.x1, top, rect.x2 - rect.x1, rect.y2 - top)
+  ctx.clip()
+  stones.forEach(pc => pc.blot && paintSeat(ctx, pc.blot))
+  ctx.restore()
+}
+function paintSeat(ctx, blot) {
+  ctx.save()
+  ctx.translate(blot.x, blot.y)
+  ctx.rotate(blot.angle)
+  ctx.scale(blot.rx, blot.ry)
+  const fade = ctx.createRadialGradient(0, 0, 0, 0, 0, 1)
+  fade.addColorStop(0, Water.hexAlpha(SOIL, BLOT_ALPHA))
+  fade.addColorStop(1, Water.hexAlpha(SOIL, 0))
+  ctx.fillStyle = fade
+  ctx.beginPath()
+  ctx.arc(0, 0, 1, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.restore()
+}
+//
+// A scratch canvas for the shore stones at the target's scale.
+//
+function newScratch(ctx) {
+  const t = ctx.getTransform()
+  const scale = Math.hypot(t.a, t.b)
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.ceil((STONE_BOX + 1) * scale)
+  canvas.height = canvas.width
+  return { canvas, ctx: canvas.getContext('2d'), scale }
+}
+//
+// A shore stone drawn turned on the scratch canvas, shaded there (wet,
+// its seat's side darker, the waterline across it), then copied over —
+// the scratch's corner on a whole world px, so the copy is not resampled
+// again.
+//
+function drawShore(ctx, pc, scratch) {
+  const { canvas, scale } = scratch
+  const sc = scratch.ctx
+  const x0 = Math.floor(pc.x - STONE_BOX * HALF)
+  const y0 = Math.floor(pc.y - STONE_BOX * HALF)
+  sc.setTransform(1, 0, 0, 1, 0, 0)
+  sc.globalCompositeOperation = 'source-over'
+  sc.clearRect(0, 0, canvas.width, canvas.height)
+  sc.setTransform(scale, 0, 0, scale, -x0 * scale, -y0 * scale)
+  Atlas.drawPiece(sc, pc.name, pc.x, pc.y + pc.h * HALF, pc.h, { flip: pc.flip, angle: pc.angle })
+  sc.globalCompositeOperation = 'source-atop'
+  pc.tint > 0 && fillOver(sc, x0, y0, Water.hexAlpha(SHADE, pc.tint))
+  fillOver(sc, x0, y0, seatSide(sc, pc))
+  pc.box.y1 < Layout.LAKE_SURFACE_Y + WATERLINE_DOWN && pc.box.y2 > Layout.LAKE_SURFACE_Y - WATERLINE_UP && fillOver(sc, x0, y0, waterline(sc))
+  ctx.drawImage(canvas, x0, y0, canvas.width / scale, canvas.height / scale)
+}
+function fillOver(sc, x0, y0, style) {
+  sc.fillStyle = style
+  sc.fillRect(x0, y0, STONE_BOX + 1, STONE_BOX + 1)
+}
+//
+// A stone's side in the soil darkening to its edge.
+//
+function seatSide(sc, pc) {
+  const color = pc.wet ? SHADE : SOIL
+  const side = sc.createLinearGradient(pc.x + pc.nx * pc.reach * RIM_FROM, pc.y + pc.ny * pc.reach * RIM_FROM, pc.x + pc.nx * pc.reach, pc.y + pc.ny * pc.reach)
+  side.addColorStop(0, Water.hexAlpha(color, 0))
+  side.addColorStop(1, Water.hexAlpha(color, pc.wet ? RIM_ALPHA : DRY_RIM_ALPHA))
+  return side
+}
+//
+// The thin dark band where the surface crosses a stone.
+//
+function waterline(sc) {
+  const top = Layout.LAKE_SURFACE_Y - WATERLINE_UP
+  const band = sc.createLinearGradient(0, top, 0, Layout.LAKE_SURFACE_Y + WATERLINE_DOWN)
+  band.addColorStop(0, Water.hexAlpha(SHADE, 0))
+  band.addColorStop(WATERLINE_UP / (WATERLINE_UP + WATERLINE_DOWN), Water.hexAlpha(SHADE, WATERLINE_ALPHA))
+  band.addColorStop(1, Water.hexAlpha(SHADE, 0))
+  return band
 }
 //
 // The far wall of stones in a hollow: rows round its arc, each drawn in
@@ -404,8 +774,7 @@ function shadeByDepth(hollow, stones, extra) {
 }
 //
 // The darker stones behind the wall's rows, filling the band from the
-// near row's arc to the wall's last row (no gap between the near stones
-// and the wall).
+// arc to the wall's last row (no gap between the shore and the wall).
 //
 function wallFill(hollow, seed) {
   const rng = createSeededRandom(seed)
@@ -449,10 +818,6 @@ function floorBand(hollow, seed) {
   return out
 }
 //
-// Points on a hollow's floor (the bed) from x out toward its mouth to
-// `past` px beyond the floor's mark, every gap..+range px.
-//
-//
 // Loose stones lying on a hollow's floor (see RUBBLE_GAP), some in piles
 // of two.
 //
@@ -467,6 +832,10 @@ function rubble(hollow, seed) {
   })
   return out
 }
+//
+// Points on a hollow's floor (the bed) from x out toward its mouth to
+// `past` px beyond the floor's mark, every gap..+range px.
+//
 function alongFloor(hollow, from, past, gap, range, rng, fn) {
   const water = Ground.waterColumns()
   const toMouth = -hollow.side
@@ -491,27 +860,6 @@ function smoothBed(water, x) {
     n++
   }
   return n ? sum / n : NaN
-}
-//
-// Stones sunk deep into the soil of a hollow's back wall (the near row).
-//
-function embed(hollow, seed) {
-  const rng = createSeededRandom(seed)
-  const out = []
-  const backWall = roughArc(hollow).filter(p => (p.x - hollow.x) * hollow.side > hollow.rx * EMBED_SIDE)
-  alongArc(backWall, rng, EMBED_GAP, EMBED_GAP_RANGE, p => {
-    const n = arcNormal(hollow, p)
-    const into = EMBED_FROM + rng() * EMBED_RANGE
-    out.push(paveStone(rng, p.x + n.x * into, p.y + n.y * into, true, PAVE_SHADE))
-  })
-  return out
-}
-//
-// How far off its line a stone lies (px into the soil; less than 0: out of
-// it).
-//
-function offLine(rng) {
-  return rng() < PAVE_DEEP_CHANCE ? PAVE_DEEP * rng() : (rng() * 2 - 1) * PAVE_JITTER
 }
 //
 // 0..1 clamped and eased in and out.
@@ -563,7 +911,7 @@ function alongArc(line, rng, gap, range, fn) {
   }
 }
 //
-// A paving stone at (x, y), `scale` times its usual size: its middle there
+// A far stone at (x, y), `scale` times its usual size: its middle there
 // (set half into the soil) or standing on it.
 //
 function paveStone(rng, x, y, set, shade, scale = 1) {
@@ -601,44 +949,6 @@ function bakeBack(k) {
   const back = { pos: k.vec2(x1, y1) }
   backFor.set(k, back)
   return back
-}
-//
-// Stones round each hollow's mouth: hanging from its ceiling and lying on
-// its floor near the opening, and one under the corner over it.
-//
-function mouthStones(out) {
-  const rng = createSeededRandom(MOUTH_SEED)
-  ;[Layout.BANK_HOLLOW_L, Layout.BANK_HOLLOW_R].forEach(hollow => {
-    const arc = Layout.hollowArc(hollow)
-    const last = arc.length - 1
-    const topEnd = hollow.side < 0 ? last : 0
-    const bottomEnd = hollow.side < 0 ? 0 : last
-    const inward = hollow.side < 0 ? -1 : 1
-    for (let i = 0; i < MOUTH_COUNT; i++) {
-      const top = arc[topEnd + inward * i * MOUTH_STEP]
-      const bottom = arc[bottomEnd - inward * i * MOUTH_STEP]
-      out.push(mouthStone(rng, top, true), mouthStone(rng, { x: top.x + MOUTH_PAIR_DX, y: top.y }, true, MOUTH_PAIR_SHRINK))
-      out.push(mouthStone(rng, bottom, false), mouthStone(rng, { x: bottom.x + MOUTH_PAIR_DX, y: bottom.y }, false, MOUTH_PAIR_SHRINK))
-    }
-    const corner = Layout.hollowCorner(hollow)
-    for (let i = 0; i < CORNER_STONES; i++) out.push(mouthStone(rng, { x: corner.x + (hollow.x - corner.x) * i / CORNER_STONES, y: corner.y }, true))
-    const floor = hollow.floor
-    for (let i = 0; i < MOUTH_FLOOR_COUNT; i++) {
-      const x = floor.x - hollow.side * i * MOUTH_FLOOR_GAP
-      out.push(mouthStone(rng, { x, y: Ground.waterColumns().beds[Math.round(x) - Ground.waterColumns().x0] ?? floor.y }, false))
-    }
-  })
-}
-//
-// A stone set half into the soil at an outline's point: hanging from a
-// ceiling (its middle on the line) or lying on a floor.
-//
-function mouthStone(rng, at, hanging, size = 1) {
-  const name = STONES[Math.floor(rng() * STONES.length)]
-  const h = (MOUTH_H + rng() * MOUTH_H_RANGE) * size
-  const w = Atlas.widthAt(name, h)
-  const y = hanging ? at.y + h * HALF : at.y + STONE_SINK
-  return { name, x: at.x, y, h, stone: true, flip: rng() < FLIP_CHANCE, box: { x1: at.x - w / 2, y1: y - h, x2: at.x + w / 2, y2: y } }
 }
 //
 // Whether a piece may stand there: in a hollow under its ceiling with

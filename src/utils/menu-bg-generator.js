@@ -168,6 +168,14 @@ const CUSHION_LIFT = 3
 const WALK_UP = 200
 const WALK_DOWN = 20
 const WALK_ALPHA = 128
+//
+// With the walked ground read, a ground stone standing more than
+// BIG_STONE_H px (at the reference height) over the ground line is big:
+// it goes onto its own layer (`over`, the moss over its foot with it), in
+// front of what walks the ground, and the walked ground passes behind it —
+// only the smaller stones are climbed.
+//
+const BIG_STONE_H = 22
 const ALPHA = 3
 const RGBA = 4
 const BURIED_COUNT = 12
@@ -297,9 +305,10 @@ export function generateMenuBackgroundCanvas(bgFillHex = DEFAULT_BG_FILL_HEX, op
  * @param {{scale: number, gap: number, night: number}} [opts.backTrees] - One more row of the far
  *   trees behind all the others: its picture scale and gap (as TREE_ROWS) and its tint toward the
  *   fill colour
- * @param {boolean} [opts.walk=false] - Read the ground a creature walks off it too (see WALK_UP)
- * @returns {{back: HTMLCanvasElement, front: HTMLCanvasElement, ground: Float32Array|null}} The two
- *   layers; the ground's Y in each column of the canvas (null unless opts.walk)
+ * @param {boolean} [opts.walk=false] - Read the ground a creature walks off it too (see WALK_UP), the big ground stones apart (see BIG_STONE_H)
+ * @returns {{back: HTMLCanvasElement, front: HTMLCanvasElement, over: HTMLCanvasElement|null, ground: Float32Array|null}} The two
+ *   layers; the big ground stones' own layer, in front of what walks the ground (null unless opts.walk); the ground's Y in
+ *   each column of the canvas (null unless opts.walk)
  */
 export function generateMenuBackgroundLayers(bgFillHex = DEFAULT_BG_FILL_HEX, opts = {}) {
   const skipMoon = opts.skipMoon === true
@@ -330,10 +339,11 @@ export function generateMenuBackgroundLayers(bgFillHex = DEFAULT_BG_FILL_HEX, op
   paintBuriedStones(ctx, s, night)
   paintTreeRow(fctx, rows[FRONT_ROW], s, night, rowNight[FRONT_ROW], blur)
   const walk = opts.walk === true ? newBand() : null
+  const over = walk && newLayer()
   paintGroundRim(fctx, night, walk)
-  paintGroundDecor(fctx, s, night, walk)
-  paintFrontMoss(fctx, night, walk)
-  return { back, front, ground: walk && groundOf(walk) }
+  paintGroundDecor(fctx, s, night, walk, over)
+  paintFrontMoss(fctx, night, walk, over)
+  return { back, front, over, ground: walk && groundOf(walk) }
 }
 
 function drawSky(ctx, fillR, fillG, fillB) {
@@ -452,9 +462,10 @@ function paintTreeRow(ctx, row, s, night, amount, blur) {
 //
 // Moss over the ground decor's feet, from the left edge to the right one,
 // bigger toward either (see MOSS_EDGE_GROW): painted as the rim is
-// (RIM_SCALE larger, raised onto the lip), tinted towards the night.
+// (RIM_SCALE larger, raised onto the lip), tinted towards the night; over
+// the big stones' feet on their own layer too (`over`, if given).
 //
-function paintFrontMoss(ctx, night, walk) {
+function paintFrontMoss(ctx, night, walk, over) {
   const layer = newLayer()
   const lctx = layer.getContext('2d')
   const w = CANVAS_W / RIM_SCALE
@@ -468,14 +479,17 @@ function paintFrontMoss(ctx, night, walk) {
     grow: x => 1 + (MOSS_EDGE_GROW - 1) * Math.pow(Math.abs(x - w * HALF_W) / (w * HALF_W), MOSS_EDGE_POW)
   })
   walk && stampWalk(walk, layer)
-  composeTinted(ctx, layer, night, RIM_NIGHT)
+  tintLayer(layer, night, RIM_NIGHT)
+  over && laidAtop(over, layer)
+  composeLayer(ctx, layer)
 }
 //
 // Ground stones, plants and mushrooms standing on the ground line (cut off
 // flat at it), tinted towards the night together; the stones on the
-// walked ground too (`walk`, if read).
+// walked ground too (`walk`, if read) — but the big ones on their own
+// layer (`over`, if given), off the walked ground.
 //
-function paintGroundDecor(ctx, s, night, walk) {
+function paintGroundDecor(ctx, s, night, walk, over) {
   const layer = newLayer()
   const lctx = layer.getContext('2d')
   const reserved = []
@@ -485,8 +499,9 @@ function paintGroundDecor(ctx, s, night, walk) {
     const spot = placeGrowingStone(reserved, stone, s, { margin: STONE_EDGE_MARGIN, near: STONE_SCALE_NEAR, far: STONE_SCALE_FAR, bias: STONE_EDGE_BIAS })
     if (!spot) continue
     reserved.push({ x: spot.x, halfWidth: spot.w * 0.5 })
-    lctx.drawImage(stone, spot.x - spot.w / 2, GROUND_Y + STONE_SINK - spot.h, spot.w, spot.h)
-    walk?.getContext('2d').drawImage(stone, spot.x - spot.w / 2, GROUND_Y + STONE_SINK - spot.h - walkTop(), spot.w, spot.h)
+    const big = over && spot.h - STONE_SINK > BIG_STONE_H * s
+    ;(big ? over.getContext('2d') : lctx).drawImage(stone, spot.x - spot.w / 2, GROUND_Y + STONE_SINK - spot.h, spot.w, spot.h)
+    big || walk?.getContext('2d').drawImage(stone, spot.x - spot.w / 2, GROUND_Y + STONE_SINK - spot.h - walkTop(), spot.w, spot.h)
   }
   for (let i = 0; i < PLANT_COUNT; i++) {
     const x = pickXAvoidingCentre(reserved, PLANT_EDGE_MARGIN, PLANT_GAP * s)
@@ -500,9 +515,28 @@ function paintGroundDecor(ctx, s, night, walk) {
     reserved.push({ x, halfWidth: MUSHROOM_GAP * s })
     drawForestMushroom(lctx, { x, baseY: GROUND_Y, size: (MUSHROOM_H_MIN + Math.random() * MUSHROOM_H_RANGE) * s, rng: Math.random })
   }
+  cutUnderGround(layer)
+  over && cutUnderGround(over)
+  over && tintLayer(over, night, DECOR_NIGHT)
+  composeTinted(ctx, layer, night, DECOR_NIGHT)
+}
+//
+// A layer cut off flat under the ground line.
+//
+function cutUnderGround(layer) {
+  const lctx = layer.getContext('2d')
   lctx.globalCompositeOperation = 'destination-out'
   lctx.fillRect(0, GROUND_Y + HORIZON_LINE_HEIGHT, CANVAS_W, CANVAS_H)
-  composeTinted(ctx, layer, night, DECOR_NIGHT)
+  lctx.globalCompositeOperation = 'source-over'
+}
+//
+// A layer laid over another's painted pixels only.
+//
+function laidAtop(base, layer) {
+  const bctx = base.getContext('2d')
+  bctx.globalCompositeOperation = 'source-atop'
+  bctx.drawImage(layer, 0, 0)
+  bctx.globalCompositeOperation = 'source-over'
 }
 //
 // Buried stones scattered through the soil on both sides, out of the
@@ -598,14 +632,28 @@ function groundOf(band) {
 // the night colour by `amount`.
 //
 function composeTinted(ctx, layer, night, amount) {
+  tintLayer(layer, night, amount)
+  composeLayer(ctx, layer)
+}
+//
+// Draws a layer onto the scene, then lets it go.
+//
+function composeLayer(ctx, layer) {
+  ctx.drawImage(layer, 0, 0)
+  layer.width = 0
+  layer.height = 0
+}
+//
+// A layer's painted pixels tinted towards the night colour by `amount`.
+//
+function tintLayer(layer, night, amount) {
   const lctx = layer.getContext('2d')
   lctx.globalCompositeOperation = 'source-atop'
   lctx.globalAlpha = amount
   lctx.fillStyle = `rgb(${night.r}, ${night.g}, ${night.b})`
   lctx.fillRect(0, 0, CANVAS_W, CANVAS_H)
-  ctx.drawImage(layer, 0, 0)
-  layer.width = 0
-  layer.height = 0
+  lctx.globalCompositeOperation = 'source-over'
+  lctx.globalAlpha = 1
 }
 //
 // Picks a horizontal X that lives OUTSIDE the central UI keep-out zone

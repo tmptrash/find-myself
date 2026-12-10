@@ -218,7 +218,13 @@ const Z_SCENERY = CFG.visual.zIndex.background + 4
 const READY_STATIC_SPRITE = 'ready-static-bg'
 const READY_MOON_SPRITE = 'ready-moon'
 const READY_DESC_SPRITE = 'ready-description'
-const READY_SCREEN_SPRITES = [READY_STATIC_SPRITE, READY_MOON_SPRITE, READY_DESC_SPRITE]
+//
+// The big ground stones on their own sprite, in front of the hero and the
+// newt (their ground passes behind them: generateMenuBackgroundLayers'
+// `over`).
+//
+const READY_STONES_SPRITE = 'ready-front-stones'
+const READY_SCREEN_SPRITES = [READY_STATIC_SPRITE, READY_MOON_SPRITE, READY_DESC_SPRITE, READY_STONES_SPRITE]
 const READY_BG_DARKEN_ALPHA = 0.5
 //
 // The farther a row of trees stands, the nearer it comes to the scene's
@@ -262,6 +268,7 @@ const Z_TITLE = 15
 //
 const Z_NEWT = Z_ILLUSTRATION - 0.5
 const Z_SPIDER = 50
+const Z_FRONT_STONES = Z_SPIDER + 1
 const Z_HINT = 100
 const Z_FILM_GRAIN = Z_HINT + 5
 //
@@ -596,7 +603,8 @@ export function sceneReady(k) {
     // bottom description text, baked once into a single full-screen sprite.
     //
     const ground = buildReadyStaticSprite(k)
-    k.add([k.pos(0, 0), k.z(Z_SCENERY), { draw() { onDrawBg(k, spiderState) } }])
+    k.add([k.pos(0, 0), k.z(Z_SCENERY), { draw() { onDrawBg(k, spiderState, READY_STATIC_SPRITE) } }])
+    k.add([k.pos(0, 0), k.z(Z_FRONT_STONES), { draw() { onDrawBg(k, spiderState, READY_STONES_SPRITE) } }])
     k.add([k.pos(0, 0), k.z(Z_SCENERY + 0.5), { draw() { onDrawDescription(k) } }])
     //
     // Twinkling star field overlaid on the baked menu-bg so the ready
@@ -757,14 +765,15 @@ export function sceneReady(k) {
   })
 }
 //
-// Draws the combined static background (one baked sprite, full opacity —
-// the darkening and the description text are already baked in).
+// Draws a full-screen baked layer of the background (the combined static
+// one or the big stones in front: full opacity — the darkening is already
+// baked in), fading with the hero's departure.
 //
-function onDrawBg(k, spiderState) {
+function onDrawBg(k, spiderState, sprite) {
   const op = spiderState?.departureFade ?? 1
   if (op <= 0.001) return
   k.drawSprite({
-    sprite: READY_STATIC_SPRITE,
+    sprite,
     pos: k.vec2(-edgeOverscan(), -edgeOverscan()),
     width: VIEW_W + edgeOverscan() * 2,
     height: VIEW_H + edgeOverscan() * 2,
@@ -794,11 +803,12 @@ function buildReadyStaticSprite(k) {
   //
   ctx.fillStyle = CFG.visual.colors.ready.background
   ctx.fillRect(0, 0, MENU_BG_CANVAS_W, MENU_BG_CANVAS_H)
-  const { back, front, ground } = generateMenuBackgroundLayers(CFG.visual.colors.ready.background, { skipMoon: true, clearSky: true, treeNight: READY_TREE_NIGHT, sharpTrees: true, treeGap: READY_TREE_GAP, backTrees: READY_BACK_TREES, walk: true })
+  const { back, front, over, ground } = generateMenuBackgroundLayers(CFG.visual.colors.ready.background, { skipMoon: true, clearSky: true, treeNight: READY_TREE_NIGHT, sharpTrees: true, treeGap: READY_TREE_GAP, backTrees: READY_BACK_TREES, walk: true })
   ctx.globalAlpha = READY_BG_DARKEN_ALPHA
   ctx.drawImage(back, 0, 0)
   ctx.globalAlpha = 1
   dimFrontPlane(front)
+  buildReadyStonesSprite(k, over)
   ctx.drawImage(front, 0, 0)
   paintNightSoil(ctx)
   //
@@ -849,6 +859,23 @@ function dimFrontPlane(front) {
   fctx.globalAlpha = READY_FRONT_DIM
   fctx.fillStyle = CFG.visual.colors.ready.soil
   fctx.fillRect(0, 0, front.width, front.height)
+}
+//
+// The big ground stones on their own sprite (in front of the hero and the
+// newt), dimmed as the front plane and darkened at the corners as the rest;
+// their layer let go of.
+//
+function buildReadyStonesSprite(k, over) {
+  const { canvas, ctx } = newBakeCanvas(MENU_BG_CANVAS_W, MENU_BG_CANVAS_H)
+  dimFrontPlane(over)
+  ctx.drawImage(over, 0, 0)
+  over.width = 0
+  over.height = 0
+  ctx.globalCompositeOperation = 'source-atop'
+  paintVignette(ctx)
+  k.loadSprite(READY_STONES_SPRITE, canvas, bakeSpriteOpts())
+  canvas.width = 0
+  canvas.height = 0
 }
 //
 // The corners darkened (see VIGNETTE_ALPHA).

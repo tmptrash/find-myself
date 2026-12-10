@@ -8,7 +8,8 @@ import * as Sense from '../sections/cave/utils/cave-eco-sense.js'
 // stones as the background painted them (cfg.ground; Habitat.along: its
 // feet on their tops, its body gliding over them) across the view, EDGE
 // px in from either side, a pen it never leaves (no burrow to go down, no
-// wall to climb). The hero on the screen walks the same ground (walkY). It darts to and fro along it and, every
+// wall to climb). The hero on the screen walks the same ground (walkY,
+// topY). It darts to and fro along it and, every
 // REST_EVERY..+RANGE s, waits where it is for REST..+RANGE s, lying down
 // on the ground. It is told of nothing (CALM): no danger, no prey, no
 // rival — the hero is nothing to it, it never bites him. It thinks every

@@ -206,12 +206,15 @@ export const CAVE_CFG = {
   // the cave's teal: the water, its light skin and deep tint (`deep`, also
   // what sinks under it), the surface's contour and lit band, its
   // highlights and the shade under them, the depth gradient's light and
-  // dark, the algae on its bed (dark, base and lit greens), and `bedShade`
-  // the dark teal its bed's stones and plants sink into.
+  // dark, the algae on its bed (dark, base and lit greens), `bedShade`
+  // the dark teal its bed's stones and plants sink into (and its shore's
+  // wet stones darken toward), and `shoreSoil` the damp soil round the
+  // seats of its shore's wet stones.
   //
   water: {
     water: '#1d5a5c',
     bedShade: '#0a2428',
+    shoreSoil: '#2a130c',
     //
     // Overrides of CFG.visual.water for this deep lake: its dark starts
     // just under the surface and grows evenly with depth (deepMid half of

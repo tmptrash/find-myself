@@ -91,10 +91,10 @@ const GLINT_CUT = 0.7
 const EYE_RING_R = 9.8
 const EYE_INNER_R = 8.5
 //
-// An eye all in all, its ring's line and its soft edge too: EYE_OUTER_R
-// round its centre (sheet px).
+// An eye all in all, out to its ring's outer edge: EYE_OUTER_R round its
+// centre (sheet px) — the body round it no part of it.
 //
-const EYE_OUTER_R = 11.5
+const EYE_OUTER_R = 10.8
 const LID_LINE_W = 2.2
 const LID_SAG = 2
 //

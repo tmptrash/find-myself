@@ -863,11 +863,11 @@ export function drawStandingHero(k, legs, cfg) {
 export function drawStandingHeroLegs(legs, cfg, front) {
   const opacity = cfg.opacity ?? 1
   if (front) {
-    HeroLegs.drawFront(legs, opacity, legsLook(cfg.look))
+    HeroLegs.drawFront(legs, opacity, legsLook(cfg.look, legs))
     return
   }
   poseStandingLegs(legs, cfg.x, cfg.y, cfg.groundY ?? null)
-  HeroLegs.drawBehind(legs, opacity, legsLook(cfg.look))
+  HeroLegs.drawBehind(legs, opacity, legsLook(cfg.look, legs))
 }
 
 /**
@@ -2162,9 +2162,9 @@ function drawIdlePose(inst) {
 // laid over all of it (setLook), if any.
 //
 function drawBodyOverStandLegs(k, legs, sprite, x, y, flipX, opacity, look = null) {
-  HeroLegs.drawBehind(legs, opacity, legsLook(look))
+  HeroLegs.drawBehind(legs, opacity, legsLook(look, legs))
   k.drawSprite({ sprite, pos: k.vec2(x, y + legs.bodyDy), anchor: 'center', flipX, opacity, shader: look?.shader, uniform: framedUniform(k, look, sprite) })
-  HeroLegs.drawFront(legs, opacity, legsLook(look))
+  HeroLegs.drawFront(legs, opacity, legsLook(look, legs))
 }
 //
 // A standing pair posed at once on a flat ground line (or dangling).
@@ -2184,7 +2184,7 @@ function drawRunPose(inst) {
 // if any.
 //
 function drawRunBodyOverLegs(k, legs, x, y, facing, opacity, look = null) {
-  HeroLegs.drawBehind(legs, opacity, legsLook(look))
+  HeroLegs.drawBehind(legs, opacity, legsLook(look, legs))
   k.drawSprite({
     sprite: RUN_BODY_SPRITE,
     pos: k.vec2(x, y + legs.bodyDy),
@@ -2194,13 +2194,16 @@ function drawRunBodyOverLegs(k, legs, x, y, facing, opacity, look = null) {
     shader: look?.shader,
     uniform: framedUniform(k, look, RUN_BODY_SPRITE)
   })
-  HeroLegs.drawFront(legs, opacity, legsLook(look))
+  HeroLegs.drawFront(legs, opacity, legsLook(look, legs))
 }
 //
-// The look his legs are drawn with (setLook: their own, else the body's).
+// The look his legs are drawn with (setLook: their own, else the body's),
+// told where their bones lie now if it asks (u_bones: HeroLegs.bonesInto).
 //
-function legsLook(look) {
-  return look?.legs ?? look
+function legsLook(look, legs) {
+  const own = look?.legs ?? look
+  own?.uniform?.u_bones && HeroLegs.bonesInto(legs, own.uniform.u_bones)
+  return own
 }
 //
 // A frame's eyes into a look's uniforms (see eyeSpots): the first two,

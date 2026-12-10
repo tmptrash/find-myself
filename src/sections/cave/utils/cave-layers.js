@@ -64,6 +64,14 @@ const MARK_W = 2
 const BONE_W = 1.5
 const JOINT_R = 1.6
 const LEG_PTS = 3
+//
+// The hero's skeleton (watched): his spine from HERO_HEAD px over his
+// middle down to the middle between his hips, on to each hip, and each
+// leg hip to knee to foot (his legs as they stand or run now).
+//
+const HERO_HEAD = 22
+const SPINE_PTS = 3
+const HERO_LEG_PTS = 4
 const TRACK_W = 2
 const FOLD = ['−', '+']
 const FOLD_KEY = { LAYERS: 'layers', WATCH: 'watch' }
@@ -299,6 +307,10 @@ export function onDraw(inst) {
   inst.hidden[LAYER.TRACK] || drawTrack(inst)
   const animal = inst.watched?.animal
   if (!animal) return
+  if (animal.character) {
+    drawHero(inst, animal)
+    return
+  }
   let drawn = drawChain(inst, animal.mx ?? animal.xs, animal.my ?? animal.ys) + drawChain(inst, animal.sx, animal.sy)
   for (const part of Object.values(animal)) drawn += drawLeg(inst, part)
   for (const arm of animal.arms ?? []) drawn += drawSpine(inst, arm.spine)
@@ -416,6 +428,30 @@ function drawBones(inst, pts) {
   inst.k.drawLines({ pts, width: BONE_W, color: inst.mark })
   for (let i = 0; i < pts.length; i++) inst.k.drawCircle({ pos: pts[i], radius: JOINT_R, color: inst.joint })
   return 1
+}
+//
+// The hero's skeleton (see HERO_HEAD), while he is about.
+//
+function drawHero(inst, hero) {
+  const ch = hero.character
+  if (!ch?.exists?.()) return
+  const legs = hero.runPoseOn ? hero.legs : hero.standLegsOn ? hero.standLegs : null
+  const dy = legs?.bodyDy ?? 0
+  const set = legs?.legs ?? []
+  const hipY = set.length ? set.reduce((sum, leg) => sum + leg.hy, 0) / set.length : ch.pos.y + dy
+  const spine = poolOf(inst, SPINE_PTS)
+  spine[0].set(ch.pos.x, ch.pos.y + dy - HERO_HEAD)
+  spine[1].set(ch.pos.x, ch.pos.y + dy)
+  spine[2].set(ch.pos.x, hipY)
+  drawBones(inst, spine)
+  set.forEach(leg => {
+    const pts = poolOf(inst, HERO_LEG_PTS)
+    pts[0].set(ch.pos.x, hipY)
+    pts[1].set(leg.hx, leg.hy)
+    pts[2].set(leg.kx, leg.ky)
+    pts[3].set(leg.fx, leg.fy)
+    drawBones(inst, pts)
+  })
 }
 //
 // A set of legs (cave-eco-legs.js: hips, knees, feet) as bones.

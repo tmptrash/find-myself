@@ -121,7 +121,7 @@ const COMPANION_CHANCE = 0.7
 const COMPANION_SIZE = 0.5
 const COMPANION_SIZE_RANGE = 0.25
 const COMPANION_DX = 0.4
-const COMPANION_SHIFT = 0.35
+const COMPANION_SHIFT = 0.45
 const FOOT_COUNT = 2
 const FOOT_COUNT_RANGE = 1
 //
@@ -129,16 +129,24 @@ const FOOT_COUNT_RANGE = 1
 // them only OUT..+RANGE: lying out in the water), a large one
 // ANCHOR_SINK..+RANGE, a pebble PEBBLE_SINK; turned toward its seat (its
 // foot toward the soil, SEAT_SHARE of the way, never past SEAT_TILT) and
-// up to TILT either way on top.
+// up to TILT either way on top. WEDGE_CHANCE of the groups are wedged
+// into the bank as a whole, WEDGE..+RANGE px past the shore, and every
+// stone (in a group or not) up to SCATTER px more or less than its group
+// (never out of the shore): no two clusters sit alike, none of them in a
+// neat row.
 //
-const SINK = 0.35
-const SINK_RANGE = 0.3
-const OUT_CHANCE = 0.18
+const SINK = 0.45
+const SINK_RANGE = 0.4
+const OUT_CHANCE = 0.1
 const OUT = 0.12
 const OUT_RANGE = 0.12
-const ANCHOR_SINK = 0.45
-const ANCHOR_SINK_RANGE = 0.15
-const PEBBLE_SINK = 0.55
+const ANCHOR_SINK = 0.55
+const ANCHOR_SINK_RANGE = 0.2
+const PEBBLE_SINK = 0.65
+const WEDGE_CHANCE = 0.6
+const WEDGE = 3
+const WEDGE_RANGE = 14
+const SCATTER = 7
 const SEAT_TILT = 0.55
 const SEAT_SHARE = 0.7
 const TILT = 0.3
@@ -170,17 +178,17 @@ const BLOT_ALPHA = 0.4
 const BLOT_W = 0.75
 const BLOT_H = 0.6
 //
-// DEEP_CHANCE of the groups run on into the bank: one stone of them
-// DEEP_IN..+RANGE px further into the soil than the shore, drier
-// (DEEP_DRY of its tint). On the bank's front over the water (DRY_FROM..
-// DRY_TO px in from its face) DRY_COUNT dry stones DRY_H..+RANGE px high
-// set in its soil, DRY_UNDER px under its top and DRY_ABOVE px over the
-// water (none where less room is left than a pebble's): the lightest of
-// the shore.
+// The groups run on into the bank: none to DEEP_MAX stones of each, as
+// it falls, DEEP_IN..+RANGE px further into the soil than the group,
+// drier (DEEP_DRY of its tint). On the bank's front over the water
+// (DRY_FROM..DRY_TO px in from its face) DRY_COUNT dry stones DRY_H..
+// +RANGE px high set in its soil, DRY_UNDER px under its top and
+// DRY_ABOVE px over the water (none where less room is left than a
+// pebble's): the lightest of the shore.
 //
-const DEEP_CHANCE = 0.35
-const DEEP_IN = 3
-const DEEP_IN_RANGE = 8
+const DEEP_MAX = 4
+const DEEP_IN = 2
+const DEEP_IN_RANGE = 16
 const DEEP_DRY = 0.4
 const DRY_FROM = 4
 const DRY_TO = 34
@@ -414,7 +422,7 @@ function shore(hollow, seed) {
   }
   const anchors = ANCHORS.map(share => {
     const at = Math.max(0, Math.min(total, share * total + (rng() * 2 - 1) * ANCHOR_JITTER))
-    return seat(line, rng, at, sizeAt(line, rng, at, ANCHOR_H, ANCHOR_H_RANGE), ANCHOR_SINK + rng() * ANCHOR_SINK_RANGE)
+    return seat(line, rng, at, sizeAt(line, rng, at, ANCHOR_H, ANCHOR_H_RANGE), ANCHOR_SINK + rng() * ANCHOR_SINK_RANGE, wedgeOf(rng, 0))
   })
   const free = row.filter(pc => !anchors.some(a => Math.hypot(pc.x - a.x, pc.y - a.y) < a.w * ANCHOR_CLEAR))
   const feet = anchors.flatMap(a => atFoot(line, rng, a))
@@ -422,23 +430,26 @@ function shore(hollow, seed) {
 }
 //
 // A group of stones along the shore from `from` to `to` (each touching
-// the last, COMPANION_CHANCE of them with a smaller one beside it),
-// maybe one of them run on into the bank; returns where it ends.
+// the last, COMPANION_CHANCE of them with a smaller one beside it), maybe
+// wedged into the bank as a whole, every stone at a depth of its own; and
+// a few of it run on into the bank; returns where it ends.
 //
 function group(line, rng, from, to, row, deep) {
+  const wedge = rng() < WEDGE_CHANCE ? WEDGE + rng() * WEDGE_RANGE : 0
   let s = from
   while (s < to) {
     const medium = rng() < MEDIUM_SHARE
     const size = sizeAt(line, rng, s, medium ? MEDIUM_H : SMALL_H, medium ? MEDIUM_H_RANGE : SMALL_H_RANGE)
     const step = size.w * HALF * (PACK + rng() * PACK_RANGE)
     const sink = sinkOf(rng)
-    row.push(seat(line, rng, s + step, size, sink))
-    rng() < COMPANION_CHANCE && row.push(companion(line, rng, s + step, size, sink))
+    row.push(seat(line, rng, s + step, size, sink, wedgeOf(rng, wedge)))
+    rng() < COMPANION_CHANCE && row.push(companion(line, rng, s + step, size, sink, wedgeOf(rng, wedge)))
     s += step * 2
   }
-  if (rng() < DEEP_CHANCE) {
+  const count = Math.floor(rng() * (DEEP_MAX + 1))
+  for (let i = 0; i < count; i++) {
     const at = from + (s - from) * rng()
-    deep.push(seat(line, rng, at, sizeAt(line, rng, at, SMALL_H, SMALL_H_RANGE + MEDIUM_H_RANGE), 1, DEEP_IN + rng() * DEEP_IN_RANGE))
+    deep.push(seat(line, rng, at, sizeAt(line, rng, at, SMALL_H, SMALL_H_RANGE + MEDIUM_H_RANGE), 1, wedge + DEEP_IN + rng() * DEEP_IN_RANGE, true))
   }
   return s
 }
@@ -449,7 +460,7 @@ function group(line, rng, from, to, row, deep) {
 function bond(line, rng, s, row) {
   const at = s + BOND + rng() * BOND_RANGE
   const size = sizeAt(line, rng, at, MEDIUM_H, MEDIUM_H_RANGE)
-  row.push(seat(line, rng, at + size.w * HALF, size, sinkOf(rng)))
+  row.push(seat(line, rng, at + size.w * HALF, size, sinkOf(rng), wedgeOf(rng, 0)))
   return at + size.w + BOND + rng() * BOND_RANGE
 }
 //
@@ -459,7 +470,7 @@ function bond(line, rng, s, row) {
 function gap(line, rng, s, row) {
   const end = s + GAP_LEN + rng() * GAP_LEN_RANGE
   for (let at = s + GRAVEL_GAP * rng(); at < end; at += GRAVEL_GAP + rng() * GRAVEL_GAP_RANGE) {
-    rng() < PEBBLE_CHANCE && row.push(seat(line, rng, at, sizeAt(line, rng, at, PEBBLE_H, PEBBLE_H_RANGE), PEBBLE_SINK))
+    rng() < PEBBLE_CHANCE && row.push(seat(line, rng, at, sizeAt(line, rng, at, PEBBLE_H, PEBBLE_H_RANGE), PEBBLE_SINK, wedgeOf(rng, 0)))
   }
   return end
 }
@@ -467,18 +478,25 @@ function sinkOf(rng) {
   return rng() < OUT_CHANCE ? OUT + rng() * OUT_RANGE : SINK + rng() * SINK_RANGE
 }
 //
+// How far past the shore a stone is wedged: its group's wedge, up to
+// SCATTER px more or less (never out of the shore).
+//
+function wedgeOf(rng, wedge) {
+  return Math.max(0, wedge + (rng() * 2 - 1) * SCATTER)
+}
+//
 // A smaller stone beside one of a group (COMPANION_SIZE..+RANGE of its
 // size, up to COMPANION_DX of its width along the shore either way): in
 // front of it, out in the water, or behind it in the soil (COMPANION_SHIFT
 // of its depth either way).
 //
-function companion(line, rng, s, size, sink) {
+function companion(line, rng, s, size, sink, wedge) {
   const at = s + (rng() * 2 - 1) * size.w * COMPANION_DX
   const share = COMPANION_SIZE + rng() * COMPANION_SIZE_RANGE
   const shift = (rng() < HALF ? -1 : 1) * COMPANION_SHIFT
   const name = STONES[Math.floor(rng() * STONES.length)]
   const h = size.h * share
-  return seat(line, rng, at, { name, h, w: Atlas.widthAt(name, h) }, Math.max(OUT, Math.min(1, sink + shift)))
+  return seat(line, rng, at, { name, h, w: Atlas.widthAt(name, h) }, Math.max(OUT, Math.min(1, sink + shift)), wedge)
 }
 //
 // Small stones at a large one's foot: FOOT_COUNT..+RANGE of them, out in
@@ -505,20 +523,21 @@ function sizeAt(line, rng, s, from, range) {
 }
 //
 // A stone set into the soil at a point of the shore: `sink` of its depth
-// across the shore in the soil (`deeper` px more: run on into the bank),
-// turned toward its seat; wet under the surface (the damp soil round its
-// seat too, when it lies on the shore), dry over it.
+// across the shore in the soil, `wedge` px further in (`inBank`: one run
+// on into the bank, drier), turned toward its seat; wet under the surface
+// (the damp soil round its seat too, unless it lies in the bank), dry
+// over it.
 //
-function seat(line, rng, s, size, sink, deeper = 0) {
+function seat(line, rng, s, size, sink, wedge = 0, inBank = false) {
   const p = pointAt(line, s)
   const angle = seatAngle(p) + (rng() * 2 - 1) * TILT
   const reach = reachAlong(size, angle, p.nx, p.ny)
-  const into = reach * (2 * sink - 1) + deeper
+  const into = reach * (2 * sink - 1) + wedge
   const x = p.x + p.nx * into
   const y = p.y + p.ny * into
-  const tint = tintAt(y) * (deeper ? DEEP_DRY : 1)
+  const tint = tintAt(y) * (inBank ? DEEP_DRY : 1)
   const wet = y > Layout.LAKE_SURFACE_Y
-  const blot = wet && !deeper ? { x: p.x, y: p.y, angle: Math.atan2(p.nx, -p.ny), rx: size.w * BLOT_W, ry: size.h * BLOT_H } : null
+  const blot = wet && !inBank ? { x: p.x + p.nx * wedge, y: p.y + p.ny * wedge, angle: Math.atan2(p.nx, -p.ny), rx: size.w * BLOT_W, ry: size.h * BLOT_H } : null
   return shoreStone(size, x, y, angle, rng() < FLIP_CHANCE, { s, nx: p.nx, ny: p.ny, reach, tint, wet, blot })
 }
 //

@@ -54,6 +54,7 @@ const AREA = {
   h: D.y2 - D.y1,
   outline: D.outline,
   feather: D.feather,
+  band: D.band,
   coverAt: () => 1,
   halo: (x, y) => 1 - ramp(D.lake.full, D.lake.edge, Math.hypot(x - D.lake.x, y - D.lake.y)),
   depthAt: x => ramp(D.deepFrom, D.deep, x),
@@ -96,7 +97,8 @@ export function create(cfg) {
     lights: () => lightsOf(inst),
     shades: cfg.shades,
     ambient: cfg.ambient,
-    getView: cfg.getView
+    getView: cfg.getView,
+    edge: C.edge
   })
   new URLSearchParams(window.location.search).get(URL_FLAG) === FLAG_ON && startTest(inst)
   return inst

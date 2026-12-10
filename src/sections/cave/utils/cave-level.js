@@ -372,7 +372,7 @@ const Z_HAGGY = Z_FRONT + 0.2
 const Z_BLOOD = Z_HAGGY + 0.01
 const Z_DEATH_FLIES = Z_FRONT + 0.25
 const Z_DARK = Z_FRONT + 0.7
-const Z_SHROOM_GLOW = Z_DARK + 0.05
+const Z_OVER_DARK = Z_DARK + 0.05
 const Z_FRAME = CFG.visual.zIndex.ui - 1
 const Z_GIANT_DEBUG = Z_FRAME - 1
 const Z_LAYERS = Z_FRAME - 2
@@ -1108,7 +1108,7 @@ function build(k, opts) {
   createBodies(inst)
   createJumpers(inst)
   inst.glowShroom = GlowShroom.create(k)
-  inst.dark = Dark.create({ k, z: Z_DARK, getView, aphids: () => (shows(inst, Layers.LAYER.GLOW_APHID) ? inst.eco.aphids : NO_PREY), shades: out => darkShades(inst, out), ambient: () => inst.darkLift, lamps: inst.glowShroom ? [GlowShroom.lightOf(inst.glowShroom)] : [] })
+  inst.dark = Dark.create({ k, z: Z_DARK, getView, aphids: () => (shows(inst, Layers.LAYER.GLOW_APHID) ? inst.eco.aphids : NO_PREY), shades: out => darkShades(inst, out), ambient: () => inst.darkLift, lamps: [...(inst.glowShroom ? [GlowShroom.lightOf(inst.glowShroom)] : []), ...Pool.lampsOf(inst.pool)] })
   setMovingLines(inst)
   spawnHero(inst, startPose(inst))
   createHud(inst)
@@ -3125,7 +3125,8 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_LAKE_SURFACE), { draw: () => drawLakeSurface(inst) }])
   k.add([k.z(Z_ECO), { draw: () => Eco.onDraw(inst.eco, inst.drawView) }])
   k.add([k.z(Z_ECO), { draw: () => inst.glowShroom && GlowShroom.onDraw(inst.glowShroom) }])
-  k.add([k.z(Z_SHROOM_GLOW), { draw: () => inst.glowShroom && GlowShroom.onDrawGlow(inst.glowShroom) }])
+  k.add([k.z(Z_OVER_DARK), { draw: () => inst.glowShroom && GlowShroom.onDrawGlow(inst.glowShroom) }])
+  k.add([k.z(Z_OVER_DARK), { draw: () => Pool.onDrawGlow(inst.pool) }])
   k.add([k.z(Z_STONE), { draw: () => Stone.onDraw(inst.stone, inst.drawView) }])
   k.add([k.z(Z_NEWTS), { draw: () => Eco.onDrawNewts(inst.eco, inst.drawView) }])
   k.add([k.z(Z_NEWT_PLANTS), { draw: () => shows(inst, Layers.LAYER.ROCK_PLANTS) && Front.onDraw(inst.front, inst.drawView, Front.FRONT_PART.ROCK_PLANTS) }])

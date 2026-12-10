@@ -1,9 +1,11 @@
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { seamFringeOffset } from '../../forest/utils/forest-soil-seam.js'
+import { getRGB } from '../../../utils/helper.js'
 import * as Lake from '../../../components/lake.js'
 import * as Water from '../../../components/water.js'
 import { CAVE_CFG } from '../cfg.js'
+import * as CaveGlow from './cave-glow.js'
 import * as Layout from './cave-layout.js'
 import * as Platform from './cave-platform.js'
 import * as Sand from './cave-sand.js'
@@ -55,6 +57,27 @@ const SAND_SEED = 7750
 const SAND_GRAIN_SEED = 7760
 const SAND_SPRITE = 'cave0-pool-sand-v1'
 const ALGAE = [{ t: 0.3, kind: 'grass' }, { t: 0.78, kind: 'grass' }]
+//
+// It glows a little (the silt stirring in it): in the dark a faint lamp
+// every LAMP_GAP px along it (LAMP_UP px over its level, LAMP_REACH px
+// round, LAMP_POWER strong, flickering LAMP_FLICKER of it), and over the
+// dark a flat sheen on the water — HALO_WIDE of its width across,
+// HALO_SQUASH as tall, HALO_DOWN px under its level, HALO_ALPHA, breathing
+// BREATH of that at BREATH_HZ.
+//
+const LAMP_GAP = 110
+const LAMP_UP = 4
+const LAMP_REACH = 230
+const LAMP_POWER = 1.2
+const LAMP_FLICKER = 0.1
+const HALO_WIDE = 0.65
+const HALO_SQUASH = 0.28
+const HALO_DOWN = 10
+const HALO_ALPHA = 0.24
+const BREATH = 0.3
+const BREATH_HZ = 0.25
+const HALF = 0.5
+const TAU = Math.PI * 2
 const bakedFor = new WeakMap()
 
 /**
@@ -87,7 +110,28 @@ export function create(k) {
   const sand = bakedFor.get(k) ?? bakeSand(k, look, bedAt, water.x1, water.x2 - 1, spec.level)
   bakedFor.set(k, sand)
   const algae = Lake.createAlgaeField(k, { paint: COLORS.paint, x1: water.x1, x2: water.x2, surfaceY: spec.level, bedAt: x => Sand.topAt(look, bedAt, x), tufts: ALGAE })
-  return { k, water, x1: water.x1, x2: water.x2, level: spec.level, floor, sand, algae, bank: bankShape(k, water.x1, water.x2, spec.level) }
+  return { k, water, x1: water.x1, x2: water.x2, level: spec.level, floor, sand, algae, bank: bankShape(k, water.x1, water.x2, spec.level), halo: getRGB(k, COLORS.glowHalo), glow: CaveGlow.create(k) }
+}
+
+/**
+ * Its faint lamps in the dark (see LAMP_GAP), as Darkness.makeLight takes them.
+ * @param {Object} inst - Pool instance
+ * @returns {Array<{x: number, y: number, r: number, power: number, color: string, flicker: number}>}
+ */
+export function lampsOf(inst) {
+  const n = Math.max(1, Math.round((inst.x2 - inst.x1) / LAMP_GAP))
+  const gap = (inst.x2 - inst.x1) / n
+  return Array.from({ length: n }, (_, i) => ({ x: inst.x1 + gap * (i + HALF), y: inst.level - LAMP_UP, r: LAMP_REACH, power: LAMP_POWER, color: COLORS.glow, flicker: LAMP_FLICKER }))
+}
+
+/**
+ * Draws its sheen over the water (over the dark: it glows by itself).
+ * @param {Object} inst - Pool instance
+ */
+export function onDrawGlow(inst) {
+  const breath = 1 - BREATH * (HALF + HALF * Math.sin(inst.k.time() * BREATH_HZ * TAU))
+  const r = (inst.x2 - inst.x1) * HALO_WIDE
+  CaveGlow.drawGlow(inst.k, (inst.x1 + inst.x2) * HALF, inst.level + HALO_DOWN, r, inst.halo, HALO_ALPHA * breath, HALO_SQUASH)
 }
 
 /**

@@ -3,11 +3,13 @@ import { getRGB } from '../../../utils/helper.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from '../utils/cave-atlas.js'
 import * as CaveGlow from '../utils/cave-glow.js'
+import * as Ground from '../utils/cave-ground.js'
 import * as Layout from '../utils/cave-layout.js'
 //
 // The glowing mushrooms on the prong (Layout.GLOW_SHROOM): the plants
-// sheet's glowing cluster (PIECE) standing on the prong's top, its foot
-// SINK px into it, baked once per live k at BAKE_OVER times its size
+// sheet's glowing cluster (PIECE) standing on the prong's soil as drawn
+// (Ground.topAt: lower than its layout line, which its grass reaches up
+// to), its foot SINK px into it, baked once per live k at BAKE_OVER times its size
 // (grained, smoothly sampled: a texture of its own). Over the dark a soft
 // glow round their caps (CAP_UP of its height over its foot, HALO px
 // round, HALO_ALPHA, breathing BREATH of that at BREATH_HZ) shows them lit
@@ -42,7 +44,7 @@ export function create(k) {
   if (!size) return null
   const spot = Layout.GLOW_SHROOM
   const prong = Layout.PLATFORMS.find(p => p.id === spot.on)
-  const y = Layout.topAt(prong, spot.x) + SINK
+  const y = Ground.topAt(prong, spot.x) + SINK
   return {
     k,
     x: spot.x,

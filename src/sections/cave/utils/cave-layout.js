@@ -461,13 +461,17 @@ const LAKE_EYE_ROOT = [[2420, 812], [2438, 830], [2463, 853], [2492, 899], [2524
 //   across the shaft under the corridor's end, where the way down leaves
 //   the dark, and from past the depths' right wall (well into its soil)
 //   all the way down under the chamber, to the world's bottom; its edge
-//   feathered `feather` px;
+//   feathered `feather` px. That outline is the dark's air: in the soil the
+//   dark goes only `band` px deep along every face of it (then fades out
+//   over `feather` more) — parallel to every floor, ceiling and wall —,
+//   the soil past that as lit as outside the dark;
 // - and round the upper lake (`lake`: its middle; the halo of the map's
 //   rect, over the tongue and on every side of it): all dark within `full`
 //   px of it, none past `edge`, eased between — the tongue's floor the
 //   darker the farther right along it.
-// Left of `deepFrom` it deepens on to `deep`. The rect its map covers:
-// x1 … x2, y1 … y2 (up over the world's top: the upper lake's).
+// Left of `deepFrom` — the corridor past the chamber's stalk-eye on its
+// mound — it deepens on to `deep`. The rect its map covers: x1 … x2,
+// y1 … y2 (up over the world's top: the upper lake's).
 //
 const TONGUE_SINK = 60
 export const DARK = {
@@ -483,8 +487,9 @@ export const DARK = {
   ],
   lake: { x: (UPPER_LAKE.x1 + UPPER_LAKE.x2) / 2, y: 110, full: 250, edge: 1800 },
   feather: 90,
-  deepFrom: 3000,
-  deep: 1000
+  band: 120,
+  deepFrom: 2950,
+  deep: 2300
 }
 //
 // The holes in the ceiling the upper lake's channels come out of: now and

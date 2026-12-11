@@ -35,7 +35,7 @@ const PURSUIT_POSE_EASE = 6
 const HERO_BLIND_STATES = ['feast', 'flee', 'coast']
 
 //
-// Off the ground line the crawler drifts back to its home mushroom, not a
+// Off the ground line the crawler drifts back to its home (homeX), not a
 // straight patrol: speed and facing keep changing on the way.
 //
 const ROAM_SPEEDS = [0, 18, 34, 52, 74]

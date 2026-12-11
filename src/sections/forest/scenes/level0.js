@@ -1084,6 +1084,15 @@ const PREDATOR_CAVE_MOUTH_PAD = 24
 // How far left of the right big (shore) tree's trunk the idle centipede roams
 const PREDATOR_ROAM_PAST_TREE_PX = 90
 //
+// The idle centipede keeps off the bomb trees: its roam strip ends — its
+// home is — PREDATOR_BOMB_TREE_CLEAR_PX short of the leftmost one (no
+// farther right than the right mushroom). Left to itself it never goes up
+// to them; it gets there only hunting the hero or carrying him on its
+// stick, and only carrying him it shakes their bombs loose
+// (SpikyTomato.onPredatorPass).
+//
+const PREDATOR_BOMB_TREE_CLEAR_PX = 140
+//
 // Predator only tracks the hero when feet sit on the same ground band (branch / cave / air are other planes).
 //
 const FOREST_PREDATOR_HERO_VERTICAL_BAND_PX = 46
@@ -1631,10 +1640,11 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     decorAtlas.build(k)
     if (await forestBootstrapPause(bootstrap, 54, session)) return
     const predatorPatrolBounds = computeForestPredatorPatrolBounds(lakeX2)
+    const bombTreeXs = earTreeSpots.map(spot => spot.x)
     const predator = Predator.create({
       k,
-      x: trampX,
-      homeX: trampX,
+      x: predatorHomeX(trampX, bombTreeXs),
+      homeX: predatorHomeX(trampX, bombTreeXs),
       roamLeftX: predatorRoamLeftX(trampX),
       dir: -1,
       minX: predatorPatrolBounds.minX,
@@ -1723,6 +1733,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       rockObjs,
       mushObjs,
       predator,
+      bombTreeXs,
       touchDeathHandled: false,
       touchDeathCount: 0,
       predatorDeathCount: 0,
@@ -6489,12 +6500,13 @@ function onUpdate(inst) {
   tickForestTreeFruits(inst, k.dt(), FLOOR_Y)
   inst.spikyTomatoes && SpikyTomato.onUpdate(inst.spikyTomatoes, k.dt())
   inst.shoreFallTwigs && HorizFallTwig.tickTwigPredatorRide(inst.shoreFallTwigs, k.dt())
-  inst.predator && (inst.predator.homeX = inst.trampState?.x ?? inst.predator.homeX)
+  inst.predator && (inst.predator.homeX = predatorHomeX(inst.trampState?.x ?? inst.predator.homeX, inst.bombTreeXs))
   inst.budCine && BudCine.onUpdate(inst.budCine, k.dt(), !inst.deathHandled && !inst.drowning)
   inst.predator && !inst.predator.obj?.hidden && Predator.update(inst.predator, k.dt())
   syncPredatorStickDrawOrder(inst)
   syncTrampsBehindPredator(inst)
-  inst.spikyTomatoes && inst.predator && !inst.predator.obj?.hidden && SpikyTomato.onPredatorPass(inst.spikyTomatoes, inst.predator.x)
+  inst.spikyTomatoes && inst.predator && !inst.predator.obj?.hidden &&
+    SpikyTomato.onPredatorPass(inst.spikyTomatoes, inst.predator.x, HorizFallTwig.isHeroRidingPredator(inst.shoreFallTwigs, inst.heroInst?.character))
   tickForestGrass(inst, k.dt())
   inst.shoreFallTwigs && HorizFallTwig.onUpdate(
     inst.shoreFallTwigs, k.dt(), FLOOR_Y, inst.predator, inst.heroInst?.character
@@ -6708,6 +6720,14 @@ function onUpdate(inst) {
 function predatorRoamLeftX(trampX) {
   const shoreTrunkX = forestShoreTreeTrunkXFromTramp(trampX)
   return shoreTrunkX == null ? null : shoreTrunkX - PREDATOR_ROAM_PAST_TREE_PX
+}
+//
+// The idle centipede's home, the right end of its roam strip: the right
+// mushroom, or short of the leftmost bomb tree where that is nearer (see
+// PREDATOR_BOMB_TREE_CLEAR_PX).
+//
+function predatorHomeX(trampX, bombTreeXs) {
+  return bombTreeXs.reduce((home, x) => Math.min(home, x - PREDATOR_BOMB_TREE_CLEAR_PX), trampX)
 }
 function computeForestPredatorPatrolBounds(lakeX2) {
   const crack = getCrackZone(WORLD_W, FLOOR_Y)

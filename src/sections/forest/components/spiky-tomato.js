@@ -22,7 +22,8 @@ const TOMATO_TURN_SEED_STEP = 0.618
 const TOMATO_LAND_RADIUS = 120
 const TOMATO_HITS_TO_DROP = 2
 //
-// The centipede brushes a tree when it crosses this far from the trunk.
+// The centipede carrying the hero brushes a tree when it crosses this far
+// from the trunk.
 //
 const TOMATO_PREDATOR_TOUCH_RADIUS = 55
 //
@@ -112,17 +113,20 @@ export function onHeroLanded(inst, heroX) {
 }
 
 /**
- * The centipede is at predX: each time it enters a tree's trunk zone it
- * jolts that tree like a hero's landing does.
+ * The centipede is at predX: each time it enters a tree's trunk zone with
+ * the hero riding on its back it jolts that tree like a hero's landing
+ * does. With no rider it brushes past and nothing falls: left to itself
+ * (roaming, hunting him, running from a burst) it shakes no bomb loose.
  * @param {Object} inst - Bomb inst
  * @param {number} predX - Centipede world X
+ * @param {boolean} ridden - The hero stands on the stick on its back
  */
-export function onPredatorPass(inst, predX) {
+export function onPredatorPass(inst, predX, ridden) {
   inst.tomatoes.forEach(tomato => {
     const inside = Math.abs(inst.earTrees.trees[tomato.index].x - predX) <= TOMATO_PREDATOR_TOUCH_RADIUS
     const entered = inside && !tomato.predatorInside
     tomato.predatorInside = inside
-    entered && tomato.state === STATE_HANG && joltTomato(inst, tomato)
+    entered && ridden && tomato.state === STATE_HANG && joltTomato(inst, tomato)
   })
 }
 

@@ -10,8 +10,11 @@ import { FOREST_PAL, forestRgb } from './forest-palette.js'
 // knocks loose from the start branch; it falls, rests and is eaten.
 //
 // Fallen anchor fruit vanishes after this if the centipede never claims it.
+// Its thud on the ground is heard FALL_HEAR px from the hero, quieter the
+// farther it is (Sound.heard).
 //
 const FRUIT_GROUND_LINGER_SEC = 10
+const FALL_HEAR = CFG.audio.hear.splash
 //
 // Bites on a picture fruit are round, like real bites, taken off the side
 // facing the eater. Each bite moves that side's front line toward the far
@@ -815,7 +818,7 @@ function stepFallingFruit(fruit, dt, floorY, levelInst) {
       fruit._restFloorY = restY + fruit.r - FRUIT_GROUND_SINK
       fruit.fromAnchorDrop && !fruit._anchorFallSoundPlayed &&
         levelInst?.sound &&
-        (fruit._anchorFallSoundPlayed = true, Sound.playForestAppleSoftFall(levelInst.sound))
+        (fruit._anchorFallSoundPlayed = true, Sound.playForestAppleSoftFall(levelInst.sound, Sound.heard(levelInst.sound, fruit.x, fruit.y, FALL_HEAR)))
       const nextVy = applyFruitGroundImpact(fruit, fruit.vy)
       fruit.vy = nextVy
       fruit.airborne = nextVy !== 0

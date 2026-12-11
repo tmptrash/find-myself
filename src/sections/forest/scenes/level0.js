@@ -3,6 +3,7 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as Hero from '../../../components/hero.js'
 import { set, get } from '../../../utils/progress.js'
 import * as Sound from '../../../utils/sound.js'
+import * as Hearing from '../../../utils/hearing.js'
 import { initTouchInput, isTouchDevice } from '../../../utils/touch-input.js'
 import { hudLeftWorldX } from '../../../utils/fullscreen.js'
 import * as TouchControls from '../../../utils/touch-controls.js'
@@ -97,6 +98,8 @@ import * as EyeFlower from '../components/eye-flower.js'
 import * as SoilSeam from '../utils/forest-soil-seam.js'
 import * as Lake from '../../../components/lake.js'
 import * as DeathFireflies from '../../../components/death-fireflies.js'
+import * as BittenHero from '../../../components/bitten-hero.js'
+import * as CaveSound from '../../cave/utils/cave-sound.js'
 import * as CaveScene from '../../cave/utils/cave-scene.js'
 import * as Underground from '../utils/forest-underground.js'
 import * as BushStrip from '../utils/forest-bush-strip.js'
@@ -366,15 +369,22 @@ const RESPAWN_BLINK_SEC = CFG.game.respawnBlinkSec
 //
 const HERO_TRAMPOLINE_SPAWN_CLEARANCE = 20
 //
-// Touching the predator or falling on the spikes is fatal — same
-// disintegration flow as any other level's death, then in-level respawn.
-// Killed on land the hero breaks into DEATH_FIREFLY_COUNT white fireflies
-// where he was (components/death-fireflies.js, drawn at DEATH_FIREFLY_Z
-// over the world), lining up along his outline first; drowned, he just
-// sinks out of sight.
+// Touching the predator is fatal, and he dies as of a newt's bite in the
+// cave: out of the world at once, he is drawn where he stood, his eyes
+// shut, dented in from the centipede's side where its jaws closed
+// (components/bitten-hero.js, drawn at BITTEN_HERO_Z, over the centipede),
+// to the same wet bite (cave-sound.js playBite, DEATH_BITE_LOUD as loud,
+// on a bus with no cave echo); BittenHero.SEC later he breaks into
+// DEATH_FIREFLY_COUNT white fireflies where he was
+// (components/death-fireflies.js, drawn at DEATH_FIREFLY_Z over the
+// world), lining up along his outline first, to their sparkle
+// (playSparkBurst) — then the in-level respawn. Drowned, he just sinks out
+// of sight.
 //
-const DEATH_FIREFLY_COUNT = 34
+const DEATH_FIREFLY_COUNT = DeathFireflies.HERO_COUNT
 const DEATH_FIREFLY_Z = CFG.visual.zIndex.platforms + 3
+const BITTEN_HERO_Z = CFG.visual.zIndex.player
+const DEATH_BITE_LOUD = 0.45
 const HERO_TOUCH_DEATH_RESPAWN_SIDE_OFFSET = 80
 const FOREST_TOUCH_DEATH_RESPAWN_DELAY = 2.48
 //
@@ -819,6 +829,10 @@ const CAMERA_INTRO_BUBBLE_DELAY = 1
 const FOREST_PROXIMITY_SOUND_RADIUS = 120
 const FOREST_PROXIMITY_SOUND_MAX_VOLUME = CFG.audio.ambient.volume
 //
+// A trampoline mushroom's idle plop is heard this far from the hero.
+//
+const TRAMP_SNAP_HEAR = CFG.audio.hear.splash
+//
 // Drowning — land on the lake floor, then sink under the fill. The water
 // line sits a little under the ground line, so the water never stands
 // above the banks.
@@ -831,9 +845,15 @@ const PREDATOR_STICK_EXTRA_LIFT = 4
 //
 const DROWN_DESCEND_SPEED = 340
 //
-// Slow sink — the hero stays behind the lake fill and moves down until hidden.
+// Slow sink — the hero stays behind the lake fill and moves down until
+// hidden: at DROWN_UNIFIED_SINK_SPEED px/s, or as much faster as gets him
+// out of sight within DROWN_MAX_SEC s of his fall into the water (the drop
+// to the lake floor counted; the sink itself never shorter than
+// DROWN_MIN_SINK_SEC).
 //
 const DROWN_UNIFIED_SINK_SPEED = 48
+const DROWN_MAX_SEC = CFG.game.drownMaxSec
+const DROWN_MIN_SINK_SEC = 0.5
 const DROWN_RESTART_DELAY = 1.1
 //
 // Where the hero goes under: he sinks behind the lake floor's far rim
@@ -1375,6 +1395,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     const sound = Sound.create()
     Sound.startAudioContext(sound)
     sound._k = k
+    const deathSound = CaveSound.createDry(sound)
     const birdsMusic = createForestBirdsLoopAudio()
     bindForestBirdsLoopAudio(birdsMusic)
     const stopForestLoopAudio = () => {
@@ -1383,6 +1404,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       Sound.stopTrampWaterStepsLoop(sound)
       Sound.stopWaterStepsLoop(sound)
       Sound.stopPropellerHum(sound)
+      CaveSound.stop(deathSound)
     }
     const zones = loadForestZones()
     if (await forestBootstrapPause(bootstrap, 6, session)) return
@@ -1856,6 +1878,9 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     setupForestPitCaveTrampoline(inst)
     inst.footParticles = ForestFootParticles.create({ k })
     inst.deathFlies = DeathFireflies.create({ k, z: DEATH_FIREFLY_Z })
+    inst.bittenHero = BittenHero.create(k)
+    inst.deathSound = deathSound
+    k.add([k.z(BITTEN_HERO_Z), { draw: () => drawForestBittenHero(inst) }])
     inst.fps = FpsCounter.create({
       k,
       topY: FPS_HUD_TOP_Y,
@@ -2517,7 +2542,8 @@ function ensureForestBirdsBackgroundPlaying(inst) {
 // hidden discovery spots. Only the horizontal distance to the nearest spot's
 // centre matters: within FOREST_PROXIMITY_SOUND_RADIUS px to either side the
 // current grows into a steady stream the closer the hero walks to the centre
-// X, and fades back to silence outside that band. Branch and right mushroom
+// X (as every sound of the level fades with its distance: Hearing.fade),
+// and fades back to silence outside that band. Branch and right mushroom
 // pads stay silent.
 //
 function updateForestProximitySound(inst, char) {
@@ -2542,7 +2568,7 @@ function updateForestProximitySound(inst, char) {
     Sound.stopAmbient(inst.sound)
     return
   }
-  const proximity = 1 - nearestDistance / FOREST_PROXIMITY_SOUND_RADIUS
+  const proximity = Hearing.fade(1 - nearestDistance / FOREST_PROXIMITY_SOUND_RADIUS)
   !Sound.isAmbientPlaying(inst.sound) && Sound.startAmbient(inst.sound)
   Sound.setAmbientVolume(inst.sound, FOREST_PROXIMITY_SOUND_MAX_VOLUME * proximity)
 }
@@ -3633,6 +3659,15 @@ function buildForestEarTreeSpots(layoutCfg) {
   return spots
 }
 //
+// The level's sounds are heard from where the hero is (Sound.heard: the
+// farther a sound, the quieter) — from where he last was while he is gone
+// (between a death and his coming back).
+//
+function syncForestEar(inst) {
+  const pos = inst.heroInst?.character?.pos
+  pos && Sound.setEar(inst.sound, pos)
+}
+//
 // Whisper volume from how far the hero has crossed the lake toward the
 // eye-flower's island (see EyeFlower.whisperProximity).
 //
@@ -4307,13 +4342,14 @@ function drawTrampoline(k, zones, state, sprite, kind) {
 }
 //
 // A trampoline's idle squeeze; its snap back is heard only while it shows
-// on screen.
+// on screen, quieter the farther it is from the hero (TRAMP_SNAP_HEAR px:
+// gone).
 //
 function tickTrampIdleSqueeze(k, inst, state, visible) {
   if (!TrampMushroom.tickIdleSqueeze(state, k.dt()) || !visible) return
   const view = forestCameraViewXRange(k, inst, 0)
   const onScreen = !view || (state.x > view.x1 && state.x < view.x2)
-  onScreen && Sound.playTrampMushroomSnap(inst.sound)
+  onScreen && Sound.playTrampMushroomSnap(inst.sound, Sound.heard(inst.sound, state.x, state.floorY, TRAMP_SNAP_HEAR))
 }
 //
 // Walking legs — alternating stride with a short shin kick
@@ -5956,8 +5992,32 @@ function triggerForestTouchDeath(inst, cause) {
   Hero.destroy(hero)
   forestLevel0LiveHeroChar = null
   triggerForestCameraShake(inst)
-  DeathFireflies.burst(inst.deathFlies, deathX, deathY, DEATH_FIREFLY_COUNT)
+  biteForestHero(inst, deathX, deathY)
   finishForestTouchDeath(inst, cause, deathX, deathY)
+}
+//
+// The centipede's jaws have closed on the hero (his middle at x, y): the
+// wet bite, and he is drawn dented in from its side where its head is,
+// till he breaks into his fireflies (tickForestBittenHero).
+//
+function biteForestHero(inst, x, y) {
+  const pred = inst.predator
+  inst.sound._forestSfxMuted || CaveSound.playBite(inst.deathSound, DEATH_BITE_LOUD)
+  BittenHero.start(inst.bittenHero, x, y, pred ? pred.y - y : 0, pred && pred.x > x ? 1 : -1)
+}
+//
+// The bitten hero, dented deeper and deeper; at the end of it he breaks
+// into his fireflies there, to their sparkle.
+//
+function tickForestBittenHero(inst) {
+  const end = BittenHero.onUpdate(inst.bittenHero, inst.k.dt())
+  if (!end) return
+  inst.sound._forestSfxMuted || CaveSound.playSparkBurst(inst.deathSound)
+  DeathFireflies.burst(inst.deathFlies, end.x, end.y, DEATH_FIREFLY_COUNT)
+}
+function drawForestBittenHero(inst) {
+  const hero = inst.heroInst
+  hero && BittenHero.onDraw(inst.bittenHero, `${hero.spritePrefix || hero.type}_closed`)
 }
 //
 // Life-HUD bump, then in-level respawn beside the kill.
@@ -5970,7 +6030,7 @@ function finishForestTouchDeath(inst, cause, deathX, deathY) {
     inst.predatorDeathCount = (inst.predatorDeathCount || 0) + 1
   }
   inst.touchDeathRespawnWait?.cancel?.()
-  inst.touchDeathRespawnWait = inst.k.wait(FOREST_TOUCH_DEATH_RESPAWN_DELAY, () => {
+  inst.touchDeathRespawnWait = inst.k.wait(BittenHero.SEC + FOREST_TOUCH_DEATH_RESPAWN_DELAY, () => {
     inst.touchDeathRespawnWait = null
     inst.touchDeathHandled && respawnForestHeroAfterTouchDeath(inst, deathX, deathY, cause)
   })
@@ -6407,6 +6467,7 @@ function syncForestHeroTrampolinePads(inst, char, heroX, footY) {
 function onUpdate(inst) {
   const k = inst.k
   inst.fps && FpsCounter.onUpdate(inst.fps)
+  syncForestEar(inst)
   inst.zones._sceneRef = inst
   inst.zones._lake && Lake.onUpdate(inst.zones._lake)
   inst.zones.water && inst.zones._lakeBubbles && LakeBubbles.onUpdate(inst.zones._lakeBubbles)
@@ -6437,6 +6498,7 @@ function onUpdate(inst) {
     inst.shoreFallTwigs, k.dt(), FLOOR_Y, inst.predator, inst.heroInst?.character
   )
   if (inst.touchDeathHandled) {
+    tickForestBittenHero(inst)
     inst.footParticles && ForestFootParticles.onUpdate(inst.footParticles, k.dt())
     return
   }
@@ -7677,12 +7739,20 @@ function beginDrownSinkTween(inst) {
   }
   const completeDrown = () => !inst.deathHandled && finishDrowning(inst)
   if (fromY < floorY - 0.5) {
+    const dropSec = (floorY - fromY) / DROWN_DESCEND_SPEED
     runSinkPhase(fromY, floorY, DROWN_DESCEND_SPEED, () => {
-      runSinkPhase(floorY, sinkTargetY, DROWN_UNIFIED_SINK_SPEED, completeDrown)
+      runSinkPhase(floorY, sinkTargetY, drownSinkSpeed(sinkTargetY - floorY, dropSec), completeDrown)
     })
   } else {
-    runSinkPhase(fromY, sinkTargetY, DROWN_UNIFIED_SINK_SPEED, completeDrown)
+    runSinkPhase(fromY, sinkTargetY, drownSinkSpeed(sinkTargetY - fromY, 0), completeDrown)
   }
+}
+//
+// How fast the hero sinks `distance` px out of sight, `spent` s of his
+// drowning gone already (see DROWN_MAX_SEC).
+//
+function drownSinkSpeed(distance, spent) {
+  return Math.max(DROWN_UNIFIED_SINK_SPEED, distance / Math.max(DROWN_MIN_SINK_SEC, DROWN_MAX_SEC - spent))
 }
 //
 // Spawns a landing/run-start dust burst tinted to the surface under the

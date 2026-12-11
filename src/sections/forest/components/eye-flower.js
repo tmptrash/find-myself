@@ -1,5 +1,6 @@
 import { CFG } from '../../../cfg.js'
 import * as IkChain from '../../../utils/ik-chain.js'
+import * as Hearing from '../../../utils/hearing.js'
 import * as PolyBatch from '../../../utils/poly-batch.js'
 import * as HeroLegs from '../../../utils/hero-legs.js'
 import { createSeededRandom, nextSeed } from '../../../utils/seeded-random.js'
@@ -750,8 +751,10 @@ export function surfaceY(inst, x) {
 
 /**
  * 0..1 whisper loudness for a hero at world X: silent east of the lake's
- * right edge, rising evenly as he goes left toward the island, full from its water edge
- * on (at any height, so the branch over the lake counts too).
+ * right edge, rising as he goes left toward the island — by what is left
+ * of that way, as every sound of the level fades with its distance
+ * (Hearing.fade) —, full from its water edge on (at any height, so the
+ * branch over the lake counts too).
  * @param {Object|null} inst - Eye-flower inst
  * @param {number} x - World X
  * @returns {number}
@@ -759,7 +762,7 @@ export function surfaceY(inst, x) {
 export function whisperProximity(inst, x) {
   if (!inst?.visible) return 0
   const startX = Math.max(inst.whisperStartX, inst.shoreX + WHISPER_MIN_RAMP)
-  return Math.min(1, Math.max(0, (startX - x) / (startX - inst.shoreX)))
+  return Hearing.fade((startX - x) / (startX - inst.shoreX))
 }
 
 /**

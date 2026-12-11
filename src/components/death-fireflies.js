@@ -25,6 +25,9 @@ import * as HeroPicture from '../utils/hero-picture.js'
 // died over: each burst has a floor (by default the line his feet stood
 // on), and a firefly reaching FLOOR_CLEAR px over it turns back up.
 //
+// A whole hero breaks into HERO_COUNT of them, in every level.
+//
+export const HERO_COUNT = 48
 const LEG_HALF_W = 4.3
 const LEG_TUCK = 2
 const SOLID_ALPHA = 128

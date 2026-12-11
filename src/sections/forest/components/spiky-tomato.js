@@ -1,6 +1,7 @@
 import * as BombTree from '../utils/forest-bomb-tree.js'
 import * as ForestFootParticles from '../utils/forest-foot-particles.js'
 import * as Sound from '../../../utils/sound.js'
+import { CFG } from '../../../cfg.js'
 import { FOREST_PAL, forestRgb } from '../utils/forest-palette.js'
 //
 // Slowly turning bomb flower sitting in the fork of each bomb tree (its picture
@@ -24,6 +25,12 @@ const TOMATO_HITS_TO_DROP = 2
 // The centipede brushes a tree when it crosses this far from the trunk.
 //
 const TOMATO_PREDATOR_TOUCH_RADIUS = 55
+//
+// A tree's shake is heard SHAKE_HEAR px from the hero, a bomb's burst
+// BURST_HEAR px (it carries far), quieter the farther it is (Sound.heard).
+//
+const SHAKE_HEAR = CFG.audio.hear.splash
+const BURST_HEAR = CFG.audio.hear.far
 //
 // Free fall from the fork, then a shard burst on the ground line.
 //
@@ -152,7 +159,7 @@ export function onDraw(inst, opacity = 1) {
 //
 function joltTomato(inst, tomato) {
   BombTree.shake(inst.earTrees, tomato.index)
-  inst.sfx && !inst.sfx._forestSfxMuted && Sound.playForestEarTreeShake(inst.sfx)
+  inst.sfx && !inst.sfx._forestSfxMuted && Sound.playForestEarTreeShake(inst.sfx, Sound.heard(inst.sfx, tomato.x, tomato.y, SHAKE_HEAR))
   tomato.hits += 1
   tomato.hits >= TOMATO_HITS_TO_DROP && (tomato.state = STATE_FALL)
 }
@@ -183,7 +190,7 @@ function explodeTomato(inst, tomato) {
   const x = tomato.x
   const y = inst.groundY - bombHalfHeight(inst, tomato)
   ForestFootParticles.spawnLeafBurst(inst.particles, x, y, burstPalette(), TOMATO_BURST_COUNT, inst.groundY)
-  inst.sfx && !inst.sfx._forestSfxMuted && Sound.playForestTomatoExplosion(inst.sfx)
+  inst.sfx && !inst.sfx._forestSfxMuted && Sound.playForestTomatoExplosion(inst.sfx, Sound.heard(inst.sfx, x, y, BURST_HEAR))
   inst.onExplode?.(x, y)
 }
 //

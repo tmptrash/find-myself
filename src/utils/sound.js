@@ -1,4 +1,5 @@
 import { CFG } from '../cfg.js'
+import * as Hearing from './hearing.js'
 import * as Takes from './sound-takes.js'
 /**
  * Audio context singleton
@@ -84,6 +85,32 @@ const LIFE_SIGH_ATTACK = 0.14
 const LIFE_SIGH_GAIN = 0.085
 const LIFE_SIGH_SEC = 1.1
 const LIFE_SIGH_SILENT = 0.001
+//
+// The centipede's hiss as it goes for the hero: white noise through a
+// band-pass (HISS_Q) sliding down from HISS_F0 to HISS_F1 Hz — a mouth
+// opening wide —, swelling in over HISS_ATTACK s, held till HISS_HOLD s and
+// gone by HISS_SEC s, shivering HISS_FLUTTER_HZ times a second by
+// HISS_FLUTTER of its loudness (breath through a throat, not steady
+// steam); under it a faint rasp, the same noise low-passed at HISS_RASP_LP
+// Hz, HISS_RASP as loud.
+//
+const HISS_SEC = 0.8
+const HISS_ATTACK = 0.045
+const HISS_HOLD = 0.38
+const HISS_F0 = 6400
+const HISS_F1 = 3300
+const HISS_Q = 0.9
+const HISS_FLUTTER_HZ = 31
+const HISS_FLUTTER = 0.4
+const HISS_RASP_LP = 900
+const HISS_RASP = 0.3
+const HISS_SILENT = 0.001
+const HALF = 0.5
+//
+// The loudness of the centipede's footfalls eases to a new level over
+// FOOT_GAIN_SMOOTH s (it follows its distance from the hero).
+//
+const FOOT_GAIN_SMOOTH = 0.05
 //
 // Forest spiky tomato burst: noise blast, sub thump and a short shard rattle.
 //
@@ -284,6 +311,35 @@ export async function startAudioContext(inst) {
     ctx.resume()
   })
 }
+/**
+ * Sets where a level's sounds are heard from: the hero (see heard). With
+ * none set — the menu, the intro — every sound is as loud as it is made.
+ * @param {Object} instance - Sound instance from create()
+ * @param {{x: number, y: number}|null} pos - The listener's world point (null: none)
+ */
+export function setEar(instance, pos) {
+  if (!instance) return
+  instance.earPos ??= { x: 0, y: 0 }
+  instance.ear = pos ? instance.earPos : null
+  if (!pos) return
+  instance.earPos.x = pos.x
+  instance.earPos.y = pos.y
+}
+
+/**
+ * How loud a sound at (x, y) is heard by the level's listener (0 … 1), by
+ * its distance as in every level (utils/hearing.js): full right by him,
+ * gone `reach` px off; 1 while no listener is set (setEar).
+ * @param {Object} instance - Sound instance from create()
+ * @param {number} x - World X of the sound
+ * @param {number} y - World Y of the sound
+ * @param {number} reach - How far it carries (px, CFG.audio.hear)
+ * @returns {number}
+ */
+export function heard(instance, x, y, reach) {
+  return instance?.ear ? Hearing.nearOf(instance.ear, x, y, reach) : 1
+}
+
 /**
  * Keeps the live engine's own AudioContext awake as this module's is (the
  * engine plays its sounds — the menu's birds — on one of its own, which a
@@ -709,15 +765,70 @@ function playForestGroundLand(instance) {
   noiseSource.start(now)
   noiseSource.stop(now + duration)
 }
-//
-// Mutes or restores predator foot SFX (cuts active one-shots via master gain).
-//
+/**
+ * How loud the centipede's footfalls are heard (their master gain: it
+ * carries the taps already sounding too), eased so a new level never
+ * clicks.
+ * @param {Object} instance - Sound instance from create()
+ * @param {number} gain - 0 (unheard) … 1 (right by the hero)
+ */
 export function setForestPredatorFootGain(instance, gain) {
   const g = instance.predatorFootGain
   if (!g) return
-  const now = instance.audioContext.currentTime
-  g.gain.cancelScheduledValues(now)
-  g.gain.setValueAtTime(gain > 0.001 ? 1 : 0, now)
+  g.gain.setTargetAtTime(Math.max(0, Math.min(1, gain)), instance.audioContext.currentTime, FOOT_GAIN_SMOOTH)
+}
+
+/**
+ * The centipede's hiss as it goes for the hero (see HISS_SEC).
+ * @param {Object} instance - Sound instance from create()
+ * @param {number} [near=1] - How loud it is heard: 0 (far) … 1 (right by the hero)
+ */
+export function playForestPredatorHiss(instance, near = 1) {
+  const ctx = runningProceduralContext(instance)
+  if (!ctx || instance._forestSfxMuted || near <= 0) return
+  const out = instance.forestSfxGain || ctx.destination
+  const now = ctx.currentTime
+  const end = now + HISS_SEC
+  const peak = CFG.audio.sfx.predatorHiss * near
+  const noise = ctx.createBufferSource()
+  noise.buffer = createReadyTvNoiseBuffer(ctx, HISS_SEC)
+  const band = ctx.createBiquadFilter()
+  band.type = 'bandpass'
+  band.frequency.setValueAtTime(HISS_F0, now)
+  band.frequency.exponentialRampToValueAtTime(HISS_F1, end)
+  band.Q.value = HISS_Q
+  const rasp = ctx.createBiquadFilter()
+  rasp.type = 'lowpass'
+  rasp.frequency.value = HISS_RASP_LP
+  const raspGain = ctx.createGain()
+  raspGain.gain.value = HISS_RASP
+  //
+  // The flutter rides on the breath: a gain swinging round 1 - HISS_FLUTTER / 2.
+  //
+  const flutter = ctx.createOscillator()
+  const depth = ctx.createGain()
+  const breath = ctx.createGain()
+  flutter.frequency.value = HISS_FLUTTER_HZ
+  depth.gain.value = HISS_FLUTTER * HALF
+  breath.gain.value = 1 - HISS_FLUTTER * HALF
+  const env = ctx.createGain()
+  env.gain.setValueAtTime(HISS_SILENT, now)
+  env.gain.linearRampToValueAtTime(peak, now + HISS_ATTACK)
+  env.gain.setValueAtTime(peak, now + HISS_HOLD)
+  env.gain.exponentialRampToValueAtTime(HISS_SILENT, end)
+  flutter.connect(depth)
+  depth.connect(breath.gain)
+  noise.connect(band)
+  noise.connect(rasp)
+  rasp.connect(raspGain)
+  band.connect(breath)
+  raspGain.connect(breath)
+  breath.connect(env)
+  env.connect(out)
+  noise.start(now)
+  flutter.start(now)
+  noise.stop(end)
+  flutter.stop(end)
 }
 //
 // Soft tap when a predator leg plants on the ground (many legs — keep quiet).
@@ -764,29 +875,33 @@ export function playForestPredatorFootstep(instance) {
 }
 
 /**
+ * Short creak when a lip-tree rocks from a nearby landing jolt.
+ * @param {Object} instance - Sound instance from create()
+ * @param {number} [near=1] - How loud it is heard: 0 (far) … 1 (right by the hero)
+ */
+export function playForestEarTreeShake(instance, near = 1) {
+  if (!instance?.audioContext || near <= 0) return
+  playForestSoftWoodImpact(instance, instance.landGain, CFG.audio.sfx.land * 0.55 * near, 0.11)
+}
+
+/**
+ * Anchor apple knocked from the start branch — soft padded thump when it drops.
+ * @param {Object} instance - Sound instance from create()
+ * @param {number} [near=1] - How loud it is heard: 0 (far) … 1 (right by the hero)
+ */
+export function playForestAppleSoftFall(instance, near = 1) {
+  if (!instance?.audioContext || near <= 0) return
+  playForestAppleSoftImpact(instance, instance.landGain, CFG.audio.sfx.land * APPLE_THUD_VOLUME * near)
+}
+
+/**
  * Forest spiky tomato explosion — a muffled noise blast with a sub thump and a
  * few bright shard ticks scattered right after the impact.
  * @param {Object} instance - Sound instance from create()
+ * @param {number} [near=1] - How loud it is heard: 0 (far) … 1 (right by the hero)
  */
-/**
- * Short creak when a lip-tree rocks from a nearby landing jolt.
- * @param {Object} instance - Sound instance from create()
- */
-export function playForestEarTreeShake(instance) {
-  if (!instance?.audioContext) return
-  playForestSoftWoodImpact(instance, instance.landGain, CFG.audio.sfx.land * 0.55, 0.11)
-}
-
-//
-// Anchor apple knocked from the start branch — soft padded thump when it drops.
-//
-export function playForestAppleSoftFall(instance) {
-  if (!instance?.audioContext) return
-  playForestAppleSoftImpact(instance, instance.landGain, CFG.audio.sfx.land * APPLE_THUD_VOLUME)
-}
-
-export function playForestTomatoExplosion(instance) {
-  if (!instance?.audioContext) return
+export function playForestTomatoExplosion(instance, near = 1) {
+  if (!instance?.audioContext || near <= 0) return
   const ctx = instance.audioContext
   const out = instance.forestSfxGain || ctx.destination
   const now = ctx.currentTime
@@ -803,7 +918,7 @@ export function playForestTomatoExplosion(instance) {
   filter.frequency.setValueAtTime(TOMATO_BLAST_FILTER_START, now)
   filter.frequency.exponentialRampToValueAtTime(TOMATO_BLAST_FILTER_END, now + TOMATO_BLAST_DURATION)
   const noiseGain = ctx.createGain()
-  noiseGain.gain.setValueAtTime(TOMATO_BLAST_NOISE_GAIN, now)
+  noiseGain.gain.setValueAtTime(TOMATO_BLAST_NOISE_GAIN * near, now)
   noiseGain.gain.exponentialRampToValueAtTime(0.001, now + TOMATO_BLAST_DURATION)
   noise.connect(filter)
   filter.connect(noiseGain)
@@ -814,7 +929,7 @@ export function playForestTomatoExplosion(instance) {
   thump.frequency.exponentialRampToValueAtTime(TOMATO_BLAST_THUMP_END, now + TOMATO_BLAST_DURATION)
   const thumpGain = ctx.createGain()
   thumpGain.gain.setValueAtTime(0.001, now)
-  thumpGain.gain.linearRampToValueAtTime(TOMATO_BLAST_THUMP_GAIN, now + 0.015)
+  thumpGain.gain.linearRampToValueAtTime(TOMATO_BLAST_THUMP_GAIN * near, now + 0.015)
   thumpGain.gain.exponentialRampToValueAtTime(0.001, now + TOMATO_BLAST_DURATION)
   thump.connect(thumpGain)
   thumpGain.connect(out)
@@ -823,7 +938,7 @@ export function playForestTomatoExplosion(instance) {
   thump.start(now)
   thump.stop(now + TOMATO_BLAST_DURATION)
   for (let i = 0; i < TOMATO_BLAST_SHARD_COUNT; i++) {
-    playTomatoShardTick(ctx, out, now + Math.random() * TOMATO_BLAST_SHARD_SPREAD)
+    playTomatoShardTick(ctx, out, now + Math.random() * TOMATO_BLAST_SHARD_SPREAD, near)
   }
 }
 
@@ -1692,17 +1807,18 @@ export function playVineStretch(instance) {
 /**
  * A trampoline mushroom snaps back wide after an idle squeeze: a small plop.
  * @param {Object} instance - Sound instance from create()
+ * @param {number} [near=1] - How loud it is heard: 0 (far) … 1 (right by the hero)
  */
-export function playTrampMushroomSnap(instance) {
+export function playTrampMushroomSnap(instance, near = 1) {
   const ctx = runningProceduralContext(instance)
-  if (!ctx) return
+  if (!ctx || near <= 0) return
   const now = ctx.currentTime
   const end = now + TRAMP_SNAP_SEC
   const tone = ctx.createOscillator()
   tone.type = 'sine'
   tone.frequency.setValueAtTime(TRAMP_SNAP_TONE_START, now)
   tone.frequency.exponentialRampToValueAtTime(TRAMP_SNAP_TONE_END, end)
-  const toneEnv = createSoftEnvelope(ctx, now, TRAMP_SNAP_TONE_GAIN, TRAMP_SNAP_SEC)
+  const toneEnv = createSoftEnvelope(ctx, now, TRAMP_SNAP_TONE_GAIN * near, TRAMP_SNAP_SEC)
   tone.connect(toneEnv)
   toneEnv.connect(ctx.destination)
   const tick = ctx.createBufferSource()
@@ -1710,7 +1826,7 @@ export function playTrampMushroomSnap(instance) {
   const lp = ctx.createBiquadFilter()
   lp.type = 'lowpass'
   lp.frequency.value = TRAMP_SNAP_TICK_LP
-  const tickEnv = createSoftEnvelope(ctx, now, TRAMP_SNAP_TICK_GAIN, TRAMP_SNAP_TICK_SEC)
+  const tickEnv = createSoftEnvelope(ctx, now, TRAMP_SNAP_TICK_GAIN * near, TRAMP_SNAP_TICK_SEC)
   tick.connect(lp)
   lp.connect(tickEnv)
   tickEnv.connect(ctx.destination)
@@ -1892,12 +2008,12 @@ export function playOwlSound(instance, volumeMultiplier = 1) {
 //
 // One bright shard tick for the tomato burst — a damped square chirp.
 //
-function playTomatoShardTick(ctx, out, at) {
+function playTomatoShardTick(ctx, out, at, near) {
   const osc = ctx.createOscillator()
   osc.type = 'square'
   osc.frequency.setValueAtTime(TOMATO_BLAST_SHARD_FREQ_MIN + Math.random() * TOMATO_BLAST_SHARD_FREQ_RANGE, at)
   const g = ctx.createGain()
-  g.gain.setValueAtTime(TOMATO_BLAST_SHARD_GAIN, at)
+  g.gain.setValueAtTime(TOMATO_BLAST_SHARD_GAIN * near, at)
   g.gain.exponentialRampToValueAtTime(0.001, at + TOMATO_BLAST_SHARD_DURATION)
   osc.connect(g)
   g.connect(out)

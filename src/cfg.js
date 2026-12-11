@@ -128,7 +128,13 @@ export const CFG = {
     // respawnBlinkSec of them.
     //
     respawnGraceSec: 3,
-    respawnBlinkSec: 2
+    respawnBlinkSec: 2,
+    //
+    // A hero who has fallen into a lake is under and gone within
+    // drownMaxSec seconds, in every level: where the water is deep he sinks
+    // faster, to be down in its bed by then.
+    //
+    drownMaxSec: 3
   },
   controls: {
     moveLeft: ['left', 'a', 'KeyA'],       // Move left (KeyA = physical key for any layout)
@@ -906,7 +912,24 @@ export const CFG = {
       // Centipede leg taps (fractions of `step`): noise patter and low thump.
       //
       predatorFootNoise: 0.44,
-      predatorFootThump: 0.16
+      predatorFootThump: 0.16,
+      predatorHiss: MASTER_VOLUME * 0.45  // The centipede's hiss as it goes for the hero (right by him)
+      },
+    //
+    // How a sound in the world is heard by its distance from the listener
+    // (the hero), the same in every level (utils/hearing.js): full right by
+    // him, fading as the `curve` power of what is left of its reach, gone at
+    // its reach. Reaches (px), by the kind of sound.
+    //
+    hear: {
+      curve: 1.5,
+      wings: 420,      // Small wings beating
+      hop: 600,        // A small creature's leap
+      propeller: 750,  // The forest bud's propeller
+      step: 800,       // A creature's footfalls, a rustle
+      splash: 1400,    // What happens in one spot: a splash, a bite, a thud, a hiss
+      drip: 1800,      // A drop of water
+      far: 2600        // The loudest: a blast, a giant's breath
       }
     }
 }

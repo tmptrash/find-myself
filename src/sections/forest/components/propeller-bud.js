@@ -1,5 +1,7 @@
 import * as BudPicture from '../utils/forest-propeller-bud-picture.js'
 import * as Sound from '../../../utils/sound.js'
+import * as Hearing from '../../../utils/hearing.js'
+import { CFG } from '../../../cfg.js'
 import { FOREST_CFG } from '../cfg.js'
 import { FOREST_PAL } from '../utils/forest-palette.js'
 import { getRGB } from '../../../utils/helper.js'
@@ -54,11 +56,12 @@ const MAX_FRAME_DT = 0.1
 const FACE_MIN_V = 40
 const FACE_HERO_DEAD = 12
 //
-// The propeller's whirr is heard while it spins, fading out over
-// HUM_HEAR_REACH px from the hero (squared falloff); it whirrs faster by
-// HUM_RATE_PER_V per px/s of the hub's speed over its HUM_REST_RATE.
+// The propeller's whirr is heard while it spins, quieter the farther it is
+// from the hero as every sound of the level (utils/hearing.js), gone
+// HUM_HEAR px off; it whirrs faster by HUM_RATE_PER_V per px/s of the hub's
+// speed over its HUM_REST_RATE.
 //
-const HUM_HEAR_REACH = 750
+const HUM_HEAR = CFG.audio.hear.propeller
 const HUM_RATE_PER_V = 0.0009
 const HUM_REST_RATE = 1
 //
@@ -765,9 +768,10 @@ function updateFacing(inst, hero) {
 function updateHum(inst, ear) {
   if (!inst.sound) return
   const spinning = inst.spin || inst.frame !== 0
-  const near = Math.max(inst.humFloor, ear ? 1 - heroDistance(inst, ear) / HUM_HEAR_REACH : 0)
+  const head = headWorld(inst)
+  const near = Math.max(inst.humFloor, ear ? Hearing.nearOf(ear, head.x, head.y, HUM_HEAR) : 0)
   const speed = airborne(inst) ? Math.hypot(inst.prop.vx, inst.prop.vy) : 0
-  Sound.setPropellerHum(inst.sound, spinning && inst.isVisible() ? near * near : 0, HUM_REST_RATE + speed * HUM_RATE_PER_V)
+  Sound.setPropellerHum(inst.sound, spinning && inst.isVisible() ? near : 0, HUM_REST_RATE + speed * HUM_RATE_PER_V)
 }
 function hush(inst) {
   inst.sound && Sound.setPropellerHum(inst.sound, 0, HUM_REST_RATE)

@@ -4,6 +4,7 @@ import * as GroundWater from '../utils/forest-ground-water.js'
 import * as OrganicMotion from '../utils/forest-organic-motion.js'
 import * as TreeJolt from '../utils/forest-tree-jolt.js'
 import * as Sound from '../../../utils/sound.js'
+import { CFG } from '../../../cfg.js'
 import { FOREST_CFG } from '../cfg.js'
 import { FOREST_PAL } from '../utils/forest-palette.js'
 
@@ -59,6 +60,12 @@ const BURST_SPOTS = 5
 const DROP_WATER = 1
 const DETACH_DRIP_VOLUME = 0.12
 const BURST_SPLASH_VOLUME = 0.32
+//
+// The drop tearing off is heard DRIP_HEAR px from the hero, its splash on
+// the ground SPLASH_HEAR px, quieter the farther it is (Sound.heard).
+//
+const DRIP_HEAR = CFG.audio.hear.drip
+const SPLASH_HEAR = CFG.audio.hear.splash
 //
 // The clear span around the flower: its plant's foot, plus the puddle a
 // full drop makes under the heart (puddle reach as a share of its half
@@ -459,7 +466,7 @@ function detach(inst) {
   fall.tip = hangingTip(inst, r)
   inst.wobble.velocity -= PARAMS.landingWobbleKick
   inst.state = STATES.FALLING
-  playSfx(inst, Sound.playDripSound, DETACH_DRIP_VOLUME)
+  playSfx(inst, Sound.playDripSound, DETACH_DRIP_VOLUME, DRIP_HEAR)
 }
 //
 // The water hits the ground: it slaps down and runs out with a crown
@@ -475,7 +482,7 @@ function burst(inst) {
   GroundWater.slap(inst.ground, fall.x, fall.r)
   GroundWater.splash(inst.ground, fall.x, PARAMS.burstSplashDrops, halfW, PARAMS.burstSplashPower)
   waterRoots(inst, fall.x)
-  playSfx(inst, Sound.playSplashSound, BURST_SPLASH_VOLUME)
+  playSfx(inst, Sound.playSplashSound, BURST_SPLASH_VOLUME, SPLASH_HEAR)
   inst.wobble.value = 0
   inst.wobble.velocity = 0
   inst.regrowLeft = PARAMS.regrowDelay
@@ -487,6 +494,12 @@ function waterRoots(inst, x) {
   inst.wateredPos.x = x
   inst.onSoilWatered(inst.wateredPos, DROP_WATER)
 }
-function playSfx(inst, play, volume) {
-  inst.sfx && !inst.sfx._forestSfxMuted && !inst.obj.hidden && play(inst.sfx, volume)
+//
+// A sound of the drop, from where the drop is: as loud as it is heard
+// `reach` px round the hero (Sound.heard), nothing out of earshot.
+//
+function playSfx(inst, play, volume, reach) {
+  if (!inst.sfx || inst.sfx._forestSfxMuted || inst.obj.hidden) return
+  const near = Sound.heard(inst.sfx, inst.fall.x, inst.fall.y, reach)
+  near > 0 && play(inst.sfx, volume * near)
 }

@@ -24,6 +24,7 @@ import * as UpperLake from './cave-upper-lake.js'
 import * as Platform from './cave-platform.js'
 import * as Fireflies from '../components/cave-fireflies.js'
 import * as DeathFireflies from '../../../components/death-fireflies.js'
+import * as BittenHero from '../../../components/bitten-hero.js'
 import * as Dark from '../components/cave-dark.js'
 import * as GlowShroom from '../components/cave-glow-shroom.js'
 import * as PitRoots from '../components/cave-pit-roots.js'
@@ -310,7 +311,7 @@ const FIGHT_LOUD = 0.45
 // A newt's footfall: heard within NEWT_STEP_HEAR px of the hero, a slow
 // step NEWT_STEP_SOFT as loud as one at NEWT_STEP_FAST px/s or faster.
 //
-const NEWT_STEP_HEAR = 800
+const NEWT_STEP_HEAR = CFG.audio.hear.step
 const NEWT_STEP_SOFT = 0.45
 const NEWT_STEP_FAST = 280
 //
@@ -339,7 +340,7 @@ const DEG = 180 / Math.PI
 // faint through the soil between the lake hall and the burrows); the
 // flytrap's snap at a fish under the water LUNGE_SNAP of that.
 //
-const SPLASH_HEAR = 1400
+const SPLASH_HEAR = CFG.audio.hear.splash
 //
 // A thorn shooter (or the pit's stalk-eye: over PIT_WITHER s, see
 // witherPit) withering is heard WITHER_HEAR px off; the slug's splat
@@ -347,17 +348,17 @@ const SPLASH_HEAR = 1400
 // flies' buzz and the grasshoppers' wings BUZZ_HEAR px (cave-sound.js
 // setBuzz, setWings); a grasshopper springing off HOP_HEAR px.
 //
-const WITHER_HEAR = 1400
+const WITHER_HEAR = CFG.audio.hear.splash
 const PIT_WITHER = 6
-const SLUG_HEAR = 1400
-const BUZZ_HEAR = 420
-const HOP_HEAR = 600
+const SLUG_HEAR = CFG.audio.hear.splash
+const BUZZ_HEAR = CFG.audio.hear.wings
+const HOP_HEAR = CFG.audio.hear.hop
 const LUNGE_SNAP = 0.45
 //
 // The giant's breath carries farther: full near the hero, gone BREATH_HEAR
 // px from him.
 //
-const BREATH_HEAR = 2600
+const BREATH_HEAR = CFG.audio.hear.far
 //
 // A firefly a fish ate lights up again over the lake, from LAKE_SKY_TOP
 // down to LAKE_SKY_LOW px over the surface (where the fish can reach it).
@@ -424,34 +425,21 @@ const Z_FRAME = CFG.visual.zIndex.ui - 1
 const Z_GIANT_DEBUG = Z_FRAME - 1
 const Z_RAY = Z_GIANT_DEBUG
 const Z_LAYERS = Z_FRAME - 2
-const PINCH_BANDS = 18
-const PINCH = 0.38
+//
+// The hero squeezed or bitten is drawn by components/bitten-hero.js (how
+// far in a full squeeze presses him: BittenHero.PINCH of his width). The
+// flytrap's funnel round him squeezes him so, more by up to PINCH_PULSE as
+// it works on him, PINCH_HZ times a second.
+// A newt's bite: the hero, out of the world at once, is drawn where he
+// stood, his eyes shut, dented in from the newt's side where its jaws
+// closed, deeper and deeper over BittenHero.SEC s — then he breaks into
+// his fireflies there (but in the pool's water: burstHero).
+//
+const PINCH = BittenHero.PINCH
 const PINCH_PULSE = 0.14
 const PINCH_HZ = 1.4
-const PINCH_SPREAD = 14
-const BULGE = 0.16
-const BULGE_UP = 20
-const PINCH_OVERLAP = 0.6
-//
-// In the trumpeter's funnel (see drawBittenHero `funnel`): the hero
-// squeezed under its rim, the full squeeze FUNNEL_RAMP px under it; his
-// head over it pressed out up to HEAD_SWELL of his width (at PINCH),
-// HEAD_RAMP px over the rim on up.
-//
-const FUNNEL_RAMP = 26
-const HEAD_SWELL = 0.12
-const HEAD_RAMP = 18
-//
-// A newt's bite: the hero, out of the world at once, is drawn where he
-// stood, his eyes shut, his body dented in from the newt's side where its
-// jaws closed (kept on his body: BITE_BODY of his height down it at the
-// highest and lowest) — deeper and deeper over HERO_BITTEN s, to
-// BITE_DENT of his width — then he breaks into his fireflies there (but
-// in the pool's water: burstHero).
-//
-const HERO_BITTEN = 0.35
-const BITE_DENT = 0.42
-const BITE_BODY = [0.35, 0.85]
+const PINCH_SPREAD = BittenHero.PINCH_SPREAD
+const HERO_BITTEN = BittenHero.SEC
 //
 // A stalk-eye's coil round its prey (cave-stalk-eye.js shapeOf): round a
 // newt's middle, NEWT_COIL_HALF px along it either way, pressing it in by
@@ -571,7 +559,7 @@ const THORN_SCARE = 220
 // HERO_COIL_LOUD: in full).
 //
 const NEWT_ALARM = 600
-const COIL_HEAR = 1400
+const COIL_HEAR = CFG.audio.hear.splash
 const HERO_COIL_LOUD = 1
 //
 // What the stalk-eyes watch and wake to: the hero, the newts, the
@@ -749,7 +737,7 @@ const RIGHT_BANK_RESPAWN_DX = 90
 // water (drowned, or swallowed under it) he is just gone. Coming back, the
 // cave's own sparks gather.
 //
-const DEATH_BURST_COUNT = 48
+const DEATH_BURST_COUNT = DeathFireflies.HERO_COUNT
 const RESPAWN_BURST_COUNT = 14
 const RESPAWN_DELAY = 2.3
 //
@@ -811,11 +799,13 @@ const POOL_LAND_SPLASH = 0.6
 //
 // Drowning (like the forest lake): the hero shuts his eyes in his calm
 // pose and sinks slowly, drawn whole as one picture behind the soil and
-// under the water (seen through it); once he is all down in the lake bed's
-// soil (or after DROWN_MAX_TIME) a short silent pause.
+// under the water (seen through it) — at DROWN_SINK_SPEED px/s, or as much
+// faster as takes him all down into the lake bed's soil within
+// DROWN_MAX_TIME s of his fall (the same in every level); once he is all
+// down in it (or after DROWN_MAX_TIME) a short silent pause.
 //
 const DROWN_SINK_SPEED = 100
-const DROWN_MAX_TIME = 4
+const DROWN_MAX_TIME = CFG.game.drownMaxSec
 const DROWN_RESPAWN_DELAY = 0.8
 const HALF = 0.5
 const TAU = Math.PI * 2
@@ -1035,7 +1025,6 @@ function build(k, opts) {
     thrown: false,
     lastFeet: null,
     respawnAt: 0,
-    bitten: null,
     coiledHero: null,
     coilSpots: [],
     heroWay: 1,
@@ -1052,7 +1041,7 @@ function build(k, opts) {
     lakeDeath: false,
     airFor: 0,
     drownLegs: null,
-    eatenLegs: null,
+    bittenHero: BittenHero.create(k),
     heldHero: null,
     eco: null,
     stone: null,
@@ -2642,10 +2631,9 @@ function drawCoiledHero(inst) {
   if (!held || !sprite || !inst.k.getSprite(sprite)) return
   const k = inst.k
   const squeeze = StalkEye.squeezeOf(inst.stalkEyes[held.eye])
-  inst.eatenLegs ??= Hero.createStandLegs(k)
   k.pushTransform()
   k.pushTranslate(k.vec2(held.x + (Math.random() * 2 - 1) * HERO_COIL_SHAKE * squeeze, held.y))
-  drawBittenHero(inst, sprite, HERO_COIL_DY, PINCH * squeeze, 0, Hero.HERO_FEET_OFFSET_Y, false, Mud.lookOf(inst.mud, held.y))
+  BittenHero.drawDented(inst.bittenHero, sprite, HERO_COIL_DY, PINCH * squeeze, 0, Hero.HERO_FEET_OFFSET_Y, false, Mud.lookOf(inst.mud, held.y))
   k.popTransform()
 }
 //
@@ -2712,7 +2700,7 @@ function startDrown(inst, char) {
   // collision kept pushing him back out, so he sank in jerks.
   //
   char.has('body') && char.unuse('body')
-  inst.drown = { t: 0, x: Math.round(char.pos.x), y: char.pos.y }
+  inst.drown = { t: 0, x: Math.round(char.pos.x), y: char.pos.y, speed: drownSpeed(inst, char) }
   inst.lakeDeath = true
   hero.drownSinkX = inst.drown.x
   hero.drownSinkY = inst.drown.y
@@ -2729,7 +2717,7 @@ function updateDrown(inst) {
   d.t += inst.k.dt()
   inst.drownLook = Hero.panicSprite(hero, inst.k.dt())
   inst.drownShake = Hero.panicShake(hero, inst.k.dt())
-  hero.drownSinkY = d.y + DROWN_SINK_SPEED * d.t
+  hero.drownSinkY = d.y + d.speed * d.t
   const top = hero.drownSinkY - Hero.HERO_BAKE_SPRITE_SIZE * HALF
   const bed = CaveLake.bedTopAt(inst.lake, d.x)
   if (top < bed && d.t < DROWN_MAX_TIME) return
@@ -2742,6 +2730,15 @@ function updateDrown(inst) {
   inst.dead = true
   inst.respawnAt = inst.k.time() + DROWN_RESPAWN_DELAY
   inst.k.shake(DEATH_SHAKE)
+}
+//
+// How fast the hero sinks from where he fell in (see DROWN_MAX_TIME): his
+// top has the way down to the lake bed under him to go.
+//
+function drownSpeed(inst, char) {
+  const top = char.pos.y - Hero.HERO_BAKE_SPRITE_SIZE * HALF
+  const bed = CaveLake.bedTopAt(inst.lake, Math.round(char.pos.x))
+  return Math.max(DROWN_SINK_SPEED, (bed - top) / DROWN_MAX_TIME)
 }
 //
 // The sinking hero: his idle picture, his eyes darting about in a panic
@@ -3638,7 +3635,7 @@ function onNewtBiteHero(inst, x, y) {
   const side = x < char.pos.x ? -1 : 1
   takeHero(inst, false)
   respawnBehind(inst)
-  inst.bitten = { x: inst.deathX, y: inst.deathY, bite: y - inst.deathY, side, t: 0 }
+  BittenHero.start(inst.bittenHero, inst.deathX, inst.deathY, y - inst.deathY, side)
   inst.respawnAt = inst.k.time() + HERO_BITTEN + RESPAWN_DELAY
 }
 //
@@ -3647,30 +3644,17 @@ function onNewtBiteHero(inst, x, y) {
 // (nothing else of his death goes on meanwhile).
 //
 function updateBitten(inst) {
-  const bitten = inst.bitten
-  if (!bitten) return false
-  bitten.t += inst.k.dt()
-  if (bitten.t < HERO_BITTEN) return true
-  inst.bitten = null
+  if (!BittenHero.isOn(inst.bittenHero)) return false
+  const end = BittenHero.onUpdate(inst.bittenHero, inst.k.dt())
+  if (!end) return true
   Eco.forgetBiter(inst.eco)
-  burstHero(inst, bitten.x, bitten.y)
+  burstHero(inst, end.x, end.y)
   return true
 }
 function drawBittenByNewt(inst) {
-  const bitten = inst.bitten
+  const spot = BittenHero.spot(inst.bittenHero)
   const hero = inst.heroInst
-  const sprite = hero && `${hero.spritePrefix}_closed`
-  if (!bitten || !sprite || !inst.k.getSprite(sprite)) return
-  const u = Math.min(1, bitten.t / HERO_BITTEN)
-  const k = inst.k
-  inst.eatenLegs ??= Hero.createStandLegs(k)
-  const tall = k.getSprite(sprite).data.height
-  const top = inst.eatenLegs.bodyDy - tall * HALF
-  const bite = Math.max(top + tall * BITE_BODY[0], Math.min(top + tall * BITE_BODY[1], bitten.bite))
-  k.pushTransform()
-  k.pushTranslate(k.vec2(bitten.x, bitten.y))
-  drawBittenHero(inst, sprite, bite, BITE_DENT * u * (2 - u), bitten.side, Hero.HERO_FEET_OFFSET_Y, false, Mud.lookOf(inst.mud, bitten.y))
-  k.popTransform()
+  spot && hero && BittenHero.onDraw(inst.bittenHero, `${hero.spritePrefix}_closed`, Mud.lookOf(inst.mud, spot.y))
 }
 //
 // A newt's jaws on what it eats (a runner, a woodlouse's pieces): the
@@ -3909,59 +3893,12 @@ function drawEatenHero(inst, at, angle, bite = null) {
   const hero = inst.heroInst
   const sprite = hero && `${hero.spritePrefix}_closed`
   if (!sprite || !k.getSprite(sprite)) return
-  inst.eatenLegs ??= Hero.createStandLegs(k)
   k.pushTransform()
   k.pushTranslate(k.vec2(at.x, at.y))
   k.pushRotate(angle)
-  if (bite === null) Hero.drawStandingHero(k, inst.eatenLegs, { x: 0, y: 0, sprite, groundY: null })
-  else drawBittenHero(inst, sprite, bite, PINCH + PINCH_PULSE * (HALF + HALF * Math.sin(inst.k.time() * PINCH_HZ * TAU)), 0, null, true)
+  if (bite === null) Hero.drawStandingHero(k, BittenHero.legsOf(inst.bittenHero), { x: 0, y: 0, sprite, groundY: null })
+  else BittenHero.drawDented(inst.bittenHero, sprite, bite, PINCH + PINCH_PULSE * (HALF + HALF * Math.sin(inst.k.time() * PINCH_HZ * TAU)), 0, null, true)
   k.popTransform()
-}
-//
-// The hero bitten (at his origin): his body drawn in PINCH_BANDS bands
-// across, each as wide as the bite leaves it there — `squeeze` of his
-// width taken at the bite line (`bite` px from his centre, down positive),
-// easing out over PINCH_SPREAD px above and below it — and bulging out
-// BULGE of his width BULGE_UP px over it, pressed up out of the bite (as
-// much more as he is squeezed); squeezed from both sides (side 0: the
-// flytrap's funnel round him, its squeeze PINCH, more by up to PINCH_PULSE
-// as it works on him, PINCH_HZ times a second) or dented in from one
-// (side -1 / 1: a newt's jaws, his other side kept where it is); his legs
-// as ever — dangling, or standing on the ground `groundY` px under his
-// centre. In the trumpeter's funnel (`funnel`: `bite` its rim) it is his
-// body under the rim that is squeezed and his head over it that is
-// pressed out (see FUNNEL_RAMP). A look laid over him (`look`: the mud on
-// him, Mud.lookOf) stays on him all the while, his body's on its picture.
-//
-function drawBittenHero(inst, sprite, bite, squeeze, side, groundY, funnel = false, look = null) {
-  const k = inst.k
-  const legs = inst.eatenLegs
-  const data = k.getSprite(sprite)?.data
-  const cfg = { x: 0, y: 0, groundY, look }
-  Hero.drawStandingHeroLegs(legs, cfg, false)
-  inst.pinchQuads ??= Array.from({ length: PINCH_BANDS }, (_, b) => k.quad(0, b / PINCH_BANDS, 1, 1 / PINCH_BANDS))
-  const w = data.width
-  const h = data.height / PINCH_BANDS
-  const top = legs.bodyDy - data.height * HALF
-  for (let b = 0; b < PINCH_BANDS; b++) {
-    const y = top + (b + HALF) * h
-    const wide = bandWide(y, bite, squeeze, funnel)
-    k.drawSprite({ sprite, quad: inst.pinchQuads[b], width: w * wide, height: h + PINCH_OVERLAP, pos: k.vec2(side * w * (wide - 1) * HALF, y), anchor: 'center', shader: look?.shader, uniform: Hero.framedUniform(k, look, sprite) })
-  }
-  Hero.drawStandingHeroLegs(legs, cfg, true)
-}
-//
-// How wide a band of the bitten hero is drawn (of his width) `y` px from
-// his centre (see drawBittenHero).
-//
-function bandWide(y, bite, squeeze, funnel) {
-  if (funnel) {
-    const d = y - bite
-    return d > 0 ? 1 - squeeze * Math.min(1, d / FUNNEL_RAMP) : 1 + HEAD_SWELL * squeeze / PINCH * Math.min(1, -d / HEAD_RAMP)
-  }
-  const near = (y - bite) / PINCH_SPREAD
-  const over = (y - bite + BULGE_UP) / PINCH_SPREAD
-  return 1 - squeeze * Math.exp(-near * near) + BULGE * squeeze / PINCH * Math.exp(-over * over)
 }
 //
 // The flytrap snapped at a fish under the water (it had darted off as it

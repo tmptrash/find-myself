@@ -1,4 +1,5 @@
 import { CFG } from '../../../cfg.js'
+import * as Hearing from '../../../utils/hearing.js'
 import * as Layout from './cave-layout.js'
 import * as Platform from './cave-platform.js'
 //
@@ -65,17 +66,17 @@ const SEEN_DROP = { pitch: 1750 }
 const PAN_SPAN = 900
 const PAN_MOST = 0.8
 //
-// How a sound fades with its distance from the hero: full by him, down
-// as the HEAR_CURVE power of what is left of its reach, gone at its reach
-// (each sound its own); heard through the lake hall's floor — the one in
-// the hall over it, the other under it (the corridor, the chamber under
-// the tongue), where it runs — THROUGH_SOIL as loud. Not by height alone:
-// the chamber is open from its floor up to the tongue, and a sound down
-// there heard from the slope up to the pool came through as through soil.
+// How a sound fades with its distance from the hero: by the rule every
+// level shares (utils/hearing.js, CFG.audio.hear: full by him, gone at its
+// reach, each kind of sound its own); heard through the lake hall's floor
+// — the one in the hall over it, the other under it (the corridor, the
+// chamber under the tongue), where it runs — THROUGH_SOIL as loud. Not by
+// height alone: the chamber is open from its floor up to the tongue, and a
+// sound down there heard from the slope up to the pool came through as
+// through soil.
 //
-const HEAR_CURVE = 1.5
 const THROUGH_SOIL = 0.1
-const DRIP_HEAR = 1800
+const DRIP_HEAR = CFG.audio.hear.drip
 //
 // A fish's splash: a lake drop (plop) from the middle, FISH_SPLASH_GAIN
 // times a drip's loudness.
@@ -678,6 +679,30 @@ export function create(sfx, volume = 1) {
 }
 
 /**
+ * Creates a bare bus for another level's use of this module's one-shot
+ * sounds (the forest: the bite that kills the hero and his sparkle, the
+ * same as here): the noise they are made of and an output of its own, as
+ * loud as the cave's — no echo (its send leads nowhere), no ambience.
+ * @param {Object} sfx - Sound instance from Sound.create()
+ * @returns {Object} Cave sound instance (stop() it with the level)
+ */
+export function createDry(sfx) {
+  const ctx = sfx.audioContext
+  const out = ctx.createGain()
+  out.gain.value = MASTER_GAIN
+  out.connect(ctx.destination)
+  return {
+    ctx,
+    out,
+    send: ctx.createGain(),
+    loops: [],
+    brown: noiseBuffer(ctx, true),
+    white: noiseBuffer(ctx, false),
+    stopped: false
+  }
+}
+
+/**
  * Starts the rumble bed.
  * @param {Object} inst - Cave sound instance
  */
@@ -721,10 +746,9 @@ export function setVolume(inst, volume) {
 }
 
 /**
- * How loud a sound at (x, y) is heard by the hero at `ear` (0 … 1): full
- * by him, fading as the HEAR_CURVE power of what is left of its reach,
- * gone `hear` px off — THROUGH_SOIL of that through the lake hall's
- * floor.
+ * How loud a sound at (x, y) is heard by the hero at `ear` (0 … 1): by
+ * its distance as in every level (Hearing.nearOf: full by him, gone
+ * `hear` px off) — THROUGH_SOIL of that through the lake hall's floor.
  * @param {{x: number, y: number}} ear - Where the hero is
  * @param {number} x - World X of the sound
  * @param {number} y - World Y of the sound
@@ -732,8 +756,7 @@ export function setVolume(inst, volume) {
  * @returns {number}
  */
 export function nearOf(ear, x, y, hear) {
-  const left = Math.max(0, 1 - Math.hypot(x - ear.x, y - ear.y) / hear)
-  return Math.pow(left, HEAR_CURVE) * muffled(ear, x, y)
+  return Hearing.nearOf(ear, x, y, hear) * muffled(ear, x, y)
 }
 
 /**

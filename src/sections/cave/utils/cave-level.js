@@ -281,7 +281,12 @@ const HAGGY_FREE = 0.5
 // a row, each within HERO_STEP_ROW s of the one before — and every
 // landing of a jump, at once, for HERO_LAND_SHAKE s. He is its first
 // quarry (prey.first): his tremor beats any other's. A hero who stands,
-// or takes a step or two, gives nothing away until it touches him.
+// or takes a step or two, gives nothing away until it touches him. While
+// its corridor is dark (the climber kept in its pen: darkLift under
+// HAGGY_FREE) it takes him every time (prey.always) — fed or not, letting
+// whatever it eats go for him; once the aphids have come over the mound
+// and lit the corridor it feeds as it does everywhere: fed, it lets him
+// be for a while.
 //
 const BEING_HERO_R = 20
 const HOPPER_FELT = 700
@@ -956,10 +961,10 @@ function build(k, opts) {
     deathFlies: DeathFireflies.create({ k, z: Z_DEATH_FLIES }),
     haggy: Haggy.create({ k, seed: HAGGY_SEED, at: keptPoint(kept?.haggy) ?? HAGGY_START }),
     haggyDare: HaggyPrey.createDare(),
-    haggyCtx: { view: { left: 0, top: 0, right: 0, bottom: 0 }, prey: [], onEat: null, beings: [], onSeize: null, onJaws: null, onBite: null, onDrop: null, onGrip: null },
+    haggyCtx: { view: { left: 0, top: 0, right: 0, bottom: 0 }, prey: [], onEat: null, beings: [], poles: [], onSeize: null, onJaws: null, onBite: null, onDrop: null, onGrip: null },
     beastAt: { x: 0, y: 0 },
     haggyHeld: null,
-    heroPrey: { kind: PREY_HERO, ahead: 0, mouthful: false, tremor: false, shake: false, first: true },
+    heroPrey: { kind: PREY_HERO, ahead: 0, mouthful: false, tremor: false, shake: false, first: true, always: true },
     stepsInRow: 0,
     stepAt: -Infinity,
     landAt: -Infinity,
@@ -1045,6 +1050,7 @@ function build(k, opts) {
     hopperHomes: null,
     flyBody: { x: 0, y: 0, rx: 0, ry: 0 },
     flyRest: { x: 0, y: 0, rx: HERO_RX, ry: HERO_RY, full: false },
+    liftDy: 0,
     flyOn: 0,
     flyOnFor: 0,
     newtsOut: [],
@@ -1071,6 +1077,7 @@ function build(k, opts) {
     glowShrooms: [],
     fangBody: { ax: 0, ay: 0, bx: 0, by: 0, r: 0 },
     heroHide: null,
+    darkHides: null,
     heroHideBox: { left: 0, top: 0, right: 0, bottom: 0 },
     darkLift: 0,
     louseBody: { ax: 0, ay: 0, bx: 0, by: 0, r: 0, foot: null },
@@ -1168,6 +1175,7 @@ function build(k, opts) {
   inst.mud = Mud.create({ k, feet: Layout.HERO_FEET_DY, tall: POOL_HEAD })
   inst.poolBank = () => Pool.drawBank(inst.pool)
   inst.heroHide = () => drawHeroHide(inst)
+  inst.darkHides = (x, y) => 1 - Dark.lightAt(inst.dark, x, y)
   inst.upperLake = UpperLake.create(k)
   inst.drip = Drip.create({ k, holes: Layout.CHAMBER_DRIPS.map(spot => dripHole(inst, spot)), onHit: (x, y) => onDripHit(inst, x, y) })
   inst.bridge = StriderBridge.create({ k, striders: inst.striders, from: Pads.crownLine(pads).span().x2, to: Layout.BANK_TIP_X2, stop: inst.trumpet.x })
@@ -1474,12 +1482,17 @@ function drawsFlies(inst, hero) {
 //
 // All the flies on him: they lift him (no control, no weight: carried
 // along FlyLift's curve onto the prong — standing as on the ground the
-// while, full height and idle, his legs hanging).
+// while, full height and idle, his legs hanging). His body is not drawn
+// right at his middle the while: his legs keep on the ground under him as
+// long as they reach it and his body with them (Hero.bodyDy; liftDy: how
+// far, as the flies took hold) — the flies ride his body, not his middle
+// (drawFlies).
 //
 function liftHero(inst, hero) {
   const flies = inst.flies.filter(Fly.isOnHero)
   if (!flies.length) return
   const h = inst.heroInst
+  inst.liftDy = Hero.bodyDy(h)
   const char = h.character
   dropOffStep(inst)
   h.controlsDisabled = true
@@ -1604,14 +1617,16 @@ function newtsOut(inst) {
   return out
 }
 //
-// The hero's own ellipse the flies land on, drawn to him (see FLY_SEED):
+// The hero's own ellipse the flies land on, drawn to him (see FLY_SEED) —
+// where his body is drawn (Hero.bodyDy: on a slope it stands lower than
+// his middle) —:
 // full with enough of them sitting on him to lift him (see
 // FLY_LIFT_SHARE: how long their count has stood still, flyOnFor).
 //
 function heroRest(inst, hero, dt) {
   const r = inst.flyRest
   r.x = hero.x
-  r.y = hero.y + HERO_MID_DY
+  r.y = hero.y + HERO_MID_DY + Hero.bodyDy(inst.heroInst)
   let on = 0
   for (let i = 0; i < inst.flies.length; i++) Fly.isOnHero(inst.flies[i]) && on++
   inst.flyOnFor = on === inst.flyOn ? inst.flyOnFor + dt : 0
@@ -1626,7 +1641,7 @@ function heroBody(inst, hero) {
   if (!hero) return null
   const b = inst.flyBody
   b.x = hero.x
-  b.y = hero.y + HERO_MID_DY
+  b.y = hero.y + HERO_MID_DY + Hero.bodyDy(inst.heroInst)
   b.rx = HERO_RX + FLY_BODY_PAD
   b.ry = HERO_RY + FLY_BODY_PAD
   return b
@@ -1681,12 +1696,22 @@ function drawHoppers(inst) {
 }
 //
 // The flies drawn over what they are on (Fly.overOf: the hero, the plants
-// in front of him) — each kind in its own pass — or under him.
+// in front of him) — each kind in its own pass — or under him. Those
+// carrying him are drawn moved with his body: as far as it stands under
+// his middle now, less how far it did as they took hold (whole px, as he
+// is drawn) — carried by his middle alone they came away from his outline
+// as his legs held his body down on the ground at the start, and at the
+// end.
 //
 function drawFlies(inst, over) {
   if (!shows(inst, Layers.LAYER.FLIES)) return
+  const k = inst.k
   const view = inst.drawView
+  const ride = over === Fly.OVER.HERO && FlyLift.isOn(inst.lift) ? Math.round(Hero.bodyDy(inst.heroInst) - inst.liftDy) : 0
+  k.pushTransform()
+  k.pushTranslate(k.vec2(0, ride))
   for (let i = 0; i < inst.flies.length; i++) Fly.overOf(inst.flies[i]) === over && Fly.onDraw(inst.flies[i], view)
+  k.popTransform()
 }
 function startleRunners(inst, at) {
   for (let i = 0; i < inst.runners.length; i++) Runner.startle(inst.runners[i], at)
@@ -1920,7 +1945,7 @@ function createStalkEye(inst, spot, i, floor, getView) {
     heedNear: (x, y, r) => preyMotionNear(inst, x, y, r),
     getView,
     motionNear: (x, y, r) => motionNear(inst, x, y, r),
-    findSight: (x, y, r, out) => sightNear(inst, x, y, r, out),
+    findSight: (x, y, r, out) => sightOf(inst, i, x, y, r, out),
     findPrey: (x, y, r) => stalkEyePrey(inst, x, y, r, spot.guard ?? 0),
     shapeOf: (prey, out) => coiledShape(inst, prey, out),
     mayTake: prey => mayCoil(inst, prey, i),
@@ -2124,6 +2149,17 @@ function preyMotionNear(inst, x, y, r) {
   const hero = heroFor(inst, Layers.LAYER.STALK_EYE)
   const sum = Eco.motionNear(inst.eco, x, y, r)
   return hero && Math.hypot(hero.x - x, hero.y - y) <= r ? sum + inst.heroPace : sum
+}
+//
+// What the i-th stalk-eye watches (written to out): the climber, while a
+// hand of it holds on to its stalk (its head, however far) — else the
+// nearest thing within r px of its eye (sightNear); false: none.
+//
+function sightOf(inst, i, x, y, r, out) {
+  if (!shows(inst, Layers.LAYER.HAGGY) || !Haggy.holdsPole(inst.haggy, inst.stalkEyes[i])) return sightNear(inst, x, y, r, out)
+  out.x = inst.haggy.body.x
+  out.y = inst.haggy.body.y
+  return true
 }
 //
 // The nearest of the hero, a newt, a woodlouse, the climber and a runner
@@ -3336,6 +3372,7 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_OVER_DARK), { draw: () => UpperLake.onDrawGlow(inst.upperLake) }])
   k.add([k.z(Z_OVER_DARK), { draw: () => Drip.onDrawOver(inst.drip) }])
   k.add([k.z(Z_OVER_DARK), { draw: () => Pool.onDrawGlow(inst.pool) }])
+  k.add([k.z(Z_OVER_DARK), { draw: () => drawPulsesOver(inst) }])
   k.add([k.z(Z_HERO_SEEN), { draw: () => drawHeroSeen(inst) }])
   k.add([k.z(Z_HERO_SEEN), { draw: () => DeathFireflies.onDrawOver(inst.deathFlies, (x, y) => Math.max(0, HERO_SEEN - Dark.lightAt(inst.dark, x, y))) }])
   k.add([k.z(Z_STONE), { draw: () => Stone.onDraw(inst.stone, inst.drawView) }])
@@ -3398,6 +3435,13 @@ function drawTerrain(inst) {
 //
 function shows(inst, layer) {
   return Layers.shows(inst.layers, layer)
+}
+//
+// The impulses running up the stalk-eyes' roots, seen through the dark:
+// drawn again over it, as much as it hides each (StalkRoots.onDrawOver).
+//
+function drawPulsesOver(inst) {
+  for (let i = 0; i < inst.stalkRoots.length; i++) StalkRoots.onDrawOver(inst.stalkRoots[i], inst.darkHides)
 }
 function drawHaggy(inst) {
   shows(inst, Layers.LAYER.HAGGY) && Haggy.onDraw(inst.haggy, inst.haggyHeld)
@@ -3482,7 +3526,11 @@ function runnerStep(inst, runner) {
 // lands — the runners (now and then one of them dares run right up to
 // it), the burrows' woodlice and newts (cave-eco.js) and the grasshoppers
 // near it (HOPPER_FELT px: on the soil or on the wing); its free hands
-// snatch the fireflies they touch, the ones the runners leap for.
+// snatch the fireflies they touch, the ones the runners leap for. The
+// stalk-eyes' stalks are poles to it (ctx.poles, one a stalk-eye, made
+// once: its stalk as it is drawn; held only while the stalk-eye is shown
+// and has no prey): going by one, a hand takes hold of it — and that
+// stalk-eye watches the climber the while (sightOf).
 //
 function updateHaggy(inst, food) {
   const ctx = inst.haggyCtx
@@ -3492,6 +3540,7 @@ function updateHaggy(inst, food) {
   ctx.onEat = food.onEat
   const now = inst.k.time()
   inst.heroPrey.shake = now - inst.landAt <= HERO_LAND_SHAKE || (inst.stepsInRow >= HERO_TREMOR_STEPS && now - inst.stepAt <= HERO_STEP_ROW)
+  inst.heroPrey.always = inst.darkLift < HAGGY_FREE
   HaggyPrey.setBeing(ctx.beings, 0, heroFor(inst, Layers.LAYER.HAGGY), BEING_HERO_R, inst.heroPrey)
   const runners = eats && shows(inst, Layers.LAYER.RUNNERS)
   for (let i = 0; i < inst.runners.length; i++) HaggyPrey.setBeing(ctx.beings, i + 1, runners && Runner.isAbout(inst.runners[i]) ? inst.runners[i].pos : null, HaggyPrey.RUNNER_R, inst.runnerPrey[i])
@@ -3500,6 +3549,8 @@ function updateHaggy(inst, food) {
   const hoppers = eats && shows(inst, Layers.LAYER.HOPPERS)
   const first = inst.runners.length + 1 + others.length
   for (let i = 0; i < inst.hoppers.length; i++) HaggyPrey.setBeing(ctx.beings, first + i, hoppers && feltHopper(inst, inst.hoppers[i]) ? inst.hoppers[i] : null, HaggyPrey.HOPPER_R, inst.hopperPrey[i])
+  ctx.poles.length || inst.stalkEyes.forEach(eye => ctx.poles.push({ pts: eye.reach, live: false, who: eye }))
+  for (let i = 0; i < ctx.poles.length; i++) ctx.poles[i].live = shows(inst, Layers.LAYER.STALK_EYE) && !inst.stalkEyes[i].hidden && !StalkEye.preyOf(inst.stalkEyes[i])
   HaggyPrey.onUpdateDare(inst.haggyDare, inst.k.dt(), inst.haggy, inst.runners)
   Haggy.keepWithin(inst.haggy, inst.darkLift >= HAGGY_FREE ? null : Layout.HAGGY_PEN)
   Haggy.onUpdate(inst.haggy, ctx)

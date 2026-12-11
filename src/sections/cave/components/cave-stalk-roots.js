@@ -102,6 +102,10 @@ const ERASE = { rootContour: NONE, contour: NONE, root: SOLID, stem: SOLID, root
 // behind it, the bead PULSE.r px round, its hot core PULSE.core of that
 // (creature rootPulse, rootPulseCore). Both glows are baked once per
 // live k (GLOW_PX across, grained; CLEAR: the hex alpha of their rim).
+// The roots lie under the level's dark, and a glow shows through the
+// dark: where the dark lies on an impulse it is drawn again over it
+// (onDrawOver), as much of it as the dark hides there — unseen in the
+// corridor otherwise.
 //
 const PULSE = { speed: 320, most: 5, every: [16, 30], near: 1000, feel: 130, rest: 8, tail: 110, beads: 10, r: 15, core: 0.4 }
 const FEEDS = { hall: 'depths', depths: 'passage', corridor: 'passage', passage: 'trunk', trunk: null }
@@ -282,7 +286,18 @@ export function feel(inst, x, y) {
  */
 export function onDraw(inst) {
   if (inst.isShown && !inst.isShown()) return
-  inst.pulses.length && drawPulses(inst, inst.getView())
+  inst.pulses.length && drawPulses(inst, inst.getView(), null)
+}
+
+/**
+ * Draws its impulses again over the dark that lies on them (see the
+ * impulses' note): each as much as the dark hides it where it runs.
+ * @param {Object} inst - Roots inst
+ * @param {(x: number, y: number) => number} hiddenAt - How much of a world point the dark hides (0 … 1)
+ */
+export function onDrawOver(inst, hiddenAt) {
+  if (inst.isShown && !inst.isShown()) return
+  inst.pulses.length && drawPulses(inst, inst.getView(), hiddenAt)
 }
 //
 // A stalk-eye's root (its rootlets sprouted) baked with the root system's
@@ -346,17 +361,22 @@ function nearestOn(pts, x, y) {
 }
 //
 // The impulses in view: each a bead of glow at its place on its root and
-// a tail of fainter, smaller ones behind it, a hot core in the bead.
+// a tail of fainter, smaller ones behind it, a hot core in the bead —
+// `hiddenAt` given (drawn over the dark), as much of each as the dark
+// hides at its bead.
 //
-function drawPulses(inst, view) {
+function drawPulses(inst, view, hiddenAt) {
   glowOf(inst.k)
   for (let i = 0; i < inst.pulses.length; i++) {
     const pulse = inst.pulses[i]
+    const head = hiddenAt && pointAt(inst.path, pulse.s, inst.at)
+    const share = hiddenAt ? (head ? hiddenAt(head.x, head.y) : 0) : 1
+    if (share <= 0) continue
     for (let b = PULSE.beads - 1; b >= 0; b--) {
       const fade = 1 - b / PULSE.beads
-      drawGlow(inst, GLOW_SPRITE, inst.path, pulse.s + PULSE.tail * b / PULSE.beads, PULSE.r * (HALF + HALF * fade), fade * fade, view)
+      drawGlow(inst, GLOW_SPRITE, inst.path, pulse.s + PULSE.tail * b / PULSE.beads, PULSE.r * (HALF + HALF * fade), fade * fade * share, view)
     }
-    drawGlow(inst, CORE_SPRITE, inst.path, pulse.s, PULSE.r * PULSE.core, 1, view)
+    drawGlow(inst, CORE_SPRITE, inst.path, pulse.s, PULSE.r * PULSE.core, share, view)
   }
 }
 function drawGlow(inst, sprite, pts, s, r, opacity, view) {

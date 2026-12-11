@@ -324,7 +324,9 @@ const MENU_HINT_SHADOW_OFFSET = 1.5
 const MENU_HINT_GRAIN_SEED = 4411
 //
 // Restart confirm dialog (Enter on a playable level): Restart clears that
-// level's saved state and starts it from its first lesson. Each level's
+// level's saved state and starts it from its first lesson — only once it
+// is chosen: the board opens with Cancel highlighted, so a second Enter
+// (or Space) just closes it and nothing saved is lost. Each level's
 // says so under its question in small letters (MENU_RESTART_NOTE: its own
 // level named); the cave's hangs on two of the cave's roots gone through
 // it (cave-dialog-root.js).
@@ -746,7 +748,7 @@ function createRestartDialog(inst, look) {
     noLabel: MENU_RESTART_NO,
     onYes: () => restartLevel(inst),
     onNo: () => inst.continueOnNo && enterLevel(inst, inst.levels[inst.selected]),
-    defaultYes: true,
+    defaultYes: false,
     onSelect: () => Sound.playMenuClickSound(inst.sound),
     z: MENU_DIALOG_Z,
     look,

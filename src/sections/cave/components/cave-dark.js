@@ -50,20 +50,25 @@ const CLEAR_KEY = 'k'
 // ceiling's underside, so the edge its drops fall from is seen, and
 // SEEP_SIDE px out at the lake's left side, the light's edge one smooth
 // bowl (edgeY: SEEP_CORNER, SEEP_TOP). It goes out slowly, over its last
-// SEEP_FADE px: a long soft falloff, no line drawn round the light.
+// SEEP_FADE px: a long soft falloff, no line drawn round the light — and
+// slower still up the bowl's left side, over SEEP_SIDE_FADE px at its
+// left end (eased in from where its rounded corner begins: none of it
+// under the lake nor on its right): the dark left of the lake comes on
+// over a wide stretch, no strip of it standing by the light.
 //
 const LAKE_LIT = 1
 const SEEP_LIT = 0.62
 const LAKE_SOFT = 80
-const SEEP_SIDE = 190
+const SEEP_SIDE = 400
 const SEEP_UNDER = 150
 const SEEP_MOST = 400
-const SEEP_CORNER = 320
+const SEEP_CORNER = 530
 const SEEP_TOP = -120
 const SEEP_EVEN = 90
 const SEEP_EASE = 80
 const SEEP_EVEN_STEP = 30
 const SEEP_FADE = 190
+const SEEP_SIDE_FADE = 560
 const EDGE_DX = 2
 const LAKE_DEEPEST = Math.max(...Layout.UPPER_LAKE.bed.map(knot => knot[1]))
 const edges = new Map()
@@ -239,23 +244,30 @@ function clearTest(inst) {
 // (see LAKE_LIT): all of LAKE_LIT in its water, easing over LAKE_SOFT px
 // out of it to the seeps' SEEP_LIT — which goes out over the last
 // SEEP_FADE px before their light's edge (seepEdge; how far inside it the
-// point lies is its height over the edge, less where the edge is steep).
+// point lies is its height over the edge, less where the edge is steep),
+// over up to SEEP_SIDE_FADE px up the bowl's left side (the edge's `side`).
 //
 function lakeLight(x, y) {
   const lake = Layout.UPPER_LAKE
   if (x < lake.x1 - SEEP_SIDE || x > lake.x2 + SEEP_CORNER || y > LAKE_DEEPEST + SEEP_MOST) return 0
   const edge = seepEdge(x)
-  const seep = SEEP_LIT * ramp(0, SEEP_FADE, (edge.y - y) / Math.hypot(1, edge.slope))
+  const steep = Math.hypot(1, edge.slope)
+  const fade = SEEP_FADE + (SEEP_SIDE_FADE - SEEP_FADE) * edge.side
+  const seep = SEEP_LIT * ramp(0, fade, (edge.y - y) / steep)
   const d = x >= lake.x1 && x <= lake.x2 && y <= Layout.upperBedAt(x) ? 0 : fromBed(lake.bed, x, y)
   return seep + (LAKE_LIT - seep) * (1 - ramp(0, LAKE_SOFT, d))
 }
 //
 // The edge of the seeps' light at an X (kept per X): its Y and its slope
-// there.
+// there, and how far up the bowl's left side that X lies (`side`: 0 from
+// where its rounded corner begins on rightward, eased to 1 at its left
+// end).
 //
 function seepEdge(x) {
   if (edges.has(x)) return edges.get(x)
-  const edge = { y: edgeY(x), slope: (edgeY(x + EDGE_DX) - edgeY(x - EDGE_DX)) / (2 * EDGE_DX) }
+  const lake = Layout.UPPER_LAKE
+  const side = ramp(0, 1, (lake.x1 - SEEP_SIDE + SEEP_CORNER - x) / SEEP_CORNER)
+  const edge = { y: edgeY(x), slope: (edgeY(x + EDGE_DX) - edgeY(x - EDGE_DX)) / (2 * EDGE_DX), side }
   edges.set(x, edge)
   return edge
 }

@@ -2,6 +2,7 @@ import { CFG } from '../cfg.js'
 import { getRGB, parseHex } from '../utils/helper.js'
 import * as NoMouse from '../utils/no-mouse.js'
 import { createSeededRandom } from '../utils/seeded-random.js'
+import { isTouchDevice } from '../utils/touch-input.js'
 import { applyForestFilmGrainToCanvas } from '../sections/forest/utils/forest-parallax-grain.js'
 import { paintMossStrand } from '../utils/draw-moss-strand.js'
 import { lazyPicture, pictureOf } from '../sections/forest/utils/forest-picture.js'
@@ -30,7 +31,9 @@ import { lazyPicture, pictureOf } from '../sections/forest/utils/forest-picture.
 // WASD move the choice, Enter / Space confirm it; on a touch screen a touch
 // sliding over a tag selects it and a tap confirms it (the game takes no
 // mouse). Every piece is baked once per live k and
-// window scale. Sizes are design px at REF_HEIGHT.
+// window scale. Sizes are design px at REF_HEIGHT — on a phone or a
+// tablet held on its side at SIDE_REF_HEIGHT: its screen is low, and at
+// the desktop's share of it the board was too small to read and to tap.
 //
 // Looks: the forest signboard (default) or the cave's — a pad leaf of the
 // monster plant hung on two of its stems, small leaves for the answers; or,
@@ -51,6 +54,7 @@ const PALETTES = {
   [LOOKS.CAVE]: CFG.visual.colors.palette.confirmDialogCave
 }
 const REF_HEIGHT = 1080
+const SIDE_REF_HEIGHT = 620
 const CHOICE_YES = 0
 const CHOICE_NO = 1
 const CHOICE_COUNT = 2
@@ -384,7 +388,8 @@ const HALF = 0.5
  */
 export function create(cfg) {
   const { k } = cfg
-  const s = Math.min(k.height() / REF_HEIGHT, k.width() * BOARD_MAX_SCREEN_SHARE / BOARD_W)
+  const side = isTouchDevice() && k.width() > k.height()
+  const s = Math.min(k.height() / (side ? SIDE_REF_HEIGHT : REF_HEIGHT), k.width() * BOARD_MAX_SCREEN_SHARE / BOARD_W)
   const look = cfg.look ?? LOOKS.FOREST
   const pal = PALETTES[look]
   const sprites = bakeSprites(k, cfg, s, look, pal)

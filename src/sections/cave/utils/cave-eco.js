@@ -343,6 +343,7 @@ const BALL_GAP = Woodlouse.BALL_R * 2
 const BALL_BOUNCE = 0.15
 const BALL_BOUNCE_FROM = 60
 const BALL_PASSES = 4
+const PART_PASSES = 2
 const LEAN_SLACK = 1
 const PERF_EASE = 0.05
 const TIE = 0.05
@@ -409,6 +410,8 @@ export function create(cfg) {
     pops: { ...E.population },
     shown: { glowAphid: true, worm: true, louse: true, blindNewt: true, runner: true, climber: true, ray: E.showGround },
     beings: [],
+    ballRow: [],
+    ballPairs: [],
     lines: [],
     stripe: { glow: getRGB(cfg.k, E.colors.newtStripe), core: getRGB(cfg.k, E.colors.newtStripeCore) },
     held: { xs: new Float32Array(HELD_SPINE), ys: new Float32Array(HELD_SPINE), girth: new Float32Array(HELD_SPINE).fill(1), woundX: 0, woundY: 0, wound: { pts: [], pool: [], idx: [], teeth: [], share: -1, rim: getRGB(cfg.k, E.colors.bloodDark), core: getRGB(cfg.k, E.colors.flesh) } },
@@ -2422,31 +2425,98 @@ function drawHeldPrey(inst) {
 // barely moves (a shove the whole width of a ball sent it up the slope,
 // to roll straight back down into the other: it shook up and down for
 // good). Two within LEAN_SLACK px of that lie against each other
-// (Woodlouse restL / restR).
+// (Woodlouse restL / restR). A ball lying against the hero's side
+// (Woodlouse byHero) is never parted back into him: the other gives way
+// all the way — and so with whatever cannot give way to a side (markStuck:
+// held fast itself, against a wall, or lying against a ball that cannot):
+// two that cannot give way either way stay as they lie. The balls are taken left to right, each with those right
+// of it it touches, PART_PASSES times over, there and back: a whole row
+// the hero pushes parts along its length within the frame, either way he
+// pushes it — parted a pair at a time in no order, half and half, the
+// row never came apart in one frame: its balls ran into each other anew
+// every frame and jerked. One a stalk-eye holds coiled is none of them:
+// another rolls on by it, never up against it.
 //
 function partBalls(inst) {
-  const pairs = []
-  inst.lice.forEach(louse => (louse.restL = louse.restR = false))
+  const row = inst.ballRow
+  const pairs = inst.ballPairs
+  row.length = 0
+  pairs.length = 0
   for (let i = 0; i < inst.lice.length; i++) {
-    const a = inst.lice[i]
-    if (a.curl < 1 || !Woodlouse.isAbout(a)) continue
-    for (let j = i + 1; j < inst.lice.length; j++) {
-      const b = inst.lice[j]
-      const dx = b.x - a.x
-      const dy = b.y - a.y
-      const gap = Math.hypot(dx, dy)
-      if (b.curl < 1 || !Woodlouse.isAbout(b) || gap >= BALL_GAP + LEAN_SLACK) continue
-      dx >= 0 ? (a.restR = b.restL = true) : (a.restL = b.restR = true)
-      if (gap >= BALL_GAP) continue
-      const push = (Math.sqrt(BALL_GAP * BALL_GAP - dy * dy) - Math.abs(dx)) * HALF * (dx >= 0 ? 1 : -1)
-      const fastA = Woodlouse.isFast(a)
-      const fastB = Woodlouse.isFast(b)
-      fastA || Woodlouse.shove(a, -push * (fastB ? 2 : 1))
-      fastB || Woodlouse.shove(b, push * (fastA ? 2 : 1))
-      fastA || fastB ? (a.vx = b.vx = 0) : pairs.push({ a, b, way: dx >= 0 ? 1 : -1 })
-    }
+    const louse = inst.lice[i]
+    louse.restL = louse.restR = false
+    louse.curl >= 1 && Woodlouse.isAbout(louse) && !louse.coiled && row.push(louse)
+  }
+  row.sort(byX)
+  markStuck(row)
+  for (let pass = 0; pass < PART_PASSES; pass++) {
+    for (let n = 0; n < row.length; n++) partFrom(row, pass % 2 ? row.length - 1 - n : n, pass ? null : pairs)
   }
   for (let n = 0; n < BALL_PASSES; n++) pairs.forEach(meet)
+  for (let i = 0; i < row.length; i++) row[i].byHero = 0
+}
+function byX(a, b) {
+  return a.x - b.x
+}
+//
+// Which balls of the row cannot give way to the left, and which to the
+// right (Woodlouse stuckL / stuckR): one held fast (Woodlouse.isFast),
+// one with the hero or a wall on that side — and, on along the row, every
+// ball lying against one that cannot (jamL / jamR: jammed by the row
+// beyond it; the hero's push leaves such a ball be, cave-woodlouse.js).
+//
+function markStuck(row) {
+  for (let i = 0; i < row.length; i++) {
+    const ball = row[i]
+    const fast = Woodlouse.isFast(ball)
+    ball.jamL = isJammedBy(row, i, -1)
+    ball.stuckL = fast || ball.byHero > 0 || ball.atWall < 0 || ball.jamL
+  }
+  for (let i = row.length - 1; i >= 0; i--) {
+    const ball = row[i]
+    const fast = Woodlouse.isFast(ball)
+    ball.jamR = isJammedBy(row, i, 1)
+    ball.stuckR = fast || ball.byHero < 0 || ball.atWall > 0 || ball.jamR
+  }
+}
+//
+// Whether the row's i-th ball lies against one on its `side` (-1 left, 1
+// right) that cannot give way that side.
+//
+function isJammedBy(row, i, side) {
+  const ball = row[i]
+  for (let j = i + side; j >= 0 && j < row.length && Math.abs(row[j].x - ball.x) < BALL_GAP + LEAN_SLACK; j += side) {
+    const other = row[j]
+    if ((side < 0 ? other.stuckL : other.stuckR) && Math.hypot(other.x - ball.x, other.y - ball.y) < BALL_GAP + LEAN_SLACK) return true
+  }
+  return false
+}
+//
+// A ball of the row (its i-th from the left) parted from every ball right
+// of it within reach (`pairs`: those that take each other's speed are
+// noted there, the first time over).
+//
+function partFrom(row, i, pairs) {
+  const a = row[i]
+  for (let j = i + 1; j < row.length && row[j].x - a.x < BALL_GAP + LEAN_SLACK; j++) part(a, row[j], pairs)
+}
+//
+// Two balls, `a` left of `b` (see partBalls): lying against each other
+// they lean; overlapping, they part — each as far as it may give way.
+//
+function part(a, b, pairs) {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const gap = Math.hypot(dx, dy)
+  if (gap >= BALL_GAP + LEAN_SLACK) return
+  a.restR = b.restL = true
+  if (gap >= BALL_GAP) return
+  const need = Math.sqrt(BALL_GAP * BALL_GAP - dy * dy) - dx
+  const share = a.stuckL || b.stuckR ? 1 : HALF
+  a.stuckL || Woodlouse.shove(a, -need * share)
+  b.stuckR || Woodlouse.shove(b, need * share)
+  if (!pairs) return
+  Woodlouse.isFast(a) || Woodlouse.isFast(b) ? (a.vx = b.vx = 0) : pairs.push({ a, b, way: 1 })
 }
 //
 // Two balls touching, rolling together (see BALL_BOUNCE): of their speed

@@ -454,10 +454,14 @@ export const NEWT_PEN = { on: 'passage', x1: 3260, x2: 3860, count: 1 }
 export const APHID_HOME = { x1: GUARD_EYE_X + 80, x2: WORLD_W }
 //
 // How far left they go once the way past that stalk-eye is open (the slug
-// fallen on its head): half way between the corridor's two thorn shooters
-// (cave-aphid.js; cave-plants.js grows them plants to feed on up to there).
+// fallen on its head): all the way to the corridor's left thorn shooter
+// and APHID_PAST px on past it (cave-aphid.js; cave-plants.js grows them
+// plants to feed on up to there) — they spread out away from the far end
+// of their reach, so with that end right at the shooter none came to the
+// plants by it.
 //
-export const APHID_REACH_X = (THORN_SHOOTERS[0].x + THORN_SHOOTERS[1].x) / 2
+const APHID_PAST = 160
+export const APHID_REACH_X = THORN_SHOOTERS[0].x - APHID_PAST
 //
 // The dark (cave-dark.js, src/utils/darkness.js), all of it lit only by
 // what glows there: its outline (world [x, y], a shape of its own — never

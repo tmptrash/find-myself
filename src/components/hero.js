@@ -1850,6 +1850,18 @@ export function syncPlatformLanding(inst) {
 }
 
 /**
+ * How far under his hitbox's middle his body is drawn this frame (px): his
+ * legs' bob, the ground's rise under his feet, his legs reaching down for
+ * the ground under him as he is lifted off it or set down on it. What
+ * sits on him rides it with him.
+ * @param {Object} inst - Hero instance
+ * @returns {number}
+ */
+export function bodyDy(inst) {
+  return inst.bodyY === null ? 0 : inst.bodyY - inst.character.pos.y
+}
+
+/**
  * How far under the hero's position his hitbox's feet edge lies. The box
  * is centred on him (anchor "center") and is an odd number of px tall, so
  * that edge sits half a pixel off a whole one: a level that lays a surface

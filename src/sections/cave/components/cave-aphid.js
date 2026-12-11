@@ -40,8 +40,8 @@ import * as Plants from '../utils/cave-plants.js'
 // (cfg.way: its `open` set once the eye is blind). The way open, every one
 // still on the eye's near side leaves its plant at once and runs (RUSH
 // times its pace) to the glade past the eye — a plant on its floor between
-// GLADE_IN px past it and half way between the corridor's two thorn
-// shooters (Layout.APHID_REACH_X: DRIFT_PAST px past it), the one
+// GLADE_IN px past it and a little past the corridor's left thorn
+// shooter (Layout.APHID_REACH_X: DRIFT_PAST px past it), the one
 // farthest from every plant an aphid is on there
 // (so they spread along all of it, not crowd by the eye) — and from then
 // on they creep on down past it as they will, DRIFT_PAST px past it at the

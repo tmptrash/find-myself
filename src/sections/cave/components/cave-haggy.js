@@ -31,7 +31,9 @@ import * as Look from './cave-haggy-draw.js'
 //   eased with minimum jerk) — or, while its pair's other hand hangs
 //   free, that one reaches on and it lets go: a pair's hands take turns.
 //   A holding hand keeps on the line from its shoulder to its hold and
-//   lets go once that line is cut; free hands hang, or feel about.
+//   lets go once that line is cut; free hands hang, or feel about. Going
+//   by a stalk-eye, a hand takes hold of its stalk instead of the ground
+//   (ctx.poles, see POLE_FROM).
 // - A limb is a chain of points, no physics of its own: holding, it runs
 //   straight from the hold to the head; free, each point follows the next
 //   one toward the hand (the hand leads as a head does); caught behind
@@ -103,6 +105,20 @@ const HOOK_OUT = 40
 //
 const SHADE_HAND = 0.6
 const SHADE_BEND = 14
+//
+// Poles (ctx.poles: the stalk-eyes' stalks as they stand this frame): a
+// hand due to step takes hold of one it can reach rather than of the
+// ground (a stalk-eye on a steep mound stands far over where the hands
+// hold the slope: how near the ground hold it is does not count) — round
+// the stalk, at its joint nearest the hand's shoulder of those from
+// POLE_FROM to POLE_TO of its length (not at its foot, not under its
+// eye), within the hand's reach and to its side as any hold is; one hand
+// a pole. Such a hold goes with the stalk as it sways (followPoles),
+// and is let go at once when the pole is gone (its `live` false: its
+// stalk-eye hidden, or busy with prey).
+//
+const POLE_FROM = 0.3
+const POLE_TO = 0.75
 /**
  * How many parts its shadow has at the most (see shadesOf).
  */
@@ -596,6 +612,7 @@ export function create(cfg) {
     mouthIn: MOUTH_GAP,
     arms: Array.from({ length: ANAT.keep.length }, (_, i) => createArm(i, rng)),
     cand: [],
+    poleGrip: { x: 0, y: 0, nx: 0, ny: -1, pole: null, poleI: 0 },
     ideal: { x: 0, y: 0 },
     mouthAt: { x: 0, y: 0 },
     jaws: { squeeze: 0, tear: 0, deep: 0, gap: 0 },
@@ -620,7 +637,8 @@ export function create(cfg) {
  * @param {{left: number, top: number, right: number, bottom: number}} ctx.view - Visible world rect
  * @param {Array<{x: number, y: number}>} ctx.prey - Small prey its claws may snatch (the fireflies)
  * @param {Function} ctx.onEat - Called with a small prey it snatched
- * @param {Array<{x: number, y: number, r: number, live: boolean, prey: Object|null}>} ctx.beings - The living things about (their bodies' middles and radii; live: about right now; prey: what the level knows it by — its `ahead`: how far it reaches on from where it is gripped, px (see aheadOf for its `long` and `least`); `bites`: how many bites it takes to eat (eat.bites when it does not say); `deep`, `back`: how far its hand pushes it into the mouth for a bite and draws it back from it to chew (px; eat.deep, eat.back when it does not say); `mouthful`: small enough to be pushed into the mouth; `tremor`: its running shakes the rock, felt from afar; `shake`: it shakes the rock right now, however it moves (the level sets it); `first`: its first quarry, whose tremor beats any other — null for what it cannot eat): what it may touch
+ * @param {Array<{x: number, y: number, r: number, live: boolean, prey: Object|null}>} ctx.beings - The living things about (their bodies' middles and radii; live: about right now; prey: what the level knows it by — its `ahead`: how far it reaches on from where it is gripped, px (see aheadOf for its `long` and `least`); `bites`: how many bites it takes to eat (eat.bites when it does not say); `deep`, `back`: how far its hand pushes it into the mouth for a bite and draws it back from it to chew (px; eat.deep, eat.back when it does not say); `mouthful`: small enough to be pushed into the mouth; `tremor`: its running shakes the rock, felt from afar; `shake`: it shakes the rock right now, however it moves (the level sets it); `first`: its first quarry, whose tremor beats any other; `always`: it is taken whenever it is felt (the level sets it) — fed or not, and a meal of anything else is let go for it — null for what it cannot eat): what it may touch
+ * @param {Array<{pts: Array<{x: number, y: number}>, live: boolean, who: *}>} [ctx.poles] - Poles its hands may take hold of as it goes by (a stalk-eye's stalk: its joints from its foot up, as they stand now; `live`: it may be held now; `who`: whose it is, for holdsPole) — the same records every frame
  * @param {(x: number, y: number) => void} [ctx.onGrip] - A hand has taken a hold there (to be heard)
  * @param {(prey: Object) => void} ctx.onSeize - A hand has caught this prey: it is the climber's now (gone from the world, drawn in the hand)
  * @param {(prey: Object, strength: number, x: number, y: number) => void} ctx.onJaws - Its jaws work on its prey there: 1 as they start to close for a bite (the bite takes eat.bite s), less for a chew
@@ -779,6 +797,20 @@ export function someHold(inst, out) {
     return out
   }
   return null
+}
+
+/**
+ * Whether one of its hands holds on to a pole now (see ctx.poles).
+ * @param {Object} inst - Climber instance
+ * @param {*} who - Whose pole (the pole's `who`)
+ * @returns {boolean}
+ */
+export function holdsPole(inst, who) {
+  for (let i = 0; i < inst.arms.length; i++) {
+    const arm = inst.arms[i]
+    if (arm.state === STATE.HOLD && arm.hold.pole?.who === who) return true
+  }
+  return false
 }
 
 /**
@@ -989,7 +1021,7 @@ function createArm(i, rng) {
   }
 }
 function newHold() {
-  return { gx: 0, gy: 0, x: 0, y: 0, ax: 0, ay: 1, nx: 0, ny: -1 }
+  return { gx: 0, gy: 0, x: 0, y: 0, ax: 0, ay: 1, nx: 0, ny: -1, pole: null, poleI: 0 }
 }
 //
 // Puts it at a node: its head there, as many hands as its mood keeps on
@@ -1039,6 +1071,7 @@ function simStep(inst, dt) {
   inst.prev.tilt = inst.tilt
   inst.prev.face = inst.face
   for (let i = 0; i < inst.arms.length; i++) keepPrev(inst.arms[i])
+  followPoles(inst)
   updateMood(inst, dt)
   updateFacing(inst, dt)
   updateTravel(inst, dt)
@@ -2301,6 +2334,7 @@ function laggingArm(inst, m, loose) {
 // into arm.to): the nearest of the holds there that it can take.
 //
 function findHold(inst, arm, ex, ey) {
+  if (poleHold(inst, arm)) return true
   const n = Nav.gripsNear(inst.nav, ex, ey, GRIP.search, inst.cand, PERF.maxCandidates)
   let best = null
   let bestD = Infinity
@@ -2313,6 +2347,72 @@ function findHold(inst, arm, ex, ey) {
   }
   best && clawHold(inst, arm, best, arm.to)
   return Boolean(best)
+}
+//
+// A hold on a pole for a hand that can take it (see POLE_FROM; written
+// into arm.to): the first such pole no other hand has; false: none.
+//
+function poleHold(inst, arm) {
+  const poles = inst.ctx?.poles
+  const g = inst.poleGrip
+  for (let n = 0; n < (poles?.length ?? 0); n++) {
+    const pole = poles[n]
+    if (!pole.live || isPoleTaken(inst, arm, pole)) continue
+    const i = nearJoint(pole, arm.sx, arm.sy)
+    const at = pole.pts[i]
+    const d = vecLen(arm.sx - at.x, arm.sy - at.y) || 1
+    g.x = at.x
+    g.y = at.y
+    g.nx = (arm.sx - at.x) / d
+    g.ny = (arm.sy - at.y) / d
+    g.pole = pole
+    g.poleI = i
+    if (!canHold(inst, arm, g)) continue
+    clawHold(inst, arm, g, arm.to)
+    return true
+  }
+  return false
+}
+//
+// A pole's joint nearest a point, of those a hand may hold it by (see
+// POLE_FROM).
+//
+function nearJoint(pole, x, y) {
+  const last = pole.pts.length - 1
+  const to = Math.floor(last * POLE_TO)
+  let pick = Math.ceil(last * POLE_FROM)
+  for (let i = pick + 1; i <= to; i++) {
+    vecLen(pole.pts[i].x - x, pole.pts[i].y - y) < vecLen(pole.pts[pick].x - x, pole.pts[pick].y - y) && (pick = i)
+  }
+  return pick
+}
+function isPoleTaken(inst, arm, pole) {
+  for (let i = 0; i < inst.arms.length; i++) {
+    const other = inst.arms[i]
+    if (other !== arm && ((other.state === STATE.HOLD && other.hold.pole === pole) || (other.state === STATE.REACH && other.to.pole === pole))) return true
+  }
+  return false
+}
+//
+// The hands on poles, every step: each one's hold (or the hold it
+// reaches for) is where its pole's joint is now — the stalk sways, and
+// the hand with it; a pole gone is let go (a reach for it given up).
+//
+function followPoles(inst) {
+  for (let i = 0; i < inst.arms.length; i++) {
+    const arm = inst.arms[i]
+    const h = arm.state === STATE.HOLD ? arm.hold : arm.state === STATE.REACH ? arm.to : null
+    if (!h?.pole) continue
+    if (!h.pole.live) {
+      release(arm)
+      continue
+    }
+    const at = h.pole.pts[h.poleI]
+    h.x += at.x - h.gx
+    h.y += at.y - h.gy
+    h.gx = at.x
+    h.gy = at.y
+  }
 }
 //
 // The surface's edge `lead` px on along the way from its place (back
@@ -2353,7 +2453,7 @@ function edgeAhead(inst, lead, out) {
 // Whether a hand can take a hold: within reach and not too near, not
 // another hand's (within grip.gap px), its line there from its side's rim
 // not behind the head (unless it is stuck), something solid under the
-// claws, its
+// claws (a pole's hold is on its stalk: nothing of the cave's under it), its
 // wrist clear of anything hard and a straight clear way to it from the
 // shoulder.
 //
@@ -2361,7 +2461,7 @@ function canHold(inst, arm, g) {
   const d = vecLen(g.x - arm.sx, g.y - arm.sy)
   if (d > HOLD_REACH || d < ARM_MIN || isTaken(inst, arm, g.x, g.y)) return false
   if (inst.stuckFor < LOOSE_AFTER && runBehind(inst, arm, g.x, g.y) > BEHIND_TAKE) return false
-  if (!Solid.isSolid(Math.round(g.x - g.nx * inst.hand.depth) | 0, Math.round(g.y - g.ny * inst.hand.depth) | 0)) return false
+  if (!g.pole && !Solid.isSolid(Math.round(g.x - g.nx * inst.hand.depth) | 0, Math.round(g.y - g.ny * inst.hand.depth) | 0)) return false
   aimHand(arm, g.x, g.y, inst.hand.palm, inst.aim)
   return isWristClear(inst.aim.x, inst.aim.y) && isWayClear(arm.sx, arm.sy, inst.aim.x, inst.aim.y, LIMB.radius)
 }
@@ -2402,6 +2502,8 @@ function clawHold(inst, arm, g, h) {
   h.gy = g.y
   h.nx = g.nx
   h.ny = g.ny
+  h.pole = g.pole ?? null
+  h.poleI = g.poleI ?? 0
   aimHand(arm, g.x, g.y, inst.hand.palm, h)
 }
 function anchorAt(inst, arm, h) {
@@ -2414,6 +2516,8 @@ function anchorAt(inst, arm, h) {
   k.ay = h.ay
   k.nx = h.nx
   k.ny = h.ny
+  k.pole = h.pole
+  k.poleI = h.poleI
   arm.heldAt = inst.time
   arm.wx = h.x
   arm.wy = h.y
@@ -2777,7 +2881,9 @@ function trackBeings(inst, dt) {
 //
 // What it touches, every step — nothing while it eats: it minds only its
 // meal then; and nothing while it is fed (tremor.sated s after a meal):
-// a runner may run over it, the hero walk into it, unharmed. Prey a hand
+// a runner may run over it, the hero walk into it, unharmed — but prey it
+// takes always (prey.always: see isDull): that it minds fed too, and
+// lets a meal of anything else go for it (dropFor). Prey a hand
 // is on is caught — only while it hunts, its legs glowing (SEIZE_HUNT),
 // by a hand that may let go of what it holds (enough others holding);
 // else, as prey a hand, a limb or the head is on, it is felt — and,
@@ -2785,14 +2891,16 @@ function trackBeings(inst, dt) {
 //
 function senseTouch(inst) {
   const beings = inst.beings
-  if (!beings || inst.meal.arm || inst.time < inst.fedUntil) return
+  if (!beings) return
+  const dull = isDull(inst)
   const count = beings.length
   for (let j = 0; j < count; j++) {
     const b = beings[j]
-    if (!b.live || !b.prey) continue
+    if (!b.live || !b.prey || (dull && !b.prey.always)) continue
     const arm = handOn(inst, b)
-    if (arm && inst.hunt >= SEIZE_HUNT && (arm.state !== STATE.HOLD || inst.anchored - 1 >= GRIP.minSupport)) return seize(inst, arm, b)
     if (!arm && !limbOn(inst, b) && !headOn(inst, b)) continue
+    dropFor(inst, b.prey)
+    if (arm && inst.hunt >= SEIZE_HUNT && (arm.state !== STATE.HOLD || inst.anchored - 1 >= GRIP.minSupport)) return seize(inst, arm, b)
     notice(inst, b)
     turnToward(inst, b, true)
     inst.freezeFor > 0 || strikeAt(inst, b.x + inst.beingVx[j] * STRIKE_TIME, b.y + inst.beingVy[j] * STRIKE_TIME, true)
@@ -2832,7 +2940,8 @@ function headOn(inst, b) {
 }
 //
 // What it feels running near, at every plan — nothing while it eats or
-// is fed: of the prey that shakes the rock, its first quarry — else the
+// is fed, but the prey it takes always (isDull; a meal of anything else
+// is let go for it): of the prey that shakes the rock, its first quarry — else the
 // one it stalks already, else the nearest one — within tremor.reach px of
 // its head. It turns its head that way; and, unless it has just lost a
 // tremor or stalks prey it has touched (neither holds it back from its
@@ -2840,12 +2949,14 @@ function headOn(inst, b) {
 //
 function senseTremor(inst) {
   const beings = inst.beings
-  if (!beings || inst.meal.arm || inst.time < inst.fedUntil) return
+  if (!beings) return
+  const dull = isDull(inst)
   const count = beings.length
   const kept = inst.mood === MOOD.STALK ? inst.target.being : -1
   let felt = -1
   let best = SENSE.tremor.reach
   for (let j = 0; j < count; j++) {
+    if (dull && !beings[j].prey?.always) continue
     const d = tremorOf(inst, beings[j], j)
     const rank = d < SENSE.tremor.reach ? rankOf(beings[j], j === kept, d) : d
     if (rank >= best) continue
@@ -2853,11 +2964,31 @@ function senseTremor(inst) {
     felt = j
   }
   if (felt < 0) return
+  dropFor(inst, beings[felt].prey)
   turnToward(inst, beings[felt], false)
   const first = Boolean(beings[felt].prey.first)
   if (!first && (inst.time < inst.deafUntil || (inst.mood === MOOD.STALK && inst.target.touched))) return
   notice(inst, beings[felt], false)
   inst.target.being = felt
+}
+//
+// Whether it minds nothing but the prey it takes always: eating, or fed
+// (tremor.sated s after a meal).
+//
+function isDull(inst) {
+  return Boolean(inst.meal.arm) || inst.time < inst.fedUntil
+}
+//
+// Prey it takes always is felt while it eats something else: it lets that
+// meal go where its hand holds it (the level is told, as when it cannot
+// bring a prey to its mouth) and is free for this one at once — no rest
+// after it, nothing of a meal's end.
+//
+function dropFor(inst, prey) {
+  const meal = inst.meal
+  if (!meal.arm || !prey.always || meal.prey === prey) return
+  letPreyGo(inst, meal.arm)
+  clearMeal(inst)
 }
 //
 // How much a tremor felt within reach counts (the lower the more): its
@@ -2955,21 +3086,22 @@ function strikeAt(inst, x, y, letGo) {
 // nearest one to the shoulder of a hand that could strike it: within
 // STRIKE_REACH of a limb, a straight way there clear), where that prey
 // will be in STRIKE_TIME s: close by, what it hunts is any prey, not only
-// the one it stalks — else at the spot it stalks. Not while it is fed.
+// the one it stalks — else at the spot it stalks. Fed, only at prey it
+// takes always.
 //
 function strikeHunting(inst) {
-  const j = inst.time < inst.fedUntil ? -1 : preyInReach(inst)
+  const j = preyInReach(inst, inst.time < inst.fedUntil)
   if (j < 0) return strikeAt(inst, inst.target.x, inst.target.y, false)
   const b = inst.beings[j]
   strikeAt(inst, b.x + inst.beingVx[j] * STRIKE_TIME, b.y + inst.beingVy[j] * STRIKE_TIME, false)
 }
-function preyInReach(inst) {
+function preyInReach(inst, fed) {
   const beings = inst.beings
   let pick = -1
   let best = REACH_MAX * STRIKE_REACH
   for (let j = 0; j < (beings?.length ?? 0); j++) {
     const b = beings[j]
-    if (!b.live || !b.prey) continue
+    if (!b.live || !b.prey || (fed && !b.prey.always)) continue
     for (let i = 0; i < inst.arms.length; i++) {
       const arm = inst.arms[i]
       const d = vecLen(b.x - arm.sx, b.y - arm.sy)
@@ -3090,12 +3222,20 @@ function stalled(inst, arm, dt) {
 // unless nothing was left of it any more).
 //
 function giveMealUp(inst, arm) {
+  letPreyGo(inst, arm)
+  endMeal(inst)
+}
+//
+// The meal's prey let go where the hand holds it — or at the wrist, where
+// that lies in something hard (the level is told, unless nothing was left
+// of it any more).
+//
+function letPreyGo(inst, arm) {
   const hold = inst.hand.palm + inst.hand.finger * HOLD_AT
   const x = arm.wx + arm.ax * hold
   const y = arm.wy + arm.ay * hold
   const clear = !isHard(Math.round(x), Math.round(y))
   inst.meal.done || inst.ctx.onDrop(inst.meal.prey, clear ? x : arm.wx, clear ? y : arm.wy)
-  endMeal(inst)
 }
 //
 // Turns a hand toward a way (a unit vector), the shorter way round,
@@ -3220,20 +3360,28 @@ function pause(inst) {
 // it rests eat.rest s before it goes on — away from where it ate (its
 // next ways keep clear of the place: what comes back there is not found
 // again at once), minding no tremor for tremor.sated s — and no prey
-// that touches it either, not even the hero (see senseTouch).
+// that touches it either, not even the hero (but prey it takes always:
+// see senseTouch).
 //
 function endMeal(inst) {
+  clearMeal(inst)
+  inst.mouthIn = MOUTH_GAP
+  inst.restFor = EAT.rest
+  inst.deafUntil = inst.time + SENSE.tremor.sated
+  inst.fedUntil = inst.deafUntil
+  shun(inst, inst.body.x, inst.body.y)
+}
+//
+// Its hand lets go of the meal and hangs free, its mouth shuts: no meal
+// any more.
+//
+function clearMeal(inst) {
   const meal = inst.meal
   release(meal.arm)
   meal.arm = null
   meal.prey = null
   meal.biting = false
   inst.mouthWant = 0
-  inst.mouthIn = MOUTH_GAP
-  inst.restFor = EAT.rest
-  inst.deafUntil = inst.time + SENSE.tremor.sated
-  inst.fedUntil = inst.deafUntil
-  shun(inst, inst.body.x, inst.body.y)
 }
 //
 // The meal as the level draws it (inst.heldDraw): the piece the last bite

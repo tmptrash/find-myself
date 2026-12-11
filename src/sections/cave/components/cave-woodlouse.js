@@ -468,6 +468,13 @@ export function create(cfg) {
     stood: false,
     restL: false,
     restR: false,
+    byHero: 0,
+    atWall: 0,
+    stuckL: false,
+    stuckR: false,
+    jamL: false,
+    jamR: false,
+    passed: false,
     plug: null,
     gnaw: false,
     atRoot: false,
@@ -1681,6 +1688,7 @@ function bendTo(inst, want, dt) {
 function roll(inst, dt, eco) {
   if (dt > COARSE) return settle(inst, eco)
   const x0 = inst.x
+  inst.atWall = 0
   pushed(inst, eco.hero)
   inst.grounded ? rollOn(inst, dt, eco) : fall(inst, dt, eco)
   againstHero(inst, eco.hero)
@@ -1709,12 +1717,18 @@ function settle(inst, eco) {
 //
 // The hero walking into the ball pushes it on before him — not from on
 // top of it, nor past it in the air, nor a ball in the air itself (one a
-// stalk-eye has flung off goes by him).
+// stalk-eye has flung off goes by him); nor one that cannot give way that
+// side (isJammed: he walks on through it — `passed`, until he is clear
+// of it).
 //
 function pushed(inst, hero) {
   if (!hero.grounded || Math.abs(hero.vx) < 1 || !touching(inst, hero)) return
   const side = Math.sign(inst.x - hero.x)
-  if (side !== Math.sign(hero.vx)) return
+  if (side !== Math.sign(hero.vx) || inst.passed) return
+  if (isJammed(inst, side)) {
+    inst.passed = true
+    return
+  }
   inst.vx = side * Math.max(Math.abs(inst.vx), Math.abs(hero.vx) * PUSH)
   inst.x = hero.x + side * (BALL_R + HERO_HALF)
   Math.abs(inst.vx) > HOLE_SPEED && unplug(inst)
@@ -1724,13 +1738,34 @@ function pushed(inst, hero) {
 // him there, still — whether he pushes it this moment or not (going up a
 // slope he is now and then no longer on the ground or no longer moving
 // for a frame, and the ball rolled back into him and was shoved out again:
-// it jerked).
+// it jerked). Which side of him it lies on is kept for this frame
+// (byHero: 1 right of him, -1 left): another ball parting from it never
+// shoves it back into him (cave-eco.js partBalls). One jammed on its
+// other side (isJammed) is left where it lies, and until he is clear of
+// it (`passed`): walking on through it, his middle past its own, it was
+// put out behind him at a jump.
 //
 function againstHero(inst, hero) {
-  if (!touching(inst, hero)) return
+  inst.passed = inst.passed && touching(inst, hero)
+  if (inst.passed || !touching(inst, hero)) return
   const side = Math.sign(inst.x - hero.x) || 1
+  if (isJammed(inst, side)) {
+    inst.passed = true
+    return
+  }
   inst.x = hero.x + side * (BALL_R + HERO_HALF)
+  inst.byHero = side
   Math.sign(inst.vx) === -side && (inst.vx = 0)
+}
+//
+// Whether the ball cannot give way to a side (-1 left, 1 right): it lies
+// against a row of balls whose far end is held fast — against a wall,
+// plugging a hole, stood on (jamL / jamR: cave-eco.js partBalls, as of
+// the last frame). The hero's push would set it into its neighbour every
+// frame, and the row shook.
+//
+function isJammed(inst, side) {
+  return side > 0 ? inst.jamR : inst.jamL
 }
 //
 // The ball on the ground beside the live hero, his feet within its height
@@ -1847,6 +1882,7 @@ function hitWalls(inst) {
   const x1 = Layout.wallFaceOver(-1, inst.y - BALL_R, inst.y + BALL_R) + BALL_R
   const x2 = Layout.wallFaceOver(1, inst.y - BALL_R, inst.y + BALL_R) - BALL_R
   if (inst.x >= x1 && inst.x <= x2) return
+  inst.atWall = inst.x < x1 ? -1 : 1
   inst.x = Math.max(x1, Math.min(x2, inst.x))
   inst.vx *= -WALL_BOUNCE
 }

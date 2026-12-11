@@ -8,8 +8,9 @@ import * as Surface from '../utils/cave-surface.js'
 // (src/utils/darkness.js does the dark and its light):
 // - its map: Layout.DARK's outline all dark (`feather` px soft) and round
 //   the upper lake (its halo, `lake`: all of it within `full`, fading out
-//   to `edge`), deepening from `deepFrom` to `deep` (eased), the cave's
-//   soil blocking light;
+//   to `edge` — but for the lake itself and the soil it seeps through,
+//   lit by its own glow: LAKE_LIT), deepening from `deepFrom` to `deep`
+//   (eased), the cave's soil blocking light;
 // - every glowing aphid a little lamp APHID_REACH px round, APHID_POWER strong,
 //   in its glow's muted turquoise, wavering APHID_FLICKER of that (its own
 //   breath: its phase) — the hero gives none;
@@ -41,6 +42,19 @@ const TEST_FROM = 380
 const TEST_TO = 2860
 const TEST_SPEED = 70
 const CLEAR_KEY = 'k'
+//
+// The upper lake glows in the dark by itself: over its water (Layout.
+// UPPER_LAKE, LAKE_SOFT px soft at its sides and under its bed) LAKE_LIT of
+// the dark is gone, and in the soil under it, where its water seeps down
+// in channels, SEEP_LIT of it — down to SEEP_CLEAR px over the ceiling's
+// underside, fading out over the last SEEP_FADE px: the lake and the
+// seeps under it are seen, and none of that light reaches the room below.
+//
+const LAKE_LIT = 0.85
+const SEEP_LIT = 0.6
+const LAKE_SOFT = 46
+const SEEP_CLEAR = 10
+const SEEP_FADE = 50
 const URL_FLAG = 'darklight'
 const FLAG_ON = '1'
 const FLOOR = Layout.PLATFORMS.find(p => p.id === 'passage')
@@ -55,7 +69,7 @@ const AREA = {
   outline: D.outline,
   feather: D.feather,
   coverAt: () => 1,
-  halo: (x, y) => 1 - ramp(D.lake.full, D.lake.edge, Math.hypot(x - D.lake.x, y - D.lake.y)),
+  halo: (x, y) => (1 - ramp(D.lake.full, D.lake.edge, Math.hypot(x - D.lake.x, y - D.lake.y))) * (1 - lakeLight(x, y)),
   depthAt: x => ramp(D.deepFrom, D.deep, x),
   solidAt: (x, y) => Surface.isSoil(x, y)
 }
@@ -205,6 +219,21 @@ function clearTest(inst) {
 //
 // 0 at `from`, 1 at `to` (either way), eased between them.
 //
+//
+// How much of the dark the upper lake's own glow takes away at a point
+// (see LAKE_LIT): its water, the soil its water seeps down through — and
+// nothing under the ceiling's underside.
+//
+function lakeLight(x, y) {
+  const lake = Layout.UPPER_LAKE
+  const side = 1 - ramp(0, LAKE_SOFT, Math.max(lake.x1 - x, x - lake.x2))
+  if (side <= 0) return 0
+  const inX = Math.max(lake.x1, Math.min(lake.x2, x))
+  const bed = Layout.upperBedAt(inX)
+  const floor = Layout.ceilingBottomAt(inX) - SEEP_CLEAR
+  const seep = SEEP_LIT * (1 - ramp(floor - SEEP_FADE, floor, y))
+  return side * (seep + (LAKE_LIT - seep) * (1 - ramp(bed, bed + LAKE_SOFT, y)))
+}
 function ramp(from, to, x) {
   const u = Math.max(0, Math.min(1, (x - from) / (to - from)))
   return u * u * (3 - 2 * u)

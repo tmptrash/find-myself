@@ -15,6 +15,12 @@ const ART_PAD = 40
 const OUTLINE_STEP = 8
 const CORNER_SPAN = 50
 //
+// A ceiling mass's corner piece by the roots' hole shows no further than
+// CORNER_OUT px out into the hole (turned along a rising underside, its
+// upright side leant out there as a spike).
+//
+const CORNER_OUT = 5
+//
 // Under the lake: everything painted under its water down to
 // SUBMERSION_INTO_BED px into the bowl's soil sinks into the water tint
 // (the bed, its stones), more so the deeper — only in the columns where
@@ -185,7 +191,8 @@ function ceilingMasses() {
 // down the hole's side (Layout.entrySideX) to where the underside meets
 // it; the corner piece there is turned as the underside runs off it
 // (over CORNER_SPAN px): its bottom lies along it, never a flat shelf
-// hanging under a rising underside and broken off in a spike.
+// hanging under a rising underside and broken off in a spike — and cut
+// off CORNER_OUT px out in the hole.
 //
 function ceilingBody(outerX, lip) {
   const top = -ART_PAD
@@ -211,7 +218,7 @@ function ceilingBody(outerX, lip) {
       { name: 'edgeB', pts: under.filter(pt => Layout.leftWallX(pt.y) - FACE_TUCK <= pt.x && pt.x <= Layout.rightWallX(pt.y) + FACE_TUCK) },
       { name: 'edgeB', pts: lip > 0 ? lipPts.slice().reverse() : lipPts }
     ],
-    corners: [{ name: lip > 0 ? 'cornerBR' : 'cornerBL', x: lipX, y: lipY, angle: Math.atan2((Layout.ceilingBottomAt(lipX - lip * CORNER_SPAN) - lipY) * -lip, CORNER_SPAN) }]
+    corners: [{ name: lip > 0 ? 'cornerBR' : 'cornerBL', x: lipX, y: lipY, angle: Math.atan2((Layout.ceilingBottomAt(lipX - lip * CORNER_SPAN) - lipY) * -lip, CORNER_SPAN), keep: lip > 0 ? { x1: x1, x2: lipX + CORNER_OUT } : { x1: lipX - CORNER_OUT, x2 } }]
   }
 }
 //

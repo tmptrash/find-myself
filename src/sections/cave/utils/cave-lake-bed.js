@@ -186,6 +186,22 @@ const BLOT_H = 0.6
 // DRY_ABOVE px over the water (none where less room is left than a
 // pebble's): the lightest of the shore.
 //
+//
+// At a hollow's mouth the stones are a ridge: along the first RIDGE_LEN px
+// of the shore from the bank's face in (along the hollow's ceiling, into
+// the bank) they lie packed with no soil between (RIDGE_H..+RANGE px
+// high), and behind each as many as RIDGE_ROWS more wedged into the soil
+// over it, a row every RIDGE_ROW_GAP px (fewer the further in, none at
+// the ridge's end; each up to SCATTER px off its row) — none of them up
+// through the bank's top (DRY_UNDER px under it at the least). The
+// shore's groups begin where RIDGE_LAP of the ridge is run.
+//
+const RIDGE_LEN = 130
+const RIDGE_H = 9
+const RIDGE_H_RANGE = 10
+const RIDGE_ROWS = 3
+const RIDGE_ROW_GAP = 9
+const RIDGE_LAP = 0.8
 const DEEP_MAX = 4
 const DEEP_IN = 2
 const DEEP_IN_RANGE = 16
@@ -416,7 +432,8 @@ function shore(hollow, seed) {
   const total = line[line.length - 1].s
   const row = []
   const deep = []
-  for (let s = 0; s < total;) {
+  ridge(line, rng, Layout.PLATFORMS.find(p => p.hollows?.includes(hollow)), row, deep)
+  for (let s = RIDGE_LEN * RIDGE_LAP; s < total;) {
     s = group(line, rng, s, Math.min(total, s + GROUP_LEN + rng() * GROUP_LEN_RANGE), row, deep)
     s = rng() < CONNECT_CHANCE ? bond(line, rng, s, row) : gap(line, rng, s, row)
   }
@@ -427,6 +444,33 @@ function shore(hollow, seed) {
   const free = row.filter(pc => !anchors.some(a => Math.hypot(pc.x - a.x, pc.y - a.y) < a.w * ANCHOR_CLEAR))
   const feet = anchors.flatMap(a => atFoot(line, rng, a))
   return [...deep, ...dryStones(hollow, rng), ...[...anchors, ...free, ...feet].sort((a, b) => b.h - a.h)]
+}
+//
+// The ridge of stones at a hollow's mouth (see RIDGE_LEN): its front row
+// on the shore, the rows behind it wedged into the bank's soil — none up
+// through the bank's top.
+//
+function ridge(line, rng, bank, row, deep) {
+  for (let s = 0; s < RIDGE_LEN;) {
+    const size = sizeAt(line, rng, s, RIDGE_H, RIDGE_H_RANGE)
+    const step = size.w * HALF * (PACK + rng() * PACK_RANGE)
+    const at = s + step
+    const front = seat(line, rng, at, size, sinkOf(rng), wedgeOf(rng, 0))
+    isUnderTop(bank, front) && row.push(front)
+    const rows = Math.ceil(RIDGE_ROWS * (1 - at / RIDGE_LEN))
+    for (let i = 1; i <= rows; i++) {
+      const back = seat(line, rng, at + (rng() * 2 - 1) * size.w * HALF, sizeAt(line, rng, at, RIDGE_H, RIDGE_H_RANGE), HALF, Math.max(0, i * RIDGE_ROW_GAP + (rng() * 2 - 1) * SCATTER), true)
+      isUnderTop(bank, back) && deep.push(back)
+    }
+    s += step * 2
+  }
+}
+//
+// Whether a stone lies wholly under its bank's top (DRY_UNDER px under it
+// at the least): one up through it would stand in the hero's way.
+//
+function isUnderTop(bank, pc) {
+  return pc.box.y1 >= Ground.topAt(bank, pc.x) + DRY_UNDER
 }
 //
 // A group of stones along the shore from `from` to `to` (each touching

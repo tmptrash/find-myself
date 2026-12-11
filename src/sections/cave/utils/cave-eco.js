@@ -765,11 +765,13 @@ export function louseNear(inst, x, y, r) {
  * @param {(of: *, x: number, y: number, r: number) => boolean} touches - Whether a body touches it
  * @param {number} r - A walking woodlouse's body's radius (px)
  * @param {*} except - A woodlouse left out (the one it goes for already), or null
+ * @param {{x1: number, y1: number, x2: number, y2: number}} [box] - A world box none outside of which can touch it (they are not asked about)
  * @returns {Object|null} The woodlouse, null: none
  */
-export function louseTouching(inst, of, touches, r, except) {
+export function louseTouching(inst, of, touches, r, except, box = null) {
   for (let i = 0; i < inst.lice.length && inst.shown.louse; i++) {
     const louse = inst.lice[i]
+    if (box && isOutside(box, louse.x, louse.y)) continue
     const round = Woodlouse.isBall(louse) ? Woodlouse.BALL_R : r
     if (louse !== except && Woodlouse.isCoilable(louse) && louse.vx !== 0 && touches(of, louse.x, louse.y, round)) return louse
   }
@@ -786,11 +788,13 @@ export function louseTouching(inst, of, touches, r, except) {
  * @param {number} r - A walking woodlouse's body's radius (px)
  * @param {number} way - The way it goes (-1: left, 1: right)
  * @param {number} pace - Px/s it goes faster than
+ * @param {{x1: number, y1: number, x2: number, y2: number}} [box] - A world box none outside of which can touch it (they are not asked about)
  * @returns {Object|null} The woodlouse, null: none
  */
-export function louseRushing(inst, of, touches, r, way, pace) {
+export function louseRushing(inst, of, touches, r, way, pace, box = null) {
   for (let i = 0; i < inst.lice.length && inst.shown.louse; i++) {
     const louse = inst.lice[i]
+    if (box && isOutside(box, louse.x, louse.y)) continue
     const round = louse.state === Woodlouse.STATE.ROLLING || louse.state === Woodlouse.STATE.CURLED ? Woodlouse.BALL_R : r
     if (louse.live && louse.den < 0 && !louse.coiled && louse.vx * way > pace && touches(of, louse.x, louse.y, round)) return louse
   }
@@ -806,13 +810,15 @@ export function louseRushing(inst, of, touches, r, way, pace) {
  * @param {(of: *, x: number, y: number, r: number) => boolean} touches - Whether a body touches it
  * @param {number} r - A newt's body's radius (px)
  * @param {*} except - A newt left out (the one it goes for already), or null
+ * @param {{x1: number, y1: number, x2: number, y2: number}} [box] - A world box no point outside of which can touch it (they are not asked about)
  * @returns {Object|null} The newt, null: none
  */
-export function newtTouching(inst, of, touches, r, except) {
+export function newtTouching(inst, of, touches, r, except, box = null) {
   for (let i = 0; i < inst.newts.length && inst.shown.blindNewt; i++) {
     const newt = inst.newts[i]
     if (newt === except || !Newt.isCoilable(newt)) continue
     for (let j = 0; j < newt.xs.length; j += TOUCH_EVERY) {
+      if (box && isOutside(box, newt.xs[j], newt.ys[j])) continue
       if (touches(of, newt.xs[j], newt.ys[j], r)) return newt
     }
   }
@@ -1619,6 +1625,12 @@ function gnawPit(inst, dt) {
   pit.biteIn -= dt * biters
   pit.biteIn <= 0 && biteRoots(inst, biters)
   pit.gnawed >= 1 && inst.onGnawed?.()
+}
+//
+// Whether a point lies outside a world box.
+//
+function isOutside(box, x, y) {
+  return x < box.x1 || x > box.x2 || y < box.y1 || y > box.y2
 }
 //
 // One of the woodlice at the roots (any of the `biters` of them) bites a

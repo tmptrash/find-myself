@@ -151,6 +151,12 @@ const THORN_IN = 0.55
 const THORN_LEN = 46
 const THORN_W = 0.3
 //
+// A fang's shadow (fangBody): a stroke FANG_SHADE of its width round,
+// thrown while it is more than FANG_SHADE_FADE of itself.
+//
+const FANG_SHADE = 0.5
+const FANG_SHADE_FADE = 0.5
+//
 // A flying fang (its tip leading): THORN_SPEED px/s off the cup — each
 // shot up to THORN_SPEED_SPREAD of that faster or slower, and of one
 // volley each comes to its prey ARRIVE_GAP s or more after any other
@@ -383,6 +389,35 @@ export function onUpdate(inst, dt) {
     flyShard(inst.shards[i], dt)
     inst.shards[i].t >= inst.shards[i].life && inst.shards.splice(i, 1)
   }
+}
+
+/**
+ * Its fangs out of its cup now: flying, or stuck and fading.
+ * @param {Object} inst - Thorn shooter inst
+ * @returns {Array<Object>} The fangs (for fangBody)
+ */
+export function fangs(inst) {
+  return inst.thorns
+}
+
+/**
+ * A fang's body, for the shadow it throws: a stroke from its root end to
+ * its point, FANG_SHADE of its width round — null once it has all but
+ * faded (under FANG_SHADE_FADE of itself).
+ * @param {Object} inst - Thorn shooter inst
+ * @param {Object} fang - One of fangs()
+ * @param {{ax: number, ay: number, bx: number, by: number, r: number}} out - Written to
+ * @returns {Object|null} out, or null
+ */
+export function fangBody(inst, fang, out) {
+  if (fang.fade < FANG_SHADE_FADE) return null
+  const len = THORN_LEN * inst.scale
+  out.ax = fang.x - Math.cos(fang.a) * len
+  out.ay = fang.y - Math.sin(fang.a) * len
+  out.bx = fang.x
+  out.by = fang.y
+  out.r = len * THORN_W * FANG_SHADE
+  return out
 }
 
 /**

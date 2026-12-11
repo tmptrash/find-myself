@@ -199,6 +199,19 @@ const RUSTLE_GRAIN_SHARE = 0.45
 const RUSTLE_JITTER = 0.25
 const RUSTLE_LOUD_VARY = 0.3
 //
+// The rustles' voices are made once and kept: a rustle a step of every
+// newt and runner near the hero comes to tens a second, and made of fresh
+// nodes each (a source, a filter and a gain a layer) they piled up faster
+// than the browser collected them — gigabytes of them between two of its
+// collections. RUSTLE_VOICES voices are taken in turn, each a looping
+// noise through its filter into its own silent gain for the swell, for
+// the pad and for every grain; a rustle only writes those gains' swells
+// and their filters' pitch. One fainter than RUSTLE_FLOOR of a rustle
+// right by the hero is not played at all.
+//
+const RUSTLE_VOICES = 6
+const RUSTLE_FLOOR = 0.03
+//
 // A newt's foot is heavier than a runner's: a deep soft thud (under
 // NEWT_STEP_LP Hz, NEWT_STEP_THUD_TIME s) with a duller rustle over it
 // (NEWT_STEP_BAND Hz, NEWT_STEP_RUSTLE_SHARE as loud) and its grit lower
@@ -658,6 +671,8 @@ export function create(sfx, volume = 1) {
     swamp: loadSwamp(ctx),
     buzz: [],
     wings: [],
+    rustles: null,
+    rustleNext: 0,
     stopped: false
   }
 }
@@ -846,13 +861,14 @@ export function playStoneStep(inst, land) {
  * @param {number} near - 1 by the hero, falling off with distance (less for a slow step)
  */
 export function playRustle(inst, near) {
-  if (!ready(inst) || near <= 0) return
+  if (!ready(inst) || near < RUSTLE_FLOOR) return
   const at = inst.ctx.currentTime
   const pitch = 1 + (Math.random() - HALF) * RUSTLE_JITTER
   const gain = RUSTLE_GAIN * near * vary(RUSTLE_LOUD_VARY)
-  softBurst(inst, inst.white, at, 'bandpass', RUSTLE_BAND * pitch, RUSTLE_Q, RUSTLE_TIME, gain)
-  softBurst(inst, inst.brown, at, 'lowpass', RUSTLE_PAD_LP * pitch, 1, RUSTLE_PAD_TIME, gain * RUSTLE_PAD_SHARE)
-  for (let i = 0; i < RUSTLE_GRAINS; i++) burst(inst, at + Math.random() * RUSTLE_GRAIN_SPREAD, 'bandpass', RUSTLE_GRAIN_BAND * pitch * (1 + Math.random() * HALF), RUSTLE_GRAIN_TIME, gain * RUSTLE_GRAIN_SHARE, inst.out)
+  const voice = rustleVoice(inst)
+  swellOn(voice.swell, at, RUSTLE_BAND * pitch, PAT_ATTACK, RUSTLE_TIME, gain)
+  swellOn(voice.pad, at, RUSTLE_PAD_LP * pitch, PAT_ATTACK, RUSTLE_PAD_TIME, gain * RUSTLE_PAD_SHARE)
+  for (let i = 0; i < RUSTLE_GRAINS; i++) swellOn(voice.grains[i], at + Math.random() * RUSTLE_GRAIN_SPREAD, RUSTLE_GRAIN_BAND * pitch * (1 + Math.random() * HALF), 0, RUSTLE_GRAIN_TIME, gain * RUSTLE_GRAIN_SHARE)
 }
 
 /**
@@ -1199,6 +1215,56 @@ export function stop(inst) {
   }))
   inst.loops = []
   inst.out.disconnect()
+}
+//
+// The next of the rustles' voices in turn (all made at the first rustle,
+// silent: see RUSTLE_VOICES; their nodes stopped with the bus's loops).
+//
+function rustleVoice(inst) {
+  inst.rustles ??= Array.from({ length: RUSTLE_VOICES }, () => ({
+    swell: quietLayer(inst, inst.white, 'bandpass', RUSTLE_BAND, RUSTLE_Q),
+    pad: quietLayer(inst, inst.brown, 'lowpass', RUSTLE_PAD_LP, 1),
+    grains: Array.from({ length: RUSTLE_GRAINS }, () => quietLayer(inst, inst.white, 'bandpass', RUSTLE_GRAIN_BAND, 1))
+  }))
+  inst.rustleNext = (inst.rustleNext + 1) % RUSTLE_VOICES
+  return inst.rustles[inst.rustleNext]
+}
+//
+// Looping filtered noise (from a random offset) into a gain kept shut, to
+// the bus: a kept voice's layer, opened by swellOn; its nodes stopped
+// with the bus's loops.
+//
+function quietLayer(inst, buffer, type, freq, q) {
+  const { ctx } = inst
+  const src = ctx.createBufferSource()
+  src.buffer = buffer
+  src.loop = true
+  const filter = ctx.createBiquadFilter()
+  filter.type = type
+  filter.frequency.value = freq
+  filter.Q.value = q
+  const gain = ctx.createGain()
+  gain.gain.value = 0
+  src.connect(filter)
+  filter.connect(gain)
+  gain.connect(inst.out)
+  src.start(0, Math.random() * NOISE_SECONDS)
+  inst.loops.push([src, filter, gain])
+  return { filter, gain }
+}
+//
+// A kept layer opened at `at`: its filter set to `freq` Hz, its gain
+// swelling to `gain` over `attack` s (at once with none) and dying out by
+// `time` s, shut again then.
+//
+function swellOn(layer, at, freq, attack, time, gain) {
+  const level = layer.gain.gain
+  layer.filter.frequency.setValueAtTime(freq, at)
+  level.cancelScheduledValues(at)
+  level.setValueAtTime(attack > 0 ? 0 : gain, at)
+  attack > 0 && level.linearRampToValueAtTime(gain, at + attack)
+  level.exponentialRampToValueAtTime(SILENT, at + time)
+  level.setValueAtTime(0, at + time)
 }
 //
 // A voice of the flies' buzz (made at its first use, silent; its nodes

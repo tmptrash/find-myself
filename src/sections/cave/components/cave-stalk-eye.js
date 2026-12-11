@@ -400,6 +400,7 @@ export function create(cfg) {
     spent: 0,
     coil: { stage: STAGE.NONE, t: 0, prey: null, holdFor: 0, aim: { x: 0, y: 0 }, at: { x: 0, y: 0 }, fixed: false, away: 1, up: 1, eyeAt: { x: 0, y: 0 }, shape: { x: 0, y: 0, ax: 1, ay: 0, half: 0, r: 0, pinch: 0, spread: 1, of: null, bodyAt: null, kills: false, hold: 0, eyeUp: 0, below: 0 }, body: { x: 0, y: 0, r: 0 }, nx: 0, ny: -1 },
     reach: makePoints(SEGMENTS),
+    touchBox: { x1: 0, y1: 0, x2: 0, y2: 0 },
     from: makePoints(SEGMENTS),
     loops: makePoints(COILS * TURN_PTS + 1),
     front: new Uint8Array(COILS * TURN_PTS + 2),
@@ -696,6 +697,37 @@ export function touchedBy(inst, prey) {
  */
 export function preyOf(inst) {
   return inst.coil.stage === STAGE.NONE || inst.coil.stage === STAGE.RETRACT ? null : inst.coil.prey
+}
+
+/**
+ * The world box outside of which no body `pad` px round can touch it (its
+ * stalk as wide as it is, its eye's bulb, TOUCH px round): the far bodies
+ * are sorted out by it before touches() is asked of each — that ran for
+ * every point of every newt's spine a frame. Written into one kept box.
+ * @param {Object} inst - Stalk-eye inst
+ * @param {number} pad - The widest body's radius (px)
+ * @returns {{x1: number, y1: number, x2: number, y2: number}}
+ */
+export function touchBox(inst, pad) {
+  const box = inst.touchBox
+  const bulb = inst.eye.r * BULB_EYE.bulb
+  box.x1 = inst.eye.x - bulb
+  box.x2 = inst.eye.x + bulb
+  box.y1 = inst.eye.y - bulb
+  box.y2 = inst.eye.y + bulb
+  const wide = Math.max(inst.wBase, inst.tipW) * HALF
+  for (let i = 0; i <= SEGMENTS; i++) {
+    const p = inst.reach[i]
+    box.x1 = Math.min(box.x1, p.x - wide)
+    box.x2 = Math.max(box.x2, p.x + wide)
+    box.y1 = Math.min(box.y1, p.y - wide)
+    box.y2 = Math.max(box.y2, p.y + wide)
+  }
+  box.x1 -= pad + TOUCH
+  box.x2 += pad + TOUCH
+  box.y1 -= pad + TOUCH
+  box.y2 += pad + TOUCH
+  return box
 }
 
 /**

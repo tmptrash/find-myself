@@ -578,6 +578,11 @@ const LAND_THUMP = 1
 const HERO_TOUCH_R = 12
 const LOUSE_TOUCH_R = 14
 const NEWT_TOUCH_R = 8
+//
+// The widest body a stalk-eye is asked about (a woodlouse's ball): the pad
+// of the box the far bodies are sorted out by (StalkEye.touchBox).
+//
+const TOUCH_BODY_MAX = 16
 const RUNNER_TOUCH_R = 10
 const APHID_TOUCH_R = 20
 const SWAT_PACE = 120
@@ -1052,7 +1057,8 @@ function build(k, opts) {
     pitEye: -1,
     pitRoots: null,
     dark: null,
-    glowShroom: null,
+    glowShrooms: [],
+    fangBody: { ax: 0, ay: 0, bx: 0, by: 0, r: 0 },
     darkLift: 0,
     louseBody: { ax: 0, ay: 0, bx: 0, by: 0, r: 0, foot: null },
     slugBody: Array.from({ length: Slug.SHADE_PARTS }, () => ({ ax: 0, ay: 0, bx: 0, by: 0, r: 0, foot: null, x: 0, tall: 0 })),
@@ -1153,8 +1159,8 @@ function build(k, opts) {
   inst.bridge = StriderBridge.create({ k, striders: inst.striders, from: Pads.crownLine(pads).span().x2, to: Layout.BANK_TIP_X2, stop: inst.trumpet.x })
   createBodies(inst)
   createJumpers(inst)
-  inst.glowShroom = GlowShroom.create(k)
-  inst.dark = Dark.create({ k, z: Z_DARK, under: Z_DARK_SHADOWS, getView, aphids: () => (shows(inst, Layers.LAYER.GLOW_APHID) ? inst.eco.aphids : NO_PREY), shades: out => darkShades(inst, out), showEdge: () => Layers.isOn(inst.layers, Layers.LAYER.DARK_EDGE), lamps: [...(inst.glowShroom ? [GlowShroom.lightOf(inst.glowShroom)] : []), ...Pool.lampsOf(inst.pool)] })
+  inst.glowShrooms = Layout.GLOW_SHROOMS.map(spot => GlowShroom.create(k, spot)).filter(Boolean)
+  inst.dark = Dark.create({ k, z: Z_DARK, under: Z_DARK_SHADOWS, getView, aphids: () => (shows(inst, Layers.LAYER.GLOW_APHID) ? inst.eco.aphids : NO_PREY), shades: out => darkShades(inst, out), showEdge: () => Layers.isOn(inst.layers, Layers.LAYER.DARK_EDGE), lamps: [...inst.glowShrooms.map(GlowShroom.lightOf), ...Pool.lampsOf(inst.pool)] })
   setMovingLines(inst)
   spawnHero(inst, startPose(inst))
   createHud(inst)
@@ -1522,10 +1528,19 @@ function trackMud(inst, char) {
 //
 function updateWingSounds(inst) {
   const ear = heroFocus(inst)
+  shows(inst, Layers.LAYER.FLIES) || letGo(inst.buzzSlots)
+  shows(inst, Layers.LAYER.HOPPERS) || letGo(inst.wingSlots)
   heard(inst.buzzSlots, shows(inst, Layers.LAYER.FLIES) ? inst.flies : NO_PREY, Fly.isFlying, ear)
   heard(inst.wingSlots, shows(inst, Layers.LAYER.HOPPERS) ? inst.hoppers : NO_PREY, Hopper.isFlapping, ear)
   for (let i = 0; i < inst.buzzSlots.length; i++) CaveSound.setBuzz(inst.caveSound, i, inst.buzzSlots[i].near, ear, inst.buzzSlots[i].x, inst.buzzSlots[i].who?.tone)
   for (let i = 0; i < inst.wingSlots.length; i++) CaveSound.setWings(inst.caveSound, i, inst.wingSlots[i].near, ear, inst.wingSlots[i].x)
+}
+//
+// The voices' holders let go of (their layer hidden): one kept its voice
+// for as long as it flew, shown or not, and went on buzzing unseen.
+//
+function letGo(slots) {
+  for (let i = 0; i < slots.length; i++) slots[i].who = null
 }
 //
 // The loudest of a list heard (isOn), one in each slot: one still heard
@@ -1703,6 +1718,7 @@ function darkShades(inst, out) {
   shows(inst, Layers.LAYER.SLUG) && (n = slugShades(out, n, view, inst.slug, inst.slugBody))
   for (let i = 0; i < inst.stalkEyes.length && shows(inst, Layers.LAYER.STALK_EYE); i++) n = eyeShades(out, n, view, inst.stalkEyes[i], inst.stalkEyes[i].eye)
   for (let i = 0; i < inst.shooters.length && shows(inst, Layers.LAYER.STALK_EYE); i++) n = eyeShades(out, n, view, inst.shooters[i], inst.shooters[i].tip)
+  for (let i = 0; i < inst.shooters.length && shows(inst, Layers.LAYER.STALK_EYE); i++) n = fangShades(inst, out, n, view, inst.shooters[i])
   for (let i = 0; i < eco.newts.length && shows(inst, Layers.LAYER.BLIND_NEWT); i++) eco.newts[i].live && eco.newts[i].den < 0 && (n = newtShades(out, n, view, eco.newts[i]))
   for (let i = 0; i < eco.lice.length && shows(inst, Layers.LAYER.LOUSE); i++) eco.lice[i].live && eco.lice[i].den < 0 && (n = louseShade(out, n, view, eco.lice[i], inst.louseBody))
   for (let i = 0; i < inst.hoppers.length && shows(inst, Layers.LAYER.HOPPERS); i++) n = hopperShade(out, n, view, inst.hoppers[i])
@@ -1722,6 +1738,19 @@ function eyeShades(out, n, view, eye, head) {
   const tall = eye.y - Math.min(eye.y - r, head.y - (head.r ?? 0))
   const m = addShade(out, n, view, eye.x, eye.y, head.x, head.y, r, eye.y, eye.x, tall)
   return head.r ? addShade(out, m, view, head.x, head.y, head.x, head.y, head.r, eye.y, eye.x, tall) : m
+}
+//
+// A thorn shooter's fangs' shadows: each in the air (or stuck where it
+// hit), a stroke along it (ThornShooter.fangBody).
+//
+function fangShades(inst, out, n, view, shooter) {
+  const fangs = ThornShooter.fangs(shooter)
+  let m = n
+  for (let i = 0; i < fangs.length; i++) {
+    const body = ThornShooter.fangBody(shooter, fangs[i], inst.fangBody)
+    body && (m = addShade(out, m, view, body.ax, body.ay, body.bx, body.by, body.r, null))
+  }
+  return m
 }
 //
 // A newt's shadow: its body one stroke after another along its spine
@@ -2616,6 +2645,7 @@ function updateDrown(inst) {
   inst.drown = null
   inst.dead = true
   inst.respawnAt = inst.k.time() + DROWN_RESPAWN_DELAY
+  inst.k.shake(DEATH_SHAKE)
 }
 //
 // The sinking hero: his idle picture, his eyes darting about in a panic
@@ -3161,11 +3191,12 @@ function feelLice(inst) {
     const guard = Layout.STALK_EYES[i].guard ?? 0
     const louse = Eco.louseNear(inst.eco, eye.x, eye.y, StalkEye.guardReach(eye))
     louse && louse.vx !== 0 && StalkEye.alarm(eye, louse.x, louse.y)
-    const rushing = guard ? Eco.louseRushing(inst.eco, eye, StalkEye.touches, LOUSE_TOUCH_R, -guard, SWAT_PACE) : null
+    const box = StalkEye.touchBox(eye, TOUCH_BODY_MAX)
+    const rushing = guard ? Eco.louseRushing(inst.eco, eye, StalkEye.touches, LOUSE_TOUCH_R, -guard, SWAT_PACE, box) : null
     rushing && swat(eye, rushing, guard)
-    const toucher = Eco.louseTouching(inst.eco, eye, StalkEye.touches, LOUSE_TOUCH_R, StalkEye.preyOf(eye))
+    const toucher = Eco.louseTouching(inst.eco, eye, StalkEye.touches, LOUSE_TOUCH_R, StalkEye.preyOf(eye), box)
     toucher && toucher !== rushing && StalkEye.touchedBy(eye, toucher)
-    const newt = Eco.newtTouching(inst.eco, eye, StalkEye.touches, NEWT_TOUCH_R, StalkEye.preyOf(eye))
+    const newt = Eco.newtTouching(inst.eco, eye, StalkEye.touches, NEWT_TOUCH_R, StalkEye.preyOf(eye), box)
     newt && (guard && StalkEye.preyOf(eye) ? turnBack(inst, eye, newt, guard) : StalkEye.touchedBy(eye, newt))
   }
 }
@@ -3275,8 +3306,9 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_WATER), { draw: () => UpperLake.onDraw(inst.upperLake, inst.drawView) }])
   k.add([k.z(Z_LAKE_SURFACE), { draw: () => drawLakeSurface(inst) }])
   k.add([k.z(Z_ECO), { draw: () => Eco.onDraw(inst.eco, inst.drawView) }])
-  k.add([k.z(Z_GLOW_SHROOM), { draw: () => inst.glowShroom && GlowShroom.onDraw(inst.glowShroom) }])
-  k.add([k.z(Z_OVER_DARK), { draw: () => inst.glowShroom && GlowShroom.onDrawGlow(inst.glowShroom) }])
+  k.add([k.z(Z_GLOW_SHROOM), { draw: () => inst.glowShrooms.forEach(GlowShroom.onDraw) }])
+  k.add([k.z(Z_OVER_DARK), { draw: () => inst.glowShrooms.forEach(GlowShroom.onDrawGlow) }])
+  k.add([k.z(Z_OVER_DARK), { draw: () => UpperLake.onDrawGlow(inst.upperLake) }])
   k.add([k.z(Z_OVER_DARK), { draw: () => Pool.onDrawGlow(inst.pool) }])
   k.add([k.z(Z_HERO_SEEN), { draw: () => drawHeroSeen(inst) }])
   k.add([k.z(Z_HERO_SEEN), { draw: () => DeathFireflies.onDrawOver(inst.deathFlies, (x, y) => Math.max(0, HERO_SEEN - Dark.lightAt(inst.dark, x, y))) }])

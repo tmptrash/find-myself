@@ -6,8 +6,9 @@ import * as CaveGlow from '../utils/cave-glow.js'
 import * as Ground from '../utils/cave-ground.js'
 import * as Layout from '../utils/cave-layout.js'
 //
-// The glowing mushrooms on the prong (Layout.GLOW_SHROOM): the plants
-// sheet's glowing cluster (PIECE) standing on the prong's soil as drawn
+// A cluster of glowing mushrooms (Layout.GLOW_SHROOMS: on the prong, at
+// the corridor's end): the plants
+// sheet's glowing cluster (PIECE) standing on its platform's soil as drawn
 // (Ground.topAt: lower than its layout line, which its grass reaches up
 // to), its foot SINK px into it, baked once per live k at BAKE_OVER times its size
 // (grained, smoothly sampled: a texture of its own). Over the dark a soft
@@ -35,23 +36,25 @@ const HALF = 0.5
 const bakedFor = new WeakMap()
 
 /**
- * The mushrooms on the prong (their picture baked on this live k once).
+ * A cluster of the mushrooms at a spot (their picture baked on this live k
+ * once, at the first spot's height; drawn as tall as the spot asks).
  * @param {Object} k - Kaplay instance
+ * @param {{on: string, x: number, h: number}} [spot=Layout.GLOW_SHROOM] - Its platform, its X on it and its height (px)
  * @returns {Object|null} Glow shroom inst, null before the cave's sheets are in
  */
-export function create(k) {
+export function create(k, spot = Layout.GLOW_SHROOM) {
   const size = bake(k)
   if (!size) return null
-  const spot = Layout.GLOW_SHROOM
-  const prong = Layout.PLATFORMS.find(p => p.id === spot.on)
-  const y = Ground.topAt(prong, spot.x) + SINK
+  const floor = Layout.PLATFORMS.find(p => p.id === spot.on)
+  const y = Ground.topAt(floor, spot.x) + SINK
+  const tall = spot.h / size.h
   return {
     k,
     x: spot.x,
     y,
-    w: size.w,
-    h: size.h,
-    capY: y - size.h * CAP_UP,
+    w: size.w * tall,
+    h: spot.h,
+    capY: y - spot.h * CAP_UP,
     halo: getRGB(k, C.shroomHalo),
     glow: CaveGlow.create(k)
   }

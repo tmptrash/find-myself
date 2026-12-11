@@ -538,6 +538,19 @@ export const SLUG = { on: 'prong', x1: 2750, x2: PRONG.x2 + 2, push: 1 }
 // prong's in the dark.
 //
 export const GLOW_SHROOM = { on: 'prong', x: 2735, h: 42 }
+//
+// Another such cluster at the corridor's left end, past both thorn
+// shooters, by the shaft down: its light shows where the corridor ends
+// and the way on. GLOW_SHROOMS: all of them.
+//
+export const CORRIDOR_SHROOM = { on: 'passage', x: 392, h: 42 }
+export const GLOW_SHROOMS = [GLOW_SHROOM, CORRIDOR_SHROOM]
+//
+// The long stretch of the hall's floor right of the lake — its right bank
+// and the tongue up to its tip: every plant standing on its top grows in
+// front of the hero (cave-plants.js), the tall ones too.
+//
+export const FRONT_GROWTH = { on: HALL_FLOOR_ID, x1: BANK_TIP_X2, x2: TONGUE_TIP_X }
 export const LANTERN = { x: 195, y: BANK_Y, on: HALL_FLOOR_ID }
 //
 // HOPPER_COUNT grasshoppers (cave-hopper.js): the first put on the soil

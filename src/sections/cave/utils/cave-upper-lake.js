@@ -4,8 +4,10 @@ import * as Lake from '../../../components/lake.js'
 import * as Water from '../../../components/water.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as UpperFish from '../components/cave-upper-fish.js'
+import { getRGB } from '../../../utils/helper.js'
 import * as Atlas from './cave-atlas.js'
 import * as Channels from './cave-channels.js'
+import * as CaveGlow from './cave-glow.js'
 import { FISH_TYPES, paintFishAtlas } from './cave-fish-paint.js'
 import * as Layout from './cave-layout.js'
 import * as Sand from './cave-sand.js'
@@ -67,6 +69,23 @@ const FISH_TOP = 26
 const FISH_BED_CLEAR = 22
 const FISH_ROOM = 12
 const HALF = 0.5
+//
+// The lake glows by itself in the dark (cave-dark.js leaves its water and
+// the soil it seeps through lit): over the dark GLOWS soft blobs of its
+// water's light along it, each GLOW_UP px over its bed, GLOW_R px round
+// and GLOW_FLAT as tall as wide (they lie along the water, none reaching
+// down into the room under it), GLOW_ALPHA strong, breathing GLOW_BREATH
+// of that at GLOW_HZ, one after another (GLOW_LAG of a turn apart).
+//
+const GLOWS = 4
+const GLOW_UP = 46
+const GLOW_R = 150
+const GLOW_FLAT = 0.5
+const GLOW_ALPHA = 0.2
+const GLOW_BREATH = 0.3
+const GLOW_HZ = 0.18
+const GLOW_LAG = 0.27
+const TAU = Math.PI * 2
 const bakedFor = new WeakMap()
 
 /**
@@ -107,7 +126,24 @@ export function create(k) {
     look: look.fish[FISH_TYPES[i % FISH_TYPES.length]],
     bounds
   }))
-  return { k, water, algae, look, fish }
+  CaveGlow.create(k)
+  const glows = Array.from({ length: GLOWS }, (_, i) => {
+    const x = lake.x1 + (lake.x2 - lake.x1) * (i + HALF) / GLOWS
+    return k.vec2(x, Layout.upperBedAt(x) - GLOW_UP)
+  })
+  return { k, water, algae, look, fish, glows, glowColor: getRGB(k, CAVE_CFG.dark.lakeGlow) }
+}
+
+/**
+ * Draws its own glow along its water (over the dark).
+ * @param {Object} inst - Upper lake instance
+ */
+export function onDrawGlow(inst) {
+  const t = inst.k.time() * GLOW_HZ
+  for (let i = 0; i < inst.glows.length; i++) {
+    const breath = 1 - GLOW_BREATH * (HALF + HALF * Math.sin((t + i * GLOW_LAG) * TAU))
+    CaveGlow.drawGlow(inst.k, inst.glows[i].x, inst.glows[i].y, GLOW_R, inst.glowColor, GLOW_ALPHA * breath, GLOW_FLAT)
+  }
 }
 
 /**

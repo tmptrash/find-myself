@@ -227,7 +227,7 @@ const topsFaded = new Map()
  * @param {Object} body
  * @param {Array<{x: number, y: number}>} body.core - Outline the soil block fills (inside the ragged edges)
  * @param {Array<{name: string, pts: Array<{x: number, y: number}>}>} [body.edges] - Edge chains along a ragged face (edgeT / edgeB left to right, edgeL / edgeR top to bottom)
- * @param {Array<{name: string, x: number, y: number, angle?: number}>} [body.corners] - Corner pieces at their outer corner point (turned by angle, rad)
+ * @param {Array<{name: string, x: number, y: number, angle?: number, keep?: {x1: number, x2: number}}>} [body.corners] - Corner pieces at their outer corner point (turned by angle, rad; drawn between keep's Xs only)
  * @param {{x1: number, x2: number, at: function(number): number, fadeL: boolean, fadeR: boolean}} [body.top] - Top strips along a line, fading out at a free end
  * @param {Array<{x1: number, x2: number}>} [body.slopes] - Runs where the top rises or falls
  * @param {Array<{x1: number, x2: number, y1: number, y2: number}>} [body.feathers] - Rects where the body fades out, gone at x1, whole at x2
@@ -808,13 +808,22 @@ function edgePivotY(name, src) {
 }
 //
 // A corner piece with its outer corner on the point (turned by its angle,
-// if it has one).
+// if it has one), only what of it lies between its `keep` Xs (if it has
+// them): a turned piece's upright side leans out past the face it closes,
+// a spike standing in the open.
 //
 function paintCorner(ctx, corner) {
   const src = Atlas.piece(corner.name)
   if (!src) return
   const right = corner.name === 'cornerTR' || corner.name === 'cornerBR'
   const bottom = corner.name === 'cornerBL' || corner.name === 'cornerBR'
+  ctx.save()
+  if (corner.keep) {
+    const reach = Math.max(src.width, src.height) * SOIL_SCALE * 2
+    ctx.beginPath()
+    ctx.rect(corner.keep.x1, corner.y - reach, corner.keep.x2 - corner.keep.x1, reach * 2)
+    ctx.clip()
+  }
   Atlas.drawSlice(ctx, corner.name, {
     u: 0,
     w: src.width,
@@ -825,6 +834,7 @@ function paintCorner(ctx, corner) {
     x: corner.x,
     y: corner.y
   })
+  ctx.restore()
 }
 //
 // A polyline with its running length, for points along it.

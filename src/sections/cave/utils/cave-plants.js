@@ -179,6 +179,12 @@ const ISLE_SPREAD = 14
 const LONE_LEAF_SHARE = 0.5
 const FRONT_SHARE = 1
 const FRONT_KINDS = ['sprout', 'tiny']
+//
+// On Layout.FRONT_GROWTH's stretch every plant standing on the top (its
+// foot within FRONT_GROWTH_NEAR px of it) grows in front of the hero, the
+// tall ones too.
+//
+const FRONT_GROWTH_NEAR = 24
 const KIT_SCALES = { [KIT_SPROUT]: SPROUT_SCALE, [KIT_MOSS]: MOSS_SCALE }
 const VINE_CHANCE = 0.4
 const VINE_SCALE = 0.45
@@ -403,7 +409,11 @@ function place() {
   placeOnBank(rng, out)
   Layout.PLATFORMS.filter(p => p.kind === Layout.PLATFORM_KIND.FLOAT && p.w >= FLOAT_PLANT_MIN_W).forEach(p => placeOnFloat(rng, out, p))
   const garden = gardenOf(out)
-  return [...thinBurrows(out), ...garden.map(pl => (pl.box.y2 < Layout.PASSAGE_TOP_Y ? pl : shrunk(pl, BURROW_SIZE)))]
+  const all = [...thinBurrows(out), ...garden.map(pl => (pl.box.y2 < Layout.PASSAGE_TOP_Y ? pl : shrunk(pl, BURROW_SIZE)))]
+  const growth = Layout.FRONT_GROWTH
+  const top = topOf(Layout.PLATFORMS.find(p => p.id === growth.on))
+  all.forEach(pl => pl.up && pl.x >= growth.x1 && pl.x <= growth.x2 && Math.abs(pl.y - top(pl.x)) <= FRONT_GROWTH_NEAR && (pl.front = true))
+  return all
 }
 //
 // The aphids' home (Layout.APHID_HOME) on the pool's floor, up to short of

@@ -176,6 +176,7 @@ const WALK_ALPHA = 128
 // only the smaller stones are climbed.
 //
 const BIG_STONE_H = 22
+const SOLID_PASSES = 3
 const ALPHA = 3
 const RGBA = 4
 const BURIED_COUNT = 12
@@ -516,9 +517,19 @@ function paintGroundDecor(ctx, s, night, walk, over) {
     drawForestMushroom(lctx, { x, baseY: GROUND_Y, size: (MUSHROOM_H_MIN + Math.random() * MUSHROOM_H_RANGE) * s, rng: Math.random })
   }
   cutUnderGround(layer)
+  over && solidify(over)
   over && cutUnderGround(over)
   over && tintLayer(over, night, DECOR_NIGHT)
   composeTinted(ctx, layer, night, DECOR_NIGHT)
+}
+//
+// A layer's painted pixels made solid: the stones' pictures are a few
+// percent see-through all over, and on a layer of their own what walks
+// behind them showed through. Laid over itself SOLID_PASSES times.
+//
+function solidify(layer) {
+  const lctx = layer.getContext('2d')
+  for (let i = 0; i < SOLID_PASSES; i++) lctx.drawImage(layer, 0, 0)
 }
 //
 // A layer cut off flat under the ground line.

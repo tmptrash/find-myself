@@ -3437,10 +3437,13 @@ function shows(inst, layer) {
   return Layers.shows(inst.layers, layer)
 }
 //
-// The impulses running up the stalk-eyes' roots, seen through the dark:
-// drawn again over it, as much as it hides each (StalkRoots.onDrawOver).
+// The stalk-eyes' roots glowing faintly through the dark
+// (StalkRoots.onDrawNetOver) and the impulses running up them, seen
+// through it: drawn again over it, as much as it hides each
+// (StalkRoots.onDrawOver).
 //
 function drawPulsesOver(inst) {
+  StalkRoots.onDrawNetOver(inst.rootNet, inst.darkHides)
   for (let i = 0; i < inst.stalkRoots.length; i++) StalkRoots.onDrawOver(inst.stalkRoots[i], inst.darkHides)
 }
 function drawHaggy(inst) {

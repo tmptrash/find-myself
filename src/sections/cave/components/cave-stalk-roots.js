@@ -109,6 +109,17 @@ const ERASE = { rootContour: NONE, contour: NONE, root: SOLID, stem: SOLID, root
 //
 const PULSE = { speed: 320, most: 5, every: [16, 30], near: 1000, feel: 130, rest: 8, tail: 110, beads: 10, r: 15, core: 0.4 }
 const FEEDS = { hall: 'depths', depths: 'passage', corridor: 'passage', passage: 'trunk', trunk: null }
+//
+// In the dark the roots themselves glow a little (onDrawNetOver): the
+// root system's cells in view are drawn again over the dark, added to it
+// — ROOT_GLOW of their own colours, breathing ROOT_BREATH of that at
+// ROOT_HZ — each as much as the dark hides it at its middle: what joins
+// the stalk-eyes shows faintly where nothing else is seen.
+//
+const ROOT_GLOW = 1
+const ROOT_BREATH = 0.3
+const ROOT_HZ = 0.18
+const TAU = Math.PI * 2
 const GLOW_PX = 64
 const GLOW_SPRITE = 'cave0-root-pulse'
 const CORE_SPRITE = 'cave0-root-pulse-core'
@@ -287,6 +298,26 @@ export function feel(inst, x, y) {
 export function onDraw(inst) {
   if (inst.isShown && !inst.isShown()) return
   inst.pulses.length && drawPulses(inst, inst.getView(), null)
+}
+
+/**
+ * Draws the root system glowing faintly through the dark that lies on it
+ * (see ROOT_GLOW).
+ * @param {Object} net - From createNet()
+ * @param {(x: number, y: number) => number} hiddenAt - How much of a world point the dark hides (0 … 1)
+ */
+export function onDrawNetOver(net, hiddenAt) {
+  if (net.isShown && !net.isShown()) return
+  const k = net.k
+  const cells = bakesOf(net).cells
+  const view = net.getView()
+  const glow = ROOT_GLOW * (1 - ROOT_BREATH * (HALF + HALF * Math.sin(k.time() * ROOT_HZ * TAU)))
+  for (let i = 0; i < cells.length; i++) {
+    const c = cells[i]
+    if (c.at.x > view.right || c.at.x + CELL < view.left || c.at.y > view.bottom || c.at.y + CELL < view.top) continue
+    const share = hiddenAt(c.at.x + CELL * HALF, c.at.y + CELL * HALF)
+    share > 0 && k.drawSprite({ sprite: SPRITE, quad: c.quad, pos: c.at, width: CELL, height: CELL, opacity: glow * share, blend: k.BlendMode.Add })
+  }
 }
 
 /**

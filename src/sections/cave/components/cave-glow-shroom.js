@@ -7,7 +7,7 @@ import * as Ground from '../utils/cave-ground.js'
 import * as Layout from '../utils/cave-layout.js'
 //
 // A cluster of glowing mushrooms (Layout.GLOW_SHROOMS: on the prong, at
-// the corridor's end): the plants
+// the corridor's end, all through the depths): the plants
 // sheet's glowing cluster (PIECE) standing on its platform's soil as drawn
 // (Ground.topAt: lower than its layout line, which its grass reaches up
 // to), its foot SINK px into it, baked once per live k at BAKE_OVER times its size

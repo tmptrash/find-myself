@@ -556,10 +556,21 @@ export const GLOW_SHROOM = { on: 'prong', x: 2735, h: 42 }
 //
 // Another such cluster at the corridor's left end, past both thorn
 // shooters, by the shaft down: its light shows where the corridor ends
-// and the way on. GLOW_SHROOMS: all of them.
+// and the way on. And clusters of them all through the depths, the last
+// hall (DEPTHS_SHROOMS): on the shelves of its slope and along its floor,
+// clear of the burrows' mouths there, none as tall as the next, no two
+// as far apart. GLOW_SHROOMS: all of them.
 //
 export const CORRIDOR_SHROOM = { on: 'passage', x: 392, h: 42 }
-export const GLOW_SHROOMS = [GLOW_SHROOM, CORRIDOR_SHROOM]
+const DEPTHS_SHROOMS = [
+  { on: PIT.on, x: 915, h: 36 },
+  { on: PIT.on, x: 1232, h: 46 },
+  { on: PIT.on, x: 1540, h: 33 },
+  { on: PIT.on, x: 1770, h: 41 },
+  { on: PIT.on, x: 1978, h: 37 },
+  { on: PIT.on, x: 2478, h: 44 }
+]
+export const GLOW_SHROOMS = [GLOW_SHROOM, CORRIDOR_SHROOM, ...DEPTHS_SHROOMS]
 //
 // The long stretch of the hall's floor right of the lake — its right bank
 // and the tongue up to its tip: every plant standing on its top grows in

@@ -9,7 +9,10 @@ import { CAVE_CFG } from '../cfg.js'
 // it; from `exit` on it comes out of it and hangs under it — in between it
 // is inside the plate: not painted, and where it goes into a hole or
 // comes out of one only what lies within the hole's own oval is (`hole`):
-// its end takes the hole's rounded edge, as a root gone in under its lip.
+// its end takes the hole's rounded edge, as a root gone in under its lip,
+// and along that edge the hole's dark line is drawn on the root itself
+// (HOLE_LINE px, the roots' contour ink): the hole's line runs right
+// along the root, nothing dark between the two.
 // It is one of the stalk-eyes' roots (utils/root-net.js: how such a line
 // grows, puts out its forking rootlets and is painted; the eyes' own inks,
 // CAVE_CFG.creature root…): a line down the picture's middle, grown from
@@ -29,6 +32,7 @@ const UNITS = 110
 const KNOT_GAP = 150
 const KNOT_OFF = 9
 const PIN = 8
+const HOLE_LINE = 1.6
 const SMOOTH = 4
 const TIP_END = 6
 const TOP_W = 11
@@ -72,7 +76,22 @@ export function paintRoot(w, h, seed, entry, exit, hole) {
   ctx.scale(unit, unit)
   ctx.clip(shown)
   RootNet.paint(ctx, { lines: [over, under], roots: [], rootlets }, INKS, 0, 0)
+  ctx.globalCompositeOperation = 'source-atop'
+  ctx.strokeStyle = INKS.rootContour
+  ctx.lineWidth = HOLE_LINE * 2
+  holeLine(ctx, into, hole, unit, 0, Math.PI)
+  holeLine(ctx, out, hole, unit, Math.PI, TAU)
   return canvas
+}
+//
+// The hole's dark line on the root's end at a picture Y: the half of the
+// hole's oval the root ends at (the stroke's outer half is cut away with
+// the rest of the root there).
+//
+function holeLine(ctx, y, hole, unit, from, to) {
+  ctx.beginPath()
+  ctx.ellipse(UNITS * HALF, y, hole.rx / unit, hole.ry / unit, 0, from, to)
+  ctx.stroke()
 }
 //
 // The root's line from one picture Y to another (see KNOT_GAP), both its

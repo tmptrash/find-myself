@@ -227,13 +227,15 @@ const VINE_LEAF_ANGLE = 50
 //
 // Cave look given a root painter (cfg.paintRoot: the cave's roots drawn,
 // cave-dialog-root.js): it hangs on two roots piercing it — each from
-// ROOT_TOP px over the screen's top down to its spot on the board, into a
-// hole through it there (HOLE_R px round — a little wider than the root
-// going through it, cave-dialog-root.js: no dark gap round it —, HOLE_FLAT
-// as tall, its lower lip lit HOLE_RIM_W px wide, HOLE_CRACKS cracks
-// HOLE_CRACK of its radius out, each crooked: CRACK_STEPS pieces, turning
-// up to CRACK_BEND rad at every one), on inside it, out of a hole ROOT_EXIT px over its bottom
-// ROOT_SLANT px further out, and on ROOT_TAIL px under it, its tail
+// ROOT_TOP px over the screen's top down to its spot on the board
+// (ROOT_ENTRY_Y px under the board's top: well in from the plate's upper
+// edge, not on it), into a hole through it there (HOLE_R px round — a
+// little wider than the root going through it, cave-dialog-root.js; its
+// dark edge is on the root itself, see paintHole —, HOLE_FLAT as tall,
+// its lower lip lit HOLE_RIM_W px wide, HOLE_CRACKS cracks HOLE_CRACK of
+// its radius out, each crooked: CRACK_STEPS pieces, turning up to
+// CRACK_BEND rad at every one), on inside it, out of a hole ROOT_EXIT px
+// over its bottom ROOT_SLANT px further out, and on ROOT_TAIL px under it, its tail
 // swaying TAIL_SWAY px at TAIL_HZ — laid along that way as a strip ROOT_W
 // px wide, VINE_SEGMENTS pieces over the board and TAIL_SEGMENTS under
 // it, none where it is inside the board (its picture painted as long as
@@ -241,6 +243,7 @@ const VINE_LEAF_ANGLE = 50
 //
 const ROOT_W = 110
 const ROOT_TOP = -60
+const ROOT_ENTRY_Y = 58
 const ROOT_EXIT = 24
 const ROOT_SLANT = 12
 const ROOT_TAIL = 130
@@ -845,9 +848,10 @@ function bakeSprites(k, cfg, s, look, pal) {
   const pad = BAKE_PAD * s
   const hangRoom = cave ? PAD_HANG_ROOM * s : 0
   const attachX = BOARD_W * VINE_ATTACH_FRAC * s
-  const nailY = (cave ? PAD_ATTACH_Y : VINE_NAIL_Y) * s
-  const nailsAt = [{ x: -attachX, y: nailY }, { x: attachX, y: nailY }]
   const rooted = Boolean(plate && cfg.paintRoot)
+  const caveNailY = rooted ? ROOT_ENTRY_Y : PAD_ATTACH_Y
+  const nailY = (cave ? caveNailY : VINE_NAIL_Y) * s
+  const nailsAt = [{ x: -attachX, y: nailY }, { x: attachX, y: nailY }]
   const exitsAt = nailsAt.map(nail => ({ x: nail.x + Math.sign(nail.x) * ROOT_SLANT * s, y: boardH - ROOT_EXIT * s }))
   const holes = rooted ? [...nailsAt, ...exitsAt] : []
   const board = load(`${key}-board`, () => bakeLookBoard(text, s, boardH, hangRoom, pal, cave, plate, top, holes))
@@ -1003,8 +1007,11 @@ function paintCrack(ctx, rng, x, y, r) {
   ctx.stroke()
 }
 //
-// A hole a root pierces the plate through (see HOLE_R): dark, its lower
-// lip lit, a few crooked cracks off it.
+// A hole a root pierces the plate through (see HOLE_R): its lower lip lit,
+// a few crooked cracks off it — and no dark in it: the root fills it, the
+// hole's own dark line drawn on the root's end (cave-dialog-root.js), so
+// it runs right along the root however the board swings (a dark oval
+// painted here showed beside the root as a gap).
 //
 function paintHole(ctx, x, y, s, pal, seed) {
   const rng = createSeededRandom(PAD_SEED + seed)
@@ -1015,10 +1022,6 @@ function paintHole(ctx, x, y, s, pal, seed) {
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
   for (let i = 0; i < HOLE_CRACKS; i++) paintCrack(ctx, rng, x, y, r)
-  ctx.fillStyle = pal.hole
-  ctx.beginPath()
-  ctx.ellipse(x, y, r, r * HOLE_FLAT, 0, 0, Math.PI * 2)
-  ctx.fill()
   ctx.strokeStyle = pal.holeRim
   ctx.lineWidth = HOLE_RIM_W * s
   ctx.beginPath()

@@ -1,4 +1,5 @@
 import { focusGameCanvas } from './canvas-focus.js'
+import * as Cursor from './cursor.js'
 //
 // The game takes no mouse: every mouse event from the browser is stopped on
 // the window, before the canvas (Kaplay listens there) or any page element
@@ -12,8 +13,10 @@ import { focusGameCanvas } from './canvas-focus.js'
 // A debug panel worked with the mouse is let through (allow()): every
 // mouse event in it reaches it as the browser sends it, and the cursor
 // shows over it. And for a while the whole page may take the mouse
-// (setFree: a dialog hanging open): nothing is stopped then, and the page
-// carries FREE_CLASS, by which cursor.css shows the cursor again.
+// (setFree: a dialog hanging open): nothing is stopped then, and the
+// game's own drawn cursor (cursor.js) shows — kept on the mouse's point
+// all along (every move is seen here, stopped or not), gone while the
+// mouse is off the window (a mouseout to nothing).
 //
 const MOUSE_EVENTS = ['mousedown', 'mouseup', 'mousemove', 'click', 'dblclick', 'auxclick', 'contextmenu', 'wheel', 'mouseover', 'mouseout', 'mouseenter', 'mouseleave']
 const POINTER_EVENTS = ['pointerdown', 'pointerup', 'pointermove', 'pointerover', 'pointerout', 'pointerenter', 'pointerleave', 'pointercancel']
@@ -31,10 +34,12 @@ const LEFT_BUTTON = 0
 // as that touch (ms).
 //
 const TOUCH_GRACE_MS = 800
-const FREE_CLASS = 'mouse-free'
+const MOVE_EVENTS = ['mousemove', 'pointermove']
+const LEAVE_EVENT = 'mouseout'
 const pressListeners = new Set()
 const allowed = new Set()
 let free = false
+let cursor = null
 
 /**
  * Stops the mouse for the whole page (call once at boot, before the engine).
@@ -42,6 +47,7 @@ let free = false
  */
 export function create() {
   const inst = { lastTouchAt: -Infinity }
+  cursor = Cursor.create()
   TOUCH_EVENTS.forEach(type => window.addEventListener(type, () => onTouch(inst), { capture: true, passive: true }))
   MOUSE_EVENTS.forEach(type => window.addEventListener(type, e => onMouse(inst, e), { capture: true, passive: false }))
   POINTER_EVENTS.forEach(type => window.addEventListener(type, e => onPointer(inst, e), { capture: true, passive: false }))
@@ -68,13 +74,13 @@ export function allow(el) {
   return () => allowed.delete(el)
 }
 /**
- * Lets the mouse through to the whole page with its cursor shown (a dialog
- * hanging open), or stops it again.
+ * Lets the mouse through to the whole page with the game's drawn cursor
+ * shown (a dialog hanging open), or stops it again.
  * @param {boolean} on - Whether the mouse is let through
  */
 export function setFree(on) {
   free = on
-  document.documentElement.classList.toggle(FREE_CLASS, on)
+  cursor && Cursor.setShown(cursor, on)
 }
 function onTouch(inst) {
   inst.lastTouchAt = performance.now()
@@ -101,6 +107,8 @@ function isAllowed(target) {
 // onMousePress() subscribers.
 //
 function onMouse(inst, e) {
+  MOVE_EVENTS.includes(e.type) && Cursor.moveTo(cursor, e.clientX, e.clientY)
+  e.type === LEAVE_EVENT && !e.relatedTarget && Cursor.setInside(cursor, false)
   if (free || performance.now() - inst.lastTouchAt < TOUCH_GRACE_MS || isAllowed(e.target)) return
   e.stopImmediatePropagation()
   e.cancelable && e.preventDefault()

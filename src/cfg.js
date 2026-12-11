@@ -741,7 +741,7 @@ export const CFG = {
         // signboard hung on two vines — warm wood planks with grain, knots and
         // a lit top edge, cream painted text.
         // Buttons are small wooden tags; the selected one glows gold. The
-        // close button is a twig cross. Leaves fly off when the board breaks.
+        // close button is a twig cross.
         //
         confirmDialog: {
           wood: PALETTE.rose1,
@@ -766,8 +766,7 @@ export const CFG = {
         // Cave look of the confirm dialog: a fleshy pad leaf of the monster
         // plant (lit rim, darker underside and veins) hung on two of its
         // red-brown stems; the answers are small dark leaves, the chosen one
-        // turns the red of the trap flowers; a cross of the plant's wood;
-        // cave leaves fly off when it breaks.
+        // turns the red of the trap flowers; a cross of the plant's wood.
         //
         confirmDialogCave: {
           wood: PALETTE.green1,

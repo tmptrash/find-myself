@@ -321,12 +321,16 @@ const MENU_HINT_SHADOW_OFFSET = 1.5
 const MENU_HINT_GRAIN_SEED = 4411
 //
 // Restart confirm dialog (Enter on a playable level): Restart clears that
-// level's saved state and starts it from its first lesson. The cave's
-// says so under its question (MENU_RESTART_NOTE) and hangs on two of the
-// cave's roots piercing it (cave-dialog-root.js).
+// level's saved state and starts it from its first lesson. Each level's
+// says so under its question in small letters (MENU_RESTART_NOTE: its own
+// level named); the cave's hangs on two of the cave's roots gone through
+// it (cave-dialog-root.js).
 //
 const MENU_RESTART_QUESTION = 'Restart current level?'
-const MENU_RESTART_NOTE = { [ConfirmDialog.LOOKS.CAVE]: "You'll return to the beginning of the cave." }
+const MENU_RESTART_NOTE = {
+  [ConfirmDialog.LOOKS.FOREST]: "You'll return to the beginning of the forest.",
+  [ConfirmDialog.LOOKS.CAVE]: "You'll return to the beginning of the cave."
+}
 const MENU_RESTART_YES = 'Restart'
 const MENU_RESTART_NO = 'Cancel'
 const MENU_DIALOG_Z = CFG.visual.zIndex.ui + 10

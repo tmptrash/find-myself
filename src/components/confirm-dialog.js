@@ -300,7 +300,8 @@ const LEAF_RIB_TO = 0.8
 const LEAF_BAKE_PAD = 0.3
 //
 // Motion: the board's spring toward its rest / exit height, its pendulum
-// swing (degrees), the idle sway, the veil fade and the break fall.
+// swing (degrees), the idle sway, the veil fade (VEIL_SPEED a second; none
+// of it left under VEIL_GONE) and the break fall.
 //
 const SPRING_K = 140
 const SPRING_DAMP = 11
@@ -328,6 +329,7 @@ const HANGS = {
 const SWAY_LAG = 0.6
 const VEIL_SPEED = 6
 const VEIL_OPACITY = 1
+const VEIL_GONE = 0.01
 const BREAK_DURATION = 1
 const BREAK_FALL_GRAVITY = 1800
 const BREAK_FADE = 0.55
@@ -478,9 +480,9 @@ export function moveSelection(inst, delta) {
 }
 
 /**
- * Confirms the highlighted tag: "Yes" breaks the board into leaves (the
- * action follows), "No" jolts the camera lightly, pulls the board up and
- * calls onNo.
+ * Confirms the highlighted tag: "Yes" breaks the board (it falls, spinning
+ * and fading; the action follows), "No" jolts the camera lightly, pulls
+ * the board up and calls onNo.
  * @param {Object} inst - Dialog inst
  */
 export function confirm(inst) {
@@ -548,13 +550,25 @@ function breakBoard(inst) {
   NoMouse.setFree(false)
 }
 function onUpdate(inst) {
-  if (inst.phase === PHASE_CLOSED) return
   const dt = Math.min(inst.k.dt(), MAX_DT)
+  updateVeil(inst, dt)
+  if (inst.phase === PHASE_CLOSED) return
   inst.time += dt
   updateBoard(inst, dt)
   inst.pops = inst.pops.map(p => p * Math.exp(-SELECT_POP_DECAY * dt))
-  const veilTarget = inst.phase === PHASE_OPEN ? 1 : 0
-  inst.veil += (veilTarget - inst.veil) * Math.min(1, dt * VEIL_SPEED)
+}
+//
+// The veil comes over the scene while the board hangs open and lifts off
+// it otherwise — on after the board is gone too, down to nothing (the
+// board is up off the screen sooner than the veil has lifted: eased only
+// while the board moved, the veil stopped part way and the scene behind
+// stayed darkened for good).
+//
+function updateVeil(inst, dt) {
+  const open = inst.phase === PHASE_OPEN
+  if (!open && inst.veil === 0) return
+  inst.veil += ((open ? 1 : 0) - inst.veil) * Math.min(1, dt * VEIL_SPEED)
+  !open && inst.veil < VEIL_GONE && (inst.veil = 0)
 }
 //
 // Spring toward the rest height (or above the screen while leaving), damped
@@ -633,9 +647,9 @@ function tagUnderPointer(inst) {
 // (drawn after it, ending in their knobs on it).
 //
 function onDraw(inst) {
-  if (inst.phase === PHASE_CLOSED && inst.veil < 0.01) return
+  if (inst.phase === PHASE_CLOSED && inst.veil === 0) return
   const { k, sprites } = inst
-  inst.veil > 0.01 && k.drawSprite({
+  inst.veil > 0 && k.drawSprite({
     sprite: sprites.vignette,
     pos: k.vec2(0, 0),
     width: k.width(),

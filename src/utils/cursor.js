@@ -4,9 +4,11 @@ import { isTouchDevice } from './touch-input.js'
 // outline (ARROW_SVG), a DOM overlay over the whole page that follows the
 // mouse — the system cursor stays hidden everywhere (cursor.css). It shows
 // only while the page takes the mouse (no-mouse.js setFree: a dialog
-// hanging open), the mouse is over the window, and the device has one (no
-// cursor on a touch screen). Its tip, HOTSPOT px in from the picture's
-// corner, lies on the mouse's point.
+// hanging open), the mouse is over the window — which is known only once
+// it has moved there: until then no cursor is drawn (it would lie in the
+// page's corner) —, and the device has one (no cursor on a touch screen).
+// Its tip, HOTSPOT px in from the picture's corner, lies on the mouse's
+// point.
 //
 const ARROW_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="36" viewBox="-4 -4 32 36">' +
   '<path d="M 3,2 Q 1,8 1,14 Q 1,20 3,24 Q 7,22 12,19 Q 16,17 20,13 Q 20,11 16,8 Q 12,5 9,4 Q 6,2 3,2 Z" fill="none" stroke="black" stroke-width="8" stroke-linejoin="round"/>' +
@@ -31,7 +33,7 @@ export function create() {
   el.style.display = HIDDEN
   el.innerHTML = ARROW_SVG
   document.body.appendChild(el)
-  return { el, shown: false, inside: true }
+  return { el, shown: false, inside: false }
 }
 
 /**

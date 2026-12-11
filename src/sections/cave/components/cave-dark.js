@@ -45,20 +45,27 @@ const CLEAR_KEY = 'k'
 //
 // The upper lake glows in the dark by itself: in its water (Layout.
 // UPPER_LAKE) LAKE_LIT of the dark is gone, easing over LAKE_SOFT px out
-// of it to SEEP_LIT in the soil round its bed, where its water seeps down
-// in channels — a band SEEP_REACH px wide all round the bed, the bed's
-// own rounded shape lower down, gone over its last SEEP_FADE px (a box
-// down to the ceiling's underside it was, straight-sided); and nothing
-// SEEP_CLEAR px over the ceiling's underside or lower: none of that light
-// reaches the room below.
+// of it to SEEP_LIT in the soil under and round it, where its water seeps
+// down in channels — all of that soil down to SEEP_UNDER px under the
+// ceiling's underside, so the edge its drops fall from is seen, and
+// SEEP_SIDE px out at the lake's left side, the light's edge one smooth
+// bowl (edgeY: SEEP_CORNER, SEEP_TOP), gone over its last SEEP_FADE px.
 //
 const LAKE_LIT = 0.85
 const SEEP_LIT = 0.6
 const LAKE_SOFT = 46
-const SEEP_REACH = 112
-const SEEP_CLEAR = 6
+const SEEP_SIDE = 112
+const SEEP_UNDER = 55
+const SEEP_MOST = 270
+const SEEP_CORNER = 230
+const SEEP_TOP = -120
+const SEEP_EVEN = 90
+const SEEP_EASE = 80
+const SEEP_EVEN_STEP = 30
 const SEEP_FADE = 44
+const EDGE_DX = 2
 const LAKE_DEEPEST = Math.max(...Layout.UPPER_LAKE.bed.map(knot => knot[1]))
+const edges = new Map()
 const URL_FLAG = 'darklight'
 const FLAG_ON = '1'
 const FLOOR = Layout.PLATFORMS.find(p => p.id === 'passage')
@@ -228,17 +235,65 @@ function clearTest(inst) {
 //
 //
 // How much of the dark the upper lake's own glow takes away at a point
-// (see LAKE_LIT): all of LAKE_LIT in its water, less by how far the point
-// lies from it in the soil round its bed — a band the bed's own shape —,
-// and nothing under the ceiling's underside.
+// (see LAKE_LIT): all of LAKE_LIT in its water, easing over LAKE_SOFT px
+// out of it to the seeps' SEEP_LIT — which goes out over the last
+// SEEP_FADE px before their light's edge (seepEdge; how far inside it the
+// point lies is its height over the edge, less where the edge is steep).
 //
 function lakeLight(x, y) {
   const lake = Layout.UPPER_LAKE
-  if (x < lake.x1 - SEEP_REACH || x > lake.x2 + SEEP_REACH || y > LAKE_DEEPEST + SEEP_REACH) return 0
+  if (x < lake.x1 - SEEP_SIDE || x > lake.x2 + SEEP_CORNER || y > LAKE_DEEPEST + SEEP_MOST) return 0
+  const edge = seepEdge(x)
+  const seep = SEEP_LIT * ramp(0, SEEP_FADE, (edge.y - y) / Math.hypot(1, edge.slope))
   const d = x >= lake.x1 && x <= lake.x2 && y <= Layout.upperBedAt(x) ? 0 : fromBed(lake.bed, x, y)
-  const floor = Layout.ceilingBottomAt(Math.max(lake.x1, Math.min(lake.x2, x))) - SEEP_CLEAR
-  const seep = SEEP_LIT * (1 - ramp(SEEP_REACH - SEEP_FADE, SEEP_REACH, d))
-  return (seep + (LAKE_LIT - seep) * (1 - ramp(0, LAKE_SOFT, d))) * (1 - ramp(floor - SEEP_FADE, floor, y))
+  return seep + (LAKE_LIT - seep) * (1 - ramp(0, LAKE_SOFT, d))
+}
+//
+// The edge of the seeps' light at an X (kept per X): its Y and its slope
+// there.
+//
+function seepEdge(x) {
+  if (edges.has(x)) return edges.get(x)
+  const edge = { y: edgeY(x), slope: (edgeY(x + EDGE_DX) - edgeY(x - EDGE_DX)) / (2 * EDGE_DX) }
+  edges.set(x, edge)
+  return edge
+}
+//
+// That edge's Y: under the lake SEEP_UNDER px under the ceiling's underside
+// (evened out, evenUnder: a smooth line — read no nearer the lake's ends
+// than SEEP_EVEN px: by the world's wall the underside turns down into
+// it; eased onto that last X over SEEP_EASE px, so the line bends no
+// corner where it stops following), and round up to SEEP_TOP at either side — a quarter of an ellipse
+// SEEP_CORNER px wide: one smooth bowl, no corner in it. On the left it
+// ends SEEP_SIDE px out from the lake; on the right, where the world's
+// wall stands by the lake, it only begins at the lake's end.
+//
+function edgeY(x) {
+  const lake = Layout.UPPER_LAKE
+  const low = evenUnder(Math.max(lake.x1 + SEEP_EVEN, easedUnder(x, lake.x2 - SEEP_EVEN, SEEP_EASE))) + SEEP_UNDER
+  const out = Math.max(0, lake.x1 - SEEP_SIDE + SEEP_CORNER - x, x - lake.x2) / SEEP_CORNER
+  return SEEP_TOP + (low - SEEP_TOP) * Math.sqrt(Math.max(0, 1 - out * out))
+}
+//
+// x kept under `cap`, easing onto it over `soft` px either side of it.
+//
+function easedUnder(x, cap, soft) {
+  if (x <= cap - soft) return x
+  if (x >= cap + soft) return cap
+  return cap - (cap + soft - x) * (cap + soft - x) / (4 * soft)
+}
+//
+// The ceiling's underside at an X evened out over SEEP_EVEN px either way
+// (read every SEEP_EVEN_STEP px).
+//
+function evenUnder(x) {
+  let sum = 0
+  let n = 0
+  for (let dx = -SEEP_EVEN; dx <= SEEP_EVEN; dx += SEEP_EVEN_STEP) {
+    sum += Layout.ceilingBottomAt(x + dx)
+    n++
+  }
+  return sum / n
 }
 //
 // How far a point lies from the lake's bed (its knots' line).

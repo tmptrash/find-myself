@@ -202,13 +202,24 @@ const RIDGE_H_RANGE = 10
 const RIDGE_ROWS = 4
 const RIDGE_ROW_GAP = 9
 const RIDGE_LAP = 0.8
+//
+// On the rim at a hollow's mouth — the bank's face by the waterline, and
+// the floor's edge under it where it drops to the lake's bed — more stones
+// are piled: LIP_STONES of them (RIDGE_H..+RANGE px high) within LIP_HALF
+// px along the shore either side of each spot, seated as a group's are,
+// each up to LIP_WEDGE px into the soil (by the face none up through the
+// bank's top).
+//
+const LIP_STONES = 10
+const LIP_HALF = 36
+const LIP_WEDGE = 14
 const DEEP_MAX = 7
 const DEEP_IN = 2
 const DEEP_IN_RANGE = 16
 const DEEP_DRY = 0.4
 const DRY_FROM = 4
-const DRY_TO = 34
-const DRY_COUNT = 3
+const DRY_TO = 52
+const DRY_COUNT = 6
 const DRY_H = 6
 const DRY_H_RANGE = 5
 const DRY_UNDER = 2
@@ -432,7 +443,10 @@ function shore(hollow, seed) {
   const total = line[line.length - 1].s
   const row = []
   const deep = []
-  ridge(line, rng, Layout.PLATFORMS.find(p => p.hollows?.includes(hollow)), row, deep)
+  const bank = Layout.PLATFORMS.find(p => p.hollows?.includes(hollow))
+  ridge(line, rng, bank, row, deep)
+  lip(line, rng, LIP_HALF, bank, row)
+  lip(line, rng, mouthFloor(line, hollow), null, row)
   for (let s = RIDGE_LEN * RIDGE_LAP; s < total;) {
     s = group(line, rng, s, Math.min(total, s + GROUP_LEN + rng() * GROUP_LEN_RANGE), row, deep)
     s = rng() < CONNECT_CHANCE ? bond(line, rng, s, row) : gap(line, rng, s, row)
@@ -464,6 +478,27 @@ function ridge(line, rng, bank, row, deep) {
     }
     s += step * 2
   }
+}
+//
+// The stones piled on the rim round a point of the shore (see LIP_STONES)
+// — under the bank's top, if it is given.
+//
+function lip(line, rng, at, bank, row) {
+  const total = line[line.length - 1].s
+  for (let i = 0; i < LIP_STONES; i++) {
+    const s = Math.max(0, Math.min(total, at + (rng() * 2 - 1) * LIP_HALF))
+    const pc = seat(line, rng, s, sizeAt(line, rng, s, RIDGE_H, RIDGE_H_RANGE), sinkOf(rng), rng() * LIP_WEDGE)
+    ;(!bank || isUnderTop(bank, pc)) && row.push(pc)
+  }
+}
+//
+// Where along the shore the floor's edge at a hollow's mouth lies: its
+// floor's point nearest the hollow's floor mark.
+//
+function mouthFloor(line, hollow) {
+  let best = line[line.length - 1]
+  for (let i = 0; i < line.length; i++) line[i].ny === 1 && Math.abs(line[i].x - hollow.floor.x) < Math.abs(best.x - hollow.floor.x) && (best = line[i])
+  return best.s
 }
 //
 // Whether a stone lies wholly under its bank's top (DRY_UNDER px under it

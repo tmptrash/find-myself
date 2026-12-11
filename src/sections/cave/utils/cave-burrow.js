@@ -38,7 +38,9 @@ import * as Platform from './cave-platform.js'
 //   world's bottom: the woodlice right of the depths' stalk-eye come in
 //   that way; one at the foot of the depths' slope their `nest`, down
 //   under the slope on wide bends out of the world's bottom too: those
-//   left of that eye come in that way), the burrow under the depths' stalk-eye
+//   left of that eye come in that way; both of the depths' are `inOnly`:
+//   their woodlice come in by them and none goes down them again, to hide
+//   or to sleep — they ran off out of the level that way), the burrow under the depths' stalk-eye
 //   (PITS: a woodlice's burrow as a newts' is laid — a V, its two mouths
 //   either side of the eye, out of its reach, their ways down to the one
 //   chamber under its foot, Layout.PIT: each way down by uneven legs and
@@ -112,8 +114,8 @@ const LOUSE_HOLES = [
   { floor: 'passage', x: 3960, side: -1 },
   { floor: 'passage', x: 4090, side: 1 },
   { floor: 'passage', x: 4128, side: 1, legs: [[18, 26], [26, 62], [42, 66], [56, 34], [70, 8], [70, -14], [60, -20]], shape: { bend: 44 }, tunnel: true },
-  { floor: Layout.PIT.on, x: 2250, side: 1, legs: [[20, 24], [38, 28], [10, 56], [34, 42], [8, 74], [30, 52], [12, 70], [20, 48]], shape: { bend: 40 }, tunnel: true },
-  { floor: Layout.PIT.on, x: 1300, side: -1, legs: [[22, 26], [40, 30], [14, 58], [36, 44], [12, 76], [34, 56], [16, 72], [24, 50]], shape: { bend: 40 }, nest: true }
+  { floor: Layout.PIT.on, x: 2250, side: 1, legs: [[20, 24], [38, 28], [10, 56], [34, 42], [8, 74], [30, 52], [12, 70], [20, 48]], shape: { bend: 40 }, tunnel: true, inOnly: true },
+  { floor: Layout.PIT.on, x: 1300, side: -1, legs: [[22, 26], [40, 30], [14, 58], [36, 44], [12, 76], [34, 56], [16, 72], [24, 50]], shape: { bend: 40 }, nest: true, inOnly: true }
 ]
 const PITS = [
   {
@@ -605,7 +607,7 @@ function layHole(spec, kind, i, to) {
   const at = corners[corners.length - 1]
   const line = denLine(rng, deep, x, y, spec.side)
   const den = measured({ xs: line.xs.slice(0, line.mid + 1), ys: line.ys.slice(0, line.mid + 1) })
-  const hole = { kind, floor: floor.i, x, y, half: shape.half, side: spec.side, tunnel: Boolean(spec.tunnel), nest: Boolean(spec.nest), pit: Boolean(spec.pit), gnawS: null, plug: null, lodge: { who: null }, mates: null, den, at, floorOff: null, bore: null, pebbles: [], crumbs: [], box: null }
+  const hole = { kind, floor: floor.i, x, y, half: shape.half, side: spec.side, tunnel: Boolean(spec.tunnel), nest: Boolean(spec.nest), inOnly: Boolean(spec.inOnly), pit: Boolean(spec.pit), gnawS: null, plug: null, lodge: { who: null }, mates: null, den, at, floorOff: null, bore: null, pebbles: [], crumbs: [], box: null }
   cutBore(rng, hole, line, deep)
   hole.box = boxOf([{ xs: hole.bore.lx, ys: hole.bore.ly }, { xs: hole.bore.rx, ys: hole.bore.ry }])
   return hole

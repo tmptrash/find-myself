@@ -25,25 +25,13 @@ export const CAVE_CFG = {
     //
     drip: {
       drop: '#9fcfd2',          // The drop and its splash, pale water teal
-      shine: '#eefbfa'          // The glint on the drop
+      shine: '#eefbfa',         // The glint on the drop
+      glow: '#7fdccf'           // The soft glow round a drop over the dark: the upper lake's own light
     },
     //
     // The slug's slime trail on the soil (cave-slug.js): a faint wet sheen.
     //
     slime: '#d6e8e2',
-    //
-    // The roots the menu's restart plate hangs on (cave-dialog-root.js):
-    // the cave's golden-tan roots — lit side, body, shaded side, contour
-    // and fibres — and the holes they pierce the plate through.
-    //
-    dialogRoot: {
-      light: '#d9bd86',         // Lit side of a strand, pale gold
-      base: '#a27d4c',          // A strand's own tan
-      dark: '#5c4128',          // Its shaded side, dark umber
-      line: '#2b1d14',          // Contour and fibres, brown-black
-      hole: '#140c08',          // A hole through the plate, near-black soil
-      holeRim: '#7a5a3f'        // The crumbled lit lip under a hole
-    },
     devSoil: '#4a3226',         // The slug's dev scene (slug-dev.js): its test floors
     //
     // The sand on the beds under water (cave-sand.js: the upper lake's, the

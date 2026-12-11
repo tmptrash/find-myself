@@ -1091,8 +1091,9 @@ function goHome(inst, eco) {
 }
 //
 // The nearest woodlouse hole (or — `newtToo` — any hole) on a floor that
-// is not plugged (nor, asked for `who`, full — see IN_LINE — or out of
-// its pen): to one side
+// is not plugged (nor, asked for `who`, full — see IN_LINE —, out of its
+// pen, or one its kind only comes in by, cave-burrow.js `inOnly`: no way
+// to run off out of the level): to one side
 // of x only (side 1 / -1), on either (0), or — side below -1 — any at
 // all, plugged or not (its home). -1 for none.
 //
@@ -1101,7 +1102,7 @@ function nearestHole(holes, floor, x, side, newtToo = false, who = null, eco = n
   for (let i = 0; i < holes.length; i++) {
     const hole = holes[i]
     if ((hole.kind !== Burrow.HOLE_KIND.LOUSE && !newtToo) || hole.floor !== floor || ((hole.plug || hole.blocked) && side >= -1)) continue
-    if (who && (mouthOf(who, eco, i) === MOUTH.FULL || !inPen(who, hole.x))) continue
+    if (who && (hole.inOnly || mouthOf(who, eco, i) === MOUTH.FULL || !inPen(who, hole.x))) continue
     if (side !== 0 && side >= -1 && (hole.x - x) * side < 0) continue
     best = best < 0 || Math.abs(hole.x - x) < Math.abs(holes[best].x - x) ? i : best
   }

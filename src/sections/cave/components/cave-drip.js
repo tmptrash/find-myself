@@ -1,6 +1,7 @@
 import { getRGB } from '../../../utils/helper.js'
 import * as PolyBatch from '../../../utils/poly-batch.js'
 import { CAVE_CFG } from '../cfg.js'
+import * as CaveGlow from '../utils/cave-glow.js'
 //
 // The drops falling from the small holes the upper lake's channels come
 // out of (Layout.CHAMBER_DRIPS), each hole on its own. Every
@@ -21,7 +22,10 @@ import { CAVE_CFG } from '../cfg.js'
 // gone where they come down to that line again, and the level hears it and
 // the water feels it (onHit). Drawn as flat shapes in one batch: the
 // drops (rounds, their neck or tail, a glint), the beads, the droplets
-// (CAVE_CFG.colors.drip).
+// (CAVE_CFG.colors.drip). They fall through the dark: drawn once more over
+// it (onDrawOver), OVER_ALPHA of themselves, each drop hanging or falling
+// in a soft glow of the lake's own light (GLOW_R px round, GLOW_ALPHA; a
+// hanging one's growing with it) — they are seen all the way down.
 //
 const GAP = 2.4
 const GAP_RANGE = 3.2
@@ -47,6 +51,9 @@ const SPLASH_UP_RANGE = 120
 const SPLASH_OUT = 70
 const SPLASH_R = 1.3
 const SPLASH_G = 900
+const OVER_ALPHA = 0.95
+const GLOW_R = 15
+const GLOW_ALPHA = 0.55
 const STAGE = { WAIT: 0, GATHER: 1, STRETCH: 2, FALL: 3 }
 const C = CAVE_CFG.colors.drip
 
@@ -65,7 +72,8 @@ export function create(cfg) {
     onHit: cfg.onHit,
     drops: cfg.holes.map(hole => newDrop(hole)),
     batch: PolyBatch.create(),
-    colors: { drop: getRGB(k, C.drop), shine: getRGB(k, C.shine) }
+    glow: CaveGlow.create(k),
+    colors: { drop: getRGB(k, C.drop), shine: getRGB(k, C.shine), glow: getRGB(k, C.glow) }
   }
 }
 
@@ -84,15 +92,39 @@ export function onUpdate(inst, dt) {
  * @param {Object} inst - Drip inst
  */
 export function onDraw(inst) {
+  inst.drops.forEach(drop => addDrop(inst, drop))
+  PolyBatch.flush(inst.batch, inst.k)
+}
+
+/**
+ * Draws them again over the dark, each drop in its glow (see OVER_ALPHA).
+ * @param {Object} inst - Drip inst
+ */
+export function onDrawOver(inst) {
+  inst.drops.forEach(drop => drawGlow(inst, drop))
+  inst.drops.forEach(drop => addDrop(inst, drop))
+  PolyBatch.flush(inst.batch, inst.k, OVER_ALPHA)
+}
+//
+// A drop's glow: round it as it hangs (growing with it) and as it falls.
+//
+function drawGlow(inst, drop) {
+  if (drop.stage === STAGE.WAIT) return
+  const grown = drop.stage === STAGE.GATHER ? drop.t / GATHER : 1
+  const y = drop.stage === STAGE.FALL ? drop.y : hangY(drop, DROP_R * grown, drop.stage === STAGE.STRETCH ? drop.t / STRETCH_TIME : 0)
+  CaveGlow.drawGlow(inst.k, drop.x, y, GLOW_R, inst.colors.glow, GLOW_ALPHA * grown)
+}
+//
+// A drop's shapes into the batch: its bead at the mouth, the drop itself
+// (hanging or falling), its splash.
+//
+function addDrop(inst, drop) {
   const { batch, colors } = inst
-  inst.drops.forEach(drop => {
-    drop.bead > 0 && PolyBatch.addDisc(batch, drop.x, drop.top, BEAD_R * drop.bead / BEAD_TIME, colors.drop)
-    drop.stage === STAGE.GATHER && addHanging(inst, drop, DROP_R * drop.t / GATHER, 0)
-    drop.stage === STAGE.STRETCH && addHanging(inst, drop, DROP_R, drop.t / STRETCH_TIME)
-    drop.stage === STAGE.FALL && addFalling(inst, drop)
-    drop.splash.forEach(bit => bit.on && PolyBatch.addDisc(batch, bit.x, bit.y, SPLASH_R, colors.drop))
-  })
-  PolyBatch.flush(batch, inst.k)
+  drop.bead > 0 && PolyBatch.addDisc(batch, drop.x, drop.top, BEAD_R * drop.bead / BEAD_TIME, colors.drop)
+  drop.stage === STAGE.GATHER && addHanging(inst, drop, DROP_R * drop.t / GATHER, 0)
+  drop.stage === STAGE.STRETCH && addHanging(inst, drop, DROP_R, drop.t / STRETCH_TIME)
+  drop.stage === STAGE.FALL && addFalling(inst, drop)
+  drop.splash.forEach(bit => bit.on && PolyBatch.addDisc(batch, bit.x, bit.y, SPLASH_R, colors.drop))
 }
 function newDrop(hole) {
   return {

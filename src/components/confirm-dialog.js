@@ -1,5 +1,6 @@
 import { CFG } from '../cfg.js'
 import { getRGB, parseHex } from '../utils/helper.js'
+import * as NoMouse from '../utils/no-mouse.js'
 import { createSeededRandom } from '../utils/seeded-random.js'
 import { applyForestFilmGrainToCanvas } from '../sections/forest/utils/forest-parallax-grain.js'
 import { paintMossStrand } from '../utils/draw-moss-strand.js'
@@ -17,8 +18,13 @@ import { lazyPicture, pictureOf } from '../sections/forest/utils/forest-picture.
 // Motion: the board drops in on its vines with a springy bounce and a
 // pendulum swing, sways a little while waiting and jolts on every change of
 // choice. "No" (Esc, the cross) gives the camera a light shake and pulls the
-// board back up; "Yes" shakes the camera hard, bursts the board into leaves
-// and lets it fall — the action runs once that has played.
+// board back up; "Yes" shakes the camera hard and lets the board fall, its
+// board thrown up a little first (BREAK_UP) — the action runs once that has
+// played.
+//
+// The game takes no mouse (utils/no-mouse.js), but while the board hangs
+// open it is let through: the cursor shows, a tag under it is highlighted
+// and a click answers; the keys work as ever.
 //
 // It opens on "No", so a stray confirm never triggers the action. Arrows /
 // WASD move the choice, Enter / Space confirm it; on a touch screen a touch
@@ -222,9 +228,10 @@ const VINE_LEAF_ANGLE = 50
 // Cave look given a root painter (cfg.paintRoot: the cave's roots drawn,
 // cave-dialog-root.js): it hangs on two roots piercing it — each from
 // ROOT_TOP px over the screen's top down to its spot on the board, into a
-// hole through it there (HOLE_R px round, HOLE_FLAT as tall, its lower lip
-// lit HOLE_RIM_W px wide, HOLE_CRACKS cracks HOLE_CRACK of its radius
-// out), on inside it, out of a hole ROOT_EXIT px over its bottom
+// hole through it there (HOLE_R px round — a little wider than the root
+// going through it, cave-dialog-root.js: no dark gap round it —, HOLE_FLAT
+// as tall, its lower lip lit HOLE_RIM_W px wide, HOLE_CRACKS cracks
+// HOLE_CRACK of its radius out), on inside it, out of a hole ROOT_EXIT px over its bottom
 // ROOT_SLANT px further out, and on ROOT_TAIL px under it, its tail
 // swaying TAIL_SWAY px at TAIL_HZ — laid along that way as a strip ROOT_W
 // px wide, VINE_SEGMENTS pieces over the board and TAIL_SEGMENTS under
@@ -239,9 +246,9 @@ const ROOT_TAIL = 130
 const TAIL_SWAY = 6
 const TAIL_HZ = 0.4
 const TAIL_SEGMENTS = 10
-const HOLE_R = 11
+const HOLE_R = 6.5
 const HOLE_FLAT = 0.55
-const HOLE_RIM_W = 2.5
+const HOLE_RIM_W = 1.6
 const HOLE_CRACKS = 3
 const HOLE_CRACK = 0.9
 const ROOT_BAKE = 2
@@ -259,7 +266,7 @@ const CLOSE_NUB_AT = 0.3
 const CLOSE_NUB_X = 0.35
 const CLOSE_NUB_Y = 0.25
 //
-// Leaf sprites (vines, sprouts, burst) and the burst itself.
+// Leaf sprites (vines, sprouts).
 //
 const LEAF_LEN = 16
 const LEAF_W = 0.42
@@ -268,17 +275,6 @@ const LEAF_BULGE_AT = 0.45
 const LEAF_RIB_FROM = 0.1
 const LEAF_RIB_TO = 0.8
 const LEAF_BAKE_PAD = 0.3
-const BURST_COUNT = 64
-const BURST_SPEED_MIN = 120
-const BURST_SPEED_RANGE = 380
-const BURST_UP_BIAS = 160
-const BURST_SPIN = 9
-const BURST_LIFE_MIN = 0.7
-const BURST_LIFE_RANGE = 0.6
-const BURST_GRAVITY = 900
-const BURST_DRAG = 1.6
-const BURST_SCALE_MIN = 1.4
-const BURST_SCALE_RANGE = 1.3
 //
 // Motion: the board's spring toward its rest / exit height, its pendulum
 // swing (degrees), the idle sway, the veil fade and the break fall.
@@ -313,6 +309,7 @@ const BREAK_DURATION = 1
 const BREAK_FALL_GRAVITY = 1800
 const BREAK_FADE = 0.55
 const BREAK_SPIN = 40
+const BREAK_UP = 160
 const MAX_DT = 1 / 30
 //
 // Camera jolts and the tag pop on a change of choice.
@@ -366,6 +363,7 @@ export function create(cfg) {
   const look = cfg.look ?? LOOKS.FOREST
   const pal = PALETTES[look]
   const sprites = bakeSprites(k, cfg, s, look, pal)
+  NoMouse.setFree(false)
   const inst = {
     k,
     s,
@@ -390,7 +388,6 @@ export function create(cfg) {
     breakT: 0,
     time: 0,
     pops: [0, 0],
-    burst: [],
     vines: buildVineShapes(),
     hang: HANGS[look],
     strips: sprites.roots ? sprites.roots.map(() => ({ top: newStrip(k, VINE_SEGMENTS), tail: newStrip(k, TAIL_SEGMENTS) })) : null
@@ -424,6 +421,7 @@ export function open(inst) {
   inst.boardAlpha = 1
   inst.pops = [0, 0]
   inst.lastMouse = { x: inst.k.mousePos().x, y: inst.k.mousePos().y }
+  NoMouse.setFree(true)
 }
 
 /**
@@ -434,6 +432,7 @@ export function close(inst) {
   if (inst.phase !== PHASE_OPEN) return
   inst.phase = PHASE_OUT
   inst.angVel += SWING_KICK
+  NoMouse.setFree(false)
 }
 
 /**
@@ -514,41 +513,22 @@ function select(inst, index) {
   inst.onSelect?.()
 }
 //
-// "Yes": hard camera jolt, a burst of leaves over the board, then the board
-// drops and fades; onYes runs when the break has played.
+// "Yes": hard camera jolt, then the board — thrown up a little — drops,
+// spins and fades (no leaves fly off it); onYes runs when that has played.
 //
 function breakBoard(inst) {
-  const { k, s, sprites } = inst
   inst.phase = PHASE_BREAK
   inst.breakT = 0
-  inst.vy = -BURST_UP_BIAS * s
+  inst.vy = -BREAK_UP * inst.s
   inst.angVel = (Math.random() < 0.5 ? -1 : 1) * BREAK_SPIN
-  k.shake(YES_SHAKE)
-  for (let i = 0; i < BURST_COUNT; i++) {
-    const local = { x: (Math.random() - 0.5) * BOARD_W * s, y: Math.random() * sprites.boardH }
-    const at = toWorld(inst, local)
-    const a = Math.random() * Math.PI * 2
-    const speed = (BURST_SPEED_MIN + Math.random() * BURST_SPEED_RANGE) * s
-    inst.burst.push({
-      x: at.x,
-      y: at.y,
-      vx: Math.cos(a) * speed,
-      vy: Math.sin(a) * speed - BURST_UP_BIAS * s,
-      rot: Math.random() * 360,
-      spin: (Math.random() - 0.5) * 2 * BURST_SPIN * 60,
-      life: BURST_LIFE_MIN + Math.random() * BURST_LIFE_RANGE,
-      age: 0,
-      scale: BURST_SCALE_MIN + Math.random() * BURST_SCALE_RANGE,
-      sprite: sprites.leaves[Math.floor(Math.random() * sprites.leaves.length)]
-    })
-  }
+  inst.k.shake(YES_SHAKE)
+  NoMouse.setFree(false)
 }
 function onUpdate(inst) {
-  if (inst.phase === PHASE_CLOSED && !inst.burst.length) return
+  if (inst.phase === PHASE_CLOSED) return
   const dt = Math.min(inst.k.dt(), MAX_DT)
   inst.time += dt
   updateBoard(inst, dt)
-  updateBurst(inst, dt)
   inst.pops = inst.pops.map(p => p * Math.exp(-SELECT_POP_DECAY * dt))
   const veilTarget = inst.phase === PHASE_OPEN ? 1 : 0
   inst.veil += (veilTarget - inst.veil) * Math.min(1, dt * VEIL_SPEED)
@@ -577,17 +557,6 @@ function updateBoard(inst, dt) {
   inst.vy += ((target - inst.y) * SPRING_K - inst.vy * SPRING_DAMP) * dt
   inst.y += inst.vy * dt
   inst.phase === PHASE_OUT && inst.y <= hiddenY + 1 && (inst.phase = PHASE_CLOSED)
-}
-function updateBurst(inst, dt) {
-  inst.burst.forEach(leaf => {
-    leaf.age += dt
-    leaf.vy += BURST_GRAVITY * inst.s * dt
-    leaf.vx *= Math.exp(-BURST_DRAG * dt)
-    leaf.x += leaf.vx * dt
-    leaf.y += leaf.vy * dt
-    leaf.rot += leaf.spin * dt
-  })
-  inst.burst = inst.burst.filter(leaf => leaf.age < leaf.life)
 }
 //
 // Board angle: its look's sag and idle sway on top of the pendulum
@@ -637,11 +606,11 @@ function tagUnderPointer(inst) {
 }
 //
 // Veil, vines (lines), then every sprite: vine leaves, board, tags, twig
-// cross, flying leaves. The cave's stems come down over its leaf instead
+// cross. The cave's stems come down over its leaf instead
 // (drawn after it, ending in their knobs on it).
 //
 function onDraw(inst) {
-  if (inst.phase === PHASE_CLOSED && !inst.burst.length && inst.veil < 0.01) return
+  if (inst.phase === PHASE_CLOSED && inst.veil < 0.01) return
   const { k, sprites } = inst
   inst.veil > 0.01 && k.drawSprite({
     sprite: sprites.vignette,
@@ -655,14 +624,6 @@ function onDraw(inst) {
   hanging && !over && drawVines(inst)
   inst.phase !== PHASE_CLOSED && drawBoard(inst)
   hanging && over && (sprites.roots ? drawRoots(inst) : drawVines(inst))
-  inst.burst.forEach(leaf => k.drawSprite({
-    sprite: leaf.sprite,
-    pos: k.vec2(leaf.x, leaf.y),
-    anchor: 'center',
-    angle: leaf.rot,
-    scale: k.vec2(leaf.scale, leaf.scale),
-    opacity: Math.max(0, 1 - leaf.age / leaf.life)
-  }))
 }
 //
 // Two crooked vines from above the screen to the board's nails: a dark stem

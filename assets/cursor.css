@@ -1,8 +1,15 @@
 /**
- * Hide the system cursor everywhere.
- * A DOM overlay element renders the custom cursor instead,
- * so no system cursor is needed at any screen position.
+ * Hide the system cursor everywhere: the game takes no mouse
+ * (src/utils/no-mouse.js).
  */
 html, body, canvas {
   cursor: none !important;
+}
+
+/**
+ * While the page takes the mouse for a while (a dialog hanging open:
+ * NoMouse.setFree puts this class on <html>), the cursor shows again.
+ */
+html.mouse-free, html.mouse-free body, html.mouse-free canvas {
+  cursor: default !important;
 }

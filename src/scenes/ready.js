@@ -380,10 +380,14 @@ const HERO_EYE_CANVAS_Y = 28
 // for HERO_N_MOUSE_STILL_DELAY seconds, then walks off-screen right in short
 // bursts (a RANDOM 4–8 steps each, then a stop) — any mouse movement while
 // it walks freezes it in a closed-eyes idle until the input rests again.
-// Everything except the eye fades with its progress toward the right edge
-// (see updateReadyDepartureFade).
+// The scene stays whole till it turns back at the right margin to look at
+// the eye: then everything but the eye, the title and the texts goes out
+// over DEPART_FADE_TIME s (see updateReadyDepartureFade), the newt with it
+// (not drawn once less than NEWT_SEEN of the scene is left).
 //
 const HERO_N_MOUSE_STILL_DELAY = 10
+const DEPART_FADE_TIME = 1.2
+const NEWT_SEEN = 0.5
 const HERO_N_RUN_SPEED = 42
 const HERO_N_RUN_FRAME_TIME = 0.09
 const HERO_N_RUN_FRAME_COUNT = 8
@@ -588,8 +592,7 @@ export function sceneReady(k) {
     const spiderState = {
       timer: 0,
       titleFlicker: 1,
-      departureFade: 1,
-      eyeFinalFade: 0
+      departureFade: 1
     }
     const bgPlane = k.add([
       k.rect(VIEW_W, VIEW_H),
@@ -646,7 +649,7 @@ export function sceneReady(k) {
     EyeHud.load(k, EyeHud.EYE_ART.FOREST, LIFE_HEIGHT)
     k.onSceneLeave(() => EyeHud.unload(k, EyeHud.EYE_ART.FOREST))
     const readyEyeState = { blink: EyeHud.create(k), hero: null }
-    k.add([k.pos(0, 0), k.z(Z_ILLUSTRATION), { draw() { onDrawIllustration(k, readyEyeState, spiderState) } }])
+    k.add([k.pos(0, 0), k.z(Z_ILLUSTRATION), { draw() { onDrawIllustration(k, readyEyeState) } }])
     //
     // Hint text — the keys on desktop, a tap anywhere on touch devices.
     //
@@ -672,7 +675,7 @@ export function sceneReady(k) {
     standOnGround(hero)
     k.add([k.pos(0, 0), k.z(Z_NEWT), {
       update() { ReadyNewt.onUpdate(newt, k.dt()) },
-      draw() { ReadyNewt.onDraw(newt) }
+      draw() { spiderState.departureFade > NEWT_SEEN && ReadyNewt.onDraw(newt) }
     }])
     k.add([k.pos(0, 0), k.z(Z_TITLE), { draw() { onDrawTitle(k, spiderState, title) } }])
     //
@@ -701,7 +704,7 @@ export function sceneReady(k) {
         hintFlickerTime = 0
       }
       const hintOp = HINT_MIN_OPACITY + (HINT_MAX_OPACITY - HINT_MIN_OPACITY) * (hintFlickerTime / HINT_FLICKER_DURATION)
-      hint.setOpacity(hintOp * (spiderState.departureFade ?? 1))
+      hint.setOpacity(hintOp)
       //
       // Title subtle flicker
       //
@@ -1062,7 +1065,7 @@ function drawStarField(k, stars, spiderState) {
       pos: k.vec2(star.x, star.y),
       radius,
       color,
-      opacity: alpha * readySceneDepartureOpacity(spiderState)
+      opacity: alpha * sceneOp
     })
   }
 }
@@ -1087,7 +1090,7 @@ function onDrawMoon(k, spiderState) {
 // its sprigs first, swaying, then its letters over their feet.
 //
 function onDrawTitle(k, spiderState, title) {
-  const op = (spiderState.titleFlicker ?? 1) * readyTitleOpacity()
+  const op = spiderState.titleFlicker ?? 1
   if (op <= 0.001) return
   const t = spiderState.timer
   const gust = GUST_LEAST + (1 - GUST_LEAST) * (HALF_SHARE + HALF_SHARE * Math.sin(t * GUST_HZ))
@@ -1416,9 +1419,7 @@ function drawBud(ctx, at, colors) {
 // Draws the center illustration: the watching eye centred on the horizon,
 // its pupil on the hero.
 //
-function onDrawIllustration(k, readyEyeState, spiderState) {
-  const eyeOp = LIFE_OPACITY * readyEyeOpacity(spiderState)
-  if (eyeOp <= 0.001) return
+function onDrawIllustration(k, readyEyeState) {
   const target = resolveReadyEyeLookTarget(readyEyeState?.hero)
   EyeHud.onDraw(k, {
     art: EyeHud.EYE_ART.FOREST,
@@ -1428,7 +1429,7 @@ function onDrawIllustration(k, readyEyeState, spiderState) {
     frame: readyEyeState.blink.frame,
     targetX: target?.x ?? (LIFE_X + LIFE_WIDTH / 2),
     targetY: target?.y ?? (LIFE_Y + LIFE_HEIGHT / 2),
-    opacity: eyeOp
+    opacity: LIFE_OPACITY
   })
 }
 //
@@ -1455,7 +1456,6 @@ function createReadyHero(k) {
     heroPauseTimer: 0,
     heroWakeTimer: 0,
     heroGone: false,
-    heroDepartStartX: null,
     heroLookLeftDone: false,
     heroLookLeftTimer: 0
   }
@@ -1607,7 +1607,7 @@ function updateReadyHero(k, hero, spiderState, state, sound, dt) {
       goToMenuAfterAssets(k)
     }
   }
-  updateReadyDepartureFade(k, hero, spiderState)
+  updateReadyDepartureFade(hero, spiderState)
 }
 //
 // The hero's feet on the ground he walks (the moss and the stones, as the
@@ -1618,81 +1618,18 @@ function standOnGround(hero) {
   hero.walkY && (hero.heroY = hero.walkY(hero.heroX) - HERO_FEET_OFFSET_Y)
 }
 //
-// Fades the backdrop while the hero walks right (title + centre eye stay
-// lit). After the look-back beat, eyeFinalFade takes the eye out; the title stays.
+// The backdrop stays whole while the hero walks right. As he turns back at
+// the right margin to look at the eye (lookLeft) it goes out over
+// DEPART_FADE_TIME s — the stars, the moon, the baked scenery with its big
+// stones, the newt, the film grain — and stays out for his last walk off;
+// the centre eye, the title, the description and the hint stay lit all
+// the way.
 //
-function updateReadyDepartureFade(k, runner, spiderState) {
-  if (!runner || runner.heroDepartStartX == null) {
-    spiderState.departureFade = 1
-    spiderState.eyeFinalFade = 0
-    return
-  }
-  if (runner.heroGone) {
-    spiderState.departureFade = 0
-    spiderState.eyeFinalFade = 1
-    return
-  }
-  if (runner.heroPhase === 'finalWalk') {
-    spiderState.eyeFinalFade = 1
-    spiderState.departureFade = spiderState._departureFadeHold ?? 0
-    return
-  }
-  if (runner.heroPhase === 'lookLeft') {
-    spiderState.departureFade = spiderState._departureFadeHold ?? spiderState.departureFade
-    const lookT = runner.heroLookLeftTimer / HERO_N_LOOK_LEFT_DURATION
-    spiderState.eyeFinalFade = Math.max(0, Math.min(1, lookT))
-    return
-  }
-  //
-  // Closed-eyes idle / wake-up: keep the backdrop at whatever fade level the
-  // runner had reached — do not pop the scene back to full brightness.
-  //
-  const holdsDepartureFade =
-    runner.heroPhase === 'idle' ||
-    runner.heroPhase === 'wakeOneEye' ||
-    runner.heroPhase === 'wakeBothEyes'
-  if (holdsDepartureFade) {
-    spiderState.departureFade = spiderState._departureFadeHold ?? spiderState.departureFade
-    spiderState.eyeFinalFade = 0
-    return
-  }
-  const fadesByRunProgress =
-    runner.heroPhase === 'run' ||
-    runner.heroPhase === 'pause'
-  if (!fadesByRunProgress) {
-    spiderState.departureFade = 1
-    spiderState.eyeFinalFade = 0
-    return
-  }
-  const fadeEndX = VIEW_W - HERO_N_LOOK_LEFT_TRIGGER_MARGIN
-  const span = fadeEndX - runner.heroDepartStartX
-  if (span <= 0) return
-  const progress = Math.min(1, ((runner.heroX - runner.heroDepartStartX) / span) * 1.65)
-  spiderState.departureFade = Math.max(0, Math.min(1, 1 - progress))
-  spiderState._departureFadeHold = spiderState.departureFade
-  spiderState.eyeFinalFade = 0
-}
-//
-// Backdrop fade while the hero walks right — stars, moon, hint, baked
-// bg and description. Fireflies, title and centre eye stay bright (the eye
-// leaves on the final beat; fireflies and title never fade).
-//
-function readySceneDepartureOpacity(spiderState) {
-  return spiderState?.departureFade ?? 1
-}
-//
-// The title wordmark stays through the whole scene — only the centre eye
-// leaves after the hero turns back (lookLeft).
-//
-function readyTitleOpacity() {
-  return 1
-}
-//
-// Centre eye: full opacity during the walk, then the eyeFinalFade ramp.
-//
-function readyEyeOpacity(spiderState) {
-  const fade = spiderState?.eyeFinalFade ?? 0
-  return Math.max(0, 1 - fade)
+function updateReadyDepartureFade(runner, spiderState) {
+  spiderState.departureFade = 1
+  if (!runner) return
+  if (runner.heroGone || runner.heroPhase === 'finalWalk') spiderState.departureFade = 0
+  if (runner.heroPhase === 'lookLeft') spiderState.departureFade = Math.max(0, 1 - runner.heroLookLeftTimer / DEPART_FADE_TIME)
 }
 //
 // Hero departure state machine: watch the eye → run bursts / pauses, with
@@ -1802,9 +1739,6 @@ function startHeroNFinalWalk(spider) {
 // match. Also used to resume running after each pause.
 //
 function startHeroNBurst(spider) {
-  if (spider.heroDepartStartX == null) {
-    spider.heroDepartStartX = spider.heroX
-  }
   spider.heroPhase = 'run'
   spider.heroRunTimer = 0
   spider.heroFrameTimer = 0

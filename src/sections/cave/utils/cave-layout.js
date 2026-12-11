@@ -453,6 +453,12 @@ export const NEWT_PEN = { on: 'passage', x1: 3260, x2: 3860, count: 1 }
 //
 export const APHID_HOME = { x1: GUARD_EYE_X + 80, x2: WORLD_W }
 //
+// How far left they go once the way past that stalk-eye is open (the slug
+// fallen on its head): half way between the corridor's two thorn shooters
+// (cave-aphid.js; cave-plants.js grows them plants to feed on up to there).
+//
+export const APHID_REACH_X = (THORN_SHOOTERS[0].x + THORN_SHOOTERS[1].x) / 2
+//
 // The dark (cave-dark.js, src/utils/darkness.js), all of it lit only by
 // what glows there: its outline (world [x, y], a shape of its own — never
 // the soil's: its points read off the soil as drawn), its edge feathered
@@ -461,11 +467,14 @@ export const APHID_HOME = { x1: GUARD_EYE_X + 80, x2: WORLD_W }
 //   the tongue — the longest ledge going right from the lake — over to the
 //   lake (HALL_FLOOR: that floor's face as drawn, left to right), then down
 //   round the lake's bank by its stones, under the hollow in the bank and
-//   along its bed, a little into the soil (LAKE_RIM_PTS: the water's edge,
-//   right bank down and the bed to the left), and on to the world's left
-//   edge, bending up as it nears it (LEFT_BEND: up under the hall's left
-//   end, never a level line run off the screen) — over the corridor its
-//   ceiling's soil dark up to there;
+//   along its bed, RIM_UNDER px out in the soil all the way (LAKE_RIM_PTS:
+//   the water's edge, right bank down and the bed to the left; moved out
+//   from the lake, easing in over its first RIM_EASE points — on the edge
+//   itself the dark's soft side lay over the bed and the hollows' stones),
+//   and on to the world's left edge as far under the left hollow, bending
+//   up as it nears the edge (LEFT_BEND: up under the hall's left end, never
+//   a level line run off the screen) — over the corridor its ceiling's
+//   soil dark up to there;
 // - along the tongue's top TONGUE_SINK px under it out to its tip, and
 //   from the tip's cliff at that depth to the world's right edge;
 // - down the right edge to the world's bottom, in under the pool's pocket
@@ -487,7 +496,9 @@ const TONGUE_SINK = 60
 const HALL_SINK = 40
 const HALL_FLOOR = [[2160, 815], [2200, 802], [2240, 799], [2280, 795], [2340, 783], [2400, 764], [2460, 742], [2520, 720], [2580, 691], [2640, 667], [2700, 639], [2760, 616], [2820, 597], [2880, 578]]
 const LAKE_RIM_PTS = [[2140, 862], [2169, 880], [2220, 900], [2247, 920], [2262, 940], [2268, 960], [2267, 980], [2259, 1000], [2241, 1020], [2210, 1040], [2144, 1060], [2067, 1080], [2043, 1100], [1987, 1120], [1920, 1144], [1840, 1150], [1760, 1154], [1640, 1147], [1540, 1140], [1440, 1148], [1360, 1151], [1220, 1142], [1100, 1148], [1040, 1141], [980, 1128], [940, 1115], [900, 1086]]
-const LEFT_BEND = [[640, 1092], [420, 1090], [260, 1072], [150, 1040], [70, 990], [10, 935], [-60, 880]]
+const LEFT_BEND = [[640, 1142], [420, 1134], [260, 1100], [150, 1050], [70, 992], [10, 935], [-60, 880]]
+const RIM_UNDER = 50
+const RIM_EASE = 3
 const SLAB_UNDER = [[2300, 2260], [2200, 2200], [2100, 2196], [2000, 2175], [1900, 2165], [1800, 2179], [1700, 2202], [1600, 2208], [1500, 2183], [1400, 2167], [1300, 2148], [1200, 2166], [1100, 2183], [1000, 2185], [900, 2157], [800, 2148], [750, 2124], [700, 2082], [650, 2057], [600, 2035], [550, 2005], [500, 1991], [450, 1974], [400, 1952], [340, 1935]]
 const SHAFT_OUT = [[300, 1950], [240, 2010], [170, 2110], [80, 2260], [-60, 2480]]
 const DEPTHS_RIM = [[2357, 2300], [2451, 2350], [2459, 2400], [2496, 2450], [2512, 2500], [2518, 2550], [2542, 2600], [2554, 2650], [2561, 2700], [2572, 2750]]
@@ -502,7 +513,7 @@ export const DARK = {
     [WORLD_W + 64, TONGUE_TOP[TONGUE_TOP.length - 1][1] + TONGUE_SINK],
     ...TONGUE_TOP.filter(([x]) => x > HALL_FLOOR[HALL_FLOOR.length - 1][0]).reverse().map(([x, y]) => [x, y + TONGUE_SINK]),
     ...HALL_FLOOR.slice().reverse().map(([x, y]) => [x, y + HALL_SINK]),
-    ...LAKE_RIM_PTS,
+    ...movedOut(LAKE_RIM_PTS, RIM_UNDER, RIM_EASE),
     ...LEFT_BEND,
     ...SHAFT_OUT.slice().reverse(),
     ...SLAB_UNDER.slice().reverse(),
@@ -1030,4 +1041,18 @@ function isInOval(h, x, y, margin) {
 //
 function grownKnots(knots) {
   return knots.map(([x, y]) => [x, grownY(y)])
+}
+//
+// A line's points moved `out` px off its right side as it runs (each along
+// the normal of the stretch through its neighbours), the move easing in
+// over its first `ease` points.
+//
+function movedOut(pts, out, ease) {
+  return pts.map(([x, y], i) => {
+    const a = pts[Math.max(0, i - 1)]
+    const b = pts[Math.min(pts.length - 1, i + 1)]
+    const long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+    const by = out * Math.min(1, i / ease)
+    return [x + (b[1] - a[1]) / long * by, y - (b[0] - a[0]) / long * by]
+  })
 }

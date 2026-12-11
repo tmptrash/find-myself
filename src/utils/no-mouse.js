@@ -11,7 +11,9 @@ import { focusGameCanvas } from './canvas-focus.js'
 // onMousePress(); the press is still stopped and the cursor stays hidden.
 // A debug panel worked with the mouse is let through (allow()): every
 // mouse event in it reaches it as the browser sends it, and the cursor
-// shows over it.
+// shows over it. And for a while the whole page may take the mouse
+// (setFree: a dialog hanging open): nothing is stopped then, and the page
+// carries FREE_CLASS, by which cursor.css shows the cursor again.
 //
 const MOUSE_EVENTS = ['mousedown', 'mouseup', 'mousemove', 'click', 'dblclick', 'auxclick', 'contextmenu', 'wheel', 'mouseover', 'mouseout', 'mouseenter', 'mouseleave']
 const POINTER_EVENTS = ['pointerdown', 'pointerup', 'pointermove', 'pointerover', 'pointerout', 'pointerenter', 'pointerleave', 'pointercancel']
@@ -29,8 +31,10 @@ const LEFT_BUTTON = 0
 // as that touch (ms).
 //
 const TOUCH_GRACE_MS = 800
+const FREE_CLASS = 'mouse-free'
 const pressListeners = new Set()
 const allowed = new Set()
+let free = false
 
 /**
  * Stops the mouse for the whole page (call once at boot, before the engine).
@@ -63,6 +67,15 @@ export function allow(el) {
   allowed.add(el)
   return () => allowed.delete(el)
 }
+/**
+ * Lets the mouse through to the whole page with its cursor shown (a dialog
+ * hanging open), or stops it again.
+ * @param {boolean} on - Whether the mouse is let through
+ */
+export function setFree(on) {
+  free = on
+  document.documentElement.classList.toggle(FREE_CLASS, on)
+}
 function onTouch(inst) {
   inst.lastTouchAt = performance.now()
 }
@@ -82,12 +95,13 @@ function isAllowed(target) {
 }
 //
 // A real mouse event (not one emulated right after a touch, nor in an
-// element it is let through to) goes no further; its default (focus, scroll, context menu) is dropped too, and a
+// element it is let through to, nor while the whole page takes it: see
+// setFree) goes no further; its default (focus, scroll, context menu) is dropped too, and a
 // press puts the keyboard focus back on the game and, if left, reaches the
 // onMousePress() subscribers.
 //
 function onMouse(inst, e) {
-  if (performance.now() - inst.lastTouchAt < TOUCH_GRACE_MS || isAllowed(e.target)) return
+  if (free || performance.now() - inst.lastTouchAt < TOUCH_GRACE_MS || isAllowed(e.target)) return
   e.stopImmediatePropagation()
   e.cancelable && e.preventDefault()
   if (e.type !== PRESS_EVENT && e.type !== POINTER_PRESS_EVENT) return

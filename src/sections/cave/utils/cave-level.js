@@ -3316,6 +3316,7 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_GLOW_SHROOM), { draw: () => inst.glowShrooms.forEach(GlowShroom.onDraw) }])
   k.add([k.z(Z_OVER_DARK), { draw: () => inst.glowShrooms.forEach(GlowShroom.onDrawGlow) }])
   k.add([k.z(Z_OVER_DARK), { draw: () => UpperLake.onDrawGlow(inst.upperLake) }])
+  k.add([k.z(Z_OVER_DARK), { draw: () => Drip.onDrawOver(inst.drip) }])
   k.add([k.z(Z_OVER_DARK), { draw: () => Pool.onDrawGlow(inst.pool) }])
   k.add([k.z(Z_HERO_SEEN), { draw: () => drawHeroSeen(inst) }])
   k.add([k.z(Z_HERO_SEEN), { draw: () => DeathFireflies.onDrawOver(inst.deathFlies, (x, y) => Math.max(0, HERO_SEEN - Dark.lightAt(inst.dark, x, y))) }])

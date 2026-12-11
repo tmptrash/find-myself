@@ -247,7 +247,7 @@ const NO_EYES = []
 // his lids close slowly over DOZE_CLOSE_SEC through the DOZE_LIDS frames
 // (how far each has closed) until his eyes are shut. Any move wakes him.
 //
-const DOZE_DELAY_SEC = 5
+const DOZE_DELAY_SEC = 3
 const DOZE_LOOK_SEC = 0.4
 const DOZE_CLOSE_SEC = 1.2
 const DOZE_LIDS = [0.25, 0.33, 0.41, 0.49, 0.57, 0.65, 0.73, 0.82]

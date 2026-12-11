@@ -1,4 +1,5 @@
 import { CFG } from '../../../cfg.js'
+import * as DreamBubble from '../../../components/dream-bubble.js'
 import * as Hero from '../../../components/hero.js'
 import * as LevelIndicator from '../../../components/lesson-indicator.js'
 import { EYE_ART, hasPicture, loadPictures } from '../../../utils/eye-hud.js'
@@ -403,6 +404,20 @@ const Z_OVER_DARK = Z_DARK + 0.05
 //
 const Z_DARK_SHADOWS = Z_WORLD + 0.1
 const Z_HERO_SEEN = Z_OVER_DARK + 0.01
+//
+// The hero's dream (components/dream-bubble.js), the cave's hint at its
+// way on, as the forest has its own: standing still he dozes off, and a
+// thought bubble with the cave's picture (DREAM_URL) swells up by his head
+// — over the dark and all that stands before him (Z_DREAM); counted under
+// the cave's section of the saved progress (DREAM_SECTION). Not while he
+// is dead, drowning, in the trumpet or carried by the flies, nor where
+// the bubble would not fit the view: it reaches DREAM_REACH px right of
+// his middle and up over it.
+//
+const DREAM_URL = 'cave0/compact/level_start.webp'
+const DREAM_SECTION = 'cave'
+const DREAM_REACH = { right: 206, up: 240 }
+const Z_DREAM = Z_HERO_SEEN + 0.01
 const HERO_SEEN = 0.6
 const HERO_HIDE = 90
 const Z_FRAME = CFG.visual.zIndex.ui - 1
@@ -903,7 +918,7 @@ export function create(k, opts = {}) {
   CanvasBackdrop.applyCanvasBackdrop(k, CAVE_CFG.colors.frame)
   const ready = Atlas.isLoaded() && hasPicture(EYE_ART.CAVE)
   ready && build(k, opts)
-  built = ready ? Promise.resolve() : Promise.all([Atlas.load(), EyeRootsArt.load(), loadPictures([EYE_ART.CAVE])]).then(() => inFrame(k, () => build(k, opts)), err => inFrame(k, () => failed(err)))
+  built = ready ? Promise.resolve() : Promise.all([Atlas.load(), EyeRootsArt.load(), loadPictures([EYE_ART.CAVE]), DreamBubble.load(DREAM_URL)]).then(() => inFrame(k, () => build(k, opts)), err => inFrame(k, () => failed(err)))
 }
 
 /**
@@ -1051,6 +1066,7 @@ function build(k, opts) {
     flyBody: { x: 0, y: 0, rx: 0, ry: 0 },
     flyRest: { x: 0, y: 0, rx: HERO_RX, ry: HERO_RY, full: false },
     liftDy: 0,
+    dreamView: { left: 0, top: 0, right: 0, bottom: 0 },
     flyOn: 0,
     flyOnFor: 0,
     newtsOut: [],
@@ -1077,6 +1093,7 @@ function build(k, opts) {
     glowShrooms: [],
     fangBody: { ax: 0, ay: 0, bx: 0, by: 0, r: 0 },
     heroHide: null,
+    dreamBubble: null,
     darkHides: null,
     heroHideBox: { left: 0, top: 0, right: 0, bottom: 0 },
     darkLift: 0,
@@ -1175,6 +1192,7 @@ function build(k, opts) {
   inst.mud = Mud.create({ k, feet: Layout.HERO_FEET_DY, tall: POOL_HEAD })
   inst.poolBank = () => Pool.drawBank(inst.pool)
   inst.heroHide = () => drawHeroHide(inst)
+  inst.dreamBubble = DreamBubble.create({ k, heroInst: inst.heroInst, z: Z_DREAM, url: DREAM_URL, section: DREAM_SECTION })
   inst.darkHides = (x, y) => 1 - Dark.lightAt(inst.dark, x, y)
   inst.upperLake = UpperLake.create(k)
   inst.drip = Drip.create({ k, holes: Layout.CHAMBER_DRIPS.map(spot => dripHole(inst, spot)), onHit: (x, y) => onDripHit(inst, x, y) })
@@ -1212,6 +1230,7 @@ function onUpdate(inst) {
   else if (inst.inTrumpet) holdInTrumpet(inst)
   else if (FlyLift.isOn(inst.lift)) holdInLift(inst, char)
   else char?.exists?.() && updateHero(inst, char)
+  updateDream(inst)
   Fireflies.onUpdate(inst.fireflies, heroPos(inst), isHeroAirborne(inst))
   updateEco(inst)
   updateRunners(inst)
@@ -1468,6 +1487,22 @@ function updateJumpers(inst) {
   bait?.full && liftHero(inst, hero)
   FlyLift.onUpdate(inst.lift, dt) && setDown(inst)
   updateWingSounds(inst)
+}
+//
+// The hero's dream (see DREAM_URL): it may come up while he stands in the
+// cave on his own and its bubble fits the view.
+//
+function updateDream(inst) {
+  const char = inst.heroInst?.character
+  const about = !inst.dead && !inst.drown && !inst.inTrumpet && !FlyLift.isOn(inst.lift) && Boolean(char?.exists?.())
+  DreamBubble.onUpdate(inst.dreamBubble, inst.k.dt(), about && fitsDream(inst, char.pos))
+}
+//
+// Whether the dream's bubble by a point lies whole in the view.
+//
+function fitsDream(inst, at) {
+  const view = View.worldRect(inst.view, inst.dreamView)
+  return at.x >= view.left && at.x + DREAM_REACH.right <= view.right && at.y - DREAM_REACH.up >= view.top
 }
 //
 // Whether the hero draws the flies now (see FLY_SEED): muddy, in their
@@ -2842,6 +2877,7 @@ function spawnHero(inst, pose) {
   Hero.setSurfaceRay(hero, Ground.raycast)
   Hero.spawn(hero, { instant: true })
   inst.heroInst = hero
+  inst.dreamBubble && (inst.dreamBubble.heroInst = hero)
   inst.lifeEye && LevelIndicator.bindEyeHudLookAtHero(inst.lifeEye, hero)
   inst.prevBottom = pose.y + Layout.HERO_FEET_DY
   inst.lastFeet = null

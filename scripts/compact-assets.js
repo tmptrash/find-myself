@@ -94,6 +94,7 @@ const PICTURES = [
   { src: 'cave0/joints.png', scale: 1 },
   { src: 'cave0/joints_ground_stones.png', scale: 0.8 },
   { src: 'cave0/jumpers.png', scale: 0.3 },
+  { src: 'cave0/level_start.png', scale: 0.6 },
   { src: 'cave0/mushroom.png', scale: 0.2 },
   { src: 'cave0/plant_left.png', scale: 0.4, erase: [[116, 676, 224, 1020]] },
   { src: 'cave0/plant_mid.png', scale: 0.65 },

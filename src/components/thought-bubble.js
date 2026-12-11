@@ -1,16 +1,17 @@
-import { CFG } from '../../../cfg.js'
-import { getRGB } from '../../../utils/helper.js'
-import * as RingDraw from '../../../utils/ring-draw.js'
-import { loadPictureImage } from '../utils/forest-picture.js'
-import { applyForestFilmGrainToCanvas } from '../utils/forest-parallax-grain.js'
-import { FOREST_PAL } from '../utils/forest-palette.js'
+import { CFG } from '../cfg.js'
+import { getRGB } from '../utils/helper.js'
+import * as RingDraw from '../utils/ring-draw.js'
+import { loadPictureImage } from '../sections/forest/utils/forest-picture.js'
+import { applyForestFilmGrainToCanvas } from '../sections/forest/utils/forest-parallax-grain.js'
+import { FOREST_PAL } from '../sections/forest/utils/forest-palette.js'
 //
 // A painted thought bubble over the hero's head (a picture like
 // assets/forest/level_end.png: a cloud with its tail of small bubbles at the
 // bottom left). Shown, it swells up beside his head from its tail and bobs
 // gently; burst, it blasts where it stands and white fireflies drift where
-// it was, fading out one by one. The dream bubble and the level's opening
-// controls bubble are both one of these.
+// it was, fading out one by one. The dream bubbles (the forest's, the
+// cave's: dream-bubble.js) and the forest's opening controls bubble are
+// each one of these.
 //
 // The picture is drawn `width` world px wide, baked BAKE_RES times sharper
 // and drawn linear (it stays smooth while it swells and on scaled touch

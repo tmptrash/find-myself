@@ -1,4 +1,4 @@
-import * as ThoughtBubble from './thought-bubble.js'
+import * as ThoughtBubble from '../../../components/thought-bubble.js'
 //
 // The level's opening controls hint: a thought bubble with the hot keys
 // (assets/forest/level_start.png, thought-bubble.js) over the hero's head.

@@ -1,28 +1,30 @@
-import * as Hero from '../../../components/hero.js'
-import { get, set } from '../../../utils/progress.js'
+import * as Hero from './hero.js'
+import { get, set } from '../utils/progress.js'
 import * as ThoughtBubble from './thought-bubble.js'
 //
-// The hero's dream: once he has dozed off and his eyes are shut
-// (Hero.dozeShare reaches 1), a thought bubble (assets/forest/level_end.png,
-// thought-bubble.js) swells up beside his head and bobs gently. The moment
-// he moves it bursts into fireflies.
+// The hero's dream — a level's hint at how it is passed: once he has dozed
+// off and his eyes are shut (Hero.dozeShare reaches 1), a thought bubble
+// (thought-bubble.js) with the level's own picture (cfg.url: the forest's
+// assets/forest/level_end.png, the cave's assets/cave0/level_start.png)
+// swells up beside his head and bobs gently. The moment he moves it bursts
+// into fireflies.
 //
-// It dreams up only SHOWS_MAX times (counted in the saved progress under
-// SHOWS_KEY, so a page reload does not give them back), and never while the
-// caller says no (the hero on the left tree's branch). Once it has dreamt
-// them all, the hero no longer dozes off at all. Both dreams come back on
-// the very first start of the game (nothing saved yet), when the level is
-// started over from the menu (that wipes the forest's progress) and after
+// It dreams up only SHOWS_MAX times in a level (counted in the saved
+// progress under the level's section, SHOWS_KEY, so a page reload does not
+// give them back), and never while the caller says no (the forest: the
+// hero on the left tree's branch). Once it has dreamt them all, the hero
+// no longer dozes off at all. Both dreams come back on the very first
+// start of the game (nothing saved yet), when the level is started over
+// from the menu (that wipes its section's progress) and after
 // AWAKE_RESET_SEC more in the level since the last one (that time is saved
 // under AWAKE_KEY every AWAKE_SAVE_SEC, so reloads and deaths keep it).
 //
-const URL = 'forest/compact/level_end.webp'
-const SPRITE_PREFIX = 'forest0-dream-bubble'
+const SPRITE_PREFIX = 'dream-bubble'
 const GRAIN_SEED = 9310
 const BUBBLE_W = 200
 const SHOWS_MAX = 2
-const SHOWS_KEY = 'forest.dreamShows'
-const AWAKE_KEY = 'forest.dreamAwakeSec'
+const SHOWS_KEY = 'dreamShows'
+const AWAKE_KEY = 'dreamAwakeSec'
 const AWAKE_RESET_SEC = 30 * 60
 const AWAKE_SAVE_SEC = 30
 //
@@ -31,11 +33,12 @@ const AWAKE_SAVE_SEC = 30
 const SHOW_DELAY_SEC = 0.3
 
 /**
- * Waits for the bubble picture (once per page).
+ * Waits for a level's bubble picture (once per page).
+ * @param {string} url - Its picture's URL
  * @returns {Promise<void>}
  */
-export function load() {
-  return ThoughtBubble.load(URL)
+export function load(url) {
+  return ThoughtBubble.load(url)
 }
 
 /**
@@ -43,17 +46,23 @@ export function load() {
  * nothing shows until load() has resolved).
  * @param {Object} cfg - Bubble configuration
  * @param {Object} cfg.k - Kaplay instance
- * @param {Object} cfg.heroInst - Hero instance it dreams over (swap it on respawn)
- * @param {number} [cfg.z] - Draw z (the level puts it over the big trees); default just over the hero
+ * @param {Object|null} cfg.heroInst - Hero instance it dreams over (swap it on respawn)
+ * @param {string} cfg.url - The level's bubble picture (loaded with load())
+ * @param {string} cfg.section - The level's section in the saved progress (its dreams are counted under it)
+ * @param {number} [cfg.z] - Draw z (the level puts it over what stands before the hero); default just over the hero
  * @returns {Object} Bubble inst
  */
 export function create(cfg) {
-  const { k, heroInst, z } = cfg
+  const { k, heroInst, z, url, section } = cfg
+  const showsKey = `${section}.${SHOWS_KEY}`
+  const awakeKey = `${section}.${AWAKE_KEY}`
   return {
     heroInst,
-    bubble: ThoughtBubble.create({ k, url: URL, spritePrefix: SPRITE_PREFIX, grainSeed: GRAIN_SEED, width: BUBBLE_W, z }),
-    shows: get(SHOWS_KEY, 0),
-    awakeSec: get(AWAKE_KEY, 0),
+    bubble: ThoughtBubble.create({ k, url, spritePrefix: `${SPRITE_PREFIX}-${section}`, grainSeed: GRAIN_SEED, width: BUBBLE_W, z }),
+    showsKey,
+    awakeKey,
+    shows: get(showsKey, 0),
+    awakeSec: get(awakeKey, 0),
     awakeSavedSec: 0,
     dreamedThisDoze: false,
     shutT: 0
@@ -89,7 +98,7 @@ function startDream(inst) {
   if (!ThoughtBubble.show(inst.bubble)) return
   inst.dreamedThisDoze = true
   inst.shows++
-  set(SHOWS_KEY, inst.shows)
+  set(inst.showsKey, inst.shows)
 }
 //
 // Time in the level since the last dream: saved now and then; once it
@@ -101,13 +110,13 @@ function tickAwake(inst, dt) {
     inst.shows = 0
     inst.awakeSec = 0
     inst.awakeSavedSec = 0
-    set(SHOWS_KEY, 0)
-    set(AWAKE_KEY, 0)
+    set(inst.showsKey, 0)
+    set(inst.awakeKey, 0)
     return
   }
   inst.awakeSec - inst.awakeSavedSec >= AWAKE_SAVE_SEC && saveAwake(inst)
 }
 function saveAwake(inst) {
   inst.awakeSavedSec = inst.awakeSec
-  set(AWAKE_KEY, inst.awakeSec)
+  set(inst.awakeKey, inst.awakeSec)
 }

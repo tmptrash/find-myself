@@ -37,7 +37,7 @@ import {
 } from '../utils/forest-focus-depth.js'
 import * as StartBubble from '../components/start-bubble.js'
 import * as CaveAtlas from '../../cave/utils/cave-atlas.js'
-import * as DreamBubble from '../components/dream-bubble.js'
+import * as DreamBubble from '../../../components/dream-bubble.js'
 import { bindPointerActivate } from '../../../utils/pointer-activate.js'
 import {
   createForestMidges,
@@ -305,10 +305,14 @@ const PREDATOR_LEFT_TREE_FRONT_Z = BUG_HOLE_FRONT_Z
 //
 const PREDATOR_STICK_DZ = 0
 //
-// The hero's dream bubble is not drawn while he touches a big tree's trunk
-// (his body reaches DREAM_HERO_HALF_W either side of his middle), nor when it
-// would not fit the screen: it reaches this far right of him (and up, left).
+// The hero's dream bubble (components/dream-bubble.js: its picture
+// DREAM_BUBBLE_URL, its dreams counted under DREAM_SECTION) is not drawn
+// while he touches a big tree's trunk (his body reaches DREAM_HERO_HALF_W
+// either side of his middle), nor when it would not fit the screen: it
+// reaches this far right of him (and up, left).
 //
+const DREAM_BUBBLE_URL = 'forest/compact/level_end.webp'
+const DREAM_SECTION = 'forest'
 const DREAM_HERO_HALF_W = 15
 const DREAM_BUBBLE_REACH_RIGHT = 206
 const DREAM_BUBBLE_REACH_LEFT = 0
@@ -1325,7 +1329,7 @@ export async function prewarmForestLevel0HeavyAssets(k, onProgress) {
   recomputeForestScreenLayout(k)
   onProgress?.(5)
   await yieldForGpu(1)
-  await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(), StartBubble.load(), CaveAtlas.load(), WaterFlower.load(k), AppleBug.load(k), PropellerBud.load(k)])
+  await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), CaveAtlas.load(), WaterFlower.load(k), AppleBug.load(k), PropellerBud.load(k)])
   await bakeLeftTree(k, LEFT_TREE_FOOT, LEFT_TREE_CLEAR_SPANS)
   await loadForestStones()
   onProgress?.(42)
@@ -1391,7 +1395,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     // The left big tree is a picture (forest-left-tree.js); its start branch
     // and the hangs its watered apples grow on sit at fixed places on it.
     //
-    await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(), StartBubble.load(), CaveAtlas.load(), WaterFlower.load(k), AppleBug.load(k), PropellerBud.load(k)])
+    await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), CaveAtlas.load(), WaterFlower.load(k), AppleBug.load(k), PropellerBud.load(k)])
     const leftTree = await bakeLeftTree(k, LEFT_TREE_FOOT, LEFT_TREE_CLEAR_SPANS)
     if (forestInitStale(session)) return
     const treeData = { horizBranch: leftTreeBranch(LEFT_TREE_FOOT) }
@@ -1747,7 +1751,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       // Thought bubble with the controls (introLock: it is on screen).
       //
       startBubble: StartBubble.create({ k, heroInst, z: DREAM_BUBBLE_Z }),
-      dreamBubble: DreamBubble.create({ k, heroInst, z: DREAM_BUBBLE_Z }),
+      dreamBubble: DreamBubble.create({ k, heroInst, z: DREAM_BUBBLE_Z, url: DREAM_BUBBLE_URL, section: DREAM_SECTION }),
       pendingForestIntro: false,
       introBubbleDelay: 0,
       introLock: false,

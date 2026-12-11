@@ -18,6 +18,7 @@ export const COMPACT_ASSETS = {
   'cave0/compact/joints.webp': { w: 1774, h: 887, x: 0, y: 0, cw: 1774, ch: 887 },
   'cave0/compact/joints_ground_stones.webp': { w: 1916, h: 821, x: 0, y: 0, cw: 1916, ch: 821 },
   'cave0/compact/jumpers.webp': { w: 1447, h: 1087, x: 5, y: 10, cw: 1424, ch: 1061 },
+  'cave0/compact/level_start.webp': { w: 1254, h: 1254, x: 0, y: 0, cw: 1254, ch: 1254 },
   'cave0/compact/mushroom.webp': { w: 1254, h: 1254, x: 0, y: 15, cw: 1244, ch: 1227 },
   'cave0/compact/plant_left.webp': { w: 1024, h: 1536, x: 0, y: 14, cw: 1017, ch: 1522 },
   'cave0/compact/plant_mid.webp': { w: 1334, h: 1179, x: 0, y: 19, cw: 1334, ch: 1099 },

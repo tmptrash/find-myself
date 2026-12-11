@@ -1404,6 +1404,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       Sound.stopTrampWaterStepsLoop(sound)
       Sound.stopWaterStepsLoop(sound)
       Sound.stopPropellerHum(sound)
+      Sound.stopForestPredatorHiss(sound)
       CaveSound.stop(deathSound)
     }
     const zones = loadForestZones()
@@ -6479,6 +6480,7 @@ function onUpdate(inst) {
   if (inst.drowning) {
     const drownChar = inst.heroInst?.character
     inst.forestDrownHeroClipLock && drownChar && (drownChar.hidden = true)
+    Predator.hush(inst.predator)
     updateForestCamera(inst)
     return
   }

@@ -86,25 +86,33 @@ const LIFE_SIGH_GAIN = 0.085
 const LIFE_SIGH_SEC = 1.1
 const LIFE_SIGH_SILENT = 0.001
 //
-// The centipede's hiss as it goes for the hero: white noise through a
-// band-pass (HISS_Q) sliding down from HISS_F0 to HISS_F1 Hz — a mouth
-// opening wide —, swelling in over HISS_ATTACK s, held till HISS_HOLD s and
-// gone by HISS_SEC s, shivering HISS_FLUTTER_HZ times a second by
-// HISS_FLUTTER of its loudness (breath through a throat, not steady
-// steam); under it a faint rasp, the same noise low-passed at HISS_RASP_LP
-// Hz, HISS_RASP as loud.
+// The centipede's hiss, heard all the while it attacks the hero
+// (setForestPredatorHiss, called every frame): looped white noise
+// (HISS_NOISE_SEC s of it) through a band-pass (HISS_Q) — at each new hiss
+// it slides down from HISS_F0 to HISS_F1 Hz over HISS_SLIDE s, a mouth
+// opening wide —, shivering HISS_FLUTTER_HZ times a second by HISS_FLUTTER
+// of its loudness (breath through a throat, not steady steam) and swelling
+// and sinking HISS_SWELL_HZ times a second by HISS_SWELL of it (it breathes
+// as it runs); under it a faint rasp, the same noise low-passed at
+// HISS_RASP_LP Hz, HISS_RASP as loud. Its loudness follows what is asked
+// for over HISS_SMOOTH s, dying away over HISS_FADE s (an attack broken off
+// is not cut short); its nodes are let go HISS_RELEASE s after it fell
+// silent.
 //
-const HISS_SEC = 0.8
-const HISS_ATTACK = 0.045
-const HISS_HOLD = 0.38
+const HISS_NOISE_SEC = 2
+const HISS_SLIDE = 0.8
 const HISS_F0 = 6400
 const HISS_F1 = 3300
 const HISS_Q = 0.9
 const HISS_FLUTTER_HZ = 31
 const HISS_FLUTTER = 0.4
+const HISS_SWELL_HZ = 1.7
+const HISS_SWELL = 0.3
 const HISS_RASP_LP = 900
 const HISS_RASP = 0.3
-const HISS_SILENT = 0.001
+const HISS_SMOOTH = 0.03
+const HISS_FADE = 0.12
+const HISS_RELEASE = 0.6
 const HALF = 0.5
 //
 // The loudness of the centipede's footfalls eases to a new level over
@@ -779,57 +787,42 @@ export function setForestPredatorFootGain(instance, gain) {
 }
 
 /**
- * The centipede's hiss as it goes for the hero (see HISS_SEC).
+ * The centipede's hiss, called every frame: starts its voice when asked to
+ * be heard, follows the loudness (a new hiss opens with its slide down,
+ * see HISS_SLIDE) and lets the voice go a moment after it fell silent.
  * @param {Object} instance - Sound instance from create()
- * @param {number} [near=1] - How loud it is heard: 0 (far) … 1 (right by the hero)
+ * @param {number} near - 0 (silent: no attack, or out of earshot) … 1 (attacking right by the hero)
  */
-export function playForestPredatorHiss(instance, near = 1) {
-  const ctx = runningProceduralContext(instance)
-  if (!ctx || instance._forestSfxMuted || near <= 0) return
-  const out = instance.forestSfxGain || ctx.destination
-  const now = ctx.currentTime
-  const end = now + HISS_SEC
-  const peak = CFG.audio.sfx.predatorHiss * near
-  const noise = ctx.createBufferSource()
-  noise.buffer = createReadyTvNoiseBuffer(ctx, HISS_SEC)
-  const band = ctx.createBiquadFilter()
-  band.type = 'bandpass'
-  band.frequency.setValueAtTime(HISS_F0, now)
-  band.frequency.exponentialRampToValueAtTime(HISS_F1, end)
-  band.Q.value = HISS_Q
-  const rasp = ctx.createBiquadFilter()
-  rasp.type = 'lowpass'
-  rasp.frequency.value = HISS_RASP_LP
-  const raspGain = ctx.createGain()
-  raspGain.gain.value = HISS_RASP
-  //
-  // The flutter rides on the breath: a gain swinging round 1 - HISS_FLUTTER / 2.
-  //
-  const flutter = ctx.createOscillator()
-  const depth = ctx.createGain()
-  const breath = ctx.createGain()
-  flutter.frequency.value = HISS_FLUTTER_HZ
-  depth.gain.value = HISS_FLUTTER * HALF
-  breath.gain.value = 1 - HISS_FLUTTER * HALF
-  const env = ctx.createGain()
-  env.gain.setValueAtTime(HISS_SILENT, now)
-  env.gain.linearRampToValueAtTime(peak, now + HISS_ATTACK)
-  env.gain.setValueAtTime(peak, now + HISS_HOLD)
-  env.gain.exponentialRampToValueAtTime(HISS_SILENT, end)
-  flutter.connect(depth)
-  depth.connect(breath.gain)
-  noise.connect(band)
-  noise.connect(rasp)
-  rasp.connect(raspGain)
-  band.connect(breath)
-  raspGain.connect(breath)
-  breath.connect(env)
-  env.connect(out)
-  noise.start(now)
-  flutter.start(now)
-  noise.stop(end)
-  flutter.stop(end)
+export function setForestPredatorHiss(instance, near) {
+  if (!instance) return
+  const level = globalMuteProceduralSounds || instance._forestSfxMuted ? 0 : near
+  level > 0 && !instance._predatorHiss && startPredatorHiss(instance)
+  const hiss = instance._predatorHiss
+  if (!hiss) return
+  const now = hiss.ctx.currentTime
+  level > 0 && !hiss.on && openHiss(hiss, now)
+  hiss.on = level > 0
+  hiss.master.gain.setTargetAtTime(level * CFG.audio.sfx.predatorHiss, now, level > 0 ? HISS_SMOOTH : HISS_FADE)
+  if (level > 0) {
+    hiss.quietSince = null
+    return
+  }
+  hiss.quietSince ??= now
+  now - hiss.quietSince > HISS_RELEASE && stopForestPredatorHiss(instance)
 }
+
+/**
+ * Stops the centipede's hiss at once (level leave / teardown).
+ * @param {Object} instance - Sound instance from create()
+ */
+export function stopForestPredatorHiss(instance) {
+  const hiss = instance?._predatorHiss
+  if (!hiss) return
+  instance._predatorHiss = null
+  hiss.sources.forEach(node => node.stop())
+  hiss.master.disconnect()
+}
+
 //
 // Soft tap when a predator leg plants on the ground (many legs — keep quiet).
 //
@@ -2069,6 +2062,62 @@ function startPropellerHum(instance) {
   chopLfo.start()
   tone.start()
   instance._propellerHum = { ctx, master, chopLfo, tone, sources: [noise, chopLfo, tone], quietSince: null }
+}
+//
+// The hiss's nodes: looped noise through its band and, low-passed, its
+// rasp, both through a breath gain that the flutter and the slow swell
+// swing under 1, into the forest SFX bus at silence.
+//
+function startPredatorHiss(instance) {
+  const ctx = runningProceduralContext(instance)
+  if (!ctx) return
+  const noise = ctx.createBufferSource()
+  noise.buffer = createReadyTvNoiseBuffer(ctx, HISS_NOISE_SEC)
+  noise.loop = true
+  const band = ctx.createBiquadFilter()
+  band.type = 'bandpass'
+  band.frequency.value = HISS_F1
+  band.Q.value = HISS_Q
+  const rasp = ctx.createBiquadFilter()
+  rasp.type = 'lowpass'
+  rasp.frequency.value = HISS_RASP_LP
+  const raspGain = ctx.createGain()
+  raspGain.gain.value = HISS_RASP
+  const breath = ctx.createGain()
+  breath.gain.value = 1 - (HISS_FLUTTER + HISS_SWELL) * HALF
+  const flutter = ctx.createOscillator()
+  flutter.frequency.value = HISS_FLUTTER_HZ
+  const flutterDepth = ctx.createGain()
+  flutterDepth.gain.value = HISS_FLUTTER * HALF
+  const swell = ctx.createOscillator()
+  swell.frequency.value = HISS_SWELL_HZ
+  const swellDepth = ctx.createGain()
+  swellDepth.gain.value = HISS_SWELL * HALF
+  const master = ctx.createGain()
+  master.gain.value = 0
+  flutter.connect(flutterDepth)
+  flutterDepth.connect(breath.gain)
+  swell.connect(swellDepth)
+  swellDepth.connect(breath.gain)
+  noise.connect(band)
+  noise.connect(rasp)
+  rasp.connect(raspGain)
+  band.connect(breath)
+  raspGain.connect(breath)
+  breath.connect(master)
+  master.connect(instance.forestSfxGain ?? ctx.destination)
+  noise.start()
+  flutter.start()
+  swell.start()
+  instance._predatorHiss = { ctx, master, band, sources: [noise, flutter, swell], on: false, quietSince: null }
+}
+//
+// A new hiss: its band opens high and slides down (see HISS_SLIDE).
+//
+function openHiss(hiss, now) {
+  hiss.band.frequency.cancelScheduledValues(now)
+  hiss.band.frequency.setValueAtTime(HISS_F0, now)
+  hiss.band.frequency.exponentialRampToValueAtTime(HISS_F1, now + HISS_SLIDE)
 }
 //
 // Audio context ready for a one-shot procedural sound (null while muted or suspended).

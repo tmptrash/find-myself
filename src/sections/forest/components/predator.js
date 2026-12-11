@@ -178,13 +178,14 @@ const SNOUT_HALF = 4.1
 const FOOT_HEAR = CFG.audio.hear.step
 const FOOT_NEAR_STEP = 0.02
 //
-// It hisses as it goes for the hero — turning from its roaming or stalking
-// to an attack (ATTACK_STATES) —, heard HISS_HEAR px off; not again within
-// HISS_GAP s (a hero hopping beside it is lost and found at every hop).
+// It hisses all the while it attacks the hero (ATTACK_STATES), heard
+// HISS_HEAR px off, and HISS_LINGER s on once it has broken off (a hero
+// hopping beside it is lost and found at every hop: its hiss does not
+// stutter with him).
 //
 const ATTACK_STATES = ['hunt', 'lunge']
 const HISS_HEAR = CFG.audio.hear.splash
-const HISS_GAP = 2.5
+const HISS_LINGER = 0.25
 //
 // A burst closer than this (to the body centre) sends the crawler fleeing.
 //
@@ -292,8 +293,7 @@ export function create(cfg) {
     shearPts: [0, 1].map(() => Array.from({ length: SHEAR_STEPS }, () => ({ x: 0, y: 0 }))),
     footHearable: false,
     footNear: 0,
-    attacking: false,
-    hissWait: 0
+    hissLeft: 0
   }
   inst.groundAt = x => predatorSurfaceAt(inst, x)
   initBody(inst)
@@ -337,6 +337,17 @@ export function update(inst, dt) {
   tickMouth(inst, dt)
   inst.y = inst.segments[0].y
   syncDrawZ(inst)
+}
+
+/**
+ * Silences its hiss: the level calls it while it does not update the
+ * centipede (the hero drowning: the level stands still round him).
+ * @param {Object} inst
+ */
+export function hush(inst) {
+  if (!inst?.sfx) return
+  inst.hissLeft = 0
+  Sound.setForestPredatorHiss(inst.sfx, 0)
 }
 
 /**
@@ -509,16 +520,14 @@ function syncFootstepAudibility(inst) {
   Sound.setForestPredatorFootGain(sfx, near)
 }
 //
-// The hiss of its attack (see ATTACK_STATES), from where its head is.
+// The hiss of its attack (see ATTACK_STATES), from where its head is, as
+// loud as it is heard there.
 //
 function tickHiss(inst, dt) {
-  inst.hissWait = Math.max(0, inst.hissWait - dt)
-  const attacking = ATTACK_STATES.includes(inst.state)
-  const starts = attacking && !inst.attacking
-  inst.attacking = attacking
-  if (!starts || inst.hissWait > 0 || !inst.sfx || inst.obj.hidden) return
-  inst.hissWait = HISS_GAP
-  Sound.playForestPredatorHiss(inst.sfx, Sound.heard(inst.sfx, inst.x, inst.y, HISS_HEAR))
+  if (!inst.sfx) return
+  const attacking = ATTACK_STATES.includes(inst.state) && !inst.obj.hidden
+  inst.hissLeft = attacking ? HISS_LINGER : Math.max(0, inst.hissLeft - dt)
+  Sound.setForestPredatorHiss(inst.sfx, inst.hissLeft > 0 ? Sound.heard(inst.sfx, inst.x, inst.y, HISS_HEAR) : 0)
 }
 
 function isPredatorInView(inst) {

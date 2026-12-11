@@ -786,8 +786,7 @@ export const CFG = {
           twig: PALETTE.brown0,
           twigHover: PALETTE.red3,
           note: PALETTE.gray3,
-          hole: '#140c08',              // A hole a root pierces the plate through, near-black soil
-          holeRim: PALETTE.rose0,       // The crumbled lip under that hole
+          crack: '#140c08',             // Cracks in the plate round a root in it: near-black soil
           veil: '#05101a'               // What its veil darkens the cave to: a deep blue-green black
         },
         //

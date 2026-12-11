@@ -57,7 +57,7 @@ const JOIN_ROUND = 3
 const JOIN_PASSES = 3
 const STEER = 0.15
 const STEER_TRIES = 7
-const CONTOUR = 2
+export const CONTOUR = 2
 const LIGHT = 0.3
 const ROOTLETS = {
   every: [16, 34],

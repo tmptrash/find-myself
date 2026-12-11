@@ -881,7 +881,7 @@ export const CAVE_CFG = {
     glow: 0.14,                 // The aphids' colour laid on what they light fully (a sheen on the dark far walls)
     shroom: '#8ee8f4',          // The glowing mushrooms' light on the prong: cold pale cyan, their caps' own
     shroomHalo: '#c4f6ff',      // The glow round their caps, over the dark
-    lakeGlow: '#7fdccf',        // The upper lake's own glow over its water, over the dark: its water's light teal
+    algaeGlow: '#8fe6a4',       // The glow of the upper lake's algae over the dark: a pale living green
     edge: '#ff3df0'             // For laying the dark out only: its edge drawn over it (layers panel: Debug, dark line; bright magenta)
   },
   //

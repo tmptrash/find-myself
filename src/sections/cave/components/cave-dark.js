@@ -9,7 +9,7 @@ import * as Surface from '../utils/cave-surface.js'
 // - its map: Layout.DARK's outline all dark (`feather` px soft) and round
 //   the upper lake (its halo, `lake`: all of it within `full`, fading out
 //   to `edge` — but for the lake itself and the soil it seeps through,
-//   lit by its own glow: LAKE_LIT), deepening from `deepFrom` to `deep`
+//   seen through the dark: LAKE_LIT), deepening from `deepFrom` to `deep`
 //   (eased), the cave's soil blocking light;
 // - every glowing aphid a little lamp APHID_REACH px round, APHID_POWER strong,
 //   in its glow's muted turquoise, wavering APHID_FLICKER of that (its own
@@ -43,26 +43,27 @@ const TEST_TO = 2860
 const TEST_SPEED = 70
 const CLEAR_KEY = 'k'
 //
-// The upper lake glows in the dark by itself: in its water (Layout.
-// UPPER_LAKE) LAKE_LIT of the dark is gone, easing over LAKE_SOFT px out
+// The upper lake is seen in the dark: in its water (Layout.UPPER_LAKE)
+// LAKE_LIT of the dark is gone — all of it —, easing over LAKE_SOFT px out
 // of it to SEEP_LIT in the soil under and round it, where its water seeps
 // down in channels — all of that soil down to SEEP_UNDER px under the
 // ceiling's underside, so the edge its drops fall from is seen, and
 // SEEP_SIDE px out at the lake's left side, the light's edge one smooth
-// bowl (edgeY: SEEP_CORNER, SEEP_TOP), gone over its last SEEP_FADE px.
+// bowl (edgeY: SEEP_CORNER, SEEP_TOP). It goes out slowly, over its last
+// SEEP_FADE px: a long soft falloff, no line drawn round the light.
 //
-const LAKE_LIT = 0.85
-const SEEP_LIT = 0.6
-const LAKE_SOFT = 46
-const SEEP_SIDE = 112
-const SEEP_UNDER = 55
-const SEEP_MOST = 270
-const SEEP_CORNER = 230
+const LAKE_LIT = 1
+const SEEP_LIT = 0.62
+const LAKE_SOFT = 80
+const SEEP_SIDE = 190
+const SEEP_UNDER = 150
+const SEEP_MOST = 400
+const SEEP_CORNER = 320
 const SEEP_TOP = -120
 const SEEP_EVEN = 90
 const SEEP_EASE = 80
 const SEEP_EVEN_STEP = 30
-const SEEP_FADE = 44
+const SEEP_FADE = 190
 const EDGE_DX = 2
 const LAKE_DEEPEST = Math.max(...Layout.UPPER_LAKE.bed.map(knot => knot[1]))
 const edges = new Map()

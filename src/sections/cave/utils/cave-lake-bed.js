@@ -210,9 +210,22 @@ const RIDGE_LAP = 0.8
 // each up to LIP_WEDGE px into the soil (by the face none up through the
 // bank's top).
 //
-const LIP_STONES = 10
-const LIP_HALF = 36
+const LIP_STONES = 16
+const LIP_HALF = 40
 const LIP_WEDGE = 14
+//
+// Under all of that a seal of small stones lies right on the soil's edge
+// all along a hollow's shore, so the soil's line is nowhere seen between
+// the groups: one every SEAL_GAP..+RANGE px, SEAL_H..+RANGE px high, set
+// SEAL_SINK..+RANGE of its depth into the soil (over the water none up
+// through the bank's top).
+//
+const SEAL_GAP = 4
+const SEAL_GAP_RANGE = 4
+const SEAL_H = 6
+const SEAL_H_RANGE = 5
+const SEAL_SINK = 0.38
+const SEAL_SINK_RANGE = 0.24
 const DEEP_MAX = 7
 const DEEP_IN = 2
 const DEEP_IN_RANGE = 16
@@ -444,6 +457,7 @@ function shore(hollow, seed) {
   const row = []
   const deep = []
   const bank = Layout.PLATFORMS.find(p => p.hollows?.includes(hollow))
+  seal(line, rng, bank, row)
   ridge(line, rng, bank, row, deep)
   lip(line, rng, LIP_HALF, bank, row)
   lip(line, rng, mouthFloor(line, hollow), null, row)
@@ -477,6 +491,17 @@ function ridge(line, rng, bank, row, deep) {
       isUnderTop(bank, back) && deep.push(back)
     }
     s += step * 2
+  }
+}
+//
+// The seal of small stones on the soil's edge all along the shore (see
+// SEAL_GAP).
+//
+function seal(line, rng, bank, row) {
+  const total = line[line.length - 1].s
+  for (let s = 0; s < total; s += SEAL_GAP + rng() * SEAL_GAP_RANGE) {
+    const pc = seat(line, rng, s, sizeAt(line, rng, s, SEAL_H, SEAL_H_RANGE), SEAL_SINK + rng() * SEAL_SINK_RANGE)
+    ;(pc.box.y1 > Layout.LAKE_SURFACE_Y || isUnderTop(bank, pc)) && row.push(pc)
   }
 }
 //

@@ -7,7 +7,9 @@ import { CAVE_CFG } from '../cfg.js'
 // long, its top (v 0) up in the ceiling, its bottom (v 1) its tip. Down to
 // `entry` (a share of its length) it hangs over the plate and goes into
 // it; from `exit` on it comes out of it and hangs under it — in between it
-// is inside the plate: not painted.
+// is inside the plate: not painted, and where it goes into a hole or
+// comes out of one only what lies within the hole's own oval is (`hole`):
+// its end takes the hole's rounded edge, as a root gone in under its lip.
 // It is one of the stalk-eyes' roots (utils/root-net.js: how such a line
 // grows, puts out its forking rootlets and is painted; the eyes' own inks,
 // CAVE_CFG.creature root…): a line down the picture's middle, grown from
@@ -36,6 +38,7 @@ const BARE = 24
 const EDGE = 5
 const INKS = CAVE_CFG.creature
 const HALF = 0.5
+const TAU = Math.PI * 2
 
 /**
  * Paints a root (see the header) on a canvas of its own.
@@ -44,9 +47,10 @@ const HALF = 0.5
  * @param {number} seed - Its own draw
  * @param {number} entry - Where it goes into the plate (share of its length)
  * @param {number} exit - Where it comes out under it
+ * @param {{rx: number, ry: number}} hole - A hole's half width and half height (px)
  * @returns {HTMLCanvasElement}
  */
-export function paintRoot(w, h, seed, entry, exit) {
+export function paintRoot(w, h, seed, entry, exit, hole) {
   const canvas = document.createElement('canvas')
   canvas.width = Math.ceil(w)
   canvas.height = Math.ceil(h)
@@ -60,7 +64,13 @@ export function paintRoot(w, h, seed, entry, exit) {
   const over = lineOf(rng, 0, into, inPicture, TOP_W, PLATE_W)
   const under = lineOf(rng, out, long - TIP_END, inPicture, PLATE_W, TIP_W)
   const rootlets = RootNet.sproutAll(rng, [over, under], BARE, (x, y) => inPicture(x, y) && (y < into || y > out))
+  const shown = new Path2D()
+  shown.rect(0, 0, UNITS, into)
+  shown.ellipse(UNITS * HALF, into, hole.rx / unit, hole.ry / unit, 0, 0, TAU)
+  shown.rect(0, out, UNITS, long - out)
+  shown.ellipse(UNITS * HALF, out, hole.rx / unit, hole.ry / unit, 0, 0, TAU)
   ctx.scale(unit, unit)
+  ctx.clip(shown)
   RootNet.paint(ctx, { lines: [over, under], roots: [], rootlets }, INKS, 0, 0)
   return canvas
 }

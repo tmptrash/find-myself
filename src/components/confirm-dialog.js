@@ -231,7 +231,8 @@ const VINE_LEAF_ANGLE = 50
 // hole through it there (HOLE_R px round — a little wider than the root
 // going through it, cave-dialog-root.js: no dark gap round it —, HOLE_FLAT
 // as tall, its lower lip lit HOLE_RIM_W px wide, HOLE_CRACKS cracks
-// HOLE_CRACK of its radius out), on inside it, out of a hole ROOT_EXIT px over its bottom
+// HOLE_CRACK of its radius out, each crooked: CRACK_STEPS pieces, turning
+// up to CRACK_BEND rad at every one), on inside it, out of a hole ROOT_EXIT px over its bottom
 // ROOT_SLANT px further out, and on ROOT_TAIL px under it, its tail
 // swaying TAIL_SWAY px at TAIL_HZ — laid along that way as a strip ROOT_W
 // px wide, VINE_SEGMENTS pieces over the board and TAIL_SEGMENTS under
@@ -250,7 +251,9 @@ const HOLE_R = 6.5
 const HOLE_FLAT = 0.55
 const HOLE_RIM_W = 1.6
 const HOLE_CRACKS = 3
-const HOLE_CRACK = 0.9
+const HOLE_CRACK = 1.7
+const CRACK_STEPS = 4
+const CRACK_BEND = 0.75
 const ROOT_BAKE = 2
 const ROOT_SEED = 7151
 //
@@ -354,7 +357,7 @@ const HALF = 0.5
  * @param {Function} [cfg.paintPlate] - Cave look: paints the board and the tags as plates instead of leaves,
  *   (ctx, x, y, w, h, seed, bare) filling that rect of a canvas (bare: a tag, nothing laid in it)
  * @param {number} [cfg.plateFaceDrop=0] - How far under a plate's top (px, painted at full size) its face begins
- * @param {(w: number, h: number, seed: number, entry: number, exit: number) => HTMLCanvasElement} [cfg.paintRoot] - Cave look with a plate: paints a root to hang it on (see ROOT_W) — a picture w × h, the board's hole it goes into and the one it comes out of at those shares of its length
+ * @param {(w: number, h: number, seed: number, entry: number, exit: number, hole: {rx: number, ry: number}) => HTMLCanvasElement} [cfg.paintRoot] - Cave look with a plate: paints a root to hang it on (see ROOT_W) — a picture w × h, the board's hole it goes into and the one it comes out of at those shares of its length, a hole's half width and half height in the picture's px (the root's ends are rounded off by it)
  * @returns {Object} Dialog inst
  */
 export function create(cfg) {
@@ -904,7 +907,8 @@ function sharesOf(k, s, boardH, nailY) {
 //
 function loadRoot(k, name, paint, s, shares, i) {
   if (k.getSprite(name)) return name
-  const canvas = paint(ROOT_W * s * ROOT_BAKE, shares.long * ROOT_BAKE, ROOT_SEED + i, shares.entry, shares.exit)
+  const hole = { rx: HOLE_R * s * ROOT_BAKE, ry: HOLE_R * HOLE_FLAT * s * ROOT_BAKE }
+  const canvas = paint(ROOT_W * s * ROOT_BAKE, shares.long * ROOT_BAKE, ROOT_SEED + i, shares.entry, shares.exit, hole)
   applyForestFilmGrainToCanvas(canvas, ROOT_SEED + i)
   k.loadSprite(name, canvas, { singular: true, filter: 'linear' })
   return name
@@ -980,8 +984,27 @@ function bakePlateBoard(text, s, boardH, hangRoom, pal, plate, top, holes) {
   return canvas
 }
 //
+// A crack off a hole's rim (see HOLE_CRACK): crooked, turning a little at
+// every piece of it.
+//
+function paintCrack(ctx, rng, x, y, r) {
+  const step = r * HOLE_CRACK / CRACK_STEPS
+  let a = rng() * Math.PI * 2
+  let px = x + Math.cos(a) * r
+  let py = y + Math.sin(a) * r * HOLE_FLAT
+  ctx.beginPath()
+  ctx.moveTo(px, py)
+  for (let n = 0; n < CRACK_STEPS; n++) {
+    a += (rng() * 2 - 1) * CRACK_BEND
+    px += Math.cos(a) * step
+    py += Math.sin(a) * step
+    ctx.lineTo(px, py)
+  }
+  ctx.stroke()
+}
+//
 // A hole a root pierces the plate through (see HOLE_R): dark, its lower
-// lip lit, a few cracks off it.
+// lip lit, a few crooked cracks off it.
 //
 function paintHole(ctx, x, y, s, pal, seed) {
   const rng = createSeededRandom(PAD_SEED + seed)
@@ -990,13 +1013,8 @@ function paintHole(ctx, x, y, s, pal, seed) {
   ctx.strokeStyle = pal.hole
   ctx.lineWidth = Math.max(1, s)
   ctx.lineCap = 'round'
-  for (let i = 0; i < HOLE_CRACKS; i++) {
-    const a = rng() * Math.PI * 2
-    ctx.beginPath()
-    ctx.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r * HOLE_FLAT)
-    ctx.lineTo(x + Math.cos(a) * r * (1 + HOLE_CRACK), y + Math.sin(a) * r * HOLE_FLAT * (1 + HOLE_CRACK))
-    ctx.stroke()
-  }
+  ctx.lineJoin = 'round'
+  for (let i = 0; i < HOLE_CRACKS; i++) paintCrack(ctx, rng, x, y, r)
   ctx.fillStyle = pal.hole
   ctx.beginPath()
   ctx.ellipse(x, y, r, r * HOLE_FLAT, 0, 0, Math.PI * 2)

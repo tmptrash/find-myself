@@ -70,21 +70,18 @@ const FISH_BED_CLEAR = 22
 const FISH_ROOM = 12
 const HALF = 0.5
 //
-// The lake glows by itself in the dark (cave-dark.js leaves its water and
-// the soil it seeps through lit): over the dark GLOWS soft blobs of its
-// water's light along it, each GLOW_UP px over its bed, GLOW_R px round
-// and GLOW_FLAT as tall as wide (they lie along the water, none reaching
-// down into the room under it), GLOW_ALPHA strong, breathing GLOW_BREATH
-// of that at GLOW_HZ, one after another (GLOW_LAG of a turn apart).
+// Its algae glow in the dark (cave-dark.js leaves the lake seen through
+// it): over the dark they are drawn once more, ALGAE_OVER of themselves —
+// bright where all else is dimmed —, each blade in a soft glow of its own
+// light at its middle (ALGAE_GLOW_R px round, ALGAE_GLOW_ALPHA; many
+// together make a clump's glow), breathing ALGAE_BREATH of that at
+// ALGAE_HZ, each in its own time (its phase).
 //
-const GLOWS = 4
-const GLOW_UP = 46
-const GLOW_R = 150
-const GLOW_FLAT = 0.5
-const GLOW_ALPHA = 0.2
-const GLOW_BREATH = 0.3
-const GLOW_HZ = 0.18
-const GLOW_LAG = 0.27
+const ALGAE_OVER = 0.9
+const ALGAE_GLOW_R = 26
+const ALGAE_GLOW_ALPHA = 0.11
+const ALGAE_BREATH = 0.35
+const ALGAE_HZ = 0.22
 const TAU = Math.PI * 2
 const bakedFor = new WeakMap()
 
@@ -127,23 +124,22 @@ export function create(k) {
     bounds
   }))
   CaveGlow.create(k)
-  const glows = Array.from({ length: GLOWS }, (_, i) => {
-    const x = lake.x1 + (lake.x2 - lake.x1) * (i + HALF) / GLOWS
-    return k.vec2(x, Layout.upperBedAt(x) - GLOW_UP)
-  })
-  return { k, water, algae, look, fish, glows, glowColor: getRGB(k, CAVE_CFG.dark.lakeGlow) }
+  return { k, water, algae, look, fish, glowColor: getRGB(k, CAVE_CFG.dark.algaeGlow) }
 }
 
 /**
- * Draws its own glow along its water (over the dark).
+ * Draws its algae's glow and the algae themselves again (over the dark).
  * @param {Object} inst - Upper lake instance
  */
 export function onDrawGlow(inst) {
-  const t = inst.k.time() * GLOW_HZ
-  for (let i = 0; i < inst.glows.length; i++) {
-    const breath = 1 - GLOW_BREATH * (HALF + HALF * Math.sin((t + i * GLOW_LAG) * TAU))
-    CaveGlow.drawGlow(inst.k, inst.glows[i].x, inst.glows[i].y, GLOW_R, inst.glowColor, GLOW_ALPHA * breath, GLOW_FLAT)
+  const t = inst.k.time() * ALGAE_HZ * TAU
+  const blades = inst.algae.blades
+  for (let i = 0; i < blades.length; i++) {
+    const mid = blades[i].spine[Math.floor(blades[i].spine.length * HALF)]
+    const breath = 1 - ALGAE_BREATH * (HALF + HALF * Math.sin(t + blades[i].phase))
+    CaveGlow.drawGlow(inst.k, mid.x, mid.y, ALGAE_GLOW_R, inst.glowColor, ALGAE_GLOW_ALPHA * breath)
   }
+  Lake.drawAlgaeField(inst.k, inst.algae, ALGAE_OVER)
 }
 
 /**

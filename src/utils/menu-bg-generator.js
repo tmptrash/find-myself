@@ -127,6 +127,12 @@ const STONE_SCALE_NEAR = 0.18
 const STONE_SCALE_FAR = 0.42
 const STONE_SINK = 4
 const STONE_EDGE_MARGIN = 140
+//
+// On the right the ground stones keep STONE_RIGHT_IN px further in from
+// the edge: the biggest of them (the outermost) stood where the ready
+// screen's hero stops to look back, in front of him.
+//
+const STONE_RIGHT_IN = 80
 const STONE_EDGE_BIAS = 2.5
 const MUSHROOM_COUNT = 9
 const MUSHROOM_H_MIN = 30
@@ -497,7 +503,7 @@ function paintGroundDecor(ctx, s, night, walk, over) {
   const stones = shuffledCopy(forestGroundStones().map(stone => stone.canvas))
   for (let i = 0; i < STONE_COUNT && stones.length; i++) {
     const stone = stones[i % stones.length]
-    const spot = placeGrowingStone(reserved, stone, s, { margin: STONE_EDGE_MARGIN, near: STONE_SCALE_NEAR, far: STONE_SCALE_FAR, bias: STONE_EDGE_BIAS })
+    const spot = placeGrowingStone(reserved, stone, s, { margin: STONE_EDGE_MARGIN, near: STONE_SCALE_NEAR, far: STONE_SCALE_FAR, bias: STONE_EDGE_BIAS, rightIn: STONE_RIGHT_IN })
     if (!spot) continue
     reserved.push({ x: spot.x, halfWidth: spot.w * 0.5 })
     const big = over && spot.h - STONE_SINK > BIG_STONE_H * s
@@ -577,7 +583,7 @@ function paintBuriedStones(ctx, s, night) {
 //
 function placeGrowingStone(reserved, stone, s, opts) {
   for (let attempt = 0; attempt < PLACEMENT_MAX_ATTEMPTS; attempt++) {
-    const x = pickXAvoidingCentre(reserved, opts.margin, stone.width * opts.near * s * 0.5, opts.bias)
+    const x = pickXAvoidingCentre(reserved, opts.margin, stone.width * opts.near * s * 0.5, opts.bias, opts.rightIn)
     if (x == null) return null
     const scale = (opts.near + (opts.far - opts.near) * edgeShare(x)) * s
     const w = stone.width * scale
@@ -677,13 +683,14 @@ function tintLayer(layer, night, amount) {
 // `edgeBias` (default 1 = uniform) controls how strongly the random
 // sample is pulled toward the OUTER edge of each side-band. Values
 // > 1 bias the sample toward the canvas borders (rocks); the default
-// keeps the original uniform spread (mushrooms).
+// keeps the original uniform spread (mushrooms). `rightIn` px more are
+// kept clear at the right edge.
 //
-function pickXAvoidingCentre(reserved, edgeMargin, minGap, edgeBias = 1) {
+function pickXAvoidingCentre(reserved, edgeMargin, minGap, edgeBias = 1, rightIn = 0) {
   const leftMin = edgeMargin
   const leftMax = CENTER_X - CENTER_KEEPOUT_HALF
   const rightMin = CENTER_X + CENTER_KEEPOUT_HALF
-  const rightMax = CANVAS_W - edgeMargin
+  const rightMax = CANVAS_W - edgeMargin - rightIn
   const leftSpan = Math.max(0, leftMax - leftMin)
   const rightSpan = Math.max(0, rightMax - rightMin)
   const totalSpan = leftSpan + rightSpan

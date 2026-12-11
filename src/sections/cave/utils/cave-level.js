@@ -396,6 +396,7 @@ const Z_OVER_DARK = Z_DARK + 0.05
 const Z_DARK_SHADOWS = Z_WORLD + 0.1
 const Z_HERO_SEEN = Z_OVER_DARK + 0.01
 const HERO_SEEN = 0.6
+const HERO_HIDE = 90
 const Z_FRAME = CFG.visual.zIndex.ui - 1
 const Z_GIANT_DEBUG = Z_FRAME - 1
 const Z_RAY = Z_GIANT_DEBUG
@@ -735,7 +736,11 @@ const RESPAWN_DELAY = 2.3
 const RESPAWN_GRACE_SEC = CFG.game.respawnGraceSec
 const RESPAWN_CLEAR = 260
 const RESPAWN_BLINK_SEC = CFG.game.respawnBlinkSec
-const DEATH_SHAKE = 5
+//
+// The camera's jolt as the hero dies (Kaplay's shake: px, dying away
+// within half a second — 5 was gone before it was seen).
+//
+const DEATH_SHAKE = 16
 //
 // Under the pool's water (Layout.POCKET_POOL) with all of him — his head,
 // POOL_HEAD px over his feet, under its surface too — POOL_DROWN s on end,
@@ -1059,6 +1064,8 @@ function build(k, opts) {
     dark: null,
     glowShrooms: [],
     fangBody: { ax: 0, ay: 0, bx: 0, by: 0, r: 0 },
+    heroHide: null,
+    heroHideBox: { left: 0, top: 0, right: 0, bottom: 0 },
     darkLift: 0,
     louseBody: { ax: 0, ay: 0, bx: 0, by: 0, r: 0, foot: null },
     slugBody: Array.from({ length: Slug.SHADE_PARTS }, () => ({ ax: 0, ay: 0, bx: 0, by: 0, r: 0, foot: null, x: 0, tall: 0 })),
@@ -1153,14 +1160,14 @@ function build(k, opts) {
   inst.pool = Pool.create(k)
   inst.mud = Mud.create({ k, feet: Layout.HERO_FEET_DY, tall: POOL_HEAD })
   inst.poolBank = () => Pool.drawBank(inst.pool)
-  inst.poolUnder = () => Pool.drawUnder(inst.pool)
+  inst.heroHide = () => drawHeroHide(inst)
   inst.upperLake = UpperLake.create(k)
   inst.drip = Drip.create({ k, holes: Layout.CHAMBER_DRIPS.map(spot => dripHole(inst, spot)), onHit: (x, y) => onDripHit(inst, x, y) })
   inst.bridge = StriderBridge.create({ k, striders: inst.striders, from: Pads.crownLine(pads).span().x2, to: Layout.BANK_TIP_X2, stop: inst.trumpet.x })
   createBodies(inst)
   createJumpers(inst)
   inst.glowShrooms = Layout.GLOW_SHROOMS.map(spot => GlowShroom.create(k, spot)).filter(Boolean)
-  inst.dark = Dark.create({ k, z: Z_DARK, under: Z_DARK_SHADOWS, getView, aphids: () => (shows(inst, Layers.LAYER.GLOW_APHID) ? inst.eco.aphids : NO_PREY), shades: out => darkShades(inst, out), showEdge: () => Layers.isOn(inst.layers, Layers.LAYER.DARK_EDGE), lamps: [...inst.glowShrooms.map(GlowShroom.lightOf), ...Pool.lampsOf(inst.pool)] })
+  inst.dark = Dark.create({ k, z: Z_DARK, under: Z_DARK_SHADOWS, getView, aphids: () => (shows(inst, Layers.LAYER.GLOW_APHID) ? inst.eco.aphids : NO_PREY), shades: out => darkShades(inst, out), showEdge: () => Layers.isOn(inst.layers, Layers.LAYER.DARK_EDGE), isShown: () => shows(inst, Layers.LAYER.DARK), lamps: [...inst.glowShrooms.map(GlowShroom.lightOf), ...Pool.lampsOf(inst.pool)] })
   setMovingLines(inst)
   spawnHero(inst, startPose(inst))
   createHud(inst)
@@ -3336,8 +3343,24 @@ function addDrawLayers(inst) {
 function drawHeroSeen(inst) {
   const hero = heroPos(inst)
   if (!hero || !inst.dark || Dark.lightAt(inst.dark, hero.x, hero.y + HERO_MID_DY) >= HERO_SEEN) return
-  const wading = Pool.holds(inst.pool, hero.x, hero.y + Layout.HERO_FEET_DY)
-  Hero.drawHeroOver(inst.heroInst, HERO_SEEN, wading ? inst.poolUnder : null)
+  Hero.drawHeroOver(inst.heroInst, HERO_SEEN, inst.heroHide)
+}
+//
+// What the hero drawn over the dark is not drawn in: the pool's water he
+// wades in, and the stones and plants in front of him within HERO_HIDE px
+// of his middle — drawn under the dark, they ended up behind him there.
+//
+function drawHeroHide(inst) {
+  const hero = heroPos(inst)
+  if (!hero) return
+  Pool.holds(inst.pool, hero.x, hero.y + Layout.HERO_FEET_DY) && Pool.drawUnder(inst.pool)
+  const box = inst.heroHideBox
+  box.left = hero.x - HERO_HIDE
+  box.right = hero.x + HERO_HIDE
+  box.top = hero.y - HERO_HIDE
+  box.bottom = hero.y + HERO_HIDE
+  Front.onDraw(inst.front, box, Front.FRONT_PART.PLANTS)
+  Front.onDraw(inst.front, box, Front.FRONT_PART.STONES)
 }
 function drawWorld(inst) {
   const view = inst.drawView

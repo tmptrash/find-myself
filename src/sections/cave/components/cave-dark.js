@@ -43,18 +43,22 @@ const TEST_TO = 2860
 const TEST_SPEED = 70
 const CLEAR_KEY = 'k'
 //
-// The upper lake glows in the dark by itself: over its water (Layout.
-// UPPER_LAKE, LAKE_SOFT px soft at its sides and under its bed) LAKE_LIT of
-// the dark is gone, and in the soil under it, where its water seeps down
-// in channels, SEEP_LIT of it — down to SEEP_CLEAR px over the ceiling's
-// underside, fading out over the last SEEP_FADE px: the lake and the
-// seeps under it are seen, and none of that light reaches the room below.
+// The upper lake glows in the dark by itself: in its water (Layout.
+// UPPER_LAKE) LAKE_LIT of the dark is gone, easing over LAKE_SOFT px out
+// of it to SEEP_LIT in the soil round its bed, where its water seeps down
+// in channels — a band SEEP_REACH px wide all round the bed, the bed's
+// own rounded shape lower down, gone over its last SEEP_FADE px (a box
+// down to the ceiling's underside it was, straight-sided); and nothing
+// SEEP_CLEAR px over the ceiling's underside or lower: none of that light
+// reaches the room below.
 //
 const LAKE_LIT = 0.85
 const SEEP_LIT = 0.6
 const LAKE_SOFT = 46
-const SEEP_CLEAR = 10
-const SEEP_FADE = 50
+const SEEP_REACH = 112
+const SEEP_CLEAR = 6
+const SEEP_FADE = 44
+const LAKE_DEEPEST = Math.max(...Layout.UPPER_LAKE.bed.map(knot => knot[1]))
 const URL_FLAG = 'darklight'
 const FLAG_ON = '1'
 const FLOOR = Layout.PLATFORMS.find(p => p.id === 'passage')
@@ -84,6 +88,7 @@ const AREA = {
  * @param {() => Array<{x: number, y: number, live: boolean, phase: number}>} cfg.aphids - The glowing aphids (none while they are hidden)
  * @param {(out: Array<{x: number, y: number, r: number}>) => number} cfg.shades - Writes the bodies throwing shadows; how many
  * @param {Array<Object>} [cfg.lamps=[]] - The level's own lamps (Darkness.makeLight's cfg each)
+ * @param {() => boolean} [cfg.isShown] - Whether the dark is there at all (the layers panel takes it away: nothing drawn, every spot lit)
  * @param {() => boolean} cfg.showEdge - Whether its edge is drawn over it now (laying it out: the layers panel's)
  * @returns {Object} Dark inst
  */
@@ -101,6 +106,7 @@ export function create(cfg) {
     testWay: 1,
     dropped: [],
     stopPress: null,
+    isShown: cfg.isShown ?? null,
     dark: null
   }
   inst.dark = Darkness.create({
@@ -113,7 +119,8 @@ export function create(cfg) {
     shades: cfg.shades,
     getView: cfg.getView,
     edge: C.edge,
-    showEdge: cfg.showEdge
+    showEdge: cfg.showEdge,
+    isShown: cfg.isShown
   })
   new URLSearchParams(window.location.search).get(URL_FLAG) === FLAG_ON && startTest(inst)
   return inst
@@ -127,7 +134,7 @@ export function create(cfg) {
  * @returns {number} 0 … 1
  */
 export function lightAt(inst, x, y) {
-  return Darkness.lightAt(inst.dark, x, y)
+  return inst.isShown && !inst.isShown() ? 1 : Darkness.lightAt(inst.dark, x, y)
 }
 
 /**
@@ -221,18 +228,32 @@ function clearTest(inst) {
 //
 //
 // How much of the dark the upper lake's own glow takes away at a point
-// (see LAKE_LIT): its water, the soil its water seeps down through — and
-// nothing under the ceiling's underside.
+// (see LAKE_LIT): all of LAKE_LIT in its water, less by how far the point
+// lies from it in the soil round its bed — a band the bed's own shape —,
+// and nothing under the ceiling's underside.
 //
 function lakeLight(x, y) {
   const lake = Layout.UPPER_LAKE
-  const side = 1 - ramp(0, LAKE_SOFT, Math.max(lake.x1 - x, x - lake.x2))
-  if (side <= 0) return 0
-  const inX = Math.max(lake.x1, Math.min(lake.x2, x))
-  const bed = Layout.upperBedAt(inX)
-  const floor = Layout.ceilingBottomAt(inX) - SEEP_CLEAR
-  const seep = SEEP_LIT * (1 - ramp(floor - SEEP_FADE, floor, y))
-  return side * (seep + (LAKE_LIT - seep) * (1 - ramp(bed, bed + LAKE_SOFT, y)))
+  if (x < lake.x1 - SEEP_REACH || x > lake.x2 + SEEP_REACH || y > LAKE_DEEPEST + SEEP_REACH) return 0
+  const d = x >= lake.x1 && x <= lake.x2 && y <= Layout.upperBedAt(x) ? 0 : fromBed(lake.bed, x, y)
+  const floor = Layout.ceilingBottomAt(Math.max(lake.x1, Math.min(lake.x2, x))) - SEEP_CLEAR
+  const seep = SEEP_LIT * (1 - ramp(SEEP_REACH - SEEP_FADE, SEEP_REACH, d))
+  return (seep + (LAKE_LIT - seep) * (1 - ramp(0, LAKE_SOFT, d))) * (1 - ramp(floor - SEEP_FADE, floor, y))
+}
+//
+// How far a point lies from the lake's bed (its knots' line).
+//
+function fromBed(bed, x, y) {
+  let near = Infinity
+  for (let i = 1; i < bed.length; i++) {
+    const ax = bed[i - 1][0]
+    const ay = bed[i - 1][1]
+    const dx = bed[i][0] - ax
+    const dy = bed[i][1] - ay
+    const u = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)))
+    near = Math.min(near, Math.hypot(x - ax - dx * u, y - ay - dy * u))
+  }
+  return near
 }
 function ramp(from, to, x) {
   const u = Math.max(0, Math.min(1, (x - from) / (to - from)))

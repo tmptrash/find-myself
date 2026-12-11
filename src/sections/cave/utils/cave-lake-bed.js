@@ -101,23 +101,23 @@ const ANCHOR_H = 22
 const ANCHOR_H_RANGE = 8
 const PEBBLE_H = 3.5
 const PEBBLE_H_RANGE = 2.5
-const GROUP_LEN = 34
-const GROUP_LEN_RANGE = 46
+const GROUP_LEN = 46
+const GROUP_LEN_RANGE = 60
 const PACK = 0.4
 const PACK_RANGE = 0.3
 const MEDIUM_SHARE = 0.35
-const GAP_LEN = 5
-const GAP_LEN_RANGE = 9
+const GAP_LEN = 4
+const GAP_LEN_RANGE = 6
 const GRAVEL_GAP = 2.5
 const GRAVEL_GAP_RANGE = 3
 const PEBBLE_CHANCE = 0.75
-const CONNECT_CHANCE = 0.5
+const CONNECT_CHANCE = 0.6
 const BOND = 2
 const BOND_RANGE = 4
 const ANCHORS = [0.015, 0.43, 0.8]
 const ANCHOR_JITTER = 12
 const ANCHOR_CLEAR = 0.3
-const COMPANION_CHANCE = 0.7
+const COMPANION_CHANCE = 0.9
 const COMPANION_SIZE = 0.5
 const COMPANION_SIZE_RANGE = 0.25
 const COMPANION_DX = 0.4
@@ -196,13 +196,13 @@ const BLOT_H = 0.6
 // through the bank's top (DRY_UNDER px under it at the least). The
 // shore's groups begin where RIDGE_LAP of the ridge is run.
 //
-const RIDGE_LEN = 130
+const RIDGE_LEN = 150
 const RIDGE_H = 9
 const RIDGE_H_RANGE = 10
-const RIDGE_ROWS = 3
+const RIDGE_ROWS = 4
 const RIDGE_ROW_GAP = 9
 const RIDGE_LAP = 0.8
-const DEEP_MAX = 4
+const DEEP_MAX = 7
 const DEEP_IN = 2
 const DEEP_IN_RANGE = 16
 const DEEP_DRY = 0.4
@@ -310,8 +310,8 @@ const BACK_IN = 14
 // RUBBLE_PILE_CHANCE another smaller one (RUBBLE_TOP_SCALE) lying on top
 // of it, RUBBLE_PILE_DX px off its middle at most.
 //
-const RUBBLE_GAP = 12
-const RUBBLE_GAP_RANGE = 18
+const RUBBLE_GAP = 8
+const RUBBLE_GAP_RANGE = 12
 const RUBBLE_PAST = 60
 const RUBBLE_SCALE = 1.6
 const RUBBLE_SCALE_RANGE = 0.9
@@ -474,7 +474,8 @@ function isUnderTop(bank, pc) {
 }
 //
 // A group of stones along the shore from `from` to `to` (each touching
-// the last, COMPANION_CHANCE of them with a smaller one beside it), maybe
+// the last, COMPANION_CHANCE of them with a smaller one beside it, half
+// as many with a second), maybe
 // wedged into the bank as a whole, every stone at a depth of its own; and
 // a few of it run on into the bank; returns where it ends.
 //
@@ -488,6 +489,7 @@ function group(line, rng, from, to, row, deep) {
     const sink = sinkOf(rng)
     row.push(seat(line, rng, s + step, size, sink, wedgeOf(rng, wedge)))
     rng() < COMPANION_CHANCE && row.push(companion(line, rng, s + step, size, sink, wedgeOf(rng, wedge)))
+    rng() < COMPANION_CHANCE * HALF && row.push(companion(line, rng, s + step, size, sink, wedgeOf(rng, wedge)))
     s += step * 2
   }
   const count = Math.floor(rng() * (DEEP_MAX + 1))

@@ -36,7 +36,9 @@ import * as Layout from './cave-layout.js'
 // track (cave-track.js: what "earlier in the level" means for where he
 // comes back after a death) is drawn as a line TRACK_W px wide while its
 // box is ticked (unticked at first, as the rays' surface is); the dark's
-// edge (darkness.js: where it is half dark) while its own is (isOn). A layer unticked is
+// edge (darkness.js: where it is half dark) while its own is (isOn); the
+// dark itself is there while its box ("darkness") is ticked — unticked,
+// the cave is seen all lit. A layer unticked is
 // gone for the hero too (the level: nothing of it takes, stabs or carries
 // him), and its animals are left out of the list. The list is read anew every LIST_EVERY
 // s. The plants painted into the cave's rock (hanging plants, the floors'
@@ -116,7 +118,8 @@ export const LAYER = {
   MUSHROOM: 'mushroom',
   RAY: 'ray',
   TRACK: 'track',
-  DARK_EDGE: 'darkEdge'
+  DARK_EDGE: 'darkEdge',
+  DARK: 'dark'
 }
 const GROUPS = [
   {
@@ -157,6 +160,7 @@ const GROUPS = [
       { key: LAYER.BACKDROP, label: 'background' },
       { key: LAYER.RAY, label: 'red line' },
       { key: LAYER.TRACK, label: 'level track', off: true },
+      { key: LAYER.DARK, label: 'darkness' },
       { key: LAYER.DARK_EDGE, label: 'dark line' }
     ]
   }

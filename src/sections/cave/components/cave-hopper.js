@@ -1,8 +1,11 @@
 import { CFG } from '../../../cfg.js'
+import { getRGB } from '../../../utils/helper.js'
 import { solveTwoBone } from '../../../utils/two-bone-ik.js'
+import { CAVE_CFG } from '../cfg.js'
 import * as Layout from '../utils/cave-layout.js'
 import * as Parts from '../utils/cave-jumper-parts.js'
 import * as Surface from '../utils/cave-surface.js'
+import * as TornPiece from '../utils/cave-torn-piece.js'
 //
 // The grasshopper (jumpers.png's upper insect, cave-jumper-parts.js): a
 // green body with its eye, two feathery feelers, two wings folded flat
@@ -74,6 +77,30 @@ import * as Surface from '../utils/cave-surface.js'
 // its back, their tips flapping FLAP_AMP rad either way — the near pair
 // over its body, the far big wing behind it. Its feelers sway (FEELER_SWAY
 // rad at FEELER_HZ). Drawn only near the view (VIEW_PAD px).
+// Caught (snatch: the climber's hand has it) it is gone from the cave —
+// put back on its home at once, unseen and still — for GONE_TIME..+RANGE
+// s (longer than the climber may take to bring it to its mouth; asked
+// again, as at every bite, that starts anew: it never turns up while it
+// is still held), and turns up there only once its home is out of sight:
+// never before the eye. Let go whole
+// (release) it is back at once where it was let go: in the air, its wings
+// spread, flying off the way it faced. What holds it draws it (drawHeld):
+// along the hand, its head on toward the fingers' tips, the point
+// HELD_BACK sheet px behind its frame's origin and HELD_UP over it in the
+// hand (its hind end gripped). It kicks — its feet tucked under their
+// hips (the jumping pair's folded KICK_TRAIL behind theirs and KICK_DOWN
+// under them) swing KICK_PX sheet px to and fro at KICK_HZ (KICK_UP of
+// that up and down), each pair KICK_PHASE rad on from the one before, the
+// far legs the other way — and beats its wings, HELD_OPEN spread, both as
+// hard as it is told to. A bite takes its front off: what is left of it
+// ends BITTEN_CUTS px along its body's picture after so many bites — the
+// first takes its head with its eye, its feelers and its front legs
+// (every leg, wing and feeler rooted past the cut goes with the piece),
+// the second its middle with its wings and its other legs, the last all.
+// A cut is torn and shows its flesh (cave-torn-piece.js: BITTEN_TEARS at
+// TEAR_ROWS + 1 heights, FLESH_W, CAVE_CFG.jumpers.hopperFlesh). The
+// piece a bite took off is drawn by its own middle (drawBitten: PIECE_MID
+// px down its picture).
 //
 const UNIT = 0.064
 const GRAVITY = 0.6
@@ -125,6 +152,23 @@ const FLY_LEAST = 0.35
 const DECIDE_EVERY = 0.2
 const GRAB_FIND = 70
 const TEMPER = { reach: [0.25, 0.75], urge: [0.15, 1.1], jumps: [0.6, 0.9], pace: [0.7, 0.6], fear: [0.8, 0.5], spring: [0.88, 0.24] }
+const GONE_TIME = 9
+const GONE_TIME_RANGE = 5
+const HELD_BACK = 120
+const HELD_UP = 70
+const HELD_OPEN = 0.6
+const KICK_PX = 55
+const KICK_UP = 0.5
+const KICK_HZ = 8
+const KICK_PHASE = 1.9
+const KICK_TRAIL = 150
+const KICK_DOWN = 110
+const BITTEN_CUTS = [Infinity, 262, 140, -Infinity]
+const BITTEN_TEARS = [null, [14, -20, 10, -16, 22, -10, 16], [-18, 12, -22, 9, -14, 20, -8], null]
+const TEAR_ROWS = 6
+const FLESH_W = 22
+const PIECE_KEY = 4096
+const PIECE_MID = 110
 //
 // Legs (sheet px in its frame): each pair's hip (a point of the body's
 // sprite, levelled with it), where its foot rests (ahead of the hip, on
@@ -167,8 +211,10 @@ const PUSH = 0.97
 // folded (`scale`) and spread (`spread`); where on the body's sprite they
 // grow; folded they lie back along it (FOLD_ANGLE off its line, FOLD_LONG
 // of their length, FOLD_ACROSS of their width);
-// spread they stand SPREAD_ANGLE rad off its line, the small one
-// SMALL_LAG of a flap behind the big one. The feelers' pieces, roots and
+// spread they stand SPREAD_ANGLE rad off its line (told the same way
+// round as FOLD_ANGLE, so that opening they rise straight up off its
+// back — half open, as a held one's are, they stand half way up), the
+// small one SMALL_LAG of a flap behind the big one. The feelers' pieces, roots and
 // tips, where on the head they grow, their angle forward and up
 // (FEELER_ANGLE), their size (FEELER_SCALE).
 //
@@ -180,7 +226,7 @@ const WING_ROOT = { x: 232, y: 52 }
 const FOLD_ANGLE = Math.PI + 0.12
 const FOLD_LONG = 0.95
 const FOLD_ACROSS = 0.16
-const SPREAD_ANGLE = -1.85
+const SPREAD_ANGLE = Math.PI * 2 - 1.85
 const FEELERS = [
   { piece: 'hopperFeeler0', root: { x: 121, y: 277 }, tip: { x: 20, y: 6 }, far: true, phase: 0 },
   { piece: 'hopperFeeler1', root: { x: 27, y: 293 }, tip: { x: 120, y: 5 }, far: false, phase: 1.3 }
@@ -259,6 +305,14 @@ export function create(cfg) {
     sim: { x: 0, y: 0, vx: 0, vy: 0 },
     ahead: { x: 0, y: 0, nx: 0, ny: -1, tx: 1, ty: 0 },
     legsAway: false,
+    gone: false,
+    goneFor: 0,
+    spot: { x: cfg.x, y: cfg.y },
+    pieceLo: -Infinity,
+    pieceHi: Infinity,
+    pieces: new Map(),
+    mids: null,
+    flesh: null,
     onJump: cfg.onJump ?? null
   }
   const at = nearestOn(inst, cfg.x, cfg.y, Infinity)
@@ -277,6 +331,7 @@ export function create(cfg) {
  * @param {Array<{x: number, y: number}>} newts - The newts out in the cave
  */
 export function onUpdate(inst, dt, hero, seen, still, newts) {
+  if (inst.gone) return waitAway(inst, dt, seen)
   if (!inst.run && inst.mode !== MODE.AIR) return
   inst.t += dt
   inst.planIn -= dt
@@ -305,8 +360,53 @@ export function onUpdate(inst, dt, hero, seen, still, newts) {
  * @param {number} y - World Y
  */
 export function startle(inst, x, y) {
-  if (inst.mode === MODE.AIR || inst.mode === MODE.SQUAT || Math.hypot(x - inst.x, y - inst.y) > STARTLE_R) return
+  if (inst.gone || inst.mode === MODE.AIR || inst.mode === MODE.SQUAT || Math.hypot(x - inst.x, y - inst.y) > STARTLE_R) return
   planJump(inst, x)
+}
+
+/**
+ * Whether it is about (not caught and gone).
+ * @param {Object} inst - Grasshopper inst
+ * @returns {boolean}
+ */
+export function isAbout(inst) {
+  return !inst.gone
+}
+
+/**
+ * Something caught it (the climber's hand): it is gone for a while — the
+ * wait starts anew every time this is asked —, then turns up at its home
+ * once that is out of sight.
+ * @param {Object} inst - Grasshopper inst
+ */
+export function snatch(inst) {
+  inst.goneFor = GONE_TIME + Math.random() * GONE_TIME_RANGE
+  if (inst.gone) return
+  inst.gone = true
+  comeHome(inst)
+  inst.spot.x = inst.x
+  inst.spot.y = inst.y
+}
+
+/**
+ * What caught it has let it go at a spot, whole: it is back at once, in
+ * the air there, its wings spread, and flies off.
+ * @param {Object} inst - Grasshopper inst
+ * @param {{x: number, y: number}} at - Where it was let go (world)
+ */
+export function release(inst, at) {
+  inst.gone = false
+  inst.mode = MODE.AIR
+  inst.run = null
+  inst.x = at.x
+  inst.y = at.y
+  inst.vx = 0
+  inst.vy = 0
+  inst.dip = 0
+  inst.face = inst.hx < 0 ? -1 : 1
+  inst.airFor = AIR_OPEN
+  inst.flyFor = FLY_TIME + Math.random() * FLY_TIME_RANGE * inst.temper.reach
+  for (let i = 0; i < inst.feet.length; i++) inst.feet[i].held = false
 }
 
 /**
@@ -316,7 +416,7 @@ export function startle(inst, x, y) {
  * @returns {boolean}
  */
 export function isFlapping(inst) {
-  return inst.seen && inst.open > FLAP_HEARD
+  return !inst.gone && inst.seen && inst.open > FLAP_HEARD
 }
 
 /**
@@ -335,22 +435,185 @@ export function standsOnFloor(inst) {
  * @param {{left: number, top: number, right: number, bottom: number}} view - Visible world rect
  */
 export function onDraw(inst, view) {
-  if (inst.x < view.left - VIEW_PAD || inst.x > view.right + VIEW_PAD || inst.y < view.top - VIEW_PAD || inst.y > view.bottom + VIEW_PAD) return
+  if (inst.gone || inst.x < view.left - VIEW_PAD || inst.x > view.right + VIEW_PAD || inst.y < view.top - VIEW_PAD || inst.y > view.bottom + VIEW_PAD) return
+  drawParts(inst, UNIT)
+}
+
+/**
+ * Draws it held by something (the climber's hand; see the header): its
+ * gripped point at `at`, its head on along `angle`, kicking and beating
+ * its wings, with what has been bitten off it gone.
+ * @param {Object} inst - Grasshopper inst
+ * @param {{x: number, y: number}} at - World point
+ * @param {number} angle - Turn (degrees)
+ * @param {number} kick - How hard it kicks (0 … 1)
+ * @param {number} bitten - Bites taken off its front (each leaves a shorter piece)
+ */
+export function drawHeld(inst, at, angle, kick, bitten) {
+  if (!inst.gone) return
+  inst.pieceHi = BITTEN_CUTS[Math.min(bitten, BITTEN_CUTS.length - 1)]
+  layHeld(inst, at, angle, -HELD_BACK, -HELD_UP, 1)
+  kickLegs(inst, kick)
+  inst.t = inst.k.time()
+  inst.open = HELD_OPEN * kick
+  inst.flap = inst.t * FLAP_HZ
+  drawParts(inst, UNIT)
+  wholeAgain(inst)
+}
+
+/**
+ * Draws the piece a bite took off it held (what is being chewed): the
+ * piece's middle at `at`, turned `angle` degrees, at `size` of its own
+ * size.
+ * @param {Object} inst - Grasshopper inst
+ * @param {{x: number, y: number}} at - World point
+ * @param {number} angle - Turn (degrees)
+ * @param {number} bite - Which bite took it (1: the first)
+ * @param {number} [size=1] - Share of its size (it shrinks as it is chewed)
+ */
+export function drawBitten(inst, at, angle, bite, size = 1) {
+  if (!inst.gone || size <= 0) return
+  const n = Math.max(1, Math.min(bite, BITTEN_CUTS.length - 1))
+  inst.pieceHi = BITTEN_CUTS[n - 1]
+  inst.pieceLo = BITTEN_CUTS[n]
+  inst.mids ??= pieceMids(inst)
+  layHeld(inst, at, angle, inst.mids[n].x, inst.mids[n].y, size)
+  kickLegs(inst, 0)
+  inst.open = 0
+  drawParts(inst, UNIT * size)
+  wholeAgain(inst)
+}
+//
+// Its parts as it stands in its frame now, `unit` world px a sheet px:
+// the far side's feeler, wing and legs, its body, the near side's — of
+// each only what is rooted in its piece (pieceLo … pieceHi along its
+// body's picture; a whole one's are endless).
+//
+function drawParts(inst, unit) {
   const k = inst.k
   const mirror = inst.hx * inst.gy - inst.hy * inst.gx < 0 ? -1 : 1
+  const headed = isIn(inst, FEELER_ROOT.x)
+  const winged = isIn(inst, WING_ROOT.x)
   k.pushTransform()
   k.pushTranslate(inst.parts.v.set(inst.x, inst.y))
   k.pushRotate(Math.atan2(inst.hy, inst.hx) * DEG)
-  k.pushScale(inst.parts.s.set(UNIT, UNIT * mirror))
-  drawFeeler(inst, FEELERS[0])
-  drawWing(inst, WINGS[0], true)
-  for (let i = 0; i < LEGS.length; i++) drawLeg(inst, i * 2 + 1)
-  Parts.drawPart(inst.parts, BODY.piece, 0, inst.dip, BODY.origin, BODY.level, 1)
-  for (let i = 0; i < LEGS.length; i++) drawLeg(inst, i * 2)
-  drawWing(inst, WINGS[1], false)
-  drawWing(inst, WINGS[0], false)
-  drawFeeler(inst, FEELERS[1])
+  k.pushScale(inst.parts.s.set(unit, unit * mirror))
+  headed && drawFeeler(inst, FEELERS[0])
+  winged && drawWing(inst, WINGS[0], true)
+  for (let i = 0; i < LEGS.length; i++) isIn(inst, LEGS[i].hip.x) && drawLeg(inst, i * 2 + 1)
+  drawTrunk(inst)
+  for (let i = 0; i < LEGS.length; i++) isIn(inst, LEGS[i].hip.x) && drawLeg(inst, i * 2)
+  winged && drawWing(inst, WINGS[1], false)
+  winged && drawWing(inst, WINGS[0], false)
+  headed && drawFeeler(inst, FEELERS[1])
   k.popTransform()
+}
+//
+// Whether a point `x` px along its body's picture lies in its piece.
+//
+function isIn(inst, x) {
+  return x >= inst.pieceLo && x < inst.pieceHi
+}
+//
+// Its body: the whole picture — or, bitten, its piece of it: the picture
+// between the cuts, their lines torn, the flesh showing along each
+// (cave-torn-piece.js; made once per piece), under the picture's own
+// place and turn.
+//
+function drawTrunk(inst) {
+  const lo = inst.pieceLo
+  const hi = inst.pieceHi
+  if (lo === -Infinity && hi === Infinity) return Parts.drawPart(inst.parts, BODY.piece, 0, inst.dip, BODY.origin, BODY.level, 1)
+  const k = inst.k
+  const parts = inst.parts
+  const part = parts.parts.get(BODY.piece)
+  const frame = Parts.frameOf(parts)
+  const x0 = Math.max(0, lo) - BODY.origin.x
+  const x1 = Math.min(part.w, hi) - BODY.origin.x
+  if (!frame || x1 <= x0) return
+  const key = x0 * PIECE_KEY + x1
+  let piece = inst.pieces.get(key)
+  piece || inst.pieces.set(key, (piece = TornPiece.create(k, part, frame.q, BODY.origin, x0, x1, tearAt(lo), tearAt(hi), TEAR_ROWS, FLESH_W)))
+  inst.flesh ??= getRGB(k, CAVE_CFG.jumpers.hopperFlesh)
+  k.pushTransform()
+  k.pushTranslate(parts.v.set(0, inst.dip))
+  k.pushRotate(BODY.level)
+  TornPiece.onDraw(piece, frame.tex, parts.tintNear ?? parts.near, inst.flesh)
+  k.popTransform()
+}
+//
+// Each bitten-off piece's middle in its frame, by the bite that took it
+// (none for no bite): half way between its cuts, PIECE_MID down its
+// picture.
+//
+function pieceMids(inst) {
+  const wide = inst.parts.parts.get(BODY.piece).w
+  return BITTEN_CUTS.map((lo, n) => (n ? toFrame({ x: (Math.max(0, lo) + Math.min(wide, BITTEN_CUTS[n - 1])) * HALF, y: PIECE_MID }) : null))
+}
+//
+// A cut's torn line (null where the body simply ends).
+//
+function tearAt(cut) {
+  return BITTEN_TEARS[BITTEN_CUTS.indexOf(cut)] ?? null
+}
+//
+// Its frame laid for a held draw: the point (lx, ly) of its frame (sheet
+// px, drawn `size` of its size) at a world point, its head on along
+// `angle` degrees, its down a quarter turn on from that.
+//
+function layHeld(inst, at, angle, lx, ly, size) {
+  const a = angle / DEG
+  inst.hx = Math.cos(a)
+  inst.hy = Math.sin(a)
+  inst.gx = -inst.hy
+  inst.gy = inst.hx
+  inst.dip = 0
+  inst.x = at.x - (inst.hx * lx + inst.gx * ly) * UNIT * size
+  inst.y = at.y - (inst.hy * lx + inst.gy * ly) * UNIT * size
+}
+//
+// A held one's feet (see KICK_PX): tucked under their hips, swinging as
+// hard as it kicks.
+//
+function kickLegs(inst, kick) {
+  const t = inst.k.time() * KICK_HZ * TAU
+  for (let i = 0; i < inst.feet.length; i++) {
+    const foot = inst.feet[i]
+    const n = legOf(i)
+    const hip = hipOf(inst, i)
+    const phase = t + n * KICK_PHASE + (foot.far ? Math.PI : 0)
+    const lx = hip.x - (n === 0 ? KICK_TRAIL : TUCK_BACK) + Math.sin(phase) * KICK_PX * kick
+    const ly = hip.y + (n === 0 ? KICK_DOWN : TUCK) + Math.cos(phase) * KICK_PX * KICK_UP * kick
+    foot.x = toWorldX(inst, lx, ly)
+    foot.y = toWorldY(inst, lx, ly)
+  }
+}
+//
+// After a held draw: whole again, and back where it waits (its home).
+//
+function wholeAgain(inst) {
+  inst.pieceLo = -Infinity
+  inst.pieceHi = Infinity
+  inst.x = inst.spot.x
+  inst.y = inst.spot.y
+}
+//
+// Caught and gone: its wait runs on; over, it turns up at its home once
+// that is out of sight.
+//
+function waitAway(inst, dt, seen) {
+  inst.goneFor -= dt
+  if (inst.goneFor > 0 || seen) return
+  inst.gone = false
+  comeHome(inst)
+}
+//
+// Put on the crawl run nearest its home, standing still, its wings shut.
+//
+function comeHome(inst) {
+  const home = nearestOn(inst, inst.home.x, inst.home.y, Infinity)
+  home && settleOn(inst, home.run, home.s, inst.way)
+  inst.open = 0
 }
 //
 // On its surface: fear first, then its walks and pauses, its squat before
@@ -602,8 +865,7 @@ function fly(inst, dt) {
   if (hit) return grab(inst, hit, wasX, wasY)
   decide(inst, dt)
   if (inst.airFor < AIR_MOST && inst.y < Layout.WORLD_H && !isWater(inst.x, inst.y)) return
-  const home = nearestOn(inst, inst.home.x, inst.home.y, Infinity)
-  home && settleOn(inst, home.run, home.s, inst.way)
+  comeHome(inst)
 }
 //
 // It has met the soil at `hit`: down on the run there (LAND_FIND px) —

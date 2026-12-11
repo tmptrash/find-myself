@@ -154,6 +154,17 @@ export function drawFolded(inst, name, root, tip, x, y, angle, long, across, far
   drawPart(inst, name, 0, 0, root, 0, 1, 1, far, opacity)
   k.popTransform()
 }
+
+/**
+ * The atlas page as Kaplay holds it (its texture and its quad on that),
+ * for what is drawn off it as a mesh of its own (a bitten body's piece:
+ * cave-torn-piece.js).
+ * @param {Object} inst - Parts inst
+ * @returns {{tex: Object, q: {x: number, y: number, w: number, h: number}}|undefined} Undefined until the page is loaded
+ */
+export function frameOf(inst) {
+  return inst.k.getSprite(SPRITE)?.data?.frames?.[0]
+}
 //
 // A pivot as Kaplay's anchor (each axis -1 … 1 over the part), made once
 // per pivot.

@@ -8,8 +8,12 @@ import * as Layout from './cave-layout.js'
 // straight over the drop, as high as FLY_DROP's `over`: he rises, goes
 // across over the chamber and comes down onto the prong. Along it at
 // LIFT_SPEED px/s on the whole, eased in and out (slow to lift off, slow
-// to set down); the curve laid out by arc length (LIFT_STEPS points). The
-// flies on him stay where they sat (Fly.carry) and let go once he is down
+// to set down); the curve laid out by arc length (LIFT_STEPS points). His
+// middle goes by whole px: he is drawn on whole px (hero.js rounds his
+// place every frame), and the flies, that stay where they sat on him
+// (Fly.carry: by this same point), must go exactly as he does — given the
+// curve's own fractions of a px they slid to and fro over him, up to
+// half a px from frame to frame. They let go once he is down
 // (Fly.release).
 //
 const LIFT_SPEED = 240
@@ -40,8 +44,8 @@ export function start(inst, x, y, flies) {
   inst.time = inst.pts[inst.pts.length - 1].s / LIFT_SPEED
   inst.t = 0
   inst.on = true
-  inst.anchor.x = x
-  inst.anchor.y = y
+  inst.anchor.x = Math.round(x)
+  inst.anchor.y = Math.round(y)
   inst.flies = flies
   flies.forEach(fly => Fly.carry(fly, inst.anchor))
 }
@@ -57,6 +61,8 @@ export function onUpdate(inst, dt) {
   inst.t = Math.min(inst.time, inst.t + dt)
   const u = inst.t / inst.time
   pointAt(inst.pts, u * u * (3 - 2 * u) * inst.pts[inst.pts.length - 1].s, inst.anchor)
+  inst.anchor.x = Math.round(inst.anchor.x)
+  inst.anchor.y = Math.round(inst.anchor.y)
   if (inst.t < inst.time) return false
   inst.on = false
   inst.flies.forEach(fly => Fly.release(fly))

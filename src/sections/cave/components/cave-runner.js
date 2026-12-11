@@ -6,6 +6,7 @@ import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from '../utils/cave-atlas.js'
 import * as Layout from '../utils/cave-layout.js'
 import * as Surface from '../utils/cave-surface.js'
+import * as TornPiece from '../utils/cave-torn-piece.js'
 //
 // The runner: a small insect of runner.png's parts — a body under a leaf
 // shell, a head with one big eye on a neck, two feelers, a leaf for a tail
@@ -185,7 +186,10 @@ const KNEE_SLACK = 1
 // a hero standing still (moving under HERO_STILL px/s) almost at once:
 // after CALM_AFTER..+RANGE s of that it runs about as it likes again,
 // minding him only within CALM_FEAR_R px; once he moves it fears him
-// afresh. Fleeing up a wall of the cave's way in, it crosses at the top
+// afresh. A grasshopper (onUpdate's `hopper`: the one nearest it) within
+// HOPPER_FEAR_R px it fears as it does the beast, with no beast that
+// near: it runs from it, on the soil or in the air over it, and never
+// gets used to it. Fleeing up a wall of the cave's way in, it crosses at the top
 // (out of sight) to the other wall and comes down that (crossEntry). In a
 // pause a leg shifts now and then (IDLE_STEP..+RANGE s apart, up to
 // IDLE_JITTER sheet px off its spot).
@@ -209,6 +213,7 @@ const BRAKE = 2600
 const REVERSE_CHANCE = 0.25
 const END_PAD = 18
 const FEAR_R = 200
+const HOPPER_FEAR_R = 90
 const FLEE_SPEED = 420
 const FLEE_ACCEL = 5000
 const FLEE_TIME = 0.5
@@ -648,8 +653,9 @@ export function keep(inst) {
  * @param {Array<{x: number, y: number}>} food.prey - The fireflies
  * @param {(f: Object) => void} food.onEat - A firefly is eaten
  * @param {{x: number, y: number}|null} [beast] - A predator's nearest part (the climber): fled as the hero is, never got used to
+ * @param {{x: number, y: number}|null} [hopper] - The grasshopper nearest it: fled as the beast is, from nearer (see HOPPER_FEAR_R)
  */
-export function onUpdate(inst, heroPos, food = null, beast = null) {
+export function onUpdate(inst, heroPos, food = null, beast = null, hopper = null) {
   const dt = inst.k.dt()
   if (inst.coiled) {
     inst.tailPhase += dt * (TAIL_HZ + TAIL_RUN_HZ)
@@ -674,7 +680,7 @@ export function onUpdate(inst, heroPos, food = null, beast = null) {
   inst.startledFor = Math.max(0, inst.startledFor - dt)
   inst.boldFor = Math.max(0, inst.boldFor - dt)
   watchHero(inst, heroPos, dt)
-  fear(inst, heroPos, beast)
+  fear(inst, heroPos, beast, hopper)
   inst.startledFor > 0 && dash(inst)
   move(inst, dt)
   spring(inst, dt)
@@ -1472,14 +1478,15 @@ function pause(inst) {
 }
 //
 // What it fears close by — the hero (a standing one it gets used to: he
-// counts only within CALM_FEAR_R then) and the beast (never got used
-// to; not feared by a bold one on its way to it): a dash away from the nearer along the run, kept up while that one
-// stays near. Bolting past one of them it holds its way until that one is
-// behind it (or gone).
+// counts only within CALM_FEAR_R then) and the beast (the climber, or
+// with none near a grasshopper: bruteOf; never got used to; not feared by
+// a bold one on its way to it): a dash away from the nearer along the
+// run, kept up while that one stays near. Bolting past one of them it
+// holds its way until that one is behind it (or gone).
 //
-function fear(inst, heroPos, beast) {
+function fear(inst, heroPos, beast, hopper) {
   const hero = isNear(inst, heroPos, inst.stillFor >= inst.calmAfter ? CALM_FEAR_R : FEAR_R) ? heroPos : null
-  const brute = !(inst.boldFor > 0 && inst.goal !== null) && isNear(inst, beast, FEAR_R) ? beast : null
+  const brute = inst.boldFor > 0 && inst.goal !== null ? null : bruteOf(inst, beast, hopper)
   const threat = nearer(inst, hero, brute)
   inst.fromBeast = Boolean(brute) && threat === brute
   if (!threat) return
@@ -1487,6 +1494,14 @@ function fear(inst, heroPos, beast) {
   inst.bolting && !(ahead && gainFrom(inst, ahead) <= FLEE_DEADBAND) && (inst.bolting = false)
   inst.bolting || turnFrom(inst, threat, inst.fromBeast ? hero : brute)
   dash(inst)
+}
+//
+// The beast it fears right now: the climber's part within FEAR_R px of
+// it — else the grasshopper within HOPPER_FEAR_R (null: neither).
+//
+function bruteOf(inst, beast, hopper) {
+  if (isNear(inst, beast, FEAR_R)) return beast
+  return isNear(inst, hopper, HOPPER_FEAR_R) ? hopper : null
 }
 //
 // Running flat out the way it faces (its pace picked as the flight
@@ -1723,9 +1738,9 @@ function drawPiece(inst, at, angle, size, back) {
   inst.pieceHi = Infinity
 }
 //
-// A piece of a bitten body: its picture between the cuts as a strip of
-// rows whose ends follow the cuts' torn lines (made once per piece), then
-// the flesh that shows along each torn end.
+// A piece of a bitten body: its picture between the cuts, their lines
+// torn, the flesh showing along each (cave-torn-piece.js; made once per
+// piece).
 //
 function drawBodyPiece(inst, part, lo, hi) {
   const k = inst.k
@@ -1735,44 +1750,15 @@ function drawBodyPiece(inst, part, lo, hi) {
   if (!frame || x1 <= x0) return
   const key = x0 * PIECE_KEY + x1
   let piece = inst.pieces.get(key)
-  piece || inst.pieces.set(key, (piece = buildPiece(k, part, frame.q, x0, x1, tearAt(lo), tearAt(hi))))
-  k.drawPolygon({ pts: piece.pts, uv: piece.uv, indices: piece.indices, tex: frame.tex, color: inst.nearColor })
+  piece || inst.pieces.set(key, (piece = TornPiece.create(k, part, frame.q, ORIGIN, x0, x1, tearAt(lo), tearAt(hi), TEAR_ROWS, FLESH_W)))
   inst.flesh ??= getRGB(k, COLOR.flesh)
-  piece.fleshLo && k.drawPolygon({ pts: piece.fleshLo, indices: piece.fleshIndices, color: inst.flesh })
-  piece.fleshHi && k.drawPolygon({ pts: piece.fleshHi, indices: piece.fleshIndices, color: inst.flesh })
+  TornPiece.onDraw(piece, frame.tex, inst.nearColor, inst.flesh)
 }
 //
 // A cut's torn line (null where the body simply ends).
 //
 function tearAt(cut) {
   return BITTEN_TEARS[BITTEN_CUTS.indexOf(cut)] ?? null
-}
-//
-// A body piece's strip (body-frame px and where each point lies in the
-// atlas page): a pair of points per row, its hind and its front end,
-// each moved by its cut's tear there; the flesh along a torn end is a
-// strip of its own over the rows between the first and the last, from
-// the torn line into the piece.
-//
-function buildPiece(k, part, q, x0, x1, hind, front) {
-  const piece = { pts: [], uv: [], indices: [], fleshLo: hind && [], fleshHi: front && [], fleshIndices: [] }
-  for (let row = 0; row <= TEAR_ROWS; row++) {
-    const y = part.h * row / TEAR_ROWS
-    const v = q.y + q.h * (part.quad.y + part.quad.h * row / TEAR_ROWS)
-    const inner = row > 0 && row < TEAR_ROWS
-    const flesh = FLESH_W * Math.sin(Math.PI * (row - 1) / (TEAR_ROWS - 2))
-    const xa = x0 + (hind?.[row] ?? 0)
-    const xb = x1 + (front?.[row] ?? 0)
-    for (const x of [xa, xb]) {
-      piece.pts.push(k.vec2(x, y - ORIGIN.y))
-      piece.uv.push(k.vec2(q.x + q.w * (part.quad.x + part.quad.w * (ORIGIN.x + x) / part.w), v))
-    }
-    hind && inner && piece.fleshLo.push(k.vec2(xa, y - ORIGIN.y), k.vec2(xa + flesh, y - ORIGIN.y))
-    front && inner && piece.fleshHi.push(k.vec2(xb - flesh, y - ORIGIN.y), k.vec2(xb, y - ORIGIN.y))
-    row && piece.indices.push(row * 2 - 2, row * 2 - 1, row * 2, row * 2 - 1, row * 2 + 1, row * 2)
-  }
-  piece.fleshIndices = piece.indices.slice(0, (TEAR_ROWS - 2) * piece.indices.length / TEAR_ROWS)
-  return piece
 }
 //
 // The neck: its piece NECK.thick times as thick and stretched along its

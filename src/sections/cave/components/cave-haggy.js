@@ -94,6 +94,20 @@ const FIRST_RANK = -2
 const KEPT_RANK = -1
 const HOOK_OUT = 40
 //
+// Its shadow in the dark (shadesOf: a capsule a part, for the level's
+// dark): its head — a stroke along its tilt, as round as it is tall — and
+// each limb from its root as drawn to SHADE_HAND of its hand's length
+// past the wrist, as thick as the limb is at its middle: one stroke while
+// it runs nearly straight (a holding one does), two, bent at its middle,
+// once that lies more than SHADE_BEND px off the straight line.
+//
+const SHADE_HAND = 0.6
+const SHADE_BEND = 14
+/**
+ * How many parts its shadow has at the most (see shadesOf).
+ */
+export const SHADE_PARTS = 1 + ANAT.keep.length * 2
+//
 // A limb: SEGS pieces; a hold may be HOLD_REACH px from the shoulder when
 // taken and ANCHOR_SLACK of the limb's length before it is let go, never
 // nearer than ARM_MIN px. Its chain is settled in LIMB_PASSES passes; a
@@ -768,6 +782,27 @@ export function someHold(inst, out) {
 }
 
 /**
+ * Its body for the dark's shadows as it is drawn this frame (see
+ * SHADE_HAND), written to `out` from its start: a capsule a part — none
+ * with a foot: it climbs walls and ceilings as it walks floors, so its
+ * shadow falls on the wall behind it, as that of a thing in the air; how
+ * many (none while it is out of sight: its pose is not laid then).
+ * @param {Object} inst - Climber instance
+ * @param {Array<{ax: number, ay: number, bx: number, by: number, r: number}>} out - SHADE_PARTS of them, written
+ * @returns {number} How many parts are written
+ */
+export function shadesOf(inst, out) {
+  if (!inst.visible) return 0
+  const p = inst.pose
+  const long = Math.max(0, HEAD.rx - HEAD.ry)
+  const dx = Math.cos(p.tilt) * long
+  const dy = Math.sin(p.tilt) * long
+  let n = layShade(out, 0, p.x - dx, p.y - dy, p.x + dx, p.y + dy, HEAD.ry)
+  for (let i = 0; i < inst.arms.length; i++) n = limbShades(inst, inst.arms[i], out, n)
+  return n
+}
+
+/**
  * The climber's part nearest a point — its head or a point along one of
  * its limbs (what a small thing about fears, as it fears the hero).
  * @param {Object} inst - Climber instance
@@ -790,6 +825,33 @@ export function nearestTo(inst, to, out) {
     }
   }
   return out
+}
+//
+// A limb's parts of its shadow written to out from n (see SHADE_BEND):
+// from its drawn root to its hand's end, bent at its chain's middle point
+// where that lies off the straight line; how many are written then.
+//
+function limbShades(inst, arm, out, n) {
+  const { nx, ny, d } = arm
+  const mid = Math.floor(SEGS * HALF)
+  const hand = (inst.hand.palm + inst.hand.finger) * SHADE_HAND
+  const ex = d.wx + d.ax * hand
+  const ey = d.wy + d.ay * hand
+  const lx = ex - nx[0]
+  const ly = ey - ny[0]
+  const off = Math.abs((nx[mid] - nx[0]) * ly - (ny[mid] - ny[0]) * lx) / (vecLen(lx, ly) || 1)
+  const r = Look.widthAt(arm, HALF)
+  if (off <= SHADE_BEND) return layShade(out, n, nx[0], ny[0], ex, ey, r)
+  return layShade(out, layShade(out, n, nx[0], ny[0], nx[mid], ny[mid], r), nx[mid], ny[mid], ex, ey, r)
+}
+function layShade(out, n, ax, ay, bx, by, r) {
+  const part = out[n]
+  part.ax = ax
+  part.ay = ay
+  part.bx = bx
+  part.by = by
+  part.r = r
+  return n + 1
 }
 //
 // The hand that holds its meal, round the prey (a mouthful is drawn in

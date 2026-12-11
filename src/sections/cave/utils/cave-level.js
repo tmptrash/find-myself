@@ -269,7 +269,9 @@ const HAGGY_START = { x: 2350, y: Layout.grownY(1470) }
 const HAGGY_FREE = 0.5
 //
 // What the blind climber (cave-haggy.js) may touch and eat: the hero
-// (his body BEING_HERO_R px round) and the runners (cave-haggy-prey.js).
+// (his body BEING_HERO_R px round), the runners and the grasshoppers
+// (cave-haggy-prey.js; a grasshopper it catches on the wing too — only
+// those within HOPPER_FELT px of its head are told to it).
 // In its hand the hero hangs upright, leaning HELD_HERO_LEAN degrees
 // with the hand, pressed in only where the fingers lie on him
 // (cave-held-hero.js). The climber's jaws are heard HAGGY_BITE_LOUD as
@@ -282,6 +284,7 @@ const HAGGY_FREE = 0.5
 // or takes a step or two, gives nothing away until it touches him.
 //
 const BEING_HERO_R = 20
+const HOPPER_FELT = 700
 const HERO_TREMOR_STEPS = 3
 const HERO_STEP_ROW = 0.6
 const HERO_LAND_SHAKE = 0.9
@@ -480,7 +483,8 @@ const RUNNER_EYE_UP = 22
 // it (a stroke from end to end, so round: DARK_BODY's radii, px), in it or
 // DARK_REACH px right of it, in sight or DARK_SEEN px off it, the most of
 // them first: the hero (DARK_HERO: from over his middle to under it),
-// the slug (its body and its eye stalks, Slug.shadesOf: one shadow), the
+// the climber (its head and its limbs, Haggy.shadesOf: in the air, on the
+// wall behind it), the slug (its body and its eye stalks, Slug.shadesOf: one shadow), the
 // stalk-eyes and the thorn shooters (each its stalk, DARK_EYE_STALK of
 // its foot's width round, up to its head, and its eye), the newts (each
 // three strokes one after another along its spine: DARK_NEWT, all from
@@ -1056,6 +1060,8 @@ function build(k, opts) {
     lakeSkip: 0,
     lakeLag: 0,
     hoppers: [],
+    hopperPrey: [],
+    hopperAt: { x: 0, y: 0 },
     flies: [],
     flyThreats: [],
     threatCount: 0,
@@ -1069,6 +1075,7 @@ function build(k, opts) {
     darkLift: 0,
     louseBody: { ax: 0, ay: 0, bx: 0, by: 0, r: 0, foot: null },
     slugBody: Array.from({ length: Slug.SHADE_PARTS }, () => ({ ax: 0, ay: 0, bx: 0, by: 0, r: 0, foot: null, x: 0, tall: 0 })),
+    haggyBody: Array.from({ length: Haggy.SHADE_PARTS }, () => ({ ax: 0, ay: 0, bx: 0, by: 0, r: 0 })),
     pitDry: get(KEY_PIT_DRY, false),
     pitWither: 0,
     pitWithering: false,
@@ -1652,7 +1659,7 @@ function flyThreats(inst, hero) {
   for (let i = 0; i < eco.lice.length && shows(inst, Layers.LAYER.LOUSE); i++) eco.lice[i].live && eco.lice[i].den < 0 && addThreat(inst, eco.lice[i].x, eco.lice[i].y, FLY_FEAR.louse)
   for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) Runner.isAbout(inst.runners[i]) && addThreat(inst, inst.runners[i].pos.x, inst.runners[i].pos.y, FLY_FEAR.runner)
   inst.haggy.visible && shows(inst, Layers.LAYER.HAGGY) && addThreat(inst, inst.haggy.body.x, inst.haggy.body.y, FLY_FEAR.beast)
-  for (let i = 0; i < inst.hoppers.length && shows(inst, Layers.LAYER.HOPPERS); i++) addThreat(inst, inst.hoppers[i].x, inst.hoppers[i].y, FLY_FEAR.hopper)
+  for (let i = 0; i < inst.hoppers.length && shows(inst, Layers.LAYER.HOPPERS); i++) Hopper.isAbout(inst.hoppers[i]) && addThreat(inst, inst.hoppers[i].x, inst.hoppers[i].y, FLY_FEAR.hopper)
   for (let i = 0; i < inst.striders.length && shows(inst, Layers.LAYER.STRIDERS); i++) addThreat(inst, inst.striders[i].x, inst.striders[i].y, FLY_FEAR.strider)
   shows(inst, Layers.LAYER.SLUG) && addThreat(inst, inst.slug.head, inst.slug.y, FLY_FEAR.slug)
   for (let i = 0; i < inst.flies.length && shows(inst, Layers.LAYER.FLIES); i++) Fly.isSeen(inst.flies[i]) && addThreat(inst, inst.flies[i].x, inst.flies[i].y, FLY_FEAR.fly, inst.flies[i])
@@ -1722,13 +1729,14 @@ function darkShades(inst, out) {
   const hero = heroPos(inst)
   const view = inst.drawView
   let n = hero ? addShade(out, 0, view, hero.x, hero.y + DARK_HERO.top, hero.x, hero.y + DARK_HERO.bottom, DARK_HERO.r, hero.y + Layout.HERO_FEET_DY) : 0
+  shows(inst, Layers.LAYER.HAGGY) && (n = haggyShades(out, n, view, inst.haggy, inst.haggyBody))
   shows(inst, Layers.LAYER.SLUG) && (n = slugShades(out, n, view, inst.slug, inst.slugBody))
   for (let i = 0; i < inst.stalkEyes.length && shows(inst, Layers.LAYER.STALK_EYE); i++) n = eyeShades(out, n, view, inst.stalkEyes[i], inst.stalkEyes[i].eye)
   for (let i = 0; i < inst.shooters.length && shows(inst, Layers.LAYER.STALK_EYE); i++) n = eyeShades(out, n, view, inst.shooters[i], inst.shooters[i].tip)
   for (let i = 0; i < inst.shooters.length && shows(inst, Layers.LAYER.STALK_EYE); i++) n = fangShades(inst, out, n, view, inst.shooters[i])
   for (let i = 0; i < eco.newts.length && shows(inst, Layers.LAYER.BLIND_NEWT); i++) eco.newts[i].live && eco.newts[i].den < 0 && (n = newtShades(out, n, view, eco.newts[i]))
   for (let i = 0; i < eco.lice.length && shows(inst, Layers.LAYER.LOUSE); i++) eco.lice[i].live && eco.lice[i].den < 0 && (n = louseShade(out, n, view, eco.lice[i], inst.louseBody))
-  for (let i = 0; i < inst.hoppers.length && shows(inst, Layers.LAYER.HOPPERS); i++) n = hopperShade(out, n, view, inst.hoppers[i])
+  for (let i = 0; i < inst.hoppers.length && shows(inst, Layers.LAYER.HOPPERS); i++) Hopper.isAbout(inst.hoppers[i]) && (n = hopperShade(out, n, view, inst.hoppers[i]))
   for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) Runner.isAbout(inst.runners[i]) && (n = addShade(out, n, view, inst.runners[i].pos.x, inst.runners[i].pos.y, inst.runners[i].pos.x, inst.runners[i].pos.y, DARK_BODY.runner, inst.runners[i].pos.y + DARK_BODY.runner))
   for (let i = 0; i < inst.flies.length && shows(inst, Layers.LAYER.FLIES); i++) n = addShade(out, n, view, inst.flies[i].x, inst.flies[i].y, inst.flies[i].x, inst.flies[i].y, DARK_BODY.fly, null)
   return n
@@ -1792,6 +1800,16 @@ function slugShades(out, n, view, slug, parts) {
   const count = Slug.shadesOf(slug, parts)
   let m = n
   for (let i = 0; i < count; i++) m = addShade(out, m, view, parts[i].ax, parts[i].ay, parts[i].bx, parts[i].by, parts[i].r, parts[i].foot, parts[i].x, parts[i].tall)
+  return m
+}
+//
+// The climber's: its head and its limbs (Haggy.shadesOf, into parts),
+// each on its own, in the air.
+//
+function haggyShades(out, n, view, haggy, parts) {
+  const count = Haggy.shadesOf(haggy, parts)
+  let m = n
+  for (let i = 0; i < count; i++) m = addShade(out, m, view, parts[i].ax, parts[i].ay, parts[i].bx, parts[i].by, parts[i].r, null)
   return m
 }
 //
@@ -3409,8 +3427,9 @@ function drawLights(inst) {
   shows(inst, Layers.LAYER.SWARM) && Swarm.onDraw(inst.swarm)
 }
 //
-// The runners: afraid of the hero, now and then leaping for a firefly
-// (shown both, see NO_PREY).
+// The runners: afraid of the hero, of the climber and of the grasshopper
+// nearest each (shown, about: nearHopper), now and then leaping for a
+// firefly (shown both, see NO_PREY).
 //
 function updateRunners(inst) {
   sendVisitor(inst)
@@ -3420,9 +3439,29 @@ function updateRunners(inst) {
   food.prey.length = 0
   shows(inst, Layers.LAYER.FIREFLIES) && Fireflies.forEachLit(inst.fireflies, f => food.prey.push(f))
   const leaps = shows(inst, Layers.LAYER.RUNNERS) ? food : null
-  inst.runners.forEach(runner => Runner.onUpdate(runner, hero, leaps, Haggy.nearestTo(inst.haggy, runner.pos, inst.beastAt)))
+  inst.runners.forEach(runner => Runner.onUpdate(runner, hero, leaps, Haggy.nearestTo(inst.haggy, runner.pos, inst.beastAt), nearHopper(inst, runner.pos)))
   for (let i = 0; i < inst.runners.length; i++) Runner.stepped(inst.runners[i]) && runnerStep(inst, inst.runners[i])
   updateHaggy(inst, food)
+}
+//
+// The grasshopper nearest a point (written to inst.hopperAt) — of those
+// shown and about; null with none.
+//
+function nearHopper(inst, at) {
+  if (!shows(inst, Layers.LAYER.HOPPERS)) return null
+  let near = null
+  let best = Infinity
+  for (let i = 0; i < inst.hoppers.length; i++) {
+    const hopper = inst.hoppers[i]
+    const d = Hopper.isAbout(hopper) ? Math.hypot(hopper.x - at.x, hopper.y - at.y) : Infinity
+    if (d >= best) continue
+    best = d
+    near = hopper
+  }
+  if (!near) return null
+  inst.hopperAt.x = near.x
+  inst.hopperAt.y = near.y
+  return inst.hopperAt
 }
 //
 // A runner's foot has come down: the newts' rustle, RUNNER_STEP_SOFT as
@@ -3441,8 +3480,9 @@ function runnerStep(inst, runner) {
 // list kept from frame to frame: the hero — not while he is safe after a
 // respawn; he shakes the rock once he has run a few steps, and as he
 // lands — the runners (now and then one of them dares run right up to
-// it) and the burrows' woodlice and newts (cave-eco.js); its free hands snatch the fireflies they touch, the ones the
-// runners leap for.
+// it), the burrows' woodlice and newts (cave-eco.js) and the grasshoppers
+// near it (HOPPER_FELT px: on the soil or on the wing); its free hands
+// snatch the fireflies they touch, the ones the runners leap for.
 //
 function updateHaggy(inst, food) {
   const ctx = inst.haggyCtx
@@ -3457,13 +3497,24 @@ function updateHaggy(inst, food) {
   for (let i = 0; i < inst.runners.length; i++) HaggyPrey.setBeing(ctx.beings, i + 1, runners && Runner.isAbout(inst.runners[i]) ? inst.runners[i].pos : null, HaggyPrey.RUNNER_R, inst.runnerPrey[i])
   const others = Eco.beings(inst.eco)
   for (let i = 0; i < others.length; i++) HaggyPrey.setBeing(ctx.beings, inst.runners.length + 1 + i, eats ? others[i].at : null, others[i].r, others[i].prey)
+  const hoppers = eats && shows(inst, Layers.LAYER.HOPPERS)
+  const first = inst.runners.length + 1 + others.length
+  for (let i = 0; i < inst.hoppers.length; i++) HaggyPrey.setBeing(ctx.beings, first + i, hoppers && feltHopper(inst, inst.hoppers[i]) ? inst.hoppers[i] : null, HaggyPrey.HOPPER_R, inst.hopperPrey[i])
   HaggyPrey.onUpdateDare(inst.haggyDare, inst.k.dt(), inst.haggy, inst.runners)
   Haggy.keepWithin(inst.haggy, inst.darkLift >= HAGGY_FREE ? null : Layout.HAGGY_PEN)
   Haggy.onUpdate(inst.haggy, ctx)
 }
 //
+// Whether a grasshopper is told to the climber: about, and within
+// HOPPER_FELT px of its head.
+//
+function feltHopper(inst, hopper) {
+  return Hopper.isAbout(hopper) && Math.hypot(hopper.x - inst.haggy.body.x, hopper.y - inst.haggy.body.y) <= HOPPER_FELT
+}
+//
 // A hand of the climber has caught something: a runner is gone from its
-// run (it turns up again after a while); the hero is the climber's — out
+// run (it turns up again after a while), a grasshopper from the cave (it
+// turns up at its home, out of sight); the hero is the climber's — out
 // of the world, his eyes shut, drawn in its hand till it bites (he comes
 // back behind where it took him: respawnBehind); a woodlouse or a newt is
 // out of the burrows' world.
@@ -3471,6 +3522,7 @@ function updateHaggy(inst, food) {
 function onHaggySeize(inst, prey) {
   if (prey.kind === Eco.KIND) return Eco.seize(inst.eco, prey)
   if (prey.kind === HaggyPrey.KIND_RUNNER) return Runner.snatch(prey.runner, Runner.backSpot(prey.runner), () => heroPos(inst))
+  if (prey.kind === HaggyPrey.KIND_HOPPER) return Hopper.snatch(prey.hopper)
   takeHero(inst, false)
   respawnBehind(inst)
 }
@@ -3567,7 +3619,8 @@ function onNewtFight(inst, x, y) {
   CaveSound.playBite(inst.caveSound, near)
 }
 //
-// The climber's jaws at work on what it holds: on a runner a crunch — the
+// The climber's jaws at work on what it holds: on a runner or a
+// grasshopper a crunch — the
 // whole slow bite long, or a short one for a chew; on the hero the bite
 // into his flesh; on a woodlouse the swamp sound (a slice of it, never
 // alike, for a chew), on a newt meat bitten into and torn off, or
@@ -3584,9 +3637,9 @@ function onHaggyJaws(inst, prey, strength, x) {
 //
 // The climber's jaws have closed: it has bitten what it holds through
 // (a newt bleeds); false once nothing is left: the hero breaks into white fireflies at
-// the first bite and comes back soon after; a runner lasts the meal out
-// — its time away starts anew with every bite, so it never turns up
-// while it is still being eaten.
+// the first bite and comes back soon after; a runner or a grasshopper
+// lasts the meal out — its time away starts anew with every bite, so it
+// never turns up while it is still being eaten.
 //
 function onHaggyBite(inst, prey, bites, x, y) {
   if (prey.kind === Eco.KIND) {
@@ -3597,18 +3650,24 @@ function onHaggyBite(inst, prey, bites, x, y) {
     Runner.snatch(prey.runner, Runner.backSpot(prey.runner), () => heroPos(inst))
     return true
   }
+  if (prey.kind === HaggyPrey.KIND_HOPPER) {
+    Hopper.snatch(prey.hopper)
+    return true
+  }
   burstEatenHero(inst, x, y)
   return false
 }
 //
 // The climber could not bring its prey to its mouth and let it go: a
 // woodlouse or a newt falls from its hand back into the burrows' world
-// and runs; a runner is back on its run there and bolts; the hero breaks
+// and runs; a runner is back on its run there and bolts; a grasshopper
+// is back in the air there and flies off; the hero breaks
 // into his fireflies there and comes back as after a bite.
 //
 function onHaggyDrop(inst, prey, x, y) {
   if (prey.kind === Eco.KIND) return Eco.drop(inst.eco, prey, x, y)
   if (prey.kind === HaggyPrey.KIND_RUNNER) return Runner.release(prey.runner, { x, y })
+  if (prey.kind === HaggyPrey.KIND_HOPPER) return Hopper.release(prey.hopper, { x, y })
   prey.kind === PREY_HERO && burstEatenHero(inst, x, y)
 }
 function burstEatenHero(inst, x, y) {
@@ -3618,7 +3677,7 @@ function burstEatenHero(inst, x, y) {
   inst.respawnAt = inst.k.time() + EATEN_RESPAWN
 }
 //
-// What the climber eats, drawn: a runner along the hand, its head on
+// What the climber eats, drawn: a runner or a grasshopper along the hand, its head on
 // toward the fingers' tips, kicking, as much of it as the bites have left
 // (chew below 0) — or the piece the last bite took off, in the mouth,
 // smaller the longer it is chewed (chew 0 … 1); the hero upright with
@@ -3627,7 +3686,7 @@ function burstEatenHero(inst, x, y) {
 //
 function drawHaggyHeld(inst, prey, at, angle, bites, kick, chew, claws, jaws = null) {
   if (prey.kind === Eco.KIND) return Eco.drawHeld(inst.eco, prey, at, angle, bites, chew, jaws)
-  if (prey.kind === HaggyPrey.KIND_RUNNER) return HaggyPrey.onDraw(prey, at, angle, bites, kick, chew)
+  if (prey.kind === HaggyPrey.KIND_RUNNER || prey.kind === HaggyPrey.KIND_HOPPER) return HaggyPrey.onDraw(prey, at, angle, bites, kick, chew)
   const sprite = inst.heroInst && `${inst.heroInst.spritePrefix}_closed`
   if (!sprite || !claws || !inst.dead || inst.respawnAt !== Infinity) return
   inst.heldHero ??= HeldHero.create(inst.k)
@@ -3891,6 +3950,17 @@ function setKindCount(inst, key, n) {
   const list = hoppers ? inst.hoppers : inst.flies
   list.length = Math.min(list.length, n)
   while (list.length < n) list.push(hoppers ? newHopper(inst, list.length) : newFly(inst, list.length))
+  hoppers && layHopperPrey(inst)
+}
+//
+// The grasshoppers as the climber's prey, a record each (kept for those
+// that stay); the climber's list of bodies laid anew.
+//
+function layHopperPrey(inst) {
+  const prey = inst.hopperPrey
+  prey.length = Math.min(prey.length, inst.hoppers.length)
+  while (prey.length < inst.hoppers.length) prey.push(HaggyPrey.createHopper(inst.hoppers[prey.length]))
+  inst.haggyCtx.beings.length = 0
 }
 //
 // The runners' count set by the layers panel: some taken away or new ones

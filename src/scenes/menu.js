@@ -157,10 +157,13 @@ const MENU_PANEL_PAD = 4
 const MENU_PANEL_SPRITE = 'menu-level-panel'
 const MENU_PANEL_GRAIN_SEED = 4423
 //
-// Mouse hover band of one row: from the hero's spot past the icon.
+// Mouse hover band of one row: from the hero's spot past the icon. Its
+// left part is the hero's column: up to MENU_HERO_COLUMN of the way from
+// the hero's spot over to the icons (a tap there only chooses the row).
 //
 const MENU_ROW_LEFT_PAD = 50
 const MENU_ROW_RIGHT_REACH = 80
+const MENU_HERO_COLUMN = 0.5
 //
 // Hero glide between rows and the gentle breathing pulse of the selected icon.
 //
@@ -771,10 +774,11 @@ function selectLevel(inst, index) {
   Sound.playMenuClickSound(inst.sound)
 }
 //
-// A tap on a row selects that level (the hero goes over to it) and enters
-// it, asking whether to start it over (Restart) or continue it (Cancel) when it
-// has saved progress — that level, whichever was played last. A tap
-// elsewhere enters the selected level.
+// A tap on a row selects that level (the hero goes over to it) and — on
+// its icon, not in the hero's column: there the row is only chosen —
+// enters it, asking whether to start it over (Restart) or continue it
+// (Cancel) when it has saved progress — that level, whichever was played
+// last. A tap elsewhere enters the selected level.
 //
 function onPointerActivate(inst) {
   if (inst.isLeavingScene) return false
@@ -785,8 +789,15 @@ function onPointerActivate(inst) {
   const level = levelUnderPointer(inst)
   if (!level) return continueOnTouchOutsidePanel(inst)
   selectLevel(inst, level.index)
-  askRestartOrEnter(inst, level)
+  isPointerOnHeroColumn(inst) || askRestartOrEnter(inst, level)
   return true
+}
+//
+// Whether the pointer is in the rows' hero column (see MENU_HERO_COLUMN).
+//
+function isPointerOnHeroColumn(inst) {
+  const { layout } = inst
+  return inst.k.mousePos().x < layout.heroX + (layout.columnX - layout.heroX) * MENU_HERO_COLUMN
 }
 //
 // A level with saved progress asks first; a fresh one just starts.

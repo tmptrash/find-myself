@@ -292,6 +292,7 @@ export const CAVE_CFG = {
     shade: '#0b1216',
     shadeAmount: 0.16,
     farShade: 0.5,
+    hopperFlesh: '#cfc98a',     // A grasshopper's pale flesh, showing where it has been bitten through
     //
     // A fly's parts are baked mostly grey (flyGrey: `keep` of their
     // saturation left, `lift` times as light, cave-jumper-parts.js); each

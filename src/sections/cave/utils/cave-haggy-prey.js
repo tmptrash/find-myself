@@ -1,11 +1,12 @@
 import { CAVE_CFG } from '../cfg.js'
 import * as Haggy from '../components/cave-haggy.js'
+import * as Hopper from '../components/cave-hopper.js'
 import * as Runner from '../components/cave-runner.js'
 //
 // What the blind climber (cave-haggy.js) is told of and what it does with
-// a runner — the same in the level and in the menu's backdrop: the bodies
-// it may touch, a runner as its prey, how a caught runner is drawn, how
-// its jaws and its hands are heard.
+// a runner or a grasshopper — the same in the level and in the menu's
+// backdrop: the bodies it may touch, a runner and a grasshopper as its
+// prey, how a caught one is drawn, how its jaws and its hands are heard.
 // A runner's body is RUNNER_R px round. In the hand it lies along the
 // hand, its head on toward the mouth, gripped by its hind end (HELD_BACK
 // of its own sheet px behind its middle) and reaching HELD_AHEAD px on
@@ -19,9 +20,20 @@ import * as Runner from '../components/cave-runner.js'
 // — every DARE_EVERY..+RANGE s — a runner grows bold and runs right up to
 // the climber: to a spot one of its hands holds on to, if that lies on
 // the runner's own run (Runner.dare).
+// A grasshopper's body is HOPPER_R px round. Walking it gives nothing
+// away, but its leaps and the beat of its wings the climber feels as it
+// does a runner's running (tremor: from afar, once it moves fast enough)
+// — so it hunts one on the wing and strikes at it as it flies by, where
+// it will be by the time the hand is there. In the hand it lies as a
+// runner does, gripped by its hind end (cave-hopper.js drawHeld), reaching
+// HOPPER_AHEAD px on from the grip, and is eaten the same way: bitten
+// through, piece by piece, each chewed in the mouth (CHEWED_SHRINK).
 //
 export const KIND_RUNNER = 'runner'
+export const KIND_HOPPER = 'hopper'
 export const RUNNER_R = 9
+export const HOPPER_R = 7
+const HOPPER_AHEAD = 20
 const HELD_BACK = 190
 const HELD_AHEAD = 22
 const CHEWED_SHRINK = 0.45
@@ -39,6 +51,15 @@ const DARE_EVERY_RANGE = 14
  */
 export function create(runner) {
   return { kind: KIND_RUNNER, runner, ahead: HELD_AHEAD, mouthful: true, tremor: true }
+}
+
+/**
+ * Creates a grasshopper's record as the climber's prey.
+ * @param {Object} hopper - Grasshopper instance
+ * @returns {Object} Prey: its kind, the grasshopper, how the climber holds and feels it
+ */
+export function createHopper(hopper) {
+  return { kind: KIND_HOPPER, hopper, ahead: HOPPER_AHEAD, mouthful: true, tremor: true }
 }
 
 /**
@@ -89,11 +110,11 @@ export function setBeing(beings, n, pos, r, prey) {
 }
 
 /**
- * Draws a runner the climber eats: along the hand, its head on toward the
- * fingers' tips, kicking, as much of it as the bites have left (chew
- * below 0) — or the piece the last bite took off, in the mouth, smaller
- * the longer it is chewed (chew 0 … 1).
- * @param {Object} prey - From create()
+ * Draws a runner or a grasshopper the climber eats: along the hand, its
+ * head on toward the fingers' tips, kicking, as much of it as the bites
+ * have left (chew below 0) — or the piece the last bite took off, in the
+ * mouth, smaller the longer it is chewed (chew 0 … 1).
+ * @param {Object} prey - From create() or createHopper()
  * @param {{x: number, y: number}} at - World point
  * @param {number} angle - The hand's turn (degrees)
  * @param {number} bites - Bites taken so far
@@ -101,6 +122,7 @@ export function setBeing(beings, n, pos, r, prey) {
  * @param {number} chew - Below 0: what the hand holds; 0 … 1: the bitten piece, so far chewed
  */
 export function onDraw(prey, at, angle, bites, kick, chew) {
+  if (prey.kind === KIND_HOPPER) return drawHopper(prey.hopper, at, angle, bites, kick, chew)
   if (chew >= 0) return Runner.drawBitten(prey.runner, at, angle, bites, 1 - CHEWED_SHRINK * chew)
   Runner.drawHeld(prey.runner, at, angle, 1, kick, bites, HELD_BACK)
 }
@@ -124,4 +146,12 @@ export function crunchTime(strength) {
  */
 export function gripNear(x, y, ear) {
   return 1 - Math.hypot(x - ear.x, y - ear.y) / GRIP_HEAR
+}
+//
+// A grasshopper the climber eats: what the hand holds of it, or the piece
+// the last bite took off, as far as it is chewed.
+//
+function drawHopper(hopper, at, angle, bites, kick, chew) {
+  if (chew >= 0) return Hopper.drawBitten(hopper, at, angle, bites, 1 - CHEWED_SHRINK * chew)
+  Hopper.drawHeld(hopper, at, angle, kick, bites)
 }

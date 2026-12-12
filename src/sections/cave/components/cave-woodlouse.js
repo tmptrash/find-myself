@@ -284,6 +284,7 @@ const PUSH = 0.92
 const HERO_HALF = 11
 const PUSH_LOW = 10
 const PUSH_HIGH = 0.3
+const PUSH_RISE = 1.2
 const HOLE_SPEED = 60
 const DEN_SPEED = 170
 const HOLE_FIT = 0.7
@@ -1689,9 +1690,9 @@ function roll(inst, dt, eco) {
   if (dt > COARSE) return settle(inst, eco)
   const x0 = inst.x
   inst.atWall = 0
-  pushed(inst, eco.hero)
+  const shoved = pushed(inst, eco.hero)
   inst.grounded ? rollOn(inst, dt, eco) : fall(inst, dt, eco)
-  againstHero(inst, eco.hero)
+  againstHero(inst, eco.hero, shoved && inst.grounded && !inst.atWall)
   const moving = !inst.grounded || Math.abs(inst.vx) > REST_SPEED
   inst.roll += (inst.x - x0) / BALL_R
   moving !== (inst.state === STATE.ROLLING) && setState(inst, moving ? STATE.ROLLING : STATE.CURLED)
@@ -1719,19 +1720,21 @@ function settle(inst, eco) {
 // top of it, nor past it in the air, nor a ball in the air itself (one a
 // stalk-eye has flung off goes by him); nor one that cannot give way that
 // side (isJammed: he walks on through it — `passed`, until he is clear
-// of it).
+// of it). True when he has pushed it and it rolls no faster than he walks
+// (it stays his to hold this frame: againstHero).
 //
 function pushed(inst, hero) {
-  if (!hero.grounded || Math.abs(hero.vx) < 1 || !touching(inst, hero)) return
+  if (!hero.grounded || Math.abs(hero.vx) < 1 || !touching(inst, hero)) return false
   const side = Math.sign(inst.x - hero.x)
-  if (side !== Math.sign(hero.vx) || inst.passed) return
+  if (side !== Math.sign(hero.vx) || inst.passed) return false
   if (isJammed(inst, side)) {
     inst.passed = true
-    return
+    return false
   }
   inst.vx = side * Math.max(Math.abs(inst.vx), Math.abs(hero.vx) * PUSH)
   inst.x = hero.x + side * (BALL_R + HERO_HALF)
   Math.abs(inst.vx) > HOLE_SPEED && unplug(inst)
+  return Math.abs(inst.vx) <= Math.abs(hero.vx)
 }
 //
 // A ball against the hero's side never rolls on into him: it lies against
@@ -1743,11 +1746,14 @@ function pushed(inst, hero) {
 // shoves it back into him (cave-eco.js partBalls). One jammed on its
 // other side (isJammed) is left where it lies, and until he is clear of
 // it (`passed`): walking on through it, his middle past its own, it was
-// put out behind him at a jump.
+// put out behind him at a jump. The ball he pushed this frame (`shoved`)
+// is put against him again after its own roll: rolled on from him by its
+// speed it was no longer within his reach, lay wherever the row before it
+// let it, and its distance from him wavered from frame to frame.
 //
-function againstHero(inst, hero) {
+function againstHero(inst, hero, shoved) {
   inst.passed = inst.passed && touching(inst, hero)
-  if (inst.passed || !touching(inst, hero)) return
+  if (inst.passed || !(shoved || touching(inst, hero))) return
   const side = Math.sign(inst.x - hero.x) || 1
   if (isJammed(inst, side)) {
     inst.passed = true
@@ -1769,14 +1775,22 @@ function isJammed(inst, side) {
 }
 //
 // The ball on the ground beside the live hero, his feet within its height
-// — his feet carried along the slope to the ball (up a slope the ball
-// lies higher than his feet by as much as the ground rises between them).
+// — his feet carried along the ground to the ball: up a slope the ball
+// lies higher than his feet by as much as the ground rises between them,
+// which is how far the ball's own foot lies over (or under) his, no
+// steeper than PUSH_RISE (a ledge is no slope). By the ground itself, not
+// by a floor's walking line: on a mound off the floors' ends (or where
+// the soil rises from under a floor's line) the line's slope carried his
+// feet too little, the ball stopped being his to push for a few frames,
+// fell behind him and was put before him again at a jump — the row shook
+// all the way up.
 //
 function touching(inst, hero) {
   if (!hero.live || inst.stood || !inst.grounded) return false
-  const floor = inst.floor >= 0 ? Habitat.get()[inst.floor] : null
-  const feet = hero.feet + (floor ? Habitat.slope(floor, inst.x) * (inst.x - hero.x) : 0)
-  return Math.abs(inst.x - hero.x) < BALL_R + HERO_HALF && feet > inst.y - BALL_R * PUSH_HIGH && feet < inst.y + BALL_R + PUSH_LOW
+  const dx = Math.abs(inst.x - hero.x)
+  const most = PUSH_RISE * dx
+  const feet = hero.feet + Math.max(-most, Math.min(most, inst.y + BALL_R - hero.feet))
+  return dx < BALL_R + HERO_HALF && feet > inst.y - BALL_R * PUSH_HIGH && feet < inst.y + BALL_R + PUSH_LOW
 }
 //
 // On the ground: down the slope, slowed by its drag; off a floor's end,
@@ -1804,11 +1818,26 @@ function rollOn(inst, dt, eco) {
     inst.y = restY(inst, floor)
     return dropIn(inst, floor, eco)
   }
-  const from = inst.y - BALL_R * FALL_LOOK
-  const under = Ground.raycast(inst.x, from, inst.y + BALL_R + GROUND_PROBE - from, true)
+  const under = groundUnder(inst)
   inst.floor = -1
   inst.grounded = under !== null
   inst.y = under === null ? inst.y : under - BALL_R
+}
+//
+// The ground under a ball off the floors (null: none within GROUND_PROBE
+// px): read under the whole px either side of its middle and eased
+// between, as restY does on a floor — the rays land on whole px, and by
+// one ray under its middle a ball pushed up a slope rose a px at a time,
+// the row behind it parting anew at every such step.
+//
+function groundUnder(inst) {
+  const from = inst.y - BALL_R * FALL_LOOK
+  const long = inst.y + BALL_R + GROUND_PROBE - from
+  const x0 = Math.floor(inst.x)
+  const y0 = Ground.raycast(x0, from, long, true)
+  const y1 = Ground.raycast(x0 + 1, from, long, true)
+  if (y0 === null || y1 === null) return y0 ?? y1
+  return y0 + (y1 - y0) * (inst.x - x0)
 }
 //
 // Its middle lying on the soil under it (see BALL_FEEL), read with its

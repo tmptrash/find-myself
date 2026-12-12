@@ -440,6 +440,19 @@ export function onDraw(inst, view) {
 }
 
 /**
+ * Draws it again, faintly: its own glow over the dark (the level's pass
+ * over the dark; it lights nothing round it).
+ * @param {Object} inst - Grasshopper inst
+ * @param {{left: number, top: number, right: number, bottom: number}} view - Visible world rect
+ * @param {number} share - How bright (0 … 1)
+ */
+export function onDrawGlow(inst, view, share) {
+  Parts.fade(inst.parts, share)
+  onDraw(inst, view)
+  Parts.fade(inst.parts, 1)
+}
+
+/**
  * Draws it held by something (the climber's hand; see the header): its
  * gripped point at `at`, its head on along `angle`, kicking and beating
  * its wings, with what has been bitten off it gone.

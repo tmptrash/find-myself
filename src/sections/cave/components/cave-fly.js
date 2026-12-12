@@ -69,8 +69,8 @@ import * as Surface from '../utils/cave-surface.js'
 // of its moves) and makes back toward its home once SWARM_HOME_R px off
 // it: always on the wing about its home, scattering and drawn back.
 // Carried (carry: the flies on the hero lifting him), it stays where it
-// sat on him as he goes, wings beating, its feet on him, bobbing a little
-// (CARRY_BOB px at CARRY_BOB_HZ); let go (release) it flies off.
+// sat on him as he goes, wings beating, its feet on him (with no bobbing
+// of its own); let go (release) it flies off.
 // Out of sight (onUpdate's seen) it lives on coarsely: every
 // OFF_EVERY..+RANGE s its time so far is spent at once — a dart ends
 // where it was going, a landing on its spot, a hover or a sit runs down —
@@ -136,8 +136,6 @@ const SWARM_HOVER = 0.5
 const SWARM_HOVER_RANGE = 1.2
 const SWARM_LAND = 0.15
 const SWARM_HOME_R = 150
-const CARRY_BOB = 1.2
-const CARRY_BOB_HZ = 3
 const LAND_MOST = 2
 const LAND_EVERY = 3
 const PERCH_SHARE = 0.65
@@ -513,14 +511,15 @@ function baited(inst) {
   return Boolean(inst.rest) && !inst.rest.full
 }
 //
-// Carried with the hero: where it sat on him as he goes (bobbing a
-// little), its feet on him too.
+// Carried with the hero: right where it sat on him as he goes, its feet on
+// him too — no bobbing of its own: every fly bobbing in its own time, a px
+// up and down against his outline, they looked out of step with him.
 //
 function carried(inst, dt) {
   const a = inst.anchor
   inst.t += dt
   inst.x = a.x + inst.ox
-  inst.y = a.y + inst.oy + Math.sin(inst.t * CARRY_BOB_HZ * TAU) * CARRY_BOB
+  inst.y = a.y + inst.oy
   for (let i = 0; i < inst.feet.length; i++) {
     inst.feet[i].x = a.x + inst.feet[i].ox
     inst.feet[i].y = a.y + inst.feet[i].oy

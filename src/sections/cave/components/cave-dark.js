@@ -98,7 +98,7 @@ const AREA = {
  * @param {number} cfg.z - Draw layer (over the world, under the HUD)
  * @param {number} cfg.under - Draw layer of the bodies' shadows (right over the far walls)
  * @param {() => {left: number, top: number, right: number, bottom: number}} cfg.getView - Visible world rect
- * @param {() => Array<{x: number, y: number, live: boolean, phase: number}>} cfg.aphids - The glowing aphids (none while they are hidden)
+ * @param {() => Array<{x: number, y: number, live: boolean, phase: number, lit: number}>} cfg.aphids - The glowing aphids (none while they are hidden); `lit`: how far its light has come up (0 … 1, a newcomer's)
  * @param {(out: Array<{x: number, y: number, r: number}>) => number} cfg.shades - Writes the bodies throwing shadows; how many
  * @param {Array<Object>} [cfg.lamps=[]] - The level's own lamps (Darkness.makeLight's cfg each)
  * @param {() => boolean} [cfg.isShown] - Whether the dark is there at all (the layers panel takes it away: nothing drawn, every spot lit)
@@ -174,7 +174,9 @@ function lightsOf(inst) {
 }
 //
 // The aphids' far soft light (see GLOW_BIN): every stretch with aphids in
-// it one lamp at their middle, as strong as they are many.
+// it one lamp at their middle, as strong as they are many — each counted
+// as far as its own light has come up (a newcomer's `lit`: it lights up,
+// the dark round it does not jump back at once).
 //
 function glowsOf(inst, aphids) {
   const bins = inst.bins
@@ -186,9 +188,9 @@ function glowsOf(inst, aphids) {
 function addToBin(bins, aphid) {
   const key = Math.floor((aphid.x - D.x1) / GLOW_BIN)
   const bin = bins.get(key) ?? bins.set(key, { n: 0, x: 0, y: 0 }).get(key)
-  bin.n++
-  bin.x += aphid.x
-  bin.y += aphid.y
+  bin.n += aphid.lit
+  bin.x += aphid.x * aphid.lit
+  bin.y += aphid.y * aphid.lit
 }
 function glowLight(inst, n, bin) {
   inst.glows[n] ??= Darkness.makeLight({ x: 0, y: 0, r: GLOW_REACH, power: 0, color: C.aphid })
@@ -198,6 +200,7 @@ function glowLight(inst, n, bin) {
 function aphidLight(inst, n, aphid) {
   inst.pool[n] ??= Darkness.makeLight({ x: 0, y: 0, r: APHID_REACH, power: APHID_POWER, color: C.aphid, flicker: APHID_FLICKER })
   inst.pool[n].seed = aphid.phase
+  inst.pool[n].power = APHID_POWER * aphid.lit
   return placed(inst.pool[n], aphid.x, aphid.y)
 }
 function placed(light, x, y) {

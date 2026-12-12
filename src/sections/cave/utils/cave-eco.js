@@ -89,8 +89,11 @@ const TUNNEL_EVERY = 8
 const NEST_EVERY = 6
 //
 // The pit under the depths' stalk-eye (Burrow's `pit` holes, its mouths):
-// with PIT_GNAWERS woodlice at least down in it, those in it open out of
-// their balls and crawl to the eye's root (each one's `gnaw`: on each of
+// with PIT_GNAWERS woodlice at least down in it and both its mouths shut
+// on them (a stone plugging one, the hero standing over the other: none
+// gets out — left to themselves they only hide in it and come out again,
+// or the eye was gnawed dead before he ever got there), those in it open
+// out of their balls and crawl to the eye's root (each one's `gnaw`: on each of
 // its ways the spot nearest the root, looked for every ROOT_STEP px along
 // it, setPitRoot — the chamber's end where the root runs farther than
 // ROOT_REACH px from that way; those after it in a row behind it) and
@@ -1279,20 +1282,34 @@ function freeSlot(inst, louse) {
 }
 //
 // An aphid on the host that has the most food for the fewest sitters, in
-// the aphids' home (Layout.APHID_HOME: none grows anywhere else); false
-// when no host can take one.
+// the aphids' home (Layout.APHID_HOME) — or, the way past the guarding
+// stalk-eye open and the home keeping its share (`way.keep`), in the
+// glade past it, where they live then: those the newts eat there are
+// made up for there (grown at home alone, each had the whole way to
+// creep, and the glade stayed bare of them). False when no host can
+// take one.
 //
 function addAphid(inst, grown) {
+  const past = inst.way.open && homeAphids(inst) >= inst.way.keep
+  const glade = past ? bestHost(inst, Aphid.isGladeHost) : -1
+  const best = glade >= 0 ? glade : bestHost(inst, isAphidHome)
+  if (best < 0) return false
+  return placeAphid(inst, best, grown)
+}
+//
+// The host of those `fits` with the most food for the fewest sitters (a
+// little at random); -1: none has any.
+//
+function bestHost(inst, fits) {
   let best = -1
   let bestScore = 0
   for (let i = 0; i < inst.hosts.length; i++) {
-    if (!isAphidHome(inst.hosts[i])) continue
+    if (!fits(inst.hosts[i])) continue
     const score = inst.hosts[i].food / (1 + inst.hosts[i].sitters) * (HALF + Math.random())
     score > bestScore && (best = i)
     bestScore = Math.max(bestScore, score)
   }
-  if (best < 0) return false
-  return placeAphid(inst, best, grown)
+  return best
 }
 //
 // The aphids the world starts with, `count` of them spread evenly along
@@ -1616,7 +1633,7 @@ function gnawPit(inst, dt) {
   if (!pit.holes.length) return
   let inside = 0
   for (let i = 0; i < inst.lice.length; i++) inst.lice[i].live && isInPit(inst, inst.lice[i]) && inside++
-  pit.gnawing = inside >= PIT_GNAWERS && pit.gnawed < 1
+  pit.gnawing = inside >= PIT_GNAWERS && pit.gnawed < 1 && pit.holes.every(i => inst.holes[i].plug || inst.holes[i].blocked)
   let biters = 0
   for (let i = 0; i < inst.lice.length; i++) {
     const louse = inst.lice[i]
@@ -1723,7 +1740,7 @@ function stride(animal, dt, seen, thought) {
 //
 function homeAphids(inst) {
   let n = 0
-  for (let i = 0; i < inst.aphids.length; i++) inst.aphids[i].live && inst.aphids[i].x > Layout.GUARD_EYE_X && n++
+  for (let i = 0; i < inst.aphids.length; i++) inst.aphids[i].live && Aphid.isAtHome(inst.aphids[i]) && n++
   return n
 }
 function runAphid(inst, aphid, dt) {

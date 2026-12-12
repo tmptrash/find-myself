@@ -181,11 +181,19 @@ const FOOT_NEAR_STEP = 0.02
 // It hisses all the while it attacks the hero (ATTACK_STATES), heard
 // HISS_HEAR px off, and HISS_LINGER s on once it has broken off (a hero
 // hopping beside it is lost and found at every hop: its hiss does not
-// stutter with him).
+// stutter with him). Swimming, its strokes are heard: a take of the water
+// steps (the hero's own splash as he falls into the lake) every
+// STROKE_EVERY s, STROKE_VOLUME loud right by him, gone STROKE_HEAR px off —
+// only under way, STROKE_MIN_SPEED px/s at least (resting in the water by
+// the island, or turning round there, it makes none).
 //
 const ATTACK_STATES = ['hunt', 'lunge']
 const HISS_HEAR = CFG.audio.hear.splash
 const HISS_LINGER = 0.25
+const STROKE_EVERY = 0.8
+const STROKE_MIN_SPEED = 20
+const STROKE_VOLUME = 0.42
+const STROKE_HEAR = CFG.audio.hear.splash
 //
 // A burst closer than this (to the body centre) sends the crawler fleeing.
 //
@@ -293,7 +301,8 @@ export function create(cfg) {
     shearPts: [0, 1].map(() => Array.from({ length: SHEAR_STEPS }, () => ({ x: 0, y: 0 }))),
     footHearable: false,
     footNear: 0,
-    hissLeft: 0
+    hissLeft: 0,
+    strokeIn: 0
   }
   inst.groundAt = x => predatorSurfaceAt(inst, x)
   initBody(inst)
@@ -327,6 +336,7 @@ export function update(inst, dt) {
   const hero = feasting ? null : heroPoint(inst)
   tickMove(inst, dt, hero)
   tickHiss(inst, dt)
+  tickStrokes(inst, dt)
   tickBody(inst, dt)
   const hurry = inst.state === 'lunge' ||
     (feasting && (inst.feastPhase === 'approach' || inst.feastBitePhase === 'forward'))
@@ -528,6 +538,17 @@ function tickHiss(inst, dt) {
   const attacking = ATTACK_STATES.includes(inst.state) && !inst.obj.hidden
   inst.hissLeft = attacking ? HISS_LINGER : Math.max(0, inst.hissLeft - dt)
   Sound.setForestPredatorHiss(inst.sfx, inst.hissLeft > 0 ? Sound.heard(inst.sfx, inst.x, inst.y, HISS_HEAR) : 0)
+}
+//
+// Its strokes in the water (see STROKE_EVERY), from where its head is.
+//
+function tickStrokes(inst, dt) {
+  const stroking = inst.swimming && Math.abs(inst.vx) >= STROKE_MIN_SPEED
+  inst.strokeIn = stroking ? inst.strokeIn - dt : 0
+  if (!stroking || inst.strokeIn > 0 || !inst.sfx || inst.sfx._forestSfxMuted || inst.obj.hidden) return
+  inst.strokeIn = STROKE_EVERY
+  const near = Sound.heard(inst.sfx, inst.x, inst.y, STROKE_HEAR)
+  near > 0 && Sound.playWaterStepsOnce(inst.sfx, STROKE_VOLUME * near)
 }
 
 function isPredatorInView(inst) {

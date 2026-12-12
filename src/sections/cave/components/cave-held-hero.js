@@ -24,7 +24,6 @@ const DENT_PULSE = 1
 const DENT_PULSE_HZ = 2.2
 const HALF = 0.5
 const DEG = 180 / Math.PI
-const LEGS_AT = { x: 0, y: 0, groundY: null }
 
 /**
  * Creates what draws a held hero (its grid and its legs, made once).
@@ -40,7 +39,8 @@ export function create(k) {
     uv: Array.from({ length: count }, () => k.vec2(0, 0)),
     indices: gridIndices(),
     shift: new Float32Array(count * 2),
-    v: k.vec2(0, 0)
+    v: k.vec2(0, 0),
+    legsAt: { x: 0, y: 0, groundY: null, look: null }
   }
   return inst
 }
@@ -53,18 +53,20 @@ export function create(k) {
  * @param {{x: number, y: number}} at - World point of his middle
  * @param {number} angle - How far he leans (degrees)
  * @param {Array<Array<number>>} claws - The fingers on him: a line each, its points' world x, y in turn
+ * @param {Object|null} [look=null] - A look laid over him (Hero.overLook: drawn again over the dark)
  */
-export function onDraw(inst, sprite, at, angle, claws) {
+export function onDraw(inst, sprite, at, angle, claws, look = null) {
   const k = inst.k
   const data = k.getSprite(sprite)?.data
   const frame = data?.frames?.[0]
   if (!frame) return
+  inst.legsAt.look = look
   drawLegs(inst, at, angle, false)
   layGrid(inst, data, frame.q, at, angle)
   inst.shift.fill(0)
   for (const line of claws) dent(inst, line, DENT + DENT_PULSE * Math.sin(k.time() * DENT_PULSE_HZ * Math.PI * 2))
   inst.pts.forEach((p, n) => p.set(p.x + inst.shift[n * 2], p.y + inst.shift[n * 2 + 1]))
-  k.drawPolygon({ pts: inst.pts, uv: inst.uv, indices: inst.indices, tex: frame.tex })
+  k.drawPolygon({ pts: inst.pts, uv: inst.uv, indices: inst.indices, tex: frame.tex, shader: look?.shader, uniform: Hero.framedUniform(k, look, sprite) })
   drawLegs(inst, at, angle, true)
 }
 //
@@ -75,7 +77,7 @@ function drawLegs(inst, at, angle, front) {
   k.pushTransform()
   k.pushTranslate(inst.v.set(at.x, at.y))
   k.pushRotate(angle)
-  Hero.drawStandingHeroLegs(inst.legs, LEGS_AT, front)
+  Hero.drawStandingHeroLegs(inst.legs, inst.legsAt, front)
   k.popTransform()
 }
 //

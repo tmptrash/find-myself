@@ -97,7 +97,9 @@ const LIFE_SIGH_SILENT = 0.001
 // HISS_RASP_LP Hz, HISS_RASP as loud. Its loudness follows what is asked
 // for over HISS_SMOOTH s, dying away over HISS_FADE s (an attack broken off
 // is not cut short); its nodes are let go HISS_RELEASE s after it fell
-// silent.
+// silent. Not asked anew for HISS_HOLD s, it dies away by itself: the
+// game's frames have stopped in the middle of an attack (its tab hidden,
+// its window covered by another) and nobody would ever silence it.
 //
 const HISS_NOISE_SEC = 2
 const HISS_SLIDE = 0.8
@@ -113,6 +115,7 @@ const HISS_RASP = 0.3
 const HISS_SMOOTH = 0.03
 const HISS_FADE = 0.12
 const HISS_RELEASE = 0.6
+const HISS_HOLD = 0.25
 const HALF = 0.5
 //
 // The loudness of the centipede's footfalls eases to a new level over
@@ -789,7 +792,9 @@ export function setForestPredatorFootGain(instance, gain) {
 /**
  * The centipede's hiss, called every frame: starts its voice when asked to
  * be heard, follows the loudness (a new hiss opens with its slide down,
- * see HISS_SLIDE) and lets the voice go a moment after it fell silent.
+ * see HISS_SLIDE) and lets the voice go a moment after it fell silent. A
+ * loudness asked for holds HISS_HOLD s only: with no call after it (the
+ * frames stopped) the hiss dies away by itself.
  * @param {Object} instance - Sound instance from create()
  * @param {number} near - 0 (silent: no attack, or out of earshot) … 1 (attacking right by the hero)
  */
@@ -802,7 +807,14 @@ export function setForestPredatorHiss(instance, near) {
   const now = hiss.ctx.currentTime
   level > 0 && !hiss.on && openHiss(hiss, now)
   hiss.on = level > 0
-  hiss.master.gain.setTargetAtTime(level * CFG.audio.sfx.predatorHiss, now, level > 0 ? HISS_SMOOTH : HISS_FADE)
+  //
+  // The fall planned at the last call is dropped and planned anew, HISS_HOLD
+  // s from now: it comes true only when no call follows.
+  //
+  const gain = hiss.master.gain
+  gain.cancelScheduledValues(now)
+  gain.setTargetAtTime(level * CFG.audio.sfx.predatorHiss, now, level > 0 ? HISS_SMOOTH : HISS_FADE)
+  level > 0 && gain.setTargetAtTime(0, now + HISS_HOLD, HISS_FADE)
   if (level > 0) {
     hiss.quietSince = null
     return

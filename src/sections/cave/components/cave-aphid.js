@@ -147,7 +147,9 @@ const WALL_TILT = 1.5
 //
 // The body's look: where its legs are hinged ([px ahead of its middle, px
 // toward the ground], the far side's three first), how far a step goes
-// and how high; a newcomer grows in over GROW s; the glowing one's light
+// and how high; a newcomer grows in over GROW s and its light comes up
+// over SHINE s (`lit`: a lantern lighting up, not switched on — the dark
+// takes its light by it too, cave-dark.js); the glowing one's light
 // breathes between GLOW_DIM and GLOW_LIT at GLOW_HZ, its feelers set
 // FEELER_AT ahead of its middle, turned FEELER_TURN (the second one
 // FEELER_SPREAD more) and waving FEELER_WAVE rad at FEELER_HZ.
@@ -157,6 +159,7 @@ const FAR_LEGS = 3
 const STRIDE = 4
 const LIFT = 1.4
 const GROW = 1.2
+const SHINE = 2.5
 const GLOW_DIM = 0.3
 const GLOW_LIT = 0.6
 const GLOW_HZ = 0.35
@@ -207,6 +210,7 @@ export function create(cfg) {
     rushing: false,
     dest: -1,
     age: cfg.grown === false ? 0 : GROW,
+    lit: cfg.grown === false ? 0 : 1,
     phase: Math.random() * TAU,
     thinkAt: 0,
     lag: 0,
@@ -298,6 +302,7 @@ export function think(inst, dt, scared) {
  */
 export function onUpdate(inst, dt, seen) {
   inst.age = Math.min(GROW, inst.age + dt)
+  inst.lit = Math.min(1, inst.lit + dt / SHINE)
   inst.turn = Math.min(1, inst.turn + dt / TURN_TIME)
   inst.still = Math.max(0, inst.still - dt)
   if (inst.held) return seen && !inst.placed && carry(inst, dt, false)
@@ -347,6 +352,34 @@ export function toss(inst, fromX) {
 }
 
 /**
+ * Whether it lives on its home's side of the guarding stalk-eye and is
+ * not on its way past it: one of those the chamber keeps (cave-eco.js
+ * counts them). One that has set off for a plant past the eye is none of
+ * them any more, though still on this side of it: counted till it was
+ * over, more and more of them left and the chamber kept fewer than
+ * `way.keep`.
+ * @param {Object} inst - Aphid inst
+ * @returns {boolean}
+ */
+export function isAtHome(inst) {
+  const eye = Layout.GUARD_EYE_X
+  const bound = inst.leaving && inst.dest >= 0 ? inst.hosts[inst.dest] : inst.hosts[inst.host]
+  return inst.x > eye && bound.x > eye
+}
+
+/**
+ * Whether a host is a plant of the glade past the guarding stalk-eye, on
+ * its floor (where the aphids feed once the way is open: a newcomer may
+ * grow there then, cave-eco.js).
+ * @param {Object} host - A host plant
+ * @returns {boolean}
+ */
+export function isGladeHost(host) {
+  const eye = Layout.GUARD_EYE_X
+  return !host.perch && host.floor === guardFloor() && host.x <= eye - GLADE_IN && host.x >= eye - DRIFT_PAST
+}
+
+/**
  * Whether a point is within `r` px of the aphid (what a hunter's mouth
  * tests).
  * @param {Object} inst - Aphid
@@ -382,7 +415,7 @@ export function onDraw(inst, k, parts, view, now) {
   const grown = inst.age / GROW
   const turning = inst.turn < 1
   turning && pushTurned(inst, k, BODY_WIDE, 0)
-  EcoAtlas.drawPart(k, parts.glow, inst.x, inst.y, 0, false, (GLOW_DIM + (GLOW_LIT - GLOW_DIM) * (HALF + HALF * Math.sin(now * GLOW_HZ * TAU + inst.phase))) * grown)
+  EcoAtlas.drawPart(k, parts.glow, inst.x, inst.y, 0, false, (GLOW_DIM + (GLOW_LIT - GLOW_DIM) * (HALF + HALF * Math.sin(now * GLOW_HZ * TAU + inst.phase))) * inst.lit)
   turning && k.popTransform()
   turning && pushTurned(inst, k, undefined, -1)
   drawLegs(inst, k, parts, 0, FAR_LEGS, true, grown)
@@ -625,8 +658,7 @@ function gladeHost(inst) {
   return best
 }
 function isGlade(inst, host) {
-  const eye = Layout.GUARD_EYE_X
-  return !host.perch && host.floor === inst.floor && host.x <= eye - GLADE_IN && host.x >= eye - DRIFT_PAST && canReach(inst, host)
+  return host.floor === inst.floor && isGladeHost(host) && canReach(inst, host)
 }
 //
 // How far a glade's plant is from the nearest glade plant an aphid is on

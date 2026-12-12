@@ -25,7 +25,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg'
 //
 const VIEW_W = 360
 const VIEW_H = 110
-const MAX_VW = 62
+const MAX_VMIN = 62
 const ROOT_X = 24
 const MID_Y = VIEW_H / 2
 const W_BASE = 11
@@ -98,7 +98,7 @@ const HALF = 0.5
 export function create(id) {
   const svg = svgEl('svg', { id, width: VIEW_W, height: VIEW_H, viewBox: `0 0 ${VIEW_W} ${VIEW_H}` })
   svg.style.overflow = 'visible'
-  svg.style.width = `min(${VIEW_W}px, ${MAX_VW}vw)`
+  svg.style.width = `min(${VIEW_W}px, ${MAX_VMIN}vmin)`
   svg.style.height = 'auto'
   const ids = { ball: `${id}-ball`, upper: `${id}-upper` }
   const inst = {

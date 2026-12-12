@@ -74,8 +74,11 @@ const GROUND_SCALE_JITTER = 0.15
 const LAKE_SCALE = 0.3
 //
 // Stones lying on the lake bed (seen through the water): stone, where along
-// the open water (0 = island shore, 1 = tree side) and how far down the bed
-// face (0 = far rim, 1 = front edge).
+// the open water (0 = island shore, 1 = tree side; over 1: under the tree
+// side's undercut bank) and how far down the bed face (0 = far rim, 1 =
+// front edge). The middle ones first, then the heaps along the front edge at
+// its left end and at its right one (each from its farthest stone to its
+// nearest: a nearer one is drawn over a farther).
 //
 const LAKE_BED = [
   { id: 28, t: 0.63, depth: 0.7 },
@@ -85,7 +88,19 @@ const LAKE_BED = [
   { id: 22, t: 0.45, depth: 0.8 },
   { id: 21, t: 0.66, depth: 0.85 },
   { id: 24, t: 0.3, depth: 0.7 },
-  { id: 20, t: 0.15, depth: 0.85 }
+  { id: 20, t: 0.15, depth: 0.85 },
+  { id: 32, t: 0.06, depth: 0.88 },
+  { id: 31, t: 0.2, depth: 0.88 },
+  { id: 22, t: 0.11, depth: 0.95 },
+  { id: 25, t: 0.25, depth: 0.95 },
+  { id: 33, t: 0.21, depth: 0.99 },
+  { id: 30, t: 0.78, depth: 0.86 },
+  { id: 32, t: 1.16, depth: 0.88 },
+  { id: 29, t: 0.91, depth: 0.9 },
+  { id: 27, t: 1.01, depth: 0.94 },
+  { id: 26, t: 1.1, depth: 0.95 },
+  { id: 33, t: 0.72, depth: 0.96 },
+  { id: 21, t: 0.96, depth: 0.98 }
 ]
 //
 // The buried stones on their sheet (px), smallest first.

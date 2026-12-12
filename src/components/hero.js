@@ -743,6 +743,26 @@ export function drawHero(inst) {
 }
 
 /**
+ * The look the hero is drawn again with over what darkens him (see
+ * drawHeroOver): his own look (the mud on him) or, with none, his dimming
+ * shader's — its brightness u_dim `bright` — for a level that draws him
+ * itself the while (bitten, squeezed, held in a hand).
+ * @param {Object} inst - Hero instance
+ * @param {number} bright - How bright he is drawn (0 … 1)
+ * @returns {{shader: string, uniform: Object, frame: boolean, legs: Object|null}}
+ */
+export function overLook(inst, bright) {
+  const base = inst.look ?? dimLookOf(inst.k)
+  inst.overLook ??= { shader: null, frame: false, uniform: {}, legs: null }
+  const over = inst.overLook
+  over.shader = base.shader
+  over.frame = Boolean(base.frame)
+  Object.assign(over.uniform, base.uniform, { u_dim: bright })
+  over.legs = base.legs ? copyLook(inst.overLegs ??= { shader: null, uniform: {} }, base.legs, bright) : null
+  return over
+}
+
+/**
  * Draws the hero again as he looks this frame (his look on him too), whole
  * but only `bright` as bright — over what darkens him, so he is never lost
  * in it (the cave's dark). His look's shader takes its brightness as
@@ -756,7 +776,7 @@ export function drawHero(inst) {
 export function drawHeroOver(inst, bright, hide = null) {
   const own = inst.look
   const clip = inst.clipOut
-  inst.look = overLookOf(inst, bright)
+  inst.look = overLook(inst, bright)
   inst.clipOut = hide ?? clip
   drawHeroPass(inst)
   inst.look = own
@@ -2229,21 +2249,11 @@ function setEyes(u, spots) {
   })
 }
 //
-// The look he is drawn again with (drawHeroOver): his own look (or, with
-// none, DIM_SHADER's) copied into objects of its own, u_dim `bright` —
-// never his look's own uniforms changed (the engine sends a draw's
-// uniforms when it flushes it: set back after, they reached it so).
+// A look copied into an object of its own, its brightness u_dim `bright`
+// (overLook: never the look's own uniforms changed — the engine sends a
+// draw's uniforms when it flushes it: set back after, they reached it
+// so).
 //
-function overLookOf(inst, bright) {
-  const base = inst.look ?? dimLookOf(inst.k)
-  inst.overLook ??= { shader: null, frame: false, uniform: {}, legs: null }
-  const over = inst.overLook
-  over.shader = base.shader
-  over.frame = Boolean(base.frame)
-  Object.assign(over.uniform, base.uniform, { u_dim: bright })
-  over.legs = base.legs ? copyLook(inst.overLegs ??= { shader: null, uniform: {} }, base.legs, bright) : null
-  return over
-}
 function copyLook(into, look, bright) {
   into.shader = look.shader
   Object.assign(into.uniform, look.uniform, { u_dim: bright })

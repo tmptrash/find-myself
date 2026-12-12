@@ -33,11 +33,13 @@ const LOADER_PANEL_SHADOW_OVER_CRT = '0 0 0 1px rgba(216, 228, 236, 0.18), 0 10p
 //
 const EYE_VIEW_W = 360
 //
-// On a narrow screen (a phone held upright) the stalk-eye never takes more
-// than LOADER_MAX_VW of the screen's width, nor the panel's side padding
-// more than LOADER_SIDE_PAD_VW (the SVG keeps its proportions).
+// On a small screen the stalk-eye never takes more than LOADER_MAX_VMIN of
+// the screen's short side — a phone held upright or on its side shows it
+// the same size (by its width alone, on its side it came out half as big
+// again) —, nor the panel's side padding more than LOADER_SIDE_PAD_VW (the
+// SVG keeps its proportions).
 //
-const LOADER_MAX_VW = 62
+const LOADER_MAX_VMIN = 62
 const LOADER_SIDE_PAD_VW = 5
 const EYE_VIEW_H = 96
 const STALK_ROOT_X = 14
@@ -435,7 +437,7 @@ function buildLoaderEyeSvg(colors) {
     viewBox: `0 0 ${EYE_VIEW_W} ${EYE_VIEW_H}`
   })
   svg.style.overflow = 'visible'
-  svg.style.width = `min(${EYE_VIEW_W}px, ${LOADER_MAX_VW}vw)`
+  svg.style.width = `min(${EYE_VIEW_W}px, ${LOADER_MAX_VMIN}vmin)`
   svg.style.height = 'auto'
   const stalkContour = svgEl('path', strokeAttrs(colors.contour, STALK_SEGMENT_W + LOADER_OUTLINE_W * 2))
   const stalkBody = svgEl('path', strokeAttrs(colors.stem, STALK_SEGMENT_W))

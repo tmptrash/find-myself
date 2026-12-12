@@ -68,7 +68,10 @@ const BUOY_BLINK_MAX_INTERVAL = 20
 // height, a frame's move no longer than JOLT_MAX_STEP) knocks it, and not
 // again within JOLT_COOLDOWN. The centipede's head crossing a foot knocks
 // it the same way while it crawls on land (head within JOLT_CRAWLER_BAND of
-// the stalk's ground line). A hero landing on the eye kicks its top joint
+// the stalk's ground line). Each knocks it with his face — the edge he
+// leads with, JOLT_HERO_FACE / JOLT_CRAWLER_FACE px ahead of his middle
+// the way he goes —, the moment that reaches the stalk: by his middle the
+// stalk gave only once half of him was past it already. A hero landing on the eye kicks its top joint
 // (JOLT_TOP_IMPULSE px/s, a random way), and the wave runs down the stalk.
 //
 const JOLT_IMPULSE = 230
@@ -81,6 +84,8 @@ const JOLT_LIGHTER = 0.35
 const JOLT_DAMPING = 3.4
 const JOLT_SUBSTEPS = 2
 const JOLT_HERO_BAND = 46
+const JOLT_HERO_FACE = 13
+const JOLT_CRAWLER_FACE = 16
 const JOLT_HERO_FOOT_DROP = 38
 const JOLT_CRAWLER_BAND = 90
 const JOLT_MAX_STEP = 80
@@ -266,8 +271,8 @@ export function onUpdate(inst, heroX, heroY, dt, sights = [], seesHero = true, p
     updateBuoyBlink(buoy, dt)
     updateBuoyGaze(inst, buoy, seesHero ? heroX : null, heroY, sights, dt)
     buoy.joltCool = Math.max(0, buoy.joltCool - dt)
-    knockBuoy(buoy, prevHeroX, heroX, Math.abs(heroY + JOLT_HERO_FOOT_DROP - buoy.groundY) <= JOLT_HERO_BAND)
-    crawler && knockBuoy(buoy, prevCrawlerX, crawler.x, Math.abs(crawler.y - buoy.groundY) <= JOLT_CRAWLER_BAND)
+    knockBuoy(buoy, prevHeroX, heroX, JOLT_HERO_FACE, Math.abs(heroY + JOLT_HERO_FOOT_DROP - buoy.groundY) <= JOLT_HERO_BAND)
+    crawler && knockBuoy(buoy, prevCrawlerX, crawler.x, JOLT_CRAWLER_FACE, Math.abs(crawler.y - buoy.groundY) <= JOLT_CRAWLER_BAND)
     updateBuoyJolt(buoy, dt)
   })
   inst.prevHeroX = heroX
@@ -700,12 +705,15 @@ export function getChainBuoyEyePos(buoy, time = 0) {
   return points[points.length - 1]
 }
 //
-// The knock: the hero (or the centipede's head) crossing the stalk's foot
-// at ground level kicks the spring along its way.
+// The knock: the hero (or the centipede's head) coming to the stalk's foot
+// at ground level kicks the spring along its way — his leading edge
+// (`face` px ahead of his middle the way he goes, this frame and the
+// last) crossing it.
 //
-function knockBuoy(buoy, prevX, x, onGround) {
+function knockBuoy(buoy, prevX, x, face, onGround) {
   if (!onGround || buoy.joltCool > 0 || prevX === x || Math.abs(x - prevX) > JOLT_MAX_STEP) return
-  if ((prevX - buoy.x) * (x - buoy.x) > 0) return
+  const lead = Math.sign(x - prevX) * face
+  if ((prevX + lead - buoy.x) * (x + lead - buoy.x) > 0) return
   buoy.joltV[0] += Math.sign(x - prevX) * JOLT_IMPULSE
   buoy.joltCool = JOLT_COOLDOWN
 }

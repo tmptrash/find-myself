@@ -126,7 +126,8 @@ const JUMPER_SPREAD = 60
 // for HERO_CALM s) is no fear of theirs; once he moves — runs, jumps — he
 // is their fear again at once, muddy or not. Muddy all over from the pool
 // (cave-mud.js) and standing still so a long while (BAIT_STILL s) in their
-// zone, out of its water, he draws them all,
+// zone — on dry ground or in its water no deeper than to his middle — he
+// draws them all,
 // fearing nothing else then: they land on him, all round his ellipse
 // (HERO_RX × HERO_RY round HERO_MID_DY under his middle), and once
 // FLY_LIFT_SHARE of them sit on him — or FLY_LIFT_LEAST at least and no
@@ -421,6 +422,8 @@ const DREAM_REACH = { right: 206, up: 240 }
 const Z_DREAM = Z_HERO_SEEN + 0.01
 const HERO_SEEN = 0.6
 const HERO_HIDE = 90
+const HOPPER_GLOW = 0.4
+const HOPPER_GLOW_LEAST = 0.02
 const Z_FRAME = CFG.visual.zIndex.ui - 1
 const Z_GIANT_DEBUG = Z_FRAME - 1
 const Z_RAY = Z_GIANT_DEBUG
@@ -1042,6 +1045,7 @@ function build(k, opts) {
     airFor: 0,
     drownLegs: null,
     bittenHero: BittenHero.create(k),
+    heldSeen: { on: false, x: 0, y: 0, lean: 0, claws: null },
     heldHero: null,
     eco: null,
     stone: null,
@@ -1495,13 +1499,14 @@ function fitsDream(inst, at) {
 }
 //
 // Whether the hero draws the flies now (see FLY_SEED): muddy, in their
-// zone, out of the pool's water, not carried already.
+// zone, not in the pool's water deeper than to his middle (wading in its
+// shallows they come for him all the same), not carried already.
 //
 function drawsFlies(inst, hero) {
   const zone = Layout.FLY_ZONE
   if (!hero || !Mud.isBait(inst.mud) || FlyLift.isOn(inst.lift) || !shows(inst, Layers.LAYER.FLIES)) return false
   const feet = hero.y + Layout.HERO_FEET_DY
-  return hero.x > zone.x1 && hero.x < zone.x2 && hero.y > zone.y1 && feet < zone.y2 && !Pool.holds(inst.pool, hero.x, feet)
+  return hero.x > zone.x1 && hero.x < zone.x2 && hero.y > zone.y1 && feet < zone.y2 && !Pool.holds(inst.pool, hero.x, hero.y)
 }
 //
 // All the flies on him: they lift him (no control, no weight: carried
@@ -1510,13 +1515,15 @@ function drawsFlies(inst, hero) {
 // right at his middle the while: his legs keep on the ground under him as
 // long as they reach it and his body with them (Hero.bodyDy; liftDy: how
 // far, as the flies took hold) — the flies ride his body, not his middle
-// (drawFlies).
+// (drawFlies), by whole px as his body's picture lies on them (liftDy
+// and their ride each rounded by itself: the difference rounded, they
+// stepped a px off his outline and back as he rose).
 //
 function liftHero(inst, hero) {
   const flies = inst.flies.filter(Fly.isOnHero)
   if (!flies.length) return
   const h = inst.heroInst
-  inst.liftDy = Hero.bodyDy(h)
+  inst.liftDy = Math.round(Hero.bodyDy(h))
   const char = h.character
   dropOffStep(inst)
   h.controlsDisabled = true
@@ -1719,6 +1726,21 @@ function drawHoppers(inst) {
   for (let i = 0; i < inst.hoppers.length; i++) Hopper.onDraw(inst.hoppers[i], view)
 }
 //
+// The grasshoppers glow a little of themselves: each drawn again over the
+// dark, HOPPER_GLOW as bright where it hides it wholly, less where some
+// light is left (none where it is lit) — no lanterns as the aphids are:
+// they light nothing round them.
+//
+function drawHoppersGlow(inst) {
+  if (!shows(inst, Layers.LAYER.HOPPERS) || !inst.darkHides) return
+  const view = inst.drawView
+  for (let i = 0; i < inst.hoppers.length; i++) {
+    const hopper = inst.hoppers[i]
+    const share = HOPPER_GLOW * inst.darkHides(hopper.x, hopper.y)
+    share > HOPPER_GLOW_LEAST && Hopper.onDrawGlow(hopper, view, share)
+  }
+}
+//
 // The flies drawn over what they are on (Fly.overOf: the hero, the plants
 // in front of him) — each kind in its own pass — or under him. Those
 // carrying him are drawn moved with his body: as far as it stands under
@@ -1731,7 +1753,7 @@ function drawFlies(inst, over) {
   if (!shows(inst, Layers.LAYER.FLIES)) return
   const k = inst.k
   const view = inst.drawView
-  const ride = over === Fly.OVER.HERO && FlyLift.isOn(inst.lift) ? Math.round(Hero.bodyDy(inst.heroInst) - inst.liftDy) : 0
+  const ride = over === Fly.OVER.HERO && FlyLift.isOn(inst.lift) ? Math.round(Hero.bodyDy(inst.heroInst)) - inst.liftDy : 0
   k.pushTransform()
   k.pushTranslate(k.vec2(0, ride))
   for (let i = 0; i < inst.flies.length; i++) Fly.overOf(inst.flies[i]) === over && Fly.onDraw(inst.flies[i], view)
@@ -2624,7 +2646,7 @@ function spotBefore(floor, x0, side, back) {
 // The hero in a stalk-eye's coil: where he stood, his eyes shut, pinched
 // in at the coil the harder it squeezes, shaking.
 //
-function drawCoiledHero(inst) {
+function drawCoiledHero(inst, over = null) {
   const held = inst.coiledHero
   const hero = inst.heroInst
   const sprite = hero && `${hero.spritePrefix}_closed`
@@ -2633,7 +2655,7 @@ function drawCoiledHero(inst) {
   const squeeze = StalkEye.squeezeOf(inst.stalkEyes[held.eye])
   k.pushTransform()
   k.pushTranslate(k.vec2(held.x + (Math.random() * 2 - 1) * HERO_COIL_SHAKE * squeeze, held.y))
-  BittenHero.drawDented(inst.bittenHero, sprite, HERO_COIL_DY, PINCH * squeeze, 0, Hero.HERO_FEET_OFFSET_Y, false, Mud.lookOf(inst.mud, held.y))
+  BittenHero.drawDented(inst.bittenHero, sprite, HERO_COIL_DY, PINCH * squeeze, 0, Hero.HERO_FEET_OFFSET_Y, false, over ?? Mud.lookOf(inst.mud, held.y))
   k.popTransform()
 }
 //
@@ -3406,7 +3428,9 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_OVER_DARK), { draw: () => Drip.onDrawOver(inst.drip) }])
   k.add([k.z(Z_OVER_DARK), { draw: () => Pool.onDrawGlow(inst.pool) }])
   k.add([k.z(Z_OVER_DARK), { draw: () => drawPulsesOver(inst) }])
+  k.add([k.z(Z_OVER_DARK), { draw: () => drawHoppersGlow(inst) }])
   k.add([k.z(Z_HERO_SEEN), { draw: () => drawHeroSeen(inst) }])
+  k.add([k.z(Z_HERO_SEEN), { draw: () => drawTakenSeen(inst) }])
   k.add([k.z(Z_HERO_SEEN), { draw: () => DeathFireflies.onDrawOver(inst.deathFlies, (x, y) => Math.max(0, HERO_SEEN - Dark.lightAt(inst.dark, x, y))) }])
   k.add([k.z(Z_STONE), { draw: () => Stone.onDraw(inst.stone, inst.drawView) }])
   k.add([k.z(Z_NEWTS), { draw: () => Eco.onDrawNewts(inst.eco, inst.drawView) }])
@@ -3433,6 +3457,34 @@ function drawHeroSeen(inst) {
   const hero = heroPos(inst)
   if (!hero || !inst.dark || Dark.lightAt(inst.dark, hero.x, hero.y + HERO_MID_DY) >= HERO_SEEN) return
   Hero.drawHeroOver(inst.heroInst, HERO_SEEN, inst.heroHide)
+}
+//
+// The hero something has — a newt's bite on him, a stalk-eye's coil round
+// him, the climber's hand — over the dark too, as the live hero is
+// (drawHeroSeen): where it leaves him less than HERO_SEEN of his light he
+// is drawn again that bright, as he is drawn there under it (the hand's
+// fingers stay in the dark: he shows pressed in where they lie on him).
+// Left out, he went out the moment he was caught there, and what was done
+// to him was not seen.
+//
+function drawTakenSeen(inst) {
+  const hero = inst.heroInst
+  const held = inst.heldSeen
+  const on = held.on
+  held.on = false
+  if (!hero || !inst.dark) return
+  const sprite = `${hero.spritePrefix}_closed`
+  const bitten = BittenHero.spot(inst.bittenHero)
+  bitten && isLostInDark(inst, bitten) && BittenHero.onDraw(inst.bittenHero, sprite, Hero.overLook(hero, HERO_SEEN))
+  inst.coiledHero && isLostInDark(inst, inst.coiledHero) && drawCoiledHero(inst, Hero.overLook(hero, HERO_SEEN))
+  on && isLostInDark(inst, held) && HeldHero.onDraw(inst.heldHero, sprite, held, held.lean, held.claws, Hero.overLook(hero, HERO_SEEN))
+}
+//
+// Whether the dark leaves the hero, his middle at a point, less than
+// HERO_SEEN of his light.
+//
+function isLostInDark(inst, at) {
+  return Dark.lightAt(inst.dark, at.x, at.y + HERO_MID_DY) < HERO_SEEN
 }
 //
 // What the hero drawn over the dark is not drawn in: the pool's water he
@@ -3694,7 +3746,8 @@ function onNewtFight(inst, x, y) {
 }
 //
 // The climber's jaws at work on what it holds: on a runner or a
-// grasshopper a crunch — the
+// grasshopper a crunch — its shell's crackle alone (with the squashed body
+// under every chew the two sounded together like slate breaking) —, the
 // whole slow bite long, or a short one for a chew; on the hero the bite
 // into his flesh; on a woodlouse the swamp sound (a slice of it, never
 // alike, for a chew), on a newt meat bitten into and torn off, or
@@ -3706,7 +3759,7 @@ function onHaggyJaws(inst, prey, strength, x) {
   if (prey.kind === PREY_HERO) return CaveSound.playBite(inst.caveSound, near)
   if (prey.kind === Eco.KIND && prey.louse) return CaveSound.playSwamp(inst.caveSound, near * (strength < 1 ? SOFT_CHEW : 1), strength < 1)
   if (prey.kind === Eco.KIND) return CaveSound.playFlesh(inst.caveSound, near * (strength < 1 ? SOFT_CHEW : 1), strength < 1)
-  CaveSound.playCrunch(inst.caveSound, near, strength, HaggyPrey.crunchTime(strength))
+  CaveSound.playCrunch(inst.caveSound, near, strength, HaggyPrey.crunchTime(strength), false)
 }
 //
 // The climber's jaws have closed: it has bitten what it holds through
@@ -3764,7 +3817,13 @@ function drawHaggyHeld(inst, prey, at, angle, bites, kick, chew, claws, jaws = n
   const sprite = inst.heroInst && `${inst.heroInst.spritePrefix}_closed`
   if (!sprite || !claws || !inst.dead || inst.respawnAt !== Infinity) return
   inst.heldHero ??= HeldHero.create(inst.k)
-  HeldHero.onDraw(inst.heldHero, sprite, at, Math.cos(angle / DEG) * HELD_HERO_LEAN, claws)
+  const seen = inst.heldSeen
+  seen.on = true
+  seen.x = at.x
+  seen.y = at.y
+  seen.lean = Math.cos(angle / DEG) * HELD_HERO_LEAN
+  seen.claws = claws
+  HeldHero.onDraw(inst.heldHero, sprite, at, seen.lean, claws)
 }
 //
 // The lurker by the left bank: it hunts the hero on the bank (or sinking

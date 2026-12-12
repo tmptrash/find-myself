@@ -65,6 +65,27 @@ const SPRITE = 'cave0-stalk-roots'
 // under the straight way between them (knots BOND_KNOTS apart along it),
 // BOND_W px thick (seeded BOND_SEED).
 //
+//
+// Out of every stalk's foot but the painted eye's (its picture has its
+// roots), beside its root down into the trunk, side roots spread through
+// the soil (LATERALS: each out to its `side`, len..+range px long,
+// dropping `drop` of that as it goes, along LAT_KNOTS — shares of its
+// length out and down — give or take LAT_JITTER px), from LAT_FROM of the
+// foot's width off its middle, LAT_DOWN px under the ground line: the
+// plant rooted wide, its rootlets sprouting from them as from its root.
+//
+const LATERALS = [
+  { side: -1, len: 70, range: 40, drop: 0.55 },
+  { side: -1, len: 46, range: 30, drop: 1.1 },
+  { side: 1, len: 74, range: 40, drop: 0.5 },
+  { side: 1, len: 48, range: 30, drop: 1.05 }
+]
+const LAT_KNOTS = [[0.3, 0.25], [0.62, 0.62], [1, 1]]
+const LAT_JITTER = 6
+const LAT_FROM = 0.3
+const LAT_DOWN = 6
+const LAT_W = 0.55
+const LAT_TIP = 1.2
 const BOND_FROM = 60
 const BOND_SAG = 30
 const BOND_KNOTS = 4
@@ -172,6 +193,7 @@ export function create(cfg) {
   const line = lineFor(cfg.on, cfg.x)
   const root = RootNet.layRoot(rng, cfg.x, cfg.y, cfg.width, cfg.net.lines[line], inSoil)
   markHid(root.main)
+  const laterals = cfg.unseen ? [] : LATERALS.map(spec => lateral(rng, cfg.x, cfg.y, cfg.width, spec))
   const inst = {
     k,
     x: cfg.x,
@@ -184,7 +206,7 @@ export function create(cfg) {
     onPulse: cfg.onPulse ?? null,
     net: cfg.net,
     dries: cfg.dries ?? null,
-    roots: [[root.main]],
+    roots: [[root.main, ...laterals]],
     path: feedPath(root, cfg.net.lines, line),
     pulses: [],
     restUntil: [0],
@@ -356,6 +378,22 @@ export function onDrawOver(inst, hiddenAt) {
   inst.pulses.length && drawPulses(inst, inst.getView(), hiddenAt)
 }
 //
+// A side root out of the stalk's foot (see LATERALS): its knots out
+// `side`-ward and down, wandering, from `from` of the stalk's foot width
+// off its middle; LAT_W of that width at its start, tapering to LAT_TIP
+// px.
+//
+function lateral(rng, x, y, width, spec) {
+  const len = spec.len + rng() * spec.range
+  const x0 = x + spec.side * width * LAT_FROM
+  const y0 = y + LAT_DOWN
+  const knots = LAT_KNOTS.map(([along, down]) => [x0 + spec.side * along * len + (rng() * 2 - 1) * LAT_JITTER, y0 + down * len * spec.drop + (rng() * 2 - 1) * LAT_JITTER])
+  const line = RootNet.growLine(rng, [[x0, y0], ...knots], inSoil)
+  RootNet.widen(line, width * LAT_W, LAT_TIP)
+  markHid(line)
+  return line
+}
+//
 // A stalk-eye's root (its rootlets sprouted) baked with the root system's
 // — and with its drying group's.
 //
@@ -363,7 +401,7 @@ function paintWith(inst, net, root) {
   const rootlets = RootNet.sproutAll(inst.rng, inst.roots[0], RootNet.NECK, keepsRootlet)
   net.branches.push(inst.roots[0])
   net.rootlets.push(...rootlets)
-  inst.dries && (net.dry[inst.dries].roots.push(root.main), net.dry[inst.dries].rootlets.push(...rootlets))
+  inst.dries && (net.dry[inst.dries].roots.push(...inst.roots[0]), net.dry[inst.dries].rootlets.push(...rootlets))
   FADE.groups.includes(inst.dries) && net.dry[inst.dries].feet.push({ x: inst.x, y: inst.y })
 }
 //

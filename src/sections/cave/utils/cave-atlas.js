@@ -48,7 +48,12 @@ import { loadForestGroundElements, forestBuriedElements } from '../../forest/uti
 // plant_mid.png (the pad plant in the lake: stems up from the bed to a
 // flat crown of round leaves lying on the water), plant_right.png (the
 // trumpeter: a body in a ring of leaves with two eyes, a stalk and a
-// funnel on it); plus the
+// funnel on it), plants_big.png (big plants painted on white: clumps
+// growing up — upC —, ones hanging down from a mossy cushion — hangC —,
+// small ones — sproutC; its white cleared as a checker's) and
+// plants_big2.png (big plants growing up — upD — and small ones —
+// sproutD), the forest's stones_ground.png (stones of every size, from
+// pebbles to heaps: field); plus the
 // forest's buried elements
 // (bones, fossils, shells: elements_ground.png, cut by the forest).
 //
@@ -92,7 +97,10 @@ const SHEET = {
   WOODLOUSE: 'woodlouse',
   NEWT_BLIND: 'newtBlind',
   SLUG: 'slug',
-  JUMPERS: 'jumpers'
+  JUMPERS: 'jumpers',
+  BIG: 'plantsBig',
+  BIG2: 'plantsBig2',
+  FIELD_STONES: 'fieldStones'
 }
 //
 // Per sheet: its file, its alpha remap [lo, hi], whether its colour is
@@ -130,7 +138,10 @@ const SHEETS = {
   [SHEET.WOODLOUSE]: { url: 'cave0/compact/woodlouse.webp', checker: true, isolate: { alpha: 128, keep: 1 } },
   [SHEET.NEWT_BLIND]: { url: 'cave0/compact/triton_no_eyes.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
   [SHEET.SLUG]: { url: 'cave0/compact/slug.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
-  [SHEET.JUMPERS]: { url: 'cave0/compact/jumpers.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } }
+  [SHEET.JUMPERS]: { url: 'cave0/compact/jumpers.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
+  [SHEET.BIG]: { url: 'cave0/compact/plants_big.webp', alpha: [40, 200], checker: true, isolate: { alpha: 20, keep: SMALL_KEEP } },
+  [SHEET.BIG2]: { url: 'cave0/compact/plants_big2.webp', alpha: [40, 200], isolate: { alpha: 20, keep: SMALL_KEEP } },
+  [SHEET.FIELD_STONES]: { url: 'forest/compact/stones_ground.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } }
 }
 const BLOCK_URL = 'cave0/compact/ground_block.webp'
 const BYTE_MAX = 255
@@ -1089,7 +1100,161 @@ kitMoss0: [SHEET.SMALL, 33, 16, 245, 95],
   blindNewtGill0: [SHEET.NEWT_BLIND, 1345, 358, 291, 151],
   blindNewtGill1: [SHEET.NEWT_BLIND, 1241, 419, 363, 159],
   blindNewtGill2: [SHEET.NEWT_BLIND, 1268, 555, 327, 137],
-  blindNewtGill3: [SHEET.NEWT_BLIND, 1265, 679, 329, 132]
+  blindNewtGill3: [SHEET.NEWT_BLIND, 1265, 679, 329, 132],
+  hangC0: [SHEET.BIG, 418, 372, 174, 212],
+  hangC1: [SHEET.BIG, 1218, 372, 220, 212],
+  hangC2: [SHEET.BIG, 212, 592, 188, 228],
+  hangC3: [SHEET.BIG, 388, 592, 174, 238],
+  hangC4: [SHEET.BIG, 1262, 590, 182, 220],
+  hangC5: [SHEET.BIG, 2, 592, 210, 208],
+  hangC6: [SHEET.BIG, 560, 588, 170, 206],
+  hangC7: [SHEET.BIG, 730, 588, 180, 226],
+  hangC8: [SHEET.BIG, 910, 588, 180, 210],
+  hangC9: [SHEET.BIG, 1090, 588, 172, 206],
+  upC0: [SHEET.BIG, 0, 6, 336, 190],
+  upC1: [SHEET.BIG, 334, 2, 310, 196],
+  upC2: [SHEET.BIG, 626, 4, 306, 194],
+  upC3: [SHEET.BIG, 920, 2, 228, 190],
+  upC4: [SHEET.BIG, 1136, 2, 310, 194],
+  upC5: [SHEET.BIG, 2, 192, 312, 180],
+  upC6: [SHEET.BIG, 312, 196, 268, 178],
+  upC7: [SHEET.BIG, 580, 192, 296, 180],
+  upC8: [SHEET.BIG, 858, 194, 292, 180],
+  upC9: [SHEET.BIG, 1152, 192, 290, 180],
+  upC10: [SHEET.BIG, 6, 372, 208, 220],
+  upC11: [SHEET.BIG, 208, 372, 216, 220],
+  upC12: [SHEET.BIG, 584, 374, 218, 218],
+  upC13: [SHEET.BIG, 792, 374, 214, 214],
+  upC14: [SHEET.BIG, 1004, 372, 214, 228],
+  upC15: [SHEET.BIG, 2, 800, 210, 170],
+  upC16: [SHEET.BIG, 210, 812, 176, 158],
+  upC17: [SHEET.BIG, 384, 802, 192, 164],
+  upC18: [SHEET.BIG, 578, 802, 222, 168],
+  upC19: [SHEET.BIG, 800, 800, 192, 170],
+  upC20: [SHEET.BIG, 992, 806, 218, 164],
+  upC21: [SHEET.BIG, 1210, 796, 236, 174],
+  sproutC0: [SHEET.BIG, 2, 970, 150, 110],
+  sproutC1: [SHEET.BIG, 152, 970, 110, 110],
+  sproutC2: [SHEET.BIG, 262, 970, 74, 110],
+  sproutC3: [SHEET.BIG, 324, 968, 128, 110],
+  sproutC4: [SHEET.BIG, 452, 968, 130, 110],
+  sproutC5: [SHEET.BIG, 580, 980, 120, 98],
+  sproutC6: [SHEET.BIG, 700, 980, 96, 98],
+  sproutC7: [SHEET.BIG, 786, 974, 82, 102],
+  sproutC8: [SHEET.BIG, 866, 974, 184, 104],
+  sproutC9: [SHEET.BIG, 1044, 970, 124, 110],
+  sproutC10: [SHEET.BIG, 1166, 968, 130, 110],
+  sproutC11: [SHEET.BIG, 1290, 976, 154, 102],
+  upD0: [SHEET.BIG2, 4, 6, 222, 220],
+  upD1: [SHEET.BIG2, 224, 8, 236, 216],
+  upD2: [SHEET.BIG2, 448, 6, 228, 218],
+  upD3: [SHEET.BIG2, 676, 6, 194, 218],
+  upD4: [SHEET.BIG2, 860, 8, 218, 216],
+  upD5: [SHEET.BIG2, 1080, 8, 248, 216],
+  upD6: [SHEET.BIG2, 1316, 4, 216, 220],
+  upD7: [SHEET.BIG2, 4, 236, 238, 202],
+  upD8: [SHEET.BIG2, 234, 232, 202, 204],
+  upD9: [SHEET.BIG2, 438, 232, 216, 202],
+  upD10: [SHEET.BIG2, 660, 236, 220, 198],
+  upD11: [SHEET.BIG2, 882, 236, 188, 198],
+  upD12: [SHEET.BIG2, 1078, 240, 216, 194],
+  upD13: [SHEET.BIG2, 1296, 234, 236, 200],
+  upD14: [SHEET.BIG2, 8, 450, 226, 188],
+  upD15: [SHEET.BIG2, 232, 444, 222, 196],
+  upD16: [SHEET.BIG2, 448, 446, 210, 194],
+  upD17: [SHEET.BIG2, 652, 442, 210, 200],
+  upD18: [SHEET.BIG2, 868, 442, 190, 198],
+  upD19: [SHEET.BIG2, 1056, 440, 274, 200],
+  upD20: [SHEET.BIG2, 1316, 442, 214, 196],
+  upD21: [SHEET.BIG2, 624, 650, 208, 198],
+  upD22: [SHEET.BIG2, 1298, 648, 234, 198],
+  upD23: [SHEET.BIG2, 4, 650, 208, 202],
+  upD24: [SHEET.BIG2, 202, 658, 246, 192],
+  upD25: [SHEET.BIG2, 448, 652, 172, 196],
+  upD26: [SHEET.BIG2, 814, 654, 272, 198],
+  upD27: [SHEET.BIG2, 1090, 650, 204, 200],
+  sproutD0: [SHEET.BIG2, 14, 866, 124, 102],
+  sproutD1: [SHEET.BIG2, 136, 854, 120, 114],
+  sproutD2: [SHEET.BIG2, 264, 860, 116, 108],
+  sproutD3: [SHEET.BIG2, 390, 868, 100, 98],
+  sproutD4: [SHEET.BIG2, 492, 860, 114, 106],
+  sproutD5: [SHEET.BIG2, 598, 856, 136, 112],
+  sproutD6: [SHEET.BIG2, 734, 870, 100, 98],
+  sproutD7: [SHEET.BIG2, 838, 864, 96, 104],
+  sproutD8: [SHEET.BIG2, 934, 856, 112, 112],
+  sproutD9: [SHEET.BIG2, 1052, 866, 86, 102],
+  sproutD10: [SHEET.BIG2, 1144, 856, 134, 112],
+  sproutD11: [SHEET.BIG2, 1288, 862, 102, 106],
+  sproutD12: [SHEET.BIG2, 1396, 858, 132, 110],
+  field0: [SHEET.FIELD_STONES, 24, 76, 74, 48],
+  field1: [SHEET.FIELD_STONES, 120, 80, 54, 42],
+  field2: [SHEET.FIELD_STONES, 196, 20, 48, 40],
+  field3: [SHEET.FIELD_STONES, 198, 78, 62, 46],
+  field4: [SHEET.FIELD_STONES, 286, 76, 80, 56],
+  field5: [SHEET.FIELD_STONES, 320, 22, 42, 36],
+  field6: [SHEET.FIELD_STONES, 392, 82, 62, 36],
+  field7: [SHEET.FIELD_STONES, 484, 82, 54, 42],
+  field8: [SHEET.FIELD_STONES, 508, 18, 50, 42],
+  field9: [SHEET.FIELD_STONES, 566, 80, 64, 38],
+  field10: [SHEET.FIELD_STONES, 644, 18, 44, 42],
+  field11: [SHEET.FIELD_STONES, 658, 80, 56, 42],
+  field12: [SHEET.FIELD_STONES, 740, 78, 60, 46],
+  field13: [SHEET.FIELD_STONES, 772, 22, 42, 36],
+  field14: [SHEET.FIELD_STONES, 826, 78, 66, 44],
+  field15: [SHEET.FIELD_STONES, 918, 74, 86, 48],
+  field16: [SHEET.FIELD_STONES, 1028, 74, 86, 58],
+  field17: [SHEET.FIELD_STONES, 1034, 22, 48, 32],
+  field18: [SHEET.FIELD_STONES, 1140, 74, 86, 58],
+  field19: [SHEET.FIELD_STONES, 1250, 70, 90, 62],
+  field20: [SHEET.FIELD_STONES, 1272, 16, 50, 40],
+  field21: [SHEET.FIELD_STONES, 1350, 22, 48, 32],
+  field22: [SHEET.FIELD_STONES, 1364, 76, 72, 44],
+  field23: [SHEET.FIELD_STONES, 1424, 20, 48, 32],
+  field24: [SHEET.FIELD_STONES, 1460, 76, 96, 56],
+  field25: [SHEET.FIELD_STONES, 1496, 16, 68, 42],
+  field26: [SHEET.FIELD_STONES, 1578, 80, 68, 48],
+  field27: [SHEET.FIELD_STONES, 1588, 14, 60, 46],
+  field28: [SHEET.FIELD_STONES, 18, 150, 104, 76],
+  field29: [SHEET.FIELD_STONES, 18, 250, 160, 92],
+  field30: [SHEET.FIELD_STONES, 140, 146, 106, 80],
+  field31: [SHEET.FIELD_STONES, 202, 244, 176, 94],
+  field32: [SHEET.FIELD_STONES, 266, 152, 96, 66],
+  field33: [SHEET.FIELD_STONES, 386, 148, 100, 78],
+  field34: [SHEET.FIELD_STONES, 400, 248, 136, 90],
+  field35: [SHEET.FIELD_STONES, 508, 146, 100, 76],
+  field36: [SHEET.FIELD_STONES, 552, 244, 190, 104],
+  field37: [SHEET.FIELD_STONES, 630, 144, 102, 72],
+  field38: [SHEET.FIELD_STONES, 752, 148, 106, 66],
+  field39: [SHEET.FIELD_STONES, 756, 232, 158, 114],
+  field40: [SHEET.FIELD_STONES, 882, 144, 108, 66],
+  field41: [SHEET.FIELD_STONES, 932, 230, 146, 128],
+  field42: [SHEET.FIELD_STONES, 1010, 150, 114, 64],
+  field43: [SHEET.FIELD_STONES, 1098, 242, 178, 104],
+  field44: [SHEET.FIELD_STONES, 1142, 152, 112, 66],
+  field45: [SHEET.FIELD_STONES, 1274, 150, 110, 72],
+  field46: [SHEET.FIELD_STONES, 1286, 240, 162, 106],
+  field47: [SHEET.FIELD_STONES, 1410, 154, 96, 70],
+  field48: [SHEET.FIELD_STONES, 1466, 244, 174, 104],
+  field49: [SHEET.FIELD_STONES, 1526, 148, 128, 76],
+  field50: [SHEET.FIELD_STONES, 16, 362, 212, 108],
+  field51: [SHEET.FIELD_STONES, 258, 364, 166, 98],
+  field52: [SHEET.FIELD_STONES, 448, 372, 182, 90],
+  field53: [SHEET.FIELD_STONES, 656, 364, 166, 90],
+  field54: [SHEET.FIELD_STONES, 846, 364, 170, 94],
+  field55: [SHEET.FIELD_STONES, 1040, 376, 178, 84],
+  field56: [SHEET.FIELD_STONES, 1240, 364, 166, 98],
+  field57: [SHEET.FIELD_STONES, 1430, 368, 232, 98],
+  field58: [SHEET.FIELD_STONES, 10, 482, 234, 148],
+  field59: [SHEET.FIELD_STONES, 256, 474, 246, 156],
+  field60: [SHEET.FIELD_STONES, 534, 468, 250, 166],
+  field61: [SHEET.FIELD_STONES, 814, 474, 266, 144],
+  field62: [SHEET.FIELD_STONES, 1116, 476, 264, 154],
+  field63: [SHEET.FIELD_STONES, 1404, 474, 258, 174],
+  field64: [SHEET.FIELD_STONES, 8, 638, 326, 258],
+  field65: [SHEET.FIELD_STONES, 340, 654, 278, 236],
+  field66: [SHEET.FIELD_STONES, 634, 622, 352, 280],
+  field67: [SHEET.FIELD_STONES, 992, 654, 284, 230],
+  field68: [SHEET.FIELD_STONES, 1270, 672, 392, 216]
 }
 const sheets = new Map()
 const pieces = new Map()
@@ -1108,11 +1273,10 @@ let loading = null
 //
 export const GROUND_ROCKS = pieceNames('ground')
 export const ROCKS = pieceNames('rock')
-export const JOINT_MOUNDS = pieceNames('jointMound')
+export const FIELD_STONES = pieceNames('field')
 export const JOINT_BEDS = pieceNames('jointBed')
 export const JOINT_LOOSE = [...pieceNames('jointWedge'), ...pieceNames('jointPatch')]
 export const GROUND_ARCS = pieceNames('groundArc')
-export const GROUND_HEAPS = pieceNames('groundHeap')
 export const TOPS = pieceNames('top')
 export const FLOATS = pieceNames('float')
 

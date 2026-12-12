@@ -101,6 +101,8 @@ const PICTURES = [
   { src: 'cave0/plant_right.png', scale: 0.5 },
   { src: 'cave0/plants.png', scale: 0.75 },
   { src: 'cave0/plants2.png', scale: 0.6 },
+  { src: 'cave0/plants_big.png', scale: 0.65, checker: true },
+  { src: 'cave0/plants_big2.png', scale: 0.65 },
   { src: 'cave0/platforms.png', scale: 0.2, keep: [[361, 937, 559, 286]] },
   { src: 'cave0/roots.png', scale: 0.65 },
   { src: 'cave0/runner.png', scale: 0.15 },

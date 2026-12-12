@@ -466,7 +466,7 @@ export const CFG = {
           algae: PALETTE.green1,
           algaeLight: PALETTE.green3,
           algaeDark: PALETTE.green0,
-          algaeRoot: '#363937'         // The small roots at a blade's foot: a dark grey, nothing green under the bed's line
+          algaeRoot: '#5c6166'         // The small roots at a blade's foot: a cool grey (no brown under the water's tint), nothing green under the bed's line
         },
         //
         // Water flower by the left big tree: a soft, see-through

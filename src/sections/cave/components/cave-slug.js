@@ -404,6 +404,35 @@ export function onDraw(inst, view) {
 }
 
 /**
+ * Whether it is wrapped round something (cling).
+ * @param {Object} inst - Slug inst
+ * @returns {boolean}
+ */
+export function isClinging(inst) {
+  return inst.state === STATE.CLING
+}
+
+/**
+ * Draws its body once more, `bright` as bright as it is and `opacity` of
+ * itself (over the dark, as bright as what it clings to is drawn there).
+ * @param {Object} inst - Slug inst
+ * @param {{left: number, top: number, right: number, bottom: number}} view - Visible world rect
+ * @param {number} bright - Its colours' share (0 … 1)
+ * @param {number} opacity - How much of it shows (0 … 1)
+ */
+export function onDrawLit(inst, view, bright, opacity) {
+  const k = inst.k
+  const frame = k.getSprite(SPRITE_BODY)?.data?.frames?.[0]
+  if (!frame || !inst.laid || opacity <= 0 || !nearView(inst, view)) return
+  inst.litTint ??= k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX)
+  inst.litTint.r = Math.round(inst.tint.r * bright)
+  inst.litTint.g = Math.round(inst.tint.g * bright)
+  inst.litTint.b = Math.round(inst.tint.b * bright)
+  inst.back.length && k.drawPolygon({ pts: inst.pts, uv: inst.uv, indices: inst.back, tex: frame.tex, color: inst.litTint, opacity })
+  inst.front.length && k.drawPolygon({ pts: inst.pts, uv: inst.uv, indices: inst.front, tex: frame.tex, color: inst.litTint, opacity })
+}
+
+/**
  * Its body for the dark's shadows (see SHADE_SPANS), as onUpdate laid it
  * and onDraw drew its stalks, written to `out` from its start: each part a
  * capsule, all with one foot (the ground's Y under its sole's lowest

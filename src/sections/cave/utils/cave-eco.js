@@ -656,6 +656,15 @@ export function pitGnawed(inst) {
 }
 
 /**
+ * Whether the woodlice in the pit gnaw at its stalk-eye's roots now.
+ * @param {Object} inst - The world
+ * @returns {boolean}
+ */
+export function isPitGnawing(inst) {
+  return inst.pit.gnawing
+}
+
+/**
  * Whether the pit's stalk-eye is dying: its roots being gnawed this
  * frame, no more than PIT_THROES s of gnawing left till they are through.
  * @param {Object} inst - Eco inst
@@ -1530,9 +1539,9 @@ function placeLouse(inst, slot, at) {
 // A newt by a free hole of its kind — one out of sight where there is
 // one, so none is seen coming out of nothing; with every hole taken, out
 // on the floor by any of them; false when its slot is taken. A newcomer
-// comes in from far off, up the newts' tunnel (Burrow's newt `tunnel`
-// hole: from out of the world to the right, under the pool) — never out
-// of a burrow in the cave; none while a newt is in the tunnel.
+// comes in from far off, up the newts' tunnel where the cave has one
+// (Burrow's newt `tunnel` hole) — none while a newt is in it; else up one
+// of their burrows out of sight.
 //
 function addNewt(inst, newcomer) {
   const slot = freeSlot(inst, false)

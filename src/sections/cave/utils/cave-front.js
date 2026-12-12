@@ -1,4 +1,3 @@
-import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from './cave-atlas.js'
@@ -208,6 +207,6 @@ function paintCell(ctx, cell, i) {
   ctx.clip()
   ctx.translate(cell.ax - cell.x, cell.ay - cell.y)
   const stone = cell.stone
-  Earth.restStone(ctx, createSeededRandom(GRAIN_SEED + i), stone, stone.surface, x => Platform.surfaceAt(stone.p, x))
+  Earth.restStone(ctx, stone, x => Platform.surfaceAt(stone.p, x))
   ctx.restore()
 }

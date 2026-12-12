@@ -304,11 +304,18 @@ const STALK_VEIN = { w: 1.1, wave: 0.45, apart: 1.7 }
 const VEIN_ON_SMOOTH = { ...STALK_VEIN, apart: STALK_VEIN.apart / SMOOTH }
 const CULL_PAD = 80
 //
-// Over the dark it is drawn as one (FadeLayer: whole, then as much as the
-// dark hides it) within the rect round its stalk, loops and eye, GLOW_PAD
-// px out for its thorns and leaves — down to its root's top.
+// Over the dark it is drawn as one (FadeLayer: whole) within the rect
+// round its stalk, loops and eye, GLOW_PAD px out for its thorns and
+// leaves — down to its root's top — never see-through: whole once the
+// dark hides SEEN_TO of it at its middle (coming in from SEEN_FROM: where
+// the dark hides less, it is seen by the light there), as bright as its
+// roots' glow makes it in the dark (its colours dimmed toward that as the
+// dark deepens: a tint of its own, set a frame).
 //
 const GLOW_PAD = 26
+const SEEN_FROM = 0.3
+const SEEN_TO = 0.45
+const BYTE_MAX = 255
 //
 // Never under the soil (cfg.groundAt: its floor's top): prey lying all
 // under that top (more than BURY_SLACK px: gone down a burrow) it neither
@@ -435,6 +442,8 @@ export function create(cfg) {
     loopCount: 0,
     glowFn: null,
     glowRect: null,
+    glowTint: null,
+    glowLook: { seen: 0, bright: 1 },
     run: [],
     tipW: W_TIP * scale,
     surge: -1,
@@ -574,6 +583,17 @@ export function blind(inst, atOnce = false) {
   else coil === STAGE.LUNGE && startRetract(inst)
   inst.thrash = atOnce ? 0 : THRASH
   inst.thrashIn = 0
+}
+
+/**
+ * It suffers as the blinded one thrashes (see THRASH; its throes, dying,
+ * over it): told every frame whether something gnaws at its roots — on
+ * at full strength the while, dying down once it stops.
+ * @param {Object} inst - Stalk-eye inst
+ * @param {boolean} on - Its roots are being gnawed
+ */
+export function suffer(inst, on) {
+  on && !inst.still && (inst.thrash = THRASH)
 }
 
 /**
@@ -844,8 +864,9 @@ export function onDrawOverPrey(inst) {
  * not glow): all of it once more over the dark — its stalk, thorns,
  * leaves, loops and eye alike, none of it brighter than the rest, drawn
  * as one (FadeLayer: no part of it seen through another, its shut lid
- * over its eye as it is) — as much as the dark hides it at its middle,
- * less as it withers; from the line its root ends at on up
+ * over its eye as it is) and never see-through (see SEEN_FROM) — as dim
+ * as the dark and its roots' glow make it there, dimmer as it withers;
+ * from the line its root ends at on up
  * (RootNet.TOP_IN: the root glows up to there, no part of the two lies
  * over the other). It lights nothing round it. Call after its own draw
  * (as posed this frame).
@@ -854,12 +875,29 @@ export function onDrawOverPrey(inst) {
  * @param {number} glow - How bright its roots glow now (share of their own colours)
  */
 export function onDrawGlow(inst, hiddenAt, glow) {
+  inst.glowLook.seen = 0
   if (inst.art || inst.hidden || isOutOfView(inst)) return
   const mid = inst.reach[Math.floor(SEGMENTS * HALF)]
-  const share = glow * hiddenAt(mid.x, mid.y) * (1 - inst.dry)
-  if (share <= 0) return
+  const hidden = hiddenAt(mid.x, mid.y)
+  const seen = Math.max(0, Math.min(1, (hidden - SEEN_FROM) / (SEEN_TO - SEEN_FROM)))
+  if (seen <= 0) return
+  inst.glowLook.seen = seen
+  inst.glowLook.bright = 1 - hidden * (1 - glow * (1 - inst.dry))
+  const bright = Math.round(BYTE_MAX * inst.glowLook.bright)
+  inst.glowTint ??= inst.k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX)
+  inst.glowTint.r = inst.glowTint.g = inst.glowTint.b = bright
   inst.glowFn ??= () => drawWhole(inst)
-  FadeLayer.drawFaded(inst.k, glowRect(inst), share, inst.glowFn)
+  FadeLayer.drawFaded(inst.k, glowRect(inst), seen, inst.glowFn, false, inst.glowTint)
+}
+
+/**
+ * How it was drawn over the dark this frame (onDrawGlow): how much of it
+ * shows there and how bright (shares 0 … 1; seen 0: not drawn there).
+ * @param {Object} inst - Stalk-eye inst
+ * @returns {{seen: number, bright: number}}
+ */
+export function glowLook(inst) {
+  return inst.glowLook
 }
 
 /**

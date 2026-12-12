@@ -26,6 +26,17 @@ import { lookOf } from './cave-view.js'
 // along a lip (LIP_W px, LIP_GAIN), the deeper layer under every edge
 // shadowed (SHADOW_W px, SHADOW_DARK; less under a lit edge): steps of
 // soil, no stalactites.
+// Big tangled roots hang on it from every ceiling (ROOTS): one about every
+// gap..+gapRange px along it (where soil over open air is found, looked
+// for every LOOK_STEP px down a column), down len..+lenRange px on a
+// wandering way (STEP px a step, turning up to WANDER rad, drawn back
+// toward straight down by DOWN of its turn), as thick as width..+range at
+// its top tapering to TIP of that, forking now and then (FORK a step:
+// a branch BRANCH of its length and width turned FORK_TURN..+RANGE off it,
+// BRANCH_DEPTH forks deep at the most) — in two layers for depth: FAR_SHARE
+// of them far (rootFar, softened by FAR_BLUR px, FAR_ALPHA strong, thicker
+// by FAR_WIDE), the rest near (rootNear, sharp, NEAR_ALPHA). Painted on
+// the picture once with it, before its grain.
 // The picture of the whole world is painted once per page, BAKE_DOWN
 // times smaller (drawn smooth), film-grained. Each live k lays it on its
 // layer (the window plus SPEED of the camera's travel, per axis; an axis
@@ -38,7 +49,7 @@ import { lookOf } from './cave-view.js'
 // a column it crosses.
 //
 const COLORS = CAVE_CFG.backdrop
-const SPRITE_PREFIX = 'cave0-backdrop-v15-'
+const SPRITE_PREFIX = 'cave0-backdrop-v16-'
 const SPEED = 0.7
 const BAKE_DOWN = 2
 const TILE_MAX = 2048
@@ -87,6 +98,24 @@ const STONE_CLOSEST = 1
 const RGBA = 4
 const RGB = 3
 const HALF = 0.5
+const ROOTS = { gap: 180, gapRange: 260, len: 160, lenRange: 320, width: 9, widthRange: 9 }
+const ROOT_SEED = 9103
+const LOOK_STEP = 6
+const STEP = 7
+const WANDER = 0.22
+const DOWN = 0.18
+const TIP = 0.12
+const FORK = 0.06
+const BRANCH = 0.55
+const FORK_TURN = 0.5
+const FORK_TURN_RANGE = 0.7
+const BRANCH_DEPTH = 2
+const FAR_SHARE = 0.55
+const FAR_BLUR = 3
+const FAR_ALPHA = 0.45
+const FAR_WIDE = 1.5
+const NEAR_ALPHA = 0.75
+const BIG_SEED = 1e6
 const TAU = Math.PI * 2
 const FAR = 1e9
 const layerFor = new WeakMap()
@@ -246,6 +275,7 @@ function picture() {
   const rng = createSeededRandom(NOISE_SEED)
   grade(image.data, out, into, BANDS.map(() => noiseGrid(rng, w, h)), w, h)
   ctx.putImageData(image, 0, 0)
+  paintRoots(ctx)
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
   baked = canvas
   return baked
@@ -424,4 +454,61 @@ function upward(out, p, x, y, w, h) {
   const gy = out[p - w] - out[p + w]
   const len = Math.hypot(gx, gy)
   return len > 0 ? Math.max(0, gy / len) : 0
+}
+//
+// The big roots on the back wall (see ROOTS): from every ceiling found,
+// the far ones first (softened), then the near ones.
+//
+function paintRoots(ctx) {
+  const rng = createSeededRandom(ROOT_SEED)
+  const roots = rootStarts(rng).map(start => ({ ...start, far: rng() < FAR_SHARE, len: ROOTS.len + rng() * ROOTS.lenRange, width: ROOTS.width + rng() * ROOTS.widthRange, seed: rng() }))
+  ctx.save()
+  ctx.lineCap = 'round'
+  ctx.filter = `blur(${FAR_BLUR}px)`
+  ctx.globalAlpha = FAR_ALPHA
+  ctx.strokeStyle = COLORS.rootFar
+  roots.forEach(root => root.far && growRoot(ctx, createSeededRandom(Math.floor(root.seed * BIG_SEED)), root.x, root.y, Math.PI * HALF, root.len, root.width * FAR_WIDE, 0))
+  ctx.filter = 'none'
+  ctx.globalAlpha = NEAR_ALPHA
+  ctx.strokeStyle = COLORS.rootNear
+  roots.forEach(root => root.far || growRoot(ctx, createSeededRandom(Math.floor(root.seed * BIG_SEED)), root.x, root.y, Math.PI * HALF, root.len, root.width, 0))
+  ctx.restore()
+}
+//
+// Where roots hang from (see ROOTS): along the world, at each X every
+// ceiling over open air down its column.
+//
+function rootStarts(rng) {
+  const starts = []
+  for (let x = rng() * ROOTS.gap; x < Layout.WORLD_W; x += ROOTS.gap + rng() * ROOTS.gapRange) {
+    let soil = true
+    for (let y = 0; y < Layout.WORLD_H; y += LOOK_STEP) {
+      const now = Surface.isSoil(x, y)
+      soil && !now && starts.push({ x, y })
+      soil = now
+    }
+  }
+  return starts
+}
+//
+// One root from (x, y) on its way (`angle`), `len` px long, `width` px
+// thick at its top: its steps, tapering, its forks.
+//
+function growRoot(ctx, rng, x, y, angle, len, width, depth) {
+  const steps = Math.ceil(len / STEP)
+  let a = angle
+  for (let i = 0; i < steps; i++) {
+    const u = i / steps
+    a += (rng() * 2 - 1) * WANDER + (Math.PI * HALF - a) * DOWN
+    const nx = x + Math.cos(a) * STEP
+    const ny = y + Math.sin(a) * STEP
+    ctx.lineWidth = width * (1 - (1 - TIP) * u)
+    ctx.beginPath()
+    ctx.moveTo(x, y)
+    ctx.lineTo(nx, ny)
+    ctx.stroke()
+    depth < BRANCH_DEPTH && rng() < FORK && growRoot(ctx, rng, nx, ny, a + (rng() < HALF ? -1 : 1) * (FORK_TURN + rng() * FORK_TURN_RANGE), len * (1 - u) * BRANCH, ctx.lineWidth * BRANCH, depth + 1)
+    x = nx
+    y = ny
+  }
 }

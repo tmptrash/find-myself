@@ -5,6 +5,7 @@ import { getRGB } from '../../../utils/helper.js'
 import * as Lake from '../../../components/lake.js'
 import * as Water from '../../../components/water.js'
 import { CAVE_CFG } from '../cfg.js'
+import * as Atlas from './cave-atlas.js'
 import * as CaveGlow from './cave-glow.js'
 import * as Layout from './cave-layout.js'
 import * as Platform from './cave-platform.js'
@@ -56,6 +57,7 @@ const SAND_PAD = 8
 const SAND_SEED = 7750
 const SAND_GRAIN_SEED = 7760
 const SAND_SPRITE = 'cave0-pool-sand-v1'
+const PEBBLE_SINK = 0.3
 const ALGAE = [{ t: 0.3, kind: 'grass' }, { t: 0.78, kind: 'grass' }]
 //
 // It glows a little (the silt stirring in it): in the dark a faint lamp
@@ -121,6 +123,7 @@ export function create(k) {
  * @param {number} cfg.x1 - Its left end (world X)
  * @param {number} cfg.x2 - Its right end (world X)
  * @param {number} cfg.level - The water's surface over it (world Y)
+ * @param {{names: Array<string>, count: number, h: number, range: number, pad: number}} [cfg.pebbles] - Pebbles strewn over the sand (`count` of `names`, h..+range px tall, none within `pad` px of its ends)
  * @returns {{x1: number, y1: number, x2: number, y2: number}} The picture's world box
  */
 export function bakeSand(k, cfg) {
@@ -132,7 +135,9 @@ export function bakeSand(k, cfg) {
   canvas.height = box.y2 - box.y1
   const ctx = canvas.getContext('2d')
   ctx.translate(-box.x1, -box.y1)
-  Sand.paint(ctx, createSeededRandom(cfg.seed), cfg.look, cfg.bedAt, cfg.x1, cfg.x2)
+  const rng = createSeededRandom(cfg.seed)
+  Sand.paint(ctx, rng, cfg.look, cfg.bedAt, cfg.x1, cfg.x2)
+  cfg.pebbles && strewPebbles(ctx, rng, cfg)
   applyForestFilmGrainToCanvas(canvas, cfg.grainSeed)
   k.loadSprite(cfg.sprite, canvas, { singular: true, filter: 'linear' })
   return box
@@ -169,15 +174,16 @@ export function bankUnder(k, x1, x2, level) {
  * @param {number} x1 - Where to look from (world X)
  * @param {number} x2 - Where to look to (world X)
  * @param {number} level - The surface (world Y)
+ * @param {number} [wet=WET] - How far it fills down into the soil (px, its seam torn as the soil's: none under BED_OVERLAP but where the water over it is shallower)
  * @returns {Array<{x: number, top: number, y: number}>}
  */
-export function columnsUnder(x1, x2, level) {
+export function columnsUnder(x1, x2, level, wet = WET) {
   const columns = []
   for (let x = Math.floor(x1); x <= x2; x++) {
     let bed = level
     while (bed < level + BED_LOOK && !Surface.isSoil(x, bed)) bed++
     const deep = bed - level
-    deep > SHALLOW && columns.push({ x, top: level, y: bed + Math.min(deep, Math.max(BED_OVERLAP, WET + seamFringeOffset(x, WET_SEAM))) })
+    deep > SHALLOW && columns.push({ x, top: level, y: bed + Math.min(deep, Math.max(Math.min(wet, BED_OVERLAP), wet + seamFringeOffset(x, WET_SEAM))) })
   }
   return columns
 }
@@ -282,4 +288,16 @@ export function onDrawBed(inst, view) {
  */
 export function onDraw(inst, view) {
   Water.onDraw(inst.water, view) && Water.onDrawHighlights(inst.water)
+}
+//
+// Pebbles over a pool's sand (bakeSand's `pebbles`): each sunk PEBBLE_SINK
+// of its height into the sand's top where it lies.
+//
+function strewPebbles(ctx, rng, cfg) {
+  const { names, count, h, range, pad } = cfg.pebbles
+  for (let i = 0; i < count; i++) {
+    const x = cfg.x1 + pad + rng() * (cfg.x2 - cfg.x1 - pad * 2)
+    const tall = h + rng() * range
+    Atlas.drawPiece(ctx, names[Math.floor(rng() * names.length)], x, Sand.topAt(cfg.look, cfg.bedAt, x) + tall * PEBBLE_SINK, tall, { flip: rng() < HALF })
+  }
 }

@@ -206,8 +206,9 @@ const PRONG_JOIN_PAD = 6
 // The corridor's floor (world Y's): level under the lake (a small mound
 // under its middle stalk-eye), then from the tongue's root a long slope up
 // through the chamber — never steeper than the hero walks (cave-ground.js
-// WALK_MAX_SLOPE) — up onto a high mound under the chamber's stalk-eye,
-// with a deep hollow right of it, its bottom a long level run (a woodlouse's ball
+// WALK_MAX_SLOPE) — up onto a high mound under the chamber's stalk-eye
+// (its sides uneven: short steep runs and small shelves by turns, no round
+// dome), with a deep hollow right of it, its bottom a long level run (a woodlouse's ball
 // rolling down the slope stops there, short of the eye, never rolling on
 // past it), steeper again on up to a crest (PASSAGE_CREST_X: a short level run)
 // under the right wall, past it down into a basin at the wall's foot —
@@ -215,7 +216,7 @@ const PRONG_JOIN_PAD = 6
 //
 export const GUARD_EYE_X = 2925
 const PASSAGE_CREST_X = 4100
-const PASSAGE_TOP = [[0, 1872], [180, 1868], [420, 1874], [640, 1868], [860, 1872], [1080, 1878], [1300, 1870], [1500, 1876], [1660, 1866], [1740, 1830], [1800, 1816], [1860, 1830], [1940, 1868], [2150, 1878], [2280, 1860], [2420, 1802], [2560, 1730], [2700, 1656], [2815, 1606], [2865, 1556], [2897, 1492], [GUARD_EYE_X, 1462], [2953, 1468], [2983, 1532], [3015, 1586], [3045, 1598], [3150, 1598], [3230, 1552], [3330, 1491], [3450, 1412], [3600, 1328], [3750, 1250], [3880, 1182], [3990, 1130], [4045, 1108], [PASSAGE_CREST_X, 1105], [4130, 1108], [4195, 1145], [4232, 1200], [4268, 1230], [4320, 1240], [WORLD_W, 1242]]
+const PASSAGE_TOP = [[0, 1872], [180, 1868], [420, 1874], [640, 1868], [860, 1872], [1080, 1878], [1300, 1870], [1500, 1876], [1660, 1866], [1740, 1830], [1800, 1816], [1860, 1830], [1940, 1868], [2150, 1878], [2280, 1860], [2420, 1802], [2560, 1730], [2700, 1656], [2760, 1634], [2790, 1627], [2815, 1606], [2836, 1597], [2852, 1576], [2866, 1561], [2878, 1537], [2890, 1518], [2900, 1501], [2912, 1479], [GUARD_EYE_X, 1462], [2938, 1465], [2950, 1475], [2958, 1491], [2970, 1500], [2982, 1527], [2994, 1546], [3008, 1565], [3020, 1584], [3045, 1598], [3150, 1598], [3230, 1552], [3330, 1491], [3450, 1412], [3600, 1328], [3750, 1250], [3880, 1182], [3990, 1130], [4045, 1108], [PASSAGE_CREST_X, 1105], [4130, 1108], [4195, 1145], [4232, 1200], [4268, 1230], [4320, 1240], [WORLD_W, 1242]]
 //
 // The basin holds water (cave-pool.js): its surface at `level` — under
 // the crest's top, so it never spills over — from where the basin's floor
@@ -252,6 +253,12 @@ export const JUMPER_TOP = POCKET_POOL.level - JUMPER_ABOVE_POOL
 // the most — no seam through the soil there).
 //
 const SHAFT_X = 300
+//
+// The corridor's free left end rounds off down into the shaft: nothing of
+// its pieces stands up over its top there (PASSAGE_END_CLIP: up to `to`,
+// `along` px under its top line).
+//
+const PASSAGE_END_CLIP = { to: SHAFT_X + 62, along: 15 }
 const DEPTHS_END = 4250
 const JOIN_EDGE_PAD = 20
 const DEPTHS_JOIN_PAD = 140
@@ -316,10 +323,10 @@ const DEPTHS_TOP = [...DEPTHS_SLOPE, [PIT.x1, 2800], [1540, 2806], [PIT.x, 2800]
 // The glowing pool in the depths' floor right of the stone's rise: its
 // surface at `y`, its water where the bowl's soil lies under it (round
 // `x`, from bank to bank: cave-glow-pool.js) — x1 and x2 where its banks
-// come up out of it. A foot of the hero in it scares him; kept in, or
-// fallen in, he sinks in it and dies (he comes back at backL or backR,
-// the bank he came from); he crosses over it by the rock hanging there
-// (POOL_ROCK). A woodlouse rolled into it glows from then — his lamp for
+// come up out of it. A foot of the hero in it scares him, and kept in
+// it he breaks into his fireflies; walked out into its middle, or fallen
+// in, he sinks in it and dies (he comes back at backL or backR, the bank
+// he came from). A woodlouse rolled into it glows from then — his lamp for
 // the dark past it — and walks its bed out to its left bank (`out` px
 // past x1: cave-woodlouse.js), into `keepL`; only one shoved on out of it
 // by its right bank (a row of balls pushed through it) is out on that
@@ -357,14 +364,12 @@ export const UPPER_LAKE = { x1: 3720, x2: 4304, outlets: [3815, 3905, 3990, 4075
 const PERCH_X = 410
 const PERCH_Y = 688
 //
-// A rock hangs over the glowing pool (POOL_ROCK: a hop up from either
-// bank, a hop down to the other). The rocks hanging over the stakes (9): from the passage's end across to
+// The rocks hanging over the stakes (9): from the passage's end across to
 // the far wall, each within a hop of the last (no more than 95 px between
 // their ends, no more than 50 px up from one to the next), none at the
 // height of its neighbours (all the perch's own rock, the one piece of
 // its sheet the compact pictures keep: scripts/compact-assets.js).
 //
-const POOL_ROCK = { id: 'poolRock', x: 2333, y: 2738, w: 66, piece: 'float3', kind: K.FLOAT, seed: 77 }
 const PIT_ROCKS = [
   { id: 'pitRock0', x: 3292, y: 2776, w: 84, piece: 'float3', kind: K.FLOAT, seed: 71 },
   { id: 'pitRock1', x: 3452, y: 2728, w: 72, piece: 'float3', kind: K.FLOAT, seed: 72 },
@@ -419,12 +424,12 @@ export const PLATFORMS = [
     y: PASSAGE_TOP[0][1],
     top: PASSAGE_TOP,
     bottom: PASSAGE_UNDER,
+    topClip: PASSAGE_END_CLIP,
     edgeGap: { x1: DEPTHS_END - JOIN_EDGE_PAD, x2: WORLD_W, y1: DEPTHS_MEET_Y - JOIN_EDGE_PAD, y2: WORLD_H * 2 },
     kind: K.LEDGE,
     seed: 59
   },
   { id: 'perch', x: PERCH_X, y: PERCH_Y, w: 56, piece: 'float3', kind: K.FLOAT, seed: 64 },
-  POOL_ROCK,
   ...PIT_ROCKS
 ].map(p => (p.kind === K.FLOAT ? { ...p, x1: p.x - p.w / 2, x2: p.x + p.w / 2 } : p))
 //
@@ -487,13 +492,12 @@ export const DARK_CORRIDOR = { x1: 0, x2: GUARD_EYE_X, y1: 1250, y2: 2050, comeb
 // depths' right end. A pen with a woodlice's tunnel in it (cave-burrow.js
 // `tunnel`) is stocked through it with any of them gone right of `from`
 // (cave-eco.js: the pool's right of the chamber's stalk-eye); one kept
-// stocked (`stock`: the depths' two and the corridor's) gets a newcomer
-// up its tunnel (the depths' from out of the world: its `nest` on the
-// left, its `tunnel` on the right; the corridor's from deep in its slab)
-// whenever fewer than its count are about in it.
+// stocked (`stock`: the depths' two) gets a newcomer up its tunnel out of
+// the world (its `nest` on the left, its `tunnel` on the right) whenever
+// fewer than its count are about in it.
 //
 export const LOUSE_PENS = [
-  { on: 'passage', x1: 430, x2: 690, count: 3, stock: true },
+  { on: 'passage', x1: 430, x2: 690, count: 3 },
   { on: 'passage', x1: 3900, x2: 4180, count: 5, from: GUARD_EYE_X },
   { on: PIT.on, x1: 1220, x2: PIT.x1 + 10, count: 3, stock: true },
   { on: PIT.on, x1: PIT.x2 - 10, x2: 2200, count: 3, from: PIT.x, stock: true }

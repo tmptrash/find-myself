@@ -5,7 +5,9 @@ import { addLeafInk, addStalk, fillArc, makePoints } from './cave-creature-paint
 // there (each `dx` off its foot, heading `angle`, bending `bend` over
 // `len` px, `w` of the stalk's foot width at its base, ROOT_TIP of that at
 // its tip; laid in ROOT_SEGS pieces), out of a ring of broad leaves
-// (BLADES: `dx` off it, `angle`, `len` long, `w` of that wide), swaying
+// (BLADES: `dx` off it, `angle`, `len` long, `w` of that wide — long
+// outer ones lying out over the ground, short ones over them at the
+// foot, each with its lit rib), swaying
 // BLADE_SWAY rad at BLADE_SWAY_SPEED, each on its own `phase`.
 //
 const FOOT_ROOTS = [
@@ -19,10 +21,14 @@ const FOOT_ROOTS = [
 const ROOT_TIP = 0.12
 const ROOT_SEGS = 4
 const BLADES = [
-  { dx: -8, angle: -2.75, len: 34, w: 0.5, phase: 0.6 },
-  { dx: -4, angle: -2.2, len: 40, w: 0.5, phase: 1.7 },
-  { dx: 4, angle: -0.95, len: 38, w: 0.5, phase: 2.5 },
-  { dx: 8, angle: -0.4, len: 32, w: 0.5, phase: 0.2 }
+  { dx: -10, angle: -2.95, len: 52, w: 0.42, phase: 0.6 },
+  { dx: -7, angle: -2.55, len: 60, w: 0.46, phase: 1.7 },
+  { dx: -3, angle: -2.1, len: 50, w: 0.44, phase: 2.9 },
+  { dx: 3, angle: -1.05, len: 52, w: 0.44, phase: 2.5 },
+  { dx: 7, angle: -0.6, len: 58, w: 0.46, phase: 0.2 },
+  { dx: 10, angle: -0.2, len: 50, w: 0.42, phase: 1.1 },
+  { dx: -5, angle: -2.35, len: 32, w: 0.5, phase: 3.4 },
+  { dx: 5, angle: -0.8, len: 30, w: 0.5, phase: 0.9 }
 ]
 const BLADE_SWAY = 0.05
 const BLADE_SWAY_SPEED = 1.2

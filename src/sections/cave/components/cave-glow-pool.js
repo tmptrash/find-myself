@@ -1,12 +1,16 @@
+import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { getRGB } from '../../../utils/helper.js'
+import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as Lake from '../../../components/lake.js'
 import * as Water from '../../../components/water.js'
 import { CAVE_CFG } from '../cfg.js'
+import * as Atlas from '../utils/cave-atlas.js'
 import * as Glow from '../utils/cave-glow.js'
 import * as Layout from '../utils/cave-layout.js'
 import * as Platform from '../utils/cave-platform.js'
 import * as Pool from '../utils/cave-pool.js'
 import * as Sand from '../utils/cave-sand.js'
+import * as Surface from '../utils/cave-surface.js'
 //
 // The glowing pool in the depths' floor (Layout.GLOW_POOL): a shallow
 // bowl of the cave's own water — the big lake's, its colours and its
@@ -15,50 +19,80 @@ import * as Sand from '../utils/cave-sand.js'
 // lies where the bowl's soil is under its surface, the one run of such
 // columns round its middle (looked for BANK_LOOK px either side of it:
 // Pool.columnsUnder), so it meets the soil at both banks, thinning out to
-// nothing there. Its surface's springs run across all of it: the hero's
+// nothing there — reaching only WET px into the soil under it (no wet
+// band over its banks' soil: its ends are not cut off square). Its surface's springs run across all of it: the hero's
 // steps, a woodlouse coming into it and the drops falling into it rock
 // it (disturb). On its bed lies a little sand (cave-sand.js, of
 // SAND_LOOK; its top SAND_UNDER_WATER px under the surface at the most;
-// baked once per live k: Pool.bakeSand), and in it grow small tufts of
+// baked once per live k: Pool.bakeSand) strewn with small pebbles (PEBBLES:
+// any of the cave's stones, a few px tall), and in it grow small tufts of
 // the lake's grass (ALGAE): drawn behind the hero (onDrawBed), under the
 // water. What of the hero goes into its banks' soil under its surface is
 // hidden (drawBank: Pool.bankUnder).
 //
-// Over the dark it glows (onDrawGlow): soft glows of `glow` along it,
-// GLOWS of them, GLOW_R px round, GLOW_ALPHA strong, breathing GLOW_BREATH
-// of that at GLOW_HZ, flat on the water (GLOW_FLAT); and it lights the
-// cave round it — its lamp in the level's dark (lampOf: REACH px round,
-// POWER strong, flickering FLICKER). The drop gathering on the stalactite
-// over it glows of it too (dripLampOf: a small lamp DRIP_REACH px round,
-// DRIP_POWER strong, flickering DRIP_FLICKER): the stalactite's tip is
-// seen in the dark.
+// Over the dark it glows (onDrawGlow), luminous: its water's body lit by
+// itself (its still body drawn again, added, in `glow`, WATER_GLOW
+// strong), soft glows of `glow` along its surface, GLOWS of them, GLOW_R
+// px round, GLOW_ALPHA strong, breathing GLOW_BREATH of that at GLOW_HZ,
+// flat on the water (GLOW_FLAT); and it lights the cave round it — its
+// lamp in the level's dark (lampOf: REACH px round, POWER strong,
+// flickering FLICKER). The small stalactite over it (its tip the first
+// soil over the pool at Layout.GLOW_POOL `drip`, looked for up from
+// DRIP_CLEAR px over its surface, DRIP_LOOK px at the most: dripTip)
+// glows of it too: soft glows down it (STALACTITE_GLOWS, from its tip up
+// STALACTITE_H px), CRYSTALS glowing stones set in its sides (each
+// CRYSTAL_H..+RANGE px tall, at its edge `up` px over its tip — any of
+// the cave's stones, washed in `glow` (CRYSTAL_WASH) and lit up; baked
+// once per live k, grained), a glow round each (CRYSTAL_GLOW_R px,
+// CRYSTAL_GLOW strong); and a small lamp at its tip (dripLampOf:
+// DRIP_REACH px round, DRIP_POWER strong, flickering DRIP_FLICKER).
 //
 const C = CAVE_CFG.glowPool
 const W = CAVE_CFG.water
 const WATER_KEY = 'cave0-glow-pool'
 const BANK_LOOK = 160
+const WET = 2
 const SAND_SPRITE = 'cave0-glow-pool-sand-v1'
 const SAND_LOOK = { h: 4, drift: 2, driftLen: 48, ripple: 0.7, rippleLen: 10, steep: 1.2, under: 1 }
 const SAND_UNDER_WATER = 3
 const SAND_SEED = 7790
 const SAND_GRAIN_SEED = 7796
+const PEBBLES = { count: 9, h: 4, range: 5, pad: 14 }
 const ALGAE = [{ t: 0.2, kind: 'grass' }, { t: 0.46, kind: 'grass' }, { t: 0.74, kind: 'grass' }]
 const GLOWS = 4
 const GLOW_R = 78
-const GLOW_ALPHA = 0.3
+const GLOW_ALPHA = 0.42
 const GLOW_BREATH = 0.25
 const GLOW_HZ = 0.35
 const GLOW_FLAT = 0.5
 const REACH = 380
 const POWER = 1.5
 const FLICKER = 0.08
-const DRIP_REACH = 120
-const DRIP_POWER = 0.9
+const DRIP_REACH = 150
+const DRIP_POWER = 1.2
 const DRIP_FLICKER = 0.12
+const DRIP_CLEAR = 4
+const DRIP_LOOK = 900
+const WATER_GLOW = 0.85
+const STALACTITE_GLOWS = 3
+const STALACTITE_H = 60
+const STALACTITE_GLOW_R = 26
+const STALACTITE_GLOW = 0.35
+const CRYSTALS = [{ up: 6, side: -1 }, { up: 18, side: 1 }, { up: 30, side: -1 }, { up: 44, side: 1 }, { up: 52, side: -1 }]
+const CRYSTAL_H = 6
+const CRYSTAL_H_RANGE = 5
+const CRYSTAL_WASH = 0.7
+const CRYSTAL_SEED = 7820
+const CRYSTAL_GRAIN_SEED = 7826
+const CRYSTAL_SPRITE = 'cave0-glow-crystal'
+const CRYSTAL_GLOW_R = 16
+const CRYSTAL_GLOW = 0.5
+const EDGE_LOOK = 60
 const CULL_PAD = 120
 const HALF = 0.5
 const TAU = Math.PI * 2
 const bakedFor = new WeakMap()
+const crystalsFor = new WeakSet()
 
 /**
  * Creates the glowing pool on this k.
@@ -71,7 +105,7 @@ export function create(cfg) {
   const { k } = cfg
   const spot = Layout.GLOW_POOL
   const floor = Layout.PLATFORMS.find(p => p.id === spot.on)
-  const columns = runAround(Pool.columnsUnder(spot.x - BANK_LOOK, spot.x + BANK_LOOK, spot.y), spot.x)
+  const columns = runAround(Pool.columnsUnder(spot.x - BANK_LOOK, spot.x + BANK_LOOK, spot.y, WET), spot.x)
   const water = Water.create({
     k,
     key: WATER_KEY,
@@ -84,11 +118,24 @@ export function create(cfg) {
   })
   const look = { ...SAND_LOOK, least: spot.y + SAND_UNDER_WATER }
   const bedAt = x => Platform.surfaceAt(floor, x)
-  const sand = bakedFor.get(k) ?? Pool.bakeSand(k, { sprite: SAND_SPRITE, seed: SAND_SEED, grainSeed: SAND_GRAIN_SEED, look, bedAt, x1: water.x1, x2: water.x2 - 1, level: spot.y })
+  const pebbles = { ...PEBBLES, names: [...Atlas.ROCKS, ...Atlas.FIELD_STONES] }
+  const sand = bakedFor.get(k) ?? Pool.bakeSand(k, { sprite: SAND_SPRITE, seed: SAND_SEED, grainSeed: SAND_GRAIN_SEED, look, bedAt, x1: water.x1, x2: water.x2 - 1, level: spot.y, pebbles })
   bakedFor.set(k, sand)
   const algae = Lake.createAlgaeField(k, { paint: W.paint, x1: water.x1, x2: water.x2, surfaceY: spot.y, bedAt: x => Sand.topAt(look, bedAt, x), tufts: ALGAE })
   Glow.create(k)
-  return { k, water, x1: water.x1, x2: water.x2, y: spot.y, sand, algae, bank: Pool.bankUnder(k, water.x1, water.x2, spot.y), getView: cfg.getView, glow: getRGB(k, C.glow), time: 0 }
+  const tip = dripTip(spot.drip.x, spot.y)
+  const crystals = layCrystals(k, tip)
+  return { k, water, x1: water.x1, x2: water.x2, y: spot.y, sand, algae, bank: Pool.bankUnder(k, water.x1, water.x2, spot.y), getView: cfg.getView, glow: getRGB(k, C.glow), time: 0, tip, crystals }
+}
+
+/**
+ * The tip of the stalactite over it (see DRIP_CLEAR): where its drop
+ * gathers.
+ * @param {Object} inst - Glow pool inst
+ * @returns {{x: number, y: number}} World point
+ */
+export function dripTipOf(inst) {
+  return inst.tip
 }
 
 /**
@@ -189,11 +236,15 @@ export function drawBank(inst) {
  */
 export function onDrawGlow(inst) {
   if (isOutOfView(inst)) return
+  const k = inst.k
   const breath = 1 - GLOW_BREATH * (HALF + HALF * Math.sin(inst.time * GLOW_HZ * TAU))
+  k.drawSprite({ sprite: inst.water.bodySprite, pos: inst.water.bodyPos, color: inst.glow, opacity: WATER_GLOW * breath, blend: k.BlendMode.Add })
   for (let i = 0; i < GLOWS; i++) {
     const x = inst.x1 + (inst.x2 - inst.x1) * (i + HALF) / GLOWS
-    Glow.drawGlow(inst.k, x, inst.y, GLOW_R, inst.glow, GLOW_ALPHA * breath, GLOW_FLAT)
+    Glow.drawGlow(k, x, inst.y, GLOW_R, inst.glow, GLOW_ALPHA * breath, GLOW_FLAT)
   }
+  for (let i = 0; i < STALACTITE_GLOWS; i++) Glow.drawGlow(k, inst.tip.x, inst.tip.y - STALACTITE_H * i / STALACTITE_GLOWS, STALACTITE_GLOW_R, inst.glow, STALACTITE_GLOW * breath)
+  for (let i = 0; i < inst.crystals.length; i++) drawCrystal(inst, inst.crystals[i], breath)
 }
 //
 // The one run of side by side columns that holds a world X (its water
@@ -207,6 +258,61 @@ function runAround(columns, x) {
   while (a > 0 && columns[a - 1].x === columns[a].x - 1) a--
   while (b < columns.length - 1 && columns[b + 1].x === columns[b].x + 1) b++
   return columns.slice(a, b + 1)
+}
+//
+// The stalactite's tip: the first soil over the pool's surface under the
+// drip's X (see DRIP_CLEAR).
+//
+function dripTip(x, level) {
+  const from = level - DRIP_CLEAR
+  return { x, y: Surface.raycast(x, from, 0, -1, DRIP_LOOK)?.y ?? from - DRIP_LOOK }
+}
+//
+// The glowing stones in the stalactite's sides (see CRYSTALS): each at its
+// edge `up` px over its tip on its `side` (looked for in from EDGE_LOOK px
+// out), its picture baked once per live k.
+//
+function layCrystals(k, tip) {
+  const rng = createSeededRandom(CRYSTAL_SEED)
+  const names = [...Atlas.ROCKS, ...Atlas.FIELD_STONES]
+  const crystals = CRYSTALS.map((spot, i) => crystalAt(rng, names, tip, spot, i))
+  crystalsFor.has(k) || crystals.forEach((crystal, i) => bakeCrystal(k, crystal, i))
+  crystalsFor.add(k)
+  return crystals
+}
+function crystalAt(rng, names, tip, spot, i) {
+  const y = tip.y - spot.up
+  let x = tip.x + spot.side * EDGE_LOOK
+  while (Math.abs(x - tip.x) > 0 && !Surface.isSoil(Math.round(x), Math.round(y))) x -= spot.side
+  return { x, y, h: CRYSTAL_H + rng() * CRYSTAL_H_RANGE, name: names[Math.floor(rng() * names.length)], sprite: `${CRYSTAL_SPRITE}-${i}` }
+}
+//
+// A glowing stone's picture (see CRYSTAL_WASH): the stone washed in the
+// pool's glow and lit up, grained.
+//
+function bakeCrystal(k, crystal, i) {
+  const src = Atlas.piece(crystal.name)
+  const canvas = document.createElement('canvas')
+  canvas.width = src.width
+  canvas.height = src.height
+  const ctx = canvas.getContext('2d')
+  ctx.drawImage(src, 0, 0)
+  ctx.globalCompositeOperation = 'source-atop'
+  ctx.globalAlpha = CRYSTAL_WASH
+  ctx.fillStyle = C.crystal
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.globalCompositeOperation = 'source-over'
+  ctx.globalAlpha = 1
+  applyForestFilmGrainToCanvas(canvas, CRYSTAL_GRAIN_SEED + i)
+  k.loadSprite(crystal.sprite, canvas, { singular: true, filter: 'linear' })
+}
+//
+// A glowing stone over the dark: its glow, then itself (lit by itself).
+//
+function drawCrystal(inst, crystal, breath) {
+  const k = inst.k
+  Glow.drawGlow(k, crystal.x, crystal.y, CRYSTAL_GLOW_R, inst.glow, CRYSTAL_GLOW * breath)
+  k.drawSprite({ sprite: crystal.sprite, pos: k.vec2(crystal.x, crystal.y), anchor: 'center', height: crystal.h, width: crystal.h * Atlas.widthAt(crystal.name, 1) })
 }
 //
 // Whether all of it lies out of sight.

@@ -15,14 +15,16 @@ const layers = new WeakMap()
 
 /**
  * Draws what `draw` draws, within a world rect, whole into this k's fade
- * layer, then the layer at `opacity`.
+ * layer, then the layer at `opacity` (its colours times `tint`, if given:
+ * drawn dimmer, whole).
  * @param {Object} k - Kaplay instance
  * @param {{x: number, y: number, w: number, h: number}} rect - World rect all of the draw lies in
  * @param {number} opacity - How much of it shows (0 … 1)
  * @param {() => void} draw - Draws it (in the world, as ever)
  * @param {boolean} [fixed=false] - Drawn on the screen (no camera)
+ * @param {Object|null} [tint=null] - Its colours multiplied by this (a Kaplay colour)
  */
-export function drawFaded(k, rect, opacity, draw, fixed = false) {
+export function drawFaded(k, rect, opacity, draw, fixed = false, tint = null) {
   const cam = fixed ? new k.Mat23() : k.getCamTransform()
   const layer = layerOf(k, rect.w * cam.a, rect.h * cam.a)
   const corner = cam.transform(k.vec2(rect.x, rect.y))
@@ -35,7 +37,7 @@ export function drawFaded(k, rect, opacity, draw, fixed = false) {
   const at = cam.inverse.transform(corner)
   const w = layer.w / cam.a
   const h = layer.h / cam.a
-  k.drawCanvas({ canvas: layer.canvas, pos: k.vec2(at.x, at.y + h - k.height()), width: w, height: h, opacity })
+  k.drawCanvas({ canvas: layer.canvas, pos: k.vec2(at.x, at.y + h - k.height()), width: w, height: h, opacity, color: tint ?? undefined })
 }
 //
 // The layer cleared to nothing (the engine clears to its background:

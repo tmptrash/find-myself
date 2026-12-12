@@ -1,6 +1,7 @@
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as Atlas from './cave-atlas.js'
 import * as Earth from './cave-earth.js'
+import * as SoilDetail from './cave-soil-detail.js'
 import * as Layout from './cave-layout.js'
 //
 // The cave's platforms, assembled from the soil kit (cave-earth.js):
@@ -22,7 +23,10 @@ import * as Layout from './cave-layout.js'
 // walking surface is uneven (the hero walks over them); the big one is
 // only recorded here (frontStones): cave-front.js draws it in front of
 // the hero, who walks behind it. Each platform is built once per page into its own
-// layer; cave-ground.js reads the walkable line off its top.
+// layer; cave-ground.js reads the walkable line off its top. A ledge's or
+// a ground's layer then takes the soil's small life over it (clods, pits,
+// patches, faint layers, its lit top edge, the shade under it:
+// cave-soil-detail.js) — its solid pixels as they were.
 //
 const ART_PAD = 40
 const OUTLINE_STEP = 6
@@ -160,28 +164,33 @@ const HOLLOW_SPILL = 4
 // one, from SMALL_NEAR of its half width out to SMALL_SPREAD px past it.
 // Each rests on the lowest soil under its foot (FOOT_SHARE of its half
 // width either side of its middle, read every FOOT_STEP px — on a lumpy
-// top no side of it hangs in the air), its foot REST_SINK of its height
-// into it, bedded, its joints hiding the rest; turn; how far from a free
-// end the first cluster sits, how far from the lake's banks and from a
+// top no side of it hangs in the air), its foot REST_SINK..+RANGE of its
+// height into it (sunk in, not laid on), bedded, its joints hiding the
+// rest; its piece the next of all the stones in turn (a shuffled bag: no
+// two clusters of the same stones); turn; how far from a free
+// end the first cluster sits, how far from the lake's banks (and the
+// glowing pool's: GLOW_POOL_CLEAR) and from a
 // creature, the lantern or the hero's landing spot; a pixel this opaque is
 // the surface they rest on.
 //
 const CLUSTER_GAP = 230
 const CLUSTER_GAP_JITTER = 0.6
-const BIG_H_MIN = 30
-const BIG_H_RANGE = 18
-const SMALL_H_MIN = 6
-const SMALL_H_RANGE = 6
+const BIG_H_MIN = 22
+const BIG_H_RANGE = 40
+const SMALL_H_MIN = 5
+const SMALL_H_RANGE = 12
 const SMALL_MIN = 2
 const SMALL_RANGE = 2
 const SMALL_NEAR = 0.8
 const SMALL_SPREAD = 22
-const REST_SINK = 0.25
+const REST_SINK = 0.28
+const REST_SINK_RANGE = 0.2
 const FOOT_SHARE = 0.8
 const FOOT_STEP = 2
 const SURFACE_TURN = 0.2
 const SURFACE_END_CLEAR = 50
 const LAKE_CLEAR = 30
+const GLOW_POOL_CLEAR = 60
 const SPOT_CLEAR = 75
 const SPOTS = [Layout.LANTERN, ...Layout.STALK_EYES, { x: Layout.ENTRY_X, on: Layout.START_PLATFORM }, ...Layout.CHAMBER_DRIPS]
 const SOLID_ALPHA = 128
@@ -235,6 +244,7 @@ export function layerOf(p) {
   layer.surface = scanSurface(layer)
   surfaces.set(p.id, { x0: layer.x, tops: layer.surface })
   float && floatSolids.set(p.id, solidOf(layer))
+  float || SoilDetail.paint(layer, p)
   //
   // Built again after releaseLayers(): its stones are laid anew, not twice.
   //
@@ -644,20 +654,29 @@ function surfaceStones(layer, p) {
   const rng = createSeededRandom(p.seed + 5)
   const span = artSpan(p)
   const names = Earth.soilRocks()
+  const bag = []
   const from = span.freeL ? span.x1 + SURFACE_END_CLEAR : Math.max(span.x1, Layout.WALL_COLLIDE_W)
   const to = span.freeR ? span.x2 - SURFACE_END_CLEAR : Math.min(span.x2, Layout.WORLD_W - Layout.WALL_COLLIDE_W)
   const spots = SPOTS.filter(spot => spot.on === p.id)
   for (let x = from + rng() * CLUSTER_GAP; x < to; x += CLUSTER_GAP * (1 + (rng() - 0.5) * CLUSTER_GAP_JITTER)) {
-    const clear = !spots.some(spot => Math.abs(spot.x - x) < SPOT_CLEAR) && !(p === Layout.lakeFloor() && x > Layout.LAKE_X1 - LAKE_CLEAR && x < Layout.LAKE_X2 + LAKE_CLEAR)
-    clear && stoneCluster(layer, p, rng, names, x)
+    const clear = !spots.some(spot => Math.abs(spot.x - x) < SPOT_CLEAR) && !(p === Layout.lakeFloor() && x > Layout.LAKE_X1 - LAKE_CLEAR && x < Layout.LAKE_X2 + LAKE_CLEAR) && !inGlowPool(p, x)
+    clear && stoneCluster(layer, p, rng, names, x, bag)
   }
+}
+//
+// Whether a cluster at x would lie in the glowing pool's bowl (or within
+// GLOW_POOL_CLEAR px of its banks): its bed takes pebbles of its own.
+//
+function inGlowPool(p, x) {
+  const pool = Layout.GLOW_POOL
+  return p.id === pool.on && x > pool.x1 - GLOW_POOL_CLEAR && x < pool.x2 + GLOW_POOL_CLEAR
 }
 //
 // One cluster round x: the big stone (recorded for the front), the small
 // ones either side of it baked into the platform.
 //
-function stoneCluster(layer, p, rng, names, x) {
-  const big = restingStone(layer, p, rng, names, x, BIG_H_MIN + rng() * BIG_H_RANGE)
+function stoneCluster(layer, p, rng, names, x, bag) {
+  const big = restingStone(layer, p, rng, names, x, BIG_H_MIN + rng() * BIG_H_RANGE, bag)
   bigStones.has(p.id) ? bigStones.get(p.id).push(big) : bigStones.set(p.id, [big])
   stoneSpans.has(p.id) || stoneSpans.set(p.id, [])
   stoneSpans.get(p.id).push(spanOf(big))
@@ -665,8 +684,8 @@ function stoneCluster(layer, p, rng, names, x) {
   const count = SMALL_MIN + Math.floor(rng() * (SMALL_RANGE + 1))
   for (let n = 0; n < count; n++) {
     const side = n % 2 ? -1 : 1
-    const small = restingStone(layer, p, rng, names, x + side * (halfW * SMALL_NEAR + rng() * (halfW * (1 - SMALL_NEAR) + SMALL_SPREAD)), SMALL_H_MIN + rng() * SMALL_H_RANGE)
-    Earth.restStone(layer.ctx, rng, small, small.surface, gx => layerSurfaceAt(layer, p, gx))
+    const small = restingStone(layer, p, rng, names, x + side * (halfW * SMALL_NEAR + rng() * (halfW * (1 - SMALL_NEAR) + SMALL_SPREAD)), SMALL_H_MIN + rng() * SMALL_H_RANGE, bag)
+    Earth.restStone(layer.ctx, small, gx => layerSurfaceAt(layer, p, gx))
     stoneSpans.get(p.id).push(spanOf(small))
   }
 }
@@ -681,13 +700,30 @@ function spanOf(stone) {
 // A stone of the given height resting at x on the lowest soil under its
 // foot (`surface`).
 //
-function restingStone(layer, p, rng, names, x, height) {
-  const name = names[Math.floor(rng() * names.length)]
+function restingStone(layer, p, rng, names, x, height, bag) {
+  const name = nextStone(rng, names, bag)
   const h = Math.min(Atlas.naturalHeight(name), height)
   const half = Atlas.widthAt(name, h) / 2 * FOOT_SHARE
   let surface = -Infinity
   for (let dx = -half; dx <= half; dx += FOOT_STEP) surface = Math.max(surface, layerSurfaceAt(layer, p, x + dx))
-  return { name, h, x, p, surface, foot: surface + h * REST_SINK, flip: rng() < 0.5, angle: (rng() * 2 - 1) * SURFACE_TURN }
+  return { name, h, x, p, surface, foot: surface + h * (REST_SINK + rng() * REST_SINK_RANGE), flip: rng() < 0.5, angle: (rng() * 2 - 1) * SURFACE_TURN }
+}
+//
+// The next stone of a platform's bag (see REST_SINK): all of them
+// shuffled by its own draw, taken in turn, shuffled anew once all are out
+// (built again, a platform lays the same stones).
+//
+function nextStone(rng, names, bag) {
+  if (!bag.length) {
+    bag.push(...names)
+    for (let i = bag.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1))
+      const was = bag[i]
+      bag[i] = bag[j]
+      bag[j] = was
+    }
+  }
+  return bag.pop()
 }
 //
 // The soil's top in a layer at X (its scanned surface; the base line where
@@ -751,21 +787,22 @@ function bottomLine(p, x) {
 }
 //
 // A platform's painted top trimmed (its `topClip`): from world X `from` on
-// to its end, nothing of it over world Y `y` — or, with `along`, over its
-// top line (baseAt) and `along` px under it, every CLIP_STEP px: the cut
-// follows its free end's rounding down — no lumps of the pieces at its
-// free end standing up over its top there (its context draws in world
-// px).
+// to its right end — or from its left end up to world X `to` —, nothing
+// of it over world Y `y` — or, with `along`, over its top line (baseAt)
+// and `along` px under it, every CLIP_STEP px: the cut follows its free
+// end's rounding down — no lumps of the pieces at its free end standing
+// up over its top there (its context draws in world px).
 //
 function clipTop(layer, clip, p) {
   const { ctx, canvas } = layer
-  const right = layer.x + canvas.width
+  const from = clip.to === undefined ? clip.from : layer.x
+  const to = clip.to === undefined ? layer.x + canvas.width : clip.to
   ctx.save()
   ctx.globalCompositeOperation = 'destination-out'
   ctx.beginPath()
-  ctx.moveTo(clip.from, layer.y)
-  for (let x = clip.from; x <= right; x += CLIP_STEP) ctx.lineTo(x, clip.along === undefined ? clip.y : baseAt(p, x) + clip.along)
-  ctx.lineTo(right, layer.y)
+  ctx.moveTo(from, layer.y)
+  for (let x = from; x <= to; x += CLIP_STEP) ctx.lineTo(x, clip.along === undefined ? clip.y : baseAt(p, x) + clip.along)
+  ctx.lineTo(to, layer.y)
   ctx.closePath()
   ctx.fill()
   ctx.restore()

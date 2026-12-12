@@ -16,8 +16,11 @@ import * as Layout from '../utils/cave-layout.js'
 // speed over a moment (PUSH_EASE a second: it is heavy) and sliding on a
 // little once he stops (slowed by DRAG px/s²) — he goes no faster than it
 // moves; jumping into it, it stops him. It goes no nearer the floor's ends
-// than END_PAD px. Its top is a line he may stand on (`line`: rounded off
-// toward its ends, its body BODY_W of its picture's width).
+// than END_PAD px. Its top is a line he may stand on (`line`): its
+// picture's own outline — the first solid px (TOP_ALPHA) down each of its
+// columns, the highest within TOP_SPAN px either side (no notch to sink
+// into) — turned as it is tilted, over its body (BODY_W of its picture's
+// width).
 // Over a mouth of the pit (Layout.PIT) it sinks into it, SINK px at the
 // mouth's middle (less and less out to SINK_SPAN px either side), and
 // plugs it while it lies within PLUG_REACH px of it (plugging: cave-eco.js
@@ -28,8 +31,10 @@ const PIECE = 'rock0'
 const H = 60
 const SHADE = 0.4
 const BODY_W = 0.82
-const TOP_UP = 0.92
-const TOP_ROUND = 0.3
+const TOP_ALPHA = 128
+const TOP_SPAN = 3
+const RGBA = 4
+const ALPHA_AT = 3
 const SINK_IN = 8
 const SINK = 12
 const SINK_SPAN = 34
@@ -78,6 +83,7 @@ export function create(cfg) {
     foot: 0,
     angle: 0,
     line: null,
+    tops: topsOf(w),
     pos: k.vec2(0, 0)
   }
   inst.x = Math.max(inst.x1, Math.min(inst.x2, cfg.x ?? Layout.PIT_STONE.x))
@@ -172,13 +178,33 @@ function walkAt(inst, x) {
   return Ground.walkOn(inst.p, x) ?? Layout.topAt(inst.p, x)
 }
 //
-// Its top at X (null off it): TOP_UP of its height over its foot in the
-// middle, rounded down by TOP_ROUND of that toward its ends.
+// Its top at X (null off it): its outline's height over its foot there
+// (see TOP_ALPHA), turned by its tilt about its foot's middle.
 //
 function topAt(inst, x) {
-  const u = (x - inst.x) / inst.half
-  if (Math.abs(u) > 1) return null
-  return inst.foot - H * TOP_UP * (1 - TOP_ROUND * u * u)
+  const dx = x - inst.x
+  if (Math.abs(dx) > inst.half) return null
+  const i = Math.round(dx + inst.w * HALF)
+  let up = 0
+  for (let j = Math.max(0, i - TOP_SPAN); j <= Math.min(inst.tops.length - 1, i + TOP_SPAN); j++) up = Math.max(up, inst.tops[j])
+  return inst.foot - up + dx * Math.tan(inst.angle / DEG)
+}
+//
+// Its picture's height over its foot, a column a world px across it (0
+// where a column holds nothing solid).
+//
+function topsOf(w) {
+  const src = Atlas.piece(PIECE)
+  const data = src.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, src.width, src.height).data
+  const scale = H / src.height
+  const tops = new Float32Array(Math.ceil(w) + 1)
+  for (let i = 0; i < tops.length; i++) {
+    const sx = Math.min(src.width - 1, Math.floor(i / scale))
+    let row = 0
+    while (row < src.height && data[(row * src.width + sx) * RGBA + ALPHA_AT] < TOP_ALPHA) row++
+    tops[i] = row < src.height ? (src.height - row) * scale : 0
+  }
+  return tops
 }
 //
 // The stone's picture, once per live k: its piece shaded toward the dark

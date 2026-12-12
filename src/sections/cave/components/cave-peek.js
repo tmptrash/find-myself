@@ -45,9 +45,10 @@ const HALF = 0.5
 // most — the cave runs down and right —, ROOF.dip.more px lower still
 // under the burrow of the forest's shore tree (from dip.from to dip.to px
 // past the hole, eased over dip.ease px at either end: the burrow's floor
-// hangs under the hole's own height there), and uneven by ROOF.rough (px
-// high, px long each: waves of three sizes laid over one another, no two
-// stretches of it alike). Round all of the hollow — its roof, its walls,
+// hangs under the hole's own height there), and ragged by ROOF.rough (px
+// high, px long each: waves of five sizes laid over one another, from
+// long swells to small notches — no stretch of it a straight line, its
+// level run past ROOF.most too). Round all of the hollow — its roof, its walls,
 // its floor, the way in at its top left too — lies a crumbly rim of
 // earth as round that burrow (CRUST; CAVE_CFG.peek): at every px cell of
 // its edge a round of the rim's body CRUST.r..+range px round CRUST.out
@@ -65,7 +66,7 @@ const RIM = 24
 const RIM_LEAST = 6
 const RIM_VARY = [{ amp: 11, len: 74, seed: 2.3, slant: 0.6 }, { amp: 6, len: 23, seed: 6.1, slant: -0.8 }, { amp: 3, len: 9, seed: 4.4, slant: 1.3 }]
 const DIAGONAL = Math.SQRT2
-const ROOF = { up: 62, fall: 0.19, most: 230, from: 80, dip: { from: 400, to: 1080, more: 120, ease: 140 }, rough: [{ amp: 17, len: 61, seed: 3.1 }, { amp: 9, len: 19, seed: 8.7 }, { amp: 5, len: 7, seed: 5.3 }] }
+const ROOF = { up: 62, fall: 0.19, most: 230, from: 80, dip: { from: 400, to: 1080, more: 120, ease: 140 }, rough: [{ amp: 30, len: 170, seed: 1.7 }, { amp: 20, len: 61, seed: 3.1 }, { amp: 12, len: 23, seed: 8.7 }, { amp: 6, len: 9, seed: 5.3 }, { amp: 3, len: 4, seed: 2.2 }] }
 const CRUST = { r: 5.5, range: 3, out: 5, lumps: 2.4, deep: 11, lump: 1.3, range2: 2.2, lit: 0.4, seed: 9511 }
 const EDGE_ALPHA = 128
 const RGBA = 4

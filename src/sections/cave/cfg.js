@@ -49,7 +49,9 @@ export const CAVE_CFG = {
   // stepping back into each opening, each darker than the one before it.
   //
   backdrop: {
-    cool: '#0a1b22'             // What the back wall's soil is pulled toward, more the deeper its layer: dark petrol blue
+    cool: '#0a1b22',            // What the back wall's soil is pulled toward, more the deeper its layer: dark petrol blue
+    rootFar: '#22181a',         // The far big roots' silhouettes on the back wall: low contrast, soft
+    rootNear: '#110b0c'         // The nearer ones: dark, sharp
   },
   //
   // Stones in front of the hero (cave-front.js): pulled toward the
@@ -66,6 +68,24 @@ export const CAVE_CFG = {
   //
   earth: {
     shade: '#0b1216',           // Cool blue-black depth shade
+    //
+    // The soil's small life over every platform (cave-soil-detail.js):
+    // earth's own browns, no grey.
+    //
+    detail: {
+      patchDark: '#2e1a14',     // A darker patch of soil
+      patchLight: '#a87a62',    // A lighter one
+      strata: '#3a2219',        // A faint layer's dark line
+      strataLit: '#9b6a54',     // Its lit line under it
+      clod: '#6f4434',          // A clod's body: the soil's own tone, a touch lighter
+      clodLight: '#9c6a52',     // Its lit top left (and a light grain)
+      clodDark: '#2e1a14',      // Its shade under its bottom right
+      pit: '#25150f',           // A small pit's hollow (and a dark grain)
+      pitLip: '#9a6a54',        // The lit lip under it
+      rim: '#c08b6c',           // The top's lit edge
+      under: '#0a0708',         // The shade under a ledge on the far wall
+      clear: '#00000000'        // A soft shape's rim: nothing
+    },
     //
     // The geology the stones lie by (cave-strata.js): horizontal layers
     // down the whole cave, `thick` px thick (least, range) — of kinds by
@@ -232,7 +252,7 @@ export const CAVE_CFG = {
       algae: '#2e5a2c',
       algaeLight: '#4f8a3a',
       algaeDark: '#1f3d1e',
-      algaeRoot: '#2c2e2d'      // The small roots at a blade's foot: a dark grey
+      algaeRoot: '#52575d'      // The small roots at a blade's foot: a cool grey (no brown under the water's tint)
     }
   },
   //
@@ -258,7 +278,7 @@ export const CAVE_CFG = {
       algae: '#3c3a1c',
       algaeLight: '#56522a',
       algaeDark: '#25240f',
-      algaeRoot: '#2b2c2a'      // The small roots at a blade's foot: a dark grey
+      algaeRoot: '#50555b'      // The small roots at a blade's foot: a cool grey (no brown under the water's tint)
     },
     glow: '#d2bd7c',            // The faint light of the silt stirring in it: a dim warm gold
     glowHalo: '#e8d79a'         // Its soft sheen over the water, over the dark
@@ -893,24 +913,29 @@ export const CAVE_CFG = {
     rimLight: '#9a6653',        // A lump's lit top left: a little lighter only
     rimDark: '#784c3e'          // The rim's body between the lumps and their shaded sides
   },
+  lightGrade: {
+    warm: '#fff3e2',            // The soft warm light over the cave's left: the browns kept warm, a touch lifted toward amber
+    cool: '#6d7fa6'             // Its right end: the browns gone cold, toward a dark blue
+  },
   glowPool: {
-    glow: '#9be6d8'             // Its glow over the dark and its light on the cave (the aphids' own turquoise); its water is the lake's own
+    glow: '#9be6d8',            // Its glow over the dark and its light on the cave (the aphids' own turquoise); its water is the lake's own
+    crystal: '#b8fff4'          // The glowing stones in its stalactite: washed in a paler cyan of its light
   },
   stakes: {
-    body: '#6c4e3d',            // A stake's hardened earth: a warm mid brown, the cave's own soil family
-    light: '#a07c61',           // Its lit left side
-    shade: '#3f2c24',           // Its shaded right side
-    groove: '#3a2822',          // The grooves running up it
-    grooveLit: '#ad8a6e',       // The lit edge beside each groove
-    tip: '#c09d7f',             // Its sharp point, a touch paler
-    tipFade: '#6c4e3d',         // Where the pale point fades into its body (its body's tone)
+    body: '#8a6a4c',            // A stake's hardened earth: a warm tan brown, the cave's own soil family
+    light: '#b8916b',           // Its lit left side
+    shade: '#56402f',           // Its shaded right side
+    groove: '#45311f',          // The grooves running up it
+    grooveLit: '#c7a37e',       // The lit edge beside each groove
+    tip: '#d2b08b',             // Its sharp point, a touch paler
+    tipFade: '#8a6a4c',         // Where the pale point fades into its body (its body's tone)
     contour: '#291b17',         // Its brown-black contour (a hazard: as strong as the creatures')
     grass: '#5a7230',           // The small moss tufts at their feet (the cave's moss green)
     grassDark: '#3d5122'        // Their shaded blades
   },
   dark: {
     near: 0.06,
-    far: 0.01,
+    far: 0,
     tint: '#7fa3bb',            // Cool blue-teal: the unlit cave goes blue-green-black, never grey
     air: '#03111a',             // The dark's air: a deep blue-green black added where it is dark
     aphid: '#9be6d8',           // An aphid's light: soft muted turquoise

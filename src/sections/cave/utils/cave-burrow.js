@@ -33,11 +33,7 @@ import * as Platform from './cave-platform.js'
 // - the woodlice's burrows (LOUSE_HOLES), each a den of its own (one by
 //   the pool's left bank, a long `tunnel`, drops steeply by the bank and
 //   bows on wide bends deep under the pool's bed, then out of the world
-//   to the right: the pool's woodlice come in that way, cave-eco.js; one
-//   by the corridor's left end, the corridor's floor slab between the
-//   shaft and the depths shutting that end in, drops under the burrows
-//   there and runs far along deep in the slab, off the view of its pen:
-//   that pen's woodlice come in that way;
+//   to the right: the pool's woodlice come in that way, cave-eco.js;
 //   another in the depths' right part, down on wide bends out of the
 //   world's bottom: the woodlice right of the depths' stalk-eye come in
 //   that way; one at the foot of the depths' slope their `nest`, down
@@ -57,9 +53,9 @@ import * as Platform from './cave-platform.js'
 //   or more in its floor, a way from each down to it — a newt goes in at
 //   one and may come out at another (one with a single mouth, where the
 //   floor has no room for more, has no `room`: its way's legs end at its
-//   chamber; the newts' `tunnel`, from the chamber's crest down deep under
-//   the pool and its woodlice's tunnel and out of the world to the right:
-//   newcomers come in that way, cave-eco.js). No two alike: each its own `shape` (its bore's width, its
+//   chamber; newcomers come up one of them out of sight, cave-eco.js — the
+//   pool's woodlice's tunnel is the one way into the cave by the pool).
+//   No two alike: each its own `shape` (its bore's width, its
 //   chamber's size — a small cell, a wide hall, a long flat gallery, a
 //   deep round one), ways steep or gently stepped. Seen whole in the soil's cut: a
 //   mouth in a floor (DEN[kind].half px to either side, standing DEN_LIP
@@ -111,7 +107,6 @@ const WORM_NETS = [
 ]
 const LOUSE_HOLES = [
   { floor: 'passage', x: 470, side: -1 },
-  { floor: 'passage', x: 600, side: 1, legs: [[8, 36], [6, 44], [10, 48], [36, 24], [60, 12], [90, 0], [110, -6], [120, 8], [110, -4], [60, 4]], shape: { bend: 40 }, tunnel: true, inOnly: true },
   { floor: 'passage', x: 700, side: 1 },
   { floor: 'passage', x: 1010, side: 1 },
   { floor: 'passage', x: 1150, side: -1 },
@@ -127,7 +122,7 @@ const PITS = [
     floor: Layout.PIT.on,
     kind: HOLE_KIND.LOUSE,
     room: { x: Layout.PIT.x, deep: Layout.PIT.deep },
-    shape: { half: 11, wall: 11, room: [36, 22], bend: 36, wander: 5 },
+    shape: { half: 16, wall: 13, room: [36, 22], bend: 36, wander: 5 },
     mouths: [
       { x: Layout.PIT.x1, side: 1, legs: [[20, 28], [34, 40], [30, 26], [44, 38], [36, 22]] },
       { x: Layout.PIT.x2, side: -1, legs: [[24, 32], [28, 30], [40, 36], [32, 24], [42, 30]] }
@@ -159,14 +154,6 @@ const NEWT_BURROWS = [
       { x: 3560, side: -1, legs: [[18, 44], [12, 58], [24, 52], [34, 24]] }
     ]
   },
-  {
-    floor: 'passage',
-    tunnel: true,
-    shape: { wall: 13, room: [30, 17] },
-    mouths: [
-      { x: 4020, side: 1, legs: [[20, 30], [16, 52], [26, 64], [40, 58], [60, 44], [70, 30], [64, 14], [70, 6], [60, -8], [50, 4]] }
-    ]
-  }
 ]
 const DEN = {
   [HOLE_KIND.LOUSE]: { half: 9, wall: 9.5, legs: [[16, 25], [34, 7]], room: [19, 17], bend: 16 },

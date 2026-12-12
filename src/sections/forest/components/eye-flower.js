@@ -288,16 +288,18 @@ const GRAB_MAX_DT = 1 / 20
 //
 // Per vine: root offset from the plant's foot, how it rests curled in the
 // bush (angle, length), strike delay (staggered, never in sync), where its
-// coil starts on the hero body (from his centre, negative = up), coil
-// direction and how many turns it winds, bow of the reach arc (sign =
-// over / under swing), wind-up scale and thickness.
+// coil starts on the hero's body (px from the middle of his body's
+// picture, negative = up; every coil kept on the body itself — under his
+// eyes, none round his dangling legs), coil direction and how many turns
+// it winds (few: his body shows between them), bow of the reach arc (sign
+// = over / under swing), wind-up scale and thickness.
 //
 const GRAB_VINES = [
-  { dx: 6, angle: -1.25, restLen: 52, delay: 0, bandDY: -16, wrapDir: 1, turns: 2.4, bow: 0.95, windup: 1, w: 4.5 },
-  { dx: -2, angle: -1.5, restLen: 48, delay: 0.06, bandDY: -4, wrapDir: -1, turns: 2, bow: -0.6, windup: 0.8, w: 4 },
-  { dx: 10, angle: -1.1, restLen: 56, delay: 0.11, bandDY: -20, wrapDir: -1, turns: 1.6, bow: 1.2, windup: 1.2, w: 3.6 },
-  { dx: 2, angle: -1.35, restLen: 46, delay: 0.17, bandDY: 6, wrapDir: 1, turns: 2.2, bow: -0.85, windup: 0.9, w: 4 },
-  { dx: -6, angle: -1.7, restLen: 50, delay: 0.23, bandDY: -10, wrapDir: 1, turns: 1.8, bow: 0.7, windup: 1.1, w: 3.4 }
+  { dx: 6, angle: -1.25, restLen: 52, delay: 0, bandDY: -2, wrapDir: 1, turns: 1.5, bow: 0.95, windup: 1, w: 4.5 },
+  { dx: -2, angle: -1.5, restLen: 48, delay: 0.06, bandDY: 4, wrapDir: -1, turns: 1.2, bow: -0.6, windup: 0.8, w: 4 },
+  { dx: 10, angle: -1.1, restLen: 56, delay: 0.11, bandDY: 1, wrapDir: -1, turns: 1, bow: 1.2, windup: 1.2, w: 3.6 },
+  { dx: 2, angle: -1.35, restLen: 46, delay: 0.17, bandDY: 10, wrapDir: 1, turns: 1.4, bow: -0.85, windup: 0.9, w: 4 },
+  { dx: -6, angle: -1.7, restLen: 50, delay: 0.23, bandDY: 7, wrapDir: 1, turns: 1.1, bow: 0.7, windup: 1.1, w: 3.4 }
 ]
 //
 // A vine is many short links (plastic, not a rod): the reach part is an IK
@@ -321,16 +323,22 @@ const GRAB_SOFT_C = 16
 const GRAB_SOFT_LEN_PASSES = 2
 //
 // Coil: a band around the body seen slightly from above (flat ellipse)
-// that winds down the body over its turns; links on its lower half pass in
-// front of him. Across it hugs his contour (GRAB_HERO_HALF_W, the hero's
-// half width with its outline, narrowed as the coils squash him) and
-// turns GRAB_BAND_OUTSIDE px out past it on both sides, so the vine bends
-// round him just outside his edge, never on or inside it.
+// that winds down the body over its turns (GRAB_BAND_SPIRAL px from its
+// first link to its tip); links on its lower half pass in front of him.
+// Across, it lies right on his contour — his body's outline as it is
+// drawn: GRAB_HERO_HALF_W px either side of its picture's middle,
+// rounded off over GRAB_HERO_DOME_Y (his head a half circle of that
+// radius) — in the very frame his picture is drawn in (about its middle,
+// prey.bodyY; turned as he swings, narrowed and stretched as the coils
+// squash him: prey.squash, prey.tall — turned about another point, the
+// coils slid off him as he swung) and GRAB_BAND_IN px inside it: pressed
+// into him a little on both sides.
 //
-const GRAB_HERO_HALF_W = 17.5
-const GRAB_BAND_OUTSIDE = 2.5
-const GRAB_BAND_RY = 5
-const GRAB_BAND_SPIRAL = 26
+const GRAB_HERO_HALF_W = 18
+const GRAB_HERO_DOME_Y = -11
+const GRAB_BAND_IN = 1
+const GRAB_BAND_RY = 4
+const GRAB_BAND_SPIRAL = 9
 const TAU = Math.PI * 2
 const GRAB_WRAP_SEC = 0.2
 const GRAB_UNWRAP_SEC = 0.45
@@ -548,8 +556,10 @@ export function create(cfg) {
  * @param {number} prey.x - Body centre X
  * @param {number} prey.y - Body centre Y
  * @param {number} prey.scale - Hero sprite scale (band size)
+ * @param {number} prey.bodyY - His body picture's middle Y (what he is turned about)
  * @param {number} prey.angle - Body rotation in radians
- * @param {number} [prey.squash=0] - How much he is squeezed thin (his width shrinks by it)
+ * @param {number} prey.squash - How much he is squeezed thin (his width shrinks by it)
+ * @param {number} prey.tall - How much taller he is drawn for it (his height times this)
  * @param {number} clipY - Ground line: vine parts below it are hidden once the pull starts
  */
 export function startGrab(inst, prey, clipY) {
@@ -1006,13 +1016,22 @@ function coilPointInto(out, inst, tent, s) {
   const pulse = hauling ? GRAB_SQUEEZE_PULSE * (0.5 + 0.5 * Math.sin(grab.time * GRAB_SQUEEZE_PULSE_SPEED + tent.delay * TAU)) : 0
   const squeeze = 1 - GRAB_SQUEEZE * wrapE - pulse
   const a = (grab.side > 0 ? Math.PI : 0) + tent.wrapDir * s * tent.turns * TAU * wrapE
-  const lx = Math.cos(a) * (GRAB_HERO_HALF_W * (1 - (prey.squash ?? 0)) + GRAB_BAND_OUTSIDE) * scale
-  const ly = (tent.bandDY + Math.sin(a) * GRAB_BAND_RY * squeeze + s * GRAB_BAND_SPIRAL * wrapE) * scale
+  const at = tent.bandDY + Math.sin(a) * GRAB_BAND_RY * squeeze + s * GRAB_BAND_SPIRAL * wrapE
+  const lx = Math.cos(a) * (heroHalfAt(at) - GRAB_BAND_IN) * (1 - prey.squash) * scale
+  const ly = at * prey.tall * scale
   const cos = Math.cos(prey.angle)
   const sin = Math.sin(prey.angle)
   out.x = prey.x + lx * cos - ly * sin
-  out.y = prey.y + lx * sin + ly * cos
+  out.y = prey.bodyY + lx * sin + ly * cos
   out.front = Math.sin(a) > 0
+}
+//
+// Half the width of the hero's body `y` px from its picture's middle (see
+// GRAB_HERO_HALF_W): over its head's centre, the half circle's.
+//
+function heroHalfAt(y) {
+  const up = GRAB_HERO_DOME_Y - y
+  return up <= 0 ? GRAB_HERO_HALF_W : Math.sqrt(Math.max(0, GRAB_HERO_HALF_W * GRAB_HERO_HALF_W - up * up))
 }
 
 //

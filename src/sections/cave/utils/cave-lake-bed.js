@@ -180,7 +180,12 @@ const BLOT_H = 0.6
 //
 // The groups run on into the bank: none to DEEP_MAX stones of each, as
 // it falls, DEEP_IN..+RANGE px further into the soil than the group,
-// drier (DEEP_DRY of its tint). On the bank's front over the water
+// drier (DEEP_DRY of its tint) — and where the shore faces sideways (a
+// hollow's back wall) many more go on into the ground away from the
+// lake, left of the left hollow and right of the right one: DEEP_SIDE
+// more of a group (by as much of that as the shore's way into the soil
+// is level there), as far as DEEP_SIDE_IN px in, fewer the farther. On
+// the bank's front over the water
 // (DRY_FROM..DRY_TO px in from its face) DRY_COUNT dry stones DRY_H..
 // +RANGE px high set in its soil, DRY_UNDER px under its top and
 // DRY_ABOVE px over the water (none where less room is left than a
@@ -229,6 +234,8 @@ const SEAL_SINK_RANGE = 0.24
 const DEEP_MAX = 7
 const DEEP_IN = 2
 const DEEP_IN_RANGE = 16
+const DEEP_SIDE = 16
+const DEEP_SIDE_IN = 64
 const DEEP_DRY = 0.4
 const DRY_FROM = 4
 const DRY_TO = 52
@@ -556,6 +563,12 @@ function group(line, rng, from, to, row, deep) {
   for (let i = 0; i < count; i++) {
     const at = from + (s - from) * rng()
     deep.push(seat(line, rng, at, sizeAt(line, rng, at, SMALL_H, SMALL_H_RANGE + MEDIUM_H_RANGE), 1, wedge + DEEP_IN + rng() * DEEP_IN_RANGE, true))
+  }
+  const side = Math.abs(pointAt(line, (from + s) * HALF).nx)
+  for (let i = Math.round(DEEP_SIDE * side); i > 0; i--) {
+    const at = from + (s - from) * rng()
+    const far = DEEP_SIDE_IN * side * (1 - Math.sqrt(rng()))
+    deep.push(seat(line, rng, at, sizeAt(line, rng, at, SMALL_H, SMALL_H_RANGE + MEDIUM_H_RANGE), 1, wedge + DEEP_IN + far, true))
   }
   return s
 }

@@ -465,7 +465,8 @@ export const CFG = {
           bubbleRim: PALETTE.cyan5,    // Its bright rim
           algae: PALETTE.green1,
           algaeLight: PALETTE.green3,
-          algaeDark: PALETTE.green0
+          algaeDark: PALETTE.green0,
+          algaeRoot: PALETTE.brown0    // The small roots at a blade's foot: soil brown, nothing green under the bed's line
         },
         //
         // Water flower by the left big tree: a soft, see-through
@@ -612,7 +613,6 @@ export const CFG = {
           puller: PALETTE.brown3,      // Living roots that drag the hero down
           pullerLight: PALETTE.brown4, // Lit ridge of the living roots
           crumb: PALETTE.brown1,       // Soil crumbs shaken loose
-          deepEarth: PALETTE.rose0,    // Earth below the playfield, seen while the camera follows
           darkness: PALETTE.gray0      // Underground atmosphere closing in
         },
         //

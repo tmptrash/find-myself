@@ -26,11 +26,13 @@ import * as Fireflies from '../components/cave-fireflies.js'
 import * as DeathFireflies from '../../../components/death-fireflies.js'
 import * as BittenHero from '../../../components/bitten-hero.js'
 import * as Dark from '../components/cave-dark.js'
+import * as GlowPool from '../components/cave-glow-pool.js'
 import * as GlowShroom from '../components/cave-glow-shroom.js'
 import * as PitRoots from '../components/cave-pit-roots.js'
 import * as StalkEye from '../components/cave-stalk-eye.js'
 import * as StalkRoots from '../components/cave-stalk-roots.js'
 import * as ThornShooter from '../components/cave-thorn-shooter.js'
+import * as Stakes from '../components/cave-stakes.js'
 import * as Stone from '../components/cave-stone.js'
 import * as Hopper from '../components/cave-hopper.js'
 import * as Fly from '../components/cave-fly.js'
@@ -329,11 +331,26 @@ const RUNNER_STEP_SOFT = 0.25
 const RUNNER_STEP_GAP = 0.07
 const NEWT_CRUNCH = 0.6
 //
-// The woodlice in the pit biting its stalk-eye's roots: GNAW_LOUD of a
-// newt's crunch, a chew GNAW_BITE strong.
+// The woodlice in the pit gnawing its stalk-eye's roots: each crunches at
+// them in its own time (as many crunching as gnaw there, none with
+// another) — GNAW_LOUD of a newt's crunch, a chew GNAW_CRUNCH..+RANGE
+// strong (none the same as the last).
 //
 const GNAW_LOUD = 0.4
-const GNAW_BITE = 0.3
+//
+// A woodlouse is dipped in the glowing pool with its lower half in the
+// liquid (LOUSE_DIP px under its middle); glowing of it, a soft glow lies
+// round it over the dark (LOUSE_GLOW_R px, LOUSE_GLOW strong). The hero
+// is on the stakes with his feet among them within STAKE_HALF px of his
+// middle (his body's half width, a little less: a graze of his contour
+// is none).
+//
+const LOUSE_DIP = 8
+const LOUSE_GLOW_R = 46
+const LOUSE_GLOW = 0.55
+const STAKE_HALF = 12
+const GNAW_CRUNCH = 0.2
+const GNAW_CRUNCH_RANGE = 0.15
 const DEG = 180 / Math.PI
 //
 // A fish's splash sounds full within the hero's reach and fades out over
@@ -708,7 +725,6 @@ const SIDE_STEP = 6
 // stepped off).
 //
 const WALL_TOUCH = 4
-const WALL_SCAN = 2
 const TOE_RISE = 12
 //
 // Wading in the pool (his feet more than WADE_DEEP px under its level) he
@@ -1088,6 +1104,8 @@ function build(k, opts) {
     heroHide: null,
     dreamBubble: null,
     darkHides: null,
+    glowers: [],
+    louseGlow: getRGB(k, CAVE_CFG.glowPool.glow),
     heroHideBox: { left: 0, top: 0, right: 0, bottom: 0 },
     darkLift: 0,
     louseBody: { ax: 0, ay: 0, bx: 0, by: 0, r: 0, foot: null },
@@ -1102,7 +1120,7 @@ function build(k, opts) {
     fps: null,
     lifeEye: null
   }
-  inst.eco = Eco.create({ k, runners: inst.runners, onFight: (x, y) => onNewtFight(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y) => onNewtBiteHero(inst, x, y), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength) => onNewtCrunch(inst, x, y, strength), kept: kept?.eco, wayOpen: get(KEY_GUARD_BLIND, false), pitGnawed: inst.pitDry, onGnawed: () => onPitGnawed(inst), onBite: (x, y) => onPitBite(inst, x, y) })
+  inst.eco = Eco.create({ k, runners: inst.runners, onFight: (x, y) => onNewtFight(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y) => onNewtBiteHero(inst, x, y), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength) => onNewtCrunch(inst, x, y, strength), kept: kept?.eco, wayOpen: get(KEY_GUARD_BLIND, false), pitGnawed: inst.pitDry, onGnawed: () => onPitGnawed(inst), onBite: (x, y) => onPitBite(inst, x, y), onGnaw: (x, y) => onPitGnaw(inst, x, y) })
   inst.darkLift = darkWant(inst)
   inst.stone = createStone(inst)
   Fireflies.setNest(inst.fireflies, Lantern.holes(inst.lantern))
@@ -1193,7 +1211,9 @@ function build(k, opts) {
   createBodies(inst)
   createJumpers(inst)
   inst.glowShrooms = Layout.GLOW_SHROOMS.map(spot => GlowShroom.create(k, spot)).filter(Boolean)
-  inst.dark = Dark.create({ k, z: Z_DARK, under: Z_DARK_SHADOWS, getView, aphids: () => (shows(inst, Layers.LAYER.GLOW_APHID) ? inst.eco.aphids : NO_PREY), shades: out => darkShades(inst, out), showEdge: () => Layers.isOn(inst.layers, Layers.LAYER.DARK_EDGE), isShown: () => shows(inst, Layers.LAYER.DARK), lamps: [...inst.glowShrooms.map(GlowShroom.lightOf), ...Pool.lampsOf(inst.pool)] })
+  inst.glowPool = GlowPool.create({ k, getView })
+  inst.stakes = Stakes.create({ k })
+  inst.dark = Dark.create({ k, z: Z_DARK, under: Z_DARK_SHADOWS, getView, aphids: () => glowersOf(inst), shades: out => darkShades(inst, out), showEdge: () => Layers.isOn(inst.layers, Layers.LAYER.DARK_EDGE), isShown: () => shows(inst, Layers.LAYER.DARK), lamps: [...inst.glowShrooms.map(GlowShroom.lightOf), ...Pool.lampsOf(inst.pool), GlowPool.lampOf(inst.glowPool)] })
   setMovingLines(inst)
   spawnHero(inst, startPose(inst))
   createHud(inst)
@@ -1316,6 +1336,7 @@ function updateHero(inst, char) {
   if (shows(inst, Layers.LAYER.TRUMPET) && Trumpet.takes(inst.trumpet, x, feet, prevFeet)) return grabByTrumpet(inst, char)
   const held = (shows(inst, Layers.LAYER.PADS) && Pads.holds(inst.pads, x, feet)) || (shows(inst, Layers.LAYER.STRIDERS) && inst.striders.some(strider => Strider.holds(strider, x, feet)))
   if (Layout.isInLake(x, y) && !held) return startDrown(inst, char)
+  if (Stakes.hits(inst.stakes, x, feet, STAKE_HALF)) return killHero(inst)
   y > FALL_OUT_Y && killHero(inst)
 }
 //
@@ -2396,13 +2417,56 @@ function updatePit(inst) {
     set(KEY_PIT_STONE, x)
   }
   witherPit(inst)
+  soakLice(inst)
 }
 //
-// The pit's stalk-eye: once its root is gnawed through it withers (with
-// its roots) over PIT_WITHER s, a dry sigh as it begins (WITHER_HEAR px
-// heard); kept gnawed through, it is withered already.
+// The glowing pool this frame: its light patches run on, and every
+// woodlouse out on the floor with its lower half in its liquid (LOUSE_DIP
+// px under its middle) glows from now (Woodlouse.soak) — the lamp the hero
+// rolls on before him into the dark past it.
+//
+function soakLice(inst) {
+  GlowPool.onUpdate(inst.glowPool, inst.k.dt())
+  const lice = inst.eco.lice
+  for (let i = 0; i < lice.length; i++) {
+    const louse = lice[i]
+    louse.live && louse.den < 0 && GlowPool.holds(inst.glowPool, louse.x, louse.y + LOUSE_DIP) && Woodlouse.soak(louse)
+  }
+}
+//
+// What glows in the dark as a lamp (cave-dark.js): the aphids (none while
+// the layers panel hides them) and every woodlouse still glowing of the
+// pool — kept in one list, filled anew a frame.
+//
+function glowersOf(inst) {
+  const out = inst.glowers
+  out.length = 0
+  const aphids = shows(inst, Layers.LAYER.GLOW_APHID) ? inst.eco.aphids : NO_PREY
+  for (let i = 0; i < aphids.length; i++) out.push(aphids[i])
+  const lice = inst.eco.lice
+  for (let i = 0; i < lice.length; i++) lice[i].live && lice[i].lit > 0 && out.push(lice[i])
+  return out
+}
+//
+// A woodlouse glowing of the pool, over the dark: a soft glow round it
+// (LOUSE_GLOW_R px, LOUSE_GLOW strong, as far as its light is up).
+//
+function drawLiceGlow(inst) {
+  const lice = inst.eco.lice
+  for (let i = 0; i < lice.length; i++) {
+    const louse = lice[i]
+    louse.live && louse.lit > 0 && Glow.drawGlow(inst.k, louse.x, louse.y, LOUSE_GLOW_R, inst.louseGlow, LOUSE_GLOW * louse.lit)
+  }
+}
+//
+// The pit's stalk-eye: over the last of the gnawing at its roots it is in
+// its throes (Eco.isPitDying, StalkEye.convulse); once its root is gnawed
+// through it withers (with its roots) over PIT_WITHER s, a dry sigh as it
+// begins (WITHER_HEAR px heard); kept gnawed through, it is withered
+// already.
 //
 function witherPit(inst) {
+  StalkEye.convulse(inst.stalkEyes[inst.pitEye], Eco.isPitDying(inst.eco))
   if (Eco.pitGnawed(inst.eco) < 1 || inst.pitWither >= 1) return
   if (!inst.pitWithering) {
     inst.pitWithering = true
@@ -2419,14 +2483,21 @@ function dryPit(inst, share) {
 }
 //
 // A woodlouse in the pit bites a piece off its stalk-eye's roots: gone
-// from them there, the eye twitching; a quiet crunch (GNAW_LOUD of a
-// newt's, a chew GNAW_BITE strong).
+// from them there, the eye twitching (the crunching is each woodlouse's
+// own: onPitGnaw).
 //
 function onPitBite(inst, x, y) {
   PitRoots.bite(inst.pitRoots, x, y)
   StalkEye.rootBitten(inst.stalkEyes[inst.pitEye])
+}
+//
+// A woodlouse in the pit crunches at the roots, at its mouth (each in its
+// own time: as many crunching as gnaw there).
+//
+function onPitGnaw(inst, x, y) {
+  const strength = GNAW_CRUNCH + Math.random() * GNAW_CRUNCH_RANGE
   const near = CaveSound.nearOf(heroFocus(inst), x, y, SPLASH_HEAR) * GNAW_LOUD
-  CaveSound.playCrunch(inst.caveSound, near, GNAW_BITE, HaggyPrey.crunchTime(GNAW_BITE), false)
+  CaveSound.playCrunch(inst.caveSound, near, strength, HaggyPrey.crunchTime(strength), false)
 }
 //
 // The woodlice in the pit have gnawed its stalk-eye's roots through: it
@@ -3188,7 +3259,7 @@ function settleOnStep(inst, char) {
 //
 // Run after the hero's own move each frame (his own update, so he is
 // never drawn in the rock): back out of a wall's broken face (the side
-// walls', the depths' right wall's: depthsWallX — moveBack),
+// walls', the depths' right wall's: Platform.depthsWallX — moveBack),
 // and wading, back into the pool's water (see WADE_DEEP) — only while he
 // is in play (not sinking in the lake with no body, dead, nor in the
 // trumpet). His middle is his X, not his hitbox's (that shifts a few px as
@@ -3203,7 +3274,7 @@ function keepOffWalls(inst, char) {
   const top = box.pos.y
   const bottom = top + box.height
   const left = Layout.wallFaceOver(-1, top, bottom) - WALL_TOUCH + half
-  const right = Math.min(Layout.wallFaceOver(1, top, bottom), depthsWallX(mid + half, top, bottom)) + WALL_TOUCH - half
+  const right = Math.min(Layout.wallFaceOver(1, top, bottom), Platform.depthsWallX(mid + half, top, bottom)) + WALL_TOUCH - half
   let x = Math.max(left, Math.min(right, mid))
   const pool = inst.pool
   const wading = Boolean(pool) && bottom > pool.level + WADE_DEEP && mid > pool.x1 && mid < pool.x2 + half
@@ -3212,23 +3283,6 @@ function keepOffWalls(inst, char) {
   const floor = grounded && inst.stepPlatform?.moving ? Ground.walkUnder(mid, bottom - UNDER_REACH, bottom + UNDER_REACH, true)?.platform : null
   floor && (x = offLedge(floor, offLedge(floor, x, half, bottom, -1), half, bottom, 1))
   x !== mid && moveBack(inst, char, x - mid)
-}
-//
-// The depths' right wall (Layout.DEPTHS_WALL) by a body from `top` to
-// `bottom` reaching right to `reach`: the X of its face at the body's top
-// (it leans away right toward the bottom: the top meets it first) — the
-// first X, every WALL_SCAN px from the wall's start, where the slab's
-// underside reaches down to that height; Infinity anywhere else (over the
-// depths, or short of the wall).
-//
-function depthsWallX(reach, top, bottom) {
-  const wall = Layout.DEPTHS_WALL
-  if (bottom < wall.y1 || reach < wall.x1) return Infinity
-  const slab = Layout.PLATFORMS.find(p => p.id === wall.on)
-  for (let x = wall.x1; x <= wall.x2; x += WALL_SCAN) {
-    if (Platform.undersideAt(slab, x) >= top) return x
-  }
-  return Infinity
 }
 //
 // The hero moved `dx` back across (out of a wall, off a side he walked
@@ -3429,6 +3483,10 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_OVER_DARK), { draw: () => Pool.onDrawGlow(inst.pool) }])
   k.add([k.z(Z_OVER_DARK), { draw: () => drawPulsesOver(inst) }])
   k.add([k.z(Z_OVER_DARK), { draw: () => drawHoppersGlow(inst) }])
+  k.add([k.z(Z_GLOW_SHROOM), { draw: () => Stakes.onDraw(inst.stakes) }])
+  k.add([k.z(Z_POOL), { draw: () => GlowPool.onDraw(inst.glowPool) }])
+  k.add([k.z(Z_OVER_DARK), { draw: () => GlowPool.onDrawGlow(inst.glowPool) }])
+  k.add([k.z(Z_OVER_DARK), { draw: () => drawLiceGlow(inst) }])
   k.add([k.z(Z_HERO_SEEN), { draw: () => drawHeroSeen(inst) }])
   k.add([k.z(Z_HERO_SEEN), { draw: () => drawTakenSeen(inst) }])
   k.add([k.z(Z_HERO_SEEN), { draw: () => DeathFireflies.onDrawOver(inst.deathFlies, (x, y) => Math.max(0, HERO_SEEN - Dark.lightAt(inst.dark, x, y))) }])
@@ -3476,8 +3534,18 @@ function drawTakenSeen(inst) {
   const sprite = `${hero.spritePrefix}_closed`
   const bitten = BittenHero.spot(inst.bittenHero)
   bitten && isLostInDark(inst, bitten) && BittenHero.onDraw(inst.bittenHero, sprite, Hero.overLook(hero, HERO_SEEN))
-  inst.coiledHero && isLostInDark(inst, inst.coiledHero) && drawCoiledHero(inst, Hero.overLook(hero, HERO_SEEN))
+  inst.coiledHero && isLostInDark(inst, inst.coiledHero) && drawCoiledSeen(inst, hero)
   on && isLostInDark(inst, held) && HeldHero.onDraw(inst.heldHero, sprite, held, held.lean, held.claws, Hero.overLook(hero, HERO_SEEN))
+}
+//
+// The hero in a stalk-eye's coil, seen through the dark: he, then the
+// coil's near loops and the eye once more — drawn over the dark he would
+// cover the stalk that holds him (it lies under the dark), and nothing
+// was seen to squeeze him.
+//
+function drawCoiledSeen(inst, hero) {
+  drawCoiledHero(inst, Hero.overLook(hero, HERO_SEEN))
+  StalkEye.onDrawOverPrey(inst.stalkEyes[inst.coiledHero.eye])
 }
 //
 // Whether the dark leaves the hero, his middle at a point, less than
@@ -3523,12 +3591,16 @@ function shows(inst, layer) {
 }
 //
 // The stalk-eyes' roots glowing faintly through the dark
-// (StalkRoots.onDrawNetOver) and the impulses running up them, seen
-// through it: drawn again over it, as much as it hides each
-// (StalkRoots.onDrawOver).
+// (StalkRoots.onDrawNetOver), the stalks growing out of them glowing as
+// bright (a root does not go dark where it comes out of the ground) and
+// the impulses running up the roots, seen through it: drawn again over it,
+// as much as it hides each (StalkRoots.onDrawOver).
 //
 function drawPulsesOver(inst) {
   StalkRoots.onDrawNetOver(inst.rootNet, inst.darkHides)
+  const glow = StalkRoots.glowNow(inst.rootNet)
+  for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.onDrawGlow(inst.stalkEyes[i], inst.darkHides, glow)
+  for (let i = 0; i < inst.shooters.length; i++) ThornShooter.onDrawGlow(inst.shooters[i], inst.darkHides, glow)
   for (let i = 0; i < inst.stalkRoots.length; i++) StalkRoots.onDrawOver(inst.stalkRoots[i], inst.darkHides)
 }
 function drawHaggy(inst) {

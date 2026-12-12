@@ -301,14 +301,38 @@ export function addTaperedRibbon(inst, pts, wBase, wTip, color, capTip = true, s
  * @param {number} [minY=-Infinity] - Vertices above this line (after the shift) are flattened onto it
  */
 export function flush(inst, k, opacity = 1, shiftY = 0, maxY = Infinity, minY = -Infinity) {
-  if (inst.count >= 3 && inst.indexCount) {
-    inst.pts.length = inst.count
-    inst.colors.length = inst.count
-    inst.indices.length !== inst.indexCount && (inst.indices.length = inst.indexCount)
+  if (fit(inst)) {
     if (shiftY !== 0 || maxY < Infinity || minY > -Infinity) shiftVertices(inst.pts, shiftY, maxY, minY)
     k.drawPolygon({ pts: inst.pts, colors: inst.colors, indices: inst.indices, opacity })
   }
   reset(inst)
+}
+
+/**
+ * Draws everything collected so far added to what lies under it (a glow)
+ * in one call and clears the batch.
+ * @param {Object} inst - Batch inst
+ * @param {Object} k - Kaplay instance
+ * @param {number} opacity - Shared opacity (how bright the glow)
+ * @param {number} [maxY=Infinity] - Vertices below this line are flattened onto it (nothing is drawn under it)
+ */
+export function flushAdded(inst, k, opacity, maxY = Infinity) {
+  if (fit(inst)) {
+    maxY < Infinity && shiftVertices(inst.pts, 0, maxY, -Infinity)
+    k.drawPolygon({ pts: inst.pts, colors: inst.colors, indices: inst.indices, opacity, blend: k.BlendMode.Add })
+  }
+  reset(inst)
+}
+//
+// Cuts the batch's arrays to what was collected; false with nothing to
+// draw.
+//
+function fit(inst) {
+  if (inst.count < 3 || !inst.indexCount) return false
+  inst.pts.length = inst.count
+  inst.colors.length = inst.count
+  inst.indices.length !== inst.indexCount && (inst.indices.length = inst.indexCount)
+  return true
 }
 function addTriIndices(inst, a, b, c) {
   const out = inst.indices

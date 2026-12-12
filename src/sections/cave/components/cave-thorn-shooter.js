@@ -1,9 +1,10 @@
 import { CFG } from '../../../cfg.js'
 import { getRGB } from '../../../utils/helper.js'
 import * as PolyBatch from '../../../utils/poly-batch.js'
+import * as RootNet from '../../../utils/root-net.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { CAVE_CFG } from '../cfg.js'
-import { creatureColors, addBulbEye, addStalk, addStalkVein, addLeaflets, addSpike, makePoints, toSegment, dryTone, DRY_MIX, LID_POOL } from '../utils/cave-creature-paint.js'
+import { creatureColors, addBulbEye, addStalk, addStalkGlow, addStalkVein, addLeaflets, addSpike, makePoints, toSegment, dryTone, DRY_MIX, LID_POOL } from '../utils/cave-creature-paint.js'
 import * as Foot from '../utils/cave-stalk-foot.js'
 //
 // The thorn shooters in the corridor under the lake: kin of the
@@ -311,6 +312,7 @@ export function create(cfg) {
     onWither: cfg.onWither ?? null,
     dryTo: getRGB(k, CAVE_CFG.creature.dry),
     paint: null,
+    glowInks: { body: cfg.k.rgb(0, 0, 0), light: cfg.k.rgb(0, 0, 0) },
     shrivel: new Float32Array(SEGMENTS + 1).fill(1),
     pinches: Array.from({ length: PINCHES }, () => ({ at: PINCH_FROM + rng() * PINCH_RANGE, depth: PINCH_DEPTH + rng() * PINCH_DEPTH_RANGE })),
     cracks: Array.from({ length: CRACKS }, () => ({ at: CRACK_FROM + rng() * CRACK_RANGE, side: rng() < HALF ? -1 : 1, zig: Array.from({ length: CRACK_KINKS }, () => rng() * 2 - 1) })),
@@ -459,6 +461,28 @@ export function onUpdateGroup(group, dt) {
  */
 export function rouse(inst) {
   inst.hidden || inst.dry >= 0 || (inst.awake = 1)
+}
+
+/**
+ * Draws its stalk glowing through the dark that lies on it, as the roots
+ * it grows out of do: its contour, body and lit middle as wide as the
+ * root's own (RootNet.CONTOUR, RootNet.LIGHT) and in the inks the root
+ * comes up to the foot in, from the line the root ends at on up
+ * (RootNet.TOP_IN: no seam shows across the foot, the root runs on as the
+ * stalk), added over the dark — as much as the dark hides it at its
+ * middle, less as it withers. Call after its own draw (the stalk as posed
+ * this frame).
+ * @param {Object} inst - Thorn shooter inst
+ * @param {(x: number, y: number) => number} hiddenAt - How much of a world point the dark hides (0 … 1)
+ * @param {number} glow - How bright its roots glow now (share of their own colours)
+ */
+export function onDrawGlow(inst, hiddenAt, glow) {
+  if (inst.hidden || isOutOfView(inst)) return
+  const mid = inst.pts[Math.floor((inst.pts.length - 1) * HALF)]
+  const share = glow * hiddenAt(mid.x, mid.y) * (1 - Math.max(0, inst.dry))
+  if (share <= 0) return
+  addStalkGlow(inst.batch, inst.pts, inst.wBase, inst.wTip, inst.paint, inst.glowInks, RootNet.CONTOUR, RootNet.LIGHT, inst.dry > 0 ? inst.shrivel : null)
+  PolyBatch.flushAdded(inst.batch, inst.k, share, inst.y - RootNet.TOP_IN)
 }
 
 /**

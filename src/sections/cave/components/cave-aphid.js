@@ -42,8 +42,11 @@ import * as Plants from '../utils/cave-plants.js'
 // times its pace) to the glade past the eye — a plant on its floor between
 // GLADE_IN px past it and a little past the corridor's left thorn
 // shooter (Layout.APHID_REACH_X: DRIFT_PAST px past it), the one
-// farthest from every plant an aphid is on there
-// (so they spread along all of it, not crowd by the eye) — and from then
+// farthest from every plant an aphid is on there and from the eye itself
+// (so they spread along all of it, not crowd by the eye: the first goes
+// all the way to the left thorn shooter, the next half way, and so on —
+// counted from the glade's far end instead, none ever came to that
+// shooter) — and from then
 // on they creep on down past it as they will, DRIFT_PAST px past it at the
 // most, and feed there, never coming back by it — but the last `way.keep`
 // on the eye's near side (`way.home` of them there now, told by
@@ -661,11 +664,11 @@ function isGlade(inst, host) {
   return host.floor === inst.floor && isGladeHost(host) && canReach(inst, host)
 }
 //
-// How far a glade's plant is from the nearest glade plant an aphid is on
-// (as far as the glade is long when none is).
+// How far a glade's plant is from the nearest glade plant an aphid is on,
+// and from the guarding eye (the home's light ends there).
 //
 function gladeGap(inst, host) {
-  let gap = DRIFT_PAST - (Layout.GUARD_EYE_X - host.x)
+  let gap = Layout.GUARD_EYE_X - host.x
   for (let i = 0; i < inst.hosts.length; i++) {
     const other = inst.hosts[i]
     other.sitters > 0 && isGlade(inst, other) && (gap = Math.min(gap, Math.abs(other.x - host.x)))

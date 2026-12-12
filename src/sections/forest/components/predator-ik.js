@@ -8,7 +8,17 @@ import * as Sound from '../../../utils/sound.js'
 import { solveTwoBone } from '../../../utils/two-bone-ik.js'
 
 const STEP_LIFT = 4
-const FOOT_SOUND_GAP = 0.055
+//
+// Its feet's taps are heard no closer together than FOOT_GAP_CREEP s as
+// it creeps (its many legs plant far oftener: a slow patter) down to
+// FOOT_GAP_RUN s as it runs (a quick rattle) — creeping up to
+// FOOT_RUN_FROM px/s, running flat out from FOOT_RUN_FULL on; the tap
+// itself is harder the faster it goes (Sound.playForestPredatorFootstep).
+//
+const FOOT_GAP_CREEP = 0.13
+const FOOT_GAP_RUN = 0.042
+const FOOT_RUN_FROM = 80
+const FOOT_RUN_FULL = 300
 const REACH = 11
 //
 // A foot stays this far (px) short of a leg's full stretch and of its
@@ -192,7 +202,8 @@ function neighbourStepping(inst, index) {
 }
 //
 // A foot set down at x taps — not in the lake (swimming, or a foot within
-// its span as it wades in): the water takes the sound.
+// its span as it wades in): the water takes the sound —, the taps apart
+// and hard by its pace (see FOOT_GAP_CREEP).
 //
 function onFootPlant(inst, x) {
   const sfx = inst.sfx
@@ -201,7 +212,8 @@ function onFootPlant(inst, x) {
   if (water && x > water.x1 && x < water.x2) return
   const now = inst.k.time()
   if (now < (inst.footSoundUntil ?? 0)) return
-  inst.footSoundUntil = now + FOOT_SOUND_GAP
-  Sound.playForestPredatorFootstep(sfx)
+  const run = Math.max(0, Math.min(1, (Math.abs(inst.vx) - FOOT_RUN_FROM) / (FOOT_RUN_FULL - FOOT_RUN_FROM)))
+  inst.footSoundUntil = now + FOOT_GAP_CREEP + (FOOT_GAP_RUN - FOOT_GAP_CREEP) * run
+  Sound.playForestPredatorFootstep(sfx, run)
 }
 

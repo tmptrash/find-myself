@@ -88,6 +88,11 @@ const END_LEAN_RANGE = 34
 const END_BOW = 20
 const END_SEED = 13
 const END_UNDER_ROUND = 1.6
+//
+// The depths' right wall is looked for every WALL_SCAN px from its start
+// (depthsWallX).
+//
+const WALL_SCAN = 2
 const WALL_FILLET_MIN = 0.7
 const WALL_FILLET_RANGE = 0.6
 const WALL_FILLET_STEPS = 7
@@ -304,6 +309,28 @@ export function frontStones() {
 export function stoneSpansOn(p) {
   layerOf(p)
   return stoneSpans.get(p.id) ?? []
+}
+
+/**
+ * The depths' right wall (Layout.DEPTHS_WALL) by a body from `top` to
+ * `bottom` reaching right to `reach` — the hero, a woodlouse's ball: the
+ * X of its face at the body's top (it leans away right toward the bottom:
+ * the top meets it first) — the first X, every WALL_SCAN px from the
+ * wall's start, where the slab's underside reaches down to that height;
+ * Infinity anywhere else (over the depths, or short of the wall).
+ * @param {number} reach - The body's right side (world X)
+ * @param {number} top - Its top (world Y)
+ * @param {number} bottom - Its bottom (world Y)
+ * @returns {number} World X of the wall's face there
+ */
+export function depthsWallX(reach, top, bottom) {
+  const wall = Layout.DEPTHS_WALL
+  if (bottom < wall.y1 || reach < wall.x1) return Infinity
+  const slab = Layout.PLATFORMS.find(p => p.id === wall.on)
+  for (let x = wall.x1; x <= wall.x2; x += WALL_SCAN) {
+    if (undersideAt(slab, x) >= top) return x
+  }
+  return Infinity
 }
 
 /**

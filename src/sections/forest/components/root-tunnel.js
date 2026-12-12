@@ -2,7 +2,7 @@ import { CFG } from '../../../cfg.js'
 import { toCanvas, getRGB } from '../../../utils/helper.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as PolyBatch from '../../../utils/poly-batch.js'
-import { FOREST_PAL } from '../utils/forest-palette.js'
+import { FOREST_PAL, forestRgb } from '../utils/forest-palette.js'
 import { forestEyeBerryColors, addEyeBerry, addTaperedPass } from '../utils/forest-eye-berry.js'
 import { applyForestFilmGrainToCanvas } from '../utils/forest-parallax-grain.js'
 //
@@ -169,23 +169,9 @@ const LIP_CRUMB_SPREAD = 8
 // Deep earth under the playfield floor, baked across the view once.
 //
 const DEEP_MARGIN = 40
-const DEEP_DARK_BANDS = 8
-const DEEP_DARK_TOP = 0.42
-const DEEP_DARK_BOTTOM = 0.86
 const DEEP_STONE_SPACING = 70
 const DEEP_ROOT_SPACING = 110
 const DEEP_GRAIN_SEED = 7121
-//
-// Sediment lenses: broken, tapered layers instead of stripes across the view.
-//
-const LENS_AREA = 5200
-const LENS_W_MIN = 60
-const LENS_W_RANGE = 260
-const LENS_H_MIN = 3
-const LENS_H_RANGE = 7
-const LENS_STEP = 8
-const LENS_SAG = 6
-const LENS_ALPHA = 0.5
 //
 // Darkness closes in from below: lighter bands at the top of the view.
 //
@@ -963,8 +949,10 @@ function sampleAt(inst, y) {
 }
 
 //
-// Earth below the playfield floor across the current view: same strata
-// language as the cut, darker toward the bottom, film grain once.
+// Earth below the playfield floor across the current view: the level's
+// own lowest stratum carried on down in its very colour (the earth band's
+// 'groundDeep', what its bottom fades into: no other layer begins under
+// the playfield), a few stones and roots in it, film grain once.
 //
 function bakeDeepEarth(inst, rng) {
   const k = inst.k
@@ -982,11 +970,10 @@ function bakeDeepEarth(inst, rng) {
 }
 function paintDeepEarth(inst, ctx, rng, box) {
   const pal = inst.pal
+  const earth = forestRgb('groundDeep')
   ctx.translate(-box.x1, -box.y1)
-  ctx.fillStyle = pal.deepEarth
+  ctx.fillStyle = `rgb(${earth.r}, ${earth.g}, ${earth.b})`
   ctx.fillRect(box.x1, box.y1, box.w, box.h)
-  paintLenses(ctx, rng, box, pal.wallStrata)
-  paintFlecks(ctx, rng, box, box.y1, pal.wallStrata)
   const stones = Math.floor(box.w / DEEP_STONE_SPACING)
   for (let i = 0; i < stones; i++) {
     const r = WALL_STONE_R_MIN + rng() * WALL_STONE_R_RANGE
@@ -997,46 +984,8 @@ function paintDeepEarth(inst, ctx, rng, box) {
   for (let i = 0; i < roots; i++) {
     paintRootLine(ctx, rng, box.x1 + rng() * box.w, box.y1 + rng() * box.h, rng() * TAU, ROOT_W, pal.rootDark, true)
   }
-  ctx.fillStyle = pal.cavityDeep
-  const bandH = box.h / DEEP_DARK_BANDS
-  for (let i = 0; i < DEEP_DARK_BANDS; i++) {
-    ctx.globalAlpha = DEEP_DARK_TOP + (DEEP_DARK_BOTTOM - DEEP_DARK_TOP) * (i / (DEEP_DARK_BANDS - 1))
-    ctx.fillRect(box.x1, box.y1 + i * bandH, box.w, Math.ceil(bandH))
-  }
   ctx.globalAlpha = 1
 }
-//
-// Lens-shaped sediment patches: thickest in the middle, pinching out at
-// both ends, slightly sagging, scattered at random depths.
-//
-function paintLenses(ctx, rng, box, colors) {
-  const count = Math.floor(box.w * box.h / LENS_AREA)
-  ctx.globalAlpha = LENS_ALPHA
-  for (let i = 0; i < count; i++) {
-    const w = LENS_W_MIN + rng() * LENS_W_RANGE
-    const h = LENS_H_MIN + rng() * LENS_H_RANGE
-    const x0 = box.x1 + rng() * box.w - w * 0.5
-    const y0 = box.y1 + rng() * box.h
-    const sag = (rng() * 2 - 1) * LENS_SAG
-    const steps = Math.max(2, Math.ceil(w / LENS_STEP))
-    ctx.fillStyle = colors[Math.floor(rng() * colors.length)]
-    ctx.beginPath()
-    for (let s = 0; s <= steps; s++) {
-      const u = s / steps
-      const bulge = Math.sin(u * Math.PI)
-      ctx.lineTo(x0 + w * u, y0 + sag * bulge - h * 0.5 * bulge)
-    }
-    for (let s = steps; s >= 0; s--) {
-      const u = s / steps
-      const bulge = Math.sin(u * Math.PI)
-      ctx.lineTo(x0 + w * u, y0 + sag * bulge + h * 0.5 * bulge)
-    }
-    ctx.closePath()
-    ctx.fill()
-  }
-  ctx.globalAlpha = 1
-}
-
 //
 // Draw order: deep earth, the cut, back strands and coil halves, the hero,
 // front coil halves with trailing strands and berries.

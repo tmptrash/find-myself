@@ -15,13 +15,14 @@ import * as Surface from '../utils/cave-surface.js'
 // down it — past the shaft into the depths — round into the depths'
 // floor; knots no farther apart down the wall than its narrow soil lets
 // a line roam: it runs down it, never tangled), running on into the line
-// under that floor (its `depths` line,
-// up through the corridor slab's mass where it comes down to the bottom,
-// to under the chamber: JOIN_X), and that on into the line under the
-// chamber (`passage`) and the trunk — round and down on out of the
-// world's bottom as one thick root. The corridor's own line (`corridor`:
-// from its first thorn shooter on under its floor) runs into the chamber's
-// line there too. Each stalk-eye's own root sweeps round into the trunk's
+// under that floor (its `depths` line: on under the glowing pool, the
+// passage and the stakes' hall, deep under their floors, into the slab's
+// mass at the world's right end and up it to TRUNK_X), and that on into
+// the trunk — down on out of the world's bottom there as one thick root.
+// The corridor's own line (`corridor`: from its first thorn shooter on
+// under its floor) runs into the line under the chamber (`passage`: from
+// JOIN_X on in the slab between the chamber's floor and the depths'
+// ceiling, down the same mass to the trunk). Each stalk-eye's own root sweeps round into the trunk's
 // line under it (lineFor: the corridor's left of JOIN_X, the chamber's
 // right of it). No root ends anywhere. Every line keeps
 // SOIL_PAD px of soil over and under it as it grows, and every rootlet is
@@ -38,12 +39,13 @@ import * as Surface from '../utils/cave-surface.js'
 // it in one batch.
 //
 const JOIN_X = 2760
+const TRUNK_X = 4344
 const NET = {
   hall: { pts: grown([[2440, 1050], [2300, 1200], [2000, 1240], [1500, 1250], [1000, 1250], [600, 1220], [300, 1200], [120, 1230], [30, 1450], [34, 1650], [28, 1850], [34, 2050], [30, 2250], [36, 2450], [44, 2650], [80, 2800], [200, 2855]]), w: [3.5, 5] },
-  depths: { pts: grown([[200, 2855], [700, 2850], [1150, 2862], [1700, 2850], [2300, 2858], [2560, 2860], [2700, 2790], [2742, 2610], [2716, 2430], [2760, 2250], [2734, 2060], [JOIN_X, 1835]]), w: [5, 6] },
+  depths: { pts: grown([[200, 2855], [700, 2850], [1150, 2862], [1700, 2850], [2300, 2858], [2800, 2870], [3250, 2880], [3700, 2885], [4100, 2880], [4300, 2840], [TRUNK_X, 2640]]), w: [5, 6] },
   corridor: { pts: grown([[900, 1832], [1500, 1835], [2100, 1830], [JOIN_X, 1835]]), w: [3.5, 5.5] },
-  passage: { pts: grown([[JOIN_X, 1835], [3300, 1840], [3500, 1840]]), w: [6, 6.5] },
-  trunk: { pts: grown([[3500, 1840], [3700, 1840], [3700, 2050]]), w: [8, 9], toBottom: true }
+  passage: { pts: grown([[JOIN_X, 1835], [3300, 1800], [3900, 1760], [4200, 1780], [4332, 1900], [4350, 2300], [TRUNK_X, 2640]]), w: [6, 6.5] },
+  trunk: { pts: grown([[TRUNK_X, 2640], [4350, 2760]]), w: [8, 9], toBottom: true }
 }
 const NET_SEED = 7333
 const ROOT_LINE = { passage: 'corridor', depths: 'depths', [Layout.START_PLATFORM]: 'hall' }
@@ -108,13 +110,15 @@ const ERASE = { rootContour: NONE, contour: NONE, root: SOLID, stem: SOLID, root
 // corridor otherwise.
 //
 const PULSE = { speed: 320, most: 5, every: [16, 30], near: 1000, feel: 130, rest: 8, tail: 110, beads: 10, r: 15, core: 0.4 }
-const FEEDS = { hall: 'depths', depths: 'passage', corridor: 'passage', passage: 'trunk', trunk: null }
+const FEEDS = { hall: 'depths', depths: 'trunk', corridor: 'passage', passage: 'trunk', trunk: null }
 //
 // In the dark the roots themselves glow a little (onDrawNetOver): the
 // root system's cells in view are drawn again over the dark, added to it
 // — ROOT_GLOW of their own colours, breathing ROOT_BREATH of that at
 // ROOT_HZ — each as much as the dark hides it at its middle: what joins
-// the stalk-eyes shows faintly where nothing else is seen.
+// the stalk-eyes shows faintly where nothing else is seen. The stalks
+// growing out of them glow with them (glowNow: a root does not go dark
+// where it comes out of the ground).
 //
 const ROOT_GLOW = 1
 const ROOT_BREATH = 0.3
@@ -301,6 +305,16 @@ export function onDraw(inst) {
 }
 
 /**
+ * How bright the roots glow through the dark now (see ROOT_GLOW): for the
+ * stalks growing out of them, glowing with them.
+ * @param {Object} net - From createNet()
+ * @returns {number} Share of their own colours
+ */
+export function glowNow(net) {
+  return ROOT_GLOW * (1 - ROOT_BREATH * (HALF + HALF * Math.sin(net.k.time() * ROOT_HZ * TAU)))
+}
+
+/**
  * Draws the root system glowing faintly through the dark that lies on it
  * (see ROOT_GLOW).
  * @param {Object} net - From createNet()
@@ -311,7 +325,7 @@ export function onDrawNetOver(net, hiddenAt) {
   const k = net.k
   const cells = bakesOf(net).cells
   const view = net.getView()
-  const glow = ROOT_GLOW * (1 - ROOT_BREATH * (HALF + HALF * Math.sin(k.time() * ROOT_HZ * TAU)))
+  const glow = glowNow(net)
   for (let i = 0; i < cells.length; i++) {
     const c = cells[i]
     if (c.at.x > view.right || c.at.x + CELL < view.left || c.at.y > view.bottom || c.at.y + CELL < view.top) continue

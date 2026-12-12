@@ -183,6 +183,31 @@ export function addStalk(batch, pts, wBase, wTip, colors, contourPad, lightFrac,
 }
 
 /**
+ * Queues a stalk's glow, for a batch drawn added over the dark
+ * (PolyBatch.flushAdded): its contour, its body and its lit middle as
+ * three ribbons one over another, each in what its ink adds to the one
+ * under it — added up they give the stalk's own colours band by band
+ * (drawn in the inks themselves the three would add up to far more than
+ * the stalk, a white tube).
+ * @param {Object} batch - PolyBatch inst
+ * @param {Array<{x: number, y: number}>} pts - Stalk points, root first
+ * @param {number} wBase - Stalk width at the root
+ * @param {number} wTip - Stalk width at the tip
+ * @param {Object} colors - Its colours now (contour, stem, stemLight)
+ * @param {{body: Object, light: Object}} inks - Two Kaplay colours kept for it (written here: no colour is made a frame)
+ * @param {number} contourPad - Extra width of the contour
+ * @param {number} lightFrac - The lit middle's width share
+ * @param {ArrayLike<number>|null} [shape=null] - Each point's width times this (a shrivelled stalk)
+ */
+export function addStalkGlow(batch, pts, wBase, wTip, colors, inks, contourPad, lightFrac, shape = null) {
+  inkOver(inks.body, colors.stem, colors.contour)
+  inkOver(inks.light, colors.stemLight, colors.stem)
+  PolyBatch.addTaperedRibbon(batch, pts, wBase + contourPad, wTip + contourPad, colors.contour, false, shape)
+  PolyBatch.addTaperedRibbon(batch, pts, wBase, wTip, inks.body, false, shape)
+  PolyBatch.addTaperedRibbon(batch, pts, wBase * lightFrac, wTip * lightFrac, inks.light, false, shape)
+}
+
+/**
  * Queues thorns along a stalk, alternating sides, leaning toward its tip.
  * @param {Object} batch - PolyBatch inst
  * @param {Array<{x: number, y: number}>} pts - Stalk points, root first
@@ -520,4 +545,13 @@ function pointAt(pts, dist) {
 }
 function lumaOf(c) {
   return c.r * LUMA.r + c.g * LUMA.g + c.b * LUMA.b
+}
+//
+// What an ink adds to the one under it, channel by channel (never less
+// than nothing), into `out`.
+//
+function inkOver(out, over, under) {
+  out.r = Math.max(0, over.r - under.r)
+  out.g = Math.max(0, over.g - under.g)
+  out.b = Math.max(0, over.b - under.b)
 }

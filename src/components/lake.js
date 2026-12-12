@@ -189,6 +189,30 @@ const LAKE_ALGAE_KINDS = {
 }
 const LAKE_ALGAE_LAYOUT_SEED = 7721
 //
+// Every blade holds on to the bed by a few small roots at its foot
+// (palette algaeRoot): LAKE_ALGAE_ROOTS_MIN..+RANGE of them, each
+// LAKE_ALGAE_ROOT_LEN..+RANGE px long (a wider blade's longer: by
+// LAKE_ALGAE_ROOT_PER_W px a px of its width), leaving the foot downward
+// and to a side (up to LAKE_ALGAE_ROOT_FAN rad off straight down, spread
+// over the fan: no two the same way), bent on its way by up to
+// LAKE_ALGAE_ROOT_BEND of its length, LAKE_ALGAE_ROOT_W of the blade's
+// width thick at the foot (LAKE_ALGAE_ROOT_W_MIN px at the least), a
+// hair (LAKE_ALGAE_ROOT_TIP_PX) at its end. They do not sway. Laid out
+// with a seed of their own (LAKE_ALGAE_ROOT_SEED): the blades stand as
+// they stood without them.
+//
+const LAKE_ALGAE_ROOTS_MIN = 2
+const LAKE_ALGAE_ROOTS_RANGE = 3
+const LAKE_ALGAE_ROOT_LEN = 4
+const LAKE_ALGAE_ROOT_LEN_RANGE = 4
+const LAKE_ALGAE_ROOT_PER_W = 0.9
+const LAKE_ALGAE_ROOT_FAN = 1.15
+const LAKE_ALGAE_ROOT_BEND = 0.3
+const LAKE_ALGAE_ROOT_W = 0.3
+const LAKE_ALGAE_ROOT_W_MIN = 1
+const LAKE_ALGAE_ROOT_TIP_PX = 0.5
+const LAKE_ALGAE_ROOT_SEED = 7723
+//
 // A field's blades root up to this far under its bed line.
 //
 const LAKE_ALGAE_FIELD_SINK_PX = 3
@@ -419,8 +443,8 @@ export function createAlgaeField(k, cfg) {
 /**
  * Sways and draws an algae field: slow sway with the bend growing toward
  * the tip and lagging behind the base; fronds also ripple along their
- * length. All leaf polygons first, then the frond midribs, in one batched
- * polygon.
+ * length. Each blade's small roots under it, all leaf polygons, then the
+ * frond midribs, in one batched polygon.
  * @param {Object} k - Kaplay inst
  * @param {Object} field - Algae field (a lake's, or createAlgaeField's)
  * @param {number} [opacity=1] - Fade (menu backdrop cross-fade)
@@ -436,6 +460,11 @@ export function drawAlgaeField(k, field, opacity = 1) {
   const time = k.time()
   const { blades, indices, batch, visible } = field
   visible.length = 0
+  for (let i = 0; i < blades.length; i++) {
+    const blade = blades[i]
+    if (blade.x < minX || blade.x > maxX) continue
+    for (let r = 0; r < blade.roots.length; r++) PolyBatch.addTaperedRibbon(batch, blade.roots[r], blade.rootW, LAKE_ALGAE_ROOT_TIP_PX, field.rootColor, false)
+  }
   for (let i = 0; i < blades.length; i++) {
     const blade = blades[i]
     if (blade.x < minX || blade.x > maxX) continue
@@ -1039,6 +1068,8 @@ function buildAlgae(k, paint, cxAt, rootAt, tufts = LAKE_ALGAE_TUFTS) {
     return k.rgb(c.r, c.g, c.b)
   })
   const rng = lakeBedBakeRng(LAKE_ALGAE_LAYOUT_SEED)
+  const rootRng = lakeBedBakeRng(LAKE_ALGAE_ROOT_SEED)
+  const rootTone = getRGB(k, paint.algaeRoot)
   for (const tuft of tufts) {
     const cx = cxAt(tuft.t)
     const kind = LAKE_ALGAE_KINDS[tuft.kind]
@@ -1075,6 +1106,8 @@ function buildAlgae(k, paint, cxAt, rootAt, tufts = LAKE_ALGAE_TUFTS) {
         swayMul: LAKE_ALGAE_SWAY_MUL_MIN + rng() * LAKE_ALGAE_SWAY_MUL_RANGE,
         color: tones[Math.floor(rng() * tones.length)],
         midrib: tones[tones.length - 1],
+        roots: bladeRoots(rootRng, worldX, worldY, width),
+        rootW: Math.max(LAKE_ALGAE_ROOT_W_MIN, width * LAKE_ALGAE_ROOT_W),
         baseX,
         baseY,
         halfW,
@@ -1083,7 +1116,26 @@ function buildAlgae(k, paint, cxAt, rootAt, tufts = LAKE_ALGAE_TUFTS) {
       })
     }
   }
-  return { blades: fronds, indices: lakeAlgaeStripIndices(), batch: PolyBatch.create(), visible: [], x1: 0, x2: 0 }
+  return { blades: fronds, indices: lakeAlgaeStripIndices(), batch: PolyBatch.create(), visible: [], rootColor: k.rgb(rootTone.r, rootTone.g, rootTone.b), x1: 0, x2: 0 }
+}
+//
+// A blade's small roots (see LAKE_ALGAE_ROOTS_MIN): each a line of three
+// points from its foot.
+//
+function bladeRoots(rng, x, y, width) {
+  const count = LAKE_ALGAE_ROOTS_MIN + Math.floor(rng() * LAKE_ALGAE_ROOTS_RANGE)
+  return Array.from({ length: count }, (_, i) => {
+    const angle = ((i + rng()) / count * 2 - 1) * LAKE_ALGAE_ROOT_FAN
+    const len = LAKE_ALGAE_ROOT_LEN + rng() * LAKE_ALGAE_ROOT_LEN_RANGE + width * LAKE_ALGAE_ROOT_PER_W
+    const bend = (rng() * 2 - 1) * LAKE_ALGAE_ROOT_BEND * len
+    const dx = Math.sin(angle)
+    const dy = Math.cos(angle)
+    return [
+      { x, y },
+      { x: x + dx * len * HALF + dy * bend, y: y + dy * len * HALF - dx * bend },
+      { x: x + dx * len, y: y + dy * len }
+    ]
+  })
 }
 function isLakeInView(k, lake) {
   const view = cameraView(k, lake.view)

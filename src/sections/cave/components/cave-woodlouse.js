@@ -5,6 +5,7 @@ import * as Ground from '../utils/cave-ground.js'
 import * as Habitat from '../utils/cave-habitat.js'
 import * as Layout from '../utils/cave-layout.js'
 import * as Legs from '../utils/cave-eco-legs.js'
+import * as Platform from '../utils/cave-platform.js'
 import * as Rays from '../utils/cave-eco-ray.js'
 import * as Sense from '../utils/cave-eco-sense.js'
 //
@@ -22,7 +23,7 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // drawn height, 9 px, beyond that — less a pixel it sinks into the
 // ground; as big as the woodlouse is) is a body of its own — on a floor
 // it lies on the soil itself, not on the floor's walking line (rays
-// straight down at BALL_FEEL points across it: restY) — its rays, as it
+// straight down at every px across BALL_FEEL of it: restY) — its rays, as it
 // rolls and falls, pass by the tops of balls (its own and its
 // neighbours': resting on one beside it, it bobbed up and down each
 // frame): on a floor it rolls
@@ -91,7 +92,11 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // where the stalk-eye's root comes nearest it (its hole's gnawS; the
 // chamber's end where it has none) — or IN_LINE behind one already there,
 // the roots all round it — and gnaws at them there (atRoot: opened out,
-// nibbling GNAW_PX px to and fro along its way at GNAW_HZ rad/s). A
+// still where it stands, its head rising NOD_PX px off its line and
+// dipping back at NOD_HZ rad/s — the front NOD_SHARE of its shell lifted,
+// the more the nearer its front end — each to its own beat; and each
+// crunching at the root in its own time, every CRUNCH_EVERY..+RANGE s:
+// `crunches`). A
 // burrow holds as many as lie IN_LINE apart from its chamber's end up to
 // DEN_FIT px under its mouth: one
 // making for a full one goes elsewhere (fleeing, it curls up; a ball
@@ -183,7 +188,7 @@ const TORN_DEPTH = 5
 const BITE_SEED = 997
 const MOUTH = { CLEAR: 0, BUSY: 1, FULL: 2 }
 const EXIT = { NONE: -1, WAIT: -2 }
-const BALL_FEEL = [-0.7, -0.35, 0, 0.35, 0.7]
+const BALL_FEEL = 0.9
 //
 // Its ball's picture is no round wheel: the shell stands SHELL_OUT px out
 // of the strip's middle line at its middle, thinning to nothing at its
@@ -229,8 +234,19 @@ const DEN_ROLL = 420
 const DEN_ROLL_MOST = 150
 const DEN_LOOK = 4
 const DEN_AWAY = 34
-const GNAW_PX = 3
-const GNAW_HZ = 14
+//
+// Dipped in the depths' glowing pool (soak) it glows for GLOW_SEC s — a
+// lamp as an aphid's in the level's dark (`lit`: 1 while it glows, dying
+// away over its last GLOW_FADE s; its `phase` the lamp's flicker), rolled
+// on before the hero into the dark past the pool.
+//
+const GLOW_SEC = 26
+const GLOW_FADE = 8
+const NOD_PX = 4
+const NOD_HZ = 7.5
+const NOD_SHARE = 0.4
+const CRUNCH_EVERY = 0.45
+const CRUNCH_EVERY_RANGE = 0.7
 const SNOUT = 2
 const WAIT_TURN = 2
 const CURL_TIME = 0.4
@@ -479,6 +495,10 @@ export function create(cfg) {
     plug: null,
     gnaw: false,
     atRoot: false,
+    glow: 0,
+    lit: 0,
+    nodPhase: Math.random() * Math.PI * 2,
+    crunchIn: Math.random() * CRUNCH_EVERY,
     leaving: false,
     waited: 0,
     home: nearestHole(cfg.holes, cfg.floor.i, cfg.x, -1),
@@ -576,6 +596,8 @@ export function think(inst, dt, told, eco) {
  * @param {boolean} seen - Whether it is in sight (its legs are worked out)
  */
 export function onUpdate(inst, dt, eco, seen) {
+  inst.glow = Math.max(0, inst.glow - dt)
+  inst.lit = Math.min(1, inst.glow / GLOW_FADE)
   const x = inst.x
   const y = inst.y
   inst.laid = false
@@ -852,6 +874,31 @@ export function isBall(inst) {
  */
 export function isAtRoot(inst) {
   return inst.atRoot
+}
+
+/**
+ * It has been dipped in the glowing pool: it glows from now (see
+ * GLOW_SEC).
+ * @param {Object} inst - Woodlouse
+ */
+export function soak(inst) {
+  inst.glow = GLOW_SEC
+}
+
+/**
+ * Its gnawing at the root run on by a frame: true at each crunch of its
+ * own (see CRUNCH_EVERY) — every woodlouse at the root crunches to its
+ * own time, none with another.
+ * @param {Object} inst - Woodlouse
+ * @param {number} dt - Frame time (s)
+ * @returns {boolean} It crunches now
+ */
+export function crunches(inst, dt) {
+  if (!inst.atRoot) return false
+  inst.crunchIn -= dt
+  if (inst.crunchIn > 0) return false
+  inst.crunchIn = CRUNCH_EVERY + Math.random() * CRUNCH_EVERY_RANGE
+  return true
 }
 
 /**
@@ -1558,8 +1605,7 @@ function comeOut(inst, eco, hole) {
 }
 //
 // Its place in the burrow — on the bore's floor at its place along the
-// way (gnawing, nibbling to and fro by it: see GNAW_PX), crouched DEN_LOW
-// px lower than it walks out on a floor —, the way
+// way, crouched DEN_LOW px lower than it walks out on a floor —, the way
 // it lies along it there (headed in, or — coming out — headed out), and
 // how far the way turns between its two ends (what its body bends by) —
 // its tilt and bend eased to the way's over `dt` s (or, just put there,
@@ -1574,9 +1620,8 @@ function placeInDen(inst, dt = Infinity) {
   const tilt = wayTilt(inst, den, inst.denS, out)
   inst.tilt += wrap(tilt - inst.tilt) * Math.min(1, TILT_RATE * dt)
   bendTo(inst, (front - back) * inst.dir, dt)
-  const at = inst.denS - (inst.atRoot ? GNAW_PX * (1 - Math.cos(inst.t * GNAW_HZ)) * HALF : 0)
-  Burrow.pointOn(den, at, inst.p)
-  const down = Burrow.floorAt(hole, at) - (BODY_UP - DEN_LOW)
+  Burrow.pointOn(den, inst.denS, inst.p)
+  const down = Burrow.floorAt(hole, inst.denS) - (BODY_UP - DEN_LOW)
   inst.x = inst.p.x - Math.sin(tilt) * down
   inst.y = inst.p.y + Math.cos(tilt) * down
 }
@@ -1755,7 +1800,7 @@ function againstHero(inst, hero, shoved) {
   inst.passed = inst.passed && touching(inst, hero)
   if (inst.passed || !(shoved || touching(inst, hero))) return
   const side = Math.sign(inst.x - hero.x) || 1
-  if (isJammed(inst, side)) {
+  if (isJammed(inst, side) || inst.atWall === side) {
     inst.passed = true
     return
   }
@@ -1851,16 +1896,22 @@ function restY(inst, floor) {
   return y0 + (restYAt(floor, x0 + 1) - y0) * (inst.x - x0)
 }
 //
-// A ball's middle lying on the soil with it at x: the lowest that clears
-// the ground under each of its points — rays from as high as the floor's
-// line would hold it, below its own top — else on that line.
+// A ball's middle lying on the soil with it at x (a whole px): the lowest
+// that clears the ground under it as a round ball does — a ray down each
+// px column under BALL_FEEL of its radius either side, from as high as
+// the floor's line would hold it, below its own top — else on that line.
+// By every column, the column's own height alone: read at a few points,
+// each the highest ground some px round it, a bump no higher than a
+// pebble came under the ball at one point and left it at another all at
+// once — the ball hopped 2–3 px in a frame at every bump, and a row of
+// balls pushed along hopped there one after another.
 //
 function restYAt(floor, x) {
   const line = Habitat.walkY(floor, x) - BALL_R
+  const reach = Math.floor(BALL_R * BALL_FEEL)
   let y = Infinity
-  for (let i = 0; i < BALL_FEEL.length; i++) {
-    const dx = BALL_FEEL[i] * BALL_R
-    const ground = Rays.drop(x + dx, line, BALL_R * 2, true)
+  for (let dx = -reach; dx <= reach; dx++) {
+    const ground = Ground.raycast(x + dx, line, BALL_R * 2, true, 0)
     ground !== null && (y = Math.min(y, ground - Math.sqrt(BALL_R * BALL_R - dx * dx)))
   }
   return Number.isFinite(y) ? y : line
@@ -1907,9 +1958,17 @@ function inWater(inst, floor) {
   const span = floor && Habitat.poolSpan(floor)
   return Boolean(span) && inst.x > span.x1 && inst.x < span.x2
 }
+//
+// A wall stops a ball — the cave's side walls, and the depths' right wall
+// (the corridor's slab come down to its floor, Platform.depthsWallX: past
+// its face the floor's line runs on up inside the soil, and a ball pushed
+// on rode up it into the wall and stayed there): put back at the face,
+// bounced off it (WALL_BOUNCE of its speed), `atWall` that side this
+// frame.
+//
 function hitWalls(inst) {
   const x1 = Layout.wallFaceOver(-1, inst.y - BALL_R, inst.y + BALL_R) + BALL_R
-  const x2 = Layout.wallFaceOver(1, inst.y - BALL_R, inst.y + BALL_R) - BALL_R
+  const x2 = Math.min(Layout.wallFaceOver(1, inst.y - BALL_R, inst.y + BALL_R), Platform.depthsWallX(inst.x + BALL_R, inst.y - BALL_R, inst.y + BALL_R)) - BALL_R
   if (inst.x >= x1 && inst.x <= x2) return
   inst.atWall = inst.x < x1 ? -1 : 1
   inst.x = Math.max(x1, Math.min(x2, inst.x))
@@ -2147,6 +2206,21 @@ function layInDen(inst) {
   const at = ballAt(inst, inst.p)
   inst.laid = true
   layShell(inst.sx, inst.sy, at.x + inst.slip.x + pulledX(inst), at.y + inst.slip.y + pulledY(inst), turn, inst.curl, inst.dir, inst.left, inst.bend, true)
+  inst.atRoot && nod(inst, turn)
+}
+//
+// Gnawing at the root, its head rises off its line and dips back by it
+// (see NOD_PX): the front of its laid shell lifted away from the floor
+// it lies on (turned by `turn`), the more the nearer its front end.
+//
+function nod(inst, turn) {
+  const lift = NOD_PX * HALF * (1 - Math.cos(inst.t * NOD_HZ + inst.nodPhase))
+  const from = Math.floor((SHELL - 1) * (1 - NOD_SHARE))
+  for (let i = from + 1; i < SHELL; i++) {
+    const u = (i - from) / (SHELL - 1 - from)
+    inst.sx[i] += Math.sin(turn) * lift * u * u
+    inst.sy[i] -= Math.cos(turn) * lift * u * u
+  }
 }
 //
 // The legs' pose while it turns round: under its body as it lies on the

@@ -231,7 +231,8 @@ export const CAVE_CFG = {
       depthDark: '#05161b',
       algae: '#2e5a2c',
       algaeLight: '#4f8a3a',
-      algaeDark: '#1f3d1e'
+      algaeDark: '#1f3d1e',
+      algaeRoot: '#6d4f3c'      // The small roots at a blade's foot: a pale root brown, lighter than the bed's dark soil
     }
   },
   //
@@ -256,7 +257,8 @@ export const CAVE_CFG = {
       depthDark: '#1a1309',
       algae: '#3c3a1c',
       algaeLight: '#56522a',
-      algaeDark: '#25240f'
+      algaeDark: '#25240f',
+      algaeRoot: '#5a4630'      // The small roots at a blade's foot
     },
     glow: '#d2bd7c',            // The faint light of the silt stirring in it: a dim warm gold
     glowHalo: '#e8d79a'         // Its soft sheen over the water, over the dark
@@ -873,6 +875,23 @@ export const CAVE_CFG = {
   // cyan, muted). Dark enough that nothing
   // of the corridor's inside reads unlit — its way only felt.
   //
+  //
+  // The glowing pool in the depths' floor (cave-glow-pool.js) and what was
+  // dipped in it (a woodlouse's ball: cave-woodlouse.js); the stakes in
+  // the hall past it (cave-stakes.js).
+  //
+  glowPool: {
+    liquid: '#4bbfae',          // The luminous liquid at its surface: a living turquoise
+    deep: '#1c6f73',            // The same deep in the bowl
+    surface: '#d6fff2',         // Its bright surface line and the light patches drifting along it
+    glow: '#9be6d8'             // Its glow over the dark and its light on the cave (the aphids' own turquoise)
+  },
+  stakes: {
+    body: '#4b3a33',            // A stake's wood: dark earth brown, the cave's own soil family
+    light: '#8a735c',           // Its lit side
+    tip: '#d9ccb0',             // Its sharpened point: pale bare wood, the one bright thing of it
+    contour: '#1f1517'          // Its red-black contour (a hazard: as strong as the creatures')
+  },
   dark: {
     near: 0.06,
     far: 0.01,

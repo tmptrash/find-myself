@@ -49,7 +49,7 @@ const WOBBLE = 0.42
 const TOWARD = 0.22
 const NEAR = 14
 const MOST_STEPS = 600
-const TOP_IN = 4
+export const TOP_IN = 4
 const ROOT_DIP = 10
 const JOIN_RUN = 40
 const START_NEAR = 80
@@ -58,7 +58,7 @@ const JOIN_PASSES = 3
 const STEER = 0.15
 const STEER_TRIES = 7
 export const CONTOUR = 2
-const LIGHT = 0.3
+export const LIGHT = 0.3
 const ROOTLETS = {
   every: [16, 34],
   long: [18, 42],
@@ -194,6 +194,18 @@ export function paint(ctx, net, inks, ox, oy) {
     net.lines.forEach(pts => strokeLine(ctx, pts, root, share, pad, ox, oy))
     net.roots.forEach(pts => strokeLine(ctx, pts, neckInk(ctx, pts[0], root, stalk, ox, oy), share, pad, ox, oy))
   }
+  net.roots.forEach(pts => trimTop(ctx, pts, ox, oy))
+}
+//
+// An eye's root ends flat at its top point, nothing of its round end left
+// over it (cut away after it is painted): the stalk standing on it glows
+// in the dark from that very line on up (TOP_IN px over its foot), and a
+// round end run on into the stalk glowed twice there — a bright seam
+// across the foot. In the light the stalk's foot covers the cut.
+//
+function trimTop(ctx, pts, ox, oy) {
+  const half = pts[1].w * HALF + CONTOUR
+  ctx.clearRect(pts[0].x - ox - half, pts[0].y - oy - half, half * 2, half)
 }
 //
 // Where an eye's root comes into its trunk's line: past the line's point

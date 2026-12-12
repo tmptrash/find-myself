@@ -123,6 +123,16 @@ const HALF = 0.5
 //
 const FOOT_GAIN_SMOOTH = 0.05
 //
+// Its footfall creeping is a soft low tap; running (playForestPredatorFootstep's
+// `run` toward 1) it is harder: its noise let through FOOT_RUN_BRIGHT Hz
+// higher, its thump FOOT_RUN_PITCH Hz higher, the tap FOOT_RUN_SHORT of
+// its length shorter and FOOT_RUN_LOUD of its loudness louder.
+//
+const FOOT_RUN_BRIGHT = 900
+const FOOT_RUN_PITCH = 46
+const FOOT_RUN_SHORT = 0.3
+const FOOT_RUN_LOUD = 0.7
+//
 // Forest spiky tomato burst: noise blast, sub thump and a short shard rattle.
 //
 const TOMATO_BLAST_DURATION = 0.7
@@ -835,13 +845,18 @@ export function stopForestPredatorHiss(instance) {
   hiss.master.disconnect()
 }
 
-//
-// Soft tap when a predator leg plants on the ground (many legs — keep quiet).
-//
-export function playForestPredatorFootstep(instance) {
+/**
+ * A tap as one of the centipede's legs plants on the ground (many legs:
+ * kept quiet) — creeping, a soft low one; running, a harder and brighter
+ * one (see FOOT_RUN_BRIGHT).
+ * @param {Object} instance - Sound instance from create()
+ * @param {number} [run=0] - 0 (creeping) … 1 (running flat out)
+ */
+export function playForestPredatorFootstep(instance, run = 0) {
   const footGain = instance.predatorFootGain ?? instance.stepGain
   const now = instance.audioContext.currentTime
-  const duration = 0.052
+  const duration = 0.052 * (1 - FOOT_RUN_SHORT * run)
+  const loud = 1 + FOOT_RUN_LOUD * run
   const bufferSize = instance.audioContext.sampleRate * duration
   const noiseBuffer = instance.audioContext.createBuffer(1, bufferSize, instance.audioContext.sampleRate)
   const noiseData = noiseBuffer.getChannelData(0)
@@ -853,20 +868,20 @@ export function playForestPredatorFootstep(instance) {
   noiseSource.buffer = noiseBuffer
   const filter = instance.audioContext.createBiquadFilter()
   filter.type = 'lowpass'
-  filter.frequency.setValueAtTime(220, now)
-  filter.frequency.linearRampToValueAtTime(128, now + duration)
+  filter.frequency.setValueAtTime(220 + FOOT_RUN_BRIGHT * run, now)
+  filter.frequency.linearRampToValueAtTime(128 + FOOT_RUN_BRIGHT * HALF * run, now + duration)
   filter.Q.value = 0.2
   const envelope = instance.audioContext.createGain()
   envelope.gain.setValueAtTime(0.001, now)
-  envelope.gain.linearRampToValueAtTime(CFG.audio.sfx.step * CFG.audio.sfx.predatorFootNoise, now + 0.01)
+  envelope.gain.linearRampToValueAtTime(CFG.audio.sfx.step * CFG.audio.sfx.predatorFootNoise * loud, now + 0.01)
   envelope.gain.exponentialRampToValueAtTime(0.001, now + duration)
   const thump = instance.audioContext.createOscillator()
   thump.type = 'sine'
-  thump.frequency.setValueAtTime(92, now)
-  thump.frequency.exponentialRampToValueAtTime(58, now + duration)
+  thump.frequency.setValueAtTime(92 + FOOT_RUN_PITCH * run, now)
+  thump.frequency.exponentialRampToValueAtTime(58 + FOOT_RUN_PITCH * run, now + duration)
   const thumpGain = instance.audioContext.createGain()
   thumpGain.gain.setValueAtTime(0.001, now)
-  thumpGain.gain.linearRampToValueAtTime(CFG.audio.sfx.step * CFG.audio.sfx.predatorFootThump, now + 0.008)
+  thumpGain.gain.linearRampToValueAtTime(CFG.audio.sfx.step * CFG.audio.sfx.predatorFootThump * loud, now + 0.008)
   thumpGain.gain.exponentialRampToValueAtTime(0.001, now + duration)
   noiseSource.connect(filter)
   filter.connect(envelope)
@@ -1572,6 +1587,17 @@ export function playSplashSound(instance, volume = 0.3) {
 //
 const WATER_STEPS_LOOP_DURATION = 1
 const WATER_STEPS_VOLUME_JITTER = 0.3
+//
+// A stroke of the centipede swimming is a water-steps take never played
+// the same twice: at STROKE_SPEED..+RANGE of its speed, its pitch going
+// with its speed (a slow deep splash, a quick light one), begun
+// 0..STROKE_FROM_MOST s into the take (another part of the splash), louder
+// or softer by STROKE_VOLUME_JITTER of its volume.
+//
+const STROKE_SPEED = 0.7
+const STROKE_SPEED_RANGE = 0.75
+const STROKE_FROM_MOST = 0.3
+const STROKE_VOLUME_JITTER = 0.6
 /**
  * Plays a single water-steps take (no chained replay) — used when the hero
  * first falls into the forest lake.
@@ -1583,6 +1609,17 @@ export function playWaterStepsOnce(instance, volume = 0.42) {
   const jitter = 1 + (Math.random() - 0.5) * WATER_STEPS_VOLUME_JITTER
   const vol = Math.min(1, Math.max(0.05, volume * jitter))
   playWaterStepsHtml5(vol, 1)
+}
+/**
+ * Plays one stroke of the centipede swimming (see STROKE_SPEED): no two
+ * sound alike.
+ * @param {Object} instance - Sound instance
+ * @param {number} volume - Playback volume 0..1
+ */
+export function playWaterStroke(instance, volume) {
+  if (!instance) return
+  const jitter = 1 + (Math.random() - HALF) * STROKE_VOLUME_JITTER
+  playWaterStepsHtml5(volume * jitter, STROKE_SPEED + Math.random() * STROKE_SPEED_RANGE, Math.random() * STROKE_FROM_MOST, false)
 }
 /**
  * Stops forest water-steps loop playback.
@@ -1645,15 +1682,18 @@ export function unlockWaterStepsAudio() {
   })
 }
 //
-// Plays one water-steps take from the pool at the given volume/speed.
+// Plays one water-steps take from the pool at the given volume/speed, from
+// `from` s into it, its pitch kept whatever its speed (`keepPitch`) or
+// going with it.
 //
-function playWaterStepsHtml5(volume, speed) {
+function playWaterStepsHtml5(volume, speed, from = 0, keepPitch = true) {
   const pool = getWaterStepsPool()
   const audio = pool[waterStepsPoolIndex]
   waterStepsPoolIndex = (waterStepsPoolIndex + 1) % pool.length
   audio.pause()
-  audio.currentTime = 0
+  audio.currentTime = from
   audio.volume = Math.min(1, Math.max(0.05, volume))
+  audio.preservesPitch = keepPitch
   audio.playbackRate = speed
   audio.play().catch(() => {})
   return {

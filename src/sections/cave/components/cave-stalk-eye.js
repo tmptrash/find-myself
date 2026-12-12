@@ -1,9 +1,10 @@
 import { CFG } from '../../../cfg.js'
 import { getRGB } from '../../../utils/helper.js'
 import * as PolyBatch from '../../../utils/poly-batch.js'
+import * as RootNet from '../../../utils/root-net.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { CAVE_CFG } from '../cfg.js'
-import { closeness, creatureColors, addBulbEye, addStalk, addStalkVein, addThorns, addLeaflets, makePoints, toSegment, dryTone, DRY_MIX, LID_POOL } from '../utils/cave-creature-paint.js'
+import { closeness, creatureColors, addBulbEye, addStalk, addStalkGlow, addStalkVein, addThorns, addLeaflets, makePoints, toSegment, dryTone, DRY_MIX, LID_POOL } from '../utils/cave-creature-paint.js'
 import { BULB_EYE } from '../utils/cave-bulb-eye.js'
 import * as Foot from '../utils/cave-stalk-foot.js'
 import * as EyeArt from './cave-stalk-eye-art.js'
@@ -318,6 +319,25 @@ const THRASH_TOSS = 0.55
 const THRASH_TOSS_LEAST = 0.4
 const THRASH_TOSS_SWAP = 0.75
 const THRASH_TOSS_EASE = 12
+//
+// Dying (convulse: its roots all but gnawed through), it is in its
+// throes: its stalk flung from side to side — THROES_TOSS rad at the tip
+// (THROES_TOSS_LEAST of that at the least), the other way every
+// THROES_GAP..+RANGE s, eased THROES_EASE fast, shuddering anew at each —
+// and its pupil darts about: to a new spot out by its eye's rim every
+// THROES_LOOK..+RANGE s (THROES_LOOK_EASE fast), now wide, now a pinpoint.
+// It sees nothing then: it turns to none, lunges at none and lets go of
+// what it holds.
+//
+const THROES_TOSS = 0.8
+const THROES_TOSS_LEAST = 0.45
+const THROES_GAP = 0.09
+const THROES_GAP_RANGE = 0.13
+const THROES_EASE = 22
+const THROES_LOOK = 0.05
+const THROES_LOOK_RANGE = 0.09
+const THROES_LOOK_EASE = 30
+const THROES_LOOK_OUT = 0.6
 const DRY_DROOP = 0.7
 const DRY_LID = 0.5
 const STILL_BOW = 0.01
@@ -431,11 +451,15 @@ export function create(cfg) {
     colors: creatureColors(k),
     paint: null,
     dry: 0,
+    glowInks: { body: k.rgb(0, 0, 0), light: k.rgb(0, 0, 0) },
     still: false,
     dryTo: getRGB(k, CAVE_CFG.creature.dry),
     blind: false,
     thrash: 0,
     thrashIn: 0,
+    throes: false,
+    throesIn: 0,
+    dartIn: 0,
     toss: 0,
     tossTo: 0,
     hidden: false,
@@ -469,8 +493,8 @@ export function create(cfg) {
 export function onUpdate(inst) {
   if (inst.still) return
   const dt = inst.k.dt()
-  thrashOn(inst, dt)
-  const seen = !inst.blind && inst.findSight(inst.eye.x, inst.eye.y, WATCH_REACH, inst.sight)
+  inst.throes ? throesOn(inst, dt) : thrashOn(inst, dt)
+  const seen = !inst.blind && !inst.throes && inst.findSight(inst.eye.x, inst.eye.y, WATCH_REACH, inst.sight)
   const dist = seen ? Math.hypot(inst.sight.x - inst.x, inst.sight.y - inst.y) : Infinity
   updateRage(inst, dt)
   inst.touchFor = Math.max(0, inst.touchFor - dt)
@@ -494,6 +518,23 @@ export function onUpdate(inst) {
   aimEye(inst, seen, dt)
   tickBlink(inst, dt)
   inst.still = inst.dry >= 1 && inst.coil.stage === STAGE.NONE && Math.abs(inst.bow) < STILL_BOW
+}
+
+/**
+ * Its death throes on or off (see THROES_TOSS): told every frame whether
+ * it is dying. Beginning them, it lets go of what it holds.
+ * @param {Object} inst - Stalk-eye inst
+ * @param {boolean} on - It is dying
+ */
+export function convulse(inst, on) {
+  if (on === inst.throes || inst.still) return
+  inst.throes = on
+  inst.pending = null
+  inst.tossTo = 0
+  const coil = inst.coil.stage
+  if (!on) return
+  if (coil === STAGE.WRAP || coil === STAGE.HOLD) letGo(inst)
+  else coil === STAGE.LUNGE && startRetract(inst)
 }
 
 /**
@@ -779,6 +820,38 @@ export function rootBitten(inst) {
 }
 
 /**
+ * Draws its loops' near halves and its eye once more (what its own pass
+ * over its prey draws): for a level that draws its prey again over the
+ * dark — the coil lies on the prey's body there too, not under it.
+ * @param {Object} inst - Stalk-eye inst
+ */
+export function onDrawOverPrey(inst) {
+  onDrawOver(inst)
+}
+
+/**
+ * Draws its stalk glowing through the dark that lies on it, as the roots
+ * it grows out of do (not the painted one's: its painted roots do not
+ * glow): its contour, body and lit middle as wide as the root's own
+ * (RootNet.CONTOUR, RootNet.LIGHT) and in the inks the root comes up to
+ * the foot in, from the line the root ends at on up (RootNet.TOP_IN: no
+ * seam shows across the foot, the root runs on as the stalk), added over
+ * the dark — as much as the dark hides it at its middle, less as it
+ * withers. Call after its own draw (the stalk as posed this frame).
+ * @param {Object} inst - Stalk-eye inst
+ * @param {(x: number, y: number) => number} hiddenAt - How much of a world point the dark hides (0 … 1)
+ * @param {number} glow - How bright its roots glow now (share of their own colours)
+ */
+export function onDrawGlow(inst, hiddenAt, glow) {
+  if (inst.art || inst.hidden || isOutOfView(inst)) return
+  const mid = inst.reach[Math.floor(SEGMENTS * HALF)]
+  const share = glow * hiddenAt(mid.x, mid.y) * (1 - inst.dry)
+  if (share <= 0) return
+  addStalkGlow(inst.batch, inst.smooth, inst.wBase, inst.tipW, inst.paint, inst.glowInks, RootNet.CONTOUR, RootNet.LIGHT)
+  PolyBatch.flushAdded(inst.batch, inst.k, share, inst.y - RootNet.TOP_IN)
+}
+
+/**
  * An impulse has come up its roots to its foot: it runs on up the stalk
  * to the eye, which flinches and turns on the hero for a while (see RAGE).
  * @param {Object} inst - Stalk-eye inst
@@ -835,6 +908,18 @@ function thrashOn(inst, dt) {
   inst.jolt = THRASH_JOLT * strength
   inst.tossTo = side * THRASH_TOSS * strength * (THRASH_TOSS_LEAST + (1 - THRASH_TOSS_LEAST) * Math.random())
   inst.onThrash?.(strength)
+}
+//
+// Its throes (see THROES_TOSS): its stalk flung the other way now and
+// again, shuddering anew each time.
+//
+function throesOn(inst, dt) {
+  inst.toss += (inst.tossTo - inst.toss) * Math.min(1, dt * THROES_EASE)
+  inst.throesIn -= dt
+  if (inst.throesIn > 0) return
+  inst.throesIn = THROES_GAP + Math.random() * THROES_GAP_RANGE
+  twitch(inst)
+  inst.tossTo = -Math.sign(inst.tossTo || 1) * THROES_TOSS * (THROES_TOSS_LEAST + (1 - THROES_TOSS_LEAST) * Math.random())
 }
 //
 // Its stalk twitches: the shudder (JOLT) started over at full strength.
@@ -897,7 +982,7 @@ function armUp(inst, dt) {
 //
 function watchPrey(inst, dt) {
   const coil = inst.coil
-  if (coil.stage !== STAGE.NONE || inst.blind) return
+  if (coil.stage !== STAGE.NONE || inst.blind || inst.throes) return
   const prey = inst.restFor > 0 ? null : preyInReach(inst)
   inst.nearFor = prey && prey === coil.prey ? inst.nearFor + dt : 0
   coil.prey = prey
@@ -985,7 +1070,7 @@ function reachOf(inst) {
 // after a lunge, too: inst.from).
 //
 function startLunge(inst) {
-  if (inst.straightFor > 0) return
+  if (inst.straightFor > 0 || inst.throes) return
   const coil = inst.coil
   copyPoints(inst.reach, inst.from)
   inst.pending = inst.pending === coil.prey ? null : inst.pending
@@ -1269,6 +1354,7 @@ function poseStalk(inst) {
 //
 function aimEye(inst, seen, dt) {
   if (inst.blind) return
+  if (inst.throes) return dartEye(inst, dt)
   const eye = inst.eye
   const reach = eye.r * LOOK_FRAC
   const stage = inst.coil.stage
@@ -1287,6 +1373,26 @@ function aimEye(inst, seen, dt) {
   eye.lookX += (tx - eye.lookX) * ease
   eye.lookY += (ty - eye.lookY) * ease
   eye.pupilR = eye.r * (PUPIL_RELAXED + (PUPIL_TENSE - PUPIL_RELAXED) * inst.tension)
+}
+//
+// In its throes its pupil darts about (see THROES_LOOK): to a new spot out
+// by the rim now and again, its size jumping with it.
+//
+function dartEye(inst, dt) {
+  const eye = inst.eye
+  const reach = eye.r * LOOK_FRAC
+  inst.dartIn -= dt
+  if (inst.dartIn <= 0) {
+    inst.dartIn = THROES_LOOK + Math.random() * THROES_LOOK_RANGE
+    const a = Math.random() * Math.PI * 2
+    const r = reach * (THROES_LOOK_OUT + (1 - THROES_LOOK_OUT) * Math.random())
+    inst.wanderX = Math.cos(a) * r
+    inst.wanderY = Math.sin(a) * r
+    eye.pupilR = eye.r * (Math.random() < HALF ? PUPIL_RELAXED : PUPIL_TENSE)
+  }
+  const ease = Math.min(1, dt * THROES_LOOK_EASE)
+  eye.lookX += (inst.wanderX - eye.lookX) * ease
+  eye.lookY += (inst.wanderY - eye.lookY) * ease
 }
 //
 // Its eye squinting as it squeezes its prey (see SQUINT_FROM), eased.

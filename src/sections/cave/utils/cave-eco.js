@@ -101,11 +101,14 @@ const NEST_EVERY = 6
 // (Woodlouse.isAtRoot) the roots are gnawed through (pit.gnawed: 0 … 1;
 // onGnawed — then the eye withers). Every BITE_EVERY..+RANGE s (sooner
 // the more of them gnaw) one of them bites a piece off the roots at its
-// mouth (onBite). Gnawing stopped (fewer of them left in it), what is
-// gnawed stays gnawed.
+// mouth (onBite), and each of them crunches at the roots in its own time
+// (Woodlouse.crunches: onGnaw, at its mouth). Over the last PIT_THROES s
+// of the gnawing the eye is dying (isPitDying: it convulses). Gnawing
+// stopped (fewer of them left in it), what is gnawed stays gnawed.
 //
 const PIT_GNAWERS = 3
 const GNAW = 8
+const PIT_THROES = 2
 const BITE_EVERY = 0.45
 const BITE_EVERY_RANGE = 0.35
 const ROOT_REACH = 40
@@ -368,6 +371,7 @@ const HALF = 0.5
  * @param {boolean} [cfg.pitGnawed=false] - The roots in the pit are gnawed through already (see GNAW)
  * @param {() => void} [cfg.onGnawed] - The woodlice in the pit have gnawed its stalk-eye's roots through
  * @param {(x: number, y: number) => void} [cfg.onBite] - A woodlouse in the pit has bitten a piece off the roots at its mouth (x, y)
+ * @param {(x: number, y: number) => void} [cfg.onGnaw] - A woodlouse in the pit crunches at the roots, at its mouth (x, y)
  * @returns {Object} The world
  */
 export function create(cfg) {
@@ -405,9 +409,10 @@ export function create(cfg) {
     tunnels: [],
     nestIn: NEST_EVERY,
     penAlarmUntil: -Infinity,
-    pit: { holes: burrows.holes.flatMap((hole, i) => (hole.pit ? [i] : [])), gnawed: cfg.pitGnawed ? 1 : 0, gnawing: false, biteIn: BITE_EVERY, mouth: { x: 0, y: 0 } },
+    pit: { holes: burrows.holes.flatMap((hole, i) => (hole.pit ? [i] : [])), gnawed: cfg.pitGnawed ? 1 : 0, gnawing: false, dying: false, biteIn: BITE_EVERY, mouth: { x: 0, y: 0 } },
     onGnawed: cfg.onGnawed ?? null,
     onBite: cfg.onBite ?? null,
+    onGnaw: cfg.onGnaw ?? null,
     way: { open: Boolean(cfg.wayOpen), home: 0, keep: E.population.glowAphid.keep },
     arrive: { glowAphid: 0, worm: 0, louse: 0, blindNewt: 0, [NEWT_PEN_KEY]: 0, ...Object.fromEntries(Layout.LOUSE_PENS.map((pen, i) => [PEN_KEY + i, 0])) },
     pops: { ...E.population },
@@ -635,6 +640,16 @@ export function setPitRoot(inst, root) {
  */
 export function pitGnawed(inst) {
   return inst.pit.gnawed
+}
+
+/**
+ * Whether the pit's stalk-eye is dying: its roots being gnawed this
+ * frame, no more than PIT_THROES s of gnawing left till they are through.
+ * @param {Object} inst - Eco inst
+ * @returns {boolean}
+ */
+export function isPitDying(inst) {
+  return inst.pit.dying
 }
 
 /**
@@ -1638,8 +1653,11 @@ function gnawPit(inst, dt) {
   for (let i = 0; i < inst.lice.length; i++) {
     const louse = inst.lice[i]
     louse.gnaw = pit.gnawing && isInPit(inst, louse)
-    louse.gnaw && Woodlouse.isAtRoot(louse) && biters++
+    if (!louse.gnaw || !Woodlouse.isAtRoot(louse)) continue
+    biters++
+    Woodlouse.crunches(louse, dt) && inst.onGnaw && (Woodlouse.biteSpot(louse, pit.mouth), inst.onGnaw(pit.mouth.x, pit.mouth.y))
   }
+  pit.dying = pit.gnawing && biters > 0 && pit.gnawed >= 1 - PIT_THROES / GNAW
   if (!pit.gnawing || !biters) return
   pit.gnawed = Math.min(1, pit.gnawed + dt / GNAW)
   pit.biteIn -= dt * biters

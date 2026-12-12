@@ -71,7 +71,11 @@ const BUOY_BLINK_MAX_INTERVAL = 20
 // the stalk's ground line). Each knocks it with his face — the edge he
 // leads with, JOLT_HERO_FACE / JOLT_CRAWLER_FACE px ahead of his middle
 // the way he goes —, the moment that reaches the stalk: by his middle the
-// stalk gave only once half of him was past it already. A hero landing on the eye kicks its top joint
+// stalk gave only once half of him was past it already. The hero's face
+// is his body's drawn contour (18 px from his middle) meeting the stalk's
+// own side (3 px from its middle), and a frame's step more: the crossing
+// is found a frame after it happens, and the stalk gave with his contour
+// already on it. A hero landing on the eye kicks its top joint
 // (JOLT_TOP_IMPULSE px/s, a random way), and the wave runs down the stalk.
 //
 const JOLT_IMPULSE = 230
@@ -84,7 +88,7 @@ const JOLT_LIGHTER = 0.35
 const JOLT_DAMPING = 3.4
 const JOLT_SUBSTEPS = 2
 const JOLT_HERO_BAND = 46
-const JOLT_HERO_FACE = 13
+const JOLT_HERO_FACE = 23
 const JOLT_CRAWLER_FACE = 16
 const JOLT_HERO_FOOT_DROP = 38
 const JOLT_CRAWLER_BAND = 90

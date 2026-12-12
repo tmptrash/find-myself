@@ -252,13 +252,22 @@ export const JUMPER_TOP = POCKET_POOL.level - JUMPER_ABOVE_POOL
 // the most — no seam through the soil there).
 //
 const SHAFT_X = 300
-const DEPTHS_END = 2520
+const DEPTHS_END = 4250
 const JOIN_EDGE_PAD = 20
 const DEPTHS_JOIN_PAD = 140
 const DEPTHS_WALK_ON = 100
 const DEPTHS_WALL_UP = 300
-const DEPTHS_MEET_Y = 2760
-const PASSAGE_UNDER = [[SHAFT_X, 1924], [344, 1946], [400, 1972], [470, 1998], [540, 2024], [610, 2058], [700, 2102], [800, 2150], [1040, 2198], [1320, 2170], [1600, 2214], [1900, 2186], [2200, 2228], [2380, 2290], [2436, 2336], [2450, 2420], [2494, 2462], [2506, 2560], [2534, 2596], [2546, 2700], [2576, 2850], [2600, 2930], [2610, 3040], [2650, 3250]]
+const DEPTHS_MEET_Y = 2880
+//
+// Past the stone's rise (7) the depths run on to the right under the
+// chamber's soil: the glowing pool's basin (GLOW_POOL), a low passage (8:
+// the slab's underside dipping over it) and a tall hall (9) — its floor
+// sunk STAKES_DEEP-odd px under the passage's, set with stakes from wall
+// to wall (STAKES), small rocks hanging over them from the passage's end
+// across to the far wall (PIT_ROCKS: each a hop from the last) — closed
+// by the slab's mass coming down to the bottom at the world's right end.
+//
+const PASSAGE_UNDER = [[SHAFT_X, 1924], [344, 1946], [400, 1972], [470, 1998], [540, 2024], [610, 2058], [700, 2102], [800, 2150], [1040, 2198], [1320, 2170], [1600, 2214], [1900, 2186], [2200, 2228], [2380, 2290], [2560, 2372], [2700, 2420], [2860, 2396], [3010, 2440], [3120, 2410], [3190, 2330], [3260, 2200], [3380, 2112], [3560, 2070], [3760, 2094], [3940, 2066], [4090, 2100], [DEPTHS_END - 84, 2180], [DEPTHS_END - 70, 2300], [DEPTHS_END - 26, 2380], [DEPTHS_END - 14, 2520], [DEPTHS_END + 14, 2600], [DEPTHS_END + 26, 2760], [DEPTHS_END + 56, 2960], [DEPTHS_END + 80, 3040], [DEPTHS_END + 90, 3100], [DEPTHS_END + 130, 3250]]
 //
 // The depths' left wall (world [x, y] knots of the floor's top line): a
 // slope of soil from a ledge by the world's wall a little under the
@@ -281,9 +290,12 @@ const DEPTHS_FLOOR_Y = 2796
 // mouths at PIT x1 and x2, its chamber DEEP px under the eye) to a low
 // rise the stone lies on (7: PIT_STONE), the floor falling gently from it
 // toward the burrow's right mouth — pushed that way, the stone comes to
-// that mouth and closes it — then on to the slab's face, rising into it
-// as a heap of scree (DEPTHS_MEET_Y at the floor's end and on up under the
-// slab's mass): no square corner where the two meet.
+// that mouth and closes it — then down into the glowing pool's basin
+// (GLOW_POOL: a shallow bowl, a low bump of soil past it), along the
+// passage (8) and down a slope of scree into the stakes' hall (9), across
+// its sunken floor to the slab's face, rising into it as a heap of scree
+// (DEPTHS_MEET_Y at the floor's end and on up under the slab's mass): no
+// square corner where the two meet.
 //
 export const PIT = { on: 'depths', x1: 1420, x: 1670, x2: 1920, deep: 210 }
 //
@@ -294,7 +306,19 @@ export const PIT = { on: 'depths', x1: 1420, x: 1670, x2: 1920, deep: 210 }
 //
 export const DEPTHS_WALL = { x1: DEPTHS_END, x2: DEPTHS_END + DEPTHS_WALK_ON, y1: DEPTHS_MEET_Y - DEPTHS_WALL_UP, on: 'passage' }
 export const PIT_STONE = { on: 'depths', x: 2130 }
-const DEPTHS_TOP = [...DEPTHS_SLOPE, [PIT.x1, 2800], [1540, 2806], [PIT.x, 2800], [1800, 2806], [PIT.x2, 2798], [2000, 2788], [2080, 2774], [2130, 2770], [2190, 2776], [2270, 2790], [2350, 2794], [2410, 2792], [2464, 2784], [DEPTHS_END, DEPTHS_MEET_Y], [2600, 2690]]
+const DEPTHS_TOP = [...DEPTHS_SLOPE, [PIT.x1, 2800], [1540, 2806], [PIT.x, 2800], [1800, 2806], [PIT.x2, 2798], [2000, 2788], [2080, 2774], [2130, 2770], [2190, 2776], [2236, 2784], [2262, 2810], [2296, 2823], [2346, 2826], [2388, 2816], [2418, 2790], [2440, 2774], [2462, 2760], [2486, 2776], [2540, 2786], [2660, 2794], [2780, 2782], [2900, 2792], [3020, 2784], [3120, 2792], [3172, 2800], [3215, 2850], [3262, 2905], [3304, 2940], [3500, 2950], [3740, 2944], [3990, 2952], [4170, 2944], [4212, 2916], [DEPTHS_END, DEPTHS_MEET_Y], [DEPTHS_END + 80, 2800]]
+//
+// The glowing pool in the depths' floor right of the stone's rise: its
+// liquid from x1 to x2 (the bowl's banks there), its surface at `y`
+// (cave-glow-pool.js) — shallow: the hero wades it, a woodlouse's ball
+// rolls along its bed under the surface.
+//
+export const GLOW_POOL = { on: PIT.on, x1: 2240, x2: 2416, y: 2794 }
+//
+// The stakes on the hall's sunken floor (cave-stakes.js): from x1 to x2,
+// wall to wall under the rocks.
+//
+export const STAKES = { on: PIT.on, x1: 3322, x2: 4168 }
 //
 // A lake lies over the chamber's right end in the ceiling's soil, seen cut
 // away from the side, its water up out of the world's top: from its steep
@@ -316,6 +340,21 @@ export const UPPER_LAKE = { x1: 3720, x2: 4304, outlets: [3815, 3905, 3990, 4075
 //
 const PERCH_X = 410
 const PERCH_Y = 688
+//
+// The rocks hanging over the stakes (9): from the passage's end across to
+// the far wall, each within a hop of the last (no more than 95 px between
+// their ends, no more than 50 px up from one to the next), none at the
+// height of its neighbours (all the perch's own rock, the one piece of
+// its sheet the compact pictures keep: scripts/compact-assets.js).
+//
+const PIT_ROCKS = [
+  { id: 'pitRock0', x: 3292, y: 2776, w: 84, piece: 'float3', kind: K.FLOAT, seed: 71 },
+  { id: 'pitRock1', x: 3452, y: 2728, w: 72, piece: 'float3', kind: K.FLOAT, seed: 72 },
+  { id: 'pitRock2', x: 3612, y: 2688, w: 66, piece: 'float3', kind: K.FLOAT, seed: 73 },
+  { id: 'pitRock3', x: 3772, y: 2738, w: 72, piece: 'float3', kind: K.FLOAT, seed: 74 },
+  { id: 'pitRock4', x: 3932, y: 2700, w: 64, piece: 'float3', kind: K.FLOAT, seed: 75 },
+  { id: 'pitRock5', x: 4094, y: 2758, w: 84, piece: 'float3', kind: K.FLOAT, seed: 76 }
+]
 export const PLATFORMS = [
   {
     id: 'prong',
@@ -366,7 +405,8 @@ export const PLATFORMS = [
     kind: K.LEDGE,
     seed: 59
   },
-  { id: 'perch', x: PERCH_X, y: PERCH_Y, w: 56, piece: 'float3', kind: K.FLOAT, seed: 64 }
+  { id: 'perch', x: PERCH_X, y: PERCH_Y, w: 56, piece: 'float3', kind: K.FLOAT, seed: 64 },
+  ...PIT_ROCKS
 ].map(p => (p.kind === K.FLOAT ? { ...p, x1: p.x - p.w / 2, x2: p.x + p.w / 2 } : p))
 //
 // The stalk-eyes along the hero's way (STALK_EYE_SCALE of their art),
@@ -481,11 +521,13 @@ export const APHID_REACH_X = THORN_SHOOTERS[0].x - APHID_PAST
 //   soil dark up to there;
 // - along the tongue's top TONGUE_SINK px under it out to its tip, and
 //   from the tip's cliff at that depth to the world's right edge;
-// - down the right edge to the world's bottom, in under the pool's pocket
-//   to RIGHT_X, up to DEEP_Y — the soil under the chamber dark down to
-//   there all across —, left to the depths' right wall and up it by its
-//   face (DEPTHS_RIM, a little into the soil: down along the cave's own
-//   shape), and along the corridor's floor slab's underside (SLAB_UNDER,
+// - down the right edge to the world's bottom and left along it to under
+//   the glowing pool's far bank — the depths past that pool (8, 9) dark
+//   from floor to ceiling, the soil under the chamber with them —, up
+//   from there through the depths' air just past the pool (DEPTHS_RIM:
+//   the dark's soft edge stands across the passage there, the pool and
+//   all left of it in the light), and along the corridor's floor slab's
+//   underside (SLAB_UNDER,
 //   right to left: the ceiling of the hollows under it — all of the slab
 //   dark) to the corridor's left end, where the way down leaves the dark,
 //   down-left from there off the world's left edge (SHAFT_OUT).
@@ -505,9 +547,7 @@ const RIM_UNDER = 50
 const RIM_EASE = 3
 const SLAB_UNDER = [[2300, 2260], [2200, 2200], [2100, 2196], [2000, 2175], [1900, 2165], [1800, 2179], [1700, 2202], [1600, 2208], [1500, 2183], [1400, 2167], [1300, 2148], [1200, 2166], [1100, 2183], [1000, 2185], [900, 2157], [800, 2148], [750, 2124], [700, 2082], [650, 2057], [600, 2035], [550, 2005], [500, 1991], [450, 1974], [400, 1952], [340, 1935]]
 const SHAFT_OUT = [[300, 1950], [240, 2010], [170, 2110], [80, 2260], [-60, 2480]]
-const DEPTHS_RIM = [[2357, 2300], [2451, 2350], [2459, 2400], [2496, 2450], [2512, 2500], [2518, 2550], [2542, 2600], [2554, 2650], [2561, 2700], [2572, 2750]]
-const DEEP_Y = 2790
-const RIGHT_X = 4321
+const DEPTHS_RIM = [[2357, 2300], [2440, 2350], [2478, 2440], [2492, 2560], [2496, 2700], [2496, 2850]]
 export const DARK = {
   x1: -64,
   x2: WORLD_W + 160,
@@ -522,9 +562,7 @@ export const DARK = {
     ...SHAFT_OUT.slice().reverse(),
     ...SLAB_UNDER.slice().reverse(),
     ...DEPTHS_RIM,
-    [DEPTHS_RIM[DEPTHS_RIM.length - 1][0], DEEP_Y],
-    [RIGHT_X, DEEP_Y],
-    [RIGHT_X, WORLD_H + 100],
+    [DEPTHS_RIM[DEPTHS_RIM.length - 1][0], WORLD_H + 100],
     [WORLD_W + 64, WORLD_H + 100]
   ],
   lake: { x: (UPPER_LAKE.x1 + UPPER_LAKE.x2) / 2, y: 110, full: 450, edge: 2200 },

@@ -185,6 +185,36 @@ export function depthTintAt(inst, y, out) {
 }
 
 /**
+ * Paints the water at rest into a world-translated 2D context — its band
+ * and its still body as create() bakes them (no highlights, no grain:
+ * the picture it goes into has its own) — for a level's still picture of
+ * it (the forest's glimpse of the cave's lake). Painted apart first, then
+ * laid over the picture (the band clears its columns' soil ceilings).
+ * @param {CanvasRenderingContext2D} ctx - World-translated context
+ * @param {Object} cfg
+ * @param {Array<{x: number, top: number, y: number}>} cfg.columns - As create() takes them
+ * @param {number} cfg.surfaceY - World Y of the surface at rest
+ * @param {{water: string, paint: Object}} cfg.palette - As create() takes it
+ * @param {Object} [cfg.tune] - As create() takes it
+ */
+export function paintStill(ctx, cfg) {
+  const x1 = cfg.columns[0].x
+  const x2 = cfg.columns[cfg.columns.length - 1].x + 1
+  const inst = { columns: cfg.columns, x1, x2, surfaceY: cfg.surfaceY, palette: cfg.palette, tune: tuned(cfg.tune), paintUnder: null, deep: Math.max(cfg.surfaceY + Surface.BAND_BELOW + 1, ...cfg.columns.map(col => col.y)) }
+  const y1 = cfg.surfaceY - Surface.BAND_ABOVE
+  const still = document.createElement('canvas')
+  still.width = x2 - x1
+  still.height = Math.ceil(inst.deep - y1) + 1
+  const sctx = still.getContext('2d')
+  sctx.translate(-x1, -y1)
+  paintBand(sctx, inst)
+  paintBody(sctx, inst)
+  ctx.drawImage(still, x1, y1)
+  still.width = 0
+  still.height = 0
+}
+
+/**
  * '#rrggbb' plus an alpha byte (0 … 1, clamped), for canvas fills.
  * @param {string} hex - '#rrggbb'
  * @param {number} alpha - Opacity
@@ -297,6 +327,16 @@ function bakeBody(k, inst) {
   canvas.height = Math.ceil(inst.deep - top) + 1
   const ctx = canvas.getContext('2d')
   ctx.translate(-inst.x1, -top)
+  paintBody(ctx, inst)
+  applyForestGameplaySharpBake(canvas, BODY_SEED)
+  k.loadSprite(inst.bodySprite, canvas)
+}
+//
+// The still body's paint (world coordinates, under the band).
+//
+function paintBody(ctx, inst) {
+  const top = inst.surfaceY + Surface.BAND_BELOW
+  ctx.save()
   ctx.beginPath()
   inst.columns.forEach(col => {
     const from = Math.max(top, col.top)
@@ -307,6 +347,5 @@ function bakeBody(k, inst) {
   ctx.clip()
   paintDepth(ctx, inst, inst.x1, top, inst.x2 - inst.x1, inst.deep - top)
   inst.paintUnder?.(ctx)
-  applyForestGameplaySharpBake(canvas, BODY_SEED)
-  k.loadSprite(inst.bodySprite, canvas)
+  ctx.restore()
 }

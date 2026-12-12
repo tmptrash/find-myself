@@ -114,15 +114,26 @@ const FEEDS = { hall: 'depths', depths: 'trunk', corridor: 'passage', passage: '
 //
 // In the dark the roots themselves glow a little (onDrawNetOver): the
 // root system's cells in view are drawn again over the dark, added to it
-// — ROOT_GLOW of their own colours, breathing ROOT_BREATH of that at
-// ROOT_HZ — each as much as the dark hides it at its middle: what joins
-// the stalk-eyes shows faintly where nothing else is seen. The stalks
-// growing out of them glow with them (glowNow: a root does not go dark
-// where it comes out of the ground).
+// — NET_GLOW of ROOT_GLOW of their own colours, breathing ROOT_BREATH of
+// that at ROOT_HZ — each as much as the dark hides it at its middle: what
+// joins the stalk-eyes shows faintly where nothing else is seen. The
+// stalks growing out of them glow with them, ROOT_GLOW of theirs
+// (glowNow). A root gone dry glows no more: as a group of them dries, the
+// picture's cells round it give way to its own two bakes (bakeGroupGlow)
+// — all else there glowing on, the group's living roots as much as is
+// left alive of them. The thorn shooters do not glow, and their group's
+// glow fades out on its way to their feet (FADE: the group's two bakes
+// always drawn for its part of the picture — grown to FADE.far px round
+// every foot —, all of them there going out from FADE.far px off a foot to
+// nothing FADE.near px off it, eased over FADE.steps stops).
 //
 const ROOT_GLOW = 1
+const NET_GLOW = 0.5
+const FADE = { groups: [DRIES.SHOOTERS], near: 36, far: 340, steps: 8 }
 const ROOT_BREATH = 0.3
 const ROOT_HZ = 0.18
+const REST = 'rest'
+const LIVE = 'live'
 const TAU = Math.PI * 2
 const GLOW_PX = 64
 const GLOW_SPRITE = 'cave0-root-pulse'
@@ -209,7 +220,7 @@ export function createNet(cfg) {
     all,
     branches: [],
     rootlets: RootNet.sproutAll(createSeededRandom(ROOTLET_SEED), all, 0, keepsRootlet),
-    dry: Object.fromEntries(Object.values(DRIES).map(group => [group, { lines: [], roots: [], rootlets: [], share: 0 }])),
+    dry: Object.fromEntries(Object.values(DRIES).map(group => [group, { lines: [], roots: [], rootlets: [], feet: [], share: 0 }])),
     getView: cfg.getView,
     isShown: cfg.isShown ?? null
   }
@@ -322,15 +333,15 @@ export function glowNow(net) {
  */
 export function onDrawNetOver(net, hiddenAt) {
   if (net.isShown && !net.isShown()) return
-  const k = net.k
-  const cells = bakesOf(net).cells
+  const bakes = bakesOf(net)
   const view = net.getView()
-  const glow = glowNow(net)
-  for (let i = 0; i < cells.length; i++) {
-    const c = cells[i]
-    if (c.at.x > view.right || c.at.x + CELL < view.left || c.at.y > view.bottom || c.at.y + CELL < view.top) continue
-    const share = hiddenAt(c.at.x + CELL * HALF, c.at.y + CELL * HALF)
-    share > 0 && k.drawSprite({ sprite: SPRITE, quad: c.quad, pos: c.at, width: CELL, height: CELL, opacity: glow * share, blend: k.BlendMode.Add })
+  const glow = glowNow(net) * NET_GLOW
+  glowCells(net, bakes.cells, SPRITE, glow, view, hiddenAt, bakes.glow)
+  for (const group in bakes.glow) {
+    const share = net.dry[group].share
+    if (!bakes.glow[group] || !ownsGlow(net, group)) continue
+    glowCells(net, bakes.glow[group].rest, glowName(group, REST), glow, view, hiddenAt, null)
+    glowCells(net, bakes.glow[group].live, glowName(group, LIVE), glow * (1 - share), view, hiddenAt, null)
   }
 }
 
@@ -353,6 +364,7 @@ function paintWith(inst, net, root) {
   net.branches.push(inst.roots[0])
   net.rootlets.push(...rootlets)
   inst.dries && (net.dry[inst.dries].roots.push(root.main), net.dry[inst.dries].rootlets.push(...rootlets))
+  FADE.groups.includes(inst.dries) && net.dry[inst.dries].feet.push({ x: inst.x, y: inst.y })
 }
 //
 // The root system (none while the stalk-eyes are hidden): its baked cells
@@ -365,6 +377,41 @@ function drawNet(net) {
   const view = net.getView()
   drawCells(net, bakes.cells, SPRITE, 1, view)
   for (const group in bakes.dry) net.dry[group].share > 0 && drawCells(net, bakes.dry[group], dryName(group), net.dry[group].share, view)
+}
+//
+// Cells in view drawn again over the dark, added to it: each as bright as
+// `glow` times what the dark hides of it at its middle — but for those in
+// a drying group's part of the picture (`drying`: the groups' glow bakes;
+// null: none left out), which that group's own bakes draw.
+//
+function glowCells(net, cells, sprite, glow, view, hiddenAt, drying) {
+  if (glow <= 0) return
+  const k = net.k
+  for (let i = 0; i < cells.length; i++) {
+    const c = cells[i]
+    if (c.at.x > view.right || c.at.x + CELL < view.left || c.at.y > view.bottom || c.at.y + CELL < view.top) continue
+    if (drying && isGroupCell(net, drying, c.at)) continue
+    const share = hiddenAt(c.at.x + CELL * HALF, c.at.y + CELL * HALF)
+    share > 0 && k.drawSprite({ sprite, quad: c.quad, pos: c.at, width: CELL, height: CELL, opacity: glow * share, blend: k.BlendMode.Add })
+  }
+}
+//
+// Whether a cell (its top left) lies in the part of the picture a group
+// that has begun to dry bakes for itself.
+//
+function isGroupCell(net, glows, at) {
+  for (const group in glows) {
+    const box = glows[group]?.box
+    if (box && ownsGlow(net, group) && at.x >= box.x1 && at.x < box.x2 && at.y >= box.y1 && at.y < box.y2) return true
+  }
+  return false
+}
+//
+// Whether a group's own glow bakes draw its part of the picture over the
+// dark now: it has begun to dry, or its glow fades to its plants' feet.
+//
+function ownsGlow(net, group) {
+  return net.dry[group].share > 0 || net.dry[group].feet.length > 0
 }
 function drawCells(net, cells, sprite, opacity, view) {
   for (let i = 0; i < cells.length; i++) {
@@ -551,12 +598,17 @@ function between(rng, [from, to]) {
 function bakesOf(net) {
   const own = bakedFor.get(net.k)
   if (own) return own
-  const bakes = { cells: bakeRoot(net), dry: Object.fromEntries(Object.keys(net.dry).map(group => [group, bakeDry(net, group)])) }
+  const box = RootNet.boxOf([...net.all, ...net.branches.flat(), ...net.rootlets], PAD)
+  const groups = Object.keys(net.dry)
+  const bakes = {
+    cells: bakeRoot(net, box),
+    dry: Object.fromEntries(groups.map(group => [group, bakeDry(net, group)])),
+    glow: Object.fromEntries(groups.map(group => [group, bakeGroupGlow(net, group, box)]))
+  }
   bakedFor.set(net.k, bakes)
   return bakes
 }
-function bakeRoot(net) {
-  const box = RootNet.boxOf([...net.all, ...net.branches.flat(), ...net.rootlets], PAD)
+function bakeRoot(net, box) {
   const whole = rootCanvas(box)
   const ctx = whole.getContext('2d', { willReadFrequently: true })
   RootNet.paint(ctx, { lines: net.all, roots: net.branches.flat(), rootlets: net.rootlets }, C, box.x1, box.y1)
@@ -575,10 +627,80 @@ function bakeDry(net, group) {
   return packCells(net.k, canvas, box, dryName(group), GRAIN_SEED + net.seed + DRY_GRAIN)
 }
 //
+// A drying group's glow (see ROOT_GLOW's note on the dried): the part of
+// the picture its roots lie in — their box, grown out to the picture's own
+// cells (`main`: the whole picture's box) — baked twice more, as the
+// picture is: all that is not theirs there (`rest`), and they alone in
+// their living inks, less every other line's body where one runs through
+// them (`live`); null for a group with no roots.
+//
+function bakeGroupGlow(net, group, main) {
+  const dry = net.dry[group]
+  if (!dry.lines.length && !dry.roots.length) return null
+  const own = grownToFeet(RootNet.boxOf([...dry.lines, ...dry.roots, ...dry.rootlets], PAD), dry.feet)
+  const box = {
+    x1: main.x1 + Math.floor((own.x1 - main.x1) / CELL) * CELL,
+    y1: main.y1 + Math.floor((own.y1 - main.y1) / CELL) * CELL,
+    x2: main.x1 + Math.ceil((own.x2 - main.x1) / CELL) * CELL,
+    y2: main.y1 + Math.ceil((own.y2 - main.y1) / CELL) * CELL
+  }
+  const others = { lines: net.all.filter(line => !dry.lines.includes(line)), roots: net.branches.flat().filter(root => !dry.roots.includes(root)), rootlets: net.rootlets.filter(rootlet => !dry.rootlets.includes(rootlet)) }
+  const rest = rootCanvas(box)
+  RootNet.paint(rest.getContext('2d', { willReadFrequently: true }), others, C, box.x1, box.y1)
+  const live = rootCanvas(box)
+  const ctx = live.getContext('2d', { willReadFrequently: true })
+  RootNet.paint(ctx, { lines: dry.lines, roots: dry.roots, rootlets: dry.rootlets }, C, box.x1, box.y1)
+  ctx.globalCompositeOperation = 'destination-out'
+  RootNet.paint(ctx, { lines: others.lines, roots: others.roots, rootlets: [] }, ERASE, box.x1, box.y1)
+  ctx.globalCompositeOperation = 'source-over'
+  fadeToFeet(rest, box, dry.feet)
+  fadeToFeet(live, box, dry.feet)
+  return { box, rest: packCells(net.k, rest, box, glowName(group, REST), GRAIN_SEED + net.seed), live: packCells(net.k, live, box, glowName(group, LIVE), GRAIN_SEED + net.seed) }
+}
+//
+// A box grown to take in FADE.far px round every foot.
+//
+function grownToFeet(box, feet) {
+  for (const foot of feet) {
+    box.x1 = Math.min(box.x1, foot.x - FADE.far)
+    box.y1 = Math.min(box.y1, foot.y - FADE.far)
+    box.x2 = Math.max(box.x2, foot.x + FADE.far)
+    box.y2 = Math.max(box.y2, foot.y + FADE.far)
+  }
+  return box
+}
+//
+// A glow bake going out toward every foot (see FADE): taken away round
+// each, all of it within FADE.near px, none past FADE.far, eased between.
+//
+function fadeToFeet(canvas, box, feet) {
+  if (!feet.length) return
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  ctx.globalCompositeOperation = 'destination-out'
+  for (const foot of feet) {
+    const x = foot.x - box.x1
+    const y = foot.y - box.y1
+    const fade = ctx.createRadialGradient(x, y, FADE.near, x, y, FADE.far)
+    for (let i = 0; i <= FADE.steps; i++) {
+      const u = i / FADE.steps
+      fade.addColorStop(u, `rgba(0, 0, 0, ${1 - u * u * (3 - 2 * u)})`)
+    }
+    ctx.fillStyle = fade
+    ctx.fillRect(x - FADE.far, y - FADE.far, FADE.far * 2, FADE.far * 2)
+  }
+  ctx.globalCompositeOperation = 'source-over'
+}
+//
 // A group's dry bake's sprite.
 //
 function dryName(group) {
   return `${DRY_SPRITE}-${group}`
+}
+//
+// A drying group's glow bake's sprite (`part`: REST or LIVE).
+//
+function glowName(group, part) {
+  return `${SPRITE}-${part}-${group}`
 }
 function rootCanvas(box) {
   const canvas = document.createElement('canvas')

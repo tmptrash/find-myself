@@ -132,6 +132,8 @@ const LINE_SAMPLE_FROM = 0.3
 const LINE_SAMPLE_TO = 0.6
 const BEHIND = 0
 const FRONT = 1
+const FADE_CUT = 3.2
+const FADE_BARE = 0.6
 const POSE_PER_LEG = 6
 const POSE_BODY = 3
 const FILL_W = LEG_W + LEG_OUTLINE
@@ -504,18 +506,26 @@ function fillStartY(leg) {
 // in one draw. Both layers are shaded and laid out as vertices together,
 // and only when the legs have moved: a hero standing still draws the
 // vertices he has. A shared opacity under 1 goes into a copy of their
-// opacities (the engine takes a vertex's own opacity as it is).
+// opacities (the engine takes a vertex's own opacity as it is) — and what
+// of the legs lies over or under the body (above where their fills start,
+// FADE_CUT px on: the veil blending them into it, the far leg behind it)
+// fades out sooner than the rest, gone by FADE_BARE: the hero faded (his
+// blink after a death), body and legs lay over each other half seen
+// through, and where they did he was lighter — a pale band across the
+// legs' tops.
 //
 function drawLayer(inst, layer, opacity, look) {
   hasMoved(inst) && shadeMesh(inst)
   const shape = inst.mesh.layers[layer].shape
   if (!shape.indices.length) return
-  opacity < 1 && fadeShape(shape, opacity)
+  opacity < 1 && fadeShape(inst, shape, opacity)
   inst.k.drawPolygon({ pts: shape.pts, colors: shape.colors, indices: shape.indices, opacities: opacity < 1 ? shape.faded : shape.ops, shader: look?.shader, uniform: look?.uniform })
 }
-function fadeShape(shape, opacity) {
+function fadeShape(inst, shape, opacity) {
+  const cut = Math.max(inst.legs[0].startY, inst.legs[1].startY) + FADE_CUT
+  const over = opacity * Math.max(0, (opacity - FADE_BARE) / (1 - FADE_BARE))
   shape.faded.length = shape.ops.length
-  for (let i = 0; i < shape.ops.length; i++) shape.faded[i] = shape.ops[i] * opacity
+  for (let i = 0; i < shape.ops.length; i++) shape.faded[i] = shape.ops[i] * (shape.pts[i].y < cut ? over : opacity)
 }
 //
 // Whether the legs lie otherwise than the mesh was shaded for (their

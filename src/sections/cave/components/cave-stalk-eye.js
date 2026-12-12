@@ -1,10 +1,11 @@
 import { CFG } from '../../../cfg.js'
 import { getRGB } from '../../../utils/helper.js'
+import * as FadeLayer from '../../../utils/fade-layer.js'
 import * as PolyBatch from '../../../utils/poly-batch.js'
 import * as RootNet from '../../../utils/root-net.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { CAVE_CFG } from '../cfg.js'
-import { closeness, creatureColors, addBulbEye, addStalk, addStalkGlow, addStalkVein, addThorns, addLeaflets, makePoints, toSegment, dryTone, DRY_MIX, LID_POOL } from '../utils/cave-creature-paint.js'
+import { closeness, creatureColors, addBulbEye, addStalk, addStalkVein, addThorns, addLeaflets, makePoints, toSegment, dryTone, DRY_MIX, LID_POOL } from '../utils/cave-creature-paint.js'
 import { BULB_EYE } from '../utils/cave-bulb-eye.js'
 import * as Foot from '../utils/cave-stalk-foot.js'
 import * as EyeArt from './cave-stalk-eye-art.js'
@@ -303,6 +304,12 @@ const STALK_VEIN = { w: 1.1, wave: 0.45, apart: 1.7 }
 const VEIN_ON_SMOOTH = { ...STALK_VEIN, apart: STALK_VEIN.apart / SMOOTH }
 const CULL_PAD = 80
 //
+// Over the dark it is drawn as one (FadeLayer: whole, then as much as the
+// dark hides it) within the rect round its stalk, loops and eye, GLOW_PAD
+// px out for its thorns and leaves — down to its root's top.
+//
+const GLOW_PAD = 26
+//
 // Never under the soil (cfg.groundAt: its floor's top): prey lying all
 // under that top (more than BURY_SLACK px: gone down a burrow) it neither
 // lunges at nor holds on to, and no part of it — its stalk, its loops —
@@ -327,7 +334,8 @@ const THRASH_TOSS_EASE = 12
 // and its pupil darts about: to a new spot out by its eye's rim every
 // THROES_LOOK..+RANGE s (THROES_LOOK_EASE fast), now wide, now a pinpoint.
 // It sees nothing then: it turns to none, lunges at none and lets go of
-// what it holds.
+// what it holds — nor ever again once it has begun to wither (its throes
+// over, it dries: a drying eye takes nothing).
 //
 const THROES_TOSS = 0.8
 const THROES_TOSS_LEAST = 0.45
@@ -425,6 +433,8 @@ export function create(cfg) {
     loops: makePoints(COILS * TURN_PTS + 1),
     front: new Uint8Array(COILS * TURN_PTS + 2),
     loopCount: 0,
+    glowFn: null,
+    glowRect: null,
     run: [],
     tipW: W_TIP * scale,
     surge: -1,
@@ -451,7 +461,6 @@ export function create(cfg) {
     colors: creatureColors(k),
     paint: null,
     dry: 0,
-    glowInks: { body: k.rgb(0, 0, 0), light: k.rgb(0, 0, 0) },
     still: false,
     dryTo: getRGB(k, CAVE_CFG.creature.dry),
     blind: false,
@@ -830,14 +839,16 @@ export function onDrawOverPrey(inst) {
 }
 
 /**
- * Draws its stalk glowing through the dark that lies on it, as the roots
- * it grows out of do (not the painted one's: its painted roots do not
- * glow): its contour, body and lit middle as wide as the root's own
- * (RootNet.CONTOUR, RootNet.LIGHT) and in the inks the root comes up to
- * the foot in, from the line the root ends at on up (RootNet.TOP_IN: no
- * seam shows across the foot, the root runs on as the stalk), added over
- * the dark — as much as the dark hides it at its middle, less as it
- * withers. Call after its own draw (the stalk as posed this frame).
+ * Draws it seen through the dark that lies on it, as bright as the roots
+ * it grows out of glow there (not the painted one: its painted roots do
+ * not glow): all of it once more over the dark — its stalk, thorns,
+ * leaves, loops and eye alike, none of it brighter than the rest, drawn
+ * as one (FadeLayer: no part of it seen through another, its shut lid
+ * over its eye as it is) — as much as the dark hides it at its middle,
+ * less as it withers; from the line its root ends at on up
+ * (RootNet.TOP_IN: the root glows up to there, no part of the two lies
+ * over the other). It lights nothing round it. Call after its own draw
+ * (as posed this frame).
  * @param {Object} inst - Stalk-eye inst
  * @param {(x: number, y: number) => number} hiddenAt - How much of a world point the dark hides (0 … 1)
  * @param {number} glow - How bright its roots glow now (share of their own colours)
@@ -847,8 +858,8 @@ export function onDrawGlow(inst, hiddenAt, glow) {
   const mid = inst.reach[Math.floor(SEGMENTS * HALF)]
   const share = glow * hiddenAt(mid.x, mid.y) * (1 - inst.dry)
   if (share <= 0) return
-  addStalkGlow(inst.batch, inst.smooth, inst.wBase, inst.tipW, inst.paint, inst.glowInks, RootNet.CONTOUR, RootNet.LIGHT)
-  PolyBatch.flushAdded(inst.batch, inst.k, share, inst.y - RootNet.TOP_IN)
+  inst.glowFn ??= () => drawWhole(inst)
+  FadeLayer.drawFaded(inst.k, glowRect(inst), share, inst.glowFn)
 }
 
 /**
@@ -858,6 +869,42 @@ export function onDrawGlow(inst, hiddenAt, glow) {
  */
 export function enrage(inst) {
   inst.surge < 0 && (inst.surge = 0)
+}
+//
+// All of it as posed this frame (its loops and eye over all of it,
+// coiled), from its root's top on up (RootNet.TOP_IN).
+//
+function drawWhole(inst) {
+  addPlant(inst)
+  inst.loopCount > 0 && addLoops(inst, true)
+  inst.loopCount > 0 && addEye(inst)
+  PolyBatch.flush(inst.batch, inst.k, 1, 0, inst.y - RootNet.TOP_IN)
+}
+//
+// The world rect all of it lies in now (see GLOW_PAD).
+//
+function glowRect(inst) {
+  const rect = inst.glowRect ??= { x: 0, y: 0, w: 0, h: 0 }
+  let x1 = inst.eye.x - inst.eye.r
+  let x2 = inst.eye.x + inst.eye.r
+  let y1 = inst.eye.y - inst.eye.r
+  for (let i = 0; i < inst.reach.length; i++) {
+    const p = inst.reach[i]
+    x1 = Math.min(x1, p.x)
+    x2 = Math.max(x2, p.x)
+    y1 = Math.min(y1, p.y)
+  }
+  for (let i = 0; i < inst.loopCount; i++) {
+    const p = inst.loops[i]
+    x1 = Math.min(x1, p.x)
+    x2 = Math.max(x2, p.x)
+    y1 = Math.min(y1, p.y)
+  }
+  rect.x = x1 - GLOW_PAD
+  rect.y = y1 - GLOW_PAD
+  rect.w = x2 - x1 + GLOW_PAD * 2
+  rect.h = inst.y - rect.y
+  return rect
 }
 //
 // Its rage: the impulse climbing the stalk, the flinch as it gets to the
@@ -982,7 +1029,7 @@ function armUp(inst, dt) {
 //
 function watchPrey(inst, dt) {
   const coil = inst.coil
-  if (coil.stage !== STAGE.NONE || inst.blind || inst.throes) return
+  if (coil.stage !== STAGE.NONE || inst.blind || inst.throes || inst.dry > 0) return
   const prey = inst.restFor > 0 ? null : preyInReach(inst)
   inst.nearFor = prey && prey === coil.prey ? inst.nearFor + dt : 0
   coil.prey = prey
@@ -1070,7 +1117,7 @@ function reachOf(inst) {
 // after a lunge, too: inst.from).
 //
 function startLunge(inst) {
-  if (inst.straightFor > 0 || inst.throes) return
+  if (inst.straightFor > 0 || inst.throes || inst.dry > 0) return
   const coil = inst.coil
   copyPoints(inst.reach, inst.from)
   inst.pending = inst.pending === coil.prey ? null : inst.pending
@@ -1429,6 +1476,16 @@ function tickBlink(inst, dt) {
 function onDraw(inst) {
   if (inst.hidden || isOutOfView(inst)) return
   if (inst.art) return onDrawArt(inst)
+  addPlant(inst)
+  inst.surge >= 0 && addSurge(inst)
+  PolyBatch.flush(inst.batch, inst.k)
+}
+//
+// The plant queued in its batch: its roots, its thorns, its stalk and
+// vein, its leaves, the blades at its foot, its loops' far halves and
+// (holding nothing) its eye.
+//
+function addPlant(inst) {
   const { batch, paint: colors } = inst
   Foot.addRoots(batch, inst.foot, colors, CONTOUR_PAD, LIGHT_FRAC)
   smoothStalk(inst)
@@ -1438,9 +1495,7 @@ function onDraw(inst) {
   inst.arm < 1 && addLeaflets(batch, inst.smooth, inst.wBase, inst.tipW, inst.leaflets, colors, 1 - inst.arm)
   Foot.addBlades(batch, inst.foot, colors)
   addLoops(inst, false)
-  inst.surge >= 0 && addSurge(inst)
   inst.loopCount === 0 && addEye(inst)
-  PolyBatch.flush(batch, inst.k)
 }
 //
 // The eye in its bulb, turned the way its stalk runs into it (from its

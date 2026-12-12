@@ -185,6 +185,16 @@ export function isBait(inst) {
 }
 
 /**
+ * How strongly he lures the flies after him (0 … 1): as muddy as he is,
+ * times how much of him the mud came up to.
+ * @param {Object} inst - Mud inst
+ * @returns {number}
+ */
+export function lureShare(inst) {
+  return inst.dirt * inst.level
+}
+
+/**
  * The look to lay over him (Hero.setLook: his body's picture framed, his
  * legs' its own), its water line set to where he is; null: he is clean.
  * @param {Object} inst - Mud inst

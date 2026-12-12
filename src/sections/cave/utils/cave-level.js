@@ -27,6 +27,7 @@ import * as DeathFireflies from '../../../components/death-fireflies.js'
 import * as BittenHero from '../../../components/bitten-hero.js'
 import * as Dark from '../components/cave-dark.js'
 import * as GlowPool from '../components/cave-glow-pool.js'
+import * as Stink from '../components/cave-stink.js'
 import * as GlowShroom from '../components/cave-glow-shroom.js'
 import * as PitRoots from '../components/cave-pit-roots.js'
 import * as StalkEye from '../components/cave-stalk-eye.js'
@@ -143,6 +144,16 @@ const JUMPER_SPREAD = 60
 // drawn over him (Z_HERO_FLIES, under the plants in front of him); one on
 // a plant in front of him is drawn over those plants (Z_FRONT_FLIES).
 //
+//
+// Muddy but not still yet, he lures them after him (Fly.onUpdate's lure,
+// Mud.lureShare: the muddier, the oftener they follow him — as often as
+// its square): they fear him LURE_BRAVE of his lure less (FLY_FEAR.hero
+// shrunk by it) and keep LURE_OVER times that much off him — the cleaner
+// he gets, the farther off they keep and the likelier they make back for
+// the pool.
+//
+const LURE_BRAVE = 0.75
+const LURE_OVER = 1.6
 const FLY_SEED = 6061
 const HERO_MID_DY = 7
 const HERO_RX = 20
@@ -213,8 +224,9 @@ const PAGE_HIDE = 'pagehide'
 // plant (behind the soil while its head is
 // under the water, in front of it once out),
 // the runner insects (behind the soil
-// and its plants: they run behind the leaves), the depths' stone (behind
-// the soil and its grass too: its foot sunk in them), terrain, the lake water,
+// and its plants: they run behind the leaves), the stakes in the stakes'
+// hall and the depths' stone (behind the soil and its grass too: their
+// feet sunk in them), terrain, the lake water,
 // what is on its surface (the fish's splashes, the water striders), the
 // mushroom's fireflies, the hero and creatures (player z), the wandering
 // fireflies in front of him (Z_FIREFLIES), the stones in front of him,
@@ -233,6 +245,7 @@ const Z_RUNNERS = Z_WORLD + 0.38
 const Z_HOPPERS = Z_RUNNERS + 0.001
 const Z_FLIES_OVER_ECO = 0.02
 const Z_STONE = Z_TERRAIN - 0.002
+const Z_STAKES = Z_TERRAIN - 0.003
 const Z_WATER = Z_WORLD + 0.6
 //
 // The trumpeter's open eyes shine through the murky water: over its paint.
@@ -340,15 +353,47 @@ const GNAW_LOUD = 0.4
 //
 // A woodlouse is dipped in the glowing pool with its lower half in the
 // liquid (LOUSE_DIP px under its middle); glowing of it, a soft glow lies
-// round it over the dark (LOUSE_GLOW_R px, LOUSE_GLOW strong). The hero
-// is on the stakes with his feet among them within STAKE_HALF px of his
-// middle (his body's half width, a little less: a graze of his contour
-// is none).
+// round it over the dark (LOUSE_GLOW_R px, LOUSE_GLOW strong). Coming
+// into the water it rocks it (LOUSE_SPLASH), and moving in it leaves a
+// wake (LOUSE_WAKE of a splash for every px it goes, LOUSE_WAKE_MOST a
+// frame at the most). The hero is on the stakes with his feet among them
+// within STAKE_HALF px of his middle (his body's half width, a little
+// less: a graze of his contour is none).
 //
 const LOUSE_DIP = 8
+const LOUSE_SPLASH = 0.35
+const LOUSE_WAKE = 0.006
+const LOUSE_WAKE_MOST = 0.06
 const LOUSE_GLOW_R = 46
 const LOUSE_GLOW = 0.55
 const STAKE_HALF = 12
+//
+// The glowing pool scares the hero: a foot of his in it (either foot,
+// FOOT_DX px either side of his middle, FOOT_IN px under its surface) —
+// his eyes dart about, he trembles — and kept in it GLOW_SCARE s he sinks
+// in it; falling into it (in the air, his feet GLOW_FALL_IN px under its
+// surface) he sinks at once. Sinking, he goes down GLOW_SINK px a second
+// for GLOW_SINK_SEC s — its banks' soil hiding what of him goes into it,
+// the water ringing over him every GLOW_RING s (GLOW_RING_WAVE) — and is
+// gone.
+//
+const FOOT_DX = 7
+const FOOT_IN = 1
+const GLOW_SCARE = 3
+const GLOW_FALL_IN = 10
+const GLOW_SINK = 42
+const GLOW_SINK_SEC = 1.7
+const GLOW_RING = 0.35
+const GLOW_RING_WAVE = 0.3
+//
+// The glowing pool's drop falls from the stalactite's tip (looked for up
+// from DRIP_CLEAR px over the pool's surface, GLOW_DRIP_LOOK px at the
+// most); the small lamp of the drop gathering there DRIP_LAMP_DOWN px
+// under it.
+//
+const DRIP_CLEAR = 4
+const GLOW_DRIP_LOOK = 900
+const DRIP_LAMP_DOWN = 4
 const GNAW_CRUNCH = 0.2
 const GNAW_CRUNCH_RANGE = 0.15
 const DEG = 180 / Math.PI
@@ -439,7 +484,7 @@ const DREAM_REACH = { right: 206, up: 240 }
 const Z_DREAM = Z_HERO_SEEN + 0.01
 const HERO_SEEN = 0.6
 const HERO_HIDE = 90
-const HOPPER_GLOW = 0.4
+const HOPPER_GLOW = 0.12
 const HOPPER_GLOW_LEAST = 0.02
 const Z_FRAME = CFG.visual.zIndex.ui - 1
 const Z_GIANT_DEBUG = Z_FRAME - 1
@@ -1074,6 +1119,7 @@ function build(k, opts) {
     hopperHomes: null,
     flyBody: { x: 0, y: 0, rx: 0, ry: 0 },
     flyRest: { x: 0, y: 0, rx: HERO_RX, ry: HERO_RY, full: false },
+    flyLure: { x: 0, y: 0, r: 0, pull: 0 },
     liftDy: 0,
     dreamView: { left: 0, top: 0, right: 0, bottom: 0 },
     flyOn: 0,
@@ -1100,6 +1146,14 @@ function build(k, opts) {
     pitRoots: null,
     dark: null,
     glowShrooms: [],
+    glowPool: null,
+    stink: null,
+    glowBank: null,
+    glowDrip: null,
+    glowFor: 0,
+    glowSide: -1,
+    glowSink: null,
+    inGlow: new Map(),
     fangBody: { ax: 0, ay: 0, bx: 0, by: 0, r: 0 },
     heroHide: null,
     dreamBubble: null,
@@ -1120,7 +1174,7 @@ function build(k, opts) {
     fps: null,
     lifeEye: null
   }
-  inst.eco = Eco.create({ k, runners: inst.runners, onFight: (x, y) => onNewtFight(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y) => onNewtBiteHero(inst, x, y), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength) => onNewtCrunch(inst, x, y, strength), kept: kept?.eco, wayOpen: get(KEY_GUARD_BLIND, false), pitGnawed: inst.pitDry, onGnawed: () => onPitGnawed(inst), onBite: (x, y) => onPitBite(inst, x, y), onGnaw: (x, y) => onPitGnaw(inst, x, y) })
+  inst.eco = Eco.create({ k, runners: inst.runners, onFight: (x, y) => onNewtFight(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y) => onNewtBiteHero(inst, x, y), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength) => onNewtCrunch(inst, x, y, strength), kept: kept?.eco, wayOpen: get(KEY_GUARD_BLIND, false), pitGnawed: inst.pitDry, onGnawed: () => onPitGnawed(inst), onBite: (x, y) => onPitBite(inst, x, y), onGnaw: (x, y) => onPitGnaw(inst, x, y), onChew: (x, y) => onPitChew(inst, x, y) })
   inst.darkLift = darkWant(inst)
   inst.stone = createStone(inst)
   Fireflies.setNest(inst.fireflies, Lantern.holes(inst.lantern))
@@ -1197,23 +1251,27 @@ function build(k, opts) {
   inst.pitEye >= 0 && inst.pitDry && dryPit(inst, 1)
   const gnawAt = inst.pitRoots && PitRoots.gnawSpot(inst.pitRoots, Layout.PIT.x, rootedOn(Layout.STALK_EYES[inst.pitEye]).y + Layout.PIT.deep, { x: 0, y: 0 })
   gnawAt && Eco.setPitRoot(inst.eco, gnawAt)
+  inst.pitRoots && Eco.setPitTouch(inst.eco, (x, y) => PitRoots.touches(inst.pitRoots, x, y))
   gnawAt && inst.pitDry && PitRoots.chewThrough(inst.pitRoots, gnawAt.x, gnawAt.y)
   inst.bubbles = Bubbles.create({ k, lake, onPop: (x, r) => onBubblePop(inst, x, r) })
   inst.pool = Pool.create(k)
   inst.mud = Mud.create({ k, feet: Layout.HERO_FEET_DY, tall: POOL_HEAD })
+  inst.stink = Stink.create({ k })
   inst.poolBank = () => Pool.drawBank(inst.pool)
   inst.heroHide = () => drawHeroHide(inst)
   inst.dreamBubble = DreamBubble.create({ k, heroInst: inst.heroInst, z: Z_DREAM, url: DREAM_URL, section: DREAM_SECTION })
   inst.darkHides = (x, y) => 1 - Dark.lightAt(inst.dark, x, y)
   inst.upperLake = UpperLake.create(k)
-  inst.drip = Drip.create({ k, holes: Layout.CHAMBER_DRIPS.map(spot => dripHole(inst, spot)), onHit: (x, y) => onDripHit(inst, x, y) })
+  inst.glowPool = GlowPool.create({ k, getView })
+  inst.glowBank = () => GlowPool.drawBank(inst.glowPool)
+  inst.glowDrip = glowDripHole(inst)
+  inst.drip = Drip.create({ k, holes: [...Layout.CHAMBER_DRIPS.map(spot => dripHole(inst, spot)), inst.glowDrip], onHit: (x, y) => onDripHit(inst, x, y) })
   inst.bridge = StriderBridge.create({ k, striders: inst.striders, from: Pads.crownLine(pads).span().x2, to: Layout.BANK_TIP_X2, stop: inst.trumpet.x })
   createBodies(inst)
   createJumpers(inst)
   inst.glowShrooms = Layout.GLOW_SHROOMS.map(spot => GlowShroom.create(k, spot)).filter(Boolean)
-  inst.glowPool = GlowPool.create({ k, getView })
   inst.stakes = Stakes.create({ k })
-  inst.dark = Dark.create({ k, z: Z_DARK, under: Z_DARK_SHADOWS, getView, aphids: () => glowersOf(inst), shades: out => darkShades(inst, out), showEdge: () => Layers.isOn(inst.layers, Layers.LAYER.DARK_EDGE), isShown: () => shows(inst, Layers.LAYER.DARK), lamps: [...inst.glowShrooms.map(GlowShroom.lightOf), ...Pool.lampsOf(inst.pool), GlowPool.lampOf(inst.glowPool)] })
+  inst.dark = Dark.create({ k, z: Z_DARK, under: Z_DARK_SHADOWS, getView, aphids: () => glowersOf(inst), shades: out => darkShades(inst, out), showEdge: () => Layers.isOn(inst.layers, Layers.LAYER.DARK_EDGE), isShown: () => shows(inst, Layers.LAYER.DARK), lamps: [...inst.glowShrooms.map(GlowShroom.lightOf), ...Pool.lampsOf(inst.pool), GlowPool.lampOf(inst.glowPool), GlowPool.dripLampOf(inst.glowDrip.x, inst.glowDrip.top + DRIP_LAMP_DOWN)] })
   setMovingLines(inst)
   spawnHero(inst, startPose(inst))
   createHud(inst)
@@ -1239,6 +1297,7 @@ function onUpdate(inst) {
   const k = inst.k
   const char = inst.heroInst?.character
   if (inst.drown) updateDrown(inst)
+  else if (inst.glowSink) updateGlowSink(inst)
   else if (inst.dead) updateBitten(inst) || updateRespawn(inst)
   else if (inst.inTrumpet) holdInTrumpet(inst)
   else if (FlyLift.isOn(inst.lift)) holdInLift(inst, char)
@@ -1253,6 +1312,7 @@ function onUpdate(inst) {
   releaseSwarm(inst)
   driveSwarm(inst)
   Pool.onUpdate(inst.pool)
+  updateStink(inst)
   UpperLake.onUpdate(inst.upperLake, k.dt())
   char?.exists?.() && keepOnRide(inst, char)
   for (let i = 0; i < inst.stalkRoots.length; i++) StalkRoots.onUpdate(inst.stalkRoots[i], k.dt())
@@ -1320,7 +1380,7 @@ function updateHero(inst, char) {
   // Wading in the pool, what of him goes into its banks is hidden
   // (Pool.drawBank).
   //
-  Hero.setClipOut(inst.heroInst, Pool.holds(inst.pool, char.pos.x, char.pos.y + Layout.HERO_FEET_DY) ? inst.poolBank : null)
+  Hero.setClipOut(inst.heroInst, heroClipOf(inst, char))
   if (holdBreath(inst, char)) return killHero(inst)
   trackMud(inst, char)
   char.isGrounded() && Hero.snapPosToPixels(inst.heroInst)
@@ -1336,8 +1396,80 @@ function updateHero(inst, char) {
   if (shows(inst, Layers.LAYER.TRUMPET) && Trumpet.takes(inst.trumpet, x, feet, prevFeet)) return grabByTrumpet(inst, char)
   const held = (shows(inst, Layers.LAYER.PADS) && Pads.holds(inst.pads, x, feet)) || (shows(inst, Layers.LAYER.STRIDERS) && inst.striders.some(strider => Strider.holds(strider, x, feet)))
   if (Layout.isInLake(x, y) && !held) return startDrown(inst, char)
-  if (Stakes.hits(inst.stakes, x, feet, STAKE_HALF)) return killHero(inst)
+  if (Stakes.hits(inst.stakes, x, feet, STAKE_HALF)) return killHero(inst, Layout.STAKES.backX)
+  if (scaredInGlowPool(inst, char, x, feet)) return startGlowSink(inst, char)
   y > FALL_OUT_Y && killHero(inst)
+}
+//
+// What of the hero is hidden: wading in the pool or in the glowing pool,
+// what of him goes into its banks' soil (Pool.drawBank, GlowPool.drawBank).
+//
+function heroClipOf(inst, char) {
+  const feet = char.pos.y + Layout.HERO_FEET_DY
+  if (Pool.holds(inst.pool, char.pos.x, feet)) return inst.poolBank
+  return GlowPool.holds(inst.glowPool, char.pos.x, feet) ? inst.glowBank : null
+}
+//
+// The hero by the glowing pool (see GLOW_SCARE): a foot in it scares him
+// (his eyes darting, trembling) — whether he sinks in it now: kept in it
+// too long, or fallen into it.
+//
+function scaredInGlowPool(inst, char, x, feet) {
+  const pool = inst.glowPool
+  if (!GlowPool.holds(pool, x - FOOT_DX, feet - FOOT_IN) && !GlowPool.holds(pool, x + FOOT_DX, feet - FOOT_IN)) {
+    inst.glowFor = 0
+    return false
+  }
+  inst.glowFor || (inst.glowSide = x < (pool.x1 + pool.x2) * HALF ? -1 : 1)
+  if (!char.isGrounded() && feet - GlowPool.surfaceAt(pool, x) > GLOW_FALL_IN) return true
+  inst.glowFor += inst.k.dt()
+  Hero.setPanic(inst.heroInst, true)
+  return inst.glowFor >= GLOW_SCARE
+}
+//
+// He sinks in the glowing pool (see GLOW_SINK): no more his own — no
+// pull, still, nothing under him holding him up (his body left him: the
+// hero's own update asks it, but the soil no longer stops it) — a
+// splash, his eyes darting, what of him goes into its banks hidden.
+//
+function startGlowSink(inst, char) {
+  const hero = inst.heroInst
+  hero.controllable = false
+  hero.controlsDisabled = true
+  char.gravityScale = 0
+  char.vel.x = 0
+  char.vel.y = 0
+  char.collisionIgnore = [CFG.game.platformName]
+  Hero.setPanic(hero, true)
+  Hero.setClipOut(hero, inst.glowBank)
+  inst.glowFor = 0
+  inst.glowSink = { t: 0, y: char.pos.y, ring: GLOW_RING }
+  releaseGamePhysicalKeys()
+  CaveSound.playFishSplash(inst.caveSound, POOL_LAND_SPLASH, 1)
+  GlowPool.disturb(inst.glowPool, char.pos.x, POOL_LAND_WAVE)
+}
+//
+// Sinking, every frame: down a little, the water ringing over him now and
+// then; gone once his time is up.
+//
+function updateGlowSink(inst) {
+  const sink = inst.glowSink
+  const char = inst.heroInst.character
+  const dt = inst.k.dt()
+  sink.t += dt
+  sink.ring -= dt
+  sink.y += GLOW_SINK * dt
+  char.pos.y = sink.y
+  char.vel.y = 0
+  Hero.setPanic(inst.heroInst, true)
+  sink.ring <= 0 && ringOverHero(inst, char.pos.x)
+  if (sink.t < GLOW_SINK_SEC) return
+  inst.glowSink = null
+  drownInGlowPool(inst, char.pos.x, inst.glowSide)
+}
+function ringOverHero(inst, x) {
+  inst.glowSink.ring = GLOW_RING
+  GlowPool.disturb(inst.glowPool, x, GLOW_RING_WAVE)
 }
 //
 // How long he has been all under the pool's water (see POOL_DROWN), his
@@ -1495,9 +1627,10 @@ function updateJumpers(inst) {
   const newts = newtsOut(inst)
   for (let i = 0; i < inst.hoppers.length; i++) Hopper.onUpdate(inst.hoppers[i], dt, hero, nearView(view, inst.hoppers[i]), inst.heroStill, newts)
   const bait = inst.heroStill >= BAIT_STILL && drawsFlies(inst, hero) ? heroRest(inst, hero, dt) : null
-  const count = bait ? 0 : flyThreats(inst, calm || FlyLift.isOn(inst.lift) ? null : hero)
+  const lure = bait ? null : heroLure(inst, hero)
+  const count = bait ? 0 : flyThreats(inst, calm || FlyLift.isOn(inst.lift) ? null : hero, lure ? lure.pull : 0)
   const body = FlyLift.isOn(inst.lift) ? null : heroBody(inst, hero)
-  for (let i = 0; i < inst.flies.length; i++) Fly.onUpdate(inst.flies[i], dt, inst.flyThreats, count, nearView(view, inst.flies[i]), body, bait)
+  for (let i = 0; i < inst.flies.length; i++) Fly.onUpdate(inst.flies[i], dt, inst.flyThreats, count, nearView(view, inst.flies[i]), body, bait, lure)
   bait?.full && liftHero(inst, hero)
   FlyLift.onUpdate(inst.lift, dt) && setDown(inst)
   updateWingSounds(inst)
@@ -1598,6 +1731,16 @@ function trackMud(inst, char) {
   Hero.setLook(inst.heroInst, Mud.lookOf(inst.mud, y))
 }
 //
+// The stink rising off the hero come out of the muddy pool (cave-stink.js:
+// as much as the mud on him lures the flies; none while he is in its
+// water).
+//
+function updateStink(inst) {
+  const hero = heroPos(inst)
+  const out = hero && !Pool.holds(inst.pool, hero.x, hero.y + Layout.HERO_FEET_DY)
+  Stink.onUpdate(inst.stink, inst.k.dt(), out ? hero : null, Mud.lureShare(inst.mud))
+}
+//
 // The flies' buzz (CaveSound.BUZZ_VOICES voices) and the grasshoppers'
 // wings (CaveSound.WING_VOICES): the nearest of those in the air (a fly)
 // or flapping (a grasshopper) within BUZZ_HEAR px of the hero, one a
@@ -1687,6 +1830,22 @@ function heroRest(inst, hero, dt) {
   return r
 }
 //
+// The hero luring the flies after him (see LURE_BRAVE): muddy, in their
+// zone, out of the pool's water, not carried — null: he does not.
+//
+function heroLure(inst, hero) {
+  const zone = Layout.FLY_ZONE
+  const pull = Mud.lureShare(inst.mud)
+  if (!hero || pull <= 0 || FlyLift.isOn(inst.lift) || !shows(inst, Layers.LAYER.FLIES)) return null
+  if (hero.x < zone.x1 || hero.x > zone.x2 || hero.y < zone.y1 || hero.y > zone.y2 || Pool.holds(inst.pool, hero.x, hero.y + Layout.HERO_FEET_DY)) return null
+  const lure = inst.flyLure
+  lure.x = hero.x
+  lure.y = hero.y + HERO_MID_DY
+  lure.r = FLY_FEAR.hero * (1 - LURE_BRAVE * pull) * LURE_OVER
+  lure.pull = pull * pull
+  return lure
+}
+//
 // The hero's ellipse the flies fly round (null while he is gone).
 //
 function heroBody(inst, hero) {
@@ -1718,9 +1877,9 @@ function nearView(view, at) {
 // What the flies fear this frame, laid out in a pool kept between frames
 // (no allocation once it has grown): how many of it hold now.
 //
-function flyThreats(inst, hero) {
+function flyThreats(inst, hero, lured) {
   inst.threatCount = 0
-  hero && addThreat(inst, hero.x, hero.y, FLY_FEAR.hero)
+  hero && addThreat(inst, hero.x, hero.y, FLY_FEAR.hero * (1 - LURE_BRAVE * lured))
   const eco = inst.eco
   for (let i = 0; i < eco.newts.length && shows(inst, Layers.LAYER.BLIND_NEWT); i++) eco.newts[i].live && eco.newts[i].den < 0 && addThreat(inst, eco.newts[i].x, eco.newts[i].y, FLY_FEAR.newt)
   for (let i = 0; i < eco.lice.length && shows(inst, Layers.LAYER.LOUSE); i++) eco.lice[i].live && eco.lice[i].den < 0 && addThreat(inst, eco.lice[i].x, eco.lice[i].y, FLY_FEAR.louse)
@@ -1803,8 +1962,8 @@ function releaseSwarm(inst) {
 }
 function heroFocus(inst) {
   const char = inst.heroInst?.character
-  if (inst.dead || !char?.exists?.()) return { x: inst.deathX, y: inst.deathY, vy: 0, grounded: false }
-  return { x: char.pos.x, y: char.pos.y, vy: char.vel?.y ?? 0, grounded: Boolean(char.isGrounded?.()) }
+  if (inst.dead || !char?.exists?.()) return { x: inst.deathX, y: inst.deathY, vy: 0, grounded: false, view: inst.drawView }
+  return { x: char.pos.x, y: char.pos.y, vy: char.vel?.y ?? 0, grounded: Boolean(char.isGrounded?.()), view: inst.drawView }
 }
 //
 // The hero's centre for the creatures' eyes (none while he is dead or
@@ -2430,8 +2589,25 @@ function soakLice(inst) {
   const lice = inst.eco.lice
   for (let i = 0; i < lice.length; i++) {
     const louse = lice[i]
-    louse.live && louse.den < 0 && GlowPool.holds(inst.glowPool, louse.x, louse.y + LOUSE_DIP) && Woodlouse.soak(louse)
+    const inside = louse.live && louse.den < 0 && GlowPool.holds(inst.glowPool, louse.x, louse.y + LOUSE_DIP)
+    inside && Woodlouse.soak(louse)
+    rockGlowPool(inst, louse, inside)
   }
+}
+//
+// A woodlouse in the glowing pool rocks its water (see LOUSE_SPLASH): a
+// splash as it comes into it, a wake as it goes on in it (`inGlow`: where
+// each one in it was last frame).
+//
+function rockGlowPool(inst, louse, inside) {
+  const was = inst.inGlow.get(louse)
+  if (!inside) {
+    was === undefined || inst.inGlow.delete(louse)
+    return
+  }
+  inst.inGlow.set(louse, louse.x)
+  if (was === undefined) return GlowPool.disturb(inst.glowPool, louse.x, LOUSE_SPLASH)
+  GlowPool.disturb(inst.glowPool, louse.x, Math.min(LOUSE_WAKE_MOST, Math.abs(louse.x - was) * LOUSE_WAKE))
 }
 //
 // What glows in the dark as a lamp (cave-dark.js): the aphids (none while
@@ -2498,6 +2674,14 @@ function onPitGnaw(inst, x, y) {
   const strength = GNAW_CRUNCH + Math.random() * GNAW_CRUNCH_RANGE
   const near = CaveSound.nearOf(heroFocus(inst), x, y, SPLASH_HEAR) * GNAW_LOUD
   CaveSound.playCrunch(inst.caveSound, near, strength, HaggyPrey.crunchTime(strength), false)
+}
+//
+// A woodlouse in the pit chews at the roots at its mouth (at every dip of
+// its head: each to its own tempo), a soft rasp GNAW_LOUD of a newt's
+// crunch near.
+//
+function onPitChew(inst, x, y) {
+  CaveSound.playGnaw(inst.caveSound, CaveSound.nearOf(heroFocus(inst), x, y, SPLASH_HEAR) * GNAW_LOUD)
 }
 //
 // The woodlice in the pit have gnawed its stalk-eye's roots through: it
@@ -2740,9 +2924,11 @@ function heroFor(inst, layer) {
 //
 // Killed (fallen out of the world, drowned in the pool, a fang): the hero
 // breaks into white fireflies and comes back a little behind where he
-// died (respawnBehind; by the lake: on its bank).
+// died (respawnBehind; by the lake: on its bank) — or, killed by what
+// lies across his way in the depths (the stakes, the glowing pool), at
+// `backX` on their floor: before it, on its near side.
 //
-function killHero(inst) {
+function killHero(inst, backX = null) {
   const k = inst.k
   const hero = inst.heroInst
   const char = hero.character
@@ -2752,6 +2938,7 @@ function killHero(inst) {
   inst.deathY = char.pos.y
   inst.lakeDeath = inst.deathX >= Layout.LAKE_X1 && inst.deathX <= Layout.LAKE_X2 && inst.deathY < Layout.PASSAGE_TOP_Y
   inst.lakeDeath || respawnBehind(inst)
+  backX !== null && comeBackAt(inst, backX)
   inst.respawnAt = k.time() + RESPAWN_DELAY
   hero.controllable = false
   hero.isDying = true
@@ -2762,12 +2949,32 @@ function killHero(inst) {
   burstHero(inst, inst.deathX, inst.deathY)
 }
 //
+// Sunk in the glowing pool: he is gone (a ring on its water) — back on the
+// bank he came into it from (`side`: -1 its left, 1 its right; GLOW_POOL
+// backL / backR).
+//
+function drownInGlowPool(inst, x, side) {
+  const pool = Layout.GLOW_POOL
+  GlowPool.disturb(inst.glowPool, x, POOL_LAND_WAVE)
+  killHero(inst, side < 0 ? pool.backL : pool.backR)
+}
+//
+// He comes back at X on the depths' floor (kept, as every such spot is).
+//
+function comeBackAt(inst, x) {
+  const floor = Layout.PLATFORMS.find(p => p.id === Layout.PIT.on)
+  inst.comeback = { s: Track.along(inst.track, x, Layout.topAt(floor, x)) }
+  inst.safe = { id: floor.id, x }
+  set(KEY_SAFE_SPOT, inst.safe)
+}
+//
 // The hero breaks into his fireflies at his middle (x, y), with their
 // sound — but not in the pool's water (his feet in it: he is under it):
 // there he is just gone, a ring on the water over him.
 //
 function burstHero(inst, x, y) {
   if (Pool.holds(inst.pool, x, y + Layout.HERO_FEET_DY)) return Pool.disturb(inst.pool, x, POOL_LAND_WAVE)
+  if (GlowPool.holds(inst.glowPool, x, y + Layout.HERO_FEET_DY)) return GlowPool.disturb(inst.glowPool, x, POOL_LAND_WAVE)
   CaveSound.playSparkBurst(inst.caveSound)
   DeathFireflies.burst(inst.deathFlies, x, y, DEATH_BURST_COUNT)
 }
@@ -3001,6 +3208,18 @@ function dripHole(inst, spot) {
 function onDripHit(inst, x, y) {
   CaveSound.playSeenDrop(inst.caveSound, heroFocus(inst), x, y)
   Pool.disturb(inst.pool, x, DRIP_WAVE)
+  GlowPool.disturb(inst.glowPool, x, DRIP_WAVE)
+}
+//
+// The glowing pool's dripping stalactite (Layout.GLOW_POOL `drip`): its
+// tip the first soil over the pool there, its drops falling to the pool's
+// surface.
+//
+function glowDripHole(inst) {
+  const x = Layout.GLOW_POOL.drip.x
+  const from = inst.glowPool.y - DRIP_CLEAR
+  const top = Surface.raycast(x, from, 0, -1, GLOW_DRIP_LOOK)?.y ?? from - GLOW_DRIP_LOOK
+  return { x, top, floor: inst.glowPool.y }
 }
 //
 // A step (or a landing) in the pool: a splash, the water rocked at his feet.
@@ -3008,6 +3227,10 @@ function onDripHit(inst, x, y) {
 function wadeStep(inst, x, land) {
   CaveSound.playFishSplash(inst.caveSound, land ? POOL_LAND_SPLASH : POOL_STEP_SPLASH, 1)
   Pool.disturb(inst.pool, x, land ? POOL_LAND_WAVE : POOL_STEP_WAVE)
+}
+function wadeGlowStep(inst, x, land) {
+  CaveSound.playFishSplash(inst.caveSound, land ? POOL_LAND_SPLASH : POOL_STEP_SPLASH, 1)
+  GlowPool.disturb(inst.glowPool, x, land ? POOL_LAND_WAVE : POOL_STEP_WAVE)
 }
 //
 // Footsteps: a soft scuff on the mossy earth (wading in the pool, a
@@ -3021,8 +3244,10 @@ function playHeroStep(inst, hero, land) {
   const now = inst.k.time()
   const pos = hero.character?.pos
   const wet = Boolean(pos) && Pool.holds(inst.pool, pos.x, pos.y + Layout.HERO_FEET_DY)
+  const glowWet = Boolean(pos) && GlowPool.holds(inst.glowPool, pos.x, pos.y + Layout.HERO_FEET_DY - FOOT_IN)
   wet && wadeStep(inst, pos.x, land)
-  !wet && hero.sfx && CaveSound.playStoneStep(inst.caveSound, land)
+  glowWet && wadeGlowStep(inst, pos.x, land)
+  !wet && !glowWet && hero.sfx && CaveSound.playStoneStep(inst.caveSound, land)
   pos && land && Eco.heroLanded(inst.eco, pos.x, pos.y + Layout.HERO_FEET_DY, inst.stepPlatform?.id, inst.airFor)
   pos && land && feelLanding(inst, pos.x, pos.y + Layout.HERO_FEET_DY)
   pos && !land && Eco.heroStepped(inst.eco, pos.x, pos.y + Layout.HERO_FEET_DY, inst.stepPlatform?.id)
@@ -3483,8 +3708,10 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_OVER_DARK), { draw: () => Pool.onDrawGlow(inst.pool) }])
   k.add([k.z(Z_OVER_DARK), { draw: () => drawPulsesOver(inst) }])
   k.add([k.z(Z_OVER_DARK), { draw: () => drawHoppersGlow(inst) }])
-  k.add([k.z(Z_GLOW_SHROOM), { draw: () => Stakes.onDraw(inst.stakes) }])
-  k.add([k.z(Z_POOL), { draw: () => GlowPool.onDraw(inst.glowPool) }])
+  k.add([k.z(Z_STAKES), { draw: () => Stakes.onDraw(inst.stakes) }])
+  k.add([k.z(Z_POOL_BED), { draw: () => GlowPool.onDrawBed(inst.glowPool, inst.drawView) }])
+  k.add([k.z(Z_HERO_FLIES), { draw: () => Stink.onDraw(inst.stink, inst.drawView) }])
+  k.add([k.z(Z_POOL), { draw: () => GlowPool.onDraw(inst.glowPool, inst.drawView) }])
   k.add([k.z(Z_OVER_DARK), { draw: () => GlowPool.onDrawGlow(inst.glowPool) }])
   k.add([k.z(Z_OVER_DARK), { draw: () => drawLiceGlow(inst) }])
   k.add([k.z(Z_HERO_SEEN), { draw: () => drawHeroSeen(inst) }])
@@ -3600,7 +3827,6 @@ function drawPulsesOver(inst) {
   StalkRoots.onDrawNetOver(inst.rootNet, inst.darkHides)
   const glow = StalkRoots.glowNow(inst.rootNet)
   for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.onDrawGlow(inst.stalkEyes[i], inst.darkHides, glow)
-  for (let i = 0; i < inst.shooters.length; i++) ThornShooter.onDrawGlow(inst.shooters[i], inst.darkHides, glow)
   for (let i = 0; i < inst.stalkRoots.length; i++) StalkRoots.onDrawOver(inst.stalkRoots[i], inst.darkHides)
 }
 function drawHaggy(inst) {
@@ -3947,6 +4173,7 @@ function takeHero(inst, lake) {
   const hero = inst.heroInst
   const char = hero.character
   inst.drown = null
+  inst.glowSink = null
   inst.dead = true
   inst.deathX = char.pos.x
   inst.deathY = char.pos.y

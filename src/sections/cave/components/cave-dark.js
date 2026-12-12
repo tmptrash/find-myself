@@ -87,7 +87,7 @@ const AREA = {
   feather: D.feather,
   coverAt: () => 1,
   halo: (x, y) => (1 - ramp(D.lake.full, D.lake.edge, Math.hypot(x - D.lake.x, y - D.lake.y))) * (1 - lakeLight(x, y)),
-  depthAt: x => ramp(D.deepFrom, D.deep, x),
+  depthAt: (x, y) => y > D.pastPool.y ? Math.max(ramp(D.deepFrom, D.deep, x), ramp(D.pastPool.x1, D.pastPool.x2, x)) : ramp(D.deepFrom, D.deep, x),
   solidAt: (x, y) => Surface.isSoil(x, y)
 }
 

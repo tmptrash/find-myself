@@ -4,6 +4,7 @@ import * as TouchControls from '../utils/touch-controls.js'
 import * as Sound from '../utils/sound.js'
 import * as HeroPicture from '../utils/hero-picture.js'
 import * as HeroLegs from '../utils/hero-legs.js'
+import * as FadeLayer from '../utils/fade-layer.js'
 import { applyForestGameplaySharpBake } from '../sections/forest/utils/forest-focus-depth.js'
 import {
   bindDefaultHeroFootFx,
@@ -222,6 +223,17 @@ const PANIC_SHAKE = 1
 const PANIC_SHAKE_GAP = 0.04
 const NO_SHAKE = { x: 0, y: 0 }
 //
+// A hero drawn less than whole (his opacity under 1: the blink after a
+// death) is drawn as one (FadeLayer: whole, then at his opacity) — within
+// FADE_HALF of his sprite's size round his middle across and up, as much
+// and FADE_DOWN more under it for his legs (times his draw scale). Body,
+// legs and their contours then fade as one: each drawn at his opacity,
+// where they lay over one another the one under showed through (lines
+// across his legs).
+//
+const FADE_HALF = SPRITE_SIZE * 0.75
+const FADE_DOWN = SPRITE_SIZE * 0.25
+//
 // Drawn again only so bright (drawHeroOver) with no look of his own: his
 // colours times u_dim (DIM_SHADER, loaded once per live k).
 //
@@ -370,6 +382,8 @@ export function create(config) {
     clipOut: null,
     look: null,
     drawFn: null,
+    fadeFn: null,
+    fadeRect: null,
     controllable,
     isStatic,
     fixed,
@@ -2144,9 +2158,32 @@ function poseStanding(inst) {
 function drawHeroPass(inst) {
   const ch = inst.character
   if (!ch?.exists?.() || ch.hidden) return
+  if ((ch.opacity ?? 1) < 1) return drawFaded(inst)
+  drawClipped(inst)
+}
+function drawClipped(inst) {
   if (!inst.clipOut) return drawScaled(inst)
   inst.drawFn ??= () => drawScaled(inst)
   inst.k.drawSubtracted(inst.drawFn, inst.clipOut)
+}
+//
+// The hero whole into the fade layer (see FADE_HALF), then the layer at
+// his opacity (FadeLayer.drawFaded).
+//
+function drawFaded(inst) {
+  const ch = inst.character
+  const grow = inst.drawScale * Math.max(Math.abs(ch.scale?.x ?? 1), Math.abs(ch.scale?.y ?? 1))
+  const reach = FADE_HALF * grow
+  const opacity = ch.opacity
+  inst.fadeRect ??= { x: 0, y: 0, w: 0, h: 0 }
+  inst.fadeRect.x = ch.pos.x - reach
+  inst.fadeRect.y = ch.pos.y - reach
+  inst.fadeRect.w = reach * 2
+  inst.fadeRect.h = reach * 2 + FADE_DOWN * grow
+  inst.fadeFn ??= () => drawClipped(inst)
+  ch.opacity = 1
+  FadeLayer.drawFaded(inst.k, inst.fadeRect, opacity, inst.fadeFn, inst.fixed)
+  ch.opacity = opacity
 }
 //
 // The hero drawn as big as drawScale has him (round his middle), trembling

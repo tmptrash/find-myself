@@ -105,6 +105,18 @@ export function bite(inst, x, y) {
 }
 
 /**
+ * Whether a root lies at a woodlouse's mouth (world x, y): one within its
+ * bite's reach (see BITE) — what it bites a piece off.
+ * @param {Object} inst - Roots inst
+ * @param {number} x - World X of its mouth
+ * @param {number} y - World Y
+ * @returns {boolean}
+ */
+export function touches(inst, x, y) {
+  return nearestRoot(inst, x - inst.x, y - inst.y, BITE.reach) !== null
+}
+
+/**
  * The roots gnawed through at a world point already (kept so): BITE.through
  * bites round it, their places seeded.
  * @param {Object} inst - Roots inst

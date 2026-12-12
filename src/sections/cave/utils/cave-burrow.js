@@ -33,7 +33,11 @@ import * as Platform from './cave-platform.js'
 // - the woodlice's burrows (LOUSE_HOLES), each a den of its own (one by
 //   the pool's left bank, a long `tunnel`, drops steeply by the bank and
 //   bows on wide bends deep under the pool's bed, then out of the world
-//   to the right: the pool's woodlice come in that way, cave-eco.js;
+//   to the right: the pool's woodlice come in that way, cave-eco.js; one
+//   by the corridor's left end, the corridor's floor slab between the
+//   shaft and the depths shutting that end in, drops under the burrows
+//   there and runs far along deep in the slab, off the view of its pen:
+//   that pen's woodlice come in that way;
 //   another in the depths' right part, down on wide bends out of the
 //   world's bottom: the woodlice right of the depths' stalk-eye come in
 //   that way; one at the foot of the depths' slope their `nest`, down
@@ -107,6 +111,7 @@ const WORM_NETS = [
 ]
 const LOUSE_HOLES = [
   { floor: 'passage', x: 470, side: -1 },
+  { floor: 'passage', x: 600, side: 1, legs: [[8, 36], [6, 44], [10, 48], [36, 24], [60, 12], [90, 0], [110, -6], [120, 8], [110, -4], [60, 4]], shape: { bend: 40 }, tunnel: true, inOnly: true },
   { floor: 'passage', x: 700, side: 1 },
   { floor: 'passage', x: 1010, side: 1 },
   { floor: 'passage', x: 1150, side: -1 },
@@ -114,8 +119,8 @@ const LOUSE_HOLES = [
   { floor: 'passage', x: 3960, side: -1 },
   { floor: 'passage', x: 4090, side: 1 },
   { floor: 'passage', x: 4128, side: 1, legs: [[18, 26], [26, 62], [42, 66], [56, 34], [70, 8], [70, -14], [60, -20]], shape: { bend: 44 }, tunnel: true },
-  { floor: Layout.PIT.on, x: 2250, side: 1, legs: [[20, 24], [38, 28], [10, 56], [34, 42], [8, 74], [30, 52], [12, 70], [20, 48]], shape: { bend: 40 }, tunnel: true, inOnly: true },
-  { floor: Layout.PIT.on, x: 1300, side: -1, legs: [[22, 26], [40, 30], [14, 58], [36, 44], [12, 76], [34, 56], [16, 72], [24, 50]], shape: { bend: 40 }, nest: true, inOnly: true }
+  { floor: Layout.PIT.on, x: 2176, side: 1, legs: [[20, 24], [38, 28], [10, 56], [34, 42], [8, 74], [30, 52], [12, 70], [20, 48]], shape: { bend: 40 }, tunnel: true, inOnly: true },
+  { floor: Layout.PIT.on, x: 1236, side: -1, legs: [[22, 26], [40, 30], [14, 58], [36, 44], [12, 76], [34, 56], [16, 72], [24, 50]], shape: { bend: 40 }, nest: true, inOnly: true }
 ]
 const PITS = [
   {

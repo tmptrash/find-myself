@@ -12,9 +12,9 @@ import { FOREST_PAL, forestRgb } from '../utils/forest-palette.js'
 // Each hanging bomb turns at its own rate (TURN_MIN..TURN_MIN + TURN_RANGE
 // rad/s, every other one the opposite way), a little faster after every jolt.
 //
-const TOMATO_TURN_MIN = 0.22
-const TOMATO_TURN_RANGE = 0.5
-const TOMATO_TURN_PER_HIT = 0.6
+const TOMATO_TURN_MIN = 0.09
+const TOMATO_TURN_RANGE = 0.2
+const TOMATO_TURN_PER_HIT = 0.5
 const TOMATO_TURN_SEED_STEP = 0.618
 //
 // Landing radius around the trunk and how many jolts shake the bomb loose.
@@ -36,7 +36,7 @@ const BURST_HEAR = CFG.audio.hear.far
 // Free fall from the fork, then a shard burst on the ground line.
 //
 const TOMATO_GRAVITY = 1800
-const TOMATO_FALL_SPIN = 7
+const TOMATO_FALL_SPIN = 4
 const TOMATO_BURST_COUNT = 42
 const RAD_TO_DEG = 180 / Math.PI
 const STATE_HANG = 'hang'

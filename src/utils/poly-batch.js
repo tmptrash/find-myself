@@ -307,22 +307,6 @@ export function flush(inst, k, opacity = 1, shiftY = 0, maxY = Infinity, minY = 
   }
   reset(inst)
 }
-
-/**
- * Draws everything collected so far added to what lies under it (a glow)
- * in one call and clears the batch.
- * @param {Object} inst - Batch inst
- * @param {Object} k - Kaplay instance
- * @param {number} opacity - Shared opacity (how bright the glow)
- * @param {number} [maxY=Infinity] - Vertices below this line are flattened onto it (nothing is drawn under it)
- */
-export function flushAdded(inst, k, opacity, maxY = Infinity) {
-  if (fit(inst)) {
-    maxY < Infinity && shiftVertices(inst.pts, 0, maxY, -Infinity)
-    k.drawPolygon({ pts: inst.pts, colors: inst.colors, indices: inst.indices, opacity, blend: k.BlendMode.Add })
-  }
-  reset(inst)
-}
 //
 // Cuts the batch's arrays to what was collected; false with nothing to
 // draw.

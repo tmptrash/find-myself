@@ -337,14 +337,16 @@ export async function startAudioContext(inst) {
  * none set — the menu, the intro — every sound is as loud as it is made.
  * @param {Object} instance - Sound instance from create()
  * @param {{x: number, y: number}|null} pos - The listener's world point (null: none)
+ * @param {{left: number, top: number, right: number, bottom: number}|null} [view=null] - What the screen shows of the world (kept by reference: what is on it is heard, utils/hearing.js); null: each sound by its own reach
  */
-export function setEar(instance, pos) {
+export function setEar(instance, pos, view = null) {
   if (!instance) return
-  instance.earPos ??= { x: 0, y: 0 }
+  instance.earPos ??= { x: 0, y: 0, view: null }
   instance.ear = pos ? instance.earPos : null
   if (!pos) return
   instance.earPos.x = pos.x
   instance.earPos.y = pos.y
+  instance.earPos.view = view
 }
 
 /**

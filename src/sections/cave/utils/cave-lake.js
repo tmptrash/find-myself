@@ -39,7 +39,7 @@ const bakedFor = new WeakSet()
  * @returns {Object} Lake instance
  */
 export function create(k) {
-  const bed = bowlLine()
+  const bed = bowl()
   const x1 = bed[0].x
   const x2 = bed[bed.length - 1].x + 1
   const water = Water.create({
@@ -69,6 +69,25 @@ export function create(k) {
   bakedFor.has(k) || bakeLining(k, inst, box)
   bakedFor.add(k)
   return inst
+}
+
+/**
+ * The lake's water column by column (as its water fills them): from its
+ * bowl's left bank to its right, each column's top (the surface, or a
+ * hollow's soil ceiling under it) and its bed, BED_OVERLAP px into the
+ * soil — for Water.create and for a still picture of the lake.
+ * @returns {Array<{x: number, top: number, y: number}>}
+ */
+export function bowl() {
+  const { x0, tops, beds } = Ground.waterColumns()
+  const first = tops.findIndex(y => !Number.isNaN(y))
+  const last = tops.findLastIndex(y => !Number.isNaN(y))
+  const cols = []
+  for (let i = first; i <= last; i++) {
+    const top = Number.isNaN(tops[i]) ? Layout.LAKE_SURFACE_Y : tops[i]
+    cols.push({ x: x0 + i, top, y: Number.isNaN(beds[i]) ? top : beds[i] + BED_OVERLAP })
+  }
+  return cols
 }
 
 /**
@@ -186,22 +205,6 @@ export function span(inst) {
  */
 export function openSpan(inst) {
   return { x1: inst.waveX1, x2: inst.waveX2 }
-}
-//
-// The water column by column (Ground.waterColumns), from the first to the
-// last column that has any: its top (the surface, or the soil ceiling of
-// the hollow under the bank) and its bed (reached BED_OVERLAP px into).
-//
-function bowlLine() {
-  const { x0, tops, beds } = Ground.waterColumns()
-  const first = tops.findIndex(y => !Number.isNaN(y))
-  const last = tops.findLastIndex(y => !Number.isNaN(y))
-  const cols = []
-  for (let i = first; i <= last; i++) {
-    const top = Number.isNaN(tops[i]) ? Layout.LAKE_SURFACE_Y : tops[i]
-    cols.push({ x: x0 + i, top, y: Number.isNaN(beds[i]) ? top : beds[i] + BED_OVERLAP })
-  }
-  return cols
 }
 function colAt(inst, x) {
   return inst.bed[Math.min(inst.bed.length - 1, Math.max(0, Math.round(x - inst.x1)))]

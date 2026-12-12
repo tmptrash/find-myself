@@ -102,7 +102,8 @@ const NEST_EVERY = 6
 // onGnawed — then the eye withers). Every BITE_EVERY..+RANGE s (sooner
 // the more of them gnaw) one of them bites a piece off the roots at its
 // mouth (onBite), and each of them crunches at the roots in its own time
-// (Woodlouse.crunches: onGnaw, at its mouth). Over the last PIT_THROES s
+// (Woodlouse.crunches: onGnaw, at its mouth) and chews at them at every
+// dip of its head (Woodlouse.chews: onChew). Over the last PIT_THROES s
 // of the gnawing the eye is dying (isPitDying: it convulses). Gnawing
 // stopped (fewer of them left in it), what is gnawed stays gnawed.
 //
@@ -372,6 +373,7 @@ const HALF = 0.5
  * @param {() => void} [cfg.onGnawed] - The woodlice in the pit have gnawed its stalk-eye's roots through
  * @param {(x: number, y: number) => void} [cfg.onBite] - A woodlouse in the pit has bitten a piece off the roots at its mouth (x, y)
  * @param {(x: number, y: number) => void} [cfg.onGnaw] - A woodlouse in the pit crunches at the roots, at its mouth (x, y)
+ * @param {(x: number, y: number) => void} [cfg.onChew] - A woodlouse in the pit chews at the roots, at its mouth (x, y)
  * @returns {Object} The world
  */
 export function create(cfg) {
@@ -409,10 +411,11 @@ export function create(cfg) {
     tunnels: [],
     nestIn: NEST_EVERY,
     penAlarmUntil: -Infinity,
-    pit: { holes: burrows.holes.flatMap((hole, i) => (hole.pit ? [i] : [])), gnawed: cfg.pitGnawed ? 1 : 0, gnawing: false, dying: false, biteIn: BITE_EVERY, mouth: { x: 0, y: 0 } },
+    pit: { holes: burrows.holes.flatMap((hole, i) => (hole.pit ? [i] : [])), gnawed: cfg.pitGnawed ? 1 : 0, gnawing: false, dying: false, touches: null, biteIn: BITE_EVERY, mouth: { x: 0, y: 0 } },
     onGnawed: cfg.onGnawed ?? null,
     onBite: cfg.onBite ?? null,
     onGnaw: cfg.onGnaw ?? null,
+    onChew: cfg.onChew ?? null,
     way: { open: Boolean(cfg.wayOpen), home: 0, keep: E.population.glowAphid.keep },
     arrive: { glowAphid: 0, worm: 0, louse: 0, blindNewt: 0, [NEWT_PEN_KEY]: 0, ...Object.fromEntries(Layout.LOUSE_PENS.map((pen, i) => [PEN_KEY + i, 0])) },
     pops: { ...E.population },
@@ -630,6 +633,16 @@ export function setPitRoot(inst, root) {
     }
     inst.holes[i].gnawS = best <= ROOT_REACH ? bestS : den.len
   })
+}
+
+/**
+ * How the pit's woodlice tell a root at their mouth: only one with a root
+ * there gnaws (Woodlouse: atRoot), the others told to gnaw stand still.
+ * @param {Object} inst - The world
+ * @param {(x: number, y: number) => boolean} touches - Whether a root lies at a mouth (world x, y)
+ */
+export function setPitTouch(inst, touches) {
+  inst.pit.touches = touches
 }
 
 /**
@@ -1365,7 +1378,7 @@ function isKeptHost(inst, host) {
   return Boolean(host) && (inst.way.open || isAphidHome(host))
 }
 function isAphidHome(host) {
-  return Boolean(host) && host.x >= Layout.APHID_HOME.x1 && host.x <= Layout.APHID_HOME.x2
+  return Boolean(host) && host.floor === Habitat.floorOf(Layout.APHID_HOME.on) && host.x >= Layout.APHID_HOME.x1 && host.x <= Layout.APHID_HOME.x2
 }
 function placeAphid(inst, host, grown, at) {
   const aphid = Aphid.create({ hosts: inst.hosts, host, parts: inst.parts, grown, at, way: inst.way })
@@ -1398,12 +1411,14 @@ function placeWorm(inst, index, at) {
   return true
 }
 //
-// A woodlouse by a hole of its kind (a newcomer comes up that hole);
-// false when there are as many as can be.
+// A woodlouse by a hole of its kind (a newcomer comes up a hole that
+// leads out of the world — a tunnel, a nest: none wakes in a closed
+// burrow's chamber, come from nowhere); false when there are as many as
+// can be.
 //
 function addLouse(inst, newcomer) {
   const slot = freeSlot(inst, true)
-  const holes = inst.holes.filter(hole => hole.kind === Burrow.HOLE_KIND.LOUSE && !hole.plug && !hole.pit)
+  const holes = inst.holes.filter(hole => hole.kind === Burrow.HOLE_KIND.LOUSE && !hole.plug && !hole.pit && (!newcomer || isWayIn(hole)))
   if (slot < 0 || !holes.length) return false
   const hole = holes[Math.floor(Math.random() * holes.length)]
   const floor = inst.floors[hole.floor]
@@ -1420,18 +1435,28 @@ function fillPens(inst) {
   for (let i = pennedNewts(inst); i < Layout.NEWT_PEN.count; i++) addPenNewt(inst, false)
 }
 //
-// A woodlouse for a pen (one of Layout.LOUSE_PENS; a newcomer up one of
-// the woodlice's holes in it, if any, else on its floor there) — false
-// when there is no slot for it.
+// A woodlouse for a pen (one of Layout.LOUSE_PENS): at the level's start
+// on its floor there; a newcomer up one of the woodlice's holes in it that
+// leads out of the world (a tunnel, a nest) — a pen with none gets no
+// newcomers: none wakes in a closed burrow's chamber or on a floor, come
+// from nowhere — false then, and when there is no slot for it.
 //
 function addPenLouse(inst, pen, newcomer) {
   const floor = inst.floors.find(f => f.id === pen.on)
   const x1 = Math.max(floor.x1, pen.x1)
   const x2 = Math.min(floor.x2, pen.x2)
-  const holes = inst.holes.filter(hole => hole.kind === Burrow.HOLE_KIND.LOUSE && hole.floor === floor.i && !hole.plug && !hole.pit && hole.x >= x1 && hole.x <= x2)
-  const hole = newcomer && holes.length ? holes[Math.floor(Math.random() * holes.length)] : null
+  const holes = inst.holes.filter(hole => hole.kind === Burrow.HOLE_KIND.LOUSE && hole.floor === floor.i && !hole.plug && !hole.pit && hole.x >= x1 && hole.x <= x2 && isWayIn(hole))
+  if (newcomer && !holes.length) return false
+  const hole = newcomer ? holes[Math.floor(Math.random() * holes.length)] : null
   const x = hole ? hole.x : x1 + Math.random() * (x2 - x1)
   return placeLouse(inst, slotFor(inst, true), { floor: floor.i, x, den: hole ? inst.holes.indexOf(hole) : -1, pen })
+}
+//
+// Whether a hole leads out of the world (a tunnel, a nest): the way the
+// woodlice come into the cave.
+//
+function isWayIn(hole) {
+  return Boolean(hole.tunnel || hole.nest)
 }
 //
 // The pen's newt (Layout.NEWT_PEN): a newcomer up its burrow (if no newt
@@ -1484,15 +1509,17 @@ function penPop(pen, kind) {
 //
 // A woodlouse in a slot of the climber's list: on its floor at `at.x`
 // (its way `at.dir`, if given; kept in a pen, `at.pen`), or lying in
-// burrow `at.den` (-1: none).
+// burrow `at.den` (-1: none) — none at all while that burrow has no room
+// for it, or where it would lie there is in sight: it would be seen
+// turning up out of nothing (it comes again later).
 //
 function placeLouse(inst, slot, at) {
   if (slot < 0) return false
   const floor = inst.floors[at.floor]
   const louse = Woodlouse.create({ floor, x: Math.max(floor.x1, Math.min(floor.x2, at.x)), id: slot, parts: inst.parts, holes: inst.holes, way: inst.way })
+  if (at.den >= 0 && (!Woodlouse.comeUpAt(louse, inst, at.den, TEND) || isSeen(inst, louse.x, louse.y))) return false
   at.pen && Woodlouse.keepWithin(louse, at.pen)
   at.dir && (louse.dir = at.dir < 0 ? -1 : 1)
-  at.den >= 0 && Woodlouse.comeUpAt(louse, inst, at.den, TEND)
   louse.thinkAt = inst.time + Math.random() * THINK.louse[1]
   louse.thoughtAt = inst.time
   inst.beings[slot].prey.animal = louse
@@ -1656,6 +1683,7 @@ function gnawPit(inst, dt) {
     if (!louse.gnaw || !Woodlouse.isAtRoot(louse)) continue
     biters++
     Woodlouse.crunches(louse, dt) && inst.onGnaw && (Woodlouse.biteSpot(louse, pit.mouth), inst.onGnaw(pit.mouth.x, pit.mouth.y))
+    Woodlouse.chews(louse) && inst.onChew && (Woodlouse.biteSpot(louse, pit.mouth), inst.onChew(pit.mouth.x, pit.mouth.y))
   }
   pit.dying = pit.gnawing && biters > 0 && pit.gnawed >= 1 - PIT_THROES / GNAW
   if (!pit.gnawing || !biters) return

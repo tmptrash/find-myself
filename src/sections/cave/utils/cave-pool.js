@@ -88,13 +88,7 @@ const bakedFor = new WeakMap()
 export function create(k) {
   const spec = Layout.POCKET_POOL
   const floor = Layout.PLATFORMS.find(p => p.id === spec.on)
-  const columns = []
-  for (let x = Math.floor(spec.from); x <= spec.x2; x++) {
-    let bed = spec.level
-    while (bed < spec.level + BED_LOOK && !Surface.isSoil(x, bed)) bed++
-    const deep = bed - spec.level
-    deep > SHALLOW && columns.push({ x, top: spec.level, y: bed + Math.min(deep, Math.max(BED_OVERLAP, WET + seamFringeOffset(x, WET_SEAM))) })
-  }
+  const columns = columnsUnder(spec.from, spec.x2, spec.level)
   const water = Water.create({
     k,
     key: WATER_KEY,
@@ -107,10 +101,85 @@ export function create(k) {
   })
   const look = { ...SAND_LOOK, least: spec.level + SAND_UNDER_WATER }
   const bedAt = x => Platform.surfaceAt(floor, x)
-  const sand = bakedFor.get(k) ?? bakeSand(k, look, bedAt, water.x1, water.x2 - 1, spec.level)
+  const sand = bakedFor.get(k) ?? bakeSand(k, { sprite: SAND_SPRITE, seed: SAND_SEED, grainSeed: SAND_GRAIN_SEED, look, bedAt, x1: water.x1, x2: water.x2 - 1, level: spec.level })
   bakedFor.set(k, sand)
   const algae = Lake.createAlgaeField(k, { paint: COLORS.paint, x1: water.x1, x2: water.x2, surfaceY: spec.level, bedAt: x => Sand.topAt(look, bedAt, x), tufts: ALGAE })
-  return { k, water, x1: water.x1, x2: water.x2, level: spec.level, floor, sand, algae, bank: bankShape(k, water.x1, water.x2, spec.level), under: { pos: k.vec2(water.x1, spec.level), width: water.x2 - water.x1, height: BED_LOOK }, halo: getRGB(k, COLORS.glowHalo), glow: CaveGlow.create(k) }
+  return { k, water, x1: water.x1, x2: water.x2, level: spec.level, floor, sand, algae, bank: bankUnder(k, water.x1, water.x2, spec.level), under: { pos: k.vec2(water.x1, spec.level), width: water.x2 - water.x1, height: BED_LOOK }, halo: getRGB(k, COLORS.glowHalo), glow: CaveGlow.create(k) }
+}
+
+/**
+ * A pool's floor's sand baked into one picture over its span (Sand's
+ * `look`; its grains, grained, SAND_PAD px round) on this k — shared by
+ * the pools of the cave.
+ * @param {Object} k - Kaplay instance
+ * @param {Object} cfg
+ * @param {string} cfg.sprite - Its sprite's name
+ * @param {number} cfg.seed - Its grains' seed
+ * @param {number} cfg.grainSeed - Its film grain's seed
+ * @param {Object} cfg.look - Sand's look (cave-sand.js)
+ * @param {(x: number) => number} cfg.bedAt - The bed's world Y at a world X
+ * @param {number} cfg.x1 - Its left end (world X)
+ * @param {number} cfg.x2 - Its right end (world X)
+ * @param {number} cfg.level - The water's surface over it (world Y)
+ * @returns {{x1: number, y1: number, x2: number, y2: number}} The picture's world box
+ */
+export function bakeSand(k, cfg) {
+  let deepest = cfg.level
+  for (let x = cfg.x1; x <= cfg.x2; x++) deepest = Math.max(deepest, cfg.bedAt(x))
+  const box = { x1: Math.floor(cfg.x1) - SAND_PAD, y1: Math.floor(cfg.level) - SAND_PAD, x2: Math.ceil(cfg.x2) + SAND_PAD, y2: Math.ceil(deepest) + SAND_PAD }
+  const canvas = document.createElement('canvas')
+  canvas.width = box.x2 - box.x1
+  canvas.height = box.y2 - box.y1
+  const ctx = canvas.getContext('2d')
+  ctx.translate(-box.x1, -box.y1)
+  Sand.paint(ctx, createSeededRandom(cfg.seed), cfg.look, cfg.bedAt, cfg.x1, cfg.x2)
+  applyForestFilmGrainToCanvas(canvas, cfg.grainSeed)
+  k.loadSprite(cfg.sprite, canvas, { singular: true, filter: 'linear' })
+  return box
+}
+
+/**
+ * A pool's banks' soil under its level as one polygon of upright strips
+ * (see BANK_MARGIN): each from the first soil under the level down —
+ * what of the hero goes into it is hidden there.
+ * @param {Object} k - Kaplay instance
+ * @param {number} x1 - The water's left end (world X)
+ * @param {number} x2 - Its right end (world X)
+ * @param {number} level - Its surface (world Y)
+ * @returns {{pts: Array<Object>, indices: Array<number>}}
+ */
+export function bankUnder(k, x1, x2, level) {
+  const pts = []
+  const indices = []
+  for (let x = x1 - BANK_MARGIN; x <= x2 + BANK_MARGIN; x += BANK_STEP) {
+    let top = level
+    while (top < level + BANK_DEEP && !Surface.isSoil(x, top)) top++
+    const i = pts.length
+    pts.push(k.vec2(x, top), k.vec2(x + BANK_STEP, top), k.vec2(x + BANK_STEP, level + BANK_DEEP), k.vec2(x, level + BANK_DEEP))
+    indices.push(i, i + 1, i + 2, i, i + 2, i + 3)
+  }
+  return { pts, indices }
+}
+
+/**
+ * The water's columns for a pool whose surface lies at `level` between
+ * x1 and x2 (see the header: every column whose soil lies under the level,
+ * filled down into the soil a torn band deep — it thins out to nothing at
+ * its shores, meeting the soil there) — for Water.create.
+ * @param {number} x1 - Where to look from (world X)
+ * @param {number} x2 - Where to look to (world X)
+ * @param {number} level - The surface (world Y)
+ * @returns {Array<{x: number, top: number, y: number}>}
+ */
+export function columnsUnder(x1, x2, level) {
+  const columns = []
+  for (let x = Math.floor(x1); x <= x2; x++) {
+    let bed = level
+    while (bed < level + BED_LOOK && !Surface.isSoil(x, bed)) bed++
+    const deep = bed - level
+    deep > SHALLOW && columns.push({ x, top: level, y: bed + Math.min(deep, Math.max(BED_OVERLAP, WET + seamFringeOffset(x, WET_SEAM))) })
+  }
+  return columns
 }
 
 /**
@@ -213,37 +282,4 @@ export function onDrawBed(inst, view) {
  */
 export function onDraw(inst, view) {
   Water.onDraw(inst.water, view) && Water.onDrawHighlights(inst.water)
-}
-//
-// Its banks' soil under its level as one polygon of upright strips (see
-// BANK_MARGIN): each from the first soil under the level down.
-//
-function bankShape(k, x1, x2, level) {
-  const pts = []
-  const indices = []
-  for (let x = x1 - BANK_MARGIN; x <= x2 + BANK_MARGIN; x += BANK_STEP) {
-    let top = level
-    while (top < level + BANK_DEEP && !Surface.isSoil(x, top)) top++
-    const i = pts.length
-    pts.push(k.vec2(x, top), k.vec2(x + BANK_STEP, top), k.vec2(x + BANK_STEP, level + BANK_DEEP), k.vec2(x, level + BANK_DEEP))
-    indices.push(i, i + 1, i + 2, i, i + 2, i + 3)
-  }
-  return { pts, indices }
-}
-//
-// Its floor's sand baked into one picture over its span (see SAND_LOOK).
-//
-function bakeSand(k, look, bedAt, x1, x2, level) {
-  let deepest = level
-  for (let x = x1; x <= x2; x++) deepest = Math.max(deepest, bedAt(x))
-  const box = { x1: Math.floor(x1) - SAND_PAD, y1: Math.floor(level) - SAND_PAD, x2: Math.ceil(x2) + SAND_PAD, y2: Math.ceil(deepest) + SAND_PAD }
-  const canvas = document.createElement('canvas')
-  canvas.width = box.x2 - box.x1
-  canvas.height = box.y2 - box.y1
-  const ctx = canvas.getContext('2d')
-  ctx.translate(-box.x1, -box.y1)
-  Sand.paint(ctx, createSeededRandom(SAND_SEED), look, bedAt, x1, x2)
-  applyForestFilmGrainToCanvas(canvas, SAND_GRAIN_SEED)
-  k.loadSprite(SAND_SPRITE, canvas, { singular: true, filter: 'linear' })
-  return box
 }

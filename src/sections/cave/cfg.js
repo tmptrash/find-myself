@@ -232,7 +232,7 @@ export const CAVE_CFG = {
       algae: '#2e5a2c',
       algaeLight: '#4f8a3a',
       algaeDark: '#1f3d1e',
-      algaeRoot: '#6d4f3c'      // The small roots at a blade's foot: a pale root brown, lighter than the bed's dark soil
+      algaeRoot: '#2c2e2d'      // The small roots at a blade's foot: a dark grey
     }
   },
   //
@@ -258,7 +258,7 @@ export const CAVE_CFG = {
       algae: '#3c3a1c',
       algaeLight: '#56522a',
       algaeDark: '#25240f',
-      algaeRoot: '#5a4630'      // The small roots at a blade's foot
+      algaeRoot: '#2b2c2a'      // The small roots at a blade's foot: a dark grey
     },
     glow: '#d2bd7c',            // The faint light of the silt stirring in it: a dim warm gold
     glowHalo: '#e8d79a'         // Its soft sheen over the water, over the dark
@@ -270,7 +270,10 @@ export const CAVE_CFG = {
   mud: {
     light: '#7a5634',           // A blotch's lit mud: wet brown
     dark: '#3d2814',            // Its darker, thicker mud
-    stain: '#b89a74'            // The rest of him, stained: a dull tan
+    stain: '#b89a74',           // The rest of him, stained: a dull tan
+    steam: '#a0805a',           // The stink rising off him: the mud's own brown, lighter in the air
+    steamCore: '#ffffffff',     // A stink puff's mask: whole at its middle (tinted by steam)
+    steamRim: '#ffffff00'       // … gone at its rim
   },
   //
   // The runner insects (cave-runner.js): their painted parts pulled a
@@ -880,17 +883,30 @@ export const CAVE_CFG = {
   // dipped in it (a woodlouse's ball: cave-woodlouse.js); the stakes in
   // the hall past it (cave-stakes.js).
   //
+  //
+  // The glimpse of the cave from the forest (cave-peek.js): the crust of
+  // earth lumps round its hollow, as round the burrow of the forest's
+  // shore tree.
+  //
+  peek: {
+    rim: '#8a5a49',             // A lump of the crumbly rim: warm earth brown (the apple bug's burrow's rim)
+    rimLight: '#9a6653',        // A lump's lit top left: a little lighter only
+    rimDark: '#784c3e'          // The rim's body between the lumps and their shaded sides
+  },
   glowPool: {
-    liquid: '#4bbfae',          // The luminous liquid at its surface: a living turquoise
-    deep: '#1c6f73',            // The same deep in the bowl
-    surface: '#d6fff2',         // Its bright surface line and the light patches drifting along it
-    glow: '#9be6d8'             // Its glow over the dark and its light on the cave (the aphids' own turquoise)
+    glow: '#9be6d8'             // Its glow over the dark and its light on the cave (the aphids' own turquoise); its water is the lake's own
   },
   stakes: {
-    body: '#4b3a33',            // A stake's wood: dark earth brown, the cave's own soil family
-    light: '#8a735c',           // Its lit side
-    tip: '#d9ccb0',             // Its sharpened point: pale bare wood, the one bright thing of it
-    contour: '#1f1517'          // Its red-black contour (a hazard: as strong as the creatures')
+    body: '#6c4e3d',            // A stake's hardened earth: a warm mid brown, the cave's own soil family
+    light: '#a07c61',           // Its lit left side
+    shade: '#3f2c24',           // Its shaded right side
+    groove: '#3a2822',          // The grooves running up it
+    grooveLit: '#ad8a6e',       // The lit edge beside each groove
+    tip: '#c09d7f',             // Its sharp point, a touch paler
+    tipFade: '#6c4e3d',         // Where the pale point fades into its body (its body's tone)
+    contour: '#291b17',         // Its brown-black contour (a hazard: as strong as the creatures')
+    grass: '#5a7230',           // The small moss tufts at their feet (the cave's moss green)
+    grassDark: '#3d5122'        // Their shaded blades
   },
   dark: {
     near: 0.06,

@@ -978,6 +978,7 @@ const GROUND_STONE_HALF_W_MAX = 68
 // random); the widest one keeps the trampolines clear.
 //
 const MUSHROOM_COUNT = 4
+const MUSHROOM_SHORE_CLEAR = 110
 const MUSHROOM_PICTURE_H_MIN = 22
 const MUSHROOM_PICTURE_H_RANGE = 14
 const MUSHROOM_CAP_W_MAX = forestMushroomBounds(0, 0, MUSHROOM_PICTURE_H_MIN + MUSHROOM_PICTURE_H_RANGE).x2 * 2
@@ -1739,6 +1740,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       predatorDeathCount: 0,
       touchDeathGraceUntil: 0,
       respawnGraceUntil: 0,
+      earView: { left: 0, top: 0, right: 0, bottom: 0 },
       touchDeathRespawnWait: null,
       forestHeroCreateCfg,
       heroSpawnNudge: {
@@ -3673,11 +3675,19 @@ function buildForestEarTreeSpots(layoutCfg) {
 //
 // The level's sounds are heard from where the hero is (Sound.heard: the
 // farther a sound, the quieter) — from where he last was while he is gone
-// (between a death and his coming back).
+// (between a death and his coming back) — as far as the screen shows the
+// world round him (its rect now: what is on the screen is heard).
 //
 function syncForestEar(inst) {
+  const k = inst.k
+  const cam = k.camPos()
+  const view = inst.earView
+  view.left = cam.x - k.width() * EAR_VIEW_HALF
+  view.right = cam.x + k.width() * EAR_VIEW_HALF
+  view.top = cam.y - k.height() * EAR_VIEW_HALF
+  view.bottom = cam.y + k.height() * EAR_VIEW_HALF
   const pos = inst.heroInst?.character?.pos
-  pos && Sound.setEar(inst.sound, pos)
+  pos && Sound.setEar(inst.sound, pos, view)
 }
 //
 // Whisper volume from how far the hero has crossed the lake toward the
@@ -4194,7 +4204,9 @@ function forestMushroomRandom(k) {
   return createSeededRandom(seed)
 }
 //
-// Mushrooms — value 5, excluded from water zone.
+// Mushrooms — value 5, excluded from water zone and from the lake's right
+// bank MUSHROOM_SHORE_CLEAR px on from the water (its lip over the water:
+// a mushroom there stood on the lake's very edge).
 //
 function createForestMushrooms(k, waterX1, waterX2, trampX, branchTrampX, zones, decorAtlas, groundLine) {
   const objs = []
@@ -4208,7 +4220,7 @@ function createForestMushrooms(k, waterX1, waterX2, trampX, branchTrampX, zones,
   // A random X is rejected while it falls inside the water band OR inside
   // the keep-out band around the trampoline mushroom (nothing may cover it).
   //
-  const isBadSpot = (x) => (x >= waterX1 && x <= waterX2) ||
+  const isBadSpot = (x) => (x >= waterX1 && x <= waterX2 + MUSHROOM_SHORE_CLEAR) ||
     Math.abs(x - trampX) <= TRAMP_MUSHROOM_CLEAR_HALF ||
     Math.abs(x - branchTrampX) <= TRAMP_MUSHROOM_CLEAR_HALF ||
     LEFT_TREE_CLEAR_SPANS.some(span => x >= span.x1 - MUSHROOM_FLOWER_CLEAR_PAD && x <= span.x2 + MUSHROOM_FLOWER_CLEAR_PAD) ||
@@ -6765,6 +6777,7 @@ function syncForestPredatorPatrolBounds(inst) {
 // froze him over the lake short of the island.
 //
 const ISLAND_LAND_SLACK = 4
+const EAR_VIEW_HALF = 0.5
 function isHeroLandingOnIsland(inst, char, footY) {
   if (char.isGrounded?.()) return true
   return (char.vel?.y ?? 0) >= 0 && footY >= inst.eyeFlower.colliderTopY - ISLAND_LAND_SLACK
@@ -6784,9 +6797,12 @@ function tryStartForestFlowerGrab(inst) {
   if (!isHeroLandingOnIsland(inst, char, footY)) return false
   //
   // The bank strip reaches the centipede's head: a rider still on the stick
-  // there has not left it yet.
+  // there has not left it yet. Standing on the island's own ground he is no
+  // rider, wherever on it he stands — on its very edge too: held for one
+  // there (the stick's hold not yet let go), he stood by the plant untaken.
   //
-  const riding = HorizFallTwig.isHeroRidingPredator(inst.shoreFallTwigs, char)
+  const onIsland = Boolean(char.isGrounded?.()) && char.curPlatform?.() === inst.eyeFlower.collider
+  const riding = !onIsland && HorizFallTwig.isHeroRidingPredator(inst.shoreFallTwigs, char)
   if (riding && !EyeFlower.isOnIsland(inst.eyeFlower, char.pos.x, footY)) return false
   //
   // Turning round to swim him home (and swimming him there) the centipede

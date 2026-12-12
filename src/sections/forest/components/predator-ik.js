@@ -14,9 +14,14 @@ const STEP_LIFT = 4
 // FOOT_GAP_RUN s as it runs (a quick rattle) — creeping up to
 // FOOT_RUN_FROM px/s, running flat out from FOOT_RUN_FULL on; the tap
 // itself is harder the faster it goes (Sound.playForestPredatorFootstep).
+// No even beat: each gap FOOT_GAP_JITTER of itself longer or shorter, as
+// it falls, and each tap a little harder or softer than its pace has it
+// (FOOT_HARD_JITTER) — many legs, none in step.
 //
 const FOOT_GAP_CREEP = 0.13
 const FOOT_GAP_RUN = 0.042
+const FOOT_GAP_JITTER = 0.55
+const FOOT_HARD_JITTER = 0.25
 const FOOT_RUN_FROM = 80
 const FOOT_RUN_FULL = 300
 const REACH = 11
@@ -213,7 +218,8 @@ function onFootPlant(inst, x) {
   const now = inst.k.time()
   if (now < (inst.footSoundUntil ?? 0)) return
   const run = Math.max(0, Math.min(1, (Math.abs(inst.vx) - FOOT_RUN_FROM) / (FOOT_RUN_FULL - FOOT_RUN_FROM)))
-  inst.footSoundUntil = now + FOOT_GAP_CREEP + (FOOT_GAP_RUN - FOOT_GAP_CREEP) * run
-  Sound.playForestPredatorFootstep(sfx, run)
+  const gap = FOOT_GAP_CREEP + (FOOT_GAP_RUN - FOOT_GAP_CREEP) * run
+  inst.footSoundUntil = now + gap * (1 + (Math.random() * 2 - 1) * FOOT_GAP_JITTER)
+  Sound.playForestPredatorFootstep(sfx, Math.max(0, Math.min(1, run + (Math.random() * 2 - 1) * FOOT_HARD_JITTER)))
 }
 

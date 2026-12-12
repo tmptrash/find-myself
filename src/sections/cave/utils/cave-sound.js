@@ -551,6 +551,27 @@ const CRUNCH_BAND_RANGE = 1200
 const CRUNCH_TIME = 0.024
 const CRUNCH_TICK_SHARE = 0.6
 //
+// A woodlouse chewing at a root (playGnaw): a short dry rasp — white
+// noise through a band round GNAW_BAND Hz (GNAW_Q), GNAW_TIME s, its
+// pitch off by up to GNAW_TINT, its length by GNAW_TIME_VARY, its
+// loudness by GNAW_LOUD_VARY — and GNAW_TICKS..+RANGE tiny scrapes
+// within it (GNAW_TICK_BAND … +GNAW_TICK_RANGE Hz, GNAW_TICK_TIME s
+// each, GNAW_TICK_SHARE as loud).
+//
+const GNAW_GAIN = 0.16
+const GNAW_BAND = 2600
+const GNAW_Q = 2.2
+const GNAW_TIME = 0.09
+const GNAW_TINT = 0.25
+const GNAW_TIME_VARY = 0.4
+const GNAW_LOUD_VARY = 0.35
+const GNAW_TICKS = 2
+const GNAW_TICKS_RANGE = 3
+const GNAW_TICK_BAND = 3200
+const GNAW_TICK_RANGE = 1800
+const GNAW_TICK_TIME = 0.012
+const GNAW_TICK_SHARE = 0.7
+//
 // A bubble popping on the lake's surface: a tiny wet "plip" — a sine
 // sliding up BUBBLE_RISE times over BUBBLE_TIME s from BUBBLE_FREQ (for a
 // bubble BUBBLE_REF_R px round; a smaller one higher, a bigger one lower,
@@ -725,7 +746,7 @@ export function onUpdate(inst, dt, ear) {
     d.wait -= dt
     if (d.wait > 0) return
     d.wait = d.period * DRIP_PERIOD_SCALE * (1 - DRIP_PERIOD_JITTER / 2 + Math.random() * DRIP_PERIOD_JITTER)
-    const near = nearOf(ear, d.x, d.y, DRIP_HEAR)
+    const near = dripNear(ear, d.x, d.y)
     near > 0 && playDrip(inst, d, near, panOf(ear, d.x))
   })
   inst.pebbleWait -= dt
@@ -795,7 +816,7 @@ export function playFishSplash(inst, strength, near) {
  */
 export function playSeenDrop(inst, ear, x, y) {
   if (!ready(inst)) return
-  const near = nearOf(ear, x, y, DRIP_HEAR)
+  const near = dripNear(ear, x, y)
   near > 0 && playDrip(inst, SEEN_DROP, near, panOf(ear, x))
 }
 
@@ -1154,6 +1175,22 @@ export function playCrunch(inst, near, strength, time, squash = true) {
   const cracks = Math.max(CRUNCH_MIN_CRACKS, Math.round(CRUNCH_CRACKS * strength * vary(CRUNCH_COUNT_VARY)))
   squash && softBurst(inst, inst.brown, at, 'lowpass', CRUNCH_SQUASH_LP * tint, 1, Math.max(CRUNCH_SQUASH_MIN, time), gain * CRUNCH_SQUASH_SHARE)
   crackle(inst, at, cracks, time, CRUNCH_BAND * tint, CRUNCH_BAND_RANGE * tint, CRUNCH_TIME * vary(CRUNCH_TIME_VARY), gain * CRUNCH_TICK_SHARE)
+}
+
+/**
+ * A woodlouse chewing at a root: a short dry rasp, no two alike (see
+ * GNAW_BAND).
+ * @param {Object} inst - Cave sound instance
+ * @param {number} near - 1 by the hero, falling off with distance
+ */
+export function playGnaw(inst, near) {
+  if (!ready(inst) || near <= 0) return
+  const at = inst.ctx.currentTime
+  const gain = GNAW_GAIN * near * vary(GNAW_LOUD_VARY)
+  const time = GNAW_TIME * vary(GNAW_TIME_VARY)
+  const tint = vary(GNAW_TINT)
+  softBurst(inst, inst.white, at, 'bandpass', GNAW_BAND * tint, GNAW_Q, time, gain)
+  crackle(inst, at, GNAW_TICKS + Math.floor(Math.random() * (GNAW_TICKS_RANGE + 1)), time, GNAW_TICK_BAND * tint, GNAW_TICK_RANGE, GNAW_TICK_TIME, gain * GNAW_TICK_SHARE)
 }
 
 /**
@@ -1847,4 +1884,12 @@ function noiseBuffer(ctx, brown) {
 function inHall(x, y) {
   const hall = Layout.PLATFORMS.find(p => p.id === Layout.START_PLATFORM)
   return x >= hall.x1 && x <= hall.x2 && y < Platform.undersideAt(hall, x)
+}
+//
+// How loud a falling drop at (x, y) is heard: by its own reach (DRIP_HEAR),
+// whatever the screen shows — the drops are the cave's far voice, heard
+// from halls away —, through the soil as any sound.
+//
+function dripNear(ear, x, y) {
+  return Hearing.nearBy(ear, x, y, DRIP_HEAR) * muffled(ear, x, y)
 }

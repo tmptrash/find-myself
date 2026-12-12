@@ -266,8 +266,13 @@ const DEPTHS_MEET_Y = 2880
 // to wall (STAKES), small rocks hanging over them from the passage's end
 // across to the far wall (PIT_ROCKS: each a hop from the last) — closed
 // by the slab's mass coming down to the bottom at the world's right end.
+// Over the pool's right part a small stalactite of the slab's soil hangs
+// from its underside, its tip at GLOW_DRIP_X (a drop falls from it into
+// the pool now and then: GLOW_POOL `drip`): its sides come down unevenly
+// to a blunt tip, a little steeper on its right.
 //
-const PASSAGE_UNDER = [[SHAFT_X, 1924], [344, 1946], [400, 1972], [470, 1998], [540, 2024], [610, 2058], [700, 2102], [800, 2150], [1040, 2198], [1320, 2170], [1600, 2214], [1900, 2186], [2200, 2228], [2380, 2290], [2560, 2372], [2700, 2420], [2860, 2396], [3010, 2440], [3120, 2410], [3190, 2330], [3260, 2200], [3380, 2112], [3560, 2070], [3760, 2094], [3940, 2066], [4090, 2100], [DEPTHS_END - 84, 2180], [DEPTHS_END - 70, 2300], [DEPTHS_END - 26, 2380], [DEPTHS_END - 14, 2520], [DEPTHS_END + 14, 2600], [DEPTHS_END + 26, 2760], [DEPTHS_END + 56, 2960], [DEPTHS_END + 80, 3040], [DEPTHS_END + 90, 3100], [DEPTHS_END + 130, 3250]]
+const GLOW_DRIP_X = 2399
+const PASSAGE_UNDER = [[SHAFT_X, 1924], [344, 1946], [400, 1972], [470, 1998], [540, 2024], [610, 2058], [700, 2102], [800, 2150], [1040, 2198], [1320, 2170], [1600, 2214], [1900, 2186], [2200, 2228], [2370, 2286], [2384, 2296], [2392, 2318], [2397, 2342], [GLOW_DRIP_X, 2354], [2402, 2340], [2408, 2316], [2416, 2302], [2430, 2304], [2560, 2372], [2700, 2420], [2860, 2396], [3010, 2440], [3120, 2410], [3190, 2330], [3260, 2200], [3380, 2112], [3560, 2070], [3760, 2094], [3940, 2066], [4090, 2100], [DEPTHS_END - 84, 2180], [DEPTHS_END - 70, 2300], [DEPTHS_END - 26, 2380], [DEPTHS_END - 14, 2520], [DEPTHS_END + 14, 2600], [DEPTHS_END + 26, 2760], [DEPTHS_END + 56, 2960], [DEPTHS_END + 80, 3040], [DEPTHS_END + 90, 3100], [DEPTHS_END + 130, 3250]]
 //
 // The depths' left wall (world [x, y] knots of the floor's top line): a
 // slope of soil from a ledge by the world's wall a little under the
@@ -306,19 +311,30 @@ export const PIT = { on: 'depths', x1: 1420, x: 1670, x2: 1920, deep: 210 }
 //
 export const DEPTHS_WALL = { x1: DEPTHS_END, x2: DEPTHS_END + DEPTHS_WALK_ON, y1: DEPTHS_MEET_Y - DEPTHS_WALL_UP, on: 'passage' }
 export const PIT_STONE = { on: 'depths', x: 2130 }
-const DEPTHS_TOP = [...DEPTHS_SLOPE, [PIT.x1, 2800], [1540, 2806], [PIT.x, 2800], [1800, 2806], [PIT.x2, 2798], [2000, 2788], [2080, 2774], [2130, 2770], [2190, 2776], [2236, 2784], [2262, 2810], [2296, 2823], [2346, 2826], [2388, 2816], [2418, 2790], [2440, 2774], [2462, 2760], [2486, 2776], [2540, 2786], [2660, 2794], [2780, 2782], [2900, 2792], [3020, 2784], [3120, 2792], [3172, 2800], [3215, 2850], [3262, 2905], [3304, 2940], [3500, 2950], [3740, 2944], [3990, 2952], [4170, 2944], [4212, 2916], [DEPTHS_END, DEPTHS_MEET_Y], [DEPTHS_END + 80, 2800]]
+const DEPTHS_TOP = [...DEPTHS_SLOPE, [PIT.x1, 2800], [1540, 2806], [PIT.x, 2800], [1800, 2806], [PIT.x2, 2798], [2000, 2788], [2080, 2774], [2130, 2770], [2190, 2773], [2222, 2781], [2250, 2800], [2276, 2820], [2304, 2834], [2334, 2839], [2362, 2832], [2388, 2814], [2410, 2794], [2432, 2776], [2456, 2766], [2474, 2762], [2494, 2776], [2540, 2786], [2660, 2794], [2780, 2782], [2900, 2792], [3020, 2784], [3120, 2792], [3172, 2800], [3215, 2850], [3262, 2905], [3304, 2940], [3500, 2950], [3740, 2944], [3990, 2952], [4170, 2944], [4212, 2916], [DEPTHS_END, DEPTHS_MEET_Y], [DEPTHS_END + 80, 2800]]
 //
 // The glowing pool in the depths' floor right of the stone's rise: its
-// liquid from x1 to x2 (the bowl's banks there), its surface at `y`
-// (cave-glow-pool.js) — shallow: the hero wades it, a woodlouse's ball
-// rolls along its bed under the surface.
+// surface at `y`, its water where the bowl's soil lies under it (round
+// `x`, from bank to bank: cave-glow-pool.js) — x1 and x2 where its banks
+// come up out of it. A foot of the hero in it scares him; kept in, or
+// fallen in, he sinks in it and dies (he comes back at backL or backR,
+// the bank he came from); he crosses over it by the rock hanging there
+// (POOL_ROCK). A woodlouse rolled into it glows from then — his lamp for
+// the dark past it — and walks its bed out to its left bank (`out` px
+// past x1: cave-woodlouse.js), into `keepL`; only one shoved on out of it
+// by its right bank (a row of balls pushed through it) is out on that
+// side, and keeps to it from then on (`keep`: one rolled on into the
+// dark, among the stakes, crawls back there). Over its right part a
+// drop falls into it now and then from the ceiling's small stalactite
+// (DRIP: the stalactite's tip at x, its soil the passage's underside).
 //
-export const GLOW_POOL = { on: PIT.on, x1: 2240, x2: 2416, y: 2794 }
+export const GLOW_POOL = { on: PIT.on, x: 2334, x1: 2222, x2: 2425, y: 2806, backL: 2170, backR: 2500, out: 60, keepL: { x1: 1990, x2: 2205 }, keep: { x1: 2480, x2: 2660 }, drip: { x: GLOW_DRIP_X, on: 'passage' } }
 //
 // The stakes on the hall's sunken floor (cave-stakes.js): from x1 to x2,
-// wall to wall under the rocks.
+// wall to wall under the rocks; killed on them the hero comes back at
+// `backX`, on the passage's floor before their hall.
 //
-export const STAKES = { on: PIT.on, x1: 3322, x2: 4168 }
+export const STAKES = { on: PIT.on, x1: 3322, x2: 4168, backX: 3110 }
 //
 // A lake lies over the chamber's right end in the ceiling's soil, seen cut
 // away from the side, its water up out of the world's top: from its steep
@@ -341,12 +357,14 @@ export const UPPER_LAKE = { x1: 3720, x2: 4304, outlets: [3815, 3905, 3990, 4075
 const PERCH_X = 410
 const PERCH_Y = 688
 //
-// The rocks hanging over the stakes (9): from the passage's end across to
+// A rock hangs over the glowing pool (POOL_ROCK: a hop up from either
+// bank, a hop down to the other). The rocks hanging over the stakes (9): from the passage's end across to
 // the far wall, each within a hop of the last (no more than 95 px between
 // their ends, no more than 50 px up from one to the next), none at the
 // height of its neighbours (all the perch's own rock, the one piece of
 // its sheet the compact pictures keep: scripts/compact-assets.js).
 //
+const POOL_ROCK = { id: 'poolRock', x: 2333, y: 2738, w: 66, piece: 'float3', kind: K.FLOAT, seed: 77 }
 const PIT_ROCKS = [
   { id: 'pitRock0', x: 3292, y: 2776, w: 84, piece: 'float3', kind: K.FLOAT, seed: 71 },
   { id: 'pitRock1', x: 3452, y: 2728, w: 72, piece: 'float3', kind: K.FLOAT, seed: 72 },
@@ -406,6 +424,7 @@ export const PLATFORMS = [
     seed: 59
   },
   { id: 'perch', x: PERCH_X, y: PERCH_Y, w: 56, piece: 'float3', kind: K.FLOAT, seed: 64 },
+  POOL_ROCK,
   ...PIT_ROCKS
 ].map(p => (p.kind === K.FLOAT ? { ...p, x1: p.x - p.w / 2, x2: p.x + p.w / 2 } : p))
 //
@@ -468,15 +487,16 @@ export const DARK_CORRIDOR = { x1: 0, x2: GUARD_EYE_X, y1: 1250, y2: 2050, comeb
 // depths' right end. A pen with a woodlice's tunnel in it (cave-burrow.js
 // `tunnel`) is stocked through it with any of them gone right of `from`
 // (cave-eco.js: the pool's right of the chamber's stalk-eye); one kept
-// stocked (`stock`: the depths' two) gets a newcomer up its tunnel out of
-// the world (its `nest` on the left, its `tunnel` on the right) whenever
-// fewer than its count are about in it.
+// stocked (`stock`: the depths' two and the corridor's) gets a newcomer
+// up its tunnel (the depths' from out of the world: its `nest` on the
+// left, its `tunnel` on the right; the corridor's from deep in its slab)
+// whenever fewer than its count are about in it.
 //
 export const LOUSE_PENS = [
-  { on: 'passage', x1: 430, x2: 690, count: 3 },
+  { on: 'passage', x1: 430, x2: 690, count: 3, stock: true },
   { on: 'passage', x1: 3900, x2: 4180, count: 5, from: GUARD_EYE_X },
-  { on: PIT.on, x1: 1290, x2: PIT.x1 + 10, count: 3, stock: true },
-  { on: PIT.on, x1: PIT.x2 - 10, x2: 2420, count: 3, from: PIT.x, stock: true }
+  { on: PIT.on, x1: 1220, x2: PIT.x1 + 10, count: 3, stock: true },
+  { on: PIT.on, x1: PIT.x2 - 10, x2: 2200, count: 3, from: PIT.x, stock: true }
 ]
 //
 // The blind newt's pen in the chamber right of its stalk-eye, round the
@@ -489,9 +509,11 @@ export const LOUSE_PENS = [
 export const NEWT_PEN = { on: 'passage', x1: 3260, x2: 3860, count: 1 }
 //
 // Where the aphids live (cave-eco.js: a newcomer grows on a plant only
-// here): the chamber right of its stalk-eye, by the light they give.
+// here): the chamber right of its stalk-eye, by the light they give — on
+// the chamber's own floor (`on`: the depths' dark hall lies under it, the
+// plants down there are none of theirs).
 //
-export const APHID_HOME = { x1: GUARD_EYE_X + 80, x2: WORLD_W }
+export const APHID_HOME = { on: 'passage', x1: GUARD_EYE_X + 80, x2: WORLD_W }
 //
 // How far left they go once the way past that stalk-eye is open (the slug
 // fallen on its head): all the way to the corridor's left thorn shooter
@@ -535,8 +557,12 @@ export const APHID_REACH_X = THORN_SHOOTERS[0].x - APHID_PAST
 // over the tongue and on every side of it) all dark within `full` px of
 // it, none past `edge`, eased between — the tongue's floor the darker the
 // farther right along it. Left of `deepFrom` — the corridor past the chamber's stalk-eye on
-// its mound — it deepens on to `deep`. The rect its map covers: x1 … x2,
-// y1 … y2 (up over the world's top: the upper lake's).
+// its mound — it deepens on to `deep`; and under the chamber (lower than
+// `pastPool.y`) past the glowing pool it deepens from `pastPool.x1` on to
+// `pastPool.x2`: the passage and the stakes' hall as dark as the dark
+// gets (their hanging rocks unseen till something lights them). The rect
+// its map covers: x1 … x2, y1 … y2 (up over the world's top: the upper
+// lake's).
 //
 const TONGUE_SINK = 60
 const HALL_SINK = 40
@@ -568,7 +594,8 @@ export const DARK = {
   lake: { x: (UPPER_LAKE.x1 + UPPER_LAKE.x2) / 2, y: 110, full: 450, edge: 2200 },
   feather: 90,
   deepFrom: 2950,
-  deep: 2300
+  deep: 2300,
+  pastPool: { x1: 2500, x2: 2760, y: 2240 }
 }
 //
 // The holes in the ceiling the upper lake's channels come out of: now and
@@ -602,15 +629,13 @@ export const GLOW_SHROOM = { on: 'prong', x: 2735, h: 42 }
 //
 export const CORRIDOR_SHROOM = { on: 'passage', x: 392, h: 42 }
 const DEPTHS_SHROOMS = [
-  { on: PIT.on, x: 104, h: 39 },
+  { on: PIT.on, x: 122, h: 39 },
   { on: PIT.on, x: 338, h: 34 },
   { on: PIT.on, x: 652, h: 47 },
+  { on: PIT.on, x: 818, h: 44 },
   { on: PIT.on, x: 915, h: 36 },
-  { on: PIT.on, x: 1232, h: 46 },
   { on: PIT.on, x: 1540, h: 33 },
-  { on: PIT.on, x: 1770, h: 41 },
-  { on: PIT.on, x: 1978, h: 37 },
-  { on: PIT.on, x: 2478, h: 44 }
+  { on: PIT.on, x: 1770, h: 41 }
 ]
 export const GLOW_SHROOMS = [GLOW_SHROOM, CORRIDOR_SHROOM, ...DEPTHS_SHROOMS]
 //

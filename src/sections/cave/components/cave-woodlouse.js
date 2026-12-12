@@ -91,12 +91,18 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // back down, and gnaws at the roots there: it crawls along its way to
 // where the stalk-eye's root comes nearest it (its hole's gnawS; the
 // chamber's end where it has none) — or IN_LINE behind one already there,
-// the roots all round it — and gnaws at them there (atRoot: opened out,
-// still where it stands, its head rising NOD_PX px off its line and
-// dipping back at NOD_HZ rad/s — the front NOD_SHARE of its shell lifted,
-// the more the nearer its front end — each to its own beat; and each
-// crunching at the root in its own time, every CRUNCH_EVERY..+RANGE s:
-// `crunches`). A
+// the roots all round it — and every one stopped with a root at its
+// mouth gnaws at it there (atRoot: opened out, still where
+// it stands on its legs, its feet staying where they are, its head
+// rising NOD_PX px off its line and dipping back at NOD_HZ rad/s, faster
+// or slower by NOD_HZ_VARY of that as each one has it — the front
+// NOD_SHARE of its shell lifted, the more the nearer its front end —,
+// its back arching ARCH_PX px with it, ARCH_LAG rad behind its head —
+// none nodding with another; a chew at every dip of its head (`chews`)
+// and a crunch at the root in its own time, every CRUNCH_EVERY..+RANGE s
+// (`crunches`); one that touches no root where it stopped stands still. Told to gnaw no more (the
+// roots gnawed through, a mouth open again), it does not curl up to rest
+// there: it goes out. A
 // burrow holds as many as lie IN_LINE apart from its chamber's end up to
 // DEN_FIT px under its mouth: one
 // making for a full one goes elsewhere (fleeing, it curls up; a ball
@@ -244,9 +250,12 @@ const GLOW_SEC = 26
 const GLOW_FADE = 8
 const NOD_PX = 4
 const NOD_HZ = 7.5
+const NOD_HZ_VARY = 0.4
 const NOD_SHARE = 0.4
-const CRUNCH_EVERY = 0.45
-const CRUNCH_EVERY_RANGE = 0.7
+const ARCH_PX = 1.2
+const ARCH_LAG = 1
+const CRUNCH_EVERY = 1.1
+const CRUNCH_EVERY_RANGE = 1.5
 const SNOUT = 2
 const WAIT_TURN = 2
 const CURL_TIME = 0.4
@@ -288,6 +297,13 @@ const LEAN_SPEED = 30
 // crawls on off away from the water.
 //
 const POOL_SHORE = 18
+const POOL_SHALLOW = 2
+//
+// A ball in the glowing pool opens only once nothing has moved it for
+// POOL_OPEN_WAIT s (not rolling, the hero not against it): a row of them
+// pushed through the pool rolls on through it as one.
+//
+const POOL_OPEN_WAIT = 1.2
 const WALK_OFF = 140
 const WET_BRAVE = 3
 const BOUNCE = 0.28
@@ -464,6 +480,7 @@ export function create(cfg) {
     awake: Math.random() * AWAKE * HALF,
     calm: 0,
     wetFor: 0,
+    poolWait: 0,
     pace,
     openAfter: (OPEN + Math.random() * OPEN_RANGE) * pace.shy,
     startleIn: -1,
@@ -498,6 +515,9 @@ export function create(cfg) {
     glow: 0,
     lit: 0,
     nodPhase: Math.random() * Math.PI * 2,
+    chewN: 0,
+    nodHz: NOD_HZ * (1 + (Math.random() * 2 - 1) * NOD_HZ_VARY),
+    wasGnaw: false,
     crunchIn: Math.random() * CRUNCH_EVERY,
     leaving: false,
     waited: 0,
@@ -554,7 +574,10 @@ export function think(inst, dt, told, eco) {
   inst.shunFor = inPen(inst, inst.x) ? Math.max(0, inst.shunFor - dt) : inst.shunFor
   if (inst.coiled || inst.den >= 0) return
   const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING
-  if (ball && inst.grounded && !inst.stood && inst.curl >= 1 && inWater(inst, eco.floors[inst.floor])) {
+  const floor = eco.floors[inst.floor]
+  keepPastPool(inst, floor)
+  inst.poolWait = ball && inGlowPool(inst, floor) && !isPressed(inst, eco.hero) ? inst.poolWait + dt : 0
+  if (ball && inst.grounded && !inst.stood && inst.curl >= 1 && (inWater(inst, floor) || inst.poolWait >= POOL_OPEN_WAIT)) {
     inst.vx = 0
     inst.wetFor = WET_BRAVE
     open(inst)
@@ -566,6 +589,7 @@ export function think(inst, dt, told, eco) {
     return
   }
   if (inst.climb >= 0) return onWall(inst, told)
+  if (inGlowPool(inst, floor)) return crawlOutLeft(inst)
   if (told.threat) {
     if (wadeOut(inst, eco.floors[inst.floor])) return
     if (inst.wetFor > 0) return crawlOff(inst, eco.floors[inst.floor])
@@ -902,6 +926,19 @@ export function crunches(inst, dt) {
 }
 
 /**
+ * Whether its head has dipped to the root again since it was last asked
+ * (a chew of its own: see NOD_HZ) — at the root only.
+ * @param {Object} inst - Woodlouse
+ * @returns {boolean}
+ */
+export function chews(inst) {
+  const n = Math.floor((inst.t * inst.nodHz + inst.nodPhase) / TAU)
+  const chew = inst.atRoot && n !== inst.chewN
+  inst.chewN = n
+  return chew
+}
+
+/**
  * Whether a newt can eat it now: only on its back (or just righting
  * itself) — never as a ball, and a walking one curls before it is
  * reached.
@@ -951,9 +988,10 @@ export function remove(inst) {
  * @param {Object} eco - The burrows' world
  * @param {number} hole - The burrow's index
  * @param {number} after - Seconds until it comes out
+ * @returns {boolean} It is in the burrow (false: no room there)
  */
 export function comeUpAt(inst, eco, hole, after) {
-  if (mouthOf(inst, eco, hole) !== MOUTH.CLEAR) return
+  if (mouthOf(inst, eco, hole) !== MOUTH.CLEAR) return false
   inst.den = hole
   inst.floor = inst.holes[hole].floor
   inst.denS = 0
@@ -963,6 +1001,7 @@ export function comeUpAt(inst, eco, hole, after) {
   inst.emergeAt = eco.time + after
   setState(inst, STATE.HIDING)
   placeInDen(inst)
+  return true
 }
 
 /**
@@ -1173,7 +1212,7 @@ function nearestHole(holes, floor, x, side, newtToo = false, who = null, eco = n
 function walk(inst, dt, eco, seen) {
   if (inst.into >= 0 && !lineUp(inst, eco)) return
   const floor = eco.floors[inst.floor]
-  const goal = Habitat.dryGoal(floor, inst.x, barred(inst, floor, toPen(inst, Math.max(floor.x1, Math.min(floor.x2, inst.goal)))), POOL_SHORE)
+  const goal = poolSide(inst, floor, Habitat.dryGoal(floor, inst.x, barred(inst, floor, toPen(inst, Math.max(floor.x1, Math.min(floor.x2, inst.goal)))), POOL_SHORE))
   const dx = goal - inst.x
   const speed = inst.state === STATE.ESCAPE ? RUN : WALK
   if (Math.abs(dx) > 1 && Math.sign(dx) !== inst.dir) {
@@ -1291,10 +1330,12 @@ function burrow(inst, dt, eco) {
     inst.stage = DEN.IN
     inst.leaving = false
   }
+  inst.wasGnaw && !inst.gnaw && (inst.leaving = true)
+  inst.wasGnaw = inst.gnaw
   inst.atRoot = false
   if (inst.gnaw && inst.stage !== DEN.FALL) {
     inst.state === STATE.CURLED && openToGnaw(inst)
-    toRoot(inst, dt, hole, end)
+    toRoot(inst, dt, hole, end, eco)
   } else if (inst.stage === DEN.FALL) {
     const v = Math.min(DEN_ROLL_MOST, Math.abs(inst.vx) + DEN_ROLL * dt)
     const s = Math.max(inst.denS, Math.min(end, inst.denS + v * dt))
@@ -1316,15 +1357,17 @@ function burrow(inst, dt, eco) {
 //
 // Told to gnaw: opened out of its ball first, on along its way (or back
 // up it) to its hole's gnawing spot (gnawS; else the chamber's end), no
-// farther than `end` behind the one ahead — and there, at the roots.
+// farther than `end` behind the one ahead — and, stopped there with a
+// root at its mouth (its shell's front as last laid: eco.pit.touches), at
+// the root; one with none there stands still.
 //
-function toRoot(inst, dt, hole, end) {
+function toRoot(inst, dt, hole, end, eco) {
   if (inst.curl > 0) return
   const goal = Math.min(end, hole.gnawS ?? end)
   const step = WALK * dt
   inst.denS = inst.denS > goal ? Math.max(goal, inst.denS - step) : Math.min(goal, inst.denS + step)
   inst.stage = inst.denS === goal ? DEN.REST : DEN.IN
-  inst.atRoot = inst.denS === goal
+  inst.atRoot = inst.denS === goal && (!eco.pit.touches || eco.pit.touches(inst.sx[SHELL - 1], inst.sy[SHELL - 1]))
 }
 //
 // Its rest over in a chamber: out by the first way that lets it (see
@@ -1952,6 +1995,48 @@ function crawlOff(inst, floor) {
   setState(inst, STATE.ESCAPE)
 }
 //
+// The glowing pool in the depths' floor (Layout.GLOW_POOL). A woodlouse
+// in it (curled up, it opens first: see POOL_OPEN_WAIT) walks along its
+// bed and out of it by its left bank (crawlOutLeft: `out` px past it) —
+// wherever it came in from; one of the far bank's (pushed back in from
+// there) keeps to the left one from then on (`keepL`). Only a ball shoved
+// on out of the pool by its right bank (a row of balls pushed through it)
+// is out on the side the hero cannot reach but by the rock over it, where
+// it is his lamp: out there it keeps to that bank (keepPastPool: the
+// pool's `keep`, its pen from then on — rolled on into the dark, among
+// the stakes, it crawls back there). On either side of the pool none
+// walks into it (poolSide: its way stopped POOL_SHORE px short of its
+// bank).
+//
+function inGlowPool(inst, floor) {
+  const pool = Layout.GLOW_POOL
+  return Boolean(floor) && floor.id === pool.on && inst.x > pool.x1 && inst.x < pool.x2 && Habitat.walkY(floor, inst.x) > pool.y + POOL_SHALLOW
+}
+function crawlOutLeft(inst) {
+  const pool = Layout.GLOW_POOL
+  inst.into = -1
+  inst.goal = pool.x1 - pool.out
+  inst.pen = !inst.pen || inst.pen === pool.keep ? pool.keepL : inst.pen
+  setState(inst, STATE.ESCAPE)
+}
+//
+// Whether something moves a ball now: it is rolling, or the hero is
+// against its side.
+//
+function isPressed(inst, hero) {
+  return Math.abs(inst.vx) > REST_SPEED || touching(inst, hero)
+}
+function keepPastPool(inst, floor) {
+  const pool = Layout.GLOW_POOL
+  floor && floor.id === pool.on && inst.x > pool.x2 && inst.pen !== pool.keep && (inst.pen = pool.keep)
+}
+function poolSide(inst, floor, goal) {
+  const pool = Layout.GLOW_POOL
+  if (floor.id !== pool.on || inGlowPool(inst, floor)) return goal
+  if (inst.x <= pool.x1) return Math.min(goal, pool.x1 - POOL_SHORE)
+  return inst.x >= pool.x2 ? Math.max(goal, pool.x2 + POOL_SHORE) : goal
+}
+//
 // Whether it lies in the pool's water on its floor.
 //
 function inWater(inst, floor) {
@@ -1978,7 +2063,8 @@ function hitWalls(inst) {
 // Over a burrow's mouth on its floor slowly enough, the ball drops in:
 // down a newt's wide burrow or a pit (at up to DEN_SPEED; its mouth
 // clear: see IN_LINE), or onto its own kind's narrow mouth (at up to
-// HOLE_SPEED).
+// HOLE_SPEED) — but for a way in from far off (`inOnly`: none goes down
+// it), which it rolls over.
 //
 function dropIn(inst, floor, eco) {
   const speed = Math.abs(inst.vx)
@@ -1986,7 +2072,7 @@ function dropIn(inst, floor, eco) {
   for (let i = 0; i < inst.holes.length; i++) {
     const hole = inst.holes[i]
     const wide = hole.kind === Burrow.HOLE_KIND.NEWT || hole.pit
-    if (hole.floor !== floor.i || hole.plug || speed > (wide ? DEN_SPEED : HOLE_SPEED) || Math.abs(hole.x - inst.x) > hole.half * HOLE_FIT) continue
+    if (hole.floor !== floor.i || hole.plug || hole.inOnly || speed > (wide ? DEN_SPEED : HOLE_SPEED) || Math.abs(hole.x - inst.x) > hole.half * HOLE_FIT) continue
     if (wide && mouthOf(inst, eco, i) !== MOUTH.CLEAR) continue
     wide ? rollDown(inst, i) : stickIn(inst, hole)
     return
@@ -2094,10 +2180,11 @@ function carry(inst, dt) {
 }
 //
 // How fast its body goes (for its legs' steps): down a burrow at its
-// walk, on a wall as it climbs, on a floor as it walks.
+// walk (still where it stops: gnawing, its feet stay put), on a wall as
+// it climbs, on a floor as it walks.
 //
 function speedOf(inst, hole) {
-  if (hole) return WALK
+  if (hole) return inst.stage === DEN.REST ? 0 : WALK
   return inst.climb >= 0 ? inst.climbV : Math.abs(inst.vx)
 }
 //
@@ -2211,15 +2298,19 @@ function layInDen(inst) {
 //
 // Gnawing at the root, its head rises off its line and dips back by it
 // (see NOD_PX): the front of its laid shell lifted away from the floor
-// it lies on (turned by `turn`), the more the nearer its front end.
+// it lies on (turned by `turn`), the more the nearer its front end, its
+// back arching a little with it (ARCH_PX).
 //
 function nod(inst, turn) {
-  const lift = NOD_PX * HALF * (1 - Math.cos(inst.t * NOD_HZ + inst.nodPhase))
+  const phase = inst.t * inst.nodHz + inst.nodPhase
+  const lift = NOD_PX * HALF * (1 - Math.cos(phase))
+  const arch = ARCH_PX * HALF * (1 - Math.cos(phase - ARCH_LAG))
   const from = Math.floor((SHELL - 1) * (1 - NOD_SHARE))
-  for (let i = from + 1; i < SHELL; i++) {
-    const u = (i - from) / (SHELL - 1 - from)
-    inst.sx[i] += Math.sin(turn) * lift * u * u
-    inst.sy[i] -= Math.cos(turn) * lift * u * u
+  for (let i = 0; i < SHELL; i++) {
+    const u = i > from ? (i - from) / (SHELL - 1 - from) : 0
+    const up = lift * u * u + arch * Math.sin(Math.PI * i / (SHELL - 1))
+    inst.sx[i] += Math.sin(turn) * up
+    inst.sy[i] -= Math.cos(turn) * up
   }
 }
 //
@@ -2412,7 +2503,7 @@ function move(inst, dt, eco, seen) {
   if (inst.coiled) return
   if (inst.den >= 0) {
     burrow(inst, dt, eco)
-    seen && inst.den >= 0 && inst.stage !== DEN.REST && inst.stage !== DEN.FALL && inst.curl <= 0 ? carry(inst, dt) : (inst.placed = false)
+    seen && inst.den >= 0 && (inst.stage !== DEN.REST || inst.gnaw) && inst.stage !== DEN.FALL && inst.curl <= 0 ? carry(inst, dt) : (inst.placed = false)
     return
   }
   if (ball) roll(inst, dt, eco)

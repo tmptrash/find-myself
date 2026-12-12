@@ -466,7 +466,7 @@ export const CFG = {
           algae: PALETTE.green1,
           algaeLight: PALETTE.green3,
           algaeDark: PALETTE.green0,
-          algaeRoot: PALETTE.brown0    // The small roots at a blade's foot: soil brown, nothing green under the bed's line
+          algaeRoot: '#363937'         // The small roots at a blade's foot: a dark grey, nothing green under the bed's line
         },
         //
         // Water flower by the left big tree: a soft, see-through
@@ -917,9 +917,12 @@ export const CFG = {
       },
     //
     // How a sound in the world is heard by its distance from the listener
-    // (the hero), the same in every level (utils/hearing.js): full right by
-    // him, fading as the `curve` power of what is left of its reach, gone at
-    // its reach. Reaches (px), by the kind of sound.
+    // (the hero), the same in every level (utils/hearing.js): what the
+    // screen shows is heard — full right by him, fading as the `curve` power
+    // of what is left of the way to the screen's edge. The reaches (px, by
+    // the kind of sound) are for a listener with no view known, and for the
+    // sounds that keep their own distance whatever the screen (the cave's
+    // drops).
     //
     hear: {
       curve: 1.5,

@@ -89,13 +89,11 @@ const SPLASH_HEAR = 900
 //
 // Softer sounds off the same splash: a drop from the lurker's mouth
 // (DRIP_SPLASH of a fish's), the trumpeter's gulp (GULP_SPLASH), the
-// lurker's head breaking the surface (LURKER_SPLASH); its jaws snapping at
-// a fish under the water LUNGE_SNAP of a snap on a runner.
+// lurker's head breaking the surface (LURKER_SPLASH).
 //
 const DRIP_SPLASH = 0.3
 const GULP_SPLASH = 0.6
 const LURKER_SPLASH = 1
-const LUNGE_SNAP = 0.45
 //
 // A popping bubble breaks the lake's surface BUBBLE_WAVE per px of its
 // radius (CaveLake.disturb, 1: a full fish splash).
@@ -124,6 +122,7 @@ const bakedFor = new WeakMap()
  * @param {(strength: number, near: number) => void} [cfg.onSplash] - A fish broke the lake's surface (its strength, how near the view's middle: 0 … 1), to be heard as in the level
  * @param {(r: number, near: number) => void} [cfg.onBubble] - A bubble popped on the surface (its radius, how near the view's middle: 0 … 1), to be heard as in the level
  * @param {(near: number) => void} [cfg.onSnap] - The lurker's jaws snapped shut on a runner (how near the view's middle: 0 … 1), to be heard as in the level
+ * @param {(near: number) => void} [cfg.onSnapUnder] - Its jaws snapped at a fish under the water (how near the view's middle: 0 … 1), to be heard as in the level (dull, through the water)
  * @param {(near: number, strength: number, time: number) => void} [cfg.onCrunch] - The climber's jaws work on a runner (how near the view's middle, 1: a bite or less: a chew, how long they take), to be heard as in the level
  * @param {(near: number) => void} [cfg.onGrip] - A hand of the climber took a hold (how near the view's middle), to be heard as in the level
  * @returns {Object} Backdrop instance
@@ -176,7 +175,7 @@ export function create(cfg) {
     })
   }
   inst.fishCtx = { prey: [], swarmPrey: [], swarm: null, threats: [], giant: null, school: inst.fish, dread: inst.lurker && Lurker.headOf(inst.lurker), onCatch: prey => Fireflies.eat(inst.fireflies, prey, inst.lakeSky), onSplash: (x, strength) => splash(inst, cfg.onSplash, x, strength) }
-  lake && createLakeLife(inst, cfg.onSplash, cfg.onSnap)
+  lake && createLakeLife(inst, cfg)
   inst.haggy && createHaggyLife(inst, cfg.onCrunch, cfg.onGrip)
   return inst
 }
@@ -369,9 +368,10 @@ function updateLakeLife(inst) {
 }
 //
 // The lake's creatures' contexts (no hero: nothing for them to do with
-// him), its striders' row.
+// him), its striders' row; heard through the backdrop's cfg callbacks.
 //
-function createLakeLife(inst, onSplash, onSnap) {
+function createLakeLife(inst, cfg) {
+  const { onSplash, onSnap, onSnapUnder } = cfg
   inst.bridge = StriderBridge.create({ k: inst.k, striders: inst.striders, from: Pads.crownLine(inst.pads).span().x2, to: Layout.BANK_TIP_X2, stop: inst.trumpet.x })
   inst.giantCtx = { school: inst.fish, headOf: Fish.swimmingHead, canEat: Fish.isSmall, middleOf: Fish.middle, onChase: Fish.bolt, onSeize: Fish.seize, onHold: Fish.hold, onEat: Fish.eat, onBreath: () => {} }
   inst.lurkerCtx = {
@@ -384,7 +384,7 @@ function createLakeLife(inst, onSplash, onSnap) {
     onSwallow: () => {},
     onSplash: x => splash(inst, onSplash, x, LURKER_SPLASH),
     onDrip: x => splash(inst, onSplash, x, DRIP_SPLASH),
-    onLungeSnap: at => onSnap?.(nearMiddle(inst.place, at.x) * LUNGE_SNAP),
+    onLungeSnap: at => onSnapUnder?.(nearMiddle(inst.place, at.x)),
     giant: null
   }
   inst.trumpetCtx = {

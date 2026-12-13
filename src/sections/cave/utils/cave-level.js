@@ -395,7 +395,7 @@ const DEG = 180 / Math.PI
 // A fish's splash sounds full within the hero's reach and fades out over
 // SPLASH_HEAR px from him (CaveSound.nearOf: by the true distance, and
 // faint through the soil between the lake hall and the burrows); the
-// flytrap's snap at a fish under the water LUNGE_SNAP of that.
+// flytrap's snap at a fish under the water carries as far.
 //
 const SPLASH_HEAR = CFG.audio.hear.splash
 //
@@ -410,7 +410,6 @@ const PIT_WITHER = 6
 const SLUG_HEAR = CFG.audio.hear.splash
 const BUZZ_HEAR = CFG.audio.hear.wings
 const HOP_HEAR = CFG.audio.hear.hop
-const LUNGE_SNAP = 0.45
 //
 // The giant's breath carries farther: full near the hero, gone BREATH_HEAR
 // px from him.
@@ -4297,10 +4296,11 @@ function drawEatenHero(inst, at, angle, bite = null) {
 }
 //
 // The flytrap snapped at a fish under the water (it had darted off as it
-// wound up): the snap is heard muffled (LUNGE_SNAP of a bite's).
+// wound up): the snap is heard through the water, dull and faint
+// (CaveSound.playSnapUnder), not as its bite on a runner.
 //
 function onLungeSnap(inst, at) {
-  shows(inst, Layers.LAYER.LURKER) && CaveSound.playSnap(inst.caveSound, CaveSound.nearOf(heroFocus(inst), at.x, at.y, SPLASH_HEAR) * LUNGE_SNAP)
+  shows(inst, Layers.LAYER.LURKER) && CaveSound.playSnapUnder(inst.caveSound, CaveSound.nearOf(heroFocus(inst), at.x, at.y, SPLASH_HEAR))
 }
 //
 // Its head broke the surface (bursting out, or dragging the hero under):

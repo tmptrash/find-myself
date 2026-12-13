@@ -109,15 +109,20 @@ const ENTRY_FINE_SEED = 7.9
 // bank's top drops from its `tip` straight to `floor`, the bed's first
 // knot: that drop lies inside the hollow, cut away with it; where the
 // bank's face comes down to the hollow's top the corner is rounded off).
+// The left bank's edge was later drawn out 15 px further over the water
+// (its tip, and its face under it, now that far right of LAKE_X1): the
+// lake's open water and all kept clear of it (stones, crawlers, the
+// climber's way round) still begin at LAKE_X1; the lake's own surface and
+// the lurker go by the tip.
 //
 export const LAKE_SURFACE_Y = 860
 const HOLLOW_UNDER = 12
 export const LAKE_X1 = 904
 export const LAKE_X2 = 2076
-export const BANK_TIP_X = 900
+export const BANK_TIP_X = 915
 export const BANK_TIP_X2 = 2080
 const BANK_TIP_Y = 822
-export const BANK_HOLLOW_L = { x: 890, y: LAKE_SURFACE_Y + HOLLOW_UNDER + 96, rx: 170, ry: 96, side: -1, tip: { x: BANK_TIP_X, y: BANK_TIP_Y }, floor: { x: BANK_TIP_X + 16, y: 1068 } }
+export const BANK_HOLLOW_L = { x: 890, y: LAKE_SURFACE_Y + HOLLOW_UNDER + 96, rx: 170, ry: 96, side: -1, tip: { x: BANK_TIP_X, y: BANK_TIP_Y }, floor: { x: 916, y: 1068 } }
 export const BANK_HOLLOW_R = { x: 2090, y: LAKE_SURFACE_Y + HOLLOW_UNDER + 96, rx: 170, ry: 96, side: 1, tip: { x: BANK_TIP_X2, y: BANK_TIP_Y }, floor: { x: BANK_TIP_X2 - 16, y: 1068 } }
 //
 // Hero feet sit this far below the character anchor.

@@ -397,6 +397,19 @@ const SNAP_CRACKLE_RANGE = 1500
 const SNAP_CRACKLE_TIME = 0.022
 const SNAP_CRACKLE_SHARE = 0.5
 //
+// Its jaws snapping at a fish under the water, heard through it: no crack
+// and no crackle (the water takes the highs), only a dull knock of low
+// noise (under SNAP_UNDER_LP Hz, SNAP_UNDER_TIME s) with a soft click in
+// it (under SNAP_UNDER_CLICK_LP Hz, SNAP_UNDER_CLICK_TIME s,
+// SNAP_UNDER_CLICK_SHARE as loud), SNAP_UNDER_GAIN loud by the hero.
+//
+const SNAP_UNDER_LP = 240
+const SNAP_UNDER_TIME = 0.14
+const SNAP_UNDER_CLICK_LP = 650
+const SNAP_UNDER_CLICK_TIME = 0.035
+const SNAP_UNDER_CLICK_SHARE = 0.35
+const SNAP_UNDER_GAIN = 0.12
+//
 // The thorn shooter's shot (cave-thorn-shooter.js): a dry pop of its beak
 // (THORN_POP_BAND, Q THORN_POP_Q, THORN_POP_TIME s) and the thorn's hiss
 // through the air, a band of noise falling from THORN_HISS_FROM to
@@ -1059,6 +1072,21 @@ export function playSnap(inst, near) {
   softBurst(inst, inst.white, at, 'bandpass', SNAP_BAND, SNAP_Q, SNAP_TIME, gain)
   softBurst(inst, inst.brown, at, 'lowpass', SNAP_THUD_LP, 1, SNAP_THUD_TIME, gain * SNAP_THUD_SHARE)
   crackle(inst, at, SNAP_CRACKLES, SNAP_CRACKLE_SPREAD, SNAP_CRACKLE_BAND, SNAP_CRACKLE_RANGE, SNAP_CRACKLE_TIME, gain * SNAP_CRACKLE_SHARE)
+}
+
+/**
+ * The lurker's jaws snapping at a fish under the water: heard through the
+ * water, much fainter than a snap on a runner and with none of its crack —
+ * a dull low knock with a soft click in it.
+ * @param {Object} inst - Cave sound instance
+ * @param {number} near - 1 by the hero, falling off with distance
+ */
+export function playSnapUnder(inst, near) {
+  if (!ready(inst) || near <= 0) return
+  const at = inst.ctx.currentTime
+  const gain = SNAP_UNDER_GAIN * near
+  softBurst(inst, inst.brown, at, 'lowpass', SNAP_UNDER_LP, 1, SNAP_UNDER_TIME, gain)
+  softBurst(inst, inst.white, at, 'lowpass', SNAP_UNDER_CLICK_LP, 1, SNAP_UNDER_CLICK_TIME, gain * SNAP_UNDER_CLICK_SHARE)
 }
 
 /**

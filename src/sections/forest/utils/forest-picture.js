@@ -1,5 +1,6 @@
 import { COMPACT_ASSETS } from '../../../compact-assets.js'
 import * as LoadProgress from '../../../utils/load-progress.js'
+import { settledWithin } from '../../../utils/settled-within.js'
 //
 // Shared helpers for forest art cut from picture sheets: loading a sheet,
 // wiping the stray backdrop fringe some sheets carry round their shapes
@@ -20,6 +21,16 @@ const PIECE_SOLID_SHARE = 0.5
 // A picture's URL as COMPACT_ASSETS names it: without a leading './'.
 //
 const LEADING_DOT = /^\.\//
+const PICTURE_WAIT_MS = 12000
+//
+// Keep downloads parallel, but let the loader paint between sheets. The
+// cuts and pixel scans run synchronously as each picture promise resolves.
+//
+let pictureFrame = Promise.resolve()
+function nextPictureFrame() {
+  pictureFrame = pictureFrame.then(() => new Promise(resolve => requestAnimationFrame(resolve)))
+  return pictureFrame
+}
 
 /**
  * Loads a picture (counted for the loader's bar: load-progress.js). A
@@ -31,10 +42,27 @@ const LEADING_DOT = /^\.\//
  * @returns {Promise<HTMLImageElement|HTMLCanvasElement|null>} The picture (null if it fails to load)
  */
 export function loadPictureImage(url) {
-  const img = new Image()
+  return LoadProgress.track(loadSheet(url))
+}
+
+async function loadSheet(url) {
+  const img = await decodePicture(url) ?? await decodePicture(url)
+  if (!img) return null
+  await nextPictureFrame()
   const compact = COMPACT_ASSETS[url.replace(LEADING_DOT, '')]
+  return compact ? expandCompact(img, compact) : img
+}
+//
+// A phone can leave decode() pending even when the image is drawable.
+// Use it if complete, otherwise give the request one fresh attempt.
+//
+async function decodePicture(url) {
+  const img = new Image()
   img.src = url
-  return LoadProgress.track(img.decode().then(() => (compact ? expandCompact(img, compact) : img), () => null))
+  await settledWithin(img.decode().catch(() => null), PICTURE_WAIT_MS)
+  if (img.complete && img.naturalWidth) return img
+  img.removeAttribute('src')
+  return null
 }
 
 /**

@@ -190,8 +190,8 @@ const GROUND_STONES = [
   { x: 8, y: 638, w: 326, h: 256 },
   { x: 635, y: 623, w: 351, h: 278 }
 ]
-const sheet = lazyPicture(URL)
-const groundSheet = lazyPicture(GROUND_URL)
+const sheet = lazyPicture(URL, img => cutSheet(img, STONES))
+const groundSheet = lazyPicture(GROUND_URL, img => cutSheet(img, GROUND_STONES).map(c => c.canvas))
 let cuts = null
 let groundCuts = null
 
@@ -203,10 +203,9 @@ let groundCuts = null
  */
 export async function loadForestStones() {
   if (cuts) return cuts
-  const [img, groundImg] = await Promise.all([pictureOf(sheet), pictureOf(groundSheet), loadForestGroundElements()])
-  groundImg && (groundCuts ??= cutSheet(groundImg, GROUND_STONES).map(c => c.canvas))
-  if (!img) return null
-  cuts ??= cutSheet(img, STONES)
+  const [stones, buried] = await Promise.all([pictureOf(sheet), pictureOf(groundSheet), loadForestGroundElements()])
+  cuts = stones
+  groundCuts = buried
   return cuts
 }
 

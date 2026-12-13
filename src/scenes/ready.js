@@ -352,7 +352,7 @@ const LIFE_HEIGHT = 287
 let LIFE_WIDTH = LIFE_HEIGHT
 let LIFE_X = Math.round(MENU_BG_CANVAS_W / 2 - LIFE_WIDTH / 2)
 const LIFE_Y_SINK = 4
-const LIFE_RAISE = 44
+const LIFE_RAISE = 74
 let LIFE_Y = MENU_BG_GROUND_Y - LIFE_HEIGHT + LIFE_Y_SINK - LIFE_RAISE
 const LIFE_OPACITY = 1.0
 //
@@ -444,10 +444,11 @@ let HERO_N_GROUND_CENTER_Y = MENU_BG_GROUND_Y + HERO_FEET_PADDING - HERO_N_SPRIT
 let CENTER_X = Math.round(MENU_BG_CANVAS_W / 2)
 let TITLE_TEXT_X = CENTER_X
 //
-// Fixed pixel margin from the top edge — the title stays top-centre at any
-// resolution without stretching toward a taller window.
+// On short screens keep the title's letters clear of the eye's sprout.
 //
-const TITLE_TEXT_Y = 130
+const TITLE_TOP_Y = 130
+const TITLE_EYE_GAP = 30
+let TITLE_TEXT_Y = TITLE_TOP_Y
 //
 // Description block geometry. Three-line narrative block vertically
 // centred between the horizon line and the bottom hint.
@@ -512,6 +513,7 @@ function recomputeReadyLayout(k) {
   HERO_N_GROUND_CENTER_Y = MENU_BG_GROUND_Y + HERO_FEET_PADDING - HERO_N_SPRITE_SIZE / 2 - HERO_N_GROUND_LIFT_PX
   CENTER_X = Math.round(MENU_BG_CANVAS_W / 2)
   TITLE_TEXT_X = CENTER_X
+  TITLE_TEXT_Y = Math.min(TITLE_TOP_Y, LIFE_Y - TITLE_EYE_GAP)
   AVAILABLE_H = HINT_Y - MENU_BG_GROUND_Y
   DESCRIPTION_START_Y = Math.round(MENU_BG_GROUND_Y + (AVAILABLE_H - BLOCK_HEIGHT) / 2) + 20
 }
@@ -541,7 +543,14 @@ function setTreeRootScale(k, scale) {
 }
 
 export function sceneReady(k) {
-  k.scene('ready', async () => {
+  k.scene('ready', () => {
+    const entry = { left: false }
+    k.onSceneLeave(() => (entry.left = true))
+    return build(entry).catch(error => {
+      if (!entry.left) BootLoader.showStartupError(error)
+    })
+  })
+  async function build(entry) {
     //
     // Ready shares the native-resolution engine with menu, Forest and
     // Cave — recompute the whole baked-background + layout state
@@ -557,8 +566,6 @@ export function sceneReady(k) {
     // back button hidden there). Ready is the first screen: Back would
     // lead nowhere, so it goes at once, not after the waits.
     //
-    const entry = { left: false }
-    k.onSceneLeave(() => (entry.left = true))
     Fullscreen.setBackVisible(false)
     k.onSceneLeave(() => Fullscreen.setBackVisible(true))
     //
@@ -575,6 +582,7 @@ export function sceneReady(k) {
     // mushrooms), and the newt's sheet.
     //
     await Promise.all([loadMenuBackgroundArt(), ReadyNewt.load()])
+    await BootLoader.yieldForGpu(1)
     if (entry.left) return
     //
     // Hero frames (shared by every hero; a no-op once baked on this k)
@@ -764,8 +772,8 @@ export function sceneReady(k) {
     // Built: once drawn, the loader goes (it covered this screen's
     // pictures coming in) and the menu's pictures load while it shows.
     //
-    showReadyScreen(k)
-  })
+    await showReadyScreen(k)
+  }
 }
 //
 // Draws a full-screen baked layer of the background (the combined static
@@ -1812,7 +1820,7 @@ async function showReadyScreen(k) {
   await BootLoader.yieldForGpu(SHOWN_FRAMES)
   BootLoader.stopFollowingLoads()
   BootLoader.setLoaderBarPct(LOADER_DONE_PCT)
-  BootLoader.hideLoader()
-  loadMenuArt(k).catch(ignoreLoadError)
+  await BootLoader.hideLoader()
+  if (!BootLoader.isLoaderVisible()) loadMenuArt(k).catch(ignoreLoadError)
 }
 function ignoreLoadError() {}

@@ -1843,7 +1843,7 @@ async function bakeMenuAssets(k, size) {
   await BootLoader.yieldForGpu(MENU_PREWARM_YIELD_FRAMES)
   loadMenuForestLayerSprites(k)
   await BootLoader.yieldForGpu(MENU_PREWARM_YIELD_FRAMES)
-  CaveMenuBg.prewarm(k, k.width(), k.height())
+  await CaveMenuBg.prewarm(k, k.width(), k.height())
   await BootLoader.yieldForGpu(MENU_PREWARM_YIELD_FRAMES)
   await settledWithin(document.fonts?.load?.(`${MENU_HINT_SIZE}px ${MENU_TEXT_FONT}`), FONT_WAIT_MS)
   loadMenuAssets(k)

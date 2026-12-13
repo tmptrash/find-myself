@@ -1,5 +1,6 @@
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { CAVE_CFG } from '../cfg.js'
+import * as Layout from './cave-layout.js'
 //
 // The soil's own small life, laid over a platform's layer once it is
 // painted (paint): earth, not rock — nothing of it a hard edge. All of it
@@ -22,6 +23,11 @@ import { CAVE_CFG } from '../cfg.js'
 //   top as the clods: a px light or dark);
 // - its top's lit edge (RIM_W px under the first soil of every column,
 //   RIM_ALPHA strong): the light from over the cave on its relief;
+//   none of what follows the top (the layers, the clods, the grains, the
+//   edge) where that top lies under a side wall's soil — a platform runs
+//   on into the wall and is painted over it, so its top there is no top:
+//   it showed as a lit line across the wall —, all of it growing to its
+//   full strength over OPEN_FADE px out of the wall's face;
 // - under a ledge (its lowest soil in a column with nothing under it),
 //   behind it on the far wall, a soft shade UNDER_H px down from it
 //   (UNDER_ALPHA at the most, never as strong as the soil is solid).
@@ -53,6 +59,7 @@ const GRAINS = 0.8
 const GRAIN_ALPHA = 0.35
 const RIM_W = 2
 const RIM_ALPHA = 0.32
+const OPEN_FADE = 14
 const UNDER_H = 16
 const UNDER_ALPHA = 0.32
 const SOLID_ALPHA = 128
@@ -72,14 +79,15 @@ export function paint(layer, p) {
   const rng = createSeededRandom(SEED + p.seed)
   const { ctx, canvas } = layer
   const under = lowestSoil(layer)
+  const open = openTops(layer)
   ctx.save()
   ctx.globalCompositeOperation = 'source-atop'
   paintPatches(ctx, rng, layer)
-  paintStrata(ctx, layer)
-  paintClods(ctx, rng, layer)
+  paintStrata(ctx, layer, open)
+  paintClods(ctx, rng, layer, open)
   paintPits(ctx, rng, layer)
-  paintGrains(ctx, rng, layer)
-  paintRim(ctx, layer)
+  paintGrains(ctx, rng, layer, open)
+  paintRim(ctx, layer, open)
   ctx.globalCompositeOperation = 'destination-over'
   paintUnderShade(ctx, layer, under, canvas.width)
   ctx.restore()
@@ -105,23 +113,24 @@ function paintPatches(ctx, rng, layer) {
   ctx.globalAlpha = 1
 }
 //
-// Faint layers along the top (see STRATA).
+// Faint layers along the top (see STRATA), broken off where it is not
+// open (`open`: see openTops).
 //
-function paintStrata(ctx, layer) {
+function paintStrata(ctx, layer, open) {
   ctx.globalAlpha = STRATA_ALPHA
   ctx.lineWidth = STRATA_W
   for (const band of STRATA) {
-    strataLine(ctx, layer, band, 0, C.strata)
-    strataLine(ctx, layer, band, STRATA_W, C.strataLit)
+    strataLine(ctx, layer, open, band, 0, C.strata)
+    strataLine(ctx, layer, open, band, STRATA_W, C.strataLit)
   }
   ctx.globalAlpha = 1
 }
-function strataLine(ctx, layer, band, down, color) {
+function strataLine(ctx, layer, open, band, down, color) {
   ctx.beginPath()
   let on = false
   for (let i = 0; i < layer.surface.length; i += STRATA_STEP) {
     const top = layer.surface[i]
-    if (Number.isNaN(top)) {
+    if (!open[i]) {
       on = false
       continue
     }
@@ -135,17 +144,17 @@ function strataLine(ctx, layer, band, down, color) {
 }
 //
 // Clods, thick near the top (see CLODS): each its shade, its body, its lit
-// top left.
+// top left; as faint as its column's top is open (`open`: see openTops).
 //
-function paintClods(ctx, rng, layer) {
+function paintClods(ctx, rng, layer, open) {
   const count = Math.round(layer.surface.length * CLODS)
-  ctx.globalAlpha = CLOD_ALPHA
   for (let n = 0; n < count; n++) {
     const i = Math.floor(rng() * layer.surface.length)
     const top = layer.surface[i]
     const r = CLOD_R + rng() * CLOD_R_RANGE
     const deep = -Math.log(1 - rng()) * CLOD_DEPTH
-    if (Number.isNaN(top)) continue
+    if (!open[i]) continue
+    ctx.globalAlpha = CLOD_ALPHA * open[i]
     const x = layer.x + i
     const y = top + deep + r
     disc(ctx, x + r * CLOD_SHADE, y + r * CLOD_SHADE, r, C.clodDark)
@@ -171,30 +180,52 @@ function paintPits(ctx, rng, layer) {
   ctx.globalAlpha = 1
 }
 //
-// Grains near the top (see GRAINS): a px light or dark.
+// Grains near the top (see GRAINS): a px light or dark, as faint as its
+// column's top is open (`open`: see openTops).
 //
-function paintGrains(ctx, rng, layer) {
+function paintGrains(ctx, rng, layer, open) {
   const count = Math.round(layer.surface.length * GRAINS)
-  ctx.globalAlpha = GRAIN_ALPHA
   for (let n = 0; n < count; n++) {
     const i = Math.floor(rng() * layer.surface.length)
     const top = layer.surface[i]
     const deep = -Math.log(1 - rng()) * CLOD_DEPTH
     const light = rng() < HALF
-    if (Number.isNaN(top)) continue
+    if (!open[i]) continue
+    ctx.globalAlpha = GRAIN_ALPHA * open[i]
     ctx.fillStyle = light ? C.clodLight : C.pit
     ctx.fillRect(layer.x + i, Math.round(top + deep), 1, 1)
   }
   ctx.globalAlpha = 1
 }
 //
-// The top's lit edge (see RIM_W).
+// The top's lit edge (see RIM_W), as strong as the top is open (`open`:
+// see openTops).
 //
-function paintRim(ctx, layer) {
-  ctx.globalAlpha = RIM_ALPHA
+function paintRim(ctx, layer, open) {
   ctx.fillStyle = C.rim
-  for (let i = 0; i < layer.surface.length; i++) Number.isNaN(layer.surface[i]) || ctx.fillRect(layer.x + i, layer.surface[i], 1, RIM_W)
+  for (let i = 0; i < layer.surface.length; i++) {
+    if (!open[i]) continue
+    ctx.globalAlpha = RIM_ALPHA * open[i]
+    ctx.fillRect(layer.x + i, layer.surface[i], 1, RIM_W)
+  }
   ctx.globalAlpha = 1
+}
+//
+// How open the layer's top is, a column: 0 where the column holds no soil
+// or its top lies in a side wall's soil (inside the wall's face at its
+// height: the layer is painted over the wall there), 1 from OPEN_FADE px
+// out of the face on.
+//
+function openTops(layer) {
+  const open = new Float32Array(layer.surface.length)
+  for (let i = 0; i < open.length; i++) {
+    const y = layer.surface[i]
+    if (Number.isNaN(y)) continue
+    const x = layer.x + i
+    const out = Math.min(x - Layout.leftWallX(y), Layout.rightWallX(y) - x)
+    open[i] = Math.max(0, Math.min(1, out / OPEN_FADE))
+  }
+  return open
 }
 //
 // The soft shade under the layer's lowest soil (see UNDER_H), where

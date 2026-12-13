@@ -1156,7 +1156,6 @@ function build(k, opts) {
     glowBank: null,
     glowDrip: null,
     glowFor: 0,
-    glowSide: -1,
     glowSink: null,
     glowSunk: false,
     inGlow: new Map(),
@@ -1406,7 +1405,7 @@ function updateHero(inst, char) {
   if (Stakes.hits(inst.stakes, x, feet, STAKE_HALF)) return killHero(inst, Layout.STAKES.backX)
   const scare = scaredInGlowPool(inst, char, x, feet)
   if (scare === GLOW_FATE.SINK) return startGlowSink(inst, char)
-  if (scare === GLOW_FATE.BURST) return killHero(inst, inst.glowSide < 0 ? Layout.GLOW_POOL.backL : Layout.GLOW_POOL.backR)
+  if (scare === GLOW_FATE.BURST) return killHero(inst, Layout.GLOW_POOL.backX)
   y > FALL_OUT_Y && killHero(inst)
 }
 //
@@ -1430,7 +1429,6 @@ function scaredInGlowPool(inst, char, x, feet) {
     inst.glowFor = 0
     return GLOW_FATE.NONE
   }
-  inst.glowFor || (inst.glowSide = x < (pool.x1 + pool.x2) * HALF ? -1 : 1)
   const deep = feet - GlowPool.surfaceAt(pool, x)
   if (deep > GLOW_DEEP || (!char.isGrounded() && deep > GLOW_FALL_IN)) return GLOW_FATE.SINK
   inst.glowFor += inst.k.dt()
@@ -1476,7 +1474,7 @@ function updateGlowSink(inst) {
   sink.ring <= 0 && ringOverHero(inst, char.pos.x)
   if (sink.t < GLOW_SINK_SEC) return
   inst.glowSink = null
-  drownInGlowPool(inst, char.pos.x, inst.glowSide)
+  drownInGlowPool(inst, char.pos.x)
 }
 function ringOverHero(inst, x) {
   inst.glowSink.ring = GLOW_RING
@@ -2970,15 +2968,13 @@ function killHero(inst, backX = null) {
   burstHero(inst, inst.deathX, inst.deathY)
 }
 //
-// Sunk in the glowing pool: he is gone (a ring on its water) — back on the
-// bank he came into it from (`side`: -1 its left, 1 its right; GLOW_POOL
-// backL / backR).
+// Sunk in the glowing pool: he is gone (a ring on its water) and comes
+// back on the left bank, just as when he stays in the shallows too long.
 //
-function drownInGlowPool(inst, x, side) {
-  const pool = Layout.GLOW_POOL
+function drownInGlowPool(inst, x) {
   GlowPool.disturb(inst.glowPool, x, POOL_LAND_WAVE)
   inst.glowSunk = true
-  killHero(inst, side < 0 ? pool.backL : pool.backR)
+  killHero(inst, Layout.GLOW_POOL.backX)
   inst.glowSunk = false
 }
 //

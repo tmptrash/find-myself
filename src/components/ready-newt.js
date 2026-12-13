@@ -45,6 +45,7 @@ export function create(cfg) {
   const last = cfg.ground.length - 1
   const floor = Habitat.along(x1, x2, x => cfg.ground[Math.max(0, Math.min(last, Math.round(x)))])
   const parts = EcoAtlas.bakeNewts(k)
+  if (!parts) throw new Error('Could not load the newt sheet')
   const newt = Newt.create({ floor, x: x1 + Math.random() * (x2 - x1), parts, holes: [], bare: true })
   Newt.keepWithin(newt, { x1, x2 })
   const inst = {

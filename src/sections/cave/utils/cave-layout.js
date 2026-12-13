@@ -325,8 +325,8 @@ const DEPTHS_TOP = [...DEPTHS_SLOPE, [PIT.x1, 2800], [1540, 2806], [PIT.x, 2800]
 // `x`, from bank to bank: cave-glow-pool.js) — x1 and x2 where its banks
 // come up out of it. A foot of the hero in it scares him, and kept in
 // it he breaks into his fireflies; walked out into its middle, or fallen
-// in, he sinks in it and dies (he comes back at backL or backR, the bank
-// he came from). A woodlouse rolled into it glows from then — his lamp for
+// in, he sinks in it and dies (he always comes back on the left bank at
+// backX). A woodlouse rolled into it glows from then — his lamp for
 // the dark past it — and walks its bed out to its left bank (`out` px
 // past x1: cave-woodlouse.js), into `keepL`; only one shoved on out of it
 // by its right bank (a row of balls pushed through it) is out on that
@@ -335,7 +335,7 @@ const DEPTHS_TOP = [...DEPTHS_SLOPE, [PIT.x1, 2800], [1540, 2806], [PIT.x, 2800]
 // drop falls into it now and then from the ceiling's small stalactite
 // (DRIP: the stalactite's tip at x, its soil the passage's underside).
 //
-export const GLOW_POOL = { on: PIT.on, x: 2334, x1: 2222, x2: 2425, y: 2806, backL: 2170, backR: 2500, out: 60, keepL: { x1: 1990, x2: 2205 }, keep: { x1: 2480, x2: 2660 }, drip: { x: GLOW_DRIP_X, on: 'passage' } }
+export const GLOW_POOL = { on: PIT.on, x: 2334, x1: 2222, x2: 2425, y: 2806, backX: 2170, out: 60, keepL: { x1: 1990, x2: 2205 }, keep: { x1: 2480, x2: 2660 }, drip: { x: GLOW_DRIP_X, on: 'passage' } }
 //
 // The stakes on the hall's sunken floor (cave-stakes.js): from x1 to x2,
 // wall to wall under the rocks; killed on them the hero comes back at

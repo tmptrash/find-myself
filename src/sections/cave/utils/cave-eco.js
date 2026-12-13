@@ -1379,15 +1379,18 @@ function nearestFree(inst, homes, x) {
   return near < Infinity ? best : homes.reduce((a, b) => (Math.abs(inst.hosts[b].x - x) < Math.abs(inst.hosts[a].x - x) ? b : a))
 }
 //
-// A kept aphid's host it is put back on: one in the aphids' home — or, the
-// way past the guarding stalk-eye open, any (those come over past it to
-// the glade stay there: the corridor as lit by them as it was left).
+// A saved host index can point to a different plant after a layout change.
+// Opening the way lets aphids spread along the passage, never down to the
+// stakes on the floor below.
 //
 function isKeptHost(inst, host) {
-  return Boolean(host) && (inst.way.open || isAphidHome(host))
+  return inst.way.open ? isAphidFloor(host) : isAphidHome(host)
+}
+function isAphidFloor(host) {
+  return Boolean(host) && host.floor === Habitat.floorOf(Layout.APHID_HOME.on)
 }
 function isAphidHome(host) {
-  return Boolean(host) && host.floor === Habitat.floorOf(Layout.APHID_HOME.on) && host.x >= Layout.APHID_HOME.x1 && host.x <= Layout.APHID_HOME.x2
+  return isAphidFloor(host) && host.x >= Layout.APHID_HOME.x1 && host.x <= Layout.APHID_HOME.x2
 }
 function placeAphid(inst, host, grown, at) {
   const aphid = Aphid.create({ hosts: inst.hosts, host, parts: inst.parts, grown, at, way: inst.way })

@@ -173,7 +173,8 @@ let picture = null
 export async function load() {
   if (picture) return
   const img = await pictureOf(sheet)
-  picture ??= img && keyOutBackground(img)
+  if (!img) throw new Error('Could not load the hero sheet')
+  picture ??= keyOutBackground(img)
 }
 
 /**
@@ -248,7 +249,6 @@ function keyOutBackground(img) {
   ctx.drawImage(img, 0, 0)
   const image = ctx.getImageData(0, 0, canvas.width, canvas.height)
   const paper = floodPaper(image)
-  followSoftEdge(image, paper)
   const edge = parseHex(CFG.visual.colors.hero.sheetEdge)
   const edgeLum = (edge[0] + edge[1] + edge[2]) / RGB
   const px = image.data
@@ -270,47 +270,46 @@ function keyOutBackground(img) {
 // Which pixels are paper: those reached from the sheet's border through
 // clear, or light and neutral, pixels.
 //
+// Queue each pixel once. Reuse the flood's queue for the soft edge so a
+// full sheet needs no growing stacks or per-pixel neighbour arrays.
+//
 function floodPaper(image) {
   const { width: w, height: h, data: px } = image
   const paper = new Uint8Array(w * h)
-  const stack = []
-  for (let x = 0; x < w; x++) stack.push(x, (h - 1) * w + x)
-  for (let y = 0; y < h; y++) stack.push(y * w, y * w + w - 1)
-  while (stack.length) {
-    const j = stack.pop()
-    if (paper[j] || !isPaperPixel(px, j * RGBA)) continue
+  const queue = new Int32Array(w * h)
+  let end = 0
+  function visit(j, soft) {
+    if (paper[j]) return
+    const i = j * RGBA
+    if (soft ? (px[i] + px[i + 1] + px[i + 2]) / RGB < KEY_EDGE_CORE_LUM : !isPaperPixel(px, i)) return
     paper[j] = 1
+    queue[end++] = j
+  }
+  function spread(j, soft) {
     const x = j % w
-    x > 0 && stack.push(j - 1)
-    x < w - 1 && stack.push(j + 1)
-    j >= w && stack.push(j - w)
-    j < w * (h - 1) && stack.push(j + w)
+    if (x > 0) visit(j - 1, soft)
+    if (x < w - 1) visit(j + 1, soft)
+    if (j >= w) visit(j - w, soft)
+    if (j < w * (h - 1)) visit(j + w, soft)
+  }
+  for (let x = 0; x < w; x++) {
+    visit(x, false)
+    visit((h - 1) * w + x, false)
+  }
+  for (let y = 1; y < h - 1; y++) {
+    visit(y * w, false)
+    visit(y * w + w - 1, false)
+  }
+  for (let i = 0; i < end; i++) spread(queue[i], false)
+  //
+  // First expand from all paper, then from just the last ring.
+  //
+  let start = 0
+  for (let step = 0; step < KEY_EDGE_PX && start < end; step++) {
+    const limit = end
+    while (start < limit) spread(queue[start++], true)
   }
   return paper
-}
-//
-// Marks the outline's soft outer edge as paper too: ring by ring inwards
-// from the paper, over pixels lighter than the outline's core.
-//
-function followSoftEdge(image, paper) {
-  const { width: w, height: h, data: px } = image
-  let ring = []
-  paper.forEach((isPaper, j) => isPaper && ring.push(j))
-  for (let step = 0; step < KEY_EDGE_PX && ring.length; step++) {
-    const next = []
-    ring.forEach(j => {
-      const x = j % w
-      const around = [x > 0 ? j - 1 : -1, x < w - 1 ? j + 1 : -1, j - w, j + w]
-      around.forEach(n => {
-        if (n < 0 || n >= w * h || paper[n]) return
-        const i = n * RGBA
-        if ((px[i] + px[i + 1] + px[i + 2]) / RGB < KEY_EDGE_CORE_LUM) return
-        paper[n] = 1
-        next.push(n)
-      })
-    })
-    ring = next
-  }
 }
 function isPaperPixel(px, i) {
   if (px[i + 3] < OPAQUE_ALPHA) return true

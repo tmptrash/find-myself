@@ -290,7 +290,7 @@ export function hideLoader() {
     return
   }
   const token = ++loaderHideToken
-  growStalkToEnd()
+  return growStalkToEnd()
     .then(() => wait(LOADER_FINISH_HOLD_SEC))
     .then(() => token === loaderHideToken && finishHideLoader())
 }
@@ -355,12 +355,25 @@ export function yieldForGpu(frames = DEFAULT_GPU_YIELD_FRAMES) {
 export function showFatalLoaderError(message, opts = {}) {
   const loaderEl = document.getElementById('loader')
   if (!loaderEl) return
+  loaderHideToken++
+  stopFollowingLoads()
   stopLoaderBarAnimation()
   eye = null
   caveEye = null
   loaderEl.innerHTML = `<div style="color:#fff;font-family:${CFG.visual.fonts.regularFull};text-align:center;padding:24px">${message}</div>`
   loaderEl.style.display = 'flex'
   opts.onTap && loaderEl.addEventListener('click', opts.onTap, { once: true })
+}
+
+/**
+ * A failed boot or ready-scene build cannot finish the loader. Keep a
+ * more specific error (e.g. WebGL unavailable) if it already replaced it.
+ * @param {Error} error
+ */
+export function showStartupError(error) {
+  console.error(error)
+  if (!document.getElementById(LOADER_PANEL_ID)) return
+  showFatalLoaderError('The game could not start. Tap to reload.', { onTap: () => location.reload() })
 }
 
 //

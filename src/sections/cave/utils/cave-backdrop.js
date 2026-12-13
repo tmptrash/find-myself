@@ -120,6 +120,19 @@ const TAU = Math.PI * 2
 const FAR = 1e9
 const layerFor = new WeakMap()
 let baked = null
+let painting = null
+
+/**
+ * Builds the shared picture in stages so the menu loader can keep moving.
+ * A synchronous caller can finish the same picture between frames.
+ * @returns {Promise<void>}
+ */
+export async function prewarm() {
+  while (!baked) {
+    paintNextStage()
+    await new Promise(resolve => requestAnimationFrame(resolve))
+  }
+}
 
 /**
  * The back wall on this k: its layer laid out for the window's size and
@@ -259,7 +272,18 @@ function axisPieces(view, world, look) {
 // (or into it), film-grained.
 //
 function picture() {
-  if (baked) return baked
+  while (!baked) paintNextStage()
+  return baked
+}
+function paintNextStage() {
+  painting ??= paintPicture()
+  const step = painting.next()
+  if (step.done) {
+    baked = step.value
+    painting = null
+  }
+}
+function* paintPicture() {
   const w = Math.ceil(Layout.WORLD_W / BAKE_DOWN)
   const h = Math.ceil(Layout.WORLD_H / BAKE_DOWN)
   const canvas = document.createElement('canvas')
@@ -268,17 +292,21 @@ function picture() {
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   ctx.scale(1 / BAKE_DOWN, 1 / BAKE_DOWN)
   paintSoil(ctx)
+  yield
   const solid = solidMask(w, h)
+  yield
   const out = distanceField(withoutIslands(solid, w, h), w, h, 1)
+  yield
   const into = distanceField(solid, w, h, 0)
   const image = ctx.getImageData(0, 0, w, h)
+  yield
   const rng = createSeededRandom(NOISE_SEED)
   grade(image.data, out, into, BANDS.map(() => noiseGrid(rng, w, h)), w, h)
   ctx.putImageData(image, 0, 0)
+  yield
   paintRoots(ctx)
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
-  baked = canvas
-  return baked
+  return canvas
 }
 //
 // The soil over the whole world, with its stones laid in it, as the
@@ -462,13 +490,28 @@ function upward(out, p, x, y, w, h) {
 function paintRoots(ctx) {
   const rng = createSeededRandom(ROOT_SEED)
   const roots = rootStarts(rng).map(start => ({ ...start, far: rng() < FAR_SHARE, len: ROOTS.len + rng() * ROOTS.lenRange, width: ROOTS.width + rng() * ROOTS.widthRange, seed: rng() }))
+  //
+  // Blur the distant roots together. Filtering each tiny stroke separately
+  // stalls the first menu frame on software canvases.
+  //
+  const far = document.createElement('canvas')
+  far.width = ctx.canvas.width
+  far.height = ctx.canvas.height
+  const layer = far.getContext('2d')
+  layer.scale(1 / BAKE_DOWN, 1 / BAKE_DOWN)
+  layer.lineCap = 'round'
+  layer.globalAlpha = FAR_ALPHA
+  layer.strokeStyle = COLORS.rootFar
+  roots.forEach(root => root.far && growRoot(layer, createSeededRandom(Math.floor(root.seed * BIG_SEED)), root.x, root.y, Math.PI * HALF, root.len, root.width * FAR_WIDE, 0))
+  ctx.save()
+  ctx.resetTransform()
+  ctx.filter = `blur(${FAR_BLUR}px)`
+  ctx.drawImage(far, 0, 0)
+  ctx.restore()
+  far.width = 0
+  far.height = 0
   ctx.save()
   ctx.lineCap = 'round'
-  ctx.filter = `blur(${FAR_BLUR}px)`
-  ctx.globalAlpha = FAR_ALPHA
-  ctx.strokeStyle = COLORS.rootFar
-  roots.forEach(root => root.far && growRoot(ctx, createSeededRandom(Math.floor(root.seed * BIG_SEED)), root.x, root.y, Math.PI * HALF, root.len, root.width * FAR_WIDE, 0))
-  ctx.filter = 'none'
   ctx.globalAlpha = NEAR_ALPHA
   ctx.strokeStyle = COLORS.rootNear
   roots.forEach(root => root.far || growRoot(ctx, createSeededRandom(Math.floor(root.seed * BIG_SEED)), root.x, root.y, Math.PI * HALF, root.len, root.width, 0))

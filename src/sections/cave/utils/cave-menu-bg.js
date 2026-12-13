@@ -199,7 +199,8 @@ export function release(k) {
  * @param {number} width - Screen width
  * @param {number} height - Screen height
  */
-export function prewarm(k, width, height) {
+export async function prewarm(k, width, height) {
+  if (Atlas.isLoaded()) await Backdrop.prewarm()
   create({ k, width, height })
 }
 

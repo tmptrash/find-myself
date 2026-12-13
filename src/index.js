@@ -1,5 +1,4 @@
 import * as BootLoader from "./utils/boot-loader.js"
-import * as LoadProgress from "./utils/load-progress.js"
 import { prepareSceneAssetsThenEnterScene } from "./utils/lesson-assets.js"
 import { bootEngine, RESOLUTION_MODE } from "./utils/game-engine.js"
 import { disposeActiveEngineForHotReload, setActiveEngine } from "./utils/engine-switch.js"
@@ -45,7 +44,7 @@ if (import.meta.hot) {
 }
 if (!import.meta.hot?.data.gameBooted) {
   import.meta.hot && (import.meta.hot.data.gameBooted = true)
-  boot()
+  boot().catch(BootLoader.showStartupError)
 }
 /**
  * Top-level boot sequence: boots the native-resolution engine that "ready",
@@ -65,16 +64,14 @@ async function boot() {
   BootLoader.setLoaderScene(startScene)
   BootLoader.showLoader()
   BootLoader.setLoaderBarPct(0)
-  let k
-  try {
-    k = await bootEngine(RESOLUTION_MODE.NATIVE)
-  } catch (err) {
-    throw err
-  }
+  const k = await bootEngine(RESOLUTION_MODE.NATIVE)
   setActiveEngine(k, RESOLUTION_MODE.NATIVE)
   installWindowResizeReboot()
   if (startScene === READY_SCENE) {
-    BootLoader.followLoads(BOOT_BAR_FROM, BOOT_BAR_TO, LoadProgress.START)
+    // Kaplay just reported 100% for its own assets. Keep the stalk's
+    // displayed length, then follow the ready scene's sheets separately.
+    BootLoader.setLoaderBarPct(0)
+    BootLoader.followLoads(BOOT_BAR_FROM, BOOT_BAR_TO)
     return prepareSceneAssetsThenEnterScene(k, READY_SCENE, undefined, { retainLoader: true })
   }
   //

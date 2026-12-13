@@ -368,7 +368,7 @@ export const UPPER_LAKE = { x1: 3720, x2: 4304, outlets: [3815, 3905, 3990, 4075
 // under it.
 //
 const PERCH_X = 410
-const PERCH_Y = 688
+const PERCH_Y = 700
 //
 // The rocks hanging over the stakes (9): from the passage's end across to
 // the far wall, each within a hop of the last (no more than 95 px between

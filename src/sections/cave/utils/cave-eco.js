@@ -411,7 +411,7 @@ export function create(cfg) {
     tunnels: [],
     nestIn: NEST_EVERY,
     penAlarmUntil: -Infinity,
-    pit: { holes: burrows.holes.flatMap((hole, i) => (hole.pit ? [i] : [])), gnawed: cfg.pitGnawed ? 1 : 0, gnawing: false, dying: false, touches: null, biteIn: BITE_EVERY, mouth: { x: 0, y: 0 } },
+    pit: { holes: burrows.holes.flatMap((hole, i) => (hole.pit ? [i] : [])), gnawed: cfg.pitGnawed ? 1 : 0, gnawing: false, biting: false, dying: false, touches: null, biteIn: BITE_EVERY, mouth: { x: 0, y: 0 } },
     onGnawed: cfg.onGnawed ?? null,
     onBite: cfg.onBite ?? null,
     onGnaw: cfg.onGnaw ?? null,
@@ -484,6 +484,7 @@ export function onUpdate(inst, dt, now) {
   for (let i = 0; i < inst.newts.length; i++) settleFight(inst, inst.newts[i])
   partBalls(inst)
   ballsOffNewts(inst)
+  for (let i = 0; i < inst.lice.length; i++) Woodlouse.keepOffGlowPool(inst.lice[i], inst.floors[inst.lice[i].floor] ?? null)
   bleedHeld(inst)
   Blood.onUpdate(inst.blood, dt)
   feedRunners(inst, dt)
@@ -656,12 +657,14 @@ export function pitGnawed(inst) {
 }
 
 /**
- * Whether the woodlice in the pit gnaw at its stalk-eye's roots now.
+ * Whether the woodlice in the pit gnaw at its stalk-eye's roots now: one
+ * of them at least at the roots, its jaws on them (not while they are
+ * only gathered in the pit, crawling to them).
  * @param {Object} inst - The world
  * @returns {boolean}
  */
 export function isPitGnawing(inst) {
-  return inst.pit.gnawing
+  return inst.pit.biting
 }
 
 /**
@@ -1425,8 +1428,9 @@ function placeWorm(inst, index, at) {
 //
 // A woodlouse by a hole of its kind (a newcomer comes up a hole that
 // leads out of the world — a tunnel, a nest: none wakes in a closed
-// burrow's chamber, come from nowhere); false when there are as many as
-// can be.
+// burrow's chamber, come from nowhere; one set down round a hole by the
+// glowing pool kept on its shore: Woodlouse.clearOfGlowPool); false when
+// there are as many as can be.
 //
 function addLouse(inst, newcomer) {
   const slot = freeSlot(inst, true)
@@ -1434,7 +1438,7 @@ function addLouse(inst, newcomer) {
   if (slot < 0 || !holes.length) return false
   const hole = holes[Math.floor(Math.random() * holes.length)]
   const floor = inst.floors[hole.floor]
-  const x = Math.max(floor.x1, Math.min(floor.x2, hole.x + (newcomer ? 0 : (Math.random() - HALF) * LOUSE_FOOD)))
+  const x = Woodlouse.clearOfGlowPool(floor, Math.max(floor.x1, Math.min(floor.x2, hole.x + (newcomer ? 0 : (Math.random() - HALF) * LOUSE_FOOD))), hole.x)
   return placeLouse(inst, slot, { floor: hole.floor, x, den: newcomer ? inst.holes.indexOf(hole) : -1 })
 }
 //
@@ -1680,7 +1684,8 @@ function liceAbout(inst, pen) {
 }
 //
 // The pit this frame (see GNAW): whether enough woodlice are down in it,
-// those in it told to gnaw — and the roots gnawed on, bitten now and then.
+// those in it told to gnaw, whether any of them is at the roots already
+// (`biting`) — and the roots gnawed on, bitten now and then.
 //
 function gnawPit(inst, dt) {
   const pit = inst.pit
@@ -1697,8 +1702,9 @@ function gnawPit(inst, dt) {
     Woodlouse.crunches(louse, dt) && inst.onGnaw && (Woodlouse.biteSpot(louse, pit.mouth), inst.onGnaw(pit.mouth.x, pit.mouth.y))
     Woodlouse.chews(louse) && inst.onChew && (Woodlouse.biteSpot(louse, pit.mouth), inst.onChew(pit.mouth.x, pit.mouth.y))
   }
-  pit.dying = pit.gnawing && biters > 0 && pit.gnawed >= 1 - PIT_THROES / GNAW
-  if (!pit.gnawing || !biters) return
+  pit.biting = pit.gnawing && biters > 0
+  pit.dying = pit.biting && pit.gnawed >= 1 - PIT_THROES / GNAW
+  if (!pit.biting) return
   pit.gnawed = Math.min(1, pit.gnawed + dt / GNAW)
   pit.biteIn -= dt * biters
   pit.biteIn <= 0 && biteRoots(inst, biters)
@@ -1870,6 +1876,7 @@ function litterNear(inst, floor, x, reach) {
   return best
 }
 function runLouse(inst, louse, dt) {
+  Woodlouse.markFrame(louse)
   const seen = isSeen(inst, louse.x, louse.y)
   const since = due(inst, louse, THINK.louse, seen)
   if (since > 0) {
@@ -2588,8 +2595,8 @@ function part(a, b, pairs) {
   if (gap >= BALL_GAP) return
   const need = Math.sqrt(BALL_GAP * BALL_GAP - dy * dy) - dx
   const share = a.stuckL || b.stuckR ? 1 : HALF
-  a.stuckL || Woodlouse.shove(a, -need * share)
-  b.stuckR || Woodlouse.shove(b, need * share)
+  a.stuckL || Woodlouse.shove(a, -need * share, b)
+  b.stuckR || Woodlouse.shove(b, need * share, a)
   if (!pairs) return
   Woodlouse.isFast(a) || Woodlouse.isFast(b) ? (a.vx = b.vx = 0) : pairs.push({ a, b, way: 1 })
 }

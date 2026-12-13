@@ -101,7 +101,7 @@ const SINK_CARRY = 0.6
 // its foot (by the NECK_CURVE power of how far up it is still to go), to
 // NECK_TOP of that width under the collar, by the jaws.
 //
-const NECK_WALK = 45
+const NECK_WALK = 70
 const NECK_EDGE = 0.8
 const NECK_FOOT = 1.55
 const NECK_TOP = 0.6

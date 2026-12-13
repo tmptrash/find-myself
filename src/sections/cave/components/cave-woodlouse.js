@@ -301,9 +301,14 @@ const POOL_SHALLOW = 2
 //
 // A ball in the glowing pool opens only once nothing has moved it for
 // POOL_OPEN_WAIT s (not rolling, the hero not against it): a row of them
-// pushed through the pool rolls on through it as one.
+// pushed through the pool rolls on through it as one. A ball rolls into
+// that pool only driven in — the hero pushing it, or a ball of a row
+// shoving it (`driven`: for DRIVE_HOLD s after either) —: one rolling on
+// by itself (kicked on and let go, down the bank's slope) stops at its
+// edge as at a wall; no woodlouse goes in on its own.
 //
 const POOL_OPEN_WAIT = 1.2
+const DRIVE_HOLD = 0.2
 const WALK_OFF = 140
 const WET_BRAVE = 3
 const BOUNCE = 0.28
@@ -481,6 +486,8 @@ export function create(cfg) {
     calm: 0,
     wetFor: 0,
     poolWait: 0,
+    driven: 0,
+    frameX: cfg.x,
     pace,
     openAfter: (OPEN + Math.random() * OPEN_RANGE) * pace.shy,
     startleIn: -1,
@@ -621,6 +628,7 @@ export function think(inst, dt, told, eco) {
  */
 export function onUpdate(inst, dt, eco, seen) {
   inst.glow = Math.max(0, inst.glow - dt)
+  inst.driven = Math.max(0, inst.driven - dt)
   inst.lit = Math.min(1, inst.glow / GLOW_FADE)
   const x = inst.x
   const y = inst.y
@@ -849,14 +857,64 @@ export function nudge(inst, fromX, way, speed) {
 
 /**
  * Its ball shoved along the ground by dx px (another ball parting from
- * it): it rolls that far — one shoved back as far as it rolled on stays
- * still, never spinning where it lies.
+ * it, or a newt crawling into it): it rolls that far — one shoved back as
+ * far as it rolled on stays still, never spinning where it lies. A ball
+ * the hero drives (see DRIVE_HOLD) drives the one it shoves.
  * @param {Object} inst - Woodlouse
  * @param {number} dx - Px along the ground
+ * @param {Object} [by] - The ball that shoves it (none: a newt)
  */
-export function shove(inst, dx) {
+export function shove(inst, dx, by = null) {
   inst.x += dx
   inst.roll += dx / BALL_R
+  by && (inst.driven = Math.max(inst.driven, by.driven))
+}
+
+/**
+ * Where a woodlouse set down at x on a floor stands clear of the glowing
+ * pool: x itself — or, in its water or within POOL_SHORE px of it, as far
+ * back on the shore on `from`'s side as it would have stood over it (set
+ * down round a hole by the pool, none starts out in it).
+ * @param {Object} floor - The floor (eco.floors)
+ * @param {number} x - World X it would stand at
+ * @param {number} from - World X it comes from (its hole)
+ * @returns {number} World X
+ */
+export function clearOfGlowPool(floor, x, from) {
+  const pool = Layout.GLOW_POOL
+  const x1 = pool.x1 - POOL_SHORE
+  const x2 = pool.x2 + POOL_SHORE
+  if (floor.id !== pool.on || x <= x1 || x >= x2) return x
+  return from < pool.x ? x1 - (x - x1) : x2 + (x2 - x)
+}
+
+/**
+ * Notes where it is as a frame begins (keepOffGlowPool goes by it).
+ * @param {Object} inst - Woodlouse
+ */
+export function markFrame(inst) {
+  inst.frameX = inst.x
+}
+
+/**
+ * Its ball moved on this frame by itself (not driven: see DRIVE_HOLD) —
+ * rolling, shoved by a ball rolling on by itself or by a newt — toward
+ * the glowing pool, within POOL_SHORE px of its water: stopped there, no
+ * nearer it than a woodlouse walks (one already in the water moves on as
+ * it will).
+ * @param {Object} inst - Woodlouse
+ * @param {Object|null} floor - Its floor (eco.floors)
+ */
+export function keepOffGlowPool(inst, floor) {
+  const pool = Layout.GLOW_POOL
+  const was = inst.frameX
+  const x1 = pool.x1 - POOL_SHORE
+  const x2 = pool.x2 + POOL_SHORE
+  if (!floor || floor.id !== pool.on || !isBall(inst) || inst.driven > 0 || isGlowWater(floor, was) || inst.x <= x1 || inst.x >= x2) return
+  if (Math.sign(inst.x - was) !== Math.sign(pool.x - was)) return
+  inst.x = was <= x1 ? x1 : (was >= x2 ? x2 : was)
+  inst.y = restY(inst, floor)
+  inst.vx = 0
 }
 
 /**
@@ -1821,6 +1879,7 @@ function pushed(inst, hero) {
   }
   inst.vx = side * Math.max(Math.abs(inst.vx), Math.abs(hero.vx) * PUSH)
   inst.x = hero.x + side * (BALL_R + HERO_HALF)
+  inst.driven = DRIVE_HOLD
   Math.abs(inst.vx) > HOLE_SPEED && unplug(inst)
   return Math.abs(inst.vx) <= Math.abs(hero.vx)
 }
@@ -2009,8 +2068,11 @@ function crawlOff(inst, floor) {
 // bank).
 //
 function inGlowPool(inst, floor) {
+  return isGlowWater(floor, inst.x)
+}
+function isGlowWater(floor, x) {
   const pool = Layout.GLOW_POOL
-  return Boolean(floor) && floor.id === pool.on && inst.x > pool.x1 && inst.x < pool.x2 && Habitat.walkY(floor, inst.x) > pool.y + POOL_SHALLOW
+  return Boolean(floor) && floor.id === pool.on && x > pool.x1 && x < pool.x2 && Habitat.walkY(floor, x) > pool.y + POOL_SHALLOW
 }
 function crawlOutLeft(inst) {
   const pool = Layout.GLOW_POOL

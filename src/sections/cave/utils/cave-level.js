@@ -270,9 +270,11 @@ const Z_LAKE_SURFACE = Z_WORLD + 0.7
 // over the terrain (Z_NEWTS), the standing plants of the terrain again
 // over them (Z_NEWT_PLANTS, cave-front.js), the plants in front of the
 // hero over him; only a newt biting him draws in front of him (Z_HELD:
-// seen at it).
+// seen at it). A woodlouse glowing of the glowing pool lays its glow under
+// them all (Z_LICE_GLOW): the light lies round it, never washed over it.
 //
 const Z_ECO = Z_WORLD + 0.75
+const Z_LICE_GLOW = Z_ECO - 0.005
 const Z_NEWTS = Z_TERRAIN + 0.02
 const Z_NEWT_PLANTS = Z_NEWTS + 0.005
 //
@@ -355,11 +357,11 @@ const NEWT_CRUNCH = 0.6
 // another) — GNAW_LOUD of a newt's crunch, a chew GNAW_CRUNCH..+RANGE
 // strong (none the same as the last).
 //
-const GNAW_LOUD = 0.4
+const GNAW_LOUD = 0.9
 //
 // A woodlouse is dipped in the glowing pool with its lower half in the
 // liquid (LOUSE_DIP px under its middle); glowing of it, a soft glow lies
-// round it over the dark (LOUSE_GLOW_R px, LOUSE_GLOW strong). Coming
+// round it, under it (LOUSE_GLOW_R px, LOUSE_GLOW strong). Coming
 // into the water it rocks it (LOUSE_SPLASH), and moving in it leaves a
 // wake (LOUSE_WAKE of a splash for every px it goes, LOUSE_WAKE_MOST a
 // frame at the most). The hero is on the stakes with his feet among them
@@ -2619,9 +2621,10 @@ function glowersOf(inst) {
   return out
 }
 //
-// A woodlouse glowing of the pool, over the dark: a soft glow round it
-// (LOUSE_GLOW_R px, LOUSE_GLOW strong, as far as its light is up) — none
-// while the layers panel hides the woodlice.
+// A woodlouse glowing of the pool: a soft glow round it (LOUSE_GLOW_R px,
+// LOUSE_GLOW strong, as far as its light is up) under it (Z_LICE_GLOW: the
+// woodlouse itself drawn over it as it is, lit by its own lamp in the
+// dark) — none while the layers panel hides the woodlice.
 //
 function drawLiceGlow(inst) {
   const lice = shows(inst, Layers.LAYER.LOUSE) ? inst.eco.lice : NO_PREY
@@ -2631,8 +2634,10 @@ function drawLiceGlow(inst) {
   }
 }
 //
-// The pit's stalk-eye: from the moment the woodlice gnaw at its roots it
-// thrashes and squeals as the blinded one does (StalkEye.suffer: its
+// The pit's stalk-eye: from the moment the woodlice gnaw at its roots (the
+// first of them at them, not while they gather in the pit and crawl
+// there: Eco.isPitGnawing) it thrashes and squeals as the blinded one
+// does (StalkEye.suffer: its
 // onThrash heard), over the last of the gnawing it is in its throes
 // (Eco.isPitDying, StalkEye.convulse); once its root is gnawed
 // through it withers (with its roots) over PIT_WITHER s, a dry sigh as it
@@ -3731,7 +3736,7 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_HERO_FLIES), { draw: () => Stink.onDraw(inst.stink, inst.drawView) }])
   k.add([k.z(Z_POOL), { draw: () => GlowPool.onDraw(inst.glowPool, inst.drawView) }])
   k.add([k.z(Z_OVER_DARK), { draw: () => GlowPool.onDrawGlow(inst.glowPool) }])
-  k.add([k.z(Z_OVER_DARK), { draw: () => drawLiceGlow(inst) }])
+  k.add([k.z(Z_LICE_GLOW), { draw: () => drawLiceGlow(inst) }])
   k.add([k.z(Z_HERO_SEEN), { draw: () => drawHeroSeen(inst) }])
   k.add([k.z(Z_HERO_SEEN), { draw: () => drawTakenSeen(inst) }])
   k.add([k.z(Z_HERO_SEEN), { draw: () => DeathFireflies.onDrawOver(inst.deathFlies, (x, y) => Math.max(0, HERO_SEEN - Dark.lightAt(inst.dark, x, y))) }])

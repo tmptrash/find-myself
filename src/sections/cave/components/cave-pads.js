@@ -35,16 +35,17 @@ const PAD_DX = 400
 // The picture (padPlant piece px): the crown's rows (0..CROWN_H), the row
 // lying on the surface (AFLOAT), the crown's middle (MID_X); the leaves'
 // top edge the hero walks on (the first opaque row down every
-// WALK_STEP'th column from WALK_X1 to WALK_X2, holding up feet HOLD_SLACK
-// px into it); the stems' foot, off to the right of the crown (FOOT_X,
+// WALK_STEP'th column from WALK_X1 to WALK_X2 — the outer leaves' very
+// tips —, holding up feet HOLD_SLACK px into it); the stems' foot, off to
+// the right of the crown (FOOT_X,
 // FOOT_Y), sunk FOOT_SINK px into the bed (the bed's soil, drawn over it,
 // hides where its stems were cut off).
 //
 const CROWN_H = 130
 const AFLOAT = 66
 const MID_X = 467
-const WALK_X1 = 42
-const WALK_X2 = 902
+const WALK_X1 = 10
+const WALK_X2 = 926
 const WALK_STEP = 4
 const SOLID_ALPHA = 128
 const RGBA = 4

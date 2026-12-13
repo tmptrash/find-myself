@@ -162,6 +162,16 @@ const ISLE_HANG = {
 const ISLE_BIG = { prefixes: ['hangC'], hMin: 74, hRange: 46, weight: 1, bag: true }
 const ISLE_SMALL = { prefixes: ['hang', 'hangB'], hMin: 34, hRange: 22, weight: 1, bag: true }
 const ROOT_BUNCH = { roots: 1, rootsRange: 2, spread: 30, clear: 90 }
+//
+// Thinned out once laid (dropped after all their draws, so the rest of the
+// cave's greenery keeps its places): over the start of the hall (the
+// ceiling from the left wall to HALL_ROOTS_TO, over the lake's middle)
+// only one bunch of roots hangs, the one nearest that stretch's middle;
+// over the lake's right bank (from its tip RIGHT_BANK_BARE px on) no
+// island hangs its big plant, only its small ones.
+//
+const HALL_ROOTS_TO = 1800
+const RIGHT_BANK_BARE = 150
 const SIDE = { prefixes: ['side', 'sideB'], hMin: 45, hRange: 20, weight: 1 }
 const FLOAT_KINDS = [
   { prefixes: ['sprout', 'sproutB'], hMin: 16, hRange: 8, weight: 1 },
@@ -320,6 +330,9 @@ const STEP = 2
 // clear of its top and bottom. The roots' hole (ENTRY_*: ENTRY_DENSE of a
 // wall's gaps, thick with green as the way in) and the right bank's drop
 // to the water (BANK_*) are grown over too (placeInEntry, placeOnBank).
+// The hole's right side keeps its last ENTRY_LIP_BARE px over its lip
+// bare of side plants (dropped once laid): seen from the hall under it, a
+// fern there stood out on the hole's dark as hanging in the air.
 //
 const END_SIDE_CHANCE = 1
 const TALL_FACE = 90
@@ -328,6 +341,7 @@ const ENTRY_TOP = 30
 const ENTRY_SHRINK = 0.7
 const ENTRY_DENSE = 0.55
 const ENTRY_RIM = 8
+const ENTRY_LIP_BARE = 60
 const BANK_REACH = 70
 const BANK_FACE_CLEAR = 12
 const BANK_SHRINK = 0.75
@@ -897,18 +911,29 @@ function placeOnEnd(rng, out, p, side) {
 //
 function placeIslands(rng, out, hangs, run, ceilingAt, spacing) {
   let last = null
+  const bunches = []
   for (let x = run.from + rng() * spacing.gap; x < run.to; x += spacing.gap + rng() * spacing.gapRange) {
     if (!isClear(x, run.on)) continue
     const span = placeIsland(rng, hangs, x, run, ceilingAt)
-    last && span.x1 - last.x2 >= ROOT_BUNCH.clear * 2 && placeRootBunch(rng, out, (last.x2 + span.x1) * HALF, run, ceilingAt)
+    last && span.x1 - last.x2 >= ROOT_BUNCH.clear * 2 && bunches.push(placeRootBunch(rng, (last.x2 + span.x1) * HALF, run, ceilingAt))
     last = span
   }
+  const hall = run.on === CEILING ? bunches.filter(bunch => bunch.x < HALL_ROOTS_TO) : []
+  const kept = hallBunch(hall, (run.from + HALL_ROOTS_TO) * HALF)
+  bunches.forEach(bunch => (bunch === kept || !hall.includes(bunch)) && bunch.roots.forEach(root => out.push(root)))
 }
 //
-// One island round x (into `hangs`): its big plant in the middle, its
-// small ones at either side by turns, each further out than the last
-// there — the outer ones painted first, the big one last; the span it
-// takes along the run.
+// Of the bunches of roots over the hall's start, the one nearest its
+// middle (see HALL_ROOTS_TO); null if none hangs there.
+//
+function hallBunch(hall, middle) {
+  return hall.reduce((best, bunch) => (!best || Math.abs(bunch.x - middle) < Math.abs(best.x - middle) ? bunch : best), null)
+}
+//
+// One island round x (into `hangs`): its big plant in the middle (none
+// over the lake's right bank: see RIGHT_BANK_BARE), its small ones at
+// either side by turns, each further out than the last there — the outer
+// ones painted first, the big one last; the span it takes along the run.
 //
 function placeIsland(rng, hangs, x, run, ceilingAt) {
   const name = pickName(rng, ISLE_BIG)
@@ -916,7 +941,8 @@ function placeIsland(rng, hangs, x, run, ceilingAt) {
   const half = Atlas.widthAt(name, h) * HALF
   const reach = { [-1]: x - half, 1: x + half }
   const count = ISLE_HANG.small + Math.floor(rng() * (ISLE_HANG.smallRange + 1))
-  const plants = [hanging(name, x, h, rng() < HALF, ceilingAt, HANG_SINK)]
+  const big = hanging(name, x, h, rng() < HALF, ceilingAt, HANG_SINK)
+  const plants = [big]
   let side = rng() < HALF ? -1 : 1
   for (let i = 0; i < count; i++) {
     const piece = pickName(rng, ISLE_SMALL)
@@ -927,15 +953,25 @@ function placeIsland(rng, hangs, x, run, ceilingAt) {
     plants.unshift(hanging(piece, at, ph, rng() < HALF, ceilingAt, HANG_SINK))
     side = -side
   }
-  plants.forEach(plant => plant.fits && isClear(plant.x, run.on) && hangs.push(plant))
+  plants.forEach(plant => plant.fits && isClear(plant.x, run.on) && (plant !== big || !overRightBank(x, run.on)) && hangs.push(plant))
   return { x1: reach[-1], x2: reach[1] }
 }
 //
-// A bunch of roots hanging round x (see ROOT_BUNCH).
+// Whether x on an underside lies over the lake's right bank (see
+// RIGHT_BANK_BARE).
 //
-function placeRootBunch(rng, out, x, run, ceilingAt) {
-  const roots = ROOT_BUNCH.roots + Math.floor(rng() * (ROOT_BUNCH.rootsRange + 1))
-  for (let i = 0; i < roots; i++) placeRoot(rng, out, x + (rng() * 2 - 1) * ROOT_BUNCH.spread, run, ceilingAt)
+function overRightBank(x, on) {
+  return on === CEILING && x >= Layout.BANK_TIP_X2 && x <= Layout.BANK_TIP_X2 + RIGHT_BANK_BARE
+}
+//
+// A bunch of roots hanging round x (see ROOT_BUNCH): its middle and the
+// roots that grew.
+//
+function placeRootBunch(rng, x, run, ceilingAt) {
+  const roots = []
+  const count = ROOT_BUNCH.roots + Math.floor(rng() * (ROOT_BUNCH.rootsRange + 1))
+  for (let i = 0; i < count; i++) placeRoot(rng, roots, x + (rng() * 2 - 1) * ROOT_BUNCH.spread, run, ceilingAt)
+  return { x, roots }
 }
 //
 // A root hanging at x at its own size (see ROOT_SCALE, ROOT_MAX_H), its
@@ -1134,14 +1170,23 @@ function placeOnWall(rng, out, dir) {
 //
 // Both sides of the roots' hole the hero drops in through, from ENTRY_TOP
 // down to END_FACE_CLEAR px over where the ceiling's underside meets them;
-// smaller (ENTRY_SHRINK) so the hole stays open.
+// smaller (ENTRY_SHRINK) so the hole stays open; the right side's last
+// stretch over its lip without side plants (ENTRY_LIP_BARE).
 //
 function placeInEntry(rng, out) {
   ;[-1, 1].forEach(side => {
     const at = y => Layout.entrySideX(y, side)
     const lip = Layout.ceilingBottomAt(Layout.ENTRY_X + side * Layout.ENTRY_HALF_W)
-    placeAlong(rng, out, { at, out: -side, y1: ENTRY_TOP, y2: lip - END_FACE_CLEAR, shrink: ENTRY_SHRINK, dense: ENTRY_DENSE })
+    const grown = []
+    placeAlong(rng, grown, { at, out: -side, y1: ENTRY_TOP, y2: lip - END_FACE_CLEAR, shrink: ENTRY_SHRINK, dense: ENTRY_DENSE })
+    grown.forEach(plant => (side < 0 || !isSideways(plant) || plant.y - plant.h * HALF < lip - ENTRY_LIP_BARE) && out.push(plant))
   })
+}
+//
+// Whether a plant is a side plant (SIDE), grown out of a face sideways.
+//
+function isSideways(plant) {
+  return SIDE.prefixes.some(prefix => plant.name.startsWith(prefix))
 }
 //
 // The right bank's steep drop to the water: from BANK_FACE_CLEAR px under

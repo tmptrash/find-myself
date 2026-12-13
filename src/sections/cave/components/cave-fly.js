@@ -48,11 +48,16 @@ import * as Surface from '../utils/cave-surface.js'
 // but under his feet (BAIT_ARC rad either side of straight up, BAIT_TRIES
 // spots looked at), coming in through his margin — and it sits there;
 // once he no longer draws them it is off at once. A hero luring it (onUpdate's
-// lure: muddy, but not still yet) draws its darts after him — as often as
+// lure: muddy, but not still yet) has it at once: up off its spot if it
+// sits, its hover cut short (LURE_HOVER..+RANGE s at the most), and no
+// landing anywhere while he lures it. Its darts go after him as often as
 // he lures it (`pull`: the muddier, the oftener; else it goes about its
-// own way, homeward when far), each to a spot `r`..LURE_SPREAD more px
-// off him (over him rather than under: LURE_ARC rad either side of
-// straight up), and it hangs there only LURE_HOVER..+RANGE s. On him, or on a plant in
+// own way, homeward when far): round over him — each to a spot
+// `r`..LURE_SPREAD more px off him, on round its own way (`lureWay`) by
+// LURE_TURN..+RANGE rad from the last one (`lureA`: off straight up),
+// turning back at LURE_ARC rad either side of straight up (over him
+// rather than under) — and it hangs there only LURE_HOVER..+RANGE s: they
+// circle over him. On him, or on a plant in
 // front of him (a
 // perch with `front`), it is drawn over him or over those plants (overOf:
 // the level's own passes) — till it is out of his margin again, or
@@ -161,10 +166,12 @@ const CORNER_TRIES = 4
 const FLEE_HOVER = 0.3
 const FLEE_HOVER_RANGE = 0.5
 const WARY = 1.5
-const LURE_SPREAD = 0.4
+const LURE_SPREAD = 1
 const LURE_ARC = 1.9
-const LURE_HOVER = 0.4
-const LURE_HOVER_RANGE = 0.6
+const LURE_HOVER = 0.1
+const LURE_HOVER_RANGE = 0.3
+const LURE_TURN = 0.45
+const LURE_TURN_RANGE = 0.5
 const PITCH = 0.35
 const FACE_SPEED = 30
 const BUZZ_HZ = 13
@@ -259,6 +266,8 @@ export function create(cfg) {
     body: null,
     rest: null,
     lure: null,
+    lureA: (Math.random() * 2 - 1) * LURE_ARC,
+    lureWay: Math.random() < HALF ? -1 : 1,
     over: OVER.NONE,
     overX: 0,
     overY: 0,
@@ -337,6 +346,7 @@ export function onUpdate(inst, dt, threats, count, seen, body, rest, lure = null
   inst.lag = 0
   inst.fleeFor <= 0 && scared(inst) && flee(inst)
   baited(inst) && inst.mode === MODE.FLY && !inst.dart && (inst.hoverFor = Math.min(inst.hoverFor, BAIT_HOVER))
+  lure && inst.mode === MODE.FLY && !inst.dart && (inst.hoverFor = Math.min(inst.hoverFor, LURE_HOVER + LURE_HOVER_RANGE))
   inst.mode === MODE.SIT ? sit(inst, dt) : fly(inst, dt)
 }
 
@@ -673,15 +683,16 @@ function landing(inst, blocked) {
 }
 //
 // Its hover over: a landing on the hero drawing it; out of its zone, home
-// straight off; after the hero luring it, as often as he does (see
-// LURE_SPREAD); else now and then a landing, else a dart DART..+RANGE px
-// off in open air (home-ward when far), clear of what it fears.
+// straight off; round over the hero luring it, as often as he does (see
+// LURE_SPREAD); else now and then a landing (none while he lures it),
+// else a dart DART..+RANGE px off in open air (home-ward when far), clear
+// of what it fears.
 //
 function nextMove(inst) {
   if (baited(inst) && landOnHero(inst)) return
   if (!inZone(inst, inst.x, inst.y, 0)) return dartTo(inst, inst.home.x, inst.home.y)
   if (inst.lure && Math.random() < inst.lure.pull && dartToLure(inst)) return
-  if (Math.random() < (inst.swarm ? SWARM_LAND : LAND_CHANCE) && landSpot(inst)) return
+  if (!inst.lure && Math.random() < (inst.swarm ? SWARM_LAND : LAND_CHANCE) && landSpot(inst)) return
   const homeward = Math.hypot(inst.x - inst.home.x, inst.y - inst.home.y) > (inst.swarm ? SWARM_HOME_R : HOME_R)
   const toHome = Math.atan2(inst.home.y - inst.y, inst.home.x - inst.x)
   for (let n = 0; n < TRIES; n++) {
@@ -697,17 +708,23 @@ function nextMove(inst) {
 }
 //
 // A dart after the hero luring it: to a spot in open air in its zone,
-// clear of what it fears, `r`..LURE_SPREAD more px off him over him
-// (LURE_ARC); false where none is found.
+// clear of what it fears, `r`..LURE_SPREAD more px off him over him —
+// on round its way from its last one (LURE_TURN), back the other way past
+// LURE_ARC; the first try that way, the rest anywhere over him; false
+// where none is found.
 //
 function dartToLure(inst) {
   const lure = inst.lure
+  const next = inst.lureA + inst.lureWay * (LURE_TURN + Math.random() * LURE_TURN_RANGE)
+  Math.abs(next) > LURE_ARC && (inst.lureWay = -inst.lureWay)
   for (let n = 0; n < TRIES; n++) {
-    const a = -Math.PI * HALF + (Math.random() * 2 - 1) * LURE_ARC
+    const off = n ? (Math.random() * 2 - 1) * LURE_ARC : Math.max(-LURE_ARC, Math.min(LURE_ARC, next))
+    const a = -Math.PI * HALF + off
     const r = lure.r * (1 + Math.random() * LURE_SPREAD)
     const x = lure.x + Math.cos(a) * r
     const y = lure.y + Math.sin(a) * r
     if (!isAir(inst, x, y, AIR_PAD) || !inZone(inst, x, y, 0) || wary(inst, x, y) || !clearWay(inst, x, y)) continue
+    inst.lureA = off
     dartTo(inst, x, y)
     return true
   }
@@ -891,7 +908,7 @@ function seat(inst, p) {
 // it, or off anything else while he does.
 //
 function sit(inst, dt) {
-  if (inst.over === OVER.HERO ? !inst.rest : baited(inst)) return takeOff(inst)
+  if (inst.over === OVER.HERO ? !inst.rest : baited(inst) || inst.lure) return takeOff(inst)
   inst.sitFor -= dt
   inst.rubFor -= dt
   inst.rubFor <= 0 && Math.random() < RUB_CHANCE * dt && (inst.rubFor = RUB)

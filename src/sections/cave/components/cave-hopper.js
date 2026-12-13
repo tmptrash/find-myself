@@ -45,11 +45,12 @@ import * as TornPiece from '../utils/cave-torn-piece.js'
 // (`spring`, times JUMP_SPEED). A jump is tried before it is taken (its whole
 // flight worked out by the same steps, SIM_STEP s each, for SIM_MOST s at
 // the most): only one that lands on soil it may walk on, under its height
-// (cfg.top), crosses no water (the lake, the pool) and stays in the
+// (cfg.top), crosses no water (the lake, the pools) and stays in the
 // world — the first such of its
 // angles, the way it faces first (fleeing: away from the hero first);
-// with none it walks away; nor does it walk into the pool (it turns back
-// POOL_SHORE px over its level) or up over its height. Far from home (HOME_R px from where it was put) it turns
+// with none it walks away; nor does it walk into a pool, the muddy one or
+// the glowing one (it turns back POOL_SHORE px over its level) or up over
+// its height. Far from home (HOME_R px from where it was put) it turns
 // home first.
 // A hero standing still (onUpdate's still) it fears less and less: its
 // fear's reach shrinks over CALM_TIME s (times its temper.fear: the bolder
@@ -704,15 +705,15 @@ function walk(inst, dt) {
   inst.s = run.closed ? ((s % run.len) + run.len) % run.len : s
 }
 //
-// Whether the run's point at `s` lies in the pool or over its height (its
+// Whether the run's point at `s` lies in a pool or over its height (its
 // walk turns back).
 //
 function barred(inst, run, s) {
   Surface.sample(run, s, inst.ahead)
-  return inst.ahead.y < inst.top || Layout.isInPool(inst.ahead.x, inst.ahead.y, POOL_SHORE)
+  return inst.ahead.y < inst.top || Layout.isInPool(inst.ahead.x, inst.ahead.y, POOL_SHORE) || Layout.isInGlowPool(inst.ahead.x, inst.ahead.y, POOL_SHORE)
 }
 function isWater(x, y) {
-  return Layout.isInLake(x, y) || Layout.isInPool(x, y)
+  return Layout.isInLake(x, y) || Layout.isInPool(x, y) || Layout.isInGlowPool(x, y)
 }
 //
 // Its body on its run: its middle LIFT over the run's point, its line

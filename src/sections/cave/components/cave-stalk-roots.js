@@ -73,6 +73,10 @@ const SPRITE = 'cave0-stalk-roots'
 // length out and down — give or take LAT_JITTER px), from LAT_FROM of the
 // foot's width off its middle, LAT_DOWN px under the ground line: the
 // plant rooted wide, its rootlets sprouting from them as from its root.
+// Its start and every knot lie in the soil (where one would be in the air
+// — off a steep mound's tip the ground falls away fast — it goes down,
+// LAT_SINK_STEP px at a time, LAT_SINK_MOST px at the most, till it is),
+// so the root grows through the soil from one to the next.
 //
 const LATERALS = [
   { side: -1, len: 70, range: 40, drop: 0.55 },
@@ -84,6 +88,8 @@ const LAT_KNOTS = [[0.3, 0.25], [0.62, 0.62], [1, 1]]
 const LAT_JITTER = 6
 const LAT_FROM = 0.3
 const LAT_DOWN = 6
+const LAT_SINK_STEP = 2
+const LAT_SINK_MOST = 160
 const LAT_W = 0.55
 const LAT_TIP = 1.2
 const BOND_FROM = 60
@@ -386,9 +392,9 @@ export function onDrawOver(inst, hiddenAt) {
 function lateral(rng, x, y, width, spec) {
   const len = spec.len + rng() * spec.range
   const x0 = x + spec.side * width * LAT_FROM
-  const y0 = y + LAT_DOWN
+  const y0 = soilUnder(x0, y + LAT_DOWN)
   const knots = LAT_KNOTS.map(([along, down]) => [x0 + spec.side * along * len + (rng() * 2 - 1) * LAT_JITTER, y0 + down * len * spec.drop + (rng() * 2 - 1) * LAT_JITTER])
-  const line = RootNet.growLine(rng, [[x0, y0], ...knots], inSoil)
+  const line = RootNet.growLine(rng, [[x0, y0], ...knots.map(([kx, ky]) => [kx, soilUnder(kx, ky)])], inSoil)
   RootNet.widen(line, width * LAT_W, LAT_TIP)
   markHid(line)
   return line
@@ -619,6 +625,16 @@ function markHid(pts) {
 function inSoil(x, y) {
   const inWorld = x > SOIL_PAD && x < Layout.WORLD_W - SOIL_PAD && y > SOIL_PAD && y < Layout.WORLD_H - SOIL_PAD * 2
   return inWorld && Surface.isSoil(x, y) && Surface.isSoil(x, y - SOIL_PAD) && Surface.isSoil(x, y + SOIL_PAD)
+}
+//
+// The first Y from y down where a line may grow at x (see LAT_SINK_STEP);
+// y itself if there is none near.
+//
+function soilUnder(x, y) {
+  for (let d = 0; d <= LAT_SINK_MOST; d += LAT_SINK_STEP) {
+    if (inSoil(x, y + d)) return y + d
+  }
+  return y
 }
 function keepsRootlet(x, y) {
   return Surface.isSoil(x, y) && !Burrow.isDug(x, y)

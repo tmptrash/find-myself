@@ -81,7 +81,7 @@ export const LID_POOL = LID_COLS
 export const DRY_MIX = 0.8
 const LUMA = { r: 0.299, g: 0.587, b: 0.114 }
 const BYTE_MAX = 255
-const COLOR_KEYS = ['contour', 'stem', 'stemLight', 'stalkVein', 'thorn', 'sclera', 'scleraShade', 'irisOuter', 'irisInner', 'pupil', 'glint', 'leaf', 'leafLight', 'bulb', 'bulbLight', 'lidRim']
+const COLOR_KEYS = ['contour', 'stem', 'stemLight', 'stalkVein', 'thorn', 'sclera', 'scleraShade', 'irisOuter', 'irisInner', 'pupil', 'glint', 'leaf', 'leafLight', 'footLeaf', 'footLeafShade', 'footLeafLight', 'footLeafRib', 'bulb', 'bulbLight', 'lidRim']
 const colorCache = new WeakMap()
 
 /**

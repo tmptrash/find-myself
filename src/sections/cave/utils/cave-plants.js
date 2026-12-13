@@ -8,17 +8,17 @@ import * as Platform from './cave-platform.js'
 // The cave's plants (plants_big.png and plants_big2.png first, plants.png
 // and plants2.png, and the greenery kit of small_plants.png), set by how
 // each one grows:
-// - up from a walkable top: now and then one of the big sheets' clumps
-//   (upC, upD — taken in turn from all of them: none again till every one
-//   has grown somewhere), a lone mushroom or a small plant (sproutC,
-//   sproutD), and between them the kit's small moss cushions here and
-//   there, a leafy plant or a sprout by one — no band of green along a
-//   top: bare soil the most of it;
+// - up from a walkable top: now and then a group (UP_GROUP) — one of the
+//   big sheets' clumps (upC, upD — taken in turn from all of them: none
+//   again till every one has grown somewhere) with a few small plants
+//   (sproutC, sproutD) or mushrooms at its sides —, and round them the
+//   kit's low greenery in front of the hero: moss cushions with leafy
+//   plants and sprouts over them, small sparse islands and lone plants;
 // - hanging from a ledge's underside or from the ceiling: in islands
-//   (ISLE_HANG) — a few hanging plants side by side (hangC first, taken in
-//   turn; now and then one of the older sheets' hang pieces), and roots
-//   (roots.png, their strands drawn together at the top) of every length
-//   hanging from among them, behind them — bare soil between the islands;
+//   (ISLE_HANG) — one big hanging plant (hangC, taken in turn) with a few
+//   of the older sheets' small hang pieces at its sides —, and apart from
+//   them bunches of roots (roots.png, their strands drawn together at the
+//   top) of every length midway between two islands — bare soil between;
 // - out of a wall or a ledge's free end sideways (side; a side plant's
 //   root is on its left, so it is mirrored on a face that looks left);
 // - small ones (FLOAT_KINDS) on the small platforms over the lake and in
@@ -40,8 +40,8 @@ import * as Platform from './cave-platform.js'
 // that much deeper, so none of it hangs in the air; where that would bury
 // too much of it (more than DIP_SHARE of its height) or the edge turns
 // steeper than TILT_MAX, nothing grows there.
-// About every UP_GAP / SIDE_GAP px (the kit: its densities; the hanging
-// islands: ISLE_HANG) — in clumps and
+// About every SIDE_GAP px (the kit: its densities; the tops' groups:
+// UP_GROUP; the hanging islands: ISLE_HANG) — in clumps and
 // open stretches, never evenly spaced (nextGap) — never on a stone of the
 // platforms' tops: a plant that would stand on one moves on to beside it
 // (STONE_CLEAR px clear of it and its joints) — never at the creatures,
@@ -84,6 +84,16 @@ const DIP_SHARE = 0.3
 const FOOT_ROWS = 0.06
 const BASE_ALPHA = 128
 //
+// Mushrooms stand on stems of their own (STEMMED prefixes): every stem's
+// foot — each column of the art whose lowest px lies within its lower
+// STEM_FEET of its height (not a cap's rim) — reaches the soil under it,
+// the plant sunk as much deeper as the highest of them stood over the
+// edge: on a bump, square to the edge at the middle, a cluster's outer
+// stems ended in the air.
+//
+const STEMMED = ['shroom']
+const STEM_FEET = 0.25
+//
 // How far a plant sinks into what it grows from: standing UP_SINK px, a
 // hanging plant HANG_SINK, a root ROOT_SINK px and ROOT_SINK_SHARE of its
 // height more (the thin tip its strands come together at goes in), a side
@@ -99,11 +109,24 @@ const WALL_UP_SINK = 6
 // Kinds by how they grow: piece prefixes (a piece is picked from all of
 // them), drawn height (world px) and how often a kind is picked.
 //
-const UP_KINDS = [
-  { prefixes: ['upC', 'upD'], hMin: 34, hRange: 26, weight: 5, bag: true },
-  { prefixes: ['shroom'], hMin: 22, hRange: 12, weight: 1 },
-  { prefixes: ['sproutC', 'sproutD'], hMin: 16, hRange: 10, weight: 2, bag: true }
+const UP_BIG = { prefixes: ['upC', 'upD'], hMin: 34, hRange: 26, weight: 1, bag: true, big: true }
+const UP_SMALL = [
+  { prefixes: ['shroom'], hMin: 18, hRange: 10, weight: 1 },
+  { prefixes: ['sproutC', 'sproutD'], hMin: 14, hRange: 10, weight: 2, bag: true }
 ]
+//
+// Up on a top the plants grow in groups (UP_GROUP), one about every
+// gap..+gapRange px: one big plant (UP_BIG) and small..+smallRange small
+// ones (UP_SMALL) at its sides, each `overlap` of its width over the one
+// next in — never two big ones side by side. Where the big sheets' clumps
+// grow among other kinds (a low ground's bed, the aphids' garden: those
+// kinds marked `big`), every big one is followed by SMALL_AFTER_BIG..+
+// SMALL_AFTER_BIG_RANGE of the small kinds before another big one may
+// grow.
+//
+const UP_GROUP = { gap: 260, gapRange: 320, small: 1, smallRange: 2, overlap: 0.3 }
+const SMALL_AFTER_BIG = 1
+const SMALL_AFTER_BIG_RANGE = 2
 //
 // A top's plants turned to grow out of a wall's face, and the aphids'
 // garden: the smaller kinds (WALL_KINDS: sprouts, tiny ones; GARDEN_KINDS:
@@ -115,38 +138,37 @@ const WALL_KINDS = [
   { prefixes: ['tiny', 'tinyB'], hMin: 12, hRange: 8, weight: 1 }
 ]
 const GARDEN_KINDS = [
-  { prefixes: ['upC', 'upD'], hMin: 26, hRange: 16, weight: 3, bag: true },
+  { prefixes: ['upC', 'upD'], hMin: 26, hRange: 16, weight: 3, bag: true, big: true },
   { prefixes: ['shroom'], hMin: 20, hRange: 12, weight: 1 }
 ]
 //
 // The hanging islands (see the header): one about every gap..+gapRange px
 // along an underside (`ledge` under a ledge, `ceiling` under the ceiling),
-// plants..+plantsRange hanging plants (ISLE_KINDS) side by side, each
-// `overlap` of its width over the last (the tallest ones in its middle),
-// roots..+rootsRange roots ROOT_H..+ROOT_H_RANGE px long hanging from
-// within `rootSpread` of its half width of its middle.
+// each one big hanging plant (ISLE_BIG) in its middle and small..+
+// smallRange small ones (ISLE_SMALL) at its sides, every one `overlap` of
+// its width over the one next in, behind it — never two big ones side by
+// side. The roots hang apart from the plants: a bunch of them (ROOT_BUNCH:
+// roots..+rootsRange roots ROOT_H..+ROOT_H_RANGE px long within `spread`
+// px of its middle) midway between two islands, where it keeps `clear` px
+// clear of both.
 //
 const ISLE_HANG = {
   ledge: { gap: 230, gapRange: 300 },
   ceiling: { gap: 280, gapRange: 380 },
-  plants: 4,
-  plantsRange: 2,
-  overlap: 0.4,
-  roots: 4,
-  rootsRange: 5,
-  rootSpread: 0.85
+  small: 2,
+  smallRange: 2,
+  overlap: 0.35
 }
-const ISLE_KINDS = [
-  { prefixes: ['hangC'], hMin: 64, hRange: 52, weight: 4, bag: true },
-  { prefixes: ['hang', 'hangB'], hMin: 50, hRange: 30, weight: 1 }
-]
+const ISLE_BIG = { prefixes: ['hangC'], hMin: 74, hRange: 46, weight: 1, bag: true }
+const ISLE_SMALL = { prefixes: ['hang', 'hangB'], hMin: 34, hRange: 22, weight: 1, bag: true }
+const ROOT_BUNCH = { roots: 1, rootsRange: 2, spread: 30, clear: 90 }
 const SIDE = { prefixes: ['side', 'sideB'], hMin: 45, hRange: 20, weight: 1 }
 const FLOAT_KINDS = [
   { prefixes: ['sprout', 'sproutB'], hMin: 16, hRange: 8, weight: 1 },
   { prefixes: ['tiny', 'tinyB'], hMin: 12, hRange: 6, weight: 1 }
 ]
 //
-// The low ground's beds: per community its kinds (as UP_KINDS), the gap
+// The low ground's beds: per community its kinds (as UP_SMALL), the gap
 // between its plants and its share of the kit (moss: a patch's chance of a
 // cushion; leaves: leafy plants a patch, up to; sprouts: sprouts a patch,
 // up to). A bed is BED_LEN..+RANGE px long, BED_GAP..+RANGE px of bare
@@ -155,11 +177,11 @@ const FLOAT_KINDS = [
 // small platform is FLOAT_SHRINK of its bed size. LOW_SEED seeds the beds.
 //
 const BEDS = [
-  { kinds: [{ prefixes: ['shroom'], hMin: 22, hRange: 14, weight: 3 }, { prefixes: ['sproutC', 'sproutD'], hMin: 14, hRange: 8, weight: 1, bag: true }], gap: 90, kit: { moss: 0.5, leaves: 1, sprouts: 1 } },
-  { kinds: [{ prefixes: ['upC'], hMin: 30, hRange: 20, weight: 2, bag: true }, { prefixes: ['sproutC'], hMin: 16, hRange: 8, weight: 1, bag: true }], gap: 120, kit: { moss: 0.6, leaves: 1, sprouts: 1 } },
-  { kinds: [{ prefixes: ['upD'], hMin: 30, hRange: 22, weight: 2, bag: true }, { prefixes: ['shroom'], hMin: 20, hRange: 10, weight: 1 }], gap: 110, kit: { moss: 0.5, leaves: 1, sprouts: 1 } },
-  { kinds: [{ prefixes: ['sproutD', 'sproutC'], hMin: 16, hRange: 10, weight: 3, bag: true }, { prefixes: ['tinyB'], hMin: 12, hRange: 8, weight: 1 }], gap: 80, kit: { moss: 0.6, leaves: 1, sprouts: 2 } },
-  { kinds: [{ prefixes: ['upC', 'upD'], hMin: 28, hRange: 20, weight: 2, bag: true }, { prefixes: ['shroom'], hMin: 20, hRange: 12, weight: 1 }], gap: 130, kit: { moss: 0.5, leaves: 1, sprouts: 1 } }
+  { kinds: [{ prefixes: ['shroom'], hMin: 22, hRange: 14, weight: 3 }, { prefixes: ['sproutC', 'sproutD'], hMin: 14, hRange: 8, weight: 1, bag: true }], gap: 90, kit: { moss: 0.6, leaves: 2, sprouts: 4 } },
+  { kinds: [{ prefixes: ['upC'], hMin: 30, hRange: 20, weight: 2, bag: true, big: true }, { prefixes: ['sproutC'], hMin: 16, hRange: 8, weight: 1, bag: true }], gap: 120, kit: { moss: 0.8, leaves: 2, sprouts: 3 } },
+  { kinds: [{ prefixes: ['upD'], hMin: 30, hRange: 22, weight: 2, bag: true, big: true }, { prefixes: ['shroom'], hMin: 20, hRange: 10, weight: 1 }], gap: 110, kit: { moss: 0.7, leaves: 3, sprouts: 3 } },
+  { kinds: [{ prefixes: ['sproutD', 'sproutC'], hMin: 16, hRange: 10, weight: 3, bag: true }, { prefixes: ['tinyB'], hMin: 12, hRange: 8, weight: 1 }], gap: 80, kit: { moss: 0.8, leaves: 2, sprouts: 5 } },
+  { kinds: [{ prefixes: ['upC', 'upD'], hMin: 28, hRange: 20, weight: 2, bag: true, big: true }, { prefixes: ['shroom'], hMin: 20, hRange: 12, weight: 1 }], gap: 130, kit: { moss: 0.8, leaves: 3, sprouts: 3 } }
 ]
 const BED_LEN = 120
 const BED_LEN_RANGE = 160
@@ -203,8 +225,8 @@ const SPROUT_SCALE = 0.48
 const MOSS_SCALE = 0.24
 const KIT_SIZE_JITTER = 0.15
 const KIT_MIN_H = 6
-const KIT_GROUND = { gap: 70, gapRange: 150, moss: 0.75, leavesMin: 0, leavesRange: 1, sprouts: 1, sproutGap: 0, sproutGapRange: 0, isles: false, loneGap: 0, loneGapRange: 0 }
-const KIT_FLOAT = { gap: 60, gapRange: 80, moss: 0.4, leavesMin: 0, leavesRange: 1, sprouts: 1, sproutGap: 0, sproutGapRange: 0, isles: false, loneGap: 0, loneGapRange: 0 }
+const KIT_GROUND = { gap: 22, gapRange: 32, moss: 0.75, leavesMin: 1, leavesRange: 2, sprouts: 4, sproutGap: 13, sproutGapRange: 18, isles: true, loneGap: 20, loneGapRange: 38 }
+const KIT_FLOAT = { gap: 40, gapRange: 56, moss: 0.3, leavesMin: 0, leavesRange: 2, sprouts: 2, sproutGap: 0, sproutGapRange: 0, isles: false, loneGap: 34, loneGapRange: 48 }
 const KIT_SPREAD = 26
 const SPROUT_SPREAD = 42
 const MOSS_SPREAD = 0.5
@@ -226,12 +248,10 @@ const KIT_SCALES = { [KIT_SPROUT]: SPROUT_SCALE, [KIT_MOSS]: MOSS_SCALE }
 const BYTE_ALPHA = 3
 const RGBA = 4
 //
-// Spacing along a top (UP_GAP: its own spread) / a wall (WALL_UP_GAP:
-// the tops' plants turned on a wall): the least gap and its spread; how
-// far from a free end or a wall it keeps.
+// Spacing along a wall (WALL_UP_GAP: the tops' plants turned on a wall):
+// the least gap and its spread; how far from a free end or a wall it
+// keeps.
 //
-const UP_GAP = 150
-const UP_GAP_RANGE = 220
 const SIDE_GAP = 80
 const WALL_UP_GAP = 60
 const GAP_RANGE = 60
@@ -341,6 +361,7 @@ const CLEAR = [
 let plants = null
 let burrowMouths = null
 const feet = new Map()
+const stems = new Map()
 const beds = new Map()
 const bags = new Map()
 
@@ -412,9 +433,8 @@ function clipTo(ctx, pts) {
 //
 // Every plant: up on the tops (the kit's patches behind the bigger ones),
 // hanging in islands under the ledges and the ceiling, sideways on the
-// walls and the ledges' free ends. The islands' roots come first in the
-// list (painted behind everything: they hang from among the islands'
-// plants, behind them).
+// walls and the ledges' free ends. The roots' bunches come first in the
+// list (painted behind everything).
 //
 function place() {
   const rng = createSeededRandom(SEED)
@@ -439,7 +459,8 @@ function place() {
 }
 //
 // The aphids' home (Layout.APHID_HOME) on the pool's floor, up to short of
-// the pool, grows thicker with plants they feed on: one of GARDEN_KINDS every
+// the pool, grows thicker with plants they feed on: one of GARDEN_KINDS
+// (a big one followed by small ones, see nextKind) every
 // GARDEN_GAP..+RANGE px where none stands within `gap` * HALF px yet on
 // that floor (its foot within its height of the new one's; moved on past
 // a big stone; over the small ones baked into the soil, as the kit's
@@ -479,8 +500,9 @@ function gardenOf(all) {
 // The garden's plants over one stretch of its floor (see gardenOf).
 //
 function plantSpan(rng, all, out, p, stones, ground, span) {
+  const state = { small: 0 }
   for (let x = span.x1 + rng() * span.gap; x < span.x2; x += span.gap + rng() * span.range) {
-    const kind = pickKind(rng, GARDEN_KINDS)
+    const kind = nextKind(rng, GARDEN_KINDS, state)
     const name = pickName(rng, kind)
     const h = kind.hMin + rng() * kind.hRange
     const flip = rng() < HALF
@@ -531,25 +553,70 @@ function placeOnFloat(rng, out, p) {
 }
 function placeOnTop(rng, out, p) {
   if (isLow(p)) {
-    bedsOf(p).forEach(bed => placeBed(rng, out, p, bed))
+    const state = { small: 0 }
+    bedsOf(p).forEach(bed => placeBed(rng, out, p, bed, state))
     return
   }
   const { from, to } = runOf(p)
-  const stones = Platform.stoneSpansOn(p)
-  const ground = topOf(p)
-  for (let x = from + rng() * UP_GAP; x < to; x += nextGap(rng, UP_GAP, UP_GAP_RANGE)) {
-    const kind = pickKind(rng, UP_KINDS)
-    const name = pickName(rng, kind)
-    const h = kind.hMin + rng() * kind.hRange
-    const flip = rng() < HALF
-    let plant = standing(name, x, h, flip, ground)
-    for (let stone = onStone(plant, stones); stone; stone = onStone(plant, stones)) {
-      x = stone.x2 + STONE_CLEAR + (x - plant.box.x1) + STEP
-      plant = standing(name, x, h, flip, ground)
-    }
-    plant.front = isLowGreen(name)
-    x < to && plant.fits && isClear(x, p.id) && !inLake(x, ground(x)) && out.push(plant)
+  const top = { from, to, on: p.id, stones: Platform.stoneSpansOn(p), ground: topOf(p) }
+  let x = from + rng() * UP_GROUP.gap
+  while (x < to) x = placeGroup(rng, out, x, top) + UP_GROUP.gap + rng() * UP_GROUP.gapRange
+}
+//
+// One group round x on a top (see UP_GROUP): its big plant (moved on past
+// a stone it would stand on), its small ones at either side by turns,
+// each further out than the last there (one that would stand on a stone
+// is left out) — the outer ones painted first, the big one last; the X
+// it grew round (the next one is spaced from there).
+//
+function placeGroup(rng, out, x, top) {
+  const name = pickName(rng, UP_BIG)
+  const h = UP_BIG.hMin + rng() * UP_BIG.hRange
+  const big = upOn(name, h, rng() < HALF, x, top, true)
+  const at = big ? big.x : x
+  const half = big ? Atlas.widthAt(name, h) * HALF : 0
+  const reach = { [-1]: at - half, 1: at + half }
+  const count = UP_GROUP.small + Math.floor(rng() * (UP_GROUP.smallRange + 1))
+  const smalls = []
+  let side = rng() < HALF ? -1 : 1
+  for (let i = 0; i < count; i++) {
+    const kind = pickKind(rng, UP_SMALL)
+    const piece = pickName(rng, kind)
+    const ph = kind.hMin + rng() * kind.hRange
+    const w = Atlas.widthAt(piece, ph)
+    const px = reach[side] + side * w * (HALF - UP_GROUP.overlap)
+    reach[side] = px + side * w * HALF
+    smalls.unshift(upOn(piece, ph, rng() < HALF, px, top, false))
+    side = -side
   }
+  smalls.forEach(plant => plant && out.push(plant))
+  big && out.push(big)
+  return at
+}
+//
+// A plant standing at x on a top ({from, to, on, stones, ground}) — moved
+// on past a stone it would stand on (`moveOn`) — or null where it cannot
+// grow (on a stone, off the top, at a spot kept clear, in the lake).
+//
+function upOn(name, h, flip, x, top, moveOn) {
+  let plant = standing(name, x, h, flip, top.ground)
+  for (let stone = moveOn && onStone(plant, top.stones); stone; stone = onStone(plant, top.stones)) {
+    x = stone.x2 + STONE_CLEAR + (x - plant.box.x1) + STEP
+    plant = standing(name, x, h, flip, top.ground)
+  }
+  plant.front = isLowGreen(name)
+  const grows = x >= top.from && x < top.to && plant.fits && !onStone(plant, top.stones) && isClear(x, top.on) && !inLake(x, top.ground(x))
+  return grows ? plant : null
+}
+//
+// The next kind among kinds some of which are big (see SMALL_AFTER_BIG):
+// a small one while some are still owed after the last big one.
+//
+function nextKind(rng, kinds, state) {
+  const small = kinds.filter(kind => !kind.big)
+  const kind = pickKind(rng, state.small > 0 && small.length ? small : kinds)
+  state.small = kind.big ? SMALL_AFTER_BIG + Math.floor(rng() * (SMALL_AFTER_BIG_RANGE + 1)) : Math.max(0, state.small - 1)
+  return kind
 }
 //
 // Whether a platform lies low, under the hall's floor (the passage, the
@@ -594,13 +661,15 @@ function pickSome(rng, names) {
   return Array.from({ length: BED_NAMES }, () => names[Math.floor(rng() * names.length)])
 }
 //
-// A bed's own plants: its kinds, every one of them one of its few pieces.
+// A bed's own plants: its kinds (a big one followed by small ones, see
+// nextKind; `state` carried on from bed to bed along the top), every one
+// of them one of its few pieces.
 //
-function placeBed(rng, out, p, bed) {
+function placeBed(rng, out, p, bed, state) {
   const stones = Platform.stoneSpansOn(p)
   const ground = topOf(p)
   for (let x = bed.x1 + rng() * bed.bed.gap; x < bed.x2; x += nextGap(rng, bed.bed.gap, GAP_RANGE * HALF)) {
-    const i = bed.bed.kinds.indexOf(pickKind(rng, bed.bed.kinds))
+    const i = bed.bed.kinds.indexOf(nextKind(rng, bed.bed.kinds, state))
     const kind = bed.bed.kinds[i]
     const name = bed.names[i][Math.floor(rng() * BED_NAMES)]
     const h = kind.hMin + rng() * kind.hRange
@@ -747,46 +816,56 @@ function placeOnEnd(rng, out, p, side) {
 //
 // The hanging islands along a run ({from, to, on}) under what they hang
 // from (`ceilingAt`: the soil's lower edge at an X), `spacing` apart (see
-// ISLE_HANG) — none where its middle is kept clear.
+// ISLE_HANG) — none where its middle is kept clear —, and a bunch of roots
+// midway between two of them where it keeps clear of both (ROOT_BUNCH).
 //
 function placeIslands(rng, out, hangs, run, ceilingAt, spacing) {
+  let last = null
   for (let x = run.from + rng() * spacing.gap; x < run.to; x += spacing.gap + rng() * spacing.gapRange) {
-    isClear(x, run.on) && placeIsland(rng, out, hangs, x, run, ceilingAt)
+    if (!isClear(x, run.on)) continue
+    const span = placeIsland(rng, hangs, x, run, ceilingAt)
+    last && span.x1 - last.x2 >= ROOT_BUNCH.clear * 2 && placeRootBunch(rng, out, (last.x2 + span.x1) * HALF, run, ceilingAt)
+    last = span
   }
 }
 //
-// One island round x: its plants side by side, the tallest in its middle
-// (into `hangs`), its roots from among them (into `out`, painted behind).
+// One island round x (into `hangs`): its big plant in the middle, its
+// small ones at either side by turns, each further out than the last
+// there — the outer ones painted first, the big one last; the span it
+// takes along the run.
 //
-function placeIsland(rng, out, hangs, x, run, ceilingAt) {
-  const count = ISLE_HANG.plants + Math.floor(rng() * (ISLE_HANG.plantsRange + 1))
-  const picks = Array.from({ length: count }, () => islePick(rng)).sort((a, b) => b.h - a.h)
-  const order = []
-  picks.forEach((pick, i) => (i % 2 ? order.push(pick) : order.unshift(pick)))
-  const widths = order.map(pick => Atlas.widthAt(pick.name, pick.h))
-  const span = widths.reduce((sum, w) => sum + w * (1 - ISLE_HANG.overlap), 0) + widths[widths.length - 1] * ISLE_HANG.overlap
-  let left = x - span * HALF
-  for (let i = 0; i < order.length; i++) {
-    const at = left + widths[i] * HALF
-    const plant = hanging(order[i].name, at, order[i].h, order[i].flip, ceilingAt, HANG_SINK)
-    plant.fits && isClear(at, run.on) && hangs.push(plant)
-    left += widths[i] * (1 - ISLE_HANG.overlap)
+function placeIsland(rng, hangs, x, run, ceilingAt) {
+  const name = pickName(rng, ISLE_BIG)
+  const h = ISLE_BIG.hMin + rng() * ISLE_BIG.hRange
+  const half = Atlas.widthAt(name, h) * HALF
+  const reach = { [-1]: x - half, 1: x + half }
+  const count = ISLE_HANG.small + Math.floor(rng() * (ISLE_HANG.smallRange + 1))
+  const plants = [hanging(name, x, h, rng() < HALF, ceilingAt, HANG_SINK)]
+  let side = rng() < HALF ? -1 : 1
+  for (let i = 0; i < count; i++) {
+    const piece = pickName(rng, ISLE_SMALL)
+    const ph = ISLE_SMALL.hMin + rng() * ISLE_SMALL.hRange
+    const w = Atlas.widthAt(piece, ph)
+    const at = reach[side] + side * w * (HALF - ISLE_HANG.overlap)
+    reach[side] = at + side * w * HALF
+    plants.unshift(hanging(piece, at, ph, rng() < HALF, ceilingAt, HANG_SINK))
+    side = -side
   }
-  const roots = ISLE_HANG.roots + Math.floor(rng() * (ISLE_HANG.rootsRange + 1))
-  for (let i = 0; i < roots; i++) placeIsleRoot(rng, out, x + (rng() * 2 - 1) * span * HALF * ISLE_HANG.rootSpread, run, ceilingAt)
+  plants.forEach(plant => plant.fits && isClear(plant.x, run.on) && hangs.push(plant))
+  return { x1: reach[-1], x2: reach[1] }
 }
 //
-// An island's plant: its piece (ISLE_KINDS), its height, which way it faces.
+// A bunch of roots hanging round x (see ROOT_BUNCH).
 //
-function islePick(rng) {
-  const kind = pickKind(rng, ISLE_KINDS)
-  return { name: pickName(rng, kind), h: kind.hMin + rng() * kind.hRange, flip: rng() < HALF }
+function placeRootBunch(rng, out, x, run, ceilingAt) {
+  const roots = ROOT_BUNCH.roots + Math.floor(rng() * (ROOT_BUNCH.rootsRange + 1))
+  for (let i = 0; i < roots; i++) placeRoot(rng, out, x + (rng() * 2 - 1) * ROOT_BUNCH.spread, run, ceilingAt)
 }
 //
-// A root hanging from an island at x, ROOT_H..+ROOT_H_RANGE px long, its
-// thin top sunk into the soil (ROOT_SINK, ROOT_SINK_SHARE).
+// A root hanging at x, ROOT_H..+ROOT_H_RANGE px long, its thin top sunk
+// into the soil (ROOT_SINK, ROOT_SINK_SHARE).
 //
-function placeIsleRoot(rng, out, x, run, ceilingAt) {
+function placeRoot(rng, out, x, run, ceilingAt) {
   const names = Atlas.pieceNames(ROOT_PREFIX)
   const name = names[Math.floor(rng() * names.length)]
   const h = ROOT_H + rng() * ROOT_H_RANGE
@@ -832,18 +911,56 @@ function rooted(name, x, h, flip, edge) {
   const away = edge.up ? 1 : -1
   let gap = 0
   for (let dx = -foot.w * w * HALF; dx <= foot.w * w * HALF; dx += STEP) gap = Math.max(gap, (edge.lineAt(x + dx) - edge.lineAt(x) - slope * dx) * away)
-  const sink = edge.sink + gap
-  const fits = gap <= h * DIP_SHARE && Math.abs(Math.atan(slope)) <= TILT_MAX
-  const pivot = (edge.up ? foot.at * h - sink : foot.at * h + sink) / h
   const off = (foot.cx - HALF) * w * (flip ? -1 : 1)
   const cx = x - off * Math.cos(angle)
   const py = edge.lineAt(x) - off * Math.sin(angle)
+  edge.up && (gap += stemLift(name, edge, { cx, py, w, h, flip, angle, pivot: (foot.at * h - edge.sink - gap) / h }))
+  const sink = edge.sink + gap
+  const fits = gap <= h * DIP_SHARE && Math.abs(Math.atan(slope)) <= TILT_MAX
+  const pivot = (edge.up ? foot.at * h - sink : foot.at * h + sink) / h
   const top = py - pivot * h
   const box = turnedBox(cx, py, w, h, pivot * h, angle)
   const clip = [{ x: box.x1, y: edge.up ? box.y1 : box.y2 }]
   for (let ex = box.x1; ex < box.x2 + STEP; ex += STEP) clip.push({ x: ex, y: edge.lineAt(ex) + CLIP_DROP * away })
   clip.push({ x: box.x2 + STEP, y: edge.up ? box.y1 : box.y2 })
   return { name, x: cx, y: edge.up ? top + h : top, h, flip, hang: !edge.up, up: edge.up, angle, pivot, box, clip, fits, dip: gap, slope }
+}
+//
+// How much deeper a mushroom standing as `at` says (its pivot point at
+// cx, py; `pivot` its share of the height down to it) sinks so every
+// stem's foot reaches the soil under it (see STEM_FEET); 0 for any other
+// plant.
+//
+function stemLift(name, edge, at) {
+  if (!STEMMED.some(prefix => name.startsWith(prefix))) return 0
+  const c = Math.cos(at.angle)
+  const s = Math.sin(at.angle)
+  let lift = 0
+  for (const stem of stemsOf(name)) {
+    const lx = (stem.u - HALF) * at.w * (at.flip ? -1 : 1)
+    const ly = (stem.v - at.pivot) * at.h
+    const x = at.cx + lx * c - ly * s
+    const y = at.py + lx * s + ly * c
+    lift = Math.max(lift, edge.lineAt(x) - y)
+  }
+  return lift / c
+}
+//
+// A mushroom piece's stems' feet (see STEM_FEET): the middle of each such
+// column and its lowest px (shares of its width and height); read once.
+//
+function stemsOf(name) {
+  if (stems.has(name)) return stems.get(name)
+  const src = Atlas.piece(name)
+  const data = src.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, src.width, src.height).data
+  const out = []
+  for (let x = 0; x < src.width; x++) {
+    let y = src.height - 1
+    while (y >= 0 && data[(y * src.width + x) * RGBA + BYTE_ALPHA] < BASE_ALPHA) y--
+    y >= src.height * (1 - STEM_FEET) && out.push({ u: (x + HALF) / src.width, v: (y + 1) / src.height })
+  }
+  stems.set(name, out)
+  return out
 }
 //
 // The box round a piece w × h turned by `angle` about a point `pivot` px

@@ -323,10 +323,10 @@ const DEPTHS_TOP = [...DEPTHS_SLOPE, [PIT.x1, 2800], [1540, 2806], [PIT.x, 2800]
 // The glowing pool in the depths' floor right of the stone's rise: its
 // surface at `y`, its water where the bowl's soil lies under it (round
 // `x`, from bank to bank: cave-glow-pool.js) — x1 and x2 where its banks
-// come up out of it. A foot of the hero in it scares him, and kept in
-// it he breaks into his fireflies; walked out into its middle, or fallen
-// in, he sinks in it and dies (he always comes back on the left bank at
-// backX). A woodlouse rolled into it glows from then — his lamp for
+// come up out of it. A foot of the hero in it scares him — he walks its
+// bed trembling — and kept in it he breaks into his fireflies (he comes
+// back on the left bank at backX). Its bed lies GLOW_POOL_DEEPEST px
+// under its surface at the most. A woodlouse rolled into it glows from then — his lamp for
 // the dark past it — and walks its bed out to its left bank (`out` px
 // past x1: cave-woodlouse.js), into `keepL`; only one shoved on out of it
 // by its right bank (a row of balls pushed through it) is out on that
@@ -336,6 +336,7 @@ const DEPTHS_TOP = [...DEPTHS_SLOPE, [PIT.x1, 2800], [1540, 2806], [PIT.x, 2800]
 // (DRIP: the stalactite's tip at x, its soil the passage's underside).
 //
 export const GLOW_POOL = { on: PIT.on, x: 2334, x1: 2222, x2: 2425, y: 2806, backX: 2170, out: 60, keepL: { x1: 1990, x2: 2205 }, keep: { x1: 2480, x2: 2660 }, drip: { x: GLOW_DRIP_X, on: 'passage' } }
+const GLOW_POOL_DEEPEST = 90
 //
 // The stakes on the hall's sunken floor (cave-stakes.js): from x1 to x2,
 // wall to wall under the rocks; killed on them the hero comes back at
@@ -972,6 +973,18 @@ export function isInLake(x, y) {
  */
 export function isInPool(x, y, pad = 0) {
   return x > POCKET_POOL.x1 && x < POCKET_POOL.x2 && y > POCKET_POOL.level - pad && y < POCKET_POOL.level + POOL_DEEPEST
+}
+
+/**
+ * Whether a point lies in the glowing pool (GLOW_POOL): in its water, or
+ * within `pad` px over its surface.
+ * @param {number} x - World X
+ * @param {number} y - World Y
+ * @param {number} [pad=0] - Px over its surface counted in
+ * @returns {boolean}
+ */
+export function isInGlowPool(x, y, pad = 0) {
+  return x > GLOW_POOL.x1 && x < GLOW_POOL.x2 && y > GLOW_POOL.y - pad && y < GLOW_POOL.y + GLOW_POOL_DEEPEST
 }
 
 /**

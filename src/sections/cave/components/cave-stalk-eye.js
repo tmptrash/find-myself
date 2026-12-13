@@ -410,7 +410,7 @@ export function create(cfg) {
     heed: 0,
     arm: 0,
     leaflets: { ...THORNS, step: THORNS.step * scale, len: LEAFLET.len * scale, w: LEAFLET.w },
-    foot: Foot.create(x, y, scale, W_BASE * scale),
+    foot: Foot.create(x, y, scale, W_BASE * scale, cfg.groundAt ?? null),
     coilBelow: COIL_BELOW * scale,
     lungeHit: LUNGE_HIT * scale,
     motionNear: cfg.motionNear,
@@ -1519,13 +1519,14 @@ function onDraw(inst) {
   PolyBatch.flush(inst.batch, inst.k)
 }
 //
-// The plant queued in its batch: its roots, its thorns, its stalk and
-// vein, its leaves, the blades at its foot, its loops' far halves and
-// (holding nothing) its eye.
+// The plant queued in its batch: its roots and the leaves standing up
+// behind it, its thorns, its stalk and vein, its leaves, the rest of the
+// leaves at its foot, its loops' far halves and (holding nothing) its eye.
 //
 function addPlant(inst) {
   const { batch, paint: colors } = inst
   Foot.addRoots(batch, inst.foot, colors, CONTOUR_PAD, LIGHT_FRAC)
+  Foot.addBladesBehind(batch, inst.foot, colors)
   smoothStalk(inst)
   inst.arm > 0 && addThorns(batch, inst.smooth, inst.wBase, inst.tipW, inst.thorns, colors)
   addStalk(batch, inst.smooth, inst.wBase, inst.tipW, colors, CONTOUR_PAD, LIGHT_FRAC)

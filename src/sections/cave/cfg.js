@@ -49,9 +49,7 @@ export const CAVE_CFG = {
   // stepping back into each opening, each darker than the one before it.
   //
   backdrop: {
-    cool: '#0a1b22',            // What the back wall's soil is pulled toward, more the deeper its layer: dark petrol blue
-    rootFar: '#22181a',         // The far big roots' silhouettes on the back wall: low contrast, soft
-    rootNear: '#110b0c'         // The nearer ones: dark, sharp
+    cool: '#0a1b22'             // What the back wall's soil is pulled toward, more the deeper its layer: dark petrol blue
   },
   //
   // Stones in front of the hero (cave-front.js): pulled toward the
@@ -252,7 +250,7 @@ export const CAVE_CFG = {
       algae: '#2e5a2c',
       algaeLight: '#4f8a3a',
       algaeDark: '#1f3d1e',
-      algaeRoot: '#52575d'      // The small roots at a blade's foot: a cool grey (no brown under the water's tint)
+      algaeRoot: '#262b2f'      // The small roots at a blade's foot: a dark cool grey (no brown under the water's tint)
     }
   },
   //
@@ -278,7 +276,7 @@ export const CAVE_CFG = {
       algae: '#3c3a1c',
       algaeLight: '#56522a',
       algaeDark: '#25240f',
-      algaeRoot: '#50555b'      // The small roots at a blade's foot: a cool grey (no brown under the water's tint)
+      algaeRoot: '#25282b'      // The small roots at a blade's foot: a dark cool grey (no brown under the water's tint)
     },
     glow: '#d2bd7c',            // The faint light of the silt stirring in it: a dim warm gold
     glowHalo: '#e8d79a'         // Its soft sheen over the water, over the dark
@@ -880,6 +878,10 @@ export const CAVE_CFG = {
     glint: '#fbf6e8',           // Glint on the pupil
     leaf: '#5a7230',            // Leaf and leaflet body, olive moss green
     leafLight: '#a3b25a',       // Leaf and leaflet midrib
+    footLeaf: '#686336',        // The rosette's long leaves at the foot: their lit upper side, a khaki olive
+    footLeafShade: '#3c3920',   // Their shaded underside, a dark olive brown
+    footLeafLight: '#ad9f63',   // The pale rim along their upper edge
+    footLeafRib: '#8c8048',     // Their midrib
     bulb: '#9a3f48',            // The fleshy bulb the level's eye sits in, and its lids
     bulbLight: '#bd5f63',       // Its lit top
     lidRim: '#d07c70',          // Its lids' thick rims
@@ -891,19 +893,6 @@ export const CAVE_CFG = {
     dry: '#7a6446'              // A withered thorn shooter: every colour of it goes toward this dry, dead-grass brown
   },
   //
-  // The dark of the corridor past the chamber's stalk-eyes (cave-dark.js,
-  // src/utils/darkness.js): how much of its light the world there keeps
-  // unlit by the entrance (`near`) and deepest in (`far`), the dark's hue
-  // and its own air over it; the light of the glowing aphids (their glow's
-  // cyan, muted). Dark enough that nothing
-  // of the corridor's inside reads unlit — its way only felt.
-  //
-  //
-  // The glowing pool in the depths' floor (cave-glow-pool.js) and what was
-  // dipped in it (a woodlouse's ball: cave-woodlouse.js); the stakes in
-  // the hall past it (cave-stakes.js).
-  //
-  //
   // The glimpse of the cave from the forest (cave-peek.js): the crust of
   // earth lumps round its hollow, as round the burrow of the forest's
   // shore tree.
@@ -913,10 +902,11 @@ export const CAVE_CFG = {
     rimLight: '#9a6653',        // A lump's lit top left: a little lighter only
     rimDark: '#784c3e'          // The rim's body between the lumps and their shaded sides
   },
-  lightGrade: {
-    warm: '#fff3e2',            // The soft warm light over the cave's left: the browns kept warm, a touch lifted toward amber
-    cool: '#6d7fa6'             // Its right end: the browns gone cold, toward a dark blue
-  },
+  //
+  // The glowing pool in the depths' floor (cave-glow-pool.js) and what was
+  // dipped in it (a woodlouse's ball: cave-woodlouse.js); the stakes in
+  // the hall past it (cave-stakes.js).
+  //
   glowPool: {
     glow: '#9be6d8',            // Its glow over the dark and its light on the cave (the aphids' own turquoise); its water is the lake's own
     crystal: '#b8fff4'          // The glowing stones in its stalactite: washed in a paler cyan of its light
@@ -933,6 +923,14 @@ export const CAVE_CFG = {
     grass: '#5a7230',           // The small moss tufts at their feet (the cave's moss green)
     grassDark: '#3d5122'        // Their shaded blades
   },
+  //
+  // The dark of the corridor past the chamber's stalk-eyes (cave-dark.js,
+  // src/utils/darkness.js): how much of its light the world there keeps
+  // unlit by the entrance (`near`) and deepest in (`far`), the dark's hue
+  // and its own air over it; the light of the glowing aphids (their glow's
+  // cyan, muted). Dark enough that nothing
+  // of the corridor's inside reads unlit — its way only felt.
+  //
   dark: {
     near: 0.06,
     far: 0,

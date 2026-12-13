@@ -19,8 +19,11 @@ import * as Surface from '../utils/cave-surface.js'
 // lies where the bowl's soil is under its surface, the one run of such
 // columns round its middle (looked for BANK_LOOK px either side of it:
 // Pool.columnsUnder), so it meets the soil at both banks, thinning out to
-// nothing there — reaching only WET px into the soil under it (no wet
-// band over its banks' soil: its ends are not cut off square). Its surface's springs run across all of it: the hero's
+// nothing there — its shallowest columns too (soil SHORE px or more under
+// its surface: with the muddy pool's least, its banks' steep soil left a
+// gap of air by the water's top corners, cut off upright) — reaching only
+// WET px into the soil under it (no wet band over its banks' soil: its
+// ends are not cut off square). Its surface's springs run across all of it: the hero's
 // steps, a woodlouse coming into it and the drops falling into it rock
 // it (disturb). On its bed lies a little sand (cave-sand.js, of
 // SAND_LOOK; its top SAND_UNDER_WATER px under the surface at the most;
@@ -41,9 +44,13 @@ import * as Surface from '../utils/cave-surface.js'
 // DRIP_CLEAR px over its surface, DRIP_LOOK px at the most: dripTip)
 // glows of it too: soft glows down it (STALACTITE_GLOWS, from its tip up
 // STALACTITE_H px), CRYSTALS glowing stones set in its sides (each
-// CRYSTAL_H..+RANGE px tall, at its edge `up` px over its tip — any of
-// the cave's stones, washed in `glow` (CRYSTAL_WASH) and lit up; baked
-// once per live k, grained), a glow round each (CRYSTAL_GLOW_R px,
+// CRYSTAL_H..+RANGE px tall, `up` px over its tip by its edge on its
+// `side`) and CRYSTALS_OVER in the soil over it (`dx` px off its tip
+// across) — every one wholly inside the soil, CRYSTAL_IN px of it round
+// the stone at the least on every row it covers (smaller where the
+// stalactite narrows; none under CRYSTAL_LEAST px) — any of the cave's
+// stones, washed in `glow` (CRYSTAL_WASH) and lit up; baked once per live
+// k, grained), a glow round each (CRYSTAL_GLOW_R px,
 // CRYSTAL_GLOW strong); and a small lamp at its tip (dripLampOf:
 // DRIP_REACH px round, DRIP_POWER strong, flickering DRIP_FLICKER).
 //
@@ -52,6 +59,7 @@ const W = CAVE_CFG.water
 const WATER_KEY = 'cave0-glow-pool'
 const BANK_LOOK = 160
 const WET = 2
+const SHORE = 0
 const SAND_SPRITE = 'cave0-glow-pool-sand-v1'
 const SAND_LOOK = { h: 4, drift: 2, driftLen: 48, ripple: 0.7, rippleLen: 10, steep: 1.2, under: 1 }
 const SAND_UNDER_WATER = 3
@@ -79,6 +87,9 @@ const STALACTITE_H = 60
 const STALACTITE_GLOW_R = 26
 const STALACTITE_GLOW = 0.35
 const CRYSTALS = [{ up: 6, side: -1 }, { up: 18, side: 1 }, { up: 30, side: -1 }, { up: 44, side: 1 }, { up: 52, side: -1 }]
+const CRYSTALS_OVER = [{ up: 78, dx: -22 }, { up: 90, dx: 18 }, { up: 104, dx: -4 }, { up: 118, dx: 34 }, { up: 128, dx: -40 }, { up: 148, dx: 10 }]
+const CRYSTAL_IN = 1
+const CRYSTAL_LEAST = 4
 const CRYSTAL_H = 6
 const CRYSTAL_H_RANGE = 5
 const CRYSTAL_WASH = 0.7
@@ -105,7 +116,7 @@ export function create(cfg) {
   const { k } = cfg
   const spot = Layout.GLOW_POOL
   const floor = Layout.PLATFORMS.find(p => p.id === spot.on)
-  const columns = runAround(Pool.columnsUnder(spot.x - BANK_LOOK, spot.x + BANK_LOOK, spot.y, WET), spot.x)
+  const columns = runAround(Pool.columnsUnder(spot.x - BANK_LOOK, spot.x + BANK_LOOK, spot.y, WET, SHORE), spot.x)
   const water = Water.create({
     k,
     key: WATER_KEY,
@@ -148,16 +159,6 @@ export function dripTipOf(inst) {
  */
 export function holds(inst, x, y) {
   return x >= inst.x1 && x < inst.x2 && y > Water.surfaceAt(inst.water, x)
-}
-
-/**
- * Its surface at a world X this moment.
- * @param {Object} inst - Glow pool inst
- * @param {number} x - World X
- * @returns {number} World Y
- */
-export function surfaceAt(inst, x) {
-  return Water.surfaceAt(inst.water, x)
 }
 
 /**
@@ -268,29 +269,61 @@ function dripTip(x, level) {
   return { x, y: Surface.raycast(x, from, 0, -1, DRIP_LOOK)?.y ?? from - DRIP_LOOK }
 }
 //
-// The glowing stones in the stalactite's sides (see CRYSTALS): each at its
-// edge `up` px over its tip on its `side` (looked for in from EDGE_LOOK px
-// out), its picture baked once per live k.
+// The glowing stones in the stalactite's sides and in the soil over it
+// (see CRYSTALS, CRYSTALS_OVER), their pictures baked once per live k.
 //
 function layCrystals(k, tip) {
   const rng = createSeededRandom(CRYSTAL_SEED)
   const names = [...Atlas.ROCKS, ...Atlas.FIELD_STONES]
-  const crystals = CRYSTALS.map((spot, i) => crystalAt(rng, names, tip, spot, i))
-  crystalsFor.has(k) || crystals.forEach((crystal, i) => bakeCrystal(k, crystal, i))
+  const crystals = [...CRYSTALS, ...CRYSTALS_OVER].map((spot, i) => crystalAt(rng, names, tip, spot, i)).filter(Boolean)
+  crystalsFor.has(k) || crystals.forEach(crystal => bakeCrystal(k, crystal))
   crystalsFor.add(k)
   return crystals
 }
+//
+// A stone at its spot, wholly inside the soil there (see CRYSTAL_IN): as
+// big as the soil's span on every row it covers lets it be, pressed to
+// its side of the stalactite (or kept by its spot over it); null where it
+// would be smaller than CRYSTAL_LEAST.
+//
 function crystalAt(rng, names, tip, spot, i) {
+  const name = names[Math.floor(rng() * names.length)]
+  const wide = Atlas.widthAt(name, 1)
   const y = tip.y - spot.up
-  let x = tip.x + spot.side * EDGE_LOOK
-  while (Math.abs(x - tip.x) > 0 && !Surface.isSoil(Math.round(x), Math.round(y))) x -= spot.side
-  return { x, y, h: CRYSTAL_H + rng() * CRYSTAL_H_RANGE, name: names[Math.floor(rng() * names.length)], sprite: `${CRYSTAL_SPRITE}-${i}` }
+  const cx = tip.x + (spot.dx ?? 0)
+  const want = CRYSTAL_H + rng() * CRYSTAL_H_RANGE
+  const run = soilRun(cx, y, want)
+  const h = run ? Math.min(want, (run.x2 - run.x1 - CRYSTAL_IN * 2) / wide) : 0
+  if (h < CRYSTAL_LEAST) return null
+  const lo = run.x1 + CRYSTAL_IN + h * wide * HALF
+  const hi = run.x2 - CRYSTAL_IN - h * wide * HALF
+  const x = spot.side ? (spot.side < 0 ? lo : hi) : Math.max(lo, Math.min(hi, cx))
+  return { x, y, h, name, seed: i, sprite: `${CRYSTAL_SPRITE}-${i}` }
+}
+//
+// The soil's span round cx on every row a stone h px tall about y covers
+// (looked for EDGE_LOOK px either way at the most): the narrowest of
+// them; null where cx is out of the soil on any of them.
+//
+function soilRun(cx, y, h) {
+  const run = { x1: cx - EDGE_LOOK, x2: cx + EDGE_LOOK }
+  const x = Math.round(cx)
+  for (let row = Math.floor(y - h * HALF) - CRYSTAL_IN; row <= Math.ceil(y + h * HALF) + CRYSTAL_IN; row++) {
+    if (!Surface.isSoil(x, row)) return null
+    let a = x
+    let b = x
+    while (a > run.x1 && Surface.isSoil(a - 1, row)) a--
+    while (b < run.x2 && Surface.isSoil(b + 1, row)) b++
+    run.x1 = Math.max(run.x1, a)
+    run.x2 = Math.min(run.x2, b + 1)
+  }
+  return run
 }
 //
 // A glowing stone's picture (see CRYSTAL_WASH): the stone washed in the
 // pool's glow and lit up, grained.
 //
-function bakeCrystal(k, crystal, i) {
+function bakeCrystal(k, crystal) {
   const src = Atlas.piece(crystal.name)
   const canvas = document.createElement('canvas')
   canvas.width = src.width
@@ -303,7 +336,7 @@ function bakeCrystal(k, crystal, i) {
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.globalCompositeOperation = 'source-over'
   ctx.globalAlpha = 1
-  applyForestFilmGrainToCanvas(canvas, CRYSTAL_GRAIN_SEED + i)
+  applyForestFilmGrainToCanvas(canvas, CRYSTAL_GRAIN_SEED + crystal.seed)
   k.loadSprite(crystal.sprite, canvas, { singular: true, filter: 'linear' })
 }
 //

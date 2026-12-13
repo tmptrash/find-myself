@@ -1002,8 +1002,9 @@ function pointOn(pts, u, out) {
   return out
 }
 //
-// Its roots; its eyes' stalks (their roots behind its own); its leaflets,
-// its neck and vein; the broad leaves at its foot; the fang in its cup and
+// Its roots and the leaves standing up behind it; its eyes' stalks (their
+// roots behind its own); its leaflets, its neck and vein; the rest of the
+// leaves at its foot; the fang in its cup and
 // the cup round it; its eyes; then the fangs in flight and the splinters
 // — one batch; a fading fang after it, each in a pass of its own.
 //
@@ -1021,6 +1022,7 @@ function addPlant(inst) {
   const eyeW = EYE_STALK_W * inst.scale
   const eyeTip = EYE_STALK_TIP * inst.scale
   Foot.addRoots(batch, inst.foot, colors, CONTOUR_PAD, LIGHT_FRAC)
+  Foot.addBladesBehind(batch, inst.foot, colors)
   inst.eyes.forEach(eye => addStalk(batch, eye.pts, eyeW, eyeTip, colors, CONTOUR_PAD, LIGHT_FRAC))
   addLeaflets(batch, inst.pts, inst.wBase, inst.wTip, inst.leaflets, colors, 1)
   addStalk(batch, inst.pts, inst.wBase, inst.wTip, colors, CONTOUR_PAD, LIGHT_FRAC, false, inst.dry > 0 ? inst.shrivel : null)

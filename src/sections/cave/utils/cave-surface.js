@@ -48,10 +48,11 @@ const WATER_MARGIN = 8
 //
 const HOLLOW_MARGIN = 12
 //
-// Nor into the pool in the chamber's pocket (Layout.POCKET_POOL): every
-// column of it deeper than POOL_DEEP px under its level is water, from
-// POOL_MARGIN px over that level down to its floor — and POOL_MARGIN px
-// round it along its shores, so what runs there turns back short of it.
+// Nor into the pool in the chamber's pocket (Layout.POCKET_POOL) nor the
+// glowing pool in the depths' floor (Layout.GLOW_POOL): every column of
+// one deeper than POOL_DEEP px under its level is water, from POOL_MARGIN
+// px over that level down to its floor — and POOL_MARGIN px round it along
+// its shores, so what runs there turns back short of it.
 //
 const POOL_MARGIN = 14
 const POOL_DEEP = 1
@@ -514,7 +515,7 @@ function bridgeTight(tight, pts) {
   }
 }
 function isUnderWater(p) {
-  if (Layout.inHollow(p.x, p.y, HOLLOW_MARGIN) || isInPool(p)) return true
+  if (Layout.inHollow(p.x, p.y, HOLLOW_MARGIN) || isInPool(p, Layout.POCKET_POOL, Layout.POCKET_POOL.level) || isInPool(p, Layout.GLOW_POOL, Layout.GLOW_POOL.y)) return true
   const { x0, tops, beds } = Ground.waterColumns()
   for (let c = Math.round(p.x) - WATER_MARGIN; c <= Math.round(p.x) + WATER_MARGIN; c++) {
     const i = c - x0
@@ -523,15 +524,15 @@ function isUnderWater(p) {
   return false
 }
 //
-// Whether a point lies in the pool's water or by it (see POOL_MARGIN).
+// Whether a point lies in a pool's water (its ends x1..x2 on its floor
+// `on`, its surface at `level`) or by it (see POOL_MARGIN).
 //
-function isInPool(p) {
-  const pool = Layout.POCKET_POOL
-  if (p.x < pool.x1 - POOL_MARGIN || p.x > pool.x2 + POOL_MARGIN || p.y < pool.level - POOL_MARGIN) return false
+function isInPool(p, pool, level) {
+  if (p.x < pool.x1 - POOL_MARGIN || p.x > pool.x2 + POOL_MARGIN || p.y < level - POOL_MARGIN) return false
   const floor = Layout.PLATFORMS.find(f => f.id === pool.on)
   for (let c = Math.max(pool.x1, Math.round(p.x) - POOL_MARGIN); c <= Math.min(pool.x2, Math.round(p.x) + POOL_MARGIN); c++) {
     const bed = Platform.surfaceAt(floor, c)
-    if (bed - pool.level > POOL_DEEP && p.y < bed + POOL_MARGIN) return true
+    if (bed - level > POOL_DEEP && p.y < bed + POOL_MARGIN) return true
   }
   return false
 }

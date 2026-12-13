@@ -122,7 +122,7 @@ const PITS = [
     floor: Layout.PIT.on,
     kind: HOLE_KIND.LOUSE,
     room: { x: Layout.PIT.x, deep: Layout.PIT.deep },
-    shape: { half: 16, wall: 13, room: [36, 22], bend: 36, wander: 5 },
+    shape: { half: 23, wall: 19, room: [44, 28], bend: 40, wander: 5 },
     mouths: [
       { x: Layout.PIT.x1, side: 1, legs: [[20, 28], [34, 40], [30, 26], [44, 38], [36, 22]] },
       { x: Layout.PIT.x2, side: -1, legs: [[24, 32], [28, 30], [40, 36], [32, 24], [42, 30]] }

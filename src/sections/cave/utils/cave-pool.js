@@ -30,7 +30,8 @@ import * as Surface from './cave-surface.js'
 // surface's springs run
 // across all of it: the drops falling into it and the hero wading in it
 // break it (disturb). It is shallow: the hero walks on its floor, the
-// water over his feet (holds).
+// water over his feet (holds: only within BED_LOOK px under its level —
+// the depths' floor lies right under it, far down, and is no water).
 // What of the hero goes into its banks' soil under its level is hidden
 // (drawBank: the soil from BANK_MARGIN px either side of it, every
 // BANK_STEP px, from where it starts under the level down BANK_DEEP px;
@@ -175,15 +176,16 @@ export function bankUnder(k, x1, x2, level) {
  * @param {number} x2 - Where to look to (world X)
  * @param {number} level - The surface (world Y)
  * @param {number} [wet=WET] - How far it fills down into the soil (px, its seam torn as the soil's: none under BED_OVERLAP but where the water over it is shallower)
+ * @param {number} [shallow=SHALLOW] - A column's soil lies deeper than this under the level, or it has no water
  * @returns {Array<{x: number, top: number, y: number}>}
  */
-export function columnsUnder(x1, x2, level, wet = WET) {
+export function columnsUnder(x1, x2, level, wet = WET, shallow = SHALLOW) {
   const columns = []
   for (let x = Math.floor(x1); x <= x2; x++) {
     let bed = level
     while (bed < level + BED_LOOK && !Surface.isSoil(x, bed)) bed++
     const deep = bed - level
-    deep > SHALLOW && columns.push({ x, top: level, y: bed + Math.min(deep, Math.max(Math.min(wet, BED_OVERLAP), wet + seamFringeOffset(x, WET_SEAM))) })
+    deep > shallow && columns.push({ x, top: level, y: bed + Math.min(deep, Math.max(Math.min(wet, BED_OVERLAP), wet + seamFringeOffset(x, WET_SEAM))) })
   }
   return columns
 }
@@ -236,7 +238,7 @@ export function disturb(inst, x, strength) {
  * @returns {boolean}
  */
 export function holds(inst, x, y) {
-  return x >= inst.x1 && x < inst.x2 && y > Water.surfaceAt(inst.water, x)
+  return x >= inst.x1 && x < inst.x2 && y < inst.level + BED_LOOK && y > Water.surfaceAt(inst.water, x)
 }
 
 /**

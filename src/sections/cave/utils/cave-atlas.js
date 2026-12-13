@@ -49,7 +49,9 @@ import { loadForestGroundElements, forestBuriedElements } from '../../forest/uti
 // flat crown of round leaves lying on the water), plant_right.png (the
 // trumpeter: a body in a ring of leaves with two eyes, a stalk and a
 // funnel on it), plants_big.png (big plants painted on white: clumps
-// growing up — upC —, ones hanging down from a mossy cushion — hangC —,
+// growing up — upC; not those grown on a rock: their rock runs on into
+// their neighbours' and is cut off flat —, ones hanging down from a mossy
+// cushion — hangC —,
 // small ones — sproutC; its white cleared as a checker's) and
 // plants_big2.png (big plants growing up — upD — and small ones —
 // sproutD), the forest's stones_ground.png (stones of every size, from
@@ -111,8 +113,34 @@ const SHEET = {
 // edge round it. The greenery kit's plants have leaves standing apart
 // from their stems: a kit piece keeps all within SMALL_KEEP px of its
 // biggest island (as it was cut out of the sheet), not only its soft edge.
+// The big plants' sheets are packed tight, their leaves reaching past
+// their boxes and into their neighbours' (`seams`, see parted).
 //
 const SMALL_KEEP = 14
+//
+// A piece of a sheet with `seams` is cut SEAM_REACH px wider all round
+// than its box and parted from its neighbours at each side along a seam
+// instead of the box's straight edge (a leaf reaching past the box was
+// cut off flat): the path, a px a step along that side (a px across at
+// most a step), within SEAM_REACH px of its edge, that crosses the least
+// of the sheet's solid px (from the isolating alpha; SEAM_FREE of one
+// out of the box's own span along the side: the next row's ground), the
+// nearest the edge of those (SEAM_DRIFT a px off it a step). All past it
+// is cleared and the piece cropped to what is left. A side within
+// SEAM_REACH of the sheet's own edge keeps the sheet's edge. Such a piece
+// keeps only SEAM_KEEP px round its own island (the specks of its
+// neighbours' leaves left on its side of a seam go).
+//
+const SEAM_REACH = 24
+const SEAM_KEEP = 6
+const SEAM_FREE = 0.2
+const SEAM_DRIFT = 0.0005
+const SIDES = [
+  { edge: 'x1', from: 'y1', to: 'y2', across: 'x', back: true },
+  { edge: 'x2', from: 'y1', to: 'y2', across: 'x', back: false },
+  { edge: 'y1', from: 'x1', to: 'x2', across: 'y', back: true },
+  { edge: 'y2', from: 'x1', to: 'x2', across: 'y', back: false }
+]
 const SHEETS = {
   [SHEET.PLANTS]: { url: 'cave0/compact/plants.webp', alpha: [40, 200] },
   [SHEET.PLANTS2]: { url: 'cave0/compact/plants2.webp', alpha: [40, 200], isolate: { alpha: 20, keep: 4 } },
@@ -139,8 +167,8 @@ const SHEETS = {
   [SHEET.NEWT_BLIND]: { url: 'cave0/compact/triton_no_eyes.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
   [SHEET.SLUG]: { url: 'cave0/compact/slug.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
   [SHEET.JUMPERS]: { url: 'cave0/compact/jumpers.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
-  [SHEET.BIG]: { url: 'cave0/compact/plants_big.webp', alpha: [40, 200], checker: true, isolate: { alpha: 20, keep: SMALL_KEEP } },
-  [SHEET.BIG2]: { url: 'cave0/compact/plants_big2.webp', alpha: [40, 200], isolate: { alpha: 20, keep: SMALL_KEEP } },
+  [SHEET.BIG]: { url: 'cave0/compact/plants_big.webp', alpha: [40, 200], checker: true, isolate: { alpha: 20, keep: SEAM_KEEP }, seams: SEAM_REACH },
+  [SHEET.BIG2]: { url: 'cave0/compact/plants_big2.webp', alpha: [40, 200], isolate: { alpha: 20, keep: SEAM_KEEP }, seams: SEAM_REACH },
   [SHEET.FIELD_STONES]: { url: 'forest/compact/stones_ground.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } }
 }
 const BLOCK_URL = 'cave0/compact/ground_block.webp'
@@ -1121,11 +1149,6 @@ kitMoss0: [SHEET.SMALL, 33, 16, 245, 95],
   upC7: [SHEET.BIG, 580, 192, 296, 180],
   upC8: [SHEET.BIG, 858, 194, 292, 180],
   upC9: [SHEET.BIG, 1152, 192, 290, 180],
-  upC10: [SHEET.BIG, 6, 372, 208, 220],
-  upC11: [SHEET.BIG, 208, 372, 216, 220],
-  upC12: [SHEET.BIG, 584, 374, 218, 218],
-  upC13: [SHEET.BIG, 792, 374, 214, 214],
-  upC14: [SHEET.BIG, 1004, 372, 214, 228],
   upC15: [SHEET.BIG, 2, 800, 210, 170],
   upC16: [SHEET.BIG, 210, 812, 176, 158],
   upC17: [SHEET.BIG, 384, 802, 192, 164],
@@ -1441,21 +1464,25 @@ export function piece(name) {
   const spec = PIECES[name]
   const img = spec && sheets.get(spec[0])
   if (!img) return null
-  const [key, sx, sy, w, h] = spec
+  const key = spec[0]
   const sheet = SHEETS[key]
+  const cut = sheet.seams ? widened(img, spec, sheet.seams) : { x: spec[1], y: spec[2], w: spec[3], h: spec[4] }
+  const { w, h } = cut
   const canvas = document.createElement('canvas')
   canvas.width = w
   canvas.height = h
   const ctx = canvas.getContext('2d', { willReadFrequently: !img.getContext })
-  const image = cutPixels(img, ctx, sx, sy, w, h)
+  const image = cutPixels(img, ctx, cut.x, cut.y, w, h)
   sheet.soil && matchSoil(image.data, soilMatchOf(key), sheet.dewhite && whiteBand(name, w, h, sheet.dewhite))
   sheet.checker && clearChecker(image.data, w, h)
   sheet.alpha && remapAlpha(image.data, sheet.alpha)
   sheet.sharpen && sharpenFades(image.data, sheet.sharpen)
+  sheet.seams && SIDES.forEach(side => cut.open[side.edge] && parted(image.data, cut, side, sheet))
   sheet.isolate && isolate(image.data, w, h, sheet.isolate)
   ctx.putImageData(image, 0, 0)
-  pieces.set(name, canvas)
-  return canvas
+  const out = sheet.seams ? cropped(canvas, image.data) : canvas
+  pieces.set(name, out)
+  return out
 }
 
 /**
@@ -1485,22 +1512,26 @@ export function scaledPiece(name, scale, flip = false) {
 }
 
 /**
- * A piece's own height on its sheet (the most it may be drawn at).
+ * A piece's own height on its sheet (the most it may be drawn at; a
+ * piece parted along seams: as cut).
  * @param {string} name - PIECES key
  * @returns {number}
  */
 export function naturalHeight(name) {
-  return PIECES[name]?.[4] ?? 0
+  return seamed(name)?.height ?? PIECES[name]?.[4] ?? 0
 }
 
 /**
- * Width a piece gets when drawn at a given height (its aspect kept).
+ * Width a piece gets when drawn at a given height (its aspect kept; a
+ * piece parted along seams: as cut, once its sheet is loaded).
  * @param {string} name - PIECES key
  * @param {number} h - Drawn height
  * @returns {number}
  */
 export function widthAt(name, h) {
   const spec = PIECES[name]
+  const src = seamed(name)
+  if (src) return h * src.width / src.height
   return spec ? h * spec[3] / spec[4] : 0
 }
 
@@ -1729,6 +1760,114 @@ function isolate(data, w, h, opts) {
   for (let p = 0; p < w * h; p++) own[p] = label[p] === best ? 1 : 0
   const kept = dilate(dilate(own, w, h, opts.keep, 1, w), w, h, opts.keep, w, 1)
   for (let p = 0; p < w * h; p++) kept[p] || (data[p * RGBA + 3] = 0)
+}
+//
+// A piece of a sheet with seams, as cut (null for any other piece, or
+// before its sheet is loaded).
+//
+function seamed(name) {
+  const spec = PIECES[name]
+  return spec && SHEETS[spec[0]].seams && sheets.has(spec[0]) ? piece(name) : null
+}
+//
+// The rect a seamed piece is cut from (see SEAM_REACH): its box and
+// `reach` px round it, within the sheet; its box in it, and which of its
+// sides lie far enough off the sheet's edge to be parted along a seam.
+//
+function widened(img, spec, reach) {
+  const [, sx, sy, sw, sh] = spec
+  const x = Math.max(0, sx - reach)
+  const y = Math.max(0, sy - reach)
+  const x2 = Math.min(img.width, sx + sw + reach)
+  const y2 = Math.min(img.height, sy + sh + reach)
+  const box = { x1: sx - x, y1: sy - y, x2: sx + sw - x, y2: sy + sh - y }
+  const open = { x1: box.x1 >= reach, y1: box.y1 >= reach, x2: x2 - x - box.x2 >= reach, y2: y2 - y - box.y2 >= reach }
+  return { x, y, w: x2 - x, h: y2 - y, box, open, reach }
+}
+//
+// Clears all past one side's seam (see SEAM_REACH): the seam's cost a px
+// laid out step by step along the side (rows of the band across it), the
+// cheapest path through them, and every px from it outward gone.
+//
+function parted(data, cut, side, sheet) {
+  const { w, h, box, reach } = cut
+  const across = side.across === 'x'
+  const steps = across ? h : w
+  const edge = box[side.edge]
+  const lo = Math.max(0, edge - reach)
+  const band = Math.min(across ? w : h, edge + reach) - lo
+  const cost = new Float32Array(steps * band)
+  for (let s = 0; s < steps; s++) {
+    const weight = s >= box[side.from] && s < box[side.to] ? 1 : SEAM_FREE
+    for (let b = 0; b < band; b++) {
+      const p = across ? s * w + lo + b : (lo + b) * w + s
+      cost[s * band + b] = (data[p * RGBA + 3] >= sheet.isolate.alpha ? weight : 0) + Math.abs(lo + b - edge) * SEAM_DRIFT
+    }
+  }
+  const path = seamThrough(cost, steps, band)
+  for (let s = 0; s < steps; s++) {
+    const at = lo + path[s]
+    const from = side.back ? 0 : at
+    const to = side.back ? at : (across ? w : h) - 1
+    for (let c = from; c <= to; c++) data[(across ? s * w + c : c * w + s) * RGBA + 3] = 0
+  }
+}
+//
+// The cheapest path through a cost grid (steps × band), one cell a step,
+// moving at most one cell across from step to step; its cell each step.
+//
+function seamThrough(cost, steps, band) {
+  const acc = new Float32Array(steps * band)
+  const from = new Int8Array(steps * band)
+  acc.set(cost.subarray(0, band))
+  for (let s = 1; s < steps; s++) {
+    for (let b = 0; b < band; b++) {
+      const prev = (s - 1) * band + b
+      let best = acc[prev]
+      let move = 0
+      b > 0 && acc[prev - 1] < best && (move = -1)
+      move < 0 && (best = acc[prev - 1])
+      b < band - 1 && acc[prev + 1] < best && (move = 1)
+      move > 0 && (best = acc[prev + 1])
+      acc[s * band + b] = cost[s * band + b] + best
+      from[s * band + b] = move
+    }
+  }
+  const path = new Int32Array(steps)
+  let b = 0
+  for (let i = 1; i < band; i++) acc[(steps - 1) * band + i] < acc[(steps - 1) * band + b] && (b = i)
+  for (let s = steps - 1; s >= 0; s--) {
+    path[s] = b
+    b += from[s * band + b]
+  }
+  return path
+}
+//
+// A canvas cropped to its pixels that are not clear (itself when none of
+// its edge rows or columns is clear all through).
+//
+function cropped(canvas, data) {
+  const { width: w, height: h } = canvas
+  let x1 = w
+  let y1 = h
+  let x2 = -1
+  let y2 = -1
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (!data[(y * w + x) * RGBA + 3]) continue
+      x1 = Math.min(x1, x)
+      x2 = Math.max(x2, x)
+      y1 = Math.min(y1, y)
+      y2 = Math.max(y2, y)
+    }
+  }
+  if (x2 < 0 || (x1 === 0 && y1 === 0 && x2 === w - 1 && y2 === h - 1)) return canvas
+  const out = document.createElement('canvas')
+  out.width = x2 - x1 + 1
+  out.height = y2 - y1 + 1
+  out.getContext('2d', { willReadFrequently: true }).drawImage(canvas, x1, y1, out.width, out.height, 0, 0, out.width, out.height)
+  freeCanvas(canvas)
+  return out
 }
 //
 // Labels the solid island round `start` (8-connected); its size. `stack`

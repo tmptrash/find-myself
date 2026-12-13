@@ -1,6 +1,7 @@
 import { getRGB } from '../../../utils/helper.js'
 import * as Water from '../../../components/water.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
+import { noise1 } from '../../../utils/value-noise.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from '../utils/cave-atlas.js'
@@ -24,7 +25,7 @@ import { LANTERN_H, LANTERN_PIECE, footYOn } from './cave-lantern.js'
 // to the right and down to its lake, as the level itself has it — and
 // baked once per live k. Nothing of it is drawn before show().
 //
-const SPRITE = 'cave0-peek-v5'
+const SPRITE = 'cave0-peek-v6'
 const GRAIN_SEED = 9500
 const HALF = 0.5
 //
@@ -34,10 +35,10 @@ const HALF = 0.5
 // takes). The hollow cut from it is the cave's own open space there — its
 // air and its lake's water, read every CELL px (Surface.isOpenAir,
 // Ground.waterColumns) — with RIM px of the cave's own earth left round
-// it (its floor, its walls) — RIM px, more or less by RIM_VARY (waves of
-// three sizes, px high and px long each, running each its own slant
-// across the picture: no two stretches of the edge alike), never under
-// RIM_LEAST px — under a roof of the
+// it (its floor, its walls) — RIM px, more or less by RIM_VARY (value
+// noise of three sizes, px high and px long each, running each its own
+// slant across the picture: no two stretches of the edge alike), never
+// under RIM_LEAST px — under a roof of the
 // forest's earth: the hall's real ceiling lies far over the forest's own
 // lake, so the hollow's top is a line ROOF.up px over the hole by it
 // (the real ceiling with the hole under that), falling ROOF.fall px a px
@@ -46,9 +47,13 @@ const HALF = 0.5
 // under the burrow of the forest's shore tree (from dip.from to dip.to px
 // past the hole, eased over dip.ease px at either end: the burrow's floor
 // hangs under the hole's own height there), and ragged by ROOF.rough (px
-// high, px long each: waves of five sizes laid over one another, from
-// long swells to small notches — no stretch of it a straight line, its
-// level run past ROOF.most too). Round all of the hollow — its roof, its walls,
+// high, px long each: value noise of four sizes laid over one another,
+// from long swells to small notches — no stretch of it a straight line,
+// its level run past ROOF.most too), only ever down from that line (the
+// picture's top lies just over it: no straight cut of the picture's own
+// top in it) and all of them together less than ROOF.up (it never comes
+// down to the hole's lip). Round all
+// of the hollow — its roof, its walls,
 // its floor, the way in at its top left too — lies a crumbly rim of
 // earth as round that burrow (CRUST; CAVE_CFG.peek): at every px cell of
 // its edge a round of the rim's body CRUST.r..+range px round CRUST.out
@@ -64,9 +69,9 @@ const TILE_W = 1024
 const CELL = 4
 const RIM = 24
 const RIM_LEAST = 6
-const RIM_VARY = [{ amp: 11, len: 74, seed: 2.3, slant: 0.6 }, { amp: 6, len: 23, seed: 6.1, slant: -0.8 }, { amp: 3, len: 9, seed: 4.4, slant: 1.3 }]
+const RIM_VARY = [{ amp: 11, len: 74, seed: 23, slant: 0.6 }, { amp: 6, len: 23, seed: 61, slant: -0.8 }, { amp: 3, len: 9, seed: 44, slant: 1.3 }]
 const DIAGONAL = Math.SQRT2
-const ROOF = { up: 62, fall: 0.19, most: 230, from: 80, dip: { from: 400, to: 1080, more: 120, ease: 140 }, rough: [{ amp: 30, len: 170, seed: 1.7 }, { amp: 20, len: 61, seed: 3.1 }, { amp: 12, len: 23, seed: 8.7 }, { amp: 6, len: 9, seed: 5.3 }, { amp: 3, len: 4, seed: 2.2 }] }
+const ROOF = { up: 62, fall: 0.19, most: 230, from: 80, dip: { from: 400, to: 1080, more: 120, ease: 140 }, rough: [{ amp: 24, len: 170, seed: 17 }, { amp: 15, len: 61, seed: 31 }, { amp: 9, len: 23, seed: 87 }, { amp: 4, len: 9, seed: 53 }] }
 const CRUST = { r: 5.5, range: 3, out: 5, lumps: 2.4, deep: 11, lump: 1.3, range2: 2.2, lit: 0.4, seed: 9511 }
 const EDGE_ALPHA = 128
 const RGBA = 4
@@ -289,8 +294,15 @@ function chamfer(far, cw, ch) {
 // The rim's width at a cave point (see RIM_VARY).
 //
 function rimAt(x, y) {
-  const vary = RIM_VARY.reduce((sum, wave) => sum + Layout.profileNoise((x + y * wave.slant) / wave.len, wave.seed) * wave.amp, 0)
+  const vary = RIM_VARY.reduce((sum, wave) => sum + ragged(x + y * wave.slant, wave), 0)
   return Math.max(RIM_LEAST, RIM + vary)
+}
+//
+// One wave of value noise along a line at a px point: -amp … amp, a
+// lattice step every len px.
+//
+function ragged(v, wave) {
+  return (noise1(v / wave.len, wave.seed) * 2 - 1) * wave.amp
 }
 //
 // The crumbly rim round the hollow (see CRUST): at every cell of the
@@ -369,6 +381,6 @@ function roofAt(x) {
   const past = x - Layout.ENTRY_X
   const dip = ROOF.dip
   const under = Math.max(0, Math.min(1, (past - dip.from) / dip.ease, (dip.to - past) / dip.ease))
-  const rough = ROOF.rough.reduce((sum, wave) => sum + Layout.profileNoise(x / wave.len, wave.seed) * wave.amp, 0)
+  const rough = Math.abs(ROOF.rough.reduce((sum, wave) => sum + ragged(x, wave), 0))
   return Layout.ENTRY_Y - ROOF.up + Math.min(ROOF.most, Math.max(0, past - ROOF.from) * ROOF.fall) + dip.more * under * under * (3 - 2 * under) + rough
 }

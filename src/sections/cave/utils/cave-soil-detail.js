@@ -15,9 +15,12 @@ import * as Layout from './cave-layout.js'
 //   STRATA_ALPHA strong);
 // - clods (CLODS a px of its width): many near the top, fewer the deeper
 //   (their depth under it drawn out of an even spread, CLOD_DEPTH px on
-//   the average), CLOD_R..+RANGE px round, each lit at its top left
-//   (CLOD_LIT of its radius off its middle) and shaded under its bottom
-//   right (its shade CLOD_SHADE of its radius off);
+//   the average), CLOD_R..+RANGE px round — most of them small, a few
+//   big (the range's share to the power CLOD_R_SKEW) —, up to CLOD_SQUASH
+//   flatter than round, turned any way, CLOD_ALPHA more or less by
+//   CLOD_ALPHA_VARY of it; each lit at its top left (CLOD_LIT of its
+//   radius off its middle) and shaded under its bottom right (its shade
+//   CLOD_SHADE of its radius off);
 // - small pits (one a PIT_AREA px²: a dark hollow PIT_R..+RANGE px round,
 //   a lit lip under it) and grains (GRAINS a px of its width, near the
 //   top as the clods: a px light or dark);
@@ -46,8 +49,11 @@ const STRATA_W = 1.2
 const STRATA_STEP = 4
 const CLODS = 1.8
 const CLOD_DEPTH = 40
-const CLOD_R = 0.8
-const CLOD_R_RANGE = 1.7
+const CLOD_R = 0.6
+const CLOD_R_RANGE = 3.8
+const CLOD_R_SKEW = 3.6
+const CLOD_SQUASH = 0.4
+const CLOD_ALPHA_VARY = 0.35
 const CLOD_LIT = 0.4
 const CLOD_SHADE = 0.36
 const CLOD_ALPHA = 0.32
@@ -151,15 +157,18 @@ function paintClods(ctx, rng, layer, open) {
   for (let n = 0; n < count; n++) {
     const i = Math.floor(rng() * layer.surface.length)
     const top = layer.surface[i]
-    const r = CLOD_R + rng() * CLOD_R_RANGE
+    const r = CLOD_R + Math.pow(rng(), CLOD_R_SKEW) * CLOD_R_RANGE
     const deep = -Math.log(1 - rng()) * CLOD_DEPTH
+    const squash = 1 - rng() * CLOD_SQUASH
+    const turn = rng() * Math.PI
+    const strength = 1 + (rng() * 2 - 1) * CLOD_ALPHA_VARY
     if (!open[i]) continue
-    ctx.globalAlpha = CLOD_ALPHA * open[i]
+    ctx.globalAlpha = CLOD_ALPHA * strength * open[i]
     const x = layer.x + i
     const y = top + deep + r
-    disc(ctx, x + r * CLOD_SHADE, y + r * CLOD_SHADE, r, C.clodDark)
-    disc(ctx, x, y, r, C.clod)
-    disc(ctx, x - r * CLOD_LIT, y - r * CLOD_LIT, r * HALF, C.clodLight)
+    blob(ctx, x + r * CLOD_SHADE, y + r * CLOD_SHADE, r, squash, turn, C.clodDark)
+    blob(ctx, x, y, r, squash, turn, C.clod)
+    blob(ctx, x - r * CLOD_LIT, y - r * CLOD_LIT, r * HALF, squash, turn, C.clodLight)
   }
   ctx.globalAlpha = 1
 }
@@ -264,5 +273,14 @@ function disc(ctx, x, y, r, color) {
   ctx.fillStyle = color
   ctx.beginPath()
   ctx.arc(x, y, r, 0, TAU)
+  ctx.fill()
+}
+//
+// A disc r px round flattened to `squash` of its height, turned by `turn`.
+//
+function blob(ctx, x, y, r, squash, turn, color) {
+  ctx.fillStyle = color
+  ctx.beginPath()
+  ctx.ellipse(x, y, r, r * squash, turn, 0, TAU)
   ctx.fill()
 }

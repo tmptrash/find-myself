@@ -10,15 +10,15 @@ import * as CaveLake from '../utils/cave-lake.js'
 // lake's bed near the right bank — a body in a ring of leaves, two eyes,
 // and a stalk up from it with a funnel on top, its nose.
 //
-// Asleep it is a plant: its eyes shut (lids drawn over them), the funnel
-// narrowed, its rim held just under the water's line, its stalk swaying it
-// slowly to and fro. A school of fish gathering over it (or a fish
-// leaping near it at the swarm's fireflies) wakes it: its eyes open
-// (pupils drawn, on the nearest fish), its stalk grows up (more of its
-// ringed middle shows) till the funnel's rim stands just out of the water,
-// and whenever a fish leaps near it at the swarm's fireflies (it heeds no
-// other leap: a fish snapping at a lone firefly it lets be), it picks that
-// one fish and follows its flight with its funnel
+// Hidden it is a plant: its stalk drawn all the way in (as long as it is
+// painted), its narrowed funnel deep under the water just over its body,
+// its eyes shut (lids drawn over them), its stalk swaying it slowly to and
+// fro. Only fish leaping at the swarm's fireflies near it (a school in a
+// frenzy; a fish snapping at a lone firefly it lets be) bring it up: its
+// eyes open (pupils drawn, on the nearest fish), its stalk grows up (more
+// of its ringed middle shows) till the funnel's rim stands just out of the
+// water, and whenever a fish leaps near it at the swarm's fireflies it
+// picks that one fish and follows its flight with its funnel
 // till it has it: the funnel rising out of the water, opening wider and
 // going to and fro under where the fish will come down, the stalk leaning
 // under it. The fish drops into the funnel like a ball into a basket: once
@@ -27,14 +27,16 @@ import * as CaveLake from '../utils/cave-lake.js'
 // it is all gone inside; the funnel opens wide with a gulp, popping up,
 // its teeth showing; then it chews
 // (the funnel squeezing in and out), then swallows — a lump running down
-// its throat to its body. Once the fish have gone from round it a while
-// it sinks back, narrows its funnel and shuts its eyes.
+// its throat to its body. Once no fish has leapt near it for a good while
+// it draws its stalk back in deep, narrows its funnel and shuts its eyes.
 //
-// The hero dropping into its funnel (even while it is busy with a fish:
-// that one goes down at once; even asleep, its rim under the water: he
-// comes down on it before he is in the lake) it grabs (drawn in front of it,
-// his lower half gone in it past the mouth's near lip), shakes him to and fro and spits him out up and to the right, over
-// onto the right bank (the level throws him: ctx.onSpit).
+// The hero dropping into its funnel while it is up (even while it is busy
+// with a fish: that one goes down at once; even while it is still rising
+// and he, sinking, comes down on its rim under the water) it grabs (drawn
+// in front of it, his lower half gone in it past the mouth's near lip),
+// shakes him to and fro and spits him out up and to the right, over onto
+// the right bank (the level throws him: ctx.onSpit). Hidden deep, or
+// drawing back in, it lets him be.
 //
 const SPRITE = 'cave0-trumpet'
 const GRAIN_SEED = 9700
@@ -114,16 +116,16 @@ const SHINE_ALPHA = 0.14
 const WHITE_ALPHA = 0.45
 const OVER_ALPHA = 0.8
 //
-// Rising and sinking: the stalk grows (lift 0..1) at LIFT_RATE per s till
-// the rim stands RIM_UP px out of the water, asleep it sinks till the rim
-// is SLEEP_UNDER px under it; its eyes open and shut at
-// LID_RATE; the funnel's width eases at CUP_RATE between NARROW asleep, 1
-// awake and WIDE while it follows a leaping fish. Eating (or holding the
+// Rising and hiding: the stalk grows (lift 0..1) at LIFT_RATE per s till
+// the rim stands RIM_UP px out of the water, and hiding draws back in as
+// fast (lift 0: as long as it is painted, the funnel deep under the
+// water); its eyes open and shut at
+// LID_RATE; the funnel's width eases at CUP_RATE between NARROW hidden, 1
+// up and WIDE while it follows a leaping fish. Eating (or holding the
 // hero), it holds its funnel EAT_UP px higher out of the water (eased at
 // EAT_RATE), its teeth seen over the water.
 //
 const RIM_UP = 4
-const SLEEP_UNDER = 28
 const EAT_UP = 30
 const EAT_RATE = 14
 const LIFT_RATE = 0.9
@@ -148,24 +150,20 @@ const GULP_WIDE = 1.4
 const GULP_TIME = 0.35
 const GULP_RATE = 16
 //
-// Asleep its stalk sways: the funnel goes SWAY px to either side at
+// Hidden its stalk sways: the funnel goes SWAY px to either side at
 // SWAY_HZ, the stalk leaning under it (none at its foot); the sway eases in
-// and out at SWAY_RATE per s as it falls asleep and wakes.
+// and out at SWAY_RATE per s as it hides and comes up.
 //
 const SWAY = 4
 const SWAY_HZ = 0.22
 const SWAY_RATE = 1.5
 //
-// Waking: a school about it — WAKE_FISH fish or more within WAKE_R px of
-// it along the lake (not only right over it: it rises for fish a good way
-// off), over its body and in the upper WAKE_DEPTH px of the water —, or
-// any leaping within WAKE_R; it sleeps again SLEEP_AFTER s after the last
-// of that.
+// Coming up: a fish leaping at the swarm within WAKE_R px of it along the
+// lake (not only right over it: it rises for a frenzy a good way off); it
+// hides again SLEEP_AFTER s after the last such leap.
 //
-const WAKE_FISH = 2
 const WAKE_R = 320
-const WAKE_DEPTH = 200
-const SLEEP_AFTER = 2.5
+const SLEEP_AFTER = 12
 //
 // Chewing, its round mouth goes flat into an oval and back with each
 // bite: the funnel CHEW_WIDE times CHEW_SQUEEZE wider, CHEW_CLOSE times it
@@ -270,8 +268,6 @@ export function create(cfg) {
   const bodyTop = foot - (atlas ? atlas.h - BODY_ROW : 0) * SCALE
   const restRim = bodyTop - STALK_REST - (THROAT_ROWS - RIM_ROW) * SCALE
   const reach = Math.max(0, restRim - (Layout.LAKE_SURFACE_Y - RIM_UP))
-  const sleepRim = bodyTop - STALK_REST - (THROAT_ROWS - CUP_ROWS) * SCALE - (CUP_ROWS - RIM_ROW) * SCALE * NARROW
-  const sleepLift = reach > 0 ? Math.max(0, Math.min(1, (sleepRim - (Layout.LAKE_SURFACE_Y + SLEEP_UNDER)) / reach)) : 0
   const inst = {
     k,
     lake,
@@ -279,10 +275,9 @@ export function create(cfg) {
     foot,
     bodyTop,
     reach,
-    sleepLift,
     state: STATE.SLEEP,
     stateT: 0,
-    lift: sleepLift,
+    lift: 0,
     sway: 1,
     swayT: 0,
     follow: 0,
@@ -328,8 +323,8 @@ export function create(cfg) {
 }
 
 /**
- * Runs it on: waking and sleeping, its stalk, eyes and funnel easing, a
- * catch, its chewing and swallowing.
+ * Runs it on: coming up for leaping fish and hiding deep again, its stalk,
+ * eyes and funnel easing, a catch, its chewing and swallowing.
  * @param {Object} inst - Trumpeter instance
  * @param {Object} ctx
  * @param {Array<Object>} ctx.school - The lake's fish
@@ -355,7 +350,7 @@ export function onUpdate(inst, ctx, dt = inst.k.dt()) {
   inst.state === STATE.CHEW && inst.stateT >= CHEW_TIME && setState(inst, STATE.SWALLOW)
   inst.state === STATE.SWALLOW && inst.stateT >= SWALLOW_TIME && setState(inst, inst.awakeFor > 0 ? STATE.AWAKE : STATE.SLEEP)
   const asleep = inst.state === STATE.SLEEP
-  inst.lift += Math.max(-LIFT_RATE * dt, Math.min(LIFT_RATE * dt, (asleep ? inst.sleepLift : 1) - inst.lift))
+  inst.lift += Math.max(-LIFT_RATE * dt, Math.min(LIFT_RATE * dt, (asleep ? 0 : 1) - inst.lift))
   inst.sway += Math.max(-SWAY_RATE * dt, Math.min(SWAY_RATE * dt, (asleep ? 1 : 0) - inst.sway))
   inst.swayT += dt
   inst.lid += Math.max(-LID_RATE * dt, Math.min(LID_RATE * dt, (asleep ? 1 : 0) - inst.lid))
@@ -374,9 +369,10 @@ export function onUpdate(inst, ctx, dt = inst.k.dt()) {
 }
 
 /**
- * Whether it takes the hero now: asleep or awake, its rim out of the
- * water or under it (or busy with a fish: catching, chewing or swallowing
- * it) — not while it holds him already —, his feet falling through its
+ * Whether it takes the hero now: only while it is up for leaping fish
+ * (its rim out of the water, or still rising under it; or busy with a
+ * fish: catching, chewing or swallowing it) — not hidden deep or drawing
+ * back in, nor while it holds him already —, his feet falling through its
  * rim over its mouth.
  * @param {Object} inst - Trumpeter instance
  * @param {number} x - Hero X
@@ -385,8 +381,8 @@ export function onUpdate(inst, ctx, dt = inst.k.dt()) {
  * @returns {boolean}
  */
 export function takes(inst, x, feetY, prevFeetY) {
+  if (inst.state === STATE.HOLD || inst.state === STATE.SLEEP) return false
   const rim = rimY(inst)
-  if (inst.state === STATE.HOLD) return false
   return Math.abs(x - (inst.x + inst.follow)) < MOUTH.rx * SCALE * inst.cup * TAKE_SHARE && prevFeetY <= rim && feetY >= rim
 }
 
@@ -605,17 +601,15 @@ function setState(inst, state) {
   inst.stateT = 0
 }
 //
-// The fish round it: whether they wake it (or keep it awake), the one
-// leaping nearest it, and the nearest one's head (for its eyes).
+// The fish round it: whether a leap near it brings it up (or keeps it up),
+// the one leaping nearest it, and the nearest one's head (for its eyes).
 //
 function nearFish(inst, ctx) {
-  let count = 0
   let leaper = null
   let leapD = LEAP_NEAR
   let nearest = null
   let best = Infinity
-  const surface = Layout.LAKE_SURFACE_Y
-  let leapWake = false
+  let wake = false
   ctx.school.forEach(fish => {
     const leap = ctx.leapOf(fish)
     const head = leap ?? ctx.headOf(fish)
@@ -625,14 +619,13 @@ function nearFish(inst, ctx) {
       leapD = dx
       leaper = fish
     }
-    leap && dx < WAKE_R && (leapWake = true)
-    !leap && dx < WAKE_R && head.y < inst.bodyTop && head.y < surface + WAKE_DEPTH && count++
+    leap && dx < WAKE_R && (wake = true)
     const d = Math.hypot(head.x - inst.x, head.y - inst.bodyTop)
     if (d >= best) return
     best = d
     nearest = head
   })
-  return { wake: count >= WAKE_FISH || leapWake, leaper, nearest }
+  return { wake, leaper, nearest }
 }
 //
 // The fish it follows, coming down over its funnel, drops into it: its

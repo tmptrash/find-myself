@@ -72,7 +72,7 @@ export function disposeActiveEngineForHotReload() {
 }
 
 /**
- * Scene currently on screen (updated just before k.go).
+ * Scene to resume after a reboot, including a menu still loading.
  * @returns {string|null}
  */
 export function getActiveSceneName() {

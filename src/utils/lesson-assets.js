@@ -193,7 +193,17 @@ export async function goToMenuAfterAssets(k) {
     BootLoader.showLoader()
     BootLoader.setLoaderBarPct(0)
   }
-  rebake && await rebakeMenu(k)
+  //
+  // The first tap on ready also requests fullscreen. If the viewport
+  // changes during the bake, the resize must start in menu. The old
+  // canvas is then gone and only the reboot may enter the scene.
+  //
+  if (rebake) {
+    setActiveSceneName('menu')
+    await rebakeMenu(k)
+    if (!k.canvas.isConnected) return
+    BootLoader.setLoaderBarPct(LOADER_DONE_BAR_PCT)
+  }
   return prepareSceneAssetsThenEnterScene(k, 'menu', rebake ? hideLoaderOnceShown : undefined, {
     retainLoader: modeChanging
   })
@@ -241,17 +251,19 @@ function levelReady(sceneName) {
 //
 async function rebakeMenu(k) {
   BootLoader.followLoads(LOADER_START_BAR_PCT, MENU_LOADS_BAR_PCT)
-  await BootLoader.yieldForGpu(LOADER_YIELD_FRAMES)
-  await prewarmMenuAssets(k)
-  BootLoader.stopFollowingLoads()
-  BootLoader.setLoaderBarPct(LOADER_DONE_BAR_PCT)
+  try {
+    await BootLoader.yieldForGpu(LOADER_YIELD_FRAMES)
+    if (k.canvas.isConnected) await prewarmMenuAssets(k)
+  } finally {
+    BootLoader.stopFollowingLoads()
+  }
 }
 //
 // Hides the loader once the entered scene has drawn its first frames.
 //
-async function hideLoaderOnceShown() {
+async function hideLoaderOnceShown(k) {
   await BootLoader.yieldForGpu(LOADER_YIELD_FRAMES)
-  BootLoader.hideLoader()
+  if (k.canvas.isConnected) BootLoader.hideLoader()
 }
 //
 // Scene name → asset pack id.

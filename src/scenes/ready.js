@@ -7,6 +7,7 @@ import * as BootLoader from '../utils/boot-loader.js'
 import { loadMenuArt } from './menu.js'
 import * as NoMouse from '../utils/no-mouse.js'
 import * as Fullscreen from '../utils/fullscreen.js'
+import { registerEngineTeardown } from '../utils/engine-teardown.js'
 import { unloadSprite } from '../utils/sprite-unload.js'
 import { loadHeroSprites, HERO_SPRITE_PREFIX, HERO_FEET_OFFSET_Y, heroLookSpriteName, heroWinkSpriteName, createRunLegs, drawRunningHero, createStandLegs, drawStandingHero } from '../components/hero.js'
 import { renderHintWithEnter, renderHintLine } from '../utils/touch-tap-button.js'
@@ -544,8 +545,18 @@ function setTreeRootScale(k, scale) {
 
 export function sceneReady(k) {
   k.scene('ready', () => {
-    const entry = { left: false }
-    k.onSceneLeave(() => (entry.left = true))
+    const entry = { left: false, stopInput: null }
+    //
+    // A fullscreen resize can replace the engine without a scene leave.
+    // Release the page controls in either case.
+    //
+    const leave = () => {
+      entry.left = true
+      entry.stopInput?.()
+      Fullscreen.setBackVisible(true)
+    }
+    k.onSceneLeave(leave)
+    registerEngineTeardown(leave)
     return build(entry).catch(error => {
       if (!entry.left) BootLoader.showStartupError(error)
     })
@@ -567,7 +578,6 @@ export function sceneReady(k) {
     // lead nowhere, so it goes at once, not after the waits.
     //
     Fullscreen.setBackVisible(false)
-    k.onSceneLeave(() => Fullscreen.setBackVisible(true))
     //
     // Wait for @font-face fonts to finish loading before any canvas text
     // sampling — FONT_WAIT_MS at the most: a stalled font request never
@@ -759,9 +769,11 @@ export function sceneReady(k) {
     // A left click goes to the menu too (the mouse itself stays hidden).
     //
     const stopMouse = NoMouse.onMousePress(exitToMenu)
-    k.onSceneLeave(() => {
+    entry.stopInput = () => {
       startGameInputCancel.cancel()
       stopMouse()
+    }
+    k.onSceneLeave(() => {
       //
       // Its screen-sized pictures are baked on every entry: they go off
       // the GPU with the scene, not stay there under the menu and levels.
@@ -1818,9 +1830,10 @@ function heroWatchSpriteName(spider) {
 //
 async function showReadyScreen(k) {
   await BootLoader.yieldForGpu(SHOWN_FRAMES)
+  if (!k.canvas.isConnected) return
   BootLoader.stopFollowingLoads()
   BootLoader.setLoaderBarPct(LOADER_DONE_PCT)
   await BootLoader.hideLoader()
-  if (!BootLoader.isLoaderVisible()) loadMenuArt(k).catch(ignoreLoadError)
+  if (k.canvas.isConnected && !BootLoader.isLoaderVisible()) loadMenuArt(k).catch(ignoreLoadError)
 }
 function ignoreLoadError() {}

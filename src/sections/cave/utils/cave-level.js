@@ -472,7 +472,8 @@ const Z_HERO_SEEN = Z_OVER_DARK + 0.01
 // the bubble would not fit the view: it reaches DREAM_REACH px right of
 // his middle and up over it; and only by the lake (DREAM_ZONE: the hall
 // over its water, from its left wall — the hero's start on its small
-// ledge too — to DREAM_BANK px out on its right bank).
+// ledge too — to DREAM_BANK px out on its right bank), and only till he
+// has crossed it (crossedLake): past it the hint tells him nothing new.
 //
 const DREAM_URL = 'cave0/compact/level_start.webp'
 const DREAM_SECTION = 'cave'
@@ -1592,11 +1593,12 @@ function updateJumpers(inst) {
 }
 //
 // The hero's dream (see DREAM_URL): it may come up while he stands in the
-// cave on his own and its bubble fits the view.
+// cave on his own, has not yet crossed the lake and its bubble fits the
+// view.
 //
 function updateDream(inst) {
   const char = inst.heroInst?.character
-  const about = !inst.dead && !inst.drown && !inst.inTrumpet && !FlyLift.isOn(inst.lift) && Boolean(char?.exists?.())
+  const about = !inst.dead && !inst.drown && !inst.inTrumpet && !inst.crossedLake && !FlyLift.isOn(inst.lift) && Boolean(char?.exists?.())
   DreamBubble.onUpdate(inst.dreamBubble, inst.k.dt(), about && isByLake(char.pos) && fitsDream(inst, char.pos))
 }
 //
@@ -3023,7 +3025,8 @@ function updateDrown(inst) {
 }
 //
 // The sinking hero comes down on the trumpeter's rim under the water (it
-// sleeps there, or rises), his feet through it over its mouth (wasY: his
+// rises there for leaping fish; hidden deep it lets him sink), his feet
+// through it over its mouth (wasY: his
 // middle a frame ago): it has him — he drowns no more, his body back, his
 // eyes open; it holds him as one dropped into it from over the water.
 //

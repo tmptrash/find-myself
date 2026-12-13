@@ -1,3 +1,4 @@
+import { prewarmMenuAssets } from '../scenes/menu.js'
 import { get } from './progress.js'
 import * as BootLoader from './boot-loader.js'
 import { getActiveSceneName, rebootEngineForScene } from './engine-switch.js'
@@ -48,6 +49,7 @@ async function rebootOnce() {
   try {
     const k = await rebootEngineForScene(sceneName)
     onEngineResolutionSwapped()
+    sceneName === 'menu' && await prewarmMenuAssets(k)
     await prepareSceneAssetsThenEnterScene(k, sceneName, undefined, { retainLoader: true })
   } finally {
     BootLoader.hideLoader()

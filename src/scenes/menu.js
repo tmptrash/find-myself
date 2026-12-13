@@ -1834,18 +1834,25 @@ function forgetPrewarm(k, promise) {
   menuPrewarming.get(k)?.promise === promise && menuPrewarming.delete(k)
 }
 //
-// The menu's bakes for one size (see prewarmMenuAssets).
+// The menu's bakes for one size (see prewarmMenuAssets). A fullscreen
+// resize can replace the canvas at any yield. Drop the remaining uploads
+// to the old engine as soon as it has been detached.
 //
 async function bakeMenuAssets(k, size) {
   await loadMenuArt(k)
+  if (!k.canvas.isConnected) return
   recomputeMenuBgLayout(k.width(), k.height())
   buildMenuNightSprite(k)
   await BootLoader.yieldForGpu(MENU_PREWARM_YIELD_FRAMES)
+  if (!k.canvas.isConnected) return
   loadMenuForestLayerSprites(k)
   await BootLoader.yieldForGpu(MENU_PREWARM_YIELD_FRAMES)
+  if (!k.canvas.isConnected) return
   await CaveMenuBg.prewarm(k, k.width(), k.height())
   await BootLoader.yieldForGpu(MENU_PREWARM_YIELD_FRAMES)
+  if (!k.canvas.isConnected) return
   await settledWithin(document.fonts?.load?.(`${MENU_HINT_SIZE}px ${MENU_TEXT_FONT}`), FONT_WAIT_MS)
+  if (!k.canvas.isConnected) return
   loadMenuAssets(k)
   menuPrewarmedSize.set(k, size)
 }

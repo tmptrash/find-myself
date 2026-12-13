@@ -1,7 +1,7 @@
 import * as BootLoader from "./utils/boot-loader.js"
 import { prepareSceneAssetsThenEnterScene } from "./utils/lesson-assets.js"
 import { bootEngine, RESOLUTION_MODE } from "./utils/game-engine.js"
-import { disposeActiveEngineForHotReload, setActiveEngine } from "./utils/engine-switch.js"
+import { disposeActiveEngineForHotReload, setActiveEngine, setActiveSceneName } from "./utils/engine-switch.js"
 import { installWindowResizeReboot } from "./utils/window-resize.js"
 import { prewarmMenuAssets } from "./scenes/menu.js"
 import * as NoMouse from "./utils/no-mouse.js"
@@ -82,6 +82,8 @@ async function boot() {
   // ready to be seen (a level's pictures in and its level built), then
   // goes.
   //
+  if (startScene === 'menu') setActiveSceneName(startScene)
   startScene.startsWith(LEVEL_SCENE_PREFIX) || await prewarmMenuAssets(k)
+  if (!k.canvas.isConnected) return
   await prepareSceneAssetsThenEnterScene(k, startScene, BootLoader.hideLoader, { retainLoader: true })
 }

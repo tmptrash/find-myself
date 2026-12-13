@@ -201,7 +201,7 @@ export function release(k) {
  */
 export async function prewarm(k, width, height) {
   if (Atlas.isLoaded()) await Backdrop.prewarm()
-  create({ k, width, height })
+  if (k.canvas.isConnected) create({ k, width, height })
 }
 
 /**

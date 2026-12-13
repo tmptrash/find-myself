@@ -11,12 +11,17 @@ import * as Layout from './cave-layout.js'
 // - patches of a darker or a lighter brown (one a PATCH_AREA px² of the
 //   layer, PATCH_R..+RANGE px round, PATCH_ALPHA strong at their middle):
 //   no stretch of it one tone;
-// - faint layers along its top (STRATA: each `deep` px under the top,
-//   wavering `wave` px over `len` px: a thin dark line, a lit one under it,
-//   STRATA_ALPHA strong) — never a whole line: only in pieces, where a
-//   value noise along it (STRATA_PIECE px a step, a seed a layer) is over
-//   STRATA_GAP, coming up over STRATA_SOFT of it (a line all along the
-//   slope read as drawn, not grown);
+// - faint layers along its top (STRATA: each about `deep` px under the
+//   top, wandering up to `wave` px off it over about `len` px — a value
+//   noise, finer ripples STRATA_RIPPLE of that over STRATA_RIPPLE_LEN of
+//   its length on it —, and every piece of it a little higher or lower
+//   than the next, up to STRATA_SHIFT px (a noise over STRATA_SHIFT_LEN
+//   px): a dark line, a lit one under it, STRATA_ALPHA strong, now thin,
+//   now thick — STRATA_W..+RANGE px by a noise over STRATA_W_LEN px) —
+//   never a whole line: only in pieces, where a value noise along it
+//   (STRATA_PIECE px a step, a seed a layer) is over STRATA_GAP, coming up
+//   over STRATA_SOFT of it (a line all along the slope, even and parallel
+//   to it, read as drawn, not grown);
 // - clods (CLODS a px of its width): many near the top, fewer the deeper
 //   (their depth under it drawn out of an even spread, CLOD_DEPTH px on
 //   the average), CLOD_R..+RANGE px round — most of them small, a few
@@ -49,12 +54,22 @@ const PATCH_ALPHA = 0.14
 const PATCH_LIGHT = 0.45
 const STRATA = [{ deep: 24, wave: 4, len: 70 }, { deep: 52, wave: 6, len: 110 }, { deep: 92, wave: 7, len: 150 }, { deep: 150, wave: 9, len: 190 }]
 const STRATA_ALPHA = 0.16
-const STRATA_W = 1.2
+const STRATA_W = 0.5
+const STRATA_W_RANGE = 2
+const STRATA_W_LEN = 26
+const STRATA_RIPPLE = 0.45
+const STRATA_RIPPLE_LEN = 0.22
+const STRATA_SHIFT = 6
+const STRATA_SHIFT_LEN = 34
 const STRATA_STEP = 4
 const STRATA_PIECE = 38
 const STRATA_GAP = 0.56
 const STRATA_SOFT = 0.12
 const STRATA_SEED = 61
+const STRATA_WAVE_SEED = 71
+const STRATA_RIPPLE_SEED = 81
+const STRATA_SHIFT_SEED = 91
+const STRATA_W_SEED = 101
 const CLODS = 1.8
 const CLOD_DEPTH = 40
 const CLOD_R = 0.6
@@ -131,26 +146,28 @@ function paintPatches(ctx, rng, layer) {
 // is not open (`open`: see openTops).
 //
 function paintStrata(ctx, layer, open) {
-  ctx.lineWidth = STRATA_W
   STRATA.forEach((band, n) => {
-    strataLine(ctx, layer, open, band, n, 0, C.strata)
-    strataLine(ctx, layer, open, band, n, STRATA_W, C.strataLit)
+    strataLine(ctx, layer, open, band, n, false, C.strata)
+    strataLine(ctx, layer, open, band, n, true, C.strataLit)
   })
   ctx.globalAlpha = 1
 }
 //
 // One line of a layer, a step at a time (each as strong as its piece is
-// there at its middle).
+// there at its middle, as thick as the line is there); the lit one
+// (`lit`) lies under the dark one by its thickness.
 //
-function strataLine(ctx, layer, open, band, n, down, color) {
+function strataLine(ctx, layer, open, band, n, lit, color) {
   ctx.strokeStyle = color
   let last = null
   for (let i = 0; i < layer.surface.length; i += STRATA_STEP) {
     const x = layer.x + i
-    const y = layer.surface[i] + band.deep + down + Math.sin(x / band.len * TAU + band.deep) * band.wave
+    const w = strataWidth(x - STRATA_STEP * HALF, n)
+    const y = layer.surface[i] + strataDepth(x, band, n) + (lit ? w : 0)
     const shown = open[i] ? pieceAt(x - STRATA_STEP * HALF, n) : 0
     if (last && shown > 0) {
       ctx.globalAlpha = STRATA_ALPHA * shown * Math.min(open[i], open[i - STRATA_STEP])
+      ctx.lineWidth = w
       ctx.beginPath()
       ctx.moveTo(last.x, last.y)
       ctx.lineTo(x, y)
@@ -158,6 +175,22 @@ function strataLine(ctx, layer, open, band, n, down, color) {
     }
     last = open[i] ? { x, y } : null
   }
+}
+//
+// How deep under the top a layer's line lies at a world x (see STRATA,
+// STRATA_RIPPLE, STRATA_SHIFT).
+//
+function strataDepth(x, band, n) {
+  const wander = (noise1(x / band.len, STRATA_WAVE_SEED + n) * 2 - 1) * band.wave
+  const ripple = (noise1(x / (band.len * STRATA_RIPPLE_LEN), STRATA_RIPPLE_SEED + n) * 2 - 1) * band.wave * STRATA_RIPPLE
+  const shift = (noise1(x / STRATA_SHIFT_LEN, STRATA_SHIFT_SEED + n) * 2 - 1) * STRATA_SHIFT
+  return band.deep + wander + ripple + shift
+}
+//
+// How thick a layer's line is at a world x (see STRATA_W).
+//
+function strataWidth(x, n) {
+  return STRATA_W + noise1(x / STRATA_W_LEN, STRATA_W_SEED + n) * STRATA_W_RANGE
 }
 //
 // How much of a layer's line shows at a world x (see STRATA_GAP).

@@ -374,15 +374,15 @@ const LOUSE_GLOW_R = 46
 const LOUSE_GLOW = 0.55
 const STAKE_HALF = 12
 //
-// The glowing pool takes the hero: a foot of his in it (either foot,
+// The glowing pool poisons the hero: a foot of his in it (either foot,
 // FOOT_DX px either side of his middle, FOOT_IN px under its surface) and
-// he is held — no control left, stopped where he is, his eyes darting
-// about, trembling — and GLOW_SCARE s after it touched him he breaks into
-// his fireflies.
+// he is doomed — still his own master: he wades on, walks out of it and
+// about its shore, and out of it his eyes dart about and he trembles —
+// and GLOW_DIE s after it touched him he breaks into his fireflies.
 //
 const FOOT_DX = 7
 const FOOT_IN = 1
-const GLOW_SCARE = 1.4
+const GLOW_DIE = 2.6
 //
 // The small lamp of the glowing pool's stalactite DRIP_LAMP_DOWN px under
 // its tip (GlowPool.dripLampOf).
@@ -1373,11 +1373,12 @@ function updateHero(inst, char) {
   // Pixel snap only on the ground: Kaplay steps physics at a fixed rate and
   // smooths the body between steps only while nothing else moves it, so
   // snapping in the air made jumps and falls stutter. Not while he rides
-  // the lurker's head, the pad plant's leaves or a strider: Kaplay carries
-  // him by their slow fractions of a pixel, which rounding would lose (or
-  // add), letting him creep along them.
+  // the lurker's head, the pad plant's leaves, a strider or the depths'
+  // stone sliding on: Kaplay carries him by their slow fractions of a
+  // pixel, which rounding would lose (or add), letting him creep along
+  // them.
   //
-  inst.heroInst.freePos = ridesLurker(inst) || ridesPads(inst) || Boolean(ridesStrider(inst))
+  inst.heroInst.freePos = ridesLurker(inst) || ridesPads(inst) || Boolean(ridesStrider(inst)) || ridesStone(inst)
   inst.thrown && settleThrow(inst, char)
   //
   // Wading in the pool, what of him goes into its banks is hidden
@@ -1400,7 +1401,7 @@ function updateHero(inst, char) {
   const held = (shows(inst, Layers.LAYER.PADS) && Pads.holds(inst.pads, x, feet)) || (shows(inst, Layers.LAYER.STRIDERS) && inst.striders.some(strider => Strider.holds(strider, x, feet)))
   if (Layout.isInLake(x, y) && !held) return startDrown(inst, char)
   if (Stakes.hits(inst.stakes, x, feet, STAKE_HALF)) return killHero(inst, Layout.STAKES.backX)
-  if (caughtByGlowPool(inst, char, x, feet)) return killHero(inst, Layout.GLOW_POOL.backX)
+  if (poisonedByGlowPool(inst, x, feet)) return killHero(inst, Layout.GLOW_POOL.backX)
   y > FALL_OUT_Y && killHero(inst)
 }
 //
@@ -1413,23 +1414,17 @@ function heroClipOf(inst, char) {
   return GlowPool.holds(inst.glowPool, char.pos.x, feet) ? inst.glowBank : null
 }
 //
-// The hero by the glowing pool (see GLOW_SCARE): a foot in it and he is
-// held (seizeInGlow), his eyes darting, trembling — whether it is time now
-// for him to break into his fireflies.
+// The hero by the glowing pool (see GLOW_DIE): once a foot of his has been
+// in it the time runs, his eyes darting, trembling while he is out of it —
+// whether it is time now for him to break into his fireflies.
 //
-function caughtByGlowPool(inst, char, x, feet) {
+function poisonedByGlowPool(inst, x, feet) {
   const pool = inst.glowPool
   const touches = GlowPool.holds(pool, x - FOOT_DX, feet - FOOT_IN) || GlowPool.holds(pool, x + FOOT_DX, feet - FOOT_IN)
   if (!touches && inst.glowFor === 0) return false
-  inst.glowFor === 0 && seizeInGlow(inst, char)
   inst.glowFor += inst.k.dt()
-  Hero.setPanic(inst.heroInst, true)
-  return inst.glowFor >= GLOW_SCARE
-}
-function seizeInGlow(inst, char) {
-  inst.heroInst.controlsDisabled = true
-  releaseGamePhysicalKeys()
-  char.vel.x = 0
+  Hero.setPanic(inst.heroInst, !touches)
+  return inst.glowFor >= GLOW_DIE
 }
 //
 // How long he has been all under the pool's water (see POOL_DROWN), his
@@ -3010,7 +3005,9 @@ function updateDrown(inst) {
   d.t += inst.k.dt()
   inst.drownLook = Hero.panicSprite(hero, inst.k.dt())
   inst.drownShake = Hero.panicShake(hero, inst.k.dt())
+  const was = hero.drownSinkY
   hero.drownSinkY = d.y + d.speed * d.t
+  if (takenSinking(inst, was)) return
   const top = hero.drownSinkY - Hero.HERO_BAKE_SPRITE_SIZE * HALF
   const bed = CaveLake.bedTopAt(inst.lake, d.x)
   if (top < bed && d.t < DROWN_MAX_TIME) return
@@ -3023,6 +3020,28 @@ function updateDrown(inst) {
   inst.dead = true
   inst.respawnAt = inst.k.time() + DROWN_RESPAWN_DELAY
   inst.k.shake(DEATH_SHAKE)
+}
+//
+// The sinking hero comes down on the trumpeter's rim under the water (it
+// sleeps there, or rises), his feet through it over its mouth (wasY: his
+// middle a frame ago): it has him — he drowns no more, his body back, his
+// eyes open; it holds him as one dropped into it from over the water.
+//
+function takenSinking(inst, wasY) {
+  const hero = inst.heroInst
+  const char = hero.character
+  const d = inst.drown
+  const feet = hero.drownSinkY + Layout.HERO_FEET_DY
+  if (!char?.exists?.() || !shows(inst, Layers.LAYER.TRUMPET) || !Trumpet.takes(inst.trumpet, d.x, feet, wasY + Layout.HERO_FEET_DY)) return false
+  inst.drown = null
+  inst.lakeDeath = false
+  hero.isDying = false
+  hero.controllable = true
+  Hero.setEyesClosed(hero, false)
+  char.use(inst.k.body())
+  char.moveTo(d.x, hero.drownSinkY)
+  grabByTrumpet(inst, char)
+  return true
 }
 //
 // How fast the hero sinks from where he fell in (see DROWN_MAX_TIME): his
@@ -3355,13 +3374,16 @@ function keepOnRide(inst, char) {
 // under his X held within the span: standing on the very edge of it (his
 // feet a px or two past its line's end — a strider's back) the step still
 // goes on with it and he with it — never left on a step standing still
-// over the water while it rows away from under him.
+// over the water while it rows away from under him. Where he is set on
+// whole px (not freePos: the depths' stone lying still) it rests him on
+// one, as still ground does (restTop): a fraction of a px off, he was
+// set into it and pushed out again frame by frame — he shivered on it.
 //
 function stepOnSpan(inst, span, x) {
   const y = Ground.walkOn(inst.stepPlatform, Math.max(span.x1, Math.min(span.x2, x)))
   if (y === null) return
   inst.step.width = span.x2 - span.x1
-  placeStep(inst.step, span.x1, y)
+  placeStep(inst.step, span.x1, inst.heroInst.freePos ? y : restTop(inst, y))
 }
 //
 // A platform's soil top as drawn where the hero could stand on it (null
@@ -4220,6 +4242,13 @@ function ridesLurker(inst) {
 function ridesPads(inst) {
   const char = inst.heroInst?.character
   return Boolean(char?.exists?.()) && inst.stepPlatform === Pads.crownLine(inst.pads) && char.curPlatform?.() === inst.step
+}
+//
+// Whether the hero stands on the depths' stone while it slides on.
+//
+function ridesStone(inst) {
+  const char = inst.heroInst?.character
+  return Boolean(char?.exists?.()) && inst.stepPlatform === inst.stone.line && char.curPlatform?.() === inst.step && !Stone.isStill(inst.stone)
 }
 //
 // The strider the hero stands on (on the step laid along its back), or

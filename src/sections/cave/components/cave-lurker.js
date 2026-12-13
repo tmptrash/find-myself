@@ -20,8 +20,8 @@ import * as Surface from '../utils/cave-surface.js'
 // bank, its mouth open, its eye on whoever is nearest. Something on the
 // bank coming near its edge (the hero or a runner) and its head comes up
 // toward the surface out by the bank's face (round its top corner, never
-// behind it), the nearer that one comes to the edge the nearer; one
-// on the bank's edge it strikes at: its head bursts out of the water by
+// behind it), the nearer that one comes to the edge the nearer; the hero
+// on the bank's edge, a runner anywhere on it, it strikes at: its head bursts out of the water by
 // the face (a splash), round the bank's top corner and onto the bank at
 // it, jaws wide, snatching it right off the bank. Caught, it is chewed
 // slowly, stuck in its jaws (drawn by the level between them): the hero
@@ -258,9 +258,10 @@ const SHAKE_HZ2 = 1.5
 //
 // Prey: the hero or a runner on the bank, from WATCH_REACH px short of the
 // lip's tip out to EDGE_PAST px past it, at most ABOVE px over the
-// surface: the nearer the tip the higher it rises (eased); within
-// STRIKE_REACH of the tip it strikes, always (resting, watching or still
-// sinking back). A strike: out of the hollow to the watching spot by the
+// surface: the nearer the tip the higher it rises (eased); at the hero
+// within STRIKE_REACH of the tip it strikes, at a runner anywhere there,
+// always (resting, watching or still sinking back; only the giant passing
+// keeps it down). A strike: out of the hollow to the watching spot by the
 // bank's face, then straight up past the bank's top corner, head up, to
 // VIA at OUT_SPEED px/s (OUT_DONE px off it is out) — never behind the
 // bank —, then at the prey at LUNGE_SPEED (a runner it pounces on from
@@ -935,23 +936,27 @@ function watchFish(inst, fish, dt) {
 }
 //
 // The prey on the bank nearest the lip's tip within reach (with how near:
-// 0 at WATCH_REACH, 1 within STRIKE_REACH; and whether it is at the edge),
-// or null — the hero first whenever he is at the edge.
+// 0 at WATCH_REACH, 1 within STRIKE_REACH; and whether it strikes at it),
+// or null — the hero first whenever he is at the edge, then any it strikes
+// at before one it only watches.
 //
 function nearestPrey(inst, ctx) {
   const hero = preyOn(PREY.HERO, ctx.hero, null)
   if (hero?.strike) return hero
   const all = [hero]
   ctx.runners.forEach(runner => ctx.runnerAbout(runner) && all.push(preyOn(PREY.RUNNER, runner.pos, runner)))
-  return all.reduce((best, c) => (c && (!best || c.share > best.share) ? c : best), null)
+  return all.reduce((best, c) => (c && (!best || Number(c.strike) > Number(best.strike) || (c.strike === best.strike && c.share > best.share)) ? c : best), null)
 }
 //
-// A point as prey if it is on the bank within reach of the lip's tip.
+// A point as prey if it is on the bank within reach of the lip's tip: the
+// hero it strikes at at its edge (STRIKE_REACH), a runner anywhere there
+// (WATCH_REACH: it pounces on one from over it, its neck reaches so far —
+// watched from under the water, one out on the bank was let be).
 //
 function preyOn(kind, p, runner) {
   if (!p || !onBank(p)) return null
   const share = Math.max(0, Math.min(1, (p.x - (Layout.BANK_TIP_X - WATCH_REACH)) / (WATCH_REACH - STRIKE_REACH)))
-  return { kind, x: p.x, y: p.y, runner, share, strike: p.x >= Layout.BANK_TIP_X - STRIKE_REACH }
+  return { kind, x: p.x, y: p.y, runner, share, strike: Boolean(runner) || p.x >= Layout.BANK_TIP_X - STRIKE_REACH }
 }
 function onBank(p) {
   return p.x > Layout.BANK_TIP_X - WATCH_REACH && p.x < Layout.BANK_TIP_X + EDGE_PAST && p.y < Layout.LAKE_SURFACE_Y && p.y > Layout.LAKE_SURFACE_Y - ABOVE

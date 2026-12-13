@@ -1,3 +1,4 @@
+import { noise1 } from './value-noise.js'
 //
 // Canvas2D rocky hill in the look of the forest reference: a heap of big
 // boulders makes most of the mass, a ragged moss blanket drapes over their
@@ -84,6 +85,19 @@ const HILL_SOIL_CRUMB_PX = 2
 const HILL_SOIL_CRUMB_ALPHA = 0.6
 const HILL_FOOT_SHADE_H = 26
 const HILL_FOOT_SHADE_ALPHA = 0.55
+//
+// Where a lake island's greenery stops over the water (greeneryMaxY) it is
+// never cut ruler-straight: the line wanders up off that Y by up to
+// GREENERY_RAG px — value noise over GREENERY_RAG_LEN px, finer ripples
+// GREENERY_RAG_FINE of that over GREENERY_RAG_FINE_LEN px — so the moss's
+// lower edge over the stones is torn, and the stones under it show no
+// level top.
+//
+const GREENERY_RAG = 8
+const GREENERY_RAG_LEN = 26
+const GREENERY_RAG_FINE = 0.35
+const GREENERY_RAG_FINE_LEN = 9
+const GREENERY_RAG_SEED = 17
 
 /**
  * Paints the boulder heap, its moss blanket and the clover at its foot.
@@ -101,7 +115,7 @@ const HILL_FOOT_SHADE_ALPHA = 0.55
  * @param {string} opts.colors.mid - Moss mid mass
  * @param {string} opts.colors.light - Sunlit clover
  * @param {string} opts.colors.glint - Rare bright specks
- * @param {number} [opts.greeneryMaxY] - Moss and clover stay above this Y (lake islands)
+ * @param {number} [opts.greeneryMaxY] - Moss and clover stay above about this Y, a torn line up off it (lake islands)
  * @param {boolean} [opts.erodedSoil] - Paint soil strata between the boulders and a dark foot (needs colors.soilTop / soil / soilDeep / soilLight)
  */
 export function drawMossyHillToCanvas(ctx, opts) {
@@ -121,7 +135,7 @@ export function drawMossyHillToCanvas(ctx, opts) {
   rocks.forEach(rock => paintRock(ctx, rock, rng, colors))
   opts.erodedSoil && paintFootShade(ctx, hill, colors.soilDeep)
   greeneryMaxY != null && ctx.save()
-  greeneryMaxY != null && clipGreeneryAbove(ctx, greeneryMaxY)
+  greeneryMaxY != null && clipGreeneryAbove(ctx, hill, greeneryMaxY)
   paintMoss(ctx, hill, moss, rng, colors)
   rocks.forEach(rock => rock.patch && paintRockMossPatch(ctx, rock, rng, colors))
   greeneryMaxY != null && ctx.restore()
@@ -471,24 +485,39 @@ function paintRockMossPatch(ctx, rock, rng, colors) {
   }
 }
 //
-// Irregular clumps poking above the top line so the crest is not a clean curve.
+// Keeps moss and clover above the water line on lake islands (stones may
+// go lower): over the torn line greeneryLineY, across the hill.
 //
-//
-// Keeps moss and clover above the water line on lake islands (stones may go lower).
-//
-function clipGreeneryAbove(ctx, maxY) {
+function clipGreeneryAbove(ctx, hill, maxY) {
   const span = 8192
+  const x1 = hill.x1 - HILL_BOUNDS_PAD
+  const x2 = hill.x2 + HILL_BOUNDS_PAD
   ctx.beginPath()
-  ctx.rect(-span, -span, span * 2, maxY + span)
+  ctx.moveTo(x1 - span, -span)
+  ctx.lineTo(x2 + span, -span)
+  ctx.lineTo(x2 + span, maxY)
+  for (let x = x2; x >= x1; x -= HILL_OUTLINE_STEP) ctx.lineTo(x, greeneryLineY(x, maxY))
+  ctx.lineTo(x1 - span, maxY)
+  ctx.closePath()
   ctx.clip()
 }
+//
+// The greenery's lower line at x (see GREENERY_RAG): maxY, or up off it.
+//
+function greeneryLineY(x, maxY) {
+  const rag = noise1(x / GREENERY_RAG_LEN, GREENERY_RAG_SEED) + GREENERY_RAG_FINE * noise1(x / GREENERY_RAG_FINE_LEN, GREENERY_RAG_SEED + 1)
+  return maxY - rag / (1 + GREENERY_RAG_FINE) * GREENERY_RAG
+}
+//
+// Irregular clumps poking above the top line so the crest is not a clean curve.
+//
 function paintTopTufts(ctx, hill, rng, colors, greeneryMaxY = null) {
   const count = Math.round((hill.x2 - hill.x1) * HILL_TOP_TUFTS_PER_PX)
   for (let i = 0; i < count; i++) {
     const x = hill.x1 + (hill.x2 - hill.x1) * (0.04 + rng() * 0.95)
     const r = HILL_TOP_TUFT_R_MIN + rng() * HILL_TOP_TUFT_R_RANGE
     const y = mossyHillTopY(hill, x) + r * 0.2
-    if (greeneryMaxY != null && y > greeneryMaxY) continue
+    if (greeneryMaxY != null && y > greeneryLineY(x, greeneryMaxY)) continue
     drawMossyTuftToCanvas(ctx, x, y, r, rng, colors)
   }
 }
@@ -504,7 +533,7 @@ function paintFootClover(ctx, hill, rng, colors, greeneryMaxY = null) {
     for (let i = 0; i < HILL_FOOT_LEAVES; i++) {
       const u = rng()
       const y = hill.floorY - u * h
-      if (greeneryMaxY != null && y > greeneryMaxY) continue
+      if (greeneryMaxY != null && y > greeneryLineY(x, greeneryMaxY)) continue
       leaves.push({
         x: x + (rng() - 0.5) * h * 1.6,
         y,

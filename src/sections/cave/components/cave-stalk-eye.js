@@ -307,7 +307,7 @@ const CULL_PAD = 80
 // round its stalk, loops, eye and the leaves at its foot (Foot.spanInto:
 // a rect round the stalk alone cut its leaves off upright, those past it
 // left dark), GLOW_PAD px out for its thorns and leaflets — down to its
-// root's top — never see-through: whole once the
+// foot, or to its lowest leaf on a slope — never see-through: whole once the
 // dark hides SEEN_TO of it at its middle (coming in from SEEN_FROM: where
 // the dark hides less, it is seen by the light there), as bright as its
 // roots' glow makes it in the dark (its colours dimmed toward that as the
@@ -911,30 +911,38 @@ export function enrage(inst) {
 }
 //
 // All of it as posed this frame (its loops and eye over all of it,
-// coiled), from its root's top on up (RootNet.TOP_IN).
+// coiled): its stalk from its root's top on up (RootNet.TOP_IN), its
+// leaves whole — on a slope the lower ones reach past that line, and cut
+// off there they ended in a level edge.
 //
 function drawWhole(inst) {
-  addPlant(inst)
+  const { batch, k } = inst
+  Foot.addBladesBehind(batch, inst.foot, inst.paint)
+  PolyBatch.flush(batch, k)
+  addStalkWhole(inst)
+  PolyBatch.flush(batch, k, 1, 0, inst.y - RootNet.TOP_IN)
+  addOverStalk(inst)
   inst.loopCount > 0 && addLoops(inst, true)
   inst.loopCount > 0 && addEye(inst)
-  PolyBatch.flush(inst.batch, inst.k, 1, 0, inst.y - RootNet.TOP_IN)
+  PolyBatch.flush(batch, k)
 }
 //
 // The world rect all of it lies in now (see GLOW_PAD).
 //
 function glowRect(inst) {
   const rect = inst.glowRect ??= { x: 0, y: 0, w: 0, h: 0 }
-  const box = inst.glowBox ??= { x1: 0, x2: 0, y1: 0 }
+  const box = inst.glowBox ??= { x1: 0, x2: 0, y1: 0, y2: 0 }
   box.x1 = inst.eye.x - inst.eye.r
   box.x2 = inst.eye.x + inst.eye.r
   box.y1 = inst.eye.y - inst.eye.r
+  box.y2 = inst.y
   for (let i = 0; i < inst.reach.length; i++) takeIn(box, inst.reach[i])
   for (let i = 0; i < inst.loopCount; i++) takeIn(box, inst.loops[i])
   Foot.spanInto(inst.foot, box)
   rect.x = box.x1 - GLOW_PAD
   rect.y = box.y1 - GLOW_PAD
   rect.w = box.x2 - box.x1 + GLOW_PAD * 2
-  rect.h = inst.y - rect.y
+  rect.h = box.y2 - rect.y
   return rect
 }
 function takeIn(box, p) {
@@ -1521,14 +1529,27 @@ function onDraw(inst) {
 // leaves at its foot, its loops' far halves and (holding nothing) its eye.
 //
 function addPlant(inst) {
+  Foot.addBladesBehind(inst.batch, inst.foot, inst.paint)
+  addStalkWhole(inst)
+  addOverStalk(inst)
+}
+//
+// Its stalk with its thorns, vein and leaflets.
+//
+function addStalkWhole(inst) {
   const { batch, paint: colors } = inst
-  Foot.addBladesBehind(batch, inst.foot, colors)
   smoothStalk(inst)
   inst.arm > 0 && addThorns(batch, inst.smooth, inst.wBase, inst.tipW, inst.thorns, colors)
   addStalk(batch, inst.smooth, inst.wBase, inst.tipW, colors, CONTOUR_PAD, LIGHT_FRAC)
   addStalkVein(batch, inst.smooth, inst.veinPts, inst.wBase, inst.tipW, VEIN_ON_SMOOTH, inst.seed, colors.stalkVein)
   inst.arm < 1 && addLeaflets(batch, inst.smooth, inst.wBase, inst.tipW, inst.leaflets, colors, 1 - inst.arm)
-  Foot.addBlades(batch, inst.foot, colors)
+}
+//
+// What lies over its stalk: the leaves at its foot in front of it, its
+// loops' near halves and, uncoiled, its eye.
+//
+function addOverStalk(inst) {
+  Foot.addBlades(inst.batch, inst.foot, inst.paint)
   addLoops(inst, false)
   inst.loopCount === 0 && addEye(inst)
 }

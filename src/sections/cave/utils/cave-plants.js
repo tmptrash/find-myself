@@ -192,13 +192,24 @@ const FLOAT_SHRINK = 0.6
 const LOW_SEED = 7350
 const ROOT_PREFIX = 'root'
 //
+// Pieces that grow nowhere: the hanging cushions of blue glowing bulbs
+// round grey rock (hangC0) and of pale bells over dark rock (hangC1) —
+// their painted rock reads as a stone stuck to the soil —, and the
+// jellyfish-like dome strung with beads (upD10), a hanging plant's look
+// on one growing up.
+//
+const LEFT_OUT = ['hangC0', 'hangC1', 'upD10']
+//
 // A root is drawn 1:1 with its picture as the game loads it (ROOT_SCALE:
 // the scale of roots.png's compact copy, scripts/compact-assets.js —
 // drawn bigger, a painting blown up, they looked soft): its size is its
-// own. One leaves ROOT_ROOM px of air under its tip at the least; else
-// another is tried (ROOT_TRIES of them at the most).
+// own. Only the pieces no taller than ROOT_MAX_H px so grow (the longest
+// ones, twice as thick, hung like a tree's trunk over the way). One leaves
+// ROOT_ROOM px of air under its tip at the least; else another is tried
+// (ROOT_TRIES of them at the most).
 //
 const ROOT_SCALE = 0.65
+const ROOT_MAX_H = 140
 const ROOT_ROOM = 90
 const ROOT_TRIES = 6
 //
@@ -248,12 +259,18 @@ const FRONT_SHARE = 1
 const FRONT_KINDS = ['sprout', 'tiny']
 //
 // The kit grows on the undersides too — under the ledges and the ceiling,
-// in front of the hero as on the tops: its pieces turned over, hanging
-// off the soil by their feet (turned), a patch every gap..+gapRange px
-// (KIT_CEILING: a moss cushion `moss` of them, leavesMin..+leavesRange
-// leafy plants, up to `sprouts` sprouts round it, spread as on a top).
+// in front of the hero as on the tops: a patch every gap..+gapRange px
+// (KIT_CEILING): a moss cushion (`moss` of them) turned over, hanging off
+// the soil by its foot (turned), and vinesMin..+vinesRange of the kit's
+// vines hanging from their tops (HANG_VINES: the ones painted that way;
+// VINE_SCALE world px per sheet px) within KIT_SPREAD px of it — none of
+// its leafy plants or sprouts turned upside down: they read as plants
+// grown the wrong way.
 //
-const KIT_CEILING = { gap: 34, gapRange: 56, moss: 0.8, leavesMin: 0, leavesRange: 1, sprouts: 2 }
+const KIT_CEILING = { gap: 34, gapRange: 60, moss: 0.8, vinesMin: 1, vinesRange: 1 }
+const KIT_VINE = 'kitVine'
+const VINE_SCALE = 0.46
+const HANG_VINES = [0, 1, 2, 3, 4, 5, 6, 11, 14, 19, 24].map(n => `${KIT_VINE}${n}`)
 //
 // On Layout.FRONT_GROWTH's stretch every plant standing on the top (its
 // foot within FRONT_GROWTH_NEAR px of it) grows in front of the hero, the
@@ -458,8 +475,8 @@ function clipTo(ctx, pts) {
 }
 //
 // Every plant: up on the tops (the kit's patches behind the bigger ones),
-// hanging in islands under the ledges and the ceiling (the kit turned over
-// under them too), sideways on the
+// hanging in islands under the ledges and the ceiling (the kit's moss and
+// vines under them too), sideways on the
 // walls and the ledges' free ends. The roots' bunches come first in the
 // list (painted behind everything).
 //
@@ -675,8 +692,8 @@ function bedsOf(p) {
       x1: x,
       x2: Math.min(to, x + len),
       bed,
-      names: bed.kinds.map(kind => pickSome(rng, kind.prefixes.flatMap(prefix => Atlas.pieceNames(prefix)))),
-      kitNames: Object.fromEntries([KIT_MOSS, KIT_LEAF, KIT_SPROUT].map(prefix => [prefix, pickSome(rng, Atlas.pieceNames(prefix))]))
+      names: bed.kinds.map(kind => pickSome(rng, kind.prefixes.flatMap(prefix => pieceNames(prefix)))),
+      kitNames: Object.fromEntries([KIT_MOSS, KIT_LEAF, KIT_SPROUT].map(prefix => [prefix, pickSome(rng, pieceNames(prefix))]))
     })
     last = at
     x += len + BED_GAP + rng() * BED_GAP_RANGE
@@ -784,7 +801,7 @@ function strayKind(rng) {
 // stone do not pile up past it) — if it can grow there.
 //
 function growKit(rng, out, prefix, x, top, bed = null) {
-  const names = bed?.kitNames[prefix] ?? Atlas.pieceNames(prefix)
+  const names = bed?.kitNames[prefix] ?? pieceNames(prefix)
   const name = names[Math.floor(rng() * names.length)]
   const h = kitHeight(rng, name, KIT_SCALES[prefix] ?? KIT_SCALE)
   const flip = rng() < HALF
@@ -804,17 +821,26 @@ function growKit(rng, out, prefix, x, top, bed = null) {
 function hangKit(rng, out, run, ceilingAt) {
   const d = KIT_CEILING
   for (let x = run.from + rng() * d.gap; x < run.to; x += nextGap(rng, d.gap, d.gapRange)) {
-    rng() < d.moss && hangKitPiece(rng, out, KIT_MOSS, x + (rng() * 2 - 1) * KIT_SPREAD * MOSS_SPREAD, run, ceilingAt)
-    const leaves = d.leavesMin + Math.floor(rng() * (d.leavesRange + 1))
-    for (let i = 0; i < leaves; i++) hangKitPiece(rng, out, KIT_LEAF, x + (rng() * 2 - 1) * KIT_SPREAD, run, ceilingAt)
-    const sprouts = Math.floor(rng() * (d.sprouts + 1))
-    for (let i = 0; i < sprouts; i++) hangKitPiece(rng, out, KIT_SPROUT, x + (rng() * 2 - 1) * SPROUT_SPREAD, run, ceilingAt)
+    rng() < d.moss && hangMoss(rng, out, x + (rng() * 2 - 1) * KIT_SPREAD * MOSS_SPREAD, run, ceilingAt)
+    const vines = d.vinesMin + Math.floor(rng() * (d.vinesRange + 1))
+    for (let i = 0; i < vines; i++) hangVine(rng, out, x + (rng() * 2 - 1) * KIT_SPREAD, run, ceilingAt)
   }
 }
-function hangKitPiece(rng, out, prefix, x, run, ceilingAt) {
-  const names = Atlas.pieceNames(prefix)
+function hangMoss(rng, out, x, run, ceilingAt) {
+  const names = pieceNames(KIT_MOSS)
   const name = names[Math.floor(rng() * names.length)]
-  const plant = turned(name, x, kitHeight(rng, name, KIT_SCALES[prefix] ?? KIT_SCALE), rng() < HALF, ceilingAt, UP_SINK)
+  keepUnder(out, turned(name, x, kitHeight(rng, name, MOSS_SCALE), rng() < HALF, ceilingAt, UP_SINK), x, run)
+}
+function hangVine(rng, out, x, run, ceilingAt) {
+  const name = HANG_VINES[Math.floor(rng() * HANG_VINES.length)]
+  const vine = hanging(name, x, kitHeight(rng, name, VINE_SCALE), rng() < HALF, ceilingAt, UP_SINK)
+  vine.front = true
+  keepUnder(out, vine, x, run)
+}
+//
+// A piece of an underside's kit kept where it can grow on the run.
+//
+function keepUnder(out, plant, x, run) {
   plant.fits && x >= run.from && x <= run.to && isClear(x, run.on, true) && out.push(plant)
 }
 function kitHeight(rng, name, scale) {
@@ -912,11 +938,11 @@ function placeRootBunch(rng, out, x, run, ceilingAt) {
   for (let i = 0; i < roots; i++) placeRoot(rng, out, x + (rng() * 2 - 1) * ROOT_BUNCH.spread, run, ceilingAt)
 }
 //
-// A root hanging at x at its own size (see ROOT_SCALE), its thin top sunk
-// into the soil (ROOT_SINK, ROOT_SINK_SHARE).
+// A root hanging at x at its own size (see ROOT_SCALE, ROOT_MAX_H), its
+// thin top sunk into the soil (ROOT_SINK, ROOT_SINK_SHARE).
 //
 function placeRoot(rng, out, x, run, ceilingAt) {
-  const names = Atlas.pieceNames(ROOT_PREFIX)
+  const names = pieceNames(ROOT_PREFIX).filter(name => Atlas.naturalHeight(name) * ROOT_SCALE <= ROOT_MAX_H)
   for (let n = 0; n < ROOT_TRIES; n++) {
     const name = names[Math.floor(rng() * names.length)]
     const h = Atlas.naturalHeight(name) * ROOT_SCALE
@@ -1270,13 +1296,19 @@ function pickKind(rng, kinds) {
 // taken; then they are shuffled anew).
 //
 function pickName(rng, kind) {
-  const names = kind.prefixes.flatMap(prefix => Atlas.pieceNames(prefix))
+  const names = kind.prefixes.flatMap(prefix => pieceNames(prefix))
   if (!kind.bag) return names[Math.floor(rng() * names.length)]
   const key = kind.prefixes.join()
   const bag = bags.get(key) ?? []
   bag.length || bag.push(...shuffled(rng, names))
   bags.set(key, bag)
   return bag.pop()
+}
+//
+// A prefix's pieces but those left out (see LEFT_OUT).
+//
+function pieceNames(prefix) {
+  return Atlas.pieceNames(prefix).filter(name => !LEFT_OUT.includes(name))
 }
 function shuffled(rng, names) {
   const out = names.slice()

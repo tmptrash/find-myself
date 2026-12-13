@@ -705,7 +705,7 @@ export function setAwakeOverride(inst, awake) {
  * @param {Object} [opts]
  * @param {boolean} [opts.idleOnly=false] - Close eyes only while idle (allow run)
  */
-function setEyesClosed(inst, closed, opts = {}) {
+export function setEyesClosed(inst, closed, opts = {}) {
   inst.eyesClosed = !!closed
   inst.eyesClosedIdleOnly = closed ? !!opts.idleOnly : false
   //

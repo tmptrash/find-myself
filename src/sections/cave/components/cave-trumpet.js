@@ -30,8 +30,9 @@ import * as CaveLake from '../utils/cave-lake.js'
 // its throat to its body. Once the fish have gone from round it a while
 // it sinks back, narrows its funnel and shuts its eyes.
 //
-// The hero dropping into its open funnel (even while it is busy with a
-// fish: that one goes down at once) it grabs (drawn in front of it,
+// The hero dropping into its funnel (even while it is busy with a fish:
+// that one goes down at once; even asleep, its rim under the water: he
+// comes down on it before he is in the lake) it grabs (drawn in front of it,
 // his lower half gone in it past the mouth's near lip), shakes him to and fro and spits him out up and to the right, over
 // onto the right bank (the level throws him: ctx.onSpit).
 //
@@ -155,14 +156,15 @@ const SWAY = 4
 const SWAY_HZ = 0.22
 const SWAY_RATE = 1.5
 //
-// Waking: a school over it — WAKE_FISH fish or more within WAKE_R px of it
-// along the lake, over its body and in the upper WAKE_DEPTH px of the
-// water —, or any leaping within LEAP_NEAR; it sleeps again SLEEP_AFTER s
-// after the last of that.
+// Waking: a school about it — WAKE_FISH fish or more within WAKE_R px of
+// it along the lake (not only right over it: it rises for fish a good way
+// off), over its body and in the upper WAKE_DEPTH px of the water —, or
+// any leaping within WAKE_R; it sleeps again SLEEP_AFTER s after the last
+// of that.
 //
-const WAKE_FISH = 3
-const WAKE_R = 120
-const WAKE_DEPTH = 140
+const WAKE_FISH = 2
+const WAKE_R = 320
+const WAKE_DEPTH = 200
 const SLEEP_AFTER = 2.5
 //
 // Chewing, its round mouth goes flat into an oval and back with each
@@ -372,9 +374,10 @@ export function onUpdate(inst, ctx, dt = inst.k.dt()) {
 }
 
 /**
- * Whether it takes the hero now: awake (or busy with a fish: catching,
- * chewing or swallowing it), its rim out of the water, his feet falling
- * through it over its mouth.
+ * Whether it takes the hero now: asleep or awake, its rim out of the
+ * water or under it (or busy with a fish: catching, chewing or swallowing
+ * it) — not while it holds him already —, his feet falling through its
+ * rim over its mouth.
  * @param {Object} inst - Trumpeter instance
  * @param {number} x - Hero X
  * @param {number} feetY - His feet's Y now
@@ -383,7 +386,7 @@ export function onUpdate(inst, ctx, dt = inst.k.dt()) {
  */
 export function takes(inst, x, feetY, prevFeetY) {
   const rim = rimY(inst)
-  if (inst.state === STATE.SLEEP || inst.state === STATE.HOLD || rim > Layout.LAKE_SURFACE_Y) return false
+  if (inst.state === STATE.HOLD) return false
   return Math.abs(x - (inst.x + inst.follow)) < MOUTH.rx * SCALE * inst.cup * TAKE_SHARE && prevFeetY <= rim && feetY >= rim
 }
 
@@ -612,6 +615,7 @@ function nearFish(inst, ctx) {
   let nearest = null
   let best = Infinity
   const surface = Layout.LAKE_SURFACE_Y
+  let leapWake = false
   ctx.school.forEach(fish => {
     const leap = ctx.leapOf(fish)
     const head = leap ?? ctx.headOf(fish)
@@ -621,13 +625,14 @@ function nearFish(inst, ctx) {
       leapD = dx
       leaper = fish
     }
+    leap && dx < WAKE_R && (leapWake = true)
     !leap && dx < WAKE_R && head.y < inst.bodyTop && head.y < surface + WAKE_DEPTH && count++
     const d = Math.hypot(head.x - inst.x, head.y - inst.bodyTop)
     if (d >= best) return
     best = d
     nearest = head
   })
-  return { wake: count >= WAKE_FISH || Boolean(leaper), leaper, nearest }
+  return { wake: count >= WAKE_FISH || leapWake, leaper, nearest }
 }
 //
 // The fish it follows, coming down over its funnel, drops into it: its

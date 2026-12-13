@@ -11,8 +11,8 @@ import * as Plants from './cave-plants.js'
 // soil, drawn over the hero — he walks behind it, his feet hidden for a
 // few steps — a little darker than the soil behind, nearer the eye, out of
 // the light. With them, as darkened, the low plants that grow in front
-// of him (cave-plants.js: the greenery — on the tops and turned over under
-// the ceilings), cut away wherever a plant painted into the rock lies over
+// of him (cave-plants.js: the greenery — on the tops, and moss and vines
+// hanging under the ceilings), cut away wherever a plant painted into the rock lies over
 // one (Plants.inRock: the low greenery grows behind the tall plants and
 // their flowers, though in front of the hero); and, as they are painted in the
 // terrain (not darkened), the plants behind him that stand up out of the
@@ -23,7 +23,7 @@ import * as Plants from './cave-plants.js'
 // is drawn apart (FRONT_PART), so a level lays each where it belongs.
 //
 export const FRONT_PART = { STONES: 'stones', PLANTS: 'plants', ROCK_PLANTS: 'rockPlants' }
-const SPRITE = 'cave0-front-v9'
+const SPRITE = 'cave0-front-v10'
 const GRAIN_SEED = 9600
 const COLOR = CAVE_CFG.front
 //
@@ -145,7 +145,7 @@ function bakeAtlas() {
   ctx.globalAlpha = 1
   rockCells.forEach(cell => paintPlantCell(ctx, cell))
   const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data
-  const perches = [...plantCells, ...rockCells].filter(cell => !cell.plant.turned).flatMap(cell => perchesOf(data, canvas.width, cell))
+  const perches = [...plantCells, ...rockCells].filter(cell => !cell.plant.turned && !cell.plant.hang).flatMap(cell => perchesOf(data, canvas.width, cell))
   cells.push(...plantCells, ...rockCells)
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
   cells.forEach(cell => (cell.quad = { x: cell.ax / canvas.width, y: cell.ay / canvas.height, w: cell.w / canvas.width, h: cell.h / canvas.height }))

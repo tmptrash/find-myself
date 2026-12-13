@@ -1,24 +1,11 @@
 import * as PolyBatch from '../../../utils/poly-batch.js'
-import { addStalk, fillArc, makePoints } from './cave-creature-paint.js'
+import { makePoints } from './cave-creature-paint.js'
 //
 // The foot of the cave's stalked creatures (the stalk-eye, the thorn
-// shooter), drawn `scale` times its art: roots spread out over the ground
-// there (each `dx` off its foot, heading `angle`, bending `bend` over
-// `len` px, `w` of the stalk's foot width at its base, ROOT_TIP of that at
-// its tip; laid in ROOT_SEGS pieces), out of a rosette of long leaves
+// shooter), drawn `scale` times its art: a rosette of long leaves
 // (BLADES), swaying BLADE_SWAY rad at BLADE_SWAY_SPEED, each on its own
-// `phase`.
-//
-const FOOT_ROOTS = [
-  { dx: -4, angle: Math.PI - 0.1, bend: -0.6, len: 36, w: 0.36 },
-  { dx: -3, angle: Math.PI - 0.45, bend: -0.5, len: 27, w: 0.3 },
-  { dx: -1, angle: Math.PI - 0.95, bend: -0.3, len: 17, w: 0.24 },
-  { dx: 4, angle: 0.1, bend: 0.6, len: 34, w: 0.36 },
-  { dx: 3, angle: 0.45, bend: 0.5, len: 25, w: 0.3 },
-  { dx: 1, angle: 0.95, bend: 0.3, len: 16, w: 0.24 }
-]
-const ROOT_TIP = 0.12
-const ROOT_SEGS = 4
+// `phase` — no small roots spread over the ground round it: the plant's
+// one long root runs down into the soil (cave-stalk-roots.js).
 //
 // The rosette, as a plantain's: long lance-shaped leaves with rippled
 // edges rising out of the foot and arching over, their tips drooping —
@@ -69,16 +56,14 @@ const TAU = Math.PI * 2
  * @param {number} x - Foot X (world)
  * @param {number} y - Foot Y (ground line)
  * @param {number} scale - How big it is drawn
- * @param {number} stalkW - The stalk's width at its foot (world px)
  * @param {(x: number) => number|null} [groundAt=null] - The ground's top at a world X (null: the foot's line)
  * @returns {Object} Foot inst
  */
-export function create(x, y, scale, stalkW, groundAt = null) {
+export function create(x, y, scale, groundAt = null) {
   return {
     x,
     y,
     groundAt,
-    roots: FOOT_ROOTS.map(def => root(def, x, y, scale, stalkW)),
     blades: BLADES.map(def => blade(def, scale))
   }
 }
@@ -95,15 +80,20 @@ export function sway(inst, time, life = 1) {
 }
 
 /**
- * Queues its roots (under the stalk).
- * @param {Object} batch - PolyBatch inst
+ * Widens a world box to take in its leaves as they were last laid (each
+ * leaf's midline, half its widest and its contour round it).
  * @param {Object} inst - Foot inst
- * @param {Object} colors - From creatureColors()
- * @param {number} contourPad - Extra width of their contour
- * @param {number} lightFrac - Their lit line's width share
+ * @param {{x1: number, x2: number, y1: number}} box - Widened in place
  */
-export function addRoots(batch, inst, colors, contourPad, lightFrac) {
-  inst.roots.forEach(r => addStalk(batch, r.pts, r.w, r.w * ROOT_TIP, colors, contourPad, lightFrac))
+export function spanInto(inst, box) {
+  for (const blade of inst.blades) {
+    const pad = blade.wide * HALF + LEAF_PAD
+    for (const p of blade.mid) {
+      box.x1 = Math.min(box.x1, p.x - pad)
+      box.x2 = Math.max(box.x2, p.x + pad)
+      box.y1 = Math.min(box.y1, p.y - pad)
+    }
+  }
 }
 
 /**
@@ -126,14 +116,6 @@ export function addBlades(batch, inst, colors) {
   inst.blades.forEach(blade => blade.back || addBlade(batch, inst, blade, colors))
 }
 
-//
-// One of its roots (see FOOT_ROOTS): its points and its width at its base.
-//
-function root(def, x, y, scale, stalkW) {
-  const pts = makePoints(ROOT_SEGS)
-  fillArc(pts, x + def.dx * scale, y, def.angle, def.bend, 1, def.len * scale / ROOT_SEGS)
-  return { pts, w: def.w * stalkW }
-}
 //
 // One leaf of the rosette (see BLADES): its sizes at this scale, its
 // width along it (shape: share of its widest at each point; its contour's

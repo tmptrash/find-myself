@@ -27,7 +27,8 @@ import { getRGB } from '../utils/helper.js'
 // drawn: the band's textured strip, then (once what lies over the band is
 // drawn) the highlights, untextured with an opacity per vertex — Kaplay's
 // fast path, nothing allocated. All of it can be faded (`opacity`, the
-// menu's cross-fade).
+// menu's cross-fade). The band can be drawn again as it was last bent,
+// tinted and blended (onDrawBandTinted: a water that glows by itself).
 //
 export const BAND_ABOVE = 6
 export const BAND_BELOW = 36
@@ -141,6 +142,18 @@ export function onDrawBand(inst, view, opacity = 1) {
   const frame = inst.k.getSprite(inst.sprite)?.data?.frames?.[0]
   if (!frame) return
   for (const chunk of inst.chunks) chunk.seen && drawBandChunk(inst, chunk, frame)
+}
+
+/**
+ * Draws the band in view again as onDrawBand last bent it, tinted and
+ * blended (a water that glows by itself, added over the dark).
+ * @param {Object} inst - Surface instance
+ * @param {Object} color - Kaplay color the band is tinted with
+ * @param {number} opacity - Its opacity
+ * @param {number} blend - Kaplay blend mode
+ */
+export function onDrawBandTinted(inst, color, opacity, blend) {
+  for (const chunk of inst.chunks) chunk.seen && drawBandTinted(inst, chunk, color, opacity, blend)
 }
 
 /**
@@ -314,6 +327,20 @@ function drawBandChunk(inst, chunk, frame) {
   }
   band.opacity = inst.opacity
   inst.k.drawPolygon(band)
+}
+//
+// A chunk's band once more as it was last drawn, tinted and blended (its
+// own look put back after).
+//
+function drawBandTinted(inst, chunk, color, opacity, blend) {
+  const band = chunk.band
+  if (!band.uv) return
+  band.color = color
+  band.opacity = opacity
+  band.blend = blend
+  inst.k.drawPolygon(band)
+  band.color = undefined
+  band.blend = undefined
 }
 //
 // Where a chunk's band vertices take their colour from in the bake

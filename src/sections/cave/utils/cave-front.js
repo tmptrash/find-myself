@@ -11,7 +11,10 @@ import * as Plants from './cave-plants.js'
 // soil, drawn over the hero — he walks behind it, his feet hidden for a
 // few steps — a little darker than the soil behind, nearer the eye, out of
 // the light. With them, as darkened, the low plants that grow in front
-// of him (cave-plants.js: the greenery); and, as they are painted in the
+// of him (cave-plants.js: the greenery — on the tops and turned over under
+// the ceilings), cut away wherever a plant painted into the rock lies over
+// one (Plants.inRock: the low greenery grows behind the tall plants and
+// their flowers, though in front of the hero); and, as they are painted in the
 // terrain (not darkened), the plants behind him that stand up out of the
 // soil or a wall (Plants.upAndOut: drawn again over what walks behind
 // them, between the terrain and the hero). All are baked once per page
@@ -20,7 +23,7 @@ import * as Plants from './cave-plants.js'
 // is drawn apart (FRONT_PART), so a level lays each where it belongs.
 //
 export const FRONT_PART = { STONES: 'stones', PLANTS: 'plants', ROCK_PLANTS: 'rockPlants' }
-const SPRITE = 'cave0-front-v8'
+const SPRITE = 'cave0-front-v9'
 const GRAIN_SEED = 9600
 const COLOR = CAVE_CFG.front
 //
@@ -35,6 +38,7 @@ const CELL_DOWN = 10
 const CELL_GAP = 2
 const ATLAS_W = 2048
 const PLANT_PAD = 2
+const BUCKET_W = 256
 //
 // Where a fly may sit on a plant (plantPerches): the top of its leaves in
 // each of PERCH_COLS columns (shares of its cell's width), the first
@@ -131,6 +135,8 @@ function bakeAtlas() {
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   cells.forEach((cell, i) => paintCell(ctx, cell, i))
   plantCells.forEach(cell => paintPlantCell(ctx, cell))
+  const rocks = rockBuckets()
+  plantCells.forEach(cell => cutUnder(ctx, cell, rocks))
   ctx.globalCompositeOperation = 'source-atop'
   ctx.globalAlpha = COLOR.shadeAmount
   ctx.fillStyle = COLOR.shade
@@ -139,11 +145,49 @@ function bakeAtlas() {
   ctx.globalAlpha = 1
   rockCells.forEach(cell => paintPlantCell(ctx, cell))
   const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data
-  const perches = [...plantCells, ...rockCells].flatMap(cell => perchesOf(data, canvas.width, cell))
+  const perches = [...plantCells, ...rockCells].filter(cell => !cell.plant.turned).flatMap(cell => perchesOf(data, canvas.width, cell))
   cells.push(...plantCells, ...rockCells)
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
   cells.forEach(cell => (cell.quad = { x: cell.ax / canvas.width, y: cell.ay / canvas.height, w: cell.w / canvas.width, h: cell.h / canvas.height }))
   return { canvas, cells, perches }
+}
+//
+// The plants painted into the rock by the columns of the world they
+// cross (BUCKET_W px wide each): to find those over a front plant fast.
+//
+function rockBuckets() {
+  const buckets = new Map()
+  for (const plant of Plants.inRock()) {
+    for (let b = Math.floor(plant.box.x1 / BUCKET_W); b <= Math.floor(plant.box.x2 / BUCKET_W); b++) {
+      buckets.has(b) || buckets.set(b, [])
+      buckets.get(b).push(plant)
+    }
+  }
+  return buckets
+}
+//
+// A front plant's cell with every plant painted into the rock that lies
+// over it cut out of it.
+//
+function cutUnder(ctx, cell, rocks) {
+  const seen = new Set()
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(cell.ax, cell.ay, cell.w, cell.h)
+  ctx.clip()
+  ctx.translate(cell.ax - cell.x, cell.ay - cell.y)
+  ctx.globalCompositeOperation = 'destination-out'
+  for (let b = Math.floor(cell.x / BUCKET_W); b <= Math.floor((cell.x + cell.w) / BUCKET_W); b++) {
+    for (const rock of rocks.get(b) ?? []) {
+      if (seen.has(rock) || !overlaps(rock.box, cell)) continue
+      seen.add(rock)
+      Plants.paintPlant(ctx, rock)
+    }
+  }
+  ctx.restore()
+}
+function overlaps(box, cell) {
+  return box.x2 > cell.x && box.x1 < cell.x + cell.w && box.y2 > cell.y && box.y1 < cell.y + cell.h
 }
 //
 // A plant's perches (see PERCH_COLS) read off the atlas.

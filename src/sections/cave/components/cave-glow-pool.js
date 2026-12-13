@@ -33,9 +33,10 @@ import * as Surface from '../utils/cave-surface.js'
 // water. What of the hero goes into its banks' soil under its surface is
 // hidden (drawBank: Pool.bankUnder).
 //
-// Over the dark it glows (onDrawGlow), luminous: its water's body lit by
-// itself (its still body drawn again, added, in `glow`, WATER_GLOW
-// strong), soft glows of `glow` along its surface, GLOWS of them, GLOW_R
+// Over the dark it glows (onDrawGlow), luminous: its water lit by itself
+// (its band and its still body drawn again, added, in `glow`, WATER_GLOW
+// strong: the body alone left a line across the water where the band
+// gives way to it), soft glows of `glow` along its surface, GLOWS of them, GLOW_R
 // px round, GLOW_ALPHA strong, breathing GLOW_BREATH of that at GLOW_HZ,
 // flat on the water (GLOW_FLAT); and it lights the cave round it — its
 // lamp in the level's dark (lampOf: REACH px round, POWER strong,
@@ -45,12 +46,16 @@ import * as Surface from '../utils/cave-surface.js'
 // glows of it too: soft glows down it (STALACTITE_GLOWS, from its tip up
 // STALACTITE_H px), CRYSTALS glowing stones set in its sides (each
 // CRYSTAL_H..+RANGE px tall, `up` px over its tip by its edge on its
-// `side`) and CRYSTALS_OVER in the soil over it (`dx` px off its tip
-// across) — every one wholly inside the soil, CRYSTAL_IN px of it round
+// `side`) and CRYSTALS_OVER.count more in the soil over it, strewn as
+// they would lie (overSpots: `from`..+`range` px over its tip, more of
+// them low down — the range's share to the power `skew` —, `spread` px
+// either way across and `widen` px more for every px higher, none within
+// `gap` px of another) — every one wholly inside the soil, CRYSTAL_IN px of it round
 // the stone at the least on every row it covers (smaller where the
 // stalactite narrows; none under CRYSTAL_LEAST px) — any of the cave's
-// stones, washed in `glow` (CRYSTAL_WASH) and lit up; baked once per live
-// k, grained), a glow round each (CRYSTAL_GLOW_R px,
+// stones, washed in `glow` (CRYSTAL_WASH) and lit up, CRYSTAL_SHOWN of
+// it over the dark — a faint glow in the rock, not lamps; baked once per
+// live k, grained), a glow round each (CRYSTAL_GLOW_R px,
 // CRYSTAL_GLOW strong); and a small lamp at its tip (dripLampOf:
 // DRIP_REACH px round, DRIP_POWER strong, flickering DRIP_FLICKER).
 //
@@ -87,17 +92,18 @@ const STALACTITE_H = 60
 const STALACTITE_GLOW_R = 26
 const STALACTITE_GLOW = 0.35
 const CRYSTALS = [{ up: 6, side: -1 }, { up: 18, side: 1 }, { up: 30, side: -1 }, { up: 44, side: 1 }, { up: 52, side: -1 }]
-const CRYSTALS_OVER = [{ up: 78, dx: -22 }, { up: 90, dx: 18 }, { up: 104, dx: -4 }, { up: 118, dx: 34 }, { up: 128, dx: -40 }, { up: 148, dx: 10 }]
+const CRYSTALS_OVER = { count: 18, from: 74, range: 200, skew: 1.5, spread: 18, widen: 0.32, gap: 14, tries: 8, seed: 7834 }
 const CRYSTAL_IN = 1
 const CRYSTAL_LEAST = 4
 const CRYSTAL_H = 6
 const CRYSTAL_H_RANGE = 5
-const CRYSTAL_WASH = 0.7
+const CRYSTAL_WASH = 0.45
+const CRYSTAL_SHOWN = 0.72
 const CRYSTAL_SEED = 7820
 const CRYSTAL_GRAIN_SEED = 7826
 const CRYSTAL_SPRITE = 'cave0-glow-crystal'
 const CRYSTAL_GLOW_R = 16
-const CRYSTAL_GLOW = 0.5
+const CRYSTAL_GLOW = 0.26
 const EDGE_LOOK = 60
 const CULL_PAD = 120
 const HALF = 0.5
@@ -239,7 +245,7 @@ export function onDrawGlow(inst) {
   if (isOutOfView(inst)) return
   const k = inst.k
   const breath = 1 - GLOW_BREATH * (HALF + HALF * Math.sin(inst.time * GLOW_HZ * TAU))
-  k.drawSprite({ sprite: inst.water.bodySprite, pos: inst.water.bodyPos, color: inst.glow, opacity: WATER_GLOW * breath, blend: k.BlendMode.Add })
+  Water.onDrawTinted(inst.water, inst.glow, WATER_GLOW * breath, k.BlendMode.Add)
   for (let i = 0; i < GLOWS; i++) {
     const x = inst.x1 + (inst.x2 - inst.x1) * (i + HALF) / GLOWS
     Glow.drawGlow(k, x, inst.y, GLOW_R, inst.glow, GLOW_ALPHA * breath, GLOW_FLAT)
@@ -275,10 +281,25 @@ function dripTip(x, level) {
 function layCrystals(k, tip) {
   const rng = createSeededRandom(CRYSTAL_SEED)
   const names = [...Atlas.ROCKS, ...Atlas.FIELD_STONES]
-  const crystals = [...CRYSTALS, ...CRYSTALS_OVER].map((spot, i) => crystalAt(rng, names, tip, spot, i)).filter(Boolean)
+  const crystals = [...CRYSTALS, ...overSpots()].map((spot, i) => crystalAt(rng, names, tip, spot, i)).filter(Boolean)
   crystalsFor.has(k) || crystals.forEach(crystal => bakeCrystal(k, crystal))
   crystalsFor.add(k)
   return crystals
+}
+//
+// Where the stones in the soil over the stalactite lie (see
+// CRYSTALS_OVER): each `up` px over its tip, `dx` px across.
+//
+function overSpots() {
+  const o = CRYSTALS_OVER
+  const rng = createSeededRandom(o.seed)
+  const spots = []
+  for (let n = 0; n < o.count * o.tries && spots.length < o.count; n++) {
+    const up = o.from + Math.pow(rng(), o.skew) * o.range
+    const dx = (rng() * 2 - 1) * (o.spread + (up - o.from) * o.widen)
+    spots.every(spot => Math.hypot(spot.up - up, spot.dx - dx) >= o.gap) && spots.push({ up, dx })
+  }
+  return spots
 }
 //
 // A stone at its spot, wholly inside the soil there (see CRYSTAL_IN): as
@@ -345,7 +366,7 @@ function bakeCrystal(k, crystal) {
 function drawCrystal(inst, crystal, breath) {
   const k = inst.k
   Glow.drawGlow(k, crystal.x, crystal.y, CRYSTAL_GLOW_R, inst.glow, CRYSTAL_GLOW * breath)
-  k.drawSprite({ sprite: crystal.sprite, pos: k.vec2(crystal.x, crystal.y), anchor: 'center', height: crystal.h, width: crystal.h * Atlas.widthAt(crystal.name, 1) })
+  k.drawSprite({ sprite: crystal.sprite, pos: k.vec2(crystal.x, crystal.y), anchor: 'center', height: crystal.h, width: crystal.h * Atlas.widthAt(crystal.name, 1), opacity: CRYSTAL_SHOWN })
 }
 //
 // Whether all of it lies out of sight.

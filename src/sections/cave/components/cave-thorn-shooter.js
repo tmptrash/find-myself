@@ -9,8 +9,8 @@ import * as Foot from '../utils/cave-stalk-foot.js'
 // The thorn shooters in the corridor under the lake: kin of the
 // stalk-eye (cave-stalk-eye.js), drawn `scale` times their art — the same
 // rose-red contoured stalk with a lit line and an ochre vein up it and
-// small leaves along its lower part, its roots and broad leaves at its
-// foot (cave-stalk-foot.js) —, but its long supple neck rises in an S and
+// small leaves along its lower part, broad leaves at its foot
+// (cave-stalk-foot.js) —, but its long supple neck rises in an S and
 // curves over at its top into a cup with pointed sepals at its mouth
 // (CALYX), a long fang coming out of it, and three small eyes in fleshy
 // bulbs look out off it on short stalks of their own (EYES).
@@ -300,7 +300,7 @@ export function create(cfg) {
     onShoot: cfg.onShoot ?? null,
     onStick: cfg.onStick ?? null,
     getView: cfg.getView,
-    foot: Foot.create(x, y, scale, W_BASE * scale),
+    foot: Foot.create(x, y, scale),
     leaflets: { ...LEAFLETS, step: LEAFLETS.step * scale, len: LEAFLETS.len * scale },
     target: { x: 0, y: 0, vx: 0 },
     aimBend: 0,
@@ -1002,8 +1002,8 @@ function pointOn(pts, u, out) {
   return out
 }
 //
-// Its roots and the leaves standing up behind it; its eyes' stalks (their
-// roots behind its own); its leaflets, its neck and vein; the rest of the
+// The leaves standing up behind it; its eyes' stalks (their roots behind
+// its own); its leaflets, its neck and vein; the rest of the
 // leaves at its foot; the fang in its cup and
 // the cup round it; its eyes; then the fangs in flight and the splinters
 // — one batch; a fading fang after it, each in a pass of its own.
@@ -1021,7 +1021,6 @@ function addPlant(inst) {
   const colors = inst.paint
   const eyeW = EYE_STALK_W * inst.scale
   const eyeTip = EYE_STALK_TIP * inst.scale
-  Foot.addRoots(batch, inst.foot, colors, CONTOUR_PAD, LIGHT_FRAC)
   Foot.addBladesBehind(batch, inst.foot, colors)
   inst.eyes.forEach(eye => addStalk(batch, eye.pts, eyeW, eyeTip, colors, CONTOUR_PAD, LIGHT_FRAC))
   addLeaflets(batch, inst.pts, inst.wBase, inst.wTip, inst.leaflets, colors, 1)

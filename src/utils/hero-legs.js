@@ -20,9 +20,10 @@ import * as HeroPicture from './hero-picture.js'
 // STAND_FOLD_LEN px for it, its foot set out sideways from its hip by up
 // to STAND_SPLAY px the more it folds past STAND_MIN_LEN. Seen from the front, a folding
 // knee mostly comes forward, so it shows only STAND_KNEE_SHARE of its bend
-// sideways; where the feet's surfaces differ too much for both, the higher
-// foot wins (it never pokes into the body) and the lower one hangs short of
-// its surface.
+// sideways. A foot that finds no surface it could reach even so (nothing
+// under it, or the feet's surfaces too far apart for both) hangs: the body
+// sinks all that way anyway — the leg still standing folds as far as it
+// goes, the hanging one straight down at its full reach.
 //
 // The legs look like the legs of the hero sheet: the body's own dark line
 // round them and a fill that rounds from it to a light core; a running
@@ -316,11 +317,13 @@ export function poseStand(inst, cfg) {
   let low = -Infinity
   let high = Infinity
   let fold = Infinity
+  let hangs = false
   inst.hips.forEach((hip, i) => {
     const leg = inst.legs[i]
     leg.fx = x + hip.x - HALF
     const ground = groundAt(leg.fx, y + hip.y - HALF)
     inst.ground[i] = ground
+    hangs = hangs || ground === null
     if (ground === null) return
     const span = ground - FOOT_R - (y + hip.y - HALF - HIP_TUCK)
     low = Math.max(low, span - REACH)
@@ -331,7 +334,8 @@ export function poseStand(inst, cfg) {
   })
   const mean = planted ? sum / planted : 0
   const stand = clampShift(low > high ? high : Math.max(low, Math.min(high, mean)))
-  const target = low > stand && low <= fold ? Math.min(low, STAND_SINK_MAX) : stand
+  const reached = low > stand && low <= fold ? Math.min(low, STAND_SINK_MAX) : stand
+  const target = planted && (hangs || low > fold) ? Math.min(fold, STAND_SINK_MAX) : reached
   inst.shift = dt > 0 ? inst.shift + (target - inst.shift) * Math.min(1, dt * SURFACE_SHIFT_RATE) : target
   inst.bodyDy = inst.shift
   inst.bodyX = x

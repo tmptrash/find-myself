@@ -31,7 +31,9 @@ import * as Layout from './cave-layout.js'
 // of dots (LEADER_DOTS, cut off where the bar ends) and a button at the
 // right that folds that part away or opens it again (FOLD: what it says
 // open, folded). Over the boxes two buttons tick or untick every box at
-// once (ALL_ON, ALL_OFF). A box of its own ("before lake") puts the hero
+// once (ALL_ON, ALL_OFF) but the lines drawn for laying the level out
+// (APART: the rays' surface, the level's track, the dark's edge — the
+// last boxes of all, under the hero's). A box of its own ("before lake") puts the hero
 // at the level's start, unticked on the lake's right bank. The level's
 // track (cave-track.js: what "earlier in the level" means for where he
 // comes back after a death) is drawn as a line TRACK_W px wide while its
@@ -158,13 +160,16 @@ const GROUPS = [
     title: 'Debug',
     rows: [
       { key: LAYER.BACKDROP, label: 'background' },
-      { key: LAYER.RAY, label: 'red line' },
-      { key: LAYER.TRACK, label: 'level track', off: true },
-      { key: LAYER.DARK, label: 'darkness' },
-      { key: LAYER.DARK_EDGE, label: 'dark line' }
+      { key: LAYER.DARK, label: 'darkness' }
     ]
   }
 ]
+const APART = [
+  { key: LAYER.RAY, label: 'red line' },
+  { key: LAYER.TRACK, label: 'level track', off: true },
+  { key: LAYER.DARK_EDGE, label: 'dark line' }
+]
+const APART_KEYS = APART.map(row => row.key)
 const ECO_KEYS = [LAYER.GLOW_APHID, LAYER.WORM, LAYER.LOUSE, LAYER.BLIND_NEWT, LAYER.RAY]
 //
 // The kinds with a count field the level keeps itself (not cave-eco.js):
@@ -260,6 +265,7 @@ export function create(cfg) {
   addAll(inst)
   GROUPS.forEach(group => addGroup(inst, group))
   addHero(inst)
+  APART.forEach(row => addRow(inst, row))
   addPart(inst, 'Watch', inst.watch, FOLD_KEY.WATCH)
   addWatch(inst)
   root.addEventListener('keydown', stopKey)
@@ -372,7 +378,7 @@ function save(inst) {
   set(KEY_SAVED, inst.saved)
 }
 //
-// The buttons that tick or untick every box.
+// The buttons that tick or untick every box (but APART's).
 //
 function addAll(inst) {
   const bar = document.createElement('div')
@@ -386,6 +392,7 @@ function addAll(inst) {
 }
 function setAll(inst, on) {
   for (const [key, box] of Object.entries(inst.ticks)) {
+    if (APART_KEYS.includes(key)) continue
     box.checked = on
     show(inst, key, on)
   }
@@ -574,8 +581,9 @@ function countOf(inst, key) {
   return LEVEL_KINDS[key] ? inst.level[LEVEL_KINDS[key]].length : Eco.count(inst.level.eco, key)
 }
 //
-// The hero's box, last in the Debug group: ticked, he is put at the
-// level's start, before the lake; unticked, on its right bank.
+// The hero's box, last in the Debug group (APART's boxes under it):
+// ticked, he is put at the level's start, before the lake; unticked, on
+// its right bank.
 //
 function addHero(inst) {
   const line = document.createElement('label')

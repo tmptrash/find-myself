@@ -22,6 +22,7 @@ import * as Drip from '../components/cave-drip.js'
 import * as Pool from './cave-pool.js'
 import * as UpperLake from './cave-upper-lake.js'
 import * as Platform from './cave-platform.js'
+import * as Plants from './cave-plants.js'
 import * as Fireflies from '../components/cave-fireflies.js'
 import * as DeathFireflies from '../../../components/death-fireflies.js'
 import * as BittenHero from '../../../components/bitten-hero.js'
@@ -373,15 +374,15 @@ const LOUSE_GLOW_R = 46
 const LOUSE_GLOW = 0.55
 const STAKE_HALF = 12
 //
-// The glowing pool scares the hero: a foot of his in it (either foot,
-// FOOT_DX px either side of his middle, FOOT_IN px under its surface) —
-// his eyes dart about, he trembles — but he walks on along its bed, out
-// of it on the far side if he keeps going; kept in it GLOW_SCARE s in all
-// he breaks into his fireflies.
+// The glowing pool takes the hero: a foot of his in it (either foot,
+// FOOT_DX px either side of his middle, FOOT_IN px under its surface) and
+// he is held — no control left, stopped where he is, his eyes darting
+// about, trembling — and GLOW_SCARE s after it touched him he breaks into
+// his fireflies.
 //
 const FOOT_DX = 7
 const FOOT_IN = 1
-const GLOW_SCARE = 3
+const GLOW_SCARE = 1.4
 //
 // The small lamp of the glowing pool's stalactite DRIP_LAMP_DOWN px under
 // its tip (GlowPool.dripLampOf).
@@ -562,7 +563,12 @@ const RUNNER_EYE_UP = 22
 // woodlice (their shells, Woodlouse.shadeOf), the
 // grasshoppers (DARK_HOPPER_HALF px along their heading; on a floor from
 // their feet, in the air or on a wall on their own), the runners, the
-// flies. Every lamp by them throws its own of each onto the cave's far
+// flies; and after them the level's still things (late: given shadows
+// only as room is left — stillShades): every plant standing up out of the
+// soil's top behind the hero (from its foot up its height, STILL_PLANT of
+// its width round, half its height at the most), every big stone on the
+// platforms' tops and the stone by the pit (each across its middle, half
+// its height round). Every lamp by them throws its own of each onto the cave's far
 // walls, from the feet of one on the ground (a fly's in the air on its
 // own). The aphids come by the chamber's stalk-eye into the corridor
 // light it by their own lamps alone (cave-dark.js: round them, the dark
@@ -580,6 +586,7 @@ const DARK_NEWT_FOOT = 6
 const DARK_HOPPER_HALF = 8
 const DARK_EYE_STALK = 0.5
 const DARK_SEEN = 240
+const STILL_PLANT = 0.3
 const DARK_LIFT = 0.15
 const DARK_LIFT_EASE = 0.6
 const HERO_COIL_DY = 3
@@ -1158,6 +1165,8 @@ function build(k, opts) {
     heroHideBox: { left: 0, top: 0, right: 0, bottom: 0 },
     darkLift: 0,
     louseBody: { ax: 0, ay: 0, bx: 0, by: 0, r: 0, foot: null },
+    stoneBody: { ax: 0, ay: 0, bx: 0, by: 0, r: 0, foot: null },
+    stills: null,
     slugBody: Array.from({ length: Slug.SHADE_PARTS }, () => ({ ax: 0, ay: 0, bx: 0, by: 0, r: 0, foot: null, x: 0, tall: 0 })),
     haggyBody: Array.from({ length: Haggy.SHADE_PARTS }, () => ({ ax: 0, ay: 0, bx: 0, by: 0, r: 0 })),
     pitDry: get(KEY_PIT_DRY, false),
@@ -1391,7 +1400,7 @@ function updateHero(inst, char) {
   const held = (shows(inst, Layers.LAYER.PADS) && Pads.holds(inst.pads, x, feet)) || (shows(inst, Layers.LAYER.STRIDERS) && inst.striders.some(strider => Strider.holds(strider, x, feet)))
   if (Layout.isInLake(x, y) && !held) return startDrown(inst, char)
   if (Stakes.hits(inst.stakes, x, feet, STAKE_HALF)) return killHero(inst, Layout.STAKES.backX)
-  if (scaredInGlowPool(inst, x, feet)) return killHero(inst, Layout.GLOW_POOL.backX)
+  if (caughtByGlowPool(inst, char, x, feet)) return killHero(inst, Layout.GLOW_POOL.backX)
   y > FALL_OUT_Y && killHero(inst)
 }
 //
@@ -1404,19 +1413,23 @@ function heroClipOf(inst, char) {
   return GlowPool.holds(inst.glowPool, char.pos.x, feet) ? inst.glowBank : null
 }
 //
-// The hero by the glowing pool (see GLOW_SCARE): a foot in it scares him
-// (his eyes darting, trembling) — whether he has been kept in it too long
-// now and breaks into his fireflies.
+// The hero by the glowing pool (see GLOW_SCARE): a foot in it and he is
+// held (seizeInGlow), his eyes darting, trembling — whether it is time now
+// for him to break into his fireflies.
 //
-function scaredInGlowPool(inst, x, feet) {
+function caughtByGlowPool(inst, char, x, feet) {
   const pool = inst.glowPool
-  if (!GlowPool.holds(pool, x - FOOT_DX, feet - FOOT_IN) && !GlowPool.holds(pool, x + FOOT_DX, feet - FOOT_IN)) {
-    inst.glowFor = 0
-    return false
-  }
+  const touches = GlowPool.holds(pool, x - FOOT_DX, feet - FOOT_IN) || GlowPool.holds(pool, x + FOOT_DX, feet - FOOT_IN)
+  if (!touches && inst.glowFor === 0) return false
+  inst.glowFor === 0 && seizeInGlow(inst, char)
   inst.glowFor += inst.k.dt()
   Hero.setPanic(inst.heroInst, true)
   return inst.glowFor >= GLOW_SCARE
+}
+function seizeInGlow(inst, char) {
+  inst.heroInst.controlsDisabled = true
+  releaseGamePhysicalKeys()
+  char.vel.x = 0
 }
 //
 // How long he has been all under the pool's water (see POOL_DROWN), his
@@ -1944,7 +1957,38 @@ function darkShades(inst, out) {
   for (let i = 0; i < inst.hoppers.length && shows(inst, Layers.LAYER.HOPPERS); i++) Hopper.isAbout(inst.hoppers[i]) && (n = hopperShade(out, n, view, inst.hoppers[i]))
   for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) Runner.isAbout(inst.runners[i]) && (n = addShade(out, n, view, inst.runners[i].pos.x, inst.runners[i].pos.y, inst.runners[i].pos.x, inst.runners[i].pos.y, DARK_BODY.runner, inst.runners[i].pos.y + DARK_BODY.runner))
   for (let i = 0; i < inst.flies.length && shows(inst, Layers.LAYER.FLIES); i++) n = addShade(out, n, view, inst.flies[i].x, inst.flies[i].y, inst.flies[i].x, inst.flies[i].y, DARK_BODY.fly, null)
-  return n
+  return stillsShades(inst, out, n, view)
+}
+//
+// The level's still things' shadows (see STILL_PLANT), the plants' while
+// the rock plants are shown; their bodies laid out once.
+//
+function stillsShades(inst, out, n, view) {
+  inst.stills ??= stillShades()
+  const plants = shows(inst, Layers.LAYER.ROCK_PLANTS)
+  let m = n
+  for (const still of inst.stills) (plants || !still.plant) && (m = lateShade(out, m, view, still))
+  return lateShade(out, m, view, Stone.shadeOf(inst.stone, inst.stoneBody))
+}
+function stillShades() {
+  const plants = Plants.upright().map(plant => {
+    const r = Math.min(Atlas.widthAt(plant.name, plant.h) * STILL_PLANT, plant.h * HALF)
+    return { ax: plant.x, ay: plant.y - plant.h + r, bx: plant.x, by: plant.y - r, r, foot: plant.y, plant: true }
+  })
+  const stones = Platform.frontStones().map(stone => {
+    const r = stone.h * HALF
+    const half = Math.max(0, Atlas.widthAt(stone.name, stone.h) * HALF - r)
+    return { ax: stone.x - half, ay: stone.foot - r, bx: stone.x + half, by: stone.foot - r, r, foot: stone.foot, plant: false }
+  })
+  return [...plants, ...stones]
+}
+//
+// A still thing's body written as a shadow's (addShade), marked late.
+//
+function lateShade(out, n, view, body) {
+  const m = addShade(out, n, view, body.ax, body.ay, body.bx, body.by, body.r, body.foot)
+  m > n && (out[n].late = true)
+  return m
 }
 //
 // A stalk-eye's (or a thorn shooter's) shadows, from its foot: its stalk
@@ -2057,6 +2101,7 @@ function addShade(out, n, view, ax, ay, bx, by, r, foot, feetX = null, tall = nu
   shade.foot = foot
   shade.x = feetX
   shade.tall = tall
+  shade.late = false
   return n + 1
 }
 //
@@ -2892,6 +2937,7 @@ function killHero(inst, backX = null) {
   const char = hero.character
   inst.dead = true
   inst.underFor = 0
+  inst.glowFor = 0
   inst.deathX = char.pos.x
   inst.deathY = char.pos.y
   inst.lakeDeath = inst.deathX >= Layout.LAKE_X1 && inst.deathX <= Layout.LAKE_X2 && inst.deathY < Layout.PASSAGE_TOP_Y

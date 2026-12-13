@@ -14,8 +14,7 @@ import * as EyeArt from './cave-stalk-eye-art.js'
 // stalk-eye grown hostile, each drawn `scale` times as big as its art (its
 // stalk, leaves and eye, and how far it reaches). A tall rose-red
 // contoured stalk with a lit line and an ochre vein up it (STALK_VEIN),
-// thick at its foot, its roots spread out over the ground there, out of a
-// ring of broad leaves (cave-stalk-foot.js) — small leaves along it, put away for thorns when
+// thick at its foot, out of a ring of broad leaves (cave-stalk-foot.js) — small leaves along it, put away for thorns when
 // it means harm (see ARM: the tufts on its bulb's back turn to thick
 // spikes then too) — topped by one big eye in a fleshy bulb, open over its whole head, behind
 // lids that shut from above as a man's do (addBulbEye; falling asleep it
@@ -305,8 +304,10 @@ const VEIN_ON_SMOOTH = { ...STALK_VEIN, apart: STALK_VEIN.apart / SMOOTH }
 const CULL_PAD = 80
 //
 // Over the dark it is drawn as one (FadeLayer: whole) within the rect
-// round its stalk, loops and eye, GLOW_PAD px out for its thorns and
-// leaves — down to its root's top — never see-through: whole once the
+// round its stalk, loops, eye and the leaves at its foot (Foot.spanInto:
+// a rect round the stalk alone cut its leaves off upright, those past it
+// left dark), GLOW_PAD px out for its thorns and leaflets — down to its
+// root's top — never see-through: whole once the
 // dark hides SEEN_TO of it at its middle (coming in from SEEN_FROM: where
 // the dark hides less, it is seen by the light there), as bright as its
 // roots' glow makes it in the dark (its colours dimmed toward that as the
@@ -410,7 +411,7 @@ export function create(cfg) {
     heed: 0,
     arm: 0,
     leaflets: { ...THORNS, step: THORNS.step * scale, len: LEAFLET.len * scale, w: LEAFLET.w },
-    foot: Foot.create(x, y, scale, W_BASE * scale, cfg.groundAt ?? null),
+    foot: Foot.create(x, y, scale, cfg.groundAt ?? null),
     coilBelow: COIL_BELOW * scale,
     lungeHit: LUNGE_HIT * scale,
     motionNear: cfg.motionNear,
@@ -923,26 +924,23 @@ function drawWhole(inst) {
 //
 function glowRect(inst) {
   const rect = inst.glowRect ??= { x: 0, y: 0, w: 0, h: 0 }
-  let x1 = inst.eye.x - inst.eye.r
-  let x2 = inst.eye.x + inst.eye.r
-  let y1 = inst.eye.y - inst.eye.r
-  for (let i = 0; i < inst.reach.length; i++) {
-    const p = inst.reach[i]
-    x1 = Math.min(x1, p.x)
-    x2 = Math.max(x2, p.x)
-    y1 = Math.min(y1, p.y)
-  }
-  for (let i = 0; i < inst.loopCount; i++) {
-    const p = inst.loops[i]
-    x1 = Math.min(x1, p.x)
-    x2 = Math.max(x2, p.x)
-    y1 = Math.min(y1, p.y)
-  }
-  rect.x = x1 - GLOW_PAD
-  rect.y = y1 - GLOW_PAD
-  rect.w = x2 - x1 + GLOW_PAD * 2
+  const box = inst.glowBox ??= { x1: 0, x2: 0, y1: 0 }
+  box.x1 = inst.eye.x - inst.eye.r
+  box.x2 = inst.eye.x + inst.eye.r
+  box.y1 = inst.eye.y - inst.eye.r
+  for (let i = 0; i < inst.reach.length; i++) takeIn(box, inst.reach[i])
+  for (let i = 0; i < inst.loopCount; i++) takeIn(box, inst.loops[i])
+  Foot.spanInto(inst.foot, box)
+  rect.x = box.x1 - GLOW_PAD
+  rect.y = box.y1 - GLOW_PAD
+  rect.w = box.x2 - box.x1 + GLOW_PAD * 2
   rect.h = inst.y - rect.y
   return rect
+}
+function takeIn(box, p) {
+  box.x1 = Math.min(box.x1, p.x)
+  box.x2 = Math.max(box.x2, p.x)
+  box.y1 = Math.min(box.y1, p.y)
 }
 //
 // Its rage: the impulse climbing the stalk, the flinch as it gets to the
@@ -1519,13 +1517,11 @@ function onDraw(inst) {
   PolyBatch.flush(inst.batch, inst.k)
 }
 //
-// The plant queued in its batch: its roots and the leaves standing up
-// behind it, its thorns, its stalk and vein, its leaves, the rest of the
+// The plant queued in its batch: the leaves standing up behind it, its thorns, its stalk and vein, its leaves, the rest of the
 // leaves at its foot, its loops' far halves and (holding nothing) its eye.
 //
 function addPlant(inst) {
   const { batch, paint: colors } = inst
-  Foot.addRoots(batch, inst.foot, colors, CONTOUR_PAD, LIGHT_FRAC)
   Foot.addBladesBehind(batch, inst.foot, colors)
   smoothStalk(inst)
   inst.arm > 0 && addThorns(batch, inst.smooth, inst.wBase, inst.tipW, inst.thorns, colors)

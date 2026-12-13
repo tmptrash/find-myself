@@ -1,4 +1,5 @@
 import { createSeededRandom } from '../../../utils/seeded-random.js'
+import { noise1 } from '../../../utils/value-noise.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Layout from './cave-layout.js'
 //
@@ -12,7 +13,10 @@ import * as Layout from './cave-layout.js'
 //   no stretch of it one tone;
 // - faint layers along its top (STRATA: each `deep` px under the top,
 //   wavering `wave` px over `len` px: a thin dark line, a lit one under it,
-//   STRATA_ALPHA strong);
+//   STRATA_ALPHA strong) — never a whole line: only in pieces, where a
+//   value noise along it (STRATA_PIECE px a step, a seed a layer) is over
+//   STRATA_GAP, coming up over STRATA_SOFT of it (a line all along the
+//   slope read as drawn, not grown);
 // - clods (CLODS a px of its width): many near the top, fewer the deeper
 //   (their depth under it drawn out of an even spread, CLOD_DEPTH px on
 //   the average), CLOD_R..+RANGE px round — most of them small, a few
@@ -47,6 +51,10 @@ const STRATA = [{ deep: 24, wave: 4, len: 70 }, { deep: 52, wave: 6, len: 110 },
 const STRATA_ALPHA = 0.16
 const STRATA_W = 1.2
 const STRATA_STEP = 4
+const STRATA_PIECE = 38
+const STRATA_GAP = 0.56
+const STRATA_SOFT = 0.12
+const STRATA_SEED = 61
 const CLODS = 1.8
 const CLOD_DEPTH = 40
 const CLOD_R = 0.6
@@ -119,34 +127,43 @@ function paintPatches(ctx, rng, layer) {
   ctx.globalAlpha = 1
 }
 //
-// Faint layers along the top (see STRATA), broken off where it is not
-// open (`open`: see openTops).
+// Faint layers along the top (see STRATA), in pieces, broken off where it
+// is not open (`open`: see openTops).
 //
 function paintStrata(ctx, layer, open) {
-  ctx.globalAlpha = STRATA_ALPHA
   ctx.lineWidth = STRATA_W
-  for (const band of STRATA) {
-    strataLine(ctx, layer, open, band, 0, C.strata)
-    strataLine(ctx, layer, open, band, STRATA_W, C.strataLit)
-  }
+  STRATA.forEach((band, n) => {
+    strataLine(ctx, layer, open, band, n, 0, C.strata)
+    strataLine(ctx, layer, open, band, n, STRATA_W, C.strataLit)
+  })
   ctx.globalAlpha = 1
 }
-function strataLine(ctx, layer, open, band, down, color) {
-  ctx.beginPath()
-  let on = false
-  for (let i = 0; i < layer.surface.length; i += STRATA_STEP) {
-    const top = layer.surface[i]
-    if (!open[i]) {
-      on = false
-      continue
-    }
-    const x = layer.x + i
-    const y = top + band.deep + down + Math.sin(x / band.len * TAU + band.deep) * band.wave
-    on ? ctx.lineTo(x, y) : ctx.moveTo(x, y)
-    on = true
-  }
+//
+// One line of a layer, a step at a time (each as strong as its piece is
+// there at its middle).
+//
+function strataLine(ctx, layer, open, band, n, down, color) {
   ctx.strokeStyle = color
-  ctx.stroke()
+  let last = null
+  for (let i = 0; i < layer.surface.length; i += STRATA_STEP) {
+    const x = layer.x + i
+    const y = layer.surface[i] + band.deep + down + Math.sin(x / band.len * TAU + band.deep) * band.wave
+    const shown = open[i] ? pieceAt(x - STRATA_STEP * HALF, n) : 0
+    if (last && shown > 0) {
+      ctx.globalAlpha = STRATA_ALPHA * shown * Math.min(open[i], open[i - STRATA_STEP])
+      ctx.beginPath()
+      ctx.moveTo(last.x, last.y)
+      ctx.lineTo(x, y)
+      ctx.stroke()
+    }
+    last = open[i] ? { x, y } : null
+  }
+}
+//
+// How much of a layer's line shows at a world x (see STRATA_GAP).
+//
+function pieceAt(x, n) {
+  return Math.max(0, Math.min(1, (noise1(x / STRATA_PIECE, STRATA_SEED + n) - STRATA_GAP) / STRATA_SOFT))
 }
 //
 // Clods, thick near the top (see CLODS): each its shade, its body, its lit

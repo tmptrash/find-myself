@@ -4,6 +4,7 @@ import * as Atlas from './cave-atlas.js'
 import * as Burrow from './cave-burrow.js'
 import * as Layout from './cave-layout.js'
 import * as Platform from './cave-platform.js'
+import * as Surface from './cave-surface.js'
 //
 // The cave's plants (plants_big.png and plants_big2.png first, plants.png
 // and plants2.png, and the greenery kit of small_plants.png), set by how
@@ -148,9 +149,8 @@ const GARDEN_KINDS = [
 // smallRange small ones (ISLE_SMALL) at its sides, every one `overlap` of
 // its width over the one next in, behind it — never two big ones side by
 // side. The roots hang apart from the plants: a bunch of them (ROOT_BUNCH:
-// roots..+rootsRange roots ROOT_H..+ROOT_H_RANGE px long within `spread`
-// px of its middle) midway between two islands, where it keeps `clear` px
-// clear of both.
+// roots..+rootsRange roots within `spread` px of its middle) midway
+// between two islands, where it keeps `clear` px clear of both.
 //
 const ISLE_HANG = {
   ledge: { gap: 230, gapRange: 300 },
@@ -191,8 +191,16 @@ const BED_NAMES = 2
 const FLOAT_SHRINK = 0.6
 const LOW_SEED = 7350
 const ROOT_PREFIX = 'root'
-const ROOT_H = 50
-const ROOT_H_RANGE = 130
+//
+// A root is drawn 1:1 with its picture as the game loads it (ROOT_SCALE:
+// the scale of roots.png's compact copy, scripts/compact-assets.js —
+// drawn bigger, a painting blown up, they looked soft): its size is its
+// own. One leaves ROOT_ROOM px of air under its tip at the least; else
+// another is tried (ROOT_TRIES of them at the most).
+//
+const ROOT_SCALE = 0.65
+const ROOT_ROOM = 90
+const ROOT_TRIES = 6
 //
 // The greenery kit (small_plants.png), drawn at its pieces' own sizes
 // (KIT_SCALE world px per sheet px, the tiny sprouts SPROUT_SCALE so they
@@ -238,6 +246,14 @@ const ISLE_SPREAD = 14
 const LONE_LEAF_SHARE = 0.5
 const FRONT_SHARE = 1
 const FRONT_KINDS = ['sprout', 'tiny']
+//
+// The kit grows on the undersides too — under the ledges and the ceiling,
+// in front of the hero as on the tops: its pieces turned over, hanging
+// off the soil by their feet (turned), a patch every gap..+gapRange px
+// (KIT_CEILING: a moss cushion `moss` of them, leavesMin..+leavesRange
+// leafy plants, up to `sprouts` sprouts round it, spread as on a top).
+//
+const KIT_CEILING = { gap: 34, gapRange: 56, moss: 0.8, leavesMin: 0, leavesRange: 1, sprouts: 2 }
 //
 // On Layout.FRONT_GROWTH's stretch every plant standing on the top (its
 // foot within FRONT_GROWTH_NEAR px of it) grows in front of the hero, the
@@ -386,6 +402,16 @@ export function frontPlants() {
 }
 
 /**
+ * Every plant painted into the rock (all but the ones in front of the
+ * hero: cave-front.js cuts those away where these lie over them).
+ * @returns {Array<{box: {x1: number, y1: number, x2: number, y2: number}}>} Plants, each with its world box
+ */
+export function inRock() {
+  plants ??= place()
+  return plants.filter(pl => !pl.front)
+}
+
+/**
  * The plants behind the hero that stand up out of the soil's top or out
  * of a wall's face — not the hanging ones (cave-front.js bakes them again
  * to draw over what walks behind them).
@@ -432,7 +458,8 @@ function clipTo(ctx, pts) {
 }
 //
 // Every plant: up on the tops (the kit's patches behind the bigger ones),
-// hanging in islands under the ledges and the ceiling, sideways on the
+// hanging in islands under the ledges and the ceiling (the kit turned over
+// under them too), sideways on the
 // walls and the ledges' free ends. The roots' bunches come first in the
 // list (painted behind everything).
 //
@@ -441,8 +468,11 @@ function place() {
   const hangs = []
   const out = []
   Layout.PLATFORMS.filter(p => p.kind === Layout.PLATFORM_KIND.LEDGE).forEach(p => placeUnder(rng, out, hangs, p))
-  placeIslands(rng, out, hangs, { from: Layout.WALL_COLLIDE_W + WALL_CLEAR, to: Layout.WORLD_W - Layout.WALL_COLLIDE_W - WALL_CLEAR, on: CEILING }, Layout.ceilingBottomAt, ISLE_HANG.ceiling)
+  const ceiling = { from: Layout.WALL_COLLIDE_W + WALL_CLEAR, to: Layout.WORLD_W - Layout.WALL_COLLIDE_W - WALL_CLEAR, on: CEILING }
+  placeIslands(rng, out, hangs, ceiling, Layout.ceilingBottomAt, ISLE_HANG.ceiling)
   Layout.PLATFORMS.forEach(p => placeKit(rng, out, p))
+  Layout.PLATFORMS.filter(p => p.kind === Layout.PLATFORM_KIND.LEDGE).forEach(p => hangKit(rng, out, { ...runOf(p), on: p.id }, x => Platform.undersideAt(p, x)))
+  hangKit(rng, out, ceiling, Layout.ceilingBottomAt)
   Layout.PLATFORMS.filter(p => p.kind !== Layout.PLATFORM_KIND.FLOAT).forEach(p => placeOnTop(rng, out, p))
   hangs.forEach(pl => out.push(pl))
   placeOnWall(rng, out, -1)
@@ -527,7 +557,7 @@ function plantSpan(rng, all, out, p, stones, ground, span) {
 //
 function thinBurrows(all) {
   const rng = createSeededRandom(BURROW_SEED)
-  return all.filter(pl => pl.box.y2 < Layout.PASSAGE_TOP_Y || rng() < (pl.hang ? BURROW_KEEP_HUNG : BURROW_KEEP)).map(pl => (pl.box.y2 < Layout.PASSAGE_TOP_Y ? pl : shrunk(pl, BURROW_SIZE)))
+  return all.filter(pl => pl.box.y2 < Layout.PASSAGE_TOP_Y || rng() < (pl.hang ? BURROW_KEEP_HUNG : BURROW_KEEP)).map(pl => (pl.box.y2 < Layout.PASSAGE_TOP_Y || pl.turned ? pl : shrunk(pl, BURROW_SIZE)))
 }
 //
 // A plant made smaller about the point it grows from (its foot, or —
@@ -767,6 +797,26 @@ function growKit(rng, out, prefix, x, top, bed = null) {
   const ok = x >= top.from && x <= top.to && plant.fits && isClear(x, top.on, true) && !inLake(x, top.ground(x))
   ok && out.push(plant)
 }
+//
+// The kit's patches along an underside run ({from, to, on}) under what
+// they hang from (`ceilingAt`): see KIT_CEILING.
+//
+function hangKit(rng, out, run, ceilingAt) {
+  const d = KIT_CEILING
+  for (let x = run.from + rng() * d.gap; x < run.to; x += nextGap(rng, d.gap, d.gapRange)) {
+    rng() < d.moss && hangKitPiece(rng, out, KIT_MOSS, x + (rng() * 2 - 1) * KIT_SPREAD * MOSS_SPREAD, run, ceilingAt)
+    const leaves = d.leavesMin + Math.floor(rng() * (d.leavesRange + 1))
+    for (let i = 0; i < leaves; i++) hangKitPiece(rng, out, KIT_LEAF, x + (rng() * 2 - 1) * KIT_SPREAD, run, ceilingAt)
+    const sprouts = Math.floor(rng() * (d.sprouts + 1))
+    for (let i = 0; i < sprouts; i++) hangKitPiece(rng, out, KIT_SPROUT, x + (rng() * 2 - 1) * SPROUT_SPREAD, run, ceilingAt)
+  }
+}
+function hangKitPiece(rng, out, prefix, x, run, ceilingAt) {
+  const names = Atlas.pieceNames(prefix)
+  const name = names[Math.floor(rng() * names.length)]
+  const plant = turned(name, x, kitHeight(rng, name, KIT_SCALES[prefix] ?? KIT_SCALE), rng() < HALF, ceilingAt, UP_SINK)
+  plant.fits && x >= run.from && x <= run.to && isClear(x, run.on, true) && out.push(plant)
+}
 function kitHeight(rng, name, scale) {
   return Math.max(KIT_MIN_H, Atlas.piece(name).height * scale * (1 + (rng() * 2 - 1) * KIT_SIZE_JITTER))
 }
@@ -862,15 +912,21 @@ function placeRootBunch(rng, out, x, run, ceilingAt) {
   for (let i = 0; i < roots; i++) placeRoot(rng, out, x + (rng() * 2 - 1) * ROOT_BUNCH.spread, run, ceilingAt)
 }
 //
-// A root hanging at x, ROOT_H..+ROOT_H_RANGE px long, its thin top sunk
+// A root hanging at x at its own size (see ROOT_SCALE), its thin top sunk
 // into the soil (ROOT_SINK, ROOT_SINK_SHARE).
 //
 function placeRoot(rng, out, x, run, ceilingAt) {
   const names = Atlas.pieceNames(ROOT_PREFIX)
-  const name = names[Math.floor(rng() * names.length)]
-  const h = ROOT_H + rng() * ROOT_H_RANGE
-  const root = hanging(name, x, h, rng() < HALF, ceilingAt, ROOT_SINK + h * ROOT_SINK_SHARE)
-  root.fits && isClear(x, run.on) && out.push(root)
+  for (let n = 0; n < ROOT_TRIES; n++) {
+    const name = names[Math.floor(rng() * names.length)]
+    const h = Atlas.naturalHeight(name) * ROOT_SCALE
+    const root = hanging(name, x, h, rng() < HALF, ceilingAt, ROOT_SINK + h * ROOT_SINK_SHARE)
+    if (!root.fits || !isClear(x, run.on)) return
+    if (!Surface.raycast(x, ceilingAt(x) + h, 0, 1, ROOT_ROOM)) {
+      out.push(root)
+      return
+    }
+  }
 }
 //
 // A plant standing with its foot at x on the ground under it (`groundAt`:
@@ -888,6 +944,34 @@ function standing(name, x, h, flip, groundAt) {
 //
 function hanging(name, x, h, flip, ceilingAt, sink) {
   return rooted(name, x, h, flip, { lineAt: ceilingAt, up: false, sink })
+}
+//
+// A piece painted standing (its foot its art's last rows) hung upside
+// down off an underside (`ceilingAt`, its Y at an X): turned over about
+// its foot, square to the edge, the foot `sink` px up in the soil — and
+// as much higher as the edge rises from its line over the foot —, cut off
+// along the edge; it grows in front of the hero (the kit on a ceiling).
+//
+function turned(name, x, h, flip, ceilingAt, sink) {
+  const w = Atlas.widthAt(name, h)
+  const foot = footOf(name, true)
+  const half = foot.w * w * HALF
+  const span = Math.max(SLOPE_SPAN, half)
+  const slope = (ceilingAt(x + span) - ceilingAt(x - span)) / (2 * span)
+  const tilt = Math.max(-TILT_MAX, Math.min(TILT_MAX, Math.atan(slope)))
+  let gap = 0
+  for (let dx = -half; dx <= half; dx += STEP) gap = Math.max(gap, ceilingAt(x) + slope * dx - ceilingAt(x + dx))
+  const off = (foot.cx - HALF) * w * (flip ? -1 : 1)
+  const cx = x + off * Math.cos(tilt)
+  const py = ceilingAt(x) + off * Math.sin(tilt)
+  const pivot = foot.at * h - sink - gap
+  const angle = Math.PI + tilt
+  const box = turnedBox(cx, py, w, h, pivot, angle)
+  const clip = [{ x: box.x1, y: box.y2 }]
+  for (let ex = box.x1; ex < box.x2 + STEP; ex += STEP) clip.push({ x: ex, y: ceilingAt(ex) - CLIP_DROP })
+  clip.push({ x: box.x2 + STEP, y: box.y2 })
+  const fits = gap <= h * DIP_SHARE && Math.abs(Math.atan(slope)) <= TILT_MAX
+  return { name, x: cx, y: py - pivot + h, h, flip, hang: false, up: false, turned: true, front: true, angle, pivot: pivot / h, box, clip, fits, dip: gap, slope }
 }
 //
 // A plant growing out of a soil edge at x (`edge.lineAt`, the edge's Y at

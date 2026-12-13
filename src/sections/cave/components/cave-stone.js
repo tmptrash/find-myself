@@ -146,6 +146,25 @@ export function onDraw(inst, view) {
   if (inst.x + inst.w < view.left || inst.x - inst.w > view.right || inst.foot - H > view.bottom || inst.foot < view.top) return
   inst.k.drawSprite({ sprite: SPRITE, pos: inst.pos.set(inst.x, inst.foot + PAD), anchor: 'bot', angle: inst.angle })
 }
+
+/**
+ * Its body as the level's dark casts its shadow: across its middle, half
+ * its height round, on its foot.
+ * @param {Object} inst - Stone inst
+ * @param {{ax: number, ay: number, bx: number, by: number, r: number, foot: number|null}} body - Written
+ * @returns {Object} body
+ */
+export function shadeOf(inst, body) {
+  const r = H * HALF
+  const half = Math.max(0, inst.w * HALF - r)
+  body.ax = inst.x - half
+  body.bx = inst.x + half
+  body.ay = inst.foot - r
+  body.by = body.ay
+  body.r = r
+  body.foot = inst.foot
+  return body
+}
 //
 // How far the hero's leading edge has gone into its side (px; 0 or less:
 // not in it) — none while he stands on it (his feet not PRESS_UNDER px

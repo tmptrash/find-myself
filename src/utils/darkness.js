@@ -50,24 +50,31 @@ import { parseHex } from './helper.js'
 //   light to the wall, so its shadow there is 1 / PROJECT as big and as
 //   far from the light — soft (SOFT of a body's radius) and softer the
 //   farther the wall point (SPREAD a px). Light added up so is e^−sum of
-//   it: lamps together never blow a spot out.
+//   it: lamps together never blow a spot out. A shadow keeps off its
+//   lamps' light as if the place were at least SHADOW_DARK_LEAST dark:
+//   where the dark lies thin (the depths, a third dark) the light it
+//   keeps off was only a third of what is seen there, and on the dark
+//   far walls a shadow did not show at all.
 // That is then laid over the world under it with a multiply (APPLY_SHADER:
 // the world keeps `near` of its light unlit by the area's entrance and
 // `far` of it deepest in — look; tinted `tint` —, the lights' share of the
 // rest; its own colours, lit), and over it (AIR_SHADER) the dark's air
 // (look.air, as much as it is dark: a deep blue-green black, never a flat
 // grey) and a sheen of the lights' own colour (look.glow of it where they
-// shine fully: the cave's dark far walls take it, and the shadows on them
-// show). Those (and the shadows' pass) read the map from texture unit
+// shine fully: the cave's dark far walls take it — but not in a body's
+// shadow: the light it keeps off is kept off the sheen too, so the
+// shadows show on it). Those (and the shadows' pass) read the map from texture unit
 // MAP_UNIT, the shadows' framebuffer from SHADE_UNIT (bound there here,
 // outside Kaplay's own units: it hands out a new one for every texture
 // given as a uniform, never freeing them, and every engine reboot makes a
 // new map texture). How lit a spot is can be read on the CPU too
 // (lightAt: its cover and depth off the bake, the lights by it without
 // their soil — the hero, drawn over the dark as much as he would be seen). BATCH × MAX_BATCHES lights the
-// nearest the view's middle and the level's first MAX_SHADES bodies (it
-// gives them the most of them first, up to LIST_ROOM times as many) at
-// the most. Each light's data goes in packed three floats a uniform row
+// nearest the view's middle and MAX_SHADES of the bodies' capsules at the
+// most: of up to LIST_ROOM times as many the level gives, whole bodies
+// (a body's capsules share their feet's x and height) the nearest the
+// view's middle first — the level's still things (`late`: plants,
+// stones) only after every one of the rest (pickShades). Each light's data goes in packed three floats a uniform row
 // (x, y, reach; its colour times its power), the bodies' in two (one end,
 // radius; the other end, foot) and two floats (its feet's x, its stretch):
 // few rows, as a phone's GPU has.
@@ -101,6 +108,7 @@ const BLUR_PASSES = 3
 const MAP_UNIT = 7
 const SHADE_UNIT = 6
 const SHADOW_NONE = 0.999
+const SHADOW_DARK_LEAST = 0.8
 const RGBA = 4
 const SOIL_TAPS = [[-1, -1], [1, -1], [-1, 1], [1, 1]]
 const SOIL_TAP = 0.25
@@ -274,7 +282,7 @@ vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
 const SHADOW_FRAG = `${LIT_OF}
 uniform sampler2D u_shade;
 vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
-  vec3 dark = darkOf(pos);
+  vec3 dark = max(darkOf(pos), vec3(${SHADOW_DARK_LEAST}));
   vec3 left = texture2D(tex, uv).rgb;
   vec3 kept = max(texture2D(u_shade, uv).rgb, vec3(0.001));
   vec3 lit = max(1.0 - dark * left, vec3(0.001));
@@ -282,12 +290,15 @@ vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
 }
 `
 const AIR_FRAG = `${LIT_OF}
+uniform sampler2D u_shade;
+uniform float u_shaded;
 uniform vec3 u_air;
 uniform float u_byte;
 uniform float u_glow;
 vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
   float cover = texture2D(u_map, (pos - u_mapPos) / u_mapSize).r;
-  vec3 shine = (1.0 - texture2D(tex, uv).rgb) * cover * u_glow;
+  vec3 kept = max(mix(vec3(1.0), texture2D(u_shade, uv).rgb, u_shaded), vec3(0.001));
+  vec3 shine = (1.0 - min(vec3(1.0), texture2D(tex, uv).rgb / kept)) * cover * u_glow;
   return vec4(u_air / u_byte * (1.0 - lightOf(pos, uv, tex).g) + shine + (dither() + 0.5) * ${(AIR_DITHER / BYTE_MAX).toFixed(5)}, 1.0);
 }
 `
@@ -318,7 +329,7 @@ vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
  * @param {string} cfg.look.air - The dark's own air added over it (hex, very dark)
  * @param {number} cfg.look.glow - How much of the lights' colour is added where they shine fully (0 … 1)
  * @param {() => Array<Object>} [cfg.lights] - Lights the level keeps (makeLight), each frame
- * @param {(out: Array<{ax: number, ay: number, bx: number, by: number, r: number, foot: number|null, x: number|null, tall: number|null}>) => number} [cfg.shades] - Writes the bodies throwing shadows, the most of them first (each a capsule: its ends, its radius; the ground's Y under one standing on it — null for one in the air; the x of its feet and its height over them, which a body's capsules share — null: the capsule's own); how many (the first MAX_SHADES throw them)
+ * @param {(out: Array<{ax: number, ay: number, bx: number, by: number, r: number, foot: number|null, x: number|null, tall: number|null, late: boolean}>) => number} [cfg.shades] - Writes the bodies throwing shadows (each a capsule: its ends, its radius; the ground's Y under one standing on it — null for one in the air; the x of its feet and its height over them, which a body's capsules share, written one after another — null: the capsule's own; late: one of the level's still things, after the rest); how many (MAX_SHADES of them throw them: pickShades)
  * @param {() => {left: number, top: number, right: number, bottom: number}} cfg.getView - Visible world rect
  * @param {() => boolean} [cfg.isShown] - Whether it is drawn
  * @param {string} [cfg.edge] - Its edge drawn over it in this colour (hex), to lay it out by (see EDGE_AT); none: not drawn
@@ -340,7 +351,10 @@ export function create(cfg) {
     edge: cfg.edge ? { color: k.rgb(...parseHex(cfg.edge)), p1: k.vec2(0, 0), p2: k.vec2(0, 0), shown: cfg.showEdge ?? null } : null,
     added: [],
     picked: [],
-    shadeList: Array.from({ length: MAX_SHADES * LIST_ROOM }, () => ({ ax: 0, ay: 0, bx: 0, by: 0, r: 0, foot: null, x: null, tall: null })),
+    shadeList: Array.from({ length: MAX_SHADES * LIST_ROOM }, () => ({ ax: 0, ay: 0, bx: 0, by: 0, r: 0, foot: null, x: null, tall: null, late: false })),
+    shadeGroups: Array.from({ length: MAX_SHADES * LIST_ROOM }, () => ({ from: 0, to: 0, d: 0, late: false })),
+    shadeOrder: [],
+    shadePick: new Int32Array(MAX_SHADES),
     shadeA: Array.from({ length: MAX_SHADES }, () => k.rgb(0, 0, 0)),
     shadeB: Array.from({ length: MAX_SHADES }, () => k.rgb(0, 0, 0)),
     footX: new Array(MAX_SHADES).fill(0),
@@ -380,7 +394,7 @@ export function create(cfg) {
   }
   const lit = { ...mapAt, u_near: look.near, u_far: look.far, u_tint: k.rgb(...parseHex(look.tint)) }
   inst.multiply = { pos: k.vec2(0, 0), width: 0, height: 0, tex: inst.fb.fb.tex, quad: k.quad(0, 0, 1, 1), flipY: true, blend: k.BlendMode.Multiply, shader: APPLY_SHADER, uniform: lit }
-  inst.air = { ...inst.multiply, blend: k.BlendMode.Add, shader: AIR_SHADER, uniform: { ...lit, u_air: k.rgb(...parseHex(look.air)), u_byte: BYTE_MAX, u_glow: look.glow } }
+  inst.air = { ...inst.multiply, blend: k.BlendMode.Add, shader: AIR_SHADER, uniform: { ...lit, u_air: k.rgb(...parseHex(look.air)), u_byte: BYTE_MAX, u_glow: look.glow, u_shaded: inst.shadeFb ? 1 : 0 } }
   inst.shadow = { ...inst.multiply, shader: SHADOW_SHADER }
   inst.paint = () => paintLight(inst)
   inst.paintShade = () => paintShade(inst)
@@ -466,6 +480,7 @@ function loadShaders(k) {
   const gl = frameBuffer(k).fb.tex.ctx.gl
   unitOf(k, gl, APPLY_SHADER, 'u_map', MAP_UNIT)
   unitOf(k, gl, AIR_SHADER, 'u_map', MAP_UNIT)
+  unitOf(k, gl, AIR_SHADER, 'u_shade', SHADE_UNIT)
   unitOf(k, gl, SHADOW_SHADER, 'u_map', MAP_UNIT)
   unitOf(k, gl, SHADOW_SHADER, 'u_shade', SHADE_UNIT)
   shadersFor.add(k)
@@ -635,6 +650,7 @@ function onDraw(inst) {
   inst.ready = false
   if (!ready) return
   bindTex(inst.k.getSprite(inst.mapName).data.frames[0].tex, MAP_UNIT)
+  inst.shadeFb && bindTex(inst.shadeFb.fb.tex, SHADE_UNIT)
   inst.k.drawUVQuad(inst.multiply)
   inst.k.drawUVQuad(inst.air)
   inst.edge && (!inst.edge.shown || inst.edge.shown()) && drawEdge(inst, inst.getView())
@@ -782,15 +798,15 @@ function flickerOf(seed, t) {
   return FLICKER_MIX[0] * Math.sin(t * FLICKER_HZ[0] * TAU + seed) + FLICKER_MIX[1] * Math.sin(t * FLICKER_HZ[1] * TAU + seed * SEED_MIX)
 }
 //
-// The level's first MAX_SHADES bodies (the most of them first) into the
-// shader's rows (shared by every batch): one end of each and its radius,
-// its other end and its foot; its feet's x and how many times its height
-// its shadow is (SHADOW_DEEP, SHADOW_LEAST px at the least).
+// The bodies picked (pickShades) into the shader's rows (shared by every
+// batch): one end of each and its radius, its other end and its foot; its
+// feet's x and how many times its height its shadow is (SHADOW_DEEP,
+// SHADOW_LEAST px at the least).
 //
 function setShades(inst) {
-  const n = Math.min(MAX_SHADES, inst.shades ? inst.shades(inst.shadeList) : 0)
+  const n = pickShades(inst, inst.shades ? inst.shades(inst.shadeList) : 0)
   for (let i = 0; i < MAX_SHADES; i++) {
-    const shade = i < n ? inst.shadeList[i] : null
+    const shade = i < n ? inst.shadeList[inst.shadePick[i]] : null
     const a = inst.shadeA[i]
     const b = inst.shadeB[i]
     a.r = shade ? shade.ax : 0
@@ -802,6 +818,54 @@ function setShades(inst) {
     inst.footX[i] = shade ? shade.x ?? (shade.ax + shade.bx) * HALF : 0
     inst.deeps[i] = shade?.foot == null ? SHADOW_DEEP : Math.max(SHADOW_DEEP, SHADOW_LEAST / Math.max(1, shade.tall ?? shade.foot - Math.min(shade.ay, shade.by) + shade.r))
   }
+}
+//
+// Which of the n capsules the level gave throw their shadows this frame
+// (their places in its list into shadePick; how many): all of them if
+// they fit, else whole bodies — a run of capsules sharing their feet's x
+// and height is one — the nearest the view's middle first, every one not
+// `late` before any `late` one, as many as MAX_SHADES capsules hold.
+//
+function pickShades(inst, n) {
+  const pick = inst.shadePick
+  if (n <= MAX_SHADES) {
+    for (let i = 0; i < n; i++) pick[i] = i
+    return n
+  }
+  const list = inst.shadeList
+  const view = inst.getView()
+  const cx = (view.left + view.right) * HALF
+  const cy = (view.top + view.bottom) * HALF
+  const order = inst.shadeOrder
+  order.length = 0
+  let i = 0
+  while (i < n) {
+    const group = inst.shadeGroups[order.length]
+    group.from = i
+    group.d = farOf(list[i], cx, cy)
+    group.late = Boolean(list[i].late)
+    i++
+    while (i < n && oneBody(list[i - 1], list[i])) group.d = Math.min(group.d, farOf(list[i++], cx, cy))
+    group.to = i
+    order.push(group)
+  }
+  order.sort(byNearness)
+  let count = 0
+  for (const group of order) {
+    if (count + group.to - group.from > MAX_SHADES) continue
+    for (let j = group.from; j < group.to; j++) pick[count++] = j
+  }
+  return count
+}
+function farOf(shade, cx, cy) {
+  return ((shade.ax + shade.bx) * HALF - cx) ** 2 + ((shade.ay + shade.by) * HALF - cy) ** 2
+}
+function oneBody(a, b) {
+  return a.x !== null && a.x === b.x && a.tall === b.tall
+}
+function byNearness(a, b) {
+  if (a.late !== b.late) return a.late ? 1 : -1
+  return a.d - b.d
 }
 //
 // The `most` of a list's entries nearest a point moved to its front,

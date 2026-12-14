@@ -297,12 +297,18 @@ const HANG_VINES = [0, 1, 2, 3, 4, 5, 6, 11, 14, 19, 24].map(n => `${KIT_VINE}${
 const DRIP_VINE = 'kitVine4'
 //
 // Round the muddy pool's way in (Layout.POCKET_POOL) grow three of the
-// muddy mushrooms (MUD_SHROOMS: their piece, x, height; dirty_mushrooms.png):
-// one standing in its water by the way in, two on the floor left of it —
-// laid apart from the rest, after them (none of the others moves for
-// them); no aphid lives on them (upright).
+// muddy mushrooms (dirty_mushrooms.png): two standing (MUD_SHROOMS: their
+// piece, x, height) — one partly in its water by the way in, one on the
+// floor just left of it — and one out of the wall over the pool
+// (MUD_WALL_SHROOM: its piece, the wall's Y it grows from, its height),
+// turned a quarter round to grow out of it; the wall's own plants within
+// MUD_WALL_CLEAR px of it dropped once laid (`bare`). Laid apart from the
+// rest, after them (none of the others moves for them); no aphid lives on
+// them (upright).
 //
-const MUD_SHROOMS = [{ name: 'dirtyShroom2', x: 4178, h: 58 }, { name: 'dirtyShroom1', x: 4084, h: 52, flip: true }, { name: 'dirtyShroom0', x: 4030, h: 48 }]
+const MUD_SHROOMS = [{ name: 'dirtyShroom2', x: 4160, h: 58 }, { name: 'dirtyShroom0', x: 4088, h: 48 }]
+const MUD_WALL_SHROOM = { name: 'dirtyShroom1', y: 1056, h: 46 }
+const MUD_WALL_CLEAR = 6
 //
 // On Layout.FRONT_GROWTH's stretch every plant standing on the top (its
 // foot within FRONT_GROWTH_NEAR px of it) grows in front of the hero, the
@@ -562,11 +568,18 @@ function place() {
 //
 function mudShrooms() {
   const ground = topOf(Layout.PLATFORMS.find(p => p.id === Layout.POCKET_POOL.on))
-  return MUD_SHROOMS.map(spot => {
-    const shroom = standing(spot.name, spot.x, spot.h, Boolean(spot.flip), ground)
-    shroom.prop = true
-    return shroom
-  })
+  const shrooms = MUD_SHROOMS.map(spot => standing(spot.name, spot.x, spot.h, false, ground))
+  shrooms.push(mudWallShroom())
+  shrooms.forEach(shroom => (shroom.prop = true))
+  return shrooms
+}
+//
+// The muddy mushroom growing out of the wall over the pool (see
+// MUD_WALL_SHROOM).
+//
+function mudWallShroom() {
+  const spot = MUD_WALL_SHROOM
+  return turnedOut(spot.name, spot.h, false, Layout.rightWallX(spot.y), spot.y, -1, Layout.rightWallX)
 }
 //
 // The vine hanging from the upper lake's channel hole (see DRIP_VINE).
@@ -1267,7 +1280,16 @@ function rowHas(data, w, y) {
 //
 function placeOnWall(rng, out, dir) {
   const at = y => dir < 0 ? Layout.leftWallX(y) : Layout.rightWallX(y)
-  wallOpenings(dir).forEach(open => placeAlong(rng, out, { at, out: -dir, y1: open.y1, y2: open.y2 }))
+  const grown = []
+  wallOpenings(dir).forEach(open => placeAlong(rng, grown, { at, out: -dir, y1: open.y1, y2: open.y2 }))
+  const shroom = dir > 0 ? padded(mudWallShroom().box, MUD_WALL_CLEAR) : null
+  grown.forEach(plant => {
+    shroom && overlaps(plant.box, shroom) && (plant.bare = true)
+    out.push(plant)
+  })
+}
+function padded(box, pad) {
+  return { x1: box.x1 - pad, y1: box.y1 - pad, x2: box.x2 + pad, y2: box.y2 + pad }
 }
 //
 // Both sides of the roots' hole the hero drops in through, from ENTRY_TOP
@@ -1373,7 +1395,13 @@ function turnedUp(rng, x, y, out, faceAt, shrink = 1) {
   const kind = pickKind(rng, WALL_KINDS)
   const name = pickName(rng, kind)
   const h = (kind.hMin + rng() * kind.hRange) * shrink
-  const flip = rng() < HALF
+  return turnedOut(name, h, rng() < HALF, x, y, out, faceAt)
+}
+//
+// A plant `h` px tall rooted in a face at (x, y), turned a quarter round to
+// grow out toward `out` square to the face there (see turnedUp).
+//
+function turnedOut(name, h, flip, x, y, out, faceAt) {
   const w = Atlas.widthAt(name, h)
   const foot = footOf(name, true)
   const lean = (faceAt(y + SLOPE_SPAN) - faceAt(y - SLOPE_SPAN)) / (2 * SLOPE_SPAN)

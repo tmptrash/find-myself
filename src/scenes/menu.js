@@ -723,16 +723,15 @@ function onStartKey(inst, key) {
   openRestartDialog(inst, level, false)
 }
 //
-// Drops the level's restart board, its vines creaking as they stretch. A
-// board raised by a click on the level's eye (continueOnNo) comes with
-// "Restart" highlighted and answers "Cancel" by continuing the level,
-// because the click meant "play"; one raised by Enter keeps "Cancel".
+// Drops the level's restart board ("Restart" highlighted), its vines
+// creaking as they stretch. A board raised by a click (continueOnNo) also
+// answers "Cancel" by continuing the level, because the click meant "play".
 //
 function openRestartDialog(inst, level, continueOnNo) {
   inst.continueOnNo = continueOnNo
   inst.dialog = inst.dialogs[level.dialog ?? ConfirmDialog.LOOKS.FOREST]
   const shown = ConfirmDialog.isOpen(inst.dialog)
-  ConfirmDialog.open(inst.dialog, continueOnNo)
+  ConfirmDialog.open(inst.dialog)
   shown || Sound.playVineStretch(inst.sound)
 }
 //
@@ -749,7 +748,7 @@ function createRestartDialog(inst, look) {
     noLabel: MENU_RESTART_NO,
     onYes: () => restartLevel(inst),
     onNo: () => inst.continueOnNo && enterLevel(inst, inst.levels[inst.selected]),
-    defaultYes: false,
+    defaultYes: true,
     onSelect: () => Sound.playMenuClickSound(inst.sound),
     z: MENU_DIALOG_Z,
     look,

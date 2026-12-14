@@ -121,7 +121,7 @@ export function raycast(inst, x, fromY, depth, half = FOOT) {
  * how far he must go back across so he only touches it.
  * @param {Object} inst - Stone inst
  * @param {number} dt - Frame time (s)
- * @param {{fromX: number, x: number, fromFeet: number, feet: number, half: number, grounded: boolean}|null} hero - The hero this frame (his X and his feet's Y before and after his own move, his half width, whether he walks on the ground); null while he is not in play
+ * @param {{fromX: number, x: number, fromFeet: number, feet: number, half: number, grounded: boolean, on: boolean}|null} hero - The hero this frame (his X and his feet's Y before and after his own move, his half width, whether he walks on the ground, whether he stands on the stone's own line); null while he is not in play
  * @returns {number} Px to move him back by (signed; 0: he is not in it)
  */
 export function update(inst, dt, hero) {
@@ -189,7 +189,8 @@ export function shadeOf(inst, body) {
 }
 //
 // How far the hero's leading edge has gone into its side (px; 0 or less:
-// not in it) — none while he stands on it or comes down onto it: its ray
+// not in it) — none while he stands on it (on its line: walking off its
+// end he only falls, never thrown) or comes down onto it: its ray
 // (raycast) at his x finds its top no more than PRESS_UNDER px over his
 // feet as they are or as they were a frame ago (a fall puts them deeper
 // than that into it for a frame before he is caught on it: taken for a
@@ -197,6 +198,7 @@ export function shadeOf(inst, body) {
 // tallest point stands in.
 //
 function overOf(inst, hero, side) {
+  if (hero.on) return 0
   const from = Math.min(hero.feet, hero.fromFeet) - PRESS_UNDER
   if (Math.abs(hero.x - inst.x) <= inst.half ? raycast(inst, hero.x, from, Infinity, 0) !== null : from < inst.foot - H) return 0
   return side * (hero.x + side * hero.half - (inst.x - side * inst.half))

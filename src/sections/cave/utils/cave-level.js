@@ -129,9 +129,11 @@ const JUMPER_SPREAD = 60
 // The hero standing still (no faster than HERO_STILL px/s, on the ground,
 // for HERO_CALM s) is no fear of theirs; once he moves — runs, jumps — he
 // is their fear again at once, muddy or not. Muddy all over from the pool
-// (cave-mud.js) and standing still so a long while (BAIT_STILL s) — on
-// dry ground or in their pool's water no deeper than to his middle — he
-// draws them all,
+// (cave-mud.js) — on dry ground or in their pool's water no deeper than
+// to his middle — he draws them all: fresh out of it (`freshMud`: not
+// carried since he was last in it) at once, walking or not; once they have
+// carried him, only standing still a long while (BAIT_STILL s), so a jump
+// that shook them off is not undone at once —
 // fearing nothing else then: they land on him, all round his ellipse
 // (HERO_RX × HERO_RY round HERO_MID_DY under his middle), and once
 // FLY_LIFT_SHARE of them sit on him — or FLY_LIFT_LEAST at least and no
@@ -1163,6 +1165,7 @@ function build(k, opts) {
     wingSlots: Array.from({ length: CaveSound.WING_VOICES }, () => ({ near: 0, x: 0, who: null })),
     jumperView: { left: 0, top: 0, right: 0, bottom: 0 },
     heroStill: 0,
+    freshMud: false,
     heroWasX: 0,
     heroWasY: 0,
     drawView: { left: 0, top: 0, right: 0, bottom: 0 },
@@ -1613,7 +1616,7 @@ function updateJumpers(inst) {
   const calm = heroCalm(inst, hero, dt)
   const newts = newtsOut(inst)
   for (let i = 0; i < inst.hoppers.length; i++) Hopper.onUpdate(inst.hoppers[i], dt, hero, nearView(view, inst.hoppers[i]), inst.heroStill, newts)
-  const bait = inst.heroStill >= BAIT_STILL && drawsFlies(inst, hero) ? heroRest(inst, hero, dt) : null
+  const bait = (inst.freshMud || inst.heroStill >= BAIT_STILL) && drawsFlies(inst, hero) ? heroRest(inst, hero, dt) : null
   const lure = bait ? null : heroLure(inst, hero)
   const count = bait ? 0 : flyThreats(inst, calm || FlyLift.isOn(inst.lift) ? null : hero, lure ? lure.pull : 0)
   const body = FlyLift.isOn(inst.lift) ? null : heroBody(inst, hero)
@@ -1679,6 +1682,7 @@ function liftHero(inst, hero) {
   char.vel.x = 0
   char.vel.y = 0
   releaseGamePhysicalKeys()
+  inst.freshMud = false
   FlyLift.start(inst.lift, hero.x, hero.y, flies)
 }
 //
@@ -1697,7 +1701,8 @@ function holdInLift(inst, char) {
 //
 // The flies carry him on a frame as he steers them (see FLY_WIPE): his
 // mud worn off by the way; down on the ground they set him down and stay
-// on him, worn clean they drop him.
+// on him, worn clean they drop him. Carried he stays idle, facing as he
+// was taken (turned with the arrows, his mud's picture flipped over).
 //
 function flyHero(inst, dt) {
   const at = FlyLift.anchorOf(inst.lift)
@@ -1705,8 +1710,6 @@ function flyHero(inst, dt) {
   const y = at.y
   const step = FlyLift.steer(inst.lift, dt, flyWant(inst), bodyInSoil, feetInSoil)
   Mud.wipe(inst.mud, Math.hypot(at.x - x, at.y - y) * FLY_WIPE + FLY_WEAR * dt, false)
-  const h = inst.heroInst
-  inst.flyWant.x && (h.direction = Math.sign(inst.flyWant.x))
   if (step.landed) setDown(inst, true)
   else if (Mud.lureShare(inst.mud) < FLY_HOLD) setDown(inst, false)
 }
@@ -1791,8 +1794,9 @@ function rideHero(inst) {
 }
 //
 // The pool's mud on him (cave-mud.js): in its water, muddy as high on him
-// as it comes (all over once he has been all under it); on his way after
-// that it wears off (the faster in the air); drawn over him.
+// as it comes (all over once he has been all under it) and fresh (see
+// freshMud); on his way after that it wears off (the faster in the air);
+// drawn over him.
 //
 function trackMud(inst, char) {
   const { x, y } = char.pos
@@ -1801,6 +1805,7 @@ function trackMud(inst, char) {
   const share = inst.underFor > 0 ? 1 : Pool.holds(inst.pool, x, feet) ? (feet - inst.pool.level) / POOL_HEAD : 0
   inst.mudX = x
   inst.mudY = y
+  share > 0 && (inst.freshMud = true)
   share > 0 ? Mud.soak(inst.mud, share) : Mud.wipe(inst.mud, moved, !char.isGrounded())
   Hero.setLook(inst.heroInst, Mud.lookOf(inst.mud, y))
 }
@@ -2830,7 +2835,8 @@ function pushStone(inst, char) {
   const from = inst.stoneFrom ?? x
   const feet = char.pos.y + Layout.HERO_FEET_DY
   const inPlay = !inst.drown && !inst.dead && !inst.inTrumpet && char.has('body') && Math.abs(x - from) <= STONE_LEAP
-  const hero = inPlay ? { fromX: from, x, fromFeet: inst.stoneFromFeet ?? feet, feet, half: SIDE_HALF, grounded: inst.rodeStep || char.isGrounded() } : null
+  const grounded = inst.rodeStep || char.isGrounded()
+  const hero = inPlay ? { fromX: from, x, fromFeet: inst.stoneFromFeet ?? feet, feet, half: SIDE_HALF, grounded, on: grounded && inst.stepPlatform === inst.stone.line } : null
   const back = Stone.update(inst.stone, inst.k.dt(), hero)
   back && moveBack(inst, char, back)
   inst.stoneFrom = char.pos.x
@@ -3415,11 +3421,13 @@ function createBodies(inst) {
     k.body({ isStatic: true }),
     k.opacity(0)
   ])
+  inst.stepSole = k.vec2(0, 0)
 }
 //
 // Keeps the step under the hero on the platforms' walking line: while he
 // stands on it, at the line's height under his X — past a still line's
-// end (his middle farther off its art than the line runs: his inner foot
+// end (or the depths' stone's, see offLine) (his middle farther off its
+// art than the line runs: his inner foot
 // over the air) with no other line under his feet, parked from under him
 // (dropOffStep): he falls — held up by his hitbox's edge on the step as
 // long as the platform, he stood out over the air off a floating rock's
@@ -3468,7 +3476,7 @@ function rideGround(inst, char) {
     //
     if (inst.stepPlatform.moving && !span && Layout.isInLake(char.pos.x, char.pos.y)) return
     if (inst.stepPlatform.moving && !span) return dropOffStep(inst)
-    if (!inst.stepPlatform.moving && lineY === null && !Ground.walkUnder(char.pos.x, bottom - STEP_UP, bottom + CATCH_TOL)) return dropOffStep(inst)
+    if (offLine(inst.stepPlatform) && lineY === null && !Ground.walkUnder(char.pos.x, bottom - STEP_UP, bottom + CATCH_TOL)) return dropOffStep(inst)
     const gap = step.pos.y - bottom
     Math.abs(gap) > RIDE_EPS && Math.abs(gap) <= RIDE_SLACK && Hero.shift(inst.heroInst, 0, gap)
     span ? stepOnSpan(inst, span, char.pos.x) : lineY === null || placeStep(step, step.pos.x, restTop(inst, lineY))
@@ -3484,10 +3492,20 @@ function rideGround(inst, char) {
     return
   }
   step.width = hit.x2 - hit.x1
+  setStepSole(inst, 0)
   placeStep(step, hit.x1, hit.platform.moving ? hit.y : restTop(inst, hit.y))
   inst.stepPlatform = hit.platform
   inst.platformByBody.set(step, hit.platform)
   bottom > hit.y + CATCH_EMBED && Hero.shift(inst.heroInst, 0, hit.y + CATCH_EMBED - bottom)
+}
+//
+// Whether he falls off what he stands on once his middle is past its
+// line's end: a still line, or a moving one on a narrow foot of its own
+// (the depths' stone, see stepOnSpan) — its step under his soles stays at
+// its end, and on it he stood out over the air till his hitbox left it.
+//
+function offLine(p) {
+  return !p.moving || p.foot !== undefined
 }
 //
 // What he rides (a strider, the lurker's head, a woodlouse's ball, the pad
@@ -3515,7 +3533,10 @@ function keepOnRide(inst, char) {
 // What keeps him on a narrow foot of its own (the depths' round stone:
 // its line's `foot`) gets the step only under his soles (SOLE_STEP px
 // either side of him, within its span): no flat slab over its rounded
-// sides.
+// sides. That sole goes along under him by its area's offset (setStepSole),
+// the step itself staying at the span's start — moved there with him,
+// Kaplay carried him along with his own step every frame, each step
+// longer than the last, and he shot across the stone.
 //
 function stepOnSpan(inst, span, x) {
   const line = inst.stepPlatform
@@ -3525,7 +3546,18 @@ function stepOnSpan(inst, span, x) {
   const x1 = line.foot === undefined ? span.x1 : Math.max(span.x1, at - SOLE_STEP)
   const x2 = line.foot === undefined ? span.x2 : Math.min(span.x2, at + SOLE_STEP)
   inst.step.width = Math.max(1, x2 - x1)
-  placeStep(inst.step, x1, inst.heroInst.freePos ? y : restTop(inst, y))
+  setStepSole(inst, x1 - span.x1)
+  placeStep(inst.step, span.x1, inst.heroInst.freePos ? y : restTop(inst, y))
+}
+//
+// The step's solid part set `dx` px past its own X (its area's offset; set
+// whole, so Kaplay takes the change): what he stands on moved under him
+// without moving the step (see stepOnSpan).
+//
+function setStepSole(inst, dx) {
+  if (inst.stepSole.x === dx) return
+  inst.stepSole.x = dx
+  inst.step.area.offset = inst.stepSole
 }
 //
 // A platform's soil top as drawn where the hero could stand on it (null

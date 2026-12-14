@@ -341,6 +341,7 @@ export function onUpdate(inst, dt, threats, count, seen, body, rest, lure = null
   inst.rest = rest
   inst.lure = lure
   inst.seen = seen
+  followHero(inst)
   if (!seen) return offSight(inst, dt)
   inst.t += dt + inst.lag
   inst.lag = 0
@@ -525,6 +526,39 @@ function hoverTime(inst) {
   if (inst.fleeFor > 0) return FLEE_HOVER + Math.random() * FLEE_HOVER_RANGE
   if (inst.lure) return LURE_HOVER + Math.random() * LURE_HOVER_RANGE
   return inst.swarm ? SWARM_HOVER + Math.random() * SWARM_HOVER_RANGE : HOVER + Math.random() * HOVER_RANGE
+}
+//
+// Its spot on the hero (coming in to land on him, or sitting there) kept
+// where it is on him as he goes — at its own angle round his ellipse as
+// that lies now: its landing's end moved with it, a fly sitting there
+// moved with it, feet and all (left where it sat down, it hung off him
+// once he walked on, and the flies lifted him from yards away).
+//
+function followHero(inst) {
+  const spot = inst.spot
+  const r = inst.rest
+  if (!spot?.hero || !r) return
+  const dx = r.x + Math.cos(spot.a) * r.rx - spot.x
+  const dy = r.y + Math.sin(spot.a) * r.ry - spot.y
+  if (!dx && !dy) return
+  spot.x += dx
+  spot.y += dy
+  if (inst.mode === MODE.LAND) {
+    inst.tx += dx
+    inst.ty += dy
+    return
+  }
+  inst.mode === MODE.SIT && shiftSeated(inst, dx, dy)
+}
+function shiftSeated(inst, dx, dy) {
+  inst.x += dx
+  inst.y += dy
+  inst.p.x += dx
+  inst.p.y += dy
+  for (let i = 0; i < inst.feet.length; i++) {
+    inst.feet[i].x += dx
+    inst.feet[i].y += dy
+  }
 }
 //
 // Whether the hero draws it now (onUpdate's rest), and there is room on
@@ -824,7 +858,8 @@ function offOver(inst) {
 }
 //
 // A landing on the hero drawing it (see BAIT_ARC): BAIT_TRIES spots of
-// him, each with his outline's outward normal there.
+// him, each with his outline's outward normal there and its angle round
+// his ellipse (`a`: it goes with him, followHero).
 //
 function landOnHero(inst) {
   const r = inst.rest
@@ -835,7 +870,7 @@ function landOnHero(inst) {
     const nx = Math.cos(a) / r.rx
     const ny = Math.sin(a) / r.ry
     const len = Math.hypot(nx, ny)
-    spots.push({ x: r.x + Math.cos(a) * r.rx, y: r.y + Math.sin(a) * r.ry, nx: nx / len, ny: ny / len, soil: false, hero: true })
+    spots.push({ x: r.x + Math.cos(a) * r.rx, y: r.y + Math.sin(a) * r.ry, nx: nx / len, ny: ny / len, soil: false, hero: true, a })
   }
   return landOn(inst, spots)
 }

@@ -31,7 +31,11 @@ import * as Rootlet from './rootlet.js'
 // it; an eye's root never back up over its foot's depth. Painted as one —
 // every line's and rootlet's CONTOUR px contour first, then every body,
 // then every lit middle (LIGHT of its width) — so where roots meet their
-// bodies run into one another inside one unbroken outline.
+// bodies run into one another inside one unbroken outline. A caller may
+// lay its own rootlets (sproutAll's `spec`) and paint them its own way
+// (paint's `look`: the contour's px, the lit middle's share of the width,
+// how far up off the middle it lies — a lit top — and how thin a piece is
+// left without it); PLAIN is the way above.
 //
 const ROUND_R = 110
 const ROUND_SHARE = 0.45
@@ -73,6 +77,7 @@ const ROOTLETS = {
   ]
 }
 const HALF = 0.5
+const PLAIN = { contour: CONTOUR, light: LIGHT, lift: 0, least: 0 }
 //
 // An eye's root's first NECK px (stalk inks turning to the root's, no
 // rootlets).
@@ -135,12 +140,13 @@ export function layRoot(rng, x, y, w, line, soil) {
  * @param {Array<Array<{x: number, y: number, w: number}>>} lines - The lines
  * @param {number} from - Px along each before its first rootlet
  * @param {(x: number, y: number) => boolean} keep - Whether a rootlet's point lies in its soil
+ * @param {Object} [spec=ROOTLETS] - How they are laid (Rootlet.sprout's spec, but `from`)
  * @returns {Array<Array<{x: number, y: number, w: number}>>} The rootlets
  */
-export function sproutAll(rng, lines, from, keep) {
+export function sproutAll(rng, lines, from, keep, spec = ROOTLETS) {
   const out = []
   for (const pts of lines) {
-    const rootlets = Rootlet.sprout(rng, pts, at => pts[Math.min(pts.length - 1, Math.round(at))].w, { ...ROOTLETS, from })
+    const rootlets = Rootlet.sprout(rng, pts, at => pts[Math.min(pts.length - 1, Math.round(at))].w, { ...spec, from })
     const lengths = []
     rootlets.forEach(rootlet => {
       const left = rootlet.findIndex(p => !keep(p.x, p.y))
@@ -184,15 +190,16 @@ export function boxOf(lines, pad) {
  * @param {{rootContour: string, root: string, rootLight: string, contour: string, stem: string, stemLight: string}} inks - The roots' and the stalks' inks
  * @param {number} ox - Canvas origin X (world)
  * @param {number} oy - Canvas origin Y (world)
+ * @param {{contour: number, light: number, lift: number, least: number}} [look=PLAIN] - How it is painted (see the module's note)
  */
-export function paint(ctx, net, inks, ox, oy) {
+export function paint(ctx, net, inks, ox, oy, look = PLAIN) {
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
-  const passes = [[inks.rootContour, inks.contour, CONTOUR, 1], [inks.root, inks.stem, 0, 1], [inks.rootLight, inks.stemLight, 0, LIGHT]]
-  for (const [root, stalk, pad, share] of passes) {
-    Rootlet.stroke(ctx, net.rootlets, root, share, pad, ox, oy)
-    net.lines.forEach(pts => strokeLine(ctx, pts, root, share, pad, ox, oy))
-    net.roots.forEach(pts => strokeLine(ctx, pts, neckInk(ctx, pts[0], root, stalk, ox, oy), share, pad, ox, oy))
+  const passes = [[inks.rootContour, inks.contour, look.contour, 1, 0, 0], [inks.root, inks.stem, 0, 1, 0, 0], [inks.rootLight, inks.stemLight, 0, look.light, look.lift, look.least]]
+  for (const [root, stalk, pad, share, lift, least] of passes) {
+    Rootlet.stroke(ctx, net.rootlets, root, share, pad, ox, oy, lift, least)
+    net.lines.forEach(pts => strokeLine(ctx, pts, root, share, pad, ox, oy, lift))
+    net.roots.forEach(pts => strokeLine(ctx, pts, neckInk(ctx, pts[0], root, stalk, ox, oy), share, pad, ox, oy, lift))
   }
   net.roots.forEach(pts => trimTop(ctx, pts, ox, oy))
 }
@@ -380,13 +387,17 @@ function steer(x, y, a, floor, soil) {
 function wrap(a) {
   return Math.atan2(Math.sin(a), Math.cos(a))
 }
-function strokeLine(ctx, pts, ink, share, pad, ox, oy) {
+//
+// A line in one ink, each piece as wide as the line is there (times
+// `share`, plus `pad`), `lift` of that width up off its middle.
+//
+function strokeLine(ctx, pts, ink, share, pad, ox, oy, lift = 0) {
   ctx.strokeStyle = ink
   for (let i = 1; i < pts.length; i++) {
     ctx.lineWidth = pts[i].w * share + pad
     ctx.beginPath()
-    ctx.moveTo(pts[i - 1].x - ox, pts[i - 1].y - oy)
-    ctx.lineTo(pts[i].x - ox, pts[i].y - oy)
+    ctx.moveTo(pts[i - 1].x - ox, pts[i - 1].y - oy - pts[i].w * lift)
+    ctx.lineTo(pts[i].x - ox, pts[i].y - oy - pts[i].w * lift)
     ctx.stroke()
   }
 }

@@ -5,8 +5,11 @@
 // (spec.forks: each fork level puts `count` [min, max] smaller ones off
 // every rootlet of the level before, somewhere in `along` [min, max] of
 // its length, `long` times its length and `w` times its width there,
-// leaving it `turn` [min, max] rad off its way): a fractal fringe. Laid by
-// a seeded random — every picture shows the same ones.
+// leaving it `turn` [min, max] rad off its way): a fractal fringe. A
+// spec's `jag` (rad) turns each piece of a rootlet a little either way at
+// random — a twig, not an arc — and its `droop` (0 … 1) leans each piece
+// that much of the way on toward straight down — hanging, as roots grow.
+// Laid by a seeded random — every picture shows the same ones.
 //
 const HALF = 0.5
 const PAD_SHARE = 0.45
@@ -26,6 +29,8 @@ const PAD_SHARE = 0.45
  * @param {number} spec.tip - A rootlet's width at its tip (px)
  * @param {number} spec.steps - Pieces a rootlet is laid in
  * @param {Array<{count: number[], along: number[], long: number, w: number, turn: number[]}>} [spec.forks] - Its branching, level by level (see the module's note)
+ * @param {number} [spec.jag=0] - How far each piece turns at random (rad, either way)
+ * @param {number} [spec.droop=0] - How much of the way on toward straight down each piece leans
  * @returns {Array<Array<{x: number, y: number, w: number}>>} Each rootlet's points, its base first, with its width there — a fork's also its `parent` (index in this list, the one before it) and `at` (the parent's point it leaves from); -1 for one off the root
  */
 export function sprout(rng, pts, widthAt, spec) {
@@ -55,7 +60,8 @@ export function sprout(rng, pts, widthAt, spec) {
  * (times `share`, plus `pad` — a contour's pad no wider than PAD_SHARE of
  * the rootlet's own width there: so its ink shows the same all along it,
  * to its tip, never a dark hair round a thread of it), round-capped so
- * the pieces join smoothly.
+ * the pieces join smoothly — `lift` of its width up off its line (a lit
+ * top), and none of a piece thinner than `least` px.
  * @param {CanvasRenderingContext2D} ctx - Context to paint on
  * @param {Array<Array<{x: number, y: number, w: number}>>} rootlets - From sprout
  * @param {string} ink - CSS colour
@@ -63,17 +69,21 @@ export function sprout(rng, pts, widthAt, spec) {
  * @param {number} pad - Px added to it (a contour's)
  * @param {number} [ox=0] - Canvas origin X in the rootlets' space
  * @param {number} [oy=0] - Canvas origin Y in the rootlets' space
+ * @param {number} [lift=0] - Of each piece's width it is drawn up off its line
+ * @param {number} [least=0] - Px wide a piece is at the least to be drawn
  */
-export function stroke(ctx, rootlets, ink, share, pad, ox = 0, oy = 0) {
+export function stroke(ctx, rootlets, ink, share, pad, ox = 0, oy = 0, lift = 0, least = 0) {
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
   ctx.strokeStyle = ink
   for (const pts of rootlets) {
     for (let i = 1; i < pts.length; i++) {
-      ctx.lineWidth = pts[i - 1].w * share + Math.min(pad, pts[i - 1].w * PAD_SHARE)
+      const w = pts[i - 1].w
+      if (w < least) continue
+      ctx.lineWidth = w * share + Math.min(pad, w * PAD_SHARE)
       ctx.beginPath()
-      ctx.moveTo(pts[i - 1].x - ox, pts[i - 1].y - oy)
-      ctx.lineTo(pts[i].x - ox, pts[i].y - oy)
+      ctx.moveTo(pts[i - 1].x - ox, pts[i - 1].y - oy - w * lift)
+      ctx.lineTo(pts[i].x - ox, pts[i].y - oy - w * lift)
       ctx.stroke()
     }
   }
@@ -107,7 +117,8 @@ function pathLength(pts) {
 //
 // One rootlet `long` px off a point headed `way`: off to a side picked at
 // random (`turn` [min, max] rad off that way), bending on one way along
-// its pieces, its width falling from `w` to the spec's tip.
+// its pieces (and jagged, drooping, as its spec has it), its width
+// falling from `w` to the spec's tip.
 //
 function rootlet(rng, x, y, way, w, long, turn, spec) {
   const side = rng() < HALF ? -1 : 1
@@ -116,6 +127,8 @@ function rootlet(rng, x, y, way, w, long, turn, spec) {
   const pts = [{ x, y, w }]
   for (let n = 1; n <= spec.steps; n++) {
     a += bend
+    spec.jag && (a += (rng() - HALF) * 2 * spec.jag)
+    spec.droop && (a += Math.atan2(Math.cos(a), Math.sin(a)) * spec.droop)
     const last = pts[n - 1]
     pts.push({ x: last.x + Math.cos(a) * long / spec.steps, y: last.y + Math.sin(a) * long / spec.steps, w: w + (spec.tip - w) * n / spec.steps })
   }

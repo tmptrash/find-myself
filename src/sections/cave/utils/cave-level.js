@@ -223,9 +223,14 @@ const PERCH_STEP = 14
 const PERCH_CAP = [-0.15, 0, 0.15]
 const STONE_LEAP = 40
 //
-// Resolves once the level last entered is built (create, whenBuilt).
+// Resolves once the level last entered is built (create, whenBuilt). The
+// entry being built (`entry`; null once its scene is left): a build
+// waiting for the level's pictures runs only for the entry still on —
+// one for an entry left before they came in built a second level over
+// the next, a second hero who did as the first one did.
 //
 let built = Promise.resolve()
+let entry = null
 //
 // Its inhabitants stay where they were: as the level is left (its scene,
 // its engine, or the page hidden or closed — PAGE_HIDE) every one's place
@@ -1003,9 +1008,12 @@ export function create(k, opts = {}) {
   set(KEY_LAST_LESSON, SCENE_NAME)
   get(KEY_REACHED, false) || set(KEY_REACHED, true)
   CanvasBackdrop.applyCanvasBackdrop(k, CAVE_CFG.colors.frame)
+  const mine = {}
+  entry = mine
+  k.onSceneLeave(() => leftEntry(mine))
   const ready = Atlas.isLoaded() && hasPicture(EYE_ART.CAVE)
   ready && build(k, opts)
-  built = ready ? Promise.resolve() : Promise.all([Atlas.load(), EyeRootsArt.load(), loadPictures([EYE_ART.CAVE]), DreamBubble.load(DREAM_URL)]).then(() => inFrame(k, () => build(k, opts)), err => inFrame(k, () => failed(err)))
+  built = ready ? Promise.resolve() : Promise.all([Atlas.load(), EyeRootsArt.load(), loadPictures([EYE_ART.CAVE]), DreamBubble.load(DREAM_URL)]).then(() => entry === mine && inFrame(k, () => build(k, opts)), err => entry === mine && inFrame(k, () => failed(err)))
 }
 
 /**
@@ -1014,6 +1022,12 @@ export function create(k, opts = {}) {
  */
 export function whenBuilt() {
   return built
+}
+//
+// The scene of an entry is left: no build of it runs any more (see entry).
+//
+function leftEntry(mine) {
+  entry === mine && (entry = null)
 }
 //
 // Runs fn in the engine's next frame — an error in it is the engine's to
@@ -3308,10 +3322,15 @@ function lanternPose() {
   const floor = Layout.PLATFORMS.find(p => p.id === Layout.LANTERN.on)
   return Ground.standPoseOn(floor, Layout.LANTERN.x + LANTERN_RESPAWN_DX)
 }
+//
+// A fresh hero at a pose — the last one removed whole first (Hero.destroy:
+// his draw passes with him; left behind, every one of them went on
+// running and holding him).
+//
 function spawnHero(inst, pose) {
   const k = inst.k
   const prev = inst.heroInst
-  prev?.character?.exists?.() && k.destroy(prev.character)
+  Hero.destroy(prev)
   const hero = Hero.create({
     k,
     x: pose.x,

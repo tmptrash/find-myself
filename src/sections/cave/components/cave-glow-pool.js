@@ -44,8 +44,17 @@ import * as Surface from '../utils/cave-surface.js'
 // flickering FLICKER). The small stalactite over it (its tip the first
 // soil over the pool at Layout.GLOW_POOL `drip`, looked for up from
 // DRIP_CLEAR px over its surface, DRIP_LOOK px at the most: dripTip) is
-// one big glowing stone (layStone): the stalactite's own soil from its tip
-// up to where it meets the soil over it (its first row wider than
+// one big glowing stone (layStone), cut off at the soil's lower edge
+// (soilLine: the ceiling's underside LINE_PAD px out past either side of
+// its foot, straight between — over its foot's own width the underside
+// itself where that lies higher, so no gap of air shows between the stone
+// and the soil: soilEdge; across its foot that edge notched, TOP_CUT: a
+// corner every `step`..+`stepRange` px, each up to `depth` px down into
+// the stone, straight between — its top a cut line, not a smooth one) —
+// over that edge, in the soil, it goes on
+// only as a body of stones laid apart (its `vein`: the shape the stone
+// would have had there). That shape: the stalactite's own soil from its
+// tip up to where it meets the soil over it (its first row wider than
 // STONE_JOIN_W px), STONE_GROW times as wide as that soil, and on up into
 // the soil over it as a body STONE_VEIN px tall that spreads out to the
 // sides — each side its own way: out to STONE_SPREAD times the join's half
@@ -76,18 +85,18 @@ import * as Surface from '../utils/cave-surface.js'
 // `dark` of its height from its top, `darkAlpha` at its top: brightest at
 // its foot, dimmest at its top), edged STONE_EDGE px in `stoneEdge` and
 // lit up, whole over the dark (no see-through
-// stone: baked STONE_BAKE times finer, once per live k, grained). Soil lies
-// over its body in the rock (soilPatches: PATCHES.count patches of it,
-// `r`..+`range` px round, lumpy by `lump` of that over `sides` points round,
-// from over its top (`over` of a patch's radius) down `down` of its
-// body's height to where its stalactite meets the soil — more and bigger
-// of them high up, the way down to the power `skew`, shrinking to `small`
-// of their size): the stone cut away there, so the cave's own soil drawn
-// under it shows through — its look, and as dark as all the soil round it
-// is in the dark (painted on the stone over the dark, they glowed brown,
-// no soil; cut with a see-through fill, the stone stayed in them as a grey
-// veil) — `stoneEdge` round each on the stone (PATCH_EDGE px). Round its
-// body it breaks up into smaller stones in rings round it (CRYSTAL_RINGS:
+// stone: baked STONE_BAKE times finer, once per live k, grained; drawn
+// from LINE_REACH px over the soil's line down, all of it over the soil's
+// edge cut off, `stoneEdge` along the cut). Right over its foot, in a band
+// `band` px tall over the soil's edge across its top and `spread` px past
+// either side of it, small stones lie packed close (CAP: as many as fit of
+// `count`, `size` of the stones' size, `bright` from that edge up); over
+// them its vein in the soil is filled with stones laid apart (CORE: as many as fit of `count`, `gap` px apart at
+// the most — `packed`: as close all round —, `size` of CRYSTAL_H..+RANGE,
+// `bright` from the soil's edge up to its top, more of them low down — right
+// over the stalactite —, the way up its rows to the power `skew`; none on
+// what of the stalactite shows under the soil's edge), and round the vein it breaks
+// up into smaller stones in rings round it (CRYSTAL_RINGS:
 // `count` of each in the soil, strewn all round it — overSpots: off a
 // point of its sides or top, from CRYSTALS_FROM of its rows up, straight
 // away from its middle, `out` px and up to `reach` px more, more of them
@@ -153,10 +162,10 @@ const STALACTITE_GLOW_R = 26
 const STALACTITE_GLOW = 0.35
 const STONE_JOIN_W = 44
 const STONE_GROW = 1.6
-const STONE_VEIN = 130
-const STONE_SPREAD = [2.5, 3.1]
+const STONE_VEIN = 78
+const STONE_SPREAD = [1.8, 2.2]
 const STONE_SPREAD_AT = [0.5, 0.62]
-const STONE_CAP = [38, 58]
+const STONE_CAP = [24, 36]
 const STONE_CAP_POW = 1.6
 const STONE_IN = 3
 const STONE_WANDER = 6
@@ -186,8 +195,9 @@ const STONE_EDGE = 1
 const STONE_BAKE = 2
 const STONE_SEED = 7846
 const STONE_GRAIN_SEED = 7848
-const PATCHES = { count: 13, r: 6, range: 12, lump: 0.22, sides: 18, over: 0.4, down: 0.6, skew: 2.2, small: 0.35, seed: 7857 }
-const PATCH_EDGE = 0.8
+const LINE_PAD = 8
+const LINE_REACH = 14
+const TOP_CUT = { step: 3, stepRange: 6, depth: 6, seed: 7867 }
 const STONE_SPRITE = 'cave0-glow-stalactite'
 const STONE_LOOK = 160
 const TRANSPARENT = '00'
@@ -195,13 +205,17 @@ const BYTE_MAX = 255
 const HEX = 16
 const HEX_DIGITS = 2
 const HEX_PAD = '0'
+const CAP = { count: 12, gap: [0, 0.5], bright: [1, 0.9], size: 0.55, band: 18, spread: 12, packed: true }
+const CAP_SEED = 7863
+const CORE = { count: 30, gap: [0, 1.5], bright: [1, 0.72], size: 0.85, skew: 1.7, packed: true }
+const CORE_SEED = 7861
 const CRYSTAL_RINGS = [
-  { count: 40, out: 2, reach: 26, skew: 1.4, gap: [0, 3], bright: [1, 0.55], size: 1, seed: 7834 },
-  { count: 54, out: 28, reach: 26, skew: 1, gap: [1, 4], bright: [0.35, 0.18], size: 0.75, seed: 7839 },
-  { count: 56, out: 54, reach: 34, skew: 1, gap: [2, 7], bright: [0.16, 0.06], size: 0.6, seed: 7841 }
+  { count: 30, out: 2, reach: 16, skew: 1.4, gap: [0, 2], bright: [1, 0.55], size: 0.85, seed: 7834 },
+  { count: 38, out: 18, reach: 16, skew: 1, gap: [1, 3], bright: [0.35, 0.18], size: 0.65, seed: 7839 },
+  { count: 40, out: 34, reach: 20, skew: 1, gap: [1, 5], bright: [0.16, 0.06], size: 0.55, seed: 7841 }
 ]
 const CLUSTER = { waves: [[3, 0.6, 0.7], [7, 0.4, 3.3]] }
-const HUG = 28
+const HUG = 18
 const SPREAD = { amp: 0.85, jitter: 0.4, waves: [[2, 0.4, 1.3], [3, 0.3, 4.1], [5, 0.2, 2.2], [8, 0.1, 5]] }
 const CRYSTALS_FROM = 0.4
 const CRYSTAL_TRIES = 60
@@ -255,8 +269,8 @@ export function create(cfg) {
   const algae = Lake.createAlgaeField(k, { paint: W.paint, x1: water.x1, x2: water.x2, surfaceY: spot.y, bedAt: x => Sand.topAt(look, bedAt, x), tufts: ALGAE })
   Glow.create(k)
   const tip = dripTip(spot.drip.x, spot.y)
-  const stone = layStone(k, tip)
-  const crystals = layCrystals(k, stone)
+  const { stone, vein } = layStone(k, tip)
+  const crystals = layCrystals(k, stone, vein)
   const glowBox = glowBoxOf(water, spot.y, stone, crystals)
   return { k, water, x1: water.x1, x2: water.x2, y: spot.y, sand, algae, bank: Pool.bankUnder(k, water.x1, water.x2, spot.y), getView: cfg.getView, glow: getRGB(k, C.glow), time: 0, tip, stone, crystals, glowBox }
 }
@@ -393,21 +407,84 @@ function dripTip(x, level) {
   return { x, y: Surface.raycast(x, from, 0, -1, DRIP_LOOK)?.y ?? from - DRIP_LOOK }
 }
 //
-// The stalactite's glowing stone (see STONE_JOIN_W): its rows from its tip
-// up through its vein, the world rect round them, the vein's top (where
-// the smaller stones start); its picture baked once per live k.
+// The stalactite's glowing stone (see STONE_JOIN_W): its shape from its tip
+// up through its vein; the soil's lower line across its foot (soilLine);
+// what of it is drawn — its rows from LINE_REACH px over that line down,
+// the world rect round them, its top, the soil's edge over every column of
+// it (soilEdge) — and its vein (all of its shape, its top: where the
+// stones in its place lie); its picture baked once per live k.
 //
 function layStone(k, tip) {
-  const rows = stalactiteRows(tip)
-  const joinY = rows[rows.length - 1].y
-  addVein(rows)
-  const last = rows[rows.length - 1]
+  const shape = stalactiteRows(tip)
+  const foot = { ...shape[shape.length - 1] }
+  addVein(shape)
+  const line = soilLine(tip, foot)
+  const rows = shape.filter(row => row.y >= Math.min(line.y1, line.y2) - LINE_REACH)
+  const upper = rows[rows.length - 1]
+  const last = shape[shape.length - 1]
   const x1 = Math.floor(Math.min(...rows.map(row => row.x1)))
   const x2 = Math.ceil(Math.max(...rows.map(row => row.x2)))
-  const stone = { rows, joinY, x: x1, y: last.y, w: x2 - x1, h: rows[0].y + 1 - last.y, top: { x: (last.x1 + last.x2) * HALF, y: last.y } }
+  const edge = soilEdge(line, foot, tip, x1, x2)
+  const stone = { rows, line, edge, x: x1, y: upper.y, w: x2 - x1, h: rows[0].y + 1 - upper.y, top: { x: (upper.x1 + upper.x2) * HALF, y: upper.y } }
+  const vein = { rows: shape, line, top: { x: (last.x1 + last.x2) * HALF, y: last.y } }
   stoneFor.has(k) || bakeStone(k, stone)
   stoneFor.add(k)
-  return stone
+  return { stone, vein }
+}
+//
+// The soil's lower edge across the stalactite's foot (see LINE_PAD): from
+// the ceiling's underside out past its left side to it past its right.
+//
+function soilLine(tip, foot) {
+  const x1 = foot.x1 - LINE_PAD
+  const x2 = foot.x2 + LINE_PAD
+  return { x1, y1: undersideAt(x1, tip.y), x2, y2: undersideAt(x2, tip.y) }
+}
+//
+// The soil's lower edge over every column from x1 to x2 (world Y each):
+// the soil's line, but over the stalactite's foot's own width the
+// ceiling's underside where that lies higher (within the stalactite itself
+// the underside is its own soil, lower: the line keeps).
+//
+function soilEdge(line, foot, tip, x1, x2) {
+  const edge = new Float32Array(x2 - x1 + 1)
+  for (let i = 0; i < edge.length; i++) {
+    const x = x1 + i
+    const y = lineAt(line, x)
+    edge[i] = x >= foot.x1 && x <= foot.x2 ? Math.min(y, undersideAt(x, tip.y)) : y
+  }
+  notch(edge, Math.max(0, Math.round(foot.x1) - x1), Math.min(edge.length - 1, Math.round(foot.x2) - x1))
+  return edge
+}
+//
+// The soil's edge from column `from` to `to` notched down into the stone
+// (see TOP_CUT): corners at uneven steps, each its own depth (none at
+// either end), straight between.
+//
+function notch(edge, from, to) {
+  const rng = createSeededRandom(TOP_CUT.seed)
+  let i = from
+  let depth = 0
+  while (i < to) {
+    const next = Math.min(to, i + TOP_CUT.step + Math.floor(rng() * TOP_CUT.stepRange))
+    const d = next < to ? rng() * TOP_CUT.depth : 0
+    for (let j = i + 1; j <= next; j++) edge[j] += depth + (d - depth) * (j - i) / (next - i)
+    i = next
+    depth = d
+  }
+}
+//
+// The first soil over (x, fromY) going up: the ceiling's underside there.
+//
+function undersideAt(x, fromY) {
+  return Surface.raycast(Math.round(x), fromY, 0, -1, DRIP_LOOK)?.y ?? fromY
+}
+//
+// The soil's lower edge's Y at a world X (on the straight line, on past
+// its ends).
+//
+function lineAt(line, x) {
+  return line.y1 + (line.y2 - line.y1) * (x - line.x1) / (line.x2 - line.x1)
 }
 //
 // The stalactite's soil row by row from its tip up (each row's span,
@@ -561,50 +638,28 @@ function bakeStone(k, stone) {
   ctx.lineWidth = STONE_EDGE * s * 2
   ctx.strokeStyle = C.stoneEdge
   ctx.stroke(outline)
-  const patches = soilPatches(stone, s)
-  ctx.globalCompositeOperation = 'destination-out'
-  ctx.fillStyle = C.stoneEdge
-  patches.forEach(patch => ctx.fill(patch))
-  ctx.globalCompositeOperation = 'source-atop'
-  ctx.lineWidth = PATCH_EDGE * s * 2
-  patches.forEach(patch => ctx.stroke(patch))
+  cutAtSoil(ctx, canvas, stone, s)
   ctx.globalCompositeOperation = 'source-over'
   applyForestFilmGrainToCanvas(canvas, STONE_GRAIN_SEED)
   k.loadSprite(STONE_SPRITE, canvas, { singular: true, filter: 'linear' })
 }
 //
-// The soil's patches over the stone (see PATCHES) as paths on its picture
-// (`s` picture px a world px): each a lumpy round about a spot of its body
-// in the rock, under its top on its own row's span.
+// All of the stone's picture (`s` picture px a world px) over the soil's
+// lower edge (stone.edge) cut away (an opaque fill: what it cuts goes
+// whole), a contour of `stoneEdge` along that edge on what is left.
 //
-function soilPatches(stone, s) {
-  const o = PATCHES
-  const rng = createSeededRandom(o.seed)
-  const span = (stone.joinY - stone.y) * o.down
-  const patches = []
-  for (let i = 0; i < o.count; i++) {
-    const down = Math.pow(rng(), o.skew)
-    const size = (o.r + rng() * o.range) * (1 - (1 - o.small) * down)
-    const y = stone.y - size * o.over + down * (span + size * o.over)
-    const row = stone.rows.find(r => r.y === Math.round(Math.max(y, stone.y))) ?? stone.rows[stone.rows.length - 1]
-    const x = row.x1 + rng() * (row.x2 - row.x1)
-    patches.push(lumpPath(rng, (x - stone.x) * s, (y - stone.y) * s, size * s, o))
-  }
-  return patches
-}
-//
-// A lumpy round (`o.sides` points, each `o.lump` of r in or out) about
-// (x, y) on a picture.
-//
-function lumpPath(rng, x, y, r, o) {
-  const path = new Path2D()
-  for (let i = 0; i < o.sides; i++) {
-    const a = TAU * i / o.sides
-    const d = r * (1 + (rng() * 2 - 1) * o.lump)
-    i ? path.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d) : path.moveTo(x + Math.cos(a) * d, y + Math.sin(a) * d)
-  }
-  path.closePath()
-  return path
+function cutAtSoil(ctx, canvas, stone, s) {
+  const edge = new Path2D()
+  stone.edge.forEach((y, i) => (i ? edge.lineTo(i * s, (y - stone.y) * s) : edge.moveTo(0, (y - stone.y) * s)))
+  const above = new Path2D(edge)
+  above.lineTo(canvas.width, 0)
+  above.lineTo(0, 0)
+  above.closePath()
+  ctx.globalCompositeOperation = 'destination-out'
+  ctx.fillStyle = C.stoneEdge
+  ctx.fill(above)
+  ctx.globalCompositeOperation = 'source-atop'
+  ctx.stroke(edge)
 }
 //
 // The stone lit from below (see LIGHT) on its picture (`s` picture px a
@@ -702,27 +757,83 @@ function sideShade(ctx, x1, x2) {
   return shade
 }
 //
-// The smaller glowing stones in the soil round the stalactite's stone, ring
-// by ring (see CRYSTAL_RINGS): one at each spot found for it, as long as
-// it keeps clear of the big stone and of those laid before it; their
-// pictures baked once per live k.
+// The glowing stones laid apart in the soil: right over the stalactite
+// (CAP), in its vein (CORE) — both clear of what shows of it —, then round
+// it ring by ring (see
+// CRYSTAL_RINGS: clear of the vein) — one at each spot found for it, as
+// long as it keeps clear of those laid before it; their pictures baked
+// once per live k.
 //
-function layCrystals(k, stone) {
+function layCrystals(k, stone, vein) {
   const rng = createSeededRandom(CRYSTAL_SEED)
   const names = Atlas.ROCKS
   const crystals = []
-  CRYSTAL_RINGS.forEach(ring => {
-    const spots = overSpots(stone, ring)
-    const most = crystals.length + ring.count
-    for (let i = 0; i < spots.length && crystals.length < most; i++) {
-      const crystal = crystalAt(rng, names, stone.top, spots[i], crystals.length, ring)
-      const gap = (ring.gap[0] + (ring.gap[1] - ring.gap[0]) * spots[i].r) * looseAt(spots[i].a)
-      crystal && isClear(crystal, crystals, stone, gap) && crystals.push(crystal)
-    }
-  })
+  const shown = shownRows(stone)
+  laySpots(rng, names, crystals, capSpots(stone, vein), CAP, vein.top, shown)
+  laySpots(rng, names, crystals, coreSpots(vein), CORE, vein.top, shown)
+  CRYSTAL_RINGS.forEach(ring => laySpots(rng, names, crystals, overSpots(vein, ring), ring, vein.top, vein.rows))
   crystalsFor.has(k) || crystals.forEach(crystal => bakeCrystal(k, crystal))
   crystalsFor.add(k)
   return crystals
+}
+//
+// The rows of the stalactite's stone that show: under the soil's edge at
+// their middles (those over it are cut off its picture: kept clear of,
+// they left a bare band of soil right over it).
+//
+function shownRows(stone) {
+  return stone.rows.filter(row => row.y > stone.edge[Math.round((row.x1 + row.x2) * HALF) - stone.x] ?? row.y)
+}
+//
+// A set's stones (`o`: CORE or a ring, `count` of them at the most) at its
+// spots in turn (off `top`), each kept clear of `keep` (rows) and, by its
+// spot's gap (as loose as the set lies there, see CLUSTER; a `packed` set
+// its own gap all round), of every one laid before it.
+//
+function laySpots(rng, names, crystals, spots, o, top, keep) {
+  const most = crystals.length + o.count
+  for (let i = 0; i < spots.length && crystals.length < most; i++) {
+    const crystal = crystalAt(rng, names, top, spots[i], crystals.length, o)
+    const gap = (o.gap[0] + (o.gap[1] - o.gap[0]) * spots[i].r) * (o.packed ? 1 : looseAt(spots[i].a))
+    crystal && isClear(crystal, crystals, keep, gap) && crystals.push(crystal)
+  }
+}
+//
+// Where the small stones right over the stalactite may lie (see CAP):
+// spots in the band over the soil's edge across its top, each `up` px over
+// its vein's top, `dx` px across from it and `r` of the way up the band —
+// more than are needed, tried in turn.
+//
+function capSpots(stone, vein) {
+  const rng = createSeededRandom(CAP_SEED)
+  const top = stone.rows[stone.rows.length - 1]
+  const spots = []
+  for (let n = 0; n < CAP.count * CRYSTAL_TRIES; n++) {
+    const x = top.x1 - CAP.spread + rng() * (top.x2 - top.x1 + CAP.spread * 2)
+    const edge = stone.edge[Math.max(0, Math.min(stone.edge.length - 1, Math.round(x) - stone.x))]
+    const r = rng()
+    spots.push({ up: vein.top.y - (edge - r * CAP.band), dx: x - vein.top.x, r })
+  }
+  return spots
+}
+//
+// Where the stones in the stalactite's vein may lie (see CORE): spots in
+// its shape over the soil's lower edge, each `up` px over its top
+// (negative: under it), `dx` px across from it and `r` of the way from that
+// edge up to its top — more than are needed, tried in turn.
+//
+function coreSpots(vein) {
+  const rng = createSeededRandom(CORE_SEED)
+  const rows = vein.rows.filter(row => row.y < lineAt(vein.line, (row.x1 + row.x2) * HALF))
+  const spots = []
+  for (let n = 0; n < CORE.count * CRYSTAL_TRIES && rows.length; n++) {
+    const row = rows[Math.floor(Math.pow(rng(), CORE.skew) * rows.length)]
+    const x = row.x1 + rng() * (row.x2 - row.x1)
+    const edge = lineAt(vein.line, x)
+    const r = Math.max(0, Math.min(1, (edge - row.y) / Math.max(1, edge - vein.top.y)))
+    spots.push({ up: vein.top.y - row.y, dx: x - vein.top.x, r })
+  }
+  return spots
 }
 //
 // Where the stones of a ring round the stalactite's stone may lie (see
@@ -767,14 +878,14 @@ function looseAt(a) {
   return Math.max(0, Math.min(1, HALF + HALF * wave))
 }
 //
-// Whether a stone round the stalactite's stone keeps CRYSTAL_GAP px clear
-// of it and `gap` px clear of every one laid before it (their boxes).
+// Whether a glowing stone keeps CRYSTAL_GAP px clear of `keep` (rows) and
+// `gap` px clear of every one laid before it (their boxes).
 //
-function isClear(crystal, laid, stone, gap) {
+function isClear(crystal, laid, keep, gap) {
   const near = crystalBox(crystal, gap)
   if (laid.some(other => overlaps(near, crystalBox(other, 0)))) return false
   const box = crystalBox(crystal, CRYSTAL_GAP)
-  return stone.rows.every(row => row.y < box.y1 || row.y > box.y2 || row.x2 < box.x1 || row.x1 > box.x2)
+  return keep.every(row => row.y < box.y1 || row.y > box.y2 || row.x2 < box.x1 || row.x1 > box.x2)
 }
 function crystalBox(crystal, pad) {
   const half = crystal.h * Atlas.widthAt(crystal.name, 1) * HALF + pad

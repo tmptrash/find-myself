@@ -355,12 +355,10 @@ const HAGGY_BITE_LOUD = 1
 const SOFT_CHEW = 0.55
 const FIGHT_LOUD = 0.45
 //
-// A newt's footfall: heard within NEWT_STEP_HEAR px of the hero, a slow
-// step NEWT_STEP_SOFT as loud as one at NEWT_STEP_FAST px/s or faster.
+// A newt's footfall: heard within NEWT_STEP_HEAR px of the hero (louder
+// the faster it goes: CaveSound.playNewtStep).
 //
 const NEWT_STEP_HEAR = CFG.audio.hear.step
-const NEWT_STEP_SOFT = 0.45
-const NEWT_STEP_FAST = 280
 //
 // A woodlouse ball hitting the ground: the newt's footfall rustle, heard
 // as far, LOUSE_THUD_SOFT as loud from a slow drop, all of it from one
@@ -429,13 +427,16 @@ const SPLASH_HEAR = CFG.audio.hear.splash
 // witherPit) withering is heard WITHER_HEAR px off; the slug's splat
 // on the guarding stalk-eye's head and the head tossing SLUG_HEAR px; the
 // flies' buzz and the grasshoppers' wings BUZZ_HEAR px (cave-sound.js
-// setBuzz, setWings); a grasshopper springing off HOP_HEAR px.
+// setBuzz, setWings); a grasshopper springing off or coming down
+// HOP_HEAR px.
 //
 const WITHER_HEAR = CFG.audio.hear.splash
 const PIT_WITHER = 6
 const SLUG_HEAR = CFG.audio.hear.splash
 const BUZZ_HEAR = CFG.audio.hear.wings
 const HOP_HEAR = CFG.audio.hear.hop
+const HOP_LAND_FULL = 900
+const HOP_LAND_LEAST = 0.35
 //
 // The giant's breath carries farther: full near the hero, gone BREATH_HEAR
 // px from him.
@@ -1556,7 +1557,7 @@ function createJumpers(inst) {
 function newHopper(inst, i) {
   const spot = inst.hopperHomes[i % inst.hopperHomes.length]
   const off = i < inst.hopperHomes.length ? 0 : (Math.random() * 2 - 1) * JUMPER_SPREAD
-  return Hopper.create({ k: inst.k, parts: inst.jumperParts, x: spot.x + off, y: spot.y, top: Layout.JUMPER_TOP, onJump: (x, y) => onHopperJump(inst, x, y) })
+  return Hopper.create({ k: inst.k, parts: inst.jumperParts, x: spot.x + off, y: spot.y, top: Layout.JUMPER_TOP, onJump: (x, y) => onHopperJump(inst, x, y), onLand: (x, y, speed) => onHopperLand(inst, x, y, speed) })
 }
 //
 // A grasshopper springs off: a light, soft push-off, as loud as it is
@@ -1564,6 +1565,15 @@ function newHopper(inst, i) {
 //
 function onHopperJump(inst, x, y) {
   CaveSound.playHop(inst.caveSound, CaveSound.nearOf(heroFocus(inst), x, y, HOP_HEAR))
+}
+//
+// A grasshopper comes down on the soil: a soft tap, as loud as it is near
+// the hero and as hard as it came down (HOP_LAND_FULL px/s and over: all
+// of it; HOP_LAND_LEAST of it at the softest).
+//
+function onHopperLand(inst, x, y, speed) {
+  const hard = Math.max(HOP_LAND_LEAST, Math.min(1, speed / HOP_LAND_FULL))
+  CaveSound.playHopLand(inst.caveSound, CaveSound.nearOf(heroFocus(inst), x, y, HOP_HEAR) * hard)
 }
 function newFly(inst, i) {
   const spot = inst.flyHomes[i % inst.flyHomes.length]
@@ -1791,6 +1801,14 @@ function setDown(inst, riding) {
   inst.prevBottom = undefined
   inst.sideX = char.pos.x
   inst.lastFeet = null
+}
+//
+// Carried by the flies as he dies, sinks or is caught: they let him go
+// and fly off (left on, they went on carrying a hero with no body — and
+// held the next one where he had died).
+//
+function dropLift(inst) {
+  FlyLift.isOn(inst.lift) && setDown(inst, false)
 }
 //
 // The flies riding him on the ground (see JUMP_SHAKE): where he is, they
@@ -2064,14 +2082,10 @@ function heroFocus(inst) {
   return { x: char.pos.x, y: char.pos.y, vy: char.vel?.y ?? 0, grounded: Boolean(char.isGrounded?.()), view: inst.drawView }
 }
 //
-// The hero's centre for the creatures' eyes (none while he is dead or
-// drowning).
-//
-//
 // The bodies throwing shadows in the dark corridor (Dark): the hero and
 // the animals out on the floors there — none of a kind the layers panel
-// hides — their middles and radii (see DARK_BODY; written to out); how
-// many.
+// hides, none in a pool's water (dryShades) — their middles and radii
+// (see DARK_BODY; written to out); how many.
 //
 function darkShades(inst, out) {
   const eco = inst.eco
@@ -2088,7 +2102,25 @@ function darkShades(inst, out) {
   for (let i = 0; i < inst.hoppers.length && shows(inst, Layers.LAYER.HOPPERS); i++) Hopper.isAbout(inst.hoppers[i]) && (n = hopperShade(out, n, view, inst.hoppers[i]))
   for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) Runner.isAbout(inst.runners[i]) && (n = addShade(out, n, view, inst.runners[i].pos.x, inst.runners[i].pos.y, inst.runners[i].pos.x, inst.runners[i].pos.y, DARK_BODY.runner, inst.runners[i].pos.y + DARK_BODY.runner))
   for (let i = 0; i < inst.flies.length && shows(inst, Layers.LAYER.FLIES); i++) n = addShade(out, n, view, inst.flies[i].x, inst.flies[i].y, inst.flies[i].x, inst.flies[i].y, DARK_BODY.fly, null)
-  return lateShade(out, n, view, Stone.shadeOf(inst.stone, inst.stoneBody))
+  return dryShades(inst, out, lateShade(out, n, view, Stone.shadeOf(inst.stone, inst.stoneBody)))
+}
+//
+// The bodies written (n of them) less those in the muddy pool's or the
+// glowing pool's water — what wades or swims there throws no shadow: by
+// their feet (the ground under them), or their lowest point for one in
+// the air; those left moved to the front of the list; how many.
+//
+function dryShades(inst, out, n) {
+  let m = 0
+  for (let i = 0; i < n; i++) {
+    const shade = out[i]
+    const x = shade.x ?? (shade.ax + shade.bx) * HALF
+    const y = shade.foot ?? Math.max(shade.ay, shade.by) + shade.r
+    if (Pool.holds(inst.pool, x, y) || GlowPool.holds(inst.glowPool, x, y)) continue
+    out[i] = out[m]
+    out[m++] = shade
+  }
+  return m
 }
 //
 // The still things throwing shadows in their own shapes (see DARK_REACH):
@@ -3084,6 +3116,7 @@ function killHero(inst, backX = null) {
   const k = inst.k
   const hero = inst.heroInst
   const char = hero.character
+  dropLift(inst)
   inst.dead = true
   inst.underFor = 0
   inst.glowFor = 0
@@ -3128,6 +3161,7 @@ function burstHero(inst, x, y) {
 //
 function startDrown(inst, char) {
   const hero = inst.heroInst
+  dropLift(inst)
   hero.controllable = false
   hero.controlsDisabled = true
   hero.isDying = true
@@ -4274,8 +4308,7 @@ function onLouseThud(inst, x, y, speed) {
 // rustle), louder the faster it goes; the stalk-eyes near are on guard.
 //
 function onNewtStep(inst, x, y, speed) {
-  const loud = NEWT_STEP_SOFT + (1 - NEWT_STEP_SOFT) * Math.min(1, speed / NEWT_STEP_FAST)
-  CaveSound.playNewtStep(inst.caveSound, CaveSound.nearOf(heroFocus(inst), x, y, NEWT_STEP_HEAR) * loud)
+  CaveSound.playNewtStep(inst.caveSound, CaveSound.nearOf(heroFocus(inst), x, y, NEWT_STEP_HEAR), speed)
   for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.alarm(inst.stalkEyes[i], x, y)
 }
 //
@@ -4417,6 +4450,7 @@ function onLurkerSeize(inst, prey) {
 function takeHero(inst, lake) {
   const hero = inst.heroInst
   const char = hero.character
+  dropLift(inst)
   inst.drown = null
   inst.dead = true
   inst.deathX = char.pos.x

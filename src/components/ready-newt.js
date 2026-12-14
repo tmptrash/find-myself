@@ -2,6 +2,9 @@ import * as Newt from '../sections/cave/components/cave-newt.js'
 import * as EcoAtlas from '../sections/cave/utils/cave-eco-atlas.js'
 import * as Habitat from '../sections/cave/utils/cave-habitat.js'
 import * as Sense from '../sections/cave/utils/cave-eco-sense.js'
+import * as CaveSound from '../sections/cave/utils/cave-sound.js'
+import * as Hearing from '../utils/hearing.js'
+import { CFG } from '../cfg.js'
 //
 // The blind newt of the ready screen: the cave's own newt (cave-newt.js)
 // on the screen's ground — a bare floor of its own along the moss and the
@@ -15,7 +18,11 @@ import * as Sense from '../sections/cave/utils/cave-eco-sense.js'
 // rival — the hero is nothing to it, it never bites him. It thinks every
 // THINK s (THINK_SPREAD of it off either way), as the cave's newts in sight
 // do; a frame longer than MAX_DT s (the screen being built) moves it by
-// MAX_DT only.
+// MAX_DT only. Its feet are heard on the ground as in the cave
+// (CaveSound.playNewtStep, Newt.heardStep) while it is seen (cfg.heard),
+// by the hero where he stands (cfg.ear; gone from the screen: its middle)
+// within STEP_HEAR px — on a bus of their own (CaveSound.createDry,
+// stopped by destroy).
 //
 const EDGE = 40
 const REST_EVERY = 6
@@ -25,6 +32,7 @@ const REST_RANGE = 3
 const THINK = 0.15
 const THINK_SPREAD = 0.3
 const MAX_DT = 0.1
+const STEP_HEAR = CFG.audio.hear.step
 const HALF = 0.5
 const CALM = Object.freeze({ danger: false, dangerX: 0, rival: null, prey: null, preyKind: null, easy: false, preyX: 0, preyY: 0, touch: false, contact: false, quiet: false, want: 0, call: false, callX: 0, flipX: NaN })
 
@@ -36,6 +44,9 @@ const CALM = Object.freeze({ danger: false, dangerX: 0, rival: null, prey: null,
  * @param {number} cfg.w - The view's width (its own px)
  * @param {number} cfg.h - The view's height
  * @param {Float32Array} cfg.ground - The ground's Y in each column of the view (the moss and the stones' tops)
+ * @param {Object} cfg.sfx - Sound instance (Sound.create) its footfalls are played on
+ * @param {() => boolean} cfg.heard - Whether it is seen now (its feet heard)
+ * @param {() => {x: number, y: number}|null} cfg.ear - Where the hero is (view px), null while he is gone
  * @returns {Object} Ready newt inst
  */
 export function create(cfg) {
@@ -57,8 +68,13 @@ export function create(cfg) {
     thinkAt: 0,
     since: 0,
     restIn: REST_EVERY + Math.random() * REST_EVERY_RANGE,
-    floor
+    floor,
+    steps: CaveSound.createDry(cfg.sfx),
+    heard: cfg.heard,
+    ear: cfg.ear,
+    hearAt: { x: 0, y: 0, view: null }
   }
+  inst.hearAt.view = inst.view
   return inst
 }
 
@@ -83,6 +99,15 @@ export function onUpdate(inst, dt) {
   inst.restIn <= 0 && rest(inst)
   inst.eco.time >= inst.thinkAt && think(inst)
   Newt.onUpdate(inst.newt, step, inst.eco, true)
+  Newt.heardStep(inst.newt, inst.eco.time) && inst.heard() && playStep(inst)
+}
+
+/**
+ * Stops its footfalls' bus (the screen left, or its engine gone).
+ * @param {Object} inst - Ready newt inst
+ */
+export function destroy(inst) {
+  CaveSound.stop(inst.steps)
 }
 
 /**
@@ -121,6 +146,17 @@ function think(inst) {
   Newt.think(inst.newt, inst.since, CALM, inst.eco)
   inst.since = 0
   inst.thinkAt = inst.eco.time + THINK * (1 + (Math.random() - HALF) * THINK_SPREAD)
+}
+//
+// A footfall of its, as loud as the hero hears it where he stands (the
+// screen's middle while he is gone) and as fast as it goes.
+//
+function playStep(inst) {
+  const ear = inst.ear()
+  const at = inst.hearAt
+  at.x = ear ? ear.x : (inst.view.left + inst.view.right) * HALF
+  at.y = ear ? ear.y : (inst.view.top + inst.view.bottom) * HALF
+  CaveSound.playNewtStep(inst.steps, Hearing.nearOf(at, inst.newt.x, inst.newt.y, STEP_HEAR), inst.newt.speed)
 }
 //
 // It stops to wait where it is; the next wait comes after this one and

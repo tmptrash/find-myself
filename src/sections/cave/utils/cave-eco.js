@@ -66,7 +66,6 @@ const THINK = { aphid: [1.4, 3.5], worm: [0.5, 2], louse: [0.25, 1], newt: [0.15
 const THINK_SPREAD = 0.3
 const PEN_KEY = 'pen'
 const NEWT_PEN_KEY = 'newtPen'
-const STEP_GAP = 0.06
 const SEEN_PAD = 140
 const TEND = 1
 //
@@ -372,7 +371,7 @@ const HALF = 0.5
  * @param {(x: number, y: number, fromX: number) => void} [cfg.onBiteHero] - A newt has bitten the hero there (he dies), coming at him from fromX (its neck's world X)
  * @param {(x: number, y: number, strength: number) => void} [cfg.onCrunch] - A newt's jaws crunch a runner, or a piece of a woodlouse, there (1: the bite, the piece torn off; less: a chew)
  * @param {(x: number, y: number, speed: number) => void} [cfg.onThud] - A woodlouse in sight (and shown) falling has hit the ground there at `speed` px/s
- * @param {(x: number, y: number, speed: number) => void} [cfg.onStep] - A foot of a newt in sight (and shown) has come down there, the newt going at `speed` px/s (no oftener than STEP_GAP s a newt)
+ * @param {(x: number, y: number, speed: number) => void} [cfg.onStep] - A foot of a newt in sight (and shown) has come down there, the newt going at `speed` px/s (as often as it is heard: Newt.heardStep)
  * @param {Object|null} [cfg.kept] - Its animals' places as keep gave them: they start there (else as the world first fills)
  * @param {boolean} [cfg.wayOpen=false] - The way past the guarding stalk-eye is open already (see openWay)
  * @param {boolean} [cfg.pitGnawed=false] - The roots in the pit are gnawed through already (see GNAW)
@@ -1978,7 +1977,7 @@ function runNewt(inst, newt, dt) {
   Newt.snapped(newt) && newt.heroPrey && huntsHero(inst, newt) && (noseOnHero(inst, newt) || touchesHero(inst, newt)) && biteHero(inst, newt)
   newt.chase && chaseRunner(inst, newt)
   Newt.chewed(newt) && Newt.holding(newt) && inst.onCrunch?.(newt.x, newt.y, CHEW_CRUNCH)
-  seen && inst.shown.blindNewt && Newt.stepped(newt) && heardStep(inst, newt)
+  seen && inst.shown.blindNewt && Newt.heardStep(newt, inst.time) && inst.onStep?.(newt.x, newt.y, newt.speed)
 }
 //
 // A newt's nose has come onto the hero it hunts (checked every frame, not
@@ -1992,14 +1991,6 @@ function biteHero(inst, newt) {
   Newt.bitHero(newt)
   const nose = Newt.noseOf(newt)
   inst.onBiteHero?.(nose.x, nose.y, newt.xs[Math.round((newt.xs.length - 1) * NECK_AT)])
-}
-//
-// A newt's footfall, told to who hears it — no oftener than STEP_GAP s.
-//
-function heardStep(inst, newt) {
-  if (inst.time - newt.heardAt < STEP_GAP) return
-  newt.heardAt = inst.time
-  inst.onStep?.(newt.x, newt.y, newt.speed)
 }
 //
 // What a newt out in the cave knows (in a burrow, nothing — but a pen's

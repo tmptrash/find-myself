@@ -15,11 +15,17 @@ const ART_PAD = 40
 const OUTLINE_STEP = 8
 const CORNER_SPAN = 50
 //
-// A ceiling mass's corner piece by the roots' hole shows no further than
-// CORNER_OUT px out into the hole (turned along a rising underside, its
-// upright side leant out there as a spike).
+// A ceiling mass's corner piece by the roots' hole shows no further out
+// than the hole's wandering side — CORNER_OUT px past it at the corner,
+// less and less up over CORNER_FADE px (its rounded foot whole, its
+// upright arm's tip no sliver standing out of the side) — CORNER_REACH px
+// up and down from its corner (turned along a rising underside, its
+// upright side leant out there as a spike; cut off upright, it stood as a
+// plumb face with its tip sticking up out of the side).
 //
 const CORNER_OUT = 5
+const CORNER_FADE = 30
+const CORNER_REACH = 140
 //
 // Under the lake: everything painted under its water down to
 // SUBMERSION_INTO_BED px into the bowl's soil sinks into the water tint
@@ -192,7 +198,7 @@ function ceilingMasses() {
 // it; the corner piece there is turned as the underside runs off it
 // (over CORNER_SPAN px): its bottom lies along it, never a flat shelf
 // hanging under a rising underside and broken off in a spike — and cut
-// off CORNER_OUT px out in the hole.
+// off along the hole's side (cornerKeep).
 //
 function ceilingBody(outerX, lip) {
   const top = -ART_PAD
@@ -218,8 +224,24 @@ function ceilingBody(outerX, lip) {
       { name: 'edgeB', pts: under.filter(pt => Layout.leftWallX(pt.y) - FACE_TUCK <= pt.x && pt.x <= Layout.rightWallX(pt.y) + FACE_TUCK) },
       { name: 'edgeB', pts: lip > 0 ? lipPts.slice().reverse() : lipPts }
     ],
-    corners: [{ name: lip > 0 ? 'cornerBR' : 'cornerBL', x: lipX, y: lipY, angle: Math.atan2((Layout.ceilingBottomAt(lipX - lip * CORNER_SPAN) - lipY) * -lip, CORNER_SPAN), keep: lip > 0 ? { x1: x1, x2: lipX + CORNER_OUT } : { x1: lipX - CORNER_OUT, x2 } }]
+    corners: [{ name: lip > 0 ? 'cornerBR' : 'cornerBL', x: lipX, y: lipY, angle: Math.atan2((Layout.ceilingBottomAt(lipX - lip * CORNER_SPAN) - lipY) * -lip, CORNER_SPAN), keep: cornerKeep(lipY, side, lip > 0 ? x1 : x2) }]
   }
+}
+//
+// What of a ceiling mass's corner piece by the hole is drawn: what lies
+// on the mass's side of the hole's own wandering side (Layout.entrySideX)
+// — moved out into the hole by up to CORNER_OUT px at the corner's Y and
+// under it (see CORNER_FADE) —, CORNER_REACH px up and down from it, out
+// to the mass's far end `farX`.
+//
+function cornerKeep(lipY, side, farX) {
+  const pts = []
+  for (let y = lipY - CORNER_REACH; y < lipY + CORNER_REACH; y += OUTLINE_STEP) {
+    const out = CORNER_OUT * Math.max(0, Math.min(1, (y - lipY + CORNER_FADE) / CORNER_FADE))
+    pts.push({ x: Layout.entrySideX(y, side) - side * out, y })
+  }
+  pts.push({ x: farX, y: lipY + CORNER_REACH }, { x: farX, y: lipY - CORNER_REACH })
+  return pts
 }
 //
 // The upper lake cut out of the right ceiling mass (Layout.UPPER_LAKE):

@@ -216,9 +216,13 @@ const RUSTLE_FLOOR = 0.03
 // A newt's foot is heavier than a runner's: a deep soft thud (under
 // NEWT_STEP_LP Hz, NEWT_STEP_THUD_TIME s) with a duller rustle over it
 // (NEWT_STEP_BAND Hz, NEWT_STEP_RUSTLE_SHARE as loud) and its grit lower
-// (NEWT_STEP_GRAIN_BAND) — as quick as a rustle; NEWT_STEP_GAIN loud.
+// (NEWT_STEP_GRAIN_BAND) — as quick as a rustle; NEWT_STEP_GAIN loud for
+// a newt going NEWT_STEP_FAST px/s or faster, a slow step NEWT_STEP_SOFT
+// of that.
 //
 const NEWT_STEP_GAIN = 0.1
+const NEWT_STEP_SOFT = 0.45
+const NEWT_STEP_FAST = 280
 const NEWT_STEP_LP = 190
 const NEWT_STEP_THUD_TIME = 0.07
 const NEWT_STEP_BAND = 1300
@@ -349,6 +353,26 @@ const HOP_TAP_ATTACK = 0.006
 const HOP_TAP_SHARE = 0.6
 const HOP_JITTER = 0.2
 const HOP_LOUD_VARY = 0.3
+//
+// A grasshopper coming down on the soil: a soft dull tap — a short thud of
+// low noise (LAND_LP Hz, LAND_TIME s) with the dry tick of its feet
+// striking in it (LAND_TICK_BAND Hz, Q LAND_TICK_Q, LAND_TICK_TIME s,
+// LAND_TICK_SHARE as loud) and a grain of soil kicked up just after
+// (within LAND_GRAIN_SPREAD s, LAND_GRAIN_BAND Hz, LAND_GRAIN_SHARE as
+// loud), each a little different (HOP_JITTER, HOP_LOUD_VARY): LAND_GAIN
+// loud by the hero for a full-speed landing.
+//
+const LAND_GAIN = 0.07
+const LAND_LP = 520
+const LAND_TIME = 0.05
+const LAND_TICK_BAND = 2400
+const LAND_TICK_Q = 1.6
+const LAND_TICK_TIME = 0.018
+const LAND_TICK_SHARE = 0.55
+const LAND_GRAIN_BAND = 4200
+const LAND_GRAIN_SPREAD = 0.03
+const LAND_GRAIN_TIME = 0.016
+const LAND_GRAIN_SHARE = 0.35
 //
 // The flies' buzz: BUZZ_VOICES voices, each a sawtooth about BUZZ_HZ
 // wobbling BUZZ_WOBBLE of its pitch at BUZZ_WOBBLE_HZ … half again, through
@@ -944,16 +968,34 @@ export function playHop(inst, near) {
 }
 
 /**
- * A newt's footfall on the soil: deeper than a runner's rustle (see
- * NEWT_STEP_GAIN), as quick.
+ * A grasshopper coming down on the soil: a soft dull tap with its feet's
+ * tick (see LAND_GAIN).
  * @param {Object} inst - Cave sound instance
- * @param {number} near - 1 by the hero, falling off with distance (less for a slow step)
+ * @param {number} near - 1 by the hero at full speed, less farther off or softer
  */
-export function playNewtStep(inst, near) {
+export function playHopLand(inst, near) {
+  if (!ready(inst) || near <= 0) return
+  const at = inst.ctx.currentTime
+  const pitch = 1 + (Math.random() - HALF) * HOP_JITTER
+  const gain = LAND_GAIN * near * vary(HOP_LOUD_VARY)
+  softBurst(inst, inst.brown, at, 'lowpass', LAND_LP * pitch, 1, LAND_TIME, gain)
+  softBurst(inst, inst.white, at, 'bandpass', LAND_TICK_BAND * pitch, LAND_TICK_Q, LAND_TICK_TIME, gain * LAND_TICK_SHARE)
+  burst(inst, at + Math.random() * LAND_GRAIN_SPREAD, 'bandpass', LAND_GRAIN_BAND * pitch, LAND_GRAIN_TIME, gain * LAND_GRAIN_SHARE, inst.out)
+}
+
+/**
+ * A newt's footfall on the soil: deeper than a runner's rustle, as quick,
+ * louder the faster it goes (see NEWT_STEP_GAIN).
+ * @param {Object} inst - Cave sound instance
+ * @param {number} near - 1 by the hero, falling off with distance
+ * @param {number} speed - How fast the newt goes (px/s)
+ */
+export function playNewtStep(inst, near, speed) {
   if (!ready(inst) || near <= 0) return
   const at = inst.ctx.currentTime
   const pitch = 1 + (Math.random() - HALF) * RUSTLE_JITTER
-  const gain = NEWT_STEP_GAIN * near * vary(RUSTLE_LOUD_VARY)
+  const loud = NEWT_STEP_SOFT + (1 - NEWT_STEP_SOFT) * Math.min(1, speed / NEWT_STEP_FAST)
+  const gain = NEWT_STEP_GAIN * near * loud * vary(RUSTLE_LOUD_VARY)
   softBurst(inst, inst.brown, at, 'lowpass', NEWT_STEP_LP * pitch, 1, NEWT_STEP_THUD_TIME, gain)
   softBurst(inst, inst.white, at, 'bandpass', NEWT_STEP_BAND * pitch, RUSTLE_Q, RUSTLE_TIME, gain * NEWT_STEP_RUSTLE_SHARE)
   for (let i = 0; i < RUSTLE_GRAINS; i++) burst(inst, at + Math.random() * RUSTLE_GRAIN_SPREAD, 'bandpass', NEWT_STEP_GRAIN_BAND * pitch * (1 + Math.random() * HALF), RUSTLE_GRAIN_TIME, gain * RUSTLE_GRAIN_SHARE, inst.out)

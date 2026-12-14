@@ -648,6 +648,10 @@ const LAND_CROUCH = 0.12
 const QUICK_AFTER = 2.5
 const TOSS_CLEAR = 90
 const TOSS_ON = 30
+//
+// Its footfalls are heard no oftener than STEP_GAP s (heardStep).
+//
+const STEP_GAP = 0.06
 
 /**
  * Creates a newt standing on a floor.
@@ -956,15 +960,19 @@ export function drawStripe(inst, k, parts, colors, view) {
 }
 
 /**
- * Whether a foot of it has come down since this was last asked.
+ * Whether a foot of it has come down since this was last asked and is
+ * heard: no oftener than STEP_GAP s (ask every frame it may be heard).
  * @param {Object} inst - Newt
+ * @param {number} time - Now (s, on the caller's clock)
  * @returns {boolean}
  */
-export function stepped(inst) {
+export function heardStep(inst, time) {
   const landed = inst.front.landed + inst.hind.landed
   const was = inst.landedSeen
   inst.landedSeen = landed
-  return landed > was
+  if (landed <= was || time - inst.heardAt < STEP_GAP) return false
+  inst.heardAt = time
+  return true
 }
 
 /**

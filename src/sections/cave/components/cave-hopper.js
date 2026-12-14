@@ -257,6 +257,7 @@ const FEELER_AT = toFrame(FEELER_ROOT)
  * @param {number} cfg.y - World Y of its spot
  * @param {number} cfg.top - World Y it lands under
  * @param {(x: number, y: number) => void} [cfg.onJump] - It springs off its surface at (x, y)
+ * @param {(x: number, y: number, speed: number) => void} [cfg.onLand] - It comes down on the soil at (x, y), so fast (px/s)
  * @returns {Object} Grasshopper inst
  */
 export function create(cfg) {
@@ -314,7 +315,8 @@ export function create(cfg) {
     pieces: new Map(),
     mids: null,
     flesh: null,
-    onJump: cfg.onJump ?? null
+    onJump: cfg.onJump ?? null,
+    onLand: cfg.onLand ?? null
   }
   const at = nearestOn(inst, cfg.x, cfg.y, Infinity)
   at && settleOn(inst, at.run, at.s, inst.way)
@@ -883,12 +885,13 @@ function fly(inst, dt) {
 }
 //
 // It has met the soil at `hit`: down on the run there (LAND_FIND px) —
-// else it grabs the nearest within GRAB_FIND (a side, an underside);
-// with none, it stops dead short of the soil (at its last place in the
-// air) and drops.
+// else it grabs the nearest within GRAB_FIND (a side, an underside;
+// heard: cfg.onLand, as fast as it came); with none, it stops dead short
+// of the soil (at its last place in the air) and drops.
 //
 function grab(inst, hit, wasX, wasY) {
   const at = nearestOn(inst, hit.x, hit.y, LAND_FIND) ?? nearestOn(inst, hit.x, hit.y, GRAB_FIND)
+  at && inst.onLand?.(hit.x, hit.y, Math.hypot(inst.vx, inst.vy))
   if (at) return settleOn(inst, at.run, at.s, Math.sign(at.tx * inst.face) || 1)
   inst.x = wasX
   inst.y = wasY

@@ -545,14 +545,15 @@ function setTreeRootScale(k, scale) {
 
 export function sceneReady(k) {
   k.scene('ready', () => {
-    const entry = { left: false, stopInput: null }
+    const entry = { left: false, stopInput: null, stopNewt: null }
     //
     // A fullscreen resize can replace the engine without a scene leave.
-    // Release the page controls in either case.
+    // Release the page controls and the newt's footfalls in either case.
     //
     const leave = () => {
       entry.left = true
       entry.stopInput?.()
+      entry.stopNewt?.()
       Fullscreen.setBackVisible(true)
     }
     k.onSceneLeave(leave)
@@ -687,7 +688,8 @@ export function sceneReady(k) {
     // The blind newt darting to and fro over the moss and the stones on the
     // ground (it never bites the hero), the hero walking that ground too.
     //
-    const newt = ReadyNewt.create({ k, w: VIEW_W, h: VIEW_H, ground })
+    const newt = ReadyNewt.create({ k, w: VIEW_W, h: VIEW_H, ground, sfx: sound, heard: () => spiderState.departureFade > NEWT_SEEN, ear: () => (hero.heroGone ? null : { x: hero.heroX, y: hero.heroY }) })
+    entry.stopNewt = () => ReadyNewt.destroy(newt)
     hero.walkY = x => ReadyNewt.walkY(newt, x)
     hero.groundAt = x => ReadyNewt.topY(newt, x)
     standOnGround(hero)

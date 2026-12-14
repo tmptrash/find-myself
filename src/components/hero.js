@@ -1895,12 +1895,13 @@ export function syncPlatformLanding(inst) {
  * How far under his hitbox's middle his body is drawn this frame (px): his
  * legs' bob, the ground's rise under his feet, his legs reaching down for
  * the ground under him as he is lifted off it or set down on it. What
- * sits on him rides it with him.
+ * sits on him rides it with him. None for a hero whose body is gone (a
+ * level takes it away as he dies).
  * @param {Object} inst - Hero instance
  * @returns {number}
  */
 export function bodyDy(inst) {
-  return inst.bodyY === null ? 0 : inst.bodyY - inst.character.pos.y
+  return inst.bodyY === null || !inst.character ? 0 : inst.bodyY - inst.character.pos.y
 }
 
 /**

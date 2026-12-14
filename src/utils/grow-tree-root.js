@@ -172,18 +172,6 @@ function clipRootSegmentMinY(seg, minY) {
   if (Math.hypot(endX - startX, endY - startY) < 0.4) return null
   return { startX, startY, endX, endY, width, depth }
 }
-export function drawTreeRootSegmentsToCanvas(ctx, segments, strokeStyle) {
-  ctx.lineCap = 'round'
-  ctx.strokeStyle = strokeStyle
-  for (const seg of segments) {
-    ctx.lineWidth = seg.width
-    ctx.beginPath()
-    ctx.moveTo(seg.startX, seg.startY)
-    ctx.lineTo(seg.endX, seg.endY)
-    ctx.stroke()
-  }
-}
-
 function defaultRand(min, max) {
   return min + Math.random() * (max - min)
 }

@@ -231,6 +231,7 @@ export const SHADE_PARTS = SHADE_SPANS.length + STALK_SHADES
 const STATE = { IDLE: 'idle', CRAWL: 'crawl', INSPECT: 'inspect', TURN: 'turn', RETRACT: 'retract', FALL: 'fall', LAND: 'land', CLING: 'cling' }
 const CFG = CAVE_CFG.slug
 const HALF = 0.5
+const QUAD_INDICES = 6
 const TAU = Math.PI * 2
 const EDGE_EPS = 1e-6
 const looks = new WeakMap()
@@ -876,20 +877,32 @@ function sideRound(t) {
   return Math.sqrt(1 - ((BULGE_AT - t) / BULGE_AT) ** 2 * (1 - BULGE_SOLE * BULGE_SOLE))
 }
 //
-// The mesh's triangles, the part of it turned round (nearer the eye) last.
+// The mesh's triangles, the part of it turned round (nearer the eye) last
+// — written in place, the lists cut to what they hold (emptied and pushed
+// anew they were made over every frame).
 //
 function layIndices(inst) {
   const { back, front, cols } = inst
-  back.length = 0
-  front.length = 0
+  let nb = 0
+  let nf = 0
   for (let c = 0; c < COLS; c++) {
-    const out = (cols[c].cos + cols[c + 1].cos) * HALF < 0 ? front : back
+    const turned = (cols[c].cos + cols[c + 1].cos) * HALF < 0
+    const out = turned ? front : back
     for (let r = 0; r < ROWS; r++) {
       const a = c * (ROWS + 1) + r
       const b = a + ROWS + 1
-      out.push(a, b, b + 1, a, b + 1, a + 1)
+      const n = turned ? nf : nb
+      out[n] = a
+      out[n + 1] = b
+      out[n + 2] = b + 1
+      out[n + 3] = a
+      out[n + 4] = b + 1
+      out[n + 5] = a + 1
+      turned ? (nf += QUAD_INDICES) : (nb += QUAD_INDICES)
     }
   }
+  back.length !== nb && (back.length = nb)
+  front.length !== nf && (front.length = nf)
 }
 //
 // How much longer a part of its tail is, stretched as it creeps.

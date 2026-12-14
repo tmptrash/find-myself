@@ -356,9 +356,8 @@ export function forEachFlying(inst, fn) {
 }
 
 /**
- * A fish leaps at a firefly: it dodges, shoved up and aside, and flies
- * back to the swarm (no fish ever eats one: the swarm lasts as long as the
- * hero keeps it out over the water).
+ * A fish leaps at a firefly and misses it: it dodges, shoved up and aside,
+ * and flies back to the swarm.
  * @param {Object} inst - Swarm instance
  * @param {Object} fly - The firefly (from forEachFlying)
  */
@@ -367,6 +366,18 @@ export function dodge(inst, fly) {
   const speed = DODGE_SPEED + inst.rng() * DODGE_SPEED_RANGE
   fly.vx += Math.cos(a) * speed
   fly.vy += Math.sin(a) * speed
+}
+
+/**
+ * A fish has caught one of its fireflies: it is gone — the swarm the
+ * thinner for it (all gone, it is no more) till the hero lands on the
+ * mushroom again: then every one gone comes out of its hole anew
+ * (release).
+ * @param {Object} inst - Swarm instance
+ * @param {Object} fly - The firefly (from forEachFlying)
+ */
+export function eat(inst, fly) {
+  fly.phase = PHASE.GONE
 }
 
 /**

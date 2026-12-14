@@ -8,6 +8,7 @@ import { applyForestFilmGrainToCanvas } from '../sections/forest/utils/forest-pa
 //
 const virtualLeft = { active: false }
 const virtualRight = { active: false }
+const virtualJump = { active: false }
 let jumpHandler = null
 let jumpPulse = false
 //
@@ -141,6 +142,15 @@ export function isMoveRightHeld() {
 }
 
 /**
+ * True while the on-screen jump button is held (a jump fires once on the
+ * touch; held, it steers up: the cave's flies carrying the hero)
+ * @returns {boolean}
+ */
+export function isJumpHeld() {
+  return virtualJump.active
+}
+
+/**
  * Shows or hides the on-screen run/jump buttons. Hidden buttons also stop
  * accepting taps so pre-level transition text doesn't leak into gameplay.
  * Safe to call when no controls exist (e.g. desktop) — it becomes a no-op.
@@ -190,6 +200,7 @@ export function create(k, opts = {}) {
   movementSlots.clear()
   virtualLeft.active = false
   virtualRight.active = false
+  virtualJump.active = false
   jumpPulse = false
   activeInst = {
     k,
@@ -326,7 +337,8 @@ function onKaplayTouchStart(pos, touch) {
 }
 
 //
-// Maps a touch to a held movement slot, or fires a one-shot jump pulse
+// Maps a touch to a held slot (a run button, or the jump button — a
+// one-shot jump pulse on its first touch, held for steering up after)
 //
 function updateMovementSlotFromTouch(pos, touch, allowJump) {
   const inst = activeInst
@@ -340,7 +352,7 @@ function updateMovementSlotFromTouch(pos, touch, allowJump) {
   }
   if (btn.type === 'jump') {
     allowJump && (jumpPulse = true)
-    movementSlots.delete(id)
+    movementSlots.set(id, btn.type)
     syncVirtualMovement()
     return
   }
@@ -392,12 +404,15 @@ function onKaplayMouseRelease() {
 function syncVirtualMovement() {
   let left = false
   let right = false
+  let jump = false
   for (const type of movementSlots.values()) {
     if (type === 'left') left = true
     else if (type === 'right') right = true
+    else if (type === 'jump') jump = true
   }
   virtualLeft.active = left
   virtualRight.active = right
+  virtualJump.active = jump
 }
 
 //

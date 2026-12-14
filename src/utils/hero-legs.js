@@ -191,6 +191,10 @@ export const SURFACE_SHIFT_RATE = 14
 export const RAY_DEPTH = REACH + FOOT_R + 24
 const FAR_LEG = 0
 const NEAR_LEG = 1
+//
+// A mesh cell's two triangles take QUAD_INDICES indices.
+//
+const QUAD_INDICES = 6
 
 /**
  * Creates one hero's legs (pose state and shaded mesh): a running pair by
@@ -636,7 +640,7 @@ function newLayer(size) {
     g: new Float32Array(size),
     b: new Float32Array(size),
     a: new Float32Array(size),
-    shape: { pts: [], colors: [], ops: [], indices: [], faded: [], spare: [] }
+    shape: { pts: [], colors: [], ops: [], indices: [], faded: [], spare: [], n: 0 }
   }
 }
 //
@@ -650,7 +654,9 @@ function layShape(mesh, layer, over, edge) {
   const { cols, rows } = mesh
   const a = layer.a
   const shape = layer.shape
-  shape.pts.length = shape.colors.length = shape.ops.length = shape.indices.length = 0
+  const idx = shape.indices
+  let m = 0
+  shape.n = 0
   mesh.slot.fill(-1, 0, cols * rows)
   for (let j = 0; j < rows - 1; j++) {
     for (let i = 0; i < cols - 1; i++) {
@@ -661,9 +667,26 @@ function layShape(mesh, layer, over, edge) {
       const p1 = vertexAt(mesh, layer, n + 1, edge)
       const p2 = vertexAt(mesh, layer, n + cols + 1, edge)
       const p3 = vertexAt(mesh, layer, n + cols, edge)
-      shape.indices.push(p0, p1, p2, p0, p2, p3)
+      idx[m] = p0
+      idx[m + 1] = p1
+      idx[m + 2] = p2
+      idx[m + 3] = p0
+      idx[m + 4] = p2
+      idx[m + 5] = p3
+      m += QUAD_INDICES
     }
   }
+  cut(idx, m)
+  cut(shape.pts, shape.n)
+  cut(shape.colors, shape.n)
+  cut(shape.ops, shape.n)
+}
+//
+// An array cut to its first n items (written in place frame after frame:
+// emptied and pushed anew it was made over every frame).
+//
+function cut(list, n) {
+  list.length !== n && (list.length = n)
 }
 //
 // A mesh point's vertex in its layer's shape: its place, colour and
@@ -673,7 +696,7 @@ function layShape(mesh, layer, over, edge) {
 function vertexAt(mesh, layer, n, edge) {
   if (mesh.slot[n] >= 0) return mesh.slot[n]
   const shape = layer.shape
-  const at = shape.pts.length
+  const at = shape.n++
   const alpha = layer.a[n]
   const made = shape.spare[at] ?? (shape.spare[at] = { pt: { x: 0, y: 0 }, tint: { r: 0, g: 0, b: 0 } })
   made.pt.x = mesh.x0 + n % mesh.cols
@@ -681,9 +704,9 @@ function vertexAt(mesh, layer, n, edge) {
   made.tint.r = alpha > 0 ? layer.r[n] / alpha : edge.r
   made.tint.g = alpha > 0 ? layer.g[n] / alpha : edge.g
   made.tint.b = alpha > 0 ? layer.b[n] / alpha : edge.b
-  shape.pts.push(made.pt)
-  shape.colors.push(made.tint)
-  shape.ops.push(alpha)
+  shape.pts[at] = made.pt
+  shape.colors[at] = made.tint
+  shape.ops[at] = alpha
   mesh.slot[n] = at
   return at
 }

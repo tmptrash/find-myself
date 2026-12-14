@@ -11,6 +11,7 @@ const GLOW_MID_ALPHA = 0.35
 const BYTE_MAX = 255
 const HEX_RADIX = 16
 const glowReadyFor = new WeakSet()
+const drawOptsFor = new WeakMap()
 
 /**
  * Ensures the glow sprite exists on this k and returns its name.
@@ -48,16 +49,24 @@ export function create(k) {
  */
 export function drawGlow(k, x, y, radius, color, opacity, squashY = 1) {
   if (opacity <= 0) return
-  k.drawSprite({
-    sprite: GLOW_SPRITE,
-    pos: k.vec2(x, y),
-    anchor: 'center',
-    width: radius * 2,
-    height: radius * 2 * squashY,
-    color,
-    opacity,
-    blend: k.BlendMode.Add
-  })
+  const opt = drawOptsFor.get(k) ?? drawOpts(k)
+  opt.pos.x = x
+  opt.pos.y = y
+  opt.width = radius * 2
+  opt.height = radius * 2 * squashY
+  opt.color = color
+  opt.opacity = opacity
+  k.drawSprite(opt)
+}
+//
+// The draw's options for a live k, made once and filled in for every glow
+// (Kaplay reads them as it draws: a new object and vector a glow, hundreds
+// of glows a frame, was garbage).
+//
+function drawOpts(k) {
+  const opt = { sprite: GLOW_SPRITE, pos: k.vec2(0, 0), anchor: 'center', width: 0, height: 0, color: null, opacity: 1, blend: k.BlendMode.Add }
+  drawOptsFor.set(k, opt)
+  return opt
 }
 //
 // '#rrggbb' with an alpha byte for gradient stops.

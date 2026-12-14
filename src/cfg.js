@@ -140,6 +140,7 @@ export const CFG = {
     moveLeft: ['left', 'a', 'KeyA'],       // Move left (KeyA = physical key for any layout)
     moveRight: ['right', 'd', 'KeyD'],     // Move right (KeyD = physical key for any layout)
     jump: ['up', 'w', 'space', 'KeyW'],    // Jump (KeyW = physical key for any layout)
+    moveDown: ['down', 's', 'KeyS'],       // Down (steering the cave's flies carrying the hero; KeyS = physical key)
     backToMenu: ['escape'],
     startGame: ['space', 'enter']
   },

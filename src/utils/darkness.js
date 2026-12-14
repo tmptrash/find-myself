@@ -1,4 +1,4 @@
-import { parseHex } from './helper.js'
+import { parseHex, vecLen } from './helper.js'
 //
 // A dark place in a level, and the small lights that show what is in it —
 // as many as there are (every glowing aphid a little lamp of its own).
@@ -742,7 +742,7 @@ function litBy(list, x, y, t) {
   let lit = 0
   for (let i = 0; i < list.length; i++) {
     const l = list[i]
-    const d = Math.hypot(x - l.x, y - l.y)
+    const d = vecLen(x - l.x, y - l.y)
     if (d >= l.r || l.power <= 0) continue
     const f = 1 - d / l.r
     lit += l.color[1] * l.power * (1 + l.flicker * flickerOf(l.seed, t)) * f * f

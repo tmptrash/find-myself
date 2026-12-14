@@ -282,6 +282,22 @@ const KIT_VINE = 'kitVine'
 const VINE_SCALE = 0.46
 const HANG_VINES = [0, 1, 2, 3, 4, 5, 6, 11, 14, 19, 24].map(n => `${KIT_VINE}${n}`)
 //
+// One of the upper lake's channels (Layout.UPPER_LAKE.vine) has one of the
+// kit's vines (DRIP_VINE, at its own size) hanging from its hole, in front
+// of the hero: its drops run on down it and fall from its tip (dripVineTip:
+// the lowest solid row of its piece, its middle) — laid apart from the
+// rest, after them: none of the others moves for it.
+//
+const DRIP_VINE = 'kitVine4'
+//
+// Round the muddy pool's way in (Layout.POCKET_POOL) grow three of the
+// muddy mushrooms (MUD_SHROOMS: their piece, x, height; dirty_mushrooms.png):
+// one standing in its water by the way in, two on the floor left of it —
+// laid apart from the rest, after them (none of the others moves for
+// them); no aphid lives on them (upright).
+//
+const MUD_SHROOMS = [{ name: 'dirtyShroom2', x: 4178, h: 58 }, { name: 'dirtyShroom1', x: 4084, h: 52, flip: true }, { name: 'dirtyShroom0', x: 4030, h: 48 }]
+//
 // On Layout.FRONT_GROWTH's stretch every plant standing on the top (its
 // foot within FRONT_GROWTH_NEAR px of it) grows in front of the hero, the
 // tall ones too.
@@ -331,8 +347,9 @@ const STEP = 2
 // wall's gaps, thick with green as the way in) and the right bank's drop
 // to the water (BANK_*) are grown over too (placeInEntry, placeOnBank).
 // The hole's right side keeps its last ENTRY_LIP_BARE px over its lip
-// bare of side plants (dropped once laid): seen from the hall under it, a
-// fern there stood out on the hole's dark as hanging in the air.
+// bare of side plants (dropped once laid): seen from the hall under it,
+// the ferns and the shelf fungus there stood out on the hole's dark as
+// hanging in the air.
 //
 const END_SIDE_CHANCE = 1
 const TALL_FACE = 90
@@ -341,7 +358,7 @@ const ENTRY_TOP = 30
 const ENTRY_SHRINK = 0.7
 const ENTRY_DENSE = 0.55
 const ENTRY_RIM = 8
-const ENTRY_LIP_BARE = 60
+const ENTRY_LIP_BARE = 130
 const BANK_REACH = 70
 const BANK_FACE_CLEAR = 12
 const BANK_SHRINK = 0.75
@@ -376,9 +393,11 @@ const POOL_WALL_CLEAR = 70
 // the ceiling only the hole itself and ENTRY_RIM px round it, so plants
 // hang round its mouth), the pool in the chamber's pocket
 // (Layout.POCKET_POOL, POOL_CLEAR px past either end), on the ceiling the
-// holes the upper lake's drops fall from (no plant's root within
-// DRIP_CLEAR px of one, its leaves clear of it: no drop falls through a
-// plant), the slug's prong — all of it, from its root to PRONG_END_CLEAR
+// damp spots the upper lake seeps through (Layout.SEEP_SPOTS, the holes its
+// drops fall from among them: no plant's root within DRIP_CLEAR px of one,
+// its leaves clear of it — no drop falls through a plant but the vine one
+// hole's drops run down, DRIP_VINE), the slug's prong — all of it, from
+// its root to PRONG_END_CLEAR
 // px past its tip (bare soil the slug creeps on, its glowing mushrooms
 // alone on it: cave-glow-shroom.js) — and
 // the narrower half width the greenery kit's small plants
@@ -392,6 +411,7 @@ const STALK_EYE_CLEAR = 110
 const STALK_EYE_KIT_CLEAR = 40
 const POOL_CLEAR = 20
 const DRIP_CLEAR = 36
+const GLOW_DRIP_CLEAR = 50
 const PRONG_END_CLEAR = 90
 const SLUG_PRONG = Layout.PLATFORMS.find(p => p.id === Layout.SLUG.on)
 const MOUTH_CLEAR = 46
@@ -402,11 +422,12 @@ const CLEAR = [
   { x: Layout.ENTRY_X, r: Layout.ENTRY_HALF_W + 50, kitR: 0, on: [Layout.START_PLATFORM] },
   { x: Layout.ENTRY_X, r: Layout.ENTRY_HALF_W + ENTRY_RIM, kitR: 0, on: [CEILING] },
   { x: (Layout.POCKET_POOL.x1 + Layout.POCKET_POOL.x2) * HALF, r: (Layout.POCKET_POOL.x2 - Layout.POCKET_POOL.x1) * HALF + POOL_CLEAR, kitR: (Layout.POCKET_POOL.x2 - Layout.POCKET_POOL.x1) * HALF + POOL_CLEAR, on: [Layout.POCKET_POOL.on] },
-  ...Layout.CHAMBER_DRIPS.map(spot => ({ x: spot.x, r: DRIP_CLEAR, kitR: DRIP_CLEAR, on: [CEILING] })),
+  ...Layout.SEEP_SPOTS.map(spot => ({ x: spot.x, r: DRIP_CLEAR, kitR: DRIP_CLEAR, on: [CEILING] })),
   { x: (SLUG_PRONG.x1 + SLUG_PRONG.x2) * HALF, r: (SLUG_PRONG.x2 - SLUG_PRONG.x1) * HALF + PRONG_END_CLEAR, kitR: (SLUG_PRONG.x2 - SLUG_PRONG.x1) * HALF + PRONG_END_CLEAR, on: [Layout.SLUG.on] }
 ]
 let plants = null
 let burrowMouths = null
+let vineTip = null
 const feet = new Map()
 const stems = new Map()
 const beds = new Map()
@@ -460,7 +481,17 @@ export function upAndOut() {
  */
 export function upright() {
   plants ??= place()
-  return plants.filter(pl => pl.up && !pl.front)
+  return plants.filter(pl => pl.up && !pl.front && !pl.prop)
+}
+
+/**
+ * Where the drops of the upper lake's vine-hung channel fall from: its
+ * vine's tip (see DRIP_VINE).
+ * @returns {{x: number, y: number}} World point
+ */
+export function dripVineTip() {
+  vineTip ??= tipOf(dripVine())
+  return vineTip
 }
 
 /**
@@ -516,7 +547,49 @@ function place() {
   const growth = Layout.FRONT_GROWTH
   const top = topOf(Layout.PLATFORMS.find(p => p.id === growth.on))
   all.forEach(pl => pl.up && pl.x >= growth.x1 && pl.x <= growth.x2 && Math.abs(pl.y - top(pl.x)) <= FRONT_GROWTH_NEAR && (pl.front = true))
-  return all
+  const kept = all.filter(pl => !pl.bare)
+  kept.push(dripVine(), ...mudShrooms())
+  return kept
+}
+//
+// The muddy mushrooms round the muddy pool's way in (see MUD_SHROOMS).
+//
+function mudShrooms() {
+  const ground = topOf(Layout.PLATFORMS.find(p => p.id === Layout.POCKET_POOL.on))
+  return MUD_SHROOMS.map(spot => {
+    const shroom = standing(spot.name, spot.x, spot.h, Boolean(spot.flip), ground)
+    shroom.prop = true
+    return shroom
+  })
+}
+//
+// The vine hanging from the upper lake's channel hole (see DRIP_VINE).
+//
+function dripVine() {
+  const x = Layout.UPPER_LAKE.vine
+  const vine = hanging(DRIP_VINE, x, Atlas.piece(DRIP_VINE).height * VINE_SCALE, false, Layout.ceilingBottomAt, UP_SINK)
+  vine.front = true
+  return vine
+}
+//
+// A hanging plant's tip in the world: the lowest solid row of its piece
+// (its middle), turned and placed as it is painted (Atlas.drawPiece).
+//
+function tipOf(pl) {
+  const src = Atlas.piece(pl.name)
+  const data = src.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, src.width, src.height).data
+  let row = src.height - 1
+  while (row > 0 && !rowHas(data, src.width, row)) row--
+  let sum = 0
+  let n = 0
+  for (let x = 0; x < src.width; x++) data[(row * src.width + x) * RGBA + BYTE_ALPHA] >= BASE_ALPHA && (sum += x, n++)
+  const w = Atlas.widthAt(pl.name, pl.h)
+  const lx = (sum / Math.max(1, n) / src.width - HALF) * w * (pl.flip ? -1 : 1)
+  const pivot = pl.h * pl.pivot
+  const ly = (row + 1) / src.height * pl.h - pivot
+  const c = Math.cos(pl.angle)
+  const sn = Math.sin(pl.angle)
+  return { x: pl.x + lx * c - ly * sn, y: pl.y + pivot + lx * sn + ly * c }
 }
 //
 // The aphids' home (Layout.APHID_HOME) on the pool's floor, up to short of
@@ -852,9 +925,15 @@ function hangVine(rng, out, x, run, ceilingAt) {
   keepUnder(out, vine, x, run)
 }
 //
-// A piece of an underside's kit kept where it can grow on the run.
+// A piece of an underside's kit kept where it can grow on the run — one
+// within GLOW_DRIP_CLEAR px of the glowing pool's stalactite (hanging over
+// its glowing stone) marked `bare`: dropped once every plant is laid (not
+// now: the burrows' thinning and the aphids' garden go by the list as it
+// was, and keep their places).
 //
 function keepUnder(out, plant, x, run) {
+  const drip = Layout.GLOW_POOL.drip
+  plant.bare = run.on === drip.on && Math.abs(x - drip.x) <= GLOW_DRIP_CLEAR
   plant.fits && x >= run.from && x <= run.to && isClear(x, run.on, true) && out.push(plant)
 }
 function kitHeight(rng, name, scale) {

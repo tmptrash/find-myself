@@ -466,9 +466,6 @@ function buoyBakeHolder(k, buoy) {
 // Back layer: ferns and left-leaning blades under the stalk; front layer:
 // right-leaning blades over the stalk foot (eye still draws last).
 //
-function drawBuoyBaseGreeneryBack(k, buoy, colors) {
-  drawStaticDecorSprite(k, bakeBuoyBaseGreeneryBack(k, buoy, colors))
-}
 function bakeBuoyBaseGreeneryBack(k, buoy, colors) {
   const g = buoy.baseGreenery
   if (!g?.ferns?.length && !g?.leavesBack?.length) return null
@@ -477,9 +474,6 @@ function bakeBuoyBaseGreeneryBack(k, buoy, colors) {
     buoyGreeneryBackBounds(buoy),
     ctx => paintBuoyBaseGreeneryBack(ctx, buoy, colors),
     buoy.x * BUOY_GREENERY_GRAIN_SEED)
-}
-function drawBuoyBaseGreeneryFront(k, buoy, colors) {
-  drawStaticDecorSprite(k, bakeBuoyBaseGreeneryFront(k, buoy, colors))
 }
 function bakeBuoyBaseGreeneryFront(k, buoy, colors) {
   const g = buoy.baseGreenery

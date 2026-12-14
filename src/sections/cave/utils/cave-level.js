@@ -13,7 +13,7 @@ import { hudLeftWorldX } from '../../../utils/fullscreen.js'
 import { goToMenuAfterAssets } from '../../../utils/lesson-assets.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { registerNativeTeardown } from '../../../utils/engine-switch.js'
-import { bindBackToMenuKeys, releaseGamePhysicalKeys, getRGB } from '../../../utils/helper.js'
+import { bindBackToMenuKeys, releaseGamePhysicalKeys, getRGB, isAnyKeyDown } from '../../../utils/helper.js'
 import { applyForestHudSharpBake } from '../../forest/utils/forest-focus-depth.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Lantern from '../components/cave-lantern.js'
@@ -129,15 +129,24 @@ const JUMPER_SPREAD = 60
 // The hero standing still (no faster than HERO_STILL px/s, on the ground,
 // for HERO_CALM s) is no fear of theirs; once he moves — runs, jumps — he
 // is their fear again at once, muddy or not. Muddy all over from the pool
-// (cave-mud.js) and standing still so a long while (BAIT_STILL s) in their
-// zone — on dry ground or in its water no deeper than to his middle — he
+// (cave-mud.js) and standing still so a long while (BAIT_STILL s) — on
+// dry ground or in their pool's water no deeper than to his middle — he
 // draws them all,
 // fearing nothing else then: they land on him, all round his ellipse
 // (HERO_RX × HERO_RY round HERO_MID_DY under his middle), and once
 // FLY_LIFT_SHARE of them sit on him — or FLY_LIFT_LEAST at least and no
 // more have come for FLY_LIFT_WAIT s (one stuck or scared off waits no
-// more) — they lift him and carry him onto the prong (cave-fly-lift.js)
-// — nothing hunts him meanwhile. Clean (or nearly), he
+// more) — they lift him and carry him where he steers them
+// (cave-fly-lift.js: the arrows; up a jump key or the touch jump button
+// held, down CFG.controls.moveDown) — nothing hunts him meanwhile. His mud
+// wears off on the way (FLY_WIPE of every px flown, and FLY_WEAR px of a
+// walk's worth a second aloft: Mud.wipe); once it lures them less than
+// FLY_HOLD they drop him. His body for the soil they keep him out of:
+// FLY_BODY (px either side of his middle, up to his head, down to his
+// feet). Set down on the ground they stay on him (`riders`) till he jumps
+// (rising faster than JUMP_SHAKE px/s: they start off him in fright) or
+// his mud lures them less than FLY_HOLD (they leave him); muddy, they may
+// come back for him again as they came before. Clean (or nearly), he
 // draws none. Near the view (SEEN_PAD px round it) the grasshoppers and
 // the flies live in full; farther out cheaply (see their modules), the
 // flies there no fear of one another. They never fly through the hero:
@@ -169,6 +178,12 @@ const BAIT_STILL = 3
 const FLY_LIFT_SHARE = 0.7
 const FLY_LIFT_LEAST = 3
 const FLY_LIFT_WAIT = 1.5
+const FLY_WIPE = 0.45
+const FLY_WEAR = 20
+const FLY_HOLD = 0.06
+const FLY_BODY = { half: 11, up: 28, down: Layout.HERO_FEET_DY - 1 }
+const JUMP_SHAKE = 60
+const FEET_AT = [-1, 0, 1]
 const Z_HERO_FLIES = CFG.visual.zIndex.player + 0.15
 const FLY_CLEAR = 40
 const FLY_APART = 45
@@ -378,9 +393,10 @@ const STAKE_HALF = 12
 //
 // The glowing pool poisons the hero: a foot of his in it (either foot,
 // FOOT_DX px either side of his middle, FOOT_IN px under its surface) and
-// he is doomed — still his own master: he wades on, walks out of it and
-// about its shore, and out of it his eyes dart about and he trembles —
-// and GLOW_DIE s after it touched him he breaks into his fireflies.
+// he is doomed — still his own master: he wades on, walks and jumps out
+// of it and about its shore, his eyes darting about and he trembling from
+// that touch on — and GLOW_DIE s after it touched him he breaks into his
+// fireflies.
 //
 const FOOT_DX = 7
 const FOOT_IN = 1
@@ -588,6 +604,7 @@ const DARK_NEWT_FOOT = 6
 const DARK_HOPPER_HALF = 8
 const DARK_EYE_STALK = 0.5
 const DARK_SEEN = 240
+const DARK_SEEN_FADE = 120
 const STILL_PLANT = 0.3
 const DARK_LIFT = 0.15
 const DARK_LIFT_EASE = 0.6
@@ -747,6 +764,7 @@ const PHYSICS_STEP = 1 / 50
 const RIDE_SLACK = 16
 const RIDE_EPS = 1
 const PARK_Y = -10000
+const SOLE_STEP = 8
 //
 // The soil's sides stop the hero as its tops hold him up (blockSides): a
 // step that carries his leading edge (SIDE_HALF px off his middle) into
@@ -913,6 +931,11 @@ const LURKER_DRIP = 0.3
 // The trumpeter's gulp of a fish sounds TRUMPET_GULP of a fish's splash.
 //
 const TRUMPET_GULP = 0.6
+//
+// A fish's leap at the swarm eats the firefly it goes for SWARM_EATEN of
+// the time (see onFishCatch).
+//
+const SWARM_EATEN = 0.35
 //
 // The hero the trumpeter spat out flies up over onto the right bank: to
 // SPIT_LAND_DX px past its tip, his arc's top SPIT_ARC px over the higher
@@ -1088,6 +1111,8 @@ function build(k, opts) {
     mudX: 0,
     mudY: 0,
     lift: FlyLift.create(),
+    riders: [],
+    flyWant: { x: 0, y: 0 },
     drown: null,
     drownLook: null,
     drownShake: null,
@@ -1417,15 +1442,16 @@ function heroClipOf(inst, char) {
 }
 //
 // The hero by the glowing pool (see GLOW_DIE): once a foot of his has been
-// in it the time runs, his eyes darting, trembling while he is out of it —
-// whether it is time now for him to break into his fireflies.
+// in it the time runs, his eyes darting and he trembling from that first
+// touch on — in it or out of it, walking or jumping — whether it is time
+// now for him to break into his fireflies.
 //
 function poisonedByGlowPool(inst, x, feet) {
   const pool = inst.glowPool
   const touches = GlowPool.holds(pool, x - FOOT_DX, feet - FOOT_IN) || GlowPool.holds(pool, x + FOOT_DX, feet - FOOT_IN)
   if (!touches && inst.glowFor === 0) return false
   inst.glowFor += inst.k.dt()
-  Hero.setPanic(inst.heroInst, !touches)
+  Hero.setPanic(inst.heroInst, true)
   return inst.glowFor >= GLOW_DIE
 }
 //
@@ -1589,7 +1615,7 @@ function updateJumpers(inst) {
   const body = FlyLift.isOn(inst.lift) ? null : heroBody(inst, hero)
   for (let i = 0; i < inst.flies.length; i++) Fly.onUpdate(inst.flies[i], dt, inst.flyThreats, count, nearView(view, inst.flies[i]), body, bait, lure)
   bait?.full && liftHero(inst, hero)
-  FlyLift.onUpdate(inst.lift, dt) && setDown(inst)
+  FlyLift.isOn(inst.lift) ? flyHero(inst, dt) : rideHero(inst)
   updateWingSounds(inst)
 }
 //
@@ -1616,20 +1642,18 @@ function fitsDream(inst, at) {
   return at.x >= view.left && at.x + DREAM_REACH.right <= view.right && at.y - DREAM_REACH.up >= view.top
 }
 //
-// Whether the hero draws the flies now (see FLY_SEED): muddy, in their
-// zone, not in the pool's water deeper than to his middle (wading in its
-// shallows they come for him all the same), not carried already.
+// Whether the hero draws the flies now (see FLY_SEED): muddy, not in the
+// pool's water deeper than to his middle (wading in its shallows they come
+// for him all the same), not carried nor ridden by them already.
 //
 function drawsFlies(inst, hero) {
-  const zone = Layout.FLY_ZONE
-  if (!hero || !Mud.isBait(inst.mud) || FlyLift.isOn(inst.lift) || !shows(inst, Layers.LAYER.FLIES)) return false
-  const feet = hero.y + Layout.HERO_FEET_DY
-  return hero.x > zone.x1 && hero.x < zone.x2 && hero.y > zone.y1 && feet < zone.y2 && !Pool.holds(inst.pool, hero.x, hero.y)
+  if (!hero || !Mud.isBait(inst.mud) || FlyLift.isOn(inst.lift) || inst.riders.length || !shows(inst, Layers.LAYER.FLIES)) return false
+  return !Pool.holds(inst.pool, hero.x, hero.y)
 }
 //
-// All the flies on him: they lift him (no control, no weight: carried
-// along FlyLift's curve onto the prong — standing as on the ground the
-// while, full height and idle, his legs hanging). His body is not drawn
+// All the flies on him: they lift him (no weight, his own control off:
+// he steers them, flyHero — standing as on the ground the while, full
+// height and idle, his legs hanging). His body is not drawn
 // right at his middle the while: his legs keep on the ground under him as
 // long as they reach it and his body with them (Hero.bodyDy; liftDy: how
 // far, as the flies took hold) — the flies ride his body, not his middle
@@ -1653,7 +1677,7 @@ function liftHero(inst, hero) {
   FlyLift.start(inst.lift, hero.x, hero.y, flies)
 }
 //
-// Carried: where the flies have him now (his mud kept as it is).
+// Carried: where the flies have him now (his mud worn off by flyHero).
 //
 function holdInLift(inst, char) {
   if (!char?.exists?.()) return
@@ -1666,9 +1690,72 @@ function holdInLift(inst, char) {
   Hero.setLook(inst.heroInst, Mud.lookOf(inst.mud, at.y))
 }
 //
-// Set down on the prong: his weight and his control back.
+// The flies carry him on a frame as he steers them (see FLY_WIPE): his
+// mud worn off by the way; down on the ground they set him down and stay
+// on him, worn clean they drop him.
 //
-function setDown(inst) {
+function flyHero(inst, dt) {
+  const at = FlyLift.anchorOf(inst.lift)
+  const x = at.x
+  const y = at.y
+  const step = FlyLift.steer(inst.lift, dt, flyWant(inst), bodyInSoil, feetInSoil)
+  Mud.wipe(inst.mud, Math.hypot(at.x - x, at.y - y) * FLY_WIPE + FLY_WEAR * dt, false)
+  const h = inst.heroInst
+  inst.flyWant.x && (h.direction = Math.sign(inst.flyWant.x))
+  if (step.landed) setDown(inst, true)
+  else if (Mud.lureShare(inst.mud) < FLY_HOLD) setDown(inst, false)
+}
+//
+// Where he steers the flies (see FLY_WIPE): -1 … 1 across (right +) and
+// down (+).
+//
+function flyWant(inst) {
+  const k = inst.k
+  const left = isAnyKeyDown(k, CFG.controls.moveLeft)
+  const right = isAnyKeyDown(k, CFG.controls.moveRight)
+  const up = isAnyKeyDown(k, CFG.controls.jump) || TouchControls.isJumpHeld()
+  const down = isAnyKeyDown(k, CFG.controls.moveDown)
+  inst.flyWant.x = Number(right) - Number(left)
+  inst.flyWant.y = Number(down) - Number(up)
+  return inst.flyWant
+}
+//
+// Whether his body with its middle at (x, y) would lie in soil (see
+// FLY_BODY): its corners, its sides' middles, its head and its feet.
+//
+function bodyInSoil(x, y) {
+  const b = FLY_BODY
+  const top = Math.round(y - b.up)
+  const mid = Math.round(y)
+  const low = Math.round(y + b.down)
+  const l = Math.round(x - b.half)
+  const r = Math.round(x + b.half)
+  const c = Math.round(x)
+  return Surface.isSoil(l, top) || Surface.isSoil(r, top) || Surface.isSoil(c, top) || Surface.isSoil(l, mid) || Surface.isSoil(r, mid) || Surface.isSoil(l, low) || Surface.isSoil(r, low) || Surface.isSoil(c, low)
+}
+//
+// Whether his feet with his middle at (x, y) would stand in soil (see
+// FLY_BODY): soil under a side of his or his middle with none level with
+// his middle over it — the ground under him, not a ledge's side by him.
+//
+function feetInSoil(x, y) {
+  const b = FLY_BODY
+  const low = Math.round(y + b.down)
+  const mid = Math.round(y)
+  return FEET_AT.some(side => {
+    const at = Math.round(x + side * b.half)
+    return Surface.isSoil(at, low) && !Surface.isSoil(at, mid)
+  })
+}
+//
+// Set down (on the ground, `riding`: the flies staying on him; else
+// dropped where he is, the flies flying off): his weight and his control
+// back.
+//
+function setDown(inst, riding) {
+  const flies = FlyLift.fliesOf(inst.lift)
+  FlyLift.release(inst.lift)
+  riding ? (inst.riders = flies) : flies.forEach(Fly.release)
   const h = inst.heroInst
   const char = h?.character
   if (!char?.exists?.()) return
@@ -1678,6 +1765,24 @@ function setDown(inst) {
   inst.prevBottom = undefined
   inst.sideX = char.pos.x
   inst.lastFeet = null
+}
+//
+// The flies riding him on the ground (see JUMP_SHAKE): where he is, they
+// are; a jump of his shakes them off, and so does his mud worn too thin
+// for them (or his death).
+//
+function rideHero(inst) {
+  if (!inst.riders.length) return
+  const char = inst.heroInst?.character
+  const alive = !inst.dead && !inst.drown && Boolean(char?.exists?.())
+  if (alive) {
+    const at = FlyLift.anchorOf(inst.lift)
+    at.x = Math.round(char.pos.x)
+    at.y = Math.round(char.pos.y)
+  }
+  if (alive && (char.vel?.y ?? 0) > -JUMP_SHAKE && Mud.lureShare(inst.mud) >= FLY_HOLD) return
+  inst.riders.forEach(Fly.release)
+  inst.riders = []
 }
 //
 // The pool's mud on him (cave-mud.js): in its water, muddy as high on him
@@ -2082,20 +2187,23 @@ function hopperShade(out, n, view, hopper) {
 // feet and its height over them shared by a body's capsules (null: the
 // capsule's own) — if there is room and its middle lies in the dark
 // corridor (or DARK_REACH px right of it) and in sight (DARK_SEEN px off
-// the view at the most); how many are written then.
+// the view at the most: thinner the farther off over the last
+// DARK_SEEN_FADE px of that, so a shadow thrown into sight from out there
+// thins away, never blinks out); how many are written then.
 //
 function addShade(out, n, view, ax, ay, bx, by, r, foot, feetX = null, tall = null) {
   const box = Layout.DARK
   const x = (ax + bx) * HALF
   const y = (ay + by) * HALF
   if (n >= out.length || x < box.x1 || x > box.x2 + DARK_REACH || y < box.y1 || y > box.y2) return n
-  if (x < view.left - DARK_SEEN || x > view.right + DARK_SEEN || y < view.top - DARK_SEEN || y > view.bottom + DARK_SEEN) return n
+  const off = Math.max(view.left - x, x - view.right, view.top - y, y - view.bottom, 0)
+  if (off >= DARK_SEEN) return n
   const shade = out[n]
   shade.ax = ax
   shade.ay = ay
   shade.bx = bx
   shade.by = by
-  shade.r = r
+  shade.r = r * Math.min(1, (DARK_SEEN - off) / DARK_SEEN_FADE)
   shade.foot = foot
   shade.x = feetX
   shade.tall = tall
@@ -3209,13 +3317,16 @@ function spawnHero(inst, pose) {
 //
 // A hole the upper lake's drops fall from: its mouth where the ceiling's
 // soil ends over it (looked for up from DRIP_LOOK px under the ceiling's
-// line), its drops falling to the pool's surface over the pool, else to
-// the top of the soil under it (its spot's floor).
+// line) — or, for the hole a vine hangs from (Layout.UPPER_LAKE.vine), the
+// vine's tip (Plants.dripVineTip) —, its drops falling to the pool's
+// surface over the pool, else to the top of the soil under it (its spot's
+// floor).
 //
 function dripHole(inst, spot) {
-  const x = spot.x
+  const vine = spot.x === Layout.UPPER_LAKE.vine ? Plants.dripVineTip() : null
+  const x = vine ? vine.x : spot.x
   const under = Layout.ceilingBottomAt(x)
-  const top = Surface.raycast(x, under + DRIP_LOOK, 0, -1, DRIP_LOOK * 2)?.y ?? under
+  const top = vine ? vine.y : Surface.raycast(x, under + DRIP_LOOK, 0, -1, DRIP_LOOK * 2)?.y ?? under
   const pool = inst.pool
   const floor = x >= pool.x1 && x < pool.x2 ? pool.level : Platform.surfaceAt(Layout.PLATFORMS.find(p => p.id === spot.on), x)
   return { x, top, floor }
@@ -3385,12 +3496,20 @@ function keepOnRide(inst, char) {
 // whole px (not freePos: the depths' stone lying still) it rests him on
 // one, as still ground does (restTop): a fraction of a px off, he was
 // set into it and pushed out again frame by frame — he shivered on it.
+// What keeps him on a narrow foot of its own (the depths' round stone:
+// its line's `foot`) gets the step only under his soles (SOLE_STEP px
+// either side of him, within its span): no flat slab over its rounded
+// sides.
 //
 function stepOnSpan(inst, span, x) {
-  const y = Ground.walkOn(inst.stepPlatform, Math.max(span.x1, Math.min(span.x2, x)))
+  const line = inst.stepPlatform
+  const at = Math.max(span.x1, Math.min(span.x2, x))
+  const y = Ground.walkOn(line, at)
   if (y === null) return
-  inst.step.width = span.x2 - span.x1
-  placeStep(inst.step, span.x1, inst.heroInst.freePos ? y : restTop(inst, y))
+  const x1 = line.foot === undefined ? span.x1 : Math.max(span.x1, at - SOLE_STEP)
+  const x2 = line.foot === undefined ? span.x2 : Math.min(span.x2, at + SOLE_STEP)
+  inst.step.width = Math.max(1, x2 - x1)
+  placeStep(inst.step, x1, inst.heroInst.freePos ? y : restTop(inst, y))
 }
 //
 // A platform's soil top as drawn where the hero could stand on it (null
@@ -4601,12 +4720,14 @@ function noEating() {
   return false
 }
 //
-// A fish reached a firefly: one of the swarm's dodges it (they are never
-// eaten); an ambient one is eaten (and lights up again over the lake
-// later).
+// A fish reached a firefly: one of the swarm's it eats SWARM_EATEN of the
+// time (the swarm thinner till the hero lands on the mushroom again:
+// Swarm.eat), else it dodges; an ambient one is eaten (and lights up again
+// over the lake later).
 //
 function onFishCatch(inst, prey) {
-  inst.swarm.flies.includes(prey) ? Swarm.dodge(inst.swarm, prey) : Fireflies.eat(inst.fireflies, prey, inst.lakeSky)
+  if (!inst.swarm.flies.includes(prey)) return Fireflies.eat(inst.fireflies, prey, inst.lakeSky)
+  Math.random() < SWARM_EATEN ? Swarm.eat(inst.swarm, prey) : Swarm.dodge(inst.swarm, prey)
 }
 function onGiantBreath(inst, exhale, x) {
   const focus = heroFocus(inst)

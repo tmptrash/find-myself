@@ -215,8 +215,13 @@ const WINK_SIDES = [-1, 0, 1]
 // a new way every PANIC_LOOK..+RANGE s — any of the look directions but
 // the one they look now; and he trembles — all of him put up to
 // PANIC_SHAKE px off his place either way, anew every PANIC_SHAKE_GAP s
-// (panicShake; a level drawing him sinking puts him there itself).
+// (panicShake; a level drawing him sinking puts him there itself). Running
+// in a panic, his eye darts about too: the run body baked with its pupil
+// along every RUN_PANIC_EVERY'th look direction (baked once per live k
+// the first time he panics: no level pays for it but one he panics in).
 //
+const RUN_PANIC_EVERY = 2
+const RUN_PANIC_LOOKS = LOOK_VECTORS.filter((_, i) => i % RUN_PANIC_EVERY === 0)
 const PANIC_LOOK = 0.05
 const PANIC_LOOK_RANGE = 0.09
 const PANIC_SHAKE = 1
@@ -279,6 +284,7 @@ const heroFramesBakedFor = new WeakSet()
 // Kaplay instance (the legs' fills take them).
 //
 const runBodyTonesFor = new WeakMap()
+const runPanicFor = new WeakSet()
 //
 // The idle body's colours by its right leg, likewise (both standing legs
 // take them).
@@ -637,6 +643,7 @@ export function heroWinkSpriteName(prefix, side) {
  */
 export function setPanic(inst, on) {
   inst.panic = Boolean(on)
+  on && bakeRunPanic(inst.k)
 }
 
 /**
@@ -1443,6 +1450,7 @@ function onUpdate(inst) {
     inst.wasJumping = false
     inst.isRunning = true
     inst.currentEyeSprite !== RUN_BLANK_SPRITE && useHeroSprite(inst, RUN_BLANK_SPRITE)
+    inst.panic && panicSprite(inst, inst.k.dt())
     advanceRunPhase(inst)
   } else {
     //
@@ -2244,24 +2252,26 @@ function poseStandingLegs(legs, x, y, groundY, groundAt = null) {
 }
 function drawRunPose(inst) {
   const ch = inst.character
-  drawRunBodyOverLegs(inst.k, inst.legs, ch.pos.x, ch.pos.y, inst.direction, ch.opacity ?? 1, inst.look)
+  const panic = inst.panic && runPanicFor.has(inst.k) && runPanicName(Math.max(0, Math.floor(inst.panicDir / RUN_PANIC_EVERY)))
+  const body = panic && inst.k.getSprite(panic)?.data ? panic : RUN_BODY_SPRITE
+  drawRunBodyOverLegs(inst.k, inst.legs, ch.pos.x, ch.pos.y, inst.direction, ch.opacity ?? 1, inst.look, body)
 }
 //
 // The far leg and the near leg's contour, the run body over their hips
-// (moved with the legs' bob and surface shift), then the near leg's fill
-// over the body's bottom contour — a look laid over all of it (setLook),
-// if any.
+// (moved with the legs' bob and surface shift; `body`: a panic's run body
+// with its eye darted off), then the near leg's fill over the body's
+// bottom contour — a look laid over all of it (setLook), if any.
 //
-function drawRunBodyOverLegs(k, legs, x, y, facing, opacity, look = null) {
+function drawRunBodyOverLegs(k, legs, x, y, facing, opacity, look = null, body = RUN_BODY_SPRITE) {
   HeroLegs.drawBehind(legs, opacity, legsLook(look, legs))
   k.drawSprite({
-    sprite: RUN_BODY_SPRITE,
+    sprite: body,
     pos: k.vec2(x, y + legs.bodyDy),
     anchor: 'center',
     flipX: facing === -1,
     opacity,
     shader: look?.shader,
-    uniform: framedUniform(k, look, RUN_BODY_SPRITE)
+    uniform: framedUniform(k, look, body)
   })
   HeroLegs.drawFront(legs, opacity, legsLook(look, legs))
 }
@@ -2356,6 +2366,21 @@ function bakeHeroFrames(k) {
   commitHeroFrame(k, RUN_BODY_SPRITE, HeroPicture.bakeRunBody(), runBodyGraded)
   commitHeroFrame(k, RUN_BLANK_SPRITE, blankFrame())
   for (let f = 0; f < JUMP_FRAME_COUNT; f++) commitHeroFrame(k, `${P}-jump-${f}`, HeroPicture.bakeJumpFrame(f))
+}
+//
+// The panic's run bodies (see RUN_PANIC_EVERY), baked into a live k the
+// first time he panics there.
+//
+function bakeRunPanic(k) {
+  if (runPanicFor.has(k)) return
+  runPanicFor.add(k)
+  RUN_PANIC_LOOKS.forEach((look, i) => {
+    eyeSpots.set(runPanicName(i), HeroPicture.RUN_EYE_SPOTS)
+    commitHeroFrame(k, runPanicName(i), HeroPicture.bakeRunBodyLooking(look))
+  })
+}
+function runPanicName(i) {
+  return `${RUN_BODY_SPRITE}-panic-${i}`
 }
 //
 // Which eyes every baked frame has (see eyeSpots), noted once a page.

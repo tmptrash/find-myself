@@ -1,4 +1,5 @@
 import { getRGB, vecLen } from '../../../utils/helper.js'
+import * as PolyBatch from '../../../utils/poly-batch.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Nav from '../utils/cave-haggy-nav.js'
@@ -623,7 +624,7 @@ export function create(cfg) {
     v: k.vec2(0, 0),
     color: getRGB(k, C.tint),
     hunt: 0,
-    stripe: { pts: [], pool: [], color: getRGB(k, C.hunt), core: getRGB(k, C.huntCore) }
+    stripe: { pts: [], pool: [], batch: PolyBatch.create(), color: getRGB(k, C.hunt), core: getRGB(k, C.huntCore) }
   }
   start && settle(inst, start)
   return inst

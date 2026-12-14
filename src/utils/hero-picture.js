@@ -164,7 +164,9 @@ export const JUMP_EYE_SPOTS = JUMP.map(box => [{
   r: EYE_OUTER_R * PICTURE_SCALE
 }])
 const sheet = lazyPicture(URL)
+const FULL_TURN = Math.PI * 2
 let picture = null
+let white = null
 
 /**
  * Waits for the hero sheet and keys its paper out (once per page).
@@ -185,6 +187,37 @@ export function bakeRunBody() {
   if (!picture) return null
   const box = RUN_BODY
   const canvas = bakeBox(picture, box, RUN_EYE_X - (box.eyeX - box.x) * RUN_SCALE, RUN_BODY_BOTTOM_Y - (box.bottomY - box.y) * RUN_SCALE, RUN_SCALE)
+  liftBellyShading(canvas)
+  return canvas
+}
+
+/**
+ * The leg-less run body looking along `look` (a panic's darting eye): its
+ * painted pupil wiped out with the white of the idle stance's empty eye
+ * (EYE_INNER_R px round its eye) and a pupil painted there as the idle
+ * frames' are (null until load() has resolved).
+ * @param {{x: number, y: number}} look - Look direction, length 0..1
+ * @returns {HTMLCanvasElement|null}
+ */
+export function bakeRunBodyLooking(look) {
+  if (!picture) return null
+  const box = RUN_BODY
+  const work = document.createElement('canvas')
+  work.width = box.w
+  work.height = box.h
+  const ctx = work.getContext('2d')
+  ctx.drawImage(picture, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h)
+  ctx.fillStyle = eyeWhite()
+  ctx.beginPath()
+  ctx.arc(box.eyeX - box.x, box.eyeY - box.y, EYE_INNER_R, 0, FULL_TURN)
+  ctx.fill()
+  const pupil = bakePupil()
+  paintEye(ctx, pupil, box.eyeX - box.x, box.eyeY - box.y, look, 0)
+  pupil.width = 0
+  pupil.height = 0
+  const canvas = bakeBox(work, { x: 0, y: 0, w: box.w, h: box.h }, RUN_EYE_X - (box.eyeX - box.x) * RUN_SCALE, RUN_BODY_BOTTOM_Y - (box.bottomY - box.y) * RUN_SCALE, RUN_SCALE)
+  work.width = 0
+  work.height = 0
   liftBellyShading(canvas)
   return canvas
 }
@@ -382,6 +415,15 @@ function paintEye(ctx, pupil, cx, cy, look, lid) {
   ctx.moveTo(cx - halfW, lidY)
   ctx.quadraticCurveTo(cx, lidY + LID_SAG * 2, cx + halfW, lidY)
   ctx.stroke()
+}
+//
+// The white of the idle stance's empty eye (read once off the sheet).
+//
+function eyeWhite() {
+  if (white) return white
+  const [r, g, b] = picture.getContext('2d', { willReadFrequently: true }).getImageData(Math.round(IDLE_EYES[0].x), Math.round(IDLE_EYES[0].y), 1, 1).data
+  white = `rgb(${r}, ${g}, ${b})`
+  return white
 }
 //
 // One pupil at sheet scale, centred in its canvas: the dark disc with the

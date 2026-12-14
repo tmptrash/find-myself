@@ -4,11 +4,6 @@
 // scattered mottling blotches, crack lines, sheen highlight, contact
 // shadow and outline stroke) for the ready/menu background generator.
 //
-const BASE_R = 76
-const BASE_G = 76
-const BASE_B = 80
-const TINT_MIN = -8
-const TINT_RANGE = 24
 const VERT_COUNT_MIN = 14
 const VERT_COUNT_RANGE = 9
 const VERT_RADIUS_BASE = 0.82
@@ -17,9 +12,6 @@ const VERT_HEAVY_SIDE = 1.05
 const VERT_LIGHT_SIDE = 0.92
 const VERT_ANGLE_JITTER = 0.18
 const VERT_FLATTEN_Y = 0.62
-const LIGHT_OFFSET = 32
-const DARK_OFFSET = 28
-const BLUE_TINT_OFFSET = 4
 const BLOTCH_COUNT_MIN = 6
 const BLOTCH_COUNT_RANGE = 6
 const CRACK_COUNT_RANGE = 3
@@ -52,40 +44,6 @@ export function buildRockVertices(radius) {
     verts.push({ x: Math.cos(a) * r, y: Math.sin(a) * r * VERT_FLATTEN_Y })
   }
   return verts
-}
-
-/**
- * Builds the per-rock palette (fill / light / dark + blue tint offset)
- * from a single random tint shared by every rock so the cluster reads as
- * one stone family. Returns RGB triplets for use by drawRockToCanvas.
- *
- * @param {Object} [opts]
- * @param {number} [opts.baseR=76] - Base R for the rock fill (0..255)
- * @param {number} [opts.baseG=76] - Base G for the rock fill (0..255)
- * @param {number} [opts.baseB=80] - Base B for the rock fill (0..255)
- * @returns {{
- *   fillR: number, fillG: number, fillB: number,
- *   lightR: number, lightG: number, lightB: number,
- *   darkR: number, darkG: number, darkB: number
- * }}
- */
-export function buildRockPalette(opts = {}) {
-  const baseR = opts.baseR ?? BASE_R
-  const baseG = opts.baseG ?? BASE_G
-  const baseB = opts.baseB ?? BASE_B
-  const tint = TINT_MIN + Math.floor(Math.random() * TINT_RANGE)
-  const fillR = clamp255(baseR + tint)
-  const fillG = clamp255(baseG + tint)
-  const fillB = clamp255(baseB + tint + BLUE_TINT_OFFSET)
-  return {
-    fillR, fillG, fillB,
-    lightR: clamp255(fillR + LIGHT_OFFSET),
-    lightG: clamp255(fillG + LIGHT_OFFSET),
-    lightB: clamp255(fillB + LIGHT_OFFSET),
-    darkR: clamp255(fillR - DARK_OFFSET),
-    darkG: clamp255(fillG - DARK_OFFSET),
-    darkB: clamp255(fillB - DARK_OFFSET)
-  }
 }
 
 /**
@@ -215,8 +173,4 @@ export function drawRockToCanvas(ctx, opts) {
     traceOutline()
     ctx.stroke()
   }
-}
-
-function clamp255(v) {
-  return Math.max(0, Math.min(255, v))
 }

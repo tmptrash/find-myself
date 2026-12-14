@@ -216,6 +216,7 @@ export function createNet(cfg) {
   const all = Object.values(lines)
   const net = {
     k: cfg.k,
+    glowOpt: null,
     seed: NET_SEED,
     lines,
     all,
@@ -383,17 +384,24 @@ function drawNet(net) {
 // Cells in view drawn again over the dark, added to it: each as bright as
 // `glow` times what the dark hides of it at its middle — but for those in
 // a drying group's part of the picture (`drying`: the groups' glow bakes;
-// null: none left out), which that group's own bakes draw.
+// null: none left out), which that group's own bakes draw. One draw's
+// options (net.glowOpt) are filled in for every cell.
 //
 function glowCells(net, cells, sprite, glow, view, hiddenAt, drying) {
   if (glow <= 0) return
   const k = net.k
+  const opt = net.glowOpt ??= { sprite, quad: null, pos: null, width: CELL, height: CELL, opacity: 1, blend: k.BlendMode.Add }
+  opt.sprite = sprite
   for (let i = 0; i < cells.length; i++) {
     const c = cells[i]
     if (c.at.x > view.right || c.at.x + CELL < view.left || c.at.y > view.bottom || c.at.y + CELL < view.top) continue
     if (drying && isGroupCell(net, drying, c.at)) continue
     const share = hiddenAt(c.at.x + CELL * HALF, c.at.y + CELL * HALF)
-    share > 0 && k.drawSprite({ sprite, quad: c.quad, pos: c.at, width: CELL, height: CELL, opacity: glow * share, blend: k.BlendMode.Add })
+    if (share <= 0) continue
+    opt.quad = c.quad
+    opt.pos = c.at
+    opt.opacity = glow * share
+    k.drawSprite(opt)
   }
 }
 //

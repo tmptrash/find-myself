@@ -1,3 +1,4 @@
+import { vecLen } from './helper.js'
 //
 // Collects many flat-coloured primitives (line quads, tapered ribbons, small
 // discs, indexed shapes) into ONE drawPolygon call with per-vertex colours.
@@ -84,7 +85,7 @@ export function addQuadIndices(inst, a, b, c, d) {
 export function addLine(inst, x1, y1, x2, y2, width, color) {
   const dx = x2 - x1
   const dy = y2 - y1
-  const len = Math.hypot(dx, dy)
+  const len = vecLen(dx, dy)
   if (len < EPS) return
   const inv = (width * 0.5) / len
   const nx = -dy * inv
@@ -216,21 +217,6 @@ export function addPolygon(inst, pts, indices, color) {
 }
 
 /**
- * Adds a polyline with round joints (the geometry k.drawLines draws by
- * default): a quad per segment and a disc at every inner point.
- * @param {Object} inst - Batch inst
- * @param {Array<{x: number, y: number}>} pts - World points
- * @param {number} width - Line width
- * @param {Object} color - Kaplay colour
- */
-export function addPolyline(inst, pts, width, color) {
-  for (let i = 0; i < pts.length - 1; i++) {
-    addLine(inst, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y, width, color)
-    i > 0 && addDisc(inst, pts[i].x, pts[i].y, width * 0.5, color)
-  }
-}
-
-/**
  * Adds a continuous mitered triangle-strip ribbon along `pts` whose width
  * tapers linearly from `wBase` to `wTip`, avoiding per-joint discs.
  * @param {Object} inst - Batch inst
@@ -257,7 +243,7 @@ export function addTaperedRibbon(inst, pts, wBase, wTip, color, capTip = true, s
       const next = pts[i + 1]
       const dx = next.x - cur.x
       const dy = next.y - cur.y
-      const len = Math.hypot(dx, dy)
+      const len = vecLen(dx, dy)
       if (len > EPS) {
         nx1 = -dy / len
         ny1 = dx / len
@@ -268,7 +254,7 @@ export function addTaperedRibbon(inst, pts, wBase, wTip, color, capTip = true, s
     if (hasPrev && i < last) {
       const sx = prevNx + nx1
       const sy = prevNy + ny1
-      const sl = Math.hypot(sx, sy)
+      const sl = vecLen(sx, sy)
       if (sl > EPS) {
         const mx = sx / sl
         const my = sy / sl

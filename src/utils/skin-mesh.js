@@ -1,3 +1,4 @@
+import { vecLen } from './helper.js'
 //
 // A 2D skinned mesh: one continuous picture laid over a grid of COLS × ROWS
 // cells (two triangles each, UVs fixed once), bent by a chain of bones
@@ -152,7 +153,7 @@ export function setJoints(inst, pose) {
     p.turns[i] = angle - bone.angle
     p.cos[i] = Math.cos(angle)
     p.sin[i] = Math.sin(angle)
-    p.stretch[i] = Math.min(STRETCH_MAX, Math.max(STRETCH_MIN, Math.hypot(dx, dy) / bone.len))
+    p.stretch[i] = Math.min(STRETCH_MAX, Math.max(STRETCH_MIN, vecLen(dx, dy) / bone.len))
   })
   inst.rest.forEach((r, i) => skinInto(inst, r, inst.bind[i], inst.pts[i]))
 }
@@ -247,7 +248,7 @@ function toLocal(origin, scale, p) {
 }
 function boneBetween(a, b) {
   const angle = Math.atan2(b.y - a.y, b.x - a.x)
-  return { len: Math.hypot(b.x - a.x, b.y - a.y), angle, cos: Math.cos(angle), sin: Math.sin(angle) }
+  return { len: vecLen(b.x - a.x, b.y - a.y), angle, cos: Math.cos(angle), sin: Math.sin(angle) }
 }
 //
 // A rest point's binding: the bone nearest it on the rest spine (and how
@@ -264,7 +265,7 @@ function bindOf(inst, p) {
     const dx = b.x - a.x
     const dy = b.y - a.y
     const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || EPS)))
-    const d = Math.hypot(p.x - a.x - dx * t, p.y - a.y - dy * t)
+    const d = vecLen(p.x - a.x - dx * t, p.y - a.y - dy * t)
     if (d >= bestD) return
     best = i
     bestD = d
@@ -287,7 +288,7 @@ function bindOf(inst, p) {
   const soft = inst.attachments.map(a => {
     const ex = (p.x - a.center.x) / a.rx
     const ey = (p.y - a.center.y) / a.ry
-    return 1 - ease(Math.max(0, Math.min(1, (Math.hypot(ex, ey) - HALF) * 2)))
+    return 1 - ease(Math.max(0, Math.min(1, (vecLen(ex, ey) - HALF) * 2)))
   })
   return { b0, b1, w0: 1 - w1, w1, soft }
 }

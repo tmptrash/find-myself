@@ -359,9 +359,10 @@ export const STAKES = { on: PIT.on, x1: 3322, x2: 4168, backX: 3110 }
 // Through that soil its water seeps down in channels like roots upside
 // down (cave-channels.js), each into a small hole in the ceiling's
 // underside (`outlets`: their x; the last over the pool, the rest left of
-// it), which the drops fall from (CHAMBER_DRIPS).
+// it), which the drops fall from (CHAMBER_DRIPS) — one's (`vine`) run on
+// down a vine hanging from its hole and fall from the vine's tip.
 //
-export const UPPER_LAKE = { x1: 3720, x2: 4304, outlets: [3815, 3905, 3990, 4075, 4250], bed: [[3720, -90], [3745, 60], [3790, 150], [3880, 198], [4020, 222], [4180, 232], [4240, 229], [4272, 212], [4290, 170], [4298, 100], [4302, 0], [4304, -90]] }
+export const UPPER_LAKE = { x1: 3720, x2: 4304, outlets: [3815, 3990, 4250], vine: 3990, bed: [[3720, -90], [3745, 60], [3790, 150], [3880, 198], [4020, 222], [4180, 232], [4240, 229], [4272, 212], [4290, 170], [4298, 100], [4302, 0], [4304, -90]] }
 //
 // A small platform hangs just right of the dry mushroom, low enough for the
 // hero to jump onto from the bank and high enough for a runner to run
@@ -610,10 +611,14 @@ export const DARK = {
 //
 // The holes in the ceiling the upper lake's channels come out of: now and
 // then a drop gathers in each and falls (cave-drip.js) onto the floor
-// under it (`on`), or into the pool; no stone lies where they fall
+// under it (`on`), or into the pool. The ceiling under the lake's bed is
+// damp where its water seeps through (SEEP_SPOTS: its channels' holes and
+// two spots of soil between them): nothing hangs from it there
+// (cave-plants.js), and no stone lies on the floor under those spots
 // (cave-platform.js).
 //
 export const CHAMBER_DRIPS = UPPER_LAKE.outlets.map(x => ({ x, on: 'passage' }))
+export const SEEP_SPOTS = [3815, 3905, 3990, 4075, 4250].map(x => ({ x, on: 'passage' }))
 //
 // A slug lives on the prong, over the chamber's stalk-eye (cave-slug.js),
 // creeping along its top between x1 and x2 (where the tongue over it
@@ -665,16 +670,13 @@ export const LANTERN = { x: 195, y: BANK_Y, on: HALL_FLOOR_ID }
 // JUMPER_TOP — room to scatter in, never toward the corridor's dark), each
 // keeping round its own spot right over the pool (FLY_HOME: cave-level.js
 // lays them out there). Lifting the hero
-// (cave-level.js) they carry him over the chamber, his middle as high as
-// FLY_DROP's `over`, and set him down on the prong's top at its x, a
-// little in from its tip — by the slug's way off it.
+// (cave-level.js) they carry him where he steers them.
 //
 export const HOPPERS = [{ x: 4000, y: 1110 }, { x: 1350, y: 1860 }, { x: 3420, y: 1400 }, { x: 2050, y: 2780 }]
 export const HOPPER_COUNT = 20
 export const FLY_COUNT = 12
 export const FLY_ZONE = { x1: 3820, y1: JUMPER_TOP, x2: WORLD_W - WALL_COLLIDE_W, y2: 1320 }
 export const FLY_HOME = { x1: 3880, y1: JUMPER_TOP, x2: WORLD_W - WALL_COLLIDE_W, y2: 1150 }
-export const FLY_DROP = { on: 'prong', x: PRONG.x2 - 70, over: 860 }
 //
 // Ambient fireflies: FIREFLY_COUNT of them (by default: the layers panel
 // sets it), in the hall under its ceiling (FIREFLY_X2: its right end,

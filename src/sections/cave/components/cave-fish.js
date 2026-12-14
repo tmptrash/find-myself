@@ -198,10 +198,10 @@ const MIN_DEPTH = 60
 // firefly has been gone LOSE_TIME s; between hunts it rests
 // COOLDOWN..+RANGE s. The mouth gapes within GAPE_R px of the prey and
 // eats it only once its snout touches it — CATCH_R px from it, along the
-// way the snout went that frame (a fast leap never jumps past it) — but
-// never a firefly of the swarm: one
-// of those dodges the leap once the mouth is within DODGE_R px of it (so
-// the snap goes into thin air).
+// way the snout went that frame (a fast leap never jumps past it); a
+// firefly of the swarm is reached once the mouth is within DODGE_R px of
+// it, and the level has it dodge (the snap goes into thin air) or eaten
+// (onCatch).
 //
 //
 // Feeding frenzy: while the swarm's middle is within FRENZY_REACH px of the

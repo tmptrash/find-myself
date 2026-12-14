@@ -1,4 +1,5 @@
 import { vecLen } from '../../../utils/helper.js'
+import * as PolyBatch from '../../../utils/poly-batch.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from '../utils/cave-atlas.js'
@@ -593,7 +594,9 @@ export function drawHead(inst, inMouth = null) {
 /**
  * Draws the stripe that glows down the middle of a leg while it hunts
  * (inst.hunt: 0 … 1): along the leg's curve as it lies now, over its
- * skin (drawn with the leg, so whatever lies over the leg covers it).
+ * skin (drawn with the leg, so whatever lies over the leg covers it) —
+ * each of its glows one ribbon of the stripe's own batch (PolyBatch: no
+ * vector made a point, as Kaplay's drawLines made at every joint).
  * @param {Object} inst - Climber instance
  * @param {Object} arm - The leg (its curve laid and measured)
  */
@@ -609,7 +612,8 @@ export function drawStripe(inst, arm) {
   if (stripe.pts.length < 2) return
   for (let n = 0; n < STRIPE_GLOW.length; n++) {
     const [width, alpha] = STRIPE_GLOW[n]
-    inst.k.drawLines({ pts: stripe.pts, width, color: n === STRIPE_GLOW.length - 1 ? stripe.core : stripe.color, opacity: alpha * inst.hunt, join: 'round' })
+    PolyBatch.addTaperedRibbon(stripe.batch, stripe.pts, width, width, n === STRIPE_GLOW.length - 1 ? stripe.core : stripe.color, false)
+    PolyBatch.flush(stripe.batch, inst.k, alpha * inst.hunt)
   }
 }
 

@@ -20,7 +20,8 @@ import * as Layout from '../utils/cave-layout.js'
 // picture's own outline — the first solid px (TOP_ALPHA) down each of its
 // columns, the highest within TOP_SPAN px either side (no notch to sink
 // into) — turned as it is tilted, over its body (BODY_W of its picture's
-// width).
+// width); he stands on it where he is over it (FOOT px either side: on its
+// rounded sides as low as they are, not up on its crown off by his side).
 // Over a mouth of the pit (Layout.PIT) it sinks into it, SINK px at the
 // mouth's middle (less and less out to SINK_SPAN px either side), and
 // plugs it while it lies within PLUG_REACH px of it (plugging: cave-eco.js
@@ -33,6 +34,7 @@ const SHADE = 0.4
 const BODY_W = 0.82
 const TOP_ALPHA = 128
 const TOP_SPAN = 3
+const FOOT = 3
 const RGBA = 4
 const ALPHA_AT = 3
 const SINK_IN = 8
@@ -89,7 +91,7 @@ export function create(cfg) {
   inst.x = Math.max(inst.x1, Math.min(inst.x2, cfg.x ?? Layout.PIT_STONE.x))
   inst.foot = footAt(inst, inst.x)
   inst.angle = tiltAt(inst, inst.x)
-  inst.line = { moving: true, id: LINE_ID, span: () => ({ x1: inst.x - inst.half, x2: inst.x + inst.half }), at: x => topAt(inst, x) }
+  inst.line = { moving: true, id: LINE_ID, foot: FOOT, span: () => ({ x1: inst.x - inst.half, x2: inst.x + inst.half }), at: x => topAt(inst, x) }
   return inst
 }
 

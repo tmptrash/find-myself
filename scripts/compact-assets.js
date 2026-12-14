@@ -34,6 +34,10 @@ import puppeteer from 'puppeteer'
 // length, start and loudness. The short ones (steps, taps, the swamp's
 // squelch) stay MP3: a few KB each, an AAC of them is no smaller.
 //
+// Named on the command line (`npm run compact -- cave0/x.png …`), only
+// those pictures are made again (ONLY), the rest's entries in MANIFEST
+// kept as they are; no sounds, no fonts then.
+//
 // A font's (FONTS) is a WOFF2 of it (woff2Of): its tables as they are —
 // glyf and loca marked untransformed (WOFF2_PLAIN), the rest need no
 // mark — in one Brotli stream; every glyph and metric is the TTF's own.
@@ -81,26 +85,39 @@ const WOFF2_PLAIN = 0xC0
 const WOFF2_TAGS = ['cmap', 'head', 'hhea', 'hmtx', 'maxp', 'name', 'OS/2', 'post', 'cvt ', 'fpgm', 'glyf', 'loca', 'prep', 'CFF ', 'VORG', 'EBDT', 'EBLC', 'gasp', 'hdmx', 'kern', 'LTSH', 'PCLT', 'VDMX', 'vhea', 'vmtx', 'BASE', 'GDEF', 'GPOS', 'GSUB', 'EBSC', 'JSTF', 'MATH', 'CBDT', 'CBLC', 'COLR', 'CPAL', 'SVG ', 'sbix', 'acnt', 'avar', 'bdat', 'bloc', 'bsln', 'cvar', 'fdsc', 'feat', 'fmtx', 'fvar', 'gvar', 'hsty', 'just', 'lcar', 'mort', 'morx', 'opbd', 'prop', 'trak', 'Zapf', 'Silf', 'Glat', 'Gloc', 'Feat', 'Sill']
 const BASE128 = { bits: 7, mask: 0x7F, more: 0x80 }
 const ROUND4 = 3
+//
+// The cave atlas' pieces no code ever cuts (cave-atlas.js PIECES: the
+// joints' mounds, the ground joints' heaps, most of the second plants
+// sheet's upright ones, two bushes), wiped from their sheets' copies: boxes
+// x1, y1, x2, y2 no nearer than a few px to any piece the game cuts.
+//
+const UNCUT = {
+  joints: [[11, 10, 268, 132], [287, 16, 467, 120], [485, 19, 673, 125], [697, 10, 896, 123], [909, 6, 1136, 120], [1155, 22, 1326, 121], [1379, 11, 1587, 112], [1601, 25, 1766, 111], [1226, 75, 1476, 208], [23, 142, 184, 234], [196, 135, 347, 221], [365, 139, 510, 231], [688, 136, 792, 213], [811, 137, 983, 211], [1002, 135, 1203, 220]],
+  groundJoints: [[17, 669, 202, 724], [226, 687, 323, 731], [776, 669, 944, 728], [1647, 673, 1784, 720], [1791, 679, 1894, 718], [17, 768, 78, 802], [90, 756, 177, 801], [188, 756, 288, 802], [302, 752, 444, 803], [468, 740, 667, 807], [691, 738, 904, 807], [927, 740, 1149, 810], [1174, 742, 1382, 809], [1413, 729, 1667, 806], [1696, 743, 1893, 805]],
+  plants2: [[2, 16, 174, 142], [170, 26, 359, 144], [360, 22, 508, 141], [504, 15, 678, 141], [681, 4, 864, 140], [861, 12, 1022, 141], [1016, 33, 1191, 142], [1176, 7, 1378, 151], [1366, 21, 1534, 133], [4, 163, 159, 280], [162, 164, 324, 278], [625, 164, 764, 282], [767, 167, 924, 281], [926, 164, 1060, 282], [1368, 164, 1532, 280]],
+  plants: [[615, 713, 744, 831]]
+}
 const PICTURES = [
   { src: 'cave0/aphid_light.png', scale: 0.1, erase: [[1144, 540, 1292, 768], [740, 540, 884, 768], [944, 540, 1084, 768], [1156, 804, 1268, 1032], [744, 804, 856, 1032], [948, 804, 1056, 1032]] },
   { src: 'cave0/corners.png', scale: 0.5, quality: NEAR_LOSSLESS },
   { src: 'cave0/creature.png', scale: 0.45 },
+  { src: 'cave0/dirty_mushrooms.png', scale: 0.4, checker: true, keep: [[10, 56, 354, 290], [1088, 24, 336, 322], [724, 720, 290, 340]] },
   { src: 'cave0/eye_line.png', scale: 0.8 },
   { src: 'cave0/eye_roots.png', scale: 0.35 },
   { src: 'cave0/ground_block.png', scale: 0.5, quality: NEAR_LOSSLESS },
   { src: 'cave0/ground_stones.png', scale: 0.95 },
   { src: 'cave0/ground_top.png', scale: 0.45, quality: NEAR_LOSSLESS },
   { src: 'cave0/haggy_waggy.png', scale: 0.5 },
-  { src: 'cave0/joints.png', scale: 1 },
-  { src: 'cave0/joints_ground_stones.png', scale: 0.8 },
+  { src: 'cave0/joints.png', scale: 1, erase: UNCUT.joints },
+  { src: 'cave0/joints_ground_stones.png', scale: 0.8, erase: UNCUT.groundJoints },
   { src: 'cave0/jumpers.png', scale: 0.3 },
   { src: 'cave0/level_start.png', scale: 0.6 },
   { src: 'cave0/mushroom.png', scale: 0.2 },
   { src: 'cave0/plant_left.png', scale: 0.4, erase: [[116, 676, 224, 1020]] },
   { src: 'cave0/plant_mid.png', scale: 0.65 },
   { src: 'cave0/plant_right.png', scale: 0.5 },
-  { src: 'cave0/plants.png', scale: 0.75 },
-  { src: 'cave0/plants2.png', scale: 0.6 },
+  { src: 'cave0/plants.png', scale: 0.75, erase: UNCUT.plants },
+  { src: 'cave0/plants2.png', scale: 0.6, erase: UNCUT.plants2 },
   { src: 'cave0/plants_big.png', scale: 0.65, checker: true },
   { src: 'cave0/plants_big2.png', scale: 0.65 },
   { src: 'cave0/platforms.png', scale: 0.2, keep: [[361, 937, 559, 286]] },
@@ -139,23 +156,31 @@ const PICTURES = [
   { src: 'hero.png', scale: 1, quality: NEAR_LOSSLESS }
 ]
 
+const ONLY = process.argv.slice(2)
 const browser = await puppeteer.launch({ headless: true })
 const page = await browser.newPage()
 await page.addScriptTag({ content: [compactPicture, clearChecker, isChecker, clearBox, keepOnly, inkBox, scaleDown, blobBase64].map(String).join('\n') })
+const kept = ONLY.length ? (await import(`../${MANIFEST}`)).COMPACT_ASSETS : {}
 const manifest = {}
 let before = 0
 let after = 0
 for (const pic of PICTURES) {
-  const made = await page.evaluate(job => window.compactPicture(job), jobOf(pic))
   const url = compactUrl(pic.src, OUT_EXT)
+  if (ONLY.length && !ONLY.includes(pic.src)) {
+    kept[url] && (manifest[url] = kept[url])
+    continue
+  }
+  const made = await page.evaluate(job => window.compactPicture(job), jobOf(pic))
   manifest[url] = { w: made.w, h: made.h, x: made.box.x, y: made.box.y, cw: made.box.w, ch: made.box.h }
   tally(pic.src, save(url, Buffer.from(made.data, 'base64')), `${made.ow}x${made.oh}`)
 }
 await browser.close()
 writeFileSync(MANIFEST, manifestModule(manifest))
-SOUNDS.forEach(sound => tally(sound.src, compactSound(sound), `${sound.bitrate / KB_RATE} kbps`))
-FONTS.forEach(font => tally(font, save(compactUrl(font, FONT_EXT), woff2Of(readFileSync(join(ASSETS, font)))), 'woff2'))
-save(FONT_CSS.out, Buffer.from(readFileSync(join(ASSETS, FONT_CSS.src), 'utf8').replace(FONT_CSS_URL, `url('./$1${FONT_EXT}') format('woff2')`)))
+if (!ONLY.length) {
+  SOUNDS.forEach(sound => tally(sound.src, compactSound(sound), `${sound.bitrate / KB_RATE} kbps`))
+  FONTS.forEach(font => tally(font, save(compactUrl(font, FONT_EXT), woff2Of(readFileSync(join(ASSETS, font)))), 'woff2'))
+  save(FONT_CSS.out, Buffer.from(readFileSync(join(ASSETS, FONT_CSS.src), 'utf8').replace(FONT_CSS_URL, `url('./$1${FONT_EXT}') format('woff2')`)))
+}
 process.stdout.write(`all ${Math.round(before / KB)}K -> ${Math.round(after / KB)}K\n`)
 //
 // A compact copy written under assets/ (its folder made); its size.

@@ -6,7 +6,7 @@ import { CAVE_CFG } from '../cfg.js'
 // the highest it came since he was last clean) — muddy all over only once
 // he has been all under it. Every px he goes on after that wipes
 // CLEAN_RUN-th of it off him (AIR_WIPE times as much in the air: a jump
-// shakes it off), till he is clean again; standing still he stays as muddy
+// shakes some off), till he is clean again; standing still he stays as muddy
 // as he is. Muddy past BAIT and all over, he draws the flies (cave-level.js).
 // Drawn over him as he is (Hero.setLook: a shader of its own, loaded once
 // per live k): on his body blotches of mud — SPOT px of its picture
@@ -29,7 +29,7 @@ import { CAVE_CFG } from '../cfg.js'
 //
 const SHADER = 'cave0-mud'
 const CLEAN_RUN = 1400
-const AIR_WIPE = 3
+const AIR_WIPE = 1.2
 const BAIT = 0.35
 const ALL_OVER = 0.99
 const SPOT = 7

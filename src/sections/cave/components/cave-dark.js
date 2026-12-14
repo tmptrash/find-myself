@@ -31,9 +31,11 @@ const APHID_REACH = 320
 const APHID_POWER = 1.6
 const APHID_FLICKER = 0.12
 const GLOW_BIN = 160
+const BINS = Math.ceil((Layout.DARK.x2 - Layout.DARK.x1) / GLOW_BIN) + 1
 const GLOW_REACH = 900
 const GLOW_POWER = 0.05
 const GLOW_LIFT = 30
+const HALF = 0.5
 const TEST_REACH = 240
 const TEST_POWER = 1.4
 const TEST_FLICKER = 0.12
@@ -114,7 +116,7 @@ export function create(cfg) {
     pool: [],
     lamps: (cfg.lamps ?? []).map(lamp => Darkness.makeLight(lamp)),
     glows: [],
-    bins: new Map(),
+    bins: Array.from({ length: BINS }, () => ({ n: 0, x: 0, y: 0 })),
     test: null,
     testWay: 1,
     dropped: [],
@@ -176,21 +178,35 @@ function lightsOf(inst) {
 // The aphids' far soft light (see GLOW_BIN): every stretch with aphids in
 // it one lamp at their middle, as strong as they are many — each counted
 // as far as its own light has come up (a newcomer's `lit`: it lights up,
-// the dark round it does not jump back at once).
+// the dark round it does not jump back at once), and shared between the
+// two stretches whose middles it lies between, the nearer the more (one
+// crossing from a stretch into the next moved its whole light over in a
+// frame: the dark and the shadows jumped, the aphid itself glowing on).
 //
 function glowsOf(inst, aphids) {
   const bins = inst.bins
-  bins.forEach(bin => (bin.n = 0, bin.x = 0, bin.y = 0))
+  for (let i = 0; i < bins.length; i++) {
+    bins[i].n = 0
+    bins[i].x = 0
+    bins[i].y = 0
+  }
   for (let i = 0; i < aphids.length; i++) aphids[i].live && addToBin(bins, aphids[i])
   let n = 0
-  bins.forEach(bin => bin.n > 0 && inst.lit.push(glowLight(inst, n++, bin)))
+  for (let i = 0; i < bins.length; i++) bins[i].n > 0 && inst.lit.push(glowLight(inst, n++, bins[i]))
 }
 function addToBin(bins, aphid) {
-  const key = Math.floor((aphid.x - D.x1) / GLOW_BIN)
-  const bin = bins.get(key) ?? bins.set(key, { n: 0, x: 0, y: 0 }).get(key)
-  bin.n += aphid.lit
-  bin.x += aphid.x * aphid.lit
-  bin.y += aphid.y * aphid.lit
+  const at = (aphid.x - D.x1) / GLOW_BIN - HALF
+  const key = Math.floor(at)
+  const share = at - key
+  addShare(bins, key, aphid, aphid.lit * (1 - share))
+  addShare(bins, key + 1, aphid, aphid.lit * share)
+}
+function addShare(bins, key, aphid, weight) {
+  if (weight <= 0) return
+  const bin = bins[Math.max(0, Math.min(bins.length - 1, key))]
+  bin.n += weight
+  bin.x += aphid.x * weight
+  bin.y += aphid.y * weight
 }
 function glowLight(inst, n, bin) {
   inst.glows[n] ??= Darkness.makeLight({ x: 0, y: 0, r: GLOW_REACH, power: 0, color: C.aphid })

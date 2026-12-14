@@ -61,7 +61,6 @@ const DEFAULT_BG_FILL_HEX = CFG.visual.colors.ready.background
 // upper sky) against the exact same horizon used by this baked image.
 //
 export let MENU_BG_GROUND_Y = GROUND_Y
-export const MENU_BG_HORIZON_LINE_HEIGHT = HORIZON_LINE_HEIGHT
 export let MENU_BG_CANVAS_W = CANVAS_W
 export let MENU_BG_CANVAS_H = CANVAS_H
 //

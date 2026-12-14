@@ -44,9 +44,10 @@ import * as Surface from '../utils/cave-surface.js'
 // flickering FLICKER). The small stalactite over it (its tip the first
 // soil over the pool at Layout.GLOW_POOL `drip`, looked for up from
 // DRIP_CLEAR px over its surface, DRIP_LOOK px at the most: dripTip) is
-// one glowing stone (layStone): the stalactite's own soil from its tip up
-// to where it meets the soil over it (its first row wider than
-// STONE_JOIN_W px), and on up into that soil as a vein STONE_VEIN px tall,
+// one big glowing stone (layStone): the stalactite's own soil from its tip
+// up to where it meets the soil over it (its first row wider than
+// STONE_JOIN_W px), STONE_GROW times as wide as that soil, and on up into
+// the soil over it as a vein STONE_VEIN px tall,
 // narrowing to STONE_VEIN_KEEP of its width there, its top rounded off
 // over STONE_CAP px, wandering up to STONE_WANDER px either way (over
 // STONE_WANDER_LEN px), its sides ragged by up to STONE_RAG px (over
@@ -105,11 +106,12 @@ const STALACTITE_H = 60
 const STALACTITE_GLOW_R = 26
 const STALACTITE_GLOW = 0.35
 const STONE_JOIN_W = 44
-const STONE_VEIN = 40
-const STONE_VEIN_KEEP = 0.65
-const STONE_CAP = 9
-const STONE_WANDER = 4
-const STONE_WANDER_LEN = 18
+const STONE_GROW = 1.6
+const STONE_VEIN = 100
+const STONE_VEIN_KEEP = 0.55
+const STONE_CAP = 12
+const STONE_WANDER = 6
+const STONE_WANDER_LEN = 26
 const STONE_WANDER_SEED = 7841
 const STONE_RAG = 1.5
 const STONE_RAG_LEN = 5
@@ -125,11 +127,11 @@ const STONE_SEED = 7846
 const STONE_GRAIN_SEED = 7848
 const STONE_SPRITE = 'cave0-glow-stalactite'
 const TRANSPARENT = '00'
-const CRYSTALS_OVER = { count: 28, from: 2, range: 190, skew: 1.3, spread: 16, widen: 0.3, gap: 19, tries: 14, seed: 7834 }
+const CRYSTALS_OVER = { count: 12, from: 4, range: 170, skew: 1.2, spread: 22, widen: 0.35, gap: 32, tries: 20, seed: 7834 }
 const CRYSTAL_IN = 1
 const CRYSTAL_LEAST = 4
-const CRYSTAL_H = 15
-const CRYSTAL_H_RANGE = 11
+const CRYSTAL_H = 24
+const CRYSTAL_H_RANGE = 12
 const CRYSTAL_WASH = 0.45
 const CRYSTAL_SHOWN = 0.72
 const CRYSTAL_SEED = 7820
@@ -331,7 +333,7 @@ function layStone(k, tip) {
 // The stalactite's soil row by row from its tip up (each row's span,
 // looked for round the middle of the one under it), till the row that is
 // the soil over it (wider than STONE_JOIN_W px, or none); its tip at the
-// least.
+// least — each row grown to the stone's width (STONE_GROW).
 //
 function stalactiteRows(tip) {
   const rows = []
@@ -343,7 +345,18 @@ function stalactiteRows(tip) {
     cx = Math.round((run.x1 + run.x2) * HALF)
   }
   rows.length || rows.push({ y: Math.round(tip.y), x1: cx, x2: cx + 1 })
+  rows.forEach(grow)
   return rows
+}
+//
+// A row of the stone STONE_GROW times as wide as the soil it is cut from,
+// about its middle.
+//
+function grow(row) {
+  const mid = (row.x1 + row.x2) * HALF
+  const half = (row.x2 - row.x1) * HALF * STONE_GROW
+  row.x1 = mid - half
+  row.x2 = mid + half
 }
 //
 // One row's soil round x (EDGE_LOOK px either way at the most); null where

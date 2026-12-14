@@ -96,14 +96,6 @@ export function cssRgb(c) {
   return `rgb(${c.r},${c.g},${c.b})`
 }
 
-/**
- * Stable variant key for a list of colours.
- * @param {...{r: number, g: number, b: number}} colors - Colours used by a bake
- * @returns {string}
- */
-export function colorKey(...colors) {
-  return colors.map(c => `${c.r},${c.g},${c.b}`).join('|')
-}
 function bakeStaticDecor(k, bounds, paint, seedOffset) {
   const x = Math.floor(bounds.x1) - STATIC_BAKE_PAD
   const y = Math.floor(bounds.y1) - STATIC_BAKE_PAD

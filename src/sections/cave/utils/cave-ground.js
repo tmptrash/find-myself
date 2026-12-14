@@ -190,13 +190,16 @@ function higher(best, y, fromY, depth) {
 }
 //
 // A moving line's walking height at X: the highest point of it under the
-// hero's soles (WALK_HALF_W either side); null off it.
+// hero's soles (WALK_HALF_W either side — or its own `foot` px: a round
+// stone he stands on where he is over it, not on its crown off by his
+// side); null off it.
 //
 function walkOnMoving(line, x) {
   const span = line.span()
   if (!span || x < span.x1 - EDGE_REACH || x > span.x2 + EDGE_REACH) return null
+  const half = line.foot ?? WALK_HALF_W
   let best = null
-  for (let d = -WALK_HALF_W; d <= WALK_HALF_W; d += FOOT_SUPPORT_HALF) {
+  for (let d = -half; d <= half; d += FOOT_SUPPORT_HALF) {
     const y = line.at(x + d)
     y !== null && (best = best === null ? y : Math.min(best, y))
   }

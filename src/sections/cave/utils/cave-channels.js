@@ -18,9 +18,10 @@ import * as Layout from './cave-layout.js'
 // FORK_SPREAD_MIN..+RANGE of it; SPREAD_SHRINK of that at the next fork).
 // Every piece wanders (the trunk's stretches bowed up to TRUNK_BOW px and
 // wiggled up to TRUNK_WIGGLE px along them, the rest BOW and WIGGLE;
-// straight out of their ends) and narrows from one fork to the next:
-// WIDTHS are the half widths at the mouth, the first fork, the second and
-// the tips. Each piece is a polygon round its middle line (a point every
+// straight out of their ends) and widens from one fork to the next on
+// up — the water gathers into it from the lake's bed above and runs down
+// ever thinner to its mouth: WIDTHS are the half widths at the mouth, the
+// first fork, the second and the tips. Each piece is a polygon round its middle line (a point every
 // STEP px), each fork or kink a round (JOINT_SIDES points) as wide as the
 // pieces meeting there; either can be drawn narrower by `shrink` px a side
 // (never under LEAST_W). Laid once, the same every time.
@@ -28,11 +29,11 @@ import * as Layout from './cave-layout.js'
 const SEED = 7790
 const MOUTH_UNDER = 12
 const MOUTH_STRAIGHT = 8
-const TRUNK_KINKS = 2
+const TRUNK_KINKS = 3
 const TRUNK_KINKS_RANGE = 2
-const TRUNK_SWAY = 12
-const TRUNK_BOW = 9
-const TRUNK_WIGGLE = 5
+const TRUNK_SWAY = 20
+const TRUNK_BOW = 14
+const TRUNK_WIGGLE = 8
 const SIDE_CHANCE = 0.45
 const SIDE_REACH = 16
 const SIDE_REACH_RANGE = 22
@@ -46,9 +47,9 @@ const FORK_SPREAD = 34
 const FORK_SPREAD_MIN = 0.7
 const FORK_SPREAD_RANGE = 0.6
 const SPREAD_SHRINK = 0.45
-const BOW = 7
-const WIGGLE = 3.5
-const WIDTHS = [2.8, 2, 1.4, 1]
+const BOW = 11
+const WIGGLE = 5.5
+const WIDTHS = [1, 1.5, 2.1, 2.8]
 const STEP = 3
 const JOINT_SIDES = 10
 const LEAST_W = 0.35

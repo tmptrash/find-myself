@@ -102,7 +102,8 @@ const SHEET = {
   JUMPERS: 'jumpers',
   BIG: 'plantsBig',
   BIG2: 'plantsBig2',
-  FIELD_STONES: 'fieldStones'
+  FIELD_STONES: 'fieldStones',
+  DIRTY_SHROOMS: 'dirtyShrooms'
 }
 //
 // Per sheet: its file, its alpha remap [lo, hi], whether its colour is
@@ -155,6 +156,7 @@ const SHEETS = {
   [SHEET.TOP]: { url: 'cave0/compact/ground_top.webp', alpha: [6, 250], soil: true, dewhite: 170, sharpen: 3 },
   [SHEET.RUNNER]: { url: 'cave0/compact/runner.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
   [SHEET.MUSHROOM]: { url: 'cave0/compact/mushroom.webp', alpha: [40, 200] },
+  [SHEET.DIRTY_SHROOMS]: { url: 'cave0/compact/dirty_mushrooms.webp', alpha: [40, 200] },
   [SHEET.STRIDER]: { url: 'cave0/compact/strider.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
   [SHEET.CREATURE]: { url: 'cave0/compact/creature.webp', alpha: [8, 240], isolate: { alpha: 40, keep: 3 } },
   [SHEET.LURKER]: { url: 'cave0/compact/plant_left.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
@@ -1041,6 +1043,9 @@ kitMoss0: [SHEET.SMALL, 33, 16, 245, 95],
   runnerFoot2: [SHEET.RUNNER, 832, 903, 99, 143],
   runnerFoot3: [SHEET.RUNNER, 1259, 899, 109, 142],
   lantern: [SHEET.MUSHROOM, 46, 94, 1167, 1128],
+  dirtyShroom0: [SHEET.DIRTY_SHROOMS, 11, 61, 357, 281],
+  dirtyShroom1: [SHEET.DIRTY_SHROOMS, 1084, 27, 337, 318],
+  dirtyShroom2: [SHEET.DIRTY_SHROOMS, 721, 721, 280, 338],
   slug: [SHEET.SLUG, 196, 58, 1340, 792],
   hopperBody: [SHEET.JUMPERS, 20, 194, 396, 219],
   hopperWing0: [SHEET.JUMPERS, 377, 64, 325, 229],

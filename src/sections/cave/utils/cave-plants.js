@@ -296,17 +296,16 @@ const HANG_VINES = [0, 1, 2, 3, 4, 5, 6, 11, 14, 19, 24].map(n => `${KIT_VINE}${
 //
 const DRIP_VINE = 'kitVine4'
 //
-// Round the muddy pool's way in (Layout.POCKET_POOL) grow three of the
-// muddy mushrooms (dirty_mushrooms.png): two standing (MUD_SHROOMS: their
-// piece, x, height) — one partly in its water by the way in, one on the
-// floor just left of it — and one out of the wall over the pool
-// (MUD_WALL_SHROOM: its piece, the wall's Y it grows from, its height),
-// turned a quarter round to grow out of it; the wall's own plants within
-// MUD_WALL_CLEAR px of it dropped once laid (`bare`). Laid apart from the
-// rest, after them (none of the others moves for them); no aphid lives on
-// them (upright).
+// Round the muddy pool's way in (Layout.POCKET_POOL) grow two of the
+// muddy mushrooms (dirty_mushrooms.png): one standing (MUD_SHROOMS: its
+// piece, x, height) partly in its water by the way in, and one out of the
+// wall over the pool (MUD_WALL_SHROOM: its piece, the wall's Y it grows
+// from, its height), turned a quarter round to grow out of it; the wall's
+// own plants within MUD_WALL_CLEAR px of it dropped once laid (`bare`).
+// Laid apart from the rest, after them (none of the others moves for
+// them); no aphid lives on them (upright).
 //
-const MUD_SHROOMS = [{ name: 'dirtyShroom2', x: 4160, h: 58 }, { name: 'dirtyShroom0', x: 4088, h: 48 }]
+const MUD_SHROOMS = [{ name: 'dirtyShroom2', x: 4160, h: 58 }]
 const MUD_WALL_SHROOM = { name: 'dirtyShroom1', y: 1056, h: 46 }
 const MUD_WALL_CLEAR = 6
 //

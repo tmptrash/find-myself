@@ -19,8 +19,13 @@ import * as Layout from '../utils/cave-layout.js'
 // than END_PAD px. Its top is a line he may stand on (`line`): its
 // picture's own outline — the first solid px (TOP_ALPHA) down each of its
 // columns, the highest within TOP_SPAN px either side (no notch to sink
-// into) — turned as it is tilted, over its body (BODY_W of its picture's
-// width); he stands on it where he is over it (FOOT px either side: on its
+// into), down its sides to its foot — turned with its picture, about the
+// very point the picture turns about (its anchor, PAD px under its foot:
+// leant over by shifting each column up or down instead, on the glowing
+// pool's steep bowl the line lay a good 25 px over the rock drawn), over
+// its body (BODY_W of its picture's width); its top at an X the highest
+// point of that turned outline over it; he stands on it where he is over
+// it (FOOT px either side: on its
 // rounded sides as low as they are, not up on its crown off by his side).
 // Over a mouth of the pit (Layout.PIT) it sinks into it, SINK px at the
 // mouth's middle (less and less out to SINK_SPAN px either side), and
@@ -85,7 +90,9 @@ export function create(cfg) {
     foot: 0,
     angle: 0,
     line: null,
-    tops: topsOf(w),
+    outline: outlineOf(w),
+    turned: null,
+    turnedFor: NaN,
     pos: k.vec2(0, 0)
   }
   inst.x = Math.max(inst.x1, Math.min(inst.x2, cfg.x ?? Layout.PIT_STONE.x))
@@ -226,16 +233,63 @@ function walkAt(inst, x) {
   return Ground.walkOn(inst.p, x) ?? Layout.topAt(inst.p, x)
 }
 //
-// Its top at X (null off it): its outline's height over its foot there
-// (see TOP_ALPHA), turned by its tilt about its foot's middle.
+// Its top at X (null off its body): the highest point over X of its
+// outline as it lies, turned with its tilt (see turnedOutline).
 //
 function topAt(inst, x) {
   const dx = x - inst.x
   if (Math.abs(dx) > inst.half) return null
-  const i = Math.round(dx + inst.w * HALF)
-  let up = 0
-  for (let j = Math.max(0, i - TOP_SPAN); j <= Math.min(inst.tops.length - 1, i + TOP_SPAN); j++) up = Math.max(up, inst.tops[j])
-  return inst.foot - up + dx * Math.tan(inst.angle / DEG)
+  const pts = turnedOutline(inst)
+  let best = Infinity
+  for (let i = 0; i + 3 < pts.length; i += 2) {
+    const ax = pts[i]
+    const bx = pts[i + 2]
+    if ((dx < ax && dx < bx) || (dx > ax && dx > bx)) continue
+    const y = ax === bx ? Math.min(pts[i + 1], pts[i + 3]) : pts[i + 1] + (pts[i + 3] - pts[i + 1]) * (dx - ax) / (bx - ax)
+    best = Math.min(best, y)
+  }
+  return best === Infinity ? null : inst.foot + best
+}
+//
+// Its outline (outlineOf) turned by its tilt about the point its picture
+// turns about (PAD px under its foot's middle: the sprite's anchor), as
+// x, y pairs off its foot's middle — worked out again only when its tilt
+// has changed.
+//
+function turnedOutline(inst) {
+  if (inst.turnedFor === inst.angle) return inst.turned
+  const a = inst.angle / DEG
+  const cos = Math.cos(a)
+  const sin = Math.sin(a)
+  const pts = inst.outline
+  inst.turned ??= new Float32Array(pts.length)
+  for (let i = 0; i < pts.length; i += 2) {
+    const qy = pts[i + 1] - PAD
+    inst.turned[i] = pts[i] * cos - qy * sin
+    inst.turned[i + 1] = PAD + pts[i] * sin + qy * cos
+  }
+  inst.turnedFor = inst.angle
+  return inst.turned
+}
+//
+// Its picture's outline over its foot as x, y pairs off its foot's middle
+// (y up: negative): up its left side from its foot, along every column's
+// top (the highest within TOP_SPAN columns: no notch to sink into), down
+// its right side to its foot.
+//
+function outlineOf(w) {
+  const tops = topsOf(w)
+  const n = tops.length
+  const pts = new Float32Array((n + 2) * 2)
+  pts[0] = -w * HALF
+  pts[(n + 1) * 2] = n - 1 - w * HALF
+  for (let i = 0; i < n; i++) {
+    let up = 0
+    for (let j = Math.max(0, i - TOP_SPAN); j <= Math.min(n - 1, i + TOP_SPAN); j++) up = Math.max(up, tops[j])
+    pts[(i + 1) * 2] = i - w * HALF
+    pts[(i + 1) * 2 + 1] = -up
+  }
+  return pts
 }
 //
 // Its picture's height over its foot, a column a world px across it (0

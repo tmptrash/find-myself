@@ -166,7 +166,8 @@ const ROOT_BUNCH = { roots: 1, rootsRange: 2, spread: 30, clear: 90 }
 // Thinned out once laid (dropped after all their draws, so the rest of the
 // cave's greenery keeps its places): over the start of the hall (the
 // ceiling from the left wall to HALL_ROOTS_TO, over the lake's middle)
-// only one bunch of roots hangs, the one nearest that stretch's middle;
+// no bunch of roots hangs (all but the one nearest that stretch's middle
+// left out, that one laid and dropped: `bare`);
 // over the lake's right bank (from its tip RIGHT_BANK_BARE px on) no
 // island hangs its big plant, only its small ones. The pale bunch of roots
 // under the hall's floor by the upper lake (PALE_ROOTS: its middle within
@@ -1027,7 +1028,7 @@ function placeIslands(rng, out, hangs, run, ceilingAt, spacing) {
   }
   const hall = run.on === CEILING ? bunches.filter(bunch => bunch.x < HALL_ROOTS_TO) : []
   const kept = hallBunch(hall, (run.from + HALL_ROOTS_TO) * HALF)
-  bunches.forEach(bunch => isPale(bunch, run.on) && bunch.roots.forEach(root => (root.bare = true)))
+  bunches.forEach(bunch => (bunch === kept || isPale(bunch, run.on)) && bunch.roots.forEach(root => (root.bare = true)))
   bunches.forEach(bunch => (bunch === kept || !hall.includes(bunch)) && bunch.roots.forEach(root => out.push(root)))
 }
 //

@@ -414,8 +414,10 @@ export function isClinging(inst) {
 }
 
 /**
- * Draws its body once more, `bright` as bright as it is and `opacity` of
- * itself (over the dark, as bright as what it clings to is drawn there).
+ * Draws its eye stalks and its body once more, `bright` as bright as they
+ * are and `opacity` of themselves (over the dark, as bright as what it
+ * clings to is drawn there: its stalks left under the dark, its body shone
+ * with them dark).
  * @param {Object} inst - Slug inst
  * @param {{left: number, top: number, right: number, bottom: number}} view - Visible world rect
  * @param {number} bright - Its colours' share (0 … 1)
@@ -429,6 +431,7 @@ export function onDrawLit(inst, view, bright, opacity) {
   inst.litTint.r = Math.round(inst.tint.r * bright)
   inst.litTint.g = Math.round(inst.tint.g * bright)
   inst.litTint.b = Math.round(inst.tint.b * bright)
+  inst.look.stalks.forEach((stalk, i) => drawStalk(inst, stalk, inst.stalks[i], inst.litTint, opacity))
   inst.back.length && k.drawPolygon({ pts: inst.pts, uv: inst.uv, indices: inst.back, tex: frame.tex, color: inst.litTint, opacity })
   inst.front.length && k.drawPolygon({ pts: inst.pts, uv: inst.uv, indices: inst.front, tex: frame.tex, color: inst.litTint, opacity })
 }
@@ -922,9 +925,10 @@ function smooth(u) {
 // down into the head, its eye at the stem's end — turned and leaning as
 // the body under its base is (eased between the two columns about it,
 // not as the head's tip is: going round a bend the tip turns first, and
-// the stalks stood off the head).
+// the stalks stood off the head) — tinted `color`, `opacity` of it shown
+// (drawn again over the dark: onDrawLit).
 //
-function drawStalk(inst, stalk, live) {
+function drawStalk(inst, stalk, live, color = inst.tint, opacity = 1) {
   const k = inst.k
   const base = meshAt(inst, stalk.base.x, stalk.base.y)
   const under = colAt(inst, stalk.base.x)
@@ -941,11 +945,11 @@ function drawStalk(inst, stalk, live) {
   const root = smooth((Math.abs(under.shown) - ROOT_HIDE) / (TURN_THICK - ROOT_HIDE))
   inst.pos.x = base.x
   inst.pos.y = base.y
-  root > 0 && k.drawSprite({ sprite: stalk.stem, quad: stalk.lower, pos: inst.pos, anchor: 'top', width: stalk.stemW * root, height: stalk.root * root, angle: turn, flipX: facing < 0, color: inst.tint })
-  k.drawSprite({ sprite: stalk.stem, quad: stalk.upper, pos: inst.pos, anchor: 'bot', width: stalk.stemW, height: stalk.tall * live.ext * shown, angle: turn, flipX: facing < 0, color: inst.tint })
+  root > 0 && k.drawSprite({ sprite: stalk.stem, quad: stalk.lower, pos: inst.pos, anchor: 'top', width: stalk.stemW * root, height: stalk.root * root, angle: turn, flipX: facing < 0, color, opacity })
+  k.drawSprite({ sprite: stalk.stem, quad: stalk.upper, pos: inst.pos, anchor: 'bot', width: stalk.stemW, height: stalk.tall * live.ext * shown, angle: turn, flipX: facing < 0, color, opacity })
   inst.pos.x = base.x + wx * len
   inst.pos.y = base.y + wy * len
-  k.drawSprite({ sprite: stalk.eye, pos: inst.pos, anchor: 'center', width: stalk.eyeW, height: stalk.eyeW, flipX: facing < 0, color: inst.tint })
+  k.drawSprite({ sprite: stalk.eye, pos: inst.pos, anchor: 'center', width: stalk.eyeW, height: stalk.eyeW, flipX: facing < 0, color, opacity })
   live.bx = base.x
   live.by = base.y
   live.ex = inst.pos.x

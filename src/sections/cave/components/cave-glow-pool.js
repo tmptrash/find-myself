@@ -103,8 +103,11 @@ import * as Surface from '../utils/cave-surface.js'
 // it covers (none under CRYSTAL_LEAST px), none within CRYSTAL_GAP px of
 // the big stone nor within the gap of its own spot of another (seen
 // through one another, their overlaps showed) — its ring's `gap`, from
-// the first px at its inner edge to the second at its outer: close by it
-// they lie close together, the farther out the farther apart — any of the cave's rocks, rounded by the big stone's shade,
+// the first px at its inner edge to the second at its outer (close by it
+// they lie close together, the farther out the farther apart), and that
+// as much as CLUSTER has it round the stone there: its `waves` (times
+// round, weight, phase) between none of it (stones all but touching) and
+// all of it — some stretches of a ring packed close, some loose — any of the cave's rocks, rounded by the big stone's shade,
 // washed in `crystal` (CRYSTAL_WASH) and lit up, whole over the dark
 // (baked once per live k, grained), a glow round each
 // (CRYSTAL_GLOW_R px, CRYSTAL_GLOW strong) — the farther out from the big
@@ -194,9 +197,10 @@ const HEX_DIGITS = 2
 const HEX_PAD = '0'
 const CRYSTAL_RINGS = [
   { count: 40, out: 2, reach: 26, skew: 1.4, gap: [0, 3], bright: [1, 0.55], size: 1, seed: 7834 },
-  { count: 36, out: 28, reach: 26, skew: 1, gap: [1, 4], bright: [0.35, 0.18], size: 0.75, seed: 7839 },
-  { count: 34, out: 54, reach: 34, skew: 1, gap: [2, 7], bright: [0.16, 0.06], size: 0.6, seed: 7841 }
+  { count: 54, out: 28, reach: 26, skew: 1, gap: [1, 4], bright: [0.35, 0.18], size: 0.75, seed: 7839 },
+  { count: 56, out: 54, reach: 34, skew: 1, gap: [2, 7], bright: [0.16, 0.06], size: 0.6, seed: 7841 }
 ]
+const CLUSTER = { waves: [[3, 0.6, 0.7], [7, 0.4, 3.3]] }
 const HUG = 28
 const SPREAD = { amp: 0.85, jitter: 0.4, waves: [[2, 0.4, 1.3], [3, 0.3, 4.1], [5, 0.2, 2.2], [8, 0.1, 5]] }
 const CRYSTALS_FROM = 0.4
@@ -712,7 +716,8 @@ function layCrystals(k, stone) {
     const most = crystals.length + ring.count
     for (let i = 0; i < spots.length && crystals.length < most; i++) {
       const crystal = crystalAt(rng, names, stone.top, spots[i], crystals.length, ring)
-      crystal && isClear(crystal, crystals, stone, ring.gap[0] + (ring.gap[1] - ring.gap[0]) * spots[i].r) && crystals.push(crystal)
+      const gap = (ring.gap[0] + (ring.gap[1] - ring.gap[0]) * spots[i].r) * looseAt(spots[i].a)
+      crystal && isClear(crystal, crystals, stone, gap) && crystals.push(crystal)
     }
   })
   crystalsFor.has(k) || crystals.forEach(crystal => bakeCrystal(k, crystal))
@@ -722,8 +727,9 @@ function layCrystals(k, stone) {
 //
 // Where the stones of a ring round the stalactite's stone may lie (see
 // CRYSTAL_RINGS): spots off its sides and top, each `up` px over its top
-// (negative: under it), `dx` px across from it and `r` of the way across
-// the ring — more than are needed, tried in turn.
+// (negative: under it), `dx` px across from it, `r` of the way across the
+// ring and `a` round from its middle — more than are needed, tried in
+// turn.
 //
 function overSpots(stone, o) {
   const rng = createSeededRandom(o.seed)
@@ -736,8 +742,9 @@ function overSpots(stone, o) {
     const ex = rng() < HALF ? row.x1 : row.x2
     const away = Math.hypot(ex - mid.x, row.y - mid.y) || 1
     const r = Math.pow(rng(), o.skew)
-    const d = torn(o.out + r * o.reach, Math.atan2(row.y - mid.y, ex - mid.x), rng)
-    spots.push({ up: stone.top.y - (row.y + (row.y - mid.y) / away * d), dx: ex + (ex - mid.x) / away * d - stone.top.x, r })
+    const a = Math.atan2(row.y - mid.y, ex - mid.x)
+    const d = torn(o.out + r * o.reach, a, rng)
+    spots.push({ up: stone.top.y - (row.y + (row.y - mid.y) / away * d), dx: ex + (ex - mid.x) / away * d - stone.top.x, r, a })
   }
   return spots
 }
@@ -750,6 +757,14 @@ function torn(d, a, rng) {
   if (d <= HUG) return d
   const wave = SPREAD.waves.reduce((sum, [times, weight, phase]) => sum + weight * Math.sin(times * a + phase), 0)
   return HUG + (d - HUG) * Math.max(0, 1 + SPREAD.amp * wave) * (1 + SPREAD.jitter * (rng() * 2 - 1))
+}
+//
+// How loose the stones lie `a` round the stalactite's stone (see CLUSTER):
+// 0 packed close … 1 as loose as their ring has them.
+//
+function looseAt(a) {
+  const wave = CLUSTER.waves.reduce((sum, [times, weight, phase]) => sum + weight * Math.sin(times * a + phase), 0)
+  return Math.max(0, Math.min(1, HALF + HALF * wave))
 }
 //
 // Whether a stone round the stalactite's stone keeps CRYSTAL_GAP px clear

@@ -374,11 +374,12 @@ export function scatter(rng, box, names, sizes, closest, inside) {
 
 /**
  * The stones the soil is laid with and that rest on its tops: all of the
- * cave's stones.png and of the forest's stones_ground.png.
+ * cave's stones.png and of the forest's stones_ground.png, and the bottom
+ * row of the forest's stones.png.
  * @returns {Array<string>}
  */
 export function soilRocks() {
-  return [...Atlas.ROCKS, ...Atlas.FIELD_STONES]
+  return [...Atlas.ROCKS, ...Atlas.FIELD_STONES, ...Atlas.FOREST_STONES]
 }
 
 /**

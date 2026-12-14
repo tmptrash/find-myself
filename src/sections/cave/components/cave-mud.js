@@ -38,7 +38,7 @@ import { CAVE_CFG } from '../cfg.js'
 // off, gone by RING_FROM of it) (EYE_SOFT px soft at their rims).
 //
 const SHADER = 'cave0-mud'
-const CLEAN_RUN = 1400
+const CLEAN_RUN = 1680
 const AIR_WIPE = 1.2
 const BAIT = 0.35
 const ALL_OVER = 0.99

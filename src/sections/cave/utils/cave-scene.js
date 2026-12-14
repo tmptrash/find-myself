@@ -1,4 +1,4 @@
-import { seamFringeMaxOffset, seamFringeOffset } from '../../forest/utils/forest-soil-seam.js'
+import { seamValueNoise } from '../../forest/utils/forest-soil-seam.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from './cave-atlas.js'
 import * as Burrow from './cave-burrow.js'
@@ -36,14 +36,19 @@ const CORNER_REACH = 140
 // point of that (measured off the bed), so it never stops short of the
 // bed anywhere; it darkens toward the water's own depth colour
 // (depthDark), so the bed lies in the dark the deep water does, not in a
-// lighter band under it. Its lower edge is torn as the forest's soil
-// layers meet (forest-soil-seam.js: SUBMERSION_TEAR times its offsets, a
-// seam of its own, SUBMERSION_SEAM), never a smooth line under the bed.
+// lighter band under it. Its lower edge follows the bed evened out over
+// SUBMERSION_EVEN px either way (windowOf; the bed's own clods and stones
+// carried down under it stood as square steps) and is torn by smooth waves of
+// three sizes (SUBMERSION_TEARS: their length and how far each lifts or
+// drops it, each its own seed SUBMERSION_SEED_STEP on) — rounded tongues
+// and notches, never a plumb cut.
 //
 const WATER = CAVE_CFG.water
 const SUBMERSION_INTO_BED = 30
-const SUBMERSION_TEAR = 1.6
-const SUBMERSION_SEAM = 31
+const SUBMERSION_EVEN = 24
+const SUBMERSION_TEARS = [{ len: 37, amp: 7 }, { len: 15, amp: 3.5 }, { len: 6, amp: 1.5 }]
+const SUBMERSION_SEED = 31
+const SUBMERSION_SEED_STEP = 13.9
 const SUBMERSION_TOP_ALPHA = 0.25
 const SUBMERSION_DEEP_ALPHA = 0.75
 const BYTE_MAX = 255
@@ -65,6 +70,7 @@ const CEILING_REACH_Y = 720
 //
 const FACE_TUCK = 8
 let submersionBottom = null
+let submersionEdge = null
 
 /**
  * Paints every solid part of the cave that reaches into a world rect,
@@ -124,7 +130,8 @@ function paintSubmersion(ctx) {
   g.addColorStop(1, hexAlpha(WATER.paint.depthDark, SUBMERSION_DEEP_ALPHA))
   ctx.save()
   ctx.beginPath()
-  tops.forEach((y, i) => Number.isNaN(y) || ctx.rect(x0 + i, y, 1, beds[i] + SUBMERSION_INTO_BED + seamFringeOffset(x0 + i, SUBMERSION_SEAM) * SUBMERSION_TEAR - y))
+  const edge = submersionEdgeOf(x0, beds)
+  tops.forEach((y, i) => Number.isNaN(y) || ctx.rect(x0 + i, y, 1, edge[i] - y))
   ctx.clip()
   ctx.globalCompositeOperation = 'source-atop'
   ctx.fillStyle = g
@@ -140,8 +147,36 @@ function deepestSubmersion() {
   if (submersionBottom !== null) return submersionBottom
   let bed = Layout.LAKE_SURFACE_Y
   Ground.waterColumns().beds.forEach(y => Number.isNaN(y) || (bed = Math.max(bed, y)))
-  submersionBottom = bed + SUBMERSION_INTO_BED + seamFringeMaxOffset() * SUBMERSION_TEAR
+  submersionBottom = bed + SUBMERSION_INTO_BED + SUBMERSION_TEARS.reduce((sum, tear) => sum + tear.amp, 0)
   return submersionBottom
+}
+//
+// The tint's lower edge in every water column (see SUBMERSION_EVEN,
+// SUBMERSION_TEARS; worked out once per page).
+//
+function submersionEdgeOf(x0, beds) {
+  if (submersionEdge) return submersionEdge
+  const deepest = beds.map((_, i) => windowOf(beds, i, Math.max, -Infinity))
+  submersionEdge = beds.map((_, i) => windowOf(deepest, i, (a, b) => a + b, 0) / windowOf(deepest, i, countFinite, 0) + SUBMERSION_INTO_BED + tearAt(x0 + i))
+  return submersionEdge
+}
+//
+// The bed evened out: the deepest bed within SUBMERSION_EVEN px either way,
+// then that averaged as far — a smooth line nowhere over the bed itself
+// (every column's own bed is in each window averaged).
+//
+function windowOf(line, i, fold, start) {
+  let acc = start
+  for (let j = Math.max(0, i - SUBMERSION_EVEN); j <= Math.min(line.length - 1, i + SUBMERSION_EVEN); j++) Number.isFinite(line[j]) && (acc = fold(acc, line[j]))
+  return acc
+}
+function countFinite(n) {
+  return n + 1
+}
+function tearAt(x) {
+  let sum = 0
+  SUBMERSION_TEARS.forEach((tear, k) => (sum += seamValueNoise(x / tear.len, SUBMERSION_SEED + k * SUBMERSION_SEED_STEP) * tear.amp))
+  return sum
 }
 //
 // A side wall from the ceiling down: the world edge to its ragged face,

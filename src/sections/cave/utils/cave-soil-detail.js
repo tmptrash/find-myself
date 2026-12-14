@@ -1,6 +1,7 @@
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { noise1 } from '../../../utils/value-noise.js'
 import { CAVE_CFG } from '../cfg.js'
+import * as Atlas from './cave-atlas.js'
 import * as Layout from './cave-layout.js'
 //
 // The soil's own small life, laid over a platform's layer once it is
@@ -22,19 +23,31 @@ import * as Layout from './cave-layout.js'
 //   (STRATA_PIECE px a step, a seed a layer) is over STRATA_GAP, coming up
 //   over STRATA_SOFT of it (a line all along the slope, even and parallel
 //   to it, read as drawn, not grown);
-// - clods (CLODS a px of its width): many near the top, fewer the deeper
-//   (their depth under it drawn out of an even spread, CLOD_DEPTH px on
-//   the average), CLOD_R..+RANGE px round — most of them small, a few
-//   big (the range's share to the power CLOD_R_SKEW) —, up to CLOD_SQUASH
-//   flatter than round, turned any way, CLOD_ALPHA more or less by
-//   CLOD_ALPHA_VARY of it; each lit at its top left (CLOD_LIT of its
-//   radius off its middle) and shaded under its bottom right (its shade
-//   CLOD_SHADE of its radius off);
+// - the loose topsoil: a band under the top TOPSOIL_DEEP..+RANGE px deep
+//   (its bottom wandering over TOPSOIL_LEN px), of a darker earth
+//   (TOPSOIL_ALPHA strong at the top, easing out down it), gritty — every
+//   TOPSOIL_CELL px cell of it TOPSOIL_GRIT more or less of it: the
+//   crumbly earth over the packed soil;
+// - crumbs in it (CRUMBS a px of its width): many near the top, fewer the
+//   deeper (their depth under it drawn out of an even spread, CRUMB_DEPTH
+//   px on the average), CRUMB_R..+RANGE px round — most of them small, a
+//   few big (the range's share to the power CRUMB_R_SKEW) —, each a lump
+//   of CRUMB_SIDES..+RANGE corners at uneven reaches (CRUMB_JAG of its
+//   radius either way), up to CRUMB_SQUASH flatter than high, turned any
+//   way, CRUMB_ALPHA more or less by CRUMB_ALPHA_VARY of it: its shadow
+//   cast under it (CRUMB_DROP of its radius down), its body, its lit top
+//   (CRUMB_LIT of it, CRUMB_LIT_UP of its radius up) — lumps standing out
+//   of the earth, never round holes in it;
+// - small pebbles sunk in it (PEBBLES a px of its width: ground_stones.png's,
+//   PEBBLE_H..+RANGE px tall, PEBBLE_SHADE pulled toward the earth's
+//   shade), their foot at least their height under the top;
 // - small pits (one a PIT_AREA px²: a dark hollow PIT_R..+RANGE px round,
-//   a lit lip under it) and grains (GRAINS a px of its width, near the
-//   top as the clods: a px light or dark);
-// - its top's lit edge (RIM_W px under the first soil of every column,
-//   RIM_ALPHA strong): the light from over the cave on its relief;
+//   a lit lip under it), few and only under the topsoil, and grains
+//   (GRAINS a px of its width, near the top as the crumbs: a px light or
+//   dark);
+// - its top's lit edge (RIM_W..+RANGE px under the first soil of every
+//   column — a ragged lip: a value noise over RIM_LEN px —, RIM_ALPHA
+//   strong): the light from over the cave on its relief;
 //   none of what follows the top (the layers, the clods, the grains, the
 //   edge) where that top lies under a side wall's soil — a platform runs
 //   on into the wall and is painted over it, so its top there is no top:
@@ -70,32 +83,58 @@ const STRATA_WAVE_SEED = 71
 const STRATA_RIPPLE_SEED = 81
 const STRATA_SHIFT_SEED = 91
 const STRATA_W_SEED = 101
-const CLODS = 1.8
-const CLOD_DEPTH = 40
-const CLOD_R = 0.6
-const CLOD_R_RANGE = 3.8
-const CLOD_R_SKEW = 3.6
-const CLOD_SQUASH = 0.4
-const CLOD_ALPHA_VARY = 0.35
-const CLOD_LIT = 0.4
-const CLOD_SHADE = 0.36
-const CLOD_ALPHA = 0.32
-const PIT_AREA = 1400
+const TOPSOIL_DEEP = 22
+const TOPSOIL_RANGE = 26
+const TOPSOIL_LEN = 90
+const TOPSOIL_ALPHA = 0.55
+const TOPSOIL_CELL = 2
+const TOPSOIL_GRIT = 0.45
+const TOPSOIL_SEED = 111
+const CRUMBS = 2
+const CRUMB_DEPTH = 14
+const CRUMB_R = 0.8
+const CRUMB_R_RANGE = 2.8
+const CRUMB_R_SKEW = 3
+const CRUMB_SIDES = 5
+const CRUMB_SIDES_RANGE = 3
+const CRUMB_JAG = 0.4
+const CRUMB_SQUASH = 0.35
+const CRUMB_ALPHA = 0.38
+const CRUMB_ALPHA_VARY = 0.25
+const CRUMB_DROP = 0.25
+const CRUMB_LIT = 0.4
+const CRUMB_LIT_UP = 0.3
+const PEBBLES = 0.03
+const PEBBLE_H = 3
+const PEBBLE_H_RANGE = 5
+const PEBBLE_SHADE = 0.3
+const PIT_AREA = 4200
 const PIT_R = 0.9
 const PIT_R_RANGE = 1.3
 const PIT_ALPHA = 0.5
 const GRAINS = 0.8
 const GRAIN_ALPHA = 0.35
-const RIM_W = 2
-const RIM_ALPHA = 0.32
+const RIM_W = 1.5
+const RIM_W_RANGE = 4
+const RIM_LEN = 7
+const RIM_SEED = 121
+const RIM_ALPHA = 0.36
 const OPEN_FADE = 14
 const UNDER_H = 16
 const UNDER_ALPHA = 0.32
 const SOLID_ALPHA = 128
+const BYTE_MAX = 255
 const RGBA = 4
 const ALPHA_AT = 3
 const HALF = 0.5
 const TAU = Math.PI * 2
+const HEX_RADIX = 16
+const HASH_X = 374761393
+const HASH_Y = 668265263
+const HASH_SEED = 1442695041
+const HASH_SHIFT = 13
+const HASH_MUL = 1274126177
+const HASH_SPAN = 4294967296
 
 /**
  * Lays the soil's small life over a platform's built layer (see the
@@ -112,10 +151,12 @@ export function paint(layer, p) {
   ctx.save()
   ctx.globalCompositeOperation = 'source-atop'
   paintPatches(ctx, rng, layer)
+  const deep = paintTopsoil(layer, open, p.seed)
   paintStrata(ctx, layer, open)
-  paintClods(ctx, rng, layer, open)
-  paintPits(ctx, rng, layer)
+  paintCrumbs(ctx, rng, layer, open)
+  paintPits(ctx, rng, layer, deep)
   paintGrains(ctx, rng, layer, open)
+  paintPebbles(ctx, rng, layer, open)
   paintRim(ctx, layer, open)
   ctx.globalCompositeOperation = 'destination-over'
   paintUnderShade(ctx, layer, under, canvas.width)
@@ -199,44 +240,119 @@ function pieceAt(x, n) {
   return Math.max(0, Math.min(1, (noise1(x / STRATA_PIECE, STRATA_SEED + n) - STRATA_GAP) / STRATA_SOFT))
 }
 //
-// Clods, thick near the top (see CLODS): each its shade, its body, its lit
-// top left; as faint as its column's top is open (`open`: see openTops).
+// The loose topsoil (see TOPSOIL_DEEP) laid into the layer's pixels — on
+// its soil only, as faint as its column's top is open (`open`: see
+// openTops); how deep it reaches a column (px under the top, 0 where no
+// soil).
 //
-function paintClods(ctx, rng, layer, open) {
-  const count = Math.round(layer.surface.length * CLODS)
+function paintTopsoil(layer, open, seed) {
+  const { canvas, ctx } = layer
+  const w = canvas.width
+  const h = canvas.height
+  const image = ctx.getImageData(0, 0, w, h)
+  const px = image.data
+  const c = rgbOf(C.topsoil)
+  const deep = new Float32Array(w)
+  for (let i = 0; i < w; i++) {
+    const top = layer.surface[i]
+    if (Number.isNaN(top) || !open[i]) continue
+    deep[i] = TOPSOIL_DEEP + noise1((layer.x + i) / TOPSOIL_LEN, TOPSOIL_SEED + seed) * TOPSOIL_RANGE
+    const y0 = Math.max(0, Math.floor(top - layer.y))
+    const y1 = Math.min(h, Math.ceil(top - layer.y + deep[i]))
+    for (let y = y0; y < y1; y++) {
+      const at = (y * w + i) * RGBA
+      if (px[at + ALPHA_AT] === 0) continue
+      const t = (layer.y + y - top) / deep[i]
+      const grit = 1 + (cellHash(layer.x + i, layer.y + y, seed) * 2 - 1) * TOPSOIL_GRIT
+      const a = TOPSOIL_ALPHA * (1 - t) * (1 - t) * grit * open[i]
+      px[at] += (c.r - px[at]) * a
+      px[at + 1] += (c.g - px[at + 1]) * a
+      px[at + 2] += (c.b - px[at + 2]) * a
+    }
+  }
+  ctx.putImageData(image, 0, 0)
+  return deep
+}
+//
+// Crumbs, thick near the top (see CRUMBS): each its cast shadow, its body,
+// its lit top; as faint as its column's top is open (`open`: see
+// openTops).
+//
+function paintCrumbs(ctx, rng, layer, open) {
+  const count = Math.round(layer.surface.length * CRUMBS)
   for (let n = 0; n < count; n++) {
     const i = Math.floor(rng() * layer.surface.length)
     const top = layer.surface[i]
-    const r = CLOD_R + Math.pow(rng(), CLOD_R_SKEW) * CLOD_R_RANGE
-    const deep = -Math.log(1 - rng()) * CLOD_DEPTH
-    const squash = 1 - rng() * CLOD_SQUASH
-    const turn = rng() * Math.PI
-    const strength = 1 + (rng() * 2 - 1) * CLOD_ALPHA_VARY
+    const r = CRUMB_R + Math.pow(rng(), CRUMB_R_SKEW) * CRUMB_R_RANGE
+    const deep = -Math.log(1 - rng()) * CRUMB_DEPTH
+    const shape = crumbShape(rng, r)
+    const strength = 1 + (rng() * 2 - 1) * CRUMB_ALPHA_VARY
     if (!open[i]) continue
-    ctx.globalAlpha = CLOD_ALPHA * strength * open[i]
     const x = layer.x + i
     const y = top + deep + r
-    blob(ctx, x + r * CLOD_SHADE, y + r * CLOD_SHADE, r, squash, turn, C.clodDark)
-    blob(ctx, x, y, r, squash, turn, C.clod)
-    blob(ctx, x - r * CLOD_LIT, y - r * CLOD_LIT, r * HALF, squash, turn, C.clodLight)
+    ctx.globalAlpha = Math.min(1, CRUMB_ALPHA * strength) * open[i]
+    lump(ctx, shape, x, y + r * CRUMB_DROP, 1, C.clodDark)
+    lump(ctx, shape, x, y, 1, C.clod)
+    lump(ctx, shape, x, y - r * CRUMB_LIT_UP, CRUMB_LIT, C.clodLight)
   }
   ctx.globalAlpha = 1
 }
 //
-// Small pits (see PIT_AREA): a dark hollow, a lit lip under it.
+// A crumb's outline round its middle (see CRUMB_SIDES): its corners at
+// uneven reaches, flattened and turned.
 //
-function paintPits(ctx, rng, layer) {
+function crumbShape(rng, r) {
+  const sides = CRUMB_SIDES + Math.floor(rng() * (CRUMB_SIDES_RANGE + 1))
+  const squash = 1 - rng() * CRUMB_SQUASH
+  const turn = rng() * TAU
+  const pts = []
+  for (let k = 0; k < sides; k++) {
+    const a = turn + (k + (rng() - HALF) * HALF) / sides * TAU
+    const reach = r * (1 + (rng() * 2 - 1) * CRUMB_JAG)
+    pts.push({ x: Math.cos(a) * reach, y: Math.sin(a) * reach * squash })
+  }
+  return pts
+}
+function lump(ctx, shape, x, y, scale, color) {
+  ctx.fillStyle = color
+  ctx.beginPath()
+  shape.forEach((pt, k) => (k ? ctx.lineTo(x + pt.x * scale, y + pt.y * scale) : ctx.moveTo(x + pt.x * scale, y + pt.y * scale)))
+  ctx.closePath()
+  ctx.fill()
+}
+//
+// Small pits under the topsoil (see PIT_AREA; `deep`: how deep the
+// topsoil reaches a column): a dark hollow, a lit lip under it.
+//
+function paintPits(ctx, rng, layer, deep) {
   const { width: w, height: h } = layer.canvas
   const count = Math.round(w * h / PIT_AREA)
   ctx.globalAlpha = PIT_ALPHA
   for (let n = 0; n < count; n++) {
-    const x = layer.x + rng() * w
+    const i = Math.floor(rng() * w)
     const y = layer.y + rng() * h
     const r = PIT_R + rng() * PIT_R_RANGE
-    disc(ctx, x, y + r * HALF, r, C.pitLip)
-    disc(ctx, x, y, r, C.pit)
+    if (y < layer.surface[i] + deep[i]) continue
+    disc(ctx, layer.x + i, y + r * HALF, r, C.pitLip)
+    disc(ctx, layer.x + i, y, r, C.pit)
   }
   ctx.globalAlpha = 1
+}
+//
+// Small pebbles sunk in the topsoil (see PEBBLES), where its column's top
+// is open.
+//
+function paintPebbles(ctx, rng, layer, open) {
+  const names = Atlas.GROUND_ROCKS
+  const count = Math.round(layer.surface.length * PEBBLES)
+  for (let n = 0; n < count && names.length; n++) {
+    const i = Math.floor(rng() * layer.surface.length)
+    const h = PEBBLE_H + rng() * PEBBLE_H_RANGE
+    const name = names[Math.floor(rng() * names.length)]
+    const foot = layer.surface[i] + h + rng() * CRUMB_DEPTH
+    const flip = rng() < HALF
+    open[i] >= 1 && Atlas.drawPiece(ctx, name, layer.x + i, foot, h, { flip, shade: C.clodDark, shadeAmount: PEBBLE_SHADE })
+  }
 }
 //
 // Grains near the top (see GRAINS): a px light or dark, as faint as its
@@ -247,7 +363,7 @@ function paintGrains(ctx, rng, layer, open) {
   for (let n = 0; n < count; n++) {
     const i = Math.floor(rng() * layer.surface.length)
     const top = layer.surface[i]
-    const deep = -Math.log(1 - rng()) * CLOD_DEPTH
+    const deep = -Math.log(1 - rng()) * CRUMB_DEPTH
     const light = rng() < HALF
     if (!open[i]) continue
     ctx.globalAlpha = GRAIN_ALPHA * open[i]
@@ -265,7 +381,7 @@ function paintRim(ctx, layer, open) {
   for (let i = 0; i < layer.surface.length; i++) {
     if (!open[i]) continue
     ctx.globalAlpha = RIM_ALPHA * open[i]
-    ctx.fillRect(layer.x + i, layer.surface[i], 1, RIM_W)
+    ctx.fillRect(layer.x + i, layer.surface[i], 1, RIM_W + noise1((layer.x + i) / RIM_LEN, RIM_SEED) * RIM_W_RANGE)
   }
   ctx.globalAlpha = 1
 }
@@ -326,11 +442,14 @@ function disc(ctx, x, y, r, color) {
   ctx.fill()
 }
 //
-// A disc r px round flattened to `squash` of its height, turned by `turn`.
+// A px cell's own steady random in [0, 1) (see TOPSOIL_CELL).
 //
-function blob(ctx, x, y, r, squash, turn, color) {
-  ctx.fillStyle = color
-  ctx.beginPath()
-  ctx.ellipse(x, y, r, r * squash, turn, 0, TAU)
-  ctx.fill()
+function cellHash(x, y, seed) {
+  let n = (Math.floor(x / TOPSOIL_CELL) * HASH_X + Math.floor(y / TOPSOIL_CELL) * HASH_Y + seed * HASH_SEED) | 0
+  n = Math.imul(n ^ (n >>> HASH_SHIFT), HASH_MUL)
+  return ((n ^ (n >>> HASH_SHIFT)) >>> 0) / HASH_SPAN
+}
+function rgbOf(hex) {
+  const v = parseInt(hex.slice(1), HEX_RADIX)
+  return { r: (v >> 16) & BYTE_MAX, g: (v >> 8) & BYTE_MAX, b: v & BYTE_MAX }
 }

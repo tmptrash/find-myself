@@ -545,7 +545,8 @@ export const APHID_REACH_X = THORN_SHOOTERS[0].x - APHID_PAST
 // The dark (cave-dark.js, src/utils/darkness.js), all of it lit only by
 // what glows there: its outline (world [x, y], a shape of its own — never
 // the soil's: its points read off the soil as drawn), its edge feathered
-// `feather` px:
+// `feather` px on its light side and `featherIn` px on into the dark (half
+// the dark on the edge, coming on slowly past it):
 // - along the lake hall's floor HALL_SINK px under it (its face lit) from
 //   the tongue — the longest ledge going right from the lake — over to the
 //   lake (HALL_FLOOR: that floor's face as drawn, left to right), then down
@@ -573,7 +574,12 @@ export const APHID_REACH_X = THORN_SHOOTERS[0].x - APHID_PAST
 // Round the upper lake (`lake`: its middle; the halo of the map's rect,
 // over the tongue and on every side of it) all dark within `full` px of
 // it, none past `edge`, eased between — the tongue's floor the darker the
-// farther right along it. Left of `deepFrom` — the corridor past the chamber's stalk-eye on
+// farther right along it —, but only under `line`: the hall floor's rise
+// (its last HALL_RISE_PTS points' face, HALL_SINK px under it) carried on
+// straight from the floor's end up to the right, all dark under it, to
+// RISE_TO_X, where it meets the edge of the light under the lake (that
+// edge the dark's on from there) — the chamber's air over it in the
+// light. Left of `deepFrom` — the corridor past the chamber's stalk-eye on
 // its mound — it deepens on to `deep`; and under the chamber (lower than
 // `pastPool.y`) past the glowing pool it deepens from `pastPool.x1` on to
 // `pastPool.x2`: the passage and the stakes' hall as dark as the dark
@@ -584,6 +590,10 @@ export const APHID_REACH_X = THORN_SHOOTERS[0].x - APHID_PAST
 const TONGUE_SINK = 60
 const HALL_SINK = 40
 const HALL_FLOOR = [[2160, 815], [2200, 802], [2240, 799], [2280, 795], [2340, 783], [2400, 764], [2460, 742], [2520, 720], [2580, 691], [2640, 667], [2700, 639], [2760, 616], [2820, 597], [2880, 578]]
+const HALL_RISE_PTS = 7
+const HALL_RISE = [HALL_FLOOR[HALL_FLOOR.length - HALL_RISE_PTS], HALL_FLOOR[HALL_FLOOR.length - 1]].map(([x, y]) => [x, y + HALL_SINK])
+const RISE_TO_X = 3585
+const RISE_TO = [RISE_TO_X, HALL_RISE[1][1] + (RISE_TO_X - HALL_RISE[1][0]) * (HALL_RISE[1][1] - HALL_RISE[0][1]) / (HALL_RISE[1][0] - HALL_RISE[0][0])]
 const LAKE_RIM_PTS = [[2140, 862], [2169, 880], [2220, 900], [2247, 920], [2262, 940], [2268, 960], [2267, 980], [2259, 1000], [2241, 1020], [2210, 1040], [2144, 1060], [2067, 1080], [2043, 1100], [1987, 1120], [1920, 1144], [1840, 1150], [1760, 1154], [1640, 1147], [1540, 1140], [1440, 1148], [1360, 1151], [1220, 1142], [1100, 1148], [1040, 1141], [980, 1128], [940, 1115], [900, 1086]]
 const LEFT_BEND = [[640, 1142], [420, 1134], [260, 1100], [150, 1050], [70, 992], [10, 935], [-60, 880]]
 const RIM_UNDER = 50
@@ -609,7 +619,9 @@ export const DARK = {
     [WORLD_W + 64, WORLD_H + 100]
   ],
   lake: { x: (UPPER_LAKE.x1 + UPPER_LAKE.x2) / 2, y: 110, full: 450, edge: 2200 },
+  line: [HALL_RISE[1], RISE_TO],
   feather: 90,
+  featherIn: 230,
   deepFrom: 2950,
   deep: 2300,
   pastPool: { x1: 2500, x2: 2760, y: 2240 }

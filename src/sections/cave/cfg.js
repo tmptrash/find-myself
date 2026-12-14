@@ -75,9 +75,10 @@ export const CAVE_CFG = {
       patchLight: '#a87a62',    // A lighter one
       strata: '#3a2219',        // A faint layer's dark line
       strataLit: '#9b6a54',     // Its lit line under it
-      clod: '#6f4434',          // A clod's body: the soil's own tone, a touch lighter
-      clodLight: '#9c6a52',     // Its lit top left (and a light grain)
-      clodDark: '#2e1a14',      // Its shade under its bottom right
+      topsoil: '#2f1a12',       // The loose topsoil under the top: a darker, warm crumbly earth
+      clod: '#6f4434',          // A crumb's body: the soil's own tone, a touch lighter
+      clodLight: '#9c6a52',     // Its lit top (and a light grain)
+      clodDark: '#2e1a14',      // Its shadow cast under it (and a pebble's shade)
       pit: '#25150f',           // A small pit's hollow (and a dark grain)
       pitLip: '#9a6a54',        // The lit lip under it
       rim: '#c08b6c',           // The top's lit edge

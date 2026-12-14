@@ -55,8 +55,9 @@ import { loadForestGroundElements, forestBuriedElements } from '../../forest/uti
 // small ones — sproutC; its white cleared as a checker's) and
 // plants_big2.png (big plants growing up — upD — and small ones —
 // sproutD), the forest's stones_ground.png (stones of every size, from
-// pebbles to heaps: field); plus the
-// forest's buried elements
+// pebbles to heaps: field) and the bottom row of the forest's stones.png
+// (loose stones, from pebbles to the size of a fist: forestStone); plus
+// the forest's buried elements
 // (bones, fossils, shells: elements_ground.png, cut by the forest).
 //
 // The sheets are not clean, so each is prepared as it is cut: faint haze
@@ -103,6 +104,7 @@ const SHEET = {
   BIG: 'plantsBig',
   BIG2: 'plantsBig2',
   FIELD_STONES: 'fieldStones',
+  FOREST_STONES: 'forestStones',
   DIRTY_SHROOMS: 'dirtyShrooms'
 }
 //
@@ -171,7 +173,8 @@ const SHEETS = {
   [SHEET.JUMPERS]: { url: 'cave0/compact/jumpers.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
   [SHEET.BIG]: { url: 'cave0/compact/plants_big.webp', alpha: [40, 200], checker: true, isolate: { alpha: 20, keep: SEAM_KEEP }, seams: SEAM_REACH },
   [SHEET.BIG2]: { url: 'cave0/compact/plants_big2.webp', alpha: [40, 200], isolate: { alpha: 20, keep: SEAM_KEEP }, seams: SEAM_REACH },
-  [SHEET.FIELD_STONES]: { url: 'forest/compact/stones_ground.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } }
+  [SHEET.FIELD_STONES]: { url: 'forest/compact/stones_ground.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
+  [SHEET.FOREST_STONES]: { url: 'forest/compact/stones.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } }
 }
 const BLOCK_URL = 'cave0/compact/ground_block.webp'
 const BYTE_MAX = 255
@@ -1281,7 +1284,25 @@ kitMoss0: [SHEET.SMALL, 33, 16, 245, 95],
   field65: [SHEET.FIELD_STONES, 340, 654, 278, 236],
   field66: [SHEET.FIELD_STONES, 634, 622, 352, 280],
   field67: [SHEET.FIELD_STONES, 992, 654, 284, 230],
-  field68: [SHEET.FIELD_STONES, 1270, 672, 392, 216]
+  field68: [SHEET.FIELD_STONES, 1270, 672, 392, 216],
+  forestStone0: [SHEET.FOREST_STONES, 13, 693, 32, 20],
+  forestStone1: [SHEET.FOREST_STONES, 51, 687, 43, 27],
+  forestStone2: [SHEET.FOREST_STONES, 105, 673, 69, 41],
+  forestStone3: [SHEET.FOREST_STONES, 186, 654, 98, 60],
+  forestStone4: [SHEET.FOREST_STONES, 298, 655, 95, 59],
+  forestStone5: [SHEET.FOREST_STONES, 402, 638, 119, 77],
+  forestStone6: [SHEET.FOREST_STONES, 531, 650, 130, 65],
+  forestStone7: [SHEET.FOREST_STONES, 672, 637, 135, 78],
+  forestStone8: [SHEET.FOREST_STONES, 817, 655, 107, 59],
+  forestStone9: [SHEET.FOREST_STONES, 936, 631, 132, 83],
+  forestStone10: [SHEET.FOREST_STONES, 1078, 628, 119, 86],
+  forestStone11: [SHEET.FOREST_STONES, 1207, 641, 108, 72],
+  forestStone12: [SHEET.FOREST_STONES, 1324, 659, 81, 54],
+  forestStone13: [SHEET.FOREST_STONES, 1414, 689, 39, 24],
+  forestStone14: [SHEET.FOREST_STONES, 1465, 627, 137, 87],
+  forestStone15: [SHEET.FOREST_STONES, 1616, 621, 153, 93],
+  forestStone16: [SHEET.FOREST_STONES, 1786, 618, 196, 96],
+  forestStone17: [SHEET.FOREST_STONES, 1996, 628, 164, 86]
 }
 const sheets = new Map()
 const pieces = new Map()
@@ -1293,14 +1314,15 @@ let block = null
 let blockMean = null
 let loading = null
 //
-// The stones of ground_stones.png and of stones.png, their joints, the top
-// strips. Plants are named by how they grow: up from the ground
+// The stones of ground_stones.png, of stones.png and of the forest's two
+// stone sheets, their joints, the top strips. Plants are named by how they grow: up from the ground
 // (grow, shroom, bush, sprout, tiny), out of a wall sideways (side: their
 // root on the left, growing right), hanging down (hang).
 //
 export const GROUND_ROCKS = pieceNames('ground')
 export const ROCKS = pieceNames('rock')
 export const FIELD_STONES = pieceNames('field')
+export const FOREST_STONES = pieceNames('forestStone')
 export const JOINT_BEDS = pieceNames('jointBed')
 export const JOINT_LOOSE = [...pieceNames('jointWedge'), ...pieceNames('jointPatch')]
 export const GROUND_ARCS = pieceNames('groundArc')

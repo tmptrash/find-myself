@@ -341,7 +341,8 @@ vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
  * @param {number} cfg.area.w - Its width
  * @param {number} cfg.area.h - Its height
  * @param {Array<Array<number>>} cfg.area.outline - [x, y] points round the dark (inside the rect, its feather too)
- * @param {number} cfg.area.feather - How soft its edge is (px)
+ * @param {number} cfg.area.feather - How soft its edge is (px) on its light side
+ * @param {number} [cfg.area.featherIn] - How far into the dark its edge runs on (px; as `feather` if not given): the dark half there on the outline either way, coming on slower inside it
  * @param {(x: number, y: number) => number} cfg.area.coverAt - How much of the dark there is at a point besides the outline (0 … 1)
  * @param {(x: number, y: number) => number} [cfg.area.halo] - How much of the dark there is at a point of its rect outside the outline too (0 … 1; where both reach, the more of the two)
  * @param {(x: number, y: number) => number} cfg.area.depthAt - How deep in the dark a point is (0: its entrance … 1)
@@ -495,6 +496,58 @@ export function removeLight(inst, light) {
   const i = inst.added.indexOf(light)
   i >= 0 && inst.added.splice(i, 1)
 }
+
+/**
+ * How much of an area's dark there is `d` px in from a straight stretch of
+ * its outline (under 0: out from it) — the very profile its feathered edge
+ * is blurred to (BLUR_PASSES box blurs of a step: the Irwin–Hall
+ * distribution's; inside the outline the wider one of `featherIn`), for
+ * an edge a level lays out by a rule of its own beside the outline: no
+ * seam where the two meet.
+ * @param {{feather: number, featherIn: number}} area - The area (its feathers)
+ * @param {number} d - Px in from the edge
+ * @returns {number} 0 … 1
+ */
+export function featherAt(area, d) {
+  const box = blurBox(d > 0 ? featherIn(area) : area.feather)
+  const s = Math.max(0, Math.min(BLUR_PASSES, d / box + BLUR_PASSES * HALF))
+  let sum = 0
+  let ways = 1
+  for (let n = 0; n <= s; n++) {
+    sum += (n % 2 ? -1 : 1) * ways * (s - n) ** BLUR_PASSES
+    ways = ways * (BLUR_PASSES - n) / (n + 1)
+  }
+  return sum / factorial(BLUR_PASSES)
+}
+
+/**
+ * How far into the dark an area's feathered edge reaches (px): all of its
+ * dark that far in from the outline (see featherAt).
+ * @param {{feather: number, featherIn: number}} area - The area (its feathers)
+ * @returns {number}
+ */
+export function featherReach(area) {
+  return blurBox(featherIn(area)) * BLUR_PASSES * HALF
+}
+//
+// How far into the dark an area's edge runs on (see cfg.area.featherIn).
+//
+function featherIn(area) {
+  return Math.max(area.feather, area.featherIn ?? area.feather)
+}
+//
+// The width of one of the box blurs feathering an edge `feather` px soft
+// (world px; its radius in texels: blurRadius).
+//
+function blurBox(feather) {
+  return (blurRadius(feather) * 2 + 1) * MAP_STEP
+}
+function blurRadius(feather) {
+  return Math.max(1, Math.round(feather / MAP_STEP / Math.sqrt(BLUR_PASSES)))
+}
+function factorial(n) {
+  return n <= 1 ? 1 : n * factorial(n - 1)
+}
 //
 // The dark's shaders (once per live k); the two reading the map told it
 // lies in MAP_UNIT.
@@ -621,6 +674,11 @@ function layStill(area, one, ctx, field, w, h, still) {
     }
   }
 }
+//
+// An area's map: its outline filled and feathered (`feather` px soft out
+// from it, `featherIn` on into it: half the dark on the outline, the
+// slower of the two blurs inside it), each texel's cover, depth and soil.
+//
 function bakeMap(area) {
   const w = Math.ceil(area.w / MAP_STEP)
   const h = Math.ceil(area.h / MAP_STEP)
@@ -636,7 +694,10 @@ function bakeMap(area) {
   const image = ctx.getImageData(0, 0, w, h)
   const cover = new Float32Array(w * h)
   for (let i = 0; i < cover.length; i++) cover[i] = image.data[i * 4] / BYTE_MAX
-  blur(cover, w, h, Math.max(1, Math.round(area.feather / MAP_STEP / Math.sqrt(BLUR_PASSES))))
+  const inward = Float32Array.from(cover)
+  blur(cover, w, h, blurRadius(area.feather))
+  blur(inward, w, h, blurRadius(featherIn(area)))
+  for (let i = 0; i < cover.length; i++) cover[i] >= HALF && (cover[i] = Math.max(HALF, Math.min(cover[i], inward[i])))
   const soil = soilField(area, w, h)
   for (let j = 0; j < h; j++) {
     for (let i = 0; i < w; i++) writeTexel(area, image.data, j * w + i, area.x + (i + HALF) * MAP_STEP, area.y + (j + HALF) * MAP_STEP, cover[j * w + i], soil[j * w + i])

@@ -25,7 +25,9 @@ import { lookOf } from './cave-view.js'
 // itself either way, along a few slow waves), its up-facing edges lit
 // along a lip (LIP_W px, LIP_GAIN), the deeper layer under every edge
 // shadowed (SHADOW_W px, SHADOW_DARK; less under a lit edge): steps of
-// soil, no stalactites.
+// soil, no stalactites. The deeper a layer, the softer: every step back
+// blurred more (BLUR), eased between the layers as their edges are — all
+// in the one picture, on the one parallax layer.
 // The picture of the whole world is painted once per page, BAKE_DOWN
 // times smaller (drawn smooth), film-grained. Each live k lays it on its
 // layer (the window plus SPEED of the camera's travel, per axis; an axis
@@ -38,7 +40,7 @@ import { lookOf } from './cave-view.js'
 // a column it crosses.
 //
 const COLORS = CAVE_CFG.backdrop
-const SPRITE_PREFIX = 'cave0-backdrop-v17-'
+const SPRITE_PREFIX = 'cave0-backdrop-v18-'
 const SPEED = 0.7
 const BAKE_DOWN = 2
 const TILE_MAX = 2048
@@ -74,6 +76,19 @@ const LIP_W = 6
 const LIP_GAIN = 0.35
 const SHADOW_W = 14
 const SHADOW_DARK = 0.35
+//
+// How soft each step back is (the blur's spread, painted px): the soil
+// behind the platforms and the nearest layer sharp, each further one more,
+// DEEP the most. A pixel's depth (0: the nearest layer … BLUR's last: DEEP)
+// is kept a byte (DEPTH_SCALE a step) while it is graded; the picture is
+// blurred BLUR_STRIP painted rows at a time (BLUR_REACH spreads of the
+// softest blur over and under each strip read with it), so no few copies
+// of the whole picture are ever held at once.
+//
+const BLUR = [0, 0.8, 1.6, 2.6, 3.8]
+const DEPTH_SCALE = 60
+const BLUR_STRIP = 192
+const BLUR_REACH = 3
 //
 // The stones laid in the soil (see Earth.scatter): fewer and no small
 // ones (they would not show, darkened and small).
@@ -272,11 +287,61 @@ function* paintPicture() {
   const image = ctx.getImageData(0, 0, w, h)
   yield
   const rng = createSeededRandom(NOISE_SEED)
-  grade(image.data, out, into, BANDS.map(() => noiseGrid(rng, w, h)), w, h)
+  const depth = new Uint8Array(w * h)
+  grade(image.data, depth, out, into, BANDS.map(() => noiseGrid(rng, w, h)), w, h)
   ctx.putImageData(image, 0, 0)
   yield
-  applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
-  return canvas
+  const soft = yield* blurByDepth(canvas, depth, w, h)
+  canvas.width = 0
+  applyForestFilmGrainToCanvas(soft, GRAIN_SEED)
+  return soft
+}
+//
+// The graded picture blurred by depth (see BLUR) into a new canvas, a
+// strip of rows at a time (a yield a strip): each pixel eased between
+// the two blurs its depth lies between.
+//
+function* blurByDepth(src, depth, w, h) {
+  const out = document.createElement('canvas')
+  out.width = w
+  out.height = h
+  const octx = out.getContext('2d')
+  const margin = Math.ceil(BLUR[BLUR.length - 1] * BLUR_REACH)
+  const tmp = document.createElement('canvas')
+  tmp.width = w
+  tmp.height = BLUR_STRIP + margin * 2
+  const tctx = tmp.getContext('2d', { willReadFrequently: true })
+  const sctx = src.getContext('2d', { willReadFrequently: true })
+  for (let y0 = 0; y0 < h; y0 += BLUR_STRIP) {
+    const rows = Math.min(BLUR_STRIP, h - y0)
+    const result = sctx.getImageData(0, y0, w, rows)
+    let prev = Uint8ClampedArray.from(result.data)
+    for (let step = 1; step < BLUR.length; step++) {
+      tctx.clearRect(0, 0, w, tmp.height)
+      tctx.filter = `blur(${BLUR[step]}px)`
+      tctx.drawImage(src, 0, y0 - margin, w, rows + margin * 2, 0, 0, w, rows + margin * 2)
+      tctx.filter = 'none'
+      const cur = tctx.getImageData(0, margin, w, rows).data
+      easeStep(result.data, prev, cur, depth, y0 * w, step)
+      prev = cur
+    }
+    octx.putImageData(result, 0, y0)
+    yield
+  }
+  tmp.width = 0
+  return out
+}
+//
+// The pixels whose depth lies between step - 1 and step: eased from the
+// one blur (`prev`) to the next (`cur`).
+//
+function easeStep(out, prev, cur, depth, from, step) {
+  for (let p = 0; p < out.length / RGBA; p++) {
+    const t = depth[from + p] / DEPTH_SCALE - (step - 1)
+    if (t <= 0 || t > 1) continue
+    const q = p * RGBA
+    for (let c = 0; c < RGB; c++) out[q + c] = prev[q + c] + (cur[q + c] - prev[q + c]) * t
+  }
 }
 //
 // The soil over the whole world, with its stones laid in it, as the
@@ -409,9 +474,10 @@ function noiseAt(noise, x, y) {
 // Every pixel graded by its layer (see the header): the soil darkened to
 // its layer's brightness (its edges smooth, lit or shadowed) and pulled
 // toward the cool colour. In the soil: the nearest layer's, fading back
-// to INNER deeper in.
+// to INNER deeper in. Its depth kept (`depth`, see DEPTH_SCALE): how
+// many layers' edges it lies past, eased as they are.
 //
-function grade(px, out, into, noises, w, h) {
+function grade(px, depth, out, into, noises, w, h) {
   const cool = parseHex(COLORS.cool)
   const steps = BANDS.map((band, i) => ({ reach: band.reach, level: band.level - (BANDS[i + 1] ?? DEEP).level, cool: band.cool - (BANDS[i + 1] ?? DEEP).cool }))
   for (let y = 0; y < h; y++) {
@@ -425,6 +491,7 @@ function grade(px, out, into, noises, w, h) {
         const up = upward(out, p, x, y, w, h)
         let lip = 0
         let shadow = 0
+        let past = steps.length
         level = DEEP.level
         chill = DEEP.cool
         for (let i = 0; i < steps.length; i++) {
@@ -432,10 +499,12 @@ function grade(px, out, into, noises, w, h) {
           const t = Math.max(0, Math.min(1, e / AA + HALF))
           level += t * steps[i].level
           chill += t * steps[i].cool
+          past -= t
           e >= 0 && e < LIP_W && (lip = Math.max(lip, 1 - e / LIP_W))
           e < 0 && e > -SHADOW_W && (shadow = Math.max(shadow, 1 + e / SHADOW_W))
         }
         level *= (1 + LIP_GAIN * lip * up) * (1 - SHADOW_DARK * shadow * (1 - HALF * up))
+        depth[p] = Math.round(past * DEPTH_SCALE)
       }
       const q = p * RGBA
       for (let c = 0; c < RGB; c++) px[q + c] = px[q + c] * level * (1 - chill) + cool[c] * chill

@@ -291,16 +291,15 @@ const Z_LAKE_SURFACE = Z_WORLD + 0.7
 //
 // The burrows' animals (cave-eco.js) draw over the soil and its plants,
 // behind the hero — but the newts behind the plants too: they draw just
-// over the terrain (Z_NEWTS), the standing plants of the terrain again
-// over them (Z_NEWT_PLANTS, cave-front.js), the plants in front of the
-// hero over him; only a newt biting him draws in front of him (Z_HELD:
-// seen at it). A woodlouse glowing of the glowing pool lays its glow under
-// them all (Z_LICE_GLOW): the light lies round it, never washed over it.
+// over the terrain (Z_NEWTS), the plants of the terrain again over them
+// and over the hero (Z_ROCK_PLANTS, cave-front.js); only a newt biting
+// him draws in front of him (Z_HELD: seen at it). A woodlouse glowing of
+// the glowing pool lays its glow under them all (Z_LICE_GLOW): the light
+// lies round it, never washed over it.
 //
 const Z_ECO = Z_WORLD + 0.75
 const Z_LICE_GLOW = Z_ECO - 0.005
 const Z_NEWTS = Z_TERRAIN + 0.02
-const Z_NEWT_PLANTS = Z_NEWTS + 0.005
 //
 // The climber (cave-haggy.js) draws in front of everything that stands in
 // the cave — the soil, the water, the hero and the stones and plants in
@@ -451,6 +450,11 @@ const LAKE_SKY_LOW = 30
 const Z_LIGHTS = 9
 const Z_FRONT = CFG.visual.zIndex.player + 1
 const Z_FRONT_PLANTS = CFG.visual.zIndex.player + 0.25
+//
+// The plants painted into the rock go just over the hero (he walks behind
+// them), under the pool's water and all else that is over him.
+//
+const Z_ROCK_PLANTS = CFG.visual.zIndex.player + 0.05
 const Z_FRONT_FLIES = Z_FRONT_PLANTS + 0.01
 const Z_HELD = CFG.visual.zIndex.player + 0.5
 //
@@ -2849,7 +2853,7 @@ function pushStone(inst, char) {
   const from = inst.stoneFrom ?? x
   const feet = char.pos.y + Layout.HERO_FEET_DY
   const inPlay = !inst.drown && !inst.dead && !inst.inTrumpet && char.has('body') && Math.abs(x - from) <= STONE_LEAP
-  const grounded = inst.rodeStep || char.isGrounded()
+  const grounded = inPlay && (inst.rodeStep || char.isGrounded())
   const hero = inPlay ? { fromX: from, x, fromFeet: inst.stoneFromFeet ?? feet, feet, half: SIDE_HALF, grounded, on: grounded && inst.stepPlatform === inst.stone.line } : null
   const back = Stone.update(inst.stone, inst.k.dt(), hero)
   back && moveBack(inst, char, back)
@@ -3945,7 +3949,7 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_HERO_SEEN), { draw: () => DeathFireflies.onDrawOver(inst.deathFlies, (x, y) => Math.max(0, HERO_SEEN - Dark.lightAt(inst.dark, x, y))) }])
   k.add([k.z(Z_STONE), { draw: () => Stone.onDraw(inst.stone, inst.drawView) }])
   k.add([k.z(Z_NEWTS), { draw: () => Eco.onDrawNewts(inst.eco, inst.drawView) }])
-  k.add([k.z(Z_NEWT_PLANTS), { draw: () => shows(inst, Layers.LAYER.ROCK_PLANTS) && Front.onDraw(inst.front, inst.drawView, Front.FRONT_PART.ROCK_PLANTS) }])
+  k.add([k.z(Z_ROCK_PLANTS), { draw: () => shows(inst, Layers.LAYER.ROCK_PLANTS) && Front.onDraw(inst.front, inst.drawView, Front.FRONT_PART.ROCK_PLANTS) }])
   k.add([k.z(Z_HELD), { draw: () => Eco.onDrawCoiled(inst.eco, inst.drawView) }])
   k.add([k.z(Z_HELD), { draw: () => drawCoiledRunners(inst) }])
   k.add([k.z(Z_HELD), { draw: () => Eco.onDrawBiter(inst.eco, inst.drawView) }])
@@ -4009,8 +4013,9 @@ function isLostInDark(inst, at) {
 }
 //
 // What the hero drawn over the dark is not drawn in: the pool's water he
-// wades in, and the stones and plants in front of him within HERO_HIDE px
-// of his middle — drawn under the dark, they ended up behind him there.
+// wades in, and the stones and plants in front of him (the rock plants
+// while shown) within HERO_HIDE px of his middle — drawn under the dark,
+// they ended up behind him there.
 //
 function drawHeroHide(inst) {
   const hero = heroPos(inst)
@@ -4023,6 +4028,7 @@ function drawHeroHide(inst) {
   box.bottom = hero.y + HERO_HIDE
   Front.onDraw(inst.front, box, Front.FRONT_PART.PLANTS)
   Front.onDraw(inst.front, box, Front.FRONT_PART.STONES)
+  shows(inst, Layers.LAYER.ROCK_PLANTS) && Front.onDraw(inst.front, box, Front.FRONT_PART.ROCK_PLANTS)
 }
 function drawWorld(inst) {
   const view = inst.drawView

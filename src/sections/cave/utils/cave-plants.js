@@ -148,9 +148,10 @@ const GARDEN_KINDS = [
 // each one big hanging plant (ISLE_BIG) in its middle and small..+
 // smallRange small ones (ISLE_SMALL) at its sides, every one `overlap` of
 // its width over the one next in, behind it — never two big ones side by
-// side. The roots hang apart from the plants: a bunch of them (ROOT_BUNCH:
-// roots..+rootsRange roots within `spread` px of its middle) midway
-// between two islands, where it keeps `clear` px clear of both.
+// side. The roots' bunches (ROOT_BUNCH: roots..+rootsRange roots within
+// `spread` px of its middle, midway between two islands, where it keeps
+// `clear` px clear of both) are laid all the same, then dropped — no
+// bunch of roots hangs anywhere (see below).
 //
 const ISLE_HANG = {
   ledge: { gap: 230, gapRange: 300 },
@@ -164,20 +165,17 @@ const ISLE_SMALL = { prefixes: ['hang', 'hangB'], hMin: 34, hRange: 22, weight: 
 const ROOT_BUNCH = { roots: 1, rootsRange: 2, spread: 30, clear: 90 }
 //
 // Thinned out once laid (dropped after all their draws, so the rest of the
-// cave's greenery keeps its places): over the start of the hall (the
-// ceiling from the left wall to HALL_ROOTS_TO, over the lake's middle)
-// no bunch of roots hangs (all but the one nearest that stretch's middle
-// left out, that one laid and dropped: `bare`);
-// over the lake's right bank (from its tip RIGHT_BANK_BARE px on) no
-// island hangs its big plant, only its small ones. The pale bunch of roots
-// under the hall's floor by the upper lake (PALE_ROOTS: its middle within
-// reach px of x) is dropped too, and so is the ceiling's kit
-// reaching more than ENTRY_HANG_REACH px into the roots' hole's opening:
-// nothing is over it there, so from the hall it hung in the air.
+// cave's greenery keeps its places): every bunch of roots (marked `bare`;
+// over the start of the hall — the ceiling from the left wall to
+// HALL_ROOTS_TO, over the lake's middle — all but the one nearest that
+// stretch's middle left out of the list from the first, as they ever
+// were); over the lake's right bank (from its tip RIGHT_BANK_BARE px on)
+// no island hangs its big plant, only its small ones; and the ceiling's
+// kit reaching more than ENTRY_HANG_REACH px into the roots' hole's
+// opening: nothing is over it there, so from the hall it hung in the air.
 //
 const HALL_ROOTS_TO = 1800
 const RIGHT_BANK_BARE = 150
-const PALE_ROOTS = { on: Layout.START_PLATFORM, x: 3485, reach: 40 }
 const ENTRY_HANG_REACH = 6
 const SIDE = { prefixes: ['side', 'sideB'], hMin: 45, hRange: 20, weight: 1 }
 const FLOAT_KINDS = [
@@ -466,24 +464,14 @@ export function frontPlants() {
 }
 
 /**
- * Every plant painted into the rock (all but the ones in front of the
- * hero: cave-front.js cuts those away where these lie over them).
+ * Every plant painted into the rock (all but the low ones in front of the
+ * hero: cave-front.js cuts those away where these lie over them, and bakes
+ * these again to draw them over the hero and what walks behind them).
  * @returns {Array<{box: {x1: number, y1: number, x2: number, y2: number}}>} Plants, each with its world box
  */
 export function inRock() {
   plants ??= place()
   return plants.filter(pl => !pl.front)
-}
-
-/**
- * The plants behind the hero that stand up out of the soil's top or out
- * of a wall's face — not the hanging ones (cave-front.js bakes them again
- * to draw over what walks behind them).
- * @returns {Array<{box: {x1: number, y1: number, x2: number, y2: number}}>} Plants, each with its world box
- */
-export function upAndOut() {
-  plants ??= place()
-  return plants.filter(pl => !pl.front && !pl.hang)
 }
 
 /**
@@ -1015,7 +1003,8 @@ function placeOnEnd(rng, out, p, side) {
 // The hanging islands along a run ({from, to, on}) under what they hang
 // from (`ceilingAt`: the soil's lower edge at an X), `spacing` apart (see
 // ISLE_HANG) — none where its middle is kept clear —, and a bunch of roots
-// midway between two of them where it keeps clear of both (ROOT_BUNCH).
+// midway between two of them where it keeps clear of both (ROOT_BUNCH:
+// laid, then dropped).
 //
 function placeIslands(rng, out, hangs, run, ceilingAt, spacing) {
   let last = null
@@ -1028,14 +1017,8 @@ function placeIslands(rng, out, hangs, run, ceilingAt, spacing) {
   }
   const hall = run.on === CEILING ? bunches.filter(bunch => bunch.x < HALL_ROOTS_TO) : []
   const kept = hallBunch(hall, (run.from + HALL_ROOTS_TO) * HALF)
-  bunches.forEach(bunch => (bunch === kept || isPale(bunch, run.on)) && bunch.roots.forEach(root => (root.bare = true)))
+  bunches.forEach(bunch => bunch.roots.forEach(root => (root.bare = true)))
   bunches.forEach(bunch => (bunch === kept || !hall.includes(bunch)) && bunch.roots.forEach(root => out.push(root)))
-}
-//
-// Whether a bunch of roots is the pale one dropped (see PALE_ROOTS).
-//
-function isPale(bunch, on) {
-  return on === PALE_ROOTS.on && Math.abs(bunch.x - PALE_ROOTS.x) <= PALE_ROOTS.reach
 }
 //
 // Of the bunches of roots over the hall's start, the one nearest its

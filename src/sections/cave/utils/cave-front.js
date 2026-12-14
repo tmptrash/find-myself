@@ -14,16 +14,15 @@ import * as Plants from './cave-plants.js'
 // of him (cave-plants.js: the greenery — on the tops, and moss and vines
 // hanging under the ceilings), cut away wherever a plant painted into the rock lies over
 // one (Plants.inRock: the low greenery grows behind the tall plants and
-// their flowers, though in front of the hero); and, as they are painted in the
-// terrain (not darkened), the plants behind him that stand up out of the
-// soil or a wall (Plants.upAndOut: drawn again over what walks behind
-// them, between the terrain and the hero). All are baked once per page
+// their flowers); and, as they are painted in the terrain (not darkened),
+// those plants painted into the rock (Plants.inRock: drawn again over the
+// hero and what walks behind them). All are baked once per page
 // into one atlas (each in its own cell, clipped to it; a plant's cell is
 // its box and PLANT_PAD px round it), loaded once per live k; each part
 // is drawn apart (FRONT_PART), so a level lays each where it belongs.
 //
 export const FRONT_PART = { STONES: 'stones', PLANTS: 'plants', ROCK_PLANTS: 'rockPlants' }
-const SPRITE = 'cave0-front-v10'
+const SPRITE = 'cave0-front-v11'
 const GRAIN_SEED = 9600
 const COLOR = CAVE_CFG.front
 //
@@ -64,9 +63,9 @@ export function create(k) {
 }
 
 /**
- * Draws one part (FRONT_PART: the stones, the plants in front of the hero
- * unless inst.plants is off — the layers panel hides them —, or the
- * standing plants behind him) where the window overlaps it.
+ * Draws one part (FRONT_PART: the stones, the low plants in front of the
+ * hero unless inst.plants is off — the layers panel hides them —, or the
+ * plants painted into the rock) where the window overlaps it.
  * @param {Object} inst - Front stones instance
  * @param {{left: number, top: number, right: number, bottom: number}} view - Visible world rect
  * @param {string} part - One of FRONT_PART
@@ -116,22 +115,21 @@ function cellLayer(cell) {
 }
 //
 // Every front stone and plant in its own cell of one canvas (world px),
-// shaded toward the room's dark — then the standing plants behind the
-// hero, as the terrain has them — and grained; each cell's world rect and
+// shaded toward the room's dark — then the plants painted into the rock,
+// as the terrain has them — and grained; each cell's world rect and
 // quad.
 //
 function bakeAtlas() {
-  const shelves = { ax: CELL_GAP, ay: CELL_GAP, shelf: 0 }
   const cells = Platform.frontStones().map(stone => {
     const w = Math.ceil(Atlas.widthAt(stone.name, stone.h) * CELL_W_SHARE)
     const up = Math.ceil(stone.h * CELL_UP)
-    return { stone, part: FRONT_PART.STONES, ...shelve(shelves, w, up + CELL_DOWN), x: Math.round(stone.x - w / 2), y: Math.round(stone.foot - up) }
+    return { stone, part: FRONT_PART.STONES, w, h: up + CELL_DOWN, x: Math.round(stone.x - w / 2), y: Math.round(stone.foot - up) }
   })
-  const plantCells = Plants.frontPlants().map(plant => plantCell(shelves, plant, FRONT_PART.PLANTS))
-  const rockCells = Plants.upAndOut().map(plant => plantCell(shelves, plant, FRONT_PART.ROCK_PLANTS))
+  const plantCells = Plants.frontPlants().map(plant => plantCell(plant, FRONT_PART.PLANTS))
+  const rockCells = Plants.inRock().map(plant => plantCell(plant, FRONT_PART.ROCK_PLANTS))
   const canvas = document.createElement('canvas')
   canvas.width = ATLAS_W
-  canvas.height = shelves.ay + shelves.shelf + CELL_GAP
+  canvas.height = shelveAll([...cells, ...plantCells, ...rockCells])
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   cells.forEach((cell, i) => paintCell(ctx, cell, i))
   plantCells.forEach(cell => paintPlantCell(ctx, cell))
@@ -207,25 +205,36 @@ function perchesOf(data, w, cell) {
 //
 // A plant's cell (its box and PLANT_PAD px round it) on the shelves.
 //
-function plantCell(shelves, plant, part) {
+function plantCell(plant, part) {
   const x = Math.floor(plant.box.x1) - PLANT_PAD
   const y = Math.floor(plant.box.y1) - PLANT_PAD
-  return { plant, part, ...shelve(shelves, Math.ceil(plant.box.x2) + PLANT_PAD - x, Math.ceil(plant.box.y2) + PLANT_PAD - y), x, y }
+  return { plant, part, w: Math.ceil(plant.box.x2) + PLANT_PAD - x, h: Math.ceil(plant.box.y2) + PLANT_PAD - y, x, y }
 }
 //
-// The next free cell of w × h on the atlas's shelves (a new shelf once the
-// row is full); its place on the atlas.
+// Every cell's place on the atlas's shelves, the tallest first (a shelf
+// then holds cells of near its own height: the atlas stays under the
+// 2048 px a phone's GPU takes); the atlas's height.
 //
-function shelve(shelves, w, h) {
-  if (shelves.ax + w + CELL_GAP > ATLAS_W) {
+function shelveAll(cells) {
+  const shelves = { ax: CELL_GAP, ay: CELL_GAP, shelf: 0 }
+  const tallFirst = [...cells].sort((a, b) => b.h - a.h)
+  tallFirst.forEach(cell => shelve(shelves, cell))
+  return shelves.ay + shelves.shelf + CELL_GAP
+}
+//
+// A cell at the next free place on the shelves (a new shelf once the row
+// is full).
+//
+function shelve(shelves, cell) {
+  if (shelves.ax + cell.w + CELL_GAP > ATLAS_W) {
     shelves.ax = CELL_GAP
     shelves.ay += shelves.shelf + CELL_GAP
     shelves.shelf = 0
   }
-  const cell = { ax: shelves.ax, ay: shelves.ay, w, h }
-  shelves.ax += w + CELL_GAP
-  shelves.shelf = Math.max(shelves.shelf, h)
-  return cell
+  cell.ax = shelves.ax
+  cell.ay = shelves.ay
+  shelves.ax += cell.w + CELL_GAP
+  shelves.shelf = Math.max(shelves.shelf, cell.h)
 }
 //
 // A plant drawn at its world place shifted into its cell (clipped to it);

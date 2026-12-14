@@ -367,6 +367,7 @@ const HALF = 0.5
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
  * @param {Array<Object>} cfg.runners - The cave's runners (they feed on its litter)
+ * @param {{x1: number, y1: number, x2: number, y2: number}|null} [cfg.stakes] - The box the stakes stand in (Stakes.span): the woodlice reaching into it are drawn by onDrawAmongStakes, not onDraw
  * @param {(x: number, y: number) => void} [cfg.onFight] - A newt has bitten another one there
  * @param {(x: number, y: number, fromX: number) => void} [cfg.onBiteHero] - A newt has bitten the hero there (he dies), coming at him from fromX (its neck's world X)
  * @param {(x: number, y: number, strength: number) => void} [cfg.onCrunch] - A newt's jaws crunch a runner, or a piece of a woodlouse, there (1: the bite, the piece torn off; less: a chew)
@@ -402,6 +403,7 @@ export function create(cfg) {
     lice: [],
     newts: [],
     runners: cfg.runners,
+    stakes: cfg.stakes ?? null,
     roachHunger: [],
     roachAt: 0,
     roachIn: ROACH_EVERY,
@@ -504,7 +506,8 @@ export function onUpdate(inst, dt, now) {
 /**
  * Draws what of the world is in sight (all from one atlas) behind the
  * hero: the litter, the worms, the woodlice, the aphids (the newts are
- * drawn in front of him: onDrawNewts).
+ * drawn in front of him: onDrawNewts; the woodlice among the stakes
+ * behind the stakes: onDrawAmongStakes).
  * @param {Object} inst - The world
  * @param {{left: number, top: number, right: number, bottom: number}} view - World rect in sight
  */
@@ -515,9 +518,32 @@ export function onDraw(inst, view) {
   const shown = inst.shown
   for (let i = 0; i < inst.litter.length; i++) drawLitter(inst, inst.litter[i], view)
   for (let i = 0; i < inst.worms.length && shown.worm; i++) Worm.onDraw(inst.worms[i], k, inst.parts, view)
-  for (let i = 0; i < inst.lice.length && shown.louse; i++) inst.lice[i].coiled || Woodlouse.onDraw(inst.lice[i], k, inst.parts, view)
+  for (let i = 0; i < inst.lice.length && shown.louse; i++) inst.lice[i].coiled || isAmongStakes(inst, inst.lice[i]) || Woodlouse.onDraw(inst.lice[i], k, inst.parts, view)
   for (let i = 0; i < inst.aphids.length && shown.glowAphid; i++) Aphid.onDraw(inst.aphids[i], k, inst.parts, view, inst.time)
   inst.stats.drawMs += (performance.now() - started - inst.stats.drawMs) * PERF_EASE
+}
+
+/**
+ * Draws the woodlice among the stakes (any of them in the box they stand
+ * in: stakesDepth; the level lays them behind the stakes).
+ * @param {Object} inst - The world
+ * @param {{left: number, top: number, right: number, bottom: number}} view - World rect in sight
+ */
+export function onDrawAmongStakes(inst, view) {
+  if (!inst.parts || !inst.shown.louse) return
+  for (let i = 0; i < inst.lice.length; i++) isAmongStakes(inst, inst.lice[i]) && Woodlouse.onDraw(inst.lice[i], inst.k, inst.parts, view)
+}
+
+/**
+ * How far a woodlouse reaches in among the stakes — into the box they
+ * stand in (cfg.stakes), px; under 0 out of it (how far it is from
+ * reaching it), -Infinity for one a stalk-eye holds or with no stakes.
+ * @param {Object} inst - The world
+ * @param {Object} louse - Woodlouse
+ * @returns {number}
+ */
+export function stakesDepth(inst, louse) {
+  return inst.stakes && !louse.coiled ? Woodlouse.depthIn(louse, inst.stakes) : -Infinity
 }
 
 /**
@@ -2729,4 +2755,11 @@ function drawLitter(inst, litter, view) {
 function drawNewt(inst, newt, view) {
   Newt.onDraw(newt, inst.k, inst.parts, view)
   Newt.drawStripe(newt, inst.k, inst.parts, inst.stripe, view)
+}
+//
+// A woodlouse is among the stakes (drawn behind them) once any of it is in
+// their box.
+//
+function isAmongStakes(inst, louse) {
+  return stakesDepth(inst, louse) > 0
 }

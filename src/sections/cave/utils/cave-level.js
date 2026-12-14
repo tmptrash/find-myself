@@ -254,7 +254,8 @@ const PAGE_HIDE = 'pagehide'
 // plant (behind the soil while its head is
 // under the water, in front of it once out),
 // the runner insects (behind the soil
-// and its plants: they run behind the leaves), the stakes in the stakes'
+// and its plants: they run behind the leaves), the woodlice rolled down
+// among the stakes, the stakes in the stakes'
 // hall and the depths' stone (behind the soil and its grass too: their
 // feet sunk in them), terrain, the lake water,
 // what is on its surface (the fish's splashes, the water striders), the
@@ -295,10 +296,15 @@ const Z_LAKE_SURFACE = Z_WORLD + 0.7
 // and over the hero (Z_ROCK_PLANTS, cave-front.js); only a newt biting
 // him draws in front of him (Z_HELD: seen at it). A woodlouse glowing of
 // the glowing pool lays its glow under them all (Z_LICE_GLOW): the light
-// lies round it, never washed over it.
+// lies round it, never washed over it. A woodlouse rolled down among the
+// stakes goes behind them (Z_LICE_STAKES), its glow under it there
+// (Z_LICE_STAKES_GLOW, going there as it comes to them) — and so behind
+// the soil their feet are sunk in.
 //
 const Z_ECO = Z_WORLD + 0.75
 const Z_LICE_GLOW = Z_ECO - 0.005
+const Z_LICE_STAKES = Z_STAKES - 0.0005
+const Z_LICE_STAKES_GLOW = Z_STAKES - 0.001
 const Z_NEWTS = Z_TERRAIN + 0.02
 //
 // The climber (cave-haggy.js) draws in front of everything that stands in
@@ -382,7 +388,9 @@ const GNAW_LOUD = 0.9
 //
 // A woodlouse is dipped in the glowing pool with its lower half in the
 // liquid (LOUSE_DIP px under its middle); glowing of it, a soft glow lies
-// round it, under it (LOUSE_GLOW_R px, LOUSE_GLOW strong). Coming
+// round it, under it (LOUSE_GLOW_R px, LOUSE_GLOW strong; going behind
+// the stakes over its last LOUSE_GLOW_IN px to them — its own length).
+// Coming
 // into the water it rocks it (LOUSE_SPLASH), and moving in it leaves a
 // wake (LOUSE_WAKE of a splash for every px it goes, LOUSE_WAKE_MOST a
 // frame at the most). The hero is on the stakes with his feet among them
@@ -395,6 +403,7 @@ const LOUSE_WAKE = 0.006
 const LOUSE_WAKE_MOST = 0.06
 const LOUSE_GLOW_R = 46
 const LOUSE_GLOW = 0.55
+const LOUSE_GLOW_IN = 44
 const STAKE_HALF = 12
 //
 // The glowing pool poisons the hero: a foot of his in it (either foot,
@@ -1229,7 +1238,7 @@ function build(k, opts) {
     fps: null,
     lifeEye: null
   }
-  inst.eco = Eco.create({ k, runners: inst.runners, onFight: (x, y) => onNewtFight(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y, fromX) => onNewtBiteHero(inst, x, y, fromX), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength) => onNewtCrunch(inst, x, y, strength), kept: kept?.eco, wayOpen: get(KEY_GUARD_BLIND, false), pitGnawed: inst.pitDry, onGnawed: () => onPitGnawed(inst), onBite: (x, y) => onPitBite(inst, x, y), onGnaw: (x, y) => onPitGnaw(inst, x, y), onChew: (x, y) => onPitChew(inst, x, y) })
+  inst.eco = Eco.create({ k, runners: inst.runners, stakes: Stakes.span(), onFight: (x, y) => onNewtFight(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y, fromX) => onNewtBiteHero(inst, x, y, fromX), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength) => onNewtCrunch(inst, x, y, strength), kept: kept?.eco, wayOpen: get(KEY_GUARD_BLIND, false), pitGnawed: inst.pitDry, onGnawed: () => onPitGnawed(inst), onBite: (x, y) => onPitBite(inst, x, y), onGnaw: (x, y) => onPitGnaw(inst, x, y), onChew: (x, y) => onPitChew(inst, x, y) })
   inst.darkLift = darkWant(inst)
   inst.stone = createStone(inst)
   Fireflies.setNest(inst.fireflies, Lantern.holes(inst.lantern))
@@ -2801,13 +2810,19 @@ function glowersOf(inst) {
 // A woodlouse glowing of the pool: a soft glow round it (LOUSE_GLOW_R px,
 // LOUSE_GLOW strong, as far as its light is up) under it (Z_LICE_GLOW: the
 // woodlouse itself drawn over it as it is, lit by its own lamp in the
-// dark) — none while the layers panel hides the woodlice.
+// dark). One coming to the stakes takes its glow behind them
+// (Z_LICE_STAKES_GLOW: `behind`) over its last LOUSE_GLOW_IN px to them
+// (Eco.stakesDepth), all of it there by the time it goes behind them
+// itself: no jump of the light as it rolls in among them, its glow never
+// over it. None while the layers panel hides the woodlice.
 //
-function drawLiceGlow(inst) {
+function drawLiceGlow(inst, behind) {
   const lice = shows(inst, Layers.LAYER.LOUSE) ? inst.eco.lice : NO_PREY
   for (let i = 0; i < lice.length; i++) {
     const louse = lice[i]
-    louse.live && louse.lit > 0 && Glow.drawGlow(inst.k, louse.x, louse.y, LOUSE_GLOW_R, inst.louseGlow, LOUSE_GLOW * louse.lit)
+    if (!louse.live || louse.lit <= 0) continue
+    const share = Math.max(0, Math.min(1, 1 + Eco.stakesDepth(inst.eco, louse) / LOUSE_GLOW_IN))
+    Glow.drawGlow(inst.k, louse.x, louse.y, LOUSE_GLOW_R, inst.louseGlow, LOUSE_GLOW * louse.lit * (behind ? share : 1 - share))
   }
 }
 //
@@ -3977,7 +3992,9 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_HERO_FLIES), { draw: () => Stink.onDraw(inst.stink, inst.drawView) }])
   k.add([k.z(Z_POOL), { draw: () => GlowPool.onDraw(inst.glowPool, inst.drawView) }])
   k.add([k.z(Z_OVER_DARK), { draw: () => GlowPool.onDrawGlow(inst.glowPool) }])
-  k.add([k.z(Z_LICE_GLOW), { draw: () => drawLiceGlow(inst) }])
+  k.add([k.z(Z_LICE_GLOW), { draw: () => drawLiceGlow(inst, false) }])
+  k.add([k.z(Z_LICE_STAKES_GLOW), { draw: () => drawLiceGlow(inst, true) }])
+  k.add([k.z(Z_LICE_STAKES), { draw: () => Eco.onDrawAmongStakes(inst.eco, inst.drawView) }])
   k.add([k.z(Z_HERO_SEEN), { draw: () => drawHeroSeen(inst) }])
   k.add([k.z(Z_HERO_SEEN), { draw: () => drawTakenSeen(inst) }])
   k.add([k.z(Z_HERO_SEEN), { draw: () => DeathFireflies.onDrawOver(inst.deathFlies, (x, y) => Math.max(0, HERO_SEEN - Dark.lightAt(inst.dark, x, y))) }])

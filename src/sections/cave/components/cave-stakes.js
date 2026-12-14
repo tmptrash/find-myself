@@ -26,7 +26,9 @@ import * as Layout from '../utils/cave-layout.js'
 // TUFT_H..+RANGE px tall). Baked once per live k as one sprite (grained,
 // PAD px round the field), drawn in the world behind the soil (their feet
 // in it, its lumps and stones over them) and under the dark: in the dark
-// of their hall they are not seen till something lights them.
+// of their hall they are not seen till something lights them. A woodlouse
+// rolled down among them is drawn behind them (span: the level lays it
+// there), never over them.
 //
 // A body is on them (hits) when its feet have come HIT_IN px down past the
 // point of a stake standing under it (within its half width and HIT_WIDE
@@ -87,12 +89,22 @@ let field = null
 export function create(cfg) {
   const { k } = cfg
   field ??= layOut()
-  const { stakes } = field
-  const top = Math.min(...stakes.map(stake => stake.tipY))
-  const bottom = Math.max(...stakes.map(stake => stake.y))
-  const box = { x1: Layout.STAKES.x1 - PAD, y1: Math.floor(top) - PAD, x2: Layout.STAKES.x2 + PAD, y2: Math.ceil(bottom) + PAD }
+  const { stakes, span } = field
+  const box = { x1: Layout.STAKES.x1 - PAD, y1: Math.floor(span.y1) - PAD, x2: Layout.STAKES.x2 + PAD, y2: Math.ceil(span.y2) + PAD }
   bake(k, box)
   return { k, stakes, at: k.vec2(box.x1, box.y1) }
+}
+
+/**
+ * The box the stakes stand in (world px; laid out once per page, no k
+ * needed): from the left end of the leftmost foot or point to the right
+ * end of the rightmost one, from the tallest point down to the lowest
+ * foot.
+ * @returns {{x1: number, y1: number, x2: number, y2: number}}
+ */
+export function span() {
+  field ??= layOut()
+  return field.span
 }
 
 /**
@@ -122,7 +134,7 @@ export function onDraw(inst) {
 //
 // The stakes along the field (see GAP) — each with its foot on the soil,
 // its point, its width and the grooves up it —, the stones and the tufts
-// at their feet.
+// at their feet, the box the stakes stand in (see span).
 //
 function layOut() {
   const rng = createSeededRandom(SEED)
@@ -144,7 +156,13 @@ function layOut() {
     tufts.push({ x, y: Ground.topAt(floor, x) + STONE_SINK, blades })
   }
   stakes.sort((a, b) => b.h - a.h)
-  return { stakes, stones, tufts }
+  const span = {
+    x1: Math.min(...stakes.map(stake => Math.min(stake.x - stake.w * HALF, stake.tipX))),
+    y1: Math.min(...stakes.map(stake => stake.tipY)),
+    x2: Math.max(...stakes.map(stake => Math.max(stake.x + stake.w * HALF, stake.tipX))),
+    y2: Math.max(...stakes.map(stake => stake.y))
+  }
+  return { stakes, stones, tufts, span }
 }
 //
 // The field's picture, baked for this k.

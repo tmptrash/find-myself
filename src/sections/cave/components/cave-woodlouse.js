@@ -949,6 +949,20 @@ export function isBall(inst) {
 }
 
 /**
+ * How far it reaches into a box (px; under 0 out of it: how far it is
+ * from reaching it) — its body's half length round its middle either way,
+ * stretched out or curled: the least of its overlaps with the box across
+ * and up.
+ * @param {Object} inst - Woodlouse
+ * @param {{x1: number, y1: number, x2: number, y2: number}} box - World box
+ * @returns {number}
+ */
+export function depthIn(inst, box) {
+  const half = LEN * HALF
+  return Math.min(inst.x + half - box.x1, box.x2 - inst.x + half, inst.y + half - box.y1, box.y2 - inst.y + half)
+}
+
+/**
  * Whether it is at the stalk-eye's root in the pit, gnawing it (see
  * gnaw).
  * @param {Object} inst - Woodlouse

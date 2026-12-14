@@ -54,7 +54,12 @@ import * as Surface from '../utils/cave-surface.js'
 // inside the soil (never narrower than where the stalactite meets it),
 // wandering up to STONE_WANDER px either way (over STONE_WANDER_LEN px),
 // its sides bulging in lobes by up to STONE_LOBE px (over STONE_LOBE_LEN
-// px), lumpy by up to STONE_LUMP px (over STONE_LUMP_LEN px) and
+// px), lumpy by up to STONE_LUMP px (over STONE_LUMP_LEN px), then cut
+// into flat facets as a broken rock's sides are (no smooth curve: a corner
+// every STONE_FACET..+RANGE rows up either side, pushed out by
+// STONE_JAG_MIN..1 of STONE_JAG px — or in, STONE_IN_SHARE of the time —
+// as much less as the stone is narrower there than at its widest (its
+// stalactite's tip all but straight): sharp, straight between) and
 // ragged by up to STONE_RAG px (over STONE_RAG_LEN px: no ruler line,
 // never under STONE_LEAST_W px wide) — filled with the middles of the
 // cave's stones laid in courses like a dry wall (STONE_CROP of each cut
@@ -63,17 +68,19 @@ import * as Surface from '../utils/cave-surface.js'
 // half a stone), rounded by a shade down its sides (`stoneShade`,
 // STONE_SHADE strong), edged STONE_EDGE px in `stoneEdge`, washed in
 // `crystal` (CRYSTAL_WASH) and lit up, whole over the dark (no see-through
-// stone: baked STONE_BAKE times finer, once per live k, grained). Round its top
-// it breaks up into smaller stones: CRYSTALS_OVER.count of them in the
-// soil, strewn all round it (overSpots: in an oval about its top, `up` px
-// over it and `side` px out past its widest row either way, down to
-// `below` of its body's height under its top — more of them near it, the
-// way out to the power `skew`), each CRYSTAL_H..+RANGE px tall, out at the
-// oval's rim CRYSTAL_FAR_SHRINK of that smaller — every one wholly inside
+// stone: baked STONE_BAKE times finer, once per live k, grained). Round its
+// body it breaks up into smaller stones: CRYSTALS_OVER.count of them in the
+// soil, strewn all round it (overSpots: off a point of its sides or top —
+// from `from` of its rows up — straight away from its middle, `out` px and
+// up to `reach` px more — more of them near it, the way out to the power
+// `skew`), each CRYSTAL_H..+RANGE px tall, out at `reach`
+// CRYSTAL_FAR_SHRINK of that smaller — every one wholly inside
 // the soil, CRYSTAL_IN px of it round the stone at the least on every row
 // it covers (none under CRYSTAL_LEAST px), none within CRYSTAL_GAP px of
-// another or of the big stone (seen through one another, their overlaps
-// showed) — any of the cave's rocks, rounded by the big stone's shade,
+// the big stone nor within the gap of its own spot of another (seen
+// through one another, their overlaps showed) — the gap from GAP_NEAR px by
+// the big stone to GAP_FAR out at `reach`: close by it they lie close
+// together, the farther out the farther apart — any of the cave's rocks, rounded by the big stone's shade,
 // washed in `crystal` (CRYSTAL_WASH) and lit up, whole over the dark
 // (baked once per live k, grained), a glow round each
 // (CRYSTAL_GLOW_R px, CRYSTAL_GLOW strong); soft glows down the
@@ -128,7 +135,13 @@ const STONE_LUMP_LEN = 11
 const STONE_LOBE = 13
 const STONE_LOBE_LEN = 34
 const STONE_LUMP_SEED = 7851
-const STONE_RAG = 1.5
+const STONE_FACET = 8
+const STONE_FACET_RANGE = 17
+const STONE_JAG = 12
+const STONE_JAG_MIN = 0.3
+const STONE_IN_SHARE = 0.4
+const STONE_FACET_SEED = 7853
+const STONE_RAG = 0.8
 const STONE_RAG_LEN = 5
 const STONE_RAG_SEED = 7843
 const STONE_LEAST_W = 1
@@ -143,7 +156,9 @@ const STONE_GRAIN_SEED = 7848
 const STONE_SPRITE = 'cave0-glow-stalactite'
 const STONE_LOOK = 160
 const TRANSPARENT = '00'
-const CRYSTALS_OVER = { count: 14, up: 110, side: 36, below: 0.45, skew: 1.5, tries: 40, seed: 7834 }
+const CRYSTALS_OVER = { count: 24, from: 0.4, out: 14, reach: 100, skew: 2.2, tries: 40, seed: 7834 }
+const GAP_NEAR = 1
+const GAP_FAR = 20
 const CRYSTAL_IN = 1
 const CRYSTAL_GAP = 3
 const CRYSTAL_LEAST = 6
@@ -406,7 +421,32 @@ function addVein(rows) {
     keepInSoil(row, x, join)
     row.x2 - row.x1 >= STONE_LEAST_W && rows.push(row)
   }
+  const rng = createSeededRandom(STONE_FACET_SEED)
+  const widest = Math.max(...rows.map(row => row.x2 - row.x1))
+  facet(rows, 'x1', -1, rng, widest)
+  facet(rows, 'x2', 1, rng, widest)
   rows.forEach(roughen)
+}
+//
+// One side of the stone (`key` its rows' edge, `out` the way out) cut into
+// flat facets (see STONE_FACET): corners up it at uneven steps, each moved
+// out or in (the less where it is narrower than its `widest`), the rows
+// between laid straight from one to the next; its tip and its top stay
+// where they are.
+//
+function facet(rows, key, out, rng, widest) {
+  const last = rows.length - 1
+  let from = 0
+  let fromX = rows[0][key]
+  while (from < last) {
+    const to = Math.min(last, from + STONE_FACET + Math.floor(rng() * STONE_FACET_RANGE))
+    const way = rng() < STONE_IN_SHARE ? -1 : 1
+    const jag = way * (STONE_JAG_MIN + rng() * (1 - STONE_JAG_MIN)) * STONE_JAG * (rows[to].x2 - rows[to].x1) / widest
+    const toX = rows[to][key] + (to < last ? out * jag : 0)
+    for (let i = from + 1; i <= to; i++) rows[i][key] = fromX + (toX - fromX) * (i - from) / (to - from)
+    from = to
+    fromX = toX
+  }
 }
 //
 // How far one side of the stone's body reaches out from its middle `u` of
@@ -548,39 +588,44 @@ function layCrystals(k, stone) {
   const spots = overSpots(stone)
   for (let i = 0; i < spots.length && crystals.length < CRYSTALS_OVER.count; i++) {
     const crystal = crystalAt(rng, names, stone.top, spots[i], crystals.length)
-    crystal && isClear(crystal, crystals, stone) && crystals.push(crystal)
+    crystal && isClear(crystal, crystals, stone, spots[i].r) && crystals.push(crystal)
   }
   crystalsFor.has(k) || crystals.forEach(crystal => bakeCrystal(k, crystal))
   crystalsFor.add(k)
   return crystals
 }
 //
-// Where the stones round the stalactite's stone's top may lie (see
-// CRYSTALS_OVER): spots in an oval about its top, each `up` px over it
-// (negative: under it), `dx` px across and `r` of the way out to the
-// oval's rim — more than are needed, tried in turn.
+// Where the stones round the stalactite's stone may lie (see
+// CRYSTALS_OVER): spots off its sides and top, each `up` px over its top
+// (negative: under it), `dx` px across from it and `r` of the way out to
+// `reach` — more than are needed, tried in turn.
 //
 function overSpots(stone) {
   const o = CRYSTALS_OVER
   const rng = createSeededRandom(o.seed)
-  const widest = Math.max(...stone.rows.map(row => row.x2 - row.x1)) * HALF
-  const down = stone.h * o.below
+  const rows = stone.rows
+  const first = Math.floor(rows.length * o.from)
+  const mid = { x: stone.top.x, y: (rows[first].y + stone.top.y) * HALF }
   const spots = []
   for (let n = 0; n < o.count * o.tries; n++) {
-    const a = rng() * TAU
+    const row = rows[first + Math.floor(rng() * (rows.length - first))]
+    const ex = rng() < HALF ? row.x1 : row.x2
+    const away = Math.hypot(ex - mid.x, row.y - mid.y) || 1
     const r = Math.pow(rng(), o.skew)
-    const up = Math.sin(a) * r * (Math.sin(a) > 0 ? o.up : down)
-    spots.push({ up, dx: Math.cos(a) * r * (widest + o.side), r })
+    const d = o.out + r * o.reach
+    spots.push({ up: stone.top.y - (row.y + (row.y - mid.y) / away * d), dx: ex + (ex - mid.x) / away * d - stone.top.x, r })
   }
   return spots
 }
 //
-// Whether a stone round the stalactite's stone keeps CRYSTAL_GAP px clear
-// of it and of every one laid before it (their boxes).
+// Whether a stone round the stalactite's stone, `r` of the way out to the
+// oval's rim, keeps CRYSTAL_GAP px clear of it and its spot's gap (see
+// GAP_NEAR) clear of every one laid before it (their boxes).
 //
-function isClear(crystal, laid, stone) {
+function isClear(crystal, laid, stone, r) {
+  const near = crystalBox(crystal, GAP_NEAR + (GAP_FAR - GAP_NEAR) * r)
+  if (laid.some(other => overlaps(near, crystalBox(other, 0)))) return false
   const box = crystalBox(crystal, CRYSTAL_GAP)
-  if (laid.some(other => overlaps(box, crystalBox(other, 0)))) return false
   return stone.rows.every(row => row.y < box.y1 || row.y > box.y2 || row.x2 < box.x1 || row.x1 > box.x2)
 }
 function crystalBox(crystal, pad) {

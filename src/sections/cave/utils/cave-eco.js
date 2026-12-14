@@ -201,6 +201,12 @@ const NEWT_R = 9
 const REACH_UP = 26
 const TOUCH = 34
 const NOSE_TOUCH = 8
+//
+// A newt biting the hero comes at him from where its neck is
+// (NECK_AT of the way from its tail to its head): its nose, snapped into
+// him, may lie past his middle.
+//
+const NECK_AT = 0.75
 const LOUSE_BITE = 9
 const LOUSE_DIP = 24
 const FEEL = 0.08
@@ -363,7 +369,7 @@ const HALF = 0.5
  * @param {Object} cfg.k - Kaplay instance
  * @param {Array<Object>} cfg.runners - The cave's runners (they feed on its litter)
  * @param {(x: number, y: number) => void} [cfg.onFight] - A newt has bitten another one there
- * @param {(x: number, y: number) => void} [cfg.onBiteHero] - A newt has bitten the hero there (he dies)
+ * @param {(x: number, y: number, fromX: number) => void} [cfg.onBiteHero] - A newt has bitten the hero there (he dies), coming at him from fromX (its neck's world X)
  * @param {(x: number, y: number, strength: number) => void} [cfg.onCrunch] - A newt's jaws crunch a runner, or a piece of a woodlouse, there (1: the bite, the piece torn off; less: a chew)
  * @param {(x: number, y: number, speed: number) => void} [cfg.onThud] - A woodlouse in sight (and shown) falling has hit the ground there at `speed` px/s
  * @param {(x: number, y: number, speed: number) => void} [cfg.onStep] - A foot of a newt in sight (and shown) has come down there, the newt going at `speed` px/s (no oftener than STEP_GAP s a newt)
@@ -1985,7 +1991,7 @@ function biteHero(inst, newt) {
   inst.biter = newt
   Newt.bitHero(newt)
   const nose = Newt.noseOf(newt)
-  inst.onBiteHero?.(nose.x, nose.y)
+  inst.onBiteHero?.(nose.x, nose.y, newt.xs[Math.round((newt.xs.length - 1) * NECK_AT)])
 }
 //
 // A newt's footfall, told to who hears it — no oftener than STEP_GAP s.

@@ -9,7 +9,10 @@ import * as Hero from './hero.js'
 // over PINCH_SPREAD px above and below it — and bulging out BULGE of his
 // width BULGE_UP px over it, pressed up out of the bite (as much more as he
 // is squeezed, at PINCH: all of BULGE); squeezed from both sides (side 0)
-// or dented in from one (side -1 / 1: his other side kept where it is);
+// or dented in from one (side -1 / 1: his whole body there pushed off
+// that side — the dent pinched in from it, the bulge pressed out the other
+// way — so he bends away from the biter, hollow on its side: the bulge
+// swelling toward it bent him the other way, his hollow off the bite);
 // each band BAND_OVERLAP px over the next (no seam shows between them); his
 // legs as ever — dangling, or standing on the ground `groundY` px under his
 // centre. In a funnel (`funnel`: `bite` its rim) it is his body under the
@@ -160,7 +163,7 @@ export function drawDented(inst, sprite, bite, squeeze, side, groundY, funnel = 
   for (let b = 0; b < BANDS; b++) {
     const y = top + (b + HALF) * h
     const wide = bandWide(y, bite, squeeze, funnel)
-    inst.pos.x = side * w * (wide - 1) * HALF
+    inst.pos.x = -side * w * Math.abs(wide - 1) * HALF
     inst.pos.y = y
     k.drawSprite({ sprite, quad: inst.quads[b], width: w * wide, height: h + BAND_OVERLAP, pos: inst.pos, anchor: 'center', shader: look?.shader, uniform: Hero.framedUniform(k, look, sprite) })
   }

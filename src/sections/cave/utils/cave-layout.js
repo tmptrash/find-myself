@@ -474,6 +474,12 @@ export const THORN_SHOOTERS = [
   { x: 1800, on: 'passage', scale: STALK_EYE_SCALE, seed: 4251 }
 ]
 //
+// The corridor's left end, past its left thorn shooter, where the shaft
+// goes down to the depths (the layers panel's "last corridor" box
+// unticked puts the hero there).
+//
+export const CORRIDOR_LEFT_END = { on: 'passage', x: SHAFT_X }
+//
 // Till the aphids come by the chamber's stalk-eye into the corridor and
 // light it (cave-level.js: its dark lifted HAGGY_FREE), the climber keeps
 // to the corridor between the right thorn shooter and that stalk-eye's

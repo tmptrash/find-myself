@@ -1134,7 +1134,7 @@ function build(k, opts) {
     graceUntil: 0,
     rightBank: false,
     crossedLake: false,
-    beforeLake: false,
+    heroSpot: null,
     deathX: 0,
     deathY: 0,
     lakeDeath: false,
@@ -1211,7 +1211,7 @@ function build(k, opts) {
     fps: null,
     lifeEye: null
   }
-  inst.eco = Eco.create({ k, runners: inst.runners, onFight: (x, y) => onNewtFight(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y) => onNewtBiteHero(inst, x, y), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength) => onNewtCrunch(inst, x, y, strength), kept: kept?.eco, wayOpen: get(KEY_GUARD_BLIND, false), pitGnawed: inst.pitDry, onGnawed: () => onPitGnawed(inst), onBite: (x, y) => onPitBite(inst, x, y), onGnaw: (x, y) => onPitGnaw(inst, x, y), onChew: (x, y) => onPitChew(inst, x, y) })
+  inst.eco = Eco.create({ k, runners: inst.runners, onFight: (x, y) => onNewtFight(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y, fromX) => onNewtBiteHero(inst, x, y, fromX), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength) => onNewtCrunch(inst, x, y, strength), kept: kept?.eco, wayOpen: get(KEY_GUARD_BLIND, false), pitGnawed: inst.pitDry, onGnawed: () => onPitGnawed(inst), onBite: (x, y) => onPitBite(inst, x, y), onGnaw: (x, y) => onPitGnaw(inst, x, y), onChew: (x, y) => onPitChew(inst, x, y) })
   inst.darkLift = darkWant(inst)
   inst.stone = createStone(inst)
   Fireflies.setNest(inst.fireflies, Lantern.holes(inst.lantern))
@@ -1313,7 +1313,7 @@ function build(k, opts) {
   setMovingLines(inst)
   spawnHero(inst, startPose(inst))
   createHud(inst)
-  inst.layers = Layers.create({ k, level: inst, onLines: () => setMovingLines(inst), onBeforeLake: on => putBeforeLake(inst, on), onCount: (key, n) => setKindCount(inst, key, n) })
+  inst.layers = Layers.create({ k, level: inst, onLines: () => setMovingLines(inst), onPlace: (spot, on) => placeHero(inst, spot, on), onCount: (key, n) => setKindCount(inst, key, n) })
   inst.layers && setMovingLines(inst)
   initTouchInput(k)
   TouchControls.create(k, { opacity: CONTROLS_OPACITY })
@@ -3219,28 +3219,42 @@ function updateRespawn(inst) {
   inst.dead = false
 }
 //
-// Where he comes back: at the level's start while the layers panel's
-// "before lake" box says so, by the lake after a death in it, else where
-// he last stood safe.
+// Where he comes back: where a hero's box of the layers panel is ticked
+// (spotPose), by the lake after a death in it, else where he last stood
+// safe.
 //
 function respawnPose(inst) {
-  if (inst.beforeLake) return entryPose()
+  if (inst.heroSpot) return spotPose(inst.heroSpot, true)
   return inst.lakeDeath ? lakeBankPose(inst) : startPose(inst)
 }
 //
-// The layers panel's "before lake" box: ticked, he is put at the level's
-// start (under the roots' hole, before the lake); unticked, on the lake's
-// right bank — at once while he is in play (dead, sinking, in the trumpet
-// or held, he comes back where the box says when he respawns).
+// One of the layers panel's hero's boxes (Layers.HERO_SPOT) ticked or
+// unticked: he is put at its place or its other one (spotPose) — at once
+// while he is in play (dead, sinking, in the trumpet or held, he comes
+// back where the ticked box says when he respawns).
 //
-function putBeforeLake(inst, on) {
+function placeHero(inst, spot, on) {
   const char = inst.heroInst?.character
   const free = !inst.dead && !inst.drown && !inst.inTrumpet && Boolean(char?.exists?.())
-  inst.beforeLake = on
+  inst.heroSpot = on ? spot : null
   if (!free) return
-  const pose = on ? entryPose() : rightBankPose()
+  const pose = spotPose(spot, on)
   spawnHero(inst, pose)
   View.snapTo(inst.view, pose.x, pose.y)
+}
+//
+// A hero's box's place: "before lake" the level's start (under the roots'
+// hole), unticked the lake's right bank; "last corridor" by the glowing
+// pool in the depths (Layout.GLOW_POOL.backX), unticked the corridor's
+// left end, the way down into the depths (lastCorridorPose).
+//
+function spotPose(spot, on) {
+  if (spot === Layers.HERO_SPOT.BEFORE_LAKE) return on ? entryPose() : rightBankPose()
+  return lastCorridorPose(on)
+}
+function lastCorridorPose(on) {
+  const at = on ? Layout.GLOW_POOL : Layout.CORRIDOR_LEFT_END
+  return Ground.standPoseOn(Layout.PLATFORMS.find(p => p.id === at.on), on ? at.backX : at.x)
 }
 //
 // The hero's safe blinking moment after he comes back from a death.
@@ -3703,10 +3717,13 @@ function keepOffWalls(inst, char) {
 // The hero moved `dx` back across (out of a wall, off a side he walked
 // into): on a still floor he and his step go onto its line there too — his
 // step up that line as he walked in taken back whole (left over it, he
-// fell back down to it the next frame: he bobbed as he pressed on).
+// fell back down to it the next frame: he bobbed as he pressed on) — but
+// not while he rises: a jump taken pressing against the depths' stone was
+// put back down onto the floor frame after frame and came to nothing.
 //
 function moveBack(inst, char, dx) {
-  const p = (inst.rodeStep || char.isGrounded()) && !inst.stepPlatform?.moving ? inst.stepPlatform : null
+  const rising = (char.vel?.y ?? 0) < 0
+  const p = !rising && (inst.rodeStep || char.isGrounded()) && !inst.stepPlatform?.moving ? inst.stepPlatform : null
   const to = p ? Ground.walkOn(p, char.pos.x + dx) : null
   if (to === null) {
     Hero.shift(inst.heroInst, dx, 0)
@@ -4175,16 +4192,17 @@ function onHaggyGrip(inst, x, y) {
   Eco.beastGripped(inst.eco, x, y)
 }
 //
-// A hungry newt has bitten the hero (its jaws closed at x, y): a small wet
-// bite right by him; he is out of the world, dented where it bit him (see
-// HERO_BITTEN), then breaks into his fireflies and comes back behind
-// where it bit him (respawnBehind).
+// A hungry newt has bitten the hero (its jaws closed at x, y, it coming at
+// him from fromX): a small wet bite right by him; he is out of the world,
+// dented where it bit him from the side it came at him (see HERO_BITTEN;
+// its jaws, snapped into him, may lie past his middle), then breaks into
+// his fireflies and comes back behind where it bit him (respawnBehind).
 //
-function onNewtBiteHero(inst, x, y) {
+function onNewtBiteHero(inst, x, y, fromX) {
   const char = inst.heroInst?.character
   if (inst.dead || !char?.exists?.()) return
   CaveSound.playBite(inst.caveSound, FIGHT_LOUD)
-  const side = x < char.pos.x ? -1 : 1
+  const side = fromX < char.pos.x ? -1 : 1
   takeHero(inst, false)
   respawnBehind(inst)
   BittenHero.start(inst.bittenHero, inst.deathX, inst.deathY, y - inst.deathY, side)

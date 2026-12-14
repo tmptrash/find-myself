@@ -5,8 +5,9 @@ import * as Ground from '../utils/cave-ground.js'
 import * as Layout from '../utils/cave-layout.js'
 //
 // The stone in the depths (Layout.PIT_STONE): a big rock of the cave's
-// own kit (Atlas piece PIECE, H px tall — bigger than any stone lying
-// about, and shaded toward the room's dark only SHADE of what the front
+// own kit (Atlas piece PIECE — a flat-topped one of the field stones, a
+// top to stand on —, H px tall: bigger than any stone lying about, and
+// shaded toward the room's dark only SHADE of what the front
 // stones are: it stands out as a thing to move —, grained; baked once per
 // live k) lying on the floor's walking line, its foot SINK_IN px into it,
 // tilted as that line runs under it — both eased (FOOT_EASE, TILT_EASE a
@@ -33,8 +34,8 @@ import * as Layout from '../utils/cave-layout.js'
 // — nothing goes in or out there); sliding on there unpushed, it settles
 // in that hollow and stops; pushed on, it rises out of it again.
 //
-const PIECE = 'rock0'
-const H = 60
+const PIECE = 'field62'
+const H = 52
 const SHADE = 0.4
 const BODY_W = 0.82
 const TOP_ALPHA = 128

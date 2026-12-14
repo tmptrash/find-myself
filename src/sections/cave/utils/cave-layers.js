@@ -33,8 +33,12 @@ import * as Layout from './cave-layout.js'
 // open, folded). Over the boxes two buttons tick or untick every box at
 // once (ALL_ON, ALL_OFF) but the lines drawn for laying the level out
 // (APART: the rays' surface, the level's track, the dark's edge — the
-// last boxes of all, under the hero's). A box of its own ("before lake") puts the hero
-// at the level's start, unticked on the lake's right bank. The level's
+// last boxes of all, under the hero's). Boxes of their own put the hero
+// somewhere (HERO_SPOTS): "before lake" at the level's start, unticked on
+// the lake's right bank; "last corridor" by the glowing pool in the
+// depths, unticked at the left end of the corridor with the thorn
+// shooters (the way down into the depths) — ticking one unticks the
+// other. The level's
 // track (cave-track.js: what "earlier in the level" means for where he
 // comes back after a death) is drawn as a line TRACK_W px wide while its
 // box is ticked (unticked at first, as the rays' surface is); the dark's
@@ -78,6 +82,12 @@ const SPINE_PTS = 3
 const HERO_LEG_PTS = 4
 const TRACK_W = 2
 const FOLD = ['−', '+']
+//
+// The places the hero's boxes put him (see the header): each one's key
+// (the level's onPlace is told it) and its label.
+//
+export const HERO_SPOT = { BEFORE_LAKE: 'beforeLake', LAST_CORRIDOR: 'lastCorridor' }
+const HERO_SPOTS = [{ key: HERO_SPOT.BEFORE_LAKE, label: 'before lake' }, { key: HERO_SPOT.LAST_CORRIDOR, label: 'last corridor' }]
 const FOLD_KEY = { LAYERS: 'layers', WATCH: 'watch' }
 const LEADER_DOTS = 80
 const ALL_ON = 'check all'
@@ -224,7 +234,7 @@ const GONE = 'none'
  * @param {Object} cfg.k - Kaplay instance
  * @param {Object} cfg.level - The cave level (its eco, haggy, runners, hoppers, flies, front, stalkEyes, slug)
  * @param {() => void} cfg.onLines - Called once the hero's standing lines change (the woodlice more or fewer, a layer he may stand on shown or hidden)
- * @param {(on: boolean) => void} cfg.onBeforeLake - The hero box ticked (put him at the level's start, before the lake) or not (on the lake's right bank)
+ * @param {(spot: string, on: boolean) => void} cfg.onPlace - One of the hero's boxes (HERO_SPOT) ticked (put him there) or unticked (put him at its other place)
  * @param {(key: string, n: number) => void} cfg.onCount - A count field of a kind the level keeps itself set (LEVEL_KINDS: that many of it now)
  * @returns {Object|null} Panel inst, null when the URL does not ask for it
  */
@@ -236,7 +246,8 @@ export function create(cfg) {
     k: cfg.k,
     level: cfg.level,
     onLines: cfg.onLines,
-    onBeforeLake: cfg.onBeforeLake,
+    onPlace: cfg.onPlace,
+    spotBoxes: [],
     onCount: cfg.onCount,
     root,
     hidden: {},
@@ -581,21 +592,31 @@ function countOf(inst, key) {
   return LEVEL_KINDS[key] ? inst.level[LEVEL_KINDS[key]].length : Eco.count(inst.level.eco, key)
 }
 //
-// The hero's box, last in the Debug group (APART's boxes under it):
-// ticked, he is put at the level's start, before the lake; unticked, on
-// its right bank.
+// The hero's boxes, last in the Debug group (APART's boxes under it): one
+// a place he is put at (HERO_SPOTS), only one ticked at a time.
 //
 function addHero(inst) {
-  const line = document.createElement('label')
-  line.style.cssText = ROW_STYLE
-  const box = document.createElement('input')
-  box.type = 'checkbox'
-  box.addEventListener('change', () => inst.onBeforeLake(box.checked))
-  const name = document.createElement('span')
-  name.textContent = 'before lake'
-  name.style.cssText = NAME_STYLE
-  line.append(box, name)
-  inst.boxes.append(line)
+  HERO_SPOTS.forEach(spot => {
+    const line = document.createElement('label')
+    line.style.cssText = ROW_STYLE
+    const box = document.createElement('input')
+    box.type = 'checkbox'
+    box.addEventListener('change', () => placeHero(inst, spot.key, box))
+    const name = document.createElement('span')
+    name.textContent = spot.label
+    name.style.cssText = NAME_STYLE
+    line.append(box, name)
+    inst.boxes.append(line)
+    inst.spotBoxes.push(box)
+  })
+}
+//
+// A hero's box ticked or unticked: the others unticked with it ticked,
+// the level told.
+//
+function placeHero(inst, key, box) {
+  box.checked && inst.spotBoxes.forEach(other => other !== box && (other.checked = false))
+  inst.onPlace(key, box.checked)
 }
 //
 // The watch: the list of animals, the readout, a slider per need.

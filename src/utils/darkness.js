@@ -49,7 +49,17 @@ import { parseHex, vecLen } from './helper.js'
 //   fly) as on a wall behind it, its plane PROJECT of the way from the
 //   light to the wall, so its shadow there is 1 / PROJECT as big and as
 //   far from the light — soft (SOFT of a body's radius) and softer the
-//   farther the wall point (SPREAD a px). Light added up so is e^−sum of
+//   farther the wall point (SPREAD a px). The level's still things (cfg.stills:
+//   plants, stones — too many to go in the bodies' rows) throw theirs
+//   in their own shapes, off a bake made with the map (bakeStills, as big as
+//   it): each one's silhouette grown from its foot (STILL_DEEP times, as
+//   tall as STILL_LEAST px at the least: a lamp's shadow of it on the wall
+//   behind, its shape kept), only over the ground, paling as it goes up
+//   (SHADOW_FADE, FADE_LEN), its steps on the map's grid softened
+//   (STILL_SOFT_PASSES box passes STILL_SOFT texels each way); straight back (no lean: one shadow a thing,
+//   whichever lamp it keeps off), in two groups shown or hidden each as
+//   one (the bake's red and green). Light
+//   added up so is e^−sum of
 //   it: lamps together never blow a spot out. A shadow keeps off its
 //   lamps' light as if the place were at least SHADOW_DARK_LEAST dark:
 //   where the dark lies thin (the depths, a third dark) the light it
@@ -64,7 +74,8 @@ import { parseHex, vecLen } from './helper.js'
 // shine fully: the cave's dark far walls take it — but not in a body's
 // shadow: the light it keeps off is kept off the sheen too, so the
 // shadows show on it). Those (and the shadows' pass) read the map from texture unit
-// MAP_UNIT, the shadows' framebuffer from SHADE_UNIT (bound there here,
+// MAP_UNIT, the shadows' framebuffer from SHADE_UNIT, the still things'
+// bake from STILL_UNIT (bound there here,
 // outside Kaplay's own units: it hands out a new one for every texture
 // given as a uniform, never freeing them, and every engine reboot makes a
 // new map texture). How lit a spot is can be read on the CPU too
@@ -73,12 +84,17 @@ import { parseHex, vecLen } from './helper.js'
 // nearest the view's middle and MAX_SHADES of the bodies' capsules at the
 // most: of up to LIST_ROOM times as many the level gives, whole bodies
 // (a body's capsules share their feet's x and height) the nearest the
-// view's middle first — the level's still things (`late`: plants,
-// stones) only after every one of the rest (pickShades). Each light's data goes in packed three floats a uniform row
-// (x, y, reach; its colour times its power), the bodies' in two (one end,
-// radius; the other end, foot) and two floats (its feet's x, its stretch):
-// few rows, as a phone's GPU has.
+// view's middle first — those the level marks `late` (a thing that
+// mostly lies still) only after every one of the rest (pickShades). Each
+// light's data goes in packed three floats a uniform row (x, y, reach;
+// its colour times its power), the bodies' in two (one end, radius; the
+// other end, foot) and a pair (its feet's x, its stretch): few rows, as a
+// phone's GPU has.
 //
+// The two groups of the still things (cfg.stills), each shown or hidden
+// as one: the bake's red and its green.
+//
+export const STILL_GROUP = { FIRST: 0, SECOND: 1 }
 const START_SHADER = 'darkness-start'
 const LIGHT_SHADER = 'darkness-light'
 const SHADE_SHADER = 'darkness-shade'
@@ -87,7 +103,7 @@ const APPLY_SHADER = 'darkness-apply'
 const AIR_SHADER = 'darkness-air'
 const BATCH = 16
 const MAX_BATCHES = 8
-const MAX_SHADES = 24
+const MAX_SHADES = 32
 const LIST_ROOM = 4
 const STEP = 4
 const MAP_STEP = 4
@@ -107,6 +123,11 @@ const AIRBORNE_Y = -100000
 const BLUR_PASSES = 3
 const MAP_UNIT = 7
 const SHADE_UNIT = 6
+const STILL_UNIT = 5
+const STILL_DEEP = 1.6
+const STILL_LEAST = 40
+const STILL_SOFT = 1
+const STILL_SOFT_PASSES = 1
 const SHADOW_NONE = 0.999
 const SHADOW_DARK_LEAST = 0.8
 const RGBA = 4
@@ -198,8 +219,9 @@ vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
 const SHADE_FRAG = `${LIGHT_HEAD}
 uniform vec3 u_shadeA[${MAX_SHADES}];
 uniform vec3 u_shadeB[${MAX_SHADES}];
-uniform float u_footX[${MAX_SHADES}];
-uniform float u_deep[${MAX_SHADES}];
+uniform vec2 u_shadeC[${MAX_SHADES}];
+uniform sampler2D u_still;
+uniform vec2 u_stillOn;
 uniform float u_side;
 uniform float u_fade;
 uniform float u_soft;
@@ -224,11 +246,11 @@ float shadowOf(vec2 w, vec2 light, vec2 v, float d) {
       lit *= smoothstep(r - far, r + far, segDist(p, a, b));
       continue;
     }
-    vec2 f = vec2(u_footX[j], foot);
+    vec2 f = vec2(u_shadeC[j].x, foot);
     float up = f.y - w.y;
     if (up <= 0.0) continue;
     float side = clamp((f.x - light.x) / max(length(f - light), 1.0), -1.0, 1.0);
-    vec2 q = vec2(w.x - side * u_side * up, f.y - up / u_deep[j]);
+    vec2 q = vec2(w.x - side * u_side * up, f.y - up / u_shadeC[j].y);
     float far = r * u_soft + up * u_spread;
     float dark = 1.0 - smoothstep(r - far, r + far, segDist(q, a, b));
     lit *= 1.0 - dark * (1.0 - u_fade * min(1.0, up / ${FADE_LEN}.0));
@@ -240,6 +262,8 @@ vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
   vec4 m = texture2D(tex, uv);
   if (m.r <= 0.0 || m.b >= 0.5) return vec4(1.0);
   vec2 w = u_mapPos + uv * u_mapSize;
+  vec2 still = texture2D(u_still, uv).rg * u_stillOn;
+  float stillLit = 1.0 - max(still.r, still.g);
   vec3 kept = vec3(0.0);
   for (int i = 0; i < ${BATCH}; i++) {
     float reach = u_light[i].z;
@@ -247,7 +271,7 @@ vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
     vec2 v = w - u_light[i].xy;
     float d = length(v);
     if (d >= reach) continue;
-    float s = shadowOf(w, u_light[i].xy, v, d);
+    float s = shadowOf(w, u_light[i].xy, v, d) * stillLit;
     if (s >= ${SHADOW_NONE}) continue;
     float f = 1.0 - d / reach;
     kept += u_glow[i] * f * f * exp(-soilOn(tex, u_light[i].xy, v, d) / u_pen) * (1.0 - s);
@@ -329,7 +353,10 @@ vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
  * @param {string} cfg.look.air - The dark's own air added over it (hex, very dark)
  * @param {number} cfg.look.glow - How much of the lights' colour is added where they shine fully (0 … 1)
  * @param {() => Array<Object>} [cfg.lights] - Lights the level keeps (makeLight), each frame
- * @param {(out: Array<{ax: number, ay: number, bx: number, by: number, r: number, foot: number|null, x: number|null, tall: number|null, late: boolean}>) => number} [cfg.shades] - Writes the bodies throwing shadows (each a capsule: its ends, its radius; the ground's Y under one standing on it — null for one in the air; the x of its feet and its height over them, which a body's capsules share, written one after another — null: the capsule's own; late: one of the level's still things, after the rest); how many (MAX_SHADES of them throw them: pickShades)
+ * @param {(out: Array<{ax: number, ay: number, bx: number, by: number, r: number, foot: number|null, x: number|null, tall: number|null, late: boolean}>) => number} [cfg.shades] - Writes the bodies throwing shadows (each a capsule: its ends, its radius; the ground's Y under one standing on it — null for one in the air; the x of its feet and its height over them, which a body's capsules share, written one after another — null: the capsule's own; late: one that mostly lies still, after the rest); how many (MAX_SHADES of them throw them: pickShades)
+ * @param {Object} [cfg.stills] - The level's still things throwing shadows in their own shapes (baked once with the map: bakeStills)
+ * @param {() => Array<{paint: (ctx: CanvasRenderingContext2D) => void, x: number, foot: number, tall: number, x1: number, x2: number, group: number}>} cfg.stills.casters - Each one: how it is painted (world px; only its alpha is taken), its foot (x; y: the ground's under it), its height over that, its left and right, its group (STILL_GROUP)
+ * @param {(group: number) => boolean} cfg.stills.shown - Whether a group's shadows are shown now
  * @param {() => {left: number, top: number, right: number, bottom: number}} cfg.getView - Visible world rect
  * @param {() => boolean} [cfg.isShown] - Whether it is drawn
  * @param {string} [cfg.edge] - Its edge drawn over it in this colour (hex), to lay it out by (see EDGE_AT); none: not drawn
@@ -357,9 +384,11 @@ export function create(cfg) {
     shadePick: new Int32Array(MAX_SHADES),
     shadeA: Array.from({ length: MAX_SHADES }, () => k.rgb(0, 0, 0)),
     shadeB: Array.from({ length: MAX_SHADES }, () => k.rgb(0, 0, 0)),
-    footX: new Array(MAX_SHADES).fill(0),
-    deeps: new Array(MAX_SHADES).fill(SHADOW_DEEP),
+    shadeC: Array.from({ length: MAX_SHADES }, () => k.vec2(0, SHADOW_DEEP)),
+    stills: cfg.stills ?? null,
+    stillOn: k.vec2(0, 0),
     mapName: `darkness-${area.id}`,
+    stillName: `darkness-${area.id}-stills`,
     fb: frameBuffer(k),
     shadeFb: cfg.under === undefined ? null : shadeBuffer(k),
     near: look.near,
@@ -389,7 +418,7 @@ export function create(cfg) {
     inst.shadeBatches.push({
       ...batch,
       shader: SHADE_SHADER,
-      uniform: { ...uniform, u_shadeA: inst.shadeA, u_shadeB: inst.shadeB, u_footX: inst.footX, u_deep: inst.deeps, u_soft: SOFT, u_spread: SPREAD, u_proj: PROJECT, u_side: SHADOW_SIDE, u_fade: SHADOW_FADE }
+      uniform: { ...uniform, u_shadeA: inst.shadeA, u_shadeB: inst.shadeB, u_shadeC: inst.shadeC, u_stillOn: inst.stillOn, u_soft: SOFT, u_spread: SPREAD, u_proj: PROJECT, u_side: SHADOW_SIDE, u_fade: SHADOW_FADE }
     })
   }
   const lit = { ...mapAt, u_near: look.near, u_far: look.far, u_tint: k.rgb(...parseHex(look.tint)) }
@@ -399,6 +428,7 @@ export function create(cfg) {
   inst.paint = () => paintLight(inst)
   inst.paintShade = () => paintShade(inst)
   mapsFor.get(k)?.has(inst.mapName) || loadMap(k, inst.mapName, area)
+  inst.stills && !mapsFor.get(k).has(inst.stillName) && loadStills(k, inst.stillName, area, inst.stills.casters)
   inst.shadeFb && k.add([k.z(cfg.under), { draw: () => onDrawShadows(inst) }])
   k.add([k.z(cfg.z), { draw: () => onDraw(inst) }])
   return inst
@@ -483,6 +513,7 @@ function loadShaders(k) {
   unitOf(k, gl, AIR_SHADER, 'u_shade', SHADE_UNIT)
   unitOf(k, gl, SHADOW_SHADER, 'u_map', MAP_UNIT)
   unitOf(k, gl, SHADOW_SHADER, 'u_shade', SHADE_UNIT)
+  unitOf(k, gl, SHADE_SHADER, 'u_still', STILL_UNIT)
   shadersFor.add(k)
 }
 function unitOf(k, gl, name, sampler, unit) {
@@ -528,6 +559,67 @@ function loadMap(k, name, area) {
   k.loadSprite(name, bakes.get(name), { singular: true, filter: 'linear' })
   mapsFor.has(k) || mapsFor.set(k, new Set())
   mapsFor.get(k).add(name)
+}
+//
+// The still things' shadows (see the header), baked once a page with the
+// map's size and place, loaded once per live k.
+//
+function loadStills(k, name, area, casters) {
+  bakes.has(name) || bakes.set(name, bakeStills(area, casters()))
+  k.loadSprite(name, bakes.get(name), { singular: true, filter: 'linear' })
+  mapsFor.get(k).add(name)
+}
+function bakeStills(area, casters) {
+  const w = Math.ceil(area.w / MAP_STEP)
+  const h = Math.ceil(area.h / MAP_STEP)
+  const groups = Object.values(STILL_GROUP).map(() => new Float32Array(w * h))
+  const one = document.createElement('canvas')
+  const ctx = one.getContext('2d', { willReadFrequently: true })
+  casters.forEach(still => layStill(area, one, ctx, groups[still.group], w, h, still))
+  groups.forEach(field => blur(field, w, h, STILL_SOFT, STILL_SOFT_PASSES))
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const out = canvas.getContext('2d')
+  const image = out.createImageData(w, h)
+  for (let i = 0; i < w * h; i++) {
+    image.data[i * RGBA] = Math.round(groups[STILL_GROUP.FIRST][i] * BYTE_MAX)
+    image.data[i * RGBA + 1] = Math.round(groups[STILL_GROUP.SECOND][i] * BYTE_MAX)
+    image.data[i * RGBA + 3] = BYTE_MAX
+  }
+  out.putImageData(image, 0, 0)
+  return canvas
+}
+//
+// One still thing's shadow into its group's field: painted on a canvas
+// of its own as big as that shadow (the map's texels), grown from its
+// foot (none under it), paling up; laid over what is there (each darkens
+// what the others left).
+//
+function layStill(area, one, ctx, field, w, h, still) {
+  const deep = Math.max(STILL_DEEP, STILL_LEAST / Math.max(1, still.tall))
+  const i1 = Math.max(0, Math.floor((still.x + (still.x1 - still.x) * deep - area.x) / MAP_STEP))
+  const i2 = Math.min(w, Math.ceil((still.x + (still.x2 - still.x) * deep - area.x) / MAP_STEP))
+  const j1 = Math.max(0, Math.floor((still.foot - still.tall * deep - area.y) / MAP_STEP))
+  const j2 = Math.min(h, Math.ceil((still.foot - area.y) / MAP_STEP))
+  if (i2 <= i1 || j2 <= j1) return
+  const cw = i2 - i1
+  const ch = j2 - j1
+  one.width = cw
+  one.height = ch
+  ctx.setTransform(deep / MAP_STEP, 0, 0, deep / MAP_STEP, (still.x * (1 - deep) - area.x) / MAP_STEP - i1, (still.foot * (1 - deep) - area.y) / MAP_STEP - j1)
+  still.paint(ctx)
+  const data = ctx.getImageData(0, 0, cw, ch).data
+  for (let j = 0; j < ch; j++) {
+    const up = still.foot - (area.y + (j1 + j + HALF) * MAP_STEP)
+    if (up <= 0) continue
+    const keep = 1 - SHADOW_FADE * Math.min(1, up / FADE_LEN)
+    for (let i = 0; i < cw; i++) {
+      const a = data[(j * cw + i) * RGBA + 3] / BYTE_MAX * keep
+      const at = (j1 + j) * w + i1 + i
+      field[at] += a * (1 - field[at])
+    }
+  }
 }
 function bakeMap(area) {
   const w = Math.ceil(area.w / MAP_STEP)
@@ -608,12 +700,12 @@ function crossing(area, data, w, ai, aj, bi, bj, pts) {
   pts.push(area.x + (ai + HALF + (bi - ai) * t) * MAP_STEP, area.y + (aj + HALF + (bj - aj) * t) * MAP_STEP)
 }
 //
-// A field blurred by boxes `r` texels each way, BLUR_PASSES times across
-// and down (near enough a gaussian).
+// A field blurred by boxes `r` texels each way, `passes` times across and
+// down (BLUR_PASSES: near enough a gaussian).
 //
-function blur(field, w, h, r) {
+function blur(field, w, h, r, passes = BLUR_PASSES) {
   const line = new Float32Array(Math.max(w, h))
-  for (let pass = 0; pass < BLUR_PASSES; pass++) {
+  for (let pass = 0; pass < passes; pass++) {
     for (let j = 0; j < h; j++) boxLine(field, line, j * w, 1, w, r)
     for (let i = 0; i < w; i++) boxLine(field, line, i, w, h, r)
   }
@@ -679,6 +771,7 @@ function prepare(inst) {
   setShades(inst)
   inst.count = setLights(inst, view, tex, (ox - a.x) / a.w, (oy - a.y) / a.h, spanW / a.w, spanH / a.h)
   fb.draw(inst.paint)
+  inst.shadeFb && bindTex(inst.stills ? inst.k.getSprite(inst.stillName).data.frames[0].tex : tex, STILL_UNIT)
   inst.shadeFb?.draw(inst.paintShade)
   for (const over of [inst.multiply, inst.air, inst.shadow]) {
     over.pos.x = x1
@@ -801,9 +894,12 @@ function flickerOf(seed, t) {
 // The bodies picked (pickShades) into the shader's rows (shared by every
 // batch): one end of each and its radius, its other end and its foot; its
 // feet's x and how many times its height its shadow is (SHADOW_DEEP,
-// SHADOW_LEAST px at the least).
+// SHADOW_LEAST px at the least) — and which groups of the still things'
+// shadows are shown.
 //
 function setShades(inst) {
+  inst.stillOn.x = inst.stills?.shown(STILL_GROUP.FIRST) ? 1 : 0
+  inst.stillOn.y = inst.stills?.shown(STILL_GROUP.SECOND) ? 1 : 0
   const n = pickShades(inst, inst.shades ? inst.shades(inst.shadeList) : 0)
   for (let i = 0; i < MAX_SHADES; i++) {
     const shade = i < n ? inst.shadeList[inst.shadePick[i]] : null
@@ -815,8 +911,8 @@ function setShades(inst) {
     b.r = shade ? shade.bx : 0
     b.g = shade ? shade.by : 0
     b.b = shade?.foot ?? AIRBORNE_Y
-    inst.footX[i] = shade ? shade.x ?? (shade.ax + shade.bx) * HALF : 0
-    inst.deeps[i] = shade?.foot == null ? SHADOW_DEEP : Math.max(SHADOW_DEEP, SHADOW_LEAST / Math.max(1, shade.tall ?? shade.foot - Math.min(shade.ay, shade.by) + shade.r))
+    inst.shadeC[i].x = shade ? shade.x ?? (shade.ax + shade.bx) * HALF : 0
+    inst.shadeC[i].y = shade?.foot == null ? SHADOW_DEEP : Math.max(SHADOW_DEEP, SHADOW_LEAST / Math.max(1, shade.tall ?? shade.foot - Math.min(shade.ay, shade.by) + shade.r))
   }
 }
 //

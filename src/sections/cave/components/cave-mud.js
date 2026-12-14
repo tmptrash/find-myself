@@ -9,23 +9,33 @@ import { CAVE_CFG } from '../cfg.js'
 // shakes some off), till he is clean again; standing still he stays as muddy
 // as he is. Muddy past BAIT and all over, he draws the flies (cave-level.js).
 // Drawn over him as he is (Hero.setLook: a shader of its own, loaded once
-// per live k): on his body blotches of mud — SPOT px of its picture
-// across, laid on the picture itself (its own texture's coordinates: they
-// go with it as it bobs, leans, squashes and turns, never slide over it),
-// lit and dark mud mixed, the darker the less he is lit — over COVER of
-// him at the most (fewer, smaller ones as he gets cleaner, their edges
-// SOFT); his legs (no picture of their own) blotched alike, the blotches
-// laid by where each point lies on its leg — px across the nearest of its
-// bones and along the leg from its hip (u_bones: each leg's hip, knee and
-// foot, HeroLegs.bonesInto; the far leg LEG_APART px off the near one) —
-// they go with a leg as it swings and bends, never crawl over it; the
-// rest of him stained toward the
-// mud's tan by up to STAIN; none of it over the water's line on him
-// (LINE_SOFT px soft; all over him: a line OVER_ALL px over him), his
-// outline too (as dark as it is under the mud) — but his eyes stay clean
-// (u_eyeA, u_eyeB: where they are in the frame drawn, Hero.framedUniform),
-// ringed by mud with no gap in it EYE_FRAME px round (none of the blotches'
-// light gaps by them: the eyes stand out of the mud) (EYE_SOFT px soft at their rims).
+// per live k): an uneven coat of wet olive-brown slime — laid on the
+// picture itself (its own texture's coordinates: it goes with it as it
+// bobs, leans, squashes and turns, never slides over it) — thick here,
+// thin or none there (fbm noise SPOT px of the picture across, its blobs
+// DRIP_STRETCH times as long as wide: run down him; SAG thicker low on
+// him than high, where it has run to), over COVER of him at the most
+// (less, thinner, as he gets cleaner; its edges SOFT): its colour lit
+// slime to dark as it lies deeper (THICK_SPAN, DEEP_DARK), mottled
+// (MOTTLE), as dark as he is under it (SHADE_MIN of it where his outline
+// lies: his shape still read through it); the top edge of every blob a
+// wet lip catching the light (LIP px of it, LIP_SHINE), glints on the
+// thick of it (GLINT_* specks); and in it bits of what the pool holds
+// (DEBRIS_* specks: one in a cell at most, turned any way, up to
+// DEBRIS_STRETCH times as long as thick — twigs, rotten leaf, a seed:
+// dark rot, moss, pale husk by shares). Where no slime lies a thin wet
+// film tints him (STAIN of the film's olive at the most). His legs (no
+// picture of their own) are coated alike, the coat laid by where each
+// point lies on its leg — px across the nearest of its bones and along
+// the leg from its hip (u_bones: each leg's hip, knee and foot,
+// HeroLegs.bonesInto; the far leg LEG_APART px off the near one) — it goes
+// with a leg as it swings and bends, never crawls over it, as thick as
+// the lowest of him. None of it over the water's line on him (LINE_SOFT
+// px soft; all over him: a line OVER_ALL px over him) — but his eyes stay
+// clean (u_eyeA, u_eyeB: where they are in the frame drawn,
+// Hero.framedUniform), ringed by slime with no gap in it EYE_FRAME px
+// round (the eyes stand out of it; the ring fading as the slime is wiped
+// off, gone by RING_FROM of it) (EYE_SOFT px soft at their rims).
 //
 const SHADER = 'cave0-mud'
 const CLEAN_RUN = 1400
@@ -33,18 +43,38 @@ const AIR_WIPE = 1.2
 const BAIT = 0.35
 const ALL_OVER = 0.99
 const SPOT = 7
-const COVER = 0.85
-const SOFT = 0.12
-const STAIN = 0.55
+const DRIP_STRETCH = 1.8
+const SAG = 0.35
+const COVER = 0.8
+const SOFT = 0.1
+const THICK_SPAN = 0.35
+const DEEP_DARK = 0.7
+const MOTTLE = 0.3
+const SHADE_MIN = 0.15
+const LIP = 1.5
+const LIP_SHINE = 0.55
+const GLINT_CELL = 6
+const GLINT_RATE = 0.16
+const GLINT_SIZE = 0.6
+const GLINT_SHINE = 0.8
+const DEBRIS_CELL = 6
+const DEBRIS_RATE = 0.24
+const DEBRIS_SIZE = 0.8
+const DEBRIS_STRETCH = 2.5
+const DEBRIS_MOSS = 0.45
+const DEBRIS_HUSK = 0.75
+const STAIN = 0.5
 const LINE_SOFT = 3
 const OVER_ALL = 1000
 const EYE_SOFT = 0.35
 const EYE_FRAME = 3
+const RING_FROM = 0.5
 const LEG_APART = 100
 const BONES = 6
 const BYTE_MAX = 255
 const C = CAVE_CFG.mud
 const loadedFor = new WeakSet()
+const F = n => n.toFixed(3)
 const FRAG = `
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
@@ -57,7 +87,11 @@ uniform float u_dirt;
 uniform float u_line;
 uniform vec3 u_light;
 uniform vec3 u_dark;
-uniform vec3 u_stain;
+uniform vec3 u_film;
+uniform vec3 u_sheen;
+uniform vec3 u_rot;
+uniform vec3 u_moss;
+uniform vec3 u_husk;
 uniform float u_byte;
 uniform float u_dim;
 uniform vec3 u_eyeA;
@@ -96,22 +130,48 @@ float noise(vec2 p) {
   f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
+float fbm(vec2 p) {
+  return noise(p) * 0.55 + noise(mat2(0.8, -0.6, 0.6, 0.8) * p * 2.1 + 3.1) * 0.3 + noise(mat2(0.6, 0.8, -0.8, 0.6) * p * 4.3 + 7.7) * 0.15;
+}
+float slimeAt(vec2 px) {
+  float low = u_legs > 0.5 ? 1.0 : px.y / max(u_size.y, 1.0);
+  return fbm(px / vec2(${F(SPOT)}, ${F(SPOT * DRIP_STRETCH)})) + (low - 0.5) * ${F(SAG)};
+}
+float speckAt(vec2 px, float cell, float rate, float size, float stretch, float seed) {
+  vec2 id = floor(px / cell);
+  if (hash(id + seed) > rate) return 0.0;
+  vec2 at = (id + 0.2 + 0.6 * vec2(hash(id + seed + 1.7), hash(id + seed + 4.1))) * cell;
+  float turn = hash(id + seed + 8.3) * 6.2832;
+  vec2 way = vec2(cos(turn), sin(turn));
+  vec2 d = px - at;
+  float len = size * (1.0 + hash(id + seed + 2.9) * stretch);
+  return 1.0 - smoothstep(0.6, 1.0, length(vec2(dot(d, way) / len, dot(d, vec2(-way.y, way.x)) / size)));
+}
 vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
   vec4 c = def_frag();
   if (c.a <= 0.0 || u_dirt <= 0.0) return vec4(c.rgb * u_dim, c.a);
   float wet = smoothstep(u_line - ${LINE_SOFT}.0, u_line + ${LINE_SOFT}.0, pos.y);
   if (wet <= 0.0) return vec4(c.rgb * u_dim, c.a);
   vec2 px = u_legs > 0.5 ? legPx(pos) : (uv - u_frame) / u_frameSize * u_size;
-  vec2 p = px / ${SPOT.toFixed(1)};
-  float n = noise(p) * 0.6 + noise(mat2(0.8, -0.6, 0.6, 0.8) * p * 2.7 + 3.1) * 0.4;
-  float edge = 1.0 - u_dirt * ${COVER};
-  float blot = max(smoothstep(edge, edge + ${SOFT}, n), max(eyeAt(px, u_eyeA, ${EYE_FRAME}.0), eyeAt(px, u_eyeB, ${EYE_FRAME}.0)));
+  float edge = 1.0 - u_dirt * ${F(COVER)};
+  float t = slimeAt(px);
+  float ring = max(eyeAt(px, u_eyeA, ${EYE_FRAME}.0), eyeAt(px, u_eyeB, ${EYE_FRAME}.0)) * smoothstep(${F(RING_FROM)}, 1.0, u_dirt);
+  float layer = max(smoothstep(edge, edge + ${F(SOFT)}, t), ring);
+  float thick = max(clamp((t - edge) / ${F(THICK_SPAN)}, 0.0, 1.0), ring * 0.5);
   vec3 rgb = c.rgb / c.a;
   float lum = dot(rgb, vec3(0.299, 0.587, 0.114));
+  float under = ${F(SHADE_MIN)} + ${F(1 - SHADE_MIN)} * lum;
   float keep = wet * (1.0 - max(eyeAt(px, u_eyeA, 0.0), eyeAt(px, u_eyeB, 0.0)));
-  vec3 mud = mix(u_dark, u_light, noise(p * 3.3 + 9.0)) / u_byte * (0.55 + 0.45 * lum);
-  vec3 stained = rgb * mix(vec3(1.0), u_stain / u_byte, u_dirt * ${STAIN});
-  rgb = mix(rgb, mix(stained, mud, blot), keep);
+  vec3 slime = mix(u_light, u_dark, clamp(thick * ${F(DEEP_DARK)} + (noise(px / ${F(SPOT)} * 3.3 + 9.0) - 0.5) * ${F(MOTTLE)}, 0.0, 1.0)) / u_byte * under;
+  float lip = layer * (1.0 - smoothstep(edge, edge + ${F(SOFT)}, slimeAt(px - vec2(0.0, ${F(LIP)}))));
+  float glint = speckAt(px, ${F(GLINT_CELL)}, ${F(GLINT_RATE)}, ${F(GLINT_SIZE)}, 0.0, 11.0) * thick;
+  float bit = speckAt(px, ${F(DEBRIS_CELL)}, ${F(DEBRIS_RATE)} * u_dirt, ${F(DEBRIS_SIZE)}, ${F(DEBRIS_STRETCH)}, 0.0) * layer;
+  float kind = hash(floor(px / ${F(DEBRIS_CELL)}) + 5.3);
+  vec3 bitRgb = (kind < ${F(DEBRIS_MOSS)} ? u_rot : kind < ${F(DEBRIS_HUSK)} ? u_moss : u_husk) / u_byte * under;
+  vec3 film = rgb * mix(vec3(1.0), u_film / u_byte * under, u_dirt * ${F(STAIN)});
+  vec3 coat = mix(mix(film, slime, layer), bitRgb, bit);
+  coat = mix(coat, u_sheen / u_byte * under, clamp(lip * ${F(LIP_SHINE)} + glint * ${F(GLINT_SHINE)}, 0.0, 1.0) * (1.0 - bit));
+  rgb = mix(rgb, coat, keep);
   return vec4(rgb * c.a * u_dim, c.a);
 }
 `
@@ -213,7 +273,7 @@ export function lookOf(inst, y) {
 // drawn) or for his legs (1).
 //
 function uniformOf(k, legs) {
-  return { u_frame: k.vec2(0, 0), u_frameSize: k.vec2(1, 1), u_size: k.vec2(1, 1), u_legs: legs, u_dirt: 0, u_line: 0, u_light: k.rgb(...parseHex(C.light)), u_dark: k.rgb(...parseHex(C.dark)), u_stain: k.rgb(...parseHex(C.stain)), u_byte: BYTE_MAX, u_dim: 1, u_eyeA: k.rgb(0, 0, 0), u_eyeB: k.rgb(0, 0, 0), u_bones: Array.from({ length: BONES }, () => k.vec2(0, 0)) }
+  return { u_frame: k.vec2(0, 0), u_frameSize: k.vec2(1, 1), u_size: k.vec2(1, 1), u_legs: legs, u_dirt: 0, u_line: 0, u_light: k.rgb(...parseHex(C.light)), u_dark: k.rgb(...parseHex(C.dark)), u_film: k.rgb(...parseHex(C.film)), u_sheen: k.rgb(...parseHex(C.sheen)), u_rot: k.rgb(...parseHex(C.rot)), u_moss: k.rgb(...parseHex(C.moss)), u_husk: k.rgb(...parseHex(C.husk)), u_byte: BYTE_MAX, u_dim: 1, u_eyeA: k.rgb(0, 0, 0), u_eyeB: k.rgb(0, 0, 0), u_bones: Array.from({ length: BONES }, () => k.vec2(0, 0)) }
 }
 function setDirt(u, dirt, line) {
   u.u_dirt = dirt

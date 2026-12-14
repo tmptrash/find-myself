@@ -8,9 +8,13 @@ import * as Runner from '../components/cave-runner.js'
 import * as Eco from './cave-eco.js'
 import * as Layout from './cave-layout.js'
 //
-// The layers panel (`?layers=1` in the URL): a see-through panel flush in
-// the top left corner over the cave level (as the perf readout sits in
-// the top right one) — a box for
+// The layers panel (`?layers=1` in the URL, or a tap with TOGGLE_TOUCHES
+// fingers: a phone's Home Screen app takes no URL — it opens the panel
+// there and then, or closes it, every layer it hid shown again as with no
+// panel, its boxes kept for the next time; remembered under KEY_TOUCH for
+// the level's next start): a see-through panel flush in the top left
+// corner over the cave level (as the perf readout sits in the top right
+// one) — a box for
 // each kind of animal and plant of the level that is drawn live (and for
 // the surface the burrows' walkers' rays land on); the burrows' kinds with
 // a field of how many there are (a new count makes or takes away animals
@@ -63,6 +67,10 @@ import * as Layout from './cave-layout.js'
 //
 const URL_FLAG = 'layers'
 const KEY_SAVED = 'cave.layers'
+const KEY_TOUCH = 'cave.layersByTouch'
+const TOGGLE_TOUCHES = 3
+const TOUCH_START = 'touchstart'
+const TOUCH_OPTS = { capture: true, passive: true }
 const FLAG_ON = '1'
 const READ_EVERY = 0.25
 const LIST_EVERY = 1
@@ -229,59 +237,48 @@ const SHOWN = 'flex'
 const GONE = 'none'
 
 /**
- * Creates the panel when the URL asks for it (`?layers=1`).
+ * Creates the panel when the URL asks for it (`?layers=1`) or it was
+ * opened by touch (toggle) and not closed since.
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
  * @param {Object} cfg.level - The cave level (its eco, haggy, runners, hoppers, flies, front, stalkEyes, slug)
  * @param {() => void} cfg.onLines - Called once the hero's standing lines change (the woodlice more or fewer, a layer he may stand on shown or hidden)
  * @param {(spot: string, on: boolean) => void} cfg.onPlace - One of the hero's boxes (HERO_SPOT) ticked (put him there) or unticked (put him at its other place)
  * @param {(key: string, n: number) => void} cfg.onCount - A count field of a kind the level keeps itself set (LEVEL_KINDS: that many of it now)
- * @returns {Object|null} Panel inst, null when the URL does not ask for it
+ * @returns {Object|null} Panel inst, null when neither asks for it
  */
 export function create(cfg) {
-  if (new URLSearchParams(window.location.search).get(URL_FLAG) !== FLAG_ON) return null
-  const root = document.createElement('div')
-  root.style.cssText = PANEL_STYLE
-  const inst = {
-    k: cfg.k,
-    level: cfg.level,
-    onLines: cfg.onLines,
-    onPlace: cfg.onPlace,
-    spotBoxes: [],
-    onCount: cfg.onCount,
-    root,
-    hidden: {},
-    ticks: {},
-    counts: {},
-    select: null,
-    mood: null,
-    moodLine: null,
-    readout: null,
-    sliders: [],
-    entries: [],
-    listKey: '',
-    watched: null,
-    readIn: 0,
-    listIn: 0,
-    mark: getRGB(cfg.k, C.marker),
-    joint: getRGB(cfg.k, C.joint),
-    pools: new Map(),
-    trackPts: null,
-    boxes: document.createElement('div'),
-    watch: document.createElement('div'),
-    saved: get(KEY_SAVED, null) ?? { shown: {}, folds: {} },
-    letGo: NoMouse.allow(root)
-  }
-  addPart(inst, 'Layers', inst.boxes, FOLD_KEY.LAYERS)
-  addAll(inst)
-  GROUPS.forEach(group => addGroup(inst, group))
-  addHero(inst)
-  APART.forEach(row => addRow(inst, row))
-  addPart(inst, 'Watch', inst.watch, FOLD_KEY.WATCH)
-  addWatch(inst)
-  root.addEventListener('keydown', stopKey)
-  document.body.appendChild(root)
-  return inst
+  if (new URLSearchParams(window.location.search).get(URL_FLAG) !== FLAG_ON && !get(KEY_TOUCH, false)) return null
+  return open(cfg)
+}
+
+/**
+ * Opens the panel, or closes it: every layer it hid shown again (the
+ * lines laid out only with it — APART — taken away), as with no panel,
+ * its boxes kept as they were for the next time it opens. Remembered for
+ * the level's next start (KEY_TOUCH).
+ * @param {Object|null} inst - Panel inst (null: none is open)
+ * @param {Object} cfg - As create's
+ * @returns {Object|null} The panel open now, or null
+ */
+export function toggle(inst, cfg) {
+  set(KEY_TOUCH, !inst)
+  if (!inst) return open(cfg)
+  Object.keys(inst.ticks).forEach(key => show(inst, key, !APART_KEYS.includes(key)))
+  inst.onLines()
+  destroy(inst)
+  return null
+}
+
+/**
+ * Listens for a tap with TOGGLE_TOUCHES fingers anywhere on the page.
+ * @param {() => void} onTap - Called on each
+ * @returns {() => void} Stops listening
+ */
+export function onToggleTap(onTap) {
+  const listener = e => e.touches.length === TOGGLE_TOUCHES && onTap()
+  window.addEventListener(TOUCH_START, listener, TOUCH_OPTS)
+  return () => window.removeEventListener(TOUCH_START, listener, TOUCH_OPTS)
 }
 
 /**
@@ -834,4 +831,52 @@ function stopKey(e) {
 }
 function alphaHex(alpha) {
   return Math.round(alpha * BYTE_MAX).toString(HEX_RADIX).padStart(BYTE_DIGITS, '0')
+}
+//
+// The panel made and put on the page: its two parts, every box as it was
+// kept.
+//
+function open(cfg) {
+  const root = document.createElement('div')
+  root.style.cssText = PANEL_STYLE
+  const inst = {
+    k: cfg.k,
+    level: cfg.level,
+    onLines: cfg.onLines,
+    onPlace: cfg.onPlace,
+    spotBoxes: [],
+    onCount: cfg.onCount,
+    root,
+    hidden: {},
+    ticks: {},
+    counts: {},
+    select: null,
+    mood: null,
+    moodLine: null,
+    readout: null,
+    sliders: [],
+    entries: [],
+    listKey: '',
+    watched: null,
+    readIn: 0,
+    listIn: 0,
+    mark: getRGB(cfg.k, C.marker),
+    joint: getRGB(cfg.k, C.joint),
+    pools: new Map(),
+    trackPts: null,
+    boxes: document.createElement('div'),
+    watch: document.createElement('div'),
+    saved: get(KEY_SAVED, null) ?? { shown: {}, folds: {} },
+    letGo: NoMouse.allow(root)
+  }
+  addPart(inst, 'Layers', inst.boxes, FOLD_KEY.LAYERS)
+  addAll(inst)
+  GROUPS.forEach(group => addGroup(inst, group))
+  addHero(inst)
+  APART.forEach(row => addRow(inst, row))
+  addPart(inst, 'Watch', inst.watch, FOLD_KEY.WATCH)
+  addWatch(inst)
+  root.addEventListener('keydown', stopKey)
+  document.body.appendChild(root)
+  return inst
 }

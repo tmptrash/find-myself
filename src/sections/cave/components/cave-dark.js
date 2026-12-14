@@ -26,7 +26,10 @@ import * as Surface from '../utils/cave-surface.js'
 //   to and fro along the corridor TEST_LIFT px over its floor between
 //   TEST_FROM and TEST_TO at TEST_SPEED px/s, a click leaving another one
 //   where it is, CLEAR_KEY taking those away again.
+// The still things' shadows come in two groups (STILL_GROUP), each shown
+// or hidden as one: the plants', the stones'.
 //
+export const STILL_GROUP = { PLANTS: Darkness.STILL_GROUP.FIRST, STONES: Darkness.STILL_GROUP.SECOND }
 const APHID_REACH = 320
 const APHID_POWER = 1.6
 const APHID_FLICKER = 0.12
@@ -102,6 +105,7 @@ const AREA = {
  * @param {() => {left: number, top: number, right: number, bottom: number}} cfg.getView - Visible world rect
  * @param {() => Array<{x: number, y: number, live: boolean, phase: number, lit: number}>} cfg.aphids - The glowing aphids (none while they are hidden); `lit`: how far its light has come up (0 … 1, a newcomer's)
  * @param {(out: Array<{x: number, y: number, r: number}>) => number} cfg.shades - Writes the bodies throwing shadows; how many
+ * @param {Object} [cfg.stills] - The still things throwing shadows in their own shapes (Darkness' cfg.stills; groups: STILL_GROUP)
  * @param {Array<Object>} [cfg.lamps=[]] - The level's own lamps (Darkness.makeLight's cfg each)
  * @param {() => boolean} [cfg.isShown] - Whether the dark is there at all (the layers panel takes it away: nothing drawn, every spot lit)
  * @param {() => boolean} cfg.showEdge - Whether its edge is drawn over it now (laying it out: the layers panel's)
@@ -132,6 +136,7 @@ export function create(cfg) {
     look: { near: C.near, far: C.far, tint: C.tint, air: C.air, glow: C.glow },
     lights: () => lightsOf(inst),
     shades: cfg.shades,
+    stills: cfg.stills,
     getView: cfg.getView,
     edge: C.edge,
     showEdge: cfg.showEdge,

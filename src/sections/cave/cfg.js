@@ -283,14 +283,19 @@ export const CAVE_CFG = {
     glowHalo: '#e8d79a'         // Its soft sheen over the water, over the dark
   },
   //
-  // The pool's mud on the hero (cave-mud.js): its blotches' colours, lit
-  // and dark, and the stain it leaves on the rest of him.
+  // The pool's mud on the hero (cave-mud.js): its slime's colours, thin
+  // and thick, the film it leaves on the rest of him, its wet sheen and
+  // the bits of rot in it.
   //
   mud: {
-    light: '#7a5634',           // A blotch's lit mud: wet brown
-    dark: '#3d2814',            // Its darker, thicker mud
-    stain: '#b89a74',           // The rest of him, stained: a dull tan
-    steam: '#a0805a',           // The stink rising off him: the mud's own brown, lighter in the air
+    light: '#7a6a3c',           // The slime on him where it lies thin: wet olive-brown
+    dark: '#382c15',            // … where it lies thick: deep olive-brown
+    film: '#ab9d74',            // The thin wet film where no slime lies: a dull olive-tan
+    sheen: '#e2dcae',           // The wet slime's lip and glints catching the light
+    rot: '#2a1c0e',             // Bits in the slime: rotten leaf and twig, near black-brown
+    moss: '#34421a',            // … moss, dark green
+    husk: '#b3a072',            // … a seed husk, pale
+    steam: '#948a5c',           // The stink rising off him: the slime's own olive-brown, lighter in the air
     steamCore: '#ffffffff',     // A stink puff's mask: whole at its middle (tinted by steam)
     steamRim: '#ffffff00'       // … gone at its rim
   },

@@ -594,14 +594,14 @@ const RUNNER_EYE_UP = 22
 // woodlice (their shells, Woodlouse.shadeOf), the
 // grasshoppers (DARK_HOPPER_HALF px along their heading; on a floor from
 // their feet, in the air or on a wall on their own), the runners, the
-// flies; and after them the level's still things (late: given shadows
-// only as room is left — stillShades): every plant standing up out of the
-// soil's top behind the hero (from its foot up its height, STILL_PLANT of
-// its width round, half its height at the most), every big stone on the
-// platforms' tops and the stone by the pit (each across its middle, half
-// its height round). Every lamp by them throws its own of each onto the cave's far
-// walls, from the feet of one on the ground (a fly's in the air on its
-// own). The aphids come by the chamber's stalk-eye into the corridor
+// flies; and after them the stone pushed about (late: a shadow only as
+// room is left). Every lamp by them throws its own of each onto the
+// cave's far walls, from the feet of one on the ground (a fly's in the
+// air on its own). The level's still things throw theirs in their own
+// shapes, baked once (stillCasters, Darkness' cfg.stills): every plant
+// standing up out of the soil's top behind the hero (while the rock
+// plants are shown) and every big stone on the platforms' tops, each
+// grown from its foot. The aphids come by the chamber's stalk-eye into the corridor
 // light it by their own lamps alone (cave-dark.js: round them, the dark
 // the deeper the farther from them, the soil lit at its face only); how
 // many have come (DARK_LIFT a one, eased at DARK_LIFT_EASE a second:
@@ -618,7 +618,7 @@ const DARK_HOPPER_HALF = 8
 const DARK_EYE_STALK = 0.5
 const DARK_SEEN = 240
 const DARK_SEEN_FADE = 120
-const STILL_PLANT = 0.3
+const STONE_SPAN = 0.7
 const DARK_LIFT = 0.15
 const DARK_LIFT_EASE = 0.6
 const HERO_COIL_DY = 3
@@ -1217,7 +1217,6 @@ function build(k, opts) {
     darkLift: 0,
     louseBody: { ax: 0, ay: 0, bx: 0, by: 0, r: 0, foot: null },
     stoneBody: { ax: 0, ay: 0, bx: 0, by: 0, r: 0, foot: null },
-    stills: null,
     slugBody: Array.from({ length: Slug.SHADE_PARTS }, () => ({ ax: 0, ay: 0, bx: 0, by: 0, r: 0, foot: null, x: 0, tall: 0 })),
     haggyBody: Array.from({ length: Haggy.SHADE_PARTS }, () => ({ ax: 0, ay: 0, bx: 0, by: 0, r: 0 })),
     pitDry: get(KEY_PIT_DRY, false),
@@ -1327,12 +1326,13 @@ function build(k, opts) {
   createJumpers(inst)
   inst.glowShrooms = Layout.GLOW_SHROOMS.map(spot => GlowShroom.create(k, spot)).filter(Boolean)
   inst.stakes = Stakes.create({ k })
-  inst.dark = Dark.create({ k, z: Z_DARK, under: Z_DARK_SHADOWS, getView, aphids: () => glowersOf(inst), shades: out => darkShades(inst, out), showEdge: () => Layers.isOn(inst.layers, Layers.LAYER.DARK_EDGE), isShown: () => shows(inst, Layers.LAYER.DARK), lamps: [...inst.glowShrooms.map(GlowShroom.lightOf), ...Pool.lampsOf(inst.pool), GlowPool.lampOf(inst.glowPool), GlowPool.dripLampOf(inst.glowDrip.x, inst.glowDrip.top + DRIP_LAMP_DOWN)] })
+  inst.dark = Dark.create({ k, z: Z_DARK, under: Z_DARK_SHADOWS, getView, aphids: () => glowersOf(inst), shades: out => darkShades(inst, out), stills: { casters: stillCasters, shown: group => stillShown(inst, group) }, showEdge: () => Layers.isOn(inst.layers, Layers.LAYER.DARK_EDGE), isShown: () => shows(inst, Layers.LAYER.DARK), lamps: [...inst.glowShrooms.map(GlowShroom.lightOf), ...Pool.lampsOf(inst.pool), GlowPool.lampOf(inst.glowPool), GlowPool.dripLampOf(inst.glowDrip.x, inst.glowDrip.top + DRIP_LAMP_DOWN)] })
   setMovingLines(inst)
   spawnHero(inst, startPose(inst))
   createHud(inst)
-  inst.layers = Layers.create({ k, level: inst, onLines: () => setMovingLines(inst), onPlace: (spot, on) => placeHero(inst, spot, on), onCount: (key, n) => setKindCount(inst, key, n) })
+  inst.layers = Layers.create(layersCfg(inst))
   inst.layers && setMovingLines(inst)
+  inst.stopLayersTap = Layers.onToggleTap(() => toggleLayers(inst))
   initTouchInput(k)
   TouchControls.create(k, { opacity: CONTROLS_OPACITY })
   TouchControls.setVisible(true)
@@ -2088,33 +2088,33 @@ function darkShades(inst, out) {
   for (let i = 0; i < inst.hoppers.length && shows(inst, Layers.LAYER.HOPPERS); i++) Hopper.isAbout(inst.hoppers[i]) && (n = hopperShade(out, n, view, inst.hoppers[i]))
   for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) Runner.isAbout(inst.runners[i]) && (n = addShade(out, n, view, inst.runners[i].pos.x, inst.runners[i].pos.y, inst.runners[i].pos.x, inst.runners[i].pos.y, DARK_BODY.runner, inst.runners[i].pos.y + DARK_BODY.runner))
   for (let i = 0; i < inst.flies.length && shows(inst, Layers.LAYER.FLIES); i++) n = addShade(out, n, view, inst.flies[i].x, inst.flies[i].y, inst.flies[i].x, inst.flies[i].y, DARK_BODY.fly, null)
-  return stillsShades(inst, out, n, view)
+  return lateShade(out, n, view, Stone.shadeOf(inst.stone, inst.stoneBody))
 }
 //
-// The level's still things' shadows (see STILL_PLANT), the plants' while
-// the rock plants are shown; their bodies laid out once.
+// The still things throwing shadows in their own shapes (see DARK_REACH):
+// the plants standing up behind the hero (their box's width, from the
+// foot up to the box's top) and the big stones (STONE_SPAN of their
+// width either way of their middle: some are turned), each painted as it
+// is drawn.
 //
-function stillsShades(inst, out, n, view) {
-  inst.stills ??= stillShades()
-  const plants = shows(inst, Layers.LAYER.ROCK_PLANTS)
-  let m = n
-  for (const still of inst.stills) (plants || !still.plant) && (m = lateShade(out, m, view, still))
-  return lateShade(out, m, view, Stone.shadeOf(inst.stone, inst.stoneBody))
-}
-function stillShades() {
-  const plants = Plants.upright().map(plant => {
-    const r = Math.min(Atlas.widthAt(plant.name, plant.h) * STILL_PLANT, plant.h * HALF)
-    return { ax: plant.x, ay: plant.y - plant.h + r, bx: plant.x, by: plant.y - r, r, foot: plant.y, plant: true }
-  })
+function stillCasters() {
+  const plants = Plants.upright().map(plant => ({ paint: ctx => Plants.paintPlant(ctx, plant), x: plant.x, foot: plant.y, tall: plant.y - plant.box.y1, x1: plant.box.x1, x2: plant.box.x2, group: Dark.STILL_GROUP.PLANTS }))
   const stones = Platform.frontStones().map(stone => {
-    const r = stone.h * HALF
-    const half = Math.max(0, Atlas.widthAt(stone.name, stone.h) * HALF - r)
-    return { ax: stone.x - half, ay: stone.foot - r, bx: stone.x + half, by: stone.foot - r, r, foot: stone.foot, plant: false }
+    const half = Atlas.widthAt(stone.name, stone.h) * STONE_SPAN
+    return { paint: ctx => Atlas.drawPiece(ctx, stone.name, stone.x, stone.foot, stone.h, { flip: stone.flip, angle: stone.angle }), x: stone.x, foot: stone.foot, tall: stone.h, x1: stone.x - half, x2: stone.x + half, group: Dark.STILL_GROUP.STONES }
   })
   return [...plants, ...stones]
 }
 //
-// A still thing's body written as a shadow's (addShade), marked late.
+// Whether a group of the still things' shadows is shown: the plants'
+// while the rock plants are, the stones' always.
+//
+function stillShown(inst, group) {
+  return group !== Dark.STILL_GROUP.PLANTS || shows(inst, Layers.LAYER.ROCK_PLANTS)
+}
+//
+// A thing that mostly lies still written as a shadow's (addShade), marked
+// late.
 //
 function lateShade(out, n, view, body) {
   const m = addShade(out, n, view, body.ax, body.ay, body.bx, body.by, body.r, body.foot)
@@ -3960,7 +3960,7 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_FRONT), { draw: () => Front.onDraw(inst.front, inst.drawView, Front.FRONT_PART.STONES) }])
   k.add([k.z(Z_GIANT_DEBUG), { draw: () => inst.giantDebug && Giant.onDrawDebug(inst.giant) }])
   k.add([k.z(Z_RAY), { draw: () => Eco.onDrawRay(inst.eco, inst.drawView) }])
-  inst.layers && k.add([k.z(Z_LAYERS), { draw: () => Layers.onDraw(inst.layers) }])
+  k.add([k.z(Z_LAYERS), { draw: () => Layers.onDraw(inst.layers) }])
   k.add([k.z(Z_FRAME), { draw: () => View.onDrawFrame(inst.view) }])
 }
 //
@@ -4916,13 +4916,30 @@ function bindLeave(inst) {
   })
 }
 //
+// The layers panel's hooks into the level (cave-layers.js create).
+//
+function layersCfg(inst) {
+  return { k: inst.k, level: inst, onLines: () => setMovingLines(inst), onPlace: (spot, on) => placeHero(inst, spot, on), onCount: (key, n) => setKindCount(inst, key, n) }
+}
+//
+// A tap with three fingers (Layers.onToggleTap) opens the layers panel
+// there and then, or closes it — the hero's lines laid as the layers now
+// shown have them.
+//
+function toggleLayers(inst) {
+  inst.layers = Layers.toggle(inst.layers, layersCfg(inst))
+  setMovingLines(inst)
+}
+//
 // The level gone (once): its ambience stopped, the layers panel taken
-// off, the dark's listening let go of, every inhabitant's place kept.
+// off and its tap no more listened for, the dark's listening let go of,
+// every inhabitant's place kept.
 //
 function leaveLevel(inst, keepAll) {
   if (inst.gone) return
   inst.gone = true
   CaveSound.stop(inst.caveSound)
+  inst.stopLayersTap?.()
   Layers.destroy(inst.layers)
   inst.dark && Dark.destroy(inst.dark)
   window.removeEventListener(PAGE_HIDE, keepAll)

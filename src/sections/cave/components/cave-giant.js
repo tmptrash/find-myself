@@ -40,7 +40,7 @@ import * as Anim from '../utils/cave-giant-anim.js'
 // It lives its own life under the water: nothing stands or rides on it.
 // The body is heavy: speed and pitch change slowly.
 //
-const SPRITE = 'cave0-giant-v6'
+const SPRITE = 'cave0-giant-v7'
 const MIST_SPRITE = 'cave0-giant-mist-v1'
 const GRAIN_SEED = 9540
 const G = CAVE_CFG.giant
@@ -178,19 +178,21 @@ const GIRTH_DOWN = [56, 156, 454, 400, 294, 76, 119, 63]
 const JAW_REACH = 100
 const SOCKET_R = 76
 const SOCKET_SOFT = 0.35
-const SOCKET_FROM = 105
 const TRANSPARENT = '00'
 //
 // Paddles: the piece, its root on its piece (px: the end that sits in the
 // socket), the socket on the body (giantBody px) and the bone the socket
 // rides on. A paddle covers its socket: the socket painted on the body
 // (its light rim and its hole) is covered over with the body's own skin
-// from SOCKET_FROM px over it (a disc SOCKET_R px round, soft over its
-// outer SOCKET_SOFT share), so nothing of it shows round the paddle's root.
+// from `skin` px off it (a disc SOCKET_R px round, soft over its outer
+// SOCKET_SOFT share, none of it past the body's outline), so nothing of
+// it shows round the paddle's root — the fore one's from over it, the
+// hind one's from along the belly toward the head (over it lay the green
+// back and a spot of it: a dark patch on the pale belly round the root).
 //
 const FINS = [
-  { piece: 'giantFinFront', root: { x: 48, y: 59 }, socket: { x: 528, y: 311 }, bone: 2 },
-  { piece: 'giantFinHind', root: { x: 38, y: 44 }, socket: { x: 1005, y: 335 }, bone: 3 }
+  { piece: 'giantFinFront', root: { x: 48, y: 59 }, socket: { x: 528, y: 311 }, skin: { x: 0, y: -105 }, bone: 2 },
+  { piece: 'giantFinHind', root: { x: 38, y: 44 }, socket: { x: 1005, y: 335 }, skin: { x: -150, y: 0 }, bone: 3 }
 ]
 const SCALE = G.length / PICTURE.w
 const TEX_OVER = 3
@@ -1456,7 +1458,8 @@ function drawFin(inst, part, fin, stroke) {
   drawPart(inst, part, inst.socket, inst.mesh.pose.turns[fin.bone] + stroke)
 }
 //
-// The body's paddle sockets covered with its skin from over each.
+// The body's paddle sockets covered with its skin from off each (see
+// FINS: skin), kept within the body's own outline there.
 //
 function healSockets(body) {
   const ctx = body.getContext('2d')
@@ -1467,13 +1470,14 @@ function healSockets(body) {
     patch.width = size
     patch.height = size
     const pctx = patch.getContext('2d')
-    pctx.drawImage(body, x - SOCKET_R, y - SOCKET_FROM - SOCKET_R, size, size, 0, 0, size, size)
+    pctx.drawImage(body, x + fin.skin.x - SOCKET_R, y + fin.skin.y - SOCKET_R, size, size, 0, 0, size, size)
     const g = pctx.createRadialGradient(SOCKET_R, SOCKET_R, SOCKET_R * (1 - SOCKET_SOFT), SOCKET_R, SOCKET_R, SOCKET_R)
     g.addColorStop(0, G.mist)
     g.addColorStop(1, G.mist + TRANSPARENT)
     pctx.globalCompositeOperation = 'destination-in'
     pctx.fillStyle = g
     pctx.fillRect(0, 0, size, size)
+    pctx.drawImage(body, x - SOCKET_R, y - SOCKET_R, size, size, 0, 0, size, size)
     ctx.drawImage(patch, x - SOCKET_R, y - SOCKET_R)
   })
   return body

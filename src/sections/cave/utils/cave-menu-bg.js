@@ -1,5 +1,6 @@
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { unloadSprite } from '../../../utils/sprite-unload.js'
+import * as Hearing from '../../../utils/hearing.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Bubbles from '../components/cave-bubbles.js'
 import * as Fireflies from '../components/cave-fireflies.js'
@@ -82,8 +83,10 @@ const WATER_CLEAR = 20
 const LAKE_SKY_TOP = 140
 const LAKE_SKY_LOW = 30
 //
-// A fish's splash is heard full at the view's middle, gone SPLASH_HEAR px
-// off it (as from the hero in the level).
+// What happens in the view is heard by the levels' rule (Hearing.nearOf:
+// what the screen shows is heard, the fainter the nearer its edge) from
+// the view's middle, with no hero here — SPLASH_HEAR px its reach were no
+// view known.
 //
 const SPLASH_HEAR = 900
 //
@@ -119,12 +122,12 @@ const bakedFor = new WeakMap()
  * @param {Object} cfg.k - Kaplay instance
  * @param {number} cfg.width - Screen width
  * @param {number} cfg.height - Screen height
- * @param {(strength: number, near: number) => void} [cfg.onSplash] - A fish broke the lake's surface (its strength, how near the view's middle: 0 … 1), to be heard as in the level
- * @param {(r: number, near: number) => void} [cfg.onBubble] - A bubble popped on the surface (its radius, how near the view's middle: 0 … 1), to be heard as in the level
- * @param {(near: number) => void} [cfg.onSnap] - The lurker's jaws snapped shut on a runner (how near the view's middle: 0 … 1), to be heard as in the level
- * @param {(near: number) => void} [cfg.onSnapUnder] - Its jaws snapped at a fish under the water (how near the view's middle: 0 … 1), to be heard as in the level (dull, through the water)
- * @param {(near: number, strength: number, time: number) => void} [cfg.onCrunch] - The climber's jaws work on a runner (how near the view's middle, 1: a bite or less: a chew, how long they take), to be heard as in the level
- * @param {(near: number) => void} [cfg.onGrip] - A hand of the climber took a hold (how near the view's middle), to be heard as in the level
+ * @param {(strength: number, near: number) => void} [cfg.onSplash] - A fish broke the lake's surface (its strength, how loud it is heard: 0 … 1, see SPLASH_HEAR), to be heard as in the level
+ * @param {(r: number, near: number) => void} [cfg.onBubble] - A bubble popped on the surface (its radius, how loud it is heard), to be heard as in the level
+ * @param {(near: number) => void} [cfg.onSnap] - The lurker's jaws snapped shut on a runner (how loud it is heard), to be heard as in the level
+ * @param {(near: number) => void} [cfg.onSnapUnder] - Its jaws snapped at a fish under the water (how loud it is heard), to be heard as in the level (dull, through the water)
+ * @param {(near: number, strength: number, time: number) => void} [cfg.onCrunch] - The climber's jaws work on a runner (how loud it is heard, 1: a bite or less: a chew, how long they take), to be heard as in the level
+ * @param {(near: number) => void} [cfg.onGrip] - A hand of the climber took a hold (how loud it is heard), to be heard as in the level
  * @returns {Object} Backdrop instance
  */
 export function create(cfg) {
@@ -135,10 +138,12 @@ export function create(cfg) {
   const ready = Atlas.isLoaded()
   const lake = ready ? CaveLake.create(k) : null
   const pads = lake ? Pads.create({ k, lake }) : null
+  const world = { left: place.x1, top: place.y1, right: place.x2, bottom: place.y2 }
+  const ear = { x: (place.x1 + place.x2) / 2, y: (place.y1 + place.y2) / 2, view: world }
   const inst = {
     k,
     place,
-    world: { left: place.x1, top: place.y1, right: place.x2, bottom: place.y2 },
+    world,
     tiles: bake(k, w, h, place),
     front: ready ? Front.create(k) : null,
     lake,
@@ -146,7 +151,7 @@ export function create(cfg) {
     striders: lake ? Strider.createAll(k, lake, [Pads.crownSpan(pads)]) : [],
     strideFears: [],
     pads,
-    bubbles: lake ? Bubbles.create({ k, lake, onPop: (x, r) => bubblePop(lake, cfg.onBubble, place, x, r) }) : null,
+    bubbles: lake ? Bubbles.create({ k, lake, onPop: (x, r) => bubblePop(lake, cfg.onBubble, ear, x, r) }) : null,
     fishMouths: [],
     giant: lake ? Giant.create({ k, lake }) : null,
     lurker: lake ? Lurker.create({ k, lake }) : null,
@@ -166,7 +171,7 @@ export function create(cfg) {
     runnerPrey: [],
     haggyDare: HaggyPrey.createDare(),
     beastAt: { x: 0, y: 0 },
-    ear: { x: (place.x1 + place.x2) / 2, y: (place.y1 + place.y2) / 2 },
+    ear,
     fireflies: Fireflies.create({
       k,
       bounds: { x1: place.x1, y1: place.y1, x2: place.x2, y2: Math.min(place.y1 + (place.y2 - place.y1) * SHADE_FROM, Layout.LAKE_SURFACE_Y - WATER_CLEAR) },
@@ -248,10 +253,12 @@ function inWorld(inst, draw) {
   k.popTransform()
 }
 //
-// Behind the soil, as in the level: the far row of the left hollow's
+// Behind the soil, in the level's order: the far row of the left hollow's
 // paving, the giant, the fish (far to near) and the sand they spill, the
-// pad plant's stems, the trumpeter, the lurker (all of it while its head
-// is under the water or among the bank's plants).
+// runners (behind the soil and its plants: they run behind the leaves),
+// what of the climber is behind the rock, the pad plant's stems, the
+// trumpeter, the lurker (all of it while its head is under the water or
+// among the bank's plants).
 //
 function drawUnderSoil(inst) {
   const view = inst.world
@@ -260,13 +267,14 @@ function drawUnderSoil(inst) {
   inst.fish.sort((a, b) => Fish.depth(b) - Fish.depth(a))
   inst.fish.forEach(fish => Fish.onDraw(fish, view))
   inst.fish.forEach(fish => Fish.onDrawSand(fish))
+  inst.runners.forEach(runner => Runner.onDraw(runner, view))
+  inst.haggy && Haggy.onDrawBehind(inst.haggy)
   if (!inst.lake) return
   Pads.onDraw(inst.pads, view)
   Trumpet.onDraw(inst.trumpet, view, inst.trumpetDraw)
   Lurker.onDrawRosette(inst.lurker, view)
   Lurker.onDraw(inst.lurker, view, drawHeldRunner, false)
   Lurker.isOut(inst.lurker) && Lurker.amongPlants(inst.lurker) && Lurker.onDraw(inst.lurker, view, drawHeldRunner, true)
-  inst.haggy && Haggy.onDrawBehind(inst.haggy)
 }
 //
 // A fish in the giant's jaws (only what sticks out of its mouth), a runner
@@ -279,59 +287,62 @@ function drawHeldRunner(prey, at, angle, size) {
   prey.runner && Runner.drawHeld(prey.runner, at, angle, size)
 }
 //
-// Over the soil: the dry mushroom, the lake's algae, water and what is on
-// it, the lurker's head out of the water, the runners, the fireflies, the
-// big stones and plants in front of them, then the climber over all of it.
+// Over the soil, in the level's order: the lake's algae, the dry
+// mushroom, the lake's water and what is on it, the plants painted into
+// the rock again (over all that lives behind them), the fireflies, the
+// plants and the big stones in front, the climber — and the lurker's
+// head out of the water (not among the bank's plants) over all of it.
 //
 function drawWorldLife(inst) {
+  inst.lake && CaveLake.onDrawAlgae(inst.lake)
   inst.lantern && Lantern.onDraw(inst.lantern)
   inst.lake && drawLake(inst)
-  inst.lake && Lurker.isOut(inst.lurker) && !Lurker.amongPlants(inst.lurker) && Lurker.onDraw(inst.lurker, inst.world, drawHeldRunner, true)
-  inst.runners.forEach(runner => Runner.onDraw(runner, inst.world))
+  inst.front && Front.onDraw(inst.front, inst.world, Front.FRONT_PART.ROCK_PLANTS)
   Fireflies.onDraw(inst.fireflies, inst.world.top, inst.world.bottom)
   inst.front && Front.onDraw(inst.front, inst.world, Front.FRONT_PART.PLANTS)
   inst.front && Front.onDraw(inst.front, inst.world, Front.FRONT_PART.STONES)
   inst.haggy && Haggy.onDraw(inst.haggy, HaggyPrey.onDraw)
+  inst.lake && Lurker.isOut(inst.lurker) && !Lurker.amongPlants(inst.lurker) && Lurker.onDraw(inst.lurker, inst.world, drawHeldRunner, true)
 }
 //
-// The lake as in the level (its fish are under the soil): the algae, the
-// see-through water, the fish's splashes, the bubbles, the pad plant's
-// leaves, the lurker's splashes, the giant's breath and the striders on it.
+// The lake as in the level (its fish are under the soil, its algae with
+// it): the see-through water, then on it the fish's splashes, the
+// bubbles, the lurker's splashes, the striders' ripples, the pad plant's
+// leaves, the giant's breath and the striders.
 //
 function drawLake(inst) {
   const view = inst.world
-  CaveLake.onDrawAlgae(inst.lake)
   CaveLake.onDraw(inst.lake, view)
   inst.fish.forEach(fish => Fish.onDrawSplash(fish))
   Bubbles.onDraw(inst.bubbles, view)
-  Pads.onDrawCrown(inst.pads, view)
   Lurker.onDrawSplash(inst.lurker)
-  Giant.onDrawMist(inst.giant)
   inst.striders.forEach(strider => Strider.onDrawWater(strider, view))
+  Pads.onDrawCrown(inst.pads, view)
+  Giant.onDrawMist(inst.giant)
   inst.striders.forEach(strider => Strider.onDraw(strider, view))
 }
 //
 // Something broke the surface: waves run off from it, and it is heard as
-// in the level, fading over SPLASH_HEAR px from the view's middle
-// (nothing to hear while baking ahead).
+// in the level (see SPLASH_HEAR; nothing to hear while baking ahead).
 //
 function splash(inst, onSplash, x, strength) {
   CaveLake.disturb(inst.lake, x, strength)
-  onSplash?.(strength, nearMiddle(inst.place, x))
+  onSplash?.(strength, heardBy(inst.ear, x, Layout.LAKE_SURFACE_Y))
 }
 //
 // A bubble popped on the surface: a tiny ripple there, heard as in the
 // level.
 //
-function bubblePop(lake, onBubble, place, x, r) {
+function bubblePop(lake, onBubble, ear, x, r) {
   CaveLake.disturb(lake, x, r * BUBBLE_WAVE)
-  onBubble?.(r, nearMiddle(place, x))
+  onBubble?.(r, heardBy(ear, x, Layout.LAKE_SURFACE_Y))
 }
 //
-// How near the view's middle a world X is: 1 there, 0 SPLASH_HEAR px off.
+// How loud a sound at a world point is heard from the view's middle (see
+// SPLASH_HEAR): 1 there, heard all over the view.
 //
-function nearMiddle(place, x) {
-  return 1 - Math.abs(x - (place.x1 + place.x2) / 2) / SPLASH_HEAR
+function heardBy(ear, x, y) {
+  return Hearing.nearOf(ear, x, y, SPLASH_HEAR)
 }
 //
 // The lake's life as in the level: the giant comes in to hunt the fish,
@@ -384,7 +395,7 @@ function createLakeLife(inst, cfg) {
     onSwallow: () => {},
     onSplash: x => splash(inst, onSplash, x, LURKER_SPLASH),
     onDrip: x => splash(inst, onSplash, x, DRIP_SPLASH),
-    onLungeSnap: at => onSnapUnder?.(nearMiddle(inst.place, at.x)),
+    onLungeSnap: at => onSnapUnder?.(heardBy(inst.ear, at.x, at.y)),
     giant: null
   }
   inst.trumpetCtx = {
@@ -404,7 +415,7 @@ function createLakeLife(inst, cfg) {
 // The climber's life as in the level, with only the runners to feel for:
 // one it catches is gone from its run (and stays gone while it is eaten:
 // its time away starts anew with every bite); its jaws and its hands are
-// heard as in the level, from the view's middle.
+// heard as in the level, wherever in the view (see SPLASH_HEAR).
 //
 function createHaggyLife(inst, onCrunch, onGrip) {
   inst.runnerPrey = inst.runners.map(HaggyPrey.create)
@@ -414,10 +425,10 @@ function createHaggyLife(inst, onCrunch, onGrip) {
     onEat: () => {},
     beings: [],
     onSeize: prey => Runner.snatch(prey.runner, Runner.entrySpot(), () => null),
-    onJaws: (prey, strength, x) => onCrunch?.(nearMiddle(inst.place, x), strength, HaggyPrey.crunchTime(strength)),
+    onJaws: (prey, strength, x, y) => onCrunch?.(heardBy(inst.ear, x, y), strength, HaggyPrey.crunchTime(strength)),
     onBite: prey => eatRunner(prey),
     onDrop: () => {},
-    onGrip: (x, y) => onGrip?.(HaggyPrey.gripNear(x, y, inst.ear))
+    onGrip: (x, y) => onGrip?.(heardBy(inst.ear, x, y))
   }
 }
 function eatRunner(prey) {
@@ -441,7 +452,7 @@ function updateHaggy(inst) {
 //
 function seizeRunner(inst, onSnap, prey) {
   if (!prey.runner) return
-  onSnap?.(nearMiddle(inst.place, prey.runner.pos.x))
+  onSnap?.(heardBy(inst.ear, prey.runner.pos.x, prey.runner.pos.y))
   Runner.snatch(prey.runner, Runner.entrySpot(), () => null)
 }
 //

@@ -724,14 +724,15 @@ function onStartKey(inst, key) {
 }
 //
 // Drops the level's restart board, its vines creaking as they stretch. A
-// board raised by a click (continueOnNo) also answers "Cancel" by continuing
-// the level, because the click meant "play".
+// board raised by a click on the level's eye (continueOnNo) comes with
+// "Restart" highlighted and answers "Cancel" by continuing the level,
+// because the click meant "play"; one raised by Enter keeps "Cancel".
 //
 function openRestartDialog(inst, level, continueOnNo) {
   inst.continueOnNo = continueOnNo
   inst.dialog = inst.dialogs[level.dialog ?? ConfirmDialog.LOOKS.FOREST]
   const shown = ConfirmDialog.isOpen(inst.dialog)
-  ConfirmDialog.open(inst.dialog)
+  ConfirmDialog.open(inst.dialog, continueOnNo)
   shown || Sound.playVineStretch(inst.sound)
 }
 //
@@ -828,7 +829,7 @@ function isPointerOnPanel(inst) {
 }
 function isPointOnPanel(inst, x, y) {
   const { panel } = inst
-  return x >= panel.x && x <= panel.x + panel.w && y >= panel.y && y <= panel.y + panel.h
+  return x >= panel.x1 && x <= panel.x1 + panel.w && y >= panel.y1 && y <= panel.y1 + panel.h
 }
 //
 // The mouse never reaches Kaplay (see no-mouse.js), so its click comes with

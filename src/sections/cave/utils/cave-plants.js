@@ -168,10 +168,16 @@ const ROOT_BUNCH = { roots: 1, rootsRange: 2, spread: 30, clear: 90 }
 // ceiling from the left wall to HALL_ROOTS_TO, over the lake's middle)
 // only one bunch of roots hangs, the one nearest that stretch's middle;
 // over the lake's right bank (from its tip RIGHT_BANK_BARE px on) no
-// island hangs its big plant, only its small ones.
+// island hangs its big plant, only its small ones. The pale bunch of roots
+// under the hall's floor by the upper lake (PALE_ROOTS: its middle within
+// reach px of x) is dropped too, and so is the ceiling's kit
+// reaching more than ENTRY_HANG_REACH px into the roots' hole's opening:
+// nothing is over it there, so from the hall it hung in the air.
 //
 const HALL_ROOTS_TO = 1800
 const RIGHT_BANK_BARE = 150
+const PALE_ROOTS = { on: Layout.START_PLATFORM, x: 3485, reach: 40 }
+const ENTRY_HANG_REACH = 6
 const SIDE = { prefixes: ['side', 'sideB'], hMin: 45, hRange: 20, weight: 1 }
 const FLOAT_KINDS = [
   { prefixes: ['sprout', 'sproutB'], hMin: 16, hRange: 8, weight: 1 },
@@ -927,14 +933,24 @@ function hangVine(rng, out, x, run, ceilingAt) {
 //
 // A piece of an underside's kit kept where it can grow on the run — one
 // within GLOW_DRIP_CLEAR px of the glowing pool's stalactite (hanging over
-// its glowing stone) marked `bare`: dropped once every plant is laid (not
+// its glowing stone) or reaching into the roots' hole's opening (see
+// ENTRY_HANG_REACH) marked `bare`: dropped once every plant is laid (not
 // now: the burrows' thinning and the aphids' garden go by the list as it
 // was, and keep their places).
 //
 function keepUnder(out, plant, x, run) {
   const drip = Layout.GLOW_POOL.drip
-  plant.bare = run.on === drip.on && Math.abs(x - drip.x) <= GLOW_DRIP_CLEAR
+  plant.bare = (run.on === drip.on && Math.abs(x - drip.x) <= GLOW_DRIP_CLEAR) || intoEntry(plant, run.on)
   plant.fits && x >= run.from && x <= run.to && isClear(x, run.on, true) && out.push(plant)
+}
+//
+// Whether a piece of the ceiling's kit reaches more than ENTRY_HANG_REACH
+// px into the roots' hole's opening, measured at its lip.
+//
+function intoEntry(plant, on) {
+  if (on !== CEILING) return false
+  const lip = Layout.ceilingBottomAt(Layout.ENTRY_X + Layout.ENTRY_HALF_W)
+  return plant.box.x2 > Layout.entrySideX(lip, -1) + ENTRY_HANG_REACH && plant.box.x1 < Layout.entrySideX(lip, 1) - ENTRY_HANG_REACH
 }
 function kitHeight(rng, name, scale) {
   return Math.max(KIT_MIN_H, Atlas.piece(name).height * scale * (1 + (rng() * 2 - 1) * KIT_SIZE_JITTER))
@@ -999,7 +1015,14 @@ function placeIslands(rng, out, hangs, run, ceilingAt, spacing) {
   }
   const hall = run.on === CEILING ? bunches.filter(bunch => bunch.x < HALL_ROOTS_TO) : []
   const kept = hallBunch(hall, (run.from + HALL_ROOTS_TO) * HALF)
+  bunches.forEach(bunch => isPale(bunch, run.on) && bunch.roots.forEach(root => (root.bare = true)))
   bunches.forEach(bunch => (bunch === kept || !hall.includes(bunch)) && bunch.roots.forEach(root => out.push(root)))
+}
+//
+// Whether a bunch of roots is the pale one dropped (see PALE_ROOTS).
+//
+function isPale(bunch, on) {
+  return on === PALE_ROOTS.on && Math.abs(bunch.x - PALE_ROOTS.x) <= PALE_ROOTS.reach
 }
 //
 // Of the bunches of roots over the hall's start, the one nearest its

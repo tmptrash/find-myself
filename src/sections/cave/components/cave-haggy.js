@@ -100,12 +100,11 @@ const HOOK_OUT = 40
 // Its shadow in the dark (shadesOf: a capsule a part, for the level's
 // dark): its head — a stroke along its tilt, as round as it is tall — and
 // each limb from its root as drawn to SHADE_HAND of its hand's length
-// past the wrist, as thick as the limb is at its middle: one stroke while
-// it runs nearly straight (a holding one does), two, bent at its middle,
-// once that lies more than SHADE_BEND px off the straight line.
+// past the wrist, as thick as the limb is at its middle: two strokes,
+// bent at its middle (always two: one stroke for a nearly straight limb
+// made its shadow jump as it bent past the line).
 //
 const SHADE_HAND = 0.6
-const SHADE_BEND = 14
 //
 // Poles (ctx.poles: the stalk-eyes' stalks as they stand this frame): a
 // hand due to step takes hold of one it can reach rather than of the
@@ -860,22 +859,16 @@ export function nearestTo(inst, to, out) {
   return out
 }
 //
-// A limb's parts of its shadow written to out from n (see SHADE_BEND):
-// from its drawn root to its hand's end, bent at its chain's middle point
-// where that lies off the straight line; how many are written then.
+// A limb's parts of its shadow written to out from n (see SHADE_HAND):
+// from its drawn root to its chain's middle point, from there to its
+// hand's end; how many are written then.
 //
 function limbShades(inst, arm, out, n) {
   const { nx, ny, d } = arm
   const mid = Math.floor(SEGS * HALF)
   const hand = (inst.hand.palm + inst.hand.finger) * SHADE_HAND
-  const ex = d.wx + d.ax * hand
-  const ey = d.wy + d.ay * hand
-  const lx = ex - nx[0]
-  const ly = ey - ny[0]
-  const off = Math.abs((nx[mid] - nx[0]) * ly - (ny[mid] - ny[0]) * lx) / (vecLen(lx, ly) || 1)
   const r = Look.widthAt(arm, HALF)
-  if (off <= SHADE_BEND) return layShade(out, n, nx[0], ny[0], ex, ey, r)
-  return layShade(out, layShade(out, n, nx[0], ny[0], nx[mid], ny[mid], r), nx[mid], ny[mid], ex, ey, r)
+  return layShade(out, layShade(out, n, nx[0], ny[0], nx[mid], ny[mid], r), nx[mid], ny[mid], d.wx + d.ax * hand, d.wy + d.ay * hand, r)
 }
 function layShade(out, n, ax, ay, bx, by, r) {
   const part = out[n]

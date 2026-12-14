@@ -436,13 +436,15 @@ export async function loadConfirmDialogArt() {
 }
 
 /**
- * Drops the board in on its vines with "No" highlighted.
+ * Drops the board in on its vines with its default tag highlighted (see
+ * cfg.defaultYes), or "Yes" when asked.
  * @param {Object} inst - Dialog inst
+ * @param {boolean} [yesFirst=false] - Highlight "Yes" this time whatever the default
  */
-export function open(inst) {
+export function open(inst, yesFirst = false) {
   if (inst.phase !== PHASE_CLOSED) return
   inst.phase = PHASE_OPEN
-  inst.selected = inst.defaultChoice
+  inst.selected = yesFirst ? CHOICE_YES : inst.defaultChoice
   inst.closeHovered = false
   inst.y = -inst.sprites.boardH - DROP_EXTRA * inst.s
   inst.vy = 0

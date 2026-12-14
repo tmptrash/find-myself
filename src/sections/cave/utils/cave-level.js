@@ -138,7 +138,9 @@ const JUMPER_SPREAD = 60
 // more have come for FLY_LIFT_WAIT s (one stuck or scared off waits no
 // more) — they lift him and carry him where he steers them
 // (cave-fly-lift.js: the arrows; up a jump key or the touch jump button
-// held, down CFG.controls.moveDown) — nothing hunts him meanwhile. His mud
+// held, down CFG.controls.moveDown — on a touch screen the buttons turn
+// into four arrows the while, TouchControls.setFlight) — nothing hunts him
+// meanwhile. His mud
 // wears off on the way (FLY_WIPE of every px flown, and FLY_WEAR px of a
 // walk's worth a second aloft: Mud.wipe); once it lures them less than
 // FLY_HOLD they drop him. His body for the soil they keep him out of:
@@ -933,7 +935,7 @@ const LURKER_DRIP = 0.3
 const TRUMPET_GULP = 0.6
 //
 // A fish's leap at the swarm eats the firefly it goes for SWARM_EATEN of
-// the time (see onFishCatch).
+// the time (see onFishReach).
 //
 const SWARM_EATEN = 0.35
 //
@@ -1144,6 +1146,7 @@ function build(k, opts) {
     stoneMouth: -1,
     stoneSaved: null,
     stoneFrom: null,
+    stoneFromFeet: null,
     jumperParts: null,
     flyPerches: null,
     flyHomes: null,
@@ -1219,6 +1222,7 @@ function build(k, opts) {
     giant: null,
     school: inst.fish,
     dread: Lurker.headOf(inst.lurker),
+    onReach: prey => onFishReach(inst, prey),
     onCatch: prey => onFishCatch(inst, prey),
     onSplash: (x, strength) => onFishSplash(inst, x, strength)
   }
@@ -1616,6 +1620,7 @@ function updateJumpers(inst) {
   for (let i = 0; i < inst.flies.length; i++) Fly.onUpdate(inst.flies[i], dt, inst.flyThreats, count, nearView(view, inst.flies[i]), body, bait, lure)
   bait?.full && liftHero(inst, hero)
   FlyLift.isOn(inst.lift) ? flyHero(inst, dt) : rideHero(inst)
+  TouchControls.setFlight(FlyLift.isOn(inst.lift))
   updateWingSounds(inst)
 }
 //
@@ -2155,13 +2160,22 @@ function slugShades(out, n, view, slug, parts) {
   return m
 }
 //
-// The climber's: its head and its limbs (Haggy.shadesOf, into parts),
-// each on its own, in the air.
+// The climber's: its head and its limbs (Haggy.shadesOf, into parts), in
+// the air — one body (its head's x and its parts' height shared: the dark,
+// short of room, keeps all of it or none, never a limb now and not then).
 //
 function haggyShades(out, n, view, haggy, parts) {
   const count = Haggy.shadesOf(haggy, parts)
+  if (!count) return n
+  let top = Infinity
+  let low = -Infinity
+  for (let i = 0; i < count; i++) {
+    top = Math.min(top, parts[i].ay - parts[i].r, parts[i].by - parts[i].r)
+    low = Math.max(low, parts[i].ay + parts[i].r, parts[i].by + parts[i].r)
+  }
+  const x = (parts[0].ax + parts[0].bx) * HALF
   let m = n
-  for (let i = 0; i < count; i++) m = addShade(out, m, view, parts[i].ax, parts[i].ay, parts[i].bx, parts[i].by, parts[i].r, null)
+  for (let i = 0; i < count; i++) m = addShade(out, m, view, parts[i].ax, parts[i].ay, parts[i].bx, parts[i].by, parts[i].r, null, x, low - top)
   return m
 }
 //
@@ -2814,11 +2828,13 @@ function onPitGnawed(inst) {
 function pushStone(inst, char) {
   const x = char.pos.x
   const from = inst.stoneFrom ?? x
+  const feet = char.pos.y + Layout.HERO_FEET_DY
   const inPlay = !inst.drown && !inst.dead && !inst.inTrumpet && char.has('body') && Math.abs(x - from) <= STONE_LEAP
-  const hero = inPlay ? { fromX: from, x, feet: char.pos.y + Layout.HERO_FEET_DY, half: SIDE_HALF, grounded: inst.rodeStep || char.isGrounded() } : null
+  const hero = inPlay ? { fromX: from, x, fromFeet: inst.stoneFromFeet ?? feet, feet, half: SIDE_HALF, grounded: inst.rodeStep || char.isGrounded() } : null
   const back = Stone.update(inst.stone, inst.k.dt(), hero)
   back && moveBack(inst, char, back)
   inst.stoneFrom = char.pos.x
+  inst.stoneFromFeet = char.pos.y + Layout.HERO_FEET_DY
 }
 //
 // The thorn shooters all withered (see ThornShooter.isWithered): so they
@@ -4720,14 +4736,22 @@ function noEating() {
   return false
 }
 //
-// A fish reached a firefly: one of the swarm's it eats SWARM_EATEN of the
-// time (the swarm thinner till the hero lands on the mushroom again:
-// Swarm.eat), else it dodges; an ambient one is eaten (and lights up again
-// over the lake later).
+// A fish's leap reached one of the swarm's fireflies: it snaps at it
+// SWARM_EATEN of the time (eating it when its snout touches it:
+// onFishCatch), else the firefly dodges.
+//
+function onFishReach(inst, prey) {
+  const eaten = Math.random() < SWARM_EATEN
+  eaten || Swarm.dodge(inst.swarm, prey)
+  return eaten
+}
+//
+// A fish's snout touched a firefly: one of the swarm's is gone (the swarm
+// thinner till the hero lands on the mushroom again: Swarm.eat), an
+// ambient one eaten (it lights up again over the lake later).
 //
 function onFishCatch(inst, prey) {
-  if (!inst.swarm.flies.includes(prey)) return Fireflies.eat(inst.fireflies, prey, inst.lakeSky)
-  Math.random() < SWARM_EATEN ? Swarm.eat(inst.swarm, prey) : Swarm.dodge(inst.swarm, prey)
+  inst.swarm.flies.includes(prey) ? Swarm.eat(inst.swarm, prey) : Fireflies.eat(inst.fireflies, prey, inst.lakeSky)
 }
 function onGiantBreath(inst, exhale, x) {
   const focus = heroFocus(inst)

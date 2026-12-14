@@ -200,8 +200,11 @@ const MIN_DEPTH = 60
 // eats it only once its snout touches it — CATCH_R px from it, along the
 // way the snout went that frame (a fast leap never jumps past it); a
 // firefly of the swarm is reached once the mouth is within DODGE_R px of
-// it, and the level has it dodge (the snap goes into thin air) or eaten
-// (onCatch).
+// it, and the level has it dodge (the snap goes into thin air) or not
+// (onReach): then the fish snaps at it — its flight turned straight at it,
+// at SNAP_SPEED px/s at least, for SNAP_TIME s at most (it got away) — and
+// eats it when its snout touches it (onCatch), so it is gone right in its
+// mouth.
 //
 //
 // Feeding frenzy: while the swarm's middle is within FRENZY_REACH px of the
@@ -271,6 +274,8 @@ const COOLDOWN_RANGE = 6
 const GAPE_R = 70
 const CATCH_R = 5
 const DODGE_R = 34
+const SNAP_SPEED = 300
+const SNAP_TIME = 0.25
 const MOUTH_EASE = 14
 //
 // Back in the water it keeps ENTRY_KEEP of its speed and dives for
@@ -469,6 +474,7 @@ export function create(cfg) {
     modeT: 0,
     cooldown: COOLDOWN * rng(),
     prey: null,
+    snap: 0,
     lostFor: 0,
     mouth: 0,
     beat: rng() * FULL_TURN,
@@ -561,7 +567,8 @@ export function keepAll(school) {
  * @param {{pts: Array<{x: number, y: number}>, up: Array<number>, down: Array<number>}|null} [ctx.giant] - The giant's spine and outline over and under it (Giant.bodyLine), kept clear of
  * @param {Array<Object>} ctx.school - Every fish of the lake
  * @param {{x: number, y: number}|null} [ctx.dread] - The lurker plant's head, feared (see DREAD_R)
- * @param {(prey: Object) => void} ctx.onCatch - A firefly was eaten
+ * @param {(prey: Object) => boolean} [ctx.onReach] - A leap reached one of the swarm's fireflies: whether it is to be eaten (else it dodged); needed whenever swarmPrey has any
+ * @param {(prey: Object) => void} ctx.onCatch - A firefly was eaten (the snout touched it)
  * @param {(x: number, strength: number) => void} ctx.onSplash - It broke the surface
  * @param {number} [dt] - Seconds to run it on by (the frame's own when left out)
  */
@@ -1445,26 +1452,54 @@ function leap(inst, p, atSwarm) {
   inst.mode = MODE.JUMP
   inst.modeT = 0
   inst.atSwarm = atSwarm
+  inst.snap = 0
 }
 //
-// In the air: falling under gravity, its head along its flight; whatever
-// its mouth reaches it eats (a swarm's firefly dodges it first: onCatch).
+// In the air: falling under gravity, its head along its flight — or,
+// snapping at a firefly, straight at it; whatever its snout touches it
+// eats (a swarm's firefly may dodge it first: see DODGE_R).
 //
 function fly(inst, ctx, dt) {
   const head = inst.joints[0]
   const fromX = head.x
   const fromY = head.y
   inst.lastHeadY = head.y
-  inst.vel.y += GRAVITY * dt
+  inst.snap > 0 && (inst.snap -= dt) <= 0 && (inst.prey = null)
+  const live = Boolean(inst.prey) && ctx.prey.includes(inst.prey)
+  const snapping = live && inst.snap > 0
+  snapping ? snapAt(inst) : (inst.vel.y += GRAVITY * dt)
   head.x += inst.vel.x * dt
   head.y += inst.vel.y * dt
   Swim.setDir(inst.h, inst.vel.x, inst.vel.y, 0)
   inst.beat += BEAT_HZ * inst.tempo * FULL_TURN * dt
-  if (!inst.prey || !ctx.prey.includes(inst.prey)) return
-  const swarm = ctx.swarmPrey.includes(inst.prey)
-  if (swarm ? !nearPrey(inst, DODGE_R) : !touchesPrey(inst, fromX, fromY)) return
+  if (!live) return
+  if (!snapping && ctx.swarmPrey.includes(inst.prey)) {
+    nearPrey(inst, DODGE_R) && reach(inst, ctx)
+    return
+  }
+  if (!touchesPrey(inst, fromX, fromY)) return
   ctx.onCatch(inst.prey)
   inst.prey = null
+  inst.snap = 0
+}
+//
+// Its leap reached one of the swarm's fireflies: it snaps at it (see
+// SNAP_TIME), or the firefly has dodged (onReach).
+//
+function reach(inst, ctx) {
+  ctx.onReach(inst.prey) ? (inst.snap = SNAP_TIME) : (inst.prey = null)
+}
+//
+// Snapping: its flight turned straight at its prey (see SNAP_SPEED).
+//
+function snapAt(inst) {
+  const head = inst.joints[0]
+  const dx = inst.prey.x - head.x
+  const dy = inst.prey.y - head.y
+  const d = Math.hypot(dx, dy) || 1
+  const speed = Math.max(SNAP_SPEED, Math.hypot(inst.vel.x, inst.vel.y))
+  inst.vel.x = dx / d * speed
+  inst.vel.y = dy / d * speed
 }
 //
 // Whether its snout touched its prey this frame (see CATCH_R): on its way
@@ -1604,6 +1639,7 @@ function crossSurface(inst, ctx) {
   inst.mode = MODE.DIVE
   inst.modeT = 0
   inst.prey = null
+  inst.snap = 0
   inst.target.x = Swim.clamp(head.x + Math.sign(inst.vel.x || inst.facing) * DIVE_DOWN, inst.minX, inst.maxX)
   inst.target.y = Math.min(bottomFor(inst, inst.target.x), surface + DIVE_DOWN)
   inst.target.z = 0

@@ -9,6 +9,7 @@ import { applyForestFilmGrainToCanvas } from '../sections/forest/utils/forest-pa
 const virtualLeft = { active: false }
 const virtualRight = { active: false }
 const virtualJump = { active: false }
+const virtualDown = { active: false }
 let jumpHandler = null
 let jumpPulse = false
 //
@@ -16,7 +17,7 @@ let jumpPulse = false
 //
 let activeInst = null
 //
-// Held movement fingers: touch id -> 'left' | 'right'. Jump is a one-shot pulse, not stored
+// Held fingers: touch id -> 'left' | 'right' | 'jump' | 'down' (jump fires a one-shot pulse on its first touch too)
 //
 const movementSlots = new Map()
 //
@@ -62,6 +63,14 @@ const CONTROLS_FULL_W = 500
 const HIT_HALF_WIDTH = 112
 const HIT_HALF_HEIGHT = 90
 //
+// While the cave's flies carry the hero (setFlight) the buttons steer
+// them: the jump button rises one button and ARROW_PAIR_GAP up and steers
+// up (no jump), a down arrow takes its place under it — the run arrows
+// steer across as they run; their hit areas reach only halfway to each
+// other. Back to the run and jump buttons once he is down.
+//
+const FLIGHT_HALF_HEIGHT = Math.min(HIT_HALF_HEIGHT, ARROW_CENTER_GAP / 2)
+//
 // Buttons in the look of the corner HUD buttons (fullscreen.js; cfg
 // colors.touchControls), baked once per live k: a barely-there green-black
 // disc (DISC_ALPHA) with film grain and no rim, and a flat cream arrow
@@ -73,7 +82,7 @@ const ARROW_ALPHA = 0.45
 const ARROW_CONTOUR_W = 3
 const ARROW_BAKE_SCALE = 0.72
 const BAKE_PAD = 2
-const BUTTON_TYPES = ['left', 'right', 'jump']
+const BUTTON_TYPES = ['left', 'right', 'jump', 'down']
 const BUTTON_SPRITE_PREFIX = 'touch-control'
 const BUTTON_GRAIN_SEED = 9100
 const bakedForK = new WeakSet()
@@ -122,6 +131,7 @@ export function isVirtualKeyDown(key) {
   const rightKeys = CFG.controls.moveRight
   if (leftKeys.includes(key) && virtualLeft.active) return true
   if (rightKeys.includes(key) && virtualRight.active) return true
+  if (CFG.controls.moveDown.includes(key) && virtualDown.active) return true
   return false
 }
 
@@ -151,6 +161,24 @@ export function isJumpHeld() {
 }
 
 /**
+ * Turns the buttons into the steering of the cave's flies carrying the
+ * hero (on: the jump button raised to steer up, a down arrow under it) or
+ * back into the run and jump buttons (a finger left on the down arrow is
+ * let go). A no-op without controls or when nothing changes.
+ * @param {boolean} on - Whether the flies carry him
+ */
+export function setFlight(on) {
+  const inst = activeInst
+  if (!inst || inst.flight === on) return
+  inst.flight = on
+  inst.jumpButton.y = on ? inst.centerY - ARROW_CENTER_GAP * inst.scale : inst.centerY
+  inst.jumpButton.halfH = (on ? FLIGHT_HALF_HEIGHT : HIT_HALF_HEIGHT) * inst.scale
+  if (on) return
+  for (const [id, type] of movementSlots) type === 'down' && movementSlots.delete(id)
+  syncVirtualMovement()
+}
+
+/**
  * Shows or hides the on-screen run/jump buttons. Hidden buttons also stop
  * accepting taps so pre-level transition text doesn't leak into gameplay.
  * Safe to call when no controls exist (e.g. desktop) — it becomes a no-op.
@@ -171,7 +199,8 @@ export function setVisible(visible) {
 }
 
 /**
- * Creates the run and jump buttons along the bottom of the screen on touch
+ * Creates the run and jump buttons (and the down arrow shown only in
+ * flight, see setFlight) along the bottom of the screen on touch
  * devices (screen space: the levels fill the whole window), hidden: the level
  * shows them with setVisible(true) once its picture is built
  * @param {Object} k - Kaplay instance
@@ -201,62 +230,75 @@ export function create(k, opts = {}) {
   virtualLeft.active = false
   virtualRight.active = false
   virtualJump.active = false
+  virtualDown.active = false
   jumpPulse = false
   activeInst = {
     k,
     buttons: [],
+    jumpButton: null,
     leftX,
     rightX,
     jumpX,
     centerY,
     scale,
     opacity: opts.opacity ?? 1,
-    visible: false
+    visible: false,
+    flight: false
   }
   bakeButtonSprites(k)
+  activeInst.jumpButton = createArrowButton(k, jumpX, centerY, 'jump', scale, HIT_HALF_WIDTH)
   activeInst.buttons.push(createArrowButton(k, leftX, centerY, 'left', scale, arrowHalfW))
   activeInst.buttons.push(createArrowButton(k, rightX, centerY, 'right', scale, arrowHalfW))
-  activeInst.buttons.push(createArrowButton(k, jumpX, centerY, 'jump', scale, HIT_HALF_WIDTH))
+  activeInst.buttons.push(activeInst.jumpButton)
+  activeInst.buttons.push(createArrowButton(k, jumpX, centerY, 'down', scale, HIT_HALF_WIDTH, FLIGHT_HALF_HEIGHT))
   registerKaplayHandlers(k)
   return activeInst
 }
 
 //
-// Creates one virtual arrow button drawable
+// Creates one virtual arrow button drawable (drawn where the button is:
+// the jump button moves in flight, see setFlight)
 //
-function createArrowButton(k, x, y, type, scale, hitHalfW) {
-  const drawScale = k.vec2(scale, scale)
+function createArrowButton(k, x, y, type, scale, hitHalfW, hitHalfH = HIT_HALF_HEIGHT) {
+  const btn = { x, y, halfW: hitHalfW * scale, halfH: hitHalfH * scale, type, drawScale: k.vec2(scale, scale), pos: k.vec2(x, y) }
   k.add([
     k.z(CONTROL_Z),
     k.fixed(),
     {
       draw() {
-        drawControlButton(k, x, y, type, drawScale)
+        drawControlButton(k, btn)
       }
     }
   ])
-  return { x, y, halfW: hitHalfW * scale, halfH: HIT_HALF_HEIGHT * scale, type }
+  return btn
 }
 
 //
-// Draws one baked button.
+// Draws one baked button (the down arrow only in flight).
 //
-function drawControlButton(k, cx, cy, type, scale) {
-  if (!activeInst?.visible) return
+function drawControlButton(k, btn) {
+  if (!isLive(activeInst, btn)) return
   k.drawSprite({
-    sprite: buttonSpriteName(type),
-    pos: k.vec2(cx, cy),
+    sprite: buttonSpriteName(btn.type),
+    pos: btn.pos.set(btn.x, btn.y),
     anchor: 'center',
-    scale,
+    scale: btn.drawScale,
     opacity: activeInst.opacity
   })
+}
+//
+// Whether a button is on screen and takes touches: the controls shown,
+// and the down arrow only while the flies carry the hero.
+//
+function isLive(inst, btn) {
+  return Boolean(inst?.visible) && (btn.type !== 'down' || inst.flight)
 }
 function buttonSpriteName(type) {
   return `${BUTTON_SPRITE_PREFIX}-${type}`
 }
 //
-// Bakes the three button sprites once per live k (a fresh engine has an
-// empty sprite registry).
+// Bakes the button sprites once per live k (a fresh engine has an empty
+// sprite registry).
 //
 function bakeButtonSprites(k) {
   if (bakedForK.has(k)) return
@@ -302,12 +344,14 @@ function traceArrow(ctx, pts) {
   ctx.closePath()
 }
 //
-// Arrow corners round the button's centre (left, right, or up for jump).
+// Arrow corners round the button's centre (left, right, down, or up for
+// jump).
 //
 function arrowPoints(type) {
   const half = ARROW_SIZE / 2 * ARROW_BAKE_SCALE
   if (type === 'left') return [[half * 0.35, -half], [-half * 0.55, 0], [half * 0.35, half]]
   if (type === 'right') return [[-half * 0.35, -half], [half * 0.55, 0], [-half * 0.35, half]]
+  if (type === 'down') return [[-half, -half * 0.35], [0, half * 0.55], [half, -half * 0.35]]
   return [[-half, half * 0.35], [0, -half * 0.55], [half, half * 0.35]]
 }
 
@@ -338,7 +382,8 @@ function onKaplayTouchStart(pos, touch) {
 
 //
 // Maps a touch to a held slot (a run button, or the jump button — a
-// one-shot jump pulse on its first touch, held for steering up after)
+// one-shot jump pulse on its first touch but in flight, held for steering
+// up after)
 //
 function updateMovementSlotFromTouch(pos, touch, allowJump) {
   const inst = activeInst
@@ -350,12 +395,7 @@ function updateMovementSlotFromTouch(pos, touch, allowJump) {
     syncVirtualMovement()
     return
   }
-  if (btn.type === 'jump') {
-    allowJump && (jumpPulse = true)
-    movementSlots.set(id, btn.type)
-    syncVirtualMovement()
-    return
-  }
+  btn.type === 'jump' && allowJump && !inst.flight && (jumpPulse = true)
   movementSlots.set(id, btn.type)
   syncVirtualMovement()
 }
@@ -385,7 +425,7 @@ function onKaplayMousePress() {
   const pos = inst.k.mousePos()
   const btn = hitVirtualButton(inst, pos.x, pos.y)
   if (!btn) return
-  if (btn.type === 'jump') {
+  if (btn.type === 'jump' && !inst.flight) {
     jumpPulse = true
     return
   }
@@ -405,23 +445,25 @@ function syncVirtualMovement() {
   let left = false
   let right = false
   let jump = false
+  let down = false
   for (const type of movementSlots.values()) {
     if (type === 'left') left = true
     else if (type === 'right') right = true
     else if (type === 'jump') jump = true
+    else if (type === 'down') down = true
   }
   virtualLeft.active = left
   virtualRight.active = right
   virtualJump.active = jump
+  virtualDown.active = down
 }
 
 //
 // Returns the virtual button under a game-space point, if any
 //
 function hitVirtualButton(inst, x, y) {
-  if (!inst.visible) return null
   for (const btn of inst.buttons) {
-    if (Math.abs(x - btn.x) < btn.halfW && Math.abs(y - btn.y) < btn.halfH) return btn
+    if (isLive(inst, btn) && Math.abs(x - btn.x) < btn.halfW && Math.abs(y - btn.y) < btn.halfH) return btn
   }
   return null
 }

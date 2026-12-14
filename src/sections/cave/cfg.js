@@ -238,6 +238,7 @@ export const CAVE_CFG = {
     upperTune: {
       gradient: { deepFrom: 0.2, deepTo: 1, deepMid: 0.5, deepAlpha: 0.42 }
     },
+    channel: '#203b3c',      // The water down the upper lake's channels: the lake's own as it shows half way down (its dark and its sand through it), not its bright base
     paint: {
       light: '#4f9a92',
       deep: '#0d2e33',

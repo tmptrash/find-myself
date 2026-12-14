@@ -165,6 +165,8 @@ const LINE_ID = 'strider'
 // GATHER_EVERY s while it is farther than SLOT_FAR px off it), then to and
 // fro about it, SLOT_SWAY px either side, every SLOT_EVERY..+RANGE s;
 // afraid of nothing, startled only by a splash within SLOT_STARTLE_R px.
+// A calm spot (the one by the pad plant's leaves, the hero's first jump)
+// is kept still: CALM_SWAY px either side, every CALM_EVERY..+RANGE s.
 //
 const GATHER_SPEED = 140
 const GATHER_EVERY = 0.4
@@ -172,6 +174,9 @@ const SLOT_FAR = 30
 const SLOT_SWAY = 10
 const SLOT_EVERY = 0.9
 const SLOT_EVERY_RANGE = 0.8
+const CALM_SWAY = 3
+const CALM_EVERY = 4
+const CALM_EVERY_RANGE = 2.5
 const SLOT_STARTLE_R = 250
 //
 // Feelers swing FEELER_SWING degrees at FEELER_HZ.
@@ -250,6 +255,7 @@ export function create(cfg) {
     legs: createLegs(),
     rings: [],
     slot: null,
+    calm: false,
     fence: null,
     swayTo: 1,
     load: 0,
@@ -385,9 +391,11 @@ export function bear(inst, dir) {
  * own again).
  * @param {Object} inst - Strider instance
  * @param {number|null} x - World X
+ * @param {boolean} [calm=false] - Keep it all but still there (see CALM_SWAY)
  */
-export function setSlot(inst, x) {
+export function setSlot(inst, x, calm = false) {
   inst.slot = x
+  inst.calm = calm
 }
 
 /**
@@ -523,15 +531,18 @@ function flee(inst, threat) {
 }
 //
 // At its spot: rowing to it, then to and fro about it (each stroke just
-// as hard as takes it there: the water's drag stops it on the mark).
+// as hard as takes it there: the water's drag stops it on the mark) —
+// a calm spot's just a little, and seldom.
 //
 function keepSlot(inst) {
   if (inst.restIn > 0) return
-  const d = inst.slot + inst.swayTo * SLOT_SWAY - inst.x
+  const d = inst.slot + inst.swayTo * (inst.calm ? CALM_SWAY : SLOT_SWAY) - inst.x
   const far = Math.abs(d) > SLOT_FAR
   far || (inst.swayTo = -inst.swayTo)
-  const wait = far ? GATHER_EVERY : SLOT_EVERY + inst.rng() * SLOT_EVERY_RANGE
-  row(inst, Math.sign(d) || inst.dir, Math.min(GATHER_SPEED, Math.abs(d) * DRAG), wait)
+  row(inst, Math.sign(d) || inst.dir, Math.min(GATHER_SPEED, Math.abs(d) * DRAG), far ? GATHER_EVERY : slotRest(inst))
+}
+function slotRest(inst) {
+  return inst.calm ? CALM_EVERY + inst.rng() * CALM_EVERY_RANGE : SLOT_EVERY + inst.rng() * SLOT_EVERY_RANGE
 }
 //
 // Under the hero it sinks, straining in jerks (rings going out off it);

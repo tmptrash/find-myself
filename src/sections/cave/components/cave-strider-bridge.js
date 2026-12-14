@@ -81,13 +81,14 @@ export function breakUp(inst) {
 }
 //
 // Each strider to its spot, left to right as they are now (none rows
-// past another).
+// past another); the first, by the leaves, keeps all but still there (the
+// hero's first jump from them).
 //
 function gather(inst) {
   inst.holdLeft = HOLD_TIME
   inst.retreated = false
   inst.order = inst.striders.slice().sort((a, b) => a.x - b.x)
-  inst.order.forEach((strider, i) => Strider.setSlot(strider, inst.slots[i]))
+  inst.order.forEach((strider, i) => Strider.setSlot(strider, inst.slots[i], i === 0))
 }
 //
 // The row closed up short of the trumpeter (and fenced there) while the
@@ -98,7 +99,7 @@ function retreat(inst, ridden) {
   inst.retreated = ridden
   const slots = ridden ? inst.closeSlots : inst.slots
   inst.order.forEach((strider, i) => {
-    Strider.setSlot(strider, slots[i])
+    Strider.setSlot(strider, slots[i], i === 0)
     Strider.setFence(strider, ridden ? inst.fence : null)
   })
 }

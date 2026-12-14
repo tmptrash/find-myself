@@ -47,28 +47,36 @@ import * as Surface from '../utils/cave-surface.js'
 // one big glowing stone (layStone): the stalactite's own soil from its tip
 // up to where it meets the soil over it (its first row wider than
 // STONE_JOIN_W px), STONE_GROW times as wide as that soil, and on up into
-// the soil over it as a vein STONE_VEIN px tall,
-// narrowing to STONE_VEIN_KEEP of its width there, its top rounded off
-// over STONE_CAP px, wandering up to STONE_WANDER px either way (over
-// STONE_WANDER_LEN px), its sides ragged by up to STONE_RAG px (over
-// STONE_RAG_LEN px: no ruler line, never under STONE_LEAST_W px wide) —
-// filled with the middles of the cave's stones stacked down it (STONE_CROP
-// of each cut off round: none of their rounded edges; each STONE_STACK of
-// its height under the last), rounded by a shade down its sides
-// (`stoneShade`, STONE_SHADE strong), edged STONE_EDGE px in `stoneEdge`,
-// washed in `crystal` (CRYSTAL_WASH) and lit up, STONE_SHOWN of it over
-// the dark (baked STONE_BAKE times finer, once per live k, grained). Over
-// the vein's top it breaks up into smaller stones: CRYSTALS_OVER.count of
-// them in the soil, strewn as they would lie (overSpots: `from`..+`range`
-// px over the vein's top, more of them low down — the range's share to
-// the power `skew` —, `spread` px either way across and `widen` px more
-// for every px higher, none within `gap` px of another), each
-// CRYSTAL_H..+RANGE px tall — every one wholly inside the soil, CRYSTAL_IN
-// px of it round the stone at the least on every row it covers (none
-// under CRYSTAL_LEAST px) — any of the cave's stones, washed in `crystal`
-// (CRYSTAL_WASH) and lit up, CRYSTAL_SHOWN of it over the dark — a faint
-// glow in the rock, not lamps; baked once per live k, grained), a glow
-// round each (CRYSTAL_GLOW_R px, CRYSTAL_GLOW strong); soft glows down the
+// the soil over it as a body STONE_VEIN px tall that spreads out to the
+// sides — each side its own way: out to STONE_SPREAD times the join's half
+// width, widest STONE_SPREAD_AT of the way up (eased out to there), rounded
+// in over its top STONE_CAP px (so its top slants) —, kept STONE_IN px
+// inside the soil (never narrower than where the stalactite meets it),
+// wandering up to STONE_WANDER px either way (over STONE_WANDER_LEN px),
+// its sides bulging in lobes by up to STONE_LOBE px (over STONE_LOBE_LEN
+// px), lumpy by up to STONE_LUMP px (over STONE_LUMP_LEN px) and
+// ragged by up to STONE_RAG px (over STONE_RAG_LEN px: no ruler line,
+// never under STONE_LEAST_W px wide) — filled with the middles of the
+// cave's stones laid in courses like a dry wall (STONE_CROP of each cut
+// off round: none of their rounded edges; STONE_TILE px wide, each course
+// STONE_STACK of a stone's height under the last, every other one shifted
+// half a stone), rounded by a shade down its sides (`stoneShade`,
+// STONE_SHADE strong), edged STONE_EDGE px in `stoneEdge`, washed in
+// `crystal` (CRYSTAL_WASH) and lit up, whole over the dark (no see-through
+// stone: baked STONE_BAKE times finer, once per live k, grained). Round its top
+// it breaks up into smaller stones: CRYSTALS_OVER.count of them in the
+// soil, strewn all round it (overSpots: in an oval about its top, `up` px
+// over it and `side` px out past its widest row either way, down to
+// `below` of its body's height under its top — more of them near it, the
+// way out to the power `skew`), each CRYSTAL_H..+RANGE px tall, out at the
+// oval's rim CRYSTAL_FAR_SHRINK of that smaller — every one wholly inside
+// the soil, CRYSTAL_IN px of it round the stone at the least on every row
+// it covers (none under CRYSTAL_LEAST px), none within CRYSTAL_GAP px of
+// another or of the big stone (seen through one another, their overlaps
+// showed) — any of the cave's rocks, rounded by the big stone's shade,
+// washed in `crystal` (CRYSTAL_WASH) and lit up, whole over the dark
+// (baked once per live k, grained), a glow round each
+// (CRYSTAL_GLOW_R px, CRYSTAL_GLOW strong); soft glows down the
 // stalactite (STALACTITE_GLOWS, from its tip up STALACTITE_H px); and a
 // small lamp at its tip (dripLampOf: DRIP_REACH px round, DRIP_POWER
 // strong, flickering DRIP_FLICKER).
@@ -107,33 +115,42 @@ const STALACTITE_GLOW_R = 26
 const STALACTITE_GLOW = 0.35
 const STONE_JOIN_W = 44
 const STONE_GROW = 1.6
-const STONE_VEIN = 100
-const STONE_VEIN_KEEP = 0.55
-const STONE_CAP = 12
+const STONE_VEIN = 130
+const STONE_SPREAD = [2.5, 3.1]
+const STONE_SPREAD_AT = [0.5, 0.62]
+const STONE_CAP = [38, 58]
+const STONE_IN = 3
 const STONE_WANDER = 6
 const STONE_WANDER_LEN = 26
 const STONE_WANDER_SEED = 7841
+const STONE_LUMP = 6
+const STONE_LUMP_LEN = 11
+const STONE_LOBE = 13
+const STONE_LOBE_LEN = 34
+const STONE_LUMP_SEED = 7851
 const STONE_RAG = 1.5
 const STONE_RAG_LEN = 5
 const STONE_RAG_SEED = 7843
 const STONE_LEAST_W = 1
 const STONE_CROP = 0.2
+const STONE_TILE = 34
 const STONE_STACK = 0.75
 const STONE_SHADE = 0.55
 const STONE_EDGE = 1
-const STONE_SHOWN = 0.85
 const STONE_BAKE = 2
 const STONE_SEED = 7846
 const STONE_GRAIN_SEED = 7848
 const STONE_SPRITE = 'cave0-glow-stalactite'
+const STONE_LOOK = 160
 const TRANSPARENT = '00'
-const CRYSTALS_OVER = { count: 12, from: 4, range: 170, skew: 1.2, spread: 22, widen: 0.35, gap: 32, tries: 20, seed: 7834 }
+const CRYSTALS_OVER = { count: 14, up: 110, side: 36, below: 0.45, skew: 1.5, tries: 40, seed: 7834 }
 const CRYSTAL_IN = 1
-const CRYSTAL_LEAST = 4
-const CRYSTAL_H = 24
-const CRYSTAL_H_RANGE = 12
+const CRYSTAL_GAP = 3
+const CRYSTAL_LEAST = 6
+const CRYSTAL_H = 22
+const CRYSTAL_H_RANGE = 14
+const CRYSTAL_FAR_SHRINK = 0.45
 const CRYSTAL_WASH = 0.45
-const CRYSTAL_SHOWN = 0.72
 const CRYSTAL_SEED = 7820
 const CRYSTAL_GRAIN_SEED = 7826
 const CRYSTAL_SPRITE = 'cave0-glow-crystal'
@@ -178,8 +195,9 @@ export function create(cfg) {
   Glow.create(k)
   const tip = dripTip(spot.drip.x, spot.y)
   const stone = layStone(k, tip)
-  const crystals = layCrystals(k, stone.top)
-  return { k, water, x1: water.x1, x2: water.x2, y: spot.y, sand, algae, bank: Pool.bankUnder(k, water.x1, water.x2, spot.y), getView: cfg.getView, glow: getRGB(k, C.glow), time: 0, tip, stone, crystals }
+  const crystals = layCrystals(k, stone)
+  const glowBox = glowBoxOf(water, spot.y, stone, crystals)
+  return { k, water, x1: water.x1, x2: water.x2, y: spot.y, sand, algae, bank: Pool.bankUnder(k, water.x1, water.x2, spot.y), getView: cfg.getView, glow: getRGB(k, C.glow), time: 0, tip, stone, crystals, glowBox }
 }
 
 /**
@@ -289,7 +307,7 @@ export function onDrawGlow(inst) {
   }
   for (let i = 0; i < STALACTITE_GLOWS; i++) Glow.drawGlow(k, inst.tip.x, inst.tip.y - STALACTITE_H * i / STALACTITE_GLOWS, STALACTITE_GLOW_R, inst.glow, STALACTITE_GLOW * breath)
   const stone = inst.stone
-  k.drawSprite({ sprite: STONE_SPRITE, pos: k.vec2(stone.x, stone.y), width: stone.w, height: stone.h, opacity: STONE_SHOWN })
+  k.drawSprite({ sprite: STONE_SPRITE, pos: k.vec2(stone.x, stone.y), width: stone.w, height: stone.h })
   for (let i = 0; i < inst.crystals.length; i++) drawCrystal(inst, inst.crystals[i], breath)
 }
 //
@@ -359,22 +377,23 @@ function grow(row) {
   row.x2 = mid + half
 }
 //
-// One row's soil round x (EDGE_LOOK px either way at the most); null where
+// One row's soil round x (`look` px either way at the most); null where
 // x is out of the soil.
 //
-function soilSpan(x, y) {
+function soilSpan(x, y, look = EDGE_LOOK) {
   if (!Surface.isSoil(x, y)) return null
   let a = x
   let b = x
-  while (a > x - EDGE_LOOK && Surface.isSoil(a - 1, y)) a--
-  while (b < x + EDGE_LOOK && Surface.isSoil(b + 1, y)) b++
+  while (a > x - look && Surface.isSoil(a - 1, y)) a--
+  while (b < x + look && Surface.isSoil(b + 1, y)) b++
   return { x1: a, x2: b + 1 }
 }
 //
-// The stone on up into the soil over the stalactite (see STONE_VEIN): as
-// wide as the stalactite where it meets that soil, narrowing to
-// STONE_VEIN_KEEP of that, its top rounded off over STONE_CAP rows,
-// wandering from side to side — then every row's sides roughened.
+// The stone on up into the soil over the stalactite (see STONE_VEIN): from
+// the stalactite's width where it meets that soil each side spreading out
+// its own way (STONE_SPREAD, STONE_SPREAD_AT), in lobes and lumps, and
+// rounded in over its top (STONE_CAP), wandering from side to side, kept
+// inside the soil (STONE_IN) — then every row's sides roughened.
 //
 function addVein(rows) {
   const join = rows[rows.length - 1]
@@ -382,12 +401,39 @@ function addVein(rows) {
   const half = (join.x2 - join.x1) * HALF
   for (let i = 1; i <= STONE_VEIN; i++) {
     const u = i / STONE_VEIN
-    const cap = Math.max(0, (i - (STONE_VEIN - STONE_CAP)) / STONE_CAP)
-    const w = half * (1 - (1 - STONE_VEIN_KEEP) * u) * Math.sqrt(1 - cap * cap)
     const x = mid + (noise1(i / STONE_WANDER_LEN, STONE_WANDER_SEED) * 2 - 1) * STONE_WANDER * u
-    rows.push({ y: join.y - i, x1: x - w, x2: x + w })
+    const row = { y: join.y - i, x1: x - sideOf(half, u, i, 0), x2: x + sideOf(half, u, i, 1) }
+    keepInSoil(row, x, join)
+    row.x2 - row.x1 >= STONE_LEAST_W && rows.push(row)
   }
   rows.forEach(roughen)
+}
+//
+// How far one side of the stone's body reaches out from its middle `u` of
+// the way up (row i): from the join's half width out to STONE_SPREAD of
+// it, eased out to its widest at STONE_SPREAD_AT, then held there, in
+// lobes (STONE_LOBE) and lumps (STONE_LUMP), rounded in over the top
+// STONE_CAP rows of that side.
+//
+function sideOf(half, u, i, side) {
+  const t = Math.min(1, u / STONE_SPREAD_AT[side])
+  const ease = t * t * (3 - 2 * t)
+  const lobe = (noise1(i / STONE_LOBE_LEN, STONE_LUMP_SEED + side) * 2 - 1) * STONE_LOBE
+  const lump = (noise1(i / STONE_LUMP_LEN, STONE_LUMP_SEED + side + 2) * 2 - 1) * STONE_LUMP
+  const cap = Math.max(0, (i - (STONE_VEIN - STONE_CAP[side])) / STONE_CAP[side])
+  return Math.max(0, half * (1 + (STONE_SPREAD[side] - 1) * ease) + (lobe + lump) * ease) * Math.sqrt(1 - cap * cap)
+}
+//
+// A row of the stone's body cut back to STONE_IN px inside the soil's span
+// round its middle (STONE_LOOK px either way at the most) — never narrower
+// than the row where the stalactite meets the soil (`join`: a step in at
+// the meeting showed).
+//
+function keepInSoil(row, x, join) {
+  const run = soilSpan(Math.round(x), row.y, STONE_LOOK)
+  if (!run) return
+  row.x1 = Math.min(Math.max(row.x1, run.x1 + STONE_IN), Math.max(row.x1, join.x1))
+  row.x2 = Math.max(Math.min(row.x2, run.x2 - STONE_IN), Math.min(row.x2, join.x2))
 }
 //
 // A row's sides moved in or out by up to STONE_RAG px (each side its own
@@ -401,9 +447,9 @@ function roughen(row) {
   row.x2 = Math.max(x2, mid + STONE_LEAST_W * HALF)
 }
 //
-// The stone's picture (see STONE_CROP): the cave's stones' middles
-// stacked down its rect, cut to its outline, shaded round, edged, washed
-// in `crystal`, grained.
+// The stone's picture (see STONE_CROP): the cave's stones' middles laid
+// over its rect, cut to its outline, shaded round, edged, washed in
+// `crystal`, grained.
 //
 function bakeStone(k, stone) {
   const s = STONE_BAKE
@@ -411,7 +457,9 @@ function bakeStone(k, stone) {
   canvas.width = Math.ceil(stone.w * s)
   canvas.height = Math.ceil(stone.h * s)
   const ctx = canvas.getContext('2d')
-  stackStones(ctx, canvas)
+  ctx.fillStyle = C.stoneShade
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  stackStones(ctx, canvas, s)
   const outline = stonePath(stone, s)
   ctx.globalCompositeOperation = 'destination-in'
   ctx.fill(outline)
@@ -430,19 +478,28 @@ function bakeStone(k, stone) {
   k.loadSprite(STONE_SPRITE, canvas, { singular: true, filter: 'linear' })
 }
 //
-// The middles of the cave's stones (STONE_CROP of each cut off round)
-// drawn as wide as the picture, one under the other from its top, each
-// STONE_STACK of its height under the last (overlapping it).
+// The middles of the cave's stones (STONE_CROP of each cut off round) laid
+// in courses over the picture (`s` picture px a world px; its stone's
+// deep shade under them, so no chink shows through) like a dry wall:
+// each STONE_TILE px wide, STONE_STACK of that after the last in its
+// course, each course from its top STONE_STACK of its lowest stone's
+// height under the last (overlapping: no seam runs straight), every
+// other one shifted half a stone.
 //
-function stackStones(ctx, canvas) {
+function stackStones(ctx, canvas, s) {
   const rng = createSeededRandom(STONE_SEED)
-  for (let y = 0; y < canvas.height;) {
-    const src = Atlas.piece(Atlas.ROCKS[Math.floor(rng() * Atlas.ROCKS.length)])
-    const sw = src.width * (1 - STONE_CROP * 2)
-    const sh = src.height * (1 - STONE_CROP * 2)
-    const h = canvas.width * sh / sw
-    ctx.drawImage(src, src.width * STONE_CROP, src.height * STONE_CROP, sw, sh, 0, y, canvas.width, h)
-    y += h * STONE_STACK
+  const tile = STONE_TILE * s
+  for (let y = 0, course = 0; y < canvas.height; course++) {
+    let lowest = Infinity
+    for (let x = -(course % 2) * tile * HALF; x < canvas.width; x += tile * STONE_STACK) {
+      const src = Atlas.piece(Atlas.ROCKS[Math.floor(rng() * Atlas.ROCKS.length)])
+      const sw = src.width * (1 - STONE_CROP * 2)
+      const sh = src.height * (1 - STONE_CROP * 2)
+      const h = tile * sh / sw
+      ctx.drawImage(src, src.width * STONE_CROP, src.height * STONE_CROP, sw, sh, x, y, tile, h)
+      lowest = Math.min(lowest, h)
+    }
+    y += lowest * STONE_STACK
   }
 }
 //
@@ -465,53 +522,99 @@ function shadeRow(ctx, stone, row, s) {
   const x1 = (row.x1 - stone.x) * s
   const x2 = (row.x2 - stone.x) * s
   if (x2 - x1 < 1) return
+  ctx.fillStyle = sideShade(ctx, x1, x2)
+  ctx.fillRect(x1, (row.y - stone.y) * s, x2 - x1, s)
+}
+//
+// `stoneShade` at both ends of a span, none at its middle.
+//
+function sideShade(ctx, x1, x2) {
   const shade = ctx.createLinearGradient(x1, 0, x2, 0)
   shade.addColorStop(0, C.stoneShade)
   shade.addColorStop(HALF, C.stoneShade + TRANSPARENT)
   shade.addColorStop(1, C.stoneShade)
-  ctx.fillStyle = shade
-  ctx.fillRect(x1, (row.y - stone.y) * s, x2 - x1, s)
+  return shade
 }
 //
-// The smaller glowing stones in the soil over the stalactite's stone (see
-// CRYSTALS_OVER), from its vein's top (`top`) up; their pictures baked
-// once per live k.
+// The smaller glowing stones in the soil round the top of the stalactite's
+// stone (see CRYSTALS_OVER): one at each spot found for it, as long as it
+// keeps clear of the big stone and of those laid before it (CRYSTAL_GAP);
+// their pictures baked once per live k.
 //
-function layCrystals(k, top) {
+function layCrystals(k, stone) {
   const rng = createSeededRandom(CRYSTAL_SEED)
-  const names = [...Atlas.ROCKS, ...Atlas.FIELD_STONES]
-  const crystals = overSpots().map((spot, i) => crystalAt(rng, names, top, spot, i)).filter(Boolean)
+  const names = Atlas.ROCKS
+  const crystals = []
+  const spots = overSpots(stone)
+  for (let i = 0; i < spots.length && crystals.length < CRYSTALS_OVER.count; i++) {
+    const crystal = crystalAt(rng, names, stone.top, spots[i], crystals.length)
+    crystal && isClear(crystal, crystals, stone) && crystals.push(crystal)
+  }
   crystalsFor.has(k) || crystals.forEach(crystal => bakeCrystal(k, crystal))
   crystalsFor.add(k)
   return crystals
 }
 //
-// Where the stones in the soil over the stalactite's stone lie (see
-// CRYSTALS_OVER): each `up` px over its vein's top, `dx` px across.
+// Where the stones round the stalactite's stone's top may lie (see
+// CRYSTALS_OVER): spots in an oval about its top, each `up` px over it
+// (negative: under it), `dx` px across and `r` of the way out to the
+// oval's rim — more than are needed, tried in turn.
 //
-function overSpots() {
+function overSpots(stone) {
   const o = CRYSTALS_OVER
   const rng = createSeededRandom(o.seed)
+  const widest = Math.max(...stone.rows.map(row => row.x2 - row.x1)) * HALF
+  const down = stone.h * o.below
   const spots = []
-  for (let n = 0; n < o.count * o.tries && spots.length < o.count; n++) {
-    const up = o.from + Math.pow(rng(), o.skew) * o.range
-    const dx = (rng() * 2 - 1) * (o.spread + (up - o.from) * o.widen)
-    spots.every(spot => Math.hypot(spot.up - up, spot.dx - dx) >= o.gap) && spots.push({ up, dx })
+  for (let n = 0; n < o.count * o.tries; n++) {
+    const a = rng() * TAU
+    const r = Math.pow(rng(), o.skew)
+    const up = Math.sin(a) * r * (Math.sin(a) > 0 ? o.up : down)
+    spots.push({ up, dx: Math.cos(a) * r * (widest + o.side), r })
   }
   return spots
 }
 //
-// A stone at its spot over the vein's top (`top`), wholly inside the soil
-// there (see CRYSTAL_IN): as big as the soil's span on every row it covers
-// lets it be, kept by its spot; null where it would be smaller than
-// CRYSTAL_LEAST.
+// Whether a stone round the stalactite's stone keeps CRYSTAL_GAP px clear
+// of it and of every one laid before it (their boxes).
+//
+function isClear(crystal, laid, stone) {
+  const box = crystalBox(crystal, CRYSTAL_GAP)
+  if (laid.some(other => overlaps(box, crystalBox(other, 0)))) return false
+  return stone.rows.every(row => row.y < box.y1 || row.y > box.y2 || row.x2 < box.x1 || row.x1 > box.x2)
+}
+function crystalBox(crystal, pad) {
+  const half = crystal.h * Atlas.widthAt(crystal.name, 1) * HALF + pad
+  return { x1: crystal.x - half, x2: crystal.x + half, y1: crystal.y - crystal.h * HALF - pad, y2: crystal.y + crystal.h * HALF + pad }
+}
+function overlaps(a, b) {
+  return a.x1 < b.x2 && a.x2 > b.x1 && a.y1 < b.y2 && a.y2 > b.y1
+}
+//
+// The world box round the pool's glow: its water, the stalactite's stone
+// and the stones round it (so the stone is drawn while it alone shows).
+//
+function glowBoxOf(water, y, stone, crystals) {
+  const boxes = crystals.map(crystal => crystalBox(crystal, 0))
+  return {
+    x1: Math.min(water.x1, stone.x, ...boxes.map(box => box.x1)),
+    x2: Math.max(water.x2, stone.x + stone.w, ...boxes.map(box => box.x2)),
+    y1: Math.min(stone.y, ...boxes.map(box => box.y1)),
+    y2: y
+  }
+}
+//
+// A stone at its spot round the big stone's top (`top`), smaller out at
+// the oval's rim (CRYSTAL_FAR_SHRINK), wholly inside the soil there (see
+// CRYSTAL_IN): as big as the soil's span on every row it covers lets it
+// be, kept by its spot; null where it would be smaller than CRYSTAL_LEAST.
 //
 function crystalAt(rng, names, top, spot, i) {
   const name = names[Math.floor(rng() * names.length)]
   const wide = Atlas.widthAt(name, 1)
   const y = top.y - spot.up
   const cx = top.x + spot.dx
-  const want = CRYSTAL_H + rng() * CRYSTAL_H_RANGE
+  const want = (CRYSTAL_H + rng() * CRYSTAL_H_RANGE) * (1 - CRYSTAL_FAR_SHRINK * spot.r)
   const run = soilRun(cx, y, want)
   const h = run ? Math.min(want, (run.x2 - run.x1 - CRYSTAL_IN * 2) / wide) : 0
   if (h < CRYSTAL_LEAST) return null
@@ -540,8 +643,9 @@ function soilRun(cx, y, h) {
   return run
 }
 //
-// A glowing stone's picture (see CRYSTAL_WASH): the stone washed in the
-// pool's glow and lit up, grained.
+// A glowing stone's picture (see CRYSTAL_WASH): the stone rounded by the
+// big stone's shade down its sides, washed in the pool's glow and lit up,
+// grained.
 //
 function bakeCrystal(k, crystal) {
   const src = Atlas.piece(crystal.name)
@@ -551,6 +655,9 @@ function bakeCrystal(k, crystal) {
   const ctx = canvas.getContext('2d')
   ctx.drawImage(src, 0, 0)
   ctx.globalCompositeOperation = 'source-atop'
+  ctx.globalAlpha = STONE_SHADE
+  ctx.fillStyle = sideShade(ctx, 0, canvas.width)
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.globalAlpha = CRYSTAL_WASH
   ctx.fillStyle = C.crystal
   ctx.fillRect(0, 0, canvas.width, canvas.height)
@@ -565,12 +672,13 @@ function bakeCrystal(k, crystal) {
 function drawCrystal(inst, crystal, breath) {
   const k = inst.k
   Glow.drawGlow(k, crystal.x, crystal.y, CRYSTAL_GLOW_R, inst.glow, CRYSTAL_GLOW * breath)
-  k.drawSprite({ sprite: crystal.sprite, pos: k.vec2(crystal.x, crystal.y), anchor: 'center', height: crystal.h, width: crystal.h * Atlas.widthAt(crystal.name, 1), opacity: CRYSTAL_SHOWN })
+  k.drawSprite({ sprite: crystal.sprite, pos: k.vec2(crystal.x, crystal.y), anchor: 'center', height: crystal.h, width: crystal.h * Atlas.widthAt(crystal.name, 1) })
 }
 //
-// Whether all of it lies out of sight.
+// Whether all of its glow lies out of sight (see glowBoxOf).
 //
 function isOutOfView(inst) {
   const view = inst.getView()
-  return inst.x2 + CULL_PAD < view.left || inst.x1 - CULL_PAD > view.right || inst.y - CULL_PAD > view.bottom || inst.y + CULL_PAD < view.top
+  const box = inst.glowBox
+  return box.x2 + CULL_PAD < view.left || box.x1 - CULL_PAD > view.right || box.y1 - CULL_PAD > view.bottom || box.y2 + CULL_PAD < view.top
 }

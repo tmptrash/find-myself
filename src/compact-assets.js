@@ -9,7 +9,7 @@ export const COMPACT_ASSETS = {
   'cave0/compact/aphid_light.webp': { w: 1447, h: 1087, x: 0, y: 15, cw: 1433, ch: 1072 },
   'cave0/compact/corners.webp': { w: 1774, h: 887, x: 0, y: 0, cw: 1774, ch: 887 },
   'cave0/compact/creature.webp': { w: 1774, h: 887, x: 0, y: 0, cw: 1762, ch: 887 },
-  'cave0/compact/dirty_mushrooms.webp': { w: 1448, h: 1086, x: 10, y: 26, cw: 1412, ch: 1034 },
+  'cave0/compact/dirty_mushrooms.webp': { w: 1447, h: 1087, x: 7, y: 19, cw: 1422, ch: 1042 },
   'cave0/compact/eye_line.webp': { w: 2170, h: 725, x: 19, y: 0, cw: 2139, ch: 725 },
   'cave0/compact/eye_roots.webp': { w: 1446, h: 1087, x: 13, y: 0, cw: 1433, ch: 1083 },
   'cave0/compact/ground_block.webp': { w: 1254, h: 1254, x: 0, y: 0, cw: 1254, ch: 1254 },

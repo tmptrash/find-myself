@@ -35,7 +35,8 @@ import * as Surface from './cave-surface.js'
 // (cave-channels.js), drawn over that soil (onDrawChannels; nothing of them
 // out of the soil, nor in the wet band under its bed: they come out of
 // the foot of it): their walls dark (the water's darkest shade), the
-// water in them its own colour CHANNEL_RIM px a side in.
+// water in them CHANNEL_RIM px a side in the lake's own as it shows
+// (COLORS.channel).
 //
 const COLORS = CAVE_CFG.water
 const WATER_KEY = 'cave0-upper-lake'
@@ -227,7 +228,7 @@ function bakeChannels(k) {
   canvas.height = box.y2 - box.y1
   const ctx = canvas.getContext('2d')
   ctx.translate(-box.x1, -box.y1)
-  ;[[0, COLORS.paint.depthDark], [CHANNEL_RIM, COLORS.water]].forEach(([shrink, color]) => {
+  ;[[0, COLORS.paint.depthDark], [CHANNEL_RIM, COLORS.channel]].forEach(([shrink, color]) => {
     ctx.fillStyle = color
     pieces.forEach(piece => fillPoly(ctx, Channels.outlineOf(piece, shrink)))
     joints.forEach(joint => fillPoly(ctx, Channels.roundOf(joint, shrink)))

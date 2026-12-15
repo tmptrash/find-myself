@@ -8,6 +8,7 @@ import * as NoMouse from "./utils/no-mouse.js"
 import * as SoftwareCanvas from "./utils/software-canvas.js"
 import * as PerfReadout from "./utils/perf-readout.js"
 import * as ContextRecovery from "./utils/context-recovery.js"
+import * as FreshBuild from "./utils/fresh-build.js"
 import { fitPageSize } from "./utils/page-size.js"
 //
 // Level scenes' names begin with this.
@@ -60,6 +61,7 @@ async function boot() {
   NoMouse.create()
   PerfReadout.create()
   ContextRecovery.create()
+  FreshBuild.create()
   const startScene = new URLSearchParams(location.search).get('scene') || READY_SCENE
   BootLoader.setLoaderScene(startScene)
   BootLoader.showLoader()

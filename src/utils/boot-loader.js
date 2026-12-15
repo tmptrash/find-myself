@@ -160,25 +160,18 @@ const LOADER_Z_OVER_CRT = '10001'
 const LOADER_BG_OPAQUE = '#000000'
 const LOADER_BG_TRANSPARENT = 'transparent'
 //
-// A level's loader stands on its menu backdrop, still, darkened and a
-// little blurred (setLevelBackdrop: the menu's last frame of it): kept
-// BACKDROP_SHRINK times smaller than the screen's CSS width (blurred
-// BACKDROP_BLUR px there — as soft on a phone as on a desktop —, the CSS
-// scales it up over the whole loader; drawn BACKDROP_BLUR_REACH blurs
-// past every edge so none comes in dark), BACKDROP_BRIGHTNESS as bright,
-// as a BACKDROP_TYPE picture. A level's section is read off its scene's
+// A level's loader stands on its menu backdrop, still and darkened, sharp
+// (setLevelBackdrop: the menu's last frame of it): kept at the screen's
+// CSS size, BACKDROP_BRIGHTNESS as bright, as a BACKDROP_TYPE picture. A level's section is read off its scene's
 // name (LESSON_SECTION). Whoever asks (setHideWatcher) is told whenever
 // the loader goes. Shown right over the frame it was taken from
 // (showLoader's `fromBackdrop`), the loader comes in over that frame kept
-// sharp at the screen's CSS size (`sharp`): it fades out into the blurred
-// one, the stalk-eye in, over BACKDROP_EASE_SEC — the level never goes
+// as bright as it was (`sharp`): it fades out into the darkened one, the
+// stalk-eye in, over BACKDROP_EASE_SEC — the level never goes
 // from the screen. A way in held under the loader (holdLoader) keeps it up
 // till the level shows: no hide on the way.
 //
-const BACKDROP_SHRINK = 2
-const BACKDROP_BLUR = 0.7
-const BACKDROP_BLUR_REACH = 2
-const BACKDROP_BRIGHTNESS = 0.38
+const BACKDROP_BRIGHTNESS = 0.22
 const BACKDROP_TYPE = 'image/jpeg'
 const BACKDROP_QUALITY = 0.85
 const BACKDROP_EASE_SEC = 0.45
@@ -188,7 +181,7 @@ const backdrops = new Map()
 let loaderSection = null
 //
 // The ready screen left for the menu (setLeaveBackdrop): its last frame,
-// darkened and blurred as a level's backdrop is, behind a loader that comes
+// darkened as a level's backdrop is, behind a loader that comes
 // up within LEAVE_BACKDROP_MS (the menu baked anew, the engine rebooted as
 // the first tap's fullscreen resizes the page) — kept till that loader
 // goes, then dropped.
@@ -266,7 +259,7 @@ export function setLoaderScene(sceneName) {
 }
 
 /**
- * Keeps a level's menu backdrop for its loader (see BACKDROP_SHRINK): taken
+ * Keeps a level's menu backdrop for its loader (see BACKDROP_BRIGHTNESS): taken
  * off the game's canvas right after a frame of the backdrop alone is drawn
  * (a WebGL canvas holds its picture only till that frame is shown). Shown
  * from the next time a loader of that section's level shows.
@@ -275,7 +268,7 @@ export function setLoaderScene(sceneName) {
  */
 export function setLevelBackdrop(section, source) {
   if (!source.width || !source.height || !source.clientWidth) return
-  backdrops.set(section, blurredOf(source))
+  backdrops.set(section, darkenedOf(source))
   const whole = document.createElement('canvas')
   whole.width = source.clientWidth
   whole.height = source.clientHeight
@@ -291,7 +284,7 @@ export function setLevelBackdrop(section, source) {
  */
 export function setLeaveBackdrop(source) {
   if (!source.width || !source.height || !source.clientWidth) return
-  leaveBackdrop = { url: blurredOf(source), until: performance.now() + LEAVE_BACKDROP_MS }
+  leaveBackdrop = { url: darkenedOf(source), until: performance.now() + LEAVE_BACKDROP_MS }
 }
 
 /**
@@ -897,7 +890,7 @@ function stopLoaderBarAnimation() {
 
 //
 // The loader coming in over the backdrop's frame kept sharp (see
-// BACKDROP_EASE_SEC): that frame laid over its blurred one, under the
+// BACKDROP_EASE_SEC): that frame laid over its darkened one, under the
 // stalk-eye, then eased out as the stalk-eye eases in, and gone.
 //
 function easeInOverSharp(loaderEl) {
@@ -960,16 +953,15 @@ function opaqueBackground() {
   return url ? `${LOADER_BG_OPAQUE} url("${url}") center / cover no-repeat` : LOADER_BG_OPAQUE
 }
 //
-// A frame darkened and blurred for a loader's backdrop (see BACKDROP_SHRINK),
-// as a data URL.
+// A frame darkened for a loader's backdrop (see BACKDROP_BRIGHTNESS), as a
+// data URL.
 //
-function blurredOf(source) {
+function darkenedOf(source) {
   const canvas = document.createElement('canvas')
-  canvas.width = Math.ceil(source.clientWidth / BACKDROP_SHRINK)
+  canvas.width = source.clientWidth
   canvas.height = Math.ceil(canvas.width * source.height / source.width)
   const ctx = canvas.getContext('2d')
-  const reach = BACKDROP_BLUR * BACKDROP_BLUR_REACH
-  ctx.filter = `blur(${BACKDROP_BLUR}px) brightness(${BACKDROP_BRIGHTNESS})`
-  ctx.drawImage(source, -reach, -reach, canvas.width + reach * 2, canvas.height + reach * 2)
+  ctx.filter = `brightness(${BACKDROP_BRIGHTNESS})`
+  ctx.drawImage(source, 0, 0, canvas.width, canvas.height)
   return canvas.toDataURL(BACKDROP_TYPE, BACKDROP_QUALITY)
 }

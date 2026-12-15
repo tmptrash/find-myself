@@ -179,6 +179,7 @@ const MENU_HERO_COLUMN = 0.5
 //
 const MENU_HERO_EASE = 12
 const MENU_SELECT_PULSE_AMP = 0.06
+const HALF_SHARE = 0.5
 const MENU_SELECT_PULSE_SPEED = 2.8
 const MENU_SELECT_SCALE_EASE = 8
 //
@@ -536,7 +537,7 @@ export function sceneMenu(k) {
     k.add([k.z(MENU_VEIL_Z), { draw: () => drawBackdropVeil(inst) }])
     inst.panel = loadMenuPanel(k, layout)
     inst.panelDraws = createPanelDraws(inst)
-    inst.cavePanel = CaveMenuPanel.create({ k, panel: inst.panel, ground: caveGround(layout), onBuzz: (i, near, ear, x, tone) => CaveSound.setBuzz(caveSound, i, near, ear, x, tone) })
+    inst.cavePanel = CaveMenuPanel.create({ k, panel: inst.panel, ground: caveGround(layout), scale: menuHeroDrawScale(layout), onBuzz: (i, near, ear, x, tone) => CaveSound.setBuzz(caveSound, i, near, ear, x, tone) })
     inst.panelCave = levels[selected].section === CAVE_SECTION ? 1 : 0
     k.add([k.z(MENU_PANEL_Z), { draw: () => drawMenuPanel(inst) }])
     k.add([k.z(MENU_ICON_Z), { draw: () => drawLevelIcons(inst) }])
@@ -690,14 +691,16 @@ function computeMenuLayout(k) {
 //
 // The forest icon is one of the level's stalk-eyes cut short, the cave's
 // one of its thorny stalk-eyes; their pupils follow the hero. Only the
-// selected level's eye is open, the others shut theirs.
+// selected level's eye is open, the others shut theirs. Each stalk's foot
+// stays where it is in its row (footY: the selected one breathes from it,
+// its top alone moving).
 //
 function createMenuEyeStalks(inst) {
-  inst.levels.filter(level => level.icon === LEVEL_ICON_EYE_STALK).forEach(level => MenuEyeStalk.create(stalkIconCfg(inst, level)))
-  inst.levels.filter(level => level.icon === LEVEL_ICON_CAVE_STALK && !level.mystery).forEach(level => CaveMenuStalkEye.create(stalkIconCfg(inst, level)))
+  inst.levels.filter(level => level.icon === LEVEL_ICON_EYE_STALK).forEach(level => MenuEyeStalk.create(stalkIconCfg(inst, level, MenuEyeStalk.ICON_FOOT_Y)))
+  inst.levels.filter(level => level.icon === LEVEL_ICON_CAVE_STALK && !level.mystery).forEach(level => CaveMenuStalkEye.create(stalkIconCfg(inst, level, CaveMenuStalkEye.ICON_FOOT_Y)))
 }
-function stalkIconCfg(inst, level) {
-  const pose = { x: inst.layout.columnX, y: level.y, scale: 1 }
+function stalkIconCfg(inst, level, footY) {
+  const pose = { x: inst.layout.columnX, y: level.y, scale: 1, footY: level.y + footY * inst.layout.s }
   return {
     k: inst.k,
     z: MENU_ICON_Z,
@@ -1039,12 +1042,13 @@ function updateBackdropFade(inst, shown, dt) {
   inst.bgOpacity[shown] = Math.min(1, inst.bgOpacity[shown] + dt / BG_FADE_IN_TIME)
 }
 //
-// The hero keeps his eyes on the selected level's eye (as it breathes).
+// The hero keeps his eyes on the selected level's eye (as it breathes up
+// from its foot).
 //
 function updateHeroGaze(inst) {
   const level = inst.levels[inst.selected]
   inst.gaze.x = inst.layout.columnX
-  inst.gaze.y = level.y + (showsQuestionMark(level) ? 0 : MENU_ICON_EYE_Y * inst.layout.s * level.selectScale)
+  inst.gaze.y = level.y + (showsQuestionMark(level) ? 0 : (CaveMenuStalkEye.ICON_FOOT_Y + (MENU_ICON_EYE_Y - CaveMenuStalkEye.ICON_FOOT_Y) * level.selectScale) * inst.layout.s)
   Hero.setLookAtPos(inst.heroInst, inst.gaze)
 }
 //
@@ -1213,12 +1217,15 @@ function drawBackdropVeil(inst) {
   })
 }
 //
-// The cave card's soil line: through the foot of the cave level's eye on
-// the panel.
+// The cave card's soil line: on the cave row, midway between the foot of
+// the cave level's eye and the hero's feet (a few px apart) — the eye
+// grows out of the soil and the hero stands on it.
 //
 function caveGround(layout) {
-  const row = LEVELS.findIndex(level => level.section === CAVE_SECTION)
-  return { y: layout.firstY + row * layout.step + CaveMenuStalkEye.ICON_FOOT_Y * layout.s, eyeX: layout.columnX }
+  const rowY = layout.firstY + LEVELS.findIndex(level => level.section === CAVE_SECTION) * layout.step
+  const foot = rowY + CaveMenuStalkEye.ICON_FOOT_Y * layout.s
+  const feet = rowY + Hero.HERO_FEET_OFFSET_Y * menuHeroDrawScale(layout)
+  return { y: (foot + feet) * HALF_SHARE, eyeX: layout.columnX }
 }
 //
 // The forest goes back to front like the level: baked sky and parallax

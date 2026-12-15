@@ -1,5 +1,6 @@
 import { getResizeRebootCount } from './window-resize.js'
 import { lastLoadMs } from './boot-loader.js'
+import { CFG } from '../cfg.js'
 import { fullscreenRequests } from './fullscreen.js'
 //
 // URL flag that turns the readout on (e.g. /?scene=lesson-forest.0&perf=1)
@@ -22,6 +23,15 @@ const P95 = 0.95
 // Long tasks are the browser's own count of them (50 ms and over).
 //
 const DROPPED_SHARE = 1.5
+//
+// Its key numbers coloured (COLOR: cfg.js visual.colors.perf) — the frames
+// green while none are missed, the missed ones and the long tasks red once
+// there are any —, the rest of it white; each line a run of parts (text
+// and colour, null: white), drawn as spans (no HTML parsed: the GPU's name
+// comes from outside).
+//
+const COLOR = CFG.visual.colors.perf
+const SEP = '  '
 const GC_DROP_BYTES = 1e6
 const BYTES_PER_MB = 1e6
 const MS_PER_MIN = 60000
@@ -140,16 +150,42 @@ function show(inst, t) {
   const rect = canvas?.getBoundingClientRect()
   inst.gl ??= glRenderer(canvas)
   const fs = fullscreenRequests()
-  inst.el.textContent =
-    `fps:${(inst.samples.length / secs).toFixed(0)}  p50:${at(dt, P50).toFixed(1)}ms  p95:${at(dt, P95).toFixed(1)}ms  max:${at(dt, 1).toFixed(1)}ms  missed:${(dropped / secs).toFixed(1)}/s\n` +
-    `js.p50:${at(js, P50).toFixed(1)}ms  js.p95:${at(js, P95).toFixed(1)}ms  js.max:${at(js, 1).toFixed(1)}ms  late.p50:${at(late, P50).toFixed(1)}ms  late.p95:${at(late, P95).toFixed(1)}ms  late.max:${at(late, 1).toFixed(1)}ms\n` +
-    `heap:${(inst.heap / BYTES_PER_MB).toFixed(0)}MB  heap.lowest:${(inst.heapMin / BYTES_PER_MB).toFixed(0)}MB  up:${(t / MS_PER_MIN).toFixed(1)}min  load:${loadText()}\n` +
-    `heap.growth:+${(grown / BYTES_PER_MB / secs).toFixed(0)}MB/s  gc:${(collected / secs).toFixed(1)}/s  long.tasks:${inst.longTasks}\n` +
-    `win:${window.innerWidth}x${window.innerHeight}  dpr:${window.devicePixelRatio}\n` +
-    `canvas.buf:${canvas?.width}x${canvas?.height}  canvas.css:${rect?.width.toFixed(0)}x${rect?.height.toFixed(0)}\n` +
-    `fullscreen:${Boolean(document.fullscreenElement)}  app:${isApp()}  mode:${displayMode()}  reboots:${getResizeRebootCount()}\n` +
-    `fs.asked:${fs.asked}  fs.granted:${fs.granted}  fs.refused:${fs.refused || '-'}\n` +
-    `gl:${inst.gl ?? 'n/a'}`
+  const missed = dropped / secs
+  render(inst.el, [
+    [...part('fps', (inst.samples.length / secs).toFixed(0), missed > 0 ? COLOR.warn : COLOR.good), ...part('p50', `${at(dt, P50).toFixed(1)}ms`), ...part('p95', `${at(dt, P95).toFixed(1)}ms`, COLOR.frame), ...part('max', `${at(dt, 1).toFixed(1)}ms`), ...part('missed', `${missed.toFixed(1)}/s`, missed > 0 ? COLOR.bad : COLOR.good)],
+    [...part('js.p50', `${at(js, P50).toFixed(1)}ms`), ...part('js.p95', `${at(js, P95).toFixed(1)}ms`, COLOR.js), ...part('js.max', `${at(js, 1).toFixed(1)}ms`), ...part('late.p50', `${at(late, P50).toFixed(1)}ms`), ...part('late.p95', `${at(late, P95).toFixed(1)}ms`, COLOR.late), ...part('late.max', `${at(late, 1).toFixed(1)}ms`)],
+    [...part('heap', `${(inst.heap / BYTES_PER_MB).toFixed(0)}MB`, COLOR.heap), ...part('heap.lowest', `${(inst.heapMin / BYTES_PER_MB).toFixed(0)}MB`), ...part('up', `${(t / MS_PER_MIN).toFixed(1)}min`), ...part('load', loadText(), COLOR.load)],
+    [...part('heap.growth', `+${(grown / BYTES_PER_MB / secs).toFixed(0)}MB/s`, COLOR.growth), ...part('gc', `${(collected / secs).toFixed(1)}/s`, COLOR.growth), ...part('long.tasks', String(inst.longTasks), inst.longTasks > 0 ? COLOR.bad : null)],
+    [...part('win', `${window.innerWidth}x${window.innerHeight}`), ...part('dpr', String(window.devicePixelRatio))],
+    [...part('canvas.buf', `${canvas?.width}x${canvas?.height}`), ...part('canvas.css', `${rect?.width.toFixed(0)}x${rect?.height.toFixed(0)}`)],
+    [...part('fullscreen', String(Boolean(document.fullscreenElement))), ...part('app', String(isApp())), ...part('mode', displayMode()), ...part('reboots', String(getResizeRebootCount()))],
+    [...part('fs.asked', String(fs.asked)), ...part('fs.granted', String(fs.granted)), ...part('fs.refused', fs.refused || '-')],
+    part('gl', inst.gl ?? 'n/a')
+  ])
+}
+//
+// One labelled number as parts (see COLOR): its label white, its value in
+// `color`, two spaces after it.
+//
+function part(label, value, color = null) {
+  return [[`${label}:`, null], [value, color], [SEP, null]]
+}
+//
+// The lines drawn into the box, each part a span (its colour, if it has
+// one), a line break after each line.
+//
+function render(el, lines) {
+  const nodes = []
+  lines.forEach(line => {
+    line.forEach(([text, color]) => {
+      const span = document.createElement('span')
+      span.textContent = text
+      color && (span.style.color = color)
+      nodes.push(span)
+    })
+    nodes.push(document.createElement('br'))
+  })
+  el.replaceChildren(...nodes)
 }
 //
 // The last load's time (boot-loader.js lastLoadMs) in whole seconds and

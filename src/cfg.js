@@ -238,6 +238,21 @@ export const CFG = {
     },
     colors: {
       outline: "#000000",
+      //
+      // The ?perf=1 readout's key numbers (perf-readout.js), each in its
+      // own colour on the dark box; the labels stay white.
+      //
+      perf: {
+        good: "#7ee787",               // Frames all on time (fps), none missed
+        warn: "#f2cc60",               // fps while frames are missed
+        bad: "#ff6b6b",                // Missed frames, long tasks
+        frame: "#79c0ff",              // Frame time p95
+        js: "#56d4dd",                 // The page's own time a frame (p95)
+        late: "#d2a8ff",               // How late frame callbacks began (p95)
+        heap: "#e3b341",               // The heap now
+        growth: "#ffa657",             // Heap growth, collections
+        load: "#ff4fd8"                // The last load's time: bright magenta, it stands out
+      },
       // Splash/menu colors
       menu: {
         platformColor: "#1A1A1A",      // Platform color (for menu background)

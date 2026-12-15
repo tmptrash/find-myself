@@ -15,8 +15,9 @@ import * as Surface from './cave-surface.js'
 // of it — a couple of the level's flies about the air over it (and
 // sitting on the soil), buzzing, and one of the level's blind newts
 // darting to and fro along the soil's top and resting now and then
-// (ready-newt.js: on a floor of its own along the soil's painted top,
-// NEWT_SCALE of its size in the level). The flies land on the soil as
+// (ready-newt.js: on a floor of its own along the soil's painted top, as
+// big beside the menu's hero as a newt is beside the hero in the level:
+// cfg.scale, the hero's drawing scale). The flies land on the soil as
 // painted and keep off it (their world: cave-fly.js cfg.world); a running
 // newt they fear — one sitting there flies up as it comes running —, a
 // still one not: they may settle by it. Drawn inside the
@@ -52,7 +53,6 @@ const FLY_FEAR_NEWT = 100
 const FLY_FEAR_FLY = 34
 const FLY_NEAR = 0.22
 const NO_PERCHES = []
-const NEWT_SCALE = 0.6
 const NEWT_STILL = 8
 const SOLID_ALPHA = 128
 const RGBA = 4
@@ -68,6 +68,7 @@ const soilFor = new Map()
  * @param {Object} cfg.k - Kaplay instance
  * @param {{x1: number, y1: number, w: number, h: number}} cfg.panel - The panel's card (screen)
  * @param {{y: number, eyeX: number}} cfg.ground - The soil's line (screen Y) through the eye's foot at eyeX
+ * @param {number} [cfg.scale=1] - The menu hero's drawing scale (the newt is drawn as much: its size in the level beside his)
  * @param {(i: number, near: number, ear: {x: number, y: number}, x: number, tone: Object) => void} [cfg.onBuzz] - Fly i buzzes in its own tone as loud as `near` (0: it sits) at screen X `x`, heard from `ear`
  * @returns {Object} Panel inside instance
  */
@@ -90,7 +91,8 @@ export function create(cfg) {
     threats: [],
     ear: { x: panel.x1 + panel.w * HALF, y: panel.y1 + panel.h * HALF },
     onBuzz: cfg.onBuzz ?? null,
-    newt: soil ? createNewt(k, soil, panel) : null,
+    scale: cfg.scale ?? 1,
+    newt: soil ? createNewt(k, soil, panel, cfg.scale ?? 1) : null,
     middle: { x: 0, y: 0 }
   }
   inst.flies = inst.world ? FLY_HOMES.slice(0, FLY_COUNT).map(home => createFly(inst, panel.x1 + panel.w * home.x, panel.y1 + (ground.y - panel.y1) * home.y)) : []
@@ -120,7 +122,7 @@ export function onUpdate(inst) {
 /**
  * Draws the inside (the menu masks it to the panel's shape), all of it
  * opaque — the menu fades the other look over it: the wall and soil, the
- * newt (in its own scale, see NEWT_SCALE), the flies.
+ * newt (in the hero's scale, cfg.scale), the flies.
  * @param {Object} inst - Panel inside instance
  */
 export function onDraw(inst) {
@@ -131,26 +133,26 @@ export function onDraw(inst) {
 }
 //
 // The newt on a floor of its own along the soil's painted top (the first
-// solid px down each column of the soil), in a world NEWT_SCALE times the
-// panel's (its own px: it is NEWT_SCALE of its size in the level).
+// solid px down each column of the soil), in a world `scale` times the
+// panel's (its own px: the level's, drawn as the menu's hero is).
 //
-function createNewt(k, soil, panel) {
+function createNewt(k, soil, panel, scale) {
   const data = soil.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, soil.width, soil.height).data
-  const w = Math.ceil(panel.w / NEWT_SCALE)
+  const w = Math.ceil(panel.w / scale)
   const ground = new Float32Array(w)
   for (let i = 0; i < w; i++) {
-    const x = Math.min(soil.width - 1, Math.round(i * NEWT_SCALE))
+    const x = Math.min(soil.width - 1, Math.round(i * scale))
     let y = 0
     while (y < soil.height - 1 && data[(y * soil.width + x) * RGBA + ALPHA_AT] < SOLID_ALPHA) y++
-    ground[i] = y / NEWT_SCALE
+    ground[i] = y / scale
   }
-  return ReadyNewt.create({ k, w, h: Math.ceil(panel.h / NEWT_SCALE), ground })
+  return ReadyNewt.create({ k, w, h: Math.ceil(panel.h / scale), ground })
 }
 function drawNewt(inst) {
   const k = inst.k
   k.pushTransform()
   k.pushTranslate(k.vec2(inst.panel.x1, inst.panel.y1))
-  k.pushScale(k.vec2(NEWT_SCALE, NEWT_SCALE))
+  k.pushScale(k.vec2(inst.scale, inst.scale))
   ReadyNewt.onDraw(inst.newt)
   k.popTransform()
 }
@@ -169,8 +171,8 @@ function updateFlies(inst) {
   const newt = inst.threats[0]
   const runs = inst.newt && inst.newt.newt.speed > NEWT_STILL
   runs && Newt.middleOf(inst.newt.newt, inst.middle)
-  newt.x = runs ? inst.panel.x1 + inst.middle.x * NEWT_SCALE : -Infinity
-  newt.y = runs ? inst.panel.y1 + inst.middle.y * NEWT_SCALE : -Infinity
+  newt.x = runs ? inst.panel.x1 + inst.middle.x * inst.scale : -Infinity
+  newt.y = runs ? inst.panel.y1 + inst.middle.y * inst.scale : -Infinity
   for (let i = 0; i < inst.flies.length; i++) {
     inst.threats[i + 1].x = inst.flies[i].x
     inst.threats[i + 1].y = inst.flies[i].y
@@ -207,11 +209,24 @@ function soilOf(w, h, ground) {
   const canvas = document.createElement('canvas')
   canvas.width = w
   canvas.height = h
-  canvas.getContext('2d', { willReadFrequently: true }).drawImage(layer.canvas, layer.x, layer.y)
+  canvas.getContext('2d', { willReadFrequently: true }).drawImage(layer.canvas, layer.x, layer.y - topDrop(layer, ground))
   layer.canvas.width = 0
   layer.canvas.height = 0
   soilFor.set(key, canvas)
   return canvas
+}
+//
+// How far under its line the soil's painted top lies at the eye's foot
+// (its top strips' upper part is see-through): the soil is drawn that much
+// higher, so the eye grows out of what shows and the hero stands on it.
+//
+function topDrop(layer, ground) {
+  const { height } = layer.canvas
+  const x = Math.round(ground.eyeX - layer.x)
+  const column = layer.ctx.getImageData(x, 0, 1, height).data
+  let y = 0
+  while (y < height - 1 && column[y * RGBA + ALPHA_AT] < SOLID_ALPHA) y++
+  return Math.max(0, layer.y + y - groundTopAt(ground, ground.eyeX))
 }
 //
 // The picture, once per live k and panel size: the far wall over the whole

@@ -1,6 +1,7 @@
 import * as PolyBatch from '../../../utils/poly-batch.js'
-import { greyedInto } from '../../../utils/helper.js'
-import { creatureColors, addBulbEye, addStalk, addStalkVein, addLeaflets, makePoints, LID_POOL } from '../utils/cave-creature-paint.js'
+import { droopStalk, wrinklesOf, wrinkleStalk, getRGB } from '../../../utils/helper.js'
+import { CAVE_CFG } from '../cfg.js'
+import { creatureColors, driedInto, addBulbEye, addStalk, addStalkVein, addLeaflets, makePoints, LID_POOL } from '../utils/cave-creature-paint.js'
 //
 // Cave section icon on the menu: the level's stalk-eye (cave-stalk-eye.js)
 // cut short and calm, as the forest icon is the forest's — a rose
@@ -52,9 +53,15 @@ const BLINK_MAX = 6
 const BLINK_SEC = 0.2
 //
 // An eye told to close (cfg.isOpen) shuts its lids and opens them again at
-// LID_RATE per second, eased — and goes grey as far as it is shut (a level
-// not chosen: only the chosen one keeps its colours).
+// LID_RATE per second, eased — and dries as far as it is shut (a level
+// not chosen: only the chosen one keeps its life): its colours go the cave
+// level's withered brown (driedInto: CAVE_CFG.creature.dry, each at its
+// own lightness, as a withered stalk-eye does), its stalk droops
+// (droopStalk), crooked (wrinkleStalk: WRINKLE_PX at its tip), and sways no
+// more, its eye shrunk by DRY_SHRINK.
 //
+const WRINKLE_PX = 6
+const DRY_SHRINK = 0.18
 const LID_RATE = 8
 
 /**
@@ -62,7 +69,7 @@ const LID_RATE = 8
  * @param {Object} cfg - Configuration
  * @param {Object} cfg.k - Kaplay inst
  * @param {number} cfg.z - Draw layer z
- * @param {function(): {x: number, y: number, scale: number}} cfg.getPose - Icon centre and scale
+ * @param {function(): {x: number, y: number, scale: number, footY?: number}} cfg.getPose - Icon centre and scale; `footY`, if given: its stalk's foot stays there whatever the scale (it grows up from it)
  * @param {function(): ({x: number, y: number}|null)} cfg.getLookAt - Point the pupil follows (null: straight ahead)
  * @param {function(): boolean} cfg.isVisible - False hides the icon (scene leave)
  * @param {function(): boolean} [cfg.isOpen] - False shuts its eye (open when left out)
@@ -87,7 +94,9 @@ export function create(cfg) {
     blinkWait: randomIn(BLINK_MIN, BLINK_MAX),
     blinkT: 0,
     shut: 0,
-    grey: {}
+    dried: {},
+    dryTo: getRGB(k, CAVE_CFG.creature.dry),
+    wrinkles: wrinklesOf(POINTS + 1)
   }
   k.add([
     k.z(cfg.z),
@@ -134,7 +143,7 @@ function onDraw(inst) {
   const s = pose.scale
   const pts = stalkPoints(inst, pose)
   const { batch, eye } = inst
-  const colors = greyedInto(inst.k, inst.colors, inst.shut, inst.grey)
+  const colors = driedInto(inst.k, inst.colors, inst.dryTo, inst.shut, inst.dried)
   scaleParts(inst, s)
   addStalk(batch, pts, W_BASE * s, W_TIP * s, colors, CONTOUR_PAD * s, LIGHT_FRAC)
   addStalkVein(batch, pts, inst.veinPts, W_BASE * s, W_TIP * s, inst.vein, SEED, colors.stalkVein)
@@ -143,7 +152,7 @@ function onDraw(inst) {
   const below = pts[POINTS - 1]
   eye.x = top.x
   eye.y = top.y
-  eye.r = EYE_R * s
+  eye.r = EYE_R * s * (1 - inst.shut * DRY_SHRINK)
   eye.pupilR = eye.r * PUPIL_SHARE
   eye.way = Math.atan2(top.y - below.y, top.x - below.x)
   lookAt(eye, inst.getLookAt())
@@ -156,12 +165,15 @@ function onDraw(inst) {
 //
 function stalkPoints(inst, pose) {
   const s = pose.scale
-  const sway = Math.sin(inst.time * SWAY_SPEED) * SWAY_PX
+  const sway = Math.sin(inst.time * SWAY_SPEED) * SWAY_PX * (1 - inst.shut)
+  const footY = pose.footY ?? pose.y + ICON_FOOT_Y * s
   inst.points.forEach((p, i) => {
     const u = i / POINTS
     p.x = pose.x + (Math.sin(Math.PI * u) * STALK_BOW + sway * u * u) * s
-    p.y = pose.y + (ICON_FOOT_Y + (ICON_EYE_Y - ICON_FOOT_Y) * u) * s
+    p.y = footY + (ICON_EYE_Y - ICON_FOOT_Y) * u * s
   })
+  wrinkleStalk(inst.points, inst.wrinkles, inst.shut, WRINKLE_PX * s)
+  droopStalk(inst.points, inst.shut)
   return inst.points
 }
 //

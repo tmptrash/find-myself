@@ -317,6 +317,25 @@ export function toSegment(x, y, a, b) {
 }
 
 /**
+ * A whole palette (key → Kaplay colour) gone toward the dry colour as far
+ * as it has dried (dryTone, DRY_MIX of the way when wholly dry), written
+ * into `out` — its colours made the first time, then reused.
+ * @param {Object} k - Kaplay instance
+ * @param {Object<string, Object>} colors - The living palette
+ * @param {Object} to - The dry colour (CAVE_CFG.creature.dry)
+ * @param {number} share - How dry (0 … 1)
+ * @param {Object<string, Object>} out - Written (and returned)
+ * @returns {Object<string, Object>} out
+ */
+export function driedInto(k, colors, to, share, out) {
+  for (const key in colors) {
+    out[key] ??= k.rgb(0, 0, 0)
+    dryTone(colors[key], to, DRY_MIX * share, out[key])
+  }
+  return out
+}
+
+/**
  * A colour gone toward the dry one at its own lightness (see DRY_MIX).
  * @param {{r: number, g: number, b: number}} from - The living colour
  * @param {{r: number, g: number, b: number}} to - The dry colour

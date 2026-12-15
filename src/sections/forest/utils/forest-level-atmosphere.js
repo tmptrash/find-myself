@@ -402,10 +402,9 @@ export function createForestMidges(k, floorY, screenW, opts = {}) {
 /**
  * Syncs midge visibility to explored ground sides / open cave.
  * @param {Object} ctrl - Midges controller
- * @param {Object} zones - Forest zone flags
  * @param {boolean} pitCollapsed - Whether the cave is open
  */
-export function syncForestMidgesZones(ctrl, zones, pitCollapsed) {
+export function syncForestMidgesZones(ctrl, pitCollapsed) {
   if (!ctrl) return
   //
   // Midges stay on for the whole level — only pit midges migrate after collapse.
@@ -1362,7 +1361,7 @@ function buildCaveSceneLayout(zone, floorY) {
 //
 // Lip of the seam column — covers the vertical line at the ground line only.
 //
-function caveSeamCoverXAtY(interiorLeftEdge, y, cutLeft, fallbackX) {
+function caveSeamCoverXAtY(interiorLeftEdge, y, cutLeft) {
   let seamX = cutLeft
   const wallX = sampleProfileXAtY(interiorLeftEdge, y)
   wallX != null && (seamX = Math.max(seamX, wallX))
@@ -1375,7 +1374,7 @@ function appendCaveInteriorSeamTopRocks(rocks, interiorLeftEdge, floorY, cutLeft
     const radius = CAVE_SEAM_TOP_RADIUS_MIN +
       caveSeed01(seed + i * 3.1) * (CAVE_SEAM_TOP_RADIUS_MAX - CAVE_SEAM_TOP_RADIUS_MIN)
     const y = floorY + radius - 0.5
-    const seamX = caveSeamCoverXAtY(interiorLeftEdge, y, cutLeft, fallbackX)
+    const seamX = caveSeamCoverXAtY(interiorLeftEdge, y, cutLeft)
     const x = clampRockXToMouthShelf(
       seamX + (caveSeed01(seed + i * 5.7) - 0.5) * (CAVE_SEAM_COLUMN_X_SPREAD + 6),
       radius,
@@ -1402,7 +1401,7 @@ function appendCaveInteriorSeamScatterRocks(rocks, interiorLeftEdge, floorY, bot
       caveSeed01(seed + i * 2.3) * (CAVE_SEAM_SCATTER_RADIUS_MAX - CAVE_SEAM_SCATTER_RADIUS_MIN)
     let y = yTop + caveSeed01(seed + i * 4.1) * (yBottom - yTop)
     y = Math.max(y, floorY + radius - 0.5)
-    const seamX = caveSeamCoverXAtY(interiorLeftEdge, y, cutLeft, fallbackX)
+    const seamX = caveSeamCoverXAtY(interiorLeftEdge, y, cutLeft)
     const side = caveSeed01(seed + i * 6.7) < 0.5 ? -1 : 1
     const off = CAVE_SEAM_SCATTER_X_OFFSET_MIN +
       caveSeed01(seed + i * 7.9) * (CAVE_SEAM_SCATTER_X_OFFSET_MAX - CAVE_SEAM_SCATTER_X_OFFSET_MIN)
@@ -1431,7 +1430,7 @@ function appendCaveInteriorSeamEndCapRocks(rocks, interiorLeftEdge, floorY, bott
   const topRadius = CAVE_SEAM_END_CAP_RADIUS_MIN +
     caveSeed01(seed) * (CAVE_SEAM_END_CAP_RADIUS_MAX - CAVE_SEAM_END_CAP_RADIUS_MIN)
   const topY = floorY + topRadius - 0.5
-  const topSeamX = caveSeamCoverXAtY(interiorLeftEdge, topY, cutLeft, fallbackX)
+  const topSeamX = caveSeamCoverXAtY(interiorLeftEdge, topY, cutLeft)
   const topX = clampRockXToMouthShelf(
     topSeamX + (caveSeed01(seed + 1.1) - 0.5) * 8,
     topRadius,
@@ -1460,7 +1459,7 @@ function appendCaveInteriorSeamEndCapRocks(rocks, interiorLeftEdge, floorY, bott
     caveSeed01(seed + 2.4) * (CAVE_SEAM_END_CAP_RADIUS_MAX - CAVE_SEAM_END_CAP_RADIUS_MIN)
   let botY = yBottom + (caveSeed01(seed + 3.8) - 0.5) * 6
   botY = Math.max(botY, floorY + botRadius - 0.5)
-  const botSeamX = caveSeamCoverXAtY(interiorLeftEdge, botY, cutLeft, fallbackX)
+  const botSeamX = caveSeamCoverXAtY(interiorLeftEdge, botY, cutLeft)
   rocks.push({
     x: botSeamX + (caveSeed01(seed + 5.2) - 0.5) * 10,
     y: botY,
@@ -1473,7 +1472,7 @@ function appendCaveInteriorSeamEndCapRocks(rocks, interiorLeftEdge, floorY, bott
   let botExtraY = botY + CAVE_SEAM_BOTTOM_EXTRA_DROP + (caveSeed01(seed + 12.2) - 0.5) * 5
   botExtraY = Math.min(botExtraY, bottomY - botExtraRadius - 3)
   botExtraY = Math.max(botExtraY, floorY + botExtraRadius - 0.5)
-  const botExtraSeamX = caveSeamCoverXAtY(interiorLeftEdge, botExtraY, cutLeft, fallbackX)
+  const botExtraSeamX = caveSeamCoverXAtY(interiorLeftEdge, botExtraY, cutLeft)
   rocks.push({
     x: botExtraSeamX + (caveSeed01(seed + 13.4) - 0.5) * 9,
     y: botExtraY,

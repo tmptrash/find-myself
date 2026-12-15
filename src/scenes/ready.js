@@ -632,7 +632,7 @@ export function sceneReady(k) {
     // Twinkling star field overlaid on the baked menu-bg so the ready
     // scene gets a living night sky on top of the static composition.
     //
-    const starField = createStarField(k)
+    const starField = createStarField()
     k.add([k.pos(0, 0), k.z(Z_STARS), { draw() { drawStarField(k, starField, spiderState) } }])
     //
     // Moon above the stars and behind the trees — baked without the moon in
@@ -994,7 +994,7 @@ function buildReadyMoonSprite(k) {
 // implicitly via the same pos-recompute path the rest of the scene
 // uses (re-entering the scene rebuilds the field).
 //
-function createStarField(k) {
+function createStarField() {
   const w = VIEW_W
   const h = VIEW_H
   const stars = []
@@ -1619,7 +1619,7 @@ function updateReadyHero(k, hero, spiderState, state, sound, dt) {
     state.mouseMoved = false
     state.mouseStillTime += dt
   }
-  updateHeroN(k, hero, state, sound, dt)
+  updateHeroN(hero, state, sound, dt)
   standOnGround(hero)
   if (hero.heroGone) {
     state.heroGoneTime += dt
@@ -1658,7 +1658,7 @@ function updateReadyDepartureFade(runner, spiderState) {
 // an interruptible closed-eyes idle whenever the mouse moves while walking,
 // then a look-left beat at the right margin and a final walk off-screen.
 //
-function updateHeroN(k, spider, state, sound, dt) {
+function updateHeroN(spider, state, sound, dt) {
   if (spider.heroGone) return
   if (spider.heroPhase === 'watch') {
     state.mouseStillTime >= HERO_N_MOUSE_STILL_DELAY && startHeroNBurst(spider)

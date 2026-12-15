@@ -95,7 +95,7 @@ export function feastMouthOpen(pred) {
  * @param {Object} pred - Predator inst
  */
 export function cancelPredatorFeast(pred) {
-  pred && endFeast(pred, pred.levelInst)
+  pred && endFeast(pred)
 }
 
 /**
@@ -114,14 +114,14 @@ export function tickPredatorFruitFeast(pred, levelInst, dt) {
   // a feast approach clamps x to the patrol strip and teleported it there.
   //
   if (pred.islandRetreatX != null || pred.swimming) {
-    pred.state === 'feast' && endFeast(pred, levelInst)
+    pred.state === 'feast' && endFeast(pred)
     return
   }
   //
   // A rider on the back pins the walking direction — turning to a fruit would flip it.
   //
   if (levelInst.shoreFallTwigs?.riderLocked) {
-    pred.state === 'feast' && endFeast(pred, levelInst)
+    pred.state === 'feast' && endFeast(pred)
     return
   }
   if (pred.state === 'feast') {
@@ -135,7 +135,7 @@ export function tickPredatorFruitFeast(pred, levelInst, dt) {
 function tickActiveFeast(pred, levelInst, dt) {
   const fruit = pred.feastFruit
   if (!fruit || fruit.removed || fruit.carried) {
-    endFeast(pred, levelInst)
+    endFeast(pred)
     return
   }
   if (pred.feastPhase === 'approach') {
@@ -326,10 +326,10 @@ function finishFeastCluster(pred, levelInst) {
     f.feastDrawHidden = false
   })
   levelInst.treeFruitSpots = levelInst.treeFruitSpots?.filter(f => !f.removed)
-  endFeast(pred, levelInst)
+  endFeast(pred)
 }
 
-function endFeast(pred, levelInst) {
+function endFeast(pred) {
   pred.feastCluster?.forEach(f => {
     f.beingEaten = false
     f.feastDrawHidden = false

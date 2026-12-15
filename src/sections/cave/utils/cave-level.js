@@ -1238,7 +1238,7 @@ function build(k, opts) {
     fps: null,
     lifeEye: null
   }
-  inst.eco = Eco.create({ k, runners: inst.runners, stakes: Stakes.span(), onFight: (x, y) => onNewtFight(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y, fromX) => onNewtBiteHero(inst, x, y, fromX), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength) => onNewtCrunch(inst, x, y, strength), kept: kept?.eco, wayOpen: get(KEY_GUARD_BLIND, false), pitGnawed: inst.pitDry, onGnawed: () => onPitGnawed(inst), onBite: (x, y) => onPitBite(inst, x, y), onGnaw: (x, y) => onPitGnaw(inst, x, y), onChew: (x, y) => onPitChew(inst, x, y) })
+  inst.eco = Eco.create({ k, runners: inst.runners, stakes: Stakes.span(), onFight: (x, y) => onNewtFight(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y, fromX) => onNewtBiteHero(inst, y, fromX), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength) => onNewtCrunch(inst, x, y, strength), kept: kept?.eco, wayOpen: get(KEY_GUARD_BLIND, false), pitGnawed: inst.pitDry, onGnawed: () => onPitGnawed(inst), onBite: (x, y) => onPitBite(inst, x, y), onGnaw: (x, y) => onPitGnaw(inst, x, y), onChew: (x, y) => onPitChew(inst, x, y) })
   inst.darkLift = darkWant(inst)
   inst.stone = createStone(inst)
   Fireflies.setNest(inst.fireflies, Lantern.holes(inst.lantern))
@@ -1291,7 +1291,7 @@ function build(k, opts) {
   inst.runnerPrey = inst.runners.map(HaggyPrey.create)
   inst.haggyCtx.onSeize = prey => onHaggySeize(inst, prey)
   inst.haggyCtx.onJaws = (prey, strength, x) => onHaggyJaws(inst, prey, strength, x)
-  inst.haggyCtx.onBite = (prey, bites, x, y) => onHaggyBite(inst, prey, bites, x, y)
+  inst.haggyCtx.onBite = (prey, bites, x, y) => onHaggyBite(inst, prey, x, y)
   inst.haggyCtx.onDrop = (prey, x, y) => onHaggyDrop(inst, prey, x, y)
   inst.haggyCtx.onGrip = (x, y) => onHaggyGrip(inst, x, y)
   inst.haggyHeld = (prey, at, angle, bites, kick, chew, claws, jaws) => drawHaggyHeld(inst, prey, at, angle, bites, kick, chew, claws, jaws)
@@ -3407,7 +3407,7 @@ function spawnHero(inst, pose) {
   hero.onPlayLandSound = null
   hero.onPlayJumpLandSound = null
   Hero.setSurfaceRay(hero, Ground.raycast)
-  Hero.spawn(hero, { instant: true })
+  Hero.spawn(hero)
   inst.heroInst = hero
   inst.dreamBubble && (inst.dreamBubble.heroInst = hero)
   inst.lifeEye && LevelIndicator.bindEyeHudLookAtHero(inst.lifeEye, hero)
@@ -4274,7 +4274,7 @@ function onHaggyGrip(inst, x, y) {
 // its jaws, snapped into him, may lie past his middle), then breaks into
 // his fireflies and comes back behind where it bit him (respawnBehind).
 //
-function onNewtBiteHero(inst, x, y, fromX) {
+function onNewtBiteHero(inst, y, fromX) {
   const char = inst.heroInst?.character
   if (inst.dead || !char?.exists?.()) return
   CaveSound.playBite(inst.caveSound, FIGHT_LOUD)
@@ -4361,7 +4361,7 @@ function onHaggyJaws(inst, prey, strength, x) {
 // lasts the meal out — its time away starts anew with every bite, so it
 // never turns up while it is still being eaten.
 //
-function onHaggyBite(inst, prey, bites, x, y) {
+function onHaggyBite(inst, prey, x, y) {
   if (prey.kind === Eco.KIND) {
     Eco.bitten(inst.eco, prey, x, y)
     return true

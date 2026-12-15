@@ -578,7 +578,7 @@ export function onUpdate(inst, ctx, dt = inst.k.dt()) {
   updateSplash(inst, dt)
   updateDrips(inst, ctx, dt)
   updateSag(inst, dt)
-  const near = nearestPrey(inst, ctx)
+  const near = nearestPrey(ctx)
   decide(inst, ctx, near, dt)
   inst.swayAmp += (SWAY[inst.state] - inst.swayAmp) * Math.min(1, dt * 2)
   keepOutOfSoil(inst, dt)
@@ -940,7 +940,7 @@ function watchFish(inst, fish, dt) {
 // or null — the hero first whenever he is at the edge, then any it strikes
 // at before one it only watches.
 //
-function nearestPrey(inst, ctx) {
+function nearestPrey(ctx) {
   const hero = preyOn(PREY.HERO, ctx.hero, null)
   if (hero?.strike) return hero
   const all = [hero]
@@ -1113,7 +1113,7 @@ function livePrey(prey, ctx) {
 function chew(inst, ctx, dt) {
   inst.look = null
   const hero = holdsHero(inst)
-  hero ? devour(inst, dt) : hold(inst, ctx, dt)
+  hero ? devour(inst, dt) : hold(inst, dt)
   const open = HALF - HALF * Math.cos(inst.stateT * (hero ? HERO_CHEW_HZ : CHEW_HZ) * FULL_TURN)
   inst.jaw = hero ? SHUT + HOLD_OPEN + CHEW_OPEN * open : SHUT + RUNNER_OPEN + RUNNER_CHEW * open
   if (inst.stateT < (hero ? CHEW_TIME_HERO : CHEW_TIME)) return
@@ -1123,7 +1123,7 @@ function chew(inst, ctx, dt) {
 //
 // A runner held up over the water at the chewing spot, facing left.
 //
-function hold(inst, ctx, dt) {
+function hold(inst, dt) {
   moveTo(inst, { x: inst.chewAt.x, y: inst.chewAt.y + inst.sag }, CHEW_SPEED, dt)
   turnTo(inst, CHEW_DIR.x, CHEW_DIR.y + inst.sag * SAG_TILT, dt)
   inst.dripIn -= dt

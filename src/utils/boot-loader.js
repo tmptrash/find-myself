@@ -315,7 +315,7 @@ export function setLoaderBarPct(pct) {
  * in — till stopFollowingLoads (one follow at a time).
  * @param {number} from - Bar % with none of them in
  * @param {number} to - Bar % with all of them in
- * @param {{done: number}} [mark=LoadProgress.mark()] - Where to count from (LoadProgress.START: the page's start)
+ * @param {{done: number}} [mark=LoadProgress.mark()] - Where to count from
  */
 export function followLoads(from, to, mark = LoadProgress.mark()) {
   stopFollowingLoads()

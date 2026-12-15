@@ -4,11 +4,8 @@
 // follows the share come in (loaded or failed) of what was still to come
 // at a mark — and what has been asked for since —, so on a slow line the
 // bar moves as they come, never standing still at its start for minutes.
-// START: the mark of the page's start (pictures asked for as their
-// modules load count too).
 //
 const counts = { asked: 0, done: 0 }
-export const START = Object.freeze({ done: 0 })
 
 /**
  * Counts a picture's load: asked for now, in once it settles.
@@ -33,7 +30,7 @@ export function mark() {
 /**
  * The share come in of the pictures still to come at a mark and asked
  * for since (0 … 1; 0 while there are none).
- * @param {{done: number}} from - A mark (see mark, START)
+ * @param {{done: number}} from - A mark (see mark)
  * @returns {number}
  */
 export function shareSince(from) {

@@ -282,15 +282,10 @@ export const CFG = {
       // visual grammar the rest of the game speaks. Deep teal backs the
       // dark frame; the hero in the illustration is steel teal; warm
       // amber/orange focal points (filled title heroes, glints, anti-hero in
-      // the duality icon) provide the complementary punch. Hollow title letters
-      // use ready.moon so the wordmark reads with the menu L3 moon disc.
+      // the duality icon) provide the complementary punch.
       //
       ready: {
         background: "#1A2530",
-        //
-        // Shared draw-moon body — warm cream (palette snap of L3 amber disc).
-        //
-        moon: PALETTE.orange5,
         hint: "#CFC3A0",               // Warm cream of the start hint (as the title's light)
         text: "#E6DAB6",               // Warm cream of the caption
         title: "#FFF3CF",              // Title letters' lit cream
@@ -389,7 +384,6 @@ export const CFG = {
         //
         forestShadow: PALETTE.teal0,
         lightGray: PALETTE.gray6,
-        brightLight: PALETTE.gray7,
         heroBodyGray: PALETTE.gray6,
         //
         // Lighter outline used across the Forest level's own hero/decor/rock
@@ -407,8 +401,6 @@ export const CFG = {
           platform: PALETTE.brown0,
           gameplay: PALETTE.gray0
         },
-        decorGray: PALETTE.gray5,
-        hudScore: PALETTE.gray5,
         //
         // Predatory crawler — cool forest shadow (teal/green), pale eye,
         // dark red pupil. Shears stay bark-brown so they read as horn, not UI.
@@ -572,9 +564,9 @@ export const CFG = {
           pupil: PALETTE.gray0,        // Berry pupil
           stem: PALETTE.red0,          // Red stalk and berry stems
           stemLight: PALETTE.red2,     // Lit edge of the stalk
-          rootContour: '#120a0a',      // The stalks' roots in the soil (as the cave's): contour, near black
-          root: '#4a1f1c',             // Root body, a dark dried-blood brown
-          rootLight: '#6b2e27',        // Root's lit middle
+          rootContour: '#2c140e',      // The stalks' roots in the soil (as the cave's): their darker rim, a deep warm brown
+          root: '#5f2f21',             // Root body, an old root's warm rust brown
+          rootLight: '#8a4f36',        // Root's lit top
           vine: PALETTE.green0,        // Tentacle vines
           leaf: PALETTE.green1,        // Leaf body
           leafLight: PALETTE.green2,   // Lit half of the leaf
@@ -644,8 +636,7 @@ export const CFG = {
           rimMoss: PALETTE.green1,     // Moss patches along the ground line
           rimMossLight: PALETTE.green3, // Lit moss along the ground line
           rimDry: PALETTE.gold2,       // Dry litter patches along the ground line
-          rimDryLight: PALETTE.gold4,  // Sunlit litter specks
-          shaft: PALETTE.gold5         // Diagonal sunlight shafts
+          rimDryLight: PALETTE.gold4   // Sunlit litter specks
         },
         //
         // Grass tufts on the ground: three body tones, a lit edge and (rarely) a

@@ -11,6 +11,8 @@ import * as Lantern from '../components/cave-lantern.js'
 import * as Lurker from '../components/cave-lurker.js'
 import * as Pads from '../components/cave-pads.js'
 import * as Runner from '../components/cave-runner.js'
+import * as StalkEye from '../components/cave-stalk-eye.js'
+import * as StalkRoots from '../components/cave-stalk-roots.js'
 import * as Strider from '../components/cave-strider.js'
 import * as StriderBridge from '../components/cave-strider-bridge.js'
 import * as Trumpet from '../components/cave-trumpet.js'
@@ -42,7 +44,12 @@ import * as Surface from './cave-surface.js'
 // (it starts in view, at HAGGY_AT of the screen, and hunts the runners as
 // in the level: they flee it, the one it catches it eats),
 // fireflies drifting in the open air between its platforms (never over
-// the soil) and its big stones in front (all drawn live in its world).
+// the soil), its big stones in front, and the stalk-eyes whose foot lies
+// within EYE_REACH px of the rect shown — asleep as the level starts them,
+// watching the runners if they wake — and the eyes' roots in the soil
+// (the level's own root system, theirs run into it, baked for the rect
+// shown only, under a name of its own: MENU_ROOTS) (all drawn live in
+// its world).
 // The bottom sinks into shade so the menu's key hints stay readable. The
 // picture is baked in two layers — the back, then the soil over it — so
 // the fish swim between them, behind the soil, as in the level.
@@ -114,6 +121,8 @@ const VISIT_IN = 20
 const VISIT_IN_RANGE = 70
 const HAGGY_SEED = 4711
 const HAGGY_AT = { x: 0.6, y: 0.3 }
+const EYE_REACH = 260
+const MENU_ROOTS = 'cave0-menu-stalk-roots'
 const bakedFor = new WeakMap()
 
 /**
@@ -169,6 +178,8 @@ export function create(cfg) {
     haggy: ready ? Haggy.create({ k, seed: HAGGY_SEED, at: { x: place.x1 + (place.x2 - place.x1) * HAGGY_AT.x, y: place.y1 + (place.y2 - place.y1) * HAGGY_AT.y } }) : null,
     haggyCtx: null,
     runnerPrey: [],
+    eyes: [],
+    roots: null,
     haggyDare: HaggyPrey.createDare(),
     beastAt: { x: 0, y: 0 },
     ear,
@@ -180,6 +191,8 @@ export function create(cfg) {
     })
   }
   inst.fishCtx = { prey: [], swarmPrey: [], swarm: null, threats: [], giant: null, school: inst.fish, dread: inst.lurker && Lurker.headOf(inst.lurker), onCatch: prey => Fireflies.eat(inst.fireflies, prey, inst.lakeSky), onSplash: (x, strength) => splash(inst, cfg.onSplash, x, strength) }
+  ready && createEyes(inst)
+  ready && createRoots(inst)
   lake && createLakeLife(inst, cfg)
   inst.haggy && createHaggyLife(inst, cfg.onCrunch, cfg.onGrip)
   return inst
@@ -194,6 +207,7 @@ export function create(cfg) {
 export function release(k) {
   bakedFor.get(k)?.forEach(names => names.forEach(name => unloadSprite(k, name)))
   bakedFor.delete(k)
+  StalkRoots.release(k, MENU_ROOTS)
 }
 
 /**
@@ -222,6 +236,7 @@ export function onUpdate(inst) {
   Fireflies.onUpdate(inst.fireflies)
   inst.lantern && Lantern.onUpdate(inst.lantern, null)
   inst.lake && updateLakeLife(inst)
+  inst.eyes.forEach(eye => StalkEye.onUpdate(eye.inst))
 }
 
 /**
@@ -287,16 +302,19 @@ function drawHeldRunner(prey, at, angle, size) {
   prey.runner && Runner.drawHeld(prey.runner, at, angle, size)
 }
 //
-// Over the soil, in the level's order: the lake's algae, the dry
-// mushroom, the lake's water and what is on it, the plants painted into
-// the rock again (over all that lives behind them), the fireflies, the
-// plants and the big stones in front, the climber — and the lurker's
-// head out of the water (not among the bank's plants) over all of it.
+// Over the soil, in the level's order: the eyes' roots in it, the lake's
+// algae, the dry mushroom, the lake's water and what is on it, the
+// stalk-eyes, the plants painted into the rock again (over all that lives
+// behind them), the fireflies, the plants and the big stones in front,
+// the climber — and the lurker's head out of the water (not among the
+// bank's plants) over all of it.
 //
 function drawWorldLife(inst) {
+  inst.roots && StalkRoots.onDrawNet(inst.roots)
   inst.lake && CaveLake.onDrawAlgae(inst.lake)
   inst.lantern && Lantern.onDraw(inst.lantern)
   inst.lake && drawLake(inst)
+  inst.eyes.forEach(eye => StalkEye.draw(eye.inst))
   inst.front && Front.onDraw(inst.front, inst.world, Front.FRONT_PART.ROCK_PLANTS)
   Fireflies.onDraw(inst.fireflies, inst.world.top, inst.world.bottom)
   inst.front && Front.onDraw(inst.front, inst.world, Front.FRONT_PART.PLANTS)
@@ -462,6 +480,85 @@ function seizeRunner(inst, onSnap, prey) {
 function eatFish(inst, onSplash, fish) {
   Fish.eat(fish)
   splash(inst, onSplash, inst.trumpet.x, GULP_SPLASH)
+}
+//
+// The stalk-eyes standing within EYE_REACH px of the rect shown, as the
+// level makes them (drawn by the backdrop: none of their own layers).
+//
+function createEyes(inst) {
+  const near = Layout.STALK_EYES.filter(spot => !spot.pit && spot.x > inst.world.left - EYE_REACH && spot.x < inst.world.right + EYE_REACH)
+  inst.eyes = near.map(spot => ({ spot, inst: createEye(inst, spot) })).filter(eye => eye.inst.y > inst.world.top - EYE_REACH && eye.inst.y < inst.world.bottom + EYE_REACH)
+}
+//
+// The level's root system, those eyes' roots run into it, baked now for
+// the rect shown only (MENU_ROOTS).
+//
+function createRoots(inst) {
+  const getView = () => inst.world
+  inst.roots = StalkRoots.createNet({ k: inst.k, getView, drawn: false, sprite: MENU_ROOTS, clip: { x1: inst.world.left, y1: inst.world.top, x2: inst.world.right, y2: inst.world.bottom } })
+  inst.eyes.forEach(eye => StalkRoots.create({ k: inst.k, x: eye.inst.x, y: eye.inst.y, width: eye.inst.wBase, seed: eye.spot.seed, getView, getHeroPos: noHero, net: inst.roots, on: eye.spot.on, drawn: false }))
+  StalkRoots.prepare(inst.roots)
+}
+function createEye(inst, spot) {
+  const floor = Layout.PLATFORMS.find(p => p.id === spot.on)
+  return StalkEye.create({
+    k: inst.k,
+    x: spot.x,
+    y: Ground.topAt(floor, spot.x),
+    scale: spot.scale,
+    seed: spot.seed,
+    sleeps: spot.sleeps,
+    gentle: spot.gentle,
+    watchful: Boolean(spot.guard),
+    heedNear: noMotion,
+    motionNear: (x, y, r) => runnersMoving(inst, x, y, r),
+    findSight: (x, y, r, out) => runnerSeen(inst, x, y, r, out),
+    findPrey: noPrey,
+    shapeOf: noShape,
+    onCatch: noCatch,
+    onLetGo: noCatch,
+    groundAt: x => (Ground.walkOn(floor, x) === null ? null : Platform.surfaceAt(floor, x)),
+    getView: () => inst.world,
+    drawn: false
+  })
+}
+//
+// What a stalk-eye of the backdrop feels move near it (the runners'
+// paces, px/s) and sees (the nearest runner about, written to out): no
+// hero, nothing it may catch.
+//
+function runnersMoving(inst, x, y, r) {
+  let sum = 0
+  for (let i = 0; i < inst.runners.length; i++) {
+    const runner = inst.runners[i]
+    Runner.isAbout(runner) && Math.hypot(runner.pos.x - x, runner.pos.y - y) <= r && (sum += runner.speed)
+  }
+  return sum
+}
+function runnerSeen(inst, x, y, r, out) {
+  let near = Infinity
+  for (let i = 0; i < inst.runners.length; i++) {
+    const runner = inst.runners[i]
+    const d = Runner.isAbout(runner) ? Math.hypot(runner.pos.x - x, runner.pos.y - y) : Infinity
+    if (d >= near) continue
+    near = d
+    out.x = runner.pos.x
+    out.y = runner.pos.y
+  }
+  return near <= r
+}
+function noMotion() {
+  return 0
+}
+function noPrey() {
+  return null
+}
+function noShape() {
+  return false
+}
+function noCatch() {}
+function noHero() {
+  return null
 }
 //
 // Now and then a runner runs out onto the lake's left bank, near its edge.

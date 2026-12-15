@@ -286,14 +286,11 @@ function stampLayer(data, w, h, layer) {
   const pixels = layer.ctx.getImageData(0, 0, lw, lh).data
   const ox = Math.round(layer.x) + PAD
   const oy = Math.round(layer.y) + PAD
-  for (let y = 0; y < lh; y++) {
-    const my = oy + y
-    if (my < 0 || my >= h) continue
-    for (let x = 0; x < lw; x++) {
-      const mx = ox + x
-      if (mx < 0 || mx >= w || pixels[(y * lw + x) * RGBA + ALPHA_OFFSET] < SOLID_ALPHA) continue
-      data[my * w + mx] = 1
-    }
+  const x1 = Math.max(0, -ox)
+  const x2 = Math.min(lw, w - ox)
+  for (let y = Math.max(0, -oy); y < Math.min(lh, h - oy); y++) {
+    const row = (oy + y) * w + ox
+    for (let x = x1, at = (y * lw + x1) * RGBA + ALPHA_OFFSET; x < x2; x++, at += RGBA) pixels[at] >= SOLID_ALPHA && (data[row + x] = 1)
   }
 }
 //

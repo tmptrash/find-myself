@@ -470,7 +470,7 @@ export function onDraw(inst, view, draw) {
   const lump = lumpY(inst, throatTop)
   const lean = { h: inst.bodyTop - throatTop, at: SWAY * inst.sway * Math.sin(inst.swayT * SWAY_HZ * FULL_TURN) + inst.follow }
   drawStalk(inst, parts.band, ext, lump, lean)
-  drawRows(inst, parts.body, BODY_ROW, inst.bodyTop, 1, 1, 0)
+  drawRows(inst, parts.body, inst.bodyTop, 1, 1, 0)
   for (let i = 0; i < THROAT_SLICES; i++) {
     const rows = (THROAT_ROWS - CUP_ROWS) / THROAT_SLICES
     const y = throatTop + i * rows * SCALE
@@ -768,7 +768,7 @@ function rowScale(cup, row) {
 // A part's rows drawn from a world top, its middle on the trumpeter's
 // (shifted dx px across), sx / sy times its size.
 //
-function drawRows(inst, part, fromRow, top, sx, sy, dx) {
+function drawRows(inst, part, top, sx, sy, dx) {
   inst.k.drawSprite({
     sprite: SPRITE,
     quad: part.quad,

@@ -1584,7 +1584,7 @@ function fidget(inst, dt) {
   inst.idleIn = IDLE_STEP + inst.rng() * IDLE_STEP_RANGE
   const leg = inst.legs[Math.floor(inst.rng() * inst.legs.length)]
   if (inst.legs.some(other => other.step)) return
-  startStep(inst, leg, (inst.rng() - HALF) * IDLE_JITTER)
+  startStep(leg, (inst.rng() - HALF) * IDLE_JITTER)
 }
 //
 // The body's frame on its run: the hips' line HIP_LIFT over the surface,
@@ -1653,7 +1653,7 @@ function updateLegs(inst, dt) {
   let group = inst.nextGroup
   if (!wants(group)) group = 1 - group
   if (!wants(group)) return
-  inst.legs.forEach((leg, i) => leg.group === group && lags[i] > TRIPOD_FOLLOW && startStep(inst, leg, 0))
+  inst.legs.forEach((leg, i) => leg.group === group && lags[i] > TRIPOD_FOLLOW && startStep(leg, 0))
   inst.nextGroup = 1 - group
 }
 //
@@ -1668,7 +1668,7 @@ function lagOf(inst, leg) {
   const stretch = Math.hypot(leg.foot.x - hip.x, leg.foot.y - hip.y) / u
   return lag > STRETCH_LAG && stretch > leg.reach * STRETCH ? Math.max(lag, STEP_TRIGGER + 1) : lag
 }
-function startStep(inst, leg, ahead) {
+function startStep(leg, ahead) {
   leg.step = { t: 0, fromX: leg.foot.x, fromY: leg.foot.y, ahead, to: { x: 0, y: 0 } }
 }
 //

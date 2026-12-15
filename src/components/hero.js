@@ -981,9 +981,8 @@ export function unsuppressIdleVocalization() {
 /**
  * Reveals the hero at the spawn point with invulnerability and clean jump state.
  * @param {Object} inst - Hero instance
- * @param {Object} [_opts] - Reserved for API compatibility (assembly effect removed)
  */
-export function spawn(inst, _opts = {}) {
+export function spawn(inst) {
   const { character } = inst
   character.hidden = false
   character.vel.x = 0

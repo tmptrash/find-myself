@@ -630,9 +630,9 @@ export function tickGrab(inst, dt) {
   inst.leanHero.x = grab.aim.x
   inst.leanHero.y = grab.aim.y
   const hero = { x: grab.prey.x, y: grab.prey.y }
-  updateStem(inst, hero, t)
+  updateStem(inst, t)
   inst.berries.forEach(berry => updateBerry(inst, berry, t))
-  inst.blades.forEach(blade => updateBlade(inst, blade, hero, t))
+  inst.blades.forEach(blade => updateBlade(inst, blade, t))
   grab.vines.forEach(tent => poseVine(inst, tent, t))
   for (let left = step; left > 0; left -= SOFT_DT) grab.vines.forEach(tent => softFollow(tent, Math.min(SOFT_DT, left)))
 }
@@ -802,9 +802,9 @@ function onUpdate(inst) {
   const targetOpen = smoothstep(OPEN_FAR, OPEN_NEAR, headDist)
   inst.open = approach(inst.open, targetOpen, OPEN_SPEED * dt)
   if (inst.posed && inst.lean === 0 && inst.open === 0 && targetLean === 0 && targetOpen === 0 && !isPlantInView(inst)) return
-  updateStem(inst, hero, t)
+  updateStem(inst, t)
   for (let i = 0; i < inst.berries.length; i++) updateBerry(inst, inst.berries[i], t)
-  for (let i = 0; i < inst.blades.length; i++) updateBlade(inst, inst.blades[i], hero, t)
+  for (let i = 0; i < inst.blades.length; i++) updateBlade(inst, inst.blades[i], t)
   inst.posed = true
 }
 
@@ -812,7 +812,7 @@ function onUpdate(inst) {
 // Drooping rest arc blended with an upward-bowed arc whose tip stops just
 // short of the hero, so the flower head reaches out to him.
 //
-function updateStem(inst, hero, t) {
+function updateStem(inst, t) {
   const sway = Math.sin(t * STEM_SWAY_SPEED) * STEM_SWAY_AMP
   const rest = { angle: -Math.PI / 2, bend: STEM_REST_BEND + sway, len: STEM_LEN, pow: STEM_BEND_POW }
   const gap = inst.grab ? GRAB_STEM_GAP : STEM_HERO_GAP
@@ -884,7 +884,7 @@ function tickLeanHeroAim(inst, hero, dt) {
 // Grass blade: a slightly curved rest pose blended toward a bowed arc that
 // stretches over its share of the way to the hero.
 //
-function updateBlade(inst, blade, hero, t) {
+function updateBlade(inst, blade, t) {
   const rootX = inst.baseX + blade.dx
   const sway = Math.sin(t * BLADE_SWAY_SPEED + blade.phase) * BLADE_SWAY_AMP
   const rest = { angle: blade.angle + sway, bend: BLADE_REST_BEND * Math.sign(Math.cos(blade.angle)), len: blade.len, pow: 1 }

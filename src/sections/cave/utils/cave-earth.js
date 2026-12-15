@@ -204,6 +204,11 @@ const HEX_RADIX = 16
 //
 const HAZE_LO = 110
 const HAZE_HI = 190
+//
+// The haze remap of every alpha at once (HAZE_LO … HAZE_HI stretched to
+// the whole byte, clamped): one look-up a pixel.
+//
+const HAZE_REMAP = Uint8ClampedArray.from({ length: BYTE_MAX + 1 }, (_, alpha) => Math.max(0, Math.min(BYTE_MAX, (alpha - HAZE_LO) * BYTE_MAX / (HAZE_HI - HAZE_LO))))
 const ISLAND_ALPHA = 128
 const ISLAND_MIN = 400
 const RGBA = 4
@@ -1069,7 +1074,7 @@ function cutOut(ctx, poly) {
 function hardenEdges(ctx, w, h) {
   const image = ctx.getImageData(0, 0, w, h)
   const data = image.data
-  for (let i = 3; i < data.length; i += RGBA) data[i] = Math.max(0, Math.min(BYTE_MAX, (data[i] - HAZE_LO) * BYTE_MAX / (HAZE_HI - HAZE_LO)))
+  for (let i = 3; i < data.length; i += RGBA) data[i] = HAZE_REMAP[data[i]]
   clearSpecks(data, w, h)
   ctx.putImageData(image, 0, 0)
 }

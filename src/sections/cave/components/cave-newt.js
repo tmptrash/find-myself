@@ -3861,22 +3861,22 @@ function tear(k, wound, px, py, tx, ty, half, tooth, color) {
   const tips = WOUND_TEETH + 3
   wound.pts.length = 0
   wound.idx.length = 0
-  pushPt(k, wound, px - tx * WOUND_BACK + nx * half, py - ty * WOUND_BACK + ny * half)
-  pushPt(k, wound, px - tx * WOUND_BACK - nx * half, py - ty * WOUND_BACK - ny * half)
+  pushPt(wound, px - tx * WOUND_BACK + nx * half, py - ty * WOUND_BACK + ny * half)
+  pushPt(wound, px - tx * WOUND_BACK - nx * half, py - ty * WOUND_BACK - ny * half)
   for (let n = 0; n <= WOUND_TEETH; n++) {
     const across = half * (1 - 2 * n / WOUND_TEETH)
-    pushPt(k, wound, px + nx * across, py + ny * across)
+    pushPt(wound, px + nx * across, py + ny * across)
   }
   for (let n = 0; n < WOUND_TEETH; n++) {
     const across = half * (1 - 2 * (n + HALF + wound.teeth[n * 2]) / WOUND_TEETH)
     const out = tooth * wound.teeth[n * 2 + 1]
-    pushPt(k, wound, px + tx * out + nx * across, py + ty * out + ny * across)
+    pushPt(wound, px + tx * out + nx * across, py + ty * out + ny * across)
     wound.idx.push(n + 2, tips + n, n + 3)
   }
   wound.idx.push(0, 2, tips - 1, 0, tips - 1, 1)
   k.drawPolygon({ pts: wound.pts, indices: wound.idx, color })
 }
-function pushPt(k, wound, x, y) {
+function pushPt(wound, x, y) {
   const at = wound.pts.length
   wound.pool[at] ??= { x: 0, y: 0 }
   wound.pool[at].x = x

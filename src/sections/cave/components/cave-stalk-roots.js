@@ -1,5 +1,6 @@
 import { parseHex } from '../../../utils/helper.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
+import { unloadSprite } from '../../../utils/sprite-unload.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as RootNet from '../../../utils/root-net.js'
@@ -27,8 +28,10 @@ import * as Surface from '../utils/cave-surface.js'
 // right of it) — its one long root: no side roots spread out of its foot.
 // No root ends anywhere. Every line keeps
 // SOIL_PAD px of soil over and under it as it grows, and every rootlet is
-// cut short where it would leave the soil or come into a burrow. Earth-dark
-// inks (CAVE_CFG.creature root…), solid, drawn just over the soil, behind
+// cut short where it would leave the soil or come into a burrow. Warm
+// earth-brown inks (CAVE_CFG.creature root…), painted as thick old roots
+// (RootNet.THICK: a lit top, rootlets hanging and forking into hairs),
+// solid, drawn just over the soil, behind
 // all that lives in the cave — and behind the burrows: across their
 // hollows it shows only faintly (BORE_SHOW of it). Baked once per live k
 // (film grain as on every bake): the roots are thin lines through a
@@ -60,34 +63,6 @@ const RGBA = 4
 const PAD = 6
 const GRAIN_SEED = 7301
 const SPRITE = 'cave0-stalk-roots'
-//
-// How the roots look (RootNet's own way but for these): thick old roots
-// with a body of their own — no dark line round them, only a darker rim
-// (LOOK.contour px), their lit top (LOOK.light of their width, LOOK.lift
-// of it up off the middle; none on a rootlet thinner than LOOK.least px)
-// — and out of them rootlets hanging into the soil (ROOTLETS: one every
-// `every` px, `long` px long, `turn` rad off the root's way, jagged `jag`
-// rad a piece and drooping `droop` of the way down a piece, `w` of the
-// root's width at their base down to `tip` px), forking on three times
-// over into hair-thin twigs (`forks`: see utils/rootlet.js).
-//
-const LOOK = { contour: 1, light: 0.42, lift: 0.18, least: 1.4 }
-const ROOTLETS = {
-  every: [18, 44],
-  long: [30, 90],
-  turn: [0.3, 1.15],
-  bend: 0.5,
-  jag: 0.2,
-  droop: 0.05,
-  w: 0.45,
-  tip: 0.35,
-  steps: 9,
-  forks: [
-    { count: [1, 3], along: [0.15, 0.9], long: 0.55, w: 0.62, turn: [0.3, 0.85] },
-    { count: [1, 2], along: [0.2, 0.9], long: 0.5, w: 0.62, turn: [0.3, 0.85] },
-    { count: [0, 2], along: [0.3, 0.9], long: 0.42, w: 0.62, turn: [0.3, 0.85] }
-  ]
-}
 //
 // A bond (bond): a root of its own between two roots only, from BOND_FROM
 // px down one root's line to as far down the other's, sagging BOND_SAG px
@@ -193,6 +168,7 @@ const glowFor = new WeakSet()
  * @param {string} cfg.on - The floor it stands on (the trunk's line its root runs to: ROOT_LINE)
  * @param {string} [cfg.dries] - The group of DRIES its root dries with as its plant withers (see DRY_INKS); none: it never dries
  * @param {boolean} [cfg.unseen=false] - Its root is not painted (a picture of its roots shows them: cave-pit-roots.js) — the impulses still run up it
+ * @param {boolean} [cfg.drawn=true] - It draws its impulses on its own layer (false: none drawn — a backdrop's root, baked with its trunk only)
  * @returns {Object} Roots inst
  */
 export function create(cfg) {
@@ -222,8 +198,8 @@ export function create(cfg) {
     at: k.vec2(0, 0)
   }
   inst.nextIn = between(rng, PULSE.every)
-  cfg.unseen || paintWith(inst, cfg.net, root)
-  k.add([k.z(cfg.z), { draw: () => onDraw(inst) }])
+  cfg.unseen || paintWith(inst, cfg.net)
+  cfg.drawn === false || k.add([k.z(cfg.z), { draw: () => onDraw(inst) }])
   return inst
 }
 
@@ -236,6 +212,9 @@ export function create(cfg) {
  * @param {number} cfg.z - Draw layer (just over the soil)
  * @param {() => {left: number, top: number, right: number, bottom: number}} cfg.getView - Visible world rect
  * @param {() => boolean} [cfg.isShown] - Whether the stalk-eyes are shown (the layers panel)
+ * @param {boolean} [cfg.drawn=true] - It draws itself on its own layer (false: the caller draws it, onDrawNet — a backdrop drawn in a world of its own)
+ * @param {string} [cfg.sprite] - Its bake's own name (one besides the level's: baked and freed on its own, release)
+ * @param {{x1: number, y1: number, x2: number, y2: number}} [cfg.clip] - The world rect of it baked (none: all of it)
  * @returns {Object} The trunk: its lines (hall, passage) for the eyes' roots to join
  */
 export function createNet(cfg) {
@@ -249,13 +228,46 @@ export function createNet(cfg) {
     lines,
     all,
     branches: [],
-    rootlets: RootNet.sproutAll(createSeededRandom(ROOTLET_SEED), all, 0, keepsRootlet, ROOTLETS),
+    rootlets: RootNet.sproutAll(createSeededRandom(ROOTLET_SEED), all, 0, keepsRootlet, RootNet.THICK.rootlets),
     dry: Object.fromEntries(Object.values(DRIES).map(group => [group, { lines: [], roots: [], rootlets: [], feet: [], share: 0 }])),
     getView: cfg.getView,
-    isShown: cfg.isShown ?? null
+    isShown: cfg.isShown ?? null,
+    sprite: cfg.sprite ?? SPRITE,
+    clip: cfg.clip ?? null
   }
-  cfg.k.add([cfg.k.z(cfg.z), { draw: () => drawNet(net) }])
+  cfg.drawn === false || cfg.k.add([cfg.k.z(cfg.z), { draw: () => drawNet(net) }])
   return net
+}
+
+/**
+ * Draws a root system made with `drawn: false` where its caller draws
+ * (in its world's place): its bake's cells in view.
+ * @param {Object} net - The root system's trunk (createNet)
+ */
+export function onDrawNet(net) {
+  drawNet(net)
+}
+
+/**
+ * Bakes a root system now, all its roots laid (else it is baked at its
+ * first draw).
+ * @param {Object} net - The root system's trunk (createNet)
+ */
+export function prepare(net) {
+  bakesOf(net)
+}
+
+/**
+ * Frees a root system's bake on a live k (by its own name: createNet's
+ * `sprite`); a later draw of it bakes it again.
+ * @param {Object} k - Kaplay instance
+ * @param {string} sprite - The bake's name
+ */
+export function release(k, sprite) {
+  const byName = bakedFor.get(k)
+  if (!byName?.has(sprite)) return
+  unloadSprite(k, sprite)
+  byName.delete(sprite)
 }
 
 /**
@@ -287,7 +299,7 @@ export function bond(net, a, b) {
   const line = RootNet.growLine(rng, knots, inSoil)
   RootNet.widen(line, BOND_W, BOND_W)
   markHid(line)
-  const rootlets = RootNet.sproutAll(rng, [line], 0, keepsRootlet, ROOTLETS)
+  const rootlets = RootNet.sproutAll(rng, [line], 0, keepsRootlet, RootNet.THICK.rootlets)
   net.all.push(line)
   net.rootlets.push(...rootlets)
   a.dries && a.dries === b.dries && (net.dry[a.dries].lines.push(line), net.dry[a.dries].rootlets.push(...rootlets))
@@ -366,7 +378,7 @@ export function onDrawNetOver(net, hiddenAt) {
   const bakes = bakesOf(net)
   const view = net.getView()
   const glow = glowNow(net) * NET_GLOW
-  glowCells(net, bakes.cells, SPRITE, glow, view, hiddenAt, bakes.glow)
+  glowCells(net, bakes.cells, net.sprite, glow, view, hiddenAt, bakes.glow)
   for (const group in bakes.glow) {
     const share = net.dry[group].share
     if (!bakes.glow[group] || !ownsGlow(net, group)) continue
@@ -389,8 +401,8 @@ export function onDrawOver(inst, hiddenAt) {
 // A stalk-eye's root (its rootlets sprouted) baked with the root system's
 // — and with its drying group's.
 //
-function paintWith(inst, net, root) {
-  const rootlets = RootNet.sproutAll(inst.rng, inst.roots[0], RootNet.NECK, keepsRootlet, ROOTLETS)
+function paintWith(inst, net) {
+  const rootlets = RootNet.sproutAll(inst.rng, inst.roots[0], RootNet.NECK, keepsRootlet, RootNet.THICK.rootlets)
   net.branches.push(inst.roots[0])
   net.rootlets.push(...rootlets)
   inst.dries && (net.dry[inst.dries].roots.push(...inst.roots[0]), net.dry[inst.dries].rootlets.push(...rootlets))
@@ -405,7 +417,7 @@ function drawNet(net) {
   if (net.isShown && !net.isShown()) return
   const bakes = bakesOf(net)
   const view = net.getView()
-  drawCells(net, bakes.cells, SPRITE, 1, view)
+  drawCells(net, bakes.cells, net.sprite, 1, view)
   for (const group in bakes.dry) net.dry[group].share > 0 && drawCells(net, bakes.dry[group], dryName(group), net.dry[group].share, view)
 }
 //
@@ -633,23 +645,34 @@ function between(rng, [from, to]) {
 // drying roots' dry bake the same way (see DRY_INKS).
 //
 function bakesOf(net) {
-  const own = bakedFor.get(net.k)
+  const byName = bakedFor.get(net.k) ?? new Map()
+  bakedFor.set(net.k, byName)
+  const own = byName.get(net.sprite)
   if (own) return own
-  const box = RootNet.boxOf([...net.all, ...net.branches.flat(), ...net.rootlets], PAD)
+  const box = clipped(RootNet.boxOf([...net.all, ...net.branches.flat(), ...net.rootlets], PAD), net.clip)
   const groups = Object.keys(net.dry)
   const bakes = {
     cells: bakeRoot(net, box),
     dry: Object.fromEntries(groups.map(group => [group, bakeDry(net, group)])),
     glow: Object.fromEntries(groups.map(group => [group, bakeGroupGlow(net, group, box)]))
   }
-  bakedFor.set(net.k, bakes)
+  byName.set(net.sprite, bakes)
   return bakes
+}
+//
+// A bake's box cut to the world rect asked for (`clip`; none: whole).
+//
+function clipped(box, clip) {
+  if (!clip) return box
+  const x1 = Math.max(box.x1, Math.floor(clip.x1))
+  const y1 = Math.max(box.y1, Math.floor(clip.y1))
+  return { x1, y1, x2: Math.max(x1 + 1, Math.min(box.x2, Math.ceil(clip.x2))), y2: Math.max(y1 + 1, Math.min(box.y2, Math.ceil(clip.y2))) }
 }
 function bakeRoot(net, box) {
   const whole = rootCanvas(box)
   const ctx = whole.getContext('2d', { willReadFrequently: true })
-  RootNet.paint(ctx, { lines: net.all, roots: net.branches.flat(), rootlets: net.rootlets }, C, box.x1, box.y1, LOOK)
-  return packCells(net.k, whole, box, SPRITE, GRAIN_SEED + net.seed)
+  RootNet.paint(ctx, { lines: net.all, roots: net.branches.flat(), rootlets: net.rootlets }, C, box.x1, box.y1, RootNet.THICK.look)
+  return packCells(net.k, whole, box, net.sprite, GRAIN_SEED + net.seed)
 }
 function bakeDry(net, group) {
   const dry = net.dry[group]
@@ -657,9 +680,9 @@ function bakeDry(net, group) {
   const box = RootNet.boxOf([...dry.lines, ...dry.roots, ...dry.rootlets], PAD)
   const canvas = rootCanvas(box)
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
-  RootNet.paint(ctx, { lines: dry.lines, roots: dry.roots, rootlets: dry.rootlets }, dryInks(), box.x1, box.y1, LOOK)
+  RootNet.paint(ctx, { lines: dry.lines, roots: dry.roots, rootlets: dry.rootlets }, dryInks(), box.x1, box.y1, RootNet.THICK.look)
   ctx.globalCompositeOperation = 'destination-out'
-  RootNet.paint(ctx, { lines: net.all.filter(line => !dry.lines.includes(line)), roots: net.branches.flat().filter(root => !dry.roots.includes(root)), rootlets: [] }, ERASE, box.x1, box.y1, LOOK)
+  RootNet.paint(ctx, { lines: net.all.filter(line => !dry.lines.includes(line)), roots: net.branches.flat().filter(root => !dry.roots.includes(root)), rootlets: [] }, ERASE, box.x1, box.y1, RootNet.THICK.look)
   ctx.globalCompositeOperation = 'source-over'
   return packCells(net.k, canvas, box, dryName(group), GRAIN_SEED + net.seed + DRY_GRAIN)
 }
@@ -683,12 +706,12 @@ function bakeGroupGlow(net, group, main) {
   }
   const others = { lines: net.all.filter(line => !dry.lines.includes(line)), roots: net.branches.flat().filter(root => !dry.roots.includes(root)), rootlets: net.rootlets.filter(rootlet => !dry.rootlets.includes(rootlet)) }
   const rest = rootCanvas(box)
-  RootNet.paint(rest.getContext('2d', { willReadFrequently: true }), others, C, box.x1, box.y1, LOOK)
+  RootNet.paint(rest.getContext('2d', { willReadFrequently: true }), others, C, box.x1, box.y1, RootNet.THICK.look)
   const live = rootCanvas(box)
   const ctx = live.getContext('2d', { willReadFrequently: true })
-  RootNet.paint(ctx, { lines: dry.lines, roots: dry.roots, rootlets: dry.rootlets }, C, box.x1, box.y1, LOOK)
+  RootNet.paint(ctx, { lines: dry.lines, roots: dry.roots, rootlets: dry.rootlets }, C, box.x1, box.y1, RootNet.THICK.look)
   ctx.globalCompositeOperation = 'destination-out'
-  RootNet.paint(ctx, { lines: others.lines, roots: others.roots, rootlets: [] }, ERASE, box.x1, box.y1, LOOK)
+  RootNet.paint(ctx, { lines: others.lines, roots: others.roots, rootlets: [] }, ERASE, box.x1, box.y1, RootNet.THICK.look)
   ctx.globalCompositeOperation = 'source-over'
   fadeToFeet(rest, box, dry.feet)
   fadeToFeet(live, box, dry.feet)

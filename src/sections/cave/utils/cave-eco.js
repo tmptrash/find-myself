@@ -479,7 +479,7 @@ export function keep(inst) {
 export function onUpdate(inst, dt, now) {
   const started = performance.now()
   inst.time += dt
-  take(inst, now, dt)
+  take(inst, now)
   markBurrows(inst)
   gnawPit(inst, dt)
   tend(inst, dt)
@@ -1615,7 +1615,7 @@ function placeNewt(inst, slot, at) {
 // What is not the world's own, as this frame has it: the hero (which
 // floor he stands on, whose back he rides), the climber, the view.
 //
-function take(inst, now, dt) {
+function take(inst, now) {
   const hero = inst.hero
   hero.live = Boolean(now.hero)
   if (now.hero) {
@@ -2104,7 +2104,7 @@ function freeHole(hole) {
 //
 // Whether a newt minds the hero at all: it is shown, he is about.
 //
-function mindsHero(inst, newt) {
+function mindsHero(inst) {
   return inst.shown.blindNewt && inst.hero.live
 }
 //
@@ -2113,7 +2113,7 @@ function mindsHero(inst, newt) {
 // and he may be bitten (not safe after coming back from a death).
 //
 function huntsHero(inst, newt) {
-  return mindsHero(inst, newt) && (Boolean(newt.pen) || newt.bold || Newt.isHungry(newt)) && inst.hero.prey
+  return mindsHero(inst) && (Boolean(newt.pen) || newt.bold || Newt.isHungry(newt)) && inst.hero.prey
 }
 //
 // A step or a landing of the hero's at x on a floor (its index): by the
@@ -2146,7 +2146,7 @@ function guardAgainst(inst, newt, told) {
 // Whether he is on it and it heeds him.
 //
 function heroOnIt(inst, newt, told) {
-  if (!mindsHero(inst, newt) || !touchesHero(inst, newt)) return false
+  if (!mindsHero(inst) || !touchesHero(inst, newt)) return false
   if (!huntsHero(inst, newt)) return fearHero(told, inst.hero.x)
   told.contact = true
   tellHero(inst, newt, told)
@@ -2159,7 +2159,7 @@ function heroOnIt(inst, newt, told) {
 //
 function heroNear(inst, newt, told) {
   const hero = inst.hero
-  if (!mindsHero(inst, newt) || newt.pen || hero.floor !== newt.floor || Math.hypot(hero.x - newt.x, hero.feet - newt.y) > HERO_NEAR) return false
+  if (!mindsHero(inst) || newt.pen || hero.floor !== newt.floor || Math.hypot(hero.x - newt.x, hero.feet - newt.y) > HERO_NEAR) return false
   if (!huntsHero(inst, newt)) return fearHero(told, hero.x)
   told.contact = true
   tellHero(inst, newt, told)
@@ -2261,7 +2261,7 @@ function goForFlipped(inst, newt, told, louse) {
 function feltDanger(inst, newt, told, bold = false) {
   const shaken = Sense.felt(inst.tremors, inst.time, newt.floor, newt.x, newt.feltAt, FEEL, Sense.SRC.NEWT, inst.felt)
   newt.feltAt = inst.time
-  const hero = !bold && !newt.pen && inst.felt.src === Sense.SRC.HERO && mindsHero(inst, newt)
+  const hero = !bold && !newt.pen && inst.felt.src === Sense.SRC.HERO && mindsHero(inst)
   if (!shaken || !(hero || (inst.felt.src === Sense.SRC.BEAST && inst.felt.power >= FEEL_BEAST))) return shaken
   told.danger = true
   told.dangerX = inst.felt.x
@@ -2326,8 +2326,8 @@ function settleBite(inst, newt) {
   if (kind === PREY.SPOT) return
   if (kind === PREY.HERO) return Newt.startBite(newt)
   if (kind === PREY.RUNNER) return biteRunner(inst, newt, prey)
-  if (!prey.live || !isShownPrey(inst, kind, prey) || !inst.shown.blindNewt || (kind === PREY.WORM && !Worm.isBare(prey)) || (kind === PREY.LOUSE && !Woodlouse.isHelpless(prey))) return
-  if (kind === PREY.LOUSE) return newt.tear || seizeLouse(inst, newt, prey, diet[kind])
+  if (!prey.live || !isShownPrey(inst, kind) || !inst.shown.blindNewt || (kind === PREY.WORM && !Worm.isBare(prey)) || (kind === PREY.LOUSE && !Woodlouse.isHelpless(prey))) return
+  if (kind === PREY.LOUSE) return newt.tear || seizeLouse(newt, prey, diet[kind])
   const mouthful = MOUTHFUL[kind]
   Newt.takeMouthful(newt, mouthful.body, mouthful.bit, mouthful.scale, mouthful.bitScale)
   kind === PREY.APHID ? Aphid.remove(prey) : (prey.live = false)
@@ -2338,7 +2338,7 @@ function settleBite(inst, newt) {
 // A newt's jaws close on a woodlouse on its back (see FLIP_HEAR) to tear
 // a piece off it: it stays where it is and pulls (tearOn) for TEAR s.
 //
-function seizeLouse(inst, newt, louse, worth) {
+function seizeLouse(newt, louse, worth) {
   const mouth = Newt.noseOf(newt)
   Woodlouse.seize(louse, Math.cos(mouth.angle), Math.sin(mouth.angle))
   newt.tear = { louse, worth, t: 0 }
@@ -2734,7 +2734,7 @@ function place(out, x, y) {
 //
 // Whether what a newt has bitten may be eaten: its kind shown.
 //
-function isShownPrey(inst, kind, prey) {
+function isShownPrey(inst, kind) {
   return inst.shown[kind === PREY.APHID ? KINDS.GLOW_APHID : kind]
 }
 //

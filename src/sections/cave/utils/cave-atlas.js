@@ -233,7 +233,6 @@ const SOIL_FADE = Float64Array.from({ length: BYTE_MAX + 1 }, (_, alpha) => 1 - 
 // A pixel this opaque counts as solid in a piece's outline.
 //
 const SOLID_ALPHA = 128
-const NEIGHBOURS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]
 //
 // Pieces: sheet, then x, y, w, h of the piece on its sheet (found by
 // cutting the sheet's solid parts into islands). The soil edges: edgeT /
@@ -1906,21 +1905,35 @@ function floodFill(solid, label, stack, w, h, start, id) {
   let size = 0
   stack[top++] = start
   label[start] = id
+  const last = w * (h - 1)
   while (top) {
     const p = stack[--top]
     size++
     const x = p % w
-    const y = (p - x) / w
-    for (let n = 0; n < NEIGHBOURS.length; n++) {
-      const nx = x + NEIGHBOURS[n][0]
-      const ny = y + NEIGHBOURS[n][1]
-      const q = ny * w + nx
-      if (nx < 0 || ny < 0 || nx >= w || ny >= h || !solid[q] || label[q]) continue
-      label[q] = id
-      stack[top++] = q
-    }
+    const left = x > 0
+    const right = x < w - 1
+    const up = p >= w
+    const down = p < last
+    right && (top = claim(solid, label, stack, top, p + 1, id))
+    left && (top = claim(solid, label, stack, top, p - 1, id))
+    down && (top = claim(solid, label, stack, top, p + w, id))
+    up && (top = claim(solid, label, stack, top, p - w, id))
+    right && down && (top = claim(solid, label, stack, top, p + w + 1, id))
+    right && up && (top = claim(solid, label, stack, top, p - w + 1, id))
+    left && down && (top = claim(solid, label, stack, top, p + w - 1, id))
+    left && up && (top = claim(solid, label, stack, top, p - w - 1, id))
   }
   return size
+}
+//
+// A solid pixel not yet in an island taken into this one: labelled, put
+// on the stack; the stack's new top.
+//
+function claim(solid, label, stack, top, q, id) {
+  if (!solid[q] || label[q]) return top
+  label[q] = id
+  stack[top] = q
+  return top + 1
 }
 //
 // A mask grown by r along one axis (step: index distance between

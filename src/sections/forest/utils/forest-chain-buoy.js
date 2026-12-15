@@ -116,7 +116,9 @@ const BUOY_SIDE_BALL_RADIUS_MULT = 0.95
 // Every line keeps ROOT_TOP_PAD px under the ground line and inside the
 // span; a rootlet is cut short where it would come up nearer the ground
 // line. Inks: the stalk's at the foot, the roots' own below
-// (forestEyeFlower root…), solid. Baked once per live k and eye layout
+// (forestEyeFlower root…), solid, painted as the cave's thick old roots
+// (RootNet.THICK: a lit top, rootlets hanging and forking into hairs).
+// Baked once per live k and eye layout
 // (film grain), in tiles ROOT_TILE_W px wide (each clipped to its own
 // part, so none is drawn twice where they meet), merged into the earth
 // band's sprite in the level (undergroundLayers) and drawn by themselves
@@ -127,7 +129,7 @@ const ROOT_TAIL = 60
 const ROOT_LEAD = 220
 const ROOT_SLACK = 20
 const ROOT_OUT = 40
-const ROOT_W = [4.5, 5.5]
+const ROOT_W = [8, 10]
 const ROOT_TOP_PAD = 10
 const ROOT_TILE_W = 1024
 const ROOT_BOX_PAD = 6
@@ -412,7 +414,7 @@ function layRoots(inst, span) {
   return {
     lines: [line],
     roots,
-    rootlets: [...RootNet.sproutAll(createSeededRandom(ROOT_LETS_SEED), [line], 0, keeps), ...RootNet.sproutAll(rng, roots, RootNet.NECK, keeps)],
+    rootlets: [...RootNet.sproutAll(createSeededRandom(ROOT_LETS_SEED), [line], 0, keeps, RootNet.THICK.rootlets), ...RootNet.sproutAll(rng, roots, RootNet.NECK, keeps, RootNet.THICK.rootlets)],
     key: xs.map(Math.round).join(',')
   }
 }
@@ -448,7 +450,7 @@ function paintRootTile(ctx, net, part) {
   ctx.beginPath()
   ctx.rect(part.x1, part.y1, part.x2 - part.x1, part.y2 - part.y1)
   ctx.clip()
-  RootNet.paint(ctx, net, FOREST_PAL.forestEyeFlower, 0, 0)
+  RootNet.paint(ctx, net, FOREST_PAL.forestEyeFlower, 0, 0, RootNet.THICK.look)
 }
 //
 // Buoys under a wood platform stay hidden, except the one holding the prize eye.

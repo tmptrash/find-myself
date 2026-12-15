@@ -382,6 +382,7 @@ const HALF = 0.5
  * @param {(x: number) => number|null} [cfg.groundAt] - Its floor's top at a world X (null: none there; see BURY_SLACK)
  * @param {boolean} [cfg.art=false] - Drawn as painted (eye_roots.png: cave-stalk-eye-art.js) instead of by code
  * @param {() => {left: number, top: number, right: number, bottom: number}} cfg.getView - Visible world rect
+ * @param {boolean} [cfg.drawn=true] - It draws itself on its own layers (false: the caller draws it, draw — a backdrop drawn in a world of its own)
  * @returns {Object} Stalk-eye inst
  */
 export function create(cfg) {
@@ -485,23 +486,18 @@ export function create(cfg) {
     art: cfg.art ? EyeArt.create({ k, length: SEGMENTS * SEG_LEN * scale }) : null
   }
   inst.paint = inst.colors
-  k.add([
-    k.z(Z),
-    {
-      draw() {
-        onDraw(inst)
-      }
-    }
-  ])
-  k.add([
-    k.z(Z_OVER),
-    {
-      draw() {
-        onDrawOver(inst)
-      }
-    }
-  ])
+  cfg.drawn === false || addLayers(inst)
   return inst
+}
+
+/**
+ * Draws one made with `drawn: false` where its caller draws (in its
+ * world's place): its plant, then what of it lies over prey.
+ * @param {Object} inst - Stalk-eye inst
+ */
+export function draw(inst) {
+  onDraw(inst)
+  onDrawOver(inst)
 }
 
 /**
@@ -1682,4 +1678,11 @@ function addSurge(inst) {
   const r = inst.eyeR * SURGE_R
   PolyBatch.addDisc(inst.batch, x, y, r, inst.surgeColor)
   PolyBatch.addDisc(inst.batch, x, y, r * SURGE_CORE, inst.surgeCore)
+}
+//
+// Its own two draw layers: the plant (Z) and what lies over prey (Z_OVER).
+//
+function addLayers(inst) {
+  inst.k.add([inst.k.z(Z), { draw: () => onDraw(inst) }])
+  inst.k.add([inst.k.z(Z_OVER), { draw: () => onDrawOver(inst) }])
 }

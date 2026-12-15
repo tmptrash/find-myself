@@ -226,7 +226,7 @@ export function createLevelTransition(k, currentLevel, onComplete) {
   if (isForestPrelevel) {
     inst.assetPreparePromise = prepareForestPrelevelAssets()
   } else if (needsEarlyAssetLoad) {
-    inst.assetPreparePromise = prepareSceneAssets(transitionK, nextLevel).then(() => {
+    inst.assetPreparePromise = prepareSceneAssets(nextLevel).then(() => {
       inst.assetPrepareDone = true
     })
   }
@@ -234,7 +234,7 @@ export function createLevelTransition(k, currentLevel, onComplete) {
     const reportLoad = (pct) => BootLoader.setLoaderBarPct(pct)
     try {
       reportLoad(FOREST_LOAD_PACK_PCT)
-      await prepareSceneAssets(transitionK, nextLevel, { retainLoader: true, deferLoaderReveal: true })
+      await prepareSceneAssets(nextLevel, { retainLoader: true, deferLoaderReveal: true })
       if (inst.skipped) return
       reportLoad(FOREST_LOAD_PACKED_PCT)
       await BootLoader.yieldForGpu(1)

@@ -13,6 +13,20 @@ const GRAIN_ALPHA_MIN = 8
 // like forest's bluish-gray rim (#2d4141, luminance ~58) are still protected.
 //
 const GRAIN_OUTLINE_LUM_MAX = 90
+//
+// The grain's hash (grainNoise): a block's X and Y weights, its two mixes
+// and fold, and half its 32-bit span (the noise in -1 … 1); a pixel's
+// luminance weights (Rec. 601).
+//
+const HASH_X = 374761393
+const HASH_Y = 668265263
+const HASH_SHIFT = 13
+const HASH_MUL = 1274126177
+const HASH_FOLD = 16
+const HASH_HALF = 2147483647.5
+const LUM_R = 0.299
+const LUM_G = 0.587
+const LUM_B = 0.114
 const GRADE_NEUTRAL_PIVOT = { r: 128, g: 128, b: 128 }
 //
 // Shared film-grain look for every forest bake (matches the near parallax row).
@@ -136,7 +150,9 @@ function applyContrastSaturationToContext(ctx, width, height, contrast, saturati
   ctx.putImageData(imageData, 0, 0)
 }
 //
-// Adds luminance film grain to every opaque pixel on a baked canvas.
+// Adds luminance film grain to every opaque pixel on a baked canvas — the
+// noise as grainNoise has it, its row's part summed once a row (whole
+// numbers well under 2^53: the same sums, the same grain), inline.
 //
 function applyFilmGrainToContext(ctx, width, height, cfg) {
   const { strength, blockSize, seed, inkAlphaMin = GRAIN_ALPHA_MIN } = cfg
@@ -144,18 +160,21 @@ function applyFilmGrainToContext(ctx, width, height, cfg) {
   const block = Math.max(1, blockSize | 0)
   const imageData = ctx.getImageData(0, 0, width, height)
   const px = imageData.data
-  for (let y = 0; y < height; y++) {
-    const by = (y / block) | 0
-    for (let x = 0; x < width; x++) {
-      const i = (y * width + x) * 4
+  for (let y = 0, i = 0; y < height; y++) {
+    const row = seed + ((y / block) | 0) * HASH_Y
+    for (let x = 0; x < width; x++, i += 4) {
       if (px[i + 3] < inkAlphaMin) continue
-      const luminance = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]
-      if (luminance < GRAIN_OUTLINE_LUM_MAX) continue
-      const bx = (x / block) | 0
-      const n = grainNoise(seed, bx, by) * strength
-      px[i] = clamp255(px[i] + n)
-      px[i + 1] = clamp255(px[i + 1] + n)
-      px[i + 2] = clamp255(px[i + 2] + n)
+      const r = px[i]
+      const g = px[i + 1]
+      const b = px[i + 2]
+      if (LUM_R * r + LUM_G * g + LUM_B * b < GRAIN_OUTLINE_LUM_MAX) continue
+      let h = (row + (block === 1 ? x : (x / block) | 0) * HASH_X) | 0
+      h = Math.imul(h ^ (h >>> HASH_SHIFT), HASH_MUL)
+      h ^= h >>> HASH_FOLD
+      const n = ((h >>> 0) / HASH_HALF - 1) * strength
+      px[i] = clamp255(r + n)
+      px[i + 1] = clamp255(g + n)
+      px[i + 2] = clamp255(b + n)
     }
   }
   ctx.putImageData(imageData, 0, 0)
@@ -174,10 +193,10 @@ function grainCfg(seedOffset = 0, strengthScale = 1, blockSize) {
 // Deterministic hash noise in [-1, 1] for one pixel block.
 //
 function grainNoise(seed, bx, by) {
-  let h = (seed + bx * 374761393 + by * 668265263) | 0
-  h = Math.imul(h ^ (h >>> 13), 1274126177)
-  h ^= h >>> 16
-  return (h >>> 0) / 2147483647.5 - 1
+  let h = (seed + bx * HASH_X + by * HASH_Y) | 0
+  h = Math.imul(h ^ (h >>> HASH_SHIFT), HASH_MUL)
+  h ^= h >>> HASH_FOLD
+  return (h >>> 0) / HASH_HALF - 1
 }
 //
 // Clamps a channel after grain offset.

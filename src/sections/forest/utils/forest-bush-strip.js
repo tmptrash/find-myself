@@ -164,7 +164,7 @@ function paintBushFernOnto(ctx, x, baseY, size, seed) {
 //
 // Dark pinnate fern behind a bush mound, poking out above its dome.
 //
-function paintBushStripFern(ctx, mound, rgb) {
+function paintBushStripFern(ctx, mound) {
   const seed = Math.floor(Math.random() * BUSH_FERN_SEED_RANGE)
   const x = mound.x + (Math.random() * 2 - 1) * mound.radius * BUSH_FERN_OFFSET
   const size = mound.radius * (BUSH_FERN_SIZE_MIN + Math.random() * BUSH_FERN_SIZE_RANGE)
@@ -205,7 +205,7 @@ function renderStrip(ctx, stripCfg) {
     const moundColorRgb = colorAt ? colorAt(mound.x) : colorRgb
     const useHiResClusters = hiResClusters ?? forestHiResBushClustersForTier(foliageDensityTier)
     const fernCount = Math.floor(ferns) + (Math.random() < ferns % 1 ? 1 : 0)
-    for (let f = 0; f < fernCount; f++) paintBushStripFern(ctx, mound, moundColorRgb)
+    for (let f = 0; f < fernCount; f++) paintBushStripFern(ctx, mound)
     drawLeafyBushMound(ctx, mound, moundColorRgb)
     useHiResClusters && drawHiResBushClusters(ctx, mound, moundColorRgb, foliageDensityTier)
     //

@@ -561,7 +561,7 @@ function renderSpec(ctx, spec, tones) {
   const fillCss = `rgb(${tones.fill.r}, ${tones.fill.g}, ${tones.fill.b})`
   const deepCss = `rgb(${tones.deep.r}, ${tones.deep.g}, ${tones.deep.b})`
   const lightCss = `rgb(${tones.light.r}, ${tones.light.g}, ${tones.light.b})`
-  tones.stone && paintUndergroundSediment(ctx, spec, tones, deepCss)
+  tones.stone && paintUndergroundSediment(ctx, spec, deepCss)
   paintUndergroundPictureStones(ctx, layout, spec.pictureStones)
   paintUndergroundElements(ctx, layout, spec.elements)
   //
@@ -751,7 +751,7 @@ function strokeUndergroundFossil(ctx, fossil) {
 // Sediment streaks along the strata, painted first so every other buried
 // feature sits on top of them.
 //
-function paintUndergroundSediment(ctx, spec, tones, deepCss) {
+function paintUndergroundSediment(ctx, spec, deepCss) {
   ctx.strokeStyle = deepCss
   ctx.lineWidth = UG_STREAK_PX
   ctx.lineCap = 'round'

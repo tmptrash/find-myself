@@ -53,7 +53,6 @@ export function bumpPrepareCancelNonce() {
 
 /**
  * Ensures assets for the target scene are loaded.
- * @param {Object} k
  * @param {string} sceneName
  * @param {Object} [opts]
  * @param {boolean} [opts.retainLoader] - Keep the DOM loader visible after prepare (Forest pre-level)
@@ -61,7 +60,7 @@ export function bumpPrepareCancelNonce() {
  *   entirely because the caller already owns a single loader-reveal timer spanning this
  *   pack-prep step plus additional work of its own (see native-prelevel handling in transition.js)
  */
-export async function prepareSceneAssets(k, sceneName, opts = {}) {
+export async function prepareSceneAssets(sceneName, opts = {}) {
   BootLoader.setLoaderScene(sceneName)
   const retainLoader = opts.retainLoader === true
   const deferLoaderReveal = opts.deferLoaderReveal === true
@@ -136,7 +135,7 @@ export async function enterPreparedScene(k, sceneName, afterGo) {
   // describes what is actually resident on the GPU.
   //
   switched && onEngineResolutionSwapped()
-  switched && await prepareSceneAssets(liveK, sceneName, { deferLoaderReveal: true })
+  switched && await prepareSceneAssets(sceneName, { deferLoaderReveal: true })
   setActiveSceneName(sceneName)
   sceneName.startsWith(LEVEL_SCENE_PREFIX) && releaseMenuOnLeave(liveK)
   const entered = sceneEntered(liveK)
@@ -155,7 +154,7 @@ export async function enterPreparedScene(k, sceneName, afterGo) {
  * @param {Object} [opts] - Forwarded to prepareSceneAssets
  */
 export async function prepareSceneAssetsThenEnterScene(k, sceneName, afterGo, opts = {}) {
-  await prepareSceneAssets(k, sceneName, opts)
+  await prepareSceneAssets(sceneName, opts)
   await enterPreparedScene(k, sceneName, afterGo)
 }
 

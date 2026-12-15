@@ -131,7 +131,7 @@ function bakeAtlas() {
   canvas.width = ATLAS_W
   canvas.height = shelveAll([...cells, ...plantCells, ...rockCells])
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
-  cells.forEach((cell, i) => paintCell(ctx, cell, i))
+  cells.forEach(cell => paintCell(ctx, cell))
   plantCells.forEach(cell => paintPlantCell(ctx, cell))
   const rocks = rockBuckets()
   plantCells.forEach(cell => cutUnder(ctx, cell, rocks))
@@ -253,7 +253,7 @@ function paintPlantCell(ctx, cell) {
 // One stone on its joints, drawn at its world place shifted into its cell
 // (clipped to it).
 //
-function paintCell(ctx, cell, i) {
+function paintCell(ctx, cell) {
   ctx.save()
   ctx.beginPath()
   ctx.rect(cell.ax, cell.ay, cell.w, cell.h)

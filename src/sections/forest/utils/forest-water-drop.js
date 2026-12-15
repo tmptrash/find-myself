@@ -111,8 +111,8 @@ function buildOutline(inst, r, stretch, tip) {
 //
 function drawBody(inst, cx, cy, r, cos, sin) {
   const poly = resetPoly(inst)
-  pushPoint(poly, inst, cx, cy, CORE_X * r, CORE_Y * r, cos, sin, inst.core)
-  for (let i = 0; i < OUTLINE_SEGMENTS; i++) pushPoint(poly, inst, cx, cy, inst.outline[i].x, inst.outline[i].y, cos, sin, inst.shade[i])
+  pushPoint(poly, cx, cy, CORE_X * r, CORE_Y * r, cos, sin, inst.core)
+  for (let i = 0; i < OUTLINE_SEGMENTS; i++) pushPoint(poly, cx, cy, inst.outline[i].x, inst.outline[i].y, cos, sin, inst.shade[i])
   for (let i = 1; i <= OUTLINE_SEGMENTS; i++) poly.indices.push(0, i, i === OUTLINE_SEGMENTS ? 1 : i + 1)
   const opacities = inst.opacities
   opacities.length = poly.count
@@ -126,12 +126,12 @@ function drawOval(inst, cx, cy, ox, oy, rx, ry, tilt, cos, sin, opacity) {
   const poly = resetPoly(inst)
   const tc = Math.cos(tilt)
   const ts = Math.sin(tilt)
-  pushPoint(poly, inst, cx, cy, ox, oy, cos, sin, inst.glint)
+  pushPoint(poly, cx, cy, ox, oy, cos, sin, inst.glint)
   for (let i = 0; i < GLINT_SEGMENTS; i++) {
     const th = 2 * Math.PI * i / GLINT_SEGMENTS
     const x = rx * Math.cos(th)
     const y = ry * Math.sin(th)
-    pushPoint(poly, inst, cx, cy, ox + x * tc - y * ts, oy + x * ts + y * tc, cos, sin, inst.glint)
+    pushPoint(poly, cx, cy, ox + x * tc - y * ts, oy + x * ts + y * tc, cos, sin, inst.glint)
   }
   for (let i = 1; i <= GLINT_SEGMENTS; i++) poly.indices.push(0, i, i === GLINT_SEGMENTS ? 1 : i + 1)
   flush(inst, poly, opacity)
@@ -164,7 +164,7 @@ function resetPoly(inst) {
 // A local point (tip up) turned by the drop's angle and moved to its
 // centre. Points live in a pool so nothing is allocated per frame.
 //
-function pushPoint(poly, inst, cx, cy, x, y, cos, sin, color) {
+function pushPoint(poly, cx, cy, x, y, cos, sin, color) {
   const p = poly.pool[poly.count] ?? (poly.pool[poly.count] = newPoint())
   p.x = cx + x * cos - y * sin
   p.y = cy + x * sin + y * cos

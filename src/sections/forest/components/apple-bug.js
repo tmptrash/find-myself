@@ -426,12 +426,13 @@ export function isOnSurface(inst) {
 
 /**
  * The burrow's tunnel picture as a static layer for the merged earth sprite
- * (forest-earth-merge.js); the apples in it stay live.
- * @param {Object} inst - Apple bug inst
+ * (forest-earth-merge.js); the apples in it stay live. None when there is
+ * no bug (its pictures failed to load: create gave null).
+ * @param {Object|null} inst - Apple bug inst
  * @returns {Array<{sprite: string, x: number, y: number}>}
  */
 export function undergroundLayers(inst) {
-  return [{ sprite: inst.tunnel.sprite, x: inst.tunnelPos.x, y: inst.tunnelPos.y }]
+  return inst ? [{ sprite: inst.tunnel.sprite, x: inst.tunnelPos.x, y: inst.tunnelPos.y }] : []
 }
 
 /**

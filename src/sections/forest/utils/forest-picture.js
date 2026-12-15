@@ -53,16 +53,24 @@ async function loadSheet(url) {
   return compact ? expandCompact(img, compact) : img
 }
 //
-// A phone can leave decode() pending even when the image is drawable.
-// Use it if complete, otherwise give the request one fresh attempt.
+// A picture's download is waited for to its end however long it takes (a
+// slow line: one cut off after PICTURE_WAIT_MS lost its picture, and with
+// it whatever was made of it — on 3G whole parts of a level, and a level
+// that could not do without one never started); a failed one is given
+// one fresh request (loadSheet). Once it is in, its decode is waited for
+// PICTURE_WAIT_MS at the most: a phone can leave decode() pending though
+// the picture is drawable.
 //
 async function decodePicture(url) {
   const img = new Image()
+  const loaded = new Promise(resolve => {
+    img.onload = () => resolve(true)
+    img.onerror = () => resolve(false)
+  })
   img.src = url
+  if (!await loaded) return null
   await settledWithin(img.decode().catch(() => null), PICTURE_WAIT_MS)
-  if (img.complete && img.naturalWidth) return img
-  img.removeAttribute('src')
-  return null
+  return img.naturalWidth ? img : null
 }
 
 /**

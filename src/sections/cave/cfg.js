@@ -776,9 +776,7 @@ export const CAVE_CFG = {
       swimFrequency: 0.5,
       swimAmplitude: 0.12,
       tailAmplitude: 0.35,
-      bodyStiffness: 0.9,
       phaseOffset: 0.6,
-      turnResponsiveness: 0.8,
       animationSpeed: 1
     },
     mist: '#e2ece8',

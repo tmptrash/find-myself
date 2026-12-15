@@ -608,7 +608,6 @@ const PAR_FAR_BAND_TOP = PAR_MID_BAND_BOTTOM - PAR_LEAF_TIER_OVERLAP
 //
 const PAR_TREE_FOCUS_BIAS_NEAR = 0.46
 const PAR_TREE_FOCUS_BIAS_MID = 0.32
-const PAR_BIG_BAND_TOP = PAR_NEAR_BAND_TOP
 //
 // Random tree spacing: each next trunk advances by a random fraction of the
 // average cell, so gaps between trees vary irregularly.
@@ -633,13 +632,13 @@ const PAR_FARTHEST_BAND_TOP = PAR_FAR_BAND_TOP
 //
 // World-Y crop for one parallax tree row (crowns + trunks down to ground).
 //
-function parTreeRowWorldY(_bandTop) {
+function parTreeRowWorldY() {
   return TOP_MARGIN - PAR_LAYER_V_PAD
 }
 //
 // Height from the playfield top through the ground line (no underground).
 //
-function parTreeRowWorldH(_bandTop) {
+function parTreeRowWorldH() {
   return FLOOR_Y - (TOP_MARGIN - PAR_LAYER_V_PAD) + PAR_LAYER_V_PAD
 }
 //
@@ -658,15 +657,15 @@ const PAR_LAYER_MID = {
   color: BG_PAR_TREE2_COLOR,
   speed: PAR_TREE2_SPEED,
   bleed: PAR_TREE_HORIZ_BLEED,
-  worldY: parTreeRowWorldY(PAR_MID_BAND_TOP),
-  worldH: parTreeRowWorldH(PAR_MID_BAND_TOP)
+  worldY: parTreeRowWorldY(),
+  worldH: parTreeRowWorldH()
 }
 const PAR_LAYER_NEAR = {
   color: BG_PAR_TREE1_COLOR,
   speed: PAR_TREE1_SPEED,
   bleed: PAR_TREE_HORIZ_BLEED,
-  worldY: parTreeRowWorldY(PAR_BIG_BAND_TOP),
-  worldH: parTreeRowWorldH(PAR_BIG_BAND_TOP)
+  worldY: parTreeRowWorldY(),
+  worldH: parTreeRowWorldH()
 }
 const OUTER_BG_HEX = FOREST_PAL.playfieldOuter
 const WALL_BORDER_R = OUTER.r
@@ -1578,7 +1577,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     //
     // Forest level: no particle assembly on spawn (first visit or reload).
     //
-    Hero.spawn(heroInst, { instant: true })
+    Hero.spawn(heroInst)
     spawnElevated && holdForestHeroForElevatedSpawn(heroInst)
     forestLevel0LiveHeroChar = heroInst.character
     //
@@ -1606,9 +1605,9 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     // ground/wood detection via sound._forestSurface.
     //
     bindForestHeroFootSounds(heroInst, sound)
-    branchPlatBundle.plats.forEach(plat => tagWoodPlatform(plat, sound, heroInst))
-    tagGroundPlatform(floorPlat, sound, heroInst)
-    floorBounds.postCaveFloor && tagGroundPlatform(floorBounds.postCaveFloor, sound, heroInst)
+    branchPlatBundle.plats.forEach(plat => tagWoodPlatform(plat, sound))
+    tagGroundPlatform(floorPlat, sound)
+    floorBounds.postCaveFloor && tagGroundPlatform(floorBounds.postCaveFloor, sound)
     const waterX2 = forestLakeWaterX2()
     const trampBundle = createMushroomTrampoline(k, trampX, FLOOR_Y, zones, {
       drawZ: CFG.visual.zIndex.player + 1,
@@ -1637,7 +1636,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     //
     const groundLine = ForestGroundLine.create(HERO_FLOOR_Y)
     const rockObjs = createForestRocks(k, decorAtlas, computeForestPredatorPatrolBounds(lakeX2), forestAnchorFruitGroundClearSpan(treeFruitAnchorCfg), groundLine)
-    const mushObjs = createForestMushrooms(k, lakeX1, lakeX2, trampX, branchTrampX, zones, decorAtlas, groundLine)
+    const mushObjs = createForestMushrooms(k, lakeX1, lakeX2, trampX, branchTrampX, decorAtlas, groundLine)
     decorAtlas.build(k)
     if (await forestBootstrapPause(bootstrap, 54, session)) return
     const predatorPatrolBounds = computeForestPredatorPatrolBounds(lakeX2)
@@ -1858,7 +1857,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       isVisible: () => isForestEyeFlowerVisible(inst),
       getView: () => forestCameraViewXRange(k, inst, 0)
     })
-    tagGroundPlatform(inst.eyeFlower.collider, sound, heroInst)
+    tagGroundPlatform(inst.eyeFlower.collider, sound)
     createGroundDecorAtlasLayers(k, inst, rockObjs, mushObjs)
     createForestHorizFallTwigLayer(k, inst)
     await Clouds.loadForestClouds()
@@ -2943,13 +2942,13 @@ async function buildParallaxSprites(k, undergroundSpec, onStep) {
     }, { blurRadius: forestDepthBlurRadiusPx('background'), grade: FOREST_LAYER_GRADE.far })
   onStep && await onStep(1, 4)
   bakeParallaxLayer(k, BG_PAR_TREE2_COLOR, PAR_TREE2_SPEED, maxScroll, PAR_TREE_HORIZ_BLEED,
-    parTreeRowWorldY(PAR_MID_BAND_TOP), parTreeRowWorldH(PAR_MID_BAND_TOP), (ctx, pad) => {
+    parTreeRowWorldY(), parTreeRowWorldH(), (ctx, pad) => {
       drawForestPictureTrees(ctx, TREE_SHEET.MID, buildParallaxTreeXs(PAR_FAR_TREE_COUNT, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, TREE_X, PAR_TREE_FOCUS_BIAS_MID), PAR_TRUNK_BOTTOM_Y, PAR_MID_TREE_SCALE)
       drawForestPictureBushes(ctx, BUSH_SHEET.MID, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, FLOOR_Y, PAR_MID_BUSH_SCALE)
     }, { blurRadius: forestDepthBlurRadiusPx('midground'), grade: FOREST_LAYER_GRADE.mid })
   onStep && await onStep(2, 4)
   bakeParallaxLayer(k, BG_PAR_TREE1_COLOR, PAR_TREE1_SPEED, maxScroll, PAR_TREE_HORIZ_BLEED,
-    parTreeRowWorldY(PAR_BIG_BAND_TOP), parTreeRowWorldH(PAR_BIG_BAND_TOP), (ctx, pad) => {
+    parTreeRowWorldY(), parTreeRowWorldH(), (ctx, pad) => {
       drawForestPictureTrees(ctx, TREE_SHEET.MID, buildParallaxTreeXs(PAR_BIG_TREE_COUNT, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, TREE_X, PAR_TREE_FOCUS_BIAS_NEAR), PAR_TRUNK_BOTTOM_Y, PAR_NEAR_TREE_SCALE)
       drawForestPictureBushes(ctx, BUSH_SHEET.NEAR, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, FLOOR_Y, PAR_NEAR_BUSH_SCALE)
     }, { blurRadius: forestDepthBlurRadiusPx('nearground'), grade: FOREST_LAYER_GRADE.near })
@@ -3982,7 +3981,7 @@ function drawDecorAtlasSprite(k, baked, pos, anchor, angle, opacity, color) {
     quad: baked.quad
   })
 }
-function tagGroundPlatform(platform, sound, heroInst) {
+function tagGroundPlatform(platform, sound) {
   platform.onCollide('player', () => {
     sound._l2Surface = null
     sound._forestSurface = 'ground'
@@ -3991,7 +3990,7 @@ function tagGroundPlatform(platform, sound, heroInst) {
 //
 // Marks wood surface on hero contact so landing/step sounds fire in the same frame.
 //
-function tagWoodPlatform(platform, sound, heroInst) {
+function tagWoodPlatform(platform, sound) {
   platform.onCollide('player', () => {
     sound._l2Surface = 'wood'
     sound._forestSurface = 'wood'
@@ -4208,7 +4207,7 @@ function forestMushroomRandom(k) {
 // bank MUSHROOM_SHORE_CLEAR px on from the water (its lip over the water:
 // a mushroom there stood on the lake's very edge).
 //
-function createForestMushrooms(k, waterX1, waterX2, trampX, branchTrampX, zones, decorAtlas, groundLine) {
+function createForestMushrooms(k, waterX1, waterX2, trampX, branchTrampX, decorAtlas, groundLine) {
   const objs = []
   const rng = forestMushroomRandom(k)
   const left = LEFT_MARGIN + 60
@@ -5405,7 +5404,7 @@ function tryMushroomTrampBounce(inst, state, boostMult, hero, char, heroX, after
   if (!state || state.cooldown > 0) return false
   if (HorizFallTwig.isHeroRidingPredator(inst.shoreFallTwigs, char)) return false
   const heroFeet = char.pos.y + SURFACE_DETECT_Y
-  const onCap = isHeroAtTrampolineCap(inst, heroX, heroFeet, state)
+  const onCap = isHeroAtTrampolineCap(heroX, heroFeet, state)
   if (!wantsTrampolineCapLaunch(inst, char, onCap, state)) return false
   if ((char.vel?.y ?? 0) < -40) return false
   const launch = Math.round(CFG.game.jumpForce * boostMult)
@@ -5443,7 +5442,7 @@ function trampolineCapFloorY(state) {
 function trampolineCapTopY(state) {
   return trampolineCapFloorY(state) - TRAMP_TOTAL_H
 }
-function isHeroAtTrampolineCap(inst, heroX, footY, state) {
+function isHeroAtTrampolineCap(heroX, footY, state) {
   if (!state) return false
   const capTopY = trampolineCapTopY(state)
   const mDx = Math.abs(heroX - state.x)
@@ -5464,7 +5463,7 @@ function isOnTrampolineCap(inst, char, state = inst.trampState) {
   if (!char?.pos || !state) return false
   const heroX = char.pos.x
   const heroFeet = char.pos.y + SURFACE_DETECT_Y
-  if (!isHeroAtTrampolineCap(inst, heroX, heroFeet, state)) return false
+  if (!isHeroAtTrampolineCap(heroX, heroFeet, state)) return false
   if (state.pitCaveTramp) return isPitCaveTrampolineColliderActive(inst)
   const branchPad = state === inst.branchTrampState
   return branchPad
@@ -5580,7 +5579,7 @@ function syncOneTrampolinePad(inst, pad, state, bounceAirKey) {
   //
   const walkingPastOnFloor = pitPad
     ? isHeroWalkingPastPitCaveTrampOnFloor(inst, char, heroFeet)
-    : isHeroWalkingPastTrampOnMainFloor(inst, char, heroFeet)
+    : isHeroWalkingPastTrampOnMainFloor(char, heroFeet)
   const fallingOntoCap = !inst.wasGrounded && nearX && inCapBand && velY >= -40 && !onWalkLane
   const padLatch = (state._capPadLatch ?? 0) > 0
   const needsPad = colliderActive && !onWalkLane && (onCap || bounceAir || padLatch || stickyCap ||
@@ -5704,7 +5703,7 @@ function applyDrownSinkPose(inst) {
   //
   char.moveTo(sinkX, inst.drownSinkY)
   char.vel && (char.vel.x = 0, char.vel.y = 0)
-  updateDrownHeroDrawLayer(inst, char)
+  updateDrownHeroDrawLayer(char)
   char.hidden = true
   char.opacity = 1
 }
@@ -5760,7 +5759,7 @@ function drownFloorStandY() {
 //
 // Hero stays behind the lake fill (LAKE_Z) for the whole drowning sequence.
 //
-function updateDrownHeroDrawLayer(inst, char) {
+function updateDrownHeroDrawLayer(char) {
   char.z = DROWN_HERO_DRAW_Z
 }
 //
@@ -5812,7 +5811,7 @@ function runForestTrampolineLatePass(inst) {
   const onPitCaveTrampCap = isOnTrampolineCap(inst, char, inst.pitCaveTrampState)
   if (isPitCaveTrampolineColliderActive(inst) &&
     wantsTrampolineCapLaunch(inst, char, onPitCaveTrampCap, inst.pitCaveTrampState)) {
-    bounced = tryPitCaveTrampTeleport(inst, inst.pitCaveTrampState, hero, char) || bounced
+    bounced = tryPitCaveTrampTeleport(inst, inst.pitCaveTrampState, char) || bounced
   }
   bounced = ChainEyeTramp.tryChainEyeTrampBounces(inst) || bounced
   bounced && syncTrampolinePad(inst)
@@ -6184,7 +6183,7 @@ function respawnForestHeroAfterTouchDeath(inst, deathX, deathY, cause) {
     x: pose.x,
     y: pose.y,
   })
-  Hero.spawn(fresh, { instant: true })
+  Hero.spawn(fresh)
   Hero.setSurfaceRay(fresh, ForestGroundLine.raycast.bind(null, inst.groundLine))
   fresh.onPlayStepSound = stepSound
   fresh.onPlayLandSound = landSound
@@ -6282,13 +6281,13 @@ function revealGroundDecorLeft(inst, silent = false) {
 // Midges follow which sides of the ground the hero has opened.
 //
 function syncForestAtmosphereZones(inst) {
-  syncForestMidgesZones(inst.midges, inst.zones, Boolean(inst.pit?.collapsed))
+  syncForestMidgesZones(inst.midges, Boolean(inst.pit?.collapsed))
 }
 //
 // Checks whether the hero position should unlock left/right ground decor.
 // Decor only appears when the hero is on the floor — not on the start branch.
 //
-function checkGroundDecorReveal(inst, heroX, footY, grounded, justLanded) {
+function checkGroundDecorReveal(inst, heroX, footY, grounded) {
   if (!grounded || footY < FLOOR_Y - 28) return
   updateGroundRightStripReveal(inst, heroX)
 }
@@ -6662,7 +6661,7 @@ function onUpdate(inst) {
   )
   snapHeroToStartBranch(inst, char, heroX, footY)
   snapHeroToShoreBranch(inst, char, heroX, footY)
-  snapHeroToMainGround(inst, char, grounded, heroX, footY)
+  snapHeroToMainGround(inst, char, heroX, footY)
   refreshForestBranchJumpState(inst, char)
   refreshForestMainGroundJumpState(inst, char, grounded, footY)
   tickForestWoodPerchLanding(inst, char)
@@ -6701,7 +6700,7 @@ function onUpdate(inst) {
   //
   // Platform zone reveals — detect descending hero over trigger volumes.
   //
-  checkGroundDecorReveal(inst, heroX, footY, grounded, justLanded)
+  checkGroundDecorReveal(inst, heroX, footY, grounded)
   //
   // Lake drowning — after ground snap so the hero stands on the floor first.
   //
@@ -7276,7 +7275,7 @@ function wantsTrampolineCapLaunch(inst, char, onCap, state) {
   // surface tramps use to ignore walkers on FLOOR_Y.
   //
   if (state.pitCaveTramp) return wantsPitCaveTrampolineCapLaunch(inst, char, onCap, state)
-  if (isHeroWalkingPastTrampOnMainFloor(inst, char, footY)) return false
+  if (isHeroWalkingPastTrampOnMainFloor(char, footY)) return false
   if ((char.isGrounded?.() ?? false) && isHeroFeetOnMainFloorLane(footY)) return false
   return true
 }
@@ -7299,7 +7298,7 @@ function wantsTrampolineCapLaunch(inst, char, onCap, state) {
 function isHeroFeetOnMainFloorLane(footY) {
   return footY >= TRAMP_MAIN_LANE_FEET_MIN
 }
-function isHeroWalkingPastTrampOnMainFloor(inst, char, footY) {
+function isHeroWalkingPastTrampOnMainFloor(char, footY) {
   const grounded = char.isGrounded?.() ?? false
   return grounded && isHeroFeetOnMainFloorLane(footY)
 }
@@ -7311,7 +7310,7 @@ function isHeroWalkingPastPitCaveTrampOnFloor(inst, char, footY) {
   if (!grounded || !isHeroOnForestPitFloor(inst, char, grounded, footY)) return false
   const state = inst.pitCaveTrampState
   if (!state) return false
-  const onCap = isHeroAtTrampolineCap(inst, char.pos.x, footY, state)
+  const onCap = isHeroAtTrampolineCap(char.pos.x, footY, state)
   !onCap && (inst.pitCaveTrampWasAboveCap = false)
   return !onCap
 }
@@ -7349,7 +7348,7 @@ function snapHeroToOneTrampolineCap(inst, char, heroX, footY, state) {
       : isRightTrampolineColliderActive(inst.zones)
   if (!colliderActive) return
   if (forestHeroInTrampLandingPose(inst.heroInst)) return
-  if (isHeroWalkingPastTrampOnMainFloor(inst, char, footY)) return
+  if (isHeroWalkingPastTrampOnMainFloor(char, footY)) return
   if (pitPad && isHeroWalkingPastPitCaveTrampOnFloor(inst, char, footY)) return
   if (!pitPad && isHeroFeetOnMainFloorLane(footY)) return
   if (Math.abs(heroX - state.x) >= TRAMP_CAP_HALF) return
@@ -7390,7 +7389,7 @@ function snapHeroToOneTrampolineCap(inst, char, heroX, footY, state) {
   //
   if (sunkPastCap) {
     pitPad && (inst.pitCaveTrampWasAboveCap = true)
-    pinHeroOnTrampolineCap(inst, char, capTop, state)
+    pinHeroOnTrampolineCap(char, capTop, state)
   }
 }
 //
@@ -7414,7 +7413,7 @@ const TRAMP_PIN_X_CLAMP_MARGIN = 4
 // onto the main floor beside the mushroom without ever bouncing, and sit
 // there motionless afterward.
 //
-function pinHeroOnTrampolineCap(inst, char, capTop, state = null) {
+function pinHeroOnTrampolineCap(char, capTop, state = null) {
   moveForestHeroTo(char, char.pos.x, capTop - SURFACE_DETECT_Y + WOOD_LOG_SNAP_EMBED)
   char.vel && (char.vel.y = 0)
   state && (state._edgeCatchPinned = true)
@@ -7567,7 +7566,7 @@ function isHeroOverOpenCaveMouth(inst, heroX) {
   const crack = getCrackZone(WORLD_W, FLOOR_Y)
   return heroX >= crack.x1 - 12 && heroX <= crack.x2 + 12
 }
-function snapHeroToMainGround(inst, char, grounded, heroX, footY) {
+function snapHeroToMainGround(inst, char, heroX, footY) {
   if (inst.drowning) return
   const crack = getCrackZone(WORLD_W, FLOOR_Y)
   //
@@ -8014,7 +8013,7 @@ function syncPitCaveTrampolineDrawLayer(inst) {
 // big tree and the branch trampoline, then launch upward (cap landing only,
 // same late pass as the other trampoline mushrooms).
 //
-function tryPitCaveTrampTeleport(inst, state, hero, char) {
+function tryPitCaveTrampTeleport(inst, state, char) {
   if (!state || state.cooldown > 0 || !char?.pos) return false
   const onCap = isOnTrampolineCap(inst, char, state)
   if (!wantsTrampolineCapLaunch(inst, char, onCap, state)) return false

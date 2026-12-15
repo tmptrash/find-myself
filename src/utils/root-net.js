@@ -79,6 +79,36 @@ const ROOTLETS = {
 const HALF = 0.5
 const PLAIN = { contour: CONTOUR, light: LIGHT, lift: 0, least: 0 }
 //
+// Thick old roots (the stalk-eyes' in the cave and the forest): a body of
+// their own — no dark line round them, only a darker rim (look.contour
+// px), their lit top (look.light of their width, look.lift of it up off
+// the middle; none on a rootlet thinner than look.least px) — and out of
+// them rootlets hanging into the soil (rootlets: one every `every` px,
+// `long` px long, `turn` rad off the root's way, jagged `jag` rad a piece
+// and drooping `droop` of the way down a piece, `w` of the root's width
+// at their base down to `tip` px), forking on three times over into
+// hair-thin twigs (`forks`: see rootlet.js).
+//
+export const THICK = {
+  look: { contour: 1, light: 0.42, lift: 0.18, least: 1.4 },
+  rootlets: {
+    every: [18, 44],
+    long: [30, 90],
+    turn: [0.3, 1.15],
+    bend: 0.5,
+    jag: 0.2,
+    droop: 0.05,
+    w: 0.45,
+    tip: 0.35,
+    steps: 9,
+    forks: [
+      { count: [1, 3], along: [0.15, 0.9], long: 0.55, w: 0.62, turn: [0.3, 0.85] },
+      { count: [1, 2], along: [0.2, 0.9], long: 0.5, w: 0.62, turn: [0.3, 0.85] },
+      { count: [0, 2], along: [0.3, 0.9], long: 0.42, w: 0.62, turn: [0.3, 0.85] }
+    ]
+  }
+}
+//
 // An eye's root's first NECK px (stalk inks turning to the root's, no
 // rootlets).
 //

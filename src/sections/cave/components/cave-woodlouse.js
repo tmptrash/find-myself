@@ -519,6 +519,7 @@ export function create(cfg) {
     plug: null,
     gnaw: false,
     atRoot: false,
+    atSpot: false,
     glow: 0,
     lit: 0,
     nodPhase: Math.random() * Math.PI * 2,
@@ -973,6 +974,16 @@ export function isAtRoot(inst) {
 }
 
 /**
+ * Whether, told to gnaw, it has come to its spot on its way (with a root
+ * at its mouth there or none left: the gnawing goes on all the same).
+ * @param {Object} inst - Woodlouse
+ * @returns {boolean}
+ */
+export function isAtGnawSpot(inst) {
+  return inst.atSpot
+}
+
+/**
  * It has been dipped in the glowing pool: it glows from now (see
  * GLOW_SEC).
  * @param {Object} inst - Woodlouse
@@ -1405,6 +1416,7 @@ function burrow(inst, dt, eco) {
   inst.wasGnaw && !inst.gnaw && (inst.leaving = true)
   inst.wasGnaw = inst.gnaw
   inst.atRoot = false
+  inst.atSpot = false
   if (inst.gnaw && inst.stage !== DEN.FALL) {
     inst.state === STATE.CURLED && openToGnaw(inst)
     toRoot(inst, dt, hole, end, eco)
@@ -1431,7 +1443,8 @@ function burrow(inst, dt, eco) {
 // up it) to its hole's gnawing spot (gnawS; else the chamber's end), no
 // farther than `end` behind the one ahead — and, stopped there with a
 // root at its mouth (its shell's front as last laid: eco.pit.touches), at
-// the root; one with none there stands still.
+// the root; one with none there stands still — at its spot all the same
+// (atSpot: it gnaws on there, its root at its mouth bitten away).
 //
 function toRoot(inst, dt, hole, end, eco) {
   if (inst.curl > 0) return
@@ -1439,7 +1452,8 @@ function toRoot(inst, dt, hole, end, eco) {
   const step = WALK * dt
   inst.denS = inst.denS > goal ? Math.max(goal, inst.denS - step) : Math.min(goal, inst.denS + step)
   inst.stage = inst.denS === goal ? DEN.REST : DEN.IN
-  inst.atRoot = inst.denS === goal && (!eco.pit.touches || eco.pit.touches(inst.sx[SHELL - 1], inst.sy[SHELL - 1]))
+  inst.atSpot = inst.denS === goal
+  inst.atRoot = inst.atSpot && (!eco.pit.touches || eco.pit.touches(inst.sx[SHELL - 1], inst.sy[SHELL - 1]))
 }
 //
 // Its rest over in a chamber: out by the first way that lets it (see

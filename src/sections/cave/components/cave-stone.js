@@ -19,11 +19,8 @@ import * as Layout from '../utils/cave-layout.js'
 // little once he stops (slowed by DRAG px/s²) — he goes no faster than it
 // moves; jumping into it, it stops him. It goes no nearer the floor's ends
 // than END_PAD px, never up the slope (its left side stops at the slope's
-// foot, Layout.PIT_STONE.foot) — and while the pit's stalk-eye lives (cfg.held, till
-// letPast) no farther right than the pit's left mouth (the leftmost of
-// cfg.mouths): pushed on past it, it lay beyond that eye, where he never
-// got to push it back, and the pit stayed open (its woodlice gnaw its
-// roots only shut in it). Once the eye is dead, he takes it on. Its top is a line he may stand on (`line`): its
+// foot, Layout.PIT_STONE.foot); on past the pit it goes as far as he
+// pushes it (the pit's mouth he may shut with himself too). Its top is a line he may stand on (`line`): its
 // picture's own outline — the first solid px (TOP_ALPHA) down each of its
 // columns, the highest within TOP_SPAN px either side (no notch to sink
 // into), down its sides to its foot — turned with its picture, about the
@@ -76,7 +73,6 @@ const bakedFor = new WeakSet()
  * @param {Object} cfg.k - Kaplay instance
  * @param {Array<{i: number, x: number}>} cfg.mouths - The pit's mouths it may plug (their indices among the burrows' mouths, their X)
  * @param {number} [cfg.x] - Where it was left (world X)
- * @param {boolean} [cfg.held=false] - It goes no farther right than the pit's left mouth (till letPast)
  * @returns {Object} Stone inst
  */
 export function create(cfg) {
@@ -93,7 +89,6 @@ export function create(cfg) {
     mouths: cfg.mouths,
     x1: Math.max(p.x1 + END_PAD, Layout.PIT_STONE.foot) + half,
     x2: p.x2 - END_PAD - half,
-    stop: cfg.held ? Math.min(...cfg.mouths.map(m => m.x)) : Infinity,
     x: 0,
     vx: 0,
     pushed: false,
@@ -105,19 +100,11 @@ export function create(cfg) {
     turnedFor: NaN,
     pos: k.vec2(0, 0)
   }
-  inst.x = Math.max(inst.x1, Math.min(inst.x2, inst.stop, cfg.x ?? Layout.PIT_STONE.x))
+  inst.x = Math.max(inst.x1, Math.min(inst.x2, cfg.x ?? Layout.PIT_STONE.x))
   inst.foot = footAt(inst, inst.x)
   inst.angle = tiltAt(inst, inst.x)
   inst.line = { moving: true, id: LINE_ID, foot: FOOT, span: () => ({ x1: inst.x - inst.half, x2: inst.x + inst.half }), at: x => topAt(inst, x) }
   return inst
-}
-
-/**
- * Lets it go on past the pit's left mouth (the pit's stalk-eye is dead).
- * @param {Object} inst - Stone inst
- */
-export function letPast(inst) {
-  inst.stop = Infinity
 }
 
 /**
@@ -157,7 +144,7 @@ export function update(inst, dt, hero) {
   if (pushing) inst.vx += (pace * PUSH - inst.vx) * (1 - Math.exp(-PUSH_EASE * dt))
   else inst.vx = plugging(inst) >= 0 ? 0 : Math.sign(inst.vx) * Math.max(0, Math.abs(inst.vx) - DRAG * dt)
   const to = inst.x + inst.vx * dt
-  const x = Math.max(inst.x1, Math.min(inst.x2, inst.stop, to))
+  const x = Math.max(inst.x1, Math.min(inst.x2, to))
   x !== to && (inst.vx = 0)
   inst.x = x
   inst.foot += (footAt(inst, x) - inst.foot) * (1 - Math.exp(-FOOT_EASE * dt))

@@ -2764,7 +2764,7 @@ function blindGuard(inst, atOnce) {
 //
 function createStone(inst) {
   const kept = get(KEY_PIT_STONE, null)
-  const stone = Stone.create({ k: inst.k, mouths: Eco.pitMouths(inst.eco), x: typeof kept === 'number' ? kept : undefined, held: !inst.pitDry })
+  const stone = Stone.create({ k: inst.k, mouths: Eco.pitMouths(inst.eco), x: typeof kept === 'number' ? kept : undefined })
   inst.stoneSaved = Math.round(stone.x)
   return stone
 }
@@ -2911,12 +2911,11 @@ function onPitChew(inst, x, y) {
 }
 //
 // The woodlice in the pit have gnawed its stalk-eye's roots through: it
-// is dead for good (kept), and the stone may be taken on past the pit.
+// is dead for good (kept).
 //
 function onPitGnawed(inst) {
   if (inst.pitDry) return
   inst.pitDry = true
-  Stone.letPast(inst.stone)
   set(KEY_PIT_DRY, true)
 }
 //

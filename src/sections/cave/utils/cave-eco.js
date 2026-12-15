@@ -98,7 +98,10 @@ const NEST_EVERY = 6
 // it, setPitRoot — the chamber's end where the root runs farther than
 // ROOT_REACH px from that way; those after it in a row behind it) and
 // gnaw at the roots there — the more of them at it, the faster (GNAW s
-// with PIT_GNAWERS of them, Woodlouse.isAtRoot) and the more the eye
+// with PIT_GNAWERS of them come to their spots, Woodlouse.isAtGnawSpot:
+// the roots at their mouths bitten away, they gnaw on deeper all the same
+// — four of them stuck at a third of the way, nothing left at their
+// mouths) and the more the eye
 // suffers (pitPain: their share of PIT_GNAWERS). Fewer than PIT_GNAWERS
 // in it never gnaw it through: they gnaw no farther than FEW_GNAW of the
 // way (short of its throes). With PIT_GNAWERS the roots are gnawed
@@ -1769,21 +1772,23 @@ function gnawPit(inst, dt) {
   for (let i = 0; i < inst.lice.length; i++) inst.lice[i].live && isInPit(inst, inst.lice[i]) && inside++
   pit.gnawing = inside > 0 && pit.gnawed < 1 && pit.holes.every(i => inst.holes[i].plug || inst.holes[i].blocked)
   let biters = 0
+  let workers = 0
   for (let i = 0; i < inst.lice.length; i++) {
     const louse = inst.lice[i]
     louse.gnaw = pit.gnawing && isInPit(inst, louse)
+    louse.gnaw && Woodlouse.isAtGnawSpot(louse) && workers++
     if (!louse.gnaw || !Woodlouse.isAtRoot(louse)) continue
     biters++
     Woodlouse.crunches(louse, dt) && inst.onGnaw && (Woodlouse.biteSpot(louse, pit.mouth), inst.onGnaw(pit.mouth.x, pit.mouth.y))
     Woodlouse.chews(louse) && inst.onChew && (Woodlouse.biteSpot(louse, pit.mouth), inst.onChew(pit.mouth.x, pit.mouth.y))
   }
-  pit.biting = pit.gnawing && biters > 0
-  pit.pain = pit.biting ? Math.min(1, biters / PIT_GNAWERS) : 0
+  pit.biting = pit.gnawing && workers > 0
+  pit.pain = pit.biting ? Math.min(1, workers / PIT_GNAWERS) : 0
   pit.dying = pit.biting && inside >= PIT_GNAWERS && pit.gnawed >= 1 - PIT_THROES / GNAW
   if (!pit.biting) return
   pit.gnawed = Math.max(pit.gnawed, Math.min(inside >= PIT_GNAWERS ? 1 : FEW_GNAW, pit.gnawed + dt / GNAW * pit.pain))
   pit.biteIn -= dt * biters
-  pit.biteIn <= 0 && biteRoots(inst, biters)
+  biters > 0 && pit.biteIn <= 0 && biteRoots(inst, biters)
   pit.gnawed >= 1 && inst.onGnawed?.()
 }
 //

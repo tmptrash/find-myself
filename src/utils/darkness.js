@@ -119,6 +119,13 @@ const TOUCH_STEP = 8
 const MAP_STEP = 4
 const FB_PAD = 2
 const OCCLUDE = 12
+//
+// On a phone or tablet a light's way through the soil is read at
+// TOUCH_OCCLUDE points, not OCCLUDE (see TOUCH_STEP): the shaders are
+// built for the device the page runs on (OCCLUDE_AT).
+//
+const TOUCH_OCCLUDE = 8
+const OCCLUDE_AT = isTouchDevice() ? TOUCH_OCCLUDE : OCCLUDE
 const PENETRATE = 10
 const LIGHT_CLEAR = 6
 const SOFT = 0.35
@@ -197,11 +204,11 @@ uniform float u_clear;
 float soilOn(sampler2D tex, vec2 light, vec2 v, float d) {
   float from = min(0.5, u_clear / max(d, 1.0));
   float soil = 0.0;
-  for (int s = 0; s < ${OCCLUDE}; s++) {
-    float t = from + (1.0 - from) * (float(s) + 0.5) / ${OCCLUDE}.0;
+  for (int s = 0; s < ${OCCLUDE_AT}; s++) {
+    float t = from + (1.0 - from) * (float(s) + 0.5) / ${OCCLUDE_AT}.0;
     soil += texture2D(tex, (light + v * t - u_mapPos) / u_mapSize).b;
   }
-  return soil * d * (1.0 - from) / ${OCCLUDE}.0;
+  return soil * d * (1.0 - from) / ${OCCLUDE_AT}.0;
 }
 bool outside(vec2 uv) {
   return uv.x <= 0.0 || uv.y <= 0.0 || uv.x >= 1.0 || uv.y >= 1.0;

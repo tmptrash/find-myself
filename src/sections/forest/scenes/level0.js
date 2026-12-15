@@ -2017,7 +2017,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       baseY: x => ForestGroundLine.surfaceY(groundLine, x, FLOOR_Y)
     })
     createForestGrassLayer(k, inst)
-    ChainBuoy.clearRoots(inst.chainBuoys, forestTreeRootLayers(inst, leftTree))
+    ChainBuoy.clearRoots(inst.chainBuoys, forestTreeRootLayers(inst, leftTree), forestUndergroundSpec(k))
     inst.earth = mergeForestEarth(inst, leftTree)
     leftTree && !inst.earth?.merged.has(leftTree.roots.sprite) && k.add([
       k.sprite(leftTree.roots.sprite),

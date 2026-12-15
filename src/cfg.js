@@ -264,17 +264,17 @@ export const CFG = {
         contour: PALETTE.gray0
       },
       //
-      // DOM loader: the Forest chain-buoy stalk-eye lying on its side (same inks
-      // as forestEyeFlower — red stalk, white berry, gray contour and pupil).
+      // DOM loader: the Forest chain-buoy stalk-eye lying on its side, in the
+      // very inks of the forest's (forestEyeFlower).
       //
       loader: {
         message: PALETTE.gray7,
-        contour: PALETTE.rose1,     // Warm burgundy-brown outline (stalk, spikes, eye)
-        berry: PALETTE.gray7,       // Warm ivory sclera
-        berryShade: PALETTE.sand4,  // Muted shade on the sclera's unlit side
-        pupil: PALETTE.cyan0,       // Dark teal pupil
-        stem: PALETTE.red2,         // Muted coral-red stalk body
-        stemLight: PALETTE.pink4    // Dusty coral highlight on the stalk's upper edge
+        contour: PALETTE.gray0,     // Green-black contour round every part
+        berry: PALETTE.gray7,       // Lit eye-berry (white)
+        berryShade: PALETTE.mauve4, // Shaded underside of the berry
+        pupil: PALETTE.gray0,       // Berry pupil
+        stem: PALETTE.red0,         // Red stalk and its side stems
+        stemLight: PALETTE.red2     // Lit line along the stalk
       },
       //
       // Ready screen colors. The scene runs on a teal+orange

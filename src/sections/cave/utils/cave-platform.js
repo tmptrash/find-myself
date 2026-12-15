@@ -29,6 +29,11 @@ import * as Layout from './cave-layout.js'
 // cave-soil-detail.js) — its solid pixels as they were.
 //
 const ART_PAD = 40
+//
+// A platform's soil is a world mass: what stands in front of the roots in
+// it is kept under FRONT_KEY and its id (Earth.hideBehind).
+//
+const FRONT_KEY = 'platform-'
 const OUTLINE_STEP = 6
 //
 // The top: a soft wave over the base line (Layout's knots), so no top
@@ -239,7 +244,7 @@ export function paint(ctx, rect, p) {
 export function layerOf(p) {
   if (layers.has(p.id)) return layers.get(p.id)
   const float = p.kind === Layout.PLATFORM_KIND.FLOAT
-  const layer = float ? floatLayer(p) : Earth.soilLayer(bodyOf(p), p.seed)
+  const layer = float ? floatLayer(p) : Earth.soilLayer(bodyOf(p), p.seed, FRONT_KEY + p.id)
   p.topClip && clipTop(layer, p.topClip, p)
   layer.surface = scanSurface(layer)
   surfaces.set(p.id, { x0: layer.x, tops: layer.surface })

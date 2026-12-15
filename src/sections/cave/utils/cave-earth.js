@@ -2,6 +2,7 @@ import { CAVE_CFG } from '../cfg.js'
 import { soilTintedPicture } from '../../forest/utils/forest-underground.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { fbm2, noise1 } from '../../../utils/value-noise.js'
+import { standsInFront } from '../../../utils/root-front.js'
 import * as Atlas from './cave-atlas.js'
 import * as Strata from './cave-strata.js'
 //
@@ -129,6 +130,14 @@ const ELEMENT_CLOSEST = 1.3
 const AREA_UNIT = 10000
 const HALF = 0.5
 //
+// Some of what lies in the world's soil stands in front of the
+// stalk-eyes' roots running through it (they go behind it: hideBehind) —
+// of the stones and elements buried in a world mass's core (soilLayer's
+// `key`), those utils/root-front.js picks; of a stone only what shows over
+// the soil's line (FRONT_LINE_IN px over it).
+//
+const FRONT_LINE_IN = 1
+//
 // Edge pieces: step between two in a chain (share of a piece's length
 // along it), how far in from the box the ragged face runs (sheet px),
 // jitter across the chain (world px).
@@ -213,6 +222,7 @@ const ISLAND_ALPHA = 128
 const ISLAND_MIN = 400
 const RGBA = 4
 const layers = new Map()
+const fronts = new Map()
 const baselines = new Map()
 let blockTile = null
 let scratch = null
@@ -234,9 +244,10 @@ const topsFaded = new Map()
  * @param {Array<{x: number, y: number}>} [body.envelope] - Outline nothing of the body may reach past
  * @param {Array<{first: Array<{x: number, y: number}>, last: Array<{x: number, y: number}>}>} [body.holes] - Hollows cut out of it: `first` out of its core before its edges are laid, `last` out of everything once its top is on
  * @param {number} seed - Body seed
+ * @param {string|null} [key=null] - A world mass's own name: what stands in front of the roots in it is kept under it (hideBehind); none for a body that is not laid in the world
  * @returns {{canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, x: number, y: number}}
  */
-export function soilLayer(body, seed) {
+export function soilLayer(body, seed, key = null) {
   const rng = createSeededRandom(seed)
   const box = bodyBounds(body)
   const x = Math.floor(box.x1 - LAYER_PAD)
@@ -246,7 +257,9 @@ export function soilLayer(body, seed) {
   canvas.height = Math.ceil(box.h + LAYER_PAD * 2)
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   ctx.translate(-x, -y)
-  paintCore(ctx, rng, body.core, body.bare)
+  const front = key === null ? null : []
+  paintCore(ctx, rng, body.core, body.bare, front)
+  front && fronts.set(key, front)
   body.holes?.forEach(hole => cutOut(ctx, hole.first))
   body.edges?.forEach(edge => paintEdgeChain(ctx, rng, edge))
   body.corners?.forEach(corner => paintCorner(ctx, corner))
@@ -272,6 +285,26 @@ export function soilLayer(body, seed) {
 export function paintMass(ctx, body, opts) {
   const layer = massLayerOf(body, opts)
   ctx.drawImage(layer.canvas, layer.x, layer.y)
+}
+
+/**
+ * Cuts out of a picture of the stalk-eyes' roots (`ctx`, its top-left at
+ * world ox / oy) what of them lies behind the stones and elements standing
+ * in front of them (utils/root-front.js) within its world box: the soil's own
+ * stone shows there, the root goes behind it.
+ * @param {CanvasRenderingContext2D} ctx - The roots' picture
+ * @param {number} ox - World X of its top-left
+ * @param {number} oy - World Y of its top-left
+ * @param {{x1: number, y1: number, x2: number, y2: number}} box - World box it covers
+ */
+export function hideBehind(ctx, ox, oy, box) {
+  ctx.save()
+  ctx.globalCompositeOperation = 'destination-out'
+  ctx.translate(-ox, -oy)
+  fronts.forEach(list => list.forEach(item => {
+    item.x2 > box.x1 && item.x1 < box.x2 && item.y2 > box.y1 && item.y1 < box.y2 && cutFront(ctx, item)
+  }))
+  ctx.restore()
 }
 
 /**
@@ -420,16 +453,17 @@ function bodyBounds(body) {
 // A mass: its body's layer, shaded unless plain.
 //
 function massLayer(body, opts) {
-  const layer = soilLayer(body, opts.seed)
+  const layer = soilLayer(body, opts.seed, opts.key)
   opts.plain || paintShade(layer.ctx, layer.x, layer.y, layer.canvas.width, layer.canvas.height)
   return layer
 }
 //
 // The core: the soil block, then (unless bare) the loose patches, the
 // forest's elements, the stones buried in it (kept inside it, over the
-// elements) and the soil's quiet changes over all of it.
+// elements) and the soil's quiet changes over all of it; those of them
+// standing in front of the roots put in `front` (null: none kept).
 //
-function paintCore(ctx, rng, core, bare) {
+function paintCore(ctx, rng, core, bare, front) {
   const box = bounds(core)
   ctx.save()
   tracePoly(ctx, core)
@@ -443,8 +477,9 @@ function paintCore(ctx, rng, core, bare) {
   const inside = (sx, sy, r) => fitsInside(core, sx, sy, r * STONE_INSET)
   paintPatches(ctx, rng, box, core)
   const stones = Strata.placeStones(box, inside, soilRocks(), Math.floor(rng() * SEED_RANGE), soilTile().width)
-  paintElements(ctx, rng, box, core)
+  paintElements(ctx, rng, box, core, front)
   stones.forEach(stone => buryStone(ctx, stone))
+  front && stones.forEach(stone => standsInFront(stone.x, stone.y) && front.push(frontStone(stone)))
   paintSoilVariation(ctx, rng, box)
   ctx.restore()
 }
@@ -676,7 +711,7 @@ function paintPatches(ctx, rng, box, core) {
 // The forest's buried elements lying in the soil (a few), kept apart,
 // each tinted with the soil.
 //
-function paintElements(ctx, rng, box, poly) {
+function paintElements(ctx, rng, box, poly, front) {
   const pictures = Atlas.elements()
   if (!pictures.length) return
   const soil = Atlas.soilColor()
@@ -689,18 +724,49 @@ function paintElements(ctx, rng, box, poly) {
     const r = Math.max(e.w, e.h) / 2
     if (!fitsInside(poly, e.x, e.y, r) || placed.some(o => Math.hypot(o.x - e.x, o.y - e.y) < (o.r + r) * ELEMENT_CLOSEST)) continue
     placed.push({ x: e.x, y: e.y, r })
-    drawElement(ctx, rng, picture, e, soil)
+    const laid = { picture, e, angle: (rng() * 2 - 1) * ELEMENT_TURN, flip: rng() < HALF }
+    const tinted = soilTintedPicture(picture, e.w, e.h, soil)
+    drawElement(ctx, laid, tinted, tinted.width, tinted.height)
+    front && standsInFront(e.x, e.y) && front.push({ laid, x1: e.x - r, y1: e.y - r, x2: e.x + r, y2: e.y + r })
   }
 }
 //
-// A buried element tinted with the soil, turned a little, maybe mirrored.
+// A buried element (`laid`: its picture, place, turn and mirroring) drawn
+// as `img`, w × h from its box's top-left — tinted with the soil (its own
+// size), or its picture as it is to cut its shape out (the box's).
 //
-function drawElement(ctx, rng, picture, e, soil) {
+function drawElement(ctx, laid, img, w, h) {
+  const { e } = laid
   ctx.save()
   ctx.translate(e.x, e.y)
-  ctx.rotate((rng() * 2 - 1) * ELEMENT_TURN)
-  rng() < HALF && ctx.scale(-1, 1)
-  ctx.drawImage(soilTintedPicture(picture, e.w, e.h, soil), -e.w / 2, -e.h / 2)
+  ctx.rotate(laid.angle)
+  laid.flip && ctx.scale(-1, 1)
+  ctx.drawImage(img, -e.w / 2, -e.h / 2, w, h)
+  ctx.restore()
+}
+//
+// A buried stone as it stands in front of the roots: the box it may
+// reach, and its soil's line.
+//
+function frontStone(stone) {
+  const reach = Math.hypot(Atlas.widthAt(stone.name, stone.h), stone.h) * HALF
+  return { stone, line: stone.y + stone.h * HALF - stone.h * stone.burial, x1: stone.x - reach, y1: stone.y - reach, x2: stone.x + reach, y2: stone.y + reach }
+}
+//
+// One thing standing in front of the roots cut out of their picture: a
+// stone over its soil's line, an element whole.
+//
+function cutFront(ctx, item) {
+  if (item.laid) {
+    drawElement(ctx, item.laid, item.laid.picture, item.laid.e.w, item.laid.e.h)
+    return
+  }
+  const { stone } = item
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(item.x1, item.y1, item.x2 - item.x1, item.line - FRONT_LINE_IN - item.y1)
+  ctx.clip()
+  Atlas.drawPiece(ctx, stone.name, stone.x, stone.y + stone.h * HALF, stone.h, { flip: stone.flip, angle: stone.angle })
   ctx.restore()
 }
 //

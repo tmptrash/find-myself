@@ -9,15 +9,15 @@ import * as CaveLake from '../utils/cave-lake.js'
 // right of where the lurker chews (cave-lurker.js), its stems reaching the
 // surface, where its crown of round leaves lies flat on the water — ground
 // the hero can walk on: a line along the leaves' own top edge (Ground's
-// moving lines, crownLine), his feet rayed onto it. Its crown
-// stays still on the water (drawn over the surface, with the things on
-// it) — but for the hero landing on it: it gives a little under him and
-// springs back (sag), and waves run off both its ends; and for the waves
-// coming in from either side: it rocks on them (rock); under the water
-// its stems and broad leaves sway a little — drawn
-// in SLICES horizontal strips, each shifted across by a slow wave, none at
-// the crown nor at the foot. The stems reach down to the bed wherever it
-// lies: only they are drawn longer or shorter (the crown keeps its size).
+// moving lines, crownLine), his feet rayed onto it. Its crown lies still
+// on the water (drawn over the surface, with the things on it) — but for
+// the hero landing on it: it gives a little under him and springs back
+// (sag), and waves run off both its ends; and for the waves coming in from
+// either side: it floats on them as a mat (see CROWN_COLS); under the
+// water its stems and broad leaves sway a little — SLICES rows down them,
+// each shifted across by a slow wave, none at the crown nor at the foot.
+// The stems reach down to the bed wherever it lies: only they are drawn
+// longer or shorter (the crown keeps its size).
 //
 const SPRITE = 'cave0-pads'
 const PIECE = 'padPlant'
@@ -66,31 +66,26 @@ const SAG_K = 140
 const SAG_DAMP = 11
 const SAG_HOLD = 1.5
 //
-// The crown rocks on the waves: it rises and falls with the surface under
-// its two ends (EDGE_IN px in from them), ROCK_SHARE of it, and tilts by
-// their difference (TILT_SHARE of it, never past TILT_MAX degrees) about
-// its middle, following on a soft spring (ROCK_K, damped ROCK_DAMP): it
-// lags a little behind the water and sways a little past. The hero
-// landing on it sends waves off both its ends (LAND_WAVE of a splash).
+// The crown floats on the waves as a mat: CROWN_COLS columns across it,
+// each lying on the surface under its own edge (its row AFLOAT on it), so
+// the leaves ride every wave and the water's surface line never shows
+// under them; the plant under the water bends with it — each column's
+// stems go on down from under its own leaves, rising and falling with
+// them less and less toward the foot. Crown and plant are drawn as a mesh
+// each over the baked picture (one polygon apiece). The hero landing on
+// it sends waves off both its ends (LAND_WAVE of a splash).
 //
-const EDGE_IN = 12
-const ROCK_SHARE = 0.6
-const TILT_SHARE = 1.2
-const TILT_MAX = 3
-const ROCK_K = 30
-const ROCK_DAMP = 5
+const CROWN_COLS = 16
 const LAND_WAVE = 0.7
-const DEG = 180 / Math.PI
-const HALF = 0.5
 //
-// The sway under the water: SLICES strips, shifted up to SWAY px across by
-// a wave running down at SWAY_HZ (WAVE_TURNS of it along the stems).
+// The sway under the water: SLICES rows down the plant, shifted up to
+// SWAY px across by a wave running down at SWAY_HZ (WAVE_TURNS of it
+// along the stems).
 //
 const SLICES = 30
 const SWAY = 2.5
 const SWAY_HZ = 0.3
 const WAVE_TURNS = 1.2
-const SLICE_OVERLAP = 0.5
 const FULL_TURN = Math.PI * 2
 const bakedFor = new WeakSet()
 let picture = null
@@ -113,6 +108,7 @@ export function create(cfg) {
   const left = x - MID_X * SCALE
   const edge = crownEdge().map(p => ({ x: left + p.x * SCALE, y: top + p.y * SCALE }))
   const span = { x1: edge[0].x, x2: edge[edge.length - 1].x }
+  const width = picture ? picture.width / BAKE_OVER : 0
   const inst = {
     k,
     lake,
@@ -124,17 +120,15 @@ export function create(cfg) {
     top,
     crownBottom,
     stemScale: (foot - crownBottom) / ((FOOT_Y - CROWN_H) * SCALE),
-    width: picture ? picture.width / BAKE_OVER : 0,
+    width,
+    colW: width / CROWN_COLS,
     color: getRGB(k, C.tint),
     sag: 0,
     sagV: 0,
-    heave: 0,
-    heaveV: 0,
-    tilt: 0,
-    tiltV: 0,
-    ridden: false,
-    v: k.vec2(0, 0),
-    pivot: k.vec2(0, 0)
+    bobs: new Float32Array(CROWN_COLS + 1),
+    crownMesh: newMesh(k, 1, 0, CROWN_H),
+    plantMesh: newMesh(k, SLICES, CROWN_H, FOOT_Y),
+    ridden: false
   }
   inst.line = { moving: true, id: 'padCrown', span: () => span, at: px => walkAt(inst, px) }
   return inst
@@ -152,7 +146,8 @@ export function bear(inst, riding) {
 }
 
 /**
- * Runs its leaves' give under the hero and their rocking on the waves on.
+ * Runs its leaves' give under the hero on, and lays its crown's columns on
+ * the surface under them.
  * @param {Object} inst - Pads instance
  * @param {number} [dt] - Seconds to run it on by (the frame's own when left out)
  */
@@ -160,7 +155,7 @@ export function onUpdate(inst, dt = inst.k.dt()) {
   const to = inst.ridden ? SAG_HOLD : 0
   inst.sagV += (SAG_K * (to - inst.sag) - SAG_DAMP * inst.sagV) * dt
   inst.sag += inst.sagV * dt
-  rock(inst, dt)
+  for (let c = 0; c <= CROWN_COLS; c++) inst.bobs[c] = CaveLake.surfaceAt(inst.lake, inst.left + c * inst.colW) - Layout.LAKE_SURFACE_Y
 }
 
 /**
@@ -222,17 +217,15 @@ export function crownLayer() {
  */
 export function onDraw(inst, view) {
   if (!visible(inst, view)) return
-  const k = inst.k
-  const rows = FOOT_Y - CROWN_H
-  const sliceRows = rows / SLICES
-  const phase = k.time() * SWAY_HZ * FULL_TURN
-  for (let i = 0; i < SLICES; i++) {
-    const u = (i + SLICE_OVERLAP) / SLICES
+  const mesh = inst.plantMesh
+  const rowH = (FOOT_Y - CROWN_H) / SLICES * SCALE * inst.stemScale
+  const phase = inst.k.time() * SWAY_HZ * FULL_TURN
+  for (let r = 0; r <= SLICES; r++) {
+    const u = r / SLICES
     const shift = SWAY * Math.sin(Math.PI * u) * Math.sin(phase - u * WAVE_TURNS * FULL_TURN)
-    const from = CROWN_H + i * sliceRows
-    const give = (inst.sag + inst.heave) * (1 - i / SLICES)
-    drawRows(inst, from, sliceRows + SLICE_OVERLAP, inst.left + shift, inst.crownBottom + give + i * sliceRows * SCALE * inst.stemScale, inst.stemScale)
+    layRow(inst, mesh, r, inst.left + shift, inst.crownBottom + r * rowH, 1 - u)
   }
+  drawMesh(inst, mesh)
 }
 
 /**
@@ -243,21 +236,64 @@ export function onDraw(inst, view) {
  */
 export function onDrawCrown(inst, view) {
   if (!visible(inst, view)) return
-  const k = inst.k
-  const surface = Layout.LAKE_SURFACE_Y
-  k.pushTransform()
-  k.pushTranslate(inst.pivot.set(inst.x, surface + inst.sag + inst.heave))
-  k.pushRotate(inst.tilt)
-  drawRows(inst, 0, CROWN_H, inst.left - inst.x, inst.top - surface, 1)
-  k.popTransform()
+  const mesh = inst.crownMesh
+  layRow(inst, mesh, 0, inst.left, inst.top, 1)
+  layRow(inst, mesh, 1, inst.left, inst.crownBottom, 1)
+  drawMesh(inst, mesh)
 }
 //
 // Where the hero walks on the leaves at a world X (null off them): a little
-// in under their top edge, pressed down and rocking with them.
+// in under their top edge, pressed down and riding the waves with them.
 //
 function walkAt(inst, x) {
   const y = edgeAt(inst.edge, x)
-  return y === null ? null : y + LINE_DROP + inst.sag + inst.heave + (x - inst.x) * Math.tan(inst.tilt / DEG)
+  return y === null ? null : y + LINE_DROP + inst.sag + bobAt(inst, x)
+}
+//
+// How far the surface has lifted or dropped the crown at a world X (its
+// columns' between them).
+//
+function bobAt(inst, x) {
+  const at = Math.max(0, Math.min(CROWN_COLS, (x - inst.left) / inst.colW))
+  const c = Math.min(CROWN_COLS - 1, Math.floor(at))
+  return inst.bobs[c] + (inst.bobs[c + 1] - inst.bobs[c]) * (at - c)
+}
+//
+// A mesh over the picture's rows `from` … `to` (piece px): `rows` rows of
+// CROWN_COLS columns, its vertices (laid each frame: layRow), their
+// picture coordinates and its triangles made once.
+//
+function newMesh(k, rows, from, to) {
+  const h = picture ? picture.height / BAKE_OVER : 1
+  const pts = []
+  const uv = []
+  const indices = []
+  for (let r = 0; r <= rows; r++) {
+    for (let c = 0; c <= CROWN_COLS; c++) {
+      pts.push(k.vec2(0, 0))
+      uv.push(k.vec2(c / CROWN_COLS, (from + (to - from) * r / rows) * SCALE / h))
+      const a = r * (CROWN_COLS + 1) + c
+      r < rows && c < CROWN_COLS && indices.push(a, a + 1, a + CROWN_COLS + 2, a, a + CROWN_COLS + 2, a + CROWN_COLS + 1)
+    }
+  }
+  return { pts, uv, indices }
+}
+//
+// A mesh's row r laid from world (x, y) across: each column lifted or
+// dropped by the leaves over it (pressed down, riding the surface),
+// `follow` of that.
+//
+function layRow(inst, mesh, r, x, y, follow) {
+  const at = r * (CROWN_COLS + 1)
+  for (let c = 0; c <= CROWN_COLS; c++) {
+    const p = mesh.pts[at + c]
+    p.x = x + c * inst.colW
+    p.y = y + (inst.sag + inst.bobs[c]) * follow
+  }
+}
+function drawMesh(inst, mesh) {
+  const tex = inst.k.getSprite(SPRITE)?.data?.frames?.[0]?.tex
+  tex && inst.k.drawPolygon({ pts: mesh.pts, uv: mesh.uv, indices: mesh.indices, tex, color: inst.color })
 }
 //
 // The hero landed on the leaves: they give under him, and waves run off
@@ -267,21 +303,6 @@ function land(inst) {
   inst.sagV += SAG_KICK
   CaveLake.disturb(inst.lake, inst.span.x1, LAND_WAVE)
   CaveLake.disturb(inst.lake, inst.span.x2, LAND_WAVE)
-}
-//
-// The crown following the surface under its ends on its spring (see
-// ROCK_SHARE): up and down by their mean, tilted by their difference.
-//
-function rock(inst, dt) {
-  const { span } = inst
-  const left = CaveLake.surfaceAt(inst.lake, span.x1 + EDGE_IN) - Layout.LAKE_SURFACE_Y
-  const right = CaveLake.surfaceAt(inst.lake, span.x2 - EDGE_IN) - Layout.LAKE_SURFACE_Y
-  const heave = ROCK_SHARE * (left + right) * HALF
-  const tilt = Math.max(-TILT_MAX, Math.min(TILT_MAX, Math.atan2((right - left) * TILT_SHARE, span.x2 - span.x1) * DEG))
-  inst.heaveV += (ROCK_K * (heave - inst.heave) - ROCK_DAMP * inst.heaveV) * dt
-  inst.heave += inst.heaveV * dt
-  inst.tiltV += (ROCK_K * (tilt - inst.tilt) - ROCK_DAMP * inst.tiltV) * dt
-  inst.tilt += inst.tiltV * dt
 }
 //
 // The crown's top edge at a world X (null off it).
@@ -314,21 +335,6 @@ function crownEdge() {
 }
 function visible(inst, view) {
   return inst.width > 0 && inst.left + inst.width >= view.left && inst.left <= view.right
-}
-//
-// Rows of the picture (piece px) drawn at a world top-left, stretched
-// down `stretch` times.
-//
-function drawRows(inst, from, count, x, y, stretch) {
-  const h = picture.height / BAKE_OVER
-  inst.k.drawSprite({
-    sprite: SPRITE,
-    quad: { x: 0, y: from * SCALE / h, w: 1, h: count * SCALE / h },
-    width: inst.width,
-    height: count * SCALE * stretch,
-    pos: inst.v.set(x, y),
-    color: inst.color
-  })
 }
 //
 // The picture baked once per page at BAKE_OVER times its drawn size,

@@ -13,6 +13,7 @@ import {
 } from './forest-static-bake.js'
 import { drawForestPlant, forestPlantBounds } from './forest-plants.js'
 import * as EarthMerge from './forest-earth-merge.js'
+import * as Underground from './forest-underground.js'
 import { headPos as budHeadPos } from '../components/propeller-bud.js'
 //
 // Segmented stalk-eye creatures in the island eye-flower's look: a red,
@@ -24,6 +25,11 @@ const BUOY_SEGMENT_COUNT_DEFAULT = 7
 const BUOY_SEGMENT_LEN_DEFAULT = 26
 const BUOY_SEGMENT_WIDTH_DEFAULT = 5
 const BUOY_STALK_TIP_FRAC = 0.6
+//
+// The stalk itself is BUOY_STALK_W times its segment width thick (its
+// side stems and eye keep theirs): as thick as the roots it stands on.
+//
+const BUOY_STALK_W = 1.6
 const BUOY_STALK_LIGHT_FRAC = 0.35
 const BUOY_CONTOUR_PAD = 2
 const BUOY_SWAY_AMP_DEFAULT = 0.11
@@ -279,14 +285,17 @@ export function create(cfg) {
 }
 
 /**
- * Lays the roots clear of the trees' own (see CLEAR_GAP) — before their
+ * Lays the roots clear of the trees' own (see CLEAR_GAP), behind the
+ * buried stones and elements that stand in front of them — before their
  * tiles are first baked (undergroundLayers); unasked, they are laid
- * heeding none.
+ * heeding none of it.
  * @param {Object} inst - Chain-buoy inst
  * @param {Array<{sprite: string, x: number, y: number}>} layers - The trees' roots' sprites with their world top-left
+ * @param {Object|null} [buried=null] - The earth band's buried decor (forest-underground.js spec)
  */
-export function clearRoots(inst, layers) {
+export function clearRoots(inst, layers, buried = null) {
   inst.roots = layRoots(inst, inkMaskOf(inst.k, layers))
+  inst.roots && (inst.roots.buried = buried)
   inst.rootTiles = null
 }
 
@@ -461,7 +470,7 @@ function clearRootOf(rng, buoy, ways, grows, mask) {
   let best = null
   let bestHits = Infinity
   for (let n = 0; n < (mask ? CLEAR_TRIES : 1); n++) {
-    const main = RootNet.layRoot(rng, buoy.x, buoy.groundY, buoy.segmentWidth, ways[n % ways.length], grows).main
+    const main = RootNet.layRoot(rng, buoy.x, buoy.groundY, rootFootW(buoy), ways[n % ways.length], grows).main
     const hits = inkHits(main, mask)
     if (hits < bestHits) {
       best = main
@@ -470,6 +479,13 @@ function clearRootOf(rng, buoy, ways, grows, mask) {
     if (!hits) break
   }
   return best
+}
+//
+// An eye's root's width at the stalk's foot: as wide as the stalk shows
+// there (its body and its contour, the root's own rim narrower).
+//
+function rootFootW(buoy) {
+  return buoy.segmentWidth * BUOY_STALK_W + BUOY_CONTOUR_PAD - RootNet.THICK.look.contour
 }
 //
 // The trunk's line run the other way (an eye's root then joins it the
@@ -592,6 +608,7 @@ function paintRootTile(ctx, net, part) {
   ctx.rect(part.x1, part.y1, part.x2 - part.x1, part.y2 - part.y1)
   ctx.clip()
   RootNet.paint(ctx, net, FOREST_PAL.forestEyeFlower, 0, 0, RootNet.THICK.look)
+  net.buried && Underground.hideBehind(ctx, net.buried, part)
 }
 //
 // Buoys under a wood platform stay hidden, except the one holding the prize eye.
@@ -919,7 +936,7 @@ function addBuoyBody(batch, buoy, points, color, pad) {
 // Main stalk tapering toward the eye; `frac` thins it for the lit line.
 //
 function addBuoyStalk(batch, buoy, points, color, pad, frac) {
-  const w = buoy.segmentWidth * frac
+  const w = buoy.segmentWidth * BUOY_STALK_W * frac
   addTaperedPass(batch, points, w + pad, w * BUOY_STALK_TIP_FRAC + pad, color)
 }
 //

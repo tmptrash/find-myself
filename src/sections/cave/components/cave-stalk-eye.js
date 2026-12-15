@@ -75,8 +75,8 @@ const TENSE_EASE = 2
 //
 const SEGMENTS = 9
 const SEG_LEN = 28
-const W_BASE = 14
-const W_TIP = 6
+const W_BASE = 15
+const W_TIP = 9
 const CONTOUR_PAD = 2.4
 const LIGHT_FRAC = 0.35
 const REST_LEAN = -0.18

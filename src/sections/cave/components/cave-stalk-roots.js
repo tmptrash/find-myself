@@ -5,6 +5,7 @@ import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax
 import { CAVE_CFG } from '../cfg.js'
 import * as RootNet from '../../../utils/root-net.js'
 import * as Burrow from '../utils/cave-burrow.js'
+import * as Earth from '../utils/cave-earth.js'
 import { dryTone, DRY_MIX } from '../utils/cave-creature-paint.js'
 import * as Layout from '../utils/cave-layout.js'
 import * as Surface from '../utils/cave-surface.js'
@@ -672,6 +673,7 @@ function bakeRoot(net, box) {
   const whole = rootCanvas(box)
   const ctx = whole.getContext('2d', { willReadFrequently: true })
   RootNet.paint(ctx, { lines: net.all, roots: net.branches.flat(), rootlets: net.rootlets }, C, box.x1, box.y1, RootNet.THICK.look)
+  Earth.hideBehind(ctx, box.x1, box.y1, box)
   return packCells(net.k, whole, box, net.sprite, GRAIN_SEED + net.seed)
 }
 function bakeDry(net, group) {
@@ -684,6 +686,7 @@ function bakeDry(net, group) {
   ctx.globalCompositeOperation = 'destination-out'
   RootNet.paint(ctx, { lines: net.all.filter(line => !dry.lines.includes(line)), roots: net.branches.flat().filter(root => !dry.roots.includes(root)), rootlets: [] }, ERASE, box.x1, box.y1, RootNet.THICK.look)
   ctx.globalCompositeOperation = 'source-over'
+  Earth.hideBehind(ctx, box.x1, box.y1, box)
   return packCells(net.k, canvas, box, dryName(group), GRAIN_SEED + net.seed + DRY_GRAIN)
 }
 //
@@ -706,13 +709,16 @@ function bakeGroupGlow(net, group, main) {
   }
   const others = { lines: net.all.filter(line => !dry.lines.includes(line)), roots: net.branches.flat().filter(root => !dry.roots.includes(root)), rootlets: net.rootlets.filter(rootlet => !dry.rootlets.includes(rootlet)) }
   const rest = rootCanvas(box)
-  RootNet.paint(rest.getContext('2d', { willReadFrequently: true }), others, C, box.x1, box.y1, RootNet.THICK.look)
+  const restCtx = rest.getContext('2d', { willReadFrequently: true })
+  RootNet.paint(restCtx, others, C, box.x1, box.y1, RootNet.THICK.look)
+  Earth.hideBehind(restCtx, box.x1, box.y1, box)
   const live = rootCanvas(box)
   const ctx = live.getContext('2d', { willReadFrequently: true })
   RootNet.paint(ctx, { lines: dry.lines, roots: dry.roots, rootlets: dry.rootlets }, C, box.x1, box.y1, RootNet.THICK.look)
   ctx.globalCompositeOperation = 'destination-out'
   RootNet.paint(ctx, { lines: others.lines, roots: others.roots, rootlets: [] }, ERASE, box.x1, box.y1, RootNet.THICK.look)
   ctx.globalCompositeOperation = 'source-over'
+  Earth.hideBehind(ctx, box.x1, box.y1, box)
   fadeToFeet(rest, box, dry.feet)
   fadeToFeet(live, box, dry.feet)
   return { box, rest: packCells(net.k, rest, box, glowName(group, REST), GRAIN_SEED + net.seed), live: packCells(net.k, live, box, glowName(group, LIVE), GRAIN_SEED + net.seed) }

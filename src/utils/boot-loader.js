@@ -19,7 +19,7 @@ const LOADER_EYE_ID = 'loader-eye'
 // Bumped when loader eye DOM changes so ensureLoaderStructure() rebuilds
 // instead of keeping an old SVG from a previous bundle.
 //
-const LOADER_EYE_REVISION = 19
+const LOADER_EYE_REVISION = 20
 const SVG_NS = 'http://www.w3.org/2000/svg'
 //
 // Panel chrome over CRT snow: near-opaque plate so the eye never drowns.
@@ -27,9 +27,14 @@ const SVG_NS = 'http://www.w3.org/2000/svg'
 const LOADER_PANEL_BG_OVER_CRT = 'rgba(14, 20, 26, 0.97)'
 const LOADER_PANEL_SHADOW_OVER_CRT = '0 0 0 1px rgba(216, 228, 236, 0.18), 0 10px 60px rgba(0, 0, 0, 0.95)'
 //
-// Stalk-eye geometry (SVG user units = CSS px): the Forest chain-buoy eye-berry
-// lying on its side. Coral stalk, side spikes on each joint, ivory berry
-// with a shaded side and a teal pupil.
+// Stalk-eye geometry (SVG user units = CSS px): the Forest chain-buoy
+// stalk-eye lying on its side, drawn as the forest draws it
+// (forest-chain-buoy.js): a red stalk STALK_SEGMENT_W thick at its root
+// tapering to STALK_TIP_FRAC of that at the eye, a lit line along its
+// middle STALK_LIGHT_FRAC as thick, a side stem with a round tip on each
+// joint — sized by ARM_BASE_W, the forest stalk's segment width (the stalk
+// itself is 1.6 times that) — the green-black contour round all of it, and
+// the white eye-berry with its shaded underside and dark pupil.
 //
 const EYE_VIEW_W = 360
 //
@@ -46,6 +51,9 @@ const STALK_ROOT_X = 14
 const STALK_Y = EYE_VIEW_H / 2
 const STALK_SEGMENT_LEN = 30
 const STALK_SEGMENT_W = 7
+const STALK_TIP_FRAC = 0.6
+const STALK_LIGHT_FRAC = 0.35
+const ARM_BASE_W = 4.4
 //
 // The stalk itself is drawn through a point every STALK_PATH_STEP px (the spike
 // joints stay every STALK_SEGMENT_LEN px), so the wave bends it smoothly
@@ -53,20 +61,14 @@ const STALK_SEGMENT_W = 7
 //
 const STALK_PATH_STEP = 2
 //
-// One burgundy outline width per side for the stalk, spikes, balls and eye.
+// One contour width per side for the stalk, spikes, balls and eye.
 //
-const LOADER_OUTLINE_W = 0.9
-//
-// Small lit spot on each spike ball (upper-left, same light as the stalk).
-//
-const SPIKE_BALL_HIGHLIGHT_OPACITY = 0.7
-const SPIKE_BALL_HIGHLIGHT_FRAC = 0.32
-const SPIKE_BALL_HIGHLIGHT_OFFSET = 0.35
-const SPIKE_LEN = STALK_SEGMENT_W * 2.6
-const SPIKE_LEN_WOBBLE = STALK_SEGMENT_W * 0.35
-const SPIKE_LEAN_BACK = STALK_SEGMENT_W * 0.35
-const SPIKE_W = STALK_SEGMENT_W * 0.72
-const SPIKE_BALL_R = STALK_SEGMENT_W * 0.95
+const LOADER_OUTLINE_W = 1
+const SPIKE_LEN = ARM_BASE_W * 2.6
+const SPIKE_LEN_WOBBLE = ARM_BASE_W * 0.35
+const SPIKE_LEAN_BACK = ARM_BASE_W * 0.35
+const SPIKE_W = ARM_BASE_W * 0.72
+const SPIKE_BALL_R = ARM_BASE_W * 0.95
 //
 // Slow sway: a main wave plus a weaker, slower one so the bend never repeats
 // exactly. Spike tips trail the stalk by a phase lag (follow-through).
@@ -104,6 +106,7 @@ const EYE_LID_CLIP_ID = 'loader-eye-lid-clip'
 //
 const EYE_LID_AA_PAD = 0.5
 const MAX_FRAME_DT = 0.05
+const HALF = 0.5
 //
 // Optional owner of the hide sequence (CRT intro keeps snow running after the bar finishes).
 //
@@ -438,9 +441,9 @@ function buildLoaderPanel() {
   return panel
 }
 //
-// SVG scene in three passes: every outline, then every coral fill, then spike
-// ball highlights, so the outline survives only on the outer silhouette and
-// never crosses the stalk where a spike joins it.
+// SVG scene in three passes, as the forest's: every outline, then every
+// red fill, then the stalk's lit line — the outline survives only on the
+// outer silhouette and never crosses the stalk where a spike joins it.
 //
 function buildLoaderEyeSvg(colors) {
   const svg = svgEl('svg', {
@@ -452,13 +455,13 @@ function buildLoaderEyeSvg(colors) {
   svg.style.overflow = 'visible'
   svg.style.width = `min(${EYE_VIEW_W}px, ${LOADER_MAX_VMIN}vmin)`
   svg.style.height = 'auto'
-  const stalkContour = svgEl('path', strokeAttrs(colors.contour, STALK_SEGMENT_W + LOADER_OUTLINE_W * 2))
-  const stalkBody = svgEl('path', strokeAttrs(colors.stem, STALK_SEGMENT_W))
+  const stalkContour = svgEl('path', { fill: colors.contour })
+  const stalkBody = svgEl('path', { fill: colors.stem })
+  const stalkLight = svgEl('path', { fill: colors.stemLight })
   const spikesContour = svgEl('path', strokeAttrs(colors.contour, SPIKE_W + LOADER_OUTLINE_W * 2))
   const spikes = svgEl('path', strokeAttrs(colors.stem, SPIKE_W))
   const knotsContour = svgEl('path', { fill: colors.contour })
   const knots = svgEl('path', { fill: colors.stem })
-  const knotsLight = svgEl('path', { fill: colors.stemLight, 'fill-opacity': SPIKE_BALL_HIGHLIGHT_OPACITY })
   const eyeGroup = svgEl('g', {})
   const openEye = svgEl('g', {})
   appendLoaderBerryBall(openEye, colors, 0, 0)
@@ -492,16 +495,16 @@ function buildLoaderEyeSvg(colors) {
   svg.appendChild(spikes)
   svg.appendChild(knots)
   svg.appendChild(stalkBody)
-  svg.appendChild(knotsLight)
+  svg.appendChild(stalkLight)
   svg.appendChild(eyeGroup)
   eye = {
     stalkContour,
     stalkBody,
+    stalkLight,
     spikesContour,
     spikes,
     knotsContour,
     knots,
-    knotsLight,
     eyeGroup,
     openEye,
     lid,
@@ -571,14 +574,14 @@ function drawLoaderEye(dt) {
   const tip = points[points.length - 1]
   const spikeTips = joints.map((p, i) => spikeTipFor(p, i))
   const spikePaths = joints.map((p, i) => linePath(p, spikeTips[i])).join(' ')
-  const stalkPath = pointsToPath(buildSmoothStalkPoints(STALK_ROOT_X + len))
-  eye.stalkContour.setAttribute('d', stalkPath)
+  const stalk = buildSmoothStalkPoints(STALK_ROOT_X + len)
+  eye.stalkContour.setAttribute('d', taperedPath(stalk, STALK_SEGMENT_W + LOADER_OUTLINE_W * 2, STALK_SEGMENT_W * STALK_TIP_FRAC + LOADER_OUTLINE_W * 2))
   eye.spikesContour.setAttribute('d', spikePaths)
   eye.knotsContour.setAttribute('d', loaderSpikeBallPath(spikeTips, SPIKE_BALL_R + LOADER_OUTLINE_W))
   eye.spikes.setAttribute('d', spikePaths)
   eye.knots.setAttribute('d', loaderSpikeBallPath(spikeTips, SPIKE_BALL_R))
-  eye.knotsLight.setAttribute('d', loaderSpikeBallPath(spikeTips.map(spikeBallHighlightCenter), SPIKE_BALL_R * SPIKE_BALL_HIGHLIGHT_FRAC))
-  eye.stalkBody.setAttribute('d', stalkPath)
+  eye.stalkBody.setAttribute('d', taperedPath(stalk, STALK_SEGMENT_W, STALK_SEGMENT_W * STALK_TIP_FRAC))
+  eye.stalkLight.setAttribute('d', taperedPath(stalk, STALK_SEGMENT_W * STALK_LIGHT_FRAC, STALK_SEGMENT_W * STALK_TIP_FRAC * STALK_LIGHT_FRAC))
   eye.eyeGroup.setAttribute('transform', `translate(${tip.x + EYE_R} ${tip.y})`)
   drawLoaderLid(lidClose)
   eye.pupil.setAttribute('cx', eye.motion.pupilX.toFixed(2))
@@ -617,13 +620,6 @@ function spikeTipFor(joint, index) {
   const sway = Math.sin(eye.time * STALK_WAVE_SPEED - SPIKE_SWAY_LAG - index * SPIKE_SWAY_JOINT_PHASE) * SPIKE_SWAY_AMP
   return { x: joint.x - SPIKE_LEAN_BACK + sway, y: joint.y + side * len }
 }
-//
-// Small lit spot toward the upper-left of a spike ball (same light as the stalk).
-//
-function spikeBallHighlightCenter(tip) {
-  const d = SPIKE_BALL_R * SPIKE_BALL_HIGHLIGHT_OFFSET
-  return { x: tip.x - d, y: tip.y - d }
-}
 
 function linePath(a, b) {
   return `M${a.x.toFixed(1)} ${a.y.toFixed(1)} L${b.x.toFixed(1)} ${b.y.toFixed(1)}`
@@ -639,10 +635,27 @@ function loaderSpikeBallPath(spikeTips, r) {
   return spikeTips.map(p => circlePath(p.x, p.y, r)).join(' ')
 }
 
-function pointsToPath(points) {
-  return points
-    .map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
-    .join(' ')
+//
+// A line through points as a band `w0` thick at its first point tapering
+// to `w1` at its last, both its ends rounded (half rounds about them).
+//
+function taperedPath(points, w0, w1) {
+  const n = points.length
+  const left = []
+  const right = []
+  for (let i = 0; i < n; i++) {
+    const a = points[Math.max(0, i - 1)]
+    const b = points[Math.min(n - 1, i + 1)]
+    const long = Math.hypot(b.x - a.x, b.y - a.y) || 1
+    const half = (w0 + (w1 - w0) * i / Math.max(1, n - 1)) * HALF
+    const nx = -(b.y - a.y) / long * half
+    const ny = (b.x - a.x) / long * half
+    left.push(`${(points[i].x + nx).toFixed(1)} ${(points[i].y + ny).toFixed(1)}`)
+    right.unshift(`${(points[i].x - nx).toFixed(1)} ${(points[i].y - ny).toFixed(1)}`)
+  }
+  const r0 = (w0 * HALF).toFixed(2)
+  const r1 = (w1 * HALF).toFixed(2)
+  return `M${left.join(' L')} A${r1} ${r1} 0 0 0 ${right[0]} L${right.join(' L')} A${r0} ${r0} 0 0 0 ${left[0]} Z`
 }
 
 function stalkYAt(x) {

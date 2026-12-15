@@ -2,6 +2,7 @@ import { FOREST_PAL, forestRgb } from './forest-palette.js'
 import { GROUND_LAYER_FRACS, groundEarthLayersColor } from './forest-earth-band.js'
 import { forestUndergroundLargeFeatureAlpha, forestUndergroundSmallDetailAlpha } from './forest-atmosphere.js'
 import { buildRockVertices, drawRockToCanvas } from '../../../utils/draw-rock.js'
+import { standsInFront } from '../../../utils/root-front.js'
 //
 // Buried decor of the forest earth band, shared by the forest level and the
 // menu backdrop: rocks, cracks, pebble clusters, hair-roots, fossils, slate
@@ -149,6 +150,12 @@ const UG_ELEMENT_MULTIPLY = 0.55
 const UG_ELEMENT_BLEND = 0.22
 const UG_SOIL_SEAM_BLEND = 0.05
 const COLOR_MAX = 255
+//
+// How far a buried picture may reach from its middle, of its bigger side
+// (turned, its corners reach past half of it): a root's picture is cut
+// for it where that much of it lies in its box (hideBehind).
+//
+const HALF_REACH = 0.75
 
 /**
  * Builds a random buried-decor layout for an earth band.
@@ -177,6 +184,25 @@ export function buildUndergroundSpec(layout) {
  */
 export function renderUndergroundSpec(ctx, spec, tones) {
   renderSpec(ctx, spec, tones)
+}
+
+/**
+ * Cuts out of a picture of the stalk-eyes' roots (`ctx` in world
+ * coordinates) what of them lies behind the buried stones and elements
+ * standing in front of them (utils/root-front.js) within a world box —
+ * as much as each shows at its depth: the band's own picture of it shows
+ * there, the root goes behind it.
+ * @param {CanvasRenderingContext2D} ctx - The roots' picture, world-translated
+ * @param {Object} spec - From buildUndergroundSpec() (the band's own)
+ * @param {{x1: number, y1: number, x2: number, y2: number}} box - World box it covers
+ */
+export function hideBehind(ctx, spec, box) {
+  const layout = spec.layout
+  ctx.save()
+  ctx.globalCompositeOperation = 'destination-out'
+  spec.pictureStones?.forEach(stone => inFront(stone, box) && paintUndergroundDecorAtDepth(ctx, layout, stone.y, true, () => drawPictureStone(ctx, stone)))
+  spec.elements?.forEach(element => inFront(element, box) && paintUndergroundDecorAtDepth(ctx, layout, element.y, true, () => drawElementPicture(ctx, element, element.canvas, element.w, element.h)))
+  ctx.restore()
 }
 
 /**
@@ -781,27 +807,45 @@ function paintUndergroundWarmPebbles(ctx, layout, pebbles, tones) {
 // Pictured buried stones, fading with depth like the other large masses.
 //
 function paintUndergroundPictureStones(ctx, layout, stones) {
-  stones?.forEach(stone => paintUndergroundDecorAtDepth(ctx, layout, stone.y, true, () => {
-    ctx.save()
-    ctx.imageSmoothingQuality = 'high'
-    ctx.translate(stone.x, stone.y)
-    stone.mirror && ctx.scale(-1, 1)
-    ctx.drawImage(stone.canvas, -stone.w / 2, -stone.h / 2, stone.w, stone.h)
-    ctx.restore()
-  }))
+  stones?.forEach(stone => paintUndergroundDecorAtDepth(ctx, layout, stone.y, true, () => drawPictureStone(ctx, stone)))
+}
+function drawPictureStone(ctx, stone) {
+  ctx.save()
+  ctx.imageSmoothingQuality = 'high'
+  ctx.translate(stone.x, stone.y)
+  stone.mirror && ctx.scale(-1, 1)
+  ctx.drawImage(stone.canvas, -stone.w / 2, -stone.h / 2, stone.w, stone.h)
+  ctx.restore()
 }
 //
 // The elements, each in the soil colour of its depth.
 //
 function paintUndergroundElements(ctx, layout, elements) {
   elements?.forEach(element => paintUndergroundDecorAtDepth(ctx, layout, element.y, true, () => {
-    ctx.save()
-    ctx.translate(element.x, element.y)
-    ctx.rotate(element.angle)
-    element.mirror && ctx.scale(-1, 1)
-    ctx.drawImage(soilTintedPicture(element.canvas, element.w, element.h, soilColorAt(layout, element.y)), -element.w / 2, -element.h / 2)
-    ctx.restore()
+    const tinted = soilTintedPicture(element.canvas, element.w, element.h, soilColorAt(layout, element.y))
+    drawElementPicture(ctx, element, tinted, tinted.width, tinted.height)
   }))
+}
+//
+// An element drawn as `img` (tinted with the soil at its own size, or its
+// picture as it is at the element's, to cut its shape out), turned and
+// mirrored as it lies.
+//
+function drawElementPicture(ctx, element, img, w, h) {
+  ctx.save()
+  ctx.translate(element.x, element.y)
+  ctx.rotate(element.angle)
+  element.mirror && ctx.scale(-1, 1)
+  ctx.drawImage(img, -element.w / 2, -element.h / 2, w, h)
+  ctx.restore()
+}
+//
+// Whether a buried picture (a stone, an element) stands in front of the
+// roots and reaches into a world box.
+//
+function inFront(thing, box) {
+  const reach = Math.max(thing.w, thing.h) * HALF_REACH
+  return thing.x + reach > box.x1 && thing.x - reach < box.x2 && thing.y + reach > box.y1 && thing.y - reach < box.y2 && standsInFront(thing.x, thing.y)
 }
 //
 // The soil's colour at world Y: the stratum there (the strata's heights are

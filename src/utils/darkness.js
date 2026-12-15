@@ -1,5 +1,6 @@
 import * as BakeCache from './bake-cache.js'
 import { parseHex, vecLen } from './helper.js'
+import { isTouchDevice } from './touch-input.js'
 //
 // A dark place in a level, and the small lights that show what is in it —
 // as many as there are (every glowing aphid a little lamp of its own).
@@ -12,7 +13,7 @@ import { parseHex, vecLen } from './helper.js'
 // texture (MAP_STEP world px a texel: cover, depth, soil — a data map,
 // never seen, so no film grain on it).
 // Every frame the light there is worked out on the GPU into a framebuffer
-// STEP world px a texel, fixed to the world's grid (no swimming as the
+// STEP world px a texel (TOUCH_STEP on a phone or tablet), fixed to the world's grid (no swimming as the
 // camera moves) and FB_PAD texels past the view — as how much of the dark
 // is left (its transmission, per colour channel):
 // - first all of it unlit (START_SHADER: the dark all left);
@@ -107,6 +108,14 @@ const MAX_BATCHES = 8
 const MAX_SHADES = 32
 const LIST_ROOM = 4
 const STEP = 4
+//
+// On a phone or tablet the light is worked out TOUCH_STEP world px a
+// texel: its passes cost the GPU by their texels times the lights by (a
+// glowing aphid each), and a tablet fell to 40 fps where many of them
+// gathered (the chamber, by the pool); the light is soft, its grid is
+// not seen.
+//
+const TOUCH_STEP = 8
 const MAP_STEP = 4
 const FB_PAD = 2
 const OCCLUDE = 12
@@ -574,7 +583,9 @@ function shadeBuffer(k) {
   return shadeBuffersFor.get(k)
 }
 function makeBuffer(k) {
-  const fb = k.makeCanvas(Math.ceil(k.width() / STEP) + FB_PAD * 2 + 1, Math.ceil(k.height() / STEP) + FB_PAD * 2 + 1)
+  const step = isTouchDevice() ? TOUCH_STEP : STEP
+  const fb = k.makeCanvas(Math.ceil(k.width() / step) + FB_PAD * 2 + 1, Math.ceil(k.height() / step) + FB_PAD * 2 + 1)
+  fb.step = step
   const tex = fb.fb.tex
   const gl = tex.ctx.gl
   tex.bind()
@@ -826,10 +837,11 @@ function prepare(inst) {
   const y2 = Math.min(view.bottom, a.y + a.h)
   if (x2 <= x1 || y2 <= y1) return false
   const fb = inst.fb
-  const ox = Math.floor(view.left / STEP) * STEP - FB_PAD * STEP
-  const oy = Math.floor(view.top / STEP) * STEP - FB_PAD * STEP
-  const spanW = fb.width * STEP
-  const spanH = fb.height * STEP
+  const step = fb.step
+  const ox = Math.floor(view.left / step) * step - FB_PAD * step
+  const oy = Math.floor(view.top / step) * step - FB_PAD * step
+  const spanW = fb.width * step
+  const spanH = fb.height * step
   setShades(inst)
   inst.count = setLights(inst, view, tex, (ox - a.x) / a.w, (oy - a.y) / a.h, spanW / a.w, spanH / a.h)
   fb.draw(inst.paint)

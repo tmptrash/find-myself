@@ -38,6 +38,7 @@ const INSTALL_HINT_FACE_ALPHA = 0.6
 const BTN_BORDER_W = 2
 const BTN_LABEL_CONTOUR_PX = 1
 const BTN_GRAIN_TILE = 64
+const FULLSCREEN_OPTS = { navigationUI: 'hide' }
 const BTN_GRAIN_SEED = 9200
 const grainTileUrls = new Map()
 //
@@ -324,12 +325,15 @@ function canRequestFullscreen() {
 }
 //
 // The page's root goes fullscreen (the browser may refuse: no tap, or a
-// browser without it — then nothing changes); the outcome counted.
+// browser without it — then nothing changes); the outcome counted. The
+// system's navigation bar goes too (FULLSCREEN_OPTS): left to the browser,
+// some Android phones kept its place, a strip of the window's colour under
+// the game.
 //
 function requestPageFullscreen() {
   const target = document.documentElement
   requests.asked++
-  const request = target.requestFullscreen?.() ?? target.webkitRequestFullscreen?.()
+  const request = target.requestFullscreen?.(FULLSCREEN_OPTS) ?? target.webkitRequestFullscreen?.()
   request?.then?.(noteGranted, noteRefused)
 }
 function noteGranted() {

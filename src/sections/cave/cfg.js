@@ -652,6 +652,22 @@ export const CAVE_CFG = {
       crouch: 34
     },
     //
+    // A rushed hunt (the hero in its dark, cave-level.js): as stalk, but as
+    // fast as he runs — quick hands, long strides, short rests between.
+    //
+    rush: {
+      speed: 250,
+      follow: 10,
+      holds: 3,
+      reaches: 3,
+      stepGap: 0.04,
+      reachTime: [0.12, 0.22],
+      reachSpeed: 1300,
+      lead: 90,
+      stride: 120,
+      crouch: 34
+    },
+    //
     // Holds: at least minSupport hands hold on while another steps (and a
     // hand steps on only after holding minHold s), sought within search
     // px of where a hand wants to hold; a hold within gap px of another

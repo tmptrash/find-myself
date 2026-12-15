@@ -338,7 +338,9 @@ const HAGGY_FREE = 0.5
 // or takes a step or two, gives nothing away until it touches him. While
 // its corridor is dark (the climber kept in its pen: darkLift under
 // HAGGY_FREE) it takes him every time (prey.always) — fed or not, letting
-// whatever it eats go for him; once the aphids have come over the mound
+// whatever it eats go for him — and feels him anywhere in its own dark
+// (Layout.HAGGY_DARK: prey.felt), still or running, and rushes at him there as fast as he runs
+// (Haggy.rush); once the aphids have come over the mound
 // and lit the corridor it feeds as it does everywhere: fed, it lets him
 // be for a while.
 //
@@ -1089,7 +1091,7 @@ function build(k) {
     haggyCtx: { view: { left: 0, top: 0, right: 0, bottom: 0 }, prey: [], onEat: null, beings: [], poles: [], onSeize: null, onJaws: null, onBite: null, onDrop: null, onGrip: null },
     beastAt: { x: 0, y: 0 },
     haggyHeld: null,
-    heroPrey: { kind: PREY_HERO, ahead: 0, mouthful: false, tremor: false, shake: false, first: true, always: true },
+    heroPrey: { kind: PREY_HERO, ahead: 0, mouthful: false, tremor: false, shake: false, first: true, always: true, felt: false },
     stepsInRow: 0,
     stepAt: -Infinity,
     landAt: -Infinity,
@@ -2751,7 +2753,7 @@ function blindGuard(inst, atOnce) {
 //
 function createStone(inst) {
   const kept = get(KEY_PIT_STONE, null)
-  const stone = Stone.create({ k: inst.k, mouths: Eco.pitMouths(inst.eco), x: typeof kept === 'number' ? kept : undefined })
+  const stone = Stone.create({ k: inst.k, mouths: Eco.pitMouths(inst.eco), x: typeof kept === 'number' ? kept : undefined, held: !inst.pitDry })
   inst.stoneSaved = Math.round(stone.x)
   return stone
 }
@@ -2897,11 +2899,12 @@ function onPitChew(inst, x, y) {
 }
 //
 // The woodlice in the pit have gnawed its stalk-eye's roots through: it
-// is dead for good (kept).
+// is dead for good (kept), and the stone may be taken on past the pit.
 //
 function onPitGnawed(inst) {
   if (inst.pitDry) return
   inst.pitDry = true
+  Stone.letPast(inst.stone)
   set(KEY_PIT_DRY, true)
 }
 //
@@ -3806,7 +3809,8 @@ function settleOnStep(inst, char) {
 //
 // Run after the hero's own move each frame (his own update, so he is
 // never drawn in the rock): back out of a wall's broken face (the side
-// walls', the depths' right wall's: Platform.depthsWallX — moveBack),
+// walls', the depths' right wall's: Platform.depthsWallX — moveBack; the
+// tongue's underside over the prong: Layout.prongWallX),
 // and wading, back into the pool's water (see WADE_DEEP) — only while he
 // is in play (not sinking in the lake with no body, dead, nor in the
 // trumpet). His middle is his X, not his hitbox's (that shifts a few px as
@@ -3820,7 +3824,7 @@ function keepOffWalls(inst, char) {
   const mid = char.pos.x
   const top = box.pos.y
   const bottom = top + box.height
-  const left = Layout.wallFaceOver(-1, top, bottom) - WALL_TOUCH + half
+  const left = Math.max(Layout.wallFaceOver(-1, top, bottom) - WALL_TOUCH, Layout.prongWallX(top, bottom)) + half
   const right = Math.min(Layout.wallFaceOver(1, top, bottom), Platform.depthsWallX(mid + half, top, bottom)) + WALL_TOUCH - half
   let x = Math.max(left, Math.min(right, mid))
   const pool = inst.pool
@@ -4289,6 +4293,7 @@ function updateHaggy(inst, food) {
   const now = inst.k.time()
   inst.heroPrey.shake = now - inst.landAt <= HERO_LAND_SHAKE || (inst.stepsInRow >= HERO_TREMOR_STEPS && now - inst.stepAt <= HERO_STEP_ROW)
   inst.heroPrey.always = inst.darkLift < HAGGY_FREE
+  inst.heroPrey.felt = inst.heroPrey.always && inHaggyDark(heroFor(inst, Layers.LAYER.HAGGY))
   HaggyPrey.setBeing(ctx.beings, 0, heroFor(inst, Layers.LAYER.HAGGY), BEING_HERO_R, inst.heroPrey)
   const runners = eats && shows(inst, Layers.LAYER.RUNNERS)
   for (let i = 0; i < inst.runners.length; i++) HaggyPrey.setBeing(ctx.beings, i + 1, runners && Runner.isAbout(inst.runners[i]) ? inst.runners[i].pos : null, HaggyPrey.RUNNER_R, inst.runnerPrey[i])
@@ -4301,7 +4306,16 @@ function updateHaggy(inst, food) {
   for (let i = 0; i < ctx.poles.length; i++) ctx.poles[i].live = shows(inst, Layers.LAYER.STALK_EYE) && !inst.stalkEyes[i].hidden && !StalkEye.preyOf(inst.stalkEyes[i])
   HaggyPrey.onUpdateDare(inst.haggyDare, inst.k.dt(), inst.haggy, inst.runners)
   Haggy.keepWithin(inst.haggy, inst.darkLift >= HAGGY_FREE ? null : Layout.HAGGY_PEN)
+  Haggy.rush(inst.haggy, inst.heroPrey.felt)
   Haggy.onUpdate(inst.haggy, ctx)
+}
+//
+// Whether the hero is in the climber's own dark (Layout.HAGGY_DARK): while
+// it lasts it feels him there wherever he is, still or not.
+//
+function inHaggyDark(at) {
+  const box = Layout.HAGGY_DARK
+  return Boolean(at) && at.x >= box.x1 && at.x <= box.x2 && at.y >= box.y1 && at.y <= box.y2
 }
 //
 // Whether a grasshopper is told to the climber: about, and within

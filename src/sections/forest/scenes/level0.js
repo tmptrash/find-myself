@@ -6839,11 +6839,13 @@ function isForestHeroUnseen(inst) {
   return BudCine.isHeroUnseen(inst.budCine)
 }
 //
-// While Valera's film takes the camera away from the hero nothing in the level
-// can hurt him (the centipede, the lake, the island flower, the spikes).
+// While Valera's film takes the camera away from the hero — leaving him, on
+// the bud and coming back — nothing in the level can hurt him (the
+// centipede, the lake, the island flower, the spikes): he is not on the
+// screen.
 //
 function isForestHeroShielded(inst) {
-  return BudCine.isHeroShielded(inst.budCine)
+  return BudCine.isHeroUnseen(inst.budCine)
 }
 function forestPredatorCanHuntHero(inst) {
   const char = inst.heroInst?.character

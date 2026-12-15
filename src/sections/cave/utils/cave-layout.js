@@ -501,10 +501,12 @@ export const CORRIDOR_LEFT_END = { on: 'passage', x: SHAFT_X }
 //
 // Till the aphids come by the chamber's stalk-eye into the corridor and
 // light it (cave-level.js: its dark lifted HAGGY_FREE), the climber keeps
-// to the corridor between the right thorn shooter and that stalk-eye's
-// mound (cave-haggy.js keepWithin), from over its ceiling down to its floor.
+// to the corridor between the left thorn shooter and that stalk-eye's
+// mound (cave-haggy.js keepWithin), from over its ceiling down to its
+// floor: all of the dark between the thorn shooters is its (penned from
+// the right one on, it never came there, and the hero ran through it).
 //
-export const HAGGY_PEN = { x1: THORN_SHOOTERS[1].x, x2: GUARD_EYE_X, y1: 1250, y2: 2000 }
+export const HAGGY_PEN = { x1: THORN_SHOOTERS[0].x, x2: GUARD_EYE_X, y1: 1250, y2: 2000 }
 //
 // The dark corridor past the chamber's stalk-eye (to the corridor's left
 // end, from over its ceiling down to its floor): killed in it, the hero
@@ -513,6 +515,14 @@ export const HAGGY_PEN = { x1: THORN_SHOOTERS[1].x, x2: GUARD_EYE_X, y1: 1250, y
 // (cave-level.js).
 //
 export const DARK_CORRIDOR = { x1: 0, x2: GUARD_EYE_X, y1: 1250, y2: 2050, comebackX: GUARD_EYE_X - 200, on: 'passage' }
+//
+// The climber's own dark: in its pen from the left thorn shooter to
+// HAGGY_DARK_SPARE px short of where the hero comes back by the mound —
+// while the corridor is dark it feels him anywhere in there and rushes at
+// him (cave-level.js); by the mound he may wait for the aphids' light.
+//
+const HAGGY_DARK_SPARE = 120
+export const HAGGY_DARK = { x1: HAGGY_PEN.x1, x2: DARK_CORRIDOR.comebackX - HAGGY_DARK_SPARE, y1: HAGGY_PEN.y1, y2: HAGGY_PEN.y2 }
 //
 // The woodlice's pens (cave-eco.js): in each, `count` woodlice live,
 // crawl to and fro along it and never go past its ends — nor up a wall.
@@ -664,6 +674,16 @@ export const SEEP_SPOTS = [3815, 3905, 3990, 4075, 4250].map(x => ({ x, on: 'pas
 // the tip and off it; going left he passes it by.
 //
 export const SLUG = { on: 'prong', x1: 2750, x2: PRONG.x2 + 2, push: 1 }
+//
+// The prong's left end lies deep in the tongue's mass: walking left along
+// its top the hero went into that mass and fell through it down to the
+// corridor. Over the prong (his feet from PRONG_WALL.up px over its top to
+// PRONG_WALL.down px under it) his body's left side is kept right of where
+// the tongue's underside (TONGUE_UNDER, read every px along the prong:
+// PRONG_UNDER) comes down to his head (prongWallX).
+//
+const PRONG_WALL = { up: 220, down: 40 }
+const PRONG_UNDER = Array.from({ length: PRONG.x2 - PRONG.x1 + 1 }, (_, i) => easedAt(TONGUE_UNDER, PRONG.x1 + i))
 //
 // A cluster of glowing mushrooms on the prong (cave-glow-shroom.js),
 // left of where the slug creeps (SLUG.x1): `h` px tall, their light the
@@ -1072,6 +1092,19 @@ export function wallFaceOver(side, y1, y2) {
   let face = side < 0 ? leftWallX(y2) : rightWallX(y2)
   for (let y = y1; y < y2; y += FACE_SAMPLE) face = side < 0 ? Math.max(face, leftWallX(y)) : Math.min(face, rightWallX(y))
   return face
+}
+
+/**
+ * Where the hero's left side is kept over the prong: right of where the
+ * tongue's underside comes down to his head (see PRONG_WALL).
+ * @param {number} top - World Y of his head
+ * @param {number} feet - World Y of his feet
+ * @returns {number} World X (-Infinity: he is not over the prong)
+ */
+export function prongWallX(top, feet) {
+  if (feet < PRONG.top - PRONG_WALL.up || feet > PRONG.top + PRONG_WALL.down) return -Infinity
+  const i = PRONG_UNDER.findIndex(y => y <= top)
+  return i < 0 ? -Infinity : PRONG.x1 + i
 }
 //
 // A value along knots ([at, value], `at` rising) at `at`: eased between

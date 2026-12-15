@@ -6,8 +6,7 @@ import * as PropellerBud from '../components/propeller-bud.js'
 // the camera leaves the hero for it, stays HOLD_SEC with it and comes back.
 // While the bud flies the hero is on his own like any other time; from the
 // camera leaving him until it is back the level's creatures do not see him
-// (see isHeroUnseen), and only while it is leaving him he cannot be hurt by
-// anything (isHeroShielded).
+// and nothing can hurt him (see isHeroUnseen): he is not on the screen.
 //
 // The camera flies like one held in hands: over TRAVEL_SEC it eases into the
 // flight, reaches its top speed at the half way point between the hero and the
@@ -82,22 +81,13 @@ export function onUpdate(inst, dt, heroAlive) {
 
 /**
  * True from the camera leaving the hero for the landed bud until it is back
- * on him (not while the bud flies).
+ * on him (not while the bud flies): the level's creatures do not see him
+ * and nothing in it may hurt him.
  * @param {Object|null} inst - Film inst
  * @returns {boolean}
  */
 export function isHeroUnseen(inst) {
   return Boolean(inst) && inst.phase !== PHASE.IDLE && inst.phase !== PHASE.FLY
-}
-
-/**
- * True while the camera is leaving the hero for the landed bud: nothing in the
- * level may hurt him then.
- * @param {Object|null} inst - Film inst
- * @returns {boolean}
- */
-export function isHeroShielded(inst) {
-  return Boolean(inst) && inst.phase === PHASE.LEAVE
 }
 
 /**

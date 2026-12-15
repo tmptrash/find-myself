@@ -10,6 +10,12 @@ import { isTouchDevice } from './touch-input.js'
 //
 const RESIZE_DEBOUNCE_MS = 280
 //
+// After a fullscreen change the window's size is looked at again at once
+// and FULLSCREEN_SETTLE_MS later: some Android phones tell the new size
+// late or never by a resize, and the game stayed laid out for the old one.
+//
+const FULLSCREEN_SETTLE_MS = 700
+//
 // A level loading holds reboots off (reboot-hold.js): a resize meanwhile is
 // looked at again every HELD_RETRY_MS, under the cover, till it is through.
 //
@@ -66,6 +72,12 @@ export function installWindowResizeReboot() {
   lastH = window.innerHeight
   window.addEventListener('resize', onWindowResize)
   window.addEventListener('orientationchange', onWindowResize)
+  document.addEventListener('fullscreenchange', onFullscreenChange)
+  document.addEventListener('webkitfullscreenchange', onFullscreenChange)
+}
+function onFullscreenChange() {
+  onWindowResize()
+  setTimeout(onWindowResize, FULLSCREEN_SETTLE_MS)
 }
 
 function onWindowResize() {

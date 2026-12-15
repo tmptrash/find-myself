@@ -80,6 +80,14 @@ const EAT = SENSE.eat
  */
 export const MOOD = { EXPLORE: 'explore', STALK: 'stalk', INVESTIGATE: 'investigate' }
 const MOOD_CFG = { [MOOD.EXPLORE]: C.explore, [MOOD.STALK]: C.stalk, [MOOD.INVESTIGATE]: C.investigate }
+//
+// Hunting while the level says it rushes (rush: the hero in its dark), it
+// goes at C.rush's gait instead of C.stalk's — as fast as he runs: at its
+// hunting pace he ran by under it and away before it ever came near — and
+// minds nothing but the prey it takes always (it took a newt on its way,
+// let it go for him, took it again, and never came).
+//
+const RUSH_CFG = C.rush
 const STATE = { HOLD: 'hold', REACH: 'reach', FREE: 'free', CARRY: 'carry' }
 const HOOK_FROM = 70
 //
@@ -562,6 +570,7 @@ export function create(cfg) {
     glanceSide: 1,
     avoid: { x: 0, y: 0, r: 0, cost: AVOID.cost, until: 0 },
     within: null,
+    rush: false,
     waterAt: -Infinity,
     deafUntil: 0,
     fedUntil: 0,
@@ -637,7 +646,7 @@ export function create(cfg) {
  * @param {{left: number, top: number, right: number, bottom: number}} ctx.view - Visible world rect
  * @param {Array<{x: number, y: number}>} ctx.prey - Small prey its claws may snatch (the fireflies)
  * @param {Function} ctx.onEat - Called with a small prey it snatched
- * @param {Array<{x: number, y: number, r: number, live: boolean, prey: Object|null}>} ctx.beings - The living things about (their bodies' middles and radii; live: about right now; prey: what the level knows it by — its `ahead`: how far it reaches on from where it is gripped, px (see aheadOf for its `long` and `least`); `bites`: how many bites it takes to eat (eat.bites when it does not say); `deep`, `back`: how far its hand pushes it into the mouth for a bite and draws it back from it to chew (px; eat.deep, eat.back when it does not say); `mouthful`: small enough to be pushed into the mouth; `tremor`: its running shakes the rock, felt from afar; `shake`: it shakes the rock right now, however it moves (the level sets it); `first`: its first quarry, whose tremor beats any other; `always`: it is taken whenever it is felt (the level sets it) — fed or not, and a meal of anything else is let go for it — null for what it cannot eat): what it may touch
+ * @param {Array<{x: number, y: number, r: number, live: boolean, prey: Object|null}>} ctx.beings - The living things about (their bodies' middles and radii; live: about right now; prey: what the level knows it by — its `ahead`: how far it reaches on from where it is gripped, px (see aheadOf for its `long` and `least`); `bites`: how many bites it takes to eat (eat.bites when it does not say); `deep`, `back`: how far its hand pushes it into the mouth for a bite and draws it back from it to chew (px; eat.deep, eat.back when it does not say); `mouthful`: small enough to be pushed into the mouth; `tremor`: its running shakes the rock, felt from afar; `shake`: it shakes the rock right now, however it moves (the level sets it); `first`: its first quarry, whose tremor beats any other; `felt`: it is felt wherever it is, still or not, from any way off (the level sets it); `always`: it is taken whenever it is felt (the level sets it) — fed or not, and a meal of anything else is let go for it — null for what it cannot eat): what it may touch
  * @param {Array<{pts: Array<{x: number, y: number}>, live: boolean, who: *}>} [ctx.poles] - Poles its hands may take hold of as it goes by (a stalk-eye's stalk: its joints from its foot up, as they stand now; `live`: it may be held now; `who`: whose it is, for holdsPole) — the same records every frame
  * @param {(x: number, y: number) => void} [ctx.onGrip] - A hand has taken a hold there (to be heard)
  * @param {(prey: Object) => void} ctx.onSeize - A hand has caught this prey: it is the climber's now (gone from the world, drawn in the hand)
@@ -748,6 +757,16 @@ export function onDrawBehind(inst) {
  */
 export function keepWithin(inst, box) {
   inst.within = box
+}
+
+/**
+ * Makes it rush its hunts (C.rush's gait: as fast as the hero) or hunt at
+ * its own pace again.
+ * @param {Object} inst - Climber instance
+ * @param {boolean} on - Whether it rushes
+ */
+export function rush(inst, on) {
+  inst.rush = on
 }
 
 /**
@@ -1046,7 +1065,7 @@ function settle(inst, node) {
   for (let i = 0; i < inst.arms.length; i++) {
     const arm = inst.arms[i]
     shoulderOf(inst, arm)
-    if (inst.anchored < MOOD_CFG[inst.mood].holds && findHold(inst, arm, node.x, node.y)) {
+    if (inst.anchored < moodCfg(inst).holds && findHold(inst, arm, node.x, node.y)) {
       anchorAt(inst, arm, arm.to)
       inst.anchored++
     } else {
@@ -1203,7 +1222,7 @@ function lookAbout(inst, dt) {
 // aside at a tremor.)
 //
 function updateTravel(inst, dt) {
-  const m = MOOD_CFG[inst.mood]
+  const m = moodCfg(inst)
   if (inst.restFor > 0) {
     inst.restFor -= dt
     inst.restFor <= 0 && (inst.wantWay = true)
@@ -1315,7 +1334,7 @@ function supportShare(inst, m) {
 function giveUp(inst) {
   inst.stuckFor = 0
   if (inst.mood === MOOD.STALK) return inst.target.touched ? arrive(inst) : wanderOff(inst)
-  const m = MOOD_CFG[inst.mood]
+  const m = moodCfg(inst)
   shun(inst, inst.body.x + inst.frame.dx * m.lead, inst.body.y + inst.frame.dy * m.lead)
   inst.wantWay = true
 }
@@ -1326,7 +1345,7 @@ function shun(inst, x, y) {
   inst.avoid.until = inst.time + AVOID.time
 }
 function updatePause(inst, dt) {
-  const m = MOOD_CFG[inst.mood]
+  const m = moodCfg(inst)
   if (!m.pauseEvery) return
   if (inst.pauseFor > 0) {
     inst.pauseFor -= dt
@@ -1484,7 +1503,7 @@ function keptY(inst, y) {
 function moveBody(inst, dt) {
   const b = inst.body
   const v = inst.vel
-  const w = MOOD_CFG[inst.mood].follow
+  const w = moodCfg(inst).follow
   const e = Math.exp(-w * dt)
   const idle = inst.time * IDLE.hz * Math.PI * 2
   inst.standAt = standY(inst) + inst.sag
@@ -1768,7 +1787,7 @@ function swing(inst, arm, dt) {
 // one farthest behind the way it goes lets go.
 //
 function trimHolds(inst) {
-  if (countState(inst, STATE.HOLD) <= MOOD_CFG[inst.mood].holds) return
+  if (countState(inst, STATE.HOLD) <= moodCfg(inst).holds) return
   const f = inst.frame
   let pick = null
   let worst = -Infinity
@@ -2219,7 +2238,7 @@ function openWide(inst) {
 function planTick(inst, ctx) {
   senseTremor(inst)
   inst.wantWay && planWay(inst)
-  const m = MOOD_CFG[inst.mood]
+  const m = moodCfg(inst)
   dropLostHolds(inst)
   const settled = inst.speed <= m.speed * GAIT.settled
   settled && inst.reaching === 0 && trimHolds(inst)
@@ -2598,7 +2617,7 @@ function layPath(arm, lift) {
 // then the other.
 //
 function maybeProbe(inst) {
-  const m = MOOD_CFG[inst.mood]
+  const m = moodCfg(inst)
   let spare = inst.speed > MOVE_EPS ? 1 : 0
   for (let i = 0; i < inst.arms.length; i++) {
     const arm = inst.arms[i]
@@ -2634,7 +2653,7 @@ function feel(inst, arm, ctx) {
   const ty = arm.wy + arm.ay * tip
   if (Nav.inWater(Math.round(tx) | 0, Math.round(ty) | 0)) return touchWater(inst, arm)
   if (arm.state === STATE.REACH || inst.meal.arm) return
-  arm.probe.on && touchHold(inst, arm, tx, ty) && startReach(inst, arm, MOOD_CFG[inst.mood])
+  arm.probe.on && touchHold(inst, arm, tx, ty) && startReach(inst, arm, moodCfg(inst))
   for (let i = 0; i < ctx.prey.length; i++) {
     const prey = ctx.prey[i]
     if (arm.snap > 0 || vecLen(prey.x - tx, prey.y - ty) > GRAB_NEAR) continue
@@ -2900,7 +2919,7 @@ function senseTouch(inst) {
   const count = beings.length
   for (let j = 0; j < count; j++) {
     const b = beings[j]
-    if (!b.live || !b.prey || (dull && !b.prey.always)) continue
+    if (!b.live || !b.prey || ((dull || inst.rush) && !b.prey.always)) continue
     const arm = handOn(inst, b)
     if (!arm && !limbOn(inst, b) && !headOn(inst, b)) continue
     dropFor(inst, b.prey)
@@ -2949,7 +2968,8 @@ function headOn(inst, b) {
 // one it stalks already, else the nearest one — within tremor.reach px of
 // its head. It turns its head that way; and, unless it has just lost a
 // tremor or stalks prey it has touched (neither holds it back from its
-// first quarry), that one is noted and it stalks there.
+// first quarry), that one is noted and it stalks there. Prey the level
+// says it feels wherever it is (`felt`) it feels from any way off.
 //
 function senseTremor(inst) {
   const beings = inst.beings
@@ -2960,9 +2980,9 @@ function senseTremor(inst) {
   let felt = -1
   let best = SENSE.tremor.reach
   for (let j = 0; j < count; j++) {
-    if (dull && !beings[j].prey?.always) continue
+    if ((dull || inst.rush) && !beings[j].prey?.always) continue
     const d = tremorOf(inst, beings[j], j)
-    const rank = d < SENSE.tremor.reach ? rankOf(beings[j], j === kept, d) : d
+    const rank = d < SENSE.tremor.reach || (d < Infinity && beings[j].prey?.felt) ? rankOf(beings[j], j === kept, d) : d
     if (rank >= best) continue
     best = rank
     felt = j
@@ -3017,12 +3037,12 @@ function turnToward(inst, b, now) {
 //
 // How far off (px from its head) a living thing's tremor comes from —
 // Infinity for one that gives none: not about, and neither told to shake
-// the rock right now (`shake`) nor one whose running shakes it (`tremor`)
-// moving tremor.speed px/s or faster.
+// the rock right now (`shake`) or felt wherever it is (`felt`) nor one
+// whose running shakes it (`tremor`) moving tremor.speed px/s or faster.
 //
 function tremorOf(inst, b, j) {
   if (!b.live || !b.prey) return Infinity
-  if (!b.prey.shake && !(b.prey.tremor && vecLen(inst.beingVx[j], inst.beingVy[j]) >= SENSE.tremor.speed)) return Infinity
+  if (!b.prey.shake && !b.prey.felt && !(b.prey.tremor && vecLen(inst.beingVx[j], inst.beingVy[j]) >= SENSE.tremor.speed)) return Infinity
   return vecLen(b.x - inst.body.x, b.y - inst.body.y)
 }
 //
@@ -3086,18 +3106,26 @@ function strikeAt(inst, x, y, letGo) {
   inst.strikeAt = inst.time + STRIKE_GAP
 }
 //
+// The gait of its mood now: a rushed hunt's when it rushes (see RUSH_CFG).
+//
+function moodCfg(inst) {
+  return inst.rush && inst.mood === MOOD.STALK ? RUSH_CFG : MOOD_CFG[inst.mood]
+}
+//
 // Hunting, it strikes — at the prey within reach of a free hand (the
 // nearest one to the shoulder of a hand that could strike it: within
 // STRIKE_REACH of a limb, a straight way there clear), where that prey
 // will be in STRIKE_TIME s: close by, what it hunts is any prey, not only
 // the one it stalks — else at the spot it stalks. Fed, only at prey it
-// takes always.
+// takes always. Prey it takes always (prey.always) it strikes at with a
+// holding hand too, letting go (while enough others hold): going, most
+// of its hands hold on, and the hero ran by under it untouched.
 //
 function strikeHunting(inst) {
   const j = preyInReach(inst, inst.time < inst.fedUntil)
   if (j < 0) return strikeAt(inst, inst.target.x, inst.target.y, false)
   const b = inst.beings[j]
-  strikeAt(inst, b.x + inst.beingVx[j] * STRIKE_TIME, b.y + inst.beingVy[j] * STRIKE_TIME, false)
+  strikeAt(inst, b.x + inst.beingVx[j] * STRIKE_TIME, b.y + inst.beingVy[j] * STRIKE_TIME, Boolean(b.prey.always))
 }
 function preyInReach(inst, fed) {
   const beings = inst.beings
@@ -3105,11 +3133,12 @@ function preyInReach(inst, fed) {
   let best = REACH_MAX * STRIKE_REACH
   for (let j = 0; j < (beings?.length ?? 0); j++) {
     const b = beings[j]
-    if (!b.live || !b.prey || (fed && !b.prey.always)) continue
+    if (!b.live || !b.prey || ((fed || inst.rush) && !b.prey.always)) continue
     for (let i = 0; i < inst.arms.length; i++) {
       const arm = inst.arms[i]
       const d = vecLen(b.x - arm.sx, b.y - arm.sy)
-      if (arm.state !== STATE.FREE || arm.drag || d >= best || !isWayClear(arm.sx, arm.sy, b.x, b.y, 0)) continue
+      const ready = arm.state === STATE.FREE || (b.prey.always && arm.state === STATE.HOLD)
+      if (!ready || arm.drag || d >= best || !isWayClear(arm.sx, arm.sy, b.x, b.y, 0)) continue
       best = d
       pick = j
     }
@@ -3148,7 +3177,7 @@ function startStrike(inst, arm, x, y) {
   to.nx = -dx / d
   to.ny = -dy / d
   aimHand(arm, to.gx, to.gy, inst.hand.palm, to)
-  if (!startReach(inst, arm, MOOD_CFG[inst.mood])) return false
+  if (!startReach(inst, arm, moodCfg(inst))) return false
   arm.strike = true
   arm.reach.dur = STRIKE_TIME
   return true

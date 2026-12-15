@@ -1,9 +1,11 @@
 import { CFG } from '../../../cfg.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
+import * as BakeCache from '../../../utils/bake-cache.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from './cave-atlas.js'
 import * as Earth from './cave-earth.js'
+import * as Layout from './cave-layout.js'
 import * as Platform from './cave-platform.js'
 import * as Plants from './cave-plants.js'
 //
@@ -69,6 +71,8 @@ const SWAY_DT_MOST = 1 / 30
 const SWAY_SEED = 9700
 const BENT_INDICES = [0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4]
 const BENT_ROWS = 3
+const ATLAS_BAKE = 'front'
+const CELLS_BAKE = 'front-cells'
 let atlas = null
 const loadedFor = new WeakSet()
 
@@ -226,12 +230,32 @@ function cellLayer(cell) {
   return { canvas, ctx, x: cell.x, y: cell.y }
 }
 //
+// The atlas: kept between visits (ATLAS_BAKE its picture, CELLS_BAKE its
+// cells — each one's part, world rect and place on the picture — and the
+// perches; bake-cache.js), each cell given its stone or plant again in
+// the order they were laid out (the front stones, then the plants in
+// front of the hero, then those in the rock) — else painted.
+//
+function bakeAtlas() {
+  return keptAtlas() ?? paintAtlas()
+}
+function keptAtlas() {
+  const kept = BakeCache.json(Layout.BAKE_SCOPE, CELLS_BAKE)
+  const canvas = kept && BakeCache.image(Layout.BAKE_SCOPE, ATLAS_BAKE)
+  if (!canvas) return null
+  const lists = { [FRONT_PART.STONES]: Platform.frontStones(), [FRONT_PART.PLANTS]: Plants.frontPlants(), [FRONT_PART.ROCK_PLANTS]: Plants.inRock() }
+  const taken = { [FRONT_PART.STONES]: 0, [FRONT_PART.PLANTS]: 0, [FRONT_PART.ROCK_PLANTS]: 0 }
+  const cells = kept.cells.map(cell => ({ ...cell, [cell.part === FRONT_PART.STONES ? 'stone' : 'plant']: lists[cell.part][taken[cell.part]++] }))
+  cells.forEach(cell => quadOf(cell, canvas))
+  return { canvas, cells, perches: kept.perches, sways: swayBuckets(cells) }
+}
+//
 // Every front stone and plant in its own cell of one canvas (world px),
 // shaded toward the room's dark — then the plants painted into the rock,
 // as the terrain has them — and grained; each cell's world rect and
-// quad.
+// quad. Kept for the next visit (see keptAtlas).
 //
-function bakeAtlas() {
+function paintAtlas() {
   const cells = Platform.frontStones().map(stone => {
     const w = Math.ceil(Atlas.widthAt(stone.name, stone.h) * CELL_W_SHARE)
     const up = Math.ceil(stone.h * CELL_UP)
@@ -258,8 +282,13 @@ function bakeAtlas() {
   const perches = [...plantCells, ...rockCells].filter(cell => !cell.plant.turned && !cell.plant.hang).flatMap(cell => perchesOf(data, canvas.width, cell))
   cells.push(...plantCells, ...rockCells)
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
-  cells.forEach(cell => (cell.quad = { x: cell.ax / canvas.width, y: cell.ay / canvas.height, w: cell.w / canvas.width, h: cell.h / canvas.height }))
+  cells.forEach(cell => quadOf(cell, canvas))
+  BakeCache.keepImage(Layout.BAKE_SCOPE, ATLAS_BAKE, canvas)
+  BakeCache.keepJson(Layout.BAKE_SCOPE, CELLS_BAKE, { cells: cells.map(({ part, w, h, x, y, ax, ay }) => ({ part, w, h, x, y, ax, ay })), perches })
   return { canvas, cells, perches, sways: swayBuckets(cells) }
+}
+function quadOf(cell, canvas) {
+  cell.quad = { x: cell.ax / canvas.width, y: cell.ay / canvas.height, w: cell.w / canvas.width, h: cell.h / canvas.height }
 }
 //
 // The plants that sway (see STILL_KINDS) by the columns of the world they

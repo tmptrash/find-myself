@@ -71,6 +71,12 @@ const CEILING_REACH_Y = 720
 const FACE_TUCK = 8
 let submersionBottom = null
 let submersionEdge = null
+//
+// Whether every soil layer (the platforms', the room's) has been built in
+// this page — what stands in front of the roots in them is known only so
+// (Earth.hideBehind); taken from the bake store, none of them is built.
+//
+let soilLaid = false
 
 /**
  * Paints every solid part of the cave that reaches into a world rect,
@@ -106,6 +112,24 @@ export function releaseBakeInputs() {
   Earth.releaseLayers()
   Platform.releaseLayers()
   Atlas.release()
+}
+
+/**
+ * Cuts what stands in front of the roots out of a picture of them (see
+ * Earth.hideBehind) — every soil layer built first, once per page, when
+ * that has not happened yet (the level's bakes taken from the store).
+ * @param {CanvasRenderingContext2D} ctx - The roots' picture
+ * @param {number} ox - World X of its top-left
+ * @param {number} oy - World Y of its top-left
+ * @param {{x1: number, y1: number, x2: number, y2: number}} box - World box it covers
+ */
+export function hideBehindFronts(ctx, ox, oy, box) {
+  if (!soilLaid) {
+    soilLaid = true
+    Layout.PLATFORMS.forEach(p => Platform.layerOf(p))
+    roomLayers()
+  }
+  Earth.hideBehind(ctx, ox, oy, box)
 }
 
 /**

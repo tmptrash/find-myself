@@ -1,4 +1,5 @@
 import { createSeededRandom } from '../../../utils/seeded-random.js'
+import * as BakeCache from '../../../utils/bake-cache.js'
 import { parseHex } from '../../../utils/helper.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
@@ -104,6 +105,7 @@ const RGB = 3
 const HALF = 0.5
 const TAU = Math.PI * 2
 const FAR = 1e9
+const PICTURE_BAKE = 'backdrop'
 const layerFor = new WeakMap()
 let baked = null
 let painting = null
@@ -255,19 +257,24 @@ function axisPieces(view, world, look) {
 //
 // The picture of the whole world (once per page): the soil with its
 // stones, graded into its layers by how far each pixel lies from the soil
-// (or into it), film-grained.
+// (or into it), film-grained — kept between visits (PICTURE_BAKE,
+// bake-cache.js): taken from the store, it is not painted.
 //
 function picture() {
   while (!baked) paintNextStage()
   return baked
 }
 function paintNextStage() {
-  painting ??= paintPicture()
-  const step = painting.next()
-  if (step.done) {
-    baked = step.value
-    painting = null
+  if (!painting) {
+    baked = BakeCache.image(Layout.BAKE_SCOPE, PICTURE_BAKE)
+    if (baked) return
+    painting = paintPicture()
   }
+  const step = painting.next()
+  if (!step.done) return
+  baked = step.value
+  painting = null
+  BakeCache.keepImage(Layout.BAKE_SCOPE, PICTURE_BAKE, baked)
 }
 function* paintPicture() {
   const w = Math.ceil(Layout.WORLD_W / BAKE_DOWN)

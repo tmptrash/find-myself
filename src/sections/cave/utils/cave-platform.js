@@ -1,4 +1,5 @@
 import { createSeededRandom } from '../../../utils/seeded-random.js'
+import * as BakeCache from '../../../utils/bake-cache.js'
 import * as Atlas from './cave-atlas.js'
 import * as Earth from './cave-earth.js'
 import * as SoilDetail from './cave-soil-detail.js'
@@ -27,7 +28,14 @@ import * as Layout from './cave-layout.js'
 // a ground's layer then takes the soil's small life over it (clods, pits,
 // patches, faint layers, its lit top edge, the shade under it:
 // cave-soil-detail.js) — its solid pixels as they were.
+// What is read off the layers (each top's line, its big stones and the
+// stretches its stones take, a float's solid pixels) is kept between
+// visits (DATA_BAKE, bake-cache.js: keepBakes): read from the store, no
+// layer is built for it — only to be painted. The platforms are kept in
+// the order their layers were built (the big stones come out so).
 //
+const DATA_BAKE = 'platforms'
+
 const ART_PAD = 40
 //
 // A platform's soil is a world mass: what stands in front of the roots in
@@ -220,6 +228,8 @@ const bulges = new Map()
 const bigStones = new Map()
 const stoneSpans = new Map()
 const endShapes = new Map()
+const known = new Set()
+const store = { tried: false, read: false }
 
 /**
  * Paints a platform (its layer, built once per page) where it reaches into
@@ -258,7 +268,19 @@ export function layerOf(p) {
   float || surfaceStones(layer, p)
   layers.set(p.id, layer)
   boxes.set(p.id, { x1: layer.x, y1: layer.y, x2: layer.x + layer.canvas.width, y2: layer.y + layer.canvas.height })
+  known.add(p.id)
   return layer
+}
+
+/**
+ * Keeps what was read off the platforms' layers for the next visit (see
+ * DATA_BAKE) — once every platform's is known, and not when it was read
+ * from the store itself.
+ * @param {string} scope - The bake store's folder (Layout.BAKE_SCOPE)
+ */
+export function keepBakes(scope) {
+  if (store.read || known.size < Layout.PLATFORMS.length) return
+  BakeCache.keepJson(scope, DATA_BAKE, [...known].map(dataOf))
 }
 
 /**
@@ -279,6 +301,7 @@ export function releaseLayers() {
  * @returns {boolean}
  */
 export function isFloatAt(x, y) {
+  known.size < Layout.PLATFORMS.length && Layout.PLATFORMS.forEach(ensureData)
   const px = Math.round(x)
   const py = Math.round(y)
   for (const solid of floatSolids.values()) {
@@ -298,7 +321,7 @@ export function isFloatAt(x, y) {
  * @returns {number}
  */
 export function surfaceAt(p, x) {
-  surfaces.has(p.id) || layerOf(p)
+  ensureData(p)
   const surface = surfaces.get(p.id)
   const y = surface.tops[Math.round(x - surface.x0)]
   return y === undefined || Number.isNaN(y) ? baseAt(p, x) : y
@@ -311,7 +334,7 @@ export function surfaceAt(p, x) {
  * @returns {Array<{name: string, h: number, x: number, p: Object, surface: number, foot: number, flip: boolean, angle: number}>}
  */
 export function frontStones() {
-  Layout.PLATFORMS.forEach(p => layerOf(p))
+  Layout.PLATFORMS.forEach(ensureData)
   return [...bigStones.values()].flat()
 }
 
@@ -322,7 +345,7 @@ export function frontStones() {
  * @returns {Array<{x1: number, x2: number}>}
  */
 export function stoneSpansOn(p) {
-  layerOf(p)
+  ensureData(p)
   return stoneSpans.get(p.id) ?? []
 }
 
@@ -392,6 +415,46 @@ export function endFace(p, side) {
 export function baseAt(p, x) {
   const y = Layout.topAt(p, x) + Layout.profileNoise(x / TOP_WAVE_STRETCH, p.seed * TOP_WAVE_SEED_MUL) * TOP_WAVE
   return y + endRound(p, x, 1) - Layout.wallFillet(x, y, wallScale(p))
+}
+//
+// What is read off a platform's layer known (see DATA_BAKE): from the
+// store, the first time, if it was kept there — else by building it.
+//
+function ensureData(p) {
+  if (known.has(p.id)) return
+  store.tried || readStore()
+  known.has(p.id) || layerOf(p)
+}
+function readStore() {
+  store.tried = true
+  const kept = BakeCache.json(Layout.BAKE_SCOPE, DATA_BAKE)
+  if (!kept) return
+  kept.forEach(restoreData)
+  store.read = true
+}
+//
+// One platform's data as kept (NaN, which JSON has not, as null) and as
+// read back.
+//
+function dataOf(id) {
+  const surface = surfaces.get(id)
+  const solid = floatSolids.get(id)
+  return {
+    id,
+    x0: surface.x0,
+    tops: Array.from(surface.tops, y => (Number.isNaN(y) ? null : y)),
+    stones: bigStones.get(id)?.map(({ name, h, x, surface: at, foot, flip, angle }) => ({ name, h, x, surface: at, foot, flip, angle })) ?? null,
+    spans: stoneSpans.get(id) ?? null,
+    solid: solid ? { ...solid, cells: Array.from(solid.cells) } : null
+  }
+}
+function restoreData(entry) {
+  const p = Layout.PLATFORMS.find(q => q.id === entry.id)
+  surfaces.set(entry.id, { x0: entry.x0, tops: Float32Array.from(entry.tops, y => y ?? NaN) })
+  entry.stones && bigStones.set(entry.id, entry.stones.map(stone => ({ ...stone, p })))
+  entry.spans && stoneSpans.set(entry.id, entry.spans)
+  entry.solid && floatSolids.set(entry.id, { ...entry.solid, cells: Uint8Array.from(entry.solid.cells) })
+  known.add(entry.id)
 }
 //
 // Whether a layer's world rect and a world rect overlap.

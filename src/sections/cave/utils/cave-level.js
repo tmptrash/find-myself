@@ -7,6 +7,7 @@ import * as Sound from '../../../utils/sound.js'
 import * as CanvasBackdrop from '../../../utils/canvas-backdrop.js'
 import * as TouchControls from '../../../utils/touch-controls.js'
 import { set, get } from '../../../utils/progress.js'
+import * as BakeCache from '../../../utils/bake-cache.js'
 import { initTouchInput } from '../../../utils/touch-input.js'
 import { goToMenuAfterAssets } from '../../../utils/lesson-assets.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
@@ -48,6 +49,8 @@ import * as Giant from '../components/cave-giant.js'
 import * as Lurker from '../components/cave-lurker.js'
 import * as Haggy from '../components/cave-haggy.js'
 import * as HaggyPrey from './cave-haggy-prey.js'
+import * as HaggySolid from './cave-haggy-solid.js'
+import * as HaggyNav from './cave-haggy-nav.js'
 import * as HeldHero from '../components/cave-held-hero.js'
 import * as Pads from '../components/cave-pads.js'
 import * as Trumpet from '../components/cave-trumpet.js'
@@ -884,6 +887,8 @@ const WATER_STEPS_VOLUME = 0.42
 //
 // The level's bake inputs (cave-scene.js releaseBakeInputs) are let go this
 // long after it is built: its first frames have baked what bakes lazily.
+// Then too what was baked anew is kept for the next visit (bake-cache.js,
+// Layout.BAKE_SCOPE), and what was read from the store and not taken goes.
 //
 const BAKE_INPUTS_HOLD = 2
 //
@@ -1016,9 +1021,10 @@ export function create(k) {
   const mine = {}
   entry = mine
   k.onSceneLeave(() => leftEntry(mine))
-  const ready = Atlas.isLoaded() && hasPicture(EYE_ART.CAVE)
+  const store = BakeCache.open(Layout.BAKE_SCOPE)
+  const ready = Atlas.isLoaded() && hasPicture(EYE_ART.CAVE) && BakeCache.isOpen(Layout.BAKE_SCOPE)
   ready && build(k)
-  built = ready ? Promise.resolve() : Promise.all([Atlas.load(), EyeRootsArt.load(), loadPictures([EYE_ART.CAVE]), DreamBubble.load(DREAM_URL)]).then(() => entry === mine && inFrame(k, () => build(k)), err => entry === mine && inFrame(k, () => failed(err)))
+  built = ready ? Promise.resolve() : Promise.all([Atlas.load(), EyeRootsArt.load(), loadPictures([EYE_ART.CAVE]), DreamBubble.load(DREAM_URL), store]).then(() => entry === mine && inFrame(k, () => build(k)), err => entry === mine && inFrame(k, () => failed(err)))
 }
 
 /**
@@ -1341,9 +1347,9 @@ function build(k) {
   bindLeave(inst)
   //
   // Once every picture of the level is baked (some only on their first
-  // draw), what they were baked from goes.
+  // draw), what they were baked from goes, and what was baked is kept.
   //
-  k.wait(BAKE_INPUTS_HOLD, Scene.releaseBakeInputs)
+  k.wait(BAKE_INPUTS_HOLD, settleBakes)
 }
 //
 // Per-frame gameplay: hazards, lantern, creatures, ambience and camera.
@@ -3958,6 +3964,24 @@ function feelRunners(inst) {
     runner && runner.speed > 0 && StalkEye.alarm(eye, runner.pos.x, runner.pos.y)
     runner && StalkEye.touches(eye, runner.pos.x, runner.pos.y, RUNNER_TOUCH_R) && StalkEye.touchedBy(eye, runner)
   }
+}
+//
+// The level's bakes settled (see BAKE_INPUTS_HOLD): what was worked out
+// anew kept for the next visit (while what it was worked out from is
+// still in memory) and written; then their inputs let go, and what was
+// read from the store and not taken.
+//
+function settleBakes() {
+  const scope = Layout.BAKE_SCOPE
+  Platform.keepBakes(scope)
+  Surface.keepBakes(scope)
+  Ground.keepBakes(scope)
+  Plants.keepBakes(scope)
+  HaggySolid.keepBakes(scope)
+  HaggyNav.keepBakes(scope)
+  Scene.releaseBakeInputs()
+  BakeCache.release(scope)
+  BakeCache.save(scope)
 }
 //
 // The platform a creature's spot names; the spot with its foot on that

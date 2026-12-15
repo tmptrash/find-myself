@@ -146,10 +146,13 @@ const LOADER_BAR_CREEP_PER_SEC_BOOST = 20
 const LOADER_BAR_CATCHUP_GAIN = 1.6
 const LOADER_BAR_CATCHUP_MAX_PER_SEC = 45
 //
-// On hide the stalk first grows to its full length, holds a beat, then the
-// loader goes. The timeout covers a paused rAF (background tab).
+// On hide the stalk first grows to its full length — what is left of it
+// within LOADER_FINISH_SEC, never slower than LOADER_FINISH_PER_SEC (a load
+// that was quick ended with a long grow: most of the wait) —, holds a beat,
+// then the loader goes. The timeout covers a paused rAF (background tab).
 //
 const LOADER_FINISH_PER_SEC = 140
+const LOADER_FINISH_SEC = 0.25
 const LOADER_FINISH_HOLD_SEC = 0.15
 const LOADER_FINISH_TIMEOUT_SEC = 2
 const LOADER_Z_DEFAULT = '9999'
@@ -187,6 +190,13 @@ let hideWatcher = null
 let sharp = null
 let loaderHeld = false
 //
+// How long the last load took (lastLoadMs): from the loader coming on
+// screen — the page's start for the first, its loader there from the
+// first paint — till it went.
+//
+let loadFrom = 0
+let lastLoad = null
+//
 // Live SVG nodes and animation state of the loader eye: the forest's
 // (`eye`) or the cave's (`caveEye`), whichever the style asks for.
 //
@@ -198,6 +208,7 @@ let loaderStyle = LOADER_STYLE.FOREST
 // to cancel a pending hide and keep the same session going.
 //
 let loaderFinishing = false
+let finishRate = LOADER_FINISH_PER_SEC
 let loaderFinishWaiters = []
 let loaderHideToken = 0
 
@@ -250,6 +261,15 @@ export function setLevelBackdrop(section, source) {
   whole.height = source.clientHeight
   whole.getContext('2d').drawImage(source, 0, 0, whole.width, whole.height)
   sharp = whole.toDataURL(BACKDROP_TYPE, BACKDROP_QUALITY)
+}
+
+/**
+ * How long the last load took (ms: the loader on screen till it went;
+ * the first, from the page's start), null before the first one is over.
+ * @returns {number|null}
+ */
+export function lastLoadMs() {
+  return lastLoad
 }
 
 /**
@@ -309,6 +329,7 @@ export function showLoader(opts = {}) {
   // session: the pending hide is dropped and the stalk keeps its length.
   //
   const continuing = isLoaderVisible()
+  continuing || (loadFrom = performance.now())
   loaderHideToken++
   loaderFinishing = false
   loaderEl.style.display = 'flex'
@@ -463,6 +484,7 @@ export function showStartupError(error) {
 //
 function growStalkToEnd() {
   loaderFinishing = true
+  finishRate = Math.max(LOADER_FINISH_PER_SEC, (100 - loaderBarDisplayPct) / LOADER_FINISH_SEC)
   loaderBarReportedPct = 100
   startLoaderBarAnimation()
   const grown = new Promise(resolve => {
@@ -488,6 +510,7 @@ function finishHideLoader() {
   if (!loaderEl) return
   setLoaderPanelOverCrt(false)
   restoreLoaderDefaultBackdrop()
+  loaderEl.style.display === 'flex' && (lastLoad = performance.now() - loadFrom)
   loaderEl.style.display = 'none'
   document.querySelectorAll('canvas').forEach(canvas => {
     canvas.style.visibility = 'visible'
@@ -785,10 +808,10 @@ function loaderBarCreepCeilingPct() {
 //
 // Behind the last report the stalk catches up (bounded speed); past it, it
 // creeps toward the headroom ceiling and slows as it nears it, so it never
-// stops dead. A finish run grows it to the end at a fixed fast pace.
+// stops dead. A finish run grows it to the end fast (finishRate).
 //
 function stalkGrowthPerSec() {
-  if (loaderFinishing) return LOADER_FINISH_PER_SEC
+  if (loaderFinishing) return finishRate
   const gap = loaderBarReportedPct - loaderBarDisplayPct
   if (gap > 0) {
     return Math.min(LOADER_BAR_CATCHUP_MAX_PER_SEC,

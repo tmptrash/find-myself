@@ -1,3 +1,4 @@
+import * as BakeCache from './bake-cache.js'
 import { parseHex, vecLen } from './helper.js'
 //
 // A dark place in a level, and the small lights that show what is in it —
@@ -360,6 +361,7 @@ vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
  * @param {(group: number) => boolean} cfg.stills.shown - Whether a group's shadows are shown now
  * @param {() => {left: number, top: number, right: number, bottom: number}} cfg.getView - Visible world rect
  * @param {() => boolean} [cfg.isShown] - Whether it is drawn
+ * @param {string} [cfg.bakeScope] - The bake store's folder its map and still shadows are kept in between visits (bake-cache.js, under their sprites' names; none: not kept) — both opaque, kept to the bit
  * @param {string} [cfg.edge] - Its edge drawn over it in this colour (hex), to lay it out by (see EDGE_AT); none: not drawn
  * @param {() => boolean} [cfg.showEdge] - Whether that edge is drawn now (none: always)
  * @returns {Object} Darkness inst
@@ -427,8 +429,8 @@ export function create(cfg) {
   inst.shadow = { ...inst.multiply, shader: SHADOW_SHADER }
   inst.paint = () => paintLight(inst)
   inst.paintShade = () => paintShade(inst)
-  mapsFor.get(k)?.has(inst.mapName) || loadMap(k, inst.mapName, area)
-  inst.stills && !mapsFor.get(k).has(inst.stillName) && loadStills(k, inst.stillName, area, inst.stills.casters)
+  mapsFor.get(k)?.has(inst.mapName) || loadMap(k, inst.mapName, area, cfg.bakeScope)
+  inst.stills && !mapsFor.get(k).has(inst.stillName) && loadStills(k, inst.stillName, area, inst.stills.casters, cfg.bakeScope)
   inst.shadeFb && k.add([k.z(cfg.under), { draw: () => onDrawShadows(inst) }])
   k.add([k.z(cfg.z), { draw: () => onDraw(inst) }])
   return inst
@@ -585,8 +587,8 @@ function makeBuffer(k) {
 // The area's map (see the header), baked once a page, loaded once per
 // live k.
 //
-function loadMap(k, name, area) {
-  bakes.has(name) || bakes.set(name, bakeMap(area))
+function loadMap(k, name, area, scope) {
+  bakes.has(name) || bakes.set(name, keptMap(name, area, scope) ?? keptBake(scope, name, bakeMap(area)))
   k.loadSprite(name, bakes.get(name), { singular: true, filter: 'linear' })
   mapsFor.has(k) || mapsFor.set(k, new Set())
   mapsFor.get(k).add(name)
@@ -595,10 +597,31 @@ function loadMap(k, name, area) {
 // The still things' shadows (see the header), baked once a page with the
 // map's size and place, loaded once per live k.
 //
-function loadStills(k, name, area, casters) {
-  bakes.has(name) || bakes.set(name, bakeStills(area, casters()))
+function loadStills(k, name, area, casters, scope) {
+  bakes.has(name) || bakes.set(name, (scope && BakeCache.image(scope, name)) || keptBake(scope, name, bakeStills(area, casters())))
   k.loadSprite(name, bakes.get(name), { singular: true, filter: 'linear' })
   mapsFor.get(k).add(name)
+}
+//
+// A map as kept (see cfg.bakeScope): what is read off it worked out again
+// from its pixels, as bakeMap does; null when it was not kept.
+//
+function keptMap(name, area, scope) {
+  const canvas = scope ? BakeCache.image(scope, name, true) : null
+  if (!canvas) return null
+  const w = canvas.width
+  const h = canvas.height
+  const data = canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data
+  edges.set(area.id, edgeOf(area, data, w, h))
+  fields.set(area.id, { data, w, h })
+  return canvas
+}
+//
+// A baked map or still shadows kept for the next visit (with a scope).
+//
+function keptBake(scope, name, canvas) {
+  scope && BakeCache.keepImage(scope, name, canvas)
+  return canvas
 }
 function bakeStills(area, casters) {
   const w = Math.ceil(area.w / MAP_STEP)

@@ -36,6 +36,10 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 const HALL_GROW = 230
 const HALL_LINE = 1300
 export const WORLD_W = 4400
+//
+// The folder the level's bakes are kept in between visits (bake-cache.js).
+//
+export const BAKE_SCOPE = 'cave0'
 export const WORLD_H = 3150
 //
 // Invisible wall bodies along both edges; the painted earth is wider and

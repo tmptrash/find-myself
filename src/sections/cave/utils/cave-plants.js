@@ -1,4 +1,5 @@
 import { createSeededRandom } from '../../../utils/seeded-random.js'
+import * as BakeCache from '../../../utils/bake-cache.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from './cave-atlas.js'
 import * as Burrow from './cave-burrow.js'
@@ -435,7 +436,13 @@ const CLEAR = [
   ...Layout.SEEP_SPOTS.map(spot => ({ x: spot.x, r: DRIP_CLEAR, kitR: DRIP_CLEAR, on: [CEILING] })),
   { x: (SLUG_PRONG.x1 + SLUG_PRONG.x2) * HALF, r: (SLUG_PRONG.x2 - SLUG_PRONG.x1) * HALF + PRONG_END_CLEAR, kitR: (SLUG_PRONG.x2 - SLUG_PRONG.x1) * HALF + PRONG_END_CLEAR, on: [Layout.SLUG.on] }
 ]
+//
+// Every plant as placed is kept between visits (PLANTS_BAKE, bake-cache.js:
+// keepBakes): read from the store, none is placed anew.
+//
+const PLANTS_BAKE = 'plants'
 let plants = null
+let plantsFromStore = false
 let burrowMouths = null
 let vineTip = null
 const feet = new Map()
@@ -450,8 +457,7 @@ const bags = new Map()
  * @param {{x1: number, y1: number, x2: number, y2: number}} rect - World rect to cover
  */
 export function paint(ctx, rect) {
-  plants ??= place()
-  plants.forEach(pl => !pl.front && overlaps(pl.box, rect) && paintPlant(ctx, pl))
+  allPlants().forEach(pl => !pl.front && overlaps(pl.box, rect) && paintPlant(ctx, pl))
 }
 
 /**
@@ -459,8 +465,7 @@ export function paint(ctx, rect) {
  * @returns {Array<{box: {x1: number, y1: number, x2: number, y2: number}}>} Plants, each with its world box
  */
 export function frontPlants() {
-  plants ??= place()
-  return plants.filter(pl => pl.front)
+  return allPlants().filter(pl => pl.front)
 }
 
 /**
@@ -470,8 +475,7 @@ export function frontPlants() {
  * @returns {Array<{box: {x1: number, y1: number, x2: number, y2: number}}>} Plants, each with its world box
  */
 export function inRock() {
-  plants ??= place()
-  return plants.filter(pl => !pl.front)
+  return allPlants().filter(pl => !pl.front)
 }
 
 /**
@@ -480,8 +484,7 @@ export function inRock() {
  * @returns {Array<{name: string, x: number, y: number, h: number, flip: boolean, angle: number, pivot: number}>}
  */
 export function upright() {
-  plants ??= place()
-  return plants.filter(pl => pl.up && !pl.front && !pl.prop)
+  return allPlants().filter(pl => pl.up && !pl.front && !pl.prop)
 }
 
 /**
@@ -504,6 +507,24 @@ export function paintPlant(ctx, pl) {
   clipTo(ctx, pl.clip)
   Atlas.drawPiece(ctx, pl.name, pl.x, pl.y, pl.h, { flip: pl.flip, hang: pl.hang, angle: pl.angle, pivot: pl.pivot, shade: SHADE, shadeAmount: SHADE_AMOUNT })
   ctx.restore()
+}
+/**
+ * Keeps every plant as placed for the next visit (see PLANTS_BAKE) — once
+ * they are placed, not when they were read from the store itself.
+ * @param {string} scope - The bake store's folder (Layout.BAKE_SCOPE)
+ */
+export function keepBakes(scope) {
+  plants && !plantsFromStore && BakeCache.keepJson(scope, PLANTS_BAKE, plants)
+}
+//
+// Every plant: read from the store (PLANTS_BAKE) or placed, once per page.
+//
+function allPlants() {
+  if (plants) return plants
+  plants = BakeCache.json(Layout.BAKE_SCOPE, PLANTS_BAKE)
+  plantsFromStore = Boolean(plants)
+  plants ??= place()
+  return plants
 }
 function overlaps(box, rect) {
   return box.x2 >= rect.x1 && box.x1 <= rect.x2 && box.y2 >= rect.y1 && box.y1 <= rect.y2

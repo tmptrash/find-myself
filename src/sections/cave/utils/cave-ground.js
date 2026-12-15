@@ -1,3 +1,4 @@
+import * as BakeCache from '../../../utils/bake-cache.js'
 import * as Layout from './cave-layout.js'
 import * as Platform from './cave-platform.js'
 //
@@ -58,7 +59,14 @@ const STAND_EDGE_PAD = 28
 const WATER_REACH = 220
 const WATER_DEEP = 320
 const WATER_MIN_RUN = 8
+//
+// Every platform's line and the lake's water columns are kept between
+// visits (LINES_BAKE, bake-cache.js: keepBakes): read from the store, no
+// layer is scanned for them.
+//
+const LINES_BAKE = 'ground'
 const lines = new Map()
+const store = { tried: false, read: false }
 let water = null
 let moving = []
 
@@ -161,8 +169,23 @@ export function topAt(p, x) {
  * @returns {{x0: number, tops: Float32Array, beds: Float32Array}}
  */
 export function waterColumns() {
+  water || store.tried || readStore()
   water ??= scanWater(Platform.layerOf(Layout.lakeFloor()))
   return water
+}
+
+/**
+ * Keeps every platform's line and the lake's water for the next visit
+ * (see LINES_BAKE) — those not scanned yet scanned now (call it while the
+ * platforms' layers are still in memory) —, not when they were read from
+ * the store itself.
+ * @param {string} scope - The bake store's folder (Layout.BAKE_SCOPE)
+ */
+export function keepBakes(scope) {
+  if (store.read) return
+  Layout.PLATFORMS.forEach(lineOf)
+  waterColumns()
+  BakeCache.keepJson(scope, LINES_BAKE, { lines: [...lines.entries()].map(([id, line]) => ({ id, ...line, raw: listOf(line.raw), walk: listOf(line.walk) })), water: { x0: water.x0, tops: listOf(water.tops), beds: listOf(water.beds) } })
 }
 
 /**
@@ -210,6 +233,7 @@ function walkOnMoving(line, x) {
 // walking version.
 //
 function lineOf(p) {
+  lines.has(p.id) || store.tried || readStore()
   if (lines.has(p.id)) return lines.get(p.id)
   const raw = scanLayer(Platform.layerOf(p))
   clipToSpan(raw, p)
@@ -221,6 +245,24 @@ function lineOf(p) {
   const line = { x0: raw.x0, raw: raw.tops, x1: raw.x0 + first, x2: raw.x0 + last, walkX0: raw.x0 - WALK_HALF_W, walk }
   lines.set(p.id, line)
   return line
+}
+//
+// The lines and the water as kept (see LINES_BAKE), the first time either
+// is asked for; NaN, which JSON has not, kept as null.
+//
+function readStore() {
+  store.tried = true
+  const kept = BakeCache.json(Layout.BAKE_SCOPE, LINES_BAKE)
+  if (!kept) return
+  kept.lines.forEach(line => lines.set(line.id, { x0: line.x0, raw: arrayOf(line.raw), x1: line.x1, x2: line.x2, walkX0: line.walkX0, walk: arrayOf(line.walk) }))
+  water = { x0: kept.water.x0, tops: arrayOf(kept.water.tops), beds: arrayOf(kept.water.beds) }
+  store.read = true
+}
+function listOf(values) {
+  return Array.from(values, y => (Number.isNaN(y) ? null : y))
+}
+function arrayOf(list) {
+  return Float32Array.from(list, y => y ?? NaN)
 }
 //
 // The platform's top as drawn: the first solid pixel down each column of

@@ -1,3 +1,4 @@
+import * as BakeCache from '../../../utils/bake-cache.js'
 import { vecLen } from '../../../utils/helper.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Layout from './cave-layout.js'
@@ -90,7 +91,15 @@ const NARROW_STEP = 6
 // A way search's queue holds at most this many entries per node.
 //
 const QUEUE_PER_NODE = 16
+//
+// The ways are kept between visits (NAV_BAKE, bake-cache.js: keepBakes) —
+// the nodes with their links by index, the groups, the holds, the
+// biggest group; the openings and the lookup cells laid out from them
+// again as build lays them: read from the store, nothing is traced.
+//
+const NAV_BAKE = 'haggy-nav'
 let nav = null
+let navFromStore = false
 let search = null
 
 /**
@@ -98,8 +107,23 @@ let search = null
  * @returns {Object} Nav: nodes, groups, the openings' nodes by group, the lookup cells
  */
 export function get() {
-  nav ??= build()
+  nav ??= kept() ?? build()
   return nav
+}
+
+/**
+ * Keeps the ways for the next visit (see NAV_BAKE) — once built, not
+ * when read from the store itself.
+ * @param {string} scope - The bake store's folder (Layout.BAKE_SCOPE)
+ */
+export function keepBakes(scope) {
+  if (!nav || navFromStore) return
+  BakeCache.keepJson(scope, NAV_BAKE, {
+    nodes: nav.nodes.map(node => ({ ...node, links: node.links.map(next => next.id) })),
+    groups: [...nav.groups.entries()].map(([id, members]) => [id, members.map(node => node.id)]),
+    grips: [...nav.grips.entries()],
+    biggest: nav.biggest
+  })
 }
 
 /**
@@ -328,6 +352,28 @@ export function inWater(x, y) {
 // between them: past a node with no room, nothing links across the gap)
 // and through the air, the groups, the lookup cells.
 //
+//
+// The ways as kept (see NAV_BAKE), or null.
+//
+function kept() {
+  const data = BakeCache.json(Layout.BAKE_SCOPE, NAV_BAKE)
+  if (!data) return null
+  navFromStore = true
+  const nodes = data.nodes
+  nodes.forEach(node => (node.links = node.links.map(id => nodes[id])))
+  const groups = new Map(data.groups.map(([id, members]) => [id, members.map(i => nodes[i])]))
+  return { nodes, groups, ...laidOut(nodes, groups), grips: new Map(data.grips), biggest: data.biggest }
+}
+//
+// The openings by group and the lookup cells (as build lays them out).
+//
+function laidOut(nodes, groups) {
+  const openings = new Map()
+  groups.forEach((members, id) => openings.set(id, members.filter(node => node.narrow)))
+  const cells = new Map()
+  nodes.forEach(node => addTo(cells, node.ox, node.oy, node))
+  return { openings, cells }
+}
 function build() {
   const nodes = []
   const grips = new Map()
@@ -358,13 +404,9 @@ function build() {
     }
   })
   const groups = markGroups(nodes)
-  const openings = new Map()
-  groups.forEach((members, id) => openings.set(id, members.filter(node => node.narrow)))
-  const cells = new Map()
-  nodes.forEach(node => addTo(cells, node.ox, node.oy, node))
   let biggest = -1
   groups.forEach((members, id) => { (biggest < 0 || members.length > groups.get(biggest).length) && (biggest = id) })
-  return { nodes, groups, openings, grips, cells, biggest }
+  return { nodes, groups, ...laidOut(nodes, groups), grips, biggest }
 }
 //
 // A node at an outline point: where the body hangs out in the air off it

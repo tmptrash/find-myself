@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import * as PruneDistAssets from "./scripts/prune-dist-assets.js";
+import * as BakeKey from "./scripts/bake-key.js";
 
 const kaplayCongrats = () => {
     return {
@@ -68,5 +69,10 @@ export default defineConfig({
         // (references, drafts, notes) go out of dist/ again.
         //
         PruneDistAssets.create(),
+        //
+        // The bake cache's key (virtual:bake-key): a hash of the sources and
+        // the compact pictures — a change to them throws the kept bakes away.
+        //
+        BakeKey.create(),
     ],
 });

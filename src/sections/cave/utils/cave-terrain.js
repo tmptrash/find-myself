@@ -1,3 +1,4 @@
+import * as BakeCache from '../../../utils/bake-cache.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import * as Layout from './cave-layout.js'
 import * as Scene from './cave-scene.js'
@@ -9,7 +10,9 @@ import * as Scene from './cave-scene.js'
 // pack onto a shared 2048² page, opened a 16 MB page for a strip of soil.
 // With the plants painted into the rock hidden (the layers panel), the
 // tiles are baked again without them (once per live k, the first time:
-// BARE_PREFIX) and drawn instead, each as soon as it is loaded.
+// BARE_PREFIX) and drawn instead, each as soon as it is loaded. The tiles
+// with the plants are kept between visits (bake-cache.js, under their
+// sprite's name): taken from the store, none is painted.
 //
 const SPRITE_PREFIX = 'cave0-terrain-v1-'
 const BARE_PREFIX = 'cave0-terrain-bare-v1-'
@@ -60,6 +63,11 @@ function drawTile(k, t, view, plants) {
 }
 function bakeTiles(k, tiles, plants) {
   tiles.forEach((t, i) => {
+    const kept = plants ? BakeCache.image(Layout.BAKE_SCOPE, t.name) : null
+    if (kept) {
+      k.loadSprite(t.name, kept, { singular: true })
+      return
+    }
     const canvas = document.createElement('canvas')
     canvas.width = t.w
     canvas.height = t.h
@@ -67,6 +75,7 @@ function bakeTiles(k, tiles, plants) {
     ctx.translate(-t.x, -t.y)
     Scene.paintTerrain(ctx, { x1: t.x, y1: t.y, x2: t.x + t.w, y2: t.y + t.h }, true, plants)
     applyForestFilmGrainToCanvas(canvas, GRAIN_SEED + i)
+    plants && BakeCache.keepImage(Layout.BAKE_SCOPE, t.name, canvas)
     k.loadSprite(plants ? t.name : t.bare, canvas, { singular: true })
   })
 }

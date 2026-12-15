@@ -137,6 +137,7 @@ export function create(cfg) {
     shades: cfg.shades,
     stills: cfg.stills,
     getView: cfg.getView,
+    bakeScope: Layout.BAKE_SCOPE,
     edge: C.edge,
     showEdge: cfg.showEdge,
     isShown: cfg.isShown

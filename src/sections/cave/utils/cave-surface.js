@@ -1,3 +1,4 @@
+import * as BakeCache from '../../../utils/bake-cache.js'
 import * as Layout from './cave-layout.js'
 import * as Platform from './cave-platform.js'
 import * as Ground from './cave-ground.js'
@@ -102,7 +103,16 @@ const CORNER_TR = 4
 const CORNER_BR = 2
 const CORNER_BL = 1
 const HALF = 0.5
+//
+// The level's mask is kept between visits (MASK_BAKE, bake-cache.js: a bit
+// a world px, BITS to a byte — BIT_SHIFT its log2 —, the first px in the
+// lowest bit): read from the store, no soil layer is built for it.
+//
+const MASK_BAKE = 'mask'
+const BITS = 8
+const BIT_SHIFT = 3
 let mask = null
+let maskFromStore = false
 
 /**
  * A ray across the platforms' solid mask: the first solid point from
@@ -144,6 +154,36 @@ export function isOpenAir(x, y, pad) {
   if (Layout.inHollow(x, y, pad)) return false
   const m = solidMask()
   return !isSolidIn(m, x, y) && !isSolidIn(m, x - pad, y) && !isSolidIn(m, x + pad, y) && !isSolidIn(m, x, y - pad) && !isSolidIn(m, x, y + pad)
+}
+
+/**
+ * Keeps the level's mask for the next visit (see MASK_BAKE) — once it is
+ * built, and not when it was read from the store itself.
+ * @param {string} scope - The bake store's folder (Layout.BAKE_SCOPE)
+ */
+export function keepBakes(scope) {
+  mask && !maskFromStore && BakeCache.keepBytes(scope, MASK_BAKE, packBits(mask.data))
+}
+
+/**
+ * A mask of the level's size (maskWith's) as bits, to keep (see MASK_BAKE).
+ * @param {Object} m - Mask
+ * @returns {Uint8Array}
+ */
+export function bitsOf(m) {
+  return packBits(m.data)
+}
+
+/**
+ * A mask of the level's size from its bits as kept (bitsOf), as maskWith
+ * gives it.
+ * @param {Uint8Array} bits - Kept bits
+ * @returns {Object} Mask for climbRunsOf / isSoilIn
+ */
+export function maskOfBits(bits) {
+  const w = Layout.WORLD_W + PAD * 2
+  const h = Layout.WORLD_H + PAD * 2
+  return { data: unpackBits(bits, w * h), w, h, ox: 0, oy: 0, roomW: Layout.WORLD_W, roomH: Layout.WORLD_H, lake: true, runs: null, climb: null }
 }
 
 /**
@@ -264,19 +304,36 @@ export function sample(run, s, out) {
   return out
 }
 //
-// The solid mask of every platform's art, built once per page: a byte a
-// world px, PAD px past the world on every side.
+// The solid mask of every platform's art, built once per page (or read
+// from the store, MASK_BAKE): a byte a world px, PAD px past the world on
+// every side.
 //
 function solidMask() {
   if (mask) return mask
   const w = Layout.WORLD_W + PAD * 2
   const h = Layout.WORLD_H + PAD * 2
+  const kept = BakeCache.bytes(Layout.BAKE_SCOPE, MASK_BAKE)
+  maskFromStore = Boolean(kept)
+  const data = kept ? unpackBits(kept, w * h) : soilMask(w, h)
+  mask = { data, w, h, ox: 0, oy: 0, roomW: Layout.WORLD_W, roomH: Layout.WORLD_H, lake: true, runs: null }
+  return mask
+}
+function soilMask(w, h) {
   const data = new Uint8Array(w * h)
   Layout.PLATFORMS.forEach(p => stampLayer(data, w, h, Platform.layerOf(p)))
   Scene.roomLayers().forEach(layer => stampLayer(data, w, h, layer))
   fillUpperLake(data, w, h)
-  mask = { data, w, h, ox: 0, oy: 0, roomW: Layout.WORLD_W, roomH: Layout.WORLD_H, lake: true, runs: null }
-  return mask
+  return data
+}
+function packBits(data) {
+  const out = new Uint8Array(Math.ceil(data.length / BITS))
+  for (let i = 0; i < data.length; i++) data[i] && (out[i >> BIT_SHIFT] |= 1 << (i & (BITS - 1)))
+  return out
+}
+function unpackBits(bits, n) {
+  const data = new Uint8Array(n)
+  for (let i = 0; i < n; i++) data[i] = (bits[i >> BIT_SHIFT] >> (i & (BITS - 1))) & 1
+  return data
 }
 //
 // Marks a layer's solid pixels in the mask.

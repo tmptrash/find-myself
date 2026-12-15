@@ -1,4 +1,5 @@
 import { getResizeRebootCount } from './window-resize.js'
+import { lastLoadMs } from './boot-loader.js'
 import { fullscreenRequests } from './fullscreen.js'
 //
 // URL flag that turns the readout on (e.g. /?scene=lesson-forest.0&perf=1)
@@ -47,7 +48,9 @@ const STYLE = `position:fixed;top:4px;right:4px;z-index:99999;box-sizing:border-
  *   and textures do not), the smallest it has been since the page loaded
  *   and how long ago that load was — a heap many times its smallest is
  *   leaking, and the two tell how fast — then how fast it grows between
- *   collections, collections a second and long tasks so far;
+ *   collections, collections a second and long tasks so far; and how long
+ *   the last load took (the loader on screen till it went; the page's
+ *   first, from its start: load, in seconds and milliseconds);
  * - what the browser gives the page (window size, pixel ratio, canvas
  *   buffer and CSS size, fullscreen and the display mode, how the page's
  *   fullscreen requests went, the GPU it draws with).
@@ -140,13 +143,23 @@ function show(inst, t) {
   inst.el.textContent =
     `fps:${(inst.samples.length / secs).toFixed(0)}  p50:${at(dt, P50).toFixed(1)}ms  p95:${at(dt, P95).toFixed(1)}ms  max:${at(dt, 1).toFixed(1)}ms  missed:${(dropped / secs).toFixed(1)}/s\n` +
     `js.p50:${at(js, P50).toFixed(1)}ms  js.p95:${at(js, P95).toFixed(1)}ms  js.max:${at(js, 1).toFixed(1)}ms  late.p50:${at(late, P50).toFixed(1)}ms  late.p95:${at(late, P95).toFixed(1)}ms  late.max:${at(late, 1).toFixed(1)}ms\n` +
-    `heap:${(inst.heap / BYTES_PER_MB).toFixed(0)}MB  heap.lowest:${(inst.heapMin / BYTES_PER_MB).toFixed(0)}MB  up:${(t / MS_PER_MIN).toFixed(1)}min\n` +
+    `heap:${(inst.heap / BYTES_PER_MB).toFixed(0)}MB  heap.lowest:${(inst.heapMin / BYTES_PER_MB).toFixed(0)}MB  up:${(t / MS_PER_MIN).toFixed(1)}min  load:${loadText()}\n` +
     `heap.growth:+${(grown / BYTES_PER_MB / secs).toFixed(0)}MB/s  gc:${(collected / secs).toFixed(1)}/s  long.tasks:${inst.longTasks}\n` +
     `win:${window.innerWidth}x${window.innerHeight}  dpr:${window.devicePixelRatio}\n` +
     `canvas.buf:${canvas?.width}x${canvas?.height}  canvas.css:${rect?.width.toFixed(0)}x${rect?.height.toFixed(0)}\n` +
     `fullscreen:${Boolean(document.fullscreenElement)}  app:${isApp()}  mode:${displayMode()}  reboots:${getResizeRebootCount()}\n` +
     `fs.asked:${fs.asked}  fs.granted:${fs.granted}  fs.refused:${fs.refused || '-'}\n` +
     `gl:${inst.gl ?? 'n/a'}`
+}
+//
+// The last load's time (boot-loader.js lastLoadMs) in whole seconds and
+// milliseconds; '-' before the first is over.
+//
+function loadText() {
+  const ms = lastLoadMs()
+  if (ms === null) return '-'
+  const whole = Math.round(ms)
+  return `${Math.floor(whole / MS_PER_SEC)}s ${whole % MS_PER_SEC}ms`
 }
 function sortedOf(inst, key) {
   return inst.samples.map(s => s[key]).sort((a, b) => a - b)

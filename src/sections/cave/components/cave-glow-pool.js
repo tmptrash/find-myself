@@ -1,4 +1,5 @@
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
+import * as BakeCache from '../../../utils/bake-cache.js'
 import { getRGB } from '../../../utils/helper.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { noise1 } from '../../../utils/value-noise.js'
@@ -229,6 +230,12 @@ const CRYSTAL_WASH = 0.45
 const CRYSTAL_SEED = 7820
 const CRYSTAL_GRAIN_SEED = 7826
 const CRYSTAL_SPRITE = 'cave0-glow-crystal'
+//
+// The crystals as laid out are kept between visits (CRYSTALS_BAKE,
+// bake-cache.js), each one's picture under its sprite's name: taken from
+// the store, none is laid out or baked anew.
+//
+const CRYSTALS_BAKE = 'glow-crystals'
 const CRYSTAL_GLOW_R = 24
 const CRYSTAL_GLOW = 0.16
 const EDGE_LOOK = 60
@@ -765,6 +772,12 @@ function sideShade(ctx, x1, x2) {
 // once per live k.
 //
 function layCrystals(k, stone, vein) {
+  const crystals = BakeCache.json(Layout.BAKE_SCOPE, CRYSTALS_BAKE) ?? placeCrystals(stone, vein)
+  crystalsFor.has(k) || crystals.forEach(crystal => loadCrystal(k, crystal))
+  crystalsFor.add(k)
+  return crystals
+}
+function placeCrystals(stone, vein) {
   const rng = createSeededRandom(CRYSTAL_SEED)
   const names = Atlas.ROCKS
   const crystals = []
@@ -772,9 +785,16 @@ function layCrystals(k, stone, vein) {
   laySpots(rng, names, crystals, capSpots(stone, vein), CAP, vein.top, shown)
   laySpots(rng, names, crystals, coreSpots(vein), CORE, vein.top, shown)
   CRYSTAL_RINGS.forEach(ring => laySpots(rng, names, crystals, overSpots(vein, ring), ring, vein.top, vein.rows))
-  crystalsFor.has(k) || crystals.forEach(crystal => bakeCrystal(k, crystal))
-  crystalsFor.add(k)
+  BakeCache.keepJson(Layout.BAKE_SCOPE, CRYSTALS_BAKE, crystals)
   return crystals
+}
+//
+// A crystal's sprite: its picture as kept (under the sprite's name), else
+// baked and kept.
+//
+function loadCrystal(k, crystal) {
+  const kept = BakeCache.image(Layout.BAKE_SCOPE, crystal.sprite)
+  kept ? k.loadSprite(crystal.sprite, kept, { singular: true, filter: 'linear' }) : bakeCrystal(k, crystal)
 }
 //
 // The rows of the stalactite's stone that show: under the soil's edge at
@@ -970,6 +990,7 @@ function bakeCrystal(k, crystal) {
   ctx.globalCompositeOperation = 'source-over'
   ctx.globalAlpha = 1
   applyForestFilmGrainToCanvas(canvas, CRYSTAL_GRAIN_SEED + crystal.seed)
+  BakeCache.keepImage(Layout.BAKE_SCOPE, crystal.sprite, canvas)
   k.loadSprite(crystal.sprite, canvas, { singular: true, filter: 'linear' })
 }
 //

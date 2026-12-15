@@ -1,13 +1,14 @@
 import { parseHex } from '../../../utils/helper.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
+import * as BakeCache from '../../../utils/bake-cache.js'
 import { unloadSprite } from '../../../utils/sprite-unload.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as RootNet from '../../../utils/root-net.js'
 import * as Burrow from '../utils/cave-burrow.js'
-import * as Earth from '../utils/cave-earth.js'
 import { dryTone, DRY_MIX } from '../utils/cave-creature-paint.js'
 import * as Layout from '../utils/cave-layout.js'
+import * as Scene from '../utils/cave-scene.js'
 import * as Surface from '../utils/cave-surface.js'
 //
 // The stalk-eyes' roots in the soil — one living thing (utils/root-net.js:
@@ -89,6 +90,11 @@ const BOND_SEED = 7369
 export const DRIES = { SHOOTERS: 'shooters', PIT: 'pit' }
 const DRY_INKS = ['rootContour', 'root', 'rootLight', 'contour', 'stem', 'stemLight']
 const DRY_GRAIN = 1
+//
+// A bake's cells are kept under its sprite's name and this after it (its
+// atlas under the name itself; see packCells).
+//
+const CELLS_BAKE = '-cells'
 const DRY_SPRITE = 'cave0-stalk-roots-dry'
 const SOLID = '#000000'
 const NONE = 'rgba(0, 0, 0, 0)'
@@ -670,24 +676,30 @@ function clipped(box, clip) {
   return { x1, y1, x2: Math.max(x1 + 1, Math.min(box.x2, Math.ceil(clip.x2))), y2: Math.max(y1 + 1, Math.min(box.y2, Math.ceil(clip.y2))) }
 }
 function bakeRoot(net, box) {
+  return keptCells(net, net.sprite) ?? packCells(net, paintRoot(net, box), box, net.sprite, GRAIN_SEED + net.seed)
+}
+function paintRoot(net, box) {
   const whole = rootCanvas(box)
   const ctx = whole.getContext('2d', { willReadFrequently: true })
   RootNet.paint(ctx, { lines: net.all, roots: net.branches.flat(), rootlets: net.rootlets }, C, box.x1, box.y1, RootNet.THICK.look)
-  Earth.hideBehind(ctx, box.x1, box.y1, box)
-  return packCells(net.k, whole, box, net.sprite, GRAIN_SEED + net.seed)
+  Scene.hideBehindFronts(ctx, box.x1, box.y1, box)
+  return whole
 }
 function bakeDry(net, group) {
   const dry = net.dry[group]
   if (!dry.lines.length && !dry.roots.length) return []
   const box = RootNet.boxOf([...dry.lines, ...dry.roots, ...dry.rootlets], PAD)
+  return keptCells(net, dryName(group)) ?? packCells(net, paintDry(net, dry, box), box, dryName(group), GRAIN_SEED + net.seed + DRY_GRAIN)
+}
+function paintDry(net, dry, box) {
   const canvas = rootCanvas(box)
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   RootNet.paint(ctx, { lines: dry.lines, roots: dry.roots, rootlets: dry.rootlets }, dryInks(), box.x1, box.y1, RootNet.THICK.look)
   ctx.globalCompositeOperation = 'destination-out'
   RootNet.paint(ctx, { lines: net.all.filter(line => !dry.lines.includes(line)), roots: net.branches.flat().filter(root => !dry.roots.includes(root)), rootlets: [] }, ERASE, box.x1, box.y1, RootNet.THICK.look)
   ctx.globalCompositeOperation = 'source-over'
-  Earth.hideBehind(ctx, box.x1, box.y1, box)
-  return packCells(net.k, canvas, box, dryName(group), GRAIN_SEED + net.seed + DRY_GRAIN)
+  Scene.hideBehindFronts(ctx, box.x1, box.y1, box)
+  return canvas
 }
 //
 // A drying group's glow (see ROOT_GLOW's note on the dried): the part of
@@ -707,21 +719,24 @@ function bakeGroupGlow(net, group, main) {
     x2: main.x1 + Math.ceil((own.x2 - main.x1) / CELL) * CELL,
     y2: main.y1 + Math.ceil((own.y2 - main.y1) / CELL) * CELL
   }
+  const keptRest = keptCells(net, glowName(group, REST))
+  const keptLive = keptCells(net, glowName(group, LIVE))
+  if (keptRest && keptLive) return { box, rest: keptRest, live: keptLive }
   const others = { lines: net.all.filter(line => !dry.lines.includes(line)), roots: net.branches.flat().filter(root => !dry.roots.includes(root)), rootlets: net.rootlets.filter(rootlet => !dry.rootlets.includes(rootlet)) }
   const rest = rootCanvas(box)
   const restCtx = rest.getContext('2d', { willReadFrequently: true })
   RootNet.paint(restCtx, others, C, box.x1, box.y1, RootNet.THICK.look)
-  Earth.hideBehind(restCtx, box.x1, box.y1, box)
+  Scene.hideBehindFronts(restCtx, box.x1, box.y1, box)
   const live = rootCanvas(box)
   const ctx = live.getContext('2d', { willReadFrequently: true })
   RootNet.paint(ctx, { lines: dry.lines, roots: dry.roots, rootlets: dry.rootlets }, C, box.x1, box.y1, RootNet.THICK.look)
   ctx.globalCompositeOperation = 'destination-out'
   RootNet.paint(ctx, { lines: others.lines, roots: others.roots, rootlets: [] }, ERASE, box.x1, box.y1, RootNet.THICK.look)
   ctx.globalCompositeOperation = 'source-over'
-  Earth.hideBehind(ctx, box.x1, box.y1, box)
+  Scene.hideBehindFronts(ctx, box.x1, box.y1, box)
   fadeToFeet(rest, box, dry.feet)
   fadeToFeet(live, box, dry.feet)
-  return { box, rest: packCells(net.k, rest, box, glowName(group, REST), GRAIN_SEED + net.seed), live: packCells(net.k, live, box, glowName(group, LIVE), GRAIN_SEED + net.seed) }
+  return { box, rest: packCells(net, rest, box, glowName(group, REST), GRAIN_SEED + net.seed), live: packCells(net, live, box, glowName(group, LIVE), GRAIN_SEED + net.seed) }
 }
 //
 // A box grown to take in FADE.far px round every foot.
@@ -777,9 +792,12 @@ function rootCanvas(box) {
 //
 // A painted picture (its top left at the box's) as cells: cut where the
 // burrows hollow it, grained, its inked cells laid side by side on one
-// atlas loaded as `sprite`; the picture freed.
+// atlas loaded as `sprite`; the picture freed. The level's own (a net
+// that is not clipped to a window: the menu's is) kept between visits
+// (keptCells).
 //
-function packCells(k, whole, box, sprite, grain) {
+function packCells(net, whole, box, sprite, grain) {
+  const k = net.k
   const w = whole.width
   const h = whole.height
   const ctx = whole.getContext('2d', { willReadFrequently: true })
@@ -802,7 +820,21 @@ function packCells(k, whole, box, sprite, grain) {
   k.loadSprite(sprite, atlas, { singular: true })
   whole.width = 0
   whole.height = 0
+  net.clip || BakeCache.keepImage(Layout.BAKE_SCOPE, sprite, atlas)
+  net.clip || BakeCache.keepJson(Layout.BAKE_SCOPE, sprite + CELLS_BAKE, cells.map(cell => [cell.at.x, cell.at.y, cell.quad.x, cell.quad.y, cell.quad.w, cell.quad.h]))
   return cells
+}
+//
+// A bake's cells and atlas as kept (see packCells), its atlas loaded as
+// `sprite`; null when it was not kept (or the net is clipped to a window).
+//
+function keptCells(net, sprite) {
+  if (net.clip) return null
+  const kept = BakeCache.json(Layout.BAKE_SCOPE, sprite + CELLS_BAKE)
+  const atlas = kept && BakeCache.image(Layout.BAKE_SCOPE, sprite)
+  if (!atlas) return null
+  net.k.loadSprite(sprite, atlas, { singular: true })
+  return kept.map(([x, y, qx, qy, qw, qh]) => ({ at: net.k.vec2(x, y), quad: net.k.quad(qx, qy, qw, qh) }))
 }
 //
 // The roots' and stalks' inks gone dry (see DRY_INKS), as canvas colours.

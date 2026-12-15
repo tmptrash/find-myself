@@ -624,6 +624,17 @@ The same patch gives every whole image bigger than 1/16 of a 2048² texture page
 
 Kaplay keeps one packer per texture filter, each with its own 2048² pages (16 MB a page). The patch makes a packer's first page only when a picture is packed onto it, so a level whose smooth (`filter: 'linear'`) sprites are all `singular: true` carries no page for them. Give a level's small smooth sprites and its narrow leftover tiles `singular: true`: packed, five small cave sprites kept a whole page alive, and the terrain's bottom row another. A picture that is mostly empty (the stalk-eyes' roots across the whole cave) is baked as an atlas of its inked cells, not as one world-sized texture.
 
+### Bake cache between visits (OPFS)
+
+A level's bakes and the data worked out with them are kept in the browser's private file store and taken from there on the next visit (`src/utils/bake-cache.js`; the cave: `Layout.BAKE_SCOPE`). Measured on the cave: menu → level 3.1 s on a first visit, about 1.0 s on the next.
+
+- **The key** is `virtual:bake-key` (`scripts/bake-key.js`): a hash of every file under `src/` and every `compact` asset. Any change to them throws the kept bakes away. Nothing needs bumping by hand. The dev server must be restarted after a change to `vite.config.js`, or the module is not found.
+- **A kept bake is the bake, whole.** Taken from the store, it leaves the module exactly as baking it would have: the same data, the same order (the cave keeps the platforms in the order their layers were built). Read and baked bakes may mix in one visit.
+- **Pictures go as PNG** (lossless) and come back through `createImageBitmap` with no premultiplying and no colour conversion, drawn onto a canvas as the baked one was. Never keep a translucent layer that something reads back: keep what is read off it (masks as bits, lines, JSON), as the cave does for its soil layers.
+- **A new bake:** take it with `BakeCache.image/bytes/json(scope, name)`, else bake it and `keepImage/keepBytes/keepJson`. For data that is read lazily, give the module a `keepBakes(scope)` and call it from the level's `settleBakes`, before the bake inputs are released. Nothing that depends on the window's size is kept (the menu's clipped roots are not).
+- **A lazy step that depends on an earlier one** must not take it for granted when the earlier one came from the store. Example: the roots' cut-outs need the soil layers' front stones (`Scene.hideBehindFronts` builds them when missing).
+- **Check a change** by a cold and a warm load with fingerprints of everything kept compared (no difference allowed), and by re-encoding every kept picture (it must give the same PNG bytes).
+
 ### Fill, pixel reads, and per-frame queries
 
 - **Do not call `getImageData` on a canvas the GPU has drawn, every frame or every second.** The read waits until the GPU queue drains (measured ~25 ms once a second on the old FPS counter). Film grain and contrast run once per live `k`, on a static bake or a glyph atlas. Compose a changing label from that atlas with `drawImage`. If a pixel read cannot be avoided, create the 2D context with `{ willReadFrequently: true }` before any drawing.

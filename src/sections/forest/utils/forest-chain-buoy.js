@@ -139,6 +139,26 @@ const ROOT_NET_SEED = 6143
 const ROOT_LETS_SEED = 6151
 const ROOT_GRAIN_SEED = 6163
 //
+// The roots keep clear of the trees' own (clearRoots: their sprites' ink,
+// alpha CLEAR_ALPHA or more, read in CLEAR_CELL px cells): no line comes
+// nearer them than CLEAR_GAP px. The trunk's line runs under the deepest
+// of them over its span (no nearer the earth's bottom than CLEAR_FLOOR
+// px); each eye's root is tried CLEAR_TRIES times, into the trunk the way
+// it runs and the other way, for one that keeps clear (else the one that
+// comes least into them), checked every CLEAR_STEP px along it; a rootlet
+// is cut short where it would come into them. Baked under a key of its
+// own (CLEAR_KEY).
+//
+const CLEAR_CELL = 4
+const CLEAR_ALPHA = 24
+const CLEAR_GAP = 12
+const CLEAR_FLOOR = 40
+const CLEAR_TRIES = 6
+const CLEAR_STEP = 3
+const CLEAR_KEY = '|clear'
+const RGBA = 4
+const ALPHA_AT = 3
+//
 // Ferns and long leaves at the seabed anchor — baked once like the root fan.
 //
 const BUOY_GREENERY_BACK_BAKE_SLOT = 'buoyGreeneryBack'
@@ -243,6 +263,7 @@ export function create(cfg) {
     earthBottomY,
     buoys,
     roots: null,
+    rootSpan: cfg.rootSpan ?? null,
     rootTiles: null,
     visibleScratch: [],
     pupilScratch: { x: 0, y: 0 },
@@ -254,8 +275,19 @@ export function create(cfg) {
     prevHeroX: null,
     bodyBatch: PolyBatch.create()
   }
-  inst.roots = layRoots(inst, cfg.rootSpan ?? null)
   return inst
+}
+
+/**
+ * Lays the roots clear of the trees' own (see CLEAR_GAP) — before their
+ * tiles are first baked (undergroundLayers); unasked, they are laid
+ * heeding none.
+ * @param {Object} inst - Chain-buoy inst
+ * @param {Array<{sprite: string, x: number, y: number}>} layers - The trees' roots' sprites with their world top-left
+ */
+export function clearRoots(inst, layers) {
+  inst.roots = layRoots(inst, inkMaskOf(inst.k, layers))
+  inst.rootTiles = null
 }
 
 /**
@@ -317,16 +349,15 @@ export function triggerBuoyLandBlink(buoy) {
 }
 
 /**
- * Bakes the roots and every buoy's base greenery now (at level
- * load) instead of on its first frame on screen, which hitched the game as
- * the hero ran up to a buoy.
+ * Bakes every buoy's base greenery now (at level load) instead of on its
+ * first frame on screen, which hitched the game as the hero ran up to a
+ * buoy (the roots are baked with the earth: undergroundLayers).
  * @param {Object} inst - Chain-buoy inst
  */
 export function prewarm(inst) {
   for (let i = 0; i < inst.buoys.length; i++) {
     ensureBuoyBakes(inst.k, inst.buoys[i])
   }
-  rootTilesOf(inst)
 }
 
 /**
@@ -393,9 +424,11 @@ function drawRoots(inst, view) {
 }
 //
 // The root system (see ROOT_DEPTH): the trunk's line, the shown eyes'
-// roots into it, the rootlets along them all; null with no eye shown.
+// roots into it, the rootlets along them all — clear of the ink in `mask`
+// (see CLEAR_GAP; null: none heeded); null with no eye shown.
 //
-function layRoots(inst, span) {
+function layRoots(inst, mask) {
+  const span = inst.rootSpan
   const shown = inst.buoys.filter(buoy => isBuoyShown(inst, buoy))
   if (!shown.length || inst.earthBottomY == null) return null
   const xs = shown.map(buoy => buoy.x)
@@ -403,30 +436,137 @@ function layRoots(inst, span) {
   const bottom = inst.earthBottomY
   const x1 = Math.max(Math.min(...xs) - ROOT_LEAD, (span?.x1 ?? -Infinity) + ROOT_SLACK)
   const x2 = Math.min(Math.max(...xs) + ROOT_TAIL, (span?.x2 ?? Infinity) - ROOT_SLACK)
-  const y = ground + (bottom - ground) * ROOT_DEPTH
+  const y = Math.min(bottom - CLEAR_FLOOR, Math.max(ground + (bottom - ground) * ROOT_DEPTH, deepestInk(mask, x1, x2) + ROOT_W[1]))
   const soil = { x1: span?.x1 ?? x1 - ROOT_SLACK, x2: span?.x2 ?? x2 + ROOT_SLACK, top: ground + ROOT_TOP_PAD, bottom: bottom + ROOT_OUT + ROOT_SLACK }
-  const grows = growsIn(soil)
-  const keeps = keepsIn(soil)
+  const grows = growsIn(soil, mask)
+  const keeps = keepsIn(soil, mask)
   const rng = createSeededRandom(ROOT_NET_SEED)
   const line = RootNet.growLine(rng, [[x2, bottom + ROOT_OUT], [x2, y], [x1, y], [x1, bottom + ROOT_OUT]], grows)
   RootNet.widen(line, ROOT_W[0], ROOT_W[1])
-  const roots = shown.map(buoy => RootNet.layRoot(rng, buoy.x, buoy.groundY, buoy.segmentWidth, line, grows).main)
+  const ways = [line, reversedLine(line)]
+  const roots = shown.map(buoy => clearRootOf(rng, buoy, ways, grows, mask))
   return {
     lines: [line],
     roots,
     rootlets: [...RootNet.sproutAll(createSeededRandom(ROOT_LETS_SEED), [line], 0, keeps, RootNet.THICK.rootlets), ...RootNet.sproutAll(rng, roots, RootNet.NECK, keeps, RootNet.THICK.rootlets)],
-    key: xs.map(Math.round).join(',')
+    key: xs.map(Math.round).join(',') + (mask ? CLEAR_KEY : '')
   }
 }
 //
-// Where the roots' lines may grow (inside the span, under the ground line
-// by ROOT_TOP_PAD px), and where their rootlets may.
+// An eye's root into the trunk (see CLEAR_TRIES): the first try that
+// keeps clear of the ink, else the one that comes least into it — one try
+// with no ink to heed.
 //
-function growsIn(soil) {
-  return (x, y) => x >= soil.x1 && x <= soil.x2 && y >= soil.top && y <= soil.bottom
+function clearRootOf(rng, buoy, ways, grows, mask) {
+  let best = null
+  let bestHits = Infinity
+  for (let n = 0; n < (mask ? CLEAR_TRIES : 1); n++) {
+    const main = RootNet.layRoot(rng, buoy.x, buoy.groundY, buoy.segmentWidth, ways[n % ways.length], grows).main
+    const hits = inkHits(main, mask)
+    if (hits < bestHits) {
+      best = main
+      bestHits = hits
+    }
+    if (!hits) break
+  }
+  return best
 }
-function keepsIn(soil) {
-  return (x, y) => y >= soil.top
+//
+// The trunk's line run the other way (an eye's root then joins it the
+// other way along it).
+//
+function reversedLine(line) {
+  const long = line[line.length - 1].s
+  return line.map(p => ({ ...p, s: long - p.s })).reverse()
+}
+//
+// How many of a line's checks (every CLEAR_STEP px along it) fall in ink.
+//
+function inkHits(pts, mask) {
+  if (!mask) return 0
+  let hits = 0
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1]
+    const b = pts[i]
+    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / CLEAR_STEP))
+    for (let j = 1; j <= n; j++) isInked(mask, a.x + (b.x - a.x) * j / n, a.y + (b.y - a.y) * j / n) && hits++
+  }
+  return hits
+}
+//
+// Where the roots' lines may grow (inside the span, under the ground line
+// by ROOT_TOP_PAD px, clear of the ink), and where their rootlets may.
+//
+function growsIn(soil, mask) {
+  return (x, y) => x >= soil.x1 && x <= soil.x2 && y >= soil.top && y <= soil.bottom && !isInked(mask, x, y)
+}
+function keepsIn(soil, mask) {
+  return (x, y) => y >= soil.top && !isInked(mask, x, y)
+}
+//
+// The trees' roots' ink (see CLEAR_CELL): one part a layer whose texture
+// can be read; null with none.
+//
+function inkMaskOf(k, layers) {
+  const parts = layers.map(layer => inkCellsOf(k, layer)).filter(Boolean)
+  return parts.length ? parts : null
+}
+//
+// A layer's ink as cells: set where any pixel in the cell is inked, grown
+// by CLEAR_GAP all round (the grid padded by as much).
+//
+function inkCellsOf(k, layer) {
+  const read = EarthMerge.readSpritePixels(k, layer.sprite)
+  if (!read) return null
+  const grow = Math.ceil(CLEAR_GAP / CLEAR_CELL)
+  const cols = Math.ceil(read.w / CLEAR_CELL) + grow * 2
+  const rows = Math.ceil(read.h / CLEAR_CELL) + grow * 2
+  const ink = new Uint8Array(cols * rows)
+  for (let y = 0; y < read.h; y++) {
+    const row = (Math.floor(y / CLEAR_CELL) + grow) * cols + grow
+    for (let x = 0; x < read.w; x++) read.pixels[(y * read.w + x) * RGBA + ALPHA_AT] >= CLEAR_ALPHA && (ink[row + Math.floor(x / CLEAR_CELL)] = 1)
+  }
+  const cells = new Uint8Array(cols * rows)
+  for (let i = 0; i < ink.length; i++) ink[i] && growCell(cells, cols, rows, i, grow)
+  return { x: Math.round(layer.x) - grow * CLEAR_CELL, y: Math.round(layer.y) - grow * CLEAR_CELL, cols, rows, cells }
+}
+//
+// Sets every cell within `grow` cells of cell i.
+//
+function growCell(cells, cols, rows, i, grow) {
+  const cx = i % cols
+  const cy = Math.floor(i / cols)
+  for (let y = Math.max(0, cy - grow); y <= Math.min(rows - 1, cy + grow); y++) {
+    for (let x = Math.max(0, cx - grow); x <= Math.min(cols - 1, cx + grow); x++) (x - cx) * (x - cx) + (y - cy) * (y - cy) <= grow * grow && (cells[y * cols + x] = 1)
+  }
+}
+function isInked(mask, x, y) {
+  if (!mask) return false
+  for (let i = 0; i < mask.length; i++) {
+    const part = mask[i]
+    const cx = Math.floor((x - part.x) / CLEAR_CELL)
+    const cy = Math.floor((y - part.y) / CLEAR_CELL)
+    if (cx >= 0 && cy >= 0 && cx < part.cols && cy < part.rows && part.cells[cy * part.cols + cx]) return true
+  }
+  return false
+}
+//
+// The world Y under the deepest ink over a span (-Infinity with none).
+//
+function deepestInk(mask, x1, x2) {
+  let deepest = -Infinity
+  mask?.forEach(part => {
+    const from = Math.max(0, Math.floor((x1 - part.x) / CLEAR_CELL))
+    const to = Math.min(part.cols - 1, Math.floor((x2 - part.x) / CLEAR_CELL))
+    for (let cy = part.rows - 1; cy >= 0 && part.y + (cy + 1) * CLEAR_CELL > deepest; cy--) {
+      for (let cx = from; cx <= to; cx++) {
+        if (!part.cells[cy * part.cols + cx]) continue
+        deepest = part.y + (cy + 1) * CLEAR_CELL
+        break
+      }
+    }
+  })
+  return deepest
 }
 //
 // The roots' tiles on this live k (baked once, see ROOT_TILE_W): nothing
@@ -434,6 +574,7 @@ function keepsIn(soil) {
 //
 function rootTilesOf(inst) {
   if (inst.rootTiles) return inst.rootTiles
+  inst.roots ??= layRoots(inst, null)
   const net = inst.roots
   inst.rootTiles = []
   if (!net) return inst.rootTiles

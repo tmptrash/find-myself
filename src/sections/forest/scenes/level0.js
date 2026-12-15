@@ -1594,7 +1594,8 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       rest: {
         restY: HERO_FLOOR_Y - SURFACE_DETECT_Y + LOG_SNAP_EMBED,
         riseY: branchPlatBundle.startBranch.y - SURFACE_DETECT_Y + LOG_SNAP_EMBED
-      }
+      },
+      groundY: FLOOR_Y
     })
     snapForestCameraToHero(camera, heroInst)
     if (await forestBootstrapPause(bootstrap, 29, session)) return
@@ -1802,6 +1803,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       ],
       treeFruitSpots: [],
       treeApples,
+      appleSpan: spanOfApples(leftTreeApples(LEFT_TREE_FOOT)),
       treeFruitAnchorCfg,
       branchTrampX,
       _startBranchLandingCount: 0,
@@ -2015,6 +2017,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       baseY: x => ForestGroundLine.surfaceY(groundLine, x, FLOOR_Y)
     })
     createForestGrassLayer(k, inst)
+    ChainBuoy.clearRoots(inst.chainBuoys, forestTreeRootLayers(inst, leftTree))
     inst.earth = mergeForestEarth(inst, leftTree)
     leftTree && !inst.earth?.merged.has(leftTree.roots.sprite) && k.add([
       k.sprite(leftTree.roots.sprite),
@@ -5107,22 +5110,35 @@ function drawWorldSpriteBandSlice(k, x1, x2, y1, y2, earth, opacity = 1) {
 function mergeForestEarth(inst, leftTree) {
   const k = inst.k
   const pitSpan = forestPitEarthSpan(k, inst.pit)
-  const leftRoots = leftTree ? [{ sprite: leftTree.roots.sprite, x: leftTree.roots.x, y: leftTree.roots.y }] : []
   const earth = EarthMerge.create({
     k,
     band: BG_STATIC_COLOR,
     bandY: PAR_STATIC_WORLD_Y,
     layers: [
       ...ChainBuoy.undergroundLayers(inst.chainBuoys),
-      ...leftRoots,
+      ...leftTreeRootLayers(leftTree),
       ...AppleBug.undergroundLayers(inst.appleBug),
       ...BombTree.undergroundLayers(inst.earTrees),
-      ...(inst.shoreTree ? ShoreTree.undergroundLayers(inst.shoreTree) : [])
+      ...shoreTreeRootLayers(inst)
     ],
     excludeSpans: pitSpan ? [pitSpan] : []
   })
   EarthMerge.markMerged([inst.chainBuoys, inst.appleBug, inst.earTrees, inst.shoreTree], earth)
   return earth
+}
+//
+// The trees' roots under the ground (the left tree's, the bomb trees',
+// the shore tree's) as static layers: the stalk-eyes' roots keep clear of
+// them (ChainBuoy.clearRoots).
+//
+function forestTreeRootLayers(inst, leftTree) {
+  return [...leftTreeRootLayers(leftTree), ...BombTree.undergroundLayers(inst.earTrees), ...shoreTreeRootLayers(inst)]
+}
+function leftTreeRootLayers(leftTree) {
+  return leftTree ? [{ sprite: leftTree.roots.sprite, x: leftTree.roots.x, y: leftTree.roots.y }] : []
+}
+function shoreTreeRootLayers(inst) {
+  return inst.shoreTree ? ShoreTree.undergroundLayers(inst.shoreTree) : []
 }
 //
 // Cave rocks/pebbles/seams — a layer over the tree roots (z PIT_CAVE_WALL_STONES_Z), so earth-band fills never clip them.
@@ -5390,6 +5406,24 @@ function isHeroBranchJumpBehind(inst, ch, onBranch) {
   if (inst.branchJumpBehind) return true
   const footY = ch.pos.y + SURFACE_DETECT_Y
   return isHeroOverStartBranchX(inst, ch.pos.x) && footY <= inst.startBranch.y
+}
+//
+// Whether the hero is up on the left tree's branch: standing on it, or in
+// the air over it with his feet above its top (a jump on it) — the camera
+// then shows the tree's apples (ForestCamera.showSpan).
+//
+function isHeroUpOnStartBranch(inst, ch) {
+  if (isHeroOnStartBranch(inst, ch)) return true
+  return !ch.isGrounded?.() && isHeroOverStartBranchX(inst, ch.pos.x) && ch.pos.y + SURFACE_DETECT_Y <= inst.startBranch.y
+}
+//
+// The span of the world the left tree's apples hang across (their bodies).
+//
+function spanOfApples(apples) {
+  return {
+    x1: Math.min(...apples.map(apple => apple.x - apple.r)),
+    x2: Math.max(...apples.map(apple => apple.x + apple.r))
+  }
 }
 function isHeroOverStartBranchX(inst, heroX) {
   const branch = inst.startBranch
@@ -6424,6 +6458,7 @@ function updateForestCamera(inst) {
   const filmShare = BudCine.focusPoint(inst.budCine, followX, ch.pos.y, filmView)
   const filmed = filmShare > 0
   const pixelAlignCamX = !ridingStick && !inPitCave && grounded && !filmed
+  ForestCamera.showSpan(inst.camera, isHeroUpOnStartBranch(inst, ch) ? inst.appleSpan : null)
   ForestCamera.followHero(inst.camera, filmView.x, filmView.y, pixelAlignCamX, inPitCave || filmed, Math.min(1, filmShare))
   !inst.heroInst?.isSubmerging && !inPitCave && !ridingStick && !filmed &&
     ForestCamera.snapHeroScreenY(inst.k, inst.heroInst, inst.k.camPos().y)

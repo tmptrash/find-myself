@@ -1309,6 +1309,8 @@ const scaledPieces = new Map()
 const shadedPieces = new Map()
 const profiles = new Map()
 const matches = new Map()
+const named = new Map()
+const scratch = { label: new Int32Array(0), stack: new Int32Array(0) }
 let block = null
 let blockMean = null
 let loading = null
@@ -1330,13 +1332,17 @@ export const FLOATS = pieceNames('float')
 
 /**
  * Names of the pieces called prefix + number (plants by how they grow:
- * 'grow', 'hang', 'side'...).
+ * 'grow', 'hang', 'side'...) — found once a prefix (plants ask for them
+ * plant after plant), the same frozen list each time.
  * @param {string} prefix - Name prefix
- * @returns {Array<string>}
+ * @returns {ReadonlyArray<string>}
  */
 export function pieceNames(prefix) {
+  if (named.has(prefix)) return named.get(prefix)
   const numbered = new RegExp(`^${prefix}\\d+$`)
-  return Object.keys(PIECES).filter(name => numbered.test(name))
+  const names = Object.freeze(Object.keys(PIECES).filter(name => numbered.test(name)))
+  named.set(prefix, names)
+  return names
 }
 
 /**
@@ -1376,6 +1382,8 @@ export function release() {
   shadedPieces.clear()
   scaledPieces.clear()
   pieces.clear()
+  scratch.label = new Int32Array(0)
+  scratch.stack = new Int32Array(0)
 }
 
 /**
@@ -1637,15 +1645,24 @@ function queueChecker(data, seen, queue, tail, p) {
   return tail + 1
 }
 function remapAlpha(data, [lo, hi]) {
-  for (let i = 3; i < data.length; i += RGBA) {
-    data[i] = Math.max(0, Math.min(BYTE_MAX, (data[i] - lo) * BYTE_MAX / (hi - lo)))
-  }
+  const to = alphaTable(a => Math.max(0, Math.min(BYTE_MAX, (a - lo) * BYTE_MAX / (hi - lo))))
+  for (let i = 3; i < data.length; i += RGBA) data[i] = to[data[i]]
 }
 //
 // Fades shortened: alpha raised to a power.
 //
 function sharpenFades(data, pow) {
-  for (let i = 3; i < data.length; i += RGBA) data[i] = BYTE_MAX * Math.pow(data[i] / BYTE_MAX, pow)
+  const to = alphaTable(a => BYTE_MAX * Math.pow(a / BYTE_MAX, pow))
+  for (let i = 3; i < data.length; i += RGBA) data[i] = to[data[i]]
+}
+//
+// What each alpha becomes, looked up (set in a clamped byte array: rounded
+// as one set into a pixel's would be).
+//
+function alphaTable(map) {
+  const to = new Uint8ClampedArray(BYTE_MAX + 1)
+  for (let a = 0; a <= BYTE_MAX; a++) to[a] = map(a)
+  return to
 }
 //
 // A soil sheet's colour pulled onto the block's, its fades toward the
@@ -1654,6 +1671,8 @@ function sharpenFades(data, pow) {
 //
 function matchSoil(data, match, dewhite) {
   const target = soilMean()
+  const [gainR, gainG, gainB] = match.gain
+  const [toR, toG, toB] = target
   for (let i = 0; i < data.length; i += RGBA) {
     const t = dewhite ? whiteShare(data, i, match, dewhite) : 0
     //
@@ -1662,10 +1681,12 @@ function matchSoil(data, match, dewhite) {
     //
     if (t === 0) {
       const toSoil = SOIL_FADE[data[i + 3]]
-      for (let c = 0; c < 3; c++) {
-        const own = data[i + c] * match.gain[c]
-        data[i + c] = own + (target[c] - own) * toSoil
-      }
+      const r = data[i] * gainR
+      const g = data[i + 1] * gainG
+      const b = data[i + 2] * gainB
+      data[i] = r + (toR - r) * toSoil
+      data[i + 1] = g + (toG - g) * toSoil
+      data[i + 2] = b + (toB - b) * toSoil
       continue
     }
     const keep = Math.max(WHITE_KEEP, 1 - t)
@@ -1764,27 +1785,58 @@ function meanSoil(data) {
 }
 //
 // Only the piece's own island stays: the biggest solid island and `keep`
-// px round it; whatever else reaches into the box is cleared.
+// px round it (any pixel of it within `keep` px across and as many down);
+// whatever else reaches into the box is cleared. Only a pixel with some
+// alpha off that island is looked round (nearIsland): the island's own
+// are kept as they are.
 //
 function isolate(data, w, h, opts) {
-  const solid = new Uint8Array(w * h)
-  for (let p = 0; p < w * h; p++) solid[p] = data[p * RGBA + 3] >= opts.alpha ? 1 : 0
-  const label = new Int32Array(w * h)
-  const stack = new Int32Array(w * h)
+  const n = w * h
+  const { label, stack } = scratchOf(n)
+  const solid = opts.alpha
   let best = 0
   let bestSize = 0
   let id = 0
-  for (let p = 0; p < w * h; p++) {
-    if (!solid[p] || label[p]) continue
+  for (let p = 0, a = 3; p < n; p++, a += RGBA) {
+    if (data[a] < solid || label[p]) continue
     id++
-    const size = floodFill(solid, label, stack, w, h, p, id)
+    const size = floodFill(data, solid, label, stack, w, p, id, n)
     size > bestSize && (best = id)
     bestSize = Math.max(bestSize, size)
   }
-  const own = new Uint8Array(w * h)
-  for (let p = 0; p < w * h; p++) own[p] = label[p] === best ? 1 : 0
-  const kept = dilate(dilate(own, w, h, opts.keep, 1, w), w, h, opts.keep, w, 1)
-  for (let p = 0; p < w * h; p++) kept[p] || (data[p * RGBA + 3] = 0)
+  for (let p = 0, a = 3; p < n; p++, a += RGBA) {
+    if (!data[a] || label[p] === best) continue
+    nearIsland(label, w, h, p, opts.keep, best) || (data[a] = 0)
+  }
+}
+//
+// The labels and the stack of isolate, kept from piece to piece (grown as
+// a bigger one needs; given back by release()): the labels cleared for a
+// piece of n pixels.
+//
+function scratchOf(n) {
+  if (scratch.label.length < n) {
+    scratch.label = new Int32Array(n)
+    scratch.stack = new Int32Array(n)
+  }
+  scratch.label.fill(0, 0, n)
+  return scratch
+}
+//
+// Whether a pixel of island `id` lies within r px of pixel p across and
+// as many down.
+//
+function nearIsland(label, w, h, p, r, id) {
+  const x = p % w
+  const y = (p - x) / w
+  const x1 = Math.max(0, x - r)
+  const x2 = Math.min(w - 1, x + r)
+  const y2 = Math.min(h - 1, y + r)
+  for (let row = Math.max(0, y - r); row <= y2; row++) {
+    const at = row * w
+    for (let col = x1; col <= x2; col++) if (label[at + col] === id) return true
+  }
+  return false
 }
 //
 // A piece of a sheet with seams, as cut (null for any other piece, or
@@ -1895,67 +1947,54 @@ function cropped(canvas, data) {
   return out
 }
 //
-// Labels the solid island round `start` (8-connected); its size. `stack`
+// Labels the solid island round `start` (8-connected: a pixel of alpha
+// `solid` or more is solid); its size — a run at a time: a pixel off the stack is run out left and right along its
+// row as far as the island goes unlabelled, and of the rows over and
+// under it (one more pixel either side: the corners touch) each pixel
+// that starts a stretch of unlabelled solid ones is labelled and put on
+// the stack (the rest of its stretch is run out from it in turn). `stack`
 // is the caller's, a pixel long for every pixel of the piece (each one is
-// pushed once at most): a plain array grown and shrunk a pixel at a time
-// took most of a piece's preparing.
+// pushed once at most).
 //
-function floodFill(solid, label, stack, w, h, start, id) {
+function floodFill(data, solid, label, stack, w, start, id, n) {
   let top = 0
-  let size = 0
+  let size = 1
   stack[top++] = start
   label[start] = id
-  const last = w * (h - 1)
+  const lastRow = n - w
   while (top) {
     const p = stack[--top]
-    size++
     const x = p % w
-    const left = x > 0
-    const right = x < w - 1
-    const up = p >= w
-    const down = p < last
-    right && (top = claim(solid, label, stack, top, p + 1, id))
-    left && (top = claim(solid, label, stack, top, p - 1, id))
-    down && (top = claim(solid, label, stack, top, p + w, id))
-    up && (top = claim(solid, label, stack, top, p - w, id))
-    right && down && (top = claim(solid, label, stack, top, p + w + 1, id))
-    right && up && (top = claim(solid, label, stack, top, p - w + 1, id))
-    left && down && (top = claim(solid, label, stack, top, p + w - 1, id))
-    left && up && (top = claim(solid, label, stack, top, p - w - 1, id))
+    const row = p - x
+    let x1 = x
+    let x2 = x
+    while (x1 > 0 && data[(row + x1 - 1) * RGBA + 3] >= solid && !label[row + x1 - 1]) label[row + --x1] = id
+    while (x2 < w - 1 && data[(row + x2 + 1) * RGBA + 3] >= solid && !label[row + x2 + 1]) label[row + ++x2] = id
+    const from = Math.max(0, x1 - 1)
+    const to = Math.min(w - 1, x2 + 1)
+    const before = top
+    row > 0 && (top = seedRow(data, solid, label, stack, top, row - w, from, to, id))
+    row < lastRow && (top = seedRow(data, solid, label, stack, top, row + w, from, to, id))
+    size += x2 - x1 + top - before
   }
   return size
 }
 //
-// A solid pixel not yet in an island taken into this one: labelled, put
-// on the stack; the stack's new top.
+// Of a row's pixels `from` … `to`, each solid unlabelled one that starts
+// a stretch of them is labelled and put on the stack; the stack's new top.
 //
-function claim(solid, label, stack, top, q, id) {
-  if (!solid[q] || label[q]) return top
-  label[q] = id
-  stack[top] = q
-  return top + 1
-}
-//
-// A mask grown by r along one axis (step: index distance between
-// neighbours along it, line: between lines across it).
-//
-function dilate(mask, w, h, r, step, line) {
-  const out = new Uint8Array(w * h)
-  const along = step === 1 ? w : h
-  const lines = step === 1 ? h : w
-  for (let l = 0; l < lines; l++) {
-    let last = -Infinity
-    let next = Infinity
-    for (let i = along - 1; i >= 0; i--) {
-      mask[l * line + i * step] && (next = i)
-      out[l * line + i * step] = next - i <= r ? 1 : 0
+function seedRow(data, solid, label, stack, top, row, from, to, id) {
+  let open = false
+  for (let x = from; x <= to; x++) {
+    const q = row + x
+    const free = data[q * RGBA + 3] >= solid && !label[q]
+    if (free && !open) {
+      label[q] = id
+      stack[top++] = q
     }
-    for (let i = 0; i < along; i++) {
-      mask[l * line + i * step] && (last = i)
-      i - last <= r && (out[l * line + i * step] = 1)
-    }
+    open = free
   }
-  return out
+  return top
 }
 //
 // Gives a canvas's pixels back at once (not when it is collected).

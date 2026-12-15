@@ -239,6 +239,14 @@ const ZE_VIEW_NEW = 'p=(_zB._v||(_zB._v=new Map)).get(_zN)||(_zB._v.set(_zN,_zB.
 //
 const SCENE_EVENTS_OLD = 'l.game.sceneEvents.forEach(r=>r?.cancel()),'
 const SCENE_EVENTS_NEW = 'l.game.sceneEvents.forEach(r=>r?.cancel()),l.game.sceneEvents.length=0,'
+//
+// onTabHide listened for "show", not "hide" (both the tab's hide and
+// show handlers ran as the page showed again): Kaplay never put its own
+// AudioContext to sleep with the page hidden, and suspended it then
+// resumed it at once each time the page came back. It listens for "hide".
+//
+const TAB_HIDE_OLD = '{return e.events.on("show",v)}function '
+const TAB_HIDE_NEW = '{return e.events.on("hide",v)}function '
 
 const PATCHES = [
   { markers: ['_vScratch'], pairs: [[FLUSH_OLD, FLUSH_NEW], [UNIFORM_OLD, UNIFORM_NEW]] },
@@ -273,6 +281,7 @@ const PATCHES = [
     pairs: [[TEX_POLY_SE_OLD, TEX_POLY_SE_NEW], [TEX_POLY_COUNT_OLD, TEX_POLY_COUNT_NEW], [TEX_POLY_ZE_OLD, TEX_POLY_ZE_NEW], [ZE_VIEW_OLD, ZE_VIEW_NEW]]
   },
   { markers: ['l.game.sceneEvents.length=0'], pairs: [[SCENE_EVENTS_OLD, SCENE_EVENTS_NEW]] },
+  { markers: ['events.on("hide",v)'], pairs: [[TAB_HIDE_OLD, TAB_HIDE_NEW]] },
   {
     markers: ['this._curMap||this._newTexture()'],
     pairs: [

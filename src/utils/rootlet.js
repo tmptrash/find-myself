@@ -9,6 +9,11 @@
 // spec's `jag` (rad) turns each piece of a rootlet a little either way at
 // random — a twig, not an arc — and its `droop` (0 … 1) leans each piece
 // that much of the way on toward straight down — hanging, as roots grow.
+// Rounded ones (the thick old roots'): a spec's `fillet` first pieces
+// turn off the root's way only by degrees (no sharp crotch where it
+// leaves it), its `taper` keeps its width longer (falling as the length
+// gone to that power: a blunt, rounded tip), and stroked round (stroke's
+// `round`: see tracePiece) their kinks are curves.
 // Laid by a seeded random — every picture shows the same ones.
 //
 const HALF = 0.5
@@ -31,6 +36,8 @@ const PAD_SHARE = 0.45
  * @param {Array<{count: number[], along: number[], long: number, w: number, turn: number[]}>} [spec.forks] - Its branching, level by level (see the module's note)
  * @param {number} [spec.jag=0] - How far each piece turns at random (rad, either way)
  * @param {number} [spec.droop=0] - How much of the way on toward straight down each piece leans
+ * @param {number} [spec.fillet=0] - First pieces turning off the root's way by degrees
+ * @param {number} [spec.taper=1] - Power of the length gone its width falls by
  * @returns {Array<Array<{x: number, y: number, w: number}>>} Each rootlet's points, its base first, with its width there — a fork's also its `parent` (index in this list, the one before it) and `at` (the parent's point it leaves from); -1 for one off the root
  */
 export function sprout(rng, pts, widthAt, spec) {
@@ -61,7 +68,8 @@ export function sprout(rng, pts, widthAt, spec) {
  * the rootlet's own width there: so its ink shows the same all along it,
  * to its tip, never a dark hair round a thread of it), round-capped so
  * the pieces join smoothly — `lift` of its width up off its line (a lit
- * top), and none of a piece thinner than `least` px.
+ * top), and none of a piece thinner than `least` px; `round`: its kinks
+ * curves (tracePiece).
  * @param {CanvasRenderingContext2D} ctx - Context to paint on
  * @param {Array<Array<{x: number, y: number, w: number}>>} rootlets - From sprout
  * @param {string} ink - CSS colour
@@ -71,8 +79,9 @@ export function sprout(rng, pts, widthAt, spec) {
  * @param {number} [oy=0] - Canvas origin Y in the rootlets' space
  * @param {number} [lift=0] - Of each piece's width it is drawn up off its line
  * @param {number} [least=0] - Px wide a piece is at the least to be drawn
+ * @param {boolean} [round=false] - Its kinks curves (see tracePiece)
  */
-export function stroke(ctx, rootlets, ink, share, pad, ox = 0, oy = 0, lift = 0, least = 0) {
+export function stroke(ctx, rootlets, ink, share, pad, ox = 0, oy = 0, lift = 0, least = 0, round = false) {
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
   ctx.strokeStyle = ink
@@ -82,11 +91,41 @@ export function stroke(ctx, rootlets, ink, share, pad, ox = 0, oy = 0, lift = 0,
       if (w < least) continue
       ctx.lineWidth = w * share + Math.min(pad, w * PAD_SHARE)
       ctx.beginPath()
-      ctx.moveTo(pts[i - 1].x - ox, pts[i - 1].y - oy - w * lift)
-      ctx.lineTo(pts[i].x - ox, pts[i].y - oy - w * lift)
+      tracePiece(ctx, pts, i, ox, oy + w * lift, round)
       ctx.stroke()
     }
   }
+}
+
+/**
+ * Traces a line's piece i (its point i - 1 to i) as a path to stroke on
+ * its own: straight — or round, the line then running through its pieces'
+ * middles and curving round each point between (that point the curve's
+ * control): piece i from the middle of piece i (its first from the line's
+ * start) round point i to the middle of the next (its last on to the
+ * line's end) — as many strokes, no kink left.
+ * @param {CanvasRenderingContext2D} ctx - Context to trace on
+ * @param {Array<{x: number, y: number}>} pts - The line
+ * @param {number} i - The piece (1 … pts.length - 1)
+ * @param {number} ox - Canvas origin X in the line's space
+ * @param {number} oy - Canvas origin Y in the line's space
+ * @param {boolean} round - Curved round its points
+ */
+export function tracePiece(ctx, pts, i, ox, oy, round) {
+  const a = pts[i - 1]
+  const b = pts[i]
+  if (!round) {
+    ctx.moveTo(a.x - ox, a.y - oy)
+    ctx.lineTo(b.x - ox, b.y - oy)
+    return
+  }
+  i === 1 ? ctx.moveTo(a.x - ox, a.y - oy) : ctx.moveTo((a.x + b.x) * HALF - ox, (a.y + b.y) * HALF - oy)
+  if (i === pts.length - 1) {
+    ctx.lineTo(b.x - ox, b.y - oy)
+    return
+  }
+  const c = pts[i + 1]
+  ctx.quadraticCurveTo(b.x - ox, b.y - oy, (b.x + c.x) * HALF - ox, (b.y + c.y) * HALF - oy)
 }
 //
 // The forks of the rootlet at `index` of `out` (its fork level `level`),
@@ -123,6 +162,8 @@ function pathLength(pts) {
 function rootlet(rng, x, y, way, w, long, turn, spec) {
   const side = rng() < HALF ? -1 : 1
   const bend = (rng() - HALF) * 2 * spec.bend / spec.steps
+  const fillet = spec.fillet ?? 0
+  const taper = spec.taper ?? 1
   let a = way + side * between(rng, turn)
   const pts = [{ x, y, w }]
   for (let n = 1; n <= spec.steps; n++) {
@@ -130,9 +171,13 @@ function rootlet(rng, x, y, way, w, long, turn, spec) {
     spec.jag && (a += (rng() - HALF) * 2 * spec.jag)
     spec.droop && (a += Math.atan2(Math.cos(a), Math.sin(a)) * spec.droop)
     const last = pts[n - 1]
-    pts.push({ x: last.x + Math.cos(a) * long / spec.steps, y: last.y + Math.sin(a) * long / spec.steps, w: w + (spec.tip - w) * n / spec.steps })
+    const heads = n > fillet ? a : way + wrap(a - way) * n / (fillet + 1)
+    pts.push({ x: last.x + Math.cos(heads) * long / spec.steps, y: last.y + Math.sin(heads) * long / spec.steps, w: w + (spec.tip - w) * Math.pow(n / spec.steps, taper) })
   }
   return pts
+}
+function wrap(a) {
+  return Math.atan2(Math.sin(a), Math.cos(a))
 }
 function between(rng, [from, to]) {
   return from + rng() * (to - from)

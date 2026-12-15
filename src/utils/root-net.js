@@ -87,20 +87,25 @@ const PLAIN = { contour: CONTOUR, light: LIGHT, lift: 0, least: 0 }
 // `long` px long, `turn` rad off the root's way, jagged `jag` rad a piece
 // and drooping `droop` of the way down a piece, `w` of the root's width
 // at their base down to `tip` px), forking on three times over into
-// hair-thin twigs (`forks`: see rootlet.js).
+// hair-thin twigs (`forks`: see rootlet.js) — rounded: leaving the root
+// by degrees over `fillet` pieces, their width falling as the length gone
+// to the power `taper` (blunt tips); the roots' lines and rootlets alike
+// painted with their kinks curved (look.round, Rootlet.tracePiece).
 //
 export const THICK = {
-  look: { contour: 1, light: 0.42, lift: 0.18, least: 1.4 },
+  look: { contour: 1, light: 0.42, lift: 0.18, least: 1.4, round: true },
   rootlets: {
     every: [18, 44],
     long: [30, 90],
     turn: [0.3, 1.15],
     bend: 0.5,
-    jag: 0.2,
+    jag: 0.14,
     droop: 0.05,
     w: 0.45,
-    tip: 0.35,
+    tip: 0.6,
     steps: 9,
+    fillet: 2,
+    taper: 1.5,
     forks: [
       { count: [1, 3], along: [0.15, 0.9], long: 0.55, w: 0.62, turn: [0.3, 0.85] },
       { count: [1, 2], along: [0.2, 0.9], long: 0.5, w: 0.62, turn: [0.3, 0.85] },
@@ -220,16 +225,17 @@ export function boxOf(lines, pad) {
  * @param {{rootContour: string, root: string, rootLight: string, contour: string, stem: string, stemLight: string}} inks - The roots' and the stalks' inks
  * @param {number} ox - Canvas origin X (world)
  * @param {number} oy - Canvas origin Y (world)
- * @param {{contour: number, light: number, lift: number, least: number}} [look=PLAIN] - How it is painted (see the module's note)
+ * @param {{contour: number, light: number, lift: number, least: number, round?: boolean}} [look=PLAIN] - How it is painted (see the module's note)
  */
 export function paint(ctx, net, inks, ox, oy, look = PLAIN) {
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
+  const round = Boolean(look.round)
   const passes = [[inks.rootContour, inks.contour, look.contour, 1, 0, 0], [inks.root, inks.stem, 0, 1, 0, 0], [inks.rootLight, inks.stemLight, 0, look.light, look.lift, look.least]]
   for (const [root, stalk, pad, share, lift, least] of passes) {
-    Rootlet.stroke(ctx, net.rootlets, root, share, pad, ox, oy, lift, least)
-    net.lines.forEach(pts => strokeLine(ctx, pts, root, share, pad, ox, oy, lift))
-    net.roots.forEach(pts => strokeLine(ctx, pts, neckInk(ctx, pts[0], root, stalk, ox, oy), share, pad, ox, oy, lift))
+    Rootlet.stroke(ctx, net.rootlets, root, share, pad, ox, oy, lift, least, round)
+    net.lines.forEach(pts => strokeLine(ctx, pts, root, share, pad, ox, oy, lift, round))
+    net.roots.forEach(pts => strokeLine(ctx, pts, neckInk(ctx, pts[0], root, stalk, ox, oy), share, pad, ox, oy, lift, round))
   }
   net.roots.forEach(pts => trimTop(ctx, pts, ox, oy))
 }
@@ -419,15 +425,15 @@ function wrap(a) {
 }
 //
 // A line in one ink, each piece as wide as the line is there (times
-// `share`, plus `pad`), `lift` of that width up off its middle.
+// `share`, plus `pad`), `lift` of that width up off its middle — its kinks
+// curves where `round` (Rootlet.tracePiece).
 //
-function strokeLine(ctx, pts, ink, share, pad, ox, oy, lift = 0) {
+function strokeLine(ctx, pts, ink, share, pad, ox, oy, lift = 0, round = false) {
   ctx.strokeStyle = ink
   for (let i = 1; i < pts.length; i++) {
     ctx.lineWidth = pts[i].w * share + pad
     ctx.beginPath()
-    ctx.moveTo(pts[i - 1].x - ox, pts[i - 1].y - oy - pts[i].w * lift)
-    ctx.lineTo(pts[i].x - ox, pts[i].y - oy - pts[i].w * lift)
+    Rootlet.tracePiece(ctx, pts, i, ox, oy + pts[i].w * lift, round)
     ctx.stroke()
   }
 }

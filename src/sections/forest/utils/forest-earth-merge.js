@@ -76,12 +76,16 @@ export function markMerged(owners, earth) {
 export function isMerged(owner, sprite) {
   return owner.earthMerged?.has(sprite) ?? false
 }
-//
-// Copies one sprite's frame out of its (possibly shared atlas) texture into a
-// 2D canvas. Kaplay uploads textures with premultiplied alpha, so colours are
-// divided back by alpha for the canvas.
-//
-function readSpriteCanvas(k, name) {
+
+/**
+ * A sprite's pixels read back from its texture (rows top down, colour
+ * premultiplied by alpha): what of it is drawn where — e.g. the trees'
+ * roots that the stalk-eyes' roots keep clear of.
+ * @param {Object} k - Kaplay instance
+ * @param {string} name - Sprite name
+ * @returns {{w: number, h: number, pixels: Uint8ClampedArray}|null} Null where its texture cannot be read
+ */
+export function readSpritePixels(k, name) {
   const frame = k.getSprite(name)?.data?.frames?.[0]
   const tex = frame?.tex
   if (!tex?.glTex) return null
@@ -90,7 +94,17 @@ function readSpriteCanvas(k, name) {
   const w = Math.round(frame.q.w * tex.width)
   const h = Math.round(frame.q.h * tex.height)
   if (!(w > 0 && h > 0)) return null
-  const pixels = readTexturePixels(tex.ctx.gl, tex.glTex, x, y, w, h)
+  return { w, h, pixels: readTexturePixels(tex.ctx.gl, tex.glTex, x, y, w, h) }
+}
+//
+// Copies one sprite's frame out of its (possibly shared atlas) texture into a
+// 2D canvas. Kaplay uploads textures with premultiplied alpha, so colours are
+// divided back by alpha for the canvas.
+//
+function readSpriteCanvas(k, name) {
+  const read = readSpritePixels(k, name)
+  if (!read) return null
+  const { w, h, pixels } = read
   unpremultiply(pixels)
   const canvas = document.createElement('canvas')
   canvas.width = w

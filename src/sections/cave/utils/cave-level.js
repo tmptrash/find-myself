@@ -1367,6 +1367,7 @@ function onUpdate(inst) {
   else if (inst.inTrumpet) holdInTrumpet(inst)
   else if (FlyLift.isOn(inst.lift)) holdInLift(inst, char)
   else char?.exists?.() && updateHero(inst, char)
+  watchHero(inst)
   updateDream(inst)
   Fireflies.onUpdate(inst.fireflies, heroPos(inst), isHeroAirborne(inst))
   updateEco(inst)
@@ -1459,7 +1460,7 @@ function updateHero(inst, char) {
   const feet = y + Layout.HERO_FEET_DY
   const prevFeet = inst.lastFeet ?? feet
   inst.lastFeet = feet
-  if (shows(inst, Layers.LAYER.TRUMPET) && Trumpet.takes(inst.trumpet, x, feet, prevFeet)) return grabByTrumpet(inst, char)
+  if (!inst.thrown && shows(inst, Layers.LAYER.TRUMPET) && Trumpet.takes(inst.trumpet, x, feet, prevFeet)) return grabByTrumpet(inst, char)
   const held = (shows(inst, Layers.LAYER.PADS) && Pads.holds(inst.pads, x, feet)) || (shows(inst, Layers.LAYER.STRIDERS) && inst.striders.some(strider => Strider.holds(strider, x, feet)))
   if (Layout.isInLake(x, y) && !held) return startDrown(inst, char)
   if (Stakes.hits(inst.stakes, x, feet, STAKE_HALF)) return killHero(inst, Layout.STAKES.backX)
@@ -3226,10 +3227,10 @@ function updateDrown(inst) {
 }
 //
 // The sinking hero comes down on the trumpeter's rim under the water (it
-// rises there for leaping fish; hidden deep it lets him sink), his feet
-// through it over its mouth (wasY: his
-// middle a frame ago): it has him — he drowns no more, his body back, his
-// eyes open; it holds him as one dropped into it from over the water.
+// rises to meet him, see watchHero), his feet through it where its mouth
+// can lean to (wasY: his middle a frame ago): it has him — he drowns no
+// more, his body back, his eyes open; it holds him as one dropped into it
+// from over the water.
 //
 function takenSinking(inst, wasY) {
   const hero = inst.heroInst
@@ -4739,9 +4740,23 @@ function grabByTrumpet(inst, char) {
   char.vel.y = 0
   inst.inTrumpet = true
   releaseGamePhysicalKeys()
-  Trumpet.grab(inst.trumpet, char.pos.y, fall)
+  Trumpet.grab(inst.trumpet, char.pos.x, char.pos.y, fall)
   holdInTrumpet(inst)
   onFishSplash(inst, inst.trumpet.x, TRUMPET_GULP, Layers.LAYER.TRUMPET)
+}
+//
+// The trumpeter sees the hero coming down (falling through the air, not
+// thrown off it, or sinking in the lake): over it, it comes for him.
+//
+function watchHero(inst) {
+  const hero = inst.heroInst
+  const char = hero?.character
+  const d = inst.drown
+  const shown = shows(inst, Layers.LAYER.TRUMPET)
+  if (d) return Trumpet.watch(inst.trumpet, d.x, hero.drownSinkY + Layout.HERO_FEET_DY, shown)
+  const falling = !inst.dead && !inst.inTrumpet && !inst.thrown && !FlyLift.isOn(inst.lift) && Boolean(char?.exists?.()) && !char.isGrounded() && char.vel.y > 0
+  if (!falling) return Trumpet.watch(inst.trumpet, 0, 0, false)
+  Trumpet.watch(inst.trumpet, char.pos.x, char.pos.y + Layout.HERO_FEET_DY, shown)
 }
 function holdInTrumpet(inst) {
   const at = Trumpet.heldPoint(inst.trumpet)

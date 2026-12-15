@@ -16,16 +16,17 @@ import { CAVE_CFG } from '../cfg.js'
 // round it in one unbroken outline (an end cut to an oval of its own left
 // a step where that met the root's sides).
 // It is one of the stalk-eyes' roots (utils/root-net.js: how such a line
-// grows, puts out its forking rootlets and is painted; the eyes' own inks,
-// CAVE_CFG.creature root…): a line down the picture's middle, grown from
-// knot to knot — one every KNOT_GAP px or so, each up to KNOT_OFF px aside
-// —, so it wanders as they do, and right on the picture's middle where it
-// is cut (its last PIN points eased onto it), every point of it eased
-// toward its neighbours SMOOTH times (a grown line steps aside sharply
-// here and there: no kink is left in a root this near the eye). Over the
-// plate it is TOP_W px thick at its top and PLATE_W where it goes in;
-// under it PLATE_W again, down to TIP_W at its tip, TIP_END px short of
-// the picture's end. Rootlets grow all along it but for its first BARE
+// grows, puts out its forking rootlets and is painted; their thick look,
+// RootNet.THICK: a darker rim, a lit middle, rootlets hanging and forking
+// into hairs; the eyes' own inks, CAVE_CFG.creature root…): a line down
+// the picture's middle, grown from knot to knot — one every KNOT_GAP px or
+// so, each up to KNOT_OFF px aside —, so it wanders as they do, and right
+// on the picture's middle where it is cut (its last PIN points eased onto
+// it), every point of it eased toward its neighbours SMOOTH times (a grown
+// line steps aside sharply here and there: no kink is left in a root this
+// near the eye). Over the plate it is TOP_W px thick at its top and
+// PLATE_W where it goes in; under it PLATE_W again, down to TIP_W at its
+// tip, TIP_END px short of the picture's end. Rootlets grow all along it but for its first BARE
 // px, none past EDGE px off the picture's sides, none past its cuts. Laid
 // out in the root net's own px, UNITS of them across the picture
 // (whatever its size).
@@ -37,9 +38,9 @@ const PIN = 8
 const END_CLEAR = 1
 const SMOOTH = 4
 const TIP_END = 6
-const TOP_W = 11
-const PLATE_W = 7.5
-const TIP_W = 2.5
+const TOP_W = 13
+const PLATE_W = 9
+const TIP_W = 3
 const BARE = 24
 const EDGE = 5
 const INKS = CAVE_CFG.creature
@@ -62,15 +63,15 @@ export function paintRoot(w, h, seed, entry, exit) {
   const rng = createSeededRandom(seed)
   const unit = w / UNITS
   const long = h / unit
-  const round = (PLATE_W + RootNet.CONTOUR) * HALF + END_CLEAR
+  const round = (PLATE_W + RootNet.THICK.look.contour) * HALF + END_CLEAR
   const top = long * entry - round
   const bottom = long * exit + round
   const inPicture = (x, y) => x > EDGE && x < UNITS - EDGE && y > 0 && y < long
   const over = lineOf(rng, 0, top, inPicture, TOP_W, PLATE_W)
   const under = lineOf(rng, bottom, long - TIP_END, inPicture, PLATE_W, TIP_W)
-  const rootlets = RootNet.sproutAll(rng, [over, under], BARE, (x, y) => inPicture(x, y) && (y < top || y > bottom))
+  const rootlets = RootNet.sproutAll(rng, [over, under], BARE, (x, y) => inPicture(x, y) && (y < top || y > bottom), RootNet.THICK.rootlets)
   ctx.scale(unit, unit)
-  RootNet.paint(ctx, { lines: [over, under], roots: [], rootlets }, INKS, 0, 0)
+  RootNet.paint(ctx, { lines: [over, under], roots: [], rootlets }, INKS, 0, 0, RootNet.THICK.look)
   return canvas
 }
 //

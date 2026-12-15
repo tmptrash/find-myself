@@ -25,6 +25,19 @@ const FILM_FOLLOW_Y_RATE = 30
 // On a screen held upright, and on a phone or a tablet held on its side,
 // the camera leads the running hero (look-ahead, camera-lead.js).
 //
+// Kept in view as far as the hero keeps his room on the screen: the
+// ground under him (cfg.groundY: GROUND_SHOW px of it under its line)
+// however high he climbs, his middle no nearer the view's top than
+// HEAD_ROOM px; and a span the level names (showSpan: the left tree's
+// apples while he is up on its branch) SHOW_MARGIN of the view's width
+// clear of its sides, he no nearer them than HERO_SIDE of it — the camera
+// eased across to it at SHOW_EASE per second.
+//
+const GROUND_SHOW = 40
+const HEAD_ROOM = 90
+const SHOW_MARGIN = 0.2
+const HERO_SIDE = 0.2
+const SHOW_EASE = 3
 
 /**
  * Creates the forest camera controller.
@@ -37,6 +50,7 @@ const FILM_FOLLOW_Y_RATE = 30
  * @param {number} [cfg.filmPassLeft=0] - How far (world px) a film's camera may pass the playfield's left edge (art is laid out there)
  * @param {{restY: number, riseY: number}} [cfg.rest] - Hero Y the camera keeps to and the hero Y
  *   above which it rises with him (none: it follows him everywhere)
+ * @param {number} [cfg.groundY] - World Y of the ground's line, kept in view under the hero (see GROUND_SHOW; none: not kept)
  * @returns {Object} Camera instance
  */
 export function create(cfg) {
@@ -58,6 +72,9 @@ export function create(cfg) {
     camY: minCamY,
     raise: raiseOf(viewH),
     rest,
+    groundY: cfg.groundY ?? null,
+    span: null,
+    showDx: 0,
     //
     // 1 = full playfield; higher values zoom in (Kaplay camScale).
     //
@@ -123,6 +140,17 @@ export function updateShake(inst, dt) {
 }
 
 /**
+ * Names a span of the world to keep in view this frame, as far as the
+ * hero keeps his room (see SHOW_MARGIN): the camera eases across to it,
+ * and back once there is none.
+ * @param {Object} inst - Camera instance from create()
+ * @param {{x1: number, x2: number}|null} span - World X span (null: none)
+ */
+export function showSpan(inst, span) {
+  inst.span = span
+}
+
+/**
  * Follows the hero: at once horizontally, eased vertically (only where the
  * screen is shorter than the playfield, and with a vertical rest only above
  * its riseY), never past the playfield's edges.
@@ -139,7 +167,7 @@ export function followHero(inst, heroX, heroY, pixelAlignX = true, freeY = false
   // point — no upright look-ahead, and free to rise above the playfield's top
   // (its sky band shows there) instead of keeping the hero's framing.
   //
-  const clamped = clampCamY(inst, followY(inst, heroY, freeY) - inst.raise)
+  const clamped = clampCamY(inst, keepGround(inst, followY(inst, heroY, freeY) - inst.raise, heroY, freeY))
   const targetY = filmShare > 0 ? clamped + (Math.min(inst.maxCamY, heroY) - clamped) * filmShare : clamped
   inst.camY += (targetY - inst.camY) * Math.min(1, inst.k.dt() * (filmShare > 0 ? FILM_FOLLOW_Y_RATE : FOLLOW_Y_RATE))
   placeCamera(inst, heroX, pixelAlignX, filmShare)
@@ -153,9 +181,9 @@ export function followHero(inst, heroX, heroY, pixelAlignX = true, freeY = false
  * @param {boolean} [freeY=false] - Follow him vertically everywhere (ignore the rest)
  */
 export function snapToHero(inst, heroX, heroY, freeY = false) {
-  inst.camY = clampCamY(inst, followY(inst, heroY, freeY) - inst.raise)
+  inst.camY = clampCamY(inst, keepGround(inst, followY(inst, heroY, freeY) - inst.raise, heroY, freeY))
   Lead.reset(inst.lead, heroX)
-  placeCamera(inst, heroX, true)
+  placeCamera(inst, heroX, true, 0, true)
 }
 
 /**
@@ -188,17 +216,18 @@ export function getParallaxDrawX(inst, speed, horizBleed = 0) {
   return -pad + scroll * (1 - speed)
 }
 //
-// Sets the camera at the hero's X (clamped) and the eased camera Y, both on
-// the whole-pixel grid, plus the shake (vertically kept off the world's
-// bottom: shakeWithin).
+// Sets the camera at the hero's X (led, moved over to the span shown,
+// clamped) and the eased camera Y, both on the whole-pixel grid, plus the
+// shake (vertically kept off the world's bottom: shakeWithin).
 //
-function placeCamera(inst, heroX, pixelAlignX, filmShare = 0) {
+function placeCamera(inst, heroX, pixelAlignX, filmShare = 0, snap = false) {
   const k = inst.k
   const lead = filmShare > 0 ? inst.lead.leadX * (1 - filmShare) : Lead.update(inst.lead, k, heroX, inst.viewW)
   filmShare > 0 && (inst.lead.lastX = null)
-  const aimX = heroX + lead
+  const ledX = heroX + lead
+  filmShare > 0 || Lead.settle(inst.lead, heroX, Math.max(inst.minCamX, Math.min(inst.maxCamX, ledX)))
+  const aimX = ledX + showShift(inst, heroX, ledX, snap) * (1 - filmShare)
   const clampedX = Math.max(inst.minCamX, Math.min(inst.maxCamX, aimX))
-  filmShare > 0 || Lead.settle(inst.lead, heroX, clampedX)
   //
   // A film's subject near the playfield's left side (Valera on the island)
   // is still centred: as far as the film has taken over, the camera may pass
@@ -222,6 +251,38 @@ function placeCamera(inst, heroX, pixelAlignX, filmShare = 0) {
 function shakeWithin(at, off, lo, hi) {
   if (at + off > hi) return -off
   return at + off < lo && at - off <= hi ? -off : off
+}
+//
+// The camera Y lowered so the ground shows under the hero (see
+// GROUND_SHOW) as far as his head keeps its room — not while it follows
+// him everywhere (freeY: down in the pit's cave).
+//
+function keepGround(inst, y, heroY, freeY) {
+  if (inst.groundY === null || freeY) return y
+  const halfH = inst.k.height() / 2
+  return Math.max(y, Math.min(inst.groundY + GROUND_SHOW - halfH, heroY - HEAD_ROOM + halfH))
+}
+//
+// How far the camera stands across from where it leads (ledX) to show
+// the level's span (see SHOW_MARGIN): eased there (at once on a snap).
+//
+function showShift(inst, heroX, ledX, snap) {
+  const target = showTarget(inst, heroX, ledX) - ledX
+  inst.showDx = snap ? target : inst.showDx + (target - inst.showDx) * (1 - Math.exp(-SHOW_EASE * inst.k.dt()))
+  return inst.showDx
+}
+//
+// Where the camera's X shows the level's span with its margin, nearest
+// where it leads — the hero kept his room from the view's sides first.
+//
+function showTarget(inst, heroX, ledX) {
+  const span = inst.span
+  if (!span) return ledX
+  const halfW = inst.k.width() / 2
+  const margin = inst.viewW * SHOW_MARGIN
+  const room = inst.viewW * HERO_SIDE
+  const shown = Math.max(span.x2 + margin - halfW, Math.min(span.x1 - margin + halfW, ledX))
+  return Math.max(heroX + room - halfW, Math.min(heroX - room + halfW, shown))
 }
 //
 // The hero Y the camera centres on: his own, or the rest height raised by

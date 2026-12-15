@@ -213,11 +213,11 @@ const TOOTH_W = 26
 const TOOTH_EDGE = 1
 const TOOTH_ROWS = [{ ring: 0.45, count: 10, size: 0.75 }, { ring: 0.72, count: 13, size: 0.9 }]
 //
-// The hero: taken while awake as his feet fall through its rim within
-// TAKE_SHARE of the mouth's half width of its middle. He falls on into the
-// mouth as a fish does (at the speed he fell, at least SLIDE_MIN px/s) and
-// sticks fast with his centre HELD_DEPTH px under the rim (his lower half
-// in it). For SHAKE_TIME s it tries to swallow him — GULP_HZ times a
+// The hero: taken as his feet fall through its rim within TAKE_SHARE of
+// its wide mouth's half width of where it can lean (see HERO_REACH). He
+// falls on into the mouth as a fish does (at the speed he fell, at least
+// SLIDE_MIN px/s) and sticks fast with his centre HELD_DEPTH px under the
+// rim (his lower half in it). For SHAKE_TIME s it tries to swallow him — GULP_HZ times a
 // second it squeezes its funnel GULP_SQUEEZE in and pulls him GULP_PULL px
 // deeper — shaking him SHAKE px to and fro at SHAKE_HZ; he will not go
 // down. Then it winds up: over WIND_TIME s its stalk draws in WIND_DOWN px
@@ -245,6 +245,18 @@ const SPIT_TILT = 0.9
 const WIND_TILT = 0.15
 const SPIT_DEPTH = -46
 const SPIT_LEAN = 30
+//
+// The hero coming down anywhere its mouth can lean to (falling through the
+// air no more than HERO_WATCH px over its rim, or sinking in the lake): it
+// wakes for him (asleep or drawing back in alike), leans its funnel under
+// him as under a fish's landing, opens it wide and takes him as his feet
+// come down through its rim — a rim rising to meet him too (his feet no
+// more than TAKE_SLACK px under it a frame ago). Taken off its middle, he
+// is drawn to it at SLIDE_CENTER per s.
+//
+const HERO_WATCH = 400
+const TAKE_SLACK = HELD_DEPTH
+const HERO_REACH = FOLLOW_MAX + MOUTH.rx * SCALE * WIDE * TAKE_SHARE
 const DEG = 180 / Math.PI
 const STATE = { SLEEP: 'sleep', AWAKE: 'awake', CHEW: 'chew', SWALLOW: 'swallow', HOLD: 'hold' }
 const HALF = 0.5
@@ -293,6 +305,8 @@ export function create(cfg) {
     heroFn: null,
     fishFn: null,
     heldDepth: 0,
+    heldDx: 0,
+    heroX: null,
     thrust: 0,
     tilt: 0,
     heldV: 0,
@@ -344,7 +358,7 @@ export function onUpdate(inst, ctx, dt = inst.k.dt()) {
   const near = nearFish(inst, ctx)
   pickTarget(inst, ctx, near)
   inst.look = (inst.target && ctx.leapOf(inst.target)) ?? near.nearest
-  inst.awakeFor = near.wake ? SLEEP_AFTER : inst.awakeFor - dt
+  inst.awakeFor = near.wake || inst.heroX !== null ? SLEEP_AFTER : inst.awakeFor - dt
   inst.state === STATE.SLEEP && inst.awakeFor > 0 && setState(inst, STATE.AWAKE)
   inst.state === STATE.AWAKE && inst.awakeFor <= 0 && !inst.swallow && setState(inst, STATE.SLEEP)
   inst.state === STATE.CHEW && inst.stateT >= CHEW_TIME && setState(inst, STATE.SWALLOW)
@@ -355,25 +369,39 @@ export function onUpdate(inst, ctx, dt = inst.k.dt()) {
   inst.swayT += dt
   inst.lid += Math.max(-LID_RATE * dt, Math.min(LID_RATE * dt, (asleep ? 1 : 0) - inst.lid))
   const eating = inst.state === STATE.CHEW || inst.state === STATE.SWALLOW || inst.state === STATE.HOLD
-  inst.pop += ((eating ? EAT_UP : (inst.target || inst.swallow ? LEAP_UP : 0)) - inst.pop) * Math.min(1, EAT_RATE * dt)
+  const reaching = Boolean(inst.target) || inst.heroX !== null
+  inst.pop += ((eating ? EAT_UP : (reaching || inst.swallow ? LEAP_UP : 0)) - inst.pop) * Math.min(1, EAT_RATE * dt)
   inst.state === STATE.HOLD && inst.swallow && gulpDown(inst, ctx)
   inst.state === STATE.HOLD ? holdHero(inst, ctx, dt) : follow(inst, ctx, dt)
   inst.state === STATE.HOLD || (inst.thrust -= inst.thrust * Math.min(1, THRUST_RATE * dt))
   inst.state === STATE.HOLD || (inst.tilt -= inst.tilt * Math.min(1, THRUST_RATE * dt))
   inst.gulp = Math.max(0, inst.gulp - dt)
   const gulping = inst.gulp > 0
-  const cup = asleep ? NARROW : (gulping ? GULP_WIDE : (inst.target ? WIDE : 1))
+  const cup = asleep ? NARROW : (gulping ? GULP_WIDE : (reaching ? WIDE : 1))
   inst.cup += (cup - inst.cup) * Math.min(1, (gulping ? GULP_RATE : CUP_RATE) * dt)
   inst.state === STATE.AWAKE && catchTarget(inst, ctx, dt)
   inst.swallow && slideIn(inst, ctx, dt)
 }
 
 /**
- * Whether it takes the hero now: only while it is up for leaping fish
- * (its rim out of the water, or still rising under it; or busy with a
- * fish: catching, chewing or swallowing it) — not hidden deep or drawing
- * back in, nor while it holds him already —, his feet falling through its
- * rim over its mouth.
+ * Shows it the hero this frame (see HERO_WATCH): coming down anywhere its
+ * mouth can lean to, it wakes for him, leans its funnel under him and
+ * opens it wide; else it heeds only its fish.
+ * @param {Object} inst - Trumpeter instance
+ * @param {number} x - Hero X
+ * @param {number} feetY - His feet's Y
+ * @param {boolean} coming - He falls through the air or sinks in the lake
+ */
+export function watch(inst, x, feetY, coming) {
+  const seen = coming && inst.state !== STATE.HOLD && reaches(inst, x) && feetY > rimY(inst) - HERO_WATCH
+  inst.heroX = seen ? x : null
+}
+
+/**
+ * Whether it takes the hero now: whatever it is doing (hidden deep or
+ * drawing back in too) but holding him already, his feet coming down
+ * through its rim anywhere its mouth can lean to (see HERO_REACH,
+ * TAKE_SLACK).
  * @param {Object} inst - Trumpeter instance
  * @param {number} x - Hero X
  * @param {number} feetY - His feet's Y now
@@ -381,24 +409,27 @@ export function onUpdate(inst, ctx, dt = inst.k.dt()) {
  * @returns {boolean}
  */
 export function takes(inst, x, feetY, prevFeetY) {
-  if (inst.state === STATE.HOLD || inst.state === STATE.SLEEP) return false
+  if (inst.state === STATE.HOLD || !reaches(inst, x)) return false
   const rim = rimY(inst)
-  return Math.abs(x - (inst.x + inst.follow)) < MOUTH.rx * SCALE * inst.cup * TAKE_SHARE && prevFeetY <= rim && feetY >= rim
+  return feetY > prevFeetY && feetY >= rim && prevFeetY <= rim + TAKE_SLACK
 }
 
 /**
- * It grabs the hero (his centre at heroY now, falling at heroVy): he falls
- * on into its funnel and sticks there; it tries to swallow him and spits
- * him out (ctx.onSpit).
+ * It grabs the hero (his centre at heroX, heroY now, falling at heroVy):
+ * he falls on into its funnel, drawn to its middle, and sticks there; it
+ * tries to swallow him and spits him out (ctx.onSpit).
  * @param {Object} inst - Trumpeter instance
+ * @param {number} heroX - World X of his centre
  * @param {number} heroY - World Y of his centre
  * @param {number} heroVy - His fall speed (px/s)
  */
-export function grab(inst, heroY, heroVy) {
+export function grab(inst, heroX, heroY, heroVy) {
   setState(inst, STATE.HOLD)
   inst.target = null
+  inst.heroX = null
   inst.gulp = GULP_TIME
   inst.heldDepth = heroY - rimY(inst)
+  inst.heldDx = heroX - (inst.x + inst.follow)
   inst.heldV = Math.max(SLIDE_MIN, heroVy)
   inst.stuckT = -1
 }
@@ -496,12 +527,13 @@ export function onDraw(inst, view, draw) {
 }
 //
 // The hero it holds as in its funnel before the funnel's tilt (drawn under
-// the funnel's own turn): his centre, his lean (degrees) and where its rim
-// bites him (`bite`: px from his centre along him, up negative).
+// the funnel's own turn): his centre (off its middle by heldDx, taken
+// there), his lean (degrees) and where its rim bites him (`bite`: px from
+// his centre along him, up negative).
 //
 function heldInCup(inst) {
   const rim = rimY(inst)
-  return { x: inst.x + inst.follow, y: rim + inst.heldDepth, angle: Math.atan2(inst.follow, inst.bodyTop - rim) * DEG, bite: -inst.heldDepth }
+  return { x: inst.x + inst.follow + inst.heldDx, y: rim + inst.heldDepth, angle: Math.atan2(inst.follow, inst.bodyTop - rim) * DEG, bite: -inst.heldDepth }
 }
 //
 // Where the funnel turns (tilting to spit): the middle of its foot on the
@@ -551,11 +583,12 @@ function pickTarget(inst, ctx, near) {
   inst.lastY = head.y
 }
 //
-// Its funnel under where the fish it follows will come down through its
-// rim (upright again once there is none).
+// Its funnel under the hero coming down over it, else under where the fish
+// it follows will come down through its rim (upright again once there is
+// neither).
 //
 function follow(inst, ctx, dt) {
-  const x = inst.target ? ctx.landingOf(inst.target, rimY(inst)) : null
+  const x = inst.heroX ?? (inst.target ? ctx.landingOf(inst.target, rimY(inst)) : null)
   const to = x === null ? 0 : Math.max(-FOLLOW_MAX, Math.min(FOLLOW_MAX, x - inst.x))
   inst.follow += (to - inst.follow) * Math.min(1, (x === null ? FOLLOW_BACK : FOLLOW_RATE) * dt)
 }
@@ -565,6 +598,7 @@ function follow(inst, ctx, dt) {
 // pushing him up out of it leaning right; spat out.
 //
 function holdHero(inst, ctx, dt) {
+  inst.heldDx *= Math.exp(-SLIDE_CENTER * dt)
   if (inst.stuckT < 0) {
     inst.heldDepth = Math.min(HELD_DEPTH, inst.heldDepth + inst.heldV * dt)
     inst.heldDepth >= HELD_DEPTH && (inst.stuckT = 0)
@@ -679,6 +713,12 @@ function slideIn(inst, ctx, dt) {
 //
 function rimY(inst) {
   return inst.bodyTop - STALK_REST - inst.lift * inst.reach - inst.pop - inst.thrust - (THROAT_ROWS - CUP_ROWS) * SCALE - (CUP_ROWS - RIM_ROW) * SCALE * inst.cup
+}
+//
+// Whether x is where its mouth can lean to (HERO_REACH of its foot).
+//
+function reaches(inst, x) {
+  return Math.abs(x - inst.x) < HERO_REACH
 }
 //
 // How far the funnel is squeezed in now (chewing, or gulping at the hero).

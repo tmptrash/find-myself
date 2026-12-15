@@ -21,6 +21,7 @@ let awake = false
 const WAKE_EVENTS = ['pointerdown', 'touchend', 'keydown', 'pageshow', 'focus']
 const WAKE_LISTEN = { capture: true, passive: true }
 const VISIBILITY_EVENT = 'visibilitychange'
+const PAGE_HIDE = 'pagehide'
 //
 // Single active rain loop across all Sound.create() instances (shared AudioContext)
 //
@@ -318,19 +319,11 @@ export function create() {
 export async function startAudioContext(inst) {
   const ctx = inst.audioContext
   //
-  // Try to start context immediately
+  // A scene starting ends any hold of the game's own (its transition is
+  // over), but a hidden page keeps it asleep (sleepAudio); refused before
+  // the first touch or key, it is woken then (keepAudioAwake).
   //
-  ctx.resume().catch(() => {
-    //
-    // If failed, will try on first user interaction
-    //
-  })
-  //
-  // Try to resume on page load
-  //
-  window.addEventListener('load', () => {
-    ctx.resume()
-  })
+  ctx && !document.hidden && isAsleep(ctx) && ctx.resume().catch(ignoreWakeError)
 }
 /**
  * Sets where a level's sounds are heard from: the hero (see heard). With
@@ -377,11 +370,12 @@ export function watchEngineAudio(ctx) {
 
 /**
  * Wakes an AudioContext that sleeps ('suspended', or 'interrupted' on a
- * phone) — not while the game itself holds it asleep (suspendGlobalAudio).
+ * phone) — not while the game itself holds it asleep (suspendGlobalAudio),
+ * nor while the page is hidden (see sleepAudio).
  * @param {AudioContext|null} ctx
  */
 export function wakeAudioContext(ctx) {
-  ctx && !audioHeld && isAsleep(ctx) && ctx.resume().catch(ignoreWakeError)
+  mayWake(ctx) && ctx.resume().catch(ignoreWakeError)
 }
 
 /**
@@ -391,7 +385,7 @@ export function wakeAudioContext(ctx) {
  */
 export async function resumeAudioContext(inst) {
   const ctx = inst.audioContext
-  if (ctx && isAsleep(ctx)) {
+  if (mayWake(ctx)) {
     await ctx.resume()
   }
 }
@@ -619,8 +613,7 @@ export function isAmbientPlaying(instance) {
 // @param {Object} instance - Sound instance
 //
 function resumeAudioContextIfSuspended(instance) {
-  instance?.audioContext && !audioHeld && isAsleep(instance.audioContext) &&
-    instance.audioContext.resume().catch(ignoreWakeError)
+  wakeAudioContext(instance?.audioContext)
 }
 /**
  * Play landing sound effect
@@ -1204,12 +1197,32 @@ function keepAudioAwake() {
   if (awake) return
   awake = true
   WAKE_EVENTS.forEach(name => window.addEventListener(name, wakeAudio, WAKE_LISTEN))
-  document.addEventListener(VISIBILITY_EVENT, wakeAudio, WAKE_LISTEN)
+  window.addEventListener(PAGE_HIDE, sleepAudio, WAKE_LISTEN)
+  document.addEventListener(VISIBILITY_EVENT, onVisibility, WAKE_LISTEN)
+}
+function onVisibility() {
+  document.hidden ? sleepAudio() : wakeAudio()
 }
 function wakeAudio() {
-  if (audioHeld || document.hidden) return
-  audioContext && isAsleep(audioContext) && audioContext.resume().catch(ignoreWakeError)
-  engineAudio && isAsleep(engineAudio) && engineAudio.resume().catch(ignoreWakeError)
+  wakeAudioContext(audioContext)
+  wakeAudioContext(engineAudio)
+}
+//
+// The page hidden (another app, the screen locked, another tab): the
+// game's own context put to sleep by the game itself, as the engine puts
+// its own — not left running for the phone to cut off under its sounds
+// (iOS let such a context come back crackling after a few times) —, and
+// woken again as the page shows (wakeAudio).
+//
+function sleepAudio() {
+  audioContext?.state === 'running' && audioContext.suspend().catch(ignoreWakeError)
+}
+//
+// Whether a context may be woken now: it sleeps, the game does not hold it
+// asleep, the page shows.
+//
+function mayWake(ctx) {
+  return Boolean(ctx) && !audioHeld && !document.hidden && isAsleep(ctx)
 }
 function ignoreWakeError() {
   return null
@@ -1433,7 +1446,7 @@ export function suspendGlobalAudio() {
  */
 export function resumeGlobalAudio() {
   audioHeld = false
-  audioContext && isAsleep(audioContext) && audioContext.resume().catch(ignoreWakeError)
+  wakeAudioContext(audioContext)
 }
 
 

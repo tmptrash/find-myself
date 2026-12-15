@@ -139,6 +139,9 @@ const ARM_ALARM = 0.12
 // be caught (cfg.mayTake). What it drops anything for (cfg.dropFor: the
 // pit's eye, the hero) it goes for at once, touched by it while busy: it
 // lets go of what it holds (or turns from what it lunges at) and lunges.
+// What it spares (cfg.spares: the pit's eye, its roots gnawed at — the
+// animals) it no longer goes for: touched by it, it only twitches; holding
+// it, it lets it go; lunging at it, it draws back.
 // A gentle one (cfg.gentle) is woken by what moves near it alone: it does
 // not feel a touch, nor a footfall — only a blow at least GENTLE_BLOW
 // hard (a landing), as a thud off to its side — and it lunges only once
@@ -379,6 +382,7 @@ const HALF = 0.5
  * @param {(prey: *, out: Object) => boolean} cfg.shapeOf - The prey's body as the coil lies round it, written to out: its middle (x, y), the way along it (ax, ay: a unit way), how far along it either way the coil goes (half), its radius there (r) — pinched in by `pinch` of it at the middle, less away from it (a bell `spread` px wide) — or, for a body not straight nor even (a newt), `bodyAt(of, along, out)` giving its middle and radius (x, y, r) `along` px from its middle; whether it is squeezed to death (kills); how long it is held (hold, s; 0: HOLD..+RANGE); how much higher its eye sits over it (eyeUp px: over a small body its eye would hide it); false once it is gone
  * @param {(prey: *) => boolean} [cfg.mayTake] - Whether prey may still be caught now (one that touched it while it was busy, now that it is free)
  * @param {(prey: *) => boolean} [cfg.dropFor] - Whether it drops what it is busy with for prey touching it (see the header)
+ * @param {(prey: *) => boolean} [cfg.spares] - Whether it lets prey be now (see the header)
  * @param {(prey: *) => void} cfg.onCatch - It has caught the prey
  * @param {(prey: *) => void} cfg.onLetGo - It lets the prey go (the hero: he is dead)
  * @param {(strength: number) => void} [cfg.onThrash] - Blinded, it tosses its head (as hard as `strength`, 0 … 1)
@@ -425,6 +429,7 @@ export function create(cfg) {
     shapeOf: cfg.shapeOf,
     mayTake: cfg.mayTake ?? takesAny,
     dropFor: cfg.dropFor ?? null,
+    spares: cfg.spares ?? null,
     pending: null,
     letGo: null,
     onCatch: cfg.onCatch,
@@ -750,6 +755,7 @@ export function touched(inst) {
 export function touchedBy(inst, prey) {
   if (inst.hidden || inst.gentle || inst.blind) return
   touched(inst)
+  if (inst.spares?.(prey)) return
   const coil = inst.coil
   if (coil.stage === STAGE.RETRACT && prey === inst.letGo) return
   if (coil.stage !== STAGE.NONE && coil.stage !== STAGE.RETRACT) {
@@ -1109,7 +1115,7 @@ function goForPending(inst) {
   const coil = inst.coil
   const prey = inst.pending
   inst.pending = null
-  if (!prey || prey === inst.letGo || !inst.mayTake(prey) || !sees(inst, prey)) return
+  if (!prey || prey === inst.letGo || inst.spares?.(prey) || !inst.mayTake(prey) || !sees(inst, prey)) return
   const near = Math.hypot(coil.shape.x - inst.x, coil.shape.y - inst.y) <= inst.coilR * reachOf(inst)
   if (!near || !notBelow(inst, coil.shape)) return
   coil.prey = prey
@@ -1205,7 +1211,9 @@ function runCoil(inst, dt) {
   // drops off the mound, and it would have gone on down with it).
   //
   const held = coil.stage === STAGE.WRAP || coil.stage === STAGE.HOLD
-  held && !sees(inst, coil.prey) && letGo(inst)
+  const spared = Boolean(inst.spares?.(coil.prey))
+  held && (spared || !sees(inst, coil.prey)) && letGo(inst)
+  coil.stage === STAGE.LUNGE && spared && startRetract(inst)
   if (coil.stage === STAGE.LUNGE) return lunge(inst, dt)
   if (coil.stage === STAGE.RETRACT) return retract(inst)
   if (coil.stage === STAGE.WRAP) return wrap(inst, dt)

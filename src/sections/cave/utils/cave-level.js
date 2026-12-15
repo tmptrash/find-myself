@@ -2346,10 +2346,11 @@ function createStalkEye(inst, spot, i, floor, getView) {
     getView,
     motionNear: (x, y, r) => motionNear(inst, x, y, r),
     findSight: (x, y, r, out) => sightOf(inst, i, x, y, r, out),
-    findPrey: (x, y, r) => stalkEyePrey(inst, x, y, r, spot.guard ?? 0),
+    findPrey: (x, y, r) => (spot.pit && pitGnawStarted(inst) ? heroNearPit(inst, x, y, r) : stalkEyePrey(inst, x, y, r, spot.guard ?? 0)),
     shapeOf: (prey, out) => coiledShape(inst, prey, out),
     mayTake: prey => mayCoil(inst, prey, i),
     dropFor: spot.pit ? prey => prey === COIL_HERO : null,
+    spares: spot.pit ? prey => prey !== COIL_HERO && pitGnawStarted(inst) : null,
     onCatch: prey => onCoilCatch(inst, prey, i),
     onLetGo: prey => onCoilLetGo(inst, prey, i),
     onThrash: strength => onEyeThrash(inst, i, strength),
@@ -2373,6 +2374,24 @@ function stalkEyePrey(inst, x, y, r, guard) {
   const runner = runnerNear(inst, x, y, Math.min(r, heroD))
   const near = runner ? Math.hypot(runner.pos.x - x, runner.pos.y - y) : Math.min(r, heroD)
   return Eco.preyNear(inst.eco, x, y, near) ?? runner ?? (heroD <= r ? COIL_HERO : null) ?? (guard ? Eco.aphidNear(inst.eco, x, y, r, guard) : null)
+}
+//
+// The pit's stalk-eye once the woodlice in its pit have begun on its roots
+// (pitGnawStarted): it lets the animals be — it goes for the hero alone,
+// within r px of a point (as any stalk-eye does: not just come back, nor
+// carried; touching it, he is caught all the same, feelTouch).
+//
+function heroNearPit(inst, x, y, r) {
+  const hero = heroFor(inst, Layers.LAYER.STALK_EYE)
+  return hero && Math.hypot(hero.x - x, hero.y - y) <= r ? COIL_HERO : null
+}
+//
+// Whether the woodlice in the pit have begun to gnaw its stalk-eye's
+// roots (gnawing now, or gnawed at all): from then on that eye strangles
+// no animal going by (StalkEye's `spares`).
+//
+function pitGnawStarted(inst) {
+  return Eco.isPitGnawing(inst.eco) || Eco.pitGnawed(inst.eco) > 0
 }
 //
 // The nearest runner about on a top (see RUNNER_UPRIGHT) within r px of a

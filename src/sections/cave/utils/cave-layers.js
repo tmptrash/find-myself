@@ -185,7 +185,7 @@ const GROUPS = [
 const APART = [
   { key: LAYER.RAY, label: 'red line' },
   { key: LAYER.TRACK, label: 'level track', off: true },
-  { key: LAYER.DARK_EDGE, label: 'dark line' }
+  { key: LAYER.DARK_EDGE, label: 'dark line', off: true }
 ]
 const APART_KEYS = APART.map(row => row.key)
 const ECO_KEYS = [LAYER.GLOW_APHID, LAYER.WORM, LAYER.LOUSE, LAYER.BLIND_NEWT, LAYER.RAY]

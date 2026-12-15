@@ -10,22 +10,33 @@
 // height the large viewport's, LARGE_PROBE: what the bar does not cover
 // is innerHeight) — no strip of the bar's tint under the game; what must
 // be reached by touch keeps above the bar (hiddenBottom). Everywhere else
-// the page is left alone.
+// the page is the window. Either way <html> and <body> are given that size
+// in px, never left at 100%: an iPhone home-screen app brought back from
+// the background (iOS 26) has a shorter 100% than before, the canvas's
+// lower part was cut off by <body> and the page's colour showed in its
+// place — over the touch buttons. A home-screen app is told by
+// navigator.standalone or, opened from its manifest, by its display mode
+// (STANDALONE).
 //
+const STANDALONE = '(display-mode: standalone)'
+//
+// The screen's top inset (the status bar, the notch) read off a probe's
+// padding: env(safe-area-inset-top).
+//
+const TOP_INSET_PROBE = 'position:fixed;top:0;left:0;width:0;height:0;padding-top:env(safe-area-inset-top);visibility:hidden;pointer-events:none'
 const LARGE_PROBE = 'position:fixed;top:0;left:0;width:0;height:100vh;height:100lvh;visibility:hidden;pointer-events:none'
 const IOS_AGENT = /iPhone|iPad|iPod/
 const DESKTOP_IOS = 'MacIntel'
 const TOUCH_POINTS = 1
 
 /**
- * Stretches <html> and <body> to the full screen size where the browser
- * reports it short (call before an engine boots, and on every resize).
+ * Sizes <html> and <body> to the page's size in px — stretched to the full
+ * screen where the browser reports it short (call before an engine boots,
+ * on every resize and when the page comes back into view).
  */
 export function fitPageSize() {
-  const h = pageHeight()
-  const w = pageWidth()
-  const height = h > window.innerHeight ? `${h}px` : ''
-  const width = w > window.innerWidth ? `${w}px` : ''
+  const height = `${pageHeight()}px`
+  const width = `${pageWidth()}px`
   document.documentElement.style.height = height
   document.body.style.height = height
   document.documentElement.style.width = width
@@ -33,11 +44,25 @@ export function fitPageSize() {
 }
 
 /**
+ * How much of the page's top the screen's status bar or notch covers
+ * (CSS px; 0 where none does). Read it at a scene's layout, not per frame.
+ * @returns {number}
+ */
+export function topInset() {
+  const probe = document.createElement('div')
+  probe.style.cssText = TOP_INSET_PROBE
+  document.documentElement.appendChild(probe)
+  const inset = parseFloat(getComputedStyle(probe).paddingTop) || 0
+  probe.remove()
+  return inset
+}
+
+/**
  * Height the page (and the canvas in it) covers, in CSS px.
  * @returns {number}
  */
 export function pageHeight() {
-  if (!navigator.standalone) return isIos() ? Math.max(window.innerHeight, largeViewportHeight()) : window.innerHeight
+  if (!isHomeScreenApp()) return isIos() ? Math.max(window.innerHeight, largeViewportHeight()) : window.innerHeight
   const upright = window.innerHeight > window.innerWidth
   const full = upright ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height)
   return Math.max(window.innerHeight, full)
@@ -58,10 +83,16 @@ export function hiddenBottom() {
  * @returns {number}
  */
 export function pageWidth() {
-  if (!navigator.standalone) return window.innerWidth
+  if (!isHomeScreenApp()) return window.innerWidth
   const upright = window.innerHeight > window.innerWidth
   const full = upright ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height)
   return Math.max(window.innerWidth, full)
+}
+//
+// An iPhone's or an iPad's home-screen app (see STANDALONE).
+//
+function isHomeScreenApp() {
+  return Boolean(navigator.standalone) || (isIos() && window.matchMedia(STANDALONE).matches)
 }
 //
 // An iPhone, an iPod or an iPad (one that says it is a Mac, but takes

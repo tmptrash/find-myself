@@ -27,11 +27,18 @@ const BUOY_SEGMENT_WIDTH_DEFAULT = 5
 const BUOY_STALK_TIP_FRAC = 0.6
 //
 // The stalk itself is BUOY_STALK_W times its segment width thick (its
-// side stems and eye keep theirs): as thick as the roots it stands on.
+// side stems and eye keep theirs): as thick as the roots it stands on —
+// and drawn as they are (RootNet.THICK's look): in their dull rust inks
+// (forestEyeFlower stalk…, its rim the roots' deep brown), its lit line
+// BUOY_STALK_LIGHT_FRAC of it wide, lifted BUOY_STALK_LIFT of its width
+// toward its lit (left) side. Its root's neck turns from these same inks
+// to the root's (ROOT_INKS).
 //
 const BUOY_STALK_W = 1.6
-const BUOY_STALK_LIGHT_FRAC = 0.35
+const BUOY_STALK_LIGHT_FRAC = RootNet.THICK.look.light
+const BUOY_STALK_LIFT = RootNet.THICK.look.lift
 const BUOY_CONTOUR_PAD = 2
+const ROOT_INKS = { ...FOREST_PAL.forestEyeFlower, stem: FOREST_PAL.forestEyeFlower.stalk, stemLight: FOREST_PAL.forestEyeFlower.stalkLight, contour: FOREST_PAL.forestEyeFlower.stalkContour }
 const BUOY_SWAY_AMP_DEFAULT = 0.11
 const BUOY_SWAY_SPEED_DEFAULT = 1.1
 const BUOY_SEGMENT_LAG_DEFAULT = 0.55
@@ -258,6 +265,7 @@ export function create(cfg) {
       horizScales,
       armDx,
       chainPts: Array.from({ length: segmentCount + 1 }, () => ({ x: spot.x, y: spot.groundY })),
+      litPts: Array.from({ length: segmentCount + 1 }, () => ({ x: spot.x, y: spot.groundY })),
       _bakeK: null,
       _bakedBack: null,
       _bakedFront: null,
@@ -407,9 +415,9 @@ export function onDraw(inst, colors, view = null) {
   for (let i = 0; i < n; i++) drawStaticDecorSprite(k, visible[i]._bakedBack)
   const batch = inst.bodyBatch
   PolyBatch.reset(batch)
-  for (let i = 0; i < n; i++) addBuoyBody(batch, visible[i], visible[i].chainPts, colors.contour, BUOY_CONTOUR_PAD)
-  for (let i = 0; i < n; i++) addBuoyBody(batch, visible[i], visible[i].chainPts, colors.stem, 0)
-  for (let i = 0; i < n; i++) addBuoyStalk(batch, visible[i], visible[i].chainPts, colors.stemLight, 0, BUOY_STALK_LIGHT_FRAC)
+  for (let i = 0; i < n; i++) addBuoyBody(batch, visible[i], visible[i].chainPts, colors.stalkContour, BUOY_CONTOUR_PAD)
+  for (let i = 0; i < n; i++) addBuoyBody(batch, visible[i], visible[i].chainPts, colors.stalk, 0)
+  for (let i = 0; i < n; i++) addBuoyStalk(batch, visible[i], litLineOf(visible[i]), colors.stalkLight, 0, BUOY_STALK_LIGHT_FRAC)
   for (let i = 0; i < n; i++) addBuoyEye(inst, batch, visible[i], visible[i].chainPts, colors, visible[i].lookX, visible[i].lookY)
   PolyBatch.flush(batch, k)
   for (let i = 0; i < n; i++) drawStaticDecorSprite(k, visible[i]._bakedFront)
@@ -607,7 +615,7 @@ function paintRootTile(ctx, net, part) {
   ctx.beginPath()
   ctx.rect(part.x1, part.y1, part.x2 - part.x1, part.y2 - part.y1)
   ctx.clip()
-  RootNet.paint(ctx, net, FOREST_PAL.forestEyeFlower, 0, 0, RootNet.THICK.look)
+  RootNet.paint(ctx, net, ROOT_INKS, 0, 0, RootNet.THICK.look)
   net.buried && Underground.hideBehind(ctx, net.buried, part)
 }
 //
@@ -938,6 +946,20 @@ function addBuoyBody(batch, buoy, points, color, pad) {
 function addBuoyStalk(batch, buoy, points, color, pad, frac) {
   const w = buoy.segmentWidth * BUOY_STALK_W * frac
   addTaperedPass(batch, points, w + pad, w * BUOY_STALK_TIP_FRAC + pad, color)
+}
+//
+// The stalk's lit line: its joints moved BUOY_STALK_LIFT of its width (as
+// it tapers) toward its lit side, the eye's end too.
+//
+function litLineOf(buoy) {
+  const pts = buoy.chainPts
+  const last = pts.length - 1
+  const w = buoy.segmentWidth * BUOY_STALK_W
+  for (let i = 0; i <= last; i++) {
+    buoy.litPts[i].x = pts[i].x - w * BUOY_STALK_LIFT * (1 - (1 - BUOY_STALK_TIP_FRAC) * i / last)
+    buoy.litPts[i].y = pts[i].y
+  }
+  return buoy.litPts
 }
 //
 // Short lateral stems with round tips on each chain joint (not the ground anchor).

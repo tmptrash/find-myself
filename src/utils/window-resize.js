@@ -10,11 +10,14 @@ import { isTouchDevice } from './touch-input.js'
 //
 const RESIZE_DEBOUNCE_MS = 280
 //
-// After a fullscreen change the window's size is looked at again at once
-// and FULLSCREEN_SETTLE_MS later: some Android phones tell the new size
-// late or never by a resize, and the game stayed laid out for the old one.
+// After a fullscreen change, and when the page comes back into view (an
+// iPhone home-screen app brought back from the background), the page is
+// sized again and the window's size looked at at once and SETTLE_MS later:
+// some phones tell the new size late or never by a resize, and the game
+// stayed laid out for the old one.
 //
-const FULLSCREEN_SETTLE_MS = 700
+const SETTLE_MS = 700
+const VISIBLE = 'visible'
 //
 // A level loading holds reboots off (reboot-hold.js): a resize meanwhile is
 // looked at again every HELD_RETRY_MS, under the cover, till it is through.
@@ -72,12 +75,20 @@ export function installWindowResizeReboot() {
   lastH = window.innerHeight
   window.addEventListener('resize', onWindowResize)
   window.addEventListener('orientationchange', onWindowResize)
-  document.addEventListener('fullscreenchange', onFullscreenChange)
-  document.addEventListener('webkitfullscreenchange', onFullscreenChange)
+  document.addEventListener('fullscreenchange', onLayoutChange)
+  document.addEventListener('webkitfullscreenchange', onLayoutChange)
+  document.addEventListener('visibilitychange', onVisibilityChange)
 }
-function onFullscreenChange() {
+function onVisibilityChange() {
+  document.visibilityState === VISIBLE && onLayoutChange()
+}
+function onLayoutChange() {
+  settleLayout()
+  setTimeout(settleLayout, SETTLE_MS)
+}
+function settleLayout() {
+  fitPageSize()
   onWindowResize()
-  setTimeout(onWindowResize, FULLSCREEN_SETTLE_MS)
 }
 
 function onWindowResize() {

@@ -222,6 +222,15 @@ const PERCH_STEP = 14
 const PERCH_CAP = [-0.15, 0, 0.15]
 const STONE_LEAP = 40
 //
+// Pushing the depths' stone the hero trudges: his pace (speed and gait,
+// Hero.setPace) eases to PUSH_PACE of his own at PUSH_PACE_EASE per s, and
+// back again once he lets it be. The stone grinds over the soil as loud as
+// it goes fast (its fastest: his pushing pace), heard SCRAPE_HEAR px off.
+//
+const PUSH_PACE = 0.38
+const PUSH_PACE_EASE = 6
+const SCRAPE_FULL = CFG.game.moveSpeed * PUSH_PACE
+//
 // Resolves once the level last entered is built (create, whenBuilt). The
 // entry being built (`entry`; null once its scene is left): a build
 // waiting for the level's pictures runs only for the entry still on —
@@ -432,6 +441,7 @@ const DEG = 180 / Math.PI
 // flytrap's snap at a fish under the water carries as far.
 //
 const SPLASH_HEAR = CFG.audio.hear.splash
+const SCRAPE_HEAR = SPLASH_HEAR
 //
 // A thorn shooter (or the pit's stalk-eye: over PIT_WITHER s, see
 // witherPit) withering is heard WITHER_HEAR px off; the slug's splat
@@ -1174,6 +1184,7 @@ function build(k) {
     stoneMouth: -1,
     stoneSaved: null,
     stoneFrom: null,
+    pushPace: 1,
     stoneFromFeet: null,
     jumperParts: null,
     flyPerches: null,
@@ -2925,6 +2936,19 @@ function pushStone(inst, char) {
   back && moveBack(inst, char, back)
   inst.stoneFrom = char.pos.x
   inst.stoneFromFeet = char.pos.y + Layout.HERO_FEET_DY
+  trudge(inst)
+}
+//
+// The hero slowed while he pushes the stone (see PUSH_PACE), and the stone
+// grinding over the soil as it goes.
+//
+function trudge(inst) {
+  const dt = inst.k.dt()
+  const want = inst.stone.pushed ? PUSH_PACE : 1
+  inst.pushPace += (want - inst.pushPace) * (1 - Math.exp(-PUSH_PACE_EASE * dt))
+  Hero.setPace(inst.heroInst, inst.pushPace)
+  const stone = inst.stone
+  CaveSound.setScrape(inst.caveSound, Math.min(1, Math.abs(stone.vx) / SCRAPE_FULL), CaveSound.nearOf(heroFocus(inst), stone.x, stone.foot, SCRAPE_HEAR))
 }
 //
 // The thorn shooters all withered (see ThornShooter.isWithered): so they

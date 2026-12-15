@@ -19,6 +19,10 @@ let globalMuteProceduralSounds = false
 let audioHeld = false
 let engineAudio = null
 let awake = false
+//
+// The Sound instances whose propeller whirr is on (see hushLoops).
+//
+const humming = new Set()
 const WAKE_EVENTS = ['pointerdown', 'touchend', 'keydown', 'pageshow', 'focus']
 const WAKE_LISTEN = { capture: true, passive: true }
 const VISIBILITY_EVENT = 'visibilitychange'
@@ -1213,10 +1217,23 @@ function wakeAudio() {
 // game's own context put to sleep by the game itself, as the engine puts
 // its own — not left running for the phone to cut off under its sounds
 // (iOS let such a context come back crackling after a few times) —, and
-// woken again as the page shows (wakeAudio).
+// woken again as the page shows (wakeAudio). Its loops a level keeps up
+// frame by frame are stopped too (hushLoops).
 //
 function sleepAudio() {
   audioContext?.state === 'running' && audioContext.suspend().catch(ignoreWakeError)
+  hushLoops()
+}
+//
+// The page hidden, no frame runs to fade a loop out: the ear-tree's
+// whisper (an <audio> element, not the context: it went on playing) and
+// the propeller's whirr (its nodes left at their last loudness) hung on
+// an iPhone after going out of the game and back. Both stop; the level
+// starts them again as it is shown, if they are to be heard then.
+//
+function hushLoops() {
+  earTreeWhisperAudio && !earTreeWhisperAudio.paused && earTreeWhisperAudio.pause()
+  humming.forEach(stopPropellerHum)
 }
 //
 // Whether a context may be woken now: it sleeps, the game does not hold it
@@ -1683,6 +1700,7 @@ export function stopPropellerHum(instance) {
   const hum = instance?._propellerHum
   if (!hum) return
   instance._propellerHum = null
+  humming.delete(instance)
   hum.sources.forEach(node => node.stop())
   hum.master.disconnect()
 }
@@ -2041,6 +2059,7 @@ function startPropellerHum(instance) {
   chopLfo.start()
   tone.start()
   instance._propellerHum = { ctx, master, chopLfo, tone, sources: [noise, chopLfo, tone], quietSince: null }
+  humming.add(instance)
 }
 //
 // The hiss's nodes: looped noise through its band and, low-passed, its

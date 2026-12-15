@@ -12,8 +12,9 @@ import * as Layout from '../utils/cave-layout.js'
 // live k) lying on the floor's walking line, its foot SINK_IN px into it,
 // tilted as that line runs under it — both eased (FOOT_EASE, TILT_EASE a
 // second): it rides over the floor's small bumps, never jolts.
-// The hero pushes it before him (update): walking into its side on the
-// ground he drives it at PUSH of his pace, the stone gathering that
+// The hero pushes it before him (update; `pushed` while he does — the level
+// slows him to a trudge then): walking into its side on the ground he
+// drives it at PUSH of his pace, the stone gathering that
 // speed over a moment (PUSH_EASE a second: it is heavy) and sliding on a
 // little once he stops (slowed by DRAG px/s²) — he goes no faster than it
 // moves; jumping into it, it stops him. It goes no nearer the floor's ends
@@ -51,7 +52,7 @@ const SINK_IN = 8
 const SINK = 12
 const SINK_SPAN = 34
 const PLUG_REACH = 12
-const PUSH = 0.45
+const PUSH = 1
 const PUSH_EASE = 5
 const DRAG = 450
 const FOOT_EASE = 14
@@ -94,6 +95,7 @@ export function create(cfg) {
     stop: cfg.held ? Math.min(...cfg.mouths.map(m => m.x)) : Infinity,
     x: 0,
     vx: 0,
+    pushed: false,
     foot: 0,
     angle: 0,
     line: null,
@@ -150,6 +152,7 @@ export function update(inst, dt, hero) {
   const side = hero ? Math.sign(inst.x - hero.fromX) || 1 : 1
   const pace = hero && dt > 0 ? (hero.x - hero.fromX) / dt : 0
   const pushing = hero && hero.grounded && pace * side > 0 && overOf(inst, hero, side) > 0
+  inst.pushed = Boolean(pushing)
   if (pushing) inst.vx += (pace * PUSH - inst.vx) * (1 - Math.exp(-PUSH_EASE * dt))
   else inst.vx = plugging(inst) >= 0 ? 0 : Math.sign(inst.vx) * Math.max(0, Math.abs(inst.vx) - DRAG * dt)
   const to = inst.x + inst.vx * dt

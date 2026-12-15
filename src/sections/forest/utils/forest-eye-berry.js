@@ -40,13 +40,13 @@ const BERRY_RING_UNIT = Array.from({ length: BERRY_RING_SEGMENTS }, (_, i) => {
   const a = (i / BERRY_RING_SEGMENTS) * Math.PI * 2
   return { x: Math.cos(a), y: Math.sin(a) }
 })
-const COLOR_KEYS = ['contour', 'berry', 'berryShade', 'pupil', 'stem', 'stemLight']
+const COLOR_KEYS = ['contour', 'berry', 'berryShade', 'pupil', 'stem', 'stemLight', 'stalk', 'stalkLight', 'stalkContour']
 const colorCache = new WeakMap()
 
 /**
  * Kaplay rgb colours of the eye-berry look, resolved once per live Kaplay inst.
  * @param {Object} k - Kaplay inst
- * @returns {{ contour: Object, berry: Object, berryShade: Object, pupil: Object, stem: Object, stemLight: Object }}
+ * @returns {{ contour: Object, berry: Object, berryShade: Object, pupil: Object, stem: Object, stemLight: Object, stalk: Object, stalkLight: Object, stalkContour: Object }}
  */
 export function forestEyeBerryColors(k) {
   let colors = colorCache.get(k)

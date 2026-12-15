@@ -1,5 +1,6 @@
 import { CFG } from '../cfg.js'
 import { parseHex, getColor, bindStartGameKeys } from '../utils/helper.js'
+import { pageHeight, topInset } from '../utils/page-size.js'
 import * as CanvasBackdrop from '../utils/canvas-backdrop.js'
 import * as Sound from '../utils/sound.js'
 import { goToMenuAfterAssets } from '../utils/lesson-assets.js'
@@ -457,6 +458,13 @@ let TITLE_TEXT_X = CENTER_X
 //
 const TITLE_TOP_Y = 130
 const TITLE_EYE_GAP = 30
+//
+// Under a phone's status bar (or notch: the screen's top inset) the title's
+// middle stays TITLE_UNDER_INSET px lower — its sprigs and letters clear of
+// the clock and the icons (an iPhone's home-screen app draws the page under
+// them).
+//
+const TITLE_UNDER_INSET = 62
 let TITLE_TEXT_Y = TITLE_TOP_Y
 //
 // Description block geometry. Three-line narrative block vertically
@@ -522,7 +530,9 @@ function recomputeReadyLayout(k) {
   HERO_N_GROUND_CENTER_Y = MENU_BG_GROUND_Y + HERO_FEET_PADDING - HERO_N_SPRITE_SIZE / 2 - HERO_N_GROUND_LIFT_PX
   CENTER_X = Math.round(MENU_BG_CANVAS_W / 2)
   TITLE_TEXT_X = CENTER_X
-  TITLE_TEXT_Y = Math.min(TITLE_TOP_Y, LIFE_Y - TITLE_EYE_GAP)
+  const top = Math.min(TITLE_TOP_Y, LIFE_Y - TITLE_EYE_GAP)
+  const inset = topInset() * k.height() / pageHeight() / VIEW_SCALE
+  TITLE_TEXT_Y = inset > 0 ? Math.max(top, inset + TITLE_UNDER_INSET) : top
   AVAILABLE_H = HINT_Y - MENU_BG_GROUND_Y
   DESCRIPTION_START_Y = Math.round(MENU_BG_GROUND_Y + (AVAILABLE_H - BLOCK_HEIGHT) / 2) + 20
 }

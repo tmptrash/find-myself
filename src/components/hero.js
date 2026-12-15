@@ -403,6 +403,7 @@ export function create(config) {
     suppressDust,
     suppressFootprints,
     speed: CFG.game.moveSpeed,
+    pace: 1,          // Share of his speed and gait he runs at (setPace)
     jumpForce: config.jumpForce ?? CFG.game.jumpForce,
     direction: 1,
     canJump: true,
@@ -631,6 +632,16 @@ export function heroLookSpriteName(prefix, x, y) {
  */
 export function heroWinkSpriteName(prefix, side) {
   return `${prefix}_wink_${Math.round(Math.max(-1, Math.min(1, side)))}`
+}
+
+/**
+ * Sets the share of his speed he runs at, and of his gait's pace with it
+ * (1: his own; less: he trudges, as when he pushes something heavy).
+ * @param {Object} inst - Hero instance
+ * @param {number} pace - Share, 0 … 1
+ */
+export function setPace(inst, pace) {
+  inst.pace = pace
 }
 
 /**
@@ -1066,10 +1077,10 @@ function onUpdate(inst) {
     // Apply movement only once per frame, prioritizing last pressed direction
     //
     if (isMovingLeft && !isMovingRight) {
-      inst.character.move(-inst.speed, 0)
+      inst.character.move(-inst.speed * inst.pace, 0)
       inst.direction = -1
     } else if (isMovingRight && !isMovingLeft) {
-      inst.character.move(inst.speed, 0)
+      inst.character.move(inst.speed * inst.pace, 0)
       inst.direction = 1
     }
     //
@@ -2041,12 +2052,12 @@ function tickBlink(inst) {
   ch.opacity = BLINK_LOW_OPACITY + (1 - BLINK_LOW_OPACITY) * wave
 }
 //
-// Moves the gait on; a foot plants RUN_STEPS_PER_CYCLE times a cycle (step
-// sound + footprint each time).
+// Moves the gait on (slower at a lower pace: setPace); a foot plants
+// RUN_STEPS_PER_CYCLE times a cycle (step sound + footprint each time).
 //
 function advanceRunPhase(inst) {
   const before = Math.floor(inst.runPhase * RUN_STEPS_PER_CYCLE)
-  inst.runPhase = (inst.runPhase + inst.k.dt() / HeroLegs.RUN_CYCLE_SEC) % 1
+  inst.runPhase = (inst.runPhase + inst.k.dt() * inst.pace / HeroLegs.RUN_CYCLE_SEC) % 1
   Math.floor(inst.runPhase * RUN_STEPS_PER_CYCLE) !== before && playHeroRunStepFx(inst, 0)
 }
 //

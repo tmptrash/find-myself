@@ -563,6 +563,9 @@ export const CFG = {
           pupil: PALETTE.gray0,        // Berry pupil
           stem: PALETTE.red0,          // Red stalk and berry stems
           stemLight: PALETTE.red2,     // Lit edge of the stalk
+          stalk: '#7b4139',            // The stalk-eyes' stalk: the red of their stems gone halfway to their roots' rust brown
+          stalkLight: '#a05a4d',       // Its lit side, as muted
+          stalkContour: '#2a1914',     // Its rim: the roots' own deep dull brown
           rootContour: '#2a1914',      // The stalks' roots in the soil (as the cave's): their darker rim, a deep dull brown
           root: '#56362b',             // Root body, an old root's faded rust brown
           rootLight: '#7a5443',        // Root's lit top, muted

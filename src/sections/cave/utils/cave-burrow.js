@@ -117,6 +117,13 @@ const LOUSE_HOLES = [
   { floor: Layout.PIT.on, x: 2176, side: 1, legs: [[20, 24], [38, 28], [10, 56], [34, 42], [8, 74], [30, 52], [12, 70], [20, 48]], shape: { bend: 40 }, tunnel: true, inOnly: true },
   { floor: Layout.PIT.on, x: 1236, side: -1, legs: [[22, 26], [40, 30], [14, 58], [36, 44], [12, 76], [34, 56], [16, 72], [24, 50]], shape: { bend: 40 }, nest: true, inOnly: true }
 ]
+//
+// The pit's right way is sealed (`sealed`): its first PIT_SEALED px from
+// the floor's top stay soil — its bore begins under it, its end there
+// rounded off as a chamber's far end is (over the bore's half width) —,
+// and it has no mouth: nothing goes in or out there, no ball rolls in.
+//
+const PIT_SEALED = 80
 const PITS = [
   {
     floor: Layout.PIT.on,
@@ -125,7 +132,7 @@ const PITS = [
     shape: { half: 23, wall: 19, room: [44, 28], bend: 40, wander: 5 },
     mouths: [
       { x: Layout.PIT.x1, side: 1, legs: [[20, 28], [34, 40], [30, 26], [44, 38], [36, 22]] },
-      { x: Layout.PIT.x2, side: -1, legs: [[24, 32], [28, 30], [40, 36], [32, 24], [42, 30]] }
+      { x: Layout.PIT.x2, side: -1, legs: [[24, 32], [28, 30], [40, 36], [32, 24], [42, 30]], sealed: PIT_SEALED }
     ]
   }
 ]
@@ -597,31 +604,47 @@ function layHole(spec, kind, i, to) {
   const deep = { ...shape, legs: shape.legs.map(([along, down], n) => [along, down + (n ? 0 : need)]) }
   const corners = cornersOf(deep, x, y, spec.side)
   const at = corners[corners.length - 1]
-  const line = denLine(rng, deep, x, y, spec.side)
+  const line = sealedLine(denLine(rng, deep, x, y, spec.side), spec.sealed ?? 0)
   const den = measured({ xs: line.xs.slice(0, line.mid + 1), ys: line.ys.slice(0, line.mid + 1) })
   const hole = { kind, floor: floor.i, x, y, half: shape.half, side: spec.side, tunnel: Boolean(spec.tunnel), nest: Boolean(spec.nest), inOnly: Boolean(spec.inOnly), pit: Boolean(spec.pit), gnawS: null, plug: null, lodge: { who: null }, mates: null, den, at, floorOff: null, bore: null, pebbles: [], crumbs: [], box: null }
-  cutBore(rng, hole, line, deep)
+  cutBore(rng, hole, line, { ...deep, cap: spec.sealed ? deep.wall : 0 })
   hole.box = boxOf([{ xs: hole.bore.lx, ys: hole.bore.ly }, { xs: hole.bore.rx, ys: hole.bore.ry }])
   return hole
+}
+//
+// A way's line with its first `sealed` px (from the mouth) taken off: a
+// sealed way begins that far down (see PIT_SEALED).
+//
+function sealedLine(line, sealed) {
+  if (!sealed) return line
+  let s = 0
+  let n = 0
+  while (n + 1 < line.mid && s < sealed) {
+    n++
+    s += Math.hypot(line.xs[n] - line.xs[n - 1], line.ys[n] - line.ys[n - 1])
+  }
+  return { xs: line.xs.slice(n), ys: line.ys.slice(n), mid: line.mid - n, toMid: line.toMid - s, total: line.total - s }
 }
 //
 // A burrow of more mouths than one (a newts' — or, of `kind`, a pit):
 // its mouths, each its way down to the one chamber (added to `holes`;
 // mates: all their indices there; one lodge for all of them — a newt in
-// it has the whole of it), and the burrow as painted.
+// it has the whole of it), and the burrow as painted — a sealed way
+// (PIT_SEALED) painted with it, but no mouth.
 //
 function layBurrow(spec, i, holes) {
   const floor = Habitat.get().find(f => f.id === spec.floor)
   const to = spec.room ? { x: spec.room.x, y: Habitat.topY(floor, spec.room.x) + spec.room.deep } : null
   const lodge = { who: null }
-  const mouths = spec.mouths.map((mouth, n) => layHole({ ...mouth, floor: spec.floor, pit: spec.pit, tunnel: spec.tunnel, shape: { ...spec.shape, ...mouth.shape } }, spec.kind ?? HOLE_KIND.NEWT, i * NEWT_BURROWS.length + n, to))
+  const ways = spec.mouths.map((mouth, n) => layHole({ ...mouth, floor: spec.floor, pit: spec.pit, tunnel: spec.tunnel, shape: { ...spec.shape, ...mouth.shape } }, spec.kind ?? HOLE_KIND.NEWT, i * NEWT_BURROWS.length + n, to))
+  const mouths = ways.filter((hole, n) => !spec.mouths[n].sealed)
   const mates = mouths.map((hole, n) => holes.length + n)
   mouths.forEach(hole => {
     hole.lodge = lodge
     hole.mates = mates
     holes.push(hole)
   })
-  return { floor: floor.i, box: boxOf(mouths.flatMap(hole => [{ xs: hole.bore.lx, ys: hole.bore.ly }, { xs: hole.bore.rx, ys: hole.bore.ry }])), holes: mouths }
+  return { floor: floor.i, box: boxOf(ways.flatMap(hole => [{ xs: hole.bore.lx, ys: hole.bore.ly }, { xs: hole.bore.rx, ys: hole.bore.ry }])), holes: ways }
 }
 //
 // How much deeper a burrow must go than its shape says for its roof to
@@ -775,8 +798,9 @@ function cutBore(rng, hole, line, shape) {
     const end = 1 - Math.max(0, (s - line.total + DEN_FLARE) / DEN_FLARE)
     const cx = line.xs[n] + nx * lift
     const cy = line.ys[n] + ny * lift
-    const l = Math.max(0, wide + left[n] * end)
-    const r = Math.max(0, wide + right[n] * end)
+    const shut = shape.cap ? Math.min(1, s / shape.cap) : 1
+    const l = Math.max(0, wide + left[n] * end * shut)
+    const r = Math.max(0, wide + right[n] * end * shut)
     bore.lx[n] = cx + nx * l
     bore.ly[n] = cy + ny * l
     bore.rx[n] = cx - nx * r
@@ -796,15 +820,17 @@ function cutBore(rng, hole, line, shape) {
 // width at the top drawn in to the bore's own over DEN_FLARE px; the
 // chamber's egg round its middle (`room`), blended smoothly into the
 // bore (a soft max: DEN_BLEND); past the chamber's middle the bore itself
-// closes in, so the chamber's far end is round.
+// closes in, so the chamber's far end is round — and a sealed way's top
+// end too, over its first `cap` px (no mouth's flare there).
 //
 function boreHalf(shape, s, line) {
-  const flare = Math.max(0, 1 - s / DEN_FLARE)
+  const flare = shape.cap ? 0 : Math.max(0, 1 - s / DEN_FLARE)
   const past = Math.max(0, s - line.toMid) / shape.room[0]
   const bore = (shape.wall + (shape.half - shape.wall) * flare * flare) * Math.sqrt(Math.max(0, 1 - past * past))
   const e = (s - line.toMid) / shape.room[0]
   const egg = shape.room[1] * Math.sqrt(Math.max(0, 1 - e * e))
-  return Math.pow(Math.pow(bore, DEN_BLEND) + Math.pow(egg, DEN_BLEND), 1 / DEN_BLEND)
+  const shut = shape.cap ? Math.max(0, shape.cap - s) / shape.cap : 0
+  return Math.pow(Math.pow(bore, DEN_BLEND) + Math.pow(egg, DEN_BLEND), 1 / DEN_BLEND) * Math.sqrt(1 - shut * shut)
 }
 //
 // One wall's cut along a bore (px out past its half width at every

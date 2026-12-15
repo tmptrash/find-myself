@@ -97,7 +97,7 @@ const SAFE_STEP = 150
 const KEY_REACHED = 'cave.reached'           // Menu shows the cave's icon once the hero got here
 const KEY_SHOOTERS_DRY = 'cave.shootersDry'  // The thorn shooters have shot each other and withered
 const KEY_GUARD_BLIND = 'cave.guardBlind'    // The slug has blinded the guarding stalk-eye: the way past it is open
-const KEY_PIT_STONE = 'cave.pitStone'        // Where the depths' stone was left (world X)
+const KEY_PIT_STONE = 'cave.pitStoneAt'      // Where the depths' stone was left (world X; renamed when its spot moved left of the pit)
 const KEY_PIT_DRY = 'cave.pitDry'            // The woodlice in the pit have gnawed its stalk-eye's roots through
 //
 // A respawn keeps PIT_EYE_CLEAR px off the living stalk-eye over the
@@ -2349,6 +2349,7 @@ function createStalkEye(inst, spot, i, floor, getView) {
     findPrey: (x, y, r) => stalkEyePrey(inst, x, y, r, spot.guard ?? 0),
     shapeOf: (prey, out) => coiledShape(inst, prey, out),
     mayTake: prey => mayCoil(inst, prey, i),
+    dropFor: spot.pit ? prey => prey === COIL_HERO : null,
     onCatch: prey => onCoilCatch(inst, prey, i),
     onLetGo: prey => onCoilLetGo(inst, prey, i),
     onThrash: strength => onEyeThrash(inst, i, strength),
@@ -2400,7 +2401,7 @@ function mayCoil(inst, prey, i) {
   if (kind === PREY_KIND.APHID) return Aphid.isGoingPast(prey, inst.stalkEyes[i].x, Layout.STALK_EYES[i].guard ?? 0)
   if (kind === PREY_KIND.NEWT) return Newt.isCoilable(prey)
   if (kind === PREY_KIND.RUNNER) return Runner.isAbout(prey)
-  return Boolean(heroFor(inst, Layers.LAYER.STALK_EYE))
+  return Boolean(Layout.STALK_EYES[i].pit ? heroAtPit(inst) : heroFor(inst, Layers.LAYER.STALK_EYE))
 }
 //
 // What kind of prey a stalk-eye holds: the hero, a woodlouse, an aphid, a
@@ -3856,11 +3857,25 @@ function feelStep(inst, x, y) {
 }
 //
 // The hero touching a stalk-eye (see HERO_TOUCH_R): it goes for him — not
-// one he stands on.
+// one he stands on. The pit's eye lets him by never (heroAtPit): just
+// come back, or carried by the flies, he is caught all the same, and it
+// drops whatever it holds for him (dropFor).
 //
 function feelTouch(inst) {
   const hero = heroFor(inst, Layers.LAYER.STALK_EYE)
-  for (let i = 0; hero && i < inst.stalkEyes.length; i++) StalkEye.touches(inst.stalkEyes[i], hero.x, hero.y, HERO_TOUCH_R) && StalkEye.touchedBy(inst.stalkEyes[i], COIL_HERO)
+  const any = heroAtPit(inst)
+  for (let i = 0; i < inst.stalkEyes.length; i++) {
+    const at = Layout.STALK_EYES[i].pit ? any : hero
+    at && StalkEye.touches(inst.stalkEyes[i], at.x, at.y, HERO_TOUCH_R) && StalkEye.touchedBy(inst.stalkEyes[i], COIL_HERO)
+  }
+}
+//
+// The hero as the pit's stalk-eye knows him: about at all (not dead, not
+// gone), whether just come back (a comeback lies PIT_EYE_CLEAR px off it)
+// or carried by the flies.
+//
+function heroAtPit(inst) {
+  return shows(inst, Layers.LAYER.STALK_EYE) ? heroPos(inst) : null
 }
 //
 // An aphid walking past a stalk-eye that guards a way, at its foot (see

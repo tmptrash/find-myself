@@ -136,7 +136,9 @@ const ARM_ALARM = 0.12
 // what it has just let go: letGo). What touches it while it is busy
 // (lunging, holding, letting go) it keeps in mind (pending) and lunges at
 // as soon as it has let go — if that is still in its reach and may still
-// be caught (cfg.mayTake).
+// be caught (cfg.mayTake). What it drops anything for (cfg.dropFor: the
+// pit's eye, the hero) it goes for at once, touched by it while busy: it
+// lets go of what it holds (or turns from what it lunges at) and lunges.
 // A gentle one (cfg.gentle) is woken by what moves near it alone: it does
 // not feel a touch, nor a footfall — only a blow at least GENTLE_BLOW
 // hard (a landing), as a thud off to its side — and it lunges only once
@@ -376,6 +378,7 @@ const HALF = 0.5
  * @param {(x: number, y: number, r: number) => *} cfg.findPrey - Prey within r px of a point (null: none)
  * @param {(prey: *, out: Object) => boolean} cfg.shapeOf - The prey's body as the coil lies round it, written to out: its middle (x, y), the way along it (ax, ay: a unit way), how far along it either way the coil goes (half), its radius there (r) — pinched in by `pinch` of it at the middle, less away from it (a bell `spread` px wide) — or, for a body not straight nor even (a newt), `bodyAt(of, along, out)` giving its middle and radius (x, y, r) `along` px from its middle; whether it is squeezed to death (kills); how long it is held (hold, s; 0: HOLD..+RANGE); how much higher its eye sits over it (eyeUp px: over a small body its eye would hide it); false once it is gone
  * @param {(prey: *) => boolean} [cfg.mayTake] - Whether prey may still be caught now (one that touched it while it was busy, now that it is free)
+ * @param {(prey: *) => boolean} [cfg.dropFor] - Whether it drops what it is busy with for prey touching it (see the header)
  * @param {(prey: *) => void} cfg.onCatch - It has caught the prey
  * @param {(prey: *) => void} cfg.onLetGo - It lets the prey go (the hero: he is dead)
  * @param {(strength: number) => void} [cfg.onThrash] - Blinded, it tosses its head (as hard as `strength`, 0 … 1)
@@ -421,6 +424,7 @@ export function create(cfg) {
     findPrey: cfg.findPrey,
     shapeOf: cfg.shapeOf,
     mayTake: cfg.mayTake ?? takesAny,
+    dropFor: cfg.dropFor ?? null,
     pending: null,
     letGo: null,
     onCatch: cfg.onCatch,
@@ -749,6 +753,7 @@ export function touchedBy(inst, prey) {
   const coil = inst.coil
   if (coil.stage === STAGE.RETRACT && prey === inst.letGo) return
   if (coil.stage !== STAGE.NONE && coil.stage !== STAGE.RETRACT) {
+    if (prey !== coil.prey && inst.dropFor?.(prey) && switchTo(inst, prey)) return
     prey !== coil.prey && (inst.pending = prey)
     return
   }
@@ -1111,6 +1116,26 @@ function goForPending(inst) {
   startLunge(inst)
 }
 function takesAny() {
+  return true
+}
+//
+// Busy, it drops what it is at for prey (see cfg.dropFor): lets go of
+// what it holds (or turns from what it lunges at) and lunges at once —
+// unless it may lunge at nothing now (straightened, dying, dried) or the
+// prey is not there to it; true when it has.
+//
+function switchTo(inst, prey) {
+  if (inst.straightFor > 0 || inst.throes || inst.dry > 0 || !sees(inst, prey)) return false
+  const coil = inst.coil
+  if (coil.stage === STAGE.WRAP || coil.stage === STAGE.HOLD) {
+    coil.shape.bodyAt = null
+    inst.onLetGo(coil.prey)
+  }
+  sees(inst, prey) // the coil's shape is the prey's again (letting go cleared its body)
+  inst.loopCount = 0
+  coil.fixed = false
+  coil.prey = prey
+  startLunge(inst)
   return true
 }
 //

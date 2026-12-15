@@ -835,6 +835,16 @@ export function shadesOf(inst, out) {
 }
 
 /**
+ * Every one of the climber's hands (its limbs' ends), told to `visit`
+ * with its limb (the same object every frame) and where it is.
+ * @param {Object} inst - Climber instance
+ * @param {(arm: Object, x: number, y: number) => void} visit - Told of each
+ */
+export function forEachHand(inst, visit) {
+  for (let i = 0; i < inst.arms.length; i++) visit(inst.arms[i], inst.arms[i].x[SEGS], inst.arms[i].y[SEGS])
+}
+
+/**
  * The climber's part nearest a point — its head or a point along one of
  * its limbs (what a small thing about fears, as it fears the hero).
  * @param {Object} inst - Climber instance

@@ -698,7 +698,8 @@ const LAND_THUMP = 1
 const HERO_TOUCH_R = 12
 //
 // What brushes the plants in front of the hero (Front.onUpdate): his body
-// and every animal's out in the cave, each a box round its point (BRUSH:
+// and every animal's out in the cave (the climber's head and each of its
+// hands), each a box round its point (BRUSH:
 // `half` px either side, `up` px over and `down` px under it — the hero's
 // point his feet) and its pace, read off how far it went since the last
 // frame (none past PACE_SNAP: put elsewhere at once).
@@ -710,7 +711,8 @@ const BRUSH = {
   [Eco.KINDS.GLOW_APHID]: { half: 4, up: 4, down: 4 },
   hopper: { half: 16, up: 16, down: 24 },
   runner: { half: 30, up: 40, down: 60 },
-  climber: { half: 30, up: 30, down: 40 }
+  climber: { half: 30, up: 30, down: 40 },
+  climberHand: { half: 10, up: 12, down: 10 }
 }
 const LOUSE_TOUCH_R = 14
 const NEWT_TOUCH_R = 8
@@ -1222,7 +1224,7 @@ function build(k) {
     pitWither: 0,
     pitWithering: false,
     ecoNow: { hero: null, beast: null, view: { left: 0, top: 0, right: 0, bottom: 0 } },
-    ecoHero: { x: 0, y: 0, feet: 0, vx: 0, grounded: false, on: undefined, prey: false },
+    ecoHero: { x: 0, y: 0, feet: 0, vx: 0, grounded: false, on: undefined, prey: false, carried: false },
     heroLastX: null,
     lifeEye: null
   }
@@ -1526,6 +1528,7 @@ function updateEco(inst) {
     hero.grounded = char.isGrounded()
     hero.on = inst.stepPlatform?.id
     hero.prey = !isRespawnGrace(inst)
+    hero.carried = FlyLift.isOn(inst.lift)
   }
   inst.heroLastX = about ? char.pos.x : null
   now.hero = about ? hero : null
@@ -3658,7 +3661,9 @@ function brushersOf(inst) {
   Eco.forEachAbout(inst.eco, (animal, kind, x, y) => out.push(placeBrusher(inst, animal, BRUSH[kind], x, y, dt)))
   for (let i = 0; i < inst.hoppers.length; i++) Hopper.isAbout(inst.hoppers[i]) && out.push(placeBrusher(inst, inst.hoppers[i], BRUSH.hopper, inst.hoppers[i].x, inst.hoppers[i].y, dt))
   for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) Runner.isAbout(inst.runners[i]) && out.push(placeBrusher(inst, inst.runners[i], BRUSH.runner, inst.runners[i].pos.x, inst.runners[i].pos.y, dt))
-  inst.haggy.visible && shows(inst, Layers.LAYER.HAGGY) && out.push(placeBrusher(inst, inst.haggy, BRUSH.climber, inst.haggy.body.x, inst.haggy.body.y, dt))
+  if (!inst.haggy.visible || !shows(inst, Layers.LAYER.HAGGY)) return out
+  out.push(placeBrusher(inst, inst.haggy, BRUSH.climber, inst.haggy.body.x, inst.haggy.body.y, dt))
+  Haggy.forEachHand(inst.haggy, (arm, x, y) => out.push(placeBrusher(inst, arm, BRUSH.climberHand, x, y, dt)))
   return out
 }
 function placeBrusher(inst, key, box, x, y, dt) {

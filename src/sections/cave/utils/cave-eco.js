@@ -407,7 +407,7 @@ export function create(cfg) {
     roachHunger: [],
     roachAt: 0,
     roachIn: ROACH_EVERY,
-    hero: { live: false, x: 0, y: 0, feet: 0, vx: 0, grounded: false, floor: -1, ride: null, prey: false },
+    hero: { live: false, x: 0, y: 0, feet: 0, vx: 0, grounded: false, floor: -1, ride: null, prey: false, carried: false },
     beast: { live: false, x: 0, y: 0 },
     view: { left: 0, top: 0, right: 0, bottom: 0 },
     told: { threat: false, threatX: 0, threatD: 0, foodX: NaN, danger: false, dangerX: 0, rival: null, prey: null, preyKind: null, easy: false, preyX: 0, preyY: 0, touch: false, contact: false, quiet: false, want: 0, call: false, callX: 0, flipX: NaN },
@@ -474,7 +474,7 @@ export function keep(inst) {
  * they next think), the newcomers.
  * @param {Object} inst - The world
  * @param {number} dt - Frame time (s)
- * @param {Object} now - What is not its own: the hero (now.hero: null while he is gone; else x, y of his middle, feet, vx, grounded, the id of what he stands on), the climber's head (now.beast: null or x, y), the world rect in sight (now.view)
+ * @param {Object} now - What is not its own: the hero (now.hero: null while he is gone; else x, y of his middle, feet, vx, grounded, the id of what he stands on, whether the flies carry him), the climber's head (now.beast: null or x, y), the world rect in sight (now.view)
  */
 export function onUpdate(inst, dt, now) {
   const started = performance.now()
@@ -1645,6 +1645,7 @@ function take(inst, now) {
     hero.floor = now.hero.grounded ? Habitat.floorOf(now.hero.on) : -1
     hero.ride = now.hero.grounded ? now.hero.on ?? null : null
     hero.prey = now.hero.prey !== false
+    hero.carried = now.hero.carried === true
   }
   for (let i = 0; i < inst.holes.length; i++) inst.holes[i].blocked = isBlocked(inst.holes[i], hero)
   inst.beast.live = Boolean(now.beast)

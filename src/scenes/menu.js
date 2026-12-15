@@ -887,20 +887,24 @@ function leaveForLevel(inst, section, lesson) {
   inst.snap = { section, lesson, asked: false }
 }
 //
-// The backdrop's frame is through: kept for the loader, and the way into
-// the level starts, the menu's sounds heard on (eased by a keeper that
-// stays through the scene change) till the level shows.
+// The backdrop's frame is through: kept for the loader, which comes in
+// over it at once (the frame eased into its blurred self: the level never
+// leaves the screen) and stays up till the level shows; the way into the
+// level starts, the menu's sounds heard on (eased by a keeper that stays
+// through the scene change) till then.
 //
 function snapBackdrop(inst) {
   const { k, snap } = inst
   BootLoader.setLevelBackdrop(snap.section, k.canvas)
+  BootLoader.setLoaderScene(snap.lesson)
+  BootLoader.showLoader({ fromBackdrop: true })
   inst.snap = null
   endHeardMenu()
   heardMenu = inst
   inst.keeper = k.add([k.stay(), { update: () => updateMenuMusic(inst, k.dt()) }])
   inst.keeper.on('sceneEnter', () => (inst.entered = true))
   BootLoader.setHideWatcher(() => onLoaderHidden(inst))
-  showTransitionToLevel(k, snap.lesson, { keepSound: true })
+  showTransitionToLevel(k, snap.lesson, { keepSound: true, underLoader: true })
 }
 //
 // The loader went: once the level's scene has come in, the level shows —

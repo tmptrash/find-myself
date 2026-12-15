@@ -1944,10 +1944,11 @@ function isJammed(inst, side) {
 // the soil rises from under a floor's line) the line's slope carried his
 // feet too little, the ball stopped being his to push for a few frames,
 // fell behind him and was put before him again at a jump — the row shook
-// all the way up.
+// all the way up. Carried by the flies (his mud's lure), he touches none:
+// he flies over them.
 //
 function touching(inst, hero) {
-  if (!hero.live || inst.stood || !inst.grounded) return false
+  if (!hero.live || hero.carried || inst.stood || !inst.grounded) return false
   const dx = Math.abs(inst.x - hero.x)
   const most = PUSH_RISE * dx
   const feet = hero.feet + Math.max(-most, Math.min(most, inst.y + BALL_R - hero.feet))

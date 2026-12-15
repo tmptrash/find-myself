@@ -165,7 +165,12 @@ const LOADER_BG_TRANSPARENT = 'transparent'
 // past every edge so none comes in dark), BACKDROP_BRIGHTNESS as bright,
 // as a BACKDROP_TYPE picture. A level's section is read off its scene's
 // name (LESSON_SECTION). Whoever asks (setHideWatcher) is told whenever
-// the loader goes.
+// the loader goes. Shown right over the frame it was taken from
+// (showLoader's `fromBackdrop`), the loader comes in over that frame kept
+// sharp at the screen's CSS size (`sharp`): it fades out into the blurred
+// one, the stalk-eye in, over BACKDROP_EASE_SEC — the level never goes
+// from the screen. A way in held under the loader (holdLoader) keeps it up
+// till the level shows: no hide on the way.
 //
 const BACKDROP_SHRINK = 2
 const BACKDROP_BLUR = 1.5
@@ -173,10 +178,14 @@ const BACKDROP_BLUR_REACH = 2
 const BACKDROP_BRIGHTNESS = 0.55
 const BACKDROP_TYPE = 'image/jpeg'
 const BACKDROP_QUALITY = 0.85
+const BACKDROP_EASE_SEC = 0.45
+const LOADER_SHARP_ID = 'loader-sharp'
 const LESSON_SECTION = /^lesson-([a-z]+)\./
 const backdrops = new Map()
 let loaderSection = null
 let hideWatcher = null
+let sharp = null
+let loaderHeld = false
 //
 // Live SVG nodes and animation state of the loader eye: the forest's
 // (`eye`) or the cave's (`caveEye`), whichever the style asks for.
@@ -236,6 +245,21 @@ export function setLevelBackdrop(section, source) {
   ctx.filter = `blur(${BACKDROP_BLUR}px) brightness(${BACKDROP_BRIGHTNESS})`
   ctx.drawImage(source, -reach, -reach, canvas.width + reach * 2, canvas.height + reach * 2)
   backdrops.set(section, canvas.toDataURL(BACKDROP_TYPE, BACKDROP_QUALITY))
+  const whole = document.createElement('canvas')
+  whole.width = source.clientWidth
+  whole.height = source.clientHeight
+  whole.getContext('2d').drawImage(source, 0, 0, whole.width, whole.height)
+  sharp = whole.toDataURL(BACKDROP_TYPE, BACKDROP_QUALITY)
+}
+
+/**
+ * Holds the loader up (hideLoader does nothing) till let go: a way into
+ * a level under it, from the menu, shows it once and drops it once the
+ * level shows.
+ * @param {boolean} held - Hold it (true) or let it go
+ */
+export function holdLoader(held) {
+  loaderHeld = held
 }
 
 /**
@@ -274,6 +298,7 @@ export function setLoaderHideHandler(handler) {
  * @param {boolean} [opts.elevatedZ] - Draw above the TV intro canvas
  * @param {string[]} [opts.keepCanvasIds] - Do not hide these canvases (TV overlay)
  * @param {boolean} [opts.preserveBar] - Keep current stalk length (re-show only)
+ * @param {boolean} [opts.fromBackdrop] - Come in over the frame the level's backdrop was just taken from (see BACKDROP_EASE_SEC)
  */
 export function showLoader(opts = {}) {
   ensureLoaderStructure()
@@ -296,6 +321,7 @@ export function showLoader(opts = {}) {
   }
   drawLoaderEye(0)
   startLoaderBarAnimation()
+  opts.fromBackdrop && sharp && easeInOverSharp(loaderEl)
   const keepIds = opts.keepCanvasIds ?? []
   document.querySelectorAll('canvas').forEach(canvas => {
     keepIds.includes(canvas.id) || (canvas.style.visibility = 'hidden')
@@ -333,6 +359,7 @@ export function isLoaderVisible() {
  * vanishes halfway.
  */
 export function hideLoader() {
+  if (loaderHeld) return
   if (loaderHideHandler) {
     const handler = loaderHideHandler
     loaderHideHandler = null
@@ -688,8 +715,10 @@ function loaderSpikeBallPath(spikeTips, r) {
 }
 
 //
-// A line through points as a band `w0` thick at its first point tapering
-// to `w1` at its last, both its ends rounded (half rounds about them).
+// A line through points as a band `w0` thick at the stalk's root tapering
+// to `w1` at its full length (STALK_MAX_LEN): every point as thick as it
+// will stay while the stalk grows on — both its ends rounded (half rounds
+// about them).
 //
 function taperedPath(points, w0, w1) {
   const n = points.length
@@ -699,15 +728,18 @@ function taperedPath(points, w0, w1) {
     const a = points[Math.max(0, i - 1)]
     const b = points[Math.min(n - 1, i + 1)]
     const long = Math.hypot(b.x - a.x, b.y - a.y) || 1
-    const half = (w0 + (w1 - w0) * i / Math.max(1, n - 1)) * HALF
+    const half = widthAt(points[i], w0, w1) * HALF
     const nx = -(b.y - a.y) / long * half
     const ny = (b.x - a.x) / long * half
     left.push(`${(points[i].x + nx).toFixed(1)} ${(points[i].y + ny).toFixed(1)}`)
     right.unshift(`${(points[i].x - nx).toFixed(1)} ${(points[i].y - ny).toFixed(1)}`)
   }
-  const r0 = (w0 * HALF).toFixed(2)
-  const r1 = (w1 * HALF).toFixed(2)
+  const r0 = (widthAt(points[0], w0, w1) * HALF).toFixed(2)
+  const r1 = (widthAt(points[n - 1], w0, w1) * HALF).toFixed(2)
   return `M${left.join(' L')} A${r1} ${r1} 0 0 0 ${right[0]} L${right.join(' L')} A${r0} ${r0} 0 0 0 ${left[0]} Z`
+}
+function widthAt(p, w0, w1) {
+  return w0 + (w1 - w0) * Math.max(0, Math.min(1, (p.x - STALK_ROOT_X) / STALK_MAX_LEN))
 }
 
 function stalkYAt(x) {
@@ -793,6 +825,27 @@ function stopLoaderBarAnimation() {
   loaderBarAnimFrame = null
 }
 
+//
+// The loader coming in over the backdrop's frame kept sharp (see
+// BACKDROP_EASE_SEC): that frame laid over its blurred one, under the
+// stalk-eye, then eased out as the stalk-eye eases in, and gone.
+//
+function easeInOverSharp(loaderEl) {
+  const panel = document.getElementById(LOADER_PANEL_ID)
+  const layer = document.getElementById(LOADER_SHARP_ID) ?? document.createElement('div')
+  layer.id = LOADER_SHARP_ID
+  Object.assign(layer.style, { position: 'absolute', inset: '0', pointerEvents: 'none', background: `url("${sharp}") center / cover no-repeat`, opacity: '1', transition: '' })
+  loaderEl.prepend(layer)
+  sharp = null
+  panel && Object.assign(panel.style, { position: 'relative', opacity: '0', transition: '' })
+  requestAnimationFrame(() => requestAnimationFrame(() => easeSharpOut(layer, panel)))
+  setTimeout(() => layer.remove(), BACKDROP_EASE_SEC * 1000 * 2)
+}
+function easeSharpOut(layer, panel) {
+  const ease = `opacity ${BACKDROP_EASE_SEC}s`
+  Object.assign(layer.style, { transition: ease, opacity: '0' })
+  panel && Object.assign(panel.style, { transition: ease, opacity: '1' })
+}
 function wait(sec) {
   return new Promise(resolve => setTimeout(resolve, sec * 1000))
 }

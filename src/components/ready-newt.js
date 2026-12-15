@@ -23,8 +23,9 @@ import { CFG } from '../cfg.js'
 // as loud as the hero hears them where he stands (cfg.ear; gone from the
 // screen: its middle) by the levels' rule of distance (Hearing.nearOf) —
 // but never under STEP_LEAST of full by him: wherever it runs on the
-// screen its feet are heard, only softer the farther off — on a bus of
-// their own (CaveSound.createDry, stopped by destroy).
+// screen its feet are heard, only softer the farther off — and STEP_LOUD
+// times as loud as in the cave, on a bus of their own
+// (CaveSound.createDry, stopped by destroy).
 //
 const EDGE = 40
 const REST_EVERY = 6
@@ -36,6 +37,7 @@ const THINK_SPREAD = 0.3
 const MAX_DT = 0.1
 const STEP_HEAR = CFG.audio.hear.step
 const STEP_LEAST = 0.35
+const STEP_LOUD = 1.4
 const HALF = 0.5
 const CALM = Object.freeze({ danger: false, dangerX: 0, rival: null, prey: null, preyKind: null, easy: false, preyX: 0, preyY: 0, touch: false, contact: false, quiet: false, want: 0, call: false, callX: 0, flipX: NaN })
 
@@ -160,7 +162,7 @@ function playStep(inst) {
   const at = inst.hearAt
   at.x = ear ? ear.x : (inst.view.left + inst.view.right) * HALF
   at.y = ear ? ear.y : (inst.view.top + inst.view.bottom) * HALF
-  CaveSound.playNewtStep(inst.steps, Math.max(STEP_LEAST, Hearing.nearOf(at, inst.newt.x, inst.newt.y, STEP_HEAR)), inst.newt.speed)
+  CaveSound.playNewtStep(inst.steps, Math.max(STEP_LEAST, Hearing.nearOf(at, inst.newt.x, inst.newt.y, STEP_HEAR)) * STEP_LOUD, inst.newt.speed)
 }
 //
 // It stops to wait where it is; the next wait comes after this one and

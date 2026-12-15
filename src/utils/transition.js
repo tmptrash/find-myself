@@ -58,6 +58,7 @@ const SCENE_FADE_IN_DURATION = 0.5   // Duration of fade-in overlay when enterin
  * @param {string} targetLevel - Target level to go to (e.g., 'lesson-forest.0')
  * @param {Object} [opts] - Passed on to createLevelTransition
  * @param {boolean} [opts.keepSound] - Leave the sound on (see createLevelTransition)
+ * @param {boolean} [opts.underLoader] - The loader is up already (see createLevelTransition)
  */
 export function showTransitionToLevel(k, targetLevel, opts = {}) {
   targetLevel = normalizeSceneName(targetLevel)
@@ -90,6 +91,7 @@ export function showTransitionToLevel(k, targetLevel, opts = {}) {
  * @param {Function} onComplete - Callback when there is no next level
  * @param {Object} [opts]
  * @param {boolean} [opts.keepSound] - Leave the sound on: what is left of the scene is heard under the loader
+ * @param {boolean} [opts.underLoader] - The loader is up already (over the menu's backdrop): held up till the level shows, no black pause
  */
 export function createLevelTransition(k, currentLevel, onComplete, opts = {}) {
   const nextLevel = LEVEL_TRANSITIONS[currentLevel] || null
@@ -119,6 +121,7 @@ export function createLevelTransition(k, currentLevel, onComplete, opts = {}) {
   Hero.suppressIdleVocalization()
   const originalVolume = k.volume()
   opts.keepSound || k.volume(0)
+  opts.underLoader && BootLoader.holdLoader(true)
   //
   // Save progress for next level immediately (before the transition), so it
   // is saved even if the player interrupts it with Esc. Plain menu entries
@@ -206,6 +209,7 @@ export function createLevelTransition(k, currentLevel, onComplete, opts = {}) {
     if (inst.skipped) return
     if (phase !== 'asset_prepare' && !inst.skipEnabled) return
     inst.skipped = true
+    BootLoader.holdLoader(false)
     setBackHeld(false)
     bumpPrepareCancelNonce()
     endTransitionInput(transitionK)
@@ -303,6 +307,7 @@ export function createLevelTransition(k, currentLevel, onComplete, opts = {}) {
           isForestPrelevel && BootLoader.setLoaderBarPct(100)
           overlay?.exists?.() && transitionK.destroy(overlay)
           transitionK._transitionOverlay === overlay && (transitionK._transitionOverlay = null)
+          BootLoader.holdLoader(false)
           BootLoader.hideLoader()
           setBackHeld(false)
         })
@@ -339,7 +344,7 @@ export function createLevelTransition(k, currentLevel, onComplete, opts = {}) {
       timer = 0
       return
     }
-    if (timer < BLACK_PAUSE_DURATION) return
+    if (timer < (opts.underLoader ? 0 : BLACK_PAUSE_DURATION)) return
     transitionInterval?.cancel?.()
     BootLoader.hideLoader()
     //

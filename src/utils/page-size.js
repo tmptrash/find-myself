@@ -10,11 +10,14 @@
 // height the large viewport's, LARGE_PROBE: what the bar does not cover
 // is innerHeight) — no strip of the bar's tint under the game; what must
 // be reached by touch keeps above the bar (hiddenBottom). Everywhere else
-// the page is the window. Either way <html> and <body> are given that size
-// in px, never left at 100%: an iPhone home-screen app brought back from
-// the background (iOS 26) has a shorter 100% than before, the canvas's
-// lower part was cut off by <body> and the page's colour showed in its
-// place — over the touch buttons. A home-screen app is told by
+// the page is the window. Either way <html> and <body> are at least that
+// size in px (their min-height / min-width) and follow the window past it
+// (100%): an iPhone home-screen app brought back from the background
+// (iOS 26) has a shorter 100% than before, the canvas's lower part was cut
+// off by <body> and the page's colour showed in its place, over the touch
+// buttons; held at a fixed size, an Android tablet's page grown back from
+// the background (no resize told yet) showed that colour under the canvas
+// instead. A home-screen app is told by
 // navigator.standalone or, opened from its manifest, by its display mode
 // (STANDALONE).
 //
@@ -30,17 +33,18 @@ const DESKTOP_IOS = 'MacIntel'
 const TOUCH_POINTS = 1
 
 /**
- * Sizes <html> and <body> to the page's size in px — stretched to the full
- * screen where the browser reports it short (call before an engine boots,
- * on every resize and when the page comes back into view).
+ * Keeps <html> and <body> at least the page's size in px — the full screen
+ * where the browser reports it short — and growing with the window past it
+ * (call before an engine boots, on every resize and when the page comes
+ * back into view).
  */
 export function fitPageSize() {
   const height = `${pageHeight()}px`
   const width = `${pageWidth()}px`
-  document.documentElement.style.height = height
-  document.body.style.height = height
-  document.documentElement.style.width = width
-  document.body.style.width = width
+  document.documentElement.style.minHeight = height
+  document.body.style.minHeight = height
+  document.documentElement.style.minWidth = width
+  document.body.style.minWidth = width
 }
 
 /**

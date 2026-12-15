@@ -4353,13 +4353,16 @@ function feltHopper(inst, hopper) {
 // run (it turns up again after a while), a grasshopper from the cave (it
 // turns up at its home, out of sight); the hero is the climber's — out
 // of the world, his eyes shut, drawn in its hand till it bites (he comes
-// back behind where it took him: respawnBehind); a woodlouse or a newt is
-// out of the burrows' world.
+// back behind where it took him: respawnBehind — not if he is gone
+// already: false, a hand took him a step before in the same frame, its
+// steps several a frame on a slow device); a woodlouse or a newt is out
+// of the burrows' world.
 //
 function onHaggySeize(inst, prey) {
   if (prey.kind === Eco.KIND) return Eco.seize(inst.eco, prey)
   if (prey.kind === HaggyPrey.KIND_RUNNER) return Runner.snatch(prey.runner, Runner.backSpot(prey.runner), () => heroPos(inst))
   if (prey.kind === HaggyPrey.KIND_HOPPER) return Hopper.snatch(prey.hopper)
+  if (inst.dead || !inst.heroInst.character) return false
   takeHero(inst, false)
   respawnBehind(inst)
 }

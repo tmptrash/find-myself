@@ -7,6 +7,7 @@ import { goToMenuAfterAssets } from '../utils/lesson-assets.js'
 import * as BootLoader from '../utils/boot-loader.js'
 import * as BakeCache from '../utils/bake-cache.js'
 import { loadMenuArt } from './menu.js'
+import { holdPictureWork, releasePictureWork } from '../sections/forest/utils/forest-picture.js'
 import * as NoMouse from '../utils/no-mouse.js'
 import * as Fullscreen from '../utils/fullscreen.js'
 import { registerEngineTeardown } from '../utils/engine-teardown.js'
@@ -281,6 +282,12 @@ const Z_SPIDER = 50
 const Z_FRONT_STONES = Z_SPIDER + 1
 const Z_HINT = 100
 const Z_FILM_GRAIN = Z_HINT + 5
+//
+// Left for the menu, one more frame is drawn and taken for the loader's
+// backdrop (BootLoader.setLeaveBackdrop) once it is through, then the
+// scene goes: drawn last (Z_LEAVE_SNAP), it asks for that after the frame.
+//
+const Z_LEAVE_SNAP = Z_FILM_GRAIN + 1
 //
 // Blinking stars (sky overlay above the menu-bg sprite). Each star is a
 // tiny dot whose alpha (and, for the largest ones, a faint 4-point cross
@@ -724,7 +731,8 @@ export function sceneReady(k) {
     // Shared input-stillness tracker driving the hero departure logic.
     // Both mouse motion and key presses count as player activity.
     //
-    const heroLetterState = { lastMouseX: -1, lastMouseY: -1, mouseMoved: false, mouseStillTime: 0, keyPulse: false, heroGoneTime: 0, heroGoneExited: false }
+    const heroLetterState = { lastMouseX: -1, lastMouseY: -1, mouseMoved: false, mouseStillTime: 0, keyPulse: false, heroGoneTime: 0, heroGoneExited: false, leave: { wanted: false, asked: false } }
+    k.add([k.z(Z_LEAVE_SNAP), { draw() { snapOnLeave(k, heroLetterState.leave) } }])
     k.onKeyPress(() => { heroLetterState.keyPulse = true })
     let hintFlickerTime = HINT_FLICKER_DURATION
     let hintDirection = -1
@@ -776,13 +784,7 @@ export function sceneReady(k) {
     //
     // Controls
     //
-    let leaving = false
-    const exitToMenu = () => {
-      if (leaving) return
-      leaving = true
-      Sound.stopAmbient(sound)
-      goToMenuAfterAssets(k)
-    }
+    const exitToMenu = () => leaveForMenu(heroLetterState.leave, sound)
     const startGameInputCancel = bindStartGameKeys(k, () => exitToMenu())
     //
     // On a phone or tablet a tap anywhere goes to the menu (the corner HUD
@@ -803,6 +805,7 @@ export function sceneReady(k) {
       // the GPU with the scene, not stay there under the menu and levels.
       //
       READY_SCREEN_SPRITES.forEach(name => unloadSprite(k, name))
+      releasePictureWork()
     })
     //
     // Built: once drawn, the loader goes (it covered this screen's
@@ -1657,6 +1660,31 @@ function onUpdateAmbientSounds(k, ambient) {
   }
 }
 //
+// The menu asked for (a tap, a key, the hero gone): the ambience stops and
+// the scene goes once its next frame is taken for the loader (snapOnLeave).
+//
+function leaveForMenu(leave, sound) {
+  if (leave.wanted) return
+  leave.wanted = true
+  Sound.stopAmbient(sound)
+}
+//
+// Drawn last each frame: once the menu is asked for, the frame just drawn
+// is taken for the loader's backdrop right after it (a WebGL canvas holds
+// its picture only till that frame is shown), and the way to the menu
+// starts.
+//
+function snapOnLeave(k, leave) {
+  if (!leave.wanted || leave.asked) return
+  leave.asked = true
+  queueMicrotask(() => leaveAfterSnap(k))
+}
+function leaveAfterSnap(k) {
+  BootLoader.setLeaveBackdrop(k.canvas)
+  releasePictureWork()
+  goToMenuAfterAssets(k)
+}
+//
 // Tracks input stillness (mouse motion + key presses), advances the hero and
 // hands the scene over to the menu shortly after it walks off-screen.
 //
@@ -1679,8 +1707,7 @@ function updateReadyHero(k, hero, spiderState, state, sound, dt) {
     state.heroGoneTime += dt
     if (state.heroGoneTime >= HERO_N_GONE_MENU_DELAY && !state.heroGoneExited) {
       state.heroGoneExited = true
-      Sound.stopAmbient(sound)
-      goToMenuAfterAssets(k)
+      leaveForMenu(state.leave, sound)
     }
   }
   updateReadyDepartureFade(hero, spiderState)
@@ -1881,8 +1908,11 @@ function heroWatchSpriteName(spider) {
 }
 //
 // The ready screen has been drawn (SHOWN_FRAMES on): the loader's bar runs
-// out and it goes; the menu's pictures start loading (a picture it could
-// not load the menu bakes without: nothing to do here).
+// out and it goes; the menu's pictures start downloading — only that while
+// this screen shows (holdPictureWork: decoded and cut up at once, on a
+// tablet they made its first seconds stutter); the rest once the menu is
+// asked for, under its loader (leaveAfterSnap). A picture it could not
+// load the menu bakes without: nothing to do here.
 //
 async function showReadyScreen(k) {
   await BootLoader.yieldForGpu(SHOWN_FRAMES)
@@ -1890,6 +1920,8 @@ async function showReadyScreen(k) {
   BootLoader.stopFollowingLoads()
   BootLoader.setLoaderBarPct(LOADER_DONE_PCT)
   await BootLoader.hideLoader()
-  if (k.canvas.isConnected && !BootLoader.isLoaderVisible()) loadMenuArt(k).catch(ignoreLoadError)
+  if (!k.canvas.isConnected || BootLoader.isLoaderVisible()) return
+  holdPictureWork()
+  loadMenuArt(k).catch(ignoreLoadError)
 }
 function ignoreLoadError() {}

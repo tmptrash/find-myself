@@ -1,6 +1,7 @@
 import { CFG } from '../cfg.js'
 import * as Hearing from './hearing.js'
 import * as Takes from './sound-takes.js'
+import { freeOnEnd } from './audio-free.js'
 import { versioned } from './asset-url.js'
 /**
  * Audio context singleton
@@ -753,6 +754,7 @@ function playForestGroundStep(instance) {
   noiseSource.connect(filter)
   filter.connect(envelope)
   envelope.connect(instance.stepGain)
+  freeOnEnd(noiseSource, filter, envelope)
   noiseSource.start(now)
   noiseSource.stop(now + duration)
 }
@@ -888,6 +890,8 @@ export function playForestPredatorFootstep(instance, run = 0) {
   envelope.connect(footGain)
   thump.connect(thumpGain)
   thumpGain.connect(footGain)
+  freeOnEnd(noiseSource, filter, envelope)
+  freeOnEnd(thump, thumpGain)
   noiseSource.start(now)
   noiseSource.stop(now + duration)
   thump.start(now)

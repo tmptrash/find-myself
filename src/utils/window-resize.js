@@ -78,6 +78,13 @@ export function installWindowResizeReboot() {
   document.addEventListener('fullscreenchange', onLayoutChange)
   document.addEventListener('webkitfullscreenchange', onLayoutChange)
   document.addEventListener('visibilitychange', onVisibilityChange)
+  //
+  // A window that grows back from the background without a 'resize' (an
+  // Android tablet's home-screen app) still grows the visual viewport and
+  // the page's root: either is looked at as a resize.
+  //
+  window.visualViewport?.addEventListener('resize', onWindowResize)
+  new ResizeObserver(onWindowResize).observe(document.documentElement)
 }
 function onVisibilityChange() {
   document.visibilityState === VISIBLE && onLayoutChange()

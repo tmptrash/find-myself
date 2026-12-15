@@ -186,6 +186,15 @@ const LOADER_SHARP_ID = 'loader-sharp'
 const LESSON_SECTION = /^lesson-([a-z]+)\./
 const backdrops = new Map()
 let loaderSection = null
+//
+// The ready screen left for the menu (setLeaveBackdrop): its last frame,
+// darkened and blurred as a level's backdrop is, behind a loader that comes
+// up within LEAVE_BACKDROP_MS (the menu baked anew, the engine rebooted as
+// the first tap's fullscreen resizes the page) — kept till that loader
+// goes, then dropped.
+//
+const LEAVE_BACKDROP_MS = 4000
+let leaveBackdrop = null
 let hideWatcher = null
 let sharp = null
 let loaderHeld = false
@@ -266,19 +275,23 @@ export function setLoaderScene(sceneName) {
  */
 export function setLevelBackdrop(section, source) {
   if (!source.width || !source.height || !source.clientWidth) return
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.ceil(source.clientWidth / BACKDROP_SHRINK)
-  canvas.height = Math.ceil(canvas.width * source.height / source.width)
-  const ctx = canvas.getContext('2d')
-  const reach = BACKDROP_BLUR * BACKDROP_BLUR_REACH
-  ctx.filter = `blur(${BACKDROP_BLUR}px) brightness(${BACKDROP_BRIGHTNESS})`
-  ctx.drawImage(source, -reach, -reach, canvas.width + reach * 2, canvas.height + reach * 2)
-  backdrops.set(section, canvas.toDataURL(BACKDROP_TYPE, BACKDROP_QUALITY))
+  backdrops.set(section, blurredOf(source))
   const whole = document.createElement('canvas')
   whole.width = source.clientWidth
   whole.height = source.clientHeight
   whole.getContext('2d').drawImage(source, 0, 0, whole.width, whole.height)
   sharp = whole.toDataURL(BACKDROP_TYPE, BACKDROP_QUALITY)
+}
+
+/**
+ * Keeps the ready screen's last frame for the loader that comes up as it is
+ * left for the menu (see LEAVE_BACKDROP_MS): taken off the game's canvas
+ * right after that frame is drawn.
+ * @param {HTMLCanvasElement} source - The canvas with the frame on it
+ */
+export function setLeaveBackdrop(source) {
+  if (!source.width || !source.height || !source.clientWidth) return
+  leaveBackdrop = { url: blurredOf(source), until: performance.now() + LEAVE_BACKDROP_MS }
 }
 
 /**
@@ -542,6 +555,7 @@ function finishHideLoader() {
   const loaderEl = document.getElementById('loader')
   if (!loaderEl) return
   setLoaderPanelOverCrt(false)
+  leaveBackdrop = null
   restoreLoaderDefaultBackdrop()
   loaderEl.style.display === 'flex' && (lastLoad = performance.now() - loadFrom)
   loaderEl.style.display = 'none'
@@ -940,6 +954,22 @@ function followTick(from, to, mark) {
 // is kept for it (setLevelBackdrop), else black.
 //
 function opaqueBackground() {
-  const url = loaderSection && backdrops.get(loaderSection)
+  leaveBackdrop && performance.now() <= leaveBackdrop.until && (leaveBackdrop.until = Infinity)
+  const left = leaveBackdrop?.until === Infinity ? leaveBackdrop.url : null
+  const url = (loaderSection && backdrops.get(loaderSection)) || left
   return url ? `${LOADER_BG_OPAQUE} url("${url}") center / cover no-repeat` : LOADER_BG_OPAQUE
+}
+//
+// A frame darkened and blurred for a loader's backdrop (see BACKDROP_SHRINK),
+// as a data URL.
+//
+function blurredOf(source) {
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.ceil(source.clientWidth / BACKDROP_SHRINK)
+  canvas.height = Math.ceil(canvas.width * source.height / source.width)
+  const ctx = canvas.getContext('2d')
+  const reach = BACKDROP_BLUR * BACKDROP_BLUR_REACH
+  ctx.filter = `blur(${BACKDROP_BLUR}px) brightness(${BACKDROP_BRIGHTNESS})`
+  ctx.drawImage(source, -reach, -reach, canvas.width + reach * 2, canvas.height + reach * 2)
+  return canvas.toDataURL(BACKDROP_TYPE, BACKDROP_QUALITY)
 }

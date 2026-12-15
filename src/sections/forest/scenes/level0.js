@@ -802,6 +802,13 @@ const FOREST_BIRDS_COLOR_LOWPASS_HZ = 14000
 const FOREST_BIRDS_PLAY_RETRY_MS = 400
 let forestBirdsLoopHandle = null
 //
+// The one birds element of the page (createForestBirdsLoopAudio): made
+// anew at every level start (after every death in the forest), each one
+// wired into Web Audio stayed in memory with its chain for good — an
+// element once given to createMediaElementSource is never let go.
+//
+let forestBirdsAudio = null
+//
 // The first-visit controls bubble closes on deliberate confirm keys — not
 // movement bindings.
 //
@@ -2433,20 +2440,25 @@ function ensureForestBirdsPlaybackRate(audio) {
   }
 }
 function createForestBirdsLoopAudio() {
-  const audio = new Audio(versioned(FOREST_BIRDS_AUDIO_SRC))
+  const audio = forestBirdsAudio ?? new Audio(versioned(FOREST_BIRDS_AUDIO_SRC))
+  forestBirdsAudio || audio.addEventListener('playing', onForestBirdsPlaying)
+  forestBirdsAudio = audio
+  audio._forestBirdsStopped = false
+  audio.muted = false
   audio.loop = true
   audio.preload = 'auto'
   audio.volume = 0
-  audio.addEventListener('playing', onForestBirdsPlaying)
+  audio.currentTime = 0
   ensureForestBirdsPlaybackRate(audio)
   return audio
 }
 //
-// Stops the loop for good (every level start makes its own): paused,
-// muted, cut off from the output and its file let go — on a phone a
-// play() asked just before can come through after the pause, and the
-// birds then sang on in the menu and in the next level; a stopped loop
-// that starts anyway is paused again at once (onForestBirdsPlaying).
+// Stops the loop (the level left or started again: the same element is
+// taken up anew, see forestBirdsAudio): paused, muted and silent in its
+// chain — on a phone a play() asked just before can come through after
+// the pause, and the birds then sang on in the menu and in the next level;
+// a stopped loop that starts anyway is paused again at once
+// (onForestBirdsPlaying).
 //
 function stopForestBirdsLoopAudio(audio) {
   if (!audio) return
@@ -2454,9 +2466,7 @@ function stopForestBirdsLoopAudio(audio) {
   audio.loop = false
   audio.muted = true
   audio.pause()
-  audio._forestBirdsChain?.gain.disconnect()
-  audio.removeAttribute('src')
-  audio.load()
+  audio._forestBirdsChain?.gain.gain.setValueAtTime(0, audio._forestBirdsChain.gain.context.currentTime)
 }
 function onForestBirdsPlaying(event) {
   event.target._forestBirdsStopped && event.target.pause()
@@ -2473,7 +2483,7 @@ function playForestBirdsLoop(audio) {
   audio.play().catch(ignoreForestBirdsAudioError)
 }
 function bindForestBirdsLoopAudio(audio) {
-  forestBirdsLoopHandle && stopForestBirdsLoopAudio(forestBirdsLoopHandle)
+  forestBirdsLoopHandle && forestBirdsLoopHandle !== audio && stopForestBirdsLoopAudio(forestBirdsLoopHandle)
   forestBirdsLoopHandle = audio
 }
 function leaveForestBirdsLoopAudio() {

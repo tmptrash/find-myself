@@ -28,6 +28,14 @@ const PICTURE_WAIT_MS = 12000
 // cuts and pixel scans run synchronously as each picture promise resolves.
 //
 let pictureFrame = Promise.resolve()
+//
+// Pictures asked for while held (holdPictureWork: the ready screen loading
+// the menu's) are only downloaded — into the browser's cache — and wait to
+// be decoded and cut up till let go (releasePictureWork: the menu asked
+// for, under its loader): done at once, on a tablet that work made the
+// ready screen's first seconds stutter.
+//
+let held = null
 function nextPictureFrame() {
   pictureFrame = pictureFrame.then(() => new Promise(resolve => requestAnimationFrame(resolve)))
   return pictureFrame
@@ -44,6 +52,24 @@ function nextPictureFrame() {
  */
 export function loadPictureImage(url) {
   return LoadProgress.track(loadSheet(url))
+}
+
+/**
+ * Holds the work on pictures asked for from now on: they are downloaded
+ * only, and decoded and cut up once let go (releasePictureWork).
+ */
+export function holdPictureWork() {
+  if (held) return
+  held = {}
+  held.promise = new Promise(resolve => (held.release = resolve))
+}
+
+/**
+ * Lets the held pictures be decoded and cut up (see holdPictureWork).
+ */
+export function releasePictureWork() {
+  held?.release()
+  held = null
 }
 
 /**
@@ -64,6 +90,7 @@ async function loadSheet(url) {
   return COMPACT_ASSETS[url.replace(LEADING_DOT, '')] ? expandCompact(copy.img, copy.compact) : copy.img
 }
 async function loadCopy(url) {
+  held && await downloadHeld(url)
   const img = await decodePicture(url) ?? await decodePicture(url)
   if (!img) return null
   await nextPictureFrame()
@@ -79,6 +106,15 @@ async function loadCopy(url) {
 // PICTURE_WAIT_MS at the most: a phone can leave decode() pending though
 // the picture is drawable.
 //
+//
+// A held picture: downloaded into the browser's cache (a failed download
+// is the decode's to retry), then waited on till the hold is let go.
+//
+async function downloadHeld(url) {
+  const hold = held
+  await fetch(versioned(url)).then(res => res.blob()).catch(() => null)
+  await hold.promise
+}
 async function decodePicture(url) {
   const img = new Image()
   const loaded = new Promise(resolve => {

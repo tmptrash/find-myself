@@ -649,7 +649,7 @@ export function create(cfg) {
  * @param {Array<{x: number, y: number, r: number, live: boolean, prey: Object|null}>} ctx.beings - The living things about (their bodies' middles and radii; live: about right now; prey: what the level knows it by — its `ahead`: how far it reaches on from where it is gripped, px (see aheadOf for its `long` and `least`); `bites`: how many bites it takes to eat (eat.bites when it does not say); `deep`, `back`: how far its hand pushes it into the mouth for a bite and draws it back from it to chew (px; eat.deep, eat.back when it does not say); `mouthful`: small enough to be pushed into the mouth; `tremor`: its running shakes the rock, felt from afar; `shake`: it shakes the rock right now, however it moves (the level sets it); `first`: its first quarry, whose tremor beats any other; `felt`: it is felt wherever it is, still or not, from any way off (the level sets it); `always`: it is taken whenever it is felt (the level sets it) — fed or not, and a meal of anything else is let go for it — null for what it cannot eat): what it may touch
  * @param {Array<{pts: Array<{x: number, y: number}>, live: boolean, who: *}>} [ctx.poles] - Poles its hands may take hold of as it goes by (a stalk-eye's stalk: its joints from its foot up, as they stand now; `live`: it may be held now; `who`: whose it is, for holdsPole) — the same records every frame
  * @param {(x: number, y: number) => void} [ctx.onGrip] - A hand has taken a hold there (to be heard)
- * @param {(prey: Object) => void} ctx.onSeize - A hand has caught this prey: it is the climber's now (gone from the world, drawn in the hand)
+ * @param {(prey: Object) => (boolean|void)} ctx.onSeize - A hand has caught this prey: it is the climber's now (gone from the world, drawn in the hand); false: it may not (gone already), the hand takes nothing
  * @param {(prey: Object, strength: number, x: number, y: number) => void} ctx.onJaws - Its jaws work on its prey there: 1 as they start to close for a bite (the bite takes eat.bite s), less for a chew
  * @param {(prey: Object, bites: number, x: number, y: number) => boolean} ctx.onBite - Its jaws have closed: it has bitten its prey through (for the bites-th time, at that world point); false once nothing is left of it
  * @param {(prey: Object, x: number, y: number) => void} ctx.onDrop - It could not bring its prey to its mouth and let it go there, whole and alive
@@ -3063,11 +3063,14 @@ function notice(inst, b, touched = true) {
   inst.wantWay = true
 }
 //
-// A hand takes prey: it lets go of what it held, shuts on the prey and
-// is the meal's hand from now on; the level is told (the prey is the
-// climber's: gone from the world, drawn in its hand). It stops to eat.
+// A hand takes prey: the level is told first (the prey is the climber's:
+// gone from the world, drawn in its hand) — and may say no (false: it is
+// gone already, taken by another hand a step before in the same frame) —,
+// then it lets go of what it held, shuts on the prey and is the meal's
+// hand from now on. It stops to eat.
 //
 function seize(inst, arm, b) {
+  if (inst.ctx.onSeize(b.prey) === false) return
   const meal = inst.meal
   arm.probe.on = false
   setState(arm, STATE.CARRY)
@@ -3089,7 +3092,6 @@ function seize(inst, arm, b) {
   meal.stall = 0
   meal.hunted = inst.mood === MOOD.STALK
   inst.mood = MOOD.EXPLORE
-  inst.ctx.onSeize(b.prey)
 }
 //
 // A strike at a point with a hand hanging free — the one whose shoulder

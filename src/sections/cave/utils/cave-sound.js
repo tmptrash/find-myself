@@ -1,6 +1,7 @@
 import { CFG } from '../../../cfg.js'
 import * as Hearing from '../../../utils/hearing.js'
 import { versioned } from '../../../utils/asset-url.js'
+import { freeOnEnd } from '../../../utils/audio-free.js'
 import * as Layout from './cave-layout.js'
 import * as Platform from './cave-platform.js'
 //
@@ -142,6 +143,12 @@ const SPLASH_PITCH_MIN = 1.4
 const SPLASH_PITCH_RANGE = 0.6
 const SPLASH_GAIN_MIN = 0.25
 const SPLASH_GAIN_RANGE = 0.15
+//
+// A drop's panner (its sounds all through it) is taken out of the graph
+// DRIP_FREE_MS after the drop — its longest ring over long before (see
+// audio-free.js: what each of its sounds is made of goes as it ends).
+//
+const DRIP_FREE_MS = 2000
 //
 // Distant pebble falls.
 //
@@ -1127,6 +1134,19 @@ export function setScrape(inst, amount, near) {
 }
 
 /**
+ * Every fly's buzz and every grasshopper's wings faded out at once (the
+ * menu's cave heard on under a loader: its flies stand still there, their
+ * buzz would hang on at its last loudness).
+ * @param {Object} inst - Cave sound instance
+ */
+export function hushFlies(inst) {
+  if (inst.stopped) return
+  const now = inst.ctx.currentTime
+  inst.buzz.forEach(voice => voice && setSmooth(voice.level.gain, 0, now))
+  inst.wings.forEach(voice => voice && setSmooth(voice.level.gain, 0, now))
+}
+
+/**
  * The lake giant breathing through its nostrils: a blow out or a draw in.
  * @param {Object} inst - Cave sound instance
  * @param {boolean} exhale - Blowing out (else drawing in)
@@ -1607,6 +1627,7 @@ function playDrip(inst, src, near, side) {
   pan.pan.value = side
   pan.connect(inst.out)
   pan.connect(inst.send)
+  setTimeout(() => pan.disconnect(), DRIP_FREE_MS)
   const pitch = src.pitch * (1 - PITCH_JITTER / 2 + Math.random() * PITCH_JITTER)
   const volume = DRIP_VOLUME * near
   src.plop ? dropThud(inst, at, volume, pan) : dropClick(inst, at, volume, pan)
@@ -1636,6 +1657,7 @@ function dropRing(inst, at, pitch, glide, tau, volume, out) {
   g.gain.setTargetAtTime(0, at + DROP_ATTACK, tau)
   osc.connect(g)
   g.connect(out)
+  freeOnEnd(osc, g)
   osc.start(at)
   osc.stop(at + DROP_ATTACK + tau * TAU_TAIL)
 }
@@ -1664,6 +1686,7 @@ function burst(inst, at, type, freq, time, gain, out) {
   src.connect(filter)
   filter.connect(g)
   g.connect(out)
+  freeOnEnd(src, filter, g)
   src.start(at, Math.random() * NOISE_SECONDS / 2, time * 2)
 }
 //
@@ -1720,6 +1743,7 @@ function tick(inst, at, freq, time, gain) {
   src.connect(filter)
   filter.connect(g)
   g.connect(inst.out)
+  freeOnEnd(src, filter, g)
   src.start(at, Math.random() * NOISE_SECONDS / 2, time * 2)
 }
 //
@@ -1740,6 +1764,7 @@ function softBurst(inst, buffer, at, type, freq, q, time, gain) {
   src.connect(filter)
   filter.connect(g)
   g.connect(inst.out)
+  freeOnEnd(src, filter, g)
   src.start(at, Math.random() * NOISE_SECONDS / 2, time * 2)
 }
 //
@@ -1880,6 +1905,7 @@ function plip(inst, at, freq, gain) {
   g.gain.exponentialRampToValueAtTime(SILENT, at + BUBBLE_TIME * 2)
   osc.connect(g)
   g.connect(inst.out)
+  freeOnEnd(osc, g)
   osc.start(at)
   osc.stop(at + BUBBLE_TIME * 2)
 }

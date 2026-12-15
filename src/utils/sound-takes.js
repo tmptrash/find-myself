@@ -1,4 +1,5 @@
 import { versioned } from './asset-url.js'
+import { freeOnEnd } from './audio-free.js'
 //
 // Recorded takes of one sound — a foot on wood, a claw sinking into wet
 // mud: a few short clips of it, fetched and decoded once per audio
@@ -52,6 +53,7 @@ export function play(inst, ctx, out, gain, jitter, at = ctx.currentTime) {
   level.gain.value = gain
   source.connect(level)
   level.connect(out)
+  freeOnEnd(source, level)
   source.start(at)
 }
 //

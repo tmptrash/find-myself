@@ -908,7 +908,8 @@ function leaveForLevel(inst, section, lesson) {
 // over it at once (the frame eased into its blurred self: the level never
 // leaves the screen) and stays up till the level shows; the way into the
 // level starts, the menu's sounds heard on (eased by a keeper that stays
-// through the scene change) till then.
+// through the scene change) till then — only those of the level's own
+// ambience (quietUnderLoader).
 //
 function snapBackdrop(inst) {
   const { k, snap } = inst
@@ -917,11 +918,24 @@ function snapBackdrop(inst) {
   BootLoader.showLoader({ fromBackdrop: true })
   inst.snap = null
   endHeardMenu()
+  quietUnderLoader(inst, snap.section)
   heardMenu = inst
   inst.keeper = k.add([k.stay(), { update: () => updateMenuMusic(inst, k.dt()) }])
   inst.keeper.on('sceneEnter', () => (inst.entered = true))
   BootLoader.setHideWatcher(() => onLoaderHidden(inst))
   showTransitionToLevel(k, snap.lesson, { keepSound: true, underLoader: true })
+}
+//
+// Under a level's loader the menu stands still, and its living sounds would
+// hang on at their last loudness: on the way into the forest only its
+// birds are heard on (the propeller's whirr, the whisper and the cave's
+// sounds stop), into the cave all of the cave but its flies' buzz.
+//
+function quietUnderLoader(inst, section) {
+  if (section === CAVE_SECTION) return CaveSound.hushFlies(inst.caveSound)
+  Sound.stopPropellerHum(inst.sound)
+  Sound.setEarTreeWhisperVolume(0)
+  CaveSound.stop(inst.caveSound)
 }
 //
 // The loader went: once the level's scene has come in, the level shows —

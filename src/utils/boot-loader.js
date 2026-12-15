@@ -190,6 +190,24 @@ let hideWatcher = null
 let sharp = null
 let loaderHeld = false
 //
+// The loader's watch (setStallHandler): while it shows on a page in view
+// and its stalk has not grown for STALL_MS, the handler is told (how many
+// times now in this loader's run) — a load hung under it (a phone brought
+// back from the background) is never left on the screen for good. Looked
+// at every STALL_CHECK_MS; a page out of view counts as no stall, and so
+// does a look come BUSY_LATE_MS or more late: the page is busy (a level
+// baking under the loader, its stalk standing still a while on a slow
+// phone), not hung — a hung one waits idle, its looks come on time.
+//
+const STALL_MS = 30000
+const STALL_CHECK_MS = 1000
+const BUSY_LATE_MS = 400
+let stallHandler = null
+let stallTimer = null
+let progressAt = 0
+let checkAt = 0
+let stalls = 0
+//
 // How long the last load took (lastLoadMs): from the loader coming on
 // screen — the page's start for the first, its loader there from the
 // first paint — till it went.
@@ -283,6 +301,15 @@ export function holdLoader(held) {
 }
 
 /**
+ * Asks to be told when the loader stands still on screen too long (see
+ * STALL_MS): the handler gets how many times it has in this loader's run.
+ * @param {Function|null} handler - (stalls: number) => void
+ */
+export function setStallHandler(handler) {
+  stallHandler = handler
+}
+
+/**
  * Asks to be told whenever the loader goes (beside onLoaderToggle's
  * listener: the menu's sounds heard on under it stop once the level shows).
  * @param {Function|null} watcher - The one watcher (a later call replaces it, null drops it)
@@ -330,6 +357,9 @@ export function showLoader(opts = {}) {
   //
   const continuing = isLoaderVisible()
   continuing || (loadFrom = performance.now())
+  continuing || (stalls = 0)
+  progressAt = performance.now()
+  watchStalls()
   loaderHideToken++
   loaderFinishing = false
   loaderEl.style.display = 'flex'
@@ -409,6 +439,7 @@ export function setLoaderBarPct(pct) {
   }
   if (clamped <= loaderBarReportedPct) return
   loaderBarReportedPct = clamped
+  progressAt = performance.now()
   isLoaderVisible() && startLoaderBarAnimation()
 }
 /**
@@ -458,6 +489,7 @@ export function showFatalLoaderError(message, opts = {}) {
   const loaderEl = document.getElementById('loader')
   if (!loaderEl) return
   loaderHideToken++
+  unwatchStalls()
   stopFollowingLoads()
   stopLoaderBarAnimation()
   eye = null
@@ -504,6 +536,7 @@ function finishHideLoader() {
   loaderBarReportedPct = Math.max(loaderBarReportedPct, 100)
   loaderFinishing = false
   resolveFinishWaiters()
+  unwatchStalls()
   stopLoaderBarAnimation()
   setLoaderBarCreepBoost(false)
   const loaderEl = document.getElementById('loader')
@@ -868,6 +901,30 @@ function easeSharpOut(layer, panel) {
   const ease = `opacity ${BACKDROP_EASE_SEC}s`
   Object.assign(layer.style, { transition: ease, opacity: '0' })
   panel && Object.assign(panel.style, { transition: ease, opacity: '1' })
+}
+//
+// The loader's watch on and off (see STALL_MS).
+//
+function watchStalls() {
+  stallTimer ?? (checkAt = performance.now())
+  stallTimer ??= setInterval(checkStall, STALL_CHECK_MS)
+}
+function unwatchStalls() {
+  clearInterval(stallTimer)
+  stallTimer = null
+}
+function checkStall() {
+  const now = performance.now()
+  const busy = now - checkAt >= STALL_CHECK_MS + BUSY_LATE_MS
+  checkAt = now
+  if (!isLoaderVisible()) return unwatchStalls()
+  if (document.hidden || busy) {
+    progressAt = now
+    return
+  }
+  if (now - progressAt < STALL_MS) return
+  progressAt = now
+  stallHandler?.(++stalls)
 }
 function wait(sec) {
   return new Promise(resolve => setTimeout(resolve, sec * 1000))

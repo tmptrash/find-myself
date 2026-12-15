@@ -38,9 +38,9 @@ import { lazyPicture, pictureOf } from '../sections/forest/utils/forest-picture.
 // Looks: the forest signboard (default) or the cave's — a pad leaf of the
 // monster plant hung on two of its stems, small leaves for the answers; or,
 // given a plate painter (cfg.paintPlate), a soil plate and small plates
-// for the answers on the same stems — or, given a root painter too
-// (cfg.paintRoot), hung on two of the cave's roots piercing it (see
-// ROOT_W). Each look has its own
+// for the answers on the same stems — or, given a root artist too
+// (cfg.rootArt), hung on two of the cave's roots gripping it and threaded
+// through it (see ROOT_W). Each look has its own
 // palette (CFG `confirmDialog` / `confirmDialogCave`) and its own way of
 // hanging (HANGS). A note (cfg.note) may stand under the question in small
 // letters (NOTE_SIZE).
@@ -229,34 +229,23 @@ const VINE_LEAF_TS = [0.16, 0.3, 0.44, 0.58, 0.72, 0.86]
 const VINE_LEAF_SCALE = 1.8
 const VINE_LEAF_ANGLE = 50
 //
-// Cave look given a root painter (cfg.paintRoot: the cave's roots drawn,
-// cave-dialog-root.js): it hangs on two roots gone through it — each from
-// ROOT_TOP px over the screen's top down to its spot on the board
-// (ROOT_ENTRY_Y px under the board's top: well in from the plate's upper
-// edge, not on it), into the plate there (no hole painted on it: the
-// root's own end is cut round, cave-dialog-root.js), on inside it, out
-// of it again ROOT_EXIT px over its bottom ROOT_SLANT px further out, and
-// on ROOT_TAIL px under it, its tail swaying TAIL_SWAY px at TAIL_HZ —
-// laid along that way as a strip ROOT_W px wide, VINE_SEGMENTS pieces
-// over the board and TAIL_SEGMENTS under it, none where it is inside the
-// board (its picture painted as long as that way is at rest, ROOT_BAKE
-// times finer, grained: ROOT_SEED on).
-// The plate is cracked where a root is in it, at both its spots: CRACKS
-// cracks fanned CRACK_FAN rad either side of the way the root goes on
-// into the plate there (ROOT_IN_WAY down at its upper spot, ROOT_OUT_WAY
-// back up at its lower one), each from under the root's round end
-// (CRACK_FROM px out of that end's middle, which lies CRACK_AT px short of
-// the spot: the root, drawn over the plate, covers where they begin)
-// CRACK_LEN..+CRACK_LEN_RANGE px out, crooked — CRACK_STEPS pieces,
-// turning up to CRACK_BEND rad at every one —, CRACK_W px thick thinning
-// to CRACK_TIP_W; CRACK_FORK_CHANCE of them fork half way, the branch
-// CRACK_FORK_TURN rad aside, CRACK_FORK_LEN as long as what is left of
-// the crack (CRACK_SEED on).
+// Cave look given a root artist (cfg.rootArt: cave-dialog-root.js — the
+// cave's roots and the holes in the plate they go through): it hangs on
+// two roots — each from ROOT_TOP px over the screen's top down to its spot
+// on the board, into a hole in the plate there (rootArt.paintHole, baked
+// on the plate) ROOT_HOLE_IN px under the plate's top edge (its face's
+// top: painted no bigger than at full size), on inside it, out of another
+// hole ROOT_HOLE_IN px over its bottom ROOT_SLANT px further out, and on
+// ROOT_TAIL px under it — bound round either edge —, its tail
+// swaying TAIL_SWAY px at TAIL_HZ — laid along that way as a strip ROOT_W
+// px wide, VINE_SEGMENTS pieces over the board and TAIL_SEGMENTS under it,
+// none where it is inside the board (its picture painted as long as that
+// way is at rest, ROOT_BAKE times finer, grained: ROOT_SEED on; told
+// where on it the board's edges are, for its bindings).
 //
 const ROOT_W = 110
 const ROOT_TOP = -60
-const ROOT_ENTRY_Y = 58
-const ROOT_EXIT = 24
+const ROOT_HOLE_IN = 24
 const ROOT_SLANT = 12
 const ROOT_TAIL = 130
 const TAIL_SWAY = 6
@@ -264,22 +253,6 @@ const TAIL_HZ = 0.4
 const TAIL_SEGMENTS = 10
 const ROOT_BAKE = 2
 const ROOT_SEED = 7151
-const ROOT_IN_WAY = Math.PI / 2
-const ROOT_OUT_WAY = -Math.PI / 2
-const CRACKS = 7
-const CRACK_FAN = 2.3
-const CRACK_AT = 5.75
-const CRACK_FROM = 3
-const CRACK_LEN = 6
-const CRACK_LEN_RANGE = 11
-const CRACK_STEPS = 4
-const CRACK_BEND = 0.7
-const CRACK_W = 1.5
-const CRACK_TIP_W = 0.6
-const CRACK_FORK_CHANCE = 0.5
-const CRACK_FORK_TURN = 0.9
-const CRACK_FORK_LEN = 0.6
-const CRACK_SEED = 9413
 //
 // Twig cross in the board's top-right corner.
 //
@@ -383,7 +356,7 @@ const HALF = 0.5
  * @param {Function} [cfg.paintPlate] - Cave look: paints the board and the tags as plates instead of leaves,
  *   (ctx, x, y, w, h, seed, bare) filling that rect of a canvas (bare: a tag, nothing laid in it)
  * @param {number} [cfg.plateFaceDrop=0] - How far under a plate's top (px, painted at full size) its face begins
- * @param {(w: number, h: number, seed: number, entry: number, exit: number) => HTMLCanvasElement} [cfg.paintRoot] - Cave look with a plate: paints a root to hang it on (see ROOT_W) — a picture w × h, the root going into the board and coming out of it at those shares of its length
+ * @param {Object} [cfg.rootArt] - Cave look with a plate: the roots it hangs on (see ROOT_W) — paintRoot(w, h, seed, shares): a picture w × h, the root going into the board, coming out of it and crossing its edges at those shares of its length; paintHole(ctx, x, y, s, seed): a hole a root goes in by or comes out of
  * @returns {Object} Dialog inst
  */
 export function create(cfg) {
@@ -886,13 +859,13 @@ function bakeSprites(k, cfg, s, look, pal) {
   const pad = BAKE_PAD * s
   const hangRoom = cave ? PAD_HANG_ROOM * s : 0
   const attachX = BOARD_W * VINE_ATTACH_FRAC * s
-  const rooted = Boolean(plate && cfg.paintRoot)
-  const caveNailY = rooted ? ROOT_ENTRY_Y : PAD_ATTACH_Y
-  const nailY = (cave ? caveNailY : VINE_NAIL_Y) * s
+  const art = plate ? cfg.rootArt ?? null : null
+  const rooted = Boolean(art)
+  const nailY = rooted ? (cfg.plateFaceDrop ?? 0) * Math.min(1, s) + ROOT_HOLE_IN * s : (cave ? PAD_ATTACH_Y : VINE_NAIL_Y) * s
   const nailsAt = [{ x: -attachX, y: nailY }, { x: attachX, y: nailY }]
-  const exitsAt = nailsAt.map(nail => ({ x: nail.x + Math.sign(nail.x) * ROOT_SLANT * s, y: boardH - ROOT_EXIT * s }))
-  const rootEnds = rooted ? [...nailsAt.map(at => ({ ...at, way: ROOT_IN_WAY })), ...exitsAt.map(at => ({ ...at, way: ROOT_OUT_WAY }))] : []
-  const board = load(`${key}-board`, () => bakeLookBoard(text, s, boardH, hangRoom, pal, cave, plate, top, rootEnds))
+  const exitsAt = nailsAt.map(nail => ({ x: nail.x + Math.sign(nail.x) * ROOT_SLANT * s, y: boardH - ROOT_HOLE_IN * s }))
+  const rootSpots = rooted ? { art, holes: [...nailsAt, ...exitsAt] } : null
+  const board = load(`${key}-board`, () => bakeLookBoard(text, s, boardH, hangRoom, pal, cave, plate, top, rootSpots))
   const tagsY = (top + questionH + QUESTION_TO_TAGS + TAG_H / 2) * s
   const tagHalfGap = (TAG_W + TAG_GAP) / 2 * s
   const tags = [cfg.yesLabel, cfg.noLabel].map((label, i) => ({
@@ -908,7 +881,7 @@ function bakeSprites(k, cfg, s, look, pal) {
   const leafW = Math.ceil(LEAF_LEN * s + leafPad * 2)
   const vignette = load(`${SPRITE_PREFIX}-${look}-vignette-${k.width()}x${k.height()}`, () => bakeVignette(k.width(), k.height(), pal))
   const rootShares = rooted ? sharesOf(k, s, boardH, nailY) : null
-  const roots = rooted ? nailsAt.map((_, i) => loadRoot(k, `${key}-root-${i}`, cfg.paintRoot, s, rootShares, i)) : null
+  const roots = rooted ? nailsAt.map((_, i) => loadRoot(k, `${key}-root-${i}`, art.paintRoot, s, rootShares, i)) : null
   const knob = cave && !roots ? load(`${key}-knob`, () => bakeKnob(s, pal)) : null
   const closeX = (BOARD_W / 2 - (cave ? PAD_CLOSE_INSET : CLOSE_INSET + CLOSE_SIZE / 2)) * s
   const closeY = (cave ? PAD_CLOSE_Y : CLOSE_INSET + CLOSE_SIZE / 2) * s
@@ -933,13 +906,14 @@ function bakeSprites(k, cfg, s, look, pal) {
 //
 // How long a root's way is at rest (see ROOT_W: the board hanging still at
 // its rest height) and where on it, as shares of that, it goes into the
-// board and comes out of it.
+// board, comes out of it, and crosses the plate's top edge and its
+// bottom edge (each ROOT_HOLE_IN px off a hole).
 //
 function sharesOf(k, s, boardH, nailY) {
   const over = k.height() / 2 - boardH / 2 + nailY - ROOT_TOP * s
-  const inside = boardH - ROOT_EXIT * s - nailY
-  const long = over + inside + (ROOT_EXIT + ROOT_TAIL) * s
-  return { long, entry: over / long, exit: (over + inside) / long }
+  const inside = boardH - ROOT_HOLE_IN * s - nailY
+  const long = over + inside + (ROOT_HOLE_IN + ROOT_TAIL) * s
+  return { long, entry: over / long, exit: (over + inside) / long, top: (over - ROOT_HOLE_IN * s) / long, bottom: (over + inside + ROOT_HOLE_IN * s) / long }
 }
 //
 // A root it hangs on (see ROOT_W), painted and loaded on this k once:
@@ -949,7 +923,7 @@ function sharesOf(k, s, boardH, nailY) {
 //
 function loadRoot(k, name, paint, s, shares, i) {
   if (k.getSprite(name)) return name
-  const canvas = paint(ROOT_W * s * ROOT_BAKE, shares.long * ROOT_BAKE, ROOT_SEED + i, shares.entry, shares.exit)
+  const canvas = paint(ROOT_W * s * ROOT_BAKE, shares.long * ROOT_BAKE, ROOT_SEED + i, shares)
   applyForestFilmGrainToCanvas(canvas, ROOT_SEED + i)
   k.loadSprite(name, canvas, { singular: true, filter: 'linear' })
   return name
@@ -1002,77 +976,27 @@ function paintDrawnBoard(ctx, pad, w, boardH, s, pal) {
 }
 //
 // The board of a look: the forest plank, the cave's pad leaf or, when the
-// cave look is given a plate painter, its plate (cracked where its roots
-// are in it, `rootEnds`: board-local spots, each with the way its root
-// goes on into the plate).
+// cave look is given a plate painter, its plate (with its roots' holes,
+// `rootSpots`: board-local spots and the art that paints them).
 //
-function bakeLookBoard(text, s, boardH, hangRoom, pal, cave, plate, top, rootEnds) {
-  if (plate) return bakePlateBoard(text, s, boardH, hangRoom, pal, plate, top, rootEnds)
+function bakeLookBoard(text, s, boardH, hangRoom, pal, cave, plate, top, rootSpots) {
+  if (plate) return bakePlateBoard(text, s, boardH, hangRoom, pal, plate, top, rootSpots)
   return cave ? bakePadBoard(text, s, boardH, hangRoom, pal) : bakeBoard(text, s, boardH, pal)
 }
 //
 // The cave board as a plate (painted by the caller) with the painted
 // question.
 //
-function bakePlateBoard(text, s, boardH, hangRoom, pal, plate, top, rootEnds) {
+function bakePlateBoard(text, s, boardH, hangRoom, pal, plate, top, rootSpots) {
   const pad = BAKE_PAD * s
   const w = BOARD_W * s
   const canvas = newCanvas(w + pad * 2, boardH + pad * 2 + hangRoom)
   const ctx = canvas.getContext('2d')
   paintScaledPlate(ctx, plate, pad, pad, w, boardH, s, PAD_SEED)
-  rootEnds.forEach((end, i) => paintCracks(ctx, pad + w / 2 + end.x, pad + end.y, end.way, s, pal, i))
+  rootSpots?.holes.forEach((at, i) => rootSpots.art.paintHole(ctx, pad + w / 2 + at.x, pad + at.y, s, ROOT_SEED + i))
   paintQuestion(ctx, text, pad, w, s, pal, top)
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
   return canvas
-}
-//
-// The plate's cracks round a root in it (see CRACKS) at the root's spot on
-// the canvas, `way` the way it goes on into the plate there — on the
-// plate's own pixels only (a crack near its edge stops at it).
-//
-function paintCracks(ctx, x, y, way, s, pal, seed) {
-  const rng = createSeededRandom(CRACK_SEED + seed)
-  const cx = x - Math.cos(way) * CRACK_AT * s
-  const cy = y - Math.sin(way) * CRACK_AT * s
-  ctx.save()
-  ctx.globalCompositeOperation = 'source-atop'
-  ctx.strokeStyle = pal.crack
-  ctx.lineCap = 'round'
-  for (let i = 0; i < CRACKS; i++) {
-    const a = way + ((i + rng()) / CRACKS * 2 - 1) * CRACK_FAN
-    const long = (CRACK_LEN + rng() * CRACK_LEN_RANGE) * s
-    const forks = rng() < CRACK_FORK_CHANCE
-    paintCrack(ctx, rng, cx + Math.cos(a) * CRACK_FROM * s, cy + Math.sin(a) * CRACK_FROM * s, a, long, CRACK_W * s, forks)
-  }
-  ctx.restore()
-}
-//
-// A crack from a point, `long` px out an angle (see CRACK_STEPS): piece
-// by piece, each thinner than the one before (from `thick` px down to the
-// cracks' tip), turning a little at every one; one that forks puts out
-// its branch half way — a crack of its own from there, as thick as the
-// crack is at that point, never forking again.
-//
-function paintCrack(ctx, rng, x, y, angle, long, thick, forks) {
-  const step = long / CRACK_STEPS
-  const half = Math.floor(CRACK_STEPS * HALF)
-  const thin = thick * (1 - CRACK_TIP_W / CRACK_W) / (CRACK_STEPS - 1)
-  let a = angle
-  let px = x
-  let py = y
-  for (let n = 0; n < CRACK_STEPS; n++) {
-    a += (rng() * 2 - 1) * CRACK_BEND
-    ctx.lineWidth = thick - thin * n
-    ctx.beginPath()
-    ctx.moveTo(px, py)
-    px += Math.cos(a) * step
-    py += Math.sin(a) * step
-    ctx.lineTo(px, py)
-    ctx.stroke()
-    if (!forks || n + 1 !== half) continue
-    const turn = (rng() < HALF ? -1 : 1) * CRACK_FORK_TURN
-    paintCrack(ctx, rng, px, py, a + turn, (long - step * half) * CRACK_FORK_LEN, thick - thin * half, false)
-  }
 }
 //
 // A plate painted as on a full-size board and drawn `s` as big on a

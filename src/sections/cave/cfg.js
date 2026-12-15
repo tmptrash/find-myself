@@ -890,9 +890,10 @@ export const CAVE_CFG = {
     bulb: '#9a3f48',            // The fleshy bulb the level's eye sits in, and its lids
     bulbLight: '#bd5f63',       // Its lit top
     lidRim: '#d07c70',          // Its lids' thick rims
-    rootContour: '#2c140e',     // Its roots in the soil: their darker rim, a deep warm brown
-    root: '#5f2f21',            // Root body, an old root's warm rust brown
-    rootLight: '#8a4f36',       // Root's lit top
+    rootContour: '#2a1914',     // Its roots in the soil: their darker rim, a deep dull brown
+    root: '#56362b',            // Root body, an old root's faded rust brown
+    rootLight: '#7a5443',       // Root's lit top, muted
+    rootHole: '#120a07',        // The hole in the restart dialog's plate a root comes out of: near-black soil
     rootPulse: '#ff3d24',       // An alarm running up a root to the eye: hot blood-red glow
     rootPulseCore: '#ffd2a6',   // Its white-hot core
     dry: '#7a6446'              // A withered thorn shooter: every colour of it goes toward this dry, dead-grass brown

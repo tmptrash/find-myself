@@ -754,7 +754,7 @@ function createRestartDialog(inst, look) {
     look,
     paintPlate: cave ? paintPlate : null,
     plateFaceDrop: PLATE_FACE_DROP,
-    paintRoot: cave ? CaveDialogRoot.paintRoot : null
+    rootArt: cave ? CaveDialogRoot : null
   })
 }
 //

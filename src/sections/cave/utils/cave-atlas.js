@@ -1,4 +1,4 @@
-import { loadPictureImage } from '../../forest/utils/forest-picture.js'
+import { loadPictureImage, loadPictureCopy } from '../../forest/utils/forest-picture.js'
 import { loadForestGroundElements, forestBuriedElements } from '../../forest/utils/forest-ground-element.js'
 //
 // The cave's painted art cut into named pieces. The soil the cave is built
@@ -121,6 +121,18 @@ const SHEET = {
 //
 const SMALL_KEEP = 14
 //
+// A sheet marked `copy` (its creatures and plants painted big, kept as a
+// small compact copy: scripts/compact-assets.js) is not drawn back to its
+// original's size as it loads (loadPictureCopy): a piece of it is cut and
+// prepared in the copy's own pixels (its isolating `keep` scaled with it,
+// a pixel at the least) and only then drawn out to its size in the
+// original's — 4 to 100 times fewer pixels read and worked through, no
+// sheet at its full size held at all. Its edges come out a little softer
+// than cut from the sheet drawn out first. CUT_AT_COPY false: every sheet
+// is drawn back and cut at full size, as before (the same pixels).
+//
+const CUT_AT_COPY = true
+//
 // A piece of a sheet with `seams` is cut SEAM_REACH px wider all round
 // than its box and parted from its neighbours at each side along a seam
 // instead of the box's straight edge (a leaf reaching past the box was
@@ -154,23 +166,23 @@ const SHEETS = {
   [SHEET.JOINTS]: { url: 'cave0/compact/joints.webp', alpha: [6, 170], soil: true, isolate: { alpha: 100, keep: 8 } },
   [SHEET.GROUND_JOINTS]: { url: 'cave0/compact/joints_ground_stones.webp', alpha: [6, 170], soil: true, isolate: { alpha: 100, keep: 8 } },
   [SHEET.CORNERS]: { url: 'cave0/compact/corners.webp', soil: true, dewhite: 30, sharpen: 2.5 },
-  [SHEET.FLOATS]: { url: 'cave0/compact/platforms.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
+  [SHEET.FLOATS]: { url: 'cave0/compact/platforms.webp', copy: true, alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
   [SHEET.TOP]: { url: 'cave0/compact/ground_top.webp', alpha: [6, 250], soil: true, dewhite: 170, sharpen: 3 },
-  [SHEET.RUNNER]: { url: 'cave0/compact/runner.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
-  [SHEET.MUSHROOM]: { url: 'cave0/compact/mushroom.webp', alpha: [40, 200] },
-  [SHEET.DIRTY_SHROOMS]: { url: 'cave0/compact/dirty_mushrooms.webp', alpha: [40, 200] },
-  [SHEET.STRIDER]: { url: 'cave0/compact/strider.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
-  [SHEET.CREATURE]: { url: 'cave0/compact/creature.webp', alpha: [8, 240], isolate: { alpha: 40, keep: 3 } },
-  [SHEET.LURKER]: { url: 'cave0/compact/plant_left.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
-  [SHEET.PADS]: { url: 'cave0/compact/plant_mid.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
-  [SHEET.TRUMPET]: { url: 'cave0/compact/plant_right.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
-  [SHEET.HAGGY]: { url: 'cave0/compact/haggy_waggy.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 3 } },
-  [SHEET.APHID_LIGHT]: { url: 'cave0/compact/aphid_light.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
-  [SHEET.WORM]: { url: 'cave0/compact/worm.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
-  [SHEET.WOODLOUSE]: { url: 'cave0/compact/woodlouse.webp', checker: true, isolate: { alpha: 128, keep: 1 } },
-  [SHEET.NEWT_BLIND]: { url: 'cave0/compact/triton_no_eyes.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
-  [SHEET.SLUG]: { url: 'cave0/compact/slug.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
-  [SHEET.JUMPERS]: { url: 'cave0/compact/jumpers.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
+  [SHEET.RUNNER]: { url: 'cave0/compact/runner.webp', copy: true, alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
+  [SHEET.MUSHROOM]: { url: 'cave0/compact/mushroom.webp', copy: true, alpha: [40, 200] },
+  [SHEET.DIRTY_SHROOMS]: { url: 'cave0/compact/dirty_mushrooms.webp', copy: true, alpha: [40, 200] },
+  [SHEET.STRIDER]: { url: 'cave0/compact/strider.webp', copy: true, alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
+  [SHEET.CREATURE]: { url: 'cave0/compact/creature.webp', copy: true, alpha: [8, 240], isolate: { alpha: 40, keep: 3 } },
+  [SHEET.LURKER]: { url: 'cave0/compact/plant_left.webp', copy: true, alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
+  [SHEET.PADS]: { url: 'cave0/compact/plant_mid.webp', copy: true, alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
+  [SHEET.TRUMPET]: { url: 'cave0/compact/plant_right.webp', copy: true, alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
+  [SHEET.HAGGY]: { url: 'cave0/compact/haggy_waggy.webp', copy: true, alpha: [40, 200], isolate: { alpha: 128, keep: 3 } },
+  [SHEET.APHID_LIGHT]: { url: 'cave0/compact/aphid_light.webp', copy: true, alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
+  [SHEET.WORM]: { url: 'cave0/compact/worm.webp', copy: true, alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
+  [SHEET.WOODLOUSE]: { url: 'cave0/compact/woodlouse.webp', copy: true, checker: true, isolate: { alpha: 128, keep: 1 } },
+  [SHEET.NEWT_BLIND]: { url: 'cave0/compact/triton_no_eyes.webp', copy: true, alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
+  [SHEET.SLUG]: { url: 'cave0/compact/slug.webp', copy: true, alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
+  [SHEET.JUMPERS]: { url: 'cave0/compact/jumpers.webp', copy: true, alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
   [SHEET.BIG]: { url: 'cave0/compact/plants_big.webp', alpha: [40, 200], checker: true, isolate: { alpha: 20, keep: SEAM_KEEP }, seams: SEAM_REACH },
   [SHEET.BIG2]: { url: 'cave0/compact/plants_big2.webp', alpha: [40, 200], isolate: { alpha: 20, keep: SEAM_KEEP }, seams: SEAM_REACH },
   [SHEET.FIELD_STONES]: { url: 'forest/compact/stones_ground.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
@@ -1351,7 +1363,7 @@ export function pieceNames(prefix) {
  */
 export function load() {
   const keys = Object.keys(SHEETS)
-  loading ??= Promise.all([...keys.map(key => sheets.get(key) ?? loadPictureImage(SHEETS[key].url)), loadPictureImage(BLOCK_URL), loadForestGroundElements()]).then(images => {
+  loading ??= Promise.all([...keys.map(key => sheets.get(key) ?? loadSheet(key)), loadPictureImage(BLOCK_URL), loadForestGroundElements()]).then(images => {
     keys.forEach((key, i) => images[i] && sheets.set(key, images[i]))
     block = images[keys.length]
   })
@@ -1367,7 +1379,7 @@ export function load() {
  */
 export function loadSheetsOf(names) {
   const keys = [...new Set(names.map(name => PIECES[name][0]))].filter(key => !sheets.has(key))
-  return Promise.all(keys.map(key => loadPictureImage(SHEETS[key].url))).then(images => keys.forEach((key, i) => images[i] && sheets.set(key, images[i])))
+  return Promise.all(keys.map(loadSheet)).then(images => keys.forEach((key, i) => images[i] && sheets.set(key, images[i])))
 }
 
 /**
@@ -1499,6 +1511,11 @@ export function piece(name) {
   if (!img) return null
   const key = spec[0]
   const sheet = SHEETS[key]
+  if (isCopy(key)) {
+    const out = copyPiece(img, spec, sheet)
+    pieces.set(name, out)
+    return out
+  }
   const cut = sheet.seams ? widened(img, spec, sheet.seams) : { x: spec[1], y: spec[2], w: spec[3], h: spec[4] }
   const { w, h } = cut
   const canvas = document.createElement('canvas')
@@ -1767,6 +1784,54 @@ function cutPixels(img, ctx, sx, sy, w, h) {
   if (own) return own.getImageData(sx, sy, w, h)
   ctx.drawImage(img, sx, sy, w, h, 0, 0, w, h)
   return ctx.getImageData(0, 0, w, h)
+}
+//
+// A sheet loaded: a copy one as its compact copy (see CUT_AT_COPY), any
+// other drawn back to its original's size.
+//
+function loadSheet(key) {
+  return isCopy(key) ? loadPictureCopy(SHEETS[key].url) : loadPictureImage(SHEETS[key].url)
+}
+function isCopy(key) {
+  return CUT_AT_COPY && Boolean(SHEETS[key].copy)
+}
+//
+// A piece of a copy sheet (see CUT_AT_COPY): its box in the copy's pixels
+// (fractions of one at its sides) and the whole pixels round it read out
+// of the copy, prepared there — checker, alpha, its own island — and
+// drawn out to its box's size in the original's pixels.
+//
+function copyPiece(copy, spec, sheet) {
+  const { img, compact } = copy
+  const kx = img.naturalWidth / compact.cw
+  const ky = img.naturalHeight / compact.ch
+  const fx = (spec[1] - compact.x) * kx
+  const fy = (spec[2] - compact.y) * ky
+  const fw = spec[3] * kx
+  const fh = spec[4] * ky
+  const x0 = Math.floor(fx)
+  const y0 = Math.floor(fy)
+  const lw = Math.max(1, Math.ceil(fx + fw) - x0)
+  const lh = Math.max(1, Math.ceil(fy + fh) - y0)
+  const low = document.createElement('canvas')
+  low.width = lw
+  low.height = lh
+  const lctx = low.getContext('2d', { willReadFrequently: true })
+  lctx.drawImage(img, x0, y0, lw, lh, 0, 0, lw, lh)
+  const image = lctx.getImageData(0, 0, lw, lh)
+  sheet.checker && clearChecker(image.data, lw, lh)
+  sheet.alpha && remapAlpha(image.data, sheet.alpha)
+  sheet.isolate && isolate(image.data, lw, lh, { alpha: sheet.isolate.alpha, keep: Math.max(1, Math.round(sheet.isolate.keep * Math.min(kx, ky))) })
+  lctx.putImageData(image, 0, 0)
+  const canvas = document.createElement('canvas')
+  canvas.width = spec[3]
+  canvas.height = spec[4]
+  const ctx = canvas.getContext('2d')
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(low, fx - x0, fy - y0, fw, fh, 0, 0, spec[3], spec[4])
+  freeCanvas(low)
+  return canvas
 }
 //
 // Mean colour of the opaque, dark (soil) pixels.

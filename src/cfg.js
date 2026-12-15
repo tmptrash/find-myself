@@ -564,9 +564,9 @@ export const CFG = {
           pupil: PALETTE.gray0,        // Berry pupil
           stem: PALETTE.red0,          // Red stalk and berry stems
           stemLight: PALETTE.red2,     // Lit edge of the stalk
-          rootContour: '#2c140e',      // The stalks' roots in the soil (as the cave's): their darker rim, a deep warm brown
-          root: '#5f2f21',             // Root body, an old root's warm rust brown
-          rootLight: '#8a4f36',        // Root's lit top
+          rootContour: '#2a1914',      // The stalks' roots in the soil (as the cave's): their darker rim, a deep dull brown
+          root: '#56362b',             // Root body, an old root's faded rust brown
+          rootLight: '#7a5443',        // Root's lit top, muted
           vine: PALETTE.green0,        // Tentacle vines
           leaf: PALETTE.green1,        // Leaf body
           leafLight: PALETTE.green2,   // Lit half of the leaf
@@ -783,7 +783,6 @@ export const CFG = {
           twig: PALETTE.brown0,
           twigHover: PALETTE.red3,
           note: PALETTE.gray3,
-          crack: '#140c08',             // Cracks in the plate round a root in it: near-black soil
           veil: '#05101a'               // What its veil darkens the cave to: a deep blue-green black
         },
         //

@@ -45,12 +45,29 @@ export function loadPictureImage(url) {
   return LoadProgress.track(loadSheet(url))
 }
 
+/**
+ * Loads a picture as it comes (counted as loadPictureImage's): a compact
+ * copy not drawn back to its original's size — for who cuts it in its own
+ * pixels — with where in its original it was cropped from (an identity
+ * crop for a picture that has no compact copy).
+ * @param {string} url - Picture URL
+ * @returns {Promise<{img: HTMLImageElement, compact: {w: number, h: number, x: number, y: number, cw: number, ch: number}}|null>} The picture and its crop (null if it fails to load)
+ */
+export function loadPictureCopy(url) {
+  return LoadProgress.track(loadCopy(url))
+}
+
 async function loadSheet(url) {
+  const copy = await loadCopy(url)
+  if (!copy) return null
+  return COMPACT_ASSETS[url.replace(LEADING_DOT, '')] ? expandCompact(copy.img, copy.compact) : copy.img
+}
+async function loadCopy(url) {
   const img = await decodePicture(url) ?? await decodePicture(url)
   if (!img) return null
   await nextPictureFrame()
-  const compact = COMPACT_ASSETS[url.replace(LEADING_DOT, '')]
-  return compact ? expandCompact(img, compact) : img
+  const compact = COMPACT_ASSETS[url.replace(LEADING_DOT, '')] ?? { w: img.naturalWidth, h: img.naturalHeight, x: 0, y: 0, cw: img.naturalWidth, ch: img.naturalHeight }
+  return { img, compact }
 }
 //
 // A picture's download is waited for to its end however long it takes (a

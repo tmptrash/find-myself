@@ -716,7 +716,8 @@ function line(x1, x2, yAt) {
 }
 //
 // Clusters of stones resting on the top here and there (none in the lake,
-// by the level's creatures or in the puddle under the dripping hole), each
+// by the level's creatures, on the pit's mouth or in the puddle under the
+// dripping hole), each
 // stone on the art's own surface.
 //
 function surfaceStones(layer, p) {
@@ -728,7 +729,7 @@ function surfaceStones(layer, p) {
   const to = span.freeR ? span.x2 - SURFACE_END_CLEAR : Math.min(span.x2, Layout.WORLD_W - Layout.WALL_COLLIDE_W)
   const spots = SPOTS.filter(spot => spot.on === p.id)
   for (let x = from + rng() * CLUSTER_GAP; x < to; x += CLUSTER_GAP * (1 + (rng() - 0.5) * CLUSTER_GAP_JITTER)) {
-    const clear = !spots.some(spot => Math.abs(spot.x - x) < SPOT_CLEAR) && !(p === Layout.lakeFloor() && x > Layout.LAKE_X1 - LAKE_CLEAR && x < Layout.LAKE_X2 + LAKE_CLEAR) && !inGlowPool(p, x)
+    const clear = !spots.some(spot => Math.abs(spot.x - x) < SPOT_CLEAR) && !(p === Layout.lakeFloor() && x > Layout.LAKE_X1 - LAKE_CLEAR && x < Layout.LAKE_X2 + LAKE_CLEAR) && !inGlowPool(p, x) && !onPitMouth(p, x)
     clear && stoneCluster(layer, p, rng, names, x, bag, !onPitStone(p, x))
   }
 }
@@ -739,6 +740,14 @@ function surfaceStones(layer, p) {
 //
 function onPitStone(p, x) {
   return p.id === Layout.PIT_STONE.on && Math.abs(x - Layout.PIT_STONE.x) < SPOT_CLEAR
+}
+//
+// Whether a cluster at x would lie on the pit's open mouth (Layout.PIT x1):
+// the burrow's mouth keeps off stones, and one there pushed it far aside
+// of the pit it was laid for.
+//
+function onPitMouth(p, x) {
+  return p.id === Layout.PIT.on && Math.abs(x - Layout.PIT.x1) < SPOT_CLEAR
 }
 //
 // Whether a cluster at x would lie in the glowing pool's bowl (or within

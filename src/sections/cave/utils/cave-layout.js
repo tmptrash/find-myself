@@ -331,7 +331,7 @@ const DEPTHS_FLOOR_Y = 2796
 // (DEPTHS_MEET_Y at the floor's end and on up under the slab's mass): no
 // square corner where the two meet.
 //
-export const PIT = { on: 'depths', x1: 1420, x: 1670, x2: 1920, deep: 210 }
+export const PIT = { on: 'depths', x1: 1570, x: 1820, x2: 2070, deep: 210 }
 //
 // The depths' right wall (the corridor slab's face there): its face lies
 // between x1 and x2 at any height a body over the depths' floor stands at
@@ -339,8 +339,14 @@ export const PIT = { on: 'depths', x1: 1420, x: 1670, x2: 1920, deep: 210 }
 // wall the hero is kept off (cave-level.js keepOffWalls).
 //
 export const DEPTHS_WALL = { x1: DEPTHS_END, x2: DEPTHS_END + DEPTHS_WALK_ON, y1: DEPTHS_MEET_Y - DEPTHS_WALL_UP, on: 'passage' }
-export const PIT_STONE = { on: 'depths', x: 1350 }
-const DEPTHS_TOP = [...DEPTHS_SLOPE, [PIT.x1, 2800], [1540, 2806], [PIT.x, 2800], [1800, 2806], [PIT.x2, 2798], [2000, 2788], [2080, 2774], [2130, 2770], [2190, 2773], [2222, 2781], [2250, 2800], [2276, 2820], [2304, 2834], [2334, 2839], [2362, 2832], [2388, 2814], [2410, 2794], [2432, 2776], [2456, 2766], [2474, 2762], [2494, 2776], [2540, 2786], [2660, 2794], [2780, 2782], [2900, 2792], [3020, 2784], [3120, 2792], [3172, 2800], [3215, 2850], [3262, 2905], [3304, 2940], [3500, 2950], [3740, 2944], [3990, 2952], [4170, 2944], [4212, 2916], [DEPTHS_END, DEPTHS_MEET_Y], [DEPTHS_END + 80, 2800]]
+//
+// The stone lies on the floor short of the slope's foot (`foot`: where
+// the slope comes down to the floor) and never goes up it: pushed up the
+// slope it could not be got round and pushed back down, and pushing it
+// down off it shook the hero — it stops there as at a wall.
+//
+export const PIT_STONE = { on: 'depths', x: 1390, foot: 1305 }
+const DEPTHS_TOP = [...DEPTHS_SLOPE, [PIT.x1, 2800], [PIT.x1 + 120, 2806], [PIT.x, 2800], [PIT.x + 130, 2806], [PIT.x2, 2798], [2130, 2770], [2190, 2773], [2222, 2781], [2250, 2800], [2276, 2820], [2304, 2834], [2334, 2839], [2362, 2832], [2388, 2814], [2410, 2794], [2432, 2776], [2456, 2766], [2474, 2762], [2494, 2776], [2540, 2786], [2660, 2794], [2780, 2782], [2900, 2792], [3020, 2784], [3120, 2792], [3172, 2800], [3215, 2850], [3262, 2905], [3304, 2940], [3500, 2950], [3740, 2944], [3990, 2952], [4170, 2944], [4212, 2916], [DEPTHS_END, DEPTHS_MEET_Y], [DEPTHS_END + 80, 2800]]
 //
 // The glowing pool in the depths' floor right of the stone's rise: its
 // surface at `y`, its water where the bowl's soil lies under it (round
@@ -357,7 +363,7 @@ const DEPTHS_TOP = [...DEPTHS_SLOPE, [PIT.x1, 2800], [1540, 2806], [PIT.x, 2800]
 // drop falls into it now and then from the ceiling's small stalactite
 // (DRIP: the stalactite's tip at x, its soil the passage's underside).
 //
-export const GLOW_POOL = { on: PIT.on, x: 2334, x1: 2222, x2: 2425, y: 2806, backX: 2170, out: 60, keepL: { x1: 1990, x2: 2205 }, keep: { x1: 2480, x2: 2660 }, drip: { x: GLOW_DRIP_X, on: 'passage' } }
+export const GLOW_POOL = { on: PIT.on, x: 2334, x1: 2222, x2: 2425, y: 2806, backX: 2170, out: 60, keepL: { x1: PIT.x2 + 20, x2: 2205 }, keep: { x1: 2480, x2: 2660 }, drip: { x: GLOW_DRIP_X, on: 'passage' } }
 const GLOW_POOL_DEEPEST = 90
 //
 // The stakes on the hall's sunken floor (cave-stakes.js): from x1 to x2,
@@ -668,12 +674,12 @@ export const CHAMBER_DRIPS = UPPER_LAKE.outlets.map(x => ({ x, on: 'passage' }))
 export const SEEP_SPOTS = [3815, 3905, 3990, 4075, 4250].map(x => ({ x, on: 'passage' }))
 //
 // A slug lives on the prong, over the chamber's stalk-eye (cave-slug.js),
-// creeping along its top between x1 and x2 (where the tongue over it
-// leaves it room: on left up to where the tongue's underside comes down
-// into the notch over it). The hero shoves it only right (`push`), toward
-// the tip and off it; going left he passes it by.
+// resting where it lies between x1 and x2 (`still`: it never creeps; x1:
+// where the tongue's underside comes down into the notch over it). The
+// hero shoves it only right (`push`), toward the tip and off it; going
+// left he passes it by.
 //
-export const SLUG = { on: 'prong', x1: 2750, x2: PRONG.x2 + 2, push: 1 }
+export const SLUG = { on: 'prong', x1: 2750, x2: PRONG.x2 + 2, push: 1, still: true }
 //
 // The prong's left end lies deep in the tongue's mass: walking left along
 // its top the hero went into that mass and fell through it down to the
@@ -708,8 +714,8 @@ const DEPTHS_SHROOMS = [
   { on: PIT.on, x: 652, h: 47 },
   { on: PIT.on, x: 818, h: 44 },
   { on: PIT.on, x: 915, h: 36 },
-  { on: PIT.on, x: 1540, h: 33 },
-  { on: PIT.on, x: 1770, h: 41 }
+  { on: PIT.on, x: PIT.x1 + 120, h: 33 },
+  { on: PIT.on, x: PIT.x + 100, h: 41 }
 ]
 export const GLOW_SHROOMS = [GLOW_SHROOM, CORRIDOR_SHROOM, ...DEPTHS_SHROOMS]
 //

@@ -18,7 +18,8 @@ import * as Layout from '../utils/cave-layout.js'
 // speed over a moment (PUSH_EASE a second: it is heavy) and sliding on a
 // little once he stops (slowed by DRAG px/s²) — he goes no faster than it
 // moves; jumping into it, it stops him. It goes no nearer the floor's ends
-// than END_PAD px — and while the pit's stalk-eye lives (cfg.held, till
+// than END_PAD px, never up the slope (its left side stops at the slope's
+// foot, Layout.PIT_STONE.foot) — and while the pit's stalk-eye lives (cfg.held, till
 // letPast) no farther right than the pit's left mouth (the leftmost of
 // cfg.mouths): pushed on past it, it lay beyond that eye, where he never
 // got to push it back, and the pit stayed open (its woodlice gnaw its
@@ -90,7 +91,7 @@ export function create(cfg) {
     w,
     half,
     mouths: cfg.mouths,
-    x1: p.x1 + END_PAD + half,
+    x1: Math.max(p.x1 + END_PAD, Layout.PIT_STONE.foot) + half,
     x2: p.x2 - END_PAD - half,
     stop: cfg.held ? Math.min(...cfg.mouths.map(m => m.x)) : Infinity,
     x: 0,

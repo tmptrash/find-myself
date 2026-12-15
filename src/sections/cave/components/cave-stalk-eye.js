@@ -488,6 +488,7 @@ export function create(cfg) {
     thrashIn: 0,
     throes: false,
     throesIn: 0,
+    pain: 1,
     dartIn: 0,
     toss: 0,
     tossTo: 0,
@@ -588,18 +589,21 @@ export function blind(inst, atOnce = false) {
   if (coil === STAGE.WRAP || coil === STAGE.HOLD) letGo(inst)
   else coil === STAGE.LUNGE && startRetract(inst)
   inst.thrash = atOnce ? 0 : THRASH
+  inst.pain = 1
   inst.thrashIn = 0
 }
 
 /**
  * It suffers as the blinded one thrashes (see THRASH; its throes, dying,
- * over it): told every frame whether something gnaws at its roots — on
- * at full strength the while, dying down once it stops.
+ * over it): told every frame how much something gnaws at its roots — on
+ * at that strength the while (`pain`, 1: full), dying down once it stops.
  * @param {Object} inst - Stalk-eye inst
- * @param {boolean} on - Its roots are being gnawed
+ * @param {number} pain - How much its roots are being gnawed, 0 … 1 (0: not)
  */
-export function suffer(inst, on) {
-  on && !inst.still && (inst.thrash = THRASH)
+export function suffer(inst, pain) {
+  if (pain <= 0 || inst.still) return
+  inst.thrash = THRASH
+  inst.pain = pain
 }
 
 /**
@@ -1001,7 +1005,7 @@ function thrashOn(inst, dt) {
   if (inst.thrashIn > 0) return
   inst.thrashIn = THRASH_GAP + Math.random() * THRASH_GAP_RANGE
   twitch(inst)
-  const strength = THRASH_LAST + (1 - THRASH_LAST) * Math.max(0, inst.thrash) / THRASH
+  const strength = (THRASH_LAST + (1 - THRASH_LAST) * Math.max(0, inst.thrash) / THRASH) * inst.pain
   const side = Math.random() < THRASH_TOSS_SWAP ? -Math.sign(inst.tossTo || 1) : Math.sign(inst.tossTo || 1)
   inst.jolt = THRASH_JOLT * strength
   inst.tossTo = side * THRASH_TOSS * strength * (THRASH_TOSS_LEAST + (1 - THRASH_TOSS_LEAST) * Math.random())

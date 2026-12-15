@@ -91,7 +91,10 @@ import * as Atlas from '../utils/cave-atlas.js'
 // px/s, or its own fall), let out again at RECOVER_RATE once all has been
 // calm CALM_TIME s.
 //
-// Its ways: creeping (the cfg's crawlSpeed, its pace easing at ACCEL
+// Its ways (none of them for a still one, cfg.still: it rests where it
+// lies for good, shoved on only by the hero — creeping on, it turned at
+// the prong's end as he flew up to it on the flies, and he came down where
+// it had been): creeping (the cfg's crawlSpeed, its pace easing at ACCEL
 // px/s²); now and then (IDLE_CHANCE a second) resting IDLE_TIME..+RANGE s;
 // before the end of where it may creep (its span, x1..x2), an edge
 // (nothing to lie on as far past its head as its turn's bend and its
@@ -249,6 +252,7 @@ const looks = new WeakMap()
  * @param {number} [cfg.push=0] - The only way the hero shoves it (1: right, -1: left; 0: either way)
  * @param {number} [cfg.dir=1] - Way it faces (1: right)
  * @param {number} [cfg.seed=0] - Its own draw (its stalks' sway)
+ * @param {boolean} [cfg.still=false] - It never creeps: it rests where it lies, moved only when shoved
  * @returns {Object} Slug inst
  */
 export function create(cfg) {
@@ -274,8 +278,9 @@ export function create(cfg) {
     y: cfg.surface(cfg.support, cfg.x) ?? 0,
     vy: 0,
     speed: 0,
-    state: STATE.CRAWL,
-    wait: 0,
+    still: Boolean(cfg.still),
+    state: cfg.still ? STATE.IDLE : STATE.CRAWL,
+    wait: cfg.still ? Infinity : 0,
     phase: 0,
     waveK: 0,
     tailK: 0,
@@ -496,7 +501,7 @@ function crawl(inst, dt) {
 function rest(inst, dt, start = false) {
   if (start) {
     setState(inst, STATE.IDLE)
-    inst.wait = IDLE_TIME + Math.random() * IDLE_TIME_RANGE
+    inst.wait = inst.still ? Infinity : IDLE_TIME + Math.random() * IDLE_TIME_RANGE
     return
   }
   ease(inst, 0, dt)
@@ -548,7 +553,8 @@ function turn(inst, dt) {
 function retract(inst, dt) {
   ease(inst, 0, dt * RETRACT_RATE / ACCEL)
   inst.head += inst.dir * inst.speed * dt
-  inst.calmFor <= 0 && setState(inst, STATE.CRAWL)
+  if (inst.calmFor > 0) return
+  inst.still ? rest(inst, 0, true) : setState(inst, STATE.CRAWL)
 }
 function startFall(inst) {
   inst.vy = 0
@@ -582,7 +588,8 @@ function driftTo(inst, dt) {
 }
 function land(inst, dt) {
   inst.landT += dt
-  inst.landT >= CFG.fallRecover && setState(inst, STATE.CRAWL)
+  if (inst.landT < CFG.fallRecover) return
+  inst.still ? rest(inst, 0, true) : setState(inst, STATE.CRAWL)
 }
 function setState(inst, state) {
   inst.state = state

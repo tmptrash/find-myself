@@ -3,6 +3,7 @@ import * as Hearing from './hearing.js'
 import * as Takes from './sound-takes.js'
 import { freeOnEnd } from './audio-free.js'
 import { versioned } from './asset-url.js'
+import { isTouchDevice } from './touch-input.js'
 /**
  * Audio context singleton
  * @returns {AudioContext} The single AudioContext instance
@@ -28,6 +29,12 @@ const WAKE_EVENTS = ['pointerdown', 'touchend', 'keydown', 'pageshow', 'focus']
 const WAKE_LISTEN = { capture: true, passive: true }
 const VISIBILITY_EVENT = 'visibilitychange'
 const PAGE_HIDE = 'pagehide'
+//
+// On a phone or tablet the context renders in bigger blocks (a few ms more
+// of latency): at the smallest ones a tablet's audio thread fell behind
+// under load and every sound crackled and creaked.
+//
+const TOUCH_CONTEXT_OPTS = { latencyHint: 'balanced' }
 //
 // Single active rain loop across all Sound.create() instances (shared AudioContext)
 //
@@ -1186,7 +1193,7 @@ export function playLetterPickupSoft(instance) {
  */
 function getAudioContext() {
   if (!audioContext) {
-    audioContext = new (window.AudioContext || window.webkitAudioContext)()
+    audioContext = new (window.AudioContext || window.webkitAudioContext)(isTouchDevice() ? TOUCH_CONTEXT_OPTS : undefined)
     keepAudioAwake()
   }
 

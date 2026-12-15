@@ -88,17 +88,21 @@ const TUNNEL_EVERY = 8
 const NEST_EVERY = 6
 //
 // The pit under the depths' stalk-eye (Burrow's `pit` holes, its mouths):
-// with PIT_GNAWERS woodlice at least down in it and both its mouths shut
-// on them (a stone plugging one, the hero standing over the other: none
-// gets out — left to themselves they only hide in it and come out again,
-// or the eye was gnawed dead before he ever got there), those in it open
+// with one woodlouse at least down in it and its mouths shut on it (the
+// stone plugging the open one or the hero standing over it; the other is
+// sealed: none gets out — left to themselves they only hide in it and
+// come out again, or the eye was gnawed dead before he ever got there),
+// those in it open
 // out of their balls and crawl to the eye's root (each one's `gnaw`: on each of
 // its ways the spot nearest the root, looked for every ROOT_STEP px along
 // it, setPitRoot — the chamber's end where the root runs farther than
 // ROOT_REACH px from that way; those after it in a row behind it) and
-// gnaw at the roots there; after GNAW s of some of them at it
-// (Woodlouse.isAtRoot) the roots are gnawed through (pit.gnawed: 0 … 1;
-// onGnawed — then the eye withers). Every BITE_EVERY..+RANGE s (sooner
+// gnaw at the roots there — the more of them at it, the faster (GNAW s
+// with PIT_GNAWERS of them, Woodlouse.isAtRoot) and the more the eye
+// suffers (pitPain: their share of PIT_GNAWERS). Fewer than PIT_GNAWERS
+// in it never gnaw it through: they gnaw no farther than FEW_GNAW of the
+// way (short of its throes). With PIT_GNAWERS the roots are gnawed
+// through (pit.gnawed: 0 … 1; onGnawed — then the eye withers). Every BITE_EVERY..+RANGE s (sooner
 // the more of them gnaw) one of them bites a piece off the roots at its
 // mouth (onBite), and each of them crunches at the roots in its own time
 // (Woodlouse.crunches: onGnaw, at its mouth) and chews at them at every
@@ -107,6 +111,7 @@ const NEST_EVERY = 6
 // stopped (fewer of them left in it), what is gnawed stays gnawed.
 //
 const PIT_GNAWERS = 3
+const FEW_GNAW = 0.6
 const GNAW = 8
 const PIT_THROES = 2
 const BITE_EVERY = 0.45
@@ -191,6 +196,15 @@ const LOUSE_TRAMPLE = 48
 const LOUSE_TRAMPLE_SPEED = 60
 const LOUSE_FOOD = 420
 const FLIP_HEAR = 1000
+//
+// A woodlouse walking out in the cave within LOUSE_SEEN px of a newt on
+// its floor is prey to it too: it runs at it — and the woodlouse, felt
+// coming (LOUSE_SENSE), curls into its ball; a ball is no prey, nor is it
+// for LOUSE_SPURN s after it opens again (`spurned`): the newt has lost
+// its interest in it.
+//
+const LOUSE_SEEN = 400
+const LOUSE_SPURN = 12
 const NUDGE = 4
 const NUDGE_UP = 36
 const DIP_AHEAD = 70
@@ -418,7 +432,8 @@ export function create(cfg) {
     tunnels: [],
     nestIn: NEST_EVERY,
     penAlarmUntil: -Infinity,
-    pit: { holes: burrows.holes.flatMap((hole, i) => (hole.pit ? [i] : [])), gnawed: cfg.pitGnawed ? 1 : 0, gnawing: false, biting: false, dying: false, touches: null, biteIn: BITE_EVERY, mouth: { x: 0, y: 0 } },
+    spurned: new Map(),
+    pit: { holes: burrows.holes.flatMap((hole, i) => (hole.pit ? [i] : [])), gnawed: cfg.pitGnawed ? 1 : 0, gnawing: false, biting: false, pain: 0, dying: false, touches: null, biteIn: BITE_EVERY, mouth: { x: 0, y: 0 } },
     onGnawed: cfg.onGnawed ?? null,
     onBite: cfg.onBite ?? null,
     onGnaw: cfg.onGnaw ?? null,
@@ -696,6 +711,16 @@ export function pitGnawed(inst) {
  */
 export function isPitGnawing(inst) {
   return inst.pit.biting
+}
+
+/**
+ * How much the pit's stalk-eye suffers now: the share of PIT_GNAWERS of
+ * the woodlice gnawing at its roots (0: none gnaws, 1: enough to kill it).
+ * @param {Object} inst - Eco inst
+ * @returns {number}
+ */
+export function pitPain(inst) {
+  return inst.pit.pain
 }
 
 /**
@@ -1742,7 +1767,7 @@ function gnawPit(inst, dt) {
   if (!pit.holes.length) return
   let inside = 0
   for (let i = 0; i < inst.lice.length; i++) inst.lice[i].live && isInPit(inst, inst.lice[i]) && inside++
-  pit.gnawing = inside >= PIT_GNAWERS && pit.gnawed < 1 && pit.holes.every(i => inst.holes[i].plug || inst.holes[i].blocked)
+  pit.gnawing = inside > 0 && pit.gnawed < 1 && pit.holes.every(i => inst.holes[i].plug || inst.holes[i].blocked)
   let biters = 0
   for (let i = 0; i < inst.lice.length; i++) {
     const louse = inst.lice[i]
@@ -1753,9 +1778,10 @@ function gnawPit(inst, dt) {
     Woodlouse.chews(louse) && inst.onChew && (Woodlouse.biteSpot(louse, pit.mouth), inst.onChew(pit.mouth.x, pit.mouth.y))
   }
   pit.biting = pit.gnawing && biters > 0
-  pit.dying = pit.biting && pit.gnawed >= 1 - PIT_THROES / GNAW
+  pit.pain = pit.biting ? Math.min(1, biters / PIT_GNAWERS) : 0
+  pit.dying = pit.biting && inside >= PIT_GNAWERS && pit.gnawed >= 1 - PIT_THROES / GNAW
   if (!pit.biting) return
-  pit.gnawed = Math.min(1, pit.gnawed + dt / GNAW)
+  pit.gnawed = Math.max(pit.gnawed, Math.min(inside >= PIT_GNAWERS ? 1 : FEW_GNAW, pit.gnawed + dt / GNAW * pit.pain))
   pit.biteIn -= dt * biters
   pit.biteIn <= 0 && biteRoots(inst, biters)
   pit.gnawed >= 1 && inst.onGnawed?.()
@@ -1927,6 +1953,7 @@ function litterNear(inst, floor, x, reach) {
 }
 function runLouse(inst, louse, dt) {
   Woodlouse.markFrame(louse)
+  Woodlouse.isBall(louse) && inst.spurned.set(louse, inst.time + LOUSE_SPURN)
   const seen = isSeen(inst, louse.x, louse.y)
   const since = due(inst, louse, THINK.louse, seen)
   if (since > 0) {
@@ -2241,7 +2268,8 @@ function feelFor(inst, newt, told) {
   if (heroNear(inst, newt, told) && told.danger) return
   for (let i = 0; i < inst.lice.length; i++) {
     const louse = inst.lice[i]
-    inst.shown.louse && Woodlouse.isAbout(louse) && Woodlouse.isHelpless(louse) && spotLouse(inst, told, newt, louse)
+    if (!inst.shown.louse || !Woodlouse.isAbout(louse)) continue
+    Woodlouse.isHelpless(louse) ? spotLouse(inst, told, newt, louse) : spotWalker(inst, told, newt, louse)
   }
   for (let i = 0; i < inst.worms.length; i++) {
     const worm = inst.worms[i]
@@ -2331,6 +2359,15 @@ function biteReach(kind) {
 function spotLouse(inst, told, newt, louse, free = false) {
   const at = Woodlouse.biteSpot(louse, inst.biteAt)
   spot(told, newt, louse, PREY.LOUSE, at.x, at.y, hearsFlip(newt, louse), free)
+}
+//
+// A woodlouse walking out in the cave as a newt's prey (see LOUSE_SEEN):
+// on its floor, not a ball, not spurned.
+//
+function spotWalker(inst, told, newt, louse) {
+  if (Woodlouse.isBall(louse) || inst.time < (inst.spurned.get(louse) ?? -Infinity)) return
+  if (louse.floor !== newt.floor || Math.abs(louse.x - newt.x) > LOUSE_SEEN) return
+  spot(told, newt, louse, PREY.LOUSE, louse.x, louse.y, true)
 }
 //
 // A newt has bitten: what its mouth was on is taken — if it still can be

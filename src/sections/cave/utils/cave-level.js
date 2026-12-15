@@ -1130,7 +1130,7 @@ function build(k) {
     lakeSky: null,
     swarm: Swarm.create({ k }),
     lantern: createLantern(k),
-    slug: Slug.create({ k, support: Layout.PLATFORMS.find(p => p.id === Layout.SLUG.on), surface: soilTop, landing: slugLanding, x: (Layout.SLUG.x1 + Layout.SLUG.x2) * HALF, x1: Layout.SLUG.x1, x2: Layout.SLUG.x2, push: Layout.SLUG.push }),
+    slug: Slug.create({ k, support: Layout.PLATFORMS.find(p => p.id === Layout.SLUG.on), surface: soilTop, landing: slugLanding, x: (Layout.SLUG.x1 + Layout.SLUG.x2) * HALF, x1: Layout.SLUG.x1, x2: Layout.SLUG.x2, push: Layout.SLUG.push, still: Layout.SLUG.still }),
     slugFall: { x1: 0, x2: 0, y: 0, vy: 0 },
     slugBulb: { x: 0, y: 0, r: 0, way: 0 },
     guard: -1,
@@ -2858,15 +2858,16 @@ function drawLiceGlow(inst, behind) {
 // The pit's stalk-eye: from the moment the woodlice gnaw at its roots (the
 // first of them at them, not while they gather in the pit and crawl
 // there: Eco.isPitGnawing) it thrashes and squeals as the blinded one
-// does (StalkEye.suffer: its
-// onThrash heard), over the last of the gnawing it is in its throes
+// does — the harder the more of them gnaw (Eco.pitPain, StalkEye.suffer:
+// its onThrash heard) —, over the last of the gnawing (enough of them
+// gnawing to kill it) it is in its throes
 // (Eco.isPitDying, StalkEye.convulse); once its root is gnawed
 // through it withers (with its roots) over PIT_WITHER s, a dry sigh as it
 // begins (WITHER_HEAR px heard); kept gnawed through, it is withered
 // already.
 //
 function witherPit(inst) {
-  StalkEye.suffer(inst.stalkEyes[inst.pitEye], Eco.isPitGnawing(inst.eco))
+  StalkEye.suffer(inst.stalkEyes[inst.pitEye], Eco.pitPain(inst.eco))
   StalkEye.convulse(inst.stalkEyes[inst.pitEye], Eco.isPitDying(inst.eco))
   if (Eco.pitGnawed(inst.eco) < 1 || inst.pitWither >= 1) return
   if (!inst.pitWithering) {
@@ -4317,8 +4318,9 @@ function updateHaggy(inst, food) {
   const now = inst.k.time()
   inst.heroPrey.shake = now - inst.landAt <= HERO_LAND_SHAKE || (inst.stepsInRow >= HERO_TREMOR_STEPS && now - inst.stepAt <= HERO_STEP_ROW)
   inst.heroPrey.always = inst.darkLift < HAGGY_FREE
-  inst.heroPrey.felt = inst.heroPrey.always && inHaggyDark(heroFor(inst, Layers.LAYER.HAGGY))
-  HaggyPrey.setBeing(ctx.beings, 0, heroFor(inst, Layers.LAYER.HAGGY), BEING_HERO_R, inst.heroPrey)
+  const hero = haggyHero(inst)
+  inst.heroPrey.felt = inst.heroPrey.always && inHaggyDark(hero)
+  HaggyPrey.setBeing(ctx.beings, 0, hero, BEING_HERO_R, inst.heroPrey)
   const runners = eats && shows(inst, Layers.LAYER.RUNNERS)
   for (let i = 0; i < inst.runners.length; i++) HaggyPrey.setBeing(ctx.beings, i + 1, runners && Runner.isAbout(inst.runners[i]) ? inst.runners[i].pos : null, HaggyPrey.RUNNER_R, inst.runnerPrey[i])
   const others = Eco.beings(inst.eco)
@@ -4332,6 +4334,16 @@ function updateHaggy(inst, food) {
   Haggy.keepWithin(inst.haggy, inst.darkLift >= HAGGY_FREE ? null : Layout.HAGGY_PEN)
   Haggy.rush(inst.haggy, inst.heroPrey.felt)
   Haggy.onUpdate(inst.haggy, ctx)
+}
+//
+// The hero as the climber knows of him: as every creature does — and in
+// its dark (darkLift under HAGGY_FREE) carried by the flies too: he flew
+// by over it, and it let him; caught, he is dropped by them (takeHero:
+// dropLift), and they fly back home to the puddle.
+//
+function haggyHero(inst) {
+  const flown = FlyLift.isOn(inst.lift) && inst.darkLift < HAGGY_FREE && !isRespawnGrace(inst) && shows(inst, Layers.LAYER.HAGGY)
+  return flown ? heroPos(inst) : heroFor(inst, Layers.LAYER.HAGGY)
 }
 //
 // Whether the hero is in the climber's own dark (Layout.HAGGY_DARK): while

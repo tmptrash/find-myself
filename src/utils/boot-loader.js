@@ -176,9 +176,9 @@ const LOADER_BG_TRANSPARENT = 'transparent'
 // till the level shows: no hide on the way.
 //
 const BACKDROP_SHRINK = 2
-const BACKDROP_BLUR = 1.5
+const BACKDROP_BLUR = 0.7
 const BACKDROP_BLUR_REACH = 2
-const BACKDROP_BRIGHTNESS = 0.55
+const BACKDROP_BRIGHTNESS = 0.38
 const BACKDROP_TYPE = 'image/jpeg'
 const BACKDROP_QUALITY = 0.85
 const BACKDROP_EASE_SEC = 0.45

@@ -3824,7 +3824,7 @@ function keepOffWalls(inst, char) {
   const mid = char.pos.x
   const top = box.pos.y
   const bottom = top + box.height
-  const left = Math.max(Layout.wallFaceOver(-1, top, bottom) - WALL_TOUCH, Layout.prongWallX(top, bottom)) + half
+  const left = Math.max(Layout.wallFaceOver(-1, top, bottom) - WALL_TOUCH, Layout.prongWallX(mid, top, bottom)) + half
   const right = Math.min(Layout.wallFaceOver(1, top, bottom), Platform.depthsWallX(mid + half, top, bottom)) + WALL_TOUCH - half
   let x = Math.max(left, Math.min(right, mid))
   const pool = inst.pool

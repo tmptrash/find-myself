@@ -677,8 +677,10 @@ export const SLUG = { on: 'prong', x1: 2750, x2: PRONG.x2 + 2, push: 1 }
 //
 // The prong's left end lies deep in the tongue's mass: walking left along
 // its top the hero went into that mass and fell through it down to the
-// corridor. Over the prong (his feet from PRONG_WALL.up px over its top to
-// PRONG_WALL.down px under it) his body's left side is kept right of where
+// corridor. Over the prong (his middle between its ends, his feet from
+// PRONG_WALL.up px over its top to PRONG_WALL.down px under it — anywhere
+// else at that height, by the lake, it put him over there) his body's
+// left side is kept right of where
 // the tongue's underside (TONGUE_UNDER, read every px along the prong:
 // PRONG_UNDER) comes down to his head (prongWallX).
 //
@@ -1097,12 +1099,13 @@ export function wallFaceOver(side, y1, y2) {
 /**
  * Where the hero's left side is kept over the prong: right of where the
  * tongue's underside comes down to his head (see PRONG_WALL).
+ * @param {number} x - World X of his middle
  * @param {number} top - World Y of his head
  * @param {number} feet - World Y of his feet
  * @returns {number} World X (-Infinity: he is not over the prong)
  */
-export function prongWallX(top, feet) {
-  if (feet < PRONG.top - PRONG_WALL.up || feet > PRONG.top + PRONG_WALL.down) return -Infinity
+export function prongWallX(x, top, feet) {
+  if (x < PRONG.x1 || x > PRONG.x2 || feet < PRONG.top - PRONG_WALL.up || feet > PRONG.top + PRONG_WALL.down) return -Infinity
   const i = PRONG_UNDER.findIndex(y => y <= top)
   return i < 0 ? -Infinity : PRONG.x1 + i
 }

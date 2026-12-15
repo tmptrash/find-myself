@@ -17,6 +17,7 @@ import { unlockWaterStepsAudio, unlockEarTreeWhisperAudio, watchEngineAudio } fr
 import { fitPageSize, pageHeight, pageWidth } from "./page-size.js"
 import { unloadSprite } from "./sprite-unload.js"
 import { settledWithin } from './settled-within.js'
+import { versioned } from './asset-url.js'
 
 //
 // The engine can boot in two resolution modes:
@@ -579,8 +580,8 @@ function onWebGLContextRestored() {}
  */
 function buildSetupTasks(k) {
   return [
-    { run: () => k.loadFont(CFG.visual.fonts.regularFull.replace(/'/g, ''), "./fonts/compact/JetBrainsMono_Regular.woff2") },
-    { run: () => k.loadFont(CFG.visual.fonts.thinFull.replace(/'/g, ''), "./fonts/compact/JetBrainsMono_Thin.woff2") },
+    { run: () => k.loadFont(CFG.visual.fonts.regularFull.replace(/'/g, ''), versioned("./fonts/compact/JetBrainsMono_Regular.woff2")) },
+    { run: () => k.loadFont(CFG.visual.fonts.thinFull.replace(/'/g, ''), versioned("./fonts/compact/JetBrainsMono_Thin.woff2")) },
     { run: () => loadHeroSprites(k), gpu: true },
     { run: () => sceneReady(k) },
     { run: () => sceneMenu(k) },
@@ -599,7 +600,7 @@ function buildSoundTasks(k) {
     ['water-steps', './sounds/water_steps.mp3'],
     ['whisper', './sounds/compact/whisper.m4a']
   ]
-  return sounds.map(([name, path]) => () => settledWithin(k.loadSound(name, path), LOAD_STALL_MS))
+  return sounds.map(([name, path]) => () => settledWithin(k.loadSound(name, versioned(path)), LOAD_STALL_MS))
 }
 /**
  * Run a list of async task factories with a fixed concurrency limit.

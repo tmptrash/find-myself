@@ -41,6 +41,15 @@ export function create() {
     }
   }
 }
+
+/**
+ * Every file under a folder, its subfolders' included.
+ * @param {string} dir - The folder
+ * @returns {string[]} Their paths
+ */
+export function filesUnder(dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap(entry => (entry.isDirectory() ? filesUnder(join(dir, entry.name)) : [join(dir, entry.name)]))
+}
 //
 // The hash of every file the key is made of, taken in a fixed order (their
 // paths and their bytes) — under the project's root.
@@ -60,7 +69,4 @@ function makesKey(root, file) {
 }
 function isCompact(file) {
   return file.split(sep).includes(COMPACT)
-}
-function filesUnder(dir) {
-  return readdirSync(dir, { withFileTypes: true }).flatMap(entry => (entry.isDirectory() ? filesUnder(join(dir, entry.name)) : [join(dir, entry.name)]))
 }

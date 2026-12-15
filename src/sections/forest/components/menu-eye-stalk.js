@@ -61,9 +61,11 @@ const WRINKLE_PX = 6
 const DRY_SHRINK = 0.18
 const LID_RATE = 8
 //
-// Its lid slides across it from the side, not down from the top.
+// Its lid slides across it from the side, not down from the top, and shows
+// a lit spot on its top, as the cave level's eye's shut lids do.
 //
 const LID_FROM_SIDE = true
+const LID_LIT_TOP = true
 
 /**
  * Creates the menu forest stalk-eye icon.
@@ -147,7 +149,7 @@ function onDraw(inst) {
   const eye = pts[pts.length - 1]
   const r = s * (1 - inst.shut * DRY_SHRINK)
   const pupil = pupilAt(eye, inst.getLookAt(), EYE_R * r, PUPIL_R * r)
-  addLiddedEyeBerry(batch, eye.x, eye.y, EYE_R * r, pupil.x, pupil.y, PUPIL_R * r, colors, EYE_CONTOUR * s, inst.lidClose, LID_FROM_SIDE)
+  addLiddedEyeBerry(batch, eye.x, eye.y, EYE_R * r, pupil.x, pupil.y, PUPIL_R * r, colors, EYE_CONTOUR * s, inst.lidClose, LID_FROM_SIDE, LID_LIT_TOP)
   PolyBatch.flush(batch, inst.k)
 }
 //

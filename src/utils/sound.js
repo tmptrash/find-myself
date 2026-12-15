@@ -1,6 +1,7 @@
 import { CFG } from '../cfg.js'
 import * as Hearing from './hearing.js'
 import * as Takes from './sound-takes.js'
+import { versioned } from './asset-url.js'
 /**
  * Audio context singleton
  * @returns {AudioContext} The single AudioContext instance
@@ -513,7 +514,7 @@ const EAR_TREE_WHISPER_URL = './sounds/compact/whisper.m4a'
 let earTreeWhisperAudio = null
 function getEarTreeWhisperAudio() {
   if (earTreeWhisperAudio) return earTreeWhisperAudio
-  earTreeWhisperAudio = new Audio(EAR_TREE_WHISPER_URL)
+  earTreeWhisperAudio = new Audio(versioned(EAR_TREE_WHISPER_URL))
   earTreeWhisperAudio.loop = true
   earTreeWhisperAudio.volume = 0
   earTreeWhisperAudio.preload = 'auto'
@@ -1585,7 +1586,7 @@ let waterStepsPoolIndex = 0
 function getWaterStepsPool() {
   if (waterStepsPool) return waterStepsPool
   waterStepsPool = Array.from({ length: WATER_STEPS_POOL_SIZE }, () => {
-    const audio = new Audio(WATER_STEPS_URL)
+    const audio = new Audio(versioned(WATER_STEPS_URL))
     audio.preload = 'auto'
     return audio
   })

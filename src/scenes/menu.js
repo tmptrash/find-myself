@@ -179,7 +179,6 @@ const MENU_HERO_COLUMN = 0.5
 //
 const MENU_HERO_EASE = 12
 const MENU_SELECT_PULSE_AMP = 0.06
-const HALF_SHARE = 0.5
 const MENU_SELECT_PULSE_SPEED = 2.8
 const MENU_SELECT_SCALE_EASE = 8
 //
@@ -1217,15 +1216,17 @@ function drawBackdropVeil(inst) {
   })
 }
 //
-// The cave card's soil line: on the cave row, midway between the foot of
-// the cave level's eye and the hero's feet (a few px apart) — the eye
-// grows out of the soil and the hero stands on it.
+// The cave card's soil line: on the cave row, through the foot of the cave
+// level's eye and the hero's feet (apart by up to ~15 px: the eye scales
+// with the layout, the hero only on small screens) — the eye grows out of
+// the soil and the hero stands on it.
 //
 function caveGround(layout) {
   const rowY = layout.firstY + LEVELS.findIndex(level => level.section === CAVE_SECTION) * layout.step
-  const foot = rowY + CaveMenuStalkEye.ICON_FOOT_Y * layout.s
-  const feet = rowY + Hero.HERO_FEET_OFFSET_Y * menuHeroDrawScale(layout)
-  return { y: (foot + feet) * HALF_SHARE, eyeX: layout.columnX }
+  return {
+    eye: { x: layout.columnX, y: rowY + CaveMenuStalkEye.ICON_FOOT_Y * layout.s },
+    hero: { x: layout.heroX, y: rowY + Hero.HERO_FEET_OFFSET_Y * menuHeroDrawScale(layout) }
+  }
 }
 //
 // The forest goes back to front like the level: baked sky and parallax

@@ -1,5 +1,6 @@
 import { CFG } from '../../../cfg.js'
 import * as Hearing from '../../../utils/hearing.js'
+import { versioned } from '../../../utils/asset-url.js'
 import * as Layout from './cave-layout.js'
 import * as Platform from './cave-platform.js'
 //
@@ -1756,7 +1757,7 @@ function padTone(inst, at, f0, f1, attack, time, gain) {
 //
 function loadSwamp(ctx) {
   const holder = { buffer: null, loud: [] }
-  fetch(SWAMP_FILE).then(res => res.arrayBuffer()).then(data => ctx.decodeAudioData(data)).then(buffer => {
+  fetch(versioned(SWAMP_FILE)).then(res => res.arrayBuffer()).then(data => ctx.decodeAudioData(data)).then(buffer => {
     holder.loud = loudStarts(buffer)
     holder.buffer = buffer
   }).catch(() => null)

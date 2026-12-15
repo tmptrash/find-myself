@@ -1,3 +1,4 @@
+import { versioned } from './asset-url.js'
 //
 // Recorded takes of one sound — a foot on wood, a claw sinking into wet
 // mud: a few short clips of it, fetched and decoded once per audio
@@ -57,7 +58,7 @@ export function play(inst, ctx, out, gain, jitter, at = ctx.currentTime) {
 // One clip fetched and decoded into the takes (left out if it fails).
 //
 function load(ctx, inst, url) {
-  fetch(url)
+  fetch(versioned(url))
     .then(response => response.arrayBuffer())
     .then(data => ctx.decodeAudioData(data))
     .then(buffer => inst.buffers.push(buffer))

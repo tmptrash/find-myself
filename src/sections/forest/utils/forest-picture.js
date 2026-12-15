@@ -1,6 +1,7 @@
 import { COMPACT_ASSETS } from '../../../compact-assets.js'
 import * as LoadProgress from '../../../utils/load-progress.js'
 import { settledWithin } from '../../../utils/settled-within.js'
+import { versioned } from '../../../utils/asset-url.js'
 //
 // Shared helpers for forest art cut from picture sheets: loading a sheet,
 // wiping the stray backdrop fringe some sheets carry round their shapes
@@ -84,7 +85,7 @@ async function decodePicture(url) {
     img.onload = () => resolve(true)
     img.onerror = () => resolve(false)
   })
-  img.src = url
+  img.src = versioned(url)
   if (!await loaded) return null
   await settledWithin(img.decode().catch(() => null), PICTURE_WAIT_MS)
   return img.naturalWidth ? img : null

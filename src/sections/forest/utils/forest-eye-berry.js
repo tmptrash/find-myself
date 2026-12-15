@@ -26,6 +26,15 @@ const BERRY_LID_BULGE_FRAC = 0.9
 const BERRY_LID_OVERHANG = 2
 const BERRY_LID_COLUMNS = 24
 const BERRY_LID_EDGE_W = 1.1
+//
+// The lid's lit top (when asked for: the menu's icon, as the cave level's
+// eye shows one on its shut lids): a disc LID_LIT_R of the lid's radius
+// round, LID_LIT_UP of it up and LID_LIT_BACK back from the middle, in
+// stemLight — where it lies on the lid.
+//
+const LID_LIT_R = 0.62
+const LID_LIT_UP = 0.35
+const LID_LIT_BACK = 0.17
 const BERRY_RING_SEGMENTS = 32
 const BERRY_RING_UNIT = Array.from({ length: BERRY_RING_SEGMENTS }, (_, i) => {
   const a = (i / BERRY_RING_SEGMENTS) * Math.PI * 2
@@ -81,8 +90,9 @@ export function addEyeBerry(batch, x, y, r, pupilX, pupilY, pupilR, colors, cont
  * @param {number} contourW - Contour ring width
  * @param {number} close - 0 open … 1 fully shut
  * @param {boolean} [fromSide=false] - The lid slides across from the left instead of down from the top
+ * @param {boolean} [litTop=false] - The lid shows a lit spot up and back on it (stemLight)
  */
-export function addLiddedEyeBerry(batch, x, y, r, pupilX, pupilY, pupilR, colors, contourW, close, fromSide = false) {
+export function addLiddedEyeBerry(batch, x, y, r, pupilX, pupilY, pupilR, colors, contourW, close, fromSide = false, litTop = false) {
   addEyeBerry(batch, x, y, r, pupilX, pupilY, pupilR, colors, contourW)
   if (close <= 0) return
   const lidR = r + contourW * 0.5
@@ -92,17 +102,21 @@ export function addLiddedEyeBerry(batch, x, y, r, pupilX, pupilY, pupilR, colors
   const shape = []
   const indices = []
   const edge = []
+  const lit = []
   for (let i = 0; i <= BERRY_LID_COLUMNS; i++) {
     const lx = -lidR + (2 * lidR * i) / BERRY_LID_COLUMNS
     const half = Math.sqrt(Math.max(0, lidR * lidR - lx * lx))
     const curve = edgeY + bulge * 0.5 * (1 - (lx / side) * (lx / side))
-    shape.push(lidPoint(fromSide, lx, -half), lidPoint(fromSide, lx, Math.max(-half, Math.min(half, curve))))
+    const cap = Math.max(-half, Math.min(half, curve))
+    shape.push(lidPoint(fromSide, lx, -half), lidPoint(fromSide, lx, cap))
+    litTop && lit.push(litSpan(lidR, fromSide, lx, -half, cap))
     const at = lidPoint(fromSide, lx, curve)
     edge.push(curve > -half && curve < half ? { x: x + at[0], y: y + at[1] } : null)
     const a = i * 2
     i > 0 && indices.push(a - 2, a - 1, a, a - 1, a + 1, a)
   }
   PolyBatch.addShape(batch, shape, indices, x, y, 1, 1, 1, 0, colors.stem)
+  for (let i = 1; i < lit.length; i++) addLitColumn(batch, x, y, fromSide, lit[i - 1], lit[i], colors.stemLight)
   for (let i = 1; i < edge.length; i++) {
     const p = edge[i - 1]
     const q = edge[i]
@@ -130,6 +144,29 @@ export function addTaperedPass(batch, pts, wBase, wTip, color) {
 //
 function lidPoint(fromSide, along, across) {
   return fromSide ? [across, along] : [along, across]
+}
+//
+// Where the lid's lit spot lies on one column of the lid (along: the
+// column; from `top` to `cap` across it: the lid there): its span across.
+//
+function litSpan(lidR, fromSide, along, top, cap) {
+  const spotAlong = (fromSide ? -LID_LIT_UP : -LID_LIT_BACK) * lidR
+  const spotAcross = (fromSide ? -LID_LIT_BACK : -LID_LIT_UP) * lidR
+  const r = LID_LIT_R * lidR
+  const s = Math.sqrt(Math.max(0, r * r - (along - spotAlong) ** 2))
+  const a = Math.min(cap, Math.max(top, spotAcross - s))
+  return { along, a, b: Math.max(a, Math.min(cap, spotAcross + s)) }
+}
+//
+// The lit spot between two columns of the lid, where it shows on either.
+//
+function addLitColumn(batch, x, y, fromSide, p, q, color) {
+  if (p.b <= p.a && q.b <= q.a) return
+  const [x1, y1] = lidPoint(fromSide, p.along, p.a)
+  const [x2, y2] = lidPoint(fromSide, q.along, q.a)
+  const [x3, y3] = lidPoint(fromSide, q.along, q.b)
+  const [x4, y4] = lidPoint(fromSide, p.along, p.b)
+  PolyBatch.addQuad(batch, x + x1, y + y1, x + x2, y + y2, x + x3, y + y3, x + x4, y + y4, color)
 }
 //
 // Contour ring re-drawn over the lid so the lid edge never eats into it.

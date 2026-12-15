@@ -117,6 +117,7 @@ import { forestBuriedElements } from '../utils/forest-ground-element.js'
 import * as ForestGroundLine from '../utils/forest-ground-line.js'
 import { paintUndergroundDepthVignette } from '../utils/forest-atmosphere.js'
 import * as ForestCamera from '../utils/forest-camera.js'
+import { versioned } from '../../../utils/asset-url.js'
 import {
   applyParallaxPostFxToContext,
   applyForestLayerGradeToCanvas,
@@ -2432,7 +2433,7 @@ function ensureForestBirdsPlaybackRate(audio) {
   }
 }
 function createForestBirdsLoopAudio() {
-  const audio = new Audio(FOREST_BIRDS_AUDIO_SRC)
+  const audio = new Audio(versioned(FOREST_BIRDS_AUDIO_SRC))
   audio.loop = true
   audio.preload = 'auto'
   audio.volume = 0

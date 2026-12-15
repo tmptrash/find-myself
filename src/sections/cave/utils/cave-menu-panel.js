@@ -28,8 +28,10 @@ import * as Surface from './cave-surface.js'
 const SPRITE_PREFIX = 'cave0-menu-panel-v1-'
 const GRAIN_SEED = 9450
 //
-// The soil's top: a gentle wave GROUND_WAVE_AMP px high, GROUND_WAVE_LEN px
-// long, level with the line at the eye's foot. The soil runs GROUND_PAD px
+// The soil's top: from the eye's foot to the hero's feet (eased, level at
+// both), with a gentle wave GROUND_WAVE_AMP px high about GROUND_WAVE_LEN px
+// long over it, whole half-waves between the two so it passes through both
+// (both stand on the line as painted). The soil runs GROUND_PAD px
 // past the panel's sides (its painted edges never show), its top line
 // sampled every GROUND_STEP px.
 //
@@ -67,14 +69,14 @@ const soilFor = new Map()
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
  * @param {{x1: number, y1: number, w: number, h: number}} cfg.panel - The panel's card (screen)
- * @param {{y: number, eyeX: number}} cfg.ground - The soil's line (screen Y) through the eye's foot at eyeX
+ * @param {{eye: {x: number, y: number}, hero: {x: number, y: number}}} cfg.ground - The soil's line (screen) through the eye's foot and the hero's feet
  * @param {number} [cfg.scale=1] - The menu hero's drawing scale (the newt is drawn as much: its size in the level beside his)
  * @param {(i: number, near: number, ear: {x: number, y: number}, x: number, tone: Object) => void} [cfg.onBuzz] - Fly i buzzes in its own tone as loud as `near` (0: it sits) at screen X `x`, heard from `ear`
  * @returns {Object} Panel inside instance
  */
 export function create(cfg) {
   const { k, panel, ground } = cfg
-  const local = { y: ground.y - panel.y1, eyeX: ground.eyeX - panel.x1 }
+  const local = { eye: localOf(ground.eye, panel), hero: localOf(ground.hero, panel) }
   const ready = Atlas.isLoaded()
   const soil = ready ? soilOf(panel.w, panel.h, local) : null
   const mask = soil ? Surface.maskFromCanvas(soil, panel.x1, panel.y1) : null
@@ -95,7 +97,7 @@ export function create(cfg) {
     newt: soil ? createNewt(k, soil, panel, cfg.scale ?? 1) : null,
     middle: { x: 0, y: 0 }
   }
-  inst.flies = inst.world ? FLY_HOMES.slice(0, FLY_COUNT).map(home => createFly(inst, panel.x1 + panel.w * home.x, panel.y1 + (ground.y - panel.y1) * home.y)) : []
+  inst.flies = inst.world ? FLY_HOMES.slice(0, FLY_COUNT).map(home => createFly(inst, panel.x1 + panel.w * home.x, panel.y1 + (ground.eye.y - panel.y1) * home.y)) : []
   inst.threats = [{ x: 0, y: 0, r: FLY_FEAR_NEWT, who: null }, ...inst.flies.map(fly => ({ x: 0, y: 0, r: FLY_FEAR_FLY, who: fly }))]
   return inst
 }
@@ -183,12 +185,25 @@ function updateFlies(inst) {
     inst.onBuzz?.(i, Fly.isFlying(fly) ? FLY_NEAR : 0, inst.ear, fly.x, fly.tone)
   }
 }
+function localOf(spot, panel) {
+  return { x: spot.x - panel.x1, y: spot.y - panel.y1 }
+}
 //
-// The soil's top line at a panel-local X: level with the eye's foot there,
-// waving gently either side.
+// The soil's top line at a panel-local X: through the eye's foot and the
+// hero's feet (smoothstep between them, level past them), waving gently.
 //
 function groundTopAt(ground, x) {
-  return ground.y + GROUND_WAVE_AMP * Math.sin((x - ground.eyeX) / GROUND_WAVE_LEN * Math.PI * 2)
+  const { eye, hero } = ground
+  const span = hero.x - eye.x
+  const t = Math.min(1, Math.max(0, (x - eye.x) / span))
+  const halves = Math.max(1, Math.round(Math.abs(span) / (GROUND_WAVE_LEN * HALF)))
+  return eye.y + (hero.y - eye.y) * t * t * (3 - 2 * t) + GROUND_WAVE_AMP * Math.sin((x - eye.x) / span * halves * Math.PI)
+}
+//
+// The line's spots, rounded: names its painted soil and picture.
+//
+function groundTag(ground) {
+  return [ground.eye.x, ground.eye.y, ground.hero.x, ground.hero.y].map(Math.round).join('-')
 }
 //
 // The panel's soil (panel-local, see-through over it): the cave's soil —
@@ -197,7 +212,7 @@ function groundTopAt(ground, x) {
 // part.
 //
 function soilOf(w, h, ground) {
-  const key = `${w}x${h}-${Math.round(ground.y)}-${Math.round(ground.eyeX)}`
+  const key = `${w}x${h}-${groundTag(ground)}`
   const cached = soilFor.get(key)
   if (cached) return cached
   const x1 = -GROUND_PAD
@@ -216,24 +231,27 @@ function soilOf(w, h, ground) {
   return canvas
 }
 //
-// How far under its line the soil's painted top lies at the eye's foot
-// (its top strips' upper part is see-through): the soil is drawn that much
-// higher, so the eye grows out of what shows and the hero stands on it.
+// How far under its line the soil's painted top lies at the eye's foot and
+// at the hero's feet, on average (its top strips' upper part is
+// see-through): the soil is drawn that much higher, so the eye grows out
+// of what shows and the hero stands on it.
 //
 function topDrop(layer, ground) {
+  return Math.max(0, (dropAt(layer, ground, ground.eye.x) + dropAt(layer, ground, ground.hero.x)) * HALF)
+}
+function dropAt(layer, ground, x) {
   const { height } = layer.canvas
-  const x = Math.round(ground.eyeX - layer.x)
-  const column = layer.ctx.getImageData(x, 0, 1, height).data
+  const column = layer.ctx.getImageData(Math.round(x - layer.x), 0, 1, height).data
   let y = 0
   while (y < height - 1 && column[y * RGBA + ALPHA_AT] < SOLID_ALPHA) y++
-  return Math.max(0, layer.y + y - groundTopAt(ground, ground.eyeX))
+  return layer.y + y - groundTopAt(ground, x)
 }
 //
 // The picture, once per live k and panel size: the far wall over the whole
 // card, the soil over its lower part, film grain.
 //
 function bake(k, w, h, ground, soil) {
-  const name = `${SPRITE_PREFIX}${w}x${h}-${Math.round(ground.y)}-${Math.round(ground.eyeX)}`
+  const name = `${SPRITE_PREFIX}${w}x${h}-${groundTag(ground)}`
   if (k.getSprite(name) || !soil) return name
   const canvas = document.createElement('canvas')
   canvas.width = w

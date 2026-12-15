@@ -199,8 +199,7 @@ const TEX_OVER = 3
 const ATLAS_GAP = 4
 const DEG = 180 / Math.PI
 //
-// Movement (world px, s, rad): cruising, slow and fast swims (dev),
-// stalking, chasing, leaving, rising; speeding up and slowing (ACCEL: its
+// Movement (world px, s, rad): cruising, stalking, chasing, leaving, rising; speeding up and slowing (ACCEL: its
 // inertia; LUNGE_ACCEL in a chase, a burst); the speed the animation
 // counts as full (the chase's: the tail beats harder the faster it wants
 // to swim). Pitch: the arc's radius (the head's pitch turns at most
@@ -213,8 +212,6 @@ const DEG = 180 / Math.PI
 // of level.
 //
 const CRUISE = 28
-const SLOW = 16
-const FAST = 60
 const STALK = 55
 const LUNGE = 160
 const LEAVE_SPEED = 36
@@ -315,9 +312,7 @@ const DIVE_AHEAD = 180
 //
 // Visits: the first after FIRST_VISIT s; gone behind a wall, left or
 // right, it comes back out of either (at random) after AWAY..+RANGE s to
-// hunt again — so it shows now and then whatever the hero does (the
-// giant's dev scene, holding it in the lake, has it come back the other
-// way within BACK_IN..+RANGE s). Its head comes in from HEAD_HIDE px behind the water's end at
+// hunt again — so it shows now and then whatever the hero does. Its head comes in from HEAD_HIDE px behind the water's end at
 // ENTER_DEPTH of the deep water and swims ENTER_IN px in before roaming;
 // it is gone once its tail is EXIT_OUT px past the end. It stays
 // STAY..+RANGE s or until MEALS fish are eaten. Roaming, it heads
@@ -327,8 +322,6 @@ const DIVE_AHEAD = 180
 const FIRST_VISIT = 10
 const AWAY = 15
 const AWAY_RANGE = 15
-const BACK_IN = 2
-const BACK_IN_RANGE = 3
 const HEAD_HIDE = 15
 const ENTER_IN = 120
 const EXIT_OUT = 20
@@ -387,8 +380,6 @@ const SCHOOL_RUSH = 85
 const REST = 2
 const REST_RANGE = 3
 const CULL_MARGIN = 300
-const DEBUG_TEXT = 12
-const DEBUG_TEXT_UP = 80
 const SEED = 7731
 const HALF = 0.5
 const GAPE_DY = ((GULLET.y + HINGE.y + (GULLET.x - HINGE.x) * Math.sin(-JAW_OPEN) + (GULLET.y - HINGE.y) * Math.cos(-JAW_OPEN)) * HALF - JOINTS[0].y) * SCALE
@@ -405,20 +396,16 @@ const ANIM_STATE = {
   [MODE.BREATHE]: Anim.STATE.BREATHE,
   [MODE.DIVE]: Anim.STATE.DIVE
 }
-export const COMMAND = { IDLE: 'idle', SLOW: 'slow', FAST: 'fast', SURFACE: 'surface', DIVE: 'dive', TURN: 'turn', AUTO: 'auto' }
 const partsFor = new WeakMap()
 const mistFor = new WeakMap()
 let atlas = null
 let mistCanvas = null
 
 /**
- * Creates the lake's giant (away behind the bed's wall at first; in the
- * lake at once and staying when `stay` is set, as in the giant's dev
- * scene).
+ * Creates the lake's giant (away behind the bed's wall at first).
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
  * @param {Object} cfg.lake - Lake instance (cave-lake.js)
- * @param {boolean} [cfg.stay=false] - Never leave for good (dev scene)
  * @returns {Object} Giant instance
  */
 export function create(cfg) {
@@ -439,15 +426,10 @@ export function create(cfg) {
     reach,
     keep: reach[reach.length - 1] + TRAIL_SPARE,
     anim: Anim.create(mesh.bones.length),
-    stay: Boolean(cfg.stay),
-    locked: false,
-    cmdSpeed: null,
     surfaceX: null,
     mode: MODE.AWAY,
     modeT: 0,
-    awayFor: cfg.stay ? 0 : FIRST_VISIT,
-    returnSide: null,
-    visiting: false,
+    awayFor: FIRST_VISIT,
     stayFor: 0,
     breathIn: BREATH_EVERY,
     breathFor: 0,
@@ -502,9 +484,7 @@ export function create(cfg) {
     a: { x: 0, y: 0 },
     b: { x: 0, y: 0 },
     v: k.vec2(0, 0),
-    mistRgb: getRGB(k, G.mist),
-    debugRgb: getRGB(k, G.debugLine),
-    boneRgbs: G.debugBones.map(hex => getRGB(k, hex))
+    mistRgb: getRGB(k, G.mist)
   }
   inst.fearPts = [inst.snout, inst.joints[ANCHOR], inst.joints[inst.joints.length - 1]]
   inst.body = { pts: inst.joints, up: inst.girthUp, down: inst.girthDown }
@@ -535,7 +515,7 @@ export function onUpdate(inst, ctx, dt = inst.k.dt()) {
   updateBlood(inst, dt)
   if (inst.mode === MODE.AWAY) {
     inst.awayFor -= dt
-    inst.awayFor <= 0 && comeIn(inst, inst.returnSide)
+    inst.awayFor <= 0 && comeIn(inst)
     return
   }
   decide(inst, ctx, dt)
@@ -553,29 +533,6 @@ export function onUpdate(inst, ctx, dt = inst.k.dt()) {
   inst.snoutV.y = (inst.snout.y - sy) / dt
   inst.held ? gulp(inst, ctx, dt) : inst.lunging && bite(inst, ctx)
   openJaw(inst, ctx, dt)
-}
-
-/**
- * A dev command (the giant's dev scene): holds it in a state until AUTO
- * (TURN: through the wall ahead and back the other way).
- * @param {Object} inst - Giant instance
- * @param {string} cmd - COMMAND
- * @param {number} [x] - For SURFACE: where along the lake (world X)
- */
-export function command(inst, cmd, x) {
-  inst.locked = cmd !== COMMAND.AUTO
-  inst.prey = null
-  inst.lunging = false
-  inst.cmdSpeed = cmd === COMMAND.SLOW ? SLOW : cmd === COMMAND.FAST ? FAST : null
-  inst.mode === MODE.AWAY && comeIn(inst, null)
-  if (cmd === COMMAND.IDLE) setMode(inst, MODE.IDLE)
-  if (cmd === COMMAND.SLOW || cmd === COMMAND.FAST || cmd === COMMAND.AUTO) {
-    setMode(inst, MODE.SWIM)
-    pickAhead(inst)
-  }
-  cmd === COMMAND.SURFACE && startSurface(inst, x ?? inst.pos.x)
-  cmd === COMMAND.DIVE && startDive(inst)
-  cmd === COMMAND.TURN && exit(inst, true)
 }
 
 /**
@@ -661,29 +618,17 @@ export function onDrawMist(inst) {
   })
 }
 
-/**
- * Draws the debug overlay: the mesh's triangles, bones, weights and
- * attachments, the back's body, the state.
- * @param {Object} inst - Giant instance
- */
-export function onDrawDebug(inst) {
-  if (inst.mode === MODE.AWAY) return
-  SkinMesh.onDrawDebug(inst.mesh, inst.boneRgbs, inst.debugRgb)
-  const text = `${inst.mode} speed ${Math.round(inst.speed)} pitch ${inst.pitch.toFixed(2)}${inst.locked ? ' (held)' : ''}`
-  inst.k.drawText({ text, pos: inst.k.vec2(inst.pos.x - DEBUG_TEXT_UP, inst.pos.y - DEBUG_TEXT_UP), size: DEBUG_TEXT, color: inst.debugRgb })
-}
 //
-// In from behind a wall (the given side, else either — truly at random,
+// In from behind a wall (either — truly at random,
 // not by its seeded moves, so no one knows where it will come from), at
 // the height of the hollow under the bank there (its body straight behind
 // it, in the hollow's own water — not at the lake's depth, under the
 // hollow's bed, from where its head was thrown up at the wall), head
 // first into the lake, swimming down to the deep water's depth.
 //
-function comeIn(inst, side) {
-  inst.side = side ?? (Math.random() < HALF ? -1 : 1)
+function comeIn(inst) {
+  inst.side = Math.random() < HALF ? -1 : 1
   inst.facing = -inst.side
-  inst.returnSide = null
   const inX = inst.side < 0 ? inst.minX : inst.maxX
   inst.pos.x = inst.side < 0 ? inst.span.x1 - HEAD_HIDE : inst.span.x2 + HEAD_HIDE
   const hollow = headBounds(inst, inst.pos.x, false)
@@ -691,14 +636,11 @@ function comeIn(inst, side) {
   inst.speed = CRUISE
   inst.pitch = 0
   resetTrail(inst)
-  if (!inst.visiting) {
-    inst.visiting = true
-    inst.meals = 0
-    inst.stayFor = STAY + inst.rng() * STAY_RANGE
-    inst.breathIn = BREATH_EVERY + inst.rng() * BREATH_EVERY_RANGE
-  }
+  inst.meals = 0
+  inst.stayFor = STAY + inst.rng() * STAY_RANGE
+  inst.breathIn = BREATH_EVERY + inst.rng() * BREATH_EVERY_RANGE
   setMode(inst, MODE.ENTER)
-  setTarget(inst, inX + inst.facing * ENTER_IN, depthAt(inst, inX, ENTER_DEPTH), inst.cmdSpeed ?? CRUISE)
+  setTarget(inst, inX + inst.facing * ENTER_IN, depthAt(inst, inX, ENTER_DEPTH), CRUISE)
 }
 //
 // A straight trail behind the head (as long as the body and some).
@@ -754,7 +696,7 @@ function decide(inst, ctx, dt) {
     return
   }
   if (roomAhead(inst) <= 0 && mode !== MODE.BREATHE) {
-    exit(inst, inst.stay || inst.locked || (inst.stayFor > 0 && inst.meals < MEALS))
+    exit(inst, inst.stayFor > 0 && inst.meals < MEALS)
     return
   }
   if (mode === MODE.SURFACE || mode === MODE.BREATHE) {
@@ -765,15 +707,10 @@ function decide(inst, ctx, dt) {
     inst.pos.y >= inst.target.y - SURFACE_NEAR && setMode(inst, MODE.SWIM)
     return
   }
-  if (inst.locked) {
-    mode === MODE.SWIM && roam(inst)
-    inst.want = mode === MODE.IDLE ? 0 : inst.want
-    return
-  }
   inst.stayFor -= dt
   inst.breathIn -= dt
   inst.restFor -= dt
-  if (!inst.stay && (inst.stayFor <= 0 || inst.meals >= MEALS) && !inst.lunging) {
+  if ((inst.stayFor <= 0 || inst.meals >= MEALS) && !inst.lunging) {
     exit(inst, false)
     return
   }
@@ -877,7 +814,7 @@ function roam(inst) {
     exit(inst, true)
     return
   }
-  if (!inst.locked && inst.rng() < IDLE_CHANCE) {
+  if (inst.rng() < IDLE_CHANCE) {
     setMode(inst, MODE.IDLE)
     inst.idleFor = IDLE_TIME + inst.rng() * IDLE_TIME_RANGE
     return
@@ -886,7 +823,7 @@ function roam(inst) {
 }
 function pickAhead(inst) {
   const x = inst.pos.x + inst.facing * Math.min(roomAhead(inst), AHEAD + inst.rng() * AHEAD_RANGE)
-  setTarget(inst, x, depthAt(inst, x, inst.rng()), inst.cmdSpeed ?? CRUISE)
+  setTarget(inst, x, depthAt(inst, x, inst.rng()), CRUISE)
 }
 //
 // Lunging: once it has caught up with its prey, half of it in the mouth
@@ -1121,7 +1058,7 @@ function startSurface(inst, x) {
 // Rising until the head is at its breathing height (and swimming on along
 // the surface to its spot if it is not there yet, and on till its body
 // lies level behind it), then breathing — level, puffing, still — as long
-// as it wants; then the dive. Held by a dev command it breathes on.
+// as it wants; then the dive.
 //
 function breathe(inst, ctx, dt) {
   const y = breatheY(inst, inst.pos.x)
@@ -1138,7 +1075,6 @@ function breathe(inst, ctx, dt) {
   }
   setTarget(inst, inst.pos.x + inst.facing * ROAM_ARRIVE, y, 0)
   breath(inst, ctx, dt)
-  if (inst.locked) return
   inst.breathFor -= dt
   inst.breathFor <= 0 && startDive(inst)
 }
@@ -1170,28 +1106,24 @@ function startDive(inst) {
 //
 // Through the wall ahead, by the hollow under the bank there (aiming at
 // its middle HOLLOW_AIM px in from the water's end), until its tail is
-// gone behind it; then away — briefly to come back the other way, or
-// until its next visit.
+// gone behind it; then away till its next visit — at cruising speed when
+// it only ran out of room (`turning`), faster when its visit is over.
 //
-function exit(inst, comeBack) {
+function exit(inst, turning) {
   inst.side = inst.facing
-  inst.returnSide = comeBack ? inst.side : null
   inst.prey = null
   inst.lunging = false
   setMode(inst, MODE.EXIT)
   const x = inst.side < 0 ? inst.span.x1 - G.length * 2 : inst.span.x2 + G.length * 2
   const hollow = headBounds(inst, inst.side < 0 ? inst.span.x1 + HOLLOW_AIM : inst.span.x2 - HOLLOW_AIM, false)
-  setTarget(inst, x, (hollow.top + hollow.bottom) * HALF, inst.cmdSpeed ?? (comeBack ? CRUISE : LEAVE_SPEED))
+  setTarget(inst, x, (hollow.top + hollow.bottom) * HALF, turning ? CRUISE : LEAVE_SPEED)
 }
 function exitOn(inst) {
   const tail = inst.joints[inst.joints.length - 1]
   const gone = inst.side < 0 ? tail.x < inst.span.x1 - EXIT_OUT : tail.x > inst.span.x2 + EXIT_OUT
   if (!gone) return
-  inst.stay || inst.locked || (inst.returnSide = null)
-  const comeBack = inst.returnSide !== null
   setMode(inst, MODE.AWAY)
-  inst.visiting = comeBack
-  inst.awayFor = comeBack ? BACK_IN + inst.rng() * BACK_IN_RANGE : AWAY + inst.rng() * AWAY_RANGE
+  inst.awayFor = AWAY + inst.rng() * AWAY_RANGE
 }
 //
 // The head moving: its pitch turned toward its target along an arc (no

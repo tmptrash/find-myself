@@ -5,7 +5,6 @@ import { set, get } from '../../../utils/progress.js'
 import * as Sound from '../../../utils/sound.js'
 import * as Hearing from '../../../utils/hearing.js'
 import { initTouchInput, isTouchDevice } from '../../../utils/touch-input.js'
-import { hudLeftWorldX } from '../../../utils/fullscreen.js'
 import * as TouchControls from '../../../utils/touch-controls.js'
 import { goToMenuAfterAssets } from '../../../utils/lesson-assets.js'
 import { registerForestNativeTeardown } from '../../../utils/engine-switch.js'
@@ -33,7 +32,6 @@ import {
 } from '../utils/forest-palette.js'
 import {
   applyForestGameplaySharpBake,
-  applyForestHudSharpBake,
   forestDepthBlurRadiusPx
 } from '../utils/forest-focus-depth.js'
 import * as StartBubble from '../components/start-bubble.js'
@@ -89,7 +87,6 @@ import * as Clouds from '../utils/forest-clouds.js'
 import { BUSH_SHEET, loadForestPictureBushes, drawForestPictureBushes } from '../utils/forest-picture-bushes.js'
 import { loadForestStones, forestBuriedStones, forestGroundStones, forestBareStones, forestGroundStoneScale, bakeForestGroundStone, forestLakeBedStones } from '../utils/forest-stones.js'
 import * as ForestFootParticles from '../utils/forest-foot-particles.js'
-import * as FpsCounter from '../../../utils/fps-counter.js'
 import * as ChainBuoy from '../utils/forest-chain-buoy.js'
 import { forestEyeBerryColors } from '../utils/forest-eye-berry.js'
 import * as ChainEyeTramp from '../utils/forest-chain-eye-trampoline.js'
@@ -228,14 +225,6 @@ const LEFT_TREE_FOOT = { x: TREE_X, y: FLOOR_Y }
 // fruit and the hero.
 //
 const LEFT_TREE_PLANTS_Z_BELOW = 1.5
-//
-// Debug FPS readout in the screen's top-left corner, grey: its left edge at
-// FPS_HUD_LEFT_X on desktop; on a touch device it lines up with the corner
-// HUD buttons under it (fullscreen.js).
-//
-const FPS_HUD_LEFT_X = 24
-const FPS_HUD_TOP_Y = 44
-const FPS_HUD_FONT_SCALE = 0.7
 //
 // The water flower stands on the ground line right of the left tree's trunk,
 // its flower hanging back over the trunk so the drop hangs in front of
@@ -710,10 +699,6 @@ const GROUND_PEBBLE_H_MIN = 6
 const GROUND_PEBBLE_H_RANGE = 6
 const GROUND_PEBBLE_SINK = 1
 const GROUND_PEBBLE_SINK_RANGE = 2
-//
-// TEMPORARY: z of the ground line debug draw (over everything)
-//
-const GROUND_LINE_DEBUG_Z = 100000
 //
 // The life eye sits inside the playfield's top-right corner, this far in from
 // both playfield edges so it clears the rounded corner.
@@ -1895,17 +1880,6 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     inst.bittenHero = BittenHero.create(k)
     inst.deathSound = deathSound
     k.add([k.z(BITTEN_HERO_Z), { draw: () => drawForestBittenHero(inst) }])
-    inst.fps = FpsCounter.create({
-      k,
-      topY: FPS_HUD_TOP_Y,
-      postBakeCanvas: applyForestHudSharpBake,
-      fontScale: FPS_HUD_FONT_SCALE,
-      fpsOnly: true,
-      textColor: getRGB(k, FOREST_PAL.fpsHudText),
-      shadow: false
-    })
-    FpsCounter.pinScreenFixed(inst.fps)
-    FpsCounter.layoutAtScreenLeftX(inst.fps, isTouchDevice() ? hudLeftWorldX(k) : FPS_HUD_LEFT_X)
     inst.flowerGrab = FlowerGrab.create({
       k,
       flower: inst.eyeFlower,
@@ -2003,10 +1977,6 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       frontZ: FOREST_FLOOR_FRONT_Z
     })
     ForestFloor.addToGroundLine(inst.forestFloor, groundLine)
-    //
-    // TEMPORARY: red debug draw of the ground line the feet stand on
-    //
-    ForestGroundLine.DEBUG_DRAW && k.add([k.z(GROUND_LINE_DEBUG_Z), { draw() { drawForestGroundLineDebug(inst) } }])
     Hero.setSurfaceRay(heroInst, ForestGroundLine.raycast.bind(null, groundLine))
     inst.grass = ForestGrass.create({
       k,
@@ -4172,13 +4142,6 @@ function copyCanvas(src) {
   canvas.height = src.height
   canvas.getContext('2d').drawImage(src, 0, 0)
   return canvas
-}
-//
-// TEMPORARY: the ground line in red across the visible part of the floor.
-//
-function drawForestGroundLineDebug(inst) {
-  const view = forestCameraViewXRange(inst.k, inst, 0)
-  view && ForestGroundLine.drawDebug(inst.groundLine, inst.k, Math.max(LEFT_MARGIN, view.x1), view.x2)
 }
 //
 // Flat ground line for the centipede. Up is a smaller Y.
@@ -6521,7 +6484,6 @@ function syncForestHeroTrampolinePads(inst, char, heroX, footY) {
 //
 function onUpdate(inst) {
   const k = inst.k
-  inst.fps && FpsCounter.onUpdate(inst.fps)
   syncForestEar(inst)
   inst.zones._sceneRef = inst
   inst.zones._lake && Lake.onUpdate(inst.zones._lake)

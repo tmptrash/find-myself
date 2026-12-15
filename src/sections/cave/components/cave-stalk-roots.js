@@ -133,7 +133,7 @@ const FEEDS = { hall: 'depths', depths: 'trunk', corridor: 'passage', passage: '
 // nothing FADE.near px off it, eased over FADE.steps stops).
 //
 const ROOT_GLOW = 1
-const NET_GLOW = 0.5
+const NET_GLOW = 0.28
 const FADE = { groups: [DRIES.SHOOTERS], near: 36, far: 340, steps: 8 }
 const ROOT_BREATH = 0.3
 const ROOT_HZ = 0.18

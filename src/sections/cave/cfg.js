@@ -18,7 +18,6 @@ export const CAVE_CFG = {
     swarm: '#ffd860',           // The lantern mushroom's fireflies, warm yellow
     swarmCore: '#fff3c0',
     rootLight: '#d8b06a',       // Daylight spilling in through the roots' hole
-    fps: '#ffffff',             // FPS readout
     //
     // The drops falling from the holes the upper lake's channels come out
     // of (cave-drip.js): the drop and its splash, its glint.
@@ -32,7 +31,6 @@ export const CAVE_CFG = {
     // The slug's slime trail on the soil (cave-slug.js): a faint wet sheen.
     //
     slime: '#d6e8e2',
-    devSoil: '#4a3226',         // The slug's dev scene (slug-dev.js): its test floors
     //
     // The sand on the beds under water (cave-sand.js: the upper lake's, the
     // pool's), seen through the water: a muted ochre, its lit crest and its
@@ -783,9 +781,7 @@ export const CAVE_CFG = {
     gape: '#8a3a46',
     tooth: '#eee3c4',
     toothEdge: '#3a2a1c',
-    blood: '#b3202c',
-    debugLine: '#ffffff',
-    debugBones: ['#ff5a5a', '#ffb347', '#ffe066', '#7ddc6e', '#4fc3f7', '#9575cd', '#f06292']
+    blood: '#b3202c'
   },
   //
   // The burrows' living world (cave-eco.js): the corridor under the lake

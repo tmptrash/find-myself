@@ -1007,6 +1007,24 @@ export function clearNewtsAt(inst, x, y, r) {
 }
 
 /**
+ * Every newt, woodlouse and aphid out in the cave (the layers panel's
+ * hidden ones not), told to `visit` with its kind (KINDS) and where it is
+ * (a newt's middle; `visit` reads it at once: the point is reused).
+ * @param {Object} inst - The world
+ * @param {(animal: Object, kind: string, x: number, y: number) => void} visit - Told of each
+ */
+export function forEachAbout(inst, visit) {
+  for (let i = 0; i < inst.newts.length && inst.shown.blindNewt; i++) {
+    const newt = inst.newts[i]
+    if (!Newt.isAbout(newt)) continue
+    const at = Newt.middleOf(newt, inst.spot)
+    visit(newt, KINDS.BLIND_NEWT, at.x, at.y)
+  }
+  for (let i = 0; i < inst.lice.length && inst.shown.louse; i++) Woodlouse.isAbout(inst.lice[i]) && visit(inst.lice[i], KINDS.LOUSE, inst.lice[i].x, inst.lice[i].y)
+  for (let i = 0; i < inst.aphids.length && inst.shown.glowAphid; i++) inst.aphids[i].live && visit(inst.aphids[i], KINDS.GLOW_APHID, inst.aphids[i].x, inst.aphids[i].y)
+}
+
+/**
  * How much the newts and the woodlice out in the cave within r px of a
  * point move (their paces together, px/s; the layers panel's hidden ones
  * not).

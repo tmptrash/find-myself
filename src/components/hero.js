@@ -94,7 +94,6 @@ const MIN_AIR_TIME_FOR_JUMP = 0.06
 // than LAND_UNFOLD_MIN_RISE px just snaps.
 //
 const JUMP_FRAME_COUNT = HeroPicture.JUMP_FRAME_COUNT
-export const HERO_JUMP_FRAME_COUNT = JUMP_FRAME_COUNT
 
 const LAND_SNAP_FRAMES = 2
 const NO_SHIFT = { x: 0, y: 0 }

@@ -213,21 +213,22 @@ const RUSTLE_LOUD_VARY = 0.3
 const RUSTLE_VOICES = 6
 const RUSTLE_FLOOR = 0.03
 //
-// A newt's foot is heavier than a runner's: a deep soft thud (under
-// NEWT_STEP_LP Hz, NEWT_STEP_THUD_TIME s) with a duller rustle over it
-// (NEWT_STEP_BAND Hz, NEWT_STEP_RUSTLE_SHARE as loud) and its grit lower
-// (NEWT_STEP_GRAIN_BAND) — as quick as a rustle; NEWT_STEP_GAIN loud for
-// a newt going NEWT_STEP_FAST px/s or faster, a slow step NEWT_STEP_SOFT
-// of that.
+// A newt's foot is a soft padded pat: a low muffled thud (under
+// NEWT_STEP_LP Hz, NEWT_STEP_THUD_TIME s) with a faint dull rustle over
+// it (NEWT_STEP_BAND Hz, NEWT_STEP_RUSTLE_SHARE as loud) and hardly any
+// grit (NEWT_STEP_GRAIN_BAND, NEWT_STEP_GRAIN_SHARE of a rustle's) — no
+// click to it; NEWT_STEP_GAIN loud for a newt going NEWT_STEP_FAST px/s
+// or faster, a slow step NEWT_STEP_SOFT of that.
 //
-const NEWT_STEP_GAIN = 0.1
+const NEWT_STEP_GAIN = 0.065
 const NEWT_STEP_SOFT = 0.45
 const NEWT_STEP_FAST = 280
-const NEWT_STEP_LP = 190
-const NEWT_STEP_THUD_TIME = 0.07
-const NEWT_STEP_BAND = 1300
-const NEWT_STEP_RUSTLE_SHARE = 0.45
-const NEWT_STEP_GRAIN_BAND = 2600
+const NEWT_STEP_LP = 150
+const NEWT_STEP_THUD_TIME = 0.09
+const NEWT_STEP_BAND = 900
+const NEWT_STEP_RUSTLE_SHARE = 0.2
+const NEWT_STEP_GRAIN_BAND = 1800
+const NEWT_STEP_GRAIN_SHARE = 0.35
 //
 // A thorn shooter withering (cave-thorn-shooter.js): a dry papery sigh — a
 // band of noise sinking from WITHER_SIGH_FROM to WITHER_SIGH_TO Hz (Q
@@ -984,8 +985,8 @@ export function playHopLand(inst, near) {
 }
 
 /**
- * A newt's footfall on the soil: deeper than a runner's rustle, as quick,
- * louder the faster it goes (see NEWT_STEP_GAIN).
+ * A newt's footfall on the soil: a soft padded pat, louder the faster it
+ * goes (see NEWT_STEP_GAIN).
  * @param {Object} inst - Cave sound instance
  * @param {number} near - 1 by the hero, falling off with distance
  * @param {number} speed - How fast the newt goes (px/s)
@@ -998,7 +999,7 @@ export function playNewtStep(inst, near, speed) {
   const gain = NEWT_STEP_GAIN * near * loud * vary(RUSTLE_LOUD_VARY)
   softBurst(inst, inst.brown, at, 'lowpass', NEWT_STEP_LP * pitch, 1, NEWT_STEP_THUD_TIME, gain)
   softBurst(inst, inst.white, at, 'bandpass', NEWT_STEP_BAND * pitch, RUSTLE_Q, RUSTLE_TIME, gain * NEWT_STEP_RUSTLE_SHARE)
-  for (let i = 0; i < RUSTLE_GRAINS; i++) burst(inst, at + Math.random() * RUSTLE_GRAIN_SPREAD, 'bandpass', NEWT_STEP_GRAIN_BAND * pitch * (1 + Math.random() * HALF), RUSTLE_GRAIN_TIME, gain * RUSTLE_GRAIN_SHARE, inst.out)
+  for (let i = 0; i < RUSTLE_GRAINS; i++) burst(inst, at + Math.random() * RUSTLE_GRAIN_SPREAD, 'bandpass', NEWT_STEP_GRAIN_BAND * pitch * (1 + Math.random() * HALF), RUSTLE_GRAIN_TIME, gain * RUSTLE_GRAIN_SHARE * NEWT_STEP_GRAIN_SHARE, inst.out)
 }
 
 /**

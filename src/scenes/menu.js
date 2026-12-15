@@ -389,6 +389,11 @@ const menuPrewarmedSize = new WeakMap()
 //
 const menuPrewarming = new WeakMap()
 const menuArtLoads = new WeakMap()
+//
+// The menu whose sounds are heard on under the loader on the way into a
+// level, till the level shows (leaveForLevel).
+//
+let heardMenu = null
 const MENU_LEAVE_BG_HEX = '#1A1A1A'
 //
 // The menu shows all at once: a solid cover (the leave cover's colour)
@@ -413,6 +418,7 @@ export function sceneMenu(k) {
     // Native-resolution engine: every layout value comes from the live window.
     //
     recomputeMenuBgLayout(k.width(), k.height())
+    endHeardMenu()
     if (k.transitionCleanup) {
       try { k.transitionCleanup() } catch (_) { /* stale cleanup */ }
       k.transitionCleanup = null
@@ -465,6 +471,8 @@ export function sceneMenu(k) {
       continueOnNo: false,
       isLeavingScene: false,
       snap: null,
+      keeper: null,
+      entered: false,
       sceneReady: false,
       bgOpacity: { [BACKDROP_FOREST]: 0, [BACKDROP_CAVE]: 0, [BACKDROP_NIGHT]: 0, [BACKDROP_MYSTERY]: 0 },
       panelCave: 0,
@@ -878,12 +886,40 @@ function leaveForLevel(inst, section, lesson) {
   beginMenuSceneLeave(inst)
   inst.snap = { section, lesson, asked: false }
 }
+//
+// The backdrop's frame is through: kept for the loader, and the way into
+// the level starts, the menu's sounds heard on (eased by a keeper that
+// stays through the scene change) till the level shows.
+//
 function snapBackdrop(inst) {
-  const { section, lesson } = inst.snap
-  BootLoader.setLevelBackdrop(section, inst.k.canvas)
+  const { k, snap } = inst
+  BootLoader.setLevelBackdrop(snap.section, k.canvas)
   inst.snap = null
+  endHeardMenu()
+  heardMenu = inst
+  inst.keeper = k.add([k.stay(), { update: () => updateMenuMusic(inst, k.dt()) }])
+  inst.keeper.on('sceneEnter', () => (inst.entered = true))
+  BootLoader.setHideWatcher(() => onLoaderHidden(inst))
+  showTransitionToLevel(k, snap.lesson, { keepSound: true })
+}
+//
+// The loader went: once the level's scene has come in, the level shows —
+// the menu's sounds stop.
+//
+function onLoaderHidden(inst) {
+  inst.entered && endHeardMenu()
+}
+//
+// The menu's sounds heard on under the loader (see snapBackdrop) stop —
+// the level shows, or the menu is back (Esc under the loader).
+//
+function endHeardMenu() {
+  const inst = heardMenu
+  if (!inst) return
+  heardMenu = null
+  BootLoader.setHideWatcher(null)
   stopMenuLoops(inst.music, inst.sound, inst.caveSound)
-  showTransitionToLevel(inst.k, lesson)
+  inst.keeper.exists() && inst.keeper.destroy()
 }
 //
 // True for the second hearing of one key press (see MENU_KEY_REPEAT_GUARD).
@@ -1467,7 +1503,7 @@ function onMenuLeave(inst) {
   inst.pointerCancel?.cancel()
   inst.mouseCancel?.()
   CanvasBackdrop.clearCanvasBackdrop(inst.k)
-  stopMenuLoops(inst.music, inst.sound, inst.caveSound)
+  heardMenu === inst || stopMenuLoops(inst.music, inst.sound, inst.caveSound)
   inst.heroInst.character.destroy()
 }
 //

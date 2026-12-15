@@ -1,5 +1,4 @@
 import * as Darkness from '../../../utils/darkness.js'
-import * as NoMouse from '../../../utils/no-mouse.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Layout from '../utils/cave-layout.js'
 import * as Surface from '../utils/cave-surface.js'
@@ -21,12 +20,7 @@ import * as Surface from '../utils/cave-surface.js'
 //   lit, the dark round it the deeper the farther from them, up to the
 //   ledges over them and on to the left (one wide lamp a stretch: as cheap
 //   as a few more aphids);
-// - the level's own lamps (cfg.lamps: the glowing mushrooms on the prong);
-// - for trying it out (`?darklight=1` in the URL only; the game takes no
-//   mouse otherwise): a light as an aphid's (TEST_REACH, TEST_POWER) going
-//   to and fro along the corridor TEST_LIFT px over its floor between
-//   TEST_FROM and TEST_TO at TEST_SPEED px/s, a click leaving another one
-//   where it is, CLEAR_KEY taking those away again.
+// - the level's own lamps (cfg.lamps: the glowing mushrooms on the prong).
 // The still things' shadows come in two groups (STILL_GROUP), each shown
 // or hidden as one: the plants', the stones'.
 //
@@ -40,14 +34,6 @@ const GLOW_REACH = 900
 const GLOW_POWER = 0.05
 const GLOW_LIFT = 30
 const HALF = 0.5
-const TEST_REACH = 240
-const TEST_POWER = 1.4
-const TEST_FLICKER = 0.12
-const TEST_LIFT = 40
-const TEST_FROM = 380
-const TEST_TO = 2860
-const TEST_SPEED = 70
-const CLEAR_KEY = 'k'
 //
 // The upper lake is seen in the dark: in its water (Layout.UPPER_LAKE)
 // LAKE_LIT of the dark is gone — all of it —, easing over LAKE_SOFT px out
@@ -75,9 +61,6 @@ const SEEP_FADE = 190
 const EDGE_DX = 2
 const LAKE_DEEPEST = Math.max(...Layout.UPPER_LAKE.bed.map(knot => knot[1]))
 const edges = new Map()
-const URL_FLAG = 'darklight'
-const FLAG_ON = '1'
-const FLOOR = Layout.PLATFORMS.find(p => p.id === 'passage')
 const C = CAVE_CFG.dark
 const D = Layout.DARK
 //
@@ -141,10 +124,6 @@ export function create(cfg) {
     lamps: (cfg.lamps ?? []).map(lamp => Darkness.makeLight(lamp)),
     glows: [],
     bins: Array.from({ length: BINS }, () => ({ n: 0, x: 0, y: 0 })),
-    test: null,
-    testWay: 1,
-    dropped: [],
-    stopPress: null,
     isShown: cfg.isShown ?? null,
     dark: null
   }
@@ -162,7 +141,6 @@ export function create(cfg) {
     showEdge: cfg.showEdge,
     isShown: cfg.isShown
   })
-  new URLSearchParams(window.location.search).get(URL_FLAG) === FLAG_ON && startTest(inst)
   return inst
 }
 
@@ -177,17 +155,9 @@ export function lightAt(inst, x, y) {
   return inst.isShown && !inst.isShown() ? 1 : Darkness.lightAt(inst.dark, x, y)
 }
 
-/**
- * The level gone: what it listened to let go of.
- * @param {Object} inst - Dark inst
- */
-export function destroy(inst) {
-  inst.stopPress?.()
-  inst.stopPress = null
-}
 //
 // The lights it keeps this frame: one for every glowing aphid (kept in a
-// pool, one a slot), the one going along the corridor while trying it out.
+// pool, one a slot), the aphids' far glows and the level's lamps.
 //
 function lightsOf(inst) {
   const lit = inst.lit
@@ -196,7 +166,6 @@ function lightsOf(inst) {
   for (let i = 0; i < aphids.length; i++) aphids[i].live && lit.push(aphidLight(inst, lit.length, aphids[i]))
   glowsOf(inst, aphids)
   inst.lamps.forEach(lamp => lit.push(lamp))
-  inst.test && lit.push(inst.test)
   return lit
 }
 //
@@ -249,40 +218,6 @@ function placed(light, x, y) {
   light.y = y
   return light
 }
-//
-// Trying it out (see the header): the light going along the corridor,
-// the clicks and the key.
-//
-function startTest(inst) {
-  inst.test = Darkness.makeLight({ x: TEST_FROM, y: 0, r: TEST_REACH, power: TEST_POWER, color: C.aphid, flicker: TEST_FLICKER })
-  inst.stopPress = NoMouse.onMousePress(at => dropTest(inst, at))
-  inst.k.onKeyPress(CLEAR_KEY, () => clearTest(inst))
-  inst.k.onUpdate(() => moveTest(inst))
-}
-function moveTest(inst) {
-  const light = inst.test
-  light.x += inst.testWay * TEST_SPEED * inst.k.dt()
-  light.x > TEST_TO && (inst.testWay = -1)
-  light.x < TEST_FROM && (inst.testWay = 1)
-  light.y = Layout.topAt(FLOOR, light.x) - TEST_LIFT
-}
-//
-// A click (page px) leaves a light where it is in the world.
-//
-function dropTest(inst, at) {
-  const k = inst.k
-  const box = k.canvas.getBoundingClientRect()
-  const world = k.toWorld(k.vec2((at.x - box.left) * k.width() / box.width, (at.y - box.top) * k.height() / box.height))
-  const light = Darkness.makeLight({ x: world.x, y: world.y, r: TEST_REACH, power: TEST_POWER, color: C.aphid, flicker: TEST_FLICKER })
-  inst.dropped.push(Darkness.addLight(inst.dark, light))
-}
-function clearTest(inst) {
-  inst.dropped.forEach(light => Darkness.removeLight(inst.dark, light))
-  inst.dropped.length = 0
-}
-//
-// 0 at `from`, 1 at `to` (either way), eased between them.
-//
 //
 // How much of the dark the upper lake's own glow takes away at a point
 // (see LAKE_LIT): all of LAKE_LIT in its water, easing over LAKE_SOFT px

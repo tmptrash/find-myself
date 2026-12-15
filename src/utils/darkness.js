@@ -377,7 +377,6 @@ export function create(cfg) {
     getView: cfg.getView,
     isShown: cfg.isShown ?? null,
     edge: cfg.edge ? { color: k.rgb(...parseHex(cfg.edge)), p1: k.vec2(0, 0), p2: k.vec2(0, 0), shown: cfg.showEdge ?? null } : null,
-    added: [],
     picked: [],
     shadeList: Array.from({ length: MAX_SHADES * LIST_ROOM }, () => ({ ax: 0, ay: 0, bx: 0, by: 0, r: 0, foot: null, x: null, tall: null, late: false })),
     shadeGroups: Array.from({ length: MAX_SHADES * LIST_ROOM }, () => ({ from: 0, to: 0, d: 0, late: false })),
@@ -453,13 +452,13 @@ export function lightAt(inst, x, y) {
   const at = (j * field.w + i) * RGBA
   const vis = inst.near + (inst.far - inst.near) * field.data[at + 1] / BYTE_MAX
   const t = inst.k.time()
-  const lit = litBy(inst.lights ? inst.lights() : [], x, y, t) + litBy(inst.added, x, y, t)
+  const lit = litBy(inst.lights ? inst.lights() : [], x, y, t)
   return 1 - field.data[at] / BYTE_MAX * (1 - vis) * Math.exp(-lit)
 }
 
 /**
- * A light for a dark area: added to it (addLight), or kept by the level
- * and given each frame (cfg.lights). Move it by its x and y; its power
+ * A light for a dark area, kept by the level and given each frame
+ * (cfg.lights). Move it by its x and y; its power
  * may change too.
  * @param {Object} cfg
  * @param {number} cfg.x - World X
@@ -474,27 +473,6 @@ export function lightAt(inst, x, y) {
 export function makeLight(cfg) {
   const [r, g, b] = parseHex(cfg.color)
   return { x: cfg.x, y: cfg.y, r: cfg.r, power: cfg.power, color: [r / BYTE_MAX, g / BYTE_MAX, b / BYTE_MAX], flicker: cfg.flicker ?? 0, seed: cfg.seed ?? Math.random() * TAU }
-}
-
-/**
- * Adds a light to the area (it shines there till it is removed).
- * @param {Object} inst - Darkness inst
- * @param {Object} light - From makeLight
- * @returns {Object} The light
- */
-export function addLight(inst, light) {
-  inst.added.includes(light) || inst.added.push(light)
-  return light
-}
-
-/**
- * Takes a light added to the area away.
- * @param {Object} inst - Darkness inst
- * @param {Object} light - One added (addLight)
- */
-export function removeLight(inst, light) {
-  const i = inst.added.indexOf(light)
-  i >= 0 && inst.added.splice(i, 1)
 }
 
 /**
@@ -904,7 +882,7 @@ function litBy(list, x, y, t) {
   return lit
 }
 //
-// The lights shining into the view (the level's and those added), the
+// The lights shining into the view (the level's), the
 // nearest its middle first, flickering, into the batches' slots (their
 // framebuffer rect in the map's coordinates: qx, qy, qw, qh); how many
 // batches hold any.
@@ -913,7 +891,6 @@ function setLights(inst, view, tex, qx, qy, qw, qh) {
   const picked = inst.picked
   picked.length = 0
   inst.lights && pickLights(picked, inst.lights(), view)
-  pickLights(picked, inst.added, view)
   const most = BATCH * MAX_BATCHES
   nearestFirst(picked, Math.min(picked.length, most), (view.left + view.right) * HALF, (view.top + view.bottom) * HALF)
   const n = Math.min(picked.length, most)

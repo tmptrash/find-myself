@@ -25,10 +25,6 @@ import { vecLen } from './helper.js'
 // the anchor joint, as painted (no turn). The pose maps local to world:
 // placed at a point, mirrored when facing the other way than painted.
 //
-const DEBUG_LINE = 1
-const DEBUG_JOINT_R = 3
-const DEBUG_VERTEX_R = 1.5
-const DEBUG_ALPHA = 0.6
 const EPS = 1e-6
 const HALF = 0.5
 const STRETCH_MIN = 0.05
@@ -196,49 +192,6 @@ export function onDraw(inst, tex, quad, opts = {}) {
   })
 }
 
-/**
- * Draws the mesh's debug overlay: triangles, the bones and joints, each
- * vertex coloured by its main bone, the attachments' anchors.
- * @param {Object} inst - Mesh instance
- * @param {Array<Object>} boneColors - Kaplay colors, one per bone
- * @param {Object} lineColor - Kaplay color of the triangles
- */
-export function onDrawDebug(inst, boneColors, lineColor) {
-  const k = inst.k
-  const { pts, indices } = inst
-  for (let t = 0; t < indices.length; t += 3) {
-    const a = pts[indices[t]]
-    const b = pts[indices[t + 1]]
-    const c = pts[indices[t + 2]]
-    k.drawLines({ pts: [a, b, c, a], width: DEBUG_LINE, color: lineColor, opacity: DEBUG_ALPHA })
-  }
-  pts.forEach((p, i) => {
-    const bind = inst.bind[i]
-    k.drawCircle({ pos: p, radius: DEBUG_VERTEX_R, color: boneColors[bind.w0 >= bind.w1 ? bind.b0 : bind.b1] })
-  })
-  const world = inst.pose.joints.map(j => toWorld(inst, j, k.vec2(0, 0)))
-  world.slice(0, -1).forEach((a, i) => k.drawLine({ p1: a, p2: world[i + 1], width: DEBUG_JOINT_R, color: boneColors[i] }))
-  world.forEach(p => k.drawCircle({ pos: p, radius: DEBUG_JOINT_R, color: lineColor }))
-  inst.attachments.forEach((a, i) => {
-    const out = k.vec2(0, 0)
-    skinInto(inst, a.anchor, bindOf(inst, a.anchor), out)
-    k.drawCircle({ pos: out, radius: DEBUG_JOINT_R, color: boneColors[i % boneColors.length], outline: { width: DEBUG_LINE, color: lineColor } })
-  })
-}
-
-/**
- * The world point of a local point under the current placement.
- * @param {Object} inst - Mesh instance
- * @param {{x: number, y: number}} local - Local point
- * @param {{x: number, y: number}} out - Written
- * @returns {{x: number, y: number}} out
- */
-export function toWorld(inst, local, out) {
-  const p = inst.pose
-  out.x = p.x + (p.mirrored ? -local.x : local.x)
-  out.y = p.y + local.y
-  return out
-}
 //
 // A picture point (px) in local coordinates: scaled, from the anchor
 // joint.

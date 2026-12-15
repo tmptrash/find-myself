@@ -4,17 +4,14 @@ import * as Hero from '../../../components/hero.js'
 import * as LevelIndicator from '../../../components/lesson-indicator.js'
 import { EYE_ART, hasPicture, loadPictures } from '../../../utils/eye-hud.js'
 import * as Sound from '../../../utils/sound.js'
-import * as FpsCounter from '../../../utils/fps-counter.js'
 import * as CanvasBackdrop from '../../../utils/canvas-backdrop.js'
 import * as TouchControls from '../../../utils/touch-controls.js'
 import { set, get } from '../../../utils/progress.js'
-import { initTouchInput, isTouchDevice } from '../../../utils/touch-input.js'
-import { hudLeftWorldX } from '../../../utils/fullscreen.js'
+import { initTouchInput } from '../../../utils/touch-input.js'
 import { goToMenuAfterAssets } from '../../../utils/lesson-assets.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { registerNativeTeardown } from '../../../utils/engine-switch.js'
 import { bindBackToMenuKeys, releaseGamePhysicalKeys, getRGB, isAnyKeyDown } from '../../../utils/helper.js'
-import { applyForestHudSharpBake } from '../../forest/utils/forest-focus-depth.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Lantern from '../components/cave-lantern.js'
 import * as Slug from '../components/cave-slug.js'
@@ -526,8 +523,7 @@ const HERO_HIDE = 90
 const HOPPER_GLOW = 0.12
 const HOPPER_GLOW_LEAST = 0.02
 const Z_FRAME = CFG.visual.zIndex.ui - 1
-const Z_GIANT_DEBUG = Z_FRAME - 1
-const Z_RAY = Z_GIANT_DEBUG
+const Z_RAY = Z_FRAME - 1
 const Z_LAYERS = Z_FRAME - 2
 //
 // The hero squeezed or bitten is drawn by components/bitten-hero.js (how
@@ -700,6 +696,22 @@ const PACE_SNAP = 60
 const STEP_THUMP = 0.6
 const LAND_THUMP = 1
 const HERO_TOUCH_R = 12
+//
+// What brushes the plants in front of the hero (Front.onUpdate): his body
+// and every animal's out in the cave, each a box round its point (BRUSH:
+// `half` px either side, `up` px over and `down` px under it — the hero's
+// point his feet) and its pace, read off how far it went since the last
+// frame (none past PACE_SNAP: put elsewhere at once).
+//
+const BRUSH = {
+  hero: { half: 14, up: 70, down: 0 },
+  [Eco.KINDS.BLIND_NEWT]: { half: 22, up: 10, down: 14 },
+  [Eco.KINDS.LOUSE]: { half: 14, up: 9, down: 10 },
+  [Eco.KINDS.GLOW_APHID]: { half: 4, up: 4, down: 4 },
+  hopper: { half: 16, up: 16, down: 24 },
+  runner: { half: 30, up: 40, down: 60 },
+  climber: { half: 30, up: 30, down: 40 }
+}
 const LOUSE_TOUCH_R = 14
 const NEWT_TOUCH_R = 8
 //
@@ -736,20 +748,6 @@ const RESPAWN_EDGE = 40
 const RESPAWN_STEP = 20
 const RESPAWN_SEARCH = 600
 const RESPAWN_DRY_STEP = 20
-//
-// The giant's dev scene: keys holding it in a state (the hero's x for a
-// surfacing under him), one to let it be, one toggling its debug overlay.
-//
-const GIANT_DEV_KEYS = {
-  1: Giant.COMMAND.IDLE,
-  2: Giant.COMMAND.SLOW,
-  3: Giant.COMMAND.FAST,
-  4: Giant.COMMAND.SURFACE,
-  5: Giant.COMMAND.DIVE,
-  6: Giant.COMMAND.TURN,
-  0: Giant.COMMAND.AUTO
-}
-const GIANT_DEBUG_KEY = 'g'
 //
 // Static bodies: only the walls (they reach above the world so the entry
 // fall is framed). The platforms are walked on their own top (cave-ground.js): a
@@ -926,18 +924,11 @@ const TAU = Math.PI * 2
 //
 const FIREFLY_PAD = 10
 //
-// FPS readout over the top-left of the screen (like the forest's; on touch
-// devices lined up with the fullscreen / back buttons).
-//
-const FPS_LEFT_X = 24
-const FPS_TOP_Y = 44
-//
 // The cave's watching eye (cave0/eye_line.png) in the window's top right
 // corner, EYE_INSET px off its edges: it follows the hero with its pupil
 // and blinks now and then, as the forest's does.
 //
 const EYE_INSET = 24
-const FPS_FONT_SCALE = 0.7
 //
 // The hero bounced off the dry mushroom: its crumbs and dust first, its
 // fireflies coming out of its holes SWARM_DELAY s later.
@@ -1015,10 +1006,8 @@ const CONTROLS_OPACITY = 0.6
  * sheets and its eye's picture are in; on a slow line that takes a while,
  * and whoever entered the scene keeps the loader up till then: whenBuilt).
  * @param {Object} k - Kaplay instance
- * @param {Object} [opts]
- * @param {boolean} [opts.giantDev=false] - The giant's dev scene: the giant stays in the lake, keys drive its states, its debug overlay toggles
  */
-export function create(k, opts = {}) {
+export function create(k) {
   set(KEY_LAST_LESSON, SCENE_NAME)
   get(KEY_REACHED, false) || set(KEY_REACHED, true)
   CanvasBackdrop.applyCanvasBackdrop(k, CAVE_CFG.colors.frame)
@@ -1026,8 +1015,8 @@ export function create(k, opts = {}) {
   entry = mine
   k.onSceneLeave(() => leftEntry(mine))
   const ready = Atlas.isLoaded() && hasPicture(EYE_ART.CAVE)
-  ready && build(k, opts)
-  built = ready ? Promise.resolve() : Promise.all([Atlas.load(), EyeRootsArt.load(), loadPictures([EYE_ART.CAVE]), DreamBubble.load(DREAM_URL)]).then(() => entry === mine && inFrame(k, () => build(k, opts)), err => entry === mine && inFrame(k, () => failed(err)))
+  ready && build(k)
+  built = ready ? Promise.resolve() : Promise.all([Atlas.load(), EyeRootsArt.load(), loadPictures([EYE_ART.CAVE]), DreamBubble.load(DREAM_URL)]).then(() => entry === mine && inFrame(k, () => build(k)), err => entry === mine && inFrame(k, () => failed(err)))
 }
 
 /**
@@ -1066,7 +1055,7 @@ function failed(err) {
 //
 // Every part of the level, then its update and draw passes.
 //
-function build(k, opts) {
+function build(k) {
   k.setGravity(CFG.game.gravity)
   const view = View.create(k)
   const sfx = Sound.create()
@@ -1076,10 +1065,9 @@ function build(k, opts) {
   const lake = CaveLake.create(k)
   const pads = Pads.create({ k, lake })
   Glow.create(k)
-  const kept = opts.giantDev ? null : keptInhabitants()
+  const kept = keptInhabitants()
   const inst = {
     k,
-    keeps: !opts.giantDev,
     gone: false,
     view,
     sfx,
@@ -1107,7 +1095,7 @@ function build(k, opts) {
     fishMouths: [],
     bridge: null,
     fish: Fish.createAll(k, lake, kept?.fish),
-    giant: Giant.create({ k, lake, stay: Boolean(opts.giantDev) }),
+    giant: Giant.create({ k, lake }),
     lurker: Lurker.create({ k, lake }),
     pads,
     trumpet: Trumpet.create({ k, lake }),
@@ -1118,7 +1106,6 @@ function build(k, opts) {
     unseenFor: 0,
     callAfter: CALL_AFTER,
     callSpots: null,
-    giantDebug: false,
     fishCtx: null,
     runnerFood: null,
     lakeSky: null,
@@ -1158,6 +1145,8 @@ function build(k, opts) {
     heroWas: { x: 0, y: 0, ok: false },
     haggyWas: { x: 0, y: 0, ok: false },
     heroPace: 0,
+    brushers: [],
+    brushSlots: new WeakMap(),
     haggyPace: 0,
     graceUntil: 0,
     rightBank: false,
@@ -1235,7 +1224,6 @@ function build(k, opts) {
     ecoNow: { hero: null, beast: null, view: { left: 0, top: 0, right: 0, bottom: 0 } },
     ecoHero: { x: 0, y: 0, feet: 0, vx: 0, grounded: false, on: undefined, prey: false },
     heroLastX: null,
-    fps: null,
     lifeEye: null
   }
   inst.eco = Eco.create({ k, runners: inst.runners, stakes: Stakes.span(), onFight: (x, y) => onNewtFight(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y, fromX) => onNewtBiteHero(inst, y, fromX), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength) => onNewtCrunch(inst, x, y, strength), kept: kept?.eco, wayOpen: get(KEY_GUARD_BLIND, false), pitGnawed: inst.pitDry, onGnawed: () => onPitGnawed(inst), onBite: (x, y) => onPitBite(inst, x, y), onGnaw: (x, y) => onPitGnaw(inst, x, y), onChew: (x, y) => onPitChew(inst, x, y) })
@@ -1349,7 +1337,6 @@ function build(k, opts) {
   addDrawLayers(inst)
   k.onUpdate(() => onUpdate(inst))
   bindLeave(inst)
-  opts.giantDev && bindGiantDev(inst)
   //
   // Once every picture of the level is baked (some only on their first
   // draw), what they were baked from goes.
@@ -1394,7 +1381,7 @@ function onUpdate(inst) {
   updatePit(inst)
   shows(inst, Layers.LAYER.SLUG) && Slug.onUpdate(inst.slug, k.dt(), slugHero(inst))
   slugOntoEye(inst)
-  Front.onUpdate(inst.front, slugHero(inst), k.dt())
+  Front.onUpdate(inst.front, brushersOf(inst), k.dt())
   Drip.onUpdate(inst.drip, k.dt())
   Layers.onUpdate(inst.layers)
   const focus = heroFocus(inst)
@@ -1402,7 +1389,6 @@ function onUpdate(inst) {
   View.follow(inst.view, focus.x, focus.y, focus.vy, focus.grounded)
   View.worldRect(inst.view, inst.drawView)
   inst.lakeSeen = overlapsRect(inst.drawView, inst.lakeBox)
-  inst.fps && FpsCounter.onUpdate(inst.fps)
 }
 //
 // The lake's life — its water, fish, giant, lurker, trumpeter, pads,
@@ -3660,6 +3646,34 @@ function slugLanding(x, y1, y2) {
   return hit ? { support: hit.platform, y: Platform.surfaceAt(hit.platform, x) } : null
 }
 //
+// The hero and the animals out in the cave as they brush the plants (see
+// BRUSH): each one's slot (kept, keyed by it) placed anew.
+//
+function brushersOf(inst) {
+  const dt = inst.k.dt()
+  const out = inst.brushers
+  out.length = 0
+  const char = inst.heroInst?.character
+  heroPos(inst) && out.push(placeBrusher(inst, inst.heroInst, BRUSH.hero, char.pos.x, char.pos.y + Layout.HERO_FEET_DY, dt))
+  Eco.forEachAbout(inst.eco, (animal, kind, x, y) => out.push(placeBrusher(inst, animal, BRUSH[kind], x, y, dt)))
+  for (let i = 0; i < inst.hoppers.length; i++) Hopper.isAbout(inst.hoppers[i]) && out.push(placeBrusher(inst, inst.hoppers[i], BRUSH.hopper, inst.hoppers[i].x, inst.hoppers[i].y, dt))
+  for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) Runner.isAbout(inst.runners[i]) && out.push(placeBrusher(inst, inst.runners[i], BRUSH.runner, inst.runners[i].pos.x, inst.runners[i].pos.y, dt))
+  inst.haggy.visible && shows(inst, Layers.LAYER.HAGGY) && out.push(placeBrusher(inst, inst.haggy, BRUSH.climber, inst.haggy.body.x, inst.haggy.body.y, dt))
+  return out
+}
+function placeBrusher(inst, key, box, x, y, dt) {
+  inst.brushSlots.has(key) || inst.brushSlots.set(key, { x1: 0, x2: 0, y1: 0, y2: 0, vx: 0, px: x })
+  const slot = inst.brushSlots.get(key)
+  const dx = x - slot.px
+  slot.vx = dt > 0 && Math.abs(dx) <= PACE_SNAP ? dx / dt : 0
+  slot.px = x
+  slot.x1 = x - box.half
+  slot.x2 = x + box.half
+  slot.y1 = y - box.up
+  slot.y2 = y + box.down
+  return slot
+}
+//
 // The hero to the slug (that he comes at it, that he shoves it): his
 // middle, his feet, his pace along the way he goes, whether he stands.
 //
@@ -3928,11 +3942,6 @@ function addSolid(k, x, y, w, h) {
 }
 function createHud(inst) {
   const k = inst.k
-  const hud = getRGB(k, CAVE_CFG.colors.fps)
-  const shadow = getRGB(k, CAVE_CFG.colors.contour)
-  inst.fps = FpsCounter.create({ k, topY: FPS_TOP_Y, textColor: hud, textColorOnTouch: true, outlineColor: shadow, postBakeCanvas: applyForestHudSharpBake, fontScale: FPS_FONT_SCALE, fpsOnly: true })
-  FpsCounter.pinScreenFixed(inst.fps)
-  FpsCounter.layoutAtScreenLeftX(inst.fps, isTouchDevice() ? hudLeftWorldX(k) : FPS_LEFT_X)
   const win = View.screenRect(inst.view)
   inst.lifeEye = LevelIndicator.create({ k, art: EYE_ART.CAVE, lifeHudPlayfieldRightX: win.x + win.w - EYE_INSET, lifeHudPlayfieldTopY: win.y + EYE_INSET })
   LevelIndicator.bindEyeHudLookAtHero(inst.lifeEye, inst.heroInst)
@@ -4011,7 +4020,6 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_LIGHTS), { draw: () => drawLights(inst) }])
   k.add([k.z(Z_FRONT_PLANTS), { draw: () => Front.onDraw(inst.front, inst.drawView, Front.FRONT_PART.PLANTS) }])
   k.add([k.z(Z_FRONT), { draw: () => Front.onDraw(inst.front, inst.drawView, Front.FRONT_PART.STONES) }])
-  k.add([k.z(Z_GIANT_DEBUG), { draw: () => inst.giantDebug && Giant.onDrawDebug(inst.giant) }])
   k.add([k.z(Z_RAY), { draw: () => Eco.onDrawRay(inst.eco, inst.drawView) }])
   k.add([k.z(Z_LAYERS), { draw: () => Layers.onDraw(inst.layers) }])
   k.add([k.z(Z_FRAME), { draw: () => View.onDrawFrame(inst.view) }])
@@ -4953,18 +4961,6 @@ function drawFireflies(inst) {
   shows(inst, Layers.LAYER.FIREFLIES) && Fireflies.onDraw(inst.fireflies, view.top, view.bottom)
 }
 //
-// The giant's dev scene: its state keys and its debug overlay's toggle.
-//
-function bindGiantDev(inst) {
-  const k = inst.k
-  inst.giantDebug = true
-  Object.entries(GIANT_DEV_KEYS).forEach(([key, cmd]) => k.onKeyPress(key, () => giantCommand(inst, cmd)))
-  k.onKeyPress(GIANT_DEBUG_KEY, () => { inst.giantDebug = !inst.giantDebug })
-}
-function giantCommand(inst, cmd) {
-  Giant.command(inst.giant, cmd, inst.heroInst?.character?.pos?.x)
-}
-//
 // Esc → menu; the level gone on scene leave or native engine teardown (one
 // teardown is kept at a time: all of it goes in one); its inhabitants'
 // places kept as the page is hidden or closed too.
@@ -5008,7 +5004,6 @@ function leaveLevel(inst, keepAll) {
   CaveSound.stop(inst.caveSound)
   inst.stopLayersTap?.()
   Layers.destroy(inst.layers)
-  inst.dark && Dark.destroy(inst.dark)
   window.removeEventListener(PAGE_HIDE, keepAll)
   keepInhabitants(inst)
 }
@@ -5017,7 +5012,7 @@ function leaveLevel(inst, keepAll) {
 // time (keptInhabitants).
 //
 function keepInhabitants(inst) {
-  inst.keeps && set(KEY_KEPT, {
+  set(KEY_KEPT, {
     v: KEEP_VERSION,
     haggy: Haggy.keep(inst.haggy),
     runners: inst.runners.map(Runner.keep),

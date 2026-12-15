@@ -1,13 +1,10 @@
 import kaplay from "kaplay"
 import { CFG } from "../cfg.js"
 import { sceneReady } from "../scenes/ready.js"
-import { sceneForestHeroFramesPreview } from "../scenes/forest-hero-frames-preview.js"
 import { sceneMenu } from "../scenes/menu.js"
 import { sceneForestLevel0 } from "../sections/forest/scenes/level0.js"
 import { sceneForestComplete } from "../sections/forest/scenes/forest-complete.js"
 import { sceneCaveLevel0 } from "../sections/cave/scenes/level0.js"
-import { sceneCaveGiantDev } from "../sections/cave/scenes/giant-dev.js"
-import { sceneCaveSlugDev } from "../sections/cave/scenes/slug-dev.js"
 import { loadHeroSprites, loadHeroPicture } from "../components/hero.js"
 import * as EyeHud from "./eye-hud.js"
 import * as TouchInput from "./touch-input.js"
@@ -24,8 +21,7 @@ import { settledWithin } from './settled-within.js'
 //
 // The engine can boot in two resolution modes:
 // - FIXED: legacy virtual canvas at CFG.visual.screen (1920x1080), stretched
-//   to fit the window via Kaplay's letterbox. Used by forest-complete and the
-//   dev hero-frames preview.
+//   to fit the window via Kaplay's letterbox. Used by forest-complete.
 // - NATIVE: canvas (and Kaplay's internal coordinate space) matches the real
 //   window resolution 1:1 — no internal offscreen buffer, no stretch, so
 //   hairline art (the hero's 1px outline) never aliases regardless of the
@@ -587,13 +583,10 @@ function buildSetupTasks(k) {
     { run: () => k.loadFont(CFG.visual.fonts.thinFull.replace(/'/g, ''), "./fonts/compact/JetBrainsMono_Thin.woff2") },
     { run: () => loadHeroSprites(k), gpu: true },
     { run: () => sceneReady(k) },
-    { run: () => sceneForestHeroFramesPreview(k) },
     { run: () => sceneMenu(k) },
     { run: () => sceneForestLevel0(k) },
     { run: () => sceneForestComplete(k) },
-    { run: () => sceneCaveLevel0(k) },
-    { run: () => sceneCaveGiantDev(k) },
-    { run: () => sceneCaveSlugDev(k) }
+    { run: () => sceneCaveLevel0(k) }
   ]
 }
 /**

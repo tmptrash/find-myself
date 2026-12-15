@@ -37,13 +37,3 @@ export function applyForestGameplaySharpBake(canvas, seedOffset = 0) {
     grainBlockSize: forestFilmGrainBlockPxForTier('gameplay')
   }, seedOffset)
 }
-
-/**
- * HUD / top-of-playfield labels — sharp vector text, no foreground pixelate.
- * @param {HTMLCanvasElement} canvas
- * @param {number} [seedOffset=0]
- */
-export function applyForestHudSharpBake(canvas, seedOffset = 0) {
-  applyForestGameplaySharpBake(canvas, seedOffset)
-}
-

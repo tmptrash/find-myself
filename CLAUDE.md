@@ -468,8 +468,7 @@ src/
 │   └── lesson-indicator.js           # Life eye HUD
 ├── scenes/                           # Top-level scenes
 │   ├── menu.js                       # sceneMenu() - Main menu
-│   ├── ready.js                      # sceneReady() - Story/intro screen
-│   └── forest-hero-frames-preview.js # Dev scene (/?scene=dev-forest-hero-frames)
+│   └── ready.js                      # sceneReady() - Story/intro screen
 ├── sections/                         # Game sections organized by name
 │   ├── forest/
 │   │   ├── cfg.js                    # Forest section config
@@ -613,9 +612,9 @@ for (const particle of particles) {
 
 ### Frame time
 
-A 120 Hz display has an 8.3 ms budget. Settled Forest frames spend about 1–2 ms in JS and still missed the budget, because the main thread was waiting on the GPU. When a level drops below the refresh rate, measure `requestAnimationFrame` deltas (p50 / p95), not only the FPS HUD average. If skipping draws restores full refresh rate and adding a few milliseconds of JS does not, the cliff is a GPU sync — do not chase draw-call micro-optimisations until that sync is gone.
+A 120 Hz display has an 8.3 ms budget. Settled Forest frames spend about 1–2 ms in JS and still missed the budget, because the main thread was waiting on the GPU. When a level drops below the refresh rate, measure `requestAnimationFrame` deltas (p50 / p95), not an FPS average. If skipping draws restores full refresh rate and adding a few milliseconds of JS does not, the cliff is a GPU sync — do not chase draw-call micro-optimisations until that sync is gone.
 
-The FPS HUD shows the mean of `1 / dt` over a second, so one missed refresh in ten reads as 114. A headless browser cannot show a 120 Hz miss (it is capped at 60, or runs uncapped): the place to look is the player's own browser, with `?perf=1` (`src/utils/perf-readout.js`). It shows frames a second and how many missed a refresh, the page's own time per frame (`js`), how late its frame callbacks began (`late`), the heap's growth and collections, and the window / canvas / GPU. Few `js` and `late` ms with frames still missed means the wait is on the GPU's or the browser's side, not in the game's code.
+An FPS average (the mean of `1 / dt` over a second) reads one missed refresh in ten as 114. The game has no FPS counter. A headless browser cannot show a 120 Hz miss (it is capped at 60, or runs uncapped): the place to look is the player's own browser, with `?perf=1` (`src/utils/perf-readout.js`). It shows frames a second and how many missed a refresh, the page's own time per frame (`js`), how late its frame callbacks began (`late`), the heap's growth and collections, and the window / canvas / GPU. Few `js` and `late` ms with frames still missed means the wait is on the GPU's or the browser's side, not in the game's code.
 
 Kaplay's `flush()` is patched in `scripts/apply-kaplay-performance-patch.js` (postinstall). The upload uses `bufferData` (the previous buffer is orphaned) instead of `bufferSubData` at offset 0, and `getUniformLocation` is cached. `bufferSubData` into a buffer that earlier draws of the same frame still reference stalls the macOS WebGL→Metal path by about 0.17 ms **per batch**, no matter how few vertices that batch holds. Do not revert this patch. On Forest it was the difference between ~104 FPS and a steady 120 at 1600×1000 and at 2400×1350.
 
@@ -627,9 +626,9 @@ Kaplay keeps one packer per texture filter, each with its own 2048² pages (16 M
 
 ### Fill, pixel reads, and per-frame queries
 
-- **Do not call `getImageData` on a canvas the GPU has drawn, every frame or every second.** The read waits until the GPU queue drains (measured ~25 ms once a second on the FPS counter). Film grain and contrast run once per live `k`, on a static bake or a glyph atlas. Compose a changing label from that atlas with `drawImage` (see `fps-counter.js`). If a pixel read cannot be avoided, create the 2D context with `{ willReadFrequently: true }` before any drawing.
+- **Do not call `getImageData` on a canvas the GPU has drawn, every frame or every second.** The read waits until the GPU queue drains (measured ~25 ms once a second on the old FPS counter). Film grain and contrast run once per live `k`, on a static bake or a glyph atlas. Compose a changing label from that atlas with `drawImage`. If a pixel read cannot be avoided, create the 2D context with `{ willReadFrequently: true }` before any drawing.
 - **Do not cover the screen with texels that are transparent or already hidden.** A world-sized sprite still fills every pixel of its quad, including empty rows. Clip the quad to the visible band, or skip the live draw once an opaque baked layer already contains those pixels. An offscreen backdrop blit stops at the first nearer layer that is opaque across the view.
-- **Kaplay `text` components format their string every frame, including hidden ones.** Counters and FPS labels are baked sprites or a glyph atlas, not a live `k.text()` left in the scene.
+- **Kaplay `text` components format their string every frame, including hidden ones.** Counters and other changing labels are baked sprites or a glyph atlas, not a live `k.text()` left in the scene.
 - **`matchMedia` and `isTouchDevice()` stay cached** (`touch-input.js`, refreshed on the query's `change` event). Do not call them from `onUpdate`.
 
 ### When game objects are still correct
@@ -654,8 +653,7 @@ side of a source pixel the scaled edge lands on.
 **native resolution**: the canvas (and every
 `k.width()`/`k.height()` read afterwards) matches the real window size 1:1,
 with no internal offscreen buffer and no stretch. This is the pattern to reuse
-for every future level. Only `forest-complete` and the dev hero-frames preview
-still use the fixed canvas.
+for every future level. Only `forest-complete` still uses the fixed canvas.
 
 ### How it works
 - `src/utils/game-engine.js` exports `RESOLUTION_MODE = { FIXED, NATIVE }` and
@@ -890,7 +888,7 @@ The game must work on phones and tablets in **landscape and portrait**, not only
 
 ### Touch input and HUD
 - Run/jump buttons: `src/utils/touch-controls.js`. They are created hidden and shown by the level once its picture is built (`setVisible(true)`), sit under the level's entry fade, and the two run arrows stand together at the left. The layout is in CSS px for the screen's short side (shrunk on narrow screens), so a device turned on its side shows the buttons at the same spots and size as upright. Their face is see-through and the icon well see-through too (`ARROW_ALPHA`).
-- Fullscreen / back buttons: `src/utils/fullscreen.js` (DOM, left edge `BTN_MARGIN`, the levels' FPS readout lines up with them via `hudLeftWorldX`). iPhone has no page fullscreen: the button explains Add to Home Screen; in standalone mode it is hidden.
+- Fullscreen / back buttons: `src/utils/fullscreen.js` (DOM, left edge `BTN_MARGIN`). iPhone has no page fullscreen: the button explains Add to Home Screen; in standalone mode it is hidden.
 - Every action reachable by keyboard must also be reachable by touch (a tap target, or a tap anywhere where that is the only action — ready, menu outside the level panel).
 - Keyboard-only hints get a touch wording on touch devices.
 

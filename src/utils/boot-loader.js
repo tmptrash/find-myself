@@ -50,7 +50,7 @@ const EYE_VIEW_H = 96
 const STALK_ROOT_X = 14
 const STALK_Y = EYE_VIEW_H / 2
 const STALK_SEGMENT_LEN = 30
-const STALK_SEGMENT_W = 7
+const STALK_SEGMENT_W = 10
 const STALK_TIP_FRAC = 0.6
 const STALK_LIGHT_FRAC = 0.35
 const ARM_BASE_W = 4.4
@@ -161,20 +161,22 @@ const LOADER_BG_TRANSPARENT = 'transparent'
 // little blurred (setLevelBackdrop: the menu's last frame of it): kept
 // BACKDROP_SHRINK times smaller than the screen's CSS width (blurred
 // BACKDROP_BLUR px there — as soft on a phone as on a desktop —, the CSS
-// scales it up, softer still, over the whole loader; drawn
-// BACKDROP_BLUR_REACH blurs past every edge so none comes in dark),
-// BACKDROP_BRIGHTNESS as bright, as a BACKDROP_TYPE picture. A level's
-// section is read off its scene's name (LESSON_SECTION).
+// scales it up over the whole loader; drawn BACKDROP_BLUR_REACH blurs
+// past every edge so none comes in dark), BACKDROP_BRIGHTNESS as bright,
+// as a BACKDROP_TYPE picture. A level's section is read off its scene's
+// name (LESSON_SECTION). Whoever asks (setHideWatcher) is told whenever
+// the loader goes.
 //
-const BACKDROP_SHRINK = 4
-const BACKDROP_BLUR = 2
+const BACKDROP_SHRINK = 2
+const BACKDROP_BLUR = 1.5
 const BACKDROP_BLUR_REACH = 2
-const BACKDROP_BRIGHTNESS = 0.5
+const BACKDROP_BRIGHTNESS = 0.55
 const BACKDROP_TYPE = 'image/jpeg'
 const BACKDROP_QUALITY = 0.85
 const LESSON_SECTION = /^lesson-([a-z]+)\./
 const backdrops = new Map()
 let loaderSection = null
+let hideWatcher = null
 //
 // Live SVG nodes and animation state of the loader eye: the forest's
 // (`eye`) or the cave's (`caveEye`), whichever the style asks for.
@@ -234,6 +236,15 @@ export function setLevelBackdrop(section, source) {
   ctx.filter = `blur(${BACKDROP_BLUR}px) brightness(${BACKDROP_BRIGHTNESS})`
   ctx.drawImage(source, -reach, -reach, canvas.width + reach * 2, canvas.height + reach * 2)
   backdrops.set(section, canvas.toDataURL(BACKDROP_TYPE, BACKDROP_QUALITY))
+}
+
+/**
+ * Asks to be told whenever the loader goes (beside onLoaderToggle's
+ * listener: the menu's sounds heard on under it stop once the level shows).
+ * @param {Function|null} watcher - The one watcher (a later call replaces it, null drops it)
+ */
+export function setHideWatcher(watcher) {
+  hideWatcher = watcher
 }
 /**
  * Builds the loader panel (caption + eye on a stalk) if it is missing or
@@ -456,6 +467,7 @@ function finishHideLoader() {
   })
   focusGameCanvas()
   loaderToggleListener?.(false)
+  hideWatcher?.()
 }
 //
 // Stalk-eye only; the panel turns into a plate over CRT snow.

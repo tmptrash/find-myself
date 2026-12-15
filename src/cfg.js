@@ -110,12 +110,6 @@ const PALETTE = {
 }
 
 export const CFG = {
-  //
-  // Global debug switches (data only — no game logic here).
-  //
-  debug: {
-    showPerformanceHud: true
-  },
   game: {
     moveSpeed: 230,     // Hero run speed (px/s)
     jumpForce: 640,
@@ -298,7 +292,6 @@ export const CFG = {
         sproutEdge: "#38431B",         // The dark rim round a leaf or a bud
         soil: "#0B171D"                // Night soil under the ground line and the night the front plane is dimmed toward (teal-black)
       },
-      debugGroundLine: "#FF0000",      // TEMPORARY: forest ground line debug draw
       // Hero eye colors (pupils painted into the idle frames, menu text white)
       hero: {
         eyeWhite: "#FFFFFF",           // Eye white
@@ -345,15 +338,6 @@ export const CFG = {
         // Playfield frame — neutral darkest gray so no green rims the play zone.
         //
         playfieldOuter: PALETTE.gray0,
-        //
-        // Debug FPS readout in the corner — dark grey, no shadow.
-        //
-        fpsHudText: PALETTE.gray2,
-        //
-        // The same readout on phones and tablets: black, readable over the
-        // bright sky behind the corner buttons.
-        //
-        fpsHudTextTouch: "#000000",
         //
         // Forest sky — a bright day: light blue overhead, pale blue-mint in
         // the middle, sunlit pale yellow at the horizon; dawn gold lives in

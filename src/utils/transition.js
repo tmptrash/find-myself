@@ -56,8 +56,10 @@ const SCENE_FADE_IN_DURATION = 0.5   // Duration of fade-in overlay when enterin
  * the transition from there.
  * @param {Object} k - Kaplay instance
  * @param {string} targetLevel - Target level to go to (e.g., 'lesson-forest.0')
+ * @param {Object} [opts] - Passed on to createLevelTransition
+ * @param {boolean} [opts.keepSound] - Leave the sound on (see createLevelTransition)
  */
-export function showTransitionToLevel(k, targetLevel) {
+export function showTransitionToLevel(k, targetLevel, opts = {}) {
   targetLevel = normalizeSceneName(targetLevel)
   if (!targetLevel) {
     goToMenuAfterAssets(k)
@@ -69,7 +71,7 @@ export function showTransitionToLevel(k, targetLevel) {
   //
   const previousLevel = getPreviousLevel(targetLevel)
   if (previousLevel) {
-    createLevelTransition(k, previousLevel)
+    createLevelTransition(k, previousLevel, undefined, opts)
   } else {
     goAfterPreparingAssets(k, targetLevel)
   }
@@ -86,8 +88,10 @@ export function showTransitionToLevel(k, targetLevel) {
  * @param {Object} k - Kaplay instance
  * @param {string} currentLevel - Current level name (e.g., 'lesson-forest.0' or 'menu-forest')
  * @param {Function} onComplete - Callback when there is no next level
+ * @param {Object} [opts]
+ * @param {boolean} [opts.keepSound] - Leave the sound on: what is left of the scene is heard under the loader
  */
-export function createLevelTransition(k, currentLevel, onComplete) {
+export function createLevelTransition(k, currentLevel, onComplete, opts = {}) {
   const nextLevel = LEVEL_TRANSITIONS[currentLevel] || null
   let transitionK = k
   if (!nextLevel) {
@@ -101,17 +105,20 @@ export function createLevelTransition(k, currentLevel, onComplete) {
   //
   resetPhysicalInputLayer()
   //
-  // Mute procedural sounds and suspend AudioContext to silence all active oscillators
+  // Mute procedural sounds and suspend AudioContext to silence all active
+  // oscillators — unless what is left of the scene plays on under the
+  // loader (opts.keepSound: the menu's living backdrop, heard till the
+  // level shows).
   //
-  Sound.muteProceduralSounds()
-  Sound.suspendGlobalAudio()
+  opts.keepSound || Sound.muteProceduralSounds()
+  opts.keepSound || Sound.suspendGlobalAudio()
   //
   // Suppress any active hero idle vocalization (visual notes + whistle) until
   // the next scene starts or the transition is escaped.
   //
   Hero.suppressIdleVocalization()
   const originalVolume = k.volume()
-  k.volume(0)
+  opts.keepSound || k.volume(0)
   //
   // Save progress for next level immediately (before the transition), so it
   // is saved even if the player interrupts it with Esc. Plain menu entries

@@ -1,4 +1,5 @@
 import { CFG } from '../../../cfg.js'
+import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from './cave-atlas.js'
@@ -49,20 +50,23 @@ const BASE_ALPHA = 160
 const RGBA = 4
 const ALPHA = 3
 //
-// The low plants standing in front of the hero sway when he brushes
-// through them (not the kit's moss cushions, STILL_KINDS, nor what hangs
-// or grows turned off an underside): his body (BRUSH_HALF px either side
-// of him, BRUSH_H px up from his feet) in a plant's box leans its top his
-// way — a shear about its foot, the foot itself still — by up to
-// SWAY.push (px aside a px up) at a run (the hero's run speed), and it
-// springs back after him (SWAY.stiff, SWAY.damp: a few ebbing wobbles),
-// at rest again under SWAY.rest; SWAY_DT_MOST s of it at most a frame.
+// The low plants standing in front of the hero sway when he or an animal
+// brushes through them (not the kit's moss cushions, STILL_KINDS, nor
+// what hangs or grows turned off an underside): a body (a brusher: its
+// box and its pace) in a plant's box leans its top its way — a shear
+// about its foot, the foot itself still — by up to SWAY.push (px aside a
+// px up) at the hero's run speed, a flick of SWAY.kick (px a px a second)
+// at the first touch, and it springs back after it (SWAY.stiff,
+// SWAY.damp: a few ebbing wobbles), at rest again under SWAY.rest;
+// SWAY_DT_MOST s of it at most a frame. No two plants sway alike: each its
+// own share of every one of them (SWAY_VARY: its least and most, seeded
+// by the plant, SWAY_SEED).
 //
 const STILL_KINDS = ['kitMoss']
-const BRUSH_HALF = 14
-const BRUSH_H = 70
-const SWAY = { push: 0.14, stiff: 120, damp: 5, rest: 0.002 }
+const SWAY = { push: 0.14, kick: 0.9, stiff: 120, damp: 5, rest: 0.002 }
+const SWAY_VARY = { push: [0.5, 1.3], kick: [0.3, 1.6], stiff: [0.55, 1.6], damp: [0.6, 1.7] }
 const SWAY_DT_MOST = 1 / 30
+const SWAY_SEED = 9700
 const BENT_INDICES = [0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4]
 const BENT_ROWS = 3
 let atlas = null
@@ -84,16 +88,16 @@ export function create(k) {
 }
 
 /**
- * Sways the plants the hero brushes through and those still swinging
- * after him (see SWAY).
+ * Sways the plants the brushers (the hero, the animals) go through and
+ * those still swinging after them (see SWAY).
  * @param {Object} inst - Front stones instance
- * @param {{x: number, feet: number, vx: number}|null} hero - The hero (his signed pace, px/s), null when he is not about
+ * @param {Array<{x1: number, x2: number, y1: number, y2: number, vx: number}>} brushers - Bodies about (world box, signed pace px/s)
  * @param {number} dt - Frame time (s)
  */
-export function onUpdate(inst, hero, dt) {
-  hero && brush(inst, hero)
+export function onUpdate(inst, brushers, dt) {
+  for (let i = 0; i < brushers.length; i++) brushers[i].vx && brush(inst, brushers[i])
   const step = Math.min(dt, SWAY_DT_MOST)
-  for (let n = inst.moving.length - 1; n >= 0; n--) swing(inst, n, hero, step)
+  for (let n = inst.moving.length - 1; n >= 0; n--) swing(inst, n, brushers, step)
 }
 
 /**
@@ -162,29 +166,46 @@ function drawBent(inst, cell, bend) {
   inst.k.drawPolygon({ pts: inst.pts, uv: inst.uv, indices: BENT_INDICES, tex: inst.frame.tex })
 }
 //
-// Every swaying plant the hero is in set swinging (see SWAY).
+// Every swaying plant a brusher is in set swinging (see SWAY), flicked its
+// way at the first touch.
 //
-function brush(inst, hero) {
-  for (let b = Math.floor((hero.x - BRUSH_HALF) / BUCKET_W); b <= Math.floor((hero.x + BRUSH_HALF) / BUCKET_W); b++) {
+function brush(inst, body) {
+  for (let b = Math.floor(body.x1 / BUCKET_W); b <= Math.floor(body.x2 / BUCKET_W); b++) {
     for (const i of atlas.sways.get(b) ?? []) {
-      if (inst.swaying[i] || !inBrush(inst.cells[i], hero)) continue
+      if (inst.swaying[i] || !inBrush(inst.cells[i], body)) continue
       inst.swaying[i] = 1
+      inst.speed[i] += paceShare(body) * inst.cells[i].sway.kick
       inst.moving.push(i)
     }
   }
 }
-function inBrush(cell, hero) {
+function inBrush(cell, body) {
   const box = cell.plant.box
-  return box.x1 < hero.x + BRUSH_HALF && box.x2 > hero.x - BRUSH_HALF && box.y1 < hero.feet && box.y2 > hero.feet - BRUSH_H
+  return box.x1 < body.x2 && box.x2 > body.x1 && box.y1 < body.y2 && box.y2 > body.y1
 }
 //
-// One swaying plant a step on: leaning toward the hero's lean while he is
-// in it, springing back after him; off the list once at rest.
+// How far a brusher leans a plant (see SWAY.push): with its pace, its
+// share of the hero's run (signed, no more than whole).
 //
-function swing(inst, n, hero, dt) {
+function leanOf(cell, body) {
+  return paceShare(body) * cell.sway.push
+}
+function paceShare(body) {
+  return Math.max(-1, Math.min(1, body.vx / CFG.game.moveSpeed))
+}
+//
+// One swaying plant a step on: leaning with the strongest brusher in it,
+// springing back after them by its own spring; off the list once at rest.
+//
+function swing(inst, n, brushers, dt) {
   const i = inst.moving[n]
-  const lean = hero && inBrush(inst.cells[i], hero) ? Math.max(-1, Math.min(1, hero.vx / CFG.game.moveSpeed)) * SWAY.push : 0
-  inst.speed[i] += (SWAY.stiff * (lean - inst.bend[i]) - SWAY.damp * inst.speed[i]) * dt
+  const cell = inst.cells[i]
+  let lean = 0
+  for (let b = 0; b < brushers.length; b++) {
+    const by = inBrush(cell, brushers[b]) ? leanOf(cell, brushers[b]) : 0
+    Math.abs(by) > Math.abs(lean) && (lean = by)
+  }
+  inst.speed[i] += (cell.sway.stiff * (lean - inst.bend[i]) - cell.sway.damp * inst.speed[i]) * dt
   inst.bend[i] += inst.speed[i] * dt
   if (lean || Math.abs(inst.bend[i]) > SWAY.rest || Math.abs(inst.speed[i]) > SWAY.rest) return
   inst.bend[i] = 0
@@ -242,14 +263,17 @@ function bakeAtlas() {
 }
 //
 // The plants that sway (see STILL_KINDS) by the columns of the world they
-// cross (BUCKET_W px wide each), each cell given its foot's world Y.
+// cross (BUCKET_W px wide each), each cell given its foot's world Y and
+// its own sway (see SWAY_VARY).
 //
 function swayBuckets(cells) {
   const buckets = new Map()
+  const rng = createSeededRandom(SWAY_SEED)
   cells.forEach((cell, i) => {
     const plant = cell.plant
     if (cell.part !== FRONT_PART.PLANTS || !plant.up || STILL_KINDS.some(prefix => plant.name.startsWith(prefix))) return
     cell.foot = Math.min(cell.y + cell.h, plant.y - plant.h * (1 - plant.pivot))
+    cell.sway = Object.fromEntries(Object.entries(SWAY_VARY).map(([key, [least, most]]) => [key, SWAY[key] * (least + rng() * (most - least))]))
     for (let b = Math.floor(plant.box.x1 / BUCKET_W); b <= Math.floor(plant.box.x2 / BUCKET_W); b++) {
       buckets.has(b) || buckets.set(b, [])
       buckets.get(b).push(i)

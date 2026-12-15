@@ -1,6 +1,4 @@
-import { CFG } from '../../../cfg.js'
 import * as HeroLegs from '../../../utils/hero-legs.js'
-import { getRGB } from '../../../utils/helper.js'
 //
 // The forest level's ground line for the hero's feet. By default it follows
 // the ground's own uneven surface (the soil lip and lumps painted along the
@@ -38,14 +36,6 @@ const SMOOTH_R = 1
 const FOOT_SUPPORT_HALF = 3
 const WALKER_RAY_PAD = 4
 const KIND = { GROUND: 'ground', PIECE: 'piece', COVER: 'cover' }
-//
-// TEMPORARY debug: with DEBUG_DRAW on, the level draws the line in red
-// (DEBUG_LINE_W px) over everything. Set it to false to hide the line;
-// remove this block, drawDebug() and the pass in level0.js (search
-// "TEMPORARY") with CFG.visual.colors.debugGroundLine when no longer needed.
-//
-export const DEBUG_DRAW = false
-const DEBUG_LINE_W = 1
 
 /**
  * Creates an empty ground line.
@@ -135,20 +125,6 @@ export function raycast(inst, x, fromY, depth) {
 export function surfaceY(inst, x, flatY) {
   const fromY = inst.floorY - MAX_HEIGHT - WALKER_RAY_PAD
   return raycast(inst, x, fromY, MAX_HEIGHT + WALKER_RAY_PAD * 2) ?? flatY
-}
-
-/**
- * TEMPORARY debug: draws the ground line across [x1, x2] in red.
- * @param {Object} inst - Ground line inst
- * @param {Object} k - Kaplay instance
- * @param {number} x1 - Left world X to draw from
- * @param {number} x2 - Right world X to draw to
- */
-export function drawDebug(inst, k, x1, x2) {
-  const color = getRGB(k, CFG.visual.colors.debugGroundLine)
-  const pts = []
-  for (let x = Math.floor(x1); x <= x2; x++) pts.push(k.vec2(x, surfaceAt(inst, x) ?? inst.floorY))
-  pts.length > 1 && k.drawLines({ pts, width: DEBUG_LINE_W, color })
 }
 //
 // The line over one world column: the highest of the ground's surface and

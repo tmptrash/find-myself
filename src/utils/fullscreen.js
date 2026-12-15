@@ -179,16 +179,6 @@ export function setBackHeld(held) {
 }
 
 /**
- * World X of the buttons' left edge in a level (CSS px → the engine's world
- * px), for HUD text that lines up with them.
- * @param {Object} k - Kaplay instance
- * @returns {number}
- */
-export function hudLeftWorldX(k) {
-  return BTN_MARGIN * k.width() / window.innerWidth
-}
-
-/**
  * World X of the buttons' right edge (CSS px → the engine's world px):
  * what lies right of it is clear of them.
  * @param {Object} k - Kaplay instance

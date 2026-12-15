@@ -8,6 +8,7 @@ import * as CanvasBackdrop from '../../../utils/canvas-backdrop.js'
 import * as TouchControls from '../../../utils/touch-controls.js'
 import { set, get } from '../../../utils/progress.js'
 import * as BakeCache from '../../../utils/bake-cache.js'
+import * as CaveBakes from './cave-bakes.js'
 import { initTouchInput } from '../../../utils/touch-input.js'
 import { goToMenuAfterAssets } from '../../../utils/lesson-assets.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
@@ -49,8 +50,6 @@ import * as Giant from '../components/cave-giant.js'
 import * as Lurker from '../components/cave-lurker.js'
 import * as Haggy from '../components/cave-haggy.js'
 import * as HaggyPrey from './cave-haggy-prey.js'
-import * as HaggySolid from './cave-haggy-solid.js'
-import * as HaggyNav from './cave-haggy-nav.js'
 import * as HeldHero from '../components/cave-held-hero.js'
 import * as Pads from '../components/cave-pads.js'
 import * as Trumpet from '../components/cave-trumpet.js'
@@ -3973,12 +3972,7 @@ function feelRunners(inst) {
 //
 function settleBakes() {
   const scope = Layout.BAKE_SCOPE
-  Platform.keepBakes(scope)
-  Surface.keepBakes(scope)
-  Ground.keepBakes(scope)
-  Plants.keepBakes(scope)
-  HaggySolid.keepBakes(scope)
-  HaggyNav.keepBakes(scope)
+  CaveBakes.keepWorld(scope)
   Scene.releaseBakeInputs()
   BakeCache.release(scope)
   BakeCache.save(scope)
@@ -4518,17 +4512,20 @@ function lurkerMayTake(inst, runner) {
 // a while, the snap heard as far as a fish's splash); the hero
 // is eaten — its jaws snapping shut on him right by his ears, he is gone
 // at once, a lake death (he comes back by the lantern once it has
-// swallowed him).
+// swallowed him). Whether it took it: a runner no longer about (caught by
+// something else meanwhile, hidden by the layers panel) is a miss.
 //
 function onLurkerSeize(inst, prey) {
   if (prey.runner) {
+    if (!lurkerMayTake(inst, prey.runner)) return false
     const focus = heroFocus(inst)
     shows(inst, Layers.LAYER.LURKER) && CaveSound.playSnap(inst.caveSound, CaveSound.nearOf(focus, prey.runner.pos.x, prey.runner.pos.y, SPLASH_HEAR))
     Runner.snatch(prey.runner, Runner.backSpot(prey.runner), () => heroPos(inst))
-    return
+    return true
   }
   CaveSound.playSnap(inst.caveSound, 1)
   takeHero(inst, true)
+  return true
 }
 //
 // Something has the hero in its grip (the lurker's jaws, the climber's

@@ -1,7 +1,8 @@
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { unloadSprite } from '../../../utils/sprite-unload.js'
+import * as ReadyNewt from '../../../components/ready-newt.js'
 import * as Fly from '../components/cave-fly.js'
-import * as Runner from '../components/cave-runner.js'
+import * as Newt from '../components/cave-newt.js'
 import * as Atlas from './cave-atlas.js'
 import * as Backdrop from './cave-backdrop.js'
 import * as Earth from './cave-earth.js'
@@ -12,12 +13,13 @@ import * as Surface from './cave-surface.js'
 // level's far parallax wall with the cave's soil over its lower part — its
 // line runs through the foot of the cave level's eye, so the eye grows out
 // of it — a couple of the level's flies about the air over it (and
-// sitting on the soil), buzzing, and one runner scurrying along the
-// soil's top, now and then leaping for a fly (a caught one comes back in
-// at once, so they never run out). Flies and runner live on the soil as
-// painted: the runner's legs' rays (Surface.raycastIn) meet the painted
-// soil's own pixels, lumps and all, and the flies land on it and keep off
-// it the same way (their world: cave-fly.js cfg.world). Drawn inside the
+// sitting on the soil), buzzing, and one of the level's blind newts
+// darting to and fro along the soil's top and resting now and then
+// (ready-newt.js: on a floor of its own along the soil's painted top,
+// NEWT_SCALE of its size in the level). The flies land on the soil as
+// painted and keep off it (their world: cave-fly.js cfg.world); a running
+// newt they fear — one sitting there flies up as it comes running —, a
+// still one not: they may settle by it. Drawn inside the
 // panel's rounded shape by the menu; the picture (wall and soil) is baked
 // once per live k and panel size, the soil's solid shape kept once per
 // page.
@@ -38,27 +40,23 @@ const GROUND_SEED = 9460
 //
 // Flies: FLY_COUNT of them, kept FLY_INSET px inside the panel, put at
 // FLY_HOMES (shares of the panel's width, of its height over the soil's
-// line); they fear the runner and one another as in the level
-// (FLY_FEAR_RUNNER, FLY_FEAR_FLY px). One the runner catches comes back
-// in at once at one of the panel's upper corners (FLY_RETURN px in from
-// it). Each buzzes while it flies (cfg.onBuzz: a voice of the cave's buzz
-// each, FLY_NEAR loud: quiet — a hum under the menu, not over it).
+// line); they fear the newt while it runs (faster than NEWT_STILL px/s,
+// FLY_FEAR_NEWT px round its middle) and one another (FLY_FEAR_FLY px).
+// Each buzzes while it flies (cfg.onBuzz: a voice of the cave's buzz each,
+// FLY_NEAR loud: quiet — a hum under the menu, not over it).
 //
 const FLY_COUNT = 2
 const FLY_INSET = 6
 const FLY_HOMES = [{ x: 0.3, y: 0.4 }, { x: 0.7, y: 0.6 }]
-const FLY_FEAR_RUNNER = 100
+const FLY_FEAR_NEWT = 100
 const FLY_FEAR_FLY = 34
-const FLY_RETURN = 24
 const FLY_NEAR = 0.22
 const NO_PERCHES = []
-//
-// The runner: its size, its seed; it starts RUNNER_START of the way along
-// the soil's top.
-//
-const RUNNER_SIZE = 0.85
-const RUNNER_SEED = 4521
-const RUNNER_START = 0.5
+const NEWT_SCALE = 0.6
+const NEWT_STILL = 8
+const SOLID_ALPHA = 128
+const RGBA = 4
+const ALPHA_AT = 3
 const HALF = 0.5
 const bakedFor = new WeakMap()
 const soilFor = new Map()
@@ -92,12 +90,11 @@ export function create(cfg) {
     threats: [],
     ear: { x: panel.x1 + panel.w * HALF, y: panel.y1 + panel.h * HALF },
     onBuzz: cfg.onBuzz ?? null,
-    runner: mask ? createRunner(k, mask) : null,
-    food: { prey: [], onEat: null }
+    newt: soil ? createNewt(k, soil, panel) : null,
+    middle: { x: 0, y: 0 }
   }
   inst.flies = inst.world ? FLY_HOMES.slice(0, FLY_COUNT).map(home => createFly(inst, panel.x1 + panel.w * home.x, panel.y1 + (ground.y - panel.y1) * home.y)) : []
-  inst.threats = [{ x: 0, y: 0, r: FLY_FEAR_RUNNER, who: null }, ...inst.flies.map(fly => ({ x: 0, y: 0, r: FLY_FEAR_FLY, who: fly }))]
-  inst.food.onEat = fly => flyBack(inst, fly)
+  inst.threats = [{ x: 0, y: 0, r: FLY_FEAR_NEWT, who: null }, ...inst.flies.map(fly => ({ x: 0, y: 0, r: FLY_FEAR_FLY, who: fly }))]
   return inst
 }
 
@@ -111,38 +108,51 @@ export function release(k) {
 }
 
 /**
- * Moves the living parts: the flies hover, dart and sit (buzzing in the
- * air), the runner scurries and hunts them.
+ * Moves the living parts: the newt darts and rests, the flies hover, dart
+ * and sit (buzzing in the air), fearing it while it runs.
  * @param {Object} inst - Panel inside instance
  */
 export function onUpdate(inst) {
+  inst.newt && ReadyNewt.onUpdate(inst.newt, inst.k.dt())
   updateFlies(inst)
-  if (!inst.runner) return
-  inst.food.prey.length = 0
-  for (let i = 0; i < inst.flies.length; i++) inst.food.prey.push(inst.flies[i])
-  Runner.onUpdate(inst.runner, null, inst.food)
 }
 
 /**
  * Draws the inside (the menu masks it to the panel's shape), all of it
  * opaque — the menu fades the other look over it: the wall and soil, the
- * runner, the flies.
+ * newt (in its own scale, see NEWT_SCALE), the flies.
  * @param {Object} inst - Panel inside instance
  */
 export function onDraw(inst) {
   const k = inst.k
   k.drawSprite({ sprite: inst.sprite, pos: k.vec2(inst.panel.x1, inst.panel.y1) })
-  inst.runner && Runner.onDraw(inst.runner, inst.view)
+  inst.newt && drawNewt(inst)
   for (let i = 0; i < inst.flies.length; i++) Fly.onDraw(inst.flies[i], inst.view)
 }
 //
-// The runner, on the soil's top.
+// The newt on a floor of its own along the soil's painted top (the first
+// solid px down each column of the soil), in a world NEWT_SCALE times the
+// panel's (its own px: it is NEWT_SCALE of its size in the level).
 //
-function createRunner(k, mask) {
-  const runs = Surface.crawlRunsOf(mask)
-  if (!runs.length) return null
-  const run = runs.reduce((a, b) => (b.len > a.len ? b : a))
-  return Runner.create({ k, run, s: run.len * RUNNER_START, dir: 1, size: RUNNER_SIZE, seed: RUNNER_SEED, mask })
+function createNewt(k, soil, panel) {
+  const data = soil.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, soil.width, soil.height).data
+  const w = Math.ceil(panel.w / NEWT_SCALE)
+  const ground = new Float32Array(w)
+  for (let i = 0; i < w; i++) {
+    const x = Math.min(soil.width - 1, Math.round(i * NEWT_SCALE))
+    let y = 0
+    while (y < soil.height - 1 && data[(y * soil.width + x) * RGBA + ALPHA_AT] < SOLID_ALPHA) y++
+    ground[i] = y / NEWT_SCALE
+  }
+  return ReadyNewt.create({ k, w, h: Math.ceil(panel.h / NEWT_SCALE), ground })
+}
+function drawNewt(inst) {
+  const k = inst.k
+  k.pushTransform()
+  k.pushTranslate(k.vec2(inst.panel.x1, inst.panel.y1))
+  k.pushScale(k.vec2(NEWT_SCALE, NEWT_SCALE))
+  ReadyNewt.onDraw(inst.newt)
+  k.popTransform()
 }
 //
 // A fly of the panel's own world at a spot in its air.
@@ -151,14 +161,16 @@ function createFly(inst, x, y) {
   return Fly.create({ k: inst.k, parts: inst.parts, x, y, perches: NO_PERCHES, top: inst.world.y1, world: inst.world })
 }
 //
-// The flies on by a frame, fearing the runner and one another; each one's
-// buzz while it flies.
+// The flies on by a frame, fearing the newt while it runs (at its middle,
+// in the panel's px) and one another; each one's buzz while it flies.
 //
 function updateFlies(inst) {
   const dt = inst.k.dt()
-  const runner = inst.threats[0]
-  runner.x = inst.runner ? inst.runner.pos.x : -Infinity
-  runner.y = inst.runner ? inst.runner.pos.y : -Infinity
+  const newt = inst.threats[0]
+  const runs = inst.newt && inst.newt.newt.speed > NEWT_STILL
+  runs && Newt.middleOf(inst.newt.newt, inst.middle)
+  newt.x = runs ? inst.panel.x1 + inst.middle.x * NEWT_SCALE : -Infinity
+  newt.y = runs ? inst.panel.y1 + inst.middle.y * NEWT_SCALE : -Infinity
   for (let i = 0; i < inst.flies.length; i++) {
     inst.threats[i + 1].x = inst.flies[i].x
     inst.threats[i + 1].y = inst.flies[i].y
@@ -170,18 +182,6 @@ function updateFlies(inst) {
   }
 }
 //
-// A fly the runner has caught: a new one comes in at once at the upper
-// corner farther from the runner.
-//
-function flyBack(inst, fly) {
-  const i = inst.flies.indexOf(fly)
-  if (i < 0) return
-  const left = inst.runner && inst.runner.pos.x > inst.ear.x
-  const x = left ? inst.world.x1 + FLY_RETURN : inst.world.x2 - FLY_RETURN
-  inst.flies[i] = createFly(inst, x, inst.world.y1 + FLY_RETURN)
-  inst.threats[i + 1].who = inst.flies[i]
-}
-//
 // The soil's top line at a panel-local X: level with the eye's foot there,
 // waving gently either side.
 //
@@ -191,7 +191,8 @@ function groundTopAt(ground, x) {
 //
 // The panel's soil (panel-local, see-through over it): the cave's soil —
 // its block, stones, the top strips along its line — painted once per
-// page and size; the runner's ground and the picture's lower part.
+// page and size; the flies' and the newt's ground and the picture's lower
+// part.
 //
 function soilOf(w, h, ground) {
   const key = `${w}x${h}-${Math.round(ground.y)}-${Math.round(ground.eyeX)}`

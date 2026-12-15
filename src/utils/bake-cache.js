@@ -1,8 +1,8 @@
 import { BAKE_KEY } from 'virtual:bake-key'
 //
 // Bakes kept between visits in the browser's private file store (OPFS): a
-// level's pictures and the data worked out along with them, in a folder of
-// its own (`scope`) under the bake key (virtual:bake-key: a hash of the
+// level's (or a scene's: 'ready', 'menu') pictures and the data worked out
+// along with them, in a folder of its own (`scope`) under the bake key (virtual:bake-key: a hash of the
 // game's sources and compact pictures, scripts/bake-key.js) and the
 // store's own FORMAT — any change to them and the bakes kept before are
 // thrown away (the scope's other folders go when it is opened). Opened
@@ -48,6 +48,16 @@ export function open(scope) {
  */
 export function isOpen(scope) {
   return Boolean(scopes.get(scope)?.ready)
+}
+
+/**
+ * Whether a bake was read in and not taken yet.
+ * @param {string} scope - The level's folder
+ * @param {string} name - The bake's name
+ * @returns {boolean}
+ */
+export function has(scope, name) {
+  return Boolean(scopes.get(scope)?.entries.has(name))
 }
 
 /**

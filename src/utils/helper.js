@@ -1,5 +1,12 @@
 import { CFG } from '../cfg.js'
 import * as TouchControls from './touch-controls.js'
+//
+// A colour's lightness as grey (greyedInto): its channels weighed by how
+// bright the eye sees each.
+//
+const LUMA_R = 0.299
+const LUMA_G = 0.587
+const LUMA_B = 0.114
 
 // Get color as Kaplay object
 export function getColor(k, colorHex) {
@@ -11,6 +18,28 @@ export function getColor(k, colorHex) {
 export function getRGB(k, colorHex) {
   const [r, g, b] = parseHex(colorHex)
   return k.rgb(r, g, b)
+}
+
+/**
+ * A palette (key → Kaplay colour) drawn toward grey by `share` (0: as it
+ * is … 1: its own lightness in grey), written into `out` — its colours
+ * made the first time, then reused (nothing allocated a frame).
+ * @param {Object} k - Kaplay instance
+ * @param {Object<string, Object>} colors - The palette
+ * @param {number} share - How grey (0 … 1)
+ * @param {Object<string, Object>} out - Written (and returned)
+ * @returns {Object<string, Object>} out
+ */
+export function greyedInto(k, colors, share, out) {
+  for (const key in colors) {
+    const c = colors[key]
+    const grey = c.r * LUMA_R + c.g * LUMA_G + c.b * LUMA_B
+    out[key] ??= k.rgb(0, 0, 0)
+    out[key].r = Math.round(c.r + (grey - c.r) * share)
+    out[key].g = Math.round(c.g + (grey - c.g) * share)
+    out[key].b = Math.round(c.b + (grey - c.b) * share)
+  }
+  return out
 }
 
 // Get hex string for Canvas API

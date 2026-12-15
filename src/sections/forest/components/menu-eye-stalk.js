@@ -1,4 +1,5 @@
 import * as PolyBatch from '../../../utils/poly-batch.js'
+import { greyedInto } from '../../../utils/helper.js'
 import { addLiddedEyeBerry, addTaperedPass, forestEyeBerryColors } from '../utils/forest-eye-berry.js'
 //
 // Forest section icon on the menu ring: one of the level's stalk-eyes cut
@@ -47,7 +48,8 @@ const BLINK_MAX = 6
 const BLINK_SEC = 0.18
 //
 // An eye told to close (cfg.isOpen) shuts its lid and opens it again at
-// LID_RATE per second, eased.
+// LID_RATE per second, eased — and goes grey as far as it is shut (a level
+// not chosen: only the chosen one keeps its colours).
 //
 const LID_RATE = 8
 //
@@ -80,7 +82,8 @@ export function create(cfg) {
     blinkWait: randomIn(BLINK_MIN, BLINK_MAX),
     blinkT: 0,
     shut: 0,
-    lidClose: 0
+    lidClose: 0,
+    grey: {}
   }
   k.add([
     k.z(cfg.z),
@@ -126,7 +129,7 @@ function onDraw(inst) {
   const pose = inst.getPose()
   const s = pose.scale
   const pts = stalkPoints(inst, pose)
-  const colors = forestEyeBerryColors(inst.k)
+  const colors = greyedInto(inst.k, forestEyeBerryColors(inst.k), inst.shut, inst.grey)
   const batch = inst.batch
   addBody(batch, pts, STALK_W * s, CONTOUR_PAD * s, colors.contour)
   addBody(batch, pts, STALK_W * s, 0, colors.stem)

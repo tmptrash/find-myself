@@ -1,5 +1,6 @@
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { unloadSprite } from '../../../utils/sprite-unload.js'
+import * as BakeCache from '../../../utils/bake-cache.js'
 import * as Hearing from '../../../utils/hearing.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Bubbles from '../components/cave-bubbles.js'
@@ -131,6 +132,7 @@ const bakedFor = new WeakMap()
  * @param {Object} cfg.k - Kaplay instance
  * @param {number} cfg.width - Screen width
  * @param {number} cfg.height - Screen height
+ * @param {string} [cfg.bakeScope] - The bake store's folder its screen-sized bakes are kept in (bake-cache.js: its tiles under their sprites' names, its roots' bakes tagged by the screen's size; none: not kept)
  * @param {(strength: number, near: number) => void} [cfg.onSplash] - A fish broke the lake's surface (its strength, how loud it is heard: 0 … 1, see SPLASH_HEAR), to be heard as in the level
  * @param {(r: number, near: number) => void} [cfg.onBubble] - A bubble popped on the surface (its radius, how loud it is heard), to be heard as in the level
  * @param {(near: number) => void} [cfg.onSnap] - The lurker's jaws snapped shut on a runner (how loud it is heard), to be heard as in the level
@@ -153,7 +155,9 @@ export function create(cfg) {
     k,
     place,
     world,
-    tiles: bake(k, w, h, place),
+    tiles: bake(k, w, h, place, cfg.bakeScope ?? null),
+    bakeScope: cfg.bakeScope ?? null,
+    bakeTag: `-${w}x${h}`,
     front: ready ? Front.create(k) : null,
     lake,
     fish: lake ? Fish.createAll(k, lake) : [],
@@ -216,10 +220,11 @@ export function release(k) {
  * @param {Object} k - Kaplay instance
  * @param {number} width - Screen width
  * @param {number} height - Screen height
+ * @param {string} [bakeScope] - As create's cfg.bakeScope
  */
-export async function prewarm(k, width, height) {
+export async function prewarm(k, width, height, bakeScope) {
   if (Atlas.isLoaded()) await Backdrop.prewarm()
-  if (k.canvas.isConnected) create({ k, width, height })
+  if (k.canvas.isConnected) create({ k, width, height, bakeScope })
 }
 
 /**
@@ -466,12 +471,14 @@ function updateHaggy(inst) {
 }
 //
 // The lurker's jaws snapped shut on a runner: heard as in the level (as far
-// as a splash), the runner gone for a while.
+// as a splash), the runner gone for a while — whether it was taken (one no
+// longer about is a miss, see the lurker's MISS_TRIES).
 //
 function seizeRunner(inst, onSnap, prey) {
-  if (!prey.runner) return
+  if (!prey.runner || !Runner.isAbout(prey.runner)) return false
   onSnap?.(heardBy(inst.ear, prey.runner.pos.x, prey.runner.pos.y))
   Runner.snatch(prey.runner, Runner.entrySpot(), () => null)
+  return true
 }
 //
 // The trumpeter has eaten a fish: it is gone (to swim back in later), with
@@ -495,7 +502,7 @@ function createEyes(inst) {
 //
 function createRoots(inst) {
   const getView = () => inst.world
-  inst.roots = StalkRoots.createNet({ k: inst.k, getView, drawn: false, sprite: MENU_ROOTS, clip: { x1: inst.world.left, y1: inst.world.top, x2: inst.world.right, y2: inst.world.bottom } })
+  inst.roots = StalkRoots.createNet({ k: inst.k, getView, drawn: false, sprite: MENU_ROOTS, clip: { x1: inst.world.left, y1: inst.world.top, x2: inst.world.right, y2: inst.world.bottom }, bakeScope: inst.bakeScope ?? undefined, bakeTag: inst.bakeTag })
   inst.eyes.forEach(eye => StalkRoots.create({ k: inst.k, x: eye.inst.x, y: eye.inst.y, width: eye.inst.wBase, seed: eye.spot.seed, getView, getHeroPos: noHero, net: inst.roots, on: eye.spot.on, drawn: false }))
   StalkRoots.prepare(inst.roots)
 }
@@ -609,7 +616,12 @@ function keptIn(from, size, worldSize) {
 // resolution; once per live k and size (their sprite names kept per size,
 // for release()).
 //
-function bake(k, w, h, place) {
+//
+// The picture's tiles (each its back and its soil, sprites named by the
+// screen's size): kept between visits in `scope` under their sprites'
+// names — taken from there, not painted.
+//
+function bake(k, w, h, place, scope) {
   const key = `${w}x${h}`
   const tiles = []
   const count = Math.ceil(w / TILE_MAX)
@@ -617,16 +629,8 @@ function bake(k, w, h, place) {
   for (let i = 0; i < count; i++) tiles.push({ name: `${SPRITE_PREFIX}${key}-${i}`, x: i * tileW, w: Math.min(tileW, w - i * tileW) })
   if (bakedFor.get(k)?.has(key) || !Atlas.isLoaded()) return tiles
   tiles.forEach((tile, i) => {
-    const back = tileCanvas(tile, h, place)
-    Backdrop.paintBackdrop(back.ctx, place)
-    applyForestFilmGrainToCanvas(back.canvas, GRAIN_SEED + i)
-    k.loadSprite(tile.name + BACK, back.canvas)
-    const soil = tileCanvas(tile, h, place)
-    Scene.paintTerrain(soil.ctx, place, true)
-    soil.ctx.setTransform(1, 0, 0, 1, -tile.x, 0)
-    paintShade(soil.ctx, w, h)
-    applyForestFilmGrainToCanvas(soil.canvas, GRAIN_SEED + i)
-    k.loadSprite(tile.name + SOIL, soil.canvas)
+    k.loadSprite(tile.name + BACK, keptTile(scope, tile.name + BACK) ?? paintBack(scope, tile, h, place, i))
+    k.loadSprite(tile.name + SOIL, keptTile(scope, tile.name + SOIL) ?? paintSoil(scope, tile, w, h, place, i))
   })
   bakedFor.has(k) || bakedFor.set(k, new Map())
   bakedFor.get(k).set(key, tiles.flatMap(tile => [tile.name + BACK, tile.name + SOIL]))
@@ -635,6 +639,25 @@ function bake(k, w, h, place) {
 //
 // A tile's canvas, its context set to paint the world into it.
 //
+function keptTile(scope, name) {
+  return scope ? BakeCache.image(scope, name) : null
+}
+function paintBack(scope, tile, h, place, i) {
+  const back = tileCanvas(tile, h, place)
+  Backdrop.paintBackdrop(back.ctx, place)
+  applyForestFilmGrainToCanvas(back.canvas, GRAIN_SEED + i)
+  scope && BakeCache.keepImage(scope, tile.name + BACK, back.canvas)
+  return back.canvas
+}
+function paintSoil(scope, tile, w, h, place, i) {
+  const soil = tileCanvas(tile, h, place)
+  Scene.paintTerrain(soil.ctx, place, true)
+  soil.ctx.setTransform(1, 0, 0, 1, -tile.x, 0)
+  paintShade(soil.ctx, w, h)
+  applyForestFilmGrainToCanvas(soil.canvas, GRAIN_SEED + i)
+  scope && BakeCache.keepImage(scope, tile.name + SOIL, soil.canvas)
+  return soil.canvas
+}
 function tileCanvas(tile, h, place) {
   const canvas = document.createElement('canvas')
   canvas.width = tile.w

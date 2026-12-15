@@ -30,7 +30,9 @@ import * as Surface from '../utils/cave-surface.js'
 // can jump onto (a moving line along the jaw's own top edge, see
 // topLine) — then the plant sinks back (taking anyone still on its head
 // down into the water).
-// A strike that misses snaps shut on nothing and sinks back. Neither its
+// A strike that misses snaps shut on nothing and sinks back — at a runner
+// still on the bank it strikes again from where its head is (see
+// MISS_TRIES), never chewing what it did not catch. Neither its
 // neck nor its head ever goes into the soil or behind the bank: the
 // neck's line is evened into arcs (no kinks) and pushed out of the soil
 // round the bank's corner, and out of the water it is drawn in front of
@@ -296,11 +298,14 @@ const RISE_TIME = 0.45
 const HOVER_TIME = 0.3
 const DART_SPEED = 1000
 //
-// The dart always gets the runner: one it has not reached DART_MAX s into
-// the dart (it ran off along the bank, out of the neck's reach) it seizes
-// all the same.
+// A dart that has not reached the runner DART_MAX s in (it ran off along
+// the bank) has missed — as has one the level finds it could not take
+// (ctx.onSeize): while the runner is still on the bank within its reach it
+// strikes again from where its head is, up to MISS_TRIES times; else it
+// sinks back and waits.
 //
 const DART_MAX = 0.6
+const MISS_TRIES = 2
 //
 // The dart stops with its open jaws on the ground under the runner, none
 // of them in it: the head as low as it may go with every point of the
@@ -505,6 +510,7 @@ export function create(cfg) {
     stateT: 0,
     out: false,
     pounceFrom: null,
+    misses: 0,
     prey: null,
     look: null,
     jaw: SHUT,
@@ -559,7 +565,7 @@ export function create(cfg) {
  * @param {{x: number, y: number}|null} ctx.sinking - The hero sinking in the lake (null: none)
  * @param {Array<Object>} ctx.runners - The runners (cave-runner.js)
  * @param {(runner: Object) => boolean} ctx.runnerAbout - Whether a runner is about
- * @param {(prey: {kind: string, runner?: Object}) => void} ctx.onSeize - It caught something
+ * @param {(prey: {kind: string, runner?: Object}) => boolean} ctx.onSeize - It caught something: whether it could be taken (false: a miss)
  * @param {(prey: {kind: string, runner?: Object}, at: {x: number, y: number}) => void} ctx.onSwallow - It has eaten it
  * @param {(x: number, strength: number) => void} ctx.onSplash - Its head broke the surface
  * @param {(x: number) => void} ctx.onDrip - A drop from its mouth fell into the water
@@ -971,6 +977,7 @@ function startStrike(inst, prey) {
   inst.pounceFrom = null
   inst.prey = prey
   inst.gripAt = null
+  inst.misses = 0
 }
 //
 // Striking: out past the lip's tip, then at the prey (followed as it
@@ -1001,10 +1008,27 @@ function strike(inst, ctx, dt) {
   Math.hypot(prey.x - head.x, prey.y - head.y) <= BITE_R && seize(inst, ctx, prey)
 }
 function seize(inst, ctx, prey) {
+  if (!ctx.onSeize(prey)) {
+    missed(inst, ctx)
+    return
+  }
   inst.state = STATE.CHEW
   inst.stateT = 0
   inst.prey = prey
-  ctx.onSeize(prey)
+}
+//
+// A bite on nothing (see MISS_TRIES): at a runner still on the bank, again
+// from where its head is — else back down.
+//
+function missed(inst, ctx) {
+  inst.misses++
+  const again = inst.prey.kind === PREY.RUNNER && inst.misses <= MISS_TRIES && livePrey(inst.prey, ctx)
+  if (!again) {
+    startSink(inst)
+    return
+  }
+  inst.stateT = 0
+  inst.pounceFrom = null
 }
 //
 // At a runner, from over it: the head swept up in an arc (out of the water
@@ -1038,8 +1062,8 @@ function pounce(inst, ctx, prey, dt) {
   const bite = { x: prey.x, y: biteY(inst, prey) }
   moveTo(inst, bite, DART_SPEED, dt)
   setDir(inst, prey.x - head.x, prey.y - head.y)
-  const late = t > RISE_TIME + HOVER_TIME + DART_MAX
-  ;(late || Math.hypot(bite.x - head.x, bite.y - head.y) <= BITE_R) && seize(inst, ctx, prey)
+  if (Math.hypot(bite.x - head.x, bite.y - head.y) <= BITE_R) seize(inst, ctx, prey)
+  else t > RISE_TIME + HOVER_TIME + DART_MAX && missed(inst, ctx)
 }
 //
 // The lowest its head may come down over the runner, its jaws as they are

@@ -1,4 +1,5 @@
 import * as PolyBatch from '../../../utils/poly-batch.js'
+import { greyedInto } from '../../../utils/helper.js'
 import { creatureColors, addBulbEye, addStalk, addStalkVein, addLeaflets, makePoints, LID_POOL } from '../utils/cave-creature-paint.js'
 //
 // Cave section icon on the menu: the level's stalk-eye (cave-stalk-eye.js)
@@ -51,7 +52,8 @@ const BLINK_MAX = 6
 const BLINK_SEC = 0.2
 //
 // An eye told to close (cfg.isOpen) shuts its lids and opens them again at
-// LID_RATE per second, eased.
+// LID_RATE per second, eased — and goes grey as far as it is shut (a level
+// not chosen: only the chosen one keeps its colours).
 //
 const LID_RATE = 8
 
@@ -84,7 +86,8 @@ export function create(cfg) {
     time: 0,
     blinkWait: randomIn(BLINK_MIN, BLINK_MAX),
     blinkT: 0,
-    shut: 0
+    shut: 0,
+    grey: {}
   }
   k.add([
     k.z(cfg.z),
@@ -130,7 +133,8 @@ function onDraw(inst) {
   const pose = inst.getPose()
   const s = pose.scale
   const pts = stalkPoints(inst, pose)
-  const { batch, colors, eye } = inst
+  const { batch, eye } = inst
+  const colors = greyedInto(inst.k, inst.colors, inst.shut, inst.grey)
   scaleParts(inst, s)
   addStalk(batch, pts, W_BASE * s, W_TIP * s, colors, CONTOUR_PAD * s, LIGHT_FRAC)
   addStalkVein(batch, pts, inst.veinPts, W_BASE * s, W_TIP * s, inst.vein, SEED, colors.stalkVein)

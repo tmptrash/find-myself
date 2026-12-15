@@ -6,8 +6,9 @@ import * as CaveSound from '../sections/cave/utils/cave-sound.js'
 import * as Hearing from '../utils/hearing.js'
 import { CFG } from '../cfg.js'
 //
-// The blind newt of the ready screen: the cave's own newt (cave-newt.js)
-// on the screen's ground — a bare floor of its own along the moss and the
+// The blind newt of the ready screen (and of the menu's cave card: there in
+// a world of its own scale, unheard — no cfg.sfx): the cave's own newt
+// (cave-newt.js) on the screen's ground — a bare floor of its own along the moss and the
 // stones as the background painted them (cfg.ground; Habitat.along: its
 // feet on their tops, its body gliding over them) across the view, EDGE
 // px in from either side, a pen it never leaves (no burrow to go down, no
@@ -49,9 +50,9 @@ const CALM = Object.freeze({ danger: false, dangerX: 0, rival: null, prey: null,
  * @param {number} cfg.w - The view's width (its own px)
  * @param {number} cfg.h - The view's height
  * @param {Float32Array} cfg.ground - The ground's Y in each column of the view (the moss and the stones' tops)
- * @param {Object} cfg.sfx - Sound instance (Sound.create) its footfalls are played on
- * @param {() => boolean} cfg.heard - Whether it is seen now (its feet heard)
- * @param {() => {x: number, y: number}|null} cfg.ear - Where the hero is (view px), null while he is gone
+ * @param {Object} [cfg.sfx] - Sound instance (Sound.create) its footfalls are played on (none: never heard)
+ * @param {() => boolean} [cfg.heard] - Whether it is seen now (its feet heard)
+ * @param {() => {x: number, y: number}|null} [cfg.ear] - Where the hero is (view px), null while he is gone
  * @returns {Object} Ready newt inst
  */
 export function create(cfg) {
@@ -74,9 +75,9 @@ export function create(cfg) {
     since: 0,
     restIn: REST_EVERY + Math.random() * REST_EVERY_RANGE,
     floor,
-    steps: CaveSound.createDry(cfg.sfx),
-    heard: cfg.heard,
-    ear: cfg.ear,
+    steps: cfg.sfx ? CaveSound.createDry(cfg.sfx) : null,
+    heard: cfg.heard ?? null,
+    ear: cfg.ear ?? null,
     hearAt: { x: 0, y: 0, view: null }
   }
   inst.hearAt.view = inst.view
@@ -104,7 +105,7 @@ export function onUpdate(inst, dt) {
   inst.restIn <= 0 && rest(inst)
   inst.eco.time >= inst.thinkAt && think(inst)
   Newt.onUpdate(inst.newt, step, inst.eco, true)
-  Newt.heardStep(inst.newt, inst.eco.time) && inst.heard() && playStep(inst)
+  Newt.heardStep(inst.newt, inst.eco.time) && inst.steps && inst.heard() && playStep(inst)
 }
 
 /**
@@ -112,7 +113,7 @@ export function onUpdate(inst, dt) {
  * @param {Object} inst - Ready newt inst
  */
 export function destroy(inst) {
-  CaveSound.stop(inst.steps)
+  inst.steps && CaveSound.stop(inst.steps)
 }
 
 /**

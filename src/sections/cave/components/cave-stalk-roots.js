@@ -222,6 +222,8 @@ export function create(cfg) {
  * @param {boolean} [cfg.drawn=true] - It draws itself on its own layer (false: the caller draws it, onDrawNet — a backdrop drawn in a world of its own)
  * @param {string} [cfg.sprite] - Its bake's own name (one besides the level's: baked and freed on its own, release)
  * @param {{x1: number, y1: number, x2: number, y2: number}} [cfg.clip] - The world rect of it baked (none: all of it)
+ * @param {string} [cfg.bakeScope] - The bake store's folder its bakes are kept in (bake-cache.js; Layout.BAKE_SCOPE when it is not clipped, none — not kept — when it is, unless given)
+ * @param {string} [cfg.bakeTag] - Added to its bakes' names there (a clipped one's: its rect's own)
  * @returns {Object} The trunk: its lines (hall, passage) for the eyes' roots to join
  */
 export function createNet(cfg) {
@@ -240,7 +242,9 @@ export function createNet(cfg) {
     getView: cfg.getView,
     isShown: cfg.isShown ?? null,
     sprite: cfg.sprite ?? SPRITE,
-    clip: cfg.clip ?? null
+    clip: cfg.clip ?? null,
+    bakeScope: cfg.bakeScope ?? (cfg.clip ? null : Layout.BAKE_SCOPE),
+    bakeTag: cfg.bakeTag ?? ''
   }
   cfg.drawn === false || cfg.k.add([cfg.k.z(cfg.z), { draw: () => drawNet(net) }])
   return net
@@ -792,9 +796,8 @@ function rootCanvas(box) {
 //
 // A painted picture (its top left at the box's) as cells: cut where the
 // burrows hollow it, grained, its inked cells laid side by side on one
-// atlas loaded as `sprite`; the picture freed. The level's own (a net
-// that is not clipped to a window: the menu's is) kept between visits
-// (keptCells).
+// atlas loaded as `sprite`; the picture freed. Kept between visits in the
+// net's bake store, under the sprite's name and its tag (keptCells).
 //
 function packCells(net, whole, box, sprite, grain) {
   const k = net.k
@@ -820,18 +823,18 @@ function packCells(net, whole, box, sprite, grain) {
   k.loadSprite(sprite, atlas, { singular: true })
   whole.width = 0
   whole.height = 0
-  net.clip || BakeCache.keepImage(Layout.BAKE_SCOPE, sprite, atlas)
-  net.clip || BakeCache.keepJson(Layout.BAKE_SCOPE, sprite + CELLS_BAKE, cells.map(cell => [cell.at.x, cell.at.y, cell.quad.x, cell.quad.y, cell.quad.w, cell.quad.h]))
+  net.bakeScope && BakeCache.keepImage(net.bakeScope, sprite + net.bakeTag, atlas)
+  net.bakeScope && BakeCache.keepJson(net.bakeScope, sprite + net.bakeTag + CELLS_BAKE, cells.map(cell => [cell.at.x, cell.at.y, cell.quad.x, cell.quad.y, cell.quad.w, cell.quad.h]))
   return cells
 }
 //
 // A bake's cells and atlas as kept (see packCells), its atlas loaded as
-// `sprite`; null when it was not kept (or the net is clipped to a window).
+// `sprite`; null when it was not kept (or the net keeps none).
 //
 function keptCells(net, sprite) {
-  if (net.clip) return null
-  const kept = BakeCache.json(Layout.BAKE_SCOPE, sprite + CELLS_BAKE)
-  const atlas = kept && BakeCache.image(Layout.BAKE_SCOPE, sprite)
+  if (!net.bakeScope) return null
+  const kept = BakeCache.json(net.bakeScope, sprite + net.bakeTag + CELLS_BAKE)
+  const atlas = kept && BakeCache.image(net.bakeScope, sprite + net.bakeTag)
   if (!atlas) return null
   net.k.loadSprite(sprite, atlas, { singular: true })
   return kept.map(([x, y, qx, qy, qw, qh]) => ({ at: net.k.vec2(x, y), quad: net.k.quad(qx, qy, qw, qh) }))

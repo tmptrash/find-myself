@@ -4,6 +4,7 @@ import * as CanvasBackdrop from '../utils/canvas-backdrop.js'
 import * as Sound from '../utils/sound.js'
 import { goToMenuAfterAssets } from '../utils/lesson-assets.js'
 import * as BootLoader from '../utils/boot-loader.js'
+import * as BakeCache from '../utils/bake-cache.js'
 import { loadMenuArt } from './menu.js'
 import * as NoMouse from '../utils/no-mouse.js'
 import * as Fullscreen from '../utils/fullscreen.js'
@@ -225,6 +226,13 @@ const READY_DESC_SPRITE = 'ready-description'
 // `over`).
 //
 const READY_STONES_SPRITE = 'ready-front-stones'
+//
+// The background, the front stones and the ground line under them are kept
+// between visits (READY_BAKE_SCOPE, bake-cache.js), named by the bake's
+// size (readyBakeNames): kept, the screen does not wait for the forest
+// pictures they are made of (loaded on meanwhile, for the menu).
+//
+const READY_BAKE_SCOPE = 'ready'
 const READY_SCREEN_SPRITES = [READY_STATIC_SPRITE, READY_MOON_SPRITE, READY_DESC_SPRITE, READY_STONES_SPRITE]
 const READY_BG_DARKEN_ALPHA = 0.5
 //
@@ -592,7 +600,11 @@ export function sceneReady(k) {
     // The forest pictures the baked background is made of (trees, stones,
     // mushrooms), and the newt's sheet.
     //
-    await Promise.all([loadMenuBackgroundArt(), ReadyNewt.load()])
+    await BakeCache.open(READY_BAKE_SCOPE)
+    const art = loadMenuBackgroundArt()
+    const kept = Object.values(readyBakeNames()).every(name => BakeCache.has(READY_BAKE_SCOPE, name))
+    kept && art.catch(() => {})
+    await Promise.all([kept ? null : art, ReadyNewt.load()])
     await BootLoader.yieldForGpu(1)
     if (entry.left) return
     //
@@ -821,6 +833,12 @@ function onDrawDescription(k) {
 // walks (the moss and the stones' tops: each column's Y).
 //
 function buildReadyStaticSprite(k) {
+  const names = readyBakeNames()
+  const kept = keptReadyBackground(k, names)
+  if (kept) {
+    buildReadyDescriptionSprite(k)
+    return kept
+  }
   const { canvas, ctx } = newBakeCanvas(MENU_BG_CANVAS_W, MENU_BG_CANVAS_H)
   //
   // Base fill, the darkened picture behind the front plane, then the front
@@ -833,7 +851,7 @@ function buildReadyStaticSprite(k) {
   ctx.drawImage(back, 0, 0)
   ctx.globalAlpha = 1
   dimFrontPlane(front)
-  buildReadyStonesSprite(k, over)
+  buildReadyStonesSprite(k, over, names.stones)
   ctx.drawImage(front, 0, 0)
   paintNightSoil(ctx)
   //
@@ -854,10 +872,35 @@ function buildReadyStaticSprite(k) {
   // (single black copy offset right+down), on its own sprite.
   //
   k.loadSprite(READY_STATIC_SPRITE, canvas, bakeSpriteOpts())
+  BakeCache.keepImage(READY_BAKE_SCOPE, names.picture, canvas)
+  BakeCache.keepJson(READY_BAKE_SCOPE, names.ground, Array.from(ground, y => (Number.isNaN(y) ? null : y)))
+  BakeCache.save(READY_BAKE_SCOPE)
   canvas.width = 0
   canvas.height = 0
   buildReadyDescriptionSprite(k)
   return ground
+}
+//
+// The kept bakes' names, by the bake's size (the screen's: see
+// newBakeCanvas).
+//
+function readyBakeNames() {
+  const size = `${Math.round(MENU_BG_CANVAS_W * VIEW_SCALE)}x${Math.round(MENU_BG_CANVAS_H * VIEW_SCALE)}`
+  return { picture: `${READY_STATIC_SPRITE}-${size}`, stones: `${READY_STONES_SPRITE}-${size}`, ground: `ready-ground-${size}` }
+}
+//
+// The background and its front stones loaded as kept, and the ground line
+// under them (NaN kept as null); null unless all three were kept.
+//
+function keptReadyBackground(k, names) {
+  const ground = BakeCache.json(READY_BAKE_SCOPE, names.ground)
+  const picture = ground && BakeCache.image(READY_BAKE_SCOPE, names.picture)
+  const stones = picture && BakeCache.image(READY_BAKE_SCOPE, names.stones)
+  BakeCache.release(READY_BAKE_SCOPE)
+  if (!stones) return null
+  k.loadSprite(READY_STATIC_SPRITE, picture, bakeSpriteOpts())
+  k.loadSprite(READY_STONES_SPRITE, stones, bakeSpriteOpts())
+  return Float32Array.from(ground, y => y ?? NaN)
 }
 //
 // The soil under the ground line laid over with the night soil (see
@@ -890,7 +933,7 @@ function dimFrontPlane(front) {
 // newt), dimmed as the front plane and darkened at the corners as the rest;
 // their layer let go of.
 //
-function buildReadyStonesSprite(k, over) {
+function buildReadyStonesSprite(k, over, name) {
   const { canvas, ctx } = newBakeCanvas(MENU_BG_CANVAS_W, MENU_BG_CANVAS_H)
   dimFrontPlane(over)
   ctx.drawImage(over, 0, 0)
@@ -899,6 +942,7 @@ function buildReadyStonesSprite(k, over) {
   ctx.globalCompositeOperation = 'source-atop'
   paintVignette(ctx)
   k.loadSprite(READY_STONES_SPRITE, canvas, bakeSpriteOpts())
+  BakeCache.keepImage(READY_BAKE_SCOPE, name, canvas)
   canvas.width = 0
   canvas.height = 0
 }

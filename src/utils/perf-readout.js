@@ -159,7 +159,7 @@ function loadText() {
   const ms = lastLoadMs()
   if (ms === null) return '-'
   const whole = Math.round(ms)
-  return `${Math.floor(whole / MS_PER_SEC)}s ${whole % MS_PER_SEC}ms`
+  return `${Math.floor(whole / MS_PER_SEC)}s${whole % MS_PER_SEC}ms`
 }
 function sortedOf(inst, key) {
   return inst.samples.map(s => s[key]).sort((a, b) => a - b)

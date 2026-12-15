@@ -128,10 +128,7 @@ const SMALL_KEEP = 14
 // a pixel at the least) and only then drawn out to its size in the
 // original's — 4 to 100 times fewer pixels read and worked through, no
 // sheet at its full size held at all. Its edges come out a little softer
-// than cut from the sheet drawn out first. CUT_AT_COPY false: every sheet
-// is drawn back and cut at full size, as before (the same pixels).
-//
-const CUT_AT_COPY = true
+// than cut from the sheet drawn out first.
 //
 // A piece of a sheet with `seams` is cut SEAM_REACH px wider all round
 // than its box and parted from its neighbours at each side along a seam
@@ -1786,17 +1783,17 @@ function cutPixels(img, ctx, sx, sy, w, h) {
   return ctx.getImageData(0, 0, w, h)
 }
 //
-// A sheet loaded: a copy one as its compact copy (see CUT_AT_COPY), any
-// other drawn back to its original's size.
+// A sheet loaded: a `copy` one as its compact copy, any other drawn back
+// to its original's size.
 //
 function loadSheet(key) {
   return isCopy(key) ? loadPictureCopy(SHEETS[key].url) : loadPictureImage(SHEETS[key].url)
 }
 function isCopy(key) {
-  return CUT_AT_COPY && Boolean(SHEETS[key].copy)
+  return Boolean(SHEETS[key].copy)
 }
 //
-// A piece of a copy sheet (see CUT_AT_COPY): its box in the copy's pixels
+// A piece of a `copy` sheet: its box in the copy's pixels
 // (fractions of one at its sides) and the whole pixels round it read out
 // of the copy, prepared there — checker, alpha, its own island — and
 // drawn out to its box's size in the original's pixels.

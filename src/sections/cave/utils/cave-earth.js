@@ -138,6 +138,15 @@ const HALF = 0.5
 //
 const FRONT_LINE_IN = 1
 //
+// A body fading out along a line of its edge (body.fades): FADE_STROKES
+// strokes along it, from twice its `width` across down to FADE_LEAST of
+// that, each wiping FADE_WIPE of what is left — the line itself all
+// gone, less and less the farther in.
+//
+const FADE_STROKES = 8
+const FADE_LEAST = 0.15
+const FADE_WIPE = 0.35
+//
 // Edge pieces: step between two in a chain (share of a piece's length
 // along it), how far in from the box the ragged face runs (sheet px),
 // jitter across the chain (world px).
@@ -240,6 +249,7 @@ const topsFaded = new Map()
  * @param {{x1: number, x2: number, at: function(number): number, fadeL: boolean, fadeR: boolean}} [body.top] - Top strips along a line, fading out at a free end
  * @param {Array<{x1: number, x2: number}>} [body.slopes] - Runs where the top rises or falls
  * @param {Array<{x1: number, x2: number, y1: number, y2: number}>} [body.feathers] - Rects where the body fades out, gone at x1, whole at x2
+ * @param {Array<{pts: Array<{x: number, y: number}>, width: number}>} [body.fades] - Lines along its edge where it fades out into what lies under it: gone on the line, whole `width` px in from it
  * @param {boolean} [body.bare=false] - Nothing laid in the core (no stones, patches or elements)
  * @param {Array<{x: number, y: number}>} [body.envelope] - Outline nothing of the body may reach past
  * @param {Array<{first: Array<{x: number, y: number}>, last: Array<{x: number, y: number}>}>} [body.holes] - Hollows cut out of it: `first` out of its core before its edges are laid, `last` out of everything once its top is on
@@ -269,6 +279,7 @@ export function soilLayer(body, seed, key = null) {
   body.envelope && clipTo(ctx, body.envelope)
   hardenEdges(ctx, canvas.width, canvas.height)
   body.feathers?.forEach(f => featherOut(ctx, f))
+  body.fades?.forEach(f => fadeAlong(ctx, f))
   return { canvas, ctx, x, y }
 }
 
@@ -1191,6 +1202,21 @@ function joinIsland(data, seen, island, size, q) {
 //
 // The body faded out across a rect: gone at its x1, whole at its x2.
 //
+function fadeAlong(ctx, fade) {
+  ctx.save()
+  ctx.globalCompositeOperation = 'destination-out'
+  ctx.globalAlpha = FADE_WIPE
+  ctx.strokeStyle = COLORS.shade
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  for (let i = 0; i < FADE_STROKES; i++) {
+    ctx.lineWidth = fade.width * 2 * (1 - (1 - FADE_LEAST) * i / (FADE_STROKES - 1))
+    ctx.beginPath()
+    fade.pts.forEach((pt, j) => (j ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y)))
+    ctx.stroke()
+  }
+  ctx.restore()
+}
 function featherOut(ctx, f) {
   const g = ctx.createLinearGradient(f.x1, 0, f.x2, 0)
   g.addColorStop(0, hexAlpha(COLORS.shade, 1))

@@ -1,3 +1,4 @@
+import { CFG } from '../../../cfg.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from './cave-atlas.js'
@@ -47,6 +48,23 @@ const PERCH_COLS = [0.3, 0.5, 0.7]
 const BASE_ALPHA = 160
 const RGBA = 4
 const ALPHA = 3
+//
+// The low plants standing in front of the hero sway when he brushes
+// through them (not the kit's moss cushions, STILL_KINDS, nor what hangs
+// or grows turned off an underside): his body (BRUSH_HALF px either side
+// of him, BRUSH_H px up from his feet) in a plant's box leans its top his
+// way — a shear about its foot, the foot itself still — by up to
+// SWAY.push (px aside a px up) at a run (the hero's run speed), and it
+// springs back after him (SWAY.stiff, SWAY.damp: a few ebbing wobbles),
+// at rest again under SWAY.rest; SWAY_DT_MOST s of it at most a frame.
+//
+const STILL_KINDS = ['kitMoss']
+const BRUSH_HALF = 14
+const BRUSH_H = 70
+const SWAY = { push: 0.14, stiff: 120, damp: 5, rest: 0.002 }
+const SWAY_DT_MOST = 1 / 30
+const BENT_INDICES = [0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4]
+const BENT_ROWS = 3
 let atlas = null
 const loadedFor = new WeakSet()
 
@@ -59,7 +77,23 @@ export function create(k) {
   atlas ??= bakeAtlas()
   loadedFor.has(k) || k.loadSprite(SPRITE, atlas.canvas)
   loadedFor.add(k)
-  return { k, cells: atlas.cells, pos: k.vec2(0, 0), plants: true }
+  const n = atlas.cells.length
+  const pts = Array.from({ length: BENT_ROWS * 2 }, () => k.vec2(0, 0))
+  const uv = Array.from({ length: BENT_ROWS * 2 }, () => k.vec2(0, 0))
+  return { k, cells: atlas.cells, pos: k.vec2(0, 0), plants: true, bend: new Float32Array(n), speed: new Float32Array(n), swaying: new Uint8Array(n), moving: [], frame: null, pts, uv }
+}
+
+/**
+ * Sways the plants the hero brushes through and those still swinging
+ * after him (see SWAY).
+ * @param {Object} inst - Front stones instance
+ * @param {{x: number, feet: number, vx: number}|null} hero - The hero (his signed pace, px/s), null when he is not about
+ * @param {number} dt - Frame time (s)
+ */
+export function onUpdate(inst, hero, dt) {
+  hero && brush(inst, hero)
+  const step = Math.min(dt, SWAY_DT_MOST)
+  for (let n = inst.moving.length - 1; n >= 0; n--) swing(inst, n, hero, step)
 }
 
 /**
@@ -72,7 +106,7 @@ export function create(k) {
  */
 export function onDraw(inst, view, part) {
   if (part === FRONT_PART.PLANTS && !inst.plants) return
-  for (let i = 0; i < inst.cells.length; i++) inst.cells[i].part === part && drawCell(inst, inst.cells[i], view)
+  for (let i = 0; i < inst.cells.length; i++) inst.cells[i].part === part && drawCell(inst, i, view)
 }
 
 /**
@@ -96,11 +130,68 @@ export function stoneLayers() {
   return atlas.cells.filter(cell => cell.part === FRONT_PART.STONES).map(cellLayer)
 }
 //
-// One cell, where the window overlaps it.
+// One cell, where the window overlaps it (a swaying plant bent).
 //
-function drawCell(inst, cell, view) {
+function drawCell(inst, i, view) {
+  const cell = inst.cells[i]
   if (cell.x >= view.right || cell.x + cell.w <= view.left || cell.y >= view.bottom || cell.y + cell.h <= view.top) return
-  inst.k.drawSprite({ sprite: SPRITE, quad: cell.quad, width: cell.w, height: cell.h, pos: inst.pos.set(cell.x, cell.y) })
+  inst.frame ??= inst.k.getSprite(SPRITE)?.data?.frames?.[0] ?? null
+  if (inst.bend[i] && inst.frame) drawBent(inst, cell, inst.bend[i])
+  else inst.k.drawSprite({ sprite: SPRITE, quad: cell.quad, width: cell.w, height: cell.h, pos: inst.pos.set(cell.x, cell.y) })
+}
+//
+// A swaying plant's cell as a mesh of BENT_ROWS rows (its top, its foot,
+// its bottom): the top shifted `bend` px aside a px over the foot, the
+// foot and what is under it where they were.
+//
+function drawBent(inst, cell, bend) {
+  const q = inst.frame.q
+  const rows = [cell.y, cell.foot, cell.y + cell.h]
+  for (let r = 0; r < BENT_ROWS; r++) {
+    const shift = Math.max(0, cell.foot - rows[r]) * bend
+    const v = q.y + q.h * (cell.quad.y + cell.quad.h * (rows[r] - cell.y) / cell.h)
+    inst.pts[r * 2].x = cell.x + shift
+    inst.pts[r * 2].y = rows[r]
+    inst.pts[r * 2 + 1].x = cell.x + cell.w + shift
+    inst.pts[r * 2 + 1].y = rows[r]
+    inst.uv[r * 2].x = q.x + q.w * cell.quad.x
+    inst.uv[r * 2].y = v
+    inst.uv[r * 2 + 1].x = q.x + q.w * (cell.quad.x + cell.quad.w)
+    inst.uv[r * 2 + 1].y = v
+  }
+  inst.k.drawPolygon({ pts: inst.pts, uv: inst.uv, indices: BENT_INDICES, tex: inst.frame.tex })
+}
+//
+// Every swaying plant the hero is in set swinging (see SWAY).
+//
+function brush(inst, hero) {
+  for (let b = Math.floor((hero.x - BRUSH_HALF) / BUCKET_W); b <= Math.floor((hero.x + BRUSH_HALF) / BUCKET_W); b++) {
+    for (const i of atlas.sways.get(b) ?? []) {
+      if (inst.swaying[i] || !inBrush(inst.cells[i], hero)) continue
+      inst.swaying[i] = 1
+      inst.moving.push(i)
+    }
+  }
+}
+function inBrush(cell, hero) {
+  const box = cell.plant.box
+  return box.x1 < hero.x + BRUSH_HALF && box.x2 > hero.x - BRUSH_HALF && box.y1 < hero.feet && box.y2 > hero.feet - BRUSH_H
+}
+//
+// One swaying plant a step on: leaning toward the hero's lean while he is
+// in it, springing back after him; off the list once at rest.
+//
+function swing(inst, n, hero, dt) {
+  const i = inst.moving[n]
+  const lean = hero && inBrush(inst.cells[i], hero) ? Math.max(-1, Math.min(1, hero.vx / CFG.game.moveSpeed)) * SWAY.push : 0
+  inst.speed[i] += (SWAY.stiff * (lean - inst.bend[i]) - SWAY.damp * inst.speed[i]) * dt
+  inst.bend[i] += inst.speed[i] * dt
+  if (lean || Math.abs(inst.bend[i]) > SWAY.rest || Math.abs(inst.speed[i]) > SWAY.rest) return
+  inst.bend[i] = 0
+  inst.speed[i] = 0
+  inst.swaying[i] = 0
+  inst.moving[n] = inst.moving[inst.moving.length - 1]
+  inst.moving.pop()
 }
 //
 // One cell of the atlas on a canvas of its own, at its world place.
@@ -147,7 +238,24 @@ function bakeAtlas() {
   cells.push(...plantCells, ...rockCells)
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
   cells.forEach(cell => (cell.quad = { x: cell.ax / canvas.width, y: cell.ay / canvas.height, w: cell.w / canvas.width, h: cell.h / canvas.height }))
-  return { canvas, cells, perches }
+  return { canvas, cells, perches, sways: swayBuckets(cells) }
+}
+//
+// The plants that sway (see STILL_KINDS) by the columns of the world they
+// cross (BUCKET_W px wide each), each cell given its foot's world Y.
+//
+function swayBuckets(cells) {
+  const buckets = new Map()
+  cells.forEach((cell, i) => {
+    const plant = cell.plant
+    if (cell.part !== FRONT_PART.PLANTS || !plant.up || STILL_KINDS.some(prefix => plant.name.startsWith(prefix))) return
+    cell.foot = Math.min(cell.y + cell.h, plant.y - plant.h * (1 - plant.pivot))
+    for (let b = Math.floor(plant.box.x1 / BUCKET_W); b <= Math.floor(plant.box.x2 / BUCKET_W); b++) {
+      buckets.has(b) || buckets.set(b, [])
+      buckets.get(b).push(i)
+    }
+  })
+  return buckets
 }
 //
 // The plants painted into the rock by the columns of the world they

@@ -1394,6 +1394,7 @@ function onUpdate(inst) {
   updatePit(inst)
   shows(inst, Layers.LAYER.SLUG) && Slug.onUpdate(inst.slug, k.dt(), slugHero(inst))
   slugOntoEye(inst)
+  Front.onUpdate(inst.front, slugHero(inst), k.dt())
   Drip.onUpdate(inst.drip, k.dt())
   Layers.onUpdate(inst.layers)
   const focus = heroFocus(inst)

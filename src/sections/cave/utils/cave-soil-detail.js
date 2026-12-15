@@ -159,7 +159,7 @@ export function paint(layer, p) {
   paintPebbles(ctx, rng, layer, open)
   paintRim(ctx, layer, open)
   ctx.globalCompositeOperation = 'destination-over'
-  paintUnderShade(ctx, layer, under, canvas.width)
+  paintUnderShade(ctx, layer, under, canvas.width, p.fadeUnder)
   ctx.restore()
 }
 //
@@ -405,18 +405,21 @@ function openTops(layer) {
 //
 // The soft shade under the layer's lowest soil (see UNDER_H), where
 // nothing is under it in its column (`under`: that soil's world Y a
-// column, NaN where none).
+// column, NaN where none) — none where its underside fades into a ledge
+// growing out of it (`fade`, the platform's `fadeUnder`): there it lies
+// on that ledge, a dark line across its root.
 //
-function paintUnderShade(ctx, layer, under, w) {
+function paintUnderShade(ctx, layer, under, w, fade) {
   for (let i = 0; i < w; i++) {
     const y = under[i]
-    if (Number.isNaN(y)) continue
+    const x = layer.x + i
+    if (Number.isNaN(y) || (fade && x >= fade.x1 && x <= fade.x2)) continue
     const shade = ctx.createLinearGradient(0, y, 0, y + UNDER_H)
     shade.addColorStop(0, C.under)
     shade.addColorStop(1, C.clear)
     ctx.globalAlpha = UNDER_ALPHA
     ctx.fillStyle = shade
-    ctx.fillRect(layer.x + i, y, 1, UNDER_H)
+    ctx.fillRect(x, y, 1, UNDER_H)
   }
   ctx.globalAlpha = 1
 }

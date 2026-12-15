@@ -157,6 +157,25 @@ const LOADER_Z_OVER_CRT = '10001'
 const LOADER_BG_OPAQUE = '#000000'
 const LOADER_BG_TRANSPARENT = 'transparent'
 //
+// A level's loader stands on its menu backdrop, still, darkened and a
+// little blurred (setLevelBackdrop: the menu's last frame of it): kept
+// BACKDROP_SHRINK times smaller than the screen's CSS width (blurred
+// BACKDROP_BLUR px there — as soft on a phone as on a desktop —, the CSS
+// scales it up, softer still, over the whole loader; drawn
+// BACKDROP_BLUR_REACH blurs past every edge so none comes in dark),
+// BACKDROP_BRIGHTNESS as bright, as a BACKDROP_TYPE picture. A level's
+// section is read off its scene's name (LESSON_SECTION).
+//
+const BACKDROP_SHRINK = 4
+const BACKDROP_BLUR = 2
+const BACKDROP_BLUR_REACH = 2
+const BACKDROP_BRIGHTNESS = 0.5
+const BACKDROP_TYPE = 'image/jpeg'
+const BACKDROP_QUALITY = 0.85
+const LESSON_SECTION = /^lesson-([a-z]+)\./
+const backdrops = new Map()
+let loaderSection = null
+//
 // Live SVG nodes and animation state of the loader eye: the forest's
 // (`eye`) or the cave's (`caveEye`), whichever the style asks for.
 //
@@ -194,6 +213,27 @@ export function setLoaderBarCreepBoost(boosted) {
  */
 export function setLoaderScene(sceneName) {
   loaderStyle = sceneName?.startsWith(CAVE_SCENE_PREFIX) ? LOADER_STYLE.CAVE : LOADER_STYLE.FOREST
+  loaderSection = sceneName?.match(LESSON_SECTION)?.[1] ?? null
+}
+
+/**
+ * Keeps a level's menu backdrop for its loader (see BACKDROP_SHRINK): taken
+ * off the game's canvas right after a frame of the backdrop alone is drawn
+ * (a WebGL canvas holds its picture only till that frame is shown). Shown
+ * from the next time a loader of that section's level shows.
+ * @param {string} section - The level's section ('forest', 'cave')
+ * @param {HTMLCanvasElement} source - The canvas with the backdrop on it
+ */
+export function setLevelBackdrop(section, source) {
+  if (!source.width || !source.height || !source.clientWidth) return
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.ceil(source.clientWidth / BACKDROP_SHRINK)
+  canvas.height = Math.ceil(canvas.width * source.height / source.width)
+  const ctx = canvas.getContext('2d')
+  const reach = BACKDROP_BLUR * BACKDROP_BLUR_REACH
+  ctx.filter = `blur(${BACKDROP_BLUR}px) brightness(${BACKDROP_BRIGHTNESS})`
+  ctx.drawImage(source, -reach, -reach, canvas.width + reach * 2, canvas.height + reach * 2)
+  backdrops.set(section, canvas.toDataURL(BACKDROP_TYPE, BACKDROP_QUALITY))
 }
 /**
  * Builds the loader panel (caption + eye on a stalk) if it is missing or
@@ -236,7 +276,7 @@ export function showLoader(opts = {}) {
   loaderHideToken++
   loaderFinishing = false
   loaderEl.style.display = 'flex'
-  loaderEl.style.background = opts.transparentBackdrop ? LOADER_BG_TRANSPARENT : LOADER_BG_OPAQUE
+  loaderEl.style.background = opts.transparentBackdrop ? LOADER_BG_TRANSPARENT : opaqueBackground()
   loaderEl.style.zIndex = opts.elevatedZ ? LOADER_Z_OVER_CRT : LOADER_Z_DEFAULT
   setLoaderPanelOverCrt(opts.transparentBackdrop === true)
   if (!opts.preserveBar && !continuing) {
@@ -266,7 +306,7 @@ export function onLoaderToggle(listener) {
 function restoreLoaderDefaultBackdrop() {
   const loaderEl = document.getElementById('loader')
   if (!loaderEl || loaderEl.style.display !== 'flex') return
-  loaderEl.style.background = LOADER_BG_OPAQUE
+  loaderEl.style.background = opaqueBackground()
   loaderEl.style.zIndex = LOADER_Z_DEFAULT
 }
 /**
@@ -749,4 +789,12 @@ function wait(sec) {
 //
 function followTick(from, to, mark) {
   setLoaderBarPct(from + (to - from) * LoadProgress.shareSince(mark))
+}
+//
+// The loader's own background: the level's backdrop over black, when one
+// is kept for it (setLevelBackdrop), else black.
+//
+function opaqueBackground() {
+  const url = loaderSection && backdrops.get(loaderSection)
+  return url ? `${LOADER_BG_OPAQUE} url("${url}") center / cover no-repeat` : LOADER_BG_OPAQUE
 }

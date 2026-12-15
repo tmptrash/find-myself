@@ -737,7 +737,8 @@ const HERO_BODY_COLOR = FOREST_PAL.heroBodyGray
 const KEY_REVEALED_WATER = 'forest.revealedWater'
 //
 // Prize stalk-eye east of the right mushroom: tall enough that a plain jump
-// never reaches the cap, close enough for a mushroom bounce with air control.
+// never reaches the cap, close enough for a mushroom bounce with air control
+// (its eye as big as every other stalk-eye's).
 //
 const FOREST_PRIZE_EYE_OFFSET_X = 150
 const FOREST_PRIZE_EYE_SEGMENTS = 11
@@ -747,8 +748,6 @@ const FOREST_PRIZE_EYE_SWAY_AMP = 0.06
 const FOREST_PRIZE_EYE_SWAY_SPEED = 0.9
 const FOREST_PRIZE_EYE_SWAY_LAG = 0.55
 const FOREST_PRIZE_EYE_SEED = 2.17
-const FOREST_PRIZE_EYE_SCLERA_RADIUS = 6.2
-const FOREST_PRIZE_EYE_PUPIL_RADIUS = 2.4
 const FOREST_SHORE_TREE_BUOY_CLEAR_X = 78
 //
 // Two leftmost stalk-eyes form a bounce chain onto the shore-tree branch.
@@ -3575,9 +3574,7 @@ function addForestPrizeEyeSpot(spots, trampX) {
     swayAmp: FOREST_PRIZE_EYE_SWAY_AMP,
     swaySpeed: FOREST_PRIZE_EYE_SWAY_SPEED,
     swayLag: FOREST_PRIZE_EYE_SWAY_LAG,
-    seed: FOREST_PRIZE_EYE_SEED,
-    eyeRadius: FOREST_PRIZE_EYE_SCLERA_RADIUS,
-    pupilRadius: FOREST_PRIZE_EYE_PUPIL_RADIUS
+    seed: FOREST_PRIZE_EYE_SEED
   }))
 }
 //

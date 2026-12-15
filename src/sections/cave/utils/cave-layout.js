@@ -147,12 +147,15 @@ const K = PLATFORM_KIND
 // eased between; else a fixed thickness),
 // `joinR` (its right end runs on into the mass next to it — a ground's
 // too: the depths' floor into the corridor slab's —, `joinPad` px on into
-// it, if given; the hero's walking line runs on to `walkTo`, if given:
+// it, if given — a `faceTo` end that far into its mass as well; the hero's walking line runs on to `walkTo`, if given:
 // under that mass, so its face stops him — the animals stop at `x2`),
 // `faceTo` (its
 // free left end shows a face only down to that Y; below it the ledge runs
 // on into the mass next to it), `under` (its underside continues that
-// platform's), `edgeGap` (a box its underside's edge is not laid in) and
+// platform's), `fadeUnder` (from x1 to x2 its underside fades into the
+// ledge growing out of it there — a soft band `width` px in from it, see
+// cave-earth.js fades), `edgeGap` (a box its underside's edge is not laid
+// in) and
 // `hollows` (hollows cut into it under its top, see
 // BANK_HOLLOW_L). A float is `w` px wide, centred on `x`, the middle of
 // its top at `y`, cut from piece `piece` of platforms.png. Platforms are
@@ -207,6 +210,15 @@ const PRONG_TOP = [[PRONG.x1, PRONG.top], [2700, 1059], [2790, 1058], [2850, 106
 const PRONG_BOTTOM = [[PRONG.x1, PRONG.rootBottom], [2650, 1206], [2690, 1194], [2725, 1179], [2762, 1167], [2800, 1159], [2838, 1153], [2870, 1150], [2894, 1149], [PRONG.x2, 1150]]
 const TONGUE_TIP_CLIP = { from: 3710, y: 569 }
 const PRONG_JOIN_PAD = 6
+//
+// Where the tongue's underside crosses the prong's root (PRONG_FADE.x1 …
+// x2 px off the prong's left end) the tongue fades into the prong under it
+// (the hall floor's `fadeUnder`, PRONG_FADE.width px in from its edge),
+// and the prong runs PRONG_FADE.root px on into the mass (its `joinPad`),
+// whole under all of that band — no seam where the tongue's underside
+// crosses the prong: its outlines run from the wall onto it and back.
+//
+const PRONG_FADE = { x1: -20, x2: 110, width: 30, root: 100 }
 //
 // The corridor's floor (world Y's): level under the lake (a small mound
 // under its middle stalk-eye), then from the tongue's root a long slope up
@@ -394,6 +406,7 @@ export const PLATFORMS = [
     top: PRONG_TOP,
     bottom: PRONG_BOTTOM,
     faceTo: PRONG.top,
+    joinPad: PRONG_FADE.root,
     end: PRONG.end,
     topClip: PRONG.clip,
     kind: K.LEDGE,
@@ -407,6 +420,7 @@ export const PLATFORMS = [
     top: [[0, BANK_Y], [395, BANK_Y], [470, 800], [520, 814], [700, 818], [820, 820], [BANK_TIP_X, BANK_TIP_Y], [BANK_HOLLOW_L.floor.x, BANK_HOLLOW_L.floor.y], [1010, 1100], [1100, 1117], [1200, 1110], [1400, 1122], [1550, 1112], [1700, 1120], [1850, 1110], [1880, 1117], [1970, 1100], [BANK_HOLLOW_R.floor.x, BANK_HOLLOW_R.floor.y], [BANK_TIP_X2, BANK_TIP_Y], [2140, 802], [2185, BANK_Y], ...TONGUE_TOP],
     bottom: [...HALL_UNDERSIDE, ...TONGUE_UNDER],
     edgeGap: { x1: PRONG.x1, x2: PRONG.x2, y1: PRONG.top - PRONG_JOIN_PAD, y2: PRONG.rootBottom + PRONG_JOIN_PAD },
+    fadeUnder: { x1: PRONG.x1 + PRONG_FADE.x1, x2: PRONG.x1 + PRONG_FADE.x2, width: PRONG_FADE.width },
     topClip: TONGUE_TIP_CLIP,
     hollows: [BANK_HOLLOW_L, BANK_HOLLOW_R],
     kind: K.LEDGE,

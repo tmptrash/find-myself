@@ -109,13 +109,15 @@ const MENU_COMPACT_MAX_S = 700 / MENU_REF_HEIGHT
 const MENU_COLUMN_X_FRAC = 0.2
 const MENU_COLUMN_Y_FRAC = 0.5
 const MENU_ITEM_STEP = 112
-const MENU_HERO_GAP = 80
+const MENU_HERO_GAP = 105
 const MENU_HINT_BOTTOM = 26
 //
 // Level panel: a vertical rounded card behind the hero and the four level
-// icons (design px): it reaches PANEL_LEFT_PAD left of the hero, PANEL_RIGHT_PAD
-// right of the icons and PANEL_END_SHARE of a row step past the first and
-// last rows. The card shows the selected level's own ground at
+// icons (design px): as much clear card (PANEL_INSET) round them on every
+// side — left of the hero (HERO_HALF_W off his middle), right of the icons
+// (ICON_HALF_W off theirs, a selected one's leaves included), over the
+// first row (ROW_REACH_UP over its middle: a selected icon's top) and
+// under the last (ROW_REACH_DOWN under it: the hero's feet). The card shows the selected level's own ground at
 // PANEL_ART_ALPHA over its colour at PANEL_FILL_ALPHA, alive: for the
 // forest the inside of a cloud, its puffs drifting; for the cave its far
 // wall over its soil, a runner hunting the flies buzzing there. It is
@@ -125,9 +127,15 @@ const MENU_HINT_BOTTOM = 26
 // baked once per live k and window size, film grain included. A new
 // selection cross-fades the cards at MENU_PANEL_FADE_RATE per second.
 //
-const MENU_PANEL_LEFT_PAD = 68
-const MENU_PANEL_RIGHT_PAD = 78
-const MENU_PANEL_END_SHARE = 0.62
+const MENU_PANEL_INSET = 68
+const MENU_HERO_HALF_W = 20
+const MENU_ICON_HALF_W = 30
+const MENU_ROW_REACH_UP = 38
+const MENU_ROW_REACH_DOWN = 49
+const MENU_PANEL_LEFT_PAD = MENU_HERO_HALF_W + MENU_PANEL_INSET
+const MENU_PANEL_RIGHT_PAD = MENU_ICON_HALF_W + MENU_PANEL_INSET
+const MENU_PANEL_TOP_PAD = MENU_ROW_REACH_UP + MENU_PANEL_INSET
+const MENU_PANEL_BOTTOM_PAD = MENU_ROW_REACH_DOWN + MENU_PANEL_INSET
 const MENU_PANEL_RADIUS = 34
 const MENU_PANEL_FILL_ALPHA = 0.55
 const MENU_PANEL_ART_ALPHA = 0.85
@@ -157,12 +165,11 @@ const MENU_PANEL_PAD = 4
 const MENU_PANEL_SPRITE = 'menu-level-panel'
 const MENU_PANEL_GRAIN_SEED = 4423
 //
-// Mouse hover band of one row: from the hero's spot past the icon. Its
+// A row is all of the level panel nearer it than any other row (the first
+// and the last reach the panel's ends: no tap on the panel misses). Its
 // left part is the hero's column: up to MENU_HERO_COLUMN of the way from
 // the hero's spot over to the icons (a tap there only chooses the row).
 //
-const MENU_ROW_LEFT_PAD = 50
-const MENU_ROW_RIGHT_REACH = 80
 const MENU_HERO_COLUMN = 0.5
 //
 // Hero glide between rows and the gentle breathing pulse of the selected icon.
@@ -457,6 +464,7 @@ export function sceneMenu(k) {
       lastKeyAt: 0,
       continueOnNo: false,
       isLeavingScene: false,
+      snap: null,
       sceneReady: false,
       bgOpacity: { [BACKDROP_FOREST]: 0, [BACKDROP_CAVE]: 0, [BACKDROP_NIGHT]: 0, [BACKDROP_MYSTERY]: 0 },
       panelCave: 0,
@@ -858,7 +866,22 @@ function enterLevel(inst, level) {
   if (!level.playable || inst.isLeavingScene || isMenuTransitionBlocking(inst.k)) return
   const saved = get('lastLesson', null)
   const lesson = saved?.startsWith(level.lessonPrefix) ? saved : level.firstLesson
+  leaveForLevel(inst, level.section, lesson)
+}
+//
+// Leaves for a level: one more frame of the backdrop alone (no panel, hero
+// or cover: `snap`) is drawn and kept for that level's loader
+// (BootLoader.setLevelBackdrop) once the frame is through, then the
+// transition starts.
+//
+function leaveForLevel(inst, section, lesson) {
   beginMenuSceneLeave(inst)
+  inst.snap = { section, lesson, asked: false }
+}
+function snapBackdrop(inst) {
+  const { section, lesson } = inst.snap
+  BootLoader.setLevelBackdrop(section, inst.k.canvas)
+  inst.snap = null
   stopMenuLoops(inst.music, inst.sound, inst.caveSound)
   showTransitionToLevel(inst.k, lesson)
 }
@@ -888,20 +911,16 @@ function restartLevel(inst) {
   set(level.section, fresh)
   inst.levels.slice(level.index + 1).forEach(later => set(later.section, { completed: false }))
   set('lastLesson', level.firstLesson)
-  beginMenuSceneLeave(inst)
-  stopMenuLoops(inst.music, inst.sound, inst.caveSound)
-  showTransitionToLevel(inst.k, level.firstLesson)
+  leaveForLevel(inst, level.section, level.firstLesson)
 }
 //
-// Row under the mouse: within half a row step of its centre, inside the band
-// from the hero's spot past the icon.
+// Row under the pointer: anywhere on the level panel, the row nearest it
+// (see MENU_HERO_COLUMN); off the panel none.
 //
 function levelUnderPointer(inst) {
-  const { k, layout } = inst
-  const mouse = k.mousePos()
-  if (mouse.x < layout.heroX - MENU_ROW_LEFT_PAD * layout.s) return null
-  if (mouse.x > layout.columnX + MENU_ROW_RIGHT_REACH * layout.s) return null
-  return inst.levels.find(level => Math.abs(mouse.y - level.y) < layout.step / 2) ?? null
+  const mouse = inst.k.mousePos()
+  if (!inst.panel || !isPointOnPanel(inst, mouse.x, mouse.y)) return null
+  return inst.levels.reduce((best, level) => (Math.abs(mouse.y - level.y) < Math.abs(mouse.y - best.y) ? level : best))
 }
 function onUpdate(inst) {
   if (inst.isLeavingScene) return
@@ -1105,7 +1124,7 @@ function updateMenuCaveSound(inst, shown, dt) {
 // veil (drawBackdropVeil).
 //
 function drawBackdrops(inst) {
-  if (inst.isLeavingScene) return
+  if (!backdropShown(inst)) return
   const { k } = inst
   const night = inst.bgOpacity[BACKDROP_NIGHT]
   night > MENU_FADE_EPS && k.drawSprite({
@@ -1126,7 +1145,7 @@ function drawBackdrops(inst) {
 // the screen's base colour, as thick as the backdrop is still missing.
 //
 function drawBackdropVeil(inst) {
-  if (inst.isLeavingScene) return
+  if (!backdropShown(inst)) return
   const shown = Math.max(inst.bgOpacity[BACKDROP_FOREST], inst.bgOpacity[BACKDROP_CAVE])
   if (shown <= MENU_FADE_EPS || shown >= OPAQUE) return
   const { k } = inst
@@ -1243,8 +1262,8 @@ function loadMenuPanel(k, layout) {
   const pad = MENU_PANEL_PAD * s
   const x1 = layout.heroX - MENU_PANEL_LEFT_PAD * s
   const x2 = layout.columnX + MENU_PANEL_RIGHT_PAD * s
-  const y1 = layout.firstY - layout.step * MENU_PANEL_END_SHARE
-  const y2 = layout.firstY + layout.step * (LEVELS.length - 1 + MENU_PANEL_END_SHARE)
+  const y1 = layout.firstY - MENU_PANEL_TOP_PAD * s
+  const y2 = layout.firstY + layout.step * (LEVELS.length - 1) + MENU_PANEL_BOTTOM_PAD * s
   const w = Math.round(x2 - x1)
   const h = Math.round(y2 - y1)
   const tileW = w * MENU_PUFF_TILE
@@ -1405,10 +1424,24 @@ function drawLevelTexts(inst) {
   })
 }
 //
-// Solid cover while leaving — the menu art never flashes during level load.
+// Whether the backdrop is drawn: till the menu leaves, and in the frame
+// taken for the loader (leaveForLevel).
+//
+function backdropShown(inst) {
+  return !inst.isLeavingScene || Boolean(inst.snap)
+}
+//
+// Solid cover while leaving — the menu art never flashes during level load
+// (none in the frame taken for the loader: it is taken once that frame is
+// all drawn, after Kaplay's frame callback).
 //
 function drawLeaveCover(inst) {
   if (!inst.isLeavingScene) return
+  if (inst.snap) {
+    inst.snap.asked || queueMicrotask(() => snapBackdrop(inst))
+    inst.snap.asked = true
+    return
+  }
   const { k } = inst
   k.drawRect({ pos: k.vec2(0, 0), width: k.width(), height: k.height(), color: getRGB(k, MENU_LEAVE_BG_HEX) })
 }
@@ -1787,7 +1820,7 @@ function createMenuPropellerBud(inst) {
     rest: MENU_BUD_REST,
     scale,
     getHeroPos: () => menuHeroInBudSpace(inst),
-    isVisible: () => !inst.isLeavingScene && inst.bgOpacity[BACKDROP_FOREST] > MENU_FADE_EPS,
+    isVisible: () => backdropShown(inst) && inst.bgOpacity[BACKDROP_FOREST] > MENU_FADE_EPS,
     sound: inst.sound,
     humFloor: MENU_BUD_HUM_LEVEL,
     z: MENU_BUD_Z,

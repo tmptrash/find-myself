@@ -443,7 +443,7 @@ function ledgeBody(p) {
   const joinedBelow = span.freeL && p.faceTo !== undefined
   const leanL = span.freeL && !joinedBelow ? endShape(p, -1).lean : 0
   const leanR = span.freeR ? endShape(p, 1).lean : 0
-  const underL = joinedBelow ? span.x1 - JOIN_PAD : span.x1 + leanL
+  const underL = joinedBelow ? span.x1 - (p.joinPad ?? JOIN_PAD) : span.x1 + leanL
   const inL = span.freeL ? span.x1 + END_CORE_INSET : span.x1
   const inR = span.freeR ? span.x2 - END_CORE_INSET : span.x2
   const xl = span.x1 + leanL
@@ -475,7 +475,8 @@ function ledgeBody(p) {
   const hollows = p.hollows ?? []
   hollows.forEach(h => edges.push({ name: 'edgeB', pts: Layout.hollowArc(h) }))
   const holes = hollows.map(h => ({ first: Layout.hollowOutline(h), last: Layout.hollowOutline(h, HOLLOW_SPILL) }))
-  return { core, edges, corners, top: topOf(p, span), slopes: slopesOf(p), envelope, holes, feathers: joinedBelow ? [joinFeather(p, underL)] : [] }
+  const fades = p.fadeUnder ? [{ pts: line(p.fadeUnder.x1, p.fadeUnder.x2, bottomAt), width: p.fadeUnder.width }] : []
+  return { core, edges, corners, top: topOf(p, span), slopes: slopesOf(p), envelope, holes, feathers: joinedBelow ? [joinFeather(p, underL)] : [], fades }
 }
 //
 // A chain with its points inside a box left out (a ledge's underside where

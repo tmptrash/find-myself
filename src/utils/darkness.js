@@ -106,7 +106,11 @@ import { isTouchDevice } from './touch-input.js'
 // screen's draws made it write out all the screen drawn so far and read
 // it back in, every frame — the dark cost a tablet 60 fps → 40, a little
 // of it in each of its passes. A frame with no update (the game paused)
-// works it out as it draws, as before.
+// works it out as it draws, as before. In its light-weight look (setLite:
+// a device that cannot hold its frame rate) it is worked out every other
+// frame only, the one between laying what the frame before worked out —
+// while that still covers the view (COMPOSE_PAD): the light is soft and its
+// lamps slow, a frame late is not seen.
 //
 // The two groups of the still things (cfg.stills), each shown or hidden
 // as one: the bake's red and its green.
@@ -143,11 +147,19 @@ const MAP_STEP = 4
 const COMPOSE_STEP = MAP_STEP
 //
 // Its framebuffers (once per live k each, bufferOf): the light's and the
-// light the bodies keep off (the device's step a texel), the dark and its
-// air worked out for the screen (COMPOSE_STEP a texel).
+// light the bodies keep off (the device's step a texel, FB_PAD texels past
+// the view each way), the dark and its air worked out for the screen
+// (COMPOSE_STEP a texel, COMPOSE_PAD past the view) — those two in one
+// framebuffer, the dark in its top band, its air in its bottom one (BAND):
+// a phone's or tablet's GPU pays for every framebuffer drawn into apart,
+// however small, and a tablet held 43–52 fps with all the dark's passes
+// left out but those.
 //
-const BUFFER = { LIGHT: 'light', SHADE: 'shade', COMPOSE: 'compose', COMPOSE_AIR: 'composeAir' }
+const BUFFER = { LIGHT: 'light', SHADE: 'shade', COMPOSE: 'compose' }
+const BAND = { DARK: { base: 0.5, share: 0.5 }, AIR: { base: 0, share: 0.5 }, WHOLE: { base: 0, share: 1 } }
+const COMPOSE_ROWS = 2
 const FB_PAD = 2
+const COMPOSE_PAD = 6
 const OCCLUDE = 12
 //
 // On a phone or tablet a light's way through the soil is read at
@@ -478,7 +490,7 @@ export function create(cfg) {
     fb: bufferOf(k, BUFFER.LIGHT),
     shadeFb: cfg.under === undefined ? null : bufferOf(k, BUFFER.SHADE),
     composeFb: bufferOf(k, BUFFER.COMPOSE),
-    composeAirFb: bufferOf(k, BUFFER.COMPOSE_AIR),
+    fresh: false,
     litFrame: { x: 0, y: 0, w: 0, h: 0 },
     composeFrame: { x: 0, y: 0, w: 0, h: 0 },
     lite: false,
@@ -517,14 +529,14 @@ export function create(cfg) {
   }
   const lit = { ...mapAt, u_near: look.near, u_far: look.far, u_tint: tintOf(k, look.tint) }
   inst.compose = { ...full, tex: null, quad: k.quad(0, 0, 1, 1), shader: COMPOSE_SHADER, uniform: { ...lit, u_litPos: k.vec2(0, 0), u_litSize: k.vec2(1, 1) } }
-  inst.composeAir = { ...inst.compose, shader: COMPOSE_AIR_SHADER, uniform: { ...inst.compose.uniform, u_air: k.rgb(...parseHex(look.air).map(c => c / BYTE_MAX)), u_glow: look.glow, u_shaded: inst.shadeFb ? 1 : 0 } }
+  inst.compose.height = k.height() / COMPOSE_ROWS
+  inst.composeAir = { ...inst.compose, pos: k.vec2(0, k.height() / COMPOSE_ROWS), shader: COMPOSE_AIR_SHADER, uniform: { ...inst.compose.uniform, u_air: k.rgb(...parseHex(look.air).map(c => c / BYTE_MAX)), u_glow: look.glow, u_shaded: inst.shadeFb ? 1 : 0 } }
   inst.multiply = { pos: k.vec2(0, 0), width: 0, height: 0, tex: inst.composeFb.fb.tex, quad: k.quad(0, 0, 1, 1), flipY: true, blend: k.BlendMode.Multiply, shader: APPLY_SHADER }
-  inst.air = { ...inst.multiply, tex: inst.composeAirFb.fb.tex, blend: k.BlendMode.Add, shader: AIR_SHADER }
+  inst.air = { ...inst.multiply, quad: k.quad(0, 0, 1, 1), blend: k.BlendMode.Add, shader: AIR_SHADER }
   inst.shadow = { ...inst.multiply, tex: inst.fb.fb.tex, quad: k.quad(0, 0, 1, 1), shader: SHADOW_SHADER, uniform: lit }
   inst.paint = () => paintLight(inst)
   inst.paintShade = () => paintShade(inst)
-  inst.paintCompose = () => k.drawUVQuad(inst.compose)
-  inst.paintComposeAir = () => k.drawUVQuad(inst.composeAir)
+  inst.paintCompose = () => paintCompose(inst)
   mapsFor.get(k)?.has(inst.mapName) || loadMap(k, inst.mapName, area, cfg.bakeScope)
   inst.stills && !mapsFor.get(k).has(inst.stillName) && loadStills(k, inst.stillName, area, inst.stills.casters, cfg.bakeScope)
   inst.shadeFb && k.add([k.z(cfg.under), { draw: () => onDrawShadows(inst) }])
@@ -694,15 +706,17 @@ function unitOf(k, gl, name, sampler, unit) {
 function bufferOf(k, name) {
   buffersFor.has(k) || buffersFor.set(k, {})
   const all = buffersFor.get(k)
-  all[name] ??= makeBuffer(k, name === BUFFER.LIGHT || name === BUFFER.SHADE ? lightStep() : COMPOSE_STEP)
+  all[name] ??= name === BUFFER.COMPOSE ? makeBuffer(k, COMPOSE_STEP, COMPOSE_PAD, COMPOSE_ROWS) : makeBuffer(k, lightStep(), FB_PAD, 1)
   return all[name]
 }
 function lightStep() {
   return isTouchDevice() ? TOUCH_STEP : STEP
 }
-function makeBuffer(k, step) {
-  const fb = k.makeCanvas(Math.ceil(k.width() / step) + FB_PAD * 2 + 1, Math.ceil(k.height() / step) + FB_PAD * 2 + 1)
+function makeBuffer(k, step, pad, rows) {
+  const fb = k.makeCanvas(Math.ceil(k.width() / step) + pad * 2 + 1, (Math.ceil(k.height() / step) + pad * 2 + 1) * rows)
   fb.step = step
+  fb.pad = pad
+  fb.rows = rows
   const tex = fb.fb.tex
   const gl = tex.ctx.gl
   tex.bind()
@@ -965,6 +979,20 @@ function prepare(inst) {
   const y1 = Math.max(view.top, a.y)
   const y2 = Math.min(view.bottom, a.y + a.h)
   if (x2 <= x1 || y2 <= y1) return false
+  const reuse = inst.lite && inst.fresh && covers(inst.composeFb, inst.composeFrame, view)
+  inst.fresh = !reuse
+  reuse || work(inst, tex, view)
+  laid(inst.multiply, x1, y1, x2, y2, inst.composeFrame, BAND.DARK)
+  laid(inst.air, x1, y1, x2, y2, inst.composeFrame, BAND.AIR)
+  laid(inst.shadow, x1, y1, x2, y2, inst.litFrame, BAND.WHOLE)
+  return true
+}
+//
+// The frame's light, the light its bodies keep off (with shadows), the
+// dark and its air worked out into their framebuffers for the view.
+//
+function work(inst, tex, view) {
+  const a = inst.area
   const lit = frameOf(inst.fb, view, inst.litFrame)
   setShades(inst)
   inst.count = setLights(inst, view, tex, (lit.x - a.x) / a.w, (lit.y - a.y) / a.h, lit.w / a.w, lit.h / a.h)
@@ -977,11 +1005,21 @@ function prepare(inst) {
   bindTex(inst.fb.fb.tex, LIT_UNIT)
   shaded && bindTex(inst.shadeFb.fb.tex, SHADE_UNIT)
   inst.composeFb.draw(inst.paintCompose)
-  inst.composeAirFb.draw(inst.paintComposeAir)
-  laid(inst.multiply, x1, y1, x2, y2, composed)
-  laid(inst.air, x1, y1, x2, y2, composed)
-  laid(inst.shadow, x1, y1, x2, y2, lit)
-  return true
+}
+//
+// Whether a framebuffer's rect (frameOf) still covers the view, a texel
+// to spare each way (its smoothing reads one past).
+//
+function covers(fb, frame, view) {
+  const s = fb.step
+  return frame.x + s <= view.left && frame.y + s <= view.top && frame.x + frame.w - s >= view.right && frame.y + frame.h - s >= view.bottom
+}
+//
+// The dark and its air into their bands of the compose framebuffer.
+//
+function paintCompose(inst) {
+  inst.k.drawUVQuad(inst.compose)
+  inst.k.drawUVQuad(inst.composeAir)
 }
 //
 // The world rect a framebuffer covers this frame (see FB_PAD): its left
@@ -989,10 +1027,10 @@ function prepare(inst) {
 //
 function frameOf(fb, view, out) {
   const step = fb.step
-  out.x = Math.floor(view.left / step) * step - FB_PAD * step
-  out.y = Math.floor(view.top / step) * step - FB_PAD * step
+  out.x = Math.floor(view.left / step) * step - fb.pad * step
+  out.y = Math.floor(view.top / step) * step - fb.pad * step
   out.w = fb.width * step
-  out.h = fb.height * step
+  out.h = fb.height / fb.rows * step
   return out
 }
 //
@@ -1015,17 +1053,17 @@ function setCompose(inst, tex, lit, composed) {
 }
 //
 // A quad laid over the world from x1, y1 to x2, y2, reading the part of a
-// framebuffer (its rect: frameOf) there.
+// framebuffer (its rect: frameOf) there — in its band (BAND).
 //
-function laid(over, x1, y1, x2, y2, frame) {
+function laid(over, x1, y1, x2, y2, frame, band) {
   over.pos.x = x1
   over.pos.y = y1
   over.width = x2 - x1
   over.height = y2 - y1
   over.quad.x = (x1 - frame.x) / frame.w
-  over.quad.y = 1 - (y2 - frame.y) / frame.h
+  over.quad.y = band.base + (1 - (y2 - frame.y) / frame.h) * band.share
   over.quad.w = (x2 - x1) / frame.w
-  over.quad.h = (y2 - y1) / frame.h
+  over.quad.h = (y2 - y1) / frame.h * band.share
 }
 //
 // The dark's edge over it, where it is in sight (see EDGE_AT).

@@ -156,6 +156,16 @@ export function lightAt(inst, x, y) {
   return inst.isShown && !inst.isShown() ? 1 : Darkness.lightAt(inst.dark, x, y)
 }
 
+/**
+ * Its light-weight look on or off (Darkness.setLite: no shadows of
+ * bodies, the nearest lights only).
+ * @param {Object} inst - Dark inst
+ * @param {boolean} on - Light-weight
+ */
+export function setLite(inst, on) {
+  Darkness.setLite(inst.dark, on)
+}
+
 //
 // The lights it keeps this frame: one for every glowing aphid (kept in a
 // pool, one a slot), the aphids' far glows and the level's lamps.

@@ -101,6 +101,20 @@ const KEY_SHOOTERS_DRY = 'cave.shootersDry'  // The thorn shooters have shot eac
 const KEY_GUARD_BLIND = 'cave.guardBlind'    // The slug has blinded the guarding stalk-eye: the way past it is open
 const KEY_PIT_STONE = 'cave.pitStoneAt'      // Where the depths' stone was left (world X; renamed when its spot moved left of the pit)
 const KEY_PIT_DRY = 'cave.pitDry'            // The woodlice in the pit have gnawed its stalk-eye's roots through
+const KEY_DARK_LITE = 'cave.darkLite'        // This device could not hold its frame rate under the full dark: its light-weight look from then on
+//
+// The dark's light-weight look (Dark.setLite) for a device that cannot
+// hold its frame rate under the full one (a tablet fell to 40 fps where
+// the glowing aphids gather): the frames are counted over LITE_WINDOW s at
+// a time — none in the first LITE_SETTLE s of the level, none longer than
+// LITE_LONG_DT s (a stall, the page hidden) — and LITE_WINDOWS of them in
+// a row under LITE_FPS turn it on, kept for the device (KEY_DARK_LITE).
+//
+const LITE_WINDOW = 3
+const LITE_WINDOWS = 2
+const LITE_FPS = 52
+const LITE_SETTLE = 5
+const LITE_LONG_DT = 0.25
 //
 // A respawn keeps PIT_EYE_CLEAR px off the living stalk-eye over the
 // depths' pit.
@@ -1233,6 +1247,7 @@ function build(k) {
     louseGlow: getRGB(k, CAVE_CFG.glowPool.glow),
     heroHideBox: { left: 0, top: 0, right: 0, bottom: 0 },
     darkLift: 0,
+    lite: { on: get(KEY_DARK_LITE, false), frames: 0, time: 0, slow: 0, settle: LITE_SETTLE },
     louseBody: { ax: 0, ay: 0, bx: 0, by: 0, r: 0, foot: null },
     stoneBody: { ax: 0, ay: 0, bx: 0, by: 0, r: 0, foot: null },
     slugBody: Array.from({ length: Slug.SHADE_PARTS }, () => ({ ax: 0, ay: 0, bx: 0, by: 0, r: 0, foot: null, x: 0, tall: 0 })),
@@ -1344,6 +1359,7 @@ function build(k) {
   inst.glowShrooms = Layout.GLOW_SHROOMS.map(spot => GlowShroom.create(k, spot)).filter(Boolean)
   inst.stakes = Stakes.create({ k })
   inst.dark = Dark.create({ k, z: Z_DARK, under: Z_DARK_SHADOWS, getView, aphids: () => glowersOf(inst), shades: out => darkShades(inst, out), stills: { casters: stillCasters, shown: group => stillShown(inst, group) }, showEdge: () => Layers.isOn(inst.layers, Layers.LAYER.DARK_EDGE), isShown: () => shows(inst, Layers.LAYER.DARK), lamps: [...inst.glowShrooms.map(GlowShroom.lightOf), ...Pool.lampsOf(inst.pool), GlowPool.lampOf(inst.glowPool), GlowPool.dripLampOf(inst.glowDrip.x, inst.glowDrip.top + DRIP_LAMP_DOWN)] })
+  inst.lite.on && Dark.setLite(inst.dark, true)
   setMovingLines(inst)
   spawnHero(inst, startPose(inst))
   createHud(inst)
@@ -1399,6 +1415,7 @@ function onUpdate(inst) {
   StalkRoots.setDry(inst.rootNet, StalkRoots.DRIES.SHOOTERS, inst.shooters.reduce((sum, shooter) => sum + ThornShooter.dryness(shooter), 0) / inst.shooters.length)
   updatePit(inst)
   inst.heroInst.character?.exists?.() || restStone(inst)
+  watchFrameRate(inst)
   shows(inst, Layers.LAYER.SLUG) && Slug.onUpdate(inst.slug, k.dt(), slugHero(inst))
   slugOntoEye(inst)
   Front.onUpdate(inst.front, brushersOf(inst), k.dt())
@@ -2937,6 +2954,26 @@ function pushStone(inst, char) {
   inst.stoneFrom = char.pos.x
   inst.stoneFromFeet = char.pos.y + Layout.HERO_FEET_DY
   trudge(inst)
+}
+//
+// The frame rate watched for the dark's light-weight look (see LITE_FPS):
+// turned on for good once the device has fallen behind long enough.
+//
+function watchFrameRate(inst) {
+  const lite = inst.lite
+  const dt = inst.k.dt()
+  if (lite.on || dt > LITE_LONG_DT || !shows(inst, Layers.LAYER.DARK)) return
+  if ((lite.settle -= dt) > 0) return
+  lite.frames++
+  lite.time += dt
+  if (lite.time < LITE_WINDOW) return
+  lite.slow = lite.frames / lite.time < LITE_FPS ? lite.slow + 1 : 0
+  lite.frames = 0
+  lite.time = 0
+  if (lite.slow < LITE_WINDOWS) return
+  lite.on = true
+  Dark.setLite(inst.dark, true)
+  set(KEY_DARK_LITE, true)
 }
 //
 // No hero this frame (dead, eaten, gone): the stone slides to a stop by

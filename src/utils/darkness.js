@@ -126,6 +126,13 @@ const OCCLUDE = 12
 //
 const TOUCH_OCCLUDE = 8
 const OCCLUDE_AT = isTouchDevice() ? TOUCH_OCCLUDE : OCCLUDE
+//
+// Its light-weight look (setLite: for a device that cannot hold its frame
+// rate under it): no shadows of bodies (their pass costs the GPU as many
+// times over as there are lights, every texel each), and the LITE_LIGHTS
+// lights nearest the view's middle only.
+//
+const LITE_LIGHTS = 6
 const PENETRATE = 10
 const LIGHT_CLEAR = 6
 const SOFT = 0.35
@@ -409,6 +416,7 @@ export function create(cfg) {
     stillName: `darkness-${area.id}-stills`,
     fb: frameBuffer(k),
     shadeFb: cfg.under === undefined ? null : shadeBuffer(k),
+    lite: false,
     near: look.near,
     far: look.far,
     start: null,
@@ -472,6 +480,17 @@ export function lightAt(inst, x, y) {
   const t = inst.k.time()
   const lit = litBy(inst.lights ? inst.lights() : [], x, y, t)
   return 1 - field.data[at] / BYTE_MAX * (1 - vis) * Math.exp(-lit)
+}
+
+/**
+ * Turns its light-weight look on or off (see LITE_LIGHTS): no shadows of
+ * bodies, the nearest lights only.
+ * @param {Object} inst - Darkness inst
+ * @param {boolean} on - Light-weight
+ */
+export function setLite(inst, on) {
+  inst.lite = on
+  inst.air.uniform.u_shaded = inst.shadeFb && !on ? 1 : 0
 }
 
 /**
@@ -804,7 +823,7 @@ function boxLine(field, line, start, stride, n, r) {
 // the frame's light worked out for it first.
 //
 function onDrawShadows(inst) {
-  if (inst.isShown && !inst.isShown()) return
+  if (inst.lite || (inst.isShown && !inst.isShown())) return
   inst.ready = prepare(inst)
   if (!inst.ready) return
   bindTex(inst.k.getSprite(inst.mapName).data.frames[0].tex, MAP_UNIT)
@@ -822,7 +841,7 @@ function onDraw(inst) {
   inst.ready = false
   if (!ready) return
   bindTex(inst.k.getSprite(inst.mapName).data.frames[0].tex, MAP_UNIT)
-  inst.shadeFb && bindTex(inst.shadeFb.fb.tex, SHADE_UNIT)
+  inst.shadeFb && !inst.lite && bindTex(inst.shadeFb.fb.tex, SHADE_UNIT)
   inst.k.drawUVQuad(inst.multiply)
   inst.k.drawUVQuad(inst.air)
   inst.edge && (!inst.edge.shown || inst.edge.shown()) && drawEdge(inst, inst.getView())
@@ -852,8 +871,9 @@ function prepare(inst) {
   setShades(inst)
   inst.count = setLights(inst, view, tex, (ox - a.x) / a.w, (oy - a.y) / a.h, spanW / a.w, spanH / a.h)
   fb.draw(inst.paint)
-  inst.shadeFb && bindTex(inst.stills ? inst.k.getSprite(inst.stillName).data.frames[0].tex : tex, STILL_UNIT)
-  inst.shadeFb?.draw(inst.paintShade)
+  const shaded = inst.shadeFb && !inst.lite
+  shaded && bindTex(inst.stills ? inst.k.getSprite(inst.stillName).data.frames[0].tex : tex, STILL_UNIT)
+  shaded && inst.shadeFb.draw(inst.paintShade)
   for (const over of [inst.multiply, inst.air, inst.shadow]) {
     over.pos.x = x1
     over.pos.y = y1
@@ -933,7 +953,7 @@ function setLights(inst, view, tex, qx, qy, qw, qh) {
   const picked = inst.picked
   picked.length = 0
   inst.lights && pickLights(picked, inst.lights(), view)
-  const most = BATCH * MAX_BATCHES
+  const most = inst.lite ? LITE_LIGHTS : BATCH * MAX_BATCHES
   nearestFirst(picked, Math.min(picked.length, most), (view.left + view.right) * HALF, (view.top + view.bottom) * HALF)
   const n = Math.min(picked.length, most)
   const t = inst.k.time()

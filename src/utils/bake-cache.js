@@ -17,7 +17,8 @@ import { BAKE_KEY } from 'virtual:bake-key'
 // premultiplying and no colour conversion, then drawn onto a canvas as
 // the baked one was; data as raw bytes or JSON. With no OPFS (an old
 // browser, a page off file://) or on any error, nothing is kept or read:
-// the level bakes as it always did.
+// the level bakes as it always did. What the last scope opened took from
+// the store and baked anew is counted (usage: the perf readout shows it).
 //
 const ROOT = 'bakes'
 const MANIFEST = 'manifest.json'
@@ -26,6 +27,7 @@ const KIND = { IMAGE: 'image', BYTES: 'bytes', JSON: 'json' }
 const PNG = 'image/png'
 const BITMAP_OPTS = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }
 const scopes = new Map()
+let last = null
 
 /**
  * Opens a scope's store: every bake kept there and not read in yet (or
@@ -34,11 +36,25 @@ const scopes = new Map()
  * @returns {Promise<void>} Resolves once it is read (or found empty, or unusable)
  */
 export function open(scope) {
-  scopes.has(scope) || scopes.set(scope, { ready: false, dir: null, tried: false, known: new Map(), entries: new Map(), pending: new Map(), opening: Promise.resolve() })
+  scopes.has(scope) || scopes.set(scope, { ready: false, dir: null, tried: false, known: new Map(), entries: new Map(), pending: new Map(), opening: Promise.resolve(), taken: 0, baked: 0 })
   const state = scopes.get(scope)
   state.ready = false
+  state.taken = 0
+  state.baked = 0
+  last = scope
   state.opening = state.opening.then(() => readScope(scope, state)).finally(() => (state.ready = true))
   return state.opening
+}
+
+/**
+ * What the scope opened last took from the store and baked anew since it
+ * was opened (none taken and some baked: its first load; neither: all in
+ * memory already, from an earlier build of this page).
+ * @returns {{scope: string, on: boolean, taken: number, baked: number}|null} Null before any scope is opened; on: false with no store (no OPFS, an error)
+ */
+export function usage() {
+  const state = last && scopes.get(last)
+  return state ? { scope: last, on: Boolean(state.dir) || !state.tried, taken: state.taken, baked: state.baked } : null
 }
 
 /**
@@ -170,6 +186,7 @@ export async function save(scope) {
 function keep(scope, name, kind, make) {
   const state = scopes.get(scope)
   if (!state?.dir || state.known.has(name) || state.pending.has(name)) return
+  state.baked++
   const data = make()
   data.catch(() => {})
   state.pending.set(name, { kind, data })
@@ -178,10 +195,11 @@ function keep(scope, name, kind, make) {
 // A bake read in, taken out of the scope (see image).
 //
 function entryOf(scope, name, kind) {
-  const entries = scopes.get(scope)?.entries
-  const entry = entries?.get(name)
+  const state = scopes.get(scope)
+  const entry = state?.entries.get(name)
   if (!entry || entry.kind !== kind) return null
-  entries.delete(name)
+  state.entries.delete(name)
+  state.taken++
   return entry.value
 }
 //

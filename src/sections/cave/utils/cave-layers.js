@@ -250,6 +250,11 @@ const HEAD_TITLE_STYLE = 'font-weight:bold'
 const LEADER_STYLE = 'flex:1;min-width:0;overflow:hidden;white-space:nowrap;opacity:0.55'
 const BUTTON_STYLE = 'font:12px monospace;cursor:pointer;padding:0 6px'
 const SHOWN = 'flex'
+//
+// Marks the panel as the one in the top left corner: the FPS readout
+// (fps-readout.js) stands right of it while it is open.
+//
+const LEFT_PANEL = 'data-left-panel'
 const GONE = 'none'
 
 /**
@@ -878,6 +883,7 @@ function alphaHex(alpha) {
 function open(cfg) {
   const root = document.createElement('div')
   root.style.cssText = PANEL_STYLE
+  root.setAttribute(LEFT_PANEL, '')
   const inst = {
     k: cfg.k,
     level: cfg.level,

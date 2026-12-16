@@ -7,6 +7,7 @@ import { prewarmMenuAssets } from "./scenes/menu.js"
 import * as NoMouse from "./utils/no-mouse.js"
 import * as SoftwareCanvas from "./utils/software-canvas.js"
 import * as PerfReadout from "./utils/perf-readout.js"
+import * as FpsReadout from "./utils/fps-readout.js"
 import * as ContextRecovery from "./utils/context-recovery.js"
 import * as FreshBuild from "./utils/fresh-build.js"
 import * as LoaderWatchdog from "./utils/loader-watchdog.js"
@@ -61,6 +62,7 @@ async function boot() {
   SoftwareCanvas.create()
   NoMouse.create()
   PerfReadout.create()
+  FpsReadout.create()
   ContextRecovery.create()
   FreshBuild.create()
   LoaderWatchdog.create()

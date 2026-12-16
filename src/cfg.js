@@ -251,7 +251,16 @@ export const CFG = {
         late: "#d2a8ff",               // How late frame callbacks began (p95)
         heap: "#e3b341",               // The heap now
         growth: "#ffa657",             // Heap growth, collections
-        load: "#ff4fd8"                // The last load's time: bright magenta, it stands out
+        load: "#ff4fd8",               // The last load's time: bright magenta, it stands out
+        cached: "#7ee787",             // Bakes or files all taken from the cache
+        fresh: "#f2cc60"               // Bakes or files made or fetched anew (a first load)
+      },
+      //
+      // The FPS readout over a level's top left corner (fps-readout.js).
+      //
+      fps: {
+        text: "#ffffff",               // Its numerals
+        shadow: "#140d0b"              // Its drop shadow, brown-black
       },
       // Splash/menu colors
       menu: {

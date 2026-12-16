@@ -2,6 +2,7 @@ import { getResizeRebootCount } from './window-resize.js'
 import { lastLoadMs } from './boot-loader.js'
 import { CFG } from '../cfg.js'
 import { fullscreenRequests } from './fullscreen.js'
+import * as BakeCache from './bake-cache.js'
 //
 // URL flag that turns the readout on (e.g. /?scene=lesson-forest.0&perf=1)
 // for that page only (any of FLAG_OFF: perf=0, off) — nothing else in the
@@ -37,6 +38,19 @@ const BYTES_PER_MB = 1e6
 const MS_PER_MIN = 60000
 const LONG_TASK = 'longtask'
 //
+// Whether the last load came from the caches or was a first one: the
+// bakes of the scene opened last (bake-cache.js usage: taken from the
+// browser's file store, baked anew), and the game's files so far (the
+// browser's resource timings: none of a file's bytes came over the
+// network — transferSize 0 — it came from the HTTP cache; fewer bytes came
+// than its body has — only the headers of a 304, which the browser reports
+// as its cached copy's 200 —: the server was asked and said the cached copy
+// is current; the rest came over the network). The browser keeps RESOURCE_ROOM timings while the
+// readout is on (250 by default: the count stopped there).
+//
+const RESOURCE = 'resource'
+const RESOURCE_ROOM = 5000
+//
 // Its box: never wider than the window less its margins (a long line
 // wraps instead, at a space or, a long word, anywhere), its font a
 // little smaller on a phone's narrow screen (FONT: CSS clamp).
@@ -60,7 +74,8 @@ const STYLE = `position:fixed;top:4px;right:4px;z-index:99999;box-sizing:border-
  *   leaking, and the two tell how fast — then how fast it grows between
  *   collections, collections a second and long tasks so far; and how long
  *   the last load took (the loader on screen till it went; the page's
- *   first, from its start: load, in seconds and milliseconds);
+ *   first, from its start: load, in seconds and milliseconds), and
+ *   whether it came from the caches (bakes, files: see RESOURCE);
  * - what the browser gives the page (window size, pixel ratio, canvas
  *   buffer and CSS size, fullscreen and the display mode, how the page's
  *   fullscreen requests went, the GPU it draws with).
@@ -79,6 +94,7 @@ export function create() {
 function turnOn(inst) {
   if (inst.on) return
   inst.on = true
+  performance.setResourceTimingBufferSize?.(RESOURCE_ROOM)
   inst.samples.length = 0
   inst.lastT = 0
   document.body.appendChild(inst.el)
@@ -155,6 +171,7 @@ function show(inst, t) {
     [...part('fps', (inst.samples.length / secs).toFixed(0), missed > 0 ? COLOR.warn : COLOR.good), ...part('p50', `${at(dt, P50).toFixed(1)}ms`), ...part('p95', `${at(dt, P95).toFixed(1)}ms`, COLOR.frame), ...part('max', `${at(dt, 1).toFixed(1)}ms`), ...part('missed', `${missed.toFixed(1)}/s`, missed > 0 ? COLOR.bad : COLOR.good)],
     [...part('js.p50', `${at(js, P50).toFixed(1)}ms`), ...part('js.p95', `${at(js, P95).toFixed(1)}ms`, COLOR.js), ...part('js.max', `${at(js, 1).toFixed(1)}ms`), ...part('late.p50', `${at(late, P50).toFixed(1)}ms`), ...part('late.p95', `${at(late, P95).toFixed(1)}ms`, COLOR.late), ...part('late.max', `${at(late, 1).toFixed(1)}ms`)],
     [...part('heap', `${(inst.heap / BYTES_PER_MB).toFixed(0)}MB`, COLOR.heap), ...part('heap.lowest', `${(inst.heapMin / BYTES_PER_MB).toFixed(0)}MB`), ...part('up', `${(t / MS_PER_MIN).toFixed(1)}min`), ...part('load', loadText(), COLOR.load)],
+    [...bakesPart(), ...filesPart()],
     [...part('heap.growth', `+${(grown / BYTES_PER_MB / secs).toFixed(0)}MB/s`, COLOR.growth), ...part('gc', `${(collected / secs).toFixed(1)}/s`, COLOR.growth), ...part('long.tasks', String(inst.longTasks), inst.longTasks > 0 ? COLOR.bad : null)],
     [...part('win', `${window.innerWidth}x${window.innerHeight}`), ...part('dpr', String(window.devicePixelRatio))],
     [...part('canvas.buf', `${canvas?.width}x${canvas?.height}`), ...part('canvas.css', `${rect?.width.toFixed(0)}x${rect?.height.toFixed(0)}`)],
@@ -196,6 +213,33 @@ function loadText() {
   if (ms === null) return '-'
   const whole = Math.round(ms)
   return `${Math.floor(whole / MS_PER_SEC)}s${whole % MS_PER_SEC}ms`
+}
+//
+// The bakes of the scene opened last: all taken from the store (cache),
+// none (first: its first load, each baked anew), some of each, or all in
+// memory from an earlier build of the page (memory); off with no store.
+//
+function bakesPart() {
+  const use = BakeCache.usage()
+  if (!use) return part('bakes', '-')
+  const label = `bakes.${use.scope}`
+  if (!use.on) return part(label, 'off', COLOR.bad)
+  if (!use.taken && !use.baked) return part(label, 'memory', COLOR.cached)
+  if (!use.baked) return part(label, `cache ${use.taken}`, COLOR.cached)
+  if (!use.taken) return part(label, `first ${use.baked}`, COLOR.fresh)
+  return part(label, `cache ${use.taken} new ${use.baked}`, COLOR.fresh)
+}
+//
+// The page's files so far: how many came from the HTTP cache, how many
+// the server said were current there (checked), how many over the
+// network.
+//
+function filesPart() {
+  const files = performance.getEntriesByType(RESOURCE)
+  const cached = files.filter(f => f.transferSize === 0 && f.decodedBodySize > 0).length
+  const checked = files.filter(f => f.transferSize > 0 && f.transferSize < f.encodedBodySize).length
+  const fetched = files.length - cached - checked
+  return part('files', `cache ${cached} checked ${checked} net ${fetched}`, fetched ? COLOR.fresh : COLOR.cached)
 }
 function sortedOf(inst, key) {
   return inst.samples.map(s => s[key]).sort((a, b) => a - b)

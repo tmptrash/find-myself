@@ -326,14 +326,15 @@ const Z_NEWTS = Z_TERRAIN + 0.02
 // the cave — the soil, the water, the hero and the stones and plants in
 // front of him (its legs never go behind the greenery) — but for one
 // finger of every hand that holds on, hooked in behind the edge: that is
-// drawn behind the soil (Z_HAGGY_BACK). It starts in
-// the corridor between its right thorn shooter and the chamber's
-// stalk-eye (HAGGY_START: the hold nearest that spot) and keeps to that
-// stretch of it (Layout.HAGGY_PEN), taking the hero there.
+// drawn behind the soil (Z_HAGGY_BACK). It starts in the last corridor,
+// under the stakes' hall's ceiling (HAGGY_START: the hold nearest that
+// spot), and keeps to that corridor (Layout.HAGGY_PEN), taking the hero
+// there — one kept from a run before out of it starts there anew
+// (haggyStart).
 //
 const HAGGY_SEED = 4711
 const Z_HAGGY_BACK = Z_WORLD + 0.385
-const HAGGY_START = { x: 2350, y: Layout.grownY(1470) }
+const HAGGY_START = { x: 3700, y: 2150 }
 //
 // What the blind climber (cave-haggy.js) may touch and eat: the hero
 // (his body BEING_HERO_R px round), the runners and the grasshoppers
@@ -1028,7 +1029,7 @@ function build(k) {
     terrain: Terrain.create({ k }),
     front: Front.create(k),
     deathFlies: DeathFireflies.create({ k, z: Z_DEATH_FLIES }),
-    haggy: Haggy.create({ k, seed: HAGGY_SEED, at: keptPoint(kept?.haggy) ?? HAGGY_START }),
+    haggy: Haggy.create({ k, seed: HAGGY_SEED, at: haggyStart(kept?.haggy) }),
     haggyDare: HaggyPrey.createDare(),
     haggyCtx: { view: { left: 0, top: 0, right: 0, bottom: 0 }, prey: [], onEat: null, beings: [], poles: [], onSeize: null, onJaws: null, onBite: null, onDrop: null, onGrip: null },
     beastAt: { x: 0, y: 0 },
@@ -4715,6 +4716,15 @@ function keptInhabitants() {
 }
 function keptPoint(p) {
   return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? p : null
+}
+//
+// Where the climber starts: where it was kept, if that lies in its pen;
+// else at HAGGY_START.
+//
+function haggyStart(kept) {
+  const at = keptPoint(kept)
+  const pen = Layout.HAGGY_PEN
+  return at && at.x >= pen.x1 && at.x <= pen.x2 && at.y >= pen.y1 && at.y <= pen.y2 ? at : HAGGY_START
 }
 //
 // The lines the hero can stand on that move (the lurker's head, the pad

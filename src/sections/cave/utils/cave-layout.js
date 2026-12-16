@@ -507,20 +507,23 @@ export const THORN_SHOOTERS = [
 //
 export const CORRIDOR_LEFT_END = { on: 'passage', x: SHAFT_X }
 //
-// The climber keeps to the corridor between the left thorn shooter and the
-// chamber's stalk-eye's mound (cave-haggy.js keepWithin), from over its
-// ceiling down to its floor (penned from the right thorn shooter on, it
-// never came there, and the hero ran through it).
+// The climber keeps to the last corridor (cave-haggy.js keepWithin): the
+// depths past the glowing pool — from where its woodlice keep past it
+// (GLOW_POOL.keep) through the stakes' hall to the depths' end — from
+// over their ceiling (HAGGY_PEN_TOP) down to under the stakes' floor
+// (HAGGY_PEN_BOTTOM).
 //
-export const HAGGY_PEN = { x1: THORN_SHOOTERS[0].x, x2: GUARD_EYE_X, y1: 1250, y2: 2000 }
+const HAGGY_PEN_TOP = 2040
+const HAGGY_PEN_BOTTOM = 3000
+export const HAGGY_PEN = { x1: GLOW_POOL.keep.x1, x2: DEPTHS_END, y1: HAGGY_PEN_TOP, y2: HAGGY_PEN_BOTTOM }
 //
-// The climber's own stretch of the corridor: in its pen from the left
-// thorn shooter to HAGGY_ZONE_SHORT px short of the chamber's stalk-eye —
-// it feels the hero anywhere in there and rushes at him (cave-level.js);
-// by the mound he is out of it.
+// The climber's own stretch of it: in its pen from HAGGY_ZONE_PAST px past
+// where the hero comes back before the stakes' hall (STAKES.backX) to the
+// depths' end — it feels the hero anywhere in there and rushes at him
+// (cave-level.js); come back by the hall, he is out of it.
 //
-const HAGGY_ZONE_SHORT = 320
-export const HAGGY_ZONE = { x1: HAGGY_PEN.x1, x2: GUARD_EYE_X - HAGGY_ZONE_SHORT, y1: HAGGY_PEN.y1, y2: HAGGY_PEN.y2 }
+const HAGGY_ZONE_PAST = 150
+export const HAGGY_ZONE = { x1: STAKES.backX + HAGGY_ZONE_PAST, x2: DEPTHS_END, y1: HAGGY_PEN.y1, y2: HAGGY_PEN.y2 }
 //
 // The woodlice's pens (cave-eco.js): in each, `count` woodlice live,
 // crawl to and fro along it and never go past its ends — nor up a wall.

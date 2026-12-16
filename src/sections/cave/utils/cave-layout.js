@@ -313,9 +313,12 @@ const PASSAGE_UNDER = [[SHAFT_X, 1924], [344, 1946], [400, 1972], [470, 1998], [
 // steeper than the hero walks up: 56° at the most, no rise steeper than
 // 26°), every bend eased round. Where it runs under the corridor's
 // slab, the slab's end is a thin tip thickening on to the right
-// (PASSAGE_UNDER): over the slope room for him all along.
+// (PASSAGE_UNDER): over the slope room for him all along. At its foot it
+// ends in a shelf a hero's height over the floor, then falls to it no
+// steeper than he walks: the depths' stone lies right at that fall's foot,
+// and from the shelf's lip he jumps over it.
 //
-const DEPTHS_SLOPE = [[0, 1880], [200, 1884], [230, 1929], [245, 1952], [265, 1982], [290, 2019], [310, 2038], [335, 2042], [355, 2039], [375, 2060], [400, 2065], [420, 2086], [445, 2115], [465, 2136], [485, 2139], [510, 2151], [530, 2181], [555, 2218], [575, 2234], [595, 2231], [620, 2254], [640, 2244], [665, 2232], [685, 2241], [705, 2271], [730, 2309], [750, 2335], [775, 2356], [795, 2382], [815, 2380], [840, 2388], [860, 2418], [885, 2443], [905, 2444], [925, 2438], [950, 2462], [970, 2472], [995, 2505], [1015, 2535], [1035, 2565], [1060, 2602], [1080, 2630], [1105, 2643], [1125, 2673], [1145, 2685], [1170, 2705], [1190, 2727], [1215, 2751], [1235, 2753], [1255, 2762], [1280, 2782], [1300, 2789], [1305, 2797]]
+const DEPTHS_SLOPE = [[0, 1880], [200, 1884], [230, 1929], [245, 1952], [265, 1982], [290, 2019], [310, 2038], [335, 2042], [355, 2039], [375, 2060], [400, 2065], [420, 2086], [445, 2115], [465, 2136], [485, 2139], [510, 2151], [530, 2181], [555, 2218], [575, 2234], [595, 2231], [620, 2254], [640, 2244], [665, 2232], [685, 2241], [705, 2271], [730, 2309], [750, 2335], [775, 2356], [795, 2382], [815, 2380], [840, 2388], [860, 2418], [885, 2443], [905, 2444], [925, 2438], [950, 2462], [970, 2472], [995, 2505], [1015, 2535], [1035, 2565], [1060, 2602], [1080, 2630], [1105, 2643], [1125, 2673], [1145, 2685], [1170, 2697], [1195, 2704], [1220, 2702], [1242, 2706], [1262, 2722], [1282, 2746], [1300, 2770], [1316, 2790], [1330, 2799]]
 const DEPTHS_FLOOR_Y = 2796
 //
 // The depths' floor (world Y's): from the slope's foot, where the woodlice
@@ -345,7 +348,7 @@ export const DEPTHS_WALL = { x1: DEPTHS_END, x2: DEPTHS_END + DEPTHS_WALK_ON, y1
 // slope it could not be got round and pushed back down, and pushing it
 // down off it shook the hero — it stops there as at a wall.
 //
-export const PIT_STONE = { on: 'depths', x: 1390, foot: 1305 }
+export const PIT_STONE = { on: 'depths', x: 1385, foot: 1330 }
 const DEPTHS_TOP = [...DEPTHS_SLOPE, [PIT.x1, 2800], [PIT.x1 + 120, 2806], [PIT.x, 2800], [PIT.x + 130, 2806], [PIT.x2, 2798], [2130, 2770], [2190, 2773], [2222, 2781], [2250, 2800], [2276, 2820], [2304, 2834], [2334, 2839], [2362, 2832], [2388, 2814], [2410, 2794], [2432, 2776], [2456, 2766], [2474, 2762], [2494, 2776], [2540, 2786], [2660, 2794], [2780, 2782], [2900, 2792], [3020, 2784], [3120, 2792], [3172, 2800], [3215, 2850], [3262, 2905], [3304, 2940], [3500, 2950], [3740, 2944], [3990, 2952], [4170, 2944], [4212, 2916], [DEPTHS_END, DEPTHS_MEET_Y], [DEPTHS_END + 80, 2800]]
 //
 // The glowing pool in the depths' floor right of the stone's rise: its

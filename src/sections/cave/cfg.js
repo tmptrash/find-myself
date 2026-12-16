@@ -406,15 +406,12 @@ export const CAVE_CFG = {
   // The climber (cave-haggy.js, haggy_waggy.png), a blind predator on five
   // clawed limbs: its pieces toned a little toward the cave's light (tint),
   // the throat seen when it opens its mouth (mouth), the shade of its
-  // dreadlocks' edges and creases (hairShade), the dim neon red that
-  // glows down its hind legs while it hunts (hunt, its core huntCore).
+  // dreadlocks' edges and creases (hairShade).
   //
   haggy: {
     tint: '#d9d2c4',
     mouth: '#2a1512',
     hairShade: '#1f100c',
-    hunt: '#ff2a3c',
-    huntCore: '#ff9aa2',
     //
     // Anatomy (world px). A limb has no joints: it is one flexible body
     // `length` long, a chain of `segments` pieces drawn as one smooth

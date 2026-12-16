@@ -325,6 +325,13 @@ const PUSH_RISE = 1.2
 const HOLE_SPEED = 60
 const DEN_SPEED = 170
 const HOLE_FIT = 0.7
+//
+// The pit (cave-burrow.js PITS) takes a ball rolling at up to PIT_SPEED
+// px/s over PIT_FIT of its mouth's half width: kicked on by the hero (at
+// near his pace) a ball rolled over it at DEN_SPEED.
+//
+const PIT_SPEED = 420
+const PIT_FIT = 1.3
 const SINK = 3
 const ROLL_TREMOR = 0.35
 const ROLL_TREMOR_FROM = 30
@@ -2152,18 +2159,20 @@ function hitWalls(inst) {
 }
 //
 // Over a burrow's mouth on its floor slowly enough, the ball drops in:
-// down a newt's wide burrow or a pit (at up to DEN_SPEED; its mouth
-// clear: see IN_LINE), or onto its own kind's narrow mouth (at up to
+// down a newt's wide burrow (at up to DEN_SPEED) or a pit (at up to
+// PIT_SPEED, PIT_FIT of its mouth: see PIT_SPEED; its mouth clear either
+// way: see IN_LINE), or onto its own kind's narrow mouth (at up to
 // HOLE_SPEED) — but for a way in from far off (`inOnly`: none goes down
 // it), which it rolls over.
 //
 function dropIn(inst, floor, eco) {
   const speed = Math.abs(inst.vx)
-  if (speed > DEN_SPEED) return
+  if (speed > PIT_SPEED) return
   for (let i = 0; i < inst.holes.length; i++) {
     const hole = inst.holes[i]
     const wide = hole.kind === Burrow.HOLE_KIND.NEWT || hole.pit
-    if (hole.floor !== floor.i || hole.plug || hole.inOnly || speed > (wide ? DEN_SPEED : HOLE_SPEED) || Math.abs(hole.x - inst.x) > hole.half * HOLE_FIT) continue
+    const most = hole.pit ? PIT_SPEED : wide ? DEN_SPEED : HOLE_SPEED
+    if (hole.floor !== floor.i || hole.plug || hole.inOnly || speed > most || Math.abs(hole.x - inst.x) > hole.half * (hole.pit ? PIT_FIT : HOLE_FIT)) continue
     if (wide && mouthOf(inst, eco, i) !== MOUTH.CLEAR) continue
     wide ? rollDown(inst, i) : stickIn(inst, hole)
     return

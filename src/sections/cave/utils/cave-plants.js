@@ -427,6 +427,14 @@ const PRONG_END_CLEAR = 90
 const SLUG_PRONG = Layout.PLATFORMS.find(p => p.id === Layout.SLUG.on)
 const MOUTH_CLEAR = 46
 const MOUTH_KIT_CLEAR = 30
+//
+// The depths' stalk-eye over its pit stands in bare soil: nothing grows
+// from PIT_BARE.left px short of the pit's open mouth (the stone's side)
+// to PIT_BARE.right px past the eye.
+//
+const PIT_BARE = { left: 130, right: 300 }
+const PIT_BARE_X1 = Layout.PIT.x1 - PIT_BARE.left
+const PIT_BARE_X2 = Layout.PIT.x + PIT_BARE.right
 const CLEAR = [
   ...Layout.STALK_EYES.map(eye => ({ x: eye.x, r: STALK_EYE_CLEAR * eye.scale, kitR: STALK_EYE_KIT_CLEAR * eye.scale, on: [eye.on] })),
   { x: Layout.LANTERN.x, r: 70, kitR: 45, on: [Layout.LANTERN.on] },
@@ -434,7 +442,8 @@ const CLEAR = [
   { x: Layout.ENTRY_X, r: Layout.ENTRY_HALF_W + ENTRY_RIM, kitR: 0, on: [CEILING] },
   { x: (Layout.POCKET_POOL.x1 + Layout.POCKET_POOL.x2) * HALF, r: (Layout.POCKET_POOL.x2 - Layout.POCKET_POOL.x1) * HALF + POOL_CLEAR, kitR: (Layout.POCKET_POOL.x2 - Layout.POCKET_POOL.x1) * HALF + POOL_CLEAR, on: [Layout.POCKET_POOL.on] },
   ...Layout.SEEP_SPOTS.map(spot => ({ x: spot.x, r: DRIP_CLEAR, kitR: DRIP_CLEAR, on: [CEILING] })),
-  { x: (SLUG_PRONG.x1 + SLUG_PRONG.x2) * HALF, r: (SLUG_PRONG.x2 - SLUG_PRONG.x1) * HALF + PRONG_END_CLEAR, kitR: (SLUG_PRONG.x2 - SLUG_PRONG.x1) * HALF + PRONG_END_CLEAR, on: [Layout.SLUG.on] }
+  { x: (SLUG_PRONG.x1 + SLUG_PRONG.x2) * HALF, r: (SLUG_PRONG.x2 - SLUG_PRONG.x1) * HALF + PRONG_END_CLEAR, kitR: (SLUG_PRONG.x2 - SLUG_PRONG.x1) * HALF + PRONG_END_CLEAR, on: [Layout.SLUG.on] },
+  { x: (PIT_BARE_X1 + PIT_BARE_X2) * HALF, r: (PIT_BARE_X2 - PIT_BARE_X1) * HALF, kitR: (PIT_BARE_X2 - PIT_BARE_X1) * HALF, on: [Layout.PIT.on] }
 ]
 //
 // Every plant as placed is kept between visits (PLANTS_BAKE, bake-cache.js:

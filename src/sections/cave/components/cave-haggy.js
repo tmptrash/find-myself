@@ -1,5 +1,4 @@
 import { getRGB, vecLen } from '../../../utils/helper.js'
-import * as PolyBatch from '../../../utils/poly-batch.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Nav from '../utils/cave-haggy-nav.js'
@@ -91,12 +90,12 @@ const RUSH_CFG = C.rush
 const STATE = { HOLD: 'hold', REACH: 'reach', FREE: 'free', CARRY: 'carry' }
 const HOOK_FROM = 70
 //
-// Hunting, its legs glow (cave-haggy-draw.js: a stripe down each): up as
-// it starts to hunt (HUNT_RISE of the way a second), on all through the
-// meal its hunt ended in, out once it has eaten (or hunts no more) —
-// HUNT_FADE of the way a second. The glow is its warning: a hand on
-// something living seizes it only once the glow is SEIZE_HUNT up — before
-// that the touch only alerts it (see senseTouch).
+// Hunting, it gathers itself (inst.hunt): up as it starts to hunt
+// (HUNT_RISE of the way a second), on all through the meal its hunt ended
+// in, out once it has eaten (or hunts no more) — HUNT_FADE of the way a
+// second. A hand on something living seizes it only once that is
+// SEIZE_HUNT up — before that the touch only alerts it (see senseTouch);
+// its breath quickens with it.
 //
 const HUNT_FADE = 2.5
 const HUNT_RISE = 5
@@ -631,8 +630,7 @@ export function create(cfg) {
     strip: { arm: null, q: null, band: null, lit: 1, fade: 1, from: 0, cap: false, mid: 0, hx: 0, hy: 0, c: 1, s: 0, rim: null, flip: false },
     v: k.vec2(0, 0),
     color: getRGB(k, C.tint),
-    hunt: 0,
-    stripe: { pts: [], pool: [], batch: PolyBatch.create(), color: getRGB(k, C.hunt), core: getRGB(k, C.huntCore) }
+    hunt: 0
   }
   start && settle(inst, start)
   return inst
@@ -707,8 +705,7 @@ export function bitesOf(prey) {
  * of its skin, see cave-haggy-draw.js; which legs
  * are near changes as it turns its head round; face on, none is), its
  * hair — the far flank's locks under the head, the near one's over the
- * near limbs' roots —, the stripe glowing down each leg while it hunts
- * (drawn with the leg), the prey a hand holds
+ * near limbs' roots —, the prey a hand holds
  * and that hand over it (its fingers round the prey) — under the limb it
  * is on when that is a near one, over everything when it is a far one.
  * A mouthful (prey.mouthful: a runner) is drawn inside the mouth —
@@ -833,6 +830,16 @@ export function holdsPole(inst, who) {
 }
 
 /**
+ * Whether it is eating something now (a hand brings it to the mouth, or
+ * its jaws are at it).
+ * @param {Object} inst - Climber instance
+ * @returns {boolean}
+ */
+export function isEating(inst) {
+  return Boolean(inst.meal.arm)
+}
+
+/**
  * Its body for the dark's shadows as it is drawn this frame (see
  * SHADE_HAND), written to `out` from its start: a capsule a part — none
  * with a foot: it climbs walls and ceilings as it walks floors, so its
@@ -942,7 +949,7 @@ function layOver(inst, arm) {
 //
 // Its limbs on one side of the head — the far side's and the tail (under
 // the head), or the near side's (`over` it), in DRAW_ORDER: each whole,
-// with its buttons, its hunting stripe and its hand (the meal's hand is
+// with its buttons and its hand (the meal's hand is
 // drawn last of all, over its prey).
 //
 function drawLimbs(inst, over) {
@@ -951,7 +958,6 @@ function drawLimbs(inst, over) {
     if (arm.over !== over) continue
     Look.drawArm(inst, arm)
     Look.drawButtons(inst, arm)
-    Look.drawStripe(inst, arm)
     arm === inst.meal.arm || Look.drawHand(inst, arm, hooksBehind(arm) ? Look.HAND.FRONT : Look.HAND.ALL)
   }
 }
@@ -3119,15 +3125,16 @@ function moodCfg(inst) {
 // STRIKE_REACH of a limb, a straight way there clear), where that prey
 // will be in STRIKE_TIME s: close by, what it hunts is any prey, not only
 // the one it stalks — else at the spot it stalks. Fed, only at prey it
-// takes always. Prey it takes always (prey.always) it strikes at with a
-// holding hand too, letting go (while enough others hold): going, most
-// of its hands hold on, and the hero ran by under it untouched.
+// takes always. Prey it feels wherever it is (prey.felt: the hero in its
+// dark) it strikes at with a holding hand too, letting go (while enough
+// others hold): going, most of its hands hold on, and the hero ran by
+// under it untouched — out of its dark he still may.
 //
 function strikeHunting(inst) {
   const j = preyInReach(inst, inst.time < inst.fedUntil)
   if (j < 0) return strikeAt(inst, inst.target.x, inst.target.y, false)
   const b = inst.beings[j]
-  strikeAt(inst, b.x + inst.beingVx[j] * STRIKE_TIME, b.y + inst.beingVy[j] * STRIKE_TIME, Boolean(b.prey.always))
+  strikeAt(inst, b.x + inst.beingVx[j] * STRIKE_TIME, b.y + inst.beingVy[j] * STRIKE_TIME, Boolean(b.prey.felt))
 }
 function preyInReach(inst, fed) {
   const beings = inst.beings
@@ -3139,7 +3146,7 @@ function preyInReach(inst, fed) {
     for (let i = 0; i < inst.arms.length; i++) {
       const arm = inst.arms[i]
       const d = vecLen(b.x - arm.sx, b.y - arm.sy)
-      const ready = arm.state === STATE.FREE || (b.prey.always && arm.state === STATE.HOLD)
+      const ready = arm.state === STATE.FREE || (b.prey.felt && arm.state === STATE.HOLD)
       if (!ready || arm.drag || d >= best || !isWayClear(arm.sx, arm.sy, b.x, b.y, 0)) continue
       best = d
       pick = j

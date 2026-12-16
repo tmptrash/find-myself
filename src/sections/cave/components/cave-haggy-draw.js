@@ -1,5 +1,4 @@
 import { vecLen } from '../../../utils/helper.js'
-import * as PolyBatch from '../../../utils/poly-batch.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from '../utils/cave-atlas.js'
@@ -199,17 +198,6 @@ const WRIST_HALF = (PALM_BACK.bottom - PALM_BACK.top) * ARM_SCALE * 0.5
 // full size: the head never shrinks.
 //
 const TURN_FADES = [[0.1, 0.22], [0.34, 0.46], [0.54, 0.66], [0.78, 0.9]]
-//
-// Hunting, a stripe glows down the middle of each of its legs, from near
-// its root on the head (STRIPE_FROM of its length) to near its wrist
-// (STRIPE_TO) — a dim neon red (C.hunt, its core C.huntCore):
-// STRIPE_GLOW layers, each [width px, opacity], widest and faintest
-// first; it glows up and fades as inst.hunt does.
-//
-const STRIPE_FROM = 0.12
-const STRIPE_TO = 0.86
-const STRIPE_GLOW = [[4.5, 0.16], [2.4, 0.28], [1.1, 0.6]]
-const STRIPE_LEAST = 0.02
 //
 // A hand's fingers: all of them, or — on a hold — the one that hooks in
 // behind the edge it holds (BACK_FINGER, drawn behind the soil) and the
@@ -589,32 +577,6 @@ export function drawHead(inst, inMouth = null) {
   halfOn > 0 && side < 1 && drawHeadLetDown(inst, parts.quarter, parts.quarterJaw, p.want > 0, halfOn)
   side > 0 && drawHeadSide(inst, parts, p.want > 0, side, null)
   half > 0 && inMouth?.(inst)
-}
-
-/**
- * Draws the stripe that glows down the middle of a leg while it hunts
- * (inst.hunt: 0 … 1): along the leg's curve as it lies now, over its
- * skin (drawn with the leg, so whatever lies over the leg covers it) —
- * each of its glows one ribbon of the stripe's own batch (PolyBatch: no
- * vector made a point, as Kaplay's drawLines made at every joint).
- * @param {Object} inst - Climber instance
- * @param {Object} arm - The leg (its curve laid and measured)
- */
-export function drawStripe(inst, arm) {
-  if (inst.hunt < STRIPE_LEAST || !arm.len) return
-  const stripe = inst.stripe
-  const spine = arm.spine
-  stripe.pts.length = 0
-  for (let i = 0; i < SPINE_POINTS; i++) {
-    const u = spine[i].s / arm.len
-    u >= STRIPE_FROM && u <= STRIPE_TO && stripe.pts.push((stripe.pool[stripe.pts.length] ??= inst.k.vec2(0, 0)).set(spine[i].x, spine[i].y))
-  }
-  if (stripe.pts.length < 2) return
-  for (let n = 0; n < STRIPE_GLOW.length; n++) {
-    const [width, alpha] = STRIPE_GLOW[n]
-    PolyBatch.addTaperedRibbon(stripe.batch, stripe.pts, width, width, n === STRIPE_GLOW.length - 1 ? stripe.core : stripe.color, false)
-    PolyBatch.flush(stripe.batch, inst.k, alpha * inst.hunt)
-  }
 }
 
 /**

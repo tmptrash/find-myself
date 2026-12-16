@@ -344,14 +344,13 @@ const HAGGY_FREE = 0.5
 // a row, each within HERO_STEP_ROW s of the one before — and every
 // landing of a jump, at once, for HERO_LAND_SHAKE s. He is its first
 // quarry (prey.first): his tremor beats any other's. A hero who stands,
-// or takes a step or two, gives nothing away until it touches him. While
-// its corridor is dark (the climber kept in its pen: darkLift under
-// HAGGY_FREE) it takes him every time (prey.always) — fed or not, letting
-// whatever it eats go for him — and feels him anywhere in its own dark
-// (Layout.HAGGY_DARK: prey.felt), still or running, and rushes at him there as fast as he runs
-// (Haggy.rush); once the aphids have come over the mound
-// and lit the corridor it feeds as it does everywhere: fed, it lets him
-// be for a while.
+// or takes a step or two, gives nothing away until it touches him. It
+// takes him every time (prey.always), fed or not — but not while it eats
+// something else (Haggy.isEating): he gets by it flying round it, under
+// it, or while it eats. While its corridor is dark (the climber kept in
+// its pen: darkLift under HAGGY_FREE) it feels him anywhere in its own
+// dark (Layout.HAGGY_DARK: prey.felt), still or running, and rushes at
+// him there as fast as he runs (Haggy.rush).
 //
 const BEING_HERO_R = 20
 const HOPPER_FELT = 700
@@ -4316,9 +4315,9 @@ function updateHaggy(inst, food) {
   ctx.onEat = food.onEat
   const now = inst.k.time()
   inst.heroPrey.shake = now - inst.landAt <= HERO_LAND_SHAKE || (inst.stepsInRow >= HERO_TREMOR_STEPS && now - inst.stepAt <= HERO_STEP_ROW)
-  inst.heroPrey.always = inst.darkLift < HAGGY_FREE
+  inst.heroPrey.always = !Haggy.isEating(inst.haggy)
   const hero = haggyHero(inst)
-  inst.heroPrey.felt = inst.heroPrey.always && inHaggyDark(hero)
+  inst.heroPrey.felt = inst.heroPrey.always && inst.darkLift < HAGGY_FREE && inHaggyDark(hero)
   HaggyPrey.setBeing(ctx.beings, 0, hero, BEING_HERO_R, inst.heroPrey)
   const runners = eats && shows(inst, Layers.LAYER.RUNNERS)
   for (let i = 0; i < inst.runners.length; i++) HaggyPrey.setBeing(ctx.beings, i + 1, runners && Runner.isAbout(inst.runners[i]) ? inst.runners[i].pos : null, HaggyPrey.RUNNER_R, inst.runnerPrey[i])

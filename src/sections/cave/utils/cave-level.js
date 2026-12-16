@@ -101,18 +101,18 @@ const KEY_SHOOTERS_DRY = 'cave.shootersDry'  // The thorn shooters have shot eac
 const KEY_GUARD_BLIND = 'cave.guardBlind'    // The slug has blinded the guarding stalk-eye: the way past it is open
 const KEY_PIT_STONE = 'cave.pitStoneAt'      // Where the depths' stone was left (world X; renamed when its spot moved left of the pit)
 const KEY_PIT_DRY = 'cave.pitDry'            // The woodlice in the pit have gnawed its stalk-eye's roots through
-const KEY_DARK_LITE = 'cave.darkLite'        // This device could not hold its frame rate under the full dark: its light-weight look from then on
+const KEY_DARK_LITE = 'cave.darkLite'        // This device could not hold its frame rate under the full dark: no shadows of bodies from then on
 //
-// The dark's light-weight look (Dark.setLite) for a device that cannot
-// hold its frame rate under the full one (a tablet fell to 40 fps where
-// the glowing aphids gather): the frames are counted over LITE_WINDOW s at
+// The dark without shadows of bodies (Dark.setLite) for a device that
+// cannot hold 60 fps under the full one (a tablet fell to 40 fps where the
+// glowing aphids gather): the frames are counted over LITE_WINDOW s at
 // a time — none in the first LITE_SETTLE s of the level, none longer than
 // LITE_LONG_DT s (a stall, the page hidden) — and LITE_WINDOWS of them in
 // a row under LITE_FPS turn it on, kept for the device (KEY_DARK_LITE).
 //
 const LITE_WINDOW = 3
 const LITE_WINDOWS = 2
-const LITE_FPS = 52
+const LITE_FPS = 57
 const LITE_SETTLE = 5
 const LITE_LONG_DT = 0.25
 //

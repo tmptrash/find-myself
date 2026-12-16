@@ -128,11 +128,9 @@ const TOUCH_OCCLUDE = 8
 const OCCLUDE_AT = isTouchDevice() ? TOUCH_OCCLUDE : OCCLUDE
 //
 // Its light-weight look (setLite: for a device that cannot hold its frame
-// rate under it): no shadows of bodies (their pass costs the GPU as many
-// times over as there are lights, every texel each), and the LITE_LIGHTS
-// lights nearest the view's middle only.
+// rate under it): no shadows of bodies — their pass costs the GPU as many
+// times over as there are lights, every texel each.
 //
-const LITE_LIGHTS = 6
 const PENETRATE = 10
 const LIGHT_CLEAR = 6
 const SOFT = 0.35
@@ -483,8 +481,8 @@ export function lightAt(inst, x, y) {
 }
 
 /**
- * Turns its light-weight look on or off (see LITE_LIGHTS): no shadows of
- * bodies, the nearest lights only.
+ * Turns its light-weight look on or off: no shadows of bodies (its lights
+ * all as ever).
  * @param {Object} inst - Darkness inst
  * @param {boolean} on - Light-weight
  */
@@ -953,7 +951,7 @@ function setLights(inst, view, tex, qx, qy, qw, qh) {
   const picked = inst.picked
   picked.length = 0
   inst.lights && pickLights(picked, inst.lights(), view)
-  const most = inst.lite ? LITE_LIGHTS : BATCH * MAX_BATCHES
+  const most = BATCH * MAX_BATCHES
   nearestFirst(picked, Math.min(picked.length, most), (view.left + view.right) * HALF, (view.top + view.bottom) * HALF)
   const n = Math.min(picked.length, most)
   const t = inst.k.time()

@@ -158,7 +158,7 @@ export function lightAt(inst, x, y) {
 
 /**
  * Its light-weight look on or off (Darkness.setLite: no shadows of
- * bodies, the nearest lights only).
+ * bodies).
  * @param {Object} inst - Dark inst
  * @param {boolean} on - Light-weight
  */

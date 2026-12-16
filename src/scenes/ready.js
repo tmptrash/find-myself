@@ -359,6 +359,14 @@ const OWL_INTERVAL_RANGE = 18.0
 const AMBIENT_FIRST_DELAY_MIN = 0.8
 const AMBIENT_FIRST_DELAY_RANGE = 2.0
 //
+// Left for the menu, the night goes on sounding under the loader: its
+// crickets and owls kept on a page timer (CARRY_TICK_MS a step — the scene
+// and even its engine may be gone meanwhile) till the loader goes, or the
+// menu shows with none.
+//
+const CARRY_TICK_MS = 100
+const MS = 1000
+//
 // Central illustration: the forest's watching eye (EyeHud), LIFE_HEIGHT px
 // tall (its width follows its picture: set in recomputeReadyLayout),
 // centred on the horizon — its picture's bottom LIFE_Y_SINK px under the
@@ -686,7 +694,8 @@ export function sceneReady(k) {
     const ambient = {
       sound,
       cricketTimer: AMBIENT_FIRST_DELAY_MIN + Math.random() * AMBIENT_FIRST_DELAY_RANGE,
-      owlTimer: 4 + Math.random() * 6
+      owlTimer: 4 + Math.random() * 6,
+      carry: null
     }
     k.onUpdate(() => onUpdateAmbientSounds(k, ambient))
     //
@@ -731,7 +740,7 @@ export function sceneReady(k) {
     // Shared input-stillness tracker driving the hero departure logic.
     // Both mouse motion and key presses count as player activity.
     //
-    const heroLetterState = { lastMouseX: -1, lastMouseY: -1, mouseMoved: false, mouseStillTime: 0, keyPulse: false, heroGoneTime: 0, heroGoneExited: false, leave: { wanted: false, asked: false } }
+    const heroLetterState = { lastMouseX: -1, lastMouseY: -1, mouseMoved: false, mouseStillTime: 0, keyPulse: false, heroGoneTime: 0, heroGoneExited: false, leave: { wanted: false, asked: false, ambient } }
     k.add([k.z(Z_LEAVE_SNAP), { draw() { snapOnLeave(k, heroLetterState.leave) } }])
     k.onKeyPress(() => { heroLetterState.keyPulse = true })
     let hintFlickerTime = HINT_FLICKER_DURATION
@@ -784,7 +793,7 @@ export function sceneReady(k) {
     //
     // Controls
     //
-    const exitToMenu = () => leaveForMenu(heroLetterState.leave, sound)
+    const exitToMenu = () => leaveForMenu(heroLetterState.leave)
     const startGameInputCancel = bindStartGameKeys(k, () => exitToMenu())
     //
     // On a phone or tablet a tap anywhere goes to the menu (the corner HUD
@@ -1647,7 +1656,9 @@ function drawFireflyField(k, field) {
 // primitives in `utils/sound.js` so no new audio nodes are introduced.
 //
 function onUpdateAmbientSounds(k, ambient) {
-  const dt = k.dt()
+  ambient.carry || stepAmbient(ambient, k.dt())
+}
+function stepAmbient(ambient, dt) {
   ambient.cricketTimer -= dt
   if (ambient.cricketTimer <= 0) {
     Sound.playCricketSound(ambient.sound)
@@ -1660,13 +1671,30 @@ function onUpdateAmbientSounds(k, ambient) {
   }
 }
 //
-// The menu asked for (a tap, a key, the hero gone): the ambience stops and
-// the scene goes once its next frame is taken for the loader (snapOnLeave).
+// The menu asked for (a tap, a key, the hero gone): the scene goes once its
+// next frame is taken for the loader (snapOnLeave), its night sounding on
+// under the loader (carryAmbient).
 //
-function leaveForMenu(leave, sound) {
+function leaveForMenu(leave) {
   if (leave.wanted) return
   leave.wanted = true
-  Sound.stopAmbient(sound)
+  carryAmbient(leave.ambient)
+}
+//
+// The crickets and owls on a page timer (see CARRY_TICK_MS) till the
+// loader goes (or the menu shows with none: leaveAfterSnap).
+//
+function carryAmbient(ambient) {
+  if (ambient.carry) return
+  ambient.carry = setInterval(() => stepAmbient(ambient, CARRY_TICK_MS / MS), CARRY_TICK_MS)
+  BootLoader.setHideWatcher(() => endAmbient(ambient))
+}
+function endAmbient(ambient) {
+  if (!ambient.carry) return
+  clearInterval(ambient.carry)
+  ambient.carry = null
+  BootLoader.setHideWatcher(null)
+  Sound.stopAmbient(ambient.sound)
 }
 //
 // Drawn last each frame: once the menu is asked for, the frame just drawn
@@ -1677,12 +1705,12 @@ function leaveForMenu(leave, sound) {
 function snapOnLeave(k, leave) {
   if (!leave.wanted || leave.asked) return
   leave.asked = true
-  queueMicrotask(() => leaveAfterSnap(k))
+  queueMicrotask(() => leaveAfterSnap(k, leave.ambient))
 }
-function leaveAfterSnap(k) {
+function leaveAfterSnap(k, ambient) {
   BootLoader.setLeaveBackdrop(k.canvas)
   releasePictureWork()
-  goToMenuAfterAssets(k)
+  goToMenuAfterAssets(k).finally(() => BootLoader.isLoaderVisible() || endAmbient(ambient))
 }
 //
 // Tracks input stillness (mouse motion + key presses), advances the hero and
@@ -1707,7 +1735,7 @@ function updateReadyHero(k, hero, spiderState, state, sound, dt) {
     state.heroGoneTime += dt
     if (state.heroGoneTime >= HERO_N_GONE_MENU_DELAY && !state.heroGoneExited) {
       state.heroGoneExited = true
-      leaveForMenu(state.leave, sound)
+      leaveForMenu(state.leave)
     }
   }
   updateReadyDepartureFade(hero, spiderState)

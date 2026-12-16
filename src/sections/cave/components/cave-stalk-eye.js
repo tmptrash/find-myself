@@ -1,8 +1,6 @@
 import { CFG } from '../../../cfg.js'
 import { getRGB } from '../../../utils/helper.js'
-import * as FadeLayer from '../../../utils/fade-layer.js'
 import * as PolyBatch from '../../../utils/poly-batch.js'
-import * as RootNet from '../../../utils/root-net.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { CAVE_CFG } from '../cfg.js'
 import { closeness, creatureColors, addBulbEye, addStalk, addStalkVein, addThorns, addLeaflets, makePoints, toSegment, dryTone, DRY_MIX, LID_POOL } from '../utils/cave-creature-paint.js'
@@ -308,21 +306,6 @@ const STALK_VEIN = { w: 1.1, wave: 0.45, apart: 1.7 }
 const VEIN_ON_SMOOTH = { ...STALK_VEIN, apart: STALK_VEIN.apart / SMOOTH }
 const CULL_PAD = 80
 //
-// Over the dark it is drawn as one (FadeLayer: whole) within the rect
-// round its stalk, loops, eye and the leaves at its foot (Foot.spanInto:
-// a rect round the stalk alone cut its leaves off upright, those past it
-// left dark), GLOW_PAD px out for its thorns and leaflets — down to its
-// foot, or to its lowest leaf on a slope — never see-through: whole once the
-// dark hides SEEN_TO of it at its middle (coming in from SEEN_FROM: where
-// the dark hides less, it is seen by the light there), as bright as its
-// roots' glow makes it in the dark (its colours dimmed toward that as the
-// dark deepens: a tint of its own, set a frame).
-//
-const GLOW_PAD = 26
-const SEEN_FROM = 0.3
-const SEEN_TO = 0.45
-const BYTE_MAX = 255
-//
 // Never under the soil (cfg.groundAt: its floor's top): prey lying all
 // under that top (more than BURY_SLACK px: gone down a burrow) it neither
 // lunges at nor holds on to, and no part of it — its stalk, its loops —
@@ -452,9 +435,7 @@ export function create(cfg) {
     front: new Uint8Array(COILS * TURN_PTS + 2),
     loopCount: 0,
     glowFn: null,
-    glowRect: null,
     glowTint: null,
-    glowLook: { seen: 0, bright: 1 },
     run: [],
     tipW: W_TIP * scale,
     surge: -1,
@@ -861,105 +842,12 @@ export function rootBitten(inst) {
 }
 
 /**
- * Draws its loops' near halves and its eye once more (what its own pass
- * over its prey draws): for a level that draws its prey again over the
- * dark — the coil lies on the prey's body there too, not under it.
- * @param {Object} inst - Stalk-eye inst
- */
-export function onDrawOverPrey(inst) {
-  onDrawOver(inst)
-}
-
-/**
- * Draws it seen through the dark that lies on it, as bright as the roots
- * it grows out of glow there (not the painted one: its painted roots do
- * not glow): all of it once more over the dark — its stalk, thorns,
- * leaves, loops and eye alike, none of it brighter than the rest, drawn
- * as one (FadeLayer: no part of it seen through another, its shut lid
- * over its eye as it is) and never see-through (see SEEN_FROM) — as dim
- * as the dark and its roots' glow make it there, dimmer as it withers;
- * from the line its root ends at on up
- * (RootNet.TOP_IN: the root glows up to there, no part of the two lies
- * over the other). It lights nothing round it. Call after its own draw
- * (as posed this frame).
- * @param {Object} inst - Stalk-eye inst
- * @param {(x: number, y: number) => number} hiddenAt - How much of a world point the dark hides (0 … 1)
- * @param {number} glow - How bright its roots glow now (share of their own colours)
- */
-export function onDrawGlow(inst, hiddenAt, glow) {
-  inst.glowLook.seen = 0
-  if (inst.art || inst.hidden || isOutOfView(inst)) return
-  const mid = inst.reach[Math.floor(SEGMENTS * HALF)]
-  const hidden = hiddenAt(mid.x, mid.y)
-  const seen = Math.max(0, Math.min(1, (hidden - SEEN_FROM) / (SEEN_TO - SEEN_FROM)))
-  if (seen <= 0) return
-  inst.glowLook.seen = seen
-  inst.glowLook.bright = 1 - hidden * (1 - glow * (1 - inst.dry))
-  const bright = Math.round(BYTE_MAX * inst.glowLook.bright)
-  inst.glowTint ??= inst.k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX)
-  inst.glowTint.r = inst.glowTint.g = inst.glowTint.b = bright
-  inst.glowFn ??= () => drawWhole(inst)
-  FadeLayer.drawFaded(inst.k, glowRect(inst), seen, inst.glowFn, false, inst.glowTint)
-}
-
-/**
- * How it was drawn over the dark this frame (onDrawGlow): how much of it
- * shows there and how bright (shares 0 … 1; seen 0: not drawn there).
- * @param {Object} inst - Stalk-eye inst
- * @returns {{seen: number, bright: number}}
- */
-export function glowLook(inst) {
-  return inst.glowLook
-}
-
-/**
  * An impulse has come up its roots to its foot: it runs on up the stalk
  * to the eye, which flinches and turns on the hero for a while (see RAGE).
  * @param {Object} inst - Stalk-eye inst
  */
 export function enrage(inst) {
   inst.surge < 0 && (inst.surge = 0)
-}
-//
-// All of it as posed this frame (its loops and eye over all of it,
-// coiled): its stalk from its root's top on up (RootNet.TOP_IN), its
-// leaves whole — on a slope the lower ones reach past that line, and cut
-// off there they ended in a level edge.
-//
-function drawWhole(inst) {
-  const { batch, k } = inst
-  Foot.addBladesBehind(batch, inst.foot, inst.paint)
-  PolyBatch.flush(batch, k)
-  addStalkWhole(inst)
-  PolyBatch.flush(batch, k, 1, 0, inst.y - RootNet.TOP_IN)
-  addOverStalk(inst)
-  inst.loopCount > 0 && addLoops(inst, true)
-  inst.loopCount > 0 && addEye(inst)
-  PolyBatch.flush(batch, k)
-}
-//
-// The world rect all of it lies in now (see GLOW_PAD).
-//
-function glowRect(inst) {
-  const rect = inst.glowRect ??= { x: 0, y: 0, w: 0, h: 0 }
-  const box = inst.glowBox ??= { x1: 0, x2: 0, y1: 0, y2: 0 }
-  box.x1 = inst.eye.x - inst.eye.r
-  box.x2 = inst.eye.x + inst.eye.r
-  box.y1 = inst.eye.y - inst.eye.r
-  box.y2 = inst.y
-  for (let i = 0; i < inst.reach.length; i++) takeIn(box, inst.reach[i])
-  for (let i = 0; i < inst.loopCount; i++) takeIn(box, inst.loops[i])
-  Foot.spanInto(inst.foot, box)
-  rect.x = box.x1 - GLOW_PAD
-  rect.y = box.y1 - GLOW_PAD
-  rect.w = box.x2 - box.x1 + GLOW_PAD * 2
-  rect.h = box.y2 - rect.y
-  return rect
-}
-function takeIn(box, p) {
-  box.x1 = Math.min(box.x1, p.x)
-  box.x2 = Math.max(box.x2, p.x)
-  box.y1 = Math.min(box.y1, p.y)
 }
 //
 // Its rage: the impulse climbing the stalk, the flinch as it gets to the

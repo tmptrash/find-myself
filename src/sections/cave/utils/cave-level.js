@@ -25,7 +25,6 @@ import * as Plants from './cave-plants.js'
 import * as Fireflies from '../components/cave-fireflies.js'
 import * as DeathFireflies from '../../../components/death-fireflies.js'
 import * as BittenHero from '../../../components/bitten-hero.js'
-import * as Dark from '../components/cave-dark.js'
 import * as GlowPool from '../components/cave-glow-pool.js'
 import * as Stink from '../components/cave-stink.js'
 import * as GlowShroom from '../components/cave-glow-shroom.js'
@@ -101,22 +100,6 @@ const KEY_SHOOTERS_DRY = 'cave.shootersDry'  // The thorn shooters have shot eac
 const KEY_GUARD_BLIND = 'cave.guardBlind'    // The slug has blinded the guarding stalk-eye: the way past it is open
 const KEY_PIT_STONE = 'cave.pitStoneAt'      // Where the depths' stone was left (world X; renamed when its spot moved left of the pit)
 const KEY_PIT_DRY = 'cave.pitDry'            // The woodlice in the pit have gnawed its stalk-eye's roots through
-const KEY_DARK_LITE = 'cave.darkLite'        // This device could not hold its frame rate under the full dark: no shadows of bodies from then on
-//
-// The dark without shadows of bodies (Dark.setLite) for a device that
-// cannot hold 60 fps under the full one (a tablet fell to 40 fps where the
-// glowing aphids gather): the frames are counted over LITE_WINDOW s at
-// a time — none in the first LITE_SETTLE s of the level, none longer than
-// LITE_LONG_DT s (a stall, the page hidden) — and LITE_WINDOWS of them in
-// a row under LITE_FPS turn it on, kept for the device (KEY_DARK_LITE).
-// The layers panel's shadows box sets it by hand (setShadows): kept for
-// the device too, and not watched for again this visit.
-//
-const LITE_WINDOW = 3
-const LITE_WINDOWS = 2
-const LITE_FPS = 57
-const LITE_SETTLE = 5
-const LITE_LONG_DT = 0.25
 //
 // A respawn keeps PIT_EYE_CLEAR px off the living stalk-eye over the
 // depths' pit.
@@ -338,14 +321,11 @@ const Z_NEWTS = Z_TERRAIN + 0.02
 // drawn behind the soil (Z_HAGGY_BACK). It starts in
 // the corridor between its right thorn shooter and the chamber's
 // stalk-eye (HAGGY_START: the hold nearest that spot) and keeps to that
-// stretch of it (Layout.HAGGY_PEN) — taking the hero there — till the
-// aphids come over by that stalk-eye have lifted the corridor's dark by
-// HAGGY_FREE; then it roams the whole cave.
+// stretch of it (Layout.HAGGY_PEN), taking the hero there.
 //
 const HAGGY_SEED = 4711
 const Z_HAGGY_BACK = Z_WORLD + 0.385
 const HAGGY_START = { x: 2350, y: Layout.grownY(1470) }
-const HAGGY_FREE = 0.5
 //
 // What the blind climber (cave-haggy.js) may touch and eat: the hero
 // (his body BEING_HERO_R px round), the runners and the grasshoppers
@@ -363,10 +343,9 @@ const HAGGY_FREE = 0.5
 // or takes a step or two, gives nothing away until it touches him. It
 // takes him every time (prey.always), fed or not — but not while it eats
 // something else (Haggy.isEating): he gets by it flying round it, under
-// it, or while it eats. While its corridor is dark (the climber kept in
-// its pen: darkLift under HAGGY_FREE) it feels him anywhere in its own
-// dark (Layout.HAGGY_DARK: prey.felt), still or running, and rushes at
-// him there as fast as he runs (Haggy.rush).
+// it, or while it eats. It feels him anywhere in its own stretch of the
+// corridor (Layout.HAGGY_ZONE: prey.felt), still or running, and rushes
+// at him there as fast as he runs (Haggy.rush).
 //
 const BEING_HERO_R = 20
 const HOPPER_FELT = 700
@@ -441,11 +420,6 @@ const STAKE_HALF = 12
 const FOOT_DX = 7
 const FOOT_IN = 1
 const GLOW_DIE = 2.6
-//
-// The small lamp of the glowing pool's stalactite DRIP_LAMP_DOWN px under
-// its tip (GlowPool.dripLampOf).
-//
-const DRIP_LAMP_DOWN = 4
 const GNAW_CRUNCH = 0.2
 const GNAW_CRUNCH_RANGE = 0.15
 const DEG = 180 / Math.PI
@@ -516,23 +490,17 @@ const Z_LURKER_TOP = Z_FRONT + 0.5
 const Z_HAGGY = Z_FRONT + 0.2
 const Z_BLOOD = Z_HAGGY + 0.01
 const Z_DEATH_FLIES = Z_FRONT + 0.25
-const Z_DARK = Z_FRONT + 0.7
-const Z_OVER_DARK = Z_DARK + 0.05
 //
-// The bodies' shadows on the far walls (cave-dark.js): right over the
-// backdrop, under all else. The hero is never lost in the dark: where it
-// leaves him less than HERO_SEEN of his light he is drawn again over it,
-// whole, that bright (where he is lit as much already, not at all) — but
-// under the pool's water what is in it (he wades in it, darkened through
-// it) —, and the white fireflies he breaks into, as bright.
+// The glows of what shines of itself (the glowing mushrooms, the upper
+// lake's algae, the drips, the pools) over all that stands in front of
+// the hero.
 //
-const Z_DARK_SHADOWS = Z_WORLD + 0.1
-const Z_HERO_SEEN = Z_OVER_DARK + 0.01
+const Z_GLOW = Z_FRONT + 0.75
 //
 // The hero's dream (components/dream-bubble.js), the cave's hint at its
 // way on, as the forest has its own: standing still he dozes off, and a
 // thought bubble with the cave's picture (DREAM_URL) swells up by his head
-// — over the dark and all that stands before him (Z_DREAM); counted under
+// — over the glows and all that stands before him (Z_DREAM); counted under
 // the cave's section of the saved progress (DREAM_SECTION). Not while he
 // is dead, drowning, in the trumpet or carried by the flies, nor where
 // the bubble would not fit the view: it reaches DREAM_REACH px right of
@@ -546,11 +514,7 @@ const DREAM_SECTION = 'cave'
 const DREAM_REACH = { right: 206, up: 240 }
 const DREAM_BANK = 450
 const DREAM_ZONE = { x1: 0, x2: Layout.LAKE_X2 + DREAM_BANK, y2: Layout.PASSAGE_TOP_Y }
-const Z_DREAM = Z_HERO_SEEN + 0.01
-const HERO_SEEN = 0.6
-const HERO_HIDE = 90
-const HOPPER_GLOW = 0.12
-const HOPPER_GLOW_LEAST = 0.02
+const Z_DREAM = Z_GLOW + 0.02
 const Z_FRAME = CFG.visual.zIndex.ui - 1
 const Z_RAY = Z_FRAME - 1
 const Z_LAYERS = Z_FRAME - 2
@@ -593,69 +557,17 @@ const HERO_BITTEN = BittenHero.SEC
 // straight down): along its body (Runner.axisOf), pressing it in by
 // RUNNER_SQUEEZE, held as a newt is — its eye RUNNER_EYE_UP px higher
 // over it, so as not to hide it —, then let go to bolt (Runner.uncoil).
-// Round an aphid walking past one that guards a way (Aphid.isGoingPast):
-// APHID_COIL_HALF px either way of its middle, APHID_COIL_R px round,
-// pressing nothing in, its eye APHID_EYE_UP px higher over it (else its
-// bulb hides it all), its creak APHID_STRAIN as loud as round bigger
-// prey; held APHID_HOLD s, then thrown back the way it came (Aphid.toss).
 //
 const COIL_HERO = 'hero'
-const PREY_KIND = { HERO: 'hero', LOUSE: 'louse', APHID: 'aphid', RUNNER: 'runner', NEWT: 'newt' }
+const PREY_KIND = { HERO: 'hero', LOUSE: 'louse', RUNNER: 'runner', NEWT: 'newt' }
 const NEWT_COIL_HALF = 22
 const NEWT_SQUEEZE = 0.15
 const LOUSE_COIL_HALF = 9
 const LOUSE_HOLD = 1.8
 const ROLL_BELOW = 80
-const APHID_COIL_HALF = 7
-const APHID_COIL_R = 5
-const APHID_HOLD = 0.9
-const APHID_EYE_UP = 16
-const APHID_STRAIN = 0.45
 const RUNNER_UPRIGHT = 0.7
 const RUNNER_SQUEEZE = 0.12
 const RUNNER_EYE_UP = 22
-//
-// The dark under the tongue (cave-dark.js): every glowing aphid a little
-// lamp there; the bodies throwing its shadows — each a capsule shaped to
-// it (a stroke from end to end, so round: DARK_BODY's radii, px), in it or
-// DARK_REACH px right of it, in sight or DARK_SEEN px off it, the most of
-// them first: the hero (DARK_HERO: from over his middle to under it),
-// the climber (its head and its limbs, Haggy.shadesOf: in the air, on the
-// wall behind it), the slug (its body and its eye stalks, Slug.shadesOf: one shadow), the
-// stalk-eyes and the thorn shooters (each its stalk, DARK_EYE_STALK of
-// its foot's width round, up to its head, and its eye), the newts (each
-// three strokes one after another along its spine: DARK_NEWT, all from
-// one foot under the lowest, DARK_NEWT_FOOT px under it: one shadow), the
-// woodlice (their shells, Woodlouse.shadeOf), the
-// grasshoppers (DARK_HOPPER_HALF px along their heading; on a floor from
-// their feet, in the air or on a wall on their own), the runners, the
-// flies; and after them the stone pushed about (late: a shadow only as
-// room is left). Every lamp by them throws its own of each onto the
-// cave's far walls, from the feet of one on the ground (a fly's in the
-// air on its own). The level's still things throw theirs in their own
-// shapes, baked once (stillCasters, Darkness' cfg.stills): every plant
-// standing up out of the soil's top behind the hero (while the rock
-// plants are shown) and every big stone on the platforms' tops, each
-// grown from its foot. The aphids come by the chamber's stalk-eye into the corridor
-// light it by their own lamps alone (cave-dark.js: round them, the dark
-// the deeper the farther from them, the soil lit at its face only); how
-// many have come (DARK_LIFT a one, eased at DARK_LIFT_EASE a second:
-// darkLift) lets the climber out of its pen (HAGGY_FREE). The aphids are
-// kept between runs where they were (Eco.keep), so the level starts as lit
-// as it was left — not dark first.
-//
-const DARK_REACH = 300
-const DARK_BODY = { runner: 9, hopper: 7, fly: 6 }
-const DARK_HERO = { top: -13, bottom: 20, r: 17 }
-const DARK_NEWT = [[0, 0.3, 5], [0.3, 0.65, 9], [0.65, 1, 11]]
-const DARK_NEWT_FOOT = 6
-const DARK_HOPPER_HALF = 8
-const DARK_EYE_STALK = 0.5
-const DARK_SEEN = 240
-const DARK_SEEN_FADE = 120
-const STONE_SPAN = 0.7
-const DARK_LIFT = 0.15
-const DARK_LIFT_EASE = 0.6
 const HERO_COIL_DY = 3
 const HERO_COIL_HALF = 15
 const HERO_COIL_R = 16.5
@@ -711,9 +623,7 @@ const HERO_COIL_LOUD = 1
 // body HERO_TOUCH_R px round about his middle; not while he is safe just
 // after coming back, blinking), a woodlouse going by or its ball rolling
 // by (LOUSE_TOUCH_R), a newt (NEWT_TOUCH_R at each of its spine's points
-// felt) or a runner (RUNNER_TOUCH_R) — and one that guards a way an aphid
-// walking past it within APHID_TOUCH_R px of its foot (resting after a
-// catch or busy with one, it still takes it: none creeps by it then).
+// felt) or a runner (RUNNER_TOUCH_R).
 // Nothing gets by one that guards a way: a woodlouse touching it on its
 // way to the side it bars faster than SWAT_PACE px/s (a ball come rolling
 // down the chamber's long slope and flying on over its mound) it knocks
@@ -751,7 +661,6 @@ const NEWT_TOUCH_R = 8
 //
 const TOUCH_BODY_MAX = 16
 const RUNNER_TOUCH_R = 10
-const APHID_TOUCH_R = 20
 const SWAT_PACE = 120
 const LOUSE_THUMP = 0.4
 //
@@ -1192,7 +1101,6 @@ function build(k) {
     airFor: 0,
     drownLegs: null,
     bittenHero: BittenHero.create(k),
-    heldSeen: { on: false, x: 0, y: 0, lean: 0, claws: null },
     heldHero: null,
     eco: null,
     stone: null,
@@ -1201,6 +1109,7 @@ function build(k) {
     stoneFrom: null,
     pushPace: 1,
     stoneFromFeet: null,
+    prongUnder: null,
     jumperParts: null,
     flyPerches: null,
     flyHomes: null,
@@ -1233,7 +1142,6 @@ function build(k) {
     threatCount: 0,
     pitEye: -1,
     pitRoots: null,
-    dark: null,
     glowShrooms: [],
     glowPool: null,
     stink: null,
@@ -1241,19 +1149,8 @@ function build(k) {
     glowDrip: null,
     glowFor: 0,
     inGlow: new Map(),
-    fangBody: { ax: 0, ay: 0, bx: 0, by: 0, r: 0 },
-    heroHide: null,
     dreamBubble: null,
-    darkHides: null,
-    glowers: [],
     louseGlow: getRGB(k, CAVE_CFG.glowPool.glow),
-    heroHideBox: { left: 0, top: 0, right: 0, bottom: 0 },
-    darkLift: 0,
-    lite: { on: get(KEY_DARK_LITE, false), manual: false, frames: 0, time: 0, slow: 0, settle: LITE_SETTLE },
-    louseBody: { ax: 0, ay: 0, bx: 0, by: 0, r: 0, foot: null },
-    stoneBody: { ax: 0, ay: 0, bx: 0, by: 0, r: 0, foot: null },
-    slugBody: Array.from({ length: Slug.SHADE_PARTS }, () => ({ ax: 0, ay: 0, bx: 0, by: 0, r: 0, foot: null, x: 0, tall: 0 })),
-    haggyBody: Array.from({ length: Haggy.SHADE_PARTS }, () => ({ ax: 0, ay: 0, bx: 0, by: 0, r: 0 })),
     pitDry: get(KEY_PIT_DRY, false),
     pitWither: 0,
     pitWithering: false,
@@ -1263,7 +1160,6 @@ function build(k) {
     lifeEye: null
   }
   inst.eco = Eco.create({ k, runners: inst.runners, stakes: Stakes.span(), onFight: (x, y) => onNewtFight(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y, fromX) => onNewtBiteHero(inst, y, fromX), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength) => onNewtCrunch(inst, x, y, strength), kept: kept?.eco, wayOpen: get(KEY_GUARD_BLIND, false), pitGnawed: inst.pitDry, onGnawed: () => onPitGnawed(inst), onBite: (x, y) => onPitBite(inst, x, y), onGnaw: (x, y) => onPitGnaw(inst, x, y), onChew: (x, y) => onPitChew(inst, x, y) })
-  inst.darkLift = darkWant(inst)
   inst.stone = createStone(inst)
   Fireflies.setNest(inst.fireflies, Lantern.holes(inst.lantern))
   const lakeSpan = CaveLake.openSpan(lake)
@@ -1347,9 +1243,7 @@ function build(k) {
   inst.mud = Mud.create({ k, feet: Layout.HERO_FEET_DY, tall: POOL_HEAD })
   inst.stink = Stink.create({ k })
   inst.poolBank = () => Pool.drawBank(inst.pool)
-  inst.heroHide = () => drawHeroHide(inst)
   inst.dreamBubble = DreamBubble.create({ k, heroInst: inst.heroInst, z: Z_DREAM, url: DREAM_URL, section: DREAM_SECTION })
-  inst.darkHides = (x, y) => 1 - Dark.lightAt(inst.dark, x, y)
   inst.upperLake = UpperLake.create(k)
   inst.glowPool = GlowPool.create({ k, getView })
   inst.glowBank = () => GlowPool.drawBank(inst.glowPool)
@@ -1360,8 +1254,6 @@ function build(k) {
   createJumpers(inst)
   inst.glowShrooms = Layout.GLOW_SHROOMS.map(spot => GlowShroom.create(k, spot)).filter(Boolean)
   inst.stakes = Stakes.create({ k })
-  inst.dark = Dark.create({ k, z: Z_DARK, under: Z_DARK_SHADOWS, getView, aphids: () => glowersOf(inst), shades: out => darkShades(inst, out), stills: { casters: stillCasters, shown: group => stillShown(inst, group) }, showEdge: () => Layers.isOn(inst.layers, Layers.LAYER.DARK_EDGE), isShown: () => shows(inst, Layers.LAYER.DARK), lamps: [...inst.glowShrooms.map(GlowShroom.lightOf), ...Pool.lampsOf(inst.pool), GlowPool.lampOf(inst.glowPool), GlowPool.dripLampOf(inst.glowDrip.x, inst.glowDrip.top + DRIP_LAMP_DOWN)] })
-  inst.lite.on && Dark.setLite(inst.dark, true)
   setMovingLines(inst)
   spawnHero(inst, startPose(inst))
   createHud(inst)
@@ -1397,7 +1289,6 @@ function onUpdate(inst) {
   updateEco(inst)
   updateRunners(inst)
   updateJumpers(inst)
-  liftDark(inst, k.dt())
   updateLakeSide(inst)
   releaseSwarm(inst)
   driveSwarm(inst)
@@ -1409,7 +1300,6 @@ function onUpdate(inst) {
   trackPaces(inst)
   feelTouch(inst)
   feelLice(inst)
-  feelAphids(inst)
   feelRunners(inst)
   for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.onUpdate(inst.stalkEyes[i])
   for (let i = 0; i < inst.shooters.length; i++) ThornShooter.onUpdate(inst.shooters[i], k.dt())
@@ -1417,7 +1307,6 @@ function onUpdate(inst) {
   StalkRoots.setDry(inst.rootNet, StalkRoots.DRIES.SHOOTERS, inst.shooters.reduce((sum, shooter) => sum + ThornShooter.dryness(shooter), 0) / inst.shooters.length)
   updatePit(inst)
   inst.heroInst.character?.exists?.() || restStone(inst)
-  watchFrameRate(inst)
   shows(inst, Layers.LAYER.SLUG) && Slug.onUpdate(inst.slug, k.dt(), slugHero(inst))
   slugOntoEye(inst)
   Front.onUpdate(inst.front, brushersOf(inst), k.dt())
@@ -2059,21 +1948,6 @@ function drawHoppers(inst) {
   for (let i = 0; i < inst.hoppers.length; i++) Hopper.onDraw(inst.hoppers[i], view)
 }
 //
-// The grasshoppers glow a little of themselves: each drawn again over the
-// dark, HOPPER_GLOW as bright where it hides it wholly, less where some
-// light is left (none where it is lit) — no lanterns as the aphids are:
-// they light nothing round them.
-//
-function drawHoppersGlow(inst) {
-  if (!shows(inst, Layers.LAYER.HOPPERS) || !inst.darkHides) return
-  const view = inst.drawView
-  for (let i = 0; i < inst.hoppers.length; i++) {
-    const hopper = inst.hoppers[i]
-    const share = HOPPER_GLOW * inst.darkHides(hopper.x, hopper.y)
-    share > HOPPER_GLOW_LEAST && Hopper.onDrawGlow(hopper, view, share)
-  }
-}
-//
 // The flies drawn over what they are on (Fly.overOf: the hero, the plants
 // in front of him) — each kind in its own pass — or under him. Those
 // carrying him are drawn moved with his body: as far as it stands under
@@ -2117,220 +1991,6 @@ function heroFocus(inst) {
   const char = inst.heroInst?.character
   if (inst.dead || !char?.exists?.()) return { x: inst.deathX, y: inst.deathY, vy: 0, grounded: false, view: inst.drawView }
   return { x: char.pos.x, y: char.pos.y, vy: char.vel?.y ?? 0, grounded: Boolean(char.isGrounded?.()), view: inst.drawView }
-}
-//
-// The bodies throwing shadows in the dark corridor (Dark): the hero and
-// the animals out on the floors there — none of a kind the layers panel
-// hides, none in a pool's water (dryShades) — their middles and radii
-// (see DARK_BODY; written to out); how many.
-//
-function darkShades(inst, out) {
-  const eco = inst.eco
-  const hero = heroPos(inst)
-  const view = inst.drawView
-  let n = hero ? addShade(out, 0, view, hero.x, hero.y + DARK_HERO.top, hero.x, hero.y + DARK_HERO.bottom, DARK_HERO.r, hero.y + Layout.HERO_FEET_DY) : 0
-  shows(inst, Layers.LAYER.HAGGY) && (n = haggyShades(out, n, view, inst.haggy, inst.haggyBody))
-  shows(inst, Layers.LAYER.SLUG) && (n = slugShades(out, n, view, inst.slug, inst.slugBody))
-  for (let i = 0; i < inst.stalkEyes.length && shows(inst, Layers.LAYER.STALK_EYE); i++) n = eyeShades(out, n, view, inst.stalkEyes[i], inst.stalkEyes[i].eye)
-  for (let i = 0; i < inst.shooters.length && shows(inst, Layers.LAYER.STALK_EYE); i++) n = eyeShades(out, n, view, inst.shooters[i], inst.shooters[i].tip)
-  for (let i = 0; i < inst.shooters.length && shows(inst, Layers.LAYER.STALK_EYE); i++) n = fangShades(inst, out, n, view, inst.shooters[i])
-  for (let i = 0; i < eco.newts.length && shows(inst, Layers.LAYER.BLIND_NEWT); i++) eco.newts[i].live && eco.newts[i].den < 0 && (n = newtShades(out, n, view, eco.newts[i]))
-  for (let i = 0; i < eco.lice.length && shows(inst, Layers.LAYER.LOUSE); i++) eco.lice[i].live && eco.lice[i].den < 0 && (n = louseShade(out, n, view, eco.lice[i], inst.louseBody))
-  for (let i = 0; i < inst.hoppers.length && shows(inst, Layers.LAYER.HOPPERS); i++) Hopper.isAbout(inst.hoppers[i]) && (n = hopperShade(out, n, view, inst.hoppers[i]))
-  for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) Runner.isAbout(inst.runners[i]) && (n = addShade(out, n, view, inst.runners[i].pos.x, inst.runners[i].pos.y, inst.runners[i].pos.x, inst.runners[i].pos.y, DARK_BODY.runner, inst.runners[i].pos.y + DARK_BODY.runner))
-  for (let i = 0; i < inst.flies.length && shows(inst, Layers.LAYER.FLIES); i++) n = addShade(out, n, view, inst.flies[i].x, inst.flies[i].y, inst.flies[i].x, inst.flies[i].y, DARK_BODY.fly, null)
-  return dryShades(inst, out, lateShade(out, n, view, Stone.shadeOf(inst.stone, inst.stoneBody)))
-}
-//
-// The bodies written (n of them) less those in the muddy pool's or the
-// glowing pool's water — what wades or swims there throws no shadow: by
-// their feet (the ground under them), or their lowest point for one in
-// the air; those left moved to the front of the list; how many.
-//
-function dryShades(inst, out, n) {
-  let m = 0
-  for (let i = 0; i < n; i++) {
-    const shade = out[i]
-    const x = shade.x ?? (shade.ax + shade.bx) * HALF
-    const y = shade.foot ?? Math.max(shade.ay, shade.by) + shade.r
-    if (Pool.holds(inst.pool, x, y) || GlowPool.holds(inst.glowPool, x, y)) continue
-    out[i] = out[m]
-    out[m++] = shade
-  }
-  return m
-}
-//
-// The still things throwing shadows in their own shapes (see DARK_REACH):
-// the plants standing up behind the hero (their box's width, from the
-// foot up to the box's top) and the big stones (STONE_SPAN of their
-// width either way of their middle: some are turned), each painted as it
-// is drawn.
-//
-function stillCasters() {
-  const plants = Plants.upright().map(plant => ({ paint: ctx => Plants.paintPlant(ctx, plant), x: plant.x, foot: plant.y, tall: plant.y - plant.box.y1, x1: plant.box.x1, x2: plant.box.x2, group: Dark.STILL_GROUP.PLANTS }))
-  const stones = Platform.frontStones().map(stone => {
-    const half = Atlas.widthAt(stone.name, stone.h) * STONE_SPAN
-    return { paint: ctx => Atlas.drawPiece(ctx, stone.name, stone.x, stone.foot, stone.h, { flip: stone.flip, angle: stone.angle }), x: stone.x, foot: stone.foot, tall: stone.h, x1: stone.x - half, x2: stone.x + half, group: Dark.STILL_GROUP.STONES }
-  })
-  return [...plants, ...stones]
-}
-//
-// Whether a group of the still things' shadows is shown: the plants'
-// while the rock plants are, the stones' always.
-//
-function stillShown(inst, group) {
-  return group !== Dark.STILL_GROUP.PLANTS || shows(inst, Layers.LAYER.ROCK_PLANTS)
-}
-//
-// A thing that mostly lies still written as a shadow's (addShade), marked
-// late.
-//
-function lateShade(out, n, view, body) {
-  const m = addShade(out, n, view, body.ax, body.ay, body.bx, body.by, body.r, body.foot)
-  m > n && (out[n].late = true)
-  return m
-}
-//
-// A stalk-eye's (or a thorn shooter's) shadows, from its foot: its stalk
-// from its foot up to its head (`head`: x, y), DARK_EYE_STALK of its
-// foot's width round, and its eye (its radius r, if it has one) — both
-// from its foot, as one.
-//
-function eyeShades(out, n, view, eye, head) {
-  if (eye.hidden) return n
-  const r = eye.wBase * DARK_EYE_STALK
-  const tall = eye.y - Math.min(eye.y - r, head.y - (head.r ?? 0))
-  const m = addShade(out, n, view, eye.x, eye.y, head.x, head.y, r, eye.y, eye.x, tall)
-  return head.r ? addShade(out, m, view, head.x, head.y, head.x, head.y, head.r, eye.y, eye.x, tall) : m
-}
-//
-// A thorn shooter's fangs' shadows: each in the air (or stuck where it
-// hit), a stroke along it (ThornShooter.fangBody).
-//
-function fangShades(inst, out, n, view, shooter) {
-  const fangs = ThornShooter.fangs(shooter)
-  let m = n
-  for (let i = 0; i < fangs.length; i++) {
-    const body = ThornShooter.fangBody(shooter, fangs[i], inst.fangBody)
-    body && (m = addShade(out, m, view, body.ax, body.ay, body.bx, body.by, body.r, null))
-  }
-  return m
-}
-//
-// A newt's shadow: its body one stroke after another along its spine
-// (DARK_NEWT: from and to as shares of the way from its tail to its head,
-// radius px), all from one foot DARK_NEWT_FOOT px under the lowest of
-// them, under its middle, stretched as one — one long whole shape.
-//
-function newtShades(out, n, view, newt) {
-  const last = newt.xs.length - 1
-  let low = -Infinity
-  let top = Infinity
-  for (const [from, to, r] of DARK_NEWT) {
-    const a = Math.round(from * last)
-    const b = Math.round(to * last)
-    low = Math.max(low, newt.ys[a] + r, newt.ys[b] + r)
-    top = Math.min(top, newt.ys[a] - r, newt.ys[b] - r)
-  }
-  const foot = low + DARK_NEWT_FOOT
-  const x = (newt.xs[0] + newt.xs[last]) * HALF
-  let m = n
-  for (const [from, to, r] of DARK_NEWT) {
-    const a = Math.round(from * last)
-    const b = Math.round(to * last)
-    m = addShade(out, m, view, newt.xs[a], newt.ys[a], newt.xs[b], newt.ys[b], r, foot, x, foot - top)
-  }
-  return m
-}
-//
-// The slug's: its body and its eye stalks (Slug.shadesOf, into parts).
-//
-function slugShades(out, n, view, slug, parts) {
-  const count = Slug.shadesOf(slug, parts)
-  let m = n
-  for (let i = 0; i < count; i++) m = addShade(out, m, view, parts[i].ax, parts[i].ay, parts[i].bx, parts[i].by, parts[i].r, parts[i].foot, parts[i].x, parts[i].tall)
-  return m
-}
-//
-// The climber's: its head and its limbs (Haggy.shadesOf, into parts), in
-// the air — one body (its head's x and its parts' height shared: the dark,
-// short of room, keeps all of it or none, never a limb now and not then).
-//
-function haggyShades(out, n, view, haggy, parts) {
-  const count = Haggy.shadesOf(haggy, parts)
-  if (!count) return n
-  let top = Infinity
-  let low = -Infinity
-  for (let i = 0; i < count; i++) {
-    top = Math.min(top, parts[i].ay - parts[i].r, parts[i].by - parts[i].r)
-    low = Math.max(low, parts[i].ay + parts[i].r, parts[i].by + parts[i].r)
-  }
-  const x = (parts[0].ax + parts[0].bx) * HALF
-  let m = n
-  for (let i = 0; i < count; i++) m = addShade(out, m, view, parts[i].ax, parts[i].ay, parts[i].bx, parts[i].by, parts[i].r, null, x, low - top)
-  return m
-}
-//
-// A woodlouse's: its shell as it lies (Woodlouse.shadeOf, into body).
-//
-function louseShade(out, n, view, louse, body) {
-  const b = Woodlouse.shadeOf(louse, body)
-  return addShade(out, n, view, b.ax, b.ay, b.bx, b.by, b.r, b.foot)
-}
-//
-// A grasshopper's: its body along its heading, DARK_HOPPER_HALF px either
-// side of its middle — on a floor from its feet, else on its own.
-//
-function hopperShade(out, n, view, hopper) {
-  const r = DARK_BODY.hopper
-  const dx = hopper.hx * DARK_HOPPER_HALF
-  const dy = hopper.hy * DARK_HOPPER_HALF
-  return addShade(out, n, view, hopper.x - dx, hopper.y - dy, hopper.x + dx, hopper.y + dy, r, Hopper.standsOnFloor(hopper) ? hopper.y + r : null)
-}
-//
-// A body written to out at n — a capsule from (ax, ay) to (bx, by), r
-// round, the ground's Y under it (foot: null in the air), the x of its
-// feet and its height over them shared by a body's capsules (null: the
-// capsule's own) — if there is room and its middle lies in the dark
-// corridor (or DARK_REACH px right of it) and in sight (DARK_SEEN px off
-// the view at the most: thinner the farther off over the last
-// DARK_SEEN_FADE px of that, so a shadow thrown into sight from out there
-// thins away, never blinks out); how many are written then.
-//
-function addShade(out, n, view, ax, ay, bx, by, r, foot, feetX = null, tall = null) {
-  const box = Layout.DARK
-  const x = (ax + bx) * HALF
-  const y = (ay + by) * HALF
-  if (n >= out.length || x < box.x1 || x > box.x2 + DARK_REACH || y < box.y1 || y > box.y2) return n
-  const off = Math.max(view.left - x, x - view.right, view.top - y, y - view.bottom, 0)
-  if (off >= DARK_SEEN) return n
-  const shade = out[n]
-  shade.ax = ax
-  shade.ay = ay
-  shade.bx = bx
-  shade.by = by
-  shade.r = r * Math.min(1, (DARK_SEEN - off) / DARK_SEEN_FADE)
-  shade.foot = foot
-  shade.x = feetX
-  shade.tall = tall
-  shade.late = false
-  return n + 1
-}
-//
-// The corridor's dark lifted as aphids come over into it, eased at
-// DARK_LIFT_EASE a second.
-//
-function liftDark(inst, dt) {
-  inst.darkLift += (darkWant(inst) - inst.darkLift) * Math.min(1, dt * DARK_LIFT_EASE)
-}
-//
-// How much the aphids over in the corridor (left of the chamber's
-// stalk-eye's foot) lift its dark: DARK_LIFT a one.
-//
-function darkWant(inst) {
-  let over = 0
-  for (let i = 0; i < inst.eco.aphids.length; i++) inst.eco.aphids[i].live && inst.eco.aphids[i].x < Layout.GUARD_EYE_X && over++
-  return Math.min(1, over * DARK_LIFT)
 }
 function heroPos(inst) {
   const char = inst.heroInst?.character
@@ -2383,7 +2043,7 @@ function createStalkEye(inst, spot, i, floor, getView) {
     getView,
     motionNear: (x, y, r) => motionNear(inst, x, y, r),
     findSight: (x, y, r, out) => sightOf(inst, i, x, y, r, out),
-    findPrey: (x, y, r) => (spot.pit && pitGnawStarted(inst) ? heroNearPit(inst, x, y, r) : stalkEyePrey(inst, x, y, r, spot.guard ?? 0)),
+    findPrey: (x, y, r) => (spot.pit && pitGnawStarted(inst) ? heroNearPit(inst, x, y, r) : stalkEyePrey(inst, x, y, r)),
     shapeOf: (prey, out) => coiledShape(inst, prey, out),
     mayTake: prey => mayCoil(inst, prey, i),
     dropFor: spot.pit ? prey => prey === COIL_HERO : null,
@@ -2399,18 +2059,16 @@ function createStalkEye(inst, spot, i, floor, getView) {
 // What a stalk-eye may coil round within r px of a point: the nearest of
 // the hero (alive and about, not while he is safe after a respawn), a
 // newt, a woodlouse going by and a runner on a top — he comes first no
-// more than they do —, else, for one that guards a way (`guard`: the side
-// it bars), an aphid walking past it while the way is not open; only on
-// its half (one that keeps a side); nothing while the layers panel hides
-// the stalk-eyes (nor an animal it hides).
+// more than they do; only on its half (one that keeps a side); nothing
+// while the layers panel hides the stalk-eyes (nor an animal it hides).
 //
-function stalkEyePrey(inst, x, y, r, guard) {
+function stalkEyePrey(inst, x, y, r) {
   if (!shows(inst, Layers.LAYER.STALK_EYE)) return null
   const hero = heroFor(inst, Layers.LAYER.STALK_EYE)
   const heroD = hero ? Math.hypot(hero.x - x, hero.y - y) : Infinity
   const runner = runnerNear(inst, x, y, Math.min(r, heroD))
   const near = runner ? Math.hypot(runner.pos.x - x, runner.pos.y - y) : Math.min(r, heroD)
-  return Eco.preyNear(inst.eco, x, y, near) ?? runner ?? (heroD <= r ? COIL_HERO : null) ?? (guard ? Eco.aphidNear(inst.eco, x, y, r, guard) : null)
+  return Eco.preyNear(inst.eco, x, y, near) ?? runner ?? (heroD <= r ? COIL_HERO : null)
 }
 //
 // The pit's stalk-eye once the woodlice in its pit have begun on its roots
@@ -2448,37 +2106,33 @@ function runnerNear(inst, x, y, r) {
 // Whether a stalk-eye may still go for what touched it while it was busy
 // (see StalkEye.touchedBy), now that it is free: as one it may coil round
 // when it first touches it — a woodlouse or a newt on its floor, a runner
-// about, the hero while he may be its prey, an aphid still walking past
-// the `i`th one as it guards its way.
+// about, the hero while he may be its prey.
 //
 function mayCoil(inst, prey, i) {
   const kind = preyKind(inst, prey)
   if (kind === PREY_KIND.LOUSE) return Woodlouse.isCoilable(prey)
-  if (kind === PREY_KIND.APHID) return Aphid.isGoingPast(prey, inst.stalkEyes[i].x, Layout.STALK_EYES[i].guard ?? 0)
   if (kind === PREY_KIND.NEWT) return Newt.isCoilable(prey)
   if (kind === PREY_KIND.RUNNER) return Runner.isAbout(prey)
   return Boolean(Layout.STALK_EYES[i].pit ? heroAtPit(inst) : heroFor(inst, Layers.LAYER.STALK_EYE))
 }
 //
-// What kind of prey a stalk-eye holds: the hero, a woodlouse, an aphid, a
-// runner or a newt.
+// What kind of prey a stalk-eye holds: the hero, a woodlouse, a runner or
+// a newt.
 //
 function preyKind(inst, prey) {
   if (prey === COIL_HERO) return PREY_KIND.HERO
   if (Eco.isLouse(inst.eco, prey)) return PREY_KIND.LOUSE
-  if (Eco.isAphid(inst.eco, prey)) return PREY_KIND.APHID
   return inst.runners.includes(prey) ? PREY_KIND.RUNNER : PREY_KIND.NEWT
 }
 //
 // The prey's body as a stalk-eye's coil lies round it (see COIL_HERO);
 // false once it is gone (a newt eaten or gone down a burrow, a woodlouse
-// or an aphid taken, a runner hidden, the hero dead of something else
-// before it caught him).
+// taken, a runner hidden, the hero dead of something else before it
+// caught him).
 //
 function coiledShape(inst, prey, out) {
   const kind = preyKind(inst, prey)
   if (kind === PREY_KIND.LOUSE) return prey.live && prey.den < 0 && coiledSmall(out, prey.x, prey.y, LOUSE_COIL_HALF, Woodlouse.BALL_R, LOUSE_HOLD, 0) && rollingIn(out, prey)
-  if (kind === PREY_KIND.APHID) return prey.live && coiledSmall(out, prey.x, prey.y, APHID_COIL_HALF, APHID_COIL_R, APHID_HOLD, APHID_EYE_UP)
   if (kind === PREY_KIND.RUNNER) return coiledRunner(inst, prey, out)
   if (kind === PREY_KIND.NEWT) return coiledNewt(prey, out)
   const held = inst.coiledHero
@@ -2651,7 +2305,6 @@ function onCoilCatch(inst, prey, i) {
   const eye = inst.stalkEyes[i]
   const kind = preyKind(inst, prey)
   if (kind === PREY_KIND.LOUSE) return catchLouse(inst, prey, eye)
-  if (kind === PREY_KIND.APHID) return catchAphid(inst, prey, eye)
   if (kind === PREY_KIND.RUNNER) return catchRunner(inst, prey, eye)
   if (kind === PREY_KIND.NEWT) return catchNewt(inst, prey, eye)
   const char = inst.heroInst?.character
@@ -2686,17 +2339,9 @@ function catchLouse(inst, louse, eye) {
   CaveSound.playRopeStrain(inst.caveSound, StalkEye.holdTime(eye), CaveSound.nearOf(heroFocus(inst), louse.x, louse.y, COIL_HEAR))
 }
 //
-// An aphid caught by a stalk-eye that guards a way: still in its coil,
-// the stalk creaking round it, softly (APHID_STRAIN).
-//
-function catchAphid(inst, aphid, eye) {
-  Aphid.seize(aphid)
-  CaveSound.playRopeStrain(inst.caveSound, StalkEye.holdTime(eye), CaveSound.nearOf(heroFocus(inst), aphid.x, aphid.y, COIL_HEAR) * APHID_STRAIN)
-}
-//
 // A stalk-eye lets its prey go, every one back the way it came to it — by
 // one that guards a way too, so no animal gets by it: a newt runs off out
-// of its reach, a woodlouse is flung off, an aphid thrown, a runner bolts;
+// of its reach, a woodlouse is flung off, a runner bolts;
 // the hero is thrown back (one that guards a way throws him over to the
 // side it keeps).
 //
@@ -2704,7 +2349,6 @@ function onCoilLetGo(inst, prey, i) {
   const eye = inst.stalkEyes[i]
   const kind = preyKind(inst, prey)
   if (kind === PREY_KIND.LOUSE) return prey.live && Woodlouse.fling(prey, eye.x)
-  if (kind === PREY_KIND.APHID) return prey.live && Aphid.toss(prey, eye.x)
   if (kind === PREY_KIND.RUNNER) return prey.coiled && Runner.fling(prey)
   if (kind === PREY_KIND.NEWT) return prey.live && Newt.uncoil(prey, eye.x, inst.eco, StalkEye.catchReach(eye))
   const held = inst.coiledHero
@@ -2812,8 +2456,7 @@ function updatePit(inst) {
 //
 // The glowing pool this frame: its light patches run on, and every
 // woodlouse out on the floor with its lower half in its liquid (LOUSE_DIP
-// px under its middle) glows from now (Woodlouse.soak) — the lamp the hero
-// rolls on before him into the dark past it.
+// px under its middle) glows from now (Woodlouse.soak).
 //
 function soakLice(inst) {
   GlowPool.onUpdate(inst.glowPool, inst.k.dt())
@@ -2841,24 +2484,9 @@ function rockGlowPool(inst, louse, inside) {
   GlowPool.disturb(inst.glowPool, louse.x, Math.min(LOUSE_WAKE_MOST, Math.abs(louse.x - was) * LOUSE_WAKE))
 }
 //
-// What glows in the dark as a lamp (cave-dark.js): the aphids (none while
-// the layers panel hides them) and every woodlouse still glowing of the
-// pool — kept in one list, filled anew a frame.
-//
-function glowersOf(inst) {
-  const out = inst.glowers
-  out.length = 0
-  const aphids = shows(inst, Layers.LAYER.GLOW_APHID) ? inst.eco.aphids : NO_PREY
-  for (let i = 0; i < aphids.length; i++) out.push(aphids[i])
-  const lice = shows(inst, Layers.LAYER.LOUSE) ? inst.eco.lice : NO_PREY
-  for (let i = 0; i < lice.length; i++) lice[i].live && lice[i].lit > 0 && out.push(lice[i])
-  return out
-}
-//
 // A woodlouse glowing of the pool: a soft glow round it (LOUSE_GLOW_R px,
 // LOUSE_GLOW strong, as far as its light is up) under it (Z_LICE_GLOW: the
-// woodlouse itself drawn over it as it is, lit by its own lamp in the
-// dark). One coming to the stakes takes its glow behind them
+// woodlouse itself drawn over it as it is). One coming to the stakes takes its glow behind them
 // (Z_LICE_STAKES_GLOW: `behind`) over its last LOUSE_GLOW_IN px to them
 // (Eco.stakesDepth), all of it there by the time it goes behind them
 // itself: no jump of the light as it rolls in among them, its glow never
@@ -2956,38 +2584,6 @@ function pushStone(inst, char) {
   inst.stoneFrom = char.pos.x
   inst.stoneFromFeet = char.pos.y + Layout.HERO_FEET_DY
   trudge(inst)
-}
-//
-// The frame rate watched for the dark's light-weight look (see LITE_FPS):
-// turned on for good once the device has fallen behind long enough.
-//
-function watchFrameRate(inst) {
-  const lite = inst.lite
-  const dt = inst.k.dt()
-  if (lite.on || lite.manual || dt > LITE_LONG_DT || !shows(inst, Layers.LAYER.DARK)) return
-  if ((lite.settle -= dt) > 0) return
-  lite.frames++
-  lite.time += dt
-  if (lite.time < LITE_WINDOW) return
-  lite.slow = lite.frames / lite.time < LITE_FPS ? lite.slow + 1 : 0
-  lite.frames = 0
-  lite.time = 0
-  if (lite.slow < LITE_WINDOWS) return
-  lite.on = true
-  Dark.setLite(inst.dark, true)
-  set(KEY_DARK_LITE, true)
-  Layers.tick(inst.layers, Layers.LAYER.SHADOWS, false)
-}
-//
-// The shadows shown or taken away by hand (the layers panel's box).
-//
-function setShadows(inst, on) {
-  const lite = inst.lite
-  if (on === !lite.on) return
-  lite.on = !on
-  lite.manual = true
-  Dark.setLite(inst.dark, !on)
-  set(KEY_DARK_LITE, !on)
 }
 //
 // No hero this frame (dead, eaten, gone): the stone slides to a stop by
@@ -3108,32 +2704,17 @@ function onThornSound(inst, x, y, shot) {
 }
 //
 // Killed out on the ground, he comes back a little earlier along the
-// level's track than where he died (see RESPAWN_BACK) — killed in the dark
-// corridor past the chamber's stalk-eye, by that stalk-eye's mound
-// (darkComeback).
+// level's track than where he died (see RESPAWN_BACK).
 //
 function respawnBehind(inst) {
   const s = Track.along(inst.track, inst.deathX, inst.deathY)
   const last = inst.comeback
   const back = last && s >= last.s ? Math.max(RESPAWN_LEAST, Math.min(RESPAWN_BACK, s - last.s)) : RESPAWN_BACK
-  const spot = darkComeback(inst, s) ?? comebackSpot(inst, s, Math.max(0, s - back))
+  const spot = comebackSpot(inst, s, Math.max(0, s - back))
   if (!spot) return
   inst.comeback = { s: spot.s }
   inst.safe = { id: spot.floor.id, x: Math.round(spot.x) }
   set(KEY_SAFE_SPOT, inst.safe)
-}
-//
-// Killed in the dark corridor past the chamber's stalk-eye
-// (Layout.DARK_CORRIDOR), he comes back at once by its mound on the
-// corridor's side of it (its comebackX: the aphids come over light him
-// there, not back in the dark) — when that lies behind where he died.
-//
-function darkComeback(inst, s) {
-  const box = Layout.DARK_CORRIDOR
-  if (inst.deathX < box.x1 || inst.deathX > box.x2 || inst.deathY < box.y1 || inst.deathY > box.y2) return null
-  const floor = Layout.PLATFORMS.find(p => p.id === box.on)
-  const at = Track.along(inst.track, box.comebackX, Layout.topAt(floor, box.comebackX))
-  return at < s ? comebackSpot(inst, s, at) : null
 }
 //
 // The first spot he may come back at `from` px along the track: back
@@ -3896,7 +3477,8 @@ function settleOnStep(inst, char) {
 // Run after the hero's own move each frame (his own update, so he is
 // never drawn in the rock): back out of a wall's broken face (the side
 // walls', the depths' right wall's: Platform.depthsWallX — moveBack; the
-// tongue's underside over the prong: Layout.prongWallX),
+// tongue's underside over the prong as drawn: Layout.prongWallX, read
+// once — prongUnder),
 // and wading, back into the pool's water (see WADE_DEEP) — only while he
 // is in play (not sinking in the lake with no body, dead, nor in the
 // trumpet). His middle is his X, not his hitbox's (that shifts a few px as
@@ -3910,7 +3492,8 @@ function keepOffWalls(inst, char) {
   const mid = char.pos.x
   const top = box.pos.y
   const bottom = top + box.height
-  const left = Math.max(Layout.wallFaceOver(-1, top, bottom) - WALL_TOUCH, Layout.prongWallX(mid, top, bottom)) + half
+  inst.prongUnder ??= Layout.prongUnderOf(Surface.isSoil)
+  const left = Math.max(Layout.wallFaceOver(-1, top, bottom) - WALL_TOUCH, Layout.prongWallX(mid, top, bottom, inst.prongUnder)) + half
   const right = Math.min(Layout.wallFaceOver(1, top, bottom), Platform.depthsWallX(mid + half, top, bottom)) + WALL_TOUCH - half
   let x = Math.max(left, Math.min(right, mid))
   const pool = inst.pool
@@ -3990,18 +3573,6 @@ function feelTouch(inst) {
 //
 function heroAtPit(inst) {
   return shows(inst, Layers.LAYER.STALK_EYE) ? heroPos(inst) : null
-}
-//
-// An aphid walking past a stalk-eye that guards a way, at its foot (see
-// APHID_TOUCH_R): it goes for it.
-//
-function feelAphids(inst) {
-  for (let i = 0; i < inst.stalkEyes.length && shows(inst, Layers.LAYER.STALK_EYE); i++) {
-    const eye = inst.stalkEyes[i]
-    const guard = Layout.STALK_EYES[i].guard ?? 0
-    const aphid = guard ? Eco.aphidNear(inst.eco, eye.x, eye.y, APHID_TOUCH_R, guard) : null
-    aphid && aphid !== StalkEye.preyOf(eye) && StalkEye.touchedBy(eye, aphid)
-  }
 }
 //
 // A woodlouse going by within a stalk-eye's reach puts it on guard; one
@@ -4102,7 +3673,7 @@ function createHud(inst) {
 // the fish's splashes and the striders on it, the newts and the standing
 // plants again over them, the mushroom's fireflies, the low plants in
 // front of the hero, the stones in front of him, the walkers' ground
-// (the layers panel's red line, over the dark) and the screen frame.
+// (the layers panel's red line) and the screen frame.
 //
 function addDrawLayers(inst) {
   const k = inst.k
@@ -4139,23 +3710,18 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_LAKE_SURFACE), { draw: () => drawLakeSurface(inst) }])
   k.add([k.z(Z_ECO), { draw: () => Eco.onDraw(inst.eco, inst.drawView) }])
   k.add([k.z(Z_GLOW_SHROOM), { draw: () => inst.glowShrooms.forEach(GlowShroom.onDraw) }])
-  k.add([k.z(Z_OVER_DARK), { draw: () => inst.glowShrooms.forEach(GlowShroom.onDrawGlow) }])
-  k.add([k.z(Z_OVER_DARK), { draw: () => UpperLake.onDrawGlow(inst.upperLake) }])
-  k.add([k.z(Z_OVER_DARK), { draw: () => Drip.onDrawOver(inst.drip) }])
-  k.add([k.z(Z_OVER_DARK), { draw: () => Pool.onDrawGlow(inst.pool) }])
-  k.add([k.z(Z_OVER_DARK), { draw: () => drawPulsesOver(inst) }])
-  k.add([k.z(Z_OVER_DARK), { draw: () => drawHoppersGlow(inst) }])
+  k.add([k.z(Z_GLOW), { draw: () => inst.glowShrooms.forEach(GlowShroom.onDrawGlow) }])
+  k.add([k.z(Z_GLOW), { draw: () => UpperLake.onDrawGlow(inst.upperLake) }])
+  k.add([k.z(Z_GLOW), { draw: () => Drip.onDrawGlow(inst.drip) }])
+  k.add([k.z(Z_GLOW), { draw: () => Pool.onDrawGlow(inst.pool) }])
   k.add([k.z(Z_STAKES), { draw: () => Stakes.onDraw(inst.stakes) }])
   k.add([k.z(Z_POOL_BED), { draw: () => GlowPool.onDrawBed(inst.glowPool, inst.drawView) }])
   k.add([k.z(Z_HERO_FLIES), { draw: () => Stink.onDraw(inst.stink, inst.drawView) }])
   k.add([k.z(Z_POOL), { draw: () => GlowPool.onDraw(inst.glowPool, inst.drawView) }])
-  k.add([k.z(Z_OVER_DARK), { draw: () => GlowPool.onDrawGlow(inst.glowPool) }])
+  k.add([k.z(Z_GLOW), { draw: () => GlowPool.onDrawGlow(inst.glowPool) }])
   k.add([k.z(Z_LICE_GLOW), { draw: () => drawLiceGlow(inst, false) }])
   k.add([k.z(Z_LICE_STAKES_GLOW), { draw: () => drawLiceGlow(inst, true) }])
   k.add([k.z(Z_LICE_STAKES), { draw: () => Eco.onDrawAmongStakes(inst.eco, inst.drawView) }])
-  k.add([k.z(Z_HERO_SEEN), { draw: () => drawHeroSeen(inst) }])
-  k.add([k.z(Z_HERO_SEEN), { draw: () => drawTakenSeen(inst) }])
-  k.add([k.z(Z_HERO_SEEN), { draw: () => DeathFireflies.onDrawOver(inst.deathFlies, (x, y) => Math.max(0, HERO_SEEN - Dark.lightAt(inst.dark, x, y))) }])
   k.add([k.z(Z_STONE), { draw: () => Stone.onDraw(inst.stone, inst.drawView) }])
   k.add([k.z(Z_NEWTS), { draw: () => Eco.onDrawNewts(inst.eco, inst.drawView) }])
   k.add([k.z(Z_ROCK_PLANTS), { draw: () => shows(inst, Layers.LAYER.ROCK_PLANTS) && Front.onDraw(inst.front, inst.drawView, Front.FRONT_PART.ROCK_PLANTS) }])
@@ -4170,73 +3736,6 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_RAY), { draw: () => Eco.onDrawRay(inst.eco, inst.drawView) }])
   k.add([k.z(Z_LAYERS), { draw: () => Layers.onDraw(inst.layers) }])
   k.add([k.z(Z_FRAME), { draw: () => View.onDrawFrame(inst.view) }])
-}
-//
-// The hero over the dark (see HERO_SEEN) where it (Dark.lightAt at his
-// middle) leaves him less light than that — what of him is in the pool's
-// water left as it is (seen through it).
-//
-function drawHeroSeen(inst) {
-  const hero = heroPos(inst)
-  if (!hero || !inst.dark || Dark.lightAt(inst.dark, hero.x, hero.y + HERO_MID_DY) >= HERO_SEEN) return
-  Hero.drawHeroOver(inst.heroInst, HERO_SEEN, inst.heroHide)
-}
-//
-// The hero something has — a newt's bite on him, a stalk-eye's coil round
-// him, the climber's hand — over the dark too, as the live hero is
-// (drawHeroSeen): where it leaves him less than HERO_SEEN of his light he
-// is drawn again that bright, as he is drawn there under it (the hand's
-// fingers stay in the dark: he shows pressed in where they lie on him).
-// Left out, he went out the moment he was caught there, and what was done
-// to him was not seen.
-//
-function drawTakenSeen(inst) {
-  const hero = inst.heroInst
-  const held = inst.heldSeen
-  const on = held.on
-  held.on = false
-  if (!hero || !inst.dark) return
-  const sprite = `${hero.spritePrefix}_closed`
-  const bitten = BittenHero.spot(inst.bittenHero)
-  bitten && isLostInDark(inst, bitten) && BittenHero.onDraw(inst.bittenHero, sprite, Hero.overLook(hero, HERO_SEEN))
-  inst.coiledHero && isLostInDark(inst, inst.coiledHero) && drawCoiledSeen(inst, hero)
-  on && isLostInDark(inst, held) && HeldHero.onDraw(inst.heldHero, sprite, held, held.lean, held.claws, Hero.overLook(hero, HERO_SEEN))
-}
-//
-// The hero in a stalk-eye's coil, seen through the dark: he, then the
-// coil's near loops and the eye once more — drawn over the dark he would
-// cover the stalk that holds him (it lies under the dark), and nothing
-// was seen to squeeze him.
-//
-function drawCoiledSeen(inst, hero) {
-  drawCoiledHero(inst, Hero.overLook(hero, HERO_SEEN))
-  StalkEye.onDrawOverPrey(inst.stalkEyes[inst.coiledHero.eye])
-}
-//
-// Whether the dark leaves the hero, his middle at a point, less than
-// HERO_SEEN of his light.
-//
-function isLostInDark(inst, at) {
-  return Dark.lightAt(inst.dark, at.x, at.y + HERO_MID_DY) < HERO_SEEN
-}
-//
-// What the hero drawn over the dark is not drawn in: the pool's water he
-// wades in, and the stones and plants in front of him (the rock plants
-// while shown) within HERO_HIDE px of his middle — drawn under the dark,
-// they ended up behind him there.
-//
-function drawHeroHide(inst) {
-  const hero = heroPos(inst)
-  if (!hero) return
-  Pool.holds(inst.pool, hero.x, hero.y + Layout.HERO_FEET_DY) && Pool.drawUnder(inst.pool)
-  const box = inst.heroHideBox
-  box.left = hero.x - HERO_HIDE
-  box.right = hero.x + HERO_HIDE
-  box.top = hero.y - HERO_HIDE
-  box.bottom = hero.y + HERO_HIDE
-  Front.onDraw(inst.front, box, Front.FRONT_PART.PLANTS)
-  Front.onDraw(inst.front, box, Front.FRONT_PART.STONES)
-  shows(inst, Layers.LAYER.ROCK_PLANTS) && Front.onDraw(inst.front, box, Front.FRONT_PART.ROCK_PLANTS)
 }
 function drawWorld(inst) {
   const view = inst.drawView
@@ -4255,31 +3754,6 @@ function drawTerrain(inst) {
 //
 function shows(inst, layer) {
   return Layers.shows(inst.layers, layer)
-}
-//
-// The stalk-eyes' roots glowing faintly through the dark
-// (StalkRoots.onDrawNetOver), the stalks growing out of them glowing as
-// bright (a root does not go dark where it comes out of the ground), the
-// slug wrapped round the guarding one's eye as bright as it, and
-// the impulses running up the roots, seen through it: drawn again over it,
-// as much as it hides each (StalkRoots.onDrawOver).
-//
-function drawPulsesOver(inst) {
-  StalkRoots.onDrawNetOver(inst.rootNet, inst.darkHides)
-  const glow = StalkRoots.glowNow(inst.rootNet)
-  for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.onDrawGlow(inst.stalkEyes[i], inst.darkHides, glow)
-  drawSlugLit(inst)
-  for (let i = 0; i < inst.stalkRoots.length; i++) StalkRoots.onDrawOver(inst.stalkRoots[i], inst.darkHides)
-}
-//
-// The slug wrapped round the guarding stalk-eye's eye: drawn over the dark
-// again over that eye, as bright as the eye is drawn there.
-//
-function drawSlugLit(inst) {
-  const eye = inst.stalkEyes[inst.guard]
-  if (!eye || !Slug.isClinging(inst.slug) || !shows(inst, Layers.LAYER.SLUG)) return
-  const look = StalkEye.glowLook(eye)
-  Slug.onDrawLit(inst.slug, inst.drawView, look.bright, look.seen)
 }
 function drawHaggy(inst) {
   shows(inst, Layers.LAYER.HAGGY) && Haggy.onDraw(inst.haggy, inst.haggyHeld)
@@ -4380,7 +3854,7 @@ function updateHaggy(inst, food) {
   inst.heroPrey.shake = now - inst.landAt <= HERO_LAND_SHAKE || (inst.stepsInRow >= HERO_TREMOR_STEPS && now - inst.stepAt <= HERO_STEP_ROW)
   inst.heroPrey.always = !Haggy.isEating(inst.haggy)
   const hero = haggyHero(inst)
-  inst.heroPrey.felt = inst.heroPrey.always && inst.darkLift < HAGGY_FREE && inHaggyDark(hero)
+  inst.heroPrey.felt = inst.heroPrey.always && inHaggyZone(hero)
   HaggyPrey.setBeing(ctx.beings, 0, hero, BEING_HERO_R, inst.heroPrey)
   const runners = eats && shows(inst, Layers.LAYER.RUNNERS)
   for (let i = 0; i < inst.runners.length; i++) HaggyPrey.setBeing(ctx.beings, i + 1, runners && Runner.isAbout(inst.runners[i]) ? inst.runners[i].pos : null, HaggyPrey.RUNNER_R, inst.runnerPrey[i])
@@ -4392,26 +3866,26 @@ function updateHaggy(inst, food) {
   ctx.poles.length || inst.stalkEyes.forEach(eye => ctx.poles.push({ pts: eye.reach, live: false, who: eye }))
   for (let i = 0; i < ctx.poles.length; i++) ctx.poles[i].live = shows(inst, Layers.LAYER.STALK_EYE) && !inst.stalkEyes[i].hidden && !StalkEye.preyOf(inst.stalkEyes[i])
   HaggyPrey.onUpdateDare(inst.haggyDare, inst.k.dt(), inst.haggy, inst.runners)
-  Haggy.keepWithin(inst.haggy, inst.darkLift >= HAGGY_FREE ? null : Layout.HAGGY_PEN)
+  Haggy.keepWithin(inst.haggy, Layout.HAGGY_PEN)
   Haggy.rush(inst.haggy, inst.heroPrey.felt)
   Haggy.onUpdate(inst.haggy, ctx)
 }
 //
-// The hero as the climber knows of him: as every creature does — and in
-// its dark (darkLift under HAGGY_FREE) carried by the flies too: he flew
-// by over it, and it let him; caught, he is dropped by them (takeHero:
-// dropLift), and they fly back home to the puddle.
+// The hero as the climber knows of him: as every creature does — and
+// carried by the flies too: he flew by over it, and it let him; caught, he
+// is dropped by them (takeHero: dropLift), and they fly back home to the
+// puddle.
 //
 function haggyHero(inst) {
-  const flown = FlyLift.isOn(inst.lift) && inst.darkLift < HAGGY_FREE && !isRespawnGrace(inst) && shows(inst, Layers.LAYER.HAGGY)
+  const flown = FlyLift.isOn(inst.lift) && !isRespawnGrace(inst) && shows(inst, Layers.LAYER.HAGGY)
   return flown ? heroPos(inst) : heroFor(inst, Layers.LAYER.HAGGY)
 }
 //
-// Whether the hero is in the climber's own dark (Layout.HAGGY_DARK): while
-// it lasts it feels him there wherever he is, still or not.
+// Whether the hero is in the climber's own stretch of the corridor
+// (Layout.HAGGY_ZONE): it feels him there wherever he is, still or not.
 //
-function inHaggyDark(at) {
-  const box = Layout.HAGGY_DARK
+function inHaggyZone(at) {
+  const box = Layout.HAGGY_ZONE
   return Boolean(at) && at.x >= box.x1 && at.x <= box.x2 && at.y >= box.y1 && at.y <= box.y2
 }
 //
@@ -4591,13 +4065,7 @@ function drawHaggyHeld(inst, prey, at, angle, bites, kick, chew, claws, jaws = n
   const sprite = inst.heroInst && `${inst.heroInst.spritePrefix}_closed`
   if (!sprite || !claws || !inst.dead || inst.respawnAt !== Infinity) return
   inst.heldHero ??= HeldHero.create(inst.k)
-  const seen = inst.heldSeen
-  seen.on = true
-  seen.x = at.x
-  seen.y = at.y
-  seen.lean = Math.cos(angle / DEG) * HELD_HERO_LEAN
-  seen.claws = claws
-  HeldHero.onDraw(inst.heldHero, sprite, at, seen.lean, claws)
+  HeldHero.onDraw(inst.heldHero, sprite, at, Math.cos(angle / DEG) * HELD_HERO_LEAN, claws)
 }
 //
 // The lurker by the left bank: it hunts the hero on the bank (or sinking
@@ -5156,7 +4624,7 @@ function bindLeave(inst) {
 // The layers panel's hooks into the level (cave-layers.js create).
 //
 function layersCfg(inst) {
-  return { k: inst.k, level: inst, onLines: () => setMovingLines(inst), onPlace: (spot, on) => placeHero(inst, spot, on), onCount: (key, n) => setKindCount(inst, key, n), onShadows: on => setShadows(inst, on) }
+  return { k: inst.k, level: inst, onLines: () => setMovingLines(inst), onPlace: (spot, on) => placeHero(inst, spot, on), onCount: (key, n) => setKindCount(inst, key, n) }
 }
 //
 // A tap with three fingers (Layers.onToggleTap) opens the layers panel
@@ -5169,8 +4637,7 @@ function toggleLayers(inst) {
 }
 //
 // The level gone (once): its ambience stopped, the layers panel taken
-// off and its tap no more listened for, the dark's listening let go of,
-// every inhabitant's place kept.
+// off and its tap no more listened for, every inhabitant's place kept.
 //
 function leaveLevel(inst, keepAll) {
   if (inst.gone) return

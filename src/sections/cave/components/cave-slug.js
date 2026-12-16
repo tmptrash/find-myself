@@ -219,18 +219,6 @@ const CLING_RING = 0.7
 const CLING_SPAN = 5.8
 const CLING_SQUASH = 0.3
 const CLING_SWAY = 2
-//
-// Its body for the dark's shadows (shadesOf): SHADE_PARTS capsules — its
-// body in SHADE_SPANS stretches of its columns from its tail to its head,
-// each half as thick as the body is tall at its tallest there (the
-// picture's tops) and that high over its sole, drawn in at its two ends
-// (its tail's tip, its head's round); each of its two stalks' stem,
-// STEM_SHADE of its eye's radius round, and its eye (STALK_SHADES).
-//
-const SHADE_SPANS = [[0, COLS / 3], [COLS / 3, COLS * 2 / 3], [COLS * 2 / 3, COLS]]
-const STEM_SHADE = 0.55
-const STALK_SHADES = 4
-export const SHADE_PARTS = SHADE_SPANS.length + STALK_SHADES
 const STATE = { IDLE: 'idle', CRAWL: 'crawl', INSPECT: 'inspect', TURN: 'turn', RETRACT: 'retract', FALL: 'fall', LAND: 'land', CLING: 'cling' }
 const CFG = CAVE_CFG.slug
 const HALF = 0.5
@@ -407,68 +395,6 @@ export function onDraw(inst, view) {
   inst.look.stalks.forEach((stalk, i) => drawStalk(inst, stalk, inst.stalks[i]))
   inst.back.length && k.drawPolygon({ pts: inst.pts, uv: inst.uv, indices: inst.back, tex: frame.tex, color: inst.tint })
   inst.front.length && k.drawPolygon({ pts: inst.pts, uv: inst.uv, indices: inst.front, tex: frame.tex, color: inst.tint })
-}
-
-/**
- * Whether it is wrapped round something (cling).
- * @param {Object} inst - Slug inst
- * @returns {boolean}
- */
-export function isClinging(inst) {
-  return inst.state === STATE.CLING
-}
-
-/**
- * Draws its eye stalks and its body once more, `bright` as bright as they
- * are and `opacity` of themselves (over the dark, as bright as what it
- * clings to is drawn there: its stalks left under the dark, its body shone
- * with them dark).
- * @param {Object} inst - Slug inst
- * @param {{left: number, top: number, right: number, bottom: number}} view - Visible world rect
- * @param {number} bright - Its colours' share (0 … 1)
- * @param {number} opacity - How much of it shows (0 … 1)
- */
-export function onDrawLit(inst, view, bright, opacity) {
-  const k = inst.k
-  const frame = k.getSprite(SPRITE_BODY)?.data?.frames?.[0]
-  if (!frame || !inst.laid || opacity <= 0 || !nearView(inst, view)) return
-  inst.litTint ??= k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX)
-  inst.litTint.r = Math.round(inst.tint.r * bright)
-  inst.litTint.g = Math.round(inst.tint.g * bright)
-  inst.litTint.b = Math.round(inst.tint.b * bright)
-  inst.look.stalks.forEach((stalk, i) => drawStalk(inst, stalk, inst.stalks[i], inst.litTint, opacity))
-  inst.back.length && k.drawPolygon({ pts: inst.pts, uv: inst.uv, indices: inst.back, tex: frame.tex, color: inst.litTint, opacity })
-  inst.front.length && k.drawPolygon({ pts: inst.pts, uv: inst.uv, indices: inst.front, tex: frame.tex, color: inst.litTint, opacity })
-}
-
-/**
- * Its body for the dark's shadows (see SHADE_SPANS), as onUpdate laid it
- * and onDraw drew its stalks, written to `out` from its start: each part a
- * capsule, all with one foot (the ground's Y under its sole's lowest
- * point; none while it falls or clings: on their own then), one x (its
- * middle) and one height — one whole shadow; how many (none before it is
- * first laid, its stalks before they are first drawn).
- * @param {Object} inst - Slug inst
- * @param {Array<{ax: number, ay: number, bx: number, by: number, r: number, foot: number|null, x: number, tall: number}>} out - SHADE_PARTS of them, written
- * @returns {number} How many parts are written
- */
-export function shadesOf(inst, out) {
-  if (!inst.laid) return 0
-  const { cols, look } = inst
-  let n = 0
-  for (const [from, to] of SHADE_SPANS) n = bodyShade(out[n], cols[from], cols[to], spanHigh(look, from, to) * HALF, from === 0, to === COLS) ? n + 1 : n
-  for (let i = 0; i < inst.stalks.length; i++) n = stalkShades(inst, out, n, look.stalks[i], inst.stalks[i])
-  const grounded = inst.state !== STATE.FALL && inst.state !== STATE.CLING
-  let foot = -Infinity
-  let top = Infinity
-  for (const col of cols) foot = Math.max(foot, col.y)
-  for (let i = 0; i < n; i++) top = Math.min(top, out[i].ay - out[i].r, out[i].by - out[i].r)
-  for (let i = 0; i < n; i++) {
-    out[i].foot = grounded ? foot : null
-    out[i].x = (cols[0].x + cols[COLS].x) * HALF
-    out[i].tall = foot - top
-  }
-  return n
 }
 
 //
@@ -932,10 +858,10 @@ function smooth(u) {
 // down into the head, its eye at the stem's end — turned and leaning as
 // the body under its base is (eased between the two columns about it,
 // not as the head's tip is: going round a bend the tip turns first, and
-// the stalks stood off the head) — tinted `color`, `opacity` of it shown
-// (drawn again over the dark: onDrawLit).
+// the stalks stood off the head) — tinted as the body is (inst.tint).
 //
-function drawStalk(inst, stalk, live, color = inst.tint, opacity = 1) {
+function drawStalk(inst, stalk, live) {
+  const color = inst.tint
   const k = inst.k
   const base = meshAt(inst, stalk.base.x, stalk.base.y)
   const under = colAt(inst, stalk.base.x)
@@ -952,68 +878,16 @@ function drawStalk(inst, stalk, live, color = inst.tint, opacity = 1) {
   const root = smooth((Math.abs(under.shown) - ROOT_HIDE) / (TURN_THICK - ROOT_HIDE))
   inst.pos.x = base.x
   inst.pos.y = base.y
-  root > 0 && k.drawSprite({ sprite: stalk.stem, quad: stalk.lower, pos: inst.pos, anchor: 'top', width: stalk.stemW * root, height: stalk.root * root, angle: turn, flipX: facing < 0, color, opacity })
-  k.drawSprite({ sprite: stalk.stem, quad: stalk.upper, pos: inst.pos, anchor: 'bot', width: stalk.stemW, height: stalk.tall * live.ext * shown, angle: turn, flipX: facing < 0, color, opacity })
+  root > 0 && k.drawSprite({ sprite: stalk.stem, quad: stalk.lower, pos: inst.pos, anchor: 'top', width: stalk.stemW * root, height: stalk.root * root, angle: turn, flipX: facing < 0, color })
+  k.drawSprite({ sprite: stalk.stem, quad: stalk.upper, pos: inst.pos, anchor: 'bot', width: stalk.stemW, height: stalk.tall * live.ext * shown, angle: turn, flipX: facing < 0, color })
   inst.pos.x = base.x + wx * len
   inst.pos.y = base.y + wy * len
-  k.drawSprite({ sprite: stalk.eye, pos: inst.pos, anchor: 'center', width: stalk.eyeW, height: stalk.eyeW, flipX: facing < 0, color, opacity })
+  k.drawSprite({ sprite: stalk.eye, pos: inst.pos, anchor: 'center', width: stalk.eyeW, height: stalk.eyeW, flipX: facing < 0, color })
   live.bx = base.x
   live.by = base.y
   live.ex = inst.pos.x
   live.ey = inst.pos.y
   live.drawn = true
-}
-//
-// A stretch of its body for its shadow: a capsule from one column to
-// another, `r` round, its middle r over its sole — drawn in by r at its
-// tail's end and its head's (`tail`, `head`); false for none (its two
-// ends one: seen end on).
-//
-function bodyShade(part, a, b, r, tail, head) {
-  const ax = a.x + a.nx * r
-  const ay = a.y + a.ny * r
-  const bx = b.x + b.nx * r
-  const by = b.y + b.ny * r
-  const long = Math.hypot(bx - ax, by - ay)
-  if (long < EDGE_EPS) return false
-  const inA = tail ? Math.min(r, long * HALF) / long : 0
-  const inB = head ? Math.min(r, long * HALF) / long : 0
-  part.ax = ax + (bx - ax) * inA
-  part.ay = ay + (by - ay) * inA
-  part.bx = bx - (bx - ax) * inB
-  part.by = by - (by - ay) * inB
-  part.r = r
-  return true
-}
-//
-// How tall its body is at its tallest over a stretch of its columns
-// (world px).
-//
-function spanHigh(look, from, to) {
-  let top = SOLE_Y
-  for (let c = from; c <= to; c++) top = Math.min(top, look.tops[c])
-  return (SOLE_Y - top) * look.scale
-}
-//
-// A stalk's stem and eye for its shadow, where it was drawn last (none
-// before that), written to out at n; how many are written then.
-//
-function stalkShades(inst, out, n, stalk, live) {
-  if (!live.drawn) return n
-  const eyeR = stalk.eyeW * HALF - EYE_PAD * inst.look.scale
-  const stem = out[n]
-  stem.ax = live.bx
-  stem.ay = live.by
-  stem.bx = live.ex
-  stem.by = live.ey
-  stem.r = eyeR * STEM_SHADE
-  const eye = out[n + 1]
-  eye.ax = live.ex
-  eye.ay = live.ey
-  eye.bx = live.ex
-  eye.by = live.ey
-  eye.r = eyeR
-  return n + 2
 }
 //
 // The body's way and how it is shown under a point of its picture (px

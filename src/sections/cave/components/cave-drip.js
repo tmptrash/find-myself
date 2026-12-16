@@ -22,10 +22,9 @@ import * as CaveGlow from '../utils/cave-glow.js'
 // gone where they come down to that line again, and the level hears it and
 // the water feels it (onHit). Drawn as flat shapes in one batch: the
 // drops (rounds, their neck or tail, a glint), the beads, the droplets
-// (CAVE_CFG.colors.drip). They fall through the dark: drawn once more over
-// it (onDrawOver), OVER_ALPHA of themselves, each drop hanging or falling
-// in a soft glow of the lake's own light (GLOW_R px round, GLOW_ALPHA; a
-// hanging one's growing with it) — they are seen all the way down.
+// (CAVE_CFG.colors.drip). Each drop hanging or falling is in a soft glow
+// of the lake's own light (onDrawGlow: GLOW_R px round, GLOW_ALPHA; a
+// hanging one's growing with it).
 //
 const GAP = 2.4
 const GAP_RANGE = 3.2
@@ -51,7 +50,6 @@ const SPLASH_UP_RANGE = 120
 const SPLASH_OUT = 70
 const SPLASH_R = 1.3
 const SPLASH_G = 900
-const OVER_ALPHA = 0.95
 const GLOW_R = 15
 const GLOW_ALPHA = 0.55
 const STAGE = { WAIT: 0, GATHER: 1, STRETCH: 2, FALL: 3 }
@@ -97,13 +95,11 @@ export function onDraw(inst) {
 }
 
 /**
- * Draws them again over the dark, each drop in its glow (see OVER_ALPHA).
+ * Draws each drop's glow (see GLOW_R).
  * @param {Object} inst - Drip inst
  */
-export function onDrawOver(inst) {
+export function onDrawGlow(inst) {
   inst.drops.forEach(drop => drawGlow(inst, drop))
-  inst.drops.forEach(drop => addDrop(inst, drop))
-  PolyBatch.flush(inst.batch, inst.k, OVER_ALPHA)
 }
 //
 // A drop's glow: round it as it hangs (growing with it) and as it falls.

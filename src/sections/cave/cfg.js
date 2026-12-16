@@ -25,7 +25,7 @@ export const CAVE_CFG = {
     drip: {
       drop: '#9fcfd2',          // The drop and its splash, pale water teal
       shine: '#eefbfa',         // The glint on the drop
-      glow: '#7fdccf'           // The soft glow round a drop over the dark: the upper lake's own light
+      glow: '#7fdccf'           // The soft glow round a drop: the upper lake's own light
     },
     //
     // The slug's slime trail on the soil (cave-slug.js): a faint wet sheen.
@@ -279,7 +279,7 @@ export const CAVE_CFG = {
       algaeRoot: '#25282b'      // The small roots at a blade's foot: a dark cool grey (no brown under the water's tint)
     },
     glow: '#d2bd7c',            // The faint light of the silt stirring in it: a dim warm gold
-    glowHalo: '#e8d79a'         // Its soft sheen over the water, over the dark
+    glowHalo: '#e8d79a'         // Its soft sheen over the water
   },
   //
   // The pool's mud on the hero (cave-mud.js): its slime's colours, thin
@@ -649,7 +649,7 @@ export const CAVE_CFG = {
       crouch: 34
     },
     //
-    // A rushed hunt (the hero in its dark, cave-level.js): as stalk, but as
+    // A rushed hunt (the hero in its stretch, cave-level.js): as stalk, but as
     // fast as he runs — quick hands, long strides, short rests between.
     //
     rush: {
@@ -804,7 +804,7 @@ export const CAVE_CFG = {
   // they walk (cave-habitat.js).
   // Colours: what they have dug into the soil (cave-burrow.js) is painted
   // in the soil's own brown a few shades darker, never black; the glowing
-  // aphid's light is the only cool colour down here.
+  // aphid's glow is the only cool colour down here.
   //
   eco: {
     floors: ['passage', 'depths'],
@@ -818,11 +818,10 @@ export const CAVE_CFG = {
     // it a newcomer arrives every[0]..+every[1] s; `most` — never more
     // (between the two newcomers arrive far more seldom). The aphids
     // start spread evenly along their home, from the pool to the guarding
-    // stalk-eye; those that go over it are of the count still, but `keep`
-    // of them never leave it (the chamber keeps some light).
+    // stalk-eye.
     //
     population: {
-      glowAphid: { start: 12, low: 12, most: 12, keep: 3, every: [5, 8] },
+      glowAphid: { start: 12, low: 12, most: 12, every: [5, 8] },
       worm: { start: 4, low: 3, most: 4, every: [40, 50] },
       louse: { start: 8, low: 6, most: 9, every: [35, 45] },
       blindNewt: { start: 2, low: 2, most: 2, every: [25, 20] }
@@ -923,7 +922,7 @@ export const CAVE_CFG = {
   // the hall past it (cave-stakes.js).
   //
   glowPool: {
-    glow: '#9be6d8',            // Its glow over the dark and its light on the cave (the aphids' own turquoise); its water is the lake's own
+    glow: '#9be6d8',            // Its glow (the aphids' own turquoise); its water is the lake's own
     crystal: '#b8fff4',         // The glowing stones in its stalactite: washed in a paler cyan of its light
     stoneShade: '#3f8a80',      // The glowing stone its stalactite is: its rounding sides, a deeper teal
     stoneEdge: '#1f4a45'        // Its contour: a teal-black, its own hue
@@ -941,24 +940,13 @@ export const CAVE_CFG = {
     grassDark: '#3d5122'        // Their shaded blades
   },
   //
-  // The dark of the corridor past the chamber's stalk-eyes (cave-dark.js,
-  // src/utils/darkness.js): how much of its light the world there keeps
-  // unlit by the entrance (`near`) and deepest in (`far`), the dark's hue
-  // and its own air over it; the light of the glowing aphids (their glow's
-  // cyan, muted). Dark enough that nothing
-  // of the corridor's inside reads unlit — its way only felt.
+  // The glows of what shines of itself: round the glowing mushrooms' caps
+  // (cave-glow-shroom.js) and over the upper lake's algae
+  // (cave-upper-lake.js).
   //
-  dark: {
-    near: 0.06,
-    far: 0,
-    tint: '#7fa3bb',            // Cool blue-teal: the unlit cave goes blue-green-black, never grey
-    air: '#03111a',             // The dark's air: a deep blue-green black added where it is dark
-    aphid: '#9be6d8',           // An aphid's light: soft muted turquoise
-    glow: 0.14,                 // The aphids' colour laid on what they light fully (a sheen on the dark far walls)
-    shroom: '#8ee8f4',          // The glowing mushrooms' light on the prong: cold pale cyan, their caps' own
-    shroomHalo: '#c4f6ff',      // The glow round their caps, over the dark
-    algaeGlow: '#8fe6a4',       // The glow of the upper lake's algae over the dark: a pale living green
-    edge: '#ff3df0'             // For laying the dark out only: its edge drawn over it (layers panel: Debug, dark line; bright magenta)
+  glows: {
+    shroomHalo: '#c4f6ff',      // Round the mushrooms' caps: cold pale cyan
+    algae: '#8fe6a4'            // The upper lake's algae: a pale living green
   },
   //
   // The depths' stalk-eye as painted (eye_roots.png: cave-stalk-eye-art.js)

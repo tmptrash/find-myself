@@ -61,18 +61,10 @@ const SAND_SPRITE = 'cave0-pool-sand-v1'
 const PEBBLE_SINK = 0.3
 const ALGAE = [{ t: 0.3, kind: 'grass' }, { t: 0.78, kind: 'grass' }]
 //
-// It glows a little (the silt stirring in it): in the dark a faint lamp
-// every LAMP_GAP px along it (LAMP_UP px over its level, LAMP_REACH px
-// round, LAMP_POWER strong, flickering LAMP_FLICKER of it), and over the
-// dark a flat sheen on the water — HALO_WIDE of its width across,
+// It glows a little (the silt stirring in it): a flat sheen on the water — HALO_WIDE of its width across,
 // HALO_SQUASH as tall, HALO_DOWN px under its level, HALO_ALPHA, breathing
 // BREATH of that at BREATH_HZ.
 //
-const LAMP_GAP = 110
-const LAMP_UP = 4
-const LAMP_REACH = 230
-const LAMP_POWER = 1.2
-const LAMP_FLICKER = 0.1
 const HALO_WIDE = 0.65
 const HALO_SQUASH = 0.28
 const HALO_DOWN = 10
@@ -191,18 +183,7 @@ export function columnsUnder(x1, x2, level, wet = WET, shallow = SHALLOW) {
 }
 
 /**
- * Its faint lamps in the dark (see LAMP_GAP), as Darkness.makeLight takes them.
- * @param {Object} inst - Pool instance
- * @returns {Array<{x: number, y: number, r: number, power: number, color: string, flicker: number}>}
- */
-export function lampsOf(inst) {
-  const n = Math.max(1, Math.round((inst.x2 - inst.x1) / LAMP_GAP))
-  const gap = (inst.x2 - inst.x1) / n
-  return Array.from({ length: n }, (_, i) => ({ x: inst.x1 + gap * (i + HALF), y: inst.level - LAMP_UP, r: LAMP_REACH, power: LAMP_POWER, color: COLORS.glow, flicker: LAMP_FLICKER }))
-}
-
-/**
- * Draws its sheen over the water (over the dark: it glows by itself).
+ * Draws its sheen over the water (it glows by itself).
  * @param {Object} inst - Pool instance
  */
 export function onDrawGlow(inst) {
@@ -258,16 +239,6 @@ export function surfaceAt(inst, x) {
  */
 export function drawBank(inst) {
   inst.k.drawPolygon(inst.bank)
-}
-
-/**
- * Draws all of it under its level: its banks' soil and its water, down to
- * its bed (BED_LOOK px) — what of the hero wading in it is in it.
- * @param {Object} inst - Pool instance
- */
-export function drawUnder(inst) {
-  inst.k.drawPolygon(inst.bank)
-  inst.k.drawRect(inst.under)
 }
 
 /**

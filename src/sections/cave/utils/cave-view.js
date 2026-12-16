@@ -138,7 +138,7 @@ export function follow(inst, x, y, vy, grounded = false) {
 }
 
 /**
- * Visible world rectangle for culling and the darkness pass.
+ * Visible world rectangle for culling.
  * @param {Object} inst - View instance
  * @param {Object} [out] - Rectangle to fill (reused by per-frame callers); a new one if left out
  * @returns {{left: number, top: number, right: number, bottom: number}}

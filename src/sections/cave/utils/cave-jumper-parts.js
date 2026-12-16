@@ -52,7 +52,7 @@ export function create(k) {
   loadedFor.has(k) || k.loadSprite(SPRITE, atlas.canvas, { singular: true, filter: 'linear' })
   loadedFor.add(k)
   const far = Math.round(BYTE_MAX * COLOR.farShade)
-  return { k, parts: atlas.parts, anchors: new Map(), v: k.vec2(0, 0), s: k.vec2(1, 1), near: k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX), far: k.rgb(far, far, far), tintNear: null, tintFar: null, faint: 1 }
+  return { k, parts: atlas.parts, anchors: new Map(), v: k.vec2(0, 0), s: k.vec2(1, 1), near: k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX), far: k.rgb(far, far, far), tintNear: null, tintFar: null }
 }
 
 /**
@@ -65,16 +65,6 @@ export function create(k) {
 export function tint(inst, near, far) {
   inst.tintNear = near
   inst.tintFar = far
-}
-
-/**
- * How faint the next drawn parts are (all of them, times their own
- * opacity): 1 as painted — for a jumper drawn again dimly over the dark.
- * @param {Object} inst - Parts inst
- * @param {number} share - 0 … 1
- */
-export function fade(inst, share) {
-  inst.faint = share
 }
 
 /**
@@ -102,7 +92,7 @@ export function drawPart(inst, name, x, y, pivot, angle, sx, sy = sx, far = fals
     anchor: anchorOf(inst, part, pivot),
     angle,
     color: far ? inst.tintFar ?? inst.far : inst.tintNear ?? inst.near,
-    opacity: opacity * inst.faint
+    opacity
   })
 }
 

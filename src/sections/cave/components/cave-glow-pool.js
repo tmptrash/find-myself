@@ -16,8 +16,7 @@ import * as Surface from '../utils/cave-surface.js'
 //
 // The glowing pool in the depths' floor (Layout.GLOW_POOL): a shallow
 // bowl of the cave's own water — the big lake's, its colours and its
-// look (the shared water of components/water.js) — that glows: the last
-// light before the dark of the passage and the stakes' hall. Its water
+// look (the shared water of components/water.js) — that glows. Its water
 // lies where the bowl's soil is under its surface, the one run of such
 // columns round its middle (looked for BANK_LOOK px either side of it:
 // Pool.columnsUnder), so it meets the soil at both banks, thinning out to
@@ -35,14 +34,12 @@ import * as Surface from '../utils/cave-surface.js'
 // water. What of the hero goes into its banks' soil under its surface is
 // hidden (drawBank: Pool.bankUnder).
 //
-// Over the dark it glows (onDrawGlow), luminous: its water lit by itself
+// It glows (onDrawGlow), luminous: its water lit by itself
 // (its band and its still body drawn again, added, in `glow`, WATER_GLOW
 // strong: the body alone left a line across the water where the band
 // gives way to it), soft glows of `glow` along its surface, GLOWS of them, GLOW_R
 // px round, GLOW_ALPHA strong, breathing GLOW_BREATH of that at GLOW_HZ,
-// flat on the water (GLOW_FLAT); and it lights the cave round it — its
-// lamp in the level's dark (lampOf: REACH px round, POWER strong,
-// flickering FLICKER). The small stalactite over it (its tip the first
+// flat on the water (GLOW_FLAT). The small stalactite over it (its tip the first
 // soil over the pool at Layout.GLOW_POOL `drip`, looked for up from
 // DRIP_CLEAR px over its surface, DRIP_LOOK px at the most: dripTip) is
 // one big glowing stone (layStone), cut off at the soil's lower edge
@@ -85,7 +82,7 @@ import * as Surface from '../utils/cave-surface.js'
 // width round, `glossAlpha`; `stoneShade` over its upper part, down to
 // `dark` of its height from its top, `darkAlpha` at its top: brightest at
 // its foot, dimmest at its top), edged STONE_EDGE px in `stoneEdge` and
-// lit up, whole over the dark (no see-through
+// lit up, whole (no see-through
 // stone: baked STONE_BAKE times finer, once per live k, grained; drawn
 // from LINE_REACH px over the soil's line down, all of it over the soil's
 // edge cut off, `stoneEdge` along the cut). Right over its foot, in a band
@@ -118,16 +115,14 @@ import * as Surface from '../utils/cave-surface.js'
 // as much as CLUSTER has it round the stone there: its `waves` (times
 // round, weight, phase) between none of it (stones all but touching) and
 // all of it — some stretches of a ring packed close, some loose — any of the cave's rocks, rounded by the big stone's shade,
-// washed in `crystal` (CRYSTAL_WASH) and lit up, whole over the dark
+// washed in `crystal` (CRYSTAL_WASH) and lit up, whole
 // (baked once per live k, grained), a glow round each
 // (CRYSTAL_GLOW_R px, CRYSTAL_GLOW strong) — the farther out from the big
 // stone the dimmer, it and its glow (its ring's `bright`: how much of it
 // shows at the ring's inner edge, then at its outer — the outer ring
 // fainter still; none of them lies over another, so nothing shows through
 // twice); soft glows down the
-// stalactite (STALACTITE_GLOWS, from its tip up STALACTITE_H px); and a
-// small lamp at its tip (dripLampOf: DRIP_REACH px round, DRIP_POWER
-// strong, flickering DRIP_FLICKER).
+// stalactite (STALACTITE_GLOWS, from its tip up STALACTITE_H px).
 //
 const C = CAVE_CFG.glowPool
 const W = CAVE_CFG.water
@@ -148,12 +143,6 @@ const GLOW_ALPHA = 0.42
 const GLOW_BREATH = 0.25
 const GLOW_HZ = 0.35
 const GLOW_FLAT = 0.5
-const REACH = 380
-const POWER = 1.5
-const FLICKER = 0.08
-const DRIP_REACH = 150
-const DRIP_POWER = 1.2
-const DRIP_FLICKER = 0.12
 const DRIP_CLEAR = 4
 const DRIP_LOOK = 900
 const WATER_GLOW = 0.85
@@ -315,26 +304,6 @@ export function disturb(inst, x, strength) {
 }
 
 /**
- * Its lamp in the level's dark (Darkness.makeLight's cfg).
- * @param {Object} inst - Glow pool inst
- * @returns {{x: number, y: number, r: number, power: number, color: string, flicker: number}}
- */
-export function lampOf(inst) {
-  return { x: (inst.x1 + inst.x2) * HALF, y: inst.y, r: REACH, power: POWER, color: C.glow, flicker: FLICKER }
-}
-
-/**
- * The small lamp of the drop gathering on the stalactite over it (see
- * DRIP_REACH), at the stalactite's tip.
- * @param {number} x - The tip (world X)
- * @param {number} y - The tip (world Y)
- * @returns {{x: number, y: number, r: number, power: number, color: string, flicker: number}}
- */
-export function dripLampOf(x, y) {
-  return { x, y, r: DRIP_REACH, power: DRIP_POWER, color: C.glow, flicker: DRIP_FLICKER }
-}
-
-/**
  * Runs its water's springs and its glow's breath on. Call once per frame.
  * @param {Object} inst - Glow pool inst
  * @param {number} dt - Frame time (s)
@@ -375,7 +344,7 @@ export function drawBank(inst) {
 }
 
 /**
- * Draws its glow over the dark.
+ * Draws its glow (over what stands in front of the hero).
  * @param {Object} inst - Glow pool inst
  */
 export function onDrawGlow(inst) {
@@ -994,7 +963,7 @@ function bakeCrystal(k, crystal) {
   k.loadSprite(crystal.sprite, canvas, { singular: true, filter: 'linear' })
 }
 //
-// A glowing stone over the dark: its glow, then itself (lit by itself).
+// A glowing stone: its glow, then itself (lit by itself).
 //
 function drawCrystal(inst, crystal, breath) {
   const k = inst.k

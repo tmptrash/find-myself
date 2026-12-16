@@ -241,10 +241,9 @@ const DEN_ROLL_MOST = 150
 const DEN_LOOK = 4
 const DEN_AWAY = 34
 //
-// Dipped in the depths' glowing pool (soak) it glows for GLOW_SEC s — a
-// lamp as an aphid's in the level's dark (`lit`: 1 while it glows, dying
-// away over its last GLOW_FADE s; its `phase` the lamp's flicker), rolled
-// on before the hero into the dark past the pool.
+// Dipped in the depths' glowing pool (soak) it glows for GLOW_SEC s
+// (`lit`: 1 while it glows, dying away over its last GLOW_FADE s; its
+// `phase` the glow's flicker).
 //
 const GLOW_SEC = 26
 const GLOW_FADE = 8
@@ -437,13 +436,6 @@ const HELD_HZ = 1.7
 const HELD_PIVOT = 10
 const DEN_LOW = 3
 const DRAW_PAD = 40
-//
-// Its body for the dark's shadows (shadeOf): a capsule along its shell's
-// spine, SHADE_R px round — its shell's half-height and a little more, so
-// its whole picture lies within it —, drawn in to a ball BALL_R round as
-// it curls.
-//
-const SHADE_R = 10
 const HALF = 0.5
 const ENDS = [-HALF, HALF]
 const TAU = Math.PI * 2
@@ -787,33 +779,6 @@ export function biteSpot(inst, out) {
   inst.laid || (inst.den >= 0 ? layInDen(inst) : layOut(inst))
   out.x = inst.sx[SHELL - 1]
   out.y = inst.sy[SHELL - 1]
-  return out
-}
-
-/**
- * Its body for the dark's shadows (written to `out`), as it lies now (its
- * shell laid out here if it has not been drawn since it last moved): a
- * capsule along its shell from its tail to its head (SHADE_R round), drawn
- * in to its middle as it curls (BALL_R round curled up), and the ground's
- * Y under it — none on a wall.
- * @param {Object} inst - Woodlouse
- * @param {{ax: number, ay: number, bx: number, by: number, r: number, foot: number|null}} out - Written
- * @returns {Object} out
- */
-export function shadeOf(inst, out) {
-  inst.laid || (inst.den >= 0 ? layInDen(inst) : layOut(inst))
-  const last = SHELL - 1
-  const mid = last >> 1
-  const cx = ((inst.sx[0] + inst.sx[last]) * HALF + inst.sx[mid]) * HALF
-  const cy = ((inst.sy[0] + inst.sy[last]) * HALF + inst.sy[mid]) * HALF
-  const open = 1 - inst.curl
-  const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING
-  out.ax = cx + (inst.sx[0] - cx) * open
-  out.ay = cy + (inst.sy[0] - cy) * open
-  out.bx = cx + (inst.sx[last] - cx) * open
-  out.by = cy + (inst.sy[last] - cy) * open
-  out.r = SHADE_R + (BALL_R - SHADE_R) * inst.curl
-  out.foot = inst.climb >= 0 ? null : inst.y + (ball ? BALL_R : BODY_UP)
   return out
 }
 
@@ -2096,10 +2061,9 @@ function crawlOff(inst, floor) {
 // wherever it came in from; one of the far bank's (pushed back in from
 // there) keeps to the left one from then on (`keepL`). Only a ball shoved
 // on out of the pool by its right bank (a row of balls pushed through it)
-// is out on the side the hero cannot reach but by the rock over it, where
-// it is his lamp: out there it keeps to that bank (keepPastPool: the
-// pool's `keep`, its pen from then on — rolled on into the dark, among
-// the stakes, it crawls back there). On either side of the pool none
+// is out on the side the hero cannot reach but by the rock over it: out
+// there it keeps to that bank (keepPastPool: the pool's `keep`, its pen
+// from then on — rolled on among the stakes, it crawls back there). On either side of the pool none
 // walks into it (poolSide: its way stopped POOL_SHORE px short of its
 // bank).
 //

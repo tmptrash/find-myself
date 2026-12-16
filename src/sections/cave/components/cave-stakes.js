@@ -25,8 +25,7 @@ import * as Layout from '../utils/cave-layout.js'
 // grass (one every TUFT_GAP..+RANGE px: TUFT_BLADES..+RANGE blades
 // TUFT_H..+RANGE px tall). Baked once per live k as one sprite (grained,
 // PAD px round the field), drawn in the world behind the soil (their feet
-// in it, its lumps and stones over them) and under the dark: in the dark
-// of their hall they are not seen till something lights them. A woodlouse
+// in it, its lumps and stones over them). A woodlouse
 // rolled down among them is drawn behind them (span: the level lays it
 // there), never over them.
 //
@@ -125,7 +124,7 @@ export function hits(inst, x, feetY, half) {
 }
 
 /**
- * Draws the stakes (in the world, under the dark).
+ * Draws the stakes (in the world).
  * @param {Object} inst - Stakes inst
  */
 export function onDraw(inst) {

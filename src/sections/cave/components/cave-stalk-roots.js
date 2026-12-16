@@ -124,37 +124,9 @@ const ERASE = { rootContour: NONE, contour: NONE, root: SOLID, stem: SOLID, root
 // behind it, the bead PULSE.r px round, its hot core PULSE.core of that
 // (creature rootPulse, rootPulseCore). Both glows are baked once per
 // live k (GLOW_PX across, grained; CLEAR: the hex alpha of their rim).
-// The roots lie under the level's dark, and a glow shows through the
-// dark: where the dark lies on an impulse it is drawn again over it
-// (onDrawOver), as much of it as the dark hides there — unseen in the
-// corridor otherwise.
 //
 const PULSE = { speed: 320, most: 5, every: [16, 30], near: 1000, feel: 130, rest: 8, tail: 110, beads: 10, r: 15, core: 0.4 }
 const FEEDS = { hall: 'depths', depths: 'trunk', corridor: 'passage', passage: 'trunk', trunk: null }
-//
-// In the dark the roots themselves glow a little (onDrawNetOver): the
-// root system's cells in view are drawn again over the dark, added to it
-// — NET_GLOW of ROOT_GLOW of their own colours, breathing ROOT_BREATH of
-// that at ROOT_HZ — each as much as the dark hides it at its middle: what
-// joins the stalk-eyes shows faintly where nothing else is seen. The
-// stalks growing out of them glow with them, ROOT_GLOW of theirs
-// (glowNow). A root gone dry glows no more: as a group of them dries, the
-// picture's cells round it give way to its own two bakes (bakeGroupGlow)
-// — all else there glowing on, the group's living roots as much as is
-// left alive of them. The thorn shooters do not glow, and their group's
-// glow fades out on its way to their feet (FADE: the group's two bakes
-// always drawn for its part of the picture — grown to FADE.far px round
-// every foot —, all of them there going out from FADE.far px off a foot to
-// nothing FADE.near px off it, eased over FADE.steps stops).
-//
-const ROOT_GLOW = 1
-const NET_GLOW = 0.28
-const FADE = { groups: [DRIES.SHOOTERS], near: 36, far: 340, steps: 8 }
-const ROOT_BREATH = 0.3
-const ROOT_HZ = 0.18
-const REST = 'rest'
-const LIVE = 'live'
-const TAU = Math.PI * 2
 const GLOW_PX = 64
 const GLOW_SPRITE = 'cave0-root-pulse'
 const CORE_SPRITE = 'cave0-root-pulse-core'
@@ -241,13 +213,12 @@ export function createNet(cfg) {
   const all = Object.values(lines)
   const net = {
     k: cfg.k,
-    glowOpt: null,
     seed: NET_SEED,
     lines,
     all,
     branches: [],
     rootlets: RootNet.sproutAll(createSeededRandom(ROOTLET_SEED), all, 0, keepsRootlet, RootNet.THICK.rootlets),
-    dry: Object.fromEntries(Object.values(DRIES).map(group => [group, { lines: [], roots: [], rootlets: [], feet: [], share: 0 }])),
+    dry: Object.fromEntries(Object.values(DRIES).map(group => [group, { lines: [], roots: [], rootlets: [], share: 0 }])),
     getView: cfg.getView,
     isShown: cfg.isShown ?? null,
     sprite: cfg.sprite ?? SPRITE,
@@ -374,48 +345,7 @@ export function feel(inst, x, y) {
  */
 export function onDraw(inst) {
   if (inst.isShown && !inst.isShown()) return
-  inst.pulses.length && drawPulses(inst, inst.getView(), null)
-}
-
-/**
- * How bright the roots glow through the dark now (see ROOT_GLOW): for the
- * stalks growing out of them, glowing with them.
- * @param {Object} net - From createNet()
- * @returns {number} Share of their own colours
- */
-export function glowNow(net) {
-  return ROOT_GLOW * (1 - ROOT_BREATH * (HALF + HALF * Math.sin(net.k.time() * ROOT_HZ * TAU)))
-}
-
-/**
- * Draws the root system glowing faintly through the dark that lies on it
- * (see ROOT_GLOW).
- * @param {Object} net - From createNet()
- * @param {(x: number, y: number) => number} hiddenAt - How much of a world point the dark hides (0 … 1)
- */
-export function onDrawNetOver(net, hiddenAt) {
-  if (net.isShown && !net.isShown()) return
-  const bakes = bakesOf(net)
-  const view = net.getView()
-  const glow = glowNow(net) * NET_GLOW
-  glowCells(net, bakes.cells, net.sprite, glow, view, hiddenAt, bakes.glow)
-  for (const group in bakes.glow) {
-    const share = net.dry[group].share
-    if (!bakes.glow[group] || !ownsGlow(net, group)) continue
-    glowCells(net, bakes.glow[group].rest, glowName(group, REST), glow, view, hiddenAt, null)
-    glowCells(net, bakes.glow[group].live, glowName(group, LIVE), glow * (1 - share), view, hiddenAt, null)
-  }
-}
-
-/**
- * Draws its impulses again over the dark that lies on them (see the
- * impulses' note): each as much as the dark hides it where it runs.
- * @param {Object} inst - Roots inst
- * @param {(x: number, y: number) => number} hiddenAt - How much of a world point the dark hides (0 … 1)
- */
-export function onDrawOver(inst, hiddenAt) {
-  if (inst.isShown && !inst.isShown()) return
-  inst.pulses.length && drawPulses(inst, inst.getView(), hiddenAt)
+  inst.pulses.length && drawPulses(inst, inst.getView())
 }
 //
 // A stalk-eye's root (its rootlets sprouted) baked with the root system's
@@ -426,7 +356,6 @@ function paintWith(inst, net) {
   net.branches.push(inst.roots[0])
   net.rootlets.push(...rootlets)
   inst.dries && (net.dry[inst.dries].roots.push(...inst.roots[0]), net.dry[inst.dries].rootlets.push(...rootlets))
-  FADE.groups.includes(inst.dries) && net.dry[inst.dries].feet.push({ x: inst.x, y: inst.y })
 }
 //
 // The root system (none while the stalk-eyes are hidden): its baked cells
@@ -439,48 +368,6 @@ function drawNet(net) {
   const view = net.getView()
   drawCells(net, bakes.cells, net.sprite, 1, view)
   for (const group in bakes.dry) net.dry[group].share > 0 && drawCells(net, bakes.dry[group], dryName(group), net.dry[group].share, view)
-}
-//
-// Cells in view drawn again over the dark, added to it: each as bright as
-// `glow` times what the dark hides of it at its middle — but for those in
-// a drying group's part of the picture (`drying`: the groups' glow bakes;
-// null: none left out), which that group's own bakes draw. One draw's
-// options (net.glowOpt) are filled in for every cell.
-//
-function glowCells(net, cells, sprite, glow, view, hiddenAt, drying) {
-  if (glow <= 0) return
-  const k = net.k
-  const opt = net.glowOpt ??= { sprite, quad: null, pos: null, width: CELL, height: CELL, opacity: 1, blend: k.BlendMode.Add }
-  opt.sprite = sprite
-  for (let i = 0; i < cells.length; i++) {
-    const c = cells[i]
-    if (c.at.x > view.right || c.at.x + CELL < view.left || c.at.y > view.bottom || c.at.y + CELL < view.top) continue
-    if (drying && isGroupCell(net, drying, c.at)) continue
-    const share = hiddenAt(c.at.x + CELL * HALF, c.at.y + CELL * HALF)
-    if (share <= 0) continue
-    opt.quad = c.quad
-    opt.pos = c.at
-    opt.opacity = glow * share
-    k.drawSprite(opt)
-  }
-}
-//
-// Whether a cell (its top left) lies in the part of the picture a group
-// that has begun to dry bakes for itself.
-//
-function isGroupCell(net, glows, at) {
-  for (const group in glows) {
-    const box = glows[group]?.box
-    if (box && ownsGlow(net, group) && at.x >= box.x1 && at.x < box.x2 && at.y >= box.y1 && at.y < box.y2) return true
-  }
-  return false
-}
-//
-// Whether a group's own glow bakes draw its part of the picture over the
-// dark now: it has begun to dry, or its glow fades to its plants' feet.
-//
-function ownsGlow(net, group) {
-  return net.dry[group].share > 0 || net.dry[group].feet.length > 0
 }
 function drawCells(net, cells, sprite, opacity, view) {
   for (let i = 0; i < cells.length; i++) {
@@ -522,22 +409,17 @@ function nearestOn(pts, x, y) {
 }
 //
 // The impulses in view: each a bead of glow at its place on its root and
-// a tail of fainter, smaller ones behind it, a hot core in the bead —
-// `hiddenAt` given (drawn over the dark), as much of each as the dark
-// hides at its bead.
+// a tail of fainter, smaller ones behind it, a hot core in the bead.
 //
-function drawPulses(inst, view, hiddenAt) {
+function drawPulses(inst, view) {
   glowOf(inst.k)
   for (let i = 0; i < inst.pulses.length; i++) {
     const pulse = inst.pulses[i]
-    const head = hiddenAt && pointAt(inst.path, pulse.s, inst.at)
-    const share = hiddenAt ? (head ? hiddenAt(head.x, head.y) : 0) : 1
-    if (share <= 0) continue
     for (let b = PULSE.beads - 1; b >= 0; b--) {
       const fade = 1 - b / PULSE.beads
-      drawGlow(inst, GLOW_SPRITE, inst.path, pulse.s + PULSE.tail * b / PULSE.beads, PULSE.r * (HALF + HALF * fade), fade * fade * share, view)
+      drawGlow(inst, GLOW_SPRITE, inst.path, pulse.s + PULSE.tail * b / PULSE.beads, PULSE.r * (HALF + HALF * fade), fade * fade, view)
     }
-    drawGlow(inst, CORE_SPRITE, inst.path, pulse.s, PULSE.r * PULSE.core, share, view)
+    drawGlow(inst, CORE_SPRITE, inst.path, pulse.s, PULSE.r * PULSE.core, 1, view)
   }
 }
 function drawGlow(inst, sprite, pts, s, r, opacity, view) {
@@ -673,8 +555,7 @@ function bakesOf(net) {
   const groups = Object.keys(net.dry)
   const bakes = {
     cells: bakeRoot(net, box),
-    dry: Object.fromEntries(groups.map(group => [group, bakeDry(net, group)])),
-    glow: Object.fromEntries(groups.map(group => [group, bakeGroupGlow(net, group, box)]))
+    dry: Object.fromEntries(groups.map(group => [group, bakeDry(net, group)]))
   }
   byName.set(net.sprite, bakes)
   return bakes
@@ -715,86 +596,10 @@ function paintDry(net, dry, box) {
   return canvas
 }
 //
-// A drying group's glow (see ROOT_GLOW's note on the dried): the part of
-// the picture its roots lie in — their box, grown out to the picture's own
-// cells (`main`: the whole picture's box) — baked twice more, as the
-// picture is: all that is not theirs there (`rest`), and they alone in
-// their living inks, less every other line's body where one runs through
-// them (`live`); null for a group with no roots.
-//
-function bakeGroupGlow(net, group, main) {
-  const dry = net.dry[group]
-  if (!dry.lines.length && !dry.roots.length) return null
-  const own = grownToFeet(RootNet.boxOf([...dry.lines, ...dry.roots, ...dry.rootlets], PAD), dry.feet)
-  const box = {
-    x1: main.x1 + Math.floor((own.x1 - main.x1) / CELL) * CELL,
-    y1: main.y1 + Math.floor((own.y1 - main.y1) / CELL) * CELL,
-    x2: main.x1 + Math.ceil((own.x2 - main.x1) / CELL) * CELL,
-    y2: main.y1 + Math.ceil((own.y2 - main.y1) / CELL) * CELL
-  }
-  const keptRest = keptCells(net, glowName(group, REST))
-  const keptLive = keptCells(net, glowName(group, LIVE))
-  if (keptRest && keptLive) return { box, rest: keptRest, live: keptLive }
-  const others = { lines: net.all.filter(line => !dry.lines.includes(line)), roots: net.branches.flat().filter(root => !dry.roots.includes(root)), rootlets: net.rootlets.filter(rootlet => !dry.rootlets.includes(rootlet)) }
-  const rest = rootCanvas(box)
-  const restCtx = rest.getContext('2d', { willReadFrequently: true })
-  RootNet.paint(restCtx, others, C, box.x1, box.y1, RootNet.THICK.look)
-  Scene.hideBehindFronts(restCtx, box.x1, box.y1, box)
-  const live = rootCanvas(box)
-  const ctx = live.getContext('2d', { willReadFrequently: true })
-  RootNet.paint(ctx, { lines: dry.lines, roots: dry.roots, rootlets: dry.rootlets }, C, box.x1, box.y1, RootNet.THICK.look)
-  ctx.globalCompositeOperation = 'destination-out'
-  RootNet.paint(ctx, { lines: others.lines, roots: others.roots, rootlets: [] }, ERASE, box.x1, box.y1, RootNet.THICK.look)
-  ctx.globalCompositeOperation = 'source-over'
-  Scene.hideBehindFronts(ctx, box.x1, box.y1, box)
-  fadeToFeet(rest, box, dry.feet)
-  fadeToFeet(live, box, dry.feet)
-  return { box, rest: packCells(net, rest, box, glowName(group, REST), GRAIN_SEED + net.seed), live: packCells(net, live, box, glowName(group, LIVE), GRAIN_SEED + net.seed) }
-}
-//
-// A box grown to take in FADE.far px round every foot.
-//
-function grownToFeet(box, feet) {
-  for (const foot of feet) {
-    box.x1 = Math.min(box.x1, foot.x - FADE.far)
-    box.y1 = Math.min(box.y1, foot.y - FADE.far)
-    box.x2 = Math.max(box.x2, foot.x + FADE.far)
-    box.y2 = Math.max(box.y2, foot.y + FADE.far)
-  }
-  return box
-}
-//
-// A glow bake going out toward every foot (see FADE): taken away round
-// each, all of it within FADE.near px, none past FADE.far, eased between.
-//
-function fadeToFeet(canvas, box, feet) {
-  if (!feet.length) return
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })
-  ctx.globalCompositeOperation = 'destination-out'
-  for (const foot of feet) {
-    const x = foot.x - box.x1
-    const y = foot.y - box.y1
-    const fade = ctx.createRadialGradient(x, y, FADE.near, x, y, FADE.far)
-    for (let i = 0; i <= FADE.steps; i++) {
-      const u = i / FADE.steps
-      fade.addColorStop(u, `rgba(0, 0, 0, ${1 - u * u * (3 - 2 * u)})`)
-    }
-    ctx.fillStyle = fade
-    ctx.fillRect(x - FADE.far, y - FADE.far, FADE.far * 2, FADE.far * 2)
-  }
-  ctx.globalCompositeOperation = 'source-over'
-}
-//
 // A group's dry bake's sprite.
 //
 function dryName(group) {
   return `${DRY_SPRITE}-${group}`
-}
-//
-// A drying group's glow bake's sprite (`part`: REST or LIVE).
-//
-function glowName(group, part) {
-  return `${SPRITE}-${part}-${group}`
 }
 function rootCanvas(box) {
   const canvas = document.createElement('canvas')

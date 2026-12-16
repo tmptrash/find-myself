@@ -22,7 +22,7 @@ import * as Surface from './cave-surface.js'
 // air — and the walls and ceilings a newt climbs (the soil's outline,
 // cave-surface.js crawl runs, where it faces sideways or down: its
 // outward normal tipped more than FACE_NY from straight up), as a red
-// line over everything (the dark too), read off the ground once (a point
+// line over everything, read off the ground once (a point
 // every STEP px, in stretches of CHUNK points: only the stretches in sight
 // are drawn).
 //

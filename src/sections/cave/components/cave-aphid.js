@@ -31,34 +31,12 @@ import * as Plants from '../utils/cave-plants.js'
 // least ENTER_FOOD and the fewest sitters (WALK px/s on the floor).
 // Something big right by it (cave-eco.js tells it so) keeps it still for
 // FREEZE s.
-// Little by little they creep down to that eye: now and then (DRIFT_CHANCE
-// of the times it moves on) one goes on to the nearest plant on its floor
-// on the eye's side of it (within HOST_REACH px; more than DRIFT_SHORT px
-// short of the eye, out of its reach), rich or not. A plant past that eye
-// is never one it moves to as it feeds (nor after a throw): only a try to
-// get by it (below) goes there — while the way past it is barred
-// (cfg.way: its `open` set once the eye is blind). The way open, every one
-// still on the eye's near side leaves its plant at once and runs (RUSH
-// times its pace) to the glade past the eye — a plant on its floor between
-// GLADE_IN px past it and a little past the corridor's left thorn
-// shooter (Layout.APHID_REACH_X: DRIFT_PAST px past it), the one
-// farthest from every plant an aphid is on there and from the eye itself
-// (so they spread along all of it, not crowd by the eye: the first goes
-// all the way to the left thorn shooter, the next half way, and so on —
-// counted from the glade's far end instead, none ever came to that
-// shooter) — and from then
-// on they creep on down past it as they will, DRIFT_PAST px past it at the
-// most, and feed there, never coming back by it — but the last `way.keep`
-// on the eye's near side (`way.home` of them there now, told by
-// cave-eco.js) never leave it: the chamber keeps a little light.
-// Now and then (PROBE_CHANCE of the times it moves on), one living within
-// PROBE_REACH px right of the chamber's guarding stalk-eye
-// (Layout.GUARD_EYE_X) tries to get by it: it sets off for the plant on
-// its floor past the eye nearest to it (PROBE_PAST px past it at least),
-// up over the eye's mound — and is caught and thrown back (its fence then
-// keeps it from trying again for FENCE_TIME..+RANGE s: they try again and
-// again); the eye busy, it turns back at its foot (see BAR): while the way
-// is shut none gets by.
+// Little by little they creep down toward the chamber's guarding
+// stalk-eye (Layout.GUARD_EYE_X): now and then (DRIFT_CHANCE of the times
+// it moves on) one goes on to the nearest plant on its floor on the eye's
+// side of it (within HOST_REACH px; more than DRIFT_SHORT px short of the
+// eye, out of its reach), rich or not. A plant on the eye's other side is
+// never one it moves to (isBarred): none ever gets by the eye.
 // Now and then (PERCH_CHANCE of the times it moves on) it leaves its
 // plant for a perch on its floor within PERCH_REACH px — a host with no
 // food (perch: it creeps on up it without a stop to its highest spot,
@@ -70,21 +48,12 @@ import * as Plants from '../utils/cave-plants.js'
 // floor runs into it — not high: WALL_SPOTS px up it (cave-eco-climb.js),
 // its body WALL_OFF px off the face, standing on it (tilted up to
 // WALL_TILT, not TILT_MAX).
-// A stalk-eye that guards a way (cave-level.js) takes one walking on the
-// floor toward a host past it (isGoingPast): held in its coil it hangs
-// still (seize); let go (toss) it is thrown TOSS_X..+TOSS_X_RANGE px/s
-// back the way it came and TOSS_UP px/s up, falls (TOSS_G px/s²)
-// tumbling (TUMBLE rad/s) — moved in steps of at most FLY_STEP s (out of
-// sight it is moved seldom and far) — and, down on its floor again, walks
-// to the nearest plant on that side of the eye (one with LEAVE_FOOD at
-// least, else any). For a while it does not go past that eye again (its
-// fence: no host beyond it is its way, FENCE_TIME..+RANGE s).
 // Nor does it walk through the pool in the chamber's pocket
 // (Habitat.poolSpan): a host it could get to only by wading it (its foot
 // beyond the water, or within POOL_SHORE px of it) is never its way.
 //
 const POOL_SHORE = 6
-const STATE = { FEED: 0, CREEP: 1, WALK: 2, FLY: 3 }
+const STATE = { FEED: 0, CREEP: 1, WALK: 2 }
 const HOST_MIN_H = 13
 const HOST_FLOOR_REACH = 30
 const HOST_SEED = 5100
@@ -113,12 +82,6 @@ const ARRIVE = 2
 const FREEZE = 1.6
 const TILT_MAX = 1.1
 const TURN_RATE = 5
-const TOSS_X = 200
-const TOSS_X_RANGE = 120
-const TOSS_UP = 260
-const TOSS_G = 700
-const TUMBLE = 9
-const FLY_STEP = 1 / 30
 //
 // Turning round over TURN_TIME s it swings toward the eye as a plump body
 // does: seen head or tail on it is round (BODY_WIDE of its length), its
@@ -128,17 +91,8 @@ const TURN_TIME = 0.45
 const BODY_WIDE = 0.7
 const LEG_OUT = 2.5
 const PERCH_CHANCE = 0.25
-const PROBE_CHANCE = 0.3
 const DRIFT_CHANCE = 0.35
 const DRIFT_SHORT = 130
-const DRIFT_PAST = Layout.GUARD_EYE_X - Layout.APHID_REACH_X
-const FENCE_TIME = 8
-const FENCE_TIME_RANGE = 8
-const GLADE_IN = 40
-const RUSH = 3
-const PROBE_REACH = 450
-const PROBE_PAST = 30
-const BAR = 6
 const PERCH_REACH = 320
 const STONE_GAP = 6
 const STONE_EDGE = 0.12
@@ -150,9 +104,8 @@ const WALL_TILT = 1.5
 //
 // The body's look: where its legs are hinged ([px ahead of its middle, px
 // toward the ground], the far side's three first), how far a step goes
-// and how high; a newcomer grows in over GROW s and its light comes up
-// over SHINE s (`lit`: a lantern lighting up, not switched on — the dark
-// takes its light by it too, cave-dark.js); the glowing one's light
+// and how high; a newcomer grows in over GROW s and its glow comes up
+// over SHINE s (`lit`: a lantern lighting up, not switched on); the glow
 // breathes between GLOW_DIM and GLOW_LIT at GLOW_HZ, its feelers set
 // FEELER_AT ahead of its middle, turned FEELER_TURN (the second one
 // FEELER_SPREAD more) and waving FEELER_WAVE rad at FEELER_HZ.
@@ -185,7 +138,6 @@ const masks = new Map()
  * @param {Object} cfg.parts - The animals' parts (EcoAtlas.bake)
  * @param {boolean} [cfg.grown=true] - False for a newcomer: it grows in
  * @param {number} [cfg.at] - The host's point it sits at (where it was kept; else one at random)
- * @param {{open: boolean, home: number, keep: number}} cfg.way - The way past the guarding stalk-eye (shared by all of them; see DRIFT_PAST): whether it is open, how many of them live on its near side, how many of those stay there
  * @returns {Object} Aphid
  */
 export function create(cfg) {
@@ -210,7 +162,6 @@ export function create(cfg) {
     still: 0,
     energy: 1 - Math.random() * HALF,
     leaving: false,
-    rushing: false,
     dest: -1,
     age: cfg.grown === false ? 0 : GROW,
     lit: cfg.grown === false ? 0 : 1,
@@ -219,12 +170,7 @@ export function create(cfg) {
     lag: 0,
     legs: Legs.create({ hips: HIPS, thigh: cfg.parts[`${NAMES.thigh}0`].len, shin: cfg.parts[`${NAMES.shin}0`].len, stride: STRIDE, lift: LIFT, bend: 1 }),
     pose: { x: 0, y: 0, fx: 1, fy: 0, side: 1, speed: 0, rays: false },
-    placed: false,
-    held: false,
-    vx: 0,
-    vy: 0,
-    fence: null,
-    way: cfg.way
+    placed: false
   }
   host.sitters++
   return inst
@@ -277,22 +223,17 @@ export function isPerch(host) {
 export function think(inst, dt, scared) {
   const host = inst.hosts[inst.host]
   inst.energy = Math.max(0, inst.energy - BURN * dt)
-  inst.fence && (inst.fence.left -= dt) <= 0 && (inst.fence = null)
   scared && (inst.still = FREEZE)
   if (inst.state !== STATE.FEED) return
   const bite = Math.min(host.food, EAT * dt)
   host.food -= bite
   inst.energy = Math.min(1, inst.energy + bite * FOOD_VALUE)
   inst.wait -= dt
-  const glade = gladeHost(inst)
-  if ((inst.wait > 0 && glade < 0) || inst.still > 0) return
-  inst.rushing = glade >= 0
-  inst.dest = glade >= 0 ? glade : host.food < LEAVE_FOOD ? richerHost(inst) : -1
+  if (inst.wait > 0 || inst.still > 0) return
+  inst.dest = host.food < LEAVE_FOOD ? richerHost(inst) : -1
   inst.dest < 0 && Math.random() < DRIFT_CHANCE && (inst.dest = driftHost(inst))
-  inst.dest < 0 && Math.random() < PROBE_CHANCE && (inst.dest = probeHost(inst))
   inst.dest < 0 && !host.perch && Math.random() < PERCH_CHANCE && (inst.dest = perchNear(inst))
   inst.leaving = inst.dest >= 0
-  inst.leaving && leavesHome(inst, inst.hosts[inst.dest]) && inst.way.home--
   inst.leaving && inst.at === 0 ? startWalk(inst) : creepTo(inst, inst.leaving ? host.parent[inst.at] : anyLinked(host, inst.at))
 }
 
@@ -308,78 +249,10 @@ export function onUpdate(inst, dt, seen) {
   inst.lit = Math.min(1, inst.lit + dt / SHINE)
   inst.turn = Math.min(1, inst.turn + dt / TURN_TIME)
   inst.still = Math.max(0, inst.still - dt)
-  if (inst.held) return seen && !inst.placed && carry(inst, dt, false)
-  if (inst.state === STATE.FLY) return fly(inst, dt, seen)
   const moving = inst.still <= 0 && inst.state !== STATE.FEED
   moving && inst.state === STATE.CREEP && creep(inst, dt)
   moving && inst.state === STATE.WALK && walk(inst, dt)
   seen ? carry(inst, dt, moving) : (inst.placed = false)
-}
-
-/**
- * Whether a stalk-eye standing at a point and barring the way past it to
- * one side may take the aphid: it walks on its floor (not held, not
- * thrown) toward a host on that side of the point.
- * @param {Object} inst - Aphid
- * @param {number} x - World X of the stalk-eye's foot
- * @param {number} side - The side it bars (-1: left, 1: right; 0: none)
- * @returns {boolean}
- */
-export function isGoingPast(inst, x, side) {
-  return inst.live && !inst.held && inst.state === STATE.WALK && (inst.hosts[inst.host].x - x) * side < 0
-}
-
-/**
- * A stalk-eye has caught the aphid: it hangs still in its coil till let go.
- * @param {Object} inst - Aphid
- */
-export function seize(inst) {
-  inst.held = true
-}
-
-/**
- * A stalk-eye lets the aphid go: it is thrown back the way it came — away
- * from the host it was walking to (else away from the eye) — and never
- * goes past that eye again (see TOSS_X).
- * @param {Object} inst - Aphid
- * @param {number} fromX - World X of the stalk-eye's foot
- */
-export function toss(inst, fromX) {
-  const side = Math.sign(inst.x - inst.hosts[inst.host].x) || Math.sign(inst.x - fromX) || 1
-  inst.held = false
-  inst.fence = fenceAt(fromX, side)
-  inst.vx = side * (TOSS_X + Math.random() * TOSS_X_RANGE)
-  inst.vy = -TOSS_UP
-  inst.state = STATE.FLY
-  inst.leaving = false
-}
-
-/**
- * Whether it lives on its home's side of the guarding stalk-eye and is
- * not on its way past it: one of those the chamber keeps (cave-eco.js
- * counts them). One that has set off for a plant past the eye is none of
- * them any more, though still on this side of it: counted till it was
- * over, more and more of them left and the chamber kept fewer than
- * `way.keep`.
- * @param {Object} inst - Aphid inst
- * @returns {boolean}
- */
-export function isAtHome(inst) {
-  const eye = Layout.GUARD_EYE_X
-  const bound = inst.leaving && inst.dest >= 0 ? inst.hosts[inst.dest] : inst.hosts[inst.host]
-  return inst.x > eye && bound.x > eye
-}
-
-/**
- * Whether a host is a plant of the glade past the guarding stalk-eye, on
- * its floor (where the aphids feed once the way is open: a newcomer may
- * grow there then, cave-eco.js).
- * @param {Object} host - A host plant
- * @returns {boolean}
- */
-export function isGladeHost(host) {
-  const eye = Layout.GUARD_EYE_X
-  return !host.perch && host.floor === guardFloor() && host.x <= eye - GLADE_IN && host.x >= eye - DRIFT_PAST
 }
 
 /**
@@ -642,54 +515,12 @@ function richerHost(inst) {
   return best
 }
 //
-// The way past the guarding stalk-eye open, one still on its near side:
-// the glade's plant it runs to (see GLADE_IN); -1: none (or it is past
-// the eye already, or on its way there).
-//
-function gladeHost(inst) {
-  if (!mayLeaveHome(inst) || inst.rushing) return -1
-  let best = -1
-  let far = -1
-  for (let i = 0; i < inst.hosts.length; i++) {
-    const host = inst.hosts[i]
-    if (!isGlade(inst, host)) continue
-    const d = gladeGap(inst, host)
-    if (d <= far) continue
-    far = d
-    best = i
-  }
-  return best
-}
-function isGlade(inst, host) {
-  return host.floor === inst.floor && isGladeHost(host) && canReach(inst, host)
-}
-//
-// How far a glade's plant is from the nearest glade plant an aphid is on,
-// and from the guarding eye (the home's light ends there).
-//
-function gladeGap(inst, host) {
-  let gap = Layout.GUARD_EYE_X - host.x
-  for (let i = 0; i < inst.hosts.length; i++) {
-    const other = inst.hosts[i]
-    other.sitters > 0 && isGlade(inst, other) && (gap = Math.min(gap, Math.abs(other.x - host.x)))
-  }
-  return gap
-}
-//
-// A fence at a stalk-eye's foot (x), on its `side`, for FENCE_TIME..+RANGE s.
-//
-function fenceAt(x, side) {
-  return { x, side, left: FENCE_TIME + Math.random() * FENCE_TIME_RANGE }
-}
-//
 // The next plant on toward the guarding stalk-eye (see DRIFT_CHANCE): the
-// nearest one on its floor between it and DRIFT_SHORT px short of the eye
-// — the way past it open, between it and DRIFT_PAST px past the eye; -1:
-// none.
+// nearest one on its floor between it and DRIFT_SHORT px short of the
+// eye; -1: none (or it is past the eye's foot already).
 //
 function driftHost(inst) {
-  const eye = Layout.GUARD_EYE_X
-  const stop = inst.way.open && (inst.x < eye || mayLeaveHome(inst)) ? eye - DRIFT_PAST : eye + DRIFT_SHORT
+  const stop = Layout.GUARD_EYE_X + DRIFT_SHORT
   if (inst.x < stop) return -1
   let best = -1
   for (let i = 0; i < inst.hosts.length; i++) {
@@ -700,68 +531,19 @@ function driftHost(inst) {
   return best
 }
 //
-// A plant past the guarding stalk-eye to try to get to (see PROBE_CHANCE):
-// the one nearest the eye on its floor past it; -1: none (or it lives too
-// far off, or has been thrown back already).
-//
-function probeHost(inst) {
-  const eye = Layout.GUARD_EYE_X
-  if (inst.way.open || inst.fence || inst.x < eye || inst.x - eye > PROBE_REACH) return -1
-  let best = -1
-  for (let i = 0; i < inst.hosts.length; i++) {
-    const host = inst.hosts[i]
-    if (host.perch || host.floor !== inst.floor || host.x > eye - PROBE_PAST || !canReach(inst, host)) continue
-    best = best < 0 || host.x > inst.hosts[best].x ? i : best
-  }
-  return best
-}
-//
-// Whether it may go to a host: one on its side of its fence (see TOSS_X;
-// no fence: any) that it gets to without wading the pool (see
+// Whether it may go to a host: one it gets to without wading the pool (see
 // POOL_SHORE).
 //
 function canReach(inst, host) {
   const span = Habitat.poolSpan(Habitat.get()[host.floor])
-  const dry = !span || Math.max(inst.x, host.x) < span.x1 - POOL_SHORE || Math.min(inst.x, host.x) > span.x2 + POOL_SHORE
-  return dry && (!inst.fence || inst.way.open || (host.x - inst.fence.x) * inst.fence.side > 0)
+  return !span || Math.max(inst.x, host.x) < span.x1 - POOL_SHORE || Math.min(inst.x, host.x) > span.x2 + POOL_SHORE
 }
 //
-// Whether a host lies past the guarding stalk-eye from it while it may
-// not go by it that way (see mayLeaveHome: one come over never goes back).
+// Whether a host lies on the guarding stalk-eye's other side from it.
 //
 function isBarred(inst, host) {
   const eye = Layout.GUARD_EYE_X
-  return (inst.x - eye) * (host.x - eye) < 0 && !(mayLeaveHome(inst) && host.x < eye)
-}
-//
-// Whether it may leave its home past the guarding stalk-eye: the way
-// open, it on the home's side of it, more than `way.keep` there.
-//
-function mayLeaveHome(inst) {
-  return inst.way.open && inst.x > Layout.GUARD_EYE_X && inst.way.home > inst.way.keep
-}
-//
-// Whether going to a host takes it from its home's side of the guarding
-// stalk-eye past it.
-//
-function leavesHome(inst, host) {
-  return inst.x > Layout.GUARD_EYE_X && host.x < Layout.GUARD_EYE_X
-}
-//
-// The plant on its floor past its fence nearest to it that has LEAVE_FOOD
-// at least (else the nearest past it at all); -1 for none.
-//
-function hostPast(inst) {
-  let best = -1
-  let fed = false
-  for (let i = 0; i < inst.hosts.length; i++) {
-    const host = inst.hosts[i]
-    if (host.perch || host.floor !== inst.floor || !canReach(inst, host) || isBarred(inst, host)) continue
-    const rich = host.food >= LEAVE_FOOD
-    const better = best < 0 || (rich && !fed) || (rich === fed && Math.abs(host.x - inst.x) < Math.abs(inst.hosts[best].x - inst.x))
-    better && (best = i, fed = rich)
-  }
-  return best
+  return (inst.x - eye) * (host.x - eye) < 0
 }
 function creepTo(inst, to) {
   inst.to = to
@@ -786,7 +568,7 @@ function creep(inst, dt) {
   const host = inst.hosts[inst.host]
   const dx = host.xs[inst.to] - host.xs[inst.at]
   const dy = host.ys[inst.to] - host.ys[inst.at]
-  inst.u = Math.min(1, inst.u + CREEP * paceOf(inst) * dt / (Math.hypot(dx, dy) || 1))
+  inst.u = Math.min(1, inst.u + CREEP * dt / (Math.hypot(dx, dy) || 1))
   inst.x = host.xs[inst.at] + dx * inst.u
   inst.y = host.ys[inst.at] + dy * inst.u
   heading(inst, dx, dy, dt)
@@ -796,14 +578,7 @@ function creep(inst, dt) {
   if (inst.leaving) return creepTo(inst, host.parent[inst.at])
   if (host.perch && inst.at < host.top) return creepTo(inst, inst.at + 1)
   inst.state = STATE.FEED
-  inst.rushing = false
   inst.wait = FEED_TIME + Math.random() * FEED_TIME_RANGE
-}
-//
-// How much faster than its own pace it goes now (see RUSH).
-//
-function paceOf(inst) {
-  return inst.rushing ? RUSH : 1
 }
 //
 // Along the floor to its new host's foot, then up onto it.
@@ -812,69 +587,12 @@ function walk(inst, dt) {
   const host = inst.hosts[inst.host]
   const floor = Habitat.get()[host.floor]
   const dx = host.x - inst.x
-  inst.x += Math.sign(dx) * Math.min(Math.abs(dx), WALK * paceOf(inst) * dt)
-  isAtBar(inst, host) && turnAtBar(inst)
+  inst.x += Math.sign(dx) * Math.min(Math.abs(dx), WALK * dt)
   inst.y = Habitat.topY(floor, inst.x) - WALK_LIFT
   heading(inst, dx, Habitat.slope(floor, inst.x) * dx, dt)
   if (Math.abs(dx) > ARRIVE) return
   inst.at = 0
   creepTo(inst, anyLinked(host, 0))
-}
-//
-// The way past the guarding stalk-eye shut, one going past it (a try:
-// see PROBE_CHANCE) gets no nearer its foot than BAR px — the eye takes it
-// on its way there; busy with other prey, or the aphid out of sight (it
-// moves in long steps then), it turns back there instead, as one thrown
-// back (its fence at the eye; on to a plant on its own side): none gets
-// by the eye while it sees.
-//
-function isAtBar(inst, host) {
-  const eye = Layout.GUARD_EYE_X
-  return !inst.way.open && inst.floor === guardFloor() && host.x < eye && inst.x <= eye + BAR
-}
-function turnAtBar(inst) {
-  inst.x = Layout.GUARD_EYE_X + BAR
-  inst.fence = fenceAt(Layout.GUARD_EYE_X, 1)
-  const to = hostPast(inst)
-  if (to < 0) return
-  inst.hosts[inst.host].sitters--
-  inst.host = to
-  inst.hosts[to].sitters++
-}
-function guardFloor() {
-  return Habitat.floorOf(Layout.STALK_EYES.find(eye => eye.guard).on)
-}
-//
-// Thrown off a stalk-eye: flying, tumbling, till it is down on its floor
-// again (see FLY_STEP); its legs held under it as it flies.
-//
-function fly(inst, dt, seen) {
-  for (let t = dt; t > 0 && inst.state === STATE.FLY; t -= FLY_STEP) flyStep(inst, Math.min(t, FLY_STEP))
-  seen ? carry(inst, dt, true) : (inst.placed = false)
-}
-function flyStep(inst, dt) {
-  const floor = Habitat.get()[inst.floor]
-  inst.vy += TOSS_G * dt
-  inst.x = Math.max(floor.x1, Math.min(floor.x2, inst.x + inst.vx * dt))
-  inst.y += inst.vy * dt
-  inst.angle += TUMBLE * Math.sign(inst.vx) * dt
-  const ground = Habitat.topY(floor, inst.x) - WALK_LIFT
-  inst.vy > 0 && inst.y >= ground && land(inst, ground)
-}
-//
-// Down on its floor after a throw it walks to a plant past its fence
-// (hostPast; none: on to the one it was going to), its body coming round
-// upright again as it goes (heading).
-//
-function land(inst, ground) {
-  const to = hostPast(inst)
-  inst.y = ground
-  inst.angle = Math.atan2(Math.sin(inst.angle), Math.cos(inst.angle))
-  inst.state = STATE.WALK
-  if (to < 0) return
-  inst.hosts[inst.host].sitters--
-  inst.host = to
-  inst.hosts[to].sitters++
 }
 //
 // The body turns toward the way it goes (never past its host's tilt:
@@ -891,8 +609,7 @@ function heading(inst, dx, dy, dt) {
 }
 //
 // The legs under a body in sight: set down afresh when it comes into
-// sight (and every frame of a throw: under it in the air), carried on
-// while it moves.
+// sight, carried on while it moves.
 //
 function carry(inst, dt, moving) {
   const pose = inst.pose
@@ -901,10 +618,10 @@ function carry(inst, dt, moving) {
   pose.fx = Math.cos(inst.angle) * (inst.mirrored ? -1 : 1)
   pose.fy = Math.sin(inst.angle)
   pose.side = inst.mirrored ? -1 : 1
-  pose.speed = (inst.state === STATE.WALK ? WALK : CREEP) * paceOf(inst)
+  pose.speed = inst.state === STATE.WALK ? WALK : CREEP
   pose.rays = inst.state === STATE.WALK
   if (inst.placed && !moving) return
-  inst.placed && inst.state !== STATE.FLY ? Legs.onUpdate(inst.legs, pose, dt) : Legs.place(inst.legs, pose)
+  inst.placed ? Legs.onUpdate(inst.legs, pose, dt) : Legs.place(inst.legs, pose)
   inst.placed = true
 }
 function drawLegs(inst, k, parts, from, to, far, opacity) {

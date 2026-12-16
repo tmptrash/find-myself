@@ -241,10 +241,8 @@ export function paint(ctx, net, inks, ox, oy, look = PLAIN) {
 }
 //
 // An eye's root ends flat at its top point, nothing of its round end left
-// over it (cut away after it is painted): the stalk standing on it glows
-// in the dark from that very line on up (TOP_IN px over its foot), and a
-// round end run on into the stalk glowed twice there — a bright seam
-// across the foot. In the light the stalk's foot covers the cut.
+// over it (cut away after it is painted): the stalk stands on it from that
+// very line on up (TOP_IN px over its foot), and its foot covers the cut.
 //
 function trimTop(ctx, pts, ox, oy) {
   const half = pts[1].w * HALF + CONTOUR

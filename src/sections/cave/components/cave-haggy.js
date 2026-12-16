@@ -80,7 +80,8 @@ const EAT = SENSE.eat
 export const MOOD = { EXPLORE: 'explore', STALK: 'stalk', INVESTIGATE: 'investigate' }
 const MOOD_CFG = { [MOOD.EXPLORE]: C.explore, [MOOD.STALK]: C.stalk, [MOOD.INVESTIGATE]: C.investigate }
 //
-// Hunting while the level says it rushes (rush: the hero in its dark), it
+// Hunting while the level says it rushes (rush: the hero in its stretch
+// of the corridor), it
 // goes at C.rush's gait instead of C.stalk's — as fast as he runs: at its
 // hunting pace he ran by under it and away before it ever came near — and
 // minds nothing but the prey it takes always (it took a newt on its way,
@@ -104,15 +105,6 @@ const FIRST_RANK = -2
 const KEPT_RANK = -1
 const HOOK_OUT = 40
 //
-// Its shadow in the dark (shadesOf: a capsule a part, for the level's
-// dark): its head — a stroke along its tilt, as round as it is tall — and
-// each limb from its root as drawn to SHADE_HAND of its hand's length
-// past the wrist, as thick as the limb is at its middle: two strokes,
-// bent at its middle (always two: one stroke for a nearly straight limb
-// made its shadow jump as it bent past the line).
-//
-const SHADE_HAND = 0.6
-//
 // Poles (ctx.poles: the stalk-eyes' stalks as they stand this frame): a
 // hand due to step takes hold of one it can reach rather than of the
 // ground (a stalk-eye on a steep mound stands far over where the hands
@@ -126,10 +118,6 @@ const SHADE_HAND = 0.6
 //
 const POLE_FROM = 0.3
 const POLE_TO = 0.75
-/**
- * How many parts its shadow has at the most (see shadesOf).
- */
-export const SHADE_PARTS = 1 + ANAT.keep.length * 2
 //
 // A limb: SEGS pieces; a hold may be HOLD_REACH px from the shoulder when
 // taken and ANCHOR_SLACK of the limb's length before it is let go, never
@@ -840,27 +828,6 @@ export function isEating(inst) {
 }
 
 /**
- * Its body for the dark's shadows as it is drawn this frame (see
- * SHADE_HAND), written to `out` from its start: a capsule a part — none
- * with a foot: it climbs walls and ceilings as it walks floors, so its
- * shadow falls on the wall behind it, as that of a thing in the air; how
- * many (none while it is out of sight: its pose is not laid then).
- * @param {Object} inst - Climber instance
- * @param {Array<{ax: number, ay: number, bx: number, by: number, r: number}>} out - SHADE_PARTS of them, written
- * @returns {number} How many parts are written
- */
-export function shadesOf(inst, out) {
-  if (!inst.visible) return 0
-  const p = inst.pose
-  const long = Math.max(0, HEAD.rx - HEAD.ry)
-  const dx = Math.cos(p.tilt) * long
-  const dy = Math.sin(p.tilt) * long
-  let n = layShade(out, 0, p.x - dx, p.y - dy, p.x + dx, p.y + dy, HEAD.ry)
-  for (let i = 0; i < inst.arms.length; i++) n = limbShades(inst, inst.arms[i], out, n)
-  return n
-}
-
-/**
  * Every one of the climber's hands (its limbs' ends), told to `visit`
  * with its limb (the same object every frame) and where it is.
  * @param {Object} inst - Climber instance
@@ -893,27 +860,6 @@ export function nearestTo(inst, to, out) {
     }
   }
   return out
-}
-//
-// A limb's parts of its shadow written to out from n (see SHADE_HAND):
-// from its drawn root to its chain's middle point, from there to its
-// hand's end; how many are written then.
-//
-function limbShades(inst, arm, out, n) {
-  const { nx, ny, d } = arm
-  const mid = Math.floor(SEGS * HALF)
-  const hand = (inst.hand.palm + inst.hand.finger) * SHADE_HAND
-  const r = Look.widthAt(arm, HALF)
-  return layShade(out, layShade(out, n, nx[0], ny[0], nx[mid], ny[mid], r), nx[mid], ny[mid], d.wx + d.ax * hand, d.wy + d.ay * hand, r)
-}
-function layShade(out, n, ax, ay, bx, by, r) {
-  const part = out[n]
-  part.ax = ax
-  part.ay = ay
-  part.bx = bx
-  part.by = by
-  part.r = r
-  return n + 1
 }
 //
 // The hand that holds its meal, round the prey (a mouthful is drawn in
@@ -3126,9 +3072,9 @@ function moodCfg(inst) {
 // will be in STRIKE_TIME s: close by, what it hunts is any prey, not only
 // the one it stalks — else at the spot it stalks. Fed, only at prey it
 // takes always. Prey it feels wherever it is (prey.felt: the hero in its
-// dark) it strikes at with a holding hand too, letting go (while enough
-// others hold): going, most of its hands hold on, and the hero ran by
-// under it untouched — out of its dark he still may.
+// stretch of the corridor) it strikes at with a holding hand too, letting
+// go (while enough others hold): going, most of its hands hold on, and the
+// hero ran by under it untouched — out of that stretch he still may.
 //
 function strikeHunting(inst) {
   const j = preyInReach(inst, inst.time < inst.fedUntil)

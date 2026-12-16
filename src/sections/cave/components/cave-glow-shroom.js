@@ -15,11 +15,9 @@ import * as Layout from '../utils/cave-layout.js'
 // stems reach down to the ground under each, longer on the low side, its
 // caps level — none of it over a gap. Baked once per live k for each spot
 // (BAKE_OVER times its size, grained with its own seed, smoothly sampled:
-// a texture of its own). Over the dark a soft glow round their caps
-// (CAP_UP of its height over its foot, HALO px round, HALO_ALPHA,
-// breathing BREATH of that at BREATH_HZ) shows them lit by themselves;
-// the light they give the prong (cave-dark.js) is a lamp at their caps
-// REACH px round, POWER strong, flickering FLICKER of it.
+// a texture of its own). A soft glow round their caps (CAP_UP of its
+// height over its foot, HALO px round, HALO_ALPHA, breathing BREATH of
+// that at BREATH_HZ) shows them lit by themselves.
 //
 const PIECE = 'shroom4'
 const SPRITE = 'cave0-glow-shroom-v2'
@@ -32,10 +30,7 @@ const HALO = 34
 const HALO_ALPHA = 0.32
 const BREATH = 0.25
 const BREATH_HZ = 0.35
-const REACH = 360
-const POWER = 3.2
-const FLICKER = 0.06
-const C = CAVE_CFG.dark
+const C = CAVE_CFG.glows
 const TAU = Math.PI * 2
 const HALF = 0.5
 const bakedFor = new WeakMap()
@@ -73,16 +68,7 @@ export function create(k, spot = Layout.GLOW_SHROOM) {
 }
 
 /**
- * The lamp their caps are in the dark (see REACH, POWER, FLICKER).
- * @param {Object} inst - Glow shroom inst
- * @returns {{x: number, y: number, r: number, power: number, color: string, flicker: number}}
- */
-export function lightOf(inst) {
-  return { x: inst.x, y: inst.capY, r: REACH, power: POWER, color: C.shroom, flicker: FLICKER }
-}
-
-/**
- * Draws the mushrooms (in the world, in front of the slug, under the dark).
+ * Draws the mushrooms (in the world, in front of the slug).
  * @param {Object} inst - Glow shroom inst
  */
 export function onDraw(inst) {
@@ -90,7 +76,7 @@ export function onDraw(inst) {
 }
 
 /**
- * Draws the glow round their caps (over the dark).
+ * Draws the glow round their caps (over what stands in front of them).
  * @param {Object} inst - Glow shroom inst
  */
 export function onDrawGlow(inst) {

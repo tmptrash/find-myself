@@ -145,24 +145,21 @@ const WORM_REACH = 44
 // a burrow's mouth, down a slope —, it is bitten from above) (its head
 // end, then the torn end: it walks up to what is left of it for every
 // bite). A newt
-// fears the hero and runs from him (away from where he is beside it)
-// once it feels his tread. Once he is on its body
-// (any part of it in his box: HERO_HALF_W px either side of his middle,
-// HERO_TALL px up from his feet, TOUCH_PAD px round it), still or not: a
-// hungry newt (its stripe lit, cave-newt.js) forgets its fear and turns
-// on him as its best prey (WANT.hero); its nose on that box, it goes to
-// bite (HERO_BITE_UP px over his feet is where it aims) — as it does
-// when it turns on him at a touch: its mouth opens wide, its jaws snap
-// shut, and if it is on him still then (its nose, or any of it), the
-// hero dies;
-// a sated one runs from him and never touches him. Any newt out of its
-// burrow that would bite him (huntsHero: a pen's newt, a bold or a hungry
-// one) opens its mouth as he comes within GAPE_FROM px of its nose, the
-// nearer the wider, and shuts it as he goes — hunting him or not. A
-// woodlouse thrown on
-// its back within FLIP_HEAR px of a newt on its floor is known to it,
-// and draws it hungry or not (told.easy), afraid or not — the hero's
-// tread and, sated, his touch are no danger to it then (the climber still is: flippedNear): it rushes at it
+// always bites the hero (huntsHero: hungry or sated; not while he may not
+// be bitten, back from a death): his tread is no danger to it (a hungry
+// one goes to where it felt it), and once he is on its body (any part of
+// it in his box: HERO_HALF_W px either side of his middle, HERO_TALL px up
+// from his feet, TOUCH_PAD px round it) or near it (HERO_NEAR), still or
+// not, it turns on him as its best prey (WANT.hero); its nose on that box,
+// it goes to bite (HERO_BITE_UP px over his feet is where it aims): its
+// mouth opens wide, its jaws snap shut, and if it is on him still then
+// (its nose, or any of it), the hero dies. Out of its burrow it opens its
+// mouth as he comes within GAPE_FROM px of its nose, the nearer the wider,
+// and shuts it as he goes — hunting him or not. Only a woodlouse he throws
+// on its back draws it off him: one within FLIP_HEAR px of a newt on its
+// floor is known to it, and draws it hungry or not (told.easy), afraid or
+// not — the hero is nothing to it then (the climber still is a danger:
+// flippedNear): it rushes at it
 // (cave-newt.js RUSH) before anything else — the nearest such one, over
 // any other prey, the hero (on its body, or in a pen's newt's pen) too
 // (goForFlipped); a pen's newt runs out of its pen for it, along its
@@ -441,7 +438,7 @@ export function create(cfg) {
     onBite: cfg.onBite ?? null,
     onGnaw: cfg.onGnaw ?? null,
     onChew: cfg.onChew ?? null,
-    way: { open: Boolean(cfg.wayOpen), home: 0, keep: E.population.glowAphid.keep },
+    way: { open: Boolean(cfg.wayOpen) },
     arrive: { glowAphid: 0, worm: 0, louse: 0, blindNewt: 0, [NEWT_PEN_KEY]: 0, ...Object.fromEntries(Layout.LOUSE_PENS.map((pen, i) => [PEN_KEY + i, 0])) },
     pops: { ...E.population },
     shown: { glowAphid: true, worm: true, louse: true, blindNewt: true, runner: true, climber: true, ray: E.showGround },
@@ -501,7 +498,6 @@ export function onUpdate(inst, dt, now) {
   markBurrows(inst)
   gnawPit(inst, dt)
   tend(inst, dt)
-  inst.way.home = homeAphids(inst)
   for (let i = 0; i < inst.aphids.length; i++) runAphid(inst, inst.aphids[i], dt)
   for (let i = 0; i < inst.worms.length; i++) runWorm(inst, inst.worms[i], dt)
   for (let i = 0; i < inst.lice.length; i++) runLouse(inst, inst.lice[i], dt)
@@ -566,8 +562,7 @@ export function stakesDepth(inst, louse) {
 
 /**
  * Draws the surface its walkers' rays land on, across the level, when it
- * is to be shown (the layers panel's red line; over everything, the dark
- * too).
+ * is to be shown (the layers panel's red line, over everything).
  * @param {Object} inst - The world
  * @param {{left: number, top: number, right: number, bottom: number}} view - World rect in sight
  */
@@ -631,9 +626,8 @@ export function onDrawBlood(inst, view) {
 }
 
 /**
- * The guarding stalk-eye is blind: the way past it is open — the aphids
- * creep on past it to the plants on its other side (cave-aphid.js
- * DRIFT_PAST).
+ * The guarding stalk-eye is blind: the way past it is open (the newts and
+ * the woodlice go by it from then on).
  * @param {Object} inst - The world
  */
 export function openWay(inst) {
@@ -928,39 +922,6 @@ export function newtTouching(inst, of, touches, r, except, box = null) {
     }
   }
   return null
-}
-
-/**
- * The nearest aphid (one the layers panel shows) within r px of a point
- * that walks on its floor toward a host past that point the way `side`
- * bars (cave-aphid.js isGoingPast): what a stalk-eye guarding a way takes.
- * @param {Object} inst - The world
- * @param {number} x - World X of the stalk-eye's foot
- * @param {number} y - World Y of the stalk-eye's foot
- * @param {number} r - Px
- * @param {number} side - The side it bars (-1: left, 1: right)
- * @returns {Object|null} The aphid, null: none
- */
-export function aphidNear(inst, x, y, r, side) {
-  let best = null
-  let near = r
-  for (let i = 0; i < inst.aphids.length && inst.shown.glowAphid; i++) {
-    const aphid = inst.aphids[i]
-    if (!Aphid.isGoingPast(aphid, x, side)) continue
-    const d = Math.hypot(aphid.x - x, aphid.y - y)
-    d <= near && (near = d, best = aphid)
-  }
-  return best
-}
-
-/**
- * Whether an animal is one of the world's aphids.
- * @param {Object} inst - The world
- * @param {Object} animal - Any animal
- * @returns {boolean}
- */
-export function isAphid(inst, animal) {
-  return inst.aphids.includes(animal)
 }
 
 /**
@@ -1332,11 +1293,11 @@ function addSlots(inst) {
 }
 //
 // The animals put back where they were kept (keep) — each that still fits
-// the world as it is now (its host and point, isKeptHost; its net and
-// chamber, its floor, its burrow free).
+// the world as it is now (its host in the aphids' home: isAphidHome; its
+// net and chamber, its floor, its burrow free).
 //
 function settleKept(inst, kept) {
-  for (const was of kept.aphids ?? []) isKeptHost(inst, inst.hosts[was.host]) && placeAphid(inst, was.host, true, was.at)
+  for (const was of kept.aphids ?? []) isAphidHome(inst.hosts[was.host]) && placeAphid(inst, was.host, true, was.at)
   for (const was of kept.worms ?? []) isChamberOf(inst.nets[was.net], was.at) && placeWorm(inst, was.net, was.at)
   for (const was of kept.lice ?? []) keptOnFloor(inst, was) && placeLouse(inst, slotFor(inst, true), { ...was, pen: Layout.LOUSE_PENS[was.pen] })
   for (const was of kept.newts ?? []) keptOnFloor(inst, was) && placeNewt(inst, slotFor(inst, false), { ...was, pen: was.pen ? Layout.NEWT_PEN : null })
@@ -1399,17 +1360,10 @@ function freeSlot(inst, louse) {
 }
 //
 // An aphid on the host that has the most food for the fewest sitters, in
-// the aphids' home (Layout.APHID_HOME) — or, the way past the guarding
-// stalk-eye open and the home keeping its share (`way.keep`), in the
-// glade past it, where they live then: those the newts eat there are
-// made up for there (grown at home alone, each had the whole way to
-// creep, and the glade stayed bare of them). False when no host can
-// take one.
+// the aphids' home (Layout.APHID_HOME). False when no host can take one.
 //
 function addAphid(inst, grown) {
-  const past = inst.way.open && homeAphids(inst) >= inst.way.keep
-  const glade = past ? bestHost(inst, Aphid.isGladeHost) : -1
-  const best = glade >= 0 ? glade : bestHost(inst, isAphidHome)
+  const best = bestHost(inst, isAphidHome)
   if (best < 0) return false
   return placeAphid(inst, best, grown)
 }
@@ -1431,8 +1385,7 @@ function bestHost(inst, fits) {
 //
 // The aphids the world starts with, `count` of them spread evenly along
 // their home from its first plant to its last: each on the plant nearest
-// its even share of the way that has none yet — the stretch lit by them
-// the same all over.
+// its even share of the way that has none yet — spread the same all over.
 //
 function spreadAphids(inst, count) {
   const homes = []
@@ -1458,14 +1411,6 @@ function nearestFree(inst, homes, x) {
   }
   return near < Infinity ? best : homes.reduce((a, b) => (Math.abs(inst.hosts[b].x - x) < Math.abs(inst.hosts[a].x - x) ? b : a))
 }
-//
-// A saved host index can point to a different plant after a layout change.
-// Opening the way lets aphids spread along the passage, never down to the
-// stakes on the floor below.
-//
-function isKeptHost(inst, host) {
-  return inst.way.open ? isAphidFloor(host) : isAphidHome(host)
-}
 function isAphidFloor(host) {
   return Boolean(host) && host.floor === Habitat.floorOf(Layout.APHID_HOME.on)
 }
@@ -1473,7 +1418,7 @@ function isAphidHome(host) {
   return isAphidFloor(host) && host.x >= Layout.APHID_HOME.x1 && host.x <= Layout.APHID_HOME.x2
 }
 function placeAphid(inst, host, grown, at) {
-  const aphid = Aphid.create({ hosts: inst.hosts, host, parts: inst.parts, grown, at, way: inst.way })
+  const aphid = Aphid.create({ hosts: inst.hosts, host, parts: inst.parts, grown, at })
   aphid.thinkAt = inst.time + Math.random() * THINK.aphid[1]
   aphid.thoughtAt = inst.time
   inst.aphids.push(aphid)
@@ -1879,15 +1824,6 @@ function stride(animal, dt, seen, thought) {
   animal.lag = 0
   return all
 }
-//
-// How many aphids live on their home's side of the guarding stalk-eye
-// (the way past it open, `way.keep` of them stay there: cave-aphid.js).
-//
-function homeAphids(inst) {
-  let n = 0
-  for (let i = 0; i < inst.aphids.length; i++) inst.aphids[i].live && Aphid.isAtHome(inst.aphids[i]) && n++
-  return n
-}
 function runAphid(inst, aphid, dt) {
   const seen = isSeen(inst, aphid.x, aphid.y)
   const since = due(inst, aphid, THINK.aphid, seen)
@@ -2048,10 +1984,10 @@ function runNewt(inst, newt, dt) {
   move > 0 && Newt.onUpdate(newt, move, inst, seen)
   newt.tear && tearOn(inst, newt, dt)
   Newt.isAbout(newt) && newt.run < 0 && nudgeBalls(inst, newt)
-  const hunts = Newt.isAbout(newt) && huntsHero(inst, newt)
+  const hunts = Newt.isAbout(newt) && huntsHero(inst)
   hunts && gapeAtHero(inst, newt)
   hunts && newt.heroPrey && Newt.isHunting(newt) && noseOnHero(inst, newt) && Newt.startBite(newt)
-  Newt.snapped(newt) && newt.heroPrey && huntsHero(inst, newt) && (noseOnHero(inst, newt) || touchesHero(inst, newt)) && biteHero(inst, newt)
+  Newt.snapped(newt) && newt.heroPrey && huntsHero(inst) && (noseOnHero(inst, newt) || touchesHero(inst, newt)) && biteHero(inst, newt)
   newt.chase && chaseRunner(inst, newt)
   Newt.chewed(newt) && Newt.holding(newt) && inst.onCrunch?.(newt.x, newt.y, CHEW_CRUNCH)
   seen && inst.shown.blindNewt && Newt.heardStep(newt, inst.time) && inst.onStep?.(newt.x, newt.y, newt.speed)
@@ -2159,12 +2095,11 @@ function mindsHero(inst) {
   return inst.shown.blindNewt && inst.hero.live
 }
 //
-// Whether a newt may bite the hero now: it minds him, it is hungry (a
-// pen's newt or a bold one — its temper, cave-newt.js — hungry or not),
-// and he may be bitten (not safe after coming back from a death).
+// Whether a newt may bite the hero now: it minds him, and he may be
+// bitten (not safe after coming back from a death) — hungry or not.
 //
-function huntsHero(inst, newt) {
-  return mindsHero(inst) && (Boolean(newt.pen) || newt.bold || Newt.isHungry(newt)) && inst.hero.prey
+function huntsHero(inst) {
+  return mindsHero(inst) && inst.hero.prey
 }
 //
 // A step or a landing of the hero's at x on a floor (its index): by the
@@ -2191,34 +2126,26 @@ function guardAgainst(inst, newt, told) {
   tellHero(inst, newt, told)
 }
 //
-// The hero on a newt's body: hungry, it turns on him to
-// bite him (its fear gone: told.contact); sated, it runs from him (with
-// a woodlouse on its back near by it heeds him not: goForFlipped).
-// Whether he is on it and it heeds him.
+// The hero on a newt's body: it turns on him to bite him, hungry or not
+// (told.contact; with a woodlouse on its back near by it heeds him not:
+// goForFlipped). Whether he is on it and it heeds him.
 //
 function heroOnIt(inst, newt, told) {
-  if (!mindsHero(inst) || !touchesHero(inst, newt)) return false
-  if (!huntsHero(inst, newt)) return fearHero(told, inst.hero.x)
+  if (!huntsHero(inst) || !touchesHero(inst, newt)) return false
   told.contact = true
   tellHero(inst, newt, told)
   return true
 }
 //
 // The hero close by a newt out of a pen (within HERO_NEAR px of it, on
-// its floor) — keeping still or not: one that bites him (huntsHero)
-// turns on him; any other runs from him. Whether he is near it.
+// its floor) — keeping still or not: it turns on him. Whether he is near
+// it and it heeds him.
 //
 function heroNear(inst, newt, told) {
   const hero = inst.hero
-  if (!mindsHero(inst) || newt.pen || hero.floor !== newt.floor || Math.hypot(hero.x - newt.x, hero.feet - newt.y) > HERO_NEAR) return false
-  if (!huntsHero(inst, newt)) return fearHero(told, hero.x)
+  if (!huntsHero(inst) || newt.pen || hero.floor !== newt.floor || Math.hypot(hero.x - newt.x, hero.feet - newt.y) > HERO_NEAR) return false
   told.contact = true
   tellHero(inst, newt, told)
-  return true
-}
-function fearHero(told, x) {
-  told.danger = true
-  told.dangerX = x
   return true
 }
 //
@@ -2268,9 +2195,8 @@ function tellHero(inst, newt, told) {
 function feelFor(inst, newt, told) {
   const flipped = flippedNear(inst, newt)
   if (flipped) return goForFlipped(inst, newt, told, flipped)
-  if (told.call && huntsHero(inst, newt)) return guardAgainst(inst, newt, told)
-  if (heroOnIt(inst, newt, told) && told.danger) return
-  if (heroNear(inst, newt, told) && told.danger) return
+  if (told.call && huntsHero(inst)) return guardAgainst(inst, newt, told)
+  heroOnIt(inst, newt, told) || heroNear(inst, newt, told)
   for (let i = 0; i < inst.lice.length; i++) {
     const louse = inst.lice[i]
     if (!inst.shown.louse || !Woodlouse.isAbout(louse)) continue
@@ -2302,19 +2228,17 @@ function feelFor(inst, newt, told) {
 //
 function goForFlipped(inst, newt, told, louse) {
   spotLouse(inst, told, newt, louse, true)
-  feltDanger(inst, newt, told, true)
+  feltDanger(inst, newt, told)
 }
 //
 // What a newt feels through the ground since it last felt (inst.felt):
-// the hero's tread (one it minds; not while it is `bold`: easy prey lies
-// by it; never for a pen's newt), or the climber's hand hard enough, is
-// danger. Whether anything shook.
+// the climber's hand hard enough is danger (the hero's tread never is: it
+// hunts him). Whether anything shook.
 //
-function feltDanger(inst, newt, told, bold = false) {
+function feltDanger(inst, newt, told) {
   const shaken = Sense.felt(inst.tremors, inst.time, newt.floor, newt.x, newt.feltAt, FEEL, Sense.SRC.NEWT, inst.felt)
   newt.feltAt = inst.time
-  const hero = !bold && !newt.pen && inst.felt.src === Sense.SRC.HERO && mindsHero(inst)
-  if (!shaken || !(hero || (inst.felt.src === Sense.SRC.BEAST && inst.felt.power >= FEEL_BEAST))) return shaken
+  if (!shaken || inst.felt.src !== Sense.SRC.BEAST || inst.felt.power < FEEL_BEAST) return shaken
   told.danger = true
   told.dangerX = inst.felt.x
   return shaken

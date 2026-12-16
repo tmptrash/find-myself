@@ -243,7 +243,6 @@ const TAU = Math.PI * 2
 const HALF = 0.5
 const DEG = 180 / Math.PI
 const MODE = { WALK: 'walk', PAUSE: 'pause', SQUAT: 'squat', AIR: 'air' }
-const FLOOR_DOWN = 0.7
 const HIPS = LEGS.map(leg => toFrame(leg.hip))
 const WING_AT = toFrame(WING_ROOT)
 const FEELER_AT = toFrame(FEELER_ROOT)
@@ -423,16 +422,6 @@ export function isFlapping(inst) {
 }
 
 /**
- * Whether it stands on a floor now (not in the air, nor on a wall or a
- * ceiling: its down within FLOOR_DOWN of straight down).
- * @param {Object} inst - Hopper inst
- * @returns {boolean}
- */
-export function standsOnFloor(inst) {
-  return inst.mode !== MODE.AIR && inst.gy >= FLOOR_DOWN
-}
-
-/**
  * Draws it, near the view.
  * @param {Object} inst - Grasshopper inst
  * @param {{left: number, top: number, right: number, bottom: number}} view - Visible world rect
@@ -440,19 +429,6 @@ export function standsOnFloor(inst) {
 export function onDraw(inst, view) {
   if (inst.gone || inst.x < view.left - VIEW_PAD || inst.x > view.right + VIEW_PAD || inst.y < view.top - VIEW_PAD || inst.y > view.bottom + VIEW_PAD) return
   drawParts(inst, UNIT)
-}
-
-/**
- * Draws it again, faintly: its own glow over the dark (the level's pass
- * over the dark; it lights nothing round it).
- * @param {Object} inst - Grasshopper inst
- * @param {{left: number, top: number, right: number, bottom: number}} view - Visible world rect
- * @param {number} share - How bright (0 … 1)
- */
-export function onDrawGlow(inst, view, share) {
-  Parts.fade(inst.parts, share)
-  onDraw(inst, view)
-  Parts.fade(inst.parts, 1)
 }
 
 /**

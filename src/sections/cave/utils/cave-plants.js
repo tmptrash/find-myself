@@ -646,10 +646,8 @@ function tipOf(pl) {
 // edge falling away under its foot by GARDEN_LEFT_DIP of its height at the
 // most), behind the big stones there too (their foot hidden by them), as
 // near the stalk-eye as the kit's small greenery grows (`kit`, see CLEAR).
-// And on down the corridor from there, as far as the aphids go once the
-// way is open (Layout.APHID_REACH_X): one every GARDEN_FAR_GAP..+RANGE px
-// where none stands yet — few, but never farther apart than an aphid goes
-// from one to the next.
+// And on down the corridor from there (to Layout.GARDEN_LEFT_X): one every
+// GARDEN_FAR_GAP..+RANGE px where none stands yet — few.
 // Its own draw: the rest of the cave's greenery stays as it was; sized
 // down under the hall's floor as the corridors' plants are.
 //
@@ -662,7 +660,7 @@ function gardenOf(all) {
   const spans = [
     { x1: Layout.APHID_HOME.x1, x2: Layout.POCKET_POOL.x1, gap: GARDEN_GAP, range: GARDEN_GAP_RANGE, tilt: GARDEN_TILT, dip: DIP_SHARE, kit: false, rocks: true, mouth: GARDEN_MOUTH_CLEAR },
     { x1: GARDEN_LEFT_FROM, x2: Layout.GUARD_EYE_X - GARDEN_LEFT_CLEAR, gap: GARDEN_LEFT_GAP, range: GARDEN_LEFT_GAP_RANGE, tilt: GARDEN_LEFT_TILT, dip: GARDEN_LEFT_DIP, kit: true, rocks: false },
-    { x1: Layout.APHID_REACH_X, x2: GARDEN_LEFT_FROM, gap: GARDEN_FAR_GAP, range: GARDEN_FAR_GAP_RANGE, tilt: GARDEN_LEFT_TILT, dip: GARDEN_LEFT_DIP, kit: true, rocks: false }
+    { x1: Layout.GARDEN_LEFT_X, x2: GARDEN_LEFT_FROM, gap: GARDEN_FAR_GAP, range: GARDEN_FAR_GAP_RANGE, tilt: GARDEN_LEFT_TILT, dip: GARDEN_LEFT_DIP, kit: true, rocks: false }
   ]
   spans.forEach(span => plantSpan(rng, all, out, p, stones, ground, span))
   return out

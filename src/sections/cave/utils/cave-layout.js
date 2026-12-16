@@ -357,12 +357,12 @@ const DEPTHS_TOP = [...DEPTHS_SLOPE, [PIT.x1, 2800], [PIT.x1 + 120, 2806], [PIT.
 // come up out of it. A foot of the hero in it scares him — he walks its
 // bed trembling — and kept in it he breaks into his fireflies (he comes
 // back on the left bank at backX). Its bed lies GLOW_POOL_DEEPEST px
-// under its surface at the most. A woodlouse rolled into it glows from then — his lamp for
-// the dark past it — and walks its bed out to its left bank (`out` px
+// under its surface at the most. A woodlouse rolled into it glows from then
+// and walks its bed out to its left bank (`out` px
 // past x1: cave-woodlouse.js), into `keepL`; only one shoved on out of it
 // by its right bank (a row of balls pushed through it) is out on that
-// side, and keeps to it from then on (`keep`: one rolled on into the
-// dark, among the stakes, crawls back there). Over its right part a
+// side, and keeps to it from then on (`keep`: one rolled on among the
+// stakes crawls back there). Over its right part a
 // drop falls into it now and then from the ceiling's small stalactite
 // (DRIP: the stalactite's tip at x, its soil the passage's underside).
 //
@@ -473,8 +473,7 @@ export const PLATFORMS = [
 // chamber's one on the crest of its slope under the prong's tip
 // (GUARD_EYE_X) guards the way into the corridor (`guard`: the side it
 // keeps — everything it seizes it throws over there, the hero too),
-// never dozing, the aphids walking by to the other side its prey too —
-// only while it holds other prey may he slip by it; the slug falling off
+// never dozing — only while it holds other prey may he slip by it; the slug falling off
 // the prong's end onto its eye blinds it for good (`slug`); one on the
 // tongue's root by
 // the hall's end, asleep till he wakes it (`sleeps`) and woken only by
@@ -508,30 +507,20 @@ export const THORN_SHOOTERS = [
 //
 export const CORRIDOR_LEFT_END = { on: 'passage', x: SHAFT_X }
 //
-// Till the aphids come by the chamber's stalk-eye into the corridor and
-// light it (cave-level.js: its dark lifted HAGGY_FREE), the climber keeps
-// to the corridor between the left thorn shooter and that stalk-eye's
-// mound (cave-haggy.js keepWithin), from over its ceiling down to its
-// floor: all of the dark between the thorn shooters is its (penned from
-// the right one on, it never came there, and the hero ran through it).
+// The climber keeps to the corridor between the left thorn shooter and the
+// chamber's stalk-eye's mound (cave-haggy.js keepWithin), from over its
+// ceiling down to its floor (penned from the right thorn shooter on, it
+// never came there, and the hero ran through it).
 //
 export const HAGGY_PEN = { x1: THORN_SHOOTERS[0].x, x2: GUARD_EYE_X, y1: 1250, y2: 2000 }
 //
-// The dark corridor past the chamber's stalk-eye (to the corridor's left
-// end, from over its ceiling down to its floor): killed in it, the hero
-// comes back by that stalk-eye's mound on the corridor's side of it, `x`
-// on its floor — where the aphids come over from the chamber light him
-// (cave-level.js).
+// The climber's own stretch of the corridor: in its pen from the left
+// thorn shooter to HAGGY_ZONE_SHORT px short of the chamber's stalk-eye —
+// it feels the hero anywhere in there and rushes at him (cave-level.js);
+// by the mound he is out of it.
 //
-export const DARK_CORRIDOR = { x1: 0, x2: GUARD_EYE_X, y1: 1250, y2: 2050, comebackX: GUARD_EYE_X - 200, on: 'passage' }
-//
-// The climber's own dark: in its pen from the left thorn shooter to
-// HAGGY_DARK_SPARE px short of where the hero comes back by the mound —
-// while the corridor is dark it feels him anywhere in there and rushes at
-// him (cave-level.js); by the mound he may wait for the aphids' light.
-//
-const HAGGY_DARK_SPARE = 120
-export const HAGGY_DARK = { x1: HAGGY_PEN.x1, x2: DARK_CORRIDOR.comebackX - HAGGY_DARK_SPARE, y1: HAGGY_PEN.y1, y2: HAGGY_PEN.y2 }
+const HAGGY_ZONE_SHORT = 320
+export const HAGGY_ZONE = { x1: HAGGY_PEN.x1, x2: GUARD_EYE_X - HAGGY_ZONE_SHORT, y1: HAGGY_PEN.y1, y2: HAGGY_PEN.y2 }
 //
 // The woodlice's pens (cave-eco.js): in each, `count` woodlice live,
 // crawl to and fro along it and never go past its ends — nor up a wall.
@@ -564,106 +553,16 @@ export const LOUSE_PENS = [
 export const NEWT_PEN = { on: 'passage', x1: 3260, x2: 3860, count: 1 }
 //
 // Where the aphids live (cave-eco.js: a newcomer grows on a plant only
-// here): the chamber right of its stalk-eye, by the light they give — on
-// the chamber's own floor (`on`: the depths' dark hall lies under it, the
+// here): the chamber right of its stalk-eye — on the chamber's own floor (`on`: the depths' dark hall lies under it, the
 // plants down there are none of theirs).
 //
 export const APHID_HOME = { on: 'passage', x1: GUARD_EYE_X + 80, x2: WORLD_W }
 //
-// How far left they go once the way past that stalk-eye is open (the slug
-// fallen on its head): all the way to the corridor's left thorn shooter
-// and APHID_PAST px on past it (cave-aphid.js; cave-plants.js grows them
-// plants to feed on up to there) — they spread out away from the far end
-// of their reach, so with that end right at the shooter none came to the
-// plants by it.
+// How far down the corridor its plants grow (cave-plants.js): to its left
+// thorn shooter and GARDEN_PAST px on past it.
 //
-const APHID_PAST = 160
-export const APHID_REACH_X = THORN_SHOOTERS[0].x - APHID_PAST
-//
-// The dark (cave-dark.js, src/utils/darkness.js), all of it lit only by
-// what glows there: its outline (world [x, y], a shape of its own — never
-// the soil's: its points read off the soil as drawn), its edge feathered
-// `feather` px on its light side and `featherIn` px on into the dark (half
-// the dark on the edge, coming on slowly past it):
-// - along the lake hall's floor HALL_SINK px under it (its face lit) from
-//   the tongue — the longest ledge going right from the lake — over to the
-//   lake (HALL_FLOOR: that floor's face as drawn, left to right), then down
-//   round the lake's bank by its stones, under the hollow in the bank and
-//   along its bed, RIM_UNDER px out in the soil all the way (LAKE_RIM_PTS:
-//   the water's edge, right bank down and the bed to the left; moved out
-//   from the lake, easing in over its first RIM_EASE points — on the edge
-//   itself the dark's soft side lay over the bed and the hollows' stones),
-//   and on to the world's left edge as far under the left hollow, bending
-//   up as it nears the edge (LEFT_BEND: up under the hall's left end, never
-//   a level line run off the screen) — over the corridor its ceiling's
-//   soil dark up to there;
-// - along the tongue's top TONGUE_SINK px under it out to its tip, and
-//   from the tip's cliff at that depth to the world's right edge;
-// - down the right edge to the world's bottom and left along it to under
-//   the glowing pool's far bank — the depths past that pool (8, 9) dark
-//   from floor to ceiling, the soil under the chamber with them —, up
-//   from there through the depths' air just past the pool (DEPTHS_RIM:
-//   the dark's soft edge stands across the passage there, the pool and
-//   all left of it in the light), and along the corridor's floor slab's
-//   underside (SLAB_UNDER,
-//   right to left: the ceiling of the hollows under it — all of the slab
-//   dark) to the corridor's left end, where the way down leaves the dark,
-//   down-left from there off the world's left edge (SHAFT_OUT).
-// Round the upper lake (`lake`: its middle; the halo of the map's rect,
-// over the tongue and on every side of it) all dark within `full` px of
-// it, none past `edge`, eased between — the tongue's floor the darker the
-// farther right along it —, but only under `line`: the hall floor's rise
-// (its last HALL_RISE_PTS points' face, HALL_SINK px under it) carried on
-// straight from the floor's end up to the right, all dark under it, to
-// RISE_TO_X, where it meets the edge of the light under the lake (that
-// edge the dark's on from there) — the chamber's air over it in the
-// light. Left of `deepFrom` — the corridor past the chamber's stalk-eye on
-// its mound — it deepens on to `deep`; and under the chamber (lower than
-// `pastPool.y`) past the glowing pool it deepens from `pastPool.x1` on to
-// `pastPool.x2`: the passage and the stakes' hall as dark as the dark
-// gets (their hanging rocks unseen till something lights them). The rect
-// its map covers: x1 … x2, y1 … y2 (up over the world's top: the upper
-// lake's).
-//
-const TONGUE_SINK = 60
-const HALL_SINK = 40
-const HALL_FLOOR = [[2160, 815], [2200, 802], [2240, 799], [2280, 795], [2340, 783], [2400, 764], [2460, 742], [2520, 720], [2580, 691], [2640, 667], [2700, 639], [2760, 616], [2820, 597], [2880, 578]]
-const HALL_RISE_PTS = 7
-const HALL_RISE = [HALL_FLOOR[HALL_FLOOR.length - HALL_RISE_PTS], HALL_FLOOR[HALL_FLOOR.length - 1]].map(([x, y]) => [x, y + HALL_SINK])
-const RISE_TO_X = 3585
-const RISE_TO = [RISE_TO_X, HALL_RISE[1][1] + (RISE_TO_X - HALL_RISE[1][0]) * (HALL_RISE[1][1] - HALL_RISE[0][1]) / (HALL_RISE[1][0] - HALL_RISE[0][0])]
-const LAKE_RIM_PTS = [[2140, 862], [2169, 880], [2220, 900], [2247, 920], [2262, 940], [2268, 960], [2267, 980], [2259, 1000], [2241, 1020], [2210, 1040], [2144, 1060], [2067, 1080], [2043, 1100], [1987, 1120], [1920, 1144], [1840, 1150], [1760, 1154], [1640, 1147], [1540, 1140], [1440, 1148], [1360, 1151], [1220, 1142], [1100, 1148], [1040, 1141], [980, 1128], [940, 1115], [900, 1086]]
-const LEFT_BEND = [[640, 1142], [420, 1134], [260, 1100], [150, 1050], [70, 992], [10, 935], [-60, 880]]
-const RIM_UNDER = 50
-const RIM_EASE = 3
-const SLAB_UNDER = [[2500, 2282], [2300, 2260], [2200, 2200], [2100, 2196], [2000, 2175], [1900, 2165], [1800, 2179], [1700, 2202], [1600, 2208], [1500, 2183], [1400, 2167], [1300, 2148], [1200, 2166], [1100, 2183], [1000, 2185], [900, 2157], [800, 2148], [750, 2124], [700, 2082], [650, 2057], [600, 2035], [550, 2005], [500, 1991], [450, 1974], [400, 1952], [340, 1935]]
-const SHAFT_OUT = [[300, 1950], [240, 2010], [170, 2110], [80, 2260], [-60, 2480]]
-const DEPTHS_RIM = [[2557, 2300], [2640, 2350], [2678, 2440], [2692, 2560], [2696, 2700], [2696, 2850]]
-export const DARK = {
-  x1: -64,
-  x2: WORLD_W + 160,
-  y1: -100,
-  y2: WORLD_H + 200,
-  outline: [
-    [WORLD_W + 64, TONGUE_TOP[TONGUE_TOP.length - 1][1] + TONGUE_SINK],
-    ...TONGUE_TOP.filter(([x]) => x > HALL_FLOOR[HALL_FLOOR.length - 1][0]).reverse().map(([x, y]) => [x, y + TONGUE_SINK]),
-    ...HALL_FLOOR.slice().reverse().map(([x, y]) => [x, y + HALL_SINK]),
-    ...movedOut(LAKE_RIM_PTS, RIM_UNDER, RIM_EASE),
-    ...LEFT_BEND,
-    ...SHAFT_OUT.slice().reverse(),
-    ...SLAB_UNDER.slice().reverse(),
-    ...DEPTHS_RIM,
-    [DEPTHS_RIM[DEPTHS_RIM.length - 1][0], WORLD_H + 100],
-    [WORLD_W + 64, WORLD_H + 100]
-  ],
-  lake: { x: (UPPER_LAKE.x1 + UPPER_LAKE.x2) / 2, y: 110, full: 450, edge: 2200 },
-  line: [HALL_RISE[1], RISE_TO],
-  feather: 90,
-  featherIn: 230,
-  deepFrom: 2950,
-  deep: 2300,
-  pastPool: { x1: 2700, x2: 2960, y: 2240 }
-}
+const GARDEN_PAST = 160
+export const GARDEN_LEFT_X = THORN_SHOOTERS[0].x - GARDEN_PAST
 //
 // The holes in the ceiling the upper lake's channels come out of: now and
 // then a drop gathers in each and falls (cave-drip.js) onto the floor
@@ -689,16 +588,17 @@ export const SLUG = { on: 'prong', x1: 2750, x2: PRONG.x2 + 2, push: 1, still: t
 // corridor. Over the prong (his middle between its ends, his feet from
 // PRONG_WALL.up px over its top to PRONG_WALL.down px under it — anywhere
 // else at that height, by the lake, it put him over there) his body's
-// left side is kept right of where
-// the tongue's underside (TONGUE_UNDER, read every px along the prong:
-// PRONG_UNDER) comes down to his head (prongWallX).
+// left side is kept right of where the tongue's underside comes down to
+// his head (prongWallX) — the underside as it is drawn (prongUnderOf: the
+// soil's lowest px over the prong every px along it, from PRONG_UNDER_FROM
+// px over its top up): its knots (TONGUE_UNDER) ran lower than the soil
+// drawn by them, and he stopped short of the notch, at a wall not there.
 //
 const PRONG_WALL = { up: 220, down: 40 }
-const PRONG_UNDER = Array.from({ length: PRONG.x2 - PRONG.x1 + 1 }, (_, i) => easedAt(TONGUE_UNDER, PRONG.x1 + i))
+const PRONG_UNDER_FROM = 7
 //
 // A cluster of glowing mushrooms on the prong (cave-glow-shroom.js),
-// left of where the slug creeps (SLUG.x1): `h` px tall, their light the
-// prong's in the dark.
+// left of where the slug creeps (SLUG.x1): `h` px tall.
 //
 export const GLOW_SHROOM = { on: 'prong', x: 2735, h: 42 }
 //
@@ -733,7 +633,7 @@ export const LANTERN = { x: 195, y: BANK_Y, on: HALL_FLOOR_ID }
 // the soil cave-level.js picks — all under JUMPER_TOP; FLY_COUNT flies
 // (cave-fly.js) swarm round the muddy pool in the chamber's pocket, in
 // their zone (FLY_ZONE: over its water and the slope down to it, under
-// JUMPER_TOP — room to scatter in, never toward the corridor's dark), each
+// JUMPER_TOP — room to scatter in, never toward the corridor), each
 // keeping round its own spot right over the pool (FLY_HOME: cave-level.js
 // lays them out there). Lifting the hero
 // (cave-level.js) they carry him where he steers them.
@@ -1104,16 +1004,32 @@ export function wallFaceOver(side, y1, y2) {
 }
 
 /**
+ * The tongue's underside over the prong as it is drawn: the soil's lowest
+ * px over it every px along it (see PRONG_WALL).
+ * @param {(x: number, y: number) => boolean} isSoil - Whether a world point is soil
+ * @returns {Float32Array} World Y, one a px from the prong's left end
+ */
+export function prongUnderOf(isSoil) {
+  const highest = PRONG.top - PRONG_WALL.up
+  return Float32Array.from({ length: PRONG.x2 - PRONG.x1 + 1 }, (_, i) => {
+    let y = PRONG.top - PRONG_UNDER_FROM
+    while (y > highest && !isSoil(PRONG.x1 + i, y)) y--
+    return y
+  })
+}
+
+/**
  * Where the hero's left side is kept over the prong: right of where the
  * tongue's underside comes down to his head (see PRONG_WALL).
  * @param {number} x - World X of his middle
  * @param {number} top - World Y of his head
  * @param {number} feet - World Y of his feet
+ * @param {Float32Array} under - The underside (prongUnderOf)
  * @returns {number} World X (-Infinity: he is not over the prong)
  */
-export function prongWallX(x, top, feet) {
+export function prongWallX(x, top, feet, under) {
   if (x < PRONG.x1 || x > PRONG.x2 || feet < PRONG.top - PRONG_WALL.up || feet > PRONG.top + PRONG_WALL.down) return -Infinity
-  const i = PRONG_UNDER.findIndex(y => y <= top)
+  const i = under.findIndex(y => y <= top)
   return i < 0 ? -Infinity : PRONG.x1 + i
 }
 //
@@ -1227,18 +1143,4 @@ function isInOval(h, x, y, margin) {
 //
 function grownKnots(knots) {
   return knots.map(([x, y]) => [x, grownY(y)])
-}
-//
-// A line's points moved `out` px off its right side as it runs (each along
-// the normal of the stretch through its neighbours), the move easing in
-// over its first `ease` points.
-//
-function movedOut(pts, out, ease) {
-  return pts.map(([x, y], i) => {
-    const a = pts[Math.max(0, i - 1)]
-    const b = pts[Math.min(pts.length - 1, i + 1)]
-    const long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
-    const by = out * Math.min(1, i / ease)
-    return [x + (b[1] - a[1]) / long * by, y - (b[0] - a[0]) / long * by]
-  })
 }

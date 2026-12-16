@@ -238,19 +238,6 @@ const NO_SHAKE = { x: 0, y: 0 }
 const FADE_HALF = SPRITE_SIZE * 0.75
 const FADE_DOWN = SPRITE_SIZE * 0.25
 //
-// Drawn again only so bright (drawHeroOver) with no look of his own: his
-// colours times u_dim (DIM_SHADER, loaded once per live k).
-//
-const DIM_SHADER = 'hero-dim'
-const DIM_FRAG = `
-uniform float u_dim;
-vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
-  vec4 c = def_frag();
-  return vec4(c.rgb * u_dim, c.a);
-}
-`
-const dimLooks = new WeakMap()
-//
 // The eyes in each baked frame (HeroPicture's spots, by sprite name; none
 // in a blank one): a look given u_eyeA and u_eyeB (x, y, radius in the
 // frame's px; radius 0: none) leaves them as they are (framedUniform).
@@ -771,47 +758,6 @@ export function drawHero(inst) {
   if (inst.runPoseOn) drawRunPose(inst)
   else if (inst.standLegsOn) drawIdlePose(inst)
   else drawStanding(inst)
-}
-
-/**
- * The look the hero is drawn again with over what darkens him (see
- * drawHeroOver): his own look (the mud on him) or, with none, his dimming
- * shader's — its brightness u_dim `bright` — for a level that draws him
- * itself the while (bitten, squeezed, held in a hand).
- * @param {Object} inst - Hero instance
- * @param {number} bright - How bright he is drawn (0 … 1)
- * @returns {{shader: string, uniform: Object, frame: boolean, legs: Object|null}}
- */
-export function overLook(inst, bright) {
-  const base = inst.look ?? dimLookOf(inst.k)
-  inst.overLook ??= { shader: null, frame: false, uniform: {}, legs: null }
-  const over = inst.overLook
-  over.shader = base.shader
-  over.frame = Boolean(base.frame)
-  Object.assign(over.uniform, base.uniform, { u_dim: bright })
-  over.legs = base.legs ? copyLook(inst.overLegs ??= { shader: null, uniform: {} }, base.legs, bright) : null
-  return over
-}
-
-/**
- * Draws the hero again as he looks this frame (his look on him too), whole
- * but only `bright` as bright — over what darkens him, so he is never lost
- * in it (the cave's dark). His look's shader takes its brightness as
- * u_dim (setLook); with none, his own dimming shader (DIM_SHADER). What of
- * him lies where `hide` draws is left out (what he stands in: the pool he
- * wades in), as is what his own clip hides.
- * @param {Object} inst - Hero instance
- * @param {number} bright - How bright he is drawn (0 … 1)
- * @param {(() => void)|null} [hide=null] - Draws the region he is not drawn again in
- */
-export function drawHeroOver(inst, bright, hide = null) {
-  const own = inst.look
-  const clip = inst.clipOut
-  inst.look = overLook(inst, bright)
-  inst.clipOut = hide ?? clip
-  drawHeroPass(inst)
-  inst.look = own
-  inst.clipOut = clip
 }
 
 /**
@@ -2304,27 +2250,6 @@ function setEyes(u, spots) {
     eye.g = spots[i]?.y ?? 0
     eye.b = spots[i]?.r ?? 0
   })
-}
-//
-// A look copied into an object of its own, its brightness u_dim `bright`
-// (overLook: never the look's own uniforms changed — the engine sends a
-// draw's uniforms when it flushes it: set back after, they reached it
-// so).
-//
-function copyLook(into, look, bright) {
-  into.shader = look.shader
-  Object.assign(into.uniform, look.uniform, { u_dim: bright })
-  return into
-}
-//
-// The look dimming him alone (see DIM_SHADER), made once per live k.
-//
-function dimLookOf(k) {
-  if (dimLooks.has(k)) return dimLooks.get(k)
-  k.loadShader(DIM_SHADER, null, DIM_FRAG)
-  const look = { shader: DIM_SHADER, uniform: { u_dim: 1 } }
-  dimLooks.set(k, look)
-  return look
 }
 //
 // Surface Y under a point: a ray HeroLegs.RAY_DEPTH px straight down,

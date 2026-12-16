@@ -1,9 +1,7 @@
 import { getRGB } from '../../../utils/helper.js'
 import * as NoMouse from '../../../utils/no-mouse.js'
-import { PART as DARK_PART } from '../../../utils/darkness.js'
 import { get, set } from '../../../utils/progress.js'
 import { CAVE_CFG } from '../cfg.js'
-import * as Dark from '../components/cave-dark.js'
 import * as Fireflies from '../components/cave-fireflies.js'
 import * as Haggy from '../components/cave-haggy.js'
 import * as Runner from '../components/cave-runner.js'
@@ -39,8 +37,8 @@ import * as Layout from './cave-layout.js'
 // open, folded); and so has every group of boxes in Layers (GROUPS; the
 // hero's boxes and APART's in the last one, Debug). Over the boxes two buttons tick or untick every box at
 // once (ALL_ON, ALL_OFF) but the lines drawn for laying the level out
-// (APART: the rays' surface, the level's track, the dark's edge — the
-// last boxes of all, under the hero's). Boxes of their own put the hero
+// (APART: the rays' surface, the level's track — the last boxes of all,
+// under the hero's). Boxes of their own put the hero
 // somewhere (HERO_SPOTS): "before lake" at the level's start, unticked on
 // the lake's right bank; "last corridor" by the glowing pool in the
 // depths, unticked at the left end of the corridor with the thorn
@@ -48,15 +46,8 @@ import * as Layout from './cave-layout.js'
 // other. The level's
 // track (cave-track.js: what "earlier in the level" means for where he
 // comes back after a death) is drawn as a line TRACK_W px wide while its
-// box is ticked (unticked at first, as the rays' surface is); the dark's
-// edge (darkness.js: where it is half dark) while its own is (isOn); the
-// dark itself is there while its box ("darkness") is ticked — unticked,
-// the cave is seen all lit; the bodies' shadows in it while theirs is
-// ("shadows": ticked as the level has them now — the level unticks it
-// when it takes them away itself, a device too slow for them; ticked or
-// unticked by hand, the level keeps that for the device, onShadows); and
-// the dark's parts one by one (DARK_PARTS: its lights, its shade, its air
-// — to read on a device what each of them costs). A layer unticked is
+// box is ticked (unticked at first, as the rays' surface is: isOn). A
+// layer unticked is
 // gone for the hero too (the level: nothing of it takes, stabs or carries
 // him), and its animals are left out of the list. The list is read anew every LIST_EVERY
 // s. The plants painted into the cave's rock (hanging plants, the floors'
@@ -146,14 +137,7 @@ export const LAYER = {
   MUSHROOM: 'mushroom',
   RAY: 'ray',
   TRACK: 'track',
-  DARK_EDGE: 'darkEdge',
-  DARK: 'dark',
-  SHADOWS: 'shadows',
-  DARK_LIGHTS: 'darkLights',
-  DARK_SHADE: 'darkShade',
-  DARK_AIR: 'darkAir'
 }
-const DARK_PARTS = { [LAYER.DARK_LIGHTS]: DARK_PART.LIGHTS, [LAYER.DARK_SHADE]: DARK_PART.SHADE, [LAYER.DARK_AIR]: DARK_PART.AIR }
 const GROUPS = [
   {
     title: 'Animals',
@@ -190,19 +174,13 @@ const GROUPS = [
   {
     title: 'Debug',
     rows: [
-      { key: LAYER.BACKDROP, label: 'background' },
-      { key: LAYER.DARK, label: 'darkness' },
-      { key: LAYER.SHADOWS, label: 'shadows' },
-      { key: LAYER.DARK_LIGHTS, label: 'dark: lights' },
-      { key: LAYER.DARK_SHADE, label: 'dark: shade' },
-      { key: LAYER.DARK_AIR, label: 'dark: air' }
+      { key: LAYER.BACKDROP, label: 'background' }
     ]
   }
 ]
 const APART = [
   { key: LAYER.RAY, label: 'red line' },
-  { key: LAYER.TRACK, label: 'level track', off: true },
-  { key: LAYER.DARK_EDGE, label: 'dark line', off: true }
+  { key: LAYER.TRACK, label: 'level track', off: true }
 ]
 const APART_KEYS = APART.map(row => row.key)
 const ECO_KEYS = [LAYER.GLOW_APHID, LAYER.WORM, LAYER.LOUSE, LAYER.BLIND_NEWT, LAYER.RAY]
@@ -266,7 +244,6 @@ const GONE = 'none'
  * @param {() => void} cfg.onLines - Called once the hero's standing lines change (the woodlice more or fewer, a layer he may stand on shown or hidden)
  * @param {(spot: string, on: boolean) => void} cfg.onPlace - One of the hero's boxes (HERO_SPOT) ticked (put him there) or unticked (put him at its other place)
  * @param {(key: string, n: number) => void} cfg.onCount - A count field of a kind the level keeps itself set (LEVEL_KINDS: that many of it now)
- * @param {(on: boolean) => void} cfg.onShadows - The shadows' box ticked or unticked by hand (or by the buttons over the boxes)
  * @returns {Object|null} Panel inst, null when neither asks for it
  */
 export function create(cfg) {
@@ -301,19 +278,6 @@ export function onToggleTap(onTap) {
   const listener = e => e.touches.length === TOGGLE_TOUCHES && onTap()
   window.addEventListener(TOUCH_START, listener, TOUCH_OPTS)
   return () => window.removeEventListener(TOUCH_START, listener, TOUCH_OPTS)
-}
-
-/**
- * Ticks or unticks a box as the level has its layer now (the shadows'
- * when the level takes them away itself), not calling back.
- * @param {Object|null} inst - Panel inst
- * @param {string} key - LAYER
- * @param {boolean} on - Ticked
- */
-export function tick(inst, key, on) {
-  if (!inst) return
-  inst.ticks[key].checked = on
-  inst.hidden[key] = !on
 }
 
 /**
@@ -438,7 +402,6 @@ function setAll(inst, on) {
     if (APART_KEYS.includes(key)) continue
     box.checked = on
     show(inst, key, on)
-    key === LAYER.SHADOWS && inst.onShadows(on)
   }
   save(inst)
   inst.onLines()
@@ -542,7 +505,7 @@ function addGroup(inst, group) {
 //
 // A layer's box, as it was kept (else shown, or not for one `off` at
 // first; the rays' surface always as cave-eco.js has it at first: off,
-// whatever was kept; the shadows' as the level has them now), and — for a
+// whatever was kept), and — for a
 // burrows' kind or one the level keeps (LEVEL_KINDS) — its count field.
 //
 function addRow(inst, row, list) {
@@ -564,7 +527,6 @@ function addRow(inst, row, list) {
 }
 function keptTick(inst, row, kept) {
   if (row.key === LAYER.RAY) return inst.level.eco.shown.ray
-  if (row.key === LAYER.SHADOWS) return !inst.level.lite.on
   return typeof kept === 'boolean' ? kept : !row.off
 }
 function countField(inst, key) {
@@ -594,14 +556,12 @@ function defaultCount(key) {
 }
 //
 // A box ticked or not: the layer shown or hidden — the burrows' kinds and
-// the rays' surface by cave-eco.js, the front plants, the stalk eye and
-// the dark's parts by their own modules, the shadows by the level
-// (onShadows), the rest by the level as it draws (shows); the lines the
-// hero stands on and the list of animals as they are now.
+// the rays' surface by cave-eco.js, the front plants and the stalk eye by
+// their own modules, the rest by the level as it draws (shows); the lines
+// the hero stands on and the list of animals as they are now.
 //
 function flip(inst, key, on) {
   show(inst, key, on)
-  key === LAYER.SHADOWS && inst.onShadows(on)
   save(inst)
   inst.onLines()
   refreshList(inst)
@@ -614,7 +574,6 @@ function show(inst, key, on) {
   key === LAYER.STALK_EYE && [...level.stalkEyes, ...level.shooters].forEach(plant => (plant.hidden = !on))
   key === LAYER.RUNNERS && Eco.setShown(level.eco, Eco.RUNNER_SHOWN, on)
   key === LAYER.HAGGY && Eco.setShown(level.eco, Eco.CLIMBER_SHOWN, on)
-  DARK_PARTS[key] && Dark.setPart(level.dark, DARK_PARTS[key], on)
 }
 function setCount(inst, key, field) {
   const n = Math.max(0, Math.round(Number(field.value) || 0))
@@ -891,7 +850,6 @@ function open(cfg) {
     onPlace: cfg.onPlace,
     spotBoxes: [],
     onCount: cfg.onCount,
-    onShadows: cfg.onShadows,
     root,
     hidden: {},
     ticks: {},

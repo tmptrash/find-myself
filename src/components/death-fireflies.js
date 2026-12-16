@@ -112,23 +112,6 @@ export function create(cfg) {
 }
 
 /**
- * Draws its fireflies again over what darkens them (a level's dark), as
- * much more as `lift` says at their middle (0 … 1: over their darkened
- * selves, additive, they show that much brighter) — so they are seen as
- * well as the hero there.
- * @param {Object} inst - Death fireflies inst
- * @param {(x: number, y: number) => number} lift - How much brighter they are to be drawn at a world point
- */
-export function onDrawOver(inst, lift) {
-  if (!inst.flies.length) return
-  let x = 0
-  let y = 0
-  inst.flies.forEach(f => (x += f.x, y += f.y))
-  const share = lift(x / inst.flies.length, y / inst.flies.length)
-  share > 0 && drawFlies(inst, share)
-}
-
-/**
  * The hero breaks into white fireflies: they line up along his outline
  * round his middle, then fly apart.
  * @param {Object} inst - Death fireflies inst

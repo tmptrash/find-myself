@@ -428,12 +428,6 @@ const FEAR = 4
 //
 const STUNG = 2.5
 const STUNG_RUSH = 1.6
-//
-// Its temper: BOLD_SHARE of the newts are bold (`bold`) — the hero close
-// by one, it turns on him, hungry or not (cave-eco.js); a timid one runs
-// from him unless it is hungry.
-//
-const BOLD_SHARE = 0.4
 const SHUN = 20
 const HIDE = 9
 const HIDE_RANGE = 9
@@ -513,7 +507,6 @@ const CROUCH_RATE = 6
 // Two of its points more than STRIPE_JUMP steps of its spine apart (its
 // back's edge pulled across a tight bend) are not joined: no stroke ever
 // cuts across its body.
-// A newt whose stripe is not lit never bites the hero (cave-eco.js).
 //
 const STRIPE_IN = 2
 const STRIPE_JUMP = 3
@@ -700,7 +693,6 @@ export function create(cfg) {
     state: STATE.ROAM,
     t: 0,
     energy: HALF + HALF * Math.random(),
-    bold: Math.random() < BOLD_SHARE,
     restAt: 0,
     crouch: 0,
     landedSeen: 0,

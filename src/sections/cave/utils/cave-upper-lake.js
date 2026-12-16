@@ -71,14 +71,11 @@ const FISH_BED_CLEAR = 22
 const FISH_ROOM = 12
 const HALF = 0.5
 //
-// Its algae glow in the dark (cave-dark.js leaves the lake seen through
-// it): over the dark they are drawn once more, ALGAE_OVER of themselves —
-// bright where all else is dimmed —, each blade in a soft glow of its own
+// Its algae glow: each blade in a soft glow of its own
 // light at its middle (ALGAE_GLOW_R px round, ALGAE_GLOW_ALPHA; many
 // together make a clump's glow), breathing ALGAE_BREATH of that at
 // ALGAE_HZ, each in its own time (its phase).
 //
-const ALGAE_OVER = 0.9
 const ALGAE_GLOW_R = 26
 const ALGAE_GLOW_ALPHA = 0.11
 const ALGAE_BREATH = 0.35
@@ -125,11 +122,11 @@ export function create(k) {
     bounds
   }))
   CaveGlow.create(k)
-  return { k, water, algae, look, fish, glowColor: getRGB(k, CAVE_CFG.dark.algaeGlow) }
+  return { k, water, algae, look, fish, glowColor: getRGB(k, CAVE_CFG.glows.algae) }
 }
 
 /**
- * Draws its algae's glow and the algae themselves again (over the dark).
+ * Draws its algae's glow.
  * @param {Object} inst - Upper lake instance
  */
 export function onDrawGlow(inst) {
@@ -140,7 +137,6 @@ export function onDrawGlow(inst) {
     const breath = 1 - ALGAE_BREATH * (HALF + HALF * Math.sin(t + blades[i].phase))
     CaveGlow.drawGlow(inst.k, mid.x, mid.y, ALGAE_GLOW_R, inst.glowColor, ALGAE_GLOW_ALPHA * breath)
   }
-  Lake.drawAlgaeField(inst.k, inst.algae, ALGAE_OVER)
 }
 
 /**

@@ -171,7 +171,7 @@ const LOADER_BG_TRANSPARENT = 'transparent'
 // from the screen. A way in held under the loader (holdLoader) keeps it up
 // till the level shows: no hide on the way.
 //
-const BACKDROP_BRIGHTNESS = 0.22
+const BACKDROP_BRIGHTNESS = 0.12
 const BACKDROP_TYPE = 'image/jpeg'
 const BACKDROP_QUALITY = 0.85
 const BACKDROP_EASE_SEC = 0.45

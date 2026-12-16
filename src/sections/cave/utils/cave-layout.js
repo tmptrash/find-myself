@@ -583,6 +583,15 @@ export const SEEP_SPOTS = [3815, 3905, 3990, 4075, 4250].map(x => ({ x, on: 'pas
 //
 export const SLUG = { on: 'prong', x1: 2750, x2: PRONG.x2 + 2, push: 1, still: true }
 //
+// The air over the chamber's guarding stalk-eye under the prong: from the
+// prong's underside at its tip (GUARD_SKY.top) down, GUARD_SKY_HALF px
+// either side of the eye's foot. The hero carried by the flies in there
+// is dropped by them onto the eye, and it seizes him (cave-level.js); over
+// the prong's top he flies on as ever, onto it too.
+//
+const GUARD_SKY_HALF = 90
+export const GUARD_SKY = { x1: GUARD_EYE_X - GUARD_SKY_HALF, x2: GUARD_EYE_X + GUARD_SKY_HALF, top: PRONG_BOTTOM[PRONG_BOTTOM.length - 1][1] }
+//
 // The prong's left end lies deep in the tongue's mass: walking left along
 // its top the hero went into that mass and fell through it down to the
 // corridor. Over the prong (his middle between its ends, his feet from

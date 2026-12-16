@@ -186,6 +186,14 @@ const FLY_HOLD = 0.06
 const FLY_BODY = { half: 11, up: 28, down: Layout.HERO_FEET_DY - 1 }
 const JUMP_SHAKE = 60
 const FEET_AT = [-1, 0, 1]
+//
+// Over the guarding stalk-eye (Layout.GUARD_SKY) the flies throw him down
+// onto its eye: no control of his own till he is down, his way across
+// timed to bring him onto the eye's bulb as he falls (from GUARD_FALL_LEAST
+// px over it at the least: one already as low as it falls onto it from
+// the side).
+//
+const GUARD_FALL_LEAST = 30
 const Z_HERO_FLIES = CFG.visual.zIndex.player + 0.15
 const FLY_CLEAR = 40
 const FLY_APART = 45
@@ -1058,6 +1066,7 @@ function build(k) {
     slugFall: { x1: 0, x2: 0, y: 0, vy: 0 },
     slugBulb: { x: 0, y: 0, r: 0, way: 0 },
     guard: -1,
+    guardDrop: false,
     drip: null,
     swarmIn: 0,
     platformByBody: new Map(),
@@ -1660,12 +1669,44 @@ function holdInLift(inst, char) {
 //
 function flyHero(inst, dt) {
   const at = FlyLift.anchorOf(inst.lift)
+  if (overGuard(inst, at)) return dropOnGuard(inst)
   const x = at.x
   const y = at.y
   const step = FlyLift.steer(inst.lift, dt, flyWant(inst), bodyInSoil, feetInSoil)
   Mud.wipe(inst.mud, Math.hypot(at.x - x, at.y - y) * FLY_WIPE + FLY_WEAR * dt, false)
   if (step.landed) setDown(inst, true)
   else if (Mud.lureShare(inst.mud) < FLY_HOLD) setDown(inst, false)
+}
+//
+// Whether the flies have carried him into the air over the guarding
+// stalk-eye under the prong (Layout.GUARD_SKY) while it sees and may take
+// him (not blind, not hidden by the layers panel; he not safe just after
+// coming back).
+//
+function overGuard(inst, at) {
+  const eye = inst.stalkEyes[inst.guard]
+  const sky = Layout.GUARD_SKY
+  return Boolean(eye) && !eye.blind && !isRespawnGrace(inst) && shows(inst, Layers.LAYER.STALK_EYE) && at.x >= sky.x1 && at.x <= sky.x2 && at.y >= sky.top
+}
+//
+// Over the guarding stalk-eye the flies throw him down onto its eye (see
+// GUARD_FALL_LEAST; thrown: no control till he is down), and it goes for
+// him at once — dropping what it holds for him (guardDrop, its dropFor) —
+// and strangles him in its coil.
+//
+function dropOnGuard(inst) {
+  setDown(inst, false)
+  const eye = inst.stalkEyes[inst.guard]
+  const hero = inst.heroInst
+  const char = hero?.character
+  if (!char?.exists?.()) return
+  const time = Math.sqrt(2 * Math.max(GUARD_FALL_LEAST, eye.eye.y - char.pos.y) / CFG.game.gravity)
+  hero.controlsDisabled = true
+  char.vel.x = (eye.eye.x - char.pos.x) / time
+  char.vel.y = 0
+  inst.thrown = true
+  inst.guardDrop = true
+  StalkEye.touchedBy(eye, COIL_HERO)
 }
 //
 // Where he steers the flies (see FLY_WIPE): -1 … 1 across (right +) and
@@ -2046,7 +2087,7 @@ function createStalkEye(inst, spot, i, floor, getView) {
     findPrey: (x, y, r) => (spot.pit && pitGnawStarted(inst) ? heroNearPit(inst, x, y, r) : stalkEyePrey(inst, x, y, r)),
     shapeOf: (prey, out) => coiledShape(inst, prey, out),
     mayTake: prey => mayCoil(inst, prey, i),
-    dropFor: spot.pit ? prey => prey === COIL_HERO : null,
+    dropFor: spot.pit || spot.slug ? prey => prey === COIL_HERO && (spot.pit || inst.guardDrop) : null,
     spares: spot.pit ? prey => prey !== COIL_HERO && pitGnawStarted(inst) : null,
     onCatch: prey => onCoilCatch(inst, prey, i),
     onLetGo: prey => onCoilLetGo(inst, prey, i),
@@ -4120,6 +4161,7 @@ function takeHero(inst, lake) {
   const hero = inst.heroInst
   const char = hero.character
   dropLift(inst)
+  inst.guardDrop = false
   inst.drown = null
   inst.dead = true
   inst.deathX = char.pos.x

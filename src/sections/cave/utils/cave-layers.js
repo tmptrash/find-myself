@@ -1,7 +1,9 @@
 import { getRGB } from '../../../utils/helper.js'
 import * as NoMouse from '../../../utils/no-mouse.js'
+import { PART as DARK_PART } from '../../../utils/darkness.js'
 import { get, set } from '../../../utils/progress.js'
 import { CAVE_CFG } from '../cfg.js'
+import * as Dark from '../components/cave-dark.js'
 import * as Fireflies from '../components/cave-fireflies.js'
 import * as Haggy from '../components/cave-haggy.js'
 import * as Runner from '../components/cave-runner.js'
@@ -51,8 +53,9 @@ import * as Layout from './cave-layout.js'
 // the cave is seen all lit; the bodies' shadows in it while theirs is
 // ("shadows": ticked as the level has them now — the level unticks it
 // when it takes them away itself, a device too slow for them; ticked or
-// unticked by hand, the level keeps that for the device, onShadows). A
-// layer unticked is
+// unticked by hand, the level keeps that for the device, onShadows); and
+// the dark's parts one by one (DARK_PARTS: its lights, its shade, its air
+// — to read on a device what each of them costs). A layer unticked is
 // gone for the hero too (the level: nothing of it takes, stabs or carries
 // him), and its animals are left out of the list. The list is read anew every LIST_EVERY
 // s. The plants painted into the cave's rock (hanging plants, the floors'
@@ -144,8 +147,12 @@ export const LAYER = {
   TRACK: 'track',
   DARK_EDGE: 'darkEdge',
   DARK: 'dark',
-  SHADOWS: 'shadows'
+  SHADOWS: 'shadows',
+  DARK_LIGHTS: 'darkLights',
+  DARK_SHADE: 'darkShade',
+  DARK_AIR: 'darkAir'
 }
+const DARK_PARTS = { [LAYER.DARK_LIGHTS]: DARK_PART.LIGHTS, [LAYER.DARK_SHADE]: DARK_PART.SHADE, [LAYER.DARK_AIR]: DARK_PART.AIR }
 const GROUPS = [
   {
     title: 'Animals',
@@ -184,7 +191,10 @@ const GROUPS = [
     rows: [
       { key: LAYER.BACKDROP, label: 'background' },
       { key: LAYER.DARK, label: 'darkness' },
-      { key: LAYER.SHADOWS, label: 'shadows' }
+      { key: LAYER.SHADOWS, label: 'shadows' },
+      { key: LAYER.DARK_LIGHTS, label: 'dark: lights' },
+      { key: LAYER.DARK_SHADE, label: 'dark: shade' },
+      { key: LAYER.DARK_AIR, label: 'dark: air' }
     ]
   }
 ]
@@ -579,10 +589,10 @@ function defaultCount(key) {
 }
 //
 // A box ticked or not: the layer shown or hidden — the burrows' kinds and
-// the rays' surface by cave-eco.js, the front plants and the stalk eye by
-// their own modules, the shadows by the level (onShadows), the rest by
-// the level as it draws (shows); the lines
-// the hero stands on and the list of animals as they are now.
+// the rays' surface by cave-eco.js, the front plants, the stalk eye and
+// the dark's parts by their own modules, the shadows by the level
+// (onShadows), the rest by the level as it draws (shows); the lines the
+// hero stands on and the list of animals as they are now.
 //
 function flip(inst, key, on) {
   show(inst, key, on)
@@ -599,6 +609,7 @@ function show(inst, key, on) {
   key === LAYER.STALK_EYE && [...level.stalkEyes, ...level.shooters].forEach(plant => (plant.hidden = !on))
   key === LAYER.RUNNERS && Eco.setShown(level.eco, Eco.RUNNER_SHOWN, on)
   key === LAYER.HAGGY && Eco.setShown(level.eco, Eco.CLIMBER_SHOWN, on)
+  DARK_PARTS[key] && Dark.setPart(level.dark, DARK_PARTS[key], on)
 }
 function setCount(inst, key, field) {
   const n = Math.max(0, Math.round(Number(field.value) || 0))

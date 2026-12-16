@@ -166,6 +166,17 @@ export function setLite(inst, on) {
   Darkness.setLite(inst.dark, on)
 }
 
+/**
+ * One of its parts drawn or left out (Darkness.setPart) — for the layers
+ * panel, to read what each costs on a device.
+ * @param {Object} inst - Dark inst
+ * @param {string} part - One of Darkness.PART
+ * @param {boolean} on - Drawn
+ */
+export function setPart(inst, part, on) {
+  Darkness.setPart(inst.dark, part, on)
+}
+
 //
 // The lights it keeps this frame: one for every glowing aphid (kept in a
 // pool, one a slot), the aphids' far glows and the level's lamps.

@@ -97,6 +97,12 @@ import { isTouchDevice } from './touch-input.js'
 // as one: the bake's red and its green.
 //
 export const STILL_GROUP = { FIRST: 0, SECOND: 1 }
+//
+// Its parts a debug panel may leave out one by one (setPart), to read what
+// each costs on a device: the lights worked out (left out: none lit), the
+// dark laid over the world, its air added over it.
+//
+export const PART = { LIGHTS: 'lights', SHADE: 'shade', AIR: 'air' }
 const START_SHADER = 'darkness-start'
 const LIGHT_SHADER = 'darkness-light'
 const SHADE_SHADER = 'darkness-shade'
@@ -301,6 +307,12 @@ vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
   return vec4(exp(-kept), 1.0);
 }
 `
+//
+// The passes laid over every pixel of the screen read each texture once
+// (the map, the light, the shade) and take the hue scaled already
+// (u_tint: tintOf) — on a phone or tablet these passes, not the light's
+// small framebuffer, are most of what the dark costs.
+//
 const LIT_OF = `${FRAG_HEAD}
 uniform sampler2D u_map;
 uniform vec2 u_mapPos;
@@ -311,24 +323,22 @@ uniform vec3 u_tint;
 float dither() {
   return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
 }
-vec3 darkOf(vec2 pos) {
-  vec4 m = texture2D(u_map, (pos - u_mapPos) / u_mapSize);
-  vec3 vis = mix(u_near, u_far, m.g) * u_tint / max((u_tint.r + u_tint.g + u_tint.b) / 3.0, 1.0);
-  return m.r * (1.0 - vis);
+vec4 mapAt(vec2 pos) {
+  return texture2D(u_map, (pos - u_mapPos) / u_mapSize);
 }
-vec3 lightOf(vec2 pos, vec2 uv, sampler2D tex) {
-  return 1.0 - darkOf(pos) * texture2D(tex, uv).rgb;
+vec3 darkIn(vec4 m) {
+  return m.r * (1.0 - mix(u_near, u_far, m.g) * u_tint);
 }
 `
 const APPLY_FRAG = `${LIT_OF}
 vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
-  return vec4(lightOf(pos, uv, tex) + dither() * ${(DITHER / BYTE_MAX).toFixed(5)}, 1.0);
+  return vec4(1.0 - darkIn(mapAt(pos)) * texture2D(tex, uv).rgb + dither() * ${(DITHER / BYTE_MAX).toFixed(5)}, 1.0);
 }
 `
 const SHADOW_FRAG = `${LIT_OF}
 uniform sampler2D u_shade;
 vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
-  vec3 dark = max(darkOf(pos), vec3(${SHADOW_DARK_LEAST}));
+  vec3 dark = max(darkIn(mapAt(pos)), vec3(${SHADOW_DARK_LEAST}));
   vec3 left = texture2D(tex, uv).rgb;
   vec3 kept = max(texture2D(u_shade, uv).rgb, vec3(0.001));
   vec3 lit = max(1.0 - dark * left, vec3(0.001));
@@ -339,13 +349,14 @@ const AIR_FRAG = `${LIT_OF}
 uniform sampler2D u_shade;
 uniform float u_shaded;
 uniform vec3 u_air;
-uniform float u_byte;
 uniform float u_glow;
 vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
-  float cover = texture2D(u_map, (pos - u_mapPos) / u_mapSize).r;
-  vec3 kept = max(mix(vec3(1.0), texture2D(u_shade, uv).rgb, u_shaded), vec3(0.001));
-  vec3 shine = (1.0 - min(vec3(1.0), texture2D(tex, uv).rgb / kept)) * cover * u_glow;
-  return vec4(u_air / u_byte * (1.0 - lightOf(pos, uv, tex).g) + shine + (dither() + 0.5) * ${(AIR_DITHER / BYTE_MAX).toFixed(5)}, 1.0);
+  vec4 m = mapAt(pos);
+  vec3 light = texture2D(tex, uv).rgb;
+  vec3 kept = vec3(1.0);
+  if (u_shaded > 0.5) kept = max(texture2D(u_shade, uv).rgb, vec3(0.001));
+  vec3 shine = (1.0 - min(vec3(1.0), light / kept)) * m.r * u_glow;
+  return vec4(u_air * darkIn(m).g * light.g + shine + (dither() + 0.5) * ${(AIR_DITHER / BYTE_MAX).toFixed(5)}, 1.0);
 }
 `
 
@@ -415,6 +426,7 @@ export function create(cfg) {
     fb: frameBuffer(k),
     shadeFb: cfg.under === undefined ? null : shadeBuffer(k),
     lite: false,
+    parts: { [PART.LIGHTS]: true, [PART.SHADE]: true, [PART.AIR]: true },
     near: look.near,
     far: look.far,
     start: null,
@@ -445,9 +457,9 @@ export function create(cfg) {
       uniform: { ...uniform, u_shadeA: inst.shadeA, u_shadeB: inst.shadeB, u_shadeC: inst.shadeC, u_stillOn: inst.stillOn, u_soft: SOFT, u_spread: SPREAD, u_proj: PROJECT, u_side: SHADOW_SIDE, u_fade: SHADOW_FADE }
     })
   }
-  const lit = { ...mapAt, u_near: look.near, u_far: look.far, u_tint: k.rgb(...parseHex(look.tint)) }
+  const lit = { ...mapAt, u_near: look.near, u_far: look.far, u_tint: tintOf(k, look.tint) }
   inst.multiply = { pos: k.vec2(0, 0), width: 0, height: 0, tex: inst.fb.fb.tex, quad: k.quad(0, 0, 1, 1), flipY: true, blend: k.BlendMode.Multiply, shader: APPLY_SHADER, uniform: lit }
-  inst.air = { ...inst.multiply, blend: k.BlendMode.Add, shader: AIR_SHADER, uniform: { ...lit, u_air: k.rgb(...parseHex(look.air)), u_byte: BYTE_MAX, u_glow: look.glow, u_shaded: inst.shadeFb ? 1 : 0 } }
+  inst.air = { ...inst.multiply, blend: k.BlendMode.Add, shader: AIR_SHADER, uniform: { ...lit, u_air: k.rgb(...parseHex(look.air).map(c => c / BYTE_MAX)), u_glow: look.glow, u_shaded: inst.shadeFb ? 1 : 0 } }
   inst.shadow = { ...inst.multiply, shader: SHADOW_SHADER }
   inst.paint = () => paintLight(inst)
   inst.paintShade = () => paintShade(inst)
@@ -489,6 +501,16 @@ export function lightAt(inst, x, y) {
 export function setLite(inst, on) {
   inst.lite = on
   inst.air.uniform.u_shaded = inst.shadeFb && !on ? 1 : 0
+}
+
+/**
+ * One of its parts (PART) drawn or left out — for a debug panel.
+ * @param {Object} inst - Darkness inst
+ * @param {string} part - One of PART
+ * @param {boolean} on - Drawn
+ */
+export function setPart(inst, part, on) {
+  inst.parts[part] = on
 }
 
 /**
@@ -557,6 +579,16 @@ function blurBox(feather) {
 }
 function blurRadius(feather) {
   return Math.max(1, Math.round(feather / MAP_STEP / Math.sqrt(BLUR_PASSES)))
+}
+//
+// The dark's hue scaled to be as bright as white on the whole (its
+// channels' mean 1; one under a byte on the whole left as it is) — a
+// colour of shares, not bytes.
+//
+function tintOf(k, hex) {
+  const rgb = parseHex(hex)
+  const mean = Math.max((rgb[0] + rgb[1] + rgb[2]) / rgb.length, 1)
+  return k.rgb(...rgb.map(c => c / mean))
 }
 function factorial(n) {
   return n <= 1 ? 1 : n * factorial(n - 1)
@@ -840,8 +872,8 @@ function onDraw(inst) {
   if (!ready) return
   bindTex(inst.k.getSprite(inst.mapName).data.frames[0].tex, MAP_UNIT)
   inst.shadeFb && !inst.lite && bindTex(inst.shadeFb.fb.tex, SHADE_UNIT)
-  inst.k.drawUVQuad(inst.multiply)
-  inst.k.drawUVQuad(inst.air)
+  inst.parts[PART.SHADE] && inst.k.drawUVQuad(inst.multiply)
+  inst.parts[PART.AIR] && inst.k.drawUVQuad(inst.air)
   inst.edge && (!inst.edge.shown || inst.edge.shown()) && drawEdge(inst, inst.getView())
 }
 //
@@ -901,11 +933,11 @@ function drawEdge(inst, view) {
 }
 //
 // The light into the framebuffer: all of it unlit, then every batch of lights
-// that has any.
+// that has any (none while the lights are left out, PART).
 //
 function paintLight(inst) {
   inst.k.drawUVQuad(inst.start)
-  for (let b = 0; b < inst.count; b++) inst.k.drawUVQuad(inst.batches[b])
+  for (let b = 0; inst.parts[PART.LIGHTS] && b < inst.count; b++) inst.k.drawUVQuad(inst.batches[b])
 }
 //
 // What the bodies keep off into its framebuffer: none of it first, then

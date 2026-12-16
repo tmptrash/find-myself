@@ -67,16 +67,22 @@ import { isTouchDevice } from './touch-input.js'
 //   where the dark lies thin (the depths, a third dark) the light it
 //   keeps off was only a third of what is seen there, and on the dark
 //   far walls a shadow did not show at all.
-// That is then laid over the world under it with a multiply (APPLY_SHADER:
+// That is then laid over the world under it with a multiply (COMPOSE_SHADER:
 // the world keeps `near` of its light unlit by the area's entrance and
 // `far` of it deepest in — look; tinted `tint` —, the lights' share of the
-// rest; its own colours, lit), and over it (AIR_SHADER) the dark's air
+// rest; its own colours, lit), and over it (COMPOSE_AIR_SHADER) the dark's air
 // (look.air, as much as it is dark: a deep blue-green black, never a flat
 // grey) and a sheen of the lights' own colour (look.glow of it where they
 // shine fully: the cave's dark far walls take it — but not in a body's
 // shadow: the light it keeps off is kept off the sheen too, so the
-// shadows show on it). Those (and the shadows' pass) read the map from texture unit
-// MAP_UNIT, the shadows' framebuffer from SHADE_UNIT, the still things'
+// shadows show on it). Both are worked out first into framebuffers of
+// their own, COMPOSE_STEP world px a texel (the map's grid: the dark and
+// its light are smooth at it), and only laid over the screen's every
+// pixel (APPLY_SHADER, AIR_SHADER: a texture read and the dither) — the
+// work of every pixel done for one in COMPOSE_STEP² of them. Those (and
+// the shadows' pass) read the light's framebuffer from LIT_UNIT, the map
+// from texture unit MAP_UNIT, the shadows' framebuffer from SHADE_UNIT,
+// the still things'
 // bake from STILL_UNIT (bound there here,
 // outside Kaplay's own units: it hands out a new one for every texture
 // given as a uniform, never freeing them, and every engine reboot makes a
@@ -118,6 +124,8 @@ const SHADE_SHADER = 'darkness-shade'
 const SHADOW_SHADER = 'darkness-shadow'
 const APPLY_SHADER = 'darkness-apply'
 const AIR_SHADER = 'darkness-air'
+const COMPOSE_SHADER = 'darkness-compose'
+const COMPOSE_AIR_SHADER = 'darkness-compose-air'
 const BATCH = 16
 const MAX_BATCHES = 8
 const MAX_SHADES = 32
@@ -132,6 +140,13 @@ const STEP = 4
 //
 const TOUCH_STEP = 8
 const MAP_STEP = 4
+const COMPOSE_STEP = MAP_STEP
+//
+// Its framebuffers (once per live k each, bufferOf): the light's and the
+// light the bodies keep off (the device's step a texel), the dark and its
+// air worked out for the screen (COMPOSE_STEP a texel).
+//
+const BUFFER = { LIGHT: 'light', SHADE: 'shade', COMPOSE: 'compose', COMPOSE_AIR: 'composeAir' }
 const FB_PAD = 2
 const OCCLUDE = 12
 //
@@ -161,6 +176,7 @@ const BLUR_PASSES = 3
 const MAP_UNIT = 7
 const SHADE_UNIT = 6
 const STILL_UNIT = 5
+const LIT_UNIT = 4
 const STILL_DEEP = 1.6
 const STILL_LEAST = 40
 const STILL_SOFT = 1
@@ -201,7 +217,6 @@ const AFTER_UPDATE_SYSTEM = 'darkness-after-update'
 const shadersFor = new WeakSet()
 const earlyFor = new WeakMap()
 const buffersFor = new WeakMap()
-const shadeBuffersFor = new WeakMap()
 const fields = new Map()
 const mapsFor = new WeakMap()
 const bakes = new Map()
@@ -341,9 +356,34 @@ vec3 darkIn(vec4 m) {
   return m.r * (1.0 - mix(u_near, u_far, m.g) * u_tint);
 }
 `
-const APPLY_FRAG = `${LIT_OF}
+const COMPOSE_OF = `${LIT_OF}
+uniform sampler2D u_lit;
+uniform vec2 u_litPos;
+uniform vec2 u_litSize;
+vec2 litUv(vec2 uv) {
+  vec2 w = u_mapPos + uv * u_mapSize;
+  return vec2((w.x - u_litPos.x) / u_litSize.x, 1.0 - (w.y - u_litPos.y) / u_litSize.y);
+}
+`
+const COMPOSE_FRAG = `${COMPOSE_OF}
 vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
-  return vec4(1.0 - darkIn(mapAt(pos)) * texture2D(tex, uv).rgb + dither() * ${(DITHER / BYTE_MAX).toFixed(5)}, 1.0);
+  return vec4(1.0 - darkIn(texture2D(tex, uv)) * texture2D(u_lit, litUv(uv)).rgb, 1.0);
+}
+`
+const APPLY_FRAG = `${FRAG_HEAD}
+float dither() {
+  return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
+}
+vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
+  return vec4(texture2D(tex, uv).rgb + dither() * ${(DITHER / BYTE_MAX).toFixed(5)}, 1.0);
+}
+`
+const AIR_FRAG = `${FRAG_HEAD}
+float dither() {
+  return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
+}
+vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
+  return vec4(texture2D(tex, uv).rgb + (dither() + 0.5) * ${(AIR_DITHER / BYTE_MAX).toFixed(5)}, 1.0);
 }
 `
 const SHADOW_FRAG = `${LIT_OF}
@@ -356,18 +396,19 @@ vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
   return vec4((1.0 - dark * min(vec3(1.0), left / kept)) / lit, 1.0);
 }
 `
-const AIR_FRAG = `${LIT_OF}
+const COMPOSE_AIR_FRAG = `${COMPOSE_OF}
 uniform sampler2D u_shade;
 uniform float u_shaded;
 uniform vec3 u_air;
 uniform float u_glow;
 vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
-  vec4 m = mapAt(pos);
-  vec3 light = texture2D(tex, uv).rgb;
+  vec4 m = texture2D(tex, uv);
+  vec2 at = litUv(uv);
+  vec3 light = texture2D(u_lit, at).rgb;
   vec3 kept = vec3(1.0);
-  if (u_shaded > 0.5) kept = max(texture2D(u_shade, uv).rgb, vec3(0.001));
+  if (u_shaded > 0.5) kept = max(texture2D(u_shade, at).rgb, vec3(0.001));
   vec3 shine = (1.0 - min(vec3(1.0), light / kept)) * m.r * u_glow;
-  return vec4(u_air * darkIn(m).g * light.g + shine + (dither() + 0.5) * ${(AIR_DITHER / BYTE_MAX).toFixed(5)}, 1.0);
+  return vec4(u_air * darkIn(m).g * light.g + shine, 1.0);
 }
 `
 
@@ -434,8 +475,12 @@ export function create(cfg) {
     stillOn: k.vec2(0, 0),
     mapName: `darkness-${area.id}`,
     stillName: `darkness-${area.id}-stills`,
-    fb: frameBuffer(k),
-    shadeFb: cfg.under === undefined ? null : shadeBuffer(k),
+    fb: bufferOf(k, BUFFER.LIGHT),
+    shadeFb: cfg.under === undefined ? null : bufferOf(k, BUFFER.SHADE),
+    composeFb: bufferOf(k, BUFFER.COMPOSE),
+    composeAirFb: bufferOf(k, BUFFER.COMPOSE_AIR),
+    litFrame: { x: 0, y: 0, w: 0, h: 0 },
+    composeFrame: { x: 0, y: 0, w: 0, h: 0 },
     lite: false,
     parts: { [PART.LIGHTS]: true, [PART.SHADE]: true, [PART.AIR]: true },
     near: look.near,
@@ -445,6 +490,8 @@ export function create(cfg) {
     shadeBatches: [],
     count: 0,
     ready: false,
+    compose: null,
+    composeAir: null,
     multiply: null,
     air: null,
     shadow: null
@@ -469,11 +516,15 @@ export function create(cfg) {
     })
   }
   const lit = { ...mapAt, u_near: look.near, u_far: look.far, u_tint: tintOf(k, look.tint) }
-  inst.multiply = { pos: k.vec2(0, 0), width: 0, height: 0, tex: inst.fb.fb.tex, quad: k.quad(0, 0, 1, 1), flipY: true, blend: k.BlendMode.Multiply, shader: APPLY_SHADER, uniform: lit }
-  inst.air = { ...inst.multiply, blend: k.BlendMode.Add, shader: AIR_SHADER, uniform: { ...lit, u_air: k.rgb(...parseHex(look.air).map(c => c / BYTE_MAX)), u_glow: look.glow, u_shaded: inst.shadeFb ? 1 : 0 } }
-  inst.shadow = { ...inst.multiply, shader: SHADOW_SHADER }
+  inst.compose = { ...full, tex: null, quad: k.quad(0, 0, 1, 1), shader: COMPOSE_SHADER, uniform: { ...lit, u_litPos: k.vec2(0, 0), u_litSize: k.vec2(1, 1) } }
+  inst.composeAir = { ...inst.compose, shader: COMPOSE_AIR_SHADER, uniform: { ...inst.compose.uniform, u_air: k.rgb(...parseHex(look.air).map(c => c / BYTE_MAX)), u_glow: look.glow, u_shaded: inst.shadeFb ? 1 : 0 } }
+  inst.multiply = { pos: k.vec2(0, 0), width: 0, height: 0, tex: inst.composeFb.fb.tex, quad: k.quad(0, 0, 1, 1), flipY: true, blend: k.BlendMode.Multiply, shader: APPLY_SHADER }
+  inst.air = { ...inst.multiply, tex: inst.composeAirFb.fb.tex, blend: k.BlendMode.Add, shader: AIR_SHADER }
+  inst.shadow = { ...inst.multiply, tex: inst.fb.fb.tex, quad: k.quad(0, 0, 1, 1), shader: SHADOW_SHADER, uniform: lit }
   inst.paint = () => paintLight(inst)
   inst.paintShade = () => paintShade(inst)
+  inst.paintCompose = () => k.drawUVQuad(inst.compose)
+  inst.paintComposeAir = () => k.drawUVQuad(inst.composeAir)
   mapsFor.get(k)?.has(inst.mapName) || loadMap(k, inst.mapName, area, cfg.bakeScope)
   inst.stills && !mapsFor.get(k).has(inst.stillName) && loadStills(k, inst.stillName, area, inst.stills.casters, cfg.bakeScope)
   inst.shadeFb && k.add([k.z(cfg.under), { draw: () => onDrawShadows(inst) }])
@@ -513,7 +564,7 @@ export function lightAt(inst, x, y) {
  */
 export function setLite(inst, on) {
   inst.lite = on
-  inst.air.uniform.u_shaded = inst.shadeFb && !on ? 1 : 0
+  inst.composeAir.uniform.u_shaded = inst.shadeFb && !on ? 1 : 0
 }
 
 /**
@@ -618,10 +669,12 @@ function loadShaders(k) {
   k.loadShader(SHADOW_SHADER, null, SHADOW_FRAG)
   k.loadShader(APPLY_SHADER, null, APPLY_FRAG)
   k.loadShader(AIR_SHADER, null, AIR_FRAG)
-  const gl = frameBuffer(k).fb.tex.ctx.gl
-  unitOf(k, gl, APPLY_SHADER, 'u_map', MAP_UNIT)
-  unitOf(k, gl, AIR_SHADER, 'u_map', MAP_UNIT)
-  unitOf(k, gl, AIR_SHADER, 'u_shade', SHADE_UNIT)
+  k.loadShader(COMPOSE_SHADER, null, COMPOSE_FRAG)
+  k.loadShader(COMPOSE_AIR_SHADER, null, COMPOSE_AIR_FRAG)
+  const gl = bufferOf(k, BUFFER.LIGHT).fb.tex.ctx.gl
+  unitOf(k, gl, COMPOSE_SHADER, 'u_lit', LIT_UNIT)
+  unitOf(k, gl, COMPOSE_AIR_SHADER, 'u_lit', LIT_UNIT)
+  unitOf(k, gl, COMPOSE_AIR_SHADER, 'u_shade', SHADE_UNIT)
   unitOf(k, gl, SHADOW_SHADER, 'u_map', MAP_UNIT)
   unitOf(k, gl, SHADOW_SHADER, 'u_shade', SHADE_UNIT)
   unitOf(k, gl, SHADE_SHADER, 'u_still', STILL_UNIT)
@@ -635,24 +688,19 @@ function unitOf(k, gl, name, sampler, unit) {
   gl.useProgram(was)
 }
 //
-// The framebuffer the light is worked out into (once per live k: its size
-// is the screen's, which a resize reboots the engine for), smoothed when
-// it is laid over the world.
+// One of the framebuffers (BUFFER) of a live k (its size is the screen's,
+// which a resize reboots the engine for), smoothed when it is read.
 //
-function frameBuffer(k) {
-  buffersFor.has(k) || buffersFor.set(k, makeBuffer(k))
-  return buffersFor.get(k)
+function bufferOf(k, name) {
+  buffersFor.has(k) || buffersFor.set(k, {})
+  const all = buffersFor.get(k)
+  all[name] ??= makeBuffer(k, name === BUFFER.LIGHT || name === BUFFER.SHADE ? lightStep() : COMPOSE_STEP)
+  return all[name]
 }
-//
-// The framebuffer the light the bodies keep off is worked out into: as
-// the light's.
-//
-function shadeBuffer(k) {
-  shadeBuffersFor.has(k) || shadeBuffersFor.set(k, makeBuffer(k))
-  return shadeBuffersFor.get(k)
+function lightStep() {
+  return isTouchDevice() ? TOUCH_STEP : STEP
 }
-function makeBuffer(k) {
-  const step = isTouchDevice() ? TOUCH_STEP : STEP
+function makeBuffer(k, step) {
   const fb = k.makeCanvas(Math.ceil(k.width() / step) + FB_PAD * 2 + 1, Math.ceil(k.height() / step) + FB_PAD * 2 + 1)
   fb.step = step
   const tex = fb.fb.tex
@@ -897,8 +945,6 @@ function onDraw(inst) {
   const ready = inst.ready || prepare(inst)
   inst.ready = false
   if (!ready) return
-  bindTex(inst.k.getSprite(inst.mapName).data.frames[0].tex, MAP_UNIT)
-  inst.shadeFb && !inst.lite && bindTex(inst.shadeFb.fb.tex, SHADE_UNIT)
   inst.parts[PART.SHADE] && inst.k.drawUVQuad(inst.multiply)
   inst.parts[PART.AIR] && inst.k.drawUVQuad(inst.air)
   inst.edge && (!inst.edge.shown || inst.edge.shown()) && drawEdge(inst, inst.getView())
@@ -919,29 +965,67 @@ function prepare(inst) {
   const y1 = Math.max(view.top, a.y)
   const y2 = Math.min(view.bottom, a.y + a.h)
   if (x2 <= x1 || y2 <= y1) return false
-  const fb = inst.fb
-  const step = fb.step
-  const ox = Math.floor(view.left / step) * step - FB_PAD * step
-  const oy = Math.floor(view.top / step) * step - FB_PAD * step
-  const spanW = fb.width * step
-  const spanH = fb.height * step
+  const lit = frameOf(inst.fb, view, inst.litFrame)
   setShades(inst)
-  inst.count = setLights(inst, view, tex, (ox - a.x) / a.w, (oy - a.y) / a.h, spanW / a.w, spanH / a.h)
-  fb.draw(inst.paint)
+  inst.count = setLights(inst, view, tex, (lit.x - a.x) / a.w, (lit.y - a.y) / a.h, lit.w / a.w, lit.h / a.h)
+  inst.fb.draw(inst.paint)
   const shaded = inst.shadeFb && !inst.lite
   shaded && bindTex(inst.stills ? inst.k.getSprite(inst.stillName).data.frames[0].tex : tex, STILL_UNIT)
   shaded && inst.shadeFb.draw(inst.paintShade)
-  for (const over of [inst.multiply, inst.air, inst.shadow]) {
-    over.pos.x = x1
-    over.pos.y = y1
-    over.width = x2 - x1
-    over.height = y2 - y1
-    over.quad.x = (x1 - ox) / spanW
-    over.quad.y = 1 - (y2 - oy) / spanH
-    over.quad.w = (x2 - x1) / spanW
-    over.quad.h = (y2 - y1) / spanH
-  }
+  const composed = frameOf(inst.composeFb, view, inst.composeFrame)
+  setCompose(inst, tex, lit, composed)
+  bindTex(inst.fb.fb.tex, LIT_UNIT)
+  shaded && bindTex(inst.shadeFb.fb.tex, SHADE_UNIT)
+  inst.composeFb.draw(inst.paintCompose)
+  inst.composeAirFb.draw(inst.paintComposeAir)
+  laid(inst.multiply, x1, y1, x2, y2, composed)
+  laid(inst.air, x1, y1, x2, y2, composed)
+  laid(inst.shadow, x1, y1, x2, y2, lit)
   return true
+}
+//
+// The world rect a framebuffer covers this frame (see FB_PAD): its left
+// and top on its step's grid, its width and height.
+//
+function frameOf(fb, view, out) {
+  const step = fb.step
+  out.x = Math.floor(view.left / step) * step - FB_PAD * step
+  out.y = Math.floor(view.top / step) * step - FB_PAD * step
+  out.w = fb.width * step
+  out.h = fb.height * step
+  return out
+}
+//
+// The dark and its air worked out over the compose framebuffers' rect:
+// the map's part under it, the light's framebuffer's rect to read it at.
+//
+function setCompose(inst, tex, lit, composed) {
+  const a = inst.area
+  const c = inst.compose
+  c.tex = tex
+  inst.composeAir.tex = tex
+  c.quad.x = (composed.x - a.x) / a.w
+  c.quad.y = (composed.y - a.y) / a.h
+  c.quad.w = composed.w / a.w
+  c.quad.h = composed.h / a.h
+  c.uniform.u_litPos.x = lit.x
+  c.uniform.u_litPos.y = lit.y
+  c.uniform.u_litSize.x = lit.w
+  c.uniform.u_litSize.y = lit.h
+}
+//
+// A quad laid over the world from x1, y1 to x2, y2, reading the part of a
+// framebuffer (its rect: frameOf) there.
+//
+function laid(over, x1, y1, x2, y2, frame) {
+  over.pos.x = x1
+  over.pos.y = y1
+  over.width = x2 - x1
+  over.height = y2 - y1
+  over.quad.x = (x1 - frame.x) / frame.w
+  over.quad.y = 1 - (y2 - frame.y) / frame.h
+  over.quad.w = (x2 - x1) / frame.w
+  over.quad.h = (y2 - y1) / frame.h
 }
 //
 // The dark's edge over it, where it is in sight (see EDGE_AT).

@@ -36,7 +36,8 @@ import * as Layout from './cave-layout.js'
 // what it reads out), each under its own title bar — the title, a leader
 // of dots (LEADER_DOTS, cut off where the bar ends) and a button at the
 // right that folds that part away or opens it again (FOLD: what it says
-// open, folded). Over the boxes two buttons tick or untick every box at
+// open, folded); and so has every group of boxes in Layers (GROUPS; the
+// hero's boxes and APART's in the last one, Debug). Over the boxes two buttons tick or untick every box at
 // once (ALL_ON, ALL_OFF) but the lines drawn for laying the level out
 // (APART: the rays' surface, the level's track, the dark's edge — the
 // last boxes of all, under the hero's). Boxes of their own put the hero
@@ -103,7 +104,7 @@ const FOLD = ['−', '+']
 //
 export const HERO_SPOT = { BEFORE_LAKE: 'beforeLake', LAST_CORRIDOR: 'lastCorridor' }
 const HERO_SPOTS = [{ key: HERO_SPOT.BEFORE_LAKE, label: 'before lake' }, { key: HERO_SPOT.LAST_CORRIDOR, label: 'last corridor' }]
-const FOLD_KEY = { LAYERS: 'layers', WATCH: 'watch' }
+const FOLD_KEY = { LAYERS: 'layers', WATCH: 'watch', GROUP: 'group.' }
 const LEADER_DOTS = 80
 const ALL_ON = 'check all'
 const ALL_OFF = 'uncheck all'
@@ -231,7 +232,6 @@ const TYPE = Object.fromEntries(TYPES.map((type, i) => [type.name, i]))
 const NONE = -1
 const NO_PICK = '—'
 const PANEL_STYLE = `position:fixed;left:4px;top:4px;z-index:99998;width:210px;max-height:calc(100vh - 8px);overflow-y:auto;padding:8px 10px;border-radius:6px;font:12px monospace;color:${C.text};background:${C.panel}${alphaHex(C.panelAlpha)};user-select:none;cursor:default`
-const TITLE_STYLE = 'margin:6px 0 2px;font-weight:bold'
 const ROW_STYLE = 'display:flex;align-items:center;justify-content:space-between;gap:6px;margin:1px 0'
 const COUNT_STYLE = 'flex:none;width:48px;font:12px monospace'
 const SELECT_STYLE = 'width:100%;font:12px monospace;margin:4px 0'
@@ -384,7 +384,7 @@ export function destroy(inst) {
 // its fold button), then the part itself — folded away if it was so when
 // last kept.
 //
-function addPart(inst, text, part, key) {
+function addPart(inst, text, part, key, parent = inst.root) {
   const bar = document.createElement('div')
   bar.style.cssText = HEAD_STYLE
   const title = document.createElement('span')
@@ -396,7 +396,7 @@ function addPart(inst, text, part, key) {
   const el = button(FOLD[0])
   el.addEventListener('click', () => foldSaved(inst, key, part, el, FOLD))
   bar.append(title, leader, el)
-  inst.root.append(bar, part)
+  parent.append(bar, part)
   inst.saved.folds?.[key] && fold(part, el, FOLD)
 }
 //
@@ -525,14 +525,14 @@ function poolOf(inst, n) {
   return inst.pools.get(n)
 }
 //
-// One group of boxes under its title.
+// One group of boxes under its title bar, folded as a part is (addPart):
+// the list the boxes go in.
 //
 function addGroup(inst, group) {
-  const title = document.createElement('div')
-  title.style.cssText = TITLE_STYLE
-  title.textContent = group.title
-  inst.boxes.appendChild(title)
-  group.rows.forEach(row => addRow(inst, row))
+  const list = document.createElement('div')
+  addPart(inst, group.title, list, FOLD_KEY.GROUP + group.title, inst.boxes)
+  group.rows.forEach(row => addRow(inst, row, list))
+  return list
 }
 //
 // A layer's box, as it was kept (else shown, or not for one `off` at
@@ -540,7 +540,7 @@ function addGroup(inst, group) {
 // whatever was kept; the shadows' as the level has them now), and — for a
 // burrows' kind or one the level keeps (LEVEL_KINDS) — its count field.
 //
-function addRow(inst, row) {
+function addRow(inst, row, list) {
   const line = document.createElement('label')
   line.style.cssText = ROW_STYLE
   const box = document.createElement('input')
@@ -555,7 +555,7 @@ function addRow(inst, row) {
   name.style.cssText = NAME_STYLE
   line.append(box, name)
   row.count && line.append(countField(inst, row.key), defaultOf(row.key))
-  inst.boxes.appendChild(line)
+  list.appendChild(line)
 }
 function keptTick(inst, row, kept) {
   if (row.key === LAYER.RAY) return inst.level.eco.shown.ray
@@ -631,7 +631,7 @@ function countOf(inst, key) {
 // The hero's boxes, last in the Debug group (APART's boxes under it): one
 // a place he is put at (HERO_SPOTS), only one ticked at a time.
 //
-function addHero(inst) {
+function addHero(inst, list) {
   HERO_SPOTS.forEach(spot => {
     const line = document.createElement('label')
     line.style.cssText = ROW_STYLE
@@ -642,7 +642,7 @@ function addHero(inst) {
     name.textContent = spot.label
     name.style.cssText = NAME_STYLE
     line.append(box, name)
-    inst.boxes.append(line)
+    list.append(line)
     inst.spotBoxes.push(box)
   })
 }
@@ -911,9 +911,9 @@ function open(cfg) {
   }
   addPart(inst, 'Layers', inst.boxes, FOLD_KEY.LAYERS)
   addAll(inst)
-  GROUPS.forEach(group => addGroup(inst, group))
-  addHero(inst)
-  APART.forEach(row => addRow(inst, row))
+  const debug = GROUPS.map(group => addGroup(inst, group)).at(-1)
+  addHero(inst, debug)
+  APART.forEach(row => addRow(inst, row, debug))
   addPart(inst, 'Watch', inst.watch, FOLD_KEY.WATCH)
   addWatch(inst)
   root.addEventListener('keydown', stopKey)

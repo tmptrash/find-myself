@@ -109,6 +109,8 @@ const KEY_DARK_LITE = 'cave.darkLite'        // This device could not hold its f
 // a time — none in the first LITE_SETTLE s of the level, none longer than
 // LITE_LONG_DT s (a stall, the page hidden) — and LITE_WINDOWS of them in
 // a row under LITE_FPS turn it on, kept for the device (KEY_DARK_LITE).
+// The layers panel's shadows box sets it by hand (setShadows): kept for
+// the device too, and not watched for again this visit.
 //
 const LITE_WINDOW = 3
 const LITE_WINDOWS = 2
@@ -1247,7 +1249,7 @@ function build(k) {
     louseGlow: getRGB(k, CAVE_CFG.glowPool.glow),
     heroHideBox: { left: 0, top: 0, right: 0, bottom: 0 },
     darkLift: 0,
-    lite: { on: get(KEY_DARK_LITE, false), frames: 0, time: 0, slow: 0, settle: LITE_SETTLE },
+    lite: { on: get(KEY_DARK_LITE, false), manual: false, frames: 0, time: 0, slow: 0, settle: LITE_SETTLE },
     louseBody: { ax: 0, ay: 0, bx: 0, by: 0, r: 0, foot: null },
     stoneBody: { ax: 0, ay: 0, bx: 0, by: 0, r: 0, foot: null },
     slugBody: Array.from({ length: Slug.SHADE_PARTS }, () => ({ ax: 0, ay: 0, bx: 0, by: 0, r: 0, foot: null, x: 0, tall: 0 })),
@@ -2962,7 +2964,7 @@ function pushStone(inst, char) {
 function watchFrameRate(inst) {
   const lite = inst.lite
   const dt = inst.k.dt()
-  if (lite.on || dt > LITE_LONG_DT || !shows(inst, Layers.LAYER.DARK)) return
+  if (lite.on || lite.manual || dt > LITE_LONG_DT || !shows(inst, Layers.LAYER.DARK)) return
   if ((lite.settle -= dt) > 0) return
   lite.frames++
   lite.time += dt
@@ -2974,6 +2976,18 @@ function watchFrameRate(inst) {
   lite.on = true
   Dark.setLite(inst.dark, true)
   set(KEY_DARK_LITE, true)
+  Layers.tick(inst.layers, Layers.LAYER.SHADOWS, false)
+}
+//
+// The shadows shown or taken away by hand (the layers panel's box).
+//
+function setShadows(inst, on) {
+  const lite = inst.lite
+  if (on === !lite.on) return
+  lite.on = !on
+  lite.manual = true
+  Dark.setLite(inst.dark, !on)
+  set(KEY_DARK_LITE, !on)
 }
 //
 // No hero this frame (dead, eaten, gone): the stone slides to a stop by
@@ -5142,7 +5156,7 @@ function bindLeave(inst) {
 // The layers panel's hooks into the level (cave-layers.js create).
 //
 function layersCfg(inst) {
-  return { k: inst.k, level: inst, onLines: () => setMovingLines(inst), onPlace: (spot, on) => placeHero(inst, spot, on), onCount: (key, n) => setKindCount(inst, key, n) }
+  return { k: inst.k, level: inst, onLines: () => setMovingLines(inst), onPlace: (spot, on) => placeHero(inst, spot, on), onCount: (key, n) => setKindCount(inst, key, n), onShadows: on => setShadows(inst, on) }
 }
 //
 // A tap with three fingers (Layers.onToggleTap) opens the layers panel

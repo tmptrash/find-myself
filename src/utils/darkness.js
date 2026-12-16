@@ -92,6 +92,15 @@ import { isTouchDevice } from './touch-input.js'
 // its colour times its power), the bodies' in two (one end, radius; the
 // other end, foot) and a pair (its feet's x, its stretch): few rows, as a
 // phone's GPU has.
+// The frame's light (and shade) is worked out into its framebuffers at
+// the end of the frame's update (a Kaplay system, AFTER_UPDATE: the camera
+// and every light where they will be drawn), before the screen is
+// cleared and drawn on: a phone's or tablet's GPU draws the screen in
+// tiles kept on the chip, and a framebuffer drawn into between the
+// screen's draws made it write out all the screen drawn so far and read
+// it back in, every frame — the dark cost a tablet 60 fps → 40, a little
+// of it in each of its passes. A frame with no update (the game paused)
+// works it out as it draws, as before.
 //
 // The two groups of the still things (cfg.stills), each shown or hidden
 // as one: the bake's red and its green.
@@ -188,7 +197,9 @@ const SEED_MIX = 2.3
 const BYTE_MAX = 255
 const HALF = 0.5
 const TAU = Math.PI * 2
+const AFTER_UPDATE_SYSTEM = 'darkness-after-update'
 const shadersFor = new WeakSet()
+const earlyFor = new WeakMap()
 const buffersFor = new WeakMap()
 const shadeBuffersFor = new WeakMap()
 const fields = new Map()
@@ -467,6 +478,8 @@ export function create(cfg) {
   inst.stills && !mapsFor.get(k).has(inst.stillName) && loadStills(k, inst.stillName, area, inst.stills.casters, cfg.bakeScope)
   inst.shadeFb && k.add([k.z(cfg.under), { draw: () => onDrawShadows(inst) }])
   k.add([k.z(cfg.z), { draw: () => onDraw(inst) }])
+  early(k).add(inst)
+  k.onSceneLeave(() => early(k).delete(inst))
   return inst
 }
 
@@ -854,14 +867,28 @@ function boxLine(field, line, start, stride, n, r) {
 //
 function onDrawShadows(inst) {
   if (inst.lite || (inst.isShown && !inst.isShown())) return
-  inst.ready = prepare(inst)
+  inst.ready ||= prepare(inst)
   if (!inst.ready) return
   bindTex(inst.k.getSprite(inst.mapName).data.frames[0].tex, MAP_UNIT)
   bindTex(inst.shadeFb.fb.tex, SHADE_UNIT)
   inst.k.drawUVQuad(inst.shadow)
 }
 //
-// The light (worked out for this frame by the shadows' pass, else here)
+// The darks of a live k worked out at the end of every update (see the
+// header): its set, the system made once per live k.
+//
+function early(k) {
+  if (earlyFor.has(k)) return earlyFor.get(k)
+  const set = new Set()
+  earlyFor.set(k, set)
+  k.system(AFTER_UPDATE_SYSTEM, () => prepareEarly(set), [k.SystemPhase.AfterUpdate])
+  return set
+}
+function prepareEarly(set) {
+  for (const inst of set) inst.ready = (!inst.isShown || inst.isShown()) && prepare(inst)
+}
+//
+// The light (worked out for this frame at the end of its update, else here)
 // laid over the world in sight — the part of it in the area — and the
 // dark's air with it.
 //

@@ -299,8 +299,8 @@ const DEPTHS_MEET_Y = 2880
 // the pool now and then: GLOW_POOL `drip`): its sides come down unevenly
 // to a blunt tip, a little steeper on its right.
 //
-const GLOW_DRIP_X = 2399
-const PASSAGE_UNDER = [[SHAFT_X, 1924], [344, 1946], [400, 1972], [470, 1998], [540, 2024], [610, 2058], [700, 2102], [800, 2150], [1040, 2198], [1320, 2170], [1600, 2214], [1900, 2186], [2200, 2228], [2370, 2286], [2384, 2296], [2392, 2318], [2397, 2342], [GLOW_DRIP_X, 2354], [2402, 2340], [2408, 2316], [2416, 2302], [2430, 2304], [2560, 2372], [2700, 2420], [2860, 2396], [3010, 2440], [3120, 2410], [3190, 2330], [3260, 2200], [3380, 2112], [3560, 2070], [3760, 2094], [3940, 2066], [4090, 2100], [DEPTHS_END - 84, 2180], [DEPTHS_END - 70, 2300], [DEPTHS_END - 26, 2380], [DEPTHS_END - 14, 2520], [DEPTHS_END + 14, 2600], [DEPTHS_END + 26, 2760], [DEPTHS_END + 56, 2960], [DEPTHS_END + 80, 3040], [DEPTHS_END + 90, 3100], [DEPTHS_END + 130, 3250]]
+const GLOW_DRIP_X = 2599
+const PASSAGE_UNDER = [[SHAFT_X, 1924], [344, 1946], [400, 1972], [470, 1998], [540, 2024], [610, 2058], [700, 2102], [800, 2150], [1040, 2198], [1320, 2170], [1600, 2214], [1900, 2186], [2200, 2228], [2570, 2286], [2584, 2296], [2592, 2318], [2597, 2342], [GLOW_DRIP_X, 2354], [2602, 2340], [2608, 2316], [2616, 2302], [2630, 2304], [2664, 2360], [2700, 2420], [2860, 2396], [3010, 2440], [3120, 2410], [3190, 2330], [3260, 2200], [3380, 2112], [3560, 2070], [3760, 2094], [3940, 2066], [4090, 2100], [DEPTHS_END - 84, 2180], [DEPTHS_END - 70, 2300], [DEPTHS_END - 26, 2380], [DEPTHS_END - 14, 2520], [DEPTHS_END + 14, 2600], [DEPTHS_END + 26, 2760], [DEPTHS_END + 56, 2960], [DEPTHS_END + 80, 3040], [DEPTHS_END + 90, 3100], [DEPTHS_END + 130, 3250]]
 //
 // The depths' left wall (world [x, y] knots of the floor's top line): a
 // slope of soil from a ledge by the world's wall a little under the
@@ -334,7 +334,7 @@ const DEPTHS_FLOOR_Y = 2796
 // (DEPTHS_MEET_Y at the floor's end and on up under the slab's mass): no
 // square corner where the two meet.
 //
-export const PIT = { on: 'depths', x1: 1570, x: 1820, x2: 2070, deep: 210 }
+export const PIT = { on: 'depths', x1: 1770, x: 2020, x2: 2270, deep: 210 }
 //
 // The depths' right wall (the corridor slab's face there): its face lies
 // between x1 and x2 at any height a body over the depths' floor stands at
@@ -349,7 +349,7 @@ export const DEPTHS_WALL = { x1: DEPTHS_END, x2: DEPTHS_END + DEPTHS_WALK_ON, y1
 // down off it shook the hero — it stops there as at a wall.
 //
 export const PIT_STONE = { on: 'depths', x: 1385, foot: 1330 }
-const DEPTHS_TOP = [...DEPTHS_SLOPE, [PIT.x1, 2800], [PIT.x1 + 120, 2806], [PIT.x, 2800], [PIT.x + 130, 2806], [PIT.x2, 2798], [2130, 2770], [2190, 2773], [2222, 2781], [2250, 2800], [2276, 2820], [2304, 2834], [2334, 2839], [2362, 2832], [2388, 2814], [2410, 2794], [2432, 2776], [2456, 2766], [2474, 2762], [2494, 2776], [2540, 2786], [2660, 2794], [2780, 2782], [2900, 2792], [3020, 2784], [3120, 2792], [3172, 2800], [3215, 2850], [3262, 2905], [3304, 2940], [3500, 2950], [3740, 2944], [3990, 2952], [4170, 2944], [4212, 2916], [DEPTHS_END, DEPTHS_MEET_Y], [DEPTHS_END + 80, 2800]]
+const DEPTHS_TOP = [...DEPTHS_SLOPE, [PIT.x1, 2800], [PIT.x1 + 120, 2806], [PIT.x, 2800], [PIT.x + 130, 2806], [PIT.x2, 2798], [2330, 2770], [2390, 2773], [2422, 2781], [2450, 2800], [2476, 2820], [2504, 2834], [2534, 2839], [2562, 2832], [2588, 2814], [2610, 2794], [2632, 2776], [2656, 2766], [2674, 2762], [2694, 2776], [2740, 2786], [2860, 2794], [2900, 2792], [3020, 2784], [3120, 2792], [3172, 2800], [3215, 2850], [3262, 2905], [3304, 2940], [3500, 2950], [3740, 2944], [3990, 2952], [4170, 2944], [4212, 2916], [DEPTHS_END, DEPTHS_MEET_Y], [DEPTHS_END + 80, 2800]]
 //
 // The glowing pool in the depths' floor right of the stone's rise: its
 // surface at `y`, its water where the bowl's soil lies under it (round
@@ -366,7 +366,7 @@ const DEPTHS_TOP = [...DEPTHS_SLOPE, [PIT.x1, 2800], [PIT.x1 + 120, 2806], [PIT.
 // drop falls into it now and then from the ceiling's small stalactite
 // (DRIP: the stalactite's tip at x, its soil the passage's underside).
 //
-export const GLOW_POOL = { on: PIT.on, x: 2334, x1: 2222, x2: 2425, y: 2806, backX: 2170, out: 60, keepL: { x1: PIT.x2 + 20, x2: 2205 }, keep: { x1: 2480, x2: 2660 }, drip: { x: GLOW_DRIP_X, on: 'passage' } }
+export const GLOW_POOL = { on: PIT.on, x: 2534, x1: 2422, x2: 2625, y: 2806, backX: 2370, out: 60, keepL: { x1: PIT.x2 + 20, x2: 2405 }, keep: { x1: 2680, x2: 2860 }, drip: { x: GLOW_DRIP_X, on: 'passage' } }
 const GLOW_POOL_DEEPEST = 90
 //
 // The stakes on the hall's sunken floor (cave-stakes.js): from x1 to x2,
@@ -551,7 +551,7 @@ export const LOUSE_PENS = [
   { on: 'passage', x1: 430, x2: 690, count: 3 },
   { on: 'passage', x1: 3900, x2: 4180, count: 5, from: GUARD_EYE_X },
   { on: PIT.on, x1: 1220, x2: PIT.x1 + 10, count: 3, stock: true },
-  { on: PIT.on, x1: PIT.x2 - 10, x2: 2200, count: 3, from: PIT.x, stock: true }
+  { on: PIT.on, x1: PIT.x2 - 10, x2: GLOW_POOL.x1 - 22, count: 3, from: PIT.x, stock: true }
 ]
 //
 // The blind newt's pen in the chamber right of its stalk-eye, round the
@@ -636,9 +636,9 @@ const LAKE_RIM_PTS = [[2140, 862], [2169, 880], [2220, 900], [2247, 920], [2262,
 const LEFT_BEND = [[640, 1142], [420, 1134], [260, 1100], [150, 1050], [70, 992], [10, 935], [-60, 880]]
 const RIM_UNDER = 50
 const RIM_EASE = 3
-const SLAB_UNDER = [[2300, 2260], [2200, 2200], [2100, 2196], [2000, 2175], [1900, 2165], [1800, 2179], [1700, 2202], [1600, 2208], [1500, 2183], [1400, 2167], [1300, 2148], [1200, 2166], [1100, 2183], [1000, 2185], [900, 2157], [800, 2148], [750, 2124], [700, 2082], [650, 2057], [600, 2035], [550, 2005], [500, 1991], [450, 1974], [400, 1952], [340, 1935]]
+const SLAB_UNDER = [[2500, 2282], [2300, 2260], [2200, 2200], [2100, 2196], [2000, 2175], [1900, 2165], [1800, 2179], [1700, 2202], [1600, 2208], [1500, 2183], [1400, 2167], [1300, 2148], [1200, 2166], [1100, 2183], [1000, 2185], [900, 2157], [800, 2148], [750, 2124], [700, 2082], [650, 2057], [600, 2035], [550, 2005], [500, 1991], [450, 1974], [400, 1952], [340, 1935]]
 const SHAFT_OUT = [[300, 1950], [240, 2010], [170, 2110], [80, 2260], [-60, 2480]]
-const DEPTHS_RIM = [[2357, 2300], [2440, 2350], [2478, 2440], [2492, 2560], [2496, 2700], [2496, 2850]]
+const DEPTHS_RIM = [[2557, 2300], [2640, 2350], [2678, 2440], [2692, 2560], [2696, 2700], [2696, 2850]]
 export const DARK = {
   x1: -64,
   x2: WORLD_W + 160,
@@ -662,7 +662,7 @@ export const DARK = {
   featherIn: 230,
   deepFrom: 2950,
   deep: 2300,
-  pastPool: { x1: 2500, x2: 2760, y: 2240 }
+  pastPool: { x1: 2700, x2: 2960, y: 2240 }
 }
 //
 // The holes in the ceiling the upper lake's channels come out of: now and
@@ -716,9 +716,7 @@ const DEPTHS_SHROOMS = [
   { on: PIT.on, x: 338, h: 34 },
   { on: PIT.on, x: 652, h: 47 },
   { on: PIT.on, x: 818, h: 44 },
-  { on: PIT.on, x: 915, h: 36 },
-  { on: PIT.on, x: PIT.x1 + 120, h: 33 },
-  { on: PIT.on, x: PIT.x + 100, h: 41 }
+  { on: PIT.on, x: 915, h: 36 }
 ]
 export const GLOW_SHROOMS = [GLOW_SHROOM, CORRIDOR_SHROOM, ...DEPTHS_SHROOMS]
 //

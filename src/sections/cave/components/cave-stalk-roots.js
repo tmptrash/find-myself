@@ -57,7 +57,7 @@ const PIT_DIP = { out: 330, side: 140, shoulder: 2790, top: 2730 }
 const TRUNK_X = 4344
 const NET = {
   hall: { pts: grown([[2440, 1050], [2300, 1200], [2000, 1240], [1500, 1250], [1000, 1250], [600, 1220], [300, 1200], [120, 1230], [30, 1450], [34, 1650], [28, 1850], [34, 2050], [30, 2250], [36, 2450], [44, 2650], [80, 2800], [200, 2855]]), w: [7, 10] },
-  depths: { pts: grown([[200, 2855], [700, 2850], [1150, 2862], [Layout.PIT.x - PIT_DIP.out, 2852], [Layout.PIT.x - PIT_DIP.side, PIT_DIP.shoulder], [Layout.PIT.x, PIT_DIP.top], [Layout.PIT.x + PIT_DIP.side, PIT_DIP.shoulder], [Layout.PIT.x + PIT_DIP.out, 2856], [2300, 2858], [2800, 2870], [3250, 2880], [3700, 2885], [4100, 2880], [4300, 2840], [TRUNK_X, 2640]]), w: [9, 11] },
+  depths: { pts: grown([[200, 2855], [700, 2850], [1150, 2862], [Layout.PIT.x - PIT_DIP.out, 2852], [Layout.PIT.x - PIT_DIP.side, PIT_DIP.shoulder], [Layout.PIT.x, PIT_DIP.top], [Layout.PIT.x + PIT_DIP.side, PIT_DIP.shoulder], [Layout.PIT.x + PIT_DIP.out, 2856], [2800, 2870], [3250, 2880], [3700, 2885], [4100, 2880], [4300, 2840], [TRUNK_X, 2640]]), w: [9, 11] },
   corridor: { pts: grown([[900, 1832], [1500, 1835], [2100, 1830], [JOIN_X, 1835]]), w: [7, 10] },
   passage: { pts: grown([[JOIN_X, 1835], [3300, 1800], [3900, 1760], [4200, 1780], [4332, 1900], [4350, 2300], [TRUNK_X, 2640]]), w: [10, 11] },
   trunk: { pts: grown([[TRUNK_X, 2640], [4350, 2760]]), w: [13, 15], toBottom: true }

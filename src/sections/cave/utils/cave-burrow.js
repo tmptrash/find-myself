@@ -114,7 +114,7 @@ const LOUSE_HOLES = [
   { floor: 'passage', x: 3960, side: -1 },
   { floor: 'passage', x: 4090, side: 1 },
   { floor: 'passage', x: 4128, side: 1, legs: [[18, 26], [26, 62], [42, 66], [56, 34], [70, 8], [70, -14], [60, -20]], shape: { bend: 44 }, tunnel: true },
-  { floor: Layout.PIT.on, x: 2176, side: 1, legs: [[20, 24], [38, 28], [10, 56], [34, 42], [8, 74], [30, 52], [12, 70], [20, 48]], shape: { bend: 40 }, tunnel: true, inOnly: true },
+  { floor: Layout.PIT.on, x: Layout.GLOW_POOL.x1 - 46, side: 1, legs: [[20, 24], [38, 28], [10, 56], [34, 42], [8, 74], [30, 52], [12, 70], [20, 48]], shape: { bend: 40 }, tunnel: true, inOnly: true },
   { floor: Layout.PIT.on, x: 1236, side: -1, legs: [[22, 26], [40, 30], [14, 58], [36, 44], [12, 76], [34, 56], [16, 72], [24, 50]], shape: { bend: 40 }, nest: true, inOnly: true }
 ]
 //

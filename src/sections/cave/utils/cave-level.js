@@ -1398,6 +1398,7 @@ function onUpdate(inst) {
   ThornShooter.onUpdateGroup(inst.shooterGroup, k.dt())
   StalkRoots.setDry(inst.rootNet, StalkRoots.DRIES.SHOOTERS, inst.shooters.reduce((sum, shooter) => sum + ThornShooter.dryness(shooter), 0) / inst.shooters.length)
   updatePit(inst)
+  inst.heroInst.character?.exists?.() || restStone(inst)
   shows(inst, Layers.LAYER.SLUG) && Slug.onUpdate(inst.slug, k.dt(), slugHero(inst))
   slugOntoEye(inst)
   Front.onUpdate(inst.front, brushersOf(inst), k.dt())
@@ -2935,6 +2936,17 @@ function pushStone(inst, char) {
   back && moveBack(inst, char, back)
   inst.stoneFrom = char.pos.x
   inst.stoneFromFeet = char.pos.y + Layout.HERO_FEET_DY
+  trudge(inst)
+}
+//
+// No hero this frame (dead, eaten, gone): the stone slides to a stop by
+// itself, its grinding dies away with it — pushed as he died, it went on
+// grinding for good (his own update, that moves it, runs no more).
+//
+function restStone(inst) {
+  Stone.update(inst.stone, inst.k.dt(), null)
+  inst.stoneFrom = null
+  inst.stoneFromFeet = null
   trudge(inst)
 }
 //

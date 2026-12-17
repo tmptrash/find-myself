@@ -8,8 +8,9 @@ import * as Pool from '../utils/cave-pool.js'
 import * as Sand from '../utils/cave-sand.js'
 //
 // The pool in the depths' floor (Layout.GLOW_POOL): a shallow
-// bowl of the cave's own water — the big lake's, its colours and its
-// look (the shared water of components/water.js). Its water
+// bowl of the cave's water — the big lake's look (the shared water of
+// components/water.js, its depth as the lake's) tinted a deep red
+// (CAVE_CFG.redPool). Its water
 // lies where the bowl's soil is under its surface, the one run of such
 // columns round its middle (looked for BANK_LOOK px either side of it:
 // Pool.columnsUnder), so it meets the soil at both banks, thinning out to
@@ -27,6 +28,7 @@ import * as Sand from '../utils/cave-sand.js'
 // hidden (drawBank: Pool.bankUnder).
 //
 const W = CAVE_CFG.water
+const RED = CAVE_CFG.redPool
 const WATER_KEY = 'cave0-glow-pool'
 const BANK_LOOK = 160
 const WET = 2
@@ -58,7 +60,7 @@ export function create(cfg) {
     surfaceY: spot.y,
     waveX1: columns[0].x,
     waveX2: columns[columns.length - 1].x + 1,
-    palette: { water: W.water, paint: W.paint },
+    palette: { water: RED.water, paint: RED.paint },
     tune: W.tune
   })
   const look = { ...SAND_LOOK, least: spot.y + SAND_UNDER_WATER }
@@ -66,7 +68,7 @@ export function create(cfg) {
   const pebbles = { ...PEBBLES, names: [...Atlas.ROCKS, ...Atlas.FIELD_STONES] }
   const sand = bakedFor.get(k) ?? Pool.bakeSand(k, { sprite: SAND_SPRITE, seed: SAND_SEED, grainSeed: SAND_GRAIN_SEED, look, bedAt, x1: water.x1, x2: water.x2 - 1, level: spot.y, pebbles })
   bakedFor.set(k, sand)
-  const algae = Lake.createAlgaeField(k, { paint: W.paint, x1: water.x1, x2: water.x2, surfaceY: spot.y, bedAt: x => Sand.topAt(look, bedAt, x), tufts: ALGAE })
+  const algae = Lake.createAlgaeField(k, { paint: RED.paint, x1: water.x1, x2: water.x2, surfaceY: spot.y, bedAt: x => Sand.topAt(look, bedAt, x), tufts: ALGAE })
   return { k, water, x1: water.x1, x2: water.x2, y: spot.y, sand, algae, bank: Pool.bankUnder(k, water.x1, water.x2, spot.y) }
 }
 

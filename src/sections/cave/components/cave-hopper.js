@@ -79,8 +79,14 @@ import * as TornPiece from '../utils/cave-torn-piece.js'
 // over its body, the far big wing behind it. Its feelers sway (FEELER_SWAY
 // rad at FEELER_HZ). Drawn only near the view (VIEW_PAD px).
 // Run through by a thorn shooter's fang (pierce) it is dead: it falls,
-// its wings shut, and lies where it comes down, still, for good (the fang
-// left in it: cave-thorn-shooter.js) — nothing about it any more.
+// its wings shut, and lies where it comes down for good (the fang left in
+// it: cave-thorn-shooter.js) — nothing about it any more but its legs:
+// down, they twitch on a while (TWITCH_SEC), fainter and fainter (as the
+// time left to the power TWITCH_FADE) — each foot jerking up to TWITCH_PX
+// sheet px off its rest spot at TWITCH_HZ (KICK_UP of that up, never into
+// the soil), in fits TWITCH_FITS times a second that come one foot after
+// another (TWITCH_SPREAD rad on from the one before; each fit as sharp as
+// the power TWITCH_SHARP), then lie still.
 // Caught (snatch: the climber's hand has it) it is gone from the cave —
 // put back on its home at once, unseen and still — for GONE_TIME..+RANGE
 // s (longer than the climber may take to bring it to its mouth; asked
@@ -244,6 +250,13 @@ const FEELER_HZ = 1.6
 const VIEW_PAD = 80
 const TAU = Math.PI * 2
 const HALF = 0.5
+const TWITCH_SEC = 6
+const TWITCH_FADE = 1.6
+const TWITCH_PX = 85
+const TWITCH_HZ = 6
+const TWITCH_FITS = 1.1
+const TWITCH_SPREAD = 2.3
+const TWITCH_SHARP = 3
 const DEG = 180 / Math.PI
 const MODE = { WALK: 'walk', PAUSE: 'pause', SQUAT: 'squat', AIR: 'air' }
 const HIPS = LEGS.map(leg => toFrame(leg.hip))
@@ -301,7 +314,7 @@ export function create(cfg) {
     open: 0,
     flap: 0,
     t: Math.random() * TAU,
-    feet: LEGS.flatMap(() => [false, true]).map(far => ({ far, x: 0, y: 0, fromX: 0, fromY: 0, toX: 0, toY: 0, step: 1, held: false })),
+    feet: LEGS.flatMap(() => [false, true]).map(far => ({ far, x: 0, y: 0, fromX: 0, fromY: 0, toX: 0, toY: 0, restX: 0, restY: 0, step: 1, held: false })),
     group: 0,
     p: { x: 0, y: 0, nx: 0, ny: -1, tx: 1, ty: 0 },
     q: { x: 0, y: 0 },
@@ -311,6 +324,8 @@ export function create(cfg) {
     legsAway: false,
     gone: false,
     dead: false,
+    lain: false,
+    deadFor: 0,
     goneFor: 0,
     spot: { x: cfg.x, y: cfg.y },
     pieceLo: -Infinity,
@@ -620,9 +635,9 @@ function wholeAgain(inst) {
 }
 //
 // Dead (pierce): its wings shutting, it falls till it is down on the soil,
-// then lies there still on its belly (its body as low as a squat's,
-// SQUAT_DIP) — its legs set down under it as it comes into sight, never
-// stepping.
+// then lies there on its belly (its body as low as a squat's, SQUAT_DIP) —
+// its legs set down under it as it comes down or into sight, never
+// stepping, twitching on a while (twitchLegs).
 //
 function lieDead(inst, dt, seen) {
   inst.open -= inst.open * Math.min(1, dt / OPEN_TIME)
@@ -634,13 +649,47 @@ function lieDead(inst, dt, seen) {
     const hit = meet(wasX, wasY, inst.x, inst.y)
     hit && grab(inst, hit, wasX, wasY)
   }
-  inst.mode === MODE.AIR || (inst.dip = SQUAT_DIP)
+  const down = inst.mode !== MODE.AIR
+  down && (inst.dip = SQUAT_DIP)
+  down && inst.lain && (inst.deadFor += dt)
   if (!seen) {
     inst.legsAway = true
     return
   }
-  inst.mode === MODE.AIR ? airLegs(inst) : inst.legsAway && replant(inst)
+  down && (inst.legsAway || !inst.lain) && layLegs(inst)
+  down ? inst.deadFor < TWITCH_SEC && twitchLegs(inst) : airLegs(inst)
   inst.legsAway = false
+}
+//
+// Down dead: every foot set at its rest spot on the soil, kept there as
+// the spot its twitches go off from.
+//
+function layLegs(inst) {
+  inst.lain = true
+  replant(inst)
+  for (let i = 0; i < inst.feet.length; i++) {
+    const foot = inst.feet[i]
+    foot.restX = foot.x
+    foot.restY = foot.y
+  }
+}
+//
+// Its legs twitching as it lies dead (see TWITCH_SEC): each foot off its
+// rest spot by a fit fading out, back on it at the end.
+//
+function twitchLegs(inst) {
+  const t = inst.deadFor
+  const fade = Math.pow(Math.max(0, 1 - t / TWITCH_SEC), TWITCH_FADE)
+  for (let i = 0; i < inst.feet.length; i++) {
+    const foot = inst.feet[i]
+    const fit = Math.pow(Math.max(0, Math.sin(t * TWITCH_FITS * TAU - i * TWITCH_SPREAD)), TWITCH_SHARP)
+    const amp = TWITCH_PX * fade * fit
+    const phase = t * TWITCH_HZ * TAU + i * KICK_PHASE
+    const lx = Math.sin(phase) * amp
+    const ly = -Math.abs(Math.cos(phase)) * amp * KICK_UP
+    foot.x = foot.restX + (inst.hx * lx + inst.gx * ly) * UNIT
+    foot.y = foot.restY + (inst.hy * lx + inst.gy * ly) * UNIT
+  }
 }
 //
 // Caught and gone: its wait runs on; over, it turns up at its home once

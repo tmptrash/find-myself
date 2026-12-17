@@ -282,6 +282,28 @@ export const CAVE_CFG = {
     glowHalo: '#e8d79a'         // Its soft sheen over the water
   },
   //
+  // The pool in the depths' floor (cave-glow-pool.js): the shared water
+  // tinted a deep red (its paint as the lake's: see water) — the one that
+  // kills the hero, red as danger is; its depth as the lake's.
+  //
+  redPool: {
+    water: '#5a1c22',
+    paint: {
+      light: '#9a4a50',
+      deep: '#2e0b10',
+      surfaceLine: '#e8b4b6',
+      surfaceBand: '#a8545a',
+      highlight: '#f2d2d2',
+      highlightShade: '#3a0e14',
+      depthLight: '#9a4a50',
+      depthDark: '#1a0508',
+      algae: '#2e5a2c',
+      algaeLight: '#4f8a3a',
+      algaeDark: '#1f3d1e',
+      algaeRoot: '#262b2f'      // The small roots at a blade's foot: a dark cool grey
+    }
+  },
+  //
   // The pool's mud on the hero (cave-mud.js): its slime's colours, thin
   // and thick, the film it leaves on the rest of him, its wet sheen and
   // the bits of rot in it.

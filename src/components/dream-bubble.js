@@ -12,8 +12,11 @@ import * as ThoughtBubble from './thought-bubble.js'
 // It dreams up only SHOWS_MAX times in a level (counted in the saved
 // progress under the level's section, SHOWS_KEY, so a page reload does not
 // give them back), and never while the caller says no (the forest: the
-// hero on the left tree's branch). Once it has dreamt them all, the hero
-// no longer dozes off at all. Both dreams come back on the very first
+// hero on the left tree's branch). After a dream has burst the hero stays
+// awake SHOW_GAP_SEC at the least (his doze timer does not run): only
+// then, once he stands still again, he dozes off into the next one. Once
+// it has dreamt them all, the hero no longer dozes off at all. All the
+// dreams come back on the very first
 // start of the game (nothing saved yet), when the level is started over
 // from the menu (that wipes its section's progress) and after
 // AWAKE_RESET_SEC more in the level since the last one (that time is saved
@@ -22,7 +25,8 @@ import * as ThoughtBubble from './thought-bubble.js'
 const SPRITE_PREFIX = 'dream-bubble'
 const GRAIN_SEED = 9310
 const BUBBLE_W = 200
-const SHOWS_MAX = 2
+const SHOWS_MAX = 4
+const SHOW_GAP_SEC = 10
 const SHOWS_KEY = 'dreamShows'
 const AWAKE_KEY = 'dreamAwakeSec'
 const AWAKE_RESET_SEC = 30 * 60
@@ -30,7 +34,7 @@ const AWAKE_SAVE_SEC = 30
 //
 // It waits SHOW_DELAY_SEC after his eyes shut.
 //
-const SHOW_DELAY_SEC = 0.3
+const SHOW_DELAY_SEC = 0.2
 
 /**
  * Waits for a level's bubble picture (once per page).
@@ -65,7 +69,9 @@ export function create(cfg) {
     awakeSec: get(awakeKey, 0),
     awakeSavedSec: 0,
     dreamedThisDoze: false,
-    shutT: 0
+    shutT: 0,
+    wasShown: false,
+    gapT: 0
   }
 }
 
@@ -79,8 +85,10 @@ export function create(cfg) {
  */
 export function onUpdate(inst, dt, allowed, mayDoze = true) {
   const shown = ThoughtBubble.isShown(inst.bubble)
+  inst.gapT = inst.wasShown && !shown ? SHOW_GAP_SEC : Math.max(0, inst.gapT - dt)
+  inst.wasShown = shown
   inst.shows >= SHOWS_MAX && !shown && tickAwake(inst, dt)
-  Hero.setDozes(inst.heroInst, allowed && (shown || (mayDoze && inst.shows < SHOWS_MAX)))
+  Hero.setDozes(inst.heroInst, allowed && (shown || (mayDoze && inst.gapT <= 0 && inst.shows < SHOWS_MAX)))
   const doze = Hero.dozeShare(inst.heroInst)
   doze <= 0 && (inst.dreamedThisDoze = false)
   inst.shutT = doze >= 1 ? inst.shutT + dt : 0
@@ -102,7 +110,7 @@ function startDream(inst) {
 }
 //
 // Time in the level since the last dream: saved now and then; once it
-// reaches AWAKE_RESET_SEC both dreams come back.
+// reaches AWAKE_RESET_SEC all the dreams come back.
 //
 function tickAwake(inst, dt) {
   inst.awakeSec += dt

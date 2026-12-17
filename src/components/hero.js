@@ -249,10 +249,12 @@ const NO_EYES = []
 // DOZE_DELAY_SEC, the hero first looks straight ahead (DOZE_LOOK_SEC), then
 // his lids close slowly over DOZE_CLOSE_SEC through the DOZE_LIDS frames
 // (how far each has closed) until his eyes are shut. Any move wakes him.
+// All of it with the dream's own wait (dream-bubble.js) takes 2 s: the
+// level's hint comes soon after he stops.
 //
-const DOZE_DELAY_SEC = 3
-const DOZE_LOOK_SEC = 0.4
-const DOZE_CLOSE_SEC = 1.2
+const DOZE_DELAY_SEC = 0.8
+const DOZE_LOOK_SEC = 0.25
+const DOZE_CLOSE_SEC = 0.75
 const DOZE_LIDS = [0.25, 0.33, 0.41, 0.49, 0.57, 0.65, 0.73, 0.82]
 
 export const HEROES = {

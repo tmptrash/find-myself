@@ -30,9 +30,11 @@ import * as CaveLake from '../utils/cave-lake.js'
 // its throat to its body. Once no fish has leapt near it for a good while
 // it draws its stalk back in deep, narrows its funnel and shuts its eyes.
 //
-// The hero dropping into its funnel while it is up (even while it is busy
-// with a fish: that one goes down at once; even while it is still rising
-// and he, sinking, comes down on its rim under the water) it grabs (drawn
+// It never comes up for anything else — the hero coming down over it
+// neither: hidden it sits deep under the water. The hero dropping into
+// its funnel while it is up (even while it is busy with a fish: that one
+// goes down at once; even while it is still rising and he, sinking, comes
+// down on its rim under the water) it grabs (drawn
 // in front of it, his lower half gone in it past the mouth's near lip),
 // shakes him to and fro and spits him out up and to the right, over onto
 // the right bank (the level throws him: ctx.onSpit). Hidden deep, or
@@ -159,10 +161,10 @@ const SWAY_HZ = 0.22
 const SWAY_RATE = 1.5
 //
 // Coming up: a fish leaping at the swarm within WAKE_R px of it along the
-// lake (not only right over it: it rises for a frenzy a good way off); it
-// hides again SLEEP_AFTER s after the last such leap.
+// lake (the school in its frenzy come close to it); it hides again
+// SLEEP_AFTER s after the last such leap.
 //
-const WAKE_R = 320
+const WAKE_R = 200
 const SLEEP_AFTER = 12
 //
 // Chewing, its round mouth goes flat into an oval and back with each
@@ -247,9 +249,10 @@ const SPIT_DEPTH = -46
 const SPIT_LEAN = 30
 //
 // The hero coming down anywhere its mouth can lean to (falling through the
-// air no more than HERO_WATCH px over its rim, or sinking in the lake): it
-// wakes for him (asleep or drawing back in alike), leans its funnel under
-// him as under a fish's landing, opens it wide and takes him as his feet
+// air no more than HERO_WATCH px over its rim, or sinking in the lake)
+// while it is up for its fish (never for him alone: hidden, or drawing
+// back in, it lets him be — only its fish leaping bring it up) keeps it
+// up, leans its funnel under him as under a fish's landing, opens it wide and takes him as his feet
 // come down through its rim — a rim rising to meet him too (his feet no
 // more than TAKE_SLACK px under it a frame ago). Taken off its middle, he
 // is drawn to it at SLIDE_CENTER per s.
@@ -385,7 +388,7 @@ export function onUpdate(inst, ctx, dt = inst.k.dt()) {
 
 /**
  * Shows it the hero this frame (see HERO_WATCH): coming down anywhere its
- * mouth can lean to, it wakes for him, leans its funnel under him and
+ * mouth can lean to while it is up, it stays up for him, leans its funnel under him and
  * opens it wide; else it heeds only its fish.
  * @param {Object} inst - Trumpeter instance
  * @param {number} x - Hero X
@@ -393,13 +396,13 @@ export function onUpdate(inst, ctx, dt = inst.k.dt()) {
  * @param {boolean} coming - He falls through the air or sinks in the lake
  */
 export function watch(inst, x, feetY, coming) {
-  const seen = coming && inst.state !== STATE.HOLD && reaches(inst, x) && feetY > rimY(inst) - HERO_WATCH
+  const seen = coming && inst.state !== STATE.HOLD && inst.state !== STATE.SLEEP && reaches(inst, x) && feetY > rimY(inst) - HERO_WATCH
   inst.heroX = seen ? x : null
 }
 
 /**
- * Whether it takes the hero now: whatever it is doing (hidden deep or
- * drawing back in too) but holding him already, his feet coming down
+ * Whether it takes the hero now: up (not hidden nor drawing back in) and
+ * not holding him already, his feet coming down
  * through its rim anywhere its mouth can lean to (see HERO_REACH,
  * TAKE_SLACK).
  * @param {Object} inst - Trumpeter instance
@@ -409,7 +412,7 @@ export function watch(inst, x, feetY, coming) {
  * @returns {boolean}
  */
 export function takes(inst, x, feetY, prevFeetY) {
-  if (inst.state === STATE.HOLD || !reaches(inst, x)) return false
+  if (inst.state === STATE.HOLD || inst.state === STATE.SLEEP || !reaches(inst, x)) return false
   const rim = rimY(inst)
   return feetY > prevFeetY && feetY >= rim && prevFeetY <= rim + TAKE_SLACK
 }

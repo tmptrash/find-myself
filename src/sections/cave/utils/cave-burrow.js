@@ -135,10 +135,10 @@ const LOUSE_HOLES = [
 // falls `drops` (spans of the way: none stops in the air there,
 // cave-woodlouse.js); a woodlouse on the floor lies its own height over
 // the floor's line, one falling on the line itself (DROP_LIE). The eye's
-// root runs along where they lie (pitRootWay): the floor ROOT_BACK px
-// before the ledge, down the fall and along the bottom, ROOT_LIFT px over
-// the floor — every one of them on it gnaws it. The painted way's right
-// branch, a dead end, is the picture's alone.
+// root runs straight down across its way under the floor and on down
+// past it under the pit (pitBottom); a woodlouse on that floor right under
+// the eye gnaws it (pitFloorUnder). The painted way's right branch, a dead
+// end, is the picture's alone.
 //
 const HOLE_ART = { w: 1448, h: 1086, mouth: [190, 240], scale: 0.38, alpha: 128, rim: 36, grid: 2, smooth: 4, step: 6 }
 const ART_LEDGE = [820, 527]
@@ -146,8 +146,6 @@ const ART_END = [880, 884]
 const LEDGE_OUT = 8
 const DROP_LIE = 6
 const DEN_STEP = 3
-const ROOT_BACK = 110
-const ROOT_LIFT = 6
 const EDGE_UNDER = 2
 const PITS = [
   {
@@ -461,30 +459,29 @@ export function innerEdges() {
 }
 
 /**
- * The way the depths' stalk-eye's root runs through the painted pit (see
- * HOLE_ART: from ROOT_BACK px before its ledge on along its way to its
- * chamber, ROOT_LIFT px over its floor; down its fall on the fall's line
- * — where the woodlice gnawing it lie): world points, first first.
- * @returns {Array<{x: number, y: number}>}
+ * How low the painted pit's hollow goes (see HOLE_ART): world Y of its
+ * lowest point.
+ * @returns {number}
  */
-export function pitRootWay() {
+export function pitBottom() {
+  return Math.max(...pitHole().art.ring.map(p => p.y))
+}
+
+/**
+ * The point of the painted pit's way on its floor (out of its falls)
+ * nearest a world X: where a woodlouse there lies under it.
+ * @param {number} x - World X
+ * @returns {{x: number, y: number}}
+ */
+export function pitFloorUnder(x) {
   const hole = pitHole()
   const den = hole.den
-  const fall = hole.drops[hole.drops.length - 1]
-  const out = []
-  const from = Math.max(0, Math.floor((fall[0] - ROOT_BACK) / den.step))
-  for (let i = from; i < den.xs.length; i++) {
-    const s = i * den.step
-    const lift = s > fall[0] && s < fall[1] ? 0 : ROOT_LIFT
-    const a = Math.max(0, i - 1)
-    const b = Math.min(den.xs.length - 1, i + 1)
-    const tx = den.xs[b] - den.xs[a]
-    const ty = den.ys[b] - den.ys[a]
-    const way = tx < 0 ? -1 : 1
-    const len = Math.hypot(tx, ty) || 1
-    out.push({ x: den.xs[i] + ty * way / len * lift, y: den.ys[i] - tx * way / len * lift })
+  let best = -1
+  for (let i = 0; i < den.xs.length; i++) {
+    if (isFalling(hole, i * den.step)) continue
+    best = best < 0 || Math.abs(den.xs[i] - x) < Math.abs(den.xs[best] - x) ? i : best
   }
-  return out
+  return { x: den.xs[best], y: den.ys[best] }
 }
 
 /**
@@ -508,15 +505,6 @@ export function stopAt(hole, s) {
  */
 export function isFalling(hole, s) {
   return hole.drops.some(([a, b]) => s > a && s < b)
-}
-
-/**
- * The painted pit's chamber: its way's end (world).
- * @returns {{x: number, y: number}}
- */
-export function pitChamber() {
-  const den = pitHole().den
-  return { x: den.xs[den.xs.length - 1], y: den.ys[den.ys.length - 1] }
 }
 
 /**

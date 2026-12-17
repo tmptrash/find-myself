@@ -53,16 +53,16 @@ import * as Surface from '../utils/cave-surface.js'
 //
 const JOIN_X = 2760
 //
-// A root's branch to a point of its own (create `branchTo`): off its root
-// BRANCH.below px under the point it grows through (`via`; else its
-// foot), sagging BRANCH.sag px under the straight way there, BRANCH.w
-// px thick where it leaves the root down to BRANCH.tip at its end, its
+// A root's branch of its own (create `branchTo`: the points it grows
+// through, to its end): off its root BRANCH.below px under the last point
+// that grows through (`via`; else its foot), BRANCH.w px thick where it
+// leaves the root down to BRANCH.tip at its end, its
 // rootlets from its start on. A root painted in inks of its own (create
 // `inks`) turns to the root system's own as it runs into its line: none
 // of its own within TINT.clear px of its end, all of them from TINT.fade
 // px off it on.
 //
-const BRANCH = { below: 10, sag: 30, w: 8, tip: 4 }
+const BRANCH = { below: 10, w: 8, tip: 4 }
 const TINT = { clear: 40, fade: 110 }
 const TRUNK_X = 4344
 const NET = {
@@ -166,7 +166,7 @@ const glowFor = new WeakSet()
  * @param {string} cfg.on - The floor it stands on (the trunk's line its root runs to: ROOT_LINE)
  * @param {string} [cfg.dries] - The group of DRIES its root dries with as its plant withers (see DRY_INKS); none: it never dries
  * @param {Array<{x: number, y: number}>} [cfg.via] - Points its root grows down through first (down the pit's pocket: RootNet.layRoot)
- * @param {{x: number, y: number}} [cfg.branchTo] - A point a branch of its root grows to (see BRANCH)
+ * @param {Array<{x: number, y: number}>} [cfg.branchTo] - The points a branch of its root grows through, to its end (see BRANCH)
  * @param {Object<string, string>} [cfg.inks] - Inks of its own for its roots (see TINT; an `unseen` one's only: paintOwn)
  * @param {boolean} [cfg.unseen=false] - Its root is not baked with the root system's (cave-pit-roots.js paints it: paintOwn) — the impulses still run up it
  * @param {boolean} [cfg.drawn=true] - It draws its impulses on its own layer (false: none drawn — a backdrop's root, baked with its trunk only)
@@ -415,15 +415,17 @@ function paintWith(inst, net) {
   inst.dries && (net.dry[inst.dries].roots.push(...inst.roots[0]), net.dry[inst.dries].lines.push(...inst.lines), net.dry[inst.dries].rootlets.push(...inst.rootlets))
 }
 //
-// The branch of its root to a point (see BRANCH): off the root's first
-// point BRANCH.below px under `from`, sagging on to `to` (grown in the
-// soil; its last stretch on to `to` straight, wherever its soil ran
-// out short of it — into a pool's bed); its rootlets.
+// The branch of its root through points (see BRANCH): off the root's
+// first point BRANCH.below px under `from`, on through `way` to its last
+// point (grown in the soil; its last stretch on to that straight,
+// wherever its soil ran out short of it — into a pool's bed); its
+// rootlets.
 //
-function layBranch(inst, from, to) {
+function layBranch(inst, from, way) {
   const main = inst.roots[0][0]
   const start = main.find(p => p.y >= from.y + BRANCH.below) ?? main[main.length - 1]
-  const knots = [[start.x, start.y], [(start.x + to.x) * HALF, Math.max(start.y, to.y) + BRANCH.sag], [to.x, to.y]]
+  const to = way[way.length - 1]
+  const knots = [[start.x, start.y], ...way.map(p => [p.x, p.y])]
   const line = RootNet.growLine(inst.rng, knots, inSoil)
   const last = line[line.length - 1]
   line.push({ x: to.x, y: to.y, s: last.s + Math.hypot(to.x - last.x, to.y - last.y), w: 0 })

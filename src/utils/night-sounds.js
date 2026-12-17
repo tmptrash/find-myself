@@ -5,34 +5,46 @@ import { isProceduralMuted } from './sound.js'
 // audio context (sound.js): crickets singing on all along and now and
 // then an owl hooting far off.
 //
-// The crickets: CRICKETS.voices of them, each its own steady tone (a sine,
-// `freq` Hz, dropping `drop` of it over every pulse, as a cricket's wing
-// stroke does), its own place left or right (`pan`) and loudness (`gain`:
-// near ones and far ones). Each sings in chirps — `pulses` pulses of
-// `pulse` s, `gap` s apart (`attack` s in, `release` s out) —, one every
-// `period` s (each `jitter` of that sooner or later), in bouts of `bout` s
-// with rests of `rest` s between. None of their nodes is made per chirp:
-// every voice keeps its own sine and gain, its chirps written ahead onto
+// The crickets: CRICKETS.voices of them, each its own steady tone (`freq`
+// Hz, dropping `drop` of it over every pulse, as a cricket's wing stroke
+// does), its own place left or right (`pan`) and distance (`gain`: near
+// ones louder; a near one's tone carries its 2nd and 3rd harmonics,
+// `harmonics` of it, a far one's is a pure sine — the air takes the high
+// ones). Each sings in chirps — `pulses` pulses of `pulse` s, `gap` s apart
+// (`attack` s in, `release` s out; the first `first` as loud, each chirp
+// `sway` of its loudness louder or softer) —, one every `period` s (each
+// `jitter` of that sooner or later), in bouts of `bout` s with rests of
+// `rest` s between; `trill.share` of them sing long trills instead
+// (`trill.pulses` pulses every `trill.period` s). Behind them the many too
+// far to tell apart (`chorus`): noise through narrow bands round their
+// tones (`bands` Hz, `q`), `gain` loud, each swelling and fading by `depth`
+// of it at its own slow `hz`. None of their nodes is made per chirp: every
+// voice keeps its own oscillator and gain, its chirps written ahead onto
 // the gain's timeline (CRICKETS.ahead s ahead, onUpdate) — a sound made of
 // a few nodes for all the night, none left over for the collector.
 //
 const CRICKETS = {
-  voices: 4,
-  freq: [4300, 5300],
+  voices: 15,
+  freq: [4200, 5400],
   drop: 0.02,
-  pan: 0.85,
-  gain: [0.012, 0.03],
+  pan: 0.95,
+  gain: [0.004, 0.018],
+  harmonics: [0.12, 0.04],
   pulses: [3, 5],
-  pulse: 0.018,
-  gap: 0.014,
-  attack: 0.003,
-  release: 0.006,
-  period: [0.42, 0.8],
-  jitter: 0.06,
-  bout: [4, 12],
-  rest: [1, 5],
+  pulse: 0.02,
+  gap: 0.013,
+  attack: 0.004,
+  release: 0.009,
+  first: 0.6,
+  sway: 0.15,
+  period: [0.32, 0.6],
+  jitter: 0.07,
+  bout: [8, 22],
+  rest: [0.5, 4],
+  trill: { share: 0.25, pulses: [14, 34], period: [1.6, 3.4] },
+  chorus: { bands: [4500, 5100], q: 9, gain: 0.03, depth: 0.45, hz: [0.07, 0.19] },
   ahead: 0.6,
-  start: 0.5
+  start: 0.2
 }
 //
 // The owl: a tawny owl's call from far off — a long hoot (`first`: `len`
@@ -63,6 +75,7 @@ const OWL = {
   tail: 0.2
 }
 const NOISE_SEC = 2
+const NEAR_POW = 1.5
 const SILENT = 0.0001
 const OCTAVE = 2
 const HALF = 0.5
@@ -78,7 +91,8 @@ export function create(sound) {
   const master = ctx.createGain()
   master.connect(ctx.destination)
   const now = ctx.currentTime
-  const inst = { ctx, master, voices: [], noise: null, stopped: false }
+  const noise = noiseBuffer(ctx)
+  const inst = { ctx, master, voices: [], noise, chorus: createChorus(ctx, master, noise, now), stopped: false }
   for (let i = 0; i < CRICKETS.voices; i++) inst.voices.push(createVoice(ctx, master, now))
   return inst
 }
@@ -103,7 +117,6 @@ export function onUpdate(inst) {
 export function playOwl(inst) {
   if (inst.stopped || isProceduralMuted() || inst.ctx.state !== 'running') return
   const ctx = inst.ctx
-  inst.noise ??= noiseBuffer(ctx)
   const t0 = ctx.currentTime
   const out = owlOut(ctx, inst.master, t0)
   const first = OWL.first
@@ -128,16 +141,23 @@ export function stop(inst) {
     voice.gain.disconnect()
     voice.pan.disconnect()
   })
+  inst.chorus.forEach(node => {
+    node.stop?.()
+    node.disconnect()
+  })
   inst.master.disconnect()
 }
 //
-// One cricket (see CRICKETS): its sine, its gain (silent between its
-// pulses) and its place; its first chirp a moment off.
+// One cricket (see CRICKETS): its tone (its harmonics by how near it is),
+// its gain (silent between its pulses) and its place; a chirper or a
+// triller; its first chirp a moment off.
 //
 function createVoice(ctx, master, now) {
   const freq = between(CRICKETS.freq)
+  const near = Math.random() ** NEAR_POW
+  const [second, third] = CRICKETS.harmonics
   const osc = ctx.createOscillator()
-  osc.type = 'sine'
+  osc.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(4), new Float32Array([0, 1, second * near, third * near]), { disableNormalization: true }))
   osc.frequency.value = freq
   const gain = ctx.createGain()
   gain.gain.value = 0
@@ -147,8 +167,44 @@ function createVoice(ctx, master, now) {
   gain.connect(pan)
   pan.connect(master)
   osc.start(now)
-  const next = now + CRICKETS.start + Math.random() * CRICKETS.period[1]
-  return { osc, gain, pan, freq, loud: between(CRICKETS.gain), period: between(CRICKETS.period), next, boutEnd: next + between(CRICKETS.bout) }
+  const trill = Math.random() < CRICKETS.trill.share
+  const song = trill ? CRICKETS.trill : CRICKETS
+  const [quiet, loud] = CRICKETS.gain
+  const next = now + CRICKETS.start + Math.random() * song.period[1]
+  return { osc, gain, pan, freq, pulses: song.pulses, loud: quiet + near * (loud - quiet), period: between(song.period), next, boutEnd: next + between(CRICKETS.bout) }
+}
+//
+// The far chorus (see CRICKETS.chorus): a looped noise through each band,
+// its gain swelling and fading by a slow sine of its own. Its nodes, to be
+// stopped and taken out with the night.
+//
+function createChorus(ctx, master, noise, now) {
+  const chorus = CRICKETS.chorus
+  const source = ctx.createBufferSource()
+  source.buffer = noise
+  source.loop = true
+  source.start(now)
+  const nodes = [source]
+  chorus.bands.forEach(f => {
+    const band = ctx.createBiquadFilter()
+    band.type = 'bandpass'
+    band.frequency.value = f
+    band.Q.value = chorus.q
+    const gain = ctx.createGain()
+    gain.gain.value = chorus.gain * (1 - chorus.depth)
+    const lfo = ctx.createOscillator()
+    lfo.frequency.value = between(chorus.hz)
+    const depth = ctx.createGain()
+    depth.gain.value = chorus.gain * chorus.depth
+    lfo.connect(depth)
+    depth.connect(gain.gain)
+    lfo.start(now)
+    source.connect(band)
+    band.connect(gain)
+    gain.connect(master)
+    nodes.push(band, gain, lfo, depth)
+  })
+  return nodes
 }
 //
 // A cricket's chirps written on its timeline up to `until` (its bouts and
@@ -166,18 +222,21 @@ function singUntil(voice, until) {
   }
 }
 //
-// One chirp from t: its pulses on the gain, each pulse's pitch falling.
+// One chirp from t: its pulses on the gain (the first softer, the chirp
+// a little louder or softer than the last), each pulse's pitch falling.
 //
 function chirp(voice, t) {
-  const pulses = Math.round(between(CRICKETS.pulses))
+  const pulses = Math.round(between(voice.pulses))
+  const loud = voice.loud * (1 + (Math.random() * 2 - 1) * CRICKETS.sway)
   const g = voice.gain.gain
   const f = voice.osc.frequency
   for (let i = 0; i < pulses; i++) {
     const at = t + i * (CRICKETS.pulse + CRICKETS.gap)
     const end = at + CRICKETS.pulse
+    const peak = i ? loud : loud * CRICKETS.first
     g.setValueAtTime(0, at)
-    g.linearRampToValueAtTime(voice.loud, at + CRICKETS.attack)
-    g.setValueAtTime(voice.loud, end - CRICKETS.release)
+    g.linearRampToValueAtTime(peak, at + CRICKETS.attack)
+    g.setValueAtTime(peak, end - CRICKETS.release)
     g.linearRampToValueAtTime(0, end)
     f.setValueAtTime(voice.freq, at)
     f.linearRampToValueAtTime(voice.freq * (1 - CRICKETS.drop), end)
@@ -290,7 +349,8 @@ function tremolo(ctx, t, len, quaver) {
   return { gain, lfo, depth }
 }
 //
-// White noise, NOISE_SEC s of it (the owl's breath), once per night.
+// White noise, NOISE_SEC s of it (the crickets' far chorus, the owl's
+// breath), once per night.
 //
 function noiseBuffer(ctx) {
   const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * NOISE_SEC), ctx.sampleRate)

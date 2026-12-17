@@ -331,7 +331,7 @@ const DEPTHS_FLOOR_Y = 2796
 // (DEPTHS_MEET_Y at the floor's end and on up under the slab's mass): no
 // square corner where the two meet.
 //
-export const PIT = { on: 'depths', x1: 1770, x: 1960, x2: 2270 }
+export const PIT = { on: 'depths', x1: 1770, x: 1880, x2: 2270 }
 //
 // The depths' right wall (the corridor slab's face there): its face lies
 // between x1 and x2 at any height a body over the depths' floor stands at

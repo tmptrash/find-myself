@@ -85,17 +85,14 @@ const TUNNEL_EVERY = 8
 // those in it open
 // out of their balls and crawl to the eye's root (each one's `gnaw`: on each of
 // its ways the spot nearest the root, looked for every ROOT_STEP px along
-// it, setPitRoot — the chamber's end where the root runs farther than
+// it, less MOUTH_AHEAD px — so it lies there with its mouth at the root —,
+// setPitRoot; the chamber's end where the root runs farther than
 // ROOT_REACH px from that way; those after it in a row behind it) and
-// gnaw at the roots there — the more of them at it, the faster (GNAW s
-// with PIT_GNAWERS of them come to their spots, Woodlouse.isAtGnawSpot:
-// the roots at their mouths bitten away, they gnaw on deeper all the same
-// — four of them stuck at a third of the way, nothing left at their
-// mouths) and the more the eye
-// suffers (pitPain: their share of PIT_GNAWERS). Fewer than PIT_GNAWERS
-// in it never gnaw it through: they gnaw no farther than FEW_GNAW of the
-// way (short of its throes). With PIT_GNAWERS the roots are gnawed
-// through (pit.gnawed: 0 … 1; onGnawed — then the eye withers). Every BITE_EVERY..+RANGE s (sooner
+// gnaw at the roots there — GNAW s with one of them come to its spot
+// (Woodlouse.isAtGnawSpot: the roots at its mouth bitten away, it gnaws
+// on deeper all the same), the eye suffering all the while (pitPain);
+// one alone gnaws them through (pit.gnawed: 0 … 1; onGnawed — then the
+// eye withers). Every BITE_EVERY..+RANGE s (sooner
 // the more of them gnaw) one of them bites a piece off the roots at its
 // mouth (onBite), and each of them crunches at the roots in its own time
 // (Woodlouse.crunches: onGnaw, at its mouth) and chews at them at every
@@ -103,14 +100,13 @@ const TUNNEL_EVERY = 8
 // of the gnawing the eye is dying (isPitDying: it convulses). Gnawing
 // stopped (fewer of them left in it), what is gnawed stays gnawed.
 //
-const PIT_GNAWERS = 3
-const FEW_GNAW = 0.6
 const GNAW = 8
 const PIT_THROES = 2
 const BITE_EVERY = 0.45
 const BITE_EVERY_RANGE = 0.35
 const ROOT_REACH = 40
 const ROOT_STEP = 2
+const MOUTH_AHEAD = 18
 const PLENTY_RATE = 0.3
 const LITTER_GAP = 150
 const LITTER_GAP_RANGE = 170
@@ -668,7 +664,7 @@ export function setPitRoot(inst, root) {
       best = d
       bestS = s
     }
-    inst.holes[i].gnawS = best <= ROOT_REACH ? bestS : den.len
+    inst.holes[i].gnawS = best <= ROOT_REACH ? Math.max(0, bestS - MOUTH_AHEAD) : den.len
   })
 }
 
@@ -704,8 +700,8 @@ export function isPitGnawing(inst) {
 }
 
 /**
- * How much the pit's stalk-eye suffers now: the share of PIT_GNAWERS of
- * the woodlice gnawing at its roots (0: none gnaws, 1: enough to kill it).
+ * How much the pit's stalk-eye suffers now: 1 while a woodlouse gnaws at
+ * its root (one is enough to kill it), else 0.
  * @param {Object} inst - Eco inst
  * @returns {number}
  */
@@ -1722,10 +1718,10 @@ function gnawPit(inst, dt) {
     Woodlouse.chews(louse) && inst.onChew && (Woodlouse.biteSpot(louse, pit.mouth), inst.onChew(pit.mouth.x, pit.mouth.y))
   }
   pit.biting = pit.gnawing && workers > 0
-  pit.pain = pit.biting ? Math.min(1, workers / PIT_GNAWERS) : 0
-  pit.dying = pit.biting && inside >= PIT_GNAWERS && pit.gnawed >= 1 - PIT_THROES / GNAW
+  pit.pain = pit.biting ? 1 : 0
+  pit.dying = pit.biting && pit.gnawed >= 1 - PIT_THROES / GNAW
   if (!pit.biting) return
-  pit.gnawed = Math.max(pit.gnawed, Math.min(inside >= PIT_GNAWERS ? 1 : FEW_GNAW, pit.gnawed + dt / GNAW * pit.pain))
+  pit.gnawed = Math.min(1, pit.gnawed + dt / GNAW)
   pit.biteIn -= dt * biters
   biters > 0 && pit.biteIn <= 0 && biteRoots(inst, biters)
   pit.gnawed >= 1 && inst.onGnawed?.()

@@ -431,6 +431,16 @@ const STAKE_HALF = 12
 //
 const POOL_ROOT_UP = 4
 //
+// The depths' stalk-eye's own root goes straight down from its foot,
+// across the painted pit's way under the floor (a woodlouse there gnaws
+// it: Burrow.pitFloorUnder) and on to ROOT_UNDER px under the pit's
+// lowest point (pitRootVia), then into the root system's line under it;
+// its branch to the red pool round under and past the pit's pocket
+// (PIT_BRANCH_WAY, world points), never through it.
+//
+const ROOT_UNDER = 15
+const PIT_BRANCH_WAY = [{ x: 2120, y: 3100 }, { x: 2300, y: 3000 }]
+//
 // The glowing pool poisons the hero: a foot of his in it (either foot,
 // FOOT_DX px either side of his middle, FOOT_IN px under its surface) and
 // he is doomed — still his own master: he wades on, walks and jumps out
@@ -1257,12 +1267,12 @@ function build(k) {
   const shooterRoots = Layout.THORN_SHOOTERS.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.shooters[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, dries: StalkRoots.DRIES.SHOOTERS, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => ThornShooter.rouse(inst.shooters[i]) }))
   StalkRoots.bond(rootNet, shooterRoots[0], shooterRoots[1])
   inst.stalkRoots = [
-    ...Layout.STALK_EYES.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.stalkEyes[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, dries: spot.pit ? StalkRoots.DRIES.PIT : undefined, via: spot.pit ? Burrow.pitRootWay() : undefined, branchTo: spot.pit ? poolBed() : undefined, inks: spot.pit ? CAVE_CFG.redEye : undefined, unseen: Boolean(spot.pit), isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => StalkEye.enrage(inst.stalkEyes[i]) })),
+    ...Layout.STALK_EYES.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.stalkEyes[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, dries: spot.pit ? StalkRoots.DRIES.PIT : undefined, via: spot.pit ? pitRootVia(spot) : undefined, branchTo: spot.pit ? [...PIT_BRANCH_WAY, poolBed()] : undefined, inks: spot.pit ? CAVE_CFG.redEye : undefined, unseen: Boolean(spot.pit), isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => StalkEye.enrage(inst.stalkEyes[i]) })),
     ...shooterRoots
   ]
   inst.pitRoots = inst.pitEye >= 0 ? PitRoots.create({ k, root: inst.stalkRoots[inst.pitEye], z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) }) : null
   inst.pitEye >= 0 && inst.pitDry && dryPit(inst, 1)
-  const chamber = inst.pitEye >= 0 ? Burrow.pitChamber() : null
+  const chamber = inst.pitEye >= 0 ? Burrow.pitFloorUnder(Layout.PIT.x) : null
   const gnawAt = inst.pitRoots && PitRoots.gnawSpot(inst.pitRoots, chamber.x, chamber.y, { x: 0, y: 0 })
   gnawAt && Eco.setPitRoot(inst.eco, gnawAt)
   inst.pitRoots && Eco.setPitTouch(inst.eco, (x, y) => PitRoots.touches(inst.pitRoots, x, y))
@@ -3714,6 +3724,9 @@ function rootedOn(spot) {
 // depths' stalk-eye's root runs into the pool (its soil keeps it to the
 // bed: cave-pit-roots.js).
 //
+function pitRootVia(spot) {
+  return [{ x: rootedOn(spot).x, y: Burrow.pitBottom() + ROOT_UNDER }]
+}
 function poolBed() {
   const pool = Layout.GLOW_POOL
   return { x: pool.x, y: Platform.surfaceAt(Layout.PLATFORMS.find(p => p.id === pool.on), pool.x) - POOL_ROOT_UP }

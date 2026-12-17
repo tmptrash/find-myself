@@ -1408,7 +1408,7 @@ function burrow(inst, dt, eco) {
 function toRoot(inst, dt, hole, end, eco) {
   if (inst.curl > 0) return
   const goal = Math.min(end, hole.gnawS ?? end)
-  const step = paceIn(hole, inst.denS) * dt
+  const step = (inst.denS < goal ? paceIn(hole, inst.denS) : WALK) * dt
   inst.denS = inst.denS > goal ? Math.max(goal, inst.denS - step) : Math.min(goal, inst.denS + step)
   inst.stage = inst.denS === goal ? DEN.REST : DEN.IN
   inst.atSpot = inst.denS === goal

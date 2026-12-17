@@ -70,11 +70,10 @@ const SEEN_PAD = 140
 const TEND = 1
 //
 // The woodlice of a pen with a tunnel (Burrow's `tunnel` holes: the
-// pool's, the depths' right part): with none to be seen out on its floor
-// right of its pen's `from` (a stalk-eye: Layout.LOUSE_PENS — eaten,
-// rolled off, or all hidden down their burrows) and fewer there in all
-// than the pen keeps, one comes up its tunnel from far off every
-// TUNNEL_EVERY s till one is out there again.
+// pool's, the depths' right part): with fewer of its own about in it than
+// it keeps (Layout.LOUSE_PENS — eaten, knocked off it), one comes up its
+// tunnel from far off every TUNNEL_EVERY s (the pen's `every`, if it has
+// one) till it has them all again.
 //
 const TUNNEL_EVERY = 8
 //
@@ -1531,13 +1530,6 @@ function unpenned(list) {
   return list.reduce((sum, animal) => sum + (animal.live && !animal.pen ? 1 : 0), 0)
 }
 //
-// The live woodlice on a floor (`floor`: its index) right of `from`:
-// those out on it (`out`), else all of them, down a burrow too.
-//
-function liceRight(inst, floor, out, from) {
-  return inst.lice.reduce((sum, louse) => sum + (louse.live && louse.floor === floor && louse.x > from && (!out || louse.den < 0) ? 1 : 0), 0)
-}
-//
 // A pen's own population: always its count, a newcomer as often as its
 // kind's.
 //
@@ -1549,13 +1541,17 @@ function penPop(pen, kind) {
 // (its way `at.dir`, if given; kept in a pen, `at.pen`), or lying in
 // burrow `at.den` (-1: none) — none at all while that burrow has no room
 // for it, or where it would lie there is in sight: it would be seen
-// turning up out of nothing (it comes again later).
+// turning up out of nothing (it comes again later) — but at the far end
+// of a way in from out of the world (isWayIn): it comes in from there,
+// and crawls up all of it in sight (the pool's by its bank: its far end
+// is at the world's edge, in sight whenever the hero is by the pool — no
+// woodlouse ever came up it).
 //
 function placeLouse(inst, slot, at) {
   if (slot < 0) return false
   const floor = inst.floors[at.floor]
   const louse = Woodlouse.create({ floor, x: Math.max(floor.x1, Math.min(floor.x2, at.x)), id: slot, parts: inst.parts, holes: inst.holes, way: inst.way })
-  if (at.den >= 0 && (!Woodlouse.comeUpAt(louse, inst, at.den, TEND) || isSeen(inst, louse.x, louse.y))) return false
+  if (at.den >= 0 && (!Woodlouse.comeUpAt(louse, inst, at.den, TEND) || (isSeen(inst, louse.x, louse.y) && !isWayIn(inst.holes[at.den])))) return false
   at.pen && Woodlouse.keepWithin(louse, at.pen)
   at.dir && (louse.dir = at.dir < 0 ? -1 : 1)
   louse.thinkAt = inst.time + Math.random() * THINK.louse[1]
@@ -1762,20 +1758,20 @@ function isInPit(inst, louse) {
   return louse.den >= 0 && inst.holes[louse.den].pit
 }
 //
-// One more woodlouse up the tunnel for the pool's pen while none is out
-// on the chamber's floor (see TUNNEL_EVERY).
+// One more woodlouse up a tunnel for its pen while that is short of them
+// (see TUNNEL_EVERY).
 //
 function throughTunnel(inst, tunnel) {
   const hole = inst.holes[tunnel.den]
   const pen = Layout.LOUSE_PENS.find(p => p.on === inst.floors[hole.floor].id && hole.x >= p.x1 && hole.x <= p.x2)
-  const full = pen && (pen.stock ? liceAbout(inst, pen) >= pen.count : liceRight(inst, hole.floor, true, pen.from) > 0 || liceRight(inst, hole.floor, false, pen.from) >= pen.count)
+  const full = pen && liceAbout(inst, pen) >= pen.count
   if (!pen || full) {
-    tunnel.wait = TUNNEL_EVERY
+    tunnel.wait = pen?.every ?? TUNNEL_EVERY
     return
   }
   tunnel.wait -= TEND
   if (tunnel.wait > 0) return
-  tunnel.wait = TUNNEL_EVERY
+  tunnel.wait = pen.every ?? TUNNEL_EVERY
   placeLouse(inst, slotFor(inst, true), { floor: hole.floor, x: hole.x, den: tunnel.den, pen }) && inst.stats.arrived++
 }
 //

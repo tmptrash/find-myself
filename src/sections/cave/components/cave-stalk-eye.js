@@ -3,7 +3,7 @@ import { getRGB } from '../../../utils/helper.js'
 import * as PolyBatch from '../../../utils/poly-batch.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { CAVE_CFG } from '../cfg.js'
-import { closeness, creatureColors, addBulbEye, addStalk, addStalkVein, addThorns, addThornRoots, addLeaflets, makePoints, toSegment, dryTone, DRY_MIX, LID_POOL } from '../utils/cave-creature-paint.js'
+import { closeness, creatureColors, addBulbEye, addStalk, addStalkVein, addThorns, addLeaflets, makePoints, toSegment, dryTone, DRY_MIX, LID_POOL } from '../utils/cave-creature-paint.js'
 import { BULB_EYE } from '../utils/cave-bulb-eye.js'
 import * as Foot from '../utils/cave-stalk-foot.js'
 import * as EyeArt from './cave-stalk-eye-art.js'
@@ -1476,7 +1476,7 @@ function addStalkWhole(inst) {
   smoothStalk(inst)
   inst.arm > 0 && addThorns(batch, inst.smooth, inst.wBase, inst.tipW, inst.thorns, colors)
   addStalk(batch, inst.smooth, inst.wBase, inst.tipW, colors, CONTOUR_PAD, LIGHT_FRAC)
-  inst.arm > 0 && addThornRoots(batch, inst.smooth, inst.wBase, inst.tipW, inst.thorns, colors)
+  inst.arm > 0 && addThorns(batch, inst.smooth, inst.wBase, inst.tipW, inst.thorns, colors, true)
   addStalkVein(batch, inst.smooth, inst.veinPts, inst.wBase, inst.tipW, VEIN_ON_SMOOTH, inst.seed, colors.stalkVein)
   inst.arm < 1 && addLeaflets(batch, inst.smooth, inst.wBase, inst.tipW, inst.leaflets, colors, 1 - inst.arm)
 }
@@ -1596,7 +1596,7 @@ function addLoops(inst, front) {
     if (at !== side) continue
     addThorns(inst.batch, run, inst.tipW, inst.tipW, inst.thorns, inst.paint)
     addStalk(inst.batch, run, inst.tipW, inst.tipW, inst.paint, CONTOUR_PAD, LIGHT_FRAC, true)
-    addThornRoots(inst.batch, run, inst.tipW, inst.tipW, inst.thorns, inst.paint)
+    addThorns(inst.batch, run, inst.tipW, inst.tipW, inst.thorns, inst.paint, true)
   }
 }
 //

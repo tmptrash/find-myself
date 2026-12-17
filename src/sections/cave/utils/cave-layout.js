@@ -529,20 +529,22 @@ export const HAGGY_ZONE = { x1: STAKES.backX + HAGGY_ZONE_PAST, x2: DEPTHS_END, 
 // The woodlice's pens (cave-eco.js): in each, `count` woodlice live,
 // crawl to and fro along it and never go past its ends — nor up a wall.
 // One by the corridor's left end, short of its first thorn shooter's reach;
-// one in the chamber up its slope to its crest, by the pool in the pocket
-// past it (POCKET_POOL) — not into the water; one in the depths from the
+// one in the chamber right by the pool in the pocket past its crest
+// (POCKET_POOL), on the bank left of it — not into the water —, always
+// that many there: knocked down off it, more come up its tunnel from out
+// of the world (by the bank, every `every` s); one in the depths from the
 // slope's foot to the burrow's left mouth under the stalk-eye there (PIT),
 // out of that eye's reach, and one from its right mouth on toward the
 // depths' right end. A pen with a woodlice's tunnel in it (cave-burrow.js
 // `tunnel`) is stocked through it with any of them gone right of `from`
-// (cave-eco.js: the pool's right of the chamber's stalk-eye); one kept
-// stocked (`stock`: the depths' two) gets a newcomer up its tunnel out of
-// the world (its `nest` on the left, its `tunnel` on the right) whenever
-// fewer than its count are about in it.
+// (cave-eco.js); one kept stocked (`stock`: the pool's and the depths'
+// two) gets a newcomer up its tunnel out of the world (the depths' `nest`
+// on the left, their `tunnel` on the right) whenever fewer than its count
+// are about in it.
 //
 export const LOUSE_PENS = [
   { on: 'passage', x1: 430, x2: 690, count: 3 },
-  { on: 'passage', x1: 3900, x2: 4180, count: 5, from: GUARD_EYE_X },
+  { on: 'passage', x1: 3900, x2: POCKET_POOL.x1 - 10, count: 5, stock: true, every: 4 },
   { on: PIT.on, x1: 1220, x2: PIT.x1 + 10, count: 3, stock: true },
   { on: PIT.on, x1: PIT.x2 - 10, x2: GLOW_POOL.x1 - 22, count: 3, from: PIT.x, stock: true }
 ]

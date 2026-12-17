@@ -129,6 +129,20 @@ const SNAP_STIFF = 140
 const SNAP_DAMP = 24
 const REGROW = 3.6
 //
+// The hero near it (within HURRY_R px of its foot): it hurries — its fang
+// grows back in REGROW_CLOSE s, its group draws back over READY_CLOSE s
+// and waits for none but those he is that near — and shoots at him
+// however near its cup he is (MIN_SHOT kept it from shooting him at all;
+// nearer than its fang starts its flight, it stabs him with it there).
+// Right up at it (within CLOSE_R px of its foot), its fang grown, it
+// stabs him at once, aimed or not: running by, its shots flew past him.
+// He never gets by it on foot.
+//
+const HURRY_R = 260
+const CLOSE_R = 160
+const REGROW_CLOSE = 0.6
+const READY_CLOSE = 0.15
+//
 // The cup at its top (CALYX: its outline, one long and one wide, from the
 // neck's end on — a middle point first, then round it — flaring into two
 // pointed sepals with its mouth between them): CUP_LEN px long, CUP_W
@@ -320,6 +334,7 @@ export function create(cfg) {
     pullV: 0,
     recoil: 0,
     readyT: -1,
+    close: false,
     grow: 1,
     gape: 0,
     gapeV: 0,
@@ -368,7 +383,9 @@ export function onUpdate(inst, dt) {
   const near = inst.aroundN > 0 && inst.around[0].d <= WAKE_R
   inst.awake = Math.max(0, Math.min(life, inst.awake + (near ? WAKE_RATE : -DOZE_RATE) * dt))
   inst.seen = !inst.hidden && inst.dry < 0 && canShoot(inst, inst.group.prey)
-  inst.grow = Math.min(1, inst.grow + dt / REGROW)
+  inst.close = inst.dry < 0 && !inst.hidden && heroWithin(inst, HURRY_R)
+  inst.grow = Math.min(1, inst.grow + dt / (inst.close ? REGROW_CLOSE : REGROW))
+  inst.close && isGrown(inst) && inst.awake >= 1 && stabHero(inst)
   aim(inst, dt * life)
   recoilOn(inst, dt)
   pose(inst)
@@ -406,14 +423,17 @@ export function link(list) {
  */
 export function onUpdateGroup(group, dt) {
   pickPrey(group)
+  const hurry = group.members.some(isClose)
   if (group.t >= 0) {
     group.t += dt
     group.members.forEach(inst => inst.readyT >= 0 && (inst.readyT = inst.seen ? group.t : -1))
-    group.t >= READY && volley(group)
+    group.t >= group.ready && volley(group)
     return
   }
-  if (!group.members.every(isGrown) || !group.members.some(isAimed)) return
+  const waits = hurry ? group.members.filter(isClose) : group.members
+  if (!waits.every(isGrown) || !waits.some(isAimed)) return
   group.t = 0
+  group.ready = hurry ? READY_CLOSE : READY
   group.members.forEach(inst => (inst.readyT = mayShoot(inst) ? 0 : -1))
 }
 
@@ -445,7 +465,7 @@ export function dryness(inst) {
   return Math.max(0, inst.dry)
 }
 function newGroup(members) {
-  return { members, t: -1, prey: null, arrivals: [] }
+  return { members, t: -1, ready: READY, prey: null, arrivals: [] }
 }
 //
 // The group's prey (see the header): the hero if any of them may shoot at
@@ -469,11 +489,36 @@ function pickPrey(group) {
 }
 //
 // Whether it may shoot at what is about at `at`: within SHOOT_R px of its
-// foot, no nearer its cup than MIN_SHOT px, in the open.
+// foot, no nearer its cup than MIN_SHOT px (the hero right up at it: any
+// near, see CLOSE_R), in the open.
 //
 function mayAimAt(inst, at) {
   const tip = inst.tip
-  return at.d <= SHOOT_R && Math.hypot(at.x - tip.x, at.y - tip.y) >= MIN_SHOT && inst.isClear(tip.x, tip.y, at.x, at.y)
+  const far = at.hero && inst.close ? true : Math.hypot(at.x - tip.x, at.y - tip.y) >= MIN_SHOT
+  return at.d <= SHOOT_R && far && inst.isClear(tip.x, tip.y, at.x, at.y)
+}
+//
+// The hero, if he is about within r px of its foot (see HURRY_R); null:
+// he is not.
+//
+function heroWithin(inst, r) {
+  for (let i = 0; i < inst.aroundN; i++) if (inst.around[i].hero && inst.around[i].d <= r) return inst.around[i]
+  return null
+}
+//
+// The hero right up at it (see CLOSE_R): its grown fang stabs him there,
+// its cup jerked open and on, a new fang to grow.
+//
+function stabHero(inst) {
+  const at = heroWithin(inst, CLOSE_R)
+  if (!at || !stab(inst, { x: at.x, y: at.y, vx: 0, vy: 0, speed: 0, a: inst.tip.a, flown: 0, stuck: -1, fade: 1, gone: false }, at)) return
+  inst.grow = 0
+  inst.recoil = SNAP
+  inst.opening = GAPE
+  inst.onShoot?.(inst.tip.x, inst.tip.y)
+}
+function isClose(inst) {
+  return inst.close
 }
 //
 // Whether it may shoot at its group's prey now (where that is written to
@@ -643,11 +688,23 @@ function shoot(inst, arrivals) {
   arrivals.sort(byTime)
   const a = Math.atan2(t.y - tip.y, t.x + t.vx * far / speed - tip.x)
   const on = CUP_LEN * THORN_IN * inst.scale + THORN_LEN * inst.scale
-  inst.thorns.push({ x: tip.x + Math.cos(a) * on, y: tip.y + Math.sin(a) * on, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, speed, a, flown: 0, stuck: -1, fade: 1, gone: false })
+  const thorn = { x: tip.x + Math.cos(a) * on, y: tip.y + Math.sin(a) * on, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, speed, a, flown: 0, stuck: -1, fade: 1, gone: false }
+  far <= on && stab(inst, thorn, t) || inst.thorns.push(thorn)
   inst.grow = 0
   inst.recoil = SNAP
   inst.opening = GAPE
   inst.onShoot?.(tip.x, tip.y)
+}
+//
+// Its prey nearer its cup than its fang starts its flight (see HURRY_R):
+// the fang stabs it where it is and bursts there; whether it hit.
+//
+function stab(inst, thorn, at) {
+  if (!inst.strike(at.x, at.y)) return false
+  thorn.x = at.x
+  thorn.y = at.y
+  shatter(inst, thorn)
+  return true
 }
 //
 // Drawn back while it gets ready, jerked on after a shot and its cup's
@@ -658,7 +715,7 @@ function recoilOn(inst, dt) {
   const ease = Math.min(1, dt * PULL_EASE)
   inst.recoil -= inst.recoil * ease
   inst.opening -= inst.opening * ease
-  const drawn = inst.readyT >= 0 ? inst.readyT / READY : -inst.recoil
+  const drawn = inst.readyT >= 0 ? inst.readyT / inst.group.ready : -inst.recoil
   inst.pullV += ((drawn - inst.pull) * SNAP_STIFF - inst.pullV * SNAP_DAMP) * dt
   inst.pull += inst.pullV * dt
   inst.gapeV += ((inst.opening - inst.gape) * SNAP_STIFF - inst.gapeV * SNAP_DAMP) * dt

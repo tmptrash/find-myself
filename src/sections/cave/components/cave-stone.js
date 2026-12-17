@@ -30,10 +30,12 @@ import * as Layout from '../utils/cave-layout.js'
 // very point the picture turns about (its anchor, PAD px under its foot:
 // leant over by shifting each column up or down instead, on the glowing
 // pool's steep bowl the line lay a good 25 px over the rock drawn), over
-// its body (BODY_W of its picture's width); its top at an X the highest
-// point of that turned outline over it; he stands on it where he is over
-// it (FOOT px either side: on its
-// rounded sides as low as they are, not up on its crown off by his side).
+// all of the rock drawn (TOP_W of its picture's width: on BODY_W of it
+// only, its body he pushes, he landed on its drawn edge and dropped past
+// it to the floor); its top at an X the highest point of that turned
+// outline over it; he stands on the highest of it under his soles, as on
+// any line that moves (cave-ground.js) — level on its rounded sides,
+// never sliding down off them.
 // Over a mouth of the pit (Layout.PIT) it sinks into it, SINK px at the
 // mouth's middle (less and less out to SINK_SPAN px either side), and
 // plugs it while it lies within PLUG_REACH px of it (plugging: cave-eco.js
@@ -44,6 +46,7 @@ const PIECE = 'field62'
 const H = 78
 const SHADE = 0.4
 const BODY_W = 0.82
+const TOP_W = 0.97
 const TOP_ALPHA = 128
 const TOP_SPAN = 3
 const FOOT = 3
@@ -90,6 +93,7 @@ export function create(cfg) {
     p,
     w,
     half,
+    topHalf: w * TOP_W * HALF,
     mouths: cfg.mouths,
     x1: Math.max(p.x1 + END_PAD, Layout.PIT_STONE.foot) + half,
     x2: p.x2 - END_PAD - half,
@@ -107,7 +111,7 @@ export function create(cfg) {
   inst.x = Math.max(inst.x1, Math.min(inst.x2, cfg.x ?? Layout.PIT_STONE.x))
   inst.foot = footAt(inst, inst.x)
   inst.angle = tiltAt(inst, inst.x)
-  inst.line = { moving: true, id: LINE_ID, foot: FOOT, span: () => ({ x1: inst.x - inst.half, x2: inst.x + inst.half }), at: x => topAt(inst, x) }
+  inst.line = { moving: true, id: LINE_ID, span: () => ({ x1: inst.x - inst.topHalf, x2: inst.x + inst.topHalf }), at: x => topAt(inst, x) }
   return inst
 }
 
@@ -227,12 +231,12 @@ function walkAt(inst, x) {
   return Ground.walkOn(inst.p, x) ?? Layout.topAt(inst.p, x)
 }
 //
-// Its top at X (null off its body): the highest point over X of its
+// Its top at X (null off the rock drawn: TOP_W): the highest point over X of its
 // outline as it lies, turned with its tilt (see turnedOutline).
 //
 function topAt(inst, x) {
   const dx = x - inst.x
-  if (Math.abs(dx) > inst.half) return null
+  if (Math.abs(dx) > inst.topHalf) return null
   const pts = turnedOutline(inst)
   let best = Infinity
   for (let i = 0; i + 3 < pts.length; i += 2) {

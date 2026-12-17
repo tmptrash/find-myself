@@ -2,37 +2,39 @@ import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax
 import { CAVE_CFG } from '../cfg.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as Burrow from '../utils/cave-burrow.js'
-import * as Art from '../utils/cave-eye-roots-art.js'
+import * as Layout from '../utils/cave-layout.js'
+import * as Scene from '../utils/cave-scene.js'
 import * as Surface from '../utils/cave-surface.js'
+import * as StalkRoots from './cave-stalk-roots.js'
 //
-// The roots of the depths' stalk-eye, as painted (eye_roots.png's roots:
-// cave-eye-roots-art.js), spread in the soil under its foot round the pit
-// the woodlice crawl into — the roots they gnaw (gnawSpot: where, the
-// root's own pixel nearest the pit's chamber; cave-eco.js setPitRoot).
-// The picture is drawn SCALE world px a picture px, its trunk's flat top
-// SINK px under the stalk's foot and faded out into the soil over its
-// top rows, pulled toward the soil's deep red (CAVE_CFG.rootEye
-// rootsShade of the way to rootsDark); only what lies in the soil is
-// kept, and across a burrow's hollow BORE_SHOW of it (Burrow.cutBores) —
-// the other roots' way; across the pit's own (its V and chamber, which
-// lie in front of them) they show dark: PIT_SHADE of the way to the
-// bore's deep colour, PIT_FADE of them gone (Burrow.shadePitBores).
-// Drawn just over the soil, behind all that lives in the cave (as those
-// roots are). The woodlice gnawing them bite pieces off (bite): the root
-// nearest a woodlouse's mouth (within BITE.reach px) loses a bite BITE.r..
-// +range px round there, a few crumbs (BITE.crumbs, BITE.crumbR px, up to
-// BITE.spread of the bite off it) round its edge — gnawed through, the
-// roots stay so (chewThrough: BITE.through bites round the spot, BITE.seed
-// their places). Gnawed through, the eye withers and its roots dry with
-// it (setDry): a dry copy (Art.dryOut) drawn over them as far as they
-// have dried. Baked once per live k (film grain as on every bake; baked
-// anew for a scene once bitten), the two copies on one atlas — a bite
-// taken out of both, only its rect sent to the GPU again; a pixel at
-// least SOLID opaque counts as a root's.
+// The depths' stalk-eye's own root (cave-stalk-roots.js, laid `unseen`:
+// down from its foot through the pit's chamber the woodlice crawl into,
+// on into the root system's line under it) — the root they gnaw (gnawSpot:
+// where, the root's own pixel nearest the pit's chamber; cave-eco.js
+// setPitRoot). Painted here (StalkRoots.paintOwn) as the root system's
+// bake has it round there, in its box (PAD px round its root and its
+// rootlets): only what lies in the soil is kept, as the system's bake
+// hides what stands in front of the soil (Scene.hideBehindFronts), and
+// across a burrow's hollow BORE_SHOW of it (Burrow.cutBores) — the other
+// roots' way; across the pit's own (its V and chamber, which lie in
+// front of them) they show dark: PIT_SHADE of the way to the bore's deep
+// colour, PIT_FADE of them gone (Burrow.shadePitBores).
+// Drawn just over the root system, behind all that lives in the cave (as
+// those roots are). The woodlice gnawing it bite pieces off (bite): the
+// root nearest a woodlouse's mouth (within BITE.reach px) loses a bite
+// BITE.r..+range px round there, a few crumbs (BITE.crumbs, BITE.crumbR px,
+// up to BITE.spread of the bite off it) round its edge — gnawed through,
+// the root stays so (chewThrough: BITE.through bites round the spot,
+// BITE.seed their places). Gnawed through, the eye withers and its root
+// dries with it (setDry): its dry copy (StalkRoots.paintOwn: the eye's
+// own root only) drawn over it as far as it has dried. Baked once per
+// live k (film grain as on every bake; baked anew for a scene once
+// bitten), the two copies on one atlas — a bite taken out of both, only
+// its rect sent to the GPU again; a pixel at least SOLID opaque counts as
+// a root's.
 //
 const SPRITE = 'cave0-pit-roots'
-const SCALE = 0.26
-const SINK = 8
+const PAD = 6
 const BORE_SHOW = 0.3
 const PIT_SHADE = 0.5
 const PIT_FADE = 0.2
@@ -43,28 +45,27 @@ const BITE = { r: 2.4, range: 1.4, reach: 9, crumbs: 3, crumbR: 1.1, spread: 1.6
 const RGBA = 4
 const HALF = 0.5
 const TAU = Math.PI * 2
-const C = CAVE_CFG.rootEye
+const BITE_INK = CAVE_CFG.creature.root
 const bakedFor = new WeakMap()
 
 /**
- * The roots under a stalk-eye's foot (baked on this k if they are not
+ * The depths' stalk-eye's own root, painted (baked on this k if it is not
  * yet).
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
- * @param {number} cfg.x - The stalk's foot X (world)
- * @param {number} cfg.y - Its foot Y (the ground line)
- * @param {number} cfg.z - Draw layer (just over the soil)
+ * @param {Object} cfg.root - Its roots inst (StalkRoots.create, `unseen`)
+ * @param {number} cfg.z - Draw layer (just over the root system)
  * @param {() => {left: number, top: number, right: number, bottom: number}} cfg.getView - Visible world rect
  * @param {() => boolean} [cfg.isShown] - Whether its stalk-eye is shown (the layers panel)
  * @returns {Object} Roots inst
  */
 export function create(cfg) {
   const { k } = cfg
-  const [bx1, by1] = Art.ROOTS.box
-  const x = Math.round(cfg.x - (Art.ROOTS.trunk.x - bx1) * SCALE)
-  const y = Math.round(cfg.y + SINK - (Art.ROOTS.trunk.y - by1) * SCALE)
+  const box = StalkRoots.ownBox(cfg.root, PAD)
+  const x = box.x1
+  const y = box.y1
   bakedFor.get(k)?.bitten && bakedFor.delete(k)
-  const bake = bakeOf(k, x, y)
+  const bake = bakeOf(k, cfg.root, x, y, box.x2 - x, Math.min(box.y2, Layout.WORLD_H) - y)
   const inst = {
     k,
     x,
@@ -191,7 +192,7 @@ function chew(inst, px, py, r, rng) {
   const reach = r * (1 + BITE.spread) + BITE.crumbR + 1
   ctx.save()
   ctx.globalCompositeOperation = 'destination-out'
-  ctx.fillStyle = C.rootsDark
+  ctx.fillStyle = BITE_INK
   for (const ox of bake.copies) {
     ctx.beginPath()
     ctx.arc(ox + px, ATLAS_GAP + py, r, 0, TAU)
@@ -249,65 +250,63 @@ function onDraw(inst) {
   inst.k.drawSprite(draw)
 }
 //
-// The roots' bake on this k (see the header): the picture cut and toned,
-// faded in at its top, kept to the soil and cut by the burrows, its dry
-// copy beside it; film-grained; loaded. Which pixels are a root's
-// (`solid`) is read before the grain.
+// The root's bake on this k (see the header): its living copy and its dry
+// one painted, each kept to the soil and cut by the burrows, side by side;
+// film-grained; loaded. Which pixels are a root's (`solid`) is read off
+// the living copy before the grain.
 //
-function bakeOf(k, x, y) {
+function bakeOf(k, root, x, y, w, h) {
   const own = bakedFor.get(k)
   if (own) return own
-  const { canvas, ctx } = Art.cut(Art.ROOTS, SCALE)
-  const w = canvas.width
-  const h = canvas.height
-  Art.toneToward(ctx, C.rootsDark, C.rootsShade)
-  fadeTop(ctx, w, Art.ROOTS.fade * SCALE)
-  const image = ctx.getImageData(0, 0, w, h)
-  const solid = keepToSoil(image.data, w, h, x, y)
-  ctx.putImageData(image, 0, 0)
-  ctx.save()
-  ctx.translate(-x, -y)
-  Burrow.cutBores(ctx, { x1: x, y1: y, x2: x + w, y2: y + h }, BORE_SHOW)
-  Burrow.shadePitBores(ctx, { x1: x, y1: y, x2: x + w, y2: y + h }, PIT_SHADE, PIT_FADE)
-  ctx.restore()
   const atlas = document.createElement('canvas')
   atlas.width = w * 2 + ATLAS_GAP * 3
   atlas.height = h + ATLAS_GAP * 2
   const actx = atlas.getContext('2d', { willReadFrequently: true })
-  actx.drawImage(canvas, ATLAS_GAP, ATLAS_GAP)
-  actx.drawImage(canvas, w + ATLAS_GAP * 2, ATLAS_GAP)
-  Art.dryOut(actx, w + ATLAS_GAP * 2, ATLAS_GAP, w, h)
+  const copies = [ATLAS_GAP, w + ATLAS_GAP * 2]
+  const solid = paintCopy(actx, root, copies[0], x, y, w, h, false)
+  paintCopy(actx, root, copies[1], x, y, w, h, true)
   applyForestFilmGrainToCanvas(atlas, GRAIN_SEED)
   k.loadSprite(SPRITE, atlas, { singular: true, filter: 'linear' })
-  canvas.width = 0
-  canvas.height = 0
   const bake = {
     w,
     h,
     solid,
     atlas,
     ctx: actx,
-    copies: [ATLAS_GAP, w + ATLAS_GAP * 2],
+    copies,
     bitten: false,
-    living: { x: ATLAS_GAP / atlas.width, y: ATLAS_GAP / atlas.height, w: w / atlas.width, h: h / atlas.height },
-    dried: { x: (w + ATLAS_GAP * 2) / atlas.width, y: ATLAS_GAP / atlas.height, w: w / atlas.width, h: h / atlas.height }
+    living: { x: copies[0] / atlas.width, y: ATLAS_GAP / atlas.height, w: w / atlas.width, h: h / atlas.height },
+    dried: { x: copies[1] / atlas.width, y: ATLAS_GAP / atlas.height, w: w / atlas.width, h: h / atlas.height }
   }
   bakedFor.set(k, bake)
   return bake
 }
 //
-// The picture faded in over its top `fade` px (the trunk's flat top goes
-// into the soil).
+// One copy of the root (living or dry) painted on a canvas of its own,
+// kept to the soil, hidden behind what stands in front of it and cut by
+// the burrows, then laid on the atlas at `ox`; which of its pixels are a
+// root's.
 //
-function fadeTop(ctx, w, fade) {
-  const g = ctx.createLinearGradient(0, 0, 0, fade)
-  g.addColorStop(0, 'rgba(0, 0, 0, 1)')
-  g.addColorStop(1, 'rgba(0, 0, 0, 0)')
+function paintCopy(actx, root, ox, x, y, w, h, dry) {
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  StalkRoots.paintOwn(root, ctx, x, y, dry)
+  const image = ctx.getImageData(0, 0, w, h)
+  const solid = keepToSoil(image.data, w, h, x, y)
+  ctx.putImageData(image, 0, 0)
+  const rect = { x1: x, y1: y, x2: x + w, y2: y + h }
+  Scene.hideBehindFronts(ctx, x, y, rect)
   ctx.save()
-  ctx.globalCompositeOperation = 'destination-out'
-  ctx.fillStyle = g
-  ctx.fillRect(0, 0, w, fade)
+  ctx.translate(-x, -y)
+  Burrow.cutBores(ctx, rect, BORE_SHOW)
+  Burrow.shadePitBores(ctx, rect, PIT_SHADE, PIT_FADE)
   ctx.restore()
+  actx.drawImage(canvas, ox, ATLAS_GAP)
+  canvas.width = 0
+  canvas.height = 0
+  return solid
 }
 //
 // Every pixel out of the soil cleared (its top left at world x, y); which

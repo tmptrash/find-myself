@@ -1222,9 +1222,8 @@ function goHome(inst, eco) {
 }
 //
 // The nearest woodlouse hole (or — `newtToo` — any hole) on a floor that
-// is not plugged (nor, asked for `who`, full — see IN_LINE —, out of its
-// pen, or one its kind only comes in by, cave-burrow.js `inOnly`: no way
-// to run off out of the level): to one side
+// is not plugged (nor, asked for `who`, full — see IN_LINE —, or out of
+// its pen): to one side
 // of x only (side 1 / -1), on either (0), or — side below -1 — any at
 // all, plugged or not (its home). -1 for none.
 //
@@ -1233,7 +1232,7 @@ function nearestHole(holes, floor, x, side, newtToo = false, who = null, eco = n
   for (let i = 0; i < holes.length; i++) {
     const hole = holes[i]
     if ((hole.kind !== Burrow.HOLE_KIND.LOUSE && !newtToo) || hole.floor !== floor || ((hole.plug || hole.blocked) && side >= -1)) continue
-    if (who && (hole.inOnly || mouthOf(who, eco, i) === MOUTH.FULL || !inPen(who, hole.x))) continue
+    if (who && (mouthOf(who, eco, i) === MOUTH.FULL || !inPen(who, hole.x))) continue
     if (side !== 0 && side >= -1 && (hole.x - x) * side < 0) continue
     best = best < 0 || Math.abs(hole.x - x) < Math.abs(holes[best].x - x) ? i : best
   }
@@ -1628,6 +1627,14 @@ function throwBack(inst, fromX, side) {
 //
 // Whether x lies in its pen (anywhere, kept in none).
 //
+//
+// Come down on a floor that is not its pen's (rolled off its own floor —
+// down the shaft into the depths, the hero bringing it there): it keeps
+// to no pen from now on.
+//
+function offPen(inst, eco) {
+  inst.floor >= 0 && inst.pen?.on && eco.floors[inst.floor].id !== inst.pen.on && (inst.pen = null)
+}
 function inPen(inst, x) {
   return !inst.pen || (x >= inst.pen.x1 && x <= inst.pen.x2)
 }
@@ -1838,6 +1845,7 @@ function settle(inst, eco) {
   inst.vy = 0
   if (!floor) return
   inst.floor = floor.i
+  offPen(inst, eco)
   inst.x = Math.max(floor.x1, Math.min(floor.x2, inst.x))
   inst.y = Habitat.walkY(floor, inst.x) - BALL_R + (inst.plug ? SINK : 0)
   inst.grounded = true
@@ -1924,8 +1932,9 @@ function touching(inst, hero) {
 }
 //
 // On the ground: down the slope, slowed by its drag; off a floor's end,
-// or with no ground left under it, into the air; over a hole slowly,
-// into it.
+// or with no ground left under it, into the air — come down off its own
+// floor onto another one's ground (down the shaft onto the depths'
+// slope), on that one (offPen); over a hole slowly, into it.
 //
 function rollOn(inst, dt, eco) {
   if (inst.plug || (inst.stood && Math.abs(inst.vx) < LINE_SPEED)) {
@@ -1949,7 +1958,8 @@ function rollOn(inst, dt, eco) {
     return dropIn(inst, floor, eco)
   }
   const under = groundUnder(inst)
-  inst.floor = -1
+  inst.floor = under === null ? -1 : Habitat.near(inst.x, under, GROUND_PROBE)
+  offPen(inst, eco)
   inst.grounded = under !== null
   inst.y = under === null ? inst.y : under - BALL_R
 }
@@ -2110,8 +2120,7 @@ function hitWalls(inst) {
 // down a newt's wide burrow (at up to DEN_SPEED) or a pit (at up to
 // PIT_SPEED, PIT_FIT of its mouth: see PIT_SPEED; its mouth clear either
 // way: see IN_LINE), or onto its own kind's narrow mouth (at up to
-// HOLE_SPEED) — but for a way in from far off (`inOnly`: none goes down
-// it), which it rolls over.
+// HOLE_SPEED).
 //
 function dropIn(inst, floor, eco) {
   const speed = Math.abs(inst.vx)
@@ -2120,7 +2129,7 @@ function dropIn(inst, floor, eco) {
     const hole = inst.holes[i]
     const wide = hole.kind === Burrow.HOLE_KIND.NEWT || hole.pit
     const most = hole.pit ? PIT_SPEED : wide ? DEN_SPEED : HOLE_SPEED
-    if (hole.floor !== floor.i || hole.plug || hole.inOnly || speed > most || Math.abs(hole.x - inst.x) > hole.half * (hole.pit ? PIT_FIT : HOLE_FIT)) continue
+    if (hole.floor !== floor.i || hole.plug || speed > most || Math.abs(hole.x - inst.x) > hole.half * (hole.pit ? PIT_FIT : HOLE_FIT)) continue
     if (wide && mouthOf(inst, eco, i) !== MOUTH.CLEAR) continue
     wide ? rollDown(inst, i) : stickIn(inst, hole)
     return
@@ -2201,6 +2210,7 @@ function fall(inst, dt, eco) {
   inst.thud = Math.max(inst.thud, inst.vy)
   inst.y = under - BALL_R
   inst.floor = Habitat.near(inst.x, under, GROUND_PROBE, EDGE_SLACK)
+  offPen(inst, eco)
   inst.vy = hard ? -inst.vy * BOUNCE : 0
   inst.grounded = !hard
   inst.vx *= LAND_KEEP

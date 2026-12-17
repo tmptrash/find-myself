@@ -34,18 +34,16 @@ import * as Platform from './cave-platform.js'
 //   the pool's left bank, a long `tunnel`, drops steeply by the bank and
 //   bows on wide bends deep under the pool's bed, then out of the world
 //   to the right: the pool's woodlice come in that way, cave-eco.js;
-//   another in the depths' right part, down on wide bends out of the
-//   world's bottom: the woodlice right of the depths' stalk-eye come in
-//   that way; one at the foot of the depths' slope their `nest`, down
-//   under the slope on wide bends out of the world's bottom too: those
-//   left of that eye come in that way; both of the depths' are `inOnly`:
-//   their woodlice come in by them and none goes down them again, to hide
-//   or to sleep — they ran off out of the level that way), the burrow under the depths' stalk-eye
-//   (PITS: a woodlice's burrow as a newts' is laid — a V, its two mouths
+//   none leads into the depths from out of the world: the woodlice there
+//   are only those the hero brings down from the corridor), the burrow
+//   under the depths' stalk-eye
+//   (PITS: a woodlice's burrow as a newts' is laid — its two mouths
 //   either side of the eye, out of its reach, their ways down to the one
 //   chamber under its foot, Layout.PIT: each way down by uneven legs and
-//   wandering (`wander` px), never a straight cut, flattening as it comes
-//   to the chamber, so the V's bottom is a rounded bowl, no sharp corner;
+//   wandering (`wander` px), never a straight cut; the open one runs in
+//   shallow under the floor to the eye and turns (on a tight bend) straight
+//   down along the eye's own root to the chamber — the woodlice gnawing
+//   it lie in a row down that root, every one of them at it;
 //   `pit`: the eye's roots show across it darkened, not cut away behind
 //   it — shadePitBores), and
 //   the newts' (NEWT_BURROWS): each of theirs one deep chamber (`room`: its
@@ -113,9 +111,7 @@ const LOUSE_HOLES = [
   { floor: 'passage', x: 1645, side: -1 },
   { floor: 'passage', x: 3960, side: -1 },
   { floor: 'passage', x: 4090, side: 1 },
-  { floor: 'passage', x: 4128, side: 1, legs: [[18, 26], [26, 62], [42, 66], [56, 34], [70, 8], [70, -14], [60, -20]], shape: { bend: 44 }, tunnel: true },
-  { floor: Layout.PIT.on, x: Layout.GLOW_POOL.x1 - 46, side: 1, legs: [[20, 24], [38, 28], [10, 56], [34, 42], [8, 74], [30, 52], [12, 70], [20, 48]], shape: { bend: 40 }, tunnel: true, inOnly: true },
-  { floor: Layout.PIT.on, x: 1236, side: -1, legs: [[22, 26], [40, 30], [14, 58], [36, 44], [12, 76], [34, 56], [16, 72], [24, 50]], shape: { bend: 40 }, nest: true, inOnly: true }
+  { floor: 'passage', x: 4128, side: 1, legs: [[18, 26], [26, 62], [42, 66], [56, 34], [70, 8], [70, -14], [60, -20]], shape: { bend: 44 }, tunnel: true }
 ]
 //
 // The pit's right way is sealed (`sealed`): its first PIT_SEALED px from
@@ -131,7 +127,7 @@ const PITS = [
     room: { x: Layout.PIT.x, deep: Layout.PIT.deep },
     shape: { half: 23, wall: 19, room: [44, 28], bend: 40, wander: 5 },
     mouths: [
-      { x: Layout.PIT.x1, side: 1, legs: [[20, 28], [34, 40], [30, 26], [44, 38], [36, 22]] },
+      { x: Layout.PIT.x1, side: 1, legs: [[24, 30], [62, 20], [70, 10], [Layout.PIT.x - Layout.PIT.x1 - 156, 6]], shape: { bend: 16 } },
       { x: Layout.PIT.x2, side: -1, legs: [[24, 32], [28, 30], [40, 36], [32, 24], [42, 30]], sealed: PIT_SEALED }
     ]
   }
@@ -606,7 +602,7 @@ function layHole(spec, kind, i, to) {
   const at = corners[corners.length - 1]
   const line = sealedLine(denLine(rng, deep, x, y, spec.side), spec.sealed ?? 0)
   const den = measured({ xs: line.xs.slice(0, line.mid + 1), ys: line.ys.slice(0, line.mid + 1) })
-  const hole = { kind, floor: floor.i, x, y, half: shape.half, side: spec.side, tunnel: Boolean(spec.tunnel), nest: Boolean(spec.nest), inOnly: Boolean(spec.inOnly), pit: Boolean(spec.pit), gnawS: null, plug: null, lodge: { who: null }, mates: null, den, at, floorOff: null, bore: null, pebbles: [], crumbs: [], box: null }
+  const hole = { kind, floor: floor.i, x, y, half: shape.half, side: spec.side, tunnel: Boolean(spec.tunnel), pit: Boolean(spec.pit), gnawS: null, plug: null, lodge: { who: null }, mates: null, den, at, floorOff: null, bore: null, pebbles: [], crumbs: [], box: null }
   cutBore(rng, hole, line, { ...deep, cap: spec.sealed ? deep.wall : 0 })
   hole.box = boxOf([{ xs: hole.bore.lx, ys: hole.bore.ly }, { xs: hole.bore.rx, ys: hole.bore.ry }])
   return hole

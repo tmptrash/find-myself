@@ -53,7 +53,6 @@ import * as HeldHero from '../components/cave-held-hero.js'
 import * as Pads from '../components/cave-pads.js'
 import * as Trumpet from '../components/cave-trumpet.js'
 import * as Atlas from './cave-atlas.js'
-import * as EyeRootsArt from './cave-eye-roots-art.js'
 import * as Scene from './cave-scene.js'
 import * as LakeBed from './cave-lake-bed.js'
 import * as Layout from './cave-layout.js'
@@ -420,6 +419,11 @@ const LOUSE_WAKE = 0.006
 const LOUSE_WAKE_MOST = 0.06
 const STAKE_HALF = 12
 //
+// The depths' stalk-eye's root into the red pool ends POOL_ROOT_UP px over
+// its bed (poolBed): cut off at the bed, it runs right into the water.
+//
+const POOL_ROOT_UP = 4
+//
 // The glowing pool poisons the hero: a foot of his in it (either foot,
 // FOOT_DX px either side of his middle, FOOT_IN px under its surface) and
 // he is doomed — still his own master: he wades on, walks and jumps out
@@ -737,7 +741,6 @@ const PHYSICS_STEP = 1 / 50
 const RIDE_SLACK = 16
 const RIDE_EPS = 1
 const PARK_Y = -10000
-const SOLE_STEP = 8
 //
 // The soil's sides stop the hero as its tops hold him up (blockSides): a
 // step that carries his leading edge (SIDE_HALF px off his middle) into
@@ -971,7 +974,7 @@ export function create(k) {
   const store = BakeCache.open(Layout.BAKE_SCOPE)
   const ready = Atlas.isLoaded() && hasPicture(EYE_ART.CAVE) && BakeCache.isOpen(Layout.BAKE_SCOPE)
   ready && build(k)
-  built = ready ? Promise.resolve() : Promise.all([Atlas.load(), EyeRootsArt.load(), loadPictures([EYE_ART.CAVE]), DreamBubble.load(DREAM_URL), store]).then(() => entry === mine && inFrame(k, () => build(k)), err => entry === mine && inFrame(k, () => failed(err)))
+  built = ready ? Promise.resolve() : Promise.all([Atlas.load(), loadPictures([EYE_ART.CAVE]), DreamBubble.load(DREAM_URL), store]).then(() => entry === mine && inFrame(k, () => build(k)), err => entry === mine && inFrame(k, () => failed(err)))
 }
 
 /**
@@ -1241,12 +1244,13 @@ function build(k) {
   const shooterRoots = Layout.THORN_SHOOTERS.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.shooters[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, dries: StalkRoots.DRIES.SHOOTERS, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => ThornShooter.rouse(inst.shooters[i]) }))
   StalkRoots.bond(rootNet, shooterRoots[0], shooterRoots[1])
   inst.stalkRoots = [
-    ...Layout.STALK_EYES.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.stalkEyes[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, dries: spot.pit ? StalkRoots.DRIES.PIT : undefined, unseen: Boolean(spot.pit), isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => StalkEye.enrage(inst.stalkEyes[i]) })),
+    ...Layout.STALK_EYES.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.stalkEyes[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, dries: spot.pit ? StalkRoots.DRIES.PIT : undefined, via: spot.pit ? pitChamber(spot) : undefined, branchTo: spot.pit ? poolBed() : undefined, inks: spot.pit ? CAVE_CFG.redEye : undefined, unseen: Boolean(spot.pit), isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => StalkEye.enrage(inst.stalkEyes[i]) })),
     ...shooterRoots
   ]
-  inst.pitRoots = inst.pitEye >= 0 ? PitRoots.create({ k, ...rootedOn(Layout.STALK_EYES[inst.pitEye]), z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) }) : null
+  inst.pitRoots = inst.pitEye >= 0 ? PitRoots.create({ k, root: inst.stalkRoots[inst.pitEye], z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) }) : null
   inst.pitEye >= 0 && inst.pitDry && dryPit(inst, 1)
-  const gnawAt = inst.pitRoots && PitRoots.gnawSpot(inst.pitRoots, Layout.PIT.x, rootedOn(Layout.STALK_EYES[inst.pitEye]).y + Layout.PIT.deep, { x: 0, y: 0 })
+  const chamber = inst.pitEye >= 0 ? pitChamber(Layout.STALK_EYES[inst.pitEye]) : null
+  const gnawAt = inst.pitRoots && PitRoots.gnawSpot(inst.pitRoots, chamber.x, chamber.y, { x: 0, y: 0 })
   gnawAt && Eco.setPitRoot(inst.eco, gnawAt)
   inst.pitRoots && Eco.setPitTouch(inst.eco, (x, y) => PitRoots.touches(inst.pitRoots, x, y))
   gnawAt && inst.pitDry && PitRoots.chewThrough(inst.pitRoots, gnawAt.x, gnawAt.y)
@@ -2083,22 +2087,22 @@ function createStalkEye(inst, spot, i, floor, getView) {
     seed: spot.seed,
     sleeps: spot.sleeps,
     gentle: spot.gentle,
+    palette: spot.pit ? CAVE_CFG.redEye : undefined,
     watchful: Boolean(spot.guard),
     heedNear: (x, y, r) => preyMotionNear(inst, x, y, r),
     getView,
     motionNear: (x, y, r) => motionNear(inst, x, y, r),
     findSight: (x, y, r, out) => sightOf(inst, i, x, y, r, out),
-    findPrey: (x, y, r) => (spot.pit && pitGnawStarted(inst) ? heroNearPit(inst, x, y, r) : stalkEyePrey(inst, x, y, r)),
+    findPrey: (x, y, r) => stalkEyePrey(inst, x, y, r),
     shapeOf: (prey, out) => coiledShape(inst, prey, out),
     mayTake: prey => mayCoil(inst, prey, i),
     dropFor: spot.pit || spot.guard ? prey => prey === COIL_HERO : null,
     restless: spot.pit ? null : prey => prey === COIL_HERO,
-    spares: spot.pit ? prey => prey !== COIL_HERO && pitGnawStarted(inst) : null,
+    spares: spot.pit ? () => pitGnawStarted(inst) : null,
     onCatch: prey => onCoilCatch(inst, prey, i),
     onLetGo: prey => onCoilLetGo(inst, prey, i),
     onThrash: strength => onEyeThrash(inst, i, strength),
-    groundAt: x => soilTop(floor, x),
-    art: Boolean(spot.pit)
+    groundAt: x => soilTop(floor, x)
   })
 }
 //
@@ -2117,19 +2121,10 @@ function stalkEyePrey(inst, x, y, r) {
   return Eco.preyNear(inst.eco, x, y, near) ?? runner ?? (heroD <= r ? COIL_HERO : null)
 }
 //
-// The pit's stalk-eye once the woodlice in its pit have begun on its roots
-// (pitGnawStarted): it lets the animals be — it goes for the hero alone,
-// within r px of a point (as any stalk-eye does: not just come back, nor
-// carried; touching it, he is caught all the same, feelTouch).
-//
-function heroNearPit(inst, x, y, r) {
-  const hero = heroFor(inst, Layers.LAYER.STALK_EYE)
-  return hero && Math.hypot(hero.x - x, hero.y - y) <= r ? COIL_HERO : null
-}
-//
 // Whether the woodlice in the pit have begun to gnaw its stalk-eye's
-// roots (gnawing now, or gnawed at all): from then on that eye strangles
-// no animal going by (StalkEye's `spares`).
+// roots (gnawing now, or gnawed at all): from then on that eye, twitching
+// at their bites, strangles no one — no animal, nor the hero (StalkEye's
+// `spares`).
 //
 function pitGnawStarted(inst) {
   return Eco.isPitGnawing(inst.eco) || Eco.pitGnawed(inst.eco) > 0
@@ -3243,12 +3238,11 @@ function createBodies(inst) {
     k.body({ isStatic: true }),
     k.opacity(0)
   ])
-  inst.stepSole = k.vec2(0, 0)
 }
 //
 // Keeps the step under the hero on the platforms' walking line: while he
 // stands on it, at the line's height under his X — past a still line's
-// end (or the depths' stone's, see offLine) (his middle farther off its
+// end (his middle farther off its
 // art than the line runs: his inner foot
 // over the air) with no other line under his feet, parked from under him
 // (dropOffStep): he falls — held up by his hitbox's edge on the step as
@@ -3298,7 +3292,7 @@ function rideGround(inst, char) {
     //
     if (inst.stepPlatform.moving && !span && Layout.isInLake(char.pos.x, char.pos.y)) return
     if (inst.stepPlatform.moving && !span) return dropOffStep(inst)
-    if (offLine(inst.stepPlatform) && lineY === null && !Ground.walkUnder(char.pos.x, bottom - STEP_UP, bottom + CATCH_TOL)) return dropOffStep(inst)
+    if (!inst.stepPlatform.moving && lineY === null && !Ground.walkUnder(char.pos.x, bottom - STEP_UP, bottom + CATCH_TOL)) return dropOffStep(inst)
     const gap = step.pos.y - bottom
     Math.abs(gap) > RIDE_EPS && Math.abs(gap) <= RIDE_SLACK && Hero.shift(inst.heroInst, 0, gap)
     span ? stepOnSpan(inst, span, char.pos.x) : lineY === null || placeStep(step, step.pos.x, restTop(inst, lineY))
@@ -3314,20 +3308,10 @@ function rideGround(inst, char) {
     return
   }
   step.width = hit.x2 - hit.x1
-  setStepSole(inst, 0)
   placeStep(step, hit.x1, hit.platform.moving ? hit.y : restTop(inst, hit.y))
   inst.stepPlatform = hit.platform
   inst.platformByBody.set(step, hit.platform)
   bottom > hit.y + CATCH_EMBED && Hero.shift(inst.heroInst, 0, hit.y + CATCH_EMBED - bottom)
-}
-//
-// Whether he falls off what he stands on once his middle is past its
-// line's end: a still line, or a moving one on a narrow foot of its own
-// (the depths' stone, see stepOnSpan) — its step under his soles stays at
-// its end, and on it he stood out over the air till his hitbox left it.
-//
-function offLine(p) {
-  return !p.moving || p.foot !== undefined
 }
 //
 // What he rides (a strider, the lurker's head, a woodlouse's ball, the pad
@@ -3352,34 +3336,12 @@ function keepOnRide(inst, char) {
 // whole px (not freePos: the depths' stone lying still) it rests him on
 // one, as still ground does (restTop): a fraction of a px off, he was
 // set into it and pushed out again frame by frame — he shivered on it.
-// What keeps him on a narrow foot of its own (the depths' round stone:
-// its line's `foot`) gets the step only under his soles (SOLE_STEP px
-// either side of him, within its span): no flat slab over its rounded
-// sides. That sole goes along under him by its area's offset (setStepSole),
-// the step itself staying at the span's start — moved there with him,
-// Kaplay carried him along with his own step every frame, each step
-// longer than the last, and he shot across the stone.
 //
 function stepOnSpan(inst, span, x) {
-  const line = inst.stepPlatform
-  const at = Math.max(span.x1, Math.min(span.x2, x))
-  const y = Ground.walkOn(line, at)
+  const y = Ground.walkOn(inst.stepPlatform, Math.max(span.x1, Math.min(span.x2, x)))
   if (y === null) return
-  const x1 = line.foot === undefined ? span.x1 : Math.max(span.x1, at - SOLE_STEP)
-  const x2 = line.foot === undefined ? span.x2 : Math.min(span.x2, at + SOLE_STEP)
-  inst.step.width = Math.max(1, x2 - x1)
-  setStepSole(inst, x1 - span.x1)
+  inst.step.width = Math.max(1, span.x2 - span.x1)
   placeStep(inst.step, span.x1, inst.heroInst.freePos ? y : restTop(inst, y))
-}
-//
-// The step's solid part set `dx` px past its own X (its area's offset; set
-// whole, so Kaplay takes the change): what he stands on moved under him
-// without moving the step (see stepOnSpan).
-//
-function setStepSole(inst, dx) {
-  if (inst.stepSole.x === dx) return
-  inst.stepSole.x = dx
-  inst.step.area.offset = inst.stepSole
 }
 //
 // A platform's soil top as drawn where the hero could stand on it (null
@@ -3707,6 +3669,24 @@ function floorOf(spot) {
 }
 function rootedOn(spot) {
   return { x: spot.x, y: Ground.topAt(Layout.PLATFORMS.find(p => p.id === spot.on), spot.x) }
+}
+//
+// The pit's chamber under the depths' stalk-eye (Layout.PIT `deep` px
+// under its foot): its own root goes down through it, the woodlice gnaw
+// it there.
+//
+function pitChamber(spot) {
+  const foot = rootedOn(spot)
+  return { x: foot.x, y: foot.y + Layout.PIT.deep }
+}
+//
+// The red pool's bed at its middle, POOL_ROOT_UP px over it: where the
+// depths' stalk-eye's root runs into the pool (its soil keeps it to the
+// bed: cave-pit-roots.js).
+//
+function poolBed() {
+  const pool = Layout.GLOW_POOL
+  return { x: pool.x, y: Platform.surfaceAt(Layout.PLATFORMS.find(p => p.id === pool.on), pool.x) - POOL_ROOT_UP }
 }
 function addSolid(k, x, y, w, h) {
   return k.add([

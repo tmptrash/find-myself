@@ -402,8 +402,9 @@ const POOL_WALL_CLEAR = 70
 // x and half width round it — the stalk-eyes on the corridors' floors, the
 // lantern on the hall's, the roots' hole (the ledge the hero lands on; on
 // the ceiling only the hole itself and ENTRY_RIM px round it, so plants
-// hang round its mouth), the pool in the chamber's pocket
-// (Layout.POCKET_POOL, POOL_CLEAR px past either end), on the ceiling the
+// hang round its mouth), the pools in the chamber's pocket and in the
+// depths' floor (Layout.POCKET_POOL, Layout.GLOW_POOL: POOL_CLEAR px past
+// either end — nothing grows in their water), on the ceiling the
 // damp spots the upper lake seeps through (Layout.SEEP_SPOTS, the holes its
 // drops fall from among them: no plant's root within DRIP_CLEAR px of one,
 // its leaves clear of it — no drop falls through a plant but the vine one
@@ -439,7 +440,7 @@ const CLEAR = [
   { x: Layout.LANTERN.x, r: 70, kitR: 45, on: [Layout.LANTERN.on] },
   { x: Layout.ENTRY_X, r: Layout.ENTRY_HALF_W + 50, kitR: 0, on: [Layout.START_PLATFORM] },
   { x: Layout.ENTRY_X, r: Layout.ENTRY_HALF_W + ENTRY_RIM, kitR: 0, on: [CEILING] },
-  { x: (Layout.POCKET_POOL.x1 + Layout.POCKET_POOL.x2) * HALF, r: (Layout.POCKET_POOL.x2 - Layout.POCKET_POOL.x1) * HALF + POOL_CLEAR, kitR: (Layout.POCKET_POOL.x2 - Layout.POCKET_POOL.x1) * HALF + POOL_CLEAR, on: [Layout.POCKET_POOL.on] },
+  ...[Layout.POCKET_POOL, Layout.GLOW_POOL].map(pool => ({ x: (pool.x1 + pool.x2) * HALF, r: (pool.x2 - pool.x1) * HALF + POOL_CLEAR, kitR: (pool.x2 - pool.x1) * HALF + POOL_CLEAR, on: [pool.on] })),
   ...Layout.SEEP_SPOTS.map(spot => ({ x: spot.x, r: DRIP_CLEAR, kitR: DRIP_CLEAR, on: [CEILING] })),
   { x: (SLUG_PRONG.x1 + SLUG_PRONG.x2) * HALF, r: (SLUG_PRONG.x2 - SLUG_PRONG.x1) * HALF + PRONG_END_CLEAR, kitR: (SLUG_PRONG.x2 - SLUG_PRONG.x1) * HALF + PRONG_END_CLEAR, on: [Layout.SLUG.on] },
   { x: (PIT_BARE_X1 + PIT_BARE_X2) * HALF, r: (PIT_BARE_X2 - PIT_BARE_X1) * HALF, kitR: (PIT_BARE_X2 - PIT_BARE_X1) * HALF, on: [Layout.PIT.on] }

@@ -69,22 +69,13 @@ const NEWT_PEN_KEY = 'newtPen'
 const SEEN_PAD = 140
 const TEND = 1
 //
-// The woodlice of a pen with a tunnel (Burrow's `tunnel` holes: the
-// pool's, the depths' right part): with fewer of its own about in it than
+// The woodlice of a pen with a tunnel (Burrow's `tunnel` hole: the
+// pool's): with fewer of its own about in it than
 // it keeps (Layout.LOUSE_PENS — eaten, knocked off it), one comes up its
 // tunnel from far off every TUNNEL_EVERY s (the pen's `every`, if it has
 // one) till it has them all again.
 //
 const TUNNEL_EVERY = 8
-//
-// The depths' woodlice: with none of a pen's own left about in it (out
-// on its floor between its ends, or down a burrow there that is no pit —
-// all down in the pit, flung out of it, eaten) — a pen kept stocked
-// (`stock`): with fewer than its count about —, one comes up the nest in
-// it (Burrow's `nest` hole) every NEST_EVERY s till one is (its count
-// are) about there again; up its tunnel the same (TUNNEL_EVERY).
-//
-const NEST_EVERY = 6
 //
 // The pit under the depths' stalk-eye (Burrow's `pit` holes, its mouths):
 // with one woodlouse at least down in it and its mouths shut on it (the
@@ -429,7 +420,6 @@ export function create(cfg) {
     biteAt: { x: 0, y: 0 },
     tendIn: TEND,
     tunnels: [],
-    nestIn: NEST_EVERY,
     penAlarmUntil: -Infinity,
     spurned: new Map(),
     pit: { holes: burrows.holes.flatMap((hole, i) => (hole.pit ? [i] : [])), gnawed: cfg.pitGnawed ? 1 : 0, gnawing: false, biting: false, pain: 0, dying: false, touches: null, biteIn: BITE_EVERY, mouth: { x: 0, y: 0 } },
@@ -1448,7 +1438,7 @@ function placeWorm(inst, index, at) {
 }
 //
 // A woodlouse by a hole of its kind (a newcomer comes up a hole that
-// leads out of the world — a tunnel, a nest: none wakes in a closed
+// leads out of the world — a tunnel: none wakes in a closed
 // burrow's chamber, come from nowhere; one set down round a hole by the
 // glowing pool kept on its shore: Woodlouse.clearOfGlowPool); false when
 // there are as many as can be.
@@ -1474,7 +1464,7 @@ function fillPens(inst) {
 //
 // A woodlouse for a pen (one of Layout.LOUSE_PENS): at the level's start
 // on its floor there; a newcomer up one of the woodlice's holes in it that
-// leads out of the world (a tunnel, a nest) — a pen with none gets no
+// leads out of the world (a tunnel) — a pen with none gets no
 // newcomers: none wakes in a closed burrow's chamber or on a floor, come
 // from nowhere — false then, and when there is no slot for it.
 //
@@ -1489,11 +1479,11 @@ function addPenLouse(inst, pen, newcomer) {
   return placeLouse(inst, slotFor(inst, true), { floor: floor.i, x, den: hole ? inst.holes.indexOf(hole) : -1, pen })
 }
 //
-// Whether a hole leads out of the world (a tunnel, a nest): the way the
-// woodlice come into the cave.
+// Whether a hole leads out of the world (a tunnel): the way the woodlice
+// come into the cave.
 //
 function isWayIn(hole) {
-  return Boolean(hole.tunnel || hole.nest)
+  return hole.tunnel
 }
 //
 // The pen's newt (Layout.NEWT_PEN): a newcomer up its burrow (if no newt
@@ -1675,24 +1665,6 @@ function tend(inst, dt) {
   welcome(inst, TEND)
   for (const pen of Layout.LOUSE_PENS) pen.refill && restock(inst, pen)
   for (let i = 0; i < inst.tunnels.length; i++) throughTunnel(inst, inst.tunnels[i])
-  fromNest(inst)
-}
-//
-// One more woodlouse up the depths' nest while none of its pen's own is
-// about in that pen (see NEST_EVERY).
-//
-function fromNest(inst) {
-  const den = inst.holes.findIndex(hole => hole.nest)
-  const hole = inst.holes[den]
-  const pen = hole && Layout.LOUSE_PENS.find(p => p.on === inst.floors[hole.floor].id && hole.x >= p.x1 && hole.x <= p.x2)
-  if (!pen || liceAbout(inst, pen) >= (pen.stock ? pen.count : 1)) {
-    inst.nestIn = NEST_EVERY
-    return
-  }
-  inst.nestIn -= TEND
-  if (inst.nestIn > 0) return
-  inst.nestIn = NEST_EVERY
-  placeLouse(inst, slotFor(inst, true), { floor: hole.floor, x: hole.x, den, pen }) && inst.stats.arrived++
 }
 //
 // How many of a pen's own woodlice are about in it: out on its floor

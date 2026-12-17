@@ -125,6 +125,18 @@ export function creatureColors(k) {
 }
 
 /**
+ * The stalk-eye's colours with some of them its own (a palette of hex
+ * colours over creature's: keys not among them are left out).
+ * @param {Object} k - Kaplay instance
+ * @param {Object<string, string>} palette - Its own colours (e.g. CAVE_CFG.redEye)
+ * @returns {Object} Colours, as creatureColors() gives them
+ */
+export function paletteColors(k, palette) {
+  const own = Object.entries(palette).filter(([key]) => COLOR_KEYS.includes(key)).map(([key, hex]) => [key, getRGB(k, hex)])
+  return { ...creatureColors(k), ...Object.fromEntries(own) }
+}
+
+/**
  * Queues the level's stalk-eye's eye: the fleshy bulb it sits in (its
  * tufts — thick spikes in their stead as far as eye.arm —, its lit top),
  * the eyeball and the lids over it — shut as far as eye.close, squinting

@@ -296,11 +296,7 @@ export const CAVE_CFG = {
       highlight: '#f2d2d2',
       highlightShade: '#3a0e14',
       depthLight: '#9a4a50',
-      depthDark: '#1a0508',
-      algae: '#2e5a2c',
-      algaeLight: '#4f8a3a',
-      algaeDark: '#1f3d1e',
-      algaeRoot: '#262b2f'      // The small roots at a blade's foot: a dark cool grey
+      depthDark: '#1a0508'
     }
   },
   //
@@ -929,6 +925,30 @@ export const CAVE_CFG = {
     dry: '#7a6446'              // A withered thorn shooter: every colour of it goes toward this dry, dead-grass brown
   },
   //
+  // The depths' stalk-eye over the pit, red as the pool by it
+  // (redPool) — its stalk, bulb, lids and leaves (over creature's) and its
+  // own roots, one of them running into that pool (cave-stalk-roots.js:
+  // their red going over into the root system's brown where they join it).
+  //
+  redEye: {
+    contour: '#1e0a0d',         // Contour: a red-black
+    stem: '#8a2530',            // Stalk body: the pool's deep red, fleshier
+    stemLight: '#bd4a52',       // Its lit edge
+    stalkVein: '#d0765e',       // The vein up the stalk: a warm coral
+    bulb: '#8f2631',            // The bulb round the eye, and its lids
+    bulbLight: '#b8474f',       // Its lit top
+    lidRim: '#d0645e',          // The lids' thick rims
+    leaf: '#6e2a2e',            // Leaflets: a dark wine red
+    leafLight: '#a8545a',       // Their midribs: the pool's lit band
+    footLeaf: '#73302f',        // The rosette at its foot: its lit upper side
+    footLeafShade: '#3a1418',   // Its shaded underside
+    footLeafLight: '#a85a58',   // The pale rim along its upper edge
+    footLeafRib: '#8a3a3e',     // Its midrib
+    rootContour: '#2e0b10',     // Its roots' rim: a red-black
+    root: '#6a1f27',            // Root body: the pool's water red
+    rootLight: '#9a4a50'        // Root's lit top: the pool's light
+  },
+  //
   // The glimpse of the cave from the forest (cave-peek.js): the crust of
   // earth lumps round its hollow, as round the burrow of the forest's
   // shore tree.
@@ -961,31 +981,6 @@ export const CAVE_CFG = {
   glows: {
     shroomHalo: '#c4f6ff',      // Round the mushrooms' caps: cold pale cyan
     algae: '#8fe6a4'            // The upper lake's algae: a pale living green
-  },
-  //
-  // The depths' stalk-eye as painted (eye_roots.png: cave-stalk-eye-art.js)
-  // and its roots under the pit (cave-pit-roots.js): the picture pulled
-  // `shadeAmount` toward `shade` (the roots, in the soil, `rootsShade`
-  // of the way toward `rootsDark`); the eye drawn live in its painted
-  // opening — its white, the white's shaded top under the upper lid, the
-  // iris's rim, body and the olive ring round its pupil, the pupil and
-  // its glint — and the lids that shut over it: their flesh and the lit
-  // rim along their edge.
-  //
-  rootEye: {
-    shade: '#0b1216',           // The cave's dark the stalk is pulled toward
-    shadeAmount: 0.18,
-    rootsDark: '#24100e',       // Deep soil-red the roots go toward
-    rootsShade: 0.35,
-    sclera: '#e6d9cb',          // Eye white, warm cream as painted
-    scleraShade: '#b59486',     // Its shaded top under the upper lid
-    irisRim: '#8f3c10',         // Iris rim, burnt orange
-    iris: '#cf7d1f',            // Iris body, amber-orange
-    irisInner: '#6f7a3a',       // Olive ring round the pupil
-    pupil: '#0c0a0b',           // Pupil
-    glint: '#f3efe8',           // Glint on the pupil
-    lid: '#b8483f',             // Lid flesh, the painted lids' red
-    lidLight: '#ec9a7c'         // Lit rim along a lid's edge
   },
   //
   // The layers panel (cave-layers.js, `?layers=1`): its see-through

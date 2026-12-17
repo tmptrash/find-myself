@@ -322,9 +322,8 @@ const DEPTHS_FLOOR_Y = 2796
 // live (5) and the stone lies (7: PIT_STONE, by the burrow's left mouth —
 // pushed on to the right, it comes to that mouth and closes it), lightly
 // rolling on past the burrow under the stalk-eye (6: painted, hole0.png —
-// its mouth at PIT x1, its chamber `deep` px under the eye at PIT x: the
-// painted burrow's pocket, see cave-burrow.js HOLE_ART; x2 where the floor
-// rises past it) to a low rise,
+// its mouth at PIT x1, the eye at PIT x over its pocket, see cave-burrow.js
+// HOLE_ART; x2 where the floor rises past it) to a low rise,
 // then down into the glowing pool's basin
 // (GLOW_POOL: a shallow bowl, a low bump of soil past it), along the
 // passage (8) and down a slope of scree into the stakes' hall (9), across
@@ -332,7 +331,7 @@ const DEPTHS_FLOOR_Y = 2796
 // (DEPTHS_MEET_Y at the floor's end and on up under the slab's mass): no
 // square corner where the two meet.
 //
-export const PIT = { on: 'depths', x1: 1770, x: 2007, x2: 2270, deep: 271 }
+export const PIT = { on: 'depths', x1: 1770, x: 1960, x2: 2270 }
 //
 // The depths' right wall (the corridor slab's face there): its face lies
 // between x1 and x2 at any height a body over the depths' floor stands at

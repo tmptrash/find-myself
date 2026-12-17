@@ -21,7 +21,9 @@ import * as Surface from './cave-surface.js'
 // level that can be stood on — every floor, ledge and stone hanging in the
 // air — and the walls and ceilings a newt climbs (the soil's outline,
 // cave-surface.js crawl runs, where it faces sideways or down: its
-// outward normal tipped more than FACE_NY from straight up), as a red
+// outward normal tipped more than FACE_NY from straight up) and the
+// inner edges of a painted burrow's hollow its woodlice crawl along
+// (Burrow.innerEdges), as a red
 // line over everything, read off the ground once (a point
 // every STEP px, in stretches of CHUNK points: only the stretches in sight
 // are drawn).
@@ -50,6 +52,7 @@ export function create(k) {
   }
   Layout.PLATFORMS.forEach(p => lineOf(inst, p))
   Surface.crawlRuns().forEach(run => facesOf(inst, run))
+  Burrow.innerEdges().forEach(line => edgeOf(inst, line))
   return inst
 }
 
@@ -130,6 +133,13 @@ function facesOf(inst, run) {
     Surface.sample(run, s, p)
     chunk = p.ny > FACE_NY ? addPoint(inst, chunk, p.x, p.y) : null
   }
+}
+//
+// A line along a painted burrow's inner edge (Burrow.innerEdges).
+//
+function edgeOf(inst, line) {
+  let chunk = null
+  for (let i = 0; i < line.length; i++) chunk = addPoint(inst, chunk, line[i].x, line[i].y)
 }
 //
 // A point added to a stretch of the line (a new stretch when there is

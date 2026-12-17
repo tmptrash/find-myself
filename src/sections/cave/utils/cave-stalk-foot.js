@@ -12,7 +12,9 @@ import { makePoints } from './cave-creature-paint.js'
 // each setting off `angle` (rad, its foot `dx` off the stalk's), turning
 // down by `arch` rad by its tip (more and more along it: ARCH_POW), `len`
 // long and `w` of that wide at its widest; those standing up (`back`)
-// behind the stalk, the rest over it. Each is laid along LEAF_SEGS pieces:
+// behind the stalk, the rest over it — the last two of them bent over
+// toward the viewer (short, wide: their face seen, drooping steeply), in
+// front of all the others. Each is laid along LEAF_SEGS pieces:
 // its width rising from LEAF_BASE of its widest at its foot to its widest
 // at LEAF_WIDEST of its length, then narrowing to a point, its edge
 // rippling RIPPLE of its width RIPPLES times along it. Drawn as a contour
@@ -31,7 +33,9 @@ const BLADES = [
   { dx: -4, angle: -2.6, arch: 1.55, len: 96, w: 0.27, phase: 0.2 },
   { dx: 4, angle: -0.55, arch: 1.5, len: 94, w: 0.27, phase: 1.1 },
   { dx: -3, angle: -2.95, arch: 1.1, len: 74, w: 0.28, phase: 3.4 },
-  { dx: 3, angle: -0.2, arch: 1.05, len: 78, w: 0.28, phase: 0.9 }
+  { dx: 3, angle: -0.2, arch: 1.05, len: 78, w: 0.28, phase: 0.9 },
+  { dx: -2, angle: -1.95, arch: 2.1, len: 46, w: 0.42, phase: 1.5 },
+  { dx: 2, angle: -1.2, arch: 2.1, len: 44, w: 0.42, phase: 2.2 }
 ]
 const BLADE_SWAY = 0.05
 const BLADE_SWAY_SPEED = 1.2

@@ -54,12 +54,11 @@ const GLINT_R = 0.26
 // of its points pushed that far out off its side, its tip and its root
 // that far on — as thin at its tip as at its root, not a copy of it
 // scaled up). That edge is drawn before the stalk (THORN_LAYER.EDGE: the
-// stalk hides it on itself); one behind the stalk its white body after
-// the stalk's contour, before its body (BACK: it covers the stalk's
-// contour where it comes out of it — the contour across its root was a
-// dark dot on it); one on the near face its edge again — but round its
-// rounded root — and its white body after the stalk and its vein (FRONT):
-// edged along its sides on the stalk, no dark ring round its root.
+// stalk hides it on itself); one behind the stalk its white body before
+// the stalk's contour (BACK: the stalk's contour runs on across its root —
+// a dark line where it is set into the stalk); one on the near face its
+// edge again, all round it, and its white body after the stalk and its
+// vein (FRONT): ringed dark where it sits on the stalk.
 //
 export const THORN_LAYER = { EDGE: 'edge', BACK: 'back', FRONT: 'front' }
 const THORN_LEAN = 0.6
@@ -75,7 +74,6 @@ const ROOT_PTS = 6
 const STALK_THORN_SHAPE = roundRooted(thornShape(STALK_THORN.taper, STALK_THORN.fillet, STALK_THORN.flare), STALK_THORN.base)
 const FRONT_THORN_SHAPE = roundRooted(thornShape(STALK_THORN.taper, STALK_THORN.frontFillet, STALK_THORN.flare), STALK_THORN.base)
 const STALK_THORN_STRIP = stripIndices(STALK_THORN_SHAPE.length / 2)
-const BLADE_STRIP = stripIndices(STALK_THORN_SHAPE.length / 2 - ROOT_PTS)
 const edgePts = []
 const TUFT_SPIKE = 0.87
 const TUFT_SPIKE_BASE = 0.56
@@ -85,9 +83,15 @@ const TUFT_SPIKE_BASE = 0.56
 // both ends; LEAF_SIDE_PTS points a side), contoured LEAF_CONTOUR px
 // round, a lit midrib LEAF_RIB px wide along LEAF_RIB_LONG of them; they
 // sit where thorns would, leaning toward the tip LEAFLET_LEAN rad (all of
-// it, LEAF_LOOK, for the loader's picture: cave-loader-eye.js).
+// it, LEAF_LOOK, for the loader's picture: cave-loader-eye.js). Every
+// FACE.every-th of them (from FACE.at) faces the viewer instead: on the
+// stalk's near face, its foot on its middle, along it toward its tip
+// (turned FACE.lean rad off it, to one side and the other by turns),
+// FACE.len of a leaflet's length and FACE.w of its width — its face seen
+// whole, wider than one seen edge on.
 //
 const LEAF_ROUND = 0.6
+const FACE = { every: 3, at: 1, lean: 0.35, len: 0.8, w: 1.7 }
 const LEAF_SIDE_PTS = 8
 const LEAF_CONTOUR = 1.2
 const LEAF_RIB = 0.8
@@ -304,6 +308,10 @@ export function addLeaflets(batch, pts, wBase, wTip, cfg, colors, grow) {
     const u = cfg.from + (i + 0.5) * cfg.step / total
     const at = pointAt(pts, u * total)
     const side = i % 2 === 0 ? 1 : -1
+    if (i % FACE.every === FACE.at) {
+      addLeafInk(batch, at.x, at.y, at.a + side * FACE.lean, len * FACE.len, len * cfg.w * FACE.w, colors.leaf, colors.leafLight, colors.contour)
+      continue
+    }
     const half = (wBase + (wTip - wBase) * u) / 2
     const nx = -Math.sin(at.a) * side
     const ny = Math.cos(at.a) * side
@@ -473,7 +481,7 @@ function addThorn(batch, at, side, root, len, colors, shape, layer) {
   const y = at.y + ny * root
   const w = len * STALK_THORN.base * toTip
   layer === THORN_LAYER.EDGE && addThornEdge(batch, shape, 0, STALK_THORN_STRIP, x, y, out, len, w, colors.contour)
-  layer === THORN_LAYER.FRONT && addThornEdge(batch, shape, ROOT_PTS, BLADE_STRIP, x, y, out, len, w, colors.contour)
+  layer === THORN_LAYER.FRONT && addThornEdge(batch, shape, 0, STALK_THORN_STRIP, x, y, out, len, w, colors.contour)
   layer !== THORN_LAYER.EDGE && addShaped(batch, shape, STALK_THORN_STRIP, x, y, out, len, w, colors, false, true)
 }
 //

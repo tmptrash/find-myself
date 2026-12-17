@@ -141,6 +141,12 @@ const WALK = 22
 // TUNNEL_WALK px/s: it comes in from far off.
 //
 const TUNNEL_WALK = 60
+//
+// Down a fall in its burrow's way (Burrow.isFalling: off a painted pit's
+// ledge) it drops at FALL_PACE px/s, and stops nowhere in it (on its
+// ledge, Burrow.stopAt).
+//
+const FALL_PACE = 240
 const RUN = 58
 const ARRIVE = 5
 const ROAM_MIN = 70
@@ -1381,7 +1387,7 @@ function burrow(inst, dt, eco) {
     inst.denS = s
     inst.denS >= end && there && landInDen(inst, eco, hole)
   } else if (inst.stage === DEN.IN) {
-    inst.denS = Math.max(inst.denS, Math.min(end, inst.denS + WALK * dt))
+    inst.denS = Math.max(inst.denS, Math.min(end, inst.denS + paceIn(hole, inst.denS) * dt))
     inst.stage = inst.denS >= end && there ? DEN.REST : DEN.IN
   } else if (inst.stage === DEN.REST) {
     inst.leaving ? leave(inst, eco) : !inst.gnaw && rested(inst, eco) && inst.curl >= 1 && leave(inst, eco)
@@ -1402,7 +1408,7 @@ function burrow(inst, dt, eco) {
 function toRoot(inst, dt, hole, end, eco) {
   if (inst.curl > 0) return
   const goal = Math.min(end, hole.gnawS ?? end)
-  const step = WALK * dt
+  const step = paceIn(hole, inst.denS) * dt
   inst.denS = inst.denS > goal ? Math.max(goal, inst.denS - step) : Math.min(goal, inst.denS + step)
   inst.stage = inst.denS === goal ? DEN.REST : DEN.IN
   inst.atSpot = inst.denS === goal
@@ -1527,11 +1533,19 @@ function leftOf(inst) {
 //
 // The deepest it may go down its burrow now (px along the way): IN_LINE
 // short of the one `ahead` of it, else the chamber's end — and never
-// past a newt lying in the burrow (hole.room, cave-eco.js).
+// past a newt lying in the burrow (hole.room, cave-eco.js); never in a
+// fall of the way, on its ledge instead (Burrow.stopAt).
 //
 function rowEnd(inst, ahead) {
   const hole = inst.holes[inst.den]
-  return Math.min(hole.den.len - (ahead ? leftOf(ahead) + IN_LINE : 0), hole.room - BALL_R)
+  return Burrow.stopAt(hole, Math.min(hole.den.len - (ahead ? leftOf(ahead) + IN_LINE : 0), hole.room - BALL_R))
+}
+//
+// How fast it goes down its burrow's way at `s` px down it: walking, or
+// falling (see FALL_PACE).
+//
+function paceIn(hole, s) {
+  return Burrow.isFalling(hole, s) ? FALL_PACE : WALK
 }
 //
 // Whether nothing is in its way out along way `den` from `s` px down it:

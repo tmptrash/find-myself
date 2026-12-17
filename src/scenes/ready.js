@@ -3,6 +3,7 @@ import { parseHex, getColor, bindStartGameKeys } from '../utils/helper.js'
 import { pageHeight, topInset } from '../utils/page-size.js'
 import * as CanvasBackdrop from '../utils/canvas-backdrop.js'
 import * as Sound from '../utils/sound.js'
+import * as NightSounds from '../utils/night-sounds.js'
 import { goToMenuAfterAssets } from '../utils/lesson-assets.js'
 import * as BootLoader from '../utils/boot-loader.js'
 import * as BakeCache from '../utils/bake-cache.js'
@@ -348,16 +349,14 @@ const FIREFLY_COLOR_R = 244
 const FIREFLY_COLOR_G = 192
 const FIREFLY_COLOR_B = 96
 //
-// Cricket + owl ambient sounds — random intervals so the night soundscape
-// stays alive but never feels mechanical. Cricket bursts trigger every
-// few seconds; owl hoots are sparse and atmospheric.
+// The night's sounds (night-sounds.js): the crickets sing on all along;
+// an owl calls far off now and then — first OWL_FIRST..+RANGE s in, then
+// every OWL_INTERVAL_MIN..+RANGE s.
 //
-const CRICKET_INTERVAL_MIN = 2.4
-const CRICKET_INTERVAL_RANGE = 4.2
 const OWL_INTERVAL_MIN = 14.0
 const OWL_INTERVAL_RANGE = 18.0
-const AMBIENT_FIRST_DELAY_MIN = 0.8
-const AMBIENT_FIRST_DELAY_RANGE = 2.0
+const OWL_FIRST = 4
+const OWL_FIRST_RANGE = 6
 //
 // Left for the menu, the night goes on sounding under the loader: its
 // crickets and owls kept on a page timer (CARRY_TICK_MS a step — the scene
@@ -587,6 +586,7 @@ export function sceneReady(k) {
       entry.left = true
       entry.stopInput?.()
       entry.stopNewt?.()
+      entry.stopNight?.()
       Fullscreen.setBackVisible(true)
     }
     k.onSceneLeave(leave)
@@ -687,17 +687,22 @@ export function sceneReady(k) {
       draw() { drawFireflyField(k, fireflyField) }
     }])
     //
-    // Ambient cricket + owl sounds — random intervals scheduled by
-    // local timer state. Sounds stay silent until the first user
-    // gesture unlocks the audio context (web audio policy).
+    // The night's sounds — the crickets and the owl (see OWL_INTERVAL_MIN).
+    // Silent until the first user gesture unlocks the audio context (web
+    // audio policy).
     //
     const ambient = {
       sound,
-      cricketTimer: AMBIENT_FIRST_DELAY_MIN + Math.random() * AMBIENT_FIRST_DELAY_RANGE,
-      owlTimer: 4 + Math.random() * 6,
+      night: NightSounds.create(sound),
+      owlTimer: OWL_FIRST + Math.random() * OWL_FIRST_RANGE,
       carry: null
     }
     k.onUpdate(() => onUpdateAmbientSounds(k, ambient))
+    //
+    // Left any other way than for the menu (whose loader the night goes on
+    // sounding under: carryAmbient), its crickets stop with the scene.
+    //
+    entry.stopNight = () => ambient.carry || NightSounds.stop(ambient.night)
     //
     // Central illustration: the watching eye — its sprite as big as it is
     // drawn here, off the GPU again with the scene (a level loads its own
@@ -1651,24 +1656,18 @@ function drawFireflyField(k, field) {
 }
 
 //
-// Schedules cricket bursts + occasional owl hoots while the ready
-// scene is active. Both call into the existing procedural sound
-// primitives in `utils/sound.js` so no new audio nodes are introduced.
+// The night's sounds while the ready scene is on: the crickets' chirps
+// written ahead, the owl's calls now and then.
 //
 function onUpdateAmbientSounds(k, ambient) {
   ambient.carry || stepAmbient(ambient, k.dt())
 }
 function stepAmbient(ambient, dt) {
-  ambient.cricketTimer -= dt
-  if (ambient.cricketTimer <= 0) {
-    Sound.playCricketSound(ambient.sound)
-    ambient.cricketTimer = CRICKET_INTERVAL_MIN + Math.random() * CRICKET_INTERVAL_RANGE
-  }
+  NightSounds.onUpdate(ambient.night)
   ambient.owlTimer -= dt
-  if (ambient.owlTimer <= 0) {
-    Sound.playOwlSound(ambient.sound)
-    ambient.owlTimer = OWL_INTERVAL_MIN + Math.random() * OWL_INTERVAL_RANGE
-  }
+  if (ambient.owlTimer > 0) return
+  NightSounds.playOwl(ambient.night)
+  ambient.owlTimer = OWL_INTERVAL_MIN + Math.random() * OWL_INTERVAL_RANGE
 }
 //
 // The menu asked for (a tap, a key, the hero gone): the scene goes once its
@@ -1694,6 +1693,7 @@ function endAmbient(ambient) {
   clearInterval(ambient.carry)
   ambient.carry = null
   BootLoader.setHideWatcher(null)
+  NightSounds.stop(ambient.night)
   Sound.stopAmbient(ambient.sound)
 }
 //

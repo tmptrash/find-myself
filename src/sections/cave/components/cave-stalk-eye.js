@@ -1475,8 +1475,8 @@ function addStalkWhole(inst) {
   const thorny = thornsOut(inst) > 0
   const leaves = leavesOut(inst)
   thorny && addThorns(batch, inst.smooth, inst.wBase, inst.tipW, inst.thorns, colors, THORN_LAYER.EDGE)
-  addStalkEdge(batch, inst.smooth, inst.wBase, inst.tipW, colors, CONTOUR_PAD)
   thorny && addThorns(batch, inst.smooth, inst.wBase, inst.tipW, inst.thorns, colors, THORN_LAYER.BACK)
+  addStalkEdge(batch, inst.smooth, inst.wBase, inst.tipW, colors, CONTOUR_PAD)
   addStalkFill(batch, inst.smooth, inst.wBase, inst.tipW, colors, LIGHT_FRAC)
   addStalkVein(batch, inst.smooth, inst.veinPts, inst.wBase, inst.tipW, VEIN_ON_SMOOTH, inst.seed, colors.stalkVein)
   thorny && addThorns(batch, inst.smooth, inst.wBase, inst.tipW, inst.thorns, colors, THORN_LAYER.FRONT)
@@ -1572,8 +1572,8 @@ function addLoops(inst, front) {
     prev = run[run.length - 1]
     if (at !== side) continue
     addThorns(inst.batch, run, inst.tipW, inst.tipW, inst.thorns, inst.paint, THORN_LAYER.EDGE)
-    addStalkEdge(inst.batch, run, inst.tipW, inst.tipW, inst.paint, CONTOUR_PAD, true)
     addThorns(inst.batch, run, inst.tipW, inst.tipW, inst.thorns, inst.paint, THORN_LAYER.BACK)
+    addStalkEdge(inst.batch, run, inst.tipW, inst.tipW, inst.paint, CONTOUR_PAD, true)
     addStalkFill(inst.batch, run, inst.tipW, inst.tipW, inst.paint, LIGHT_FRAC, true)
     addThorns(inst.batch, run, inst.tipW, inst.tipW, inst.thorns, inst.paint, THORN_LAYER.FRONT)
   }

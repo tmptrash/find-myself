@@ -22,9 +22,10 @@ import * as Surface from '../utils/cave-surface.js'
 // passage and the stakes' hall, deep under their floors, into the slab's
 // mass at the world's right end and up it to TRUNK_X), and that on into
 // the trunk — down on out of the world's bottom there as one thick root.
-// The depths' stalk-eye's own root goes down through the pit's chamber
-// under it (create `via`) into the depths' line, which runs on under
-// that chamber — the root the woodlice gnaw there (painted, bitten and
+// The depths' stalk-eye's own root goes down the pit's pocket under it
+// (create `via`) into the depths' line, which runs on under the whole of
+// the painted pit (its knots there no farther apart than a line roams,
+// RootNet's ROAM_STEP: it never wanders up into the pit) — the root the woodlice gnaw there (painted, bitten and
 // dried by cave-pit-roots.js: paintOwn) — and a root of its own branches
 // off it into the red pool's bed (create `branchTo`: BRANCH). Its roots
 // are red as it is (create `inks`: CAVE_CFG.redEye), going over into the
@@ -66,7 +67,7 @@ const TINT = { clear: 40, fade: 110 }
 const TRUNK_X = 4344
 const NET = {
   hall: { pts: grown([[2440, 1050], [2300, 1200], [2000, 1240], [1500, 1250], [1000, 1250], [600, 1220], [300, 1200], [120, 1230], [30, 1450], [34, 1650], [28, 1850], [34, 2050], [30, 2250], [36, 2450], [44, 2650], [80, 2800], [200, 2855]]), w: [7, 10] },
-  depths: { pts: grown([[200, 2855], [700, 2850], [1150, 2862], [Layout.PIT.x, 2856], [2800, 2870], [3250, 2880], [3700, 2885], [4100, 2880], [4300, 2840], [TRUNK_X, 2640]]), w: [9, 11] },
+  depths: { pts: grown([[200, 2855], [700, 2850], [1150, 2862], [1600, 2880], [1760, 2889], [1930, 2892], [2100, 2892], [2260, 2888], [2420, 2880], [2800, 2870], [3250, 2880], [3700, 2885], [4100, 2880], [4300, 2840], [TRUNK_X, 2640]]), w: [9, 11] },
   corridor: { pts: grown([[900, 1832], [1500, 1835], [2100, 1830], [JOIN_X, 1835]]), w: [7, 10] },
   passage: { pts: grown([[JOIN_X, 1835], [3300, 1800], [3900, 1760], [4200, 1780], [4332, 1900], [4350, 2300], [TRUNK_X, 2640]]), w: [10, 11] },
   trunk: { pts: grown([[TRUNK_X, 2640], [4350, 2760]]), w: [13, 15], toBottom: true }
@@ -164,7 +165,7 @@ const glowFor = new WeakSet()
  * @param {Object} cfg.net - The root system's trunk (createNet) its root runs to (and is baked with)
  * @param {string} cfg.on - The floor it stands on (the trunk's line its root runs to: ROOT_LINE)
  * @param {string} [cfg.dries] - The group of DRIES its root dries with as its plant withers (see DRY_INKS); none: it never dries
- * @param {{x: number, y: number}} [cfg.via] - A point its root grows down through first (the pit's chamber: RootNet.layRoot)
+ * @param {Array<{x: number, y: number}>} [cfg.via] - Points its root grows down through first (down the pit's pocket: RootNet.layRoot)
  * @param {{x: number, y: number}} [cfg.branchTo] - A point a branch of its root grows to (see BRANCH)
  * @param {Object<string, string>} [cfg.inks] - Inks of its own for its roots (see TINT; an `unseen` one's only: paintOwn)
  * @param {boolean} [cfg.unseen=false] - Its root is not baked with the root system's (cave-pit-roots.js paints it: paintOwn) — the impulses still run up it
@@ -202,7 +203,7 @@ export function create(cfg) {
   }
   inst.nextIn = between(rng, PULSE.every)
   inst.rootlets = RootNet.sproutAll(rng, inst.roots[0], RootNet.NECK, keepsRootlet, RootNet.THICK.rootlets)
-  cfg.branchTo && layBranch(inst, cfg.via ?? cfg, cfg.branchTo)
+  cfg.branchTo && layBranch(inst, cfg.via ? cfg.via[cfg.via.length - 1] : cfg, cfg.branchTo)
   cfg.unseen || paintWith(inst, cfg.net)
   cfg.drawn === false || k.add([k.z(cfg.z), { draw: () => onDraw(inst) }])
   return inst

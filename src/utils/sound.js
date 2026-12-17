@@ -1462,6 +1462,14 @@ export function unmuteProceduralSounds() {
 }
 
 /**
+ * Whether the procedural sounds are muted now (muteProceduralSounds).
+ * @returns {boolean}
+ */
+export function isProceduralMuted() {
+  return globalMuteProceduralSounds
+}
+
+/**
  * Suspends the global AudioContext to silence all procedural sounds immediately.
  * Existing oscillators and noise buffers stop producing output.
  */
@@ -1930,79 +1938,6 @@ export function playDripSound(instance, volume = 0.15) {
   gain.connect(ctx.destination)
   osc.start(now)
   osc.stop(now + duration)
-}
-/**
- * Plays a cricket/cicada chirp (fast oscillating tone burst)
- * @param {Object} instance - Sound instance
- */
-export function playCricketSound(instance) {
-  if (globalMuteProceduralSounds) return
-  const ctx = instance.audioContext
-  if (!ctx || ctx.state !== 'running') return
-  const now = ctx.currentTime
-  //
-  // Rapid chirp: short high-frequency burst with tremolo
-  //
-  const chirpCount = 2 + Math.floor(Math.random() * 4)
-  const chirpDuration = 0.03 + Math.random() * 0.02
-  const chirpGap = 0.04 + Math.random() * 0.03
-  const freq = 4000 + Math.random() * 2000
-  const vol = 0.04 + Math.random() * 0.03
-  for (let i = 0; i < chirpCount; i++) {
-    const t = now + i * (chirpDuration + chirpGap)
-    const osc = ctx.createOscillator()
-    osc.type = 'sine'
-    osc.frequency.setValueAtTime(freq + Math.random() * 200, t)
-    const gain = ctx.createGain()
-    gain.gain.setValueAtTime(0.001, t)
-    gain.gain.linearRampToValueAtTime(vol, t + chirpDuration * 0.2)
-    gain.gain.exponentialRampToValueAtTime(0.001, t + chirpDuration)
-    osc.connect(gain)
-    gain.connect(ctx.destination)
-    osc.start(t)
-    osc.stop(t + chirpDuration)
-  }
-}
-/**
- * Plays an owl hoot sound: two soft low-frequency tones
- * @param {Object} instance - Sound instance
- */
-export function playOwlSound(instance, volumeMultiplier = 1) {
-  if (globalMuteProceduralSounds) return
-  const ctx = instance.audioContext
-  if (!ctx || ctx.state !== 'running') return
-  const now = ctx.currentTime
-  //
-  // Two soft hoots ("hoo... hoo") with short pause between them
-  //
-  const baseFreq = 280 + Math.random() * 60
-  const vol = (0.22 + Math.random() * 0.08) * volumeMultiplier
-  const hootDuration = 0.32
-  const gap = 0.18
-  for (let i = 0; i < 2; i++) {
-    const t = now + i * (hootDuration + gap)
-    const osc = ctx.createOscillator()
-    osc.type = 'sine'
-    osc.frequency.setValueAtTime(baseFreq * 1.05, t)
-    osc.frequency.linearRampToValueAtTime(baseFreq, t + hootDuration * 0.7)
-    //
-    // Lowpass filter for soft, breathy quality
-    //
-    const filter = ctx.createBiquadFilter()
-    filter.type = 'lowpass'
-    filter.frequency.value = 700
-    filter.Q.value = 0.6
-    const gain = ctx.createGain()
-    gain.gain.setValueAtTime(0.001, t)
-    gain.gain.exponentialRampToValueAtTime(vol, t + 0.06)
-    gain.gain.setValueAtTime(vol, t + hootDuration * 0.6)
-    gain.gain.exponentialRampToValueAtTime(0.001, t + hootDuration)
-    osc.connect(filter)
-    filter.connect(gain)
-    gain.connect(ctx.destination)
-    osc.start(t)
-    osc.stop(t + hootDuration + 0.05)
-  }
 }
 
 

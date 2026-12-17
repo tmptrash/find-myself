@@ -137,6 +137,9 @@ const ARM_ALARM = 0.12
 // be caught (cfg.mayTake). What it drops anything for (cfg.dropFor: the
 // pit's eye, the hero) it goes for at once, touched by it while busy: it
 // lets go of what it holds (or turns from what it lunges at) and lunges.
+// What it seizes even while spent (cfg.restless: the hero, for one that
+// lets him by only asleep) it lunges at in its rest too: thrown back, he
+// does not get by it on his next try.
 // What it spares (cfg.spares: the pit's eye, its roots gnawed at — the
 // animals) it no longer goes for: touched by it, it only twitches; holding
 // it, it lets it go; lunging at it, it draws back.
@@ -366,6 +369,7 @@ const HALF = 0.5
  * @param {(prey: *) => boolean} [cfg.mayTake] - Whether prey may still be caught now (one that touched it while it was busy, now that it is free)
  * @param {(prey: *) => boolean} [cfg.dropFor] - Whether it drops what it is busy with for prey touching it (see the header)
  * @param {(prey: *) => boolean} [cfg.spares] - Whether it lets prey be now (see the header)
+ * @param {(prey: *) => boolean} [cfg.restless] - Whether it seizes prey even while spent (see the header)
  * @param {(prey: *) => void} cfg.onCatch - It has caught the prey
  * @param {(prey: *) => void} cfg.onLetGo - It lets the prey go (the hero: he is dead)
  * @param {(strength: number) => void} [cfg.onThrash] - Blinded, it tosses its head (as hard as `strength`, 0 … 1)
@@ -413,6 +417,7 @@ export function create(cfg) {
     mayTake: cfg.mayTake ?? takesAny,
     dropFor: cfg.dropFor ?? null,
     spares: cfg.spares ?? null,
+    restless: cfg.restless ?? null,
     pending: null,
     letGo: null,
     onCatch: cfg.onCatch,
@@ -959,7 +964,8 @@ function armUp(inst, dt) {
   const busy = coil !== STAGE.NONE && coil !== STAGE.RETRACT
   const guard = inst.alarmFor > 0
   const rests = inst.restFor > 0 && !inst.watchful
-  const want = busy || (!inst.blind && !rests && Boolean(inst.findPrey(inst.x, inst.y, guard ? Math.max(WAKE_R, inst.armR) : inst.armR * reachOf(inst))))
+  const near = inst.blind ? null : inst.findPrey(inst.x, inst.y, guard ? Math.max(WAKE_R, inst.armR) : inst.armR * reachOf(inst))
+  const want = busy || (Boolean(near) && (!rests || isRestless(inst, near)))
   inst.arm = Math.max(0, Math.min(inst.awake, inst.arm + (want ? dt / (guard ? ARM_ALARM : ARM_TIME) : -dt / ARM_TIME)))
   inst.thorns.len = inst.thornLen * inst.arm
   inst.thorns.tipLen = inst.thornTip * inst.arm
@@ -967,16 +973,24 @@ function armUp(inst, dt) {
 //
 // How long prey has been within its reach: COIL_AFTER s on end (enraged
 // or on guard, RAGE_AFTER s; just touched, none) and it lunges — not
-// while it coils or is spent, nor before it is awake and armed (a gentle
+// while it coils or is spent (but at restless prey), nor before it is
+// awake and armed (a gentle
 // one: and heeds its prey, see GENTLE_BLOW).
 //
 function watchPrey(inst, dt) {
   const coil = inst.coil
   if (coil.stage !== STAGE.NONE || inst.blind || inst.throes || inst.dry > 0) return
-  const prey = inst.restFor > 0 ? null : preyInReach(inst)
+  const found = preyInReach(inst)
+  const prey = inst.restFor > 0 && !isRestless(inst, found) ? null : found
   inst.nearFor = prey && prey === coil.prey ? inst.nearFor + dt : 0
   coil.prey = prey
   prey && inst.awake >= 1 && inst.arm >= 1 && (!inst.gentle || inst.heed >= 1) && inst.nearFor >= lungeAfter(inst) && startLunge(inst)
+}
+//
+// Whether it seizes prey even while spent (cfg.restless).
+//
+function isRestless(inst, prey) {
+  return Boolean(prey) && Boolean(inst.restless?.(prey))
 }
 //
 // How long prey must have been within its reach before it lunges now.

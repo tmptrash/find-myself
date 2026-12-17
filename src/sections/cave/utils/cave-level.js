@@ -188,12 +188,14 @@ const JUMP_SHAKE = 60
 const FEET_AT = [-1, 0, 1]
 //
 // Over the guarding stalk-eye (Layout.GUARD_SKY) the flies throw him down
-// onto its eye: no control of his own till he is down, his way across
-// timed to bring him onto the eye's bulb as he falls (from GUARD_FALL_LEAST
-// px over it at the least: one already as low as it falls onto it from
-// the side).
+// onto it: his way across timed to bring him down onto its foot on the
+// mound's crest as he falls (from GUARD_FALL_LEAST px over it at the
+// least) — fallen past it, down the slope under its foot, it reached him
+// no more —, and no control of his own for GUARD_PIN s, the eye going for
+// him every frame of it: it has him by then.
 //
 const GUARD_FALL_LEAST = 30
+const GUARD_PIN = 3
 const Z_HERO_FLIES = CFG.visual.zIndex.player + 0.15
 const FLY_CLEAR = 40
 const FLY_APART = 45
@@ -1068,6 +1070,7 @@ function build(k) {
     slugBulb: { x: 0, y: 0, r: 0, way: 0 },
     guard: -1,
     guardDrop: false,
+    guardPinUntil: 0,
     drip: null,
     swarmIn: 0,
     platformByBody: new Map(),
@@ -1691,9 +1694,10 @@ function overGuard(inst, at) {
 }
 //
 // Over the guarding stalk-eye the flies throw him down onto its eye (see
-// GUARD_FALL_LEAST; thrown: no control till he is down), and it goes for
-// him at once — dropping what it holds for him (guardDrop, its dropFor) —
-// and strangles him in its coil.
+// GUARD_FALL_LEAST; thrown, pinned: no control till GUARD_PIN s are out —
+// guardDrop), and it goes for him at once — dropping what it holds for
+// him (its dropFor) — and strangles him in its coil, then throws him over
+// to its side.
 //
 function dropOnGuard(inst) {
   setDown(inst, false)
@@ -1701,12 +1705,13 @@ function dropOnGuard(inst) {
   const hero = inst.heroInst
   const char = hero?.character
   if (!char?.exists?.()) return
-  const time = Math.sqrt(2 * Math.max(GUARD_FALL_LEAST, eye.eye.y - char.pos.y) / CFG.game.gravity)
+  const time = Math.sqrt(2 * Math.max(GUARD_FALL_LEAST, eye.y - Layout.HERO_FEET_DY - char.pos.y) / CFG.game.gravity)
   hero.controlsDisabled = true
-  char.vel.x = (eye.eye.x - char.pos.x) / time
+  char.vel.x = (eye.x - char.pos.x) / time
   char.vel.y = 0
   inst.thrown = true
   inst.guardDrop = true
+  inst.guardPinUntil = inst.k.time() + GUARD_PIN
   StalkEye.touchedBy(eye, COIL_HERO)
 }
 //
@@ -2088,7 +2093,8 @@ function createStalkEye(inst, spot, i, floor, getView) {
     findPrey: (x, y, r) => (spot.pit && pitGnawStarted(inst) ? heroNearPit(inst, x, y, r) : stalkEyePrey(inst, x, y, r)),
     shapeOf: (prey, out) => coiledShape(inst, prey, out),
     mayTake: prey => mayCoil(inst, prey, i),
-    dropFor: spot.pit || spot.slug ? prey => prey === COIL_HERO && (spot.pit || inst.guardDrop) : null,
+    dropFor: spot.pit || spot.guard ? prey => prey === COIL_HERO : null,
+    restless: spot.pit ? null : prey => prey === COIL_HERO,
     spares: spot.pit ? prey => prey !== COIL_HERO && pitGnawStarted(inst) : null,
     onCatch: prey => onCoilCatch(inst, prey, i),
     onLetGo: prey => onCoilLetGo(inst, prey, i),
@@ -2403,7 +2409,10 @@ function onCoilLetGo(inst, prey, i) {
 // flies back the way he came up to it — against the way he last went
 // (heroWay; never moved yet: away from its foot); by one that guards a
 // way, over to the side it keeps — on from where it held him (see
-// THROW_BACK), facing it, no control till he lands.
+// THROW_BACK), facing it, no control till he lands. Held past its foot
+// (the guarding one's, on the far side of its mound), he is thrown from
+// over its foot, standing on its ground there: from where it held him the
+// mound stood in his way, and he dropped at its foot.
 //
 function flingHero(inst, held, i) {
   const eye = inst.stalkEyes[i]
@@ -2411,11 +2420,12 @@ function flingHero(inst, held, i) {
   const floor = Layout.PLATFORMS.find(p => p.id === Layout.STALK_EYES[i].on)
   const from = side > 0 ? Math.max(eye.x, held.x) : Math.min(eye.x, held.x)
   const to = spotBefore(floor, from, side, THROW_BACK)
+  const start = (held.x - eye.x) * side < 0 ? Ground.standPoseOn(floor, eye.x) : held
   inst.dead = false
   inst.respawnAt = 0
-  spawnHero(inst, held)
+  spawnHero(inst, start)
   const hero = inst.heroInst
-  const v = throwTo(held, to, THROW_ARC)
+  const v = throwTo(start, to, THROW_ARC)
   hero.direction = -side
   hero.controlsDisabled = true
   hero.character.vel.x = v.x
@@ -3606,7 +3616,17 @@ function feelTouch(inst) {
   for (let i = 0; i < inst.stalkEyes.length; i++) {
     const at = Layout.STALK_EYES[i].pit ? any : hero
     at && StalkEye.touches(inst.stalkEyes[i], at.x, at.y, HERO_TOUCH_R) && StalkEye.touchedBy(inst.stalkEyes[i], COIL_HERO)
+    at && Layout.STALK_EYES[i].guard && (inst.guardDrop || guardsFrom(inst.stalkEyes[i], at)) && StalkEye.touchedBy(inst.stalkEyes[i], COIL_HERO)
   }
+}
+//
+// The guarding stalk-eye busy with other prey (a woodlouse in its coil)
+// and the hero within its reach: it drops that for him (its dropFor) —
+// he never slips by it while it holds something else.
+//
+function guardsFrom(eye, at) {
+  const held = StalkEye.preyOf(eye)
+  return Boolean(held) && held !== COIL_HERO && Math.hypot(at.x - eye.x, at.y - eye.y) <= StalkEye.catchReach(eye)
 }
 //
 // The hero as the pit's stalk-eye knows him: about at all (not dead, not
@@ -4496,11 +4516,16 @@ function throwTo(at, x, arc) {
 }
 //
 // Landed after a throw (spat out, flung off): his slide stopped, his
-// controls back.
+// controls back — not while he still rises (thrown off the ground he
+// stood on: grounded in the throw's first frame, it stopped him there,
+// at the very foot of the stalk-eye that threw him), nor while the
+// flies' throw onto the guarding stalk-eye pins him (guardPinUntil).
 //
 function settleThrow(inst, char) {
-  if (!char.isGrounded()) return
+  if (!char.isGrounded() || char.vel.y < 0) return
   char.vel.x = 0
+  if (inst.guardDrop && inst.k.time() < inst.guardPinUntil) return
+  inst.guardDrop = false
   inst.heroInst.controlsDisabled = false
   inst.thrown = false
 }

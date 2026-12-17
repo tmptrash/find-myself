@@ -186,16 +186,7 @@ export function setBackHeld(held) {
  * @returns {number}
  */
 export function hudRightWorldX(k) {
-  return hudRightCss() * k.width() / window.innerWidth
-}
-
-/**
- * The buttons' right edge in CSS px: what lies right of it is clear of
- * them.
- * @returns {number}
- */
-export function hudRightCss() {
-  return BTN_MARGIN + FULLSCREEN_BTN_WIDTH
+  return (BTN_MARGIN + FULLSCREEN_BTN_WIDTH) * k.width() / window.innerWidth
 }
 
 //

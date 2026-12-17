@@ -49,12 +49,15 @@ const GLINT_R = 0.26
 // the stalk keeps its own): a little at random, so the stalk looks round.
 // Slimmer than the spikes (STALK_THORN.base of their length wide), their
 // root rounded off (a half round under it: no straight cut across it
-// where it sits on the stalk; ROOT_PTS points round it). A thorn on the
-// near face has its contour drawn before the stalk (THORN_LAYER.FRONT_EDGE:
-// the stalk hides it on itself) and its white body after (FRONT): its
-// root lies on the stalk with no dark ring round it.
+// where it sits on the stalk; ROOT_PTS points round it). Every thorn has
+// its contour drawn before the stalk (THORN_LAYER.EDGE: the stalk hides
+// it on itself); one behind the stalk its white body after the stalk's
+// contour, before its body (BACK: it covers the stalk's contour where it
+// comes out of it — the contour across its root was a dark dot on it);
+// one on the near face its white body after the stalk and its vein
+// (FRONT): its root lies on the stalk with no dark ring round it.
 //
-export const THORN_LAYER = { BACK: 'back', FRONT_EDGE: 'frontEdge', FRONT: 'front' }
+export const THORN_LAYER = { EDGE: 'edge', BACK: 'back', FRONT: 'front' }
 const THORN_LEAN = 0.6
 const THORN_CONTOUR = 1.2
 const THORN_TAPER = 1.4
@@ -197,9 +200,41 @@ export function addLeafInk(batch, x, y, a, len, w, body, light, contour) {
  * @param {ArrayLike<number>|null} [shape=null] - Each point's width times this, its contour's too (pinched in here and there)
  */
 export function addStalk(batch, pts, wBase, wTip, colors, contourPad, lightFrac, roundRoot = false, shape = null) {
+  addStalkEdge(batch, pts, wBase, wTip, colors, contourPad, roundRoot, shape)
+  addStalkFill(batch, pts, wBase, wTip, colors, lightFrac, roundRoot, shape)
+}
+
+/**
+ * Queues a stalk's contour alone (addStalk's first part: what lies
+ * between it and its body — a stalk-eye's thorns — goes between the two).
+ * @param {Object} batch - PolyBatch inst
+ * @param {Array<{x: number, y: number}>} pts - Stalk points, root first
+ * @param {number} wBase - Width at the root
+ * @param {number} wTip - Width at the tip
+ * @param {Object} colors - From creatureColors()
+ * @param {number} contourPad - Extra width of the contour
+ * @param {boolean} [roundRoot=false] - Its root end rounded as its tip is
+ * @param {ArrayLike<number>|null} [shape=null] - As addStalk's
+ */
+export function addStalkEdge(batch, pts, wBase, wTip, colors, contourPad, roundRoot = false, shape = null) {
   const root = pts[0]
   roundRoot && PolyBatch.addDisc(batch, root.x, root.y, (wBase + contourPad) * 0.5, colors.contour)
   PolyBatch.addTaperedRibbon(batch, pts, wBase + contourPad, wTip + contourPad, colors.contour, true, shape)
+}
+
+/**
+ * Queues a stalk's body and its lit line alone (addStalk's second part).
+ * @param {Object} batch - PolyBatch inst
+ * @param {Array<{x: number, y: number}>} pts - Stalk points, root first
+ * @param {number} wBase - Width at the root
+ * @param {number} wTip - Width at the tip
+ * @param {Object} colors - From creatureColors()
+ * @param {number} lightFrac - Lit line width share
+ * @param {boolean} [roundRoot=false] - Its root end rounded as its tip is
+ * @param {ArrayLike<number>|null} [shape=null] - As addStalk's
+ */
+export function addStalkFill(batch, pts, wBase, wTip, colors, lightFrac, roundRoot = false, shape = null) {
+  const root = pts[0]
   roundRoot && PolyBatch.addDisc(batch, root.x, root.y, wBase * 0.5, colors.stem)
   PolyBatch.addTaperedRibbon(batch, pts, wBase, wTip, colors.stem, true, shape)
   roundRoot && PolyBatch.addDisc(batch, root.x, root.y, wBase * lightFrac * 0.5, colors.stemLight)
@@ -214,21 +249,20 @@ export function addStalk(batch, pts, wBase, wTip, colors, contourPad, lightFrac,
  * @param {number} wTip - Stalk width at the tip
  * @param {Object} cfg - {step: px between thorns, len: thorn length at the root, tipLen: at the tip, from: share of the stalk where they start, to: where they end}
  * @param {Object} colors - From creatureColors()
- * @param {string} [layer=THORN_LAYER.BACK] - Which of them, and what of them (see THORN_LAYER): those behind the stalk, whole (queued before it); the contours of those on its near face (before it too); their bodies (after it and its vein)
+ * @param {string} layer - What of them (see THORN_LAYER): all their contours (before the stalk), the bodies of those behind it (between its contour and its body), the bodies of those on its near face (after it and its vein)
  */
-export function addThorns(batch, pts, wBase, wTip, cfg, colors, layer = THORN_LAYER.BACK) {
+export function addThorns(batch, pts, wBase, wTip, cfg, colors, layer) {
   const total = pathLength(pts)
   const count = Math.floor(total * (cfg.to - cfg.from) / cfg.step)
-  const front = layer !== THORN_LAYER.BACK
   for (let i = 0; i < count; i++) {
     const look = thornLook(i)
-    if (look.front !== front) continue
+    if (layer !== THORN_LAYER.EDGE && look.front !== (layer === THORN_LAYER.FRONT)) continue
     const u = cfg.from + (i + 0.5) * cfg.step / total
     const at = pointAt(pts, u * total)
     const side = i % 2 === 0 ? 1 : -1
     const half = (wBase + (wTip - wBase) * u) / 2
     const len = cfg.len + (cfg.tipLen - cfg.len) * u
-    addThorn(batch, at, side, half * (1 - look.inset), len, colors, front ? FRONT_THORN_SHAPE : STALK_THORN_SHAPE, layer)
+    addThorn(batch, at, side, half * (1 - look.inset), len, colors, look.front ? FRONT_THORN_SHAPE : STALK_THORN_SHAPE, layer)
   }
 }
 
@@ -416,7 +450,7 @@ function addThorn(batch, at, side, root, len, colors, shape, layer) {
   const ny = Math.cos(at.a) * side
   const out = Math.atan2(ny, nx) + side * -THORN_LEAN
   const toTip = Math.sin(at.a - out) < 0 ? -1 : 1
-  addShaped(batch, shape, STALK_THORN_STRIP, at.x + nx * root, at.y + ny * root, out, len, len * STALK_THORN.base * toTip, colors, layer !== THORN_LAYER.FRONT, layer !== THORN_LAYER.FRONT_EDGE)
+  addShaped(batch, shape, STALK_THORN_STRIP, at.x + nx * root, at.y + ny * root, out, len, len * STALK_THORN.base * toTip, colors, layer === THORN_LAYER.EDGE, layer !== THORN_LAYER.EDGE)
 }
 //
 // Where the `i`th thorn of a stalk grows (see STALK_THORN): on its near

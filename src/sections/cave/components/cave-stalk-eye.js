@@ -3,7 +3,7 @@ import { getRGB } from '../../../utils/helper.js'
 import * as PolyBatch from '../../../utils/poly-batch.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { CAVE_CFG } from '../cfg.js'
-import { closeness, creatureColors, addBulbEye, addStalk, addStalkVein, addThorns, THORN_LAYER, addLeaflets, makePoints, toSegment, dryTone, DRY_MIX, LID_POOL } from '../utils/cave-creature-paint.js'
+import { closeness, creatureColors, addBulbEye, addStalkEdge, addStalkFill, addStalkVein, addThorns, THORN_LAYER, addLeaflets, makePoints, toSegment, dryTone, DRY_MIX, LID_POOL } from '../utils/cave-creature-paint.js'
 import { BULB_EYE } from '../utils/cave-bulb-eye.js'
 import * as Foot from '../utils/cave-stalk-foot.js'
 import * as EyeArt from './cave-stalk-eye-art.js'
@@ -164,9 +164,15 @@ const GENTLE_BLOW = 1
 // sleeper's come out as it wakes), back again over ARM_TIME s once there
 // is none (a watchful one keeps them out through its short rest after a
 // catch: they never flicker in and out between catches) — and lunges
-// only armed; its loops round prey are thorny too.
+// only armed; its loops round prey are thorny too. Leaves and thorns
+// never show together (they grow at the same spots): over the first
+// LEAF_GONE of its arming its leaves draw in, gone under LEAF_LEAST of
+// their size (shrunk further, only their contour was left: a dark dot at
+// each thorn), over the rest its thorns come out.
 //
 const LEAFLET = { len: 11, w: 0.62 }
+const LEAF_GONE = 0.5
+const LEAF_LEAST = 0.15
 const ARM_R = 340
 const ARM_TIME = 0.6
 //
@@ -967,8 +973,8 @@ function armUp(inst, dt) {
   const near = inst.blind ? null : inst.findPrey(inst.x, inst.y, guard ? Math.max(WAKE_R, inst.armR) : inst.armR * reachOf(inst))
   const want = busy || (Boolean(near) && (!rests || isRestless(inst, near)))
   inst.arm = Math.max(0, Math.min(inst.awake, inst.arm + (want ? dt / (guard ? ARM_ALARM : ARM_TIME) : -dt / ARM_TIME)))
-  inst.thorns.len = inst.thornLen * inst.arm
-  inst.thorns.tipLen = inst.thornTip * inst.arm
+  inst.thorns.len = inst.thornLen * thornsOut(inst)
+  inst.thorns.tipLen = inst.thornTip * thornsOut(inst)
 }
 //
 // How long prey has been within its reach: COIL_AFTER s on end (enraged
@@ -1475,12 +1481,25 @@ function addPlant(inst) {
 function addStalkWhole(inst) {
   const { batch, paint: colors } = inst
   smoothStalk(inst)
-  inst.arm > 0 && addThorns(batch, inst.smooth, inst.wBase, inst.tipW, inst.thorns, colors, THORN_LAYER.BACK)
-  inst.arm > 0 && addThorns(batch, inst.smooth, inst.wBase, inst.tipW, inst.thorns, colors, THORN_LAYER.FRONT_EDGE)
-  addStalk(batch, inst.smooth, inst.wBase, inst.tipW, colors, CONTOUR_PAD, LIGHT_FRAC)
+  const thorny = thornsOut(inst) > 0
+  const leaves = leavesOut(inst)
+  thorny && addThorns(batch, inst.smooth, inst.wBase, inst.tipW, inst.thorns, colors, THORN_LAYER.EDGE)
+  addStalkEdge(batch, inst.smooth, inst.wBase, inst.tipW, colors, CONTOUR_PAD)
+  thorny && addThorns(batch, inst.smooth, inst.wBase, inst.tipW, inst.thorns, colors, THORN_LAYER.BACK)
+  addStalkFill(batch, inst.smooth, inst.wBase, inst.tipW, colors, LIGHT_FRAC)
   addStalkVein(batch, inst.smooth, inst.veinPts, inst.wBase, inst.tipW, VEIN_ON_SMOOTH, inst.seed, colors.stalkVein)
-  inst.arm > 0 && addThorns(batch, inst.smooth, inst.wBase, inst.tipW, inst.thorns, colors, THORN_LAYER.FRONT)
-  inst.arm < 1 && addLeaflets(batch, inst.smooth, inst.wBase, inst.tipW, inst.leaflets, colors, 1 - inst.arm)
+  thorny && addThorns(batch, inst.smooth, inst.wBase, inst.tipW, inst.thorns, colors, THORN_LAYER.FRONT)
+  leaves >= LEAF_LEAST && addLeaflets(batch, inst.smooth, inst.wBase, inst.tipW, inst.leaflets, colors, leaves)
+}
+//
+// How far its thorns are out (0 … 1) and its leaves (see LEAF_GONE): the
+// leaves first drawn in, then the thorns put out.
+//
+function thornsOut(inst) {
+  return Math.max(0, (inst.arm - LEAF_GONE) / (1 - LEAF_GONE))
+}
+function leavesOut(inst) {
+  return Math.max(0, 1 - inst.arm / LEAF_GONE)
 }
 //
 // What lies over its stalk: the leaves at its foot in front of it, its
@@ -1596,9 +1615,10 @@ function addLoops(inst, front) {
     while (i < inst.loopCount && inst.front[i] === at) run.push(inst.loops[i++])
     prev = run[run.length - 1]
     if (at !== side) continue
+    addThorns(inst.batch, run, inst.tipW, inst.tipW, inst.thorns, inst.paint, THORN_LAYER.EDGE)
+    addStalkEdge(inst.batch, run, inst.tipW, inst.tipW, inst.paint, CONTOUR_PAD, true)
     addThorns(inst.batch, run, inst.tipW, inst.tipW, inst.thorns, inst.paint, THORN_LAYER.BACK)
-    addThorns(inst.batch, run, inst.tipW, inst.tipW, inst.thorns, inst.paint, THORN_LAYER.FRONT_EDGE)
-    addStalk(inst.batch, run, inst.tipW, inst.tipW, inst.paint, CONTOUR_PAD, LIGHT_FRAC, true)
+    addStalkFill(inst.batch, run, inst.tipW, inst.tipW, inst.paint, LIGHT_FRAC, true)
     addThorns(inst.batch, run, inst.tipW, inst.tipW, inst.thorns, inst.paint, THORN_LAYER.FRONT)
   }
 }

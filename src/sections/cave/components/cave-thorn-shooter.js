@@ -36,10 +36,13 @@ import * as Foot from '../utils/cave-stalk-foot.js'
 // the way, each head jerks on after it and swings back. Then they rest
 // while new fangs grow out of their cups (REGROW s). A flying fang that
 // hits something (strike: the level says what it hit) bursts into
-// splinters of itself (SHARDS); one that goes into the soil (isSolid)
-// stays stuck there STUCK s, then fades out over FADE s; one past
-// FLY_MOST px fades out at once. Drawn live in one polygon batch, just
-// behind the hero (a fading fang in a pass of its own).
+// splinters of itself (SHARDS) — but one in a grasshopper (strike gives
+// it back: the fang stays in it, cave-hopper.js pierce) goes on with it as
+// it falls and lies; one that goes into the soil (isSolid) stays stuck
+// there for good (THORNS_KEPT of them a shooter at the most, the oldest
+// let go first); one past FLY_MOST px fades out over FADE s. Drawn live in
+// one polygon batch, just behind the hero (a fading fang in a pass of its
+// own).
 // A fang that hits another of its group (its neck, its cup, an eye's
 // bulb: hitsPlant) bursts there and withers it, and down their root the
 // others with it WITHER_SPREAD s later: each dries up over WITHER s — its
@@ -133,24 +136,26 @@ const REGROW = 3.6
 // grows back in REGROW_CLOSE s, its group draws back over READY_CLOSE s
 // and waits for none but those he is that near — and shoots at him
 // however near its cup he is (MIN_SHOT kept it from shooting him at all;
-// nearer than its fang starts its flight, it stabs him with it there).
-// Right up at it (within CLOSE_R px of its foot), its fang grown, it
-// stabs him at once, aimed or not: running by, its shots flew past him.
-// One that guards a side (cfg.guard) hurries so at him anywhere past it
-// that way it shoots (SHOOT_R): got by it, he got away before. He never
-// gets by it on foot.
+// nearer than its fang starts its flight, its fang leaves the cup's
+// mouth). It turns its cup on him the faster (BEND_STIFF_CLOSE,
+// BEND_SPEED_CLOSE) and shoots once its cup heads within AIM_TOL_CLOSE
+// rad of him: it always shoots with its nose on him. One that guards a
+// side (cfg.guard) hurries so at him anywhere past it that way it shoots
+// (SHOOT_R): got by it, he got away before. He never gets by it on foot.
 //
 const HURRY_R = 260
-const CLOSE_R = 160
 const REGROW_CLOSE = 0.6
 const READY_CLOSE = 0.15
+const BEND_STIFF_CLOSE = 70
+const BEND_SPEED_CLOSE = 14
+const AIM_TOL_CLOSE = 0.35
 //
 // Hurrying, its shot at the hero is a quick one that does not miss: its
-// fang flies HOMING_SPEED px/s and turns on to where he is every frame,
-// over soil and all (a straight one, led by his pace, stuck in the slope
-// or flew past him as he ran on).
+// fang flies HOMING_SPEED px/s — seen flying — and turns on to where he is
+// every frame, over soil and all (a straight one, led by his pace, stuck
+// in the slope or flew past him as he ran on).
 //
-const HOMING_SPEED = 1100
+const HOMING_SPEED = 700
 //
 // The cup at its top (CALYX: its outline, one long and one wide, from the
 // neck's end on — a middle point first, then round it — flaring into two
@@ -178,8 +183,8 @@ const THORN_W = 0.3
 // shot up to THORN_SPEED_SPREAD of that faster or slower, and of one
 // volley each comes to its prey ARRIVE_GAP s or more after any other
 // (slowed for that, to THORN_SLOWEST of THORN_SPEED at the least) —,
-// straight; stuck STUCK s, then fading out over FADE s; FLY_MOST px at
-// the most.
+// straight; stuck for good (THORNS_KEPT a shooter at the most); FLY_MOST
+// px at the most, then fading out over FADE s.
 // Its splinters: SHARDS of them, each SHARD_LEN..+RANGE px long (of its
 // width THORN_W), off from where it hit at SHARD_SPEED..+RANGE px/s every
 // way (and on along its flight by SHARD_ON of its speed), spinning up to
@@ -190,7 +195,7 @@ const THORN_SPEED = 560
 const THORN_SPEED_SPREAD = 0.25
 const ARRIVE_GAP = 0.18
 const THORN_SLOWEST = 0.55
-const STUCK = 3
+const THORNS_KEPT = 60
 const FADE = 0.8
 const FLY_MOST = 1200
 const SHARDS = 9
@@ -285,7 +290,7 @@ const RIGHT_ANGLE = Math.PI / 2
  * @param {(x: number, y: number, r: number, out: Array<{x: number, y: number, vx: number, d: number, who: *, hero: boolean}>) => number} cfg.findAround - What is about within r px of a point (anything but an aphid), nearest first, written to out (its middle, pace along, how far, what it is, whether it is the hero): how many
  * @param {(x1: number, y1: number, x2: number, y2: number) => boolean} cfg.isClear - Whether nothing solid lies between two points
  * @param {(x: number, y: number) => boolean} cfg.isSolid - Whether a point is in the soil
- * @param {(x: number, y: number) => boolean} cfg.strike - A thorn's tip at a point: whether it hits something there (the level sees to what it does)
+ * @param {(x: number, y: number) => boolean|{x: number, y: number}} cfg.strike - A thorn's tip at a point: whether it hits something there (the level sees to what it does) — a body given back keeps the fang in it (it is carried along with it)
  * @param {(x: number, y: number) => void} [cfg.onShoot] - It has shot from its cup at a point
  * @param {(x: number, y: number) => void} [cfg.onStick] - A thorn has gone into the soil at a point
  * @param {boolean} [cfg.withered=false] - It is dry already (see WITHER): it never moves
@@ -398,7 +403,6 @@ export function onUpdate(inst, dt) {
   inst.close = inst.dry < 0 && !inst.hidden && Boolean(heroWithin(inst, HURRY_R) || heroPast(inst))
   inst.heroAt = heroWithin(inst, WATCH_R)
   inst.grow = Math.min(1, inst.grow + dt / (inst.close ? REGROW_CLOSE : REGROW))
-  inst.close && isGrown(inst) && inst.awake >= 1 && stabHero(inst)
   aim(inst, dt * life)
   recoilOn(inst, dt)
   pose(inst)
@@ -528,18 +532,6 @@ function heroPast(inst) {
   const at = inst.guard ? heroWithin(inst, SHOOT_R) : null
   return at && (at.x - inst.x) * inst.guard > 0 ? at : null
 }
-//
-// The hero right up at it (see CLOSE_R): its grown fang stabs him there,
-// its cup jerked open and on, a new fang to grow.
-//
-function stabHero(inst) {
-  const at = heroWithin(inst, CLOSE_R)
-  if (!at || !stab(inst, { x: at.x, y: at.y, vx: 0, vy: 0, speed: 0, a: inst.tip.a, flown: 0, stuck: -1, fade: 1, gone: false }, at)) return
-  inst.grow = 0
-  inst.recoil = SNAP
-  inst.opening = GAPE
-  inst.onShoot?.(inst.tip.x, inst.tip.y)
-}
 function isClose(inst) {
   return inst.close
 }
@@ -580,8 +572,10 @@ function aim(inst, dt) {
     inst.want = restAim(inst)
     inst.aimBend = bendFor(inst, inst.want)
   }
-  inst.bendV += ((inst.aimBend - inst.bend) * BEND_STIFF - inst.bendV * BEND_DAMP) * dt
-  inst.bendV = Math.max(-BEND_SPEED, Math.min(BEND_SPEED, inst.bendV))
+  const stiff = inst.close ? BEND_STIFF_CLOSE : BEND_STIFF
+  const most = inst.close ? BEND_SPEED_CLOSE : BEND_SPEED
+  inst.bendV += ((inst.aimBend - inst.bend) * stiff - inst.bendV * BEND_DAMP) * dt
+  inst.bendV = Math.max(-most, Math.min(most, inst.bendV))
   inst.bend = Math.max(-BEND_MOST, Math.min(BEND_MOST, inst.bend + inst.bendV * dt))
 }
 //
@@ -678,7 +672,7 @@ function mayShoot(inst) {
 }
 function isAimed(inst) {
   const off = Math.atan2(Math.sin(inst.tip.a - inst.want), Math.cos(inst.tip.a - inst.want))
-  return mayShoot(inst) && Math.abs(off) <= AIM_TOL
+  return mayShoot(inst) && Math.abs(off) <= (inst.close ? AIM_TOL_CLOSE : AIM_TOL)
 }
 function isGrown(inst) {
   return inst.grow >= 1
@@ -713,23 +707,13 @@ function shoot(inst, arrivals) {
   const on = CUP_LEN * THORN_IN * inst.scale + THORN_LEN * inst.scale
   const homing = inst.close && Boolean(inst.heroAt) && inst.heroAt.who === inst.group.prey
   const pace = homing ? HOMING_SPEED : speed
-  const thorn = { x: tip.x + Math.cos(a) * on, y: tip.y + Math.sin(a) * on, vx: Math.cos(a) * pace, vy: Math.sin(a) * pace, speed: pace, a, flown: 0, stuck: -1, fade: 1, gone: false, homing }
-  far <= on && stab(inst, thorn, t) || inst.thorns.push(thorn)
+  const from = homing ? Math.min(on, CUP_LEN * inst.scale) : on
+  inst.thorns.push({ x: tip.x + Math.cos(a) * from, y: tip.y + Math.sin(a) * from, vx: Math.cos(a) * pace, vy: Math.sin(a) * pace, speed: pace, a, flown: 0, stuck: -1, fade: 1, gone: false, homing, carrier: null, dx: 0, dy: 0 })
+  keepFew(inst)
   inst.grow = 0
   inst.recoil = SNAP
   inst.opening = GAPE
   inst.onShoot?.(tip.x, tip.y)
-}
-//
-// Its prey nearer its cup than its fang starts its flight (see HURRY_R):
-// the fang stabs it where it is and bursts there; whether it hit.
-//
-function stab(inst, thorn, at) {
-  if (!inst.strike(at.x, at.y)) return false
-  thorn.x = at.x
-  thorn.y = at.y
-  shatter(inst, thorn)
-  return true
 }
 //
 // Drawn back while it gets ready, jerked on after a shot and its cup's
@@ -758,15 +742,23 @@ function arrivalApart(arrivals, when) {
 }
 function byTime(a, b) {
   return a - b
-}//
-// A fang on its way, straight on (its tip leading), till it hits
-// something (it bursts: shatter), goes into the soil (stuck there a
-// while, then fading out) or has flown too far (fading out at once).
+}
+//
+// A fang on its way, straight on (its tip leading; a quick one turned on
+// to the hero: homeOn), till it hits something (it bursts: shatter — in a
+// grasshopper it stays: lodge), goes into the soil (stuck there for good)
+// or has flown too far (fading out).
 //
 function fly(inst, thorn, dt) {
+  if (thorn.carrier) {
+    thorn.x = thorn.carrier.x + thorn.dx
+    thorn.y = thorn.carrier.y + thorn.dy
+    return
+  }
   if (thorn.stuck >= 0) {
+    if (thorn.flown <= FLY_MOST) return
     thorn.stuck += dt
-    thorn.fade = 1 - Math.max(0, thorn.stuck - STUCK) / FADE
+    thorn.fade = 1 - thorn.stuck / FADE
     thorn.gone = thorn.fade <= 0
     return
   }
@@ -774,7 +766,9 @@ function fly(inst, thorn, dt) {
   thorn.x += thorn.vx * dt
   thorn.y += thorn.vy * dt
   thorn.flown += thorn.speed * dt
-  if (inst.strike(thorn.x, thorn.y)) return shatter(inst, thorn)
+  const hit = inst.strike(thorn.x, thorn.y)
+  if (hit && typeof hit === 'object') return lodge(thorn, hit)
+  if (hit) return shatter(inst, thorn)
   if (thorn.homing) return
   const plant = plantHit(inst, thorn, dt)
   if (plant) {
@@ -786,7 +780,28 @@ function fly(inst, thorn, dt) {
     inst.onStick?.(thorn.x, thorn.y)
     return
   }
-  thorn.flown > FLY_MOST && (thorn.stuck = STUCK)
+  thorn.flown > FLY_MOST && (thorn.stuck = 0)
+}
+//
+// A fang gone into what strike gave back (a grasshopper): it stays in it
+// where it went in, carried along with it from then on.
+//
+function lodge(thorn, carrier) {
+  thorn.carrier = carrier
+  thorn.dx = thorn.x - carrier.x
+  thorn.dy = thorn.y - carrier.y
+  thorn.stuck = 0
+}
+//
+// The fangs left stuck (in the soil, in a grasshopper) no more than
+// THORNS_KEPT: the oldest let go.
+//
+function keepFew(inst) {
+  let stuck = 0
+  for (let i = 0; i < inst.thorns.length; i++) inst.thorns[i].stuck >= 0 && stuck++
+  if (stuck <= THORNS_KEPT) return
+  const oldest = inst.thorns.findIndex(thorn => thorn.stuck >= 0)
+  oldest >= 0 && inst.thorns.splice(oldest, 1)
 }
 //
 // A quick fang (see HOMING_SPEED) turned on to where the hero is now —

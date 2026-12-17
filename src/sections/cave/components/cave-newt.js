@@ -2490,7 +2490,8 @@ function startFall(inst, eco, shift = 0) {
 //
 function tossedTo(mid, fromX, side) {
   return side > 0 ? Math.max(mid, fromX + TOSS_CLEAR) + TOSS_ON : Math.min(mid, fromX - TOSS_CLEAR) - TOSS_ON
-}//
+}
+//
 // The floor right under a point (its line the nearest below it, the
 // point within its span) when nothing hard lies between them — the floor's
 // index, else -1.

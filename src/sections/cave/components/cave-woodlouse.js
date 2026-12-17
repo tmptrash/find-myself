@@ -240,13 +240,6 @@ const DEN_ROLL = 420
 const DEN_ROLL_MOST = 150
 const DEN_LOOK = 4
 const DEN_AWAY = 34
-//
-// Dipped in the depths' glowing pool (soak) it glows for GLOW_SEC s
-// (`lit`: 1 while it glows, dying away over its last GLOW_FADE s; its
-// `phase` the glow's flicker).
-//
-const GLOW_SEC = 26
-const GLOW_FADE = 8
 const NOD_PX = 4
 const NOD_HZ = 7.5
 const NOD_HZ_VARY = 0.4
@@ -298,15 +291,17 @@ const LEAN_SPEED = 30
 const POOL_SHORE = 18
 const POOL_SHALLOW = 2
 //
-// A ball in the glowing pool opens only once nothing has moved it for
-// POOL_OPEN_WAIT s (not rolling, the hero not against it): a row of them
-// pushed through the pool rolls on through it as one. A ball rolls into
+// A ball in the depths' pool opens as soon as nothing has moved it for
+// POOL_OPEN_WAIT s (nothing shoving it, the hero not against it): a row of
+// them pushed through the pool rolls on through it as one, and one let be
+// there — rolling on or not — runs out of it at once, POOL_RUN px/s. A ball rolls into
 // that pool only driven in — the hero pushing it, or a ball of a row
 // shoving it (`driven`: for DRIVE_HOLD s after either) —: one rolling on
 // by itself (kicked on and let go, down the bank's slope) stops at its
 // edge as at a wall; no woodlouse goes in on its own.
 //
-const POOL_OPEN_WAIT = 1.2
+const POOL_OPEN_WAIT = 0.15
+const POOL_RUN = 120
 const DRIVE_HOLD = 0.2
 const WALK_OFF = 140
 const WET_BRAVE = 3
@@ -519,8 +514,6 @@ export function create(cfg) {
     gnaw: false,
     atRoot: false,
     atSpot: false,
-    glow: 0,
-    lit: 0,
     nodPhase: Math.random() * Math.PI * 2,
     chewN: 0,
     nodHz: NOD_HZ * (1 + (Math.random() * 2 - 1) * NOD_HZ_VARY),
@@ -596,7 +589,7 @@ export function think(inst, dt, told, eco) {
     return
   }
   if (inst.climb >= 0) return onWall(inst, told)
-  if (inGlowPool(inst, floor)) return crawlOutLeft(inst)
+  if (inGlowPool(inst, floor)) return runOutOfPool(inst)
   if (told.threat) {
     if (wadeOut(inst, eco.floors[inst.floor])) return
     if (inst.wetFor > 0) return crawlOff(inst, eco.floors[inst.floor])
@@ -627,9 +620,7 @@ export function think(inst, dt, told, eco) {
  * @param {boolean} seen - Whether it is in sight (its legs are worked out)
  */
 export function onUpdate(inst, dt, eco, seen) {
-  inst.glow = Math.max(0, inst.glow - dt)
   inst.driven = Math.max(0, inst.driven - dt)
-  inst.lit = Math.min(1, inst.glow / GLOW_FADE)
   const x = inst.x
   const y = inst.y
   inst.laid = false
@@ -956,15 +947,6 @@ export function isAtGnawSpot(inst) {
 }
 
 /**
- * It has been dipped in the glowing pool: it glows from now (see
- * GLOW_SEC).
- * @param {Object} inst - Woodlouse
- */
-export function soak(inst) {
-  inst.glow = GLOW_SEC
-}
-
-/**
  * Its gnawing at the root run on by a frame: true at each crunch of its
  * own (see CRUNCH_EVERY) — every woodlouse at the root crunches to its
  * own time, none with another.
@@ -1269,7 +1251,7 @@ function walk(inst, dt, eco, seen) {
   const floor = eco.floors[inst.floor]
   const goal = poolSide(inst, floor, Habitat.dryGoal(floor, inst.x, barred(inst, floor, toPen(inst, Math.max(floor.x1, Math.min(floor.x2, inst.goal)))), POOL_SHORE))
   const dx = goal - inst.x
-  const speed = inst.state === STATE.ESCAPE ? RUN : WALK
+  const speed = inst.state !== STATE.ESCAPE ? WALK : inGlowPool(inst, floor) ? POOL_RUN : RUN
   if (Math.abs(dx) > 1 && Math.sign(dx) !== inst.dir) {
     inst.dir = Math.sign(dx)
     inst.turn = 0
@@ -2055,15 +2037,15 @@ function crawlOff(inst, floor) {
   setState(inst, STATE.ESCAPE)
 }
 //
-// The glowing pool in the depths' floor (Layout.GLOW_POOL). A woodlouse
-// in it (curled up, it opens first: see POOL_OPEN_WAIT) walks along its
-// bed and out of it by its left bank (crawlOutLeft: `out` px past it) —
-// wherever it came in from; one of the far bank's (pushed back in from
-// there) keeps to the left one from then on (`keepL`). Only a ball shoved
-// on out of the pool by its right bank (a row of balls pushed through it)
-// is out on the side the hero cannot reach but by the rock over it: out
-// there it keeps to that bank (keepPastPool: the pool's `keep`, its pen
-// from then on — rolled on among the stakes, it crawls back there). On either side of the pool none
+// The pool in the depths' floor (Layout.GLOW_POOL). A woodlouse
+// in it (curled up, it opens first: see POOL_OPEN_WAIT) runs out of it at
+// once by its nearer bank (runOutOfPool: `out` px past it) — by the left
+// one into its pen there (`keepL`, one of the far bank's too); out past
+// its right bank (or a ball shoved on out of it there by a row of balls
+// pushed through it) it is on the side the hero cannot reach but by the
+// rock over it: out there it keeps to that bank (keepPastPool: the pool's
+// `keep`, its pen from then on — rolled on among the stakes, it crawls
+// back there). On either side of the pool none
 // walks into it (poolSide: its way stopped POOL_SHORE px short of its
 // bank).
 //
@@ -2074,19 +2056,21 @@ function isGlowWater(floor, x) {
   const pool = Layout.GLOW_POOL
   return Boolean(floor) && floor.id === pool.on && x > pool.x1 && x < pool.x2 && Habitat.walkY(floor, x) > pool.y + POOL_SHALLOW
 }
-function crawlOutLeft(inst) {
+function runOutOfPool(inst) {
   const pool = Layout.GLOW_POOL
+  const left = inst.x - pool.x1 <= pool.x2 - inst.x
   inst.into = -1
-  inst.goal = pool.x1 - pool.out
-  inst.pen = !inst.pen || inst.pen === pool.keep ? pool.keepL : inst.pen
+  inst.goal = left ? pool.x1 - pool.out : pool.x2 + pool.out
+  inst.pen = left ? (!inst.pen || inst.pen === pool.keep ? pool.keepL : inst.pen) : pool.keep
   setState(inst, STATE.ESCAPE)
 }
 //
-// Whether something moves a ball now: it is rolling, or the hero is
-// against its side.
+// Whether something moves a ball now: the hero or a ball of a row shoves
+// it (`driven`), or the hero is against its side — one only rolling on of
+// itself is let be.
 //
 function isPressed(inst, hero) {
-  return Math.abs(inst.vx) > REST_SPEED || touching(inst, hero)
+  return inst.driven > 0 || touching(inst, hero)
 }
 function keepPastPool(inst, floor) {
   const pool = Layout.GLOW_POOL

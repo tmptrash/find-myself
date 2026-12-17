@@ -917,16 +917,8 @@ export const CAVE_CFG = {
     rimDark: '#784c3e'          // The rim's body between the lumps and their shaded sides
   },
   //
-  // The glowing pool in the depths' floor (cave-glow-pool.js) and what was
-  // dipped in it (a woodlouse's ball: cave-woodlouse.js); the stakes in
-  // the hall past it (cave-stakes.js).
+  // The stakes in the hall past the depths' pool (cave-stakes.js).
   //
-  glowPool: {
-    glow: '#9be6d8',            // Its glow (the aphids' own turquoise); its water is the lake's own
-    crystal: '#b8fff4',         // The glowing stones in its stalactite: washed in a paler cyan of its light
-    stoneShade: '#3f8a80',      // The glowing stone its stalactite is: its rounding sides, a deeper teal
-    stoneEdge: '#1f4a45'        // Its contour: a teal-black, its own hue
-  },
   stakes: {
     body: '#8a6a4c',            // A stake's hardened earth: a warm tan brown, the cave's own soil family
     light: '#b8916b',           // Its lit left side

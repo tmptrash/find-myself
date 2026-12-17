@@ -11,7 +11,10 @@ import * as Layout from '../utils/cave-layout.js'
 // stones are: it stands out as a thing to move —, grained; baked once per
 // live k) lying on the floor's walking line, its foot SINK_IN px into it,
 // tilted as that line runs under it — both eased (FOOT_EASE, TILT_EASE a
-// second): it rides over the floor's small bumps, never jolts.
+// second): it rides over the floor's small bumps, never jolts. It tilts no
+// more than TILT_MOST degrees, resting on the floor where that lies
+// highest under it: pushed into the glowing pool's steep bowl it lay
+// tilted a third of the way over, and the hero on it stumbled and slid.
 // The hero pushes it before him (update; `pushed` while he does — the level
 // slows him to a trudge then): walking into its side on the ground he
 // drives it at PUSH of his pace, the stone gathering that
@@ -55,6 +58,7 @@ const PUSH_EASE = 5
 const DRAG = 450
 const FOOT_EASE = 14
 const TILT_EASE = 10
+const TILT_MOST = 10
 const END_PAD = 40
 const PRESS_UNDER = 10
 const LINE_ID = 'pitStone'
@@ -198,8 +202,9 @@ function overOf(inst, hero, side) {
   return side * (hero.x + side * hero.half - (inst.x - side * inst.half))
 }
 //
-// Where its foot rests at X: on the floor's walking line, SINK_IN px into
-// it, sunk into a pit's mouth there (see SINK_SPAN).
+// Where its foot rests at X: on the floor's walking line (where that lies
+// highest under its body as it is tilted: TILT_MOST), SINK_IN px into it,
+// sunk into a pit's mouth there (see SINK_SPAN).
 //
 function footAt(inst, x) {
   let sink = 0
@@ -207,14 +212,16 @@ function footAt(inst, x) {
     const u = Math.max(0, 1 - Math.abs(mouth.x - x) / SINK_SPAN)
     sink = Math.max(sink, SINK * u * u * (3 - 2 * u))
   }
-  return walkAt(inst, x) + SINK_IN + sink
+  const lean = Math.tan(tiltAt(inst, x) / DEG) * inst.half
+  return Math.min(walkAt(inst, x), walkAt(inst, x - inst.half) + lean, walkAt(inst, x + inst.half) - lean) + SINK_IN + sink
 }
 //
 // Its tilt at X (degrees): as the walking line runs from one end of its
-// body to the other.
+// body to the other — TILT_MOST at the most either way.
 //
 function tiltAt(inst, x) {
-  return Math.atan2(walkAt(inst, x + inst.half) - walkAt(inst, x - inst.half), inst.half * 2) * DEG
+  const tilt = Math.atan2(walkAt(inst, x + inst.half) - walkAt(inst, x - inst.half), inst.half * 2) * DEG
+  return Math.max(-TILT_MOST, Math.min(TILT_MOST, tilt))
 }
 function walkAt(inst, x) {
   return Ground.walkOn(inst.p, x) ?? Layout.topAt(inst.p, x)

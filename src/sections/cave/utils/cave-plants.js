@@ -422,7 +422,6 @@ const STALK_EYE_CLEAR = 110
 const STALK_EYE_KIT_CLEAR = 40
 const POOL_CLEAR = 20
 const DRIP_CLEAR = 36
-const GLOW_DRIP_CLEAR = 50
 const PRONG_END_CLEAR = 90
 const SLUG_PRONG = Layout.PLATFORMS.find(p => p.id === Layout.SLUG.on)
 const MOUTH_CLEAR = 46
@@ -961,15 +960,12 @@ function hangVine(rng, out, x, run, ceilingAt) {
 }
 //
 // A piece of an underside's kit kept where it can grow on the run — one
-// within GLOW_DRIP_CLEAR px of the glowing pool's stalactite (hanging over
-// its glowing stone) or reaching into the roots' hole's opening (see
-// ENTRY_HANG_REACH) marked `bare`: dropped once every plant is laid (not
+// reaching into the roots' hole's opening (see ENTRY_HANG_REACH) marked `bare`: dropped once every plant is laid (not
 // now: the burrows' thinning and the aphids' garden go by the list as it
 // was, and keep their places).
 //
 function keepUnder(out, plant, x, run) {
-  const drip = Layout.GLOW_POOL.drip
-  plant.bare = (run.on === drip.on && Math.abs(x - drip.x) <= GLOW_DRIP_CLEAR) || intoEntry(plant, run.on)
+  plant.bare = intoEntry(plant, run.on)
   plant.fits && x >= run.from && x <= run.to && isClear(x, run.on, true) && out.push(plant)
 }
 //

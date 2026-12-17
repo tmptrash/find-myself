@@ -225,11 +225,13 @@ const PRONG_JOIN_PAD = 6
 const PRONG_FADE = { x1: -20, x2: 110, width: 30, root: 100 }
 //
 // The corridor's floor (world Y's): level under the lake (a small mound
-// under its middle stalk-eye), then from the tongue's root a long slope up
-// through the chamber — never steeper than the hero walks (cave-ground.js
-// WALK_MAX_SLOPE) — up onto a high mound under the chamber's stalk-eye
-// (its sides uneven: short steep runs and small shelves by turns, no round
-// dome), with a deep hollow right of it, its bottom a long level run (a woodlouse's ball
+// under its middle stalk-eye), then from past its middle a long gentle
+// slope up (no steeper than WALK_MAX_SLOPE's way, cave-ground.js; uneven:
+// steeper runs and flatter ones by turns, never a straight line) to the
+// chamber's stalk-eye, standing on its top at its right end — no mound
+// round it: the slope runs on up to its very foot (its height there as
+// the mound's top was: the prong's tip still right over the eye's head) —,
+// with a deep hollow right of it, its bottom a long level run (a woodlouse's ball
 // rolling down the slope stops there, short of the eye, never rolling on
 // past it), steeper again on up to a crest (PASSAGE_CREST_X: a short level run)
 // under the right wall, past it down into a basin at the wall's foot —
@@ -237,7 +239,7 @@ const PRONG_FADE = { x1: -20, x2: 110, width: 30, root: 100 }
 //
 export const GUARD_EYE_X = 2925
 const PASSAGE_CREST_X = 4100
-const PASSAGE_TOP = [[0, 1872], [180, 1868], [420, 1874], [640, 1868], [860, 1872], [1080, 1878], [1300, 1870], [1500, 1876], [1660, 1866], [1740, 1830], [1800, 1816], [1860, 1830], [1940, 1868], [2150, 1878], [2280, 1860], [2420, 1802], [2560, 1730], [2700, 1656], [2760, 1634], [2790, 1627], [2815, 1606], [2836, 1597], [2852, 1576], [2866, 1561], [2878, 1537], [2890, 1518], [2900, 1501], [2912, 1479], [GUARD_EYE_X, 1462], [2938, 1465], [2950, 1475], [2958, 1491], [2970, 1500], [2982, 1527], [2994, 1546], [3008, 1565], [3020, 1584], [3045, 1598], [3150, 1598], [3230, 1552], [3330, 1491], [3450, 1412], [3600, 1328], [3750, 1250], [3880, 1182], [3990, 1130], [4045, 1108], [PASSAGE_CREST_X, 1105], [4130, 1108], [4195, 1145], [4232, 1200], [4268, 1230], [4320, 1240], [WORLD_W, 1242]]
+const PASSAGE_TOP = [[0, 1872], [180, 1868], [420, 1874], [640, 1868], [860, 1872], [1080, 1878], [1300, 1870], [1500, 1876], [1660, 1866], [1740, 1830], [1800, 1816], [1860, 1830], [1940, 1868], [2060, 1828], [2160, 1790], [2250, 1758], [2340, 1720], [2430, 1686], [2520, 1647], [2600, 1615], [2680, 1579], [2750, 1549], [2810, 1521], [2860, 1496], [2895, 1479], [GUARD_EYE_X, 1462], [2938, 1465], [2950, 1475], [2958, 1491], [2970, 1500], [2982, 1527], [2994, 1546], [3008, 1565], [3020, 1584], [3045, 1598], [3150, 1598], [3230, 1552], [3330, 1491], [3450, 1412], [3600, 1328], [3750, 1250], [3880, 1182], [3990, 1130], [4045, 1108], [PASSAGE_CREST_X, 1105], [4130, 1108], [4195, 1145], [4232, 1200], [4268, 1230], [4320, 1240], [WORLD_W, 1242]]
 //
 // The basin holds water (cave-pool.js): its surface at `level` — under
 // the crest's top, so it never spills over — from where the basin's floor
@@ -294,13 +296,8 @@ const DEPTHS_MEET_Y = 2880
 // to wall (STAKES), small rocks hanging over them from the passage's end
 // across to the far wall (PIT_ROCKS: each a hop from the last) — closed
 // by the slab's mass coming down to the bottom at the world's right end.
-// Over the pool's right part a small stalactite of the slab's soil hangs
-// from its underside, its tip at GLOW_DRIP_X (a drop falls from it into
-// the pool now and then: GLOW_POOL `drip`): its sides come down unevenly
-// to a blunt tip, a little steeper on its right.
 //
-const GLOW_DRIP_X = 2599
-const PASSAGE_UNDER = [[SHAFT_X, 1924], [344, 1946], [400, 1972], [470, 1998], [540, 2024], [610, 2058], [700, 2102], [800, 2150], [1040, 2198], [1320, 2170], [1600, 2214], [1900, 2186], [2200, 2228], [2570, 2286], [2584, 2296], [2592, 2318], [2597, 2342], [GLOW_DRIP_X, 2354], [2602, 2340], [2608, 2316], [2616, 2302], [2630, 2304], [2664, 2360], [2700, 2420], [2860, 2396], [3010, 2440], [3120, 2410], [3190, 2330], [3260, 2200], [3380, 2112], [3560, 2070], [3760, 2094], [3940, 2066], [4090, 2100], [DEPTHS_END - 84, 2180], [DEPTHS_END - 70, 2300], [DEPTHS_END - 26, 2380], [DEPTHS_END - 14, 2520], [DEPTHS_END + 14, 2600], [DEPTHS_END + 26, 2760], [DEPTHS_END + 56, 2960], [DEPTHS_END + 80, 3040], [DEPTHS_END + 90, 3100], [DEPTHS_END + 130, 3250]]
+const PASSAGE_UNDER = [[SHAFT_X, 1924], [344, 1946], [400, 1972], [470, 1998], [540, 2024], [610, 2058], [700, 2102], [800, 2150], [1040, 2198], [1320, 2170], [1600, 2214], [1900, 2186], [2200, 2228], [2570, 2286], [2630, 2304], [2664, 2360], [2700, 2420], [2860, 2396], [3010, 2440], [3120, 2410], [3190, 2330], [3260, 2200], [3380, 2112], [3560, 2070], [3760, 2094], [3940, 2066], [4090, 2100], [DEPTHS_END - 84, 2180], [DEPTHS_END - 70, 2300], [DEPTHS_END - 26, 2380], [DEPTHS_END - 14, 2520], [DEPTHS_END + 14, 2600], [DEPTHS_END + 26, 2760], [DEPTHS_END + 56, 2960], [DEPTHS_END + 80, 3040], [DEPTHS_END + 90, 3100], [DEPTHS_END + 130, 3250]]
 //
 // The depths' left wall (world [x, y] knots of the floor's top line): a
 // slope of soil from a ledge by the world's wall a little under the
@@ -357,16 +354,13 @@ const DEPTHS_TOP = [...DEPTHS_SLOPE, [PIT.x1, 2800], [PIT.x1 + 120, 2806], [PIT.
 // come up out of it. A foot of the hero in it scares him — he walks its
 // bed trembling — and kept in it he breaks into his fireflies (he comes
 // back on the left bank at backX). Its bed lies GLOW_POOL_DEEPEST px
-// under its surface at the most. A woodlouse rolled into it glows from then
-// and walks its bed out to its left bank (`out` px
-// past x1: cave-woodlouse.js), into `keepL`; only one shoved on out of it
-// by its right bank (a row of balls pushed through it) is out on that
-// side, and keeps to it from then on (`keep`: one rolled on among the
-// stakes crawls back there). Over its right part a
-// drop falls into it now and then from the ceiling's small stalactite
-// (DRIP: the stalactite's tip at x, its soil the passage's underside).
+// under its surface at the most. A woodlouse rolled into it runs out of
+// it at once by its nearer bank (`out` px past it: cave-woodlouse.js) —
+// by its left one into `keepL`; one out by its right bank (or shoved on
+// out of it there by a row of balls pushed through it) keeps to that side
+// from then on (`keep`: one rolled on among the stakes crawls back there).
 //
-export const GLOW_POOL = { on: PIT.on, x: 2534, x1: 2422, x2: 2625, y: 2806, backX: 2370, out: 60, keepL: { x1: PIT.x2 + 20, x2: 2405 }, keep: { x1: 2680, x2: 2860 }, drip: { x: GLOW_DRIP_X, on: 'passage' } }
+export const GLOW_POOL = { on: PIT.on, x: 2534, x1: 2422, x2: 2625, y: 2806, backX: 2370, out: 60, keepL: { x1: PIT.x2 + 20, x2: 2405 }, keep: { x1: 2680, x2: 2860 } }
 const GLOW_POOL_DEEPEST = 90
 //
 // The stakes on the hall's sunken floor (cave-stakes.js): from x1 to x2,

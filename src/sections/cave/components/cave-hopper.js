@@ -78,6 +78,9 @@ import * as TornPiece from '../utils/cave-torn-piece.js'
 // its back, their tips flapping FLAP_AMP rad either way — the near pair
 // over its body, the far big wing behind it. Its feelers sway (FEELER_SWAY
 // rad at FEELER_HZ). Drawn only near the view (VIEW_PAD px).
+// Run through by a thorn shooter's fang (pierce) it is dead: it falls,
+// its wings shut, and lies where it comes down, still, for good (the fang
+// left in it: cave-thorn-shooter.js) — nothing about it any more.
 // Caught (snatch: the climber's hand has it) it is gone from the cave —
 // put back on its home at once, unseen and still — for GONE_TIME..+RANGE
 // s (longer than the climber may take to bring it to its mouth; asked
@@ -307,6 +310,7 @@ export function create(cfg) {
     ahead: { x: 0, y: 0, nx: 0, ny: -1, tx: 1, ty: 0 },
     legsAway: false,
     gone: false,
+    dead: false,
     goneFor: 0,
     spot: { x: cfg.x, y: cfg.y },
     pieceLo: -Infinity,
@@ -334,6 +338,7 @@ export function create(cfg) {
  */
 export function onUpdate(inst, dt, hero, seen, still, newts) {
   if (inst.gone) return waitAway(inst, dt, seen)
+  if (inst.dead) return lieDead(inst, dt, seen)
   if (!inst.run && inst.mode !== MODE.AIR) return
   inst.t += dt
   inst.planIn -= dt
@@ -364,6 +369,30 @@ export function onUpdate(inst, dt, hero, seen, still, newts) {
 export function startle(inst, x, y) {
   if (inst.gone || inst.mode === MODE.AIR || inst.mode === MODE.SQUAT || Math.hypot(x - inst.x, y - inst.y) > STARTLE_R) return
   planJump(inst, x)
+}
+
+/**
+ * A thorn shooter's fang has gone through it: it is dead (see the header)
+ * — it falls and lies where it comes down.
+ * @param {Object} inst - Grasshopper inst
+ */
+export function pierce(inst) {
+  if (inst.gone || inst.dead) return
+  inst.dead = true
+  inst.mode = MODE.AIR
+  inst.run = null
+  inst.vy = Math.max(0, inst.vy)
+  inst.airFor = AIR_OPEN
+  inst.flyFor = 0
+}
+
+/**
+ * Whether it is dead (pierce).
+ * @param {Object} inst - Grasshopper inst
+ * @returns {boolean}
+ */
+export function isDead(inst) {
+  return inst.dead
 }
 
 /**
@@ -588,6 +617,30 @@ function wholeAgain(inst) {
   inst.pieceHi = Infinity
   inst.x = inst.spot.x
   inst.y = inst.spot.y
+}
+//
+// Dead (pierce): its wings shutting, it falls till it is down on the soil,
+// then lies there still on its belly (its body as low as a squat's,
+// SQUAT_DIP) — its legs set down under it as it comes into sight, never
+// stepping.
+//
+function lieDead(inst, dt, seen) {
+  inst.open -= inst.open * Math.min(1, dt / OPEN_TIME)
+  if (inst.mode === MODE.AIR && inst.y < Layout.WORLD_H) {
+    const wasX = inst.x
+    const wasY = inst.y
+    airStep(inst, dt, inst.airFor, 0, inst.face)
+    inst.airFor += dt
+    const hit = meet(wasX, wasY, inst.x, inst.y)
+    hit && grab(inst, hit, wasX, wasY)
+  }
+  inst.mode === MODE.AIR || (inst.dip = SQUAT_DIP)
+  if (!seen) {
+    inst.legsAway = true
+    return
+  }
+  inst.mode === MODE.AIR ? airLegs(inst) : inst.legsAway && replant(inst)
+  inst.legsAway = false
 }
 //
 // Caught and gone: its wait runs on; over, it turns up at its home once

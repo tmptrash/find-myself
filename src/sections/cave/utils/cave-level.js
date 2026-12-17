@@ -13,7 +13,7 @@ import { initTouchInput } from '../../../utils/touch-input.js'
 import { goToMenuAfterAssets } from '../../../utils/lesson-assets.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { registerNativeTeardown } from '../../../utils/engine-switch.js'
-import { bindBackToMenuKeys, releaseGamePhysicalKeys, getRGB, isAnyKeyDown } from '../../../utils/helper.js'
+import { bindBackToMenuKeys, releaseGamePhysicalKeys, isAnyKeyDown } from '../../../utils/helper.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Lantern from '../components/cave-lantern.js'
 import * as Slug from '../components/cave-slug.js'
@@ -321,17 +321,12 @@ const Z_LAKE_SURFACE = Z_WORLD + 0.7
 // behind the hero — but the newts behind the plants too: they draw just
 // over the terrain (Z_NEWTS), the plants of the terrain again over them
 // and over the hero (Z_ROCK_PLANTS, cave-front.js); only a newt biting
-// him draws in front of him (Z_HELD: seen at it). A woodlouse glowing of
-// the glowing pool lays its glow under them all (Z_LICE_GLOW): the light
-// lies round it, never washed over it. A woodlouse rolled down among the
-// stakes goes behind them (Z_LICE_STAKES), its glow under it there
-// (Z_LICE_STAKES_GLOW, going there as it comes to them) — and so behind
+// him draws in front of him (Z_HELD: seen at it). A woodlouse rolled down among the
+// stakes goes behind them (Z_LICE_STAKES) — and so behind
 // the soil their feet are sunk in.
 //
 const Z_ECO = Z_WORLD + 0.75
-const Z_LICE_GLOW = Z_ECO - 0.005
 const Z_LICE_STAKES = Z_STAKES - 0.0005
-const Z_LICE_STAKES_GLOW = Z_STAKES - 0.001
 const Z_NEWTS = Z_TERRAIN + 0.02
 //
 // The climber (cave-haggy.js) draws in front of everything that stands in
@@ -411,11 +406,8 @@ const NEWT_CRUNCH = 0.6
 //
 const GNAW_LOUD = 0.9
 //
-// A woodlouse is dipped in the glowing pool with its lower half in the
-// liquid (LOUSE_DIP px under its middle); glowing of it, a soft glow lies
-// round it, under it (LOUSE_GLOW_R px, LOUSE_GLOW strong; going behind
-// the stakes over its last LOUSE_GLOW_IN px to them — its own length).
-// Coming
+// A woodlouse is in the depths' pool with its lower half in the
+// water (LOUSE_DIP px under its middle). Coming
 // into the water it rocks it (LOUSE_SPLASH), and moving in it leaves a
 // wake (LOUSE_WAKE of a splash for every px it goes, LOUSE_WAKE_MOST a
 // frame at the most). The hero is on the stakes with his feet among them
@@ -426,9 +418,6 @@ const LOUSE_DIP = 8
 const LOUSE_SPLASH = 0.35
 const LOUSE_WAKE = 0.006
 const LOUSE_WAKE_MOST = 0.06
-const LOUSE_GLOW_R = 46
-const LOUSE_GLOW = 0.55
-const LOUSE_GLOW_IN = 44
 const STAKE_HALF = 12
 //
 // The glowing pool poisons the hero: a foot of his in it (either foot,
@@ -614,12 +603,14 @@ const SLUG_HALF_H = 9
 // back behind where it hit him —, a woodlouse, a newt or a runner whose
 // body comes within THORN_HIT_R px of it: the woodlouse is knocked
 // rolling off, the newt bolts THORN_SCARE px off at the least (stung:
-// Newt.sting), the runner bolts. Its shot and its going in are heard as
-// far as SPLASH_HEAR.
+// Newt.sting), the runner bolts; a grasshopper within THORN_HOPPER_R px of
+// it is run through and dies, the fang left in it (Hopper.pierce). Its
+// shot and its going in are heard as far as SPLASH_HEAR.
 //
 const THORN_HIT_HALF = 12
 const THORN_HIT_UP = 30
 const THORN_HIT_R = 10
+const THORN_HOPPER_R = 14
 const THORN_SCARE = 220
 //
 // A newt caught by a stalk-eye: the other newts on its floor within
@@ -1169,11 +1160,9 @@ function build(k) {
     glowPool: null,
     stink: null,
     glowBank: null,
-    glowDrip: null,
     glowFor: 0,
     inGlow: new Map(),
     dreamBubble: null,
-    louseGlow: getRGB(k, CAVE_CFG.glowPool.glow),
     pitDry: get(KEY_PIT_DRY, false),
     pitWither: 0,
     pitWithering: false,
@@ -1268,10 +1257,9 @@ function build(k) {
   inst.poolBank = () => Pool.drawBank(inst.pool)
   inst.dreamBubble = DreamBubble.create({ k, heroInst: inst.heroInst, z: Z_DREAM, url: DREAM_URL, section: DREAM_SECTION })
   inst.upperLake = UpperLake.create(k)
-  inst.glowPool = GlowPool.create({ k, getView })
+  inst.glowPool = GlowPool.create({ k })
   inst.glowBank = () => GlowPool.drawBank(inst.glowPool)
-  inst.glowDrip = glowDripHole(inst)
-  inst.drip = Drip.create({ k, holes: [...Layout.CHAMBER_DRIPS.map(spot => dripHole(inst, spot)), inst.glowDrip], onHit: (x, y) => onDripHit(inst, x, y) })
+  inst.drip = Drip.create({ k, holes: [...Layout.CHAMBER_DRIPS.map(spot => dripHole(inst, spot))], onHit: (x, y) => onDripHit(inst, x, y) })
   inst.bridge = StriderBridge.create({ k, striders: inst.striders, from: Pads.crownLine(pads).span().x2, to: Layout.BANK_TIP_X2, stop: inst.trumpet.x })
   createBodies(inst)
   createJumpers(inst)
@@ -2513,20 +2501,19 @@ function updatePit(inst) {
     set(KEY_PIT_STONE, x)
   }
   witherPit(inst)
-  soakLice(inst)
+  rockLice(inst)
 }
 //
-// The glowing pool this frame: its light patches run on, and every
-// woodlouse out on the floor with its lower half in its liquid (LOUSE_DIP
-// px under its middle) glows from now (Woodlouse.soak).
+// The depths' pool this frame: its water runs on, rocked by every
+// woodlouse out on the floor with its lower half in it (LOUSE_DIP px
+// under its middle).
 //
-function soakLice(inst) {
+function rockLice(inst) {
   GlowPool.onUpdate(inst.glowPool, inst.k.dt())
   const lice = inst.eco.lice
   for (let i = 0; i < lice.length; i++) {
     const louse = lice[i]
     const inside = louse.live && louse.den < 0 && GlowPool.holds(inst.glowPool, louse.x, louse.y + LOUSE_DIP)
-    inside && Woodlouse.soak(louse)
     rockGlowPool(inst, louse, inside)
   }
 }
@@ -2544,24 +2531,6 @@ function rockGlowPool(inst, louse, inside) {
   inst.inGlow.set(louse, louse.x)
   if (was === undefined) return GlowPool.disturb(inst.glowPool, louse.x, LOUSE_SPLASH)
   GlowPool.disturb(inst.glowPool, louse.x, Math.min(LOUSE_WAKE_MOST, Math.abs(louse.x - was) * LOUSE_WAKE))
-}
-//
-// A woodlouse glowing of the pool: a soft glow round it (LOUSE_GLOW_R px,
-// LOUSE_GLOW strong, as far as its light is up) under it (Z_LICE_GLOW: the
-// woodlouse itself drawn over it as it is). One coming to the stakes takes its glow behind them
-// (Z_LICE_STAKES_GLOW: `behind`) over its last LOUSE_GLOW_IN px to them
-// (Eco.stakesDepth), all of it there by the time it goes behind them
-// itself: no jump of the light as it rolls in among them, its glow never
-// over it. None while the layers panel hides the woodlice.
-//
-function drawLiceGlow(inst, behind) {
-  const lice = shows(inst, Layers.LAYER.LOUSE) ? inst.eco.lice : NO_PREY
-  for (let i = 0; i < lice.length; i++) {
-    const louse = lice[i]
-    if (!louse.live || louse.lit <= 0) continue
-    const share = Math.max(0, Math.min(1, 1 + Eco.stakesDepth(inst.eco, louse) / LOUSE_GLOW_IN))
-    Glow.drawGlow(inst.k, louse.x, louse.y, LOUSE_GLOW_R, inst.louseGlow, LOUSE_GLOW * louse.lit * (behind ? share : 1 - share))
-  }
 }
 //
 // The pit's stalk-eye: from the moment the woodlice gnaw at its roots (the
@@ -2699,6 +2668,7 @@ function shooterAround(inst, x, y, r, out) {
   const beings = Eco.beings(inst.eco)
   for (let i = 0; i < beings.length; i++) beings[i].at && (n = keepNearest(out, n, x, y, r, beings[i].at, 0, beings[i].prey.animal))
   for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) Runner.isAbout(inst.runners[i]) && (n = keepNearest(out, n, x, y, r, inst.runners[i].pos, 0, inst.runners[i]))
+  for (let i = 0; i < inst.hoppers.length && shows(inst, Layers.LAYER.HOPPERS); i++) isLiveHopper(inst.hoppers[i]) && (n = keepNearest(out, n, x, y, r, inst.hoppers[i], 0, inst.hoppers[i]))
   const hero = shooterHero(inst)
   hero && (n = keepNearest(out, n, x, y, r, hero, inst.heroWay * inst.heroPace, COIL_HERO))
   return n
@@ -2739,13 +2709,20 @@ function clearBetween(x1, y1, x2, y2) {
 }
 //
 // A thorn's tip at a point: what it hits there (see THORN_HIT_HALF);
-// true: it hit something.
+// true: it hit something — a grasshopper given back (the fang stays in
+// it).
 //
 function thornStrike(inst, x, y) {
   const hero = shooterHero(inst)
   if (hero && Math.abs(x - hero.x) <= THORN_HIT_HALF && y >= hero.y - THORN_HIT_UP && y <= hero.y + Layout.HERO_FEET_DY) {
     killHero(inst)
     return true
+  }
+  const hopper = shows(inst, Layers.LAYER.HOPPERS) ? inst.hoppers.find(h => isLiveHopper(h) && Math.hypot(h.x - x, h.y - y) <= THORN_HOPPER_R) : null
+  if (hopper) {
+    Hopper.pierce(hopper)
+    onThornSound(inst, x, y, false)
+    return hopper
   }
   const animal = Eco.beings(inst.eco).find(slot => slot.at && Math.hypot(slot.at.x - x, slot.at.y - y) <= slot.r + THORN_HIT_R)?.prey.animal
   animal && (Eco.isLouse(inst.eco, animal) ? Woodlouse.fling(animal, x) : Newt.sting(animal, x, inst.eco, THORN_SCARE))
@@ -2754,6 +2731,12 @@ function thornStrike(inst, x, y) {
   const hit = Boolean(animal || runner)
   hit && onThornSound(inst, x, y, false)
   return hit
+}
+//
+// A grasshopper about and alive (one a fang has run through lies dead).
+//
+function isLiveHopper(hopper) {
+  return Hopper.isAbout(hopper) && !Hopper.isDead(hopper)
 }
 //
 // A thorn shooter's shot (`shot`) or a thorn going in at a point, heard
@@ -3208,14 +3191,6 @@ function onDripHit(inst, x, y) {
   CaveSound.playSeenDrop(inst.caveSound, heroFocus(inst), x, y)
   Pool.disturb(inst.pool, x, DRIP_WAVE)
   GlowPool.disturb(inst.glowPool, x, DRIP_WAVE)
-}
-//
-// The glowing pool's dripping stalactite (GlowPool.dripTipOf): its drops
-// falling to the pool's surface.
-//
-function glowDripHole(inst) {
-  const tip = GlowPool.dripTipOf(inst.glowPool)
-  return { x: tip.x, top: tip.y, floor: inst.glowPool.y }
 }
 //
 // A step (or a landing) in the pool: a splash, the water rocked at his feet.
@@ -3803,9 +3778,6 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_POOL_BED), { draw: () => GlowPool.onDrawBed(inst.glowPool, inst.drawView) }])
   k.add([k.z(Z_HERO_FLIES), { draw: () => Stink.onDraw(inst.stink, inst.drawView) }])
   k.add([k.z(Z_POOL), { draw: () => GlowPool.onDraw(inst.glowPool, inst.drawView) }])
-  k.add([k.z(Z_GLOW), { draw: () => GlowPool.onDrawGlow(inst.glowPool) }])
-  k.add([k.z(Z_LICE_GLOW), { draw: () => drawLiceGlow(inst, false) }])
-  k.add([k.z(Z_LICE_STAKES_GLOW), { draw: () => drawLiceGlow(inst, true) }])
   k.add([k.z(Z_LICE_STAKES), { draw: () => Eco.onDrawAmongStakes(inst.eco, inst.drawView) }])
   k.add([k.z(Z_STONE), { draw: () => Stone.onDraw(inst.stone, inst.drawView) }])
   k.add([k.z(Z_NEWTS), { draw: () => Eco.onDrawNewts(inst.eco, inst.drawView) }])

@@ -136,12 +136,21 @@ const REGROW = 3.6
 // nearer than its fang starts its flight, it stabs him with it there).
 // Right up at it (within CLOSE_R px of its foot), its fang grown, it
 // stabs him at once, aimed or not: running by, its shots flew past him.
-// He never gets by it on foot.
+// One that guards a side (cfg.guard) hurries so at him anywhere past it
+// that way it shoots (SHOOT_R): got by it, he got away before. He never
+// gets by it on foot.
 //
 const HURRY_R = 260
 const CLOSE_R = 160
 const REGROW_CLOSE = 0.6
 const READY_CLOSE = 0.15
+//
+// Hurrying, its shot at the hero is a quick one that does not miss: its
+// fang flies HOMING_SPEED px/s and turns on to where he is every frame,
+// over soil and all (a straight one, led by his pace, stuck in the slope
+// or flew past him as he ran on).
+//
+const HOMING_SPEED = 1100
 //
 // The cup at its top (CALYX: its outline, one long and one wide, from the
 // neck's end on — a middle point first, then round it — flaring into two
@@ -280,6 +289,7 @@ const RIGHT_ANGLE = Math.PI / 2
  * @param {(x: number, y: number) => void} [cfg.onShoot] - It has shot from its cup at a point
  * @param {(x: number, y: number) => void} [cfg.onStick] - A thorn has gone into the soil at a point
  * @param {boolean} [cfg.withered=false] - It is dry already (see WITHER): it never moves
+ * @param {number} [cfg.guard=0] - The side it keeps the hero from (-1: left, 1: right; see HURRY_R): past it that way, he is hurried at as far as it shoots
  * @param {() => void} [cfg.onWither] - It has begun to wither
  * @param {() => {left: number, top: number, right: number, bottom: number}} cfg.getView - Visible world rect
  * @returns {Object} Thorn shooter inst
@@ -335,6 +345,8 @@ export function create(cfg) {
     recoil: 0,
     readyT: -1,
     close: false,
+    heroAt: null,
+    guard: cfg.guard ?? 0,
     grow: 1,
     gape: 0,
     gapeV: 0,
@@ -383,7 +395,8 @@ export function onUpdate(inst, dt) {
   const near = inst.aroundN > 0 && inst.around[0].d <= WAKE_R
   inst.awake = Math.max(0, Math.min(life, inst.awake + (near ? WAKE_RATE : -DOZE_RATE) * dt))
   inst.seen = !inst.hidden && inst.dry < 0 && canShoot(inst, inst.group.prey)
-  inst.close = inst.dry < 0 && !inst.hidden && heroWithin(inst, HURRY_R)
+  inst.close = inst.dry < 0 && !inst.hidden && Boolean(heroWithin(inst, HURRY_R) || heroPast(inst))
+  inst.heroAt = heroWithin(inst, WATCH_R)
   inst.grow = Math.min(1, inst.grow + dt / (inst.close ? REGROW_CLOSE : REGROW))
   inst.close && isGrown(inst) && inst.awake >= 1 && stabHero(inst)
   aim(inst, dt * life)
@@ -489,13 +502,15 @@ function pickPrey(group) {
 }
 //
 // Whether it may shoot at what is about at `at`: within SHOOT_R px of its
-// foot, no nearer its cup than MIN_SHOT px (the hero right up at it: any
-// near, see CLOSE_R), in the open.
+// foot, no nearer its cup than MIN_SHOT px, in the open — the hero, while
+// it hurries at him (see HURRY_R), any near and soil between or not: its
+// quick fang goes over the soil to him (down the shaft past it, he got
+// away).
 //
 function mayAimAt(inst, at) {
   const tip = inst.tip
-  const far = at.hero && inst.close ? true : Math.hypot(at.x - tip.x, at.y - tip.y) >= MIN_SHOT
-  return at.d <= SHOOT_R && far && inst.isClear(tip.x, tip.y, at.x, at.y)
+  if (at.hero && inst.close) return at.d <= SHOOT_R
+  return at.d <= SHOOT_R && Math.hypot(at.x - tip.x, at.y - tip.y) >= MIN_SHOT && inst.isClear(tip.x, tip.y, at.x, at.y)
 }
 //
 // The hero, if he is about within r px of its foot (see HURRY_R); null:
@@ -504,6 +519,14 @@ function mayAimAt(inst, at) {
 function heroWithin(inst, r) {
   for (let i = 0; i < inst.aroundN; i++) if (inst.around[i].hero && inst.around[i].d <= r) return inst.around[i]
   return null
+}
+//
+// The hero past it on the side it guards (cfg.guard), within its shot;
+// null: not.
+//
+function heroPast(inst) {
+  const at = inst.guard ? heroWithin(inst, SHOOT_R) : null
+  return at && (at.x - inst.x) * inst.guard > 0 ? at : null
 }
 //
 // The hero right up at it (see CLOSE_R): its grown fang stabs him there,
@@ -688,7 +711,9 @@ function shoot(inst, arrivals) {
   arrivals.sort(byTime)
   const a = Math.atan2(t.y - tip.y, t.x + t.vx * far / speed - tip.x)
   const on = CUP_LEN * THORN_IN * inst.scale + THORN_LEN * inst.scale
-  const thorn = { x: tip.x + Math.cos(a) * on, y: tip.y + Math.sin(a) * on, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, speed, a, flown: 0, stuck: -1, fade: 1, gone: false }
+  const homing = inst.close && Boolean(inst.heroAt) && inst.heroAt.who === inst.group.prey
+  const pace = homing ? HOMING_SPEED : speed
+  const thorn = { x: tip.x + Math.cos(a) * on, y: tip.y + Math.sin(a) * on, vx: Math.cos(a) * pace, vy: Math.sin(a) * pace, speed: pace, a, flown: 0, stuck: -1, fade: 1, gone: false, homing }
   far <= on && stab(inst, thorn, t) || inst.thorns.push(thorn)
   inst.grow = 0
   inst.recoil = SNAP
@@ -745,10 +770,12 @@ function fly(inst, thorn, dt) {
     thorn.gone = thorn.fade <= 0
     return
   }
+  thorn.homing && homeOn(inst, thorn)
   thorn.x += thorn.vx * dt
   thorn.y += thorn.vy * dt
   thorn.flown += thorn.speed * dt
   if (inst.strike(thorn.x, thorn.y)) return shatter(inst, thorn)
+  if (thorn.homing) return
   const plant = plantHit(inst, thorn, dt)
   if (plant) {
     shatter(inst, thorn)
@@ -760,6 +787,20 @@ function fly(inst, thorn, dt) {
     return
   }
   thorn.flown > FLY_MOST && (thorn.stuck = STUCK)
+}
+//
+// A quick fang (see HOMING_SPEED) turned on to where the hero is now —
+// flying on straight once he is gone (dead, out of its sight).
+//
+function homeOn(inst, thorn) {
+  const at = inst.heroAt
+  if (!at) {
+    thorn.homing = false
+    return
+  }
+  thorn.a = Math.atan2(at.y - thorn.y, at.x - thorn.x)
+  thorn.vx = Math.cos(thorn.a) * thorn.speed
+  thorn.vy = Math.sin(thorn.a) * thorn.speed
 }
 //
 // The plant of its group (not itself) a fang's tip is in now or was half a

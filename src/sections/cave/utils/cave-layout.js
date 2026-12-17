@@ -495,10 +495,11 @@ export const STALK_EYES = [
 //
 // The thorn shooters in the corridor (cave-thorn-shooter.js; as big as
 // the stalk-eyes): one by its left end, one on the mound under its
-// middle.
+// middle. The left one guards the way down to the depths (`guard`: the
+// side it keeps him from, left): never by it on foot (cave-level.js).
 //
 export const THORN_SHOOTERS = [
-  { x: 930, on: 'passage', scale: STALK_EYE_SCALE, seed: 4253 },
+  { x: 930, on: 'passage', scale: STALK_EYE_SCALE, seed: 4253, guard: -1 },
   { x: 1800, on: 'passage', scale: STALK_EYE_SCALE, seed: 4251 }
 ]
 //

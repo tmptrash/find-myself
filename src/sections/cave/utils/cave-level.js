@@ -106,6 +106,16 @@ const KEY_PIT_DRY = 'cave.pitDry'            // The woodlice in the pit have gna
 //
 const PIT_EYE_CLEAR = 240
 //
+// A thorn shooter that guards a side (Layout.THORN_SHOOTERS `guard`), not
+// withered: the hero comes back SHOOTER_CLEAR px off it on its other side
+// at the least (out of its hurry: cave-thorn-shooter.js HURRY_R), and
+// blinking just after coming back he is no safer from it within
+// SHOOTER_BLINK_R px of its foot or past it: it shoots him all the same —
+// he never gets by it.
+//
+const SHOOTER_CLEAR = 450
+const SHOOTER_BLINK_R = 260
+//
 // The flies (cave-fly.js) fear everything that comes near them: the
 // hero within FLY_FEAR.hero px, a newt, a woodlouse or a runner about
 // within its own, the climber, a grasshopper, a strider, the slug — and
@@ -1237,7 +1247,7 @@ function build(k) {
   get(KEY_GUARD_BLIND, false) && blindGuard(inst, true)
   const rootNet = StalkRoots.createNet({ k, z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) })
   inst.rootNet = rootNet
-  inst.shooters = Layout.THORN_SHOOTERS.map(spot => ThornShooter.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, findAround: (x, y, r, out) => shooterAround(inst, x, y, r, out), isClear: clearBetween, isSolid: Surface.isSoil, strike: (x, y) => thornStrike(inst, x, y), onShoot: (x, y) => onThornSound(inst, x, y, true), onStick: (x, y) => onThornSound(inst, x, y, false), withered: get(KEY_SHOOTERS_DRY, false), onWither: () => onShooterWither(inst, spot), getView }))
+  inst.shooters = Layout.THORN_SHOOTERS.map(spot => ThornShooter.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, findAround: (x, y, r, out) => shooterAround(inst, x, y, r, out), isClear: clearBetween, isSolid: Surface.isSoil, strike: (x, y) => thornStrike(inst, x, y), onShoot: (x, y) => onThornSound(inst, x, y, true), onStick: (x, y) => onThornSound(inst, x, y, false), withered: get(KEY_SHOOTERS_DRY, false), onWither: () => onShooterWither(inst, spot), getView, guard: spot.guard }))
   inst.shooterGroup = ThornShooter.link(inst.shooters)
   const shooterRoots = Layout.THORN_SHOOTERS.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.shooters[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, dries: StalkRoots.DRIES.SHOOTERS, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => ThornShooter.rouse(inst.shooters[i]) }))
   StalkRoots.bond(rootNet, shooterRoots[0], shooterRoots[1])
@@ -2689,7 +2699,7 @@ function shooterAround(inst, x, y, r, out) {
   const beings = Eco.beings(inst.eco)
   for (let i = 0; i < beings.length; i++) beings[i].at && (n = keepNearest(out, n, x, y, r, beings[i].at, 0, beings[i].prey.animal))
   for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) Runner.isAbout(inst.runners[i]) && (n = keepNearest(out, n, x, y, r, inst.runners[i].pos, 0, inst.runners[i]))
-  const hero = heroFor(inst, Layers.LAYER.STALK_EYE)
+  const hero = shooterHero(inst)
   hero && (n = keepNearest(out, n, x, y, r, hero, inst.heroWay * inst.heroPace, COIL_HERO))
   return n
 }
@@ -2732,7 +2742,7 @@ function clearBetween(x1, y1, x2, y2) {
 // true: it hit something.
 //
 function thornStrike(inst, x, y) {
-  const hero = heroFor(inst, Layers.LAYER.STALK_EYE)
+  const hero = shooterHero(inst)
   if (hero && Math.abs(x - hero.x) <= THORN_HIT_HALF && y >= hero.y - THORN_HIT_UP && y <= hero.y + Layout.HERO_FEET_DY) {
     killHero(inst)
     return true
@@ -2788,7 +2798,8 @@ function comebackSpot(inst, s, from) {
 // The spot on the floor nearest the track's point `at` px along it, kept
 // off its ends — null in the lake or the pool, or by a guarding stalk-eye
 // (see RESPAWN_BACK) or the living one over the depths' pit (within
-// PIT_EYE_CLEAR px of its foot: past its reach).
+// PIT_EYE_CLEAR px of its foot: past its reach), or short of SHOOTER_CLEAR
+// px off a guarding thorn shooter on its kept side.
 //
 function spotAlong(inst, at) {
   const p = Track.pointAt(inst.track, at, inst.trackAt)
@@ -2819,7 +2830,19 @@ function inPool(floor, x) {
   return floor.id === pool.on && x > pool.x1 - RESPAWN_EDGE && x < pool.x2
 }
 function nearGuard(inst, floor, x) {
-  return Layout.STALK_EYES.some((eye, i) => (eye.guard || eye.pit) && eye.on === floor.id && !StalkEye.isBlind(inst.stalkEyes[i]) && Math.abs(x - eye.x) < (eye.guard ? THROW_BACK : PIT_EYE_CLEAR))
+  const eye = Layout.STALK_EYES.some((spot, i) => (spot.guard || spot.pit) && spot.on === floor.id && !StalkEye.isBlind(inst.stalkEyes[i]) && Math.abs(x - spot.x) < (spot.guard ? THROW_BACK : PIT_EYE_CLEAR))
+  return eye || Layout.THORN_SHOOTERS.some((spot, i) => spot.guard && spot.on === floor.id && !ThornShooter.isWithered(inst.shooters[i]) && (x - spot.x) * spot.guard > -SHOOTER_CLEAR)
+}
+//
+// The hero as the thorn shooters know him (heroFor) — and blinking just
+// after coming back too, by or past a living one that guards a side (see
+// SHOOTER_BLINK_R).
+//
+function shooterHero(inst) {
+  const hero = heroFor(inst, Layers.LAYER.STALK_EYE)
+  if (hero || !isRespawnGrace(inst) || FlyLift.isOn(inst.lift) || !shows(inst, Layers.LAYER.STALK_EYE)) return hero
+  const at = heroPos(inst)
+  return at && Layout.THORN_SHOOTERS.some((spot, i) => spot.guard && !ThornShooter.isWithered(inst.shooters[i]) && (Math.abs(at.x - spot.x) <= SHOOTER_BLINK_R || (at.x - spot.x) * spot.guard > 0)) ? at : null
 }
 //
 // A spot on a floor `back` px from x0 to one side of it (no nearer its

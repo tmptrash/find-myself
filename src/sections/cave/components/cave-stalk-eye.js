@@ -3,7 +3,7 @@ import { getRGB } from '../../../utils/helper.js'
 import * as PolyBatch from '../../../utils/poly-batch.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { CAVE_CFG } from '../cfg.js'
-import { closeness, creatureColors, addBulbEye, addStalk, addStalkVein, addThorns, addLeaflets, makePoints, toSegment, dryTone, DRY_MIX, LID_POOL } from '../utils/cave-creature-paint.js'
+import { closeness, creatureColors, addBulbEye, addStalk, addStalkVein, addThorns, THORN_LAYER, addLeaflets, makePoints, toSegment, dryTone, DRY_MIX, LID_POOL } from '../utils/cave-creature-paint.js'
 import { BULB_EYE } from '../utils/cave-bulb-eye.js'
 import * as Foot from '../utils/cave-stalk-foot.js'
 import * as EyeArt from './cave-stalk-eye-art.js'
@@ -1469,15 +1469,17 @@ function addPlant(inst) {
   addOverStalk(inst)
 }
 //
-// Its stalk with its thorns, vein and leaflets.
+// Its stalk with its thorns (those on its near face over its vein),
+// vein and leaflets.
 //
 function addStalkWhole(inst) {
   const { batch, paint: colors } = inst
   smoothStalk(inst)
-  inst.arm > 0 && addThorns(batch, inst.smooth, inst.wBase, inst.tipW, inst.thorns, colors)
+  inst.arm > 0 && addThorns(batch, inst.smooth, inst.wBase, inst.tipW, inst.thorns, colors, THORN_LAYER.BACK)
+  inst.arm > 0 && addThorns(batch, inst.smooth, inst.wBase, inst.tipW, inst.thorns, colors, THORN_LAYER.FRONT_EDGE)
   addStalk(batch, inst.smooth, inst.wBase, inst.tipW, colors, CONTOUR_PAD, LIGHT_FRAC)
-  inst.arm > 0 && addThorns(batch, inst.smooth, inst.wBase, inst.tipW, inst.thorns, colors, true)
   addStalkVein(batch, inst.smooth, inst.veinPts, inst.wBase, inst.tipW, VEIN_ON_SMOOTH, inst.seed, colors.stalkVein)
+  inst.arm > 0 && addThorns(batch, inst.smooth, inst.wBase, inst.tipW, inst.thorns, colors, THORN_LAYER.FRONT)
   inst.arm < 1 && addLeaflets(batch, inst.smooth, inst.wBase, inst.tipW, inst.leaflets, colors, 1 - inst.arm)
 }
 //
@@ -1594,9 +1596,10 @@ function addLoops(inst, front) {
     while (i < inst.loopCount && inst.front[i] === at) run.push(inst.loops[i++])
     prev = run[run.length - 1]
     if (at !== side) continue
-    addThorns(inst.batch, run, inst.tipW, inst.tipW, inst.thorns, inst.paint)
+    addThorns(inst.batch, run, inst.tipW, inst.tipW, inst.thorns, inst.paint, THORN_LAYER.BACK)
+    addThorns(inst.batch, run, inst.tipW, inst.tipW, inst.thorns, inst.paint, THORN_LAYER.FRONT_EDGE)
     addStalk(inst.batch, run, inst.tipW, inst.tipW, inst.paint, CONTOUR_PAD, LIGHT_FRAC, true)
-    addThorns(inst.batch, run, inst.tipW, inst.tipW, inst.thorns, inst.paint, true)
+    addThorns(inst.batch, run, inst.tipW, inst.tipW, inst.thorns, inst.paint, THORN_LAYER.FRONT)
   }
 }
 //

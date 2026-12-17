@@ -8,6 +8,8 @@ import * as Legs from '../utils/cave-eco-legs.js'
 import * as Platform from '../utils/cave-platform.js'
 import * as Rays from '../utils/cave-eco-ray.js'
 import * as Sense from '../utils/cave-eco-sense.js'
+import { CAVE_CFG } from '../cfg.js'
+import { parseHex } from '../../../utils/helper.js'
 //
 // The woodlice of the burrows (cave-eco.js): small armoured walkers that
 // feed on aphids and on what lies on the floor, sleep in their holes
@@ -310,6 +312,23 @@ const POOL_SHALLOW = 2
 const POOL_OPEN_WAIT = 0.15
 const POOL_RUN = 120
 const DRIVE_HOLD = 0.2
+//
+// The red pool poisons it: one that has been in its water runs out of it
+// (runOutOfPool) and, out of it, crawls on weakly (walking) POISON_RUN px
+// past its bank (at random, between the two — or till it gets no
+// farther, POISON_MOST s at the most), turns over onto its back for good
+// (`dying`: on its back, never righting itself) and kicks its legs the
+// less as it dries (their kick that share of its own, to DRY_KICK_POW),
+// browning to DRY_RGB (COLORS.louseDry: its picture multiplied by it)
+// over DRY_TIME s, till it lies still — dead (`dead`: out of its pen, a
+// husk only).
+//
+const POISON_RUN = [30, 110]
+const POISON_MOST = 6
+const DRY_TIME = 7
+const DRY_KICK_POW = 1.6
+const DRY_RGB = parseHex(CAVE_CFG.eco.colors.louseDry)
+const BYTE_MAX = 255
 const WALK_OFF = 140
 const WET_BRAVE = 3
 const BOUNCE = 0.28
@@ -487,6 +506,13 @@ export function create(cfg) {
     calm: 0,
     wetFor: 0,
     poolWait: 0,
+    poisoned: false,
+    poisonRun: 0,
+    poisonFor: 0,
+    dying: false,
+    dry: 0,
+    dead: false,
+    tint: null,
     driven: 0,
     frameX: cfg.x,
     pace,
@@ -581,7 +607,7 @@ export function think(inst, dt, told, eco) {
   inst.calm = told.threat || inst.stood ? 0 : inst.calm + dt
   inst.wetFor = Math.max(0, inst.wetFor - dt)
   inst.shunFor = inPen(inst, inst.x) ? Math.max(0, inst.shunFor - dt) : inst.shunFor
-  if (inst.coiled || inst.den >= 0) return
+  if (inst.coiled || inst.den >= 0 || inst.dying) return
   const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING
   const floor = eco.floors[inst.floor]
   keepPastPool(inst, floor)
@@ -599,6 +625,7 @@ export function think(inst, dt, told, eco) {
   }
   if (inst.climb >= 0) return onWall(inst, told)
   if (inGlowPool(inst, floor)) return runOutOfPool(inst)
+  if (inst.poisoned) return crawlPoisoned(inst, dt)
   if (told.threat) {
     if (wadeOut(inst, eco.floors[inst.floor])) return
     if (inst.wetFor > 0) return crawlOff(inst, eco.floors[inst.floor])
@@ -1017,6 +1044,16 @@ export function thudOf(inst) {
 }
 
 /**
+ * Whether it is poisoned by the red pool, dying or dead (see POISON_RUN):
+ * none kept for a later visit.
+ * @param {Object} inst - Woodlouse
+ * @returns {boolean}
+ */
+export function isDoomed(inst) {
+  return inst.poisoned || inst.dying
+}
+
+/**
  * The woodlouse is gone (eaten): the hole it plugged is open again.
  * @param {Object} inst - Woodlouse
  */
@@ -1368,6 +1405,7 @@ function goDown(inst, eco, hole) {
 //
 function burrow(inst, dt, eco) {
   const hole = inst.holes[inst.den]
+  hangsIn(inst, hole) && fallFrom(inst)
   const ahead = aheadOf(inst, eco)
   const end = rowEnd(inst, ahead)
   const there = !ahead || ahead.stage === DEN.REST
@@ -1385,7 +1423,7 @@ function burrow(inst, dt, eco) {
   } else if (inst.stage === DEN.FALL) {
     inst.upDen = false
     const v = Math.min(DEN_ROLL_MOST, Math.abs(inst.vx) + DEN_ROLL * dt)
-    const s = Math.max(inst.denS, Math.min(end, inst.denS + v * dt))
+    const s = Math.max(inst.denS, Math.min(Math.max(end, Burrow.fallEnd(hole, inst.denS)), inst.denS + v * dt))
     inst.vx = dt > 0 ? Math.min(v, (s - inst.denS) / dt) : v
     inst.roll += (s - inst.denS) / BALL_R * hole.side
     inst.denS = s
@@ -1401,6 +1439,31 @@ function burrow(inst, dt, eco) {
   }
   placeInDen(inst, dt)
   inst.stage === DEN.OUT && inst.denS <= 0 && comeOut(inst, eco, inst.holes[inst.den])
+}
+//
+// Stopped in one of its way's falls (resting there, or curled up there
+// on its way up the wall by it): nothing holds it in the air — it falls
+// (fallFrom).
+//
+function hangsIn(inst, hole) {
+  const stuck = inst.stage === DEN.REST || ((inst.stage === DEN.OUT || inst.upDen) && inst.curl > 0)
+  return stuck && Burrow.isFalling(hole, inst.denS)
+}
+//
+// Falling down its way as a ball from where it hung (on to the fall's
+// foot at least, onto one lying there if need be), the step off the wall
+// eased out (its slip).
+//
+function fallFrom(inst) {
+  const x = inst.x
+  const y = inst.y
+  inst.stage = DEN.FALL
+  inst.upDen = false
+  inst.leaving = false
+  inst.vx = 0
+  setState(inst, STATE.ROLLING)
+  placeInDen(inst, 0)
+  slipFrom(inst, x, y)
 }
 //
 // Told to gnaw: opened out of its ball first, on to its hole's root
@@ -2114,10 +2177,51 @@ function isGlowWater(floor, x) {
 function runOutOfPool(inst) {
   const pool = Layout.GLOW_POOL
   const left = inst.x - pool.x1 <= pool.x2 - inst.x
+  inst.poisoned || (inst.poisonRun = POISON_RUN[0] + Math.random() * (POISON_RUN[1] - POISON_RUN[0]))
+  inst.poisoned = true
   inst.into = -1
-  inst.goal = left ? pool.x1 - pool.out : pool.x2 + pool.out
+  inst.goal = left ? pool.x1 - pool.out - inst.poisonRun : pool.x2 + pool.out + inst.poisonRun
   inst.pen = left ? (!inst.pen || inst.pen === pool.keep ? pool.keepL : inst.pen) : pool.keep
   setState(inst, STATE.ESCAPE)
+}
+//
+// Out of the red pool, poisoned (see POISON_RUN): crawling on, weakly,
+// till it has come far enough past its bank (or can get no farther) —
+// then it turns over to die.
+//
+function crawlPoisoned(inst, dt) {
+  const pool = Layout.GLOW_POOL
+  const past = Math.max(pool.x1 - inst.x, inst.x - pool.x2)
+  inst.poisonFor += dt
+  inst.state === STATE.ESCAPE && setState(inst, STATE.WALK)
+  if (past < inst.poisonRun && inst.poisonFor < POISON_MOST && Math.abs(inst.goal - inst.x) > ARRIVE) return
+  inst.poisoned = false
+  inst.dying = true
+  inst.into = -1
+  inst.vx = 0
+  inst.flipFor = Infinity
+  setState(inst, STATE.UPSIDE)
+}
+//
+// Dying on its back (see DRY_TIME): drying, browning, its kick dying away
+// — dead once dry, out of its pen.
+//
+function dryOn(inst, dt) {
+  inst.dry = Math.min(1, inst.dry + dt / DRY_TIME)
+  if (inst.dry < 1 || inst.dead) return
+  inst.dead = true
+  inst.pen = null
+}
+//
+// The colour its picture is multiplied by as it dries (see DRY_RGB):
+// white to that brown.
+//
+function dryTint(inst, k) {
+  inst.tint ??= k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX)
+  inst.tint.r = Math.round(BYTE_MAX + (DRY_RGB[0] - BYTE_MAX) * inst.dry)
+  inst.tint.g = Math.round(BYTE_MAX + (DRY_RGB[1] - BYTE_MAX) * inst.dry)
+  inst.tint.b = Math.round(BYTE_MAX + (DRY_RGB[2] - BYTE_MAX) * inst.dry)
+  return inst.tint
 }
 //
 // Whether something moves a ball now: the hero or a ball of a row shoves
@@ -2175,10 +2279,34 @@ function dropIn(inst, floor, eco) {
     const wide = hole.kind === Burrow.HOLE_KIND.NEWT || hole.pit
     const most = hole.pit ? PIT_SPEED : wide ? DEN_SPEED : HOLE_SPEED
     if (hole.floor !== floor.i || hole.plug || speed > most || Math.abs(hole.x - inst.x) > hole.half * (hole.pit ? PIT_FIT : HOLE_FIT)) continue
-    if (wide && mouthOf(inst, eco, i) !== MOUTH.CLEAR) continue
+    if (wide && mouthOf(inst, eco, i) !== MOUTH.CLEAR && !(hole.pit && makeRoom(inst, eco, i))) continue
     wide ? rollDown(inst, i) : stickIn(inst, hole)
     return
   }
+}
+//
+// A ball at the pit's mouth goes down it while there is room in it, its
+// eye alive or dead: those on their way out of it turn back down before
+// it (turnBackDown).
+//
+function makeRoom(inst, eco, i) {
+  if (mouthOf(inst, eco, i) === MOUTH.FULL) return false
+  eco.lice.forEach(other => other !== inst && other.live && other.den === i && other.stage === DEN.OUT && turnBackDown(other))
+  return true
+}
+//
+// One on its way out of a burrow turned back down it, the step off the
+// wall it climbed eased out (its slip).
+//
+function turnBackDown(inst) {
+  const x = inst.x
+  const y = inst.y
+  inst.stage = DEN.IN
+  inst.leaving = false
+  inst.waited = 0
+  placeInDen(inst, 0)
+  inst.slip.x += x - inst.x
+  inst.slip.y += y - inst.y
 }
 //
 // Down a newt's burrow, a ball — laid on its way at once, the step from
@@ -2313,8 +2441,9 @@ function drawOut(inst, k, parts) {
   const yaw = layOut(inst)
   const side = yaw ? yaw.side : inst.dir
   const stepping = isUpright(inst) && !yaw
-  stepping ? drawLegs(inst, k, parts, 0, FAR_LEGS, true, side) : drawLooseLegs(k, parts, inst.sx, inst.sy, side, yaw ? YAW_FOLD : inst.curl, kickOf(inst), inst.t * WAVE_HZ * TAU + inst.phase, 1, inst.left)
-  drawShell(k, parts, inst.sx, inst.sy, side, inst.curl, yaw ? 1 - yaw.fade : 1, 0, inst.left)
+  const tint = inst.dry > 0 ? dryTint(inst, k) : undefined
+  stepping ? drawLegs(inst, k, parts, 0, FAR_LEGS, true, side) : drawLooseLegs(k, parts, inst.sx, inst.sy, side, yaw ? YAW_FOLD : inst.curl, kickOf(inst), inst.t * WAVE_HZ * TAU + inst.phase, 1, inst.left, tint)
+  drawShell(k, parts, inst.sx, inst.sy, side, inst.curl, yaw ? 1 - yaw.fade : 1, 0, inst.left, null, 0, 0, 0, tint)
   inst.left < 1 && drawTornEnd(inst, k)
   yaw?.fade > 0 && layYaw(inst, yawOf(inst, 1))
   yaw?.fade > 0 && drawShell(k, parts, inst.sx, inst.sy, -side, 0, yaw.fade)
@@ -2506,7 +2635,7 @@ function hopOf(inst) {
 // twitching as they fold away.
 //
 function kickOf(inst) {
-  if (inst.state === STATE.UPSIDE) return KICK.back
+  if (inst.state === STATE.UPSIDE) return KICK.back * (1 - inst.dry) ** DRY_KICK_POW
   return inst.state === STATE.RECOVER && inst.flipFor > 0 ? KICK.righting : KICK.curled
 }
 function ease(u) {
@@ -2546,7 +2675,7 @@ function layShell(xs, ys, cx, cy, rot, curl, dir, share, bend, keep = false) {
 // middle line toward its belly; drawn in as it curls; while its front is
 // there).
 //
-function drawShell(k, parts, xs, ys, dir, curl, opacity, from = 0, to = 1, girth = null, tornTail = 0, tornHead = 0, seed = 0) {
+function drawShell(k, parts, xs, ys, dir, curl, opacity, from = 0, to = 1, girth = null, tornTail = 0, tornHead = 0, seed = 0, tint = undefined) {
   const at = (HEAD_HOLE[0] - from) / (to - from) * (SHELL - 1)
   const n = Math.max(0, Math.min(SHELL - 2, Math.floor(at)))
   const tx = xs[n + 1] - xs[n]
@@ -2563,10 +2692,10 @@ function drawShell(k, parts, xs, ys, dir, curl, opacity, from = 0, to = 1, girth
       my += ys[i] / SHELL
     }
     const across = (Math.hypot(xs[0] - mx, ys[0] - my) + BELLY_RIM) * 2
-    EcoAtlas.drawPart(k, parts.louseBelly, mx, my, 0, false, (curl - BELLY_FROM) / (1 - BELLY_FROM) * opacity, across / parts.louseBelly.w)
+    EcoAtlas.drawPart(k, parts.louseBelly, mx, my, 0, false, (curl - BELLY_FROM) / (1 - BELLY_FROM) * opacity, across / parts.louseBelly.w, false, 1, tint)
   }
-  to >= 1 && EcoAtlas.drawPart(k, parts.louseHead, hx, hy, Math.atan2(ty * dir, tx * dir), dir < 0, opacity * (1 - curl), (1 - HEAD_IN * curl) * (girth ? girth[n] : 1))
-  EcoAtlas.drawStrip(k, parts.louseShell, xs, ys, SHELL, dir < 0 ? -1 : 1, girth, opacity, to, null, from, tornTail, tornHead, seed)
+  to >= 1 && EcoAtlas.drawPart(k, parts.louseHead, hx, hy, Math.atan2(ty * dir, tx * dir), dir < 0, opacity * (1 - curl), (1 - HEAD_IN * curl) * (girth ? girth[n] : 1), false, 1, tint)
+  EcoAtlas.drawStrip(k, parts.louseShell, xs, ys, SHELL, dir < 0 ? -1 : 1, girth, opacity, to, null, from, tornTail, tornHead, seed, tint)
 }
 //
 // Its legs with nothing under them (on its back, curling, held): one at
@@ -2575,7 +2704,7 @@ function drawShell(k, parts, xs, ys, dir, curl, opacity, from = 0, to = 1, girth
 // being eaten (its strip as far along it as is `left`, from its tail)
 // only those on what is left of it.
 //
-function drawLooseLegs(k, parts, xs, ys, dir, curl, kick, phase, opacity, left = 1) {
+function drawLooseLegs(k, parts, xs, ys, dir, curl, kick, phase, opacity, left = 1, tint = undefined) {
   for (let i = 0; i < LEGS.length && LEGS[i] < left; i++) {
     const at = LEGS[i] / left * (SHELL - 1)
     const n = Math.min(SHELL - 2, Math.floor(at))
@@ -2587,7 +2716,7 @@ function drawLooseLegs(k, parts, xs, ys, dir, curl, kick, phase, opacity, left =
     const swing = Math.sin(phase + i * LEG_PHASE) * WAVE * kick
     const way = Math.atan2(by, bx) + ((LEGS[i] - HALF) * SPLAY + swing) * dir
     const out = BELLY_OUT * (1 - curl)
-    EcoAtlas.drawLooseLeg(k, parts[`louseThigh${i}`], parts[`louseShin${i}`], xs[n] + tx * (at - n) + bx * out, ys[n] + ty * (at - n) + by * out, way, Math.cos(phase + i * LEG_PHASE) * WAVE * kick * dir, dir < 0, opacity * (1 - curl), 1 - LEG_FOLD * curl)
+    EcoAtlas.drawLooseLeg(k, parts[`louseThigh${i}`], parts[`louseShin${i}`], xs[n] + tx * (at - n) + bx * out, ys[n] + ty * (at - n) + by * out, way, Math.cos(phase + i * LEG_PHASE) * WAVE * kick * dir, dir < 0, opacity * (1 - curl), 1 - LEG_FOLD * curl, null, tint)
   }
 }
 //
@@ -2600,6 +2729,7 @@ function move(inst, dt, eco, seen) {
   inst.stood = eco.hero.ride === inst.id
   inst.calm = inst.stood ? 0 : inst.calm
   startleOn(inst, dt)
+  inst.dying && dryOn(inst, dt)
   const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING || (inst.den >= 0 && inst.stage === DEN.REST && !inst.gnaw && !inst.leaving)
   inst.curl = Math.max(0, Math.min(1, inst.curl + (ball ? dt : -dt) / (CURL_TIME * inst.pace.curl)))
   inst.placed = inst.placed && !inst.coiled

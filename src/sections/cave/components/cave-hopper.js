@@ -36,7 +36,10 @@ import * as TornPiece from '../utils/cave-torn-piece.js'
 // meets the soil it lands — on the crawl run there (within LAND_FIND px;
 // hitting soil with none that near, it grabs the nearest within GRAB_FIND
 // px — a platform's side, its underside — and jumps on from there; with
-// none at all it stops dead and drops): its feet put down at once.
+// none at all it stops dead and drops): its feet put down at once. A
+// stalk-eye dead and still is a perch too (cfg.perches: runs round its
+// stalk and bulb, met within PERCH_HIT px), landed on and walked as the
+// soil is.
 // Each has a temper of its own, drawn when it is made (TEMPER: least,
 // range): how far it likes to fly (`reach`, of FLY_TIME_RANGE), its urge
 // to come down (`urge`), how often it jumps (`jumps`, times
@@ -160,6 +163,7 @@ const LAND_FIND = 22
 const SIM_STEP = 1 / 30
 const SIM_MOST = 9
 const MARCH = 3
+const PERCH_HIT = 4
 const AIR_MOST = 11
 const FLY_LEAST = 0.35
 const DECIDE_EVERY = 0.2
@@ -274,6 +278,7 @@ const FEELER_AT = toFrame(FEELER_ROOT)
  * @param {number} cfg.x - World X of its spot
  * @param {number} cfg.y - World Y of its spot
  * @param {number} cfg.top - World Y it lands under
+ * @param {Array<Object>} [cfg.perches] - Perches over the soil (runs as Surface's, a `box` round each), filled in later as they come
  * @param {(x: number, y: number) => void} [cfg.onJump] - It springs off its surface at (x, y)
  * @param {(x: number, y: number, speed: number) => void} [cfg.onLand] - It comes down on the soil at (x, y), so fast (px/s)
  * @returns {Object} Grasshopper inst
@@ -285,6 +290,7 @@ export function create(cfg) {
     parts: cfg.parts,
     home: { x: cfg.x, y: cfg.y },
     runs: Surface.crawlRuns(),
+    perches: cfg.perches ?? [],
     mode: MODE.PAUSE,
     run: null,
     s: 0,
@@ -685,7 +691,7 @@ function lieDead(inst, dt, seen) {
     const wasY = inst.y
     airStep(inst, dt, inst.airFor, 0, inst.face)
     inst.airFor += dt
-    const hit = meet(wasX, wasY, inst.x, inst.y)
+    const hit = meet(inst, wasX, wasY, inst.x, inst.y)
     hit && grab(inst, hit, wasX, wasY)
   }
   const down = inst.mode !== MODE.AIR
@@ -929,7 +935,7 @@ function simulate(inst, x, y, vx, vy, t0, flyFor, face) {
     const wasY = f.y
     airStep(f, SIM_STEP, t, flyFor, face)
     if (f.x < 0 || f.x > Layout.WORLD_W || f.y < 0 || f.y > Layout.WORLD_H || isWater(f.x, f.y)) return null
-    const hit = t > SIM_STEP ? meet(wasX, wasY, f.x, f.y) : null
+    const hit = t > SIM_STEP ? meet(inst, wasX, wasY, f.x, f.y) : null
     if (hit) return hit.y < inst.top || isWater(hit.x, hit.y - LAND_FIND) ? null : nearestOn(inst, hit.x, hit.y, LAND_FIND)
   }
   return null
@@ -953,17 +959,28 @@ function airStep(f, dt, t, flyFor, face) {
 }
 //
 // Where a straight move from one point to another first meets the soil
-// (every MARCH px of it), or null.
+// or a perch (every MARCH px of it), or null.
 //
-function meet(x1, y1, x2, y2) {
+function meet(inst, x1, y1, x2, y2) {
   const len = Math.hypot(x2 - x1, y2 - y1)
   const n = Math.max(1, Math.ceil(len / MARCH))
   for (let i = 1; i <= n; i++) {
     const x = x1 + (x2 - x1) * i / n
     const y = y1 + (y2 - y1) * i / n
-    if (Surface.isSoil(x, y)) return { x, y }
+    if (Surface.isSoil(x, y) || onPerch(inst, x, y)) return { x, y }
   }
   return null
+}
+//
+// Whether a point lies within PERCH_HIT px of a perch (see cfg.perches).
+//
+function onPerch(inst, x, y) {
+  for (const run of inst.perches) {
+    const box = run.box
+    if (x < box.x1 - PERCH_HIT || x > box.x2 + PERCH_HIT || y < box.y1 - PERCH_HIT || y > box.y2 + PERCH_HIT) continue
+    if (run.pts.some(pt => Math.abs(pt.x - x) < PERCH_HIT && Math.abs(pt.y - y) < PERCH_HIT)) return true
+  }
+  return false
 }
 //
 // Off its surface (heard: cfg.onJump): the jump it planned, its jumping
@@ -994,7 +1011,7 @@ function fly(inst, dt) {
   inst.hy = Math.sin(pitch)
   inst.gx = -inst.hy * inst.face
   inst.gy = inst.hx * inst.face
-  const hit = meet(wasX, wasY, inst.x, inst.y)
+  const hit = meet(inst, wasX, wasY, inst.x, inst.y)
   if (hit) return grab(inst, hit, wasX, wasY)
   decide(inst, dt)
   if (inst.airFor < AIR_MOST && inst.y < Layout.WORLD_H && !isWater(inst.x, inst.y)) return
@@ -1038,22 +1055,25 @@ function temperOf() {
   return out
 }
 //
-// The crawl run's point nearest a world point within `reach` px (null
-// for none): its run, its place along it, its tangent's X, its place.
+// The crawl run's (or a perch's) point nearest a world point within
+// `reach` px (null for none): its run, its place along it, its tangent's X, its place.
 //
 function nearestOn(inst, x, y, reach) {
-  let best = null
-  let bestD = reach * reach
-  for (const run of inst.runs) {
+  const best = { at: null, d: reach * reach }
+  nearestIn(inst.runs, x, y, best)
+  nearestIn(inst.perches, x, y, best)
+  return best.at
+}
+function nearestIn(runs, x, y, best) {
+  for (const run of runs) {
     for (let i = 0; i < run.pts.length; i++) {
       const pt = run.pts[i]
       const d = (pt.x - x) * (pt.x - x) + (pt.y - y) * (pt.y - y)
-      if (d >= bestD) continue
-      bestD = d
-      best = { run, s: run.s[i], tx: pt.tx, x: pt.x, y: pt.y }
+      if (d >= best.d) continue
+      best.d = d
+      best.at = { run, s: run.s[i], tx: pt.tx, x: pt.x, y: pt.y }
     }
   }
-  return best
 }
 //
 // The legs on its surface: each foot put down by a ray at its rest spot;

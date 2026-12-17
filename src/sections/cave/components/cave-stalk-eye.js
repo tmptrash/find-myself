@@ -355,6 +355,13 @@ const THROES_LID_AJAR = 0.3
 const DRY_DROOP = 0.7
 const DRY_LID = 0.5
 const STILL_BOW = 0.01
+//
+// Dead and still, it is a perch for the grasshoppers (perchOf): up its
+// stalk's one side PERCH_PAD px off it, over its bulb (PERCH_ARC points
+// round it) and down the other side.
+//
+const PERCH_PAD = 1
+const PERCH_ARC = 12
 const HALF = 0.5
 
 /**
@@ -625,6 +632,36 @@ export function setDry(inst, share) {
   inst.paint === inst.colors && (inst.paint = Object.fromEntries(Object.entries(inst.colors).map(([key, c]) => [key, inst.k.rgb(c.r, c.g, c.b)])))
   for (const key in inst.colors) dryTone(inst.colors[key], inst.dryTo, DRY_MIX * inst.dry, inst.paint[key])
   inst.dry >= 1 && blind(inst, true)
+}
+
+/**
+ * What a grasshopper may land on and walk once it stands dead and still
+ * (see PERCH_PAD): points round its stalk and bulb with their outward
+ * normals (world) — null while it lives or moves.
+ * @param {Object} inst - Stalk-eye inst
+ * @returns {Array<{x: number, y: number, nx: number, ny: number}>|null}
+ */
+export function perchOf(inst) {
+  if (!inst.still) return null
+  const pts = inst.pts
+  const eye = inst.eye
+  const r = bulbR(inst) + PERCH_PAD
+  const left = []
+  const right = []
+  for (let i = 0; i <= SEGMENTS; i++) {
+    if (Math.hypot(pts[i].x - eye.x, pts[i].y - eye.y) <= r) break
+    const a = pts[Math.max(0, i - 1)]
+    const b = pts[Math.min(SEGMENTS, i + 1)]
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1
+    const nx = -(b.y - a.y) / len
+    const ny = (b.x - a.x) / len
+    const half = (inst.wBase + (inst.tipW - inst.wBase) * i / SEGMENTS) * HALF + PERCH_PAD
+    left.push({ x: pts[i].x + nx * half, y: pts[i].y + ny * half, nx, ny })
+    right.push({ x: pts[i].x - nx * half, y: pts[i].y - ny * half, nx: -nx, ny: -ny })
+  }
+  const up = Math.atan2(pts[SEGMENTS].y - pts[SEGMENTS - 1].y, pts[SEGMENTS].x - pts[SEGMENTS - 1].x)
+  const arc = Array.from({ length: PERCH_ARC + 1 }, (_, k) => perchArc(eye, r, up + Math.PI * HALF - Math.PI * k / PERCH_ARC))
+  return [...left, ...arc, ...right.reverse()]
 }
 
 /**
@@ -1637,4 +1674,11 @@ function addSurge(inst) {
 function addLayers(inst) {
   inst.k.add([inst.k.z(Z), { draw: () => onDraw(inst) }])
   inst.k.add([inst.k.z(Z_OVER), { draw: () => onDrawOver(inst) }])
+}
+//
+// A point of its perch over its bulb (see perchOf): `r` px out from its
+// middle at `angle`, its normal out along it.
+//
+function perchArc(eye, r, angle) {
+  return { x: eye.x + Math.cos(angle) * r, y: eye.y + Math.sin(angle) * r, nx: Math.cos(angle), ny: Math.sin(angle) }
 }

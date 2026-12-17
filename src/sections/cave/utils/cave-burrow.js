@@ -32,10 +32,11 @@ import * as Platform from './cave-platform.js'
 //   every picture of the cave shows the same walls. A worm goes by the
 //   nets' own ways only (hops: for every two points of a net, the tunnel
 //   to take first). Both nets lie under the corridor's right part.
-// - the woodlice's burrows (LOUSE_HOLES), each a den of its own (one by
-//   the pool's left bank, a long `tunnel`, drops steeply by the bank and
-//   bows on wide bends deep under the pool's bed, then out of the world
-//   to the right: the pool's woodlice come in that way, cave-eco.js;
+// - the woodlice's burrows (LOUSE_HOLES), each a den of its own (one on
+//   the crest by the pool's left bank, a long `tunnel` — painted,
+//   ARTS.TUNNEL —, goes steeply down and on under the pool's bed, then
+//   out of the world to the right: the pool's woodlice come in that way,
+//   cave-eco.js;
 //   none leads into the depths from out of the world: the woodlice there
 //   are only those the hero brings down from the corridor), the burrow
 //   under the depths' stalk-eye
@@ -51,7 +52,8 @@ import * as Platform from './cave-platform.js'
 //   one and may come out at another (one with a single mouth, where the
 //   floor has no room for more, has no `room`: its way's legs end at its
 //   chamber; newcomers come up one of them out of sight, cave-eco.js — the
-//   pool's woodlice's tunnel is the one way into the cave by the pool).
+//   pool's woodlice's tunnel is the one way into the cave by the pool; the
+//   newts' pen's own on the slope is painted, ARTS.SLOPE).
 //   No two alike: each its own `shape` (its bore's width, its
 //   chamber's size — a small cell, a wide hall, a long flat gallery, a
 //   deep round one), ways steep or gently stepped. Seen whole in the soil's cut: a
@@ -103,10 +105,10 @@ const WORM_NETS = [
   { floor: 'passage', x1: 2380, x2: 2700, deep: [26, 66], nodes: 6, exits: [1, 4], seed: 41 }
 ]
 //
-// Two burrows are painted (ARTS, Atlas.holePicture by `picture`): the pit
-// under the depths' stalk-eye (PIT: hole0.png) and the woodlice's burrow
-// on the slope left of the passage's pool (SLOPE: hole1.png; its spec in
-// LOUSE_HOLES names it) — each a closed burrow on its own, `w` × `h` px,
+// Three burrows are painted (ARTS, Atlas.holePicture by `picture`): the
+// pit under the depths' stalk-eye (PIT: hole0.png), the newts' burrow on
+// the slope left of the passage's pool (SLOPE: hole1.png) and the
+// woodlice's tunnel from the crest under that pool (TUNNEL: hole2.png) — each a closed burrow on its own, `w` × `h` px,
 // ringed by its rim of earth: drawn `scale` world px a picture px, its
 // point `mouth` on its mouth (the floor's top there) — so the floor's top
 // runs across its end, cut open there as a mouth. Its hollow is read off
@@ -117,10 +119,12 @@ const WORM_NETS = [
 // laid a point every HOLE_ART.step px — the walls the woodlice crawl
 // along (the layers panel's red line: innerEdges) and the only bore of it
 // to the roots behind it (shadePitBores, showInBores; its rim is soil).
-// The slope's way (artDen) runs from its mouth over its lower lip and
-// down its lower wall (the one by `floor`, picture px) to its chamber's
-// bottom (`end`): a woodlouse on it lies on that wall, its back to the
-// hollow, in and out alike (one `climbs` span all along it, `whole`).
+// The slope's and the tunnel's ways (artDen) run from their mouths over
+// their lower lips and down their lower walls (the one by `floor`,
+// picture px) to `end` (the slope's chamber's bottom, the tunnel's far
+// end out of the world): a woodlouse there lies on that wall, its back
+// to the hollow, in and out alike (one `climbs` span all along it,
+// `whole`); a newt goes down the bore's middle (midWay).
 // The pit's way runs along its floor as painted — the woodlice crawl along
 // its hollow's lower edge, never across it from wall to wall, and fall
 // where it falls away: from its mouth straight down onto its short
@@ -142,12 +146,15 @@ const WORM_NETS = [
 const HOLE_ART = { alpha: 128, grid: 2, smooth: 4, step: 6 }
 const ARTS = {
   PIT: { picture: 'pit', w: 1448, h: 1086, mouth: [190, 240], scale: 0.38, rim: 36, ledge: [820, 527], end: [880, 884], floor: null },
-  SLOPE: { picture: 'slope', w: 1122, h: 1402, mouth: [865, 190], scale: 0.38, rim: 26, ledge: null, end: [310, 1280], floor: [770, 600] }
+  SLOPE: { picture: 'slope', w: 1122, h: 1402, mouth: [865, 190], scale: 0.38, rim: 26, ledge: null, end: [310, 1280], floor: [770, 600] },
+  TUNNEL: { picture: 'tunnel', w: 1086, h: 1448, mouth: [175, 425], scale: 0.38, rim: 24, ledge: null, end: [1020, 980], floor: [700, 1110] }
 }
 const LEDGE_OUT = 8
 const DROP_LIE = 6
 const DEN_STEP = 3
 const WALL_PROBE = 4
+const MID_CAP = 1.2
+const MID_SMOOTH = 6
 const EDGE_UNDER = 2
 const PITS = [
   {
@@ -164,9 +171,7 @@ const LOUSE_HOLES = [
   { floor: 'passage', x: 1010, side: 1 },
   { floor: 'passage', x: 1150, side: -1 },
   { floor: 'passage', x: 1645, side: -1 },
-  { floor: 'passage', x: 3960, side: -1, art: ARTS.SLOPE },
-  { floor: 'passage', x: 4090, side: 1 },
-  { floor: 'passage', x: 4128, side: 1, legs: [[18, 26], [26, 62], [42, 66], [56, 34], [70, 8], [70, -14], [60, -20]], shape: { bend: 44 }, tunnel: true }
+  { floor: 'passage', x: 4100, side: 1, tunnel: true, art: ARTS.TUNNEL }
 ]
 const TRACE = { dx: [-1, -1, 0, 1, 1, 1, 0, -1], dy: [0, -1, -1, -1, 0, 1, 1, 1], diag: Math.SQRT2, most: 100000 }
 const PIT_SEED_AT = 50
@@ -189,11 +194,12 @@ const NEWT_BURROWS = [
   },
   {
     floor: 'passage',
+    art: ARTS.SLOPE,
     shape: { wall: 13, room: [32, 18] },
     mouths: [
-      { x: 3560, side: -1, legs: [[18, 44], [12, 58], [24, 52], [34, 24]] }
+      { x: 3960, side: -1 }
     ]
-  },
+  }
 ]
 const DEN = {
   [HOLE_KIND.LOUSE]: { half: 9, wall: 9.5, legs: [[16, 25], [34, 7]], room: [19, 17], bend: 16 },
@@ -517,6 +523,18 @@ export function stopAt(hole, s) {
  */
 export function isFalling(hole, s) {
   return hole.drops.some(([a, b]) => s > a && s < b)
+}
+
+/**
+ * Where a ball falling at `s` px down a way may roll on to at least: the
+ * foot of the fall it is in (there; out of the falls, `s` itself).
+ * @param {Object} hole - A burrow
+ * @param {number} s - Px down its way
+ * @returns {number} Px down its way
+ */
+export function fallEnd(hole, s) {
+  const fall = hole.drops.find(([a, b]) => s > a && s < b)
+  return fall ? fall[1] : s
 }
 
 /**
@@ -898,15 +916,15 @@ function pitHole() {
 //
 // A painted way (see ARTS): from its mouth down onto its shaft's floor,
 // along its floor to its ledge, off that down onto the pocket's bottom,
-// along that to its chamber (the slope's: over its lip and down its wall
-// to its chamber: slopeDen) — laid a point every DEN_STEP px; a
+// along that to its chamber (the slope's, the tunnel's: over its lip and
+// down its wall: wallDen) — laid a point every DEN_STEP px; a
 // woodlouse's floor all along it (floorOff: 0 on the floor's line,
 // DROP_LIE where it falls), its falls (`drops`) and the walls climbed up
 // by them (`climbs`), its chamber (`at`).
 //
 function artDen(hole) {
   const spec = hole.art.spec
-  if (!spec.ledge) return slopeDen(hole)
+  if (!spec.ledge) return wallDen(hole)
   const ring = hole.art.ring
   const mouth = { x: hole.x, y: hole.y }
   const shaft = dropOnto(ring, mouth)
@@ -924,20 +942,87 @@ function artDen(hole) {
   hole.climbs = [climbOf(ring, drops[0], mouth, nearestOn(ring, mouth), shaft), climbOf(ring, drops[1], ring[ledge], ledge, bottom)]
 }
 //
-// The slope's way (see ARTS.SLOPE): from its mouth onto the wall by
-// `floor` where it comes up to the floor's top (its lip: the red line's
-// end on that side; the longest stretch of it under the top), down that
-// wall to its chamber's bottom — one wall all along it (`climbs`: whole).
+// A painted way along one wall (see ARTS: the slope's, the tunnel's):
+// from its mouth onto the wall by `floor` where it comes up to the
+// floor's top (its lip: the red line's end on that side; the longest
+// stretch of it under the top), down that wall to `end` — one wall all
+// along it (`climbs`: whole; the woodlice keep to it) —, its way down the
+// bore's middle over that wall (midWay: a newt's), its floor how far
+// under it the nearest wall lies.
 //
-function slopeDen(hole) {
+function wallDen(hole) {
   const spec = hole.art.spec
-  const run = underTop(hole.art.ring, Habitat.get()[hole.floor]).reduce((a, b) => (b.length > a.length ? b : a))
+  const ring = hole.art.ring
+  const run = underTop(ring, Habitat.get()[hole.floor]).reduce((a, b) => (b.length > a.length ? b : a))
   const end = nearestOn(run, artPoint(spec, hole.x, hole.y, spec.end))
   const floor = nearestOn(run, artPoint(spec, hole.x, hole.y, spec.floor))
-  const wall = floor < end ? run.slice(0, end + 1) : run.slice(end).reverse()
-  layDen(hole, [{ pts: [{ x: hole.x, y: hole.y }, ...wall], drop: false }])
-  const den = hole.den
-  hole.climbs = [{ a: 0, b: den.len, way: den, side: sideOf(hole.art.ring, den.xs, den.ys), whole: true }]
+  const mouth = { x: hole.x, y: hole.y }
+  const wall = laidEvery([mouth, ...(floor < end ? run.slice(0, end + 1) : run.slice(end).reverse())])
+  const side = sideOf(ring, wall.xs, wall.ys)
+  layDen(hole, [{ pts: [mouth, ...midWay(ring, wall, side)], drop: false }])
+  hole.floorOff = Float32Array.from(hole.den.xs, (x, i) => nearestOff(ring, x, hole.den.ys[i]))
+  hole.climbs = [{ a: 0, b: hole.den.len, way: measured(wall), side, whole: true }]
+}
+//
+// The way down a bore's middle over its wall (see wallDen): from each of
+// the wall's points across the bore along its normal (the hollow's
+// `side`) to the wall over it, half way — the bore's width taken at
+// MID_CAP times its median at the most (in a chamber, at a closed end) —,
+// eased over MID_SMOOTH points either way.
+//
+function midWay(ring, wall, side) {
+  const spans = []
+  for (let n = 1; n < wall.xs.length; n++) {
+    const tx = wall.xs[n - 1] - wall.xs[n]
+    const ty = wall.ys[n - 1] - wall.ys[n]
+    const long = Math.hypot(tx, ty) || 1
+    const nx = -ty / long * side
+    const ny = tx / long * side
+    const hit = rayHit(ring, wall.xs[n] + nx * WALL_PROBE, wall.ys[n] + ny * WALL_PROBE, nx, ny)
+    spans.push({ x: wall.xs[n], y: wall.ys[n], nx, ny, t: hit ? hit.t + WALL_PROBE : 0 })
+  }
+  const widths = spans.map(p => p.t).sort((a, b) => a - b)
+  const most = widths[Math.floor(widths.length * HALF)] * MID_CAP
+  const mids = spans.map(p => ({ x: p.x + p.nx * Math.min(p.t, most) * HALF, y: p.y + p.ny * Math.min(p.t, most) * HALF }))
+  return mids.map((_, n) => meanOf(mids, Math.max(0, n - MID_SMOOTH), Math.min(mids.length - 1, n + MID_SMOOTH)))
+}
+function meanOf(pts, from, to) {
+  let x = 0
+  let y = 0
+  for (let n = from; n <= to; n++) {
+    x += pts[n].x
+    y += pts[n].y
+  }
+  return { x: x / (to - from + 1), y: y / (to - from + 1) }
+}
+//
+// How far a point lies from a ring's nearest point.
+//
+function nearestOff(ring, x, y) {
+  let best = Infinity
+  for (const p of ring) best = Math.min(best, Math.hypot(p.x - x, p.y - y))
+  return best
+}
+//
+// A line through points laid a point every DEN_STEP px (its last point
+// too).
+//
+function laidEvery(pts) {
+  const xs = []
+  const ys = []
+  let left = 0
+  for (let n = 1; n < pts.length; n++) {
+    const long = Math.hypot(pts[n].x - pts[n - 1].x, pts[n].y - pts[n - 1].y)
+    for (; left <= long; left += DEN_STEP) {
+      xs.push(pts[n - 1].x + (pts[n].x - pts[n - 1].x) * left / (long || 1))
+      ys.push(pts[n - 1].y + (pts[n].y - pts[n - 1].y) * left / (long || 1))
+    }
+    left -= long
+  }
+  const last = pts[pts.length - 1]
+  xs.push(last.x)
+  ys.push(last.y)
+  return { xs: Float32Array.from(xs), ys: Float32Array.from(ys) }
 }
 //
 // A painted way laid out of its pieces (see artDen): its points, its
@@ -977,21 +1062,8 @@ function layDen(hole, pieces) {
 // first); the hollow's side of it (`side`: sideOf).
 //
 function climbOf(ring, [a, b], top, topI, foot) {
-  const pts = [top, ...shorterRun(ring, topI, foot.i), foot.p]
-  const xs = []
-  const ys = []
-  let left = 0
-  for (let n = 1; n < pts.length; n++) {
-    const long = Math.hypot(pts[n].x - pts[n - 1].x, pts[n].y - pts[n - 1].y)
-    for (; left <= long; left += DEN_STEP) {
-      xs.push(pts[n - 1].x + (pts[n].x - pts[n - 1].x) * left / (long || 1))
-      ys.push(pts[n - 1].y + (pts[n].y - pts[n - 1].y) * left / (long || 1))
-    }
-    left -= long
-  }
-  xs.push(foot.p.x)
-  ys.push(foot.p.y)
-  return { a, b, way: measured({ xs: Float32Array.from(xs), ys: Float32Array.from(ys) }), side: sideOf(ring, xs, ys), whole: false }
+  const way = laidEvery([top, ...shorterRun(ring, topI, foot.i), foot.p])
+  return { a, b, way: measured(way), side: sideOf(ring, way.xs, way.ys), whole: false }
 }
 //
 // The hollow's side of a line along a ring's wall, listed from its top

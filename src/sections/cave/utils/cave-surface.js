@@ -40,6 +40,7 @@ const SMOOTH = 7
 const COARSE_SMOOTH = 18
 const SMOOTH_PASSES = 2
 const TANGENT_SPAN = 4
+const PERCH_STEP = 3
 const NORMAL_PROBE = 5
 const WALL_MARGIN = 6
 const WATER_MARGIN = 8
@@ -274,6 +275,27 @@ export function raycastIn(m, x, y, dx, dy, maxDist) {
  */
 export function isSoilIn(m, x, y) {
   return isSolidIn(m, x, y)
+}
+
+/**
+ * A run over something not of the soil (a dead stalk-eye: grasshoppers
+ * land on it) through points with their outward normals: laid a point
+ * every PERCH_STEP px (its normals eased between), its tangents at right
+ * angles to them, a `box` round it — open, as a crawl run.
+ * @param {Array<{x: number, y: number, nx: number, ny: number}>} pts - Its points, in turn
+ * @returns {{pts: Array<Object>, s: Float32Array, len: number, closed: boolean, box: {x1: number, y1: number, x2: number, y2: number}}}
+ */
+export function openRunOf(pts) {
+  const laid = []
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1]
+    const b = pts[i]
+    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / PERCH_STEP))
+    for (let j = 0; j < n; j++) laid.push(perchPoint(a, b, j / n))
+  }
+  laid.push(perchPoint(pts[pts.length - 2], pts[pts.length - 1], 1))
+  const box = { x1: Math.min(...laid.map(p => p.x)), y1: Math.min(...laid.map(p => p.y)), x2: Math.max(...laid.map(p => p.x)), y2: Math.max(...laid.map(p => p.y)) }
+  return { ...runOf(laid, false), box }
 }
 
 /**
@@ -602,6 +624,17 @@ function runOf(pts, closed) {
     s[i] = s[i - 1] + Math.hypot(b.x - a.x, b.y - a.y)
   }
   return { pts: closed ? [...pts, pts[0]] : pts, s, len: s[s.length - 1], closed }
+}
+//
+// A perch run's point `u` of the way from a to b (see openRunOf): its
+// normal eased between theirs, its tangent at right angles to it.
+//
+function perchPoint(a, b, u) {
+  const p = { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, nx: 0, ny: 0, tx: 0, ty: 0 }
+  setUnit(p, 'nx', 'ny', a.nx + (b.nx - a.nx) * u, a.ny + (b.ny - a.ny) * u)
+  p.tx = -p.ny
+  p.ty = p.nx
+  return p
 }
 function setUnit(o, kx, ky, x, y) {
   const len = Math.hypot(x, y) || 1

@@ -97,8 +97,10 @@ const TUNNEL_EVERY = 8
 // (Woodlouse.crunches: onGnaw, at its mouth) and chews at them at every
 // dip of its head (Woodlouse.chews: onChew). Over the last PIT_THROES s
 // of the gnawing the eye is dying (isPitDying: it convulses). Once begun,
-// the gnawing goes on with its mouths open again, till the eye is dead;
-// stopped (none of them left in it), what is gnawed stays gnawed.
+// the gnawing goes on with its mouths open again — and on past the roots
+// gnawed through, its pain and throes over, while the eye withers — till
+// the eye stands still (setPitStill); stopped (none of them left in it),
+// what is gnawed stays gnawed.
 //
 const GNAW = 8
 const PIT_THROES = 2
@@ -421,7 +423,7 @@ export function create(cfg) {
     tunnels: [],
     penAlarmUntil: -Infinity,
     spurned: new Map(),
-    pit: { holes: burrows.holes.flatMap((hole, i) => (hole.pit ? [i] : [])), gnawed: cfg.pitGnawed ? 1 : 0, gnawing: false, biting: false, pain: 0, dying: false, touches: null, biteIn: BITE_EVERY, mouth: { x: 0, y: 0 } },
+    pit: { holes: burrows.holes.flatMap((hole, i) => (hole.pit ? [i] : [])), gnawed: cfg.pitGnawed ? 1 : 0, still: Boolean(cfg.pitGnawed), gnawing: false, biting: false, pain: 0, dying: false, touches: null, biteIn: BITE_EVERY, mouth: { x: 0, y: 0 } },
     onGnawed: cfg.onGnawed ?? null,
     onBite: cfg.onBite ?? null,
     onGnaw: cfg.onGnaw ?? null,
@@ -466,7 +468,7 @@ export function keep(inst) {
   return {
     aphids: inst.aphids.filter(aphid => aphid.live).map(aphid => ({ host: aphid.host, at: aphid.at })),
     worms: inst.worms.filter(worm => worm.live).map(worm => ({ net: worm.index, at: wormPoint(worm) })),
-    lice: inst.lice.filter(louse => louse.live).map(louse => ({ floor: louse.floor, x: Math.round(louse.x), dir: louse.dir, den: louse.den, pen: Layout.LOUSE_PENS.indexOf(louse.pen) })),
+    lice: inst.lice.filter(louse => louse.live && !Woodlouse.isDoomed(louse)).map(louse => ({ floor: louse.floor, x: Math.round(louse.x), dir: louse.dir, den: louse.den, pen: Layout.LOUSE_PENS.indexOf(louse.pen) })),
     newts: inst.newts.filter(newt => newt.live).map(newt => ({ floor: newt.floor, x: Math.round(newt.x), dir: newt.dir, den: newt.den, pen: Boolean(newt.pen) }))
   }
 }
@@ -665,6 +667,16 @@ export function setPitRoot(inst, root) {
     }
     inst.holes[i].gnawS = best <= ROOT_REACH ? bestS : null
   })
+}
+
+/**
+ * Whether the pit's stalk-eye has withered still (the woodlice gnaw on at
+ * its roots till then: see GNAW).
+ * @param {Object} inst - The world
+ * @param {boolean} still - It stands still, dead
+ */
+export function setPitStill(inst, still) {
+  inst.pit.still = still
 }
 
 /**
@@ -1704,7 +1716,7 @@ function gnawPit(inst, dt) {
   if (!pit.holes.length) return
   let inside = 0
   for (let i = 0; i < inst.lice.length; i++) inst.lice[i].live && isInPit(inst, inst.lice[i]) && inside++
-  pit.gnawing = inside > 0 && pit.gnawed < 1 && (pit.gnawed > 0 || pit.holes.every(i => inst.holes[i].plug || inst.holes[i].blocked))
+  pit.gnawing = inside > 0 && !pit.still && (pit.gnawed > 0 || pit.holes.every(i => inst.holes[i].plug || inst.holes[i].blocked))
   let biters = 0
   let workers = 0
   for (let i = 0; i < inst.lice.length; i++) {
@@ -1717,8 +1729,8 @@ function gnawPit(inst, dt) {
     Woodlouse.chews(louse) && inst.onChew && (Woodlouse.biteSpot(louse, pit.mouth), inst.onChew(pit.mouth.x, pit.mouth.y))
   }
   pit.biting = pit.gnawing && workers > 0
-  pit.pain = pit.biting ? 1 : 0
-  pit.dying = pit.biting && pit.gnawed >= 1 - PIT_THROES / GNAW
+  pit.pain = pit.biting && pit.gnawed < 1 ? 1 : 0
+  pit.dying = pit.biting && pit.gnawed >= 1 - PIT_THROES / GNAW && pit.gnawed < 1
   if (!pit.biting) return
   pit.gnawed = Math.min(1, pit.gnawed + dt / GNAW)
   pit.biteIn -= dt * biters

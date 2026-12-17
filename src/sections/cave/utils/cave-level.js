@@ -1178,6 +1178,7 @@ function build(k) {
     lakeSkip: 0,
     lakeLag: 0,
     hoppers: [],
+    hopperPerches: [],
     hopperPrey: [],
     hopperAt: { x: 0, y: 0 },
     flies: [],
@@ -1524,7 +1525,7 @@ function createJumpers(inst) {
 function newHopper(inst, i) {
   const spot = inst.hopperHomes[i % inst.hopperHomes.length]
   const off = i < inst.hopperHomes.length ? 0 : (Math.random() * 2 - 1) * JUMPER_SPREAD
-  return Hopper.create({ k: inst.k, parts: inst.jumperParts, x: spot.x + off, y: spot.y, top: Layout.JUMPER_TOP, onJump: (x, y) => onHopperJump(inst, x, y), onLand: (x, y, speed) => onHopperLand(inst, x, y, speed) })
+  return Hopper.create({ k: inst.k, parts: inst.jumperParts, x: spot.x + off, y: spot.y, top: Layout.JUMPER_TOP, perches: inst.hopperPerches, onJump: (x, y) => onHopperJump(inst, x, y), onLand: (x, y, speed) => onHopperLand(inst, x, y, speed) })
 }
 //
 // A grasshopper springs off: a light, soft push-off, as loud as it is
@@ -2573,10 +2574,12 @@ function rockGlowPool(inst, louse, inside) {
 // gnawing to kill it) it is in its throes
 // (Eco.isPitDying, StalkEye.convulse); once its root is gnawed
 // through it withers (with its roots) over PIT_WITHER s, a dry sigh as it
-// begins (WITHER_HEAR px heard); kept gnawed through, it is withered
-// already.
+// begins (WITHER_HEAR px heard), the woodlice gnawing on till it stands
+// still (Eco.setPitStill); kept gnawed through, it is withered already.
 //
 function witherPit(inst) {
+  Eco.setPitStill(inst.eco, inst.pitWither >= 1)
+  inst.pitWither >= 1 && !inst.hopperPerches.length && perchOnPitEye(inst)
   StalkEye.suffer(inst.stalkEyes[inst.pitEye], Eco.pitPain(inst.eco))
   StalkEye.convulse(inst.stalkEyes[inst.pitEye], Eco.isPitDying(inst.eco))
   if (Eco.pitGnawed(inst.eco) < 1 || inst.pitWither >= 1) return
@@ -2586,6 +2589,14 @@ function witherPit(inst) {
     CaveSound.playWither(inst.caveSound, CaveSound.nearOf(heroFocus(inst), root.x, root.y, WITHER_HEAR))
   }
   dryPit(inst, Math.min(1, inst.pitWither + inst.k.dt() / PIT_WITHER))
+}
+//
+// The pit's stalk-eye withered and still: a perch for the grasshoppers
+// (StalkEye.perchOf; none till it stands still).
+//
+function perchOnPitEye(inst) {
+  const pts = StalkEye.perchOf(inst.stalkEyes[inst.pitEye])
+  pts && inst.hopperPerches.push(Surface.openRunOf(pts))
 }
 function dryPit(inst, share) {
   inst.pitWither = share

@@ -302,8 +302,9 @@ export function openOf(name) {
  * @param {number} [scale=1] - Its size, of its own
  * @param {boolean} [far=false] - Tinted as a part on the animal's far side
  * @param {number} [long=1] - Drawn that much longer along its own width (as a strip squeezes its picture along it)
+ * @param {Object} [tint] - A colour its picture is multiplied by (a dried woodlouse's), over the far side's
  */
-export function drawPart(k, part, x, y, angle, mirrored, opacity = 1, scale = 1, far = false, long = 1) {
+export function drawPart(k, part, x, y, angle, mirrored, opacity = 1, scale = 1, far = false, long = 1, tint = undefined) {
   const own = bakedFor.get(k)
   k.drawSprite({
     sprite: SPRITE,
@@ -315,7 +316,7 @@ export function drawPart(k, part, x, y, angle, mirrored, opacity = 1, scale = 1,
     anchor: (mirrored ? part.anchorMirrored : part.anchor) ?? CENTER,
     angle: angle * DEG,
     flipX: mirrored,
-    color: far ? own.far : undefined
+    color: tint ?? (far ? own.far : undefined)
   })
 }
 
@@ -364,10 +365,11 @@ export function pushTurn(k, x, y, w, dx = 0) {
  * @param {boolean} far - Tinted as a limb on the far side
  * @param {number} [opacity=1]
  * @param {number} [scale=1] - Its size, of its own
+ * @param {Object} [tint] - A colour its picture is multiplied by (see drawPart)
  */
-export function drawLimb(k, part, x1, y1, x2, y2, mirrored, far, opacity = 1, scale = 1) {
+export function drawLimb(k, part, x1, y1, x2, y2, mirrored, far, opacity = 1, scale = 1, tint = undefined) {
   const way = Math.atan2(y2 - y1, x2 - x1)
-  drawPart(k, part, x1, y1, way - (mirrored ? Math.PI - part.axis : part.axis), mirrored, opacity, scale, far)
+  drawPart(k, part, x1, y1, way - (mirrored ? Math.PI - part.axis : part.axis), mirrored, opacity, scale, far, 1, tint)
 }
 
 /**
@@ -386,15 +388,16 @@ export function drawLimb(k, part, x1, y1, x2, y2, mirrored, far, opacity = 1, sc
  * @param {number} [opacity=1]
  * @param {number} [scale=1] - Its size, of its own
  * @param {Object|null} [hand=null] - Its hand's part (none: a leg that ends at its shin)
+ * @param {Object} [tint] - A colour its pictures are multiplied by (see drawPart)
  */
-export function drawLooseLeg(k, thigh, shin, x, y, way, bend, mirrored, opacity = 1, scale = 1, hand = null) {
+export function drawLooseLeg(k, thigh, shin, x, y, way, bend, mirrored, opacity = 1, scale = 1, hand = null, tint = undefined) {
   const kx = x + Math.cos(way) * thigh.len * scale
   const ky = y + Math.sin(way) * thigh.len * scale
   const fx = kx + Math.cos(way + bend) * shin.len * scale
   const fy = ky + Math.sin(way + bend) * shin.len * scale
-  drawLimb(k, thigh, x, y, kx, ky, mirrored, false, opacity, scale)
-  drawLimb(k, shin, kx, ky, fx, fy, mirrored, false, opacity, scale)
-  hand && drawPart(k, hand, fx, fy, way + bend, mirrored, opacity, scale)
+  drawLimb(k, thigh, x, y, kx, ky, mirrored, false, opacity, scale, tint)
+  drawLimb(k, shin, kx, ky, fx, fy, mirrored, false, opacity, scale, tint)
+  hand && drawPart(k, hand, fx, fy, way + bend, mirrored, opacity, scale, false, 1, tint)
 }
 
 /**
@@ -464,8 +467,9 @@ function tatter(k, torn, color, x, y, nx, ny, tx, ty, at, wide, out, lean, opaci
  * @param {number} [tornTail=0] - How deep its tail end is torn ragged (px; 0: whole) — with one side for the whole strip
  * @param {number} [tornHead=0] - How deep its head end is
  * @param {number} [seed=0] - The bite's own (its teeth)
+ * @param {Object} [tint] - A colour its picture is multiplied by (see drawPart; not with `shade`)
  */
-export function drawStrip(k, part, xs, ys, count, side, girth = null, opacity = 1, uTo = 1, shade = null, uFrom = 0, tornTail = 0, tornHead = 0, seed = 0) {
+export function drawStrip(k, part, xs, ys, count, side, girth = null, opacity = 1, uTo = 1, shade = null, uFrom = 0, tornTail = 0, tornHead = 0, seed = 0, tint = undefined) {
   const own = bakedFor.get(k)
   own.uFrom = uFrom
   const frame = k.getSprite(SPRITE)?.data?.frames?.[0]
@@ -481,7 +485,7 @@ export function drawStrip(k, part, xs, ys, count, side, girth = null, opacity = 
   const crosses = own.pts.length
   typeof side === 'number' && tornTail > 0 && addTeeth(own, xs, ys, count, 0, tornTail, seed)
   typeof side === 'number' && tornHead > 0 && addTeeth(own, xs, ys, count, crosses - 2, tornHead, seed + 1)
-  k.drawPolygon({ pts: own.pts, uv: own.uv, indices: own.idx, tex: frame.tex, opacity, colors: shade ? own.colors : undefined })
+  k.drawPolygon({ pts: own.pts, uv: own.uv, indices: own.idx, tex: frame.tex, opacity, colors: shade ? own.colors : undefined, color: tint })
 }
 //
 // A torn end's teeth (see TEETH): on the end cross at `cross` (0: the

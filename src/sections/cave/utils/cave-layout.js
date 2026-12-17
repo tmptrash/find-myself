@@ -331,7 +331,7 @@ const DEPTHS_FLOOR_Y = 2796
 // (DEPTHS_MEET_Y at the floor's end and on up under the slab's mass): no
 // square corner where the two meet.
 //
-export const PIT = { on: 'depths', x1: 1770, x: 1880, x2: 2270 }
+export const PIT = { on: 'depths', x1: 1730, x: 1880, x2: 2270 }
 //
 // The depths' right wall (the corridor slab's face there): its face lies
 // between x1 and x2 at any height a body over the depths' floor stands at
@@ -537,14 +537,15 @@ export const LOUSE_PENS = [
   { on: 'passage', x1: 3900, x2: POCKET_POOL.x1 - 10, count: 5, every: 4 }
 ]
 //
-// The blind newt's pen in the chamber right of its stalk-eye, round the
-// mouth of the burrow going down under the floor there (cave-burrow.js):
+// The blind newt's pen in the chamber right of its stalk-eye, up to the
+// mouth of the burrow going down under the slope there (cave-burrow.js:
+// painted, hole1.png):
 // `count` newts live there, never go past its ends, never climb, often
 // hide down that burrow — kept for them alone — and come out at the hero
 // the moment he steps into it, or runs or jumps by it (cave-eco.js
 // PEN_HEAR; cave-newt.js keepWithin).
 //
-export const NEWT_PEN = { on: 'passage', x1: 3260, x2: 3860, count: 1 }
+export const NEWT_PEN = { on: 'passage', x1: 3260, x2: 4000, count: 1 }
 //
 // Where the aphids live (cave-eco.js: a newcomer grows on a plant only
 // here): the chamber right of its stalk-eye — on the chamber's own floor (`on`: the depths' dark hall lies under it, the

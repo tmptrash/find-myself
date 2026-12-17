@@ -154,10 +154,9 @@ const JUMPER_SPREAD = 60
 // walk's worth a second aloft: Mud.wipe); once it lures them less than
 // FLY_HOLD they drop him. His body for the soil they keep him out of:
 // FLY_BODY (px either side of his middle, up to his head, down to his
-// feet). Set down on the ground they stay on him (`riders`) till he jumps
-// (rising faster than JUMP_SHAKE px/s: they start off him in fright) or
-// his mud lures them less than FLY_HOLD (they leave him); muddy, they may
-// come back for him again as they came before. Clean (or nearly), he
+// feet). The moment his feet touch a platform's top they let him go and
+// fly off him — as they do once his mud lures them less than FLY_HOLD;
+// muddy, they may come back for him again as they came before. Clean (or nearly), he
 // draws none. Near the view (SEEN_PAD px round it) the grasshoppers and
 // the flies live in full; farther out cheaply (see their modules), the
 // flies there no fear of one another. They never fly through the hero:
@@ -193,7 +192,6 @@ const FLY_WIPE = 0.45
 const FLY_WEAR = 20
 const FLY_HOLD = 0.06
 const FLY_BODY = { half: 11, up: 28, down: Layout.HERO_FEET_DY - 1 }
-const JUMP_SHAKE = 60
 const FEET_AT = [-1, 0, 1]
 //
 // Over the guarding stalk-eye (Layout.GUARD_SKY) the flies throw him down
@@ -239,6 +237,14 @@ const LAKE_DT_MOST = 0.06
 const PERCH_STEP = 14
 const PERCH_CAP = [-0.15, 0, 0.15]
 const STONE_LEAP = 40
+//
+// The depths' stone moving faster than STONE_SCARE px/s scares what lives
+// ahead of it: the grasshoppers and the runners near its front
+// (STONE_SCARE_UP px over its foot) flee, the woodlice curl up and their
+// balls are pushed on before it (Eco.stoneMoves).
+//
+const STONE_SCARE = 8
+const STONE_SCARE_UP = 30
 //
 // Pushing the depths' stone the hero trudges: his pace (speed and gait,
 // Hero.setPace) eases to PUSH_PACE of his own at PUSH_PACE_EASE per s, and
@@ -571,9 +577,13 @@ const HERO_BITTEN = BittenHero.SEC
 // straight down): along its body (Runner.axisOf), pressing it in by
 // RUNNER_SQUEEZE, held as a newt is — its eye RUNNER_EYE_UP px higher
 // over it, so as not to hide it —, then let go to bolt (Runner.uncoil).
+// Round a grasshopper (alive, about) HOPPER_COIL_HALF px either way of its
+// middle, HOPPER_COIL_R px round, pressing nothing in — kicking and
+// beating its wings in it (Hopper.coil) —, held HOPPER_HOLD s, then let
+// go to fly off (Hopper.uncoil).
 //
 const COIL_HERO = 'hero'
-const PREY_KIND = { HERO: 'hero', LOUSE: 'louse', RUNNER: 'runner', NEWT: 'newt' }
+const PREY_KIND = { HERO: 'hero', LOUSE: 'louse', RUNNER: 'runner', HOPPER: 'hopper', NEWT: 'newt' }
 const NEWT_COIL_HALF = 22
 const NEWT_SQUEEZE = 0.15
 const LOUSE_COIL_HALF = 9
@@ -582,6 +592,9 @@ const ROLL_BELOW = 80
 const RUNNER_UPRIGHT = 0.7
 const RUNNER_SQUEEZE = 0.12
 const RUNNER_EYE_UP = 22
+const HOPPER_COIL_HALF = 12
+const HOPPER_COIL_R = 8
+const HOPPER_HOLD = 1.6
 const HERO_COIL_DY = 3
 const HERO_COIL_HALF = 15
 const HERO_COIL_R = 16.5
@@ -1090,7 +1103,6 @@ function build(k) {
     mudX: 0,
     mudY: 0,
     lift: FlyLift.create(),
-    riders: [],
     flyWant: { x: 0, y: 0 },
     drown: null,
     drownLook: null,
@@ -1591,7 +1603,7 @@ function updateJumpers(inst) {
   const body = FlyLift.isOn(inst.lift) ? null : heroBody(inst, hero)
   for (let i = 0; i < inst.flies.length; i++) Fly.onUpdate(inst.flies[i], dt, inst.flyThreats, count, nearView(view, inst.flies[i]), body, bait, lure)
   bait?.full && liftHero(inst, hero)
-  FlyLift.isOn(inst.lift) ? flyHero(inst, dt) : rideHero(inst)
+  FlyLift.isOn(inst.lift) && flyHero(inst, dt)
   TouchControls.setFlight(FlyLift.isOn(inst.lift))
   updateWingSounds(inst)
 }
@@ -1624,7 +1636,7 @@ function fitsDream(inst, at) {
 // for him all the same), not carried nor ridden by them already.
 //
 function drawsFlies(inst, hero) {
-  if (!hero || !Mud.isBait(inst.mud) || FlyLift.isOn(inst.lift) || inst.riders.length || !shows(inst, Layers.LAYER.FLIES)) return false
+  if (!hero || !Mud.isBait(inst.mud) || FlyLift.isOn(inst.lift) || !shows(inst, Layers.LAYER.FLIES)) return false
   return !Pool.holds(inst.pool, hero.x, hero.y)
 }
 //
@@ -1680,8 +1692,7 @@ function flyHero(inst, dt) {
   const y = at.y
   const step = FlyLift.steer(inst.lift, dt, flyWant(inst), bodyInSoil, feetInSoil)
   Mud.wipe(inst.mud, Math.hypot(at.x - x, at.y - y) * FLY_WIPE + FLY_WEAR * dt, false)
-  if (step.landed) setDown(inst, true)
-  else if (Mud.lureShare(inst.mud) < FLY_HOLD) setDown(inst, false)
+  if (step.landed || Mud.lureShare(inst.mud) < FLY_HOLD) setDown(inst)
 }
 //
 // Whether the flies have carried him into the air over the guarding
@@ -1702,7 +1713,7 @@ function overGuard(inst, at) {
 // to its side.
 //
 function dropOnGuard(inst) {
-  setDown(inst, false)
+  setDown(inst)
   const eye = inst.stalkEyes[inst.guard]
   const hero = inst.heroInst
   const char = hero?.character
@@ -1759,14 +1770,13 @@ function feetInSoil(x, y) {
   })
 }
 //
-// Set down (on the ground, `riding`: the flies staying on him; else
-// dropped where he is, the flies flying off): his weight and his control
-// back.
+// Set down (on the ground, or dropped where he is): the flies fly off
+// him; his weight and his control back.
 //
-function setDown(inst, riding) {
+function setDown(inst) {
   const flies = FlyLift.fliesOf(inst.lift)
   FlyLift.release(inst.lift)
-  riding ? (inst.riders = flies) : flies.forEach(Fly.release)
+  flies.forEach(Fly.release)
   const h = inst.heroInst
   const char = h?.character
   if (!char?.exists?.()) return
@@ -1783,25 +1793,7 @@ function setDown(inst, riding) {
 // held the next one where he had died).
 //
 function dropLift(inst) {
-  FlyLift.isOn(inst.lift) && setDown(inst, false)
-}
-//
-// The flies riding him on the ground (see JUMP_SHAKE): where he is, they
-// are; a jump of his shakes them off, and so does his mud worn too thin
-// for them (or his death).
-//
-function rideHero(inst) {
-  if (!inst.riders.length) return
-  const char = inst.heroInst?.character
-  const alive = !inst.dead && !inst.drown && Boolean(char?.exists?.())
-  if (alive) {
-    const at = FlyLift.anchorOf(inst.lift)
-    at.x = Math.round(char.pos.x)
-    at.y = Math.round(char.pos.y)
-  }
-  if (alive && (char.vel?.y ?? 0) > -JUMP_SHAKE && Mud.lureShare(inst.mud) >= FLY_HOLD) return
-  inst.riders.forEach(Fly.release)
-  inst.riders = []
+  FlyLift.isOn(inst.lift) && setDown(inst)
 }
 //
 // The pool's mud on him (cave-mud.js): in its water, muddy as high on him
@@ -2118,7 +2110,9 @@ function stalkEyePrey(inst, x, y, r) {
   const heroD = hero ? Math.hypot(hero.x - x, hero.y - y) : Infinity
   const runner = runnerNear(inst, x, y, Math.min(r, heroD))
   const near = runner ? Math.hypot(runner.pos.x - x, runner.pos.y - y) : Math.min(r, heroD)
-  return Eco.preyNear(inst.eco, x, y, near) ?? runner ?? (heroD <= r ? COIL_HERO : null)
+  const hopper = hopperNear(inst, x, y, near)
+  const nearest = hopper ? Math.hypot(hopper.x - x, hopper.y - y) : near
+  return Eco.preyNear(inst.eco, x, y, nearest) ?? hopper ?? runner ?? (heroD <= r ? COIL_HERO : null)
 }
 //
 // Whether the woodlice in the pit have begun to gnaw its stalk-eye's
@@ -2144,6 +2138,20 @@ function runnerNear(inst, x, y, r) {
   return best
 }
 //
+// The nearest live grasshopper about within r px of a point, while the
+// layers panel shows them (null: none).
+//
+function hopperNear(inst, x, y, r) {
+  let best = null
+  let near = r
+  for (let i = 0; i < inst.hoppers.length && shows(inst, Layers.LAYER.HOPPERS); i++) {
+    const hopper = inst.hoppers[i]
+    const d = Math.hypot(hopper.x - x, hopper.y - y)
+    isLiveHopper(hopper) && d <= near && (near = d, best = hopper)
+  }
+  return best
+}
+//
 // Whether a stalk-eye may still go for what touched it while it was busy
 // (see StalkEye.touchedBy), now that it is free: as one it may coil round
 // when it first touches it — a woodlouse or a newt on its floor, a runner
@@ -2154,15 +2162,17 @@ function mayCoil(inst, prey, i) {
   if (kind === PREY_KIND.LOUSE) return Woodlouse.isCoilable(prey)
   if (kind === PREY_KIND.NEWT) return Newt.isCoilable(prey)
   if (kind === PREY_KIND.RUNNER) return Runner.isAbout(prey)
+  if (kind === PREY_KIND.HOPPER) return isLiveHopper(prey)
   return Boolean(Layout.STALK_EYES[i].pit ? heroAtPit(inst) : heroFor(inst, Layers.LAYER.STALK_EYE))
 }
 //
-// What kind of prey a stalk-eye holds: the hero, a woodlouse, a runner or
-// a newt.
+// What kind of prey a stalk-eye holds: the hero, a woodlouse, a runner, a
+// grasshopper or a newt.
 //
 function preyKind(inst, prey) {
   if (prey === COIL_HERO) return PREY_KIND.HERO
   if (Eco.isLouse(inst.eco, prey)) return PREY_KIND.LOUSE
+  if (inst.hoppers.includes(prey)) return PREY_KIND.HOPPER
   return inst.runners.includes(prey) ? PREY_KIND.RUNNER : PREY_KIND.NEWT
 }
 //
@@ -2175,6 +2185,7 @@ function coiledShape(inst, prey, out) {
   const kind = preyKind(inst, prey)
   if (kind === PREY_KIND.LOUSE) return prey.live && prey.den < 0 && coiledSmall(out, prey.x, prey.y, LOUSE_COIL_HALF, Woodlouse.BALL_R, LOUSE_HOLD, 0) && rollingIn(out, prey)
   if (kind === PREY_KIND.RUNNER) return coiledRunner(inst, prey, out)
+  if (kind === PREY_KIND.HOPPER) return shows(inst, Layers.LAYER.HOPPERS) && isLiveHopper(prey) && coiledSmall(out, prey.x, prey.y, HOPPER_COIL_HALF, HOPPER_COIL_R, HOPPER_HOLD, 0)
   if (kind === PREY_KIND.NEWT) return coiledNewt(prey, out)
   const held = inst.coiledHero
   const at = held ?? heroPos(inst)
@@ -2314,8 +2325,8 @@ function sightOf(inst, i, x, y, r, out) {
   return true
 }
 //
-// The nearest of the hero, a newt, a woodlouse, the climber and a runner
-// within r px of a point (written to out): what a stalk-eye watches;
+// The nearest of the hero, a newt, a woodlouse, the climber, a runner
+// and a grasshopper within r px of a point (written to out): what a stalk-eye watches;
 // false: none.
 //
 function sightNear(inst, x, y, r, out) {
@@ -2323,6 +2334,7 @@ function sightNear(inst, x, y, r, out) {
   near = nearer(heroPos(inst), x, y, near, out)
   near = nearer(shows(inst, Layers.LAYER.HAGGY) ? inst.haggy.body : null, x, y, near, out)
   for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) Runner.isAbout(inst.runners[i]) && (near = nearer(inst.runners[i].pos, x, y, near, out))
+  for (let i = 0; i < inst.hoppers.length && shows(inst, Layers.LAYER.HOPPERS); i++) isLiveHopper(inst.hoppers[i]) && (near = nearer(inst.hoppers[i], x, y, near, out))
   return near <= r
 }
 //
@@ -2347,6 +2359,7 @@ function onCoilCatch(inst, prey, i) {
   const kind = preyKind(inst, prey)
   if (kind === PREY_KIND.LOUSE) return catchLouse(inst, prey, eye)
   if (kind === PREY_KIND.RUNNER) return catchRunner(inst, prey, eye)
+  if (kind === PREY_KIND.HOPPER) return catchHopper(inst, prey, eye)
   if (kind === PREY_KIND.NEWT) return catchNewt(inst, prey, eye)
   const char = inst.heroInst?.character
   if (inst.dead || !char?.exists?.()) return
@@ -2372,6 +2385,14 @@ function catchRunner(inst, runner, eye) {
   CaveSound.playRopeStrain(inst.caveSound, StalkEye.holdTime(eye), CaveSound.nearOf(heroFocus(inst), runner.pos.x, runner.pos.y, COIL_HEAR))
 }
 //
+// A grasshopper caught by a stalk-eye: held where it was, kicking, the
+// stalk creaking round it.
+//
+function catchHopper(inst, hopper, eye) {
+  Hopper.coil(hopper)
+  CaveSound.playRopeStrain(inst.caveSound, StalkEye.holdTime(eye), CaveSound.nearOf(heroFocus(inst), hopper.x, hopper.y, COIL_HEAR))
+}
+//
 // A woodlouse caught by a stalk-eye: a ball at once, the stalk creaking
 // round it.
 //
@@ -2382,7 +2403,8 @@ function catchLouse(inst, louse, eye) {
 //
 // A stalk-eye lets its prey go, every one back the way it came to it — by
 // one that guards a way too, so no animal gets by it: a newt runs off out
-// of its reach, a woodlouse is flung off, a runner bolts;
+// of its reach, a woodlouse is flung off, a runner bolts, a grasshopper
+// flies off;
 // the hero is thrown back (one that guards a way throws him over to the
 // side it keeps).
 //
@@ -2391,6 +2413,7 @@ function onCoilLetGo(inst, prey, i) {
   const kind = preyKind(inst, prey)
   if (kind === PREY_KIND.LOUSE) return prey.live && Woodlouse.fling(prey, eye.x)
   if (kind === PREY_KIND.RUNNER) return prey.coiled && Runner.fling(prey)
+  if (kind === PREY_KIND.HOPPER) return Hopper.uncoil(prey)
   if (kind === PREY_KIND.NEWT) return prey.live && Newt.uncoil(prey, eye.x, inst.eco, StalkEye.catchReach(eye))
   const held = inst.coiledHero
   if (!held) return
@@ -2607,9 +2630,23 @@ function pushStone(inst, char) {
   const hero = inPlay ? { fromX: from, x, fromFeet: inst.stoneFromFeet ?? feet, feet, half: SIDE_HALF, grounded, on: grounded && inst.stepPlatform === inst.stone.line } : null
   const back = Stone.update(inst.stone, inst.k.dt(), hero)
   back && moveBack(inst, char, back)
+  stoneScares(inst)
   inst.stoneFrom = char.pos.x
   inst.stoneFromFeet = char.pos.y + Layout.HERO_FEET_DY
   trudge(inst)
+}
+//
+// The stone on the move scares what lives ahead of it (see STONE_SCARE).
+//
+function stoneScares(inst) {
+  const stone = inst.stone
+  if (Math.abs(stone.vx) < STONE_SCARE) return
+  const way = Math.sign(stone.vx)
+  const front = stone.x + way * stone.half
+  const at = { x: front, y: stone.foot - STONE_SCARE_UP }
+  shows(inst, Layers.LAYER.LOUSE) && Eco.stoneMoves(inst.eco, Layout.PIT_STONE.on, front, way, Math.abs(stone.vx))
+  for (let i = 0; i < inst.hoppers.length && shows(inst, Layers.LAYER.HOPPERS); i++) Hopper.startle(inst.hoppers[i], at.x, at.y)
+  shows(inst, Layers.LAYER.RUNNERS) && startleRunners(inst, at)
 }
 //
 // No hero this frame (dead, eaten, gone): the stone slides to a stop by
@@ -2618,6 +2655,7 @@ function pushStone(inst, char) {
 //
 function restStone(inst) {
   Stone.update(inst.stone, inst.k.dt(), null)
+  stoneScares(inst)
   inst.stoneFrom = null
   inst.stoneFromFeet = null
   trudge(inst)

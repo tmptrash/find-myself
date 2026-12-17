@@ -14,7 +14,10 @@ import * as StalkRoots from './cave-stalk-roots.js'
 // setPitRoot). Painted here (StalkRoots.paintOwn) as the root system's
 // bake has it round there, in its box (PAD px round its root and its
 // rootlets): only what lies in the soil is kept, as the system's bake
-// hides what stands in front of the soil (Scene.hideBehindFronts), and
+// hides what stands in front of the soil (Scene.hideBehindFronts) — but
+// in a burrow's bore, where those stones are dug through
+// (Burrow.showInBores: hidden there, the eye's root showed gaps across
+// it) —, and
 // across a burrow's hollow BORE_SHOW of it (Burrow.cutBores) — the other
 // roots' way; across the pit's own (its V and chamber, which lie in
 // front of them) they show dark: PIT_SHADE of the way to the bore's deep
@@ -283,9 +286,9 @@ function bakeOf(k, root, x, y, w, h) {
 }
 //
 // One copy of the root (living or dry) painted on a canvas of its own,
-// kept to the soil, hidden behind what stands in front of it and cut by
-// the burrows, then laid on the atlas at `ox`; which of its pixels are a
-// root's.
+// kept to the soil, hidden behind what stands in front of it (but in the
+// bores) and cut by the burrows, then laid on the atlas at `ox`; which of
+// its pixels are a root's.
 //
 function paintCopy(actx, root, ox, x, y, w, h, dry) {
   const canvas = document.createElement('canvas')
@@ -297,15 +300,22 @@ function paintCopy(actx, root, ox, x, y, w, h, dry) {
   const solid = keepToSoil(image.data, w, h, x, y)
   ctx.putImageData(image, 0, 0)
   const rect = { x1: x, y1: y, x2: x + w, y2: y + h }
+  const whole = document.createElement('canvas')
+  whole.width = w
+  whole.height = h
+  whole.getContext('2d').drawImage(canvas, 0, 0)
   Scene.hideBehindFronts(ctx, x, y, rect)
   ctx.save()
   ctx.translate(-x, -y)
+  Burrow.showInBores(ctx, whole, rect)
   Burrow.cutBores(ctx, rect, BORE_SHOW)
   Burrow.shadePitBores(ctx, rect, PIT_SHADE, PIT_FADE)
   ctx.restore()
   actx.drawImage(canvas, ox, ATLAS_GAP)
   canvas.width = 0
   canvas.height = 0
+  whole.width = 0
+  whole.height = 0
   return solid
 }
 //

@@ -91,6 +91,13 @@ const FULL = 100
 const HALF = 0.5
 
 /**
+ * Where its stalk's root lies in its picture (a CSS transform-origin):
+ * what it sways about while the page is too busy to draw it (boot-loader.js
+ * STALL_SWAY).
+ */
+export const ROOT_ORIGIN = `${ROOT_X / VIEW_W * FULL}% ${HALF * FULL}%`
+
+/**
  * Builds the cave's loader eye.
  * @param {string} id - The SVG's element id (its clips and mask are named after it)
  * @returns {Object} Eye instance (its `svg` goes into the loader panel)

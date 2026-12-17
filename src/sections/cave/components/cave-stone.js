@@ -49,7 +49,6 @@ const BODY_W = 0.82
 const TOP_W = 0.97
 const TOP_ALPHA = 128
 const TOP_SPAN = 3
-const FOOT = 3
 const RGBA = 4
 const ALPHA_AT = 3
 const SINK_IN = 8
@@ -116,26 +115,6 @@ export function create(cfg) {
 }
 
 /**
- * A ray straight down onto the stone's top: the highest point of its
- * outline (as it lies, tilted) under a sole round x (`half` px either
- * side) between fromY and fromY + depth; null when there is none.
- * @param {Object} inst - Stone inst
- * @param {number} x - World X
- * @param {number} fromY - Ray start Y
- * @param {number} depth - Ray length (px, downwards)
- * @param {number} [half=FOOT] - How many px either side of x the sole reaches
- * @returns {number|null} Its top's Y
- */
-export function raycast(inst, x, fromY, depth, half = FOOT) {
-  let best = null
-  for (let c = Math.round(x) - half; c <= Math.round(x) + half; c++) {
-    const y = topAt(inst, c)
-    y !== null && y >= fromY && y <= fromY + depth && (best = best === null ? y : Math.min(best, y))
-  }
-  return best
-}
-
-/**
  * Moves the stone on by a frame — pushed by the hero against its side
  * (on the ground, walking into it), else sliding to a stop — and says
  * how far he must go back across so he only touches it.
@@ -192,17 +171,16 @@ export function onDraw(inst, view) {
 //
 // How far the hero's leading edge has gone into its side (px; 0 or less:
 // not in it) — none while he stands on it (on its line: walking off its
-// end he only falls, never thrown) or comes down onto it: its ray
-// (raycast) at his x finds its top no more than PRESS_UNDER px over his
-// feet as they are or as they were a frame ago (a fall puts them deeper
-// than that into it for a frame before he is caught on it: taken for a
-// knock into its side, it threw him off). Off its top, the height of its
-// tallest point stands in.
+// end he only falls, never thrown), while his middle is over its body (he
+// is coming down onto it: a jump's fall sank his feet a few px into it
+// for a frame or two before he was caught on it — taken for a knock into
+// its side, it threw him off over its edge), or while his feet as they
+// are or as they were a frame ago lie PRESS_UNDER px or more over its
+// tallest point.
 //
 function overOf(inst, hero, side) {
-  if (hero.on) return 0
-  const from = Math.min(hero.feet, hero.fromFeet) - PRESS_UNDER
-  if (Math.abs(hero.x - inst.x) <= inst.half ? raycast(inst, hero.x, from, Infinity, 0) !== null : from < inst.foot - H) return 0
+  if (hero.on || Math.abs(hero.x - inst.x) <= inst.half) return 0
+  if (Math.min(hero.feet, hero.fromFeet) - PRESS_UNDER < inst.foot - H) return 0
   return side * (hero.x + side * hero.half - (inst.x - side * inst.half))
 }
 //

@@ -107,6 +107,24 @@ const EYE_LID_CLIP_ID = 'loader-eye-lid-clip'
 const EYE_LID_AA_PAD = 0.5
 const MAX_FRAME_DT = 0.05
 const HALF = 0.5
+const FULL = 100
+//
+// While the page is too busy to draw the loader (a level baking in one
+// long task: no animation frame for seconds), the browser's compositor
+// sways it on its own: the whole stalk-eye turning about its root (the
+// forest's STALK_ROOT_X, the cave's CaveLoaderEye.ROOT_ORIGIN) STALL_SWAY.deg
+// either way — its tip as far as the stalk's own sway takes it — over
+// STALL_SWAY.sec a round. That sway is armed anew every frame the loader
+// is drawn (armStallSway) to start STALL_SWAY.after ms later: while frames
+// come it never starts, the loader looks just as it draws itself; once
+// they stop it starts by itself, off the main thread, and runs till they
+// come again.
+//
+const STALL_SWAY = { deg: 1.2, sec: 2.8, after: 150 }
+const STALL_SWAY_NAME = 'loader-stall-sway'
+const STALL_SWAY_CLASS = 'loader-stall'
+const STALL_SWAY_STYLE_ID = 'loader-stall-style'
+const FOREST_ROOT_ORIGIN = `${STALK_ROOT_X / EYE_VIEW_W * FULL}% ${HALF * FULL}%`
 //
 // Optional owner of the hide sequence (CRT intro keeps snow running after the bar finishes).
 //
@@ -123,6 +141,7 @@ let loaderToggleListener = null
 let loaderBarReportedPct = 0
 let loaderBarDisplayPct = 0
 let loaderBarAnimFrame = null
+let loaderSvg = null
 let loaderBarCreepPerSec = 22
 let loaderBarCreepHeadroom = 12
 const LOADER_BAR_CREEP_PER_SEC_DEFAULT = 22
@@ -500,6 +519,7 @@ export function showFatalLoaderError(message, opts = {}) {
   stopLoaderBarAnimation()
   eye = null
   caveEye = null
+  loaderSvg = null
   loaderEl.innerHTML = `<div style="color:#fff;font-family:${CFG.visual.fonts.regularFull};text-align:center;padding:24px">${message}</div>`
   loaderEl.style.display = 'flex'
   opts.onTap && loaderEl.addEventListener('click', opts.onTap, { once: true })
@@ -579,8 +599,34 @@ function buildLoaderPanel() {
   const svg = caveEye ? caveEye.svg : buildLoaderEyeSvg(colors)
   svg.dataset.revision = String(LOADER_EYE_REVISION)
   svg.dataset.style = loaderStyle
+  svg.style.transformOrigin = caveEye ? CaveLoaderEye.ROOT_ORIGIN : FOREST_ROOT_ORIGIN
+  svg.style.willChange = 'transform'
+  addStallSwayStyle()
+  loaderSvg = svg
   panel.appendChild(svg)
   return panel
+}
+//
+// The stall sway's keyframes and its class (see STALL_SWAY), once a page.
+//
+function addStallSwayStyle() {
+  if (document.getElementById(STALL_SWAY_STYLE_ID)) return
+  const style = document.createElement('style')
+  style.id = STALL_SWAY_STYLE_ID
+  const d = STALL_SWAY.deg
+  style.textContent = `@keyframes ${STALL_SWAY_NAME} { 0% { transform: rotate(0deg) } 25% { transform: rotate(${d}deg) } 75% { transform: rotate(${-d}deg) } 100% { transform: rotate(0deg) } }
+.${STALL_SWAY_CLASS} { animation: ${STALL_SWAY_NAME} ${STALL_SWAY.sec}s ease-in-out ${STALL_SWAY.after}ms infinite }`
+  document.head.appendChild(style)
+}
+//
+// The stall sway armed anew (see STALL_SWAY): taken off and put back on,
+// its wait starting over from this frame.
+//
+function armStallSway() {
+  if (!loaderSvg) return
+  loaderSvg.classList.remove(STALL_SWAY_CLASS)
+  void loaderSvg.getBoundingClientRect()
+  loaderSvg.classList.add(STALL_SWAY_CLASS)
 }
 //
 // SVG scene in three passes, as the forest's: every outline, then every
@@ -877,6 +923,7 @@ function startLoaderBarAnimation() {
     loaderBarDisplayPct < ceiling &&
       (loaderBarDisplayPct = Math.min(ceiling, loaderBarDisplayPct + stalkGrowthPerSec() * dt))
     drawLoaderEye(dt)
+    armStallSway()
     loaderBarDisplayPct >= 100 && resolveFinishWaiters()
     loaderBarAnimFrame = requestAnimationFrame(step)
   }

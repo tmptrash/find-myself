@@ -141,7 +141,8 @@ const REGROW = 3.6
 // BEND_SPEED_CLOSE) and shoots once its cup heads within AIM_TOL_CLOSE
 // rad of him: it always shoots with its nose on him. One that guards a
 // side (cfg.guard) hurries so at him anywhere past it that way it shoots
-// (SHOOT_R): got by it, he got away before. He never gets by it on foot.
+// (SHOOT_R): got by it, he got away before. Its fang flies straight, as
+// every one does — he may yet dodge it.
 //
 const HURRY_R = 260
 const REGROW_CLOSE = 0.6
@@ -149,13 +150,6 @@ const READY_CLOSE = 0.15
 const BEND_STIFF_CLOSE = 70
 const BEND_SPEED_CLOSE = 14
 const AIM_TOL_CLOSE = 0.35
-//
-// Hurrying, its shot at the hero is a quick one that does not miss: its
-// fang flies HOMING_SPEED px/s — seen flying — and turns on to where he is
-// every frame, over soil and all (a straight one, led by his pace, stuck
-// in the slope or flew past him as he ran on).
-//
-const HOMING_SPEED = 700
 //
 // The cup at its top (CALYX: its outline, one long and one wide, from the
 // neck's end on — a middle point first, then round it — flaring into two
@@ -350,7 +344,6 @@ export function create(cfg) {
     recoil: 0,
     readyT: -1,
     close: false,
-    heroAt: null,
     guard: cfg.guard ?? 0,
     grow: 1,
     gape: 0,
@@ -401,7 +394,6 @@ export function onUpdate(inst, dt) {
   inst.awake = Math.max(0, Math.min(life, inst.awake + (near ? WAKE_RATE : -DOZE_RATE) * dt))
   inst.seen = !inst.hidden && inst.dry < 0 && canShoot(inst, inst.group.prey)
   inst.close = inst.dry < 0 && !inst.hidden && Boolean(heroWithin(inst, HURRY_R) || heroPast(inst))
-  inst.heroAt = heroWithin(inst, WATCH_R)
   inst.grow = Math.min(1, inst.grow + dt / (inst.close ? REGROW_CLOSE : REGROW))
   aim(inst, dt * life)
   recoilOn(inst, dt)
@@ -705,10 +697,7 @@ function shoot(inst, arrivals) {
   arrivals.sort(byTime)
   const a = Math.atan2(t.y - tip.y, t.x + t.vx * far / speed - tip.x)
   const on = CUP_LEN * THORN_IN * inst.scale + THORN_LEN * inst.scale
-  const homing = inst.close && Boolean(inst.heroAt) && inst.heroAt.who === inst.group.prey
-  const pace = homing ? HOMING_SPEED : speed
-  const from = homing ? Math.min(on, CUP_LEN * inst.scale) : on
-  inst.thorns.push({ x: tip.x + Math.cos(a) * from, y: tip.y + Math.sin(a) * from, vx: Math.cos(a) * pace, vy: Math.sin(a) * pace, speed: pace, a, flown: 0, stuck: -1, fade: 1, gone: false, homing, carrier: null, dx: 0, dy: 0 })
+  inst.thorns.push({ x: tip.x + Math.cos(a) * on, y: tip.y + Math.sin(a) * on, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, speed, a, flown: 0, stuck: -1, fade: 1, gone: false, carrier: null, dx: 0, dy: 0 })
   keepFew(inst)
   inst.grow = 0
   inst.recoil = SNAP
@@ -744,8 +733,7 @@ function byTime(a, b) {
   return a - b
 }
 //
-// A fang on its way, straight on (its tip leading; a quick one turned on
-// to the hero: homeOn), till it hits something (it bursts: shatter — in a
+// A fang on its way, straight on (its tip leading), till it hits something (it bursts: shatter — in a
 // grasshopper it stays: lodge), goes into the soil (stuck there for good)
 // or has flown too far (fading out).
 //
@@ -762,14 +750,12 @@ function fly(inst, thorn, dt) {
     thorn.gone = thorn.fade <= 0
     return
   }
-  thorn.homing && homeOn(inst, thorn)
   thorn.x += thorn.vx * dt
   thorn.y += thorn.vy * dt
   thorn.flown += thorn.speed * dt
   const hit = inst.strike(thorn.x, thorn.y)
   if (hit && typeof hit === 'object') return lodge(thorn, hit)
   if (hit) return shatter(inst, thorn)
-  if (thorn.homing) return
   const plant = plantHit(inst, thorn, dt)
   if (plant) {
     shatter(inst, thorn)
@@ -802,20 +788,6 @@ function keepFew(inst) {
   if (stuck <= THORNS_KEPT) return
   const oldest = inst.thorns.findIndex(thorn => thorn.stuck >= 0)
   oldest >= 0 && inst.thorns.splice(oldest, 1)
-}
-//
-// A quick fang (see HOMING_SPEED) turned on to where the hero is now —
-// flying on straight once he is gone (dead, out of its sight).
-//
-function homeOn(inst, thorn) {
-  const at = inst.heroAt
-  if (!at) {
-    thorn.homing = false
-    return
-  }
-  thorn.a = Math.atan2(at.y - thorn.y, at.x - thorn.x)
-  thorn.vx = Math.cos(thorn.a) * thorn.speed
-  thorn.vy = Math.sin(thorn.a) * thorn.speed
 }
 //
 // The plant of its group (not itself) a fang's tip is in now or was half a

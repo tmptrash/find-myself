@@ -865,10 +865,16 @@ export const CAVE_CFG = {
     //
     needs: { green: 0.3, aphidsForLouse: 6, aphidsForNewt: 8 },
     colors: {
-      bore: '#422920',          // The inside of a tunnel or a burrow: the soil's brown, a few shades down
-      boreDeep: '#2d1c15',      // The same at a burrow's far end, in its chamber
-      tunnelRim: '#7c5740',     // The lit lower lip of a bore
+      bore: '#56301f',          // The inside of a tunnel or a burrow: the soil's warm brown, a few shades down
+      boreDeep: '#3a1f14',      // The same at a burrow's far end, in its chamber
+      tunnelRim: '#7c5740',     // The lit lower lip of a worm's tunnel; the crumbs in a bore
       boreCrack: '#1d110c',     // A fine crack in a burrow's back wall
+      rimLight: '#93604a',      // A burrow's crumbly rim of earth over its roof, lit from above: the soil's brown, lighter
+      rimShade: '#6f4535',      // The same rim along its floor, in shade
+      rimEdge: '#3a1d12',       // The dark crumbs on the rim
+      boreShadow: '#1f0f09',    // The shadow under a burrow's roof and under the stones on its floor
+      boreFloor: '#6b3c27',     // The lit band along a burrow's floor
+      rootlet: '#8a5537',       // The fine rootlets hanging from a burrow's roof: pale against its dark
       glow: '#8ff5ea',          // The glowing aphid's light, pale cyan
       litter: '#9a7434',        // A spot of litter on the floor: dull amber
       litterDark: '#4f3516',    // Its rim, dark

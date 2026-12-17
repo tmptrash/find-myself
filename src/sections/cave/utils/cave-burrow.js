@@ -1,4 +1,6 @@
+import { parseHex } from '../../../utils/helper.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
+import { noise1 } from '../../../utils/value-noise.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from './cave-atlas.js'
 import * as Habitat from './cave-habitat.js'
@@ -37,15 +39,12 @@ import * as Platform from './cave-platform.js'
 //   none leads into the depths from out of the world: the woodlice there
 //   are only those the hero brings down from the corridor), the burrow
 //   under the depths' stalk-eye
-//   (PITS: a woodlice's burrow as a newts' is laid — its two mouths
-//   either side of the eye, out of its reach, their ways down to the one
-//   chamber under its foot, Layout.PIT: each way down by uneven legs and
-//   wandering (`wander` px), never a straight cut; the open one runs in
-//   shallow under the floor to the eye and turns (on a tight bend) straight
-//   down along the eye's own root to the chamber — the woodlice gnawing
-//   it lie in a row down that root, every one of them at it;
-//   `pit`: the eye's roots show across it darkened, not cut away behind
-//   it — shadePitBores), and
+//   (PITS: painted, HOLE_ART — its mouth left of the eye, out of its
+//   reach, its way down a shaft, on under the floor to the eye and down
+//   into a deep pocket under it, its chamber — the woodlice gnawing the
+//   eye's own root lie in a row down that root there, every one of them
+//   at it; `pit`: the eye's roots show across its hollow darkened, not
+//   cut away behind it — shadePitBores), and
 //   the newts' (NEWT_BURROWS): each of theirs one deep chamber (`room`: its
 //   middle at x, `deep` px under the floor's top there) with two mouths
 //   or more in its floor, a way from each down to it — a newt goes in at
@@ -114,22 +113,30 @@ const LOUSE_HOLES = [
   { floor: 'passage', x: 4128, side: 1, legs: [[18, 26], [26, 62], [42, 66], [56, 34], [70, 8], [70, -14], [60, -20]], shape: { bend: 44 }, tunnel: true }
 ]
 //
-// The pit's right way is sealed (`sealed`): its first PIT_SEALED px from
-// the floor's top stay soil — its bore begins under it, its end there
-// rounded off as a chamber's far end is (over the bore's half width) —,
-// and it has no mouth: nothing goes in or out there, no ball rolls in.
+// The pit under the depths' stalk-eye is painted (HOLE_ART: hole0.png,
+// Atlas.holePicture, `w` × `h` px): drawn `scale` world px a picture px,
+// its point `mouth` (the middle of its mouth at the soil's top) on the
+// pit's mouth (Layout.PIT.x1, the floor's top there). Its one way (PITS)
+// is laid along the painted one — its legs the painted way's middle
+// (ART_WAY, picture px) from its mouth down its shaft, on under the floor,
+// down into its pocket to its chamber (Layout.PIT x and deep: the
+// pocket's middle, low in it) —, its bore as wide as the painted one,
+// none of its own wandering: what the woodlice crawl along and lie in.
+// The painted way's right branch, a dead end, is the picture's alone.
+// Only its hollow (its opaque pixels — `alpha` at least — darker than
+// `hollow`) is a bore to the roots behind it (shadePitBores,
+// showInBores): its rim of earth is soil.
 //
-const PIT_SEALED = 80
+const HOLE_ART = { w: 1672, h: 941, mouth: [400, 95], scale: 0.42, hollow: 78, alpha: 200 }
+const ART_WAY = [[402, 215], [470, 300], [580, 335], [700, 336], [820, 324], [900, 350], [960, 410], [985, 480], [968, 570]]
 const PITS = [
   {
     floor: Layout.PIT.on,
     kind: HOLE_KIND.LOUSE,
+    art: true,
     room: { x: Layout.PIT.x, deep: Layout.PIT.deep },
-    shape: { half: 23, wall: 19, room: [44, 28], bend: 40, wander: 5 },
-    mouths: [
-      { x: Layout.PIT.x1, side: 1, legs: [[24, 30], [62, 20], [70, 10], [Layout.PIT.x - Layout.PIT.x1 - 156, 6]], shape: { bend: 16 } },
-      { x: Layout.PIT.x2, side: -1, legs: [[24, 32], [28, 30], [40, 36], [32, 24], [42, 30]], sealed: PIT_SEALED }
-    ]
+    shape: { half: 15, wall: 23, room: [40, 42], bend: 16, wander: 0 },
+    mouths: [{ x: Layout.PIT.x1, side: 1, legs: artLegs(ART_WAY) }]
   }
 ]
 const PIT_SEED_AT = 50
@@ -177,7 +184,7 @@ const DEN_WANDER_LEN = 60
 const DEN_CAP_STEP = 1
 const DEN_PEBBLE_GAP = 26
 const ROOF = 7
-const IN_CRACK_EVERY = 26
+const IN_CRACK_EVERY = 60
 const IN_CRACK_KINKS = 3
 const IN_CRACK_KINKS_RANGE = 4
 const IN_KINK = 3
@@ -193,6 +200,43 @@ const IN_STONE_H = 2.5
 const IN_STONE_H_RANGE = 3
 const IN_STONE_SHADE = 0.6
 const IN_SEED = 7700
+//
+// How a burrow looks in the soil's cut (paintDig): round its whole bore a
+// crumbly rim of earth (RIM): `w` px out past its wall, `lit` px more
+// where the wall is its roof (as far as the wall's outward way points
+// up), swelling by up to `lump` of that over `lumpLen` px and jagged by up
+// to `jag` px from sample to sample, in RIM_TONES steps from rimShade (a
+// floor's) to rimLight (a roof's: lit from above) — running out into the
+// soil, no line round it —, speckled with crumbs (SPECK: one in `chance`
+// samples, `r`..+`range` px round, out over its width, a dark one
+// (rimEdge) or a light one (rimLight), `alpha` strong). Inside it a dark
+// crevice along its walls (INNER.crevice px, INNER.creviceAlpha of
+// boreShadow: where the rim drops into the hollow), a shadow under its
+// roof (INNER.shadow px deep, two steps of INNER.shadowAlpha: soft) and a
+// lit band along its floor (INNER.floor px, INNER.floorAlpha of
+// boreFloor). Fine rootlets
+// hang from its roof (HANG: where the wall's outward way points up more
+// than `roofFrom`, one every `every` px, `long` px long, `w` px thick, in
+// `kinks` kinks turning up to `turn` rad, drawn `droop` of the way down,
+// one in `fork` forking half way along). Field stones lie on its floor where the
+// way is no steeper than STONE_STEEP, and on its chamber's bottom
+// (STONE_ROOM: `count` of them, `gap` px apart at least, bigger), each
+// sunk STONE_SINK px into it
+// with a shadow under it (STONE_SHADOW: `alpha` of boreShadow, `rx`, `ry`
+// of its height round).
+//
+const RIM = { w: 2.6, lit: 3.6, lump: 0.35, lumpLen: 16, jag: 0.35, seed: 7810 }
+const SPECK = { chance: 0.35, r: 0.5, range: 0.7, alpha: 0.55, seed: 7815 }
+const RIM_TONES = 4
+const RIM_FILLS = rimFills()
+const WALL_LEAST = 0.5
+const INNER = { crevice: 2, creviceAlpha: 0.85, shadow: 7, shadowAlpha: 0.3, floor: 4, floorAlpha: 0.3 }
+const HANG = { every: [10, 26], long: [6, 16], w: 0.9, kinks: 4, turn: 0.45, droop: 0.5, fork: 0.35, roofFrom: 0.3, seed: 7820 }
+const STONE_STEEP = 0.6
+const STONE_ROOM = { count: 4, gap: 10, h: [7, 6] }
+const STONE_SINK = 1
+const STONE_SHADOW = { alpha: 0.45, rx: 0.7, ry: 0.22 }
+const AT = { x: 0, y: 0, nx: 0, ny: 0 }
 const ROOF_FROM = 10
 const HOLE_SHIFT = 70
 const HOLE_SHIFT_STEP = 6
@@ -220,6 +264,9 @@ const PEBBLE_GAP = 34
 const PEBBLE_GAP_RANGE = 56
 const PEBBLE_H = 4
 const PEBBLE_H_RANGE = 5
+const STONE_H = 6
+const STONE_H_RANGE = 4
+const STONE_SHADE = 0.08
 const PEBBLE_TURN = 0.7
 const PEBBLE_SHADE = 0.3
 const CRUMB_CHANCE = 0.1
@@ -240,7 +287,13 @@ const PAINT_PAD = 60
 const CLIP_STEP = 2
 const DIG_OVER = 160
 const HALF = 0.5
+const RGBA = 4
+const BYTE_MAX = 255
+const LUM_R = 0.3
+const LUM_G = 0.59
+const LUM_B = 0.11
 let burrows = null
+let hollow = null
 
 /**
  * The burrows (laid out once per page).
@@ -267,7 +320,7 @@ export function paint(ctx, rect) {
   if (rect.y2 < topY()) return
   const all = get()
   all.nets.forEach(net => overlaps(net.box, rect) && paintUnderTop(ctx, net, paintNet))
-  all.digs.forEach(dig => overlaps(dig.box, rect) && paintUnderTop(ctx, dig, paintDig))
+  all.digs.forEach(dig => overlaps(dig.box, rect) && paintUnderTop(ctx, dig, dig.art ? paintArt : paintDig))
 }
 
 /**
@@ -310,12 +363,36 @@ export function isDug(x, y) {
  * @param {number} [keep=0] - How much of it still shows there (0: none … 1: all)
  */
 export function cutBores(ctx, rect, keep = 0) {
+  const mask = boreMask(ctx, get().holes.filter(hole => !hole.pit && overlaps(hole.box, rect)))
   ctx.save()
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.globalCompositeOperation = 'destination-out'
   ctx.globalAlpha = 1 - keep
-  ctx.fillStyle = COLORS.boreDeep
-  get().holes.forEach(hole => !hole.pit && overlaps(hole.box, rect) && fillWay(ctx, hole.bore, 0))
+  ctx.drawImage(mask, 0, 0)
   ctx.restore()
+  freeCanvas(mask)
+}
+
+/**
+ * Lays a picture back over a context within the burrows' bores reaching
+ * into a world rect: what the stones in front of the soil hid there
+ * (Scene.hideBehindFronts) shows again — those stones are dug through
+ * there, nothing of them lies in front of a bore's hollow.
+ * @param {CanvasRenderingContext2D} ctx - World-translated context
+ * @param {HTMLCanvasElement} from - The picture as it was (as big as the context's canvas)
+ * @param {{x1: number, y1: number, x2: number, y2: number}} rect - World rect it covers
+ */
+export function showInBores(ctx, from, rect) {
+  const mask = boreMask(ctx, get().holes.filter(hole => overlaps(hole.box, rect)))
+  const mctx = mask.getContext('2d')
+  mctx.setTransform(1, 0, 0, 1, 0, 0)
+  mctx.globalCompositeOperation = 'source-in'
+  mctx.drawImage(from, 0, 0)
+  ctx.save()
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.drawImage(mask, 0, 0)
+  ctx.restore()
+  freeCanvas(mask)
 }
 
 /**
@@ -329,16 +406,17 @@ export function cutBores(ctx, rect, keep = 0) {
  * @param {number} fade - How much of it is gone there (0 … 1)
  */
 export function shadePitBores(ctx, rect, shade, fade) {
-  const pits = get().holes.filter(hole => hole.pit && overlaps(hole.box, rect))
+  const mask = boreMask(ctx, get().holes.filter(hole => hole.pit && overlaps(hole.box, rect)))
   ctx.save()
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.globalCompositeOperation = 'source-atop'
   ctx.globalAlpha = shade
-  ctx.fillStyle = COLORS.boreDeep
-  pits.forEach(hole => fillWay(ctx, hole.bore, 0))
+  ctx.drawImage(mask, 0, 0)
   ctx.globalCompositeOperation = 'destination-out'
   ctx.globalAlpha = fade
-  pits.forEach(hole => fillWay(ctx, hole.bore, 0))
+  ctx.drawImage(mask, 0, 0)
   ctx.restore()
+  freeCanvas(mask)
 }
 
 /**
@@ -600,47 +678,89 @@ function layHole(spec, kind, i, to) {
   const deep = { ...shape, legs: shape.legs.map(([along, down], n) => [along, down + (n ? 0 : need)]) }
   const corners = cornersOf(deep, x, y, spec.side)
   const at = corners[corners.length - 1]
-  const line = sealedLine(denLine(rng, deep, x, y, spec.side), spec.sealed ?? 0)
+  const line = denLine(rng, deep, x, y, spec.side)
   const den = measured({ xs: line.xs.slice(0, line.mid + 1), ys: line.ys.slice(0, line.mid + 1) })
-  const hole = { kind, floor: floor.i, x, y, half: shape.half, side: spec.side, tunnel: Boolean(spec.tunnel), pit: Boolean(spec.pit), gnawS: null, plug: null, lodge: { who: null }, mates: null, den, at, floorOff: null, bore: null, pebbles: [], crumbs: [], box: null }
-  cutBore(rng, hole, line, { ...deep, cap: spec.sealed ? deep.wall : 0 })
+  const hole = { kind, floor: floor.i, x, y, half: shape.half, side: spec.side, tunnel: Boolean(spec.tunnel), pit: Boolean(spec.pit), gnawS: null, plug: null, lodge: { who: null }, mates: null, den, at, floorOff: null, bore: null, stones: [], crumbs: [], box: null, art: null }
+  cutBore(rng, hole, line, deep)
   hole.box = boxOf([{ xs: hole.bore.lx, ys: hole.bore.ly }, { xs: hole.bore.rx, ys: hole.bore.ry }])
   return hole
-}
-//
-// A way's line with its first `sealed` px (from the mouth) taken off: a
-// sealed way begins that far down (see PIT_SEALED).
-//
-function sealedLine(line, sealed) {
-  if (!sealed) return line
-  let s = 0
-  let n = 0
-  while (n + 1 < line.mid && s < sealed) {
-    n++
-    s += Math.hypot(line.xs[n] - line.xs[n - 1], line.ys[n] - line.ys[n - 1])
-  }
-  return { xs: line.xs.slice(n), ys: line.ys.slice(n), mid: line.mid - n, toMid: line.toMid - s, total: line.total - s }
 }
 //
 // A burrow of more mouths than one (a newts' — or, of `kind`, a pit):
 // its mouths, each its way down to the one chamber (added to `holes`;
 // mates: all their indices there; one lodge for all of them — a newt in
-// it has the whole of it), and the burrow as painted — a sealed way
-// (PIT_SEALED) painted with it, but no mouth.
+// it has the whole of it), and the burrow as painted — one painted from
+// a picture (`art`: HOLE_ART) covers the picture's rect, and so do its
+// ways (their masks: boreMask).
 //
 function layBurrow(spec, i, holes) {
   const floor = Habitat.get().find(f => f.id === spec.floor)
   const to = spec.room ? { x: spec.room.x, y: Habitat.topY(floor, spec.room.x) + spec.room.deep } : null
   const lodge = { who: null }
   const ways = spec.mouths.map((mouth, n) => layHole({ ...mouth, floor: spec.floor, pit: spec.pit, tunnel: spec.tunnel, shape: { ...spec.shape, ...mouth.shape } }, spec.kind ?? HOLE_KIND.NEWT, i * NEWT_BURROWS.length + n, to))
-  const mouths = ways.filter((hole, n) => !spec.mouths[n].sealed)
-  const mates = mouths.map((hole, n) => holes.length + n)
-  mouths.forEach(hole => {
+  const mates = ways.map((hole, n) => holes.length + n)
+  const art = spec.art ? artRect(ways[0]) : null
+  ways.forEach(hole => {
     hole.lodge = lodge
     hole.mates = mates
+    art && (hole.art = art, hole.box = art)
     holes.push(hole)
   })
-  return { floor: floor.i, box: boxOf(ways.flatMap(hole => [{ xs: hole.bore.lx, ys: hole.bore.ly }, { xs: hole.bore.rx, ys: hole.bore.ry }])), holes: ways }
+  return { floor: floor.i, box: art ?? boxOf(ways.flatMap(hole => [{ xs: hole.bore.lx, ys: hole.bore.ly }, { xs: hole.bore.rx, ys: hole.bore.ry }])), holes: ways, art }
+}
+//
+// The world rect the painted pit covers (see HOLE_ART): its mouth on its
+// way's mouth.
+//
+function artRect(hole) {
+  const x1 = hole.x - HOLE_ART.mouth[0] * HOLE_ART.scale
+  const y1 = hole.y - HOLE_ART.mouth[1] * HOLE_ART.scale
+  return { x1, y1, x2: x1 + HOLE_ART.w * HOLE_ART.scale, y2: y1 + HOLE_ART.h * HOLE_ART.scale }
+}
+//
+// The painted way's legs (see HOLE_ART): from its mouth on through its
+// middle's points (picture px), each [px along, px down] in the world.
+//
+function artLegs(pts) {
+  let [x, y] = HOLE_ART.mouth
+  return pts.map(([px, py]) => {
+    const leg = [(px - x) * HOLE_ART.scale, (py - y) * HOLE_ART.scale]
+    x = px
+    y = py
+    return leg
+  })
+}
+//
+// The painted pit (see HOLE_ART), over its rect.
+//
+function paintArt(ctx, dig) {
+  const r = dig.art
+  ctx.drawImage(Atlas.holePicture(), r.x1, r.y1, r.x2 - r.x1, r.y2 - r.y1)
+}
+//
+// The painted pit's hollow as a mask (see HOLE_ART) in the bores' deep
+// colour, once a page: a canvas of the picture's size.
+//
+function hollowMask() {
+  if (hollow) return hollow
+  const src = Atlas.holePicture()
+  hollow = document.createElement('canvas')
+  hollow.width = src.width
+  hollow.height = src.height
+  const ctx = hollow.getContext('2d')
+  ctx.drawImage(src, 0, 0)
+  const image = ctx.getImageData(0, 0, src.width, src.height)
+  const px = image.data
+  const [r, g, b] = parseHex(COLORS.boreDeep)
+  for (let i = 0; i < px.length; i += RGBA) {
+    const inside = px[i + 3] >= HOLE_ART.alpha && LUM_R * px[i] + LUM_G * px[i + 1] + LUM_B * px[i + 2] < HOLE_ART.hollow
+    px[i] = r
+    px[i + 1] = g
+    px[i + 2] = b
+    px[i + 3] = inside ? BYTE_MAX : 0
+  }
+  ctx.putImageData(image, 0, 0)
+  return hollow
 }
 //
 // How much deeper a burrow must go than its shape says for its roof to
@@ -781,6 +901,7 @@ function cutBore(rng, hole, line, shape) {
   hole.floorOff = new Float32Array(line.mid + 1)
   let s = 0
   let pebbleIn = rng() * DEN_PEBBLE_GAP
+  const roomFloor = []
   for (let n = 0; n < count; n++) {
     s += n ? Math.hypot(line.xs[n] - line.xs[n - 1], line.ys[n] - line.ys[n - 1]) : 0
     const from = Math.max(0, n - 1)
@@ -794,39 +915,63 @@ function cutBore(rng, hole, line, shape) {
     const end = 1 - Math.max(0, (s - line.total + DEN_FLARE) / DEN_FLARE)
     const cx = line.xs[n] + nx * lift
     const cy = line.ys[n] + ny * lift
-    const shut = shape.cap ? Math.min(1, s / shape.cap) : 1
-    const l = Math.max(0, wide + left[n] * end * shut)
-    const r = Math.max(0, wide + right[n] * end * shut)
+    const l = Math.max(0, wide + left[n] * end)
+    const r = Math.max(0, wide + right[n] * end)
     bore.lx[n] = cx + nx * l
     bore.ly[n] = cy + ny * l
     bore.rx[n] = cx - nx * r
     bore.ry[n] = cy - ny * r
     n <= line.mid && (hole.floorOff[n] = wide - Math.abs(lift))
     rng() < CRUMB_CHANCE && hole.crumbs.push({ x: cx - nx * roof * (wide - CRUMB_R * 2), y: cy - ny * roof * (wide - CRUMB_R * 2), r: CRUMB_R + rng() * CRUMB_R_RANGE })
+    const room = s > line.toMid - shape.room[0] * HALF
+    room && roomFloor.push({ x: bore.lx[n], y: bore.ly[n] }, { x: bore.rx[n], y: bore.ry[n] })
     pebbleIn -= SAMPLE
-    if (pebbleIn > 0 || s < DEN_FLARE) continue
+    if (room || pebbleIn > 0 || s < DEN_FLARE || Math.abs(t.y) > STONE_STEEP) continue
     pebbleIn = DEN_PEBBLE_GAP + rng() * PEBBLE_GAP_RANGE
-    const sideOf = rng() < HALF ? -1 : 1
-    hole.pebbles.push({ name: Atlas.GROUND_ROCKS[Math.floor(rng() * Atlas.GROUND_ROCKS.length)], x: cx + nx * sideOf * wide, y: cy + ny * sideOf * wide, h: PEBBLE_H + rng() * PEBBLE_H_RANGE, angle: (rng() - HALF) * 2 * PEBBLE_TURN, flip: rng() < HALF })
+    const floorL = roof < 0
+    hole.stones.push(floorStone(rng, floorL ? bore.lx[n] : bore.rx[n], floorL ? bore.ly[n] : bore.ry[n], STONE_H + rng() * STONE_H_RANGE))
   }
+  roomStones(rng, hole, roomFloor)
   hole.bore = bore
+}
+//
+// A field stone lying on a bore's floor at (x, y), `h` px tall.
+//
+function floorStone(rng, x, y, h) {
+  return { name: Atlas.FIELD_STONES[Math.floor(rng() * Atlas.FIELD_STONES.length)], x, y: y + STONE_SINK, h, angle: (rng() - HALF) * PEBBLE_TURN, flip: rng() < HALF }
+}
+//
+// The stones lying in a chamber (see STONE_ROOM): on the lowest points of
+// its walls, no two within STONE_ROOM.gap px across — on its bottom,
+// whichever way its burrow comes into it.
+//
+function roomStones(rng, hole, floor) {
+  floor.sort(byDepth)
+  const laid = []
+  for (let i = 0; i < floor.length && laid.length < STONE_ROOM.count; i++) {
+    const p = floor[i]
+    if (laid.some(q => Math.abs(q.x - p.x) < STONE_ROOM.gap)) continue
+    laid.push(p)
+    hole.stones.push(floorStone(rng, p.x, p.y, STONE_ROOM.h[0] + rng() * STONE_ROOM.h[1]))
+  }
+}
+function byDepth(a, b) {
+  return b.y - a.y
 }
 //
 // A bore's half width `s` px along its middle line: the mouth's half
 // width at the top drawn in to the bore's own over DEN_FLARE px; the
 // chamber's egg round its middle (`room`), blended smoothly into the
 // bore (a soft max: DEN_BLEND); past the chamber's middle the bore itself
-// closes in, so the chamber's far end is round — and a sealed way's top
-// end too, over its first `cap` px (no mouth's flare there).
+// closes in, so the chamber's far end is round.
 //
 function boreHalf(shape, s, line) {
-  const flare = shape.cap ? 0 : Math.max(0, 1 - s / DEN_FLARE)
+  const flare = Math.max(0, 1 - s / DEN_FLARE)
   const past = Math.max(0, s - line.toMid) / shape.room[0]
   const bore = (shape.wall + (shape.half - shape.wall) * flare * flare) * Math.sqrt(Math.max(0, 1 - past * past))
   const e = (s - line.toMid) / shape.room[0]
   const egg = shape.room[1] * Math.sqrt(Math.max(0, 1 - e * e))
-  const shut = shape.cap ? Math.max(0, shape.cap - s) / shape.cap : 0
-  return Math.pow(Math.pow(bore, DEN_BLEND) + Math.pow(egg, DEN_BLEND), 1 / DEN_BLEND) * Math.sqrt(1 - shut * shut)
+  return Math.pow(Math.pow(bore, DEN_BLEND) + Math.pow(egg, DEN_BLEND), 1 / DEN_BLEND)
 }
 //
 // One wall's cut along a bore (px out past its half width at every
@@ -889,6 +1034,43 @@ function paintNet(ctx, net) {
 //
 // A tunnel's bore between its two torn walls, `dy` px lower.
 //
+//
+// The bores of some burrows as one mask on a canvas as big as a context's
+// (its transform taken over), in the bores' deep colour: every way laid
+// down piece by piece, each piece between two of its samples filled on its
+// own, whole — the union of them all. Filled as one outline a way's torn
+// walls crossing at a tight bend left holes in it, and two ways (or a
+// way's pieces) laid over each other with a share of alpha each put on
+// twice as much there: the roots behind showed bands across.
+//
+function boreMask(ctx, holes) {
+  const mask = document.createElement('canvas')
+  mask.width = ctx.canvas.width
+  mask.height = ctx.canvas.height
+  const mctx = mask.getContext('2d')
+  mctx.setTransform(ctx.getTransform())
+  mctx.fillStyle = COLORS.boreDeep
+  holes.forEach(hole => (hole.art ? fillArt(mctx, hole.art) : fillPieces(mctx, hole.bore)))
+  return mask
+}
+function fillArt(ctx, art) {
+  ctx.drawImage(hollowMask(), art.x1, art.y1, art.x2 - art.x1, art.y2 - art.y1)
+}
+function fillPieces(ctx, way) {
+  for (let n = 0; n + 1 < way.lx.length; n++) {
+    ctx.beginPath()
+    ctx.moveTo(way.lx[n], way.ly[n])
+    ctx.lineTo(way.lx[n + 1], way.ly[n + 1])
+    ctx.lineTo(way.rx[n + 1], way.ry[n + 1])
+    ctx.lineTo(way.rx[n], way.ry[n])
+    ctx.closePath()
+    ctx.fill()
+  }
+}
+function freeCanvas(canvas) {
+  canvas.width = 0
+  canvas.height = 0
+}
 function fillWay(ctx, way, dy) {
   outlineWay(ctx, way, dy)
   ctx.fill()
@@ -914,25 +1096,229 @@ function fillBlob(ctx, at, blob, rx, ry, dy) {
   ctx.fill()
 }
 //
-// A burrow in the soil's cut: the bores of all its ways, lit lips first
-// and the bores over them (each darker toward the chamber) — every way's
-// lip under every bore, so where they run into one chamber no lip shows
-// inside it —; their back walls; crumbs and stones.
+// A burrow in the soil's cut (see RIM): the rims of all its ways and
+// their crumbs, the bores over them (each
+// darker toward the chamber): every way's rim under every bore, so where
+// they run into one chamber no rim shows inside it; inside each, the
+// shadow under its roof and the lit band on its floor, its back wall, the
+// rootlets hanging from its roof; crumbs and the stones on its floor.
 //
 function paintDig(ctx, dig) {
-  ctx.globalAlpha = RIM_ALPHA
-  ctx.fillStyle = COLORS.tunnelRim
-  dig.holes.forEach(hole => fillWay(ctx, hole.bore, RIM_DY))
-  ctx.globalAlpha = 1
+  dig.holes.forEach(hole => paintRim(ctx, hole))
+  dig.holes.forEach(hole => paintSpecks(ctx, hole))
   dig.holes.forEach(hole => paintBore(ctx, hole))
   dig.holes.forEach(hole => {
     ctx.save()
     outlineWay(ctx, hole.bore, 0)
     ctx.clip()
+    paintInner(ctx, hole)
     paintBackWall(ctx, hole)
+    paintHanging(ctx, hole)
     ctx.restore()
   })
-  dig.holes.forEach(hole => paintGrit(ctx, hole))
+  dig.holes.forEach(hole => paintCrumbs(ctx, hole))
+  dig.holes.forEach(hole => paintStones(ctx, hole))
+}
+//
+// A point of a bore's wall (`side` 0 its left, 1 its right; the n-th
+// sample) and its outward way (away from the other wall) — into AT; false
+// where the walls meet (its ends).
+//
+function wallAt(bore, side, n) {
+  AT.x = side ? bore.rx[n] : bore.lx[n]
+  AT.y = side ? bore.ry[n] : bore.ly[n]
+  const dx = AT.x - (side ? bore.lx[n] : bore.rx[n])
+  const dy = AT.y - (side ? bore.ly[n] : bore.ry[n])
+  const len = Math.hypot(dx, dy)
+  if (len < WALL_LEAST) return false
+  AT.nx = dx / len
+  AT.ny = dy / len
+  return true
+}
+//
+// A bore's rim (see RIM) tone by tone (a roof's lit, a floor's shaded),
+// each a union of rounds along its walls, as wide as the rim is there.
+//
+function paintRim(ctx, hole) {
+  const bore = hole.bore
+  const seed = RIM.seed + Math.round(hole.x)
+  for (let tone = 0; tone < RIM_TONES; tone++) {
+    ctx.fillStyle = RIM_FILLS[tone]
+    ctx.beginPath()
+    for (let side = 0; side < 2; side++) {
+      for (let n = 0; n < bore.lx.length; n++) {
+        if (!wallAt(bore, side, n)) continue
+        const up = Math.max(0, -AT.ny)
+        if (Math.min(RIM_TONES - 1, Math.floor(up * RIM_TONES)) !== tone) continue
+        const r = rimWidth(n, side, up, seed)
+        ctx.moveTo(AT.x + r, AT.y)
+        ctx.arc(AT.x, AT.y, r, 0, TAU)
+      }
+    }
+    ctx.fill()
+  }
+}
+//
+// The crumbs speckling a bore's rim (see SPECK): the same for every
+// picture (by the burrow's own seed).
+//
+function paintSpecks(ctx, hole) {
+  const bore = hole.bore
+  const seed = RIM.seed + Math.round(hole.x)
+  const rng = createSeededRandom(SPECK.seed + Math.round(hole.x))
+  ctx.globalAlpha = SPECK.alpha
+  for (let side = 0; side < 2; side++) {
+    for (let n = 0; n < bore.lx.length; n++) {
+      if (!wallAt(bore, side, n) || rng() >= SPECK.chance) continue
+      const out = rimWidth(n, side, Math.max(0, -AT.ny), seed) * rng()
+      ctx.fillStyle = rng() < HALF ? COLORS.rimEdge : COLORS.rimLight
+      ctx.beginPath()
+      ctx.arc(AT.x + AT.nx * out, AT.y + AT.ny * out, SPECK.r + rng() * SPECK.range, 0, TAU)
+      ctx.fill()
+    }
+  }
+  ctx.globalAlpha = 1
+}
+function rimWidth(n, side, up, seed) {
+  const swell = noise1(n * SAMPLE / RIM.lumpLen, seed + side) * 2 - 1
+  const jag = noise1(n, seed + side + 2) * 2 - 1
+  return Math.max(0, (RIM.w + RIM.lit * up) * (1 + RIM.lump * swell) + RIM.jag * jag)
+}
+//
+// The rim's tones, from a floor's to a roof's (see RIM_TONES).
+//
+function rimFills() {
+  const [r1, g1, b1] = parseHex(COLORS.rimShade)
+  const [r2, g2, b2] = parseHex(COLORS.rimLight)
+  const out = []
+  for (let i = 0; i < RIM_TONES; i++) {
+    const u = i / (RIM_TONES - 1)
+    out.push(`rgb(${Math.round(r1 + (r2 - r1) * u)}, ${Math.round(g1 + (g2 - g1) * u)}, ${Math.round(b1 + (b2 - b1) * u)})`)
+  }
+  return out
+}
+//
+// Inside a bore (see INNER): the shadow under its roof — two steps, so it
+// fades in — and the lit band along its floor, each a union of rounds on
+// its walls (one alpha all over it, no overlap darker).
+//
+function paintInner(ctx, hole) {
+  ctx.fillStyle = COLORS.boreShadow
+  ctx.globalAlpha = INNER.creviceAlpha
+  wallBand(ctx, hole.bore, INNER.crevice)
+  ctx.globalAlpha = INNER.shadowAlpha
+  wallRounds(ctx, hole.bore, -1, INNER.shadow)
+  wallRounds(ctx, hole.bore, -1, INNER.shadow * HALF)
+  ctx.fillStyle = COLORS.boreFloor
+  ctx.globalAlpha = INNER.floorAlpha
+  wallRounds(ctx, hole.bore, 1, INNER.floor)
+  ctx.globalAlpha = 1
+}
+//
+// A band `r` px round a bore's walls (a union of rounds on them, its
+// outer half under the rim).
+//
+function wallBand(ctx, bore, r) {
+  ctx.beginPath()
+  for (let side = 0; side < 2; side++) {
+    for (let n = 0; n < bore.lx.length; n++) {
+      if (!wallAt(bore, side, n)) continue
+      ctx.moveTo(AT.x + r, AT.y)
+      ctx.arc(AT.x, AT.y, r, 0, TAU)
+    }
+  }
+  ctx.fill()
+}
+//
+// A union of rounds on a bore's walls, each as big as `r` times how far
+// its outward way points along `way` (-1 up: its roof; 1 down: its floor).
+//
+function wallRounds(ctx, bore, way, r) {
+  ctx.beginPath()
+  for (let side = 0; side < 2; side++) {
+    for (let n = 0; n < bore.lx.length; n++) {
+      if (!wallAt(bore, side, n) || AT.ny * way <= 0) continue
+      const rr = r * AT.ny * way
+      ctx.moveTo(AT.x + rr, AT.y)
+      ctx.arc(AT.x, AT.y, rr, 0, TAU)
+    }
+  }
+  ctx.fill()
+}
+//
+// The rootlets hanging from a bore's roof (see HANG): the same for every
+// picture (by the burrow's own seed).
+//
+function paintHanging(ctx, hole) {
+  const bore = hole.bore
+  const rng = createSeededRandom(HANG.seed + Math.round(hole.x))
+  ctx.strokeStyle = COLORS.rootlet
+  ctx.lineWidth = HANG.w
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  for (let side = 0; side < 2; side++) {
+    let next = (HANG.every[0] + rng() * (HANG.every[1] - HANG.every[0])) / SAMPLE
+    for (let n = 0; n < bore.lx.length; n++) {
+      if (--next > 0 || !wallAt(bore, side, n) || -AT.ny < HANG.roofFrom) continue
+      next = (HANG.every[0] + rng() * (HANG.every[1] - HANG.every[0])) / SAMPLE
+      const dx = -AT.nx * (1 - HANG.droop)
+      const dy = -AT.ny * (1 - HANG.droop) + HANG.droop
+      hangRootlet(ctx, rng, AT.x, AT.y, Math.atan2(dy, dx), HANG.long[0] + rng() * (HANG.long[1] - HANG.long[0]), true)
+    }
+  }
+}
+//
+// One rootlet from (x, y) heading `a`, `long` px in HANG.kinks kinks — a
+// first one forking half way along, one in HANG.fork.
+//
+function hangRootlet(ctx, rng, x, y, a, long, first) {
+  const step = long / HANG.kinks
+  const forkAt = first && rng() < HANG.fork ? Math.floor(HANG.kinks * HALF) : -1
+  let px = x
+  let py = y
+  let way = a
+  ctx.beginPath()
+  ctx.moveTo(px, py)
+  for (let i = 0; i < HANG.kinks; i++) {
+    way += (rng() - HALF) * 2 * HANG.turn
+    px += Math.cos(way) * step
+    py += Math.sin(way) * step
+    ctx.lineTo(px, py)
+    if (i !== forkAt) continue
+    ctx.stroke()
+    hangRootlet(ctx, rng, px, py, way + (rng() < HALF ? -1 : 1) * HANG.turn * 2, long * HALF, false)
+    ctx.beginPath()
+    ctx.moveTo(px, py)
+  }
+  ctx.stroke()
+}
+//
+// Crumbs of soil in a bore.
+//
+function paintCrumbs(ctx, dug) {
+  ctx.globalAlpha = RIM_ALPHA
+  ctx.fillStyle = COLORS.tunnelRim
+  dug.crumbs.forEach(crumb => {
+    ctx.beginPath()
+    ctx.arc(crumb.x, crumb.y, crumb.r, 0, TAU)
+    ctx.fill()
+  })
+  ctx.globalAlpha = 1
+}
+//
+// The stones lying on a bore's floor, each its shadow under it first (see
+// STONE_SHADOW).
+//
+function paintStones(ctx, hole) {
+  ctx.fillStyle = COLORS.boreShadow
+  ctx.globalAlpha = STONE_SHADOW.alpha
+  hole.stones.forEach(stone => {
+    ctx.beginPath()
+    ctx.ellipse(stone.x, stone.y, stone.h * STONE_SHADOW.rx, stone.h * STONE_SHADOW.ry, 0, 0, TAU)
+    ctx.fill()
+  })
+  ctx.globalAlpha = 1
+  hole.stones.forEach(stone => Atlas.drawPiece(ctx, stone.name, stone.x, stone.y, stone.h, { angle: stone.angle, flip: stone.flip, shade: COLORS.boreDeep, shadeAmount: STONE_SHADE }))
 }
 function paintBore(ctx, hole) {
   const shade = ctx.createLinearGradient(hole.x, hole.y, hole.at.x, hole.at.y)

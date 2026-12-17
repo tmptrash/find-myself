@@ -332,8 +332,10 @@ const THRASH_TOSS_EASE = 12
 // (THROES_TOSS_LEAST of that at the least), the other way every
 // THROES_GAP..+RANGE s, eased THROES_EASE fast, shuddering anew at each —
 // and its pupil darts about: to a new spot out by its eye's rim every
-// THROES_LOOK..+RANGE s (THROES_LOOK_EASE fast), now wide, now a pinpoint.
-// It sees nothing then: it turns to none, lunges at none and lets go of
+// THROES_LOOK..+RANGE s (THROES_LOOK_EASE fast), now wide, now a pinpoint;
+// and its lid jerks — slammed shut, flung open, shut again, every
+// THROES_LID..+RANGE s (THROES_LID_EASE fast), each time as much as
+// THROES_LID_AJAR short of quite shut or quite open. It sees nothing then: it turns to none, lunges at none and lets go of
 // what it holds — nor ever again once it has begun to wither (its throes
 // over, it dries: a drying eye takes nothing).
 //
@@ -346,6 +348,10 @@ const THROES_LOOK = 0.05
 const THROES_LOOK_RANGE = 0.09
 const THROES_LOOK_EASE = 30
 const THROES_LOOK_OUT = 0.6
+const THROES_LID = 0.06
+const THROES_LID_RANGE = 0.18
+const THROES_LID_EASE = 35
+const THROES_LID_AJAR = 0.3
 const DRY_DROOP = 0.7
 const DRY_LID = 0.5
 const STILL_BOW = 0.01
@@ -475,6 +481,9 @@ export function create(cfg) {
     thrashIn: 0,
     throes: false,
     throesIn: 0,
+    throesLid: 0,
+    throesLidTo: 0,
+    throesLidIn: 0,
     pain: 1,
     dartIn: 0,
     toss: 0,
@@ -542,6 +551,9 @@ export function convulse(inst, on) {
   inst.throes = on
   inst.pending = null
   inst.tossTo = 0
+  inst.throesLid = inst.eye.close
+  inst.throesLidTo = inst.eye.close
+  inst.throesLidIn = 0
   const coil = inst.coil.stage
   if (!on) return
   if (coil === STAGE.WRAP || coil === STAGE.HOLD) letGo(inst)
@@ -909,12 +921,25 @@ function thrashOn(inst, dt) {
 // again, shuddering anew each time.
 //
 function throesOn(inst, dt) {
+  jerkLid(inst, dt)
   inst.toss += (inst.tossTo - inst.toss) * Math.min(1, dt * THROES_EASE)
   inst.throesIn -= dt
   if (inst.throesIn > 0) return
   inst.throesIn = THROES_GAP + Math.random() * THROES_GAP_RANGE
   twitch(inst)
   inst.tossTo = -Math.sign(inst.tossTo || 1) * THROES_TOSS * (THROES_TOSS_LEAST + (1 - THROES_TOSS_LEAST) * Math.random())
+}
+//
+// Its lid in its throes (see THROES_LID): eased to where it was jerked
+// last, jerked the other way — shut if open, open if shut — now and again.
+//
+function jerkLid(inst, dt) {
+  inst.throesLid += (inst.throesLidTo - inst.throesLid) * Math.min(1, dt * THROES_LID_EASE)
+  inst.throesLidIn -= dt
+  if (inst.throesLidIn > 0) return
+  inst.throesLidIn = THROES_LID + Math.random() * THROES_LID_RANGE
+  const ajar = Math.random() * THROES_LID_AJAR
+  inst.throesLidTo = inst.throesLidTo > HALF ? ajar : 1 - ajar
 }
 //
 // Its stalk twitches: the shudder (JOLT) started over at full strength.
@@ -1441,6 +1466,13 @@ function tickBlink(inst, dt) {
   } else {
     inst.blinkWait -= dt
     inst.blinkWait <= 0 && (inst.blinkT = 0)
+  }
+  //
+  // In its throes its lid jerks on its own (jerkLid), past all else
+  //
+  if (inst.throes && !inst.blind) {
+    inst.eye.close = inst.throesLid
+    return
   }
   inst.eye.close = inst.blind ? 1 : Math.max(inst.blinkT >= 0 ? Math.sin(Math.PI * inst.blinkT) : 0, SPENT_LID * inst.spent, DRY_LID * inst.dry, 1 - inst.awake)
 }

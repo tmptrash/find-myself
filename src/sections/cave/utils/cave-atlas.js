@@ -187,10 +187,11 @@ const SHEETS = {
 }
 const BLOCK_URL = 'cave0/compact/ground_block.webp'
 //
-// The pit's burrow under the depths' stalk-eye as painted (hole0.png:
-// cave-burrow.js HOLE_ART), loaded with the rest.
+// The painted burrows (cave-burrow.js ARTS) by name: the pit under the
+// depths' stalk-eye (hole0.png), the woodlice's burrow on the slope by
+// the passage's pool (hole1.png) — loaded with the rest.
 //
-const HOLE_URL = 'cave0/compact/hole0.webp'
+const HOLE_URLS = { pit: 'cave0/compact/hole0.webp', slope: 'cave0/compact/hole1.webp' }
 const BYTE_MAX = 255
 const HALF_SHARE = 0.5
 const RGBA = 4
@@ -1326,7 +1327,7 @@ const matches = new Map()
 const named = new Map()
 const scratch = { label: new Int32Array(0), stack: new Int32Array(0) }
 let block = null
-let hole = null
+let holes = null
 let blockMean = null
 let loading = null
 //
@@ -1361,15 +1362,16 @@ export function pieceNames(prefix) {
 }
 
 /**
- * Loads every sheet, the soil block and the pit's burrow (once per page).
+ * Loads every sheet, the soil block and the painted burrows (once per
+ * page).
  * @returns {Promise<void>}
  */
 export function load() {
   const keys = Object.keys(SHEETS)
-  loading ??= Promise.all([...keys.map(key => sheets.get(key) ?? loadSheet(key)), loadPictureImage(BLOCK_URL), loadPictureImage(HOLE_URL), loadForestGroundElements()]).then(images => {
+  loading ??= Promise.all([...keys.map(key => sheets.get(key) ?? loadSheet(key)), loadPictureImage(BLOCK_URL), Promise.all(Object.values(HOLE_URLS).map(loadPictureImage)), loadForestGroundElements()]).then(images => {
     keys.forEach((key, i) => images[i] && sheets.set(key, images[i]))
     block = images[keys.length]
-    hole = images[keys.length + 1]
+    holes = Object.fromEntries(Object.keys(HOLE_URLS).map((name, i) => [name, images[keys.length + 1][i]]))
   })
   return loading
 }
@@ -1407,18 +1409,19 @@ export function release() {
  * @returns {boolean}
  */
 export function isLoaded() {
-  return sheets.size === Object.keys(SHEETS).length && Boolean(block) && Boolean(hole) && forestBuriedElements().length > 0
+  return sheets.size === Object.keys(SHEETS).length && Boolean(block) && Boolean(holes) && forestBuriedElements().length > 0
 }
 
 /**
- * The pit's burrow as painted (hole0.png: a canvas of the original's
+ * A painted burrow's picture (see HOLE_URLS: a canvas of the original's
  * size); throws before load() — the level shows the error, never a
  * burrow missing.
+ * @param {string} name - Its name (HOLE_URLS: 'pit', 'slope')
  * @returns {HTMLCanvasElement}
  */
-export function holePicture() {
-  if (!hole) throw new Error(`Picture not loaded: ${HOLE_URL}`)
-  return hole
+export function holePicture(name) {
+  if (!holes?.[name]) throw new Error(`Picture not loaded: ${HOLE_URLS[name]}`)
+  return holes[name]
 }
 
 /**

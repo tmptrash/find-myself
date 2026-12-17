@@ -323,7 +323,7 @@ const DEPTHS_FLOOR_Y = 2796
 // pushed on to the right, it comes to that mouth and closes it), lightly
 // rolling on past the burrow under the stalk-eye (6: painted, hole0.png —
 // its mouth at PIT x1, the eye at PIT x over its pocket, see cave-burrow.js
-// HOLE_ART; x2 where the floor rises past it) to a low rise,
+// ARTS.PIT; x2 where the floor rises past it) to a low rise,
 // then down into the glowing pool's basin
 // (GLOW_POOL: a shallow bowl, a low bump of soil past it), along the
 // passage (8) and down a slope of scree into the stakes' hall (9), across

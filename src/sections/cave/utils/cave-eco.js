@@ -85,8 +85,7 @@ const TUNNEL_EVERY = 8
 // those in it open
 // out of their balls and crawl to the eye's root (each one's `gnaw`: on each of
 // its ways the spot nearest the root, looked for every ROOT_STEP px along
-// it, less MOUTH_AHEAD px — so it lies there with its mouth at the root —,
-// setPitRoot; the chamber's end where the root runs farther than
+// it, setPitRoot; the chamber's end where the root runs farther than
 // ROOT_REACH px from that way; those after it in a row behind it) and
 // gnaw at the roots there — GNAW s with one of them come to its spot
 // (Woodlouse.isAtGnawSpot: the roots at its mouth bitten away, it gnaws
@@ -97,8 +96,9 @@ const TUNNEL_EVERY = 8
 // mouth (onBite), and each of them crunches at the roots in its own time
 // (Woodlouse.crunches: onGnaw, at its mouth) and chews at them at every
 // dip of its head (Woodlouse.chews: onChew). Over the last PIT_THROES s
-// of the gnawing the eye is dying (isPitDying: it convulses). Gnawing
-// stopped (fewer of them left in it), what is gnawed stays gnawed.
+// of the gnawing the eye is dying (isPitDying: it convulses). Once begun,
+// the gnawing goes on with its mouths open again, till the eye is dead;
+// stopped (none of them left in it), what is gnawed stays gnawed.
 //
 const GNAW = 8
 const PIT_THROES = 2
@@ -106,7 +106,6 @@ const BITE_EVERY = 0.45
 const BITE_EVERY_RANGE = 0.35
 const ROOT_REACH = 40
 const ROOT_STEP = 2
-const MOUTH_AHEAD = 18
 const PLENTY_RATE = 0.3
 const LITTER_GAP = 150
 const LITTER_GAP_RANGE = 170
@@ -664,7 +663,7 @@ export function setPitRoot(inst, root) {
       best = d
       bestS = s
     }
-    inst.holes[i].gnawS = best <= ROOT_REACH ? Math.max(0, bestS - MOUTH_AHEAD) : den.len
+    inst.holes[i].gnawS = best <= ROOT_REACH ? bestS : null
   })
 }
 
@@ -1705,7 +1704,7 @@ function gnawPit(inst, dt) {
   if (!pit.holes.length) return
   let inside = 0
   for (let i = 0; i < inst.lice.length; i++) inst.lice[i].live && isInPit(inst, inst.lice[i]) && inside++
-  pit.gnawing = inside > 0 && pit.gnawed < 1 && pit.holes.every(i => inst.holes[i].plug || inst.holes[i].blocked)
+  pit.gnawing = inside > 0 && pit.gnawed < 1 && (pit.gnawed > 0 || pit.holes.every(i => inst.holes[i].plug || inst.holes[i].blocked))
   let biters = 0
   let workers = 0
   for (let i = 0; i < inst.lice.length; i++) {

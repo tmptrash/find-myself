@@ -27,7 +27,7 @@ import * as Surface from '../utils/cave-surface.js'
 // the painted pit (its knots there no farther apart than a line roams,
 // RootNet's ROAM_STEP: it never wanders up into the pit) — the root the woodlice gnaw there (painted, bitten and
 // dried by cave-pit-roots.js: paintOwn) — and a root of its own branches
-// off it into the red pool's bed (create `branchTo`: BRANCH). Its roots
+// off it to lie under the red pool's bed (create `branchTo`: BRANCH). Its roots
 // are red as it is (create `inks`: CAVE_CFG.redEye), going over into the
 // root system's brown where its root runs into the depths' line (TINT). The corridor's own line (`corridor`: from its first thorn shooter on
 // under its floor) runs into the line under the chamber (`passage`: from
@@ -56,13 +56,18 @@ const JOIN_X = 2760
 // A root's branch of its own (create `branchTo`: the points it grows
 // through, to its end): off its root BRANCH.below px under the last point
 // that grows through (`via`; else its foot), BRANCH.w px thick where it
-// leaves the root down to BRANCH.tip at its end, its
+// leaves the root down to BRANCH.tip BRANCH.tail px short of its end, on
+// down to a hair (BRANCH.end px) at its end, splitting up there into
+// forking rootlets over its last BRANCH_FORKS.run px (BRANCH_FORKS), its
 // rootlets from its start on. A root painted in inks of its own (create
 // `inks`) turns to the root system's own as it runs into its line: none
 // of its own within TINT.clear px of its end, all of them from TINT.fade
-// px off it on.
+// px off it on. Its rootlets fewer, shorter and forking but once
+// (BRANCH_ROOTLETS), so it lies as one layer.
 //
-const BRANCH = { below: 10, w: 8, tip: 4 }
+const BRANCH = { below: 10, w: 8, tip: 4, tail: 90, end: 0.7 }
+const BRANCH_FORKS = { ...RootNet.THICK.rootlets, run: 60, every: [14, 24], long: [26, 50], turn: [0.2, 0.6], w: 0.85, droop: 0.12 }
+const BRANCH_ROOTLETS = { ...RootNet.THICK.rootlets, every: [34, 70], long: [14, 36], forks: RootNet.THICK.rootlets.forks.slice(0, 1) }
 const TINT = { clear: 40, fade: 110 }
 const TRUNK_X = 4344
 const NET = {
@@ -430,8 +435,11 @@ function layBranch(inst, from, way) {
   const last = line[line.length - 1]
   line.push({ x: to.x, y: to.y, s: last.s + Math.hypot(to.x - last.x, to.y - last.y), w: 0 })
   RootNet.widen(line, Math.min(BRANCH.w, start.w), BRANCH.tip)
+  const len = line[line.length - 1].s
+  line.forEach(p => p.s > len - BRANCH.tail && (p.w += (BRANCH.end - p.w) * (p.s - len + BRANCH.tail) / BRANCH.tail))
   inst.lines.push(line)
-  inst.rootlets.push(...RootNet.sproutAll(inst.rng, [line], 0, keepsRootlet, RootNet.THICK.rootlets))
+  inst.rootlets.push(...RootNet.sproutAll(inst.rng, [line], 0, keepsRootlet, BRANCH_ROOTLETS))
+  inst.rootlets.push(...RootNet.sproutAll(inst.rng, [line], len - BRANCH_FORKS.run, keepsRootlet, BRANCH_FORKS))
 }
 //
 // Its roots in its own inks over the root system's (see TINT): painted on

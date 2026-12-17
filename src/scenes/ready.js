@@ -12,6 +12,7 @@ import { holdPictureWork, releasePictureWork } from '../sections/forest/utils/fo
 import * as NoMouse from '../utils/no-mouse.js'
 import * as Fullscreen from '../utils/fullscreen.js'
 import { registerEngineTeardown } from '../utils/engine-teardown.js'
+import { getActiveSceneName } from '../utils/engine-switch.js'
 import { unloadSprite } from '../utils/sprite-unload.js'
 import { loadHeroSprites, HERO_SPRITE_PREFIX, HERO_FEET_OFFSET_Y, heroLookSpriteName, heroWinkSpriteName, createRunLegs, drawRunningHero, createStandLegs, drawStandingHero } from '../components/hero.js'
 import { renderHintWithEnter, renderHintLine } from '../utils/touch-tap-button.js'
@@ -361,9 +362,11 @@ const OWL_FIRST_RANGE = 6
 // Left for the menu, the night goes on sounding under the loader: its
 // crickets and owls kept on a page timer (CARRY_TICK_MS a step — the scene
 // and even its engine may be gone meanwhile) till the loader goes, or the
-// menu shows with none.
+// menu shows with none — and never on into a level (a scene named
+// LESSON_PREFIX…: one asked for from the menu under that loader).
 //
 const CARRY_TICK_MS = 100
+const LESSON_PREFIX = 'lesson-'
 const MS = 1000
 //
 // Central illustration: the forest's watching eye (EyeHud), LIFE_HEIGHT px
@@ -695,7 +698,8 @@ export function sceneReady(k) {
       sound,
       night: NightSounds.create(sound),
       owlTimer: OWL_FIRST + Math.random() * OWL_FIRST_RANGE,
-      carry: null
+      carry: null,
+      dropWatch: null
     }
     k.onUpdate(() => onUpdateAmbientSounds(k, ambient))
     //
@@ -1685,14 +1689,18 @@ function leaveForMenu(leave) {
 //
 function carryAmbient(ambient) {
   if (ambient.carry) return
-  ambient.carry = setInterval(() => stepAmbient(ambient, CARRY_TICK_MS / MS), CARRY_TICK_MS)
-  BootLoader.setHideWatcher(() => endAmbient(ambient))
+  ambient.carry = setInterval(() => carryStep(ambient), CARRY_TICK_MS)
+  ambient.dropWatch = BootLoader.onceHidden(() => endAmbient(ambient))
+}
+function carryStep(ambient) {
+  if (getActiveSceneName()?.startsWith(LESSON_PREFIX)) return endAmbient(ambient)
+  stepAmbient(ambient, CARRY_TICK_MS / MS)
 }
 function endAmbient(ambient) {
   if (!ambient.carry) return
   clearInterval(ambient.carry)
   ambient.carry = null
-  BootLoader.setHideWatcher(null)
+  ambient.dropWatch()
   NightSounds.stop(ambient.night)
   Sound.stopAmbient(ambient.sound)
 }

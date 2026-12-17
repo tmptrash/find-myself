@@ -183,7 +183,8 @@ const LOADER_BG_TRANSPARENT = 'transparent'
 // (setLevelBackdrop: the menu's last frame of it): kept at the screen's
 // CSS size, BACKDROP_BRIGHTNESS as bright, as a BACKDROP_TYPE picture. A level's section is read off its scene's
 // name (LESSON_SECTION). Whoever asks (setHideWatcher) is told whenever
-// the loader goes. Shown right over the frame it was taken from
+// the loader goes; any number of others once, the next time it goes
+// (onceHidden: a later ask never drops an earlier one). Shown right over the frame it was taken from
 // (showLoader's `fromBackdrop`), the loader comes in over that frame kept
 // as bright as it was (`sharp`): it fades out into the darkened one, the
 // stalk-eye in, over BACKDROP_EASE_SEC — the level never goes
@@ -208,6 +209,7 @@ let loaderSection = null
 const LEAVE_BACKDROP_MS = 4000
 let leaveBackdrop = null
 let hideWatcher = null
+const hideOnce = new Set()
 let sharp = null
 let loaderHeld = false
 //
@@ -341,6 +343,18 @@ export function setStallHandler(handler) {
  */
 export function setHideWatcher(watcher) {
   hideWatcher = watcher
+}
+
+/**
+ * Asks to be told once, the next time the loader goes — beside the one
+ * hide watcher (setHideWatcher) and every other such ask: the ready
+ * scene's night heard on under it stops then, whatever the menu asks.
+ * @param {Function} fn - Called as the loader goes
+ * @returns {Function} Drops the ask
+ */
+export function onceHidden(fn) {
+  hideOnce.add(fn)
+  return () => hideOnce.delete(fn)
 }
 /**
  * Builds the loader panel (caption + eye on a stalk) if it is missing or
@@ -578,6 +592,9 @@ function finishHideLoader() {
   focusGameCanvas()
   loaderToggleListener?.(false)
   hideWatcher?.()
+  const once = [...hideOnce]
+  hideOnce.clear()
+  once.forEach(fn => fn())
 }
 //
 // Stalk-eye only; the panel turns into a plate over CRT snow.

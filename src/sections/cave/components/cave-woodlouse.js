@@ -157,6 +157,7 @@ const SHUN = 25
 const SHUN_NEAR = 200
 const FEED_REACH = 16
 const IN_LINE = 50
+const MOUTH_AHEAD = 18 // its mouth this far ahead of its middle, gnawing (toRoot)
 const QUEUE_PACE = 24
 const QUEUE_HZ = 1.6
 const DEN_FIT = 26
@@ -531,6 +532,8 @@ export function create(cfg) {
     into: -1,
     den: -1,
     denS: 0,
+    upDen: false,
+    wall: { x: 0, y: 0, nx: 0, ny: 0, tx: 0, ty: 0 },
     stage: DEN.IN,
     emergeAt: 0,
     turn: 1,
@@ -1380,6 +1383,7 @@ function burrow(inst, dt, eco) {
     inst.state === STATE.CURLED && openToGnaw(inst)
     toRoot(inst, dt, hole, end, eco)
   } else if (inst.stage === DEN.FALL) {
+    inst.upDen = false
     const v = Math.min(DEN_ROLL_MOST, Math.abs(inst.vx) + DEN_ROLL * dt)
     const s = Math.max(inst.denS, Math.min(end, inst.denS + v * dt))
     inst.vx = dt > 0 ? Math.min(v, (s - inst.denS) / dt) : v
@@ -1387,6 +1391,7 @@ function burrow(inst, dt, eco) {
     inst.denS = s
     inst.denS >= end && there && landInDen(inst, eco, hole)
   } else if (inst.stage === DEN.IN) {
+    inst.upDen = false
     inst.denS = Math.max(inst.denS, Math.min(end, inst.denS + paceIn(hole, inst.denS) * dt))
     inst.stage = inst.denS >= end && there ? DEN.REST : DEN.IN
   } else if (inst.stage === DEN.REST) {
@@ -1398,20 +1403,27 @@ function burrow(inst, dt, eco) {
   inst.stage === DEN.OUT && inst.denS <= 0 && comeOut(inst, eco, inst.holes[inst.den])
 }
 //
-// Told to gnaw: opened out of its ball first, on along its way (or back
-// up it) to its hole's gnawing spot (gnawS; else the chamber's end), no
-// farther than `end` behind the one ahead — and, stopped there with a
-// root at its mouth (its shell's front as last laid: eco.pit.touches), at
-// the root; one with none there stands still — at its spot all the same
-// (atSpot: it gnaws on there, its root at its mouth bitten away).
+// Told to gnaw: opened out of its ball first, on to its hole's root
+// (gnawS: px along its way; none there, the chamber's end) head first —
+// down its way to MOUTH_AHEAD px short of it (its mouth at the root), no
+// farther than `end` behind the one ahead; or, lying deeper than the root
+// (rolled past it), turned round and back up its way (upDen) to
+// MOUTH_AHEAD px past it, no nearer than IN_LINE behind one before it
+// (outStop) — never crawling tail first; already that near, it stays —
+// and, stopped there with a root at its mouth (its shell's front as last
+// laid: eco.pit.touches), at the root; one with none there stands still —
+// at its spot all the same (atSpot: it gnaws on there, its root at its
+// mouth bitten away).
 //
 function toRoot(inst, dt, hole, end, eco) {
   if (inst.curl > 0) return
-  const goal = Math.min(end, hole.gnawS ?? end)
-  const step = (inst.denS < goal ? paceIn(hole, inst.denS) : WALK) * dt
-  inst.denS = inst.denS > goal ? Math.max(goal, inst.denS - step) : Math.min(goal, inst.denS + step)
-  inst.stage = inst.denS === goal ? DEN.REST : DEN.IN
-  inst.atSpot = inst.denS === goal
+  const root = hole.gnawS ?? Infinity
+  inst.upDen = inst.denS > root
+  const goal = inst.upDen ? Math.max(root + MOUTH_AHEAD, outStop(inst, eco, hole)) : Math.min(end, root - MOUTH_AHEAD)
+  const step = (inst.upDen ? WALK * Burrow.climbPace(hole, inst.denS) : paceIn(hole, inst.denS)) * dt
+  inst.denS = inst.upDen ? Math.max(inst.denS - step, Math.min(goal, inst.denS)) : Math.max(inst.denS, Math.min(goal, inst.denS + step))
+  inst.atSpot = inst.upDen ? inst.denS <= goal : inst.denS >= goal
+  inst.stage = inst.atSpot ? DEN.REST : DEN.IN
   inst.atRoot = inst.atSpot && (!eco.pit.touches || eco.pit.touches(inst.sx[SHELL - 1], inst.sy[SHELL - 1]))
 }
 //
@@ -1445,7 +1457,7 @@ function leave(inst, eco) {
 //
 function walkOut(inst, dt, eco, hole) {
   const stop = outStop(inst, eco, hole)
-  const step = (hole.tunnel ? TUNNEL_WALK : WALK) * dt
+  const step = (hole.tunnel ? TUNNEL_WALK : WALK) * Burrow.climbPace(hole, inst.denS) * dt
   inst.denS = Math.max(stop, inst.denS - step)
   inst.waited = isShut(hole) && inst.denS - stop < ARRIVE ? inst.waited + dt : 0
   if (inst.waited < WAIT_TURN) return
@@ -1710,15 +1722,19 @@ function comeOut(inst, eco, hole) {
 //
 // Its place in the burrow — on the bore's floor at its place along the
 // way, crouched DEN_LOW px lower than it walks out on a floor —, the way
-// it lies along it there (headed in, or — coming out — headed out), and
-// how far the way turns between its two ends (what its body bends by) —
-// its tilt and bend eased to the way's over `dt` s (or, just put there,
-// at once; just gone in, not yet: it turns down into the way from there).
+// it lies along it there (headed in, or — coming out, or back up to its
+// root: upDen — headed out), and how far the way turns between its two
+// ends (what its body bends by) — its tilt and bend eased to the way's
+// over `dt` s (or, just put there, at once; just gone in, not yet: it
+// turns down into the way from there). Headed up its way by a fall, it
+// climbs the wall beside it; on a way that is one wall all along, it
+// keeps to that wall either way (placeOnWall).
 //
 function placeInDen(inst, dt = Infinity) {
   const hole = inst.holes[inst.den]
   const den = hole.den
-  const out = inst.stage === DEN.OUT ? -1 : 1
+  const out = inst.stage === DEN.OUT || inst.upDen ? -1 : 1
+  if (Burrow.climbAt(hole, inst.denS, out < 0, inst.wall)) return placeOnWall(inst, dt, out)
   const front = wayTilt(inst, den, inst.denS + LEN * HALF * out, out)
   const back = wayTilt(inst, den, inst.denS - LEN * HALF * out, out)
   const tilt = wayTilt(inst, den, inst.denS, out)
@@ -1728,6 +1744,21 @@ function placeInDen(inst, dt = Infinity) {
   const down = Burrow.floorAt(hole, inst.denS) - (BODY_UP - DEN_LOW)
   inst.x = inst.p.x - Math.sin(tilt) * down
   inst.y = inst.p.y + Math.cos(tilt) * down
+}
+//
+// On a burrow's wall (Burrow.climbAt: inst.wall): its feet on the wall,
+// its back to the hollow, its body its own height off the wall along its
+// normal there, headed up it (`out` -1) or down it — tilted as the
+// wall's normal says (eased as on its way), unbent.
+//
+function placeOnWall(inst, dt, out) {
+  const wall = inst.wall
+  const tilt = Math.atan2(wall.nx, -wall.ny)
+  inst.dir = (wall.tx * Math.cos(tilt) + wall.ty * Math.sin(tilt)) * -out >= 0 ? 1 : -1
+  inst.tilt += wrap(tilt - inst.tilt) * Math.min(1, TILT_RATE * dt)
+  bendTo(inst, 0, dt)
+  inst.x = wall.x + wall.nx * (BODY_UP - DEN_LOW)
+  inst.y = wall.y + wall.ny * (BODY_UP - DEN_LOW)
 }
 //
 // The way a burrow's way runs `s` px down it (taken inside its two

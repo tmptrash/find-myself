@@ -107,6 +107,7 @@ const PICTURES = [
   { src: 'cave0/ground_stones.png', scale: 0.95 },
   { src: 'cave0/ground_top.png', scale: 0.45, quality: NEAR_LOSSLESS },
   { src: 'cave0/hole0.png', scale: 0.84 },
+  { src: 'cave0/hole1.png', scale: 0.84 },
   { src: 'cave0/haggy_waggy.png', scale: 0.5 },
   { src: 'cave0/joints.png', scale: 1, erase: UNCUT.joints },
   { src: 'cave0/joints_ground_stones.png', scale: 0.8, erase: UNCUT.groundJoints },

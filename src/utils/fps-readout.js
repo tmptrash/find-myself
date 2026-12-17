@@ -8,11 +8,11 @@ import { getActiveSceneName } from './engine-switch.js'
 // no draw call, nothing of the GPU's — shown only with the cave's layers
 // panel open (LEFT_PANEL: a debug readout, as the panel is), while a level
 // runs (LEVEL_PREFIX: the active scene's name) and no loader covers it;
-// right of the panel (PANEL_GAP), TOP CSS px down.
+// over the panel, at its left edge, PANEL_GAP CSS px over its top (the
+// panel leaves that row free: cave-layers.js PANEL_TOP).
 //
 const LEVEL_PREFIX = 'lesson-'
-const TOP = 44
-const PANEL_GAP = 8
+const PANEL_GAP = 2
 const LEFT_PANEL = '[data-left-panel]'
 const SECOND_MS = 1000
 const LABEL = 'FPS:'
@@ -29,7 +29,7 @@ export function create() {
   const el = document.createElement('div')
   el.style.cssText = STYLE
   document.body.appendChild(el)
-  const inst = { el, frames: 0, since: 0, shown: false, left: -1 }
+  const inst = { el, frames: 0, since: 0, shown: false, left: -1, top: -1 }
   window.requestAnimationFrame(t => onFrame(inst, t))
   return inst
 }
@@ -56,12 +56,16 @@ function show(inst, t) {
   place(inst, panel)
 }
 //
-// Its left edge: past the layers panel (PANEL_GAP).
+// Its place: over the layers panel, at its left edge (PANEL_GAP over its
+// top, never off the screen's top).
 //
 function place(inst, panel) {
-  const left = panel.getBoundingClientRect().right + PANEL_GAP
-  if (left === inst.left) return
+  const box = panel.getBoundingClientRect()
+  const left = box.left
+  const top = Math.max(0, box.top - PANEL_GAP - inst.el.offsetHeight)
+  if (left === inst.left && top === inst.top) return
   inst.left = left
+  inst.top = top
   inst.el.style.left = `${left}px`
-  inst.el.style.top = `${TOP}px`
+  inst.el.style.top = `${top}px`
 }

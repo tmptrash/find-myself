@@ -209,7 +209,12 @@ const TYPES = [
 const TYPE = Object.fromEntries(TYPES.map((type, i) => [type.name, i]))
 const NONE = -1
 const NO_PICK = '—'
-const PANEL_STYLE = `position:fixed;left:4px;top:4px;z-index:99998;width:210px;max-height:calc(100vh - 8px);overflow-y:auto;padding:8px 10px;border-radius:6px;font:12px monospace;color:${C.text};background:${C.panel}${alphaHex(C.panelAlpha)};user-select:none;cursor:default`
+//
+// The panel stands PANEL_TOP CSS px down: the row over it is the FPS
+// readout's (fps-readout.js).
+//
+const PANEL_TOP = 32
+const PANEL_STYLE = `position:fixed;left:4px;top:${PANEL_TOP}px;z-index:99998;width:210px;max-height:calc(100vh - ${PANEL_TOP + 4}px);overflow-y:auto;padding:8px 10px;border-radius:6px;font:12px monospace;color:${C.text};background:${C.panel}${alphaHex(C.panelAlpha)};user-select:none;cursor:default`
 const ROW_STYLE = 'display:flex;align-items:center;justify-content:space-between;gap:6px;margin:1px 0'
 const COUNT_STYLE = 'flex:none;width:48px;font:12px monospace'
 const SELECT_STYLE = 'width:100%;font:12px monospace;margin:4px 0'

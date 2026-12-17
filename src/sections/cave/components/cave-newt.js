@@ -238,6 +238,16 @@ const MAX_STRETCH = 1.1
 //
 const BEND_MOST = 0.12
 //
+// Lying down on a floor its body behind its neck relaxes into one long
+// curve: LIE_SMOOTH.passes passes, each pulling every point LIE_SMOOTH.pull
+// of the way to the middle of its two neighbours (its tail's end to where
+// the tail would run on straight) — as much as it lies down (1 - rise) —,
+// its pieces kept as long as they were: laid along a lumpy slope it bent
+// one way and back the other within a hand's breadth, a wave down its
+// tail.
+//
+const LIE_SMOOTH = { passes: 12, pull: 0.5 }
+//
 // Its body as drawn follows its body as laid at EASE_RATE per s (EASE_SWING
 // through a swing: slower, its tail lagged out to the side): a lump
 // of ground passing under a point, a step into a burrow's mouth, a swing's
@@ -760,6 +770,7 @@ export function create(cfg) {
     ox: new Float32Array(SPINE),
     oy: new Float32Array(SPINE),
     girth: new Float32Array(SPINE).fill(1),
+    lieLens: new Float32Array(SPINE),
     shade: new Float32Array(SPINE),
     deep: false,
     drawn: false,
@@ -3196,6 +3207,7 @@ function lay(inst, floor, seen, dt = 0) {
   }
   isTurning(inst) && smoothFold(inst)
   settle(inst, dt)
+  relaxLying(inst)
   for (let i = 0; i < SPINE; i++) inst.fixed[i] || inst.pden[i] >= 0 || keepBelly(inst, i, mouth)
   rigidHead(inst)
   inst.pden[SPINE - 1 - HEAD_PTS] >= 0 && holdNeck(inst)
@@ -3225,6 +3237,34 @@ function bodyMiddle(inst) {
     const drop = EcoAtlas.midDrop(name, i / (SPINE - 1)) * inst.ups[i] / len
     inst.mx[i] = inst.xs[i] - ty * drop
     inst.my[i] = inst.ys[i] + tx * drop
+  }
+}
+//
+// Lying on its floor, its body behind its neck relaxed into one long curve
+// (see LIE_SMOOTH) — not while any of it is down a burrow or off the floor.
+//
+function relaxLying(inst) {
+  const lie = 1 - inst.rise
+  const neck = SPINE - 1 - HEAD_PTS
+  if (lie <= 0 || inst.den >= 0 || inst.run >= 0) return
+  for (let i = 0; i <= neck; i++) if (inst.pden[i] >= 0 || inst.fixed[i]) return
+  const lens = inst.lieLens
+  for (let i = 0; i < neck; i++) lens[i] = Math.hypot(inst.xs[i + 1] - inst.xs[i], inst.ys[i + 1] - inst.ys[i])
+  const pull = LIE_SMOOTH.pull * lie
+  for (let pass = 0; pass < LIE_SMOOTH.passes; pass++) {
+    inst.xs[0] += (inst.xs[1] * 2 - inst.xs[2] - inst.xs[0]) * pull
+    inst.ys[0] += (inst.ys[1] * 2 - inst.ys[2] - inst.ys[0]) * pull
+    for (let i = 1; i < neck; i++) {
+      inst.xs[i] += ((inst.xs[i - 1] + inst.xs[i + 1]) * HALF - inst.xs[i]) * pull
+      inst.ys[i] += ((inst.ys[i - 1] + inst.ys[i + 1]) * HALF - inst.ys[i]) * pull
+    }
+  }
+  for (let i = neck - 1; i >= 0; i--) {
+    const dx = inst.xs[i] - inst.xs[i + 1]
+    const dy = inst.ys[i] - inst.ys[i + 1]
+    const d = Math.hypot(dx, dy) || 1
+    inst.xs[i] = inst.xs[i + 1] + dx * lens[i] / d
+    inst.ys[i] = inst.ys[i + 1] + dy * lens[i] / d
   }
 }
 //

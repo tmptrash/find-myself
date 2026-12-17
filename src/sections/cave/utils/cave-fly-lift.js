@@ -19,8 +19,8 @@ import * as Fly from '../components/cave-fly.js'
 // on him — he shakes them off with a jump —, his mud worn off in the air
 // they drop him.
 //
-const RISE = 24
-const RISE_TIME = 0.6
+const RISE = 60
+const RISE_TIME = 0.8
 const SPEED = 170
 const CLIMB = 120
 const SINK = 12

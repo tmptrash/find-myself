@@ -26,23 +26,36 @@ const GLINT_R = 0.26
 // THORN_TAPER power of what is left of it, so it flares at its root and
 // runs out to a needle point) and it bends on toward the stalk's tip like
 // a claw (its tip THORN_HOOK of its root's width aside; THORN_PTS points a
-// side). Its root lies THORN_SINK of the stalk's half width inside the
-// stalk, which is drawn over it (addThorns goes first), so it comes out of
-// the stalk's own contour, already narrowed. The bulb's tufts (green
+// side). Its root lies inside the stalk (see STALK_THORN.sink), which is
+// drawn over it (addThorns goes first), so it comes out of the stalk's own
+// contour. The bulb's tufts (green
 // leaves, as the stalk's leaflets) turn to thick white spikes of that
 // shape as it arms (eye.arm: the tufts drawn
 // in, the spikes put out in their stead, TUFT_SPIKE of a tuft's length,
 // TUFT_SPIKE_BASE of their own length wide at the root).
+// A stalk's own thorns (addThorns) are rounder than those spikes: plump
+// (their width falls off as the STALK_THORN.taper power of what is left of
+// them — under 1: round-bellied, a round tip), flaring at the root into
+// the stalk (STALK_THORN.fillet more of their width there, fading out over
+// their first STALK_THORN.flare of their length: the stalk's edge runs
+// into them in a curve, never a corner), their root STALK_THORN.sink of
+// the stalk's half width in toward its middle. Over the stalk their roots
+// are drawn again in its own colour (addThornRoots: as wide as the thorn,
+// narrowing to a round point STALK_THORN.root of its length out): the
+// stalk's contour does not cut across them — each grows out of it, pink
+// going over into bone white, as a rose's thorn.
 //
 const THORN_LEAN = 0.6
 const THORN_BASE = 0.5
 const THORN_CONTOUR = 1.2
 const THORN_TAPER = 1.4
 const THORN_HOOK = 0.45
-const THORN_PTS = 8
-const THORN_SINK = 0.5
-const THORN_SHAPE = thornShape()
+const THORN_PTS = 12
+const THORN_SHAPE = thornShape(THORN_TAPER, 0, 0)
 const THORN_STRIP = stripIndices(THORN_SHAPE.length / 2)
+const STALK_THORN = { taper: 0.6, fillet: 0.9, flare: 0.35, sink: 0.85, root: 0.45 }
+const STALK_THORN_SHAPE = thornShape(STALK_THORN.taper, STALK_THORN.fillet, STALK_THORN.flare)
+const STALK_THORN_ROOT = rootShape(STALK_THORN)
 const TUFT_SPIKE = 0.87
 const TUFT_SPIKE_BASE = 0.56
 //
@@ -201,6 +214,29 @@ export function addThorns(batch, pts, wBase, wTip, cfg, colors) {
     const half = (wBase + (wTip - wBase) * u) / 2
     const len = cfg.len + (cfg.tipLen - cfg.len) * u
     addThorn(batch, at, side, half, len, colors)
+  }
+}
+
+/**
+ * Queues the thorns' roots over the stalk (after addStalk; the same
+ * thorns as addThorns), in the stalk's own colour.
+ * @param {Object} batch - PolyBatch inst
+ * @param {Array<{x: number, y: number}>} pts - Stalk points, root first
+ * @param {number} wBase - Stalk width at the root
+ * @param {number} wTip - Stalk width at the tip
+ * @param {Object} cfg - As addThorns'
+ * @param {Object} colors - From creatureColors()
+ */
+export function addThornRoots(batch, pts, wBase, wTip, cfg, colors) {
+  const total = pathLength(pts)
+  const count = Math.floor(total * (cfg.to - cfg.from) / cfg.step)
+  for (let i = 0; i < count; i++) {
+    const u = cfg.from + (i + 0.5) * cfg.step / total
+    const at = pointAt(pts, u * total)
+    const side = i % 2 === 0 ? 1 : -1
+    const half = (wBase + (wTip - wBase) * u) / 2
+    const len = cfg.len + (cfg.tipLen - cfg.len) * u
+    thornAt(batch, at, side, half, len, colors, STALK_THORN_ROOT, false)
   }
 }
 
@@ -364,23 +400,41 @@ export function dryTone(from, to, mix, out) {
  * @param {Object} colors - From creatureColors()
  */
 export function addSpike(batch, x, y, a, len, w, colors) {
+  addShaped(batch, THORN_SHAPE, x, y, a, len, w, colors)
+}
+//
+// A spike of a shape (thornShape) from its root at (x, y) heading `a`:
+// its contour, then its bone-white body.
+//
+function addShaped(batch, shape, x, y, a, len, w, colors) {
   const cos = Math.cos(a)
   const sin = Math.sin(a)
   const c = THORN_CONTOUR
-  PolyBatch.addShape(batch, THORN_SHAPE, THORN_STRIP, x - cos * c, y - sin * c, len + c * 2, w + Math.sign(w) * c * 2, cos, sin, colors.contour)
-  PolyBatch.addShape(batch, THORN_SHAPE, THORN_STRIP, x, y, len, w, cos, sin, colors.thorn)
+  PolyBatch.addShape(batch, shape, THORN_STRIP, x - cos * c, y - sin * c, len + c * 2, w + Math.sign(w) * c * 2, cos, sin, colors.contour)
+  PolyBatch.addShape(batch, shape, THORN_STRIP, x, y, len, w, cos, sin, colors.thorn)
 }
 //
-// One thorn on the stalk's edge, its root inside the stalk (see
-// THORN_SINK), bent on toward the stalk's tip (see THORN_HOOK).
+// One thorn on the stalk's edge, round (STALK_THORN), its root in toward
+// the stalk's middle, bent on toward the stalk's tip (see THORN_HOOK).
 //
 function addThorn(batch, at, side, half, len, colors) {
+  thornAt(batch, at, side, half, len, colors, STALK_THORN_SHAPE, true)
+}
+//
+// A stalk thorn's shape laid at its place (see addThorn): the whole thorn
+// (`whole`: contoured, bone white) or its root (the stalk's colour).
+//
+function thornAt(batch, at, side, half, len, colors, shape, whole) {
   const nx = -Math.sin(at.a) * side
   const ny = Math.cos(at.a) * side
   const out = Math.atan2(ny, nx) + side * -THORN_LEAN
   const toTip = Math.sin(at.a - out) < 0 ? -1 : 1
-  const root = half * (1 - THORN_SINK)
-  addSpike(batch, at.x + nx * root, at.y + ny * root, out, len, len * THORN_BASE * toTip, colors)
+  const root = half * (1 - STALK_THORN.sink)
+  const x = at.x + nx * root
+  const y = at.y + ny * root
+  const w = len * THORN_BASE * toTip
+  if (whole) return addShaped(batch, shape, x, y, out, len, w, colors)
+  PolyBatch.addShape(batch, shape, THORN_STRIP, x, y, len, w, Math.cos(out), Math.sin(out), colors.stem)
 }
 //
 // One thick spike out of the bulb's back where a tuft grows (see
@@ -486,14 +540,39 @@ function leafShape() {
 }
 //
 // A thorn's outline one long and one wide at its root, heading +x: pairs
-// of points (one each side) from its root to its tip (see THORN_TAPER,
-// THORN_HOOK).
+// of points (one each side) from its root to its tip — its width falling
+// off as the `taper` power of what is left of it, `fillet` more of it at
+// the root fading out over its first `flare` of its length (none: 0) —
+// bent on toward the tip (THORN_HOOK).
 //
-function thornShape() {
+function thornShape(taper, fillet, flare) {
   const pts = []
   for (let i = 0; i <= THORN_PTS; i++) {
     const u = i / THORN_PTS
-    const half = Math.pow(1 - u, THORN_TAPER) / 2
+    const half = thornHalf(u, taper, fillet, flare)
+    const bend = THORN_HOOK * u * u
+    pts.push([u, bend + half], [u, bend - half])
+  }
+  return pts
+}
+//
+// A thorn's half width `u` of its length out (see thornShape).
+//
+function thornHalf(u, taper, fillet, flare) {
+  const root = flare > 0 ? fillet * Math.pow(Math.max(0, 1 - u / flare), 2) : 0
+  return (Math.pow(1 - u, taper) + root) / 2
+}
+//
+// A stalk thorn's root (see STALK_THORN): its shape from its root out to
+// `root` of its length, as wide as the thorn at first and narrowing to a
+// round point there (THORN_PTS points a side).
+//
+function rootShape(look) {
+  const pts = []
+  for (let i = 0; i <= THORN_PTS; i++) {
+    const s = i / THORN_PTS
+    const u = s * look.root
+    const half = thornHalf(u, look.taper, look.fillet, look.flare) * Math.sqrt(1 - s * s)
     const bend = THORN_HOOK * u * u
     pts.push([u, bend + half], [u, bend - half])
   }

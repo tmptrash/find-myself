@@ -56,8 +56,11 @@ import { parseHex } from '../../../utils/helper.js'
 // goes by, or as its ball rolls by (coil): it curls up at once (a rolling
 // ball stops), a hard ball the coil cannot crush,
 // and held in it it is flung off (fling) FLING_X px/s back the way it came
-// to it (out of its pen or in it) and FLING_UP px/s up — falling and
-// landing as any ball.
+// to it (out of its pen or in it) and FLING_UP px/s up — knocked away
+// low, falling and landing as any ball, turning in the air only as fast
+// as it was set turning (FLING_SPIN of what rolling at that pace would):
+// a ball in the air keeps the turn it left the ground with (`spin`,
+// rad/s), on the ground it turns as it rolls.
 // Not hungry nor tired it crawls about its floor: on to a spot ROAM_MIN..
 // ROAM px off either way (the way with room near a floor's end; for SHUN
 // s after a stalk-eye has flung it, away from that one while within
@@ -171,10 +174,11 @@ const DEN_FIT = 26
 //   then the torn end) and its jaws close on it there (seize): it stays
 //   where it lies — nothing of it is drawn to the newt's mouth; the newt
 //   comes to what is left of it for every bite.
-// - The newt pulls (tug, 0 … 1): it is drawn up to TUG px toward the newt
-//   and shakes (SHAKE rad at SHAKE_HZ) — then the piece tears off (bitten):
-//   it springs back (its slip) and shakes on for SHAKE_TIME s; all the
-//   while it is being eaten it trembles (TREMBLE rad).
+// - The newt pulls (tug, 0 … 1): it stays where it lies — the newt's
+//   head draws back, not it to the newt — and shakes (SHAKE rad at
+//   SHAKE_HZ) — then the piece tears off (bitten): it shakes on for
+//   SHAKE_TIME s; all the while it is being eaten it trembles (TREMBLE
+//   rad).
 // - What is left of it lies where it lay (its tail where it was), its
 //   picture cut where the piece came off (the strip's picture from its
 //   tail as far as it is left) and ragged there — torn, not cut: teeth of
@@ -192,7 +196,6 @@ const DEN_FIT = 26
 //
 const PIECES = Math.round(1 / PIECE)
 const BITTEN_HOLD = 4
-const TUG = 7
 const PIECE_OUT = 0.3
 const SHAKE = 0.22
 const SHAKE_HZ = 11
@@ -264,7 +267,8 @@ const CURL_R = 66
 const OPEN = 5
 const OPEN_RANGE = 15
 const FLING_X = 240
-const FLING_UP = 320
+const FLING_UP = 160
+const FLING_SPIN = 0.25
 const OPEN_TIME = 0.6
 const CURL_PACE = [0.6, 1.7]
 const OPEN_PACE = [0.6, 1.8]
@@ -501,6 +505,7 @@ export function create(cfg) {
     t: 0,
     curl: 0,
     roll: 0,
+    spin: 0,
     energy: HALF + Math.random() * HALF,
     awake: Math.random() * AWAKE * HALF,
     calm: 0,
@@ -526,7 +531,6 @@ export function create(cfg) {
     pen: null,
     lie: 0,
     top: new Float32Array(TOP_HALF * 2 + 1).fill(Infinity),
-    toNewt: { x: 0, y: 0 },
     pull: 0,
     shake: 0,
     left: 1,
@@ -780,15 +784,10 @@ export function keepWithin(inst, pen) {
 
 /**
  * A newt's jaws have closed on its front end to tear a piece off it (see
- * PIECES): it stays where it lies, on its back, the newt's way kept (what
- * a pull draws it toward).
+ * PIECES): it stays where it lies, on its back.
  * @param {Object} inst - Woodlouse
- * @param {number} ax - The way the newt's head points (a unit way), X
- * @param {number} ay - Y of it
  */
-export function seize(inst, ax, ay) {
-  inst.toNewt.x = -ax
-  inst.toNewt.y = -ay
+export function seize(inst) {
   inst.state === STATE.RECOVER && setState(inst, STATE.UPSIDE)
   inst.flipFor = Math.max(inst.flipFor, inst.t + BITTEN_HOLD)
 }
@@ -830,8 +829,6 @@ export function bitten(inst) {
   const to = inst.left
   inst.left = Math.max(0, Math.round((inst.left - PIECE) * PIECES) / PIECES)
   inst.flipFor = Math.max(inst.flipFor, inst.t + BITTEN_HOLD)
-  inst.slip.x += inst.toNewt.x * TUG * inst.pull
-  inst.slip.y += inst.toNewt.y * TUG * inst.pull
   inst.pull = 0
   inst.shake = SHAKE_TIME
   return { from: inst.left, to, xs: new Float32Array(SHELL), ys: new Float32Array(SHELL), girth: new Float32Array(SHELL) }
@@ -1712,6 +1709,7 @@ function roamGoal(inst, eco) {
 function throwBack(inst, fromX, side) {
   inst.vx = (side || inst.cameFrom || (inst.x >= fromX ? 1 : -1)) * FLING_X
   inst.vy = -FLING_UP
+  inst.spin = inst.vx / BALL_R * FLING_SPIN
 }
 //
 // Whether x lies in its pen (anywhere, kept in none).
@@ -1932,12 +1930,14 @@ function bendTo(inst, want, dt) {
 function roll(inst, dt, eco) {
   if (dt > COARSE) return settle(inst, eco)
   const x0 = inst.x
+  const onGround = inst.grounded
   inst.atWall = 0
   const shoved = pushed(inst, eco.hero)
   inst.grounded ? rollOn(inst, dt, eco) : fall(inst, dt, eco)
   againstHero(inst, eco.hero, shoved && inst.grounded && !inst.atWall)
   const moving = !inst.grounded || Math.abs(inst.vx) > REST_SPEED
-  inst.roll += (inst.x - x0) / BALL_R
+  onGround && (inst.spin = (inst.x - x0) / BALL_R / dt)
+  inst.roll += onGround ? (inst.x - x0) / BALL_R : inst.spin * dt
   moving !== (inst.state === STATE.ROLLING) && setState(inst, moving ? STATE.ROLLING : STATE.CURLED)
   if (!moving || !inst.grounded || inst.floor < 0 || Math.abs(inst.vx) < ROLL_TREMOR_FROM || eco.time - inst.shookAt < ROLL_TREMOR_EVERY) return
   inst.shookAt = eco.time
@@ -2039,8 +2039,9 @@ function touching(inst, hero) {
   return dx < BALL_R + HERO_HALF && feet > inst.y - BALL_R * PUSH_HIGH && feet < inst.y + BALL_R + PUSH_LOW
 }
 //
-// On the ground: down the slope, slowed by its drag; off a floor's end,
-// or with no ground left under it, into the air — come down off its own
+// On the ground: down the slope, slowed by its drag; off a floor's end
+// (past its line, EDGE_OUT px on only over ground), or with no ground
+// left under it, into the air — come down off its own
 // floor onto another one's ground (down the shaft onto the depths'
 // slope), on that one (offPen); over a hole slowly, into it.
 //
@@ -2061,7 +2062,8 @@ function rollOn(inst, dt, eco) {
   inst.x += inst.vx * dt
   hitWalls(inst)
   floor && keepBallDry(inst, floor, was)
-  if (floor && inst.x > floor.x1 - EDGE_OUT && inst.x < floor.x2 + EDGE_OUT) {
+  const onLine = floor && inst.x > floor.x1 && inst.x < floor.x2
+  if (floor && inst.x > floor.x1 - EDGE_OUT && inst.x < floor.x2 + EDGE_OUT && (onLine || groundUnder(inst) !== null)) {
     inst.y = restY(inst, floor)
     return dropIn(inst, floor, eco)
   }
@@ -2463,7 +2465,7 @@ function layOut(inst) {
   inst.laid = true
   if (yaw) layYaw(inst, yaw)
   else if (inst.climb >= 0) layOnWall(inst)
-  else layShell(inst.sx, inst.sy, inst.x + inst.slip.x + pulledX(inst), ground - up - hopOf(inst) + inst.slip.y + inst.lie + pulledY(inst), inst.tilt * (1 - inst.curl) + inst.roll * inst.curl + spin * inst.dir + shakeOf(inst), inst.curl, inst.dir, inst.left, isUpright(inst) ? inst.bend : 0, true)
+  else layShell(inst.sx, inst.sy, inst.x + inst.slip.x, ground - up - hopOf(inst) + inst.slip.y + inst.lie, inst.tilt * (1 - inst.curl) + inst.roll * inst.curl + spin * inst.dir + shakeOf(inst), inst.curl, inst.dir, inst.left, isUpright(inst) ? inst.bend : 0, true)
   return yaw
 }
 //
@@ -2524,7 +2526,7 @@ function layInDen(inst) {
   const turn = inst.tilt * (1 - inst.curl) + inst.roll * inst.curl + shakeOf(inst)
   const at = ballAt(inst, inst.p)
   inst.laid = true
-  layShell(inst.sx, inst.sy, at.x + inst.slip.x + pulledX(inst), at.y + inst.slip.y + pulledY(inst), turn, inst.curl, inst.dir, inst.left, inst.bend, true)
+  layShell(inst.sx, inst.sy, at.x + inst.slip.x, at.y + inst.slip.y, turn, inst.curl, inst.dir, inst.left, inst.bend, true)
   inst.atRoot && nod(inst, turn)
 }
 //
@@ -2590,15 +2592,6 @@ function drawTornEnd(inst, k) {
 //
 function biteSeed(at) {
   return Math.round(at * BITE_SEED)
-}
-//
-// How far it is drawn toward the newt pulling at it (see TUG).
-//
-function pulledX(inst) {
-  return inst.toNewt.x * TUG * inst.pull
-}
-function pulledY(inst) {
-  return inst.toNewt.y * TUG * inst.pull
 }
 //
 // How far its picture is turned by its shaking now (rad): hard as a piece

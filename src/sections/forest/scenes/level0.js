@@ -1784,6 +1784,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       introBubbleDelay: 0,
       introLock: false,
       introBubbleOnComplete: null,
+      cancelIntroInput: null,
       startBranch: branchPlatBundle.startBranch,
       branchPlat,
       branchPlatHome,
@@ -2015,6 +2016,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     inst._forestBirdsBootstrapKick = true
     registerForestNativeTeardown(() => {
       forestLevel0LiveHeroChar = null
+      inst.cancelIntroInput?.()
       unbindForestUnloadPersist(inst)
       persistForestOnLeave(inst)
       stopForestLoopAudio()
@@ -2024,6 +2026,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     })
     k.onSceneLeave(() => {
       backToMenuCancel.cancel()
+      inst.cancelIntroInput?.()
       inst.touchDeathRespawnWait?.cancel?.()
       inst.touchDeathRespawnWait = null
       unbindForestUnloadPersist(inst)
@@ -2156,7 +2159,9 @@ function updateForestIntroBubble(inst, dt) {
 }
 //
 // Plays the controls bubble until the player dismisses it (key, click,
-// timer, or walking away).
+// timer, or walking away). Its key and pointer handlers are page-wide:
+// they are dropped on leaving the scene too (inst.cancelIntroInput), or
+// through them the whole level stayed in memory.
 //
 function startForestIntro(inst) {
   if (get(KEY_INTRO_SHOWN, false) || isTouchDevice() || !StartBubble.show(inst.startBubble)) return
@@ -2166,6 +2171,7 @@ function startForestIntro(inst) {
     introCancels.forEach(h => h.cancel())
     introCancels.length = 0
   }
+  inst.cancelIntroInput = cancelIntroInput
   inst.introBubbleOnComplete = () => {
     cancelIntroInput()
     inst.introLock && finishForestIntro(inst)

@@ -90,9 +90,6 @@ import * as TornPiece from '../utils/cave-torn-piece.js'
 // the soil), in fits TWITCH_FITS times a second that come one foot after
 // another (TWITCH_SPREAD rad on from the one before; each fit as sharp as
 // the power TWITCH_SHARP), then lie still.
-// Coiled round by a stalk-eye (coil) it is held where it was: it goes
-// nowhere, kicking (as held: KICK_PX) and beating its wings HELD_OPEN
-// spread; let go (uncoil) it flies off from there as one let go whole.
 // Caught (snatch: the climber's hand has it) it is gone from the cave —
 // put back on its home at once, unseen and still — for GONE_TIME..+RANGE
 // s (longer than the climber may take to bring it to its mouth; asked
@@ -333,7 +330,6 @@ export function create(cfg) {
     legsAway: false,
     gone: false,
     dead: false,
-    coiled: false,
     lain: false,
     deadFor: 0,
     goneFor: 0,
@@ -364,7 +360,6 @@ export function create(cfg) {
 export function onUpdate(inst, dt, hero, seen, still, newts) {
   if (inst.gone) return waitAway(inst, dt, seen)
   if (inst.dead) return lieDead(inst, dt, seen)
-  if (inst.coiled) return struggle(inst, dt, seen)
   if (!inst.run && inst.mode !== MODE.AIR) return
   inst.t += dt
   inst.planIn -= dt
@@ -405,7 +400,6 @@ export function startle(inst, x, y) {
 export function pierce(inst) {
   if (inst.gone || inst.dead) return
   inst.dead = true
-  inst.coiled = false
   inst.mode = MODE.AIR
   inst.run = null
   inst.vy = Math.max(0, inst.vy)
@@ -441,32 +435,9 @@ export function snatch(inst) {
   inst.goneFor = GONE_TIME + Math.random() * GONE_TIME_RANGE
   if (inst.gone) return
   inst.gone = true
-  inst.coiled = false
   comeHome(inst)
   inst.spot.x = inst.x
   inst.spot.y = inst.y
-}
-
-/**
- * A stalk-eye has coiled round it: it is held where it is (see the
- * header).
- * @param {Object} inst - Grasshopper inst
- */
-export function coil(inst) {
-  inst.coiled = true
-  inst.vx = 0
-  inst.vy = 0
-}
-
-/**
- * The stalk-eye holding it lets it go: it flies off from where it was
- * held (none if it died or was snatched meanwhile).
- * @param {Object} inst - Grasshopper inst
- */
-export function uncoil(inst) {
-  if (!inst.coiled) return
-  inst.coiled = false
-  release(inst, { x: inst.x, y: inst.y })
 }
 
 /**
@@ -658,16 +629,6 @@ function kickLegs(inst, kick) {
     foot.x = toWorldX(inst, lx, ly)
     foot.y = toWorldY(inst, lx, ly)
   }
-}
-//
-// Held in a stalk-eye's coil: in place, kicking and beating its wings
-// (see the header).
-//
-function struggle(inst, dt, seen) {
-  inst.open += (HELD_OPEN - inst.open) * Math.min(1, dt / OPEN_TIME)
-  inst.flap += dt * FLAP_HZ * inst.open
-  inst.legsAway = !seen
-  seen && kickLegs(inst, 1)
 }
 //
 // After a held draw: whole again, and back where it waits (its home).
@@ -1132,9 +1093,28 @@ function spotOf(inst, i, ahead) {
   const lx = rest.x + ahead
   const sx = toWorldX(inst, lx, rest.y - RAY_UP)
   const sy = toWorldY(inst, lx, rest.y - RAY_UP)
-  const hit = Surface.raycast(sx, sy, inst.gx, inst.gy, RAY_UP * 2 * UNIT)
+  const hit = (inst.run?.box && perchHit(inst.run, sx, sy, inst.gx, inst.gy, RAY_UP * 2 * UNIT)) || Surface.raycast(sx, sy, inst.gx, inst.gy, RAY_UP * 2 * UNIT)
   const far = inst.feet[i].far ? FAR_LIFT * UNIT : 0
   return hit ? { x: hit.x - inst.gx * far, y: hit.y - inst.gy * far } : { x: toWorldX(inst, lx, rest.y), y: toWorldY(inst, lx, rest.y) }
+}
+//
+// Where a ray from (x, y) along (dx, dy) first meets a perch's run (see
+// cfg.perches), `most` px at the most: on a perch its feet stand on its
+// edge, not on the soil under it (null: it meets none).
+//
+function perchHit(run, x, y, dx, dy, most) {
+  let best = null
+  for (let i = 1; i < run.pts.length; i++) {
+    const a = run.pts[i - 1]
+    const ex = run.pts[i].x - a.x
+    const ey = run.pts[i].y - a.y
+    const den = dx * ey - dy * ex
+    if (!den) continue
+    const t = ((a.x - x) * ey - (a.y - y) * ex) / den
+    const u = ((a.x - x) * dy - (a.y - y) * dx) / den
+    t >= 0 && t <= most && u >= 0 && u <= 1 && (!best || t < best.t) && (best = { x: x + dx * t, y: y + dy * t, t })
+  }
+  return best
 }
 //
 // A foot's rest spot in its frame: ahead of its hip on the soil.

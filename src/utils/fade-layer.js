@@ -12,6 +12,8 @@
 // that corner at the layer's own, its pixels one to one on the screen's.
 //
 const layers = new WeakMap()
+const BYTE_MAX = 255
+const OPAQUE = 1
 
 /**
  * Draws what `draw` draws, within a world rect, whole into this k's fade
@@ -41,14 +43,16 @@ export function drawFaded(k, rect, opacity, draw, fixed = false, tint = null) {
 }
 //
 // The layer cleared to nothing (the engine clears to its background:
-// kept as it was), the draw into it under its matrix.
+// set back to it after — read off the engine, opaque as every scene's
+// is, not asked of the GL every frame), the draw into it under its
+// matrix.
 //
 function paint(k, layer) {
   const gl = layer.gl
-  const was = gl.getParameter(gl.COLOR_CLEAR_VALUE)
   gl.clearColor(0, 0, 0, 0)
   gl.clear(gl.COLOR_BUFFER_BIT)
-  gl.clearColor(was[0], was[1], was[2], was[3])
+  const bg = k.getBackground()
+  bg ? gl.clearColor(bg.r / BYTE_MAX, bg.g / BYTE_MAX, bg.b / BYTE_MAX, OPAQUE) : gl.clearColor(0, 0, 0, OPAQUE)
   k.pushTransform()
   k.pushMatrix(layer.matrix)
   layer.draw()

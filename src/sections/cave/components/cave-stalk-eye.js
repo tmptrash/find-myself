@@ -49,9 +49,11 @@ import * as Foot from '../utils/cave-stalk-foot.js'
 // its eye half shut (DRY_LID), and it moves the less and the slower (its
 // sway, its twitches, its leaves: as much as is left of its life);
 // gnawed through, it is dead — as one blinded, at once: it lets go what
-// it holds and watches, feels and seizes nothing any more, its eye shut;
-// once its stalk is drawn back and no longer bowed (STILL_BOW rad at the
-// most) it stands quite still for good, nothing of it moving (`still`).
+// it holds and watches, feels and seizes nothing any more, its eye shut.
+// Withering, it bows and tosses no more: its stalk stays as its throes
+// left it, bent aside or not (only drooping on), and once dry, and its
+// stalk drawn back from any coil, it stands quite still for good so,
+// nothing of it moving (`still`).
 //
 const Z = CFG.visual.zIndex.player - 0.5
 const Z_OVER = CFG.visual.zIndex.player + 0.6
@@ -354,13 +356,13 @@ const THROES_LID_EASE = 35
 const THROES_LID_AJAR = 0.3
 const DRY_DROOP = 0.7
 const DRY_LID = 0.5
-const STILL_BOW = 0.01
 //
 // Dead and still, it is a perch for the grasshoppers (perchOf): up its
-// stalk's one side PERCH_PAD px off it, over its bulb (PERCH_ARC points
-// round it) and down the other side.
+// stalk's one side PERCH_PAD px off its edge, over its bulb's contour
+// (PERCH_ARC points round it) and down the other side — their feet on
+// its very edge.
 //
-const PERCH_PAD = 1
+const PERCH_PAD = 0
 const PERCH_ARC = 12
 const HALF = 0.5
 
@@ -544,7 +546,7 @@ export function onUpdate(inst) {
   squint(inst, dt)
   aimEye(inst, seen, dt)
   tickBlink(inst, dt)
-  inst.still = inst.dry >= 1 && inst.coil.stage === STAGE.NONE && Math.abs(inst.bow) < STILL_BOW
+  inst.still = inst.dry >= 1 && inst.coil.stage === STAGE.NONE
 }
 
 /**
@@ -934,9 +936,10 @@ function flinch(inst) {
 //
 // Blinded, it thrashes (see THRASH): a shudder and a lurch anew every
 // THRASH_GAP..+RANGE s; its stalk eased after the lurch (straight again
-// once it is done).
+// once it is done) — withering, held as it is.
 //
 function thrashOn(inst, dt) {
+  if (inst.dry > 0) return
   inst.toss += (inst.tossTo - inst.toss) * Math.min(1, dt * THRASH_TOSS_EASE)
   if (inst.thrash <= 0) {
     inst.tossTo = 0
@@ -1396,9 +1399,11 @@ function ease(t) {
 }
 //
 // It bows toward what it watches by how near that is (see LEAN; enraged,
-// from farther off; spent or asleep, hardly), eased.
+// from farther off; spent or asleep, hardly), eased — withering, it
+// bows no more.
 //
 function leanToward(inst, seen, dist, dt) {
+  if (inst.dry > 0) return
   const reach = reachOf(inst)
   const want = seen ? Math.sign(seen.x - inst.x) * LEAN * closeness(LEAN_FAR * reach, LEAN_NEAR * reach, dist) * (1 - inst.spent) * inst.awake : 0
   inst.bow += (want - inst.bow) * Math.min(1, dt * LEAN_EASE)

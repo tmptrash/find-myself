@@ -591,13 +591,10 @@ const HERO_BITTEN = BittenHero.SEC
 // straight down): along its body (Runner.axisOf), pressing it in by
 // RUNNER_SQUEEZE, held as a newt is — its eye RUNNER_EYE_UP px higher
 // over it, so as not to hide it —, then let go to bolt (Runner.uncoil).
-// Round a grasshopper (alive, about) HOPPER_COIL_HALF px either way of its
-// middle, HOPPER_COIL_R px round, pressing nothing in — kicking and
-// beating its wings in it (Hopper.coil) —, held HOPPER_HOLD s, then let
-// go to fly off (Hopper.uncoil).
+// A grasshopper it never takes.
 //
 const COIL_HERO = 'hero'
-const PREY_KIND = { HERO: 'hero', LOUSE: 'louse', RUNNER: 'runner', HOPPER: 'hopper', NEWT: 'newt' }
+const PREY_KIND = { HERO: 'hero', LOUSE: 'louse', RUNNER: 'runner', NEWT: 'newt' }
 const NEWT_COIL_HALF = 22
 const NEWT_SQUEEZE = 0.15
 const LOUSE_COIL_HALF = 9
@@ -606,9 +603,6 @@ const ROLL_BELOW = 80
 const RUNNER_UPRIGHT = 0.7
 const RUNNER_SQUEEZE = 0.12
 const RUNNER_EYE_UP = 22
-const HOPPER_COIL_HALF = 12
-const HOPPER_COIL_R = 8
-const HOPPER_HOLD = 1.6
 const HERO_COIL_DY = 3
 const HERO_COIL_HALF = 15
 const HERO_COIL_R = 16.5
@@ -2125,9 +2119,7 @@ function stalkEyePrey(inst, x, y, r) {
   const heroD = hero ? Math.hypot(hero.x - x, hero.y - y) : Infinity
   const runner = runnerNear(inst, x, y, Math.min(r, heroD))
   const near = runner ? Math.hypot(runner.pos.x - x, runner.pos.y - y) : Math.min(r, heroD)
-  const hopper = hopperNear(inst, x, y, near)
-  const nearest = hopper ? Math.hypot(hopper.x - x, hopper.y - y) : near
-  return Eco.preyNear(inst.eco, x, y, nearest) ?? hopper ?? runner ?? (heroD <= r ? COIL_HERO : null)
+  return Eco.preyNear(inst.eco, x, y, near) ?? runner ?? (heroD <= r ? COIL_HERO : null)
 }
 //
 // Whether the woodlice in the pit have begun to gnaw its stalk-eye's
@@ -2153,20 +2145,6 @@ function runnerNear(inst, x, y, r) {
   return best
 }
 //
-// The nearest live grasshopper about within r px of a point, while the
-// layers panel shows them (null: none).
-//
-function hopperNear(inst, x, y, r) {
-  let best = null
-  let near = r
-  for (let i = 0; i < inst.hoppers.length && shows(inst, Layers.LAYER.HOPPERS); i++) {
-    const hopper = inst.hoppers[i]
-    const d = Math.hypot(hopper.x - x, hopper.y - y)
-    isLiveHopper(hopper) && d <= near && (near = d, best = hopper)
-  }
-  return best
-}
-//
 // Whether a stalk-eye may still go for what touched it while it was busy
 // (see StalkEye.touchedBy), now that it is free: as one it may coil round
 // when it first touches it — a woodlouse or a newt on its floor, a runner
@@ -2177,7 +2155,6 @@ function mayCoil(inst, prey, i) {
   if (kind === PREY_KIND.LOUSE) return Woodlouse.isCoilable(prey)
   if (kind === PREY_KIND.NEWT) return Newt.isCoilable(prey)
   if (kind === PREY_KIND.RUNNER) return Runner.isAbout(prey)
-  if (kind === PREY_KIND.HOPPER) return isLiveHopper(prey)
   return Boolean(Layout.STALK_EYES[i].pit ? heroAtPit(inst) : heroFor(inst, Layers.LAYER.STALK_EYE))
 }
 //
@@ -2187,7 +2164,6 @@ function mayCoil(inst, prey, i) {
 function preyKind(inst, prey) {
   if (prey === COIL_HERO) return PREY_KIND.HERO
   if (Eco.isLouse(inst.eco, prey)) return PREY_KIND.LOUSE
-  if (inst.hoppers.includes(prey)) return PREY_KIND.HOPPER
   return inst.runners.includes(prey) ? PREY_KIND.RUNNER : PREY_KIND.NEWT
 }
 //
@@ -2200,7 +2176,6 @@ function coiledShape(inst, prey, out) {
   const kind = preyKind(inst, prey)
   if (kind === PREY_KIND.LOUSE) return prey.live && prey.den < 0 && coiledSmall(out, prey.x, prey.y, LOUSE_COIL_HALF, Woodlouse.BALL_R, LOUSE_HOLD, 0) && rollingIn(out, prey)
   if (kind === PREY_KIND.RUNNER) return coiledRunner(inst, prey, out)
-  if (kind === PREY_KIND.HOPPER) return shows(inst, Layers.LAYER.HOPPERS) && isLiveHopper(prey) && coiledSmall(out, prey.x, prey.y, HOPPER_COIL_HALF, HOPPER_COIL_R, HOPPER_HOLD, 0)
   if (kind === PREY_KIND.NEWT) return coiledNewt(prey, out)
   const held = inst.coiledHero
   const at = held ?? heroPos(inst)
@@ -2374,7 +2349,6 @@ function onCoilCatch(inst, prey, i) {
   const kind = preyKind(inst, prey)
   if (kind === PREY_KIND.LOUSE) return catchLouse(inst, prey, eye)
   if (kind === PREY_KIND.RUNNER) return catchRunner(inst, prey, eye)
-  if (kind === PREY_KIND.HOPPER) return catchHopper(inst, prey, eye)
   if (kind === PREY_KIND.NEWT) return catchNewt(inst, prey, eye)
   const char = inst.heroInst?.character
   if (inst.dead || !char?.exists?.()) return
@@ -2400,14 +2374,6 @@ function catchRunner(inst, runner, eye) {
   CaveSound.playRopeStrain(inst.caveSound, StalkEye.holdTime(eye), CaveSound.nearOf(heroFocus(inst), runner.pos.x, runner.pos.y, COIL_HEAR))
 }
 //
-// A grasshopper caught by a stalk-eye: held where it was, kicking, the
-// stalk creaking round it.
-//
-function catchHopper(inst, hopper, eye) {
-  Hopper.coil(hopper)
-  CaveSound.playRopeStrain(inst.caveSound, StalkEye.holdTime(eye), CaveSound.nearOf(heroFocus(inst), hopper.x, hopper.y, COIL_HEAR))
-}
-//
 // A woodlouse caught by a stalk-eye: a ball at once, the stalk creaking
 // round it.
 //
@@ -2428,7 +2394,6 @@ function onCoilLetGo(inst, prey, i) {
   const kind = preyKind(inst, prey)
   if (kind === PREY_KIND.LOUSE) return prey.live && Woodlouse.fling(prey, eye.x)
   if (kind === PREY_KIND.RUNNER) return prey.coiled && Runner.fling(prey)
-  if (kind === PREY_KIND.HOPPER) return Hopper.uncoil(prey)
   if (kind === PREY_KIND.NEWT) return prey.live && Newt.uncoil(prey, eye.x, inst.eco, StalkEye.catchReach(eye))
   const held = inst.coiledHero
   if (!held) return

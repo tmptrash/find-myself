@@ -398,6 +398,16 @@ const CHEWS = 4
 const CHEW_TIME = 0.5
 const CHEW_NOD = 3
 const PULL_LIFT = 6
+//
+// Tearing at a piece (pullAt) its head draws back PULL_BACK px the harder
+// it pulls — its neck with it, the less down it over NECK_PULL points —
+// and comes forward to its prey again once the piece is off (eased at
+// PULL_EASE a second): its jaws go to the woodlouse, never the woodlouse
+// to them.
+//
+const PULL_BACK = 8
+const PULL_EASE = 10
+const NECK_PULL = 6
 const MOUTHFUL_LEAST = 0.25
 const BITS_PER_CHEW = 2
 const BITS_MOST = 12
@@ -729,6 +739,7 @@ export function create(cfg) {
     tear: null,
     flipped: null,
     pull: 0,
+    headBack: 0,
     into: -1,
     passing: false,
     den: -1,
@@ -1377,7 +1388,7 @@ export function climbing(inst) {
 /**
  * It pulls at what its jaws have closed on (a piece of a woodlouse it
  * tears off: cave-eco.js): out on a floor its head comes up PULL_LIFT px
- * the harder it pulls.
+ * and draws back (see PULL_BACK) the harder it pulls.
  * @param {Object} inst - Newt
  * @param {number} share - How hard, 0 … 1
  */
@@ -3215,12 +3226,29 @@ function lay(inst, floor, seen, dt = 0) {
   easeNeck(inst)
   isTurning(inst) || easeBends(inst)
   holdTogether(inst)
+  drawBack(inst, dt)
   keepDrawn(inst)
   facing(inst)
   bodyMiddle(inst)
   const away = inst.den >= 0 || inst.run >= 0
   away && (inst.x = inst.xs[head])
   inst.y = inst.ys[head]
+}
+//
+// Its head drawn back as it tears at a piece (see PULL_BACK), along the
+// way it points.
+//
+function drawBack(inst, dt) {
+  inst.headBack += (PULL_BACK * inst.pull - inst.headBack) * Math.min(1, dt * PULL_EASE)
+  const head = SPINE - 1
+  const tx = inst.xs[head] - inst.xs[head - 1]
+  const ty = inst.ys[head] - inst.ys[head - 1]
+  const long = Math.hypot(tx, ty) || 1
+  for (let k = 0; k <= HEAD_PTS + NECK_PULL; k++) {
+    const share = k <= HEAD_PTS ? 1 : 1 - (k - HEAD_PTS) / (NECK_PULL + 1)
+    inst.xs[head - k] -= tx / long * inst.headBack * share
+    inst.ys[head - k] -= ty / long * inst.headBack * share
+  }
 }
 //
 // The middle of its body all along (mx, my): off its spine across its

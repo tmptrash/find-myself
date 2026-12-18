@@ -32,11 +32,12 @@ import * as Platform from './cave-platform.js'
 //   every picture of the cave shows the same walls. A worm goes by the
 //   nets' own ways only (hops: for every two points of a net, the tunnel
 //   to take first). Both nets lie under the corridor's right part.
-// - the woodlice's burrows (LOUSE_HOLES), each a den of its own (one on
-//   the crest by the pool's left bank, a long `tunnel` — painted,
-//   ARTS.TUNNEL —, goes steeply down and on under the pool's bed, then
+// - the woodlice's burrows (LOUSE_HOLES), each a den of its own (now
+//   one, on the crest by the pool's left bank: a long `tunnel` — painted,
+//   ARTS.TUNNEL —, going steeply down and on under the pool's bed, then
 //   out of the world to the right: the pool's woodlice come in that way,
-//   cave-eco.js;
+//   cave-eco.js; the corridor's woodlice have none: they curl up where
+//   they are;
 //   none leads into the depths from out of the world: the woodlice there
 //   are only those the hero brings down from the corridor), the burrow
 //   under the depths' stalk-eye
@@ -46,14 +47,15 @@ import * as Platform from './cave-platform.js'
 //   gnawing the eye's own root lie in a row down that root along its
 //   floor, every one of them at it; `pit`: the eye's roots show across its
 //   hollow darkened, not cut away behind it — shadePitBores), and
-//   the newts' (NEWT_BURROWS): each of theirs one deep chamber (`room`: its
-//   middle at x, `deep` px under the floor's top there) with two mouths
-//   or more in its floor, a way from each down to it — a newt goes in at
-//   one and may come out at another (one with a single mouth, where the
-//   floor has no room for more, has no `room`: its way's legs end at its
-//   chamber; newcomers come up one of them out of sight, cave-eco.js — the
-//   pool's woodlice's tunnel is the one way into the cave by the pool; the
-//   newts' pen's own on the slope is painted, ARTS.SLOPE).
+//   the newts' (NEWT_BURROWS: now the two painted ones, the corridor's
+//   ARTS.CORRIDOR and the pen's on the slope ARTS.SLOPE): one laid out
+//   in code has one deep chamber (`room`: its middle at x, `deep` px
+//   under the floor's top there) with two mouths or more in its floor, a
+//   way from each down to it — a newt goes in at one and may come out at
+//   another (one with a single mouth, where the floor has no room for
+//   more, has no `room`: its way's legs end at its chamber); newcomers
+//   come up one of them out of sight, cave-eco.js — the pool's
+//   woodlice's tunnel is the one way into the cave by the pool.
 //   No two alike: each its own `shape` (its bore's width, its
 //   chamber's size — a small cell, a wide hall, a long flat gallery, a
 //   deep round one), ways steep or gently stepped. Seen whole in the soil's cut: a
@@ -105,10 +107,12 @@ const WORM_NETS = [
   { floor: 'passage', x1: 2380, x2: 2700, deep: [26, 66], nodes: 6, exits: [1, 4], seed: 41 }
 ]
 //
-// Three burrows are painted (ARTS, Atlas.holePicture by `picture`): the
+// Four burrows are painted (ARTS, Atlas.holePicture by `picture`): the
 // pit under the depths' stalk-eye (PIT: hole0.png), the newts' burrow on
-// the slope left of the passage's pool (SLOPE: hole1.png) and the
-// woodlice's tunnel from the crest under that pool (TUNNEL: hole2.png) — each a closed burrow on its own, `w` × `h` px,
+// the slope left of the passage's pool (SLOPE: hole1.png), the
+// woodlice's tunnel from the crest under that pool (TUNNEL: hole2.png)
+// and the newts' burrow in the corridor (CORRIDOR: hole3.png, drawn
+// smaller: the slab under the corridor is thin there) — each a closed burrow on its own, `w` × `h` px,
 // ringed by its rim of earth: drawn `scale` world px a picture px, its
 // point `mouth` on its mouth (the floor's top there) — so the floor's top
 // runs across its end, cut open there as a mouth. Its hollow is read off
@@ -119,7 +123,7 @@ const WORM_NETS = [
 // laid a point every HOLE_ART.step px — the walls the woodlice crawl
 // along (the layers panel's red line: innerEdges) and the only bore of it
 // to the roots behind it (shadePitBores, showInBores; its rim is soil).
-// The slope's and the tunnel's ways (artDen) run from their mouths over
+// The slope's, the tunnel's and the corridor's ways (artDen) run from their mouths over
 // their lower lips and down their lower walls (the one by `floor`,
 // picture px) to `end` (the slope's chamber's bottom, the tunnel's far
 // end out of the world): a woodlouse there lies on that wall, its back
@@ -147,7 +151,8 @@ const HOLE_ART = { alpha: 128, grid: 2, smooth: 4, step: 6 }
 const ARTS = {
   PIT: { picture: 'pit', w: 1448, h: 1086, mouth: [190, 240], scale: 0.38, rim: 36, ledge: [820, 527], end: [880, 884], floor: null },
   SLOPE: { picture: 'slope', w: 1122, h: 1402, mouth: [865, 190], scale: 0.38, rim: 26, ledge: null, end: [310, 1280], floor: [770, 600] },
-  TUNNEL: { picture: 'tunnel', w: 1086, h: 1448, mouth: [175, 425], scale: 0.38, rim: 24, ledge: null, end: [1020, 980], floor: [700, 1110] }
+  TUNNEL: { picture: 'tunnel', w: 1086, h: 1448, mouth: [175, 425], scale: 0.38, rim: 24, ledge: null, end: [1020, 980], floor: [700, 1110] },
+  CORRIDOR: { picture: 'corridor', w: 1122, h: 1402, mouth: [712, 360], scale: 0.26, rim: 38, ledge: null, end: [250, 870], floor: [600, 620] }
 }
 const LEDGE_OUT = 8
 const DROP_LIE = 6
@@ -166,11 +171,6 @@ const PITS = [
   }
 ]
 const LOUSE_HOLES = [
-  { floor: 'passage', x: 470, side: -1 },
-  { floor: 'passage', x: 700, side: 1 },
-  { floor: 'passage', x: 1010, side: 1 },
-  { floor: 'passage', x: 1150, side: -1 },
-  { floor: 'passage', x: 1645, side: -1 },
   { floor: 'passage', x: 4100, side: 1, tunnel: true, art: ARTS.TUNNEL }
 ]
 const TRACE = { dx: [-1, -1, 0, 1, 1, 1, 0, -1], dy: [0, -1, -1, -1, 0, 1, 1, 1], diag: Math.SQRT2, most: 100000 }
@@ -178,18 +178,10 @@ const PIT_SEED_AT = 50
 const NEWT_BURROWS = [
   {
     floor: 'passage',
+    art: ARTS.CORRIDOR,
     shape: { wall: 12, room: [28, 16] },
     mouths: [
-      { x: 840, side: -1, legs: [[28, 38], [30, 22], [36, 34], [22, 10], [18, -6]] }
-    ]
-  },
-  {
-    floor: 'passage',
-    room: { x: 1460, deep: 185 },
-    shape: { wall: 13, room: [34, 20] },
-    mouths: [
-      { x: 1390, side: 1, legs: [[24, 34], [18, 46], [12, 44]] },
-      { x: 1530, side: -1, legs: [[24, 34], [18, 46], [12, 40]] }
+      { x: 770, side: -1 }
     ]
   },
   {

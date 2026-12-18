@@ -151,9 +151,9 @@ const WORM_REACH = 44
 // any other prey, the hero (on its body, or in a pen's newt's pen) too
 // (goForFlipped); a pen's newt runs out of its pen for it, along its
 // floor, and back in once it is eaten — and eats it there a piece at a bite: its jaws close on the woodlouse's front
-// end (Woodlouse.seize), it pulls at it for TEAR s (the woodlouse drawn
-// toward it and shaking, its own head coming up: newt.tear) till the
-// piece tears off (Woodlouse.bitten) — held in its jaws and chewed; each
+// end (Woodlouse.seize), it pulls at it for TEAR s (its head drawing
+// back and coming up, the woodlouse lying where it lies, shaking:
+// newt.tear) till the piece tears off (Woodlouse.bitten) — held in its jaws and chewed; each
 // worth its share of the woodlouse's energy. A ball in a newt's way it
 // pushes on with its nose (NUDGE px ahead of it, NUDGE_UP px up or down
 // of it — Woodlouse.nudge), its head dipping to it from DIP_AHEAD px off;
@@ -2325,14 +2325,13 @@ function settleBite(inst, newt) {
 // a piece off it: it stays where it is and pulls (tearOn) for TEAR s.
 //
 function seizeLouse(newt, louse, worth) {
-  const mouth = Newt.noseOf(newt)
-  Woodlouse.seize(louse, Math.cos(mouth.angle), Math.sin(mouth.angle))
+  Woodlouse.seize(louse)
   newt.tear = { louse, worth, t: 0 }
   Newt.feed(newt, 0)
 }
 //
 // A newt pulling at the piece in its jaws, every frame: harder and harder
-// (the woodlouse drawn toward it, its head up) till, after TEAR s, the
+// (its head drawn back and up, the woodlouse shaking where it lies) till, after TEAR s, the
 // piece tears off (biteLouse) — let go at once if the woodlouse is gone
 // meanwhile.
 //

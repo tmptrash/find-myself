@@ -179,9 +179,11 @@ const LOADER_Z_OVER_CRT = '10001'
 const LOADER_BG_OPAQUE = '#000000'
 const LOADER_BG_TRANSPARENT = 'transparent'
 //
-// A level's loader stands on its menu backdrop, still and darkened, sharp
-// (setLevelBackdrop: the menu's last frame of it): kept at the screen's
-// CSS size, BACKDROP_BRIGHTNESS as bright, as a BACKDROP_TYPE picture. A level's section is read off its scene's
+// A level's loader stands on its menu backdrop, still, a little darkened
+// and softened (setLevelBackdrop: the menu's last frame of it): kept at
+// the screen's CSS size, BACKDROP_BRIGHTNESS as bright, blurred
+// BACKDROP_BLUR px (drawn BACKDROP_BLUR_PAD px past its edges, so no dark
+// rim shows), as a BACKDROP_TYPE picture. A level's section is read off its scene's
 // name (LESSON_SECTION). Whoever asks (setHideWatcher) is told whenever
 // the loader goes; any number of others once, the next time it goes
 // (onceHidden: a later ask never drops an earlier one). Shown right over the frame it was taken from
@@ -191,7 +193,9 @@ const LOADER_BG_TRANSPARENT = 'transparent'
 // from the screen. A way in held under the loader (holdLoader) keeps it up
 // till the level shows: no hide on the way.
 //
-const BACKDROP_BRIGHTNESS = 0.12
+const BACKDROP_BRIGHTNESS = 0.7
+const BACKDROP_BLUR = 2
+const BACKDROP_BLUR_PAD = 6
 const BACKDROP_TYPE = 'image/jpeg'
 const BACKDROP_QUALITY = 0.85
 const BACKDROP_EASE_SEC = 0.45
@@ -1017,15 +1021,15 @@ function opaqueBackground() {
   return url ? `${LOADER_BG_OPAQUE} url("${url}") center / cover no-repeat` : LOADER_BG_OPAQUE
 }
 //
-// A frame darkened for a loader's backdrop (see BACKDROP_BRIGHTNESS), as a
-// data URL.
+// A frame darkened and softened for a loader's backdrop (see
+// BACKDROP_BRIGHTNESS), as a data URL.
 //
 function darkenedOf(source) {
   const canvas = document.createElement('canvas')
   canvas.width = source.clientWidth
   canvas.height = Math.ceil(canvas.width * source.height / source.width)
   const ctx = canvas.getContext('2d')
-  ctx.filter = `brightness(${BACKDROP_BRIGHTNESS})`
-  ctx.drawImage(source, 0, 0, canvas.width, canvas.height)
+  ctx.filter = `brightness(${BACKDROP_BRIGHTNESS}) blur(${BACKDROP_BLUR}px)`
+  ctx.drawImage(source, -BACKDROP_BLUR_PAD, -BACKDROP_BLUR_PAD, canvas.width + BACKDROP_BLUR_PAD * 2, canvas.height + BACKDROP_BLUR_PAD * 2)
   return canvas.toDataURL(BACKDROP_TYPE, BACKDROP_QUALITY)
 }

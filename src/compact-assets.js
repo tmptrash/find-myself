@@ -17,6 +17,7 @@ export const COMPACT_ASSETS = {
   'cave0/compact/hole0.webp': { w: 1448, h: 1086, x: 0, y: 5, cw: 1436, ch: 1081 },
   'cave0/compact/hole1.webp': { w: 1122, h: 1402, x: 85, y: 57, cw: 957, ch: 1311 },
   'cave0/compact/hole2.webp': { w: 1086, h: 1448, x: 30, y: 260, cw: 1051, ch: 1015 },
+  'cave0/compact/hole3.webp': { w: 1122, h: 1402, x: 27, y: 19, cw: 1079, ch: 1339 },
   'cave0/compact/haggy_waggy.webp': { w: 1774, h: 887, x: 53, y: 15, cw: 1691, ch: 842 },
   'cave0/compact/joints.webp': { w: 1774, h: 887, x: 0, y: 0, cw: 1774, ch: 887 },
   'cave0/compact/joints_ground_stones.webp': { w: 1916, h: 821, x: 0, y: 0, cw: 1916, ch: 821 },

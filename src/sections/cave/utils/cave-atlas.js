@@ -190,9 +190,10 @@ const BLOCK_URL = 'cave0/compact/ground_block.webp'
 // The painted burrows (cave-burrow.js ARTS) by name: the pit under the
 // depths' stalk-eye (hole0.png), the newts' burrow on the slope left of
 // the passage's pool (hole1.png), the woodlice's tunnel from the crest
-// under that pool (hole2.png) — loaded with the rest.
+// under that pool (hole2.png), the newts' burrow in the corridor
+// (hole3.png) — loaded with the rest.
 //
-const HOLE_URLS = { pit: 'cave0/compact/hole0.webp', slope: 'cave0/compact/hole1.webp', tunnel: 'cave0/compact/hole2.webp' }
+const HOLE_URLS = { pit: 'cave0/compact/hole0.webp', slope: 'cave0/compact/hole1.webp', tunnel: 'cave0/compact/hole2.webp', corridor: 'cave0/compact/hole3.webp' }
 const BYTE_MAX = 255
 const HALF_SHARE = 0.5
 const RGBA = 4
@@ -1417,7 +1418,7 @@ export function isLoaded() {
  * A painted burrow's picture (see HOLE_URLS: a canvas of the original's
  * size); throws before load() — the level shows the error, never a
  * burrow missing.
- * @param {string} name - Its name (HOLE_URLS: 'pit', 'slope', 'tunnel')
+ * @param {string} name - Its name (HOLE_URLS: 'pit', 'slope', 'tunnel', 'corridor')
  * @returns {HTMLCanvasElement}
  */
 export function holePicture(name) {

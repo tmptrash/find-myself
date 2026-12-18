@@ -208,7 +208,7 @@ function groundTag(ground) {
 //
 // The panel's soil (panel-local, see-through over it): the cave's soil —
 // its block, stones, the top strips along its line — painted once per
-// page and size; the flies' and the newt's ground and the picture's lower
+// size, the last size's kept; the flies' and the newt's ground and the picture's lower
 // part.
 //
 function soilOf(w, h, ground) {
@@ -227,6 +227,12 @@ function soilOf(w, h, ground) {
   canvas.getContext('2d', { willReadFrequently: true }).drawImage(layer.canvas, layer.x, layer.y - topDrop(layer, ground))
   layer.canvas.width = 0
   layer.canvas.height = 0
+  //
+  // Only the current size's soil is kept: every rotation or fullscreen
+  // change asks for a new one, and the old sizes' canvases piled up for
+  // the page's life.
+  //
+  soilFor.clear()
   soilFor.set(key, canvas)
   return canvas
 }

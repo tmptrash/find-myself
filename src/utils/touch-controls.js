@@ -179,6 +179,30 @@ export function setFlight(on) {
 }
 
 /**
+ * Lets go of everything the controls hold of a Kaplay engine being torn
+ * down (a rotation, a fullscreen change): its hooks, its controls and the
+ * hero's jump handler. Kept, they held the whole old engine in memory till
+ * the next level made controls of its own.
+ */
+export function release() {
+  touchStartHook?.cancel?.()
+  touchEndHook?.cancel?.()
+  touchMoveHook?.cancel?.()
+  mouseDownHook?.cancel?.()
+  mouseUpHook?.cancel?.()
+  touchStartHook = null
+  touchEndHook = null
+  touchMoveHook = null
+  mouseDownHook = null
+  mouseUpHook = null
+  activeInst = null
+  jumpHandler = null
+  jumpPulse = false
+  movementSlots.clear()
+  syncVirtualMovement()
+}
+
+/**
  * Shows or hides the on-screen run/jump buttons. Hidden buttons also stop
  * accepting taps so pre-level transition text doesn't leak into gameplay.
  * Safe to call when no controls exist (e.g. desktop) — it becomes a no-op.

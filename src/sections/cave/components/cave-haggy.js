@@ -78,6 +78,11 @@ const EAT = SENSE.eat
  * searching round where it lost its prey (investigate).
  */
 export const MOOD = { EXPLORE: 'explore', STALK: 'stalk', INVESTIGATE: 'investigate' }
+/**
+ * How long the piece its last bite took off stays in its mouth (chewed,
+ * then a pause) before the meal is over (s).
+ */
+export const SWALLOW_TIME = EAT.chew + EAT.pause
 const MOOD_CFG = { [MOOD.EXPLORE]: C.explore, [MOOD.STALK]: C.stalk, [MOOD.INVESTIGATE]: C.investigate }
 //
 // Hunting while the level says it rushes (rush: the hero in its stretch
@@ -825,6 +830,17 @@ export function holdsPole(inst, who) {
  */
 export function isEating(inst) {
   return Boolean(inst.meal.arm)
+}
+
+/**
+ * How many bites of its meal are still to come (0: the last one has been
+ * taken, or it eats nothing) — as its jaws close (ctx.onBite) the bite
+ * they close on is counted already.
+ * @param {Object} inst - Climber instance
+ * @returns {number}
+ */
+export function bitesLeft(inst) {
+  return inst.meal.arm ? bitesOf(inst.meal.prey) - inst.meal.bites : 0
 }
 
 /**

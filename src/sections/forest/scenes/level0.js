@@ -7,7 +7,7 @@ import * as Hearing from '../../../utils/hearing.js'
 import { initTouchInput, isTouchDevice } from '../../../utils/touch-input.js'
 import * as TouchControls from '../../../utils/touch-controls.js'
 import { goToMenuAfterAssets } from '../../../utils/lesson-assets.js'
-import { registerForestNativeTeardown } from '../../../utils/engine-switch.js'
+import { registerForestNativeTeardown, getActiveEngine } from '../../../utils/engine-switch.js'
 import { yieldForGpu, setLoaderBarPct, setLoaderBarCreepBoost } from '../../../utils/boot-loader.js'
 import * as CanvasBackdrop from '../../../utils/canvas-backdrop.js'
 import * as LevelIndicator from '../../../components/lesson-indicator.js'
@@ -1270,6 +1270,12 @@ let forestLevel0BootstrapSlice = { start: 38, end: 100 }
 let forestLevel0BootstrapPromise = null
 let forestLevel0SceneSession = 0
 let forestLevel0LiveHeroChar = null
+//
+// Serial of the running heavy-asset prewarm: bumped by every new prewarm and
+// by cancelForestLevel0Prewarm, so a prewarm left behind (Esc during the
+// loader, a rebooted engine) stops at its next step instead of baking on.
+//
+let forestPrewarmSerial = 0
 const forestLevel0SceneRegisteredFor = new WeakSet()
 //
 // Maps scene-bootstrap local 0–100 progress onto the DOM loader bar slice
@@ -1301,6 +1307,13 @@ function reportForestLevel0Bootstrap(localPct) {
 }
 function forestInitStale(session) {
   return session !== forestLevel0SceneSession
+}
+//
+// A prewarm is left behind once cancelled or replaced by a newer one, or
+// once its engine is no longer the live one (torn down or swapped).
+//
+function forestPrewarmStale(k, serial) {
+  return serial !== forestPrewarmSerial || getActiveEngine() !== k
 }
 async function forestBootstrapPause(bootstrap, localPct, session) {
   if (forestInitStale(session)) return true
@@ -1342,19 +1355,38 @@ export function sceneForestLevel0(k) {
   })
 }
 /**
- * Bakes tree + parallax sprites during the menu→Forest transition (single DOM loader).
+ * Stops a running prewarmForestLevel0HeavyAssets at its next step (the
+ * transition into the forest was left, e.g. by Esc under the loader). The
+ * loader's bootstrap reporter is dropped too unless the level's own
+ * bootstrap already runs on it.
+ */
+export function cancelForestLevel0Prewarm() {
+  forestPrewarmSerial++
+  forestLevel0BootstrapPromise || clearForestLevel0BootstrapReporter()
+}
+/**
+ * Bakes tree + parallax sprites during the menu→Forest transition (single
+ * DOM loader). Stops early once cancelled (cancelForestLevel0Prewarm), once
+ * another prewarm starts or once `k` is no longer the live engine.
  * @param {Object} k - Kaplay instance
  * @param {Function} [onProgress] - 0–100 bake progress
+ * @returns {Promise<boolean>} True when every bake is done, false when stopped early
  */
 export async function prewarmForestLevel0HeavyAssets(k, onProgress) {
+  const serial = ++forestPrewarmSerial
   recomputeForestScreenLayout(k)
   onProgress?.(5)
   await yieldForGpu(1)
+  if (forestPrewarmStale(k, serial)) return false
   await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), CaveAtlas.load(), WaterFlower.load(k), AppleBug.load(k), PropellerBud.load(k)])
+  if (forestPrewarmStale(k, serial)) return false
   await bakeLeftTree(k, LEFT_TREE_FOOT, LEFT_TREE_CLEAR_SPANS)
+  if (forestPrewarmStale(k, serial)) return false
   await loadForestStones()
+  if (forestPrewarmStale(k, serial)) return false
   onProgress?.(42)
   await yieldForGpu(1)
+  if (forestPrewarmStale(k, serial)) return false
   onProgress?.(55)
   //
   // Every onProgress() above is followed by a yield before the next heavy
@@ -1364,21 +1396,26 @@ export async function prewarmForestLevel0HeavyAssets(k, onProgress) {
   // instead of advancing smoothly.
   //
   await yieldForGpu(1)
+  if (forestPrewarmStale(k, serial)) return false
   if (!forestParallaxSpritesPrewarmed(k)) {
     await buildParallaxSprites(k, forestUndergroundSpec(k), async (done, total) => {
       onProgress?.(55 + Math.round(23 * done / total))
       await yieldForGpu(1)
-    })
+    }, () => forestPrewarmStale(k, serial))
   }
+  if (forestPrewarmStale(k, serial)) return false
   onProgress?.(78)
   await yieldForGpu(1)
+  if (forestPrewarmStale(k, serial)) return false
   //
   // Hero frames bake here so the spawn never hitches the main thread.
   //
   Hero.loadHeroSprites(k)
   onProgress?.(90)
   await yieldForGpu(1)
+  if (forestPrewarmStale(k, serial)) return false
   onProgress?.(100)
+  return true
 }
 //
 // Builds lesson-forest.0 — tree segments, parallax, decor and gameplay hooks.
@@ -1420,6 +1457,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     // and the hangs its watered apples grow on sit at fixed places on it.
     //
     await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), CaveAtlas.load(), WaterFlower.load(k), AppleBug.load(k), PropellerBud.load(k)])
+    if (forestInitStale(session)) return
     const leftTree = await bakeLeftTree(k, LEFT_TREE_FOOT, LEFT_TREE_CLEAR_SPANS)
     if (forestInitStale(session)) return
     const treeData = { horizBranch: leftTreeBranch(LEFT_TREE_FOOT) }
@@ -1431,10 +1469,11 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     //
     if (!forestParallaxSpritesPrewarmed(k)) {
       await loadForestStones()
+      if (forestInitStale(session)) return
       await buildParallaxSprites(k, forestUndergroundSpec(k), async (done, total) => {
         const pct = 15 + Math.round(6 * (done - 1) / Math.max(1, total - 1))
-        if (await forestBootstrapPause(bootstrap, pct, session)) return
-      })
+        await forestBootstrapPause(bootstrap, pct, session)
+      }, () => forestInitStale(session))
       if (forestInitStale(session)) return
     }
     if (await forestBootstrapPause(bootstrap, 20, session)) return
@@ -1516,6 +1555,8 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     overTrampoline && (heroSpawnY = groundSpawnY)
     const spawnElevated = hasSavedPose && lastSpawnMode !== SPAWN_MODE_CAVE &&
       heroSpawnY + SURFACE_DETECT_Y < FLOOR_Y - LOG_SNAP_STANDING_MAX
+    const wasInCaveSpawn = lastSpawnMode === SPAWN_MODE_CAVE
+    const holdHeroOnSpawn = spawnElevated || wasInCaveSpawn
     //
     // A saved/derived ground spawn landing right on a mushroom's bounce cap
     // (branch tramp near the tree, or the far right tramp) would launch the
@@ -1570,7 +1611,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     // Forest level: no particle assembly on spawn (first visit or reload).
     //
     Hero.spawn(heroInst)
-    spawnElevated && holdForestHeroForElevatedSpawn(heroInst)
+    holdHeroOnSpawn && holdForestHeroForElevatedSpawn(heroInst)
     forestLevel0LiveHeroChar = heroInst.character
     //
     // The camera keeps the height it has for the hero on the ground and only
@@ -1622,6 +1663,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     // bindTexture/useProgram GPU state change.
     //
     await loadForestStones()
+    if (forestInitStale(session)) return
     const decorAtlas = createCanvasAtlasBuilder(FOREST_DECOR_ATLAS)
     //
     // The ground line under the hero's feet: low pieces lying on the ground
@@ -1856,6 +1898,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     createGroundDecorAtlasLayers(k, inst, rockObjs, mushObjs)
     createForestHorizFallTwigLayer(k, inst)
     await Clouds.loadForestClouds()
+    if (forestInitStale(session)) return
     createForestCloudLayer(k, Clouds.create({ k, x1: LEFT_MARGIN, x2: WORLD_W - RIGHT_MARGIN, topY: TOP_MARGIN + FOREST_CLOUD_TOP_GAP }))
     if (await forestBootstrapPause(bootstrap, 87, session)) return
     zones._lakeX1 = lakeX1
@@ -1868,7 +1911,6 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     updateForestCamera(inst)
     updatePlayfieldBorderColors(inst)
     inst.zones._sceneRef = inst
-    const wasInCaveSpawn = lastSpawnMode === SPAWN_MODE_CAVE
     if (await forestBootstrapPause(bootstrap, 91, session)) return
     inst.pit = createForestPit({
       k,
@@ -1921,6 +1963,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     ChainBuoy.prewarm(inst.chainBuoys)
     const shoreTreeLayout = ShoreTree.buildForestShoreTreeLayout(chainBuoySpots, FLOOR_Y)
     await ShoreTree.loadForestShoreTree()
+    if (forestInitStale(session)) return
     inst.shoreTree = shoreTreeLayout ? ShoreTree.create({ k, layout: shoreTreeLayout }) : null
     const shoreBranch = inst.shoreTree?.treeData?.horizBranch
     if (shoreBranch) {
@@ -1954,6 +1997,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     }
     inst.chainEyeBounceAir = null
     await BombTree.loadForestBombTrees()
+    if (forestInitStale(session)) return
     inst.earTrees = BombTree.create({ k, spots: earTreeSpots })
     inst.spikyTomatoes = SpikyTomato.create({
       k,
@@ -1972,6 +2016,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     const forestFloorBlockers = buildForestFloorBlockers(trampX, branchTrampX, chainBuoySpots, shoreTreeLayout, earTreeSpots, treeFruitAnchorCfg)
     const caveLeftX = getForestCaveMouthFloorLeftX(getCrackZone(WORLD_W, FLOOR_Y))
     await ForestFloor.loadForestFloorHill()
+    if (forestInitStale(session)) return
     inst.forestFloor = ForestFloor.create({
       k,
       floorY: FLOOR_Y,
@@ -2287,11 +2332,14 @@ function unbindForestUnloadPersist(inst) {
 }
 //
 // Last pose where a reload may put the hero back: on solid ground, not on the
-// centipede's stick, not in the lake and not on the flower island.
+// centipede's stick, not in the lake, not on the flower island and not on a
+// stalk-eye's cap (he is grounded there for the one frame before its bounce;
+// put back there he was bounced on it again and again from the level's start).
 //
 function trackForestSafeHeroPose(inst, char, heroX, footY, grounded) {
   if (!grounded || isInWaterZone(inst, heroX, footY)) return
   if (HorizFallTwig.isHeroRidingPredator(inst.shoreFallTwigs, char)) return
+  if (ChainEyeTramp.isHeroOnPad(inst.chainEyeTramp, char)) return
   if (EyeFlower.isOnIsland(inst.eyeFlower, heroX, footY)) return
   if (inst.predator && Predator.overlapsHeroHitbox(inst.predator, heroX, footY)) return
   inst.safeHeroPose ??= { x: heroX, y: char.pos.y }
@@ -2342,7 +2390,8 @@ function isHeroInForestCaveVolume(heroX, footY, floorY = FLOOR_Y, screenW = WORL
   return footY >= floorY - 6
 }
 //
-// Restores a saved cave pose after the pit collider is ready.
+// Restores a saved cave pose after the pit collider is ready, and lets the
+// hero held over the not yet built pit floor feel gravity again from rest.
 //
 function applyForestCaveSpawnResume(inst, heroSpawnX, heroSpawnY, wasInCave) {
   if (!wasInCave) return
@@ -2350,11 +2399,14 @@ function applyForestCaveSpawnResume(inst, heroSpawnX, heroSpawnY, wasInCave) {
   if (!ch?.exists?.()) return
   ch.pos.x = heroSpawnX
   ch.pos.y = inst.pit?.collapsed ? getForestPitHeroStandY(inst.pit) : heroSpawnY
+  ch.vel && (ch.vel.x = 0, ch.vel.y = 0)
+  ch.gravityScale = 1
   snapForestCameraToHero(inst.camera, inst.heroInst, true)
 }
 //
-// Tree branches and other raised platforms are built later in the bootstrap,
-// so a hero saved up there would fall to the ground during loading frames.
+// Tree branches, other raised platforms and the cave's floor are built later
+// in the bootstrap, so a hero saved up there (or in the cave) would fall
+// during loading frames — through the cave's floor's place into the void.
 // He hangs in place without gravity until they exist.
 //
 function holdForestHeroForElevatedSpawn(heroInst) {
@@ -2913,11 +2965,14 @@ function buildParallaxTreeXs(count, gameLeft, gameRight, focusX = null, focusBia
 // Bakes three forest planes (each one's trees AND bushes on a single shared
 // canvas) plus the haze backdrop and the static ground band. Depth comes from
 // scroll speed and haze-blend steps; colour-world trees use the four reference
-// corner palettes by playfield quadrant and canopy row.
+// corner palettes by playfield quadrant and canopy row. Stops between
+// layers once isStale says its caller is left behind (the static band goes
+// last, so a cut-short bake never counts as prewarmed).
 //
-async function buildParallaxSprites(k, undergroundSpec, onStep) {
+async function buildParallaxSprites(k, undergroundSpec, onStep, isStale = null) {
   await loadForestPictureTrees()
   await loadForestPictureBushes()
+  if (isStale?.()) return
   const maxScroll = WORLD_W - LEFT_MARGIN - RIGHT_MARGIN - VIEW_W
   bakeParallaxLayer(k, BG_PAR_TREE3_COLOR, PAR_SKY_SPEED, maxScroll, PAR_TREE_HORIZ_BLEED,
     PAR_SKY_WORLD_Y, PAR_SKY_WORLD_H, (ctx, pad) => {
@@ -2930,18 +2985,21 @@ async function buildParallaxSprites(k, undergroundSpec, onStep) {
       })
     }, { blurRadius: forestDepthBlurRadiusPx('background'), grade: FOREST_LAYER_GRADE.far })
   onStep && await onStep(1, 4)
+  if (isStale?.()) return
   bakeParallaxLayer(k, BG_PAR_TREE2_COLOR, PAR_TREE2_SPEED, maxScroll, PAR_TREE_HORIZ_BLEED,
     parTreeRowWorldY(), parTreeRowWorldH(), (ctx, pad) => {
       drawForestPictureTrees(ctx, TREE_SHEET.MID, buildParallaxTreeXs(PAR_FAR_TREE_COUNT, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, TREE_X, PAR_TREE_FOCUS_BIAS_MID), PAR_TRUNK_BOTTOM_Y, PAR_MID_TREE_SCALE)
       drawForestPictureBushes(ctx, BUSH_SHEET.MID, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, FLOOR_Y, PAR_MID_BUSH_SCALE)
     }, { blurRadius: forestDepthBlurRadiusPx('midground'), grade: FOREST_LAYER_GRADE.mid })
   onStep && await onStep(2, 4)
+  if (isStale?.()) return
   bakeParallaxLayer(k, BG_PAR_TREE1_COLOR, PAR_TREE1_SPEED, maxScroll, PAR_TREE_HORIZ_BLEED,
     parTreeRowWorldY(), parTreeRowWorldH(), (ctx, pad) => {
       drawForestPictureTrees(ctx, TREE_SHEET.MID, buildParallaxTreeXs(PAR_BIG_TREE_COUNT, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, TREE_X, PAR_TREE_FOCUS_BIAS_NEAR), PAR_TRUNK_BOTTOM_Y, PAR_NEAR_TREE_SCALE)
       drawForestPictureBushes(ctx, BUSH_SHEET.NEAR, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, FLOOR_Y, PAR_NEAR_BUSH_SCALE)
     }, { blurRadius: forestDepthBlurRadiusPx('nearground'), grade: FOREST_LAYER_GRADE.near })
   onStep && await onStep(3, 4)
+  if (isStale?.()) return
   const staticColor = document.createElement('canvas')
   staticColor.width = WORLD_W
   staticColor.height = PAR_STATIC_WORLD_H

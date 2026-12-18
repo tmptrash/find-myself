@@ -12,7 +12,7 @@ import * as CaveBakes from './cave-bakes.js'
 import { initTouchInput } from '../../../utils/touch-input.js'
 import { goToMenuAfterAssets } from '../../../utils/lesson-assets.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
-import { registerNativeTeardown } from '../../../utils/engine-switch.js'
+import { registerNativeTeardown, unregisterNativeTeardown } from '../../../utils/engine-switch.js'
 import { bindBackToMenuKeys, releaseGamePhysicalKeys, isAnyKeyDown } from '../../../utils/helper.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Lantern from '../components/cave-lantern.js'
@@ -786,6 +786,10 @@ const PHYSICS_STEP = 1 / 50
 const RIDE_SLACK = 16
 const RIDE_EPS = 1
 const PARK_Y = -10000
+//
+// The ground's moving lines once the level is left: none.
+//
+const NO_LINES = []
 //
 // The soil's sides stop the hero as its tops hold him up (blockSides): a
 // step that carries his leading edge (SIDE_HALF px off his middle) into
@@ -2117,13 +2121,16 @@ function driveSwarm(inst) {
 // (respawn point — on a long floor it follows him along every SAFE_STEP
 // px, so he never comes back far behind where he fell: written to storage
 // only then, or when the platform changes) and the lake's bank he stands
-// on.
+// on. Never a spot among the stakes or in the glowing pool (inHazard): he
+// stands there a frame before they kill him, and one kept so as the level
+// was left started him there next time.
 //
 function trackSafeSpot(inst, char) {
   if (!char.isGrounded?.()) return
   const platform = inst.platformByBody.get(char.curPlatform?.())
   if (!platform || platform.moving) return
   trackBank(inst, char.pos.x)
+  if (inHazard(platform, char.pos.x)) return
   if (inst.safe?.id === platform.id && Math.abs(inst.safe.x - char.pos.x) < SAFE_STEP) return
   inst.safe = { id: platform.id, x: Math.round(char.pos.x) }
   set(KEY_SAFE_SPOT, inst.safe)
@@ -2566,6 +2573,15 @@ function rockLice(inst) {
     const inside = louse.live && louse.den < 0 && GlowPool.holds(inst.glowPool, louse.x, louse.y + LOUSE_DIP)
     rockGlowPool(inst, louse, inside)
   }
+  forgetGoneLice(inst)
+}
+//
+// The woodlice gone from the world (died in the pool's poison, taken) are
+// out of the burrows' list before rockLice sees them leave the water:
+// their places in `inGlow` let go here, or every one of them stayed there.
+//
+function forgetGoneLice(inst) {
+  for (const louse of inst.inGlow.keys()) louse.live || inst.inGlow.delete(louse)
 }
 //
 // A woodlouse in the glowing pool rocks its water (see LOUSE_SPLASH): a
@@ -2661,10 +2677,13 @@ function onPitGnawed(inst) {
 // walking into its side on the ground he pushes it on before him, else
 // (in the air) it stops him (Stone.update) — set back as off a wall,
 // before he is drawn. A move longer than STONE_LEAP px (a respawn) is no
-// step into it.
+// step into it. His move is read where he truly is (Hero.exactX): his
+// place steps whole pixels, a pixel some frames and none others, and the
+// stone, pushed only in a frame he moved, went the faster the higher the
+// screen's rate.
 //
 function pushStone(inst, char) {
-  const x = char.pos.x
+  const x = Hero.exactX(inst.heroInst)
   const from = inst.stoneFrom ?? x
   const feet = char.pos.y + Layout.HERO_FEET_DY
   const inPlay = !inst.drown && !inst.dead && !inst.inTrumpet && char.has('body') && Math.abs(x - from) <= STONE_LEAP
@@ -2673,7 +2692,7 @@ function pushStone(inst, char) {
   const back = Stone.update(inst.stone, inst.k.dt(), hero)
   back && moveBack(inst, char, back)
   stoneScares(inst)
-  inst.stoneFrom = char.pos.x
+  inst.stoneFrom = Hero.exactX(inst.heroInst)
   inst.stoneFromFeet = char.pos.y + Layout.HERO_FEET_DY
   trudge(inst)
 }
@@ -2932,8 +2951,10 @@ function comebackSpot(inst, s, from) {
 }
 //
 // The spot on the floor nearest the track's point `at` px along it, kept
-// off its ends — null in the lake or the pool, or by a guarding stalk-eye
-// (see RESPAWN_BACK) or the living one over the depths' pit (within
+// off its ends — null in the lake or the pool, among the stakes or in the
+// glowing pool (inHazard: the track runs over both, and he came back onto
+// them only to die again at once), or by a guarding stalk-eye (see
+// RESPAWN_BACK) or the living one over the depths' pit (within
 // PIT_EYE_CLEAR px of its foot: past its reach), or short of SHOOTER_CLEAR
 // px off a guarding thorn shooter on its kept side.
 //
@@ -2943,7 +2964,7 @@ function spotAlong(inst, at) {
   if (!floor) return null
   const x = Math.max(floor.x1 + RESPAWN_EDGE, Math.min(floor.x2 - RESPAWN_EDGE, p.x))
   const pose = Ground.standPoseOn(floor, x)
-  if (Layout.isInLake(pose.x, pose.y) || inPool(floor, x) || nearGuard(inst, floor, x)) return null
+  if (Layout.isInLake(pose.x, pose.y) || inPool(floor, x) || inHazard(floor, x) || nearGuard(inst, floor, x)) return null
   return { floor, x, s: at }
 }
 //
@@ -2964,6 +2985,17 @@ function floorNear(x, y) {
 function inPool(floor, x) {
   const pool = Layout.POCKET_POOL
   return floor.id === pool.on && x > pool.x1 - RESPAWN_EDGE && x < pool.x2
+}
+//
+// Whether a spot on a floor lies among the stakes or in the glowing pool,
+// or within RESPAWN_EDGE px of either: what kills him there kills him
+// even blinking just after coming back.
+//
+function inHazard(floor, x) {
+  const stakes = Layout.STAKES
+  const pool = Layout.GLOW_POOL
+  const byStakes = floor.id === stakes.on && x > stakes.x1 - RESPAWN_EDGE && x < stakes.x2 + RESPAWN_EDGE
+  return byStakes || (floor.id === pool.on && x > pool.x1 - RESPAWN_EDGE && x < pool.x2 + RESPAWN_EDGE)
 }
 function nearGuard(inst, floor, x) {
   const eye = Layout.STALK_EYES.some((spot, i) => (spot.guard || spot.pit) && spot.on === floor.id && !StalkEye.isBlind(inst.stalkEyes[i]) && Math.abs(x - spot.x) < (spot.guard ? THROW_BACK : PIT_EYE_CLEAR))
@@ -3031,7 +3063,7 @@ function killHero(inst, backX = null) {
   dropLift(inst)
   inst.dead = true
   inst.underFor = 0
-  inst.glowFor = 0
+  clearGlow(inst)
   inst.deathX = char.pos.x
   inst.deathY = char.pos.y
   inst.lakeDeath = inst.deathX >= Layout.LAKE_X1 && inst.deathX <= Layout.LAKE_X2 && inst.deathY < Layout.PASSAGE_TOP_Y
@@ -3175,6 +3207,7 @@ function updateRespawn(inst) {
   if (inst.k.time() < inst.respawnAt) return
   const pose = respawnPose(inst)
   inst.lakeDeath = false
+  clearGlow(inst)
   spawnHero(inst, pose)
   Mud.clear(inst.mud)
   startRespawnGrace(inst)
@@ -3203,8 +3236,17 @@ function placeHero(inst, spot, on) {
   inst.heroSpot = on ? spot : null
   if (!free) return
   const pose = spotPose(spot, on)
+  clearGlow(inst)
   spawnHero(inst, pose)
   View.snapTo(inst.view, pose.x, pose.y)
+}
+//
+// The glowing pool's poison dropped: a hero coming back, or put somewhere
+// else, starts clean — caught by the climber or a newt while doomed, he
+// came back and broke into his fireflies untouched.
+//
+function clearGlow(inst) {
+  inst.glowFor = 0
 }
 //
 // A hero's box's place: "before lake" the level's start (under the roots'
@@ -3275,7 +3317,11 @@ function lanternPose() {
 //
 // A fresh hero at a pose — the last one removed whole first (Hero.destroy:
 // his draw passes with him; left behind, every one of them went on
-// running and holding him).
+// running and holding him). Where his side was last stopped goes not with
+// him (sideX: blockSides took the jump from there for a step and set him
+// back where he had died). The glowing pool's poison does, thrown by a
+// stalk-eye (doomed, he still breaks into his fireflies): a respawn and a
+// placing drop it (clearGlow).
 //
 function spawnHero(inst, pose) {
   const k = inst.k
@@ -3310,6 +3356,7 @@ function spawnHero(inst, pose) {
   inst.lifeEye && LevelIndicator.bindEyeHudLookAtHero(inst.lifeEye, hero)
   inst.prevBottom = pose.y + Layout.HERO_FEET_DY
   inst.lastFeet = null
+  inst.sideX = null
   inst.inTrumpet = false
   inst.thrown = false
   inst.rodeStep = false
@@ -4095,7 +4142,8 @@ function feltHopper(inst, hopper) {
 }
 //
 // A hand of the climber has caught something: a runner is gone from its
-// run (it turns up again after a while), a grasshopper from the cave (it
+// run while the climber holds it (it turns up again a while after it is
+// eaten, onHaggyBite, or is back at once let go, onHaggyDrop), a grasshopper from the cave (it
 // turns up at its home, out of sight); the hero is the climber's — out
 // of the world, his eyes shut, drawn in its hand till it bites (he comes
 // back behind where it took him: respawnBehind — not if he is gone
@@ -4105,7 +4153,7 @@ function feltHopper(inst, hopper) {
 //
 function onHaggySeize(inst, prey) {
   if (prey.kind === Eco.KIND) return Eco.seize(inst.eco, prey)
-  if (prey.kind === HaggyPrey.KIND_RUNNER) return Runner.snatch(prey.runner, Runner.backSpot(prey.runner), () => heroPos(inst))
+  if (prey.kind === HaggyPrey.KIND_RUNNER) return Runner.hold(prey.runner, Runner.backSpot(prey.runner), () => heroPos(inst))
   if (prey.kind === HaggyPrey.KIND_HOPPER) return Hopper.snatch(prey.hopper)
   if (inst.dead || !inst.heroInst.character) return false
   takeHero(inst, false)
@@ -4217,8 +4265,11 @@ function onHaggyJaws(inst, prey, strength, x) {
 // The climber's jaws have closed: it has bitten what it holds through
 // (a newt bleeds); false once nothing is left: the hero breaks into white fireflies at
 // the first bite and comes back soon after; a runner or a grasshopper
-// lasts the meal out — its time away starts anew with every bite, so it
-// never turns up while it is still being eaten.
+// lasts the meal out — a grasshopper's time away starts anew with every
+// bite; a runner, held since it was caught, starts its time away at the
+// last bite, once its last piece is swallowed (Haggy.SWALLOW_TIME): its
+// time from the catch, it turned up running between two bites (3.75 s
+// apart) or before the first.
 //
 function onHaggyBite(inst, prey, x, y) {
   if (prey.kind === Eco.KIND) {
@@ -4226,7 +4277,7 @@ function onHaggyBite(inst, prey, x, y) {
     return true
   }
   if (prey.kind === HaggyPrey.KIND_RUNNER) {
-    Runner.snatch(prey.runner, Runner.backSpot(prey.runner), () => heroPos(inst))
+    Haggy.bitesLeft(inst.haggy) > 0 || Runner.free(prey.runner, Haggy.SWALLOW_TIME)
     return true
   }
   if (prey.kind === HaggyPrey.KIND_HOPPER) {
@@ -4294,8 +4345,9 @@ function lurkerMayTake(inst, runner) {
   return shows(inst, Layers.LAYER.LURKER) && shows(inst, Layers.LAYER.RUNNERS) && Runner.isAbout(runner)
 }
 //
-// The lurker caught something (its jaws snap shut): a runner is gone (for
-// a while, the snap heard as far as a fish's splash); the hero
+// The lurker caught something (its jaws snap shut): a runner is gone (as
+// long as it is chewed and a while after: onLurkerSwallow; the snap heard
+// as far as a fish's splash); the hero
 // is eaten — its jaws snapping shut on him right by his ears, he is gone
 // at once, a lake death (he comes back by the lantern once it has
 // swallowed him). Whether it took it: a runner no longer about (caught by
@@ -4306,7 +4358,7 @@ function onLurkerSeize(inst, prey) {
     if (!lurkerMayTake(inst, prey.runner)) return false
     const focus = heroFocus(inst)
     shows(inst, Layers.LAYER.LURKER) && CaveSound.playSnap(inst.caveSound, CaveSound.nearOf(focus, prey.runner.pos.x, prey.runner.pos.y, SPLASH_HEAR))
-    Runner.snatch(prey.runner, Runner.backSpot(prey.runner), () => heroPos(inst))
+    Runner.hold(prey.runner, Runner.backSpot(prey.runner), () => heroPos(inst))
     return true
   }
   CaveSound.playSnap(inst.caveSound, 1)
@@ -4339,12 +4391,14 @@ function takeHero(inst, lake) {
   inst.k.shake(DEATH_SHAKE)
 }
 //
-// It has eaten what it caught: the hero's fireflies burst out of its jaws
-// (out of the water only; under it he is just gone) and he comes back soon
-// after.
+// It has eaten what it caught: a runner's time away starts (it is back a
+// while later: held from the catch, not timed from it — chewed 14 s, it
+// turned up running while still in the jaws); the hero's fireflies burst
+// out of its jaws (out of the water only; under it he is just gone) and
+// he comes back soon after.
 //
 function onLurkerSwallow(inst, prey, at) {
-  if (prey.runner) return
+  if (prey.runner) return Runner.free(prey.runner)
   const surfaceY = CaveLake.surfaceAt(inst.lake, at.x)
   const inWater = at.y > surfaceY
   inWater || CaveSound.playSparkBurst(inst.caveSound)
@@ -4642,6 +4696,7 @@ function spitHero(inst, at) {
   char.vel.y = v.y
   inst.prevBottom = at.y + Layout.HERO_FEET_DY
   inst.lastFeet = null
+  inst.sideX = null
 }
 //
 // The throw from `at` that lands his feet on the ground at x, over an arc
@@ -4827,6 +4882,7 @@ function bindLeave(inst) {
   k.onSceneLeave(() => {
     back.cancel()
     leave()
+    unregisterNativeTeardown(leave)
     CanvasBackdrop.clearCanvasBackdrop(k)
   })
 }
@@ -4847,7 +4903,9 @@ function toggleLayers(inst) {
 }
 //
 // The level gone (once): its ambience stopped, the layers panel taken
-// off and its tap no more listened for, every inhabitant's place kept.
+// off and its tap no more listened for, every inhabitant's place kept —
+// and its moving lines taken off the ground (cave-ground.js keeps them in
+// its module: left there, they held the whole level in memory).
 //
 function leaveLevel(inst, keepAll) {
   if (inst.gone) return
@@ -4857,6 +4915,7 @@ function leaveLevel(inst, keepAll) {
   Layers.destroy(inst.layers)
   window.removeEventListener(PAGE_HIDE, keepAll)
   keepInhabitants(inst)
+  Ground.setMovingLines(NO_LINES)
 }
 //
 // Every inhabitant's place written to storage, to start from there next

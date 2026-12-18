@@ -454,19 +454,29 @@ function newFly(rng, i, nest) {
   }
 }
 //
-// The hero's motion, eased over a few frames.
+// The hero's motion, eased over a few frames — forgotten while he is gone
+// and when he jumps to a new place (a comeback, spat out): his pace from
+// before (a fall to his death) once read as him dropping onto the swarm.
 //
 function trackHero(inst, heroPos, dt) {
   if (!heroPos || dt <= 0) {
     inst.heroLast = null
+    forgetHeroPace(inst)
     return
   }
   const last = inst.heroLast
   inst.heroLast = { x: heroPos.x, y: heroPos.y }
-  if (!last || !near(last, heroPos, HERO_JUMP_PX)) return
+  if (!last || !near(last, heroPos, HERO_JUMP_PX)) {
+    forgetHeroPace(inst)
+    return
+  }
   const ease = Math.min(1, dt * HERO_VEL_EASE)
   inst.heroVel.x += ((heroPos.x - last.x) / dt - inst.heroVel.x) * ease
   inst.heroVel.y += ((heroPos.y - last.y) / dt - inst.heroVel.y) * ease
+}
+function forgetHeroPace(inst) {
+  inst.heroVel.x = 0
+  inst.heroVel.y = 0
 }
 //
 // The hero coming down onto it: in the air close over its middle,
@@ -715,6 +725,12 @@ function updateFly(inst, fly, dt) {
     return
   }
   if (fly.phase === PHASE.FLY) {
+    //
+    // One called out of its hole while it was fading in there (recall,
+    // shyAway, scatterDown) lights up again as it does coming out: dim, it
+    // still went for prey and later jumped back into its hole.
+    //
+    fly.show = Math.min(1, fly.show + dt / EMERGE_TIME)
     steer(inst, fly, dt, cohesion(inst))
     keepUnderHead(inst, fly)
     keepOverGround(inst, fly)

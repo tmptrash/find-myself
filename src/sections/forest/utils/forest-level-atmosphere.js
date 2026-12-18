@@ -889,8 +889,8 @@ function drawCaveInteriorRockStyle(k, pit) {
   const layout = pit.wallProfile
   const pal = buildCavePalette()
   drawCaveVoidFill(k, layout.mouth, pal, layout.interiorWallEdge)
-  drawCaveLayoutRocks(k, layout.wallRocks, pal, floorY)
-  drawCaveLayoutRocks(k, layout.pebbles, pal, floorY)
+  drawCaveLayoutRocks(k, layout.wallRocks, pal, pit.floorY)
+  drawCaveLayoutRocks(k, layout.pebbles, pal, pit.floorY)
 }
 //
 // Bakes the static cave interior once — wall rocks are dozens of polygons

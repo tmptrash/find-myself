@@ -1486,7 +1486,7 @@ function placeWorm(inst, index, at) {
 // A woodlouse by a hole of its kind (a newcomer comes up a hole that
 // leads out of the world — a tunnel: none wakes in a closed
 // burrow's chamber, come from nowhere; one set down round a hole by the
-// glowing pool kept on its shore: Woodlouse.clearOfGlowPool); false when
+// pools kept on their shores: Woodlouse.clearOfPools); false when
 // there are as many as can be.
 //
 function addLouse(inst, newcomer) {
@@ -1495,7 +1495,7 @@ function addLouse(inst, newcomer) {
   if (slot < 0 || !holes.length) return false
   const hole = holes[Math.floor(Math.random() * holes.length)]
   const floor = inst.floors[hole.floor]
-  const x = Woodlouse.clearOfGlowPool(floor, Math.max(floor.x1, Math.min(floor.x2, hole.x + (newcomer ? 0 : (Math.random() - HALF) * LOUSE_FOOD))), hole.x)
+  const x = Woodlouse.clearOfPools(floor, Math.max(floor.x1, Math.min(floor.x2, hole.x + (newcomer ? 0 : (Math.random() - HALF) * LOUSE_FOOD))), hole.x)
   return placeLouse(inst, slot, { floor: hole.floor, x, den: newcomer ? inst.holes.indexOf(hole) : -1 })
 }
 //
@@ -2004,7 +2004,7 @@ function runNewt(inst, newt, dt) {
   const hunts = Newt.isAbout(newt) && huntsHero(inst)
   hunts && gapeAtHero(inst, newt)
   hunts && newt.heroPrey && Newt.isHunting(newt) && noseOnHero(inst, newt) && Newt.startBite(newt)
-  Newt.snapped(newt) && newt.heroPrey && huntsHero(inst) && (noseOnHero(inst, newt) || touchesHero(inst, newt)) && biteHero(inst, newt)
+  Newt.snapped(newt) && !inst.biter && newt.heroPrey && huntsHero(inst) && (noseOnHero(inst, newt) || touchesHero(inst, newt)) && biteHero(inst, newt)
   newt.chase && chaseRunner(inst, newt)
   Newt.chewed(newt) && Newt.holding(newt) && inst.onCrunch?.(newt.x, newt.y, CHEW_CRUNCH)
   seen && inst.shown.blindNewt && Newt.heardStep(newt, inst.time) && inst.onStep?.(newt.x, newt.y, newt.speed)
@@ -2014,7 +2014,9 @@ function runNewt(inst, newt, dt) {
 // A newt's nose has come onto the hero it hunts (checked every frame, not
 // only when it thinks — he moves fast): it bites, and he dies — only one
 // that went for him (heroPrey): its jaws snapping at something else by
-// him do not kill him.
+// him do not kill him. Bitten once (biter, till forgetBiter), he is not
+// bitten again: a second newt's jaws snapping shut the same moment would
+// take the first one's place as the biter of a hero already dead.
 //
 function biteHero(inst, newt) {
   newt.heroPrey = false
@@ -2361,16 +2363,20 @@ function seizeLouse(newt, louse, worth) {
 // A newt pulling at the piece in its jaws, every frame: harder and harder
 // (its head drawn back and up, the woodlouse shaking where it lies) till, after TEAR s, the
 // piece tears off (biteLouse) — let go at once if the woodlouse is gone
-// meanwhile.
+// meanwhile, or the newt is no longer at it (Newt.isFeeding: it ran off,
+// fell, was coiled, went down a burrow — else the piece tore off where
+// the newt had left it, and the meal stopped it dead in its flight); the
+// woodlouse let go stops shaking.
 //
 function tearOn(inst, newt, dt) {
   const tear = newt.tear
-  const share = tear.louse.live && inst.shown.louse ? Math.min(1, (tear.t += dt) / TEAR) : -1
+  const share = tear.louse.live && inst.shown.louse && Newt.isFeeding(newt) ? Math.min(1, (tear.t += dt) / TEAR) : -1
   share >= 0 && Woodlouse.tug(tear.louse, share)
   Newt.pullAt(newt, Math.max(0, share))
   if (share >= 0 && share < 1) return
   newt.tear = null
   Newt.pullAt(newt, 0)
+  share < 0 && tear.louse.live && Woodlouse.tug(tear.louse, 0)
   share >= 1 && biteLouse(inst, newt, tear.louse, tear.worth)
 }
 //

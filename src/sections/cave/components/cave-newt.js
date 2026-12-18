@@ -1123,6 +1123,16 @@ export function gapeAt(inst, open) {
 }
 
 /**
+ * Whether it stands at its meal out on a floor (eating, not coiled nor
+ * falling): what it tears at stays in its jaws only so long.
+ * @param {Object} inst - Newt
+ * @returns {boolean}
+ */
+export function isFeeding(inst) {
+  return inst.state === STATE.EAT && inst.den < 0 && inst.run < 0 && !inst.coiled && !inst.fall.on
+}
+
+/**
  * Whether it is hungry: its energy under HUNGRY.
  * @param {Object} inst - Newt
  * @returns {boolean}
@@ -1243,6 +1253,7 @@ export function coil(inst, at, pinch) {
   inst.bite = null
   inst.coilAt = at.slice()
   inst.coilPinch = pinch
+  endFaceOff(inst)
 }
 
 /**
@@ -1308,6 +1319,7 @@ export function startle(inst, fromX, bite) {
   inst.startleBite = bite
   inst.goal = inst.x
   inst.pause = STARTLE
+  endFaceOff(inst)
 }
 
 /**
@@ -1781,13 +1793,14 @@ function onStrip(inst, part, u, v, out) {
 // with no wall to climb, dashes back past the danger.
 //
 function flee(inst, dangerX, floor) {
+  endFaceOff(inst)
   let away = awayFrom(inst, dangerX)
-  let hole = nearestHole(inst, away)
+  let hole = nearestHole(inst, floor, away)
   const room = away > 0 ? floor.x2 - inst.x : inst.x - floor.x1
   if (hole < 0 && room < CORNER) {
     if (toWall(inst, floor, away, true)) return inst.state === STATE.FLEE || bolt(inst, STATE.FLEE)
     away = -away
-    hole = nearestHole(inst, away)
+    hole = nearestHole(inst, floor, away)
   }
   inst.into = hole
   inst.goal = hole >= 0 ? inst.holes[hole].x : keepOff(inst, inst.x + away * ROAM)
@@ -1877,6 +1890,16 @@ function faceOff(inst, dt, eco) {
     return
   }
   inst.hissPart === PART.FIGHT ? goFor(inst, rival) : scatter(inst, rival.x, eco)
+}
+//
+// A face-off broken off before its time (it flees, is caught, falls, is
+// startled): only faceOff runs its time down, so left standing it held
+// its head up all the while and took the face-off up again later with a
+// newt long gone.
+//
+function endFaceOff(inst) {
+  inst.hissFor = 0
+  inst.hissWith = null
 }
 //
 // Off at once, whatever pause it was in: into a state that will not wait.
@@ -1994,8 +2017,8 @@ function startled(inst, dt, eco) {
 // Sated, to the nearest free burrow on its floor; false when there is
 // none.
 //
-function goHome(inst) {
-  const hole = nearestHole(inst, 0)
+function goHome(inst, floor) {
+  const hole = nearestHole(inst, floor, 0)
   if (hole < 0) return false
   inst.into = hole
   inst.goal = inst.holes[hole].x
@@ -2010,7 +2033,7 @@ function goHome(inst) {
 function roam(inst, floor) {
   inst.state === STATE.ROAM || setState(inst, STATE.ROAM)
   if (Math.abs(inst.goal - inst.x) > ARRIVE) return
-  if (!isHungry(inst) && Math.random() < (inst.pen ? PEN_HIDE : WANDER_OFF) && goHome(inst)) return
+  if (!isHungry(inst) && Math.random() < (inst.pen ? PEN_HIDE : WANDER_OFF) && goHome(inst, floor)) return
   if (Math.random() < WALL_CHANCE && toWall(inst, floor)) return
   inst.goal = toPen(inst, Math.max(floor.x1, Math.min(floor.x2, keepOff(inst, inst.x + (Math.random() - HALF) * 2 * ROAM))))
 }
@@ -2018,18 +2041,28 @@ function roam(inst, floor) {
 // The nearest newt burrow on its floor no other newt lies in, out of a
 // place it shuns — kept in a pen, one in it; else not one kept for a
 // pen's newt (`reserved`); never the tunnel newcomers come in by
-// (`tunnel`): to one side of it (1 / -1) or on either (0); -1 for none.
+// (`tunnel`), nor one it cannot walk to (past the guarding stalk-eye
+// while the way is shut, over the pool's water: made for, it stood short
+// of it for good): to one side of it (1 / -1) or on either (0); -1 for
+// none.
 //
-function nearestHole(inst, side) {
+function nearestHole(inst, floor, side) {
   let best = -1
   for (let i = 0; i < inst.holes.length; i++) {
     const hole = inst.holes[i]
-    if (hole.kind !== Burrow.HOLE_KIND.NEWT || hole.tunnel || hole.floor !== inst.floor || isTaken(inst, i) || isShunned(inst, hole.x)) continue
+    if (hole.kind !== Burrow.HOLE_KIND.NEWT || hole.tunnel || hole.floor !== inst.floor || isTaken(inst, i) || isShunned(inst, hole.x) || !canWalkTo(inst, floor, hole.x)) continue
     if (inst.pen ? toPen(inst, hole.x) !== hole.x : hole.reserved) continue
     if (side !== 0 && (hole.x - inst.x) * side < 0) continue
     best = best < 0 || Math.abs(hole.x - inst.x) < Math.abs(inst.holes[best].x - inst.x) ? i : best
   }
   return best
+}
+//
+// Whether its head can come to x along its floor: neither the guarding
+// stalk-eye's bar nor the pool's water stops it short of there.
+//
+function canWalkTo(inst, floor, x) {
+  return barred(inst, floor, x) === x && Habitat.dryGoal(floor, inst.x, x, POOL_SHORE) === x
 }
 function isTaken(inst, hole) {
   const at = inst.holes[hole]
@@ -2106,6 +2139,12 @@ function run(inst, dt, eco, floor) {
   inst.goal = barred(inst, floor, inst.goal)
   const want = Math.max(floor.x1, Math.min(floor.x2, inst.goal))
   const goal = inst.wade ? want : Habitat.dryGoal(floor, inst.x, want, POOL_SHORE)
+  //
+  // A goal held short of the water is its goal (as the bar's and the
+  // pen's are): left past the water, it stood at the shore for good —
+  // never there, so never roaming on, nor out of the way of a mouth.
+  //
+  inst.wade || (inst.goal = goal)
   const dx = goal - inst.x
   const base = topSpeed(inst)
   const top = isTurning(inst) ? Math.max(base, TURN_RUSH) : base
@@ -2166,7 +2205,7 @@ function isRushing(inst) {
 //
 function atMouth(inst, eco, floor) {
   const hole = inst.holes[inst.into]
-  if (isTaken(inst, inst.into)) return missedHole(inst)
+  if (isTaken(inst, inst.into)) return missedHole(inst, floor)
   const past = hole.x - hole.side * (LENGTH + ENTER_PAST)
   if (inst.dir === hole.side || past < floor.x1 || past > floor.x2 || toPen(inst, past) !== past) return goDown(inst, eco)
   inst.goal = past
@@ -2184,9 +2223,9 @@ function backToMouth(inst) {
 // The burrow it made for has another newt in it: on to the next free
 // one that way, or just on.
 //
-function missedHole(inst) {
+function missedHole(inst, floor) {
   inst.passing = false
-  const hole = nearestHole(inst, inst.dir)
+  const hole = nearestHole(inst, floor, inst.dir)
   inst.into = hole
   inst.goal = hole >= 0 ? inst.holes[hole].x : inst.x + inst.dir * ROAM
 }
@@ -2263,6 +2302,7 @@ function wadeOut(inst, floor) {
   inst.goal = Math.max(floor.x1, Math.min(floor.x2, shore < span.x1 ? shore - LENGTH : shore + LENGTH))
   inst.into = -1
   inst.passing = false
+  endFaceOff(inst)
   inst.state === STATE.FLEE || bolt(inst, STATE.FLEE)
 }
 //
@@ -2650,6 +2690,7 @@ function startFall(inst, eco, shift = 0) {
   inst.turn.on = false
   inst.speed = 0
   inst.into = -1
+  endFaceOff(inst)
   return true
 }
 //

@@ -112,7 +112,6 @@ const UNFOLD_FRAMES = [
 ]
 const JUMP_SQUASH_TIME = 0.03
 const JUMP_CEILING_CLEARANCE = 44
-const JUMP_STRETCH_START = 0.1
 //
 // Collision at jump peak: bottom rises (tuck) and the whole box lifts with
 // the silhouette. Both ramp smoothly via |vel.y| / takeoff — not a hard snap.
@@ -129,9 +128,16 @@ const LAND_FX_COOLDOWN = 0.2
 // so the crouch→idle sequence cannot restart as a second landing.
 //
 const POST_LAND_AIR_LOCK = 0.18
+//
+// Idle eyes: the next look is picked EYE_ANIM_MIN_DELAY..MAX_DELAY s after
+// the last (the wait drawn once per look, not anew every frame, which
+// shortened it on a faster screen), and the pupils ease toward it at
+// EYE_EASE_RATE per second — the 0.1 a frame they took at 60 Hz, now the
+// same at any rate.
+//
 const EYE_ANIM_MIN_DELAY = 1.5
 const EYE_ANIM_MAX_DELAY = 3.5
-const EYE_LERP_SPEED = 0.1
+const EYE_EASE_RATE = 6.3
 const FOOTPRINT_Z = 9
 //
 // Idle vocalization: notes drift from the hero's mouth while standing still
@@ -393,6 +399,7 @@ export function create(config) {
     suppressFootprints,
     speed: CFG.game.moveSpeed,
     pace: 1,          // Share of his speed and gait he runs at (setPace)
+    runCarry: 0,      // Fraction of a pixel his last run step left over (runStep)
     jumpForce: config.jumpForce ?? CFG.game.jumpForce,
     direction: 1,
     canJump: true,
@@ -426,6 +433,7 @@ export function create(config) {
     targetEyeX: 0,
     targetEyeY: 0,
     eyeTimer: 0,
+    eyeWait: EYE_ANIM_MIN_DELAY + Math.random() * (EYE_ANIM_MAX_DELAY - EYE_ANIM_MIN_DELAY), // Seconds till the next idle look
     panic: false,
     panicIn: 0,
     panicDir: -1,
@@ -1025,11 +1033,9 @@ function onUpdate(inst) {
     // Apply movement only once per frame, prioritizing last pressed direction
     //
     if (isMovingLeft && !isMovingRight) {
-      inst.character.move(-inst.speed * inst.pace, 0)
-      inst.direction = -1
+      runStep(inst, -1)
     } else if (isMovingRight && !isMovingLeft) {
-      inst.character.move(inst.speed * inst.pace, 0)
-      inst.direction = 1
+      runStep(inst, 1)
     }
     //
     // Effective movement this frame, read by idle vocalization and the
@@ -1160,29 +1166,17 @@ function onUpdate(inst) {
     }
     inst.squashTimer += inst.k.dt()
     //
-    // Switch between frame 0 (squash) and frame 1 (stretch) while on ground
+    // On the ground he only squashes (frame 0): the squash was tuned down
+    // to JUMP_SQUASH_TIME for a jump that answers at once, too short for a
+    // stretch frame of its own — the stretch (frame 1) shows as he rises
+    // (the air frames below pick it by his speed)
     //
-    if (inst.squashTimer < JUMP_STRETCH_START) {
-      //
-      // First part: squash (frame 0)
-      //
-      if (inst.jumpFrame !== 0) {
-        inst.jumpFrame = 0
-        useHeroSprite(inst, heroJumpSpriteName(0))
-      }
-    } else {
-      //
-      // Second part: start stretching while still on ground (frame 1)
-      //
-      // This creates anticipation before the actual jump
-      //
-      if (inst.jumpFrame !== 1) {
-        inst.jumpFrame = 1
-        useHeroSprite(inst, heroJumpSpriteName(1))
-      }
+    if (inst.jumpFrame !== 0) {
+      inst.jumpFrame = 0
+      useHeroSprite(inst, heroJumpSpriteName(0))
     }
     //
-    // Squash / pre-stretch frames shrink the hitbox with the body
+    // The squash frame shrinks the hitbox with the body
     //
     syncJumpCollision(inst)
 
@@ -1198,9 +1192,6 @@ function onUpdate(inst) {
       inst.jumpPhase = 'jumping'
       inst.jumpCeilingBonk = false
       inst.postLandAirLock = 0
-      //
-      // Keep frame 1 (stretch) for smooth transition to air
-      //
     }
     //
     // Update direction during squash
@@ -1422,6 +1413,23 @@ function onUpdate(inst) {
   snapPosToPixels(inst)
 }
 //
+// One frame of running `dir` (-1 left, 1 right). His place is rounded to a
+// whole pixel on the ground (snapPosToPixels), so a step of a fraction of
+// a pixel was rounded too: he covered round(speed·dt) px a frame, a speed
+// that went with the screen's rate (240 px/s at 60 and 120 Hz, 288 at
+// 144, 165 at 165). He moves by whole pixels and carries what is left
+// over (runCarry) into the next step, so every rate gives his own speed
+// (where he truly is: exactX); while the level keeps his place free
+// (freePos) the step is taken whole.
+//
+function runStep(inst, dir) {
+  const dx = dir * inst.speed * inst.pace * inst.k.dt() + inst.runCarry
+  const step = inst.freePos ? dx : Math.round(dx)
+  inst.runCarry = dx - step
+  inst.character.moveBy(step, 0)
+  inst.direction = dir
+}
+//
 // Clears jump/land timers and restores the full grounded hitbox. Used after
 // spawn assembly and after manual platform snaps.
 //
@@ -1575,18 +1583,18 @@ function updateIdleAnimation(inst) {
     }
   } else {
     inst.eyeTimer += inst.k.dt()
-    if (inst.eyeTimer > inst.k.rand(EYE_ANIM_MIN_DELAY, EYE_ANIM_MAX_DELAY)) {
+    if (inst.eyeTimer > inst.eyeWait) {
       const look = inst.k.choose(LOOK_TARGETS)
       inst.targetEyeX = look.x
       inst.targetEyeY = look.y
       inst.eyeTimer = 0
+      inst.eyeWait = inst.k.rand(EYE_ANIM_MIN_DELAY, EYE_ANIM_MAX_DELAY)
     }
   }
   //
   // Smoothly interpolate to target position
   //
-  inst.eyeOffsetX = inst.k.lerp(inst.eyeOffsetX, inst.targetEyeX, EYE_LERP_SPEED)
-  inst.eyeOffsetY = inst.k.lerp(inst.eyeOffsetY, inst.targetEyeY, EYE_LERP_SPEED)
+  easeEyes(inst, inst.targetEyeX, inst.targetEyeY)
   //
   // Switch to the baked look sprite nearest the smoothed offset
   //
@@ -1970,6 +1978,18 @@ export function letGoOfPlatform(inst) {
  */
 export function isTucked(inst) {
   return inst.jumpCollisionTuck > 0 || inst.jumpCollisionLift > 0
+}
+
+/**
+ * Where the hero truly is across: his place on whole pixels and the
+ * fraction of a pixel his run has not yet stepped (runStep) — what goes
+ * at his own speed a frame at every screen rate (his place alone steps
+ * a pixel some frames and none others).
+ * @param {Object} inst - Hero instance
+ * @returns {number} World X
+ */
+export function exactX(inst) {
+  return inst.character.pos.x + inst.runCarry
 }
 
 /**
@@ -2653,8 +2673,7 @@ function updateDozeEyes(inst) {
   const closing = (doze - DOZE_LOOK_SEC) / DOZE_CLOSE_SEC
   let name
   if (closing < 0) {
-    inst.eyeOffsetX = inst.k.lerp(inst.eyeOffsetX, 0, EYE_LERP_SPEED)
-    inst.eyeOffsetY = inst.k.lerp(inst.eyeOffsetY, 0, EYE_LERP_SPEED)
+    easeEyes(inst, 0, 0)
     name = idleLookSpriteName(inst)
   } else {
     name = closing >= 1 ? `${HERO_SPRITE_PREFIX}_closed` : dozeSpriteName(Math.min(DOZE_LIDS.length - 1, Math.floor(closing * DOZE_LIDS.length)))
@@ -2667,4 +2686,12 @@ function updateDozeEyes(inst) {
 //
 function dozeSpriteName(i) {
   return `${HERO_SPRITE_PREFIX}_doze_${i}`
+}
+//
+// The pupils eased toward (x, y) by this frame's share (see EYE_EASE_RATE).
+//
+function easeEyes(inst, x, y) {
+  const share = 1 - Math.exp(-EYE_EASE_RATE * inst.k.dt())
+  inst.eyeOffsetX += (x - inst.eyeOffsetX) * share
+  inst.eyeOffsetY += (y - inst.eyeOffsetY) * share
 }

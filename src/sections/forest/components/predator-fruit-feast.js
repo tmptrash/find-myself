@@ -3,7 +3,7 @@
 //
 
 import { HEAD_RIDE } from './predator-body.js'
-import { getForestFruitDisplayRadius, getForestFruitReach, keepForestFruitRestingOnFloor, biteForestPictureFruit } from '../utils/forest-tree-fruit.js'
+import { getForestFruitDisplayRadius, getForestFruitReach, keepForestFruitRestingOnFloor, biteForestPictureFruit, forgetForestFruitBites } from '../utils/forest-tree-fruit.js'
 
 const FEAST_APPROACH_BURST_MULT = 0.72
 const FEAST_APPROACH_SPEED = 280
@@ -324,6 +324,7 @@ function finishFeastCluster(pred, levelInst) {
   cluster.forEach(f => {
     f.removed = true
     f.feastDrawHidden = false
+    forgetForestFruitBites(pred.k, f)
   })
   levelInst.treeFruitSpots = levelInst.treeFruitSpots?.filter(f => !f.removed)
   endFeast(pred)

@@ -101,6 +101,15 @@ export function registerNativeTeardown(fn) {
 export function registerForestNativeTeardown(fn) {
   registerNativeTeardown(fn)
 }
+/**
+ * Drops a registered teardown callback whose scene was left the ordinary
+ * way: kept on, it held that scene's whole state in memory till the next
+ * registration. A callback registered since by another scene is left be.
+ * @param {Function} fn - The callback that scene registered
+ */
+export function unregisterNativeTeardown(fn) {
+  nativeTeardown === fn && (nativeTeardown = null)
+}
 //
 // Stops native-scene loop audio when leaving the native-resolution engine.
 //

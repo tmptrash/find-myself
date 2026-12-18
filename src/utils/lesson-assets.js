@@ -39,6 +39,13 @@ let activePackKey = null
 //
 let prepareCancelNonce = 0
 //
+// The way back to the menu under way (goToMenuAfterAssets), if any: the
+// Back key reaches the game twice (its window listener and Kaplay's own,
+// bindBackToMenuKeys), and every call went to the menu once more — the
+// menu scene built two or three times over in one frame.
+//
+let menuTrip = null
+//
 // After this many ms with no completion, reveal the DOM loader.
 // Short hub packs finish well under this threshold.
 //
@@ -169,43 +176,14 @@ export function goAfterPreparingAssets(k, sceneName, afterGo) {
 }
 
 /**
- * Navigate to the menu scene, releasing current pack.
+ * Navigate to the menu scene, releasing current pack. Asked again while
+ * on its way, the same way is given back (see menuTrip).
  * @param {Object} k
+ * @returns {Promise<void>} Resolves once the menu is entered (or the way given up)
  */
-export async function goToMenuAfterAssets(k) {
-  //
-  // Only pre-show the loader when an actual engine swap is coming — menu
-  // shares the native engine with Forest and Cave, so leaving one of those
-  // straight into menu needs no swap at all. Checking the CURRENT mode alone
-  // (rather than whether it differs from menu's target mode) used to retain
-  // a loader that ensureEngineForScene's same-mode early return would then
-  // never hide, freezing the screen.
-  //
-  const modeChanging = resolutionModeForScene('menu') !== getActiveResolutionMode()
-  //
-  // On the same engine, a menu not baked for the current screen size (the
-  // window changed since boot) is baked again under the loader first — else
-  // its bakes run inside the scene change and the screen freezes for seconds.
-  //
-  const rebake = !modeChanging && !isMenuPrewarmed(k)
-  if (modeChanging || rebake) {
-    BootLoader.showLoader()
-    BootLoader.setLoaderBarPct(0)
-  }
-  //
-  // The first tap on ready also requests fullscreen. If the viewport
-  // changes during the bake, the resize must start in menu. The old
-  // canvas is then gone and only the reboot may enter the scene.
-  //
-  if (rebake) {
-    setActiveSceneName('menu')
-    await rebakeMenu(k)
-    if (!k.canvas.isConnected) return
-    BootLoader.setLoaderBarPct(LOADER_DONE_BAR_PCT)
-  }
-  return prepareSceneAssetsThenEnterScene(k, 'menu', rebake ? hideLoaderOnceShown : undefined, {
-    retainLoader: modeChanging
-  })
+export function goToMenuAfterAssets(k) {
+  menuTrip ??= goToMenu(k).finally(endMenuTrip)
+  return menuTrip
 }
 //
 // A level is about to run: the menu's backdrops go off the GPU (they are
@@ -263,6 +241,47 @@ async function rebakeMenu(k) {
 async function hideLoaderOnceShown(k) {
   await BootLoader.yieldForGpu(LOADER_YIELD_FRAMES)
   if (k.canvas.isConnected) BootLoader.hideLoader()
+}
+//
+// The way back to the menu (see goToMenuAfterAssets).
+//
+async function goToMenu(k) {
+  //
+  // Only pre-show the loader when an actual engine swap is coming — menu
+  // shares the native engine with Forest and Cave, so leaving one of those
+  // straight into menu needs no swap at all. Checking the CURRENT mode alone
+  // (rather than whether it differs from menu's target mode) used to retain
+  // a loader that ensureEngineForScene's same-mode early return would then
+  // never hide, freezing the screen.
+  //
+  const modeChanging = resolutionModeForScene('menu') !== getActiveResolutionMode()
+  //
+  // On the same engine, a menu not baked for the current screen size (the
+  // window changed since boot) is baked again under the loader first — else
+  // its bakes run inside the scene change and the screen freezes for seconds.
+  //
+  const rebake = !modeChanging && !isMenuPrewarmed(k)
+  if (modeChanging || rebake) {
+    BootLoader.showLoader()
+    BootLoader.setLoaderBarPct(0)
+  }
+  //
+  // The first tap on ready also requests fullscreen. If the viewport
+  // changes during the bake, the resize must start in menu. The old
+  // canvas is then gone and only the reboot may enter the scene.
+  //
+  if (rebake) {
+    setActiveSceneName('menu')
+    await rebakeMenu(k)
+    if (!k.canvas.isConnected) return
+    BootLoader.setLoaderBarPct(LOADER_DONE_BAR_PCT)
+  }
+  return prepareSceneAssetsThenEnterScene(k, 'menu', rebake ? hideLoaderOnceShown : undefined, {
+    retainLoader: modeChanging
+  })
+}
+function endMenuTrip() {
+  menuTrip = null
 }
 //
 // Scene name → asset pack id.

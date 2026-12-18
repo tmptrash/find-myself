@@ -387,7 +387,11 @@ const SET_HUNTERS = 3
 const HUNT_BAND = 120
 //
 // A runner something caught (snatch) is gone for GONE_TIME..+RANGE s,
-// then comes back: it turns up where it is told (the way into the cave)
+// then comes back — one something holds while it eats it (hold) is gone
+// for as long as it is held, and only once it is eaten (free) for that
+// long again: timed from the catch, it turned up running while the
+// lurker still chewed it (14 s) or the climber's hand still held it. It
+// turns up where it is told (the way into the cave)
 // and runs off toward a spot (where the hero stands then). A runner sent
 // somewhere (sendTo, comeFrom) dashes along its run toward the spot (no
 // turning back on its own, pausing as runners do, still fleeing the hero)
@@ -655,7 +659,7 @@ export function backSpot(inst) {
  */
 export function keep(inst) {
   const run = levelRuns().indexOf(inst.run)
-  return run < 0 ? null : { run, s: Math.round(inst.s), dir: inst.dir, below: Boolean(inst.below) }
+  return run < 0 ? null : { run, s: Math.round(placeOn(inst.run, inst.s)), dir: inst.dir, below: Boolean(inst.below) }
 }
 
 /**
@@ -759,19 +763,39 @@ export function isDodging(inst) {
 }
 
 /**
- * Something caught the runner (the lurker plant): it is gone for a while,
- * then turns up at `from` and runs toward where `toward` says then.
+ * Something caught the runner and is done with it at once: it is gone for
+ * a while (see GONE_TIME), then turns up at `from` and runs toward where
+ * `toward` says then.
  * @param {Object} inst - Runner instance
  * @param {{x: number, y: number}} from - Where it comes back (world)
  * @param {() => ({x: number, y: number}|null)} toward - Where it runs once back (null: anywhere)
  */
 export function snatch(inst, from, toward) {
-  inst.goneFor = GONE_TIME + inst.rng() * GONE_TIME_RANGE
-  inst.jump = null
-  inst.hunt = null
-  inst.goal = null
-  inst.comeFrom = from
-  inst.toward = toward
+  takeAway(inst, from, toward, GONE_TIME + inst.rng() * GONE_TIME_RANGE)
+}
+
+/**
+ * Something caught the runner and holds it while it eats it (the lurker's
+ * jaws, the climber's hand): it is gone till free is called, then for a
+ * while more (see GONE_TIME), and turns up at `from` running toward where
+ * `toward` says then.
+ * @param {Object} inst - Runner instance
+ * @param {{x: number, y: number}} from - Where it comes back (world)
+ * @param {() => ({x: number, y: number}|null)} toward - Where it runs once back (null: anywhere)
+ */
+export function hold(inst, from, toward) {
+  takeAway(inst, from, toward, Infinity)
+}
+
+/**
+ * What held the runner has eaten it: it comes back GONE_TIME..+RANGE s
+ * after `after` s more (what still works on its last piece) — not when it
+ * is not held (let go whole meanwhile: release).
+ * @param {Object} inst - Runner instance
+ * @param {number} [after=0] - Seconds before its time away starts
+ */
+export function free(inst, after = 0) {
+  inst.goneFor === Infinity && (inst.goneFor = after + GONE_TIME + inst.rng() * GONE_TIME_RANGE)
 }
 
 /**
@@ -841,8 +865,17 @@ export function comeFrom(inst, from, to) {
   inst.hunt = null
   inst.mode = MODE.PAUSE
   inst.timer = PAUSE_TIME * inst.rng()
+  //
+  // Nothing of where it was caught carries over: a step under way went on
+  // from the foot's old place (a leg drawn across the screen), a landing's
+  // give or a flight went on too.
+  //
+  inst.dip = 0
+  inst.dipV = 0
+  inst.fleeing = false
+  inst.bolting = false
   placeBody(inst)
-  inst.legs.forEach(leg => plantAt(inst, leg))
+  inst.legs.forEach(leg => replant(inst, leg))
   inst.goal = null
   const sent = Boolean(to) && sendTo(inst, to)
   sent || at.run.closed || setGoal(inst, inst.s < at.run.len * HALF ? Math.min(at.run.len, inst.s + COME_IN) : Math.max(0, inst.s - COME_IN))
@@ -1031,8 +1064,16 @@ export function onDraw(inst, view) {
 function keptOn(runs, was, under) {
   const run = runs[was?.run]
   if (!run || !Number.isFinite(was.s)) return null
-  const s = Math.max(0, Math.min(run.len, was.s))
+  const s = placeOn(run, was.s)
   return isBelow(run, s) === under ? { run, s, dir: was.dir < 0 ? -1 : 1 } : null
+}
+//
+// A place `s` px along a run as a place on it: round a closed run by its
+// length (a runner going round it counts on past its length, and was put
+// back at its end), else within its ends.
+//
+function placeOn(run, s) {
+  return run.closed ? ((s % run.len) + run.len) % run.len : Math.max(0, Math.min(run.len, s))
 }
 //
 // Whether a point of a run (`s` px along it) lies under the lake: lower
@@ -1102,6 +1143,20 @@ function isEntryTop(p) {
 }
 function turnUp(inst) {
   comeFrom(inst, inst.comeFrom, inst.toward?.() ?? null)
+}
+//
+// Gone from its run (see snatch): out of everything else's way — a
+// stalk-eye's coil too (held there, it stayed coiled and gone at once and
+// was never back) — till it comes back at `from` after `time` s.
+//
+function takeAway(inst, from, toward, time) {
+  inst.goneFor = time
+  inst.coiled = false
+  inst.jump = null
+  inst.hunt = null
+  inst.goal = null
+  inst.comeFrom = from
+  inst.toward = toward
 }
 //
 // The point of any of the runs nearest a world spot: its run, arc length
@@ -1710,6 +1765,15 @@ function spotOf(inst, leg, ahead, out) {
 }
 function plantAt(inst, leg) {
   spotOf(inst, leg, 0, leg.foot)
+}
+//
+// A foot put down anew where it belongs, no step nor push-off of it under
+// way.
+//
+function replant(inst, leg) {
+  leg.step = null
+  leg.liftU = null
+  plantAt(inst, leg)
 }
 //
 // Steps the legs on; once all stand, the tripod whose turn it is (or else

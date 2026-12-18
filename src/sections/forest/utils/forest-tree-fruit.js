@@ -2,6 +2,7 @@ import { CFG } from '../../../cfg.js'
 import * as Sound from '../../../utils/sound.js'
 import { FOREST_SUN_LIT_FRAC, FOREST_SUN_LIT_OFFSET_X, FOREST_SUN_LIT_OFFSET_Y } from './forest-eye-light.js'
 import { FOREST_PAL, forestRgb } from './forest-palette.js'
+import { unloadSprite } from '../../../utils/sprite-unload.js'
 
 //
 // The apples of the left big forest tree: the tree starts bare and every
@@ -103,6 +104,13 @@ const FRUIT_SETTLE_VX = 5
 const FOREST_RIGHT_TRAMP_CAP_HALF = 38
 const FOREST_FRUIT_TRAMP_ROLL_CLEAR = 16
 const FOREST_FRUIT_TRAMP_HIDE_X_MAX = 148
+//
+// A bitten fruit's picture is baked anew after every bite under a name of
+// its own on the live k (a serial: two apples bitten as far, or a meal
+// broken off and another begun, once shared a name and one apple took the
+// other's picture), and the bake it replaces is freed.
+//
+const bittenSerialByK = new WeakMap()
 
 /**
  * X centre of the strip between trunk and branch trampoline (for anchor foliage pick).
@@ -350,6 +358,17 @@ export function dropForestCarriedFruit(fruit, x, y) {
 export function removeForestCarriedFruit(levelInst, fruit) {
   fruit.removed = true
   levelInst.treeFruitSpots = levelInst.treeFruitSpots.filter(f => !f.removed)
+}
+
+/**
+ * Frees the bitten picture a fruit is drawn with (the fruit is gone: eaten
+ * up), so no eaten apple keeps a texture on the GPU.
+ * @param {Object} k - Kaplay instance
+ * @param {Object} fruit - Tree fruit spot
+ */
+export function forgetForestFruitBites(k, fruit) {
+  fruit._bitten?.k === k && unloadSprite(k, fruit._bitten.sprite)
+  fruit._bitten = null
 }
 
 /**
@@ -646,7 +665,7 @@ function bittenPicture(k, fruit) {
   const marks = fruit.biteMarks ?? []
   const version = fruit.biteVersion ?? 0
   if (!version) return fruit.picture.sprite
-  if (fruit._bitten?.version === version) return fruit._bitten.sprite
+  if (fruit._bitten?.k === k && fruit._bitten.version === version) return fruit._bitten.sprite
   const src = fruit.picture.canvas
   const canvas = document.createElement('canvas')
   canvas.width = src.width
@@ -658,9 +677,12 @@ function bittenPicture(k, fruit) {
   const cy = -fruit.picture.dy * scale
   Object.entries(fruit.biteLines ?? {}).forEach(([side, at]) => cutPastLine(ctx, cx, Number(side), at * scale, canvas.width))
   marks.forEach(mark => cutBite(ctx, cx + mark.x * scale, cy + mark.y * scale, mark.r * scale))
-  const sprite = `${fruit.picture.sprite}-bitten-${fruit.biteSeed ?? 0}-${version}`
+  const serial = (bittenSerialByK.get(k) ?? 0) + 1
+  bittenSerialByK.set(k, serial)
+  const sprite = `${fruit.picture.sprite}-bitten-${serial}`
+  forgetForestFruitBites(k, fruit)
   k.loadSprite(sprite, canvas)
-  fruit._bitten = { version, sprite }
+  fruit._bitten = { k, version, sprite }
   return sprite
 }
 //

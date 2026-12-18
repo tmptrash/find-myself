@@ -832,6 +832,7 @@ function tickEat(inst, dt) {
   if (inst.biteT < BITE_CYCLE) return
   inst.biteT = 0
   if (inst.bitesLeft > 0) return
+  TreeFruit.forgetForestFruitBites(inst.k, meal.fruit)
   inst.meal = null
   inst.state = STATES.REST
 }

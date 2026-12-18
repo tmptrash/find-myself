@@ -671,11 +671,14 @@ function wholeAgain(inst) {
 // Dead (pierce): its wings shutting, it falls till it is down on the soil,
 // then lies there on its belly (its body as low as a squat's, SQUAT_DIP) —
 // its legs set down under it as it comes down or into sight, never
-// stepping, twitching on a while (twitchLegs).
+// stepping, twitching on a while (twitchLegs). One that never comes down
+// (out of the world, or AIR_MOST s on soil it finds no run on to lie on)
+// stays where it is and comes back to life all the same.
 //
 function lieDead(inst, dt, seen) {
   inst.open -= inst.open * Math.min(1, dt / OPEN_TIME)
-  if (inst.mode === MODE.AIR && inst.y < Layout.WORLD_H) {
+  const falls = inst.mode === MODE.AIR && inst.y < Layout.WORLD_H && inst.airFor < AIR_MOST
+  if (falls) {
     const wasX = inst.x
     const wasY = inst.y
     airStep(inst, dt, inst.airFor, 0, inst.face)
@@ -684,8 +687,9 @@ function lieDead(inst, dt, seen) {
     hit && grab(inst, hit, wasX, wasY)
   }
   const down = inst.mode !== MODE.AIR
+  const still = down || !falls
   down && (inst.dip = SQUAT_DIP)
-  down && (inst.deadFor += dt)
+  still && (inst.deadFor += dt)
   if (!seen) {
     inst.legsAway = true
     inst.deadFor >= DEAD_STAY && revive(inst)
@@ -1017,7 +1021,9 @@ function springOff(inst) {
 //
 // In the air: its flight on by a step (see airStep); its body turned to
 // the way it faces, pitched a little with its flight; landed where it
-// meets the soil — or put back home, lost (AIR_MOST s, out of the world).
+// meets the soil — or put back home, lost (AIR_MOST s, out of the world;
+// that too when the soil it meets has no run to grab: it stopped short of
+// it and fell back onto it every frame, hanging there for good).
 //
 function fly(inst, dt) {
   const wasX = inst.x
@@ -1030,8 +1036,9 @@ function fly(inst, dt) {
   inst.gx = -inst.hy * inst.face
   inst.gy = inst.hx * inst.face
   const hit = meet(inst, wasX, wasY, inst.x, inst.y)
-  if (hit) return grab(inst, hit, wasX, wasY)
-  decide(inst, dt)
+  hit && grab(inst, hit, wasX, wasY)
+  if (inst.mode !== MODE.AIR) return
+  hit || decide(inst, dt)
   if (inst.airFor < AIR_MOST && inst.y < Layout.WORLD_H && !isWater(inst.x, inst.y)) return
   comeHome(inst)
 }

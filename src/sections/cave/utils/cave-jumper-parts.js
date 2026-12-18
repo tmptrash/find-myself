@@ -167,12 +167,24 @@ export function frameOf(inst) {
 }
 //
 // A pivot as Kaplay's anchor (each axis -1 … 1 over the part), made once
-// per pivot.
+// per part and pivot — kept by the part and the pivot's coordinates, not
+// by the pivot object: a pivot made anew for every draw (a grasshopper's
+// joint balls) grew the store without end, and one pivot shared by two
+// parts of different sizes (the fly's shins) got the first one's anchor.
 //
 function anchorOf(inst, part, pivot) {
-  let anchor = inst.anchors.get(pivot)
-  anchor || inst.anchors.set(pivot, (anchor = inst.k.vec2(pivot.x / part.w * 2 - 1, pivot.y / part.h * 2 - 1)))
+  const byY = entryOf(entryOf(inst.anchors, part), pivot.x)
+  let anchor = byY.get(pivot.y)
+  anchor || byY.set(pivot.y, (anchor = inst.k.vec2(pivot.x / part.w * 2 - 1, pivot.y / part.h * 2 - 1)))
   return anchor
+}
+//
+// The map kept under `key` in a map of maps (made the first time).
+//
+function entryOf(map, key) {
+  let entry = map.get(key)
+  entry || map.set(key, (entry = new Map()))
+  return entry
 }
 //
 // Every part on one canvas (BAKE_SCALE of its sheet size, on shelves

@@ -666,7 +666,7 @@ export function think(inst, dt, told, eco) {
   inst.goal = hungry ? told.foodX + (Math.random() * 2 - 1) * FEED_REACH : roamGoal(inst, eco)
   inst.wait = PAUSE + Math.random() * PAUSE_RANGE
   inst.wantClimb = -1
-  !hungry && !inst.pen && Math.random() < CLIMB_CHANCE && aimAtWall(inst)
+  !hungry && !inst.pen && Math.random() < CLIMB_CHANCE && aimAtWall(inst, floor)
 }
 
 /**
@@ -887,21 +887,25 @@ export function shove(inst, dx, by = null) {
 }
 
 /**
- * Where a woodlouse set down at x on a floor stands clear of the glowing
- * pool: x itself — or, in its water or within POOL_SHORE px of it, as far
- * back on the shore on `from`'s side as it would have stood over it (set
- * down round a hole by the pool, none starts out in it).
+ * Where a woodlouse set down at x on a floor stands clear of the pools:
+ * held POOL_SHORE px short of the pocket's pool on `from`'s side (set
+ * down round the tunnel's mouth on that pool's bank, a third of them
+ * stood in its water), and out of the glowing pool — in its water or
+ * within POOL_SHORE px of it, as far back on the shore on `from`'s side
+ * as it would have stood over it (set down round a hole by the pool, none
+ * starts out in it).
  * @param {Object} floor - The floor (eco.floors)
  * @param {number} x - World X it would stand at
  * @param {number} from - World X it comes from (its hole)
  * @returns {number} World X
  */
-export function clearOfGlowPool(floor, x, from) {
+export function clearOfPools(floor, x, from) {
   const pool = Layout.GLOW_POOL
   const x1 = pool.x1 - POOL_SHORE
   const x2 = pool.x2 + POOL_SHORE
-  if (floor.id !== pool.on || x <= x1 || x >= x2) return x
-  return from < pool.x ? x1 - (x - x1) : x2 + (x2 - x)
+  const dry = Habitat.dryStep(floor, from, x, POOL_SHORE)
+  if (floor.id !== pool.on || dry <= x1 || dry >= x2) return dry
+  return from < pool.x ? x1 - (dry - x1) : x2 + (x2 - dry)
 }
 
 /**
@@ -1275,6 +1279,7 @@ function flee(inst, threatX, eco) {
   const away = inst.x >= threatX ? 1 : -1
   const hole = nearestHole(inst.holes, inst.floor, inst.x, away, true, inst, eco)
   if (hole < 0) return false
+  inst.wantClimb = -1
   inst.into = hole
   inst.goal = inst.holes[hole].x
   setState(inst, STATE.ESCAPE)
@@ -1294,8 +1299,10 @@ function goHome(inst, eco) {
 }
 //
 // The nearest woodlouse hole (or — `newtToo` — any hole) on a floor that
-// is not plugged (nor, asked for `who`, full — see IN_LINE —, or out of
-// its pen): to one side
+// is not plugged (nor, asked for `who`, full — see IN_LINE —, out of its
+// pen, or where it cannot walk: past the guarding stalk-eye, over a
+// pool's water — made for, it went down there from wherever its walk
+// stopped short): to one side
 // of x only (side 1 / -1), on either (0), or — side below -1 — any at
 // all, plugged or not (its home). -1 for none.
 //
@@ -1304,7 +1311,7 @@ function nearestHole(holes, floor, x, side, newtToo = false, who = null, eco = n
   for (let i = 0; i < holes.length; i++) {
     const hole = holes[i]
     if ((hole.kind !== Burrow.HOLE_KIND.LOUSE && !newtToo) || hole.floor !== floor || ((hole.plug || hole.blocked) && side >= -1)) continue
-    if (who && (mouthOf(who, eco, i) === MOUTH.FULL || !inPen(who, hole.x))) continue
+    if (who && (mouthOf(who, eco, i) === MOUTH.FULL || !inPen(who, hole.x) || !canWalkTo(who, eco.floors[floor], hole.x))) continue
     if (side !== 0 && side >= -1 && (hole.x - x) * side < 0) continue
     best = best < 0 || Math.abs(hole.x - x) < Math.abs(holes[best].x - x) ? i : best
   }
@@ -1315,12 +1322,15 @@ function nearestHole(holes, floor, x, side, newtToo = false, who = null, eco = n
 // body borne over the ground a ray finds under it (in sight; out of
 // sight, the floor's own line); at the hole it makes for it goes down
 // once it is first in the row there and the mouth is clear (lineUp) —
-// unless that has been plugged meanwhile.
+// unless that has been plugged meanwhile. Stopped short of the hole or
+// the wall's foot it made for (walkGoal: the bar, a pool, its pen held
+// it back), it gives them up: it went down a hole far off, and stood for
+// good before a wall it never reached, thinking of nothing else.
 //
 function walk(inst, dt, eco, seen) {
   if (inst.into >= 0 && !lineUp(inst, eco)) return
   const floor = eco.floors[inst.floor]
-  const goal = poolSide(inst, floor, Habitat.dryGoal(floor, inst.x, barred(inst, floor, toPen(inst, Math.max(floor.x1, Math.min(floor.x2, inst.goal)))), POOL_SHORE))
+  const goal = walkGoal(inst, floor, inst.goal)
   const dx = goal - inst.x
   const speed = inst.state !== STATE.ESCAPE ? WALK : inGlowPool(inst, floor) ? POOL_RUN : RUN
   if (Math.abs(dx) > 1 && Math.sign(dx) !== inst.dir) {
@@ -1332,20 +1342,37 @@ function walk(inst, dt, eco, seen) {
   seen ? feelGround(inst, floor, dt) : lieOnLine(inst, floor, dt)
   bendTo(inst, seen ? archOver(inst) : 0, dt)
   if (inst.wantClimb >= 0 && Math.abs(inst.climbs[inst.wantClimb].x - inst.x) <= ARRIVE) return startClimb(inst)
+  inst.wantClimb >= 0 && Math.abs(dx) <= ARRIVE && (inst.wantClimb = -1)
   if (inst.into < 0 || inst.queued || Math.abs(dx) > ARRIVE) return
   const hole = inst.holes[inst.into]
+  if (Math.abs(hole.x - inst.x) > ARRIVE) return giveUp(inst)
   inst.into = -1
   if (hole.plug || hole.blocked) return curlUp(inst)
   goDown(inst, eco, hole)
 }
 //
-// A wall to climb near by on its floor: it walks to its foot.
+// Where its walk toward x takes it on its floor: held in its pen, on its
+// side of the guarding stalk-eye, short of a pool's water.
 //
-function aimAtWall(inst) {
+function walkGoal(inst, floor, x) {
+  return poolSide(inst, floor, Habitat.dryGoal(floor, inst.x, barred(inst, floor, toPen(inst, Math.max(floor.x1, Math.min(floor.x2, x)))), POOL_SHORE))
+}
+//
+// Whether its walk toward x takes it there (see walkGoal).
+//
+function canWalkTo(inst, floor, x) {
+  return Math.abs(walkGoal(inst, floor, x) - x) <= ARRIVE
+}
+//
+// A wall to climb near by on its floor, one whose foot it can walk to
+// (the pocket's pool's far wall stands in its water): it walks to its
+// foot.
+//
+function aimAtWall(inst, floor) {
   let best = -1
   for (let i = 0; i < inst.climbs.length; i++) {
     const climb = inst.climbs[i]
-    if (climb.floor !== inst.floor || Math.abs(climb.x - inst.x) > CLIMB_NEAR) continue
+    if (climb.floor !== inst.floor || Math.abs(climb.x - inst.x) > CLIMB_NEAR || !canWalkTo(inst, floor, climb.x)) continue
     best = best < 0 || Math.abs(climb.x - inst.x) < Math.abs(inst.climbs[best].x - inst.x) ? i : best
   }
   if (best < 0) return

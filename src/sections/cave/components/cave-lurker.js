@@ -526,6 +526,9 @@ export function create(cfg) {
     topLine: null,
     curve: [],
     crestCurve: [],
+    line: [],
+    target: [],
+    crestTarget: [],
     crest: 0,
     sag: 0,
     sagV: 0,
@@ -1375,7 +1378,6 @@ function hang(inst, d, dt) {
 function layNeck(inst, dt) {
   const end = neckEnd(inst)
   const curve = inst.curve
-  curve.length = 0
   const tx = end.x - inst.root.x
   const ty = end.y - inst.root.y
   const tl = Math.hypot(tx, ty) || 1
@@ -1383,12 +1385,11 @@ function layNeck(inst, dt) {
   const w = viaWeight(inst, end)
   const mid = curvePoint(inst.root, UP, end, inst.dir, HALF)
   const bend = { x: mid.x + (inst.via.x - mid.x) * w, y: mid.y + (inst.via.y - mid.y) * w }
-  addCurve(curve, inst.root, UP, bend, way)
-  addCurve(curve, bend, way, end, inst.dir)
+  curve.length = addCurve(curve, addCurve(curve, 0, inst.root, UP, bend, way), bend, way, end, inst.dir)
   const passes = Math.round(SMOOTH_PASSES + (CREST_PASSES - SMOOTH_PASSES) * inst.crest)
-  const pts = uniform(curve)
+  const pts = uniform(curve, inst.line)
   even(pts, passes)
-  const target = fixedCount(pts)
+  const target = fixedCount(pts, inst.target)
   inst.crest > TINY && blendLine(target, crestLine(inst, end), inst.crest)
   easeNeck(inst, target, dt)
   even(inst.neck, passes)
@@ -1410,12 +1411,10 @@ function updateCrest(inst, dt) {
 function crestLine(inst, end) {
   const crest = { x: end.x + CREST.dx, y: end.y - CREST.dy }
   const curve = inst.crestCurve
-  curve.length = 0
-  addCurve(curve, inst.root, UP, crest, LEFT)
-  addCurve(curve, crest, LEFT, end, inst.dir)
-  const pts = uniform(curve)
+  curve.length = addCurve(curve, addCurve(curve, 0, inst.root, UP, crest, LEFT), crest, LEFT, end, inst.dir)
+  const pts = uniform(curve, inst.line)
   even(pts, CREST_PASSES)
-  return fixedCount(pts)
+  return fixedCount(pts, inst.crestTarget)
 }
 //
 // A line moved `w` of the way toward another of as many points.
@@ -1466,13 +1465,14 @@ function easeNeck(inst, target, dt) {
   })
 }
 //
-// A line as NECK_N points evenly along it.
+// A line as NECK_N points evenly along it (into `out`, its points kept
+// from frame to frame).
 //
-function fixedCount(line) {
+function fixedCount(line, out) {
   const acc = [0]
   for (let i = 1; i < line.length; i++) acc.push(acc[i - 1] + Math.hypot(line[i].x - line[i - 1].x, line[i].y - line[i - 1].y))
   const len = acc[acc.length - 1]
-  const out = []
+  out.length = NECK_N
   let j = 1
   for (let i = 0; i < NECK_N; i++) {
     const s = len * i / (NECK_N - 1)
@@ -1481,26 +1481,38 @@ function fixedCount(line) {
     const b = line[j]
     const seg = acc[j] - acc[j - 1]
     const u = seg > 0 ? Math.max(0, Math.min(1, (s - acc[j - 1]) / seg)) : 0
-    out.push({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u })
+    setPoint(out, i, a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u)
   }
   return out
 }
 //
-// A line's points every STEP px along it.
+// A line's points every STEP px along it (into `out`, its points kept
+// from frame to frame).
 //
-function uniform(line) {
-  const out = [{ x: line[0].x, y: line[0].y }]
+function uniform(line, out) {
+  let n = setPoint(out, 0, line[0].x, line[0].y)
   let carry = 0
   for (let i = 1; i < line.length; i++) {
     const a = line[i - 1]
     const b = line[i]
     const seg = Math.hypot(b.x - a.x, b.y - a.y)
-    for (let d = STEP - carry; d <= seg; d += STEP) out.push({ x: a.x + (b.x - a.x) * d / seg, y: a.y + (b.y - a.y) * d / seg })
+    for (let d = STEP - carry; d <= seg; d += STEP) n = setPoint(out, n, a.x + (b.x - a.x) * d / seg, a.y + (b.y - a.y) * d / seg)
     carry = (carry + seg) % STEP
   }
   const end = line[line.length - 1]
-  out.push({ x: end.x, y: end.y })
+  out.length = setPoint(out, n, end.x, end.y)
   return out
+}
+//
+// The i-th point of a list set (made only the first time: the neck's
+// lines were made anew every frame, hundreds of points of garbage); the
+// count of points up to it.
+//
+function setPoint(list, i, x, y) {
+  const p = (list[i] ??= { x: 0, y: 0 })
+  p.x = x
+  p.y = y
+  return i + 1
 }
 //
 // The neck's line evened into arcs `passes` times and kept out of the soil (its ends
@@ -1611,21 +1623,24 @@ function neckEnd(inst) {
 }
 //
 // A cubic curve from a (leaving along ta) to b (arriving along tb), its
-// points pushed onto `out`.
+// points set in `out` from its n-th on (n: the points it holds so far; a
+// curve after the first one leaves out its first point, the last one's
+// end); the count it holds then.
 //
-function addCurve(out, a, ta, b, tb) {
+function addCurve(out, n, a, ta, b, tb) {
   const d = Math.hypot(b.x - a.x, b.y - a.y)
   const pull = Math.max(CURVE_MIN, Math.min(CURVE_MAX, d * CURVE_PULL))
-  const p1 = { x: a.x + ta.x * pull, y: a.y + ta.y * pull }
-  const p2 = { x: b.x - tb.x * pull, y: b.y - tb.y * pull }
-  for (let i = out.length ? 1 : 0; i <= CURVE_SAMPLES; i++) {
+  const p1x = a.x + ta.x * pull
+  const p1y = a.y + ta.y * pull
+  const p2x = b.x - tb.x * pull
+  const p2y = b.y - tb.y * pull
+  let count = n
+  for (let i = n ? 1 : 0; i <= CURVE_SAMPLES; i++) {
     const t = i / CURVE_SAMPLES
     const u = 1 - t
-    out.push({
-      x: u * u * u * a.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * b.x,
-      y: u * u * u * a.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * b.y
-    })
+    count = setPoint(out, count, u * u * u * a.x + 3 * u * u * t * p1x + 3 * u * t * t * p2x + t * t * t * b.x, u * u * u * a.y + 3 * u * u * t * p1y + 3 * u * t * t * p2y + t * t * t * b.y)
   }
+  return count
 }
 //
 // The curve resampled every STEP px (s: the length from the root), each
@@ -1637,7 +1652,7 @@ function resample(inst, curve) {
   const len = acc[acc.length - 1]
   const n = Math.max(2, Math.ceil(len / STEP) + 1)
   const spine = inst.spine
-  spine.length = 0
+  spine.length = n
   let j = 1
   for (let i = 0; i < n; i++) {
     const s = len * i / (n - 1)
@@ -1649,7 +1664,10 @@ function resample(inst, curve) {
     const nx = -(b.y - a.y) / (seg || 1)
     const ny = (b.x - a.x) / (seg || 1)
     const off = inst.swayAmp * Math.min(1, len / SWAY_FULL_LEN) * Math.sin(inst.sway - s / SWAY_LEN * FULL_TURN) * Math.sin(Math.PI * i / (n - 1))
-    spine.push({ x: a.x + (b.x - a.x) * u + nx * off, y: a.y + (b.y - a.y) * u + ny * off, s })
+    const p = (spine[i] ??= { x: 0, y: 0, s: 0 })
+    p.x = a.x + (b.x - a.x) * u + nx * off
+    p.y = a.y + (b.y - a.y) * u + ny * off
+    p.s = s
   }
   inst.len = len
 }

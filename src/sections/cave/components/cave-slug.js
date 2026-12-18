@@ -317,8 +317,13 @@ export function onUpdate(inst, dt, hero = null) {
   inst.t += dt
   if (inst.state === STATE.CLING) return clingOn(inst, dt)
   const threat = inst.state !== STATE.FALL && inst.state !== STATE.LAND && fears(inst, hero)
-  threat && inst.state !== STATE.RETRACT && setState(inst, STATE.RETRACT)
+  threat && inst.state !== STATE.RETRACT && inst.state !== STATE.TURN && setState(inst, STATE.RETRACT)
   inst.calmFor = threat ? CALM_TIME : Math.max(0, inst.calmFor - dt)
+  //
+  // Frightened going round its U it creeps on round it, only its eyes
+  // pulled in: cut off there, its body sprang straight back at once.
+  //
+  inst.state === STATE.TURN && (inst.retracted = inst.calmFor > 0)
   hero && inst.state !== STATE.FALL && inst.state !== STATE.TURN && pushedBy(inst, hero, dt)
   STEPS[inst.state](inst, dt)
   const ground = inst.state === STATE.FALL ? null : inst.surface(inst.support, middleOf(inst))

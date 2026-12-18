@@ -6,6 +6,7 @@ import * as Layout from '../utils/cave-layout.js'
 import * as Scene from '../utils/cave-scene.js'
 import * as Surface from '../utils/cave-surface.js'
 import * as StalkRoots from './cave-stalk-roots.js'
+import { unloadSprite } from '../../../utils/sprite-unload.js'
 //
 // The depths' stalk-eye's own root (cave-stalk-roots.js, laid `unseen`:
 // down from its foot through the pit's chamber the woodlice crawl into,
@@ -67,7 +68,7 @@ export function create(cfg) {
   const box = StalkRoots.ownBox(cfg.root, PAD)
   const x = box.x1
   const y = box.y1
-  bakedFor.get(k)?.bitten && bakedFor.delete(k)
+  bakedFor.get(k)?.bitten && dropBake(k)
   const bake = bakeOf(k, cfg.root, x, y, box.x2 - x, Math.min(box.y2, Layout.WORLD_H) - y)
   const inst = {
     k,
@@ -251,6 +252,15 @@ function onDraw(inst) {
   draw.quad = inst.dried
   draw.opacity = inst.dry
   inst.k.drawSprite(draw)
+}
+//
+// A bitten bake let go before it is baked anew: its texture freed too —
+// loaded again under the same name, the old one stayed on the GPU till
+// the engine went, one more each visit.
+//
+function dropBake(k) {
+  unloadSprite(k, SPRITE)
+  bakedFor.delete(k)
 }
 //
 // The root's bake on this k (see the header): its living copy and its dry

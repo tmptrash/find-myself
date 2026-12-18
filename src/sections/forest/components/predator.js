@@ -439,7 +439,12 @@ export function notifyKill(inst) {
  * @param {number} fromX - Burst world X
  */
 export function startFlee(inst, fromX) {
-  if (!inst || inst.obj?.hidden) return
+  //
+  // Swimming back from the island it is already on its way out of reach,
+  // and that swim owns it till it is ashore: a flight begun now only waited
+  // and then ran its stale way, back out to the island.
+  //
+  if (!inst || inst.obj?.hidden || inst.islandRetreatX != null) return
   const centerX = predatorBodyCenterX(inst)
   if (Math.abs(centerX - fromX) > FLEE_TRIGGER_RADIUS) return
   isPredatorFeasting(inst) && cancelPredatorFeast(inst)

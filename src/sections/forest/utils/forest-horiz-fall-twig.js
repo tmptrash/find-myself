@@ -211,12 +211,20 @@ export function tryPredatorTurnTowardIslandAfterLanding(twigInst, levelInst, cha
 /**
  * The island flower took the hero: his jump off the stick is over (his body
  * leaves physics, so the airborne flag would pause the centipede forever),
- * and a crawler waiting at the island turns and swims back to the shore.
+ * he is no rider any more (taken off the stick's edge over the island he
+ * still was one: the centipede went on carrying nobody, and he kept
+ * counting the stick as ground), and a crawler waiting at the island turns
+ * and swims back to the shore.
  * @param {Object} twigInst - Twig inst
  * @param {Object} levelInst - Forest level inst
  */
 export function releasePredatorAtIsland(twigInst, levelInst) {
   if (!twigInst) return
+  //
+  // No body to unhook from the stick's collider: the grab took it out of
+  // physics already.
+  //
+  releaseRider(twigInst, null)
   twigInst.riderAirborne = false
   twigInst.turnTowardIslandPending = false
   const islandX = levelInst?.eyeFlower?.x

@@ -415,7 +415,7 @@ function createLakeLife(inst, cfg) {
     runners: inst.runners,
     runnerAbout: Runner.isAbout,
     onSeize: prey => seizeRunner(inst, onSnap, prey),
-    onSwallow: () => {},
+    onSwallow: prey => prey.runner && Runner.free(prey.runner),
     onSplash: x => splash(inst, onSplash, x, LURKER_SPLASH),
     onDrip: x => splash(inst, onSplash, x, DRIP_SPLASH),
     onLungeSnap: at => onSnapUnder?.(heardBy(inst.ear, at.x, at.y)),
@@ -436,8 +436,9 @@ function createLakeLife(inst, cfg) {
 }
 //
 // The climber's life as in the level, with only the runners to feel for:
-// one it catches is gone from its run (and stays gone while it is eaten:
-// its time away starts anew with every bite); its jaws and its hands are
+// one it catches is gone from its run, held while it is eaten (its time
+// away starts once its last piece is swallowed: Haggy.SWALLOW_TIME), back
+// at once if it is let go whole; its jaws and its hands are
 // heard as in the level, wherever in the view (see SPLASH_HEAR).
 //
 function createHaggyLife(inst, onCrunch, onGrip) {
@@ -447,15 +448,15 @@ function createHaggyLife(inst, onCrunch, onGrip) {
     prey: [],
     onEat: () => {},
     beings: [],
-    onSeize: prey => Runner.snatch(prey.runner, Runner.entrySpot(), () => null),
+    onSeize: prey => Runner.hold(prey.runner, Runner.entrySpot(), () => null),
     onJaws: (prey, strength, x, y) => onCrunch?.(heardBy(inst.ear, x, y), strength, HaggyPrey.crunchTime(strength)),
-    onBite: prey => eatRunner(prey),
-    onDrop: () => {},
+    onBite: prey => eatRunner(inst, prey),
+    onDrop: (prey, x, y) => Runner.release(prey.runner, { x, y }),
     onGrip: (x, y) => onGrip?.(heardBy(inst.ear, x, y))
   }
 }
-function eatRunner(prey) {
-  Runner.snatch(prey.runner, Runner.entrySpot(), () => null)
+function eatRunner(inst, prey) {
+  Haggy.bitesLeft(inst.haggy) > 0 || Runner.free(prey.runner, Haggy.SWALLOW_TIME)
   return true
 }
 //
@@ -471,13 +472,14 @@ function updateHaggy(inst) {
 }
 //
 // The lurker's jaws snapped shut on a runner: heard as in the level (as far
-// as a splash), the runner gone for a while — whether it was taken (one no
-// longer about is a miss, see the lurker's MISS_TRIES).
+// as a splash), the runner held till it is swallowed (onSwallow) —
+// whether it was taken (one no longer about is a miss, see the lurker's
+// MISS_TRIES).
 //
 function seizeRunner(inst, onSnap, prey) {
   if (!prey.runner || !Runner.isAbout(prey.runner)) return false
   onSnap?.(heardBy(inst.ear, prey.runner.pos.x, prey.runner.pos.y))
-  Runner.snatch(prey.runner, Runner.entrySpot(), () => null)
+  Runner.hold(prey.runner, Runner.entrySpot(), () => null)
   return true
 }
 //

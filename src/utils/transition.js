@@ -10,7 +10,8 @@ import * as BootLoader from './boot-loader.js'
 import { holdReboots } from './reboot-hold.js'
 import {
   prewarmForestLevel0HeavyAssets,
-  setForestLevel0BootstrapReporter
+  setForestLevel0BootstrapReporter,
+  cancelForestLevel0Prewarm
 } from '../sections/forest/scenes/level0.js'
 import { ensureEngineForScene, getActiveEngine } from './engine-switch.js'
 import { focusGameCanvas } from './canvas-focus.js'
@@ -213,6 +214,12 @@ export function createLevelTransition(k, currentLevel, onComplete, opts = {}) {
     setBackHeld(false)
     bumpPrepareCancelNonce()
     endTransitionInput(transitionK)
+    //
+    // The forest's heavy bakes stop too (and stop driving the loader's bar):
+    // left running, they went on loading the forest onto the GPU while the
+    // menu was baked again under the loader
+    //
+    isForestPrelevel && cancelForestLevel0Prewarm()
     isForestPrelevel && BootLoader.hideLoader()
     transitionK.volume(inst.originalVolume)
     Sound.unmuteProceduralSounds()
@@ -283,6 +290,7 @@ export function createLevelTransition(k, currentLevel, onComplete, opts = {}) {
           (FOREST_PREWARM_BAR_END - FOREST_PREWARM_BAR_START) * t
         ))
       })
+      if (inst.skipped) return
       reportLoad(FOREST_PREWARM_BAR_END)
     } finally {
       !inst.skipped && (inst.assetPrepareDone = true)
@@ -370,32 +378,54 @@ export function createLevelTransition(k, currentLevel, onComplete, opts = {}) {
 }
 
 /**
- * Creates an opaque overlay in the NEW scene that fades out, preventing
- * a visual flash when k.go() destroys the old scene's transition overlay.
- * Must be called immediately after k.go() while still in the same call stack.
+ * Creates an opaque overlay for the scene being entered that fades out,
+ * hiding its first, half-built frames. Kaplay switches scenes only at the
+ * frame's end and takes every object of the old scene away then: an
+ * overlay added at k.go() itself was gone with the old scene (no fade at
+ * all, a black frame of the old scene instead). This one stays into the
+ * scene `sceneName` (k.stay), hidden till that scene is entered, and only
+ * then fades.
  * @param {Object} k - Kaplay instance
+ * @param {string} sceneName - The scene being entered
  * @param {number} [r=0] - Red component of overlay color
  * @param {number} [g=0] - Green component of overlay color
  * @param {number} [b=0] - Blue component of overlay color
  */
-function createSceneFadeIn(k, r = 0, g = 0, b = 0) {
-  const fadeOverlay = k.add([
+function createSceneFadeIn(k, sceneName, r = 0, g = 0, b = 0) {
+  const fade = { k, timer: 0, entered: false, overlay: null }
+  fade.overlay = k.add([
     k.rect(k.width(), k.height()),
     k.pos(0, 0),
     k.color(r, g, b),
     k.opacity(1),
     k.z(CFG.visual.zIndex.ui + 100),
-    k.fixed()
-  ])
-  let fadeTimer = 0
-  fadeOverlay.onUpdate(() => {
-    fadeTimer += k.dt()
-    const progress = Math.min(fadeTimer / SCENE_FADE_IN_DURATION, 1)
-    fadeOverlay.opacity = 1 - progress
-    if (progress >= 1 && fadeOverlay.exists()) {
-      k.destroy(fadeOverlay)
+    k.fixed(),
+    k.stay([sceneName]),
+    {
+      update() {
+        updateSceneFadeIn(fade)
+      }
     }
-  })
+  ])
+  fade.overlay.hidden = true
+  fade.overlay.on('sceneEnter', () => onSceneFadeEntered(fade))
+}
+//
+// The scene the fade was made for has been entered: it shows from now on.
+//
+function onSceneFadeEntered(fade) {
+  fade.entered = true
+  fade.overlay.hidden = false
+}
+//
+// Fades the overlay out once its scene is entered, then removes it.
+//
+function updateSceneFadeIn(fade) {
+  if (!fade.entered) return
+  fade.timer += fade.k.dt()
+  const progress = Math.min(fade.timer / SCENE_FADE_IN_DURATION, 1)
+  fade.overlay.opacity = 1 - progress
+  progress >= 1 && fade.overlay.exists() && fade.k.destroy(fade.overlay)
 }
 //
 // True for playable section levels (and section-complete screens).
@@ -419,7 +449,7 @@ export function installLevelFadeIn(k) {
   k.go = (name, ...args) => {
     originalGo(name, ...args)
     focusGameCanvas()
-    isLevelSceneName(name) && createSceneFadeIn(k, 0, 0, 0)
+    isLevelSceneName(name) && createSceneFadeIn(k, name, 0, 0, 0)
   }
 }
 //

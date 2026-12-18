@@ -429,16 +429,15 @@ function installHintCss() {
 }
 
 //
-// Fires synthetic Escape on window so scene handlers registered via
-// onPhysicalKeyPress / bindBackToMenuKeys run without canvas focus.
+// Fires one synthetic Escape: on the canvas (Kaplay's own key handlers
+// listen there), from where it bubbles up to window, so scene handlers
+// registered via onPhysicalKeyPress / bindBackToMenuKeys run too — on
+// window alone with no canvas. Sent to both, as it was, it reached the
+// window's handlers twice (once on its own, once bubbled up from the
+// canvas): every Back tap went back to the menu twice.
 //
 function dispatchEscape(k) {
-  const down = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true })
-  const up = new KeyboardEvent('keyup', { key: 'Escape', code: 'Escape', bubbles: true })
-  window.dispatchEvent(down)
-  window.dispatchEvent(up)
-  const canvas = k?.canvas
-  if (!canvas) return
-  canvas.dispatchEvent(down)
-  canvas.dispatchEvent(up)
+  const target = k?.canvas?.isConnected ? k.canvas : window
+  target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }))
+  target.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', code: 'Escape', bubbles: true }))
 }

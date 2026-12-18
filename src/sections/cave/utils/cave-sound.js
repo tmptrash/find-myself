@@ -162,9 +162,13 @@ const PEBBLE_GAIN = 0.05
 const PEBBLE_DECAY = 0.05
 const PEBBLE_FADE = 0.8
 //
-// Attack of a soft muffled pat of filtered noise (the rock footfall).
+// Attack of a soft muffled pat of filtered noise (the rock footfall) —
+// at most PAT_ATTACK_SHARE of the pat: a pat shorter than the attack had
+// its fade scheduled before its swell, sat silent from 0 and then jumped
+// to full till its noise cut off (a click: a grasshopper's landing tick).
 //
 const PAT_ATTACK = 0.02
+const PAT_ATTACK_SHARE = 0.6
 //
 // Steps on cave rock: a soft padded footfall, no ringing tone and no
 // reverb (those made it sound like a drum) — a muffled low thump of noise
@@ -923,6 +927,7 @@ export function playSlosh(inst, near) {
   band.connect(g)
   g.connect(inst.out)
   g.connect(inst.send)
+  freeOnEnd(src, band, g)
   src.start(at, Math.random() * NOISE_SECONDS / 2, SLOSH_TIME * 2)
   for (let i = 0; i < SLOSH_GULPS; i++) {
     const pitch = SLOSH_GULP_PITCH * (1 + Math.random())
@@ -951,6 +956,7 @@ export function playSparkBurst(inst) {
     g.gain.exponentialRampToValueAtTime(SILENT, at + SPARK_DECAY)
     osc.connect(g)
     g.connect(inst.out)
+    freeOnEnd(osc, g)
     osc.start(at)
     osc.stop(at + SPARK_DECAY)
   }
@@ -1376,6 +1382,7 @@ export function playRopeStrain(inst, time, near) {
   g.gain.value = ROPE.gain * near
   const echo = ctx.createGain()
   echo.gain.value = ROPE.echo
+  const nodes = [g, echo]
   for (const band of ROPE.bands) {
     const filter = ctx.createBiquadFilter()
     filter.type = 'bandpass'
@@ -1387,10 +1394,12 @@ export function playRopeStrain(inst, time, near) {
     src.connect(filter)
     filter.connect(share)
     share.connect(g)
+    nodes.push(filter, share)
   }
   g.connect(inst.out)
   g.connect(echo)
   echo.connect(inst.send)
+  freeOnEnd(src, ...nodes)
   src.start(at)
 }
 
@@ -1411,6 +1420,7 @@ export function playLanternBounce(inst) {
   g.gain.exponentialRampToValueAtTime(SILENT, now + SPRING_TIME * 2)
   osc.connect(g)
   g.connect(inst.out)
+  freeOnEnd(osc, g)
   osc.start(now)
   osc.stop(now + SPRING_TIME * 2)
 }
@@ -1601,6 +1611,8 @@ function squeak(inst, at, gain) {
   depth.connect(osc.frequency)
   osc.connect(g)
   g.connect(inst.out)
+  freeOnEnd(osc, g)
+  freeOnEnd(trill, depth)
   osc.start(at)
   trill.start(at)
   osc.stop(at + THRASH_SQUEAK_TIME)
@@ -1720,8 +1732,10 @@ function playPebbleFall(inst) {
   pan.pan.value = Math.random() * 2 - 1
   pan.connect(inst.send)
   pan.connect(inst.out)
+  const starts = Array.from({ length: count }, (_, i) => ctx.currentTime + i * PEBBLE_GAP * (1 + Math.random()))
+  const last = Math.max(...starts)
   for (let i = 0; i < count; i++) {
-    const at = ctx.currentTime + i * PEBBLE_GAP * (1 + Math.random())
+    const at = starts[i]
     const src = ctx.createBufferSource()
     src.buffer = inst.white
     const band = ctx.createBiquadFilter()
@@ -1733,6 +1747,11 @@ function playPebbleFall(inst) {
     src.connect(band)
     band.connect(g)
     g.connect(pan)
+    //
+    // Every pebble lasts as long: the one started last ends last and takes
+    // the shared panner out with it.
+    //
+    freeOnEnd(src, band, g, ...(at === last ? [pan] : []))
     src.start(at, Math.random() * NOISE_SECONDS / 2, PEBBLE_DECAY * 2)
   }
 }
@@ -1780,7 +1799,7 @@ function softBurst(inst, buffer, at, type, freq, q, time, gain) {
   filter.Q.value = q
   const g = ctx.createGain()
   g.gain.setValueAtTime(0, at)
-  g.gain.linearRampToValueAtTime(gain, at + PAT_ATTACK)
+  g.gain.linearRampToValueAtTime(gain, at + Math.min(PAT_ATTACK, time * PAT_ATTACK_SHARE))
   g.gain.exponentialRampToValueAtTime(SILENT, at + time)
   src.connect(filter)
   filter.connect(g)
@@ -1812,6 +1831,7 @@ function sweep(inst, buffer, at, type, f0, f1, q, attack, time, gain) {
   g.connect(inst.out)
   g.connect(echo)
   echo.connect(inst.send)
+  freeOnEnd(src, filter, g, echo)
   src.start(at, Math.random() * NOISE_SECONDS / 2, time * 2)
 }
 //
@@ -1834,6 +1854,7 @@ function padTone(inst, at, f0, f1, attack, time, gain) {
   g.gain.exponentialRampToValueAtTime(SILENT, at + time)
   osc.connect(g)
   g.connect(inst.out)
+  freeOnEnd(osc, g)
   osc.start(at)
   osc.stop(at + time)
 }
@@ -1898,6 +1919,7 @@ function swampSlice(inst, buffer, at, from, long, rate, lp, gain) {
   src.connect(filter)
   filter.connect(g)
   g.connect(inst.out)
+  freeOnEnd(src, filter, g)
   src.start(at, from, long)
   src.stop(at + time)
 }

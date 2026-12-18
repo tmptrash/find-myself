@@ -253,7 +253,7 @@ export function backOf(part, u) {
  * @returns {number}
  */
 export function bodyHalf(name, u) {
-  const part = atlas?.parts[name]
+  const part = builtPart(name)
   return part ? (midOf(part, u) - backOf(part, u)) * part.h : 0
 }
 
@@ -264,7 +264,7 @@ export function bodyHalf(name, u) {
  * @returns {number}
  */
 export function tailFrom(name) {
-  return atlas?.parts[name]?.tailFrom ?? 0
+  return builtPart(name)?.tailFrom ?? 0
 }
 
 /**
@@ -277,7 +277,7 @@ export function tailFrom(name) {
  * @returns {number}
  */
 export function midDrop(name, u) {
-  const part = atlas?.parts[name]
+  const part = builtPart(name)
   return part ? (midOf(part, u) - HALF) * part.h : 0
 }
 
@@ -851,6 +851,14 @@ function loadOn(k, baked, newtsOnly) {
   const parts = Object.fromEntries(Object.entries(baked.parts).map(([name, part]) => [name, { ...part, anchor: k.vec2(part.ax, part.ay), anchorMirrored: k.vec2(-part.ax, part.ay) }]))
   bakedFor.set(k, { newtsOnly, parts, v: k.vec2(0, 0), far: getRGB(k, COLORS.farLeg), torn: { flesh: getRGB(k, COLORS.louseFlesh), rim: getRGB(k, COLORS.louseTorn), p: [k.vec2(0, 0), k.vec2(0, 0), k.vec2(0, 0)] }, pts: [], uv: [], idx: [], colors: [], uFrom: 0, cross: { x: 0, y: 0, nx: 0, ny: 0, full: 0, top: 0, bottom: 0, upFull: 0, downFull: 0, vTop: 0, vBot: 0, vMid: 0, fold: STRIP_FOLD }, way: { tx: 1, ty: 0 }, sx: new Float32Array(STRIP_MAX), sy: new Float32Array(STRIP_MAX), pool: Array.from({ length: STRIP_CORNERS }, () => k.vec2(0, 0)), uvPool: Array.from({ length: STRIP_CORNERS }, () => k.vec2(0, 0)), colorPool: Array.from({ length: STRIP_CORNERS }, () => k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX)) })
   return parts
+}
+//
+// A part as baked, from the whole atlas or — on a screen that showed only
+// newts so far (the ready screen, the menu's panel: bakeNewts) — from the
+// newts' own: their bodies' bands are the same in both.
+//
+function builtPart(name) {
+  return (atlas ?? newtAtlas)?.parts[name]
 }
 //
 // The atlas of these parts (with the spots made here — the belly, the

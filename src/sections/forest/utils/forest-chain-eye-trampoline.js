@@ -83,6 +83,18 @@ export function createChainEyeTrampStates() {
   }
 }
 
+/**
+ * Whether the hero stands on one of the two stalk-eye cap pads (a landing
+ * there bounces him off at once, so it is no place to come back to).
+ * @param {Object|null} chain - Level's chainEyeTramp (pads and states)
+ * @param {Object|null} char - Hero character
+ * @returns {boolean}
+ */
+export function isHeroOnPad(chain, char) {
+  const platform = char?.curPlatform?.()
+  return Boolean(chain && platform) && (platform === chain.secondPad || platform === chain.firstPad)
+}
+
 function makePad(k) {
   return k.add([
     k.rect(CHAIN_EYE_PAD_W, CHAIN_EYE_PAD_H),

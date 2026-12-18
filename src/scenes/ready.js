@@ -494,7 +494,11 @@ export function sceneReady(k) {
     const entry = { left: false, stopInput: null, stopNewt: null }
     //
     // A fullscreen resize can replace the engine without a scene leave.
-    // Release the page controls and the newt's footfalls in either case.
+    // Release the page controls and the newt's footfalls in either case,
+    // and let the held pictures go (showReadyScreen holds them while this
+    // screen shows): a hold left on by an engine gone kept the next ready
+    // screen's own title picture waiting for good — after a rotation or a
+    // fullscreen change the loader went and nothing was ever built.
     //
     const leave = () => {
       entry.left = true
@@ -502,6 +506,7 @@ export function sceneReady(k) {
       entry.stopNewt?.()
       entry.stopNight?.()
       Fullscreen.setBackVisible(true)
+      releasePictureWork()
     }
     k.onSceneLeave(leave)
     registerEngineTeardown(leave)
@@ -730,7 +735,6 @@ export function sceneReady(k) {
       // the GPU with the scene, not stay there under the menu and levels.
       //
       READY_SCREEN_SPRITES.forEach(name => unloadSprite(k, name))
-      releasePictureWork()
     })
     //
     // Built: once drawn, the loader goes (it covered this screen's

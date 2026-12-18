@@ -371,18 +371,18 @@ let TITLE_TEXT_X = CENTER_X
 // home-screen app draws the page under them) down to TITLE_EYE_GAP px over
 // the eye, the room left over it shared above and under it, but no less
 // than TITLE_MARGIN_LEAST px and no more than TITLE_MARGIN_MOST px over it.
-// On a screen held upright the moon hangs high over the eye (the menu
-// background drops it there): the title stands between the moon's halo and
-// the eye, or over the moon (TITLE_EYE_GAP px over its halo) where it is
-// drawn larger there.
 // Where it does not fit so (a short screen), it is drawn smaller
-// (TITLE_SIZE of its full size: ReadyTitle.ABOVE, BELOW).
+// (TITLE_SIZE of its full size: ReadyTitle.ABOVE, BELOW). On a screen held
+// upright the moon (over the title's right side there) hangs under it:
+// MOON_DROP px lower than the menu background puts it, its halo under the
+// title's roots.
 //
 const TITLE_EYE_GAP = 12
 const TITLE_MARGIN_LEAST = 12
 const TITLE_MARGIN_MOST = 64
 let TITLE_TEXT_Y = TITLE_MARGIN_MOST + ReadyTitle.ABOVE
 let TITLE_SIZE = 1
+let MOON_DROP = 0
 //
 // Description block geometry. Three-line narrative block vertically
 // centred between the horizon line and the bottom hint.
@@ -448,37 +448,21 @@ function recomputeReadyLayout(k) {
   HERO_N_GROUND_CENTER_Y = MENU_BG_GROUND_Y + HERO_FEET_PADDING - HERO_N_SPRITE_SIZE / 2 - HERO_N_GROUND_LIFT_PX
   CENTER_X = Math.round(MENU_BG_CANVAS_W / 2)
   TITLE_TEXT_X = CENTER_X
-  placeTitle(topInset() * k.height() / pageHeight() / VIEW_SCALE, k.height() > k.width())
+  placeTitle(topInset() * k.height() / pageHeight() / VIEW_SCALE)
+  MOON_DROP = k.height() > k.width() ? Math.max(0, TITLE_TEXT_Y + ReadyTitle.BELOW * TITLE_SIZE + MENU_BG_MOON_HALO_KEEPOUT - MENU_BG_MOON_CENTER_Y) : 0
   AVAILABLE_H = HINT_Y - MENU_BG_GROUND_Y
   DESCRIPTION_START_Y = Math.round(MENU_BG_GROUND_Y + (AVAILABLE_H - BLOCK_HEIGHT) / 2) + 20
 }
 //
 // Places the title in the sky over the eye, below the screen's top inset
-// (view px); on a screen held upright under the moon or over it, where it
-// is drawn larger: see TITLE_EYE_GAP.
+// (view px): see TITLE_EYE_GAP.
 //
-function placeTitle(inset, upright) {
-  const eye = LIFE_Y - TITLE_EYE_GAP
-  let fit = fitTitle(inset, eye)
-  if (upright) {
-    const under = fitTitle(Math.max(inset, MENU_BG_MOON_CENTER_Y + MENU_BG_MOON_HALO_KEEPOUT), eye)
-    const over = fitTitle(inset, Math.min(eye, MENU_BG_MOON_CENTER_Y - MENU_BG_MOON_HALO_KEEPOUT - TITLE_EYE_GAP))
-    fit = under.size >= over.size ? under : over
-  }
-  TITLE_SIZE = fit.size
-  TITLE_TEXT_Y = fit.y
-}
-//
-// The title fitted between `top` and `bottom` (view px): its size (no more
-// than its full one) and its letters' middle, the room left shared above
-// and under it (see TITLE_MARGIN_LEAST).
-//
-function fitTitle(top, bottom) {
-  const space = bottom - top
+function placeTitle(inset) {
+  const space = LIFE_Y - TITLE_EYE_GAP - inset
   const full = ReadyTitle.ABOVE + ReadyTitle.BELOW
-  const size = Math.min(1, (space - TITLE_MARGIN_LEAST - TITLE_MARGIN_LEAST) / full)
-  const margin = Math.min(TITLE_MARGIN_MOST, Math.max(TITLE_MARGIN_LEAST, (space - full * size) * HALF_SHARE))
-  return { size, y: top + margin + ReadyTitle.ABOVE * size }
+  TITLE_SIZE = Math.min(1, (space - TITLE_MARGIN_LEAST - TITLE_MARGIN_LEAST) / full)
+  const margin = Math.min(TITLE_MARGIN_MOST, Math.max(TITLE_MARGIN_LEAST, (space - full * TITLE_SIZE) * HALF_SHARE))
+  TITLE_TEXT_Y = inset + margin + ReadyTitle.ABOVE * TITLE_SIZE
 }
 //
 // Scales the whole scene tree to the screen (see READY_VIEW_H); back to 1:1
@@ -1002,7 +986,7 @@ function createStarField() {
   // re-rolled up to a few times. Avoids visual clutter around the moon's halo.
   //
   const moonCx = MENU_BG_MOON_CENTER_X
-  const moonCy = MENU_BG_MOON_CENTER_Y
+  const moonCy = MENU_BG_MOON_CENTER_Y + MOON_DROP
   const moonRadius = MENU_BG_MOON_HALO_KEEPOUT + MOON_ZONE_MARGIN
   const xMin = STAR_AREA_LEFT_RATIO * w
   const xMax = STAR_AREA_RIGHT_RATIO * w
@@ -1099,7 +1083,7 @@ function onDrawMoon(k, spiderState) {
   const over = edgeOverscan()
   k.drawSprite({
     sprite: READY_MOON_SPRITE,
-    pos: k.vec2(-over, -over),
+    pos: k.vec2(-over, MOON_DROP - over),
     width: MENU_BG_CANVAS_W + over * 2,
     height: MENU_BG_CANVAS_H + over * 2,
     opacity: op

@@ -502,9 +502,11 @@ const Z_ROCK_PLANTS = CFG.visual.zIndex.player + 0.05
 const Z_FRONT_FLIES = Z_FRONT_PLANTS + 0.01
 const Z_HELD = CFG.visual.zIndex.player + 0.5
 //
-// The slug on the prong over the plants growing there with it, the glowing
-// mushrooms there in front of it (their light throws its shadow back onto
-// the far walls: Z_GLOW_SHROOM); what a stalk-eye holds between its coil's far half and its near half, and the
+// The slug on the prong over the plants growing there with it, as deep
+// as the stalk-eyes (just over them: fallen onto the guarding one's eye it
+// lies on it, and the hero carried by by the flies goes in front of both),
+// the glowing mushrooms there in front of it (their light throws its
+// shadow back onto the far walls: Z_GLOW_SHROOM); what a stalk-eye holds between its coil's far half and its near half, and the
 // newt biting the hero over him (Z_HELD). The pool
 // in the chamber's basin goes over the hero (he wades in it: his feet
 // show through its water), under the plants in front; the sand and grass
@@ -513,7 +515,8 @@ const Z_HELD = CFG.visual.zIndex.player + 0.5
 // shows it), as the big lake's fish do; the channels its water seeps down
 // through are a trace in that soil, as the stalk-eyes' roots are.
 //
-const Z_SLUG = Z_HELD
+const Z_JUST_OVER = 0.01
+const Z_SLUG = StalkEye.Z_EYE + Z_JUST_OVER
 const Z_GLOW_SHROOM = Z_SLUG + 0.01
 const Z_POOL = CFG.visual.zIndex.player + 0.1
 const Z_POOL_BED = Z_TERRAIN + 0.01
@@ -1195,7 +1198,7 @@ function build(k) {
     heroLastX: null,
     lifeEye: null
   }
-  inst.eco = Eco.create({ k, runners: inst.runners, stakes: Stakes.span(), onFight: (x, y) => onNewtFight(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y, fromX) => onNewtBiteHero(inst, y, fromX), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength) => onNewtCrunch(inst, x, y, strength), kept: kept?.eco, wayOpen: get(KEY_GUARD_BLIND, false), pitGnawed: inst.pitDry, onGnawed: () => onPitGnawed(inst), onBite: (x, y) => onPitBite(inst, x, y), onGnaw: (x, y) => onPitGnaw(inst, x, y), onChew: (x, y) => onPitChew(inst, x, y) })
+  inst.eco = Eco.create({ k, runners: inst.runners, stakes: Stakes.span(), onFight: (x, y) => onNewtFight(inst, x, y), onHiss: (x, y) => onNewtHiss(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y, fromX) => onNewtBiteHero(inst, y, fromX), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength) => onNewtCrunch(inst, x, y, strength), kept: kept?.eco, wayOpen: get(KEY_GUARD_BLIND, false), pitGnawed: inst.pitDry, onGnawed: () => onPitGnawed(inst), onBite: (x, y) => onPitBite(inst, x, y), onGnaw: (x, y) => onPitGnaw(inst, x, y), onChew: (x, y) => onPitChew(inst, x, y) })
   inst.stone = createStone(inst)
   Fireflies.setNest(inst.fireflies, Lantern.holes(inst.lantern))
   const lakeSpan = CaveLake.openSpan(lake)
@@ -1892,14 +1895,17 @@ function takeVoice(slots, near, who) {
   slots[low].who = who
 }
 //
-// The newts out in the cave (not in their dens; shown) the grasshoppers
-// fear, in a list kept between frames.
+// The newts and the woodlice out in the cave (not in their dens; shown;
+// a woodlouse alive, not dying) the grasshoppers fear, in a list kept
+// between frames.
 //
 function newtsOut(inst) {
   const out = inst.newtsOut
   out.length = 0
   const newts = inst.eco.newts
+  const lice = inst.eco.lice
   for (let i = 0; i < newts.length && shows(inst, Layers.LAYER.BLIND_NEWT); i++) newts[i].live && newts[i].den < 0 && out.push(newts[i])
+  for (let i = 0; i < lice.length && shows(inst, Layers.LAYER.LOUSE); i++) Woodlouse.isAbout(lice[i]) && !Woodlouse.isDoomed(lice[i]) && out.push(lice[i])
   return out
 }
 //
@@ -2403,8 +2409,9 @@ function onCoilLetGo(inst, prey, i) {
 //
 // Let go by a stalk-eye, the hero is himself again where it held him and
 // flies back the way he came up to it — against the way he last went
-// (heroWay; never moved yet: away from its foot); by one that guards a
-// way, over to the side it keeps — on from where it held him (see
+// (heroWay; never moved yet: to the side a guarding one keeps, else away
+// from its foot): by one that guards a way he never gets past it either
+// way — on from where it held him (see
 // THROW_BACK), facing it, no control till he lands. Held past its foot
 // (the guarding one's, on the far side of its mound), he is thrown from
 // over its foot, standing on its ground there: from where it held him the
@@ -2412,7 +2419,7 @@ function onCoilLetGo(inst, prey, i) {
 //
 function flingHero(inst, held, i) {
   const eye = inst.stalkEyes[i]
-  const side = Layout.STALK_EYES[i].guard || -inst.heroWay || Math.sign(held.x - eye.x) || 1
+  const side = -inst.heroWay || Layout.STALK_EYES[i].guard || Math.sign(held.x - eye.x) || 1
   const floor = Layout.PLATFORMS.find(p => p.id === Layout.STALK_EYES[i].on)
   const from = side > 0 ? Math.max(eye.x, held.x) : Math.min(eye.x, held.x)
   const to = spotBefore(floor, from, side, THROW_BACK)
@@ -2683,13 +2690,14 @@ function onShooterWither(inst, spot) {
 // (written to out, as many as it holds: each one's middle, pace along —
 // the hero's —, how far, what it is and whether it is the hero): the hero
 // (not while he is safe after a respawn), the newts and the woodlice out
-// in the cave, the runners — never an aphid; how many.
+// in the cave (not one dead or dying), the runners — never an aphid; how
+// many.
 //
 function shooterAround(inst, x, y, r, out) {
   if (!shows(inst, Layers.LAYER.STALK_EYE)) return 0
   let n = 0
   const beings = Eco.beings(inst.eco)
-  for (let i = 0; i < beings.length; i++) beings[i].at && (n = keepNearest(out, n, x, y, r, beings[i].at, 0, beings[i].prey.animal))
+  for (let i = 0; i < beings.length; i++) beings[i].at && !isDying(beings[i].prey.animal) && (n = keepNearest(out, n, x, y, r, beings[i].at, 0, beings[i].prey.animal))
   for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) Runner.isAbout(inst.runners[i]) && (n = keepNearest(out, n, x, y, r, inst.runners[i].pos, 0, inst.runners[i]))
   for (let i = 0; i < inst.hoppers.length && shows(inst, Layers.LAYER.HOPPERS); i++) isLiveHopper(inst.hoppers[i]) && (n = keepNearest(out, n, x, y, r, inst.hoppers[i], 0, inst.hoppers[i]))
   const hero = shooterHero(inst)
@@ -2732,8 +2740,11 @@ function clearBetween(x1, y1, x2, y2) {
 }
 //
 // A thorn's tip at a point: what it hits there (see THORN_HIT_HALF);
-// true: it hit something — a grasshopper given back (the fang stays in
-// it).
+// true: it hit something — a grasshopper or a woodlouse lying on its back
+// given back (run through, it dies; the fang stays in it). A runner it
+// hits on any side of the soil it runs on (one on a wall, a ceiling or a
+// stone's flank too: a fang that went by it there into the soil was shot
+// at it again and again).
 //
 function thornStrike(inst, x, y) {
   const hero = shooterHero(inst)
@@ -2748,8 +2759,14 @@ function thornStrike(inst, x, y) {
     return hopper
   }
   const animal = Eco.beings(inst.eco).find(slot => slot.at && Math.hypot(slot.at.x - x, slot.at.y - y) <= slot.r + THORN_HIT_R)?.prey.animal
-  animal && (Eco.isLouse(inst.eco, animal) ? Woodlouse.fling(animal, x) : Newt.sting(animal, x, inst.eco, THORN_SCARE))
-  const runner = animal ? null : runnerNear(inst, x, y, RUNNER_TOUCH_R + THORN_HIT_R)
+  const louse = animal && Eco.isLouse(inst.eco, animal)
+  if (louse && Woodlouse.isHelpless(animal)) {
+    Woodlouse.pierce(animal)
+    onThornSound(inst, x, y, false)
+    return animal
+  }
+  animal && (louse ? Woodlouse.fling(animal, x) : Newt.sting(animal, x, inst.eco, THORN_SCARE))
+  const runner = animal || !shows(inst, Layers.LAYER.RUNNERS) ? null : inst.runners.find(one => Runner.isAbout(one) && Math.hypot(one.pos.x - x, one.pos.y - y) <= RUNNER_TOUCH_R + THORN_HIT_R)
   runner && Runner.startle(runner, { x, y })
   const hit = Boolean(animal || runner)
   hit && onThornSound(inst, x, y, false)
@@ -2760,6 +2777,13 @@ function thornStrike(inst, x, y) {
 //
 function isLiveHopper(hopper) {
   return Hopper.isAbout(hopper) && !Hopper.isDead(hopper)
+}
+//
+// A newt or a woodlouse dying or dead (a fang run through it, the red
+// pool's poison).
+//
+function isDying(animal) {
+  return Boolean(animal.dying || animal.dead)
 }
 //
 // A thorn shooter's shot (`shot`) or a thorn going in at a point, heard
@@ -4042,6 +4066,12 @@ function onLouseThud(inst, x, y, speed) {
   const loud = LOUSE_THUD_SOFT + (1 - LOUSE_THUD_SOFT) * Math.min(1, speed / LOUSE_THUD_FAST)
   CaveSound.playRustle(inst.caveSound, CaveSound.nearOf(heroFocus(inst), x, y, NEWT_STEP_HEAR) * loud)
   for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.thump(inst.stalkEyes[i], x, y, LOUSE_THUMP * loud)
+}
+//
+// A newt facing another off hisses, heard as far as its steps.
+//
+function onNewtHiss(inst, x, y) {
+  CaveSound.playHiss(inst.caveSound, CaveSound.nearOf(heroFocus(inst), x, y, NEWT_STEP_HEAR))
 }
 //
 // A newt's foot has come down: a deep quiet step (deeper than a runner's

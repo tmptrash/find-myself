@@ -1,5 +1,5 @@
 import { CFG } from '../../../cfg.js'
-import { getRGB } from '../../../utils/helper.js'
+import { getRGB, parseHex } from '../../../utils/helper.js'
 import { solveTwoBone } from '../../../utils/two-bone-ik.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Layout from '../utils/cave-layout.js'
@@ -61,9 +61,9 @@ import * as TornPiece from '../utils/cave-torn-piece.js'
 // (CURIOSITY of its walks) it walks toward him when he is within
 // APPROACH_R px, and stops APPROACH_GAP px short of its reach. The moment
 // he moves its fear is whole again — and near him, it jumps away.
-// It fears the newts too (onUpdate's newts), never less: one within
-// NEWT_FEAR_R px (times its temper.fear) sends it off away from it, as
-// the hero does.
+// It fears the newts and the woodlice too (onUpdate's newts: all that
+// crawl about out in the cave), never less: one within NEWT_FEAR_R px
+// (times its temper.fear) sends it off away from it, as the hero does.
 // Out of sight (onUpdate's seen) it only walks: it neither jumps nor
 // minds the hero or the newts, and its legs are not worked out — put down anew under
 // it once it is in sight again.
@@ -89,7 +89,11 @@ import * as TornPiece from '../utils/cave-torn-piece.js'
 // sheet px off its rest spot at TWITCH_HZ (KICK_UP of that up, never into
 // the soil), in fits TWITCH_FITS times a second that come one foot after
 // another (TWITCH_SPREAD rad on from the one before; each fit as sharp as
-// the power TWITCH_SHARP), then lie still.
+// the power TWITCH_SHARP), then lie still — drying as it lies, browning
+// to DRY_RGB (COLORS.hopperDry: its pictures multiplied by it) over
+// DRY_TIME s from its death; DEAD_STAY s after its death, once out of
+// sight, it is back alive at its home (revive: the cave keeps its count
+// of grasshoppers).
 // Caught (snatch: the climber's hand has it) it is gone from the cave —
 // put back on its home at once, unseen and still — for GONE_TIME..+RANGE
 // s (longer than the climber may take to bring it to its mouth; asked
@@ -201,6 +205,11 @@ const LEGS = [
 ]
 const FAR_HIP = { x: -10, y: -12 }
 const FAR_LIFT = 8
+//
+// A foot is set FOOT_PAD px over the soil its ray finds (its claw's tip
+// stands that far past it): none of it shows under the soil's edge.
+//
+const FOOT_PAD = 1.5
 const BALL_SCALE = 0.8
 const FOOT_DOWN = 0.2
 const RAY_UP = 40
@@ -255,6 +264,10 @@ const VIEW_PAD = 80
 const TAU = Math.PI * 2
 const HALF = 0.5
 const TWITCH_SEC = 6
+const DRY_TIME = 8
+const DEAD_STAY = 40
+const DRY_RGB = parseHex(CAVE_CFG.eco.colors.hopperDry)
+const BYTE_MAX = 255
 const TWITCH_FADE = 1.6
 const TWITCH_PX = 85
 const TWITCH_HZ = 6
@@ -332,6 +345,8 @@ export function create(cfg) {
     dead: false,
     lain: false,
     deadFor: 0,
+    dryNear: null,
+    dryFar: null,
     goneFor: 0,
     spot: { x: cfg.x, y: cfg.y },
     pieceLo: -Infinity,
@@ -355,7 +370,7 @@ export function create(cfg) {
  * @param {{x: number, y: number}|null} hero - The hero's middle (null: he is not about)
  * @param {boolean} seen - Whether it is near the view
  * @param {number} still - How long the hero has stood still (s; 0: he moves)
- * @param {Array<{x: number, y: number}>} newts - The newts out in the cave
+ * @param {Array<{x: number, y: number}>} newts - The newts and woodlice out in the cave
  */
 export function onUpdate(inst, dt, hero, seen, still, newts) {
   if (inst.gone) return waitAway(inst, dt, seen)
@@ -478,7 +493,10 @@ export function isFlapping(inst) {
  */
 export function onDraw(inst, view) {
   if (inst.gone || inst.x < view.left - VIEW_PAD || inst.x > view.right + VIEW_PAD || inst.y < view.top - VIEW_PAD || inst.y > view.bottom + VIEW_PAD) return
+  const dry = inst.dead ? Math.min(1, inst.deadFor / DRY_TIME) : 0
+  dry > 0 && dryTint(inst, dry)
   drawParts(inst, UNIT)
+  dry > 0 && Parts.tint(inst.parts, null, null)
 }
 
 /**
@@ -657,14 +675,42 @@ function lieDead(inst, dt, seen) {
   }
   const down = inst.mode !== MODE.AIR
   down && (inst.dip = SQUAT_DIP)
-  down && inst.lain && (inst.deadFor += dt)
+  down && (inst.deadFor += dt)
   if (!seen) {
     inst.legsAway = true
+    inst.deadFor >= DEAD_STAY && revive(inst)
     return
   }
   down && (inst.legsAway || !inst.lain) && layLegs(inst)
   down ? inst.deadFor < TWITCH_SEC && twitchLegs(inst) : airLegs(inst)
   inst.legsAway = false
+}
+//
+// Dead long enough and out of sight (see DEAD_STAY): alive again at its
+// home, standing still.
+//
+function revive(inst) {
+  inst.dead = false
+  inst.deadFor = 0
+  inst.lain = false
+  inst.legsAway = true
+  comeHome(inst)
+}
+//
+// Its pictures as dried `dry` of the way (see DRY_RGB): its near parts'
+// colour, and its far parts' as much darker as they are drawn.
+//
+function dryTint(inst, dry) {
+  const far = inst.parts.far.r / BYTE_MAX
+  inst.dryNear ??= inst.k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX)
+  inst.dryFar ??= inst.k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX)
+  inst.dryNear.r = Math.round(BYTE_MAX + (DRY_RGB[0] - BYTE_MAX) * dry)
+  inst.dryNear.g = Math.round(BYTE_MAX + (DRY_RGB[1] - BYTE_MAX) * dry)
+  inst.dryNear.b = Math.round(BYTE_MAX + (DRY_RGB[2] - BYTE_MAX) * dry)
+  inst.dryFar.r = Math.round(inst.dryNear.r * far)
+  inst.dryFar.g = Math.round(inst.dryNear.g * far)
+  inst.dryFar.b = Math.round(inst.dryNear.b * far)
+  Parts.tint(inst.parts, inst.dryNear, inst.dryFar)
 }
 //
 // Down dead: every foot set at its rest spot on the soil, kept there as
@@ -740,7 +786,8 @@ function onSoil(inst, dt, hero, seen) {
   frame(inst)
 }
 //
-// The nearest newt within its fear of them (see NEWT_FEAR_R), or null.
+// The nearest newt or woodlouse within its fear of them (see
+// NEWT_FEAR_R), or null.
 //
 function nearNewt(inst) {
   let near = null
@@ -1094,7 +1141,7 @@ function spotOf(inst, i, ahead) {
   const sx = toWorldX(inst, lx, rest.y - RAY_UP)
   const sy = toWorldY(inst, lx, rest.y - RAY_UP)
   const hit = (inst.run?.box && perchHit(inst.run, sx, sy, inst.gx, inst.gy, RAY_UP * 2 * UNIT)) || Surface.raycast(sx, sy, inst.gx, inst.gy, RAY_UP * 2 * UNIT)
-  const far = inst.feet[i].far ? FAR_LIFT * UNIT : 0
+  const far = (inst.feet[i].far ? FAR_LIFT * UNIT : 0) + FOOT_PAD
   return hit ? { x: hit.x - inst.gx * far, y: hit.y - inst.gy * far } : { x: toWorldX(inst, lx, rest.y), y: toWorldY(inst, lx, rest.y) }
 }
 //

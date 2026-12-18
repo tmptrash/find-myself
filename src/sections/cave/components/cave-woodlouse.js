@@ -419,6 +419,19 @@ const FAR_LEGS = 5
 const STRIDE = 9
 const LIFT = 2.5
 const TILT_RATE = 8
+//
+// Walking in sight it feels the ground (what may be stood on: a ball's
+// top too) under its two ends (FEEL_ENDS of its half length off its
+// middle) and its middle: tilted along the line between its ends, its
+// middle on the higher of the ground under it and that line's middle,
+// risen or sunk to it at LIFT_RATE a second (a step of more than
+// LIFT_SNAP px at once) — over another woodlouse it goes up and over it
+// end first, bending over it (archOver), never popping up onto it whole
+// nor swinging round its middle.
+//
+const FEEL_ENDS = 0.8
+const LIFT_RATE = 16
+const LIFT_SNAP = 14
 const BEND_MOST = 0.55
 //
 // Walking in sight its shell is no stiff plate: over a bump it bends the
@@ -541,6 +554,7 @@ export function create(cfg) {
     restL: false,
     restR: false,
     byHero: 0,
+    byNewt: 0,
     atWall: 0,
     stuckL: false,
     stuckR: false,
@@ -1041,6 +1055,16 @@ export function thudOf(inst) {
 }
 
 /**
+ * A thorn shooter's fang has run through it as it lay on its back: it dies
+ * there as one the red pool poisoned does (see POISON_RUN) — kicking the
+ * less as it dries, browning, still at last.
+ * @param {Object} inst - Woodlouse
+ */
+export function pierce(inst) {
+  inst.dying || dieOnBack(inst)
+}
+
+/**
  * Whether it is poisoned by the red pool, dying or dead (see POISON_RUN):
  * none kept for a later visit.
  * @param {Object} inst - Woodlouse
@@ -1300,8 +1324,7 @@ function walk(inst, dt, eco, seen) {
   }
   inst.vx = Math.abs(dx) > ARRIVE * HALF ? inst.dir * speed : 0
   inst.x += Math.sign(dx) * Math.min(Math.abs(dx), speed * dt * (inst.turn < 1 ? TURN_CREEP : 1))
-  inst.y = ((seen ? Rays.down(inst.x, inst.y) : null) ?? Habitat.walkY(floor, inst.x)) - BODY_UP
-  inst.tilt += (Math.atan(Habitat.slope(floor, inst.x)) - inst.tilt) * Math.min(1, TILT_RATE * dt)
+  seen ? feelGround(inst, floor, dt) : lieOnLine(inst, floor, dt)
   bendTo(inst, seen ? archOver(inst) : 0, dt)
   if (inst.wantClimb >= 0 && Math.abs(inst.climbs[inst.wantClimb].x - inst.x) <= ARRIVE) return startClimb(inst)
   if (inst.into < 0 || inst.queued || Math.abs(dx) > ARRIVE) return
@@ -1404,6 +1427,7 @@ function burrow(inst, dt, eco) {
   const hole = inst.holes[inst.den]
   hangsIn(inst, hole) && fallFrom(inst)
   const ahead = aheadOf(inst, eco)
+  givesWay(inst, ahead) && wakeUp(inst)
   const end = rowEnd(inst, ahead)
   const there = !ahead || ahead.stage === DEN.REST
   if (inst.gnaw && inst.stage === DEN.OUT) {
@@ -1436,6 +1460,15 @@ function burrow(inst, dt, eco) {
   }
   placeInDen(inst, dt)
   inst.stage === DEN.OUT && inst.denS <= 0 && comeOut(inst, eco, inst.holes[inst.den])
+}
+//
+// On its way down, met by one coming up its way in front of it (within
+// IN_LINE px, or nearly): it gives way — turned round, it goes out first
+// (two in one way, face to face, waited for each other for good). Not
+// one told to gnaw.
+//
+function givesWay(inst, ahead) {
+  return inst.stage === DEN.IN && !inst.gnaw && ahead?.stage === DEN.OUT && ahead.den === inst.den && ahead.denS - inst.denS < IN_LINE + ARRIVE
 }
 //
 // Stopped in one of its way's falls (resting there, or curled up there
@@ -1512,13 +1545,14 @@ function leave(inst, eco) {
 //
 // On its way out: up its way — while its mouth is shut, no farther than
 // its snout at the mouth, nor nearer than IN_LINE behind one on the way
-// before it (outStop); stopped at a shut mouth WAIT_TURN s, back down for
+// before it (outStop; nearer already, it waits where it is: never
+// thrown back down); stopped at a shut mouth WAIT_TURN s, back down for
 // another way out if one is open now.
 //
 function walkOut(inst, dt, eco, hole) {
   const stop = outStop(inst, eco, hole)
   const step = (hole.tunnel ? TUNNEL_WALK : WALK) * Burrow.climbPace(hole, inst.denS) * dt
-  inst.denS = Math.max(stop, inst.denS - step)
+  inst.denS = Math.min(inst.denS, Math.max(stop, inst.denS - step))
   inst.waited = isShut(hole) && inst.denS - stop < ARRIVE ? inst.waited + dt : 0
   if (inst.waited < WAIT_TURN) return
   inst.waited = 0
@@ -1834,6 +1868,29 @@ function wayTilt(inst, den, s, out) {
   Burrow.pointOn(den, at, inst.p)
   inst.dir = tx - inst.p.x >= 0 ? 1 : -1
   return Math.atan2((ty - inst.p.y) * inst.dir, (tx - inst.p.x) * inst.dir)
+}
+//
+// On its legs in sight (see FEEL_ENDS): its height and its tilt by the
+// ground under its ends and its middle.
+//
+function feelGround(inst, floor, dt) {
+  const reach = LEN * HALF * FEEL_ENDS
+  const right = groundAt(inst, floor, inst.x + reach)
+  const left = groundAt(inst, floor, inst.x - reach)
+  const mid = groundAt(inst, floor, inst.x)
+  const want = Math.min(mid, (left + right) * HALF) - BODY_UP
+  inst.y = Math.abs(want - inst.y) > LIFT_SNAP ? want : inst.y + (want - inst.y) * Math.min(1, LIFT_RATE * dt)
+  inst.tilt += (Math.atan2(right - left, reach * 2) - inst.tilt) * Math.min(1, TILT_RATE * dt)
+}
+function groundAt(inst, floor, x) {
+  return Rays.down(x, inst.y) ?? Habitat.walkY(floor, x)
+}
+//
+// Out of sight: on its floor's line, tilted as that runs.
+//
+function lieOnLine(inst, floor, dt) {
+  inst.y = Habitat.walkY(floor, inst.x) - BODY_UP
+  inst.tilt += (Math.atan(Habitat.slope(floor, inst.x)) - inst.tilt) * Math.min(1, TILT_RATE * dt)
 }
 //
 // Its body comes to the bend the ground under it asks for (rad: over 0
@@ -2197,12 +2254,20 @@ function crawlPoisoned(inst, dt) {
   inst.poisonFor += dt
   inst.state === STATE.ESCAPE && setState(inst, STATE.WALK)
   if (past < inst.poisonRun && inst.poisonFor < POISON_MOST && Math.abs(inst.goal - inst.x) > ARRIVE) return
+  dieOnBack(inst)
+}
+//
+// Turned over to die on its back for good (see POISON_RUN): it kicks,
+// dries and lies still.
+//
+function dieOnBack(inst) {
+  const flipped = inst.state === STATE.UPSIDE
   inst.poisoned = false
   inst.dying = true
   inst.into = -1
   inst.vx = 0
   inst.flipFor = Infinity
-  setState(inst, STATE.UPSIDE)
+  flipped || setState(inst, STATE.UPSIDE)
 }
 //
 // Dying on its back (see DRY_TIME): drying, browning, its kick dying away

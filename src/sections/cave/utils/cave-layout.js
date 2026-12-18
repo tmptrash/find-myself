@@ -466,7 +466,8 @@ export const PLATFORMS = [
 // each throwing what it seizes back the way that came: the
 // chamber's one on the crest of its slope under the prong's tip
 // (GUARD_EYE_X) guards the way into the corridor (`guard`: the side it
-// keeps — everything it seizes it throws over there, the hero too),
+// keeps — every animal it seizes it throws over there; the hero it
+// throws back the way he came, from either side),
 // never dozing, dropping whatever else it holds for him — he never slips
 // by it; the slug falling off
 // the prong's end onto its eye blinds it for good (`slug`); one on the

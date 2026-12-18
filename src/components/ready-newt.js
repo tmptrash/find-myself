@@ -26,7 +26,11 @@ import { CFG } from '../cfg.js'
 // but never under STEP_LEAST of full by him: wherever it runs on the
 // screen its feet are heard, only softer the farther off — and STEP_LOUD
 // times as loud as in the cave, on a bus of their own
-// (CaveSound.createDry, stopped by destroy).
+// (CaveSound.createDry, stopped by destroy). Given a scale (cfg.scale) it
+// is that many times bigger on the screen: it lives in a world of its own
+// px, the view shrunk by the scale (its ground with it), drawn scaled back
+// up — its feet still on the ground as drawn, its strides as long as its
+// body's grown.
 //
 const EDGE = 40
 const REST_EVERY = 6
@@ -53,14 +57,18 @@ const CALM = Object.freeze({ danger: false, dangerX: 0, rival: null, prey: null,
  * @param {Object} [cfg.sfx] - Sound instance (Sound.create) its footfalls are played on (none: never heard)
  * @param {() => boolean} [cfg.heard] - Whether it is seen now (its feet heard)
  * @param {() => {x: number, y: number}|null} [cfg.ear] - Where the hero is (view px), null while he is gone
+ * @param {number} [cfg.scale=1] - How many times bigger it is drawn than its own px
  * @returns {Object} Ready newt inst
  */
 export function create(cfg) {
   const { k } = cfg
+  const scale = cfg.scale ?? 1
+  const w = cfg.w / scale
+  const ground = scale === 1 ? cfg.ground : scaledGround(cfg.ground, scale)
   const x1 = EDGE
-  const x2 = cfg.w - EDGE
-  const last = cfg.ground.length - 1
-  const floor = Habitat.along(x1, x2, x => cfg.ground[Math.max(0, Math.min(last, Math.round(x)))])
+  const x2 = w - EDGE
+  const last = ground.length - 1
+  const floor = Habitat.along(x1, x2, x => ground[Math.max(0, Math.min(last, Math.round(x)))])
   const parts = EcoAtlas.bakeNewts(k)
   if (!parts) throw new Error('Could not load the newt sheet')
   const newt = Newt.create({ floor, x: x1 + Math.random() * (x2 - x1), parts, holes: [], bare: true })
@@ -70,7 +78,8 @@ export function create(cfg) {
     parts,
     newt,
     eco: { floors: [floor], time: 0, tremors: Sense.create() },
-    view: { left: 0, top: 0, right: cfg.w, bottom: cfg.h },
+    view: { left: 0, top: 0, right: w, bottom: cfg.h / scale },
+    scale,
     thinkAt: 0,
     since: 0,
     restIn: REST_EVERY + Math.random() * REST_EVERY_RANGE,
@@ -117,11 +126,20 @@ export function destroy(inst) {
 }
 
 /**
- * Draws the newt (in the view's own px: the scene tree's scale applies).
+ * Draws the newt (in the view's own px: the scene tree's scale applies),
+ * its own px scaled up to the view's (cfg.scale).
  * @param {Object} inst - Ready newt inst
  */
 export function onDraw(inst) {
-  Newt.onDraw(inst.newt, inst.k, inst.parts, inst.view)
+  const k = inst.k
+  if (inst.scale === 1) {
+    Newt.onDraw(inst.newt, k, inst.parts, inst.view)
+    return
+  }
+  k.pushTransform()
+  k.pushScale(k.vec2(inst.scale, inst.scale))
+  Newt.onDraw(inst.newt, k, inst.parts, inst.view)
+  k.popTransform()
 }
 
 /**
@@ -132,7 +150,7 @@ export function onDraw(inst) {
  * @returns {number} Y in the view's px
  */
 export function walkY(inst, x) {
-  return Habitat.walkY(inst.floor, x)
+  return Habitat.walkY(inst.floor, x / inst.scale) * inst.scale
 }
 
 /**
@@ -143,7 +161,7 @@ export function walkY(inst, x) {
  * @returns {number} Y in the view's px
  */
 export function topY(inst, x) {
-  return Habitat.topY(inst.floor, x)
+  return Habitat.topY(inst.floor, x / inst.scale) * inst.scale
 }
 //
 // Its thoughts, told of nothing (CALM); the next ones THINK s on.
@@ -156,13 +174,13 @@ function think(inst) {
 //
 // A footfall of its, as loud as the hero hears it where he stands (the
 // screen's middle while he is gone; STEP_LEAST at the least) and as fast
-// as it goes.
+// as it goes — the hero's place in its own px (he is as much bigger).
 //
 function playStep(inst) {
   const ear = inst.ear()
   const at = inst.hearAt
-  at.x = ear ? ear.x : (inst.view.left + inst.view.right) * HALF
-  at.y = ear ? ear.y : (inst.view.top + inst.view.bottom) * HALF
+  at.x = ear ? ear.x / inst.scale : (inst.view.left + inst.view.right) * HALF
+  at.y = ear ? ear.y / inst.scale : (inst.view.top + inst.view.bottom) * HALF
   CaveSound.playNewtStep(inst.steps, Math.max(STEP_LEAST, Hearing.nearOf(at, inst.newt.x, inst.newt.y, STEP_HEAR)) * STEP_LOUD, inst.newt.speed)
 }
 //
@@ -173,4 +191,14 @@ function rest(inst) {
   const time = REST + Math.random() * REST_RANGE
   Newt.rest(inst.newt, time)
   inst.restIn = time + REST_EVERY + Math.random() * REST_EVERY_RANGE
+}
+//
+// The view's ground (its Y in each of the view's columns) in the newt's own
+// px: the view shrunk by the scale.
+//
+function scaledGround(ground, scale) {
+  const last = ground.length - 1
+  const own = new Float32Array(Math.ceil(ground.length / scale))
+  for (let i = 0; i < own.length; i++) own[i] = ground[Math.min(last, Math.round(i * scale))] / scale
+  return own
 }

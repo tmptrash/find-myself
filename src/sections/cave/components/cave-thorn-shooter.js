@@ -36,13 +36,15 @@ import * as Foot from '../utils/cave-stalk-foot.js'
 // the way, each head jerks on after it and swings back. Then they rest
 // while new fangs grow out of their cups (REGROW s). A flying fang that
 // hits something (strike: the level says what it hit) bursts into
-// splinters of itself (SHARDS) — but one in a grasshopper (strike gives
-// it back: the fang stays in it, cave-hopper.js pierce) goes on with it as
-// it falls and lies; one that goes into the soil (isSolid) stays stuck
-// there for good (THORNS_KEPT of them a shooter at the most, the oldest
-// let go first); one past FLY_MOST px fades out over FADE s. Drawn live in
-// one polygon batch, just behind the hero (a fading fang in a pass of its
-// own).
+// splinters of itself (SHARDS) — but one in a grasshopper or a woodlouse
+// on its back (strike gives it back: the fang stays in it, cave-hopper.js
+// and cave-woodlouse.js pierce) goes on with it as it falls and lies, run
+// through it (its tip LODGE_PAST of its length on past its middle), for
+// as long as that lies dead or dying, then fades out over FADE s; one
+// that goes into the soil (isSolid) stays stuck there for good
+// (THORNS_KEPT of them a shooter at the most, the oldest let go first);
+// one past FLY_MOST px fades out over FADE s. Drawn live in one polygon
+// batch, just behind the hero (a fading fang in a pass of its own).
 // A fang that hits another of its group (its neck, its cup, an eye's
 // bulb: hitsPlant) bursts there and withers it, and down their root the
 // others with it WITHER_SPREAD s later: each dries up over WITHER s — its
@@ -52,19 +54,21 @@ import * as Foot from '../utils/cave-stalk-foot.js'
 //
 const Z = CFG.visual.zIndex.player - 0.5
 //
-// The stalk: SEGMENTS joints SEG_LEN px apart, W_BASE px wide at its foot,
-// W_TIP at its top (the cup's root), its contour CONTOUR_PAD px, its lit
-// line LIGHT_FRAC of it; its vein (STALK_VEIN: see cave-creature-paint.js
-// addStalkVein); leaflets (LEAFLETS: as the stalk-eye's) along its lower
-// part.
+// The stalk: SEGMENTS joints SEG_LEN px apart — short ones, so that its
+// bend, curled over into a hook, turns little at each (a smooth curve, no
+// corners in it) —, W_BASE px wide at its foot, W_TIP at its top (the
+// cup's root), its contour CONTOUR_PAD px, its lit line LIGHT_FRAC of it;
+// its vein (STALK_VEIN: see cave-creature-paint.js addStalkVein, its
+// wander `apart` rad a joint); leaflets (LEAFLETS: as the stalk-eye's)
+// along its lower part.
 //
-const SEGMENTS = 14
-const SEG_LEN = 20
+const SEGMENTS = 56
+const SEG_LEN = 5
 const W_BASE = 15
 const W_TIP = 11
 const CONTOUR_PAD = 2.4
 const LIGHT_FRAC = 0.35
-const STALK_VEIN = { w: 1.1, wave: 0.45, apart: 1.7 }
+const STALK_VEIN = { w: 1.1, wave: 0.45, apart: 0.425 }
 const LEAFLETS = { step: 16, len: 11, w: 0.62, from: 0.08, to: 0.5 }
 //
 // Its pose: from its foot straight up, leaning LEAN rad its aim's way,
@@ -105,7 +109,7 @@ const NECK_CURL = Array.from({ length: SEGMENTS + 1 }, (_, i) => Math.pow(i / SE
 const NECK_BOW = Array.from({ length: SEGMENTS + 1 }, (_, i) => Math.sin(Math.PI * i / SEGMENTS))
 const SWAY = 0.09
 const SWAY_SPEED = 1.3
-const SWAY_LAG = 0.4
+const SWAY_LAG = 0.1
 //
 // Waking, watching and shooting (see the header): what is about is kept
 // in AROUND_MOST slots. Aimed: its top heads within AIM_TOL rad of its
@@ -131,6 +135,15 @@ const PULL_EASE = 7
 const SNAP_STIFF = 140
 const SNAP_DAMP = 24
 const REGROW = 3.6
+//
+// A prey is never shot at twice at one spot (within STILL_R px of where
+// their last volley at it was shot, SHUN_FOR s back at the most): one it
+// changed nothing for — a woodlouse's ball wedged by a stone, flung and
+// rolling back into its dip, a newt dozing on, a fang never reaching it —
+// would be shot at there again and again, for good. Never the hero.
+//
+const STILL_R = 12
+const SHUN_FOR = 120
 //
 // The hero near it (within HURRY_R px of its foot): it hurries — its fang
 // grows back in REGROW_CLOSE s, its group draws back over READY_CLOSE s
@@ -177,8 +190,10 @@ const THORN_W = 0.3
 // shot up to THORN_SPEED_SPREAD of that faster or slower, and of one
 // volley each comes to its prey ARRIVE_GAP s or more after any other
 // (slowed for that, to THORN_SLOWEST of THORN_SPEED at the least) —,
-// straight; stuck for good (THORNS_KEPT a shooter at the most); FLY_MOST
-// px at the most, then fading out over FADE s.
+// straight; stuck for good (THORNS_KEPT a shooter at the most) — in a
+// body run through it, its tip LODGE_PAST of its length on past the
+// body's middle (strike says it hit already as its tip touches it);
+// FLY_MOST px at the most, then fading out over FADE s.
 // Its splinters: SHARDS of them, each SHARD_LEN..+RANGE px long (of its
 // width THORN_W), off from where it hit at SHARD_SPEED..+RANGE px/s every
 // way (and on along its flight by SHARD_ON of its speed), spinning up to
@@ -190,6 +205,7 @@ const THORN_SPEED_SPREAD = 0.25
 const ARRIVE_GAP = 0.18
 const THORN_SLOWEST = 0.55
 const THORNS_KEPT = 60
+const LODGE_PAST = 0.45
 const FADE = 0.8
 const FLY_MOST = 1200
 const SHARDS = 9
@@ -431,6 +447,7 @@ export function link(list) {
  * @param {number} dt - Frame time (s)
  */
 export function onUpdateGroup(group, dt) {
+  group.clock += dt
   pickPrey(group)
   const hurry = group.members.some(isClose)
   if (group.t >= 0) {
@@ -474,12 +491,13 @@ export function dryness(inst) {
   return Math.max(0, inst.dry)
 }
 function newGroup(members) {
-  return { members, t: -1, ready: READY, prey: null, arrivals: [] }
+  return { members, t: -1, ready: READY, prey: null, arrivals: [], clock: 0, shots: new WeakMap() }
 }
 //
 // The group's prey (see the header): the hero if any of them may shoot at
 // him, else the one it had while one of them still may, else the nearest
-// any of them may shoot at; null: none.
+// any of them may shoot at — never one where it was shot at before (see
+// STILL_R); null: none.
 //
 function pickPrey(group) {
   let best = null
@@ -488,7 +506,7 @@ function pickPrey(group) {
   group.members.forEach(inst => {
     for (let i = 0; i < inst.aroundN; i++) {
       const at = inst.around[i]
-      if (!mayAimAt(inst, at)) continue
+      if (!mayAimAt(inst, at) || wasShotThere(group, at)) continue
       at.hero && (hero = at)
       at.who === group.prey && (kept = at)
       best = !best || at.d < best.d ? at : best
@@ -526,6 +544,36 @@ function heroPast(inst) {
 }
 function isClose(inst) {
   return inst.close
+}
+//
+// Where its volley goes now, kept as what it shoots at was last shot at
+// (see STILL_R; never the hero).
+//
+function noteShot(group) {
+  const at = aboutOf(group, group.prey)
+  if (!at || at.hero) return
+  const shot = group.shots.get(at.who) ?? { x: 0, y: 0, at: 0 }
+  shot.x = at.x
+  shot.y = at.y
+  shot.at = group.clock
+  group.shots.set(at.who, shot)
+}
+//
+// Whether what is about at `at` was last shot at there (see STILL_R).
+//
+function wasShotThere(group, at) {
+  const shot = at.hero ? null : group.shots.get(at.who)
+  return Boolean(shot) && group.clock - shot.at <= SHUN_FOR && Math.hypot(at.x - shot.x, at.y - shot.y) <= STILL_R
+}
+//
+// What is about any of the group as `who`; null: not about any of them.
+//
+function aboutOf(group, who) {
+  if (!who) return null
+  for (const inst of group.members) {
+    for (let i = 0; i < inst.aroundN; i++) if (inst.around[i].who === who) return inst.around[i]
+  }
+  return null
 }
 //
 // Whether it may shoot at its group's prey now (where that is written to
@@ -676,6 +724,7 @@ function isGrown(inst) {
 function volley(group) {
   group.t = -1
   group.arrivals.length = 0
+  noteShot(group)
   group.members.forEach(inst => {
     inst.readyT >= 0 && shoot(inst, group.arrivals)
     inst.readyT = -1
@@ -697,7 +746,7 @@ function shoot(inst, arrivals) {
   arrivals.sort(byTime)
   const a = Math.atan2(t.y - tip.y, t.x + t.vx * far / speed - tip.x)
   const on = CUP_LEN * THORN_IN * inst.scale + THORN_LEN * inst.scale
-  inst.thorns.push({ x: tip.x + Math.cos(a) * on, y: tip.y + Math.sin(a) * on, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, speed, a, flown: 0, stuck: -1, fade: 1, gone: false, carrier: null, dx: 0, dy: 0 })
+  inst.thorns.push({ x: tip.x + Math.cos(a) * on, y: tip.y + Math.sin(a) * on, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, speed, a, flown: 0, stuck: -1, fade: 1, gone: false, carrier: null, loose: false, dx: 0, dy: 0 })
   keepFew(inst)
   inst.grow = 0
   inst.recoil = SNAP
@@ -733,18 +782,21 @@ function byTime(a, b) {
   return a - b
 }
 //
-// A fang on its way, straight on (its tip leading), till it hits something (it bursts: shatter — in a
-// grasshopper it stays: lodge), goes into the soil (stuck there for good)
-// or has flown too far (fading out).
+// A fang on its way, straight on (its tip leading), till it hits something
+// (it bursts: shatter — in a grasshopper or a woodlouse on its back it
+// stays: lodge, carried along while that lies dead or dying, then let
+// go to fade out), goes into the soil (stuck there for good) or has flown
+// too far (fading out).
 //
 function fly(inst, thorn, dt) {
-  if (thorn.carrier) {
+  if (thorn.carrier && isCarried(thorn.carrier)) {
     thorn.x = thorn.carrier.x + thorn.dx
     thorn.y = thorn.carrier.y + thorn.dy
     return
   }
+  thorn.carrier && (thorn.carrier = null, thorn.loose = true)
   if (thorn.stuck >= 0) {
-    if (thorn.flown <= FLY_MOST) return
+    if (thorn.flown <= FLY_MOST && !thorn.loose) return
     thorn.stuck += dt
     thorn.fade = 1 - thorn.stuck / FADE
     thorn.gone = thorn.fade <= 0
@@ -754,7 +806,7 @@ function fly(inst, thorn, dt) {
   thorn.y += thorn.vy * dt
   thorn.flown += thorn.speed * dt
   const hit = inst.strike(thorn.x, thorn.y)
-  if (hit && typeof hit === 'object') return lodge(thorn, hit)
+  if (hit && typeof hit === 'object') return lodge(inst, thorn, hit)
   if (hit) return shatter(inst, thorn)
   const plant = plantHit(inst, thorn, dt)
   if (plant) {
@@ -769,14 +821,26 @@ function fly(inst, thorn, dt) {
   thorn.flown > FLY_MOST && (thorn.stuck = 0)
 }
 //
-// A fang gone into what strike gave back (a grasshopper): it stays in it
-// where it went in, carried along with it from then on.
+// A fang gone into what strike gave back (a grasshopper, a woodlouse on
+// its back): it stays in it run through it — its tip on along its flight
+// till LODGE_PAST of its length past the body's middle (never back) —,
+// carried along with it from then on.
 //
-function lodge(thorn, carrier) {
+function lodge(inst, thorn, carrier) {
+  const c = Math.cos(thorn.a)
+  const s = Math.sin(thorn.a)
+  const on = Math.max(0, (carrier.x - thorn.x) * c + (carrier.y - thorn.y) * s + THORN_LEN * inst.scale * LODGE_PAST)
   thorn.carrier = carrier
-  thorn.dx = thorn.x - carrier.x
-  thorn.dy = thorn.y - carrier.y
+  thorn.dx = thorn.x + c * on - carrier.x
+  thorn.dy = thorn.y + s * on - carrier.y
   thorn.stuck = 0
+}
+//
+// Whether a fang's carrier still holds it: dead or dying, and still in the
+// world (a grasshopper come alive again, a woodlouse eaten, let it go).
+//
+function isCarried(carrier) {
+  return Boolean(carrier.dead || carrier.dying) && carrier.live !== false
 }
 //
 // The fangs left stuck (in the soil, in a grasshopper) no more than

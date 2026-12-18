@@ -55,7 +55,7 @@ import * as Foot from '../utils/cave-stalk-foot.js'
 // stalk drawn back from any coil, it stands quite still for good so,
 // nothing of it moving (`still`).
 //
-const Z = CFG.visual.zIndex.player - 0.5
+export const Z_EYE = CFG.visual.zIndex.player - 0.5
 const Z_OVER = CFG.visual.zIndex.player + 0.6
 const WATCH_REACH = 800
 const TENSE_FAR = 600
@@ -1677,7 +1677,7 @@ function addSurge(inst) {
 // Its own two draw layers: the plant (Z) and what lies over prey (Z_OVER).
 //
 function addLayers(inst) {
-  inst.k.add([inst.k.z(Z), { draw: () => onDraw(inst) }])
+  inst.k.add([inst.k.z(Z_EYE), { draw: () => onDraw(inst) }])
   inst.k.add([inst.k.z(Z_OVER), { draw: () => onDrawOver(inst) }])
 }
 //

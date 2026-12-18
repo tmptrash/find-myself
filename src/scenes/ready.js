@@ -399,6 +399,16 @@ const HERO_N_SPRITE_SIZE = 96
 const HERO_WATCH_GAP_X = 40
 const HERO_CHAR_WIDTH = 30
 //
+// On a phone or a tablet the hero and the newt are drawn
+// READY_CREATURE_SCALE times their own size on this screen (they looked
+// small beside the eye; at their own size, as in the levels, on a
+// desktop: creatureScale, set as the scene starts): the hero scaled
+// about the ground under him, his steps and pace grown with him (his feet
+// never slide); the newt in a world of its own px (ReadyNewt cfg.scale).
+//
+const READY_CREATURE_SCALE = 1.5
+let creatureScale = 1
+//
 // Height of the hero's eyes in its 96 px sprite (the watch aims from there).
 //
 const HERO_EYE_CANVAS_Y = 28
@@ -531,6 +541,7 @@ let VIEW_H = CFG.visual.screen.height
  * @param {Object} k - Kaplay inst
  */
 function recomputeReadyLayout(k) {
+  creatureScale = isTouchDevice() ? READY_CREATURE_SCALE : 1
   const shortScale = k.height() < READY_COMPACT_MAX_H ? k.height() / READY_VIEW_H : 1
   VIEW_SCALE = Math.min(shortScale, k.width() / READY_VIEW_MIN_W, 1)
   VIEW_W = Math.round(k.width() / VIEW_SCALE)
@@ -735,10 +746,10 @@ export function sceneReady(k) {
     // The blind newt darting to and fro over the moss and the stones on the
     // ground (it never bites the hero), the hero walking that ground too.
     //
-    const newt = ReadyNewt.create({ k, w: VIEW_W, h: VIEW_H, ground, sfx: sound, heard: () => spiderState.departureFade > NEWT_SEEN, ear: () => (hero.heroGone ? null : { x: hero.heroX, y: hero.heroY }) })
+    const newt = ReadyNewt.create({ k, w: VIEW_W, h: VIEW_H, ground, scale: creatureScale, sfx: sound, heard: () => spiderState.departureFade > NEWT_SEEN, ear: () => resolveReadyEyeLookTarget(hero) })
     entry.stopNewt = () => ReadyNewt.destroy(newt)
     hero.walkY = x => ReadyNewt.walkY(newt, x)
-    hero.groundAt = x => ReadyNewt.topY(newt, x)
+    hero.groundAt = x => heroGroundAt(hero, newt, x)
     standOnGround(hero)
     k.add([k.pos(0, 0), k.z(Z_NEWT), {
       update() { ReadyNewt.onUpdate(newt, k.dt()) },
@@ -1534,7 +1545,7 @@ function onDrawIllustration(k, readyEyeState) {
 //
 function resolveReadyEyeLookTarget(hero) {
   if (!hero || hero.heroGone) return null
-  return { x: hero.heroX, y: hero.heroY }
+  return { x: hero.heroX, y: heroViewY(hero, hero.heroY) }
 }
 //
 // Lone hero state — starts on the ground line right of the eye, watching it.
@@ -1544,7 +1555,7 @@ function createReadyHero(k) {
     heroLegs: createRunLegs(k),
     heroStandLegs: createStandLegs(k),
     heroPhase: 'watch',
-    heroX: LIFE_X + LIFE_WIDTH + HERO_WATCH_GAP_X + HERO_CHAR_WIDTH / 2,
+    heroX: LIFE_X + LIFE_WIDTH + HERO_WATCH_GAP_X + HERO_CHAR_WIDTH * creatureScale / 2,
     heroY: HERO_N_GROUND_CENTER_Y,
     heroRunFrame: 0,
     heroRunTimer: 0,
@@ -1813,7 +1824,7 @@ function updateHeroN(spider, state, sound, dt) {
   }
   if (spider.heroPhase === 'run') {
     spider.heroRunTimer += dt
-    spider.heroX += HERO_N_RUN_SPEED * dt
+    spider.heroX += HERO_N_RUN_SPEED * creatureScale * dt
     //
     // Cycle the run animation frames while the burst lasts.
     //
@@ -1852,7 +1863,7 @@ function updateHeroN(spider, state, sound, dt) {
     return
   }
   if (spider.heroPhase === 'finalWalk') {
-    spider.heroX += HERO_N_RUN_SPEED * dt
+    spider.heroX += HERO_N_RUN_SPEED * creatureScale * dt
     spider.heroFrameTimer += dt
     if (spider.heroFrameTimer >= HERO_N_RUN_FRAME_TIME) {
       spider.heroFrameTimer = 0
@@ -1860,7 +1871,7 @@ function updateHeroN(spider, state, sound, dt) {
       spider.heroRunFrame % (HERO_N_RUN_FRAME_COUNT / 2) === 0 &&
         Sound.playStepSound(sound, HERO_N_STEP_SOUND_LEVEL)
     }
-    spider.heroX >= VIEW_W + HERO_N_SPRITE_SIZE * 0.5 && (spider.heroGone = true)
+    spider.heroX >= VIEW_W + HERO_N_SPRITE_SIZE * creatureScale * HALF_SHARE && (spider.heroGone = true)
     return
   }
 }
@@ -1886,10 +1897,24 @@ function startHeroNBurst(spider) {
 }
 //
 // Draws the lone hero on live legs: running, else its baked idle frame for
-// the current phase (eyes and all) standing on them.
+// the current phase (eyes and all) standing on them — creatureScale
+// times its size about the ground under it (heroGroundAt: its feet still on
+// the ground as drawn).
 //
 function drawTitleHero(k, spider) {
   if (spider.heroGone) return
+  const pivot = k.vec2(spider.heroX, spider.heroY + HERO_FEET_OFFSET_Y)
+  k.pushTransform()
+  k.pushTranslate(pivot)
+  k.pushScale(k.vec2(creatureScale, creatureScale))
+  k.pushTranslate(k.vec2(-pivot.x, -pivot.y))
+  drawTitleHeroPose(k, spider)
+  k.popTransform()
+}
+//
+// The hero in the phase's pose, in his own px (drawTitleHero scales him).
+//
+function drawTitleHeroPose(k, spider) {
   const phase = spider.heroPhase
   if (phase === 'run' || phase === 'finalWalk' || phase === 'lookLeft') {
     drawTitleRunner(k, spider)
@@ -1938,9 +1963,27 @@ function heroFrameName(spider) {
 //
 function heroWatchSpriteName(spider) {
   const dx = LIFE_X + LIFE_WIDTH / 2 - spider.heroX
-  const dy = LIFE_Y + LIFE_HEIGHT / 2 - (spider.heroY - HERO_N_SPRITE_SIZE / 2 + HERO_EYE_CANVAS_Y)
+  const dy = LIFE_Y + LIFE_HEIGHT / 2 - heroViewY(spider, spider.heroY - HERO_N_SPRITE_SIZE / 2 + HERO_EYE_CANVAS_Y)
   const len = Math.hypot(dx, dy) || 1
   return heroLookSpriteName(HERO_SPRITE_PREFIX, dx / len, dy / len)
+}
+//
+// Where a height on the hero's sprite (its own px about the ground under
+// it) is drawn on the screen, he being creatureScale times bigger.
+//
+function heroViewY(spider, y) {
+  const ground = spider.heroY + HERO_FEET_OFFSET_Y
+  return ground + (y - ground) * creatureScale
+}
+//
+// The ground's top under a foot of the hero, X and Y in his own px about
+// the ground under him (as drawTitleHero scales him): the screen's ground
+// there, brought into those px.
+//
+function heroGroundAt(spider, newt, x) {
+  const ground = spider.heroY + HERO_FEET_OFFSET_Y
+  const y = ReadyNewt.topY(newt, spider.heroX + (x - spider.heroX) * creatureScale)
+  return ground + (y - ground) / creatureScale
 }
 //
 // The ready screen has been drawn (SHOWN_FRAMES on): the loader's bar runs

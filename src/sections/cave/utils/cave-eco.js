@@ -228,6 +228,12 @@ const FIGHT_BLOOD = 7
 //
 const HERO_NEAR = 110
 //
+// The hero coming down on a newt's body startles it (Newt.startle): then
+// it turns on him BITE_BACK of the time (while he may be bitten), else it
+// runs; turned on him, it goes for him on its floor near or far (angry).
+//
+const BITE_BACK = 0.5
+//
 // The newts' pen's newt hears the hero running or jumping by its pen
 // (a step or a landing of his on its floor within PEN_HEAR px of the
 // pen's ends, or in it): for PEN_ALARM s after that it is called as by
@@ -374,6 +380,7 @@ const HALF = 0.5
  * @param {Array<Object>} cfg.runners - The cave's runners (they feed on its litter)
  * @param {{x1: number, y1: number, x2: number, y2: number}|null} [cfg.stakes] - The box the stakes stand in (Stakes.span): the woodlice reaching into it are drawn by onDrawAmongStakes, not onDraw
  * @param {(x: number, y: number) => void} [cfg.onFight] - A newt has bitten another one there
+ * @param {(x: number, y: number) => void} [cfg.onHiss] - A newt facing another off has hissed there
  * @param {(x: number, y: number, fromX: number) => void} [cfg.onBiteHero] - A newt has bitten the hero there (he dies), coming at him from fromX (its neck's world X)
  * @param {(x: number, y: number, strength: number) => void} [cfg.onCrunch] - A newt's jaws crunch a runner, or a piece of a woodlouse, there (1: the bite, the piece torn off; less: a chew)
  * @param {(x: number, y: number, speed: number) => void} [cfg.onThud] - A woodlouse in sight (and shown) falling has hit the ground there at `speed` px/s
@@ -440,6 +447,7 @@ export function create(cfg) {
     held: { xs: new Float32Array(HELD_SPINE), ys: new Float32Array(HELD_SPINE), girth: new Float32Array(HELD_SPINE).fill(1), woundX: 0, woundY: 0, wound: { pts: [], pool: [], idx: [], teeth: [], share: -1, rim: getRGB(cfg.k, E.colors.bloodDark), core: getRGB(cfg.k, E.colors.flesh) } },
     blood: Blood.create(),
     onFight: cfg.onFight ?? null,
+    onHiss: cfg.onHiss ?? null,
     onStep: cfg.onStep ?? null,
     onBiteHero: cfg.onBiteHero ?? null,
     biter: null,
@@ -745,7 +753,8 @@ export function bitten(inst, prey, x, y) {
 /**
  * The hero has come down on something: the ground shakes with it; a
  * hard landing throws the woodlice walking right by it on their backs,
- * and any landing makes those a little farther off curl up.
+ * and any landing makes those a little farther off curl up; a landing on
+ * a newt's body startles it (see BITE_BACK).
  * @param {Object} inst - The world
  * @param {number} x - World X of his feet
  * @param {number} y - World Y of his feet
@@ -757,6 +766,10 @@ export function heroLanded(inst, x, y, on, air) {
   Sense.shake(inst.tremors, inst.time, x, y, floor, Math.min(1, LAND + LAND_AIR * air), Sense.SRC.HERO)
   alarmPen(inst, x, floor)
   if (floor < 0) return
+  for (let i = 0; i < inst.newts.length && inst.shown.blindNewt; i++) {
+    const newt = inst.newts[i]
+    newt.live && newt.floor === floor && touchesHero(inst, newt) && Newt.startle(newt, x, huntsHero(inst) && Math.random() < BITE_BACK)
+  }
   for (let i = 0; i < inst.lice.length; i++) {
     const louse = inst.lice[i]
     const d = Math.abs(louse.x - x)
@@ -1651,7 +1664,8 @@ function take(inst, now) {
 //
 // What lies in the burrows' ways this frame: a way with a woodlouse in it
 // is shut for a newt (choked; chokeS: the deepest such woodlouse's
-// middle, px along it), and a woodlouse goes no deeper down a way than
+// middle, px along it, chokeTop the topmost one's — a newt may lie over
+// it, cave-newt.js), and a woodlouse goes no deeper down a way than
 // the newt lying in that burrow leaves it room (room: px along it,
 // Newt.roomIn).
 //
@@ -1662,6 +1676,7 @@ function markBurrows(inst) {
     const newt = hole.lodge.who
     hole.choked = false
     hole.chokeS = 0
+    hole.chokeTop = Infinity
     hole.room = newt?.live ? Newt.roomIn(newt, i) : Infinity
   }
   for (let i = 0; i < inst.lice.length; i++) {
@@ -1670,6 +1685,7 @@ function markBurrows(inst) {
     const hole = holes[louse.den]
     hole.choked = true
     hole.chokeS = Math.max(hole.chokeS, louse.denS)
+    hole.chokeTop = Math.min(hole.chokeTop, louse.denS)
   }
 }
 //
@@ -1992,6 +2008,7 @@ function runNewt(inst, newt, dt) {
   newt.chase && chaseRunner(inst, newt)
   Newt.chewed(newt) && Newt.holding(newt) && inst.onCrunch?.(newt.x, newt.y, CHEW_CRUNCH)
   seen && inst.shown.blindNewt && Newt.heardStep(newt, inst.time) && inst.onStep?.(newt.x, newt.y, newt.speed)
+  Newt.hisses(newt) && seen && inst.shown.blindNewt && inst.onHiss?.(newt.x, newt.y)
 }
 //
 // A newt's nose has come onto the hero it hunts (checked every frame, not
@@ -2138,6 +2155,17 @@ function heroOnIt(inst, newt, told) {
   return true
 }
 //
+// A newt turned on the hero over a start (Newt.isAngry): he is its prey
+// on its floor, near or far, while he may be bitten. Whether it goes for
+// him.
+//
+function angry(inst, newt, told) {
+  if (!Newt.isAngry(newt) || !huntsHero(inst) || inst.hero.floor !== newt.floor) return false
+  told.contact = true
+  tellHero(inst, newt, told)
+  return true
+}
+//
 // The hero close by a newt out of a pen (within HERO_NEAR px of it, on
 // its floor) — keeping still or not: it turns on him. Whether he is near
 // it and it heeds him.
@@ -2197,7 +2225,7 @@ function feelFor(inst, newt, told) {
   const flipped = flippedNear(inst, newt)
   if (flipped) return goForFlipped(inst, newt, told, flipped)
   if (told.call && huntsHero(inst)) return guardAgainst(inst, newt, told)
-  heroOnIt(inst, newt, told) || heroNear(inst, newt, told)
+  angry(inst, newt, told) || heroOnIt(inst, newt, told) || heroNear(inst, newt, told)
   for (let i = 0; i < inst.lice.length; i++) {
     const louse = inst.lice[i]
     if (!inst.shown.louse || !Woodlouse.isAbout(louse)) continue
@@ -2432,6 +2460,7 @@ function goesOver(newt, louse) {
 // goes over (Newt.climbing).
 //
 function ballsOffNewts(inst) {
+  for (let i = 0; i < inst.lice.length; i++) inst.lice[i].byNewt = 0
   if (!inst.shown.louse || !inst.shown.blindNewt) return
   for (let i = 0; i < inst.lice.length; i++) {
     const louse = inst.lice[i]
@@ -2455,6 +2484,7 @@ function offNewt(newt, louse) {
   }
   if (!side) return
   Woodlouse.shove(louse, to - louse.x)
+  louse.byNewt = side
   side > 0 ? (louse.restL = true) : (louse.restR = true)
   louse.vx * side < 0 && (louse.vx = Math.abs(louse.vx) > BALL_BOUNCE_FROM ? -louse.vx * BALL_BOUNCE : 0)
 }
@@ -2551,7 +2581,9 @@ function byX(a, b) {
 //
 // Which balls of the row cannot give way to the left, and which to the
 // right (Woodlouse stuckL / stuckR): one held fast (Woodlouse.isFast),
-// one with the hero or a wall on that side — and, on along the row, every
+// one with the hero, a newt's body (byNewt: set by ballsOffNewts the
+// frame before — parted back into the newt, shoved out of it again, a
+// row by a newt shook for good) or a wall on that side — and, on along the row, every
 // ball lying against one that cannot (jamL / jamR: jammed by the row
 // beyond it; the hero's push leaves such a ball be, cave-woodlouse.js).
 //
@@ -2560,13 +2592,13 @@ function markStuck(row) {
     const ball = row[i]
     const fast = Woodlouse.isFast(ball)
     ball.jamL = isJammedBy(row, i, -1)
-    ball.stuckL = fast || ball.byHero > 0 || ball.atWall < 0 || ball.jamL
+    ball.stuckL = fast || ball.byHero > 0 || ball.byNewt > 0 || ball.atWall < 0 || ball.jamL
   }
   for (let i = row.length - 1; i >= 0; i--) {
     const ball = row[i]
     const fast = Woodlouse.isFast(ball)
     ball.jamR = isJammedBy(row, i, 1)
-    ball.stuckR = fast || ball.byHero < 0 || ball.atWall > 0 || ball.jamR
+    ball.stuckR = fast || ball.byHero < 0 || ball.byNewt < 0 || ball.atWall > 0 || ball.jamR
   }
 }
 //

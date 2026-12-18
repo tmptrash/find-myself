@@ -265,6 +265,17 @@ const NEWT_STEP_GRAIN_SHARE = 0.35
 // WITHER_GROAN_SHARE as loud); WITHER_GAIN loud by the hero.
 //
 const WITHER_GAIN = 0.22
+//
+// A newt hissing at another (playHiss): white noise through a band
+// gliding down from HISS_FROM to HISS_TO Hz (Q HISS_Q), swelling in over
+// HISS_ATTACK s and dying out by HISS_TIME s; HISS_GAIN loud by the hero.
+//
+const HISS_FROM = 4200
+const HISS_TO = 3100
+const HISS_Q = 1.4
+const HISS_ATTACK = 0.07
+const HISS_TIME = 0.6
+const HISS_GAIN = 0.16
 const WITHER_TIME = 1.6
 const WITHER_SIGH_FROM = 2600
 const WITHER_SIGH_TO = 650
@@ -1042,6 +1053,16 @@ export function playWither(inst, near) {
   sweep(inst, inst.white, at, 'bandpass', WITHER_SIGH_FROM, WITHER_SIGH_TO, WITHER_SIGH_Q, WITHER_SIGH_ATTACK, WITHER_TIME, gain * WITHER_SIGH_SHARE)
   crackle(inst, at, WITHER_CRACKS, WITHER_TIME, WITHER_CRACK_BAND, WITHER_CRACK_RANGE, WITHER_CRACK_TIME, gain)
   padTone(inst, at, WITHER_GROAN_FROM, WITHER_GROAN_TO, WITHER_GROAN_ATTACK, WITHER_TIME, gain * WITHER_GROAN_SHARE)
+}
+
+/**
+ * A newt hissing at another one facing it off (see HISS_GAIN).
+ * @param {Object} inst - Cave sound instance
+ * @param {number} near - 1 by the hero, falling off with distance
+ */
+export function playHiss(inst, near) {
+  if (!ready(inst) || near <= 0) return
+  sweep(inst, inst.white, inst.ctx.currentTime, 'bandpass', HISS_FROM, HISS_TO, HISS_Q, HISS_ATTACK, HISS_TIME, HISS_GAIN * near)
 }
 
 /**

@@ -85,11 +85,13 @@ import { CAVE_CFG } from '../cfg.js'
 //   as the eye reaches and its own LENGTH more: shunned): no burrow or
 //   way out of one there, its roams stopped short of there, and no prey
 //   there (not even a woodlouse on its back) draws it back in;
-// - another newt it knows of near by: now and then (FIGHT_CHANCE, once
-//   it has been at peace PEACE..+RANGE s) it goes for it (HUNT px/s) —
-//   cave-eco.js settles the bite once its mouth is on the other's body —,
+// - another newt it knows of near by (once it has been at peace
+//   PEACE..+RANGE s): the two face each other off, hissing (see HISS_MIN),
+//   then part — both running off from one another, or one of them, the
+//   other staying — or now and then go for each other (HUNT px/s) —
+//   cave-eco.js settles the bite once a mouth is on the other's body —,
 //   and after the bite the two of them run off from one another for
-//   SCATTER s; let be, it leaves the other be for LET_BE s;
+//   SCATTER s;
 // - hungry (its energy under HUNGRY) with prey it knows of: it hunts (HUNT px/s) —
 //   and bites what it has reached (cave-eco.js says what the bite took);
 //   then it eats, still, for EAT s per worth of the meal; a woodlouse on
@@ -146,10 +148,13 @@ import { CAVE_CFG } from '../cfg.js'
 // clear of the mouth — a mouth the hero stands over it waits under
 // (MOUTH_WAIT px down) until he is gone. A woodlouse lying in a way
 // (a ball rolled in over it, or one gone down to sleep: hole.choked,
-// cave-eco.js) shuts that way for it: it goes out by another mouth whose
-// way is clear, and with none it lies waiting in the chamber till a
-// woodlouse has crawled out by itself; one in its way as it comes up it
-// waits under (CHOKE_GAP px under its middle). A woodlouse going down
+// cave-eco.js) shuts that way for it above it: it goes out by another
+// mouth whose way is clear, and with none it lies waiting in the chamber
+// till a woodlouse has crawled out by itself; one in its way as it comes
+// up it waits under (CHOKE_GAP px under its middle). One lying deeper
+// down than its whole length (the topmost one's middle CHOKE_GAP px
+// under where it would lie: roomAbove) it goes in over and lies there,
+// over it. A woodlouse going down
 // its burrow stops short of it (roomIn): over its tail in its own way
 // (and goes not in at all while it turns round or comes up that way),
 // CHAMBER_KEEP px short of the chamber in the others while it lies there.
@@ -448,6 +453,18 @@ const FEAR = 4
 //
 const STUNG = 2.5
 const STUNG_RUSH = 1.6
+//
+// The hero come down on its body (startle): it starts — stops dead, its
+// head flung up STARTLE_LIFT px and easing down — for STARTLE s, then
+// either turns on him (ANGRY s it goes for him, cave-eco.js) or runs from
+// where he came down, STARTLE_RUN px off at the least, and minds him not
+// while it runs (SHY s: his touch does not stop it fleeing).
+//
+const STARTLE = 0.6
+const STARTLE_LIFT = 12
+const ANGRY = 6
+const STARTLE_RUN = 260
+const SHY = 3
 const SHUN = 20
 const HIDE = 9
 const HIDE_RANGE = 9
@@ -457,10 +474,28 @@ const WANDER_OFF = 0.12
 const PEN_HIDE = 0.5
 const PEN_SLEEP = 3
 const PEN_SLEEP_RANGE = 6
-const FIGHT_CHANCE = 0.5
 const PEACE = 18
 const PEACE_RANGE = 22
-const LET_BE = 10
+//
+// Two newts meeting face each other off (faceUp): stopped where they
+// are, their heads up HISS_LIFT px (eased at HISS_EASE a second), each
+// hissing every HISS_EVERY..+RANGE s, for HISS_MIN..HISS_MOST s — one
+// time for both, drawn by the one that began it, and one way of parting
+// (PART_ODDS: the shares of PART's ways; the other takes it mirrored).
+// One the other does not face off back within HISS_JOIN s, or that has
+// gone more than HISS_GONE px off, it leaves be.
+//
+const HISS_MIN = 1.5
+const HISS_MOST = 7
+const HISS_LIFT = 14
+const HISS_EASE = 6
+const HISS_EVERY = 0.9
+const HISS_EVERY_RANGE = 0.6
+const HISS_JOIN = 0.5
+const HISS_GONE = 220
+const PART = { APART: 'apart', I_RUN: 'iRun', IT_RUNS: 'itRuns', FIGHT: 'fight' }
+const PART_ODDS = [[PART.APART, 0.4], [PART.I_RUN, 0.25], [PART.IT_RUNS, 0.25], [PART.FIGHT, 0.1]]
+const PART_MIRROR = { [PART.APART]: PART.APART, [PART.I_RUN]: PART.IT_RUNS, [PART.IT_RUNS]: PART.I_RUN, [PART.FIGHT]: PART.FIGHT }
 const SCATTER = 2.5
 const CORNER = 70
 const CLOSE = 30
@@ -727,6 +762,18 @@ export function create(cfg) {
     shunFor: 0,
     stungFor: 0,
     quickFor: 0,
+    startleFor: 0,
+    hissFor: 0,
+    hissWith: null,
+    hissPart: null,
+    hissIn: 0,
+    hissAge: 0,
+    hissUp: 0,
+    hissed: false,
+    startleX: 0,
+    startleBite: false,
+    angryFor: 0,
+    shyFor: 0,
     rival: null,
     peaceAt: PEACE + Math.random() * PEACE_RANGE,
     goal: cfg.x,
@@ -839,13 +886,17 @@ export function think(inst, dt, told, eco) {
   inst.shunFor = Math.max(0, inst.shunFor - dt)
   const prey = Boolean(told.prey) && !isShunned(inst, told.preyX)
   const easy = told.easy && prey
-  inst.fear = told.danger ? FEAR : told.contact || easy ? 0 : Math.max(0, inst.fear - dt)
+  inst.hissUp += ((inst.hissFor > 0 ? 1 : 0) - inst.hissUp) * Math.min(1, dt * HISS_EASE)
+  inst.shyFor = Math.max(0, inst.shyFor - dt)
+  inst.angryFor = Math.max(0, inst.angryFor - dt)
+  inst.fear = told.danger ? FEAR : (told.contact || easy) && inst.shyFor <= 0 ? 0 : Math.max(0, inst.fear - dt)
   inst.fearX = told.danger ? told.dangerX : inst.fearX
   inst.stungFor = Math.max(0, inst.stungFor - dt)
   inst.quickFor = Math.max(0, inst.quickFor - dt)
   inst.aim.on = false
   inst.rush = easy
   if (inst.fall.on || inst.coiled) return
+  if (inst.startleFor > 0) return startled(inst, dt, eco)
   if (inst.state === STATE.HIDING && inst.den >= 0) return inDen(inst, told, eco)
   if (inst.run >= 0) return onWall(inst, dt, eco)
   inst.wade = inWater(inst, eco.floors[inst.floor])
@@ -853,7 +904,9 @@ export function think(inst, dt, told, eco) {
   if (inst.passing && inst.into >= 0 && !isTaken(inst, inst.into) && !easy) return
   if (inst.fear > 0) return flee(inst, inst.fearX, eco.floors[inst.floor])
   if (inst.state === STATE.HIDING && !easy) return
-  if (told.rival && !easy && eco.time >= inst.peaceAt && fightOrLetBe(inst, told.rival, eco)) return
+  if (inst.hissFor > 0) return faceOff(inst, dt, eco)
+  if (told.rival && inst.state === STATE.FIGHT) return goFor(inst, told.rival)
+  if (told.rival && !easy && eco.time >= inst.peaceAt) return faceUp(inst, told.rival)
   inst.state === STATE.FIGHT && setState(inst, STATE.ROAM)
   if (inst.state === STATE.EAT && inst.t < inst.waitFor) return
   const hungry = isHungry(inst)
@@ -1239,6 +1292,42 @@ export function scare(inst, fromX, eco, reach, runFrom = fromX) {
   inst.shunFor = SHUN
   const free = !inst.coiled && inst.den < 0 && inst.run < 0 && !inst.fall.on && !inst.passing
   free && flee(inst, runFrom, eco.floors[inst.floor])
+}
+
+/**
+ * The hero has come down on its body (see STARTLE): it starts, then turns
+ * on him (`bite`) or runs.
+ * @param {Object} inst - Newt
+ * @param {number} fromX - World X where he came down
+ * @param {boolean} bite - It turns on him once over its start (else it runs)
+ */
+export function startle(inst, fromX, bite) {
+  if (inst.den >= 0 || inst.coiled || inst.run >= 0 || inst.fall.on || inst.startleFor > 0) return
+  inst.startleFor = STARTLE
+  inst.startleX = fromX
+  inst.startleBite = bite
+  inst.goal = inst.x
+  inst.pause = STARTLE
+}
+
+/**
+ * Whether it has just hissed at another newt (see HISS_MIN): told once.
+ * @param {Object} inst - Newt
+ * @returns {boolean}
+ */
+export function hisses(inst) {
+  const hissed = inst.hissed
+  inst.hissed = false
+  return hissed
+}
+
+/**
+ * Whether it goes for the hero now, over a start (see ANGRY).
+ * @param {Object} inst - Newt
+ * @returns {boolean}
+ */
+export function isAngry(inst) {
+  return inst.angryFor > 0
 }
 
 /**
@@ -1735,20 +1824,58 @@ function awayFrom(inst, dangerX) {
   return inst.dir
 }
 //
-// Another newt near by: going for it already, it keeps on; else now and
-// then it goes for it — and else it lets it be for a while. Whether it
-// is going for it now.
+// Going for another newt (after a face-off: see PART): on at it.
 //
-function fightOrLetBe(inst, rival, eco) {
-  if (inst.state !== STATE.FIGHT && Math.random() >= FIGHT_CHANCE) {
-    inst.peaceAt = eco.time + LET_BE
-    return false
-  }
+function goFor(inst, rival) {
   inst.rival = rival
   inst.goal = rival.x
   inst.into = -1
   inst.state === STATE.FIGHT || bolt(inst, STATE.FIGHT)
-  return true
+}
+//
+// Another newt near by, at peace with it no more: a face-off (see
+// HISS_MIN) — begun by the other already, it takes the other's time and
+// way of parting (mirrored); else it draws them.
+//
+function faceUp(inst, rival) {
+  const joins = rival.hissWith === inst && rival.hissFor > 0
+  inst.hissFor = joins ? rival.hissFor : HISS_MIN + Math.random() * (HISS_MOST - HISS_MIN)
+  inst.hissPart = joins ? PART_MIRROR[rival.hissPart] : drawPart()
+  inst.hissWith = rival
+  inst.hissIn = 0
+  inst.hissAge = 0
+  inst.into = -1
+  inst.goal = inst.x
+}
+function drawPart() {
+  let left = Math.random()
+  for (const [part, share] of PART_ODDS) {
+    left -= share
+    if (left < 0) return part
+  }
+  return PART.APART
+}
+//
+// Facing another newt off (see HISS_MIN): stopped, hissing now and then
+// (`hissed`: heard by the world) — then parting as drawn.
+//
+function faceOff(inst, dt, eco) {
+  const rival = inst.hissWith
+  inst.hissAge += dt
+  const alone = !rival?.live || (rival.hissWith !== inst && inst.hissAge > HISS_JOIN) || Math.abs(rival.x - inst.x) > HISS_GONE
+  alone && (inst.hissPart = PART.IT_RUNS, inst.hissFor = 0)
+  inst.hissFor -= dt
+  inst.goal = inst.x
+  inst.hissIn -= dt
+  inst.hissIn <= 0 && (inst.hissed = true, inst.hissIn = HISS_EVERY + Math.random() * HISS_EVERY_RANGE)
+  if (inst.hissFor > 0) return
+  inst.hissWith = null
+  inst.hissFor = 0
+  if (!rival?.live || inst.hissPart === PART.IT_RUNS) {
+    inst.peaceAt = eco.time + PEACE + Math.random() * PEACE_RANGE
+    return
+  }
+  inst.hissPart === PART.FIGHT ? goFor(inst, rival) : scatter(inst, rival.x, eco)
 }
 //
 // Off at once, whatever pause it was in: into a state that will not wait.
@@ -1834,7 +1961,7 @@ function inDen(inst, told, eco) {
 function comeOutAt(inst, x, eco) {
   if (inst.stage !== DEN.REST) return
   const hole = inst.holes[inst.den]
-  const open = (hole.mates ?? [inst.den]).filter(i => i === inst.den ? !hole.choked : isOpen(inst.holes[i]) && inst.holes[i].side !== hole.side)
+  const open = (hole.mates ?? [inst.den]).filter(i => i === inst.den ? chokeOver(inst, hole) < 0 : isOpen(inst.holes[i]) && inst.holes[i].side !== hole.side)
   if (!open.length) return
   inst.exitTo = open.reduce((best, i) => (Math.abs(inst.holes[i].x - x) < Math.abs(inst.holes[best].x - x) ? i : best))
   inst.emergeAt = eco.time
@@ -1847,6 +1974,20 @@ function comeOutAt(inst, x, eco) {
 function hungryInDen(inst, eco) {
   if (!isHungry(inst) || inst.fear > 0 || inst.stage !== DEN.REST) return
   inst.emergeAt = Math.min(inst.emergeAt, Math.max(eco.time, inst.restAt + DEN_HUNGRY_STAY))
+}
+//
+// Over its start (see STARTLE): it goes for the hero, or runs from where
+// he came down.
+//
+function startled(inst, dt, eco) {
+  inst.startleFor -= dt
+  if (inst.startleFor > 0) return
+  if (inst.startleBite) {
+    inst.angryFor = ANGRY
+    return
+  }
+  inst.shyFor = SHY
+  scare(inst, inst.startleX, eco, STARTLE_RUN)
 }
 //
 // Sated, to the nearest free burrow on its floor; false when there is
@@ -1891,7 +2032,22 @@ function nearestHole(inst, side) {
 }
 function isTaken(inst, hole) {
   const at = inst.holes[hole]
-  return at.blocked || at.choked || (Boolean(at.lodge.who) && at.lodge.who !== inst)
+  return at.blocked || roomAbove(at) < LENGTH || (Boolean(at.lodge.who) && at.lodge.who !== inst)
+}
+//
+// How far down a burrow's way it may lie (see CHOKE_GAP): to its chamber,
+// or over the topmost woodlouse lying in it.
+//
+function roomAbove(hole) {
+  return hole.choked ? Math.min(hole.den.len, hole.chokeTop - CHOKE_GAP) : hole.den.len
+}
+//
+// Whether a woodlouse lies in its own way above it (between it and the
+// mouth), and where (px down the way; -1: none).
+//
+function chokeOver(inst, hole) {
+  if (!hole.choked || hole.chokeTop >= inst.denS) return -1
+  return hole.chokeS < inst.denS ? hole.chokeS : hole.chokeTop
 }
 //
 // X kept on its own side of the guarding stalk-eye (BAR_KEEP px short of
@@ -2886,11 +3042,12 @@ function burrow(inst, dt, eco, floor) {
   const pace = inst.rush && inst.stage === DEN.IN ? DEN_RUSH : DEN_CRAWL
   inst.speed = inst.stage === DEN.REST ? 0 : pace
   if (inst.stage === DEN.IN) {
-    const s = Math.min(hole.den.len, inst.denS + pace * dt)
+    const end = Math.max(inst.denS, roomAbove(hole))
+    const s = Math.min(end, inst.denS + pace * dt)
     inst.dist += s - inst.denS
     inst.denS = s
     inst.dir = hole.side
-    const rested = s >= hole.den.len
+    const rested = s >= end
     rested && reachChamber(inst, eco, hole)
     inst.stage = rested ? DEN.REST : DEN.IN
   } else if (inst.stage === DEN.REST) {
@@ -2899,7 +3056,8 @@ function burrow(inst, dt, eco, floor) {
     swingOn(inst, dt)
     inst.turn.on || leave(inst, floor, hole)
   } else {
-    const s = Math.min(inst.denS, Math.max(hole.blocked ? MOUTH_WAIT : 0, hole.choked ? hole.chokeS + CHOKE_GAP : 0, inst.denS - pace * dt))
+    const over = chokeOver(inst, hole)
+    const s = Math.min(inst.denS, Math.max(hole.blocked ? MOUTH_WAIT : 0, over >= 0 ? over + CHOKE_GAP : 0, inst.denS - pace * dt))
     inst.speed = s < inst.denS ? pace : 0
     inst.dist += inst.denS - s
     inst.denS = s
@@ -2925,6 +3083,13 @@ function isOpen(hole) {
   return !hole.blocked && !hole.choked
 }
 //
+// Its own way open to come up by: no hero over its mouth, no woodlouse
+// above it in it (one under it is no matter).
+//
+function isOwnOpen(inst, hole) {
+  return !hole.blocked && chokeOver(inst, hole) < 0
+}
+//
 // Its time in the burrow is up: out at the mouth it made up its mind for
 // (picked again if that is shut now; with every way shut, it waits) —
 // another's, whose way comes into the chamber from the other side, it
@@ -2932,7 +3097,7 @@ function isOpen(hole) {
 // in the chamber first.
 //
 function emerge(inst, floor, hole) {
-  const kept = inst.exitTo >= 0 && isOpen(inst.holes[inst.exitTo]) && (inst.holes[inst.exitTo].mates ?? []).includes(inst.den)
+  const kept = inst.exitTo >= 0 && (inst.exitTo === inst.den ? isOwnOpen(inst, hole) : isOpen(inst.holes[inst.exitTo])) && (inst.holes[inst.exitTo].mates ?? []).includes(inst.den)
   const exit = kept ? inst.exitTo : exitOf(inst, hole)
   if (exit === NO_EXIT) return
   if (exit === inst.den) return turnInChamber(inst, hole)
@@ -2949,8 +3114,8 @@ function emerge(inst, floor, hole) {
 //
 function exitOf(inst, hole) {
   const others = (hole.mates ?? []).filter(i => i !== inst.den && inst.holes[i].side !== hole.side && isOpen(inst.holes[i]) && !isShunned(inst, inst.holes[i].x))
-  if (!others.length) return hole.choked ? NO_EXIT : inst.den
-  if (isOpen(hole) && Math.random() >= EXIT_OTHER) return inst.den
+  if (!others.length) return chokeOver(inst, hole) >= 0 ? NO_EXIT : inst.den
+  if (isOwnOpen(inst, hole) && Math.random() >= EXIT_OTHER) return inst.den
   return others[Math.floor(Math.random() * others.length)]
 }
 //
@@ -3195,7 +3360,7 @@ function onPast(inst, i, den, v, z, over, n) {
 //
 function lay(inst, floor, seen, dt = 0) {
   const head = SPINE - 1
-  const look = (inst.mouthful.left > 0 ? -CHEW_NOD * Math.sin(Math.PI * (1 - inst.mouthful.chewIn / CHEW_TIME)) : idleLook(inst) + inst.aimLift) + PULL_LIFT * inst.pull
+  const look = (inst.mouthful.left > 0 ? -CHEW_NOD * Math.sin(Math.PI * (1 - inst.mouthful.chewIn / CHEW_TIME)) : idleLook(inst) + inst.aimLift) + PULL_LIFT * inst.pull + STARTLE_LIFT * Math.max(0, inst.startleFor) / STARTLE + HISS_LIFT * inst.hissUp
   follow(inst)
   narrowAlong(inst)
   let mouth = null

@@ -52,6 +52,13 @@ const STEP_MAX = 0.22
 const SLACK = 0.02
 const PLANTED = 1
 const URGENT = 0.92
+//
+// A foot's drawn tip (its shin's or its hand's rounded end) stands TIP_PAD
+// px past its joint: a foot is set that much higher over the ground, so
+// none of it shows under the soil's edge, nor under a stone or a plant
+// standing in front of it.
+//
+const TIP_PAD = 2
 
 /**
  * Creates a set of legs (all feet under their hips once placed).
@@ -148,14 +155,14 @@ function restY(inst, pose, i, lead) {
   return inst.hy[i] + pose.fy * (lead + long * (pose.reach ?? 0)) + pose.fx * pose.side * long * (pose.drop ?? DROP)
 }
 //
-// Where a foot set at (x, y) comes down: `sole` px over the ground its
-// ray finds under that spot (a bare floor's own top: where a foot is put),
-// else right there.
+// Where a foot set at (x, y) comes down: `sole` px (and TIP_PAD) over the
+// ground its ray finds under that spot (a bare floor's own top: where a
+// foot is put), else right there.
 //
 function groundY(inst, pose, i, x, y) {
   if (!pose.rays) return y
   const ground = pose.floor ? Habitat.topY(pose.floor, x) : Rays.down(x, inst.hy[i])
-  return (ground ?? y + inst.sole) - inst.sole
+  return ground === null || ground === undefined ? y : ground - inst.sole - TIP_PAD
 }
 //
 // A planted foot: left too far behind (and its neighbours down) it starts

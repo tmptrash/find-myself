@@ -10,7 +10,8 @@ import puppeteer from 'puppeteer'
 //
 // A picture's is a WebP of it — what the game never cuts out of it
 // wiped (`erase` boxes, or all but the `keep` boxes), a painted checker
-// background (`checker`) turned into transparency, cropped to what is
+// background (`checker`) turned into transparency (with the bits of it a
+// shape's contour shuts in, each by a point in it: `holes`), cropped to what is
 // left of it (PAD px round), scaled down to `scale` of its size (the
 // most the game draws it at, with room: measured on a 4K screen too,
 // where the menu and the ready screen draw the forest larger) and saved
@@ -158,7 +159,7 @@ const PICTURES = [
   { src: 'forest/tunnel.png', scale: 0.4 },
   { src: 'forest/water_flower.png', scale: 0.2 },
   { src: 'hero.png', scale: 1, quality: NEAR_LOSSLESS },
-  { src: 'title.png', scale: 0.5 }
+  { src: 'title.png', scale: 0.5, checker: true, holes: [[617, 382], [800, 382], [1372, 381], [1700, 383], [1712, 212]] }
 ]
 
 const ONLY = process.argv.slice(2)
@@ -217,6 +218,7 @@ function jobOf(pic) {
     erase: pic.erase ?? [],
     keep: pic.keep ?? null,
     checker: pic.checker ? CHECKER : null,
+    holes: pic.holes ?? [],
     pad: PAD,
     halve: HALVE
   }
@@ -308,7 +310,7 @@ async function compactPicture(job) {
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   ctx.drawImage(img, 0, 0)
   const image = ctx.getImageData(0, 0, w, h)
-  job.checker && clearChecker(image, job.checker)
+  job.checker && clearChecker(image, job.checker, job.holes)
   job.erase.forEach(box => clearBox(image, box))
   job.keep && keepOnly(image, job.keep)
   ctx.putImageData(image, 0, 0)
@@ -320,12 +322,14 @@ async function compactPicture(job) {
 //
 // A painted checker background cleared: every checker-like pixel (light,
 // colourless) reachable from the picture's edge (what lies inside a
-// shape's contour stays, as the game's own keying leaves it).
+// shape's contour stays, as the game's own keying leaves it) or from a
+// point of `holes` (x, y: background shut in by a contour — a letter's
+// counter).
 //
-function clearChecker(image, key) {
+function clearChecker(image, key, holes) {
   const { width: w, height: h, data } = image
   const seen = new Uint8Array(w * h)
-  const queue = []
+  const queue = holes.map(([x, y]) => y * w + x)
   for (let x = 0; x < w; x++) queue.push(x, (h - 1) * w + x)
   for (let y = 0; y < h; y++) queue.push(y * w, y * w + w - 1)
   while (queue.length) {

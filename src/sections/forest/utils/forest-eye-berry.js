@@ -1,23 +1,13 @@
 import * as PolyBatch from '../../../utils/poly-batch.js'
 import { getRGB } from '../../../utils/helper.js'
 import { FOREST_PAL } from './forest-palette.js'
+import { FOREST_SUN_LIT_OFFSET_X, FOREST_SUN_LIT_OFFSET_Y, FOREST_EYE_LIT_FRAC } from './forest-eye-light.js'
 //
 // Shared look of the island eye-flower and the stalk-eyes on the right:
 // white eye-berries with a shaded underside and a dark pupil on red,
-// contoured stalks with a lit line.
+// contoured stalks with a lit line (where the sun lights a berry:
+// forest-eye-light.js).
 //
-//
-// Sun from the upper-left — shaded disc at centre, lit face up-left (berries,
-// loader eye, canopy apples).
-//
-export const FOREST_SUN_LIT_OFFSET_X = -0.14
-export const FOREST_SUN_LIT_OFFSET_Y = -0.22
-export const FOREST_SUN_LIT_FRAC = 0.86
-//
-// An eye's lit face stays inside its white (its offset plus its radius
-// never past the rim), so no light spills onto the dark contour.
-//
-export const FOREST_EYE_LIT_FRAC = Math.min(FOREST_SUN_LIT_FRAC, 1 - Math.hypot(FOREST_SUN_LIT_OFFSET_X, FOREST_SUN_LIT_OFFSET_Y))
 //
 // Blink lid (same shape as the boot loader eye): arc bulge as a fraction of
 // the berry radius, overhang past the ring, strip column count.

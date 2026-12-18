@@ -625,6 +625,14 @@ The same patch gives every whole image bigger than 1/16 of a 2048² texture page
 
 Kaplay keeps one packer per texture filter, each with its own 2048² pages (16 MB a page). The patch makes a packer's first page only when a picture is packed onto it, so a level whose smooth (`filter: 'linear'`) sprites are all `singular: true` carries no page for them. Give a level's small smooth sprites and its narrow leftover tiles `singular: true`: packed, five small cave sprites kept a whole page alive, and the terrain's bottom row another. A picture that is mostly empty (the stalk-eyes' roots across the whole cave) is baked as an atlas of its inked cells, not as one world-sized texture.
 
+### Loader off the page's thread
+
+The loader's stalk-eye is drawn on a canvas by a worker (`src/utils/loader-worker.js`, started by `boot-loader.js`): a level bakes in long tasks with no frame of the page's own for seconds, and the eye goes on swaying, looking about and growing through them. Its stage (`loader-stage.js`: the eye, how far its stalk has grown) is the same code on both sides — till the worker's first frame is drawn, in a browser with no `transferControlToOffscreen` or no frames in a worker, and after a worker that failed, the page draws the eye itself with it.
+
+- **Nothing the worker imports may touch the page** (`window`, `document`) as it loads: `helper.js` adds key listeners at its top, so the eyes take their shared data from modules with no imports (`forest-eye-light.js`, `cave-leaf-look.js`). A new import into `loader-stage.js`, the two loader eyes or `loader-ink.js` is checked the same way.
+- **The loader's canvases are not the game's.** Code that means the game's canvas asks for `BootLoader.GAME_CANVASES`, never for every `canvas` of the page.
+- **Check a change** by blocking the page's thread under a shown loader for a few seconds with the screen recorded (CDP screencast): the stalk must grow through the block. Also check it with `transferControlToOffscreen` deleted and with a `Worker` that fires `onerror`.
+
 ### Bake cache between visits (OPFS)
 
 A level's (or a scene's) bakes and the data worked out with them are kept in the browser's private file store and taken from there on the next visit (`src/utils/bake-cache.js`). Each has its own folder (scope): the cave `Layout.BAKE_SCOPE`, the ready screen `'ready'`, the menu `'menu'`. A scene's screen-sized bakes carry the screen's size in their names. The menu also takes the cave's world from the cave's folder and keeps there what it works out of it first. Measured: menu → cave 3.1 s on a first visit, about 1.0 s on the next; the menu by its link 4.9 → 2.5 s, ready 1.25 → 0.95 s.

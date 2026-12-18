@@ -1,10 +1,11 @@
+import * as Ink from '../../../utils/loader-ink.js'
 import * as Motion from '../../../utils/loader-eye-motion.js'
-import { FOREST_SUN_LIT_OFFSET_X, FOREST_SUN_LIT_OFFSET_Y, FOREST_EYE_LIT_FRAC } from '../../forest/utils/forest-eye-berry.js'
+import { FOREST_SUN_LIT_OFFSET_X, FOREST_SUN_LIT_OFFSET_Y, FOREST_EYE_LIT_FRAC } from '../../forest/utils/forest-eye-light.js'
 import { CAVE_CFG } from '../cfg.js'
 import { BULB_EYE, upperEdge, lowerEdge, halfHeight } from './cave-bulb-eye.js'
-import { LEAF_LOOK } from './cave-creature-paint.js'
+import { LEAF_LOOK } from './cave-leaf-look.js'
 //
-// The loader's eye for the cave (boot-loader.js draws it while a cave level
+// The loader's eye for the cave (loader-stage.js draws it while a cave level
 // loads): the cave's stalk-eye (cave-stalk-eye.js) lying on its side, calm,
 // as the level draws it — a rose stalk tapering from its root to the eye,
 // contoured, with a lit line and an ochre vein along it, round little
@@ -12,10 +13,11 @@ import { LEAF_LOOK } from './cave-creature-paint.js'
 // (tufts on its back, its lit top), open over
 // its whole head, behind lids that shut from above (cave-bulb-eye.js). The
 // stalk grows with the loading progress; it sways, the eye looks about
-// and blinks (loader-eye-motion.js). SVG units are CSS px.
+// and blinks (loader-eye-motion.js). Drawn on a 2D canvas, in units of
+// its picture (VIEW: CSS px at full size) — off the page's thread too
+// (loader-worker.js), so nothing of the page is used here.
 //
 const C = CAVE_CFG.creature
-const SVG_NS = 'http://www.w3.org/2000/svg'
 //
 // The picture: VIEW_W × VIEW_H; the stalk's root at ROOT_X on the middle
 // line, its widths W_BASE → W_TIP (with CONTOUR more for its outline), its
@@ -25,7 +27,6 @@ const SVG_NS = 'http://www.w3.org/2000/svg'
 //
 const VIEW_W = 360
 const VIEW_H = 110
-const MAX_VMIN = 62
 const ROOT_X = 24
 const MID_Y = VIEW_H / 2
 const W_BASE = 11
@@ -86,166 +87,101 @@ const LID_PAD = 2
 const LID_RIM = 1.2
 const STALK_MAX_LEN = VIEW_W - ROOT_X - BULB_R - EYE_CONTOUR
 const LEAF_OUTLINE = LEAF_LOOK.shape.slice(1)
-const RAD_TO_DEG = 180 / Math.PI
 const FULL = 100
 const HALF = 0.5
 
 /**
- * Where its stalk's root lies in its picture (a CSS transform-origin):
- * what it sways about while the page is too busy to draw it (boot-loader.js
- * STALL_SWAY).
+ * Its picture: `w` × `h` units, and where its stalk's root lies in it
+ * (`rootOrigin`, a CSS transform-origin: what it sways about while the
+ * page is too busy to draw it — boot-loader.js STALL_SWAY).
  */
-export const ROOT_ORIGIN = `${ROOT_X / VIEW_W * FULL}% ${HALF * FULL}%`
+export const VIEW = { w: VIEW_W, h: VIEW_H, rootOrigin: `${ROOT_X / VIEW_W * FULL}% ${HALF * FULL}%` }
 
 /**
- * Builds the cave's loader eye.
- * @param {string} id - The SVG's element id (its clips and mask are named after it)
- * @returns {Object} Eye instance (its `svg` goes into the loader panel)
+ * Creates the cave's loader eye.
+ * @returns {Object} Eye instance: its sway's time (s), its pupil's and lids' motion, its bulb's tufts (kept paths)
  */
-export function create(id) {
-  const svg = svgEl('svg', { id, width: VIEW_W, height: VIEW_H, viewBox: `0 0 ${VIEW_W} ${VIEW_H}` })
-  svg.style.overflow = 'visible'
-  svg.style.width = `min(${VIEW_W}px, ${MAX_VMIN}vmin)`
-  svg.style.height = 'auto'
-  const ids = { ball: `${id}-ball`, upper: `${id}-upper` }
-  const inst = {
-    svg,
-    ids,
-    time: 0,
-    motion: Motion.create(EYE_R * LOOK_FRAC),
-    stalkContour: svgEl('path', { fill: C.contour }),
-    stalk: svgEl('path', { fill: C.stem }),
-    stalkLight: svgEl('path', { fill: C.stemLight }),
-    vein: svgEl('path', { fill: 'none', stroke: C.stalkVein, 'stroke-width': VEIN_W, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }),
-    leaves: leafInks(C.leaf, C.leafLight),
-    eye: svgEl('g', {}),
-    tufts: svgEl('g', {}),
-    bulbContour: svgEl('circle', { r: BULB_R + EYE_CONTOUR, fill: C.contour }),
-    bulb: svgEl('circle', { r: BULB_R, fill: C.bulb }),
-    bulbLit: svgEl('circle', { r: BULB_R * BULB_EYE.lit, fill: C.bulbLight }),
-    irisOuter: svgEl('circle', { r: EYE_R * PUPIL_FRAC * IRIS_FRAC, fill: C.irisOuter }),
-    irisInner: svgEl('circle', { r: EYE_R * PUPIL_FRAC * IRIS_FRAC * BULB_EYE.irisInner, fill: C.irisInner }),
-    pupil: svgEl('circle', { r: EYE_R * PUPIL_FRAC, fill: C.pupil }),
-    glint: svgEl('circle', { r: EYE_R * PUPIL_FRAC * GLINT_R, fill: C.glint }),
-    upperLid: svgEl('path', { fill: C.bulb }),
-    upperClip: svgEl('path', {}),
-    upperLit: svgEl('circle', { r: BULB_R * BULB_EYE.lit, fill: C.bulbLight, 'clip-path': `url(#${ids.upper})` }),
-    lowerLid: svgEl('path', { fill: C.bulb }),
-    rims: [rimInk(C.contour, LID_RIM + EYE_CONTOUR), rimInk(C.lidRim, LID_RIM), rimInk(C.contour, LID_RIM + EYE_CONTOUR), rimInk(C.lidRim, LID_RIM)]
-  }
-  const layers = [inst.stalkContour, inst.stalk, inst.stalkLight, inst.vein, ...inst.leaves.nodes, inst.eye]
-  layers.forEach(node => svg.appendChild(node))
-  buildEye(inst)
-  return inst
+export function create() {
+  return { time: 0, motion: Motion.create(EYE_R * LOOK_FRAC), tufts: tuftPaths() }
 }
 
 /**
- * Redraws the eye: the stalk grown to the shown progress, swaying, its
+ * Draws the eye: the stalk grown to the shown progress, swaying, its
  * leaves on it, the eye at its tip looking about and blinking.
  * @param {Object} inst - Eye instance
+ * @param {CanvasRenderingContext2D|OffscreenCanvasRenderingContext2D} ctx - Canvas context, set to the picture's units
  * @param {number} dt - Seconds since the last frame
  * @param {number} pct - Shown progress (0..100)
  */
-export function onDraw(inst, dt, pct) {
+export function onDraw(inst, ctx, dt, pct) {
   inst.time += dt
   const close = Motion.onUpdate(inst.motion, dt)
   const pts = stalkPoints(inst, ROOT_X + STALK_MAX_LEN * pct / FULL)
-  inst.stalkContour.setAttribute('d', ribbonPath(pts, CONTOUR, 1, 0))
-  inst.stalk.setAttribute('d', ribbonPath(pts, 0, 1, 0))
-  inst.stalkLight.setAttribute('d', ribbonPath(pts, 0, LIGHT_FRAC, LIGHT_UP))
-  inst.vein.setAttribute('d', veinPath(pts))
-  drawLeaflets(inst, pts)
+  Ink.fillPath(ctx, ribbonPath(pts, CONTOUR, 1, 0), C.contour)
+  Ink.fillPath(ctx, ribbonPath(pts, 0, 1, 0), C.stem)
+  Ink.fillPath(ctx, ribbonPath(pts, 0, LIGHT_FRAC, LIGHT_UP), C.stemLight)
+  Ink.strokePath(ctx, veinPath(pts), C.stalkVein, VEIN_W)
+  drawLeafInks(ctx, leafletPaths(pts))
   const tip = pts[pts.length - 1]
-  inst.eye.setAttribute('transform', `translate(${tip.x.toFixed(1)} ${tip.y.toFixed(1)})`)
-  drawEye(inst, close)
+  ctx.save()
+  ctx.translate(tip.x, tip.y)
+  drawEye(inst, ctx, close)
+  ctx.restore()
 }
 //
-// The eye's parts, its ball's middle at the group's origin: the tufts and
-// the bulb, the ball (contour, shaded white, lit face) under its iris,
-// pupil and glint, the lids over it (the upper one lit where the bulb's
-// lit top lies on it), the lids' rims; the clip to the ball, the upper
-// lid's clip.
+// The bulb's tufts, laid heading straight back (+x; turned the way the
+// bulb's back is, each frame): contours, bodies, lit midribs, kept as
+// paths.
 //
-function buildEye(inst) {
-  const g = inst.eye
-  const R = EYE_R + EYE_CONTOUR
-  const defs = svgEl('defs', {})
-  const ballClip = svgEl('clipPath', { id: inst.ids.ball })
-  ballClip.appendChild(svgEl('circle', { r: R }))
-  const upperClip = svgEl('clipPath', { id: inst.ids.upper })
-  upperClip.appendChild(inst.upperClip)
-  defs.appendChild(ballClip)
-  defs.appendChild(upperClip)
-  g.appendChild(defs)
-  buildTufts(inst.tufts)
-  const lids = svgEl('g', { 'clip-path': `url(#${inst.ids.ball})` })
-  const lidParts = [inst.upperLid, inst.upperLit, inst.lowerLid]
-  lidParts.forEach(node => lids.appendChild(node))
-  const rims = svgEl('g', { 'clip-path': `url(#${inst.ids.ball})` })
-  inst.rims.forEach(node => rims.appendChild(node))
-  const parts = [
-    inst.tufts,
-    inst.bulbContour,
-    inst.bulb,
-    inst.bulbLit,
-    svgEl('circle', { r: R, fill: C.contour }),
-    svgEl('circle', { r: EYE_R, fill: C.scleraShade }),
-    svgEl('circle', { cx: EYE_R * FOREST_SUN_LIT_OFFSET_X, cy: EYE_R * FOREST_SUN_LIT_OFFSET_Y, r: EYE_R * FOREST_EYE_LIT_FRAC, fill: C.sclera }),
-    inst.irisOuter,
-    inst.irisInner,
-    inst.pupil,
-    inst.glint,
-    lids,
-    rims
-  ]
-  parts.forEach(node => g.appendChild(node))
-}
-//
-// The bulb's tufts, drawn heading straight back (+x; turned the way the
-// bulb's back is, each frame): contours, bodies, lit midribs.
-//
-function buildTufts(g) {
-  const inks = leafInks(C.leaf, C.leafLight)
+function tuftPaths() {
   const root = BULB_R * BULB_EYE.tuftRoot
   const d = { contour: '', body: '', rib: '' }
   for (const tuft of BULB_EYE.tufts) {
     const len = EYE_R * tuft.len
     addLeaf(d, Math.cos(tuft.a) * root, Math.sin(tuft.a) * root, tuft.a, len, len * BULB_EYE.tuftW)
   }
-  setLeafInks(inks, d)
-  inks.nodes.forEach(node => g.appendChild(node))
+  return { contour: new Path2D(d.contour), body: new Path2D(d.body), rib: new Path2D(d.rib) }
 }
 //
-// The bulb (set back behind the ball, away from where the pupil looks;
-// looking nowhere, toward the stalk) with its tufts, the
-// pupil's parts, the lids as far shut as `close`.
+// The eye, its ball's middle at the origin: the bulb (set back behind the
+// ball, away from where the pupil looks; looking nowhere, toward the
+// stalk) with its tufts and its lit top, the ball (contour, shaded white,
+// lit face) under its iris, pupil and glint, the lids over it as far shut
+// as `close`.
 //
-function drawEye(inst, close) {
+function drawEye(inst, ctx, close) {
   const m = inst.motion
   const look = Math.hypot(m.pupilX, m.pupilY)
   const bx = look > 0 ? -m.pupilX / look : -1
   const by = look > 0 ? -m.pupilY / look : 0
   const cx = bx * EYE_R * BULB_EYE.back
   const cy = by * EYE_R * BULB_EYE.back
-  const litX = cx - BULB_R * BULB_EYE.litAt * HALF
-  const litY = cy - BULB_R * BULB_EYE.litAt
-  inst.tufts.setAttribute('transform', `translate(${cx.toFixed(2)} ${cy.toFixed(2)}) rotate(${(Math.atan2(by, bx) * RAD_TO_DEG).toFixed(1)})`)
-  setCenter(inst.bulbContour, cx, cy)
-  setCenter(inst.bulb, cx, cy)
-  setCenter(inst.bulbLit, litX, litY)
-  setCenter(inst.upperLit, litX, litY)
-  setCenter(inst.irisOuter, m.pupilX, m.pupilY)
-  setCenter(inst.irisInner, m.pupilX, m.pupilY)
-  setCenter(inst.pupil, m.pupilX, m.pupilY)
-  setCenter(inst.glint, m.pupilX + EYE_R * PUPIL_FRAC * GLINT_X, m.pupilY + EYE_R * PUPIL_FRAC * GLINT_Y)
-  drawLids(inst, close)
+  const lit = { x: cx - BULB_R * BULB_EYE.litAt * HALF, y: cy - BULB_R * BULB_EYE.litAt, r: BULB_R * BULB_EYE.lit }
+  const iris = EYE_R * PUPIL_FRAC * IRIS_FRAC
+  ctx.save()
+  ctx.translate(cx, cy)
+  ctx.rotate(Math.atan2(by, bx))
+  drawLeafInks(ctx, inst.tufts)
+  ctx.restore()
+  Ink.disc(ctx, cx, cy, BULB_R + EYE_CONTOUR, C.contour)
+  Ink.disc(ctx, cx, cy, BULB_R, C.bulb)
+  Ink.disc(ctx, lit.x, lit.y, lit.r, C.bulbLight)
+  Ink.disc(ctx, 0, 0, EYE_R + EYE_CONTOUR, C.contour)
+  Ink.disc(ctx, 0, 0, EYE_R, C.scleraShade)
+  Ink.disc(ctx, EYE_R * FOREST_SUN_LIT_OFFSET_X, EYE_R * FOREST_SUN_LIT_OFFSET_Y, EYE_R * FOREST_EYE_LIT_FRAC, C.sclera)
+  Ink.disc(ctx, m.pupilX, m.pupilY, iris, C.irisOuter)
+  Ink.disc(ctx, m.pupilX, m.pupilY, iris * BULB_EYE.irisInner, C.irisInner)
+  Ink.disc(ctx, m.pupilX, m.pupilY, EYE_R * PUPIL_FRAC, C.pupil)
+  Ink.disc(ctx, m.pupilX + EYE_R * PUPIL_FRAC * GLINT_X, m.pupilY + EYE_R * PUPIL_FRAC * GLINT_Y, EYE_R * PUPIL_FRAC * GLINT_R, C.glint)
+  drawLids(ctx, close, lit)
 }
 //
-// The lids as far shut as `close` (see cave-bulb-eye.js): the upper one
-// from over the ball down to its edge, the lower one from its edge down,
-// each edge's rim where it lies on the ball.
+// The lids as far shut as `close` (see cave-bulb-eye.js), kept on the
+// ball: the upper one from over the ball down to its edge — lit where the
+// bulb's lit top (`lit`) lies on it —, the lower one from its edge down,
+// each edge's rim where it lies on the ball (contoured).
 //
-function drawLids(inst, close) {
+function drawLids(ctx, close, lit) {
   const R = EYE_R + EYE_CONTOUR
   const P = R + LID_PAD
   let upper = ''
@@ -265,18 +201,20 @@ function drawLids(inst, close) {
     up >= -h && up <= h && (upperRim += `${upperRim ? ' L' : 'M'}${x} ${up.toFixed(2)}`)
     lo >= -h && lo <= h && (lowerRim += `${lowerRim ? ' L' : 'M'}${x} ${lo.toFixed(2)}`)
   }
-  const upperD = `M${-P} ${-P} L${P} ${-P}${upper} Z`
-  inst.upperLid.setAttribute('d', upperD)
-  inst.upperClip.setAttribute('d', upperD)
-  inst.lowerLid.setAttribute('d', `M${-P} ${P} L${P} ${P}${lower} Z`)
-  const rims = [lowerRim, lowerRim, upperRim, upperRim]
-  inst.rims.forEach((node, i) => node.setAttribute('d', rims[i]))
-}
-//
-// A lid rim's ink: a round-ended stroke.
-//
-function rimInk(stroke, width) {
-  return svgEl('path', { fill: 'none', stroke, 'stroke-width': width, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })
+  const upperLid = new Path2D(`M${-P} ${-P} L${P} ${-P}${upper} Z`)
+  ctx.save()
+  Ink.clipDisc(ctx, 0, 0, R)
+  Ink.fillPath(ctx, upperLid, C.bulb)
+  ctx.save()
+  ctx.clip(upperLid)
+  Ink.disc(ctx, lit.x, lit.y, lit.r, C.bulbLight)
+  ctx.restore()
+  Ink.fillPath(ctx, `M${-P} ${P} L${P} ${P}${lower} Z`, C.bulb)
+  for (const rim of [lowerRim, upperRim]) {
+    Ink.strokePath(ctx, rim, C.contour, LID_RIM + EYE_CONTOUR)
+    Ink.strokePath(ctx, rim, C.lidRim, LID_RIM)
+  }
+  ctx.restore()
 }
 //
 // The stalk's middle line from the root to the tip, swaying more toward
@@ -348,9 +286,9 @@ function veinPath(pts) {
 }
 //
 // Its round little leaves (see LEAF_STEP), on the stalk's edge, leaning
-// toward its tip.
+// toward its tip: their three inks' paths.
 //
-function drawLeaflets(inst, pts) {
+function leafletPaths(pts) {
   const d = { contour: '', body: '', rib: '' }
   const from = LEAF_FROM * STALK_MAX_LEN
   const to = LEAF_TO * STALK_MAX_LEN
@@ -370,19 +308,16 @@ function drawLeaflets(inst, pts) {
     const a = Math.atan2(ny * cos + p.ty * sin, nx * cos + p.tx * sin)
     addLeaf(d, p.x + nx * p.w * HALF, p.y + ny * p.w * HALF, a, LEAF_LEN, LEAF_LEN * LEAF_W)
   }
-  setLeafInks(inst.leaves, d)
+  return d
 }
 //
-// A leaf's three inks (contour, body, lit midrib), as paths.
+// Leaves drawn in their three inks (`d`: their paths): contours, bodies,
+// lit midribs.
 //
-function leafInks(body, light) {
-  const nodes = [svgEl('path', { fill: C.contour }), svgEl('path', { fill: body }), svgEl('path', { fill: 'none', stroke: light, 'stroke-width': LEAF_LOOK.rib, 'stroke-linecap': 'round' })]
-  return { nodes }
-}
-function setLeafInks(inks, d) {
-  inks.nodes[0].setAttribute('d', d.contour)
-  inks.nodes[1].setAttribute('d', d.body)
-  inks.nodes[2].setAttribute('d', d.rib)
+function drawLeafInks(ctx, d) {
+  Ink.fillPath(ctx, d.contour, C.contour)
+  Ink.fillPath(ctx, d.body, C.leaf)
+  Ink.strokePath(ctx, d.rib, C.leafLight, LEAF_LOOK.rib)
 }
 //
 // One leaf added to the paths in `d`: from (x, y) heading `a`, `len` long
@@ -402,13 +337,4 @@ function addLeaf(d, x, y, a, len, w) {
 //
 function leafPath(x, y, cos, sin, len, w) {
   return LEAF_OUTLINE.map(([u, v], i) => `${i ? 'L' : 'M'}${(x + cos * u * len - sin * v * w).toFixed(1)} ${(y + sin * u * len + cos * v * w).toFixed(1)}`).join(' ') + ' Z '
-}
-function setCenter(node, x, y) {
-  node.setAttribute('cx', x.toFixed(2))
-  node.setAttribute('cy', y.toFixed(2))
-}
-function svgEl(tag, attrs) {
-  const el = document.createElementNS(SVG_NS, tag)
-  Object.entries(attrs).forEach(([name, value]) => el.setAttribute(name, String(value)))
-  return el
 }

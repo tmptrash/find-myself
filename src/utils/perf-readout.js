@@ -1,5 +1,5 @@
 import { getResizeRebootCount } from './window-resize.js'
-import { lastLoadMs } from './boot-loader.js'
+import { lastLoadMs, GAME_CANVASES } from './boot-loader.js'
 import { CFG } from '../cfg.js'
 import { fullscreenRequests } from './fullscreen.js'
 import * as BakeCache from './bake-cache.js'
@@ -162,7 +162,7 @@ function show(inst, t) {
   const dropped = inst.samples.filter(s => s.dt > at(dt, P50) * DROPPED_SHARE).length
   const grown = inst.samples.reduce((sum, s) => sum + Math.max(0, s.grown), 0)
   const collected = inst.samples.filter(s => s.grown < -GC_DROP_BYTES).length
-  const canvas = document.querySelector('canvas')
+  const canvas = document.querySelector(GAME_CANVASES)
   const rect = canvas?.getBoundingClientRect()
   inst.gl ??= glRenderer(canvas)
   const fs = fullscreenRequests()

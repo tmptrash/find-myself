@@ -1,8 +1,9 @@
 import * as PolyBatch from '../../../utils/poly-batch.js'
 import { getRGB } from '../../../utils/helper.js'
-import { FOREST_SUN_LIT_OFFSET_X, FOREST_SUN_LIT_OFFSET_Y, FOREST_EYE_LIT_FRAC } from '../../forest/utils/forest-eye-berry.js'
+import { FOREST_SUN_LIT_OFFSET_X, FOREST_SUN_LIT_OFFSET_Y, FOREST_EYE_LIT_FRAC } from '../../forest/utils/forest-eye-light.js'
 import { CAVE_CFG } from '../cfg.js'
 import { BULB_EYE, upperEdge, lowerEdge, halfHeight } from './cave-bulb-eye.js'
+import { LEAF_LOOK } from './cave-leaf-look.js'
 //
 // Shared live look of the cave's hostile stalk-eye (in the level and in
 // the menu's picture), drawn into one polygon batch per frame: eyes in
@@ -78,28 +79,17 @@ const edgePts = []
 const TUFT_SPIKE = 0.87
 const TUFT_SPIKE_BASE = 0.56
 //
-// Leaflets on a stalk are round little leaves: as wide along them as the
-// LEAF_ROUND power of the sine of how far along (round-bellied, round at
-// both ends; LEAF_SIDE_PTS points a side), contoured LEAF_CONTOUR px
-// round, a lit midrib LEAF_RIB px wide along LEAF_RIB_LONG of them; they
-// sit where thorns would, leaning toward the tip LEAFLET_LEAN rad (all of
-// it, LEAF_LOOK, for the loader's picture: cave-loader-eye.js). Every
+// Leaflets on a stalk are round little leaves (their look, LEAF_LOOK:
+// cave-leaf-look.js, the loader's picture draws them by it too); they sit
+// where thorns would, leaning toward the tip LEAF_LOOK.lean rad. Every
 // FACE.every-th of them (from FACE.at) faces the viewer instead: on the
 // stalk's near face, its foot on its middle, along it toward its tip
 // (turned FACE.lean rad off it, to one side and the other by turns),
 // FACE.len of a leaflet's length and FACE.w of its width — its face seen
 // whole, wider than one seen edge on.
 //
-const LEAF_ROUND = 0.6
 const FACE = { every: 3, at: 1, lean: 0.35, len: 0.8, w: 1.7 }
-const LEAF_SIDE_PTS = 8
-const LEAF_CONTOUR = 1.2
-const LEAF_RIB = 0.8
-const LEAF_RIB_LONG = 0.75
-const LEAFLET_LEAN = 0.7
-const LEAF_SHAPE = leafShape()
-const LEAF_FAN = fanIndices(LEAF_SHAPE.length)
-export const LEAF_LOOK = { shape: LEAF_SHAPE, contour: LEAF_CONTOUR, rib: LEAF_RIB, ribLong: LEAF_RIB_LONG, lean: LEAFLET_LEAN }
+const LEAF_FAN = fanIndices(LEAF_LOOK.shape.length)
 //
 // The level's stalk-eye's eye (addBulbEye; its shape: cave-bulb-eye.js):
 // the bulb's tufts, the bulb with its lit top, the eyeball in it (its
@@ -188,7 +178,7 @@ export function addBulbEye(batch, eye, colors, contourW) {
 
 /**
  * Queues a little leaf of given inks: from (x, y) heading `a`, `len` long
- * and `w` wide — its contour, its body, its lit midrib (see LEAF_ROUND).
+ * and `w` wide — its contour, its body, its lit midrib (see LEAF_LOOK).
  * @param {Object} batch - PolyBatch inst
  * @param {number} x - Its foot X
  * @param {number} y - Its foot Y
@@ -203,10 +193,10 @@ export function addLeafInk(batch, x, y, a, len, w, body, light, contour) {
   if (len <= 0) return
   const cos = Math.cos(a)
   const sin = Math.sin(a)
-  const c = LEAF_CONTOUR
-  PolyBatch.addShape(batch, LEAF_SHAPE, LEAF_FAN, x - cos * c, y - sin * c, len + c * 2, w + c * 2, cos, sin, contour)
-  PolyBatch.addShape(batch, LEAF_SHAPE, LEAF_FAN, x, y, len, w, cos, sin, body)
-  PolyBatch.addLine(batch, x, y, x + cos * len * LEAF_RIB_LONG, y + sin * len * LEAF_RIB_LONG, LEAF_RIB, light)
+  const c = LEAF_LOOK.contour
+  PolyBatch.addShape(batch, LEAF_LOOK.shape, LEAF_FAN, x - cos * c, y - sin * c, len + c * 2, w + c * 2, cos, sin, contour)
+  PolyBatch.addShape(batch, LEAF_LOOK.shape, LEAF_FAN, x, y, len, w, cos, sin, body)
+  PolyBatch.addLine(batch, x, y, x + cos * len * LEAF_LOOK.ribLong, y + sin * len * LEAF_LOOK.ribLong, LEAF_LOOK.rib, light)
 }
 
 /**
@@ -315,7 +305,7 @@ export function addLeaflets(batch, pts, wBase, wTip, cfg, colors, grow) {
     const half = (wBase + (wTip - wBase) * u) / 2
     const nx = -Math.sin(at.a) * side
     const ny = Math.cos(at.a) * side
-    const out = Math.atan2(ny, nx) - side * LEAFLET_LEAN
+    const out = Math.atan2(ny, nx) - side * LEAF_LOOK.lean
     addLeafInk(batch, at.x + nx * half, at.y + ny * half, out, len, len * cfg.w, colors.leaf, colors.leafLight, colors.contour)
   }
 }
@@ -630,16 +620,6 @@ function addRim(batch, eye, R, upper, colors, contourW) {
   if (run.length < 2) return
   PolyBatch.addTaperedRibbon(batch, run, LID_RIM + contourW, LID_RIM + contourW, colors.contour, true)
   PolyBatch.addTaperedRibbon(batch, run, LID_RIM, LID_RIM, colors.lidRim, true)
-}
-//
-// A leaf's outline one long and one wide, its foot at the origin heading
-// +x: its middle, then round one side to the tip and back round the other.
-//
-function leafShape() {
-  const pts = [[0.5, 0]]
-  for (let i = 0; i <= LEAF_SIDE_PTS; i++) pts.push([i / LEAF_SIDE_PTS, Math.sin(Math.PI * i / LEAF_SIDE_PTS) ** LEAF_ROUND * 0.5])
-  for (let i = LEAF_SIDE_PTS - 1; i >= 1; i--) pts.push([i / LEAF_SIDE_PTS, -(Math.sin(Math.PI * i / LEAF_SIDE_PTS) ** LEAF_ROUND) * 0.5])
-  return pts
 }
 //
 // A thorn's outline one long and one wide at its root, heading +x: pairs

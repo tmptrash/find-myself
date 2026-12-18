@@ -1,130 +1,77 @@
-import { FOREST_SUN_LIT_FRAC, FOREST_SUN_LIT_OFFSET_X, FOREST_SUN_LIT_OFFSET_Y } from '../sections/forest/utils/forest-eye-berry.js'
-import * as CaveLoaderEye from '../sections/cave/utils/cave-loader-eye.js'
 import { CFG } from '../cfg.js'
 import { focusGameCanvas } from './canvas-focus.js'
-import * as EyeMotion from './loader-eye-motion.js'
 import * as LoadProgress from './load-progress.js'
+import * as Stage from './loader-stage.js'
 //
 // Shared DOM loader. Fatal errors may replace innerHTML —
 // ensureLoaderStructure() rebuilds the eye before reuse. Its eye follows
 // the scene being loaded (setLoaderScene): the cave's stalk-eye
 // (cave-loader-eye.js) for a cave level (CAVE_SCENE_PREFIX), the forest's
-// chain-buoy stalk-eye for everything else.
+// chain-buoy stalk-eye (forest-loader-eye.js) for everything else.
 //
-const LOADER_STYLE = { FOREST: 'forest', CAVE: 'cave' }
+// The eye is drawn on a canvas by its stage (loader-stage.js: the eye, how
+// far its stalk has grown). Where the browser can, it is drawn off the
+// page's thread (loader-worker.js, on a canvas of its own handed over to
+// it): the page bakes a level in long tasks with no frame of its own for
+// seconds, and an eye drawn by the page stood still through them — that
+// one goes on swaying, looking about and growing. Till the worker has
+// drawn its first frame (its code is on its way; a browser with no such
+// canvas, or no frames in a worker, never gets there; a worker that fails
+// is dropped for good) the page draws the eye itself, on the canvas under
+// it, from its own stage — which goes on taking every order the worker's
+// does (orderStage), so either can carry on from the other: the worker
+// from a snapshot of the page's (syncWorker), the page from its own if
+// the worker fails (dropWorker).
+//
 const CAVE_SCENE_PREFIX = 'lesson-cave'
 const LOADER_PANEL_ID = 'loader-panel'
 const LOADER_EYE_ID = 'loader-eye'
 //
-// Bumped when loader eye DOM changes so ensureLoaderStructure() rebuilds
-// instead of keeping an old SVG from a previous bundle.
+// The loader's own canvases carry LOADER_CANVAS_CLASS: every other canvas
+// of the page is the game's (GAME_CANVASES: hidden under the loader, taken
+// off the page with a failed engine).
 //
-const LOADER_EYE_REVISION = 20
-const SVG_NS = 'http://www.w3.org/2000/svg'
+const LOADER_CANVAS_CLASS = 'loader-eye-canvas'
+export const GAME_CANVASES = `canvas:not(.${LOADER_CANVAS_CLASS})`
+//
+// Bumped when loader eye DOM changes so ensureLoaderStructure() rebuilds
+// instead of keeping an old one from a previous bundle.
+//
+const LOADER_EYE_REVISION = 21
 //
 // Panel chrome over CRT snow: near-opaque plate so the eye never drowns.
 //
 const LOADER_PANEL_BG_OVER_CRT = 'rgba(14, 20, 26, 0.97)'
 const LOADER_PANEL_SHADOW_OVER_CRT = '0 0 0 1px rgba(216, 228, 236, 0.18), 0 10px 60px rgba(0, 0, 0, 0.95)'
 //
-// Stalk-eye geometry (SVG user units = CSS px): the Forest chain-buoy
-// stalk-eye lying on its side, drawn as the forest draws it
-// (forest-chain-buoy.js): a red stalk STALK_SEGMENT_W thick at its root
-// tapering to STALK_TIP_FRAC of that at the eye, a lit line along its
-// middle STALK_LIGHT_FRAC as thick, a side stem with a round tip on each
-// joint — sized by ARM_BASE_W, the forest stalk's segment width (the stalk
-// itself is 1.6 times that) — the green-black contour round all of it, and
-// the white eye-berry with its shaded underside and dark pupil.
-//
-const EYE_VIEW_W = 360
-//
-// On a small screen the stalk-eye never takes more than LOADER_MAX_VMIN of
-// the screen's short side — a phone held upright or on its side shows it
-// the same size (by its width alone, on its side it came out half as big
-// again) —, nor the panel's side padding more than LOADER_SIDE_PAD_VW (the
-// SVG keeps its proportions).
+// The eye's picture (Stage.viewOf: its units are CSS px at full size)
+// stands in a holder of its size. On a small screen the stalk-eye never
+// takes more than LOADER_MAX_VMIN of the screen's short side — a phone
+// held upright or on its side shows it the same size (by its width alone,
+// on its side it came out half as big again) —, nor the panel's side
+// padding more than LOADER_SIDE_PAD_VW. Its canvases reach Stage.PAD units
+// past the holder all round, each as many px as the screen shows of it.
 //
 const LOADER_MAX_VMIN = 62
 const LOADER_SIDE_PAD_VW = 5
-const EYE_VIEW_H = 96
-const STALK_ROOT_X = 14
-const STALK_Y = EYE_VIEW_H / 2
-const STALK_SEGMENT_LEN = 30
-const STALK_SEGMENT_W = 10
-const STALK_TIP_FRAC = 0.6
-const STALK_LIGHT_FRAC = 0.35
-const ARM_BASE_W = 4.4
-//
-// The stalk itself is drawn through a point every STALK_PATH_STEP px (the spike
-// joints stay every STALK_SEGMENT_LEN px), so the wave bends it smoothly
-// instead of as a chain of straight, angled strips.
-//
-const STALK_PATH_STEP = 2
-//
-// One contour width per side for the stalk, spikes, balls and eye.
-//
-const LOADER_OUTLINE_W = 1
-const SPIKE_LEN = ARM_BASE_W * 2.6
-const SPIKE_LEN_WOBBLE = ARM_BASE_W * 0.35
-const SPIKE_LEAN_BACK = ARM_BASE_W * 0.35
-const SPIKE_W = ARM_BASE_W * 0.72
-const SPIKE_BALL_R = ARM_BASE_W * 0.95
-//
-// Slow sway: a main wave plus a weaker, slower one so the bend never repeats
-// exactly. Spike tips trail the stalk by a phase lag (follow-through).
-//
-const STALK_WAVE_AMP = 7
-const STALK_WAVE_FREQ = 0.045
-const STALK_WAVE_SPEED = 2.2
-const STALK_WAVE2_AMP = 2.2
-const STALK_WAVE2_FREQ = 0.021
-const STALK_WAVE2_SPEED = 0.9
-const STALK_WAVE2_PHASE = 1.4
-const SPIKE_SWAY_AMP = 1.4
-const SPIKE_SWAY_LAG = 0.7
-const SPIKE_SWAY_JOINT_PHASE = 0.9
-const EYE_R = 12
-const EYE_CONTOUR_W = LOADER_OUTLINE_W * 1.5
-const EYE_PUPIL_FRAC = 0.4
-const EYE_PUPIL_R = EYE_R * EYE_PUPIL_FRAC
-const STALK_MAX_LEN = EYE_VIEW_W - STALK_ROOT_X - EYE_R * 2 - EYE_CONTOUR_W * 2
-//
-// How far the pupil looks off the middle (its darts and the blinks:
-// loader-eye-motion.js).
-//
-const PUPIL_MAX_OFFSET = EYE_R - EYE_PUPIL_R - 1
-//
-// Blink: a stem-coloured lid slides down over the berry with its lower
-// edge bowed into an arc, reaches the bottom, then lifts back.
-//
-const EYE_LID_BULGE = EYE_R * 0.9
-const EYE_LID_OVERHANG = 2
-const EYE_LID_CLIP_ID = 'loader-eye-lid-clip'
-//
-// Extra lid reach past the contour ring so anti-aliased sclera pixels at the
-// berry's edge never show through a closed lid.
-//
-const EYE_LID_AA_PAD = 0.5
-const MAX_FRAME_DT = 0.05
-const HALF = 0.5
 const FULL = 100
 //
 // While the page is too busy to draw the loader (a level baking in one
 // long task: no animation frame for seconds), the browser's compositor
-// sways it on its own: the whole stalk-eye turning about its root (the
-// forest's STALK_ROOT_X, the cave's CaveLoaderEye.ROOT_ORIGIN) STALL_SWAY.deg
+// sways it on its own: the whole stalk-eye turning about its root (its
+// picture's rootOrigin) STALL_SWAY.deg
 // either way — its tip as far as the stalk's own sway takes it — over
 // STALL_SWAY.sec a round. That sway is armed anew every frame the loader
 // is drawn (armStallSway) to start STALL_SWAY.after ms later: while frames
 // come it never starts, the loader looks just as it draws itself; once
 // they stop it starts by itself, off the main thread, and runs till they
-// come again.
+// come again. Only the eye the page itself draws needs it: the worker's
+// never stops.
 //
 const STALL_SWAY = { deg: 1.2, sec: 2.8, after: 150 }
 const STALL_SWAY_NAME = 'loader-stall-sway'
 const STALL_SWAY_CLASS = 'loader-stall'
 const STALL_SWAY_STYLE_ID = 'loader-stall-style'
-const FOREST_ROOT_ORIGIN = `${STALK_ROOT_X / EYE_VIEW_W * FULL}% ${HALF * FULL}%`
 //
 // Optional owner of the hide sequence (CRT intro keeps snow running after the bar finishes).
 //
@@ -136,16 +83,26 @@ export const DEFAULT_GPU_YIELD_FRAMES = 2
 //
 let loaderToggleListener = null
 //
-// Reported progress (truth) vs displayed stalk length (smooth creep between reports).
+// The page's own stage (the eye and its stalk's length: reported progress
+// against the shown one) and its frames while it draws the eye itself:
+// the holder the eye stands in, the page's canvas and the worker's, how
+// big they are drawn (eyeSize: Stage.sizeOf). The worker, once it has
+// asked for the stage (workerSynced: from then on it takes every order)
+// and once its first frame is drawn (workerOn: it draws the eye, the page
+// no more); a worker that failed is never started again (workerFailed).
 //
-let loaderBarReportedPct = 0
-let loaderBarDisplayPct = 0
+const stage = Stage.create(Stage.STYLE.FOREST)
 let loaderBarAnimFrame = null
-let loaderSvg = null
-let loaderBarCreepPerSec = 22
-let loaderBarCreepHeadroom = 12
-const LOADER_BAR_CREEP_PER_SEC_DEFAULT = 22
-const LOADER_BAR_CREEP_HEADROOM_DEFAULT = 12
+let lastFrameAt = 0
+let holder = null
+let mainCanvas = null
+let mainCtx = null
+let workerCanvas = null
+let eyeSize = null
+let worker = null
+let workerSynced = false
+let workerOn = false
+let workerFailed = false
 //
 // Following the pictures loading (followLoads): the bar is set from their
 // share in (load-progress.js) every FOLLOW_EVERY_MS.
@@ -153,25 +110,10 @@ const LOADER_BAR_CREEP_HEADROOM_DEFAULT = 12
 const FOLLOW_EVERY_MS = 200
 let followTimer = null
 //
-// Displayed length may creep slightly ahead of the last reported value (headroom)
-// so short gaps between yields still show motion — never past reported + headroom.
+// On hide the stalk first grows to its full length (Stage.finish), holds
+// a beat, then the loader goes. The timeout covers a paused rAF
+// (background tab).
 //
-const LOADER_BAR_CREEP_HEADROOM_BOOST = 16
-const LOADER_BAR_CREEP_PER_SEC_BOOST = 20
-//
-// The stalk never jumps to a report: it catches up at a speed proportional to
-// the gap (bounded), so bursts of progress still read as steady growth.
-//
-const LOADER_BAR_CATCHUP_GAIN = 1.6
-const LOADER_BAR_CATCHUP_MAX_PER_SEC = 45
-//
-// On hide the stalk first grows to its full length — what is left of it
-// within LOADER_FINISH_SEC, never slower than LOADER_FINISH_PER_SEC (a load
-// that was quick ended with a long grow: most of the wait) —, holds a beat,
-// then the loader goes. The timeout covers a paused rAF (background tab).
-//
-const LOADER_FINISH_PER_SEC = 140
-const LOADER_FINISH_SEC = 0.25
 const LOADER_FINISH_HOLD_SEC = 0.15
 const LOADER_FINISH_TIMEOUT_SEC = 2
 const LOADER_Z_DEFAULT = '9999'
@@ -242,18 +184,14 @@ let stalls = 0
 let loadFrom = 0
 let lastLoad = null
 //
-// Live SVG nodes and animation state of the loader eye: the forest's
-// (`eye`) or the cave's (`caveEye`), whichever the style asks for.
+// The eye the loader shows the next time it comes up: the forest's or the
+// cave's (setLoaderScene).
 //
-let eye = null
-let caveEye = null
-let loaderStyle = LOADER_STYLE.FOREST
+let loaderStyle = Stage.STYLE.FOREST
 //
 // Finish run: stalk grows to 100% before hiding; showLoader() bumps the token
 // to cancel a pending hide and keep the same session going.
 //
-let loaderFinishing = false
-let finishRate = LOADER_FINISH_PER_SEC
 let loaderFinishWaiters = []
 let loaderHideToken = 0
 
@@ -263,13 +201,7 @@ let loaderHideToken = 0
  * @param {boolean} boosted - Faster creep with more headroom
  */
 export function setLoaderBarCreepBoost(boosted) {
-  if (boosted) {
-    loaderBarCreepPerSec = LOADER_BAR_CREEP_PER_SEC_BOOST
-    loaderBarCreepHeadroom = LOADER_BAR_CREEP_HEADROOM_BOOST
-  } else {
-    loaderBarCreepPerSec = LOADER_BAR_CREEP_PER_SEC_DEFAULT
-    loaderBarCreepHeadroom = LOADER_BAR_CREEP_HEADROOM_DEFAULT
-  }
+  orderStage('setCreepBoost', boosted)
   isLoaderVisible() && startLoaderBarAnimation()
 }
 /**
@@ -279,7 +211,7 @@ export function setLoaderBarCreepBoost(boosted) {
  * @param {string|null} sceneName - Scene being loaded
  */
 export function setLoaderScene(sceneName) {
-  loaderStyle = sceneName?.startsWith(CAVE_SCENE_PREFIX) ? LOADER_STYLE.CAVE : LOADER_STYLE.FOREST
+  loaderStyle = sceneName?.startsWith(CAVE_SCENE_PREFIX) ? Stage.STYLE.CAVE : Stage.STYLE.FOREST
   loaderSection = sceneName?.match(LESSON_SECTION)?.[1] ?? null
 }
 
@@ -367,8 +299,8 @@ export function onceHidden(fn) {
 function ensureLoaderStructure() {
   const loaderEl = document.getElementById('loader')
   if (!loaderEl) return
-  const svg = document.getElementById(LOADER_EYE_ID)
-  const current = svg?.dataset.revision === String(LOADER_EYE_REVISION) && svg.dataset.style === loaderStyle
+  const shown = document.getElementById(LOADER_EYE_ID)
+  const current = shown?.dataset.revision === String(LOADER_EYE_REVISION) && shown.dataset.style === loaderStyle
   if (document.getElementById(LOADER_PANEL_ID) && current) return
   loaderEl.innerHTML = ''
   loaderEl.appendChild(buildLoaderPanel())
@@ -404,20 +336,17 @@ export function showLoader(opts = {}) {
   progressAt = performance.now()
   watchStalls()
   loaderHideToken++
-  loaderFinishing = false
+  orderStage('restart', continuing || opts.preserveBar === true)
   loaderEl.style.display = 'flex'
   loaderEl.style.background = opts.transparentBackdrop ? LOADER_BG_TRANSPARENT : opaqueBackground()
   loaderEl.style.zIndex = opts.elevatedZ ? LOADER_Z_OVER_CRT : LOADER_Z_DEFAULT
   setLoaderPanelOverCrt(opts.transparentBackdrop === true)
-  if (!opts.preserveBar && !continuing) {
-    loaderBarReportedPct = 0
-    loaderBarDisplayPct = 0
-  }
+  fitEye()
   drawLoaderEye(0)
   startLoaderBarAnimation()
   opts.fromBackdrop && sharp && easeInOverSharp(loaderEl)
   const keepIds = opts.keepCanvasIds ?? []
-  document.querySelectorAll('canvas').forEach(canvas => {
+  document.querySelectorAll(GAME_CANVASES).forEach(canvas => {
     keepIds.includes(canvas.id) || (canvas.style.visibility = 'hidden')
   })
   loaderToggleListener?.(true)
@@ -475,13 +404,13 @@ export function hideLoader() {
  * @param {number} pct - Progress 0..100
  */
 export function setLoaderBarPct(pct) {
-  const clamped = Math.min(100, Math.max(0, pct))
+  const clamped = Math.min(FULL, Math.max(0, pct))
   if (clamped === 0) {
-    loaderBarReportedPct = 0
+    orderStage('report', 0)
     return
   }
-  if (clamped <= loaderBarReportedPct) return
-  loaderBarReportedPct = clamped
+  if (clamped <= stage.reported) return
+  orderStage('report', clamped)
   progressAt = performance.now()
   isLoaderVisible() && startLoaderBarAnimation()
 }
@@ -535,9 +464,7 @@ export function showFatalLoaderError(message, opts = {}) {
   unwatchStalls()
   stopFollowingLoads()
   stopLoaderBarAnimation()
-  eye = null
-  caveEye = null
-  loaderSvg = null
+  holder = null
   loaderEl.innerHTML = `<div style="color:#fff;font-family:${CFG.visual.fonts.regularFull};text-align:center;padding:24px">${message}</div>`
   loaderEl.style.display = 'flex'
   opts.onTap && loaderEl.addEventListener('click', opts.onTap, { once: true })
@@ -556,15 +483,14 @@ export function showStartupError(error) {
 
 //
 // Resolves once the stalk is drawn at full length (or after the timeout when
-// rAF is paused and the stalk cannot grow).
+// rAF is paused and the stalk cannot grow): the page's own stage shows it,
+// or the worker tells (`grown`: onWorkerMessage).
 //
 function growStalkToEnd() {
-  loaderFinishing = true
-  finishRate = Math.max(LOADER_FINISH_PER_SEC, (100 - loaderBarDisplayPct) / LOADER_FINISH_SEC)
-  loaderBarReportedPct = 100
+  orderStage('finish')
   startLoaderBarAnimation()
   const grown = new Promise(resolve => {
-    loaderBarDisplayPct >= 100 ? resolve() : loaderFinishWaiters.push(resolve)
+    !workerOn && stage.shown >= FULL ? resolve() : loaderFinishWaiters.push(resolve)
   })
   return Promise.race([grown, wait(LOADER_FINISH_TIMEOUT_SEC)])
 }
@@ -576,9 +502,7 @@ function resolveFinishWaiters() {
 }
 
 function finishHideLoader() {
-  loaderBarDisplayPct = 100
-  loaderBarReportedPct = Math.max(loaderBarReportedPct, 100)
-  loaderFinishing = false
+  orderStage('complete')
   resolveFinishWaiters()
   unwatchStalls()
   stopLoaderBarAnimation()
@@ -590,7 +514,7 @@ function finishHideLoader() {
   restoreLoaderDefaultBackdrop()
   loaderEl.style.display === 'flex' && (lastLoad = performance.now() - loadFrom)
   loaderEl.style.display = 'none'
-  document.querySelectorAll('canvas').forEach(canvas => {
+  document.querySelectorAll(GAME_CANVASES).forEach(canvas => {
     canvas.style.visibility = 'visible'
   })
   focusGameCanvas()
@@ -604,7 +528,6 @@ function finishHideLoader() {
 // Stalk-eye only; the panel turns into a plate over CRT snow.
 //
 function buildLoaderPanel() {
-  const colors = CFG.visual.colors.loader
   const panel = document.createElement('div')
   panel.id = LOADER_PANEL_ID
   Object.assign(panel.style, {
@@ -615,17 +538,138 @@ function buildLoaderPanel() {
     borderRadius: '8px',
     background: 'transparent'
   })
-  eye = null
-  caveEye = loaderStyle === LOADER_STYLE.CAVE ? CaveLoaderEye.create(LOADER_EYE_ID) : null
-  const svg = caveEye ? caveEye.svg : buildLoaderEyeSvg(colors)
-  svg.dataset.revision = String(LOADER_EYE_REVISION)
-  svg.dataset.style = loaderStyle
-  svg.style.transformOrigin = caveEye ? CaveLoaderEye.ROOT_ORIGIN : FOREST_ROOT_ORIGIN
-  svg.style.willChange = 'transform'
-  addStallSwayStyle()
-  loaderSvg = svg
-  panel.appendChild(svg)
+  panel.appendChild(buildEyeHolder())
   return panel
+}
+//
+// The holder the eye stands in (its picture's size: see LOADER_MAX_VMIN)
+// with the loader's canvases in it — the same two for as long as the page
+// lives (the worker draws on its own for good) —, the stage showing the
+// style's eye.
+//
+function buildEyeHolder() {
+  const view = Stage.viewOf(loaderStyle)
+  orderStage('setStyle', loaderStyle)
+  mainCanvas ?? buildCanvases()
+  holder = document.createElement('div')
+  holder.id = LOADER_EYE_ID
+  holder.dataset.revision = String(LOADER_EYE_REVISION)
+  holder.dataset.style = loaderStyle
+  Object.assign(holder.style, {
+    position: 'relative',
+    width: `min(${view.w}px, ${LOADER_MAX_VMIN}vmin)`,
+    height: `min(${view.h}px, ${LOADER_MAX_VMIN * view.h / view.w}vmin)`,
+    transformOrigin: view.rootOrigin,
+    willChange: 'transform'
+  })
+  addStallSwayStyle()
+  for (const canvas of [mainCanvas, workerCanvas]) {
+    if (!canvas) continue
+    Object.assign(canvas.style, {
+      position: 'absolute',
+      left: `${-Stage.PAD / view.w * FULL}%`,
+      top: `${-Stage.PAD / view.h * FULL}%`,
+      width: `${(view.w + Stage.PAD * 2) / view.w * FULL}%`,
+      height: `${(view.h + Stage.PAD * 2) / view.h * FULL}%`
+    })
+    holder.appendChild(canvas)
+  }
+  eyeSize = null
+  return holder
+}
+//
+// The page's own canvas, and the worker with its (see the header): the
+// worker's stays out of sight till its first frame is drawn (takeOver).
+//
+function buildCanvases() {
+  mainCanvas = document.createElement('canvas')
+  mainCanvas.className = LOADER_CANVAS_CLASS
+  mainCtx = mainCanvas.getContext('2d')
+  if (workerFailed || !window.Worker || !mainCanvas.transferControlToOffscreen) return
+  workerCanvas = document.createElement('canvas')
+  workerCanvas.className = LOADER_CANVAS_CLASS
+  workerCanvas.style.display = 'none'
+  try {
+    const offscreen = workerCanvas.transferControlToOffscreen()
+    worker = new Worker(new URL('./loader-worker.js', import.meta.url), { type: 'module' })
+    worker.onmessage = onWorkerMessage
+    worker.onerror = dropWorker
+    worker.postMessage({ canvas: offscreen }, [offscreen])
+  } catch {
+    dropWorker()
+  }
+}
+//
+// The worker's word: it is in and asks for the stage (`ready`), its first
+// frame of that stage is drawn (`drawn`), a finish run's stalk stands at
+// its full length (`grown`).
+//
+function onWorkerMessage(event) {
+  event.data.ready && syncWorker()
+  event.data.drawn && takeOver()
+  event.data.grown && resolveFinishWaiters()
+}
+//
+// The worker is given the page's stage as it is now (its eye mid-motion),
+// the canvas's size and whether the loader shows; from here on it takes
+// every order the page's stage takes.
+//
+function syncWorker() {
+  workerSynced = true
+  worker.postMessage({ sync: Stage.snapshot(stage), size: eyeSize ?? undefined, run: isLoaderVisible() })
+}
+//
+// The worker draws the eye from here on: its canvas shows, the page's
+// goes, with its frames and its stall sway.
+//
+function takeOver() {
+  workerOn = true
+  loaderBarAnimFrame != null && cancelAnimationFrame(loaderBarAnimFrame)
+  loaderBarAnimFrame = null
+  workerCanvas.style.display = 'block'
+  mainCanvas.style.display = 'none'
+  holder?.classList.remove(STALL_SWAY_CLASS)
+}
+//
+// The worker failed (its code did not come, it threw): gone for good, the
+// page draws the eye itself again — its stage has taken every order
+// since, only its stalk stood still: it carries on from the last report.
+//
+function dropWorker() {
+  worker?.terminate()
+  worker = null
+  workerSynced = false
+  workerOn = false
+  workerFailed = true
+  workerCanvas?.remove()
+  workerCanvas = null
+  mainCanvas.style.display = 'block'
+  stage.shown = Math.max(stage.shown, Math.min(stage.reported, FULL))
+  isLoaderVisible() && startLoaderBarAnimation()
+}
+//
+// An order to the stage (a Stage function by name, with its arguments):
+// to the page's own and, once it has asked for the stage, the worker's.
+//
+function orderStage(call, ...args) {
+  Stage[call](stage, ...args)
+  workerSynced && worker.postMessage({ call, args })
+}
+//
+// The canvases sized to what the screen shows of the eye now (the
+// holder's width, the screen's px a CSS px): each as many px as it takes
+// up, so the eye is as crisp as the screen. Looked at whenever the loader
+// shows (a new window size, another style's picture).
+//
+function fitEye() {
+  if (!holder?.clientWidth) return
+  const view = Stage.viewOf(loaderStyle)
+  const size = Stage.sizeOf(loaderStyle, holder.clientWidth / view.w * (window.devicePixelRatio || 1))
+  if (eyeSize && eyeSize.width === size.width && eyeSize.height === size.height) return
+  eyeSize = size
+  mainCanvas.width = size.width
+  mainCanvas.height = size.height
+  workerSynced && worker.postMessage({ size })
 }
 //
 // The stall sway's keyframes and its class (see STALL_SWAY), once a page.
@@ -644,259 +688,20 @@ function addStallSwayStyle() {
 // its wait starting over from this frame.
 //
 function armStallSway() {
-  if (!loaderSvg) return
-  loaderSvg.classList.remove(STALL_SWAY_CLASS)
-  void loaderSvg.getBoundingClientRect()
-  loaderSvg.classList.add(STALL_SWAY_CLASS)
+  if (!holder) return
+  holder.classList.remove(STALL_SWAY_CLASS)
+  void holder.getBoundingClientRect()
+  holder.classList.add(STALL_SWAY_CLASS)
 }
 //
-// SVG scene in three passes, as the forest's: every outline, then every
-// red fill, then the stalk's lit line — the outline survives only on the
-// outer silhouette and never crosses the stalk where a spike joins it.
-//
-function buildLoaderEyeSvg(colors) {
-  const svg = svgEl('svg', {
-    id: LOADER_EYE_ID,
-    width: EYE_VIEW_W,
-    height: EYE_VIEW_H,
-    viewBox: `0 0 ${EYE_VIEW_W} ${EYE_VIEW_H}`
-  })
-  svg.style.overflow = 'visible'
-  svg.style.width = `min(${EYE_VIEW_W}px, ${LOADER_MAX_VMIN}vmin)`
-  svg.style.height = 'auto'
-  const stalkContour = svgEl('path', { fill: colors.contour })
-  const stalkBody = svgEl('path', { fill: colors.stem })
-  const stalkLight = svgEl('path', { fill: colors.stemLight })
-  const spikesContour = svgEl('path', strokeAttrs(colors.contour, SPIKE_W + LOADER_OUTLINE_W * 2))
-  const spikes = svgEl('path', strokeAttrs(colors.stem, SPIKE_W))
-  const knotsContour = svgEl('path', { fill: colors.contour })
-  const knots = svgEl('path', { fill: colors.stem })
-  const eyeGroup = svgEl('g', {})
-  const openEye = svgEl('g', {})
-  appendLoaderBerryBall(openEye, colors, 0, 0)
-  const pupil = svgEl('circle', { r: EYE_PUPIL_R, fill: colors.pupil })
-  openEye.appendChild(pupil)
-  const lidClip = svgEl('clipPath', { id: EYE_LID_CLIP_ID })
-  lidClip.appendChild(svgEl('circle', { cx: 0, cy: 0, r: EYE_R + EYE_CONTOUR_W + EYE_LID_AA_PAD }))
-  const lid = svgEl('g', { 'clip-path': `url(#${EYE_LID_CLIP_ID})`, display: 'none' })
-  const lidFill = svgEl('path', { fill: colors.stem })
-  const lidEdge = svgEl('path', strokeAttrs(colors.contour, EYE_CONTOUR_W))
-  lid.appendChild(lidFill)
-  lid.appendChild(lidEdge)
-  //
-  // The lid covers the berry's contour ring too (so no sclera rim peeks out),
-  // so the ring is redrawn on top of it.
-  //
-  lid.appendChild(svgEl('circle', {
-    cx: 0,
-    cy: 0,
-    r: EYE_R + (EYE_CONTOUR_W + EYE_LID_AA_PAD) * 0.5,
-    fill: 'none',
-    stroke: colors.contour,
-    'stroke-width': EYE_CONTOUR_W + EYE_LID_AA_PAD
-  }))
-  openEye.appendChild(lid)
-  eyeGroup.appendChild(lidClip)
-  eyeGroup.appendChild(openEye)
-  svg.appendChild(stalkContour)
-  svg.appendChild(spikesContour)
-  svg.appendChild(knotsContour)
-  svg.appendChild(spikes)
-  svg.appendChild(knots)
-  svg.appendChild(stalkBody)
-  svg.appendChild(stalkLight)
-  svg.appendChild(eyeGroup)
-  eye = {
-    stalkContour,
-    stalkBody,
-    stalkLight,
-    spikesContour,
-    spikes,
-    knotsContour,
-    knots,
-    eyeGroup,
-    openEye,
-    lid,
-    lidFill,
-    lidEdge,
-    pupil,
-    time: 0,
-    motion: EyeMotion.create(PUPIL_MAX_OFFSET)
-  }
-  return svg
-}
-
-function strokeAttrs(color, width) {
-  return {
-    fill: 'none',
-    stroke: color,
-    'stroke-width': width,
-    'stroke-linecap': 'round',
-    'stroke-linejoin': 'round'
-  }
-}
-
-//
-// Eye-berry stack matching the in-level chain-buoy (contour, shade, lit face).
-//
-function appendLoaderBerryBall(parent, colors, cx, cy) {
-  parent.appendChild(svgEl('circle', {
-    cx,
-    cy,
-    r: EYE_R + EYE_CONTOUR_W,
-    fill: colors.contour
-  }))
-  parent.appendChild(svgEl('circle', {
-    cx,
-    cy,
-    r: EYE_R,
-    fill: colors.berryShade
-  }))
-  parent.appendChild(svgEl('circle', {
-    cx: cx + EYE_R * FOREST_SUN_LIT_OFFSET_X,
-    cy: cy + EYE_R * FOREST_SUN_LIT_OFFSET_Y,
-    r: EYE_R * FOREST_SUN_LIT_FRAC,
-    fill: colors.berry
-  }))
-}
-
-function svgEl(tag, attrs) {
-  const el = document.createElementNS(SVG_NS, tag)
-  Object.entries(attrs).forEach(([name, value]) => el.setAttribute(name, String(value)))
-  return el
-}
-//
-// Advances the pupil / blink state and redraws the stalk at the shown
-// progress (the cave's eye draws itself).
+// The eye drawn anew where it is drawn now: by the page on its own canvas
+// (its motion moved on by `dt` s), or by the worker (which draws after
+// every message: nothing to ask for).
 //
 function drawLoaderEye(dt) {
-  if (caveEye) {
-    CaveLoaderEye.onDraw(caveEye, dt, loaderBarDisplayPct)
-    return
-  }
-  if (!eye) return
-  eye.time += dt
-  const lidClose = EyeMotion.onUpdate(eye.motion, dt)
-  const len = STALK_MAX_LEN * loaderBarDisplayPct / 100
-  const points = buildStalkPoints(STALK_ROOT_X + len)
-  const joints = points.slice(1, -1)
-  const tip = points[points.length - 1]
-  const spikeTips = joints.map((p, i) => spikeTipFor(p, i))
-  const spikePaths = joints.map((p, i) => linePath(p, spikeTips[i])).join(' ')
-  const stalk = buildSmoothStalkPoints(STALK_ROOT_X + len)
-  eye.stalkContour.setAttribute('d', taperedPath(stalk, STALK_SEGMENT_W + LOADER_OUTLINE_W * 2, STALK_SEGMENT_W * STALK_TIP_FRAC + LOADER_OUTLINE_W * 2))
-  eye.spikesContour.setAttribute('d', spikePaths)
-  eye.knotsContour.setAttribute('d', loaderSpikeBallPath(spikeTips, SPIKE_BALL_R + LOADER_OUTLINE_W))
-  eye.spikes.setAttribute('d', spikePaths)
-  eye.knots.setAttribute('d', loaderSpikeBallPath(spikeTips, SPIKE_BALL_R))
-  eye.stalkBody.setAttribute('d', taperedPath(stalk, STALK_SEGMENT_W, STALK_SEGMENT_W * STALK_TIP_FRAC))
-  eye.stalkLight.setAttribute('d', taperedPath(stalk, STALK_SEGMENT_W * STALK_LIGHT_FRAC, STALK_SEGMENT_W * STALK_TIP_FRAC * STALK_LIGHT_FRAC))
-  eye.eyeGroup.setAttribute('transform', `translate(${tip.x + EYE_R} ${tip.y})`)
-  drawLoaderLid(lidClose)
-  eye.pupil.setAttribute('cx', eye.motion.pupilX.toFixed(2))
-  eye.pupil.setAttribute('cy', eye.motion.pupilY.toFixed(2))
+  if (workerOn || !eyeSize) return
+  Stage.onDraw(stage, mainCtx, eyeSize.scale, dt)
 }
-//
-// Joints every segment length plus the partial tip; the wave grows from zero
-// at the root, so the knot stays planted while the tip (and the eye) sways.
-//
-function buildStalkPoints(tipX) {
-  const points = []
-  for (let x = STALK_ROOT_X; x < tipX; x += STALK_SEGMENT_LEN) {
-    points.push({ x, y: stalkYAt(x) })
-  }
-  points.push({ x: tipX, y: stalkYAt(tipX) })
-  return points
-}
-//
-// The stalk's own path: a point every STALK_PATH_STEP px, plus the tip.
-//
-function buildSmoothStalkPoints(tipX) {
-  const points = []
-  for (let x = STALK_ROOT_X; x < tipX; x += STALK_PATH_STEP) {
-    points.push({ x, y: stalkYAt(x) })
-  }
-  points.push({ x: tipX, y: stalkYAt(tipX) })
-  return points
-}
-//
-// Spikes alternate up / down per joint with a fixed per-joint length wobble,
-// leaning back toward the root like the buoy arms droop toward the ground.
-//
-function spikeTipFor(joint, index) {
-  const side = index % 2 === 0 ? -1 : 1
-  const len = SPIKE_LEN + Math.sin(index * 1.17) * SPIKE_LEN_WOBBLE
-  const sway = Math.sin(eye.time * STALK_WAVE_SPEED - SPIKE_SWAY_LAG - index * SPIKE_SWAY_JOINT_PHASE) * SPIKE_SWAY_AMP
-  return { x: joint.x - SPIKE_LEAN_BACK + sway, y: joint.y + side * len }
-}
-
-function linePath(a, b) {
-  return `M${a.x.toFixed(1)} ${a.y.toFixed(1)} L${b.x.toFixed(1)} ${b.y.toFixed(1)}`
-}
-
-function circlePath(cx, cy, r) {
-  return `M${(cx - r).toFixed(1)} ${cy.toFixed(1)} a${r} ${r} 0 1 0 ${r * 2} 0 a${r} ${r} 0 1 0 ${-r * 2} 0`
-}
-//
-// Discs on the spike ends (contour ring or fill, by radius).
-//
-function loaderSpikeBallPath(spikeTips, r) {
-  return spikeTips.map(p => circlePath(p.x, p.y, r)).join(' ')
-}
-
-//
-// A line through points as a band `w0` thick at the stalk's root tapering
-// to `w1` at its full length (STALK_MAX_LEN): every point as thick as it
-// will stay while the stalk grows on — both its ends rounded (half rounds
-// about them).
-//
-function taperedPath(points, w0, w1) {
-  const n = points.length
-  const left = []
-  const right = []
-  for (let i = 0; i < n; i++) {
-    const a = points[Math.max(0, i - 1)]
-    const b = points[Math.min(n - 1, i + 1)]
-    const long = Math.hypot(b.x - a.x, b.y - a.y) || 1
-    const half = widthAt(points[i], w0, w1) * HALF
-    const nx = -(b.y - a.y) / long * half
-    const ny = (b.x - a.x) / long * half
-    left.push(`${(points[i].x + nx).toFixed(1)} ${(points[i].y + ny).toFixed(1)}`)
-    right.unshift(`${(points[i].x - nx).toFixed(1)} ${(points[i].y - ny).toFixed(1)}`)
-  }
-  const r0 = (widthAt(points[0], w0, w1) * HALF).toFixed(2)
-  const r1 = (widthAt(points[n - 1], w0, w1) * HALF).toFixed(2)
-  return `M${left.join(' L')} A${r1} ${r1} 0 0 0 ${right[0]} L${right.join(' L')} A${r0} ${r0} 0 0 0 ${left[0]} Z`
-}
-function widthAt(p, w0, w1) {
-  return w0 + (w1 - w0) * Math.max(0, Math.min(1, (p.x - STALK_ROOT_X) / STALK_MAX_LEN))
-}
-
-function stalkYAt(x) {
-  const along = (x - STALK_ROOT_X) / STALK_MAX_LEN
-  const wave = Math.sin(x * STALK_WAVE_FREQ - eye.time * STALK_WAVE_SPEED) * STALK_WAVE_AMP
-  const drift = Math.sin(x * STALK_WAVE2_FREQ - eye.time * STALK_WAVE2_SPEED + STALK_WAVE2_PHASE) * STALK_WAVE2_AMP
-  return STALK_Y + (wave + drift) * along
-}
-
-//
-// Lid lower edge is a downward-bowed arc; its ends start just above the berry
-// (arc middle on the top rim) and end at the bottom rim, so a full blink
-// covers the whole eye.
-//
-function drawLoaderLid(close) {
-  if (close <= 0) {
-    eye.lid.setAttribute('display', 'none')
-    return
-  }
-  const side = EYE_R + EYE_LID_OVERHANG
-  const edgeY = -EYE_R - EYE_LID_BULGE * 0.5 + (EYE_R * 2 + EYE_LID_BULGE * 0.5) * close
-  const arc = `Q0 ${(edgeY + EYE_LID_BULGE).toFixed(2)} ${-side} ${edgeY.toFixed(2)}`
-  eye.lid.setAttribute('display', 'inline')
-  eye.lidFill.setAttribute('d', `M${-side} ${-side} L${side} ${-side} L${side} ${edgeY.toFixed(2)} ${arc} Z`)
-  eye.lidEdge.setAttribute('d', `M${side} ${edgeY.toFixed(2)} ${arc}`)
-}
-
 //
 // Over CRT snow the panel turns into a solid plate so the caption and the eye
 // never drown in the static.
@@ -908,50 +713,31 @@ function setLoaderPanelOverCrt(overCrt) {
   panel.style.boxShadow = overCrt ? LOADER_PANEL_SHADOW_OVER_CRT : 'none'
 }
 
-function loaderBarCreepCeilingPct() {
-  if (loaderFinishing || loaderBarReportedPct >= 100) return 100
-  return Math.min(99, loaderBarReportedPct + loaderBarCreepHeadroom)
-}
 //
-// Behind the last report the stalk catches up (bounded speed); past it, it
-// creeps toward the headroom ceiling and slows as it nears it, so it never
-// stops dead. A finish run grows it to the end fast (finishRate).
-//
-function stalkGrowthPerSec() {
-  if (loaderFinishing) return finishRate
-  const gap = loaderBarReportedPct - loaderBarDisplayPct
-  if (gap > 0) {
-    return Math.min(LOADER_BAR_CATCHUP_MAX_PER_SEC,
-      Math.max(loaderBarCreepPerSec, gap * LOADER_BAR_CATCHUP_GAIN))
-  }
-  const room = loaderBarCreepCeilingPct() - loaderBarDisplayPct
-  return loaderBarCreepPerSec * Math.max(0, room / loaderBarCreepHeadroom)
-}
-//
-// One rAF loop per visible loader: grows the stalk and keeps the eye alive.
+// The loader's frames while it shows: the worker's own (told to run as
+// soon as it has the stage) and, till it draws the eye, one rAF loop of
+// the page's — it grows the stalk and keeps the eye alive.
 //
 function startLoaderBarAnimation() {
-  if (loaderBarAnimFrame != null) return
-  let lastTs = performance.now()
-  const step = (ts) => {
-    if (!isLoaderVisible()) {
-      loaderBarAnimFrame = null
-      return
-    }
-    const dt = Math.min(MAX_FRAME_DT, Math.max(0, (ts - lastTs) / 1000))
-    lastTs = ts
-    const ceiling = loaderBarCreepCeilingPct()
-    loaderBarDisplayPct < ceiling &&
-      (loaderBarDisplayPct = Math.min(ceiling, loaderBarDisplayPct + stalkGrowthPerSec() * dt))
-    drawLoaderEye(dt)
-    armStallSway()
-    loaderBarDisplayPct >= 100 && resolveFinishWaiters()
-    loaderBarAnimFrame = requestAnimationFrame(step)
-  }
-  loaderBarAnimFrame = requestAnimationFrame(step)
+  workerSynced && worker.postMessage({ run: true })
+  if (workerOn || loaderBarAnimFrame != null) return
+  lastFrameAt = performance.now()
+  loaderBarAnimFrame = requestAnimationFrame(onLoaderFrame)
+}
+function onLoaderFrame(ts) {
+  loaderBarAnimFrame = null
+  if (workerOn || !isLoaderVisible()) return
+  const dt = Stage.frameSeconds(ts - lastFrameAt)
+  lastFrameAt = ts
+  Stage.onUpdate(stage, dt)
+  drawLoaderEye(dt)
+  armStallSway()
+  stage.shown >= FULL && resolveFinishWaiters()
+  loaderBarAnimFrame = requestAnimationFrame(onLoaderFrame)
 }
 
 function stopLoaderBarAnimation() {
+  workerSynced && worker.postMessage({ run: false })
   loaderBarAnimFrame != null && cancelAnimationFrame(loaderBarAnimFrame)
   loaderBarAnimFrame = null
 }

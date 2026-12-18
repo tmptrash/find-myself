@@ -655,11 +655,12 @@ function updateLoaderBarFromKaplayProgress(k) {
   BootLoader.setLoaderBarPct(Math.round(frac * 100))
 }
 /**
- * Remove any leftover canvas elements (used between failed kaplay init attempts
- * so their dead WebGL contexts can be released by the browser).
+ * Remove any leftover game canvas elements (used between failed kaplay init
+ * attempts so their dead WebGL contexts can be released by the browser); the
+ * loader's own canvases stay.
  */
 function removeStaleCanvases() {
-  document.querySelectorAll('canvas').forEach(c => {
+  document.querySelectorAll(BootLoader.GAME_CANVASES).forEach(c => {
     detachContextListeners(c)
     c.remove()
     releaseContext(c)

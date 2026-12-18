@@ -1,6 +1,6 @@
 import { CFG } from '../../../cfg.js'
 import * as Sound from '../../../utils/sound.js'
-import { FOREST_SUN_LIT_FRAC, FOREST_SUN_LIT_OFFSET_X, FOREST_SUN_LIT_OFFSET_Y } from './forest-eye-berry.js'
+import { FOREST_SUN_LIT_FRAC, FOREST_SUN_LIT_OFFSET_X, FOREST_SUN_LIT_OFFSET_Y } from './forest-eye-light.js'
 import { FOREST_PAL, forestRgb } from './forest-palette.js'
 
 //

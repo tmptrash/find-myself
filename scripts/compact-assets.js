@@ -110,6 +110,7 @@ const PICTURES = [
   { src: 'cave0/hole1.png', scale: 0.84 },
   { src: 'cave0/hole2.png', scale: 0.84 },
   { src: 'cave0/hole3.png', scale: 0.84 },
+  { src: 'cave0/worm_holes.png', scale: 0.88 },
   { src: 'cave0/haggy_waggy.png', scale: 0.5 },
   { src: 'cave0/joints.png', scale: 1, erase: UNCUT.joints },
   { src: 'cave0/joints_ground_stones.png', scale: 0.8, erase: UNCUT.groundJoints },
@@ -156,7 +157,8 @@ const PICTURES = [
   { src: 'forest/trees_mid.png', scale: 1 },
   { src: 'forest/tunnel.png', scale: 0.4 },
   { src: 'forest/water_flower.png', scale: 0.2 },
-  { src: 'hero.png', scale: 1, quality: NEAR_LOSSLESS }
+  { src: 'hero.png', scale: 1, quality: NEAR_LOSSLESS },
+  { src: 'title.png', scale: 0.5 }
 ]
 
 const ONLY = process.argv.slice(2)

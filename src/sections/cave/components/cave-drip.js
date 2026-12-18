@@ -10,11 +10,15 @@ import * as CaveGlow from '../utils/cave-glow.js'
 // HANG of its radius under it, the neck NECK_TOP of its radius wide a side
 // at the mouth, NECK_BASE at the drop); then over STRETCH_TIME s it
 // stretches down — its middle sinking STRETCH_DOWN px further, faster and
-// faster, it draws out into a pear (a round PEAR of its radius over its
-// middle, shrinking by PEAR_SHRINK) and its neck thins to NECK_LEAST px —
-// and lets go, falling on from there at the speed it was sinking at (FALL_G
-// px/s²), drawn longer the faster it falls (a tail over it TAIL_PER_SPEED
-// px per px/s, TAIL_MOST at the most). What is left of its neck at the
+// faster, its body drawn out up from its round, HANG_LONG of its radius
+// long by the time it lets go (addLong: rounds up from it, thinning to
+// LONG_TIP of its radius), and its neck thins to NECK_LEAST px — and lets
+// go, falling on from there at the speed it was sinking at (FALL_G
+// px/s²): a long drop, FALL_THIN of its radius wide, its body FALL_LONG of
+// it long over its round (as long as it hung when it let go, so it does
+// not round up again as it falls), and a tail over that, TAIL_LEAST px and
+// the longer the faster it falls (TAIL_PER_SPEED px per px/s, TAIL_MOST at
+// the most). What is left of its neck at the
 // mouth (a bead BEAD_R px round) draws back in over BEAD_TIME s. Where the
 // drop meets what lies under it (its `floor`: the soil, or the pool's
 // surface) it bursts into SPLASH droplets thrown up and out
@@ -34,11 +38,15 @@ const HANG = 1
 const NECK_TOP = 0.9
 const NECK_BASE = 0.75
 const STRETCH_TIME = 0.45
-const STRETCH_DOWN = 5
-const PEAR = 0.6
-const PEAR_SHRINK = 0.3
+const STRETCH_DOWN = 9
+const HANG_LONG = 1.6
+const FALL_LONG = 2.8
+const FALL_THIN = 0.85
+const LONG_TIP = 0.35
+const LONG_STEPS = 6
 const NECK_LEAST = 0.3
 const FALL_G = 1600
+const TAIL_LEAST = 3
 const TAIL_PER_SPEED = 0.012
 const TAIL_MOST = 14
 const GLINT = 0.35
@@ -50,8 +58,8 @@ const SPLASH_UP_RANGE = 120
 const SPLASH_OUT = 70
 const SPLASH_R = 1.3
 const SPLASH_G = 900
-const GLOW_R = 15
-const GLOW_ALPHA = 0.55
+const GLOW_R = 9
+const GLOW_ALPHA = 0.22
 const STAGE = { WAIT: 0, GATHER: 1, STRETCH: 2, FALL: 3 }
 const C = CAVE_CFG.colors.drip
 
@@ -156,8 +164,8 @@ function hangY(drop, r, u) {
 }
 //
 // A drop hanging from the mouth, `r` px round, `u` of the way through its
-// stretch: its neck up to the mouth (thinning as it stretches), the round
-// over its middle it draws out into, its own round, a glint.
+// stretch: its neck up to the mouth (thinning as it stretches), its body
+// drawn out up from its round (see HANG_LONG), its own round, a glint.
 //
 function addHanging(inst, drop, r, u) {
   const { batch, colors } = inst
@@ -168,18 +176,32 @@ function addHanging(inst, drop, r, u) {
   const base = r * NECK_BASE
   PolyBatch.addTriangle(batch, x - top, drop.top, x + top, drop.top, x + base, y, colors.drop)
   PolyBatch.addTriangle(batch, x - top, drop.top, x + base, y, x - base, y, colors.drop)
-  u > 0 && PolyBatch.addDisc(batch, x, y - r * PEAR * u, r * (1 - PEAR_SHRINK * u), colors.drop)
+  u > 0 && addLong(inst, x, y, r, r * HANG_LONG * u)
   addRound(inst, x, y, r)
 }
 //
-// A falling drop: a point over it (longer the faster it falls), its round,
-// a glint.
+// A falling drop (see FALL_LONG): its long body over its round, a point
+// over that (longer the faster it falls), its round, a glint.
 //
 function addFalling(inst, drop) {
-  const r = DROP_R
-  const tail = Math.min(TAIL_MOST, drop.vy * TAIL_PER_SPEED)
-  PolyBatch.addTriangle(inst.batch, drop.x - r, drop.y, drop.x + r, drop.y, drop.x, drop.y - r - tail, inst.colors.drop)
+  const r = DROP_R * FALL_THIN
+  const long = r * FALL_LONG
+  const tail = Math.min(TAIL_MOST, TAIL_LEAST + drop.vy * TAIL_PER_SPEED)
+  const top = drop.y - long
+  const half = r * LONG_TIP
+  PolyBatch.addTriangle(inst.batch, drop.x - half, top, drop.x + half, top, drop.x, top - half - tail, inst.colors.drop)
+  addLong(inst, drop.x, drop.y, r, long)
   addRound(inst, drop.x, drop.y, r)
+}
+//
+// A drop's body drawn out `long` px up from its round (`r` px round at y):
+// LONG_STEPS rounds up along it, thinning to LONG_TIP of its radius.
+//
+function addLong(inst, x, y, r, long) {
+  for (let i = 1; i <= LONG_STEPS; i++) {
+    const u = i / LONG_STEPS
+    PolyBatch.addDisc(inst.batch, x, y - long * u, r * (1 - (1 - LONG_TIP) * u), inst.colors.drop)
+  }
 }
 function addRound(inst, x, y, r) {
   PolyBatch.addDisc(inst.batch, x, y, r, inst.colors.drop)

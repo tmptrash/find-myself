@@ -32,6 +32,7 @@ import {
 import { drawForestFilmGrainWorldPatch } from '../sections/forest/utils/forest-parallax-grain.js'
 import * as EyeHud from '../utils/eye-hud.js'
 import * as ReadyNewt from '../components/ready-newt.js'
+import * as ReadyTitle from '../components/ready-title.js'
 import { settledWithin, FONT_WAIT_MS } from '../utils/settled-within.js'
 
 //
@@ -45,7 +46,8 @@ const HINT_MAX_OPACITY = 0.75
 const HINT_FONT_SIZE = 20
 //
 // The scene's lettering is the game's JetBrains Mono: the caption in its
-// thin cut (CAPTION_FONT), the hint and the title in the regular one.
+// thin cut (CAPTION_FONT), the hint in the regular one (the title is a
+// picture: ReadyTitle).
 //
 const CAPTION_FONT = `${CFG.visual.fonts.thinFull}, ${CFG.visual.fonts.regularFull}`
 //
@@ -58,6 +60,7 @@ const SOIL_ALPHA = 0.55
 const SOIL_DEEP_ALPHA = 0.8
 const VIGNETTE_ALPHA = 0.55
 const VIGNETTE_FROM = 0.45
+const HALF_SHARE = 0.5
 //
 // Phones and tablets have no keys to press: a tap anywhere starts the game.
 //
@@ -80,124 +83,6 @@ const TOUCH_HINT_PAD = 4
 //
 const HINT_BOTTOM_MARGIN = 35
 let HINT_Y = CFG.visual.screen.height - HINT_BOTTOM_MARGIN
-//
-// Crawling letter title — centred at the very top of the canvas,
-// well above the central monster illustration.
-//
-const INSTRUCTIONS_TITLE = 'rootward'
-//
-// The title: warm cream letters (TITLE_FONT_SIZE px, TITLE_SPACING px
-// between them), lit golden toward their foot and glowing (TITLE_GLOW px
-// of blur, TITLE_GLOW_PASSES times over) — baked once per live k into one
-// sprite, TITLE_PAD px of room round the letters for the glow.
-// Out of the edge of a few letters grows a sprig (SPRIGS: which `letter`
-// of the title, at its left (-1) or right (1) `side`, leaning `lean` rad
-// off upright, the picture `kind` of SPRIG_KINDS): a thin twig with a
-// leaf or two, its foot SPRIG_IN px in from the letter's ink on that side,
-// SPRIG_SINK px inside the ink's top there (found on the letters' own
-// picture, inked from SPRIG_INK of full opacity), and drawn under the
-// letters, so it comes out from behind them. They sway a little, as in a
-// light wind: SPRIG_SWAY rad either way at SPRIG_HZ rad/s, each
-// SPRIG_PHASE rad on from the one before, harder and softer as gusts come
-// and go (GUST_HZ rad/s; never under GUST_LEAST of the sway). Their
-// pictures (SPRIG_KINDS: the twig as a run of [x, y] points up from its
-// foot; its leaves — at which point of that run, to which side, how long)
-// are drawn as a live plant's: the stem a smooth curve through those
-// points (STEM_STEPS a stretch), STEM_FOOT px thick at its foot thinning
-// to STEM_TIP, its bark going green up it and lit along one side
-// (STEM_LIT px, STEM_LIT_ALPHA); a leaf on a stalk PETIOLE of its length,
-// out from the stem LEAF_OUT rad, its blade a pointed oval LEAF_WIDE of
-// its length wide (its upper half the wider by LEAF_ASYM), its tip bent
-// up LEAF_CURL of its length — lit along its upper edge, shaded along
-// its lower, rimmed dark (LEAF_RIM px), a lit midrib (LEAF_RIB of it,
-// RIB_ALPHA) and LEAF_VEINS pairs of side veins (VEIN_ALPHA); a bud at
-// the stem's tip (BUD_LEN px, BUD_WIDE of that across). They are baked
-// side by side on one sheet, SPRIG_CELL
-// px a cell, the foot at the middle of a cell's bottom edge, sampled
-// smoothly (they turn) — a texture of its own: packed, it would open a
-// whole 2048² page for the smoothly sampled sprites.
-// A letter that has sprouted has put down roots as well: under its foot
-// (the lowest ink of the letter nearest its sprig, FOOT_SLACK px of
-// leeway) hang ROOTLETS — each `dx` px off that spot, `long` px down,
-// drifting `lean` px aside (mirrored to the sprig's side), wavering
-// ROOT_WAVE px, thinning from ROOT_W px to ROOT_TIP, a hair ROOT_HAIR px
-// long off its middle — baked into the title's sprite under the letters
-// (from ROOT_SINK px inside their ink), in ROOT_STEPS strokes each.
-//
-const TITLE_FONT_SIZE = 84
-const TITLE_FONT = `400 ${TITLE_FONT_SIZE}px ${CFG.visual.fonts.regularFull}`
-const TITLE_SPACING = 4
-const TITLE_GLOW = 14
-const TITLE_GLOW_PASSES = 2
-const TITLE_SPRITE = 'ready-title'
-const TITLE_PAD = 44
-const SPRIGS = [
-  { letter: 0, side: -1, lean: -0.3, kind: 1 },
-  { letter: 3, side: -1, lean: -0.55, kind: 0 },
-  { letter: 7, side: 1, lean: 0.3, kind: 2 }
-]
-const SPRIG_KINDS = [
-  { twig: [[0, 0], [-2, -11], [1, -22]], leaves: [{ at: 2, side: -1, len: 15 }, { at: 2, side: 1, len: 15 }] },
-  { twig: [[0, 0], [3, -10], [2, -20], [6, -30]], leaves: [{ at: 3, side: 1, len: 13 }, { at: 1, side: -1, len: 10 }] },
-  { twig: [[0, 0], [-1, -9], [-5, -17], [-4, -27]], leaves: [{ at: 3, side: -1, len: 10 }, { at: 1, side: 1, len: 12 }] }
-]
-const SPRIG_SPRITE = 'ready-title-sprigs'
-const SPRIG_CELL = 64
-const STEM_STEPS = 6
-const STEM_FOOT = 2.6
-const STEM_TIP = 0.9
-const STEM_LIT = 0.6
-const STEM_LIT_ALPHA = 0.55
-const PETIOLE = 0.16
-const LEAF_OUT = 0.95
-const LEAF_WIDE = 0.42
-const LEAF_ASYM = 0.12
-const LEAF_CURL = 0.12
-const LEAF_RIM = 0.7
-const LEAF_RIB = 0.85
-const RIB_ALPHA = 0.7
-const LEAF_VEINS = 2
-const VEIN_ALPHA = 0.4
-const VEIN_W = 0.45
-const BUD_LEN = 4.5
-const BUD_WIDE = 0.45
-//
-// The shapes: a blade's upper and lower edge as bezier handles (each
-// [share of its length along, share of that half's width out] twice); a
-// side vein running VEIN_RUN of the length on and VEIN_REACH of its half
-// out; a bud's foot BUD_FOOT of its half width across, its belly at
-// BUD_BELLY of its length swelling BUD_SWELL of it out, its seam from
-// BUD_SEAM[0] to [1] of it.
-//
-const BLADE_UP = [0.18, 1.1, 0.62, 1.05]
-const BLADE_DOWN = [0.66, 0.95, 0.2, 1.05]
-const VEIN_RUN = 0.14
-const VEIN_REACH = 0.55
-const BUD_FOOT = 0.6
-const BUD_BELLY = 0.55
-const BUD_SWELL = 1.2
-const BUD_SEAM = [0.25, 0.85]
-const SPRIG_SINK = 4
-const SPRIG_IN = 3
-const SPRIG_INK = 0.5
-const SPRIG_SWAY = 0.06
-const SPRIG_HZ = 1.6
-const SPRIG_PHASE = 1.9
-const ROOTLETS = [{ dx: -2, long: 24, lean: -7 }, { dx: 3, long: 15, lean: 5 }]
-const ROOT_W = 2
-const ROOT_TIP = 0.5
-const ROOT_WAVE = 1.6
-const ROOT_HAIR = 6
-const ROOT_SINK = 3
-const ROOT_STEPS = 10
-const FOOT_SLACK = 1
-const GUST_HZ = 0.55
-const GUST_LEAST = 0.35
-const HALF_SHARE = 0.5
-const RGBA = 4
-const BYTE_MAX = 255
-const DEG = 180 / Math.PI
-const titleFor = new WeakMap()
 //
 // The title flickers softly: TITLE_FLICKER_MIN..MAX of its light at
 // TITLE_FLICKER_SPEED rad/s.
@@ -481,18 +366,23 @@ let HERO_N_GROUND_CENTER_Y = MENU_BG_GROUND_Y + HERO_FEET_PADDING - HERO_N_SPRIT
 let CENTER_X = Math.round(MENU_BG_CANVAS_W / 2)
 let TITLE_TEXT_X = CENTER_X
 //
-// On short screens keep the title's letters clear of the eye's sprout.
+// The title stands in the sky over the eye: from the screen's top (under a
+// phone's status bar or notch, the screen's top inset: an iPhone's
+// home-screen app draws the page under them) down to TITLE_EYE_GAP px over
+// the eye, the room left over it shared above and under it, but no less
+// than TITLE_MARGIN_LEAST px and no more than TITLE_MARGIN_MOST px over it.
+// On a screen held upright the moon hangs high over the eye (the menu
+// background drops it there): the title stands between the moon's halo and
+// the eye, or over the moon (TITLE_EYE_GAP px over its halo) where it is
+// drawn larger there.
+// Where it does not fit so (a short screen), it is drawn smaller
+// (TITLE_SIZE of its full size: ReadyTitle.ABOVE, BELOW).
 //
-const TITLE_TOP_Y = 130
-const TITLE_EYE_GAP = 30
-//
-// Under a phone's status bar (or notch: the screen's top inset) the title's
-// middle stays TITLE_UNDER_INSET px lower — its sprigs and letters clear of
-// the clock and the icons (an iPhone's home-screen app draws the page under
-// them).
-//
-const TITLE_UNDER_INSET = 62
-let TITLE_TEXT_Y = TITLE_TOP_Y
+const TITLE_EYE_GAP = 12
+const TITLE_MARGIN_LEAST = 12
+const TITLE_MARGIN_MOST = 64
+let TITLE_TEXT_Y = TITLE_MARGIN_MOST + ReadyTitle.ABOVE
+let TITLE_SIZE = 1
 //
 // Description block geometry. Three-line narrative block vertically
 // centred between the horizon line and the bottom hint.
@@ -558,11 +448,37 @@ function recomputeReadyLayout(k) {
   HERO_N_GROUND_CENTER_Y = MENU_BG_GROUND_Y + HERO_FEET_PADDING - HERO_N_SPRITE_SIZE / 2 - HERO_N_GROUND_LIFT_PX
   CENTER_X = Math.round(MENU_BG_CANVAS_W / 2)
   TITLE_TEXT_X = CENTER_X
-  const top = Math.min(TITLE_TOP_Y, LIFE_Y - TITLE_EYE_GAP)
-  const inset = topInset() * k.height() / pageHeight() / VIEW_SCALE
-  TITLE_TEXT_Y = inset > 0 ? Math.max(top, inset + TITLE_UNDER_INSET) : top
+  placeTitle(topInset() * k.height() / pageHeight() / VIEW_SCALE, k.height() > k.width())
   AVAILABLE_H = HINT_Y - MENU_BG_GROUND_Y
   DESCRIPTION_START_Y = Math.round(MENU_BG_GROUND_Y + (AVAILABLE_H - BLOCK_HEIGHT) / 2) + 20
+}
+//
+// Places the title in the sky over the eye, below the screen's top inset
+// (view px); on a screen held upright under the moon or over it, where it
+// is drawn larger: see TITLE_EYE_GAP.
+//
+function placeTitle(inset, upright) {
+  const eye = LIFE_Y - TITLE_EYE_GAP
+  let fit = fitTitle(inset, eye)
+  if (upright) {
+    const under = fitTitle(Math.max(inset, MENU_BG_MOON_CENTER_Y + MENU_BG_MOON_HALO_KEEPOUT), eye)
+    const over = fitTitle(inset, Math.min(eye, MENU_BG_MOON_CENTER_Y - MENU_BG_MOON_HALO_KEEPOUT - TITLE_EYE_GAP))
+    fit = under.size >= over.size ? under : over
+  }
+  TITLE_SIZE = fit.size
+  TITLE_TEXT_Y = fit.y
+}
+//
+// The title fitted between `top` and `bottom` (view px): its size (no more
+// than its full one) and its letters' middle, the room left shared above
+// and under it (see TITLE_MARGIN_LEAST).
+//
+function fitTitle(top, bottom) {
+  const space = bottom - top
+  const full = ReadyTitle.ABOVE + ReadyTitle.BELOW
+  const size = Math.min(1, (space - TITLE_MARGIN_LEAST - TITLE_MARGIN_LEAST) / full)
+  const margin = Math.min(TITLE_MARGIN_MOST, Math.max(TITLE_MARGIN_LEAST, (space - full * size) * HALF_SHARE))
+  return { size, y: top + margin + ReadyTitle.ABOVE * size }
 }
 //
 // Scales the whole scene tree to the screen (see READY_VIEW_H); back to 1:1
@@ -637,13 +553,13 @@ export function sceneReady(k) {
     if (entry.left) return
     //
     // The forest pictures the baked background is made of (trees, stones,
-    // mushrooms), and the newt's sheet.
+    // mushrooms), the newt's sheet and the title's picture.
     //
     await BakeCache.open(READY_BAKE_SCOPE)
     const art = loadMenuBackgroundArt()
     const kept = Object.values(readyBakeNames()).every(name => BakeCache.has(READY_BAKE_SCOPE, name))
     kept && art.catch(() => {})
-    await Promise.all([kept ? null : art, ReadyNewt.load()])
+    await Promise.all([kept ? null : art, ReadyNewt.load(), ReadyTitle.load(k)])
     await BootLoader.yieldForGpu(1)
     if (entry.left) return
     //
@@ -675,6 +591,7 @@ export function sceneReady(k) {
     // Combined static background — the darkened menu-bg picture plus the
     // bottom description text, baked once into a single full-screen sprite.
     //
+    const title = ReadyTitle.create({ k, size: TITLE_SIZE })
     const ground = buildReadyStaticSprite(k)
     k.add([k.pos(0, 0), k.z(Z_SCENERY), { draw() { onDrawBg(k, spiderState, READY_STATIC_SPRITE) } }])
     k.add([k.pos(0, 0), k.z(Z_FRONT_STONES), { draw() { onDrawBg(k, spiderState, READY_STONES_SPRITE) } }])
@@ -735,11 +652,6 @@ export function sceneReady(k) {
     const hint = isTouchDevice()
       ? createTouchHint(hintCfg)
       : renderHintWithEnter({ ...hintCfg, prefix: 'press Space or ', suffix: ' to start', onTap: () => exitToMenu() })
-    //
-    // The title's letters, one baked sprite, and the sprigs growing out of
-    // them.
-    //
-    const title = bakeReadyTitle(k)
     const hero = createReadyHero(k)
     readyEyeState.hero = hero
     //
@@ -755,7 +667,7 @@ export function sceneReady(k) {
       update() { ReadyNewt.onUpdate(newt, k.dt()) },
       draw() { spiderState.departureFade > NEWT_SEEN && ReadyNewt.onDraw(newt) }
     }])
-    k.add([k.pos(0, 0), k.z(Z_TITLE), { draw() { onDrawTitle(k, spiderState, title) } }])
+    k.add([k.pos(0, 0), k.z(Z_TITLE), { draw() { onDrawTitle(spiderState, title) } }])
     //
     // Shared input-stillness tracker driving the hero departure logic.
     // Both mouse motion and key presses count as player activity.
@@ -1047,8 +959,8 @@ function drawTouchHint(hint) {
 //
 // A canvas for a bake of w × h view px. On a scaled-down view it holds the
 // picture at the screen's own resolution (the context pre-scaled), and the
-// sprite samples smoothly (bakeSpriteOpts): text and the title rim keep
-// their rounded, anti-aliased edges instead of losing every other pixel to
+// sprite samples smoothly (bakeSpriteOpts): text keeps its rounded,
+// anti-aliased edges instead of losing every other pixel to
 // the engine's nearest-neighbour minification.
 //
 function newBakeCanvas(w, h) {
@@ -1194,334 +1106,10 @@ function onDrawMoon(k, spiderState) {
   })
 }
 //
-// Draws the title (see TITLE_FONT_SIZE) on its place, at its soft flicker:
-// its sprigs first, swaying, then its letters over their feet.
+// Draws the title on its place, at its soft flicker.
 //
-function onDrawTitle(k, spiderState, title) {
-  const op = spiderState.titleFlicker ?? 1
-  if (op <= 0.001) return
-  const t = spiderState.timer
-  const gust = GUST_LEAST + (1 - GUST_LEAST) * (HALF_SHARE + HALF_SHARE * Math.sin(t * GUST_HZ))
-  for (let i = 0; i < title.sprigs.length; i++) {
-    const sprig = title.sprigs[i]
-    const sway = Math.sin(t * SPRIG_HZ + i * SPRIG_PHASE) * SPRIG_SWAY * gust
-    k.drawSprite({ sprite: SPRIG_SPRITE, frame: sprig.kind, pos: k.vec2(TITLE_TEXT_X + sprig.x, TITLE_TEXT_Y + sprig.y), anchor: 'bot', angle: (sprig.lean + sway) * DEG, width: SPRIG_CELL, height: SPRIG_CELL, opacity: op, fixed: true })
-  }
-  k.drawSprite({ sprite: TITLE_SPRITE, pos: k.vec2(TITLE_TEXT_X - title.ox, TITLE_TEXT_Y - title.oy), width: title.w, height: title.h, opacity: op, fixed: true })
-}
-//
-// The title for a live k (baked once): its letters' sprite — its size and
-// where the middle of its letters lies in it (ox, oy), the sprouted
-// letters' rootlets under them — and its sprigs, each where its foot
-// stands off that middle (x, y), its lean and its picture's kind.
-//
-function bakeReadyTitle(k) {
-  if (titleFor.has(k)) return titleFor.get(k)
-  const probe = document.createElement('canvas').getContext('2d')
-  probe.font = TITLE_FONT
-  probe.letterSpacing = `${TITLE_SPACING}px`
-  const w = Math.ceil(probe.measureText(INSTRUCTIONS_TITLE).width) + TITLE_PAD * 2
-  const h = TITLE_FONT_SIZE + TITLE_PAD * 2
-  const spots = sprigSpots(readTitleInk(w, h))
-  const title = { w, h, ox: w / 2, oy: h / 2, sprigs: spots.map(spot => ({ x: spot.x - w / 2, y: spot.y - h / 2, lean: spot.lean, kind: spot.kind })) }
-  const { canvas, ctx } = newBakeCanvas(w, h)
-  spots.forEach(spot => ROOTLETS.forEach(root => drawRootlet(ctx, spot.footX + root.dx, spot.footY - ROOT_SINK, root, spot.side)))
-  drawTitleText(ctx, title)
-  k.loadSprite(TITLE_SPRITE, canvas, bakeSpriteOpts())
-  canvas.width = 0
-  canvas.height = 0
-  bakeSprigSheet(k)
-  titleFor.set(k, title)
-  return title
-}
-//
-// The title's letters: their glow first (TITLE_GLOW_PASSES blurred golden
-// copies; none: the bare letters), then the letters lit cream at the top,
-// golden at the foot.
-//
-function drawTitleText(ctx, title, glow = true) {
-  const colors = CFG.visual.colors.ready
-  const x = title.ox + TITLE_SPACING / 2
-  const y = title.oy
-  ctx.font = TITLE_FONT
-  ctx.letterSpacing = `${TITLE_SPACING}px`
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.save()
-  ctx.shadowColor = colors.titleDeep
-  ctx.shadowBlur = TITLE_GLOW
-  ctx.fillStyle = colors.titleDeep
-  for (let i = 0; i < TITLE_GLOW_PASSES && glow; i++) ctx.fillText(INSTRUCTIONS_TITLE, x, y)
-  ctx.restore()
-  const lit = ctx.createLinearGradient(0, y - TITLE_FONT_SIZE / 2, 0, y + TITLE_FONT_SIZE / 2)
-  lit.addColorStop(0, colors.title)
-  lit.addColorStop(1, colors.titleDeep)
-  ctx.fillStyle = lit
-  ctx.fillText(INSTRUCTIONS_TITLE, x, y)
-}
-//
-// The title's bare letters on a picture w × h px, read once (never off a
-// canvas the GPU has drawn): their ink (`px`) and where each letter's
-// cell begins (`cells`: the x of its left edge; one more, the last
-// letter's right edge).
-//
-function readTitleInk(w, h) {
-  const canvas = document.createElement('canvas')
-  canvas.width = w
-  canvas.height = h
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })
-  drawTitleText(ctx, { ox: w / 2, oy: h / 2 }, false)
-  const left = w / 2 + TITLE_SPACING / 2 - ctx.measureText(INSTRUCTIONS_TITLE).width / 2
-  const cells = Array.from({ length: INSTRUCTIONS_TITLE.length + 1 }, (_, i) => Math.round(left + ctx.measureText(INSTRUCTIONS_TITLE.slice(0, i)).width))
-  return { px: ctx.getImageData(0, 0, w, h).data, w, h, cells }
-}
-//
-// Where the title's sprigs stand (see SPRIGS), in the ink's picture: each
-// just inside its letter's edge on its side, on the top of the ink there
-// (x, y: sunk SPRIG_SINK px into it) — with its lean, kind and side, and
-// the letter's foot nearest it (footX, footY), where its rootlets hang. A
-// letter with no ink is left out.
-//
-function sprigSpots(ink) {
-  const spots = []
-  for (const sprig of SPRIGS) {
-    const x1 = ink.cells[sprig.letter]
-    const x2 = ink.cells[sprig.letter + 1] - 1
-    const edge = edgeColumn(ink, x1, x2, sprig.side)
-    if (edge < 0) continue
-    const x = inkTop(ink, edge - sprig.side * SPRIG_IN) < 0 ? edge : edge - sprig.side * SPRIG_IN
-    const foot = footOf(ink, x1, x2, x)
-    spots.push({ x, y: inkTop(ink, x) + SPRIG_SINK, lean: sprig.lean, kind: sprig.kind, side: sprig.side, footX: foot.x, footY: foot.y })
-  }
-  return spots
-}
-//
-// The first inked column of a letter's cell (x1 … x2) from its left
-// (side -1) or its right (1); -1: none.
-//
-function edgeColumn(ink, x1, x2, side) {
-  for (let x = side < 0 ? x1 : x2; x >= x1 && x <= x2; x -= side) if (inkTop(ink, x) >= 0) return x
-  return -1
-}
-//
-// A letter's foot nearest column `near`: of the columns of its cell whose
-// ink reaches its lowest row (FOOT_SLACK px of leeway), the nearest one,
-// and that row.
-//
-function footOf(ink, x1, x2, near) {
-  let low = -1
-  for (let x = x1; x <= x2; x++) low = Math.max(low, inkBottom(ink, x))
-  let best = -1
-  for (let x = x1; x <= x2; x++) {
-    if (inkBottom(ink, x) < low - FOOT_SLACK) continue
-    best = best < 0 || Math.abs(x - near) < Math.abs(best - near) ? x : best
-  }
-  return { x: best, y: low }
-}
-function inkTop(ink, x) {
-  if (x < 0 || x >= ink.w) return -1
-  for (let y = 0; y < ink.h; y++) if (isInked(ink, x, y)) return y
-  return -1
-}
-function inkBottom(ink, x) {
-  for (let y = ink.h - 1; y >= 0; y--) if (isInked(ink, x, y)) return y
-  return -1
-}
-function isInked(ink, x, y) {
-  return ink.px[(y * ink.w + x) * RGBA + RGBA - 1] >= BYTE_MAX * SPRIG_INK
-}
-//
-// One rootlet down from (x, y) (see ROOTLETS; `side` mirrors its drift):
-// thinning strokes, a hair off its middle.
-//
-function drawRootlet(ctx, x, y, root, side) {
-  const lean = root.lean * -side
-  ctx.strokeStyle = CFG.visual.colors.ready.twig
-  ctx.lineCap = 'round'
-  let px = x
-  let py = y
-  for (let i = 1; i <= ROOT_STEPS; i++) {
-    const u = i / ROOT_STEPS
-    const nx = x + lean * u + Math.sin(u * Math.PI * 2) * ROOT_WAVE
-    const ny = y + root.long * u
-    ctx.lineWidth = ROOT_W + (ROOT_TIP - ROOT_W) * u
-    ctx.beginPath()
-    ctx.moveTo(px, py)
-    ctx.lineTo(nx, ny)
-    ctx.stroke()
-    px = nx
-    py = ny
-  }
-  ctx.lineWidth = ROOT_TIP
-  ctx.beginPath()
-  ctx.moveTo(x + lean * HALF_SHARE, y + root.long * HALF_SHARE)
-  ctx.lineTo(x + lean * HALF_SHARE + Math.sign(lean) * ROOT_HAIR, y + root.long * HALF_SHARE + ROOT_HAIR * HALF_SHARE)
-  ctx.stroke()
-}
-//
-// The sprigs' pictures side by side on one sheet (see SPRIG_KINDS).
-//
-function bakeSprigSheet(k) {
-  const { canvas, ctx } = newBakeCanvas(SPRIG_CELL * SPRIG_KINDS.length, SPRIG_CELL)
-  SPRIG_KINDS.forEach((kind, i) => drawSprig(ctx, kind, (i + HALF_SHARE) * SPRIG_CELL, SPRIG_CELL))
-  k.loadSprite(SPRIG_SPRITE, canvas, { sliceX: SPRIG_KINDS.length, sliceY: 1, anims: {}, singular: true, filter: 'linear' })
-  canvas.width = 0
-  canvas.height = 0
-}
-//
-// One sprig up from its foot at (x, y) (see the header): its stem, its
-// leaves on it, its bud at its tip.
-//
-function drawSprig(ctx, kind, x, y) {
-  const colors = CFG.visual.colors.ready
-  const stem = stemOf(kind, x, y)
-  drawStem(ctx, stem, colors)
-  kind.leaves.forEach(leaf => drawLeaf(ctx, stem[leaf.at * STEM_STEPS], leaf.side, leaf.len, colors))
-  drawBud(ctx, stem[stem.length - 1], colors)
-}
-//
-// A sprig's stem: a Catmull-Rom curve through its kind's points (STEM_STEPS
-// points a stretch), each with the way it heads there (a, rad).
-//
-function stemOf(kind, x, y) {
-  const p = kind.twig.map(([dx, dy]) => ({ x: x + dx, y: y + dy }))
-  const pts = []
-  for (let i = 0; i < p.length - 1; i++) {
-    for (let s = 0; s < STEM_STEPS; s++) pts.push(catmullAt(p[Math.max(0, i - 1)], p[i], p[i + 1], p[Math.min(p.length - 1, i + 2)], s / STEM_STEPS))
-  }
-  pts.push({ ...p[p.length - 1] })
-  for (let i = 0; i < pts.length; i++) {
-    const from = pts[Math.max(0, i - 1)]
-    const to = pts[Math.min(pts.length - 1, i + 1)]
-    pts[i].a = Math.atan2(to.y - from.y, to.x - from.x)
-  }
-  return pts
-}
-function catmullAt(p0, p1, p2, p3, t) {
-  return { x: catmull(p0.x, p1.x, p2.x, p3.x, t), y: catmull(p0.y, p1.y, p2.y, p3.y, t) }
-}
-function catmull(a, b, c, d, t) {
-  return HALF_SHARE * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t)
-}
-//
-// The stem: its outline from its foot's thickness to its tip's, bark
-// going green up it, a lit line along its left.
-//
-function drawStem(ctx, pts, colors) {
-  const n = pts.length - 1
-  const sides = pts.map((p, i) => ({ p, half: (STEM_FOOT + (STEM_TIP - STEM_FOOT) * i / n) * HALF_SHARE, nx: -Math.sin(p.a), ny: Math.cos(p.a) }))
-  const bark = ctx.createLinearGradient(pts[0].x, pts[0].y, pts[n].x, pts[n].y)
-  bark.addColorStop(0, colors.twig)
-  bark.addColorStop(1, colors.sproutDark)
-  ctx.fillStyle = bark
-  ctx.beginPath()
-  sides.forEach((s, i) => (i ? ctx.lineTo(s.p.x + s.nx * s.half, s.p.y + s.ny * s.half) : ctx.moveTo(s.p.x + s.nx * s.half, s.p.y + s.ny * s.half)))
-  for (let i = n; i >= 0; i--) ctx.lineTo(sides[i].p.x - sides[i].nx * sides[i].half, sides[i].p.y - sides[i].ny * sides[i].half)
-  ctx.closePath()
-  ctx.fill()
-  ctx.save()
-  ctx.globalAlpha = STEM_LIT_ALPHA
-  ctx.strokeStyle = colors.twigLight
-  ctx.lineWidth = STEM_LIT
-  ctx.lineCap = 'round'
-  ctx.beginPath()
-  sides.forEach((s, i) => (i ? ctx.lineTo(s.p.x - s.nx * s.half * HALF_SHARE, s.p.y - s.ny * s.half * HALF_SHARE) : ctx.moveTo(s.p.x - s.nx * s.half * HALF_SHARE, s.p.y - s.ny * s.half * HALF_SHARE)))
-  ctx.stroke()
-  ctx.restore()
-}
-//
-// One leaf out of the stem at `at`, `len` px long to `side` (see the
-// header): its stalk, then its blade — its upper edge (the sky's side,
-// either way it points) lit.
-//
-function drawLeaf(ctx, at, side, len, colors) {
-  const a = at.a + side * LEAF_OUT
-  const stalk = len * PETIOLE
-  const blade = len - stalk
-  ctx.save()
-  ctx.translate(at.x, at.y)
-  ctx.rotate(a)
-  ctx.scale(1, Math.cos(a) > 0 ? -1 : 1)
-  ctx.strokeStyle = colors.sproutDark
-  ctx.lineWidth = STEM_TIP
-  ctx.lineCap = 'round'
-  ctx.beginPath()
-  ctx.moveTo(0, 0)
-  ctx.lineTo(stalk, 0)
-  ctx.stroke()
-  ctx.translate(stalk, 0)
-  drawBlade(ctx, blade, colors)
-  ctx.restore()
-}
-//
-// A leaf's blade `len` px long from the origin along +x, its upper (+y)
-// half the lit one: filled light to dark across it, rimmed, its midrib
-// and side veins.
-//
-function drawBlade(ctx, len, colors) {
-  const up = len * LEAF_WIDE * (HALF_SHARE + LEAF_ASYM)
-  const down = len * LEAF_WIDE * (HALF_SHARE - LEAF_ASYM)
-  const tip = len * LEAF_CURL
-  const shade = ctx.createLinearGradient(0, up, 0, -down)
-  shade.addColorStop(0, colors.sproutLight)
-  shade.addColorStop(HALF_SHARE, colors.sprout)
-  shade.addColorStop(1, colors.sproutDark)
-  ctx.beginPath()
-  ctx.moveTo(0, 0)
-  ctx.bezierCurveTo(len * BLADE_UP[0], up * BLADE_UP[1], len * BLADE_UP[2], up * BLADE_UP[3], len, tip)
-  ctx.bezierCurveTo(len * BLADE_DOWN[0], -down * BLADE_DOWN[1], len * BLADE_DOWN[2], -down * BLADE_DOWN[3], 0, 0)
-  ctx.fillStyle = shade
-  ctx.fill()
-  ctx.lineWidth = LEAF_RIM
-  ctx.strokeStyle = colors.sproutEdge
-  ctx.stroke()
-  ctx.globalAlpha = RIB_ALPHA
-  ctx.strokeStyle = colors.sproutLight
-  ctx.lineWidth = VEIN_W
-  ctx.beginPath()
-  ctx.moveTo(0, 0)
-  ctx.quadraticCurveTo(len * HALF_SHARE, tip * HALF_SHARE * HALF_SHARE, len * LEAF_RIB, tip * LEAF_RIB * LEAF_RIB)
-  ctx.stroke()
-  ctx.globalAlpha = VEIN_ALPHA
-  ctx.strokeStyle = colors.sproutDark
-  ctx.beginPath()
-  for (let k = 1; k <= LEAF_VEINS; k++) {
-    const u = k / (LEAF_VEINS + 1) * LEAF_RIB
-    const y = tip * u * u
-    ctx.moveTo(len * u, y)
-    ctx.lineTo(len * (u + VEIN_RUN), y + up * VEIN_REACH * (1 - u))
-    ctx.moveTo(len * u, y)
-    ctx.lineTo(len * (u + VEIN_RUN), y - down * VEIN_REACH * (1 - u))
-  }
-  ctx.stroke()
-}
-//
-// The bud at the stem's tip `at`, heading on its way: a pale teardrop,
-// rimmed, its two folded leaves' seam down its middle.
-//
-function drawBud(ctx, at, colors) {
-  const w = BUD_LEN * BUD_WIDE * HALF_SHARE
-  ctx.save()
-  ctx.translate(at.x, at.y)
-  ctx.rotate(at.a)
-  ctx.beginPath()
-  ctx.moveTo(0, -w * BUD_FOOT)
-  ctx.quadraticCurveTo(BUD_LEN * BUD_BELLY, -w * BUD_SWELL, BUD_LEN, 0)
-  ctx.quadraticCurveTo(BUD_LEN * BUD_BELLY, w * BUD_SWELL, 0, w * BUD_FOOT)
-  ctx.closePath()
-  ctx.fillStyle = colors.sproutLight
-  ctx.fill()
-  ctx.lineWidth = LEAF_RIM
-  ctx.strokeStyle = colors.sproutEdge
-  ctx.stroke()
-  ctx.globalAlpha = VEIN_ALPHA
-  ctx.strokeStyle = colors.sproutDark
-  ctx.lineWidth = VEIN_W
-  ctx.beginPath()
-  ctx.moveTo(BUD_LEN * BUD_SEAM[0], 0)
-  ctx.lineTo(BUD_LEN * BUD_SEAM[1], 0)
-  ctx.stroke()
-  ctx.restore()
+function onDrawTitle(spiderState, title) {
+  ReadyTitle.onDraw(title, TITLE_TEXT_X, TITLE_TEXT_Y, spiderState.titleFlicker ?? 1)
 }
 //
 // Draws the center illustration: the watching eye centred on the horizon,

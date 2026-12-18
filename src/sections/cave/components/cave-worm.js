@@ -229,11 +229,12 @@ function farChamber(inst) {
   return points.findIndex(p => p.chamber)
 }
 //
-// The far end of one of its net's stretches of open floor.
+// The far end of one of its net's stretches of open floor (a net with no
+// mouth: a chamber of it instead).
 //
 function outEnd(inst) {
   const outs = inst.net.ways.filter(way => way.open)
-  return outs[Math.floor(Math.random() * outs.length)].b
+  return outs.length ? outs[Math.floor(Math.random() * outs.length)].b : farChamber(inst)
 }
 //
 // The head pushed on by `d` px along its way toward its goal: what it

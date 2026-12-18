@@ -11,27 +11,12 @@ import * as Platform from './cave-platform.js'
 // (cave-eco.js), laid out once per page and painted into the terrain's
 // own bake (cave-scene.js) — nothing of it is drawn at run time:
 //
-// - the earthworms' tunnels: WORM_NETS, each a small net under one floor
-//   between x1 and x2 — `nodes` chambers `deep` px under the soil's top
-//   (by turns shallow and deep), joined one to the next by a bowed tunnel,
-//   with a few short cuts (every BRANCH_EVERY-th chamber on to the next
-//   but one), and from the chambers named in `exits` a tunnel up to a
-//   mouth in the floor. No tunnel is a clean arc: it wanders off its bow
-//   (WANDER px, a slow swing every WANDER_LEN px of it and a quicker,
-//   smaller one), its two walls are torn — each point of a wall stands in
-//   or out by up to JAG px, and here and there (BITE_CHANCE) a bite of
-//   BITE..+RANGE px is gone out of it —, small stones stick out of the
-//   walls (one every PEBBLE_GAP..+RANGE px, PEBBLE_H..+RANGE px tall) and
-//   crumbs of soil lie in the bore; a chamber is a lumpy hollow, round
-//   and never spiky: BLOB points round it, its radius swelling by a few
-//   slow waves (BLOB_WAVES: [how many round it, share of the radius]
-//   each) and a fine jag (BLOB_JAG). Past a mouth a worm lies out on the
-//   floor for OUT_LEN px (an `open` stretch of its way: it is in plain
-//   sight there). Tunnels are seen in the soil's cut: a dark bore with a
-//   lit lower lip. All of it is laid out once, by the net's own seed —
-//   every picture of the cave shows the same walls. A worm goes by the
-//   nets' own ways only (hops: for every two points of a net, the tunnel
-//   to take first). Both nets lie under the corridor's right part.
+// - the earthworms' tunnels: three nets painted (WORM_NETS: see
+//   WORM_ART), under the corridor's floor where it climbs toward the
+//   chamber, each tunnel that comes up to the floor's top cut open there
+//   as a mouth. A worm goes by its net's own ways only, read off the
+//   picture's tunnels (hops: for every two points of a net, the way to
+//   take first).
 // - the woodlice's burrows (LOUSE_HOLES), each a den of its own (now
 //   one, on the crest by the pool's left bank: a long `tunnel` — painted,
 //   ARTS.TUNNEL —, going steeply down and on under the pool's bed, then
@@ -102,10 +87,48 @@ import * as Platform from './cave-platform.js'
 //
 export const HOLE_KIND = { LOUSE: 'louse', NEWT: 'newt' }
 const COLORS = CAVE_CFG.eco.colors
+//
+// The earthworms' nets are painted (WORM_ART: worm_holes.png, three nets
+// side by side): each its own piece of the picture (WORM_NETS: `cut`,
+// picture px x, y, w, h), drawn WORM_ART.scale world px a picture px —
+// mirrored (`flip`) and turned round its mouth (`turn`, rad) to lie along
+// its floor's slope, deeper the farther from its mouth —, its point
+// `mouth` (picture px, on its tunnel's middle near the tip) on its
+// floor's top at world X `x`: the floor's top cuts the tunnel open there.
+// Its ways are read off the picture once a page (wormGraph): its opaque
+// px (alpha at least HOLE_ART.alpha, on a HOLE_ART.grid px grid; the
+// largest piece of them, see-through specks in it under WORM_ART.speck
+// grid px filled) thinned down to lines one px wide (Zhang-Suen: ZS), the
+// tunnels' middle lines — their ends and forks the net's points, a stub
+// off a fork under WORM_ART.spur grid px (a bump of its rim) dropped,
+// forks under WORM_ART.join grid px apart (and a loop that short) made
+// one. In the world every way is cut off where it comes up over its
+// floor's top (a mouth there: only the net's largest piece kept) — a
+// tunnel's end its thinned line stops short of (the tip's last px thin
+// away) run on the way it heads (from WORM_ART.aim points back) up to the
+// top within WORM_ART.reach px, a mouth there too —, eased
+// over WORM_ART.ease points either way, laid a point every DEN_STEP px
+// and split by chambers into ways of WORM_ART.split px at the most (a
+// loop round to its own fork into two at least): every point but a mouth
+// is a chamber a worm rests at. Past a mouth a worm lies out on the floor
+// for OUT_LEN px (an `open` stretch of its way, on the side its tunnel
+// comes up toward: in plain sight there). The tunnels' hollow (opaque px
+// farther than WORM_ART.rim px from the see-through) is outlined round
+// each part of it and round the soil inside each loop (wormRings): the
+// layers panel's red line (innerEdges). A net's picture is cut off under
+// its floor's top as it lies WORM_ART.flat px either way at its lowest: a
+// narrow peak of the top line (where the soil's picture has none) never
+// lets a tunnel show over the soil.
+//
+const WORM_ART = { picture: 'worms', scale: 0.4, rim: 8, speck: 300, spur: 20, join: 12, ease: 3, split: 70, reach: 30, aim: 8, flat: 8 }
 const WORM_NETS = [
-  { floor: 'passage', x1: 1960, x2: 2320, deep: [26, 66], nodes: 6, exits: [0, 3, 5], seed: 37 },
-  { floor: 'passage', x1: 2380, x2: 2700, deep: [26, 66], nodes: 6, exits: [1, 4], seed: 41 }
+  { floor: 'passage', x: 2000, cut: [22, 552, 462, 188], mouth: [428, 582], flip: true, turn: 0.3 },
+  { floor: 'passage', x: 2300, cut: [520, 250, 312, 472], mouth: [767, 308], flip: false, turn: 0 },
+  { floor: 'passage', x: 2560, cut: [872, 286, 562, 434], mouth: [1266, 342], flip: false, turn: 0 }
 ]
+const ZS = { dx: [0, 1, 1, 1, 0, -1, -1, -1], dy: [-1, -1, 0, 1, 1, 1, 0, -1], least: 2, most: 6 }
+const NEAR = new Uint8Array(ZS.dx.length)
+const LOOP_PIECES = 2
 //
 // Four burrows are painted (ARTS, Atlas.holePicture by `picture`): the
 // pit under the depths' stalk-eye (PIT: hole0.png), the newts' burrow on
@@ -174,7 +197,7 @@ const PITS = [
 const LOUSE_HOLES = [
   { floor: 'passage', x: 4100, side: 1, tunnel: true, art: ARTS.TUNNEL }
 ]
-const TRACE = { dx: [-1, -1, 0, 1, 1, 1, 0, -1], dy: [0, -1, -1, -1, 0, 1, 1, 1], diag: Math.SQRT2, most: 100000 }
+const TRACE = { dx: [-1, -1, 0, 1, 1, 1, 0, -1], dy: [0, -1, -1, -1, 0, 1, 1, 1], diag: Math.SQRT2, most: 100000, straightFirst: [0, 2, 4, 6, 1, 3, 5, 7] }
 const PIT_SEED_AT = 50
 const NEWT_BURROWS = [
   {
@@ -271,46 +294,18 @@ const HOLE_SHIFT = 70
 const HOLE_SHIFT_STEP = 6
 const HOLE_STONE_CLEAR = 8
 const SAMPLE = 3
-const BRANCH_EVERY = 3
-const NODE_JITTER = 0.25
-const SHALLOW = 0.3
-const DEEP_FROM = 0.72
-const BOW = 0.16
-const BOW_RANGE = 0.1
-const MOUTH_DX = 22
 const OUT_LEN = 46
 const OUT_UP = 3
-const WALL = 3.2
-const JAG = 2.4
-const JAG_IN = 0.35
-const BITE_CHANCE = 0.14
-const BITE = 2.2
-const BITE_RANGE = 2.4
-const WANDER = 5
-const WANDER_LEN = 70
-const WANDER_FINE = 0.4
-const PEBBLE_GAP = 34
 const PEBBLE_GAP_RANGE = 56
-const PEBBLE_H = 4
-const PEBBLE_H_RANGE = 5
 const STONE_H = 6
 const STONE_H_RANGE = 4
 const STONE_SHADE = 0.08
 const PEBBLE_TURN = 0.7
-const PEBBLE_SHADE = 0.3
 const CRUMB_CHANCE = 0.1
 const CRUMB_R = 0.8
 const CRUMB_R_RANGE = 0.9
-const BLOB = 28
-const BLOB_WAVES = [[2, 0.13], [3, 0.08], [5, 0.04]]
-const BLOB_JAG = 0.05
-const RIM_DY = 1.5
 const TAU = Math.PI * 2
-const CHAMBER_RX = 8
-const CHAMBER_RY = 5.5
 const MOUTH_RX = 6
-const MOUTH_RY = 3.5
-const MOUTH_LIFT = 1
 const RIM_ALPHA = 0.55
 const PAINT_PAD = 60
 const CLIP_STEP = 2
@@ -320,10 +315,11 @@ const RGBA = 4
 const ALPHA_AT = 3
 let burrows = null
 const outlines = new Map()
+const wormGraphs = new Map()
 
 /**
  * The burrows (laid out once per page).
- * @returns {{nets: Array<Object>, holes: Array<Object>, digs: Array<Object>}} The worms' nets — each its floor, its points (x, y, whether a chamber), its ways (`a`, `b`: its ends' points; xs, ys: its samples; len; open) and its hops —, the burrows' mouths (kind, floor, x, y of the mouth, half, side, plug, lodge: who lies in it — `who`, one for all the mouths of a chamber —, mates: the indices of all the mouths into its chamber, itself too; den: the way down to the chamber's middle — xs, ys, len, step —, at: the chamber's middle, bore: its cut walls, floorOff: how far under the way its floor lies) and the burrows as painted (each its floor, box and mouths)
+ * @returns {{nets: Array<Object>, holes: Array<Object>, digs: Array<Object>}} The worms' nets — each its floor, its points (x, y, whether a chamber, whether a mouth), its ways (`a`, `b`: its ends' points; xs, ys: its samples; len; step; open), its hops, its picture's place and box and its hollow's outlines (rings) —, the burrows' mouths (kind, floor, x, y of the mouth, half, side, plug, lodge: who lies in it — `who`, one for all the mouths of a chamber —, mates: the indices of all the mouths into its chamber, itself too; den: the way down to the chamber's middle — xs, ys, len, step —, at: the chamber's middle, bore: its cut walls, floorOff: how far under the way its floor lies) and the burrows as painted (each its floor, box and mouths)
  */
 export function get() {
   if (burrows) return burrows
@@ -331,22 +327,23 @@ export function get() {
   const digs = holes.map(hole => ({ floor: hole.floor, box: hole.box, holes: [hole], art: hole.art }))
   NEWT_BURROWS.forEach((spec, i) => digs.push(layBurrow(spec, i, holes)))
   PITS.forEach((spec, i) => digs.push(layBurrow({ ...spec, pit: true }, PIT_SEED_AT + i, holes)))
-  burrows = { nets: WORM_NETS.map(layNet), holes, digs }
+  burrows = { nets: WORM_NETS.map(layWormNet), holes, digs }
   return burrows
 }
 
 /**
  * Paints the burrows that reach into a world rect over the soil: the
- * worms' tunnels with their chambers and mouths, the holes — each only
- * under its floor's own top line: nothing dug stands out over the ground.
+ * worms' nets, the holes — each only under its floor's own top line:
+ * nothing dug stands out over the ground (a tunnel coming up to it is cut
+ * open there as a mouth).
  * @param {CanvasRenderingContext2D} ctx - World-translated context
  * @param {{x1: number, y1: number, x2: number, y2: number}} rect - World rect to cover
  */
 export function paint(ctx, rect) {
   if (rect.y2 < topY()) return
   const all = get()
-  all.nets.forEach(net => overlaps(net.box, rect) && paintUnderTop(ctx, net, paintNet))
-  all.digs.forEach(dig => overlaps(dig.box, rect) && paintUnderTop(ctx, dig, dig.art ? paintArt : paintDig))
+  all.nets.forEach(net => overlaps(net.box, rect) && paintUnderTop(ctx, net, paintWorms, WORM_ART.flat))
+  all.digs.forEach(dig => overlaps(dig.box, rect) && paintUnderTop(ctx, dig, dig.art ? paintArt : paintDig, 0))
 }
 
 /**
@@ -365,7 +362,8 @@ export function mouths() {
 
 /**
  * Whether a world point lies in a burrow's bore (the worms' thin tunnels
- * are not counted, nor a pit's: what grows in the soil shows across it).
+ * are not counted — they lie clear of the stalk-eyes' roots —, nor a
+ * pit's: what grows in the soil shows across it).
  * @param {number} x - World X
  * @param {number} y - World Y
  * @returns {boolean}
@@ -460,13 +458,18 @@ export function floorAt(hole, s) {
 
 /**
  * The inner edges of the painted burrows' hollows (see ARTS): the
- * walls their woodlice crawl along — the layers panel's red line —, under
- * their floor's top only (its mouth cut open there).
+ * walls their woodlice crawl along — and of the worms' tunnels (see
+ * WORM_ART) — the layers panel's red line —, under their floor's top only
+ * (a mouth cut open there).
  * @returns {Array<Array<{x: number, y: number}>>} Lines along them (world)
  */
 export function innerEdges() {
   const floors = Habitat.get()
-  return get().digs.filter(dig => dig.art).flatMap(dig => underTop(dig.art.ring, floors[dig.floor]))
+  const all = get()
+  return [
+    ...all.digs.filter(dig => dig.art).flatMap(dig => underTop(dig.art.ring, floors[dig.floor])),
+    ...all.nets.flatMap(net => net.rings.flatMap(ring => underTop(ring, floors[net.floor])))
+  ]
 }
 
 /**
@@ -609,21 +612,30 @@ function ringOf(left, right, n) {
 }
 //
 // Paints something dug (a net, a burrow) cut off along its floor's top
-// line: the soil's very top across its box, every CLIP_STEP px.
+// line: the soil's very top across its box, every CLIP_STEP px — at its
+// lowest within `flat` px either way.
 //
-function paintUnderTop(ctx, dug, paintDug) {
+function paintUnderTop(ctx, dug, paintDug, flat) {
   const floor = Habitat.get()[dug.floor]
   const box = dug.box
   ctx.save()
   ctx.beginPath()
   ctx.moveTo(box.x1, box.y2)
-  for (let x = box.x1; x < box.x2; x += CLIP_STEP) ctx.lineTo(x, Habitat.topY(floor, x))
-  ctx.lineTo(box.x2, Habitat.topY(floor, box.x2))
+  for (let x = box.x1; x < box.x2; x += CLIP_STEP) ctx.lineTo(x, lowestTop(floor, x, flat))
+  ctx.lineTo(box.x2, lowestTop(floor, box.x2, flat))
   ctx.lineTo(box.x2, box.y2)
   ctx.closePath()
   ctx.clip()
   paintDug(ctx, dug)
   ctx.restore()
+}
+//
+// A floor's top at x as it lies `flat` px either way at its lowest.
+//
+function lowestTop(floor, x, flat) {
+  let y = Habitat.topY(floor, x)
+  for (let d = CLIP_STEP; d <= flat; d += CLIP_STEP) y = Math.max(y, Habitat.topY(floor, x - d), Habitat.topY(floor, x + d))
+  return y
 }
 //
 // The burrows' top: nothing of them lies higher than DIG_OVER px over
@@ -639,100 +651,203 @@ function highestOf(p) {
   return p.top ? Math.min(...p.top.map(([, y]) => y)) : p.y
 }
 //
-// A worm net: its chambers, the tunnels between them, its mouths and the
-// stretch of floor past each, then for every two points the way to take
-// first from one toward the other.
+// A worm net (see WORM_ART): its picture's place on its floor, its graph
+// read off the picture laid in the world — cut off at the floor's top,
+// its largest piece, every way eased, laid evenly and split by chambers
+// —, the stretch of floor past each mouth, its hollow's outlines, then
+// for every two points the way to take first from one toward the other.
 //
-function layNet(spec) {
+function layWormNet(spec) {
   const floor = Habitat.get().find(f => f.id === spec.floor)
-  const rng = createSeededRandom(spec.seed)
-  const points = []
-  const ways = []
-  const span = (spec.x2 - spec.x1) / spec.nodes
-  for (let i = 0; i < spec.nodes; i++) {
-    const x = spec.x1 + (i + HALF + (rng() - HALF) * 2 * NODE_JITTER) * span
-    const share = i % 2 ? DEEP_FROM + rng() * (1 - DEEP_FROM) : rng() * SHALLOW
-    points.push({ x, y: Habitat.topY(floor, x) + spec.deep[0] + (spec.deep[1] - spec.deep[0]) * share, chamber: true })
-  }
-  for (let i = 0; i + 1 < spec.nodes; i++) ways.push(layWay(rng, points, i, i + 1, bowOf(rng, i)))
-  for (let i = 0; i + 2 < spec.nodes; i += BRANCH_EVERY) ways.push(layWay(rng, points, i, i + 2, bowOf(rng, i + 1) * 2))
-  spec.exits.forEach(i => layExit(floor, rng, points, ways, i))
-  const net = { floor: floor.i, points, ways, hops: null, box: boxOf(ways), pebbles: [], crumbs: [] }
-  net.hops = points.map((_, from) => hopsFrom(net, from))
-  ways.filter(way => !way.open).forEach(way => tear(rng, net, way, WALL))
-  points.filter(point => point.chamber).forEach(point => { point.blob = lumps(rng) })
+  const graph = wormGraph(spec)
+  const place = { x: spec.x, y: Habitat.topY(floor, spec.x), cos: Math.cos(spec.turn), sin: Math.sin(spec.turn), spec }
+  const net = { floor: floor.i, points: [], ways: [], hops: null, box: pictureBox(place), place, rings: graph.rings.map(ring => ring.map(p => inWorld(place, p))) }
+  const lines = largestPiece(net, cutAtTop(net, floor, graph))
+  reachTop(net, floor, lines)
+  lines.forEach(line => splitLine(net, line, laidEvery(easedLine(line.pts))))
+  net.points.forEach((point, i) => point.mouth && layOut(net, floor, i))
+  net.hops = net.points.map((_, from) => hopsFrom(net, from))
   return net
 }
 //
-// How far a tunnel bows off the straight line between its ends (a share
-// of its length), by turns to one side and the other.
+// A point of a net's picture (picture px) in the world: round its mouth
+// on its floor's top, mirrored and turned (see WORM_NETS).
 //
-function bowOf(rng, i) {
-  return (i % 2 ? -1 : 1) * (BOW + rng() * BOW_RANGE)
+function inWorld(place, [px, py]) {
+  const spec = place.spec
+  const dx = (px - spec.mouth[0]) * WORM_ART.scale * (spec.flip ? -1 : 1)
+  const dy = (py - spec.mouth[1]) * WORM_ART.scale
+  return { x: place.x + dx * place.cos - dy * place.sin, y: place.y + dx * place.sin + dy * place.cos }
 }
 //
-// A tunnel between two points of a net, sampled every SAMPLE px: bowed,
-// and wandering off its bow in a slow swing and a quicker, smaller one
-// (none at its ends: it meets its chambers where they are).
+// The world rect round a net's piece of the picture, as it lies there.
 //
-function layWay(rng, points, a, b, bow) {
-  const p = points[a]
-  const q = points[b]
-  const len = Math.hypot(q.x - p.x, q.y - p.y) || 1
-  const cx = (p.x + q.x) * HALF - (q.y - p.y) * bow
-  const cy = (p.y + q.y) * HALF + (q.x - p.x) * bow
-  const count = Math.max(2, Math.ceil(len / SAMPLE) + 1)
+function pictureBox(place) {
+  const [x, y, w, h] = place.spec.cut
+  const corners = [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].map(p => inWorld(place, p))
+  return { x1: Math.min(...corners.map(p => p.x)), y1: Math.min(...corners.map(p => p.y)), x2: Math.max(...corners.map(p => p.x)), y2: Math.max(...corners.map(p => p.y)) }
+}
+//
+// A net's ways in the world, cut off where they come up over its floor's
+// top: each stretch of one under the top a line (`pts`), from point `a`
+// to point `b` of the net — a point of the graph it ends at (a chamber),
+// or a mouth where it crosses the top (on the top there).
+//
+function cutAtTop(net, floor, graph) {
+  const at = new Int32Array(graph.nodes.length).fill(-1)
+  const lines = []
+  graph.ways.forEach(way => {
+    const pts = way.pts.map(p => inWorld(net.place, p))
+    let run = null
+    let from = -1
+    for (let n = 0; n < pts.length; n++) {
+      const under = pts[n].y > Habitat.topY(floor, pts[n].x)
+      if (under && !run) {
+        from = n ? addMouth(net, floor, pts[n - 1], pts[n]) : chamberOf(net, at, way.a, pts[0])
+        run = n ? [net.points[from]] : []
+      }
+      if (under) {
+        run.push(pts[n])
+        continue
+      }
+      if (!run) continue
+      const to = addMouth(net, floor, pts[n - 1], pts[n])
+      lines.push({ a: from, b: to, pts: [...run, net.points[to]] })
+      run = null
+    }
+    run && lines.push({ a: from, b: chamberOf(net, at, way.b, pts[pts.length - 1]), pts: run })
+  })
+  return lines
+}
+//
+// The net's point for a point of its graph (`at`: by the graph's points,
+// -1 for none yet): a chamber, added the first time.
+//
+function chamberOf(net, at, node, p) {
+  if (at[node] < 0) at[node] = net.points.push({ x: p.x, y: p.y, chamber: true, mouth: false }) - 1
+  return at[node]
+}
+//
+// A mouth where a way crosses its floor's top between two of its points
+// (one over it, one under it): on the top there.
+//
+function addMouth(net, floor, p, q) {
+  return net.points.push(mouthAt(floor, p, q)) - 1
+}
+function mouthAt(floor, p, q) {
+  const dp = p.y - Habitat.topY(floor, p.x)
+  const dq = q.y - Habitat.topY(floor, q.x)
+  const x = p.x + (q.x - p.x) * dp / (dp - dq)
+  return { x, y: Habitat.topY(floor, x), chamber: false, mouth: true }
+}
+//
+// Only the largest piece of a net's lines (by their length: a tunnel
+// coming up over the top and down again leaves a scrap), its points
+// numbered anew.
+//
+function largestPiece(net, lines) {
+  const root = net.points.map((_, i) => i)
+  lines.forEach(line => (root[rootOf(root, line.a)] = rootOf(root, line.b)))
+  const size = new Float32Array(net.points.length)
+  lines.forEach(line => (size[rootOf(root, line.a)] += lengthOf(line.pts)))
+  const best = size.indexOf(Math.max(...size))
+  const index = new Int32Array(net.points.length).fill(-1)
+  const points = []
+  net.points.forEach((point, i) => rootOf(root, i) === best && (index[i] = points.push(point) - 1))
+  net.points = points
+  return lines.filter(line => index[line.a] >= 0).map(line => ({ ...line, a: index[line.a], b: index[line.b] }))
+}
+function rootOf(root, i) {
+  let r = i
+  while (root[r] !== r) r = root[r]
+  return r
+}
+function lengthOf(pts) {
+  let len = 0
+  for (let n = 1; n < pts.length; n++) len += Math.hypot(pts[n].x - pts[n - 1].x, pts[n].y - pts[n - 1].y)
+  return len
+}
+//
+// Every end of a net's tunnels (a chamber with one way) run on the way
+// its line heads up to its floor's top, if the top lies within
+// WORM_ART.reach px that way: a mouth there instead (see WORM_ART).
+//
+function reachTop(net, floor, lines) {
+  const degree = new Int32Array(net.points.length)
+  lines.forEach(line => {
+    degree[line.a]++
+    degree[line.b]++
+  })
+  lines.forEach(line => {
+    degree[line.a] === 1 && net.points[line.a].chamber && runOn(net, floor, line, true)
+    degree[line.b] === 1 && net.points[line.b].chamber && runOn(net, floor, line, false)
+  })
+}
+//
+// A line's end (its start: `atA`) run on up to the top (see reachTop).
+//
+function runOn(net, floor, line, atA) {
+  const pts = line.pts
+  const last = pts.length - 1
+  const end = atA ? pts[0] : pts[last]
+  const back = atA ? pts[Math.min(last, WORM_ART.aim)] : pts[Math.max(0, last - WORM_ART.aim)]
+  const way = unit(end.x - back.x, end.y - back.y)
+  for (let d = DEN_STEP; d <= WORM_ART.reach; d += DEN_STEP) {
+    const p = { x: end.x + way.x * d, y: end.y + way.y * d }
+    if (p.y > Habitat.topY(floor, p.x)) continue
+    const i = atA ? line.a : line.b
+    net.points[i] = mouthAt(floor, { x: p.x - way.x * DEN_STEP, y: p.y - way.y * DEN_STEP }, p)
+    line.pts = atA ? [net.points[i], ...pts] : [...pts, net.points[i]]
+    return
+  }
+}
+//
+// A line's points each the mean of WORM_ART.ease points either side of
+// it (fewer near its ends, its ends where they are): the thinned px'
+// steps smoothed out.
+//
+function easedLine(pts) {
+  const last = pts.length - 1
+  return pts.map((_, n) => {
+    const r = Math.min(WORM_ART.ease, n, last - n)
+    return meanOf(pts, n - r, n + r)
+  })
+}
+//
+// A laid line of a net (from point `a` to point `b`) as its ways: split
+// into pieces of WORM_ART.split px at the most (a loop into LOOP_PIECES
+// at least), a chamber between each two.
+//
+function splitLine(net, line, laid) {
+  const last = laid.xs.length - 1
+  const pieces = Math.max(line.a === line.b ? LOOP_PIECES : 1, Math.ceil(last * DEN_STEP / WORM_ART.split))
+  let from = line.a
+  let start = 0
+  for (let k = 1; k <= pieces; k++) {
+    const end = k === pieces ? last : Math.round(k * last / pieces)
+    const to = k === pieces ? line.b : net.points.push({ x: laid.xs[end], y: laid.ys[end], chamber: true, mouth: false }) - 1
+    net.ways.push(measured({ a: from, b: to, xs: laid.xs.slice(start, end + 1), ys: laid.ys.slice(start, end + 1), open: false }))
+    from = to
+    start = end
+  }
+}
+//
+// The stretch of floor a worm lies out on past a mouth: OUT_LEN px on,
+// OUT_UP px over the soil's top, the way its tunnel comes up toward.
+//
+function layOut(net, floor, i) {
+  const mouth = net.points[i]
+  const tunnel = net.ways.find(way => way.a === i || way.b === i)
+  const side = mouth.x >= tunnel.xs[tunnel.a === i ? 1 : tunnel.xs.length - 2] ? 1 : -1
+  const count = Math.ceil(OUT_LEN / SAMPLE) + 1
   const xs = new Float32Array(count)
   const ys = new Float32Array(count)
-  const slow = { turns: len / WANDER_LEN, at: rng() * TAU }
-  const quick = { turns: len / (WANDER_LEN * WANDER_FINE), at: rng() * TAU }
   for (let n = 0; n < count; n++) {
-    const u = n / (count - 1)
-    const off = Math.sin(u * Math.PI) * WANDER * (Math.sin(u * TAU * slow.turns + slow.at) + WANDER_FINE * Math.sin(u * TAU * quick.turns + quick.at))
-    xs[n] = (1 - u) * (1 - u) * p.x + 2 * u * (1 - u) * cx + u * u * q.x - (q.y - p.y) / len * off
-    ys[n] = (1 - u) * (1 - u) * p.y + 2 * u * (1 - u) * cy + u * u * q.y + (q.x - p.x) / len * off
+    xs[n] = mouth.x + side * n * SAMPLE
+    ys[n] = Habitat.topY(floor, xs[n]) - OUT_UP
   }
-  return measured({ a, b, xs, ys, open: false })
-}
-//
-// A tunnel's torn walls (lx / ly, rx / ry: a point of each wall per
-// sample, `wall` px either side of its line), the small stones that
-// stick out of them and the crumbs in its bore (kept with `net`: a worm
-// net, or a burrow).
-//
-function tear(rng, net, way, wall) {
-  const count = way.xs.length
-  let pebbleIn = rng() * PEBBLE_GAP
-  way.lx = new Float32Array(count)
-  way.ly = new Float32Array(count)
-  way.rx = new Float32Array(count)
-  way.ry = new Float32Array(count)
-  for (let n = 0; n < count; n++) {
-    const from = Math.max(0, n - 1)
-    const to = Math.min(count - 1, n + 1)
-    const len = Math.hypot(way.xs[to] - way.xs[from], way.ys[to] - way.ys[from]) || 1
-    const nx = -(way.ys[to] - way.ys[from]) / len
-    const ny = (way.xs[to] - way.xs[from]) / len
-    const left = wall + wallBite(rng)
-    const right = wall + wallBite(rng)
-    way.lx[n] = way.xs[n] + nx * left
-    way.ly[n] = way.ys[n] + ny * left
-    way.rx[n] = way.xs[n] - nx * right
-    way.ry[n] = way.ys[n] - ny * right
-    pebbleIn -= way.step
-    rng() < CRUMB_CHANCE && net.crumbs.push({ x: way.xs[n] + nx * (rng() - HALF) * wall, y: way.ys[n] + ny * (rng() - HALF) * wall + wall * HALF, r: CRUMB_R + rng() * CRUMB_R_RANGE })
-    if (pebbleIn > 0) continue
-    pebbleIn = PEBBLE_GAP + rng() * PEBBLE_GAP_RANGE
-    const side = rng() < HALF ? -1 : 1
-    net.pebbles.push({ name: Atlas.GROUND_ROCKS[Math.floor(rng() * Atlas.GROUND_ROCKS.length)], x: way.xs[n] + nx * side * wall, y: way.ys[n] + ny * side * wall, h: PEBBLE_H + rng() * PEBBLE_H_RANGE, angle: (rng() - HALF) * 2 * PEBBLE_TURN, flip: rng() < HALF })
-  }
-}
-//
-// How far a point of a wall stands out past the bore's own half width:
-// a little in or out, or — now and then — a bite gone out of the soil.
-//
-function wallBite(rng) {
-  return rng() < BITE_CHANCE ? BITE + rng() * BITE_RANGE : (rng() - JAG_IN) * JAG
+  const end = net.points.push({ x: xs[count - 1], y: ys[count - 1], chamber: false, mouth: false }) - 1
+  net.ways.push(measured({ a: i, b: end, xs, ys, open: true }))
 }
 //
 // A way's length along its samples, and the even step that stands for
@@ -744,26 +859,6 @@ function measured(way) {
   way.len = len
   way.step = len / (way.xs.length - 1)
   return way
-}
-//
-// A chamber's way out: a tunnel up to a mouth in the floor a little
-// aside, and the stretch of floor a worm lies out on past it (to the
-// side the mouth lies on).
-//
-function layExit(floor, rng, points, ways, i) {
-  const side = rng() < HALF ? -1 : 1
-  const mx = Math.max(floor.x1 + OUT_LEN, Math.min(floor.x2 - OUT_LEN, points[i].x + side * MOUTH_DX))
-  const mouth = points.push({ x: mx, y: Habitat.topY(floor, mx), chamber: false, mouth: true }) - 1
-  ways.push(layWay(rng, points, i, mouth, -side * BOW))
-  const count = Math.ceil(OUT_LEN / SAMPLE) + 1
-  const xs = new Float32Array(count)
-  const ys = new Float32Array(count)
-  for (let n = 0; n < count; n++) {
-    xs[n] = mx + side * n * SAMPLE
-    ys[n] = Habitat.topY(floor, xs[n]) - OUT_UP
-  }
-  const end = points.push({ x: xs[count - 1], y: ys[count - 1], chamber: false }) - 1
-  ways.push(measured({ a: mouth, b: end, xs, ys, open: true }))
 }
 //
 // From one point of a net, the way to take first toward every other
@@ -1176,6 +1271,352 @@ function artOutline(spec) {
   return outline
 }
 //
+// A worm net's piece of the picture (see WORM_ART), over its box: drawn
+// round its mouth, mirrored and turned as it lies.
+//
+function paintWorms(ctx, net) {
+  const place = net.place
+  const spec = place.spec
+  const [x, y, w, h] = spec.cut
+  ctx.translate(place.x, place.y)
+  ctx.rotate(spec.turn)
+  ctx.scale(spec.flip ? -WORM_ART.scale : WORM_ART.scale, WORM_ART.scale)
+  ctx.drawImage(Atlas.holePicture(WORM_ART.picture), x, y, w, h, x - spec.mouth[0], y - spec.mouth[1], w, h)
+}
+//
+// A worm net's graph read off its piece of the picture (see WORM_ART),
+// once a page a net: its points (`nodes`: the tunnels' ends and forks)
+// and its ways (`a`, `b`: their ends' points; pts: picture px along the
+// tunnel's middle), and its hollow's outlines (rings: picture px).
+//
+function wormGraph(spec) {
+  if (wormGraphs.has(spec)) return wormGraphs.get(spec)
+  const g = HOLE_ART.grid
+  const [x0, y0, cw, ch] = spec.cut
+  const w = Math.ceil(cw / g)
+  const h = Math.ceil(ch / g)
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  ctx.drawImage(Atlas.holePicture(WORM_ART.picture), x0, y0, w * g, h * g, 0, 0, w, h)
+  const px = ctx.getImageData(0, 0, w, h).data
+  freeCanvas(canvas)
+  const solid = new Uint8Array(w * h)
+  for (let i = 0; i < solid.length; i++) solid[i] = px[i * RGBA + ALPHA_AT] >= HOLE_ART.alpha ? 1 : 0
+  keepLargest(solid, w, h)
+  fillSpecks(solid, w, h)
+  const dist = edgeDistances(px, w, h)
+  const hollow = solid.map((v, i) => (v && dist[i] >= WORM_ART.rim / g ? 1 : 0))
+  thin(solid, w, h)
+  const graph = pruned(skeletonGraph(solid, w, h))
+  const out = {
+    nodes: graph.nodes.map(p => inPicture(spec, [p.x, p.y])),
+    ways: graph.ways.map(way => ({ a: way.a, b: way.b, pts: way.pts.map(p => inPicture(spec, p)) })),
+    rings: wormRings(hollow, w, h).map(ring => resampled(eased(ring.map(p => inPicture(spec, p)))))
+  }
+  wormGraphs.set(spec, out)
+  return out
+}
+//
+// A grid px of a net's piece (see wormGraph) in picture px: its middle.
+//
+function inPicture(spec, [x, y]) {
+  return [(x + HALF) * HOLE_ART.grid + spec.cut[0], (y + HALF) * HOLE_ART.grid + spec.cut[1]]
+}
+//
+// The parts of a grid's px of value `v`, joined across their corners too
+// (`corners`) or not: each px's part (`label`: 1 on; 0 for the other
+// value) and every part's size and whether it touches the grid's edge.
+//
+function partsOf(m, w, h, v, corners) {
+  const label = new Int32Array(w * h)
+  const parts = [null]
+  const stack = []
+  const by = corners ? 1 : 2
+  for (let i = 0; i < m.length; i++) {
+    if (m[i] !== v || label[i]) continue
+    const part = { size: 0, edge: false }
+    const id = parts.push(part) - 1
+    label[i] = id
+    stack.push(i)
+    while (stack.length) {
+      const k = stack.pop()
+      const x = k % w
+      const y = (k - x) / w
+      part.size++
+      part.edge = part.edge || x === 0 || y === 0 || x === w - 1 || y === h - 1
+      for (let d = 0; d < TRACE.dx.length; d += by) {
+        const nx = x + TRACE.dx[d]
+        const ny = y + TRACE.dy[d]
+        const j = ny * w + nx
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h || m[j] !== v || label[j]) continue
+        label[j] = id
+        stack.push(j)
+      }
+    }
+  }
+  return { label, parts }
+}
+//
+// Only the largest part of a mask's px left on.
+//
+function keepLargest(m, w, h) {
+  const { label, parts } = partsOf(m, w, h, 1, true)
+  let best = 1
+  parts.forEach((part, id) => part && part.size > parts[best].size && (best = id))
+  for (let i = 0; i < m.length; i++) m[i] = label[i] === best ? 1 : 0
+}
+//
+// A mask's see-through specks (parts off, inside it, under WORM_ART.speck
+// px) filled: no tunnel thinned round them.
+//
+function fillSpecks(m, w, h) {
+  const { label, parts } = partsOf(m, w, h, 0, false)
+  for (let i = 0; i < m.length; i++) label[i] && !parts[label[i]].edge && parts[label[i]].size < WORM_ART.speck && (m[i] = 1)
+}
+//
+// A mask thinned down to lines one px wide, by Zhang-Suen's two passes
+// in turn until neither takes a px away (none on the grid's edge).
+//
+function thin(m, w, h) {
+  const gone = []
+  for (let changed = true; changed;) {
+    changed = false
+    for (let pass = 0; pass < 2; pass++) {
+      gone.length = 0
+      for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) m[y * w + x] && isThinnedAway(m, w, x, y, pass) && gone.push(y * w + x)
+      }
+      gone.forEach(i => (m[i] = 0))
+      changed = changed || gone.length > 0
+    }
+  }
+}
+//
+// Zhang-Suen's test for a px of a pass: its 8 neighbours (ZS, from the
+// north round clockwise), ZS.least..ZS.most of them on, in one run, and
+// the pass's own two of its four sides not all on.
+//
+function isThinnedAway(m, w, x, y, pass) {
+  let count = 0
+  for (let d = 0; d < NEAR.length; d++) {
+    NEAR[d] = m[(y + ZS.dy[d]) * w + x + ZS.dx[d]]
+    count += NEAR[d]
+  }
+  if (count < ZS.least || count > ZS.most || risesOf(NEAR) !== 1) return false
+  return pass ? !(NEAR[0] && NEAR[2] && NEAR[6]) && !(NEAR[0] && NEAR[4] && NEAR[6]) : !(NEAR[0] && NEAR[2] && NEAR[4]) && !(NEAR[2] && NEAR[4] && NEAR[6])
+}
+function risesOf(near) {
+  let rises = 0
+  for (let d = 0; d < near.length; d++) rises += !near[d] && near[(d + 1) % near.length] ? 1 : 0
+  return rises
+}
+//
+// A thinned mask's graph (grid px): its points — every end (one
+// neighbour on) and every fork (three or more: those touching made one,
+// at their middle) —, and its ways, each walked from a point along its
+// px to the point it comes to (a way that runs out nowhere dropped).
+//
+function skeletonGraph(m, w, h) {
+  const node = new Int32Array(w * h).fill(-1)
+  const nodes = []
+  for (let i = 0; i < m.length; i++) {
+    if (!m[i] || node[i] >= 0) continue
+    const count = neighboursOn(m, w, h, i)
+    count === 1 && (node[i] = nodes.push({ x: i % w, y: Math.floor(i / w) }) - 1)
+    count >= 3 && forkAt(m, w, h, node, nodes, i)
+  }
+  const seen = new Uint8Array(w * h)
+  const ways = []
+  for (let i = 0; i < node.length; i++) node[i] >= 0 && waysFrom(m, w, h, node, nodes, seen, ways, node[i], i)
+  return { nodes, ways }
+}
+function neighboursOn(m, w, h, i) {
+  const x = i % w
+  const y = (i - x) / w
+  let count = 0
+  for (let d = 0; d < TRACE.dx.length; d++) isInside(m, w, h, x + TRACE.dx[d], y + TRACE.dy[d]) && count++
+  return count
+}
+//
+// A fork: every fork px touching it on (see skeletonGraph), one point at
+// their middle.
+//
+function forkAt(m, w, h, node, nodes, start) {
+  const id = nodes.length
+  const stack = [start]
+  let sx = 0
+  let sy = 0
+  let n = 0
+  node[start] = id
+  while (stack.length) {
+    const k = stack.pop()
+    const x = k % w
+    const y = (k - x) / w
+    sx += x
+    sy += y
+    n++
+    for (let d = 0; d < TRACE.dx.length; d++) {
+      const j = (y + TRACE.dy[d]) * w + x + TRACE.dx[d]
+      if (!isInside(m, w, h, x + TRACE.dx[d], y + TRACE.dy[d]) || node[j] >= 0 || neighboursOn(m, w, h, j) < 3) continue
+      node[j] = id
+      stack.push(j)
+    }
+  }
+  nodes.push({ x: sx / n, y: sy / n })
+}
+//
+// The ways out of a point's px `i` (see skeletonGraph): one along each of
+// its neighbours not walked yet — or, a neighbour another point's, a way
+// of no length to it (once).
+//
+function waysFrom(m, w, h, node, nodes, seen, ways, a, i) {
+  const x = i % w
+  const y = (i - x) / w
+  for (let d = 0; d < TRACE.dx.length; d++) {
+    const nx = x + TRACE.dx[d]
+    const ny = y + TRACE.dy[d]
+    const j = ny * w + nx
+    if (!isInside(m, w, h, nx, ny) || node[j] === a || seen[j]) continue
+    const b = node[j]
+    if (b >= 0) {
+      a < b && !ways.some(way => (way.a === a && way.b === b) || (way.a === b && way.b === a)) && ways.push({ a, b, pts: [[nodes[a].x, nodes[a].y], [nodes[b].x, nodes[b].y]] })
+      continue
+    }
+    const way = walk(m, w, h, node, nodes, seen, a, j)
+    way && ways.push(way)
+  }
+}
+//
+// A way walked from point `a` on from its px `start`: px by px (straight
+// neighbours before corner ones) until a point's px is next to it — its
+// own only once the way is WORM_ART.join px long (a loop back to it) —,
+// null where it runs out.
+//
+function walk(m, w, h, node, nodes, seen, a, start) {
+  const pts = [[nodes[a].x, nodes[a].y]]
+  let at = start
+  for (;;) {
+    const x = at % w
+    const y = (at - x) / w
+    seen[at] = 1
+    pts.push([x, y])
+    const end = pointNear(m, w, h, node, x, y, a, pts.length > WORM_ART.join)
+    if (end >= 0) return { a, b: end, pts: [...pts, [nodes[end].x, nodes[end].y]] }
+    at = nextOn(m, w, h, node, seen, x, y)
+    if (at < 0) return null
+  }
+}
+function pointNear(m, w, h, node, x, y, a, home) {
+  for (let d = 0; d < TRACE.dx.length; d++) {
+    const nx = x + TRACE.dx[d]
+    const ny = y + TRACE.dy[d]
+    const b = isInside(m, w, h, nx, ny) ? node[ny * w + nx] : -1
+    if (b >= 0 && (b !== a || home)) return b
+  }
+  return -1
+}
+function nextOn(m, w, h, node, seen, x, y) {
+  for (const d of TRACE.straightFirst) {
+    const nx = x + TRACE.dx[d]
+    const ny = y + TRACE.dy[d]
+    const j = ny * w + nx
+    if (isInside(m, w, h, nx, ny) && node[j] < 0 && !seen[j]) return j
+  }
+  return -1
+}
+//
+// A net's graph with what the thinning made of its rim's bumps taken
+// out, until none is left: a loop under WORM_ART.spur px (a ring round a
+// lump) and a way under WORM_ART.join px between two forks (one fork,
+// thinned apart: made one at their middle) dropped, a stub under
+// WORM_ART.spur px from a fork to an end dropped, a point with only two
+// ways left joining them into one.
+//
+function pruned(graph) {
+  for (let again = true; again;) {
+    const degree = degreesOf(graph)
+    const i = graph.ways.findIndex(way => isBump(way, degree))
+    i >= 0 && dropWay(graph, graph.ways[i], degree)
+    again = i >= 0 || joinThrough(graph, degreesOf(graph))
+  }
+  return graph
+}
+function degreesOf(graph) {
+  const degree = new Int32Array(graph.nodes.length)
+  graph.ways.forEach(way => {
+    degree[way.a]++
+    degree[way.b]++
+  })
+  return degree
+}
+function isBump(way, degree) {
+  const len = lengthOfGrid(way.pts)
+  if (way.a === way.b) return len < WORM_ART.spur
+  if (degree[way.a] === 1 || degree[way.b] === 1) return (degree[way.a] === 1) !== (degree[way.b] === 1) && len < WORM_ART.spur
+  return len < WORM_ART.join
+}
+//
+// A bump's way out of its graph — one between two forks drawn together
+// into one point at their middle (the ways at the second one moved to the
+// first).
+//
+function dropWay(graph, way, degree) {
+  graph.ways.splice(graph.ways.indexOf(way), 1)
+  if (way.a === way.b || degree[way.a] === 1 || degree[way.b] === 1) return
+  const keep = graph.nodes[way.a]
+  keep.x = (keep.x + graph.nodes[way.b].x) * HALF
+  keep.y = (keep.y + graph.nodes[way.b].y) * HALF
+  graph.ways.forEach(other => {
+    other.a === way.b && (other.a = way.a)
+    other.b === way.b && (other.b = way.a)
+    other.a === way.a && (other.pts[0] = [keep.x, keep.y])
+    other.b === way.a && (other.pts[other.pts.length - 1] = [keep.x, keep.y])
+  })
+}
+//
+// The first point with exactly two ways (not one loop) joined through:
+// its two ways made one. False when there is none.
+//
+function joinThrough(graph, degree) {
+  for (let n = 0; n < degree.length; n++) {
+    if (degree[n] !== 2) continue
+    const two = graph.ways.filter(way => way.a === n || way.b === n)
+    if (two.length !== 2) continue
+    const [first, second] = two
+    const into = first.b === n ? first.pts : [...first.pts].reverse()
+    const on = second.a === n ? second.pts : [...second.pts].reverse()
+    graph.ways = graph.ways.filter(way => way !== first && way !== second)
+    graph.ways.push({ a: first.b === n ? first.a : first.b, b: second.a === n ? second.b : second.a, pts: [...into, ...on.slice(1)] })
+    return true
+  }
+  return false
+}
+function lengthOfGrid(pts) {
+  let len = 0
+  for (let n = 1; n < pts.length; n++) len += Math.hypot(pts[n][0] - pts[n - 1][0], pts[n][1] - pts[n - 1][1])
+  return len
+}
+//
+// The outlines of a net's hollow (see WORM_ART): round each of its parts
+// and round each part of the rest it closes in (a loop's soil inside),
+// none under WORM_ART.speck px — grid px points, closed.
+//
+function wormRings(hollow, w, h) {
+  const rings = []
+  const inside = new Uint8Array(w * h)
+  for (const v of [1, 0]) {
+    const { label, parts } = partsOf(hollow, w, h, v, v === 1)
+    parts.forEach((part, id) => {
+      if (!part || part.size < WORM_ART.speck || (!v && part.edge)) return
+      for (let i = 0; i < inside.length; i++) inside[i] = label[i] === id ? 1 : 0
+      rings.push(traceRing(inside, w, h))
+    })
+  }
+  return rings
+}
+//
 // Every px's distance from the nearest see-through one (grid px, chamfered:
 // two passes, a step 1 straight and TRACE.diag across).
 //
@@ -1512,46 +1953,9 @@ function cutEdge(rng, count) {
   }
   return out
 }
-//
-// A chamber's lumps: its radius at each of BLOB points round it — a few
-// slow waves and a fine jag, never a spike.
-//
-function lumps(rng) {
-  const waves = BLOB_WAVES.map(([turns, share]) => ({ turns, share, at: rng() * TAU }))
-  return Float32Array.from({ length: BLOB }, (_, n) => {
-    const turn = n / BLOB * TAU
-    return 1 + waves.reduce((sum, w) => sum + w.share * Math.sin(turn * w.turns + w.at), 0) + (rng() - HALF) * BLOB_JAG
-  })
-}
 function onStone(stones, x, half) {
   return stones.some(span => x + half + HOLE_STONE_CLEAR > span.x1 && x - half - HOLE_STONE_CLEAR < span.x2)
 }
-//
-// A worm net in the soil's cut: each tunnel's lit lower lip and its dark
-// bore over it between its torn walls, the lumpy chambers, the crumbs in the bores, the stones in the
-// walls, the mouths.
-//
-function paintNet(ctx, net) {
-  const tunnels = net.ways.filter(way => !way.open)
-  const chambers = net.points.filter(point => point.chamber)
-  ctx.globalAlpha = RIM_ALPHA
-  ctx.fillStyle = COLORS.tunnelRim
-  tunnels.forEach(way => fillWay(ctx, way, RIM_DY))
-  chambers.forEach(point => fillBlob(ctx, point, point.blob, CHAMBER_RX, CHAMBER_RY, RIM_DY))
-  ctx.globalAlpha = 1
-  ctx.fillStyle = COLORS.bore
-  tunnels.forEach(way => fillWay(ctx, way, 0))
-  chambers.forEach(point => fillBlob(ctx, point, point.blob, CHAMBER_RX, CHAMBER_RY, 0))
-  net.points.filter(point => point.mouth).forEach(point => {
-    ctx.beginPath()
-    ctx.ellipse(point.x, point.y - MOUTH_LIFT, MOUTH_RX, MOUTH_RY, 0, 0, Math.PI)
-    ctx.fill()
-  })
-  paintGrit(ctx, net)
-}
-//
-// A tunnel's bore between its two torn walls, `dy` px lower.
-//
 //
 // The bores of some burrows as one mask on a canvas as big as a context's
 // (its transform taken over), in the bores' deep colour: every way laid
@@ -1592,29 +1996,15 @@ function freeCanvas(canvas) {
   canvas.width = 0
   canvas.height = 0
 }
-function fillWay(ctx, way, dy) {
-  outlineWay(ctx, way, dy)
+function fillWay(ctx, way) {
+  outlineWay(ctx, way)
   ctx.fill()
 }
-function outlineWay(ctx, way, dy) {
+function outlineWay(ctx, way) {
   ctx.beginPath()
-  for (let n = 0; n < way.lx.length; n++) n ? ctx.lineTo(way.lx[n], way.ly[n] + dy) : ctx.moveTo(way.lx[n], way.ly[n] + dy)
-  for (let n = way.rx.length - 1; n >= 0; n--) ctx.lineTo(way.rx[n], way.ry[n] + dy)
+  for (let n = 0; n < way.lx.length; n++) n ? ctx.lineTo(way.lx[n], way.ly[n]) : ctx.moveTo(way.lx[n], way.ly[n])
+  for (let n = way.rx.length - 1; n >= 0; n--) ctx.lineTo(way.rx[n], way.ry[n])
   ctx.closePath()
-}
-//
-// A chamber: a lumpy hollow rx by ry px round a point, `dy` px lower.
-//
-function fillBlob(ctx, at, blob, rx, ry, dy) {
-  ctx.beginPath()
-  for (let n = 0; n < BLOB; n++) {
-    const turn = n / BLOB * TAU
-    const x = at.x + Math.cos(turn) * rx * blob[n]
-    const y = at.y + dy + Math.sin(turn) * ry * blob[n]
-    n ? ctx.lineTo(x, y) : ctx.moveTo(x, y)
-  }
-  ctx.closePath()
-  ctx.fill()
 }
 //
 // A burrow in the soil's cut (see RIM): the rims of all its ways and
@@ -1630,7 +2020,7 @@ function paintDig(ctx, dig) {
   dig.holes.forEach(hole => paintBore(ctx, hole))
   dig.holes.forEach(hole => {
     ctx.save()
-    outlineWay(ctx, hole.bore, 0)
+    outlineWay(ctx, hole.bore)
     ctx.clip()
     paintInner(ctx, hole)
     paintBackWall(ctx, hole)
@@ -1846,7 +2236,7 @@ function paintBore(ctx, hole) {
   shade.addColorStop(0, COLORS.bore)
   shade.addColorStop(1, COLORS.boreDeep)
   ctx.fillStyle = shade
-  fillWay(ctx, hole.bore, 0)
+  fillWay(ctx, hole.bore)
 }
 //
 // A burrow's back wall, inside its bore: fine cracks with a faint lit
@@ -1898,19 +2288,4 @@ function strokeKinks(ctx, xs, ys, dy) {
   ctx.beginPath()
   for (let i = 0; i < xs.length; i++) i ? ctx.lineTo(xs[i], ys[i] + dy) : ctx.moveTo(xs[i], ys[i] + dy)
   ctx.stroke()
-}
-//
-// What lies in a bore and sticks out of its walls: crumbs of soil, small
-// stones.
-//
-function paintGrit(ctx, dug) {
-  ctx.globalAlpha = RIM_ALPHA
-  ctx.fillStyle = COLORS.tunnelRim
-  dug.crumbs.forEach(crumb => {
-    ctx.beginPath()
-    ctx.arc(crumb.x, crumb.y, crumb.r, 0, TAU)
-    ctx.fill()
-  })
-  ctx.globalAlpha = 1
-  dug.pebbles.forEach(pebble => Atlas.drawPiece(ctx, pebble.name, pebble.x, pebble.y + pebble.h * HALF, pebble.h, { angle: pebble.angle, flip: pebble.flip, shade: COLORS.boreDeep, shadeAmount: PEBBLE_SHADE }))
 }

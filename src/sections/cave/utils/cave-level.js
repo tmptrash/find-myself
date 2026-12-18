@@ -2085,14 +2085,17 @@ function heroHidden(inst) {
   return Layers.isOn(inst.layers, Layers.LAYER.HIDDEN_HERO)
 }
 //
-// The hero's see-through look kept to the panel's tick, set as it changes.
+// The hero's see-through look kept to the panel's tick: held every frame
+// while it is ticked (a new hero — put somewhere by the panel, or come
+// back after a death — is see-through at once), whole again once.
 //
 function showHeroHidden(inst) {
   const hidden = heroHidden(inst)
   const char = inst.heroInst?.character
-  if (hidden === inst.heroWasHidden || !char?.exists?.()) return
+  if (!char?.exists?.()) return
+  hidden && (char.opacity = Math.min(char.opacity ?? 1, HIDDEN_HERO_OPACITY))
+  !hidden && inst.heroWasHidden && (char.opacity = 1)
   inst.heroWasHidden = hidden
-  char.opacity = hidden ? HIDDEN_HERO_OPACITY : 1
 }
 //
 // Whether the hero is off the ground: the swarm tells a jump onto it

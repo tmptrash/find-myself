@@ -23,7 +23,7 @@ export const CAVE_CFG = {
     // of (cave-drip.js): the drop and its splash, its glint.
     //
     drip: {
-      drop: '#9fcfd2',          // The drop and its splash, pale water teal
+      drop: '#203b3c',          // The drop and its splash: the upper lake's water as its channels and wet band show it (water.channel)
       shine: '#eefbfa',         // The glint on the drop
       glow: '#7fdccf'           // The soft glow round a drop: the upper lake's own light
     },
@@ -867,7 +867,7 @@ export const CAVE_CFG = {
     colors: {
       bore: '#56301f',          // The inside of a tunnel or a burrow: the soil's warm brown, a few shades down
       boreDeep: '#3a1f14',      // The same at a burrow's far end, in its chamber
-      tunnelRim: '#7c5740',     // The lit lower lip of a worm's tunnel; the crumbs in a bore
+      tunnelRim: '#7c5740',     // The crumbs and fine cracks in a burrow's bore
       boreCrack: '#1d110c',     // A fine crack in a burrow's back wall
       rimLight: '#93604a',      // A burrow's crumbly rim of earth over its roof, lit from above: the soil's brown, lighter
       rimShade: '#6f4535',      // The same rim along its floor, in shade

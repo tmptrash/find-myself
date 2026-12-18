@@ -306,14 +306,6 @@ export const CFG = {
         background: "#1A2530",
         hint: "#CFC3A0",               // Warm cream of the start hint (as the title's light)
         text: "#E6DAB6",               // Warm cream of the caption
-        title: "#FFF3CF",              // Title letters' lit cream
-        titleDeep: "#E2BD6A",          // Title letters' golden lower half and glow
-        twig: "#B8934A",               // Twigs of the sprigs growing out of the title (golden bark)
-        twigLight: "#E0C27A",          // The lit side of those twigs
-        sprout: "#A9BC4E",             // Leaves of those sprigs
-        sproutLight: "#D2DF78",        // Their lit upper edge, their buds, their midribs
-        sproutDark: "#6C8530",         // Their shaded lower edge and veins; the twigs' green toward their tip
-        sproutEdge: "#38431B",         // The dark rim round a leaf or a bud
         soil: "#0B171D"                // Night soil under the ground line and the night the front plane is dimmed toward (teal-black)
       },
       // Hero eye colors (pupils painted into the idle frames, menu text white)

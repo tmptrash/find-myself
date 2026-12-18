@@ -18,6 +18,7 @@ export const COMPACT_ASSETS = {
   'cave0/compact/hole1.webp': { w: 1122, h: 1402, x: 85, y: 57, cw: 957, ch: 1311 },
   'cave0/compact/hole2.webp': { w: 1086, h: 1448, x: 30, y: 260, cw: 1051, ch: 1015 },
   'cave0/compact/hole3.webp': { w: 1122, h: 1402, x: 27, y: 19, cw: 1079, ch: 1339 },
+  'cave0/compact/worm_holes.webp': { w: 1448, h: 1086, x: 25, y: 19, cw: 1413, ch: 1029 },
   'cave0/compact/haggy_waggy.webp': { w: 1774, h: 887, x: 53, y: 15, cw: 1691, ch: 842 },
   'cave0/compact/joints.webp': { w: 1774, h: 887, x: 0, y: 0, cw: 1774, ch: 887 },
   'cave0/compact/joints_ground_stones.webp': { w: 1916, h: 821, x: 0, y: 0, cw: 1916, ch: 821 },
@@ -64,5 +65,6 @@ export const COMPACT_ASSETS = {
   'forest/compact/trees_mid.webp': { w: 2048, h: 682, x: 0, y: 20, cw: 2048, ch: 651 },
   'forest/compact/tunnel.webp': { w: 1754, h: 897, x: 0, y: 45, cw: 1739, ch: 772 },
   'forest/compact/water_flower.webp': { w: 1312, h: 1199, x: 21, y: 14, cw: 1279, ch: 1157 },
-  'compact/hero.webp': { w: 2170, h: 725, x: 73, y: 17, cw: 2079, ch: 708 }
+  'compact/hero.webp': { w: 2170, h: 725, x: 73, y: 17, cw: 2079, ch: 708 },
+  'compact/title.webp': { w: 2171, h: 724, x: 27, y: 15, cw: 2124, ch: 709 }
 }

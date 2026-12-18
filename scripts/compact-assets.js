@@ -159,7 +159,7 @@ const PICTURES = [
   { src: 'forest/tunnel.png', scale: 0.4 },
   { src: 'forest/water_flower.png', scale: 0.2 },
   { src: 'hero.png', scale: 1, quality: NEAR_LOSSLESS },
-  { src: 'title.png', scale: 0.5, checker: true, holes: [[617, 382], [800, 382], [1372, 381], [1700, 383], [1712, 212]] }
+  { src: 'title.png', scale: 0.5, checker: true, holes: [[617, 382], [800, 382], [1372, 381], [1700, 383], [1711, 218]] }
 ]
 
 const ONLY = process.argv.slice(2)

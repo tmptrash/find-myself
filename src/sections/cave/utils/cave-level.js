@@ -209,6 +209,10 @@ const FLY_CLEAR = 40
 const FLY_APART = 45
 const FLY_TRIES = 6000
 //
+// The hero hidden by the layers panel is drawn this see-through (heroHidden).
+//
+const HIDDEN_HERO_OPACITY = 0.35
+//
 // The grasshoppers' spots past Layout.HOPPERS (Layout.HOPPER_COUNT in
 // all, more round again: the layers panel): points of the soil's tops
 // (crawl runs facing up more than HOPPER_UP) under Layout.JUMPER_TOP,
@@ -640,6 +644,23 @@ const THORN_HIT_UP = 30
 const THORN_HIT_R = 10
 const THORN_HOPPER_R = 14
 const THORN_SCARE = 220
+//
+// A runner within RUNNER_DODGE_R px of where a volley's fang flies to
+// bolts off at the shot (Runner.dodge) and is out of its way — cornered,
+// it is hit all the same. A fang flies on behind a stone lying on a
+// platform's top (thornStone: a solid point STONE_RIM px or more over
+// that platform's own soil, STONE_HIGH px at the most, where its stones
+// lie), and a shooter aims past such stones (clearBetween: on through
+// each STONE_STEP px at a time, CLEAR_STONE_STEPS steps at the most). A
+// fang lodged in a woodlouse is hidden in its body: an ellipse LOUSE_BODY
+// rx by ry px round its middle (dy px under it), turned as it lies.
+//
+const RUNNER_DODGE_R = 70
+const STONE_RIM = 1
+const STONE_HIGH = 30
+const STONE_STEP = 3
+const CLEAR_STONE_STEPS = 24
+const LOUSE_BODY = { rx: 16, ry: 7, dy: 1.5 }
 //
 // A newt caught by a stalk-eye: the other newts on its floor within
 // NEWT_ALARM px of it run off out of the stalk-eye's reach; the creak of
@@ -1176,6 +1197,7 @@ function build(k) {
     lakeLag: 0,
     hoppers: [],
     hopperPerches: [],
+    heroWasHidden: false,
     hopperPrey: [],
     hopperAt: { x: 0, y: 0 },
     flies: [],
@@ -1263,7 +1285,7 @@ function build(k) {
   get(KEY_GUARD_BLIND, false) && blindGuard(inst, true)
   const rootNet = StalkRoots.createNet({ k, z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) })
   inst.rootNet = rootNet
-  inst.shooters = Layout.THORN_SHOOTERS.map(spot => ThornShooter.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, findAround: (x, y, r, out) => shooterAround(inst, x, y, r, out), isClear: clearBetween, isSolid: Surface.isSoil, strike: (x, y) => thornStrike(inst, x, y), onShoot: (x, y) => onThornSound(inst, x, y, true), onStick: (x, y) => onThornSound(inst, x, y, false), withered: get(KEY_SHOOTERS_DRY, false), onWither: () => onShooterWither(inst, spot), getView, guard: spot.guard }))
+  inst.shooters = Layout.THORN_SHOOTERS.map(spot => ThornShooter.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, findAround: (x, y, r, out) => shooterAround(inst, x, y, r, out), isClear: clearBetween, isSolid: Surface.isSoil, isStone: thornStone, strike: (x, y) => thornStrike(inst, x, y), bodyOf: (who, out) => thornBody(inst, who, out), onShoot: (x, y, aimX, aimY) => onThornShot(inst, x, y, aimX, aimY), onStick: (x, y) => onThornSound(inst, x, y, false), withered: get(KEY_SHOOTERS_DRY, false), onWither: () => onShooterWither(inst, spot), getView, guard: spot.guard }))
   inst.shooterGroup = ThornShooter.link(inst.shooters)
   const shooterRoots = Layout.THORN_SHOOTERS.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.shooters[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, dries: StalkRoots.DRIES.SHOOTERS, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => ThornShooter.rouse(inst.shooters[i]) }))
   StalkRoots.bond(rootNet, shooterRoots[0], shooterRoots[1])
@@ -1326,6 +1348,7 @@ function onUpdate(inst) {
   updateDream(inst)
   Fireflies.onUpdate(inst.fireflies, heroPos(inst), isHeroAirborne(inst))
   updateEco(inst)
+  showHeroHidden(inst)
   updateRunners(inst)
   updateJumpers(inst)
   updateLakeSide(inst)
@@ -1484,7 +1507,7 @@ function updateEco(inst) {
   const now = inst.ecoNow
   const hero = inst.ecoHero
   const dt = inst.k.dt()
-  const about = !inst.dead && !inst.drown && !inst.inTrumpet && Boolean(char?.exists?.())
+  const about = !inst.dead && !inst.drown && !inst.inTrumpet && !heroHidden(inst) && Boolean(char?.exists?.())
   if (about) {
     hero.vx = inst.heroLastX === null || dt <= 0 ? 0 : (char.pos.x - inst.heroLastX) / dt
     hero.x = char.pos.x
@@ -2050,7 +2073,26 @@ function heroFocus(inst) {
 }
 function heroPos(inst) {
   const char = inst.heroInst?.character
-  return inst.dead || inst.drown || !char?.exists?.() ? null : char.pos
+  return inst.dead || inst.drown || heroHidden(inst) || !char?.exists?.() ? null : char.pos
+}
+//
+// The layers panel's `hidden hero` ticked (a debug aid): the hero is
+// drawn see-through (HIDDEN_HERO_OPACITY) and nothing in the cave heeds
+// him — none sees, hunts, seizes, shoots or flees him (heroPos null, no
+// hero for the burrows' world, as safe as just after a comeback).
+//
+function heroHidden(inst) {
+  return Layers.isOn(inst.layers, Layers.LAYER.HIDDEN_HERO)
+}
+//
+// The hero's see-through look kept to the panel's tick, set as it changes.
+//
+function showHeroHidden(inst) {
+  const hidden = heroHidden(inst)
+  const char = inst.heroInst?.character
+  if (hidden === inst.heroWasHidden || !char?.exists?.()) return
+  inst.heroWasHidden = hidden
+  char.opacity = hidden ? HIDDEN_HERO_OPACITY : 1
 }
 //
 // Whether the hero is off the ground: the swarm tells a jump onto it
@@ -2688,7 +2730,8 @@ function onShooterWither(inst, spot) {
 //
 // What is about a thorn shooter within r px of a point, nearest first
 // (written to out, as many as it holds: each one's middle, pace along —
-// the hero's —, how far, what it is and whether it is the hero): the hero
+// the hero's, a grasshopper's in its flight —, how far, what it is and
+// whether it is the hero): the hero
 // (not while he is safe after a respawn), the newts and the woodlice out
 // in the cave (not one dead or dying), the runners — never an aphid; how
 // many.
@@ -2699,7 +2742,7 @@ function shooterAround(inst, x, y, r, out) {
   const beings = Eco.beings(inst.eco)
   for (let i = 0; i < beings.length; i++) beings[i].at && !isDying(beings[i].prey.animal) && (n = keepNearest(out, n, x, y, r, beings[i].at, 0, beings[i].prey.animal))
   for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) Runner.isAbout(inst.runners[i]) && (n = keepNearest(out, n, x, y, r, inst.runners[i].pos, 0, inst.runners[i]))
-  for (let i = 0; i < inst.hoppers.length && shows(inst, Layers.LAYER.HOPPERS); i++) isLiveHopper(inst.hoppers[i]) && (n = keepNearest(out, n, x, y, r, inst.hoppers[i], 0, inst.hoppers[i]))
+  for (let i = 0; i < inst.hoppers.length && shows(inst, Layers.LAYER.HOPPERS); i++) isLiveHopper(inst.hoppers[i]) && (n = keepNearest(out, n, x, y, r, inst.hoppers[i], Hopper.paceInAir(inst.hoppers[i]), inst.hoppers[i]))
   const hero = shooterHero(inst)
   hero && (n = keepNearest(out, n, x, y, r, hero, inst.heroWay * inst.heroPace, COIL_HERO))
   return n
@@ -2732,19 +2775,58 @@ function keepNearest(out, n, x, y, r, at, vx, who) {
 }
 //
 // Whether nothing solid lies between two points (a thorn shooter's beak
-// and what it aims at).
+// and what it aims at) — but a stone lying on the soil, which its fang
+// flies on behind (see STONE_STEP).
 //
 function clearBetween(x1, y1, x2, y2) {
   const d = Math.hypot(x2 - x1, y2 - y1)
-  return d === 0 || !Surface.raycast(x1, y1, (x2 - x1) / d, (y2 - y1) / d, d)
+  if (d === 0) return true
+  const dx = (x2 - x1) / d
+  const dy = (y2 - y1) / d
+  let from = 0
+  for (let n = 0; n < CLEAR_STONE_STEPS; n++) {
+    const hit = Surface.raycast(x1 + dx * from, y1 + dy * from, dx, dy, d - from)
+    if (!hit) return true
+    if (!thornStone(hit.x, hit.y)) return false
+    from += hit.dist + STONE_STEP
+    if (from >= d) return true
+  }
+  return false
+}
+//
+// Whether a solid point is a stone lying on a platform's top (see
+// STONE_RIM): a thorn shooter's fang flies on behind it.
+//
+function thornStone(x, y) {
+  return Layout.PLATFORMS.some(p => isStoneOn(p, x, y))
+}
+function isStoneOn(p, x, y) {
+  if (!Platform.stoneSpansOn(p).some(span => x >= span.x1 && x <= span.x2)) return false
+  const top = Platform.surfaceAt(p, x)
+  return y <= top - STONE_RIM && y >= top - STONE_HIGH
+}
+//
+// A woodlouse a fang is lodged in: its body (see LOUSE_BODY, written to
+// out) hides the fang where it is in it; anything else, none.
+//
+function thornBody(inst, who, out) {
+  if (!Eco.isLouse(inst.eco, who)) return false
+  out.x = who.x - Math.sin(who.tilt) * LOUSE_BODY.dy
+  out.y = who.y + Math.cos(who.tilt) * LOUSE_BODY.dy
+  out.a = who.tilt
+  out.rx = LOUSE_BODY.rx
+  out.ry = LOUSE_BODY.ry
+  return true
 }
 //
 // A thorn's tip at a point: what it hits there (see THORN_HIT_HALF);
 // true: it hit something — a grasshopper or a woodlouse lying on its back
-// given back (run through, it dies; the fang stays in it). A runner it
+// given back (run through, it dies; the fang stays in it: the woodlouse
+// once the tip is in its body, pierceLouse). A runner it
 // hits on any side of the soil it runs on (one on a wall, a ceiling or a
 // stone's flank too: a fang that went by it there into the soil was shot
-// at it again and again).
+// at it again and again) — not one bolting out of its way (Runner.dodge:
+// only a cornered one).
 //
 function thornStrike(inst, x, y) {
   const hero = shooterHero(inst)
@@ -2760,17 +2842,26 @@ function thornStrike(inst, x, y) {
   }
   const animal = Eco.beings(inst.eco).find(slot => slot.at && Math.hypot(slot.at.x - x, slot.at.y - y) <= slot.r + THORN_HIT_R)?.prey.animal
   const louse = animal && Eco.isLouse(inst.eco, animal)
-  if (louse && Woodlouse.isHelpless(animal)) {
-    Woodlouse.pierce(animal)
-    onThornSound(inst, x, y, false)
-    return animal
-  }
+  if (louse && Woodlouse.isHelpless(animal)) return pierceLouse(inst, animal, x, y)
   animal && (louse ? Woodlouse.fling(animal, x) : Newt.sting(animal, x, inst.eco, THORN_SCARE))
-  const runner = animal || !shows(inst, Layers.LAYER.RUNNERS) ? null : inst.runners.find(one => Runner.isAbout(one) && Math.hypot(one.pos.x - x, one.pos.y - y) <= RUNNER_TOUCH_R + THORN_HIT_R)
+  const runner = animal || !shows(inst, Layers.LAYER.RUNNERS) ? null : inst.runners.find(one => Runner.isAbout(one) && !Runner.isDodging(one) && Math.hypot(one.pos.x - x, one.pos.y - y) <= RUNNER_TOUCH_R + THORN_HIT_R)
   runner && Runner.startle(runner, { x, y })
   const hit = Boolean(animal || runner)
   hit && onThornSound(inst, x, y, false)
   return hit
+}
+//
+// A fang's tip by a woodlouse on its back: once in its body (see
+// LOUSE_BODY) it runs it through — it dies, the fang stays in it (given
+// back); short of its body, the fang flies on.
+//
+function pierceLouse(inst, louse, x, y) {
+  const body = { x: 0, y: 0, a: 0, rx: 0, ry: 0 }
+  thornBody(inst, louse, body)
+  if (!ThornShooter.isInBody(body, x, y)) return false
+  Woodlouse.pierce(louse)
+  onThornSound(inst, x, y, false)
+  return louse
 }
 //
 // A grasshopper about and alive (one a fang has run through lies dead).
@@ -2784,6 +2875,18 @@ function isLiveHopper(hopper) {
 //
 function isDying(animal) {
   return Boolean(animal.dying || animal.dead)
+}
+//
+// A thorn shooter's shot from its cup at (x, y), its fang flying to the
+// aim point: heard; the runners about within RUNNER_DODGE_R px of that
+// point bolt off its flight (Runner.dodge).
+//
+function onThornShot(inst, x, y, aimX, aimY) {
+  onThornSound(inst, x, y, true)
+  if (!shows(inst, Layers.LAYER.RUNNERS)) return
+  const from = { x, y }
+  const aim = { x: aimX, y: aimY }
+  inst.runners.forEach(runner => Runner.isAbout(runner) && Math.hypot(runner.pos.x - aimX, runner.pos.y - aimY) <= RUNNER_DODGE_R && Runner.dodge(runner, from, aim))
 }
 //
 // A thorn shooter's shot (`shot`) or a thorn going in at a point, heard
@@ -3122,7 +3225,7 @@ function startRespawnGrace(inst) {
   Hero.startBlink(inst.heroInst, RESPAWN_BLINK_SEC)
 }
 function isRespawnGrace(inst) {
-  return inst.k.time() < inst.graceUntil
+  return inst.k.time() < inst.graceUntil || heroHidden(inst)
 }
 //
 // Saved safe platform if any (and still a dry spot on it: a save from

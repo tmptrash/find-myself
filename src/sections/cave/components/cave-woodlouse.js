@@ -287,7 +287,10 @@ const REST_SLOPE = 0.14
 // A ball lying against another down the slope from it (restL / restR, set
 // by cave-eco.js) and slower than LEAN_SPEED px/s rests on it: the slope
 // no longer rolls it on (pressed into a hollow by the others it shook,
-// rolled in and shoved back every other frame).
+// rolled in and shoved back every other frame). One that cannot give way
+// down the slope (stuckL / stuckR: a row the hero pushes up a slope, held
+// by him at its foot) is not rolled back by the slope at all, at any pace
+// — rolled back and pushed up again every frame, the row shook.
 //
 const LEAN_SPEED = 30
 //
@@ -430,6 +433,7 @@ const TILT_RATE = 8
 // nor swinging round its middle.
 //
 const FEEL_ENDS = 0.8
+const WALL_TILT_MOST = 1.45
 const LIFT_RATE = 16
 const LIFT_SNAP = 14
 const BEND_MOST = 0.55
@@ -578,6 +582,7 @@ export function create(cfg) {
     denS: 0,
     upDen: false,
     wall: { x: 0, y: 0, nx: 0, ny: 0, tx: 0, ty: 0 },
+    wallEnd: { x: 0, y: 0, nx: 0, ny: 0, tx: 0, ty: 0 },
     stage: DEN.IN,
     emergeAt: 0,
     turn: 1,
@@ -1801,14 +1806,18 @@ function wakeUp(inst) {
 }
 //
 // Out of the burrow's mouth onto the floor again: it walks off a little
-// way from it.
+// way from it, the step from where it came up eased out (its slip).
 //
 function comeOut(inst, eco, hole) {
   const floor = eco.floors[hole.floor]
+  const x = inst.x
+  const y = inst.y
   inst.den = -1
   inst.floor = hole.floor
   inst.x = hole.x
   inst.y = Habitat.walkY(floor, hole.x) - BODY_UP
+  inst.slip.x += x - inst.x
+  inst.slip.y += y - inst.y
   inst.dir = -hole.side
   inst.goal = Math.max(floor.x1, Math.min(floor.x2, hole.x - hole.side * DEN_AWAY))
   inst.wait = PAUSE
@@ -1829,7 +1838,7 @@ function placeInDen(inst, dt = Infinity) {
   const hole = inst.holes[inst.den]
   const den = hole.den
   const out = inst.stage === DEN.OUT || inst.upDen ? -1 : 1
-  if (Burrow.climbAt(hole, inst.denS, out < 0, inst.wall)) return placeOnWall(inst, dt, out)
+  if (Burrow.climbAt(hole, inst.denS, out < 0, inst.wall)) return placeOnWall(inst, dt, out, hole)
   const front = wayTilt(inst, den, inst.denS + LEN * HALF * out, out)
   const back = wayTilt(inst, den, inst.denS - LEN * HALF * out, out)
   const tilt = wayTilt(inst, den, inst.denS, out)
@@ -1844,16 +1853,29 @@ function placeInDen(inst, dt = Infinity) {
 // On a burrow's wall (Burrow.climbAt: inst.wall): its feet on the wall,
 // its back to the hollow, its body its own height off the wall along its
 // normal there, headed up it (`out` -1) or down it — tilted as the
-// wall's normal says (eased as on its way), unbent.
+// wall's normal says (eased as on its way; never past WALL_TILT_MOST rad
+// either way, so never on its back under an overhang — by a mouth's lip
+// it rounds the corner on its feet), bent round as the wall turns
+// between its two ends (into a corner, over a lip: wallTiltAt).
 //
-function placeOnWall(inst, dt, out) {
+function placeOnWall(inst, dt, out, hole) {
   const wall = inst.wall
-  const tilt = Math.atan2(wall.nx, -wall.ny)
+  const tilt = Math.max(-WALL_TILT_MOST, Math.min(WALL_TILT_MOST, Math.atan2(wall.nx, -wall.ny)))
   inst.dir = (wall.tx * Math.cos(tilt) + wall.ty * Math.sin(tilt)) * -out >= 0 ? 1 : -1
   inst.tilt += wrap(tilt - inst.tilt) * Math.min(1, TILT_RATE * dt)
-  bendTo(inst, 0, dt)
+  const front = wallTiltAt(inst, hole, inst.denS + LEN * HALF * out, out, tilt)
+  const back = wallTiltAt(inst, hole, inst.denS - LEN * HALF * out, out, tilt)
+  bendTo(inst, wrap(front - back) * inst.dir, dt)
   inst.x = wall.x + wall.nx * (BODY_UP - DEN_LOW)
   inst.y = wall.y + wall.ny * (BODY_UP - DEN_LOW)
+}
+//
+// The tilt the wall by its way asks for `s` px down it (`tilt` where it
+// has none).
+//
+function wallTiltAt(inst, hole, s, out, tilt) {
+  const at = Burrow.climbAt(hole, s, out < 0, inst.wallEnd)
+  return at ? Math.atan2(at.nx, -at.ny) : tilt
 }
 //
 // The way a burrow's way runs `s` px down it (taken inside its two
@@ -2110,8 +2132,9 @@ function rollOn(inst, dt, eco) {
   const floor = inst.floor >= 0 ? eco.floors[inst.floor] : null
   const slope = floor ? Habitat.slope(floor, inst.x) : 0
   const pull = ROLL_G * slope / Math.hypot(1, slope)
-  const leans = Math.abs(inst.vx) < LEAN_SPEED && (pull > 0 ? inst.restR : pull < 0 && inst.restL)
-  leans && (inst.vx = 0)
+  const held = pull > 0 ? inst.stuckR : pull < 0 && inst.stuckL
+  const leans = held || (Math.abs(inst.vx) < LEAN_SPEED && (pull > 0 ? inst.restR : pull < 0 && inst.restL))
+  leans && !held && (inst.vx = 0)
   const drag = Math.min(Math.abs(inst.vx), ROLL_DRAG * dt) * Math.sign(inst.vx)
   inst.vx += (leans ? 0 : pull) * dt - drag
   Math.abs(inst.vx) < REST_SPEED && Math.abs(slope) < REST_SLOPE && (inst.vx = 0)

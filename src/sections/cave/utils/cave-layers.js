@@ -137,6 +137,7 @@ export const LAYER = {
   MUSHROOM: 'mushroom',
   RAY: 'ray',
   TRACK: 'track',
+  HIDDEN_HERO: 'hiddenHero',
 }
 const GROUPS = [
   {
@@ -174,7 +175,8 @@ const GROUPS = [
   {
     title: 'Debug',
     rows: [
-      { key: LAYER.BACKDROP, label: 'background' }
+      { key: LAYER.BACKDROP, label: 'background' },
+      { key: LAYER.HIDDEN_HERO, label: 'hidden hero', off: true }
     ]
   }
 ]

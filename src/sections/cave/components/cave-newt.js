@@ -1845,7 +1845,6 @@ function faceUp(inst, rival) {
   inst.hissIn = 0
   inst.hissAge = 0
   inst.into = -1
-  inst.goal = inst.x
 }
 function drawPart() {
   let left = Math.random()
@@ -1856,7 +1855,8 @@ function drawPart() {
   return PART.APART
 }
 //
-// Facing another newt off (see HISS_MIN): stopped, hissing now and then
+// Facing another newt off (see HISS_MIN): turned to face it (a goal
+// ARRIVE px its way while it faces away), stopped, hissing now and then
 // (`hissed`: heard by the world) — then parting as drawn.
 //
 function faceOff(inst, dt, eco) {
@@ -1865,7 +1865,8 @@ function faceOff(inst, dt, eco) {
   const alone = !rival?.live || (rival.hissWith !== inst && inst.hissAge > HISS_JOIN) || Math.abs(rival.x - inst.x) > HISS_GONE
   alone && (inst.hissPart = PART.IT_RUNS, inst.hissFor = 0)
   inst.hissFor -= dt
-  inst.goal = inst.x
+  const side = rival ? Math.sign(rival.x - inst.x) || inst.dir : inst.dir
+  inst.goal = inst.dir === side ? inst.x : inst.x + side * ARRIVE
   inst.hissIn -= dt
   inst.hissIn <= 0 && (inst.hissed = true, inst.hissIn = HISS_EVERY + Math.random() * HISS_EVERY_RANGE)
   if (inst.hissFor > 0) return

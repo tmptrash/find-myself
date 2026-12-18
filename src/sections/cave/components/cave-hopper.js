@@ -432,6 +432,16 @@ export function isDead(inst) {
 }
 
 /**
+ * How fast it goes across in the air (px/s, signed; 0 on the ground —
+ * where the speed of its last or next leap is kept, not its own).
+ * @param {Object} inst - Grasshopper inst
+ * @returns {number}
+ */
+export function paceInAir(inst) {
+  return inst.mode === MODE.AIR ? inst.vx : 0
+}
+
+/**
  * Whether it is about (not caught and gone).
  * @param {Object} inst - Grasshopper inst
  * @returns {boolean}

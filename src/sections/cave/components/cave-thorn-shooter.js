@@ -39,12 +39,17 @@ import * as Foot from '../utils/cave-stalk-foot.js'
 // splinters of itself (SHARDS) — but one in a grasshopper or a woodlouse
 // on its back (strike gives it back: the fang stays in it, cave-hopper.js
 // and cave-woodlouse.js pierce) goes on with it as it falls and lies, run
-// through it (its tip LODGE_PAST of its length on past its middle), for
+// through it (its tip LODGE_PAST of its length on past its middle — into
+// a body that hides it, bodyOf, BODY_IN of its length on past where it
+// went into that body, the rest sticking out of it), for
 // as long as that lies dead or dying, then fades out over FADE s; one
-// that goes into the soil (isSolid) stays stuck there for good
-// (THORNS_KEPT of them a shooter at the most, the oldest let go first);
-// one past FLY_MOST px fades out over FADE s. Drawn live in one polygon
-// batch, just behind the hero (a fading fang in a pass of its own).
+// that goes into the soil (isSolid) stays stuck there for good, DIG of
+// its length in it (THORNS_KEPT of them a shooter at the most, the oldest
+// let go first) — never in a stone lying on the soil (isStone): it flies
+// on behind that; one past FLY_MOST px fades out over FADE s. What of a
+// fang lies in the soil or a stone, or in the body it is lodged in
+// (bodyOf), is never drawn. Drawn live in one polygon batch, just behind
+// the hero (a fading fang in a pass of its own).
 // A fang that hits another of its group (its neck, its cup, an eye's
 // bulb: hitsPlant) bursts there and withers it, and down their root the
 // others with it WITHER_SPREAD s later: each dries up over WITHER s — its
@@ -192,7 +197,8 @@ const THORN_W = 0.3
 // (slowed for that, to THORN_SLOWEST of THORN_SPEED at the least) —,
 // straight; stuck for good (THORNS_KEPT a shooter at the most) — in a
 // body run through it, its tip LODGE_PAST of its length on past the
-// body's middle (strike says it hit already as its tip touches it);
+// body's middle (strike says it hit already as its tip touches it), in
+// one that hides it (bodyOf) BODY_IN of its length on past its edge;
 // FLY_MOST px at the most, then fading out over FADE s.
 // Its splinters: SHARDS of them, each SHARD_LEN..+RANGE px long (of its
 // width THORN_W), off from where it hit at SHARD_SPEED..+RANGE px/s every
@@ -206,6 +212,7 @@ const ARRIVE_GAP = 0.18
 const THORN_SLOWEST = 0.55
 const THORNS_KEPT = 60
 const LODGE_PAST = 0.45
+const BODY_IN = 0.45
 const FADE = 0.8
 const FLY_MOST = 1200
 const SHARDS = 9
@@ -218,6 +225,21 @@ const SHARD_SPIN = 14
 const SHARD_FALL = 520
 const SHARD_LIFE = 0.45
 const SHARD_LIFE_RANGE = 0.35
+//
+// A fang going into the soil (isSolid, but not a stone lying on it:
+// isStone) stops DIG of its length in past the soil's edge — that edge
+// found between where its tip was a frame back and where it is, halved
+// ENTRY_HALVINGS times. What of a fang is hidden — in the soil or a
+// stone, or in the body it is lodged in — is read along it every
+// SPAN_STEP px from its root, each edge halved EDGE_HALVINGS times: it
+// is drawn in the pieces that show (SPANS_MOST at the most). Read once
+// for one stuck in the soil, every frame for one that moves.
+//
+const DIG = 1 / 3
+const ENTRY_HALVINGS = 10
+const SPAN_STEP = 2
+const EDGE_HALVINGS = 4
+const SPANS_MOST = 4
 //
 // Withered (see the header): a fang's tip (where it is and half a frame
 // back, so a fast one never skips a thin neck) within HIT_PAD px of a
@@ -299,9 +321,11 @@ const RIGHT_ANGLE = Math.PI / 2
  * @param {number} [cfg.seed] - Its own sway, vein, blinks
  * @param {(x: number, y: number, r: number, out: Array<{x: number, y: number, vx: number, d: number, who: *, hero: boolean}>) => number} cfg.findAround - What is about within r px of a point (anything but an aphid), nearest first, written to out (its middle, pace along, how far, what it is, whether it is the hero): how many
  * @param {(x1: number, y1: number, x2: number, y2: number) => boolean} cfg.isClear - Whether nothing solid lies between two points
- * @param {(x: number, y: number) => boolean} cfg.isSolid - Whether a point is in the soil
+ * @param {(x: number, y: number) => boolean} cfg.isSolid - Whether a point is in the soil (or a stone on it: what of a fang lies there is hidden)
+ * @param {(x: number, y: number) => boolean} [cfg.isStone] - Whether a solid point is a stone lying on the soil: a fang flies on behind it, never sticks in it
  * @param {(x: number, y: number) => boolean|{x: number, y: number}} cfg.strike - A thorn's tip at a point: whether it hits something there (the level sees to what it does) — a body given back keeps the fang in it (it is carried along with it)
- * @param {(x: number, y: number) => void} [cfg.onShoot] - It has shot from its cup at a point
+ * @param {(who: Object, out: {x: number, y: number, a: number, rx: number, ry: number}) => boolean} [cfg.bodyOf] - The body a fang is lodged in as an ellipse (its middle, turn, half axes; written to out) the fang is hidden in; false: none (drawn over it)
+ * @param {(x: number, y: number, aimX: number, aimY: number) => void} [cfg.onShoot] - It has shot from its cup at a point, its fang flying to the aim point
  * @param {(x: number, y: number) => void} [cfg.onStick] - A thorn has gone into the soil at a point
  * @param {boolean} [cfg.withered=false] - It is dry already (see WITHER): it never moves
  * @param {number} [cfg.guard=0] - The side it keeps the hero from (-1: left, 1: right; see HURRY_R): past it that way, he is hurried at as far as it shoots
@@ -329,6 +353,11 @@ export function create(cfg) {
     group: null,
     isClear: cfg.isClear,
     isSolid: cfg.isSolid,
+    isStone: cfg.isStone ?? never,
+    bodyOf: cfg.bodyOf ?? never,
+    body: { x: 0, y: 0, a: 0, rx: 0, ry: 0 },
+    ray: { x: 0, y: 0, c: 1, s: 0, body: false },
+    spans: new Float32Array(SPANS_MOST * 2),
     strike: cfg.strike,
     onShoot: cfg.onShoot ?? null,
     onStick: cfg.onStick ?? null,
@@ -393,6 +422,23 @@ export function create(cfg) {
     }
   ])
   return inst
+}
+
+/**
+ * Whether a point lies in a body as bodyOf gives it (an ellipse).
+ * @param {{x: number, y: number, a: number, rx: number, ry: number}} body - Its middle, turn (rad), half axes (px)
+ * @param {number} x - World X
+ * @param {number} y - World Y
+ * @returns {boolean}
+ */
+export function isInBody(body, x, y) {
+  const dx = x - body.x
+  const dy = y - body.y
+  const c = Math.cos(body.a)
+  const s = Math.sin(body.a)
+  const u = (dx * c + dy * s) / body.rx
+  const v = (dy * c - dx * s) / body.ry
+  return u * u + v * v <= 1
 }
 
 /**
@@ -489,6 +535,12 @@ export function isWithered(inst) {
  */
 export function dryness(inst) {
   return Math.max(0, inst.dry)
+}
+//
+// No stone, no body that hides a fang (cfg.isStone, cfg.bodyOf not given).
+//
+function never() {
+  return false
 }
 function newGroup(members) {
   return { members, t: -1, ready: READY, prey: null, arrivals: [], clock: 0, shots: new WeakMap() }
@@ -734,7 +786,7 @@ function volley(group) {
 // The shot: the fang off its cup (from where it lay in it) straight at
 // its prey, led by its pace, coming to it apart from the volley's other
 // fangs (`arrivals`, see ARRIVE_GAP); the cup jerked open and on after
-// it, a new fang to grow.
+// it, a new fang to grow; the level told where it flies to (onShoot).
 //
 function shoot(inst, arrivals) {
   const tip = inst.tip
@@ -744,14 +796,15 @@ function shoot(inst, arrivals) {
   const speed = Math.max(THORN_SPEED * THORN_SLOWEST, far / when)
   arrivals.push(when)
   arrivals.sort(byTime)
-  const a = Math.atan2(t.y - tip.y, t.x + t.vx * far / speed - tip.x)
+  const aimX = t.x + t.vx * far / speed
+  const a = Math.atan2(t.y - tip.y, aimX - tip.x)
   const on = CUP_LEN * THORN_IN * inst.scale + THORN_LEN * inst.scale
-  inst.thorns.push({ x: tip.x + Math.cos(a) * on, y: tip.y + Math.sin(a) * on, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, speed, a, flown: 0, stuck: -1, fade: 1, gone: false, carrier: null, loose: false, dx: 0, dy: 0 })
+  inst.thorns.push({ x: tip.x + Math.cos(a) * on, y: tip.y + Math.sin(a) * on, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, speed, a, flown: 0, stuck: -1, fade: 1, gone: false, carrier: null, loose: false, dx: 0, dy: 0, spans: null })
   keepFew(inst)
   inst.grow = 0
   inst.recoil = SNAP
   inst.opening = GAPE
-  inst.onShoot?.(tip.x, tip.y)
+  inst.onShoot?.(tip.x, tip.y, aimX, t.y)
 }
 //
 // Drawn back while it gets ready, jerked on after a shot and its cup's
@@ -785,8 +838,8 @@ function byTime(a, b) {
 // A fang on its way, straight on (its tip leading), till it hits something
 // (it bursts: shatter — in a grasshopper or a woodlouse on its back it
 // stays: lodge, carried along while that lies dead or dying, then let
-// go to fade out), goes into the soil (stuck there for good) or has flown
-// too far (fading out).
+// go to fade out), goes into the soil (stuck there for good: stick; a
+// stone on it it flies on behind) or has flown too far (fading out).
 //
 function fly(inst, thorn, dt) {
   if (thorn.carrier && isCarried(thorn.carrier)) {
@@ -813,27 +866,75 @@ function fly(inst, thorn, dt) {
     shatter(inst, thorn)
     return wither(plant)
   }
-  if (inst.isSolid(thorn.x, thorn.y)) {
-    thorn.stuck = 0
-    inst.onStick?.(thorn.x, thorn.y)
-    return
-  }
+  if (isInSoil(inst, thorn.x, thorn.y)) return stick(inst, thorn, dt)
   thorn.flown > FLY_MOST && (thorn.stuck = 0)
+}
+//
+// Whether a point is in the soil a fang sticks in (not in a stone lying
+// on it).
+//
+function isInSoil(inst, x, y) {
+  return inst.isSolid(x, y) && !inst.isStone(x, y)
+}
+//
+// A fang gone into the soil: its tip DIG of its length in past the edge
+// it crossed this frame (see ENTRY_HALVINGS), stuck there for good — what
+// of it shows read once (its tip on in the soil hidden).
+//
+function stick(inst, thorn, dt) {
+  let outX = thorn.x - thorn.vx * dt
+  let outY = thorn.y - thorn.vy * dt
+  let inX = thorn.x
+  let inY = thorn.y
+  for (let i = 0; i < ENTRY_HALVINGS; i++) {
+    const x = (outX + inX) * HALF
+    const y = (outY + inY) * HALF
+    const deeper = isInSoil(inst, x, y)
+    inX = deeper ? x : inX
+    inY = deeper ? y : inY
+    outX = deeper ? outX : x
+    outY = deeper ? outY : y
+  }
+  const dig = THORN_LEN * inst.scale * DIG
+  thorn.x = inX + Math.cos(thorn.a) * dig
+  thorn.y = inY + Math.sin(thorn.a) * dig
+  thorn.stuck = 0
+  thorn.spans = inst.spans.slice(0, openSpans(inst, thorn))
+  inst.onStick?.(inX, inY)
 }
 //
 // A fang gone into what strike gave back (a grasshopper, a woodlouse on
 // its back): it stays in it run through it — its tip on along its flight
-// till LODGE_PAST of its length past the body's middle (never back) —,
-// carried along with it from then on.
+// till LODGE_PAST of its length past the body's middle (never back); in a
+// body that hides it (bodyOf) BODY_IN of its length past where its line
+// goes into that body —, carried along with it from then on.
 //
 function lodge(inst, thorn, carrier) {
   const c = Math.cos(thorn.a)
   const s = Math.sin(thorn.a)
-  const on = Math.max(0, (carrier.x - thorn.x) * c + (carrier.y - thorn.y) * s + THORN_LEN * inst.scale * LODGE_PAST)
+  const len = THORN_LEN * inst.scale
+  const into = inst.bodyOf(carrier, inst.body) ? entryOf(inst.body, thorn.x, thorn.y, c, s) : NaN
+  const on = Number.isNaN(into) ? Math.max(0, (carrier.x - thorn.x) * c + (carrier.y - thorn.y) * s + len * LODGE_PAST) : into + len * BODY_IN
   thorn.carrier = carrier
   thorn.dx = thorn.x + c * on - carrier.x
   thorn.dy = thorn.y + s * on - carrier.y
   thorn.stuck = 0
+}
+//
+// How far on along a line (from x, y along c, s; back of it: below 0) it
+// goes into a body (an ellipse, see isInBody); NaN: it misses it.
+//
+function entryOf(body, x, y, c, s) {
+  const bc = Math.cos(body.a)
+  const bs = Math.sin(body.a)
+  const px = ((x - body.x) * bc + (y - body.y) * bs) / body.rx
+  const py = ((y - body.y) * bc - (x - body.x) * bs) / body.ry
+  const dx = (c * bc + s * bs) / body.rx
+  const dy = (s * bc - c * bs) / body.ry
+  const a = dx * dx + dy * dy
+  const b = px * dx + py * dy
+  const disc = b * b - a * (px * px + py * py - 1)
+  return disc < 0 ? NaN : (-b - Math.sqrt(disc)) / a
 }
 //
 // Whether a fang's carrier still holds it: dead or dying, and still in the
@@ -1170,15 +1271,103 @@ function grown(u) {
   return u * u * (3 - 2 * u)
 }
 //
-// A fang in flight or stuck (its tip at x, y), as it left the cup.
+// A fang in flight or stuck (its tip at x, y), as it left the cup — the
+// pieces of it that show (see SPAN_STEP).
 //
 function addFlying(inst, thorn) {
   const len = THORN_LEN * inst.scale
   const view = inst.getView()
   if (thorn.x < view.left - len || thorn.x > view.right + len || thorn.y < view.top - len || thorn.y > view.bottom + len) return
+  const spans = thorn.spans ?? inst.spans
+  const n = thorn.spans ? thorn.spans.length : openSpans(inst, thorn)
   const c = Math.cos(thorn.a)
   const s = Math.sin(thorn.a)
-  addSpike(inst.batch, thorn.x - c * len, thorn.y - s * len, thorn.a, len, len * THORN_W, inst.colors)
+  for (let i = 0; i < n; i += 2) addPiece(inst, thorn.x - c * len, thorn.y - s * len, thorn.a, len, spans[i], spans[i + 1])
+}
+//
+// The piece of a fang from `from` to `to` px along it from its root: the
+// whole fang queued, every point of it past either end laid back onto
+// that end (an end at its root or its tip left as it is).
+//
+function addPiece(inst, x, y, a, len, from, to) {
+  const batch = inst.batch
+  const base = batch.count
+  addSpike(batch, x, y, a, len, len * THORN_W, inst.colors)
+  if (from <= 0 && to >= len) return
+  const c = Math.cos(a)
+  const s = Math.sin(a)
+  const lo = from <= 0 ? -Infinity : from
+  const hi = to >= len ? Infinity : to
+  for (let i = base; i < batch.count; i++) {
+    const p = batch.pts[i]
+    const t = (p.x - x) * c + (p.y - y) * s
+    const off = Math.min(0, t - lo) + Math.max(0, t - hi)
+    p.x -= c * off
+    p.y -= s * off
+  }
+}
+//
+// The pieces of a fang that show (written to inst.spans: from, to — px
+// along it from its root — of each): not in the soil or a stone, nor in
+// the body it is lodged in (bodyOf); how many numbers written.
+//
+function openSpans(inst, thorn) {
+  const len = THORN_LEN * inst.scale
+  const ray = inst.ray
+  ray.c = Math.cos(thorn.a)
+  ray.s = Math.sin(thorn.a)
+  ray.x = thorn.x - ray.c * len
+  ray.y = thorn.y - ray.s * len
+  ray.body = Boolean(thorn.carrier) && inst.bodyOf(thorn.carrier, inst.body)
+  const out = inst.spans
+  let n = 0
+  let from = isHidden(inst, 0) ? -1 : 0
+  let last = 0
+  while (last < len) {
+    const at = Math.min(len, last + SPAN_STEP)
+    const hidden = isHidden(inst, at)
+    if (hidden && from >= 0) {
+      n = addSpan(out, n, from, edgeOf(inst, last, at))
+      from = -1
+    }
+    !hidden && from < 0 && (from = edgeOf(inst, last, at))
+    last = at
+  }
+  return from >= 0 ? addSpan(out, n, from, len) : n
+}
+//
+// A piece that shows written on (n numbers written; SPANS_MOST pieces at
+// the most): how many numbers written now.
+//
+function addSpan(out, n, from, to) {
+  if (n >= out.length) return n
+  out[n] = from
+  out[n + 1] = to
+  return n + 2
+}
+//
+// Where between two points along a fang (px from its root; one hidden,
+// the other not) it goes from one to the other (see EDGE_HALVINGS).
+//
+function edgeOf(inst, a, b) {
+  const hiddenA = isHidden(inst, a)
+  for (let i = 0; i < EDGE_HALVINGS; i++) {
+    const mid = (a + b) * HALF
+    const same = isHidden(inst, mid) === hiddenA
+    a = same ? mid : a
+    b = same ? b : mid
+  }
+  return (a + b) * HALF
+}
+//
+// Whether the point `t` px along the fang laid in inst.ray is hidden: in
+// the soil or a stone, or in the body it is lodged in.
+//
+function isHidden(inst, t) {
+  const ray = inst.ray
+  const x = ray.x + ray.c * t
+  const y = ray.y + ray.s * t
+  return inst.isSolid(x, y) || (ray.body && isInBody(inst.body, x, y))
 }
 //
 // A stuck fang fading out: drawn on its own at its opacity.

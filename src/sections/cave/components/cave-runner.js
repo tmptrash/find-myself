@@ -236,6 +236,19 @@ const FLING_RUN = 90
 const FLING_UP = 40
 const STARTLE_TIME_RANGE = 1.4
 const STARTLE_AWAY = 0.7
+//
+// A thorn shooter's fang shot at a spot by it (dodge): it bolts off along
+// its run the way that leads it farther from the fang's flight (from its
+// cup to that spot; a way along it either way alike, FLEE_DEADBAND: away
+// from the spot) at once — at full speed from the start, no
+// speeding up —, its flight DODGE_PACE times FLEE_SPEED (faster than any
+// fright of the hero sends it), and keeps running as when startled. For
+// DODGE_TIME s it is out of a fang's way (isDodging) — unless it is
+// cornered (see HEMMED_TIME): turned back at its run's end, it runs back
+// into the fang's way.
+//
+const DODGE_PACE = 1.35
+const DODGE_TIME = 1.2
 const HERO_STILL = 15
 const CALM_AFTER = 0.4
 const CALM_AFTER_RANGE = 0.8
@@ -494,6 +507,7 @@ export function create(cfg) {
     fleePace: 1,
     hemmedFor: 0,
     startledFor: 0,
+    dodgeUntil: 0,
     boldFor: 0,
     heroLast: { x: 0, y: 0 },
     heroSeen: false,
@@ -707,6 +721,41 @@ export function startle(inst, from) {
   inst.stillFor = 0
   inst.dir = inst.rng() < STARTLE_AWAY ? away : inst.rng() < HALF ? 1 : -1
   dash(inst)
+}
+
+/**
+ * A thorn shooter has shot at a spot by the runner: it bolts along its
+ * run away from the fang's flight at once, faster than it ever flees (see
+ * DODGE_PACE), and is out of the fang's way (isDodging) — not while it
+ * is in a leap, held or gone.
+ * @param {Object} inst - Runner instance
+ * @param {{x: number, y: number}} from - Where the fang flies from (world)
+ * @param {{x: number, y: number}} to - Where the fang flies to (world)
+ */
+export function dodge(inst, from, to) {
+  if (inst.goneFor > 0 || inst.coiled || inst.jump) return
+  inst.dir = gainFromLine(inst, from, to) >= 0 ? inst.dir : -inst.dir
+  inst.hunt && endHunt(inst)
+  inst.startledFor = STARTLE_TIME + inst.rng() * STARTLE_TIME_RANGE
+  inst.stillFor = 0
+  inst.hemmedFor = 0
+  inst.bolting = false
+  inst.fleeHold = FLEE_HOLD
+  inst.fleeing = true
+  inst.fleePace = DODGE_PACE
+  dash(inst)
+  inst.speed = inst.dashSpeed
+  inst.dodgeUntil = inst.k.time() + DODGE_TIME
+}
+
+/**
+ * Whether the runner is out of a fang's way (dodge): bolting off from it,
+ * not cornered since.
+ * @param {Object} inst - Runner instance
+ * @returns {boolean}
+ */
+export function isDodging(inst) {
+  return inst.dodgeUntil > inst.k.time() && inst.hemmedFor <= 0
 }
 
 /**
@@ -1542,6 +1591,28 @@ function gainFrom(inst, p) {
   const on = Surface.sample(inst.run, inst.s + look, inst.lookOn)
   const back = Surface.sample(inst.run, inst.s - look, inst.lookBack)
   return Math.hypot(on.x - p.x, on.y - p.y) - Math.hypot(back.x - p.x, back.y - p.y)
+}
+//
+// How much farther from a fang's flight (from `from` to `to`) its way on
+// leads than its way back (px, the run's points FLEE_LOOK px each way); a
+// way along the flight either way alike (FLEE_DEADBAND): how much farther
+// from `to`.
+//
+function gainFromLine(inst, from, to) {
+  const look = FLEE_LOOK * inst.dir
+  const on = Surface.sample(inst.run, inst.s + look, inst.lookOn)
+  const back = Surface.sample(inst.run, inst.s - look, inst.lookBack)
+  const gain = toSegment(on, from, to) - toSegment(back, from, to)
+  return Math.abs(gain) > FLEE_DEADBAND ? gain : gainFrom(inst, to)
+}
+//
+// How far a point lies from the segment between two others.
+//
+function toSegment(p, a, b) {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const u = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)))
+  return Math.hypot(p.x - a.x - dx * u, p.y - a.y - dy * u)
 }
 function isNear(inst, p, r) {
   return Boolean(p) && Math.hypot(p.x - inst.pos.x, p.y - inst.pos.y) <= r

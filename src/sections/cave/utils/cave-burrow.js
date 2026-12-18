@@ -158,6 +158,7 @@ const LEDGE_OUT = 8
 const DROP_LIE = 6
 const DEN_STEP = 3
 const WALL_PROBE = 4
+const LIP_RISE = 8
 const MID_CAP = 1.2
 const MID_SMOOTH = 6
 const EDGE_UNDER = 2
@@ -938,7 +939,9 @@ function artDen(hole) {
 // from its mouth onto the wall by `floor` where it comes up to the
 // floor's top (its lip: the red line's end on that side; the longest
 // stretch of it under the top), down that wall to `end` — one wall all
-// along it (`climbs`: whole; the woodlice keep to it) —, its way down the
+// along it (`climbs`: whole; the woodlice keep to it, from LIP_RISE px
+// over the lip down: they come up over the lip, never along the mouth's
+// top on their backs) —, its way down the
 // bore's middle over that wall (midWay: a newt's), its floor how far
 // under it the nearest wall lies.
 //
@@ -949,7 +952,8 @@ function wallDen(hole) {
   const end = nearestOn(run, artPoint(spec, hole.x, hole.y, spec.end))
   const floor = nearestOn(run, artPoint(spec, hole.x, hole.y, spec.floor))
   const mouth = { x: hole.x, y: hole.y }
-  const wall = laidEvery([mouth, ...(floor < end ? run.slice(0, end + 1) : run.slice(end).reverse())])
+  const along = floor < end ? run.slice(0, end + 1) : run.slice(end).reverse()
+  const wall = laidEvery([{ x: along[0].x, y: along[0].y - LIP_RISE }, ...along])
   const side = sideOf(ring, wall.xs, wall.ys)
   layDen(hole, [{ pts: [mouth, ...midWay(ring, wall, side)], drop: false }])
   hole.floorOff = Float32Array.from(hole.den.xs, (x, i) => nearestOff(ring, x, hole.den.ys[i]))

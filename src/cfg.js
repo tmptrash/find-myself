@@ -287,7 +287,7 @@ export const CFG = {
       //
       loader: {
         message: PALETTE.gray7,
-        contour: PALETTE.gray0,     // Green-black contour round every part
+        contour: '#000000',         // Black contour round every part (the forest's and the ready screen's loader)
         berry: PALETTE.gray7,       // Lit eye-berry (white)
         berryShade: PALETTE.mauve4, // Shaded underside of the berry
         pupil: PALETTE.gray0,       // Berry pupil

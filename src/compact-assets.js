@@ -66,5 +66,5 @@ export const COMPACT_ASSETS = {
   'forest/compact/tunnel.webp': { w: 1754, h: 897, x: 0, y: 45, cw: 1739, ch: 772 },
   'forest/compact/water_flower.webp': { w: 1312, h: 1199, x: 21, y: 14, cw: 1279, ch: 1157 },
   'compact/hero.webp': { w: 2170, h: 725, x: 73, y: 17, cw: 2079, ch: 708 },
-  'compact/title.webp': { w: 2170, h: 725, x: 280, y: 43, cw: 1638, ch: 576 }
+  'compact/title.webp': { w: 2172, h: 724, x: 53, y: 18, cw: 2085, ch: 706 }
 }

@@ -15,11 +15,11 @@ import { loadPictureCopy } from '../sections/forest/utils/forest-picture.js'
 const URL = 'compact/title.webp'
 const SPRITE = 'ready-title'
 const LETTERS_W = 450
-const LETTERS_X1 = 391
-const LETTERS_X2 = 1788
-const MIDDLE_Y = 377
-const PAINT_TOP = 47
-const PAINT_FOOT = 614
+const LETTERS_X1 = 433
+const LETTERS_X2 = 1751
+const MIDDLE_Y = 406
+const PAINT_TOP = 112
+const PAINT_FOOT = 637
 const SCALE = LETTERS_W / (LETTERS_X2 - LETTERS_X1)
 export const ABOVE = (MIDDLE_Y - PAINT_TOP) * SCALE
 export const BELOW = (PAINT_FOOT - MIDDLE_Y) * SCALE

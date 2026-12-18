@@ -78,10 +78,9 @@ const TEND = 1
 const TUNNEL_EVERY = 8
 //
 // The pit under the depths' stalk-eye (Burrow's `pit` holes, its mouths):
-// with one woodlouse at least down in it and its mouths shut on it (the
-// stone plugging the open one or the hero standing over it; the other is
-// sealed: none gets out — left to themselves they only hide in it and
-// come out again, or the eye was gnawed dead before he ever got there),
+// with one woodlouse at least down in it (none lives in the depths: only
+// those the hero rolls down there get into it — while they did, they had
+// to be shut in, or the eye was gnawed dead before he ever got there),
 // those in it open
 // out of their balls and crawl to the eye's root (each one's `gnaw`: on each of
 // its ways the spot nearest the root, looked for every ROOT_STEP px along
@@ -95,9 +94,10 @@ const TUNNEL_EVERY = 8
 // the more of them gnaw) one of them bites a piece off the roots at its
 // mouth (onBite), and each of them crunches at the roots in its own time
 // (Woodlouse.crunches: onGnaw, at its mouth) and chews at them at every
-// dip of its head (Woodlouse.chews: onChew). Over the last PIT_THROES s
-// of the gnawing the eye is dying (isPitDying: it convulses). Once begun,
-// the gnawing goes on with its mouths open again — and on past the roots
+// dip of its head (Woodlouse.chews: onChew) — bite and crunch too as its
+// head dips, at its mouth (gnawRoot). Over the last PIT_THROES s
+// of the gnawing the eye is dying (isPitDying: it convulses). The
+// gnawing goes on past the roots
 // gnawed through, its pain and throes over, while the eye withers — till
 // the eye stands still (setPitStill); stopped (none of them left in it),
 // what is gnawed stays gnawed.
@@ -365,6 +365,23 @@ const WOUND_SEEN = 0.25
 const BALL_GAP = Woodlouse.BALL_R * 2
 const BALL_BOUNCE = 0.15
 const BALL_BOUNCE_FROM = 60
+//
+// Two balls lying in each other part — each ball PART_SPEED px/s at the
+// most from all that shove it in a frame —, never at a jump: woodlice startled where they walked through one another
+// curled up in one spot, and the moment they were balls each was put a
+// whole ball's width off the next in one frame (up a slope: as far up
+// too) — a crowd of them before the hero leapt about. A row the hero
+// pushes needs less than that (his own pace). One still curling takes up
+// as much of a ball's width as it has curled (Woodlouse.girth): they make
+// room for each other as they curl. The row keeps its order from frame
+// to frame (keepRow): two balls lying in each other stay the one left of
+// the other as they were — put in order by their middles anew every
+// frame, two that lay nearly in one spot changed places at the least
+// step, each parted the other way than the frame before, and the pile
+// shook.
+//
+const PART_SPEED = 420
+const LIE_SPAN = 40
 const BALL_PASSES = 4
 const PART_PASSES = 2
 const LEAN_SLACK = 1
@@ -501,7 +518,7 @@ export function onUpdate(inst, dt, now) {
   for (let i = 0; i < inst.lice.length; i++) runLouse(inst, inst.lice[i], dt)
   for (let i = 0; i < inst.newts.length; i++) runNewt(inst, inst.newts[i], dt)
   for (let i = 0; i < inst.newts.length; i++) settleFight(inst, inst.newts[i])
-  partBalls(inst)
+  partBalls(inst, dt)
   ballsOffNewts(inst)
   for (let i = 0; i < inst.lice.length; i++) Woodlouse.keepOffGlowPool(inst.lice[i], inst.floors[inst.lice[i].floor] ?? null)
   bleedHeld(inst)
@@ -1329,12 +1346,13 @@ function addSlots(inst) {
 //
 // The animals put back where they were kept (keep) — each that still fits
 // the world as it is now (its host in the aphids' home: isAphidHome; its
-// net and chamber, its floor, its burrow free).
+// net and chamber, its floor, its burrow free; a woodlouse only while its
+// pen's room is not full: isCrowded).
 //
 function settleKept(inst, kept) {
   for (const was of kept.aphids ?? []) isAphidHome(inst.hosts[was.host]) && placeAphid(inst, was.host, true, was.at)
   for (const was of kept.worms ?? []) isChamberOf(inst.nets[was.net], was.at) && placeWorm(inst, was.net, was.at)
-  for (const was of kept.lice ?? []) keptOnFloor(inst, was) && placeLouse(inst, slotFor(inst, true), { ...was, pen: Layout.LOUSE_PENS[was.pen] })
+  for (const was of kept.lice ?? []) keptOnFloor(inst, was) && !isCrowded(inst, roomAt(inst, was)) && placeLouse(inst, slotFor(inst, true), { ...was, pen: Layout.LOUSE_PENS[was.pen] })
   for (const was of kept.newts ?? []) keptOnFloor(inst, was) && placeNewt(inst, slotFor(inst, false), { ...was, pen: was.pen ? Layout.NEWT_PEN : null })
 }
 //
@@ -1491,7 +1509,7 @@ function placeWorm(inst, index, at) {
 //
 function addLouse(inst, newcomer) {
   const slot = freeSlot(inst, true)
-  const holes = inst.holes.filter(hole => hole.kind === Burrow.HOLE_KIND.LOUSE && !hole.plug && !hole.pit && (!newcomer || isWayIn(hole)))
+  const holes = inst.holes.filter(hole => hole.kind === Burrow.HOLE_KIND.LOUSE && !hole.plug && !hole.pit && (!newcomer || (isWayIn(hole) && !isCrowded(inst, penOf(inst, hole)))))
   if (slot < 0 || !holes.length) return false
   const hole = holes[Math.floor(Math.random() * holes.length)]
   const floor = inst.floors[hole.floor]
@@ -1515,6 +1533,7 @@ function fillPens(inst) {
 // from nowhere — false then, and when there is no slot for it.
 //
 function addPenLouse(inst, pen, newcomer) {
+  if (newcomer && isCrowded(inst, pen)) return false
   const floor = inst.floors.find(f => f.id === pen.on)
   const x1 = Math.max(floor.x1, pen.x1)
   const x2 = Math.min(floor.x2, pen.x2)
@@ -1732,17 +1751,14 @@ function gnawPit(inst, dt) {
   if (!pit.holes.length) return
   let inside = 0
   for (let i = 0; i < inst.lice.length; i++) inst.lice[i].live && isInPit(inst, inst.lice[i]) && inside++
-  pit.gnawing = inside > 0 && !pit.still && (pit.gnawed > 0 || pit.holes.every(i => inst.holes[i].plug || inst.holes[i].blocked))
+  pit.gnawing = inside > 0 && !pit.still
   let biters = 0
   let workers = 0
   for (let i = 0; i < inst.lice.length; i++) {
     const louse = inst.lice[i]
     louse.gnaw = pit.gnawing && isInPit(inst, louse)
     louse.gnaw && Woodlouse.isAtGnawSpot(louse) && workers++
-    if (!louse.gnaw || !Woodlouse.isAtRoot(louse)) continue
-    biters++
-    Woodlouse.crunches(louse, dt) && inst.onGnaw && (Woodlouse.biteSpot(louse, pit.mouth), inst.onGnaw(pit.mouth.x, pit.mouth.y))
-    Woodlouse.chews(louse) && inst.onChew && (Woodlouse.biteSpot(louse, pit.mouth), inst.onChew(pit.mouth.x, pit.mouth.y))
+    louse.gnaw && Woodlouse.isAtRoot(louse) && biters++
   }
   pit.biting = pit.gnawing && workers > 0
   pit.pain = pit.biting && pit.gnawed < 1 ? 1 : 0
@@ -1750,7 +1766,7 @@ function gnawPit(inst, dt) {
   if (!pit.biting) return
   pit.gnawed = Math.min(1, pit.gnawed + dt / GNAW)
   pit.biteIn -= dt * biters
-  biters > 0 && pit.biteIn <= 0 && biteRoots(inst, biters)
+  for (let i = 0; i < inst.lice.length; i++) inst.lice[i].gnaw && Woodlouse.isAtRoot(inst.lice[i]) && gnawRoot(inst, inst.lice[i], dt)
   pit.gnawed >= 1 && inst.onGnawed?.()
 }
 //
@@ -1760,20 +1776,25 @@ function isOutside(box, x, y) {
   return x < box.x1 || x > box.x2 || y < box.y1 || y > box.y2
 }
 //
-// One of the woodlice at the roots (any of the `biters` of them) bites a
-// piece off them at its mouth; the next bite's time drawn.
+// A woodlouse at the roots, this frame: all it does to them it does as
+// its head dips to them (Woodlouse.chews) and at its mouth there
+// (Woodlouse.mouthSpot) — a chew at every dip, a crunch when one of its
+// own is due, and the pit's next bite, if that is due (the first of them
+// to dip takes it; the bite after it drawn anew). Taken at any moment
+// and off the front of its back, pieces went out of the root over its
+// lifted head.
 //
-function biteRoots(inst, biters) {
+function gnawRoot(inst, louse, dt) {
   const pit = inst.pit
+  const dips = Woodlouse.chews(louse)
+  const crunch = Woodlouse.crunches(louse, dt, dips)
+  if (!dips) return
+  Woodlouse.mouthSpot(louse, pit.mouth)
+  inst.onChew?.(pit.mouth.x, pit.mouth.y)
+  crunch && inst.onGnaw?.(pit.mouth.x, pit.mouth.y)
+  if (pit.biteIn > 0) return
   pit.biteIn = BITE_EVERY + Math.random() * BITE_EVERY_RANGE
-  let pick = Math.floor(Math.random() * biters)
-  for (let i = 0; i < inst.lice.length; i++) {
-    const louse = inst.lice[i]
-    if (!louse.gnaw || !Woodlouse.isAtRoot(louse) || pick-- > 0) continue
-    Woodlouse.biteSpot(louse, pit.mouth)
-    inst.onBite?.(pit.mouth.x, pit.mouth.y)
-    return
-  }
+  inst.onBite?.(pit.mouth.x, pit.mouth.y)
 }
 function isInPit(inst, louse) {
   return louse.den >= 0 && inst.holes[louse.den].pit
@@ -1784,8 +1805,8 @@ function isInPit(inst, louse) {
 //
 function throughTunnel(inst, tunnel) {
   const hole = inst.holes[tunnel.den]
-  const pen = Layout.LOUSE_PENS.find(p => p.on === inst.floors[hole.floor].id && hole.x >= p.x1 && hole.x <= p.x2)
-  const full = pen && liceAbout(inst, pen) >= pen.count
+  const pen = penOf(inst, hole)
+  const full = pen && (liceAbout(inst, pen) >= pen.count || isCrowded(inst, pen))
   if (!pen || full) {
     tunnel.wait = pen?.every ?? TUNNEL_EVERY
     return
@@ -1794,6 +1815,34 @@ function throughTunnel(inst, tunnel) {
   if (tunnel.wait > 0) return
   tunnel.wait = pen.every ?? TUNNEL_EVERY
   placeLouse(inst, slotFor(inst, true), { floor: hole.floor, x: hole.x, den: tunnel.den, pen }) && inst.stats.arrived++
+}
+//
+// The woodlice's pen a hole lies in (undefined: none).
+//
+function penOf(inst, hole) {
+  return Layout.LOUSE_PENS.find(p => p.on === inst.floors[hole.floor].id && hole.x >= p.x1 && hole.x <= p.x2)
+}
+//
+// The pen whose room a kept woodlouse lies in (undefined: none).
+//
+function roomAt(inst, was) {
+  return Layout.LOUSE_PENS.find(p => p.room && p.on === inst.floors[was.floor].id && was.x >= p.room.x1 && was.x <= p.room.x2)
+}
+//
+// Whether a pen's room (Layout.LOUSE_PENS `room`, `most`) holds as many
+// woodlice as it may — any of them alive on its floor there, the pen's
+// own or not, out on the floor or down a burrow: no newcomer comes into
+// it then.
+//
+function isCrowded(inst, pen) {
+  if (!pen?.room) return false
+  const floor = inst.floors.findIndex(f => f.id === pen.on)
+  let count = 0
+  for (let i = 0; i < inst.lice.length; i++) {
+    const louse = inst.lice[i]
+    louse.live && !louse.dead && louse.floor === floor && louse.x >= pen.room.x1 && louse.x <= pen.room.x2 && count++
+  }
+  return count >= pen.most
 }
 //
 // A pen kept stocked (Layout.LOUSE_PENS `refill`) with none of its own
@@ -1913,6 +1962,7 @@ function runLouse(inst, louse, dt) {
   Woodlouse.markFrame(louse)
   Woodlouse.isBall(louse) && inst.spurned.set(louse, inst.time + LOUSE_SPURN)
   const seen = isSeen(inst, louse.x, louse.y)
+  Woodlouse.girth(louse) <= 0 && heroCharges(inst, louse) && (louse.thinkAt = Math.min(louse.thinkAt, inst.time))
   const since = due(inst, louse, THINK.louse, seen)
   if (since > 0) {
     Woodlouse.think(louse, since, senseLouse(inst, louse), inst)
@@ -1939,8 +1989,7 @@ function senseLouse(inst, louse) {
     Newt.isAbout(newt) && newt.floor === louse.floor && Math.abs(newt.y - louse.y) < LOUSE_SENSE_UP && threatAt(told, newt.x, Math.abs(newt.x - louse.x), LOUSE_SENSE)
   }
   beast.live && threatAt(told, beast.x, Math.hypot(beast.x - louse.x, beast.y - louse.y), LOUSE_BEAST)
-  const charging = hero.live && hero.floor === louse.floor && Math.abs(hero.vx) > LOUSE_TRAMPLE_SPEED && (louse.x - hero.x) * hero.vx > 0
-  charging && threatAt(told, hero.x, Math.abs(hero.x - louse.x), LOUSE_TRAMPLE)
+  heroCharges(inst, louse) && threatAt(told, hero.x, Math.abs(hero.x - louse.x), LOUSE_TRAMPLE)
   told.foodX = NaN
   let near = LOUSE_FOOD
   for (let i = 0; i < inst.litter.length; i++) {
@@ -1958,6 +2007,18 @@ function senseLouse(inst, louse) {
     told.foodX = aphid.x
   }
   return told
+}
+//
+// Whether the hero runs right at a woodlouse on its floor, within
+// LOUSE_TRAMPLE px of it. One on its feet then thinks at once (runLouse),
+// not at its next thought: between two thoughts he ran farther than that,
+// stood in it by the time it curled up, and its ball came out of him at a
+// leap.
+//
+function heroCharges(inst, louse) {
+  const hero = inst.hero
+  const dx = louse.x - hero.x
+  return hero.live && hero.floor === louse.floor && Math.abs(hero.vx) > LOUSE_TRAMPLE_SPEED && dx * hero.vx > 0 && Math.abs(dx) <= LOUSE_TRAMPLE
 }
 function threatAt(told, x, d, within) {
   if (d > within || d >= told.threatD) return
@@ -2563,26 +2624,71 @@ function drawHeldPrey(inst) {
 // every frame and jerked. One a stalk-eye holds coiled is none of them:
 // another rolls on by it, never up against it.
 //
-function partBalls(inst) {
+function partBalls(inst, dt) {
   const row = inst.ballRow
   const pairs = inst.ballPairs
-  row.length = 0
+  const most = PART_SPEED * dt
   pairs.length = 0
-  for (let i = 0; i < inst.lice.length; i++) {
-    const louse = inst.lice[i]
-    louse.restL = louse.restR = false
-    louse.curl >= 1 && Woodlouse.isAbout(louse) && !louse.coiled && row.push(louse)
-  }
-  row.sort(byX)
+  for (let i = 0; i < inst.lice.length; i++) inst.lice[i].restL = inst.lice[i].restR = false
+  keepRow(inst)
+  for (let i = 0; i < row.length; i++) row[i].parted = 0
   markStuck(row)
   for (let pass = 0; pass < PART_PASSES; pass++) {
-    for (let n = 0; n < row.length; n++) partFrom(row, pass % 2 ? row.length - 1 - n : n, pass ? null : pairs)
+    for (let n = 0; n < row.length; n++) partFrom(row, pass % 2 ? row.length - 1 - n : n, pass ? null : pairs, most)
   }
   for (let n = 0; n < BALL_PASSES; n++) pairs.forEach(meet)
   for (let i = 0; i < row.length; i++) row[i].byHero = 0
 }
-function byX(a, b) {
-  return a.x - b.x
+//
+// The row of balls, left to right, as it stands this frame (see
+// PART_SPEED): those no longer balls out of it, the new ones in, and any
+// two neighbours out of order changed over — unless they lie in each
+// other: those keep their order (no ball goes through another).
+//
+function keepRow(inst) {
+  const row = inst.ballRow
+  let n = 0
+  for (let i = 0; i < row.length; i++) {
+    const ball = row[i]
+    ball.inRow = Woodlouse.girth(ball) > 0
+    ball.inRow && (row[n++] = ball)
+  }
+  row.length = n
+  for (let i = 0; i < inst.lice.length; i++) {
+    const louse = inst.lice[i]
+    if (louse.inRow || Woodlouse.girth(louse) <= 0) continue
+    louse.inRow = true
+    row.push(louse)
+  }
+  for (let i = 1; i < row.length; i++) {
+    for (let j = i; j > 0 && row[j].x < row[j - 1].x && !liesIn(row[j - 1], row[j]); j--) {
+      const ball = row[j]
+      row[j] = row[j - 1]
+      row[j - 1] = ball
+    }
+  }
+}
+//
+// Whether two balls lie in each other (each as wide as it has curled).
+//
+function liesIn(a, b) {
+  return Math.hypot(b.x - a.x, riseBetween(a, b)) < BALL_GAP * Math.min(Woodlouse.girth(a), Woodlouse.girth(b))
+}
+//
+// How much lower ball `b` lies than ball `a` (px; over 0: lower), for
+// their parting: two on one floor's ground by how that floor runs round
+// them (its line's fall over LIE_SPAN px either side of the middle
+// between them), not by their own middles — each bobs over the pebbles
+// under it, and parted by their true heights every bump one of a pushed
+// row rode over moved all those before it (the last of six by 6 px a
+// frame under the hero's even 4); else (one in the air, on another floor)
+// as they are.
+//
+function riseBetween(a, b) {
+  const floor = a.grounded && b.grounded && a.floor === b.floor && a.floor >= 0 ? Habitat.get()[a.floor] : null
+  if (!floor) return b.y - a.y
+  const mid = (a.x + b.x) * HALF
+  return (Habitat.walkY(floor, mid + LIE_SPAN) - Habitat.walkY(floor, mid - LIE_SPAN)) / (LIE_SPAN * 2) * (b.x - a.x)
 }
 //
 // Which balls of the row cannot give way to the left, and which to the
@@ -2613,38 +2719,54 @@ function markStuck(row) {
 //
 function isJammedBy(row, i, side) {
   const ball = row[i]
-  for (let j = i + side; j >= 0 && j < row.length && Math.abs(row[j].x - ball.x) < BALL_GAP + LEAN_SLACK; j += side) {
+  if (Woodlouse.girth(ball) < 1) return false
+  for (let j = i + side; j >= 0 && j < row.length && Math.abs(row[j].x - ball.x) < BALL_GAP * 2 + LEAN_SLACK; j += side) {
     const other = row[j]
-    if ((side < 0 ? other.stuckL : other.stuckR) && Math.hypot(other.x - ball.x, other.y - ball.y) < BALL_GAP + LEAN_SLACK) return true
+    if (Woodlouse.girth(other) >= 1 && (side < 0 ? other.stuckL : other.stuckR) && Math.hypot(other.x - ball.x, riseBetween(ball, other)) < BALL_GAP + LEAN_SLACK) return true
   }
   return false
 }
 //
 // A ball of the row (its i-th from the left) parted from every ball right
 // of it within reach (`pairs`: those that take each other's speed are
-// noted there, the first time over).
+// noted there, the first time over), no ball by more than `most` px a
+// frame.
 //
-function partFrom(row, i, pairs) {
+function partFrom(row, i, pairs, most) {
   const a = row[i]
-  for (let j = i + 1; j < row.length && row[j].x - a.x < BALL_GAP + LEAN_SLACK; j++) part(a, row[j], pairs)
+  for (let j = i + 1; j < row.length && row[j].x - a.x < BALL_GAP * 2 + LEAN_SLACK; j++) part(a, row[j], pairs, most)
 }
 //
 // Two balls, `a` left of `b` (see partBalls): lying against each other
-// they lean; overlapping, they part — each as far as it may give way.
+// they lean; overlapping, they part — each as far as it may give way, no
+// ball by more than `most` px in a frame (see PART_SPEED). One still curling reaches as far
+// as it has curled, and neither leans nor knocks yet.
 //
-function part(a, b, pairs) {
+function part(a, b, pairs, most) {
   const dx = b.x - a.x
-  const dy = b.y - a.y
+  const dy = riseBetween(a, b)
+  const girth = Math.min(Woodlouse.girth(a), Woodlouse.girth(b))
+  const reach = BALL_GAP * girth
   const gap = Math.hypot(dx, dy)
-  if (gap >= BALL_GAP + LEAN_SLACK) return
-  a.restR = b.restL = true
-  if (gap >= BALL_GAP) return
-  const need = Math.sqrt(BALL_GAP * BALL_GAP - dy * dy) - dx
+  if (gap >= reach + LEAN_SLACK) return
+  girth >= 1 && (a.restR = b.restL = true)
+  if (gap >= reach) return
+  const need = Math.sqrt(reach * reach - dy * dy) - dx
   const share = a.stuckL || b.stuckR ? 1 : HALF
-  a.stuckL || Woodlouse.shove(a, -need * share, b)
-  b.stuckR || Woodlouse.shove(b, need * share, a)
-  if (!pairs) return
+  a.stuckL || giveWay(a, -need * share, b, most)
+  b.stuckR || giveWay(b, need * share, a, most)
+  if (!pairs || girth < 1) return
   Woodlouse.isFast(a) || Woodlouse.isFast(b) ? (a.vx = b.vx = 0) : pairs.push({ a, b, way: 1 })
+}
+//
+// A ball gives way by dx px to the ball `by` lying in it — by as much as
+// is left of the `most` px it may be shoved this frame (`parted`: how far
+// it has been already).
+//
+function giveWay(ball, dx, by, most) {
+  const step = Math.min(Math.abs(dx), most - ball.parted)
+  ball.parted += step
+  Woodlouse.shove(ball, Math.sign(dx) * step, by)
 }
 //
 // Two balls touching, rolling together (see BALL_BOUNCE): of their speed
@@ -2652,12 +2774,17 @@ function part(a, b, pairs) {
 // in a row settled together over BALL_PASSES rounds (in a hollow — the
 // pool's basin — the slopes rolled the outer ones into the middle one
 // from both sides every frame, and passed on one at a time the knocks
-// shook them there for good).
+// shook them there for good). One that cannot give way on its far side
+// (stuckL / stuckR: the hero behind it, a wall, the row it leans on) keeps
+// its own speed and the other takes it — halved between them down a row
+// the hero pushes, each ball rolled slower than the one behind it and was
+// shoved on by the difference every frame.
 //
 function meet(pair) {
   const { a, b, way } = pair
   const closing = (b.vx - a.vx) * way
   if (closing >= 0) return
+  if (a.stuckL !== b.stuckR) return a.stuckL ? (b.vx = a.vx) : (a.vx = b.vx)
   const both = (a.vx + b.vx) * HALF
   const bounce = -closing > BALL_BOUNCE_FROM ? BALL_BOUNCE : 0
   a.vx = both - bounce * (a.vx - both)

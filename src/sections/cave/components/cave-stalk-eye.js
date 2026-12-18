@@ -137,9 +137,9 @@ const ARM_ALARM = 0.12
 // What it seizes even while spent (cfg.restless: the hero, for one that
 // lets him by only asleep) it lunges at in its rest too: thrown back, he
 // does not get by it on his next try.
-// What it spares (cfg.spares: the pit's eye, its roots gnawed at — all
-// of them, the hero too) it no longer goes for: touched by it, it only twitches; holding
-// it, it lets it go; lunging at it, it draws back.
+// What it spares (cfg.spares: the pit's eye, its roots gnawed at — every
+// animal, not the hero) it no longer goes for: touched by it, it only
+// twitches; holding it, it lets it go; lunging at it, it draws back.
 // A gentle one (cfg.gentle) is woken by what moves near it alone: it does
 // not feel a touch, nor a footfall — only a blow at least GENTLE_BLOW
 // hard (a landing), as a thud off to its side — and it lunges only once

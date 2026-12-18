@@ -1,5 +1,6 @@
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as BakeCache from '../../../utils/bake-cache.js'
+import { drawFiltered } from '../../../utils/canvas-filter.js'
 import { parseHex } from '../../../utils/helper.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
@@ -325,9 +326,7 @@ function* blurByDepth(src, depth, w, h) {
     let prev = Uint8ClampedArray.from(result.data)
     for (let step = 1; step < BLUR.length; step++) {
       tctx.clearRect(0, 0, w, tmp.height)
-      tctx.filter = `blur(${BLUR[step]}px)`
-      tctx.drawImage(src, 0, y0 - margin, w, rows + margin * 2, 0, 0, w, rows + margin * 2)
-      tctx.filter = 'none'
+      drawFiltered(tctx, { blur: BLUR[step] }, src, 0, y0 - margin, w, rows + margin * 2, 0, 0, w, rows + margin * 2)
       const cur = tctx.getImageData(0, margin, w, rows).data
       easeStep(result.data, prev, cur, depth, y0 * w, step)
       prev = cur

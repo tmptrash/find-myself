@@ -159,12 +159,18 @@ const SHUN_FOR = 120
 // BEND_SPEED_CLOSE) and shoots once its cup heads within AIM_TOL_CLOSE
 // rad of him: it always shoots with its nose on him. One that guards a
 // side (cfg.guard) hurries so at him anywhere past it that way it shoots
-// (SHOOT_R): got by it, he got away before. Its fang flies straight, as
-// every one does — he may yet dodge it.
+// (SHOOT_R) — and faster still: got by it he is shot at as fast as its
+// fangs grow, one every REGROW_PAST + READY_PAST s (hurried at as when he
+// is only near, he ran on to the shaft between two fangs, a jump at the
+// right moment: 2 runs of 12). He never gets by it whole: the way on is
+// to have the two shoot each other. Its fang flies straight, as every one
+// does.
 //
 const HURRY_R = 260
 const REGROW_CLOSE = 0.6
 const READY_CLOSE = 0.15
+const REGROW_PAST = 0.16
+const READY_PAST = 0.06
 const BEND_STIFF_CLOSE = 70
 const BEND_SPEED_CLOSE = 14
 const AIM_TOL_CLOSE = 0.35
@@ -389,6 +395,7 @@ export function create(cfg) {
     recoil: 0,
     readyT: -1,
     close: false,
+    past: false,
     guard: cfg.guard ?? 0,
     grow: 1,
     gape: 0,
@@ -455,8 +462,9 @@ export function onUpdate(inst, dt) {
   const near = inst.aroundN > 0 && inst.around[0].d <= WAKE_R
   inst.awake = Math.max(0, Math.min(life, inst.awake + (near ? WAKE_RATE : -DOZE_RATE) * dt))
   inst.seen = !inst.hidden && inst.dry < 0 && canShoot(inst, inst.group.prey)
-  inst.close = inst.dry < 0 && !inst.hidden && Boolean(heroWithin(inst, HURRY_R) || heroPast(inst))
-  inst.grow = Math.min(1, inst.grow + dt / (inst.close ? REGROW_CLOSE : REGROW))
+  inst.past = inst.dry < 0 && !inst.hidden && Boolean(heroPast(inst))
+  inst.close = inst.dry < 0 && !inst.hidden && (inst.past || Boolean(heroWithin(inst, HURRY_R)))
+  inst.grow = Math.min(1, inst.grow + dt / (inst.past ? REGROW_PAST : inst.close ? REGROW_CLOSE : REGROW))
   aim(inst, dt * life)
   recoilOn(inst, dt)
   pose(inst)
@@ -502,10 +510,11 @@ export function onUpdateGroup(group, dt) {
     group.t >= group.ready && volley(group)
     return
   }
-  const waits = hurry ? group.members.filter(isClose) : group.members
+  const rush = group.members.some(isPast)
+  const waits = rush ? group.members.filter(isPast) : hurry ? group.members.filter(isClose) : group.members
   if (!waits.every(isGrown) || !waits.some(isAimed)) return
   group.t = 0
-  group.ready = hurry ? READY_CLOSE : READY
+  group.ready = rush ? READY_PAST : hurry ? READY_CLOSE : READY
   group.members.forEach(inst => (inst.readyT = mayShoot(inst) ? 0 : -1))
 }
 
@@ -596,6 +605,9 @@ function heroPast(inst) {
 }
 function isClose(inst) {
   return inst.close
+}
+function isPast(inst) {
+  return inst.past
 }
 //
 // Where its volley goes now, kept as what it shoots at was last shot at

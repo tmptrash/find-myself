@@ -1222,6 +1222,7 @@ function build(k) {
     ecoNow: { hero: null, beast: null, view: { left: 0, top: 0, right: 0, bottom: 0 } },
     ecoHero: { x: 0, y: 0, feet: 0, vx: 0, grounded: false, on: undefined, prey: false, carried: false },
     heroLastX: null,
+    heroLastDt: 0,
     lifeEye: null
   }
   inst.eco = Eco.create({ k, runners: inst.runners, stakes: Stakes.span(), onFight: (x, y) => onNewtFight(inst, x, y), onHiss: (x, y) => onNewtHiss(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y, fromX) => onNewtBiteHero(inst, y, fromX), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength) => onNewtCrunch(inst, x, y, strength), kept: kept?.eco, wayOpen: get(KEY_GUARD_BLIND, false), pitGnawed: inst.pitDry, onGnawed: () => onPitGnawed(inst), onBite: (x, y) => onPitBite(inst, x, y), onGnaw: (x, y) => onPitGnaw(inst, x, y), onChew: (x, y) => onPitChew(inst, x, y) })
@@ -1502,7 +1503,12 @@ function trackLanding(inst, char) {
 }
 //
 // The burrows' world runs on: it is told where the hero is (his middle
-// and feet, how fast he goes along — from where he was last frame: his
+// and feet — across where he truly is (Hero.exactX), not where he is
+// drawn: his place steps whole pixels, 4 a frame and now and then 3, and
+// a row of woodlice he pushed took his pace for 240 and 180 px/s by
+// turns and shook —, how fast he goes along — from where he was last
+// frame, over that frame's own time (he made the step with it: over this
+// frame's, an uneven frame gave his pace a tenth off and more) —: his
 // run is no speed of his body's —, what he stands on), where the
 // climber's head is, and what is in sight.
 //
@@ -1512,9 +1518,10 @@ function updateEco(inst) {
   const hero = inst.ecoHero
   const dt = inst.k.dt()
   const about = !inst.dead && !inst.drown && !inst.inTrumpet && !heroHidden(inst) && Boolean(char?.exists?.())
+  const x = about ? Hero.exactX(inst.heroInst) : 0
   if (about) {
-    hero.vx = inst.heroLastX === null || dt <= 0 ? 0 : (char.pos.x - inst.heroLastX) / dt
-    hero.x = char.pos.x
+    hero.vx = inst.heroLastX === null || inst.heroLastDt <= 0 ? 0 : (x - inst.heroLastX) / inst.heroLastDt
+    hero.x = x
     hero.y = char.pos.y
     hero.feet = char.pos.y + Layout.HERO_FEET_DY
     hero.grounded = char.isGrounded()
@@ -1522,7 +1529,8 @@ function updateEco(inst) {
     hero.prey = !isRespawnGrace(inst)
     hero.carried = FlyLift.isOn(inst.lift)
   }
-  inst.heroLastX = about ? char.pos.x : null
+  inst.heroLastX = about ? x : null
+  inst.heroLastDt = dt
   now.hero = about ? hero : null
   now.beast = inst.haggy.visible ? inst.haggy.body : null
   View.worldRect(inst.view, now.view)
@@ -2157,7 +2165,7 @@ function createStalkEye(inst, spot, i, floor, getView) {
     mayTake: prey => mayCoil(inst, prey, i),
     dropFor: spot.pit || spot.guard ? prey => prey === COIL_HERO : null,
     restless: spot.pit ? null : prey => prey === COIL_HERO,
-    spares: spot.pit ? () => pitGnawStarted(inst) : null,
+    spares: spot.pit ? prey => prey !== COIL_HERO && pitGnawStarted(inst) : null,
     onCatch: prey => onCoilCatch(inst, prey, i),
     onLetGo: prey => onCoilLetGo(inst, prey, i),
     onThrash: strength => onEyeThrash(inst, i, strength),
@@ -2182,8 +2190,8 @@ function stalkEyePrey(inst, x, y, r) {
 //
 // Whether the woodlice in the pit have begun to gnaw its stalk-eye's
 // roots (gnawing now, or gnawed at all): from then on that eye, twitching
-// at their bites, strangles no one — no animal, nor the hero (StalkEye's
-// `spares`).
+// at their bites, strangles no animal (StalkEye's `spares`) — the hero it
+// goes for as ever, for as long as it lives: it lets him by never.
 //
 function pitGnawStarted(inst) {
   return Eco.isPitGnawing(inst.eco) || Eco.pitGnawed(inst.eco) > 0
@@ -3773,14 +3781,20 @@ function feelStep(inst, x, y) {
 // The hero touching a stalk-eye (see HERO_TOUCH_R): it goes for him — not
 // one he stands on. The pit's eye lets him by never (heroAtPit): just
 // come back, or carried by the flies, he is caught all the same, and it
-// drops whatever it holds for him (dropFor).
+// drops whatever it holds for him (dropFor); in its throes (its roots all
+// but gnawed through: Eco.isPitDying), when it lunges at nothing, its
+// tossing stalk strikes him dead where he touches it — he ran by under it
+// in those last seconds.
 //
 function feelTouch(inst) {
   const hero = heroFor(inst, Layers.LAYER.STALK_EYE)
   const any = heroAtPit(inst)
   for (let i = 0; i < inst.stalkEyes.length; i++) {
-    const at = Layout.STALK_EYES[i].pit ? any : hero
-    at && StalkEye.touches(inst.stalkEyes[i], at.x, at.y, HERO_TOUCH_R) && StalkEye.touchedBy(inst.stalkEyes[i], COIL_HERO)
+    const pit = Boolean(Layout.STALK_EYES[i].pit)
+    const at = pit ? any : hero
+    const hit = Boolean(at) && StalkEye.touches(inst.stalkEyes[i], at.x, at.y, HERO_TOUCH_R)
+    hit && StalkEye.touchedBy(inst.stalkEyes[i], COIL_HERO)
+    hit && pit && !inst.dead && Eco.isPitDying(inst.eco) && killHero(inst)
     at && Layout.STALK_EYES[i].guard && (inst.guardDrop || guardsFrom(inst.stalkEyes[i], at)) && StalkEye.touchedBy(inst.stalkEyes[i], COIL_HERO)
   }
 }

@@ -916,6 +916,11 @@ The game must work on phones and tablets in **landscape and portrait**, not only
 - Release a torn-down engine's WebGL context explicitly (`WEBGL_lose_context`, see `teardownEngine`); never leave contexts for the garbage collector.
 - Never auto-reload in a loop on context loss (the browser then blocks WebGL for the site); keep the capped reload in `game-engine.js`.
 
+### Canvas filters (Safari has none)
+- Safari — every browser of an iPhone or an iPad — has no `ctx.filter` on a 2D canvas: what is assigned becomes a plain field nothing reads, and the picture comes out sharp and as bright as it was (the loader's backdrop, the forest's far rows, the cave's deep steps). Never set `ctx.filter`: draw through `drawFiltered` (`src/utils/canvas-filter.js`). Where the browser has the filter it draws, the same pixels as a plain `ctx.filter`; where it has none the look is worked out on the pixels (three running averages a blur, as Chrome's own filter does on a canvas kept in memory: within 3 of 255 of it) — at bake time only, never in a frame.
+- Check a change with the property taken away before the page's scripts run (`delete CanvasRenderingContext2D.prototype.filter` in `evaluateOnNewDocument`), against the same page with it.
+- A loader that comes in over the scene's last frame (`showLoader({ fromBackdrop: true })`) must not find a dialog in that frame: the menu leaves for a level only once its restart dialog is all gone (`ConfirmDialog.whenGone`: board up or broken, veil lifted).
+
 ### How to check
 - Emulate in Puppeteer with `isMobile: true, hasTouch: true` and real CSS sizes and DPRs — e.g. iPhone 17 Pro 402×874 @3 (and 874×402), Samsung S26 Ultra 384×832 @3.75, Lenovo Tab P11 Pro 800×1280 @2 (and 1280×800). Send touches with CDP `Input.dispatchTouchEvent`.
 - Check portrait and landscape, a rotation between them, the scene entry (no half-built frames), and that nothing is cut off at the screen edges.

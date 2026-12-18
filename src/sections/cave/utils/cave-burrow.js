@@ -213,7 +213,7 @@ const NEWT_BURROWS = [
     art: ARTS.SLOPE,
     shape: { wall: 13, room: [32, 18] },
     mouths: [
-      { x: 3960, side: -1 }
+      { x: 3840, side: -1 }
     ]
   }
 ]

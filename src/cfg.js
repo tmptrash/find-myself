@@ -717,22 +717,6 @@ export const CFG = {
         //
         predatorTwigCut: { bark: PALETTE.brown0, wood: PALETTE.sand4, ring: PALETTE.sand2 },
         //
-        // Red prohibition sign over the locked levels of the menu.
-        //
-        menuProhibited: PALETTE.red1,
-        //
-        // Menu level panel, in the selected level's own colour (laid over the
-        // backdrop at part opacity, its ground painted over it): the
-        // forest's sky blue with a dark contour and a soft lit top band, or
-        // for the cave (whose card shows its own wall and soil) a light
-        // contour (it stands out against the dark cave) and a warm lit band.
-        // The forest card's cloud inside: its cream and the puffs in it,
-        // cooler and darker toward its bottom (the sheet clouds' tones).
-        //
-        menuPanelForest: { fill: PALETTE.blue4, contour: PALETTE.gray0, light: PALETTE.blue5 },
-        menuPanelCave: { contour: PALETTE.sand2, light: PALETTE.sand4 },
-        menuPanelCloud: { light: '#e8decd', mid: '#d9d4c6', shade: '#c3c8bf', deep: '#afb9b4' },
-        //
         // Menu key hint: the key names in a warm gold, their meaning in the
         // cream text tone.
         //

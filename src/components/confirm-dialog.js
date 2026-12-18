@@ -389,6 +389,7 @@ export function create(cfg) {
     veil: 0,
     boardAlpha: 1,
     breakT: 0,
+    onGone: null,
     time: 0,
     pops: [0, 0],
     vines: buildVineShapes(),
@@ -442,10 +443,25 @@ export function close(inst) {
 /**
  * @param {Object} inst - Dialog inst
  * @returns {boolean} True while the dialog is on screen (including its
- *   enter / exit motion), so the scene keeps its own input off
+ *   enter / exit motion) and while something waits for it to be gone
+ *   (whenGone), so the scene keeps its own input off
  */
 export function isOpen(inst) {
-  return inst.phase !== PHASE_CLOSED
+  return inst.phase !== PHASE_CLOSED || Boolean(inst.onGone)
+}
+
+/**
+ * Calls fn once nothing of the dialog is left on screen — its board up or
+ * broken and its veil lifted: at once when that is so already. What must
+ * not be seen over the dialog (a loader coming in over the scene's last
+ * frame) starts from here. Till fn is called the dialog counts as open
+ * (isOpen).
+ * @param {Object} inst - Dialog inst
+ * @param {Function} fn - Called once (a later ask replaces one still waiting)
+ */
+export function whenGone(inst, fn) {
+  if (!isShown(inst)) return fn()
+  inst.onGone = fn
 }
 
 /**
@@ -531,10 +547,27 @@ function breakBoard(inst) {
 function onUpdate(inst) {
   const dt = Math.min(inst.k.dt(), MAX_DT)
   updateVeil(inst, dt)
-  if (inst.phase === PHASE_CLOSED) return
+  if (inst.phase === PHASE_CLOSED) return tellGone(inst)
   inst.time += dt
   updateBoard(inst, dt)
   inst.pops = inst.pops.map(p => p * Math.exp(-SELECT_POP_DECAY * dt))
+}
+//
+// Whether anything of the dialog is drawn: its board, or its veil still
+// lifting after it.
+//
+function isShown(inst) {
+  return inst.phase !== PHASE_CLOSED || inst.veil > 0
+}
+//
+// The one who waits for the dialog to be gone (whenGone) is told, once the
+// veil has lifted after the board.
+//
+function tellGone(inst) {
+  if (!inst.onGone || isShown(inst)) return
+  const fn = inst.onGone
+  inst.onGone = null
+  fn()
 }
 //
 // The veil comes over the scene while the board hangs open and lifts off

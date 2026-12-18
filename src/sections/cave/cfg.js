@@ -841,7 +841,7 @@ export const CAVE_CFG = {
     population: {
       glowAphid: { start: 12, low: 12, most: 12, every: [5, 8] },
       worm: { start: 4, low: 3, most: 4, every: [40, 50] },
-      louse: { start: 8, low: 6, most: 9, every: [35, 45] },
+      louse: { start: 2, low: 1, most: 2, every: [35, 45] },
       blindNewt: { start: 2, low: 2, most: 2, every: [25, 20] }
     },
     //
@@ -894,7 +894,7 @@ export const CAVE_CFG = {
     }
   },
   //
-  // The cave's stalk-eye (cave-stalk-eye.js, cave-menu-stalk-eye.js): kin
+  // The cave's stalk-eye (cave-stalk-eye.js): kin
   // of the forest's stalk-eyes, but hostile: a darker, blood-red stalk set
   // with dark thorns tipped bone-pale (small moss-green leaves in their
   // place while it is calm), and bloodshot eyes — a pinkish shaded

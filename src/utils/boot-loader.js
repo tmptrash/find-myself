@@ -1,4 +1,5 @@
 import { CFG } from '../cfg.js'
+import { drawFiltered } from './canvas-filter.js'
 import { focusGameCanvas } from './canvas-focus.js'
 import * as LoadProgress from './load-progress.js'
 import * as Stage from './loader-stage.js'
@@ -815,7 +816,6 @@ function darkenedOf(source) {
   canvas.width = source.clientWidth
   canvas.height = Math.ceil(canvas.width * source.height / source.width)
   const ctx = canvas.getContext('2d')
-  ctx.filter = `brightness(${BACKDROP_BRIGHTNESS}) blur(${BACKDROP_BLUR}px)`
-  ctx.drawImage(source, -BACKDROP_BLUR_PAD, -BACKDROP_BLUR_PAD, canvas.width + BACKDROP_BLUR_PAD * 2, canvas.height + BACKDROP_BLUR_PAD * 2)
+  drawFiltered(ctx, { brightness: BACKDROP_BRIGHTNESS, blur: BACKDROP_BLUR }, source, -BACKDROP_BLUR_PAD, -BACKDROP_BLUR_PAD, canvas.width + BACKDROP_BLUR_PAD * 2, canvas.height + BACKDROP_BLUR_PAD * 2)
   return canvas.toDataURL(BACKDROP_TYPE, BACKDROP_QUALITY)
 }

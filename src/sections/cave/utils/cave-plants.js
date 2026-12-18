@@ -216,6 +216,14 @@ const ROOT_PREFIX = 'root'
 //
 const LEFT_OUT = ['hangC0', 'hangC1', 'upD10']
 //
+// Pieces grown as another one: the hanging moss (hangC5) is painted with
+// its strands' ends cut off by the piece under it on its sheet — the leafy
+// one with pale flowers (hangC9) hangs wherever it would (taken in its
+// place as it is drawn from the bag: every other plant of the level grows
+// what and where it did).
+//
+const GROWN_AS = { hangC5: 'hangC9' }
+//
 // A root is drawn 1:1 with its picture as the game loads it (ROOT_SCALE:
 // the scale of roots.png's compact copy, scripts/compact-assets.js —
 // drawn bigger, a painting blown up, they looked soft): its size is its
@@ -1476,7 +1484,7 @@ function pickKind(rng, kinds) {
 //
 // A kind's piece: at random — or, for a kind drawn from a bag (`bag`),
 // the next of all its pieces shuffled (none again till every one has been
-// taken; then they are shuffled anew).
+// taken; then they are shuffled anew), some grown as another (GROWN_AS).
 //
 function pickName(rng, kind) {
   const names = kind.prefixes.flatMap(prefix => pieceNames(prefix))
@@ -1485,7 +1493,8 @@ function pickName(rng, kind) {
   const bag = bags.get(key) ?? []
   bag.length || bag.push(...shuffled(rng, names))
   bags.set(key, bag)
-  return bag.pop()
+  const name = bag.pop()
+  return GROWN_AS[name] ?? name
 }
 //
 // A prefix's pieces but those left out (see LEFT_OUT).

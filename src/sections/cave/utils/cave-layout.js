@@ -531,11 +531,17 @@ export const HAGGY_ZONE = { x1: STAKES.backX + HAGGY_ZONE_PAST, x2: DEPTHS_END, 
 // of the world (by the bank, every `every` s: cave-burrow.js `tunnel`,
 // cave-eco.js) whenever fewer than its count are about in it. None lives
 // in the depths: the woodlice there are only those the hero brings down
-// from the corridor (rolled down the shaft, they keep to no pen).
+// from the corridor (rolled down the shaft, they keep to no pen). The
+// chamber holds `most` woodlice at the most (its pen's `room`: its floor
+// right of its stalk-eye — the pen's own, those knocked down its slope,
+// those that keep to no pen): while that many are there none comes up the
+// tunnel — each one rolled out of the pen was made up for by a newcomer
+// and then crawled back, and they gathered by the pool without end.
 //
+const CHAMBER_LICE_MOST = 7
 export const LOUSE_PENS = [
   { on: 'passage', x1: 430, x2: 690, count: 3 },
-  { on: 'passage', x1: 3900, x2: POCKET_POOL.x1 - 10, count: 5, every: 4 }
+  { on: 'passage', x1: 3900, x2: POCKET_POOL.x1 - 10, count: 5, every: 4, most: CHAMBER_LICE_MOST, room: { x1: GUARD_EYE_X, x2: WORLD_W } }
 ]
 //
 // The blind newt's pen in the chamber right of its stalk-eye, up to the

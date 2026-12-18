@@ -307,6 +307,15 @@ const LEAN_SPEED = 30
 const POOL_SHORE = 18
 const POOL_SHALLOW = 2
 //
+// A ball that rolls into the pocket's pool is braked by its water
+// (WADE_DRAG px/s² over the ground's own drag, the basin's slope pulling
+// it no more) and opens once it is slower than WADE_STILL px/s — at any
+// pace it stopped dead at the water's edge and opened there. The hero
+// wading by pushes none in the water: it is opening.
+//
+const WADE_DRAG = 1400
+const WADE_STILL = 25
+//
 // A ball in the depths' pool opens as soon as nothing has moved it for
 // POOL_OPEN_WAIT s (nothing shoving it, the hero not against it): a row of
 // them pushed through the pool rolls on through it as one, and one let be
@@ -346,6 +355,13 @@ const EDGE_OUT = 14
 const COARSE = 0.1
 const PUSH = 0.92
 const HERO_HALF = 11
+//
+// A ball lying in the hero (curled up right where he stands, shoved into
+// him by a row) comes out to his side at his own pace and PUSH_OUT px/s
+// more, never at a jump.
+//
+const PUSH_OUT = 150
+const HERO_NEAR = 4
 const PUSH_LOW = 10
 const PUSH_HIGH = 0.3
 const PUSH_RISE = 1.2
@@ -367,6 +383,8 @@ const LAND_TREMOR = 0.45
 const LINE_HALF = 0.82
 const LINE_SPEED = 40
 const GROUND_PROBE = 8
+const REST_LOOK = 3
+const REST_PAD = 16
 const FALL_LOOK = 1.5
 const EDGE_SLACK = 22
 const NUDGE = 70
@@ -488,6 +506,8 @@ const TAU = Math.PI * 2
 // eye's foot.
 //
 const GUARD = Layout.STALK_EYES.find(eye => eye.guard)
+const restLines = new WeakMap()
+const HEAD = { x: 0, y: 0, tx: 0, ty: 0, girth: 1 }
 const BAR_KEEP = 14
 
 /**
@@ -557,6 +577,8 @@ export function create(cfg) {
     stood: false,
     restL: false,
     restR: false,
+    inRow: false,
+    parted: 0,
     byHero: 0,
     byNewt: 0,
     atWall: 0,
@@ -570,6 +592,7 @@ export function create(cfg) {
     atRoot: false,
     atSpot: false,
     nodPhase: Math.random() * Math.PI * 2,
+    shellH: cfg.parts.louseShell.h,
     chewN: 0,
     nodHz: NOD_HZ * (1 + (Math.random() * 2 - 1) * NOD_HZ_VARY),
     wasGnaw: false,
@@ -635,7 +658,8 @@ export function think(inst, dt, told, eco) {
   const floor = eco.floors[inst.floor]
   keepPastPool(inst, floor)
   inst.poolWait = ball && inGlowPool(inst, floor) && !isPressed(inst, eco.hero) ? inst.poolWait + dt : 0
-  if (ball && inst.grounded && !inst.stood && inst.curl >= 1 && (inWater(inst, floor) || inst.poolWait >= POOL_OPEN_WAIT)) {
+  const waded = inWater(inst, floor) && Math.abs(inst.vx) <= WADE_STILL
+  if (ball && inst.grounded && !inst.stood && inst.curl >= 1 && (waded || inst.poolWait >= POOL_OPEN_WAIT)) {
     inst.vx = 0
     inst.wetFor = WET_BRAVE
     open(inst)
@@ -681,10 +705,11 @@ export function think(inst, dt, told, eco) {
 export function onUpdate(inst, dt, eco, seen) {
   inst.driven = Math.max(0, inst.driven - dt)
   const x = inst.x
-  const y = inst.y
+  const ground = inst.y + middleUp(inst)
+  const free = isFree(inst)
   inst.laid = false
   move(inst, dt, eco, seen)
-  catchJump(inst, x, y, dt)
+  catchJump(inst, x, ground - middleUp(inst), dt, free)
   slipOn(inst, dt)
   layLie(inst, dt)
 }
@@ -875,7 +900,8 @@ export function nudge(inst, fromX, way, speed) {
  * Its ball shoved along the ground by dx px (another ball parting from
  * it, or a newt crawling into it): it rolls that far — one shoved back as
  * far as it rolled on stays still, never spinning where it lies. A ball
- * the hero drives (see DRIVE_HOLD) drives the one it shoves.
+ * the hero drives (see DRIVE_HOLD) drives the one it shoves. It lies on
+ * the ground where it has come to at once (lieDown).
  * @param {Object} inst - Woodlouse
  * @param {number} dx - Px along the ground
  * @param {Object} [by] - The ball that shoves it (none: a newt)
@@ -884,6 +910,7 @@ export function shove(inst, dx, by = null) {
   inst.x += dx
   inst.roll += dx / BALL_R
   by && (inst.driven = Math.max(inst.driven, by.driven))
+  lieDown(inst)
 }
 
 /**
@@ -969,6 +996,18 @@ export function isBall(inst) {
 }
 
 /**
+ * How much of a ball's width it takes up among the other balls out in the
+ * cave: 0 when it is no ball there (walking, held, down a burrow), else
+ * as far as it has curled up (1: a whole ball).
+ * @param {Object} inst - Woodlouse
+ * @returns {number} 0 … 1
+ */
+export function girth(inst) {
+  const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING
+  return inst.live && ball && inst.den < 0 && !inst.coiled ? inst.curl : 0
+}
+
+/**
  * How far it reaches into a box (px; under 0 out of it: how far it is
  * from reaching it) — its body's half length round its middle either way,
  * stretched out or curled: the least of its overlaps with the box across
@@ -1005,17 +1044,36 @@ export function isAtGnawSpot(inst) {
 /**
  * Its gnawing at the root run on by a frame: true at each crunch of its
  * own (see CRUNCH_EVERY) — every woodlouse at the root crunches to its
- * own time, none with another.
+ * own time, none with another —, made as its head dips to the root
+ * (`dips`: chews), not while it is lifted off it.
  * @param {Object} inst - Woodlouse
  * @param {number} dt - Frame time (s)
+ * @param {boolean} dips - Its head has dipped to the root this frame
  * @returns {boolean} It crunches now
  */
-export function crunches(inst, dt) {
+export function crunches(inst, dt, dips) {
   if (!inst.atRoot) return false
   inst.crunchIn -= dt
-  if (inst.crunchIn > 0) return false
+  if (inst.crunchIn > 0 || !dips) return false
   inst.crunchIn = CRUNCH_EVERY + Math.random() * CRUNCH_EVERY_RANGE
   return true
+}
+
+/**
+ * Where its mouth is (written to `out`): its head, in the hole under its
+ * shell's front, as it lies now (its shell laid out here if it has not
+ * been drawn since it last moved) — what it gnaws the root with: a bite
+ * goes out of the root there, not at the front end of its back over it.
+ * @param {Object} inst - Woodlouse
+ * @param {{x: number, y: number}} out - Written
+ * @returns {{x: number, y: number}} out
+ */
+export function mouthSpot(inst, out) {
+  inst.laid || (inst.den >= 0 ? layInDen(inst) : layOut(inst))
+  const head = headAt(inst.shellH, inst.sx, inst.sy, inst.dir, 0, inst.left, null)
+  out.x = head.x
+  out.y = head.y
+  return out
 }
 
 /**
@@ -1208,9 +1266,12 @@ function setState(inst, state) {
   inst.t = 0
 }
 //
-// Righted, or opened out of the ball: on its feet again.
+// Righted, or opened out of the ball: on its feet again — its middle as
+// high over the ground as it walks (an opened ball's was a ball's: drawn
+// from it, it stood up a few px over the ground and sank back).
 //
 function standUp(inst) {
+  inst.y += inst.flipFor > 0 ? 0 : BALL_R - BODY_UP
   inst.flipFor = 0
   inst.goal = inst.x
   setState(inst, STATE.WALK)
@@ -1535,8 +1596,8 @@ function fallFrom(inst) {
 // (rolled past it), turned round and back up its way (upDen) to
 // MOUTH_AHEAD px past it, no nearer than IN_LINE behind one before it
 // (outStop) — never crawling tail first; already that near, it stays —
-// and, stopped there with a root at its mouth (its shell's front as last
-// laid: eco.pit.touches), at the root; one with none there stands still —
+// and, stopped there with a root at its mouth (its head as last laid:
+// eco.pit.touches), at the root; one with none there stands still —
 // at its spot all the same (atSpot: it gnaws on there, its root at its
 // mouth bitten away).
 //
@@ -1549,7 +1610,8 @@ function toRoot(inst, dt, hole, end, eco) {
   inst.denS = inst.upDen ? Math.max(inst.denS - step, Math.min(goal, inst.denS)) : Math.max(inst.denS, Math.min(goal, inst.denS + step))
   inst.atSpot = inst.upDen ? inst.denS <= goal : inst.denS >= goal
   inst.stage = inst.atSpot ? DEN.REST : DEN.IN
-  inst.atRoot = inst.atSpot && (!eco.pit.touches || eco.pit.touches(inst.sx[SHELL - 1], inst.sy[SHELL - 1]))
+  const head = headAt(inst.shellH, inst.sx, inst.sy, inst.dir, 0, inst.left, null)
+  inst.atRoot = inst.atSpot && (!eco.pit.touches || eco.pit.touches(head.x, head.y))
 }
 //
 // Its rest over in a chamber: out by the first way that lets it (see
@@ -1964,15 +2026,27 @@ function archOver(inst) {
 //
 // A step longer than JUMP_MOST px from (x, y) — not as a ball or falling,
 // nor over a long frame — is taken into its slip: it is drawn where it
-// was.
+// was. `y` is its middle as it would be held now over the ground it stood
+// on before the step (standing up out of a ball, its middle sinks to its
+// walking height with no step taken). `free`: it was a ball or falling as
+// the step began — one that only now curls up is still held to it (curled
+// up where it stood on another ball's top, it comes to lie on the ground
+// under that: with the step up eased out and the step down not, it was
+// drawn sunk into the ground).
 //
-function catchJump(inst, x, y, dt) {
-  const free = inst.state === STATE.ROLLING || inst.state === STATE.CURLED || !inst.grounded || (inst.den >= 0 && inst.stage === DEN.FALL)
+function catchJump(inst, x, y, dt, free) {
   const dx = inst.x - x
   const dy = inst.y - y
-  if (free || dt > JUMP_DT || Math.hypot(dx, dy) <= JUMP_MOST) return
+  if ((free && isFree(inst)) || dt > JUMP_DT || Math.hypot(dx, dy) <= JUMP_MOST) return
   inst.slip.x -= dx
   inst.slip.y -= dy
+}
+//
+// Whether it moves freely — a ball, or falling —, its steps never eased
+// out (catchJump).
+//
+function isFree(inst) {
+  return inst.state === STATE.ROLLING || inst.state === STATE.CURLED || !inst.grounded || (inst.den >= 0 && inst.stage === DEN.FALL)
 }
 //
 // Its picture set down onto the ground (see SHELL_OUT): a ball lying or
@@ -2038,9 +2112,10 @@ function roll(inst, dt, eco) {
   const x0 = inst.x
   const onGround = inst.grounded
   inst.atWall = 0
-  const shoved = pushed(inst, eco.hero)
+  const wet = inWater(inst, eco.floors[inst.floor])
+  const shoved = !wet && pushed(inst, eco.hero, dt)
   inst.grounded ? rollOn(inst, dt, eco) : fall(inst, dt, eco)
-  againstHero(inst, eco.hero, shoved && inst.grounded && !inst.atWall)
+  wet || againstHero(inst, eco.hero, shoved && inst.grounded && !inst.atWall, dt)
   const moving = !inst.grounded || Math.abs(inst.vx) > REST_SPEED
   onGround && (inst.spin = (inst.x - x0) / BALL_R / dt)
   inst.roll += onGround ? (inst.x - x0) / BALL_R : inst.spin * dt
@@ -2071,9 +2146,10 @@ function settle(inst, eco) {
 // stalk-eye has flung off goes by him); nor one that cannot give way that
 // side (isJammed: he walks on through it — `passed`, until he is clear
 // of it). True when he has pushed it and it rolls no faster than he walks
-// (it stays his to hold this frame: againstHero).
+// (it stays his to hold this frame: againstHero). One in the pocket's
+// pool he neither pushes nor holds (roll: see WADE_DRAG).
 //
-function pushed(inst, hero) {
+function pushed(inst, hero, dt) {
   if (!hero.grounded || Math.abs(hero.vx) < 1 || !touching(inst, hero)) return false
   const side = Math.sign(inst.x - hero.x)
   if (side !== Math.sign(hero.vx) || inst.passed) return false
@@ -2082,7 +2158,7 @@ function pushed(inst, hero) {
     return false
   }
   inst.vx = side * Math.max(Math.abs(inst.vx), Math.abs(hero.vx) * PUSH)
-  inst.x = hero.x + side * (BALL_R + HERO_HALF)
+  layByHero(inst, hero, side, dt)
   inst.driven = DRIVE_HOLD
   Math.abs(inst.vx) > HOLE_SPEED && unplug(inst)
   return Math.abs(inst.vx) <= Math.abs(hero.vx)
@@ -2100,19 +2176,52 @@ function pushed(inst, hero) {
 // put out behind him at a jump. The ball he pushed this frame (`shoved`)
 // is put against him again after its own roll: rolled on from him by its
 // speed it was no longer within his reach, lay wherever the row before it
-// let it, and its distance from him wavered from frame to frame.
+// let it, and its distance from him wavered from frame to frame. One no
+// longer touching him but within HERO_NEAR px of it (rolled a fraction of
+// a px on from him in a frame he did not push: off the ground for a
+// moment up a slope) is still by him: the row before it does not shove it
+// back at him — it did, every such frame, and was thrown on by twice as
+// much the next.
 //
-function againstHero(inst, hero, shoved) {
+function againstHero(inst, hero, shoved, dt) {
   inst.passed = inst.passed && touching(inst, hero)
-  if (inst.passed || !(shoved || touching(inst, hero))) return
+  if (inst.passed) return
   const side = Math.sign(inst.x - hero.x) || 1
+  if (!(shoved || touching(inst, hero))) {
+    touching(inst, hero, HERO_NEAR) && (inst.byHero = side)
+    return
+  }
   if (isJammed(inst, side) || inst.atWall === side) {
     inst.passed = true
     return
   }
-  inst.x = hero.x + side * (BALL_R + HERO_HALF)
+  layByHero(inst, hero, side, dt)
   inst.byHero = side
   Math.sign(inst.vx) === -side && (inst.vx = 0)
+}
+//
+// The ball laid against the hero's `side`: one that has rolled on from
+// him put back there, one lying in him brought out to there (see
+// PUSH_OUT).
+//
+function layByHero(inst, hero, side, dt) {
+  const at = hero.x + side * (BALL_R + HERO_HALF)
+  const out = (at - inst.x) * side
+  inst.x = out > 0 ? inst.x + side * Math.min(out, (Math.abs(hero.vx) + PUSH_OUT) * dt) : at
+  lieDown(inst)
+}
+//
+// A ball on a floor's ground, moved along it after its own roll (shoved
+// by another, laid against the hero), lies on the soil where it is now —
+// at once, not at its next roll: with its height a frame behind its place
+// (up a slope: lower than where it lay), the balls of a row parted by
+// each other's old heights, each a little too far one frame and too
+// little the next — pushed up a slope, their steps ran from 1 to 7 px a
+// frame under the hero's even 4, and the row shook.
+//
+function lieDown(inst) {
+  const floor = inst.grounded && inst.den < 0 && !inst.plug && inst.floor >= 0 ? Habitat.get()[inst.floor] : null
+  floor && inst.x > floor.x1 && inst.x < floor.x2 && (inst.y = restY(inst, floor))
 }
 //
 // Whether the ball cannot give way to a side (-1 left, 1 right): it lies
@@ -2135,14 +2244,14 @@ function isJammed(inst, side) {
 // feet too little, the ball stopped being his to push for a few frames,
 // fell behind him and was put before him again at a jump — the row shook
 // all the way up. Carried by the flies (his mud's lure), he touches none:
-// he flies over them.
+// he flies over them. `slack`: that many px farther off him still counts.
 //
-function touching(inst, hero) {
+function touching(inst, hero, slack = 0) {
   if (!hero.live || hero.carried || inst.stood || !inst.grounded) return false
   const dx = Math.abs(inst.x - hero.x)
   const most = PUSH_RISE * dx
   const feet = hero.feet + Math.max(-most, Math.min(most, inst.y + BALL_R - hero.feet))
-  return dx < BALL_R + HERO_HALF && feet > inst.y - BALL_R * PUSH_HIGH && feet < inst.y + BALL_R + PUSH_LOW
+  return dx < BALL_R + HERO_HALF + slack && feet > inst.y - BALL_R * PUSH_HIGH && feet < inst.y + BALL_R + PUSH_LOW
 }
 //
 // On the ground: down the slope, slowed by its drag; off a floor's end
@@ -2162,8 +2271,9 @@ function rollOn(inst, dt, eco) {
   const held = pull > 0 ? inst.stuckR : pull < 0 && inst.stuckL
   const leans = held || (Math.abs(inst.vx) < LEAN_SPEED && (pull > 0 ? inst.restR : pull < 0 && inst.restL))
   leans && !held && (inst.vx = 0)
-  const drag = Math.min(Math.abs(inst.vx), ROLL_DRAG * dt) * Math.sign(inst.vx)
-  inst.vx += (leans ? 0 : pull) * dt - drag
+  const wet = inWater(inst, floor)
+  const drag = Math.min(Math.abs(inst.vx), (ROLL_DRAG + (wet ? WADE_DRAG : 0)) * dt) * Math.sign(inst.vx)
+  inst.vx += (leans || wet ? 0 : pull) * dt - drag
   Math.abs(inst.vx) < REST_SPEED && Math.abs(slope) < REST_SLOPE && (inst.vx = 0)
   const was = inst.x
   inst.x += inst.vx * dt
@@ -2210,8 +2320,10 @@ function restY(inst, floor) {
 //
 // A ball's middle lying on the soil with it at x (a whole px): the lowest
 // that clears the ground under it as a round ball does — a ray down each
-// px column under BALL_FEEL of its radius either side, from as high as
-// the floor's line would hold it, below its own top — else on that line.
+// px column under BALL_FEEL of its radius either side, from its own top
+// as the floor's line would hold it (from its middle there, the soil of a
+// steep face standing higher than that beside it was not felt, and the
+// ball lay up to 10 px in the face) — else on that line.
 // By every column, the column's own height alone: read at a few points,
 // each the highest ground some px round it, a bump no higher than a
 // pebble came under the ball at one point and left it at another all at
@@ -2219,14 +2331,35 @@ function restY(inst, floor) {
 // balls pushed along hopped there one after another.
 //
 function restYAt(floor, x) {
+  const kept = restLine(floor)
+  const i = x - kept.x0
+  if (i < 0 || i >= kept.ys.length) return feelRest(floor, x)
+  Number.isNaN(kept.ys[i]) && (kept.ys[i] = feelRest(floor, x))
+  return kept.ys[i]
+}
+function feelRest(floor, x) {
   const line = Habitat.walkY(floor, x) - BALL_R
   const reach = Math.floor(BALL_R * BALL_FEEL)
   let y = Infinity
   for (let dx = -reach; dx <= reach; dx++) {
-    const ground = Ground.raycast(x + dx, line, BALL_R * 2, true, 0)
+    const ground = Ground.raycast(x + dx, line - BALL_R, BALL_R * REST_LOOK, true, 0)
     ground !== null && (y = Math.min(y, ground - Math.sqrt(BALL_R * BALL_R - dx * dx)))
   }
   return Number.isFinite(y) ? y : line
+}
+//
+// A floor's kept line of where a ball's middle lies (restYAt): the soil
+// never changes, so each whole px of it is felt once (NaN: not yet) —
+// felt anew for every ball every frame, and again for every shove, it was
+// 62 rays over every platform each time.
+//
+function restLine(floor) {
+  let kept = restLines.get(floor)
+  if (kept) return kept
+  const x0 = Math.floor(floor.x1) - REST_PAD
+  kept = { x0, ys: new Float32Array(Math.ceil(floor.x2) + REST_PAD - x0 + 1).fill(NaN) }
+  restLines.set(floor, kept)
+  return kept
 }
 //
 // A ball that has rolled into the pool's water from its side of it (see
@@ -2573,8 +2706,7 @@ function drawOut(inst, k, parts) {
 //
 function layOut(inst) {
   const spin = spinOf(inst)
-  const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING || (inst.state === STATE.RECOVER && inst.flipFor <= 0)
-  const ground = inst.y + (ball ? BALL_R : BODY_UP)
+  const ground = inst.y + middleUp(inst)
   const up = SPINE_UP - PIVOT + (BALL_R - SPINE_UP + PIVOT) * Math.max(inst.curl, (1 - Math.cos(spin)) * HALF)
   const yaw = isYawing(inst) ? yawOf(inst, 0) : null
   inst.laid = true
@@ -2582,6 +2714,15 @@ function layOut(inst) {
   else if (inst.climb >= 0) layOnWall(inst)
   else layShell(inst.sx, inst.sy, inst.x + inst.slip.x, ground - up - hopOf(inst) + inst.slip.y + inst.lie, inst.tilt * (1 - inst.curl) + inst.roll * inst.curl + spin * inst.dir + shakeOf(inst), inst.curl, inst.dir, inst.left, isUpright(inst) ? inst.bend : 0, true)
   return yaw
+}
+//
+// How high over the ground under it its middle is held out in the cave:
+// a ball's radius as a ball (curling, rolling, opening), else as it
+// walks.
+//
+function middleUp(inst) {
+  const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING || (inst.state === STATE.RECOVER && inst.flipFor <= 0)
+  return ball ? BALL_R : BODY_UP
 }
 //
 // Whether it stands on its legs out in the cave, walking.
@@ -2784,14 +2925,7 @@ function layShell(xs, ys, cx, cy, rot, curl, dir, share, bend, keep = false) {
 // there).
 //
 function drawShell(k, parts, xs, ys, dir, curl, opacity, from = 0, to = 1, girth = null, tornTail = 0, tornHead = 0, seed = 0, tint = undefined) {
-  const at = (HEAD_HOLE[0] - from) / (to - from) * (SHELL - 1)
-  const n = Math.max(0, Math.min(SHELL - 2, Math.floor(at)))
-  const tx = xs[n + 1] - xs[n]
-  const ty = ys[n + 1] - ys[n]
-  const len = Math.hypot(tx, ty) || 1
-  const down = (HEAD_HOLE[1] - HALF) * parts.louseShell.h * (girth ? girth[n] : 1)
-  const hx = xs[n] + tx * (at - n) - ty / len * dir * down
-  const hy = ys[n] + ty * (at - n) + tx / len * dir * down
+  const head = headAt(parts.louseShell.h, xs, ys, dir, from, to, girth)
   if (curl > BELLY_FROM && from <= 0 && to >= 1) {
     let mx = 0
     let my = 0
@@ -2802,8 +2936,28 @@ function drawShell(k, parts, xs, ys, dir, curl, opacity, from = 0, to = 1, girth
     const across = (Math.hypot(xs[0] - mx, ys[0] - my) + BELLY_RIM) * 2
     EcoAtlas.drawPart(k, parts.louseBelly, mx, my, 0, false, (curl - BELLY_FROM) / (1 - BELLY_FROM) * opacity, across / parts.louseBelly.w, false, 1, tint)
   }
-  to >= 1 && EcoAtlas.drawPart(k, parts.louseHead, hx, hy, Math.atan2(ty * dir, tx * dir), dir < 0, opacity * (1 - curl), (1 - HEAD_IN * curl) * (girth ? girth[n] : 1), false, 1, tint)
+  to >= 1 && EcoAtlas.drawPart(k, parts.louseHead, head.x, head.y, Math.atan2(head.ty * dir, head.tx * dir), dir < 0, opacity * (1 - curl), (1 - HEAD_IN * curl) * head.girth, false, 1, tint)
   EcoAtlas.drawStrip(k, parts.louseShell, xs, ys, SHELL, dir < 0 ? -1 : 1, girth, opacity, to, null, from, tornTail, tornHead, seed, tint)
+}
+//
+// Its head on its laid strip (HEAD_HOLE; the strip's picture `shellH` px
+// tall, shown from `from` to `to` of its length, `girth` thick at each
+// point when given): where it is (x, y), the way the strip runs there
+// (tx, ty) and how thick it is there — one shared record, read at once.
+//
+function headAt(shellH, xs, ys, dir, from, to, girth) {
+  const at = (HEAD_HOLE[0] - from) / (to - from) * (SHELL - 1)
+  const n = Math.max(0, Math.min(SHELL - 2, Math.floor(at)))
+  const tx = xs[n + 1] - xs[n]
+  const ty = ys[n + 1] - ys[n]
+  const len = Math.hypot(tx, ty) || 1
+  HEAD.girth = girth ? girth[n] : 1
+  const down = (HEAD_HOLE[1] - HALF) * shellH * HEAD.girth
+  HEAD.x = xs[n] + tx * (at - n) - ty / len * dir * down
+  HEAD.y = ys[n] + ty * (at - n) + tx / len * dir * down
+  HEAD.tx = tx
+  HEAD.ty = ty
+  return HEAD
 }
 //
 // Its legs with nothing under them (on its back, curling, held): one at

@@ -29,41 +29,37 @@ import * as PropellerBud from '../sections/forest/components/propeller-bud.js'
 import * as TreeFruit from '../sections/forest/utils/forest-tree-fruit.js'
 import { bakeLeftTreeApple, leftTreeApplePicture, leftTreeApples } from '../sections/forest/utils/forest-left-tree.js'
 import { createForestMidges, updateForestMidges } from '../sections/forest/utils/forest-level-atmosphere.js'
-import * as MenuEyeStalk from '../sections/forest/components/menu-eye-stalk.js'
-import * as CaveMenuStalkEye from '../sections/cave/components/cave-menu-stalk-eye.js'
 import * as CaveAtlas from '../sections/cave/utils/cave-atlas.js'
-import { createSeededRandom } from '../utils/seeded-random.js'
 import * as CaveMenuBg from '../sections/cave/utils/cave-menu-bg.js'
 import * as CaveLayout from '../sections/cave/utils/cave-layout.js'
 import * as CaveBakes from '../sections/cave/utils/cave-bakes.js'
-import * as CaveMenuPanel from '../sections/cave/utils/cave-menu-panel.js'
 import * as CaveScene from '../sections/cave/utils/cave-scene.js'
 import * as CaveSound from '../sections/cave/utils/cave-sound.js'
 import { paintPlate, FACE_DROP as PLATE_FACE_DROP } from '../sections/cave/utils/cave-plate.js'
 import * as CaveDialogRoot from '../sections/cave/utils/cave-dialog-root.js'
 import * as ConfirmDialog from '../components/confirm-dialog.js'
+import * as MenuFrame from '../components/menu-frame.js'
+import * as SoftLayer from '../utils/soft-layer.js'
 import * as QuestionDrift from '../components/question-drift.js'
 import { addForestFilmGrainOverlayLayer, applyForestFilmGrainToCanvas } from '../sections/forest/utils/forest-parallax-grain.js'
 import { isTouchDevice } from '../utils/touch-input.js'
 import { hudRightWorldX } from '../utils/fullscreen.js'
 import { settledWithin, FONT_WAIT_MS } from '../utils/settled-within.js'
 //
-// Level list: a vertical column of levels, the hero standing left of it as
-// the cursor. A level the player can enter shows its picture (the forest's
-// stalk-eye, the cave's thorny stalk-eye); every other level is a
-// "?" crossed by the red prohibition sign. A level hidden until reached
-// shows a plain "?" (and cannot be entered) until the hero has got there,
-// over a black backdrop of
-// drifting "?" glyphs. Each level owns a backdrop: on a switch the old one
-// fades out, then the selected one fades in.
+// Level list: the menu's frame (menu-frame.js) at the left — four rings
+// one over another, a level's cell in each —, the hero standing in the
+// chosen one as the cursor. A level the player can enter shows the
+// backdrop through its cell; one hidden until reached, and one not made
+// yet, a "?" in it (it cannot be entered). Each level owns a backdrop — a
+// level hidden until reached a black one of drifting "?" glyphs, one not
+// made yet the darkened night forest —: on a switch the old one fades
+// out, then the selected one fades in.
 //
 const BACKDROP_FOREST = 'forest'
 const BACKDROP_CAVE = 'cave'
 const BACKDROP_NIGHT = 'night'
 const BACKDROP_MYSTERY = 'mystery'
 const CAVE_SECTION = 'cave'
-const LEVEL_ICON_EYE_STALK = 'eyeStalk'
-const LEVEL_ICON_CAVE_STALK = 'caveStalk'
 const FOREST_LESSON_PREFIX = 'lesson-forest.'
 const FOREST_FIRST_LESSON = 'lesson-forest.0'
 const CAVE_LESSON_PREFIX = 'lesson-cave.'
@@ -71,7 +67,6 @@ const CAVE_FIRST_LESSON = 'lesson-cave.0'
 const LEVELS = [
   {
     section: 'forest',
-    icon: LEVEL_ICON_EYE_STALK,
     backdrop: BACKDROP_FOREST,
     dialog: ConfirmDialog.LOOKS.FOREST,
     lessonPrefix: FOREST_LESSON_PREFIX,
@@ -79,111 +74,70 @@ const LEVELS = [
   },
   {
     section: CAVE_SECTION,
-    icon: LEVEL_ICON_CAVE_STALK,
     hiddenUntilReached: true,
     backdrop: BACKDROP_CAVE,
     dialog: ConfirmDialog.LOOKS.CAVE,
     lessonPrefix: CAVE_LESSON_PREFIX,
     firstLesson: CAVE_FIRST_LESSON
-  }
+  },
+  { section: null, backdrop: BACKDROP_NIGHT },
+  { section: null, backdrop: BACKDROP_NIGHT }
 ]
 //
-// Layout in design px at MENU_REF_HEIGHT, scaled with the window height (and
-// with the width on a narrow window — a phone held upright — so the key hint
-// fits across at MENU_REF_WIDTH). A phone or a tablet (a touch device, or a
-// window under MENU_SMALL_SIDE CSS px across its short side) lays it out
-// by its long and short sides whichever way it is held, so the panel is
-// as big on its side as upright (by its height there its rows came out
-// too small to read and tap). The column stands at MENU_COLUMN_X_FRAC of
-// the width, never so far left that the level panel leaves the screen
-// (MENU_PANEL_MIN_MARGIN) — on a touch device on its side, nor that it
-// runs under the fullscreen and back buttons at the left edge — centred
-// on MENU_COLUMN_Y_FRAC of the height.
+// Layout. The texts are laid out in design px at MENU_REF_HEIGHT, scaled
+// with the window height (and with the width on a narrow window — a phone
+// held upright — so the key hint fits across at MENU_REF_WIDTH); a phone
+// or a tablet (a touch device, or a window under MENU_SMALL_SIDE CSS px
+// across its short side) by its long and short sides whichever way it is
+// held.
+// The frame stands at the left, MENU_FRAME_LEFT of the width off the edge
+// (MENU_FRAME_MARGIN px at the least; on a touch device right of the
+// fullscreen and back buttons at that edge), in the middle of the
+// screen's height: MENU_FRAME_HEIGHT of it tall — less where that would
+// take it past MENU_FRAME_WIDTH_MOST of the width (a phone held upright);
+// one that reaches across the key hint (centred, MENU_HINT_HALF_W design
+// px either way) stands in the middle of what is left over the hint
+// (MENU_HINT_CLEAR design px over its line), as tall a share of that.
 //
 const MENU_REF_HEIGHT = 1080
 const MENU_REF_WIDTH = 760
 const MENU_SMALL_SIDE = 600
-const MENU_PANEL_MIN_MARGIN = 12
-//
-// On small layouts (a phone) the hero cursor shrinks with the layout like the
-// level icons; on larger ones it stays at 1:1 so its pixel art stays crisp.
-//
-const MENU_COMPACT_MAX_S = 700 / MENU_REF_HEIGHT
-const MENU_COLUMN_X_FRAC = 0.2
-const MENU_COLUMN_Y_FRAC = 0.5
-const MENU_ITEM_STEP = 112
-const MENU_HERO_GAP = 105
+const MENU_FRAME_HEIGHT = 0.94
+const MENU_FRAME_WIDTH_MOST = 0.94
+const MENU_FRAME_LEFT = 0.03
+const MENU_FRAME_MARGIN = 12
 const MENU_HINT_BOTTOM = 26
+const MENU_HINT_HALF_W = 280
+const MENU_HINT_CLEAR = 22
 //
-// Level panel: a vertical rounded card behind the hero and the four level
-// icons (design px): as much clear card (PANEL_INSET) round them on every
-// side — left of the hero (HERO_HALF_W off his middle), right of the icons
-// (ICON_HALF_W off theirs, a selected one's leaves included), over the
-// first row (ROW_REACH_UP over its middle: a selected icon's top) and
-// under the last (ROW_REACH_DOWN under it: the hero's feet). The card shows the selected level's own ground at
-// PANEL_ART_ALPHA over its colour at PANEL_FILL_ALPHA, alive: for the
-// forest the inside of a cloud, its puffs drifting; for the cave its far
-// wall over its soil, a runner hunting the flies buzzing there. It is
-// drawn inside the card's rounded shape (a stencil mask); over it a lit
-// top band fading out over
-// PANEL_LIGHT_SHARE of its height and a thin dark contour. Its pictures are
-// baked once per live k and window size, film grain included. A new
-// selection cross-fades the cards at MENU_PANEL_FADE_RATE per second.
+// The hero in a cell: his feet MENU_HERO_SINK px of the frame's picture
+// under the ring's lower rim (behind it: the frame is drawn over him), in
+// the middle of the opening — in a cell with a "?", MENU_HERO_ASIDE of
+// its width left of the middle, the "?" as far right of it, its middle
+// MENU_MARK_UP of the cell's height over its floor, its glyph
+// MENU_MARK_SIZE of that height. He is drawn at his own size while the
+// lowest opening is MENU_HERO_ROOM times his height tall at the least,
+// else as much smaller. His eyes wander as they do in a level.
 //
-const MENU_PANEL_INSET = 68
-const MENU_HERO_HALF_W = 20
-const MENU_ICON_HALF_W = 30
-const MENU_ROW_REACH_UP = 38
-const MENU_ROW_REACH_DOWN = 49
-const MENU_PANEL_LEFT_PAD = MENU_HERO_HALF_W + MENU_PANEL_INSET
-const MENU_PANEL_RIGHT_PAD = MENU_ICON_HALF_W + MENU_PANEL_INSET
-const MENU_PANEL_TOP_PAD = MENU_ROW_REACH_UP + MENU_PANEL_INSET
-const MENU_PANEL_BOTTOM_PAD = MENU_ROW_REACH_DOWN + MENU_PANEL_INSET
-const MENU_PANEL_RADIUS = 34
-const MENU_PANEL_FILL_ALPHA = 0.55
-const MENU_PANEL_ART_ALPHA = 0.85
+const MENU_HERO_SINK = 6
+const MENU_HERO_ASIDE = 0.13
+const MENU_HERO_ROOM = 1.35
+const MENU_HERO_HEIGHT = Hero.HERO_FEET_OFFSET_Y * 2
+const MENU_MARK_UP = 0.47
+const MENU_MARK_SIZE = 0.55
 //
-// The forest card is the inside of a cloud: its cream over rows of lumpy
-// puffs (row: middle as a share of the card's height, puff radius as a
-// share of its width, colour, drift in design px/s), cooler and darker
-// toward the bottom; puffs MENU_PUFF_STEP of their radius apart, each
-// radius and height off by up to MENU_PUFF_JITTER of it (seeded
-// MENU_PUFF_SEED). Each row is baked as a seamless strip MENU_PUFF_TILE
-// card widths wide and drifts sideways at its own pace.
+// The chosen cell's backdrop goes out of focus behind the hero, as a
+// level's does under the loader: blurred MENU_CELL_BLUR view px and dimmed
+// to MENU_CELL_SHADE of its light, eased in and out at MENU_CELL_FADE_RATE
+// per second (soft-layer.js: the blur and the shade grow, no cross-fade).
 //
-const MENU_PANEL_PUFF_ROWS = [
-  { y: 0.32, r: 0.3, color: 'mid', drift: 4 },
-  { y: 0.6, r: 0.26, color: 'shade', drift: 6.5 },
-  { y: 0.84, r: 0.22, color: 'deep', drift: 9 }
-]
-const MENU_PUFF_STEP = 1.25
-const MENU_PUFF_JITTER = 0.3
-const MENU_PUFF_SEED = 4437
-const MENU_PUFF_TILE = 2
-const MENU_PANEL_FADE_RATE = 6
-const MENU_PANEL_LIGHT_ALPHA = 0.16
-const MENU_PANEL_LIGHT_SHARE = 0.32
-const MENU_PANEL_CONTOUR_W = 1.5
-const MENU_PANEL_PAD = 4
-const MENU_PANEL_SPRITE = 'menu-level-panel'
-const MENU_PANEL_GRAIN_SEED = 4423
-//
-// A row is all of the level panel nearer it than any other row (the first
-// and the last reach the panel's ends: no tap on the panel misses). Its
-// left part is the hero's column: up to MENU_HERO_COLUMN of the way from
-// the hero's spot over to the icons (a tap there only chooses the row).
-//
-const MENU_HERO_COLUMN = 0.5
-//
-// Hero glide between rows and the gentle breathing pulse of the selected icon.
-//
-const MENU_HERO_EASE = 12
-const MENU_SELECT_PULSE_AMP = 0.06
-const MENU_SELECT_PULSE_SPEED = 2.8
-const MENU_SELECT_SCALE_EASE = 8
+const MENU_CELL_BLUR = 2.4
+const MENU_CELL_SHADE = 0.68
+const MENU_CELL_FADE_RATE = 6
 //
 // A selected "?" (a level not reached or locked) rocks side to side round
-// its centre (degrees, radians per second); off the row it settles upright.
+// its centre (degrees, radians per second); in a cell not chosen it settles
+// upright.
 //
 const MENU_QUESTION_ROCK_AMP = 12
 const MENU_QUESTION_ROCK_SPEED = 3.2
@@ -242,7 +196,7 @@ const MENU_CRAWLER_RETARGET_RANGE = 4
 // s later while one still lies on the ground); then the next drop. The
 // apple bug lives in its burrow by the tree (its cave under it) and midges
 // hang over the lake for the bug's tongue. All of it draws over the baked
-// forest, under the level panel.
+// forest, under the frame.
 //
 const MENU_TREE_APPLES = 3
 const MENU_FLOWER_START_DELAY = 1
@@ -282,18 +236,22 @@ const MENU_BG_Z = 0
 //
 // A backdrop comes in and goes out whole — its picture and everything
 // living in it at once — under a veil of the screen's base colour, drawn
-// over all of it (the crawler included, MENU_VEIL_Z) and under the panel.
+// over all of it (the crawler included, MENU_VEIL_Z) and under the frame:
+// the chosen cell's backdrop out of focus (MENU_CELL_Z), the "?" marks,
+// the hero (the hero's own layer), then the frame over them.
 //
 const MENU_VEIL_Z = 9.5
-const MENU_PANEL_Z = 9.7
+const MENU_CELL_Z = 9.7
 const OPAQUE = 1
-const MENU_ICON_Z = 10
+const MENU_MARK_Z = 9.9
+const MENU_FRAME_Z = CFG.visual.zIndex.player + 1
 const MENU_TEXT_Z = 20
 const MENU_FILM_GRAIN_Z = CFG.visual.zIndex.ui + 20
 const MENU_LEAVE_COVER_Z = CFG.visual.zIndex.ui + 1000
 //
-// "?" glyph and the red prohibition sign over it (ring + slash). The glyph
-// is baked into a canvas sized to its ink box, so its centre is the circle's.
+// "?" glyph: baked into a canvas sized to its ink box, so its centre is
+// the glyph's (MENU_QUESTION_MARK_SIZE design px: the drifting ones of the
+// mystery backdrop; a cell's own is sized by the cell).
 //
 const MENU_QUESTION_MARK_TEXT = '?'
 const MENU_QUESTION_MARK_SIZE = 72
@@ -301,17 +259,6 @@ const MENU_QUESTION_MARK_HEX = FOREST_PAL.lightGray
 const MENU_QUESTION_MARK_SPRITE = 'menu-question-mark'
 const MENU_QUESTION_MARK_SHADOW_OFFSET = 3
 const MENU_QUESTION_MARK_PAD = 4
-//
-// Optical nudge: the glyph's bowl hangs left of its stem, so a box-centred
-// "?" still reads left of the ring's centre.
-//
-const MENU_QUESTION_MARK_NUDGE_X = 4
-const PROHIBITED_RING_RADIUS = 40
-const PROHIBITED_RING_SEGMENTS = 36
-const PROHIBITED_RING_WIDTH = 5
-const PROHIBITED_SLASH_WIDTH = 7
-const PROHIBITED_SLASH_REACH = 0.72
-const PROHIBITED_COLOR = FOREST_PAL.menuProhibited
 //
 // Baked texts: the key hint (centred), in the regular font with a dark drop
 // shadow.
@@ -334,8 +281,8 @@ const MENU_HINT_ITEMS = [
   { key: 'esc', label: 'back' }
 ]
 const MENU_TOUCH_HINT_ITEMS = [
-  { key: 'tap a row', label: 'choose' },
-  { key: 'tap its eye', label: 'play' }
+  { key: 'tap a ring', label: 'choose' },
+  { key: 'tap inside it', label: 'play' }
 ]
 const MENU_HINT_KIND = { KEYS: 'keys', TOUCH: 'touch' }
 const MENU_HINT_KEY_GAP = ' '
@@ -371,16 +318,10 @@ const MENU_KEY_BACK = 'escape'
 //
 const MENU_KEY_REPEAT_GUARD = 0.25
 //
-// The hero looks at the selected level's eye: it sits MENU_ICON_EYE_Y icon
-// px over its row (the stalk-eye icons' own eye height); a "?" row he looks
-// at the glyph itself.
-//
-const MENU_ICON_EYE_Y = -20
-//
 // Menu sound follows the selected level: the forest level's birds.mp3
-// fades in (over MENU_BIRDS_FADE_SEC) while the forest row is selected and
-// out on any other row; the cave level's own ambience (cave-sound.js: the
-// drips and the draught) fades in the same way on the cave row, its drips
+// fades in (over MENU_BIRDS_FADE_SEC) while the forest's cell is selected
+// and out on any other; the cave level's own ambience (cave-sound.js: the
+// drips and the draught) fades in the same way on the cave's cell, its drips
 // heard as from MENU_CAVE_EAR of the level (the upper hall, over the lake).
 //
 const MENU_BIRDS_VOLUME = CFG.audio.backgroundMusic.birds
@@ -424,7 +365,8 @@ const MENU_HUSH_INTERVAL_MS = 200
 const MENU_HUSH_DURATION_MS = 8000
 
 /**
- * Menu scene: a vertical level column with the hero as the cursor.
+ * Menu scene: the levels' frame at the left with the hero in the chosen
+ * level's cell.
  * @param {Object} k - Kaplay instance
  */
 export function sceneMenu(k) {
@@ -450,18 +392,19 @@ export function sceneMenu(k) {
     registerEngineTeardown(() => stopMenuLoops(music, sound, caveSound))
     loadMenuAssets(k)
     const layout = computeMenuLayout(k)
-    const levels = LEVELS.map((level, i) => buildMenuLevel(level, i, layout, progress))
-    const selected = Math.max(0, levels.findIndex(level => lastLevel?.startsWith(`lesson-${level.section}.`)))
+    const frame = MenuFrame.create({ k, x: layout.frameX, y: layout.frameY, h: layout.frameH })
+    const levels = LEVELS.map((level, i) => buildMenuLevel(level, i, frame, layout, progress))
+    const selected = Math.max(0, levels.findIndex(level => level.section && lastLevel?.startsWith(level.lessonPrefix)))
     const heroInst = Hero.create({
       k,
-      x: layout.heroX,
-      y: levels[selected].y,
+      x: levels[selected].heroX,
+      y: levels[selected].heroY,
       type: Hero.HEROES.HERO,
       controllable: false,
       isStatic: true,
       idleVocalization: null,
       sfx: sound,
-      drawScale: menuHeroDrawScale(layout)
+      drawScale: layout.heroScale
     })
     Hero.setAwakeOverride(heroInst, true)
     const forestLayout = forestMenuLayout(k.width(), k.height())
@@ -474,13 +417,14 @@ export function sceneMenu(k) {
       caveSound,
       caveVolume: 0,
       layout,
+      frame,
       levels,
       selected,
       lastLevel,
       heroInst,
-      heroY: levels[selected].y,
       lastMouse: { x: k.mousePos().x, y: k.mousePos().y },
-      gaze: { x: 0, y: 0 },
+      cell: { i: 0, focus: 0, rect: { x: 0, y: 0, w: 0, h: 0 }, mark: { sprite: questionMarkSpriteName(layout.markS), pos: k.vec2(0, 0), anchor: 'center', angle: 0 } },
+      cellDraws: null,
       lastKey: null,
       lastKeyAt: 0,
       continueOnNo: false,
@@ -490,9 +434,6 @@ export function sceneMenu(k) {
       entered: false,
       sceneReady: false,
       bgOpacity: { [BACKDROP_FOREST]: 0, [BACKDROP_CAVE]: 0, [BACKDROP_NIGHT]: 0, [BACKDROP_MYSTERY]: 0 },
-      panelCave: 0,
-      panelFade: 0,
-      cavePanel: null,
       caveBg: CaveMenuBg.create({ k, width: k.width(), height: k.height(), bakeScope: MENU_BAKE_SCOPE, onSplash: (strength, near) => CaveSound.playFishSplash(caveSound, strength, near), onSnap: near => CaveSound.playSnap(caveSound, near), onSnapUnder: near => CaveSound.playSnapUnder(caveSound, near), onBubble: (r, near) => CaveSound.playBubble(caveSound, r, near), onCrunch: (near, strength, time) => CaveSound.playCrunch(caveSound, near, strength, time), onGrip: near => CaveSound.playGrip(caveSound, near) }),
       mysteryBg: QuestionDrift.create({
         k,
@@ -531,15 +472,13 @@ export function sceneMenu(k) {
     inst.menuTramps = createMenuTramps(k, forestLayout)
     startMenuForestLife(inst)
     inst.bgOpacity[levels[selected].backdrop] = 1
-    createMenuEyeStalks(inst)
+    levels[selected].focus = 1
+    inst.cellDraws = createCellDraws(inst)
     k.add([k.z(MENU_BG_Z), { draw: () => drawBackdrops(inst) }])
     k.add([k.z(MENU_VEIL_Z), { draw: () => drawBackdropVeil(inst) }])
-    inst.panel = loadMenuPanel(k, layout)
-    inst.panelDraws = createPanelDraws(inst)
-    inst.cavePanel = CaveMenuPanel.create({ k, panel: inst.panel, ground: caveGround(layout), scale: menuHeroDrawScale(layout), onBuzz: (i, near, ear, x, tone) => CaveSound.setBuzz(caveSound, i, near, ear, x, tone) })
-    inst.panelCave = levels[selected].section === CAVE_SECTION ? 1 : 0
-    k.add([k.z(MENU_PANEL_Z), { draw: () => drawMenuPanel(inst) }])
-    k.add([k.z(MENU_ICON_Z), { draw: () => drawLevelIcons(inst) }])
+    k.add([k.z(MENU_CELL_Z), { draw: () => drawCells(inst) }])
+    k.add([k.z(MENU_MARK_Z), { draw: () => drawLevelMarks(inst) }])
+    k.add([k.z(MENU_FRAME_Z), { draw: () => drawFrame(inst) }])
     k.add([k.z(MENU_TEXT_Z), { draw: () => drawLevelTexts(inst) }])
     inst.dialogs = Object.fromEntries(Object.values(ConfirmDialog.LOOKS).map(look => [look, createRestartDialog(inst, look)]))
     inst.dialog = inst.dialogs[ConfirmDialog.LOOKS.FOREST]
@@ -589,7 +528,7 @@ export function prewarmMenuAssets(k) {
  * @returns {Promise<Array>} Resolves once all of them are in
  */
 export function loadMenuArt(k) {
-  const loads = menuArtLoads.get(k) ?? Promise.all([loadForestMenuBackdropArt(), loadMenuBackgroundArt(), Clouds.loadForestClouds(), ConfirmDialog.loadConfirmDialogArt(), loadMenuForestLife(k), CaveAtlas.load()])
+  const loads = menuArtLoads.get(k) ?? Promise.all([loadForestMenuBackdropArt(), loadMenuBackgroundArt(), Clouds.loadForestClouds(), ConfirmDialog.loadConfirmDialogArt(), loadMenuForestLife(k), CaveAtlas.load(), MenuFrame.load(k)])
   menuArtLoads.set(k, loads)
   return loads
 }
@@ -613,7 +552,6 @@ export function releaseMenuAssets(k) {
   menuForestBackdropCache.forEach(layers => layers.forEach(layer => freeCanvas(layer.canvas)))
   menuForestBackdropCache.clear()
   CaveMenuBg.release(k)
-  CaveMenuPanel.release(k)
   menuPrewarmedSize.delete(k)
 }
 
@@ -640,82 +578,65 @@ function menuBakeSize(k) {
   return `${Math.round(k.width())}x${Math.round(k.height())}`
 }
 
-function menuHeroDrawScale(layout) {
-  return layout.s < MENU_COMPACT_MAX_S ? layout.s : 1
-}
 //
-// Per-level row state: position, what it shows and whether it can be entered.
+// Per-level state: its cell of the frame, what it shows and whether it can
+// be entered; where the hero stands in it and where its "?" hangs.
 //
-function buildMenuLevel(level, index, layout, progress) {
-  const section = progress[level.section]
+function buildMenuLevel(level, index, frame, layout, progress) {
+  const cell = frame.cells[index]
+  const section = level.section ? progress[level.section] : null
   const completed = Boolean(section?.completed)
-  const reached = completed || Boolean(section?.reached) || Boolean(progress.lastLesson?.startsWith(level.lessonPrefix))
+  const reached = completed || Boolean(section?.reached) || Boolean(level.section && progress.lastLesson?.startsWith(level.lessonPrefix))
   const mystery = Boolean(level.hiddenUntilReached) && !reached
-  const playable = Boolean(level.icon) && !mystery
+  const playable = Boolean(level.section) && !mystery
+  const aside = playable ? 0 : cell.w * MENU_HERO_ASIDE
   return {
     ...level,
     index,
-    y: layout.firstY + index * layout.step,
     completed,
     reached,
     mystery,
     backdrop: mystery ? BACKDROP_MYSTERY : level.backdrop,
     playable,
-    selectScale: 1,
+    heroX: Math.round(cell.cx - aside),
+    heroY: Math.round(cell.floor + MENU_HERO_SINK * frame.scale - Hero.HERO_FEET_OFFSET_Y * layout.heroScale),
+    markX: cell.cx + aside,
+    markY: cell.floor - cell.h * MENU_MARK_UP,
+    focus: 0,
     questionAngle: 0
   }
 }
 //
-// Window-derived layout: column and hero X, row Y spacing,
-// hint Y.
+// Window-derived layout: the texts' scale and the hint's line, the
+// frame's place and height (see MENU_FRAME_HEIGHT), the hero's size in its
+// cells and the scale of a cell's "?".
 //
 function computeMenuLayout(k) {
-  const side = isTouchDevice() && k.width() > k.height()
-  const small = isTouchDevice() || Math.min(window.innerWidth, window.innerHeight) < MENU_SMALL_SIDE
+  const touch = isTouchDevice()
+  const small = touch || Math.min(window.innerWidth, window.innerHeight) < MENU_SMALL_SIDE
   const long = small ? Math.max(k.width(), k.height()) : k.height()
   const across = small ? Math.min(k.width(), k.height()) : k.width()
   const s = Math.min(long / MENU_REF_HEIGHT, across / MENU_REF_WIDTH)
-  const step = MENU_ITEM_STEP * s
-  const panelReach = (MENU_HERO_GAP + MENU_PANEL_LEFT_PAD + MENU_PANEL_PAD) * s + MENU_PANEL_MIN_MARGIN + (side ? hudRightWorldX(k) : 0)
-  const columnX = Math.round(Math.max(k.width() * MENU_COLUMN_X_FRAC, panelReach))
+  const hintY = k.height() - MENU_HINT_BOTTOM * s
+  const left = Math.max(MENU_FRAME_MARGIN, k.width() * MENU_FRAME_LEFT) + (touch ? hudRightWorldX(k) : 0)
+  const tall = Math.min(k.height() * MENU_FRAME_HEIGHT, (k.width() * MENU_FRAME_WIDTH_MOST - left) / MenuFrame.ASPECT)
+  const room = left + tall * MenuFrame.ASPECT > k.width() / 2 - MENU_HINT_HALF_W * s ? hintY - MENU_HINT_CLEAR * s : k.height()
+  const frameH = Math.min(tall, room * MENU_FRAME_HEIGHT)
+  const opening = MenuFrame.leastOpening(frameH)
   return {
     s,
-    step,
-    columnX,
-    heroX: columnX - MENU_HERO_GAP * s,
-    firstY: k.height() * MENU_COLUMN_Y_FRAC - step * (LEVELS.length - 1) / 2,
-    hintY: k.height() - MENU_HINT_BOTTOM * s
-  }
-}
-//
-// The forest icon is one of the level's stalk-eyes cut short, the cave's
-// one of its thorny stalk-eyes; their pupils follow the hero. Only the
-// selected level's eye is open, the others shut theirs. Each stalk's foot
-// stays where it is in its row (footY: the selected one breathes from it,
-// its top alone moving).
-//
-function createMenuEyeStalks(inst) {
-  inst.levels.filter(level => level.icon === LEVEL_ICON_EYE_STALK).forEach(level => MenuEyeStalk.create(stalkIconCfg(inst, level, MenuEyeStalk.ICON_FOOT_Y)))
-  inst.levels.filter(level => level.icon === LEVEL_ICON_CAVE_STALK && !level.mystery).forEach(level => CaveMenuStalkEye.create(stalkIconCfg(inst, level, CaveMenuStalkEye.ICON_FOOT_Y)))
-}
-function stalkIconCfg(inst, level, footY) {
-  const pose = { x: inst.layout.columnX, y: level.y, scale: 1, footY: level.y + footY * inst.layout.s }
-  return {
-    k: inst.k,
-    z: MENU_ICON_Z,
-    getPose: () => {
-      pose.scale = inst.layout.s * level.selectScale
-      return pose
-    },
-    getLookAt: () => inst.heroInst.character.pos,
-    isVisible: () => !inst.isLeavingScene,
-    isOpen: () => level.index === inst.selected
+    hintY,
+    frameX: Math.round(left),
+    frameY: Math.round((room - frameH) / 2),
+    frameH,
+    heroScale: Math.min(1, opening / (MENU_HERO_HEIGHT * MENU_HERO_ROOM)),
+    markS: opening * MENU_MARK_SIZE / MENU_QUESTION_MARK_SIZE
   }
 }
 //
 // Keyboard and mouse bindings. Menu: up/down (w/s) choose, Space enters the
-// selected level, Enter asks to restart it, Esc goes back; hover
-// selects a row, a click enters it; a click or tap off the level panel
+// selected level, Enter asks to restart it, Esc goes back; a touch on a
+// cell selects it, on its opening enters it; a click or tap off the frame
 // enters the selected level. While the dialog is open every key and
 // click goes to it instead.
 //
@@ -809,11 +730,12 @@ function selectLevel(inst, index) {
   Sound.playMenuClickSound(inst.sound)
 }
 //
-// A tap on a row selects that level (the hero goes over to it) and — on
-// its icon, not in the hero's column: there the row is only chosen —
+// A tap on a cell selects that level (the hero comes up in it) and — in
+// its opening, not on the ring round it: there the cell is only chosen —
 // enters it, asking whether to start it over (Restart) or continue it
 // (Cancel) when it has saved progress — that level, whichever was played
-// last. A tap elsewhere enters the selected level.
+// last. A tap off the frame enters the selected level (the one last
+// played, till another is picked).
 //
 function onPointerActivate(inst) {
   if (inst.isLeavingScene) return false
@@ -822,17 +744,14 @@ function onPointerActivate(inst) {
     return true
   }
   const level = levelUnderPointer(inst)
-  if (!level) return continueOnTouchOutsidePanel(inst)
+  if (!level) {
+    enterLevel(inst, inst.levels[inst.selected])
+    return true
+  }
+  const pointer = inst.k.mousePos()
   selectLevel(inst, level.index)
-  isPointerOnHeroColumn(inst) || askRestartOrEnter(inst, level)
+  MenuFrame.isInOpening(inst.frame, level.index, pointer.x, pointer.y) && askRestartOrEnter(inst, level)
   return true
-}
-//
-// Whether the pointer is in the rows' hero column (see MENU_HERO_COLUMN).
-//
-function isPointerOnHeroColumn(inst) {
-  const { layout } = inst
-  return inst.k.mousePos().x < layout.heroX + (layout.columnX - layout.heroX) * MENU_HERO_COLUMN
 }
 //
 // A level with saved progress asks first; a fresh one just starts.
@@ -847,31 +766,14 @@ function askRestartOrEnter(inst, level) {
   openRestartDialog(inst, level, true)
 }
 //
-// A tap anywhere off the level panel enters the selected level (the one
-// last played, till another is picked).
-//
-function continueOnTouchOutsidePanel(inst) {
-  if (isPointerOnPanel(inst)) return false
-  enterLevel(inst, inst.levels[inst.selected])
-  return true
-}
-function isPointerOnPanel(inst) {
-  const pointer = inst.k.mousePos()
-  return isPointOnPanel(inst, pointer.x, pointer.y)
-}
-function isPointOnPanel(inst, x, y) {
-  const { panel } = inst
-  return x >= panel.x1 && x <= panel.x1 + panel.w && y >= panel.y1 && y <= panel.y1 + panel.h
-}
-//
 // The mouse never reaches Kaplay (see no-mouse.js), so its click comes with
-// the page point: off the level panel it does what Space does.
+// the page point: off the frame it does what Space does.
 //
 function onMousePress(inst, point) {
   const rect = inst.k.canvas.getBoundingClientRect()
   const x = (point.x - rect.left) * inst.k.width() / rect.width
   const y = (point.y - rect.top) * inst.k.height() / rect.height
-  isPointOnPanel(inst, x, y) || onStartKey(inst, MENU_KEY_START)
+  MenuFrame.cellAt(inst.frame, x, y) < 0 && onStartKey(inst, MENU_KEY_START)
 }
 function onBackKey(inst) {
   if (!inst.sceneReady || inst.isLeavingScene || isMenuTransitionBlocking(inst.k)) return
@@ -894,12 +796,21 @@ function enterLevel(inst, level) {
   leaveForLevel(inst, level.section, lesson)
 }
 //
-// Leaves for a level: one more frame of the backdrop alone (no panel, hero
-// or cover: `snap`) is drawn and kept for that level's loader
+// Leaves for a level once nothing of the restart dialog is left on screen
+// (ConfirmDialog.whenGone): "Cancel" on a board raised by a tap continues
+// the level while that board is only on its way up — the loader came in
+// over it, and the board with its tags stood in the loader's backdrop.
+//
+function leaveForLevel(inst, section, lesson) {
+  ConfirmDialog.whenGone(inst.dialog, () => snapForLevel(inst, section, lesson))
+}
+//
+// The menu goes: one more frame of the backdrop alone (no frame, hero or
+// cover: `snap`) is drawn and kept for that level's loader
 // (BootLoader.setLevelBackdrop) once the frame is through, then the
 // transition starts.
 //
-function leaveForLevel(inst, section, lesson) {
+function snapForLevel(inst, section, lesson) {
   beginMenuSceneLeave(inst)
   inst.snap = { section, lesson, asked: false }
 }
@@ -985,13 +896,12 @@ function restartLevel(inst) {
   leaveForLevel(inst, level.section, level.firstLesson)
 }
 //
-// Row under the pointer: anywhere on the level panel, the row nearest it
-// (see MENU_HERO_COLUMN); off the panel none.
+// The level under the pointer: the one whose cell of the frame it is in
+// (MenuFrame.cellAt); off the frame none.
 //
 function levelUnderPointer(inst) {
   const mouse = inst.k.mousePos()
-  if (!inst.panel || !isPointOnPanel(inst, mouse.x, mouse.y)) return null
-  return inst.levels.reduce((best, level) => (Math.abs(mouse.y - level.y) < Math.abs(mouse.y - best.y) ? level : best))
+  return inst.levels[MenuFrame.cellAt(inst.frame, mouse.x, mouse.y)] ?? null
 }
 function onUpdate(inst) {
   if (inst.isLeavingScene) return
@@ -999,18 +909,15 @@ function onUpdate(inst) {
   const dt = k.dt()
   updatePointerHover(inst)
   const level = inst.levels[inst.selected]
-  inst.heroY += (level.y - inst.heroY) * Math.min(1, dt * MENU_HERO_EASE)
   //
-  // A fresh vec2, not an in-place edit: Kaplay only refreshes the transform
-  // of a fixed object when its pos is assigned.
+  // The hero stands in the selected level's cell. A fresh vec2, not an
+  // in-place edit: Kaplay only refreshes the transform of a fixed object
+  // when its pos is assigned.
   //
   const hero = inst.heroInst.character
-  hero.pos = k.vec2(inst.layout.heroX, inst.heroY)
-  updateHeroGaze(inst)
+  hero.pos = k.vec2(level.heroX, level.heroY)
   inst.levels.forEach(row => updateLevelRow(inst, row, dt))
   updateBackdropFade(inst, level.backdrop, dt)
-  updatePanelLook(inst, level, dt)
-  inst.panelCave > MENU_FADE_EPS && CaveMenuPanel.onUpdate(inst.cavePanel)
   inst.bgOpacity[BACKDROP_CAVE] > MENU_FADE_EPS && CaveMenuBg.onUpdate(inst.caveBg)
   inst.bgOpacity[BACKDROP_MYSTERY] > MENU_FADE_EPS && QuestionDrift.onUpdate(inst.mysteryBg, dt)
   ChainBuoy.onUpdate(inst.forestEyes, hero.pos.x, hero.pos.y, dt, ChainBuoy.collectSights(inst.forestEyes, inst.crawler, inst.forestLife?.bud), true, inst.crawler)
@@ -1036,13 +943,6 @@ function updateReveal(inst, dt) {
   inst.cover = Math.max(0, inst.cover - dt / MENU_REVEAL_FADE)
 }
 //
-// The panel's colour eases to the selected level's (0 forest … 1 cave).
-//
-function updatePanelLook(inst, level, dt) {
-  const want = level.section === CAVE_SECTION ? 1 : 0
-  inst.panelCave += (want - inst.panelCave) * Math.min(1, dt * MENU_PANEL_FADE_RATE)
-}
-//
 // Switching backdrops one after the other: every other picture fades out
 // first; the selected one fades in only when none of them is left.
 //
@@ -1053,16 +953,6 @@ function updateBackdropFade(inst, shown, dt) {
   })
   if (others.some(key => inst.bgOpacity[key] > 0)) return
   inst.bgOpacity[shown] = Math.min(1, inst.bgOpacity[shown] + dt / BG_FADE_IN_TIME)
-}
-//
-// The hero keeps his eyes on the selected level's eye (as it breathes up
-// from its foot).
-//
-function updateHeroGaze(inst) {
-  const level = inst.levels[inst.selected]
-  inst.gaze.x = inst.layout.columnX
-  inst.gaze.y = level.y + (showsQuestionMark(level) ? 0 : (CaveMenuStalkEye.ICON_FOOT_Y + (MENU_ICON_EYE_Y - CaveMenuStalkEye.ICON_FOOT_Y) * level.selectScale) * inst.layout.s)
-  Hero.setLookAtPos(inst.heroInst, inst.gaze)
 }
 //
 // The crawler is shown with the forest only; while shown it heads for a new
@@ -1135,7 +1025,7 @@ function nextMenuFlowerWait() {
   return MENU_FLOWER_WAIT_MIN + Math.random() * MENU_FLOWER_WAIT_RANGE
 }
 //
-// A touch sliding over a row selects it (the game takes no mouse; touches
+// A touch sliding over a cell selects it (the game takes no mouse; touches
 // arrive through the pointer); a resting touch never fights the keyboard.
 //
 function updatePointerHover(inst) {
@@ -1151,24 +1041,19 @@ function updatePointerHover(inst) {
   moved && level && selectLevel(inst, level.index)
 }
 //
-// Selected playable row: icon breathes; a selected "?" rocks; the rest
-// settle back.
+// A level's cell: the selected one's backdrop goes out of focus, the
+// others' come back (see MENU_CELL_BLUR); a selected "?" rocks, the rest
+// settle upright.
 //
 function updateLevelRow(inst, row, dt) {
-  const { k } = inst
-  const isSelected = row.index === inst.selected && row.playable
-  const scaleTarget = isSelected ? 1 + MENU_SELECT_PULSE_AMP * Math.sin(k.time() * MENU_SELECT_PULSE_SPEED) : 1
-  row.selectScale += (scaleTarget - row.selectScale) * Math.min(1, dt * MENU_SELECT_SCALE_EASE)
-  const rocking = row.index === inst.selected && showsQuestionMark(row)
-  const angleTarget = rocking ? MENU_QUESTION_ROCK_AMP * Math.sin(k.time() * MENU_QUESTION_ROCK_SPEED) : 0
+  const chosen = row.index === inst.selected
+  row.focus += ((chosen ? 1 : 0) - row.focus) * Math.min(1, dt * MENU_CELL_FADE_RATE)
+  const angleTarget = chosen && !row.playable ? MENU_QUESTION_ROCK_AMP * Math.sin(inst.k.time() * MENU_QUESTION_ROCK_SPEED) : 0
   row.questionAngle += (angleTarget - row.questionAngle) * Math.min(1, dt * MENU_QUESTION_ROCK_EASE)
 }
-function showsQuestionMark(level) {
-  return !level.icon || level.mystery
-}
 //
-// Fades the birds toward full volume on the forest row, toward silence on
-// any other row (and the cave ambience on the cave row).
+// Fades the birds toward full volume on the forest's cell, toward silence
+// on any other (and the cave ambience on the cave's cell).
 //
 function updateMenuMusic(inst, dt) {
   const backdrop = inst.levels[inst.selected].backdrop
@@ -1180,7 +1065,7 @@ function updateMenuMusic(inst, dt) {
   birds.volume = birds.volume < target ? Math.min(target, birds.volume + step) : Math.max(target, birds.volume - step)
 }
 //
-// Fades the cave's drips and draught in on the cave row, out elsewhere;
+// Fades the cave's drips and draught in on the cave's cell, out elsewhere;
 // they only run while they can be heard.
 //
 function updateMenuCaveSound(inst, shown, dt) {
@@ -1230,19 +1115,6 @@ function drawBackdropVeil(inst) {
   })
 }
 //
-// The cave card's soil line: on the cave row, through the foot of the cave
-// level's eye and the hero's feet (apart by up to ~15 px: the eye scales
-// with the layout, the hero only on small screens) — the eye grows out of
-// the soil and the hero stands on it.
-//
-function caveGround(layout) {
-  const rowY = layout.firstY + LEVELS.findIndex(level => level.section === CAVE_SECTION) * layout.step
-  return {
-    eye: { x: layout.columnX, y: rowY + CaveMenuStalkEye.ICON_FOOT_Y * layout.s },
-    hero: { x: layout.heroX, y: rowY + Hero.HERO_FEET_OFFSET_Y * menuHeroDrawScale(layout) }
-  }
-}
-//
 // The forest goes back to front like the level: baked sky and parallax
 // rows, the drifting clouds, the baked front scene, the lake (bed, algae,
 // water), the bomb trees' roots and trees with their bombs, then the stalk
@@ -1271,221 +1143,59 @@ function drawForestPieces(k, pieces, opacity) {
   }))
 }
 //
-// The level panel behind the hero and the icons: each look shown (the two
-// cross-fading) as its live ground inside the card's shape, then its frame.
+// The chosen cell's backdrop out of focus (and that of the one just left,
+// coming back): the backdrop as it stands now — its pictures and its veil
+// — drawn again into the soft layer within the cell's box, then laid back
+// blurred and dimmed through the cell's mask (the frame, drawn over it,
+// hides the rest of the mask). None in the frame taken for the loader.
 //
-function drawMenuPanel(inst) {
+function drawCells(inst) {
   if (inst.isLeavingScene) return
-  const { k, panel } = inst
-  const pos = k.vec2(panel.x1 - panel.pad, panel.y1 - panel.pad)
-  const cave = inst.panelCave
-  //
-  // The cave look whole and opaque underneath (its runner and flies
-  // with it), the forest look over it fading: every part of a look comes
-  // in at once.
-  //
-  inst.panelFade = OPAQUE - cave
-  cave > MENU_FADE_EPS && k.drawMasked(inst.panelDraws.cave, inst.panelDraws.mask)
-  inst.panelFade > MENU_FADE_EPS && k.drawMasked(inst.panelDraws.forest, inst.panelDraws.mask)
-  inst.panelFade > 0 && k.drawSprite({ sprite: panel.forestFrame, pos, opacity: inst.panelFade })
-  cave > 0 && k.drawSprite({ sprite: panel.caveFrame, pos, opacity: cave })
+  const { k, frame, cell } = inst
+  for (let i = 0; i < inst.levels.length; i++) {
+    if (inst.levels[i].focus <= MENU_FADE_EPS) continue
+    cell.i = i
+    cell.focus = inst.levels[i].focus
+    SoftLayer.render(k, MenuFrame.maskBox(frame, i, cell.rect), inst.cellDraws.backdrop)
+    k.drawMasked(inst.cellDraws.soft, inst.cellDraws.mask)
+  }
 }
 //
-// The drawing passes the stencil mask takes (made once: no new functions
-// every frame).
+// The drawing passes a cell takes (made once: no new functions every
+// frame).
 //
-function createPanelDraws(inst) {
+function createCellDraws(inst) {
   return {
-    mask: () => drawPanelMask(inst),
-    forest: () => drawPanelCloud(inst),
-    cave: () => drawPanelCave(inst)
+    backdrop: () => drawCellBackdrop(inst),
+    soft: () => SoftLayer.onDraw(inst.k, MENU_CELL_BLUR * inst.cell.focus, OPAQUE - (OPAQUE - MENU_CELL_SHADE) * inst.cell.focus),
+    mask: () => MenuFrame.onDrawMask(inst.frame, inst.cell.i)
   }
 }
-//
-// The card's rounded shape, the mask its ground is drawn in.
-//
-function drawPanelMask(inst) {
-  const { k, panel } = inst
-  k.drawRect({ pos: k.vec2(panel.x1, panel.y1), width: panel.w, height: panel.h, radius: panel.radius })
+function drawCellBackdrop(inst) {
+  drawBackdrops(inst)
+  drawBackdropVeil(inst)
 }
 //
-// The forest card's ground: the cloud's cream, then its rows of puffs,
-// each strip drifting at its own pace (drawn twice so it wraps round).
+// The "?" in the cell of every level that cannot be entered (not reached
+// yet, or not made).
 //
-function drawPanelCloud(inst) {
-  const { k, panel } = inst
-  const t = k.time()
-  k.drawSprite({ sprite: panel.cloudBase, pos: k.vec2(panel.x1, panel.y1), opacity: inst.panelFade })
-  panel.cloudRows.forEach((sprite, i) => {
-    const off = (t * MENU_PANEL_PUFF_ROWS[i].drift * panel.s) % panel.tileW
-    k.drawSprite({ sprite, pos: k.vec2(panel.x1 - off, panel.y1), opacity: inst.panelFade * MENU_PANEL_ART_ALPHA })
-    k.drawSprite({ sprite, pos: k.vec2(panel.x1 - off + panel.tileW, panel.y1), opacity: inst.panelFade * MENU_PANEL_ART_ALPHA })
-  })
-}
-//
-// The cave card's ground: the cave's far wall, its soil (the cave eye grows
-// out of it) and the runner hunting the flies over it (cave-menu-panel.js).
-//
-function drawPanelCave(inst) {
-  CaveMenuPanel.onDraw(inst.cavePanel)
-}
-//
-// Bakes the level panel's pictures for the current layout (once per live k
-// and window size): each look's frame, the cloud's cream and its drifting
-// rows; returns them with the card's screen box.
-//
-function loadMenuPanel(k, layout) {
-  const s = layout.s
-  const pad = MENU_PANEL_PAD * s
-  const x1 = layout.heroX - MENU_PANEL_LEFT_PAD * s
-  const x2 = layout.columnX + MENU_PANEL_RIGHT_PAD * s
-  const y1 = layout.firstY - MENU_PANEL_TOP_PAD * s
-  const y2 = layout.firstY + layout.step * (LEVELS.length - 1) + MENU_PANEL_BOTTOM_PAD * s
-  const w = Math.round(x2 - x1)
-  const h = Math.round(y2 - y1)
-  const tileW = w * MENU_PUFF_TILE
-  const key = `${MENU_PANEL_SPRITE}-v5-${k.width()}x${k.height()}`
-  const panel = {
-    s,
-    pad,
-    x1: Math.round(x1),
-    y1: Math.round(y1),
-    w,
-    h,
-    radius: MENU_PANEL_RADIUS * s,
-    tileW,
-    forestFrame: `${key}-forest`,
-    caveFrame: `${key}-cave`,
-    cloudBase: `${key}-cloud`,
-    cloudRows: MENU_PANEL_PUFF_ROWS.map((_, i) => `${key}-cloud-row${i}`)
-  }
-  k.getSprite(panel.forestFrame) || k.loadSprite(panel.forestFrame, bakePanelFrame(w, h, s, FOREST_PAL.menuPanelForest))
-  k.getSprite(panel.caveFrame) || k.loadSprite(panel.caveFrame, bakePanelFrame(w, h, s, FOREST_PAL.menuPanelCave))
-  k.getSprite(panel.cloudBase) || k.loadSprite(panel.cloudBase, bakePanelGround(w, h, FOREST_PAL.menuPanelForest, paintPanelCloudBase))
-  const rng = createSeededRandom(MENU_PUFF_SEED)
-  panel.cloudRows.forEach((name, i) => { k.getSprite(name) || k.loadSprite(name, bakePanelPuffRow(tileW, h, w, MENU_PANEL_PUFF_ROWS[i], rng)) })
-  return panel
-}
-//
-// A look's frame over its card: the lit band fading down from the top and
-// the thin dark contour, then film grain.
-//
-function bakePanelFrame(w, h, s, look) {
-  const pad = MENU_PANEL_PAD * s
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.ceil(w + pad * 2)
-  canvas.height = Math.ceil(h + pad * 2)
-  const ctx = canvas.getContext('2d')
-  const card = new Path2D()
-  card.roundRect(pad, pad, w, h, MENU_PANEL_RADIUS * s)
-  const light = ctx.createLinearGradient(0, pad, 0, pad + h * MENU_PANEL_LIGHT_SHARE)
-  light.addColorStop(0, look.light)
-  light.addColorStop(1, `${look.light}00`)
-  ctx.globalAlpha = MENU_PANEL_LIGHT_ALPHA
-  ctx.fillStyle = light
-  ctx.fill(card)
-  ctx.globalAlpha = 1
-  ctx.strokeStyle = look.contour
-  ctx.lineWidth = MENU_PANEL_CONTOUR_W * s
-  ctx.stroke(card)
-  applyForestFilmGrainToCanvas(canvas, MENU_PANEL_GRAIN_SEED)
-  return canvas
-}
-//
-// A card's still ground (its whole box; the mask rounds it): the look's
-// translucent colour with the level's ground over it, film grain.
-//
-function bakePanelGround(w, h, look, paintArt) {
-  const canvas = document.createElement('canvas')
-  canvas.width = w
-  canvas.height = h
-  const ctx = canvas.getContext('2d')
-  ctx.globalAlpha = MENU_PANEL_FILL_ALPHA
-  ctx.fillStyle = look.fill
-  ctx.fillRect(0, 0, w, h)
-  ctx.globalAlpha = MENU_PANEL_ART_ALPHA
-  paintArt(ctx, w, h)
-  applyForestFilmGrainToCanvas(canvas, MENU_PANEL_GRAIN_SEED)
-  return canvas
-}
-//
-// The cloud's cream.
-//
-function paintPanelCloudBase(ctx, w, h) {
-  ctx.fillStyle = FOREST_PAL.menuPanelCloud.light
-  ctx.fillRect(0, 0, w, h)
-}
-//
-// One row of the cloud's puffs as a seamless strip tileW wide (each puff
-// also drawn a strip's width on either side, so its ends meet), filled on
-// down to the card's bottom; its sizes are shares of the card's width.
-//
-function bakePanelPuffRow(tileW, h, cardW, row, rng) {
-  const canvas = document.createElement('canvas')
-  canvas.width = tileW
-  canvas.height = h
-  const ctx = canvas.getContext('2d')
-  const r = row.r * cardW
-  const y = row.y * h
-  ctx.fillStyle = FOREST_PAL.menuPanelCloud[row.color]
-  ctx.beginPath()
-  const count = Math.max(1, Math.round(tileW / (r * MENU_PUFF_STEP)))
-  const step = tileW / count
-  for (let i = 0; i < count; i++) {
-    const pr = r * (1 + (rng() * 2 - 1) * MENU_PUFF_JITTER)
-    const py = y + (rng() * 2 - 1) * r * MENU_PUFF_JITTER
-    const px = (i + (rng() * 2 - 1) * MENU_PUFF_JITTER) * step
-    for (let wrap = -1; wrap <= 1; wrap++) {
-      const x = px + wrap * tileW
-      ctx.moveTo(x + pr, py)
-      ctx.arc(x, py, pr, 0, Math.PI * 2)
-    }
-  }
-  ctx.rect(0, y, tileW, h - y)
-  ctx.fill()
-  applyForestFilmGrainToCanvas(canvas, MENU_PANEL_GRAIN_SEED + 1)
-  return canvas
-}
-//
-// "?" glyphs for locked levels and ones not reached yet (one sprite pass),
-// then the prohibition rings and slashes over the locked ones (one
-// primitive pass) — the stalk-eye icons draw themselves.
-//
-function drawLevelIcons(inst) {
+function drawLevelMarks(inst) {
   if (inst.isLeavingScene) return
-  const { k, layout } = inst
-  const locked = inst.levels.filter(level => !level.icon)
-  inst.levels.filter(showsQuestionMark).forEach(level => k.drawSprite({
-    sprite: questionMarkSpriteName(layout.s),
-    pos: k.vec2(layout.columnX + MENU_QUESTION_MARK_NUDGE_X * layout.s, level.y),
-    anchor: 'center',
-    angle: level.questionAngle
-  }))
-  const color = getRGB(k, PROHIBITED_COLOR)
-  locked.filter(level => !level.completed).forEach(level => drawProhibitedSign(k, layout.columnX, level.y, layout.s, color))
+  const mark = inst.cell.mark
+  for (let i = 0; i < inst.levels.length; i++) {
+    const level = inst.levels[i]
+    if (level.playable) continue
+    mark.pos.x = level.markX
+    mark.pos.y = level.markY
+    mark.angle = level.questionAngle
+    inst.k.drawSprite(mark)
+  }
 }
 //
-// Red ring with the diagonal slash over a locked level.
+// The frame, over the cells and the hero.
 //
-function drawProhibitedSign(k, cx, cy, scale, color) {
-  const r = PROHIBITED_RING_RADIUS * scale
-  for (let i = 0; i < PROHIBITED_RING_SEGMENTS; i++) {
-    const a1 = (i / PROHIBITED_RING_SEGMENTS) * Math.PI * 2
-    const a2 = ((i + 1) / PROHIBITED_RING_SEGMENTS) * Math.PI * 2
-    k.drawLine({
-      p1: k.vec2(cx + Math.cos(a1) * r, cy + Math.sin(a1) * r),
-      p2: k.vec2(cx + Math.cos(a2) * r, cy + Math.sin(a2) * r),
-      width: PROHIBITED_RING_WIDTH * scale,
-      color
-    })
-  }
-  const reach = r * PROHIBITED_SLASH_REACH
-  k.drawLine({
-    p1: k.vec2(cx - reach, cy - reach),
-    p2: k.vec2(cx + reach, cy + reach),
-    width: PROHIBITED_SLASH_WIDTH * scale,
-    color
-  })
+function drawFrame(inst) {
+  inst.isLeavingScene || MenuFrame.onDraw(inst.frame)
 }
 //
 // The key hint centred at the bottom.
@@ -1597,7 +1307,8 @@ function startMenuMusic(k) {
   }
 }
 //
-// The cave level's ambience, running silent until the cave row is selected.
+// The cave level's ambience, running silent until the cave's cell is
+// selected.
 //
 function startMenuCaveSound(sound) {
   const caveSound = CaveSound.create(sound, 0)
@@ -1634,12 +1345,14 @@ function loadMenuAssets(k) {
   loadMenuTextSprites(k)
 }
 //
-// Hint / "?" sprites at the window's text scale.
+// Hint / "?" sprites at the window's text scale, and the cells' "?" at
+// theirs.
 //
 function loadMenuTextSprites(k) {
-  const s = computeMenuLayout(k).s
-  loadQuestionMarkSprite(k, s)
-  loadMenuHintSprite(k, s)
+  const layout = computeMenuLayout(k)
+  loadQuestionMarkSprite(k, layout.s)
+  loadQuestionMarkSprite(k, layout.markS)
+  loadMenuHintSprite(k, layout.s)
 }
 //
 // Key hint line (or, on a touch device, the tap hint): each key in the

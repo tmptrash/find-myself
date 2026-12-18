@@ -1,3 +1,4 @@
+import { drawFiltered } from '../../../utils/canvas-filter.js'
 import { FOREST_PAL, forestRgb } from './forest-palette.js'
 
 //
@@ -103,7 +104,8 @@ export function applyParallaxPostFxToContext(ctx, width, height, cfg) {
   applyFilmGrainToContext(ctx, width, height, grain)
 }
 //
-// Softens a baked layer via canvas filter blur. Resets any active transform
+// Softens a baked layer by a blur (the canvas's own filter, or worked out
+// where the browser has none: canvas-filter.js). Resets any active transform
 // while copying back so content painted under ctx.translate() stays aligned.
 //
 function applyBlurToContext(ctx, width, height, radiusPx) {
@@ -113,8 +115,7 @@ function applyBlurToContext(ctx, width, height, radiusPx) {
   scratch.width = width
   scratch.height = height
   const scratchCtx = scratch.getContext('2d')
-  scratchCtx.filter = `blur(${radiusPx}px)`
-  scratchCtx.drawImage(src, 0, 0, width, height)
+  drawFiltered(scratchCtx, { blur: radiusPx }, src, 0, 0, width, height)
   ctx.save()
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.clearRect(0, 0, width, height)

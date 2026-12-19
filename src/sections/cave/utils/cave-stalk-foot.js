@@ -1,5 +1,6 @@
 import * as PolyBatch from '../../../utils/poly-batch.js'
 import { makePoints } from './cave-creature-paint.js'
+import * as DryCracks from './cave-dry-cracks.js'
 //
 // The foot of the cave's stalked creatures (the stalk-eye, the thorn
 // shooter), drawn `scale` times its art: a rosette of long leaves
@@ -23,7 +24,8 @@ import { makePoints } from './cave-creature-paint.js'
 // edge (RIM_SHARE) and a pale midrib (RIB_W px at its foot, RIB_TIP of
 // that at RIB_LONG of its length). Never into the ground: no part of it
 // lower than GROUND_CLEAR px over the ground under it (the foot's line,
-// or what cfg groundAt says there).
+// or what cfg groundAt says there). Withered (`dry`), its leaves crack, more
+// and more (DryCracks, a few cracks of its own to each).
 //
 const BLADES = [
   { dx: -2, angle: -1.9, arch: 0.95, len: 66, w: 0.25, phase: 0.6, back: true },
@@ -52,6 +54,8 @@ const RIB_W = 1.3
 const RIB_TIP = 0.3
 const RIB_LONG = 0.8
 const GROUND_CLEAR = 1
+const CRACKS = { disc: false, aspect: 8, roots: 3, steps: 8, step: 1.3, branch: 0.3, depth: 2 }
+const CRACK_SEED = 1000
 const HALF = 0.5
 const TAU = Math.PI * 2
 
@@ -106,9 +110,10 @@ export function spanInto(inst, box) {
  * @param {Object} batch - PolyBatch inst
  * @param {Object} inst - Foot inst
  * @param {Object} colors - From creatureColors() (dried as the plant is)
+ * @param {number} [dry=0] - How far it has withered (0 … 1): its leaves cracked as far
  */
-export function addBladesBehind(batch, inst, colors) {
-  inst.blades.forEach(blade => blade.back && addBlade(batch, inst, blade, colors))
+export function addBladesBehind(batch, inst, colors, dry = 0) {
+  inst.blades.forEach(blade => blade.back && addBlade(batch, inst, blade, colors, dry))
 }
 
 /**
@@ -116,9 +121,10 @@ export function addBladesBehind(batch, inst, colors) {
  * @param {Object} batch - PolyBatch inst
  * @param {Object} inst - Foot inst
  * @param {Object} colors - From creatureColors() (dried as the plant is)
+ * @param {number} [dry=0] - How far it has withered (0 … 1): its leaves cracked as far
  */
-export function addBlades(batch, inst, colors) {
-  inst.blades.forEach(blade => blade.back || addBlade(batch, inst, blade, colors))
+export function addBlades(batch, inst, colors, dry = 0) {
+  inst.blades.forEach(blade => blade.back || addBlade(batch, inst, blade, colors, dry))
 }
 
 //
@@ -149,7 +155,8 @@ function blade(def, scale) {
     mid: makePoints(LEAF_SEGS),
     lit: makePoints(LEAF_SEGS),
     rim: makePoints(LEAF_SEGS),
-    rib: makePoints(Math.round(LEAF_SEGS * RIB_LONG))
+    rib: makePoints(Math.round(LEAF_SEGS * RIB_LONG)),
+    cracks: null
   }
 }
 //
@@ -163,13 +170,16 @@ function widthAt(t) {
 // One leaf queued: laid along its arch, then contour, underside, lit
 // side, rim and rib.
 //
-function addBlade(batch, inst, blade, colors) {
+function addBlade(batch, inst, blade, colors, dry) {
   layBlade(inst, blade)
   PolyBatch.addTaperedRibbon(batch, blade.mid, blade.wide, blade.wide, colors.contour, false, blade.outer)
   PolyBatch.addTaperedRibbon(batch, blade.mid, blade.wide, blade.wide, colors.footLeafShade, false, blade.shape)
   PolyBatch.addTaperedRibbon(batch, blade.lit, blade.wide * LIT_SHARE, blade.wide * LIT_SHARE, colors.footLeaf, false, blade.shape)
   PolyBatch.addTaperedRibbon(batch, blade.rim, blade.wide * RIM_SHARE, blade.wide * RIM_SHARE, colors.footLeafLight, false, blade.shape)
   PolyBatch.addTaperedRibbon(batch, blade.rib, RIB_W, RIB_W * RIB_TIP, colors.footLeafRib, false)
+  if (dry <= 0) return
+  blade.cracks ??= DryCracks.create(CRACK_SEED + Math.round(blade.phase * CRACK_SEED), CRACKS)
+  DryCracks.addStrip(batch, blade.cracks, dry, blade.mid, blade.wide, blade.wide, blade.shape, colors.contour, colors.footLeafLight)
 }
 //
 // A leaf's points this frame: its midline along its arch (swayed), kept

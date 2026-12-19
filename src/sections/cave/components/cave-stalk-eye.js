@@ -6,6 +6,7 @@ import { CAVE_CFG } from '../cfg.js'
 import { closeness, creatureColors, paletteColors, addBulbEye, addStalkEdge, addStalkFill, addStalkVein, addThorns, THORN_LAYER, addLeaflets, makePoints, toSegment, dryTone, DRY_MIX, LID_POOL } from '../utils/cave-creature-paint.js'
 import { BULB_EYE } from '../utils/cave-bulb-eye.js'
 import * as Foot from '../utils/cave-stalk-foot.js'
+import * as DryCracks from '../utils/cave-dry-cracks.js'
 //
 // The stalk-eyes along the corridors under the lake: the forest's
 // stalk-eye grown hostile, each drawn `scale` times as big as its art (its
@@ -50,6 +51,8 @@ import * as Foot from '../utils/cave-stalk-foot.js'
 // sway, its twitches, its leaves: as much as is left of its life);
 // gnawed through, it is dead — as one blinded, at once: it lets go what
 // it holds and watches, feels and seizes nothing any more, its eye shut.
+// A firefly that has settled on it (landingAt) it shakes off with a sharp
+// jerk of its stalk's top, a shudder and a blink (shake, SHAKE_TOSS).
 // Withering, it bows and tosses no more: its stalk stays as its throes
 // left it, bent aside or not (only drooping on), and once dry, and its
 // stalk drawn back from any coil, it stands quite still for good so,
@@ -357,6 +360,32 @@ const THROES_LID_AJAR = 0.3
 const DRY_DROOP = 0.7
 const DRY_LID = 0.5
 //
+// Shaking something off (shake: a firefly that has settled on it): its
+// stalk's top flung SHAKE_TOSS rad to one side (the whole stalk bent so at
+// its tip) and back after SHAKE_HOLD s, eased at SHAKE_EASE per s — a quick
+// jerk, not a lurch — with a shudder and a blink.
+//
+const SHAKE_TOSS = 0.4
+const SHAKE_HOLD = 0.08
+const SHAKE_EASE = 45
+//
+// Where something may sit on it (landingAt): on its bulb PERCH_IN of its
+// radius out from its middle, or on its stalk's edge, a little in.
+//
+const SIT_IN = 0.85
+const SIT_EDGE = 0.9
+//
+// The cracks of its withering (DryCracks; each part laid out once, from the
+// eye's own seed plus an offset of the part's own): its stalk's (a strip: its
+// length over its half width at its mean), its bulb's, its eyeball's.
+//
+const STALK_CRACKS = { disc: false, aspect: SEGMENTS * SEG_LEN * 4 / (W_BASE + W_TIP), roots: 20, steps: 10, step: 1.1, branch: 0.35, depth: 3 }
+const BULB_CRACKS = { disc: true, aspect: 1, roots: 9, steps: 9, step: 0.12, branch: 0.4, depth: 3 }
+const BALL_CRACKS = { disc: true, aspect: 1, roots: 4, steps: 6, step: 0.1, branch: 0.3, depth: 2 }
+const CRACK_SEED_STALK = 1
+const CRACK_SEED_BULB = 2
+const CRACK_SEED_BALL = 3
+//
 // Dead and still, it is a perch for the grasshoppers (perchOf): up its
 // stalk's one side PERCH_PAD px off its edge, over its bulb's contour
 // (PERCH_ARC points round it) and down the other side — their feet on
@@ -483,6 +512,7 @@ export function create(cfg) {
     colors: cfg.palette ? paletteColors(k, cfg.palette) : creatureColors(k),
     paint: null,
     dry: 0,
+    cracks: null,
     still: false,
     dryTo: getRGB(k, CAVE_CFG.creature.dry),
     blind: false,
@@ -497,6 +527,9 @@ export function create(cfg) {
     dartIn: 0,
     toss: 0,
     tossTo: 0,
+    flick: 0,
+    flickTo: 0,
+    flickFor: 0,
     hidden: false
   }
   inst.paint = inst.colors
@@ -523,6 +556,7 @@ export function onUpdate(inst) {
   if (inst.still) return
   const dt = inst.k.dt()
   inst.throes ? throesOn(inst, dt) : thrashOn(inst, dt)
+  flickOn(inst, dt)
   const seen = !inst.blind && !inst.throes && inst.findSight(inst.eye.x, inst.eye.y, WATCH_REACH, inst.sight)
   const dist = seen ? Math.hypot(inst.sight.x - inst.x, inst.sight.y - inst.y) : Infinity
   updateRage(inst, dt)
@@ -601,6 +635,61 @@ export function blind(inst, atOnce = false) {
 }
 
 /**
+ * Whether something may sit on it now: alive and about, nothing held or
+ * lunged at, not in its throes nor withering (a firefly settles on such an
+ * eye alone).
+ * @param {Object} inst - Stalk-eye inst
+ * @returns {boolean}
+ */
+export function canHost(inst) {
+  return !inst.hidden && !inst.blind && !inst.throes && !inst.still && inst.dry <= 0 && inst.coil.stage === STAGE.NONE
+}
+
+/**
+ * Where a spot on it is now (written to `out`): on its bulb (spot.bulb, at
+ * the angle spot.a round it) or on its stalk's edge (spot.u along it from
+ * its foot, on its spot.side). It moves with it as it sways.
+ * @param {Object} inst - Stalk-eye inst
+ * @param {{bulb: boolean, a: number, u: number, side: number}} spot - The spot
+ * @param {{x: number, y: number}} out - Written
+ * @returns {boolean} False when it may not be sat on now (see canHost)
+ */
+export function landingAt(inst, spot, out) {
+  if (!canHost(inst)) return false
+  if (spot.bulb) {
+    const r = bulbR(inst) * SIT_IN
+    out.x = inst.eye.x + Math.cos(spot.a) * r
+    out.y = inst.eye.y + Math.sin(spot.a) * r
+    return true
+  }
+  const at = spot.u * SEGMENTS
+  const i = Math.min(SEGMENTS - 1, Math.floor(at))
+  const a = inst.pts[i]
+  const b = inst.pts[i + 1]
+  const f = at - i
+  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1
+  const half = (inst.wBase + (inst.tipW - inst.wBase) * spot.u) * HALF * SIT_EDGE
+  out.x = a.x + (b.x - a.x) * f - (b.y - a.y) / len * half * spot.side
+  out.y = a.y + (b.y - a.y) * f + (b.x - a.x) / len * half * spot.side
+  return true
+}
+
+/**
+ * It shakes something off (a firefly on it): a quick jerk of its stalk's
+ * top to one side and back, a shudder and a blink (see SHAKE_TOSS).
+ * @param {Object} inst - Stalk-eye inst
+ * @returns {boolean} False when it could not (see canHost)
+ */
+export function shake(inst) {
+  if (!canHost(inst)) return false
+  inst.flickTo = (Math.random() < HALF ? -1 : 1) * SHAKE_TOSS
+  inst.flickFor = SHAKE_HOLD
+  twitch(inst)
+  inst.blinkT = 0
+  return true
+}
+
+/**
  * It suffers as the blinded one thrashes (see THRASH; its throes, dying,
  * over it): told every frame how much something gnaws at its roots — on
  * at that strength the while (`pain`, 1: full), dying down once it stops.
@@ -634,6 +723,9 @@ export function setDry(inst, share) {
   inst.paint === inst.colors && (inst.paint = Object.fromEntries(Object.entries(inst.colors).map(([key, c]) => [key, inst.k.rgb(c.r, c.g, c.b)])))
   for (const key in inst.colors) dryTone(inst.colors[key], inst.dryTo, DRY_MIX * inst.dry, inst.paint[key])
   inst.dry >= 1 && blind(inst, true)
+  inst.cracks ??= layCracks(inst)
+  inst.eye.cracks = inst.cracks
+  inst.eye.dry = inst.dry
 }
 
 /**
@@ -980,6 +1072,14 @@ function jerkLid(inst, dt) {
   inst.throesLidIn = THROES_LID + Math.random() * THROES_LID_RANGE
   const ajar = Math.random() * THROES_LID_AJAR
   inst.throesLidTo = inst.throesLidTo > HALF ? ajar : 1 - ajar
+}
+//
+// A jerk (shake) on: the stalk's top thrown over, drawn back after
+// SHAKE_HOLD s.
+//
+function flickOn(inst, dt) {
+  inst.flickFor > 0 && (inst.flickFor -= dt) <= 0 && (inst.flickTo = 0)
+  inst.flick += (inst.flickTo - inst.flick) * Math.min(1, dt * SHAKE_EASE)
 }
 //
 // Its stalk twitches: the shudder (JOLT) started over at full strength.
@@ -1432,7 +1532,7 @@ function poseStalk(inst) {
   for (let i = 1; i <= SEGMENTS; i++) {
     const u = i / SEGMENTS
     const sway = (Math.sin(inst.time * SWAY_SPEED - i * SWAY_LAG) * SWAY + Math.sin(inst.joltT * JOLT_HZ - i * SWAY_LAG) * JOLT * inst.jolt) * u * (1 - inst.dry)
-    const a = -Math.PI / 2 + ((REST_LEAN + REST_BEND * u) * relax + sway + (inst.bow + inst.toss) * u + droop * u) * free
+    const a = -Math.PI / 2 + ((REST_LEAN + REST_BEND * u) * relax + sway + (inst.bow + inst.toss + inst.flick) * u + droop * u) * free
     pts[i].x = pts[i - 1].x + Math.cos(a) * inst.segLen
     pts[i].y = pts[i - 1].y + Math.sin(a) * inst.segLen
   }
@@ -1535,7 +1635,7 @@ function onDraw(inst) {
 // leaves at its foot, its loops' far halves and (holding nothing) its eye.
 //
 function addPlant(inst) {
-  Foot.addBladesBehind(inst.batch, inst.foot, inst.paint)
+  Foot.addBladesBehind(inst.batch, inst.foot, inst.paint, inst.dry)
   addStalkWhole(inst)
   addOverStalk(inst)
 }
@@ -1553,6 +1653,7 @@ function addStalkWhole(inst) {
   addStalkEdge(batch, inst.smooth, inst.wBase, inst.tipW, colors, CONTOUR_PAD)
   addStalkFill(batch, inst.smooth, inst.wBase, inst.tipW, colors, LIGHT_FRAC)
   addStalkVein(batch, inst.smooth, inst.veinPts, inst.wBase, inst.tipW, VEIN_ON_SMOOTH, inst.seed, colors.stalkVein)
+  inst.dry > 0 && DryCracks.addStrip(batch, inst.cracks.stalk, inst.dry, inst.smooth, inst.wBase, inst.tipW, null, colors.contour, colors.stemLight)
   thorny && addThorns(batch, inst.smooth, inst.wBase, inst.tipW, inst.thorns, colors, THORN_LAYER.FRONT)
   leaves >= LEAF_LEAST && addLeaflets(batch, inst.smooth, inst.wBase, inst.tipW, inst.leaflets, colors, leaves)
 }
@@ -1571,7 +1672,7 @@ function leavesOut(inst) {
 // loops' near halves and, uncoiled, its eye.
 //
 function addOverStalk(inst) {
-  Foot.addBlades(inst.batch, inst.foot, inst.paint)
+  Foot.addBlades(inst.batch, inst.foot, inst.paint, inst.dry)
   addLoops(inst, false)
   inst.loopCount === 0 && addEye(inst)
 }
@@ -1650,6 +1751,17 @@ function addLoops(inst, front) {
     addStalkEdge(inst.batch, run, inst.tipW, inst.tipW, inst.paint, CONTOUR_PAD, true)
     addStalkFill(inst.batch, run, inst.tipW, inst.tipW, inst.paint, LIGHT_FRAC, true)
     addThorns(inst.batch, run, inst.tipW, inst.tipW, inst.thorns, inst.paint, THORN_LAYER.FRONT)
+  }
+}
+//
+// Its withering cracks laid out (see DryCracks): once, the first time it
+// dries.
+//
+function layCracks(inst) {
+  return {
+    stalk: DryCracks.create(inst.seed + CRACK_SEED_STALK, STALK_CRACKS),
+    bulb: DryCracks.create(inst.seed + CRACK_SEED_BULB, BULB_CRACKS),
+    ball: DryCracks.create(inst.seed + CRACK_SEED_BALL, BALL_CRACKS)
   }
 }
 //

@@ -1158,6 +1158,7 @@ function build(k) {
     deadFor: 0,
     coiledHero: null,
     coilSpots: [],
+    louseWays: [],
     heroWay: 1,
     heroWas: { x: 0, y: 0, ok: false },
     haggyWas: { x: 0, y: 0, ok: false },
@@ -1296,6 +1297,7 @@ function build(k) {
   inst.stalkEyes = Layout.STALK_EYES.map((spot, i) => createStalkEye(inst, spot, i, eyeFloors[i], getView))
   inst.guard = Layout.STALK_EYES.findIndex(spot => spot.slug)
   inst.pitEye = Layout.STALK_EYES.findIndex(spot => spot.pit)
+  Fireflies.setPerch(inst.fireflies, { pick: (x, y, r) => perchPick(inst, x, y, r), at: (i, spot, out) => perchAt(inst, i, spot, out), shake: i => StalkEye.shake(inst.stalkEyes[i]) })
   get(KEY_GUARD_BLIND, false) && blindGuard(inst, true)
   const rootNet = StalkRoots.createNet({ k, z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) })
   inst.rootNet = rootNet
@@ -2215,6 +2217,30 @@ function createStalkEye(inst, spot, i, floor, getView) {
   })
 }
 //
+// The stalk-eye nearest a point within r px (its bulb) that a firefly may
+// settle on and that is in view (-1: none; see Fireflies.setPerch).
+//
+function perchPick(inst, x, y, r) {
+  if (!shows(inst, Layers.LAYER.STALK_EYE) || !shows(inst, Layers.LAYER.FIREFLIES)) return -1
+  const view = inst.drawView
+  let best = -1
+  let near = r
+  for (let i = 0; i < inst.stalkEyes.length; i++) {
+    const eye = inst.stalkEyes[i].eye
+    const inView = eye.x >= view.left && eye.x <= view.right && eye.y >= view.top && eye.y <= view.bottom
+    const d = Math.hypot(eye.x - x, eye.y - y)
+    inView && d <= near && StalkEye.canHost(inst.stalkEyes[i]) && (near = d, best = i)
+  }
+  return best
+}
+//
+// Where a spot on the i-th stalk-eye is now, while the layers panel shows
+// the stalk-eyes (see StalkEye.landingAt).
+//
+function perchAt(inst, i, spot, out) {
+  return shows(inst, Layers.LAYER.STALK_EYE) && StalkEye.landingAt(inst.stalkEyes[i], spot, out)
+}
+//
 // What a stalk-eye may coil round within r px of a point: the nearest of
 // the hero (alive and about, not while he is safe after a respawn), a
 // newt, a woodlouse going by and a runner on a top — he comes first no
@@ -2455,7 +2481,7 @@ function nearer(at, x, y, near, out) {
 function onCoilCatch(inst, prey, i) {
   const eye = inst.stalkEyes[i]
   const kind = preyKind(inst, prey)
-  if (kind === PREY_KIND.LOUSE) return catchLouse(inst, prey, eye)
+  if (kind === PREY_KIND.LOUSE) return catchLouse(inst, prey, eye, i)
   if (kind === PREY_KIND.RUNNER) return catchRunner(inst, prey, eye)
   if (kind === PREY_KIND.NEWT) return catchNewt(inst, prey, eye)
   const char = inst.heroInst?.character
@@ -2469,7 +2495,7 @@ function onCoilCatch(inst, prey, i) {
 // the newts near it running off (see NEWT_ALARM).
 //
 function catchNewt(inst, newt, eye) {
-  Newt.coil(newt, StalkEye.contactsOf(eye, inst.coilSpots), NEWT_SQUEEZE)
+  Newt.coil(newt, StalkEye.contactsOf(eye, inst.coilSpots), NEWT_SQUEEZE, eye.x)
   Eco.scareNewts(inst.eco, newt, NEWT_ALARM, eye.x, StalkEye.catchReach(eye))
   CaveSound.playRopeStrain(inst.caveSound, StalkEye.holdTime(eye), CaveSound.nearOf(heroFocus(inst), newt.x, newt.y, COIL_HEAR))
 }
@@ -2483,9 +2509,14 @@ function catchRunner(inst, runner, eye) {
 }
 //
 // A woodlouse caught by a stalk-eye: a ball at once, the stalk creaking
-// round it.
+// round it. The side it came from is kept for its letting go
+// (louseWays): a ball rolling in came by the way it rolled from; one on its
+// feet is on the side of the foot it came up on — which way it faces says
+// nothing, a woodlouse at the root of the pit's stalk-eye turns about on it.
 //
-function catchLouse(inst, louse, eye) {
+function catchLouse(inst, louse, eye, i) {
+  const rolling = louse.state === Woodlouse.STATE.ROLLING && louse.vx !== 0
+  inst.louseWays[i] = rolling ? -Math.sign(louse.vx) : Math.sign(louse.x - eye.x) || -louse.dir
   Woodlouse.coil(louse)
   CaveSound.playRopeStrain(inst.caveSound, StalkEye.holdTime(eye), CaveSound.nearOf(heroFocus(inst), louse.x, louse.y, COIL_HEAR))
 }
@@ -2500,7 +2531,7 @@ function catchLouse(inst, louse, eye) {
 function onCoilLetGo(inst, prey, i) {
   const eye = inst.stalkEyes[i]
   const kind = preyKind(inst, prey)
-  if (kind === PREY_KIND.LOUSE) return prey.live && Woodlouse.fling(prey, eye.x)
+  if (kind === PREY_KIND.LOUSE) return prey.live && Woodlouse.fling(prey, eye.x, inst.louseWays[i])
   if (kind === PREY_KIND.RUNNER) return prey.coiled && Runner.fling(prey)
   if (kind === PREY_KIND.NEWT) return prey.live && Newt.uncoil(prey, eye.x, inst.eco, StalkEye.catchReach(eye))
   const held = inst.coiledHero

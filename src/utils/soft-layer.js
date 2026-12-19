@@ -1,3 +1,4 @@
+import { sampleSmoothly } from './fade-layer.js'
 //
 // A part of the screen shown out of focus: what a draw call draws within
 // a screen rect is drawn into a layer of its own first (the screen's own
@@ -82,12 +83,4 @@ function layerOf(k, w, h) {
   sampleSmoothly(k, layer.canvas)
   layers.set(k, layer)
   return layer
-}
-function sampleSmoothly(k, canvas) {
-  const gl = k.canvas.getContext('webgl')
-  const tex = canvas.fb.tex
-  tex.bind()
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
-  tex.unbind()
 }

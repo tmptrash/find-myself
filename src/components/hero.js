@@ -236,10 +236,15 @@ const NO_SHAKE = { x: 0, y: 0 }
 // A hero drawn less than whole (his opacity under 1: the blink after a
 // death) is drawn as one (FadeLayer: whole, then at his opacity) — within
 // FADE_HALF of his sprite's size round his middle across and up, as much
-// and FADE_DOWN more under it for his legs (times his draw scale). Body,
-// legs and their contours then fade as one: each drawn at his opacity,
-// where they lay over one another the one under showed through (lines
-// across his legs).
+// and FADE_DOWN more under it for his legs. Body, legs and their contours
+// then fade as one: each drawn at his opacity, where they lay over one
+// another the one under showed through (lines across his legs).
+// A hero drawn smaller or bigger (drawScale: the menu's) goes the same
+// way: whole into a layer at his own size, the layer then laid scaled
+// round his middle with its pixels sampled smoothly. His frames scaled by
+// the engine are sampled to the nearest pixel, which dropped bits of his
+// eyes' rings and of his outline (at 0.63 of his size on a phone held on
+// its side his eyes were a few loose dots).
 //
 const FADE_HALF = SPRITE_SIZE * 0.75
 const FADE_DOWN = SPRITE_SIZE * 0.25
@@ -2144,23 +2149,26 @@ function poseStanding(inst) {
 function drawHeroPass(inst) {
   const ch = inst.character
   if (!ch?.exists?.() || ch.hidden) return
-  if ((ch.opacity ?? 1) < 1) return drawFaded(inst)
+  if ((ch.opacity ?? 1) < 1 || inst.drawScale !== 1) return drawFaded(inst)
   drawClipped(inst)
 }
 function drawClipped(inst) {
-  if (!inst.clipOut) return drawScaled(inst)
-  inst.drawFn ??= () => drawScaled(inst)
+  if (!inst.clipOut) return drawShaken(inst)
+  inst.drawFn ??= () => drawShaken(inst)
   inst.k.drawSubtracted(inst.drawFn, inst.clipOut)
 }
 //
 // The hero whole into the fade layer (see FADE_HALF), then the layer at
-// his opacity (FadeLayer.drawFaded).
+// his opacity (FadeLayer.drawFaded) — as big as drawScale has him, round
+// his middle (the smooth layer, laid under that scale).
 //
 function drawFaded(inst) {
   const ch = inst.character
-  const grow = inst.drawScale * Math.max(Math.abs(ch.scale?.x ?? 1), Math.abs(ch.scale?.y ?? 1))
+  const k = inst.k
+  const grow = Math.max(Math.abs(ch.scale?.x ?? 1), Math.abs(ch.scale?.y ?? 1))
   const reach = FADE_HALF * grow
-  const opacity = ch.opacity
+  const opacity = ch.opacity ?? 1
+  const scaled = inst.drawScale !== 1
   inst.fadeRect ??= { x: 0, y: 0, w: 0, h: 0 }
   inst.fadeRect.x = ch.pos.x - reach
   inst.fadeRect.y = ch.pos.y - reach
@@ -2168,25 +2176,35 @@ function drawFaded(inst) {
   inst.fadeRect.h = reach * 2 + FADE_DOWN * grow
   inst.fadeFn ??= () => drawClipped(inst)
   ch.opacity = 1
-  FadeLayer.drawFaded(inst.k, inst.fadeRect, opacity, inst.fadeFn, inst.fixed)
+  scaled && pushDrawScale(inst)
+  FadeLayer.drawFaded(k, inst.fadeRect, opacity, inst.fadeFn, inst.fixed, null, scaled)
+  scaled && k.popTransform()
   ch.opacity = opacity
 }
 //
-// The hero drawn as big as drawScale has him (round his middle), trembling
-// in a panic (see PANIC_SHAKE).
+// What is drawn next comes out drawScale times its size, round the hero's
+// middle (till the transform is popped).
 //
-function drawScaled(inst) {
-  const ch = inst.character
+function pushDrawScale(inst) {
+  const k = inst.k
+  const pos = inst.character.pos
+  k.pushTransform()
+  k.pushTranslate(k.vec2(pos.x, pos.y))
+  k.pushScale(k.vec2(inst.drawScale, inst.drawScale))
+  k.pushTranslate(k.vec2(-pos.x, -pos.y))
+}
+//
+// The hero as he is, trembling in a panic (see PANIC_SHAKE).
+//
+function drawShaken(inst) {
   const shake = inst.panic ? inst.shake : NO_SHAKE
-  if (inst.drawScale === 1 && !shake.x && !shake.y) {
+  if (!shake.x && !shake.y) {
     drawHero(inst)
     return
   }
   const k = inst.k
   k.pushTransform()
-  k.pushTranslate(k.vec2(ch.pos.x + shake.x, ch.pos.y + shake.y))
-  k.pushScale(k.vec2(inst.drawScale, inst.drawScale))
-  k.pushTranslate(k.vec2(-ch.pos.x, -ch.pos.y))
+  k.pushTranslate(k.vec2(shake.x, shake.y))
   drawHero(inst)
   k.popTransform()
 }

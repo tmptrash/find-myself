@@ -11,7 +11,14 @@
 // screen pixel; the matrix drawn into the layer with (layerMatrix) puts
 // that corner at the layer's own, its pixels one to one on the screen's.
 //
+// What is laid back at another size (`smooth`: under a scale the caller
+// pushed) takes a second layer of its own, its texture sampled smoothly
+// (smoothLayers): a picture the engine scales itself is sampled to the
+// nearest pixel, and a hero drawn at 0.63 of his size lost bits of his
+// eyes' rings and of his outline.
+//
 const layers = new WeakMap()
+const smoothLayers = new WeakMap()
 const BYTE_MAX = 255
 const OPAQUE = 1
 
@@ -25,10 +32,11 @@ const OPAQUE = 1
  * @param {() => void} draw - Draws it (in the world, as ever)
  * @param {boolean} [fixed=false] - Drawn on the screen (no camera)
  * @param {Object|null} [tint=null] - Its colours multiplied by this (a Kaplay colour)
+ * @param {boolean} [smooth=false] - Laid back through the smoothly sampled layer (for a caller that lays it back scaled)
  */
-export function drawFaded(k, rect, opacity, draw, fixed = false, tint = null) {
+export function drawFaded(k, rect, opacity, draw, fixed = false, tint = null, smooth = false) {
   const cam = fixed ? new k.Mat23() : k.getCamTransform()
-  const layer = layerOf(k, rect.w * cam.a, rect.h * cam.a)
+  const layer = layerOf(k, smooth ? smoothLayers : layers, rect.w * cam.a, rect.h * cam.a)
   const corner = cam.transform(k.vec2(rect.x, rect.y))
   corner.x = Math.floor(corner.x * layer.density) / layer.density
   corner.y = Math.floor(corner.y * layer.density) / layer.density
@@ -40,6 +48,22 @@ export function drawFaded(k, rect, opacity, draw, fixed = false, tint = null) {
   const w = layer.w / cam.a
   const h = layer.h / cam.a
   k.drawCanvas({ canvas: layer.canvas, pos: k.vec2(at.x, at.y + h - k.height()), width: w, height: h, opacity, color: tint ?? undefined })
+}
+
+/**
+ * Has a layer's texture sampled smoothly (the engine's own way is to the
+ * nearest pixel): for a layer laid back scaled, or a fraction of a pixel
+ * off its place.
+ * @param {Object} k - Kaplay instance
+ * @param {Object} canvas - A k.makeCanvas() layer
+ */
+export function sampleSmoothly(k, canvas) {
+  const gl = k.canvas.getContext('webgl')
+  const tex = canvas.fb.tex
+  tex.bind()
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+  tex.unbind()
 }
 //
 // The layer cleared to nothing (the engine clears to its background:
@@ -71,11 +95,12 @@ function layerMatrix(k, cam, corner, layer) {
   return cam.inverse.mul(fit).mul(cam)
 }
 //
-// This k's layer, `w` x `h` screen px at least: its size in screen px,
-// the buffer px per screen px, the engine's GL context.
+// This k's layer of a kind (`kept`: layers or smoothLayers), `w` x `h`
+// screen px at least: its size in screen px, the buffer px per screen px,
+// the engine's GL context.
 //
-function layerOf(k, w, h) {
-  const had = layers.get(k)
+function layerOf(k, kept, w, h) {
+  const had = kept.get(k)
   if (had && had.w >= w && had.h >= h) return had
   had?.canvas.free()
   const density = k.canvas.width / k.width()
@@ -83,6 +108,7 @@ function layerOf(k, w, h) {
   const pxH = Math.ceil(Math.max(h, had?.h ?? 0) * density) + 1
   const layer = { canvas: k.makeCanvas(pxW, pxH), w: pxW / density, h: pxH / density, density, gl: k.canvas.getContext('webgl'), matrix: null, draw: null, paint: null }
   layer.paint = () => paint(k, layer)
-  layers.set(k, layer)
+  kept === smoothLayers && sampleSmoothly(k, layer.canvas)
+  kept.set(k, layer)
   return layer
 }

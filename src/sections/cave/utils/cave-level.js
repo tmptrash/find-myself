@@ -2176,14 +2176,15 @@ function driveSwarm(inst) {
 // only then, or when the platform changes) and the lake's bank he stands
 // on. Never a spot among the stakes or in the glowing pool (inHazard): he
 // stands there a frame before they kill him, and one kept so as the level
-// was left started him there next time.
+// was left started him there next time; nor one in the muddy pool (inPool),
+// where he would start in its water and might drown standing.
 //
 function trackSafeSpot(inst, char, step = SAFE_STEP) {
   if (!char.isGrounded?.()) return
   const platform = inst.platformByBody.get(char.curPlatform?.())
   if (!platform || platform.moving) return
   trackBank(inst, char.pos.x)
-  if (inHazard(platform, char.pos.x)) return
+  if (inHazard(platform, char.pos.x) || inPool(platform, char.pos.x)) return
   if (inst.safe?.id === platform.id && Math.abs(inst.safe.x - char.pos.x) < step) return
   inst.safe = { id: platform.id, x: Math.round(char.pos.x) }
   set(KEY_SAFE_SPOT, inst.safe)
@@ -3014,13 +3015,17 @@ function onThornSound(inst, x, y, shot) {
 }
 //
 // Killed out on the ground, he comes back a little earlier along the
-// level's track than where he died (see RESPAWN_BACK).
+// level's track than where he died (see RESPAWN_BACK) — killed on the
+// corridor's floor, never back up the fall onto it off the tongue (the
+// track's `drop`): the chamber's floor lies so near under the tongue's tip
+// that a step back along the track from by the pool was up on the tongue.
 //
 function respawnBehind(inst) {
-  const s = Track.along(inst.track, inst.deathX, inst.deathY)
+  const least = floorNear(inst.deathX, inst.deathY)?.id === Track.PASSAGE ? inst.track.drop : 0
+  const s = Math.max(least, Track.along(inst.track, inst.deathX, inst.deathY))
   const last = inst.comeback
   const back = last && s >= last.s ? Math.max(RESPAWN_LEAST, Math.min(RESPAWN_BACK, s - last.s)) : RESPAWN_BACK
-  const spot = comebackSpot(inst, s, Math.max(0, s - back))
+  const spot = comebackSpot(inst, s, Math.max(least, s - back), least)
   if (!spot) return
   inst.comeback = { s: spot.s }
   inst.safe = { id: spot.floor.id, x: Math.round(spot.x) }
@@ -3028,11 +3033,11 @@ function respawnBehind(inst) {
 }
 //
 // The first spot he may come back at `from` px along the track: back
-// along it toward the start (as far as RESPAWN_SEARCH px), else on toward
-// where he died (`s`).
+// along it toward the start (as far as RESPAWN_SEARCH px, no farther back
+// than `least` px along it), else on toward where he died (`s`).
 //
-function comebackSpot(inst, s, from) {
-  for (let d = 0; d <= RESPAWN_SEARCH && from - d >= 0; d += RESPAWN_STEP) {
+function comebackSpot(inst, s, from, least) {
+  for (let d = 0; d <= RESPAWN_SEARCH && from - d >= least; d += RESPAWN_STEP) {
     const spot = spotAlong(inst, from - d)
     if (spot) return spot
   }

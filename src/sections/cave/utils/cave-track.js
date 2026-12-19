@@ -9,17 +9,20 @@ import * as Layout from './cave-layout.js'
 // end — past the guarding stalk-eye, under the lake —, straight down the
 // shaft there onto the depths' floor (SHAFT_IN px left of the corridor's
 // end: where he comes down) and along that floor to its end, past the
-// stalk-eye over the pit (Layout.PIT). How far along it a
+// stalk-eye over the pit (Layout.PIT). `drop` is how far along it lies
+// where that fall off the tongue lands on the corridor's floor: a hero
+// killed on that floor comes back no farther back than there, never up on
+// the tongue (cave-level.js). How far along it a
 // point lies (along: its nearest point on the track, px from the start)
 // says how far into the level it is; pointAt gives the track's point that
 // far along.
 //
-const PASSAGE = 'passage'
+export const PASSAGE = 'passage'
 const SHAFT_IN = 60
 
 /**
  * Lays the level's track out (from the platforms' top lines).
- * @returns {{pts: Array<{x: number, y: number, s: number}>, length: number}} Track inst
+ * @returns {{pts: Array<{x: number, y: number, s: number}>, length: number, drop: number}} Track inst
  */
 export function create() {
   const hall = Layout.PLATFORMS.find(p => p.id === Layout.START_PLATFORM)
@@ -30,6 +33,7 @@ export function create() {
   const knots = [[Layout.ENTRY_X, Layout.topAt(hall, Layout.ENTRY_X)]]
   hall.top.forEach(([x, y]) => x > Layout.ENTRY_X && x < tip && !overLake(x) && knots.push([x, y]))
   knots.push([tip, Layout.topAt(hall, tip)], [tip, Layout.topAt(floor, tip)])
+  const landing = knots.length - 1
   floor.top.slice().reverse().forEach(([x, y]) => x < tip && x > floor.x1 && knots.push([x, y]))
   knots.push([floor.x1, Layout.topAt(floor, floor.x1)], [drop, Layout.topAt(depths, drop)])
   depths.top.forEach(([x, y]) => x > drop && knots.push([x, y]))
@@ -38,7 +42,7 @@ export function create() {
     const last = pts[pts.length - 1]
     pts.push({ x, y, s: last ? last.s + Math.hypot(x - last.x, y - last.y) : 0 })
   })
-  return { pts, length: pts[pts.length - 1].s }
+  return { pts, length: pts[pts.length - 1].s, drop: pts[landing].s }
 }
 
 /**

@@ -461,12 +461,27 @@ const FEAR = 4
 const STUNG = 2.5
 const STUNG_RUSH = 1.6
 //
-// The hero come down on its body (startle): it starts — stops dead, its
-// head flung up STARTLE_LIFT px and easing down — for STARTLE s, then
-// either turns on him (ANGRY s it goes for him, cave-eco.js) or runs from
-// where he came down, STARTLE_RUN px off at the least, and minds him not
-// while it runs (SHY s: his touch does not stop it fleeing).
+// The hero come down on its body (startle): it jerks at once (a twitch:
+// TWITCH — its body whipped up and down, ringing out over TWITCH.time s)
+// and holds still, its head flung up STARTLE_LIFT px and easing down, for
+// the time its temper gives (TEMPER: a timid newt a moment, a wary one
+// the best part of a second and more) — then turns on him (ANGRY s it
+// goes for him, cave-eco.js) or runs from where he came down, STARTLE_RUN
+// px off at the least, and minds him not while it runs (SHY s: his touch
+// does not stop it fleeing). Each newt has one temper for life, drawn when
+// it is made (TEMPER_ODDS: the shares of TEMPER's three): a timid newt
+// runs, a bold one turns on him straight off, a wary one freezes first and
+// may do either; `bite` is the odds it turns on him (the rest, it runs),
+// each newt's own pick inside them.
 //
+const TEMPER = { TIMID: 'timid', BOLD: 'bold', WARY: 'wary' }
+const TEMPER_ODDS = [[TEMPER.TIMID, 0.35], [TEMPER.BOLD, 0.35], [TEMPER.WARY, 0.3]]
+const REACT = {
+  [TEMPER.TIMID]: { freeze: [0.1, 0.2], bite: 0.1 },
+  [TEMPER.BOLD]: { freeze: [0.15, 0.3], bite: 0.9 },
+  [TEMPER.WARY]: { freeze: [0.8, 1.6], bite: 0.5 }
+}
+const TWITCH = { time: 0.4, hz: 11, lift: 7, decay: 7 }
 const STARTLE = 0.6
 const STARTLE_LIFT = 12
 const ANGRY = 6
@@ -790,6 +805,8 @@ export function create(cfg) {
     strikeAmp: 0,
     startleX: 0,
     startleBite: false,
+    temper: drawTemper(),
+    twitchT: Infinity,
     angryFor: 0,
     shyFor: 0,
     rival: null,
@@ -957,6 +974,7 @@ export function onUpdate(inst, dt, eco, seen) {
   else inst.den >= 0 ? burrow(inst, dt, eco, floor) : run(inst, dt, eco, floor)
   chew(inst, dt)
   strikeOn(inst, dt)
+  inst.twitchT += dt
   openJaw(inst, dt)
   moveBits(inst, dt, floor)
   if (inst.fall.on) return layFalling(inst)
@@ -1327,19 +1345,21 @@ export function scare(inst, fromX, eco, reach, runFrom = fromX) {
 }
 
 /**
- * The hero has come down on its body (see STARTLE): it starts, then turns
- * on him (`bite`) or runs.
+ * The hero has come down on its body (see STARTLE): it twitches at once
+ * and holds still, then — by its temper — turns on him or runs.
  * @param {Object} inst - Newt
  * @param {number} fromX - World X where he came down
- * @param {boolean} bite - It turns on him once over its start (else it runs)
+ * @param {boolean} canBite - He may be bitten (it may turn on him; else it runs)
  */
-export function startle(inst, fromX, bite) {
+export function startle(inst, fromX, canBite) {
   if (inst.den >= 0 || inst.coiled || inst.run >= 0 || inst.fall.on || inst.startleFor > 0) return
-  inst.startleFor = STARTLE
+  const react = REACT[inst.temper]
+  inst.startleFor = react.freeze[0] + Math.random() * (react.freeze[1] - react.freeze[0])
   inst.startleX = fromX
-  inst.startleBite = bite
+  inst.startleBite = canBite && Math.random() < react.bite
+  inst.twitchT = 0
   inst.goal = inst.x
-  inst.pause = STARTLE
+  inst.pause = inst.startleFor
   endFaceOff(inst)
 }
 
@@ -3446,7 +3466,7 @@ function onPast(inst, i, den, v, z, over, n) {
 //
 function lay(inst, floor, seen, dt = 0) {
   const head = SPINE - 1
-  const look = (inst.mouthful.left > 0 ? -CHEW_NOD * Math.sin(Math.PI * (1 - inst.mouthful.chewIn / CHEW_TIME)) : idleLook(inst) + inst.aimLift) + PULL_LIFT * inst.pull + STARTLE_LIFT * Math.max(0, inst.startleFor) / STARTLE + HISS_LIFT * inst.hissUp
+  const look = (inst.mouthful.left > 0 ? -CHEW_NOD * Math.sin(Math.PI * (1 - inst.mouthful.chewIn / CHEW_TIME)) : idleLook(inst) + inst.aimLift) + PULL_LIFT * inst.pull + STARTLE_LIFT * Math.min(1, Math.max(0, inst.startleFor) / STARTLE) + HISS_LIFT * inst.hissUp
   follow(inst)
   narrowAlong(inst)
   let mouth = null
@@ -3480,11 +3500,34 @@ function lay(inst, floor, seen, dt = 0) {
   drawBack(inst, dt)
   keepDrawn(inst)
   strikeAhead(inst)
+  twitchBody(inst)
   facing(inst)
   bodyMiddle(inst)
   const away = inst.den >= 0 || inst.run >= 0
   away && (inst.x = inst.xs[head])
   inst.y = inst.ys[head]
+}
+//
+// A temper for a newt just made (see TEMPER_ODDS).
+//
+function drawTemper() {
+  let left = Math.random()
+  for (const [temper, share] of TEMPER_ODDS) {
+    left -= share
+    if (left < 0) return temper
+  }
+  return TEMPER.WARY
+}
+//
+// The twitch of a newt the hero has come down on: its body whipped up and
+// down in a shuddering wave that dies away (TWITCH), its head more than
+// its tail. Drawn after the body is eased, as the strike is.
+//
+function twitchBody(inst) {
+  const t = inst.twitchT
+  if (t >= TWITCH.time || inst.den >= 0 || inst.run >= 0) return
+  const kick = Math.exp(-TWITCH.decay * t) * Math.sin(t * TWITCH.hz * TAU) * TWITCH.lift
+  for (let i = 0; i < SPINE; i++) inst.ys[i] -= kick * i / (SPINE - 1)
 }
 //
 // A strike's progress (see STRIKE): how far out it is now, 0 … 1 — flung

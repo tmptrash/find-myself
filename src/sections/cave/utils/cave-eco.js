@@ -228,12 +228,6 @@ const FIGHT_BLOOD = 7
 //
 const HERO_NEAR = 110
 //
-// The hero coming down on a newt's body startles it (Newt.startle): then
-// it turns on him BITE_BACK of the time (while he may be bitten), else it
-// runs; turned on him, it goes for him on its floor near or far (angry).
-//
-const BITE_BACK = 0.5
-//
 // The newts' pen's newt hears the hero running or jumping by its pen
 // (a step or a landing of his on its floor within PEN_HEAR px of the
 // pen's ends, or in it): for PEN_ALARM s after that it is called as by
@@ -775,7 +769,7 @@ export function bitten(inst, prey, x, y) {
  * The hero has come down on something: the ground shakes with it; a
  * hard landing throws the woodlice walking right by it on their backs,
  * and any landing makes those a little farther off curl up; a landing on
- * a newt's body startles it (see BITE_BACK).
+ * a newt's body startles it (Newt.startle).
  * @param {Object} inst - The world
  * @param {number} x - World X of his feet
  * @param {number} y - World Y of his feet
@@ -789,7 +783,7 @@ export function heroLanded(inst, x, y, on, air) {
   if (floor < 0) return
   for (let i = 0; i < inst.newts.length && inst.shown.blindNewt; i++) {
     const newt = inst.newts[i]
-    newt.live && newt.floor === floor && touchesHero(inst, newt) && Newt.startle(newt, x, huntsHero(inst) && Math.random() < BITE_BACK)
+    newt.live && newt.floor === floor && touchesHero(inst, newt) && Newt.startle(newt, x, huntsHero(inst))
   }
   for (let i = 0; i < inst.lice.length; i++) {
     const louse = inst.lice[i]

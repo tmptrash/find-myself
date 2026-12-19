@@ -293,12 +293,11 @@ const MENU_HINT_SHADOW_OFFSET = 1.5
 const MENU_HINT_GRAIN_SEED = 4411
 //
 // Restart confirm dialog (Enter on a playable level): Restart clears that
-// level's saved state and starts it from its first lesson — only once it
-// is chosen: the board opens with Cancel highlighted, so a second Enter
-// (or Space) just closes it and nothing saved is lost. Each level's
-// says so under its question in small letters (MENU_RESTART_NOTE: its own
-// level named); the cave's hangs on two of the cave's roots gone through
-// it (cave-dialog-root.js).
+// level's saved state and starts it from its first lesson. The board opens
+// with Restart highlighted (a second Enter or Space restarts). Each
+// level's says what is lost under its question in small letters
+// (MENU_RESTART_NOTE: its own level named); the cave's hangs on two of the
+// cave's roots gone through it (cave-dialog-root.js).
 //
 const MENU_RESTART_QUESTION = 'Restart current level?'
 const MENU_RESTART_NOTE = {
@@ -880,7 +879,9 @@ function isRepeatedKeyPress(inst, key) {
 //
 // "Yes" in the restart dialog: the selected level's saved state is cleared
 // (its completed mark stays) and it starts from its first lesson. Every
-// level after it is forgotten whole, so it is a "?" again until reached.
+// level after it is forgotten whole, so it is a "?" again until reached —
+// a level, not a cell with none yet (no section: saving under no name
+// threw, and "Restart" ended on the engine's error screen).
 //
 function restartLevel(inst) {
   const level = inst.levels[inst.selected]
@@ -891,7 +892,7 @@ function restartLevel(inst) {
   //
   level.section === 'forest' && (fresh.flowerSeen = true)
   set(level.section, fresh)
-  inst.levels.slice(level.index + 1).forEach(later => set(later.section, { completed: false }))
+  inst.levels.slice(level.index + 1).filter(later => later.section).forEach(later => set(later.section, { completed: false }))
   set('lastLesson', level.firstLesson)
   leaveForLevel(inst, level.section, level.firstLesson)
 }

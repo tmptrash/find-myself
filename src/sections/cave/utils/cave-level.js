@@ -3372,8 +3372,8 @@ function isRespawnGrace(inst) {
 }
 //
 // Saved safe platform if any (and still a dry spot on it: a save from
-// before the layout changed may lie off it or in the lake), else the
-// ledge under the roots' hole (where the forest's glimpse of the cave
+// before the layout changed may lie off it, in the lake or the pool), else
+// the ledge under the roots' hole (where the forest's glimpse of the cave
 // showed him land).
 //
 function startPose(inst) {
@@ -3382,7 +3382,7 @@ function startPose(inst) {
 function keptPose(inst) {
   const saved = inst.safe && Layout.PLATFORMS.find(p => p.id === inst.safe.id)
   const pose = saved && inst.safe.x >= saved.x1 && inst.safe.x <= saved.x2 ? Ground.standPoseOn(saved, inst.safe.x) : null
-  return pose && !Layout.isInLake(pose.x, pose.y) ? pose : null
+  return pose && !Layout.isInLake(pose.x, pose.y) && !inPool(saved, pose.x) ? pose : null
 }
 //
 // The safe moment of a hero the level starts with at a kept spot: a

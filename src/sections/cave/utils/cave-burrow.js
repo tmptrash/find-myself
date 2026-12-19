@@ -135,7 +135,7 @@ const LOOP_PIECES = 2
 // the slope left of the passage's pool (SLOPE: hole1.png), the
 // woodlice's tunnel from the crest under that pool (TUNNEL: hole2.png)
 // and the newts' burrow in the corridor (CORRIDOR: hole3.png, drawn
-// smaller: the slab under the corridor is thin there) — each a closed burrow on its own, `w` × `h` px,
+// smaller: the slab under the corridor is thin there) — each a closed burrow on its own,
 // ringed by its rim of earth: drawn `scale` world px a picture px, its
 // point `mouth` on its mouth (the floor's top there) — so the floor's top
 // runs across its end, cut open there as a mouth. Its hollow is read off
@@ -169,13 +169,16 @@ const LOOP_PIECES = 2
 // past it under the pit (pitBottom); a woodlouse on that floor right under
 // the eye gnaws it (pitFloorUnder). The painted way's right branch, a dead
 // end, is the picture's alone.
+// The tunnel's picture is drawn longer than painted (`run`: [from, to],
+// picture px — see artImage): its mouth lies so far up in the crest that the
+// painted tube ended short of the world's edge, in the soil under the pool.
 //
 const HOLE_ART = { alpha: 128, grid: 2, smooth: 4, step: 6 }
 const ARTS = {
-  PIT: { picture: 'pit', w: 1448, h: 1086, mouth: [190, 240], scale: 0.38, rim: 36, ledge: [820, 527], end: [880, 884], floor: null },
-  SLOPE: { picture: 'slope', w: 1122, h: 1402, mouth: [865, 190], scale: 0.38, rim: 26, ledge: null, end: [310, 1280], floor: [770, 600] },
-  TUNNEL: { picture: 'tunnel', w: 1086, h: 1448, mouth: [175, 425], scale: 0.38, rim: 24, ledge: null, end: [1020, 980], floor: [700, 1110] },
-  CORRIDOR: { picture: 'corridor', w: 1122, h: 1402, mouth: [712, 360], scale: 0.26, rim: 38, ledge: null, end: [250, 870], floor: [600, 620] }
+  PIT: { picture: 'pit', mouth: [190, 240], scale: 0.38, rim: 36, ledge: [820, 527], end: [880, 884], floor: null },
+  SLOPE: { picture: 'slope', mouth: [865, 190], scale: 0.38, rim: 26, ledge: null, end: [310, 1280], floor: [770, 600] },
+  TUNNEL: { picture: 'tunnel', mouth: [175, 425], scale: 0.38, rim: 24, ledge: null, end: [1820, 980], floor: [700, 1110], run: [600, 1000] },
+  CORRIDOR: { picture: 'corridor', mouth: [712, 360], scale: 0.26, rim: 38, ledge: null, end: [250, 870], floor: [600, 620] }
 }
 const LEDGE_OUT = 8
 const DROP_LIE = 6
@@ -338,6 +341,7 @@ const RGBA = 4
 const ALPHA_AT = 3
 let burrows = null
 const outlines = new Map()
+const longArt = new Map()
 const wormGraphs = new Map()
 
 /**
@@ -1119,7 +1123,35 @@ function artRect(hole, spec) {
   const x1 = hole.x - spec.mouth[0] * spec.scale
   const y1 = hole.y - spec.mouth[1] * spec.scale
   const ring = artOutline(spec).map(([px, py]) => ({ x: x1 + px * spec.scale, y: y1 + py * spec.scale }))
-  return { x1, y1, x2: x1 + spec.w * spec.scale, y2: y1 + spec.h * spec.scale, ring, spec }
+  const { width, height } = artImage(spec)
+  return { x1, y1, x2: x1 + width * spec.scale, y2: y1 + height * spec.scale, ring, spec }
+}
+//
+// A painted burrow's picture as it is drawn: its painting, or — with a
+// `run` [from, to] — the painting with that stretch of its tube laid in
+// twice more, once mirrored and once as it is, the tube's far end after
+// them: at each seam the same column of the painting meets itself, so the
+// tube runs on unbroken (made once a page a picture).
+//
+function artImage(spec) {
+  const src = Atlas.holePicture(spec.picture)
+  if (!spec.run) return src
+  if (longArt.has(spec)) return longArt.get(spec)
+  const [from, to] = spec.run
+  const stretch = to - from
+  const canvas = document.createElement('canvas')
+  canvas.width = to + stretch + src.width - from
+  canvas.height = src.height
+  const ctx = canvas.getContext('2d')
+  ctx.drawImage(src, 0, 0, to, src.height, 0, 0, to, src.height)
+  ctx.save()
+  ctx.translate(to + stretch, 0)
+  ctx.scale(-1, 1)
+  ctx.drawImage(src, from, 0, stretch, src.height, 0, 0, stretch, src.height)
+  ctx.restore()
+  ctx.drawImage(src, from, 0, src.width - from, src.height, to + stretch, 0, src.width - from, src.height)
+  longArt.set(spec, canvas)
+  return canvas
 }
 //
 // A point of a picture (picture px) in the world, its mouth on (x, y).
@@ -1397,7 +1429,7 @@ function rayHit(ring, x, y, dx, dy) {
 //
 function paintArt(ctx, dig) {
   const r = dig.art
-  ctx.drawImage(Atlas.holePicture(r.spec.picture), r.x1, r.y1, r.x2 - r.x1, r.y2 - r.y1)
+  ctx.drawImage(artImage(r.spec), r.x1, r.y1, r.x2 - r.x1, r.y2 - r.y1)
 }
 //
 // A painted burrow's hollow's outline (see ARTS), once a page a picture:
@@ -1405,7 +1437,7 @@ function paintArt(ctx, dig) {
 //
 function artOutline(spec) {
   if (outlines.has(spec)) return outlines.get(spec)
-  const src = Atlas.holePicture(spec.picture)
+  const src = artImage(spec)
   const g = HOLE_ART.grid
   const w = Math.floor(src.width / g)
   const h = Math.floor(src.height / g)

@@ -14,6 +14,12 @@ import * as Platform from './cave-platform.js'
 // WALK_MAX_SLOPE, so a step up a stone's edge is a quick climb, not a
 // jolt. It reaches only EDGE_REACH px past the art's ends: off a
 // platform's edge with his inner foot no longer over it, he falls.
+// On a platform's steep stretch (its `closeFeet`: from x1 to x2) the
+// support under his feet narrows as the ground steepens past
+// WALK_MAX_SLOPE — by STEEP_NARROW px of half width per unit of slope (read
+// STEEP_SPAN px either side), down to STEEP_HALF_W —: held on the highest
+// point WALK_HALF_W away up a steep climb, he stood well over the soil
+// drawn under him.
 //
 const WALK_HALF_W = 9
 const WALK_SMOOTH = 5
@@ -25,6 +31,9 @@ const EDGE_REACH = 6
 //
 const WALK_MAX_SLOPE = 0.6
 const WALK_SINK_MAX = 1
+const STEEP_HALF_W = 3
+const STEEP_SPAN = 12
+const STEEP_NARROW = 12
 //
 // A falling hero is caught only with at least this much of him over the
 // platform: his centre at most CATCH_OVERHANG px past a line's end.
@@ -236,7 +245,7 @@ function lineOf(p) {
   clipToSpan(raw, p)
   trimEnds(raw.tops)
   bridgeGaps(raw.tops)
-  const walk = walkLine(raw.tops)
+  const walk = walkLine(raw.tops, c => halfUnder(p, raw, c))
   const first = raw.tops.findIndex(y => !Number.isNaN(y))
   const last = raw.tops.findLastIndex(y => !Number.isNaN(y))
   const line = { x0: raw.x0, raw: raw.tops, x1: raw.x0 + first, x2: raw.x0 + last, walkX0: raw.x0 - WALK_HALF_W, walk }
@@ -344,17 +353,19 @@ function bridgeGaps(tops) {
   }
 }
 //
-// The walking line over the raw one: the highest point within WALK_HALF_W
+// The walking line over the raw one: the highest point within the support's
+// half width (halfAt: WALK_HALF_W but on a steep stretch, see the header)
 // either side, then evened over WALK_SMOOTH either side and its slope
 // limited — but never more than WALK_SINK_MAX px under the highest point
 // under his feet (so it never sinks into the ground before a drop, the
 // lake's bank); nothing farther than EDGE_REACH past the art's ends.
 //
-function walkLine(tops) {
+function walkLine(tops, halfAt) {
   const n = tops.length + WALK_HALF_W * 2
   const high = new Float32Array(n).fill(NaN)
   for (let c = 0; c < n; c++) {
-    for (let d = -WALK_HALF_W; d <= WALK_HALF_W; d++) {
+    const half = halfAt(c - WALK_HALF_W)
+    for (let d = -half; d <= half; d++) {
       const y = tops[c - WALK_HALF_W + d]
       if (y === undefined || Number.isNaN(y)) continue
       high[c] = Number.isNaN(high[c]) ? y : Math.min(high[c], y)
@@ -377,6 +388,17 @@ function walkLine(tops) {
   walk.forEach((y, c) => Number.isNaN(y) || (walk[c] = Math.min(y, high[c] + WALK_SINK_MAX)))
   clipToReach(walk, tops)
   return walk
+}
+//
+// The half width of the support under his feet at a platform's raw column c
+// (see the header's steep stretch).
+//
+function halfUnder(p, raw, c) {
+  const x = raw.x0 + c
+  if (!p.closeFeet || x < p.closeFeet.x1 || x > p.closeFeet.x2) return WALK_HALF_W
+  const rise = Math.abs(raw.tops[c + STEEP_SPAN] - raw.tops[c - STEEP_SPAN]) / (STEEP_SPAN * 2)
+  if (!(rise > WALK_MAX_SLOPE)) return WALK_HALF_W
+  return Math.max(STEEP_HALF_W, Math.round(WALK_HALF_W - (rise - WALK_MAX_SLOPE) * STEEP_NARROW))
 }
 //
 // The walking line only over the art and EDGE_REACH px past it (walk

@@ -59,7 +59,7 @@ const DRIP_SOURCES = [
   { x: 1800, y: LAKE_Y, period: 6.2, pitch: 470, plop: true },
   { x: 900, y: Layout.grownY(1460), period: 2.9, pitch: 1500 },
   { x: 2000, y: Layout.grownY(1500), period: 5.1, pitch: 2100 },
-  { x: 3400, y: 1250, period: 4.7, pitch: 1900 }
+  { x: 3400, y: 1100, period: 4.7, pitch: 1900 }
 ]
 //
 // A drop seen falling (cave-drip.js) hitting the floor: a drip's pitch.

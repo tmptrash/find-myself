@@ -237,7 +237,7 @@ const PLACEMENT_MAX_ATTEMPTS = 80
 /**
  * Waits for the forest pictures the background paints (trees, hedges,
  * plants, ground and buried stones, mushrooms; once per page). Call before
- * generateMenuBackgroundCanvas().
+ * generateMenuBackgroundLayers().
  * @returns {Promise<void>}
  */
 export async function loadMenuBackgroundArt() {
@@ -246,9 +246,9 @@ export async function loadMenuBackgroundArt() {
 
 /**
  * Recomputes every resolution-derived layout value from the live kaplay
- * viewport. Must be called before generateMenuBackgroundCanvas() (and before
+ * viewport. Must be called before generateMenuBackgroundLayers() (and before
  * any caller reads the MENU_BG_* exports) whenever the canvas/window size is
- * known — `ready` and `menu` both call this first, mirroring Forest's
+ * known — `ready` calls this first, mirroring Forest's
  * recomputeForestScreenLayout() pattern. Side decoration (tree clusters, rocks,
  * mushrooms) keeps its fixed pixel margin from each edge, so the clusters sit
  * closer together on a smaller window and farther apart on a larger one; the
@@ -272,32 +272,13 @@ export function recomputeMenuBgLayout(width, height) {
 }
 
 /**
- * Generates the procedural ready/menu background image and returns the
- * canvas. Caller is expected to pass the canvas straight to
- * `k.loadSprite(name, canvas)`.
- *
- * @param {string} [bgFillHex] - Sky/underground fill colour; pass the
- *   calling scene's backdrop hex so the plain bands above and below the
- *   composition blend into the scene background (no top/bottom strips)
- * @param {Object} [opts] - As generateMenuBackgroundLayers()
- * @returns {HTMLCanvasElement}
- */
-export function generateMenuBackgroundCanvas(bgFillHex = DEFAULT_BG_FILL_HEX, opts = {}) {
-  const { back, front } = generateMenuBackgroundLayers(bgFillHex, opts)
-  back.getContext('2d').drawImage(front, 0, 0)
-  front.width = 0
-  front.height = 0
-  return back
-}
-
-/**
  * Generates the procedural ready/menu background in two canvases split at
  * the front row of trees: everything behind it (sky, moon, the far rows,
  * the soil and its buried stones), and the front plane on its own
  * transparent canvas (the front row, the ground rim and the decor standing
  * on it), so a scene can grade the two apart.
  *
- * @param {string} [bgFillHex] - Sky/underground fill colour (as generateMenuBackgroundCanvas())
+ * @param {string} [bgFillHex] - Sky/underground fill colour
  * @param {Object} [opts]
  * @param {boolean} [opts.skipMoon=false] - Leave the moon out
  * @param {boolean} [opts.clearSky=false] - Leave the sky transparent (the caller draws the sky,

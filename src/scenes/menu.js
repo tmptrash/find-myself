@@ -12,7 +12,6 @@ import { bindPointerActivate } from '../utils/pointer-activate.js'
 import * as NoMouse from '../utils/no-mouse.js'
 import { unloadSprite } from '../utils/sprite-unload.js'
 import { registerEngineTeardown, unregisterEngineTeardown } from '../utils/engine-teardown.js'
-import { generateMenuBackgroundCanvas, recomputeMenuBgLayout, loadMenuBackgroundArt } from '../utils/menu-bg-generator.js'
 import { generateForestMenuBackdrop, forestMenuLayout, loadForestMenuBackdropArt } from '../sections/forest/utils/forest-menu-bg.js'
 import * as Clouds from '../sections/forest/utils/forest-clouds.js'
 import * as ChainBuoy from '../sections/forest/utils/forest-chain-buoy.js'
@@ -50,14 +49,13 @@ import { settledWithin, FONT_WAIT_MS } from '../utils/settled-within.js'
 // one over another, a level's cell in each —, the hero standing in the
 // chosen one as the cursor. A level the player can enter shows the
 // backdrop through its cell; one hidden until reached, and one not made
-// yet, a "?" in it (it cannot be entered). Each level owns a backdrop — a
-// level hidden until reached a black one of drifting "?" glyphs, one not
-// made yet the darkened night forest —: on a switch the old one fades
-// out, then the selected one fades in.
+// yet, drifting "?" glyphs (it cannot be entered). Each level owns a
+// backdrop — a level hidden until reached or not made yet a black one of
+// drifting "?" glyphs —: on a switch the old one fades out, then the
+// selected one fades in.
 //
 const BACKDROP_FOREST = 'forest'
 const BACKDROP_CAVE = 'cave'
-const BACKDROP_NIGHT = 'night'
 const BACKDROP_MYSTERY = 'mystery'
 const CAVE_SECTION = 'cave'
 const FOREST_LESSON_PREFIX = 'lesson-forest.'
@@ -80,8 +78,8 @@ const LEVELS = [
     lessonPrefix: CAVE_LESSON_PREFIX,
     firstLesson: CAVE_FIRST_LESSON
   },
-  { section: null, backdrop: BACKDROP_NIGHT },
-  { section: null, backdrop: BACKDROP_NIGHT }
+  { section: null, backdrop: BACKDROP_MYSTERY },
+  { section: null, backdrop: BACKDROP_MYSTERY }
 ]
 //
 // Layout. The texts are laid out in design px at MENU_REF_HEIGHT, scaled
@@ -151,23 +149,15 @@ const BG_FADE_OUT_TIME = 0.35
 const BG_FADE_IN_TIME = 0.5
 const MENU_FADE_EPS = 0.01
 //
-// Night backdrop for the levels without their own picture: the darkened
-// menu-bg forest blended over the scene base colour, baked once per k.
-//
-const MENU_NIGHT_SPRITE = 'menu-night-bg'
-//
 // The menu's screen-sized bakes are kept between visits (MENU_BAKE_SCOPE,
-// bake-cache.js), named by the screen's size: the night picture, the
-// forest's layers (with their places), the cave's tiles and roots
+// bake-cache.js), named by the screen's size: the forest's layers (with their places), the cave's tiles and roots
 // (cave-menu-bg.js). Its cave is the cave level's world: what of that is
 // kept with the level (Layout.BAKE_SCOPE: the back wall's picture, the
 // soil's mask, the plants…) it takes from there, and keeps there what it
 // bakes of it first.
 //
 const MENU_BAKE_SCOPE = 'menu'
-const NIGHT_BAKE = 'night'
 const FOREST_BAKE = 'forest'
-const MENU_NIGHT_ALPHA = 0.35
 //
 // Full-screen sprites live in a texture atlas: linear sampling at the very
 // edge rows pulls in neighbour texels. Drawing overscanned by one pixel
@@ -373,7 +363,6 @@ export function sceneMenu(k) {
     //
     // Native-resolution engine: every layout value comes from the live window.
     //
-    recomputeMenuBgLayout(k.width(), k.height())
     endHeardMenu()
     if (k.transitionCleanup) {
       try { k.transitionCleanup() } catch (_) { /* stale cleanup */ }
@@ -432,7 +421,7 @@ export function sceneMenu(k) {
       teardown: null,
       entered: false,
       sceneReady: false,
-      bgOpacity: { [BACKDROP_FOREST]: 0, [BACKDROP_CAVE]: 0, [BACKDROP_NIGHT]: 0, [BACKDROP_MYSTERY]: 0 },
+      bgOpacity: { [BACKDROP_FOREST]: 0, [BACKDROP_CAVE]: 0, [BACKDROP_MYSTERY]: 0 },
       caveBg: CaveMenuBg.create({ k, width: k.width(), height: k.height(), bakeScope: MENU_BAKE_SCOPE, onSplash: (strength, near) => CaveSound.playFishSplash(caveSound, strength, near), onSnap: near => CaveSound.playSnap(caveSound, near), onSnapUnder: near => CaveSound.playSnapUnder(caveSound, near), onBubble: (r, near) => CaveSound.playBubble(caveSound, r, near), onCrunch: (near, strength, time) => CaveSound.playCrunch(caveSound, near, strength, time), onGrip: near => CaveSound.playGrip(caveSound, near) }),
       mysteryBg: QuestionDrift.create({
         k,
@@ -504,7 +493,7 @@ export function sceneMenu(k) {
 
 /**
  * Bakes the menu's heavy static assets ahead of time on the given live
- * Kaplay instance — the backdrops (night, forest, cave) for the current
+ * Kaplay instance — the backdrops (forest, cave) for the current
  * window size, the hero cursor and the baked texts — loading their
  * pictures first. Started while the ready screen shows (in the
  * background) or under the loader on the way to the menu; asked again
@@ -533,14 +522,14 @@ export function prewarmMenuAssets(k) {
  * @returns {Promise<Array>} Resolves once all of them are in
  */
 export function loadMenuArt(k) {
-  const loads = menuArtLoads.get(k) ?? Promise.all([loadForestMenuBackdropArt(), loadMenuBackgroundArt(), Clouds.loadForestClouds(), ConfirmDialog.loadConfirmDialogArt(), loadMenuForestLife(k), CaveAtlas.load(), MenuFrame.load(k)])
+  const loads = menuArtLoads.get(k) ?? Promise.all([loadForestMenuBackdropArt(), Clouds.loadForestClouds(), ConfirmDialog.loadConfirmDialogArt(), loadMenuForestLife(k), CaveAtlas.load(), MenuFrame.load(k)])
   menuArtLoads.set(k, loads)
   return loads
 }
 
 /**
  * Frees the menu's screen-sized backdrops once a level is running (the
- * night picture, the forest layers, the cave picture: the level never
+ * forest layers, the cave picture: the level never
  * draws them, yet their textures stayed on the GPU and their canvases in
  * memory all through it). The menu is no longer prewarmed after this:
  * going back to it paints and loads them again under the loader
@@ -548,10 +537,6 @@ export function loadMenuArt(k) {
  * @param {Object} k - Kaplay inst
  */
 export function releaseMenuAssets(k) {
-  unloadSprite(k, MENU_NIGHT_SPRITE)
-  menuNightBakedFor.delete(k)
-  menuNightCanvasCache.forEach(freeCanvas)
-  menuNightCanvasCache.clear()
   menuForestPiecesByK.get(k)?.forEach(piece => unloadSprite(k, piece.sprite))
   menuForestPiecesByK.delete(k)
   menuForestBackdropCache.forEach(layers => layers.forEach(layer => freeCanvas(layer.canvas)))
@@ -1083,22 +1068,12 @@ function updateMenuCaveSound(inst, shown, dt) {
   inst.caveVolume > 0 && CaveSound.onUpdate(inst.caveSound, dt, MENU_CAVE_EAR)
 }
 //
-// Night picture under the forest, cave and "?" ones (a switch fades the old
-// one out, then the new one in): the night and "?" ones with their own
-// opacity, the forest and the cave whole — every part at once — under the
-// veil (drawBackdropVeil).
+// The forest, cave and "?" backdrops (a switch fades the old one out, then
+// the new one in): the "?" one with its own opacity, the forest and the
+// cave whole — every part at once — under the veil (drawBackdropVeil).
 //
 function drawBackdrops(inst) {
   if (!backdropShown(inst)) return
-  const { k } = inst
-  const night = inst.bgOpacity[BACKDROP_NIGHT]
-  night > MENU_FADE_EPS && k.drawSprite({
-    sprite: MENU_NIGHT_SPRITE,
-    pos: k.vec2(-MENU_BG_EDGE_OVERSCAN, -MENU_BG_EDGE_OVERSCAN),
-    width: k.width() + MENU_BG_EDGE_OVERSCAN * 2,
-    height: k.height() + MENU_BG_EDGE_OVERSCAN * 2,
-    opacity: night
-  })
   const forest = inst.bgOpacity[BACKDROP_FOREST]
   forest > MENU_FADE_EPS && drawForestBackdrop(inst)
   inst.bgOpacity[BACKDROP_CAVE] > MENU_FADE_EPS && CaveMenuBg.onDraw(inst.caveBg)
@@ -1352,11 +1327,10 @@ function stopMenuMusic(music) {
   })
 }
 //
-// Every bake the scene draws: night backdrop, forest layers, hero cursor
-// frames and the texts — each a no-op once loaded on this k.
+// Every bake the scene draws: forest layers, hero cursor frames and the
+// texts — each a no-op once loaded on this k.
 //
 function loadMenuAssets(k) {
-  buildMenuNightSprite(k)
   loadMenuForestLayerSprites(k)
   Hero.loadHeroSprites(k)
   loadMenuTextSprites(k)
@@ -1653,27 +1627,6 @@ function menuHeroInBudSpace(inst) {
   return pos ? { x: pos.x / inst.forestLayout.scale, y: pos.y / inst.forestLayout.scale } : null
 }
 //
-// Night backdrop: scene base colour plus the darkened menu-bg forest, baked
-// once per live k; the composed canvas is cached per size.
-//
-const menuNightBakedFor = new WeakSet()
-const menuNightCanvasCache = new Map()
-function buildMenuNightSprite(k) {
-  if (menuNightBakedFor.has(k)) return
-  menuNightBakedFor.add(k)
-  const cacheKey = `${k.width()}x${k.height()}`
-  const canvas = menuNightCanvasCache.get(cacheKey) ?? BakeCache.image(MENU_BAKE_SCOPE, `${NIGHT_BAKE}-${cacheKey}`) ?? keptNight(composeMenuNightCanvas(k.width(), k.height()), cacheKey)
-  menuNightCanvasCache.set(cacheKey, canvas)
-  k.loadSprite(MENU_NIGHT_SPRITE, canvas)
-}
-//
-// The night picture as baked, kept for the next visit (see MENU_BAKE_SCOPE).
-//
-function keptNight(canvas, cacheKey) {
-  BakeCache.keepImage(MENU_BAKE_SCOPE, `${NIGHT_BAKE}-${cacheKey}`, canvas)
-  return canvas
-}
-//
 // The menu's bakes (see MENU_BAKE_SCOPE) settled: what of the cave's world
 // it baked kept with the level's, all of it written, and what was read
 // from either store and not taken let go.
@@ -1684,20 +1637,6 @@ function settleMenuBakes() {
   BakeCache.release(CaveLayout.BAKE_SCOPE)
   BakeCache.save(MENU_BAKE_SCOPE)
   BakeCache.save(CaveLayout.BAKE_SCOPE)
-}
-function composeMenuNightCanvas(width, height) {
-  const canvas = document.createElement('canvas')
-  canvas.width = width
-  canvas.height = height
-  const ctx = canvas.getContext('2d')
-  ctx.fillStyle = CFG.visual.colors.ready.background
-  ctx.fillRect(0, 0, width, height)
-  const picture = generateMenuBackgroundCanvas(CFG.visual.colors.ready.background)
-  ctx.globalAlpha = MENU_NIGHT_ALPHA
-  ctx.drawImage(picture, 0, 0)
-  picture.width = 0
-  picture.height = 0
-  return canvas
 }
 //
 // The menu's bakes under way are done (or failed): asked again, they run
@@ -1714,8 +1653,6 @@ function forgetPrewarm(k, promise) {
 async function bakeMenuAssets(k, size) {
   await Promise.all([loadMenuArt(k), BakeCache.open(MENU_BAKE_SCOPE), BakeCache.open(CaveLayout.BAKE_SCOPE)])
   if (!k.canvas.isConnected) return
-  recomputeMenuBgLayout(k.width(), k.height())
-  buildMenuNightSprite(k)
   await BootLoader.yieldForGpu(MENU_PREWARM_YIELD_FRAMES)
   if (!k.canvas.isConnected) return
   loadMenuForestLayerSprites(k)

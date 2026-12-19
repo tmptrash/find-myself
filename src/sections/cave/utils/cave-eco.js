@@ -155,14 +155,14 @@ const WORM_REACH = 44
 // back and coming up, the woodlouse lying where it lies, shaking:
 // newt.tear) till the piece tears off (Woodlouse.bitten) — held in its jaws and chewed; each
 // worth its share of the woodlouse's energy. A ball in a newt's way it
-// pushes on with its nose (NUDGE px ahead of it, NUDGE_UP px up or down
+// pushes on with its nose (its snout's tip SNOUT_BACK px behind its nose's place, so the ball lies against the drawn tip, NUDGE_UP px up or down
 // of it — Woodlouse.nudge), its head dipping to it from DIP_AHEAD px off;
 // its nose up to a ball's radius into the ball still pushes it (a
 // running newt's long steps carried its nose through) — or, as it first
 // comes up to one lying still (slower than BALL_STILL px/s), now and then
 // (CLIMB_CHANCE) it goes over it instead (Newt.climbOver: the ball held
 // still under it meanwhile). A newt's body, lying or standing, is in the
-// balls' way (NEWT_R px round its spine: ballsOffNewts): one rolling into
+// balls' way (as thick as it is drawn, round its body: ballsOffNewts): one rolling into
 // it stops against it, none rolls through it. A woodlouse lying
 // in a newt's burrow (a ball rolled in, or one that walked in) is left
 // be: a newt eats only out in the cave. Nothing else gives a newt energy.
@@ -192,12 +192,11 @@ const FLIP_HEAR = 1000
 //
 const LOUSE_SEEN = 400
 const LOUSE_SPURN = 12
-const NUDGE = 4
+const SNOUT_BACK = 4
 const NUDGE_UP = 36
 const DIP_AHEAD = 70
 const BALL_STILL = 20
 const CLIMB_CHANCE = 0.4
-const NEWT_R = 9
 const REACH_UP = 26
 const TOUCH = 34
 const NOSE_TOUCH = 8
@@ -227,12 +226,6 @@ const FIGHT_BLOOD = 7
 // head): it knows of him, still or not (heroNear).
 //
 const HERO_NEAR = 110
-//
-// The hero coming down on a newt's body startles it (Newt.startle): then
-// it turns on him BITE_BACK of the time (while he may be bitten), else it
-// runs; turned on him, it goes for him on its floor near or far (angry).
-//
-const BITE_BACK = 0.5
 //
 // The newts' pen's newt hears the hero running or jumping by its pen
 // (a step or a landing of his on its floor within PEN_HEAR px of the
@@ -439,6 +432,7 @@ export function create(cfg) {
     hero: { live: false, x: 0, y: 0, feet: 0, vx: 0, grounded: false, floor: -1, ride: null, prey: false, carried: false },
     beast: { live: false, x: 0, y: 0 },
     view: { left: 0, top: 0, right: 0, bottom: 0 },
+    bodyPoint: { x: 0, y: 0, r: 0 },
     told: { threat: false, threatX: 0, threatD: 0, foodX: NaN, danger: false, dangerX: 0, rival: null, prey: null, preyKind: null, easy: false, preyX: 0, preyY: 0, touch: false, contact: false, quiet: false, want: 0, call: false, callX: 0, flipX: NaN },
     felt: { x: 0, y: 0, power: 0, src: 0 },
     spot: { x: 0, y: 0 },
@@ -588,15 +582,19 @@ export function onDrawRay(inst, view) {
 /**
  * Draws the newts in sight — behind the hero and the plants (the level
  * lays them so) — but the one biting him (onDrawBiter): each newt, its
- * stripe, the runners and the woodlice's pieces in their jaws.
+ * stripe, the runners and the woodlice's pieces in their jaws. Called
+ * twice: once for those out in the open (the level lays them behind the
+ * soil, so what dips under the ground line is hidden) and once for those
+ * in a burrow (over the soil, in whose picture the bore is painted).
  * @param {Object} inst - The world
  * @param {{left: number, top: number, right: number, bottom: number}} view - World rect in sight
+ * @param {boolean} burrowed - Draw the newts in a burrow (else those out in the open)
  */
-export function onDrawNewts(inst, view) {
+export function onDrawNewts(inst, view, burrowed) {
   if (!inst.parts) return
   const started = performance.now()
-  for (let i = 0; i < inst.newts.length && inst.shown.blindNewt; i++) inst.newts[i] === inst.biter || drawNewt(inst, inst.newts[i], view)
-  drawHeldPrey(inst)
+  for (let i = 0; i < inst.newts.length && inst.shown.blindNewt; i++) inst.newts[i] === inst.biter || (inst.newts[i].den >= 0) !== burrowed || drawNewt(inst, inst.newts[i], view)
+  drawHeldPrey(inst, burrowed)
   inst.stats.newtsMs += (performance.now() - started - inst.stats.newtsMs) * PERF_EASE
 }
 
@@ -771,7 +769,7 @@ export function bitten(inst, prey, x, y) {
  * The hero has come down on something: the ground shakes with it; a
  * hard landing throws the woodlice walking right by it on their backs,
  * and any landing makes those a little farther off curl up; a landing on
- * a newt's body startles it (see BITE_BACK).
+ * a newt's body startles it (Newt.startle).
  * @param {Object} inst - The world
  * @param {number} x - World X of his feet
  * @param {number} y - World Y of his feet
@@ -785,7 +783,7 @@ export function heroLanded(inst, x, y, on, air) {
   if (floor < 0) return
   for (let i = 0; i < inst.newts.length && inst.shown.blindNewt; i++) {
     const newt = inst.newts[i]
-    newt.live && newt.floor === floor && touchesHero(inst, newt) && Newt.startle(newt, x, huntsHero(inst) && Math.random() < BITE_BACK)
+    newt.live && newt.floor === floor && touchesHero(inst, newt) && Newt.startle(newt, x, huntsHero(inst))
   }
   for (let i = 0; i < inst.lice.length; i++) {
     const louse = inst.lice[i]
@@ -2484,7 +2482,7 @@ function hearsFlip(newt, louse) {
   return louse.floor === newt.floor && Math.abs(louse.x - newt.x) <= FLIP_HEAR
 }
 //
-// The balls lying in a newt's way are pushed on by its nose (see NUDGE):
+// The balls lying in a newt's way are pushed on by its nose (see SNOUT_BACK):
 // its head dips to one as it comes up to it — not by a newt the layers
 // panel hides.
 //
@@ -2493,7 +2491,7 @@ function nudgeBalls(inst, newt) {
   over && (Woodlouse.isBall(over) && inst.shown.louse ? (over.vx = 0) : Newt.climbOver(newt, null, 0))
   if (newt.speed <= 0 || !inst.shown.louse || !inst.shown.blindNewt) return
   const nose = Newt.noseOf(newt)
-  const front = nose.x + newt.dir * NUDGE
+  const front = nose.x - newt.dir * SNOUT_BACK
   for (let i = 0; i < inst.lice.length; i++) {
     const louse = inst.lice[i]
     const gap = (louse.x - front) * newt.dir
@@ -2503,7 +2501,14 @@ function nudgeBalls(inst, newt) {
       continue
     }
     Newt.dipAt(newt, louse.x, louse.y)
-    gap < Woodlouse.BALL_R && Math.abs(louse.y - nose.y) < NUDGE_UP && Woodlouse.nudge(louse, front, newt.dir, newt.speed)
+    //
+    // The ball lies against the snout's tip as a circle does: its centre
+    // sqrt(R² - dy²) px ahead of the tip, dy being how far the tip lies
+    // over or under the ball's middle (R ahead only when level with it).
+    //
+    const up = Math.min(Math.abs(louse.y - nose.y), Woodlouse.BALL_R)
+    const reach = Math.sqrt(Woodlouse.BALL_R * Woodlouse.BALL_R - up * up)
+    gap < reach && Math.abs(louse.y - nose.y) < NUDGE_UP && Woodlouse.nudge(louse, front - newt.dir * (Woodlouse.BALL_R - reach), newt.dir, newt.speed)
   }
 }
 //
@@ -2518,9 +2523,11 @@ function goesOver(newt, louse) {
   return newt.climbs
 }
 //
-// A newt's body in the balls' way (NEWT_R px round every TOUCH_EVERY-th
-// point of its spine out on a floor — lying or standing, all of it out or
-// its tail out of a burrow's mouth): a ball come
+// A newt's body in the balls' way (as thick as it is drawn there, round
+// the middle of its body at every TOUCH_EVERY-th point of its spine out on
+// a floor — lying or standing, all of it out or its tail out of a burrow's
+// mouth: a thin tail is touched where it is, not a thick body's width
+// off it): a ball come
 // into it is put back out on its own side, along the ground (as balls
 // part: partBalls) — rolling into it, it stops there, giving back
 // BALL_BOUNCE of a hard knock, and lies against it. Not the ball a newt
@@ -2532,21 +2539,22 @@ function ballsOffNewts(inst) {
   for (let i = 0; i < inst.lice.length; i++) {
     const louse = inst.lice[i]
     if (!Woodlouse.isBall(louse)) continue
-    for (let j = 0; j < inst.newts.length; j++) offNewt(inst.newts[j], louse)
+    for (let j = 0; j < inst.newts.length; j++) offNewt(inst, inst.newts[j], louse)
   }
 }
-function offNewt(newt, louse) {
+function offNewt(inst, newt, louse) {
   if (!newt.live || newt.run >= 0 || newt.floor !== louse.floor || Newt.climbing(newt) === louse) return
-  const reach = Woodlouse.BALL_R + NEWT_R
   let side = 0
   let to = louse.x
   for (let i = 0; i < newt.xs.length; i += TOUCH_EVERY) {
-    if (newt.pden[i] >= 0) continue
-    const dx = louse.x - newt.xs[i]
-    const dy = louse.y - newt.ys[i]
+    const body = Newt.bodyPointAt(newt, i, inst.bodyPoint)
+    if (!body) continue
+    const reach = Woodlouse.BALL_R + body.r
+    const dx = louse.x - body.x
+    const dy = louse.y - body.y
     if (dx * dx + dy * dy >= reach * reach) continue
     side ||= Math.sign(dx) || 1
-    const x = newt.xs[i] + side * Math.sqrt(reach * reach - dy * dy)
+    const x = body.x + side * Math.sqrt(reach * reach - dy * dy)
     to = side > 0 ? Math.max(to, x) : Math.min(to, x)
   }
   if (!side) return
@@ -2591,9 +2599,9 @@ function chaseRunner(inst, newt) {
 // sticking out of the mouth, less of it at every chew (down to
 // PIECE_LEAST of it).
 //
-function drawHeldPrey(inst) {
+function drawHeldPrey(inst, burrowed) {
   for (let i = 0; i < inst.newts.length; i++) {
-    const hold = inst.shown.blindNewt ? Newt.holding(inst.newts[i]) : null
+    const hold = inst.shown.blindNewt && (inst.newts[i].den >= 0) === burrowed ? Newt.holding(inst.newts[i]) : null
     if (!hold) continue
     if (hold.held.xs) {
       Woodlouse.drawPiece(inst.k, inst.parts, hold.held, hold.x, hold.y, hold.angle, PIECE_LEAST + (1 - PIECE_LEAST) * hold.left)

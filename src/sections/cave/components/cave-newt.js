@@ -183,6 +183,13 @@ const TRAIL_STEP = 2
 const TRAIL_MOST = 140
 const TURN = { a: 18, b: 14 }
 const TURN_PACE = 1.2
+//
+// A way back shorter than TURN_FAR px is turned along by a swing, not an
+// arc (swingFits): its body would not have come round before it stood
+// still; the swing needs SWING_PAD px more room than its body takes.
+//
+const TURN_FAR = LENGTH + TURN.a * 2
+const SWING_PAD = 12
 const TURN_RUSH = 260
 const TURN_GAP = 50
 const FAR_LIFT = 0.2
@@ -454,12 +461,27 @@ const FEAR = 4
 const STUNG = 2.5
 const STUNG_RUSH = 1.6
 //
-// The hero come down on its body (startle): it starts — stops dead, its
-// head flung up STARTLE_LIFT px and easing down — for STARTLE s, then
-// either turns on him (ANGRY s it goes for him, cave-eco.js) or runs from
-// where he came down, STARTLE_RUN px off at the least, and minds him not
-// while it runs (SHY s: his touch does not stop it fleeing).
+// The hero come down on its body (startle): it jerks at once (a twitch:
+// TWITCH — its body whipped up and down, ringing out over TWITCH.time s)
+// and holds still, its head flung up STARTLE_LIFT px and easing down, for
+// the time its temper gives (TEMPER: a timid newt a moment, a wary one
+// the best part of a second and more) — then turns on him (ANGRY s it
+// goes for him, cave-eco.js) or runs from where he came down, STARTLE_RUN
+// px off at the least, and minds him not while it runs (SHY s: his touch
+// does not stop it fleeing). Each newt has one temper for life, drawn when
+// it is made (TEMPER_ODDS: the shares of TEMPER's three): a timid newt
+// runs, a bold one turns on him straight off, a wary one freezes first and
+// may do either; `bite` is the odds it turns on him (the rest, it runs),
+// each newt's own pick inside them.
 //
+const TEMPER = { TIMID: 'timid', BOLD: 'bold', WARY: 'wary' }
+const TEMPER_ODDS = [[TEMPER.TIMID, 0.35], [TEMPER.BOLD, 0.35], [TEMPER.WARY, 0.3]]
+const REACT = {
+  [TEMPER.TIMID]: { freeze: [0.1, 0.2], bite: 0.1 },
+  [TEMPER.BOLD]: { freeze: [0.15, 0.3], bite: 0.9 },
+  [TEMPER.WARY]: { freeze: [0.8, 1.6], bite: 0.5 }
+}
+const TWITCH = { time: 0.4, hz: 11, lift: 7, decay: 7 }
 const STARTLE = 0.6
 const STARTLE_LIFT = 12
 const ANGRY = 6
@@ -492,6 +514,15 @@ const HISS_EASE = 6
 const HISS_EVERY = 0.9
 const HISS_EVERY_RANGE = 0.6
 const HISS_JOIN = 0.5
+//
+// Each hiss is a strike (strikeAhead): its head and forebody thrown STRIKE.reach
+// px toward the one it hisses at in STRIKE.out s (its tail end STRIKE.tail
+// of that), held STRIKE.hold s, then drawn back to where it stood over
+// STRIKE.back s — its mouth gaping STRIKE.gape rad wide all the while the
+// strike is out. The sound starts with the strike (hisses).
+//
+const STRIKE = { out: 0.1, hold: 0.14, back: 0.45, reach: 16, tail: 0.3, gape: 0.85 }
+const STRIKE_TIME = STRIKE.out + STRIKE.hold + STRIKE.back
 const HISS_GONE = 220
 const PART = { APART: 'apart', I_RUN: 'iRun', IT_RUNS: 'itRuns', FIGHT: 'fight' }
 const PART_ODDS = [[PART.APART, 0.4], [PART.I_RUN, 0.25], [PART.IT_RUNS, 0.25], [PART.FIGHT, 0.1]]
@@ -771,8 +802,12 @@ export function create(cfg) {
     hissAge: 0,
     hissUp: 0,
     hissed: false,
+    strikeT: Infinity,
+    strikeAmp: 0,
     startleX: 0,
     startleBite: false,
+    temper: drawTemper(),
+    twitchT: Infinity,
     angryFor: 0,
     shyFor: 0,
     rival: null,
@@ -939,6 +974,8 @@ export function onUpdate(inst, dt, eco, seen) {
   else if (inst.coiled) inst.speed = 0
   else inst.den >= 0 ? burrow(inst, dt, eco, floor) : run(inst, dt, eco, floor)
   chew(inst, dt)
+  strikeOn(inst, dt)
+  inst.twitchT += dt
   openJaw(inst, dt)
   moveBits(inst, dt, floor)
   if (inst.fall.on) return layFalling(inst)
@@ -1091,14 +1128,16 @@ export function bitHero(inst) {
 }
 
 /**
- * It goes to bite (unless it is biting already): its mouth opens wide,
- * then its jaws snap shut (see snapped).
+ * It goes to bite (unless it is biting already): its mouth opens wide —
+ * with the very hiss it makes at another newt (see hisses) —, then its
+ * jaws snap shut (see snapped).
  * @param {Object} inst - Newt
  */
 export function startBite(inst) {
   if (inst.snapFor > 0) return
   inst.snapFor = BITE_SNAP
   inst.snapped = false
+  inst.hissed = true
 }
 
 /**
@@ -1312,19 +1351,21 @@ export function scare(inst, fromX, eco, reach, runFrom = fromX) {
 }
 
 /**
- * The hero has come down on its body (see STARTLE): it starts, then turns
- * on him (`bite`) or runs.
+ * The hero has come down on its body (see STARTLE): it twitches at once
+ * and holds still, then — by its temper — turns on him or runs.
  * @param {Object} inst - Newt
  * @param {number} fromX - World X where he came down
- * @param {boolean} bite - It turns on him once over its start (else it runs)
+ * @param {boolean} canBite - He may be bitten (it may turn on him; else it runs)
  */
-export function startle(inst, fromX, bite) {
+export function startle(inst, fromX, canBite) {
   if (inst.den >= 0 || inst.coiled || inst.run >= 0 || inst.fall.on || inst.startleFor > 0) return
-  inst.startleFor = STARTLE
+  const react = REACT[inst.temper]
+  inst.startleFor = react.freeze[0] + Math.random() * (react.freeze[1] - react.freeze[0])
   inst.startleX = fromX
-  inst.startleBite = bite
+  inst.startleBite = canBite && Math.random() < react.bite
+  inst.twitchT = 0
   inst.goal = inst.x
-  inst.pause = STARTLE
+  inst.pause = inst.startleFor
   endFaceOff(inst)
 }
 
@@ -1408,6 +1449,19 @@ export function bodyAt(inst, along, out) {
   out.y = sy + (inst.my[i] + (inst.my[i + 1] - inst.my[i]) * t - sy) * girth
   out.r = EcoAtlas.bodyHalf(name, at / (SPINE - 1)) * girth
   return out
+}
+
+/**
+ * The body at its spine's point `i` as bodyAt gives it (the middle of its
+ * body there and half its thickness), out on a floor; null for a point
+ * down a burrow.
+ * @param {Object} inst - Newt
+ * @param {number} i - Index of its spine's point, 0 (tail) … xs.length - 1
+ * @param {Object} out - Written: x, y, r
+ * @returns {Object|null} out
+ */
+export function bodyPointAt(inst, i, out) {
+  return inst.pden[i] >= 0 ? null : bodyAt(inst, (i - MIDDLE) * (LENGTH / (SPINE - 1)), out)
 }
 
 /**
@@ -1712,7 +1766,7 @@ function openJaw(inst, dt) {
   const shut = inst.snapFor > 0 && inst.snapFor <= BITE_SHUT
   shut && !inst.snapped && (inst.snapNow = inst.snapped = true)
   const lunge = JAW_LUNGE * (inst.snapFor > 0 ? 1 : inst.lunge)
-  const want = m.left > 0 ? JAW_CHEW * Math.sin(Math.PI * (1 - m.chewIn / CHEW_TIME)) : shut ? 0 : Math.max(JAW_WIDE * closing, lunge)
+  const want = m.left > 0 ? JAW_CHEW * Math.sin(Math.PI * (1 - m.chewIn / CHEW_TIME)) : shut ? 0 : Math.max(JAW_WIDE * closing, lunge, STRIKE.gape * inst.strikeAmp)
   inst.lunge = 0
   inst.jaw += (want - inst.jaw) * Math.min(1, (want < inst.jaw ? JAW_SNAP : JAW_RATE) * dt)
 }
@@ -1887,7 +1941,14 @@ function faceOff(inst, dt, eco) {
   const side = rival ? Math.sign(rival.x - inst.x) || inst.dir : inst.dir
   inst.goal = inst.dir === side ? inst.x : inst.x + side * ARRIVE
   inst.hissIn -= dt
-  inst.hissIn <= 0 && (inst.hissed = true, inst.hissIn = HISS_EVERY + Math.random() * HISS_EVERY_RANGE)
+  if (inst.hissIn <= 0) {
+    inst.hissed = true
+    inst.hissIn = HISS_EVERY + Math.random() * HISS_EVERY_RANGE
+    //
+    // It strikes only facing the one it hisses at, not mid-turn.
+    //
+    inst.dir === side && !inst.turn.on && (inst.strikeT = 0)
+  }
   if (inst.hissFor > 0) return
   inst.hissWith = null
   inst.hissFor = 0
@@ -2161,7 +2222,7 @@ function run(inst, dt, eco, floor) {
   if (inst.turn.on) return turnOnFloor(inst, turnPace(base) * dt, floor)
   inst.passing && Math.abs(dx) <= ARRIVE && backToMouth(inst)
   const back = Math.sign(dx) !== inst.dir
-  if (back && canTurn(inst) && isOut(inst)) return inst.into >= 0 ? startSwing(inst, dx) : startTurn(inst, floor)
+  if (back && canTurn(inst) && isOut(inst)) return inst.into >= 0 || swingFits(inst, floor, dx) ? startSwing(inst, dx) : startTurn(inst, floor)
   const step = back ? top * dt : Math.min(Math.abs(dx), top * dt)
   inst.x = barStep(inst, floor, inst.x, Habitat.dryStep(floor, inst.x, Math.max(floor.x1, Math.min(floor.x2, inst.x + inst.dir * step)), POOL_SHORE))
   inst.dist += step
@@ -2258,6 +2319,22 @@ function isOut(inst) {
     if (trail.den[(trail.head - n + TRAIL_MOST) % TRAIL_MOST] !== FLOOR) return false
   }
   return true
+}
+//
+// Whether a turn round on a floor is made as a swing (startSwing) and not
+// along an arc: where the way back is short (under TURN_FAR px) or the
+// floor's end (or the pool's shore) leaves less than the arc's width —
+// the body folded on itself by an arc left a hairpin, and stayed one once
+// the newt stood still there (its goal reached before it had gone on a
+// length) —, if there is room ahead of its head for all of its body to
+// lie out the other way from where its head comes out (a pen's newt turns
+// along its arc: its swing may not leave the pen).
+//
+function swingFits(inst, floor, dx) {
+  if (inst.pen) return false
+  const way = Math.abs(dx)
+  const room = Math.min(inst.dir > 0 ? floor.x2 - inst.x : inst.x - floor.x1, roomToWater(inst, floor))
+  return (way < TURN_FAR || room < TURN.a) && room >= LENGTH - Math.min(LENGTH, way) + SWING_PAD
 }
 //
 // A turn round on a floor: its head will swing along half an ellipse,
@@ -3408,7 +3485,7 @@ function onPast(inst, i, den, v, z, over, n) {
 //
 function lay(inst, floor, seen, dt = 0) {
   const head = SPINE - 1
-  const look = (inst.mouthful.left > 0 ? -CHEW_NOD * Math.sin(Math.PI * (1 - inst.mouthful.chewIn / CHEW_TIME)) : idleLook(inst) + inst.aimLift) + PULL_LIFT * inst.pull + STARTLE_LIFT * Math.max(0, inst.startleFor) / STARTLE + HISS_LIFT * inst.hissUp
+  const look = (inst.mouthful.left > 0 ? -CHEW_NOD * Math.sin(Math.PI * (1 - inst.mouthful.chewIn / CHEW_TIME)) : idleLook(inst) + inst.aimLift) + PULL_LIFT * inst.pull + STARTLE_LIFT * Math.min(1, Math.max(0, inst.startleFor) / STARTLE) + HISS_LIFT * inst.hissUp
   follow(inst)
   narrowAlong(inst)
   let mouth = null
@@ -3441,11 +3518,63 @@ function lay(inst, floor, seen, dt = 0) {
   holdTogether(inst)
   drawBack(inst, dt)
   keepDrawn(inst)
+  strikeAhead(inst)
+  twitchBody(inst)
   facing(inst)
   bodyMiddle(inst)
   const away = inst.den >= 0 || inst.run >= 0
   away && (inst.x = inst.xs[head])
   inst.y = inst.ys[head]
+}
+//
+// A temper for a newt just made (see TEMPER_ODDS).
+//
+function drawTemper() {
+  let left = Math.random()
+  for (const [temper, share] of TEMPER_ODDS) {
+    left -= share
+    if (left < 0) return temper
+  }
+  return TEMPER.WARY
+}
+//
+// The twitch of a newt the hero has come down on: its body whipped up and
+// down in a shuddering wave that dies away (TWITCH), its head more than
+// its tail. Drawn after the body is eased, as the strike is.
+//
+function twitchBody(inst) {
+  const t = inst.twitchT
+  if (t >= TWITCH.time || inst.den >= 0 || inst.run >= 0) return
+  const kick = Math.exp(-TWITCH.decay * t) * Math.sin(t * TWITCH.hz * TAU) * TWITCH.lift
+  for (let i = 0; i < SPINE; i++) inst.ys[i] -= kick * i / (SPINE - 1)
+}
+//
+// A strike's progress (see STRIKE): how far out it is now, 0 … 1 — flung
+// out fast, held, drawn back slowly.
+//
+function strikeOn(inst, dt) {
+  inst.strikeT += dt
+  const t = inst.strikeT
+  if (t >= STRIKE_TIME) {
+    inst.strikeAmp = 0
+    return
+  }
+  inst.strikeAmp = t < STRIKE.out ? smooth(t / STRIKE.out) : t < STRIKE.out + STRIKE.hold ? 1 : smooth(1 - (t - STRIKE.out - STRIKE.hold) / STRIKE.back)
+}
+//
+// Its body thrown toward what it hisses at, as far as the strike is out
+// (from the tail's end STRIKE.tail of the head's reach, rising along the
+// body to all of it): drawn after the body is eased, so it neither drags
+// the laid body along nor drifts. Not in a burrow, on a wall or in a
+// turn (a body swinging round is no place for it).
+//
+function strikeAhead(inst) {
+  if (inst.strikeAmp <= 0 || inst.den >= 0 || inst.run >= 0 || inst.turn.on) return
+  const reach = inst.dir * STRIKE.reach * inst.strikeAmp
+  for (let i = 0; i < SPINE; i++) {
+    const along = i / (SPINE - 1)
+    inst.xs[i] += reach * (STRIKE.tail + (1 - STRIKE.tail) * along * along)
+  }
 }
 //
 // Its head drawn back as it tears at a piece (see PULL_BACK), along the

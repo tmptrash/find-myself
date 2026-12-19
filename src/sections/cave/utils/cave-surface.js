@@ -265,7 +265,7 @@ export function isSoilIn(m, x, y) {
  * land on it) through points with their outward normals: laid a point
  * every PERCH_STEP px (its normals eased between), its tangents at right
  * angles to them, a `box` round it — open, as a crawl run.
- * @param {Array<{x: number, y: number, nx: number, ny: number}>} pts - Its points, in turn
+ * @param {Array<{x: number, y: number, nx: number, ny: number}>} pts - Its points, in turn, each normal a quarter turn back from the way on (as StalkEye.perchOf lays them)
  * @returns {{pts: Array<Object>, s: Float32Array, len: number, closed: boolean, box: {x1: number, y1: number, x2: number, y2: number}}}
  */
 export function openRunOf(pts) {
@@ -610,13 +610,15 @@ function runOf(pts, closed) {
 }
 //
 // A perch run's point `u` of the way from a to b (see openRunOf): its
-// normal eased between theirs, its tangent at right angles to it.
+// normal eased between theirs, its tangent at right angles to it — the way
+// the points go on, as a crawl run's (the other way, a walker on it went
+// backwards).
 //
 function perchPoint(a, b, u) {
   const p = { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, nx: 0, ny: 0, tx: 0, ty: 0 }
   setUnit(p, 'nx', 'ny', a.nx + (b.nx - a.nx) * u, a.ny + (b.ny - a.ny) * u)
-  p.tx = -p.ny
-  p.ty = p.nx
+  p.tx = p.ny
+  p.ty = -p.nx
   return p
 }
 function setUnit(o, kx, ky, x, y) {

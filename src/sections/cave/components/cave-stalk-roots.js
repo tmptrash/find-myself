@@ -383,6 +383,26 @@ export function ownBox(inst, pad) {
 }
 
 /**
+ * The branch of a root made with `branchTo`: its line's points, out of the
+ * root first.
+ * @param {Object} inst - Roots inst
+ * @returns {Array<{x: number, y: number, s: number, w: number}>}
+ */
+export function branchOf(inst) {
+  return inst.lines[0]
+}
+
+/**
+ * The roots' and stalks' inks gone dry (see DRY_INKS), as canvas colours.
+ * @returns {Object<string, string>}
+ */
+export function dryInks() {
+  const [r, g, b] = parseHex(C.dry)
+  const to = { r, g, b }
+  return Object.fromEntries(DRY_INKS.map(key => [key, dryCss(C[key], to)]))
+}
+
+/**
  * Paints a stalk-eye's own root (one made `unseen`) on a canvas whose top
  * left is world (ox, oy). Living: with the whole root system round it, as
  * the system's bake has it there — its root running into the trunk's
@@ -765,13 +785,8 @@ function keptCells(net, sprite) {
   return kept.map(([x, y, qx, qy, qw, qh]) => ({ at: net.k.vec2(x, y), quad: net.k.quad(qx, qy, qw, qh) }))
 }
 //
-// The roots' and stalks' inks gone dry (see DRY_INKS), as canvas colours.
+// One ink gone dry (see dryInks), as a canvas colour.
 //
-function dryInks() {
-  const [r, g, b] = parseHex(C.dry)
-  const to = { r, g, b }
-  return Object.fromEntries(DRY_INKS.map(key => [key, dryCss(C[key], to)]))
-}
 function dryCss(hex, to) {
   const [r, g, b] = parseHex(hex)
   const c = dryTone({ r, g, b }, to, DRY_MIX, { r: 0, g: 0, b: 0 })

@@ -28,6 +28,15 @@ export const CAVE_CFG = {
       glow: '#7fdccf'           // The soft glow round a drop: the upper lake's own light
     },
     //
+    // The drops off the red stalk-eye's root over the red pool
+    // (cave-pool-root.js, cave-drip.js).
+    //
+    redDrip: {
+      drop: '#8f2631',          // The drop and its splash: the red of the eye's bulb
+      shine: '#f2d2d2',         // The glint on the drop: the red pool's highlight
+      glow: '#bd4a52'           // The faint glow round a drop: the eye's lit stalk
+    },
+    //
     // The slug's slime trail on the soil (cave-slug.js): a faint wet sheen.
     //
     slime: '#d6e8e2',
@@ -290,7 +299,8 @@ export const CAVE_CFG = {
   //
   // The pool in the depths' floor (cave-glow-pool.js): the shared water
   // tinted a deep red (its paint as the lake's: see water) — the one that
-  // kills the hero, red as danger is; its depth as the lake's.
+  // kills the hero, red as danger is; its depth as the lake's. With the red
+  // stalk-eye dead it clears into the lake's own colours (water).
   //
   redPool: {
     water: '#5a1c22',

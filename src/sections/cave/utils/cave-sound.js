@@ -191,24 +191,6 @@ const STONE_JITTER = 0.2
 const STONE_LAND_GAIN = 1.25
 const STONE_LAND_TIME = 1.2
 //
-// The depths' stone dragged over the soil (setScrape): a low grinding
-// rumble of brown noise (SCRAPE_RUMBLE_LP Hz, a little brighter the faster
-// it goes: SCRAPE_RUMBLE_RISE) under a band of gritty white noise
-// (SCRAPE_GRIT_BAND Hz) whose loudness jumps about frame by frame
-// (SCRAPE_GRIT_JITTER of it, settling in SCRAPE_GRIT_SMOOTH s) — sand and
-// small stones crunching under its edge. Both as loud as it is fast
-// (`amount`, 0 … 1) and near; they come and go over SCRAPE_SMOOTH s.
-//
-const SCRAPE_RUMBLE_LP = 220
-const SCRAPE_RUMBLE_RISE = 160
-const SCRAPE_RUMBLE_GAIN = 0.4
-const SCRAPE_GRIT_BAND = 1500
-const SCRAPE_GRIT_Q = 0.9
-const SCRAPE_GRIT_GAIN = 0.07
-const SCRAPE_GRIT_JITTER = 0.7
-const SCRAPE_GRIT_SMOOTH = 0.015
-const SCRAPE_SMOOTH = 0.06
-//
 // A newt's foot coming down on the soil: a quiet dry rustle — a short
 // swell of band-passed noise (RUSTLE_BAND Hz) over a faint soft pad
 // (RUSTLE_PAD_LP), and RUSTLE_GRAINS tinier grains of grit within
@@ -795,7 +777,6 @@ export function create(sfx, volume = 1) {
     wings: [],
     rustles: null,
     rustleNext: 0,
-    scrape: null,
     stopped: false
   }
 }
@@ -1176,27 +1157,6 @@ export function setBuzz(inst, i, near, ear, x, tone) {
   tone && voice.tone !== tone && tuneBuzz(voice, tone, now)
   setSmooth(voice.level.gain, BUZZ_GAIN * near, now)
   setSmooth(voice.pan.pan, panOf(ear, x), now)
-}
-
-/**
- * The depths' stone dragged over the soil, every frame: a grinding rumble
- * and crunching grit as loud as it goes fast (0: silent).
- * @param {Object} inst - Cave sound instance
- * @param {number} amount - How fast it goes, 0 … 1 (its fastest pushed pace: 1)
- * @param {number} near - 1 by the hero, falling off with distance
- */
-export function setScrape(inst, amount, near) {
-  if (!ready(inst) || (amount <= 0 && !inst.scrape)) return
-  inst.scrape ??= {
-    rumble: quietLayer(inst, inst.brown, 'lowpass', SCRAPE_RUMBLE_LP, 1),
-    grit: quietLayer(inst, inst.white, 'bandpass', SCRAPE_GRIT_BAND, SCRAPE_GRIT_Q)
-  }
-  const now = inst.ctx.currentTime
-  const loud = Math.max(0, amount) * near
-  const grit = 1 + (Math.random() * 2 - 1) * SCRAPE_GRIT_JITTER
-  inst.scrape.rumble.filter.frequency.setTargetAtTime(SCRAPE_RUMBLE_LP + SCRAPE_RUMBLE_RISE * amount, now, SCRAPE_SMOOTH)
-  inst.scrape.rumble.gain.gain.setTargetAtTime(SCRAPE_RUMBLE_GAIN * loud, now, SCRAPE_SMOOTH)
-  inst.scrape.grit.gain.gain.setTargetAtTime(SCRAPE_GRIT_GAIN * loud * grit, now, loud > 0 ? SCRAPE_GRIT_SMOOTH : SCRAPE_SMOOTH)
 }
 
 /**

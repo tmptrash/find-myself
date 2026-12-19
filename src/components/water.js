@@ -48,6 +48,7 @@ const HEX_RADIX = 16
  * @param {number} cfg.waveX2 - Where it ends (their right end)
  * @param {{water: string, paint: Object}} cfg.palette - Colours: the fill, and paint with light, surfaceLine, surfaceBand, highlight, highlightShade, depthLight, depthDark
  * @param {Object} [cfg.tune] - Overrides of CFG.visual.water ({wave, surface, highlight, gradient}, each in part)
+ * @param {Object} [cfg.wave] - Another water's springs to share (its surface moves as that one's: one of them runs them on)
  * @param {function(CanvasRenderingContext2D): void} [cfg.paintUnder] - Paints what shows under the surface, in world coordinates (clipped to the water)
  * @returns {Object} Water instance
  */
@@ -71,7 +72,7 @@ export function create(cfg) {
     bandSprite: `${key}-water-band-${SPRITE_VERSION}`,
     bodySprite: `${key}-water-body-${SPRITE_VERSION}`,
     bodyPos: k.vec2(x1, surfaceY + Surface.BAND_BELOW),
-    wave: Wave.create({ ...tune.wave, x1: waveX1, x2: waveX2 }),
+    wave: cfg.wave ?? Wave.create({ ...tune.wave, x1: waveX1, x2: waveX2 }),
     surface: null
   }
   inst.surface = Surface.create({ k, x1, x2, restY: surfaceY, wave: inst.wave, sprite: inst.bandSprite, highlight: tune.highlight, paint: palette.paint })

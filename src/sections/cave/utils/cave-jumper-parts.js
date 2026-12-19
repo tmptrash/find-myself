@@ -1,5 +1,4 @@
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
-import { vecLen } from '../../../utils/helper.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from './cave-atlas.js'
 //
@@ -122,8 +121,8 @@ export function drawBone(inst, name, p, q, ax, ay, bx, by, thick, far = false, m
   const k = inst.k
   const vx = q.x - p.x
   const vy = q.y - p.y
-  const own = vecLen(vx, vy) || 1
-  const reach = vecLen(bx - ax, by - ay)
+  const own = Math.hypot(vx, vy) || 1
+  const reach = Math.hypot(bx - ax, by - ay)
   k.pushTransform()
   k.pushTranslate(inst.v.set(ax, ay))
   k.pushRotate(Math.atan2(by - ay, bx - ax) * DEG)

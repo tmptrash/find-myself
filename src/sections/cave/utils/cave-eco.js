@@ -588,15 +588,19 @@ export function onDrawRay(inst, view) {
 /**
  * Draws the newts in sight — behind the hero and the plants (the level
  * lays them so) — but the one biting him (onDrawBiter): each newt, its
- * stripe, the runners and the woodlice's pieces in their jaws.
+ * stripe, the runners and the woodlice's pieces in their jaws. Called
+ * twice: once for those out in the open (the level lays them behind the
+ * soil, so what dips under the ground line is hidden) and once for those
+ * in a burrow (over the soil, in whose picture the bore is painted).
  * @param {Object} inst - The world
  * @param {{left: number, top: number, right: number, bottom: number}} view - World rect in sight
+ * @param {boolean} burrowed - Draw the newts in a burrow (else those out in the open)
  */
-export function onDrawNewts(inst, view) {
+export function onDrawNewts(inst, view, burrowed) {
   if (!inst.parts) return
   const started = performance.now()
-  for (let i = 0; i < inst.newts.length && inst.shown.blindNewt; i++) inst.newts[i] === inst.biter || drawNewt(inst, inst.newts[i], view)
-  drawHeldPrey(inst)
+  for (let i = 0; i < inst.newts.length && inst.shown.blindNewt; i++) inst.newts[i] === inst.biter || (inst.newts[i].den >= 0) !== burrowed || drawNewt(inst, inst.newts[i], view)
+  drawHeldPrey(inst, burrowed)
   inst.stats.newtsMs += (performance.now() - started - inst.stats.newtsMs) * PERF_EASE
 }
 
@@ -2591,9 +2595,9 @@ function chaseRunner(inst, newt) {
 // sticking out of the mouth, less of it at every chew (down to
 // PIECE_LEAST of it).
 //
-function drawHeldPrey(inst) {
+function drawHeldPrey(inst, burrowed) {
   for (let i = 0; i < inst.newts.length; i++) {
-    const hold = inst.shown.blindNewt ? Newt.holding(inst.newts[i]) : null
+    const hold = inst.shown.blindNewt && (inst.newts[i].den >= 0) === burrowed ? Newt.holding(inst.newts[i]) : null
     if (!hold) continue
     if (hold.held.xs) {
       Woodlouse.drawPiece(inst.k, inst.parts, hold.held, hold.x, hold.y, hold.angle, PIECE_LEAST + (1 - PIECE_LEAST) * hold.left)

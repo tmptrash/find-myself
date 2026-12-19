@@ -328,16 +328,22 @@ const Z_LURKER_PLANTS = Z_WORLD + 0.395
 const Z_LAKE_SURFACE = Z_WORLD + 0.7
 //
 // The burrows' animals (cave-eco.js) draw over the soil and its plants,
-// behind the hero — but the newts behind the plants too: they draw just
-// over the terrain (Z_NEWTS), the plants of the terrain again over them
-// and over the hero (Z_ROCK_PLANTS, cave-front.js); only a newt biting
-// him draws in front of him (Z_HELD: seen at it). A woodlouse rolled down among the
+// behind the hero — but the newts out in the open draw just behind the
+// terrain (Z_NEWTS): whatever of one lies under the ground line or behind
+// a stone sunk in it (a tail dipping below the lip) is covered by the
+// soil, and the plants of the terrain stand in front of it. One in a
+// burrow draws just over the terrain (Z_NEWTS_BURROW): the bore is painted
+// into the soil, so it could not be seen behind it. The plants painted
+// into the rock draw again over them and over the hero (Z_ROCK_PLANTS,
+// cave-front.js); only a newt biting him draws in front of him (Z_HELD:
+// seen at it). A woodlouse rolled down among the
 // stakes goes behind them (Z_LICE_STAKES) — and so behind
 // the soil their feet are sunk in.
 //
 const Z_ECO = Z_WORLD + 0.75
 const Z_LICE_STAKES = Z_STAKES - 0.0005
-const Z_NEWTS = Z_TERRAIN + 0.02
+const Z_NEWTS = Z_TERRAIN - 0.001
+const Z_NEWTS_BURROW = Z_TERRAIN + 0.02
 //
 // The climber (cave-haggy.js) draws in front of everything that stands in
 // the cave — the soil, the water, the hero and the stones and plants in
@@ -4011,7 +4017,8 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_POOL), { draw: () => GlowPool.onDraw(inst.glowPool, inst.drawView) }])
   k.add([k.z(Z_LICE_STAKES), { draw: () => Eco.onDrawAmongStakes(inst.eco, inst.drawView) }])
   k.add([k.z(Z_STONE), { draw: () => Stone.onDraw(inst.stone, inst.drawView) }])
-  k.add([k.z(Z_NEWTS), { draw: () => Eco.onDrawNewts(inst.eco, inst.drawView) }])
+  k.add([k.z(Z_NEWTS), { draw: () => Eco.onDrawNewts(inst.eco, inst.drawView, false) }])
+  k.add([k.z(Z_NEWTS_BURROW), { draw: () => Eco.onDrawNewts(inst.eco, inst.drawView, true) }])
   k.add([k.z(Z_ROCK_PLANTS), { draw: () => shows(inst, Layers.LAYER.ROCK_PLANTS) && Front.onDraw(inst.front, inst.drawView, Front.FRONT_PART.ROCK_PLANTS) }])
   k.add([k.z(Z_HELD), { draw: () => Eco.onDrawCoiled(inst.eco, inst.drawView) }])
   k.add([k.z(Z_HELD), { draw: () => drawCoiledRunners(inst) }])

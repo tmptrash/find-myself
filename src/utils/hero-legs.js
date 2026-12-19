@@ -167,6 +167,13 @@ export const RUN_CYCLE_SEC = 0.2667
 const STRIDE = 14
 const LIFT = 5
 const FOOT_CLEAR = 1
+//
+// A foot that finds no ground under its hip looks again from this far over
+// it: up a steep slope the soil ahead lies higher than the hip, the ray
+// started inside it, and the leg hung down into the soil. The body's height
+// is still worked out from the ground under the hips alone.
+//
+const GROUND_LOOK_UP = 16
 const STANCE_SHARE = 0.5
 const BOB = 1.5
 const HALF = HeroPicture.FRAME_SIZE / 2
@@ -294,9 +301,9 @@ export function pose(inst, cfg) {
     const leg = inst.legs[i]
     leg.hx = x + (hip.x - HALF) * facing
     leg.hy = y + hip.y - HALF - HIP_TUCK + inst.bodyDy
-    const ground = inst.ground[i]
+    const ground = inst.ground[i] ?? groundOver(groundAt, leg.fx, y + hip.y - HALF)
     const lifted = ground === null ? leg.hy + REACH : ground - FOOT_R - inst.lift[i]
-    const footY = ground === null ? lifted : Math.max(lifted, Math.min(ground - FOOT_R, leg.hy + HIP_TUCK + FOOT_R + FOOT_CLEAR))
+    const footY = ground === null ? lifted : Math.max(leg.hy, lifted, Math.min(ground - FOOT_R, leg.hy + HIP_TUCK + FOOT_R + FOOT_CLEAR))
     solveKnee(leg, leg.fx, footY, facing)
     layJoin(leg)
   })
@@ -350,8 +357,8 @@ export function poseStand(inst, cfg) {
     const side = Math.sign(hip.x - HALF) || 1
     leg.hx = x + hip.x - HALF
     leg.hy = y + hip.y - HALF - HIP_TUCK + inst.bodyDy
-    const ground = inst.ground[i]
-    const footY = ground === null ? leg.hy + REACH : ground - FOOT_R
+    const ground = inst.ground[i] ?? groundOver(groundAt, leg.fx, y + hip.y - HALF)
+    const footY = ground === null ? leg.hy + REACH : Math.max(leg.hy, ground - FOOT_R)
     leg.fx = leg.hx + side * splayOf(footY - leg.hy)
     solveKnee(leg, leg.fx, footY, side, STAND_KNEE_SHARE)
     layJoin(leg)
@@ -444,6 +451,13 @@ function veilFadeDepth(standing, far) {
 }
 function clampShift(shift, sink = SURFACE_SINK_MAX) {
   return Math.max(-SURFACE_RISE_MAX, Math.min(sink, shift))
+}
+//
+// The ground for a foot that found none under its hip (see GROUND_LOOK_UP);
+// null when there is none there either.
+//
+function groundOver(groundAt, x, hipY) {
+  return groundAt(x, hipY - GROUND_LOOK_UP)
 }
 //
 // How far out a standing foot is set from under its hip (see STAND_SPLAY):

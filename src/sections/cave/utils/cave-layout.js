@@ -24,7 +24,7 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 // its left wall a slope of soil (DEPTHS_SLOPE) rolling down from a ledge
 // by the world's wall under the shaft to its floor — he walks it back up.
 // There the woodlice live at the slope's foot (5), a stalk-eye stands over
-// a V-shaped burrow (6, PIT) and a stone lies left of it (7, PIT_STONE).
+// a V-shaped burrow (6, PIT).
 //
 //
 // The slab under the lake is thick: it grows HALL_GROW px down from the
@@ -289,7 +289,7 @@ const DEPTHS_WALK_ON = 100
 const DEPTHS_WALL_UP = 300
 const DEPTHS_MEET_Y = 2880
 //
-// Past the stone's rise (7) the depths run on to the right under the
+// Past the pit and a low rise the depths run on to the right under the
 // chamber's soil: the glowing pool's basin (GLOW_POOL), a low passage (8:
 // the slab's underside dipping over it) and a tall hall (9) — its floor
 // sunk STAKES_DEEP-odd px under the passage's, set with stakes from wall
@@ -312,24 +312,21 @@ const PASSAGE_UNDER = [[SHAFT_X, 1924], [344, 1946], [400, 1972], [470, 1998], [
 // slab, the slab's end is a thin tip thickening on to the right
 // (PASSAGE_UNDER): over the slope room for him all along. At its foot it
 // ends in a shelf a hero's height over the floor, then falls to it no
-// steeper than he walks: the depths' stone lies right at that fall's foot,
-// and from the shelf's lip he jumps over it.
+// steeper than he walks.
 //
 const DEPTHS_SLOPE = [[0, 1880], [200, 1884], [230, 1929], [245, 1952], [265, 1982], [290, 2019], [310, 2038], [335, 2042], [355, 2039], [375, 2060], [400, 2065], [420, 2086], [445, 2115], [465, 2136], [485, 2139], [510, 2151], [530, 2181], [555, 2218], [575, 2234], [595, 2231], [620, 2254], [640, 2244], [665, 2232], [685, 2241], [705, 2271], [730, 2309], [750, 2335], [775, 2356], [795, 2382], [815, 2380], [840, 2388], [860, 2418], [885, 2443], [905, 2444], [925, 2438], [950, 2462], [970, 2472], [995, 2505], [1015, 2535], [1035, 2565], [1060, 2602], [1080, 2630], [1105, 2643], [1125, 2673], [1145, 2685], [1170, 2697], [1195, 2704], [1220, 2702], [1242, 2706], [1262, 2722], [1282, 2746], [1300, 2770], [1316, 2790], [1330, 2799]]
 const DEPTHS_FLOOR_Y = 2796
 //
 // The depths' floor (world Y's): from the slope's foot, where the woodlice
-// live (5) and the stone lies (7: PIT_STONE, by the burrow's left mouth —
-// pushed on to the right, it comes to that mouth and closes it), lightly
-// rolling on past the burrow under the stalk-eye (6: painted, hole0.png —
-// its mouth at PIT x1, the eye at PIT x over its pocket, see cave-burrow.js
-// ARTS.PIT; x2 where the floor rises past it) to a low rise,
-// then down into the glowing pool's basin
-// (GLOW_POOL: a shallow bowl, a low bump of soil past it), along the
-// passage (8) and down a slope of scree into the stakes' hall (9), across
-// its sunken floor to the slab's face, rising into it as a heap of scree
-// (DEPTHS_MEET_Y at the floor's end and on up under the slab's mass): no
-// square corner where the two meet.
+// live (5), lightly rolling on past the burrow under the stalk-eye (6:
+// painted, hole0.png — its mouth at PIT x1, the eye at PIT x over its
+// pocket, see cave-burrow.js ARTS.PIT; x2 where the floor rises past it)
+// to a low rise, then down into the glowing pool's basin (GLOW_POOL: a
+// shallow bowl, a low bump of soil past it), along the passage (8) and down
+// a slope of scree into the stakes' hall (9), across its sunken floor to
+// the slab's face, rising into it as a heap of scree (DEPTHS_MEET_Y at the
+// floor's end and on up under the slab's mass): no square corner where the
+// two meet.
 //
 export const PIT = { on: 'depths', x1: 1730, x: 1880, x2: 2270 }
 //
@@ -339,16 +336,9 @@ export const PIT = { on: 'depths', x1: 1730, x: 1880, x2: 2270 }
 // wall the hero is kept off (cave-level.js keepOffWalls).
 //
 export const DEPTHS_WALL = { x1: DEPTHS_END, x2: DEPTHS_END + DEPTHS_WALK_ON, y1: DEPTHS_MEET_Y - DEPTHS_WALL_UP, on: 'passage' }
-//
-// The stone lies on the floor short of the slope's foot (`foot`: where
-// the slope comes down to the floor) and never goes up it: pushed up the
-// slope it could not be got round and pushed back down, and pushing it
-// down off it shook the hero — it stops there as at a wall.
-//
-export const PIT_STONE = { on: 'depths', x: 1385, foot: 1330 }
 const DEPTHS_TOP = [...DEPTHS_SLOPE, [PIT.x1, 2800], [PIT.x1 + 120, 2806], [PIT.x, 2800], [PIT.x + 130, 2806], [PIT.x2, 2798], [2330, 2770], [2390, 2773], [2422, 2781], [2450, 2800], [2476, 2820], [2504, 2834], [2534, 2839], [2562, 2832], [2588, 2814], [2610, 2794], [2632, 2776], [2656, 2766], [2674, 2762], [2694, 2776], [2740, 2786], [2860, 2794], [2900, 2792], [3020, 2784], [3120, 2792], [3172, 2800], [3215, 2850], [3262, 2905], [3304, 2940], [3500, 2950], [3740, 2944], [3990, 2952], [4170, 2944], [4212, 2916], [DEPTHS_END, DEPTHS_MEET_Y], [DEPTHS_END + 80, 2800]]
 //
-// The glowing pool in the depths' floor right of the stone's rise: its
+// The glowing pool in the depths' floor right of the low rise: its
 // surface at `y`, its water where the bowl's soil lies under it (round
 // `x`, from bank to bank: cave-glow-pool.js) — x1 and x2 where its banks
 // come up out of it. A foot of the hero in it scares him — he walks its

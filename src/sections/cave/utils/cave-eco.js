@@ -81,8 +81,8 @@ const TUNNEL_EVERY = 8
 // The pit under the depths' stalk-eye (Burrow's `pit` holes, its mouths):
 // none lives in the depths: only the woodlice the hero rolls down there
 // get into it, and they gnaw its eye's roots only while the way out is
-// shut on them (the stone lying in the mouth or the hero standing over
-// it: isShut) — with it open they hide in the pit and come out again, and
+// shut on them (the hero standing over the mouth: isShut) — with it open
+// they hide in the pit and come out again, and
 // the eye is never gnawed dead before the hero has got there. Shut in,
 // every one of them in the pit wakes and crawls up its way to the mouth
 // to leave, is stopped there and waits (Woodlouse.bumped), and only then
@@ -304,11 +304,7 @@ const MOUTHFUL = {
 // strongly his landings (LAND, more by LAND_AIR per second in the air up
 // to 1) and his footfalls (STEP) shake the ground; the climber's hand
 // taking a hold (GRIP) is felt on the floor within GRIP_REACH px of it.
-// The depths' stone moving along their floor: the woodlice walking up to
-// STONE_FEAR px ahead of its front curl up; a ball at its front it pushes
-// on before it (stoneMoves).
 //
-const STONE_FEAR = 140
 const HARD_AIR = 0.45
 const FLIP_R = 62
 const CURL_R = 230
@@ -676,27 +672,6 @@ export function openWay(inst) {
 }
 
 /**
- * The pit's mouths: each one's index among the burrows' mouths and its X.
- * @param {Object} inst - The world
- * @returns {Array<{i: number, x: number}>}
- */
-export function pitMouths(inst) {
-  return inst.pit.holes.map(i => ({ i, x: inst.holes[i].x }))
-}
-
-/**
- * A burrow's mouth (by its index) plugged by something lying in it (the
- * depths' stone) — nothing goes in or out there —, or (`by` null) that
- * gone from it.
- * @param {Object} inst - The world
- * @param {number} i - The mouth's index
- * @param {Object|null} by - What lies in it
- */
-export function plug(inst, i, by) {
-  inst.holes[i].plug = by
-}
-
-/**
  * Where the pit's stalk-eye's root runs (its point nearest the pit's
  * chamber): on each way into the pit the spot nearest it, where the
  * woodlice in it gnaw it (see ROOT_REACH).
@@ -825,28 +800,6 @@ export function heroLanded(inst, x, y, on, air) {
     }
     inst.stats.flips += walking ? 1 : 0
     Woodlouse.jolt(louse, inst.floors[louse.floor])
-  }
-}
-
-/**
- * The depths' stone goes along a floor (see STONE_FEAR): the woodlice
- * walking ahead of it curl up; a ball its front has come up to it pushes
- * on before it, as the hero would.
- * @param {Object} inst - The world
- * @param {string} on - The id of the floor it goes along
- * @param {number} front - World X of its front
- * @param {number} way - The way it goes (1 / -1)
- * @param {number} speed - Its pace (px/s)
- */
-export function stoneMoves(inst, on, front, way, speed) {
-  const floor = Habitat.floorOf(on)
-  if (floor < 0) return
-  for (let i = 0; i < inst.lice.length; i++) {
-    const louse = inst.lice[i]
-    const ahead = (louse.x - front) * way
-    if (louse.floor !== floor || louse.den >= 0 || !Woodlouse.isAbout(louse) || ahead < -Woodlouse.BALL_R || ahead > STONE_FEAR) continue
-    Woodlouse.startle(louse, inst.floors[floor])
-    ahead < Woodlouse.BALL_R && Woodlouse.nudge(louse, front, way, speed)
   }
 }
 

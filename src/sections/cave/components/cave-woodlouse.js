@@ -89,7 +89,7 @@ import { parseHex } from '../../../utils/helper.js'
 // the hero standing on it), by another into the same chamber; with every
 // one of them shut it crawls on up its own way till its snout is at the
 // mouth (SNOUT px of its body short of the way's top: against the hero's
-// feet, or the stone lying in it) and stops there, IN_LINE behind one
+// feet) and stops there, IN_LINE behind one
 // stopped before it. Stopped there WAIT_TURN s, it turns back down and
 // out by another way, if one is open by then. A ball rolling down the
 // pit stops against the stalk-eye's root (ROOT_STOP), not past it. In the
@@ -1820,7 +1820,7 @@ function exitOf(inst, eco) {
   return open ? EXIT.WAIT : EXIT.NONE
 }
 //
-// Whether a burrow's mouth is shut: plugged (a ball, a stone in it) or
+// Whether a burrow's mouth is shut: plugged (a ball in it) or
 // the hero standing on it.
 //
 function isShut(hole) {

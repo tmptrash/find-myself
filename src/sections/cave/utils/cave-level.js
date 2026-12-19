@@ -33,7 +33,6 @@ import * as StalkEye from '../components/cave-stalk-eye.js'
 import * as StalkRoots from '../components/cave-stalk-roots.js'
 import * as ThornShooter from '../components/cave-thorn-shooter.js'
 import * as Stakes from '../components/cave-stakes.js'
-import * as Stone from '../components/cave-stone.js'
 import * as Hopper from '../components/cave-hopper.js'
 import * as Fly from '../components/cave-fly.js'
 import * as Mud from '../components/cave-mud.js'
@@ -98,7 +97,6 @@ const SAFE_STEP = 150
 const KEY_REACHED = 'cave.reached'           // Menu shows the cave's icon once the hero got here
 const KEY_SHOOTERS_DRY = 'cave.shootersDry'  // The thorn shooters have shot each other and withered
 const KEY_GUARD_BLIND = 'cave.guardBlind'    // The slug has blinded the guarding stalk-eye: the way past it is open
-const KEY_PIT_STONE = 'cave.pitStoneAt'      // Where the depths' stone was left (world X; renamed when its spot moved left of the pit)
 const KEY_PIT_DRY = 'cave.pitDry'            // The woodlice in the pit have gnawed its stalk-eye's roots through
 //
 // A respawn keeps PIT_EYE_CLEAR px off the living stalk-eye over the
@@ -241,24 +239,6 @@ const LAKE_EVERY = 3
 const LAKE_DT_MOST = 0.06
 const PERCH_STEP = 14
 const PERCH_CAP = [-0.15, 0, 0.15]
-const STONE_LEAP = 40
-//
-// The depths' stone moving faster than STONE_SCARE px/s scares what lives
-// ahead of it: the grasshoppers and the runners near its front
-// (STONE_SCARE_UP px over its foot) flee, the woodlice curl up and their
-// balls are pushed on before it (Eco.stoneMoves).
-//
-const STONE_SCARE = 8
-const STONE_SCARE_UP = 30
-//
-// Pushing the depths' stone the hero trudges: his pace (speed and gait,
-// Hero.setPace) eases to PUSH_PACE of his own at PUSH_PACE_EASE per s, and
-// back again once he lets it be. The stone grinds over the soil as loud as
-// it goes fast (its fastest: his pushing pace), heard SCRAPE_HEAR px off.
-//
-const PUSH_PACE = 0.38
-const PUSH_PACE_EASE = 6
-const SCRAPE_FULL = CFG.game.moveSpeed * PUSH_PACE
 //
 // Resolves once the level last entered is built (create, whenBuilt). The
 // entry being built (`entry`; null once its scene is left): a build
@@ -293,8 +273,8 @@ const PAGE_HIDE = 'pagehide'
 // the runner insects (behind the soil
 // and its plants: they run behind the leaves), the woodlice rolled down
 // among the stakes, the stakes in the stakes'
-// hall and the depths' stone (behind the soil and its grass too: their
-// feet sunk in them), terrain, the lake water,
+// hall (behind the soil and its grass too: their feet sunk in them),
+// terrain, the lake water,
 // what is on its surface (the fish's splashes, the water striders), the
 // mushroom's fireflies, the hero and creatures (player z), the wandering
 // fireflies in front of him (Z_FIREFLIES), the stones in front of him,
@@ -312,7 +292,6 @@ const Z_STALK_ROOTS = Z_TERRAIN + 0.005
 const Z_RUNNERS = Z_WORLD + 0.38
 const Z_HOPPERS = Z_RUNNERS + 0.001
 const Z_FLIES_OVER_ECO = 0.02
-const Z_STONE = Z_TERRAIN - 0.002
 const Z_STAKES = Z_TERRAIN - 0.003
 const Z_WATER = Z_WORLD + 0.6
 //
@@ -474,7 +453,6 @@ const DEG = 180 / Math.PI
 // flytrap's snap at a fish under the water carries as far.
 //
 const SPLASH_HEAR = CFG.audio.hear.splash
-const SCRAPE_HEAR = SPLASH_HEAR
 //
 // A thorn shooter (or the pit's stalk-eye: over PIT_WITHER s, see
 // witherPit) withering is heard WITHER_HEAR px off; the slug's splat
@@ -1184,12 +1162,6 @@ function build(k) {
     bittenHero: BittenHero.create(k),
     heldHero: null,
     eco: null,
-    stone: null,
-    stoneMouth: -1,
-    stoneSaved: null,
-    stoneFrom: null,
-    pushPace: 1,
-    stoneFromFeet: null,
     prongUnder: null,
     jumperParts: null,
     flyPerches: null,
@@ -1242,7 +1214,6 @@ function build(k) {
     lifeEye: null
   }
   inst.eco = Eco.create({ k, runners: inst.runners, hoppers: inst.hoppers, stakes: Stakes.span(), onFight: (x, y) => onNewtFight(inst, x, y), onHiss: (x, y) => onNewtHiss(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y, fromX) => onNewtBiteHero(inst, y, fromX), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength) => onNewtCrunch(inst, x, y, strength), kept: kept?.eco, wayOpen: get(KEY_GUARD_BLIND, false), pitGnawed: inst.pitDry, onGnawed: () => onPitGnawed(inst), onBite: (x, y) => onPitBite(inst, x, y), onGnaw: (x, y) => onPitGnaw(inst, x, y), onChew: (x, y) => onPitChew(inst, x, y) })
-  inst.stone = createStone(inst)
   Fireflies.setNest(inst.fireflies, Lantern.holes(inst.lantern))
   const lakeSpan = CaveLake.openSpan(lake)
   inst.lakeSky = { x1: lakeSpan.x1, x2: lakeSpan.x2, y1: Layout.LAKE_SURFACE_Y - LAKE_SKY_TOP, y2: Layout.LAKE_SURFACE_Y - LAKE_SKY_LOW }
@@ -1399,7 +1370,6 @@ function onUpdate(inst) {
   ThornShooter.onUpdateGroup(inst.shooterGroup, k.dt())
   StalkRoots.setDry(inst.rootNet, StalkRoots.DRIES.SHOOTERS, inst.shooters.reduce((sum, shooter) => sum + ThornShooter.dryness(shooter), 0) / inst.shooters.length)
   updatePit(inst)
-  inst.heroInst.character?.exists?.() || restStone(inst)
   shows(inst, Layers.LAYER.SLUG) && Slug.onUpdate(inst.slug, k.dt(), slugHero(inst))
   slugOntoEye(inst)
   Front.onUpdate(inst.front, brushersOf(inst), k.dt())
@@ -1467,13 +1437,12 @@ function updateHero(inst, char) {
   // Pixel snap only on the ground: Kaplay steps physics at a fixed rate and
   // smooths the body between steps only while nothing else moves it, so
   // snapping in the air made jumps and falls stutter. Not while he rides
-  // the lurker's head, the pad plant's leaves, a strider or the depths'
-  // stone sliding on: Kaplay carries him by their slow fractions of a
-  // pixel, which rounding would lose (or add), letting him creep along
-  // them.
+  // the lurker's head, the pad plant's leaves or a strider: Kaplay
+  // carries him by their slow fractions of a pixel, which rounding would
+  // lose (or add), letting him creep along them.
   //
   keepHeroShown(inst, char)
-  inst.heroInst.freePos = ridesLurker(inst) || ridesPads(inst) || Boolean(ridesStrider(inst)) || ridesStone(inst)
+  inst.heroInst.freePos = ridesLurker(inst) || ridesPads(inst) || Boolean(ridesStrider(inst))
   inst.thrown && settleThrow(inst, char)
   //
   // Wading in the pool, what of him goes into its banks is hidden
@@ -2616,34 +2585,11 @@ function blindGuard(inst, atOnce) {
   atOnce || set(KEY_GUARD_BLIND, true)
 }
 //
-// The depths' stone: where it was left (kept: KEY_PIT_STONE), else at its
-// spot.
-//
-function createStone(inst) {
-  const kept = get(KEY_PIT_STONE, null)
-  const stone = Stone.create({ k: inst.k, mouths: Eco.pitMouths(inst.eco), x: typeof kept === 'number' ? kept : undefined })
-  inst.stoneSaved = Math.round(stone.x)
-  return stone
-}
-//
-// The pit under the depths' stalk-eye this frame: the mouth the stone
-// lies in is plugged (the one it has left free again), where it has come
-// to rest is kept (written once it lies still somewhere new); the eye and
-// its roots wither once the woodlice in the pit have gnawed its root
-// through (witherPit).
+// The pit under the depths' stalk-eye this frame: the eye and its roots
+// wither once the woodlice in the pit have gnawed its root through
+// (witherPit).
 //
 function updatePit(inst) {
-  const mouth = Stone.plugging(inst.stone)
-  if (mouth !== inst.stoneMouth) {
-    inst.stoneMouth >= 0 && Eco.plug(inst.eco, inst.stoneMouth, null)
-    mouth >= 0 && Eco.plug(inst.eco, mouth, inst.stone)
-    inst.stoneMouth = mouth
-  }
-  const x = Math.round(inst.stone.x)
-  if (Stone.isStill(inst.stone) && x !== inst.stoneSaved) {
-    inst.stoneSaved = x
-    set(KEY_PIT_STONE, x)
-  }
   witherPit(inst)
   rockLice(inst)
 }
@@ -2758,67 +2704,6 @@ function onPitGnawed(inst) {
   if (inst.pitDry) return
   inst.pitDry = true
   set(KEY_PIT_DRY, true)
-}
-//
-// The depths' stone moved on by a frame, after the hero's own move:
-// walking into its side on the ground he pushes it on before him, else
-// (in the air) it stops him (Stone.update) — set back as off a wall,
-// before he is drawn. A move longer than STONE_LEAP px (a respawn) is no
-// step into it. His move is read where he truly is (Hero.exactX): his
-// place steps whole pixels, a pixel some frames and none others, and the
-// stone, pushed only in a frame he moved, went the faster the higher the
-// screen's rate.
-//
-function pushStone(inst, char) {
-  const x = Hero.exactX(inst.heroInst)
-  const from = inst.stoneFrom ?? x
-  const feet = char.pos.y + Layout.HERO_FEET_DY
-  const inPlay = !inst.drown && !inst.dead && !inst.inTrumpet && char.has('body') && Math.abs(x - from) <= STONE_LEAP
-  const grounded = inPlay && (inst.rodeStep || char.isGrounded())
-  const hero = inPlay ? { fromX: from, x, fromFeet: inst.stoneFromFeet ?? feet, feet, half: SIDE_HALF, grounded, on: grounded && inst.stepPlatform === inst.stone.line } : null
-  const back = Stone.update(inst.stone, inst.k.dt(), hero)
-  back && moveBack(inst, char, back)
-  stoneScares(inst)
-  inst.stoneFrom = Hero.exactX(inst.heroInst)
-  inst.stoneFromFeet = char.pos.y + Layout.HERO_FEET_DY
-  trudge(inst)
-}
-//
-// The stone on the move scares what lives ahead of it (see STONE_SCARE).
-//
-function stoneScares(inst) {
-  const stone = inst.stone
-  if (Math.abs(stone.vx) < STONE_SCARE) return
-  const way = Math.sign(stone.vx)
-  const front = stone.x + way * stone.half
-  const at = { x: front, y: stone.foot - STONE_SCARE_UP }
-  shows(inst, Layers.LAYER.LOUSE) && Eco.stoneMoves(inst.eco, Layout.PIT_STONE.on, front, way, Math.abs(stone.vx))
-  for (let i = 0; i < inst.hoppers.length && shows(inst, Layers.LAYER.HOPPERS); i++) Hopper.startle(inst.hoppers[i], at.x, at.y)
-  shows(inst, Layers.LAYER.RUNNERS) && startleRunners(inst, at)
-}
-//
-// No hero this frame (dead, eaten, gone): the stone slides to a stop by
-// itself, its grinding dies away with it — pushed as he died, it went on
-// grinding for good (his own update, that moves it, runs no more).
-//
-function restStone(inst) {
-  Stone.update(inst.stone, inst.k.dt(), null)
-  stoneScares(inst)
-  inst.stoneFrom = null
-  inst.stoneFromFeet = null
-  trudge(inst)
-}
-//
-// The hero slowed while he pushes the stone (see PUSH_PACE), and the stone
-// grinding over the soil as it goes.
-//
-function trudge(inst) {
-  const dt = inst.k.dt()
-  const want = inst.stone.pushed ? PUSH_PACE : 1
-  inst.pushPace += (want - inst.pushPace) * (1 - Math.exp(-PUSH_PACE_EASE * dt))
-  Hero.setPace(inst.heroInst, inst.pushPace)
-  const stone = inst.stone
-  CaveSound.setScrape(inst.caveSound, Math.min(1, Math.abs(stone.vx) / SCRAPE_FULL), CaveSound.nearOf(heroFocus(inst), stone.x, stone.foot, SCRAPE_HEAR))
 }
 //
 // The thorn shooters all withered (see ThornShooter.isWithered): so they
@@ -3647,7 +3532,7 @@ function keepOnRide(inst, char) {
 // feet a px or two past its line's end — a strider's back) the step still
 // goes on with it and he with it — never left on a step standing still
 // over the water while it rows away from under him. Where he is set on
-// whole px (not freePos: the depths' stone lying still) it rests him on
+// whole px (not freePos) it rests him on
 // one, as still ground does (restTop): a fraction of a px off, he was
 // set into it and pushed out again frame by frame — he shivered on it.
 //
@@ -3780,7 +3665,6 @@ function restTop(inst, y) {
 // moved otherwise, he was collided where he had been and pushed again.
 //
 function afterHeroMove(inst, char) {
-  pushStone(inst, char)
   keepOffWalls(inst, char)
   settleOnStep(inst, char)
 }
@@ -3835,7 +3719,7 @@ function keepOffWalls(inst, char) {
 // into): on a still floor he and his step go onto its line there too — his
 // step up that line as he walked in taken back whole (left over it, he
 // fell back down to it the next frame: he bobbed as he pressed on) — but
-// not while he rises: a jump taken pressing against the depths' stone was
+// not while he rises: a jump taken pressing against a side was
 // put back down onto the floor frame after frame and came to nothing.
 //
 function moveBack(inst, char, dx) {
@@ -4092,7 +3976,6 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_HERO_FLIES), { draw: () => Stink.onDraw(inst.stink, inst.drawView) }])
   k.add([k.z(Z_POOL), { draw: () => GlowPool.onDraw(inst.glowPool, inst.drawView) }])
   k.add([k.z(Z_LICE_STAKES), { draw: () => Eco.onDrawAmongStakes(inst.eco, inst.drawView) }])
-  k.add([k.z(Z_STONE), { draw: () => Stone.onDraw(inst.stone, inst.drawView) }])
   k.add([k.z(Z_NEWTS), { draw: () => Eco.onDrawNewts(inst.eco, inst.drawView, false) }])
   k.add([k.z(Z_NEWTS_BURROW), { draw: () => Eco.onDrawNewts(inst.eco, inst.drawView, true) }])
   k.add([k.z(Z_ROCK_PLANTS), { draw: () => shows(inst, Layers.LAYER.ROCK_PLANTS) && Front.onDraw(inst.front, inst.drawView, Front.FRONT_PART.ROCK_PLANTS) }])
@@ -4549,13 +4432,6 @@ function ridesLurker(inst) {
 function ridesPads(inst) {
   const char = inst.heroInst?.character
   return Boolean(char?.exists?.()) && inst.stepPlatform === Pads.crownLine(inst.pads) && char.curPlatform?.() === inst.step
-}
-//
-// Whether the hero stands on the depths' stone while it slides on.
-//
-function ridesStone(inst) {
-  const char = inst.heroInst?.character
-  return Boolean(char?.exists?.()) && inst.stepPlatform === inst.stone.line && char.curPlatform?.() === inst.step && !Stone.isStill(inst.stone)
 }
 //
 // The strider the hero stands on (on the step laid along its back), or
@@ -5102,8 +4978,7 @@ function haggyStart(kept) {
 }
 //
 // The lines the hero can stand on that move (the lurker's head, the pad
-// plant's crown, the striders, the burrows' curled woodlice, the stone)
-// — those the
+// plant's crown, the striders, the burrows' curled woodlice) — those the
 // layers panel shows: one hidden from under him lets him drop
 // (rideGround).
 //
@@ -5113,7 +4988,6 @@ function setMovingLines(inst) {
   shows(inst, Layers.LAYER.PADS) && lines.push(Pads.crownLine(inst.pads))
   shows(inst, Layers.LAYER.STRIDERS) && lines.push(...inst.striders.map(Strider.line))
   shows(inst, Layers.LAYER.LOUSE) && lines.push(...Eco.standLines(inst.eco))
-  lines.push(inst.stone.line)
   inst.movingLines = lines
   Ground.setMovingLines(lines)
 }

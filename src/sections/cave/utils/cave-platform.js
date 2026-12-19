@@ -745,7 +745,7 @@ function surfaceStones(layer, p) {
   const spots = SPOTS.filter(spot => spot.on === p.id)
   for (let x = from + rng() * CLUSTER_GAP; x < to; x += clusterGap(p, x, rng)) {
     const clear = !spots.some(spot => Math.abs(spot.x - x) < SPOT_CLEAR) && !byMouth(p, x) && !(p === Layout.lakeFloor() && x > Layout.LAKE_X1 - LAKE_CLEAR && x < Layout.LAKE_X2 + LAKE_CLEAR) && !inGlowPool(p, x) && !onPitMouth(p, x)
-    clear && stoneCluster(layer, p, rng, names, x, bag, !onPitStone(p, x))
+    clear && stoneCluster(layer, p, rng, names, x, bag)
   }
 }
 //
@@ -765,14 +765,6 @@ function byMouth(p, x) {
   return p.id === Layout.BURROW_AT.floor && Layout.BURROW_XS.some(mouth => Math.abs(mouth - x) < MOUTH_CLUSTER_CLEAR)
 }
 //
-// Whether a cluster at x would lie where the depths' stone (Layout.PIT_STONE,
-// the one the hero moves) starts: that one is laid unseen (see
-// stoneCluster).
-//
-function onPitStone(p, x) {
-  return p.id === Layout.PIT_STONE.on && Math.abs(x - Layout.PIT_STONE.x) < SPOT_CLEAR
-}
-//
 // Whether a cluster at x would lie on the pit's open mouth (Layout.PIT x1):
 // the burrow's mouth keeps off stones, and one there pushed it far aside
 // of the pit it was laid for.
@@ -790,14 +782,12 @@ function inGlowPool(p, x) {
 }
 //
 // One cluster round x: the big stone (recorded for the front), the small
-// ones either side of it baked into the platform. One not `shown` (where
-// the depths' stone starts) is laid all the same — the same draws, so
-// every stone and plant after it lies where it did — but none of it is
-// drawn: only the stretch it takes is kept, so nothing grows there.
+// ones either side of it baked into the platform.
 //
-function stoneCluster(layer, p, rng, names, x, bag, shown) {
+function stoneCluster(layer, p, rng, names, x, bag) {
   const big = restingStone(layer, p, rng, names, x, BIG_H_MIN + rng() * BIG_H_RANGE, bag)
-  shown && (bigStones.has(p.id) ? bigStones.get(p.id).push(big) : bigStones.set(p.id, [big]))
+  bigStones.has(p.id) || bigStones.set(p.id, [])
+  bigStones.get(p.id).push(big)
   stoneSpans.has(p.id) || stoneSpans.set(p.id, [])
   stoneSpans.get(p.id).push(spanOf(big))
   const halfW = Atlas.widthAt(big.name, big.h) / 2
@@ -805,7 +795,7 @@ function stoneCluster(layer, p, rng, names, x, bag, shown) {
   for (let n = 0; n < count; n++) {
     const side = n % 2 ? -1 : 1
     const small = restingStone(layer, p, rng, names, x + side * (halfW * SMALL_NEAR + rng() * (halfW * (1 - SMALL_NEAR) + SMALL_SPREAD)), SMALL_H_MIN + rng() * SMALL_H_RANGE, bag)
-    shown && Earth.restStone(layer.ctx, small, gx => layerSurfaceAt(layer, p, gx))
+    Earth.restStone(layer.ctx, small, gx => layerSurfaceAt(layer, p, gx))
     stoneSpans.get(p.id).push(spanOf(small))
   }
 }

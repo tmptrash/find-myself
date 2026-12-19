@@ -442,7 +442,7 @@ const MOUTH_CLEAR = 46
 const MOUTH_KIT_CLEAR = 30
 //
 // The depths' stalk-eye over its pit stands in bare soil: nothing grows
-// from PIT_BARE.left px short of the pit's open mouth (the stone's side)
+// from PIT_BARE.left px short of the pit's open mouth
 // to PIT_BARE.right px past the eye.
 //
 const PIT_BARE = { left: 130, right: 300 }

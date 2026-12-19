@@ -185,8 +185,8 @@ export const FOOT_HALF_W = FOOT_R
 // hip; with nothing under a foot it hangs at full reach.
 //
 const SURFACE_RISE_SLACK = 2
-export const SURFACE_RISE_MAX = LEG_TOP_HEIGHT + SURFACE_RISE_SLACK
-export const SURFACE_SINK_MAX = 6
+const SURFACE_RISE_MAX = LEG_TOP_HEIGHT + SURFACE_RISE_SLACK
+const SURFACE_SINK_MAX = 6
 export const SURFACE_SHIFT_RATE = 14
 export const RAY_DEPTH = REACH + FOOT_R + 24
 const FAR_LEG = 0

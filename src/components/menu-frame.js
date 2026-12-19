@@ -61,7 +61,6 @@ const FULL_TURN = Math.PI * 2
 const BYTE_MAX = 255
 const CHANNELS = 4
 const ALPHA_AT = 3
-export const CELL_COUNT = CELLS.length
 export const ASPECT = (ART.x2 - ART.x1) / (ART.y2 - ART.y1)
 //
 // The picture as loaded on each live engine (a fresh engine has an empty

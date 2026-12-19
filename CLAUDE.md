@@ -235,7 +235,7 @@ Hero.create({ type: Hero.HEROES.HERO })
 
 ### Files
 - **Scenes**: `menu.js`, `ready.js`, `level0.js`
-- **Components**: `hero.js`, `grass.js`
+- **Components**: `hero.js`, `lake.js`
 - **Utilities**: `helper.js`, `sound.js`, `transition.js`
 - File names should be in singular form
 
@@ -463,8 +463,8 @@ src/
 ├── cfg.js                            # Global configuration data
 ├── components/                       # Reusable game components
 │   ├── hero.js                       # Hero/anti-hero component
-│   ├── grass.js                      # Grass tufts field
 │   ├── confirm-dialog.js             # Yes/no dialog
+│   ├── menu-frame.js                 # The menu's painted frame: its cells, hero spot and ring picture
 │   ├── lake.js                       # See-through lake (forest lake, cave's underground lake)
 │   └── lesson-indicator.js           # Life eye HUD
 ├── scenes/                           # Top-level scenes
@@ -483,11 +483,14 @@ src/
 │       ├── components/               # Cave-specific components
 │       ├── scenes/
 │       │   └── level0.js             # lesson-cave.0
-│       └── utils/                    # Cave-specific utilities
+│       └── utils/                    # Cave-specific utilities (cave-dry-cracks.js: fractal cracks on a withering eye, ...)
 └── utils/                            # Global utility functions
     ├── game-engine.js                # Kaplay boot (FIXED / NATIVE modes)
     ├── engine-switch.js              # Live engine + resolution mode per scene
     ├── helper.js                     # Color helpers, key checks
+    ├── canvas-filter.js              # drawFiltered: blur/dim a picture where Safari has no ctx.filter
+    ├── soft-layer.js                 # A screen rect shown blurred and dimmed (the menu's cells)
+    ├── ready-roots.js                # Roots under the ready screen's trees, bushes and plants
     ├── sound.js                      # Audio (Web Audio API + background music)
     ├── progress.js                   # Game progress tracking (localStorage)
     └── transition.js                 # Level transitions
@@ -928,7 +931,7 @@ The game must work on phones and tablets in **landscape and portrait**, not only
 ## Notes
 
 - Follow these patterns consistently across the codebase
-- When in doubt, reference existing components (`hero.js`, `grass.js`, `sound.js`)
+- When in doubt, reference existing components (`hero.js`, `lake.js`, `sound.js`)
 - Prioritize readability and maintainability
 
 ---

@@ -1,19 +1,5 @@
 import { CFG } from '../cfg.js'
 import * as TouchControls from './touch-controls.js'
-//
-// A dried stalk's droop (droopStalk): its tip turned DROOP rad off its
-// line about its foot, every point the more the higher up it is (its
-// share of the way up to the power DROOP_CURVE).
-//
-const DROOP = 0.55
-const DROOP_CURVE = 2
-//
-// A dried stalk's kinks (wrinklesOf, wrinkleStalk): every point its own
-// sideways shove, one of [-1, 1] drawn once a stalk, eased with its
-// neighbours (WRINKLE_EASE of theirs) so it bends in a few crooked turns,
-// not a zigzag; none at the foot, more and more up it.
-//
-const WRINKLE_EASE = 0.35
 
 // Get color as Kaplay object
 export function getColor(k, colorHex) {
@@ -25,50 +11,6 @@ export function getColor(k, colorHex) {
 export function getRGB(k, colorHex) {
   const [r, g, b] = parseHex(colorHex)
   return k.rgb(r, g, b)
-}
-
-/**
- * A stalk's kinks as it dries (see WRINKLE_EASE): one shove a point, drawn
- * once (keep them: the same crooked stalk every frame).
- * @param {number} count - Its points
- * @returns {Float32Array} Shoves (-1 … 1)
- */
-export function wrinklesOf(count) {
-  const raw = Array.from({ length: count }, () => Math.random() * 2 - 1)
-  return Float32Array.from(raw, (v, i) => v * (1 - WRINKLE_EASE * 2) + (raw[i - 1] ?? v) * WRINKLE_EASE + (raw[i + 1] ?? v) * WRINKLE_EASE)
-}
-
-/**
- * Crooks a drying stalk (see WRINKLE_EASE): each point shoved sideways by
- * its wrinkle, `amp` px at the tip, `share` of it.
- * @param {Array<{x: number, y: number}>} points - The stalk's points, the foot first (written)
- * @param {Float32Array} wrinkles - From wrinklesOf
- * @param {number} share - How dry (0 … 1)
- * @param {number} amp - Its kinks' reach at the tip (px)
- */
-export function wrinkleStalk(points, wrinkles, share, amp) {
-  if (share <= 0) return
-  const n = points.length - 1
-  for (let i = 1; i <= n; i++) points[i].x += wrinkles[i] * amp * share * i / n
-}
-
-/**
- * Bends a stalk over as a drying one droops (see DROOP): its points (the
- * foot first, the tip last) turned about the foot, by `share` of it.
- * @param {Array<{x: number, y: number}>} points - The stalk's points (written)
- * @param {number} share - How dry (0 … 1)
- */
-export function droopStalk(points, share) {
-  if (share <= 0) return
-  const foot = points[0]
-  const n = points.length - 1
-  for (let i = 1; i <= n; i++) {
-    const a = share * DROOP * Math.pow(i / n, DROOP_CURVE)
-    const dx = points[i].x - foot.x
-    const dy = points[i].y - foot.y
-    points[i].x = foot.x + dx * Math.cos(a) - dy * Math.sin(a)
-    points[i].y = foot.y + dx * Math.sin(a) + dy * Math.cos(a)
-  }
 }
 
 // Get hex string for Canvas API

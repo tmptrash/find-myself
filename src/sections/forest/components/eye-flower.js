@@ -629,7 +629,6 @@ export function tickGrab(inst, dt) {
   inst.open = approach(inst.open, releasing ? 0 : 1, (releasing ? GRAB_CLOSE_SPEED : GRAB_OPEN_SPEED) * step)
   inst.leanHero.x = grab.aim.x
   inst.leanHero.y = grab.aim.y
-  const hero = { x: grab.prey.x, y: grab.prey.y }
   updateStem(inst, t)
   inst.berries.forEach(berry => updateBerry(inst, berry, t))
   inst.blades.forEach(blade => updateBlade(inst, blade, t))

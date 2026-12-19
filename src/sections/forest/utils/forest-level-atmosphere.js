@@ -1369,7 +1369,6 @@ function caveSeamCoverXAtY(interiorLeftEdge, y, cutLeft) {
 }
 function appendCaveInteriorSeamTopRocks(rocks, interiorLeftEdge, floorY, cutLeft, seed, zone) {
   const count = 3 + Math.floor(caveSeed01(seed) * 2)
-  const fallbackX = interiorLeftEdge?.[0]?.x ?? cutLeft
   for (let i = 0; i < count; i++) {
     const radius = CAVE_SEAM_TOP_RADIUS_MIN +
       caveSeed01(seed + i * 3.1) * (CAVE_SEAM_TOP_RADIUS_MAX - CAVE_SEAM_TOP_RADIUS_MIN)
@@ -1393,7 +1392,6 @@ function appendCaveInteriorSeamTopRocks(rocks, interiorLeftEdge, floorY, cutLeft
 // Small rocks east/west of the seam column so the vertical stack reads less uniform.
 //
 function appendCaveInteriorSeamScatterRocks(rocks, interiorLeftEdge, floorY, bottomY, cutLeft, seed) {
-  const fallbackX = interiorLeftEdge?.[0]?.x ?? cutLeft
   const yTop = floorY + CAVE_SEAM_COLUMN_RADIUS_MAX - 0.5
   const yBottom = bottomY - 12
   for (let i = 0; i < CAVE_SEAM_SCATTER_COUNT; i++) {
@@ -1425,7 +1423,6 @@ function clampRockXToMouthShelf(x, radius, zone) {
   return Math.min(Math.max(x, span.leftX + pad), span.rightX - pad)
 }
 function appendCaveInteriorSeamEndCapRocks(rocks, interiorLeftEdge, floorY, bottomY, cutLeft, seed, zone) {
-  const fallbackX = interiorLeftEdge?.[0]?.x ?? cutLeft
   const yBottom = bottomY - 12
   const topRadius = CAVE_SEAM_END_CAP_RADIUS_MIN +
     caveSeed01(seed) * (CAVE_SEAM_END_CAP_RADIUS_MAX - CAVE_SEAM_END_CAP_RADIUS_MIN)

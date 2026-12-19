@@ -1346,7 +1346,6 @@ export const JOINT_BEDS = pieceNames('jointBed')
 export const JOINT_LOOSE = [...pieceNames('jointWedge'), ...pieceNames('jointPatch')]
 export const GROUND_ARCS = pieceNames('groundArc')
 export const TOPS = pieceNames('top')
-export const FLOATS = pieceNames('float')
 
 /**
  * Names of the pieces called prefix + number (plants by how they grow:

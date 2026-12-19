@@ -638,7 +638,7 @@ export const GLOW_SHROOM = { on: 'prong', x: 2735, h: 42 }
 // along its floor, clear of the burrows' mouths there, none as tall as the
 // next, no two as far apart. GLOW_SHROOMS: all of them.
 //
-export const CORRIDOR_SHROOM = { on: 'passage', x: 392, h: 42 }
+const CORRIDOR_SHROOM = { on: 'passage', x: 392, h: 42 }
 const DEPTHS_SHROOMS = [
   { on: PIT.on, x: 122, h: 39 },
   { on: PIT.on, x: 338, h: 34 },

@@ -1519,7 +1519,6 @@ function syncJumpCollision(inst) {
 // enough lift starts the tucked landing's unfold.
 //
 function keepFeetEdge(inst, sink, prevTuck) {
-  const ch = inst.character
   if (sink <= 0) return
   shift(inst, 0, -sink)
   if (sink < LAND_UNFOLD_MIN_RISE) return

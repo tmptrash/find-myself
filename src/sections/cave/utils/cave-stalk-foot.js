@@ -88,24 +88,6 @@ export function sway(inst, time, life = 1) {
 }
 
 /**
- * Widens a world box to take in its leaves as they were last laid (each
- * leaf's midline, half its widest and its contour round it).
- * @param {Object} inst - Foot inst
- * @param {{x1: number, x2: number, y1: number, y2: number}} box - Widened in place
- */
-export function spanInto(inst, box) {
-  for (const blade of inst.blades) {
-    const pad = blade.wide * HALF + LEAF_PAD
-    for (const p of blade.mid) {
-      box.x1 = Math.min(box.x1, p.x - pad)
-      box.x2 = Math.max(box.x2, p.x + pad)
-      box.y1 = Math.min(box.y1, p.y - pad)
-      box.y2 = Math.max(box.y2, p.y + pad)
-    }
-  }
-}
-
-/**
  * Queues the leaves standing up behind the stalk (before the stalk).
  * @param {Object} batch - PolyBatch inst
  * @param {Object} inst - Foot inst

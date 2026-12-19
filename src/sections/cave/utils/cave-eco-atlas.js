@@ -481,7 +481,6 @@ export function drawStrip(k, part, xs, ys, count, side, girth = null, opacity = 
   const frame = k.getSprite(SPRITE)?.data?.frames?.[0]
   if (!frame) return
   const q = frame.q
-  const quad = part.quad
   own.pts.length = 0
   own.uv.length = 0
   own.idx.length = 0

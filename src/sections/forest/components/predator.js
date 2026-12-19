@@ -735,7 +735,7 @@ function headPoint(inst, forward, down, out) {
 //
 function drawLowerJaw(inst, batch, tipF, tipD, open) {
   const { contour, belly, mouth } = inst.colors
-  const [p, q] = inst.headPts
+  const [p] = inst.headPts
   const length = Math.hypot(tipF - HINGE_X, tipD - HINGE_Y)
   const angle = Math.atan2(tipD - HINGE_Y, tipF - HINGE_X) + LOWER_REST + open * LOWER_OPEN
   const jaw = inst.lowJaw

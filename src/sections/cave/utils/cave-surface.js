@@ -221,23 +221,6 @@ export function climbRunsOf(m) {
 }
 
 /**
- * A solid mask of anything else's own (the menu's level panel): the
- * canvas's opaque pixels, its room the canvas (no lake in it), the
- * canvas's top-left at ox / oy in the world.
- * @param {HTMLCanvasElement} canvas - What is solid, painted opaque
- * @param {number} [ox=0] - World X of the canvas's left
- * @param {number} [oy=0] - World Y of its top
- * @returns {Object} Mask for crawlRunsOf / raycastIn / isSoilIn
- */
-export function maskFromCanvas(canvas, ox = 0, oy = 0) {
-  const w = canvas.width + PAD * 2
-  const h = canvas.height + PAD * 2
-  const data = new Uint8Array(w * h)
-  stampLayer(data, w, h, { canvas, ctx: canvas.getContext('2d', { willReadFrequently: true }), x: 0, y: 0 })
-  return { data, w, h, ox, oy, roomW: canvas.width, roomH: canvas.height, lake: false, runs: null }
-}
-
-/**
  * The crawl runs round a mask's solids (traced once per mask).
  * @param {Object} m - Mask (maskFromCanvas, or the level's)
  * @returns {Array<Object>} Crawl runs, as crawlRuns()

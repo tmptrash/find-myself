@@ -125,21 +125,6 @@ export function onDraw(inst, view, opacity = 1) {
 }
 
 /**
- * Draws the water again as onDraw last drew it (its band bent to the
- * surface, its still body), tinted and blended: a water that glows by
- * itself, added over the dark — band and body alike, so no seam shows
- * where one gives way to the other.
- * @param {Object} inst - Water instance
- * @param {Object} color - Kaplay color it is tinted with
- * @param {number} opacity - Its opacity
- * @param {number} blend - Kaplay blend mode
- */
-export function onDrawTinted(inst, color, opacity, blend) {
-  Surface.onDrawBandTinted(inst.surface, color, opacity, blend)
-  inst.k.drawSprite({ sprite: inst.bodySprite, pos: inst.bodyPos, color, opacity, blend })
-}
-
-/**
  * Draws the surface's highlights (after onDraw and what lies over it).
  * @param {Object} inst - Water instance
  */

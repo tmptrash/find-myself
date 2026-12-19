@@ -2729,7 +2729,9 @@ function partBalls(inst, dt) {
   for (let pass = 0; pass < PART_PASSES; pass++) {
     for (let n = 0; n < row.length; n++) partFrom(row, pass % 2 ? row.length - 1 - n : n, pass ? null : pairs, most)
   }
-  for (let n = 0; n < BALL_PASSES; n++) pairs.forEach(meet)
+  for (let n = 0; n < BALL_PASSES; n++) {
+    for (let i = 0; i < pairs.length; i += 2) meet(pairs[i], pairs[i + 1])
+  }
   for (let i = 0; i < row.length; i++) row[i].byHero = 0
 }
 //
@@ -2821,9 +2823,10 @@ function isJammedBy(row, i, side) {
 }
 //
 // A ball of the row (its i-th from the left) parted from every ball right
-// of it within reach (`pairs`: those that take each other's speed are
-// noted there, the first time over), no ball by more than `most` px a
-// frame.
+// of it within reach, no ball by more than `most` px a frame. `pairs`: those
+// that take each other's speed are noted there, the first time over, as two
+// entries each (the left ball, then the right one): a flat list, so no pair
+// allocates.
 //
 function partFrom(row, i, pairs, most) {
   const a = row[i]
@@ -2849,7 +2852,7 @@ function part(a, b, pairs, most) {
   a.stuckL || giveWay(a, -need * share, b, most)
   b.stuckR || giveWay(b, need * share, a, most)
   if (!pairs || girth < 1) return
-  Woodlouse.isFast(a) || Woodlouse.isFast(b) ? (a.vx = b.vx = 0) : pairs.push({ a, b, way: 1 })
+  Woodlouse.isFast(a) || Woodlouse.isFast(b) ? (a.vx = b.vx = 0) : pairs.push(a, b)
 }
 //
 // A ball gives way by dx px to the ball `by` lying in it — by as much as
@@ -2873,9 +2876,8 @@ function giveWay(ball, dx, by, most) {
 // the hero pushes, each ball rolled slower than the one behind it and was
 // shoved on by the difference every frame.
 //
-function meet(pair) {
-  const { a, b, way } = pair
-  const closing = (b.vx - a.vx) * way
+function meet(a, b) {
+  const closing = b.vx - a.vx
   if (closing >= 0) return
   if (a.stuckL !== b.stuckR) return a.stuckL ? (b.vx = a.vx) : (a.vx = b.vx)
   const both = (a.vx + b.vx) * HALF

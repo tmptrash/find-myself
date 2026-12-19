@@ -4,7 +4,9 @@ import { CAVE_CFG } from '../cfg.js'
 import * as CaveGlow from '../utils/cave-glow.js'
 //
 // The drops falling from the small holes the upper lake's channels come
-// out of (Layout.CHAMBER_DRIPS), each hole on its own. Every
+// out of (Layout.CHAMBER_DRIPS), each hole on its own — and, in colours and
+// at a pace of their own, the red ones off the eye's root over the red pool
+// (cave-pool-root.js; no more of them once stopped: stop). Every
 // GAP..+GAP_RANGE s a drop gathers at its mouth: over GATHER s it swells
 // to DROP_R px round, hanging under the mouth on a broad neck (its middle
 // HANG of its radius under it, the neck NECK_TOP of its radius wide a side
@@ -69,18 +71,32 @@ const C = CAVE_CFG.colors.drip
  * @param {Object} cfg.k - Kaplay instance
  * @param {Array<{x: number, top: number, floor: number}>} cfg.holes - Each hole: its world X, the world Y of its mouth, the world Y its drops fall to
  * @param {(x: number, y: number) => void} cfg.onHit - A drop has hit there
+ * @param {{drop: string, shine: string, glow: string}} [cfg.colors] - Colours of its own (else CAVE_CFG.colors.drip)
+ * @param {[number, number]} [cfg.gap] - Seconds between a hole's drops: the least and how much more at random (else GAP, GAP_RANGE)
  * @returns {Object} Drip inst
  */
 export function create(cfg) {
   const { k } = cfg
+  const colors = cfg.colors ?? C
+  const gap = cfg.gap ?? [GAP, GAP_RANGE]
   return {
     k,
     onHit: cfg.onHit,
-    drops: cfg.holes.map(hole => newDrop(hole)),
+    gap,
+    stopped: false,
+    drops: cfg.holes.map(hole => newDrop(hole, gap)),
     batch: PolyBatch.create(),
     glow: CaveGlow.create(k),
-    colors: { drop: getRGB(k, C.drop), shine: getRGB(k, C.shine), glow: getRGB(k, C.glow) }
+    colors: { drop: getRGB(k, colors.drop), shine: getRGB(k, colors.shine), glow: getRGB(k, colors.glow) }
   }
+}
+
+/**
+ * No drop gathers any more (one gathering or falling ends as it would).
+ * @param {Object} inst - Drip inst
+ */
+export function stop(inst) {
+  inst.stopped = true
 }
 
 /**
@@ -130,14 +146,14 @@ function addDrop(inst, drop) {
   drop.stage === STAGE.FALL && addFalling(inst, drop)
   drop.splash.forEach(bit => bit.on && PolyBatch.addDisc(batch, bit.x, bit.y, SPLASH_R, colors.drop))
 }
-function newDrop(hole) {
+function newDrop(hole, [least, range]) {
   return {
     x: hole.x,
     top: hole.top,
     floor: hole.floor,
     stage: STAGE.WAIT,
-    t: Math.random() * (GAP + GAP_RANGE),
-    wait: GAP + GAP_RANGE,
+    t: Math.random() * (least + range),
+    wait: least + range,
     y: hole.top,
     vy: 0,
     bead: 0,
@@ -148,7 +164,7 @@ function stepDrop(inst, drop, dt) {
   drop.t += dt
   drop.bead = Math.max(0, drop.bead - dt)
   drop.splash.forEach(bit => bit.on && stepSplash(drop, bit, dt))
-  if (drop.stage === STAGE.WAIT) return drop.t >= drop.wait && setStage(drop, STAGE.GATHER)
+  if (drop.stage === STAGE.WAIT) return !inst.stopped && drop.t >= drop.wait && setStage(drop, STAGE.GATHER)
   if (drop.stage === STAGE.GATHER) return drop.t >= GATHER && setStage(drop, STAGE.STRETCH)
   if (drop.stage === STAGE.STRETCH) return drop.t >= STRETCH_TIME && letGo(drop)
   drop.vy += FALL_G * dt
@@ -207,10 +223,10 @@ function addRound(inst, x, y, r) {
   PolyBatch.addDisc(inst.batch, x, y, r, inst.colors.drop)
   PolyBatch.addDisc(inst.batch, x - r * GLINT, y - r * GLINT, r * GLINT, inst.colors.shine)
 }
-function setStage(drop, stage) {
+function setStage(drop, stage, gap) {
   drop.stage = stage
   drop.t = 0
-  stage === STAGE.WAIT && (drop.wait = GAP + Math.random() * GAP_RANGE)
+  gap && (drop.wait = gap[0] + Math.random() * gap[1])
 }
 //
 // Stretched out, the drop lets go: falling on from where it hangs at the
@@ -234,7 +250,7 @@ function land(inst, drop) {
     bit.vy = -(SPLASH_UP + Math.random() * SPLASH_UP_RANGE)
   })
   inst.onHit(drop.x, drop.floor)
-  setStage(drop, STAGE.WAIT)
+  setStage(drop, STAGE.WAIT, inst.gap)
 }
 function stepSplash(drop, bit, dt) {
   bit.vy += SPLASH_G * dt

@@ -672,6 +672,19 @@ export function openWay(inst) {
 }
 
 /**
+ * Whether the red pool in the depths is harmless now (the pit's stalk-eye
+ * dead, its water cleared): woodlice roll and walk into it as into any
+ * water, those kept to one bank of it free again.
+ * @param {Object} inst - The world
+ * @param {boolean} safe - It harms nothing
+ */
+export function setPoolSafe(inst, safe) {
+  const pool = Layout.GLOW_POOL
+  inst.floors[Habitat.floorOf(pool.on)].glowSafe = safe
+  safe && inst.lice.forEach(louse => (louse.pen === pool.keep || louse.pen === pool.keepL) && (louse.pen = null))
+}
+
+/**
  * Where the pit's stalk-eye's root runs (its point nearest the pit's
  * chamber): on each way into the pit the spot nearest it, where the
  * woodlice in it gnaw it (see ROOT_REACH).

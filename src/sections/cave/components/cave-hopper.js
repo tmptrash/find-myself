@@ -319,6 +319,7 @@ const FEELER_AT = toFrame(FEELER_ROOT)
  * @param {number} cfg.y - World Y of its spot
  * @param {number} cfg.top - World Y it lands under
  * @param {Array<Object>} [cfg.perches] - Perches over the soil (runs as Surface's, a `box` round each), filled in later as they come
+ * @param {() => boolean} [cfg.isPoolSafe] - Whether the depths' red pool has cleared: a jump may cross it
  * @param {(x: number, y: number) => void} [cfg.onJump] - It springs off its surface at (x, y)
  * @param {(x: number, y: number, speed: number) => void} [cfg.onLand] - It comes down on the soil at (x, y), so fast (px/s)
  * @returns {Object} Grasshopper inst
@@ -331,6 +332,7 @@ export function create(cfg) {
     home: { x: cfg.x, y: cfg.y },
     runs: Surface.crawlRuns(),
     perches: cfg.perches ?? [],
+    isPoolSafe: cfg.isPoolSafe ?? null,
     mode: MODE.PAUSE,
     run: null,
     s: 0,
@@ -1088,10 +1090,17 @@ function walk(inst, dt) {
 //
 function barred(inst, run, s) {
   Surface.sample(run, s, inst.ahead)
-  return inst.ahead.y < inst.top || Layout.isInPool(inst.ahead.x, inst.ahead.y, POOL_SHORE) || Layout.isInGlowPool(inst.ahead.x, inst.ahead.y, POOL_SHORE)
+  return inst.ahead.y < inst.top || Layout.isInPool(inst.ahead.x, inst.ahead.y, POOL_SHORE) || isInRedPool(inst, inst.ahead.x, inst.ahead.y, POOL_SHORE)
 }
-function isWater(x, y) {
-  return Layout.isInLake(x, y) || Layout.isInPool(x, y) || Layout.isInGlowPool(x, y)
+function isWater(inst, x, y) {
+  return Layout.isInLake(x, y) || Layout.isInPool(x, y) || isInRedPool(inst, x, y)
+}
+//
+// Whether a point lies in the depths' pool while it is red: cleared
+// (inst.isPoolSafe), a jump may cross it.
+//
+function isInRedPool(inst, x, y, pad = 0) {
+  return !inst.isPoolSafe?.() && Layout.isInGlowPool(x, y, pad)
 }
 //
 // Its body on its run: its middle LIFT over the run's point, its line
@@ -1187,9 +1196,9 @@ function simulate(inst, x, y, vx, vy, t0, flyFor, face) {
     const wasX = f.x
     const wasY = f.y
     airStep(f, SIM_STEP, t, flyFor, face)
-    if (f.x < 0 || f.x > Layout.WORLD_W || f.y < 0 || f.y > Layout.WORLD_H || isWater(f.x, f.y)) return null
+    if (f.x < 0 || f.x > Layout.WORLD_W || f.y < 0 || f.y > Layout.WORLD_H || isWater(inst, f.x, f.y)) return null
     const hit = t > SIM_STEP ? meet(inst, wasX, wasY, f.x, f.y) : null
-    if (hit) return hit.y < inst.top || isWater(hit.x, hit.y - LAND_FIND) ? null : nearestOn(inst, hit.x, hit.y, LAND_FIND)
+    if (hit) return hit.y < inst.top || isWater(inst, hit.x, hit.y - LAND_FIND) ? null : nearestOn(inst, hit.x, hit.y, LAND_FIND)
   }
   return null
 }
@@ -1270,7 +1279,7 @@ function fly(inst, dt) {
   hit && grab(inst, hit, wasX, wasY)
   if (inst.mode !== MODE.AIR) return
   hit || decide(inst, dt)
-  if (inst.airFor < AIR_MOST && inst.y < Layout.WORLD_H && !isWater(inst.x, inst.y)) return
+  if (inst.airFor < AIR_MOST && inst.y < Layout.WORLD_H && !isWater(inst, inst.x, inst.y)) return
   comeHome(inst)
 }
 //

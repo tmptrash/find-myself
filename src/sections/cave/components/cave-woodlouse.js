@@ -346,7 +346,7 @@ const POOL_OPEN_WAIT = 0.15
 const POOL_RUN = 120
 const DRIVE_HOLD = 0.2
 //
-// The red pool poisons it: one that has touched its water — walking, or
+// The red pool poisons it (while it is red): one that has touched its water — walking, or
 // rolled through as a ball, however fast — is poisoned for good and dies
 // POISON_DELAY s after (at random, each its own: `poisonIn`), wherever it
 // is by then (down a burrow, it dies as it comes out; held by a stalk-eye,
@@ -992,7 +992,7 @@ export function clearOfPools(floor, x, from) {
   const x1 = pool.x1 - POOL_SHORE
   const x2 = pool.x2 + POOL_SHORE
   const dry = Habitat.dryStep(floor, from, x, POOL_SHORE)
-  if (floor.id !== pool.on || dry <= x1 || dry >= x2) return dry
+  if (!isPoisonPool(floor) || dry <= x1 || dry >= x2) return dry
   return from < pool.x ? x1 - (dry - x1) : x2 + (x2 - dry)
 }
 
@@ -1018,7 +1018,7 @@ export function keepOffGlowPool(inst, floor) {
   const was = inst.frameX
   const x1 = pool.x1 - POOL_SHORE
   const x2 = pool.x2 + POOL_SHORE
-  if (!floor || floor.id !== pool.on || !isBall(inst) || inst.driven > 0 || isGlowWater(floor, was) || inst.x <= x1 || inst.x >= x2) return
+  if (!isPoisonPool(floor) || !isBall(inst) || inst.driven > 0 || isGlowWater(floor, was) || inst.x <= x1 || inst.x >= x2) return
   if (Math.sign(inst.x - was) !== Math.sign(pool.x - was)) return
   inst.x = was <= x1 ? x1 : (was >= x2 ? x2 : was)
   inst.y = restY(inst, floor)
@@ -2663,7 +2663,8 @@ function crawlOff(inst, floor) {
   setState(inst, STATE.ESCAPE)
 }
 //
-// The pool in the depths' floor (Layout.GLOW_POOL). A woodlouse
+// The pool in the depths' floor (Layout.GLOW_POOL), while it is red
+// (isPoisonPool). A woodlouse
 // in it (curled up, it opens first: see POOL_OPEN_WAIT) runs out of it at
 // once by its nearer bank (runOutOfPool: `out` px past it) — by the left
 // one into its pen there (`keepL`, one of the far bank's too); out past
@@ -2680,7 +2681,14 @@ function inGlowPool(inst, floor) {
 }
 function isGlowWater(floor, x) {
   const pool = Layout.GLOW_POOL
-  return Boolean(floor) && floor.id === pool.on && x > pool.x1 && x < pool.x2 && Habitat.walkY(floor, x) > pool.y + POOL_SHALLOW
+  return isPoisonPool(floor) && x > pool.x1 && x < pool.x2 && Habitat.walkY(floor, x) > pool.y + POOL_SHALLOW
+}
+//
+// Whether a floor holds the red pool while it still poisons (cleared, it
+// is water like any other: floor.glowSafe, Eco.setPoolSafe).
+//
+function isPoisonPool(floor) {
+  return Boolean(floor) && floor.id === Layout.GLOW_POOL.on && !floor.glowSafe
 }
 function runOutOfPool(inst) {
   const pool = Layout.GLOW_POOL
@@ -2772,11 +2780,11 @@ function isPressed(inst, hero) {
 }
 function keepPastPool(inst, floor) {
   const pool = Layout.GLOW_POOL
-  floor && floor.id === pool.on && inst.x > pool.x2 && inst.pen !== pool.keep && (inst.pen = pool.keep)
+  isPoisonPool(floor) && inst.x > pool.x2 && inst.pen !== pool.keep && (inst.pen = pool.keep)
 }
 function poolSide(inst, floor, goal) {
   const pool = Layout.GLOW_POOL
-  if (floor.id !== pool.on || inGlowPool(inst, floor)) return goal
+  if (!isPoisonPool(floor) || inGlowPool(inst, floor)) return goal
   if (inst.x <= pool.x1) return Math.min(goal, pool.x1 - POOL_SHORE)
   return inst.x >= pool.x2 ? Math.max(goal, pool.x2 + POOL_SHORE) : goal
 }

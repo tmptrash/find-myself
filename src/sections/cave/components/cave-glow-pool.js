@@ -22,9 +22,13 @@ import * as Pool from '../utils/cave-pool.js'
 // baked once per live k: Pool.bakeSand) strewn with small pebbles (PEBBLES:
 // any of the cave's stones, a few px tall) — nothing grows in it: drawn
 // behind the hero (onDrawBed), under the water. What of the hero goes into its banks' soil under its surface is
-// hidden (drawBank: Pool.bankUnder).
+// hidden (drawBank: Pool.bankUnder). Once the red stalk-eye is dead its
+// red goes out of it (setClear): the same water again in the cave's own
+// colours (CAVE_CFG.water, on the same springs), the one coming in over the
+// other as the red fades.
 //
 const W = CAVE_CFG.water
+const CLEAR_KEY = 'cave0-glow-pool-clear'
 const RED = CAVE_CFG.redPool
 const WATER_KEY = 'cave0-glow-pool'
 const BANK_LOOK = 160
@@ -59,12 +63,22 @@ export function create(cfg) {
     palette: { water: RED.water, paint: RED.paint },
     tune: W.tune
   })
+  const clear = Water.create({ k, key: CLEAR_KEY, columns, surfaceY: spot.y, waveX1: water.wave.x1, waveX2: water.wave.x2, wave: water.wave, palette: { water: W.water, paint: W.paint }, tune: W.tune })
   const look = { ...SAND_LOOK, least: spot.y + SAND_UNDER_WATER }
   const bedAt = x => Platform.surfaceAt(floor, x)
   const pebbles = { ...PEBBLES, names: [...Atlas.ROCKS, ...Atlas.FIELD_STONES] }
   const sand = bakedFor.get(k) ?? Pool.bakeSand(k, { sprite: SAND_SPRITE, seed: SAND_SEED, grainSeed: SAND_GRAIN_SEED, look, bedAt, x1: water.x1, x2: water.x2 - 1, level: spot.y, pebbles })
   bakedFor.set(k, sand)
-  return { k, water, x1: water.x1, x2: water.x2, y: spot.y, sand, bank: Pool.bankUnder(k, water.x1, water.x2, spot.y) }
+  return { k, water, clear, cleared: 0, x1: water.x1, x2: water.x2, y: spot.y, sand, bank: Pool.bankUnder(k, water.x1, water.x2, spot.y) }
+}
+
+/**
+ * How far its red has gone out of it, the cave's ordinary water come in.
+ * @param {Object} inst - Glow pool inst
+ * @param {number} share - 0 (red) … 1 (ordinary water)
+ */
+export function setClear(inst, share) {
+  inst.cleared = share
 }
 
 /**
@@ -110,12 +124,15 @@ export function onDrawBed(inst, view) {
 }
 
 /**
- * Draws its water (its band and body), then the surface's highlights.
+ * Draws its water (its band and body), then the surface's highlights: the
+ * red, fading out as it clears, and the ordinary water coming in over it.
  * @param {Object} inst - Glow pool inst
  * @param {{left: number, right: number}} view - Visible world rect
  */
 export function onDraw(inst, view) {
-  Water.onDraw(inst.water, view) && Water.onDrawHighlights(inst.water)
+  const share = inst.cleared * inst.cleared * (3 - 2 * inst.cleared)
+  share < 1 && Water.onDraw(inst.water, view, 1 - share) && Water.onDrawHighlights(inst.water)
+  share > 0 && Water.onDraw(inst.clear, view, share) && Water.onDrawHighlights(inst.clear)
 }
 
 /**

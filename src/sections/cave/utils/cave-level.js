@@ -29,6 +29,7 @@ import * as GlowPool from '../components/cave-glow-pool.js'
 import * as Stink from '../components/cave-stink.js'
 import * as GlowShroom from '../components/cave-glow-shroom.js'
 import * as PitRoots from '../components/cave-pit-roots.js'
+import * as PoolRoot from '../components/cave-pool-root.js'
 import * as StalkEye from '../components/cave-stalk-eye.js'
 import * as StalkRoots from '../components/cave-stalk-roots.js'
 import * as ThornShooter from '../components/cave-thorn-shooter.js'
@@ -463,6 +464,14 @@ const SPLASH_HEAR = CFG.audio.hear.splash
 //
 const WITHER_HEAR = CFG.audio.hear.splash
 const PIT_WITHER = 6
+//
+// Once the woodlice have gnawed the eye's root through, the red pool under
+// its other root clears into ordinary water over POOL_CLEAR s; only then
+// is it harmless. Till the root is gnawed through, red drops gather on that
+// root every POOL_DRIP_GAP s (the least and how much more at random).
+//
+const POOL_CLEAR = 15
+const POOL_DRIP_GAP = [1.8, 3.6]
 const SLUG_HEAR = CFG.audio.hear.splash
 const BUZZ_HEAR = CFG.audio.hear.wings
 const HOP_HEAR = CFG.audio.hear.hop
@@ -1197,6 +1206,9 @@ function build(k) {
     threatCount: 0,
     pitEye: -1,
     pitRoots: null,
+    poolRoot: null,
+    poolDrip: null,
+    poolClear: 0,
     glowShrooms: [],
     glowPool: null,
     stink: null,
@@ -1287,6 +1299,7 @@ function build(k) {
     ...shooterRoots
   ]
   inst.pitRoots = inst.pitEye >= 0 ? PitRoots.create({ k, root: inst.stalkRoots[inst.pitEye], z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) }) : null
+  inst.poolRoot = inst.pitEye >= 0 ? PoolRoot.create({ k, root: inst.stalkRoots[inst.pitEye], z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) }) : null
   inst.pitEye >= 0 && inst.pitDry && dryPit(inst, 1)
   const chamber = inst.pitEye >= 0 ? Burrow.pitFloorUnder(Layout.PIT.x) : null
   const gnawAt = inst.pitRoots && PitRoots.gnawSpot(inst.pitRoots, chamber.x, chamber.y, { x: 0, y: 0 })
@@ -1303,6 +1316,7 @@ function build(k) {
   inst.glowPool = GlowPool.create({ k })
   inst.glowBank = () => GlowPool.drawBank(inst.glowPool)
   inst.drip = Drip.create({ k, holes: [...Layout.CHAMBER_DRIPS.map(spot => dripHole(inst, spot))], onHit: (x, y) => onDripHit(inst, x, y) })
+  createPoolDrip(inst)
   inst.bridge = StriderBridge.create({ k, striders: inst.striders, from: Pads.crownLine(pads).span().x2, to: Layout.BANK_TIP_X2, stop: inst.trumpet.x })
   createBodies(inst)
   createJumpers(inst)
@@ -1374,6 +1388,7 @@ function onUpdate(inst) {
   slugOntoEye(inst)
   Front.onUpdate(inst.front, brushersOf(inst), k.dt())
   Drip.onUpdate(inst.drip, k.dt())
+  inst.poolDrip && Drip.onUpdate(inst.poolDrip, k.dt())
   Layers.onUpdate(inst.layers)
   const focus = heroFocus(inst)
   CaveSound.onUpdate(inst.caveSound, k.dt(), focus)
@@ -1484,6 +1499,7 @@ function heroClipOf(inst, char) {
 // now for him to break into his fireflies.
 //
 function poisonedByGlowPool(inst, x, feet) {
+  if (isPoolSafe(inst)) return false
   const pool = inst.glowPool
   const touches = GlowPool.holds(pool, x - FOOT_DX, feet - FOOT_IN) || GlowPool.holds(pool, x + FOOT_DX, feet - FOOT_IN)
   if (!touches && inst.glowFor === 0) return false
@@ -1576,7 +1592,7 @@ function createJumpers(inst) {
 function newHopper(inst, i) {
   const spot = inst.hopperHomes[i % inst.hopperHomes.length]
   const off = i < inst.hopperHomes.length ? 0 : (Math.random() * 2 - 1) * JUMPER_SPREAD
-  return Hopper.create({ k: inst.k, parts: inst.jumperParts, x: spot.x + off, y: spot.y, top: Layout.JUMPER_TOP, perches: inst.hopperPerches, onJump: (x, y) => onHopperJump(inst, x, y), onLand: (x, y, speed) => onHopperLand(inst, x, y, speed) })
+  return Hopper.create({ k: inst.k, parts: inst.jumperParts, x: spot.x + off, y: spot.y, top: Layout.JUMPER_TOP, perches: inst.hopperPerches, isPoolSafe: () => isPoolSafe(inst), onJump: (x, y) => onHopperJump(inst, x, y), onLand: (x, y, speed) => onHopperLand(inst, x, y, speed) })
 }
 //
 // A grasshopper springs off: a light, soft push-off, as loud as it is
@@ -2157,7 +2173,7 @@ function trackSafeSpot(inst, char, step = SAFE_STEP) {
   const platform = inst.platformByBody.get(char.curPlatform?.())
   if (!platform || platform.moving) return
   trackBank(inst, char.pos.x)
-  if (inHazard(platform, char.pos.x)) return
+  if (inHazard(inst, platform, char.pos.x)) return
   if (inst.safe?.id === platform.id && Math.abs(inst.safe.x - char.pos.x) < step) return
   inst.safe = { id: platform.id, x: Math.round(char.pos.x) }
   set(KEY_SAFE_SPOT, inst.safe)
@@ -2587,10 +2603,11 @@ function blindGuard(inst, atOnce) {
 //
 // The pit under the depths' stalk-eye this frame: the eye and its roots
 // wither once the woodlice in the pit have gnawed its root through
-// (witherPit).
+// (witherPit), and the red pool clears (clearPool).
 //
 function updatePit(inst) {
   witherPit(inst)
+  clearPool(inst)
   rockLice(inst)
 }
 //
@@ -2669,6 +2686,44 @@ function dryPit(inst, share) {
   StalkEye.setDry(inst.stalkEyes[inst.pitEye], share)
   StalkRoots.setDry(inst.rootNet, StalkRoots.DRIES.PIT, share)
   PitRoots.setDry(inst.pitRoots, share)
+  PoolRoot.setDry(inst.poolRoot, share)
+}
+//
+// The red drops off the eye's root over the pool, and the pool as the last
+// visit left it: red and dripping, or — the root gnawed through already —
+// ordinary water at once, no drop more.
+//
+function createPoolDrip(inst) {
+  inst.poolClear = inst.pitDry ? 1 : 0
+  GlowPool.setClear(inst.glowPool, inst.poolClear)
+  Eco.setPoolSafe(inst.eco, isPoolSafe(inst))
+  if (!inst.poolRoot) return
+  const tip = inst.poolRoot.tip
+  inst.poolDrip = Drip.create({ k: inst.k, holes: [{ x: tip.x, top: tip.y, floor: Layout.GLOW_POOL.y }], onHit: (x, y) => onDripHit(inst, x, y), colors: CAVE_CFG.colors.redDrip, gap: POOL_DRIP_GAP })
+  inst.pitDry && Drip.stop(inst.poolDrip)
+}
+//
+// The red pool clearing this frame (see POOL_CLEAR). Cleared, it harms
+// nothing more: the woodlice and the grasshoppers take it for water, and
+// the hero, had its poison just touched him, is rid of it.
+//
+function clearPool(inst) {
+  if (!inst.pitDry || isPoolSafe(inst)) return
+  inst.poolClear = Math.min(1, inst.poolClear + inst.k.dt() / POOL_CLEAR)
+  GlowPool.setClear(inst.glowPool, inst.poolClear)
+  if (!isPoolSafe(inst)) return
+  Eco.setPoolSafe(inst.eco, true)
+  inst.glowFor > 0 && Hero.setPanic(inst.heroInst, false)
+  clearGlow(inst)
+}
+function isPoolSafe(inst) {
+  return inst.poolClear >= 1
+}
+//
+// The glow of the red drops (none while the stalk-eyes are hidden).
+//
+function drawPoolDripGlow(inst) {
+  inst.poolDrip && shows(inst, Layers.LAYER.STALK_EYE) && Drip.onDrawGlow(inst.poolDrip)
 }
 //
 // A woodlouse in the pit bites a piece off its stalk-eye's roots: gone
@@ -2704,6 +2759,7 @@ function onPitGnawed(inst) {
   if (inst.pitDry) return
   inst.pitDry = true
   set(KEY_PIT_DRY, true)
+  inst.poolDrip && Drip.stop(inst.poolDrip)
 }
 //
 // The thorn shooters all withered (see ThornShooter.isWithered): so they
@@ -2947,7 +3003,7 @@ function spotAlong(inst, at) {
   if (!floor) return null
   const x = Math.max(floor.x1 + RESPAWN_EDGE, Math.min(floor.x2 - RESPAWN_EDGE, p.x))
   const pose = Ground.standPoseOn(floor, x)
-  if (Layout.isInLake(pose.x, pose.y) || inPool(floor, x) || inHazard(floor, x) || nearGuard(inst, floor, x)) return null
+  if (Layout.isInLake(pose.x, pose.y) || inPool(floor, x) || inHazard(inst, floor, x) || nearGuard(inst, floor, x)) return null
   return { floor, x, s: at }
 }
 //
@@ -2970,15 +3026,15 @@ function inPool(floor, x) {
   return floor.id === pool.on && x > pool.x1 - RESPAWN_EDGE && x < pool.x2
 }
 //
-// Whether a spot on a floor lies among the stakes or in the glowing pool,
-// or within RESPAWN_EDGE px of either: what kills him there kills him
+// Whether a spot on a floor lies among the stakes or in the glowing pool
+// while it is red, or within RESPAWN_EDGE px of either: what kills him there kills him
 // even blinking just after coming back.
 //
-function inHazard(floor, x) {
+function inHazard(inst, floor, x) {
   const stakes = Layout.STAKES
   const pool = Layout.GLOW_POOL
   const byStakes = floor.id === stakes.on && x > stakes.x1 - RESPAWN_EDGE && x < stakes.x2 + RESPAWN_EDGE
-  return byStakes || (floor.id === pool.on && x > pool.x1 - RESPAWN_EDGE && x < pool.x2 + RESPAWN_EDGE)
+  return byStakes || (!isPoolSafe(inst) && floor.id === pool.on && x > pool.x1 - RESPAWN_EDGE && x < pool.x2 + RESPAWN_EDGE)
 }
 function nearGuard(inst, floor, x) {
   const eye = Layout.STALK_EYES.some((spot, i) => (spot.guard || spot.pit) && spot.on === floor.id && !StalkEye.isBlind(inst.stalkEyes[i]) && Math.abs(x - spot.x) < (spot.guard ? THROW_BACK : PIT_EYE_CLEAR))
@@ -3970,6 +4026,7 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_GLOW), { draw: () => inst.glowShrooms.forEach(GlowShroom.onDrawGlow) }])
   k.add([k.z(Z_GLOW), { draw: () => UpperLake.onDrawGlow(inst.upperLake) }])
   k.add([k.z(Z_GLOW), { draw: () => Drip.onDrawGlow(inst.drip) }])
+  k.add([k.z(Z_GLOW), { draw: () => drawPoolDripGlow(inst) }])
   k.add([k.z(Z_GLOW), { draw: () => Pool.onDrawGlow(inst.pool) }])
   k.add([k.z(Z_STAKES), { draw: () => Stakes.onDraw(inst.stakes) }])
   k.add([k.z(Z_POOL_BED), { draw: () => GlowPool.onDrawBed(inst.glowPool, inst.drawView) }])
@@ -4001,6 +4058,7 @@ function drawTerrain(inst) {
   inst.lakeSeen && shows(inst, Layers.LAYER.ALGAE) && CaveLake.onDrawAlgae(inst.lake)
   shows(inst, Layers.LAYER.MUSHROOM) && Lantern.onDraw(inst.lantern, view)
   Drip.onDraw(inst.drip)
+  inst.poolDrip && shows(inst, Layers.LAYER.STALK_EYE) && Drip.onDraw(inst.poolDrip)
 }
 //
 // What the layers panel (cave-layers.js) may hide: each drawn only while

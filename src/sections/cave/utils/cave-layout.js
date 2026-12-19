@@ -349,9 +349,21 @@ const DEPTHS_TOP = [...DEPTHS_SLOPE, [PIT.x1, 2800], [PIT.x1 + 120, 2806], [PIT.
 // by its left one into `keepL`; one out by its right bank (or shoved on
 // out of it there by a row of balls pushed through it) keeps to that side
 // from then on (`keep`: one rolled on among the stakes crawls back there).
+// All that while it is red: once the depths' stalk-eye is dead it clears
+// into ordinary water that harms none (cave-level.js clearPool).
 //
 export const GLOW_POOL = { on: PIT.on, x: 2534, x1: 2422, x2: 2625, y: 2806, backX: 2370, out: 60, keepL: { x1: PIT.x2 + 20, x2: 2405 }, keep: { x1: 2680, x2: 2860 } }
 const GLOW_POOL_DEEPEST = 90
+//
+// The root the depths' red stalk-eye puts up over that pool
+// (cave-pool-root.js): off the buried branch of its roots at x `fork`, up
+// through the soil of the right bank by `under` ([dx from x, px under the
+// ground] knots) to come out of the ground at x, and on through the air by
+// `arch` ([dx from x, px over the ground] knots) to its tip over the
+// water — high enough there for the hero to pass under it on the pool's
+// bed. The red drops fall from that tip.
+//
+export const POOL_ROOT = { fork: 2668, x: 2648, under: [[7, 20]], arch: [[1, 22], [-13, 46], [-18, 74], [-44, 86], [-62, 103], [-88, 98], [-108, 104], [-121, 93], [-127, 78]] }
 //
 // No stone, pebble or rock lies on the depths' floor within this many px of
 // the glowing pool's water either side (cave-platform.js, cave-soil-detail.js):

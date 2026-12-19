@@ -41,6 +41,18 @@ const TWIG_SHAKE_REST = 0.002
 //
 const TWIG_BEHIND_HEAD = 6
 //
+// A stick the back has caught stays where it fell and the way it lay (a
+// falling stick runs to +X from its cut end: TWIG_FALL_FACE): it slides
+// along the back to its seat behind the head — TWIG_SEAT_SLIDE_RATE of the
+// way left a second, never slower than TWIG_SEAT_SLIDE_MIN px/s — and
+// swings round to the tail side as on any turn (TWIG_TURN_RATE). Set
+// straight on its seat, its middle leapt up to 85 px in the frame it was
+// caught.
+//
+const TWIG_FALL_FACE = 1
+const TWIG_SEAT_SLIDE_RATE = 4
+const TWIG_SEAT_SLIDE_MIN = 60
+//
 // The stick's centre line sits this far above the highest shell top under it,
 // so it lies on the back instead of sinking into the segments.
 //
@@ -381,6 +393,7 @@ export function restoreTwigOnPredator(inst, predator) {
   twig.alpha = 1
   twig.rot = 0
   twig.face = -(predator.dir || 1)
+  twig.seatSlide = 0
   predator.segments?.length && placeTwigOnBack(twig, predator, 0)
 }
 
@@ -836,7 +849,8 @@ function makeTwigState(x, y, index, hangRot) {
     alpha: 1,
     seed: 0.22 + index * 0.41,
     groundTimer: 0,
-    fadeT: 0
+    fadeT: 0,
+    seatSlide: 0
   }
 }
 
@@ -918,7 +932,8 @@ function tryMountTwig(twig, predator) {
   twig.rotVel = 0
   twig.alpha = 1
   twig.rot = 0
-  twig.face = -(predator.dir || 1)
+  twig.face = TWIG_FALL_FACE
+  twig.seatSlide = twig.x - twigSeatX(twig, predator.segments[0])
   placeTwigOnBack(twig, predator, 0)
   return true
 }
@@ -989,8 +1004,22 @@ function placeTwigOnBack(twig, predator, dt, riderLocked, rideDir, twigInst) {
     twig.face += Math.max(-TWIG_TURN_RATE * dt, Math.min(TWIG_TURN_RATE * dt, tailDir - twig.face))
   }
   twig.rot = 0
-  twig.x = head.x + twig.face * (head.radius + TWIG_BEHIND_HEAD)
+  twig.seatSlide = slideToSeat(twig.seatSlide, dt)
+  twig.x = twigSeatX(twig, head) + twig.seatSlide
   twig.y = backTopUnderTwig(predator, twig.x, twig.x + twig.face * TWIG_MAIN_LEN) - TWIG_BACK_REST
+}
+//
+// Where the stick's pinned end sits: behind the head, on the side it faces.
+//
+function twigSeatX(twig, head) {
+  return head.x + twig.face * (head.radius + TWIG_BEHIND_HEAD)
+}
+//
+// What is left of a caught stick's way to its seat (px, signed) a frame on.
+//
+function slideToSeat(left, dt) {
+  const step = Math.max(TWIG_SEAT_SLIDE_MIN, Math.abs(left) * TWIG_SEAT_SLIDE_RATE) * dt
+  return Math.abs(left) <= step ? 0 : left - Math.sign(left) * step
 }
 
 //

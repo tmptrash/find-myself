@@ -1,3 +1,4 @@
+import * as GroundDarkening from '../../../utils/ground-darkening.js'
 import { seamValueNoise } from '../../forest/utils/forest-soil-seam.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from './cave-atlas.js'
@@ -102,6 +103,12 @@ export function paintTerrain(ctx, rect, withLake = false, withPlants = true) {
   paintCeiling(ctx, rect)
   Layout.PLATFORMS.forEach(p => Platform.paint(ctx, rect, p))
   Burrow.paint(ctx, rect)
+  //
+  // All that is painted so far is the ground (soil, its stones, the
+  // burrows): it loses its light once here, before the plants and the
+  // lake's tint go on over it. The canvas must hold nothing else yet.
+  //
+  GroundDarkening.darken(ctx, rect.x1, rect.y1, rect.x2 - rect.x1, rect.y2 - rect.y1)
   withPlants && Plants.paint(ctx, rect)
   inLake && paintSubmersion(ctx)
   inLake && LakeBed.paint(ctx, rect)

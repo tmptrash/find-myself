@@ -4,6 +4,7 @@ import * as Lake from '../../../components/lake.js'
 import * as Water from '../../../components/water.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as UpperFish from '../components/cave-upper-fish.js'
+import * as GroundDarkening from '../../../utils/ground-darkening.js'
 import { getRGB } from '../../../utils/helper.js'
 import { noise1 } from '../../../utils/value-noise.js'
 import * as Atlas from './cave-atlas.js'
@@ -216,6 +217,7 @@ function bake(k, rng) {
     const h = i < STONES ? STONE_H + rng() * STONE_H_RANGE : PEBBLE_H + rng() * PEBBLE_H_RANGE
     Atlas.drawPiece(ctx, Atlas.GROUND_ROCKS[Math.floor(rng() * Atlas.GROUND_ROCKS.length)], x, sandTop(x) + h * STONE_SINK, h, { flip: rng() < HALF })
   }
+  GroundDarkening.darken(ctx, box.x1, box.y1, canvas.width, canvas.height)
   applyForestFilmGrainToCanvas(canvas, STONE_GRAIN_SEED)
   k.loadSprite(STONE_SPRITE, canvas, { singular: true, filter: 'linear' })
   const fish = bakeFish(k)

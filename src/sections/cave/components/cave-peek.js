@@ -199,7 +199,7 @@ function bake(k) {
   const ctx = canvas.getContext('2d')
   ctx.translate(-RECT.x1, -RECT.y1)
   Backdrop.paintBackdrop(ctx, RECT)
-  Scene.paintTerrain(ctx, RECT)
+  paintTerrainOver(ctx)
   paintWater(ctx)
   Atlas.drawPiece(ctx, LANTERN_PIECE, Layout.LANTERN.x, footYOn(Layout.PLATFORMS.find(p => p.id === Layout.LANTERN.on), Layout.LANTERN.x), LANTERN_H, {
     shade: CAVE_CFG.colors.frame,
@@ -224,6 +224,22 @@ function bake(k) {
 }
 function tileName(i) {
   return `${SPRITE}-${i}`
+}
+//
+// The terrain laid over the backdrop from a canvas of its own: its ground
+// loses its light as it is painted (CFG.visual.groundDarkening), and
+// the backdrop already under it, darkened on its own, must not lose it twice.
+//
+function paintTerrainOver(ctx) {
+  const terrain = document.createElement('canvas')
+  terrain.width = RECT.x2 - RECT.x1
+  terrain.height = RECT.y2 - RECT.y1
+  const terrainCtx = terrain.getContext('2d')
+  terrainCtx.translate(-RECT.x1, -RECT.y1)
+  Scene.paintTerrain(terrainCtx, RECT)
+  ctx.drawImage(terrain, RECT.x1, RECT.y1)
+  terrain.width = 0
+  terrain.height = 0
 }
 //
 // The lake's water at rest, as the level's own lake looks.

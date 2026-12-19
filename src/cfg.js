@@ -144,6 +144,15 @@ export const CFG = {
       height: 1080
     },
     //
+    // How much light every element that builds the cave's ground is
+    // stripped of: its soil, the stones laid in it, its burrows' soil
+    // cuts, the soil of the back wall, the sand of the beds (not the
+    // stalk-eyes' roots, plants, animals or water). Each colour is
+    // multiplied by (1 - groundDarkening) once, when the picture is baked
+    // (utils/ground-darkening.js): 0 is as it was, 0.5 half as bright, 1 black.
+    //
+    groundDarkening: 0.5,
+    //
     // Forest section world — wider than the viewport; the camera shows the
     // part of the fixed playfield round the hero (see forest-camera.js).
     //

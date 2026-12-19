@@ -1,6 +1,7 @@
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { seamFringeOffset } from '../../forest/utils/forest-soil-seam.js'
+import * as GroundDarkening from '../../../utils/ground-darkening.js'
 import { getRGB } from '../../../utils/helper.js'
 import * as Lake from '../../../components/lake.js'
 import * as Water from '../../../components/water.js'
@@ -131,6 +132,7 @@ export function bakeSand(k, cfg) {
   const rng = createSeededRandom(cfg.seed)
   Sand.paint(ctx, rng, cfg.look, cfg.bedAt, cfg.x1, cfg.x2)
   cfg.pebbles && strewPebbles(ctx, rng, cfg)
+  GroundDarkening.darken(ctx, box.x1, box.y1, canvas.width, canvas.height)
   applyForestFilmGrainToCanvas(canvas, cfg.grainSeed)
   k.loadSprite(cfg.sprite, canvas, { singular: true, filter: 'linear' })
   return box

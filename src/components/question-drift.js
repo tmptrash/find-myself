@@ -7,11 +7,24 @@ import { getRGB } from '../utils/helper.js'
 // leaving one edge comes back in at the opposite one.
 //
 // The glyphs spread evenly: the screen (with its wrap band) is cut into a
-// grid of about GLYPH_COUNT cells, one glyph at a random spot of each. They
-// all drift one shared way, each only a little off it in heading and
-// speed, so the even spread holds instead of clumping over time.
+// grid of cells about GLYPH_SPACING design px a side, one glyph at a random
+// spot of each. They all drift one shared way, each only a little off it
+// in heading and speed, so the even spread holds instead of clumping over
+// time.
 //
-const GLYPH_COUNT = 18
+// The menu's cells are small windows on the screen: a sparse field would
+// leave them mostly empty, so each (a zone, a screen rect) has glyphs of
+// its own too, a grid of about ZONE_SPACING design px, drifting the same
+// way but wrapping round that rect grown by ZONE_MARGIN design px, and
+// fading out toward the edge of that margin (a glyph never pops in or out
+// where the rect's surroundings are in view). They are smaller than the
+// rest (ZONE_SCALE_MIN..+RANGE): a cell is not much taller than one.
+//
+const GLYPH_SPACING = 340
+const ZONE_SPACING = 105
+const ZONE_MARGIN = 30
+const ZONE_SCALE_MIN = 0.55
+const ZONE_SCALE_RANGE = 0.4
 const CELL_JITTER = 0.5              // Share of a cell a glyph may sit anywhere in
 const DRIFT_SPEED_MIN = 12           // px/s at the reference height
 const DRIFT_SPEED_RANGE = 6
@@ -44,10 +57,11 @@ const SHADOW_OPACITY = 0.9
  * @param {string} cfg.sprite - Baked "?" glyph sprite
  * @param {string} cfg.color - Backdrop hex colour
  * @param {string} cfg.shadowColor - Glyph shadow hex colour
+ * @param {Array<{x: number, y: number, w: number, h: number}>} [cfg.zones] - Screen rects that keep glyphs of their own
  * @returns {Object} Drift inst
  */
 export function create(cfg) {
-  const { k, width, height, s, sprite, color, shadowColor } = cfg
+  const { k, width, height, s, sprite, color, shadowColor, zones = [] } = cfg
   return {
     k,
     width,
@@ -55,7 +69,7 @@ export function create(cfg) {
     sprite,
     color,
     shadowColor,
-    glyphs: createGlyphs(k, width, height, s)
+    glyphs: createGlyphs(k, width, height, s).concat(zones.flatMap(zone => createZoneGlyphs(k, zone, s)))
   }
 }
 
@@ -85,7 +99,7 @@ export function onDraw(inst, opacity) {
     angle: glyph.angle,
     scale: glyph.scale,
     color: shadowColor,
-    opacity: SHADOW_OPACITY * opacity
+    opacity: SHADOW_OPACITY * opacity * glyph.fade
   }))
   inst.glyphs.forEach(glyph => k.drawSprite({
     sprite: inst.sprite,
@@ -94,7 +108,7 @@ export function onDraw(inst, opacity) {
     angle: glyph.angle,
     scale: glyph.scale,
     color: glyph.tint,
-    opacity
+    opacity: opacity * glyph.fade
   }))
 }
 //
@@ -104,8 +118,8 @@ export function onDraw(inst, opacity) {
 function createGlyphs(k, width, height, s) {
   const spanW = width + EDGE_MARGIN * 2
   const spanH = height + EDGE_MARGIN * 2
-  const cols = Math.max(1, Math.round(Math.sqrt(GLYPH_COUNT * spanW / spanH)))
-  const rows = Math.max(1, Math.round(GLYPH_COUNT / cols))
+  const cols = Math.max(1, Math.round(spanW / (GLYPH_SPACING * s)))
+  const rows = Math.max(1, Math.round(spanH / (GLYPH_SPACING * s)))
   const cellW = spanW / cols
   const cellH = spanH / rows
   const sharedHeading = Math.random() * Math.PI * 2
@@ -120,13 +134,38 @@ function createGlyphs(k, width, height, s) {
   return glyphs
 }
 //
+// A zone's glyphs: a grid over the rect and its margin, each glyph's own
+// bounds that grown rect (see ZONE_MARGIN).
+//
+function createZoneGlyphs(k, zone, s) {
+  const margin = ZONE_MARGIN * s
+  const bounds = { x1: zone.x - margin, y1: zone.y - margin, x2: zone.x + zone.w + margin, y2: zone.y + zone.h + margin }
+  const spanW = bounds.x2 - bounds.x1
+  const spanH = bounds.y2 - bounds.y1
+  const cols = Math.max(1, Math.round(spanW / (ZONE_SPACING * s)))
+  const rows = Math.max(1, Math.round(spanH / (ZONE_SPACING * s)))
+  const sharedHeading = Math.random() * Math.PI * 2
+  const glyphs = []
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const x = bounds.x1 + spanW / cols * (col + 0.5 + (Math.random() - 0.5) * CELL_JITTER)
+      const y = bounds.y1 + spanH / rows * (row + 0.5 + (Math.random() - 0.5) * CELL_JITTER)
+      const glyph = createGlyph(k, x, y, s, sharedHeading, ZONE_SCALE_MIN, ZONE_SCALE_RANGE)
+      glyph.zone = { ...zone, bounds, margin }
+      glyph.fade = zoneFade(glyph)
+      glyphs.push(glyph)
+    }
+  }
+  return glyphs
+}
+//
 // Kaplay's drawSprite skips the draw when its scale is a plain number, so
 // each glyph keeps its own vec2 (and its tint as a ready colour).
 //
-function createGlyph(k, x, y, s, sharedHeading) {
+function createGlyph(k, x, y, s, sharedHeading, scaleMin = SCALE_MIN, scaleRange = SCALE_RANGE) {
   const heading = sharedHeading + (Math.random() * 2 - 1) * DRIFT_HEADING_SPREAD
   const speed = (DRIFT_SPEED_MIN + Math.random() * DRIFT_SPEED_RANGE) * s
-  const scale = SCALE_MIN + Math.random() * SCALE_RANGE
+  const scale = scaleMin + Math.random() * scaleRange
   const level = Math.round((BRIGHTNESS_MIN + Math.random() * BRIGHTNESS_RANGE) * CHANNEL_MAX)
   return {
     x,
@@ -139,12 +178,21 @@ function createGlyph(k, x, y, s, sharedHeading) {
     spinLeft: nextSpinChange(),
     scale: k.vec2(scale, scale),
     shadowOffset: SHADOW_OFFSET * s * scale,
+    zone: null,
+    fade: 1,
     tint: k.rgb(level, level, level)
   }
 }
 function stepGlyph(inst, glyph, dt) {
-  glyph.x = wrap(glyph.x + glyph.vx * dt, inst.width)
-  glyph.y = wrap(glyph.y + glyph.vy * dt, inst.height)
+  if (glyph.zone) {
+    const { bounds } = glyph.zone
+    glyph.x = wrapBetween(glyph.x + glyph.vx * dt, bounds.x1, bounds.x2)
+    glyph.y = wrapBetween(glyph.y + glyph.vy * dt, bounds.y1, bounds.y2)
+    glyph.fade = zoneFade(glyph)
+  } else {
+    glyph.x = wrap(glyph.x + glyph.vx * dt, inst.width)
+    glyph.y = wrap(glyph.y + glyph.vy * dt, inst.height)
+  }
   glyph.spinLeft -= dt
   if (glyph.spinLeft <= 0) {
     glyph.spinLeft = nextSpinChange()
@@ -157,6 +205,20 @@ function wrap(value, size) {
   if (value < -EDGE_MARGIN) return value + size + EDGE_MARGIN * 2
   if (value > size + EDGE_MARGIN) return value - size - EDGE_MARGIN * 2
   return value
+}
+function wrapBetween(value, min, max) {
+  if (value < min) return value + max - min
+  if (value > max) return value - (max - min)
+  return value
+}
+//
+// 1 while a zone glyph's middle is over its rect, down to 0 at the edge of
+// its margin.
+//
+function zoneFade(glyph) {
+  const { x, y, w, h, margin } = glyph.zone
+  const out = Math.max(x - glyph.x, glyph.x - (x + w), y - glyph.y, glyph.y - (y + h), 0)
+  return Math.max(0, 1 - out / margin)
 }
 function randomSpin() {
   return (Math.random() * 2 - 1) * SPIN_SPEED_MAX

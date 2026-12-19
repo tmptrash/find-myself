@@ -91,8 +91,10 @@ const LEVELS = [
 // The frame stands at the left, MENU_FRAME_LEFT of the width off the edge
 // (MENU_FRAME_MARGIN px at the least; on a touch device right of the
 // fullscreen and back buttons at that edge), in the middle of the
-// screen's height: MENU_FRAME_HEIGHT of it tall — less where that would
-// take it past MENU_FRAME_WIDTH_MOST of the width (a phone held upright);
+// screen's height: MENU_FRAME_HEIGHT of it tall at the most — less where
+// that would take it past MENU_FRAME_WIDTH_MOST of the width (a phone held
+// upright), and no taller than lets the hero, at his own size, just stand
+// in the tightest cell (see MENU_HERO_GAP);
 // one that reaches across the key hint (centred, MENU_HINT_HALF_W design
 // px either way) stands in the middle of what is left over the hint
 // (MENU_HINT_CLEAR design px over its line), as tall a share of that.
@@ -108,21 +110,21 @@ const MENU_HINT_BOTTOM = 26
 const MENU_HINT_HALF_W = 280
 const MENU_HINT_CLEAR = 22
 //
-// The hero in a cell: his feet MENU_HERO_SINK px of the frame's picture
-// under the ring's lower rim (behind it: the frame is drawn over him), in
-// the middle of the opening — in a cell with a "?", MENU_HERO_ASIDE of
-// its width left of the middle, the "?" as far right of it, its middle
-// MENU_MARK_UP of the cell's height over its floor, its glyph
-// MENU_MARK_SIZE of that height. He is drawn at his own size while the
-// lowest opening is MENU_HERO_ROOM times his height tall at the least,
-// else as much smaller. His eyes wander as they do in a level.
+// The hero in a cell: his feet on the cell's feet line (behind the ring's
+// lower rim: the frame is drawn over him), in the same column in every
+// cell, so a choice only slides him up or down (his height eases to the
+// new cell at MENU_HERO_SLIDE_RATE per second). The frame is made as tall
+// as lets him, at his own size, just stand in its tightest cell: his head
+// MENU_HERO_GAP view px under the opening's top — MENU_HERO_HEAD_UP px of
+// him over his middle (head outline included), his feet Hero.HERO_FEET_OFFSET_Y
+// under it. Where the window leaves the frame less height he is as much
+// smaller, drawn whole. His eyes wander as they do in a level.
 //
-const MENU_HERO_SINK = 6
-const MENU_HERO_ASIDE = 0.13
-const MENU_HERO_ROOM = 1.35
-const MENU_HERO_HEIGHT = Hero.HERO_FEET_OFFSET_Y * 2
-const MENU_MARK_UP = 0.47
-const MENU_MARK_SIZE = 0.55
+const MENU_HERO_HEAD_UP = 29
+const MENU_HERO_HEIGHT = MENU_HERO_HEAD_UP + Hero.HERO_FEET_OFFSET_Y
+const MENU_HERO_GAP = 1
+const MENU_HERO_SLIDE_RATE = 14
+const MENU_HERO_SNAP = 0.5
 //
 // The chosen cell's backdrop goes out of focus behind the hero, as a
 // level's does under the loader: blurred MENU_CELL_BLUR view px and dimmed
@@ -132,14 +134,6 @@ const MENU_MARK_SIZE = 0.55
 const MENU_CELL_BLUR = 2.4
 const MENU_CELL_SHADE = 0.68
 const MENU_CELL_FADE_RATE = 6
-//
-// A selected "?" (a level not reached or locked) rocks side to side round
-// its centre (degrees, radians per second); in a cell not chosen it settles
-// upright.
-//
-const MENU_QUESTION_ROCK_AMP = 12
-const MENU_QUESTION_ROCK_SPEED = 3.2
-const MENU_QUESTION_ROCK_EASE = 8
 //
 // Backdrop switch: the old level's picture fades out first (seconds), and
 // only once it is gone the new one fades in. Texts fade (per second,
@@ -227,21 +221,19 @@ const MENU_BG_Z = 0
 // A backdrop comes in and goes out whole — its picture and everything
 // living in it at once — under a veil of the screen's base colour, drawn
 // over all of it (the crawler included, MENU_VEIL_Z) and under the frame:
-// the chosen cell's backdrop out of focus (MENU_CELL_Z), the "?" marks,
-// the hero (the hero's own layer), then the frame over them.
+// the chosen cell's backdrop out of focus (MENU_CELL_Z), the hero (the
+// hero's own layer), then the frame over them.
 //
 const MENU_VEIL_Z = 9.5
 const MENU_CELL_Z = 9.7
 const OPAQUE = 1
-const MENU_MARK_Z = 9.9
 const MENU_FRAME_Z = CFG.visual.zIndex.player + 1
 const MENU_TEXT_Z = 20
 const MENU_FILM_GRAIN_Z = CFG.visual.zIndex.ui + 20
 const MENU_LEAVE_COVER_Z = CFG.visual.zIndex.ui + 1000
 //
-// "?" glyph: baked into a canvas sized to its ink box, so its centre is
-// the glyph's (MENU_QUESTION_MARK_SIZE design px: the drifting ones of the
-// mystery backdrop; a cell's own is sized by the cell).
+// "?" glyph of the mystery backdrop: baked into a canvas sized to its ink
+// box, so its centre is the glyph's (MENU_QUESTION_MARK_SIZE design px).
 //
 const MENU_QUESTION_MARK_TEXT = '?'
 const MENU_QUESTION_MARK_SIZE = 72
@@ -382,9 +374,10 @@ export function sceneMenu(k) {
     const frame = MenuFrame.create({ k, x: layout.frameX, y: layout.frameY, h: layout.frameH })
     const levels = LEVELS.map((level, i) => buildMenuLevel(level, i, frame, layout, progress))
     const selected = Math.max(0, levels.findIndex(level => level.section && lastLevel?.startsWith(level.lessonPrefix)))
+    const heroX = Math.round(frame.heroX)
     const heroInst = Hero.create({
       k,
-      x: levels[selected].heroX,
+      x: heroX,
       y: levels[selected].heroY,
       type: Hero.HEROES.HERO,
       controllable: false,
@@ -410,7 +403,9 @@ export function sceneMenu(k) {
       lastLevel,
       heroInst,
       lastMouse: { x: k.mousePos().x, y: k.mousePos().y },
-      cell: { i: 0, focus: 0, rect: { x: 0, y: 0, w: 0, h: 0 }, mark: { sprite: questionMarkSpriteName(layout.markS), pos: k.vec2(0, 0), anchor: 'center', angle: 0 } },
+      cell: { i: 0, focus: 0, rect: { x: 0, y: 0, w: 0, h: 0 } },
+      heroX,
+      heroAtY: levels[selected].heroY,
       cellDraws: null,
       lastKey: null,
       lastKeyAt: 0,
@@ -428,6 +423,7 @@ export function sceneMenu(k) {
         width: k.width(),
         height: k.height(),
         s: layout.s,
+        zones: frame.cells.map(cell => ({ x: cell.x1, y: cell.y1, w: cell.w, h: cell.h })),
         sprite: questionMarkSpriteName(layout.s),
         color: CFG.visual.colors.menu.mysteryBg,
         shadowColor: CFG.visual.colors.menu.mysteryShadow
@@ -465,7 +461,6 @@ export function sceneMenu(k) {
     k.add([k.z(MENU_BG_Z), { draw: () => drawBackdrops(inst) }])
     k.add([k.z(MENU_VEIL_Z), { draw: () => drawBackdropVeil(inst) }])
     k.add([k.z(MENU_CELL_Z), { draw: () => drawCells(inst) }])
-    k.add([k.z(MENU_MARK_Z), { draw: () => drawLevelMarks(inst) }])
     k.add([k.z(MENU_FRAME_Z), { draw: () => drawFrame(inst) }])
     k.add([k.z(MENU_TEXT_Z), { draw: () => drawLevelTexts(inst) }])
     inst.dialogs = Object.fromEntries(Object.values(ConfirmDialog.LOOKS).map(look => [look, createRestartDialog(inst, look)]))
@@ -570,7 +565,7 @@ function menuBakeSize(k) {
 
 //
 // Per-level state: its cell of the frame, what it shows and whether it can
-// be entered; where the hero stands in it and where its "?" hangs.
+// be entered; where the hero stands in it.
 //
 function buildMenuLevel(level, index, frame, layout, progress) {
   const cell = frame.cells[index]
@@ -579,7 +574,6 @@ function buildMenuLevel(level, index, frame, layout, progress) {
   const reached = completed || Boolean(section?.reached) || Boolean(level.section && progress.lastLesson?.startsWith(level.lessonPrefix))
   const mystery = Boolean(level.hiddenUntilReached) && !reached
   const playable = Boolean(level.section) && !mystery
-  const aside = playable ? 0 : cell.w * MENU_HERO_ASIDE
   return {
     ...level,
     index,
@@ -588,18 +582,14 @@ function buildMenuLevel(level, index, frame, layout, progress) {
     mystery,
     backdrop: mystery ? BACKDROP_MYSTERY : level.backdrop,
     playable,
-    heroX: Math.round(cell.cx - aside),
-    heroY: Math.round(cell.floor + MENU_HERO_SINK * frame.scale - Hero.HERO_FEET_OFFSET_Y * layout.heroScale),
-    markX: cell.cx + aside,
-    markY: cell.floor - cell.h * MENU_MARK_UP,
-    focus: 0,
-    questionAngle: 0
+    heroY: Math.round(cell.feet - Hero.HERO_FEET_OFFSET_Y * layout.heroScale),
+    focus: 0
   }
 }
 //
 // Window-derived layout: the texts' scale and the hint's line, the
 // frame's place and height (see MENU_FRAME_HEIGHT), the hero's size in its
-// cells and the scale of a cell's "?".
+// cells.
 //
 function computeMenuLayout(k) {
   const touch = isTouchDevice()
@@ -609,18 +599,18 @@ function computeMenuLayout(k) {
   const s = Math.min(long / MENU_REF_HEIGHT, across / MENU_REF_WIDTH)
   const hintY = k.height() - MENU_HINT_BOTTOM * s
   const left = Math.max(MENU_FRAME_MARGIN, k.width() * MENU_FRAME_LEFT) + (touch ? hudRightWorldX(k) : 0)
-  const tall = Math.min(k.height() * MENU_FRAME_HEIGHT, (k.width() * MENU_FRAME_WIDTH_MOST - left) / MenuFrame.ASPECT)
+  const most = Math.min(k.height() * MENU_FRAME_HEIGHT, (k.width() * MENU_FRAME_WIDTH_MOST - left) / MenuFrame.ASPECT)
+  const fitH = MenuFrame.heightFor(MENU_HERO_HEIGHT + MENU_HERO_GAP)
+  const tall = Math.min(most, fitH)
   const room = left + tall * MenuFrame.ASPECT > k.width() / 2 - MENU_HINT_HALF_W * s ? hintY - MENU_HINT_CLEAR * s : k.height()
   const frameH = Math.min(tall, room * MENU_FRAME_HEIGHT)
-  const opening = MenuFrame.leastOpening(frameH)
   return {
     s,
     hintY,
     frameX: Math.round(left),
     frameY: Math.round((room - frameH) / 2),
     frameH,
-    heroScale: Math.min(1, opening / (MENU_HERO_HEIGHT * MENU_HERO_ROOM)),
-    markS: opening * MENU_MARK_SIZE / MENU_QUESTION_MARK_SIZE
+    heroScale: Math.min(1, (MenuFrame.leastRoom(frameH) - MENU_HERO_GAP) / MENU_HERO_HEIGHT)
   }
 }
 //
@@ -903,12 +893,12 @@ function onUpdate(inst) {
   updatePointerHover(inst)
   const level = inst.levels[inst.selected]
   //
-  // The hero stands in the selected level's cell. A fresh vec2, not an
-  // in-place edit: Kaplay only refreshes the transform of a fixed object
-  // when its pos is assigned.
+  // The hero stands in the selected level's cell, sliding there from the
+  // one he left. A fresh vec2, not an in-place edit: Kaplay only refreshes
+  // the transform of a fixed object when its pos is assigned.
   //
   const hero = inst.heroInst.character
-  hero.pos = k.vec2(level.heroX, level.heroY)
+  hero.pos = k.vec2(inst.heroX, slideHero(inst, level.heroY, dt))
   inst.levels.forEach(row => updateLevelRow(inst, row, dt))
   updateBackdropFade(inst, level.backdrop, dt)
   inst.bgOpacity[BACKDROP_CAVE] > MENU_FADE_EPS && CaveMenuBg.onUpdate(inst.caveBg)
@@ -1034,15 +1024,21 @@ function updatePointerHover(inst) {
   moved && level && selectLevel(inst, level.index)
 }
 //
+// The hero's height eased toward the chosen cell's (see MENU_HERO_SLIDE_RATE),
+// settling on it exactly (whole px: his picture is crisp only there).
+//
+function slideHero(inst, targetY, dt) {
+  const gap = targetY - inst.heroAtY
+  inst.heroAtY = Math.abs(gap) < MENU_HERO_SNAP ? targetY : inst.heroAtY + gap * Math.min(1, dt * MENU_HERO_SLIDE_RATE)
+  return inst.heroAtY
+}
+//
 // A level's cell: the selected one's backdrop goes out of focus, the
-// others' come back (see MENU_CELL_BLUR); a selected "?" rocks, the rest
-// settle upright.
+// others' come back (see MENU_CELL_BLUR).
 //
 function updateLevelRow(inst, row, dt) {
   const chosen = row.index === inst.selected
   row.focus += ((chosen ? 1 : 0) - row.focus) * Math.min(1, dt * MENU_CELL_FADE_RATE)
-  const angleTarget = chosen && !row.playable ? MENU_QUESTION_ROCK_AMP * Math.sin(inst.k.time() * MENU_QUESTION_ROCK_SPEED) : 0
-  row.questionAngle += (angleTarget - row.questionAngle) * Math.min(1, dt * MENU_QUESTION_ROCK_EASE)
 }
 //
 // Fades the birds toward full volume on the forest's cell, toward silence
@@ -1152,22 +1148,6 @@ function createCellDraws(inst) {
   return {
     soft: () => SoftLayer.onDraw(inst.k, MENU_CELL_BLUR * inst.cell.focus, OPAQUE - (OPAQUE - MENU_CELL_SHADE) * inst.cell.focus),
     mask: () => MenuFrame.onDrawMask(inst.frame, inst.cell.i)
-  }
-}
-//
-// The "?" in the cell of every level that cannot be entered (not reached
-// yet, or not made).
-//
-function drawLevelMarks(inst) {
-  if (inst.isLeavingScene) return
-  const mark = inst.cell.mark
-  for (let i = 0; i < inst.levels.length; i++) {
-    const level = inst.levels[i]
-    if (level.playable) continue
-    mark.pos.x = level.markX
-    mark.pos.y = level.markY
-    mark.angle = level.questionAngle
-    inst.k.drawSprite(mark)
   }
 }
 //
@@ -1336,13 +1316,11 @@ function loadMenuAssets(k) {
   loadMenuTextSprites(k)
 }
 //
-// Hint / "?" sprites at the window's text scale, and the cells' "?" at
-// theirs.
+// Hint and "?" sprites at the window's text scale.
 //
 function loadMenuTextSprites(k) {
   const layout = computeMenuLayout(k)
   loadQuestionMarkSprite(k, layout.s)
-  loadQuestionMarkSprite(k, layout.markS)
   loadMenuHintSprite(k, layout.s)
 }
 //

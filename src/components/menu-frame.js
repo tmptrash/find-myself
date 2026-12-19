@@ -6,10 +6,12 @@ import { loadPictureCopy } from '../sections/forest/utils/forest-picture.js'
 // opening: a level's cell, the menu's backdrop showing through it and the
 // hero standing in the one chosen.
 // What is painted lies in ART (px of the picture). Each opening (CELLS,
-// top to bottom) is given by the box round its see-through part and by
-// its `floor`: the picture's row where the ring's lower rim begins under
-// the opening's middle (what stands in the cell stands there, its feet
-// behind the rim: the frame is drawn over it).
+// top to bottom) is given by the box round its see-through part, by its
+// `floor`: the picture's row where the ring's lower rim begins under the
+// opening's middle (what stands in the cell stands there, its feet
+// FEET_SINK px behind the rim: the frame is drawn over it), and by its
+// `head`: the lowest row the opening's top edge reaches over the width a
+// standing hero takes (how tall a thing standing there can be).
 // An opening's mask (onDrawMask: what is drawn in a cell alone is drawn
 // through it) is that box grown by MASK_PAD px with its ends rounded all
 // the way: it covers every see-through pixel of the opening and nothing
@@ -24,11 +26,12 @@ const URL = 'compact/menu.webp'
 const SPRITE = 'menu-frame'
 const ART = { x1: 54, y1: 3, x2: 967, y2: 1530 }
 const CELLS = [
-  { x1: 232, y1: 130, x2: 783, y2: 387, floor: 388 },
-  { x1: 227, y1: 503, x2: 781, y2: 732, floor: 733 },
-  { x1: 216, y1: 866, x2: 794, y2: 1066, floor: 1063 },
-  { x1: 236, y1: 1202, x2: 764, y2: 1439, floor: 1424 }
+  { x1: 232, y1: 130, x2: 783, y2: 387, floor: 388, head: 153 },
+  { x1: 227, y1: 503, x2: 781, y2: 732, floor: 733, head: 535 },
+  { x1: 216, y1: 866, x2: 794, y2: 1066, floor: 1063, head: 876 },
+  { x1: 236, y1: 1202, x2: 764, y2: 1439, floor: 1424, head: 1216 }
 ]
+const FEET_SINK = 6
 const MASK_PAD = 10
 const HALF = 0.5
 export const CELL_COUNT = CELLS.length
@@ -47,7 +50,7 @@ const loads = new WeakMap()
  * @param {number} cfg.x - Its painted part's left edge (view px)
  * @param {number} cfg.y - Its painted part's top edge (view px)
  * @param {number} cfg.h - Its painted part's height (view px)
- * @returns {Object} Frame inst: its box (x, y, w, h), its scale and its cells — each its opening's box (x1, y1, x2, y2), middle (cx, cy), size (w, h), floor (view Y) and band (top, bottom)
+ * @returns {Object} Frame inst: its box (x, y, w, h), its scale, the column a standing hero's middle is on (heroX) and its cells — each its opening's box (x1, y1, x2, y2), middle (cx, cy), size (w, h), floor (view Y), feet line (feet, view Y) and band (top, bottom)
  */
 export function create(cfg) {
   const { k, x, y, h } = cfg
@@ -61,6 +64,7 @@ export function create(cfg) {
     w: (ART.x2 - ART.x1) * scale,
     h,
     scale,
+    heroX: across(place, CELLS.reduce((sum, cell) => sum + (cell.x1 + cell.x2) * HALF, 0) / CELLS.length),
     cells: CELLS.map((cell, i) => layCell(place, cell, i)),
     pad: MASK_PAD * scale,
     draw: { sprite: SPRITE, pos: k.vec2(across(place, crop.x), down(place, crop.y)), width: crop.cw * scale, height: crop.ch * scale, opacity: 1 },
@@ -69,14 +73,24 @@ export function create(cfg) {
 }
 
 /**
- * How tall the lowest of the cells' openings comes out in a frame `h`
- * view px tall (what stands in a cell is sized by it before the frame is
- * made).
+ * How tall a thing standing in the tightest cell can be in a frame `h`
+ * view px tall (its feet on the feet line, its head under the opening's
+ * top): what stands in a cell is sized by it before the frame is made.
  * @param {number} h - The frame's painted part's height (view px)
  * @returns {number} View px
  */
-export function leastOpening(h) {
-  return Math.min(...CELLS.map(cell => cell.y2 - cell.y1)) * h / (ART.y2 - ART.y1)
+export function leastRoom(h) {
+  return Math.min(...CELLS.map(roomOf)) * h / (ART.y2 - ART.y1)
+}
+
+/**
+ * How tall the frame has to be for a thing `room` view px tall to just
+ * stand in its tightest cell (the inverse of leastRoom).
+ * @param {number} room - View px
+ * @returns {number} The frame's painted part's height (view px)
+ */
+export function heightFor(room) {
+  return room * (ART.y2 - ART.y1) / Math.min(...CELLS.map(roomOf))
 }
 
 /**
@@ -176,9 +190,16 @@ function layCell(place, cell, i) {
     w: (cell.x2 - cell.x1) * place.scale,
     h: (cell.y2 - cell.y1) * place.scale,
     floor: down(place, cell.floor),
+    feet: down(place, cell.floor + FEET_SINK),
     top: i ? down(place, (CELLS[i - 1].y2 + cell.y1) * HALF) : place.y,
     bottom: i < CELLS.length - 1 ? down(place, (cell.y2 + CELLS[i + 1].y1) * HALF) : place.y + place.h
   }
+}
+//
+// The picture px from a cell's feet line up to its opening's top.
+//
+function roomOf(cell) {
+  return cell.floor + FEET_SINK - cell.head
 }
 //
 // A picture's column and row on the screen, the frame placed so.

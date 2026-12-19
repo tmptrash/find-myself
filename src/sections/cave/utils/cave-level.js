@@ -1241,7 +1241,7 @@ function build(k) {
     heroLastDt: 0,
     lifeEye: null
   }
-  inst.eco = Eco.create({ k, runners: inst.runners, stakes: Stakes.span(), onFight: (x, y) => onNewtFight(inst, x, y), onHiss: (x, y) => onNewtHiss(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y, fromX) => onNewtBiteHero(inst, y, fromX), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength) => onNewtCrunch(inst, x, y, strength), kept: kept?.eco, wayOpen: get(KEY_GUARD_BLIND, false), pitGnawed: inst.pitDry, onGnawed: () => onPitGnawed(inst), onBite: (x, y) => onPitBite(inst, x, y), onGnaw: (x, y) => onPitGnaw(inst, x, y), onChew: (x, y) => onPitChew(inst, x, y) })
+  inst.eco = Eco.create({ k, runners: inst.runners, hoppers: inst.hoppers, stakes: Stakes.span(), onFight: (x, y) => onNewtFight(inst, x, y), onHiss: (x, y) => onNewtHiss(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y, fromX) => onNewtBiteHero(inst, y, fromX), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength) => onNewtCrunch(inst, x, y, strength), kept: kept?.eco, wayOpen: get(KEY_GUARD_BLIND, false), pitGnawed: inst.pitDry, onGnawed: () => onPitGnawed(inst), onBite: (x, y) => onPitBite(inst, x, y), onGnaw: (x, y) => onPitGnaw(inst, x, y), onChew: (x, y) => onPitChew(inst, x, y) })
   inst.stone = createStone(inst)
   Fireflies.setNest(inst.fireflies, Lantern.holes(inst.lantern))
   const lakeSpan = CaveLake.openSpan(lake)
@@ -1307,7 +1307,7 @@ function build(k) {
   get(KEY_GUARD_BLIND, false) && blindGuard(inst, true)
   const rootNet = StalkRoots.createNet({ k, z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) })
   inst.rootNet = rootNet
-  inst.shooters = Layout.THORN_SHOOTERS.map(spot => ThornShooter.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, findAround: (x, y, r, out) => shooterAround(inst, x, y, r, out), isClear: clearBetween, isSolid: Surface.isSoil, isStone: thornStone, strike: (x, y) => thornStrike(inst, x, y), bodyOf: (who, out) => thornBody(inst, who, out), onShoot: (x, y, aimX, aimY) => onThornShot(inst, x, y, aimX, aimY), onStick: (x, y) => onThornSound(inst, x, y, false), withered: get(KEY_SHOOTERS_DRY, false), onWither: () => onShooterWither(inst, spot), getView, guard: spot.guard }))
+  inst.shooters = Layout.THORN_SHOOTERS.map(spot => ThornShooter.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, findAround: (x, y, r, out) => shooterAround(inst, x, y, r, out), isClear: clearBetween, isSolid: isThornSoil, isStone: thornStone, strike: (x, y) => thornStrike(inst, x, y), bodyOf: (who, out) => thornBody(inst, who, out), onShoot: (x, y, aimX, aimY) => onThornShot(inst, x, y, aimX, aimY), onStick: (x, y) => onThornSound(inst, x, y, false), withered: get(KEY_SHOOTERS_DRY, false), onWither: () => onShooterWither(inst, spot), getView, guard: spot.guard }))
   inst.shooterGroup = ThornShooter.link(inst.shooters)
   const shooterRoots = Layout.THORN_SHOOTERS.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.shooters[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, dries: StalkRoots.DRIES.SHOOTERS, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => ThornShooter.rouse(inst.shooters[i]) }))
   StalkRoots.bond(rootNet, shooterRoots[0], shooterRoots[1])
@@ -2903,6 +2903,15 @@ function clearBetween(x1, y1, x2, y2) {
   return false
 }
 //
+// Whether a point is in the soil a thorn shooter's fang goes into: the
+// platforms' soil but not a burrow's bore — the solid mask holds the
+// soil's top right across a burrow's mouth, so a fang that "stuck" there
+// hung in the air over the hollow (the owner's picture 6).
+//
+function isThornSoil(x, y) {
+  return Surface.isSoil(x, y) && !Burrow.isDug(x, y)
+}
+//
 // Whether a solid point is a stone lying on a platform's top (see
 // STONE_RIM): a thorn shooter's fang flies on behind it.
 //
@@ -2915,10 +2924,12 @@ function isStoneOn(p, x, y) {
   return y <= top - STONE_RIM && y >= top - STONE_HIGH
 }
 //
-// A woodlouse a fang is lodged in: its body (see LOUSE_BODY, written to
-// out) hides the fang where it is in it; anything else, none.
+// A woodlouse (or a grasshopper) a fang is lodged in: its body (see
+// LOUSE_BODY, written to out) hides the fang where it is in it; anything
+// else, none.
 //
 function thornBody(inst, who, out) {
+  if (inst.hoppers.includes(who)) return Hopper.bodyOf(who, out)
   if (!Eco.isLouse(inst.eco, who)) return false
   out.x = who.x - Math.sin(who.tilt) * LOUSE_BODY.dy
   out.y = who.y + Math.cos(who.tilt) * LOUSE_BODY.dy

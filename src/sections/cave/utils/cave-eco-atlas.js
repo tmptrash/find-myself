@@ -33,6 +33,8 @@ import * as Atlas from './cave-atlas.js'
 //   the picture's bottom at `throat`), a part of its own turning about
 //   the hinge (`${prefix}Jaw`), and the strip without it (`${name}Open`)
 //   for a mouth open.
+// A grasshopper's legs (hopperBit0..3: what flies off one a newt chews)
+// are parts of their own, as big as the grasshopper is drawn (SIZE.hopper).
 // The woodlouse's shell is drawn as a strip too (it curls: see
 // cave-woodlouse.js); what shows between its plates once it is a ball is
 // its dark belly, a round spot made here (BELLY_PX px across, soft over
@@ -88,7 +90,7 @@ const BAKE_OVER = 2
 const ATLAS_W = 512
 const GAP = 2
 const COLORS = CAVE_CFG.eco.colors
-const SIZE = { glow: 0.022, worm: 0.04, louse: 0.045, newt: 0.089, newtLeg: 0.076 }
+const SIZE = { glow: 0.022, worm: 0.04, louse: 0.045, newt: 0.089, newtLeg: 0.076, hopper: 0.064 }
 const KIND = { LIMB: 'limb', STRIP: 'strip' }
 const LIMB_END = 0.14
 const ROOT_END = 0.14
@@ -145,6 +147,10 @@ const PARTS = [
   { name: 'louseShell', piece: 'louseShell', size: SIZE.louse, kind: KIND.STRIP },
   { name: 'louseHead', piece: 'louseHead', size: SIZE.louse, pivot: [0.2, 0.5] },
   { name: 'blindNewtBody', piece: 'blindNewtBody', size: SIZE.newt, kind: KIND.STRIP, mid: true, jaw: BLIND_JAW },
+  { name: 'hopperBit0', piece: 'hopperShin0', size: SIZE.hopper },
+  { name: 'hopperBit1', piece: 'hopperFoot1', size: SIZE.hopper },
+  { name: 'hopperBit2', piece: 'hopperThigh1', size: SIZE.hopper },
+  { name: 'hopperBit3', piece: 'hopperTibia', size: SIZE.hopper },
   ...limbs('glowAphid', SIZE.glow, 3),
   ...limbs('louse', SIZE.louse, 5),
   ...limbs('blindNewt', SIZE.newtLeg, 4),

@@ -266,7 +266,8 @@ export const CFG = {
       menu: {
         platformColor: "#1A1A1A",      // Platform color (for menu background)
         mysteryBg: "#161616",          // Near-black backdrop of a level not reached yet (lit enough for shadows)
-        mysteryShadow: "#000000"       // Shadows of its drifting "?" glyphs
+        mysteryShadow: "#000000",      // Shadows of its drifting "?" glyphs
+        halo: "#070c08"                // Dark halo round the menu's frame, green-black
       },
       //
       // On-screen buttons on touch devices (run / jump, fullscreen, back), in

@@ -1307,10 +1307,11 @@ function stopMenuMusic(music) {
   })
 }
 //
-// Every bake the scene draws: forest layers, hero cursor frames and the
+// Every bake the scene draws: the frame's halo, forest layers, hero cursor frames and the
 // texts — each a no-op once loaded on this k.
 //
 function loadMenuAssets(k) {
+  MenuFrame.loadHalo(k, computeMenuLayout(k).frameH, MENU_BAKE_SCOPE)
   loadMenuForestLayerSprites(k)
   Hero.loadHeroSprites(k)
   loadMenuTextSprites(k)
@@ -1634,6 +1635,7 @@ async function bakeMenuAssets(k, size) {
   await BootLoader.yieldForGpu(MENU_PREWARM_YIELD_FRAMES)
   if (!k.canvas.isConnected) return
   loadMenuForestLayerSprites(k)
+  MenuFrame.loadHalo(k, computeMenuLayout(k).frameH, MENU_BAKE_SCOPE)
   await BootLoader.yieldForGpu(MENU_PREWARM_YIELD_FRAMES)
   if (!k.canvas.isConnected) return
   await CaveMenuBg.prewarm(k, k.width(), k.height(), MENU_BAKE_SCOPE)

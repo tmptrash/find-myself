@@ -81,19 +81,24 @@ import * as TornPiece from '../utils/cave-torn-piece.js'
 // its back, their tips flapping FLAP_AMP rad either way — the near pair
 // over its body, the far big wing behind it. Its feelers sway (FEELER_SWAY
 // rad at FEELER_HZ). Drawn only near the view (VIEW_PAD px).
-// Run through by a thorn shooter's fang (pierce) it is dead: it falls,
-// its wings shut, and lies where it comes down for good (the fang left in
-// it: cave-thorn-shooter.js) — nothing about it any more but its legs:
-// down, they twitch on a while (TWITCH_SEC), fainter and fainter (as the
-// time left to the power TWITCH_FADE) — each foot jerking up to TWITCH_PX
-// sheet px off its rest spot at TWITCH_HZ (KICK_UP of that up, never into
-// the soil), in fits TWITCH_FITS times a second that come one foot after
-// another (TWITCH_SPREAD rad on from the one before; each fit as sharp as
-// the power TWITCH_SHARP), then lie still — drying as it lies, browning
-// to DRY_RGB (COLORS.hopperDry: its pictures multiplied by it) over
-// DRY_TIME s from its death; DEAD_STAY s after its death, once out of
+// Run through by a thorn shooter's fang (pierce) it is dead: it falls, its
+// wings shut, and where it comes down it rolls over onto its back (over
+// ROLL_TIME s, ROLL_LIFT px up as it turns, in the way ROLL_WAYS says) and
+// lies there for good (the fang left in it: cave-thorn-shooter.js carries
+// it in its frame, bodyOf) — nothing about it any more but its legs: they
+// kick up in the air, each foot jerking about a spot of its own (KICK_PX
+// sheet px times KICK_REACH, two waves of KICK_HZ_LOW..+RANGE and
+// KICK_HZ_HIGH..+RANGE of their own, in fits that never quite stop:
+// KICK_FIT_FLOOR of it between them), harder at first, fainter and slower (as the time
+// left to the power KICK_FADE, KICK_SLOW of their pace left at the end)
+// till KICK_SEC s after it died, when they lie still, tucked — drying as
+// it lies, browning to DRY_RGB (COLORS.hopperDry: its pictures multiplied
+// by it) between DRY_FROM and DRY_FROM + DRY_TIME s from its death, eased
+// at both ends; DEAD_STAY s after its death, once out of
 // sight, it is back alive at its home (revive: the cave keeps its count
-// of grasshoppers).
+// of grasshoppers). A fang lodged in it is hidden where it is inside its
+// body, the ellipse BODY_ELLIPSE (its middle off the frame's origin and
+// its half axes, world px: bodyOf).
 // Caught (snatch: the climber's hand has it) it is gone from the cave —
 // put back on its home at once, unseen and still — for GONE_TIME..+RANGE
 // s (longer than the climber may take to bring it to its mouth; asked
@@ -263,17 +268,29 @@ const FEELER_HZ = 1.6
 const VIEW_PAD = 80
 const TAU = Math.PI * 2
 const HALF = 0.5
-const TWITCH_SEC = 6
-const DRY_TIME = 8
+const ROLL_TIME = 0.55
+const ROLL_LIFT = 12
+const ROLL_WAYS = [-1, 1]
+const BACK_RISE = 12.5
+const KICK_SEC = 6.5
+const KICK_FADE = 1.7
+const KICK_SLOW = 0.3
+const KICK_HZ_LOW = 2.2
+const KICK_HZ_LOW_RANGE = 2.4
+const KICK_HZ_HIGH = 6
+const KICK_HZ_HIGH_RANGE = 5
+const KICK_FIT_HZ = 0.9
+const KICK_FIT_RANGE = 0.8
+const KICK_FIT_SHARP = 0.6
+const KICK_REACH = 3.2
+const KICK_FIT_FLOOR = 0.3
+const KICK_LIFT = 0.35
+const DRY_FROM = 1
+const DRY_TIME = 10
 const DEAD_STAY = 40
 const DRY_RGB = parseHex(CAVE_CFG.eco.colors.hopperDry)
 const BYTE_MAX = 255
-const TWITCH_FADE = 1.6
-const TWITCH_PX = 85
-const TWITCH_HZ = 6
-const TWITCH_FITS = 1.1
-const TWITCH_SPREAD = 2.3
-const TWITCH_SHARP = 3
+const BODY_ELLIPSE = { x: 1.2, y: -5.7, rx: 12, ry: 6 }
 const DEG = 180 / Math.PI
 const MODE = { WALK: 'walk', PAUSE: 'pause', SQUAT: 'squat', AIR: 'air' }
 const HIPS = LEGS.map(leg => toFrame(leg.hip))
@@ -347,6 +364,9 @@ export function create(cfg) {
     deadFor: 0,
     dryNear: null,
     dryFar: null,
+    rollWay: 1,
+    kicks: LEGS.flatMap(() => [0, 1]).map(() => ({ lowHz: 0, highHz: 0, low: 0, high: 0, fit: 0, fitHz: 0, ax: 0, ay: 0 })),
+    base: { x: 0, y: 0, nx: 0, ny: -1, hx: 1, hy: 0, gx: 0, gy: 1 },
     goneFor: 0,
     spot: { x: cfg.x, y: cfg.y },
     pieceLo: -Infinity,
@@ -420,6 +440,34 @@ export function pierce(inst) {
   inst.vy = Math.max(0, inst.vy)
   inst.airFor = AIR_OPEN
   inst.flyFor = 0
+  inst.rollWay = ROLL_WAYS[Math.floor(Math.random() * ROLL_WAYS.length)]
+  for (const kick of inst.kicks) {
+    kick.lowHz = KICK_HZ_LOW + Math.random() * KICK_HZ_LOW_RANGE
+    kick.highHz = KICK_HZ_HIGH + Math.random() * KICK_HZ_HIGH_RANGE
+    kick.low = Math.random() * TAU
+    kick.high = Math.random() * TAU
+    kick.fit = Math.random() * TAU
+    kick.fitHz = KICK_FIT_HZ + Math.random() * KICK_FIT_RANGE
+    kick.ax = Math.random() * 2 - 1
+    kick.ay = Math.random() * 2 - 1
+  }
+}
+
+/**
+ * Its body as an ellipse in the world (what a lodged fang is hidden in:
+ * see cave-thorn-shooter.js bodyOf), as it stands, lies or is turned now.
+ * @param {Object} inst - Grasshopper inst
+ * @param {{x: number, y: number, a: number, rx: number, ry: number}} out - Written: its middle, turn (rad), half axes (px)
+ * @returns {boolean} true
+ */
+export function bodyOf(inst, out) {
+  const down = BODY_ELLIPSE.y + inst.dip * UNIT
+  out.x = inst.x + inst.hx * BODY_ELLIPSE.x + inst.gx * down
+  out.y = inst.y + inst.hy * BODY_ELLIPSE.x + inst.gy * down
+  out.a = Math.atan2(inst.hy, inst.hx)
+  out.rx = BODY_ELLIPSE.rx
+  out.ry = BODY_ELLIPSE.ry
+  return true
 }
 
 /**
@@ -503,7 +551,7 @@ export function isFlapping(inst) {
  */
 export function onDraw(inst, view) {
   if (inst.gone || inst.x < view.left - VIEW_PAD || inst.x > view.right + VIEW_PAD || inst.y < view.top - VIEW_PAD || inst.y > view.bottom + VIEW_PAD) return
-  const dry = inst.dead ? Math.min(1, inst.deadFor / DRY_TIME) : 0
+  const dry = inst.dead ? smooth(Math.min(1, Math.max(0, (inst.deadFor - DRY_FROM) / DRY_TIME))) : 0
   dry > 0 && dryTint(inst, dry)
   drawParts(inst, UNIT)
   dry > 0 && Parts.tint(inst.parts, null, null)
@@ -669,9 +717,8 @@ function wholeAgain(inst) {
 }
 //
 // Dead (pierce): its wings shutting, it falls till it is down on the soil,
-// then lies there on its belly (its body as low as a squat's, SQUAT_DIP) —
-// its legs set down under it as it comes down or into sight, never
-// stepping, twitching on a while (twitchLegs). One that never comes down
+// then rolls over onto its back (rollOver) and lies there, its legs
+// kicking up (flailLegs) till they lie still. One that never comes down
 // (out of the world, or AIR_MOST s on soil it finds no run on to lie on)
 // stays where it is and comes back to life all the same.
 //
@@ -688,16 +735,100 @@ function lieDead(inst, dt, seen) {
   }
   const down = inst.mode !== MODE.AIR
   const still = down || !falls
-  down && (inst.dip = SQUAT_DIP)
   still && (inst.deadFor += dt)
+  down && (inst.lain || layBase(inst))
+  down && rollOver(inst)
+  down && spinKicks(inst, dt)
   if (!seen) {
     inst.legsAway = true
     inst.deadFor >= DEAD_STAY && revive(inst)
     return
   }
-  down && (inst.legsAway || !inst.lain) && layLegs(inst)
-  down ? inst.deadFor < TWITCH_SEC && twitchLegs(inst) : airLegs(inst)
+  down ? flailLegs(inst) : airLegs(inst)
   inst.legsAway = false
+}
+//
+// Where it came down, kept: the surface point it lies on, its normal and
+// its frame as it stood — what rollOver turns it about.
+//
+function layBase(inst) {
+  const base = inst.base
+  inst.lain = true
+  base.x = inst.p.x
+  base.y = inst.p.y
+  base.nx = inst.p.nx
+  base.ny = inst.p.ny
+  base.hx = inst.hx
+  base.hy = inst.hy
+  base.gx = inst.gx
+  base.gy = inst.gy
+}
+//
+// Down dead, rolled over by ROLL_TIME s after it landed (eased): its
+// frame turned half a turn about its middle — its head rising first or
+// its tail (rollWay) — its middle lifted ROLL_LIFT px as it turns and
+// settling BACK_RISE px over the soil, its squat let go: on its back, its
+// legs up.
+//
+function rollOver(inst) {
+  const base = inst.base
+  const e = smooth(Math.min(1, inst.deadFor / ROLL_TIME))
+  const turn = Math.PI * e
+  const c = Math.cos(turn)
+  const s = Math.sin(turn) * inst.rollWay
+  const rise = LIFT * UNIT + (BACK_RISE - LIFT * UNIT) * e + ROLL_LIFT * Math.sin(turn)
+  inst.hx = base.hx * c - base.gx * s
+  inst.hy = base.hy * c - base.gy * s
+  inst.gx = base.gx * c + base.hx * s
+  inst.gy = base.gy * c + base.hy * s
+  inst.dip = SQUAT_DIP * (1 - e)
+  inst.x = base.x + base.nx * rise
+  inst.y = base.y + base.ny * rise
+}
+//
+// Each foot's two waves and its fits going on at the pace the kicking has
+// left (see KICK_SLOW).
+//
+function spinKicks(inst, dt) {
+  const pace = KICK_SLOW + (1 - KICK_SLOW) * kickPower(inst)
+  for (const kick of inst.kicks) {
+    kick.low += dt * TAU * kick.lowHz * pace
+    kick.high += dt * TAU * kick.highHz * pace
+    kick.fit += dt * TAU * kick.fitHz * pace
+  }
+}
+//
+// How hard it still kicks: 1 as it dies, 0 once KICK_SEC s have gone.
+//
+function kickPower(inst) {
+  return Math.pow(Math.max(0, 1 - inst.deadFor / KICK_SEC), KICK_FADE)
+}
+//
+// Its legs as it lies on its back: tucked up toward its belly as it rolls
+// (from where they stood on the soil), each foot jerking about its tucked
+// spot by its two waves, in fits (see the header) — fainter and slower
+// with the time, still at the end.
+//
+function flailLegs(inst) {
+  const tuck = smooth(Math.min(1, inst.deadFor / ROLL_TIME))
+  const power = kickPower(inst)
+  for (let i = 0; i < inst.feet.length; i++) {
+    const kick = inst.kicks[i]
+    const n = legOf(i)
+    const far = inst.feet[i].far
+    const hip = hipOf(inst, i)
+    const restX = HIPS[n].x + LEGS[n].rest + (far ? FAR_HIP.x : 0)
+    const tuckX = hip.x - (n === 0 ? KICK_TRAIL : TUCK_BACK)
+    const tuckY = hip.y + (n === 0 ? KICK_DOWN : TUCK)
+    const fit = KICK_FIT_FLOOR + (1 - KICK_FIT_FLOOR) * Math.pow(Math.max(0, Math.sin(kick.fit)), KICK_FIT_SHARP)
+    const wave = Math.sin(kick.low) * (1 - HALF) + Math.sin(kick.high) * HALF
+    const lift = Math.cos(kick.low * 1.3 + kick.high * HALF) * (1 - KICK_LIFT) + Math.sin(kick.high * 0.8) * KICK_LIFT
+    const amp = KICK_PX * KICK_REACH * power * fit * tuck
+    const lx = restX + (tuckX - restX) * tuck + kick.ax * amp * wave
+    const ly = LIFT + (tuckY - LIFT) * tuck + kick.ay * amp * lift
+    inst.feet[i].x = toWorldX(inst, lx, ly)
+    inst.feet[i].y = toWorldY(inst, lx, ly)
+  }
 }
 //
 // Dead long enough and out of sight (see DEAD_STAY): alive again at its
@@ -725,37 +856,6 @@ function dryTint(inst, dry) {
   inst.dryFar.g = Math.round(inst.dryNear.g * far)
   inst.dryFar.b = Math.round(inst.dryNear.b * far)
   Parts.tint(inst.parts, inst.dryNear, inst.dryFar)
-}
-//
-// Down dead: every foot set at its rest spot on the soil, kept there as
-// the spot its twitches go off from.
-//
-function layLegs(inst) {
-  inst.lain = true
-  replant(inst)
-  for (let i = 0; i < inst.feet.length; i++) {
-    const foot = inst.feet[i]
-    foot.restX = foot.x
-    foot.restY = foot.y
-  }
-}
-//
-// Its legs twitching as it lies dead (see TWITCH_SEC): each foot off its
-// rest spot by a fit fading out, back on it at the end.
-//
-function twitchLegs(inst) {
-  const t = inst.deadFor
-  const fade = Math.pow(Math.max(0, 1 - t / TWITCH_SEC), TWITCH_FADE)
-  for (let i = 0; i < inst.feet.length; i++) {
-    const foot = inst.feet[i]
-    const fit = Math.pow(Math.max(0, Math.sin(t * TWITCH_FITS * TAU - i * TWITCH_SPREAD)), TWITCH_SHARP)
-    const amp = TWITCH_PX * fade * fit
-    const phase = t * TWITCH_HZ * TAU + i * KICK_PHASE
-    const lx = Math.sin(phase) * amp
-    const ly = -Math.abs(Math.cos(phase)) * amp * KICK_UP
-    foot.x = foot.restX + (inst.hx * lx + inst.gx * ly) * UNIT
-    foot.y = foot.restY + (inst.hy * lx + inst.gy * ly) * UNIT
-  }
 }
 //
 // Caught and gone: its wait runs on; over, it turns up at its home once
@@ -1306,4 +1406,10 @@ function toFrame(pt) {
   const dx = pt.x - BODY.origin.x
   const dy = pt.y - BODY.origin.y
   return { x: dx * Math.cos(a) - dy * Math.sin(a), y: dx * Math.sin(a) + dy * Math.cos(a) }
+}
+//
+// 0 … 1 eased at both ends.
+//
+function smooth(u) {
+  return u * u * (3 - 2 * u)
 }

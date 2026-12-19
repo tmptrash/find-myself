@@ -2853,10 +2853,12 @@ function isStoneOn(p, x, y) {
   return y <= top - STONE_RIM && y >= top - STONE_HIGH
 }
 //
-// A woodlouse a fang is lodged in: its body (see LOUSE_BODY, written to
-// out) hides the fang where it is in it; anything else, none.
+// A woodlouse (or a grasshopper) a fang is lodged in: its body (see
+// LOUSE_BODY, written to out) hides the fang where it is in it; anything
+// else, none.
 //
 function thornBody(inst, who, out) {
+  if (inst.hoppers.includes(who)) return Hopper.bodyOf(who, out)
   if (!Eco.isLouse(inst.eco, who)) return false
   out.x = who.x - Math.sin(who.tilt) * LOUSE_BODY.dy
   out.y = who.y + Math.cos(who.tilt) * LOUSE_BODY.dy

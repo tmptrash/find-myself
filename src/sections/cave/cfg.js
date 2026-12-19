@@ -339,6 +339,8 @@ export const CAVE_CFG = {
     shadeAmount: 0.16,
     farShade: 0.5,
     hopperFlesh: '#cfc98a',     // A grasshopper's pale flesh, showing where it has been bitten through
+    woundRim: '#0b0707',        // The black rim of the wound a thorn shooter's fang goes into a body at
+    woundCore: '#4d1a14',       // That wound's dark raw flesh
     //
     // A fly's parts are baked mostly grey (flyGrey: `keep` of their
     // saturation left, `lift` times as light, cave-jumper-parts.js); each

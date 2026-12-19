@@ -208,7 +208,10 @@ const THORN_W = 0.3
 // straight; stuck for good (THORNS_KEPT a shooter at the most) — in a
 // body run through it, its tip LODGE_PAST of its length on past the
 // body's middle (strike says it hit already as its tip touches it), in
-// one that hides it (bodyOf) BODY_IN of its length on past its edge;
+// one that hides it (bodyOf) BODY_IN of its length on past its edge — but
+// never more than LODGE_CHORD of the way through the body (a slim one,
+// a grasshopper, keeps its fang's tip inside it) —, and where it went in
+// a rounded wound (WOUND_*) is drawn;
 // FLY_MOST px at the most, then fading out over FADE s.
 // Its splinters: SHARDS of them, each SHARD_LEN..+RANGE px long (of its
 // width THORN_W), off from where it hit at SHARD_SPEED..+RANGE px/s every
@@ -223,8 +226,20 @@ const THORN_SLOWEST = 0.55
 const THORNS_KEPT = 60
 const LODGE_PAST = 0.45
 const BODY_IN = 0.45
+const LODGE_CHORD = 0.75
 const FADE = 0.8
 const FLY_MOST = 1200
+//
+// A wound where a fang went into a body that hides it (see bodyOf): a disc
+// of dark flesh (CAVE_CFG.jumpers.woundCore) rimmed black (woundRim) —
+// WOUND_PAD px wider than the fang is where it goes in, and WOUND_RIM px of
+// rim round it —, never less than WOUND_LEAST px (its radius), under
+// the fang; none where the body has rolled over so that the wound lies on
+// the soil (the fang's root in it).
+//
+const WOUND_PAD = 1.1
+const WOUND_RIM = 0.9
+const WOUND_LEAST = 1.7
 const SHARDS = 9
 const SHARD_LEN = 5
 const SHARD_LEN_RANGE = 6
@@ -368,6 +383,7 @@ export function create(cfg) {
     isStone: cfg.isStone ?? never,
     bodyOf: cfg.bodyOf ?? never,
     body: { x: 0, y: 0, a: 0, rx: 0, ry: 0 },
+    chord: { near: 0, far: 0 },
     ray: { x: 0, y: 0, c: 1, s: 0, body: false },
     spans: new Float32Array(SPANS_MOST * 2),
     strike: cfg.strike,
@@ -384,6 +400,7 @@ export function create(cfg) {
     dryIn: -1,
     onWither: cfg.onWither ?? null,
     dryTo: getRGB(k, CAVE_CFG.creature.dry),
+    wound: { rim: getRGB(k, CAVE_CFG.jumpers.woundRim), core: getRGB(k, CAVE_CFG.jumpers.woundCore) },
     paint: null,
     shrivel: new Float32Array(SEGMENTS + 1).fill(1),
     pinches: Array.from({ length: PINCHES }, () => ({ at: PINCH_FROM + rng() * PINCH_RANGE, depth: PINCH_DEPTH + rng() * PINCH_DEPTH_RANGE })),
@@ -821,7 +838,7 @@ function shoot(inst, arrivals) {
   const aimX = t.x + t.vx * far / speed
   const a = Math.atan2(t.y - tip.y, aimX - tip.x)
   const on = CUP_LEN * THORN_IN * inst.scale + THORN_LEN * inst.scale
-  inst.thorns.push({ x: tip.x + Math.cos(a) * on, y: tip.y + Math.sin(a) * on, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, speed, a, flown: 0, stuck: -1, fade: 1, gone: false, carrier: null, loose: false, dx: 0, dy: 0, spans: null })
+  inst.thorns.push({ x: tip.x + Math.cos(a) * on, y: tip.y + Math.sin(a) * on, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, speed, a, flown: 0, stuck: -1, fade: 1, gone: false, carrier: null, loose: false, dx: 0, dy: 0, spans: null, framed: false, la: 0, entry: -1 })
   keepFew(inst)
   inst.grow = 0
   inst.recoil = SNAP
@@ -864,11 +881,7 @@ function byTime(a, b) {
 // stone on it it flies on behind) or has flown too far (fading out).
 //
 function fly(inst, thorn, dt) {
-  if (thorn.carrier && isCarried(thorn.carrier)) {
-    thorn.x = thorn.carrier.x + thorn.dx
-    thorn.y = thorn.carrier.y + thorn.dy
-    return
-  }
+  if (thorn.carrier && isCarried(thorn.carrier)) return carry(thorn)
   thorn.carrier && (thorn.carrier = null, thorn.loose = true)
   if (thorn.stuck >= 0) {
     if (thorn.flown <= FLY_MOST && !thorn.loose) return
@@ -930,6 +943,24 @@ function stick(inst, thorn, dt) {
   inst.onStick?.(inX, inY)
 }
 //
+// A lodged fang moved with its carrier: by the offset it was lodged at —
+// or, a carrier with a frame of its own (a grasshopper turning over as it
+// dies), in that frame, so the fang turns with the body it is in.
+//
+function carry(thorn) {
+  const c = thorn.carrier
+  if (!thorn.framed) {
+    thorn.x = c.x + thorn.dx
+    thorn.y = c.y + thorn.dy
+    return
+  }
+  thorn.x = c.x + c.hx * thorn.dx + c.gx * thorn.dy
+  thorn.y = c.y + c.hy * thorn.dx + c.gy * thorn.dy
+  const lc = Math.cos(thorn.la)
+  const ls = Math.sin(thorn.la)
+  thorn.a = Math.atan2(c.hy * lc + c.gy * ls, c.hx * lc + c.gx * ls)
+}
+//
 // A fang gone into what strike gave back (a grasshopper, a woodlouse on
 // its back): it stays in it run through it — its tip on along its flight
 // till LODGE_PAST of its length past the body's middle (never back); in a
@@ -940,18 +971,29 @@ function lodge(inst, thorn, carrier) {
   const c = Math.cos(thorn.a)
   const s = Math.sin(thorn.a)
   const len = THORN_LEN * inst.scale
-  const into = inst.bodyOf(carrier, inst.body) ? entryOf(inst.body, thorn.x, thorn.y, c, s) : NaN
-  const on = Number.isNaN(into) ? Math.max(0, (carrier.x - thorn.x) * c + (carrier.y - thorn.y) * s + len * LODGE_PAST) : into + len * BODY_IN
+  const chord = inst.bodyOf(carrier, inst.body) ? chordOf(inst.chord, inst.body, thorn.x, thorn.y, c, s) : null
+  const into = chord ? chord.near : NaN
+  const deep = chord ? Math.min(len * BODY_IN, (chord.far - chord.near) * LODGE_CHORD) : 0
+  const on = Number.isNaN(into) ? Math.max(0, (carrier.x - thorn.x) * c + (carrier.y - thorn.y) * s + len * LODGE_PAST) : into + deep
   thorn.carrier = carrier
   thorn.dx = thorn.x + c * on - carrier.x
   thorn.dy = thorn.y + s * on - carrier.y
   thorn.stuck = 0
+  thorn.entry = Number.isNaN(into) ? -1 : deep
+  if (carrier.hx === undefined) return
+  const ox = thorn.dx
+  const oy = thorn.dy
+  thorn.framed = true
+  thorn.dx = ox * carrier.hx + oy * carrier.hy
+  thorn.dy = ox * carrier.gx + oy * carrier.gy
+  thorn.la = Math.atan2(c * carrier.gx + s * carrier.gy, c * carrier.hx + s * carrier.hy)
 }
 //
-// How far on along a line (from x, y along c, s; back of it: below 0) it
-// goes into a body (an ellipse, see isInBody); NaN: it misses it.
+// Where a line (from x, y along c, s; back of it: below 0) goes into a body
+// (an ellipse, see isInBody) and out of it again — how far along it, written
+// to out as near and far; NaN: it misses it.
 //
-function entryOf(body, x, y, c, s) {
+function chordOf(out, body, x, y, c, s) {
   const bc = Math.cos(body.a)
   const bs = Math.sin(body.a)
   const px = ((x - body.x) * bc + (y - body.y) * bs) / body.rx
@@ -961,7 +1003,10 @@ function entryOf(body, x, y, c, s) {
   const a = dx * dx + dy * dy
   const b = px * dx + py * dy
   const disc = b * b - a * (px * px + py * py - 1)
-  return disc < 0 ? NaN : (-b - Math.sqrt(disc)) / a
+  const root = Math.sqrt(Math.max(0, disc))
+  out.near = disc < 0 ? NaN : (-b - root) / a
+  out.far = disc < 0 ? NaN : (-b + root) / a
+  return out
 }
 //
 // Whether a fang's carrier still holds it: dead or dying, and still in the
@@ -1309,7 +1354,20 @@ function addFlying(inst, thorn) {
   const n = thorn.spans ? thorn.spans.length : openSpans(inst, thorn)
   const c = Math.cos(thorn.a)
   const s = Math.sin(thorn.a)
+  thorn.entry >= 0 && addWound(inst, thorn, len)
   for (let i = 0; i < n; i += 2) addPiece(inst, thorn.x - c * len, thorn.y - s * len, thorn.a, len, spans[i], spans[i + 1])
+}
+//
+// The wound a lodged fang went in at (see WOUND_PAD): where it entered the
+// body, `entry` px back from its tip.
+//
+function addWound(inst, thorn, len) {
+  const x = thorn.x - Math.cos(thorn.a) * thorn.entry
+  const y = thorn.y - Math.sin(thorn.a) * thorn.entry
+  const r = Math.max(WOUND_LEAST, len * THORN_W * HALF * thorn.entry / len + WOUND_PAD)
+  if (inst.isSolid(x - Math.cos(thorn.a) * (r + WOUND_RIM + 1), y - Math.sin(thorn.a) * (r + WOUND_RIM + 1))) return
+  PolyBatch.addDisc(inst.batch, x, y, r + WOUND_RIM, inst.wound.rim)
+  PolyBatch.addDisc(inst.batch, x, y, r, inst.wound.core)
 }
 //
 // The piece of a fang from `from` to `to` px along it from its root: the

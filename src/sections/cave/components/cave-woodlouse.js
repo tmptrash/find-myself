@@ -168,6 +168,9 @@ const FEED_REACH = 16
 const IN_LINE = 50
 const MOUTH_AHEAD = 18 // its mouth this far ahead of its middle, gnawing (toRoot)
 const SWEEP_SHORT = 24
+const LICE_GAP = 40
+const LICE_EASE = 3
+const LICE_MOST = 14
 //
 // A ball rolling down the pit stops against the eye's root, not past it:
 // its middle ROOT_STOP px short of where the root crosses the way — where
@@ -1451,6 +1454,7 @@ function walk(inst, dt, eco, seen) {
   }
   inst.vx = Math.abs(dx) > ARRIVE * HALF ? inst.dir * speed : 0
   inst.x += Math.sign(dx) * Math.min(Math.abs(dx), speed * dt * (inst.turn < 1 ? TURN_CREEP : 1))
+  inst.x = walkGoal(inst, floor, inst.x + crowdPush(inst, dt, eco))
   seen ? feelGround(inst, floor, dt) : lieOnLine(inst, floor, dt)
   bendTo(inst, seen ? archOver(inst) : 0, dt)
   if (inst.wantClimb >= 0 && Math.abs(inst.climbs[inst.wantClimb].x - inst.x) <= ARRIVE) return startClimb(inst)
@@ -1469,6 +1473,25 @@ function walk(inst, dt, eco, seen) {
 function mouthX(hole) {
   const lip = Burrow.lipOf(hole)
   return lip.x + lip.way * EXIT_ROOM
+}
+//
+// How far the others walking near it on its floor push it off this frame
+// (px, along the floor): woodlice that stand within LICE_GAP px of each
+// other (a crowd of opened balls, a row at a burrow's mouth) ease apart at
+// LICE_EASE of the overlap a second, no faster than LICE_MOST px/s — they
+// lie end to end in a row, not piled on one spot.
+//
+function crowdPush(inst, dt, eco) {
+  let push = 0
+  for (let i = 0; i < eco.lice.length; i++) {
+    const other = eco.lice[i]
+    if (other === inst || !other.live || other.den >= 0 || other.floor !== inst.floor || other.coiled || other.curl > 0 || other.climb >= 0) continue
+    const dx = inst.x - other.x
+    const overlap = LICE_GAP - Math.abs(dx)
+    if (overlap <= 0) continue
+    push += (dx === 0 ? (inst.id < other.id ? -1 : 1) : Math.sign(dx)) * overlap * LICE_EASE
+  }
+  return Math.max(-LICE_MOST, Math.min(LICE_MOST, push)) * dt
 }
 //
 // Where its walk toward x takes it on its floor: held in its pen, on its
@@ -1828,7 +1851,7 @@ function leftOf(inst) {
 //
 function rowEnd(inst, ahead, eco) {
   const hole = inst.holes[inst.den]
-  const root = hole.pit && hole.gnawS !== null && eco.pit.gnawed < 1 && inst.denS <= hole.gnawS ? hole.gnawS - ROOT_STOP : Infinity
+  const root = inst.denS <= (hole.gnawS ?? Infinity) ? rootStop(hole, eco) : Infinity
   return Burrow.stopAt(hole, Math.min(hole.den.len - (ahead ? leftOf(ahead) + IN_LINE : 0), hole.room - BALL_R, root))
 }
 //
@@ -1866,15 +1889,39 @@ function wayOut(inst, eco, den, s) {
 //
 function mouthOf(inst, eco, i) {
   let near = null
+  let inside = 0
   for (let j = 0; j < eco.lice.length; j++) {
     const other = eco.lice[j]
     if (other === inst || !other.live || other.den !== i) continue
+    inside++
     if (other.stage === DEN.OUT) return MOUTH.BUSY
     near = !near || other.denS < near.denS ? other : near
   }
+  if (inside >= slotsIn(inst.holes[i], eco)) return MOUTH.FULL
   if (inst.holes[i].room - BALL_R < DEN_FIT) return MOUTH.FULL
   if (!near || near.denS - IN_LINE >= DEN_FIT) return MOUTH.CLEAR
   return near.stage === DEN.REST ? MOUTH.FULL : MOUTH.BUSY
+}
+//
+// How many woodlice lie in a burrow's way IN_LINE apart at the most, from
+// the deepest place one may lie there (rowEnd's, with nobody ahead) up to
+// DEN_FIT px under its mouth, none of them in a fall of the way (it stops
+// on the ledge it falls from): a ball let in beyond that came to rest right
+// in the mouth, hanging over the first fall — as many as arrived while the
+// one nearest the mouth still rolled were let in.
+//
+function slotsIn(hole, eco) {
+  const deepest = Burrow.stopAt(hole, Math.min(hole.den.len, hole.room - BALL_R, rootStop(hole, eco)))
+  let slots = 0
+  for (let s = deepest; s >= DEN_FIT; s -= IN_LINE) Burrow.isFalling(hole, s) || slots++
+  return slots
+}
+//
+// Where the pit's stalk-eye's root, while it is whole, stops those going
+// down the pit (ROOT_STOP px short of it; Infinity: nothing does).
+//
+function rootStop(hole, eco) {
+  return hole.pit && hole.gnawS !== null && eco.pit.gnawed < 1 ? hole.gnawS - ROOT_STOP : Infinity
 }
 //
 // Making for a burrow: full, it gives up; else to its mouth — or, while

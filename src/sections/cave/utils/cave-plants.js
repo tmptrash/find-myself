@@ -369,6 +369,10 @@ const STEP = 2
 // bare of side plants (dropped once laid): seen from the hall under it,
 // the ferns and the shelf fungus there stood out on the hole's dark as
 // hanging in the air.
+// The hole's plants' face line lies ENTRY_DEPTH px inside the soil: its
+// ragged edge (the edge pieces) wanders a few px off the side's line, and
+// a plant cut off exactly along the line left a black pocket wherever
+// the soil's edge lay behind it.
 //
 const END_SIDE_CHANCE = 1
 const TALL_FACE = 90
@@ -378,6 +382,7 @@ const ENTRY_SHRINK = 0.7
 const ENTRY_DENSE = 0.55
 const ENTRY_RIM = 8
 const ENTRY_LIP_BARE = 130
+const ENTRY_DEPTH = 4
 const BANK_REACH = 70
 const BANK_FACE_CLEAR = 12
 const BANK_SHRINK = 0.75
@@ -1315,7 +1320,7 @@ function padded(box, pad) {
 //
 function placeInEntry(rng, out) {
   ;[-1, 1].forEach(side => {
-    const at = y => Layout.entrySideX(y, side)
+    const at = y => Layout.entrySideX(y, side) + side * ENTRY_DEPTH
     const lip = Layout.ceilingBottomAt(Layout.ENTRY_X + side * Layout.ENTRY_HALF_W)
     const grown = []
     placeAlong(rng, grown, { at, out: -side, y1: ENTRY_TOP, y2: lip - END_FACE_CLEAR, shrink: ENTRY_SHRINK, dense: ENTRY_DENSE })

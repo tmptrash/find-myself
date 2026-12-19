@@ -27,6 +27,12 @@ const CORNER_OUT = 5
 const CORNER_FADE = 30
 const CORNER_REACH = 140
 //
+// The core of a ceiling mass reaches this near the roots' hole's side (the
+// plants on it sit on that line: a wider gap between it and the ragged
+// soil's edge showed as a black pocket behind each).
+//
+const LIP_CORE_INSET = 2
+//
 // Under the lake: everything painted under its water down to
 // SUBMERSION_INTO_BED px into the bowl's soil sinks into the water tint
 // (the bed, its stones), more so the deeper — only in the columns where
@@ -272,8 +278,8 @@ function ceilingBody(outerX, lip) {
   for (let x = x1; x < x2; x += OUTLINE_STEP) under.push({ x, y: Layout.ceilingBottomAt(x) })
   under.push({ x: x2, y: Layout.ceilingBottomAt(x2) })
   const inner = under.map(pt => ({ x: pt.x, y: pt.y - Earth.CORE_INSET }))
-  const lipIn = lipPts.map(pt => ({ x: pt.x - lip * Earth.CORE_INSET, y: pt.y }))
-  const lipInX = lipX - lip * Earth.CORE_INSET
+  const lipIn = lipPts.map(pt => ({ x: pt.x - lip * LIP_CORE_INSET, y: pt.y }))
+  const lipInX = lipX - lip * LIP_CORE_INSET
   const core = lip > 0
     ? [{ x: x1, y: top }, ...lipIn, ...inner.filter(pt => pt.x <= lipInX).reverse()]
     : [{ x: x2, y: top }, ...inner.filter(pt => pt.x >= lipInX).reverse(), ...lipIn.reverse()]

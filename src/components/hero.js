@@ -353,6 +353,10 @@ export function create(config) {
   const collisionWidth = COLLISION_WIDTH + hitboxPadding * 2
   const collisionHeight = COLLISION_HEIGHT + hitboxPadding * 2
   loadHeroSprites(k)
+  //
+  // His body's options, kept: Kaplay reads them every frame (setCarried).
+  //
+  const bodyOpts = {}
   const character = k.add([
     k.sprite(RUN_BLANK_SPRITE),
     k.pos(x, y),
@@ -373,7 +377,7 @@ export function create(config) {
     // world hero (e.g. a bonus fragment) skips both fixed() and body() so it
     // scrolls naturally with the camera without being affected by gravity.
     //
-    ...(fixed ? [k.fixed()] : (isStatic ? [] : [k.body()])),
+    ...(fixed ? [k.fixed()] : (isStatic ? [] : [k.body(bodyOpts)])),
     k.anchor("center"),
     k.opacity(1),
     k.scale(scale),
@@ -381,6 +385,7 @@ export function create(config) {
   ])
   const inst = {
     character,
+    bodyOpts,
     k,
     type,
     drawScale,
@@ -1880,6 +1885,17 @@ export function shift(inst, dx, dy) {
   t.e += dx
   t.f += dy
   t.translateSelfV(NO_SHIFT)
+}
+
+/**
+ * Whether Kaplay moves the hero along with the platform he stands on. A
+ * level that moves him with its ground itself turns it off: carried too,
+ * he went twice the way.
+ * @param {Object} inst - Hero instance
+ * @param {boolean} on - Carried by the platform under him
+ */
+export function setCarried(inst, on) {
+  inst.bodyOpts.stickToPlatform = on
 }
 
 /**

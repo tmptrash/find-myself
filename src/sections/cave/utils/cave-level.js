@@ -747,9 +747,9 @@ const RESPAWN_DRY_STEP = 20
 // fall is framed). The platforms are walked on their own top (cave-ground.js): a
 // step as long as the platform the hero is on lies under him, and only
 // its height follows the walking line under his X — it never slides
-// sideways under him, so Kaplay, which carries a rider along with his
-// platform, carries him only up and down the line, never along it (a step
-// that followed his X added its own move to his run). Passable from
+// sideways under him (a step that followed his X added its own move to his
+// run), and he is moved up and down with it by the level (stepUnder):
+// Kaplay carries him only along what moves (Hero.setCarried). Passable from
 // below and untagged, so his legs' rays pass it and land on the platforms'
 // own contour. A falling hero is caught where the bottom of his hitbox
 // crossed the line since the last frame (CATCH_TOL either way) — or will
@@ -3210,7 +3210,7 @@ function takenSinking(inst, wasY) {
   hero.isDying = false
   hero.controllable = true
   Hero.setEyesClosed(hero, false)
-  char.use(inst.k.body())
+  char.use(inst.k.body(hero.bodyOpts))
   char.moveTo(d.x, hero.drownSinkY)
   grabByTrumpet(inst, char)
   return true
@@ -3550,7 +3550,7 @@ function rideGround(inst, char) {
     if (!inst.stepPlatform.moving && lineY === null && !Ground.walkUnder(char.pos.x, bottom - STEP_UP, bottom + CATCH_TOL)) return dropOffStep(inst)
     const gap = step.pos.y - bottom
     Math.abs(gap) > RIDE_EPS && Math.abs(gap) <= RIDE_SLACK && Hero.shift(inst.heroInst, 0, gap)
-    span ? stepOnSpan(inst, span, char.pos.x) : lineY === null || placeStep(step, step.pos.x, restTop(inst, lineY))
+    span ? stepOnSpan(inst, span, char.pos.x) : lineY === null || stepUnder(inst, restTop(inst, lineY))
     return
   }
   if (char.curPlatform?.() === step) return
@@ -3565,8 +3565,20 @@ function rideGround(inst, char) {
   step.width = hit.x2 - hit.x1
   placeStep(step, hit.x1, hit.platform.moving ? hit.y : restTop(inst, hit.y))
   inst.stepPlatform = hit.platform
+  Hero.setCarried(inst.heroInst, Boolean(hit.platform.moving))
   inst.platformByBody.set(step, hit.platform)
   bottom > hit.y + CATCH_EMBED && Hero.shift(inst.heroInst, 0, hit.y + CATCH_EMBED - bottom)
+}
+//
+// His step on still ground laid at `top` under him, and he moved by the
+// same with it, not left for Kaplay to carry (Hero.setCarried): carried by
+// the risen step's move and pushed out of it as well, he was drawn twice a
+// ledge's rise up it and dropped back.
+//
+function stepUnder(inst, top) {
+  const rise = top - inst.step.pos.y
+  placeStep(inst.step, inst.step.pos.x, top)
+  Hero.shift(inst.heroInst, 0, rise)
 }
 //
 // What he rides (a strider, the lurker's head, a woodlouse's ball, the pad

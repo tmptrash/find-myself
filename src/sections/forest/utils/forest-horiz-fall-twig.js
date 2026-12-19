@@ -367,6 +367,17 @@ export function isHeroRidingPredator(inst, char) {
 }
 
 /**
+ * True while the hero stands on the collider of the stick on the centipede's
+ * back: the frame he lands on it he is on it and not yet its rider.
+ * @param {Object} inst - Twig inst
+ * @param {Object} char - Hero character
+ * @returns {boolean}
+ */
+export function isHeroOnStick(inst, char) {
+  return Boolean(inst?.ridePlat) && char?.curPlatform?.() === inst.ridePlat
+}
+
+/**
  * True while the fallen stick lies on the centipede's back (saved level state).
  * @param {Object} inst - Twig inst
  * @returns {boolean}
@@ -573,8 +584,14 @@ function tryLockRider(inst, char, mounted, midX, velY, hero) {
   if (!onPlat && !(overStick && atTop)) return
   inst.riderLocked = true
   inst.riderAirborne = false
-  scheduleRideTurnAfterTwigLand(inst)
+  //
+  // His place on the stick first: the turn his landing starts keeps it
+  // (mirrored with the stick). Taken after, the turn went by the place of
+  // the rider before him — the stick's middle — and he leapt there, up to
+  // 25 px, a frame after he landed.
+  //
   inst.rideOffset = clampRideOffset(char.pos.x - midX)
+  scheduleRideTurnAfterTwigLand(inst)
   const rideX = midX + inst.rideOffset
   const rideY = surfaceY - HERO_SURFACE_DETECT_Y + HERO_LOG_SNAP_EMBED
   typeof char.moveTo === 'function' ? char.moveTo(rideX, rideY) : (char.pos.x = rideX, char.pos.y = rideY)

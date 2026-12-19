@@ -109,13 +109,18 @@ const MIDGE_RESPAWN_RANGE_SEC = 3
 const MIDGE_REGROW_SEC = 1.6
 const MIDGE_LAKE_RESPAWN_SHARE = 0.5
 const MIDGE_LAKE_REGROW_SEC = 3
-const PIT_DEPTH = Math.round(HERO_BODY_H * 1.65)
+//
+// The pit's depth in hero heights: shallow enough that the whole cave
+// shows on a low screen (a phone held on its side) while he stands by it.
+//
+const PIT_DEPTH_HEROES = 1.4
+const PIT_DEPTH = Math.round(HERO_BODY_H * PIT_DEPTH_HEROES)
 //
 // Cave floor spot (share of the crack zone width) where the ground portal opens.
 //
 const PIT_CAVE_TRAMP_ZONE_T = 0.82
 const PIT_DRAW_CULL_MARGIN = 80
-const CAVE_LAYOUT_VERSION = 76
+const CAVE_LAYOUT_VERSION = 77
 //
 // Interior decor kept sparse: a few larger stones on the floor and in the
 // void rather than dozens of small fragments.

@@ -446,7 +446,7 @@ export async function load(k) {
   if (cached) return cached
   const [bug, tunnel] = await Promise.all([
     BugPicture.load(k, PARAMS.shellWidth),
-    TunnelPicture.load(k, PARAMS.tunnelWidth)
+    TunnelPicture.load(k, PARAMS.tunnelWidth, PARAMS.tunnelDepthShare)
   ])
   if (!bug || !tunnel) return null
   const out = { bug, tunnel }
@@ -461,7 +461,7 @@ export async function load(k) {
  * @returns {{x1: number, x2: number}}
  */
 export function holeClearSpan(holeX) {
-  const { lip } = TunnelPicture.layout(PARAMS.tunnelWidth)
+  const { lip } = TunnelPicture.layout(PARAMS.tunnelWidth, PARAMS.tunnelDepthShare)
   return { x1: holeX + lip.x1 - HOLE_CLEAR_PAD, x2: holeX + lip.x2 + HOLE_CLEAR_PAD }
 }
 

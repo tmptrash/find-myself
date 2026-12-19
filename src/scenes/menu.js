@@ -131,8 +131,8 @@ const MENU_HERO_SNAP = 0.5
 // to MENU_CELL_SHADE of its light, eased in and out at MENU_CELL_FADE_RATE
 // per second (soft-layer.js: the blur and the shade grow, no cross-fade).
 //
-const MENU_CELL_BLUR = 2.4
-const MENU_CELL_SHADE = 0.68
+const MENU_CELL_BLUR = 3.2
+const MENU_CELL_SHADE = 0.6
 const MENU_CELL_FADE_RATE = 6
 //
 // Backdrop switch: the old level's picture fades out first (seconds), and

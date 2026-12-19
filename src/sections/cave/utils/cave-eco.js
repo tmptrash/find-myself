@@ -621,7 +621,7 @@ export function onDrawRay(inst, view) {
 export function onDrawNewts(inst, view, burrowed) {
   if (!inst.parts) return
   const started = performance.now()
-  for (let i = 0; i < inst.newts.length && inst.shown.blindNewt; i++) inst.newts[i] === inst.biter || (inst.newts[i].den >= 0) !== burrowed || drawNewt(inst, inst.newts[i], view)
+  for (let i = 0; i < inst.newts.length && inst.shown.blindNewt; i++) inst.newts[i] === inst.biter || Newt.isInBore(inst.newts[i]) !== burrowed || drawNewt(inst, inst.newts[i], view)
   drawHeldPrey(inst, burrowed)
   inst.stats.newtsMs += (performance.now() - started - inst.stats.newtsMs) * PERF_EASE
 }
@@ -2682,7 +2682,7 @@ function chaseRunner(inst, newt) {
 //
 function drawHeldPrey(inst, burrowed) {
   for (let i = 0; i < inst.newts.length; i++) {
-    const hold = inst.shown.blindNewt && (inst.newts[i].den >= 0) === burrowed ? Newt.holding(inst.newts[i]) : null
+    const hold = inst.shown.blindNewt && Newt.isInBore(inst.newts[i]) === burrowed ? Newt.holding(inst.newts[i]) : null
     if (!hold) continue
     if (hold.held.feet) {
       Hopper.drawChewed(hold.held, hold, hold.angle, PIECE_LEAST + (1 - PIECE_LEAST) * hold.left)

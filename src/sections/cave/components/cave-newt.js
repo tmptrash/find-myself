@@ -1215,6 +1215,21 @@ export function isAbout(inst) {
 }
 
 /**
+ * Whether any of it is still in a burrow's bore: lodged in a burrow, or
+ * coming out of one with its tail yet down it (it is drawn over the soil
+ * then, the bore being painted in it: switched to the pass behind the soil
+ * as soon as it was lodged in none, a newt coming out vanished for the
+ * time its tail was under the ground line).
+ * @param {Object} inst - Newt
+ * @returns {boolean}
+ */
+export function isInBore(inst) {
+  if (inst.den >= 0) return true
+  for (let i = 0; i < SPINE; i++) if (inst.pden[i] >= 0) return true
+  return false
+}
+
+/**
  * Puts it in a burrow, lying along it with its head in the chamber, to
  * come out later (how a newcomer comes into the burrows: up out of a
  * burrow).

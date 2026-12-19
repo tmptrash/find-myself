@@ -185,6 +185,25 @@ const LIP_RISE = 8
 const MID_CAP = 1.2
 const MID_SMOOTH = 6
 const EDGE_UNDER = 2
+//
+// What a woodlouse crawls along in a burrow (surfaceAt): the red line
+// itself — a painted way's walls and floors, its falls climbed down the
+// wall beside them (`climbs`) —, then, from the lip where the wall comes
+// up to the floor's top (lipOf), the floor's own line going on away from
+// the hole (its way out; its height over the ground drawn from the
+// hole's to the floor's over LIP_BLEND px). The whole line is eased over
+// SURFACE_REACH px either way (sampled every SURFACE_EASE_STEP px), so a
+// corner of it — the lip, the foot of a shaft — is rounded: a body laid
+// along it bends round it and never folds. It is worked out once, a
+// point every SURFACE_STEP px of the way from SURFACE_OUT px out past the
+// lip to SURFACE_OUT px past the way's end, and read between them.
+//
+const LIP_BLEND = 10
+const SURFACE_REACH = 14
+const SURFACE_EASE_STEP = 0.5
+const SURFACE_STEP = 0.5
+const SURFACE_OUT = 90
+const SURFACE_TAN = 1.5
 const PITS = [
   {
     floor: Layout.PIT.on,
@@ -289,6 +308,10 @@ const STONE_ROOM = { count: 4, gap: 10, h: [7, 6] }
 const STONE_SINK = 1
 const STONE_SHADOW = { alpha: 0.45, rx: 0.7, ry: 0.22 }
 const AT = { x: 0, y: 0, nx: 0, ny: 0 }
+const RAW = { x: 0, y: 0, nx: 0, ny: 0, open: 0 }
+const WALL = { x: 0, y: 0, nx: 0, ny: 0, tx: 0, ty: 0 }
+const TAN = { x: 0, y: 0 }
+const TAN_BACK = { x: 0, y: 0 }
 const ROOF_FROM = 10
 const HOLE_SHIFT = 70
 const HOLE_SHIFT_STEP = 6
@@ -589,6 +612,137 @@ export function pointOn(way, s, out) {
   const n = Math.min(way.xs.length - 2, Math.floor(at))
   out.x = way.xs[n] + (way.xs[n + 1] - way.xs[n]) * (at - n)
   out.y = way.ys[n] + (way.ys[n + 1] - way.ys[n]) * (at - n)
+  return out
+}
+
+/**
+ * Where a woodlouse's body lies in a burrow at `s` px down its way (see
+ * the surface notes at LIP_BLEND): the point on the crawl surface and its
+ * unit normal out of it into the hollow, both eased round corners, and
+ * how far its way out has brought it from the hole to the open floor
+ * (`open`, 0 … 1).
+ * @param {Object} hole - A burrow
+ * @param {number} s - Px down its way (under the lip's: out on the floor)
+ * @param {{x: number, y: number, nx: number, ny: number, open: number}} out - Written
+ * @returns {Object} out
+ */
+export function surfaceAt(hole, s, out) {
+  const line = hole.crawl ?? (hole.crawl = crawlLine(hole))
+  const at = Math.max(0, Math.min(line.xs.length - 1.001, (s - line.from) / SURFACE_STEP))
+  const n = Math.floor(at)
+  const u = at - n
+  out.x = line.xs[n] + (line.xs[n + 1] - line.xs[n]) * u
+  out.y = line.ys[n] + (line.ys[n + 1] - line.ys[n]) * u
+  const nx = line.nxs[n] + (line.nxs[n + 1] - line.nxs[n]) * u
+  const ny = line.nys[n] + (line.nys[n + 1] - line.nys[n]) * u
+  const long = Math.hypot(nx, ny) || 1
+  out.nx = nx / long
+  out.ny = ny / long
+  out.open = line.opens[n] + (line.opens[n + 1] - line.opens[n]) * u
+  return out
+}
+
+/**
+ * Where a burrow's wall comes up to the floor's top: the lip a woodlouse
+ * climbs out over — the first point of its wall more than EDGE_UNDER px
+ * under the floor's top —, its place along its way (`s`), its point and
+ * the side the floor lies on from it (`way`: -1 left, 1 right: away from
+ * the hole).
+ * @param {Object} hole - A burrow
+ * @returns {{s: number, x: number, y: number, way: number}}
+ */
+export function lipOf(hole) {
+  if (hole.lip) return hole.lip
+  const climb = hole.climbs[0]
+  const xs = climb.way.xs
+  const ys = climb.way.ys
+  const floor = Habitat.get()[hole.floor]
+  let at = 0
+  while (at < xs.length - 1 && ys[at] < Habitat.topY(floor, xs[at]) + EDGE_UNDER) at++
+  hole.lip = { s: climb.a + at / (xs.length - 1) * (climb.b - climb.a), x: xs[at], y: ys[at], way: -hole.side }
+  return hole.lip
+}
+//
+// The crawl surface of a burrow, eased (see LIP_BLEND) and laid out a
+// point every SURFACE_STEP px of its way: each point the mean of the raw
+// surface SURFACE_REACH px either way, the nearer the more.
+//
+function crawlLine(hole) {
+  const from = lipOf(hole).s - SURFACE_OUT
+  const count = Math.ceil((hole.den.len + SURFACE_OUT - from) / SURFACE_STEP) + 1
+  const line = { from, xs: new Float32Array(count), ys: new Float32Array(count), nxs: new Float32Array(count), nys: new Float32Array(count), opens: new Float32Array(count) }
+  for (let i = 0; i < count; i++) {
+    let all = 0
+    let x = 0
+    let y = 0
+    let nx = 0
+    let ny = 0
+    let open = 0
+    for (let d = -SURFACE_REACH; d <= SURFACE_REACH; d += SURFACE_EASE_STEP) {
+      const w = 1 - Math.abs(d) / (SURFACE_REACH + SURFACE_EASE_STEP)
+      rawSurface(hole, from + i * SURFACE_STEP + d, RAW)
+      x += RAW.x * w
+      y += RAW.y * w
+      nx += RAW.nx * w
+      ny += RAW.ny * w
+      open += RAW.open * w
+      all += w
+    }
+    const long = Math.hypot(nx, ny) || 1
+    line.xs[i] = x / all
+    line.ys[i] = y / all
+    line.nxs[i] = nx / long
+    line.nys[i] = ny / long
+    line.opens[i] = open / all
+  }
+  return line
+}
+//
+// The crawl surface at `s` before it is eased (see LIP_BLEND): the wall
+// or floor of the painted way (the climb's wall wherever one covers `s`),
+// past the lip the floor's own line.
+//
+function rawSurface(hole, s, out) {
+  const lip = lipOf(hole)
+  if (s < lip.s) return groundOut(hole, lip, lip.s - s, out)
+  out.open = 0
+  if (climbAt(hole, s, true, WALL)) {
+    out.x = WALL.x
+    out.y = WALL.y
+    out.nx = WALL.nx
+    out.ny = WALL.ny
+    return out
+  }
+  const at = Math.min(hole.den.len, s)
+  pointOn(hole.den, at, out)
+  pointOn(hole.den, at + SURFACE_TAN, TAN)
+  pointOn(hole.den, at - SURFACE_TAN, TAN_BACK)
+  const tx = TAN.x - TAN_BACK.x
+  const ty = TAN.y - TAN_BACK.y
+  const long = Math.hypot(tx, ty) || 1
+  const up = tx >= 0 ? 1 : -1
+  out.x += tx / long * (s - at)
+  out.y += ty / long * (s - at)
+  out.nx = ty / long * up
+  out.ny = -tx / long * up
+  return out
+}
+//
+// The floor's line `u` px out from the lip: its height eased from the
+// wall's end there to the floor's soil top, its normal that of the
+// floor's slope, `open` rising to 1 over LIP_BLEND px.
+//
+function groundOut(hole, lip, u, out) {
+  const floor = Habitat.get()[hole.floor]
+  const x = lip.x + lip.way * u
+  const open = Math.min(1, u / LIP_BLEND)
+  const slope = (Habitat.topY(floor, x + SURFACE_TAN) - Habitat.topY(floor, x - SURFACE_TAN)) / (SURFACE_TAN * 2)
+  const long = Math.hypot(slope, 1)
+  out.x = x
+  out.y = lip.y + (Habitat.topY(floor, x) - lip.y) * open * open * (3 - 2 * open)
+  out.nx = slope / long
+  out.ny = -1 / long
+  out.open = open
   return out
 }
 //

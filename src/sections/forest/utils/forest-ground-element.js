@@ -14,7 +14,12 @@ const SOLID_ALPHA = 64
 const MIN_AREA = 30
 const RGBA = 4
 const ALPHA_OFFSET = 3
-const sheet = lazyPicture(URL)
+//
+// The sheet is asked for with what is cut from it (lazyPicture's prepare):
+// kept as it loaded, its 6 MB canvas of the original's size stayed in
+// memory for good though nothing reads it once the cuts are made.
+//
+const sheet = lazyPicture(URL, cutElements)
 let pieces = null
 
 /**
@@ -23,8 +28,7 @@ let pieces = null
  */
 export async function loadForestGroundElements() {
   if (pieces) return pieces
-  const img = await pictureOf(sheet)
-  pieces = img ? cutElements(img) : []
+  pieces = await pictureOf(sheet) ?? []
   return pieces
 }
 

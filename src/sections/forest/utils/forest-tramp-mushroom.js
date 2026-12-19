@@ -74,7 +74,12 @@ const SQUEEZE_FRAMES = SQUEEZE_WIDE_FRAMES + Math.round(IDLE_SQUEEZE_MAX / SQUEE
 const SQUEEZE_COLS = 4
 const SQUEEZE_SUFFIX = '-squeeze'
 const MIDDLE_ALPHA = 128
-const sheet = lazyPicture(URL)
+//
+// The sheet is asked for with what is cut from it (lazyPicture's prepare):
+// kept as it loaded, its 6 MB canvas of the original's size stayed in
+// memory for good though nothing reads it once the cuts are made.
+//
+const sheet = lazyPicture(URL, img => MUSHROOMS.map(box => cutKeyed(img, box)))
 let cuts = null
 
 /**
@@ -84,8 +89,7 @@ let cuts = null
  */
 export async function load() {
   if (cuts) return
-  const img = await pictureOf(sheet)
-  cuts ??= img && MUSHROOMS.map(box => cutKeyed(img, box))
+  cuts ??= await pictureOf(sheet)
 }
 
 /**

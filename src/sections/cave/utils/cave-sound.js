@@ -270,16 +270,37 @@ const NEWT_STEP_GRAIN_SHARE = 0.35
 //
 const WITHER_GAIN = 0.22
 //
-// A newt hissing at another (playHiss): white noise through a band
-// gliding down from HISS_FROM to HISS_TO Hz (Q HISS_Q), swelling in over
-// HISS_ATTACK s and dying out by HISS_TIME s; HISS_GAIN loud by the hero.
+// A newt's hiss (playHiss: at another newt it faces off, and at the hero as
+// its mouth opens to bite him — one voice for both), HISS.gain loud right
+// by the hero, HISS.echo of it into the cave's echo, panned by where the
+// newt is. Each hiss is its own (every pick below a range, never alike),
+// HISS.time s long: a dry click of the throat opening (HISS.click: its
+// band Hz and length s, HISS.click.share as loud); the sibilant itself —
+// noise through a high-pass (HISS.high Hz) and a band that is flung up
+// from `from` to `peak` Hz over HISS.rise s and sags to `to` over the
+// rest (Q `q`) — swelling in over HISS.attack s and dying away slowly; a
+// breath under it (HISS.breath: a band of `f` Hz, `share` as loud) and a
+// rasping growl (HISS.growl: a saw of `f` Hz sinking `sink` of itself,
+// lowpassed at `lp` Hz, `share` as loud). The two upper layers are ragged:
+// their level is redrawn every HISS.rag.step s, to 1 - HISS.rag.depth of
+// itself at the most, the growl's every HISS.growl.step s as deep as
+// HISS.growl.depth — a throat's breath is never even.
 //
-const HISS_FROM = 4200
-const HISS_TO = 3100
-const HISS_Q = 1.4
-const HISS_ATTACK = 0.07
-const HISS_TIME = 0.6
-const HISS_GAIN = 0.16
+const HISS = {
+  gain: 0.2,
+  echo: 0.4,
+  time: [0.85, 1.2],
+  attack: 0.03,
+  hold: 0.7,
+  holdAt: 0.5,
+  rise: 0.14,
+  high: 1700,
+  band: { from: [2300, 2900], peak: [4700, 5700], to: [3200, 3900], q: 1.1 },
+  click: { band: 3200, q: 2.2, time: 0.014, share: 0.7 },
+  breath: { f: 1100, q: 0.9, share: 0.5, attack: 0.05 },
+  growl: { f: [78, 118], sink: 0.12, lp: 520, share: 0.26, attack: 0.06, step: 0.035, depth: 0.7 },
+  rag: { step: 0.022, depth: 0.5 }
+}
 const WITHER_TIME = 1.6
 const WITHER_SIGH_FROM = 2600
 const WITHER_SIGH_TO = 650
@@ -1062,13 +1083,31 @@ export function playWither(inst, near) {
 }
 
 /**
- * A newt hissing at another one facing it off (see HISS_GAIN).
+ * A newt hissing (at another one it faces off, or at the hero as its
+ * mouth opens to bite): a click of the throat, a long ragged sibilant
+ * over a breath and a growl, each hiss its own (see HISS).
  * @param {Object} inst - Cave sound instance
  * @param {number} near - 1 by the hero, falling off with distance
+ * @param {{x: number}} ear - Where the hero is
+ * @param {number} x - World X of the newt (it is panned by its side of the hero)
  */
-export function playHiss(inst, near) {
+export function playHiss(inst, near, ear, x) {
   if (!ready(inst) || near <= 0) return
-  sweep(inst, inst.white, inst.ctx.currentTime, 'bandpass', HISS_FROM, HISS_TO, HISS_Q, HISS_ATTACK, HISS_TIME, HISS_GAIN * near)
+  const { ctx } = inst
+  const at = ctx.currentTime
+  const time = between(HISS.time)
+  const gain = HISS.gain * near
+  const pan = ctx.createStereoPanner()
+  pan.pan.value = panOf(ear, x)
+  const echo = ctx.createGain()
+  echo.gain.value = HISS.echo
+  pan.connect(inst.out)
+  pan.connect(echo)
+  echo.connect(inst.send)
+  hissClick(inst, at, gain * HISS.click.share, pan)
+  hissSibilant(inst, at, time, gain, pan)
+  hissBreath(inst, at, time, gain * HISS.breath.share, pan)
+  hissGrowl(inst, at, time, gain * HISS.growl.share, pan, echo)
 }
 
 /**
@@ -1833,6 +1872,122 @@ function sweep(inst, buffer, at, type, f0, f1, q, attack, time, gain) {
   echo.connect(inst.send)
   freeOnEnd(src, filter, g, echo)
   src.start(at, Math.random() * NOISE_SECONDS / 2, time * 2)
+}
+//
+// The throat opening: a very short dry click of noise.
+//
+function hissClick(inst, at, gain, out) {
+  const { ctx } = inst
+  const src = ctx.createBufferSource()
+  src.buffer = inst.white
+  const filter = ctx.createBiquadFilter()
+  filter.type = 'bandpass'
+  filter.frequency.value = HISS.click.band * (1 + Math.random() * HALF)
+  filter.Q.value = HISS.click.q
+  const g = ctx.createGain()
+  g.gain.setValueAtTime(gain, at)
+  g.gain.exponentialRampToValueAtTime(SILENT, at + HISS.click.time)
+  src.connect(filter)
+  filter.connect(g)
+  g.connect(out)
+  freeOnEnd(src, filter, g)
+  src.start(at, Math.random() * NOISE_SECONDS / 2, HISS.click.time * 2)
+}
+//
+// The sibilant: high-passed noise through a band flung up and sagging
+// back, swelling in fast and dying away slowly, its level ragged.
+//
+function hissSibilant(inst, at, time, gain, out) {
+  const { ctx } = inst
+  const src = ctx.createBufferSource()
+  src.buffer = inst.white
+  const high = ctx.createBiquadFilter()
+  high.type = 'highpass'
+  high.frequency.value = HISS.high
+  const band = ctx.createBiquadFilter()
+  band.type = 'bandpass'
+  band.Q.value = HISS.band.q
+  band.frequency.setValueAtTime(between(HISS.band.from), at)
+  band.frequency.exponentialRampToValueAtTime(between(HISS.band.peak), at + HISS.rise)
+  band.frequency.exponentialRampToValueAtTime(between(HISS.band.to), at + time)
+  const ragged = ctx.createGain()
+  raggedLevel(ragged.gain, at, time, HISS.rag.step, HISS.rag.depth)
+  const env = hissEnvelope(ctx, at, time, HISS.attack, gain)
+  src.connect(high)
+  high.connect(band)
+  band.connect(ragged)
+  ragged.connect(env)
+  env.connect(out)
+  freeOnEnd(src, high, band, ragged, env)
+  src.start(at, Math.random() * NOISE_SECONDS / 2, time)
+}
+//
+// The breath under the sibilant: noise through a lower, wider band.
+//
+function hissBreath(inst, at, time, gain, out) {
+  const { ctx } = inst
+  const src = ctx.createBufferSource()
+  src.buffer = inst.white
+  const band = ctx.createBiquadFilter()
+  band.type = 'bandpass'
+  band.frequency.value = HISS.breath.f * (1 + Math.random() * HALF)
+  band.Q.value = HISS.breath.q
+  const ragged = ctx.createGain()
+  raggedLevel(ragged.gain, at, time, HISS.rag.step, HISS.rag.depth)
+  const env = hissEnvelope(ctx, at, time, HISS.breath.attack, gain)
+  src.connect(band)
+  band.connect(ragged)
+  ragged.connect(env)
+  env.connect(out)
+  freeOnEnd(src, band, ragged, env)
+  src.start(at, Math.random() * NOISE_SECONDS / 2, time)
+}
+//
+// The growl under all of it: a low saw sinking a little, lowpassed, its
+// level shuddering fast (the throat rattling); ends last, so it lets go
+// of what the layers share (the panner and the echo send).
+//
+function hissGrowl(inst, at, time, gain, out, echo) {
+  const { ctx } = inst
+  const osc = ctx.createOscillator()
+  osc.type = 'sawtooth'
+  const f = between(HISS.growl.f)
+  osc.frequency.setValueAtTime(f, at)
+  osc.frequency.exponentialRampToValueAtTime(f * (1 - HISS.growl.sink), at + time)
+  const lowpass = ctx.createBiquadFilter()
+  lowpass.type = 'lowpass'
+  lowpass.frequency.value = HISS.growl.lp
+  const ragged = ctx.createGain()
+  raggedLevel(ragged.gain, at, time, HISS.growl.step, HISS.growl.depth)
+  const env = hissEnvelope(ctx, at, time, HISS.growl.attack, gain)
+  osc.connect(lowpass)
+  lowpass.connect(ragged)
+  ragged.connect(env)
+  env.connect(out)
+  freeOnEnd(osc, lowpass, ragged, env, out, echo)
+  osc.start(at)
+  osc.stop(at + time + HISS.growl.step)
+}
+//
+// A hiss layer's loudness: in over `attack` s, sagging to HISS.hold of
+// itself by HISS.holdAt of the time (a long breath out), then dying away
+// (exponentially) by `time` s.
+//
+function hissEnvelope(ctx, at, time, attack, gain) {
+  const env = ctx.createGain()
+  env.gain.setValueAtTime(SILENT, at)
+  env.gain.linearRampToValueAtTime(gain, at + attack)
+  env.gain.linearRampToValueAtTime(gain * HISS.hold, at + time * HISS.holdAt)
+  env.gain.exponentialRampToValueAtTime(SILENT, at + time)
+  return env
+}
+//
+// A level that wanders: redrawn every `step` s, between 1 - `depth` of
+// full and full, eased from one to the next.
+//
+function raggedLevel(param, at, time, step, depth) {
+  param.setValueAtTime(1, at)
+  for (let t = step; t < time; t += step) param.linearRampToValueAtTime(1 - Math.random() * depth, at + t)
 }
 //
 // A plip of water: a sine sliding up BUBBLE_RISE times from `freq` over

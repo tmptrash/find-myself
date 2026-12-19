@@ -499,6 +499,15 @@ const HISS_EASE = 6
 const HISS_EVERY = 0.9
 const HISS_EVERY_RANGE = 0.6
 const HISS_JOIN = 0.5
+//
+// Each hiss is a strike (strikeAhead): its head and forebody thrown STRIKE.reach
+// px toward the one it hisses at in STRIKE.out s (its tail end STRIKE.tail
+// of that), held STRIKE.hold s, then drawn back to where it stood over
+// STRIKE.back s — its mouth gaping STRIKE.gape rad wide all the while the
+// strike is out. The sound starts with the strike (hisses).
+//
+const STRIKE = { out: 0.1, hold: 0.14, back: 0.45, reach: 16, tail: 0.3, gape: 0.85 }
+const STRIKE_TIME = STRIKE.out + STRIKE.hold + STRIKE.back
 const HISS_GONE = 220
 const PART = { APART: 'apart', I_RUN: 'iRun', IT_RUNS: 'itRuns', FIGHT: 'fight' }
 const PART_ODDS = [[PART.APART, 0.4], [PART.I_RUN, 0.25], [PART.IT_RUNS, 0.25], [PART.FIGHT, 0.1]]
@@ -777,6 +786,8 @@ export function create(cfg) {
     hissAge: 0,
     hissUp: 0,
     hissed: false,
+    strikeT: Infinity,
+    strikeAmp: 0,
     startleX: 0,
     startleBite: false,
     angryFor: 0,
@@ -945,6 +956,7 @@ export function onUpdate(inst, dt, eco, seen) {
   else if (inst.coiled) inst.speed = 0
   else inst.den >= 0 ? burrow(inst, dt, eco, floor) : run(inst, dt, eco, floor)
   chew(inst, dt)
+  strikeOn(inst, dt)
   openJaw(inst, dt)
   moveBits(inst, dt, floor)
   if (inst.fall.on) return layFalling(inst)
@@ -1097,14 +1109,16 @@ export function bitHero(inst) {
 }
 
 /**
- * It goes to bite (unless it is biting already): its mouth opens wide,
- * then its jaws snap shut (see snapped).
+ * It goes to bite (unless it is biting already): its mouth opens wide —
+ * with the very hiss it makes at another newt (see hisses) —, then its
+ * jaws snap shut (see snapped).
  * @param {Object} inst - Newt
  */
 export function startBite(inst) {
   if (inst.snapFor > 0) return
   inst.snapFor = BITE_SNAP
   inst.snapped = false
+  inst.hissed = true
 }
 
 /**
@@ -1713,7 +1727,7 @@ function openJaw(inst, dt) {
   const shut = inst.snapFor > 0 && inst.snapFor <= BITE_SHUT
   shut && !inst.snapped && (inst.snapNow = inst.snapped = true)
   const lunge = JAW_LUNGE * (inst.snapFor > 0 ? 1 : inst.lunge)
-  const want = m.left > 0 ? JAW_CHEW * Math.sin(Math.PI * (1 - m.chewIn / CHEW_TIME)) : shut ? 0 : Math.max(JAW_WIDE * closing, lunge)
+  const want = m.left > 0 ? JAW_CHEW * Math.sin(Math.PI * (1 - m.chewIn / CHEW_TIME)) : shut ? 0 : Math.max(JAW_WIDE * closing, lunge, STRIKE.gape * inst.strikeAmp)
   inst.lunge = 0
   inst.jaw += (want - inst.jaw) * Math.min(1, (want < inst.jaw ? JAW_SNAP : JAW_RATE) * dt)
 }
@@ -1888,7 +1902,14 @@ function faceOff(inst, dt, eco) {
   const side = rival ? Math.sign(rival.x - inst.x) || inst.dir : inst.dir
   inst.goal = inst.dir === side ? inst.x : inst.x + side * ARRIVE
   inst.hissIn -= dt
-  inst.hissIn <= 0 && (inst.hissed = true, inst.hissIn = HISS_EVERY + Math.random() * HISS_EVERY_RANGE)
+  if (inst.hissIn <= 0) {
+    inst.hissed = true
+    inst.hissIn = HISS_EVERY + Math.random() * HISS_EVERY_RANGE
+    //
+    // It strikes only facing the one it hisses at, not mid-turn.
+    //
+    inst.dir === side && !inst.turn.on && (inst.strikeT = 0)
+  }
   if (inst.hissFor > 0) return
   inst.hissWith = null
   inst.hissFor = 0
@@ -3458,11 +3479,40 @@ function lay(inst, floor, seen, dt = 0) {
   holdTogether(inst)
   drawBack(inst, dt)
   keepDrawn(inst)
+  strikeAhead(inst)
   facing(inst)
   bodyMiddle(inst)
   const away = inst.den >= 0 || inst.run >= 0
   away && (inst.x = inst.xs[head])
   inst.y = inst.ys[head]
+}
+//
+// A strike's progress (see STRIKE): how far out it is now, 0 … 1 — flung
+// out fast, held, drawn back slowly.
+//
+function strikeOn(inst, dt) {
+  inst.strikeT += dt
+  const t = inst.strikeT
+  if (t >= STRIKE_TIME) {
+    inst.strikeAmp = 0
+    return
+  }
+  inst.strikeAmp = t < STRIKE.out ? smooth(t / STRIKE.out) : t < STRIKE.out + STRIKE.hold ? 1 : smooth(1 - (t - STRIKE.out - STRIKE.hold) / STRIKE.back)
+}
+//
+// Its body thrown toward what it hisses at, as far as the strike is out
+// (from the tail's end STRIKE.tail of the head's reach, rising along the
+// body to all of it): drawn after the body is eased, so it neither drags
+// the laid body along nor drifts. Not in a burrow, on a wall or in a
+// turn (a body swinging round is no place for it).
+//
+function strikeAhead(inst) {
+  if (inst.strikeAmp <= 0 || inst.den >= 0 || inst.run >= 0 || inst.turn.on) return
+  const reach = inst.dir * STRIKE.reach * inst.strikeAmp
+  for (let i = 0; i < SPINE; i++) {
+    const along = i / (SPINE - 1)
+    inst.xs[i] += reach * (STRIKE.tail + (1 - STRIKE.tail) * along * along)
+  }
 }
 //
 // Its head drawn back as it tears at a piece (see PULL_BACK), along the

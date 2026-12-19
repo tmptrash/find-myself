@@ -4272,10 +4272,12 @@ function onLouseThud(inst, x, y, speed) {
   for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.thump(inst.stalkEyes[i], x, y, LOUSE_THUMP * loud)
 }
 //
-// A newt facing another off hisses, heard as far as its steps.
+// A newt facing another off hisses (or opens its mouth to bite the hero:
+// the same hiss), heard as far as its steps.
 //
 function onNewtHiss(inst, x, y) {
-  CaveSound.playHiss(inst.caveSound, CaveSound.nearOf(heroFocus(inst), x, y, NEWT_STEP_HEAR))
+  const ear = heroFocus(inst)
+  CaveSound.playHiss(inst.caveSound, CaveSound.nearOf(ear, x, y, NEWT_STEP_HEAR), ear, x)
 }
 //
 // A newt's foot has come down: a deep quiet step (deeper than a runner's

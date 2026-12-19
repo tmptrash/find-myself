@@ -346,10 +346,15 @@ const POOL_OPEN_WAIT = 0.15
 const POOL_RUN = 120
 const DRIVE_HOLD = 0.2
 //
-// The red pool poisons it: one that has been in its water runs out of it
+// The red pool poisons it: one that has touched its water — walking, or
+// rolled through as a ball, however fast — is poisoned for good and dies
+// POISON_DELAY s after (at random, each its own: `poisonIn`), wherever it
+// is by then (down a burrow, it dies as it comes out; held by a stalk-eye,
+// when it is let go). One in the water runs out of it
 // (runOutOfPool) and, out of it, crawls on weakly (walking) POISON_RUN px
 // past its bank (at random, between the two — or till it gets no
-// farther, POISON_MOST s at the most), turns over onto its back for good
+// farther, POISON_MOST s at the most), then goes about as it did; when its
+// time is up it turns over onto its back for good
 // (`dying`: on its back, never righting itself) and kicks its legs the
 // less as it dries (their kick that share of its own, to DRY_KICK_POW),
 // browning to DRY_RGB (COLORS.louseDry: its picture multiplied by it)
@@ -358,6 +363,7 @@ const DRIVE_HOLD = 0.2
 //
 const POISON_RUN = [30, 110]
 const POISON_MOST = 6
+const POISON_DELAY = [6, 25]
 const DRY_TIME = 7
 const DRY_KICK_POW = 1.6
 const DRY_RGB = parseHex(CAVE_CFG.eco.colors.louseDry)
@@ -584,6 +590,7 @@ export function create(cfg) {
     wetFor: 0,
     poolWait: 0,
     poisoned: false,
+    poisonIn: -1,
     poisonRun: 0,
     poisonFor: 0,
     dying: false,
@@ -750,6 +757,7 @@ export function onUpdate(inst, dt, eco, seen) {
   const ground = inst.y + middleUp(inst)
   const free = isFree(inst)
   inst.laid = false
+  poisonOn(inst, dt, eco)
   move(inst, dt, eco, seen)
   catchJump(inst, x, ground - middleUp(inst), dt, free)
   slipOn(inst, dt)
@@ -1191,7 +1199,7 @@ export function pierce(inst) {
  * @returns {boolean}
  */
 export function isDoomed(inst) {
-  return inst.poisoned || inst.dying
+  return inst.poisonIn >= 0 || inst.poisoned || inst.dying
 }
 
 /**
@@ -2664,7 +2672,7 @@ function runOutOfPool(inst) {
 //
 // Out of the red pool, poisoned (see POISON_RUN): crawling on, weakly,
 // till it has come far enough past its bank (or can get no farther) —
-// then it turns over to die.
+// then it goes about as it did, till its poison's time is up (poisonOn).
 //
 function crawlPoisoned(inst, dt) {
   const pool = Layout.GLOW_POOL
@@ -2672,6 +2680,29 @@ function crawlPoisoned(inst, dt) {
   inst.poisonFor += dt
   inst.state === STATE.ESCAPE && setState(inst, STATE.WALK)
   if (past < inst.poisonRun && inst.poisonFor < POISON_MOST && Math.abs(inst.goal - inst.x) > ARRIVE) return
+  inst.poisoned = false
+}
+//
+// Its poison's clock (see POISON_DELAY): started the first frame it is in
+// the red pool's water, out in the cave; run down out in the cave, on
+// its feet or as a ball, then it dies on the ground (not in the air, not
+// on a wall, not held by a stalk-eye).
+//
+function poisonOn(inst, dt, eco) {
+  if (inst.dying) return
+  inst.poisonIn < 0 && inst.den < 0 && inGlowPool(inst, eco.floors[inst.floor]) && (inst.poisonIn = randomIn(POISON_DELAY))
+  if (inst.poisonIn < 0 || inst.den >= 0) return
+  inst.poisonIn = Math.max(0, inst.poisonIn - dt)
+  inst.poisonIn <= 0 && inst.grounded && !inst.coiled && inst.climb < 0 && sicken(inst)
+}
+//
+// Its poison's time is up: a ball sets its feet down first (its middle as
+// low as a walker's), then it turns over to die (dieOnBack).
+//
+function sicken(inst) {
+  const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING
+  ball && (inst.y += BALL_R - BODY_UP)
+  unplug(inst)
   dieOnBack(inst)
 }
 //

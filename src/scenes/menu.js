@@ -11,7 +11,7 @@ import * as CanvasBackdrop from "../utils/canvas-backdrop.js"
 import { bindPointerActivate } from '../utils/pointer-activate.js'
 import * as NoMouse from '../utils/no-mouse.js'
 import { unloadSprite } from '../utils/sprite-unload.js'
-import { registerEngineTeardown } from '../utils/engine-teardown.js'
+import { registerEngineTeardown, unregisterEngineTeardown } from '../utils/engine-teardown.js'
 import { generateMenuBackgroundCanvas, recomputeMenuBgLayout, loadMenuBackgroundArt } from '../utils/menu-bg-generator.js'
 import { generateForestMenuBackdrop, forestMenuLayout, loadForestMenuBackdropArt } from '../sections/forest/utils/forest-menu-bg.js'
 import * as Clouds from '../sections/forest/utils/forest-clouds.js'
@@ -388,7 +388,6 @@ export function sceneMenu(k) {
     Sound.startAudioContext(sound)
     const music = startMenuMusic(k)
     const caveSound = startMenuCaveSound(sound)
-    registerEngineTeardown(() => stopMenuLoops(music, sound, caveSound))
     loadMenuAssets(k)
     const layout = computeMenuLayout(k)
     const frame = MenuFrame.create({ k, x: layout.frameX, y: layout.frameY, h: layout.frameH })
@@ -430,6 +429,7 @@ export function sceneMenu(k) {
       isLeavingScene: false,
       snap: null,
       keeper: null,
+      teardown: null,
       entered: false,
       sceneReady: false,
       bgOpacity: { [BACKDROP_FOREST]: 0, [BACKDROP_CAVE]: 0, [BACKDROP_NIGHT]: 0, [BACKDROP_MYSTERY]: 0 },
@@ -493,6 +493,12 @@ export function sceneMenu(k) {
     //
     k.wait(MENU_BAKE_INPUTS_HOLD, CaveScene.releaseBakeInputs)
     k.onSceneLeave(() => onMenuLeave(inst))
+    //
+    // The engine torn down under the menu (a window resized, a phone
+    // turned) leaves no scene: what the menu holds outside it goes here.
+    //
+    inst.teardown = () => onMenuEngineGone(inst)
+    registerEngineTeardown(inst.teardown)
   })
 }
 
@@ -865,6 +871,7 @@ function endHeardMenu() {
   BootLoader.setHideWatcher(null)
   stopMenuLoops(inst.music, inst.sound, inst.caveSound)
   inst.keeper.exists() && inst.keeper.destroy()
+  unregisterEngineTeardown(inst.teardown)
 }
 //
 // True for the second hearing of one key press (see MENU_KEY_REPEAT_GUARD).
@@ -1252,7 +1259,20 @@ function onMenuLeave(inst) {
   inst.mouseCancel?.()
   CanvasBackdrop.clearCanvasBackdrop(inst.k)
   heardMenu === inst || stopMenuLoops(inst.music, inst.sound, inst.caveSound)
+  heardMenu === inst || unregisterEngineTeardown(inst.teardown)
   inst.heroInst.character.destroy()
+}
+//
+// The engine goes with the menu still on it (or heard on under a level's
+// loader): its loops stop, and its click listener comes off the page —
+// no-mouse.js keeps those for the page's whole life, and through it every
+// engine a window resize or a turn of the phone tore down under the menu
+// stayed in memory whole (5 MB of heap and its decoded sounds a time).
+//
+function onMenuEngineGone(inst) {
+  inst.mouseCancel?.()
+  if (heardMenu === inst) return endHeardMenu()
+  stopMenuLoops(inst.music, inst.sound, inst.caveSound)
 }
 //
 // Stops the menu's looping sounds: its music, the cave ambience and

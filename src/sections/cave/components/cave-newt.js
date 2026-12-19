@@ -183,6 +183,13 @@ const TRAIL_STEP = 2
 const TRAIL_MOST = 140
 const TURN = { a: 18, b: 14 }
 const TURN_PACE = 1.2
+//
+// A way back shorter than TURN_FAR px is turned along by a swing, not an
+// arc (swingFits): its body would not have come round before it stood
+// still; the swing needs SWING_PAD px more room than its body takes.
+//
+const TURN_FAR = LENGTH + TURN.a * 2
+const SWING_PAD = 12
 const TURN_RUSH = 260
 const TURN_GAP = 50
 const FAR_LIFT = 0.2
@@ -2155,7 +2162,7 @@ function run(inst, dt, eco, floor) {
   if (inst.turn.on) return turnOnFloor(inst, turnPace(base) * dt, floor)
   inst.passing && Math.abs(dx) <= ARRIVE && backToMouth(inst)
   const back = Math.sign(dx) !== inst.dir
-  if (back && canTurn(inst) && isOut(inst)) return inst.into >= 0 ? startSwing(inst, dx) : startTurn(inst, floor)
+  if (back && canTurn(inst) && isOut(inst)) return inst.into >= 0 || swingFits(inst, floor, dx) ? startSwing(inst, dx) : startTurn(inst, floor)
   const step = back ? top * dt : Math.min(Math.abs(dx), top * dt)
   inst.x = barStep(inst, floor, inst.x, Habitat.dryStep(floor, inst.x, Math.max(floor.x1, Math.min(floor.x2, inst.x + inst.dir * step)), POOL_SHORE))
   inst.dist += step
@@ -2252,6 +2259,22 @@ function isOut(inst) {
     if (trail.den[(trail.head - n + TRAIL_MOST) % TRAIL_MOST] !== FLOOR) return false
   }
   return true
+}
+//
+// Whether a turn round on a floor is made as a swing (startSwing) and not
+// along an arc: where the way back is short (under TURN_FAR px) or the
+// floor's end (or the pool's shore) leaves less than the arc's width —
+// the body folded on itself by an arc left a hairpin, and stayed one once
+// the newt stood still there (its goal reached before it had gone on a
+// length) —, if there is room ahead of its head for all of its body to
+// lie out the other way from where its head comes out (a pen's newt turns
+// along its arc: its swing may not leave the pen).
+//
+function swingFits(inst, floor, dx) {
+  if (inst.pen) return false
+  const way = Math.abs(dx)
+  const room = Math.min(inst.dir > 0 ? floor.x2 - inst.x : inst.x - floor.x1, roomToWater(inst, floor))
+  return (way < TURN_FAR || room < TURN.a) && room >= LENGTH - Math.min(LENGTH, way) + SWING_PAD
 }
 //
 // A turn round on a floor: its head will swing along half an ellipse,

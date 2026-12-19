@@ -506,6 +506,14 @@ const ROCKS = 3
 const ROCK_TURN = 0.4
 const RIGHT_HOP = 7
 const LEGS = [0.26, 0.41, 0.56, 0.71, 0.86]
+//
+// Each woodlouse has a leg pose of its own (`legPose`: each leg's turn off
+// its even splay and its shin's bend off it, drawn once at random up to
+// LEG_JITTER rad) that the legs of one dying on its back settle into as
+// they dry and stop kicking, and keep after it is dead: no two lie with
+// their legs alike, none with them all parallel.
+//
+const LEG_JITTER = { way: 0.7, bend: 1.1 }
 const BELLY_OUT = 4
 const SPLAY = 0.9
 const WAVE = 0.55
@@ -666,6 +674,7 @@ export function create(cfg) {
     atFood: false,
     shookAt: -Infinity,
     phase: Math.random() * TAU,
+    legPose: LEGS.map(() => ({ way: (Math.random() * 2 - 1) * LEG_JITTER.way, bend: (Math.random() * 2 - 1) * LEG_JITTER.bend })),
     legs: Legs.create({ hips: HIPS, thigh: cfg.parts.louseThigh0.len, shin: cfg.parts.louseShin0.len, stride: STRIDE, lift: LIFT, bend: -1, stretch: LEG_STRETCH }),
     pose: { x: 0, y: 0, fx: 1, fy: 0, side: 1, speed: 0, rays: false, drop: undefined },
     yaw: { rot: 0, side: 1, share: 1, arc: 0, fade: 0, mx: 0, my: 0 },
@@ -2958,7 +2967,7 @@ function drawOut(inst, k, parts) {
   const side = yaw ? yaw.side : inst.dir
   const stepping = isUpright(inst) && !yaw
   const tint = inst.dry > 0 ? dryTint(inst, k) : undefined
-  stepping ? drawLegs(inst, k, parts, 0, FAR_LEGS, true, side) : drawLooseLegs(k, parts, inst.sx, inst.sy, side, yaw ? YAW_FOLD : inst.curl, kickOf(inst), inst.t * WAVE_HZ * TAU + inst.phase, 1, inst.left, tint)
+  stepping ? drawLegs(inst, k, parts, 0, FAR_LEGS, true, side) : drawLooseLegs(k, parts, inst.sx, inst.sy, side, yaw ? YAW_FOLD : inst.curl, kickOf(inst), inst.t * WAVE_HZ * TAU + inst.phase, 1, inst.left, tint, inst.legPose, inst.dry)
   drawShell(k, parts, inst.sx, inst.sy, side, inst.curl, yaw ? 1 - yaw.fade : 1, 0, inst.left, null, 0, 0, 0, tint)
   inst.left < 1 && drawTornEnd(inst, k)
   yaw?.fade > 0 && layYaw(inst, yawOf(inst, 1))
@@ -3258,7 +3267,7 @@ function headAt(shellH, xs, ys, dir, from, to, girth) {
 // being eaten (its strip as far along it as is `left`, from its tail)
 // only those on what is left of it.
 //
-function drawLooseLegs(k, parts, xs, ys, dir, curl, kick, phase, opacity, left = 1, tint = undefined) {
+function drawLooseLegs(k, parts, xs, ys, dir, curl, kick, phase, opacity, left = 1, tint = undefined, legPose = null, settle = 0) {
   for (let i = 0; i < LEGS.length && LEGS[i] < left; i++) {
     const at = LEGS[i] / left * (SHELL - 1)
     const n = Math.min(SHELL - 2, Math.floor(at))
@@ -3268,9 +3277,9 @@ function drawLooseLegs(k, parts, xs, ys, dir, curl, kick, phase, opacity, left =
     const bx = -ty / len * dir
     const by = tx / len * dir
     const swing = Math.sin(phase + i * LEG_PHASE) * WAVE * kick
-    const way = Math.atan2(by, bx) + ((LEGS[i] - HALF) * SPLAY + swing) * dir
+    const way = Math.atan2(by, bx) + ((LEGS[i] - HALF) * SPLAY + swing + (legPose ? legPose[i].way * settle : 0)) * dir
     const out = BELLY_OUT * (1 - curl)
-    EcoAtlas.drawLooseLeg(k, parts[`louseThigh${i}`], parts[`louseShin${i}`], xs[n] + tx * (at - n) + bx * out, ys[n] + ty * (at - n) + by * out, way, Math.cos(phase + i * LEG_PHASE) * WAVE * kick * dir, dir < 0, opacity * (1 - curl), 1 - LEG_FOLD * curl, null, tint)
+    EcoAtlas.drawLooseLeg(k, parts[`louseThigh${i}`], parts[`louseShin${i}`], xs[n] + tx * (at - n) + bx * out, ys[n] + ty * (at - n) + by * out, way, (Math.cos(phase + i * LEG_PHASE) * WAVE * kick + (legPose ? legPose[i].bend * settle : 0)) * dir, dir < 0, opacity * (1 - curl), 1 - LEG_FOLD * curl, null, tint)
   }
 }
 //

@@ -1149,6 +1149,7 @@ function build(k) {
     respawnAt: 0,
     coiledHero: null,
     coilSpots: [],
+    louseWays: [],
     heroWay: 1,
     heroWas: { x: 0, y: 0, ok: false },
     haggyWas: { x: 0, y: 0, ok: false },
@@ -2421,7 +2422,7 @@ function nearer(at, x, y, near, out) {
 function onCoilCatch(inst, prey, i) {
   const eye = inst.stalkEyes[i]
   const kind = preyKind(inst, prey)
-  if (kind === PREY_KIND.LOUSE) return catchLouse(inst, prey, eye)
+  if (kind === PREY_KIND.LOUSE) return catchLouse(inst, prey, eye, i)
   if (kind === PREY_KIND.RUNNER) return catchRunner(inst, prey, eye)
   if (kind === PREY_KIND.NEWT) return catchNewt(inst, prey, eye)
   const char = inst.heroInst?.character
@@ -2449,9 +2450,14 @@ function catchRunner(inst, runner, eye) {
 }
 //
 // A woodlouse caught by a stalk-eye: a ball at once, the stalk creaking
-// round it.
+// round it. The side it came from is kept for its letting go
+// (louseWays): a ball rolling in came by the way it rolled from; one on its
+// feet is on the side of the foot it came up on — which way it faces says
+// nothing, a woodlouse at the root of the pit's stalk-eye turns about on it.
 //
-function catchLouse(inst, louse, eye) {
+function catchLouse(inst, louse, eye, i) {
+  const rolling = louse.state === Woodlouse.STATE.ROLLING && louse.vx !== 0
+  inst.louseWays[i] = rolling ? -Math.sign(louse.vx) : Math.sign(louse.x - eye.x) || -louse.dir
   Woodlouse.coil(louse)
   CaveSound.playRopeStrain(inst.caveSound, StalkEye.holdTime(eye), CaveSound.nearOf(heroFocus(inst), louse.x, louse.y, COIL_HEAR))
 }
@@ -2466,7 +2472,7 @@ function catchLouse(inst, louse, eye) {
 function onCoilLetGo(inst, prey, i) {
   const eye = inst.stalkEyes[i]
   const kind = preyKind(inst, prey)
-  if (kind === PREY_KIND.LOUSE) return prey.live && Woodlouse.fling(prey, eye.x)
+  if (kind === PREY_KIND.LOUSE) return prey.live && Woodlouse.fling(prey, eye.x, inst.louseWays[i])
   if (kind === PREY_KIND.RUNNER) return prey.coiled && Runner.fling(prey)
   if (kind === PREY_KIND.NEWT) return prey.live && Newt.uncoil(prey, eye.x, inst.eco, StalkEye.catchReach(eye))
   const held = inst.coiledHero

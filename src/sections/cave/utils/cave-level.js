@@ -2141,13 +2141,13 @@ function driveSwarm(inst) {
 // stands there a frame before they kill him, and one kept so as the level
 // was left started him there next time.
 //
-function trackSafeSpot(inst, char) {
+function trackSafeSpot(inst, char, step = SAFE_STEP) {
   if (!char.isGrounded?.()) return
   const platform = inst.platformByBody.get(char.curPlatform?.())
   if (!platform || platform.moving) return
   trackBank(inst, char.pos.x)
   if (inHazard(platform, char.pos.x)) return
-  if (inst.safe?.id === platform.id && Math.abs(inst.safe.x - char.pos.x) < SAFE_STEP) return
+  if (inst.safe?.id === platform.id && Math.abs(inst.safe.x - char.pos.x) < step) return
   inst.safe = { id: platform.id, x: Math.round(char.pos.x) }
   set(KEY_SAFE_SPOT, inst.safe)
 }
@@ -4912,12 +4912,13 @@ function drawFireflies(inst) {
 }
 //
 // Esc → menu; the level gone on scene leave or native engine teardown (one
-// teardown is kept at a time: all of it goes in one); its inhabitants'
-// places kept as the page is hidden or closed too.
+// teardown is kept at a time: all of it goes in one); the hero's spot and
+// its inhabitants' places kept as the page is hidden or closed too
+// (keepLevel).
 //
 function bindLeave(inst) {
   const k = inst.k
-  const keepAll = () => keepInhabitants(inst)
+  const keepAll = () => keepLevel(inst)
   const leave = () => leaveLevel(inst, keepAll)
   window.addEventListener(PAGE_HIDE, keepAll)
   registerNativeTeardown(leave)
@@ -4946,7 +4947,8 @@ function toggleLayers(inst) {
 }
 //
 // The level gone (once): its ambience stopped, the layers panel taken
-// off and its tap no more listened for, every inhabitant's place kept —
+// off and its tap no more listened for, the hero's spot and every
+// inhabitant's place kept —
 // and its moving lines taken off the ground (cave-ground.js keeps them in
 // its module: left there, they held the whole level in memory).
 //
@@ -4957,8 +4959,26 @@ function leaveLevel(inst, keepAll) {
   inst.stopLayersTap?.()
   Layers.destroy(inst.layers)
   window.removeEventListener(PAGE_HIDE, keepAll)
-  keepInhabitants(inst)
+  keepLevel(inst)
   Ground.setMovingLines(NO_LINES)
+}
+//
+// What the level starts from next time, kept as it is left or the page
+// hidden: where the hero stands and every inhabitant's place.
+//
+function keepLevel(inst) {
+  keepStanding(inst)
+  keepInhabitants(inst)
+}
+//
+// Where he stands right now on still, harmless ground, kept whatever
+// SAFE_STEP: a window resize or a phone's turn starts the level anew, and
+// from the spot last kept on the way he stood up to SAFE_STEP px back from
+// where he had been (measured: 60 px back at every resize).
+//
+function keepStanding(inst) {
+  const char = inst.heroInst?.character
+  inst.dead || inst.drown || !char?.exists?.() || trackSafeSpot(inst, char, 0)
 }
 //
 // Every inhabitant's place written to storage, to start from there next

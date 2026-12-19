@@ -2229,7 +2229,7 @@ function mayCoil(inst, prey, i) {
   if (kind === PREY_KIND.LOUSE) return Woodlouse.isCoilable(prey)
   if (kind === PREY_KIND.NEWT) return Newt.isCoilable(prey)
   if (kind === PREY_KIND.RUNNER) return Runner.isAbout(prey)
-  return Boolean(Layout.STALK_EYES[i].pit ? heroAtPit(inst) : heroFor(inst, Layers.LAYER.STALK_EYE))
+  return Boolean(heroToEye(inst, Layout.STALK_EYES[i]))
 }
 //
 // What kind of prey a stalk-eye holds: the hero, a woodlouse, a runner, a
@@ -3798,7 +3798,7 @@ function feelStep(inst, x, y) {
 }
 //
 // The hero touching a stalk-eye (see HERO_TOUCH_R): it goes for him — not
-// one he stands on. The pit's eye lets him by never (heroAtPit): just
+// one he stands on. The pit's eye lets him by never (heroToEye): just
 // come back, or carried by the flies, he is caught all the same, and it
 // drops whatever it holds for him (dropFor); in its throes (its roots all
 // but gnawed through: Eco.isPitDying), when it lunges at nothing, its
@@ -3806,11 +3806,9 @@ function feelStep(inst, x, y) {
 // in those last seconds.
 //
 function feelTouch(inst) {
-  const hero = heroFor(inst, Layers.LAYER.STALK_EYE)
-  const any = heroAtPit(inst)
   for (let i = 0; i < inst.stalkEyes.length; i++) {
     const pit = Boolean(Layout.STALK_EYES[i].pit)
-    const at = pit ? any : hero
+    const at = heroToEye(inst, Layout.STALK_EYES[i])
     const hit = Boolean(at) && StalkEye.touches(inst.stalkEyes[i], at.x, at.y, HERO_TOUCH_R)
     hit && StalkEye.touchedBy(inst.stalkEyes[i], COIL_HERO)
     hit && pit && !inst.dead && Eco.isPitDying(inst.eco) && killHero(inst)
@@ -3833,6 +3831,18 @@ function guardsFrom(eye, at) {
 //
 function heroAtPit(inst) {
   return shows(inst, Layers.LAYER.STALK_EYE) ? heroPos(inst) : null
+}
+//
+// The hero as a stalk-eye on its spot may touch and take him: the pit's
+// one always (heroAtPit); the chamber's guarding one in his safe moment
+// after coming back too — blinking, he ran by it untouched (a death
+// anywhere in the chamber was a way past it) — but not carried by the
+// flies (theirs to drop on it: overGuard); any other as every creature
+// meets him (heroFor).
+//
+function heroToEye(inst, spot) {
+  if (spot.pit) return heroAtPit(inst)
+  return spot.guard && !FlyLift.isOn(inst.lift) ? heroAtPit(inst) : heroFor(inst, Layers.LAYER.STALK_EYE)
 }
 //
 // A woodlouse going by within a stalk-eye's reach puts it on guard; one

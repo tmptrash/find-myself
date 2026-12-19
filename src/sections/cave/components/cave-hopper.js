@@ -99,6 +99,16 @@ import * as TornPiece from '../utils/cave-torn-piece.js'
 // of grasshoppers). A fang lodged in it is hidden where it is inside its
 // body, the ellipse BODY_ELLIPSE (its middle off the frame's origin and
 // its half axes, world px: bodyOf).
+// A newt eats it as it eats a woodlouse (cave-eco.js): on a floor it comes
+// to one dead and down (isHelpless) — or pounces on one alive and still on
+// the soil, which dies in its jaws (bite: it stays on its belly, its legs
+// kicking half tucked, KICK_HELD_TUCK, flips off) — its jaws close on what
+// is left of its front end, BITE_IN sheet px inside it (biteSpot), it pulls (tug: the body shakes by TUG_PX the harder) and
+// tears a piece off (bitten): its head with its front legs, then its
+// middle with its wings and other legs, then the rest (BITTEN_CUTS) — each
+// piece chewed in the jaws (drawChewed: held by its torn end, shrinking),
+// what is left lying with its torn end showing flesh (onDraw), the last
+// piece the end of it (it is gone as the climber's catch is: remove).
 // Caught (snatch: the climber's hand has it) it is gone from the cave —
 // put back on its home at once, unseen and still — for GONE_TIME..+RANGE
 // s (longer than the climber may take to bring it to its mouth; asked
@@ -290,6 +300,9 @@ const DRY_TIME = 10
 const DEAD_STAY = 40
 const DRY_RGB = parseHex(CAVE_CFG.eco.colors.hopperDry)
 const BYTE_MAX = 255
+const TUG_PX = 1.4
+const BITE_IN = 40
+const KICK_HELD_TUCK = 0.45
 const BODY_ELLIPSE = { x: 1.2, y: -5.7, rx: 12, ry: 6 }
 const DEG = 180 / Math.PI
 const MODE = { WALK: 'walk', PAUSE: 'pause', SQUAT: 'squat', AIR: 'air' }
@@ -365,6 +378,9 @@ export function create(cfg) {
     dryNear: null,
     dryFar: null,
     rollWay: 1,
+    flips: true,
+    bites: 0,
+    pull: 0,
     kicks: LEGS.flatMap(() => [0, 1]).map(() => ({ lowHz: 0, highHz: 0, low: 0, high: 0, fit: 0, fitHz: 0, ax: 0, ay: 0 })),
     base: { x: 0, y: 0, nx: 0, ny: -1, hx: 1, hy: 0, gx: 0, gy: 1 },
     goneFor: 0,
@@ -471,6 +487,96 @@ export function bodyOf(inst, out) {
 }
 
 /**
+ * Whether a newt may tear at it now: dead, come down and lying on its
+ * soil (a fang's kill or a bite's), not caught by the climber.
+ * @param {Object} inst - Grasshopper inst
+ * @returns {boolean}
+ */
+export function isHelpless(inst) {
+  return inst.dead && inst.lain && inst.mode !== MODE.AIR && !inst.gone
+}
+
+/**
+ * Whether a newt may pounce on it now: alive, on its soil — walking or
+ * pausing, not squatting for a spring nor in the air.
+ * @param {Object} inst - Grasshopper inst
+ * @returns {boolean}
+ */
+export function isCatchable(inst) {
+  return !inst.dead && !inst.gone && Boolean(inst.run) && (inst.mode === MODE.WALK || inst.mode === MODE.PAUSE)
+}
+
+/**
+ * A newt's jaws have closed on it alive: it dies, lying on its belly
+ * where it was, kicking in them (it does not roll over: it is held).
+ * @param {Object} inst - Grasshopper inst
+ */
+export function bite(inst) {
+  inst.flips = false
+  pierce(inst)
+}
+
+/**
+ * Where a newt's jaws go for it (written to out): the end of what is left
+ * of it, a little inside — its head while it is whole, then each torn
+ * end —, as it lies now.
+ * @param {Object} inst - Grasshopper inst
+ * @param {{x: number, y: number}} out - Written
+ * @returns {{x: number, y: number}} out
+ */
+export function biteSpot(inst, out) {
+  const end = Math.min(inst.parts.parts.get(BODY.piece).w, BITTEN_CUTS[inst.bites]) - BITE_IN
+  const at = toFrame({ x: end, y: PIECE_MID })
+  out.x = toWorldX(inst, at.x, at.y)
+  out.y = toWorldY(inst, at.x, at.y)
+  return out
+}
+
+/**
+ * The newt pulls at the piece in its jaws: it shakes the harder the harder
+ * it pulls.
+ * @param {Object} inst - Grasshopper inst
+ * @param {number} share - How hard, 0 … 1
+ */
+export function tug(inst, share) {
+  inst.pull = share
+}
+
+/**
+ * The piece in the newt's jaws has torn off it (see the header): the
+ * piece comes back to be drawn in the jaws (drawChewed); the last one
+ * takes what is left, and it is gone (remove).
+ * @param {Object} inst - Grasshopper inst
+ * @returns {Object} The piece (a copy of it as it lies, its bite's number in `bite`)
+ */
+export function bitten(inst) {
+  inst.mids ??= pieceMids(inst)
+  inst.bites++
+  inst.pull = 0
+  const piece = { ...inst, feet: inst.feet.map(foot => ({ ...foot })), gone: true, spot: { x: 0, y: 0 }, pieceLo: -Infinity, pieceHi: Infinity, bite: inst.bites, dryAt: dryOf(inst) }
+  inst.bites >= BITTEN_CUTS.length - 1 && remove(inst)
+  return piece
+}
+
+/**
+ * Draws a piece a newt holds in its jaws (see bitten): the piece sticking
+ * out of its mouth along `angle`, its torn end at the mouth, at `size` of
+ * its size, as dry as it was when torn off.
+ * @param {Object} piece - From bitten
+ * @param {{x: number, y: number}} mouth - World point of the jaws
+ * @param {number} angle - The way the newt faces (rad)
+ * @param {number} size - Share of its size, 0 … 1
+ */
+export function drawChewed(piece, mouth, angle, size) {
+  const n = piece.bite
+  const half = (Math.min(piece.parts.parts.get(BODY.piece).w, BITTEN_CUTS[n - 1]) - Math.max(0, BITTEN_CUTS[n])) * HALF * UNIT * size
+  const at = { x: mouth.x + Math.cos(angle) * half, y: mouth.y + Math.sin(angle) * half }
+  piece.dryAt > 0 && dryTint(piece, piece.dryAt)
+  drawBitten(piece, at, angle * DEG, n, size, Math.cos(angle) < 0)
+  piece.dryAt > 0 && Parts.tint(piece.parts, null, null)
+}
+
+/**
  * Whether it is dead (pierce).
  * @param {Object} inst - Grasshopper inst
  * @returns {boolean}
@@ -551,9 +657,11 @@ export function isFlapping(inst) {
  */
 export function onDraw(inst, view) {
   if (inst.gone || inst.x < view.left - VIEW_PAD || inst.x > view.right + VIEW_PAD || inst.y < view.top - VIEW_PAD || inst.y > view.bottom + VIEW_PAD) return
-  const dry = inst.dead ? smooth(Math.min(1, Math.max(0, (inst.deadFor - DRY_FROM) / DRY_TIME))) : 0
+  const dry = dryOf(inst)
   dry > 0 && dryTint(inst, dry)
+  inst.pieceHi = BITTEN_CUTS[inst.bites]
   drawParts(inst, UNIT)
+  inst.pieceHi = Infinity
   dry > 0 && Parts.tint(inst.parts, null, null)
 }
 
@@ -588,14 +696,15 @@ export function drawHeld(inst, at, angle, kick, bitten) {
  * @param {number} angle - Turn (degrees)
  * @param {number} bite - Which bite took it (1: the first)
  * @param {number} [size=1] - Share of its size (it shrinks as it is chewed)
+ * @param {boolean} [mirrored=false] - Drawn mirrored (the back down, as when it faces left: a newt's jaws)
  */
-export function drawBitten(inst, at, angle, bite, size = 1) {
+export function drawBitten(inst, at, angle, bite, size = 1, mirrored = false) {
   if (!inst.gone || size <= 0) return
   const n = Math.max(1, Math.min(bite, BITTEN_CUTS.length - 1))
   inst.pieceHi = BITTEN_CUTS[n - 1]
   inst.pieceLo = BITTEN_CUTS[n]
   inst.mids ??= pieceMids(inst)
-  layHeld(inst, at, angle, inst.mids[n].x, inst.mids[n].y, size)
+  layHeld(inst, at, angle, inst.mids[n].x, inst.mids[n].y, size, mirrored ? -1 : 1)
   kickLegs(inst, 0)
   inst.open = 0
   drawParts(inst, UNIT * size)
@@ -677,14 +786,15 @@ function tearAt(cut) {
 //
 // Its frame laid for a held draw: the point (lx, ly) of its frame (sheet
 // px, drawn `size` of its size) at a world point, its head on along
-// `angle` degrees, its down a quarter turn on from that.
+// `angle` degrees, its down a quarter turn on from that (the other way
+// round: turn -1).
 //
-function layHeld(inst, at, angle, lx, ly, size) {
+function layHeld(inst, at, angle, lx, ly, size, turn = 1) {
   const a = angle / DEG
   inst.hx = Math.cos(a)
   inst.hy = Math.sin(a)
-  inst.gx = -inst.hy
-  inst.gy = inst.hx
+  inst.gx = -inst.hy * turn
+  inst.gy = inst.hx * turn
   inst.dip = 0
   inst.x = at.x - (inst.hx * lx + inst.gx * ly) * UNIT * size
   inst.y = at.y - (inst.hy * lx + inst.gy * ly) * UNIT * size
@@ -772,7 +882,7 @@ function layBase(inst) {
 //
 function rollOver(inst) {
   const base = inst.base
-  const e = smooth(Math.min(1, inst.deadFor / ROLL_TIME))
+  const e = inst.flips ? smooth(Math.min(1, inst.deadFor / ROLL_TIME)) : 0
   const turn = Math.PI * e
   const c = Math.cos(turn)
   const s = Math.sin(turn) * inst.rollWay
@@ -782,8 +892,8 @@ function rollOver(inst) {
   inst.gx = base.gx * c + base.hx * s
   inst.gy = base.gy * c + base.hy * s
   inst.dip = SQUAT_DIP * (1 - e)
-  inst.x = base.x + base.nx * rise
-  inst.y = base.y + base.ny * rise
+  inst.x = base.x + base.nx * rise + (Math.random() - HALF) * TUG_PX * inst.pull
+  inst.y = base.y + base.ny * rise + (Math.random() - HALF) * TUG_PX * inst.pull
 }
 //
 // Each foot's two waves and its fits going on at the pace the kicking has
@@ -810,7 +920,7 @@ function kickPower(inst) {
 // with the time, still at the end.
 //
 function flailLegs(inst) {
-  const tuck = smooth(Math.min(1, inst.deadFor / ROLL_TIME))
+  const tuck = inst.flips ? smooth(Math.min(1, inst.deadFor / ROLL_TIME)) : KICK_HELD_TUCK
   const power = kickPower(inst)
   for (let i = 0; i < inst.feet.length; i++) {
     const kick = inst.kicks[i]
@@ -831,6 +941,25 @@ function flailLegs(inst) {
   }
 }
 //
+// How dry it is now: 0 alive … 1 dry (see DRY_FROM).
+//
+function dryOf(inst) {
+  return inst.dead ? smooth(Math.min(1, Math.max(0, (inst.deadFor - DRY_FROM) / DRY_TIME))) : 0
+}
+//
+// Eaten up: gone as a caught one is (snatch), alive again at its home
+// after its wait — whole.
+//
+function remove(inst) {
+  inst.dead = false
+  inst.deadFor = 0
+  inst.lain = false
+  inst.flips = true
+  inst.bites = 0
+  inst.pull = 0
+  snatch(inst)
+}
+//
 // Dead long enough and out of sight (see DEAD_STAY): alive again at its
 // home, standing still.
 //
@@ -838,6 +967,8 @@ function revive(inst) {
   inst.dead = false
   inst.deadFor = 0
   inst.lain = false
+  inst.flips = true
+  inst.bites = 0
   inst.legsAway = true
   comeHome(inst)
 }

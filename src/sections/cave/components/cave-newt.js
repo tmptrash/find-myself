@@ -1430,7 +1430,7 @@ export function noseOf(inst) {
  * Takes what it has bitten into its mouth, to chew it CHEWS times.
  * @param {Object} inst - Newt
  * @param {string|null} body - The animals' part it is drawn as (null: what it holds draws itself, see held)
- * @param {string} bit - The part a bit torn off it is drawn as
+ * @param {string|Array<string>} bit - The part a bit torn off it is drawn as (a list: any of them, by chance)
  * @param {number} scale - How big the mouthful is drawn
  * @param {number} bitScale - How big a bit of it is drawn
  * @param {Object|null} [held=null] - What it holds in its jaws while it chews it — a whole runner, a piece torn off a woodlouse (cave-eco.js draws it)
@@ -1643,7 +1643,8 @@ function tearBit(inst) {
   bit.rot = Math.random() * TAU
   bit.spin = (Math.random() - HALF) * TAU * 2
   bit.down = false
-  bit.part = inst.mouthful.bit
+  const parts = inst.mouthful.bit
+  bit.part = Array.isArray(parts) ? parts[Math.floor(Math.random() * parts.length)] : parts
   bit.scale = inst.mouthful.bitScale
 }
 //

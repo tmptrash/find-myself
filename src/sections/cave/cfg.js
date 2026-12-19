@@ -854,7 +854,7 @@ export const CAVE_CFG = {
     diet: {
       worm: { organic: 5, litter: 0.6 },
       louse: { aphid: 0.5, litter: 0.25 },
-      newt: { aphid: 0.25, worm: 0.5, louse: 0.6, runner: 0.45 }
+      newt: { aphid: 0.25, worm: 0.5, louse: 0.6, runner: 0.45, hopper: 0.6 }
     },
     //
     // How fast food grows back (per second, of a full store): a host

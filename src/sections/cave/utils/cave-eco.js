@@ -3,6 +3,7 @@ import { CAVE_CFG } from '../cfg.js'
 import * as Haggy from '../components/cave-haggy.js'
 import * as Aphid from '../components/cave-aphid.js'
 import * as Newt from '../components/cave-newt.js'
+import * as Hopper from '../components/cave-hopper.js'
 import * as Runner from '../components/cave-runner.js'
 import * as Woodlouse from '../components/cave-woodlouse.js'
 import * as Worm from '../components/cave-worm.js'
@@ -211,7 +212,7 @@ const LOUSE_BITE = 9
 const LOUSE_DIP = 24
 const FEEL = 0.08
 const FEEL_BEAST = 0.2
-const WANT = { louse: 5, worm: 2, aphid: 1, runner: 2.5, hero: 6 }
+const WANT = { louse: 5, worm: 2, aphid: 1, runner: 2.5, hopper: 4, hero: 6 }
 const WANT_FAR = 240
 const HERO_HALF_W = 13
 const HERO_TALL = 62
@@ -243,7 +244,7 @@ const BITE_BACK = 0.5
 const PEN_HEAR = 350
 const PEN_ALARM = 3
 const BLOCK_PAD = 12
-const PREY = { APHID: 'aphid', WORM: 'worm', LOUSE: 'louse', RUNNER: 'runner', SPOT: 'spot', HERO: 'hero' }
+const PREY = { APHID: 'aphid', WORM: 'worm', LOUSE: 'louse', RUNNER: 'runner', HOPPER: 'hopper', SPOT: 'spot', HERO: 'hero' }
 //
 // A runner a newt may catch: about on a top of the newt's own floor (the
 // way down under its feet within RUNNER_ON_TOP of straight down, the
@@ -266,6 +267,27 @@ const PIECE_LEAST = 0.35
 const TEAR = 0.45
 const CHEW_CRUNCH = 0.5
 const DEG = 180 / Math.PI
+//
+// A grasshopper is prey to a hungry newt (WANT.hopper) as a woodlouse on
+// its back is — dead and lying (a fang's kill) within HOPPER_HEAR px of it
+// on its floor (the floor's top within HOPPER_FLOOR px of its middle), or
+// one alive and still on the soil within HOPPER_STALK px: it comes up to
+// one and, its nose on its bite spot, pounces — it is caught HOPPER_CATCH
+// of the time (it dies in the jaws and is eaten as a dead one is), else it
+// bolts (Hopper.startle). Eaten like a woodlouse: its jaws close, it pulls
+// for TEAR s till a piece tears off (Hopper.bitten: three of them, each
+// worth HOPPER_PIECE of the grasshopper's energy), the piece chewed in the
+// jaws like a woodlouse's (HOPPER_BITS: what flies off it), HOPPER_BLOOD
+// drops of blood thrown where it tears.
+//
+const HOPPER_HEAR = 500
+const HOPPER_STALK = 220
+const HOPPER_FLOOR = 40
+const HOPPER_CATCH = 0.45
+const HOPPER_PIECE = 1 / 3
+const HOPPER_BLOOD = 3
+const HOPPER_BITES = 3
+const HOPPER_BITS = ['hopperBit0', 'hopperBit1', 'hopperBit2', 'hopperBit3']
 //
 // What a newt holds in its mouth to chew once it has bitten its prey: the
 // prey's picture (a part, drawn `scale` big) and the bits it tears off
@@ -395,6 +417,7 @@ const HALF = 0.5
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
  * @param {Array<Object>} cfg.runners - The cave's runners (they feed on its litter)
+ * @param {Array<Object>} [cfg.hoppers] - The cave's grasshoppers (a hungry newt eats one it finds dead or catches: the level's own list)
  * @param {{x1: number, y1: number, x2: number, y2: number}|null} [cfg.stakes] - The box the stakes stand in (Stakes.span): the woodlice reaching into it are drawn by onDrawAmongStakes, not onDraw
  * @param {(x: number, y: number) => void} [cfg.onFight] - A newt has bitten another one there
  * @param {(x: number, y: number) => void} [cfg.onHiss] - A newt facing another off has hissed there
@@ -432,6 +455,7 @@ export function create(cfg) {
     lice: [],
     newts: [],
     runners: cfg.runners,
+    hoppers: cfg.hoppers ?? [],
     stakes: cfg.stakes ?? null,
     roachHunger: [],
     roachAt: 0,
@@ -470,7 +494,7 @@ export function create(cfg) {
     biter: null,
     onThud: cfg.onThud ?? null,
     onCrunch: cfg.onCrunch ?? null,
-    stats: { eaten: { aphid: 0, worm: 0, louse: 0, runner: 0, byBeast: 0 }, arrived: 0, flips: 0, curls: 0, fights: 0, updateMs: 0, drawMs: 0, newtsMs: 0 }
+    stats: { eaten: { aphid: 0, worm: 0, louse: 0, runner: 0, hopper: 0, byBeast: 0 }, arrived: 0, flips: 0, curls: 0, fights: 0, updateMs: 0, drawMs: 0, newtsMs: 0 }
   }
   inst.tunnels = inst.holes.flatMap((hole, i) => (hole.tunnel && hole.kind === Burrow.HOLE_KIND.LOUSE ? [{ den: i, wait: TUNNEL_EVERY }] : []))
   layLitter(inst)
@@ -2306,6 +2330,7 @@ function feelFor(inst, newt, told) {
     const runner = inst.runners[i]
     inst.shown.runner && isCatchable(runner, newt.floor) && spot(told, newt, runner, PREY.RUNNER, runner.pos.x, runner.pos.y, false)
   }
+  for (let i = 0; i < inst.hoppers.length; i++) spotHopper(inst, told, newt, inst.hoppers[i])
   const shaken = told.contact ? false : feltDanger(inst, newt, told)
   if (!shaken || told.danger || told.prey) return
   told.prey = inst.felt
@@ -2356,7 +2381,7 @@ function spot(told, newt, prey, kind, x, y, heard, free = false) {
   told.easy = kind === PREY.LOUSE
   told.preyX = x
   told.preyY = y
-  told.touch = kind === PREY.LOUSE ? reachesLouse(nose, x, y) : Math.hypot(x - nose.x, y - nose.y) <= biteReach(kind)
+  told.touch = kind === PREY.LOUSE || kind === PREY.HOPPER ? reachesLouse(nose, x, y) : Math.hypot(x - nose.x, y - nose.y) <= biteReach(kind)
 }
 //
 // Whether a newt's nose is on a woodlouse's bite spot (x, y): see
@@ -2391,6 +2416,17 @@ function spotWalker(inst, told, newt, louse) {
   spot(told, newt, louse, PREY.LOUSE, louse.x, louse.y, true)
 }
 //
+// A grasshopper as a newt's prey (see HOPPER_HEAR): lying dead, or alive
+// and still, on the newt's own floor — where its jaws go for it (the end
+// of what is left of it).
+//
+function spotHopper(inst, told, newt, hopper) {
+  const dead = Hopper.isHelpless(hopper)
+  if ((!dead && !Hopper.isCatchable(hopper)) || Habitat.near(hopper.x, hopper.y, HOPPER_FLOOR) !== newt.floor) return
+  const at = Hopper.biteSpot(hopper, inst.biteAt)
+  spot(told, newt, hopper, PREY.HOPPER, at.x, at.y, Math.abs(hopper.x - newt.x) <= (dead ? HOPPER_HEAR : HOPPER_STALK))
+}
+//
 // A newt has bitten: what its mouth was on is taken — if it still can be
 // (a worm that has drawn back, a woodlouse that has righted itself, are
 // lost) — and the newt is fed by what it was worth.
@@ -2403,6 +2439,7 @@ function settleBite(inst, newt) {
   if (kind === PREY.SPOT) return
   if (kind === PREY.HERO) return Newt.startBite(newt)
   if (kind === PREY.RUNNER) return biteRunner(inst, newt, prey)
+  if (kind === PREY.HOPPER) return biteHopper(inst, newt, prey, diet.hopper)
   if (!prey.live || !isShownPrey(inst, kind) || !inst.shown.blindNewt || (kind === PREY.WORM && !Worm.isBare(prey)) || (kind === PREY.LOUSE && !Woodlouse.isHelpless(prey))) return
   if (kind === PREY.LOUSE) return newt.tear || seizeLouse(newt, prey, diet[kind])
   const mouthful = MOUTHFUL[kind]
@@ -2417,28 +2454,66 @@ function settleBite(inst, newt) {
 //
 function seizeLouse(newt, louse, worth) {
   Woodlouse.seize(louse)
-  newt.tear = { louse, worth, t: 0 }
+  newt.tear = { prey: louse, kind: PREY.LOUSE, worth, t: 0 }
   Newt.feed(newt, 0)
 }
 //
 // A newt pulling at the piece in its jaws, every frame: harder and harder
-// (its head drawn back and up, the woodlouse shaking where it lies) till, after TEAR s, the
-// piece tears off (biteLouse) — let go at once if the woodlouse is gone
-// meanwhile, or the newt is no longer at it (Newt.isFeeding: it ran off,
-// fell, was coiled, went down a burrow — else the piece tore off where
+// (its head drawn back and up, the woodlouse — or the grasshopper — shaking
+// where it lies) till, after TEAR s, the
+// piece tears off (biteLouse, tearOffHopper) — let go at once if the prey
+// is gone meanwhile, or the newt is no longer at it (Newt.isFeeding: it ran
+// off, fell, was coiled, went down a burrow — else the piece tore off where
 // the newt had left it, and the meal stopped it dead in its flight); the
-// woodlouse let go stops shaking.
+// prey let go stops shaking.
 //
 function tearOn(inst, newt, dt) {
   const tear = newt.tear
-  const share = tear.louse.live && inst.shown.louse && Newt.isFeeding(newt) ? Math.min(1, (tear.t += dt) / TEAR) : -1
-  share >= 0 && Woodlouse.tug(tear.louse, share)
+  const hopper = tear.kind === PREY.HOPPER
+  const held = hopper ? Hopper.isHelpless(tear.prey) : tear.prey.live && inst.shown.louse
+  const share = held && Newt.isFeeding(newt) ? Math.min(1, (tear.t += dt) / TEAR) : -1
+  share >= 0 && (hopper ? Hopper.tug(tear.prey, share) : Woodlouse.tug(tear.prey, share))
   Newt.pullAt(newt, Math.max(0, share))
   if (share >= 0 && share < 1) return
   newt.tear = null
   Newt.pullAt(newt, 0)
-  share < 0 && tear.louse.live && Woodlouse.tug(tear.louse, 0)
-  share >= 1 && biteLouse(inst, newt, tear.louse, tear.worth)
+  hopper ? Hopper.tug(tear.prey, 0) : share < 0 && tear.prey.live && Woodlouse.tug(tear.prey, 0)
+  share >= 1 && (hopper ? tearOffHopper(inst, newt, tear.prey, tear.worth) : biteLouse(inst, newt, tear.prey, tear.worth))
+}
+//
+// A newt has bitten at a grasshopper (see HOPPER_CATCH): one lying dead is
+// seized for tearing at; one alive is caught now and then — it dies in
+// the jaws, crunched, and is seized by the next bite as a dead one is — or
+// bolts.
+//
+function biteHopper(inst, newt, hopper, worth) {
+  if (Hopper.isHelpless(hopper)) return newt.tear || seizeHopper(newt, hopper, worth)
+  if (!Hopper.isCatchable(hopper)) return
+  if (Math.random() >= HOPPER_CATCH) return Hopper.startle(hopper, newt.x, newt.y)
+  Hopper.bite(hopper)
+  inst.onCrunch?.(newt.x, newt.y, 1)
+}
+//
+// A newt's jaws close on a grasshopper lying dead to tear a piece off it
+// (see tearOn).
+//
+function seizeHopper(newt, hopper, worth) {
+  newt.tear = { prey: hopper, kind: PREY.HOPPER, worth, t: 0 }
+  Newt.feed(newt, 0)
+}
+//
+// The piece a newt pulled at has torn off the grasshopper: held in its
+// jaws to be chewed (a crunch and some blood as it comes off), the newt
+// fed by its share; the last piece, and the grasshopper is gone.
+//
+function tearOffHopper(inst, newt, hopper, worth) {
+  const mouth = Newt.noseOf(newt)
+  const piece = Hopper.bitten(hopper)
+  Newt.takeMouthful(newt, null, HOPPER_BITS, 1, 1, piece)
+  Newt.feed(newt, worth * HOPPER_PIECE)
+  Blood.spill(inst.blood, mouth.x, mouth.y, HOPPER_BLOOD)
+  inst.onCrunch?.(newt.x, newt.y, 1)
+  piece.bite >= HOPPER_BITES && inst.stats.eaten.hopper++
 }
 //
 // The piece a newt pulled at has torn off the woodlouse: held in its jaws
@@ -2587,7 +2662,8 @@ function chaseRunner(inst, newt) {
 }
 //
 // What newts hold in their jaws: a runner by its front in the mouth,
-// bitten as far as the newt has chewed; a piece torn off a woodlouse
+// bitten as far as the newt has chewed; a piece torn off a grasshopper or
+// a woodlouse
 // sticking out of the mouth, less of it at every chew (down to
 // PIECE_LEAST of it).
 //
@@ -2595,6 +2671,10 @@ function drawHeldPrey(inst) {
   for (let i = 0; i < inst.newts.length; i++) {
     const hold = inst.shown.blindNewt ? Newt.holding(inst.newts[i]) : null
     if (!hold) continue
+    if (hold.held.feet) {
+      Hopper.drawChewed(hold.held, hold, hold.angle, PIECE_LEAST + (1 - PIECE_LEAST) * hold.left)
+      continue
+    }
     if (hold.held.xs) {
       Woodlouse.drawPiece(inst.k, inst.parts, hold.held, hold.x, hold.y, hold.angle, PIECE_LEAST + (1 - PIECE_LEAST) * hold.left)
       continue

@@ -50,6 +50,7 @@ const SEAM_TURN = 0.45
 const SEAM_CLOSEST = 0.95
 const GRID_CELL = 48
 const GRID_REACH = 2
+const COPY_SPREAD = 60
 const SEED_RANGE = 1e9
 const HALF = 0.5
 const MIDDLING = 1
@@ -74,6 +75,30 @@ export function layerAt(x, y) {
 }
 
 /**
+ * How many times as dense stones lie at a depth as over the cave's top
+ * (stones.depth: 1 down to `from`, eased up to `gain` at `to` and under it).
+ * @param {number} y - World Y
+ * @returns {number} The density multiplier, 1 or more
+ */
+export function depthDensity(y) {
+  const t = Math.max(0, Math.min(1, (y - S.depth.from) / (S.depth.to - S.depth.from)))
+  return 1 + (S.depth.gain - 1) * t * t * (3 - 2 * t)
+}
+
+/**
+ * How many copies of a thing (a stone looked for, a pebble) to lay at a
+ * depth: the density there, its whole part always, its rest by chance.
+ * @param {function(): number} rng - Seeded random
+ * @param {number} y - World Y
+ * @returns {number} Copies, 1 or more
+ */
+export function depthCopies(rng, y) {
+  const m = depthDensity(y)
+  const whole = Math.floor(m)
+  return whole + (rng() < m - whole ? 1 : 0)
+}
+
+/**
  * The stones of a box (see the module's notes), the smallest first.
  * @param {{x1: number, y1: number, w: number, h: number}} box - World area
  * @param {(x: number, y: number, r: number) => boolean} inside - Whether a stone of radius r may lie at (x, y)
@@ -88,8 +113,18 @@ export function placeStones(box, inside, names, seed, period) {
   const out = []
   const tries = Math.round(box.w * box.h / AREA_UNIT * S.density)
   seamGroups(rng, names, grid, inside, out, period, box)
-  for (let i = 0; i < tries; i++) tryAt(rng, names, grid, inside, out, box.x1 + rng() * box.w, box.y1 + rng() * box.h)
+  for (let i = 0; i < tries; i++) tryDeep(rng, names, grid, inside, out, box.x1 + rng() * box.w, box.y1 + rng() * box.h)
   return out.sort((a, b) => b.size - a.size)
+}
+//
+// A spot looked at, and at depth looked at again (see depthDensity): the
+// first time at the spot itself, the rest within COPY_SPREAD px of it.
+//
+function tryDeep(rng, names, grid, inside, out, x, y) {
+  for (let copy = depthCopies(rng, y); copy > 0; copy--) {
+    const jitter = copy > 1 ? COPY_SPREAD : 0
+    tryAt(rng, names, grid, inside, out, x + (rng() - HALF) * jitter, y + (rng() - HALF) * jitter)
+  }
 }
 //
 // A spot looked at: a stone kept there as likely as the rock is (its
@@ -155,7 +190,7 @@ function clusterAt(x, y) {
 //
 // Stones over the joins of the soil's picture in a box: a heap at every
 // crossing in it (see stones.crossCount), small groups (see stones.seamLen)
-// down every join across it and along every join down it.
+// down every join across it (closer set the deeper) and along every join down it.
 //
 function seamGroups(rng, names, grid, inside, out, period, box) {
   for (let x = Math.ceil(box.x1 / period) * period; x <= box.x1 + box.w; x += period) {
@@ -171,10 +206,10 @@ function seamGroups(rng, names, grid, inside, out, period, box) {
 //
 // A heap of stones where two joins cross at (x, y) (see stones.crossCount):
 // each along one of the two or any way (layAlong), the middling ones
-// first (the small ones keep clear of them).
+// first (the small ones keep clear of them); more of them the deeper it is.
 //
 function crossHeap(rng, names, grid, inside, out, x, y) {
-  const n = S.crossCount[0] + Math.floor(rng() * (S.crossCount[1] + 1))
+  const n = Math.round((S.crossCount[0] + Math.floor(rng() * (S.crossCount[1] + 1))) * depthDensity(y))
   for (let i = 0; i < n; i++) {
     const down = rng() < HALF
     const a = rng() * Math.PI * 2
@@ -195,7 +230,7 @@ function groupOn(rng, names, grid, inside, out, x, y, down) {
     const across = shift + (rng() + rng() - 1) * S.seamAcross
     layAlong(rng, names, grid, inside, out, down ? x + across : x + along, down ? y + along : y + across, rng() < S.seamMiddling ? MIDDLING : S.sizes.length - 1, down)
   }
-  return len + S.seamGap[0] + rng() * S.seamGap[1]
+  return len + (S.seamGap[0] + rng() * S.seamGap[1]) / depthDensity(y)
 }
 //
 // A stone of a size over a join at (x, y): stones.seamAligned of the

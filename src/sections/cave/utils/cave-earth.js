@@ -197,10 +197,13 @@ const SLOPE_KEEP = 0.58
 const SLOPE_GONE = 0.8
 //
 // A scattered stone's footprint radius (share of its smaller side), its
-// turn either way; a layer reaches LAYER_PAD past the body.
+// turn either way; the deeper stones are laid denser (Strata.depthDensity),
+// each extra try of a spot at a depth within COPY_SPREAD px of its Y; a
+// layer reaches LAYER_PAD past the body.
 //
 const RADIUS_SHARE = 0.46
 const TURN = 0.28
+const COPY_SPREAD = 80
 const GRID_CELL = 48
 const GRID_REACH = 3
 const LAYER_PAD = 60
@@ -409,13 +412,16 @@ export function scatter(rng, box, names, sizes, closest, inside) {
   sizes.forEach(size => {
     const tries = Math.round(box.w * box.h / AREA_UNIT * size.density)
     for (let i = 0; i < tries; i++) {
-      const name = names[Math.floor(rng() * names.length)]
-      const h = Math.min(Atlas.naturalHeight(name), size.hMin + rng() * size.hRange)
-      const stone = { name, h, x: box.x1 + rng() * box.w, y: box.y1 + rng() * box.h, flip: rng() < 0.5, angle: (rng() * 2 - 1) * TURN }
-      stone.r = Math.min(h, Atlas.widthAt(name, h)) * RADIUS_SHARE
-      if (!inside(stone.x, stone.y, stone.r) || crowds(grid, stone, closest)) continue
-      addToGrid(grid, stone)
-      stones.push(stone)
+      const y = box.y1 + rng() * box.h
+      for (let copy = Strata.depthCopies(rng, y); copy > 0; copy--) {
+        const name = names[Math.floor(rng() * names.length)]
+        const h = Math.min(Atlas.naturalHeight(name), size.hMin + rng() * size.hRange)
+        const stone = { name, h, x: box.x1 + rng() * box.w, y: copy > 1 ? y + (rng() - HALF) * COPY_SPREAD : y, flip: rng() < 0.5, angle: (rng() * 2 - 1) * TURN }
+        stone.r = Math.min(h, Atlas.widthAt(name, h)) * RADIUS_SHARE
+        if (!inside(stone.x, stone.y, stone.r) || crowds(grid, stone, closest)) continue
+        addToGrid(grid, stone)
+        stones.push(stone)
+      }
     }
   })
   return stones.sort((p, q) => p.y - q.y)

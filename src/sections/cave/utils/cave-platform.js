@@ -3,6 +3,7 @@ import * as BakeCache from '../../../utils/bake-cache.js'
 import * as Atlas from './cave-atlas.js'
 import * as Earth from './cave-earth.js'
 import * as SoilDetail from './cave-soil-detail.js'
+import * as Strata from './cave-strata.js'
 import * as Layout from './cave-layout.js'
 //
 // The cave's platforms, assembled from the soil kit (cave-earth.js):
@@ -180,7 +181,8 @@ const HOLLOW_SPILL = 4
 // top no side of it hangs in the air), its foot REST_SINK..+RANGE of its
 // height into it (sunk in, not laid on), bedded, its joints hiding the
 // rest; its piece the next of all the stones in turn (a shuffled bag: no
-// two clusters of the same stones); turn; how far from a free
+// two clusters of the same stones); the deeper the floor lies the nearer the
+// clusters (Strata.depthDensity), none nearer than CLUSTER_GAP_LEAST px; turn; how far from a free
 // end the first cluster sits, how far from the lake's banks (and the
 // glowing pool's: GLOW_POOL_CLEAR) and from a
 // creature, the lantern or the hero's landing spot; a pixel this opaque is
@@ -188,6 +190,7 @@ const HOLLOW_SPILL = 4
 //
 const CLUSTER_GAP = 230
 const CLUSTER_GAP_JITTER = 0.6
+const CLUSTER_GAP_LEAST = 120
 const BIG_H_MIN = 22
 const BIG_H_RANGE = 40
 const SMALL_H_MIN = 5
@@ -728,10 +731,19 @@ function surfaceStones(layer, p) {
   const from = span.freeL ? span.x1 + SURFACE_END_CLEAR : Math.max(span.x1, Layout.WALL_COLLIDE_W)
   const to = span.freeR ? span.x2 - SURFACE_END_CLEAR : Math.min(span.x2, Layout.WORLD_W - Layout.WALL_COLLIDE_W)
   const spots = SPOTS.filter(spot => spot.on === p.id)
-  for (let x = from + rng() * CLUSTER_GAP; x < to; x += CLUSTER_GAP * (1 + (rng() - 0.5) * CLUSTER_GAP_JITTER)) {
+  for (let x = from + rng() * CLUSTER_GAP; x < to; x += clusterGap(p, x, rng)) {
     const clear = !spots.some(spot => Math.abs(spot.x - x) < SPOT_CLEAR) && !(p === Layout.lakeFloor() && x > Layout.LAKE_X1 - LAKE_CLEAR && x < Layout.LAKE_X2 + LAKE_CLEAR) && !inGlowPool(p, x) && !onPitMouth(p, x)
     clear && stoneCluster(layer, p, rng, names, x, bag, !onPitStone(p, x))
   }
+}
+//
+// How far on the next cluster lies from one at x of a platform: the gap
+// shrinks with depth, but never under CLUSTER_GAP_LEAST (a big stone's
+// width): the clusters would pile on one another.
+//
+function clusterGap(p, x, rng) {
+  const gap = CLUSTER_GAP * (1 + (rng() - 0.5) * CLUSTER_GAP_JITTER) / Strata.depthDensity(Layout.topAt(p, x))
+  return Math.max(gap, CLUSTER_GAP_LEAST)
 }
 //
 // Whether a cluster at x would lie where the depths' stone (Layout.PIT_STONE,

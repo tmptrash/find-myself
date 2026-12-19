@@ -142,8 +142,14 @@ export const CAVE_CFG = {
     // runs `aoH` px up the stone from the line; a big or middling one lies
     // in packed soil (`packed` of the dark tint round it, `packedReach` of
     // its width) with a narrow shade along its line (`contact`).
+    // The deeper, the more of them: every stone and pebble layer of the cave
+    // (the soil's buried stones, the clusters on the floors, the topsoil's
+    // pebbles) is `depth.gain` times as dense at world Y `depth.to` and under
+    // it as it is over `depth.from` (eased smoothly between), see
+    // Strata.depthDensity.
     //
     stones: {
+      depth: { from: 500, to: 2800, gain: 4.5 },
       density: 10,
       cluster: 240,
       clusterLo: 0.38,

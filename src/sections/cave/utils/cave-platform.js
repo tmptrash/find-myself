@@ -190,6 +190,14 @@ const HOLLOW_SPILL = 4
 // creature, the lantern or the hero's landing spot; a pixel this opaque is
 // the surface they rest on.
 //
+//
+// A big stone showing less than SHOWN_LEAST of itself over the soil (up a
+// steep rise, sunk by the lowest ground under its foot) is not drawn in
+// front: all that stood out was a dark sickle over the hero. Read off an
+// ellipse of its size, SHOWN_STEP of its half-size apart.
+//
+const SHOWN_LEAST = 0.2
+const SHOWN_STEP = 0.2
 const CLUSTER_GAP = 230
 const CLUSTER_GAP_JITTER = 0.6
 const CLUSTER_GAP_LEAST = 120
@@ -787,7 +795,7 @@ function inGlowPool(p, x) {
 function stoneCluster(layer, p, rng, names, x, bag) {
   const big = restingStone(layer, p, rng, names, x, BIG_H_MIN + rng() * BIG_H_RANGE, bag)
   bigStones.has(p.id) || bigStones.set(p.id, [])
-  bigStones.get(p.id).push(big)
+  shownShare(layer, p, big) >= SHOWN_LEAST && bigStones.get(p.id).push(big)
   stoneSpans.has(p.id) || stoneSpans.set(p.id, [])
   stoneSpans.get(p.id).push(spanOf(big))
   const halfW = Atlas.widthAt(big.name, big.h) / 2
@@ -798,6 +806,24 @@ function stoneCluster(layer, p, rng, names, x, bag) {
     Earth.restStone(layer.ctx, small, gx => layerSurfaceAt(layer, p, gx))
     stoneSpans.get(p.id).push(spanOf(small))
   }
+}
+//
+// The share of a resting stone left over the soil (see SHOWN_LEAST).
+//
+function shownShare(layer, p, stone) {
+  const rx = Atlas.widthAt(stone.name, stone.h) / 2
+  const ry = stone.h / 2
+  let inside = 0
+  let above = 0
+  for (let u = SHOWN_STEP / 2 - 1; u < 1; u += SHOWN_STEP) {
+    const ground = layerSurfaceAt(layer, p, stone.x + u * rx)
+    for (let v = SHOWN_STEP / 2 - 1; v < 1; v += SHOWN_STEP) {
+      if (u * u + v * v > 1) continue
+      inside++
+      stone.foot - ry + v * ry < ground && above++
+    }
+  }
+  return above / inside
 }
 //
 // The stretch of top a stone and its joints take.

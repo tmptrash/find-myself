@@ -1321,7 +1321,15 @@ function build(k) {
   inst.glowShrooms = Layout.GLOW_SHROOMS.map(spot => GlowShroom.create(k, spot)).filter(Boolean)
   inst.stakes = Stakes.create({ k })
   setMovingLines(inst)
-  spawnHero(inst, startPose(inst))
+  const keptAt = keptPose(inst)
+  spawnHero(inst, keptAt ?? entryPose())
+  //
+  // Started where he was last kept he is as safe as coming back from a
+  // death, blinking: a level entered in a newt's pen or within a thorn
+  // shooter's reach had him bitten or shot within a second of the loader
+  // going — and set back again on every entry.
+  //
+  keptAt && shelterStart(inst, keptAt)
   createHud(inst)
   inst.layers = Layers.create(layersCfg(inst))
   inst.layers && setMovingLines(inst)
@@ -3287,9 +3295,20 @@ function isRespawnGrace(inst) {
 // showed him land).
 //
 function startPose(inst) {
+  return keptPose(inst) ?? entryPose()
+}
+function keptPose(inst) {
   const saved = inst.safe && Layout.PLATFORMS.find(p => p.id === inst.safe.id)
   const pose = saved && inst.safe.x >= saved.x1 && inst.safe.x <= saved.x2 ? Ground.standPoseOn(saved, inst.safe.x) : null
-  return pose && !Layout.isInLake(pose.x, pose.y) ? pose : entryPose()
+  return pose && !Layout.isInLake(pose.x, pose.y) ? pose : null
+}
+//
+// The safe moment of a hero the level starts with at a kept spot: a
+// respawn's (its grace and blink, the newts by him sent off).
+//
+function shelterStart(inst, pose) {
+  startRespawnGrace(inst)
+  Eco.clearNewtsAt(inst.eco, pose.x, pose.y + Layout.HERO_FEET_DY, RESPAWN_CLEAR)
 }
 //
 // On the ledge under the roots' hole, where he first lands.

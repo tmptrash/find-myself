@@ -167,12 +167,14 @@ const SHUN_NEAR = 200
 const FEED_REACH = 16
 const IN_LINE = 50
 const MOUTH_AHEAD = 18 // its mouth this far ahead of its middle, gnawing (toRoot)
+const SWEEP_SHORT = 24
 //
 // A ball rolling down the pit stops against the eye's root, not past it:
-// its middle ROOT_STOP px short of where the root crosses the way (a ball's
-// radius and the root's half width, so it lies against the root).
+// its middle ROOT_STOP px short of where the root crosses the way — where
+// a woodlouse that walks there stops too (MOUTH_AHEAD), so one that opens
+// out of its ball there to gnaw stays where it lies.
 //
-const ROOT_STOP = BALL_R + 6
+const ROOT_STOP = MOUTH_AHEAD
 const QUEUE_PACE = 24
 const QUEUE_HZ = 1.6
 const DEN_FIT = 26
@@ -266,6 +268,8 @@ const NOD_PX = 4
 const NOD_HZ = 7.5
 const NOD_HZ_VARY = 0.4
 const NOD_SHARE = 0.4
+const NOD_EASE = 6
+const NOD_LEAST = 0.001
 const ARCH_PX = 1.2
 const ARCH_LAG = 1
 const CRUNCH_EVERY = 1.1
@@ -507,6 +511,21 @@ const HELD_PIVOT = 10
 const DEN_LOW = 3
 const DRAW_PAD = 40
 const HALF = 0.5
+//
+// A woodlouse walking in a burrow lies along the burrow's red line itself
+// (Burrow.surfaceAt: its walls and floors, its falls climbed down the
+// wall beside them, past the lip the floor's own line): its shell laid
+// point by point CHORD px apart along that line, its strip SPINE_UP -
+// DEN_LOW px off it (DEN_LOW more as it comes out onto the floor), so it
+// bends round every turn of the line and none of it floats or sinks;
+// the line is sampled every CHAIN_STEP px, CHAIN_MAX times at the most.
+// It makes for the floor LEN / 2 px out from the lip to go in, and has
+// come out once all of it lies out there (EXIT_ROOM).
+//
+const CHORD = LEN / (SHELL - 1)
+const CHAIN_STEP = 1
+const CHAIN_MAX = 120
+const EXIT_ROOM = LEN * HALF + 2
 const ENDS = [-HALF, HALF]
 const TAU = Math.PI * 2
 //
@@ -518,6 +537,9 @@ const TAU = Math.PI * 2
 const GUARD = Layout.STALK_EYES.find(eye => eye.guard)
 const restLines = new WeakMap()
 const HEAD = { x: 0, y: 0, tx: 0, ty: 0, girth: 1 }
+const START = { x: 0, y: 0 }
+const NEXT = { x: 0, y: 0 }
+const SAMPLE = { x: 0, y: 0, nx: 0, ny: 0, open: 0 }
 const BAR_KEEP = 14
 
 /**
@@ -601,6 +623,7 @@ export function create(cfg) {
     gnaw: false,
     atRoot: false,
     atSpot: false,
+    nodShare: 0,
     bumped: false,
     sweep: false,
     nodPhase: Math.random() * Math.PI * 2,
@@ -639,6 +662,10 @@ export function create(cfg) {
     bend: 0,
     sx: new Float32Array(SHELL),
     sy: new Float32Array(SHELL),
+    cx: new Float32Array(SHELL),
+    cy: new Float32Array(SHELL),
+    surf: { x: 0, y: 0, nx: 0, ny: 0, open: 0 },
+    placedDen: false,
     laid: false,
     placed: false,
     line: null,
@@ -1189,7 +1216,8 @@ export function comeUpAt(inst, eco, hole, after) {
   inst.den = hole
   inst.floor = inst.holes[hole].floor
   inst.denS = 0
-  inst.denS = rowEnd(inst, aheadOf(inst, eco)) // behind the one lying nearest the mouth
+  inst.denS = rowEnd(inst, aheadOf(inst, eco), eco) // behind the one lying nearest the mouth
+  inst.placedDen = false
   inst.stage = DEN.REST
   inst.curl = 1
   inst.emergeAt = eco.time + after
@@ -1365,7 +1393,7 @@ function flee(inst, threatX, eco) {
   if (hole < 0) return false
   inst.wantClimb = -1
   inst.into = hole
-  inst.goal = inst.holes[hole].x
+  inst.goal = mouthX(inst.holes[hole])
   setState(inst, STATE.ESCAPE)
   return true
 }
@@ -1378,7 +1406,7 @@ function goHome(inst, eco) {
   const hole = nearestHole(inst.holes, inst.floor, inst.x, 0, Math.random() < NEWT_DEN_CHANCE, inst, eco)
   if (hole < 0) return false
   inst.into = hole
-  inst.goal = inst.holes[hole].x
+  inst.goal = mouthX(inst.holes[hole])
   return true
 }
 //
@@ -1429,10 +1457,18 @@ function walk(inst, dt, eco, seen) {
   inst.wantClimb >= 0 && Math.abs(dx) <= ARRIVE && (inst.wantClimb = -1)
   if (inst.into < 0 || inst.queued || Math.abs(dx) > ARRIVE) return
   const hole = inst.holes[inst.into]
-  if (Math.abs(hole.x - inst.x) > ARRIVE) return giveUp(inst)
+  if (Math.abs(mouthX(hole) - inst.x) > ARRIVE) return giveUp(inst)
   inst.into = -1
   if (hole.plug || hole.blocked) return curlUp(inst)
   goDown(inst, eco, hole)
+}
+//
+// Where a woodlouse makes for to go down a burrow: on the floor past the
+// lip, EXIT_ROOM px out from it, all of it on the floor still.
+//
+function mouthX(hole) {
+  const lip = Burrow.lipOf(hole)
+  return lip.x + lip.way * EXIT_ROOM
 }
 //
 // Where its walk toward x takes it on its floor: held in its pen, on its
@@ -1522,8 +1558,9 @@ function offFoot(inst, climb) {
 // open (the way takes its time).
 //
 function goDown(inst, eco, hole) {
+  const lip = Burrow.lipOf(hole)
   inst.den = inst.holes.indexOf(hole)
-  inst.denS = 0
+  inst.denS = lip.s - Math.max(0, (inst.x - lip.x) * lip.way)
   inst.stage = DEN.IN
   inst.emergeAt = eco.time + SLEEP + Math.random() * SLEEP_RANGE
   inst.awake = 0
@@ -1569,15 +1606,16 @@ function burrow(inst, dt, eco) {
     inst.denS >= end && there && landInDen(inst, eco, hole)
   } else if (inst.stage === DEN.IN) {
     inst.upDen = false
-    inst.denS = Math.max(inst.denS, Math.min(end, inst.denS + paceIn(hole, inst.denS) * dt))
+    inst.denS = Math.max(inst.denS, Math.min(end, inst.denS + paceIn(inst, hole, inst.denS) * dt * creep(inst)))
     inst.stage = inst.denS >= end && there ? DEN.REST : DEN.IN
   } else if (inst.stage === DEN.REST) {
     inst.leaving ? leave(inst, eco) : !inst.gnaw && rested(inst, eco) && inst.curl >= 1 && leave(inst, eco)
   } else if (inst.curl <= 0) {
     walkOut(inst, dt, eco, hole)
   }
+  inst.nodShare += ((inst.atRoot ? 1 : 0) - inst.nodShare) * Math.min(1, NOD_EASE * dt)
   placeInDen(inst, dt)
-  inst.stage === DEN.OUT && inst.denS <= 0 && comeOut(inst, eco, inst.holes[inst.den])
+  inst.stage === DEN.OUT && inst.denS <= Burrow.lipOf(hole).s - EXIT_ROOM && comeOut(inst, eco, hole)
 }
 //
 // Told to gnaw no more: it goes out — a pit's, its roots gnawed through,
@@ -1588,12 +1626,15 @@ function endGnaw(inst, hole, eco) {
   inst.sweep = hole.pit && eco.pit.gnawed >= 1
 }
 //
-// On down the pit, its roots gnawed through, to its chamber's end (what
-// `end` leaves it: the row's): there its sweep is done and it goes out.
+// On down the pit, its roots gnawed through, to SWEEP_SHORT px short of its
+// chamber's end (what `end` leaves it: the row's — a body laid out
+// straight past the end would lie in the soil): there its sweep is done
+// and it goes out.
 //
 function sweepDown(inst, end) {
-  if (inst.denS >= end - ARRIVE) {
+  if (inst.denS >= end - SWEEP_SHORT) {
     inst.sweep = false
+    inst.stage = DEN.REST
     return
   }
   inst.stage = DEN.IN
@@ -1651,7 +1692,7 @@ function toRoot(inst, dt, hole, end, eco) {
   const root = hole.gnawS ?? Infinity
   inst.upDen = inst.denS > root
   const goal = inst.upDen ? Math.max(root + MOUTH_AHEAD, outStop(inst, eco, hole)) : Math.min(end, root - MOUTH_AHEAD)
-  const step = (inst.upDen ? WALK * Burrow.climbPace(hole, inst.denS) : paceIn(hole, inst.denS)) * dt
+  const step = (inst.upDen ? WALK * Burrow.climbPace(hole, inst.denS) : paceIn(inst, hole, inst.denS)) * dt * creep(inst)
   inst.denS = inst.upDen ? Math.max(inst.denS - step, Math.min(goal, inst.denS)) : Math.max(inst.denS, Math.min(goal, inst.denS + step))
   inst.atSpot = inst.upDen ? inst.denS <= goal : inst.denS >= goal
   inst.stage = inst.atSpot ? DEN.REST : DEN.IN
@@ -1690,7 +1731,7 @@ function leave(inst, eco) {
 //
 function walkOut(inst, dt, eco, hole) {
   const stop = outStop(inst, eco, hole)
-  const step = (hole.tunnel ? TUNNEL_WALK : WALK) * Burrow.climbPace(hole, inst.denS) * dt
+  const step = (hole.tunnel ? TUNNEL_WALK : WALK) * Burrow.climbPace(hole, inst.denS) * dt * creep(inst)
   inst.denS = Math.min(inst.denS, Math.max(stop, inst.denS - step))
   inst.waited = isShut(hole) && inst.denS - stop < ARRIVE ? inst.waited + dt : 0
   if (inst.waited < WAIT_TURN) return
@@ -1707,7 +1748,7 @@ function walkOut(inst, dt, eco, hole) {
 // nearest one before it on the way.
 //
 function outStop(inst, eco, hole) {
-  let stop = isShut(hole) ? LEN * HALF - SNOUT : -Infinity
+  let stop = isShut(hole) ? Burrow.lipOf(hole).s + LEN * HALF - SNOUT : -Infinity
   for (let i = 0; i < eco.lice.length; i++) {
     const other = eco.lice[i]
     if (other !== inst && other.live && other.den === inst.den && other.denS < inst.denS) stop = Math.max(stop, other.denS + IN_LINE)
@@ -1791,11 +1832,19 @@ function rowEnd(inst, ahead, eco) {
   return Burrow.stopAt(hole, Math.min(hole.den.len - (ahead ? leftOf(ahead) + IN_LINE : 0), hole.room - BALL_R, root))
 }
 //
-// How fast it goes down its burrow's way at `s` px down it: walking, or
-// falling (see FALL_PACE).
+// How fast it goes down its burrow's way at `s` px down it: walking (down
+// a fall's wall at its pace on the wall), or — a ball — falling (see
+// FALL_PACE).
 //
-function paceIn(hole, s) {
-  return Burrow.isFalling(hole, s) ? FALL_PACE : WALK
+function paceIn(inst, hole, s) {
+  if (!Burrow.isFalling(hole, s)) return WALK
+  return inst.curl > 0 ? FALL_PACE : WALK * Burrow.climbPace(hole, s)
+}
+//
+// How much of its pace it keeps while it turns round on the spot.
+//
+function creep(inst) {
+  return inst.turn < 1 ? TURN_CREEP : 1
 }
 //
 // Whether nothing is in its way out along way `den` from `s` px down it:
@@ -1836,7 +1885,7 @@ function mouthOf(inst, eco, i) {
 function lineUp(inst, eco) {
   const mouth = mouthOf(inst, eco, inst.into)
   if (mouth === MOUTH.FULL) return giveUp(inst)
-  const x = inst.holes[inst.into].x
+  const x = mouthX(inst.holes[inst.into])
   const side = inst.x < x ? -1 : 1
   let at = mouth === MOUTH.CLEAR ? x : x + side * (IN_LINE + pacing(inst))
   for (let i = 0; i < eco.lice.length; i++) {
@@ -1945,21 +1994,18 @@ function wakeUp(inst) {
   setState(inst, STATE.HIDING)
 }
 //
-// Out of the burrow's mouth onto the floor again: it walks off a little
-// way from it, the step from where it came up eased out (its slip).
+// Out of the burrow onto the floor again, all of it out on the floor's
+// line past the lip (it has crawled out along it: nothing to ease): it
+// walks off a little way from it.
 //
 function comeOut(inst, eco, hole) {
   const floor = eco.floors[hole.floor]
-  const x = inst.x
   const y = inst.y
   inst.den = -1
   inst.floor = hole.floor
-  inst.x = hole.x
-  inst.y = Habitat.walkY(floor, hole.x) - BODY_UP
-  inst.slip.x += x - inst.x
+  inst.y = Habitat.topY(floor, inst.x) - BODY_UP
   inst.slip.y += y - inst.y
-  inst.dir = -hole.side
-  inst.goal = Math.max(floor.x1, Math.min(floor.x2, hole.x - hole.side * DEN_AWAY))
+  inst.goal = Math.max(floor.x1, Math.min(floor.x2, inst.x + Burrow.lipOf(hole).way * DEN_AWAY))
   inst.wait = PAUSE
   setState(inst, STATE.WALK)
 }
@@ -1976,8 +2022,99 @@ function comeOut(inst, eco, hole) {
 //
 function placeInDen(inst, dt = Infinity) {
   const hole = inst.holes[inst.den]
-  const den = hole.den
   const out = inst.stage === DEN.OUT || inst.upDen ? -1 : 1
+  if (inst.stage !== DEN.FALL) return placeAlong(inst, hole, out)
+  inst.placedDen = false
+  placeFalling(inst, hole, out, dt)
+}
+//
+// Its body laid along the crawl surface at its place (see CHORD): its
+// shell's points `cx`, `cy`, and from them its middle (x, y), the way it
+// is tilted (the surface's side it lies on, from the chord of its body),
+// which way it faces — `dir`: the surface on the side of its back —, and
+// a turn begun (`turn` 0: it turns on the spot, see isYawing) when that
+// changes while it is on its feet (a ball turns nothing).
+//
+function placeAlong(inst, hole, out) {
+  layAlong(inst, hole, out)
+  const tx = inst.cx[SHELL - 1] - inst.cx[0]
+  const ty = inst.cy[SHELL - 1] - inst.cy[0]
+  const long = Math.hypot(tx, ty) || 1
+  const surf = inst.surf
+  const dir = (surf.nx * ty - surf.ny * tx) >= 0 ? 1 : -1
+  const nx = ty / long * dir
+  const ny = -tx / long * dir
+  inst.placedDen && inst.dir !== dir && inst.curl <= 0 && (inst.turn = 0)
+  inst.placedDen = true
+  inst.dir = dir
+  inst.tilt = Math.atan2(nx, -ny)
+  inst.bend = 0
+  const lift = SPINE_UP - BODY_UP
+  inst.x = (inst.cx[SHELL / 2 - 1] + inst.cx[SHELL / 2]) * HALF - nx * lift
+  inst.y = (inst.cy[SHELL / 2 - 1] + inst.cy[SHELL / 2]) * HALF - ny * lift
+}
+//
+// The points of its shell along the crawl surface about its place `denS`
+// (written to cx, cy; inst.surf: the surface at its middle): from its
+// middle each way along the line, a point every CHORD px of the strip
+// (not of the surface: round a corner the strip, off the line, runs
+// longer than it), the head end ahead in the way it goes (`out`).
+//
+function layAlong(inst, hole, out) {
+  const half = SHELL / 2
+  stripAt(hole, inst.denS, inst.surf, START)
+  layHalf(inst, hole, out, half, 1)
+  layHalf(inst, hole, -out, half - 1, -1)
+}
+//
+// One half of the strip's points, from index `first` on by `step` toward
+// an end, the line walked from its middle `way` (1: down the way's s, -1:
+// up it).
+//
+function layHalf(inst, hole, way, first, step) {
+  let s = inst.denS
+  let px = START.x
+  let py = START.y
+  let run = 0
+  let need = CHORD * HALF
+  let i = first
+  for (let n = 0; n < CHAIN_MAX && i >= 0 && i < SHELL; n++) {
+    s += way * CHAIN_STEP * Burrow.climbPace(hole, s)
+    stripAt(hole, s, SAMPLE, NEXT)
+    const seg = Math.hypot(NEXT.x - px, NEXT.y - py)
+    for (; i >= 0 && i < SHELL && run + seg >= need; i += step) {
+      const u = (need - run) / (seg || 1)
+      inst.cx[i] = px + (NEXT.x - px) * u
+      inst.cy[i] = py + (NEXT.y - py) * u
+      need += CHORD
+    }
+    run += seg
+    px = NEXT.x
+    py = NEXT.y
+  }
+  for (; i >= 0 && i < SHELL; i += step) {
+    inst.cx[i] = px
+    inst.cy[i] = py
+  }
+}
+//
+// The strip's point at `s` px down a way (written to `out`; `surf`: the
+// crawl surface there): off the surface along its normal, DEN_LOW px
+// lower than out on a floor.
+//
+function stripAt(hole, s, surf, out) {
+  Burrow.surfaceAt(hole, s, surf)
+  const off = SPINE_UP - DEN_LOW + DEN_LOW * surf.open
+  out.x = surf.x + surf.nx * off
+  out.y = surf.y + surf.ny * off
+}
+//
+// A ball falling down a fall of its way: straight down the way's line (a
+// fall is no wall to it), or along the wall of a way that is one wall all
+// along.
+//
+function placeFalling(inst, hole, out, dt) {
+  const den = hole.den
   if (Burrow.climbAt(hole, inst.denS, out < 0, inst.wall)) return placeOnWall(inst, dt, out, hole)
   const front = wayTilt(inst, den, inst.denS + LEN * HALF * out, out)
   const back = wayTilt(inst, den, inst.denS - LEN * HALF * out, out)
@@ -2703,7 +2840,7 @@ function carry(inst, dt) {
   pose.fx = Math.cos(inst.tilt) * inst.dir
   pose.fy = Math.sin(inst.tilt) * inst.dir
   pose.side = inst.dir
-  !hole && isYawing(inst) && yawPose(inst, pose)
+  isYawing(inst) && yawPose(inst, pose)
   pose.speed = speedOf(inst, hole)
   pose.rays = !hole && inst.climb < 0
   pose.drop = hole ? (BODY_UP - DEN_LOW - HIP_DOWN) / (inst.legs.thigh + inst.legs.shin) : undefined
@@ -2790,10 +2927,12 @@ function layOnWall(inst) {
   layShell(inst.sx, inst.sy, inst.x - Math.sin(inst.tilt) * lift + inst.slip.x, inst.y + Math.cos(inst.tilt) * lift + inst.slip.y, inst.tilt, 0, inst.dir, 1, inst.bend)
 }
 //
-// Whether it is turning round on its feet out on a floor or a wall.
+// Whether it is turning round on its feet on a floor or a wall, out in
+// the cave or in a burrow.
 //
 function isYawing(inst) {
-  return inst.turn < 1 && inst.curl <= 0 && inst.den < 0 && (inst.state === STATE.WALK || inst.state === STATE.ESCAPE)
+  if (inst.turn >= 1 || inst.curl > 0) return false
+  return inst.den >= 0 ? inst.stage !== DEN.FALL : inst.state === STATE.WALK || inst.state === STATE.ESCAPE
 }
 //
 // Its body as it turns round (inst.yaw): the side its picture lies to
@@ -2827,14 +2966,35 @@ function layYaw(inst, yaw) {
   layShell(inst.sx, inst.sy, yaw.mx - PIVOT * Math.sin(yaw.rot), yaw.my + PIVOT * Math.cos(yaw.rot), yaw.rot, 0, yaw.side, yaw.share, yaw.arc)
 }
 //
-// Its shell laid out in a burrow, on the bore's floor where it is.
+// Its shell laid out in a burrow: along the crawl surface where it is
+// (layAlong) once it is not curled — while it curls or opens, as far as it
+// has uncurled — or, turning round on the spot, as it yaws (the turn
+// returned, else null).
 //
 function layInDen(inst) {
+  const yaw = isYawing(inst) ? yawOf(inst, 0) : null
+  inst.laid = true
+  if (yaw) {
+    layYaw(inst, yaw)
+    return yaw
+  }
   const turn = inst.tilt * (1 - inst.curl) + inst.roll * inst.curl + shakeOf(inst)
   const at = ballAt(inst, inst.p)
-  inst.laid = true
   layShell(inst.sx, inst.sy, at.x + inst.slip.x, at.y + inst.slip.y, turn, inst.curl, inst.dir, inst.left, inst.bend, true)
-  inst.atRoot && nod(inst, turn)
+  inst.stage === DEN.FALL || layToChain(inst)
+  inst.nodShare > NOD_LEAST && nod(inst, turn)
+  return null
+}
+//
+// A shell laid as a ring or as a straight strip drawn over to the chain
+// along the surface (inst.cx, cy), by how far it has uncurled.
+//
+function layToChain(inst) {
+  const keep = inst.curl
+  for (let i = 0; i < SHELL; i++) {
+    inst.sx[i] = inst.sx[i] * keep + (inst.cx[i] + inst.slip.x) * (1 - keep)
+    inst.sy[i] = inst.sy[i] * keep + (inst.cy[i] + inst.slip.y) * (1 - keep)
+  }
 }
 //
 // Gnawing at the root, its head rises off its line and dips back by it
@@ -2844,8 +3004,8 @@ function layInDen(inst) {
 //
 function nod(inst, turn) {
   const phase = inst.t * inst.nodHz + inst.nodPhase
-  const lift = NOD_PX * HALF * (1 - Math.cos(phase))
-  const arch = ARCH_PX * HALF * (1 - Math.cos(phase - ARCH_LAG))
+  const lift = NOD_PX * HALF * (1 - Math.cos(phase)) * inst.nodShare
+  const arch = ARCH_PX * HALF * (1 - Math.cos(phase - ARCH_LAG)) * inst.nodShare
   const from = Math.floor((SHELL - 1) * (1 - NOD_SHARE))
   for (let i = 0; i < SHELL; i++) {
     const u = i > from ? (i - from) / (SHELL - 1 - from) : 0
@@ -2875,12 +3035,15 @@ function yawPose(inst, pose) {
 // has rolled.
 //
 function drawInDen(inst, k, parts) {
-  const upright = inst.placed && inst.curl <= 0
-  layInDen(inst)
-  upright ? drawLegs(inst, k, parts, 0, FAR_LEGS, true, inst.dir) : drawLooseLegs(k, parts, inst.sx, inst.sy, inst.dir, inst.curl, KICK.curled, inst.t * WAVE_HZ * TAU + inst.phase, 1, inst.left)
+  const yaw = layInDen(inst)
+  const side = yaw ? yaw.side : inst.dir
+  const upright = inst.placed && inst.curl <= 0 && !yaw
+  upright ? drawLegs(inst, k, parts, 0, FAR_LEGS, true, side) : drawLooseLegs(k, parts, inst.sx, inst.sy, side, yaw ? YAW_FOLD : inst.curl, KICK.curled, inst.t * WAVE_HZ * TAU + inst.phase, 1, inst.left)
   inst.left < 1 && drawTornEnd(inst, k)
-  drawShell(k, parts, inst.sx, inst.sy, inst.dir, inst.curl, 1, 0, inst.left, null, 0, inst.left < 1 ? TORN_DEPTH : 0, biteSeed(inst.left))
-  upright && drawLegs(inst, k, parts, FAR_LEGS, inst.legs.n, false, inst.dir)
+  drawShell(k, parts, inst.sx, inst.sy, side, inst.curl, yaw ? 1 - yaw.fade : 1, 0, inst.left, null, 0, inst.left < 1 ? TORN_DEPTH : 0, biteSeed(inst.left))
+  yaw?.fade > 0 && layYaw(inst, yawOf(inst, 1))
+  yaw?.fade > 0 && drawShell(k, parts, inst.sx, inst.sy, -side, 0, yaw.fade)
+  upright && drawLegs(inst, k, parts, FAR_LEGS, inst.legs.n, false, side)
 }
 //
 // The ragged end of what is left of one being eaten: across its strip's

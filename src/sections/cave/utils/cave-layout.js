@@ -363,6 +363,12 @@ const DEPTHS_TOP = [...DEPTHS_SLOPE, [PIT.x1, 2800], [PIT.x1 + 120, 2806], [PIT.
 export const GLOW_POOL = { on: PIT.on, x: 2534, x1: 2422, x2: 2625, y: 2806, backX: 2370, out: 60, keepL: { x1: PIT.x2 + 20, x2: 2405 }, keep: { x1: 2680, x2: 2860 } }
 const GLOW_POOL_DEEPEST = 90
 //
+// No stone, pebble or rock lies on the depths' floor within this many px of
+// the glowing pool's water either side (cave-platform.js, cave-soil-detail.js):
+// the red water lies between bare banks.
+//
+export const GLOW_POOL_STONE_CLEAR = 120
+//
 // The stakes on the hall's sunken floor (cave-stakes.js): from x1 to x2,
 // wall to wall under the rocks; killed on them the hero comes back at
 // `backX`, on the passage's floor before their hall.
@@ -553,6 +559,17 @@ export const LOUSE_PENS = [
 // PEN_HEAR; cave-newt.js keepWithin).
 //
 export const NEWT_PEN = { on: 'passage', x1: 3260, x2: 4000, count: 1 }
+//
+// Where the burrows' mouths are dug into the passage's floor (cave-burrow.js
+// lays each from here): the newts' corridor burrow, the pen's burrow on the
+// slope (moved down the slope, from x 3840), the woodlice's tunnel and the
+// three worm nets' mouths; BURROW_HALF px is the widest half width of one.
+// No stone, pebble or rock plant lies on or by any of them (cave-platform.js,
+// cave-soil-detail.js, cave-plants.js).
+//
+export const BURROW_AT = { floor: 'passage', corridor: 770, slope: 3700, tunnel: 4100, worms: [2000, 2300, 2560] }
+export const BURROW_HALF = 17
+export const BURROW_XS = [BURROW_AT.corridor, BURROW_AT.slope, BURROW_AT.tunnel, ...BURROW_AT.worms]
 //
 // Where the aphids live (cave-eco.js: a newcomer grows on a plant only
 // here): the chamber right of its stalk-eye — on the chamber's own floor (`on`: the depths' dark hall lies under it, the

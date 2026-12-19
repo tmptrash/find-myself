@@ -854,6 +854,14 @@ const DEATH_BURST_COUNT = DeathFireflies.HERO_COUNT
 const RESPAWN_BURST_COUNT = 14
 const RESPAWN_DELAY = 2.3
 //
+// A hero out of the world for what holds him (a coil, a hand, jaws:
+// respawnAt waits at Infinity till the holder is done with him) is back
+// after DEAD_MAX seconds whatever happens to the holder: its longest
+// hold is far shorter, so this only frees a hero left dead for good (the
+// world going on round an empty screen).
+//
+const DEAD_MAX = 30
+//
 // Back from a death the hero blinks and is safe for a while, as in the
 // forest (CFG.game.respawnGraceSec): nothing hunts him; and the newts
 // within RESPAWN_CLEAR px of where he comes back run off from there.
@@ -1147,6 +1155,7 @@ function build(k) {
     thrown: false,
     lastFeet: null,
     respawnAt: 0,
+    deadFor: 0,
     coiledHero: null,
     coilSpots: [],
     heroWay: 1,
@@ -1357,6 +1366,7 @@ function onUpdate(inst) {
   else if (inst.inTrumpet) holdInTrumpet(inst)
   else if (FlyLift.isOn(inst.lift)) holdInLift(inst, char)
   else char?.exists?.() && updateHero(inst, char)
+  watchDead(inst)
   watchHero(inst)
   updateDream(inst)
   Fireflies.onUpdate(inst.fireflies, heroPos(inst), isHeroAirborne(inst))
@@ -1421,6 +1431,29 @@ function lakeBoxOf() {
   Ground.waterColumns().beds.forEach(y => Number.isNaN(y) || (bed = Math.max(bed, y)))
   return { x1: Layout.LAKE_X1 - LAKE_PAD, x2: Layout.LAKE_X2 + LAKE_PAD, y1: Layout.LAKE_SURFACE_Y - LAKE_ABOVE, y2: bed + LAKE_PAD }
 }
+//
+// Frees a hero left dead (see DEAD_MAX): once he has been out of the world
+// that long, whatever held him is let go of and he comes back.
+//
+function watchDead(inst) {
+  inst.deadFor = inst.dead ? inst.deadFor + inst.k.dt() : 0
+  if (inst.deadFor < DEAD_MAX) return
+  inst.coiledHero = null
+  inst.respawnAt = Math.min(inst.respawnAt, inst.k.time())
+  inst.deadFor = 0
+}
+//
+// A living hero on his own feet is drawn: his picture never left hidden
+// (only a drowning one, or one held by the trumpeter, is drawn by
+// something else), nor made see-through but by his own blink or the
+// layers panel's tick.
+//
+function keepHeroShown(inst, char) {
+  const hero = inst.heroInst
+  hero.isSubmerging = false
+  char.hidden = false
+  !Hero.isBlinking(hero) && !heroHidden(inst) && (char.opacity = 1)
+}
 function updateHero(inst, char) {
   //
   // Pixel snap only on the ground: Kaplay steps physics at a fixed rate and
@@ -1431,6 +1464,7 @@ function updateHero(inst, char) {
   // pixel, which rounding would lose (or add), letting him creep along
   // them.
   //
+  keepHeroShown(inst, char)
   inst.heroInst.freePos = ridesLurker(inst) || ridesPads(inst) || Boolean(ridesStrider(inst)) || ridesStone(inst)
   inst.thrown && settleThrow(inst, char)
   //

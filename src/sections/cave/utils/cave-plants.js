@@ -369,6 +369,10 @@ const STEP = 2
 // bare of side plants (dropped once laid): seen from the hall under it,
 // the ferns and the shelf fungus there stood out on the hole's dark as
 // hanging in the air.
+// The hole's plants' face line lies ENTRY_DEPTH px inside the soil: its
+// ragged edge (the edge pieces) wanders a few px off the side's line, and
+// a plant cut off exactly along the line left a black pocket wherever
+// the soil's edge lay behind it.
 //
 const END_SIDE_CHANCE = 1
 const TALL_FACE = 90
@@ -378,6 +382,7 @@ const ENTRY_SHRINK = 0.7
 const ENTRY_DENSE = 0.55
 const ENTRY_RIM = 8
 const ENTRY_LIP_BARE = 130
+const ENTRY_DEPTH = 4
 const BANK_REACH = 70
 const BANK_FACE_CLEAR = 12
 const BANK_SHRINK = 0.75
@@ -443,11 +448,21 @@ const MOUTH_KIT_CLEAR = 30
 const PIT_BARE = { left: 130, right: 300 }
 const PIT_BARE_X1 = Layout.PIT.x1 - PIT_BARE.left
 const PIT_BARE_X2 = Layout.PIT.x + PIT_BARE.right
+//
+// The nook in the hall's ceiling to the left of the roots' hole (from the
+// left wall to the hole's side) has no plants at all on its ceiling: the
+// owner took the bulb plant hanging in its top for clutter over the
+// fossil and the mushroom below. NOOK_PAD px past its ends are kept bare too.
+//
+const NOOK_PAD = 30
+const NOOK_X1 = Layout.WALL_COLLIDE_W
+const NOOK_X2 = Layout.ENTRY_X - Layout.ENTRY_HALF_W
 const CLEAR = [
   ...Layout.STALK_EYES.map(eye => ({ x: eye.x, r: STALK_EYE_CLEAR * eye.scale, kitR: STALK_EYE_KIT_CLEAR * eye.scale, on: [eye.on] })),
   { x: Layout.LANTERN.x, r: 70, kitR: 45, on: [Layout.LANTERN.on] },
   { x: Layout.ENTRY_X, r: Layout.ENTRY_HALF_W + 50, kitR: 0, on: [Layout.START_PLATFORM] },
   { x: Layout.ENTRY_X, r: Layout.ENTRY_HALF_W + ENTRY_RIM, kitR: 0, on: [CEILING] },
+  { x: (NOOK_X1 + NOOK_X2) * HALF, r: (NOOK_X2 - NOOK_X1) * HALF + NOOK_PAD, kitR: (NOOK_X2 - NOOK_X1) * HALF + NOOK_PAD, on: [CEILING] },
   ...[Layout.POCKET_POOL, Layout.GLOW_POOL].map(pool => ({ x: (pool.x1 + pool.x2) * HALF, r: (pool.x2 - pool.x1) * HALF + POOL_CLEAR, kitR: (pool.x2 - pool.x1) * HALF + POOL_CLEAR, on: [pool.on] })),
   ...Layout.SEEP_SPOTS.map(spot => ({ x: spot.x, r: DRIP_CLEAR, kitR: DRIP_CLEAR, on: [CEILING] })),
   { x: (SLUG_PRONG.x1 + SLUG_PRONG.x2) * HALF, r: (SLUG_PRONG.x2 - SLUG_PRONG.x1) * HALF + PRONG_END_CLEAR, kitR: (SLUG_PRONG.x2 - SLUG_PRONG.x1) * HALF + PRONG_END_CLEAR, on: [Layout.SLUG.on] },
@@ -1315,7 +1330,7 @@ function padded(box, pad) {
 //
 function placeInEntry(rng, out) {
   ;[-1, 1].forEach(side => {
-    const at = y => Layout.entrySideX(y, side)
+    const at = y => Layout.entrySideX(y, side) + side * ENTRY_DEPTH
     const lip = Layout.ceilingBottomAt(Layout.ENTRY_X + side * Layout.ENTRY_HALF_W)
     const grown = []
     placeAlong(rng, grown, { at, out: -side, y1: ENTRY_TOP, y2: lip - END_FACE_CLEAR, shrink: ENTRY_SHRINK, dense: ENTRY_DENSE })

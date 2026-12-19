@@ -3,6 +3,7 @@ import { noise1 } from '../../../utils/value-noise.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from './cave-atlas.js'
 import * as Layout from './cave-layout.js'
+import * as Strata from './cave-strata.js'
 //
 // The soil's own small life, laid over a platform's layer once it is
 // painted (paint): earth, not rock — nothing of it a hard edge. All of it
@@ -40,7 +41,9 @@ import * as Layout from './cave-layout.js'
 //   of the earth, never round holes in it;
 // - small pebbles sunk in it (PEBBLES a px of its width: ground_stones.png's,
 //   PEBBLE_H..+RANGE px tall, PEBBLE_SHADE pulled toward the earth's
-//   shade), their foot at least their height under the top;
+//   shade), their foot at least their height under the top; the deeper
+//   the top lies the more of them (Strata.depthDensity), the extra ones
+//   within PEBBLE_COPY_SPREAD px of the first;
 // - small pits (one a PIT_AREA px²: a dark hollow PIT_R..+RANGE px round,
 //   a lit lip under it), few and only under the topsoil, and grains
 //   (GRAINS a px of its width, near the top as the crumbs: a px light or
@@ -108,6 +111,8 @@ const PEBBLES = 0.03
 const PEBBLE_H = 3
 const PEBBLE_H_RANGE = 5
 const PEBBLE_SHADE = 0.3
+const PEBBLE_COPY_SPREAD = 40
+const MOUTH_PEBBLE_CLEAR = 16
 const PIT_AREA = 4200
 const PIT_R = 0.9
 const PIT_R_RANGE = 1.3
@@ -156,7 +161,7 @@ export function paint(layer, p) {
   paintCrumbs(ctx, rng, layer, open)
   paintPits(ctx, rng, layer, deep)
   paintGrains(ctx, rng, layer, open)
-  paintPebbles(ctx, rng, layer, open)
+  paintPebbles(ctx, rng, layer, open, p)
   paintRim(ctx, layer, open)
   ctx.globalCompositeOperation = 'destination-over'
   paintUnderShade(ctx, layer, under, canvas.width, p.fadeUnder)
@@ -342,17 +347,38 @@ function paintPits(ctx, rng, layer, deep) {
 // Small pebbles sunk in the topsoil (see PEBBLES), where its column's top
 // is open.
 //
-function paintPebbles(ctx, rng, layer, open) {
+function paintPebbles(ctx, rng, layer, open, p) {
   const names = Atlas.GROUND_ROCKS
   const count = Math.round(layer.surface.length * PEBBLES)
   for (let n = 0; n < count && names.length; n++) {
-    const i = Math.floor(rng() * layer.surface.length)
-    const h = PEBBLE_H + rng() * PEBBLE_H_RANGE
-    const name = names[Math.floor(rng() * names.length)]
-    const foot = layer.surface[i] + h + rng() * CRUMB_DEPTH
-    const flip = rng() < HALF
-    open[i] >= 1 && Atlas.drawPiece(ctx, name, layer.x + i, foot, h, { flip, shade: C.clodDark, shadeAmount: PEBBLE_SHADE })
+    const first = Math.floor(rng() * layer.surface.length)
+    for (let copy = Strata.depthCopies(rng, layer.surface[first]); copy > 0; copy--) {
+      const i = copy > 1 ? Math.max(0, Math.min(layer.surface.length - 1, first + Math.round((rng() - HALF) * PEBBLE_COPY_SPREAD))) : first
+      layPebble(ctx, rng, layer, open, names, i, barePebbles(p, layer.x + i))
+    }
   }
+}
+//
+// Whether a platform's column at world x takes no pebbles: on a bank of the
+// glowing pool, within Layout.GLOW_POOL_STONE_CLEAR of its water (its bowl
+// keeps its own bed pebbles), or over a burrow's mouth (Layout.BURROW_AT, its
+// half width and MOUTH_PEBBLE_CLEAR px more).
+//
+function barePebbles(p, x) {
+  const pool = Layout.GLOW_POOL
+  const byPool = p.id === pool.on && (x > pool.x1 - Layout.GLOW_POOL_STONE_CLEAR && x <= pool.x1 || x >= pool.x2 && x < pool.x2 + Layout.GLOW_POOL_STONE_CLEAR)
+  return byPool || p.id === Layout.BURROW_AT.floor && Layout.BURROW_XS.some(mouth => Math.abs(mouth - x) < Layout.BURROW_HALF + MOUTH_PEBBLE_CLEAR)
+}
+//
+// One pebble sunk in the topsoil at column i of a layer, drawn unless
+// `bare` (its draws are made all the same, so the rest lie where they did).
+//
+function layPebble(ctx, rng, layer, open, names, i, bare) {
+  const h = PEBBLE_H + rng() * PEBBLE_H_RANGE
+  const name = names[Math.floor(rng() * names.length)]
+  const foot = layer.surface[i] + h + rng() * CRUMB_DEPTH
+  const flip = rng() < HALF
+  open[i] >= 1 && !bare && Atlas.drawPiece(ctx, name, layer.x + i, foot, h, { flip, shade: C.clodDark, shadeAmount: PEBBLE_SHADE })
 }
 //
 // Grains near the top (see GRAINS): a px light or dark, as faint as its

@@ -408,6 +408,8 @@ const LINE_SPEED = 40
 const GROUND_PROBE = 8
 const REST_LOOK = 3
 const REST_PAD = 16
+const REST_EASE = 2
+const REST_OFF = 1.5
 const FALL_LOOK = 1.5
 const EDGE_SLACK = 22
 const NUDGE = 70
@@ -2566,8 +2568,20 @@ function groundUnder(inst) {
 //
 function restY(inst, floor) {
   const x0 = Math.floor(inst.x)
-  const y0 = restYAt(floor, x0)
-  return y0 + (restYAt(floor, x0 + 1) - y0) * (inst.x - x0)
+  const y0 = restSmooth(floor, x0)
+  return y0 + (restSmooth(floor, x0 + 1) - y0) * (inst.x - x0)
+}
+//
+// The ball's lie at x eased over REST_EASE px either way (a plain mean of
+// the columns' own lies, never more than REST_OFF px off the column's own,
+// so it neither hovers nor sinks at a step): the soil's roughness, a px or
+// two at a time, no longer runs through a pushed row as a wave.
+//
+function restSmooth(floor, x) {
+  let sum = 0
+  for (let d = -REST_EASE; d <= REST_EASE; d++) sum += restYAt(floor, x + d)
+  const own = restYAt(floor, x)
+  return own + Math.max(-REST_OFF, Math.min(REST_OFF, sum / (REST_EASE * 2 + 1) - own))
 }
 //
 // A ball's middle lying on the soil with it at x (a whole px): the lowest

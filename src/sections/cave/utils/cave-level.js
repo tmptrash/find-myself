@@ -790,13 +790,18 @@ const NO_LINES = []
 // every SIDE_STEP px) — soil his edge was not in a step before: a
 // platform's end, a stone's side — is taken back, and he stands against
 // it. A slope under his feet is no side (it rises less than SIDE_FROM
-// over his half width); inside the soil already — jumping up through a
+// over his half width; on a platform's steep stretch, its `closeFeet`,
+// less than STEEP_SIDE_FROM while he walks it: over the chamber's risers,
+// with their stones, the soil rose past SIDE_FROM and stopped him walking up
+// them — in the air SIDE_FROM holds, or he flew into a riser up to his
+// shins); inside the soil already — jumping up through a
 // ledge from under it — nothing stops him. Nor does a float's side (a
 // small platform hanging in the air: Platform.isFloatAt): he goes by it,
 // and lands on it only from above.
 //
 const SIDE_HALF = 12
 const SIDE_FROM = 22
+const STEEP_SIDE_FROM = 34
 const SIDE_TO = 58
 const SIDE_STEP = 6
 //
@@ -813,16 +818,6 @@ const SIDE_STEP = 6
 //
 const WALL_TOUCH = 4
 const TOE_RISE = 12
-//
-// Wading in the pool (his feet more than WADE_DEEP px under its level) he
-// stays in its water: his body (POOL_SIDE_PAD px past his hitbox) never
-// past its right end — there its water stops against the wall's face, and
-// he stood half out of it. What of him goes into its banks' soil under
-// its level (a foot's corner on its sloping floor) is not drawn (see
-// Pool.drawBank): seen over that soil, it showed out of the water.
-//
-const WADE_DEEP = 2
-const POOL_SIDE_PAD = 4
 const TOE_TRIES = 120
 const UNDER_REACH = 48
 //
@@ -2166,14 +2161,15 @@ function driveSwarm(inst) {
 // only then, or when the platform changes) and the lake's bank he stands
 // on. Never a spot among the stakes or in the glowing pool (inHazard): he
 // stands there a frame before they kill him, and one kept so as the level
-// was left started him there next time.
+// was left started him there next time; nor one in the muddy pool (inPool),
+// where he would start in its water and might drown standing.
 //
 function trackSafeSpot(inst, char, step = SAFE_STEP) {
   if (!char.isGrounded?.()) return
   const platform = inst.platformByBody.get(char.curPlatform?.())
   if (!platform || platform.moving) return
   trackBank(inst, char.pos.x)
-  if (inHazard(inst, platform, char.pos.x)) return
+  if (inHazard(inst, platform, char.pos.x) || inPool(platform, char.pos.x)) return
   if (inst.safe?.id === platform.id && Math.abs(inst.safe.x - char.pos.x) < step) return
   inst.safe = { id: platform.id, x: Math.round(char.pos.x) }
   set(KEY_SAFE_SPOT, inst.safe)
@@ -2960,13 +2956,17 @@ function onThornSound(inst, x, y, shot) {
 }
 //
 // Killed out on the ground, he comes back a little earlier along the
-// level's track than where he died (see RESPAWN_BACK).
+// level's track than where he died (see RESPAWN_BACK) — killed on the
+// corridor's floor, never back up the fall onto it off the tongue (the
+// track's `drop`): the chamber's floor lies so near under the tongue's tip
+// that a step back along the track from by the pool was up on the tongue.
 //
 function respawnBehind(inst) {
-  const s = Track.along(inst.track, inst.deathX, inst.deathY)
+  const least = floorNear(inst.deathX, inst.deathY)?.id === Track.PASSAGE ? inst.track.drop : 0
+  const s = Math.max(least, Track.along(inst.track, inst.deathX, inst.deathY))
   const last = inst.comeback
   const back = last && s >= last.s ? Math.max(RESPAWN_LEAST, Math.min(RESPAWN_BACK, s - last.s)) : RESPAWN_BACK
-  const spot = comebackSpot(inst, s, Math.max(0, s - back))
+  const spot = comebackSpot(inst, s, Math.max(least, s - back), least)
   if (!spot) return
   inst.comeback = { s: spot.s }
   inst.safe = { id: spot.floor.id, x: Math.round(spot.x) }
@@ -2974,11 +2974,11 @@ function respawnBehind(inst) {
 }
 //
 // The first spot he may come back at `from` px along the track: back
-// along it toward the start (as far as RESPAWN_SEARCH px), else on toward
-// where he died (`s`).
+// along it toward the start (as far as RESPAWN_SEARCH px, no farther back
+// than `least` px along it), else on toward where he died (`s`).
 //
-function comebackSpot(inst, s, from) {
-  for (let d = 0; d <= RESPAWN_SEARCH && from - d >= 0; d += RESPAWN_STEP) {
+function comebackSpot(inst, s, from, least) {
+  for (let d = 0; d <= RESPAWN_SEARCH && from - d >= least; d += RESPAWN_STEP) {
     const spot = spotAlong(inst, from - d)
     if (spot) return spot
   }
@@ -3313,8 +3313,8 @@ function isRespawnGrace(inst) {
 }
 //
 // Saved safe platform if any (and still a dry spot on it: a save from
-// before the layout changed may lie off it or in the lake), else the
-// ledge under the roots' hole (where the forest's glimpse of the cave
+// before the layout changed may lie off it, in the lake or the pool), else
+// the ledge under the roots' hole (where the forest's glimpse of the cave
 // showed him land).
 //
 function startPose(inst) {
@@ -3323,7 +3323,7 @@ function startPose(inst) {
 function keptPose(inst) {
   const saved = inst.safe && Layout.PLATFORMS.find(p => p.id === inst.safe.id)
   const pose = saved && inst.safe.x >= saved.x1 && inst.safe.x <= saved.x2 ? Ground.standPoseOn(saved, inst.safe.x) : null
-  return pose && !Layout.isInLake(pose.x, pose.y) ? pose : null
+  return pose && !Layout.isInLake(pose.x, pose.y) && !inPool(saved, pose.x) ? pose : null
 }
 //
 // The safe moment of a hero the level starts with at a kept spot: a
@@ -3660,12 +3660,19 @@ function blockSides(inst, char) {
   if (x === prevX) return
   const feet = char.pos.y + Layout.HERO_FEET_DY
   const lead = Math.sign(x - prevX) * SIDE_HALF
-  if (!soilInBand(x + lead, feet) || soilInBand(prevX + lead, feet)) return
+  const close = inst.stepPlatform?.closeFeet
+  const walking = inst.rodeStep || char.isGrounded()
+  const from = walking && close && x >= close.x1 && x <= close.x2 ? STEEP_SIDE_FROM : SIDE_FROM
+  if (!soilInBand(x + lead, feet, from) || soilInBand(prevX + lead, feet, from)) return
   moveBack(inst, char, prevX - x)
   inst.sideX = prevX
 }
-function soilInBand(x, feet) {
-  for (let up = SIDE_FROM; up <= SIDE_TO; up += SIDE_STEP) {
+//
+// Whether soil lies at x anywhere from `from` px over the feet up to
+// SIDE_TO px (see SIDE_HALF).
+//
+function soilInBand(x, feet, from) {
+  for (let up = from; up <= SIDE_TO; up += SIDE_STEP) {
     if (Surface.isSoil(x, feet - up) && !Platform.isFloatAt(x, feet - up)) return true
   }
   return false
@@ -3744,9 +3751,7 @@ function settleOnStep(inst, char) {
 // never drawn in the rock): back out of a wall's broken face (the side
 // walls', the depths' right wall's: Platform.depthsWallX — moveBack; the
 // tongue's underside over the prong as drawn: Layout.prongWallX, read
-// once — prongUnder),
-// and wading, back into the pool's water (see WADE_DEEP) — only while he
-// is in play (not sinking in the lake with no body, dead, nor in the
+// once — prongUnder) — only while he is in play (not sinking in the lake with no body, dead, nor in the
 // trumpet). His middle is his X, not his hitbox's (that shifts a few px as
 // his sprite's frame changes size, and would nudge him off the wall as he
 // stops).
@@ -3762,9 +3767,6 @@ function keepOffWalls(inst, char) {
   const left = Math.max(Layout.wallFaceOver(-1, top, bottom) - WALL_TOUCH, Layout.prongWallX(mid, top, bottom, inst.prongUnder)) + half
   const right = Math.min(Layout.wallFaceOver(1, top, bottom), Platform.depthsWallX(mid + half, top, bottom)) + WALL_TOUCH - half
   let x = Math.max(left, Math.min(right, mid))
-  const pool = inst.pool
-  const wading = Boolean(pool) && bottom > pool.level + WADE_DEEP && mid < pool.x2 + half && Pool.holds(pool, Math.min(mid, pool.x2 - 1), bottom)
-  wading && (x = Math.min(x, pool.x2 - half - POOL_SIDE_PAD))
   const grounded = inst.rodeStep || char.isGrounded()
   const floor = grounded && inst.stepPlatform?.moving ? Ground.walkUnder(mid, bottom - UNDER_REACH, bottom + UNDER_REACH, true)?.platform : null
   floor && (x = offLedge(floor, offLedge(floor, x, half, bottom, -1), half, bottom, 1))

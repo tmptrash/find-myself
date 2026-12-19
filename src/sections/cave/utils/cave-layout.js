@@ -11,10 +11,11 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 // a short prong (PRONG) out of its bend with a notch between the two.
 // Under the lake hall one corridor runs from a shaft by the left wall
 // into that chamber, its floor (`passage`) one thick slab of soil from
-// the shaft to the right wall: low and level under the lake, then a long
-// slope up through the chamber to a crest under the right wall, past it
-// down into a pool at the wall's foot (POCKET_POOL), fed drop by drop
-// from a lake over the chamber, in the ceiling's soil (UPPER_LAKE). The
+// the shaft to the right wall: low and level under the lake, then up
+// through the chamber in steep steps and ledges to a crest, past it a long
+// dip holding a muddy pool (POCKET_POOL), and on up into the right wall;
+// the pool is fed drop by drop from a lake over the chamber, in the
+// ceiling's soil (UPPER_LAKE). The
 // cave's small animals live along it (cave-eco.js); stalk-eyes stand
 // along the way, the chamber's one guarding the way into the corridor
 // (see STALK_EYES). Down the shaft (SHAFT_X: the corridor's left end)
@@ -160,8 +161,9 @@ const K = PLATFORM_KIND
 // ledge growing out of it there — a soft band `width` px in from it, see
 // cave-earth.js fades), `edgeGap` (a box its underside's edge is not laid
 // in) and
-// `hollows` (hollows cut into it under its top, see
-// BANK_HOLLOW_L). A float is `w` px wide, centred on `x`, the middle of
+// `closeFeet` (a stretch from x1 to x2 where the hero's feet keep close to
+// steep soil: cave-ground.js), `hollows` (hollows cut into it under its
+// top, see BANK_HOLLOW_L). A float is `w` px wide, centred on `x`, the middle of
 // its top at `y`, cut from piece `piece` of platforms.png. Platforms are
 // painted in this order (a later one over an earlier one: the tongue over
 // the prong's root in its mass, the corridor slab over the depths' floor's
@@ -230,31 +232,36 @@ const PRONG_FADE = { x1: -20, x2: 110, width: 30, root: 100 }
 // steeper runs and flatter ones by turns, never a straight line) to the
 // chamber's stalk-eye, standing on its top at its right end — no mound
 // round it: the slope runs on up to its very foot (its height there as
-// the mound's top was: the prong's tip still right over the eye's head) —,
-// with a deep hollow right of it, its bottom a long level run (a woodlouse's ball
-// rolling down the slope stops there, short of the eye, never rolling on
-// past it), steeper again on up to a crest (PASSAGE_CREST_X: a short level run)
-// under the right wall, past it down into a basin at the wall's foot —
-// its bottom flat, water standing in it (POCKET_POOL).
+// the mound's top was: the prong's tip still right over the eye's head).
+// From the mound's foot the chamber's floor climbs the way the owner drew
+// it: ever steeper, by ledges — short shelves and steep risers, no two
+// alike —, onto a long shelf and a gentler rise to the crest
+// (PASSAGE_CREST_X), then down into the long dip of the muddy pool (its
+// bed dug under the line, its water standing at that line: POCKET_POOL)
+// and up out of it, curving into the right wall (wallFillet lifts it there,
+// over these knots). No riser is steeper than the hero walks up without
+// jumping (the sides of soil stop him only from about 61 degrees).
 //
 export const GUARD_EYE_X = 2925
-const PASSAGE_CREST_X = 4100
-const PASSAGE_TOP = [[0, 1872], [180, 1868], [420, 1874], [640, 1868], [860, 1872], [1080, 1878], [1300, 1870], [1500, 1876], [1660, 1866], [1740, 1830], [1800, 1816], [1860, 1830], [1940, 1868], [2060, 1828], [2160, 1790], [2250, 1758], [2340, 1720], [2430, 1686], [2520, 1647], [2600, 1615], [2680, 1579], [2750, 1549], [2810, 1521], [2860, 1496], [2895, 1479], [GUARD_EYE_X, 1462], [2938, 1465], [2950, 1475], [2958, 1491], [2970, 1500], [2982, 1527], [2994, 1546], [3008, 1565], [3020, 1584], [3045, 1598], [3150, 1598], [3230, 1552], [3330, 1491], [3450, 1412], [3600, 1328], [3750, 1250], [3880, 1182], [3990, 1130], [4045, 1108], [PASSAGE_CREST_X, 1105], [4130, 1108], [4195, 1145], [4232, 1200], [4268, 1230], [4320, 1240], [WORLD_W, 1242]]
+const PASSAGE_CREST_X = 3790
+const PASSAGE_TOP = [[0, 1872], [180, 1868], [420, 1874], [640, 1868], [860, 1872], [1080, 1878], [1300, 1870], [1500, 1876], [1660, 1866], [1740, 1830], [1800, 1816], [1860, 1830], [1940, 1868], [2060, 1828], [2160, 1790], [2250, 1758], [2340, 1720], [2430, 1686], [2520, 1647], [2600, 1615], [2680, 1579], [2750, 1549], [2810, 1521], [2860, 1496], [2895, 1479], [GUARD_EYE_X, 1462], [2938, 1465], [2950, 1475], [2975, 1481], [3000, 1473], [3040, 1461], [3075, 1438], [3110, 1401], [3140, 1360], [3180, 1316], [3215, 1287], [3252, 1266], [3284, 1228], [3300, 1216], [3330, 1193], [3355, 1163], [3380, 1123], [3405, 1081], [3432, 1039], [3455, 1030], [3490, 1029], [3515, 1023], [3600, 998], [3700, 975], [3720, 960], [3745, 941], [PASSAGE_CREST_X, 926], [3815, 928], [3842, 948], [3865, 976], [3888, 1004], [3915, 1021], [3950, 1029], [3990, 1026], [4030, 1031], [4068, 1025], [4095, 1013], [4125, 990], [4150, 959], [4175, 931], [4200, 916], [4230, 898], [4262, 888], [4300, 885], [WORLD_W, 886]]
 //
 // The basin holds water (cave-pool.js): its surface at `level` — under
 // the crest's top, so it never spills over — from where the basin's floor
-// first dips under it (looked for from `from`, the crest's top) on to the
-// wall (x2), shallow: the hero wades in it; x1 is where its basin is held
-// to begin (what grows, walks and lands by it keeps to that).
+// first dips under it (looked for from `from`, the crest's top) on to where
+// the rising floor comes out of it (x2 is the wall's face), shallow enough
+// to wade in; x1 is where its basin is held to begin (what grows, walks and
+// lands by it keeps to that).
 //
-export const POCKET_POOL = { on: 'passage', x1: 4140, x2: WORLD_W - WALL_COLLIDE_W, level: 1140, from: PASSAGE_CREST_X }
+export const POCKET_POOL = { on: 'passage', x1: 3835, x2: WORLD_W - WALL_COLLIDE_W, level: 972, from: PASSAGE_CREST_X }
 //
 // Its floor lies POOL_DEEPEST px under its level at the most. The
 // grasshoppers and the flies live from JUMPER_ABOVE_POOL px over its
-// level down (JUMPER_TOP: none over the lake).
+// level down (JUMPER_TOP: a little under the lake's surface, so none ever
+// lives over the lake).
 //
 const POOL_DEEPEST = 110
-const JUMPER_ABOVE_POOL = 150
+const JUMPER_ABOVE_POOL = 110
 export const JUMPER_TOP = POCKET_POOL.level - JUMPER_ABOVE_POOL
 //
 // The shaft by the left wall: the corridor's floor ends at SHAFT_X, short
@@ -386,9 +393,10 @@ export const STAKES = { on: PIT.on, x1: 3322, x2: 4168, backX: 3110 }
 // algae on its bed, small fish now and then swimming by (cave-upper-lake.js).
 // Through that soil its water seeps down in channels like roots upside
 // down (cave-channels.js), each into a small hole in the ceiling's
-// underside (`outlets`: their x; the last over the pool, the rest left of
-// it), which the drops fall from (CHAMBER_DRIPS) — one's (`vine`) run on
-// down a vine hanging from its hole and fall from the vine's tip.
+// underside (`outlets`: their x; the middle one over the pool, one left of
+// it and one over its right bank), which the drops fall from
+// (CHAMBER_DRIPS) — one's (`vine`) run on down a vine hanging from its hole
+// and fall from the vine's tip.
 //
 export const UPPER_LAKE = { x1: 3720, x2: 4304, outlets: [3815, 3990, 4250], vine: 3990, bed: [[3720, -90], [3745, 60], [3790, 150], [3880, 198], [4020, 222], [4180, 232], [4240, 229], [4272, 212], [4290, 170], [4298, 100], [4302, 0], [4304, -90]] }
 //
@@ -461,6 +469,7 @@ export const PLATFORMS = [
     y: PASSAGE_TOP[0][1],
     top: PASSAGE_TOP,
     bottom: PASSAGE_UNDER,
+    closeFeet: { x1: GUARD_EYE_X, x2: WORLD_W },
     topClip: PASSAGE_END_CLIP,
     edgeGap: { x1: DEPTHS_END - JOIN_EDGE_PAD, x2: WORLD_W, y1: DEPTHS_MEET_Y - JOIN_EDGE_PAD, y2: WORLD_H * 2 },
     kind: K.LEDGE,
@@ -533,10 +542,10 @@ export const HAGGY_ZONE = { x1: STAKES.backX + HAGGY_ZONE_PAST, x2: DEPTHS_END, 
 // The woodlice's pens (cave-eco.js): in each, `count` woodlice live,
 // crawl to and fro along it and never go past its ends — nor up a wall.
 // One by the corridor's left end, short of its first thorn shooter's reach;
-// one in the chamber right by the pool in the pocket past its crest
-// (POCKET_POOL), on the bank left of it — not into the water —, always
+// one in the chamber on the long shelf and the crest left of the pool
+// (POCKET_POOL) — not into the water —, always
 // that many there: knocked down off it, more come up its tunnel from out
-// of the world (by the bank, every `every` s: cave-burrow.js `tunnel`,
+// of the world (up in the crest, every `every` s: cave-burrow.js `tunnel`,
 // cave-eco.js) whenever fewer than its count are about in it. None lives
 // in the depths: the woodlice there are only those the hero brings down
 // from the corridor (rolled down the shaft, they keep to no pen). The
@@ -549,7 +558,7 @@ export const HAGGY_ZONE = { x1: STAKES.backX + HAGGY_ZONE_PAST, x2: DEPTHS_END, 
 const CHAMBER_LICE_MOST = 7
 export const LOUSE_PENS = [
   { on: 'passage', x1: 430, x2: 690, count: 3 },
-  { on: 'passage', x1: 3900, x2: POCKET_POOL.x1 - 10, count: 5, every: 4, most: CHAMBER_LICE_MOST, room: { x1: GUARD_EYE_X, x2: WORLD_W } }
+  { on: 'passage', x1: 3450, x2: POCKET_POOL.x1 - 10, count: 5, every: 4, most: CHAMBER_LICE_MOST, room: { x1: GUARD_EYE_X, x2: WORLD_W } }
 ]
 //
 // The blind newt's pen in the chamber right of its stalk-eye, up to the
@@ -560,16 +569,17 @@ export const LOUSE_PENS = [
 // the moment he steps into it, or runs or jumps by it (cave-eco.js
 // PEN_HEAR; cave-newt.js keepWithin).
 //
-export const NEWT_PEN = { on: 'passage', x1: 3260, x2: 4000, count: 1 }
+export const NEWT_PEN = { on: 'passage', x1: 3300, x2: 3800, count: 1 }
 //
 // Where the burrows' mouths are dug into the passage's floor (cave-burrow.js
 // lays each from here): the newts' corridor burrow, the pen's burrow on the
-// slope (moved down the slope, from x 3840), the woodlice's tunnel and the
-// three worm nets' mouths; BURROW_HALF px is the widest half width of one.
+// slope under the crest's shelf, the woodlice's tunnel up in the crest (its
+// way goes on under the pool's bed and out of the world) and the three worm
+// nets' mouths; BURROW_HALF px is the widest half width of one.
 // No stone, pebble or rock plant lies on or by any of them (cave-platform.js,
 // cave-soil-detail.js, cave-plants.js).
 //
-export const BURROW_AT = { floor: 'passage', corridor: 770, slope: 3700, tunnel: 4100, worms: [2000, 2300, 2560] }
+export const BURROW_AT = { floor: 'passage', corridor: 770, slope: 3650, tunnel: 3770, worms: [2000, 2300, 2560] }
 export const BURROW_HALF = 17
 export const BURROW_XS = [BURROW_AT.corridor, BURROW_AT.slope, BURROW_AT.tunnel, ...BURROW_AT.worms]
 //
@@ -659,7 +669,7 @@ export const LANTERN = { x: 195, y: BANK_Y, on: HALL_FLOOR_ID }
 //
 // HOPPER_COUNT grasshoppers (cave-hopper.js): the first put on the soil
 // nearest each of HOPPERS (the passage's crest by the pool, the corridor,
-// the chamber's slope, the depths past their pit), the rest on tops of
+// the chamber's steps, the depths past their pit), the rest on tops of
 // the soil cave-level.js picks — all under JUMPER_TOP; FLY_COUNT flies
 // (cave-fly.js) swarm round the muddy pool in the chamber's pocket, in
 // their zone (FLY_ZONE: over its water and the slope down to it, under
@@ -668,11 +678,11 @@ export const LANTERN = { x: 195, y: BANK_Y, on: HALL_FLOOR_ID }
 // lays them out there). Lifting the hero
 // (cave-level.js) they carry him where he steers them.
 //
-export const HOPPERS = [{ x: 4000, y: 1110 }, { x: 1350, y: 1860 }, { x: 3420, y: 1400 }, { x: 2050, y: 2780 }]
+export const HOPPERS = [{ x: 3780, y: 945 }, { x: 1350, y: 1860 }, { x: 3420, y: 1060 }, { x: 2050, y: 2780 }]
 export const HOPPER_COUNT = 20
 export const FLY_COUNT = 12
-export const FLY_ZONE = { x1: 3820, y1: JUMPER_TOP, x2: WORLD_W - WALL_COLLIDE_W, y2: 1320 }
-export const FLY_HOME = { x1: 3880, y1: JUMPER_TOP, x2: WORLD_W - WALL_COLLIDE_W, y2: 1150 }
+export const FLY_ZONE = { x1: 3600, y1: JUMPER_TOP, x2: WORLD_W - WALL_COLLIDE_W, y2: 1150 }
+export const FLY_HOME = { x1: 3850, y1: JUMPER_TOP, x2: WORLD_W - WALL_COLLIDE_W, y2: 980 }
 //
 // Ambient fireflies: FIREFLY_COUNT of them (by default: the layers panel
 // sets it), in the hall under its ceiling (FIREFLY_X2: its right end,

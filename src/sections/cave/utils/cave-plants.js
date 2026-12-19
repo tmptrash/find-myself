@@ -313,8 +313,8 @@ const DRIP_VINE = 'kitVine4'
 // Laid apart from the rest, after them (none of the others moves for
 // them); no aphid lives on them (upright).
 //
-const MUD_SHROOMS = [{ name: 'dirtyShroom2', x: 4160, h: 58 }]
-const MUD_WALL_SHROOM = { name: 'dirtyShroom1', y: 1056, h: 46 }
+const MUD_SHROOMS = [{ name: 'dirtyShroom2', x: 3850, h: 58 }]
+const MUD_WALL_SHROOM = { name: 'dirtyShroom1', y: 744, h: 46 }
 const MUD_WALL_CLEAR = 6
 //
 // On Layout.FRONT_GROWTH's stretch every plant standing on the top (its
@@ -404,12 +404,12 @@ const FLOAT_KIT_CLEAR = 8
 // A wall's face is open between the ceiling (WALL_CEIL_CLEAR under it)
 // and the platforms running into it (kept WALL_PLATFORM_CLEAR clear) —
 // the right one's down to POOL_WALL_CLEAR px over the pool's level only:
-// the pool in the chamber's pocket lies against it, and nothing grows in
-// its water.
+// the pool's far bank climbs into it that high, and nothing grows in the
+// bank or the water.
 //
 const WALL_CEIL_CLEAR = 60
 const WALL_PLATFORM_CLEAR = 40
-const POOL_WALL_CLEAR = 70
+const POOL_WALL_CLEAR = 200
 //
 // Spots kept clear, each on what it is on (a platform's id, or CEILING):
 // x and half width round it — the stalk-eyes on the corridors' floors, the

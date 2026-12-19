@@ -392,8 +392,9 @@ export const STAKES = { on: PIT.on, x1: 3322, x2: 4168, backX: 3110 }
 // Through that soil its water seeps down in channels like roots upside
 // down (cave-channels.js), each into a small hole in the ceiling's
 // underside (`outlets`: their x; the middle one over the pool, one left of
-// it and one over its right bank), which the drops fall from (CHAMBER_DRIPS) — one's (`vine`) run on
-// down a vine hanging from its hole and fall from the vine's tip.
+// it and one over its right bank), which the drops fall from
+// (CHAMBER_DRIPS) — one's (`vine`) run on down a vine hanging from its hole
+// and fall from the vine's tip.
 //
 export const UPPER_LAKE = { x1: 3720, x2: 4304, outlets: [3815, 3990, 4250], vine: 3990, bed: [[3720, -90], [3745, 60], [3790, 150], [3880, 198], [4020, 222], [4180, 232], [4240, 229], [4272, 212], [4290, 170], [4298, 100], [4302, 0], [4304, -90]] }
 //
@@ -542,7 +543,7 @@ export const HAGGY_ZONE = { x1: STAKES.backX + HAGGY_ZONE_PAST, x2: DEPTHS_END, 
 // one in the chamber on the long shelf and the crest left of the pool
 // (POCKET_POOL) — not into the water —, always
 // that many there: knocked down off it, more come up its tunnel from out
-// of the world (by the bank, every `every` s: cave-burrow.js `tunnel`,
+// of the world (up in the crest, every `every` s: cave-burrow.js `tunnel`,
 // cave-eco.js) whenever fewer than its count are about in it. None lives
 // in the depths: the woodlice there are only those the hero brings down
 // from the corridor (rolled down the shaft, they keep to no pen). The

@@ -1246,6 +1246,15 @@ const LOG_SNAP_BELOW = LOG_H + 24
 //
 const LOG_SNAP_EMBED = 1
 //
+// The camera stands this much lower on the hero than his own height at rest
+// (more of the ground shows under him): the burrows, which lie under the
+// ground line, then fit a low screen, a phone held on its side, whole. As he
+// climbs, the camera gives the drop back (it starts rising that much sooner),
+// so up on the branches it shows what it always did: the branch with him and
+// the ground with the centipede under it.
+//
+const CAMERA_REST_DROP = 60
+//
 // Wood logs sit 2 px above the collision top so the hero is not buried in the plank.
 //
 const WOOD_LOG_SNAP_EMBED = LOG_SNAP_EMBED - 2
@@ -1625,8 +1634,8 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       playH: GAME_H,
       filmPassLeft: EDGE_EARTH_W - EDGE_EARTH_CAM_SPARE,
       rest: {
-        restY: HERO_FLOOR_Y - SURFACE_DETECT_Y + LOG_SNAP_EMBED,
-        riseY: branchPlatBundle.startBranch.y - SURFACE_DETECT_Y + LOG_SNAP_EMBED
+        restY: HERO_FLOOR_Y - SURFACE_DETECT_Y + LOG_SNAP_EMBED + CAMERA_REST_DROP,
+        riseY: branchPlatBundle.startBranch.y - SURFACE_DETECT_Y + LOG_SNAP_EMBED + CAMERA_REST_DROP
       },
       groundY: FLOOR_Y
     })

@@ -2955,6 +2955,13 @@ function layFalling(inst) {
   bodyMiddle(inst)
   inst.x = inst.xs[SPINE - 1]
   inst.y = inst.ys[SPINE - 1]
+  //
+  // Kept as drawn: up again, its walking body is eased on (settle) from how
+  // it lay, not from how it was drawn before the fall — eased from there,
+  // it flashed back that way, folded, for a frame.
+  //
+  keepDrawn(inst)
+  inst.drawn = true
 }
 //
 // Its ends lifted `bow` px off its middle (by the square of how far out

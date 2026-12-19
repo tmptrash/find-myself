@@ -186,8 +186,7 @@ function buildPainterColors(c) {
     fern: { contour: c.contour, stem: c.fernDark, dark: c.fernDark, mid: c.fernMid, light: c.fernLight },
     hill: {
       contour: c.contour, stoneDark: c.stoneDark, stone: c.stone, stoneLight: c.stoneLight,
-      deep: c.mossDeep, shadow: c.mossShadow, mid: c.mossMid, light: c.mossLight, glint: c.mossGlint,
-      soilTop: c.slopeSoilTop, soil: c.slopeSoil, soilDeep: c.slopeSoilDeep, soilLight: c.slopeSoilLight
+      deep: c.mossDeep, shadow: c.mossShadow, mid: c.mossMid, light: c.mossLight, glint: c.mossGlint
     },
     rim: {
       soil: c.rimSoil, earth: c.rimEarth, moss: c.rimMoss, mossLight: c.rimMossLight,

@@ -40,11 +40,6 @@ export const GAME_CANVASES = `canvas:not(.${LOADER_CANVAS_CLASS})`
 //
 const LOADER_EYE_REVISION = 21
 //
-// Panel chrome over CRT snow: near-opaque plate so the eye never drowns.
-//
-const LOADER_PANEL_BG_OVER_CRT = 'rgba(14, 20, 26, 0.97)'
-const LOADER_PANEL_SHADOW_OVER_CRT = '0 0 0 1px rgba(216, 228, 236, 0.18), 0 10px 60px rgba(0, 0, 0, 0.95)'
-//
 // The eye's picture (Stage.viewOf: its units are CSS px at full size)
 // stands in a holder of its size. On a small screen the stalk-eye never
 // takes more than LOADER_MAX_VMIN of the screen's short side — a phone
@@ -73,10 +68,6 @@ const STALL_SWAY = { deg: 1.2, sec: 2.8, after: 150 }
 const STALL_SWAY_NAME = 'loader-stall-sway'
 const STALL_SWAY_CLASS = 'loader-stall'
 const STALL_SWAY_STYLE_ID = 'loader-stall-style'
-//
-// Optional owner of the hide sequence (CRT intro keeps snow running after the bar finishes).
-//
-let loaderHideHandler = null
 
 export const DEFAULT_GPU_YIELD_FRAMES = 2
 //
@@ -118,9 +109,7 @@ let followTimer = null
 const LOADER_FINISH_HOLD_SEC = 0.15
 const LOADER_FINISH_TIMEOUT_SEC = 2
 const LOADER_Z_DEFAULT = '9999'
-const LOADER_Z_OVER_CRT = '10001'
 const LOADER_BG_OPAQUE = '#000000'
-const LOADER_BG_TRANSPARENT = 'transparent'
 //
 // A level's loader stands on its menu backdrop, still, a little darkened
 // and softened (setLevelBackdrop: the menu's last frame of it): kept at
@@ -307,20 +296,8 @@ function ensureLoaderStructure() {
   loaderEl.appendChild(buildLoaderPanel())
 }
 /**
- * Lets a caller take over hideLoader() (e.g. CRT snow outro). The handler
- * receives `finish`, which performs the normal hide.
- * @param {Function|null} handler
- */
-export function setLoaderHideHandler(handler) {
-  loaderHideHandler = handler
-}
-/**
  * Shows the full-screen loader and takes the mouse cursor away until it hides.
  * @param {Object} [opts]
- * @param {boolean} [opts.transparentBackdrop] - Let a CRT/snow layer show through
- * @param {boolean} [opts.elevatedZ] - Draw above the TV intro canvas
- * @param {string[]} [opts.keepCanvasIds] - Do not hide these canvases (TV overlay)
- * @param {boolean} [opts.preserveBar] - Keep current stalk length (re-show only)
  * @param {boolean} [opts.fromBackdrop] - Come in over the frame the level's backdrop was just taken from (see BACKDROP_EASE_SEC)
  */
 export function showLoader(opts = {}) {
@@ -337,18 +314,16 @@ export function showLoader(opts = {}) {
   progressAt = performance.now()
   watchStalls()
   loaderHideToken++
-  orderStage('restart', continuing || opts.preserveBar === true)
+  orderStage('restart', continuing)
   loaderEl.style.display = 'flex'
-  loaderEl.style.background = opts.transparentBackdrop ? LOADER_BG_TRANSPARENT : opaqueBackground()
-  loaderEl.style.zIndex = opts.elevatedZ ? LOADER_Z_OVER_CRT : LOADER_Z_DEFAULT
-  setLoaderPanelOverCrt(opts.transparentBackdrop === true)
+  loaderEl.style.background = opaqueBackground()
+  loaderEl.style.zIndex = LOADER_Z_DEFAULT
   fitEye()
   drawLoaderEye(0)
   startLoaderBarAnimation()
   opts.fromBackdrop && sharp && easeInOverSharp(loaderEl)
-  const keepIds = opts.keepCanvasIds ?? []
   document.querySelectorAll(GAME_CANVASES).forEach(canvas => {
-    keepIds.includes(canvas.id) || (canvas.style.visibility = 'hidden')
+    canvas.style.visibility = 'hidden'
   })
   loaderToggleListener?.(true)
 }
@@ -362,7 +337,8 @@ export function onLoaderToggle(listener) {
   loaderToggleListener = listener
 }
 /**
- * Opaque loader backdrop again after the CRT intro canvas is removed.
+ * Opaque loader backdrop again once the loader is done, so a later bare
+ * re-show (the fatal error) does not inherit a level's backdrop.
  */
 function restoreLoaderDefaultBackdrop() {
   const loaderEl = document.getElementById('loader')
@@ -384,12 +360,6 @@ export function isLoaderVisible() {
  */
 export function hideLoader() {
   if (loaderHeld) return
-  if (loaderHideHandler) {
-    const handler = loaderHideHandler
-    loaderHideHandler = null
-    handler()
-    return
-  }
   if (!isLoaderVisible()) {
     finishHideLoader()
     return
@@ -510,7 +480,6 @@ function finishHideLoader() {
   setLoaderBarCreepBoost(false)
   const loaderEl = document.getElementById('loader')
   if (!loaderEl) return
-  setLoaderPanelOverCrt(false)
   leaveBackdrop = null
   restoreLoaderDefaultBackdrop()
   loaderEl.style.display === 'flex' && (lastLoad = performance.now() - loadFrom)
@@ -526,7 +495,7 @@ function finishHideLoader() {
   once.forEach(fn => fn())
 }
 //
-// Stalk-eye only; the panel turns into a plate over CRT snow.
+// Stalk-eye only.
 //
 function buildLoaderPanel() {
   const panel = document.createElement('div')
@@ -703,17 +672,6 @@ function drawLoaderEye(dt) {
   if (workerOn || !eyeSize) return
   Stage.onDraw(stage, mainCtx, eyeSize.scale, dt)
 }
-//
-// Over CRT snow the panel turns into a solid plate so the caption and the eye
-// never drown in the static.
-//
-function setLoaderPanelOverCrt(overCrt) {
-  const panel = document.getElementById(LOADER_PANEL_ID)
-  if (!panel) return
-  panel.style.background = overCrt ? LOADER_PANEL_BG_OVER_CRT : 'transparent'
-  panel.style.boxShadow = overCrt ? LOADER_PANEL_SHADOW_OVER_CRT : 'none'
-}
-
 //
 // The loader's frames while it shows: the worker's own (told to run as
 // soon as it has the stage) and, till it draws the eye, one rAF loop of

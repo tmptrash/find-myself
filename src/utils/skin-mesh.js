@@ -10,9 +10,7 @@ import { vecLen } from './helper.js'
 // always from the rest pose, so nothing drifts. A pose is given by where
 // the joints stand (a chain led by its head); a bone may stand shorter or
 // longer than at rest, and what it carries is squeezed or stretched along
-// it (a body turning away from the eye). Attachments (fins,
-// whiskers) are soft regions of the picture turned about their anchor in
-// the rest pose before skinning, so they swing and still follow the body.
+// it (a body turning away from the eye).
 //
 // Why on the CPU: the meshes are small (a few hundred vertices) and Kaplay
 // sends a textured polygon's vertices to the GPU on every draw anyway
@@ -31,8 +29,8 @@ const STRETCH_MIN = 0.05
 const STRETCH_MAX = 1.6
 const TRI = 3
 //
-// A point being skinned, kept in one numeric buffer (its X and Y as swung
-// by the attachments, the bones' blend of it): fractions kept in an
+// A point being skinned, kept in one numeric buffer (its rest X and Y, the
+// bones' blend of it): fractions kept in an
 // object's fields or handed to a closure are boxed by V8 on every write,
 // and this runs for every vertex of every mesh each frame.
 //
@@ -53,7 +51,6 @@ const SKIN = new Float64Array(4)
  * @param {Array<{x: number, y: number}>} cfg.joints - Rest spine joints on the picture (px), head first
  * @param {number} cfg.anchor - The joint the pose is placed by
  * @param {number} cfg.blend - Width of the eased blend across a joint (share of a bone)
- * @param {Array<Object>} [cfg.attachments] - Soft regions: { anchor: {x, y}, center: {x, y}, rx, ry } (picture px)
  * @returns {Object} Mesh instance
  */
 export function create(cfg) {
@@ -71,7 +68,6 @@ export function create(cfg) {
     bones,
     blend: cfg.blend,
     origin,
-    attachments: (cfg.attachments ?? []).map(a => ({ anchor: toLocal(origin, scale, a.anchor), center: toLocal(origin, scale, a.center), rx: a.rx * scale, ry: a.ry * scale })),
     rest: [],
     bind: [],
     uv: [],
@@ -83,7 +79,6 @@ export function create(cfg) {
       cos: bones.map(b => Math.cos(b.angle)),
       sin: bones.map(b => Math.sin(b.angle)),
       stretch: bones.map(() => 1),
-      swing: [],
       x: 0,
       y: 0,
       mirrored: false,
@@ -93,7 +88,6 @@ export function create(cfg) {
     quadUv: null,
     quadKey: null
   }
-  inst.pose.swing = inst.attachments.map(() => 0)
   for (let r = 0; r <= rows; r++) {
     for (let c = 0; c <= cols; c++) {
       const u = c / cols
@@ -118,21 +112,18 @@ export function create(cfg) {
  * Sets the pose from where the joints stand (world, head first — a chain
  * led by its head, say): each bone turned to point from its joint to the
  * next and stretched (or shortened: a body seen turning away) to their
- * distance; each attachment swung by `swing[i]` (rad); facing as painted
- * or mirrored; its picture across the spine scaled by `roll` (1 as
+ * distance; facing as painted or mirrored; its picture across the spine scaled by `roll` (1 as
  * painted, 0 seen edge-on, -1 the other side: a body rolling over about
  * its spine — the same as mirrored at -1).
  * @param {Object} inst - Mesh instance
  * @param {Object} pose
  * @param {Array<{x: number, y: number}>} pose.joints - World joints, as many as the rest spine's
- * @param {Array<number>} [pose.swing] - Per attachment (rad)
  * @param {boolean} pose.mirrored - Facing the other way than painted
  * @param {number} [pose.roll=1] - Across-the-spine scale (-1..1)
  */
 export function setJoints(inst, pose) {
   const p = inst.pose
   const a = pose.joints[inst.anchor]
-  pose.swing && pose.swing.forEach((s, i) => { p.swing[i] = s })
   p.x = a.x
   p.y = a.y
   p.mirrored = pose.mirrored
@@ -206,7 +197,7 @@ function boneBetween(a, b) {
 //
 // A rest point's binding: the bone nearest it on the rest spine (and how
 // far along it), eased into the neighbouring bone within `blend` of a
-// joint; its weights in each attachment's soft region.
+// joint.
 //
 function bindOf(inst, p) {
   let best = 0
@@ -238,12 +229,7 @@ function bindOf(inst, p) {
     b1 = best + 1
     w1 = ease(HALF - (1 - bestT) / inst.blend)
   }
-  const soft = inst.attachments.map(a => {
-    const ex = (p.x - a.center.x) / a.rx
-    const ey = (p.y - a.center.y) / a.ry
-    return 1 - ease(Math.max(0, Math.min(1, (vecLen(ex, ey) - HALF) * 2)))
-  })
-  return { b0, b1, w0: 1 - w1, w1, soft }
+  return { b0, b1, w0: 1 - w1, w1 }
 }
 //
 // The triangles wholly on a cut's kept side (or wholly where a cut
@@ -268,28 +254,14 @@ function ease(u) {
   return u * u * (3 - 2 * u)
 }
 //
-// Skins a rest point: swung by its attachments about their anchors, then
-// each of its two bones' rest-to-pose transforms (turned about the bone's
-// first joint, moved to where that joint stands) blended by weight;
-// placed in the world.
+// Skins a rest point: each of its two bones' rest-to-pose transforms (turned
+// about the bone's first joint, moved to where that joint stands) blended
+// by weight; placed in the world.
 //
 function skinInto(inst, rest, bind, out) {
-  const attachments = inst.attachments
   const p = inst.pose
   SKIN[AT_X] = rest.x
   SKIN[AT_Y] = rest.y
-  for (let i = 0; i < attachments.length; i++) {
-    const w = bind.soft[i]
-    if (w <= 0) continue
-    const anchor = attachments[i].anchor
-    const ang = p.swing[i] * w
-    const c = Math.cos(ang)
-    const s = Math.sin(ang)
-    const dx = SKIN[AT_X] - anchor.x
-    const dy = SKIN[AT_Y] - anchor.y
-    SKIN[AT_X] = anchor.x + dx * c - dy * s
-    SKIN[AT_Y] = anchor.y + dx * s + dy * c
-  }
   SKIN[SUM_X] = 0
   SKIN[SUM_Y] = 0
   addBone(inst, bind, false)

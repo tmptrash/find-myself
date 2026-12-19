@@ -1,8 +1,8 @@
 //
 // Pure Canvas2D drawing primitives for procedurally-generated rocks
 // (irregular quadratic-Bezier silhouettes with vertical gradient body,
-// scattered mottling blotches, crack lines, sheen highlight, contact
-// shadow and outline stroke) for the ready/menu background generator.
+// scattered mottling blotches, crack lines and a sheen highlight) for the
+// buried rocks of the forest's earth band.
 //
 const VERT_COUNT_MIN = 14
 const VERT_COUNT_RANGE = 9
@@ -15,11 +15,7 @@ const VERT_FLATTEN_Y = 0.62
 const BLOTCH_COUNT_MIN = 6
 const BLOTCH_COUNT_RANGE = 6
 const CRACK_COUNT_RANGE = 3
-const OUTLINE_ALPHA = 0.55
-const OUTLINE_WIDTH = 1.4
 const SHEEN_ALPHA = 0.12
-const SHADOW_GROUND_ALPHA = 0.28
-const SHADOW_CONTACT_ALPHA = 0.22
 
 /**
  * Generates an irregular polygon (vertices around an ellipse with random
@@ -47,11 +43,12 @@ export function buildRockVertices(radius) {
 }
 
 /**
- * Draws a single rock onto a 2D canvas context centered at `(cx, cy)`.
- * The shape, palette and texture details are caller-supplied so the
- * same drawing pipeline can be reused across sprites (where the canvas
- * is just-big-enough) and the big background composite (where rocks
- * are drawn into a shared canvas at world coordinates).
+ * Draws a single buried rock onto a 2D canvas context centered at
+ * `(cx, cy)`: gradient body, mottle, cracks and sheen, with no outline and
+ * no shadow (a rock inside the earth rests in it and casts none). The shape
+ * and palette are caller-supplied so the same drawing pipeline can serve
+ * the big background composite (rocks drawn into a shared canvas at world
+ * coordinates).
  *
  * @param {CanvasRenderingContext2D} ctx
  * @param {Object} opts
@@ -62,10 +59,9 @@ export function buildRockVertices(radius) {
  * @param {{ fillR: number, fillG: number, fillB: number,
  *           lightR: number, lightG: number, lightB: number,
  *           darkR: number, darkG: number, darkB: number }} opts.palette
- * @param {boolean} [opts.skipTexture=false] - Skip white/black mottle, cracks and sheen
  */
 export function drawRockToCanvas(ctx, opts) {
-  const { cx, cy, radius, verts, palette, skipOutline = false, skipShadow = false, skipTexture = false, flatFill = false, outlineAlpha = OUTLINE_ALPHA, outlineWidth = OUTLINE_WIDTH, outlineColor = null } = opts
+  const { cx, cy, radius, verts, palette } = opts
   const { fillR, fillG, fillB, lightR, lightG, lightB, darkR, darkG, darkB } = palette
   //
   // Quadratic-Bezier outline: each segment uses the current vertex as the
@@ -86,91 +82,55 @@ export function drawRockToCanvas(ctx, opts) {
     ctx.closePath()
   }
   //
-  // Soft drop shadow underneath the rock — flat ellipse on the ground
-  // line, slightly wider than the rock to suggest ambient occlusion.
-  // Buried rocks (skipShadow) rest inside the earth and cast none.
+  // Body fill: vertical gradient, then mottling clipped to the silhouette.
   //
-  if (!flatFill && !skipShadow) {
-    ctx.fillStyle = `rgba(0, 0, 0, ${SHADOW_GROUND_ALPHA})`
+  const grad = ctx.createLinearGradient(0, cy - radius * 0.7, 0, cy + radius * 0.7)
+  grad.addColorStop(0, `rgb(${lightR}, ${lightG}, ${lightB})`)
+  grad.addColorStop(0.55, `rgb(${fillR}, ${fillG}, ${fillB})`)
+  grad.addColorStop(1, `rgb(${darkR}, ${darkG}, ${darkB})`)
+  ctx.fillStyle = grad
+  traceOutline()
+  ctx.fill()
+  ctx.save()
+  traceOutline()
+  ctx.clip()
+  const blotchCount = BLOTCH_COUNT_MIN + Math.floor(Math.random() * BLOTCH_COUNT_RANGE)
+  for (let b = 0; b < blotchCount; b++) {
+    const bx = cx + (Math.random() - 0.5) * radius * 1.4
+    const by = cy + (Math.random() - 0.5) * radius * 0.9
+    const br = radius * (0.08 + Math.random() * 0.18)
+    const lighter = Math.random() < 0.5
+    const a = 0.06 + Math.random() * 0.08
+    ctx.fillStyle = lighter
+      ? `rgba(255, 255, 255, ${a})`
+      : `rgba(0, 0, 0, ${a + 0.02})`
     ctx.beginPath()
-    ctx.ellipse(cx, cy + radius * 0.42, radius * 1.0, radius * 0.18, 0, 0, Math.PI * 2)
-    ctx.closePath()
+    ctx.ellipse(bx, by, br, br * (0.6 + Math.random() * 0.4), Math.random() * Math.PI, 0, Math.PI * 2)
     ctx.fill()
   }
-  //
-  // Body fill: flat single tone for gray-world decor, otherwise gradient +
-  // mottling for shaded rocks.
-  //
-  if (flatFill) {
-    ctx.fillStyle = `rgb(${fillR}, ${fillG}, ${fillB})`
-    traceOutline()
-    ctx.fill()
-  } else {
-    const grad = ctx.createLinearGradient(0, cy - radius * 0.7, 0, cy + radius * 0.7)
-    grad.addColorStop(0, `rgb(${lightR}, ${lightG}, ${lightB})`)
-    grad.addColorStop(0.55, `rgb(${fillR}, ${fillG}, ${fillB})`)
-    grad.addColorStop(1, `rgb(${darkR}, ${darkG}, ${darkB})`)
-    ctx.fillStyle = grad
-    traceOutline()
-    ctx.fill()
-    //
-    // Palette-locked callers skip the white/black mottle, cracks and sheen.
-    //
-    if (!skipTexture) {
-      ctx.save()
-      traceOutline()
-      ctx.clip()
-      const blotchCount = BLOTCH_COUNT_MIN + Math.floor(Math.random() * BLOTCH_COUNT_RANGE)
-      for (let b = 0; b < blotchCount; b++) {
-        const bx = cx + (Math.random() - 0.5) * radius * 1.4
-        const by = cy + (Math.random() - 0.5) * radius * 0.9
-        const br = radius * (0.08 + Math.random() * 0.18)
-        const lighter = Math.random() < 0.5
-        const a = 0.06 + Math.random() * 0.08
-        ctx.fillStyle = lighter
-          ? `rgba(255, 255, 255, ${a})`
-          : `rgba(0, 0, 0, ${a + 0.02})`
-        ctx.beginPath()
-        ctx.ellipse(bx, by, br, br * (0.6 + Math.random() * 0.4), Math.random() * Math.PI, 0, Math.PI * 2)
-        ctx.fill()
-      }
-      const crackCount = 1 + Math.floor(Math.random() * CRACK_COUNT_RANGE)
-      for (let c = 0; c < crackCount; c++) {
-        const startA = Math.random() * Math.PI * 2
-        const startR = radius * (0.1 + Math.random() * 0.5)
-        let cxp = cx + Math.cos(startA) * startR
-        let cyp = cy + Math.sin(startA) * startR * 0.5
-        ctx.strokeStyle = `rgba(0, 0, 0, ${0.18 + Math.random() * 0.18})`
-        ctx.lineWidth = 0.8 + Math.random() * 0.7
-        ctx.beginPath()
-        ctx.moveTo(cxp, cyp)
-        const segs = 2 + Math.floor(Math.random() * 3)
-        let ang = Math.random() * Math.PI * 2
-        for (let s = 0; s < segs; s++) {
-          ang += (Math.random() - 0.5) * 1.2
-          cxp += Math.cos(ang) * radius * (0.18 + Math.random() * 0.18)
-          cyp += Math.sin(ang) * radius * 0.12
-          ctx.lineTo(cxp, cyp)
-        }
-        ctx.stroke()
-      }
-      ctx.restore()
-      ctx.fillStyle = `rgba(255, 255, 255, ${SHEEN_ALPHA})`
-      ctx.beginPath()
-      ctx.ellipse(cx - radius * 0.32, cy - radius * 0.28, radius * 0.55, radius * 0.18, -0.45, 0, Math.PI * 2)
-      ctx.fill()
-      if (!skipShadow) {
-        ctx.fillStyle = `rgba(0, 0, 0, ${SHADOW_CONTACT_ALPHA})`
-        ctx.beginPath()
-        ctx.ellipse(cx, cy + radius * 0.34, radius * 0.78, radius * 0.18, 0, 0, Math.PI)
-        ctx.fill()
-      }
+  const crackCount = 1 + Math.floor(Math.random() * CRACK_COUNT_RANGE)
+  for (let c = 0; c < crackCount; c++) {
+    const startA = Math.random() * Math.PI * 2
+    const startR = radius * (0.1 + Math.random() * 0.5)
+    let cxp = cx + Math.cos(startA) * startR
+    let cyp = cy + Math.sin(startA) * startR * 0.5
+    ctx.strokeStyle = `rgba(0, 0, 0, ${0.18 + Math.random() * 0.18})`
+    ctx.lineWidth = 0.8 + Math.random() * 0.7
+    ctx.beginPath()
+    ctx.moveTo(cxp, cyp)
+    const segs = 2 + Math.floor(Math.random() * 3)
+    let ang = Math.random() * Math.PI * 2
+    for (let s = 0; s < segs; s++) {
+      ang += (Math.random() - 0.5) * 1.2
+      cxp += Math.cos(ang) * radius * (0.18 + Math.random() * 0.18)
+      cyp += Math.sin(ang) * radius * 0.12
+      ctx.lineTo(cxp, cyp)
     }
-  }
-  if (!skipOutline) {
-    ctx.strokeStyle = outlineColor ?? `rgba(0, 0, 0, ${outlineAlpha})`
-    ctx.lineWidth = outlineWidth
-    traceOutline()
     ctx.stroke()
   }
+  ctx.restore()
+  ctx.fillStyle = `rgba(255, 255, 255, ${SHEEN_ALPHA})`
+  ctx.beginPath()
+  ctx.ellipse(cx - radius * 0.32, cy - radius * 0.28, radius * 0.55, radius * 0.18, -0.45, 0, Math.PI * 2)
+  ctx.fill()
 }

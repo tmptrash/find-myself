@@ -36,11 +36,10 @@ document.body.style.backgroundColor = '#000000'
 //
 fitPageSize()
 //
-// Vite HMR re-runs this module but must not reboot into "ready" or replay TV snow.
+// Vite HMR re-runs this module but must not reboot into "ready".
 //
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {
-    BootLoader.setLoaderHideHandler(null)
     BootLoader.hideLoader()
     disposeActiveEngineForHotReload()
   })

@@ -600,7 +600,7 @@ function renderSpec(ctx, spec, tones) {
   }
   spec.rocks.forEach(rock => {
     paintUndergroundDecorAtDepth(ctx, layout, rock.y, false, () => {
-      drawRockToCanvas(ctx, { cx: rock.x, cy: rock.y, radius: rock.radius, verts: rock.verts, palette: rockPalette, skipOutline: true, skipShadow: true })
+      drawRockToCanvas(ctx, { cx: rock.x, cy: rock.y, radius: rock.radius, verts: rock.verts, palette: rockPalette })
     })
   })
   //

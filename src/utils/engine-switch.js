@@ -59,7 +59,7 @@ export function setActiveEngine(k, mode) {
 
 /**
  * Stops native loop audio and tears down the live Kaplay instance (Vite HMR
- * dispose — avoids a second boot stacking ready TV hiss over the old scene).
+ * dispose — avoids a second boot stacking the ready scene's sound over the old one).
  */
 export function disposeActiveEngineForHotReload() {
   runEngineTeardown()

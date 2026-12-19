@@ -222,7 +222,7 @@ export function climbRunsOf(m) {
 
 /**
  * The crawl runs round a mask's solids (traced once per mask).
- * @param {Object} m - Mask (maskFromCanvas, or the level's)
+ * @param {Object} m - Mask (the level's)
  * @returns {Array<Object>} Crawl runs, as crawlRuns()
  */
 export function crawlRunsOf(m) {

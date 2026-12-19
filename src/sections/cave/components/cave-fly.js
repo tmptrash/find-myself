@@ -249,7 +249,6 @@ export const OVER = { NONE: 0, HERO: 1, FRONT: 2 }
  * @param {number} cfg.top - World Y it keeps under
  * @param {{x1: number, y1: number, x2: number, y2: number}} [cfg.zone] - The rect it keeps within (none: anywhere)
  * @param {boolean} [cfg.swarm=false] - One of a swarm (see SWARM_HOVER)
- * @param {{mask: Object, x1: number, y1: number, x2: number, y2: number}} [cfg.world] - A world of its own instead of the level's (the menu's panel): its soil (a Surface mask) and the rect it keeps within; no water in it
  * @returns {Object} Fly inst
  */
 export function create(cfg) {
@@ -274,8 +273,7 @@ export function create(cfg) {
     k: cfg.k,
     parts: cfg.parts,
     home: { x: cfg.x, y: cfg.y },
-    runs: cfg.world ? Surface.crawlRunsOf(cfg.world.mask) : Surface.crawlRuns(),
-    world: cfg.world ?? null,
+    runs: Surface.crawlRuns(),
     perches: cfg.perches,
     mode: MODE.FLY,
     dart: false,
@@ -611,26 +609,20 @@ function clearWay(inst, x, y) {
 }
 //
 // Open air `pad` px clear of the soil, and no water: not the lake's, nor
-// the pool's or POOL_PAD px over it — within its zone, if it has one; in a
-// world of its own (cfg.world), clear of its soil and `pad` px inside its
-// rect.
+// the pool's or POOL_PAD px over it — within its zone, if it has one.
 //
 function isAir(inst, x, y, pad) {
-  const w = inst.world
-  if (!w) return inZone(inst, x, y, pad) && Surface.isOpenAir(x, y, pad) && !Layout.isInLake(x, y) && !Layout.isInPool(x, y, POOL_PAD)
-  if (x - pad < w.x1 || x + pad > w.x2 || y - pad < w.y1 || y + pad > w.y2) return false
-  const m = w.mask
-  return !Surface.isSoilIn(m, x, y) && !Surface.isSoilIn(m, x - pad, y) && !Surface.isSoilIn(m, x + pad, y) && !Surface.isSoilIn(m, x, y - pad) && !Surface.isSoilIn(m, x, y + pad)
+  return inZone(inst, x, y, pad) && Surface.isOpenAir(x, y, pad) && !Layout.isInLake(x, y) && !Layout.isInPool(x, y, POOL_PAD)
 }
 function inZone(inst, x, y, pad) {
   const z = inst.zone
   return !z || (x - pad >= z.x1 && x + pad <= z.x2 && y - pad >= z.y1 && y + pad <= z.y2)
 }
 //
-// Where a ray meets the soil of its world (null: within maxDist it does not).
+// Where a ray meets the soil (null: within maxDist it does not).
 //
 function ray(inst, x, y, dx, dy, maxDist) {
-  return inst.world ? Surface.raycastIn(inst.world.mask, x, y, dx, dy, maxDist) : Surface.raycast(x, y, dx, dy, maxDist)
+  return Surface.raycast(x, y, dx, dy, maxDist)
 }
 //
 // Whether a point lies in the hero's ellipse (onUpdate's body).
@@ -826,7 +818,7 @@ function landOn(inst, spots) {
     const ay = spot.y + spot.ny * LIFT * UNIT
     const px = spot.x + spot.nx * AIR_PAD * APPROACH
     const py = spot.y + spot.ny * AIR_PAD * APPROACH
-    if (spot.y < inst.top || !isAir(inst, spot.x + spot.nx * AIR_PAD, spot.y + spot.ny * AIR_PAD, AIR_PAD * HALF) || (!inst.world && Layout.isInLake(ax, ay)) || wary(inst, spot.x, spot.y) || !clearWay(inst, px, py)) continue
+    if (spot.y < inst.top || !isAir(inst, spot.x + spot.nx * AIR_PAD, spot.y + spot.ny * AIR_PAD, AIR_PAD * HALF) || Layout.isInLake(ax, ay) || wary(inst, spot.x, spot.y) || !clearWay(inst, px, py)) continue
     if (spot.soil && !ray(inst, px, py, -spot.nx, -spot.ny, AIR_PAD * (APPROACH + 1))) continue
     inst.mode = MODE.LAND
     inst.dart = true

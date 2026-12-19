@@ -451,7 +451,6 @@ export function create(config) {
     // When true with eyesClosed: closed eyes only while standing still;
     // running still uses the normal run cycle (celebration / calm idle look)
     //
-    eyesClosedIdleOnly: false,
     awakeOverride: false, // When true, idle vocalization is paused (hero forced awake)
     lookAtPos: null,
     isDying: false,
@@ -721,12 +720,9 @@ export function setAwakeOverride(inst, awake) {
  * shut eyes. Disabling resumes normal eye wander/tracking.
  * @param {Object} inst - Hero instance
  * @param {boolean} closed - True to close the eyes, false to reopen
- * @param {Object} [opts]
- * @param {boolean} [opts.idleOnly=false] - Close eyes only while idle (allow run)
  */
-export function setEyesClosed(inst, closed, opts = {}) {
+export function setEyesClosed(inst, closed) {
   inst.eyesClosed = !!closed
-  inst.eyesClosedIdleOnly = closed ? !!opts.idleOnly : false
   //
   // Drop the cached idle sprite name: run/jump frames swap the sprite
   // without touching the cache, so a stale match could skip re-applying the
@@ -1362,30 +1358,15 @@ function onUpdate(inst) {
     }
   }
   //
-  // Celebration / calm idleOnly: keys up on the ground ⇒ always leave the
-  // sideways run frame and return to idle (closed eyes when eyesClosed).
+  // Calm meditation: always hold the closed-eyes idle frame on the ground,
+  // even while walking on the calm platform (no run/side-view frames).
   //
-  if (inst.eyesClosedIdleOnly && inst.eyesClosed && isGrounded && !isMoving && !inst.isSquashing) {
+  if (inst.eyesClosed && isGrounded && inst.jumpPhase === 'none' && !inst.isSquashing) {
     inst.isRunning = false
     inst.wasJumping = false
-    inst.jumpPhase = 'none'
     updateIdleAnimation(inst)
     inst.character.flipX = inst.direction === -1
     return
-  }
-  //
-  // Calm meditation: always hold the closed-eyes idle frame on the ground,
-  // even while walking on the calm platform (no run/side-view frames).
-  // idleOnly (celebration): closed eyes only while standing still — run is OK.
-  //
-  if (inst.eyesClosed && isGrounded && inst.jumpPhase === 'none' && !inst.isSquashing) {
-    if (!inst.eyesClosedIdleOnly || !isMoving) {
-      inst.isRunning = false
-      inst.wasJumping = false
-      updateIdleAnimation(inst)
-      inst.character.flipX = inst.direction === -1
-      return
-    }
   }
 
   if (isMoving) {

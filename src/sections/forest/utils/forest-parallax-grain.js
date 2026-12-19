@@ -156,7 +156,7 @@ function applyContrastSaturationToContext(ctx, width, height, contrast, saturati
 // numbers well under 2^53: the same sums, the same grain), inline.
 //
 function applyFilmGrainToContext(ctx, width, height, cfg) {
-  const { strength, blockSize, seed, inkAlphaMin = GRAIN_ALPHA_MIN } = cfg
+  const { strength, blockSize, seed } = cfg
   if (!strength || strength <= 0) return
   const block = Math.max(1, blockSize | 0)
   const imageData = ctx.getImageData(0, 0, width, height)
@@ -164,7 +164,7 @@ function applyFilmGrainToContext(ctx, width, height, cfg) {
   for (let y = 0, i = 0; y < height; y++) {
     const row = seed + ((y / block) | 0) * HASH_Y
     for (let x = 0; x < width; x++, i += 4) {
-      if (px[i + 3] < inkAlphaMin) continue
+      if (px[i + 3] < GRAIN_ALPHA_MIN) continue
       const r = px[i]
       const g = px[i + 1]
       const b = px[i + 2]

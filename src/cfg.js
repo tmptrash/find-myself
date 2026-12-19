@@ -631,7 +631,6 @@ export const CFG = {
           fernDark: PALETTE.teal0,     // Back fronds (dark teal like the reference)
           fernMid: PALETTE.teal1,      // Front fronds
           fernLight: PALETTE.teal2,    // Lit leaflets
-          plume: PALETTE.green5,       // Light spike face
           mossDeep: PALETTE.teal0,     // Cool shadow under the moss
           mossShadow: PALETTE.green0,  // Moss shadow mass
           mossMid: PALETTE.green1,     // Moss base mass
@@ -641,10 +640,6 @@ export const CFG = {
           stone: PALETTE.sand1,        // Warm grey-brown boulders that make up the hill
           stoneLight: PALETTE.sand2,   // Boulder lit face (upper left)
           stoneDark: PALETTE.sand0,    // Boulder shadow face and gaps between stones
-          slopeSoilTop: PALETTE.rose1,   // Eroded reddish-brown soil just under the moss
-          slopeSoil: PALETTE.brown0,     // Main exposed soil of the slope
-          slopeSoilDeep: PALETTE.rose0,  // Darkest soil at the slope foot
-          slopeSoilLight: PALETTE.brown1, // Faint warm crumbs on the upper soil line
           rimSoil: PALETTE.brown0,     // Dark soil lip under the ground line
           rimEarth: PALETTE.brown1,    // Crumbly earth bumps on the lip
           rimMoss: PALETTE.green1,     // Moss patches along the ground line

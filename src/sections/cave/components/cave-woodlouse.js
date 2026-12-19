@@ -2019,10 +2019,13 @@ function inPen(inst, x) {
   return !inst.pen || (x >= inst.pen.x1 && x <= inst.pen.x2)
 }
 //
-// X brought into its pen.
+// X brought into its pen — but never farther than where the louse is itself:
+// out of its pen (rolled or flung out, or taken into one from afar) it is
+// only held from going farther off, and crawls in at its own pace (held to
+// the pen's end at once, it was set there in one frame).
 //
 function toPen(inst, x) {
-  return inst.pen ? Math.max(inst.pen.x1, Math.min(inst.pen.x2, x)) : x
+  return inst.pen ? Math.max(Math.min(inst.pen.x1, inst.x), Math.min(Math.max(inst.pen.x2, inst.x), x)) : x
 }
 //
 // X kept on its own side of the guarding stalk-eye (see BAR_KEEP).

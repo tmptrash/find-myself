@@ -166,9 +166,12 @@ export function tickMove(inst, dt, hero) {
     //
     // A rider on the stick must not cancel a lake flee — that used to swap in
     // slow patrol search, drop swimming, and let keepInside bounce off shore.
+    // The stick's own heading is left as it was: a flight that begins the
+    // other way is seen there by the stick (forest-horiz-fall-twig.js) and
+    // goes through its eased turn. Made the flight's heading here, the stick
+    // snapped across the head at once and threw the rider 90 px.
     //
     if (inst.state === 'flee') {
-      syncTwigRideDirFromPredator(inst)
       tickFlee(inst, dt)
       return
     }
@@ -597,7 +600,6 @@ function applyRideFacingLock(inst) {
   }
   if (inst.state === 'flee') {
     inst.holdFacing = false
-    syncTwigRideDirFromPredator(inst)
     return
   }
   if (twigs.rideTurnPending) {
@@ -607,11 +609,6 @@ function applyRideFacingLock(inst) {
   twigs.rideDir == null && (twigs.rideDir = inst.dir)
   inst.holdFacing = true
   inst.dir = twigs.rideDir
-}
-function syncTwigRideDirFromPredator(inst) {
-  const twigs = inst.levelInst?.shoreFallTwigs
-  if (!twigs) return
-  twigs.rideDir = inst.dir
 }
 
 function tickRideLockedMove(inst, dt) {

@@ -108,6 +108,14 @@ const JOLT_CRAWLER_BAND = 90
 const JOLT_MAX_STEP = 80
 const JOLT_COOLDOWN = 0.6
 const JOLT_MAX_DT = 0.05
+//
+// A segment is a bone of one length: swayed or knocked aside it leans, its
+// far joint coming down as far as it goes across (it used to stay a full
+// segment up, so a flung eye stretched its top segment by a third). No
+// segment leans further than SEGMENT_MAX_LEAN (the sine of its lean from
+// upright): a knock harder than that carries the joint no further across.
+//
+const SEGMENT_MAX_LEAN = 0.8
 const BUOY_BLINK_SEC = 0.32
 //
 // Hero landed on the eye cap — hold the lid closed briefly before reopening.
@@ -859,7 +867,7 @@ function randomBuoyBlinkGap() {
 }
 //
 // Vertical chain with a gentle horizontal sine wave — segments stay mostly
-// upright (stretched upward) instead of rotating like a pendulum.
+// upright instead of rotating like a pendulum.
 //
 /**
  * World position of the stalk-eye cap (top segment).
@@ -923,11 +931,14 @@ function buildBuoyChainPoints(buoy, time) {
   const basePhase = time * buoy.swaySpeed + buoy.seed
   const lag = buoy.swayLag
   const segLen = buoy.segmentLen
+  const maxAcross = segLen * SEGMENT_MAX_LEAN
   for (let i = 0; i < buoy.segmentCount; i++) {
     x += Math.sin(basePhase - i * lag) * scales[i]
-    y -= segLen
     const pt = points[i + 1]
-    pt.x = x + buoy.joltD[i] * (JOLT_GAIN_FOOT + (JOLT_GAIN_TIP - JOLT_GAIN_FOOT) * (i + 1) / buoy.segmentCount)
+    const wanted = x + buoy.joltD[i] * (JOLT_GAIN_FOOT + (JOLT_GAIN_TIP - JOLT_GAIN_FOOT) * (i + 1) / buoy.segmentCount)
+    const across = Math.max(-maxAcross, Math.min(maxAcross, wanted - points[i].x))
+    y -= Math.sqrt(segLen * segLen - across * across)
+    pt.x = points[i].x + across
     pt.y = y
   }
   return points

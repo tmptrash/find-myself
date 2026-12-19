@@ -11,7 +11,7 @@ import * as CanvasBackdrop from "../utils/canvas-backdrop.js"
 import { bindPointerActivate } from '../utils/pointer-activate.js'
 import * as NoMouse from '../utils/no-mouse.js'
 import { unloadSprite } from '../utils/sprite-unload.js'
-import { registerEngineTeardown } from '../utils/engine-teardown.js'
+import { registerEngineTeardown, unregisterEngineTeardown } from '../utils/engine-teardown.js'
 import { generateMenuBackgroundCanvas, recomputeMenuBgLayout, loadMenuBackgroundArt } from '../utils/menu-bg-generator.js'
 import { generateForestMenuBackdrop, forestMenuLayout, loadForestMenuBackdropArt } from '../sections/forest/utils/forest-menu-bg.js'
 import * as Clouds from '../sections/forest/utils/forest-clouds.js'
@@ -293,12 +293,11 @@ const MENU_HINT_SHADOW_OFFSET = 1.5
 const MENU_HINT_GRAIN_SEED = 4411
 //
 // Restart confirm dialog (Enter on a playable level): Restart clears that
-// level's saved state and starts it from its first lesson — only once it
-// is chosen: the board opens with Cancel highlighted, so a second Enter
-// (or Space) just closes it and nothing saved is lost. Each level's
-// says so under its question in small letters (MENU_RESTART_NOTE: its own
-// level named); the cave's hangs on two of the cave's roots gone through
-// it (cave-dialog-root.js).
+// level's saved state and starts it from its first lesson. The board opens
+// with Restart highlighted (a second Enter or Space restarts). Each
+// level's says what is lost under its question in small letters
+// (MENU_RESTART_NOTE: its own level named); the cave's hangs on two of the
+// cave's roots gone through it (cave-dialog-root.js).
 //
 const MENU_RESTART_QUESTION = 'Restart current level?'
 const MENU_RESTART_NOTE = {
@@ -389,7 +388,6 @@ export function sceneMenu(k) {
     Sound.startAudioContext(sound)
     const music = startMenuMusic(k)
     const caveSound = startMenuCaveSound(sound)
-    registerEngineTeardown(() => stopMenuLoops(music, sound, caveSound))
     loadMenuAssets(k)
     const layout = computeMenuLayout(k)
     const frame = MenuFrame.create({ k, x: layout.frameX, y: layout.frameY, h: layout.frameH })
@@ -431,6 +429,7 @@ export function sceneMenu(k) {
       isLeavingScene: false,
       snap: null,
       keeper: null,
+      teardown: null,
       entered: false,
       sceneReady: false,
       bgOpacity: { [BACKDROP_FOREST]: 0, [BACKDROP_CAVE]: 0, [BACKDROP_NIGHT]: 0, [BACKDROP_MYSTERY]: 0 },
@@ -494,6 +493,12 @@ export function sceneMenu(k) {
     //
     k.wait(MENU_BAKE_INPUTS_HOLD, CaveScene.releaseBakeInputs)
     k.onSceneLeave(() => onMenuLeave(inst))
+    //
+    // The engine torn down under the menu (a window resized, a phone
+    // turned) leaves no scene: what the menu holds outside it goes here.
+    //
+    inst.teardown = () => onMenuEngineGone(inst)
+    registerEngineTeardown(inst.teardown)
   })
 }
 
@@ -866,6 +871,7 @@ function endHeardMenu() {
   BootLoader.setHideWatcher(null)
   stopMenuLoops(inst.music, inst.sound, inst.caveSound)
   inst.keeper.exists() && inst.keeper.destroy()
+  unregisterEngineTeardown(inst.teardown)
 }
 //
 // True for the second hearing of one key press (see MENU_KEY_REPEAT_GUARD).
@@ -880,7 +886,9 @@ function isRepeatedKeyPress(inst, key) {
 //
 // "Yes" in the restart dialog: the selected level's saved state is cleared
 // (its completed mark stays) and it starts from its first lesson. Every
-// level after it is forgotten whole, so it is a "?" again until reached.
+// level after it is forgotten whole, so it is a "?" again until reached —
+// a level, not a cell with none yet (no section: saving under no name
+// threw, and "Restart" ended on the engine's error screen).
 //
 function restartLevel(inst) {
   const level = inst.levels[inst.selected]
@@ -891,7 +899,7 @@ function restartLevel(inst) {
   //
   level.section === 'forest' && (fresh.flowerSeen = true)
   set(level.section, fresh)
-  inst.levels.slice(level.index + 1).forEach(later => set(later.section, { completed: false }))
+  inst.levels.slice(level.index + 1).filter(later => later.section).forEach(later => set(later.section, { completed: false }))
   set('lastLesson', level.firstLesson)
   leaveForLevel(inst, level.section, level.firstLesson)
 }
@@ -1144,10 +1152,11 @@ function drawForestPieces(k, pieces, opacity) {
 }
 //
 // The chosen cell's backdrop out of focus (and that of the one just left,
-// coming back): the backdrop as it stands now — its pictures and its veil
-// — drawn again into the soft layer within the cell's box, then laid back
-// blurred and dimmed through the cell's mask (the frame, drawn over it,
-// hides the rest of the mask). None in the frame taken for the loader.
+// coming back): what the frame has drawn of it so far within the cell's
+// box — its pictures, what lives in it, its veil — taken into the soft
+// layer, then laid back blurred and dimmed through the cell's mask (the
+// frame, drawn over it, hides the rest of the mask). None in the frame
+// taken for the loader.
 //
 function drawCells(inst) {
   if (inst.isLeavingScene) return
@@ -1156,7 +1165,7 @@ function drawCells(inst) {
     if (inst.levels[i].focus <= MENU_FADE_EPS) continue
     cell.i = i
     cell.focus = inst.levels[i].focus
-    SoftLayer.render(k, MenuFrame.maskBox(frame, i, cell.rect), inst.cellDraws.backdrop)
+    SoftLayer.capture(k, MenuFrame.maskBox(frame, i, cell.rect))
     k.drawMasked(inst.cellDraws.soft, inst.cellDraws.mask)
   }
 }
@@ -1166,14 +1175,9 @@ function drawCells(inst) {
 //
 function createCellDraws(inst) {
   return {
-    backdrop: () => drawCellBackdrop(inst),
     soft: () => SoftLayer.onDraw(inst.k, MENU_CELL_BLUR * inst.cell.focus, OPAQUE - (OPAQUE - MENU_CELL_SHADE) * inst.cell.focus),
     mask: () => MenuFrame.onDrawMask(inst.frame, inst.cell.i)
   }
-}
-function drawCellBackdrop(inst) {
-  drawBackdrops(inst)
-  drawBackdropVeil(inst)
 }
 //
 // The "?" in the cell of every level that cannot be entered (not reached
@@ -1255,7 +1259,20 @@ function onMenuLeave(inst) {
   inst.mouseCancel?.()
   CanvasBackdrop.clearCanvasBackdrop(inst.k)
   heardMenu === inst || stopMenuLoops(inst.music, inst.sound, inst.caveSound)
+  heardMenu === inst || unregisterEngineTeardown(inst.teardown)
   inst.heroInst.character.destroy()
+}
+//
+// The engine goes with the menu still on it (or heard on under a level's
+// loader): its loops stop, and its click listener comes off the page —
+// no-mouse.js keeps those for the page's whole life, and through it every
+// engine a window resize or a turn of the phone tore down under the menu
+// stayed in memory whole (5 MB of heap and its decoded sounds a time).
+//
+function onMenuEngineGone(inst) {
+  inst.mouseCancel?.()
+  if (heardMenu === inst) return endHeardMenu()
+  stopMenuLoops(inst.music, inst.sound, inst.caveSound)
 }
 //
 // Stops the menu's looping sounds: its music, the cave ambience and

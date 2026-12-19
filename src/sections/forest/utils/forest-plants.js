@@ -92,7 +92,12 @@ const DEFAULT_SIZE_RANGE = 8
 const MAX_ASPECT = 2.84
 const MIRROR_SHARE = 0.5
 const BOUNDS_PAD = 4
-const sheet = lazyPicture(URL)
+//
+// The sheet is asked for with what is cut from it (lazyPicture's prepare):
+// kept as it loaded, its 6 MB canvas of the original's size stayed in
+// memory for good though nothing reads it once the cuts are made.
+//
+const sheet = lazyPicture(URL, img => cutSheetPieces(img, PLANTS))
 let cuts = null
 
 /**
@@ -101,8 +106,7 @@ let cuts = null
  */
 export async function loadForestPlants() {
   if (cuts) return
-  const img = await pictureOf(sheet)
-  cuts ??= img && cutSheetPieces(img, PLANTS)
+  cuts ??= await pictureOf(sheet)
 }
 
 /**

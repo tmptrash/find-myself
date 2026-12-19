@@ -2339,6 +2339,12 @@ function unbindForestUnloadPersist(inst) {
 function trackForestSafeHeroPose(inst, char, heroX, footY, grounded) {
   if (!grounded || isInWaterZone(inst, heroX, footY)) return
   if (HorizFallTwig.isHeroRidingPredator(inst.shoreFallTwigs, char)) return
+  //
+  // Landing on the stick he stands on its collider a frame before he is its
+  // rider: that frame's pose (the centipede's back, wherever it then was)
+  // was kept as the place to come back to.
+  //
+  if (HorizFallTwig.isHeroOnStick(inst.shoreFallTwigs, char)) return
   if (ChainEyeTramp.isHeroOnPad(inst.chainEyeTramp, char)) return
   if (EyeFlower.isOnIsland(inst.eyeFlower, heroX, footY)) return
   if (inst.predator && Predator.overlapsHeroHitbox(inst.predator, heroX, footY)) return

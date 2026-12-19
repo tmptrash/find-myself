@@ -448,11 +448,21 @@ const MOUTH_KIT_CLEAR = 30
 const PIT_BARE = { left: 130, right: 300 }
 const PIT_BARE_X1 = Layout.PIT.x1 - PIT_BARE.left
 const PIT_BARE_X2 = Layout.PIT.x + PIT_BARE.right
+//
+// The nook in the hall's ceiling to the left of the roots' hole (from the
+// left wall to the hole's side) has no plants at all on its ceiling: the
+// owner took the bulb plant hanging in its top for clutter over the
+// fossil and the mushroom below. NOOK_PAD px past its ends are kept bare too.
+//
+const NOOK_PAD = 30
+const NOOK_X1 = Layout.WALL_COLLIDE_W
+const NOOK_X2 = Layout.ENTRY_X - Layout.ENTRY_HALF_W
 const CLEAR = [
   ...Layout.STALK_EYES.map(eye => ({ x: eye.x, r: STALK_EYE_CLEAR * eye.scale, kitR: STALK_EYE_KIT_CLEAR * eye.scale, on: [eye.on] })),
   { x: Layout.LANTERN.x, r: 70, kitR: 45, on: [Layout.LANTERN.on] },
   { x: Layout.ENTRY_X, r: Layout.ENTRY_HALF_W + 50, kitR: 0, on: [Layout.START_PLATFORM] },
   { x: Layout.ENTRY_X, r: Layout.ENTRY_HALF_W + ENTRY_RIM, kitR: 0, on: [CEILING] },
+  { x: (NOOK_X1 + NOOK_X2) * HALF, r: (NOOK_X2 - NOOK_X1) * HALF + NOOK_PAD, kitR: (NOOK_X2 - NOOK_X1) * HALF + NOOK_PAD, on: [CEILING] },
   ...[Layout.POCKET_POOL, Layout.GLOW_POOL].map(pool => ({ x: (pool.x1 + pool.x2) * HALF, r: (pool.x2 - pool.x1) * HALF + POOL_CLEAR, kitR: (pool.x2 - pool.x1) * HALF + POOL_CLEAR, on: [pool.on] })),
   ...Layout.SEEP_SPOTS.map(spot => ({ x: spot.x, r: DRIP_CLEAR, kitR: DRIP_CLEAR, on: [CEILING] })),
   { x: (SLUG_PRONG.x1 + SLUG_PRONG.x2) * HALF, r: (SLUG_PRONG.x2 - SLUG_PRONG.x1) * HALF + PRONG_END_CLEAR, kitR: (SLUG_PRONG.x2 - SLUG_PRONG.x1) * HALF + PRONG_END_CLEAR, on: [Layout.SLUG.on] },

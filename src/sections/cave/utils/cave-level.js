@@ -1288,6 +1288,7 @@ function build(k) {
   inst.stalkEyes = Layout.STALK_EYES.map((spot, i) => createStalkEye(inst, spot, i, eyeFloors[i], getView))
   inst.guard = Layout.STALK_EYES.findIndex(spot => spot.slug)
   inst.pitEye = Layout.STALK_EYES.findIndex(spot => spot.pit)
+  Fireflies.setPerch(inst.fireflies, { pick: (x, y, r) => perchPick(inst, x, y, r), at: (i, spot, out) => perchAt(inst, i, spot, out), shake: i => StalkEye.shake(inst.stalkEyes[i]) })
   get(KEY_GUARD_BLIND, false) && blindGuard(inst, true)
   const rootNet = StalkRoots.createNet({ k, z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) })
   inst.rootNet = rootNet
@@ -2180,6 +2181,30 @@ function createStalkEye(inst, spot, i, floor, getView) {
     onThrash: strength => onEyeThrash(inst, i, strength),
     groundAt: x => soilTop(floor, x)
   })
+}
+//
+// The stalk-eye nearest a point within r px (its bulb) that a firefly may
+// settle on and that is in view (-1: none; see Fireflies.setPerch).
+//
+function perchPick(inst, x, y, r) {
+  if (!shows(inst, Layers.LAYER.STALK_EYE) || !shows(inst, Layers.LAYER.FIREFLIES)) return -1
+  const view = inst.drawView
+  let best = -1
+  let near = r
+  for (let i = 0; i < inst.stalkEyes.length; i++) {
+    const eye = inst.stalkEyes[i].eye
+    const inView = eye.x >= view.left && eye.x <= view.right && eye.y >= view.top && eye.y <= view.bottom
+    const d = Math.hypot(eye.x - x, eye.y - y)
+    inView && d <= near && StalkEye.canHost(inst.stalkEyes[i]) && (near = d, best = i)
+  }
+  return best
+}
+//
+// Where a spot on the i-th stalk-eye is now, while the layers panel shows
+// the stalk-eyes (see StalkEye.landingAt).
+//
+function perchAt(inst, i, spot, out) {
+  return shows(inst, Layers.LAYER.STALK_EYE) && StalkEye.landingAt(inst.stalkEyes[i], spot, out)
 }
 //
 // What a stalk-eye may coil round within r px of a point: the nearest of

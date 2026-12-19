@@ -110,7 +110,35 @@ const LEAVE_UP = 0.5
 const LEAVE_FADE = 0.6
 const LEAVE_TIME = 2.2
 const PICK_SAMPLES = 6
-const STATE = { FREE: 'free', HOMING: 'homing', INSIDE: 'inside', LEAVING: 'leaving' }
+//
+// Settling on a stalk-eye (setPerch): every PERCH_GAP_MIN..+RANGE s (no
+// sooner than PERCH_RETRY s after none was near) one of a few picked free
+// ones that has an eye within PERCH_REACH px flies to a spot on it
+// (PERCH_SPEED px/s, turning at NEST_TURN), sits there PERCH_STAY_MIN..+RANGE
+// s, its light dimmed to PERCH_DIM of itself (eased at PERCH_EASE per s)
+// and a faint glow PERCH_HALO_R px round it lighting the eye; then the eye
+// shakes it off and it is flung off startled, STARTLE_SPEED px/s in a
+// random way (the shove dies away as any: SHY_DRAG).
+//
+const PERCH_GAP_MIN = 10
+const PERCH_GAP_RANGE = 15
+const PERCH_RETRY = 1.5
+const PERCH_REACH = 360
+const PERCH_SPEED = 55
+const PERCH_SAMPLES = 8
+const PERCH_STAY_MIN = 3
+const PERCH_STAY_RANGE = 2.5
+const PERCH_DIM = 0.55
+const PERCH_EASE = 4
+const PERCH_HALO_R = 26
+const PERCH_HALO_OPACITY = 0.3
+const PERCH_LAND_R = 2
+const PERCH_BULB_SHARE = 0.6
+const PERCH_ARC = Math.PI * 0.8
+const PERCH_STALK_FROM = 0.45
+const PERCH_STALK_RANGE = 0.5
+const STARTLE_SPEED = 190
+const STATE = { FREE: 'free', HOMING: 'homing', INSIDE: 'inside', LEAVING: 'leaving', PERCHING: 'perching', PERCHED: 'perched' }
 
 /**
  * Creates the ambient firefly swarm.
@@ -135,7 +163,10 @@ export function create(cfg) {
     glowRgb: getRGB(k, CAVE_CFG.colors.firefly),
     coreRgb: getRGB(k, CAVE_CFG.colors.fireflyCore),
     sparkRgbs: CAVE_CFG.colors.heroSpark.map(hex => getRGB(k, hex)),
-    hero: { x: 0, y: 0, vx: 0, vy: 0, known: false }
+    hero: { x: 0, y: 0, vx: 0, vy: 0, known: false },
+    perch: null,
+    perchIn: PERCH_GAP_MIN + Math.random() * PERCH_GAP_RANGE,
+    at: { x: 0, y: 0 }
   }
   for (let i = 0; i < count; i++) inst.ambient.push(newFirefly(keptSpot(inst, bounds, cfg.kept?.[i]) ?? openSpot(inst, bounds), 1))
   return inst
@@ -180,6 +211,18 @@ export function keep(inst) {
 export function setNest(inst, nest) {
   inst.nest = { holes: nest.holes, x: nest.x, y: (nest.top + nest.foot) * HALF }
   inst.ambient.slice(0, NEST_COUNT).forEach((f, i) => goInside(f, STAY * i / NEST_COUNT + Math.random() * STAY_RANGE * HALF))
+}
+
+/**
+ * Lets them settle on the stalk-eyes now and again (see PERCH_GAP_MIN).
+ * @param {Object} inst - Fireflies instance
+ * @param {Object} perch
+ * @param {(x: number, y: number, r: number) => number} perch.pick - The eye nearest a point within r px that may be sat on (its index; -1: none)
+ * @param {(eye: number, spot: Object, out: {x: number, y: number}) => boolean} perch.at - Where a spot on that eye is now (written to out; false: it may not be sat on any more)
+ * @param {(eye: number) => void} perch.shake - The eye shakes what sits on it off
+ */
+export function setPerch(inst, perch) {
+  inst.perch = perch
 }
 
 /**
@@ -246,7 +289,12 @@ export function onUpdate(inst, heroPos = null, airborne = false) {
   const { bounds } = inst
   const drag = Math.exp(-SHY_DRAG * dt)
   trackHero(inst, heroPos, dt)
+  inst.perch && startPerch(inst, dt)
   inst.ambient.forEach(f => {
+    if (f.state === STATE.PERCHING || f.state === STATE.PERCHED) {
+      stepPerch(inst, f, dt)
+      return
+    }
     if (f.state !== STATE.FREE) {
       stepNest(inst, f, dt)
       return
@@ -295,7 +343,7 @@ export function onUpdate(inst, heroPos = null, airborne = false) {
 export function onDraw(inst, top, bottom) {
   const k = inst.k
   const t = k.time()
-  inst.ambient.forEach(f => f.state === STATE.FREE && drawAmbient(inst, f, t, top, bottom))
+  inst.ambient.forEach(f => (f.state === STATE.FREE || f.state === STATE.PERCHING || f.state === STATE.PERCHED) && drawAmbient(inst, f, t, top, bottom))
   inst.sparks.forEach(s => {
     const fade = s.life / s.maxLife
     const flicker = flickerAt(t, s)
@@ -324,6 +372,7 @@ function drawAmbient(inst, f, t, top, bottom) {
   const a = f.orbit + t * f.spin
   const r = AMBIENT_GLOW_R * CORE_ORBIT * (1 + CORE_ORBIT_BREATHE * Math.sin(t * CORE_BREATHE_HZ * FULL_TURN + f.phase))
   Glow.drawGlow(k, f.x, f.y, AMBIENT_GLOW_R, inst.glowRgb, AMBIENT_OPACITY * flicker)
+  f.state === STATE.PERCHED && Glow.drawGlow(k, f.x, f.y, PERCH_HALO_R, inst.glowRgb, PERCH_HALO_OPACITY * flicker)
   Glow.drawGlow(k, f.x + Math.cos(a) * r, f.y + Math.sin(a) * r, AMBIENT_CORE_R / CORE_GLOW_SCALE, inst.coreRgb, flicker)
 }
 //
@@ -388,7 +437,7 @@ function comeOut(inst, f) {
 // heads for a hole.
 //
 function sendHome(inst) {
-  const atNest = inst.ambient.filter(f => f.state !== STATE.FREE).length
+  const atNest = inst.ambient.filter(isAtNest).length
   if (atNest >= NEST_COUNT) return
   const free = inst.ambient.filter(f => f.state === STATE.FREE)
   if (!free.length) return
@@ -400,6 +449,74 @@ function sendHome(inst) {
   }
   best.f.hole = inst.nest.holes[Math.floor(Math.random() * inst.nest.holes.length)]
   best.f.state = STATE.HOMING
+}
+//
+// Whether one is at the nest (flying to it, in it or out of it).
+//
+function isAtNest(f) {
+  return f.state === STATE.HOMING || f.state === STATE.INSIDE || f.state === STATE.LEAVING
+}
+//
+// Time to settle: once the gap is over (and none is on an eye now) one of a
+// few free ones with a stalk-eye in reach sets off for a spot on it.
+//
+function startPerch(inst, dt) {
+  inst.perchIn -= dt
+  if (inst.perchIn > 0 || inst.ambient.some(f => f.state === STATE.PERCHING || f.state === STATE.PERCHED)) return
+  const free = inst.ambient.filter(f => f.state === STATE.FREE)
+  inst.perchIn = PERCH_RETRY
+  for (let i = 0; i < PERCH_SAMPLES && free.length; i++) {
+    const f = free[Math.floor(Math.random() * free.length)]
+    const eye = inst.perch.pick(f.x, f.y, PERCH_REACH)
+    if (eye < 0) continue
+    f.eye = eye
+    f.spot = { bulb: Math.random() < PERCH_BULB_SHARE, a: -Math.PI * HALF + (Math.random() - HALF) * PERCH_ARC, u: PERCH_STALK_FROM + Math.random() * PERCH_STALK_RANGE, side: Math.random() < HALF ? -1 : 1 }
+    f.state = STATE.PERCHING
+    inst.perchIn = PERCH_GAP_MIN + Math.random() * PERCH_GAP_RANGE
+    return
+  }
+}
+//
+// One flying to its eye or sitting on it: it follows its spot as the eye
+// sways; the eye no longer to be sat on (it has caught something, dried,
+// is dying) and it flies off as it was; its time up, the eye shakes it off
+// and it is flung away.
+//
+function stepPerch(inst, f, dt) {
+  const spot = inst.at
+  if (!inst.perch.at(f.eye, f.spot, spot)) return leaveEye(f, false)
+  f.vis += ((f.state === STATE.PERCHED ? PERCH_DIM : 1) - f.vis) * Math.min(1, PERCH_EASE * dt)
+  if (f.state === STATE.PERCHED) {
+    f.x = spot.x
+    f.y = spot.y
+    f.stay -= dt
+    f.stay <= 0 && (inst.perch.shake(f.eye), leaveEye(f, true))
+    return
+  }
+  const dx = spot.x - f.x
+  const dy = spot.y - f.y
+  const d = Math.hypot(dx, dy)
+  if (d <= PERCH_LAND_R) {
+    f.state = STATE.PERCHED
+    f.stay = PERCH_STAY_MIN + Math.random() * PERCH_STAY_RANGE
+    return
+  }
+  const want = Math.atan2(dy, dx)
+  const turn = Math.atan2(Math.sin(want - f.heading), Math.cos(want - f.heading))
+  f.heading += Math.max(-NEST_TURN * dt, Math.min(NEST_TURN * dt, turn))
+  fly(f, Math.min(PERCH_SPEED, d / Math.max(dt, Number.EPSILON)), dt)
+}
+//
+// Off its eye, free again (startled: shoved off in a random way, its light
+// up at once).
+//
+function leaveEye(f, startled) {
+  f.state = STATE.FREE
+  f.vis = 1
+  if (!startled) return
+  f.heading = Math.random() * FULL_TURN
+  f.vx = Math.cos(f.heading) * STARTLE_SPEED
+  f.vy = Math.sin(f.heading) * STARTLE_SPEED
 }
 //
 // The hero's place and speed (read off how far he moved since the last
@@ -479,6 +596,8 @@ function newFirefly(spot, fade) {
     vy: 0,
     state: STATE.FREE,
     hole: null,
+    eye: -1,
+    spot: null,
     stay: 0,
     leaveT: 0
   }

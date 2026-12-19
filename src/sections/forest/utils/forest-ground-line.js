@@ -134,7 +134,8 @@ function surfaceAt(inst, col) {
   const entries = inst.buckets.get(Math.floor(col / BUCKET_W))
   if (!entries) return null
   let best = null
-  for (const e of entries) {
+  for (let i = 0; i < entries.length; i++) {
+    const e = entries[i]
     if (!e.tops || !isShown(e)) continue
     const y = e.tops[col - e.x1]
     if (y === undefined || y === Infinity || (best !== null && y >= best) || isCovered(entries, e, col, y)) continue
@@ -147,12 +148,14 @@ function surfaceAt(inst, col) {
 //
 function isCovered(entries, e, col, y) {
   const row = Math.round(y)
-  return entries.some(o => {
-    if (o === e || !drawsOver(o, e) || !isShown(o)) return false
+  for (let i = 0; i < entries.length; i++) {
+    const o = entries[i]
+    if (o === e || !drawsOver(o, e) || !isShown(o)) continue
     const lx = col - o.x1
     const ly = row - o.y1
-    return lx >= 0 && lx < o.w && ly >= 0 && ly < o.h && o.mask[ly * o.w + lx] === 1
-  })
+    if (lx >= 0 && lx < o.w && ly >= 0 && ly < o.h && o.mask[ly * o.w + lx] === 1) return true
+  }
+  return false
 }
 function drawsOver(o, e) {
   return o.z > e.z || (o.z === e.z && o.seq > e.seq)

@@ -1,4 +1,5 @@
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
+import { vecLen } from '../../../utils/helper.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from './cave-atlas.js'
 //
@@ -52,7 +53,13 @@ export function create(k) {
   loadedFor.has(k) || k.loadSprite(SPRITE, atlas.canvas, { singular: true, filter: 'linear' })
   loadedFor.add(k)
   const far = Math.round(BYTE_MAX * COLOR.farShade)
-  return { k, parts: atlas.parts, anchors: new Map(), v: k.vec2(0, 0), s: k.vec2(1, 1), near: k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX), far: k.rgb(far, far, far), tintNear: null, tintFar: null }
+  //
+  // `sprite` is the one drawSprite options object every drawPart refills
+  // (Kaplay reads it in the call and keeps nothing), so a part drawn costs
+  // no allocation: a creature draws dozens of parts a frame.
+  //
+  const sprite = { sprite: SPRITE, quad: null, width: 0, height: 0, pos: null, anchor: null, angle: 0, color: null, opacity: 1 }
+  return { k, parts: atlas.parts, anchors: new Map(), v: k.vec2(0, 0), s: k.vec2(1, 1), sprite, near: k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX), far: k.rgb(far, far, far), tintNear: null, tintFar: null }
 }
 
 /**
@@ -83,17 +90,16 @@ export function tint(inst, near, far) {
  */
 export function drawPart(inst, name, x, y, pivot, angle, sx, sy = sx, far = false, opacity = 1) {
   const part = inst.parts.get(name)
-  inst.k.drawSprite({
-    sprite: SPRITE,
-    quad: part.quad,
-    width: part.w * sx,
-    height: part.h * sy,
-    pos: inst.v.set(x, y),
-    anchor: anchorOf(inst, part, pivot),
-    angle,
-    color: far ? inst.tintFar ?? inst.far : inst.tintNear ?? inst.near,
-    opacity
-  })
+  const draw = inst.sprite
+  draw.quad = part.quad
+  draw.width = part.w * sx
+  draw.height = part.h * sy
+  draw.pos = inst.v.set(x, y)
+  draw.anchor = anchorOf(inst, part, pivot)
+  draw.angle = angle
+  draw.color = far ? inst.tintFar ?? inst.far : inst.tintNear ?? inst.near
+  draw.opacity = opacity
+  inst.k.drawSprite(draw)
 }
 
 /**
@@ -116,8 +122,8 @@ export function drawBone(inst, name, p, q, ax, ay, bx, by, thick, far = false, m
   const k = inst.k
   const vx = q.x - p.x
   const vy = q.y - p.y
-  const own = Math.hypot(vx, vy) || 1
-  const reach = Math.hypot(bx - ax, by - ay)
+  const own = vecLen(vx, vy) || 1
+  const reach = vecLen(bx - ax, by - ay)
   k.pushTransform()
   k.pushTranslate(inst.v.set(ax, ay))
   k.pushRotate(Math.atan2(by - ay, bx - ax) * DEG)

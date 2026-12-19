@@ -248,6 +248,15 @@ const SCENE_EVENTS_NEW = 'l.game.sceneEvents.forEach(r=>r?.cancel()),l.game.scen
 const TAB_HIDE_OLD = '{return e.events.on("show",v)}function '
 const TAB_HIDE_NEW = '{return e.events.on("hide",v)}function '
 
+//
+// dt() (a sprite given as a name or as its loaded data): for data it
+// queued a closure with k.onLoad on every call — every drawSprite of a
+// cached sprite object — to sync the atlas pages (Object.values over the
+// packers, a forEach closure). The paged packer's _sync is empty since the
+// page patch (blits go straight to the texture), so nothing is waited for.
+//
+const SPRITE_DATA_OLD = 'if(t instanceof se)return l.k.onLoad(()=>l.assets.packer.syncIfPending()),t;'
+const SPRITE_DATA_NEW = 'if(t instanceof se)return t;'
 const PATCHES = [
   { markers: ['_vScratch'], pairs: [[FLUSH_OLD, FLUSH_NEW], [UNIFORM_OLD, UNIFORM_NEW]] },
   { markers: ['e._direct'], pairs: [[FRAME_START_OLD, FRAME_START_NEW], [FRAME_END_OLD, FRAME_END_NEW]] },
@@ -282,6 +291,7 @@ const PATCHES = [
   },
   { markers: ['l.game.sceneEvents.length=0'], pairs: [[SCENE_EVENTS_OLD, SCENE_EVENTS_NEW]] },
   { markers: ['events.on("hide",v)'], pairs: [[TAB_HIDE_OLD, TAB_HIDE_NEW]] },
+  { markers: ['if(t instanceof se)return t;throw new Error(`Invalid sprite'], pairs: [[SPRITE_DATA_OLD, SPRITE_DATA_NEW]] },
   {
     markers: ['this._curMap||this._newTexture()'],
     pairs: [

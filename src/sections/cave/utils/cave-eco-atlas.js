@@ -1,5 +1,5 @@
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
-import { getRGB } from '../../../utils/helper.js'
+import { getRGB, vecLen } from '../../../utils/helper.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from './cave-atlas.js'
 //
@@ -504,7 +504,7 @@ function addTeeth(own, xs, ys, count, cross, depth, seed) {
   const inner = tail ? cross + 2 : cross - 2
   const dx = xs[end] - xs[prev]
   const dy = ys[end] - ys[prev]
-  const len = Math.hypot(dx, dy) || 1
+  const len = vecLen(dx, dy) || 1
   const du = (own.uv[cross].x - own.uv[inner].x) / len
   let t0 = 0
   for (let j = 0; j < TEETH; j++) {
@@ -619,7 +619,7 @@ function easeToSwap(own, part, xs, ys, count, sides, girth, uTo, at) {
     const b = Math.min(count - 1, i + 1)
     const tx = xs[b] - xs[a]
     const ty = ys[b] - ys[a]
-    const len = Math.hypot(tx, ty) || 1
+    const len = vecLen(tx, ty) || 1
     const along = uTo * i / (count - 1)
     const drop = (midOf(part, along) - HALF) * part.h * (girth ? girth[i] : 1) * near * sides[i] / len
     own.sx[i] += ty * drop
@@ -703,7 +703,7 @@ function rowCorner(at, r) {
 function wayAt(xs, ys, i, lo, hi, out) {
   const a = Math.max(lo, i - 1)
   const b = Math.min(hi, i + 1)
-  const len = Math.hypot(xs[b] - xs[a], ys[b] - ys[a]) || 1
+  const len = vecLen(xs[b] - xs[a], ys[b] - ys[a]) || 1
   out.tx = (xs[b] - xs[a]) / len
   out.ty = (ys[b] - ys[a]) / len
   return out
@@ -741,7 +741,7 @@ function capStep(own, part, q, xs, ys, i, count, girth, up, uTo, shade, tx, ty, 
   c.vMid = c.vTop + (c.vBot - c.vTop) * mid
   const at = own.pts.length
   const near = i > lo ? i - 1 : Math.min(hi, i + 1)
-  const step = Math.hypot(xs[near] - xs[i], ys[near] - ys[i]) || 1
+  const step = vecLen(xs[near] - xs[i], ys[near] - ys[i]) || 1
   const wrap = Math.max(0, i - out / step)
   const u = q.x + (quad.x + quad.w * uTo * wrap / (count - 1)) * q.w
   own.pts.push(own.pool[at].set(c.x + c.nx * across, c.y + c.ny * across), own.pool[at + 1].set(c.x - c.nx * across, c.y - c.ny * across))
@@ -759,7 +759,7 @@ function sideAt(xs, ys, i, count, was) {
   const a = Math.max(0, i - 1)
   const b = Math.min(count - 1, i + 1)
   const tx = xs[b] - xs[a]
-  const len = Math.hypot(tx, ys[b] - ys[a]) || 1
+  const len = vecLen(tx, ys[b] - ys[a]) || 1
   return Math.abs(tx) > len * SIDE_HOLD ? (tx < 0 ? -1 : 1) : was
 }
 function startSide(xs, count) {
@@ -801,7 +801,7 @@ function crossOf(part, xs, ys, i, count, girth, up, out, lo = 0, hi = count - 1)
   const b = Math.min(hi, i + 1)
   const tx = xs[b] - xs[a]
   const ty = ys[b] - ys[a]
-  const len = Math.hypot(tx, ty) || 1
+  const len = vecLen(tx, ty) || 1
   const half = part.h * HALF * (girth ? girth[i] : 1)
   out.x = xs[i]
   out.y = ys[i]
@@ -819,7 +819,7 @@ function crossOf(part, xs, ys, i, count, girth, up, out, lo = 0, hi = count - 1)
   const bx = xs[j + 1] - xs[j]
   const by = ys[j + 1] - ys[j]
   const turn = Math.atan2(ax * by - ay * bx, ax * bx + ay * by)
-  const radius = (Math.hypot(ax, ay) + Math.hypot(bx, by)) * HALF / Math.max(Math.abs(turn), 1e-4)
+  const radius = (vecLen(ax, ay) + vecLen(bx, by)) * HALF / Math.max(Math.abs(turn), 1e-4)
   const topInside = (turn > 0 ? 1 : -1) * (-ty * out.nx + tx * out.ny) > 0
   const most = radius * out.fold
   topInside ? (out.top = Math.min(out.top, most)) : (out.bottom = Math.min(out.bottom, most))

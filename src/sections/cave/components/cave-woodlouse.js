@@ -91,9 +91,12 @@ import { parseHex } from '../../../utils/helper.js'
 // mouth (SNOUT px of its body short of the way's top: against the hero's
 // feet, or the stone lying in it) and stops there, IN_LINE behind one
 // stopped before it. Stopped there WAIT_TURN s, it turns back down and
-// out by another way, if one is open by then. In a pit with enough
-// others (`gnaw`: cave-eco.js) it opens out of its ball at once, or turns
-// back down, and gnaws at the roots there: it crawls along its way to
+// out by another way, if one is open by then. A ball rolling down the
+// pit stops against the stalk-eye's root (ROOT_STOP), not past it. In the
+// pit with its mouth shut a woodlouse wakes and goes up to it as any
+// other, is stopped there WAIT_TURN s (`bumped`) and, told to gnaw
+// (`gnaw`: cave-eco.js), turns back down and gnaws at the roots: it
+// crawls along its way to
 // where the stalk-eye's root comes nearest it (its hole's gnawS; the
 // chamber's end where it has none) — or IN_LINE behind one already there,
 // the roots all round it — and every one stopped with a root at its
@@ -107,7 +110,8 @@ import { parseHex } from '../../../utils/helper.js'
 // and a crunch at the root in its own time, every CRUNCH_EVERY..+RANGE s
 // (`crunches`); one that touches no root where it stopped stands still. Told to gnaw no more (the
 // roots gnawed through, a mouth open again), it does not curl up to rest
-// there: it goes out. A
+// there: with the roots gnawed through it crawls on down the pit, all
+// through it to its chamber's end, and then goes out; else out at once. A
 // burrow holds as many as lie IN_LINE apart from its chamber's end up to
 // DEN_FIT px under its mouth: one
 // making for a full one goes elsewhere (fleeing, it curls up; a ball
@@ -163,6 +167,12 @@ const SHUN_NEAR = 200
 const FEED_REACH = 16
 const IN_LINE = 50
 const MOUTH_AHEAD = 18 // its mouth this far ahead of its middle, gnawing (toRoot)
+//
+// A ball rolling down the pit stops against the eye's root, not past it:
+// its middle ROOT_STOP px short of where the root crosses the way (a ball's
+// radius and the root's half width, so it lies against the root).
+//
+const ROOT_STOP = BALL_R + 6
 const QUEUE_PACE = 24
 const QUEUE_HZ = 1.6
 const DEN_FIT = 26
@@ -591,6 +601,8 @@ export function create(cfg) {
     gnaw: false,
     atRoot: false,
     atSpot: false,
+    bumped: false,
+    sweep: false,
     nodPhase: Math.random() * Math.PI * 2,
     shellH: cfg.parts.louseShell.h,
     chewN: 0,
@@ -1039,6 +1051,17 @@ export function isAtRoot(inst) {
  */
 export function isAtGnawSpot(inst) {
   return inst.atSpot
+}
+
+/**
+ * Whether it has gone up to a shut mouth and waited there (WAIT_TURN s):
+ * only then the pit tells it to gnaw (see cave-eco.js GNAW) — it has
+ * tried to get out first.
+ * @param {Object} inst - Woodlouse
+ * @returns {boolean}
+ */
+export function hasBumped(inst) {
+  return inst.bumped
 }
 
 /**
@@ -1521,16 +1544,18 @@ function burrow(inst, dt, eco) {
   hangsIn(inst, hole) && fallFrom(inst)
   const ahead = aheadOf(inst, eco)
   givesWay(inst, ahead) && wakeUp(inst)
-  const end = rowEnd(inst, ahead)
+  const end = rowEnd(inst, ahead, eco)
   const there = !ahead || ahead.stage === DEN.REST
+  inst.bumped = inst.bumped && isShut(hole)
   if (inst.gnaw && inst.stage === DEN.OUT) {
     inst.stage = DEN.IN
     inst.leaving = false
   }
-  inst.wasGnaw && !inst.gnaw && (inst.leaving = true)
+  inst.wasGnaw && !inst.gnaw && endGnaw(inst, hole, eco)
   inst.wasGnaw = inst.gnaw
   inst.atRoot = false
   inst.atSpot = false
+  inst.sweep && !inst.gnaw && inst.stage !== DEN.FALL && sweepDown(inst, end)
   if (inst.gnaw && inst.stage !== DEN.FALL) {
     inst.state === STATE.CURLED && openToGnaw(inst)
     toRoot(inst, dt, hole, end, eco)
@@ -1553,6 +1578,26 @@ function burrow(inst, dt, eco) {
   }
   placeInDen(inst, dt)
   inst.stage === DEN.OUT && inst.denS <= 0 && comeOut(inst, eco, inst.holes[inst.den])
+}
+//
+// Told to gnaw no more: it goes out — a pit's, its roots gnawed through,
+// on down first, all through the pit to its chamber's end (`sweep`).
+//
+function endGnaw(inst, hole, eco) {
+  inst.leaving = true
+  inst.sweep = hole.pit && eco.pit.gnawed >= 1
+}
+//
+// On down the pit, its roots gnawed through, to its chamber's end (what
+// `end` leaves it: the row's): there its sweep is done and it goes out.
+//
+function sweepDown(inst, end) {
+  if (inst.denS >= end - ARRIVE) {
+    inst.sweep = false
+    return
+  }
+  inst.stage = DEN.IN
+  inst.upDen = false
 }
 //
 // On its way down, met by one coming up its way in front of it (within
@@ -1650,6 +1695,7 @@ function walkOut(inst, dt, eco, hole) {
   inst.waited = isShut(hole) && inst.denS - stop < ARRIVE ? inst.waited + dt : 0
   if (inst.waited < WAIT_TURN) return
   inst.waited = 0
+  inst.bumped = true
   const out = exitOf(inst, eco)
   if (out < 0 || out === inst.den) return
   inst.stage = DEN.IN
@@ -1699,9 +1745,11 @@ function isShut(hole) {
 }
 //
 // Its rest in the chamber over: asleep, its time is up; a ball rolled in,
-// it has felt safe long enough (OPEN).
+// it has felt safe long enough (OPEN); in the pit, its mouth shut on it:
+// at once — it goes up to try the way out.
 //
 function rested(inst, eco) {
+  if (inst.holes[inst.den].pit && isShut(inst.holes[inst.den])) return true
   if (inst.state === STATE.HIDING) return eco.time >= inst.emergeAt
   return inst.state === STATE.CURLED && inst.calm >= inst.openAfter
 }
@@ -1733,12 +1781,14 @@ function leftOf(inst) {
 //
 // The deepest it may go down its burrow now (px along the way): IN_LINE
 // short of the one `ahead` of it, else the chamber's end — and never
-// past a newt lying in the burrow (hole.room, cave-eco.js); never in a
+// past a newt lying in the burrow (hole.room, cave-eco.js), nor past the
+// pit's stalk-eye's root while that is whole (ROOT_STOP); never in a
 // fall of the way, on its ledge instead (Burrow.stopAt).
 //
-function rowEnd(inst, ahead) {
+function rowEnd(inst, ahead, eco) {
   const hole = inst.holes[inst.den]
-  return Burrow.stopAt(hole, Math.min(hole.den.len - (ahead ? leftOf(ahead) + IN_LINE : 0), hole.room - BALL_R))
+  const root = hole.pit && hole.gnawS !== null && eco.pit.gnawed < 1 && inst.denS <= hole.gnawS ? hole.gnawS - ROOT_STOP : Infinity
+  return Burrow.stopAt(hole, Math.min(hole.den.len - (ahead ? leftOf(ahead) + IN_LINE : 0), hole.room - BALL_R, root))
 }
 //
 // How fast it goes down its burrow's way at `s` px down it: walking, or
@@ -1889,6 +1939,7 @@ function openToGnaw(inst) {
 // Curled in a chamber, its rest over: it opens and heads out.
 //
 function wakeUp(inst) {
+  inst.sweep = false
   inst.stage = DEN.OUT
   inst.roll = 0
   setState(inst, STATE.HIDING)
@@ -2992,7 +3043,7 @@ function move(inst, dt, eco, seen) {
   inst.calm = inst.stood ? 0 : inst.calm
   startleOn(inst, dt)
   inst.dying && dryOn(inst, dt)
-  const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING || (inst.den >= 0 && inst.stage === DEN.REST && !inst.gnaw && !inst.leaving)
+  const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING || (inst.den >= 0 && inst.stage === DEN.REST && !inst.gnaw && !inst.wasGnaw && !inst.leaving)
   inst.curl = Math.max(0, Math.min(1, inst.curl + (ball ? dt : -dt) / (CURL_TIME * inst.pace.curl)))
   inst.placed = inst.placed && !inst.coiled
   if (inst.coiled) return

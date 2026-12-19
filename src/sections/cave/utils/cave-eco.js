@@ -78,15 +78,19 @@ const TEND = 1
 const TUNNEL_EVERY = 8
 //
 // The pit under the depths' stalk-eye (Burrow's `pit` holes, its mouths):
-// with one woodlouse at least down in it (none lives in the depths: only
-// those the hero rolls down there get into it — while they did, they had
-// to be shut in, or the eye was gnawed dead before he ever got there),
-// those in it open
-// out of their balls and crawl to the eye's root (each one's `gnaw`: on each of
+// none lives in the depths: only the woodlice the hero rolls down there
+// get into it, and they gnaw its eye's roots only while the way out is
+// shut on them (the stone lying in the mouth or the hero standing over
+// it: isShut) — with it open they hide in the pit and come out again, and
+// the eye is never gnawed dead before the hero has got there. Shut in,
+// every one of them in the pit wakes and crawls up its way to the mouth
+// to leave, is stopped there and waits (Woodlouse.bumped), and only then
+// is told to gnaw (its `gnaw`): it turns back down and crawls to the
+// eye's root (on each of
 // its ways the spot nearest the root, looked for every ROOT_STEP px along
 // it, setPitRoot; the chamber's end where the root runs farther than
 // ROOT_REACH px from that way; those after it in a row behind it) and
-// gnaw at the roots there — GNAW s with one of them come to its spot
+// gnaws at the roots there — GNAW s with one of them come to its spot
 // (Woodlouse.isAtGnawSpot: the roots at its mouth bitten away, it gnaws
 // on deeper all the same), the eye suffering all the while (pitPain);
 // one alone gnaws them through (pit.gnawed: 0 … 1; onGnawed — then the
@@ -99,8 +103,8 @@ const TUNNEL_EVERY = 8
 // of the gnawing the eye is dying (isPitDying: it convulses). The
 // gnawing goes on past the roots
 // gnawed through, its pain and throes over, while the eye withers — till
-// the eye stands still (setPitStill); stopped (none of them left in it),
-// what is gnawed stays gnawed.
+// the eye stands still (setPitStill), the way out opened or none of them
+// left in it: what is gnawed stays gnawed.
 //
 const GNAW = 8
 const PIT_THROES = 2
@@ -1749,17 +1753,18 @@ function liceAbout(inst, pen) {
 function gnawPit(inst, dt) {
   const pit = inst.pit
   if (!pit.holes.length) return
-  let inside = 0
-  for (let i = 0; i < inst.lice.length; i++) inst.lice[i].live && isInPit(inst, inst.lice[i]) && inside++
-  pit.gnawing = inside > 0 && !pit.still
+  const shut = pit.holes.every(i => inst.holes[i].plug || inst.holes[i].blocked)
+  let told = 0
   let biters = 0
   let workers = 0
   for (let i = 0; i < inst.lice.length; i++) {
     const louse = inst.lice[i]
-    louse.gnaw = pit.gnawing && isInPit(inst, louse)
+    louse.gnaw = shut && !pit.still && louse.live && isInPit(inst, louse) && Woodlouse.hasBumped(louse)
+    louse.gnaw && told++
     louse.gnaw && Woodlouse.isAtGnawSpot(louse) && workers++
     louse.gnaw && Woodlouse.isAtRoot(louse) && biters++
   }
+  pit.gnawing = told > 0
   pit.biting = pit.gnawing && workers > 0
   pit.pain = pit.biting && pit.gnawed < 1 ? 1 : 0
   pit.dying = pit.biting && pit.gnawed >= 1 - PIT_THROES / GNAW && pit.gnawed < 1

@@ -6,6 +6,7 @@ import { CAVE_CFG } from '../cfg.js'
 import { closeness, creatureColors, paletteColors, addBulbEye, addStalkEdge, addStalkFill, addStalkVein, addThorns, THORN_LAYER, addLeaflets, makePoints, toSegment, dryTone, DRY_MIX, LID_POOL } from '../utils/cave-creature-paint.js'
 import { BULB_EYE } from '../utils/cave-bulb-eye.js'
 import * as Foot from '../utils/cave-stalk-foot.js'
+import * as DryCracks from '../utils/cave-dry-cracks.js'
 //
 // The stalk-eyes along the corridors under the lake: the forest's
 // stalk-eye grown hostile, each drawn `scale` times as big as its art (its
@@ -374,6 +375,17 @@ const SHAKE_EASE = 45
 const SIT_IN = 0.85
 const SIT_EDGE = 0.9
 //
+// The cracks of its withering (DryCracks; each part laid out once, from the
+// eye's own seed plus an offset of the part's own): its stalk's (a strip: its
+// length over its half width at its mean), its bulb's, its eyeball's.
+//
+const STALK_CRACKS = { disc: false, aspect: SEGMENTS * SEG_LEN * 4 / (W_BASE + W_TIP), roots: 20, steps: 10, step: 1.1, branch: 0.35, depth: 3 }
+const BULB_CRACKS = { disc: true, aspect: 1, roots: 9, steps: 9, step: 0.12, branch: 0.4, depth: 3 }
+const BALL_CRACKS = { disc: true, aspect: 1, roots: 4, steps: 6, step: 0.1, branch: 0.3, depth: 2 }
+const CRACK_SEED_STALK = 1
+const CRACK_SEED_BULB = 2
+const CRACK_SEED_BALL = 3
+//
 // Dead and still, it is a perch for the grasshoppers (perchOf): up its
 // stalk's one side PERCH_PAD px off its edge, over its bulb's contour
 // (PERCH_ARC points round it) and down the other side — their feet on
@@ -500,6 +512,7 @@ export function create(cfg) {
     colors: cfg.palette ? paletteColors(k, cfg.palette) : creatureColors(k),
     paint: null,
     dry: 0,
+    cracks: null,
     still: false,
     dryTo: getRGB(k, CAVE_CFG.creature.dry),
     blind: false,
@@ -710,6 +723,9 @@ export function setDry(inst, share) {
   inst.paint === inst.colors && (inst.paint = Object.fromEntries(Object.entries(inst.colors).map(([key, c]) => [key, inst.k.rgb(c.r, c.g, c.b)])))
   for (const key in inst.colors) dryTone(inst.colors[key], inst.dryTo, DRY_MIX * inst.dry, inst.paint[key])
   inst.dry >= 1 && blind(inst, true)
+  inst.cracks ??= layCracks(inst)
+  inst.eye.cracks = inst.cracks
+  inst.eye.dry = inst.dry
 }
 
 /**
@@ -1619,7 +1635,7 @@ function onDraw(inst) {
 // leaves at its foot, its loops' far halves and (holding nothing) its eye.
 //
 function addPlant(inst) {
-  Foot.addBladesBehind(inst.batch, inst.foot, inst.paint)
+  Foot.addBladesBehind(inst.batch, inst.foot, inst.paint, inst.dry)
   addStalkWhole(inst)
   addOverStalk(inst)
 }
@@ -1637,6 +1653,7 @@ function addStalkWhole(inst) {
   addStalkEdge(batch, inst.smooth, inst.wBase, inst.tipW, colors, CONTOUR_PAD)
   addStalkFill(batch, inst.smooth, inst.wBase, inst.tipW, colors, LIGHT_FRAC)
   addStalkVein(batch, inst.smooth, inst.veinPts, inst.wBase, inst.tipW, VEIN_ON_SMOOTH, inst.seed, colors.stalkVein)
+  inst.dry > 0 && DryCracks.addStrip(batch, inst.cracks.stalk, inst.dry, inst.smooth, inst.wBase, inst.tipW, null, colors.contour, colors.stemLight)
   thorny && addThorns(batch, inst.smooth, inst.wBase, inst.tipW, inst.thorns, colors, THORN_LAYER.FRONT)
   leaves >= LEAF_LEAST && addLeaflets(batch, inst.smooth, inst.wBase, inst.tipW, inst.leaflets, colors, leaves)
 }
@@ -1655,7 +1672,7 @@ function leavesOut(inst) {
 // loops' near halves and, uncoiled, its eye.
 //
 function addOverStalk(inst) {
-  Foot.addBlades(inst.batch, inst.foot, inst.paint)
+  Foot.addBlades(inst.batch, inst.foot, inst.paint, inst.dry)
   addLoops(inst, false)
   inst.loopCount === 0 && addEye(inst)
 }
@@ -1734,6 +1751,17 @@ function addLoops(inst, front) {
     addStalkEdge(inst.batch, run, inst.tipW, inst.tipW, inst.paint, CONTOUR_PAD, true)
     addStalkFill(inst.batch, run, inst.tipW, inst.tipW, inst.paint, LIGHT_FRAC, true)
     addThorns(inst.batch, run, inst.tipW, inst.tipW, inst.thorns, inst.paint, THORN_LAYER.FRONT)
+  }
+}
+//
+// Its withering cracks laid out (see DryCracks): once, the first time it
+// dries.
+//
+function layCracks(inst) {
+  return {
+    stalk: DryCracks.create(inst.seed + CRACK_SEED_STALK, STALK_CRACKS),
+    bulb: DryCracks.create(inst.seed + CRACK_SEED_BULB, BULB_CRACKS),
+    ball: DryCracks.create(inst.seed + CRACK_SEED_BALL, BALL_CRACKS)
   }
 }
 //

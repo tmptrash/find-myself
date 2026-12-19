@@ -4,6 +4,7 @@ import { FOREST_SUN_LIT_OFFSET_X, FOREST_SUN_LIT_OFFSET_Y, FOREST_EYE_LIT_FRAC }
 import { CAVE_CFG } from '../cfg.js'
 import { BULB_EYE, upperEdge, lowerEdge, halfHeight } from './cave-bulb-eye.js'
 import { LEAF_LOOK } from './cave-leaf-look.js'
+import * as DryCracks from './cave-dry-cracks.js'
 //
 // Shared live look of the cave's hostile stalk-eye (in the level and in
 // the menu's picture), drawn into one polygon batch per frame: eyes in
@@ -143,7 +144,7 @@ export function paletteColors(k, palette) {
  * the eyeball and the lids over it — shut as far as eye.close, squinting
  * as far as eye.squint (see cave-bulb-eye.js).
  * @param {Object} batch - PolyBatch inst
- * @param {Object} eye - {x, y, r: the eyeball's middle and radius, lookX, lookY: its pupil's offset, pupilR, close: 0 open … 1 shut, squint: 0 … 1, arm: 0 calm … 1 its tufts all spikes (optional), way: the way its stalk runs into it (rad), rim: {pool: LID_POOL + 1 points, run: []} for its lids' rims, lit: {x, y, r} written: its bulb's lit top}
+ * @param {Object} eye - {x, y, r: the eyeball's middle and radius, lookX, lookY: its pupil's offset, pupilR, close: 0 open … 1 shut, squint: 0 … 1, arm: 0 calm … 1 its tufts all spikes (optional), way: the way its stalk runs into it (rad), rim: {pool: LID_POOL + 1 points, run: []} for its lids' rims, lit: {x, y, r} written: its bulb's lit top, cracks: {bulb, ball}: its withering cracks (DryCracks.create; optional) as far as dry (0 … 1) has dried it}
  * @param {Object} colors - From creatureColors()
  * @param {number} contourW - Contour ring width
  */
@@ -173,7 +174,9 @@ export function addBulbEye(batch, eye, colors, contourW) {
   PolyBatch.addDisc(batch, cx, cy, R, colors.bulb)
   PolyBatch.addDisc(batch, lit.x, lit.y, lit.r, colors.bulbLight)
   addBall(batch, eye, colors, contourW)
+  eye.dry > 0 && DryCracks.addDisc(batch, eye.cracks.ball, eye.dry, eye.x, eye.y, eye.r, colors.contour, colors.sclera)
   addLids(batch, eye, colors, contourW)
+  eye.dry > 0 && DryCracks.addDisc(batch, eye.cracks.bulb, eye.dry, cx, cy, R, colors.contour, colors.bulbLight)
 }
 
 /**

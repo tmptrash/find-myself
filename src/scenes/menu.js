@@ -1144,10 +1144,11 @@ function drawForestPieces(k, pieces, opacity) {
 }
 //
 // The chosen cell's backdrop out of focus (and that of the one just left,
-// coming back): the backdrop as it stands now — its pictures and its veil
-// — drawn again into the soft layer within the cell's box, then laid back
-// blurred and dimmed through the cell's mask (the frame, drawn over it,
-// hides the rest of the mask). None in the frame taken for the loader.
+// coming back): what the frame has drawn of it so far within the cell's
+// box — its pictures, what lives in it, its veil — taken into the soft
+// layer, then laid back blurred and dimmed through the cell's mask (the
+// frame, drawn over it, hides the rest of the mask). None in the frame
+// taken for the loader.
 //
 function drawCells(inst) {
   if (inst.isLeavingScene) return
@@ -1156,7 +1157,7 @@ function drawCells(inst) {
     if (inst.levels[i].focus <= MENU_FADE_EPS) continue
     cell.i = i
     cell.focus = inst.levels[i].focus
-    SoftLayer.render(k, MenuFrame.maskBox(frame, i, cell.rect), inst.cellDraws.backdrop)
+    SoftLayer.capture(k, MenuFrame.maskBox(frame, i, cell.rect))
     k.drawMasked(inst.cellDraws.soft, inst.cellDraws.mask)
   }
 }
@@ -1166,14 +1167,9 @@ function drawCells(inst) {
 //
 function createCellDraws(inst) {
   return {
-    backdrop: () => drawCellBackdrop(inst),
     soft: () => SoftLayer.onDraw(inst.k, MENU_CELL_BLUR * inst.cell.focus, OPAQUE - (OPAQUE - MENU_CELL_SHADE) * inst.cell.focus),
     mask: () => MenuFrame.onDrawMask(inst.frame, inst.cell.i)
   }
-}
-function drawCellBackdrop(inst) {
-  drawBackdrops(inst)
-  drawBackdropVeil(inst)
 }
 //
 // The "?" in the cell of every level that cannot be entered (not reached

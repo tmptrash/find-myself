@@ -1446,6 +1446,19 @@ export function bodyAt(inst, along, out) {
 }
 
 /**
+ * The body at its spine's point `i` as bodyAt gives it (the middle of its
+ * body there and half its thickness), out on a floor; null for a point
+ * down a burrow.
+ * @param {Object} inst - Newt
+ * @param {number} i - Index of its spine's point, 0 (tail) … xs.length - 1
+ * @param {Object} out - Written: x, y, r
+ * @returns {Object|null} out
+ */
+export function bodyPointAt(inst, i, out) {
+  return inst.pden[i] >= 0 ? null : bodyAt(inst, (i - MIDDLE) * (LENGTH / (SPINE - 1)), out)
+}
+
+/**
  * The middle of its body as it lies now (written to `out`).
  * @param {Object} inst - Newt
  * @param {{x: number, y: number}} out - Written: world point

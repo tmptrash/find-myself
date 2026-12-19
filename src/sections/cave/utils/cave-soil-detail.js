@@ -160,7 +160,7 @@ export function paint(layer, p) {
   paintCrumbs(ctx, rng, layer, open)
   paintPits(ctx, rng, layer, deep)
   paintGrains(ctx, rng, layer, open)
-  paintPebbles(ctx, rng, layer, open)
+  paintPebbles(ctx, rng, layer, open, p)
   paintRim(ctx, layer, open)
   ctx.globalCompositeOperation = 'destination-over'
   paintUnderShade(ctx, layer, under, canvas.width, p.fadeUnder)
@@ -346,26 +346,36 @@ function paintPits(ctx, rng, layer, deep) {
 // Small pebbles sunk in the topsoil (see PEBBLES), where its column's top
 // is open.
 //
-function paintPebbles(ctx, rng, layer, open) {
+function paintPebbles(ctx, rng, layer, open, p) {
   const names = Atlas.GROUND_ROCKS
   const count = Math.round(layer.surface.length * PEBBLES)
   for (let n = 0; n < count && names.length; n++) {
     const first = Math.floor(rng() * layer.surface.length)
     for (let copy = Strata.depthCopies(rng, layer.surface[first]); copy > 0; copy--) {
       const i = copy > 1 ? Math.max(0, Math.min(layer.surface.length - 1, first + Math.round((rng() - HALF) * PEBBLE_COPY_SPREAD))) : first
-      layPebble(ctx, rng, layer, open, names, i)
+      layPebble(ctx, rng, layer, open, names, i, nearGlowPool(p, layer.x + i))
     }
   }
 }
 //
-// One pebble sunk in the topsoil at column i of a layer.
+// Whether a platform's column at world x lies on a bank of the glowing
+// pool, within Layout.GLOW_POOL_STONE_CLEAR of its water (its bowl keeps its
+// own bed pebbles): the banks take no pebbles.
 //
-function layPebble(ctx, rng, layer, open, names, i) {
+function nearGlowPool(p, x) {
+  const pool = Layout.GLOW_POOL
+  return p.id === pool.on && (x > pool.x1 - Layout.GLOW_POOL_STONE_CLEAR && x <= pool.x1 || x >= pool.x2 && x < pool.x2 + Layout.GLOW_POOL_STONE_CLEAR)
+}
+//
+// One pebble sunk in the topsoil at column i of a layer, drawn unless
+// `bare` (its draws are made all the same, so the rest lie where they did).
+//
+function layPebble(ctx, rng, layer, open, names, i, bare) {
   const h = PEBBLE_H + rng() * PEBBLE_H_RANGE
   const name = names[Math.floor(rng() * names.length)]
   const foot = layer.surface[i] + h + rng() * CRUMB_DEPTH
   const flip = rng() < HALF
-  open[i] >= 1 && Atlas.drawPiece(ctx, name, layer.x + i, foot, h, { flip, shade: C.clodDark, shadeAmount: PEBBLE_SHADE })
+  open[i] >= 1 && !bare && Atlas.drawPiece(ctx, name, layer.x + i, foot, h, { flip, shade: C.clodDark, shadeAmount: PEBBLE_SHADE })
 }
 //
 // Grains near the top (see GRAINS): a px light or dark, as faint as its

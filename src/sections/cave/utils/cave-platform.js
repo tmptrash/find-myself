@@ -184,7 +184,9 @@ const HOLLOW_SPILL = 4
 // two clusters of the same stones); the deeper the floor lies the nearer the
 // clusters (Strata.depthDensity), none nearer than CLUSTER_GAP_LEAST px; turn; how far from a free
 // end the first cluster sits, how far from the lake's banks (and the
-// glowing pool's: GLOW_POOL_CLEAR) and from a
+// glowing pool's: Layout.GLOW_POOL_STONE_CLEAR from its water to the nearest
+// stone's edge, so GLOW_POOL_CLEAR to a cluster's middle: CLUSTER_REACH is
+// as far as a cluster's stones reach from it) and from a
 // creature, the lantern or the hero's landing spot; a pixel this opaque is
 // the surface they rest on.
 //
@@ -206,7 +208,8 @@ const FOOT_STEP = 2
 const SURFACE_TURN = 0.2
 const SURFACE_END_CLEAR = 50
 const LAKE_CLEAR = 30
-const GLOW_POOL_CLEAR = 60
+const CLUSTER_REACH = 80
+const GLOW_POOL_CLEAR = Layout.GLOW_POOL_STONE_CLEAR + CLUSTER_REACH
 const SPOT_CLEAR = 75
 const SPOTS = [Layout.LANTERN, ...Layout.STALK_EYES, { x: Layout.ENTRY_X, on: Layout.START_PLATFORM }, ...Layout.SEEP_SPOTS]
 const SOLID_ALPHA = 128

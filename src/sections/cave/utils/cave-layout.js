@@ -363,6 +363,12 @@ const DEPTHS_TOP = [...DEPTHS_SLOPE, [PIT.x1, 2800], [PIT.x1 + 120, 2806], [PIT.
 export const GLOW_POOL = { on: PIT.on, x: 2534, x1: 2422, x2: 2625, y: 2806, backX: 2370, out: 60, keepL: { x1: PIT.x2 + 20, x2: 2405 }, keep: { x1: 2680, x2: 2860 } }
 const GLOW_POOL_DEEPEST = 90
 //
+// No stone, pebble or rock lies on the depths' floor within this many px of
+// the glowing pool's water either side (cave-platform.js, cave-soil-detail.js):
+// the red water lies between bare banks.
+//
+export const GLOW_POOL_STONE_CLEAR = 120
+//
 // The stakes on the hall's sunken floor (cave-stakes.js): from x1 to x2,
 // wall to wall under the rocks; killed on them the hero comes back at
 // `backX`, on the passage's floor before their hall.

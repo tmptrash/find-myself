@@ -264,7 +264,7 @@ const MENU_HINT_ITEMS = [
 ]
 const MENU_TOUCH_HINT_ITEMS = [
   { key: 'tap a ring', label: 'choose' },
-  { key: 'tap inside it', label: 'play' }
+  { key: 'tap inside it twice', label: 'play' }
 ]
 const MENU_HINT_KIND = { KEYS: 'keys', TOUCH: 'touch' }
 const MENU_HINT_KEY_GAP = ' '
@@ -298,6 +298,12 @@ const MENU_KEY_BACK = 'escape'
 // within this window is the same press.
 //
 const MENU_KEY_REPEAT_GUARD = 0.25
+//
+// A click or a tap on a cell chooses its level; a second one on the same
+// cell within MENU_DOUBLE_CLICK_MS (in its opening: a press on the ring
+// round it only chooses) enters it.
+//
+const MENU_DOUBLE_CLICK_MS = 350
 //
 // Menu sound follows the selected level: the forest level's birds.mp3
 // fades in (over MENU_BIRDS_FADE_SEC) while the forest's cell is selected
@@ -407,6 +413,7 @@ export function sceneMenu(k) {
       heroX,
       heroAtY: levels[selected].heroY,
       cellDraws: null,
+      lastPress: { index: -1, at: 0 },
       lastKey: null,
       lastKeyAt: 0,
       continueOnNo: false,
@@ -615,9 +622,9 @@ function computeMenuLayout(k) {
 }
 //
 // Keyboard and mouse bindings. Menu: up/down (w/s) choose, Space enters the
-// selected level, Enter asks to restart it, Esc goes back; a touch on a
-// cell selects it, on its opening enters it; a click or tap off the frame
-// enters the selected level. While the dialog is open every key and
+// selected level, Enter asks to restart it, Esc goes back; a click or a
+// touch on a cell selects it, a second one on its opening enters it (see
+// onCellPress); a click or tap off the frame enters the selected level. While the dialog is open every key and
 // click goes to it instead.
 //
 function bindMenuInput(inst) {
@@ -710,12 +717,12 @@ function selectLevel(inst, index) {
   Sound.playMenuClickSound(inst.sound)
 }
 //
-// A tap on a cell selects that level (the hero comes up in it) and — in
-// its opening, not on the ring round it: there the cell is only chosen —
-// enters it, asking whether to start it over (Restart) or continue it
-// (Cancel) when it has saved progress — that level, whichever was played
-// last. A tap off the frame enters the selected level (the one last
-// played, till another is picked).
+// A press on a cell (a mouse click or a touch) chooses that level (the
+// hero comes up in it); a second press on the same cell within
+// MENU_DOUBLE_CLICK_MS, in its opening, enters it — asking whether to
+// start it over (Restart) or continue it (Cancel) when it has saved
+// progress — that level, whichever was played last. A press off the frame
+// enters the selected level (the one last played, till another is picked).
 //
 function onPointerActivate(inst) {
   if (inst.isLeavingScene) return false
@@ -729,9 +736,17 @@ function onPointerActivate(inst) {
     return true
   }
   const pointer = inst.k.mousePos()
-  selectLevel(inst, level.index)
-  MenuFrame.isInOpening(inst.frame, level.index, pointer.x, pointer.y) && askRestartOrEnter(inst, level)
+  onCellPress(inst, level.index, pointer.x, pointer.y)
   return true
+}
+function onCellPress(inst, index, x, y) {
+  const press = inst.lastPress
+  const now = performance.now()
+  const again = press.index === index && now - press.at <= MENU_DOUBLE_CLICK_MS
+  selectLevel(inst, index)
+  press.index = again ? -1 : index
+  press.at = now
+  again && MenuFrame.isInOpening(inst.frame, index, x, y) && askRestartOrEnter(inst, inst.levels[index])
 }
 //
 // A level with saved progress asks first; a fresh one just starts.
@@ -747,13 +762,18 @@ function askRestartOrEnter(inst, level) {
 }
 //
 // The mouse never reaches Kaplay (see no-mouse.js), so its click comes with
-// the page point: off the frame it does what Space does.
+// the page point: on a cell it is a press on that cell (see onCellPress,
+// none while the restart dialog is open or the menu is leaving), off the
+// frame it does what Space does.
 //
 function onMousePress(inst, point) {
   const rect = inst.k.canvas.getBoundingClientRect()
   const x = (point.x - rect.left) * inst.k.width() / rect.width
   const y = (point.y - rect.top) * inst.k.height() / rect.height
-  MenuFrame.cellAt(inst.frame, x, y) < 0 && onStartKey(inst, MENU_KEY_START)
+  const index = MenuFrame.cellAt(inst.frame, x, y)
+  if (index < 0) return onStartKey(inst, MENU_KEY_START)
+  if (inst.isLeavingScene || ConfirmDialog.isOpen(inst.dialog) || isMenuTransitionBlocking(inst.k)) return
+  onCellPress(inst, index, x, y)
 }
 function onBackKey(inst) {
   if (!inst.sceneReady || inst.isLeavingScene || isMenuTransitionBlocking(inst.k)) return

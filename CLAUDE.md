@@ -909,7 +909,7 @@ The game must work on phones and tablets in **landscape and portrait**, not only
 ### Touch input and HUD
 - Run/jump buttons: `src/utils/touch-controls.js`. They are created hidden and shown by the level once its picture is built (`setVisible(true)`), sit under the level's entry fade, and the two run arrows stand together at the left. The layout is in CSS px for the screen's short side (shrunk on narrow screens), so a device turned on its side shows the buttons at the same spots and size as upright. Their face is see-through and the icon well see-through too (`ARROW_ALPHA`).
 - Fullscreen / back buttons: `src/utils/fullscreen.js` (DOM, left edge `BTN_MARGIN`). iPhone has no page fullscreen: the button explains Add to Home Screen; in standalone mode it is hidden.
-- Every action reachable by keyboard must also be reachable by touch (a tap target, or a tap anywhere where that is the only action — ready, menu outside the level panel).
+- Every action reachable by keyboard must also be reachable by touch (a tap target, or a tap anywhere where that is the only action — ready, menu outside the level panel; in the menu a tap on a cell chooses its level, a second tap on its opening within `MENU_DOUBLE_CLICK_MS` enters it, as a double click does).
 - Keyboard-only hints get a touch wording on touch devices.
 
 ### WebGL on devices

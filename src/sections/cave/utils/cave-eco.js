@@ -1506,7 +1506,7 @@ function addLouse(inst, newcomer) {
   const hole = holes[Math.floor(Math.random() * holes.length)]
   const floor = inst.floors[hole.floor]
   const x = Woodlouse.clearOfPools(floor, Math.max(floor.x1, Math.min(floor.x2, hole.x + (newcomer ? 0 : (Math.random() - HALF) * LOUSE_FOOD))), hole.x)
-  return placeLouse(inst, slot, { floor: hole.floor, x, den: newcomer ? inst.holes.indexOf(hole) : -1 })
+  return placeLouse(inst, slot, { floor: hole.floor, x, den: newcomer ? inst.holes.indexOf(hole) : -1, fromOut: newcomer })
 }
 //
 // Every pen brought up to its count (those kept back in it counted).
@@ -1533,7 +1533,7 @@ function addPenLouse(inst, pen, newcomer) {
   if (newcomer && !holes.length) return false
   const hole = newcomer ? holes[Math.floor(Math.random() * holes.length)] : null
   const x = hole ? hole.x : x1 + Math.random() * (x2 - x1)
-  return placeLouse(inst, slotFor(inst, true), { floor: floor.i, x, den: hole ? inst.holes.indexOf(hole) : -1, pen })
+  return placeLouse(inst, slotFor(inst, true), { floor: floor.i, x, den: hole ? inst.holes.indexOf(hole) : -1, fromOut: Boolean(hole), pen })
 }
 //
 // Whether a hole leads out of the world (a tunnel): the way the woodlice
@@ -1588,17 +1588,17 @@ function penPop(pen, kind) {
 // (its way `at.dir`, if given; kept in a pen, `at.pen`), or lying in
 // burrow `at.den` (-1: none) — none at all while that burrow has no room
 // for it, or where it would lie there is in sight: it would be seen
-// turning up out of nothing (it comes again later) — but at the far end
-// of a way in from out of the world (isWayIn): it comes in from there,
-// and crawls up all of it in sight (the pool's by its bank: its far end
-// is at the world's edge, in sight whenever the hero is by the pool — no
-// woodlouse ever came up it).
+// turning up out of nothing (it comes again later). A newcomer (`at.fromOut`)
+// starts out of the world past the far end of a way in (isWayIn) and crawls
+// in from there (Woodlouse.comeIn): set down inside that end, which shows
+// whenever the hero is by the pool, it turned up out of nothing.
 //
 function placeLouse(inst, slot, at) {
   if (slot < 0) return false
   const floor = inst.floors[at.floor]
   const louse = Woodlouse.create({ floor, x: Math.max(floor.x1, Math.min(floor.x2, at.x)), id: slot, parts: inst.parts, holes: inst.holes, way: inst.way })
-  if (at.den >= 0 && (!Woodlouse.comeUpAt(louse, inst, at.den, TEND) || (isSeen(inst, louse.x, louse.y) && !isWayIn(inst.holes[at.den])))) return false
+  const enter = at.fromOut ? Woodlouse.comeIn : Woodlouse.comeUpAt
+  if (at.den >= 0 && (!enter(louse, inst, at.den, TEND) || (isSeen(inst, louse.x, louse.y) && !isWayIn(inst.holes[at.den])))) return false
   at.pen && Woodlouse.keepWithin(louse, at.pen)
   at.dir && (louse.dir = at.dir < 0 ? -1 : 1)
   louse.thinkAt = inst.time + Math.random() * THINK.louse[1]
@@ -1728,10 +1728,17 @@ function tend(inst, dt) {
 }
 //
 // How many of a pen's own woodlice are about in it: out on its floor
-// between its ends, or down a burrow there that is no pit.
+// between its ends, down a burrow there that is no pit, or on their way up
+// a tunnel into it (not counted, more were sent after them).
 //
 function liceAbout(inst, pen) {
-  return inst.lice.reduce((sum, louse) => sum + (louse.live && louse.pen === pen && louse.x >= pen.x1 && louse.x <= pen.x2 && (louse.den < 0 || !inst.holes[louse.den].pit) ? 1 : 0), 0)
+  return inst.lice.reduce((sum, louse) => sum + (louse.live && louse.pen === pen && (onWayIn(inst, louse) || (louse.x >= pen.x1 && louse.x <= pen.x2 && (louse.den < 0 || !inst.holes[louse.den].pit))) ? 1 : 0), 0)
+}
+//
+// Whether a woodlouse is on a tunnel's way (see isWayIn).
+//
+function onWayIn(inst, louse) {
+  return louse.den >= 0 && isWayIn(inst.holes[louse.den])
 }
 //
 // The pit this frame (see GNAW): whether enough woodlice are down in it,
@@ -1807,7 +1814,7 @@ function throughTunnel(inst, tunnel) {
   tunnel.wait -= TEND
   if (tunnel.wait > 0) return
   tunnel.wait = pen.every ?? TUNNEL_EVERY
-  placeLouse(inst, slotFor(inst, true), { floor: hole.floor, x: hole.x, den: tunnel.den, pen }) && inst.stats.arrived++
+  placeLouse(inst, slotFor(inst, true), { floor: hole.floor, x: hole.x, den: tunnel.den, fromOut: true, pen }) && inst.stats.arrived++
 }
 //
 // The woodlice's pen a hole lies in (undefined: none).

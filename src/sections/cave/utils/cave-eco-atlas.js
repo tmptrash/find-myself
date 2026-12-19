@@ -36,9 +36,9 @@ import * as Atlas from './cave-atlas.js'
 // A grasshopper's legs (hopperBit0..3: what flies off one a newt chews)
 // are parts of their own, as big as the grasshopper is drawn (SIZE.hopper).
 // The woodlouse's shell is drawn as a strip too (it curls: see
-// cave-woodlouse.js); what shows between its plates once it is a ball is
-// its dark belly, a round spot made here (BELLY_PX px across, soft over
-// its outer BELLY_SOFT). The glowing aphid's light is a soft round spot,
+// cave-woodlouse.js). The dark inside its picture shows at its front
+// opening is cut out (LOUSE_HOLLOW, a `hollow`: shares of the picture): a
+// ball's mouth is see-through. The glowing aphid's light is a soft round spot,
 // GLOW_PX px across. A spot of litter on the floor is a low mound
 // LITTER_W × LITTER_H px: a dull amber top (litter) going dark toward its
 // rim (litterDark), soft at its edge (LITTER_SOFT). A drop of blood (cave-eco-blood.js) is a round spot
@@ -96,9 +96,6 @@ const LIMB_END = 0.14
 const ROOT_END = 0.14
 const SOLID_ALPHA = 128
 const RGBA = 4
-const BELLY_PART = 'louseBelly'
-const BELLY_PX = 18
-const BELLY_SOFT = 0.25
 const GLOW_PART = 'glow'
 const GLOW_PX = 26
 const GLOW_CORE = 0.15
@@ -128,6 +125,11 @@ const SWAPS_MOST = 4
 const SWAP_EASE = 8
 const STRIP_CORNERS = (STRIP_MAX + SWAPS_MOST * (CAP_STEPS * 2 + 1)) * (PIECE_ROWS + 1)
 //
+// The inside of the woodlouse's shell seen at its front opening, along the
+// rim's inner edge and out past the picture's right and bottom.
+//
+const LOUSE_HOLLOW = [[0.846, 0.925], [0.854, 0.838], [0.87, 0.752], [0.893, 0.686], [0.924, 0.634], [0.951, 0.614], [1.02, 0.598], [1.02, 1.02], [0.846, 1.02]]
+//
 // The newt's lower jaw (cut out of its body's picture, see `jaw`): its
 // lip does not show, so along the lower edge of its snout, under its
 // nostrils. OPEN names a body's picture with its jaw cut out.
@@ -144,7 +146,7 @@ const PARTS = [
   { name: 'glowAphidFeeler0', piece: 'glowAphidFeeler0', size: SIZE.glow, root: 'b' },
   { name: 'glowAphidFeeler1', piece: 'glowAphidFeeler1', size: SIZE.glow, root: 'b' },
   { name: 'wormBody', piece: 'wormBody', size: SIZE.worm, kind: KIND.STRIP },
-  { name: 'louseShell', piece: 'louseShell', size: SIZE.louse, kind: KIND.STRIP },
+  { name: 'louseShell', piece: 'louseShell', size: SIZE.louse, kind: KIND.STRIP, hollow: LOUSE_HOLLOW },
   { name: 'louseHead', piece: 'louseHead', size: SIZE.louse, pivot: [0.2, 0.5] },
   { name: 'blindNewtBody', piece: 'blindNewtBody', size: SIZE.newt, kind: KIND.STRIP, mid: true, jaw: BLIND_JAW },
   { name: 'hopperBit0', piece: 'hopperShin0', size: SIZE.hopper },
@@ -866,7 +868,7 @@ function builtPart(name) {
   return (atlas ?? newtAtlas)?.parts[name]
 }
 //
-// The atlas of these parts (with the spots made here — the belly, the
+// The atlas of these parts (with the spots made here — the
 // glow, the litter, the blood — when `spots`): every part drawn at its
 // world size BAKE_OVER times finer, shelved left to right into rows; null
 // before their sheets are in.
@@ -875,7 +877,7 @@ function build(specs, spots) {
   const items = specs.map(itemOf)
   if (items.some(item => !item)) return null
   items.push(...items.filter(item => item.jaw).flatMap(jawItems))
-  spots && items.push(bellyItem(), glowItem(), litterItem(), bloodItem())
+  spots && items.push(glowItem(), litterItem(), bloodItem())
   const canvas = document.createElement('canvas')
   canvas.width = ATLAS_W
   let x = GAP
@@ -923,8 +925,9 @@ function build(specs, spots) {
 // turn and the length from its upper joint to its lower one).
 //
 function itemOf(spec) {
-  const src = Atlas.piece(spec.piece)
-  if (!src) return null
+  const art = Atlas.piece(spec.piece)
+  if (!art) return null
+  const src = spec.hollow ? hollowOf(art, spec.hollow) : art
   const item = { name: spec.name, src, size: spec.size, pivot: spec.pivot ?? [HALF, HALF] }
   if (spec.kind === KIND.LIMB) {
     const top = middleOf(src, 't', LIMB_END)
@@ -987,6 +990,18 @@ function jawPath(jaw, w, h) {
   path.lineTo(jaw.throat * w, h)
   path.closePath()
   return path
+}
+//
+// A picture with the polygon `points` (shares of it) cut out of it.
+//
+function hollowOf(src, points) {
+  const out = copyOf(src)
+  const ctx = out.getContext('2d')
+  ctx.globalCompositeOperation = 'destination-out'
+  ctx.beginPath()
+  points.forEach(([u, v]) => ctx.lineTo(u * out.width, v * out.height))
+  ctx.fill()
+  return out
 }
 function copyOf(src) {
   const canvas = document.createElement('canvas')
@@ -1111,22 +1126,6 @@ function solidBox(data, w, h) {
     }
   }
   return box
-}
-//
-// The curled woodlouse's belly: a dark round spot, soft at its rim.
-//
-function bellyItem() {
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = BELLY_PX * BAKE_OVER
-  const ctx = canvas.getContext('2d')
-  const r = canvas.width * HALF
-  const fade = ctx.createRadialGradient(r, r, 0, r, r, r)
-  fade.addColorStop(0, COLORS.louseBelly)
-  fade.addColorStop(1 - BELLY_SOFT, COLORS.louseBelly)
-  fade.addColorStop(1, `${COLORS.louseBelly}00`)
-  ctx.fillStyle = fade
-  ctx.fillRect(0, 0, canvas.width, canvas.height)
-  return { name: BELLY_PART, src: canvas, size: 1 / BAKE_OVER, pivot: [HALF, HALF] }
 }
 //
 // The glowing aphid's light: a soft round spot.

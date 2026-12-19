@@ -253,6 +253,18 @@ const CLIMB_LEAST = 30
 const BURN = 0.0025
 const HUNGRY = 0.6
 const AWAKE = 150
+//
+// In the pit, one lying short of its chamber — stopped by the eye's root or
+// behind another in the narrow way by the mouth — naps PIT_NAP s at the
+// most and goes out: a row slept there curled for minutes, each waiting for
+// the one above it, more rolling in on top.
+//
+const PIT_NAP = 2
+//
+// A newcomer starts COME_FROM px past the far end of the way in, out of
+// the world (the way runs on there as it ends), so all of it crawls in.
+//
+const COME_FROM = 70
 const SLEEP = 10
 const SLEEP_RANGE = 16
 const TURN_TIME = 0.34
@@ -333,24 +345,26 @@ const POOL_SHALLOW = 2
 const WADE_DRAG = 1400
 const WADE_STILL = 25
 //
-// A ball in the depths' pool opens as soon as nothing has moved it for
-// POOL_OPEN_WAIT s (nothing shoving it, the hero not against it): a row of
-// them pushed through the pool rolls on through it as one, and one let be
-// there — rolling on or not — runs out of it at once, POOL_RUN px/s. A ball rolls into
-// that pool only driven in — the hero pushing it, or a ball of a row
+// A ball in the depths' pool is braked by its water, as in the pocket's:
+// no faster there than POOL_BALL_MOST px/s (kicked hard, it shot through
+// and out of the far side) and slowed by WADE_DRAG, so it stays in. It
+// opens as soon as nothing has moved it for POOL_OPEN_WAIT s (nothing
+// shoving it, the hero not against it) and crawls out, POOL_RUN px/s. A
+// ball rolls into that pool only driven in — the hero pushing it, or a ball of a row
 // shoving it (`driven`: for DRIVE_HOLD s after either) —: one rolling on
 // by itself (kicked on and let go, down the bank's slope) stops at its
 // edge as at a wall; no woodlouse goes in on its own.
 //
 const POOL_OPEN_WAIT = 0.15
-const POOL_RUN = 120
+const POOL_RUN = 45
+const POOL_BALL_MOST = 220
 const DRIVE_HOLD = 0.2
 //
 // The red pool poisons it (while it is red): one that has touched its water — walking, or
 // rolled through as a ball, however fast — is poisoned for good and dies
 // POISON_DELAY s after (at random, each its own: `poisonIn`), wherever it
 // is by then (down a burrow, it dies as it comes out; held by a stalk-eye,
-// when it is let go). One in the water runs out of it
+// when it is let go). One in the water crawls out of it
 // (runOutOfPool) and, out of it, crawls on weakly (walking) POISON_RUN px
 // past its bank (at random, between the two — or till it gets no
 // farther, POISON_MOST s at the most), then goes about as it did; when its
@@ -432,10 +446,10 @@ const NUDGE = 70
 //   and of its height from its back;
 // - curling (curl 0 … 1, over CURL_TIME s), it bends round into a ring:
 //   CURL_ARC of a circle, its plates as big as ever (the shell keeps its
-//   length round the ring: it does not shrink), its head drawn in and its legs folded away, its dark
-//   belly showing between the plates from BELLY_FROM of the curl on; the
-//   ring's middle is BALL_R px over the ground and the ring turns as it
-//   rolls;
+//   length round the ring: it does not shrink), its head drawn in and its
+//   legs folded away, the ring open (nothing drawn inside it: what is
+//   behind shows through); the ring's middle is BALL_R px over the ground
+//   and the ring turns as it rolls;
 // - thrown on its back, it goes over in the air: a hop of FLIP_HOP px
 //   and half a turn in FLIP_TIME s; there its legs wave in the air (LEGS:
 //   where along its back each is hinged; SPLAY rad apart at the ends,
@@ -456,8 +470,6 @@ const RING = LEN / CURL_ARC
 const ARC_MIN = 0.02
 const PIVOT = 6.7
 const SPINE_UP = 12.7
-const BELLY_FROM = 0.45
-const BELLY_RIM = 3.5
 const HEAD_HOLE = [0.88, 0.78]
 const HEAD_IN = 0.5
 const HIPS = [[-9, 0.5], [-2, 0.5], [5, 0.5], [11, 0.5], [17, 0.5], [-11, 1], [-4, 1], [3, 1], [9, 1], [15, 1]]
@@ -663,6 +675,7 @@ export function create(cfg) {
     wallEnd: { x: 0, y: 0, nx: 0, ny: 0, tx: 0, ty: 0 },
     stage: DEN.IN,
     emergeAt: 0,
+    lainFor: 0,
     turn: 1,
     climbs: Climb.get(),
     climb: -1,
@@ -1223,8 +1236,30 @@ export function remove(inst) {
 }
 
 /**
- * Puts it curled up in a burrow's chamber, to come out later (how a
- * newcomer comes into the burrows: up out of a burrow) — behind those
+ * Sends it up a way in from out of the world: it starts past the way's far
+ * end, past the world's edge, and crawls up all of it on its legs — behind
+ * any on that way already.
+ * @param {Object} inst - Woodlouse
+ * @param {Object} eco - The burrows' world
+ * @param {number} hole - The way's index
+ * @returns {boolean} It is on its way (false: no room there)
+ */
+export function comeIn(inst, eco, hole) {
+  if (mouthOf(inst, eco, hole) !== MOUTH.CLEAR) return false
+  inst.den = hole
+  inst.floor = inst.holes[hole].floor
+  inst.denS = eco.lice.reduce((s, other) => (other.live && other.den === hole ? Math.max(s, other.denS + IN_LINE) : s), inst.holes[hole].den.len + COME_FROM)
+  inst.placedDen = false
+  inst.stage = DEN.OUT
+  inst.curl = 0
+  setState(inst, STATE.HIDING)
+  placeInDen(inst)
+  return true
+}
+
+/**
+ * Puts it curled up in a burrow's chamber, to come out later (how one kept
+ * down a burrow is put back) — behind those
  * lying there already (see IN_LINE); left where it is when there is no
  * room.
  * @param {Object} inst - Woodlouse
@@ -1655,6 +1690,7 @@ function burrow(inst, dt, eco) {
   } else if (inst.curl <= 0) {
     walkOut(inst, dt, eco, hole)
   }
+  inst.lainFor = inst.stage === DEN.REST ? inst.lainFor + dt : 0
   inst.nodShare += ((inst.atRoot ? 1 : 0) - inst.nodShare) * Math.min(1, NOD_EASE * dt)
   placeInDen(inst, dt)
   inst.stage === DEN.OUT && inst.denS <= Burrow.lipOf(hole).s - EXIT_ROOM && comeOut(inst, eco, hole)
@@ -1829,10 +1865,12 @@ function isShut(hole) {
 //
 // Its rest in the chamber over: asleep, its time is up; a ball rolled in,
 // it has felt safe long enough (OPEN); in the pit, its mouth shut on it:
-// at once — it goes up to try the way out.
+// at once — it goes up to try the way out —, or short of the chamber, its
+// nap over (PIT_NAP).
 //
 function rested(inst, eco) {
-  if (inst.holes[inst.den].pit && isShut(inst.holes[inst.den])) return true
+  const hole = inst.holes[inst.den]
+  if (hole.pit && (isShut(hole) || (inst.denS < hole.den.len - ARRIVE && inst.lainFor >= PIT_NAP))) return true
   if (inst.state === STATE.HIDING) return eco.time >= inst.emergeAt
   return inst.state === STATE.CURLED && inst.calm >= inst.openAfter
 }
@@ -2528,7 +2566,9 @@ function rollOn(inst, dt, eco) {
   const held = pull > 0 ? inst.stuckR : pull < 0 && inst.stuckL
   const leans = held || (Math.abs(inst.vx) < LEAN_SPEED && (pull > 0 ? inst.restR : pull < 0 && inst.restL))
   leans && !held && (inst.vx = 0)
-  const wet = inWater(inst, floor)
+  const sunk = inGlowPool(inst, floor)
+  sunk && (inst.vx = Math.max(-POOL_BALL_MOST, Math.min(POOL_BALL_MOST, inst.vx)))
+  const wet = sunk || inWater(inst, floor)
   const drag = Math.min(Math.abs(inst.vx), (ROLL_DRAG + (wet ? WADE_DRAG : 0)) * dt) * Math.sign(inst.vx)
   inst.vx += (leans || wet ? 0 : pull) * dt - drag
   Math.abs(inst.vx) < REST_SPEED && Math.abs(slope) < REST_SLOPE && (inst.vx = 0)
@@ -2668,8 +2708,8 @@ function crawlOff(inst, floor) {
 //
 // The pool in the depths' floor (Layout.GLOW_POOL), while it is red
 // (isPoisonPool). A woodlouse
-// in it (curled up, it opens first: see POOL_OPEN_WAIT) runs out of it at
-// once by its nearer bank (runOutOfPool: `out` px past it) — by the left
+// in it (curled up, it opens first: see POOL_OPEN_WAIT) crawls out of it
+// at once by its nearer bank (runOutOfPool: `out` px past it) — by the left
 // one into its pen there (`keepL`, one of the far bank's too); out past
 // its right bank (or a ball shoved on out of it there by a row of balls
 // pushed through it) it is on the side the hero cannot reach but by the
@@ -3245,23 +3285,12 @@ function layShell(xs, ys, cx, cy, rot, curl, dir, share, bend, keep = false) {
 // The body along its laid strip — the shell's picture from `from` to `to`
 // of its length (from its tail: what is left of one being eaten, or a
 // piece torn off it), times `girth` thick at each point when given: its
-// dark belly inside the ring it has curled into (whole), its shell, its
-// head in the hole under the shell's front (HEAD_HOLE: off the strip's
+// shell and its head in the hole under the shell's front (HEAD_HOLE: off the strip's
 // middle line toward its belly; drawn in as it curls; while its front is
 // there).
 //
 function drawShell(k, parts, xs, ys, dir, curl, opacity, from = 0, to = 1, girth = null, tornTail = 0, tornHead = 0, seed = 0, tint = undefined) {
   const head = headAt(parts.louseShell.h, xs, ys, dir, from, to, girth)
-  if (curl > BELLY_FROM && from <= 0 && to >= 1) {
-    let mx = 0
-    let my = 0
-    for (let i = 0; i < SHELL; i++) {
-      mx += xs[i] / SHELL
-      my += ys[i] / SHELL
-    }
-    const across = (Math.hypot(xs[0] - mx, ys[0] - my) + BELLY_RIM) * 2
-    EcoAtlas.drawPart(k, parts.louseBelly, mx, my, 0, false, (curl - BELLY_FROM) / (1 - BELLY_FROM) * opacity, across / parts.louseBelly.w, false, 1, tint)
-  }
   to >= 1 && EcoAtlas.drawPart(k, parts.louseHead, head.x, head.y, Math.atan2(head.ty * dir, head.tx * dir), dir < 0, opacity * (1 - curl), (1 - HEAD_IN * curl) * head.girth, false, 1, tint)
   EcoAtlas.drawStrip(k, parts.louseShell, xs, ys, SHELL, dir < 0 ? -1 : 1, girth, opacity, to, null, from, tornTail, tornHead, seed, tint)
 }

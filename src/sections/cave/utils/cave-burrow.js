@@ -635,8 +635,13 @@ export function surfaceAt(hole, s, out) {
   const at = Math.max(0, Math.min(line.xs.length - 1.001, (s - line.from) / SURFACE_STEP))
   const n = Math.floor(at)
   const u = at - n
-  out.x = line.xs[n] + (line.xs[n + 1] - line.xs[n]) * u
-  out.y = line.ys[n] + (line.ys[n + 1] - line.ys[n]) * u
+  //
+  // Past the far end of a way in from out of the world it runs on straight,
+  // as it ends: its newcomers crawl in from there.
+  //
+  const on = hole.tunnel ? Math.max(u, (s - line.from) / SURFACE_STEP - n) : u
+  out.x = line.xs[n] + (line.xs[n + 1] - line.xs[n]) * on
+  out.y = line.ys[n] + (line.ys[n + 1] - line.ys[n]) * on
   const nx = line.nxs[n] + (line.nxs[n + 1] - line.nxs[n]) * u
   const ny = line.nys[n] + (line.nys[n + 1] - line.nys[n]) * u
   const long = Math.hypot(nx, ny) || 1

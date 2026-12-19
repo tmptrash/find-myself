@@ -896,7 +896,6 @@ export const CAVE_CFG = {
       glow: '#8ff5ea',          // The glowing aphid's light, pale cyan
       litter: '#9a7434',        // A spot of litter on the floor: dull amber
       litterDark: '#4f3516',    // Its rim, dark
-      louseBelly: '#2a1a14',    // The curled woodlouse's belly, between its plates
       louseFlesh: '#d9c096',    // A woodlouse's pale flesh, showing ragged where a piece was torn off it
       louseTorn: '#4a2a22',     // The dark rim of that torn end
       louseDry: '#94704e',      // A woodlouse poisoned by the red pool, dried: its picture multiplied by this brown

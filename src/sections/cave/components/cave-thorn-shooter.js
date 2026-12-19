@@ -45,7 +45,9 @@ import * as Foot from '../utils/cave-stalk-foot.js'
 // as long as that lies dead or dying, then fades out over FADE s; one
 // that goes into the soil (isSolid) stays stuck there for good, DIG of
 // its length in it (THORNS_KEPT of them a shooter at the most, the oldest
-// let go first) — never in a stone lying on the soil (isStone): it flies
+// let go first) — no deeper than the soil goes along its way: its tip is
+// always in soil, never in the air past a thin lip —, never in a stone
+// lying on the soil (isStone): it flies
 // on behind that; one past FLY_MOST px fades out over FADE s. What of a
 // fang lies in the soil or a stone, or in the body it is lodged in
 // (bodyOf), is never drawn. Drawn live in one polygon batch, just behind
@@ -237,13 +239,15 @@ const SHARD_LIFE_RANGE = 0.35
 // A fang going into the soil (isSolid, but not a stone lying on it:
 // isStone) stops DIG of its length in past the soil's edge — that edge
 // found between where its tip was a frame back and where it is, halved
-// ENTRY_HALVINGS times. What of a fang is hidden — in the soil or a
+// ENTRY_HALVINGS times; the way in is tried every SPAN_STEP px and ends
+// where the soil does (a thin ledge's far side, a burrow's hollow). What
+// of a fang is hidden — in the soil or a
 // stone, or in the body it is lodged in — is read along it every
 // SPAN_STEP px from its root, each edge halved EDGE_HALVINGS times: it
 // is drawn in the pieces that show (SPANS_MOST at the most). Read once
 // for one stuck in the soil, every frame for one that moves.
 //
-const DIG = 1 / 3
+const DIG = 0.7
 const ENTRY_HALVINGS = 10
 const SPAN_STEP = 2
 const EDGE_HALVINGS = 4
@@ -896,8 +900,9 @@ function isInSoil(inst, x, y) {
 }
 //
 // A fang gone into the soil: its tip DIG of its length in past the edge
-// it crossed this frame (see ENTRY_HALVINGS), stuck there for good — what
-// of it shows read once (its tip on in the soil hidden).
+// it crossed this frame (see ENTRY_HALVINGS) — as far in as soil goes
+// along its way —, stuck there for good — what of it shows read once (its
+// tip on in the soil hidden).
 //
 function stick(inst, thorn, dt) {
   let outX = thorn.x - thorn.vx * dt
@@ -914,8 +919,12 @@ function stick(inst, thorn, dt) {
     outY = deeper ? outY : y
   }
   const dig = THORN_LEN * inst.scale * DIG
-  thorn.x = inX + Math.cos(thorn.a) * dig
-  thorn.y = inY + Math.sin(thorn.a) * dig
+  const c = Math.cos(thorn.a)
+  const s = Math.sin(thorn.a)
+  let depth = 0
+  while (depth + SPAN_STEP <= dig && isInSoil(inst, inX + c * (depth + SPAN_STEP), inY + s * (depth + SPAN_STEP))) depth += SPAN_STEP
+  thorn.x = inX + c * depth
+  thorn.y = inY + s * depth
   thorn.stuck = 0
   thorn.spans = inst.spans.slice(0, openSpans(inst, thorn))
   inst.onStick?.(inX, inY)

@@ -683,10 +683,11 @@ const POOL_SHORE = 8
 //
 // Let go by a stalk-eye (uncoil) it is tossed up TOSS_UP px/s and falls
 // back down onto its feet (fall.quick: never stunned on its back, its
-// legs kicking), crouches LAND_CROUCH s and runs back the way it came — let
-// go by one that guards a way, over to the side it keeps: its middle
-// thrown to TOSS_CLEAR px past that one's foot at the least, TOSS_ON px on
-// from where it was, landing there as its flight ends (fall.flight). For
+// legs kicking), crouches LAND_CROUCH s and runs back the way it came — its
+// middle thrown to TOSS_CLEAR px from the stalk-eye's foot at the least,
+// TOSS_ON px on from where it was, on the side it came from (one that
+// guards a way: over to the side it keeps), landing there as its flight
+// ends (fall.flight). For
 // QUICK_AFTER s after that any fall of its comes down on its feet too
 // (running off down the slope it was thrown onto, it is never stunned
 // on its back).
@@ -1244,9 +1245,10 @@ export function isCoilable(inst) {
  * @param {Object} inst - Newt
  * @param {number[]} at - Where the coil lies on its outline: px along its body from its middle (along the way axisOf gives)
  * @param {number} pinch - How far it is pressed in there (of its thickness)
+ * @param {number} fromX - World X of the stalk-eye's foot: the side of it the newt is on is the side it came from (which way its head points says nothing: one just turned round faces away)
  */
-export function coil(inst, at, pinch) {
-  inst.cameFrom = -inst.dir || 1
+export function coil(inst, at, pinch, fromX) {
+  inst.cameFrom = Math.sign(inst.xs[MIDDLE] - fromX) || -inst.dir || 1
   inst.coiled = true
   inst.turn.on = false
   inst.speed = 0
@@ -1257,11 +1259,14 @@ export function coil(inst, at, pinch) {
 }
 
 /**
- * The stalk-eye has let it go, tossing it up (see TOSS_UP): down again it
- * runs back the way it came to it (cameFrom, taken as it was caught; as
- * from danger) out of its reach, and keeps out of it a while (see scare)
- * — one that guards a way throws it over to the side it keeps and it runs
- * on that way (see TOSS_CLEAR).
+ * The stalk-eye has let it go, tossing it up (see TOSS_UP): flung clear of
+ * its foot to the side it came to it from (cameFrom, taken as it was
+ * caught: the side of the foot it was on; or `side`: one that guards a way
+ * throws it over to the side it keeps) — its middle at TOSS_CLEAR px from
+ * the foot at the least (see tossedTo), where it comes down — and, down
+ * again, it runs on that way as from danger, out of its reach, and keeps
+ * out of it a while (see scare): lying where it was caught, it ran back
+ * through the foot it faced away from, and was coiled again at once.
  * @param {Object} inst - Newt
  * @param {number} fromX - World X of the stalk-eye's foot
  * @param {Object} eco - The burrows' world (its floors)
@@ -1272,11 +1277,12 @@ export function uncoil(inst, fromX, eco, reach, side = 0) {
   inst.coiled = false
   inst.frontSet = false
   inst.hindSet = false
+  const way = side || inst.cameFrom
   const mid = inst.xs[MIDDLE]
-  const shift = side ? tossedTo(mid, fromX, side) - mid : 0
-  scare(inst, fromX, eco, reach, side ? mid + shift - side * LENGTH : inst.x - inst.cameFrom)
+  const shift = tossedTo(mid, fromX, way) - mid
+  scare(inst, fromX, eco, reach, mid + shift - way * LENGTH)
   inst.quickFor = QUICK_AFTER
-  if (!startFall(inst, eco, shift)) return
+  if (!startFall(inst, eco, shift) && !startFall(inst, eco, 0)) return
   const fall = inst.fall
   fall.vy = -TOSS_UP
   fall.flight = (TOSS_UP + Math.sqrt(TOSS_UP * TOSS_UP + 2 * FALL_G * fall.h)) / FALL_G
@@ -2694,8 +2700,8 @@ function startFall(inst, eco, shift = 0) {
   return true
 }
 //
-// Where a newt let go by a stalk-eye guarding a way lands, its middle at
-// `mid` (see TOSS_CLEAR): past that one's foot on the side it keeps.
+// Where a newt let go by a stalk-eye lands, its middle at `mid` (see
+// TOSS_CLEAR): clear of its foot on `side` of it.
 //
 function tossedTo(mid, fromX, side) {
   return side > 0 ? Math.max(mid, fromX + TOSS_CLEAR) + TOSS_ON : Math.min(mid, fromX - TOSS_CLEAR) - TOSS_ON

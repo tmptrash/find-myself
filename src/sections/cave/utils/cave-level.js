@@ -2435,7 +2435,7 @@ function onCoilCatch(inst, prey, i) {
 // the newts near it running off (see NEWT_ALARM).
 //
 function catchNewt(inst, newt, eye) {
-  Newt.coil(newt, StalkEye.contactsOf(eye, inst.coilSpots), NEWT_SQUEEZE)
+  Newt.coil(newt, StalkEye.contactsOf(eye, inst.coilSpots), NEWT_SQUEEZE, eye.x)
   Eco.scareNewts(inst.eco, newt, NEWT_ALARM, eye.x, StalkEye.catchReach(eye))
   CaveSound.playRopeStrain(inst.caveSound, StalkEye.holdTime(eye), CaveSound.nearOf(heroFocus(inst), newt.x, newt.y, COIL_HEAR))
 }

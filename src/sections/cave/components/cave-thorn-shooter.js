@@ -164,7 +164,9 @@ const SHUN_FOR = 120
 // is only near, he ran on to the shaft between two fangs, a jump at the
 // right moment: 2 runs of 12). He never gets by it whole: the way on is
 // to have the two shoot each other. Its fang flies straight, as every one
-// does.
+// does — so it is hurried only at a hero it sees: in the open from its cup
+// (a hero down under its floor, or behind a platform, with soil between,
+// is nothing to it: it neither aims at him nor shoots).
 //
 const HURRY_R = 260
 const REGROW_CLOSE = 0.6
@@ -578,9 +580,9 @@ function pickPrey(group) {
 //
 // Whether it may shoot at what is about at `at`: within SHOOT_R px of its
 // foot, no nearer its cup than MIN_SHOT px, in the open — the hero, while
-// it hurries at him (see HURRY_R), any near and soil between or not: its
-// quick fang goes over the soil to him (down the shaft past it, he got
-// away).
+// it hurries at him (see HURRY_R), however near its cup he is (heroWithin
+// has seen to the open: it never sees him through the soil, a floor or a
+// platform between, and so never shoots at him there).
 //
 function mayAimAt(inst, at) {
   const tip = inst.tip
@@ -588,11 +590,15 @@ function mayAimAt(inst, at) {
   return at.d <= SHOOT_R && Math.hypot(at.x - tip.x, at.y - tip.y) >= MIN_SHOT && inst.isClear(tip.x, tip.y, at.x, at.y)
 }
 //
-// The hero, if he is about within r px of its foot (see HURRY_R); null:
-// he is not.
+// The hero, if he is about within r px of its foot (see HURRY_R) and in
+// the open from its cup (nothing solid between: a stone lying on the soil
+// is none); null: he is not.
 //
 function heroWithin(inst, r) {
-  for (let i = 0; i < inst.aroundN; i++) if (inst.around[i].hero && inst.around[i].d <= r) return inst.around[i]
+  for (let i = 0; i < inst.aroundN; i++) {
+    const at = inst.around[i]
+    if (at.hero && at.d <= r && inst.isClear(inst.tip.x, inst.tip.y, at.x, at.y)) return at
+  }
   return null
 }
 //

@@ -122,9 +122,9 @@ const COLORS = CAVE_CFG.eco.colors
 //
 const WORM_ART = { picture: 'worms', scale: 0.4, rim: 8, speck: 300, spur: 20, join: 12, ease: 3, split: 70, reach: 30, aim: 8, flat: 8 }
 const WORM_NETS = [
-  { floor: 'passage', x: 2000, cut: [22, 552, 462, 188], mouth: [428, 582], flip: true, turn: 0.3 },
-  { floor: 'passage', x: 2300, cut: [520, 250, 312, 472], mouth: [767, 308], flip: false, turn: 0 },
-  { floor: 'passage', x: 2560, cut: [872, 286, 562, 434], mouth: [1266, 342], flip: false, turn: 0 }
+  { floor: Layout.BURROW_AT.floor, x: Layout.BURROW_AT.worms[0], cut: [22, 552, 462, 188], mouth: [428, 582], flip: true, turn: 0.3 },
+  { floor: Layout.BURROW_AT.floor, x: Layout.BURROW_AT.worms[1], cut: [520, 250, 312, 472], mouth: [767, 308], flip: false, turn: 0 },
+  { floor: Layout.BURROW_AT.floor, x: Layout.BURROW_AT.worms[2], cut: [872, 286, 562, 434], mouth: [1266, 342], flip: false, turn: 0 }
 ]
 const ZS = { dx: [0, 1, 1, 1, 0, -1, -1, -1], dy: [-1, -1, 0, 1, 1, 1, 0, -1], least: 2, most: 6 }
 const NEAR = new Uint8Array(ZS.dx.length)
@@ -195,25 +195,25 @@ const PITS = [
   }
 ]
 const LOUSE_HOLES = [
-  { floor: 'passage', x: 4100, side: 1, tunnel: true, art: ARTS.TUNNEL }
+  { floor: Layout.BURROW_AT.floor, x: Layout.BURROW_AT.tunnel, side: 1, tunnel: true, art: ARTS.TUNNEL }
 ]
 const TRACE = { dx: [-1, -1, 0, 1, 1, 1, 0, -1], dy: [0, -1, -1, -1, 0, 1, 1, 1], diag: Math.SQRT2, most: 100000, straightFirst: [0, 2, 4, 6, 1, 3, 5, 7] }
 const PIT_SEED_AT = 50
 const NEWT_BURROWS = [
   {
-    floor: 'passage',
+    floor: Layout.BURROW_AT.floor,
     art: ARTS.CORRIDOR,
     shape: { wall: 12, room: [28, 16] },
     mouths: [
-      { x: 770, side: -1 }
+      { x: Layout.BURROW_AT.corridor, side: -1 }
     ]
   },
   {
-    floor: 'passage',
+    floor: Layout.BURROW_AT.floor,
     art: ARTS.SLOPE,
     shape: { wall: 13, room: [32, 18] },
     mouths: [
-      { x: 3840, side: -1 }
+      { x: Layout.BURROW_AT.slope, side: -1 }
     ]
   }
 ]

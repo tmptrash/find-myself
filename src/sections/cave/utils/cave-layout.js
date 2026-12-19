@@ -560,6 +560,17 @@ export const LOUSE_PENS = [
 //
 export const NEWT_PEN = { on: 'passage', x1: 3260, x2: 4000, count: 1 }
 //
+// Where the burrows' mouths are dug into the passage's floor (cave-burrow.js
+// lays each from here): the newts' corridor burrow, the pen's burrow on the
+// slope (moved down the slope, from x 3840), the woodlice's tunnel and the
+// three worm nets' mouths; BURROW_HALF px is the widest half width of one.
+// No stone, pebble or rock plant lies on or by any of them (cave-platform.js,
+// cave-soil-detail.js, cave-plants.js).
+//
+export const BURROW_AT = { floor: 'passage', corridor: 770, slope: 3700, tunnel: 4100, worms: [2000, 2300, 2560] }
+export const BURROW_HALF = 17
+export const BURROW_XS = [BURROW_AT.corridor, BURROW_AT.slope, BURROW_AT.tunnel, ...BURROW_AT.worms]
+//
 // Where the aphids live (cave-eco.js: a newcomer grows on a plant only
 // here): the chamber right of its stalk-eye — on the chamber's own floor (`on`: the depths' dark hall lies under it, the
 // plants down there are none of theirs).

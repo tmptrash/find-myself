@@ -112,6 +112,7 @@ const PEBBLE_H = 3
 const PEBBLE_H_RANGE = 5
 const PEBBLE_SHADE = 0.3
 const PEBBLE_COPY_SPREAD = 40
+const MOUTH_PEBBLE_CLEAR = 16
 const PIT_AREA = 4200
 const PIT_R = 0.9
 const PIT_R_RANGE = 1.3
@@ -353,18 +354,20 @@ function paintPebbles(ctx, rng, layer, open, p) {
     const first = Math.floor(rng() * layer.surface.length)
     for (let copy = Strata.depthCopies(rng, layer.surface[first]); copy > 0; copy--) {
       const i = copy > 1 ? Math.max(0, Math.min(layer.surface.length - 1, first + Math.round((rng() - HALF) * PEBBLE_COPY_SPREAD))) : first
-      layPebble(ctx, rng, layer, open, names, i, nearGlowPool(p, layer.x + i))
+      layPebble(ctx, rng, layer, open, names, i, barePebbles(p, layer.x + i))
     }
   }
 }
 //
-// Whether a platform's column at world x lies on a bank of the glowing
-// pool, within Layout.GLOW_POOL_STONE_CLEAR of its water (its bowl keeps its
-// own bed pebbles): the banks take no pebbles.
+// Whether a platform's column at world x takes no pebbles: on a bank of the
+// glowing pool, within Layout.GLOW_POOL_STONE_CLEAR of its water (its bowl
+// keeps its own bed pebbles), or over a burrow's mouth (Layout.BURROW_AT, its
+// half width and MOUTH_PEBBLE_CLEAR px more).
 //
-function nearGlowPool(p, x) {
+function barePebbles(p, x) {
   const pool = Layout.GLOW_POOL
-  return p.id === pool.on && (x > pool.x1 - Layout.GLOW_POOL_STONE_CLEAR && x <= pool.x1 || x >= pool.x2 && x < pool.x2 + Layout.GLOW_POOL_STONE_CLEAR)
+  const byPool = p.id === pool.on && (x > pool.x1 - Layout.GLOW_POOL_STONE_CLEAR && x <= pool.x1 || x >= pool.x2 && x < pool.x2 + Layout.GLOW_POOL_STONE_CLEAR)
+  return byPool || p.id === Layout.BURROW_AT.floor && Layout.BURROW_XS.some(mouth => Math.abs(mouth - x) < Layout.BURROW_HALF + MOUTH_PEBBLE_CLEAR)
 }
 //
 // One pebble sunk in the topsoil at column i of a layer, drawn unless

@@ -211,6 +211,15 @@ const LAKE_CLEAR = 30
 const CLUSTER_REACH = 80
 const GLOW_POOL_CLEAR = Layout.GLOW_POOL_STONE_CLEAR + CLUSTER_REACH
 const SPOT_CLEAR = 75
+//
+// A cluster keeps MOUTH_STONE_CLEAR px between its stones' edges and any
+// burrow's mouth (Layout.BURROW_AT, BURROW_HALF wide to either side): its
+// middle is that far plus CLUSTER_REACH, as far as its stones reach from
+// it, off the mouth. No stone lies over a burrow's rim, and the mouth is
+// never moved off its dug spot to dodge one.
+//
+const MOUTH_STONE_CLEAR = 16
+const MOUTH_CLUSTER_CLEAR = CLUSTER_REACH + Layout.BURROW_HALF + MOUTH_STONE_CLEAR
 const SPOTS = [Layout.LANTERN, ...Layout.STALK_EYES, { x: Layout.ENTRY_X, on: Layout.START_PLATFORM }, ...Layout.SEEP_SPOTS]
 const SOLID_ALPHA = 128
 const RGBA = 4
@@ -735,7 +744,7 @@ function surfaceStones(layer, p) {
   const to = span.freeR ? span.x2 - SURFACE_END_CLEAR : Math.min(span.x2, Layout.WORLD_W - Layout.WALL_COLLIDE_W)
   const spots = SPOTS.filter(spot => spot.on === p.id)
   for (let x = from + rng() * CLUSTER_GAP; x < to; x += clusterGap(p, x, rng)) {
-    const clear = !spots.some(spot => Math.abs(spot.x - x) < SPOT_CLEAR) && !(p === Layout.lakeFloor() && x > Layout.LAKE_X1 - LAKE_CLEAR && x < Layout.LAKE_X2 + LAKE_CLEAR) && !inGlowPool(p, x) && !onPitMouth(p, x)
+    const clear = !spots.some(spot => Math.abs(spot.x - x) < SPOT_CLEAR) && !byMouth(p, x) && !(p === Layout.lakeFloor() && x > Layout.LAKE_X1 - LAKE_CLEAR && x < Layout.LAKE_X2 + LAKE_CLEAR) && !inGlowPool(p, x) && !onPitMouth(p, x)
     clear && stoneCluster(layer, p, rng, names, x, bag, !onPitStone(p, x))
   }
 }
@@ -747,6 +756,13 @@ function surfaceStones(layer, p) {
 function clusterGap(p, x, rng) {
   const gap = CLUSTER_GAP * (1 + (rng() - 0.5) * CLUSTER_GAP_JITTER) / Strata.depthDensity(Layout.topAt(p, x))
   return Math.max(gap, CLUSTER_GAP_LEAST)
+}
+//
+// Whether a cluster at x of a platform would lie over a burrow's mouth
+// (see MOUTH_CLUSTER_CLEAR).
+//
+function byMouth(p, x) {
+  return p.id === Layout.BURROW_AT.floor && Layout.BURROW_XS.some(mouth => Math.abs(mouth - x) < MOUTH_CLUSTER_CLEAR)
 }
 //
 // Whether a cluster at x would lie where the depths' stone (Layout.PIT_STONE,

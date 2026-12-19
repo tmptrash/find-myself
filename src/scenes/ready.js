@@ -788,7 +788,7 @@ function buildReadyStaticSprite(k) {
   //
   ctx.fillStyle = CFG.visual.colors.ready.background
   ctx.fillRect(0, 0, MENU_BG_CANVAS_W, MENU_BG_CANVAS_H)
-  const { back, front, over, ground } = generateMenuBackgroundLayers(CFG.visual.colors.ready.background, { skipMoon: true, clearSky: true, treeNight: READY_TREE_NIGHT, sharpTrees: true, treeGap: READY_TREE_GAP, backTrees: READY_BACK_TREES, walk: true })
+  const { back, front, roots, over, ground } = generateMenuBackgroundLayers(CFG.visual.colors.ready.background, { skipMoon: true, clearSky: true, treeNight: READY_TREE_NIGHT, sharpTrees: true, treeGap: READY_TREE_GAP, backTrees: READY_BACK_TREES, walk: true })
   ctx.globalAlpha = READY_BG_DARKEN_ALPHA
   ctx.drawImage(back, 0, 0)
   ctx.globalAlpha = 1
@@ -797,6 +797,11 @@ function buildReadyStaticSprite(k) {
   ctx.drawImage(front, 0, 0)
   paintNightSoil(ctx)
   //
+  // The roots under the plants go over the night soil: their own tiers'
+  // tints (far ones melting into the soil) already tell their depth.
+  //
+  ctx.drawImage(roots, 0, 0)
+  //
   // Only the scenery stays: the sky is cut away (transparent) so the stars
   // and the moon drawn under this sprite show through it.
   //
@@ -804,7 +809,7 @@ function buildReadyStaticSprite(k) {
   ctx.globalCompositeOperation = 'destination-in'
   ctx.drawImage(back, 0, 0)
   ctx.globalCompositeOperation = 'source-over'
-  for (const layer of [back, front]) {
+  for (const layer of [back, front, roots]) {
     layer.width = 0
     layer.height = 0
   }

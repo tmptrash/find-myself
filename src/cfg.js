@@ -307,7 +307,17 @@ export const CFG = {
         background: "#1A2530",
         hint: "#CFC3A0",               // Warm cream of the start hint (as the title's light)
         text: "#E6DAB6",               // Warm cream of the caption
-        soil: "#0B171D"                // Night soil under the ground line and the night the front plane is dimmed toward (teal-black)
+        soil: "#0B171D",               // Night soil under the ground line and the night the front plane is dimmed toward (teal-black)
+        //
+        // Roots under the trees, hedges and plants, by the row they belong
+        // to: the farther, the darker and cooler (they melt into the soil),
+        // the nearest the warm bark brown of the trees' trunks gone dim.
+        //
+        roots: {
+          far: { outline: "#0C1519", body: "#1D2A2C", lit: "#26373A" },
+          mid: { outline: "#0B1316", body: "#2E3532", lit: "#414A42" },
+          near: { outline: "#0A1114", body: "#463E33", lit: "#675B48" }
+        }
       },
       // Hero eye colors (pupils painted into the idle frames, menu text white)
       hero: {

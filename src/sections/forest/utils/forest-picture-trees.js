@@ -101,12 +101,14 @@ export async function loadForestPictureTrees() {
  * @param {Array<number>} xs - World X of each tree's foot
  * @param {number} baseY - World Y of the feet
  * @param {number} scale - World px per picture px
+ * @returns {Array<{x: number, w: number, h: number}>} Each tree drawn: its foot's X and its size as drawn (px; none until the pictures have loaded)
  */
 export function drawForestPictureTrees(ctx, sheetId, xs, baseY, scale) {
   const trees = ready[sheetId]
-  if (!trees) return
+  if (!trees) return []
   const sheet = SHEETS[sheetId]
   const h = sheet.foot - sheet.top
+  const placed = []
   let round = []
   xs.forEach(x => {
     round.length || (round = shuffledCopy(sheet.trees))
@@ -119,7 +121,9 @@ export function drawForestPictureTrees(ctx, sheetId, xs, baseY, scale) {
     ctx.scale(s * mirror, s)
     ctx.drawImage(trees[sheet.trees.indexOf(tree)], tree.x - tree.footX, -h, tree.w, h)
     ctx.restore()
+    placed.push({ x, w: tree.w * s, h: h * s })
   })
+  return placed
 }
 //
 // Each tree of a picture cut out on its own canvas, its neighbours' bits

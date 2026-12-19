@@ -186,13 +186,14 @@ export function wipePictureFringe(img) {
  * One rect of a picture on its own canvas at a scale.
  * @param {CanvasImageSource} src - Picture
  * @param {{x: number, y: number, w: number, h: number}} rect - Rect on the picture (px)
- * @param {number} scale - Canvas px per picture px
+ * @param {number} scale - Canvas px per picture px across
+ * @param {number} [scaleY=scale] - Canvas px per picture px down
  * @returns {HTMLCanvasElement}
  */
-export function cutPicture(src, rect, scale) {
+export function cutPicture(src, rect, scale, scaleY = scale) {
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.ceil(rect.w * scale))
-  canvas.height = Math.max(1, Math.ceil(rect.h * scale))
+  canvas.height = Math.max(1, Math.ceil(rect.h * scaleY))
   const ctx = canvas.getContext('2d')
   ctx.imageSmoothingQuality = 'high'
   ctx.drawImage(src, rect.x, rect.y, rect.w, rect.h, 0, 0, canvas.width, canvas.height)

@@ -11,7 +11,7 @@ import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
 // live k.
 //
 const URL = 'forest/compact/tunnel.webp'
-const SPRITE = 'forest0-bug-tunnel-v4'
+const SPRITE = 'forest0-bug-tunnel-v5'
 const GRAIN_SEED = 6417
 //
 // On the picture (px): the part kept (the whole burrow), the anchor it is
@@ -55,17 +55,18 @@ const bakedByK = new WeakMap()
  * other baked material (waits for the picture to load).
  * @param {Object} k - Kaplay instance
  * @param {number} width - World px across the picture
- * @returns {Promise<Object|null>} layout(width) plus the picture's sprite
+ * @param {number} [depthShare=1] - Height of the picture as a share of its natural height (see layout)
+ * @returns {Promise<Object|null>} layout(width, depthShare) plus the picture's sprite
  *   name (null if the picture failed to load)
  */
-export async function load(k, width) {
+export async function load(k, width, depthShare = 1) {
   const cached = bakedByK.get(k)
   if (cached) return cached
   const img = await pictureOf(image)
   if (!img) return null
-  const place = layout(width)
+  const place = layout(width, depthShare)
   const clean = wipePictureFringe(img)
-  const canvas = cutPicture(clean, PICTURE, place.scale)
+  const canvas = cutPicture(clean, PICTURE, place.scale, place.scaleY)
   clean.width = 0
   clean.height = 0
   applyForestLayerGradeToCanvas(canvas, {
@@ -82,24 +83,29 @@ export async function load(k, width) {
  * Where the burrow sits round its anchor (the middle of its mouth on the
  * ground line; no picture needed, so the level can plan around it).
  * @param {number} width - World px across the picture
- * @returns {Object} Scale, size, the picture's top-left, the mouth's span
+ * @param {number} [depthShare=1] - Height of the picture as a share of its natural
+ *   height: the whole burrow is pressed down to it, so the cave lies higher
+ *   under the ground and a low screen shows all of it
+ * @returns {Object} Scale (across and down), size, the picture's top-left, the mouth's span
  *   and its earth lip's span on the ground, the feet's walking line in the
  *   cave, where the bug rests there and the apples' spot at the far end,
  *   all world px from the anchor
- *   ({ scale, w, h, dx, dy, mouth: {x1, x2}, lip: {x1, x2}, floor: [{x, y}], restX, pileX })
+ *   ({ scale, scaleY, w, h, dx, dy, mouth: {x1, x2}, lip: {x1, x2}, floor: [{x, y}], restX, pileX })
  */
-export function layout(width) {
+export function layout(width, depthShare = 1) {
   const scale = width / PICTURE.w
+  const scaleY = scale * depthShare
   const across = x => (x - ANCHOR.x) * scale
   return {
     scale,
+    scaleY,
     w: width,
-    h: PICTURE.h * scale,
+    h: PICTURE.h * scaleY,
     dx: across(PICTURE.x),
-    dy: (PICTURE.y - ANCHOR.y) * scale,
+    dy: (PICTURE.y - ANCHOR.y) * scaleY,
     mouth: { x1: across(MOUTH.x1), x2: across(MOUTH.x2) },
     lip: { x1: across(LIP.x1), x2: across(LIP.x2) },
-    floor: FLOOR.map(p => ({ x: across(p.x), y: (p.y - ANCHOR.y) * scale })),
+    floor: FLOOR.map(p => ({ x: across(p.x), y: (p.y - ANCHOR.y) * scaleY })),
     restX: across(REST_X),
     pileX: across(PILE_X)
   }

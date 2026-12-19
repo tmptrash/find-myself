@@ -234,9 +234,15 @@ function ride(inst, index) {
 }
 
 //
-// The stick turn: every segment moves from the pose captured when the turn
-// began to the reversed spine, each at its own point of the wave (see
-// RIDE_TURN_WAVE), arched up while it crosses over.
+// The stick turn: the body goes from the pose captured when the turn began
+// to the reversed spine link by link — every link (a segment's step from
+// the one in front) turns from its old lie to its new one at its own point
+// of the wave (see RIDE_TURN_WAVE), and the segment is set that link on
+// from the one in front, arched up while it crosses over. So no link is
+// ever longer than it was or will be: the body folds over itself and is
+// drawn through the fold. Each segment sent on its own from its old place
+// to its new one, the ones down the body left later across a longer way,
+// and neighbours stood up to 32 px apart mid-turn (their link is 9 px).
 //
 function applyBlendedRideTurn(inst) {
   const from = inst.rideTurnFromSegs
@@ -246,14 +252,28 @@ function applyBlendedRideTurn(inst) {
   const n = inst.segments.length
   const gap = SPACING * inst.stretch
   const t = Math.max(0, Math.min(1, blend))
+  let atX = 0
+  let atY = 0
+  let frontSrc = null
+  let frontX = 0
+  let frontY = 0
   for (let i = 0; i < n; i++) {
     const x = inst.x - dir * gap * i
     const y = inst.groundAt(x) - ride(inst, i) - inst.headLift * (1 - i / Math.max(1, n - 1))
     const seg = inst.segments[i]
     const src = from[i] ?? seg
     const u = rideTurnWave(t, i, n)
-    seg.x = src.x + (x - src.x) * u
-    seg.y = src.y + (y - src.y) * u - Math.sin(u * Math.PI) * RIDE_TURN_ARCH
+    const oldX = frontSrc ? src.x - frontSrc.x : src.x
+    const oldY = frontSrc ? src.y - frontSrc.y : src.y
+    const newX = frontSrc ? x - frontX : x
+    const newY = frontSrc ? y - frontY : y
+    atX += oldX + (newX - oldX) * u
+    atY += oldY + (newY - oldY) * u
+    seg.x = atX
+    seg.y = atY - Math.sin(u * Math.PI) * RIDE_TURN_ARCH
+    frontSrc = src
+    frontX = x
+    frontY = y
   }
   return true
 }

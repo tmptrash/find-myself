@@ -52,6 +52,23 @@ const GROUND_RATE = 1.8
 const GROUND_LAG = 50
 const AIR_RATE = 30
 const AIM_MIN_PACE = 24
+//
+// Over the lake (standing or jumping on its leaves, striders and the rest)
+// the camera comes down till the view reaches LAKE_VIEW_BOTTOM — a little
+// under the deepest of its bed, where the trumpeter's eyes are — though
+// never so far that the hero stands less than LAKE_HEAD_ROOM px under the
+// view's top; a view tall enough to show the bed already is left as it is.
+// How far it has come down (0 … 1) grows over LAKE_RAMP px of his way from
+// LAKE_SHORE px short of a bank's tip, and eases at LAKE_EASE per s, there
+// and back. None of it higher than LAKE_ABOVE px over the water, nor in
+// the corridor under the lake.
+//
+const LAKE_VIEW_BOTTOM = 1170
+const LAKE_HEAD_ROOM = 90
+const LAKE_SHORE = 40
+const LAKE_RAMP = 120
+const LAKE_ABOVE = 400
+const LAKE_EASE = 2
 const ROTATE_TR = 90
 const ROTATE_BR = 180
 const ROTATE_BL = 270
@@ -83,6 +100,7 @@ export function create(k) {
     rate: FOLLOW_RATE,
     aimY: winH / 2,
     aimRate: AIR_RATE,
+    lake: 0,
     lead: Lead.create(k),
     frameRgb: getRGB(k, CAVE_CFG.colors.frame)
   }
@@ -98,7 +116,8 @@ export function snapTo(inst, x, y) {
   Lead.reset(inst.lead, x)
   inst.camX = clampX(inst, x)
   inst.aimY = y
-  inst.camY = clampY(inst, y + inst.look)
+  inst.lake = lakeShare(x, y)
+  inst.camY = clampY(inst, overLake(inst, y + inst.look, y))
   apply(inst)
 }
 
@@ -114,7 +133,8 @@ export function lookOf(h) {
 
 /**
  * Smoothly follows a world point; faster while it falls, its height
- * smoothed while it runs on the ground (see GROUND_RATE).
+ * smoothed while it runs on the ground (see GROUND_RATE), lower over the
+ * lake (see LAKE_VIEW_BOTTOM).
  * @param {Object} inst - View instance
  * @param {number} x - World X
  * @param {number} y - World Y
@@ -133,7 +153,8 @@ export function follow(inst, x, y, vy, grounded = false) {
   const aimX = clampX(inst, x + Lead.update(inst.lead, inst.k, x, inst.winW))
   inst.camX = Lead.leads(inst.lead) ? aimX : approach(inst.camX, aimX, t, dt)
   Lead.settle(inst.lead, x, inst.camX)
-  inst.camY = approach(inst.camY, clampY(inst, inst.aimY + inst.look), t, dt)
+  inst.lake += (lakeShare(x, y) - inst.lake) * (1 - Math.exp(-LAKE_EASE * dt))
+  inst.camY = approach(inst.camY, clampY(inst, overLake(inst, inst.aimY + inst.look, y)), t, dt)
   apply(inst)
 }
 
@@ -210,6 +231,25 @@ function approach(from, to, t, dt, least = MIN_PACE) {
   const d = to - from
   const step = Math.max(Math.abs(d) * t, least * dt)
   return Math.abs(d) <= step ? to : from + Math.sign(d) * step
+}
+//
+// How much the camera comes down for the lake with the hero at a point
+// (see LAKE_VIEW_BOTTOM).
+//
+function lakeShare(x, y) {
+  const feet = y + Layout.HERO_FEET_DY
+  if (feet < Layout.LAKE_SURFACE_Y - LAKE_ABOVE || feet >= Layout.PASSAGE_TOP_Y) return 0
+  const past = Math.min(x - Layout.BANK_TIP_X, Layout.BANK_TIP_X2 - x) + LAKE_SHORE
+  return Math.max(0, Math.min(1, past / LAKE_RAMP))
+}
+//
+// The camera's height `at` brought down toward the lake's view by as much
+// as it has come down for it (inst.lake); `y`: the hero's.
+//
+function overLake(inst, at, y) {
+  const half = inst.winH / 2
+  const low = Math.min(LAKE_VIEW_BOTTOM - half, y + half - LAKE_HEAD_ROOM)
+  return at + Math.max(0, low - at) * inst.lake
 }
 function clampX(inst, x) {
   const half = inst.winW / 2

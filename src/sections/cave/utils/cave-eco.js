@@ -313,6 +313,24 @@ const HOPPER_BLOOD = 3
 const HOPPER_BITES = 3
 const HOPPER_BITS = ['hopperBit0', 'hopperBit1', 'hopperBit2', 'hopperBit3']
 //
+// A grasshopper stirring (walking, squatting for a spring, in the air — over
+// the newt's floor by FLINCH_FLOOR px at the most) within FLINCH_R px of its
+// nose makes it jerk at it
+// (Newt.flinch: FLINCH_CHANCE of the times it is asked, as it thinks — in
+// sight only): and if the grasshopper is within FLINCH_CATCH_X px along
+// the floor of its nose and FLINCH_CATCH_Y px up or down when its strike
+// is out, it is caught FLINCH_CATCH of the time — all of it into the
+// jaws at once (HOPPER_BITES bites, as a dead one's three pieces torn
+// off in a row), chewed and gone, the newt fed its whole worth — else it
+// bolts (Hopper.startle).
+//
+const FLINCH_R = 150
+const FLINCH_FLOOR = 120
+const FLINCH_CHANCE = 0.6
+const FLINCH_CATCH_X = 56
+const FLINCH_CATCH_Y = 60
+const FLINCH_CATCH = 0.4
+//
 // What a newt holds in its mouth to chew once it has bitten its prey: the
 // prey's picture (a part, drawn `scale` big) and the bits it tears off
 // it (`bit`, `bitScale` big) — an aphid's legs, a worm's or a woodlouse's
@@ -2185,10 +2203,12 @@ function runNewt(inst, newt, dt) {
     newt.heroPrey = inst.told.prey === inst.hero
     newt.chase = inst.told.preyKind === PREY.RUNNER && inst.told.prey && !newt.bite ? inst.told.prey : null
     newt.bite && settleBite(inst, newt)
+    seen && inst.shown.blindNewt && flinchAtHoppers(inst, newt)
   }
   const move = stride(newt, dt, seen, since > 0)
   move > 0 && Newt.onUpdate(newt, move, inst, seen)
   newt.tear && tearOn(inst, newt, dt)
+  newt.jerkAt && Newt.lunged(newt) && settleLunge(inst, newt)
   Newt.isAbout(newt) && newt.run < 0 && nudgeBalls(inst, newt)
   const hunts = Newt.isAbout(newt) && huntsHero(inst)
   hunts && gapeAtHero(inst, newt)
@@ -2528,6 +2548,53 @@ function spotHopper(inst, told, newt, hopper) {
   if ((!dead && !Hopper.isCatchable(hopper)) || Habitat.near(hopper.x, hopper.y, HOPPER_FLOOR) !== newt.floor) return
   const at = Hopper.biteSpot(hopper, inst.biteAt)
   spot(told, newt, hopper, PREY.HOPPER, at.x, at.y, Math.abs(hopper.x - newt.x) <= (dead ? HOPPER_HEAR : HOPPER_STALK))
+}
+//
+// A newt thinking, in sight: a grasshopper stirring near it on its floor
+// makes it jerk at it (see FLINCH_R); the nearest such one it flinches at
+// is what its strike may catch (newt.jerkAt: settleLunge, once the strike
+// is out).
+//
+function flinchAtHoppers(inst, newt) {
+  if (newt.jerkAt || !Newt.isAbout(newt)) return
+  const nose = Newt.noseOf(newt)
+  for (let i = 0; i < inst.hoppers.length; i++) {
+    const hopper = inst.hoppers[i]
+    if (!Hopper.isStirring(hopper) || Math.hypot(hopper.x - nose.x, hopper.y - nose.y) > FLINCH_R || Habitat.near(hopper.x, hopper.y, FLINCH_FLOOR) !== newt.floor || Math.random() >= FLINCH_CHANCE) continue
+    if (Newt.flinch(newt, hopper.x)) newt.jerkAt = hopper
+    return
+  }
+}
+//
+// A newt's strike at a grasshopper is all the way out: caught if the
+// grasshopper is alive and within reach of its nose, now and then (see
+// FLINCH_CATCH, one in the air too) — else it bolts from the newt.
+//
+function settleLunge(inst, newt) {
+  const hopper = newt.jerkAt
+  newt.jerkAt = null
+  const nose = Newt.noseOf(newt)
+  const at = Hopper.biteSpot(hopper, inst.biteAt)
+  const near = Math.abs(at.x - nose.x) <= FLINCH_CATCH_X && Math.abs(at.y - nose.y) <= FLINCH_CATCH_Y
+  if (!near || !(Hopper.isStirring(hopper) || Hopper.isCatchable(hopper))) return
+  Math.random() < FLINCH_CATCH ? swallowHopper(inst, newt, hopper) : Hopper.startle(hopper, newt.x, newt.y)
+}
+//
+// A newt has caught a grasshopper with a strike: it dies in the jaws, all
+// of it torn off in a row — the last piece is what stays in the mouth to
+// be chewed, a crunch and some blood — and is gone, the newt fed its
+// whole worth.
+//
+function swallowHopper(inst, newt, hopper) {
+  const mouth = Newt.noseOf(newt)
+  let piece = null
+  Hopper.bite(hopper)
+  for (let i = 0; i < HOPPER_BITES; i++) piece = Hopper.bitten(hopper)
+  Newt.takeMouthful(newt, null, HOPPER_BITS, 1, 1, piece)
+  Newt.feed(newt, E.diet.newt.hopper)
+  Blood.spill(inst.blood, mouth.x, mouth.y, HOPPER_BLOOD)
+  inst.onCrunch?.(newt.x, newt.y, 1)
+  inst.stats.eaten.hopper++
 }
 //
 // A newt has bitten: what its mouth was on is taken — if it still can be

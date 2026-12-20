@@ -1,7 +1,6 @@
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import * as Water from '../../../components/water.js'
-import * as GroundDarkening from '../../../utils/ground-darkening.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from './cave-atlas.js'
 import * as Layout from './cave-layout.js'
@@ -26,14 +25,7 @@ import * as Ground from './cave-ground.js'
 const SHADE = CAVE_CFG.water.bedShade
 const SOIL = CAVE_CFG.water.shoreSoil
 const SHADE_AMOUNT = 0.3
-//
-// The stones are ground (they lose its light, CFG.visual.groundDarkening),
-// the plants among them are not: a piece's tint by what it is. So is the
-// damp soil round a shore stone's seat.
-//
-const STONE_TINT = GroundDarkening.tint(SHADE, SHADE_AMOUNT)
-const PLANT_TINT = { shade: SHADE, shadeAmount: SHADE_AMOUNT }
-const BLOT_SOIL = GroundDarkening.tint(SOIL, 1).shade
+const TINT = { shade: SHADE, shadeAmount: SHADE_AMOUNT }
 const SEED = 7420
 const HALF = 0.5
 //
@@ -417,7 +409,7 @@ export function liningBox() {
  */
 export function paint(ctx, rect) {
   pieces ??= place()
-  pieces.forEach(pc => meets(pc.box, rect) && Atlas.drawPiece(ctx, pc.name, pc.x, pc.y, pc.h, { flip: pc.flip, ...(pc.stone ? STONE_TINT : PLANT_TINT) }))
+  pieces.forEach(pc => meets(pc.box, rect) && Atlas.drawPiece(ctx, pc.name, pc.x, pc.y, pc.h, { flip: pc.flip, ...TINT }))
   const shore = lining.filter(pc => meets(pc.box, rect))
   paintSeats(ctx, rect, shore)
   const scratch = newScratch(ctx)
@@ -793,8 +785,8 @@ function paintSeat(ctx, blot) {
   ctx.rotate(blot.angle)
   ctx.scale(blot.rx, blot.ry)
   const fade = ctx.createRadialGradient(0, 0, 0, 0, 0, 1)
-  fade.addColorStop(0, Water.hexAlpha(BLOT_SOIL, BLOT_ALPHA))
-  fade.addColorStop(1, Water.hexAlpha(BLOT_SOIL, 0))
+  fade.addColorStop(0, Water.hexAlpha(SOIL, BLOT_ALPHA))
+  fade.addColorStop(1, Water.hexAlpha(SOIL, 0))
   ctx.fillStyle = fade
   ctx.beginPath()
   ctx.arc(0, 0, 1, 0, Math.PI * 2)
@@ -832,7 +824,6 @@ function drawShore(ctx, pc, scratch) {
   pc.tint > 0 && fillOver(sc, x0, y0, Water.hexAlpha(SHADE, pc.tint))
   fillOver(sc, x0, y0, seatSide(sc, pc))
   pc.box.y1 < Layout.LAKE_SURFACE_Y + WATERLINE_DOWN && pc.box.y2 > Layout.LAKE_SURFACE_Y - WATERLINE_UP && fillOver(sc, x0, y0, waterline(sc))
-  GroundDarkening.darken(sc, x0, y0, STONE_BOX + 1, STONE_BOX + 1)
   ctx.drawImage(canvas, x0, y0, canvas.width / scale, canvas.height / scale)
 }
 function fillOver(sc, x0, y0, style) {
@@ -1092,7 +1083,6 @@ function bakeBack(k) {
   const ctx = canvas.getContext('2d')
   ctx.translate(-x1, -y1)
   backPieces.forEach(pc => Atlas.drawPiece(ctx, pc.name, pc.x, pc.y, pc.h, { flip: pc.flip, shade: SHADE, shadeAmount: pc.shade }))
-  GroundDarkening.darken(ctx, x1, y1, canvas.width, canvas.height)
   applyForestFilmGrainToCanvas(canvas, BACK_GRAIN)
   k.loadSprite(BACK_SPRITE, canvas)
   const back = { pos: k.vec2(x1, y1) }

@@ -228,7 +228,7 @@ function tileName(i) {
 //
 // The terrain laid over the backdrop from a canvas of its own: its ground
 // loses its light as it is painted (CFG.visual.groundDarkening), and
-// the backdrop already under it, darkened on its own, must not lose it twice.
+// the backdrop under it, which keeps its own, must not lose it too.
 //
 function paintTerrainOver(ctx) {
   const terrain = document.createElement('canvas')

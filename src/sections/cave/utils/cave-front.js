@@ -1,5 +1,4 @@
 import { CFG } from '../../../cfg.js'
-import * as GroundDarkening from '../../../utils/ground-darkening.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as BakeCache from '../../../utils/bake-cache.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
@@ -269,11 +268,6 @@ function paintAtlas() {
   canvas.height = shelveAll([...cells, ...plantCells, ...rockCells])
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   cells.forEach(cell => paintCell(ctx, cell))
-  //
-  // Only the stones and their soil joints are on the canvas yet: ground
-  // like the soil they lie on, so they lose its light too.
-  //
-  GroundDarkening.darken(ctx, 0, 0, canvas.width, canvas.height)
   plantCells.forEach(cell => paintPlantCell(ctx, cell))
   const rocks = rockBuckets()
   plantCells.forEach(cell => cutUnder(ctx, cell, rocks))

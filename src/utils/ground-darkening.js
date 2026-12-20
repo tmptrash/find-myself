@@ -1,5 +1,4 @@
 import { CFG } from '../cfg.js'
-import { parseHex } from './helper.js'
 //
 // Takes light off the ground in a picture being baked (see
 // CFG.visual.groundDarkening): every colour already painted on the canvas
@@ -11,8 +10,6 @@ import { parseHex } from './helper.js'
 // would tint the soil instead of dimming it.
 //
 const DARKEN_COLOR = '#000000'
-const HEX_RADIX = 16
-const HEX_DIGITS = 2
 
 /**
  * Darkens everything painted so far in a rect of a canvas (the context's
@@ -24,35 +21,37 @@ const HEX_DIGITS = 2
  * @param {number} y - Top of the rect
  * @param {number} w - Width of the rect
  * @param {number} h - Height of the rect
+ * @param {function(CanvasRenderingContext2D): void} [spare] - Paints what
+ *   keeps its light, in the same units: the more opaque, the less is taken
  */
-export function darken(ctx, x, y, w, h) {
+export function darken(ctx, x, y, w, h, spare = null) {
   const amount = lightTaken()
   if (amount <= 0) return
+  const mask = spare && sparedMask(x, y, w, h, spare)
   ctx.save()
   ctx.globalCompositeOperation = 'source-atop'
   ctx.globalAlpha = amount
   ctx.fillStyle = DARKEN_COLOR
-  ctx.fillRect(x, y, w, h)
+  mask ? ctx.drawImage(mask, x, y) : ctx.fillRect(x, y, w, h)
   ctx.restore()
+  mask && (mask.width = 0)
 }
 
-/**
- * A tint toward a colour that also takes the ground's light off, for a
- * piece of ground painted among things that keep theirs (so no rect of the
- * canvas can be darkened): one tint giving exactly what tinting toward
- * `shade` by `shadeAmount` and darkening after would, in the shape the
- * atlas' pieces take it (Atlas.drawPiece). With shadeAmount 1 its colour
- * is `shade` itself darkened.
- * @param {string} shade - Colour tinted toward ('#rrggbb')
- * @param {number} shadeAmount - 0 = untouched, 1 = flat colour
- * @returns {{shade: string, shadeAmount: number}}
- */
-export function tint(shade, shadeAmount) {
-  const taken = lightTaken()
-  const whole = shadeAmount + taken - shadeAmount * taken
-  const share = whole > 0 ? shadeAmount * (1 - taken) / whole : 1
-  const hex = parseHex(shade).map(c => Math.round(c * share).toString(HEX_RADIX).padStart(HEX_DIGITS, '0')).join('')
-  return { shade: `#${hex}`, shadeAmount: whole }
+//
+// The rect's darkening with holes in it: black all over, then what is to
+// keep its light taken back out of it.
+//
+function sparedMask(x, y, w, h, spare) {
+  const mask = document.createElement('canvas')
+  mask.width = Math.ceil(w)
+  mask.height = Math.ceil(h)
+  const ctx = mask.getContext('2d')
+  ctx.fillStyle = DARKEN_COLOR
+  ctx.fillRect(0, 0, mask.width, mask.height)
+  ctx.translate(-x, -y)
+  ctx.globalCompositeOperation = 'destination-out'
+  spare(ctx)
+  return mask
 }
 //
 // The share of light the ground loses (CFG.visual.groundDarkening, kept

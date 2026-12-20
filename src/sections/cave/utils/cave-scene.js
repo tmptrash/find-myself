@@ -1,3 +1,4 @@
+import { CFG } from '../../../cfg.js'
 import * as GroundDarkening from '../../../utils/ground-darkening.js'
 import { seamValueNoise } from '../../forest/utils/forest-soil-seam.js'
 import { CAVE_CFG } from '../cfg.js'
@@ -76,6 +77,9 @@ const CEILING_REACH_Y = 720
 // The ceiling's ragged underside starts this far into a wall's face.
 //
 const FACE_TUCK = 8
+const LIT_STEPS = 8
+const LIT_SAMPLE = 4
+const LIT_BREAK = 20
 let submersionBottom = null
 let submersionEdge = null
 //
@@ -105,10 +109,11 @@ export function paintTerrain(ctx, rect, withLake = false, withPlants = true) {
   Burrow.paint(ctx, rect)
   //
   // All that is painted so far is the ground (soil, its stones, the
-  // burrows): it loses its light once here, before the plants and the
-  // lake's tint go on over it. The canvas must hold nothing else yet.
+  // burrows): it loses its light once here — but its walked top and what
+  // lies in the lake (spareLit) —, before the plants and the lake's tint go
+  // on over it. The canvas must hold nothing else yet.
   //
-  GroundDarkening.darken(ctx, rect.x1, rect.y1, rect.x2 - rect.x1, rect.y2 - rect.y1)
+  GroundDarkening.darken(ctx, rect.x1, rect.y1, rect.x2 - rect.x1, rect.y2 - rect.y1, mask => spareLit(mask, rect))
   withPlants && Plants.paint(ctx, rect)
   inLake && paintSubmersion(ctx)
   inLake && LakeBed.paint(ctx, rect)
@@ -333,4 +338,45 @@ function hexAlpha(hex, alpha) {
 }
 function overlaps(rect, x1, y1, x2, y2) {
   return x2 >= rect.x1 && x1 <= rect.x2 && y2 >= rect.y1 && y1 <= rect.y2
+}
+//
+// What of the ground keeps its light (see CFG.visual.groundDarkening): the
+// band along every platform's surface, eased away from it in LIT_STEPS
+// strokes, each narrower and stronger than the one before (they add up to a
+// straight ramp), and all that lies under the lake's water.
+//
+function spareLit(ctx, rect) {
+  const { depth, fade } = CFG.visual.groundLit
+  const reach = depth + fade
+  ctx.lineJoin = 'round'
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  Layout.PLATFORMS.forEach(p => traceSurface(ctx, p, Math.max(p.x1, Layout.WALL_COLLIDE_W, rect.x1 - reach), Math.min(p.x2, Layout.WORLD_W - Layout.WALL_COLLIDE_W, rect.x2 + reach)))
+  for (let i = LIT_STEPS; i >= 0; i--) {
+    ctx.lineWidth = (depth + fade * i / LIT_STEPS) * 2
+    ctx.globalAlpha = 1 / (i + 1)
+    ctx.stroke()
+  }
+  ctx.globalAlpha = 1
+  const water = Ground.waterColumns()
+  const from = Math.max(0, rect.x1 - water.x0)
+  const to = Math.min(water.tops.length, rect.x2 - water.x0)
+  for (let i = from; i < to; i++) water.beds[i] > water.tops[i] && ctx.fillRect(water.x0 + i, water.tops[i], 1, water.beds[i] - water.tops[i])
+}
+//
+// A platform's surface from x1 to x2 added to the path — broken where it
+// drops or climbs more than LIT_BREAK px in a step: that is no ground to
+// walk on (a wall's face by the world's edge), and lit it stood out as a
+// pale upright stripe.
+//
+function traceSurface(ctx, p, x1, x2) {
+  if (x2 <= x1) return
+  let last = Platform.surfaceAt(p, x1)
+  ctx.moveTo(x1, last)
+  for (let x = x1; x < x2;) {
+    x = Math.min(x2, x + LIT_SAMPLE)
+    const y = Platform.surfaceAt(p, x)
+    Math.abs(y - last) > LIT_BREAK ? ctx.moveTo(x, y) : ctx.lineTo(x, y)
+    last = y
+  }
 }

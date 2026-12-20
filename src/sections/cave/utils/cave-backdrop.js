@@ -1,7 +1,6 @@
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as BakeCache from '../../../utils/bake-cache.js'
 import { drawFiltered } from '../../../utils/canvas-filter.js'
-import * as GroundDarkening from '../../../utils/ground-darkening.js'
 import { parseHex } from '../../../utils/helper.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
@@ -360,7 +359,6 @@ function paintSoil(ctx) {
   ctx.fillRect(0, 0, Layout.WORLD_W, Layout.WORLD_H)
   Earth.scatter(rng, { x1: 0, y1: 0, w: Layout.WORLD_W, h: Layout.WORLD_H }, Atlas.GROUND_ROCKS, STONE_SIZES, STONE_CLOSEST, () => true)
     .forEach(stone => Earth.embedStone(ctx, rng, stone))
-  GroundDarkening.darken(ctx, 0, 0, Layout.WORLD_W, Layout.WORLD_H)
 }
 //
 // Which painted pixels lie in the soil (1), read at each one's middle.

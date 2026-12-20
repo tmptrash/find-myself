@@ -59,6 +59,20 @@ export const CAVE_CFG = {
     cool: '#0a1b22'             // What the back wall's soil is pulled toward, more the deeper its layer: dark petrol blue
   },
   //
+  // The decorative plants' underground colours (cave-plant-tone.js): each
+  // piece takes a tone's hue (`color`) over its own light and shade, then
+  // is pulled down by `dim` (a multiply) — a tone picked as often as its
+  // weight: a dull olive, a dusty lilac, a muted peach beige; none of the
+  // forest's green. The hanging roots have their own (weight 0: never
+  // picked), so they do not shine out of the dark.
+  //
+  plantTones: {
+    olive: { weight: 0.52, color: '#8a8a5a', dim: '#dcd8c8' },
+    lilac: { weight: 0.26, color: '#887081', dim: '#cbc2cb' },
+    peach: { weight: 0.22, color: '#a27c68', dim: '#d0c6bf' },
+    root: { weight: 0, color: '#86685c', dim: '#a89c9a' }
+  },
+  //
   // Stones in front of the hero (cave-front.js): pulled toward the
   // room's dark, nearer the eye and out of the light.
   //

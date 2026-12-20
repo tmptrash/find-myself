@@ -71,7 +71,13 @@ import { loadForestGroundElements, forestBuriedElements } from '../../forest/uti
 // every pixel grey enough (its channels within CHECKER_SAT of one
 // another) and light enough (none under CHECKER_LUM) that joins the edge
 // through such pixels; the parts' own light spots, shut in by their
-// colour, stay. Pieces are plain canvases,
+// colour, stay. On a sheet with `gaps` the checker shut in between a
+// plant's stems and leaves goes too: a region of such pixels is a gap when
+// it is flat white (GAP_WHITE of it has no channel under GAP_WHITE_LUM) and
+// dark paint rings it (the middle lightness of what lies GAP_RING px round
+// it is under GAP_RING_LUM) — a lit spot of a part shades off into light
+// paint. A gap takes with it its pale fringe: the px next to it lighter
+// than GAP_FRINGE_LUM. Pieces are plain canvases,
 // cached per page (they do not belong to a Kaplay instance); the bakes
 // that use them carry the grain.
 //
@@ -180,7 +186,7 @@ const SHEETS = {
   [SHEET.NEWT_BLIND]: { url: 'cave0/compact/triton_no_eyes.webp', copy: true, alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
   [SHEET.SLUG]: { url: 'cave0/compact/slug.webp', copy: true, alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
   [SHEET.JUMPERS]: { url: 'cave0/compact/jumpers.webp', copy: true, alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
-  [SHEET.BIG]: { url: 'cave0/compact/plants_big.webp', alpha: [40, 200], checker: true, isolate: { alpha: 20, keep: SEAM_KEEP }, seams: SEAM_REACH },
+  [SHEET.BIG]: { url: 'cave0/compact/plants_big.webp', alpha: [40, 200], checker: true, gaps: true, isolate: { alpha: 20, keep: SEAM_KEEP }, seams: SEAM_REACH },
   [SHEET.BIG2]: { url: 'cave0/compact/plants_big2.webp', alpha: [40, 200], isolate: { alpha: 20, keep: SEAM_KEEP }, seams: SEAM_REACH },
   [SHEET.FIELD_STONES]: { url: 'forest/compact/stones_ground.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
   [SHEET.FOREST_STONES]: { url: 'forest/compact/stones.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } }
@@ -200,6 +206,12 @@ const HALF_SHARE = 0.5
 const RGBA = 4
 const CHECKER_SAT = 18
 const CHECKER_LUM = 170
+const GAP_LEAST_PX = 12
+const GAP_WHITE = 0.4
+const GAP_WHITE_LUM = 225
+const GAP_RING = 3
+const GAP_RING_LUM = 150
+const GAP_FRINGE_LUM = 175
 //
 // Soil colour match: a sheet's soil is its opaque pixels darker than
 // SOIL_LUM_MAX (every SAMPLE_STEP-th pixel read); its mean is pulled onto
@@ -1543,7 +1555,7 @@ export function piece(name) {
   const ctx = canvas.getContext('2d', { willReadFrequently: !img.getContext })
   const image = cutPixels(img, ctx, cut.x, cut.y, w, h)
   sheet.soil && matchSoil(image.data, soilMatchOf(key), sheet.dewhite && whiteBand(name, w, h, sheet.dewhite))
-  sheet.checker && clearChecker(image.data, w, h)
+  sheet.checker && clearChecker(image.data, w, h, sheet.gaps)
   sheet.alpha && remapAlpha(image.data, sheet.alpha)
   sheet.sharpen && sharpenFades(image.data, sheet.sharpen)
   sheet.seams && SIDES.forEach(side => cut.open[side.edge] && parted(image.data, cut, side, sheet))
@@ -1647,24 +1659,88 @@ export function drawPiece(ctx, name, x, y, h, opts = {}) {
 //
 //
 // Clears a painted checkerboard round a piece: from the box's edge in,
-// through every pixel that is checker-like.
+// through every pixel that is checker-like — and (`gaps`) the gaps of it
+// shut in by the part's own paint.
 //
-function clearChecker(data, w, h) {
+function clearChecker(data, w, h, gaps) {
   const queue = new Int32Array(w * h)
   const seen = new Uint8Array(w * h)
   let tail = 0
   for (let x = 0; x < w; x++) tail = queueChecker(data, seen, queue, tail, x)
   for (let x = 0; x < w; x++) tail = queueChecker(data, seen, queue, tail, (h - 1) * w + x)
   for (let y = 0; y < h; y++) tail = queueChecker(data, seen, queue, queueChecker(data, seen, queue, tail, y * w), y * w + w - 1)
+  clearRegion(data, queue, floodChecker(data, seen, queue, tail, w, h))
+  for (let p = 0; gaps && p < w * h; p++) {
+    const first = queueChecker(data, seen, queue, 0, p)
+    if (!first) continue
+    const size = floodChecker(data, seen, queue, first, w, h)
+    if (!isGap(data, seen, queue, size, w, h)) continue
+    clearRegion(data, queue, size)
+    clearFringe(data, queue, size, w, h)
+  }
+}
+//
+// Floods on from the queue's first `tail` pixels through every checker-like
+// pixel joined to them; how many the queue then holds.
+//
+function floodChecker(data, seen, queue, tail, w, h) {
   for (let head = 0; head < tail; head++) {
     const p = queue[head]
     const x = p % w
-    data[p * RGBA + 3] = 0
     x > 0 && (tail = queueChecker(data, seen, queue, tail, p - 1))
     x < w - 1 && (tail = queueChecker(data, seen, queue, tail, p + 1))
     p >= w && (tail = queueChecker(data, seen, queue, tail, p - w))
     p < w * (h - 1) && (tail = queueChecker(data, seen, queue, tail, p + w))
   }
+  return tail
+}
+function clearRegion(data, queue, size) {
+  for (let i = 0; i < size; i++) data[queue[i] * RGBA + 3] = 0
+}
+//
+// The pale px beside a gap's (half checker, half paint) cleared with it.
+//
+function clearFringe(data, queue, size, w, h) {
+  for (let i = 0; i < size; i++) {
+    const p = queue[i]
+    const x = p % w
+    x > 0 && fadeFringe(data, p - 1)
+    x < w - 1 && fadeFringe(data, p + 1)
+    p >= w && fadeFringe(data, p - w)
+    p < w * (h - 1) && fadeFringe(data, p + w)
+  }
+}
+function fadeFringe(data, p) {
+  const at = p * RGBA
+  data[at] + data[at + 1] + data[at + 2] > GAP_FRINGE_LUM * 3 && (data[at + 3] = 0)
+}
+//
+// Whether a region shut in by the part's paint is a gap the checker shows
+// through (see GAP_WHITE): the ring round it is read off the pixels that
+// are not checker-like (never seen).
+//
+function isGap(data, seen, queue, size, w, h) {
+  if (size < GAP_LEAST_PX) return false
+  let white = 0
+  for (let i = 0; i < size; i++) {
+    const at = queue[i] * RGBA
+    Math.min(data[at], data[at + 1], data[at + 2]) >= GAP_WHITE_LUM && white++
+  }
+  if (white < size * GAP_WHITE) return false
+  const ring = new Map()
+  for (let i = 0; i < size; i++) {
+    const x = queue[i] % w
+    const y = (queue[i] - x) / w
+    for (let v = Math.max(0, y - GAP_RING); v <= Math.min(h - 1, y + GAP_RING); v++) {
+      for (let u = Math.max(0, x - GAP_RING); u <= Math.min(w - 1, x + GAP_RING); u++) {
+        const q = v * w + u
+        const at = q * RGBA
+        seen[q] || ring.set(q, (data[at] + data[at + 1] + data[at + 2]) / 3)
+      }
+    }
+  }
+  const light = [...ring.values()].sort((a, b) => a - b)
+  return light.length > 0 && light[light.length >> 1] < GAP_RING_LUM
 }
 //
 // Puts pixel p on the queue if it is checker-like and not yet seen; the

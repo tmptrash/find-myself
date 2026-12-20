@@ -1,5 +1,6 @@
 import { loadPictureImage, loadPictureCopy } from '../../forest/utils/forest-picture.js'
 import { loadForestGroundElements, forestBuriedElements } from '../../forest/utils/forest-ground-element.js'
+import * as Tone from './cave-plant-tone.js'
 //
 // The cave's painted art cut into named pieces. The soil the cave is built
 // of: ground_block.png (a block of soil, tiled), ground_top.png (two long
@@ -1510,8 +1511,9 @@ export function widthAt(name, h) {
 
 /**
  * Draws a piece into a 2D canvas: its foot (bottom centre) at x / y, or
- * hanging from that point when `hang` is set; optionally mirrored, faded
- * and shaded toward a colour (distance, darkness).
+ * hanging from that point when `hang` is set; optionally mirrored, faded,
+ * repainted into one of the plants' tones and shaded toward a colour
+ * (distance, darkness).
  * @param {CanvasRenderingContext2D} ctx - Target context (world-translated)
  * @param {string} name - PIECES key
  * @param {number} x - Foot X
@@ -1523,6 +1525,7 @@ export function widthAt(name, h) {
  * @param {number} [opts.angle=0] - Turn (radians) round a point on its centre line
  * @param {number} [opts.pivot=0.5] - That point's share of the height down from the top
  * @param {number} [opts.alpha=1] - Opacity
+ * @param {string} [opts.tone] - Plants' tone to repaint it in (cave-plant-tone.js)
  * @param {string} [opts.shade] - Colour to shade toward ('#rrggbb')
  * @param {number} [opts.shadeAmount=0] - 0 = untouched, 1 = flat colour
  */
@@ -1530,7 +1533,8 @@ export function drawPiece(ctx, name, x, y, h, opts = {}) {
   const src = piece(name)
   if (!src) return
   const w = widthAt(name, h)
-  const img = opts.shade && opts.shadeAmount > 0 ? shaded(name, src, opts.shade, opts.shadeAmount) : src
+  const paint = opts.tone ? toned(name, src, opts.tone) : src
+  const img = opts.shade && opts.shadeAmount > 0 ? shaded(opts.tone ? `${name}|${opts.tone}` : name, paint, opts.shade, opts.shadeAmount) : paint
   ctx.save()
   ctx.globalAlpha = opts.alpha ?? 1
   ctx.imageSmoothingEnabled = true
@@ -2054,6 +2058,19 @@ function seedRow(data, solid, label, stack, top, row, from, to, id) {
 function freeCanvas(canvas) {
   canvas.width = 0
   canvas.height = 0
+}
+//
+// Copy of a piece repainted into one of the plants' tones, cached.
+//
+function toned(name, src, tone) {
+  const key = `${name}|${tone}`
+  if (shadedPieces.has(key)) return shadedPieces.get(key)
+  const canvas = document.createElement('canvas')
+  canvas.width = src.width
+  canvas.height = src.height
+  Tone.paint(canvas.getContext('2d'), src, tone)
+  shadedPieces.set(key, canvas)
+  return canvas
 }
 //
 // Copy of a piece pulled toward a colour (its silhouette kept), cached.

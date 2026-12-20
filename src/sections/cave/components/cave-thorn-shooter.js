@@ -5,6 +5,7 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { CAVE_CFG } from '../cfg.js'
 import { creatureColors, addBulbEye, addStalk, addStalkVein, addLeaflets, addSpike, makePoints, toSegment, dryTone, DRY_MIX, LID_POOL } from '../utils/cave-creature-paint.js'
 import * as Foot from '../utils/cave-stalk-foot.js'
+import * as DryCracks from '../utils/cave-dry-cracks.js'
 //
 // The thorn shooters in the corridor under the lake: kin of the
 // stalk-eye (cave-stalk-eye.js), drawn `scale` times their art — the same
@@ -281,10 +282,9 @@ const HIT_PAD = 2
 // were the moment it was struck, still): pinched in at PINCHES spots along
 // it (each PINCH_FROM..+RANGE of the way up, its width taken in by
 // PINCH_DEPTH..+RANGE at the most, over PINCH_SPAN of its length either
-// way) and split by CRACKS dark cracks across it (each CRACK_FROM..+RANGE
-// of the way up, from near its middle to either side, CRACK_LEN of its
-// width long at the most, in CRACK_KINKS bends zigzagging CRACK_ZIG of
-// that off its way, CRACK_W px wide).
+// way). Its neck, its eyes' bulbs and balls and its foot's leaves split by
+// fractal cracks, more of them the drier it is (cave-dry-cracks.js, as a
+// withering stalk-eye's).
 //
 const PINCHES = 3
 const PINCH_FROM = 0.15
@@ -292,13 +292,9 @@ const PINCH_RANGE = 0.75
 const PINCH_DEPTH = 0.35
 const PINCH_DEPTH_RANGE = 0.25
 const PINCH_SPAN = 0.07
-const CRACKS = 5
-const CRACK_FROM = 0.1
-const CRACK_RANGE = 0.85
-const CRACK_LEN = 0.9
-const CRACK_KINKS = 3
-const CRACK_ZIG = 0.7
-const CRACK_W = 1
+const STALK_CRACKS = { ...DryCracks.STALK_PLAN, aspect: SEGMENTS * SEG_LEN * 4 / (W_BASE + W_TIP) }
+const CRACK_SEED_STALK = 1
+const CRACK_SEED_EYE = 2
 //
 // The eyes: each off the stalk `at` of its length up, its stalk heading
 // `turn` rad off the main stalk's way there, bending `bend` over `len` px,
@@ -404,8 +400,7 @@ export function create(cfg) {
     paint: null,
     shrivel: new Float32Array(SEGMENTS + 1).fill(1),
     pinches: Array.from({ length: PINCHES }, () => ({ at: PINCH_FROM + rng() * PINCH_RANGE, depth: PINCH_DEPTH + rng() * PINCH_DEPTH_RANGE })),
-    cracks: Array.from({ length: CRACKS }, () => ({ at: CRACK_FROM + rng() * CRACK_RANGE, side: rng() < HALF ? -1 : 1, zig: Array.from({ length: CRACK_KINKS }, () => rng() * 2 - 1) })),
-    crackAt: { x: 0, y: 0, a: 0 },
+    cracks: null,
     seen: false,
     awake: 0,
     side: rng() < HALF ? -1 : 1,
@@ -1097,38 +1092,22 @@ function shrivel(inst) {
   }
 }
 //
-// Its cracks, as long as it has dried (see CRACKS): zigzags across its
-// neck in the contour's colour.
+// Its cracks laid out (see DryCracks): once, the first time it dries, each
+// eye's bulb and ball from a seed of its own.
 //
-function addCracks(inst, colors) {
-  const at = inst.crackAt
-  inst.cracks.forEach(crack => {
-    pointOn(inst.pts, crack.at, at)
-    const i = Math.round(crack.at * SEGMENTS)
-    const half = (inst.wBase + (inst.wTip - inst.wBase) * crack.at) * HALF * inst.shrivel[i]
-    const nx = -Math.sin(at.a) * crack.side
-    const ny = Math.cos(at.a) * crack.side
-    const tx = Math.cos(at.a)
-    const ty = Math.sin(at.a)
-    const long = half * 2 * CRACK_LEN * inst.dry
-    let x = at.x - nx * half * HALF
-    let y = at.y - ny * half * HALF
-    crack.zig.forEach((zig, n) => {
-      const step = long / CRACK_KINKS
-      const off = zig * step * CRACK_ZIG * (n % 2 ? -1 : 1)
-      const x2 = x + nx * step + tx * off
-      const y2 = y + ny * step + ty * off
-      PolyBatch.addLine(inst.batch, x, y, x2, y2, CRACK_W, colors.contour)
-      x = x2
-      y = y2
-    })
-  })
+function layCracks(inst) {
+  inst.cracks = DryCracks.create(inst.seed + CRACK_SEED_STALK, STALK_CRACKS)
+  inst.eyes.forEach((eye, i) => (eye.ball.cracks = {
+    bulb: DryCracks.create(inst.seed + CRACK_SEED_EYE + i * 2, DryCracks.BULB_PLAN),
+    ball: DryCracks.create(inst.seed + CRACK_SEED_EYE + i * 2 + 1, DryCracks.BALL_PLAN)
+  }))
 }
 //
 // Its own colours to dry (copies of its living ones, tinted as far as it
 // has dried).
 //
 function dryPaint(inst) {
+  inst.cracks || layCracks(inst)
   inst.paint = Object.fromEntries(Object.entries(inst.colors).map(([key, c]) => [key, inst.k.rgb(c.r, c.g, c.b)]))
   tintDry(inst)
   return inst.paint
@@ -1308,15 +1287,19 @@ function addPlant(inst) {
   const colors = inst.paint
   const eyeW = EYE_STALK_W * inst.scale
   const eyeTip = EYE_STALK_TIP * inst.scale
-  Foot.addBladesBehind(batch, inst.foot, colors)
+  const dry = Math.max(0, inst.dry)
+  Foot.addBladesBehind(batch, inst.foot, colors, dry)
   inst.eyes.forEach(eye => addStalk(batch, eye.pts, eyeW, eyeTip, colors, CONTOUR_PAD, LIGHT_FRAC))
   addLeaflets(batch, inst.pts, inst.wBase, inst.wTip, inst.leaflets, colors, 1)
   addStalk(batch, inst.pts, inst.wBase, inst.wTip, colors, CONTOUR_PAD, LIGHT_FRAC, false, inst.dry > 0 ? inst.shrivel : null)
   addStalkVein(batch, inst.pts, inst.veinPts, inst.wBase, inst.wTip, STALK_VEIN, inst.seed, colors.stalkVein)
-  inst.dry > 0 && addCracks(inst, colors)
-  Foot.addBlades(batch, inst.foot, colors)
+  dry > 0 && DryCracks.addStrip(batch, inst.cracks, dry, inst.pts, inst.wBase, inst.wTip, inst.shrivel, colors.contour, colors.stemLight)
+  Foot.addBlades(batch, inst.foot, colors, dry)
   addCup(inst)
-  inst.eyes.forEach(eye => addBulbEye(batch, eye.ball, colors, EYE_CONTOUR))
+  inst.eyes.forEach(eye => {
+    eye.ball.dry = dry
+    addBulbEye(batch, eye.ball, colors, EYE_CONTOUR)
+  })
 }
 //
 // The cup at its top (see CALYX): the fang (as much as has grown, see

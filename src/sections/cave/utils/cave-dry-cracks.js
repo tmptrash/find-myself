@@ -34,6 +34,13 @@ const HALF = 0.5
 const POINT_FLOATS = 2
 const SCRATCH_POINTS = 24
 const scratch = Array.from({ length: SCRATCH_POINTS }, () => ({ x: 0, y: 0 }))
+//
+// The plans (see create) of a withering plant's parts: its stalk (a strip:
+// its `aspect` is the caller's), an eye's bulb and its eyeball.
+//
+export const STALK_PLAN = { disc: false, roots: 20, steps: 10, step: 1.1, branch: 0.35, depth: 3 }
+export const BULB_PLAN = { disc: true, aspect: 1, roots: 9, steps: 9, step: 0.12, branch: 0.4, depth: 3 }
+export const BALL_PLAN = { disc: true, aspect: 1, roots: 4, steps: 6, step: 0.1, branch: 0.3, depth: 2 }
 
 /**
  * Lays out the cracks of one part of a stalk-eye.

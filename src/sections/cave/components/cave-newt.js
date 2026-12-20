@@ -94,7 +94,8 @@ import { CAVE_CFG } from '../cfg.js'
 //   SCATTER s;
 // - hungry (its energy under HUNGRY) with prey it knows of: it hunts (HUNT px/s) —
 //   and bites what it has reached (cave-eco.js says what the bite took);
-//   then it eats, still, for EAT s per worth of the meal; a woodlouse on
+//   then it eats, still, for EAT s per worth of the meal (the hero on its
+//   body breaks that off: it bites him or runs from him); a woodlouse on
 //   its back (told.easy), hungry or not, it rushes at (RUSH px/s, no
 //   pauses between its dashes) to have it before it rights itself —
 //   leaving off for it a fight, or its way into a burrow to hide in; a
@@ -940,14 +941,18 @@ export function think(inst, dt, told, eco) {
   if (inst.run >= 0) return onWall(inst, dt, eco)
   inst.wade = inWater(inst, eco.floors[inst.floor])
   if (inst.wade) return wadeOut(inst, eco.floors[inst.floor])
-  if (inst.passing && inst.into >= 0 && !isTaken(inst, inst.into) && !easy) return
+  //
+  // The hero on its body is its prey before anything else: it breaks off
+  // its meal and its passing a burrow's mouth for him (told.contact).
+  //
+  if (inst.passing && inst.into >= 0 && !isTaken(inst, inst.into) && !easy && !told.contact) return
   if (inst.fear > 0) return flee(inst, inst.fearX, eco.floors[inst.floor])
   if (inst.state === STATE.HIDING && !easy) return
   if (inst.hissFor > 0) return faceOff(inst, dt, eco)
   if (told.rival && inst.state === STATE.FIGHT) return goFor(inst, told.rival)
   if (told.rival && !easy && eco.time >= inst.peaceAt) return faceUp(inst, told.rival)
   inst.state === STATE.FIGHT && setState(inst, STATE.ROAM)
-  if (inst.state === STATE.EAT && inst.t < inst.waitFor) return
+  if (inst.state === STATE.EAT && inst.t < inst.waitFor && !told.contact) return
   const hungry = isHungry(inst)
   const keen = hungry || easy || told.contact
   if (keen && prey && told.touch) return snap(inst, told)

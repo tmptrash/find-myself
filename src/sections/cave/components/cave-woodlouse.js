@@ -1039,6 +1039,21 @@ export function nudge(inst, fromX, way, speed) {
 }
 
 /**
+ * Where its ball's picture is drawn (written to `out`): its middle, which
+ * stands `lie` px under the physical middle (inst.x, inst.y) — the shell
+ * is set down on the ground (see SHELL_OUT) — and its slip. What touches
+ * a ball as the eye sees it (a newt's snout) is laid against this.
+ * @param {Object} inst - Woodlouse
+ * @param {{x: number, y: number}} out - Written: world point
+ * @returns {{x: number, y: number}} out
+ */
+export function pictureOf(inst, out) {
+  out.x = inst.x + inst.slip.x
+  out.y = inst.y + inst.slip.y + inst.lie
+  return out
+}
+
+/**
  * Its ball shoved along the ground by dx px (another ball parting from
  * it, or a newt crawling into it): it rolls that far — one shoved back as
  * far as it rolled on stays still, never spinning where it lies. A ball

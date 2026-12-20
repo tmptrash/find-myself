@@ -188,7 +188,7 @@ const WORM_REACH = 44
 // newt.tear) till the piece tears off (Woodlouse.bitten) — held in its jaws and chewed; each
 // worth its share of the woodlouse's energy. A ball in a newt's way it
 // pushes on with its nose (its snout's tip SNOUT_BACK px behind its nose's place, so the ball lies against the drawn tip, NUDGE_UP px up or down
-// of it — Woodlouse.nudge), its head dipping to it from DIP_AHEAD px off;
+// of it — Woodlouse.nudge — the ball taken where it is drawn, Woodlouse.pictureOf), its head dipping to that from DIP_AHEAD px off;
 // its nose up to a ball's radius into the ball still pushes it (a
 // running newt's long steps carried its nose through) — or, as it first
 // comes up to one lying still (slower than BALL_STILL px/s), now and then
@@ -486,6 +486,7 @@ export function create(cfg) {
     beast: { live: false, x: 0, y: 0 },
     view: { left: 0, top: 0, right: 0, bottom: 0 },
     bodyPoint: { x: 0, y: 0, r: 0 },
+    ballMiddle: { x: 0, y: 0 },
     told: { threat: false, threatX: 0, threatD: 0, foodX: NaN, danger: false, dangerX: 0, rival: null, prey: null, preyKind: null, easy: false, preyX: 0, preyY: 0, touch: false, contact: false, quiet: false, want: 0, call: false, callX: 0, flipX: NaN },
     felt: { x: 0, y: 0, power: 0, src: 0 },
     spot: { x: 0, y: 0 },
@@ -2671,6 +2672,7 @@ function nudgeBalls(inst, newt) {
   if (newt.speed <= 0 || !inst.shown.louse || !inst.shown.blindNewt) return
   const nose = Newt.noseOf(newt)
   const front = nose.x - newt.dir * SNOUT_BACK
+  const middle = inst.ballMiddle
   for (let i = 0; i < inst.lice.length; i++) {
     const louse = inst.lice[i]
     const gap = (louse.x - front) * newt.dir
@@ -2679,15 +2681,22 @@ function nudgeBalls(inst, newt) {
       Newt.climbOver(newt, louse, Woodlouse.BALL_R)
       continue
     }
-    Newt.dipAt(newt, louse.x, louse.y)
+    //
+    // The snout meets the ball as it is drawn (its picture's middle lies
+    // under the physical one): its head dips to that, not to a point
+    // higher up that left a gap under the snout.
+    //
+    Woodlouse.pictureOf(louse, middle)
+    Newt.dipAt(newt, middle.x, middle.y)
     //
     // The ball lies against the snout's tip as a circle does: its centre
     // sqrt(R² - dy²) px ahead of the tip, dy being how far the tip lies
     // over or under the ball's middle (R ahead only when level with it).
     //
-    const up = Math.min(Math.abs(louse.y - nose.y), Woodlouse.BALL_R)
+    const up = Math.min(Math.abs(middle.y - nose.y), Woodlouse.BALL_R)
     const reach = Math.sqrt(Woodlouse.BALL_R * Woodlouse.BALL_R - up * up)
-    gap < reach && Math.abs(louse.y - nose.y) < NUDGE_UP && Woodlouse.nudge(louse, front - newt.dir * (Woodlouse.BALL_R - reach), newt.dir, newt.speed)
+    const shown = (middle.x - front) * newt.dir
+    shown < reach && Math.abs(middle.y - nose.y) < NUDGE_UP && Woodlouse.nudge(louse, front - newt.dir * (Woodlouse.BALL_R - reach) - louse.slip.x, newt.dir, newt.speed)
   }
 }
 //
@@ -2725,12 +2734,20 @@ function offNewt(inst, newt, louse) {
   if (!newt.live || newt.run >= 0 || newt.floor !== louse.floor || Newt.climbing(newt) === louse) return
   let side = 0
   let to = louse.x
+  const last = newt.xs.length - 1
+  const middle = Woodlouse.pictureOf(louse, inst.ballMiddle)
   for (let i = 0; i < newt.xs.length; i += TOUCH_EVERY) {
     const body = Newt.bodyPointAt(newt, i, inst.bodyPoint)
     if (!body) continue
-    const reach = Woodlouse.BALL_R + body.r
+    //
+    // The snout ends at its spine's last point: a circle of the head's
+    // thickness there would stand out past it, so near the tip the circle
+    // is no wider than the way to the tip. The ball is met where it is
+    // drawn: its picture lies lower than its physical middle.
+    //
+    const reach = Woodlouse.BALL_R + Math.min(body.r, Math.hypot(newt.xs[last] - body.x, newt.ys[last] - body.y))
     const dx = louse.x - body.x
-    const dy = louse.y - body.y
+    const dy = middle.y - body.y
     if (dx * dx + dy * dy >= reach * reach) continue
     side ||= Math.sign(dx) || 1
     const x = body.x + side * Math.sqrt(reach * reach - dy * dy)

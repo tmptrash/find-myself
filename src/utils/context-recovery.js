@@ -1,5 +1,7 @@
 import { reloadForLostContext, setContextLossHandler } from './game-engine.js'
 import { rebootIntoActiveScene } from './scene-reboot.js'
+import { getActiveSceneName } from './engine-switch.js'
+import * as BootLoader from './boot-loader.js'
 //
 // A phone drops the game's WebGL context now and then on its own: the app
 // went to the background (a screenshot, another app, the screen locked) and
@@ -13,6 +15,12 @@ import { rebootIntoActiveScene } from './scene-reboot.js'
 // GPU has not settled): that loss is remembered and, once the reboot is
 // through, recovered from in turn — it used to be swallowed, leaving a dead
 // canvas under the loader.
+//
+// From the loss on, the loader covers the canvas: the dead engine goes on
+// running with no context for RECOVER_DELAY_MS (and, if the page was hidden,
+// till it is shown again), and a lost-or-restored context draws nothing it
+// had — the hero and the backdrop were gone and the frame was a bare
+// fill until the reboot's own loader came up.
 //
 // More than RECOVER_MAX losses within RECOVER_WINDOW_MS mean something keeps
 // killing the context: the engine's own capped reload (game-engine.js
@@ -51,8 +59,18 @@ function onContextLost(inst) {
   if (recoverTimes.length >= RECOVER_MAX) return false
   recoverTimes.push(now)
   inst.pending = true
+  coverCanvas()
   document.hidden ? document.addEventListener(VISIBILITY_EVENT, inst.onVisible) : scheduleRecover(inst)
   return true
+}
+//
+// The loader over the dead canvas (the reboot's own showLoader goes on with
+// the same session).
+//
+function coverCanvas() {
+  BootLoader.setLoaderScene(getActiveSceneName())
+  BootLoader.showLoader()
+  BootLoader.setLoaderBarPct(0)
 }
 function onPageVisible(inst) {
   if (document.hidden) return

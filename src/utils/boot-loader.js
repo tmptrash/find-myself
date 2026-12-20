@@ -6,19 +6,19 @@ import { focusGameCanvas } from './canvas-focus.js'
 import * as EyeHud from './eye-hud.js'
 import * as LoadProgress from './load-progress.js'
 import * as Stage from './loader-stage.js'
+import { get, normalizeSceneName } from './progress.js'
 //
 // Shared DOM loader. Fatal errors may replace innerHTML —
-// ensureLoaderStructure() rebuilds the eye before reuse. Its eye follows
-// the scene being loaded (setLoaderScene): the cave's stalk-eye
-// (cave-loader-eye.js) for a cave level (CAVE_SCENE_PREFIX), the forest's
-// chain-buoy stalk-eye (forest-loader-eye.js) for everything else.
-//
-// A level's loader (a `lesson-…` scene) has the level's own watching eye in
-// the middle (loader-center-eye.js: the one of its top right corner) and
-// grows the stalk-eye round it (loader-ring.js), the big eye's pupil on the
-// small one. Its picture is cut by whoever draws it: the page from the HUD
-// eye's sheet (eye-hud.js), the worker from the picture itself
-// (loadCenterEye).
+// ensureLoaderStructure() rebuilds the eye before reuse. It has a level's
+// own watching eye in the middle (loader-center-eye.js: the one of its top
+// right corner) and grows the level's stalk-eye round it (loader-ring.js),
+// the big eye's pupil on the small one: the cave's (cave-loader-eye.js) or
+// the forest's (forest-loader-eye.js). Its level is the one being loaded
+// (setLoaderScene); for any other scene (ready, menu) the one played last
+// (the saved lesson), the forest before any was. The big eye's picture is
+// cut by whoever draws it: the page from the HUD eye's sheet (eye-hud.js),
+// the worker from the picture itself (loadCenterEye). index.html holds the
+// same picture at 0 % for the first paint, before any code is in.
 //
 // The eye is drawn on a canvas by its stage (loader-stage.js: the eye, how
 // far its stalk has grown). Where the browser can, it is drawn off the
@@ -34,7 +34,8 @@ import * as Stage from './loader-stage.js'
 // from a snapshot of the page's (syncWorker), the page from its own if
 // the worker fails (dropWorker).
 //
-const CAVE_SCENE_PREFIX = 'lesson-cave'
+const CAVE_SECTION = 'cave'
+const KEY_LAST_LESSON = 'lastLesson'
 const LOADER_PANEL_ID = 'loader-panel'
 const LOADER_EYE_ID = 'loader-eye'
 //
@@ -217,16 +218,17 @@ export function setLoaderBarCreepBoost(boosted) {
   isLoaderVisible() && startLoaderBarAnimation()
 }
 /**
- * Picks the loader's eye for the scene about to be loaded: the cave's for a
- * cave level, the forest's otherwise; a level's goes round that level's
- * own eye. Takes effect the next time the loader shows.
+ * Picks the loader's level for the scene about to be loaded: a level's own,
+ * any other scene (ready, menu) the one played last, the forest before any
+ * was. Takes effect the next time the loader shows.
  * @param {string|null} sceneName - Scene being loaded
  */
 export function setLoaderScene(sceneName) {
-  loaderStyle = sceneName?.startsWith(CAVE_SCENE_PREFIX) ? Stage.STYLE.CAVE : Stage.STYLE.FOREST
   loaderSection = sceneName?.match(LESSON_SECTION)?.[1] ?? null
-  loaderRing = Boolean(loaderSection)
-  loaderRing && loadCenterEye(loaderStyle)
+  const section = loaderSection ?? lastPlayedSection()
+  loaderStyle = section === CAVE_SECTION ? Stage.STYLE.CAVE : Stage.STYLE.FOREST
+  loaderRing = true
+  loadCenterEye(loaderStyle)
 }
 
 /**
@@ -539,6 +541,13 @@ function buildLoaderPanel() {
   })
   panel.appendChild(buildEyeHolder())
   return panel
+}
+//
+// The section of the level played last (the saved lesson's), null before any
+// was (a section's completion marker is no lesson either: the forest).
+//
+function lastPlayedSection() {
+  return normalizeSceneName(get(KEY_LAST_LESSON, null))?.match(LESSON_SECTION)?.[1] ?? null
 }
 //
 // The holder the eye stands in (its picture's size: see LOADER_MAX_VMIN)

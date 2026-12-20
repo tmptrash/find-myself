@@ -567,7 +567,7 @@ export function onUpdate(inst, dt, now) {
   for (let i = 0; i < inst.newts.length; i++) settleFight(inst, inst.newts[i])
   partBalls(inst, dt)
   ballsOffNewts(inst)
-  for (let i = 0; i < inst.lice.length; i++) Woodlouse.keepOffGlowPool(inst.lice[i], inst.floors[inst.lice[i].floor] ?? null)
+  for (let i = 0; i < inst.lice.length; i++) holdLouse(inst, inst.lice[i])
   bleedHeld(inst)
   Blood.onUpdate(inst.blood, dt)
   feedRunners(inst, dt)
@@ -2081,6 +2081,15 @@ function runLouse(inst, louse, dt) {
   move > 0 && Woodlouse.onUpdate(louse, move, inst, seen)
   const thud = Woodlouse.thudOf(louse)
   thud > 0 && seen && inst.shown.louse && inst.onThud?.(louse.x, louse.y, thud)
+}
+//
+// Once the balls have parted: one that moved by itself held short of the
+// glowing pool and of the mound over the shaft.
+//
+function holdLouse(inst, louse) {
+  const floor = inst.floors[louse.floor] ?? null
+  Woodlouse.keepOffGlowPool(louse, floor)
+  Woodlouse.keepBehindRidge(louse, floor)
 }
 //
 // What a woodlouse knows: the nearest thing that would eat or trample it

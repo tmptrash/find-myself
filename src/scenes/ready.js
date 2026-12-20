@@ -670,6 +670,7 @@ export function sceneReady(k) {
       spiderState.timer += dt
       updateReadyHero(k, hero, spiderState, heroLetterState, sound, dt)
       EyeHud.onUpdate(readyEyeState.blink, dt)
+      ReadyTitle.onUpdate(title, dt)
       //
       // Hint flicker
       //
@@ -788,7 +789,7 @@ function buildReadyStaticSprite(k) {
   //
   ctx.fillStyle = CFG.visual.colors.ready.background
   ctx.fillRect(0, 0, MENU_BG_CANVAS_W, MENU_BG_CANVAS_H)
-  const { back, soil, front, roots, over, ground } = generateMenuBackgroundLayers(CFG.visual.colors.ready.background, { skipMoon: true, clearSky: true, treeNight: READY_TREE_NIGHT, sharpTrees: true, treeGap: READY_TREE_GAP, backTrees: READY_BACK_TREES, soil: CFG.visual.colors.ready.soilLayers, walk: true })
+  const { back, soil, front, roots, over, ground } = generateMenuBackgroundLayers(CFG.visual.colors.ready.background, { skipMoon: true, clearSky: true, treeNight: READY_TREE_NIGHT, sharpTrees: true, treeGap: READY_TREE_GAP, backTrees: READY_BACK_TREES, soil: CFG.visual.colors.ready.soilLayers, deep: { color: CFG.visual.colors.ready.soil, share: CFG.visual.colors.ready.soilDeepShade }, walk: true })
   ctx.globalAlpha = READY_BG_DARKEN_ALPHA
   ctx.drawImage(back, 0, 0)
   ctx.globalAlpha = 1

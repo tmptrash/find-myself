@@ -399,7 +399,7 @@ const PART_SPEED = 420
 const LIE_SPAN = 40
 const BALL_PASSES = 4
 const PART_PASSES = 2
-const LEAN_SLACK = 1
+const LEAN_SLACK = 4
 const PERF_EASE = 0.05
 const TIE = 0.05
 const HALF = 0.5
@@ -2828,14 +2828,17 @@ function part(a, b, pairs, most) {
   Woodlouse.isFast(a) || Woodlouse.isFast(b) ? (a.vx = b.vx = 0) : pairs.push(a, b)
 }
 //
-// A ball gives way by dx px to the ball `by` lying in it — by as much as
-// is left of the `most` px it may be shoved this frame (`parted`: how far
-// it has been already).
+// A ball gives way by dx px to the ball `by` lying in it — never farther
+// than `most` px from where it stood as the frame's parting began
+// (`parted`: how far it is from there now). Counted by the way gone either
+// way, a ball shoved toward the hero by the one behind it had no step left
+// to be pushed back by the one before it: it lay a frame in that one and
+// jumped out the next, and a row pushed up a slope shook.
 //
 function giveWay(ball, dx, by, most) {
-  const step = Math.min(Math.abs(dx), most - ball.parted)
-  ball.parted += step
-  Woodlouse.shove(ball, Math.sign(dx) * step, by)
+  const to = Math.max(-most, Math.min(most, ball.parted + dx))
+  Woodlouse.shove(ball, to - ball.parted, by)
+  ball.parted = to
 }
 //
 // Two balls touching, rolling together (see BALL_BOUNCE): of their speed

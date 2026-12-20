@@ -6,6 +6,7 @@ import { CAVE_CFG } from '../cfg.js'
 import { creatureColors, addBulbEye, addStalk, addStalkVein, addLeaflets, addSpike, makePoints, toSegment, dryTone, DRY_MIX, LID_POOL } from '../utils/cave-creature-paint.js'
 import * as Foot from '../utils/cave-stalk-foot.js'
 import * as DryCracks from '../utils/cave-dry-cracks.js'
+import * as Brush from '../utils/cave-brush.js'
 //
 // The thorn shooters in the corridor under the lake: kin of the
 // stalk-eye (cave-stalk-eye.js), drawn `scale` times their art — the same
@@ -428,6 +429,7 @@ export function create(cfg) {
     tip: { x, y, a: UP },
     batch: PolyBatch.create(),
     colors: creatureColors(k),
+    brush: Brush.create(),
     hidden: false
   }
   inst.group = newGroup([inst])
@@ -467,6 +469,18 @@ export function isInBody(body, x, y) {
 }
 
 /**
+ * The hero brushing past: its neck and the leaves at its foot give and
+ * swing back (cave-brush.js) — a withered one's too. Call once per frame,
+ * before onUpdate.
+ * @param {Object} inst - Thorn shooter inst
+ * @param {Object|null} body - The hero's body (Brush.follow)
+ * @param {number} dt - Frame time (s)
+ */
+export function brush(inst, body, dt) {
+  inst.hidden || Brush.onUpdate(inst.brush, inst.pts, inst.wBase * HALF, body, dt)
+}
+
+/**
  * Wakes it, watches, aims, draws back; grows its fang, flies its fangs.
  * Call once per frame, before its group's onUpdateGroup.
  * @param {Object} inst - Thorn shooter inst
@@ -486,7 +500,7 @@ export function onUpdate(inst, dt) {
   aim(inst, dt * life)
   recoilOn(inst, dt)
   pose(inst)
-  Foot.sway(inst.foot, inst.time)
+  Foot.sway(inst.foot, inst.time, 1, inst.brush.angle)
   inst.eyes.forEach((eye, i) => updateEye(inst, eye, i, dt))
   inst.hidden && (inst.thorns.length = 0)
   for (let i = inst.thorns.length - 1; i >= 0; i--) {
@@ -1166,7 +1180,7 @@ function pose(inst) {
   let a = from
   for (let i = 1; i <= SEGMENTS; i++) {
     const u = i / SEGMENTS
-    a = from - lean * S_BOW * NECK_BOW[i] + bend * NECK_CURL[i] + SWAY * u * Math.sin(inst.time * SWAY_SPEED - i * SWAY_LAG)
+    a = from - lean * S_BOW * NECK_BOW[i] + bend * NECK_CURL[i] + SWAY * u * Math.sin(inst.time * SWAY_SPEED - i * SWAY_LAG) + inst.brush.angle * u
     pts[i].x = pts[i - 1].x + Math.cos(a) * inst.segLen
     pts[i].y = pts[i - 1].y + Math.sin(a) * inst.segLen
   }

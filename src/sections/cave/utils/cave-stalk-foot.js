@@ -41,6 +41,7 @@ const BLADES = [
 ]
 const BLADE_SWAY = 0.05
 const BLADE_SWAY_SPEED = 1.2
+const LEAF_GIVE = 1.4
 const ARCH_POW = 1.4
 const LEAF_SEGS = 12
 const LEAF_BASE = 0.3
@@ -78,13 +79,14 @@ export function create(x, y, scale, groundAt = null) {
 
 /**
  * Sways its leaves (as far as its plant still lives: a withered one's
- * hang still).
+ * hang still) — and gives to what brushes past them.
  * @param {Object} inst - Foot inst
  * @param {number} time - The stalk's own clock (s)
  * @param {number} [life=1] - How much of the sway is left (0 … 1)
+ * @param {number} [push=0] - How far the hero's brush has its stalk (rad, cave-brush.js)
  */
-export function sway(inst, time, life = 1) {
-  inst.blades.forEach(blade => (blade.sway = Math.sin(time * BLADE_SWAY_SPEED + blade.phase) * BLADE_SWAY * life))
+export function sway(inst, time, life = 1, push = 0) {
+  inst.blades.forEach(blade => (blade.sway = Math.sin(time * BLADE_SWAY_SPEED + blade.phase) * BLADE_SWAY * life + push * LEAF_GIVE))
 }
 
 /**

@@ -7,6 +7,7 @@ import { closeness, creatureColors, paletteColors, addBulbEye, addStalkEdge, add
 import { BULB_EYE } from '../utils/cave-bulb-eye.js'
 import * as Foot from '../utils/cave-stalk-foot.js'
 import * as DryCracks from '../utils/cave-dry-cracks.js'
+import * as Brush from '../utils/cave-brush.js'
 //
 // The stalk-eyes along the corridors under the lake: the forest's
 // stalk-eye grown hostile, each drawn `scale` times as big as its art (its
@@ -56,7 +57,8 @@ import * as DryCracks from '../utils/cave-dry-cracks.js'
 // Withering, it bows and tosses no more: its stalk stays as its throes
 // left it, bent aside or not (only drooping on), and once dry, and its
 // stalk drawn back from any coil, it stands quite still for good so,
-// nothing of it moving (`still`).
+// nothing of it moving (`still`) — but what the hero brushes past sways it
+// a little all the same, living or not (brush, cave-brush.js).
 //
 export const Z_EYE = CFG.visual.zIndex.player - 0.5
 const Z_OVER = CFG.visual.zIndex.player + 0.6
@@ -512,6 +514,7 @@ export function create(cfg) {
     dry: 0,
     cracks: null,
     still: false,
+    brush: Brush.create(),
     dryTo: getRGB(k, CAVE_CFG.creature.dry),
     blind: false,
     thrash: 0,
@@ -546,6 +549,20 @@ export function draw(inst) {
 }
 
 /**
+ * The hero brushing past: its stalk and the leaves at its foot give and
+ * swing back (cave-brush.js) — a dead one's too. Coiled or reaching out, it
+ * feels none of it. Call once per frame, before onUpdate.
+ * @param {Object} inst - Stalk-eye inst
+ * @param {Object|null} body - The hero's body (Brush.follow)
+ * @param {number} dt - Frame time (s)
+ */
+export function brush(inst, body, dt) {
+  if (inst.hidden) return
+  const moved = Brush.onUpdate(inst.brush, inst.reach, inst.wBase * HALF, inst.coil.stage === STAGE.NONE ? body : null, dt)
+  moved && inst.still && poseStill(inst)
+}
+
+/**
  * Sways the stalk and turns the eye (nothing once it is dead and still).
  * Call once per frame.
  * @param {Object} inst - Stalk-eye inst
@@ -574,7 +591,7 @@ export function onUpdate(inst) {
   runCoil(inst, dt)
   keepOverGround(inst)
   inst.tipW += ((inst.coil.stage === STAGE.NONE ? inst.wTip : inst.wBase * COIL_W) - inst.tipW) * Math.min(1, dt * TIP_EASE)
-  Foot.sway(inst.foot, inst.time, 1 - inst.dry)
+  Foot.sway(inst.foot, inst.time, 1 - inst.dry, inst.brush.angle)
   squint(inst, dt)
   aimEye(inst, seen, dt)
   tickBlink(inst, dt)
@@ -1530,12 +1547,21 @@ function poseStalk(inst) {
   for (let i = 1; i <= SEGMENTS; i++) {
     const u = i / SEGMENTS
     const sway = (Math.sin(inst.time * SWAY_SPEED - i * SWAY_LAG) * SWAY + Math.sin(inst.joltT * JOLT_HZ - i * SWAY_LAG) * JOLT * inst.jolt) * u * (1 - inst.dry)
-    const a = -Math.PI / 2 + ((REST_LEAN + REST_BEND * u) * relax + sway + (inst.bow + inst.toss + inst.flick) * u + droop * u) * free
+    const a = -Math.PI / 2 + ((REST_LEAN + REST_BEND * u) * relax + sway + (inst.bow + inst.toss + inst.flick + inst.brush.angle) * u + droop * u) * free
     pts[i].x = pts[i - 1].x + Math.cos(a) * inst.segLen
     pts[i].y = pts[i - 1].y + Math.sin(a) * inst.segLen
   }
   inst.eye.x = pts[SEGMENTS].x
   inst.eye.y = pts[SEGMENTS].y
+}
+//
+// A dead still one brushed past: posed again as it stood, given as far as
+// the hero's brush has it.
+//
+function poseStill(inst) {
+  poseStalk(inst)
+  copyPoints(inst.pts, inst.reach)
+  Foot.sway(inst.foot, inst.time, 1 - inst.dry, inst.brush.angle)
 }
 //
 // The pupil glides onto what it lunges at or holds, else onto what it

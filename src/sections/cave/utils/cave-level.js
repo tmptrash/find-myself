@@ -61,6 +61,7 @@ import * as Layout from './cave-layout.js'
 import * as Surface from './cave-surface.js'
 import * as Track from './cave-track.js'
 import * as Terrain from './cave-terrain.js'
+import * as Brush from './cave-brush.js'
 import * as Backdrop from './cave-backdrop.js'
 import * as Front from './cave-front.js'
 import * as CaveLake from './cave-lake.js'
@@ -1237,6 +1238,7 @@ function build(k) {
     poolClear: 0,
     glowShrooms: [],
     glowPool: null,
+    brushBody: Brush.createBody(),
     stink: null,
     glowBank: null,
     glowFor: 0,
@@ -1407,6 +1409,7 @@ function onUpdate(inst) {
   feelTouch(inst)
   feelLice(inst)
   feelRunners(inst)
+  brushPlants(inst)
   for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.onUpdate(inst.stalkEyes[i])
   for (let i = 0; i < inst.shooters.length; i++) ThornShooter.onUpdate(inst.shooters[i], k.dt())
   ThornShooter.onUpdateGroup(inst.shooterGroup, k.dt())
@@ -2416,6 +2419,15 @@ function trackPaces(inst) {
   noteHeroWay(inst, hero)
   inst.heroPace = paceOf(inst.heroWas, hero, dt)
   inst.haggyPace = paceOf(inst.haggyWas, shows(inst, Layers.LAYER.HAGGY) ? inst.haggy.body : null, dt)
+}
+//
+// The stalked plants give to the hero going past them (cave-brush.js).
+//
+function brushPlants(inst) {
+  const dt = inst.k.dt()
+  const body = Brush.follow(inst.brushBody, shows(inst, Layers.LAYER.STALK_EYE) ? heroPos(inst) : null, dt)
+  for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.brush(inst.stalkEyes[i], body, dt)
+  for (let i = 0; i < inst.shooters.length; i++) ThornShooter.brush(inst.shooters[i], body, dt)
 }
 //
 // The way the hero goes along (see WAY_STEP): a step put elsewhere at

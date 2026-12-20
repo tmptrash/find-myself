@@ -499,6 +499,16 @@ export function isHelpless(inst) {
 }
 
 /**
+ * Whether it is stirring: alive and not standing still — walking, or
+ * squatting for a spring, or in the air.
+ * @param {Object} inst - Grasshopper inst
+ * @returns {boolean}
+ */
+export function isStirring(inst) {
+  return !inst.dead && !inst.gone && inst.mode !== MODE.PAUSE
+}
+
+/**
  * Whether a newt may pounce on it now: alive, on its soil — walking or
  * pausing, not squatting for a spring nor in the air.
  * @param {Object} inst - Grasshopper inst

@@ -94,7 +94,8 @@ import { CAVE_CFG } from '../cfg.js'
 //   SCATTER s;
 // - hungry (its energy under HUNGRY) with prey it knows of: it hunts (HUNT px/s) —
 //   and bites what it has reached (cave-eco.js says what the bite took);
-//   then it eats, still, for EAT s per worth of the meal; a woodlouse on
+//   then it eats, still, for EAT s per worth of the meal (the hero on its
+//   body breaks that off: it bites him or runs from him); a woodlouse on
 //   its back (told.easy), hungry or not, it rushes at (RUSH px/s, no
 //   pauses between its dashes) to have it before it rights itself —
 //   leaving off for it a fight, or its way into a burrow to hide in; a
@@ -108,6 +109,10 @@ import { CAVE_CFG } from '../cfg.js'
 //   there DEN_HUNGRY_STAY s and is no longer afraid.
 //   A burrow another newt lies in, or whose mouth the hero stands over,
 //   is never one it goes for.
+// Roaming or watching with its mouth empty, it jerks at a grasshopper
+// stirring on the way it faces (flinch: its strike thrown toward it, see
+// FLINCH_GAP; cave-eco.js FLINCH_R says which) — and now and then catches it
+// with that strike (lunged).
 // One kept in a pen (keepWithin: a stretch of its floor, Layout.NEWT_PEN)
 // goes nowhere past its ends (its goals brought into it, whatever it is
 // after: cave-eco.js tells it of no prey out of it), never climbs, and
@@ -526,6 +531,16 @@ const HISS_JOIN = 0.5
 //
 const STRIKE = { out: 0.1, hold: 0.14, back: 0.45, reach: 16, tail: 0.3, gape: 0.85 }
 const STRIKE_TIME = STRIKE.out + STRIKE.hold + STRIKE.back
+//
+// A grasshopper stirring near it (cave-eco.js tells it: flinch) makes it
+// jerk at it, the strike thrown toward it (a hiss's strike, without the
+// hiss), no oftener than FLINCH_GAP..+RANGE s, and only standing or
+// walking out on its floor, its mouth empty — not hunting, eating,
+// fleeing, nor mid-turn; the grasshopper must lie on the way it faces.
+// Once the strike is all the way out (lunged) it may have caught it.
+//
+const FLINCH_GAP = 1.1
+const FLINCH_RANGE = 1.8
 const HISS_GONE = 220
 const PART = { APART: 'apart', I_RUN: 'iRun', IT_RUNS: 'itRuns', FIGHT: 'fight' }
 const PART_ODDS = [[PART.APART, 0.4], [PART.I_RUN, 0.25], [PART.IT_RUNS, 0.25], [PART.FIGHT, 0.1]]
@@ -807,6 +822,8 @@ export function create(cfg) {
     hissed: false,
     strikeT: Infinity,
     strikeAmp: 0,
+    flinchFor: 0,
+    lunging: false,
     startleX: 0,
     startleBite: false,
     temper: drawTemper(),
@@ -927,6 +944,7 @@ export function think(inst, dt, told, eco) {
   const easy = told.easy && prey
   inst.hissUp += ((inst.hissFor > 0 ? 1 : 0) - inst.hissUp) * Math.min(1, dt * HISS_EASE)
   inst.shyFor = Math.max(0, inst.shyFor - dt)
+  inst.flinchFor = Math.max(0, inst.flinchFor - dt)
   inst.angryFor = Math.max(0, inst.angryFor - dt)
   inst.fear = told.danger ? FEAR : (told.contact || easy) && inst.shyFor <= 0 ? 0 : Math.max(0, inst.fear - dt)
   inst.fearX = told.danger ? told.dangerX : inst.fearX
@@ -940,14 +958,18 @@ export function think(inst, dt, told, eco) {
   if (inst.run >= 0) return onWall(inst, dt, eco)
   inst.wade = inWater(inst, eco.floors[inst.floor])
   if (inst.wade) return wadeOut(inst, eco.floors[inst.floor])
-  if (inst.passing && inst.into >= 0 && !isTaken(inst, inst.into) && !easy) return
+  //
+  // The hero on its body is its prey before anything else: it breaks off
+  // its meal and its passing a burrow's mouth for him (told.contact).
+  //
+  if (inst.passing && inst.into >= 0 && !isTaken(inst, inst.into) && !easy && !told.contact) return
   if (inst.fear > 0) return flee(inst, inst.fearX, eco.floors[inst.floor])
   if (inst.state === STATE.HIDING && !easy) return
   if (inst.hissFor > 0) return faceOff(inst, dt, eco)
   if (told.rival && inst.state === STATE.FIGHT) return goFor(inst, told.rival)
   if (told.rival && !easy && eco.time >= inst.peaceAt) return faceUp(inst, told.rival)
   inst.state === STATE.FIGHT && setState(inst, STATE.ROAM)
-  if (inst.state === STATE.EAT && inst.t < inst.waitFor) return
+  if (inst.state === STATE.EAT && inst.t < inst.waitFor && !told.contact) return
   const hungry = isHungry(inst)
   const keen = hungry || easy || told.contact
   if (keen && prey && told.touch) return snap(inst, told)
@@ -1385,6 +1407,37 @@ export function startle(inst, fromX, canBite) {
   inst.goal = inst.x
   inst.pause = inst.startleFor
   endFaceOff(inst)
+}
+
+/**
+ * A grasshopper is stirring at a world X on the way it faces (see
+ * FLINCH_GAP): it jerks at it — its head and forebody thrown toward it —
+ * unless it is busy, or has just done so.
+ * @param {Object} inst - Newt
+ * @param {number} x - World X of the grasshopper
+ * @returns {boolean} Whether it jerked
+ */
+export function flinch(inst, x) {
+  const free = inst.state === STATE.ROAM || inst.state === STATE.WATCH
+  const idle = inst.den < 0 && inst.run < 0 && !inst.fall.on && !inst.coiled && inst.mouthful.left <= 0 && inst.startleFor <= 0 && inst.hissFor <= 0 && inst.fear <= 0
+  if (!free || !idle || inst.flinchFor > 0 || inst.strikeT < STRIKE_TIME || isTurning(inst) || (x - mouthAt(inst).x) * inst.dir <= 0) return false
+  inst.flinchFor = FLINCH_GAP + Math.random() * FLINCH_RANGE
+  inst.strikeT = 0
+  inst.lunging = true
+  return true
+}
+
+/**
+ * Whether the strike it flinched with has just come all the way out (told
+ * once): its jaws are where they reach furthest, the moment it may have
+ * caught what it jerked at.
+ * @param {Object} inst - Newt
+ * @returns {boolean}
+ */
+export function lunged(inst) {
+  if (!inst.lunging || inst.strikeT < STRIKE.out) return false
+  inst.lunging = false
+  return true
 }
 
 /**

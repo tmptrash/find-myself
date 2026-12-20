@@ -7,15 +7,15 @@ import { CFG } from '../cfg.js'
 // The menu's frame: a painted picture (menu.png, the game loads its
 // compact copy) of four rings one under another, joined by roots — a tree's
 // boughs, earth, stones, lava rock —, each with a picture painted inside
-// it: a level's cell. The hero stands in the one chosen, on its painted
-// floor, drawn over the frame.
+// it: a level's cell. The hero is in the one chosen, in the middle of its
+// height, drawn over the frame.
 // What is painted lies in ART (px of the picture). Each cell (CELLS, top to
 // bottom) is given by the outline of its painting, traced along the ring's
-// inner edge (`edge`), by its `floor`: the picture's row the feet of what
-// stands in the cell are on, and by its `head`: the lowest row the
-// painting's top reaches over the width a standing hero takes (how tall a
-// thing standing there can be). A cell's mask (onDrawMask: what is drawn in
-// a cell alone is drawn through it) is that outline.
+// inner edge (`edge`); what stands in a cell stands in the middle of its
+// painting's height, CELL_MARGIN px of the picture off its top and foot
+// (the painting is an oval: narrower there than what stands in it). A
+// cell's mask (onDrawMask: what is drawn in a cell alone is drawn through
+// it) is that outline.
 // A dark halo round the frame's outer silhouette sets it off the backdrop
 // (HALO_WIDTH view px wide, dark at the frame's edge, fading to nothing):
 // baked once per size from the picture's alpha — the silhouette is every
@@ -33,12 +33,13 @@ const URL = 'compact/menu.webp'
 const SPRITE = 'menu-frame'
 const ART = { x1: 374, y1: 10, x2: 696, y2: 1434 }
 const CELLS = [
-  { edge: [[543, 79], [570, 82], [592, 88], [608, 102], [612, 125], [622, 132], [633, 148], [642, 167], [647, 192], [645, 212], [641, 232], [641, 252], [633, 268], [623, 285], [607, 298], [587, 312], [567, 326], [550, 334], [537, 331], [520, 320], [507, 310], [500, 302], [482, 288], [463, 275], [447, 258], [440, 242], [436, 222], [434, 202], [435, 185], [440, 165], [447, 145], [457, 128], [470, 115], [487, 98], [507, 92], [523, 83]], floor: 318, head: 96 },
-  { edge: [[547, 430], [573, 437], [600, 450], [620, 463], [633, 483], [642, 507], [646, 530], [646, 550], [643, 573], [637, 593], [623, 613], [607, 633], [590, 650], [570, 660], [553, 667], [540, 677], [530, 673], [507, 663], [487, 653], [467, 640], [450, 620], [440, 600], [434, 577], [432, 550], [433, 527], [438, 505], [448, 487], [463, 467], [483, 453], [507, 440], [520, 432]], floor: 662, head: 445 },
-  { edge: [[543, 779], [573, 788], [600, 805], [613, 827], [630, 838], [635, 865], [640, 888], [642, 912], [637, 928], [630, 942], [627, 958], [622, 972], [613, 985], [600, 995], [583, 1005], [567, 1015], [550, 1030], [543, 1033], [530, 1025], [513, 1018], [495, 1012], [487, 1002], [467, 985], [450, 968], [438, 952], [433, 928], [429, 902], [430, 888], [433, 878], [443, 855], [453, 832], [462, 815], [477, 805], [503, 792], [523, 787]], floor: 1008, head: 800 },
-  { edge: [[540, 1138], [557, 1143], [587, 1157], [608, 1172], [620, 1190], [633, 1213], [637, 1233], [641, 1250], [642, 1270], [637, 1290], [630, 1307], [627, 1320], [613, 1330], [597, 1343], [583, 1360], [567, 1373], [553, 1383], [540, 1385], [530, 1382], [510, 1367], [490, 1358], [470, 1353], [458, 1340], [447, 1323], [443, 1297], [444, 1275], [446, 1240], [450, 1223], [462, 1200], [473, 1180], [487, 1160], [510, 1148], [527, 1140]], floor: 1366, head: 1150 }
+  { edge: [[543, 79], [570, 82], [592, 88], [608, 102], [612, 125], [622, 132], [633, 148], [642, 167], [647, 192], [645, 212], [641, 232], [641, 252], [633, 268], [623, 285], [607, 298], [587, 312], [567, 326], [550, 334], [537, 331], [520, 320], [507, 310], [500, 302], [482, 288], [463, 275], [447, 258], [440, 242], [436, 222], [434, 202], [435, 185], [440, 165], [447, 145], [457, 128], [470, 115], [487, 98], [507, 92], [523, 83]] },
+  { edge: [[547, 430], [573, 437], [600, 450], [620, 463], [633, 483], [642, 507], [646, 530], [646, 550], [643, 573], [637, 593], [623, 613], [607, 633], [590, 650], [570, 660], [553, 667], [540, 677], [530, 673], [507, 663], [487, 653], [467, 640], [450, 620], [440, 600], [434, 577], [432, 550], [433, 527], [438, 505], [448, 487], [463, 467], [483, 453], [507, 440], [520, 432]] },
+  { edge: [[543, 779], [573, 788], [600, 805], [613, 827], [630, 838], [635, 865], [640, 888], [642, 912], [637, 928], [630, 942], [627, 958], [622, 972], [613, 985], [600, 995], [583, 1005], [567, 1015], [550, 1030], [543, 1033], [530, 1025], [513, 1018], [495, 1012], [487, 1002], [467, 985], [450, 968], [438, 952], [433, 928], [429, 902], [430, 888], [433, 878], [443, 855], [453, 832], [462, 815], [477, 805], [503, 792], [523, 787]] },
+  { edge: [[540, 1138], [557, 1143], [587, 1157], [608, 1172], [620, 1190], [633, 1213], [637, 1233], [641, 1250], [642, 1270], [637, 1290], [630, 1307], [627, 1320], [613, 1330], [597, 1343], [583, 1360], [567, 1373], [553, 1383], [540, 1385], [530, 1382], [510, 1367], [490, 1358], [470, 1353], [458, 1340], [447, 1323], [443, 1297], [444, 1275], [446, 1240], [450, 1223], [462, 1200], [473, 1180], [487, 1160], [510, 1148], [527, 1140]] }
 ]
 const HALF = 0.5
+const CELL_MARGIN = 20
 const HALO_SPRITE = 'menu-frame-halo'
 const HALO_BAKE = 'halo'
 const HALO_WIDTH = 15
@@ -69,7 +70,7 @@ const loads = new WeakMap()
  * @param {number} cfg.x - Its painted part's left edge (view px)
  * @param {number} cfg.y - Its painted part's top edge (view px)
  * @param {number} cfg.h - Its painted part's height (view px)
- * @returns {Object} Frame inst: its box (x, y, w, h), its scale, the column a standing hero's middle is on (heroX) and its cells — each its painting's box (x1, y1, x2, y2), size (w, h), outline (pts), feet line (feet, view Y) and band (top, bottom)
+ * @returns {Object} Frame inst: its box (x, y, w, h), its scale, the column a standing hero's middle is on (heroX) and its cells — each its painting's box (x1, y1, x2, y2), size (w, h), middle (mid, view Y), outline (pts) and band (top, bottom)
  */
 export function create(cfg) {
   const { k, x, y, h } = cfg
@@ -92,13 +93,13 @@ export function create(cfg) {
 
 /**
  * How tall a thing standing in the tightest cell can be in a frame `h`
- * view px tall (its feet on the floor, its head under the painting's top):
- * what stands in a cell is sized by it before the frame is made.
+ * view px tall (see CELL_MARGIN): what stands in a cell is sized by it
+ * before the frame is made.
  * @param {number} h - The frame's painted part's height (view px)
  * @returns {number} View px
  */
 export function leastRoom(h) {
-  return Math.min(...CELLS.map(cell => cell.floor - cell.head)) * h / (ART.y2 - ART.y1)
+  return leastHeight() * h / (ART.y2 - ART.y1)
 }
 
 /**
@@ -108,7 +109,7 @@ export function leastRoom(h) {
  * @returns {number} The frame's painted part's height (view px)
  */
 export function heightFor(room) {
-  return room * (ART.y2 - ART.y1) / Math.min(...CELLS.map(cell => cell.floor - cell.head))
+  return room * (ART.y2 - ART.y1) / leastHeight()
 }
 
 /**
@@ -347,10 +348,17 @@ function layCell(k, place, cell, i) {
     w: x2 - x1,
     h: y2 - y1,
     pts: cell.edge.map(([px, py]) => k.vec2(across(place, px), down(place, py))),
-    feet: down(place, cell.floor),
+    mid: (y1 + y2) * HALF,
     top: i ? down(place, (bottomOf(CELLS[i - 1]) + topOf(cell)) * HALF) : place.y,
     bottom: i < CELLS.length - 1 ? down(place, (bottomOf(cell) + topOf(CELLS[i + 1])) * HALF) : place.y + place.h
   }
+}
+//
+// The height of the least cell's painting its margins leave, in the
+// picture's px.
+//
+function leastHeight() {
+  return Math.min(...CELLS.map(cell => bottomOf(cell) - topOf(cell))) - CELL_MARGIN * 2
 }
 //
 // The box of a cell's outline, in the picture's px.

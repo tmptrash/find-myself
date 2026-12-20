@@ -110,7 +110,7 @@ const MENU_HINT_BOTTOM = 26
 const MENU_HINT_HALF_W = 280
 const MENU_HINT_CLEAR = 22
 //
-// The hero in a cell: his feet on the cell's painted floor, in the same
+// The hero in a cell: in the middle of its painting's height, in the same
 // column in every cell, so a choice only slides him up or down (his height
 // eases to the new cell at MENU_HERO_SLIDE_RATE per second). He is drawn
 // over the frame, at his own size, his head MENU_HERO_GAP view px under the
@@ -120,6 +120,7 @@ const MENU_HINT_CLEAR = 22
 // under it. His eyes wander as they do in a level.
 //
 const MENU_HERO_HEAD_UP = 29
+const HALF_HERO = 0.5
 const MENU_HERO_HEIGHT = MENU_HERO_HEAD_UP + Hero.HERO_FEET_OFFSET_Y
 const MENU_HERO_GAP = 1
 const MENU_HERO_SLIDE_RATE = 14
@@ -583,7 +584,7 @@ function buildMenuLevel(level, index, frame, layout, progress) {
     mystery,
     backdrop: mystery ? BACKDROP_MYSTERY : level.backdrop,
     playable,
-    heroY: Math.round(cell.feet - Hero.HERO_FEET_OFFSET_Y * layout.heroScale),
+    heroY: Math.round(cell.mid - (Hero.HERO_FEET_OFFSET_Y - MENU_HERO_HEAD_UP) * HALF_HERO * layout.heroScale),
     focus: 0
   }
 }

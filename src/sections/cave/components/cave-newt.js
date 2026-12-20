@@ -395,6 +395,7 @@ const EAT_LEAST = 1
 //
 const MOUTH_AHEAD = 1
 const MOUTH_DOWN = 3
+const NOSE_BACK = 12
 //
 // Hunting, it closes on its prey nose first (its nose: its mouth's place):
 // it makes for where its nose comes over the prey, and within AIM_NEAR px
@@ -2008,16 +2009,19 @@ function snap(inst, told) {
 }
 //
 // After its prey at (x, y): for where its nose comes over it, its head
-// aimed at it once near (aimHead) — its nose taken never to lie behind
-// its head (just after a turn its neck still points back: a goal worked
-// out from that would lie past the prey, and it would run on by it).
+// aimed at it once near (aimHead) — its nose taken never to lie more than
+// NOSE_BACK px behind where it goes from (just after a turn its neck still
+// points back: a goal worked out from that would lie past the prey, and it
+// would run on by it). Down a slope it does lie a few px behind: taken as
+// no farther back than none, the newt stood short of a grasshopper for
+// good, its jaws never on it.
 //
 function hunt(inst, x, y) {
   const nose = mouthAt(inst)
   inst.aim.on = true
   inst.aim.x = x
   inst.aim.y = y
-  inst.reachX = x - inst.dir * Math.max(0, (nose.x - inst.x) * inst.dir)
+  inst.reachX = x - inst.dir * Math.max(-NOSE_BACK, (nose.x - inst.x) * inst.dir)
   inst.goal = inst.reachX
   inst.into = -1
   inst.passing = false

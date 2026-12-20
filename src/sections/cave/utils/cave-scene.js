@@ -356,8 +356,9 @@ function paintGround(ctx, rect) {
 }
 //
 // What of the ground keeps its light (see CFG.visual.groundDarkening): its
-// rim by the open air — the air blurred into it (LIT_PASSES) — and all that
-// lies under the lake's water.
+// rim by the open air and round the hollows dug in it (the burrows, the
+// worms' tunnels: their walls' lines, taken with the air) — blurred into it
+// (LIT_PASSES) — and all that lies under the lake's water.
 //
 function spareLit(ctx, rect, ground) {
   const air = newCanvas(ground.width, ground.height)
@@ -366,6 +367,8 @@ function spareLit(ctx, rect, ground) {
   actx.fillRect(0, 0, air.width, air.height)
   actx.globalCompositeOperation = 'destination-out'
   actx.drawImage(ground, 0, 0)
+  actx.globalCompositeOperation = 'source-over'
+  traceHollows(actx, rect)
   const soft = newCanvas(air.width, air.height)
   drawFiltered(soft.getContext('2d'), { blur: CFG.visual.groundLit.width / 2 }, air, 0, 0)
   for (let i = 0; i < LIT_PASSES; i++) ctx.drawImage(soft, rect.x1, rect.y1)
@@ -375,6 +378,23 @@ function spareLit(ctx, rect, ground) {
   const from = Math.max(0, rect.x1 - water.x0)
   const to = Math.min(water.tops.length, rect.x2 - water.x0)
   for (let i = from; i < to; i++) water.beds[i] > water.tops[i] && ctx.fillRect(water.x0 + i, water.tops[i], 1, water.beds[i] - water.tops[i])
+}
+//
+// The walls of what is dug into the soil, drawn on the air's canvas (its
+// corner at the rect's) as wide as the lit rim: a hollow is painted into the
+// ground, no air to find it by.
+//
+function traceHollows(ctx, rect) {
+  ctx.save()
+  ctx.translate(-rect.x1, -rect.y1)
+  ctx.strokeStyle = '#000000'
+  ctx.lineWidth = CFG.visual.groundLit.width
+  ctx.lineJoin = 'round'
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  Burrow.innerEdges().forEach(line => line.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))))
+  ctx.stroke()
+  ctx.restore()
 }
 function newCanvas(w, h) {
   const canvas = document.createElement('canvas')

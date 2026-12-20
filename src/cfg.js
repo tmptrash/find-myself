@@ -155,8 +155,9 @@ export const CFG = {
     groundDarkening: 0.85,
     //
     // The ground's edges stay lit — its top, its underside and its sides
-    // alike: a rim about `width` px into the soil from wherever it meets the
-    // open air, easing into the darkening.
+    // alike, and the walls of the burrows dug into it: a rim about `width` px
+    // into the soil from wherever it meets the open air or a hollow, easing
+    // into the darkening.
     //
     groundLit: { width: 16 },
     //

@@ -5,57 +5,72 @@ import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-para
 import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
 import * as ShoreTree from './forest-shore-tree.js'
 //
-// A broken-off stump: the foot of the shore tree's trunk (the same painting
-// as the trees round it), a splintered cut with its growth rings on top and
-// greens hiding its seam with the ground. The hero stands on the cut, over
-// the centipede's reach (the level gives it its collider). Baked once per
-// live k; needs ShoreTree.loadForestShoreTree() resolved.
+// A felled tree's stump: the foot of the shore tree's trunk (the same
+// painting as the trees round it), its roots spreading over the ground, a
+// flat sawn cut on top in the bark's own warm browns with its growth rings,
+// little mushrooms on its side and greens at its foot. The hero stands on
+// the cut, over the centipede's reach (the level gives it its collider).
+// Baked once per live k; needs ShoreTree.loadForestShoreTree() resolved.
 //
 // STUMP_H: the cut over the ground line — well over the centipede's back
 // (under 40 px), well under a plain jump's top (about 130 px at the feet).
+// The trunk's foot is taken as it stands TRUNK_H px tall and only its
+// bottom STUMP_H kept, so the stump is squat, not a narrower trunk.
 //
-const STUMP_H = 92
+const STUMP_H = 58
+const TRUNK_H = 92
 const SPRITE_NAME = 'forest0-stump'
 const GRAIN_SEED = 7820
 //
 // The cut: an uneven oval CUT_RY px high either side of its middle line (the
 // walk surface), RIM_PTS points round it moved by up to RIM_JITTER; the pale
 // wood RIM_W inside the bark; its rings as shares of it, off centre by
-// RING_SHIFT px, and a crack from the heart to the rim.
+// RING_SHIFT px.
 //
-const CUT_RY = 6
+const CUT_RY = 7.5
 const RIM_PTS = 26
-const RIM_JITTER = 1.1
-const RIM_W = 3
-const RINGS = [0.68, 0.38]
+const RIM_JITTER = 0.9
+const RIM_W = 3.5
+const RINGS = [0.8, 0.6, 0.4, 0.2]
 const RING_SHIFT = 2.5
-const RING_W = 1.2
-const HEART_SHARE = 0.1
-const CRACK = [[0, 0], [0.3, 0.15], [0.45, -0.1], [0.72, 0.05], [1, -0.12]]
-const CONTOUR_W = 1.3
+const RING_W = 1.1
+const HEART_SHARE = 0.08
+const CONTOUR_W = 1.4
 //
-// Splinters of the broken trunk left standing on the far edge of the cut:
-// where along it (-1 its left end .. 1 its right), how wide and how tall.
-// SPLINTER is a splinter's outline as shares of its width (from its left)
-// and height: a broken-off shard, not a point; its pale torn side lies along
-// SPLINTER_TORN.
+// Roots spreading from the foot: each leaves the trunk's side (`side` -1
+// left, 1 right) `up` px over the ground, lies out `out` px past the side
+// and ends `down` px under the ground line, `w` px thick where it leaves.
 //
-const SPLINTERS = [{ at: -0.74, w: 14, h: 9 }, { at: -0.36, w: 9, h: 3 }, { at: 0.8, w: 10, h: 5 }]
-const SPLINTER = [[0, 0], [0.12, 0.72], [0.34, 1], [0.52, 0.58], [0.72, 0.68], [1, 0]]
-const SPLINTER_TORN = [[0.34, 1], [0.52, 0.58], [0.46, 0.05], [0.28, 0.1]]
-const SPLINTER_CONTOUR_W = 1
+const ROOTS = [
+  { side: -1, up: 24, out: 36, down: 3, w: 13 }, { side: -1, up: 10, out: 22, down: 5, w: 9 },
+  { side: 1, up: 22, out: 32, down: 3, w: 13 }, { side: 1, up: 9, out: 44, down: 5, w: 8 }
+]
+//
+// How far into the trunk a root starts, so it grows out of it.
+//
+const ROOT_TUCK = 6
+//
+// Little mushrooms on the side: across the cut's width (-1 .. 1), px under
+// the cut and the cap's half width.
+//
+const CAPS = [{ at: 0.62, down: 22, r: 5 }, { at: 0.82, down: 31, r: 3.6 }, { at: 0.5, down: 33, r: 2.8 }]
+const CAP_FLAT = 0.62
+const CAP_STEM = 0.34
 const PAD_TOP = 14
+const PAD_SIDE = 48
+const SOLID_ALPHA = 128
+const RGBA = 4
 //
 // Greens at its foot (world px from its middle).
 //
-const PLANTS_HALF_W = 52
+const PLANTS_HALF_W = 70
 const PLANTS_ABOVE = 34
 const PLANTS_BELOW = 10
 const PLANTS_DZ = 0.1
-const PLANTS_FERNS = [{ x: -34, size: 24 }, { x: 33, size: 28 }, { x: 10, size: 16 }]
-const PLANTS_TUFTS = { from: -44, to: 44, step: 8 }
-const PLANTS_MUSHROOMS = [-44]
-const PLANTS_SPOTTED = [-14]
+const PLANTS_FERNS = [{ x: -58, size: 22 }, { x: 60, size: 26 }]
+const PLANTS_TUFTS = { from: -62, to: 62, step: 31 }
+const PLANTS_MUSHROOMS = [-64]
+const PLANTS_SPOTTED = []
 const bakedByK = new WeakMap()
 
 /**
@@ -82,16 +97,19 @@ export function create(cfg) {
 function bake(k) {
   const cached = bakedByK.get(k)
   if (cached) return cached
-  const trunk = ShoreTree.cutTrunkFoot(STUMP_H)
+  const trunk = ShoreTree.cutTrunkFoot(TRUNK_H)
   if (!trunk) return null
+  const bodyH = STUMP_H + trunk.sunk
   const canvas = document.createElement('canvas')
-  canvas.width = trunk.canvas.width
-  canvas.height = trunk.canvas.height + PAD_TOP
-  const ctx = canvas.getContext('2d')
-  ctx.drawImage(trunk.canvas, 0, PAD_TOP)
-  const cut = { x: (trunk.cutX1 + trunk.cutX2) / 2, y: PAD_TOP, rx: (trunk.cutX2 - trunk.cutX1) / 2 }
-  paintSplinters(ctx, cut)
+  canvas.width = trunk.canvas.width + PAD_SIDE * 2
+  canvas.height = bodyH + PAD_TOP
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  ctx.drawImage(trunk.canvas, 0, trunk.canvas.height - bodyH, trunk.canvas.width, bodyH, PAD_SIDE, PAD_TOP, trunk.canvas.width, bodyH)
+  const ends = endsOfRow(ctx, PAD_TOP + 1, canvas.width)
+  const cut = { x: (ends.x1 + ends.x2) / 2, y: PAD_TOP, rx: (ends.x2 - ends.x1) / 2 }
+  paintRoots(ctx, cut, PAD_TOP + STUMP_H)
   paintCut(ctx, cut)
+  paintCaps(ctx, cut)
   applyForestLayerGradeToCanvas(canvas, {
     ...FOREST_LAYER_GRADE.material,
     grainBlockSize: forestFilmGrainBlockPxForTier('gameplay')
@@ -108,51 +126,77 @@ function bake(k) {
     mushrooms: PLANTS_MUSHROOMS,
     spotted: PLANTS_SPOTTED
   })
+  const footX = trunk.footX + PAD_SIDE
   const out = {
-    stump: { sprite: SPRITE_NAME, dx: -trunk.footX, dy: trunk.sunk - trunk.canvas.height - PAD_TOP },
+    stump: { sprite: SPRITE_NAME, dx: -footX, dy: trunk.sunk - bodyH - PAD_TOP },
     plants,
-    cutX1: trunk.cutX1 - trunk.footX,
-    cutX2: trunk.cutX2 - trunk.footX
+    cutX1: ends.x1 - footX,
+    cutX2: ends.x2 - footX
   }
   bakedByK.set(k, out)
   return out
 }
 //
-// The broken splinters on the cut's far edge (see SPLINTERS), their feet
-// hidden under the cut painted over them.
+// The trunk's left and right ends along a row of the canvas.
 //
-function paintSplinters(ctx, cut) {
+function endsOfRow(ctx, y, w) {
+  const data = ctx.getImageData(0, y, w, 1).data
+  let x1 = 0
+  let x2 = w - 1
+  while (x1 < x2 && data[x1 * RGBA + 3] < SOLID_ALPHA) x1++
+  while (x2 > x1 && data[x2 * RGBA + 3] < SOLID_ALPHA) x2--
+  return { x1, x2 }
+}
+//
+// The roots spreading from the foot (see ROOTS): each a tapering tongue of
+// bark from the trunk's side down to the ground, contoured, a lit edge
+// along its top.
+//
+function paintRoots(ctx, cut, ground) {
   const colors = CFG.visual.colors.palette.stumpCut
-  SPLINTERS.forEach(splinter => {
-    const left = cut.x + splinter.at * (cut.rx - splinter.w / 2) - splinter.w / 2
-    const base = cut.y - CUT_RY * Math.sqrt(Math.max(0, 1 - splinter.at * splinter.at))
-    traceShare(ctx, SPLINTER, left, base, splinter)
-    ctx.fillStyle = colors.splinter
+  ROOTS.forEach(root => {
+    const side = cut.x + root.side * (cut.rx - ROOT_TUCK)
+    const tip = cut.x + root.side * (cut.rx + root.out)
+    const top = ground - root.up
+    ctx.beginPath()
+    ctx.moveTo(side, top)
+    ctx.quadraticCurveTo(cut.x + root.side * (cut.rx + root.out * 0.35), ground - root.up * 0.25, tip, ground + root.down)
+    ctx.quadraticCurveTo(cut.x + root.side * (cut.rx + root.out * 0.2), ground - root.up * 0.25 + root.w * 0.5, side, top + root.w)
+    ctx.closePath()
+    ctx.fillStyle = colors.bark
     ctx.fill()
-    ctx.lineWidth = SPLINTER_CONTOUR_W
+    ctx.lineWidth = CONTOUR_W
     ctx.strokeStyle = colors.contour
     ctx.stroke()
-    traceShare(ctx, SPLINTER_TORN, left, base, splinter)
+    ctx.beginPath()
+    ctx.moveTo(side, top + 2)
+    ctx.quadraticCurveTo(cut.x + root.side * (cut.rx + root.out * 0.35), ground - root.up * 0.25 + 2, tip, ground + root.down)
+    ctx.strokeStyle = colors.lit
+    ctx.stroke()
+  })
+}
+//
+// The little mushrooms on the side (see CAPS): a pale stem and a flat cap.
+//
+function paintCaps(ctx, cut) {
+  const colors = CFG.visual.colors.palette.stumpCut
+  ctx.lineWidth = 1
+  ctx.strokeStyle = colors.contour
+  CAPS.forEach(cap => {
+    const x = cut.x + cap.at * cut.rx
+    const y = cut.y + cap.down
     ctx.fillStyle = colors.wood
+    ctx.fillRect(x - cap.r * CAP_STEM, y, cap.r * CAP_STEM * 2, cap.r)
+    ctx.beginPath()
+    ctx.ellipse(x, y, cap.r, cap.r * CAP_FLAT, 0, Math.PI, Math.PI * 2)
+    ctx.closePath()
+    ctx.fillStyle = colors.cap
     ctx.fill()
+    ctx.stroke()
   })
 }
 //
-// An outline given in shares of a splinter's width and height, stood on its
-// foot (left, base).
-//
-function traceShare(ctx, shares, left, base, size) {
-  ctx.beginPath()
-  shares.forEach(([u, v], i) => {
-    const x = left + u * size.w
-    const y = base - v * size.h
-    i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)
-  })
-  ctx.closePath()
-}
-//
-// The cut itself: the bark's rim round the pale wood, its rings, heart and
-// crack.
+// The cut itself: the bark's rim round the sawn wood, its rings and heart.
 //
 function paintCut(ctx, cut) {
   const colors = CFG.visual.colors.palette.stumpCut
@@ -175,18 +219,10 @@ function paintCut(ctx, cut) {
     ctx.ellipse(heartX, cut.y, (cut.rx - RIM_W) * share, (CUT_RY - RIM_W / 2) * share, 0, 0, Math.PI * 2)
     ctx.stroke()
   })
-  ctx.fillStyle = colors.bark
+  ctx.fillStyle = colors.ring
   ctx.beginPath()
   ctx.ellipse(heartX, cut.y, cut.rx * HEART_SHARE, CUT_RY * HEART_SHARE * 2, 0, 0, Math.PI * 2)
   ctx.fill()
-  ctx.strokeStyle = colors.bark
-  ctx.beginPath()
-  CRACK.forEach(([u, v], i) => {
-    const px = heartX + u * (cut.x + cut.rx - heartX)
-    const py = cut.y + v * CUT_RY
-    i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)
-  })
-  ctx.stroke()
 }
 //
 // The cut's outline: an oval with its points moved a little, so it reads

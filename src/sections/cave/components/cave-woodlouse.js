@@ -124,9 +124,11 @@ import { parseHex } from '../../../utils/helper.js'
 // errand: where it stands and the way it faces): it scurries there
 // (ERRAND_WALK), out of its pen if need be, turns to the root and gnaws at
 // it as at the eye's root in the pit (atRoot: its head dipping to it),
-// standing still — till the errand is over (endErrand) or anything takes it
-// off its feet (curled up, flung, on its back, down a burrow): then the
-// errand is dropped. Back, it roams as ever (in toward its pen).
+// standing still — till the errand is over (endErrand). Scared, it curls up
+// or runs as ever, and goes on with its errand once it is calm again; the
+// errand is dropped when the hero rolls it off (or a row he pushes), a
+// stalk-eye takes hold of it, or it goes down a burrow or up a wall. Back,
+// it roams as ever (in toward its pen).
 // It climbs walls (cave-eco-climb.js: up a wall's face from a floor's
 // end, or over a floor's edge down the slab's side — never onto a
 // ceiling): now and then (CLIMB_CHANCE of its roams, a climb within
@@ -824,7 +826,7 @@ export function endErrand(inst) {
 }
 
 /**
- * Whether it is still on an errand (dropped once it is off its feet).
+ * Whether it is still on an errand (see the header for what drops it).
  * @param {Object} inst - Woodlouse
  * @returns {boolean}
  */
@@ -1606,9 +1608,12 @@ function walk(inst, dt, eco, seen) {
   goDown(inst, eco, hole)
 }
 //
-// Its way to an errand's root (think and setErrand).
+// Its way to an errand's root (think and setErrand): any burrow it was
+// running for given up.
 //
 function headFor(inst, errand) {
+  inst.into = -1
+  inst.queued = false
   inst.goal = errand.x
   inst.wait = 0
   inst.atFood = false
@@ -3497,7 +3502,7 @@ function move(inst, dt, eco, seen) {
   const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING || (inst.den >= 0 && inst.stage === DEN.REST && !inst.gnaw && !inst.wasGnaw && !inst.leaving)
   inst.curl = Math.max(0, Math.min(1, inst.curl + (ball ? dt : -dt) / (CURL_TIME * inst.pace.curl)))
   inst.placed = inst.placed && !inst.coiled
-  inst.errand && (inst.coiled || inst.den >= 0 || inst.climb >= 0 || inst.state !== STATE.WALK) && endErrand(inst)
+  inst.errand && (inst.coiled || inst.den >= 0 || inst.climb >= 0 || inst.driven > 0) && endErrand(inst)
   if (inst.coiled) return
   if (inst.den >= 0) {
     burrow(inst, dt, eco)

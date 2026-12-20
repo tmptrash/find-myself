@@ -281,6 +281,9 @@ function throwCrumb(inst, x, y, floor, pale) {
   crumb.left = CRUMB_LIFE * (HALF + Math.random())
   crumb.pale = pale
 }
+//
+// A crumb falls to the ground and lies its time out there.
+//
 function fall(crumb, dt) {
   if (crumb.left <= 0) return
   if (crumb.y >= crumb.floor) {
@@ -291,6 +294,9 @@ function fall(crumb, dt) {
   crumb.x += crumb.vx * dt
   crumb.y = Math.min(crumb.floor, crumb.y + crumb.vy * dt)
 }
+//
+// A crumb, fading as it goes.
+//
 function drawCrumb(inst, crumb) {
   if (crumb.left <= 0) return
   inst.k.drawRect({ pos: inst.pos.set(crumb.x, crumb.y - CRUMB_SIZE), width: CRUMB_SIZE, height: CRUMB_SIZE, color: crumb.pale ? inst.crumbPale : inst.crumbDark, opacity: Math.min(1, crumb.left * 2) })
@@ -301,6 +307,9 @@ function drawCrumb(inst, crumb) {
 function drawCell(inst, cell, x, y) {
   inst.k.drawSprite({ sprite: SPRITE, quad: cell.quad, width: cell.w, height: cell.h, pos: inst.pos.set(x, y) })
 }
+//
+// One of a flower's humps in the state it is in.
+//
 function drawHump(inst, flower, side) {
   const way = side ? 1 : -1
   drawCell(inst, flower.cells.humps[side][flower.humps[side].state], flower.x + way * HUMP_X - HUMP_HALF, flower.humpFeet[side] - HUMP_PIC_UP)
@@ -344,6 +353,9 @@ function drawHead(inst, flower) {
     pos: inst.pos.set(flower.x + flower.head.x + flower.bend, flower.ground + flower.head.y)
   })
 }
+//
+// The stalk mesh's triangles: two between every row and the next.
+//
 function meshIndices() {
   return Array.from({ length: BEND_ROWS - 1 }, (_, r) => [r * 2, r * 2 + 1, r * 2 + 2, r * 2 + 1, r * 2 + 3, r * 2 + 2]).flat()
 }
@@ -617,6 +629,9 @@ function leaf(ctx, from, to, curl, wide, color, tip = color) {
   ctx.quadraticCurveTo(mid.x, mid.y, (from.x + to.x * 3) * 0.25, (from.y + to.y * 3) * 0.25)
   ctx.stroke()
 }
+//
+// A filled circle.
+//
 function disc(ctx, x, y, r) {
   ctx.beginPath()
   ctx.arc(x, y, r, 0, TAU)

@@ -116,8 +116,9 @@ const GNAW = 8
 // a flower just gnawed, none other lying within SPOT_TAKEN px of the spot —
 // one at a time, so they never gather there. Come to it, it gnaws
 // ERRAND_GNAW..+RANGE s (a bite every ROOT_BITE..+RANGE s) and goes its
-// way again; not there ERRAND_SPARE s after it should have been (at
-// ERRAND_PACE px/s), it gives it up.
+// way again. Scared on the way, it goes on once calm; still not done
+// ERRAND_SPARE s after it should have got there (at ERRAND_PACE px/s), or
+// gone off the roots' floor, it gives it up.
 //
 const ERRAND_FIRST = 3
 const ERRAND_EVERY = 5
@@ -126,7 +127,7 @@ const ERRAND_RETRY = 1.5
 const ERRAND_REACH = 1200
 const ERRAND_GNAW = 6
 const ERRAND_GNAW_RANGE = 3
-const ERRAND_SPARE = 20
+const ERRAND_SPARE = 45
 const ERRAND_PACE = 24
 const SPOT_TAKEN = 30
 const ROOT_BITE = 1.3
@@ -1831,7 +1832,7 @@ function gnawRoots(inst, dt) {
     return
   }
   roots.left -= dt
-  const over = !louse.live || !Woodlouse.isOnErrand(louse) || roots.left <= 0 || roots.gnaw <= 0
+  const over = !louse.live || !Woodlouse.isOnErrand(louse) || louse.floor !== roots.floor || roots.left <= 0 || roots.gnaw <= 0
   if (over) {
     Woodlouse.endErrand(louse)
     roots.louse = null
@@ -1873,6 +1874,10 @@ function sendToRoot(inst) {
   roots.biteIn = ROOT_BITE
   Woodlouse.setErrand(louse, spot)
 }
+//
+// Whether a louse can be sent to a spot: near enough, its way there not
+// barred, no other lying on it.
+//
 function isOpenSpot(inst, louse, spot) {
   const roots = inst.roots
   if (Math.abs(spot.x - louse.x) > ERRAND_REACH || roots.barred?.(Math.min(louse.x, spot.x), Math.max(louse.x, spot.x))) return false

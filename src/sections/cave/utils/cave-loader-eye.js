@@ -1,12 +1,14 @@
 import * as Ink from '../../../utils/loader-ink.js'
 import * as Motion from '../../../utils/loader-eye-motion.js'
+import * as Ring from '../../../utils/loader-ring.js'
 import { FOREST_SUN_LIT_OFFSET_X, FOREST_SUN_LIT_OFFSET_Y, FOREST_EYE_LIT_FRAC } from '../../forest/utils/forest-eye-light.js'
 import { CAVE_CFG } from '../cfg.js'
 import { BULB_EYE, upperEdge, lowerEdge, halfHeight } from './cave-bulb-eye.js'
 import { LEAF_LOOK } from './cave-leaf-look.js'
 //
 // The loader's eye for the cave (loader-stage.js draws it while a cave level
-// loads): the cave's stalk-eye (cave-stalk-eye.js) lying on its side, calm,
+// loads): the cave's stalk-eye (cave-stalk-eye.js) lying on its side (a
+// level's loader: going round the level's own eye, loader-ring.js), calm,
 // as the level draws it — a rose stalk tapering from its root to the eye,
 // contoured, with a lit line and an ochre vein along it, round little
 // leaves on either side of it; on its tip the eye in its fleshy bulb
@@ -46,6 +48,10 @@ const WAVE2_AMP = 2.5
 const WAVE2_FREQ = 0.019
 const WAVE2_SPEED = 0.8
 const WAVE2_PHASE = 1.4
+//
+// The wave as the stalk lies straight (round a circle: Ring.WAVE).
+//
+const STRAIGHT = { amp: 1, freq: 1 }
 //
 // The ochre vein along it: VEIN_W px wide, wandering VEIN_WAVE of the
 // stalk's half width off its middle, VEIN_FREQ rad a px.
@@ -95,14 +101,38 @@ const HALF = 0.5
  * (`rootOrigin`, a CSS transform-origin: what it sways about while the
  * page is too busy to draw it — boot-loader.js STALL_SWAY).
  */
-export const VIEW = { w: VIEW_W, h: VIEW_H, rootOrigin: `${ROOT_X / VIEW_W * FULL}% ${HALF * FULL}%` }
+export const VIEW = { w: VIEW_W, h: VIEW_H, zoom: 1, rootOrigin: `${ROOT_X / VIEW_W * FULL}% ${HALF * FULL}%` }
 
 /**
  * Creates the cave's loader eye.
- * @returns {Object} Eye instance: its sway's time (s), its pupil's and lids' motion, its bulb's tufts (kept paths)
+ * @param {boolean} ring - Going round the level's eye (loader-ring.js)
+ * @returns {Object} Eye instance: its sway's time (s), its head's lean, its lids, its pupil's and lids' motion, its bulb's tufts (kept paths)
  */
-export function create() {
-  return { time: 0, motion: Motion.create(EYE_R * LOOK_FRAC), tufts: tuftPaths() }
+export function create(ring) {
+  return { ring, time: 0, lean: 0, lid: 0, motion: Motion.create(EYE_R * LOOK_FRAC, ring), tufts: tuftPaths() }
+}
+
+/**
+ * Runs the eye on: its sway, its look, its blink.
+ * @param {Object} inst - Eye instance
+ * @param {number} dt - Seconds since the last frame
+ * @param {number} pct - Shown progress (0..100)
+ */
+export function onUpdate(inst, dt, pct) {
+  inst.time += dt
+  inst.lid = Motion.onUpdate(inst.motion, dt)
+  inst.ring && (inst.lean = Ring.easeLean(inst.lean, inst.motion, lengthAt(inst, pct), dt))
+}
+
+/**
+ * Where its eye's middle is.
+ * @param {Object} inst - Eye instance
+ * @param {number} pct - Shown progress (0..100)
+ * @returns {{x: number, y: number}} In the picture's units
+ */
+export function headAt(inst, pct) {
+  const len = lengthAt(inst, pct)
+  return pointAt(inst, len, len)
 }
 
 /**
@@ -110,22 +140,19 @@ export function create() {
  * leaves on it, the eye at its tip looking about and blinking.
  * @param {Object} inst - Eye instance
  * @param {CanvasRenderingContext2D|OffscreenCanvasRenderingContext2D} ctx - Canvas context, set to the picture's units
- * @param {number} dt - Seconds since the last frame
  * @param {number} pct - Shown progress (0..100)
  */
-export function onDraw(inst, ctx, dt, pct) {
-  inst.time += dt
-  const close = Motion.onUpdate(inst.motion, dt)
-  const pts = stalkPoints(inst, ROOT_X + STALK_MAX_LEN * pct / FULL)
+export function onDraw(inst, ctx, pct) {
+  const pts = stalkPoints(inst, lengthAt(inst, pct))
   Ink.fillPath(ctx, ribbonPath(pts, CONTOUR, 1, 0), C.contour)
   Ink.fillPath(ctx, ribbonPath(pts, 0, 1, 0), C.stem)
   Ink.fillPath(ctx, ribbonPath(pts, 0, LIGHT_FRAC, LIGHT_UP), C.stemLight)
   Ink.strokePath(ctx, veinPath(pts), C.stalkVein, VEIN_W)
-  drawLeafInks(ctx, leafletPaths(pts))
-  const tip = pts[pts.length - 1]
+  drawLeafInks(ctx, leafletPaths(inst, pts))
+  const head = headAt(inst, pct)
   ctx.save()
-  ctx.translate(tip.x, tip.y)
-  drawEye(inst, ctx, close)
+  ctx.translate(head.x, head.y)
+  drawEye(inst, ctx, inst.lid)
   ctx.restore()
 }
 //
@@ -217,26 +244,41 @@ function drawLids(ctx, close, lit) {
   ctx.restore()
 }
 //
-// The stalk's middle line from the root to the tip, swaying more toward
-// the tip; each point with its share along the full stalk, its width and
-// its unit normal (toward the stalk's top).
+// The stalk's whole length: across its picture, or all round the circle,
+// its eye ending on the root.
 //
-function stalkPoints(inst, tipX) {
+function fullLength(inst) {
+  return inst.ring ? Ring.LENGTH : STALK_MAX_LEN
+}
+function lengthAt(inst, pct) {
+  return fullLength(inst) * pct / FULL
+}
+//
+// The stalk's middle line from the root to the tip; each point with its
+// share along the full stalk, its width and its unit normal (toward the
+// stalk's top).
+//
+function stalkPoints(inst, len) {
   const pts = []
-  for (let x = ROOT_X; x < tipX; x += PATH_STEP) pts.push({ x, y: stalkY(inst, x) })
-  pts.push({ x: tipX, y: stalkY(inst, tipX) })
-  pts.length < 2 && pts.push({ x: tipX + 1, y: stalkY(inst, tipX + 1) })
-  pts.forEach(p => {
-    p.u = (p.x - ROOT_X) / STALK_MAX_LEN
-    p.w = W_BASE + (W_TIP - W_BASE) * p.u
-  })
+  for (let s = 0; s < len; s += PATH_STEP) pts.push(pointAt(inst, s, len))
+  pts.push(pointAt(inst, len, len))
+  pts.length < 2 && pts.push(pointAt(inst, len + 1, len))
+  pts.forEach(p => (p.w = W_BASE + (W_TIP - W_BASE) * p.u))
   return withNormals(pts)
 }
-function stalkY(inst, x) {
-  const along = (x - ROOT_X) / STALK_MAX_LEN
-  const wave = Math.sin(x * WAVE_FREQ - inst.time * WAVE_SPEED) * WAVE_AMP
-  const drift = Math.sin(x * WAVE2_FREQ - inst.time * WAVE2_SPEED + WAVE2_PHASE) * WAVE2_AMP
-  return MID_Y + (wave + drift) * along
+//
+// One point of it, `s` units along a stalk `len` long, swaying more toward
+// the tip, along the straight spine or the round one.
+//
+function pointAt(inst, s, len) {
+  const u = s / fullLength(inst)
+  const x = ROOT_X + s
+  const along = inst.ring ? Ring.WAVE : STRAIGHT
+  const wave = Math.sin(x * WAVE_FREQ * along.freq - inst.time * WAVE_SPEED) * WAVE_AMP
+  const drift = Math.sin(x * WAVE2_FREQ * along.freq - inst.time * WAVE2_SPEED + WAVE2_PHASE) * WAVE2_AMP
+  const off = (wave + drift) * u * along.amp
+  const at = inst.ring ? Ring.place(s, off + Ring.leanAt(inst.lean, s, len)) : { x, y: MID_Y + off }
+  return { x: at.x, y: at.y, s, u }
 }
 //
 // Each point's unit way along the line (tx, ty) and its normal (nx, ny:
@@ -280,7 +322,7 @@ function capRadius(p, pad, share) {
 //
 function veinPath(pts) {
   return pts.map((p, i) => {
-    const off = Math.sin(p.x * VEIN_FREQ + VEIN_PHASE) * VEIN_WAVE * p.w * HALF
+    const off = Math.sin(p.s * VEIN_FREQ + VEIN_PHASE) * VEIN_WAVE * p.w * HALF
     return `${i ? 'L' : 'M'}${(p.x + p.nx * off).toFixed(1)} ${(p.y + p.ny * off).toFixed(1)}`
   }).join(' ')
 }
@@ -288,10 +330,10 @@ function veinPath(pts) {
 // Its round little leaves (see LEAF_STEP), on the stalk's edge, leaning
 // toward its tip: their three inks' paths.
 //
-function leafletPaths(pts) {
+function leafletPaths(inst, pts) {
   const d = { contour: '', body: '', rib: '' }
-  const from = LEAF_FROM * STALK_MAX_LEN
-  const to = LEAF_TO * STALK_MAX_LEN
+  const from = LEAF_FROM * fullLength(inst)
+  const to = LEAF_TO * fullLength(inst)
   const cos = Math.cos(LEAF_LOOK.lean)
   const sin = Math.sin(LEAF_LOOK.lean)
   let walked = 0

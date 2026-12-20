@@ -1,4 +1,5 @@
 import * as Stage from './loader-stage.js'
+import { cutSheet } from './eye-sheet.js'
 //
 // The loader's eye drawn off the page's thread (boot-loader.js starts this
 // worker and hands it a canvas of the loader's): while the page bakes a
@@ -6,7 +7,9 @@ import * as Stage from './loader-stage.js'
 // goes on swaying, looking about and growing.
 //
 // The page's messages, each any of: `canvas` (once: the canvas to draw
-// on), `sync` (a snapshot of the page's own stage to take over from:
+// on), `picture` (a level eye's picture to fetch and cut for its loader:
+// its style, address and compact crop, src/compact-assets.js — done here,
+// once a style, so a page busy with a level never holds it back), `sync` (a snapshot of the page's own stage to take over from:
 // answered with `drawn` once a frame of it is on the canvas), `size` (the
 // canvas's size and scale: Stage.sizeOf), `call` with `args` (a Stage
 // function run on the stage here, as the page runs it on its own), `run`
@@ -16,18 +19,51 @@ import * as Stage from './loader-stage.js'
 // frames can be asked for here, and `grown` on every frame of a finish run
 // whose stalk stands at its full length.
 //
-const inst = { stage: Stage.create(Stage.STYLE.FOREST), ctx: null, scale: 1, running: false, frame: null, lastAt: 0 }
+const SMOOTHING = 'high'
+const inst = { stage: Stage.create(Stage.STYLE.FOREST), ctx: null, scale: 1, running: false, frame: null, lastAt: 0, asked: new Set() }
 self.onmessage = event => onMessage(event.data)
 typeof self.requestAnimationFrame === 'function' && self.postMessage({ ready: true })
 
 function onMessage(msg) {
   msg.canvas && (inst.ctx = msg.canvas.getContext('2d'))
+  msg.picture && loadPicture(msg.picture)
   msg.sync && Stage.restore(inst.stage, msg.sync)
   msg.size && resize(msg.size)
   msg.call && Stage[msg.call](inst.stage, ...msg.args)
   msg.run !== undefined && run(msg.run)
   onDraw(0)
   msg.sync && self.postMessage({ drawn: true })
+}
+//
+// A level eye's picture: fetched, drawn back at its original's size (as
+// the page's loads are: forest-picture.js) and cut. One that fails is
+// asked for again the next time; the loader goes without it meanwhile.
+//
+async function loadPicture({ style, url, compact }) {
+  if (inst.asked.has(style)) return
+  inst.asked.add(style)
+  try {
+    const response = await fetch(url)
+    if (!response.ok) throw new Error(`${response.status} ${url}`)
+    const img = await createImageBitmap(await response.blob())
+    const whole = compact ? expand(img, compact) : img
+    Stage.setPicture(inst.stage, style, cutSheet(whole, newCanvas))
+    img.close()
+    onDraw(0)
+  } catch {
+    inst.asked.delete(style)
+  }
+}
+function expand(img, compact) {
+  const canvas = newCanvas(compact.w, compact.h)
+  const ctx = canvas.getContext('2d')
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = SMOOTHING
+  ctx.drawImage(img, compact.x, compact.y, compact.cw, compact.ch)
+  return canvas
+}
+function newCanvas(width, height) {
+  return new OffscreenCanvas(width, height)
 }
 //
 // The canvas at its new size (cleared by it: drawn anew right after).

@@ -1,18 +1,21 @@
 //
-// The life of a loader eye (boot-loader.js, the cave's loader eye): its
-// pupil darts to a spot and holds there, as if it tracks something moving
-// about the screen, and now and then it blinks.
+// The life of a loader eye (boot-loader.js, its stalk-eyes): its pupil
+// darts to a spot and holds there, as if it tracks something moving about
+// the screen, and now and then it blinks.
 //
-// Pupil saccades: a quick dart (PUPIL_DART_RATE per s) to a random spot at
-// least PUPIL_MIN_REACH of the way out (PUPIL_CENTER_CHANCE of the time
-// straight ahead), held PUPIL_HOLD_MIN..MAX s. Blinks: BLINK_SEC long,
-// BLINK_GAP_MIN..MAX s apart.
+// Pupil saccades: a dart (`dart` per s) to a random spot at least `reach`
+// of the way out (`centre` of the time straight ahead), held
+// `holdMin`..`holdMax` s. An eye going round a level's loader looks all
+// about it (LOOK.survey): far out, never straight ahead, each new spot a
+// quarter turn or more from the last (TURN_MIN .. TURN_MAX). Blinks:
+// BLINK_SEC long, BLINK_GAP_MIN..MAX s apart.
 //
-const PUPIL_DART_RATE = 14
-const PUPIL_HOLD_MIN_SEC = 0.7
-const PUPIL_HOLD_MAX_SEC = 2.2
-const PUPIL_MIN_REACH = 0.35
-const PUPIL_CENTER_CHANCE = 0.15
+const LOOK = {
+  watch: { dart: 14, holdMin: 0.7, holdMax: 2.2, reach: 0.35, centre: 0.15, turns: false },
+  survey: { dart: 9, holdMin: 0.35, holdMax: 1, reach: 0.8, centre: 0, turns: true }
+}
+const TURN_MIN = Math.PI * 0.5
+const TURN_MAX = Math.PI * 1.5
 const BLINK_SEC = 0.32
 const BLINK_GAP_MIN_SEC = 0.9
 const BLINK_GAP_MAX_SEC = 2.1
@@ -20,11 +23,14 @@ const BLINK_GAP_MAX_SEC = 2.1
 /**
  * Creates an eye's motion state.
  * @param {number} maxOffset - How far the pupil may move off the middle (SVG units)
+ * @param {boolean} [survey] - It looks all about it (see LOOK)
  * @returns {Object} Motion instance: pupilX / pupilY are the pupil's offset now
  */
-export function create(maxOffset) {
+export function create(maxOffset, survey = false) {
   return {
     maxOffset,
+    look: survey ? 'survey' : 'watch',
+    angle: 0,
     pupilX: 0,
     pupilY: 0,
     targetX: 0,
@@ -42,12 +48,13 @@ export function create(maxOffset) {
  * @returns {number} How far the lid is down (0 open, 1 closed)
  */
 export function onUpdate(inst, dt) {
+  const look = LOOK[inst.look]
   inst.holdLeft -= dt
   if (inst.holdLeft <= 0) {
-    pickTarget(inst)
-    inst.holdLeft = randomRange(PUPIL_HOLD_MIN_SEC, PUPIL_HOLD_MAX_SEC)
+    pickTarget(inst, look)
+    inst.holdLeft = randomRange(look.holdMin, look.holdMax)
   }
-  const ease = Math.min(1, dt * PUPIL_DART_RATE)
+  const ease = Math.min(1, dt * look.dart)
   inst.pupilX += (inst.targetX - inst.pupilX) * ease
   inst.pupilY += (inst.targetY - inst.pupilY) * ease
   return blink(inst, dt)
@@ -56,16 +63,16 @@ export function onUpdate(inst, dt) {
 // A new spot to look at (now and then straight ahead, so it reads as
 // looking around rather than jittering).
 //
-function pickTarget(inst) {
-  if (Math.random() < PUPIL_CENTER_CHANCE) {
+function pickTarget(inst, look) {
+  if (Math.random() < look.centre) {
     inst.targetX = 0
     inst.targetY = 0
     return
   }
-  const angle = Math.random() * Math.PI * 2
-  const reach = inst.maxOffset * randomRange(PUPIL_MIN_REACH, 1)
-  inst.targetX = Math.cos(angle) * reach
-  inst.targetY = Math.sin(angle) * reach
+  inst.angle = look.turns ? inst.angle + randomRange(TURN_MIN, TURN_MAX) : Math.random() * Math.PI * 2
+  const reach = inst.maxOffset * randomRange(look.reach, 1)
+  inst.targetX = Math.cos(inst.angle) * reach
+  inst.targetY = Math.sin(inst.angle) * reach
 }
 //
 // How far the lid is down: a smooth close-then-open over BLINK_SEC.

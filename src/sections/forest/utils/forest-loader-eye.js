@@ -1,11 +1,13 @@
 import { CFG } from '../../../cfg.js'
 import * as Ink from '../../../utils/loader-ink.js'
 import * as EyeMotion from '../../../utils/loader-eye-motion.js'
+import * as Ring from '../../../utils/loader-ring.js'
 import { FOREST_SUN_LIT_FRAC, FOREST_SUN_LIT_OFFSET_X, FOREST_SUN_LIT_OFFSET_Y } from './forest-eye-light.js'
 //
 // The loader's eye for the forest (and every screen but a cave level:
 // loader-stage.js draws it while they load): the Forest chain-buoy
-// stalk-eye lying on its side, drawn as the forest draws it
+// stalk-eye lying on its side (a level's loader: going round the level's
+// own eye, loader-ring.js), drawn as the forest draws it
 // (forest-chain-buoy.js) in the loader's inks (CFG.visual.colors.loader):
 // a red stalk STALK_SEGMENT_W thick at its root tapering to STALK_TIP_FRAC
 // of that at the eye, a lit line along its middle STALK_LIGHT_FRAC as
@@ -58,6 +60,10 @@ const STALK_WAVE2_PHASE = 1.4
 const SPIKE_SWAY_AMP = 1.4
 const SPIKE_SWAY_LAG = 0.7
 const SPIKE_SWAY_JOINT_PHASE = 0.9
+//
+// The wave as the stalk lies straight (round a circle: Ring.WAVE).
+//
+const STRAIGHT = { amp: 1, freq: 1 }
 const EYE_R = 12
 const EYE_CONTOUR_W = OUTLINE_W * 1.5
 const EYE_PUPIL_FRAC = 0.4
@@ -87,14 +93,39 @@ const FULL = 100
  * (`rootOrigin`, a CSS transform-origin: what it sways about while the
  * page is too busy to draw it — boot-loader.js STALL_SWAY).
  */
-export const VIEW = { w: VIEW_W, h: VIEW_H, rootOrigin: `${STALK_ROOT_X / VIEW_W * FULL}% ${HALF * FULL}%` }
+export const VIEW = { w: VIEW_W, h: VIEW_H, zoom: 1, rootOrigin: `${STALK_ROOT_X / VIEW_W * FULL}% ${HALF * FULL}%` }
 
 /**
  * Creates the forest's loader eye.
- * @returns {Object} Eye instance: its sway's time (s), its pupil's and lid's motion
+ * @param {boolean} ring - Going round the level's eye (loader-ring.js)
+ * @returns {Object} Eye instance: its sway's time (s), its head's lean, its lid, its pupil's and lid's motion
  */
-export function create() {
-  return { time: 0, motion: EyeMotion.create(PUPIL_MAX_OFFSET) }
+export function create(ring) {
+  return { ring, time: 0, lean: 0, lid: 0, motion: EyeMotion.create(PUPIL_MAX_OFFSET, ring) }
+}
+
+/**
+ * Runs the eye on: its sway, its look, its blink.
+ * @param {Object} inst - Eye instance
+ * @param {number} dt - Seconds since the last frame
+ * @param {number} pct - Shown progress (0..100)
+ */
+export function onUpdate(inst, dt, pct) {
+  inst.time += dt
+  inst.lid = EyeMotion.onUpdate(inst.motion, dt)
+  inst.ring && (inst.lean = Ring.easeLean(inst.lean, inst.motion, lengthAt(inst, pct), dt))
+}
+
+/**
+ * Where its eye-berry's middle is.
+ * @param {Object} inst - Eye instance
+ * @param {number} pct - Shown progress (0..100)
+ * @returns {{x: number, y: number}} In the picture's units
+ */
+export function headAt(inst, pct) {
+  const len = lengthAt(inst, pct)
+  const tip = pointAt(inst, len, len)
+  return { x: tip.x + tip.tx * EYE_R, y: tip.y + tip.ty * EYE_R }
 }
 
 /**
@@ -105,19 +136,15 @@ export function create() {
  * looking about and blinking.
  * @param {Object} inst - Eye instance
  * @param {CanvasRenderingContext2D|OffscreenCanvasRenderingContext2D} ctx - Canvas context, set to the picture's units
- * @param {number} dt - Seconds since the last frame
  * @param {number} pct - Shown progress (0..100)
  */
-export function onDraw(inst, ctx, dt, pct) {
-  inst.time += dt
-  const lidClose = EyeMotion.onUpdate(inst.motion, dt)
-  const tipX = STALK_ROOT_X + STALK_MAX_LEN * pct / FULL
-  const points = stalkPoints(inst, tipX, STALK_SEGMENT_LEN)
+export function onDraw(inst, ctx, pct) {
+  const len = lengthAt(inst, pct)
+  const points = stalkPoints(inst, len, STALK_SEGMENT_LEN)
   const joints = points.slice(1, -1)
-  const tip = points[points.length - 1]
   const spikeTips = joints.map((p, i) => spikeTipFor(inst, p, i))
   const spikes = new Path2D(joints.map((p, i) => linePath(p, spikeTips[i])).join(' '))
-  const stalk = stalkPoints(inst, tipX, STALK_PATH_STEP)
+  const stalk = stalkPoints(inst, len, STALK_PATH_STEP)
   Ink.fillPath(ctx, taperedPath(stalk, STALK_SEGMENT_W + OUTLINE_W * 2, STALK_SEGMENT_W * STALK_TIP_FRAC + OUTLINE_W * 2), C.contour)
   Ink.strokePath(ctx, spikes, C.contour, SPIKE_W + OUTLINE_W * 2)
   Ink.fillPath(ctx, spikeBallPath(spikeTips, SPIKE_BALL_R + OUTLINE_W), C.contour)
@@ -125,40 +152,63 @@ export function onDraw(inst, ctx, dt, pct) {
   Ink.fillPath(ctx, spikeBallPath(spikeTips, SPIKE_BALL_R), C.stem)
   Ink.fillPath(ctx, taperedPath(stalk, STALK_SEGMENT_W, STALK_SEGMENT_W * STALK_TIP_FRAC), C.stem)
   Ink.fillPath(ctx, taperedPath(stalk, STALK_SEGMENT_W * STALK_LIGHT_FRAC, STALK_SEGMENT_W * STALK_TIP_FRAC * STALK_LIGHT_FRAC), C.stemLight)
+  const head = headAt(inst, pct)
   ctx.save()
-  ctx.translate(tip.x + EYE_R, tip.y)
+  ctx.translate(head.x, head.y)
   drawBerry(ctx)
   Ink.disc(ctx, inst.motion.pupilX, inst.motion.pupilY, EYE_PUPIL_R, C.pupil)
-  lidClose > 0 && drawLid(ctx, lidClose)
+  inst.lid > 0 && drawLid(ctx, inst.lid)
   ctx.restore()
 }
 //
-// The stalk's line from its root to its tip: a point every `step` px
-// (STALK_SEGMENT_LEN: its joints; STALK_PATH_STEP: its own smooth path),
-// plus the tip. The wave grows from zero at the root, so the knot stays
-// planted while the tip (and the eye) sways.
+// The stalk's whole length: across its picture, or all round the circle
+// but for the eye-berry, which ends on the root.
 //
-function stalkPoints(inst, tipX, step) {
+function fullLength(inst) {
+  return inst.ring ? Ring.LENGTH - EYE_R : STALK_MAX_LEN
+}
+function lengthAt(inst, pct) {
+  return fullLength(inst) * pct / FULL
+}
+//
+// The stalk's line from its root to its tip: a point every `step` units
+// (STALK_SEGMENT_LEN: its joints; STALK_PATH_STEP: its own smooth path),
+// plus the tip.
+//
+function stalkPoints(inst, len, step) {
   const points = []
-  for (let x = STALK_ROOT_X; x < tipX; x += step) points.push({ x, y: stalkYAt(inst, x) })
-  points.push({ x: tipX, y: stalkYAt(inst, tipX) })
+  for (let s = 0; s < len; s += step) points.push(pointAt(inst, s, len))
+  points.push(pointAt(inst, len, len))
   return points
 }
-function stalkYAt(inst, x) {
-  const along = (x - STALK_ROOT_X) / STALK_MAX_LEN
-  const wave = Math.sin(x * STALK_WAVE_FREQ - inst.time * STALK_WAVE_SPEED) * STALK_WAVE_AMP
-  const drift = Math.sin(x * STALK_WAVE2_FREQ - inst.time * STALK_WAVE2_SPEED + STALK_WAVE2_PHASE) * STALK_WAVE2_AMP
-  return STALK_Y + (wave + drift) * along
+//
+// One point of it, `s` units along a stalk `len` long: swaying aside (the
+// wave grows from zero at the root, so the knot stays planted while the
+// tip and the eye sway), along the straight spine or the round one; `u`
+// its share of the whole length.
+//
+function pointAt(inst, s, len) {
+  const u = s / fullLength(inst)
+  const x = STALK_ROOT_X + s
+  const along = inst.ring ? Ring.WAVE : STRAIGHT
+  const wave = Math.sin(x * STALK_WAVE_FREQ * along.freq - inst.time * STALK_WAVE_SPEED) * STALK_WAVE_AMP
+  const drift = Math.sin(x * STALK_WAVE2_FREQ * along.freq - inst.time * STALK_WAVE2_SPEED + STALK_WAVE2_PHASE) * STALK_WAVE2_AMP
+  const off = (wave + drift) * u * along.amp
+  const point = inst.ring ? Ring.place(s, off + Ring.leanAt(inst.lean, s, len)) : { x, y: STALK_Y + off, tx: 1, ty: 0, nx: 0, ny: 1 }
+  point.u = u
+  return point
 }
 //
-// Spikes alternate up / down per joint with a fixed per-joint length wobble,
-// leaning back toward the root like the buoy arms droop toward the ground.
+// Spikes alternate to either side per joint with a fixed per-joint length
+// wobble, leaning back toward the root like the buoy arms droop toward the
+// ground.
 //
 function spikeTipFor(inst, joint, index) {
   const side = index % 2 === 0 ? -1 : 1
-  const len = SPIKE_LEN + Math.sin(index * SPIKE_LEN_WOBBLE_FREQ) * SPIKE_LEN_WOBBLE
+  const len = (SPIKE_LEN + Math.sin(index * SPIKE_LEN_WOBBLE_FREQ) * SPIKE_LEN_WOBBLE) * side
   const sway = Math.sin(inst.time * STALK_WAVE_SPEED - SPIKE_SWAY_LAG - index * SPIKE_SWAY_JOINT_PHASE) * SPIKE_SWAY_AMP
-  return { x: joint.x - SPIKE_LEAN_BACK + sway, y: joint.y + side * len }
+  const along = sway - SPIKE_LEAN_BACK
+  return { x: joint.x + joint.tx * along + joint.nx * len, y: joint.y + joint.ty * along + joint.ny * len }
 }
 function linePath(a, b) {
   return `M${a.x.toFixed(1)} ${a.y.toFixed(1)} L${b.x.toFixed(1)} ${b.y.toFixed(1)}`
@@ -174,7 +224,7 @@ function spikeBallPath(spikeTips, r) {
 }
 //
 // A line through points as a band `w0` thick at the stalk's root tapering
-// to `w1` at its full length (STALK_MAX_LEN): every point as thick as it
+// to `w1` at its full length: every point as thick as it
 // will stay while the stalk grows on — both its ends rounded (half rounds
 // about them).
 //
@@ -197,7 +247,7 @@ function taperedPath(points, w0, w1) {
   return `M${left.join(' L')} A${r1} ${r1} 0 0 0 ${right[0]} L${right.join(' L')} A${r0} ${r0} 0 0 0 ${left[0]} Z`
 }
 function widthAt(p, w0, w1) {
-  return w0 + (w1 - w0) * Math.max(0, Math.min(1, (p.x - STALK_ROOT_X) / STALK_MAX_LEN))
+  return w0 + (w1 - w0) * Math.max(0, Math.min(1, p.u))
 }
 //
 // Eye-berry stack matching the in-level chain-buoy (contour, shade, lit

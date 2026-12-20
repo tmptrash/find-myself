@@ -15,8 +15,8 @@ const CORNER_SPRITE = 'cave0-corner-v1'
 const CORNER_ARC_END = 1.5
 //
 // Camera: the hero sits just under the window's middle, the ground he walks
-// on by it (lookOf; on a desktop the world is drawn larger here: CFG.visual.worldZoom),
-// smooth follow speed, and a faster catch-up while falling — blended in
+// on by it (lookOf), smooth follow speed, and a faster catch-up while
+// falling — blended in
 // with the fall speed (between FALL_SPEED_FROM and FALL_SPEED_TO) and eased
 // over time, so the camera never lurches when the rate changes. On a
 // screen held upright, and on a phone or a tablet held on its side, it

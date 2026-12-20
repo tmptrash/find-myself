@@ -705,13 +705,7 @@ for every future level. Only `forest-complete` still uses the fixed canvas.
   world minus its wall margins). All gameplay logic works in that fixed world
   space and never depends on the window size.
 - The camera never scales (`camScale` stays 1): one world pixel is always one
-  screen pixel. The exception is a level listed in `CFG.visual.worldZoom` (the
-  cave: 1.25, upright 1.15; never on a phone or a tablet, whose world is
-  scaled by `nativeWorldScale` already): its engine is booted with that world `scale`, so
-  the hero and what he deals with take more of the screen. Going between it and
-  a level with no zoom is an engine reboot (`isEngineFor` in
-  `engine-switch.js`), and a menu entered that way is baked again
-  (`enterPreparedScene`). Layout is resolved **per axis** (`forest-camera.js`):
+  screen pixel. Layout is resolved **per axis** (`forest-camera.js`):
   - Window smaller than the playfield on an axis → the player sees only part of
     it; the camera follows the hero on that axis, clamped to the playfield edges.
   - Window larger than the playfield on an axis → the playfield is centred on

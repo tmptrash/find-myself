@@ -1,6 +1,6 @@
 import * as BootLoader from './boot-loader.js'
 import { normalizeSceneName } from './progress.js'
-import { ensureEngineForScene, isEngineFor, resolutionModeForScene, setActiveSceneName } from './engine-switch.js'
+import { ensureEngineForScene, getActiveResolutionMode, resolutionModeForScene, setActiveSceneName } from './engine-switch.js'
 import { waitForForestLevel0Bootstrap } from '../sections/forest/scenes/level0.js'
 import { RESOLUTION_MODE } from './game-engine.js'
 import { isMenuPrewarmed, prewarmMenuAssets, releaseMenuAssets } from '../scenes/menu.js'
@@ -143,11 +143,6 @@ export async function enterPreparedScene(k, sceneName, afterGo) {
   //
   switched && onEngineResolutionSwapped()
   switched && await prepareSceneAssets(sceneName, { deferLoaderReveal: true })
-  //
-  // Nor has the menu's pictures on it (a way back from the cave: the engine
-  // changes with the world's zoom).
-  //
-  switched && sceneName === 'menu' && await prewarmMenuAssets(liveK)
   setActiveSceneName(sceneName)
   sceneName.startsWith(LEVEL_SCENE_PREFIX) && releaseMenuOnLeave(liveK)
   const entered = sceneEntered(liveK)
@@ -259,7 +254,7 @@ async function goToMenu(k) {
   // a loader that ensureEngineForScene's same-mode early return would then
   // never hide, freezing the screen.
   //
-  const modeChanging = !isEngineFor('menu')
+  const modeChanging = resolutionModeForScene('menu') !== getActiveResolutionMode()
   //
   // On the same engine, a menu not baked for the current screen size (the
   // window changed since boot) is baked again under the loader first — else

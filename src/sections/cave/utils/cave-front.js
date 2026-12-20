@@ -9,13 +9,13 @@ import * as Layout from './cave-layout.js'
 import * as Platform from './cave-platform.js'
 import * as Plants from './cave-plants.js'
 //
-// Stones in front of the hero: the big stone of every cluster on the
-// platforms' tops (cave-platform.js; the small ones round it are part of
-// the platform, walked over). Each lies on the surface on its joints of
-// soil, drawn over the hero — he walks behind it, his feet hidden for a
-// few steps — a little darker than the soil behind, nearer the eye, out of
-// the light. With them, as darkened, the low plants that grow in front
-// of him (cave-plants.js: the greenery — on the tops, and moss and vines
+// The big stone of every cluster on the platforms' tops (cave-platform.js;
+// the small ones round it are part of the platform, walked over). Each lies
+// on the surface on its joints of soil, under every animal and over the
+// hero — he walks behind it, his feet hidden for a few steps (the level
+// draws the part: cave-level.js Z_STONES, Z_STONES_OVER_HERO) —, a little
+// darker than the soil, out of the light. With them, shaded as they are,
+// the low plants that grow in front of him (cave-plants.js: the greenery — on the tops, and moss and vines
 // hanging under the ceilings), cut away wherever a plant painted into the rock lies over
 // one (Plants.inRock: the low greenery grows behind the tall plants and
 // their flowers); and, as they are painted in the terrain (not darkened),

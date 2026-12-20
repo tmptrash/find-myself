@@ -271,26 +271,36 @@ const PAGE_HIDE = 'pagehide'
 // the drowning hero (behind the soil, in front of the giant), the lurker
 // plant (behind the soil while its head is
 // under the water, in front of it once out),
-// the runner insects (behind the soil
-// and its plants: they run behind the leaves), the woodlice rolled down
-// among the stakes, the stakes in the stakes'
-// hall (behind the soil and its grass too: their feet sunk in them),
-// terrain, the lake water,
+// the big stones on the ground, the woodlice rolled down among the stakes,
+// the stakes in the stakes' hall (behind the soil and its grass too: their
+// feet sunk in them), terrain, the runner insects, the lake water,
 // what is on its surface (the fish's splashes, the water striders), the
-// mushroom's fireflies, the hero and creatures (player z), the wandering
-// fireflies in front of him (Z_FIREFLIES), the stones in front of him,
-// the frame.
+// mushroom's fireflies, the hero and creatures (player z), the stones over
+// him in his own shape, the wandering fireflies in front of him
+// (Z_FIREFLIES), the frame.
 //
 const Z_WORLD = 0
 const Z_FIREFLIES = CFG.visual.zIndex.player + 0.2
 const Z_DROWN_HERO = Z_WORLD + 0.375
 const Z_TERRAIN = Z_WORLD + 0.4
 //
+// The big stones lying on the ground are under every animal (drawn over
+// them, a small one crept out from behind a stone, from under it), and
+// over the hero in his own shape alone, so he still walks behind them.
+//
+const Z_STONES = Z_WORLD + 0.357
+const Z_STONES_OVER_HERO = CFG.visual.zIndex.player + 0.001
+//
 // The stalk-eyes' roots run through the soil just over its picture (a
 // trace in it), behind everything that lives in the cave.
 //
 const Z_STALK_ROOTS = Z_TERRAIN + 0.005
-const Z_RUNNERS = Z_WORLD + 0.38
+//
+// The runners and the grasshoppers run over the soil, not behind it: its
+// picture holds the small stones half sunk in it, and they crept out from
+// behind those.
+//
+const Z_RUNNERS = Z_STALK_ROOTS + 0.001
 const Z_HOPPERS = Z_RUNNERS + 0.001
 const Z_FLIES_OVER_ECO = 0.02
 const Z_STAKES = Z_TERRAIN - 0.003
@@ -4077,7 +4087,10 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_BITTEN_HERO), { draw: () => drawCoiledHero(inst) }])
   k.add([k.z(Z_LIGHTS), { draw: () => drawLights(inst) }])
   k.add([k.z(Z_FRONT_PLANTS), { draw: () => Front.onDraw(inst.front, inst.drawView, Front.FRONT_PART.PLANTS) }])
-  k.add([k.z(Z_FRONT), { draw: () => Front.onDraw(inst.front, inst.drawView, Front.FRONT_PART.STONES) }])
+  const stones = () => Front.onDraw(inst.front, inst.drawView, Front.FRONT_PART.STONES)
+  const heroShape = () => Hero.drawShape(inst.heroInst)
+  k.add([k.z(Z_STONES), { draw: stones }])
+  k.add([k.z(Z_STONES_OVER_HERO), { draw: () => k.drawMasked(stones, heroShape) }])
   k.add([k.z(Z_RAY), { draw: () => Eco.onDrawRay(inst.eco, inst.drawView) }])
   k.add([k.z(Z_LAYERS), { draw: () => Layers.onDraw(inst.layers) }])
   k.add([k.z(Z_FRAME), { draw: () => View.onDrawFrame(inst.view) }])

@@ -282,6 +282,10 @@ function inWorld(inst, draw) {
 //
 function drawUnderSoil(inst) {
   const view = inst.world
+  //
+  // The stones on the ground first: under every animal, as in the level.
+  //
+  inst.front && Front.onDraw(inst.front, view, Front.FRONT_PART.STONES)
   inst.lake && LakeBed.onDrawBack(inst.k)
   inst.giant && Giant.onDraw(inst.giant, view, drawHeldFish)
   inst.fish.sort((a, b) => Fish.depth(b) - Fish.depth(a))
@@ -323,7 +327,6 @@ function drawWorldLife(inst) {
   inst.front && Front.onDraw(inst.front, inst.world, Front.FRONT_PART.ROCK_PLANTS)
   Fireflies.onDraw(inst.fireflies, inst.world.top, inst.world.bottom)
   inst.front && Front.onDraw(inst.front, inst.world, Front.FRONT_PART.PLANTS)
-  inst.front && Front.onDraw(inst.front, inst.world, Front.FRONT_PART.STONES)
   inst.haggy && Haggy.onDraw(inst.haggy, HaggyPrey.onDraw)
   inst.lake && Lurker.isOut(inst.lurker) && !Lurker.amongPlants(inst.lurker) && Lurker.onDraw(inst.lurker, inst.world, drawHeldRunner, true)
 }

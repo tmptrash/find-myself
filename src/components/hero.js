@@ -766,6 +766,21 @@ export function drawHero(inst) {
 }
 
 /**
+ * Draws the hero's shape alone, as posed this frame, for a mask: what is
+ * drawn through it shows where he does (a stone he walks behind). Nothing
+ * while he is hidden.
+ * @param {Object} inst - Hero instance
+ */
+export function drawShape(inst) {
+  const ch = inst.character
+  if (!ch?.exists?.() || ch.hidden) return
+  const scaled = inst.drawScale !== 1
+  scaled && pushDrawScale(inst)
+  drawShaken(inst)
+  scaled && inst.k.popTransform()
+}
+
+/**
  * How far the hero has dozed off: 0 awake, rising to 1 as his eyes shut
  * (heroes created with `dozes` only).
  * @param {Object} inst - Hero instance

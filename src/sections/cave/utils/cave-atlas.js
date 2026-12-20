@@ -6,8 +6,10 @@ import * as Tone from './cave-plant-tone.js'
 // of: ground_block.png (a block of soil, tiled), ground_top.png (two long
 // top strips the hero walks on), corners.png (the soil's top, side and
 // bottom edges, its corners, a rising and a falling top), ground_stones.png
-// and stones.png (stones laid into the soil) and joints.png (heaps, long
-// beds, and loose wedges and patches of soil); plants.png (plants growing up, out of a wall sideways and
+// and stones.png (stones laid into the soil), joints_ground_stones.png
+// (arcs that bed a ground stone, heaps at its foot) and joints.png (the
+// same for the stones of stones.png: heaps, long beds, and loose wedges
+// and patches); plants.png (plants growing up, out of a wall sideways and
 // hanging down) and plants2.png (more of each kind: upB, sideB, hangB,
 // sproutB, tinyB), roots.png (roots hanging from soil, their strands
 // drawn together at each one's top: root), small_plants.png (a kit of
@@ -88,6 +90,7 @@ const SHEET = {
   ROCKS: 'rocks',
   GROUND_STONES: 'groundStones',
   JOINTS: 'joints',
+  GROUND_JOINTS: 'groundJoints',
   CORNERS: 'corners',
   FLOATS: 'floats',
   TOP: 'top',
@@ -165,6 +168,7 @@ const SHEETS = {
   [SHEET.ROCKS]: { url: 'cave0/compact/stones.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
   [SHEET.GROUND_STONES]: { url: 'cave0/compact/ground_stones.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
   [SHEET.JOINTS]: { url: 'cave0/compact/joints.webp', alpha: [6, 170], soil: true, isolate: { alpha: 100, keep: 8 } },
+  [SHEET.GROUND_JOINTS]: { url: 'cave0/compact/joints_ground_stones.webp', alpha: [6, 170], soil: true, isolate: { alpha: 100, keep: 8 } },
   [SHEET.CORNERS]: { url: 'cave0/compact/corners.webp', soil: true, dewhite: 30, sharpen: 2.5 },
   [SHEET.FLOATS]: { url: 'cave0/compact/platforms.webp', copy: true, alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
   [SHEET.TOP]: { url: 'cave0/compact/ground_top.webp', alpha: [6, 250], soil: true, dewhite: 170, sharpen: 3 },
@@ -267,7 +271,9 @@ const SOLID_ALPHA = 128
 // bottom and fade into the soil on the other side; a corner (cornerTL...)
 // is ragged on its two outer sides; slopeUp / slopeDown are top edges
 // rising / falling to the right. Joints: jointMound (heaps), jointBed
-// (long beds), jointWedge and jointPatch (loose). float: soil platforms of platforms.png that
+// (long beds), jointWedge and jointPatch (loose) for stones.png;
+// groundArc (arcs, bedding a stone upside down) and groundHeap (heaps)
+// for ground_stones.png. float: soil platforms of platforms.png that
 // hang in the air, narrowest first — three lumps (the last two hanging
 // to a point), a wide one with a crater in its top, a dish, a slope, one
 // with drips hanging under it, an arch, a block (the sheet's two long
@@ -536,6 +542,106 @@ const PIECES = {
   jointPatch15: [SHEET.JOINTS, 468, 819, 79, 54],
   jointPatch16: [SHEET.JOINTS, 896, 803, 103, 64],
   jointPatch17: [SHEET.JOINTS, 1645, 815, 103, 58],
+  groundArc0: [SHEET.GROUND_JOINTS, 31, 15, 88, 35],
+  groundArc1: [SHEET.GROUND_JOINTS, 144, 17, 75, 31],
+  groundArc2: [SHEET.GROUND_JOINTS, 242, 17, 73, 36],
+  groundArc3: [SHEET.GROUND_JOINTS, 331, 13, 73, 35],
+  groundArc4: [SHEET.GROUND_JOINTS, 421, 15, 91, 39],
+  groundArc5: [SHEET.GROUND_JOINTS, 531, 12, 110, 42],
+  groundArc6: [SHEET.GROUND_JOINTS, 664, 12, 114, 44],
+  groundArc7: [SHEET.GROUND_JOINTS, 796, 11, 103, 44],
+  groundArc8: [SHEET.GROUND_JOINTS, 916, 10, 88, 40],
+  groundArc9: [SHEET.GROUND_JOINTS, 1017, 8, 129, 55],
+  groundArc10: [SHEET.GROUND_JOINTS, 1162, 8, 105, 63],
+  groundArc11: [SHEET.GROUND_JOINTS, 1282, 9, 119, 46],
+  groundArc12: [SHEET.GROUND_JOINTS, 1417, 7, 100, 51],
+  groundArc13: [SHEET.GROUND_JOINTS, 1548, 10, 113, 49],
+  groundArc14: [SHEET.GROUND_JOINTS, 1677, 8, 95, 55],
+  groundArc15: [SHEET.GROUND_JOINTS, 1789, 8, 110, 50],
+  groundArc16: [SHEET.GROUND_JOINTS, 17, 88, 58, 33],
+  groundArc17: [SHEET.GROUND_JOINTS, 92, 78, 85, 42],
+  groundArc18: [SHEET.GROUND_JOINTS, 191, 75, 93, 45],
+  groundArc19: [SHEET.GROUND_JOINTS, 300, 72, 106, 54],
+  groundArc20: [SHEET.GROUND_JOINTS, 422, 74, 111, 48],
+  groundArc21: [SHEET.GROUND_JOINTS, 549, 75, 109, 48],
+  groundArc22: [SHEET.GROUND_JOINTS, 676, 72, 127, 54],
+  groundArc23: [SHEET.GROUND_JOINTS, 817, 73, 153, 60],
+  groundArc24: [SHEET.GROUND_JOINTS, 986, 75, 140, 51],
+  groundArc25: [SHEET.GROUND_JOINTS, 1153, 80, 125, 44],
+  groundArc26: [SHEET.GROUND_JOINTS, 1295, 72, 136, 59],
+  groundArc27: [SHEET.GROUND_JOINTS, 1449, 71, 139, 58],
+  groundArc28: [SHEET.GROUND_JOINTS, 1619, 79, 134, 45],
+  groundArc29: [SHEET.GROUND_JOINTS, 1774, 77, 123, 51],
+  groundArc30: [SHEET.GROUND_JOINTS, 15, 148, 116, 53],
+  groundArc31: [SHEET.GROUND_JOINTS, 147, 149, 103, 52],
+  groundArc32: [SHEET.GROUND_JOINTS, 264, 149, 110, 51],
+  groundArc33: [SHEET.GROUND_JOINTS, 392, 149, 123, 53],
+  groundArc34: [SHEET.GROUND_JOINTS, 531, 149, 126, 52],
+  groundArc35: [SHEET.GROUND_JOINTS, 673, 151, 131, 51],
+  groundArc36: [SHEET.GROUND_JOINTS, 823, 142, 163, 70],
+  groundArc37: [SHEET.GROUND_JOINTS, 999, 146, 149, 67],
+  groundArc38: [SHEET.GROUND_JOINTS, 1165, 153, 154, 61],
+  groundArc39: [SHEET.GROUND_JOINTS, 1333, 147, 177, 64],
+  groundArc40: [SHEET.GROUND_JOINTS, 1525, 149, 175, 64],
+  groundArc41: [SHEET.GROUND_JOINTS, 1713, 148, 184, 66],
+  groundArc42: [SHEET.GROUND_JOINTS, 14, 228, 179, 69],
+  groundArc43: [SHEET.GROUND_JOINTS, 390, 228, 179, 77],
+  groundArc44: [SHEET.GROUND_JOINTS, 586, 224, 201, 89],
+  groundArc45: [SHEET.GROUND_JOINTS, 808, 217, 206, 98],
+  groundArc46: [SHEET.GROUND_JOINTS, 1033, 224, 172, 103],
+  groundArc47: [SHEET.GROUND_JOINTS, 1599, 229, 155, 77],
+  groundArc48: [SHEET.GROUND_JOINTS, 1772, 221, 134, 95],
+  groundArc49: [SHEET.GROUND_JOINTS, 212, 236, 160, 61],
+  groundArc50: [SHEET.GROUND_JOINTS, 1219, 234, 143, 83],
+  groundArc51: [SHEET.GROUND_JOINTS, 1378, 237, 204, 63],
+  groundArc52: [SHEET.GROUND_JOINTS, 14, 322, 109, 72],
+  groundArc53: [SHEET.GROUND_JOINTS, 124, 329, 149, 63],
+  groundArc54: [SHEET.GROUND_JOINTS, 290, 329, 150, 64],
+  groundArc55: [SHEET.GROUND_JOINTS, 457, 326, 194, 84],
+  groundArc56: [SHEET.GROUND_JOINTS, 668, 325, 208, 84],
+  groundArc57: [SHEET.GROUND_JOINTS, 894, 324, 266, 70],
+  groundArc58: [SHEET.GROUND_JOINTS, 1188, 326, 219, 89],
+  groundArc59: [SHEET.GROUND_JOINTS, 1421, 321, 150, 98],
+  groundArc60: [SHEET.GROUND_JOINTS, 1587, 329, 159, 71],
+  groundArc61: [SHEET.GROUND_JOINTS, 1761, 325, 143, 68],
+  groundArc62: [SHEET.GROUND_JOINTS, 13, 411, 185, 96],
+  groundArc63: [SHEET.GROUND_JOINTS, 213, 409, 193, 108],
+  groundArc64: [SHEET.GROUND_JOINTS, 1698, 410, 207, 113],
+  groundArc65: [SHEET.GROUND_JOINTS, 426, 419, 198, 78],
+  groundArc66: [SHEET.GROUND_JOINTS, 642, 416, 218, 85],
+  groundArc67: [SHEET.GROUND_JOINTS, 878, 417, 219, 102],
+  groundArc68: [SHEET.GROUND_JOINTS, 1114, 415, 152, 105],
+  groundArc69: [SHEET.GROUND_JOINTS, 1288, 433, 168, 65],
+  groundArc70: [SHEET.GROUND_JOINTS, 1473, 418, 199, 103],
+  groundArc71: [SHEET.GROUND_JOINTS, 13, 526, 192, 126],
+  groundArc72: [SHEET.GROUND_JOINTS, 212, 510, 237, 157],
+  groundArc73: [SHEET.GROUND_JOINTS, 462, 515, 214, 105],
+  groundArc74: [SHEET.GROUND_JOINTS, 692, 518, 276, 132],
+  groundArc75: [SHEET.GROUND_JOINTS, 960, 520, 276, 174],
+  groundArc76: [SHEET.GROUND_JOINTS, 1238, 519, 276, 164],
+  groundArc77: [SHEET.GROUND_JOINTS, 1531, 524, 202, 142],
+  groundArc78: [SHEET.GROUND_JOINTS, 1732, 535, 175, 117],
+  groundHeap0: [SHEET.GROUND_JOINTS, 534, 649, 212, 70],
+  groundHeap1: [SHEET.GROUND_JOINTS, 17, 669, 185, 55],
+  groundHeap2: [SHEET.GROUND_JOINTS, 226, 687, 97, 44],
+  groundHeap3: [SHEET.GROUND_JOINTS, 347, 655, 161, 66],
+  groundHeap4: [SHEET.GROUND_JOINTS, 776, 669, 168, 59],
+  groundHeap5: [SHEET.GROUND_JOINTS, 1001, 677, 121, 52],
+  groundHeap6: [SHEET.GROUND_JOINTS, 1139, 668, 129, 53],
+  groundHeap7: [SHEET.GROUND_JOINTS, 1305, 667, 147, 54],
+  groundHeap8: [SHEET.GROUND_JOINTS, 1477, 672, 141, 47],
+  groundHeap9: [SHEET.GROUND_JOINTS, 1647, 673, 137, 47],
+  groundHeap10: [SHEET.GROUND_JOINTS, 1791, 679, 103, 39],
+  groundHeap11: [SHEET.GROUND_JOINTS, 17, 768, 61, 34],
+  groundHeap12: [SHEET.GROUND_JOINTS, 90, 756, 87, 45],
+  groundHeap13: [SHEET.GROUND_JOINTS, 188, 756, 100, 46],
+  groundHeap14: [SHEET.GROUND_JOINTS, 302, 752, 142, 51],
+  groundHeap15: [SHEET.GROUND_JOINTS, 468, 740, 199, 67],
+  groundHeap16: [SHEET.GROUND_JOINTS, 691, 738, 213, 69],
+  groundHeap17: [SHEET.GROUND_JOINTS, 927, 740, 222, 70],
+  groundHeap18: [SHEET.GROUND_JOINTS, 1174, 742, 208, 67],
+  groundHeap19: [SHEET.GROUND_JOINTS, 1413, 729, 254, 77],
+  groundHeap20: [SHEET.GROUND_JOINTS, 1696, 743, 197, 62],
   float0: [SHEET.FLOATS, 18, 64, 265, 162],
   float1: [SHEET.FLOATS, 949, 962, 287, 209],
   float2: [SHEET.FLOATS, 17, 951, 319, 250],
@@ -1249,7 +1355,9 @@ export const GROUND_ROCKS = pieceNames('ground')
 export const ROCKS = pieceNames('rock')
 export const FIELD_STONES = pieceNames('field')
 export const FOREST_STONES = pieceNames('forestStone')
+export const JOINT_BEDS = pieceNames('jointBed')
 export const JOINT_LOOSE = [...pieceNames('jointWedge'), ...pieceNames('jointPatch')]
+export const GROUND_ARCS = pieceNames('groundArc')
 export const TOPS = pieceNames('top')
 
 /**

@@ -100,12 +100,13 @@ const BASE128 = { bits: 7, mask: 0x7F, more: 0x80 }
 const ROUND4 = 3
 //
 // The cave atlas' pieces no code ever cuts (cave-atlas.js PIECES: the
-// joints' mounds, most of the second plants
+// joints' mounds, the ground joints' heaps, most of the second plants
 // sheet's upright ones, two bushes), wiped from their sheets' copies: boxes
 // x1, y1, x2, y2 no nearer than a few px to any piece the game cuts.
 //
 const UNCUT = {
   joints: [[11, 10, 268, 132], [287, 16, 467, 120], [485, 19, 673, 125], [697, 10, 896, 123], [909, 6, 1136, 120], [1155, 22, 1326, 121], [1379, 11, 1587, 112], [1601, 25, 1766, 111], [1226, 75, 1476, 208], [23, 142, 184, 234], [196, 135, 347, 221], [365, 139, 510, 231], [688, 136, 792, 213], [811, 137, 983, 211], [1002, 135, 1203, 220]],
+  groundJoints: [[17, 669, 202, 724], [226, 687, 323, 731], [776, 669, 944, 728], [1647, 673, 1784, 720], [1791, 679, 1894, 718], [17, 768, 78, 802], [90, 756, 177, 801], [188, 756, 288, 802], [302, 752, 444, 803], [468, 740, 667, 807], [691, 738, 904, 807], [927, 740, 1149, 810], [1174, 742, 1382, 809], [1413, 729, 1667, 806], [1696, 743, 1893, 805]],
   plants2: [[2, 16, 174, 142], [170, 26, 359, 144], [360, 22, 508, 141], [504, 15, 678, 141], [681, 4, 864, 140], [861, 12, 1022, 141], [1016, 33, 1191, 142], [1176, 7, 1378, 151], [1366, 21, 1534, 133], [4, 163, 159, 280], [162, 164, 324, 278], [625, 164, 764, 282], [767, 167, 924, 281], [926, 164, 1060, 282], [1368, 164, 1532, 280]],
   plants: [[615, 713, 744, 831]]
 }
@@ -125,6 +126,7 @@ const PICTURES = [
   { src: 'cave0/worm_holes.png', scale: 0.88 },
   { src: 'cave0/haggy_waggy.png', scale: 0.5 },
   { src: 'cave0/joints.png', scale: 1, erase: UNCUT.joints },
+  { src: 'cave0/joints_ground_stones.png', scale: 0.8, erase: UNCUT.groundJoints },
   { src: 'cave0/jumpers.png', scale: 0.3 },
   { src: 'cave0/level_start.png', scale: 0.6 },
   { src: 'cave0/mushroom.png', scale: 0.2 },

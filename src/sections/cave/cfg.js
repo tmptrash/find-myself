@@ -52,17 +52,11 @@ export const CAVE_CFG = {
     }
   },
   //
-  // Back of the cave (cave-backdrop.js): a cold blue-teal void and the back
-  // walls standing out of it, the farther the closer to the void — cool and
-  // muted against the warm soil in front.
+  // Back of the cave (cave-backdrop.js): layers of the platforms' soil
+  // stepping back into each opening, each darker than the one before it.
   //
   backdrop: {
-    void: '#081f26',            // The deepest: the void behind every wall
-    far: '#0a262e',             // The farthest wall
-    mid: '#0e2c34',             // The wall between
-    near: '#12333a',            // The nearest back wall
-    lit: '#1a4249',             // A back wall's lit tops and planes
-    shade: '#06191f'            // Its shaded undersides, planes and shadow
+    cool: '#0a1b22'             // What the back wall's soil is pulled toward, more the deeper its layer: dark petrol blue
   },
   //
   // The decorative plants' underground colours (cave-plant-tone.js): each

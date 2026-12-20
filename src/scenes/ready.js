@@ -670,6 +670,7 @@ export function sceneReady(k) {
       spiderState.timer += dt
       updateReadyHero(k, hero, spiderState, heroLetterState, sound, dt)
       EyeHud.onUpdate(readyEyeState.blink, dt)
+      ReadyTitle.onUpdate(title, dt)
       //
       // Hint flicker
       //

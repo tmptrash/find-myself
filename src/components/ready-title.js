@@ -11,10 +11,14 @@ import { loadPictureCopy } from '../sections/forest/utils/forest-picture.js'
 // roots' tips) px of the picture: ABOVE view px over the letters' middle
 // and BELOW under it, at full size (a short screen draws it smaller: the
 // size a create is given).
-// Its sprouts' leaves sway: each (LEAVES: its outline in the picture's px,
-// the foot of its stalk it turns about, its pace and where in its swing it
-// starts) is cut out of the picture once a live k and drawn over the rest,
-// turned SWAY_DEG either way at the most.
+// Its sprouts' leaves live: each (LEAVES: its outline in the picture's px,
+// the foot of its stalk it turns about, the leaf it shares a sprout with)
+// is cut out of the picture once a live k and drawn over the rest. No wind
+// moves them: each holds still a while (REST), then of its own accord
+// lifts or droops to a new lean (LEAN_DEG), springing there a little past
+// it (SPRING, DAMP), now and then with a quick shiver (SHIVER) or turning
+// half edge-on (TURN); it breathes all the while (BREATH), and a sprout's
+// two leaves sometimes move against each other, as two hands (ANSWER).
 //
 const URL = 'compact/title.webp'
 const SPRITE = 'ready-title'
@@ -30,19 +34,21 @@ export const BELOW = (PAINT_FOOT - MIDDLE_Y) * SCALE
 const HALF = 0.5
 const MIN_OPACITY = 0.001
 const LEAF_SPRITE = 'ready-title-leaf'
-const SWAY_DEG = 4.5
-//
-// A second, slower swing laid over the first, GUST of it: the leaves move
-// as in a light air, not like pendulums.
-//
-const GUST = 0.4
-const GUST_PACE = 0.43
+const REST = { least: 0.5, range: 2.2 }
+const LEAN_DEG = 9
+const SPRING = 55
+const DAMP = 6.5
+const SHIVER = { share: 0.3, deg: 3.5, hz: 8, sec: 0.55 }
+const TURN = { share: 0.25, narrow: 0.3, sec: 0.9 }
+const BREATH = { depth: 0.035, pace: 1.9 }
+const ANSWER = { share: 0.6, delay: 0.18 }
+const DT_MOST = 1 / 30
 const LEAVES = [
-  { edge: [[315, 260], [345, 243], [375, 240], [402, 248], [420, 266], [430, 282], [437, 293], [430, 301], [416, 299], [400, 309], [370, 313], [344, 306], [320, 291]], pivot: [431, 296], pace: 1.7, phase: 0 },
-  { edge: [[444, 175], [466, 184], [488, 214], [489, 246], [477, 269], [456, 289], [453, 298], [441, 298], [433, 281], [418, 263], [412, 240], [414, 214], [430, 188]], pivot: [446, 299], pace: 1.45, phase: 2.1 },
-  { edge: [[934, 118], [975, 111], [1011, 124], [1036, 149], [1049, 175], [1049, 205], [1045, 220], [1036, 218], [1019, 209], [994, 199], [973, 181], [953, 150]], pivot: [1043, 222], pace: 1.3, phase: 4 },
-  { edge: [[1044, 220], [1049, 195], [1057, 174], [1071, 154], [1095, 137], [1125, 126], [1167, 132], [1162, 146], [1141, 176], [1119, 196], [1095, 209], [1070, 213], [1057, 219], [1049, 228]], pivot: [1045, 222], pace: 1.55, phase: 1.2 },
-  { edge: [[1429, 209], [1460, 204], [1491, 207], [1521, 224], [1541, 254], [1541, 286], [1534, 299], [1523, 304], [1514, 297], [1494, 295], [1474, 286], [1459, 269], [1444, 240]], pivot: [1524, 300], pace: 1.85, phase: 3.3 }
+  { edge: [[315, 260], [345, 243], [375, 240], [402, 248], [420, 266], [430, 282], [437, 293], [430, 301], [416, 299], [400, 309], [370, 313], [344, 306], [320, 291]], pivot: [431, 296], mate: 1 },
+  { edge: [[444, 175], [466, 184], [488, 214], [489, 246], [477, 269], [456, 289], [453, 298], [441, 298], [433, 281], [418, 263], [412, 240], [414, 214], [430, 188]], pivot: [446, 299], mate: 0 },
+  { edge: [[934, 118], [975, 111], [1011, 124], [1036, 149], [1049, 175], [1049, 205], [1045, 220], [1036, 218], [1019, 209], [994, 199], [973, 181], [953, 150]], pivot: [1043, 222], mate: 3 },
+  { edge: [[1044, 220], [1049, 195], [1057, 174], [1071, 154], [1095, 137], [1125, 126], [1167, 132], [1162, 146], [1141, 176], [1119, 196], [1095, 209], [1070, 213], [1057, 219], [1049, 228]], pivot: [1045, 222], mate: 2 },
+  { edge: [[1429, 209], [1460, 204], [1491, 207], [1521, 224], [1541, 254], [1541, 286], [1534, 299], [1523, 304], [1514, 297], [1494, 295], [1474, 286], [1459, 269], [1444, 240]], pivot: [1524, 300], mate: -1 }
 ]
 //
 // The picture as loaded on each live engine (a fresh engine has an empty
@@ -88,6 +94,16 @@ export function load(k) {
 }
 
 /**
+ * Moves the leaves on by a frame (see the header).
+ * @param {Object} inst - Title inst
+ * @param {number} dt - Frame time (s)
+ */
+export function onUpdate(inst, dt) {
+  const step = Math.min(dt, DT_MOST)
+  for (let i = 0; i < inst.leaves.length; i++) live(inst, inst.leaves[i], step)
+}
+
+/**
  * Draws the title with its letters' middle at (x, y) (screen-fixed), at
  * `opacity`.
  * @param {Object} inst - Title inst
@@ -117,16 +133,50 @@ function layLeaf(k, leaf, i, crop, scale) {
     h: (box.y2 - box.y1) * scale,
     anchor: k.vec2((leaf.pivot[0] - box.x1) / (box.x2 - box.x1) / HALF - 1, (leaf.pivot[1] - box.y1) / (box.y2 - box.y1) / HALF - 1),
     pos: k.vec2(0, 0),
-    pace: leaf.pace,
-    phase: leaf.phase
+    mate: leaf.mate,
+    angle: 0,
+    speed: 0,
+    lean: 0,
+    wait: Math.random() * REST.range,
+    shiver: 0,
+    turn: 0,
+    age: Math.random() * REST.range
   }
 }
+//
+// One leaf's frame: its rest run down, a new gesture; its lean sprung
+// toward, its shiver and turn running out.
+//
+function live(inst, leaf, dt) {
+  leaf.age += dt
+  leaf.wait -= dt
+  leaf.wait <= 0 && gesture(inst, leaf)
+  leaf.speed += ((leaf.lean - leaf.angle) * SPRING - leaf.speed * DAMP) * dt
+  leaf.angle += leaf.speed * dt
+  leaf.shiver = Math.max(0, leaf.shiver - dt)
+  leaf.turn = Math.max(0, leaf.turn - dt)
+}
+//
+// A new thing it does of itself: another lean, perhaps with a shiver or a
+// turn; its sprout's other leaf may answer a moment later, the other way.
+//
+function gesture(inst, leaf) {
+  leaf.wait = REST.least + Math.random() * REST.range
+  leaf.lean = (Math.random() * 2 - 1) * LEAN_DEG
+  Math.random() < SHIVER.share && (leaf.shiver = SHIVER.sec)
+  Math.random() < TURN.share && (leaf.turn = TURN.sec)
+  const mate = inst.leaves[leaf.mate]
+  if (!mate || Math.random() >= ANSWER.share) return
+  mate.lean = -leaf.lean
+  mate.wait = ANSWER.delay + REST.least
+}
 function drawLeaf(k, leaf, left, top, opacity) {
-  const at = k.time() * leaf.pace + leaf.phase
   leaf.pos.x = left + leaf.x
   leaf.pos.y = top + leaf.y
-  const angle = SWAY_DEG * (Math.sin(at) * (1 - GUST) + Math.sin(at * GUST_PACE + leaf.phase) * GUST)
-  k.drawSprite({ sprite: leaf.sprite, pos: leaf.pos, width: leaf.w, height: leaf.h, anchor: leaf.anchor, angle, opacity, fixed: true })
+  const shiver = SHIVER.deg * (leaf.shiver / SHIVER.sec) * Math.sin(leaf.shiver * SHIVER.hz * Math.PI * 2)
+  const breath = BREATH.depth * Math.sin(leaf.age * BREATH.pace)
+  const edgeOn = TURN.narrow * Math.sin(leaf.turn / TURN.sec * Math.PI)
+  k.drawSprite({ sprite: leaf.sprite, pos: leaf.pos, width: leaf.w * (1 + breath - edgeOn), height: leaf.h * (1 - breath * HALF), anchor: leaf.anchor, angle: leaf.angle + shiver, opacity, fixed: true })
 }
 //
 // The box round an outline (the picture's px).

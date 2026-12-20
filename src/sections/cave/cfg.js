@@ -59,6 +59,7 @@ export const CAVE_CFG = {
   //
   backdrop: {
     source: 'picture',          // What it is made of: 'picture' (back.png alone, mirrored) or 'layers' (the platforms' soil in teal layers)
+    pictureDark: 0.5,           // How far back.png is darkened toward `cool` (0: as painted … 1: all of it)
     cool: '#031418',            // What the back wall's soil is pulled toward, more the deeper its layer: a very dark teal
     tint: '#1b8791'             // The colour its soil takes (over its own light and shade): the layers are teal, not brown
   },

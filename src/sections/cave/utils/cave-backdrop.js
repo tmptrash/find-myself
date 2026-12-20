@@ -43,7 +43,7 @@ import { lookOf } from './cave-view.js'
 // a column it crosses.
 //
 const COLORS = CAVE_CFG.backdrop
-const SPRITE_PREFIX = 'cave0-backdrop-v21-'
+const SPRITE_PREFIX = 'cave0-backdrop-v22-'
 const SPEED = 0.7
 const BAKE_DOWN = 2
 const TILE_MAX = 2048
@@ -119,7 +119,7 @@ const PICTURE_BAKE = 'backdrop-teal-dark'
 //
 const SOURCE = { PICTURE: 'picture', LAYERS: 'layers' }
 const BACK_TILES = 2
-const PICTURE_BAKE_BACK = 'backdrop-back'
+const PICTURE_BAKE_BACK = 'backdrop-back-v2'
 const layerFor = new WeakMap()
 let baked = null
 let painting = null
@@ -316,6 +316,9 @@ function* paintBackPicture() {
       ctx.restore()
     }
   }
+  ctx.globalAlpha = COLORS.pictureDark
+  ctx.fillStyle = COLORS.cool
+  ctx.fillRect(0, 0, w, h)
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
   return canvas
 }

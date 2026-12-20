@@ -974,6 +974,17 @@ export const CAVE_CFG = {
     dry: '#7a6446'              // A withered thorn shooter: every colour of it goes toward this dry, dead-grass brown
   },
   //
+  // The roots in the soil (cave-stalk-roots.js): the stalk-eyes' old brown
+  // ones, a shade warmer and lighter than the restart dialog's so the main
+  // system reads on the soil, and `soil` — what the lesser ones pale toward.
+  //
+  soilRoot: {
+    rootContour: '#22130e',
+    root: '#6b4130',
+    rootLight: '#926048',
+    soil: '#2e221c'
+  },
+  //
   // The depths' stalk-eye over the pit, red as the pool by it
   // (redPool) — its stalk, bulb, lids and leaves (over creature's) and its
   // own roots, one of them running into that pool (cave-stalk-roots.js:

@@ -3,7 +3,6 @@ import { CAVE_CFG } from '../cfg.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as Burrow from '../utils/cave-burrow.js'
 import * as Layout from '../utils/cave-layout.js'
-import * as Scene from '../utils/cave-scene.js'
 import * as Surface from '../utils/cave-surface.js'
 import * as StalkRoots from './cave-stalk-roots.js'
 import { unloadSprite } from '../../../utils/sprite-unload.js'
@@ -15,7 +14,7 @@ import { unloadSprite } from '../../../utils/sprite-unload.js'
 // setPitRoot). Painted here (StalkRoots.paintOwn) as the root system's
 // bake has it round there, in its box (PAD px round its root and its
 // rootlets): only what lies in the soil is kept, as the system's bake
-// hides what stands in front of the soil (Scene.hideBehindFronts) — but
+// hides what stands in front of the soil (StalkRoots.hideBehindStones) — but
 // in a burrow's bore, where those stones are dug through
 // (Burrow.showInBores: hidden there, the eye's root showed gaps across
 // it) —, and
@@ -314,7 +313,7 @@ function paintCopy(actx, root, ox, x, y, w, h, dry) {
   whole.width = w
   whole.height = h
   whole.getContext('2d').drawImage(canvas, 0, 0)
-  Scene.hideBehindFronts(ctx, x, y, rect)
+  StalkRoots.hideBehindStones(ctx, x, y, rect)
   ctx.save()
   ctx.translate(-x, -y)
   Burrow.showInBores(ctx, whole, rect)

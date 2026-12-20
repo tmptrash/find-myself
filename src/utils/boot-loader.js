@@ -5,6 +5,7 @@ import { drawFiltered } from './canvas-filter.js'
 import { focusGameCanvas } from './canvas-focus.js'
 import * as EyeHud from './eye-hud.js'
 import * as LoadProgress from './load-progress.js'
+import * as Ring from './loader-ring.js'
 import * as Stage from './loader-stage.js'
 import { get, normalizeSceneName } from './progress.js'
 //
@@ -49,33 +50,28 @@ export const GAME_CANVASES = `canvas:not(.${LOADER_CANVAS_CLASS})`
 // Bumped when loader eye DOM changes so ensureLoaderStructure() rebuilds
 // instead of keeping an old one from a previous bundle.
 //
-const LOADER_EYE_REVISION = 22
+const LOADER_EYE_REVISION = 23
 //
-// The eye's picture (Stage.viewOf: `zoom` CSS px a unit at full size)
-// stands in a holder of its size. On a small screen the stalk-eye never
-// takes more than LOADER_MAX_VMIN of the screen's short side — a level's
-// ring, square, LOADER_RING_MAX_VMIN — : a phone held upright or on its
-// side shows it the same size (by its width alone, on its side it came out
-// half as big again). The panel's side padding is no more than
-// LOADER_SIDE_PAD_VW. Its canvases reach Stage.PAD units
-// past the holder all round, each as many px as the screen shows of it.
+// The loader's picture (Ring.VIEW: a square, `zoom` CSS px a unit at full
+// size) stands in a holder of its size. On a small screen it never takes
+// more than LOADER_MAX_VMIN of the screen's short side: a phone held upright
+// or on its side shows it the same size. The panel's side padding is no more
+// than LOADER_SIDE_PAD_VW. Its canvases reach Stage.PAD units past the
+// holder all round, each as many px as the screen shows of it.
 //
-const LOADER_MAX_VMIN = 62
-const LOADER_RING_MAX_VMIN = 80
+const LOADER_MAX_VMIN = 80
 const LOADER_SIDE_PAD_VW = 5
 const FULL = 100
 //
 // While the page is too busy to draw the loader (a level baking in one
 // long task: no animation frame for seconds), the browser's compositor
-// sways it on its own: the whole stalk-eye turning about its root (its
-// picture's rootOrigin; a level's ring turns about its middle on its own
-// canvas, the big eye under it staying still) STALL_SWAY.deg
-// either way — its tip as far as the stalk's own sway takes it — over
-// STALL_SWAY.sec a round. That sway is armed anew every frame the loader
-// is drawn (armStallSway) to start STALL_SWAY.after ms later: while frames
-// come it never starts, the loader looks just as it draws itself; once
-// they stop it starts by itself, off the main thread, and runs till they
-// come again. Only the eye the page itself draws needs it: the worker's
+// sways it on its own: the stalk-eye's canvas turning about the ring's
+// middle, the big eye under it staying still, STALL_SWAY.deg either way —
+// as far as the stalk's own sway takes it — over STALL_SWAY.sec a round.
+// That sway is armed anew every frame the loader is drawn (armStallSway) to
+// start STALL_SWAY.after ms later: while frames come it never starts, the
+// loader looks just as it draws itself; once they stop it starts by itself,
+// off the main thread, and runs till they come again. Only the eye the page itself draws needs it: the worker's
 // never stops.
 //
 const STALL_SWAY = { deg: 1.2, sec: 2.8, after: 150 }
@@ -110,7 +106,6 @@ let mainCanvas = null
 let mainCtx = null
 let centerCanvas = null
 let centerCtx = null
-let swayed = null
 let workerCanvas = null
 let eyeSize = null
 let worker = null
@@ -200,7 +195,6 @@ let lastLoad = null
 // cave's (setLoaderScene).
 //
 let loaderStyle = Stage.STYLE.FOREST
-let loaderRing = false
 //
 // Finish run: stalk grows to 100% before hiding; showLoader() bumps the token
 // to cancel a pending hide and keep the same session going.
@@ -227,7 +221,6 @@ export function setLoaderScene(sceneName) {
   loaderSection = sceneName?.match(LESSON_SECTION)?.[1] ?? null
   const section = loaderSection ?? lastPlayedSection()
   loaderStyle = section === CAVE_SECTION ? Stage.STYLE.CAVE : Stage.STYLE.FOREST
-  loaderRing = true
   loadCenterEye(loaderStyle)
 }
 
@@ -316,7 +309,7 @@ function ensureLoaderStructure() {
   const loaderEl = document.getElementById('loader')
   if (!loaderEl) return
   const shown = document.getElementById(LOADER_EYE_ID)
-  const current = shown?.dataset.revision === String(LOADER_EYE_REVISION) && shown.dataset.style === loaderStyle && shown.dataset.ring === String(loaderRing)
+  const current = shown?.dataset.revision === String(LOADER_EYE_REVISION) && shown.dataset.style === loaderStyle
   if (document.getElementById(LOADER_PANEL_ID) && current) return
   loaderEl.innerHTML = ''
   loaderEl.appendChild(buildLoaderPanel())
@@ -556,29 +549,21 @@ function lastPlayedSection() {
 // style's eye.
 //
 function buildEyeHolder() {
-  const view = Stage.viewOf(loaderStyle, loaderRing)
-  const maxVmin = loaderRing ? LOADER_RING_MAX_VMIN : LOADER_MAX_VMIN
-  orderStage('setStyle', loaderStyle, loaderRing)
+  const view = Ring.VIEW
+  orderStage('setStyle', loaderStyle)
   mainCanvas ?? buildCanvases()
   holder = document.createElement('div')
   holder.id = LOADER_EYE_ID
   holder.dataset.revision = String(LOADER_EYE_REVISION)
   holder.dataset.style = loaderStyle
-  holder.dataset.ring = String(loaderRing)
   Object.assign(holder.style, {
     position: 'relative',
-    width: `min(${view.w * view.zoom}px, ${maxVmin}vmin)`,
-    height: `min(${view.h * view.zoom}px, ${maxVmin * view.h / view.w}vmin)`
+    width: `min(${view.w * view.zoom}px, ${LOADER_MAX_VMIN}vmin)`,
+    height: `min(${view.h * view.zoom}px, ${LOADER_MAX_VMIN * view.h / view.w}vmin)`
   })
   addStallSwayStyle()
   mainCanvas.classList.remove(STALL_SWAY_CLASS)
-  Object.assign(mainCanvas.style, { transformOrigin: '', willChange: '' })
-  //
-  // What sways while the page is busy (see STALL_SWAY).
-  //
-  swayed = loaderRing ? mainCanvas : holder
-  Object.assign(swayed.style, { transformOrigin: view.rootOrigin, willChange: 'transform' })
-  for (const canvas of [loaderRing && centerCanvas, mainCanvas, workerCanvas]) {
+  for (const canvas of [centerCanvas, mainCanvas, workerCanvas]) {
     if (!canvas) continue
     Object.assign(canvas.style, {
       position: 'absolute',
@@ -599,6 +584,10 @@ function buildEyeHolder() {
 function buildCanvases() {
   mainCanvas = document.createElement('canvas')
   mainCanvas.className = LOADER_CANVAS_CLASS
+  //
+  // What sways while the page is busy (see STALL_SWAY).
+  //
+  mainCanvas.style.willChange = 'transform'
   mainCtx = mainCanvas.getContext('2d')
   centerCanvas = document.createElement('canvas')
   centerCanvas.className = LOADER_CANVAS_CLASS
@@ -635,7 +624,7 @@ function onWorkerMessage(event) {
 function syncWorker() {
   workerSynced = true
   worker.postMessage({ sync: Stage.snapshot(stage), size: eyeSize ?? undefined, run: isLoaderVisible() })
-  stage.ring && askWorkerPicture(stage.style)
+  askWorkerPicture(stage.style)
 }
 //
 // A level's eye for the middle of its loader (see the header), for both who
@@ -671,7 +660,7 @@ function takeOver() {
   workerCanvas.style.display = 'block'
   mainCanvas.style.display = 'none'
   centerCanvas.style.display = 'none'
-  swayed?.classList.remove(STALL_SWAY_CLASS)
+  mainCanvas.classList.remove(STALL_SWAY_CLASS)
 }
 //
 // The worker failed (its code did not come, it threw): gone for good, the
@@ -707,8 +696,7 @@ function orderStage(call, ...args) {
 //
 function fitEye() {
   if (!holder?.clientWidth) return
-  const view = Stage.viewOf(stage.style, stage.ring)
-  const size = Stage.sizeOf(stage.style, stage.ring, holder.clientWidth / view.w * (window.devicePixelRatio || 1))
+  const size = Stage.sizeOf(holder.clientWidth / Ring.VIEW.w * (window.devicePixelRatio || 1))
   if (eyeSize && eyeSize.width === size.width && eyeSize.height === size.height) return
   eyeSize = size
   mainCanvas.width = size.width
@@ -735,9 +723,9 @@ function addStallSwayStyle() {
 //
 function armStallSway() {
   if (!holder) return
-  swayed.classList.remove(STALL_SWAY_CLASS)
-  void swayed.getBoundingClientRect()
-  swayed.classList.add(STALL_SWAY_CLASS)
+  mainCanvas.classList.remove(STALL_SWAY_CLASS)
+  void mainCanvas.getBoundingClientRect()
+  mainCanvas.classList.add(STALL_SWAY_CLASS)
 }
 //
 // The eye drawn anew where it is drawn now: by the page on its own canvas
@@ -746,7 +734,7 @@ function armStallSway() {
 //
 function drawLoaderEye(dt) {
   if (workerOn || !eyeSize) return
-  Stage.onDraw(stage, mainCtx, eyeSize.scale, dt, stage.ring ? centerCtx : mainCtx)
+  Stage.onDraw(stage, mainCtx, eyeSize.scale, dt, centerCtx)
 }
 //
 // The loader's frames while it shows: the worker's own (told to run as

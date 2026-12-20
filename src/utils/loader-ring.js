@@ -1,9 +1,9 @@
 //
-// The way a level's loader grows its stalk-eye: round a circle about the
-// level's own watching eye (loader-center-eye.js), clockwise from the top
-// till its head is back at its own root. The loader's eyes draw their
-// stalks along a spine — s units from the root, `off` units aside — and
-// this is the round one (the straight one lies in each eye's module).
+// The way the loader grows its stalk-eye: round a circle about a level's
+// own watching eye (loader-center-eye.js), clockwise from the top till its
+// head is back at its own root. The loader's eyes draw their stalks along
+// this spine — s units from the root, `off` units aside —, each STALK_W
+// units wide all along.
 // Nothing of the page is used: the eyes are drawn off the page's thread
 // too (loader-worker.js).
 //
@@ -19,20 +19,31 @@ const START = -Math.PI * HALF
 const LEAN_AMP = 5
 const LEAN_LEN = 60
 const LEAN_RATE = 4
+//
+// Coming back to its root the stalk settles onto the circle, whatever its
+// wave and its head's lean: over CLOSE_LEN units, lying flat on it for the
+// last CLOSE_FLAT the eye covers — else the root's end stuck out from under
+// the head, the two ends passing each other.
+//
+const CLOSE_LEN = 50
+const CLOSE_FLAT = 14
+
+/**
+ * The stalk's width (units): the same from its root to its eye.
+ */
+export const STALK_W = 7
 
 /**
  * How a stalk's own wave is laid round the circle: `amp` of its height,
- * `freq` times as many of them a unit — as it lies straight, four swells
- * came round to the circle and made a rounded square of it.
+ * `freq` times as many of them a unit — at its own height and pace, four
+ * swells came round the circle and made a rounded square of it.
  */
 export const WAVE = { amp: 0.55, freq: 1.75 }
 
 /**
- * Its picture (as a loader eye's VIEW): a square, shown `zoom` CSS px a
- * unit at full size, swaying about its middle while the page is too busy
- * to draw it.
+ * The loader's picture: a square, shown `zoom` CSS px a unit at full size.
  */
-export const VIEW = { w: SIDE, h: SIDE, zoom: 1.35, rootOrigin: '50% 50%' }
+export const VIEW = { w: SIDE, h: SIDE, zoom: 1.35 }
 
 /**
  * Where the big eye stands: the circle's middle.
@@ -55,7 +66,7 @@ export function place(s, off) {
   const a = START + s / RADIUS
   const cos = Math.cos(a)
   const sin = Math.sin(a)
-  const r = RADIUS - off
+  const r = RADIUS - off * looseAt(s)
   return { x: CENTER.x + cos * r, y: CENTER.y + sin * r, tx: -sin, ty: cos, nx: -cos, ny: -sin }
 }
 
@@ -85,4 +96,12 @@ export function easeLean(lean, motion, tip, dt) {
 export function leanAt(lean, s, tip) {
   const near = Math.max(0, Math.min(1, (s - tip + LEAN_LEN) / LEAN_LEN))
   return lean * near * near * (3 - 2 * near) * Math.min(1, s / LEAN_LEN)
+}
+//
+// How much of its way aside the stalk keeps `s` units along (see CLOSE_LEN):
+// all of it, then easing to none as it comes to its root.
+//
+function looseAt(s) {
+  const t = Math.max(0, Math.min(1, (LENGTH - CLOSE_FLAT - s) / CLOSE_LEN))
+  return t * t * (3 - 2 * t)
 }

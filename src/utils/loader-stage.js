@@ -5,8 +5,8 @@ import * as Ring from './loader-ring.js'
 //
 // What the loader shows (boot-loader.js): its stalk-eye — the forest's
 // (forest-loader-eye.js) or the cave's (cave-loader-eye.js), by `style` —
-// and how far its stalk has grown. A level's loader (`ring`) grows it round
-// the level's own eye (loader-ring.js, loader-center-eye.js): that eye's
+// and how far its stalk has grown, round that level's own eye
+// (loader-ring.js, loader-center-eye.js): that eye's
 // picture is handed in once it is cut (setPicture; a thread cuts its own,
 // so it is no part of a snapshot). The same stage runs where the loader's
 // frames are drawn: off the page's thread (loader-worker.js: the eye goes
@@ -30,7 +30,7 @@ import * as Ring from './loader-ring.js'
 // roots hanging under it, the forest's sprouts on top: both stay inside
 // the circle's stalk).
 //
-// The eye is drawn in its picture's units (viewOf), PAD of them of room
+// The eye is drawn in its picture's units (Ring.VIEW), PAD of them of room
 // round its picture (the cave eye's tufts lean out of it), `scale` canvas
 // px a unit (sizeOf). A frame lasts FRAME_MOST s at the most (a page come
 // back into view, a stall).
@@ -56,8 +56,7 @@ const MS_PER_SEC = 1000
 export function create(style) {
   return {
     style,
-    ring: false,
-    eye: EYES[style].create(false),
+    eye: EYES[style].create(),
     center: CenterEye.create(),
     pictures: {},
     reported: 0,
@@ -70,40 +69,24 @@ export function create(style) {
 }
 
 /**
- * A style's picture.
- * @param {string} style - STYLE.FOREST or STYLE.CAVE
- * @param {boolean} ring - A level's loader
- * @returns {{w: number, h: number, zoom: number, rootOrigin: string}} Its size in units, CSS px a unit at full size, and what it sways about (a CSS transform-origin)
- */
-export function viewOf(style, ring) {
-  return ring ? Ring.VIEW : EYES[style].VIEW
-}
-
-/**
- * The canvas a style's picture is drawn on at `scale` canvas px a unit
- * (its picture and PAD round it).
- * @param {string} style - STYLE.FOREST or STYLE.CAVE
- * @param {boolean} ring - A level's loader
+ * The canvas the picture is drawn on at `scale` canvas px a unit (the
+ * picture and PAD round it).
  * @param {number} scale - Canvas px a unit
  * @returns {{width: number, height: number, scale: number}} Canvas size (px) and the scale
  */
-export function sizeOf(style, ring, scale) {
-  const view = viewOf(style, ring)
-  return { width: Math.round((view.w + PAD * 2) * scale), height: Math.round((view.h + PAD * 2) * scale), scale }
+export function sizeOf(scale) {
+  return { width: Math.round((Ring.VIEW.w + PAD * 2) * scale), height: Math.round((Ring.VIEW.h + PAD * 2) * scale), scale }
 }
 
 /**
- * Shows the other style's eye, or the other layout (a fresh eye; the stalk
- * keeps its length).
+ * Shows the other style's eye (a fresh eye; the stalk keeps its length).
  * @param {Object} inst - Stage instance
  * @param {string} style - STYLE.FOREST or STYLE.CAVE
- * @param {boolean} ring - A level's loader
  */
-export function setStyle(inst, style, ring) {
-  if (inst.style === style && inst.ring === ring) return
+export function setStyle(inst, style) {
+  if (inst.style === style) return
   inst.style = style
-  inst.ring = ring
-  inst.eye = EYES[style].create(ring)
+  inst.eye = EYES[style].create()
 }
 
 /**
@@ -186,8 +169,8 @@ export function snapshot(inst) {
  * @param {Object} snap - Another stage's snapshot
  */
 export function restore(inst, snap) {
-  const { time, motion, style, ring, ...bar } = snap
-  setStyle(inst, style, ring)
+  const { time, motion, style, ...bar } = snap
+  setStyle(inst, style)
   Object.assign(inst, bar)
   inst.eye.time = time
   Object.assign(inst.eye.motion, motion)
@@ -214,8 +197,8 @@ export function onUpdate(inst, dt) {
 }
 
 /**
- * Draws the eye on a cleared canvas, its motion moved on by a frame; a
- * level's loader with the level's eye in the middle, watching it.
+ * Draws the eye on a cleared canvas, its motion moved on by a frame, with
+ * the level's eye in the middle, watching it.
  * @param {Object} inst - Stage instance
  * @param {CanvasRenderingContext2D|OffscreenCanvasRenderingContext2D} ctx - The canvas's context (see sizeOf)
  * @param {number} scale - Canvas px a unit
@@ -227,7 +210,7 @@ export function onDraw(inst, ctx, scale, dt, centerCtx = ctx) {
   clear(ctx, scale)
   centerCtx === ctx || clear(centerCtx, scale)
   eye.onUpdate(inst.eye, dt, inst.shown)
-  inst.ring && drawCenter(inst, centerCtx, dt, eye.headAt(inst.eye, inst.shown))
+  drawCenter(inst, centerCtx, dt, eye.headAt(inst.eye, inst.shown))
   eye.onDraw(inst.eye, ctx, inst.shown)
 }
 //

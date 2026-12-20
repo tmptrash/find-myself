@@ -149,15 +149,16 @@ export const CFG = {
     // wall behind the air, nothing of a lake or a pool (their beds too), the
     // stalk-eyes' roots, plants or animals. Each colour is multiplied by
     // (1 - groundDarkening) once, when the picture is baked
-    // (utils/ground-darkening.js): 0 is as it was, 0.5 half as bright, 1 black.
+    // (utils/ground-darkening.js): 0 is as it was, 0.7 three tenths as bright,
+    // 1 black.
     //
-    groundDarkening: 0.5,
+    groundDarkening: 0.7,
     //
-    // The ground's walked top stays lit: within depth px of a platform's
-    // surface nothing is taken, easing to the whole darkening over fade px
-    // farther.
+    // The ground's edges stay lit — its top, its underside and its sides
+    // alike: a rim about `width` px into the soil from wherever it meets the
+    // open air, easing into the darkening.
     //
-    groundLit: { depth: 14, fade: 26 },
+    groundLit: { width: 9 },
     //
     // Forest section world — wider than the viewport; the camera shows the
     // part of the fixed playfield round the hero (see forest-camera.js).
@@ -324,16 +325,16 @@ export const CFG = {
         text: "#E6DAB6",               // Warm cream of the caption
         soil: "#0B171D",               // The night the front plane is dimmed toward (teal-black)
         //
-        // The soil under the ground line, top to bottom: a night earth whose
-        // strata differ in hue — humus, clay, slate gravel, deep rock —, each
-        // with a paler line along its top; `frac`: its share of the depth
-        // (the last fills the rest).
+        // The soil under the ground line, top to bottom: the night soil's own
+        // teal-black throughout, its strata told apart by their light — a
+        // paler one, a deep one, in turn —, each with a paler line along its
+        // top; `frac`: its share of the depth (the last fills the rest).
         //
         soilLayers: [
-          { color: "#2C221D", edge: "#43342A", frac: 0.2 },
-          { color: "#43292A", edge: "#573737", frac: 0.27 },
-          { color: "#25383C", edge: "#33494E", frac: 0.27 },
-          { color: "#14202F", edge: "#213145" }
+          { color: "#1C2E30", edge: "#33494A", frac: 0.2 },
+          { color: "#0F1D22", edge: "#243A3F", frac: 0.27 },
+          { color: "#1A2D33", edge: "#2F474E", frac: 0.27 },
+          { color: "#09141A", edge: "#1A2C33" }
         ]
       },
       // Hero eye colors (pupils painted into the idle frames, menu text white)

@@ -1,5 +1,6 @@
 import { CFG } from '../../../cfg.js'
 import * as GroundDarkening from '../../../utils/ground-darkening.js'
+import { drawFiltered } from '../../../utils/canvas-filter.js'
 import { seamValueNoise } from '../../forest/utils/forest-soil-seam.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from './cave-atlas.js'
@@ -77,9 +78,14 @@ const CEILING_REACH_Y = 720
 // The ceiling's ragged underside starts this far into a wall's face.
 //
 const FACE_TUCK = 8
-const LIT_STEPS = 8
-const LIT_SAMPLE = 4
-const LIT_BREAK = 20
+//
+// The lit rim of the ground (CFG.visual.groundLit): the open air round it
+// blurred by half the rim's width and laid on LIT_PASSES times; the ground
+// is painted with LIT_REACH times the rim to spare past the rect, so a rim
+// by the rect's edge is whole.
+//
+const LIT_PASSES = 3
+const LIT_REACH = 2
 let submersionBottom = null
 let submersionEdge = null
 //
@@ -102,18 +108,7 @@ let soilLaid = false
 export function paintTerrain(ctx, rect, withLake = false, withPlants = true) {
   const water = Ground.waterColumns()
   const inLake = withLake && overlaps(rect, water.x0, Layout.LAKE_SURFACE_Y, water.x0 + water.tops.length, deepestSubmersion())
-  overlaps(rect, -ART_PAD, WALL_TOP_Y, Layout.WALL_COLLIDE_W * 3, Layout.WORLD_H + ART_PAD) && paintWall(ctx, -1)
-  overlaps(rect, Layout.WORLD_W - Layout.WALL_COLLIDE_W * 3, WALL_TOP_Y, Layout.WORLD_W + ART_PAD, Layout.WORLD_H + ART_PAD) && paintWall(ctx, 1)
-  paintCeiling(ctx, rect)
-  Layout.PLATFORMS.forEach(p => Platform.paint(ctx, rect, p))
-  Burrow.paint(ctx, rect)
-  //
-  // All that is painted so far is the ground (soil, its stones, the
-  // burrows): it loses its light once here — but its walked top and what
-  // lies in the lake (spareLit) —, before the plants and the lake's tint go
-  // on over it. The canvas must hold nothing else yet.
-  //
-  GroundDarkening.darken(ctx, rect.x1, rect.y1, rect.x2 - rect.x1, rect.y2 - rect.y1, mask => spareLit(mask, rect))
+  paintGround(ctx, rect)
   withPlants && Plants.paint(ctx, rect)
   inLake && paintSubmersion(ctx)
   inLake && LakeBed.paint(ctx, rect)
@@ -340,43 +335,50 @@ function overlaps(rect, x1, y1, x2, y2) {
   return x2 >= rect.x1 && x1 <= rect.x2 && y2 >= rect.y1 && y1 <= rect.y2
 }
 //
-// What of the ground keeps its light (see CFG.visual.groundDarkening): the
-// band along every platform's surface, eased away from it in LIT_STEPS
-// strokes, each narrower and stronger than the one before (they add up to a
-// straight ramp), and all that lies under the lake's water.
+// The ground of a world rect — soil, its stones, the burrows — onto ctx,
+// darkened but for its lit rim and what lies in the lake: painted on a
+// canvas of its own, a margin wider than the rect (see LIT_REACH).
 //
-function spareLit(ctx, rect) {
-  const { depth, fade } = CFG.visual.groundLit
-  const reach = depth + fade
-  ctx.lineJoin = 'round'
-  ctx.lineCap = 'round'
-  ctx.beginPath()
-  Layout.PLATFORMS.forEach(p => traceSurface(ctx, p, Math.max(p.x1, Layout.WALL_COLLIDE_W, rect.x1 - reach), Math.min(p.x2, Layout.WORLD_W - Layout.WALL_COLLIDE_W, rect.x2 + reach)))
-  for (let i = LIT_STEPS; i >= 0; i--) {
-    ctx.lineWidth = (depth + fade * i / LIT_STEPS) * 2
-    ctx.globalAlpha = 1 / (i + 1)
-    ctx.stroke()
-  }
-  ctx.globalAlpha = 1
+function paintGround(ctx, rect) {
+  const pad = CFG.visual.groundLit.width * LIT_REACH
+  const wide = { x1: rect.x1 - pad, y1: rect.y1 - pad, x2: rect.x2 + pad, y2: rect.y2 + pad }
+  const ground = newCanvas(wide.x2 - wide.x1, wide.y2 - wide.y1)
+  const gctx = ground.getContext('2d')
+  gctx.translate(-wide.x1, -wide.y1)
+  overlaps(wide, -ART_PAD, WALL_TOP_Y, Layout.WALL_COLLIDE_W * 3, Layout.WORLD_H + ART_PAD) && paintWall(gctx, -1)
+  overlaps(wide, Layout.WORLD_W - Layout.WALL_COLLIDE_W * 3, WALL_TOP_Y, Layout.WORLD_W + ART_PAD, Layout.WORLD_H + ART_PAD) && paintWall(gctx, 1)
+  paintCeiling(gctx, wide)
+  Layout.PLATFORMS.forEach(p => Platform.paint(gctx, wide, p))
+  Burrow.paint(gctx, wide)
+  GroundDarkening.darken(gctx, wide.x1, wide.y1, ground.width, ground.height, mask => spareLit(mask, wide, ground))
+  ctx.drawImage(ground, pad, pad, rect.x2 - rect.x1, rect.y2 - rect.y1, rect.x1, rect.y1, rect.x2 - rect.x1, rect.y2 - rect.y1)
+  ground.width = 0
+}
+//
+// What of the ground keeps its light (see CFG.visual.groundDarkening): its
+// rim by the open air — the air blurred into it (LIT_PASSES) — and all that
+// lies under the lake's water.
+//
+function spareLit(ctx, rect, ground) {
+  const air = newCanvas(ground.width, ground.height)
+  const actx = air.getContext('2d')
+  actx.fillStyle = '#000000'
+  actx.fillRect(0, 0, air.width, air.height)
+  actx.globalCompositeOperation = 'destination-out'
+  actx.drawImage(ground, 0, 0)
+  const soft = newCanvas(air.width, air.height)
+  drawFiltered(soft.getContext('2d'), { blur: CFG.visual.groundLit.width / 2 }, air, 0, 0)
+  for (let i = 0; i < LIT_PASSES; i++) ctx.drawImage(soft, rect.x1, rect.y1)
+  air.width = 0
+  soft.width = 0
   const water = Ground.waterColumns()
   const from = Math.max(0, rect.x1 - water.x0)
   const to = Math.min(water.tops.length, rect.x2 - water.x0)
   for (let i = from; i < to; i++) water.beds[i] > water.tops[i] && ctx.fillRect(water.x0 + i, water.tops[i], 1, water.beds[i] - water.tops[i])
 }
-//
-// A platform's surface from x1 to x2 added to the path — broken where it
-// drops or climbs more than LIT_BREAK px in a step: that is no ground to
-// walk on (a wall's face by the world's edge), and lit it stood out as a
-// pale upright stripe.
-//
-function traceSurface(ctx, p, x1, x2) {
-  if (x2 <= x1) return
-  let last = Platform.surfaceAt(p, x1)
-  ctx.moveTo(x1, last)
-  for (let x = x1; x < x2;) {
-    x = Math.min(x2, x + LIT_SAMPLE)
-    const y = Platform.surfaceAt(p, x)
-    Math.abs(y - last) > LIT_BREAK ? ctx.moveTo(x, y) : ctx.lineTo(x, y)
-    last = y
-  }
+function newCanvas(w, h) {
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  return canvas
 }

@@ -600,7 +600,11 @@ function computeMenuLayout(k) {
   const across = small ? Math.min(k.width(), k.height()) : k.width()
   const s = Math.min(long / MENU_REF_HEIGHT, across / MENU_REF_WIDTH)
   const hintY = k.height() - MENU_HINT_BOTTOM * s
-  const left = Math.max(MENU_FRAME_MARGIN, k.width() * MENU_FRAME_LEFT) + (touch ? hudRightWorldX(k) : 0)
+  //
+  // Held upright, the frame stands well under the buttons in the corner:
+  // it goes by the left edge, not beside them.
+  //
+  const left = k.height() > k.width() ? MENU_FRAME_MARGIN : Math.max(MENU_FRAME_MARGIN, k.width() * MENU_FRAME_LEFT) + (touch ? hudRightWorldX(k) : 0)
   const fit = MenuFrame.heightFor(MENU_HERO_HEIGHT + MENU_HERO_GAP)
   const most = Math.min(fit, k.height() * MENU_FRAME_HEIGHT, (k.width() * MENU_FRAME_WIDTH_MOST - left) / MenuFrame.ASPECT)
   const room = left + most * MenuFrame.ASPECT > k.width() / 2 - MENU_HINT_HALF_W * s ? hintY - MENU_HINT_CLEAR * s : k.height()

@@ -11,9 +11,10 @@ import { CFG } from '../cfg.js'
 // height, drawn over the frame.
 // What is painted lies in ART (px of the picture). Each cell (CELLS, top to
 // bottom) is given by the outline of its painting, traced along the ring's
-// inner edge (`edge`); what stands in a cell stands in the middle of its
-// painting's height, CELL_MARGIN px of the picture off its top and foot
-// (the painting is an oval: narrower there than what stands in it). A
+// inner edge (`edge`); what stands in a cell hangs CELL_MIDDLE of the way
+// down its painting — a little over half way: the oval narrows to a point
+// at its foot, and the eye reads its middle higher —, CELL_MARGIN px of the
+// picture off its top and foot (narrower there than what stands in it). A
 // cell's mask (onDrawMask: what is drawn in a cell alone is drawn through
 // it) is that outline.
 // A dark halo round the frame's outer silhouette sets it off the backdrop
@@ -40,6 +41,7 @@ const CELLS = [
 ]
 const HALF = 0.5
 const CELL_MARGIN = 20
+const CELL_MIDDLE = 0.43
 const HALO_SPRITE = 'menu-frame-halo'
 const HALO_BAKE = 'halo'
 const HALO_WIDTH = 15
@@ -348,7 +350,7 @@ function layCell(k, place, cell, i) {
     w: x2 - x1,
     h: y2 - y1,
     pts: cell.edge.map(([px, py]) => k.vec2(across(place, px), down(place, py))),
-    mid: (y1 + y2) * HALF,
+    mid: y1 + (y2 - y1) * CELL_MIDDLE,
     top: i ? down(place, (bottomOf(CELLS[i - 1]) + topOf(cell)) * HALF) : place.y,
     bottom: i < CELLS.length - 1 ? down(place, (bottomOf(cell) + topOf(CELLS[i + 1])) * HALF) : place.y + place.h
   }

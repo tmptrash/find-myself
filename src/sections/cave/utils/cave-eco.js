@@ -797,9 +797,14 @@ export function heroLanded(inst, x, y, on, air) {
   Sense.shake(inst.tremors, inst.time, x, y, floor, Math.min(1, LAND + LAND_AIR * air), Sense.SRC.HERO)
   alarmPen(inst, x, floor)
   if (floor < 0) return
+  //
+  // Against where he has landed, not inst.hero: that is still where he was
+  // a frame before, falling — a newt lying low under him went untouched.
+  //
+  const landed = { x, feet: y }
   for (let i = 0; i < inst.newts.length && inst.shown.blindNewt; i++) {
     const newt = inst.newts[i]
-    newt.live && newt.floor === floor && touchesHero(inst, newt) && Newt.startle(newt, x, huntsHero(inst))
+    newt.live && newt.floor === floor && touchesHero(inst, newt, landed) && Newt.startle(newt, x, huntsHero(inst))
   }
   for (let i = 0; i < inst.lice.length; i++) {
     const louse = inst.lice[i]
@@ -2245,8 +2250,7 @@ function heroNear(inst, newt, told) {
 // hero's box: it feels him, whether
 // he moves or not.
 //
-function touchesHero(inst, newt) {
-  const hero = inst.hero
+function touchesHero(inst, newt, hero = inst.hero) {
   for (let i = 0; i < newt.xs.length; i += TOUCH_EVERY) {
     if (Math.abs(newt.xs[i] - hero.x) <= HERO_HALF_W + TOUCH_PAD && newt.ys[i] >= hero.feet - HERO_TALL - TOUCH_PAD && newt.ys[i] <= hero.feet + TOUCH_PAD) return true
   }

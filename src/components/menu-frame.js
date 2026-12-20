@@ -102,6 +102,16 @@ export function leastRoom(h) {
 }
 
 /**
+ * How tall the frame has to be for a thing `room` view px tall to just
+ * stand in its tightest cell (the inverse of leastRoom).
+ * @param {number} room - View px
+ * @returns {number} The frame's painted part's height (view px)
+ */
+export function heightFor(room) {
+  return room * (ART.y2 - ART.y1) / Math.min(...CELLS.map(cell => cell.floor - cell.head))
+}
+
+/**
  * Loads the frame's picture as a sprite of its own on this engine (once a
  * live k): a texture of its exact size, sampled smoothly (it is drawn
  * scaled down).

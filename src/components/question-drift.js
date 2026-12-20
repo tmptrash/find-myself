@@ -23,8 +23,8 @@ import { getRGB } from '../utils/helper.js'
 // the field's greys its glyphs were all but lost there.
 //
 const GLYPH_SPACING = 340
-const ZONE_SPACING = 62
-const ZONE_MARGIN = 14
+const ZONE_SPACING = 36
+const ZONE_MARGIN = 8
 const CELL_JITTER = 0.5              // Share of a cell a glyph may sit anywhere in
 const DRIFT_SPEED_MIN = 12           // px/s at the reference height
 const DRIFT_SPEED_RANGE = 6
@@ -39,7 +39,7 @@ const SPIN_EASE = 1.5                // How fast the spin follows its new pick (
 // in opacity, so none shows its own shadow through itself.
 //
 const FIELD_LOOK = { scaleMin: 0.5, scaleRange: 1, brightMin: 0.3, brightRange: 0.45 }
-const ZONE_LOOK = { scaleMin: 0.55, scaleRange: 0.4, brightMin: 0.8, brightRange: 0.2 }
+const ZONE_LOOK = { scaleMin: 0.24, scaleRange: 0.16, brightMin: 0.8, brightRange: 0.2 }
 const CHANNEL_MAX = 255
 const EDGE_MARGIN = 60               // Off-screen band a glyph wraps through (px)
 const FULL_TURN_DEG = 360

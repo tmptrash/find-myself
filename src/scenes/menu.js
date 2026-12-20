@@ -91,9 +91,10 @@ const LEVELS = [
 // The frame stands at the left, MENU_FRAME_LEFT of the width off the edge
 // (MENU_FRAME_MARGIN px at the least; on a touch device right of the
 // fullscreen and back buttons at that edge), in the middle of the
-// screen's height: MENU_FRAME_HEIGHT of it tall at the most — less where
-// that would take it past MENU_FRAME_WIDTH_MOST of the width (a narrow
-// window);
+// screen's height: no taller than lets the hero, at his own size, just
+// stand in its tightest cell (see MENU_HERO_GAP): the cells are his size —
+// and less than that where MENU_FRAME_HEIGHT of the screen's height, or
+// MENU_FRAME_WIDTH_MOST of its width, is less;
 // one that reaches across the key hint (centred, MENU_HINT_HALF_W design
 // px either way) stands in the middle of what is left over the hint
 // (MENU_HINT_CLEAR design px over its line), as tall a share of that.
@@ -112,9 +113,9 @@ const MENU_HINT_CLEAR = 22
 // The hero in a cell: his feet on the cell's painted floor, in the same
 // column in every cell, so a choice only slides him up or down (his height
 // eases to the new cell at MENU_HERO_SLIDE_RATE per second). He is drawn
-// over the frame, at his own size; where the window leaves the frame so
-// little height that he would not stand under a cell's top (MENU_HERO_GAP
-// view px short of it), he is as much smaller — MENU_HERO_HEAD_UP px of him
+// over the frame, at his own size, his head MENU_HERO_GAP view px under the
+// tightest cell's top; where the window leaves the frame less height than
+// that takes, he is as much smaller — MENU_HERO_HEAD_UP px of him
 // lie over his middle (head outline included), Hero.HERO_FEET_OFFSET_Y
 // under it. His eyes wander as they do in a level.
 //
@@ -599,7 +600,8 @@ function computeMenuLayout(k) {
   const s = Math.min(long / MENU_REF_HEIGHT, across / MENU_REF_WIDTH)
   const hintY = k.height() - MENU_HINT_BOTTOM * s
   const left = Math.max(MENU_FRAME_MARGIN, k.width() * MENU_FRAME_LEFT) + (touch ? hudRightWorldX(k) : 0)
-  const most = Math.min(k.height() * MENU_FRAME_HEIGHT, (k.width() * MENU_FRAME_WIDTH_MOST - left) / MenuFrame.ASPECT)
+  const fit = MenuFrame.heightFor(MENU_HERO_HEIGHT + MENU_HERO_GAP)
+  const most = Math.min(fit, k.height() * MENU_FRAME_HEIGHT, (k.width() * MENU_FRAME_WIDTH_MOST - left) / MenuFrame.ASPECT)
   const room = left + most * MenuFrame.ASPECT > k.width() / 2 - MENU_HINT_HALF_W * s ? hintY - MENU_HINT_CLEAR * s : k.height()
   const frameH = Math.min(most, room * MENU_FRAME_HEIGHT)
   return {

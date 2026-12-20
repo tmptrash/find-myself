@@ -414,14 +414,17 @@ export function isDug(x, y) {
  * @param {number} [keep=0] - How much of it still shows there (0: none … 1: all)
  */
 export function cutBores(ctx, rect, keep = 0) {
-  const mask = boreMask(ctx, get().holes.filter(hole => !hole.pit && overlaps(hole.box, rect)))
-  ctx.save()
-  ctx.setTransform(1, 0, 0, 1, 0, 0)
-  ctx.globalCompositeOperation = 'destination-out'
-  ctx.globalAlpha = 1 - keep
-  ctx.drawImage(mask, 0, 0)
-  ctx.restore()
-  freeCanvas(mask)
+  return cutBoresOf(ctx, rect, keep, false)
+}
+
+/**
+ * Cuts the pit's own bores out of what is drawn on a context: the root
+ * the woodlice have gnawed through shows none of it across the pit's hollow.
+ * @param {CanvasRenderingContext2D} ctx - World-translated context
+ * @param {{x1: number, y1: number, x2: number, y2: number}} rect - World rect it covers
+ */
+export function cutPitBores(ctx, rect) {
+  cutBoresOf(ctx, rect, 0, true)
 }
 
 /**
@@ -651,7 +654,6 @@ export function surfaceAt(hole, s, out) {
   out.open = line.opens[n] + (line.opens[n + 1] - line.opens[n]) * u
   return out
 }
-
 /**
  * Where a burrow's wall comes up to the floor's top: the lip a woodlouse
  * climbs out over — the first point of its wall more than EDGE_UNDER px
@@ -2153,6 +2155,20 @@ function cutEdge(rng, count) {
 }
 function onStone(stones, x, half) {
   return stones.some(span => x + half + HOLE_STONE_CLEAR > span.x1 && x - half - HOLE_STONE_CLEAR < span.x2)
+}
+//
+// The bores (the pit's, or all the others') cut out of what is drawn on a
+// context, `keep` of it still showing there.
+//
+function cutBoresOf(ctx, rect, keep, pit) {
+  const mask = boreMask(ctx, get().holes.filter(hole => hole.pit === pit && overlaps(hole.box, rect)))
+  ctx.save()
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.globalCompositeOperation = 'destination-out'
+  ctx.globalAlpha = 1 - keep
+  ctx.drawImage(mask, 0, 0)
+  ctx.restore()
+  freeCanvas(mask)
 }
 //
 // The bores of some burrows as one mask on a canvas as big as a context's

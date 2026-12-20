@@ -244,7 +244,7 @@ function onDraw(inst) {
   if (x > view.right || x + bake.w < view.left || y > view.bottom || y + bake.h < view.top) return
   const draw = inst.draw
   draw.quad = inst.living
-  draw.opacity = 1
+  draw.opacity = 1 - inst.dry
   inst.k.drawSprite(draw)
   if (inst.dry <= 0) return
   draw.quad = inst.dried
@@ -317,7 +317,7 @@ function paintCopy(actx, root, ox, x, y, w, h, dry) {
   ctx.translate(-x, -y)
   Burrow.showInBores(ctx, whole, rect)
   Burrow.cutBores(ctx, rect, BORE_SHOW)
-  Burrow.lightPitBores(ctx, rect, CAVE_CFG.redEye.rootGlow, PIT_LIT)
+  dry ? Burrow.cutPitBores(ctx, rect) : Burrow.lightPitBores(ctx, rect, CAVE_CFG.redEye.rootGlow, PIT_LIT)
   ctx.restore()
   actx.drawImage(canvas, ox, ATLAS_GAP)
   canvas.width = 0

@@ -302,6 +302,7 @@ export function recomputeMenuBgLayout(width, height) {
  *   trees behind all the others: its picture scale and gap (as TREE_ROWS) and its tint toward the
  *   fill colour
  * @param {Array<{color: string, edge: string, frac?: number}>} opts.soil - The soil's strata, top to bottom: fill, the line along its top (CSS hex), its share of the band (the last fills the rest)
+ * @param {{color: string, share: number}} opts.deep - What the soil and its buried stones sink toward with depth (CSS hex) and how far of the way at the canvas's bottom
  * @param {boolean} [opts.walk=false] - Read the ground a creature walks off it too (see WALK_UP), the big ground stones apart (see BIG_STONE_H)
  * @returns {{back: HTMLCanvasElement, soil: HTMLCanvasElement, front: HTMLCanvasElement, roots: {back: HTMLCanvasElement, front: HTMLCanvasElement}, over: HTMLCanvasElement|null, ground: Float32Array|null}} The
  *   layers; the roots under the trees, hedges and plants, those of the back
@@ -346,6 +347,7 @@ export function generateMenuBackgroundLayers(bgFillHex = DEFAULT_BG_FILL_HEX, op
   const sctx = soil.getContext('2d')
   paintSoil(sctx, opts.soil)
   paintBuriedStones(sctx, s, night)
+  sinkWithDepth(sctx, opts.deep)
   const near = { grade: rows[FRONT_ROW].grade, amount: rowNight[FRONT_ROW], plants: paintTreeRow(fctx, rows[FRONT_ROW], s, night, rowNight[FRONT_ROW], blur) }
   const walk = opts.walk === true ? newBand() : null
   const over = walk && newLayer()
@@ -371,6 +373,20 @@ function drawSky(ctx, fillR, fillG, fillB) {
 function paintSoil(ctx, strata) {
   const layers = strata.map(stratum => ({ rgb: toRgb(stratum.color), edge: stratum.edge, frac: stratum.frac, soft: true }))
   paintLayeredEarthBand(ctx, layers, 0, GROUND_Y, CANVAS_W, CANVAS_H - GROUND_Y)
+}
+//
+// What is painted under the ground line sunk toward the deep's colour, the
+// deeper the more (none at the ground line).
+//
+function sinkWithDepth(ctx, deep) {
+  const [r, g, b] = parseHex(deep.color)
+  const fade = ctx.createLinearGradient(0, GROUND_Y, 0, CANVAS_H)
+  fade.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0)`)
+  fade.addColorStop(1, `rgba(${r}, ${g}, ${b}, ${deep.share})`)
+  ctx.globalCompositeOperation = 'source-atop'
+  ctx.fillStyle = fade
+  ctx.fillRect(0, GROUND_Y, CANVAS_W, CANVAS_H - GROUND_Y)
+  ctx.globalCompositeOperation = 'source-over'
 }
 function toRgb(hex) {
   const [r, g, b] = parseHex(hex)

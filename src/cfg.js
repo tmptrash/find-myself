@@ -326,16 +326,19 @@ export const CFG = {
         soil: "#0B171D",               // The night the front plane is dimmed toward (teal-black)
         //
         // The soil under the ground line, top to bottom: the night soil's own
-        // teal-black throughout, its strata told apart by their light — a
-        // paler one, a deep one, in turn —, each with a paler line along its
-        // top; `frac`: its share of the depth (the last fills the rest).
+        // teal-black throughout, each stratum darker than the one over it,
+        // with a paler line along its top; `frac`: its share of the depth
+        // (the last fills the rest). On top of that the soil and the stones
+        // buried in it sink toward `soil` with depth, soilDeepShade of the
+        // way at the screen's bottom.
         //
         soilLayers: [
-          { color: "#1C2E30", edge: "#33494A", frac: 0.2 },
-          { color: "#0F1D22", edge: "#243A3F", frac: 0.27 },
-          { color: "#1A2D33", edge: "#2F474E", frac: 0.27 },
-          { color: "#09141A", edge: "#1A2C33" }
-        ]
+          { color: "#243A3C", edge: "#3A5455", frac: 0.2 },
+          { color: "#1C2F35", edge: "#304950", frac: 0.27 },
+          { color: "#152329", edge: "#263B42", frac: 0.27 },
+          { color: "#0E191F", edge: "#1B2D34" }
+        ],
+        soilDeepShade: 0.75
       },
       // Hero eye colors (pupils painted into the idle frames, menu text white)
       hero: {

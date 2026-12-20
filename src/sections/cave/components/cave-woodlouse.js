@@ -336,6 +336,18 @@ const LEAN_SPEED = 30
 const POOL_SHORE = 18
 const POOL_SHALLOW = 2
 //
+// The mound at the corridor's left end (Layout.LOUSE_RIDGE) none gets over
+// on its own. A walking one goes no farther than RIDGE_STOP px short of its
+// crest (on the corridor's side). A ball nothing drives (see DRIVE_HOLD)
+// coming toward it is slowed by the loose soil before it — no faster there
+// than stops it at that line braking RIDGE_BRAKE px/s² — and never crosses
+// the line. Driven (the hero pushing it, or a ball of a row he pushes) it
+// goes over and on down into the shaft.
+//
+const RIDGE_STOP = 14
+const RIDGE_BRAKE = 1000
+const RIDGE_SLACK = 1
+//
 // A ball that rolls into the pocket's pool is braked by its water
 // (WADE_DRAG px/s² over the ground's own drag, the basin's slope pulling
 // it no more) and opens once it is slower than WADE_STILL px/s — at any
@@ -1039,6 +1051,24 @@ export function keepOffGlowPool(inst, floor) {
 }
 
 /**
+ * Its ball, moved on this frame with nothing driving it (see DRIVE_HOLD) —
+ * rolling, shoved by the balls behind it, in the air — never passes the
+ * mound at the corridor's left end (see RIDGE_STOP): stopped on the
+ * corridor's side of it. One that stood past that line as the frame began
+ * (the hero has pushed it over) goes on as it will.
+ * @param {Object} inst - Woodlouse
+ * @param {Object|null} floor - Its floor (eco.floors)
+ */
+export function keepBehindRidge(inst, floor) {
+  const stop = ridgeStop(floor)
+  const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING
+  if (!ball || inst.den >= 0 || inst.coiled || inst.driven > 0 || inst.frameX < stop - RIDGE_SLACK || inst.x >= stop) return
+  inst.x = stop
+  inst.grounded && (inst.y = restY(inst, floor))
+  inst.vx = 0
+}
+
+/**
  * Whether its ball does not give way to another rolling into it: plugging
  * a hole, or stood on by the hero.
  * @param {Object} inst - Woodlouse
@@ -1549,10 +1579,12 @@ function crowdPush(inst, dt, eco) {
 }
 //
 // Where its walk toward x takes it on its floor: held in its pen, on its
-// side of the guarding stalk-eye, short of a pool's water.
+// side of the guarding stalk-eye, short of a pool's water and of the mound
+// over the shaft.
 //
 function walkGoal(inst, floor, x) {
-  return poolSide(inst, floor, Habitat.dryGoal(floor, inst.x, barred(inst, floor, toPen(inst, Math.max(floor.x1, Math.min(floor.x2, x)))), POOL_SHORE))
+  const held = poolSide(inst, floor, Habitat.dryGoal(floor, inst.x, barred(inst, floor, toPen(inst, Math.max(floor.x1, Math.min(floor.x2, x)))), POOL_SHORE))
+  return Math.max(held, Math.min(ridgeStop(floor), inst.x))
 }
 //
 // Its step to x held where walkGoal holds it — but never carried farther
@@ -2588,6 +2620,7 @@ function rollOn(inst, dt, eco) {
   const drag = Math.min(Math.abs(inst.vx), (ROLL_DRAG + (wet ? WADE_DRAG : 0)) * dt) * Math.sign(inst.vx)
   inst.vx += (leans || wet ? 0 : pull) * dt - drag
   Math.abs(inst.vx) < REST_SPEED && Math.abs(slope) < REST_SLOPE && (inst.vx = 0)
+  brakeAtRidge(inst, floor)
   const was = inst.x
   inst.x += inst.vx * dt
   hitWalls(inst)
@@ -2602,6 +2635,25 @@ function rollOn(inst, dt, eco) {
   offPen(inst, eco)
   inst.grounded = under !== null
   inst.y = under === null ? inst.y : under - BALL_R
+}
+//
+// A ball nothing drives, coming to the mound at the corridor's left end
+// (see RIDGE_STOP): slowed so that it stops short of it; lying at that line
+// it does not give way toward the shaft (atWall: the balls behind it give
+// way instead).
+//
+function brakeAtRidge(inst, floor) {
+  const stop = ridgeStop(floor)
+  if (inst.driven > 0 || inst.x < stop - RIDGE_SLACK) return
+  inst.vx = Math.max(inst.vx, -Math.sqrt(2 * RIDGE_BRAKE * Math.max(0, inst.x - stop)))
+  inst.x <= stop + RIDGE_SLACK && (inst.atWall = -1)
+}
+//
+// The line on a floor short of which nothing gets to the mound on its own
+// (none on any other floor).
+//
+function ridgeStop(floor) {
+  return floor && floor.id === Layout.LOUSE_RIDGE.on ? Layout.LOUSE_RIDGE.x + RIDGE_STOP : -Infinity
 }
 //
 // The ground under a ball off the floors (null: none within GROUND_PROBE

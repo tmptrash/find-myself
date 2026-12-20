@@ -13,13 +13,12 @@ import * as Burrow from './cave-burrow.js'
 //   bare stretches between. Their colours are given as they are to look;
 //   painted before the darkening, they are laid on brighter by as much as
 //   it takes off them;
-// - along its edges (paintEdge, after the darkening): a sharp, uneven crust
-//   along the outline of what was painted on its walls and undersides — never
-//   on a floor's top, which stays as it is painted — its thickness wandering
-//   (SIDE_T, UNDER_T, broken: GAP_*), muted grey-brown, grey-olive and ochre in
-//   patches, grainy; the walls of what is dug into the soil get the same
-//   broken crust (a hollow is painted into the ground: it has no air to be
-//   found by). Nothing by the lake's water (isUnderLake).
+// - along the walls of what is dug into the soil (paintEdge, after the
+//   darkening): a broken crust (BURROW_T thick, GAP_* gaps), muted grey-brown,
+//   grey-olive and ochre in patches — a hollow is painted into the ground,
+//   it has no air to be found by. The ground's own edges (floors, ceilings,
+//   walls) get nothing: they stay as they are painted. Nothing by the lake's
+//   water (isUnderLake).
 //
 const C = CAVE_CFG.earth.crust
 const SEED = 6310
@@ -43,21 +42,13 @@ const STONE_FLAT = [0.45, 0.75]
 const STONE_POINTS = 8
 const STONE_JAG = 0.3
 const STONE_SHADE_DROP = 1.6
-const SOLID = 128
-const STEP_ORTHO = 3
-const STEP_DIAG = 4
 const FAR = 255
-const PROBE = 7
-const SIDE_T = [1, 4]
-const UNDER_T = [1, 3.4]
 const THICK_LEN = 26
 const THICK_FINE_LEN = 4
 const THICK_FINE_SHARE = 0.4
 const GAP_LEN = 26
 const GAP_UNDER = 0.34
 const TONE_LEN = 17
-const GRAIN = 0.28
-const CRUST_ALPHA = { side: 0.8, under: 0.72 }
 const BURROW_T = [0.8, 2.8]
 const HALF = 0.5
 const TAU = Math.PI * 2
@@ -65,9 +56,6 @@ const HASH_X = 127.1
 const HASH_Y = 311.7
 const HASH_SALT = 74.7
 const HASH_SCALE = 43758.5453
-const RGBA = 4
-const SIDE = { TOP: 'top', SIDE: 'side', UNDER: 'under' }
-const THICK = { side: SIDE_T, under: UNDER_T }
 
 /**
  * The blotches and the stones in the ground's mass, over what of it is
@@ -85,15 +73,12 @@ export function paintMass(ctx, rect, isUnderLake) {
 }
 
 /**
- * The crust along the ground's edges.
+ * The crust along the walls of what is dug into the soil.
  * @param {CanvasRenderingContext2D} ctx - World-translated context of the ground
- * @param {HTMLCanvasElement} ground - The ground's canvas (its alpha: where the soil is), its corner at the rect's
  * @param {{x1: number, y1: number, x2: number, y2: number}} rect - World rect painted
  * @param {(x: number, y: number) => boolean} isUnderLake - Whether a spot lies under the lake's water
  */
-export function paintEdge(ctx, ground, rect, isUnderLake) {
-  const map = mapOf(ground, rect)
-  paintCrust(ctx, map, isUnderLake)
+export function paintEdge(ctx, rect, isUnderLake) {
   paintBurrowEdges(ctx, rect, isUnderLake)
 }
 //
@@ -157,95 +142,6 @@ function stonePath(ctx, x, y, w, h, seed, jag = STONE_JAG, points = STONE_POINTS
     i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)
   }
   ctx.closePath()
-}
-//
-// Where the soil is on its canvas and how far each of its pixels lies from
-// the air (chamfer distance, STEP_ORTHO a px; past the canvas counts as
-// soil: no edge is drawn along a tile's own border).
-//
-function mapOf(ground, rect) {
-  const w = ground.width
-  const h = ground.height
-  const alpha = ground.getContext('2d').getImageData(0, 0, w, h).data
-  const dist = new Uint8Array(w * h)
-  for (let i = 0; i < dist.length; i++) dist[i] = alpha[i * RGBA + RGBA - 1] >= SOLID ? FAR : 0
-  sweep(dist, w, h, 1)
-  sweep(dist, w, h, -1)
-  return { w, h, dist, x0: rect.x1, y0: rect.y1 }
-}
-//
-// One pass of the distance transform, from the top left (way 1) or the
-// bottom right (way -1).
-//
-function sweep(dist, w, h, way) {
-  const fromY = way > 0 ? 0 : h - 1
-  const fromX = way > 0 ? 0 : w - 1
-  for (let y = fromY; y >= 0 && y < h; y += way) {
-    const prevY = y - way
-    const hasPrevY = prevY >= 0 && prevY < h
-    for (let x = fromX; x >= 0 && x < w; x += way) {
-      const i = y * w + x
-      let d = dist[i]
-      if (!d) continue
-      const prevX = x - way
-      prevX >= 0 && prevX < w && (d = Math.min(d, dist[i - way] + STEP_ORTHO))
-      if (hasPrevY) {
-        const up = prevY * w + x
-        d = Math.min(d, dist[up] + STEP_ORTHO)
-        x > 0 && (d = Math.min(d, dist[up - 1] + STEP_DIAG))
-        x < w - 1 && (d = Math.min(d, dist[up + 1] + STEP_DIAG))
-      }
-      dist[i] = d
-    }
-  }
-}
-//
-// Which way an edge pixel faces: the air over it (a floor), under it (a
-// ceiling, a ledge's underside) or neither (a wall).
-//
-function sideAt(map, x, y) {
-  if (y >= PROBE && !map.dist[(y - PROBE) * map.w + x]) return SIDE.TOP
-  return y + PROBE < map.h && !map.dist[(y + PROBE) * map.w + x] ? SIDE.UNDER : SIDE.SIDE
-}
-//
-// The crust itself, worked out pixel by pixel on a layer of its own.
-//
-function paintCrust(ctx, map, isUnderLake) {
-  const { w, h, dist, x0, y0 } = map
-  const layer = new ImageData(w, h)
-  const tones = C.tones.map(parseHex)
-  const reach = SIDE_T[1] * STEP_ORTHO
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const i = y * w + x
-      if (!dist[i] || dist[i] > reach) continue
-      const wx = x0 + x
-      const wy = y0 + y
-      const side = sideAt(map, x, y)
-      if (side === SIDE.TOP || noise2(wx / GAP_LEN, wy / GAP_LEN, SEED) < GAP_UNDER) continue
-      const n = noise2(wx / THICK_LEN, wy / THICK_LEN, SEED + 1) * (1 - THICK_FINE_SHARE) + noise2(wx / THICK_FINE_LEN, wy / THICK_FINE_LEN, SEED + 2) * THICK_FINE_SHARE
-      const thick = between(THICK[side], n)
-      const deep = dist[i] / STEP_ORTHO
-      if (deep > thick) continue
-      if (isUnderLake(wx, wy)) continue
-      const tone = tones[Math.min(tones.length - 1, Math.floor(noise2(wx / TONE_LEN, wy / TONE_LEN, SEED + 3) * tones.length))]
-      const grain = 1 - GRAIN * HALF + rand(wx, wy, 100) * GRAIN
-      put(layer, i, tone, grain, CRUST_ALPHA[side])
-    }
-  }
-  const canvas = document.createElement('canvas')
-  canvas.width = w
-  canvas.height = h
-  canvas.getContext('2d').putImageData(layer, 0, 0)
-  ctx.drawImage(canvas, x0, y0)
-  canvas.width = 0
-}
-function put(layer, i, rgb, light, alpha) {
-  const at = i * RGBA
-  layer.data[at] = rgb[0] * light
-  layer.data[at + 1] = rgb[1] * light
-  layer.data[at + 2] = rgb[2] * light
-  layer.data[at + 3] = alpha * FAR
 }
 //
 // The broken crust along the walls of what is dug into the soil.

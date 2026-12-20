@@ -52,11 +52,10 @@ export const CAVE_CFG = {
     }
   },
   //
-  // Back of the cave (cave-backdrop.js): layers of the platforms' soil
-  // stepping back into each opening, each darker than the one before it.
+  // Back of the cave (cave-backdrop.js): the painted back.png, mirrored.
   //
   backdrop: {
-    cool: '#0a1b22'             // What the back wall's soil is pulled toward, more the deeper its layer: dark petrol blue
+    cool: '#012a2d'             // Past the world's edge, where back.png does not reach: its own dark teal
   },
   //
   // The decorative plants' underground colours (cave-plant-tone.js): each
@@ -119,7 +118,7 @@ export const CAVE_CFG = {
     // `wave` px; a layer's own warmth or coolness, at most `tone` of a tint.
     //
     crust: {
-      tones: ['#6d5a41', '#63604a', '#7d623d', '#55463a'],   // The crust along the walls and undersides: grey brown, grey olive, ochre
+      tones: ['#6d5a41', '#63604a', '#7d623d', '#55463a'],   // The crust along the burrows' walls: grey brown, grey olive, ochre
       mottleDark: '#1f1814',                                 // Darker earth in the mass
       mottleLight: '#46362a',                                // … and lighter
       stones: ['#4c3d30', '#5c4c3b', '#2a211b', '#423d32', '#382a22'],   // Stones in groups: some stand out, some hardly

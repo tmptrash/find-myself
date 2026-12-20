@@ -53,7 +53,8 @@ import * as Brush from '../utils/cave-brush.js'
 // gnawed through, it is dead — as one blinded, at once: it lets go what
 // it holds and watches, feels and seizes nothing any more, its eye shut.
 // A firefly that has settled on it (landingAt) it shakes off with a sharp
-// jerk of its stalk's top, a shudder and a blink (shake, SHAKE_TOSS).
+// jerk of its stalk's top, a shudder and a blink (shake, SHAKE_TOSS); a
+// flock of them, harder (SHAKE_TOSS_HARD).
 // Withering, it bows and tosses no more: its stalk stays as its throes
 // left it, bent aside or not (only drooping on), and once dry, and its
 // stalk drawn back from any coil, it stands quite still for good so,
@@ -365,10 +366,13 @@ const DRY_LID = 0.5
 // Shaking something off (shake: a firefly that has settled on it): its
 // stalk's top flung SHAKE_TOSS rad to one side (the whole stalk bent so at
 // its tip) and back after SHAKE_HOLD s, eased at SHAKE_EASE per s — a quick
-// jerk, not a lurch — with a shudder and a blink.
+// jerk, not a lurch — with a shudder and a blink; to shake off a whole
+// flock it tosses SHAKE_TOSS_HARD rad and holds SHAKE_HOLD_HARD s.
 //
 const SHAKE_TOSS = 0.4
 const SHAKE_HOLD = 0.08
+const SHAKE_TOSS_HARD = 0.75
+const SHAKE_HOLD_HARD = 0.14
 const SHAKE_EASE = 45
 //
 // Where something may sit on it (landingAt): on its bulb PERCH_IN of its
@@ -693,12 +697,13 @@ export function landingAt(inst, spot, out) {
  * It shakes something off (a firefly on it): a quick jerk of its stalk's
  * top to one side and back, a shudder and a blink (see SHAKE_TOSS).
  * @param {Object} inst - Stalk-eye inst
+ * @param {boolean} [hard=false] - A flock to shake off: a harder jerk (see SHAKE_TOSS_HARD)
  * @returns {boolean} False when it could not (see canHost)
  */
-export function shake(inst) {
+export function shake(inst, hard = false) {
   if (!canHost(inst)) return false
-  inst.flickTo = (Math.random() < HALF ? -1 : 1) * SHAKE_TOSS
-  inst.flickFor = SHAKE_HOLD
+  inst.flickTo = (Math.random() < HALF ? -1 : 1) * (hard ? SHAKE_TOSS_HARD : SHAKE_TOSS)
+  inst.flickFor = hard ? SHAKE_HOLD_HARD : SHAKE_HOLD
   twitch(inst)
   inst.blinkT = 0
   return true

@@ -1,111 +1,168 @@
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as BakeCache from '../../../utils/bake-cache.js'
 import { drawFiltered } from '../../../utils/canvas-filter.js'
-import { parseHex } from '../../../utils/helper.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
-import * as Atlas from './cave-atlas.js'
-import * as Earth from './cave-earth.js'
 import * as Layout from './cave-layout.js'
-import * as Surface from './cave-surface.js'
 import { lookOf } from './cave-view.js'
 //
 // The back of the cave: one picture behind the platforms on its own
 // parallax layer (it goes by SPEED as fast as the world as the camera
 // moves), drawn before the terrain, which hides it wherever the soil is.
-// It is the platforms' own soil — the soil block (ground_block.png) with
-// the stones of ground_stones.png laid in it — in layers stepping back
-// into every opening: the soil within BANDS[0].reach px of a platform's
-// face (its ceiling, its floor, its walls) is the nearest layer, the
-// brightest; each next one, further out, darker and pulled more toward the
-// cave's cool blue; the middle of each opening, past them all, the deepest
-// and darkest (DEEP) — so the hero and the animals stand against the
-// dark. Under the platforms' soil the nearest layer fades back to INNER
-// over INNER_FADE px (shown there only as the layer goes by). Only the big
-// soil steps so (a lump under ISLAND_MAX world px², a floating stone, is
-// drawn round by nothing). Each layer's edge wanders (its reach WOBBLE of
-// itself either way, along a few slow waves), its up-facing edges lit
-// along a lip (LIP_W px, LIP_GAIN), the deeper layer under every edge
-// shadowed (SHADOW_W px, SHADOW_DARK; less under a lit edge): steps of
-// soil, no stalactites. The deeper a layer, the softer: every step back
-// blurred more (BLUR), eased between the layers as their edges are — all
-// in the one picture, on the one parallax layer.
+// Its relief is its own and follows nothing of the platforms: a cold void
+// and, standing out of it, three back walls one behind another (LAYERS),
+// each a wall of rock with its own uneven openings cut in it — rows of
+// them (rows), of unlike sizes, at unlike heights, running into one
+// another or parted by a column —, rock hanging into them and rising out
+// of them here and there (a stalactite, a stalagmite, a pillar). Large
+// forms only. Every wall further back is closer to the void's colour,
+// softer and barer: the nearest has broad broken planes, lit tops and
+// shaded undersides, the farthest is a flat shape. Each wall casts a soft
+// shadow on what lies behind it.
 // The picture of the whole world is painted once per page, BAKE_DOWN
 // times smaller (drawn smooth), film-grained. Each live k lays it on its
 // layer (the window plus SPEED of the camera's travel, per axis; an axis
 // the camera cannot travel keeps the world's own size and moves with it)
-// squeezed so that wherever the camera looks at the hero, the steps round
-// him stand right behind the openings they belong to (see axisPieces):
-// the picture's middle SPEED as large, its ends — where the camera stops
-// at the world's edge — as they are. The layer is cut into columns under
-// TILE_MAX painted px and drawn as just the window's part of it: one quad
-// a column it crosses.
+// squeezed so that wherever the camera looks at the hero, what was
+// painted round him stands behind him (see axisPieces): the picture's
+// middle SPEED as large, its ends — where the camera stops at the world's
+// edge — as they are. The layer is cut into columns under TILE_MAX
+// painted px and drawn as just the window's part of it: one quad a column
+// it crosses.
 //
 const COLORS = CAVE_CFG.backdrop
-const SPRITE_PREFIX = 'cave0-backdrop-v18-'
+const SPRITE_PREFIX = 'cave0-backdrop-v19-'
 const SPEED = 0.7
 const BAKE_DOWN = 2
 const TILE_MAX = 2048
 const GRAIN_SEED = 9100
-const NOISE_SEED = 9101
-const STONE_SEED = 9102
 //
-// The layers, nearest first: how far from the soil each reaches (world
-// px), how bright its soil is (share of the platforms') and how far it is
-// pulled toward the cool colour — each further one darker; DEEP: past them
-// all; INNER: deep under the soil.
+// The back walls, farthest first. Each row of openings runs from x1 to x2
+// at height y, its openings `half` (least, range) px high either way from
+// their middle. `soft`: the blur it is laid with (painted px). Per
+// opening, the chance of a stalactite, a stalagmite and a pillar; `teeth`:
+// their size (share of the nearest wall's). `planes`: how strongly its
+// broken planes show; `lip` and `under`: its lit tops and shaded
+// undersides.
 //
-const BANDS = [
-  { reach: 30, level: 0.56, cool: 0.16 },
-  { reach: 74, level: 0.4, cool: 0.27 },
-  { reach: 134, level: 0.28, cool: 0.39 },
-  { reach: 214, level: 0.19, cool: 0.5 }
+const LAYERS = [
+  {
+    color: COLORS.far,
+    seed: 9111,
+    soft: 2.6,
+    stalactite: 0.3,
+    stalagmite: 0.12,
+    pillar: 0.05,
+    teeth: 0.7,
+    planes: 0,
+    lip: 0,
+    under: 0,
+    rows: [
+      { x1: -200, x2: 4600, y: 610, half: [160, 190] },
+      { x1: 1900, x2: 4600, y: 960, half: [150, 170] },
+      { x1: -200, x2: 3100, y: 1770, half: [100, 120] },
+      { x1: -200, x2: 4600, y: 2460, half: [190, 210] }
+    ]
+  },
+  {
+    color: COLORS.mid,
+    seed: 9112,
+    soft: 1.2,
+    stalactite: 0.45,
+    stalagmite: 0.2,
+    pillar: 0.1,
+    teeth: 0.85,
+    planes: 0.3,
+    lip: 0.25,
+    under: 0.3,
+    rows: [
+      { x1: -200, x2: 4600, y: 670, half: [90, 220] },
+      { x1: 2000, x2: 4600, y: 1070, half: [120, 160] },
+      { x1: -200, x2: 3000, y: 1700, half: [80, 100] },
+      { x1: -200, x2: 1300, y: 2140, half: [100, 130] },
+      { x1: -200, x2: 4600, y: 2640, half: [140, 170] }
+    ]
+  },
+  {
+    color: COLORS.near,
+    seed: 9113,
+    soft: 0,
+    stalactite: 0.6,
+    stalagmite: 0.25,
+    pillar: 0.12,
+    teeth: 1,
+    planes: 0.45,
+    lip: 0.55,
+    under: 0.6,
+    rows: [
+      { x1: -200, x2: 4600, y: 620, half: [90, 270] },
+      { x1: 100, x2: 2400, y: 760, half: [50, 90] },
+      { x1: 2200, x2: 4600, y: 1180, half: [140, 180] },
+      { x1: -200, x2: 2900, y: 1750, half: [100, 100] },
+      { x1: -200, x2: 1500, y: 2150, half: [120, 140] },
+      { x1: 700, x2: 4600, y: 2300, half: [50, 100] },
+      { x1: -200, x2: 4600, y: 2540, half: [180, 180] }
+    ]
+  }
 ]
-const DEEP = { level: 0.12, cool: 0.6 }
-const INNER = { level: 0.3, cool: 0.36 }
-const INNER_FADE = 50
-const ISLAND_MAX = 40000
 //
-// A layer's edge: its reach WOBBLE of itself either way along NOISE_WAVES
-// (wavelength world px, share), read off a grid every NOISE_STEP painted
-// px; drawn smooth over AA world px. Lip and shadow as in the header.
+// An opening: the next one STEP (least, range) px along its row, its
+// middle up to WANDER px off the row's height, HALF_W (least, range) of
+// the step wide either way; a broken ring of CORNERS (least, range)
+// corners, each CORNER_REACH (least, range) of the way out, its floor
+// flatter (FLOOR_FLAT). Every side of it is broken again JAG_LEVELS times,
+// its middle pushed up to JAG of its length off.
 //
-const WOBBLE = 0.55
-const NOISE_WAVES = [[460, 0.6], [210, 0.28], [96, 0.12]]
-const NOISE_STEP = 16
-const AA = BAKE_DOWN
-const LIP_W = 6
-const LIP_GAIN = 0.35
-const SHADOW_W = 14
-const SHADOW_DARK = 0.35
+const STEP = [260, 340]
+const WANDER = 170
+const HALF_W = [0.44, 0.42]
+const CORNERS = [8, 5]
+const CORNER_REACH = [0.62, 0.7]
+const FLOOR_FLAT = 0.78
+const JAG_LEVELS = 3
+const JAG = 0.2
 //
-// How soft each step back is (the blur's spread, painted px): the soil
-// behind the platforms and the nearest layer sharp, each further one more,
-// DEEP the most. A pixel's depth (0: the nearest layer … BLUR's last: DEEP)
-// is kept a byte (DEPTH_SCALE a step) while it is graded; the picture is
-// blurred BLUR_STRIP painted rows at a time (BLUR_REACH spreads of the
-// softest blur over and under each strip read with it), so no few copies
-// of the whole picture are ever held at once.
+// Rock hanging into an opening or rising out of it: its length and half
+// width (least, range, px), never longer than TOOTH_MOST of the room
+// there; it starts TOOTH_ROOT px inside the rock and its tip leans up to
+// TOOTH_LEAN of its half width. Its sides: where down its length each
+// point stands and how much of its half width it keeps (TOOTH_SHAPE, one
+// side; the other mirrored), each shaken by TOOTH_SHAKE. A pillar: half
+// as wide at its waist (PILLAR_WAIST) as at its ends (PILLAR_HALF), in
+// rooms no higher than PILLAR_ROOM.
 //
-const BLUR = [0, 0.8, 1.6, 2.6, 3.8]
-const DEPTH_SCALE = 60
-const BLUR_STRIP = 192
-const BLUR_REACH = 3
+const STALACTITE = { len: [60, 150], half: [16, 30] }
+const STALAGMITE = { len: [40, 90], half: [30, 40] }
+const TOOTH_MOST = 0.5
+const TOOTH_ROOT = 30
+const TOOTH_LEAN = 0.6
+const TOOTH_SHAPE = [[0.16, 0.6], [0.45, 0.42], [0.75, 0.18]]
+const TOOTH_SHAKE = 0.3
+const PILLAR_HALF = [40, 50]
+const PILLAR_WAIST = 0.45
+const PILLAR_ROOM = 460
 //
-// The stones laid in the soil (see Earth.scatter): fewer and no small
-// ones (they would not show, darkened and small).
+// The broken planes of a wall's face: one every PLANE_AREA world px²,
+// PLANE (least, range) px across and PLANE_FLAT as high, lit or a step
+// toward the dark by turns of chance.
 //
-const STONE_SIZES = [
-  { hMin: 60, hRange: 50, density: 0.12 },
-  { hMin: 30, hRange: 30, density: 0.5 },
-  { hMin: 14, hRange: 12, density: 1.6 }
-]
-const STONE_CLOSEST = 1
-const RGBA = 4
-const RGB = 3
+const PLANE_AREA = 130000
+const PLANE = [180, 260]
+const PLANE_CORNERS = 5
+const PLANE_FLAT = 0.75
+//
+// The lit tops and shaded undersides (painted px wide), and a wall's
+// shadow on what lies behind it: blurred and dropped (painted px), this
+// strong, worked out SHADOW_DOWN times smaller.
+//
+const LIP_W = 3
+const UNDER_W = 8
+const SHADOW_BLUR = 10
+const SHADOW_DROP = 7
+const SHADOW_ALPHA = 0.55
+const SHADOW_DOWN = 4
 const HALF = 0.5
 const TAU = Math.PI * 2
-const FAR = 1e9
 const PICTURE_BAKE = 'backdrop'
 const layerFor = new WeakMap()
 let baked = null
@@ -174,7 +231,7 @@ export function onDraw(inst, view) {
 
 /**
  * Paints the back wall over a world rect into a 2D canvas (the forest's
- * peek, the menu's pictures): the picture's part there, still, the cool
+ * peek, the menu's pictures): the picture's part there, still, the void's
  * colour past the world's edges.
  * @param {CanvasRenderingContext2D} ctx - World-translated context
  * @param {{x1: number, y1: number, x2: number, y2: number}} rect - World rect
@@ -186,7 +243,7 @@ export function paintBackdrop(ctx, rect) {
   const x2 = Math.min(Layout.WORLD_W, rect.x2)
   const y2 = Math.min(Layout.WORLD_H, rect.y2)
   ctx.save()
-  ctx.fillStyle = COLORS.cool
+  ctx.fillStyle = COLORS.void
   ctx.fillRect(rect.x1, rect.y1, rect.x2 - rect.x1, rect.y2 - rect.y1)
   ctx.imageSmoothingEnabled = true
   ctx.imageSmoothingQuality = 'high'
@@ -256,10 +313,9 @@ function axisPieces(view, world, look) {
   return { speed: SPEED, len: view + SPEED * (world - view), pieces: pieces.filter(p => p.to > p.from) }
 }
 //
-// The picture of the whole world (once per page): the soil with its
-// stones, graded into its layers by how far each pixel lies from the soil
-// (or into it), film-grained — kept between visits (PICTURE_BAKE,
-// bake-cache.js): taken from the store, it is not painted.
+// The picture of the whole world (once per page): the void and the back
+// walls laid over it, farthest first, film-grained — kept between visits
+// (PICTURE_BAKE, bake-cache.js): taken from the store, it is not painted.
 //
 function picture() {
   while (!baked) paintNextStage()
@@ -278,253 +334,259 @@ function paintNextStage() {
   BakeCache.keepImage(Layout.BAKE_SCOPE, PICTURE_BAKE, baked)
 }
 function* paintPicture() {
-  const w = Math.ceil(Layout.WORLD_W / BAKE_DOWN)
-  const h = Math.ceil(Layout.WORLD_H / BAKE_DOWN)
-  const canvas = document.createElement('canvas')
-  canvas.width = w
-  canvas.height = h
+  const canvas = sheet()
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
-  ctx.scale(1 / BAKE_DOWN, 1 / BAKE_DOWN)
-  paintSoil(ctx)
-  yield
-  const solid = solidMask(w, h)
-  yield
-  const out = distanceField(withoutIslands(solid, w, h), w, h, 1)
-  yield
-  const into = distanceField(solid, w, h, 0)
-  const image = ctx.getImageData(0, 0, w, h)
-  yield
-  const rng = createSeededRandom(NOISE_SEED)
-  const depth = new Uint8Array(w * h)
-  grade(image.data, depth, out, into, BANDS.map(() => noiseGrid(rng, w, h)), w, h)
-  ctx.putImageData(image, 0, 0)
-  yield
-  const soft = yield* blurByDepth(canvas, depth, w, h)
-  canvas.width = 0
-  applyForestFilmGrainToCanvas(soft, GRAIN_SEED)
-  return soft
-}
-//
-// The graded picture blurred by depth (see BLUR) into a new canvas, a
-// strip of rows at a time (a yield a strip): each pixel eased between
-// the two blurs its depth lies between.
-//
-function* blurByDepth(src, depth, w, h) {
-  const out = document.createElement('canvas')
-  out.width = w
-  out.height = h
-  const octx = out.getContext('2d')
-  const margin = Math.ceil(BLUR[BLUR.length - 1] * BLUR_REACH)
-  const tmp = document.createElement('canvas')
-  tmp.width = w
-  tmp.height = BLUR_STRIP + margin * 2
-  const tctx = tmp.getContext('2d', { willReadFrequently: true })
-  const sctx = src.getContext('2d', { willReadFrequently: true })
-  for (let y0 = 0; y0 < h; y0 += BLUR_STRIP) {
-    const rows = Math.min(BLUR_STRIP, h - y0)
-    const result = sctx.getImageData(0, y0, w, rows)
-    let prev = Uint8ClampedArray.from(result.data)
-    for (let step = 1; step < BLUR.length; step++) {
-      tctx.clearRect(0, 0, w, tmp.height)
-      drawFiltered(tctx, { blur: BLUR[step] }, src, 0, y0 - margin, w, rows + margin * 2, 0, 0, w, rows + margin * 2)
-      const cur = tctx.getImageData(0, margin, w, rows).data
-      easeStep(result.data, prev, cur, depth, y0 * w, step)
-      prev = cur
-    }
-    octx.putImageData(result, 0, y0)
+  ctx.fillStyle = COLORS.void
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  for (const layer of LAYERS) {
+    const wall = paintWall(layer)
+    yield
+    castShadow(ctx, wall)
+    layer.soft ? drawFiltered(ctx, { blur: layer.soft }, wall, 0, 0) : ctx.drawImage(wall, 0, 0)
+    wall.width = 0
     yield
   }
-  tmp.width = 0
-  return out
+  applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
+  return canvas
 }
 //
-// The pixels whose depth lies between step - 1 and step: eased from the
-// one blur (`prev`) to the next (`cur`).
+// A canvas of the whole world, BAKE_DOWN times smaller.
 //
-function easeStep(out, prev, cur, depth, from, step) {
-  for (let p = 0; p < out.length / RGBA; p++) {
-    const t = depth[from + p] / DEPTH_SCALE - (step - 1)
-    if (t <= 0 || t > 1) continue
-    const q = p * RGBA
-    for (let c = 0; c < RGB; c++) out[q + c] = prev[q + c] + (cur[q + c] - prev[q + c]) * t
-  }
+function sheet() {
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.ceil(Layout.WORLD_W / BAKE_DOWN)
+  canvas.height = Math.ceil(Layout.WORLD_H / BAKE_DOWN)
+  return canvas
 }
 //
-// The soil over the whole world, with its stones laid in it, as the
-// platforms have them.
+// One back wall on a canvas of its own (see LAYERS): the rock over the
+// whole world, its openings cut out, rock grown back into them, its face
+// broken into planes, its tops lit and its undersides shaded.
 //
-function paintSoil(ctx) {
-  const rng = createSeededRandom(STONE_SEED)
-  ctx.fillStyle = Earth.soilPattern(ctx)
+function paintWall(layer) {
+  const wall = sheet()
+  const ctx = wall.getContext('2d')
+  const rng = createSeededRandom(layer.seed)
+  const openings = layer.rows.flatMap(row => openingsAlong(rng, row))
+  ctx.scale(1 / BAKE_DOWN, 1 / BAKE_DOWN)
+  ctx.fillStyle = layer.color
   ctx.fillRect(0, 0, Layout.WORLD_W, Layout.WORLD_H)
-  Earth.scatter(rng, { x1: 0, y1: 0, w: Layout.WORLD_W, h: Layout.WORLD_H }, Atlas.GROUND_ROCKS, STONE_SIZES, STONE_CLOSEST, () => true)
-    .forEach(stone => Earth.embedStone(ctx, rng, stone))
+  ctx.globalCompositeOperation = 'destination-out'
+  openings.forEach(opening => fillShape(ctx, opening.points))
+  ctx.globalCompositeOperation = 'source-over'
+  ctx.fillStyle = layer.color
+  openings.forEach(opening => growRock(ctx, rng, opening, openings, layer))
+  ctx.globalCompositeOperation = 'source-atop'
+  layer.planes && paintPlanes(ctx, rng, layer.planes)
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  layer.lip && paintEdge(ctx, wall, COLORS.lit, LIP_W, layer.lip)
+  layer.under && paintEdge(ctx, wall, COLORS.shade, -UNDER_W, layer.under)
+  return wall
 }
 //
-// Which painted pixels lie in the soil (1), read at each one's middle.
+// The openings of one row, one after another along it.
 //
-function solidMask(w, h) {
-  const solid = new Uint8Array(w * h)
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) solid[y * w + x] = Surface.isSoil((x + HALF) * BAKE_DOWN, (y + HALF) * BAKE_DOWN) ? 1 : 0
+function openingsAlong(rng, row) {
+  const openings = []
+  for (let x = row.x1; x < row.x2;) {
+    const step = within(rng, STEP)
+    const x0 = x + step * HALF
+    const y0 = row.y + (rng() * 2 - 1) * WANDER
+    const rx = step * within(rng, HALF_W)
+    const ry = within(rng, row.half)
+    openings.push({ x: x0, y: y0, rx, points: brokenRing(rng, x0, y0, rx, ry) })
+    x += step
   }
-  return solid
+  return openings
 }
 //
-// A copy of the soil mask without its islands: each 4-connected lump of
-// soil under ISLAND_MAX world px² cleared.
+// A ring of a few uneven corners round a point, every side broken again.
 //
-function withoutIslands(solid, w, h) {
-  const big = Uint8Array.from(solid)
-  const seen = new Uint8Array(w * h)
-  const stack = new Int32Array(w * h)
-  const most = ISLAND_MAX / (BAKE_DOWN * BAKE_DOWN)
-  for (let start = 0; start < solid.length; start++) {
-    if (!solid[start] || seen[start]) continue
-    const lump = floodLump(solid, seen, stack, start, w, h)
-    if (lump > most) continue
-    for (let i = 0; i < lump; i++) big[stack[i]] = 0
+function brokenRing(rng, x, y, rx, ry) {
+  const count = CORNERS[0] + Math.floor(rng() * CORNERS[1])
+  const corners = []
+  for (let i = 0; i < count; i++) {
+    const a = (i + rng() * HALF) / count * TAU
+    const reach = within(rng, CORNER_REACH)
+    const sin = Math.sin(a)
+    corners.push([x + Math.cos(a) * rx * reach, y + sin * ry * reach * (sin > 0 ? FLOOR_FLAT : 1)])
   }
-  return big
+  return jagged(rng, corners)
 }
 //
-// The 4-connected lump of soil from `start`: marked seen, its pixels left
-// at the start of `stack`; how many.
+// A closed outline with every side broken in two, JAG_LEVELS times over.
 //
-function floodLump(solid, seen, stack, start, w, h) {
-  let size = 0
-  let head = 0
-  stack[size++] = start
-  seen[start] = 1
-  while (head < size) {
-    const i = stack[head++]
-    const x = i % w
-    const near = [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i >= w ? i - w : -1, i < w * (h - 1) ? i + w : -1]
-    for (let n = 0; n < near.length; n++) {
-      const j = near[n]
-      if (j < 0 || !solid[j] || seen[j]) continue
-      seen[j] = 1
-      stack[size++] = j
-    }
+function jagged(rng, points) {
+  let line = points
+  for (let level = 0; level < JAG_LEVELS; level++) {
+    line = line.flatMap(([x, y], i) => {
+      const [nx, ny] = line[(i + 1) % line.length]
+      const push = (rng() - HALF) * JAG
+      return [[x, y], [(x + nx) * HALF - (ny - y) * push, (y + ny) * HALF + (nx - x) * push]]
+    })
   }
-  return size
+  return line
 }
 //
-// How far (painted px) each pixel lies from the nearest one whose mask is
-// `target` (0 on those): two passes over the grid, a step across or down
-// 1, a diagonal one √2.
+// Rock grown back into an opening: a stalactite from its roof, a
+// stalagmite from its floor, a pillar from the one to the other — each by
+// its chance, standing in the room as all the openings together leave it
+// there (so none hangs in the air).
 //
-function distanceField(mask, w, h, target) {
-  const d = new Float32Array(w * h)
-  for (let i = 0; i < d.length; i++) d[i] = mask[i] === target ? 0 : FAR
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const i = y * w + x
-      if (d[i] === 0) continue
-      let v = d[i]
-      x > 0 && (v = Math.min(v, d[i - 1] + 1))
-      y > 0 && (v = Math.min(v, d[i - w] + 1))
-      x > 0 && y > 0 && (v = Math.min(v, d[i - w - 1] + Math.SQRT2))
-      x < w - 1 && y > 0 && (v = Math.min(v, d[i - w + 1] + Math.SQRT2))
-      d[i] = v
-    }
-  }
-  for (let y = h - 1; y >= 0; y--) {
-    for (let x = w - 1; x >= 0; x--) {
-      const i = y * w + x
-      if (d[i] === 0) continue
-      let v = d[i]
-      x < w - 1 && (v = Math.min(v, d[i + 1] + 1))
-      y < h - 1 && (v = Math.min(v, d[i + w] + 1))
-      x < w - 1 && y < h - 1 && (v = Math.min(v, d[i + w + 1] + Math.SQRT2))
-      x > 0 && y < h - 1 && (v = Math.min(v, d[i + w - 1] + Math.SQRT2))
-      d[i] = v
-    }
-  }
-  return d
+function growRock(ctx, rng, opening, openings, layer) {
+  rng() < layer.stalactite && growTooth(ctx, rng, opening, openings, layer.teeth, STALACTITE, 1)
+  rng() < layer.stalagmite && growTooth(ctx, rng, opening, openings, layer.teeth, STALAGMITE, -1)
+  rng() < layer.pillar && growPillar(ctx, rng, opening, openings, layer.teeth)
 }
 //
-// A layer's edge's wander: a grid (every NOISE_STEP painted px, one cell
-// spare past each edge) of NOISE_WAVES, each turned and shifted at
-// random.
+// One tooth of rock: `way` 1 hangs from the roof, -1 rises from the floor.
 //
-function noiseGrid(rng, w, h) {
-  const gw = Math.ceil(w / NOISE_STEP) + 2
-  const gh = Math.ceil(h / NOISE_STEP) + 2
-  const waves = NOISE_WAVES.map(([len, share]) => {
-    const turn = rng() * TAU
-    const k = TAU / len * BAKE_DOWN * NOISE_STEP
-    return { kx: Math.cos(turn) * k, ky: Math.sin(turn) * k, share, at: rng() * TAU }
+function growTooth(ctx, rng, opening, openings, size, shape, way) {
+  const x = opening.x + (rng() * 2 - 1) * opening.rx * HALF
+  const room = roomAt(openings, x, opening.y)
+  if (!room) return
+  const root = way > 0 ? room.top : room.bottom
+  const len = Math.min(within(rng, shape.len) * size, (room.bottom - room.top) * TOOTH_MOST)
+  const half = within(rng, shape.half) * size
+  const tooth = { x, root, len: way * len, half, lean: (rng() * 2 - 1) * half * TOOTH_LEAN }
+  const near = toothSide(rng, tooth, -1)
+  const far = toothSide(rng, tooth, 1).reverse()
+  fillShape(ctx, [[x - half, root - way * TOOTH_ROOT], ...near, [x + tooth.lean, root + tooth.len], ...far, [x + half, root - way * TOOTH_ROOT]])
+}
+//
+// One side of a tooth (dir -1 the left, 1 the right), from its root to
+// its tip.
+//
+function toothSide(rng, tooth, dir) {
+  return TOOTH_SHAPE.map(([down, wide]) => {
+    const shake = 1 + (rng() * 2 - 1) * TOOTH_SHAKE
+    return [tooth.x + tooth.lean * down + dir * tooth.half * wide * shake, tooth.root + tooth.len * down * shake]
   })
-  const grid = new Float32Array(gw * gh)
-  for (let gy = 0; gy < gh; gy++) {
-    for (let gx = 0; gx < gw; gx++) grid[gy * gw + gx] = waves.reduce((sum, wave) => sum + wave.share * Math.sin(wave.kx * gx + wave.ky * gy + wave.at), 0)
+}
+//
+// A column of rock from the roof down to the floor, pinched at its waist.
+//
+function growPillar(ctx, rng, opening, openings, size) {
+  const x = opening.x + (rng() * 2 - 1) * opening.rx * HALF
+  const room = roomAt(openings, x, opening.y)
+  if (!room || room.bottom - room.top > PILLAR_ROOM) return
+  const half = within(rng, PILLAR_HALF) * size
+  const top = room.top - TOOTH_ROOT
+  const bottom = room.bottom + TOOTH_ROOT
+  const waist = top + (bottom - top) * (HALF + (rng() - HALF) * HALF)
+  const pinch = half * PILLAR_WAIST
+  fillShape(ctx, jagged(rng, [[x - half, top], [x + half, top], [x + pinch, waist], [x + half, bottom], [x - half, bottom], [x - pinch, waist]]))
+}
+//
+// The room on the upright line at `x` through height `y`: the openings'
+// spans there joined, the one holding `y` (none: rock stands there).
+//
+function roomAt(openings, x, y) {
+  const spans = openings.map(opening => spanAt(opening.points, x)).filter(Boolean).sort((a, b) => a.top - b.top)
+  const joined = []
+  spans.forEach(span => {
+    const last = joined[joined.length - 1]
+    if (last && span.top <= last.bottom) last.bottom = Math.max(last.bottom, span.bottom)
+    else joined.push(span)
+  })
+  return joined.find(span => y >= span.top && y <= span.bottom)
+}
+//
+// A ring's highest and lowest crossing of the upright line at `x`.
+//
+function spanAt(points, x) {
+  let top = Infinity
+  let bottom = -Infinity
+  points.forEach(([x1, y1], i) => {
+    const [x2, y2] = points[(i + 1) % points.length]
+    if ((x1 <= x) === (x2 <= x)) return
+    const y = y1 + (y2 - y1) * (x - x1) / (x2 - x1)
+    top = Math.min(top, y)
+    bottom = Math.max(bottom, y)
+  })
+  return top < bottom ? { top, bottom } : null
+}
+//
+// Broad planes over a wall's face, lit or dimmer: rock broken in large
+// facets (painted only onto the rock: the context draws atop it).
+//
+function paintPlanes(ctx, rng, strength) {
+  const count = Math.round(Layout.WORLD_W * Layout.WORLD_H / PLANE_AREA)
+  ctx.globalAlpha = strength
+  for (let i = 0; i < count; i++) {
+    const x = rng() * Layout.WORLD_W
+    const y = rng() * Layout.WORLD_H
+    const size = within(rng, PLANE)
+    const turn = rng() * TAU
+    ctx.fillStyle = rng() < HALF ? COLORS.lit : COLORS.far
+    fillShape(ctx, Array.from({ length: PLANE_CORNERS }, (_, n) => {
+      const a = turn + (n + rng() * HALF) / PLANE_CORNERS * TAU
+      const reach = size * HALF * within(rng, CORNER_REACH)
+      return [x + Math.cos(a) * reach, y + Math.sin(a) * reach * PLANE_FLAT]
+    }))
   }
-  return { grid, gw }
+  ctx.globalAlpha = 1
 }
 //
-// The wander at a painted pixel, between its grid's points.
+// A wall's edge picked out in `color`: what of the wall is left when it is
+// cut by itself moved `dy` px (down: its tops; up, `dy` under 0: its
+// undersides), laid back onto it.
 //
-function noiseAt(noise, x, y) {
-  const fx = x / NOISE_STEP
-  const fy = y / NOISE_STEP
-  const ix = Math.floor(fx)
-  const iy = Math.floor(fy)
-  const u = fx - ix
-  const v = fy - iy
-  const g = noise.grid
-  const i = iy * noise.gw + ix
-  return (g[i] * (1 - u) + g[i + 1] * u) * (1 - v) + (g[i + noise.gw] * (1 - u) + g[i + noise.gw + 1] * u) * v
+function paintEdge(ctx, wall, color, dy, alpha) {
+  const edge = sheet()
+  const ectx = edge.getContext('2d')
+  ectx.drawImage(wall, 0, 0)
+  ectx.globalCompositeOperation = 'destination-out'
+  ectx.drawImage(wall, 0, dy)
+  ectx.globalCompositeOperation = 'source-in'
+  ectx.fillStyle = color
+  ectx.fillRect(0, 0, edge.width, edge.height)
+  ctx.globalCompositeOperation = 'source-atop'
+  ctx.globalAlpha = alpha
+  ctx.drawImage(edge, 0, 0)
+  ctx.globalAlpha = 1
+  edge.width = 0
 }
 //
-// Every pixel graded by its layer (see the header): the soil darkened to
-// its layer's brightness (its edges smooth, lit or shadowed) and pulled
-// toward the cool colour. In the soil: the nearest layer's, fading back
-// to INNER deeper in. Its depth kept (`depth`, see DEPTH_SCALE): how
-// many layers' edges it lies past, eased as they are.
+// A wall's soft shadow on what is painted behind it: its shape in the
+// shade's colour, blurred and dropped on a canvas SHADOW_DOWN times
+// smaller than the picture (a shadow has nothing fine to lose, and a
+// browser without canvas filters blurs it pixel by pixel), laid back over
+// it.
 //
-function grade(px, depth, out, into, noises, w, h) {
-  const cool = parseHex(COLORS.cool)
-  const steps = BANDS.map((band, i) => ({ reach: band.reach, level: band.level - (BANDS[i + 1] ?? DEEP).level, cool: band.cool - (BANDS[i + 1] ?? DEEP).cool }))
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const p = y * w + x
-      const d = out[p] * BAKE_DOWN
-      const deep = Math.min(1, into[p] * BAKE_DOWN / INNER_FADE)
-      let level = BANDS[0].level + (INNER.level - BANDS[0].level) * deep
-      let chill = BANDS[0].cool + (INNER.cool - BANDS[0].cool) * deep
-      if (d > 0) {
-        const up = upward(out, p, x, y, w, h)
-        let lip = 0
-        let shadow = 0
-        let past = steps.length
-        level = DEEP.level
-        chill = DEEP.cool
-        for (let i = 0; i < steps.length; i++) {
-          const e = steps[i].reach * (1 + WOBBLE * noiseAt(noises[i], x, y)) - d
-          const t = Math.max(0, Math.min(1, e / AA + HALF))
-          level += t * steps[i].level
-          chill += t * steps[i].cool
-          past -= t
-          e >= 0 && e < LIP_W && (lip = Math.max(lip, 1 - e / LIP_W))
-          e < 0 && e > -SHADOW_W && (shadow = Math.max(shadow, 1 + e / SHADOW_W))
-        }
-        level *= (1 + LIP_GAIN * lip * up) * (1 - SHADOW_DARK * shadow * (1 - HALF * up))
-        depth[p] = Math.round(past * DEPTH_SCALE)
-      }
-      const q = p * RGBA
-      for (let c = 0; c < RGB; c++) px[q + c] = px[q + c] * level * (1 - chill) + cool[c] * chill
-    }
-  }
+function castShadow(ctx, wall) {
+  const w = Math.ceil(wall.width / SHADOW_DOWN)
+  const h = Math.ceil(wall.height / SHADOW_DOWN)
+  const shape = document.createElement('canvas')
+  shape.width = w
+  shape.height = h
+  const sctx = shape.getContext('2d')
+  sctx.drawImage(wall, 0, 0, w, h)
+  sctx.globalCompositeOperation = 'source-in'
+  sctx.fillStyle = COLORS.shade
+  sctx.fillRect(0, 0, w, h)
+  const shadow = document.createElement('canvas')
+  shadow.width = w
+  shadow.height = h
+  drawFiltered(shadow.getContext('2d'), { blur: SHADOW_BLUR / SHADOW_DOWN }, shape, 0, SHADOW_DROP / SHADOW_DOWN)
+  ctx.globalAlpha = SHADOW_ALPHA
+  ctx.drawImage(shadow, 0, 0, wall.width, wall.height)
+  ctx.globalAlpha = 1
+  shape.width = 0
+  shadow.width = 0
 }
 //
-// How much a pixel's way out from the soil points up (0 … 1): a layer's
-// edge there faces up.
+// A closed outline filled.
 //
-function upward(out, p, x, y, w, h) {
-  if (x < 1 || y < 1 || x >= w - 1 || y >= h - 1) return 0
-  const gx = out[p + 1] - out[p - 1]
-  const gy = out[p - w] - out[p + w]
-  const len = Math.hypot(gx, gy)
-  return len > 0 ? Math.max(0, gy / len) : 0
+function fillShape(ctx, points) {
+  ctx.beginPath()
+  points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))
+  ctx.closePath()
+  ctx.fill()
+}
+//
+// A value picked in a [least, range] pair.
+//
+function within(rng, [least, range]) {
+  return least + rng() * range
 }

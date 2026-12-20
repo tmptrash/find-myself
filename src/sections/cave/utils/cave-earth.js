@@ -81,34 +81,18 @@ const CRACK_ROCK = 0.5
 const SEED_RANGE = 1e9
 const HEX_PAIR = 2
 //
-// A laid stone: pulled toward the shade (it sits in the dark earth), on a
-// contact shadow (its size and place as shares of the stone, opacity),
-// with its joint — width as a share of the stone's, its pivot (share of
-// its height down from its top), opacity:
-// - in the soil, over its foot at `up` (share of the stone's height up
-//   from its foot): a ground stone lies in an arc turned upside down (its
-//   tips hugging the stone's sides), a stone of stones.png on a long bed
-//   (its middle).
-//
-// A stone resting on a walkable top lies sunk in it, no joint, no heap
-// round it: what of it sinks under the soil's top is cut away
-// (GROUND_CUT_DY px under it), so it comes up out of the ground instead of
-// hanging in front of the soil under it; the cut line is read every
-// CUT_STEP px across REST_CUT_REACH of its width. What it takes of the top
-// (restSpread: what else keeps clear of it) is REST_JOINT_SPREAD times as
-// wide as an embedded stone's joint.
+// A stone resting on a walkable top lies sunk in it, pulled toward the
+// shade, no joint, no heap round it: what of it sinks under the soil's top
+// is cut away (GROUND_CUT_DY px under it), so it comes up out of the
+// ground instead of hanging in front of the soil under it; the cut line is
+// read every CUT_STEP px across REST_CUT_REACH of its width. What it takes
+// of the top (restSpread: what else keeps clear of it) is
+// REST_JOINT_SPREAD times a joint's width (JOINT_W_MIN, JOINT_W_RANGE:
+// shares of the stone's).
 //
 const STONE_SHADE = 0.3
-const SHADOW_W = 0.65
-const SHADOW_H = 0.32
-const SHADOW_UP = 0.3
-const SHADOW_ALPHA = 0.55
 const JOINT_W_MIN = 1.1
 const JOINT_W_RANGE = 0.35
-const JOINT_ALPHA = 0.95
-const JOINT_KIND = { ARC: 'arc', BED: 'bed' }
-const JOINT_PIVOT = { [JOINT_KIND.ARC]: 0, [JOINT_KIND.BED]: 0.5 }
-const JOINT_UP = { [JOINT_KIND.ARC]: 0.6, [JOINT_KIND.BED]: 0.2 }
 const REST_JOINT_SPREAD = 1.4
 const GROUND_CUT_DY = 2
 const CUT_STEP = 2
@@ -196,16 +180,8 @@ const SLOPE_FADE = 0.12
 const SLOPE_KEEP = 0.58
 const SLOPE_GONE = 0.8
 //
-// A scattered stone's footprint radius (share of its smaller side), its
-// turn either way; the deeper stones are laid denser (Strata.depthDensity),
-// each extra try of a spot at a depth within COPY_SPREAD px of its Y; a
-// layer reaches LAYER_PAD past the body.
+// How far a layer reaches past its body.
 //
-const RADIUS_SHARE = 0.46
-const TURN = 0.28
-const COPY_SPREAD = 80
-const GRID_CELL = 48
-const GRID_REACH = 3
 const LAYER_PAD = 60
 //
 // Shade over a mass, so it stays behind the platforms: an even pull toward
@@ -343,24 +319,6 @@ export function massLayerOf(body, opts) {
 }
 
 /**
- * Lays a stone into the soil: its contact shadow, the stone (pulled
- * toward the shade), an upside-down arc (ground stones) or a long bed
- * (stones.png) over its foot.
- * @param {CanvasRenderingContext2D} ctx - Target context
- * @param {function(): number} rng - Seeded random
- * @param {{name: string, x: number, y: number, h: number, flip: boolean, angle: number}} stone - Centred on its point
- */
-export function embedStone(ctx, rng, stone) {
-  const w = Atlas.widthAt(stone.name, stone.h)
-  const foot = stone.y + stone.h / 2
-  const ground = Atlas.GROUND_ROCKS.includes(stone.name)
-  paintShadow(ctx, stone.x, foot - stone.h * SHADOW_UP, w * SHADOW_W, stone.h * SHADOW_H)
-  Atlas.drawPiece(ctx, stone.name, stone.x, foot, stone.h, { flip: stone.flip, angle: stone.angle, shade: COLORS.shade, shadeAmount: STONE_SHADE })
-  const kind = ground ? JOINT_KIND.ARC : JOINT_KIND.BED
-  drawJoint(ctx, rng, stone.x, w, kind, foot - stone.h * JOINT_UP[kind])
-}
-
-/**
  * How wide a resting stone's joints spread (the widest of them).
  * @param {number} w - The stone's drawn width
  * @returns {number}
@@ -382,49 +340,6 @@ export function restStone(ctx, stone, groundAt) {
   clipAboveGround(ctx, stone.x - w * REST_CUT_REACH, stone.x + w * REST_CUT_REACH, stone.foot - stone.h * REST_CUT_REACH, groundAt)
   Atlas.drawPiece(ctx, stone.name, stone.x, stone.foot, stone.h, { flip: stone.flip, angle: stone.angle, shade: COLORS.shade, shadeAmount: STONE_SHADE })
   ctx.restore()
-}
-
-/**
- * A repeating fill of the soil block (in the soil's own scale).
- * @param {CanvasRenderingContext2D} ctx - Target context
- * @returns {CanvasPattern}
- */
-export function soilPattern(ctx) {
-  return ctx.createPattern(soilTile(), 'repeat')
-}
-
-/**
- * Stones of mixed sizes scattered at random over a box (big ones first,
- * then smaller ones into the gaps), each at a height in its class but
- * never bigger than on its sheet, turned and maybe mirrored; sorted top
- * to bottom.
- * @param {function(): number} rng - Seeded random
- * @param {{x1: number, y1: number, w: number, h: number}} box - Area
- * @param {Array<string>} names - Stone pieces to pick from
- * @param {Array<{hMin: number, hRange: number, density: number}>} sizes - Size classes (height in px, tries per 100×100 px), big to small
- * @param {number} closest - How close two may come (share of their summed radii)
- * @param {function(number, number, number): boolean} inside - Whether a stone at (x, y) with radius r may stay
- * @returns {Array<{name: string, x: number, y: number, h: number, flip: boolean, angle: number}>}
- */
-export function scatter(rng, box, names, sizes, closest, inside) {
-  const grid = new Map()
-  const stones = []
-  sizes.forEach(size => {
-    const tries = Math.round(box.w * box.h / AREA_UNIT * size.density)
-    for (let i = 0; i < tries; i++) {
-      const y = box.y1 + rng() * box.h
-      for (let copy = Strata.depthCopies(rng, y); copy > 0; copy--) {
-        const name = names[Math.floor(rng() * names.length)]
-        const h = Math.min(Atlas.naturalHeight(name), size.hMin + rng() * size.hRange)
-        const stone = { name, h, x: box.x1 + rng() * box.w, y: copy > 1 ? y + (rng() - HALF) * COPY_SPREAD : y, flip: rng() < 0.5, angle: (rng() * 2 - 1) * TURN }
-        stone.r = Math.min(h, Atlas.widthAt(name, h)) * RADIUS_SHARE
-        if (!inside(stone.x, stone.y, stone.r) || crowds(grid, stone, closest)) continue
-        addToGrid(grid, stone)
-        stones.push(stone)
-      }
-    }
-  })
-  return stones.sort((p, q) => p.y - q.y)
 }
 
 /**
@@ -787,43 +702,6 @@ function cutFront(ctx, item) {
   ctx.restore()
 }
 //
-// A soft dark ellipse (a stone's contact shadow).
-//
-function paintShadow(ctx, x, y, rx, ry) {
-  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1)
-  g.addColorStop(0, hexAlpha(COLORS.shade, SHADOW_ALPHA))
-  g.addColorStop(1, hexAlpha(COLORS.shade, 0))
-  ctx.save()
-  ctx.translate(x, y)
-  ctx.scale(rx, ry)
-  ctx.fillStyle = g
-  ctx.beginPath()
-  ctx.arc(0, 0, 1, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.restore()
-}
-//
-// A joint of a kind for a stone `w` px wide at x, its pivot on y.
-//
-function drawJoint(ctx, rng, x, w, kind, y) {
-  const names = jointNames(kind)
-  const joint = names[Math.floor(rng() * names.length)]
-  const src = Atlas.piece(joint)
-  Atlas.drawSlice(ctx, joint, {
-    u: 0,
-    w: src.width,
-    flip: rng() < 0.5,
-    flipY: kind === JOINT_KIND.ARC,
-    scale: w * (JOINT_W_MIN + rng() * JOINT_W_RANGE) / src.width,
-    angle: 0,
-    px: src.width / 2,
-    py: src.height * JOINT_PIVOT[kind],
-    x,
-    y,
-    alpha: JOINT_ALPHA
-  })
-}
-//
 // Clips drawing to what lies over the soil's top (GROUND_CUT_DY px under
 // it) between x1 and x2, up to `top`.
 //
@@ -834,12 +712,6 @@ function clipAboveGround(ctx, x1, x2, top, groundAt) {
   for (let x = x2; x >= x1; x -= CUT_STEP) ctx.lineTo(x, groundAt(x) + GROUND_CUT_DY)
   ctx.closePath()
   ctx.clip()
-}
-//
-// The joints of a kind for a ground stone or a stone of stones.png.
-//
-function jointNames(kind) {
-  return kind === JOINT_KIND.ARC ? Atlas.GROUND_ARCS : Atlas.JOINT_BEDS
 }
 //
 // Edge pieces along a chain line, evenly spaced from end to end (none
@@ -1248,22 +1120,6 @@ function hexAlpha(hex, alpha) {
 //
 function fitsInside(poly, x, y, r) {
   return insidePoly(poly, x, y) && insidePoly(poly, x - r, y) && insidePoly(poly, x + r, y) && insidePoly(poly, x, y - r) && insidePoly(poly, x, y + r)
-}
-function crowds(grid, stone, closest) {
-  const cx = Math.floor(stone.x / GRID_CELL)
-  const cy = Math.floor(stone.y / GRID_CELL)
-  for (let gx = cx - GRID_REACH; gx <= cx + GRID_REACH; gx++) {
-    for (let gy = cy - GRID_REACH; gy <= cy + GRID_REACH; gy++) {
-      const cell = grid.get(`${gx},${gy}`)
-      if (cell && cell.some(o => Math.hypot(o.x - stone.x, o.y - stone.y) < (o.r + stone.r) * closest)) return true
-    }
-  }
-  return false
-}
-function addToGrid(grid, stone) {
-  const key = `${Math.floor(stone.x / GRID_CELL)},${Math.floor(stone.y / GRID_CELL)}`
-  grid.has(key) || grid.set(key, [])
-  grid.get(key).push(stone)
 }
 //
 // Shade over everything painted in the layer, deepening toward its

@@ -18,8 +18,9 @@ import { get, normalizeSceneName } from './progress.js'
 // (setLoaderScene); for any other scene (ready, menu) the one played last
 // (the saved lesson), the forest before any was. The big eye's picture is
 // cut by whoever draws it: the page from the HUD eye's sheet (eye-hud.js),
-// the worker from the picture itself (loadCenterEye). index.html holds the
-// same picture at 0 % for the first paint, before any code is in.
+// the worker from the picture itself (loadCenterEye); till the canvas shown
+// has it, a still of it stands in the middle (updateStill). index.html holds
+// the same picture at 0 % for the first paint, before any code is in.
 //
 // The eye is drawn on a canvas by its stage (loader-stage.js: the eye, how
 // far its stalk has grown). Where the browser can, it is drawn off the
@@ -112,6 +113,12 @@ let worker = null
 let workerSynced = false
 let workerOn = false
 let workerFailed = false
+//
+// The big eye's still (see updateStill) and the styles whose picture the
+// worker has cut and drawn.
+//
+let still = null
+const workerPictured = new Set()
 //
 // Following the pictures loading (followLoads): the bar is set from their
 // share in (load-progress.js) every FOLLOW_EVERY_MS.
@@ -556,6 +563,9 @@ function buildEyeHolder() {
   holder.id = LOADER_EYE_ID
   holder.dataset.revision = String(LOADER_EYE_REVISION)
   holder.dataset.style = loaderStyle
+  still = document.createElement('div')
+  still.className = `loader-still ${loaderStyle}`
+  holder.appendChild(still)
   Object.assign(holder.style, {
     position: 'relative',
     width: `min(${view.w * view.zoom}px, ${LOADER_MAX_VMIN}vmin)`,
@@ -574,6 +584,7 @@ function buildEyeHolder() {
     })
     holder.appendChild(canvas)
   }
+  updateStill()
   eyeSize = null
   return holder
 }
@@ -614,6 +625,7 @@ function buildCanvases() {
 function onWorkerMessage(event) {
   event.data.ready && syncWorker()
   event.data.drawn && takeOver()
+  event.data.pictured && takeWorkerPicture(event.data.pictured)
   event.data.grown && resolveFinishWaiters()
 }
 //
@@ -639,6 +651,20 @@ function takeCenterEye(style, sheet) {
   if (!sheet) return
   Stage.setPicture(stage, style, sheet)
   isLoaderVisible() && drawLoaderEye(0)
+  updateStill()
+}
+function takeWorkerPicture(style) {
+  workerPictured.add(style)
+  updateStill()
+}
+//
+// The still of the level's big eye (index.html's .loader-still) stands in the
+// middle till the canvas shown has that eye's picture: a loader's level is
+// known from its first frame, however slow the picture comes in.
+//
+function updateStill() {
+  if (!still) return
+  still.hidden = workerOn ? workerPictured.has(stage.style) : Boolean(stage.pictures[stage.style])
 }
 //
 // The worker's own cut of it (it asks only once per style: see
@@ -661,6 +687,7 @@ function takeOver() {
   mainCanvas.style.display = 'none'
   centerCanvas.style.display = 'none'
   mainCanvas.classList.remove(STALL_SWAY_CLASS)
+  updateStill()
 }
 //
 // The worker failed (its code did not come, it threw): gone for good, the
@@ -678,6 +705,7 @@ function dropWorker() {
   mainCanvas.style.display = 'block'
   centerCanvas.style.display = 'block'
   stage.shown = Math.max(stage.shown, Math.min(stage.reported, FULL))
+  updateStill()
   isLoaderVisible() && startLoaderBarAnimation()
 }
 //

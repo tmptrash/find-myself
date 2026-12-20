@@ -2,6 +2,7 @@ import { defineConfig } from "vite";
 import * as PruneDistAssets from "./scripts/prune-dist-assets.js";
 import * as BakeKey from "./scripts/bake-key.js";
 import * as BuildKey from "./scripts/build-key.js";
+import * as LoaderStills from "./scripts/loader-stills.js";
 
 const kaplayCongrats = () => {
     return {
@@ -75,6 +76,10 @@ export default defineConfig({
         // the compact pictures — a change to them throws the kept bakes away.
         //
         BakeKey.create(),
+        //
+        // The loader's stills of its big eye, into index.html (first paint).
+        //
+        LoaderStills.create(),
         //
         // The build's version (virtual:build-key): in the query of every
         // file the game loads, so a new version is never taken from a

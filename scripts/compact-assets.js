@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { dirname, basename, extname, join } from 'node:path'
 import { brotliCompressSync, constants as zlib } from 'node:zlib'
 import puppeteer from 'puppeteer'
+import { LOADER_STILLS } from './loader-stills.js'
 //
 // Makes the compact copies of the game's assets (npm run compact): the
 // originals stay as they are in assets/; beside each one's folder a
@@ -34,6 +35,10 @@ import puppeteer from 'puppeteer'
 // length, start and loudness. The short ones (steps, taps, the swamp's
 // squelch) stay MP3: a few KB each, an AAC of them is no smaller.
 //
+// The loader's stills (loader-stills.js) are its big eye alone, open, drawn
+// by the loader's own code (the page reads the modules from disk) on its
+// picture STILL_SCALE px a unit, see-through round it.
+//
 // Named on the command line (`npm run compact -- cave0/x.png …`), only
 // those pictures are made again (ONLY), the rest's entries in MANIFEST
 // kept as they are; no sounds, no fonts then.
@@ -53,6 +58,14 @@ const PAD = 4
 const NEAR_LOSSLESS = 1
 const LOSSY = 0.9
 const HALVE = 2
+const STILL_SCALE = 1.5
+const STILL_QUALITY = 0.8
+//
+// The page the stills are drawn on: an address nothing serves, every
+// request for it answered from the project's files (serveSource).
+//
+const SOURCE_ORIGIN = 'http://stills.invalid/'
+const SOURCE_DIR = 'src/'
 const CHECKER = { spread: 18, light: 170 }
 const KB = 1024
 const KB_RATE = 1000
@@ -180,6 +193,8 @@ for (const pic of PICTURES) {
   manifest[url] = { w: made.w, h: made.h, x: made.box.x, y: made.box.y, cw: made.box.w, ch: made.box.h }
   tally(pic.src, save(url, Buffer.from(made.data, 'base64')), `${made.ow}x${made.oh}`)
 }
+const stills = LOADER_STILLS.filter(still => !ONLY.length || ONLY.includes(still.src))
+stills.length && await makeStills(stills)
 await browser.close()
 writeFileSync(MANIFEST, manifestModule(manifest))
 if (!ONLY.length) {
@@ -188,6 +203,49 @@ if (!ONLY.length) {
   save(FONT_CSS.out, Buffer.from(readFileSync(join(ASSETS, FONT_CSS.src), 'utf8').replace(FONT_CSS_URL, `url('./$1${FONT_EXT}') format('woff2')`)))
 }
 process.stdout.write(`all ${Math.round(before / KB)}K -> ${Math.round(after / KB)}K\n`)
+//
+// The loader's stills (see the header), each from its original picture.
+//
+async function makeStills(list) {
+  const source = await browser.newPage()
+  await source.setRequestInterception(true)
+  source.on('request', serveSource)
+  await source.goto(SOURCE_ORIGIN)
+  for (const still of list) {
+    const job = { style: still.style, dataUrl: `data:image/png;base64,${readFileSync(join(ASSETS, still.src)).toString('base64')}`, scale: STILL_SCALE, quality: STILL_QUALITY }
+    const data = await source.evaluate(drawStill, job)
+    process.stdout.write(`${still.url.padEnd(34)} ${String(Math.round(save(still.url, Buffer.from(data, 'base64')) / KB)).padStart(5)}K\n`)
+  }
+}
+//
+// The stills' page: itself empty, its modules the project's own files.
+//
+function serveSource(request) {
+  const url = new URL(request.url())
+  if (url.protocol === 'data:') return request.continue()
+  const path = url.pathname.slice(1)
+  if (path.startsWith(SOURCE_DIR)) return request.respond({ contentType: 'text/javascript', body: readFileSync(path) })
+  request.respond({ contentType: 'text/html', body: '<!doctype html>' })
+}
+//
+// In the page: one still — the loader's stage at 0 % with the eye's picture,
+// its big eye drawn on a canvas of its own, the padding cut off.
+//
+async function drawStill(job) {
+  const Stage = await import('/src/utils/loader-stage.js')
+  const { cutSheet } = await import('/src/utils/eye-sheet.js')
+  const newCanvas = (width, height) => Object.assign(document.createElement('canvas'), { width, height })
+  const img = await createImageBitmap(await (await fetch(job.dataUrl)).blob())
+  const stage = Stage.create(job.style)
+  Stage.setPicture(stage, job.style, cutSheet(img, newCanvas))
+  const size = Stage.sizeOf(job.scale)
+  const eye = newCanvas(size.width, size.height)
+  Stage.onDraw(stage, newCanvas(size.width, size.height).getContext('2d'), job.scale, 0, eye.getContext('2d'))
+  const pad = Stage.PAD * job.scale
+  const still = newCanvas(size.width - pad * 2, size.height - pad * 2)
+  still.getContext('2d').drawImage(eye, -pad, -pad)
+  return still.toDataURL('image/webp', job.quality).split(',')[1]
+}
 //
 // A compact copy written under assets/ (its folder made); its size.
 //

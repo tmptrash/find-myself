@@ -629,7 +629,7 @@ export function sceneReady(k) {
     //
     EyeHud.load(k, EyeHud.EYE_ART.FOREST, LIFE_HEIGHT)
     k.onSceneLeave(() => EyeHud.unload(k, EyeHud.EYE_ART.FOREST))
-    const readyEyeState = { blink: EyeHud.create(k), hero: null }
+    const readyEyeState = { blink: EyeHud.create(k), hero: null, leave: null }
     k.add([k.pos(0, 0), k.z(Z_ILLUSTRATION), { draw() { onDrawIllustration(k, readyEyeState) } }])
     //
     // Hint text — the keys on desktop, a tap anywhere on touch devices.
@@ -660,6 +660,7 @@ export function sceneReady(k) {
     // Both mouse motion and key presses count as player activity.
     //
     const heroLetterState = { lastMouseX: -1, lastMouseY: -1, mouseMoved: false, mouseStillTime: 0, keyPulse: false, heroGoneTime: 0, heroGoneExited: false, leave: { wanted: false, asked: false, ambient } }
+    readyEyeState.leave = heroLetterState.leave
     k.add([k.z(Z_LEAVE_SNAP), { draw() { snapOnLeave(k, heroLetterState.leave) } }])
     k.onKeyPress(() => { heroLetterState.keyPulse = true })
     let hintFlickerTime = HINT_FLICKER_DURATION
@@ -1102,9 +1103,13 @@ function onDrawTitle(spiderState, title) {
 }
 //
 // Draws the center illustration: the watching eye centred on the horizon,
-// its pupil on the hero.
+// its pupil on the hero. The one frame taken for the loader's backdrop
+// (snapOnLeave) goes without it: the loader stands its own eye in the
+// middle, and the two showed one over the other.
 //
 function onDrawIllustration(k, readyEyeState) {
+  const { leave } = readyEyeState
+  if (leave?.wanted && !leave.asked) return
   const target = resolveReadyEyeLookTarget(readyEyeState?.hero)
   EyeHud.onDraw(k, {
     art: EyeHud.EYE_ART.FOREST,

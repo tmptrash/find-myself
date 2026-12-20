@@ -49,30 +49,54 @@
   .loader-start-pupil {
     animation: loader-start-look 2.6s ease-in-out infinite;
   }
-  /* Only the eye of the level played last (the script after the loader) */
-  #loader-start .cave-eye,
-  #loader-start.cave .forest-eye {
+  /* Only the eye of the level played last (the script under these styles) */
+  :root:not(.cave-loader) #loader-start .cave-eye,
+  :root.cave-loader #loader-start .forest-eye {
     display: none;
   }
-  #loader-start.cave .cave-eye {
-    display: inline;
+  /*
+   * The still of a level's big eye, in the middle of its loader till the eye
+   * itself is drawn (boot-loader.js); the pictures come from
+   * scripts/loader-stills.js.
+   */
+  .loader-still {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: center / 100% 100% no-repeat;
   }
+  /* loader-stills */
 </style>
+<script>
+  // The saved level (or the one the page's link names) picks the start
+  // loader's eye, as boot-loader.js setLoaderScene does: here, ahead of the
+  // loader's markup, so the other level's eye is never painted
+  try {
+    const scene = new URLSearchParams(location.search).get('scene')
+    const level = /^lesson-/.test(scene) ? scene : JSON.parse(localStorage.getItem('rootward'))?.lastLesson
+    if (/^lesson-cave\./.test(level)) document.documentElement.classList.add('cave-loader')
+  } catch (_) {}
+</script>
 </head>
 <body>
   <!--
     The loader is on screen from the page's very first paint, before any of
     the game's code has come in (a slow network or CPU would otherwise show
-    a black screen): the loader as boot-loader.js draws it at 0 % — the
-    stalk-eye of the level played last at the top of its circle, the same
-    place, size and colours (CFG.visual.colors.loader, the cave's creature)
-    — so the real loader takes over without a jump (it rebuilds this panel:
-    showLoader). The stylesheets come after it, so they never hold its first
-    paint back.
+    a black screen): the loader as boot-loader.js draws it at 0 % — the big
+    eye of the level played last in the middle (its still) and its stalk-eye
+    at the top of the circle round it, the same place, size and colours
+    (CFG.visual.colors.loader, the cave's creature) — so the real loader takes
+    over without a jump (it rebuilds this panel: showLoader). The stylesheets
+    come after it, so they never hold its first paint back.
   -->
   <div id="loader" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 9999; font-family: 'JetBrains Mono', monospace;">
     <div style="display: flex; flex-direction: column; align-items: center; padding: 28px min(40px, 5vw); border-radius: 8px;">
-      <svg id="loader-start" viewBox="0 0 240 240" style="overflow: visible; width: min(324px, 80vmin); height: min(324px, 80vmin);">
+      <div id="loader-start" style="position: relative; width: min(324px, 80vmin); height: min(324px, 80vmin);">
+      <div class="loader-still forest forest-eye"></div>
+      <div class="loader-still cave cave-eye"></div>
+      <svg viewBox="0 0 240 240" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: visible;">
         <g class="forest-eye">
           <circle cx="132" cy="28" r="13.5" fill="#000000"/>
           <circle cx="132" cy="28" r="12" fill="#bda393"/>
@@ -93,17 +117,9 @@
         <path d="M-16.8 0L-14.7 -6.99L-12.6 -9.56L-10.5 -11.28L-8.4 -12.51L-6.3 -13.39L-4.2 -13.99L-2.1 -14.33L0 -14.45L2.1 -14.33L4.2 -13.99L6.3 -13.39L8.4 -12.51L10.5 -11.28L12.6 -9.56L14.7 -6.99L16.8 0" stroke="#1f1517" stroke-width="3" fill="none"/><path d="M-16.8 0L-14.7 -6.99L-12.6 -9.56L-10.5 -11.28L-8.4 -12.51L-6.3 -13.39L-4.2 -13.99L-2.1 -14.33L0 -14.45L2.1 -14.33L4.2 -13.99L6.3 -13.39L8.4 -12.51L10.5 -11.28L12.6 -9.56L14.7 -6.99L16.8 0" stroke="#d07c70" stroke-width="1.2" fill="none"/>
         </g>
       </svg>
+      </div>
     </div>
   </div>
-  <script>
-    // The saved level (or the one the page's link names) picks the eye, as
-    // boot-loader.js setLoaderScene does
-    try {
-      const scene = new URLSearchParams(location.search).get('scene')
-      const level = /^lesson-/.test(scene) ? scene : JSON.parse(localStorage.getItem('rootward'))?.lastLesson
-      if (/^lesson-cave\./.test(level)) document.getElementById('loader-start').classList.add('cave')
-    } catch (_) {}
-  </script>
   <link rel="stylesheet" href="/fonts/compact/jetbrains_mono_compact.css">
   <link rel="stylesheet" href="/cursor.css">
   <script src="src/index.js" type="module"></script>

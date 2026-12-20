@@ -162,7 +162,8 @@ export const CFG = {
     // Levels whose world is drawn larger than one world px a screen px (by
     // the scene name's prefix): the hero and what he deals with take more of
     // the screen, and less of it is empty over his head. `wide`: on a screen
-    // as wide as it is tall or wider; `upright`: on one held upright.
+    // as wide as it is tall or wider; `upright`: on one held upright. Not on
+    // a phone or a tablet (engine-switch.js worldZoomForScene).
     //
     worldZoom: { 'lesson-cave': { wide: 1.25, upright: 1.15 } },
     //

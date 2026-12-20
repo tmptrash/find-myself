@@ -2,6 +2,7 @@ import * as BootLoader from './boot-loader.js'
 import { bootEngine, teardownEngine, RESOLUTION_MODE } from './game-engine.js'
 import { runEngineTeardown } from './engine-teardown.js'
 import { CFG } from '../cfg.js'
+import { isTouchDevice } from './touch-input.js'
 
 //
 // Scene name prefixes that run on the native-resolution engine. `ready` and
@@ -65,12 +66,14 @@ export function setActiveEngine(k, mode, zoom = null) {
 }
 
 /**
- * The world zoom a scene is played at (see CFG.visual.worldZoom).
+ * The world zoom a scene is played at (see CFG.visual.worldZoom): none on a
+ * phone or a tablet, whose world is scaled to the screen already
+ * (nativeWorldScale).
  * @param {string} sceneName
  * @returns {{wide: number, upright: number}|null} null: none
  */
 export function worldZoomForScene(sceneName) {
-  if (typeof sceneName !== 'string') return null
+  if (typeof sceneName !== 'string' || isTouchDevice()) return null
   return Object.entries(CFG.visual.worldZoom).find(([prefix]) => sceneName.startsWith(prefix))?.[1] ?? null
 }
 

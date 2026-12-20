@@ -114,7 +114,9 @@ const PICK_SAMPLES = 6
 // Settling on a stalk-eye (setPerch): every PERCH_GAP_MIN..+RANGE s (no
 // sooner than PERCH_RETRY s after none was near) one of a few picked free
 // ones that has an eye within PERCH_REACH px flies to a spot on it
-// (PERCH_SPEED px/s, turning at NEST_TURN), sits there PERCH_STAY_MIN..+RANGE
+// (PERCH_SPEED px/s, turning at NEST_TURN — and, near the spot, fast
+// enough to turn in within half the way left: at a fixed rate it circled
+// the spot for good), sits there PERCH_STAY_MIN..+RANGE
 // s, its light dimmed to PERCH_DIM of itself (eased at PERCH_EASE per s)
 // and a faint glow PERCH_HALO_R px round it lighting the eye; then the eye
 // shakes it off and it is flung off startled, STARTLE_SPEED px/s in a
@@ -503,7 +505,8 @@ function stepPerch(inst, f, dt) {
   }
   const want = Math.atan2(dy, dx)
   const turn = Math.atan2(Math.sin(want - f.heading), Math.cos(want - f.heading))
-  f.heading += Math.max(-NEST_TURN * dt, Math.min(NEST_TURN * dt, turn))
+  const most = Math.max(NEST_TURN, 2 * PERCH_SPEED / d) * dt
+  f.heading += Math.max(-most, Math.min(most, turn))
   fly(f, Math.min(PERCH_SPEED, d / Math.max(dt, Number.EPSILON)), dt)
 }
 //

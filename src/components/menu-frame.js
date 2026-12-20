@@ -23,7 +23,10 @@ import { CFG } from '../cfg.js'
 // pixel the picture's opaque part encloses (holes filled, found by
 // flooding the see-through pixels from the picture's border), grown
 // HALO_GROW px, blurred HALO_BLUR px, with the silhouette itself taken
-// out — and kept in the bake cache.
+// out — but for its rim, HALO_UNDER px in: the picture's soft edge, half
+// see-through, lies over the halo, not over the backdrop (over a light
+// one, the forest's, its pixels showed as a light seam all round the
+// frame) — and kept in the bake cache.
 //
 // The frame is laid out by its height on the screen and the place of its
 // painted part's top left corner; a point of the screen is in the cell
@@ -53,6 +56,7 @@ const HALO_GRAIN_SEED = 7719
 const HALO_OPEN_ALPHA = 24
 const HALO_GROW_RINGS = [1, HALF]
 const HALO_GROW_STEPS = 16
+const HALO_UNDER = 3
 const FULL_TURN = Math.PI * 2
 const BYTE_MAX = 255
 const CHANNELS = 4
@@ -250,18 +254,23 @@ function bakeHalo(entry, scale) {
   grown.height = h
   const gctx = grown.getContext('2d')
   growInto(gctx, solid)
+  const core = document.createElement('canvas')
+  core.width = w
+  core.height = h
+  shrinkInto(core.getContext('2d'), solid)
   const halo = document.createElement('canvas')
   halo.width = w
   halo.height = h
   const hctx = halo.getContext('2d')
   drawFiltered(hctx, { blur: HALO_BLUR }, grown, 0, 0)
   hctx.globalCompositeOperation = 'destination-out'
-  hctx.drawImage(solid, 0, 0)
+  hctx.drawImage(core, 0, 0)
   hctx.globalCompositeOperation = 'source-over'
   applyForestFilmGrainToCanvas(halo, HALO_GRAIN_SEED)
   freeCanvas(picture)
   freeCanvas(solid)
   freeCanvas(grown)
+  freeCanvas(core)
   return halo
 }
 //
@@ -316,6 +325,20 @@ function markOutside(px, outside, stack, i) {
 function haloRgb() {
   const hex = CFG.visual.colors.menu.halo.replace('#', '')
   return [0, 2, 4].map(at => parseInt(hex.slice(at, at + 2), 16))
+}
+//
+// The silhouette worn HALO_UNDER px in from its edge (only what it covers
+// shifted that far every way): the part of the halo cut out under the
+// frame, its soft rim left over the halo.
+//
+function shrinkInto(ctx, solid) {
+  ctx.drawImage(solid, 0, 0)
+  ctx.globalCompositeOperation = 'destination-in'
+  for (let step = 0; step < HALO_GROW_STEPS; step++) {
+    const angle = FULL_TURN * step / HALO_GROW_STEPS
+    ctx.drawImage(solid, Math.cos(angle) * HALO_UNDER, Math.sin(angle) * HALO_UNDER)
+  }
+  ctx.globalCompositeOperation = 'source-over'
 }
 //
 // The silhouette laid over itself HALO_GROW px out in every direction

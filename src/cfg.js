@@ -158,7 +158,7 @@ export const CFG = {
     // alike: a rim about `width` px into the soil from wherever it meets the
     // open air, easing into the darkening.
     //
-    groundLit: { width: 9 },
+    groundLit: { width: 16 },
     //
     // Forest section world — wider than the viewport; the camera shows the
     // part of the fixed playfield round the hero (see forest-camera.js).

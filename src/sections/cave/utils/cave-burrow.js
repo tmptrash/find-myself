@@ -715,9 +715,15 @@ function rawSurface(hole, s, out) {
   const lip = lipOf(hole)
   if (s < lip.s) return groundOut(hole, lip, lip.s - s, out)
   out.open = 0
-  if (climbAt(hole, s, true, WALL)) {
-    out.x = WALL.x
-    out.y = WALL.y
+  //
+  // Past the end of a way that is one wall all along, that wall runs on as it
+  // ends: the bore's middle out there, eased in, would draw the surface up off
+  // the floor — and one resting at the end would hang in the air.
+  //
+  const past = hole.climbs.some(c => c.whole) ? Math.max(0, s - hole.den.len) : 0
+  if (climbAt(hole, s - past, true, WALL)) {
+    out.x = WALL.x - WALL.tx * past
+    out.y = WALL.y - WALL.ty * past
     out.nx = WALL.nx
     out.ny = WALL.ny
     return out

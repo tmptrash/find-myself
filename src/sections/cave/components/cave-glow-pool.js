@@ -94,6 +94,17 @@ export function holds(inst, x, y) {
 }
 
 /**
+ * How deep under its surface a world point lies (px; 0 out of its water).
+ * @param {Object} inst - Glow pool inst
+ * @param {number} x - World X
+ * @param {number} y - World Y
+ * @returns {number}
+ */
+export function depthAt(inst, x, y) {
+  return holds(inst, x, y) ? y - Water.surfaceAt(inst.water, x) : 0
+}
+
+/**
  * Something broke the surface at a world X (the waves run off from it).
  * @param {Object} inst - Glow pool inst
  * @param {number} x - World X

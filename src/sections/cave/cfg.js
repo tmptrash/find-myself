@@ -304,6 +304,8 @@ export const CAVE_CFG = {
   //
   redPool: {
     water: '#5a1c22',
+    stain: '#c4525a',           // What it dyes the hero below its line: his picture's colour times this
+    mark: '#8a2630',            // … the darker tide mark along that line
     paint: {
       light: '#9a4a50',
       deep: '#2e0b10',

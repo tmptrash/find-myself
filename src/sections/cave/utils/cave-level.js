@@ -1910,7 +1910,8 @@ function dropLift(inst) {
 // The pool's mud on him (cave-mud.js): in its water, muddy as high on him
 // as it comes (all over once he has been all under it) and fresh (see
 // freshMud); on his way after that it wears off (the faster in the air);
-// drawn over him.
+// drawn over him. And the red pool's dye, while its water is deadly: as
+// high as it has come on him, till he dies.
 //
 function trackMud(inst, char) {
   const { x, y } = char.pos
@@ -1919,6 +1920,7 @@ function trackMud(inst, char) {
   const share = inst.underFor > 0 ? 1 : Pool.holds(inst.pool, x, feet) ? (feet - inst.pool.level) / POOL_HEAD : 0
   inst.mudX = x
   inst.mudY = y
+  isPoolSafe(inst) || Mud.dye(inst.mud, Math.max(GlowPool.depthAt(inst.glowPool, x - FOOT_DX, feet), GlowPool.depthAt(inst.glowPool, x + FOOT_DX, feet)) / POOL_HEAD)
   share > 0 && (inst.freshMud = true)
   share > 0 ? Mud.soak(inst.mud, share) : Mud.wipe(inst.mud, moved, !char.isGrounded())
   Hero.setLook(inst.heroInst, Mud.lookOf(inst.mud, y))

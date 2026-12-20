@@ -23,8 +23,8 @@ import { getRGB } from '../utils/helper.js'
 // the field's greys its glyphs were all but lost there.
 //
 const GLYPH_SPACING = 340
-const ZONE_SPACING = 105
-const ZONE_MARGIN = 30
+const ZONE_SPACING = 62
+const ZONE_MARGIN = 14
 const CELL_JITTER = 0.5              // Share of a cell a glyph may sit anywhere in
 const DRIFT_SPEED_MIN = 12           // px/s at the reference height
 const DRIFT_SPEED_RANGE = 6
@@ -68,7 +68,8 @@ export function create(cfg) {
     sprite,
     color,
     shadowColor,
-    glyphs: createGlyphs(k, width, height, s).concat(zones.flatMap(zone => createZoneGlyphs(k, zone, s)))
+    glyphs: createGlyphs(k, width, height, s),
+    zoneGlyphs: zones.map(zone => createZoneGlyphs(k, zone, s))
   }
 }
 
@@ -79,19 +80,39 @@ export function create(cfg) {
  */
 export function onUpdate(inst, dt) {
   inst.glyphs.forEach(glyph => stepGlyph(inst, glyph, dt))
+  inst.zoneGlyphs.forEach(zone => zone.forEach(glyph => stepGlyph(inst, glyph, dt)))
 }
 
 /**
- * Draws the fill, every glyph's shadow (the glyph tinted black), then every
- * glyph — both sprite passes share one texture.
+ * Draws the fill, then the field's glyphs (not the zones': onDrawZone),
+ * every shadow (the glyph tinted black) before every glyph — both sprite
+ * passes share one texture.
  * @param {Object} inst - Drift inst
  * @param {number} opacity - Backdrop opacity (0..1)
  */
 export function onDraw(inst, opacity) {
   const { k } = inst
   k.drawRect({ pos: k.vec2(0, 0), width: inst.width, height: inst.height, color: getRGB(k, inst.color), opacity })
+  drawGlyphs(inst, inst.glyphs, opacity)
+}
+
+/**
+ * Draws one zone's own glyphs (over whatever fills that rect: a menu cell
+ * of a level not reached).
+ * @param {Object} inst - Drift inst
+ * @param {number} i - The zone (its place in cfg.zones)
+ * @param {number} opacity - 0..1
+ */
+export function onDrawZone(inst, i, opacity) {
+  drawGlyphs(inst, inst.zoneGlyphs[i], opacity)
+}
+//
+// Every shadow, then every glyph.
+//
+function drawGlyphs(inst, glyphs, opacity) {
+  const { k } = inst
   const shadowColor = getRGB(k, inst.shadowColor)
-  inst.glyphs.forEach(glyph => k.drawSprite({
+  glyphs.forEach(glyph => k.drawSprite({
     sprite: inst.sprite,
     pos: k.vec2(glyph.x + glyph.shadowOffset, glyph.y + glyph.shadowOffset),
     anchor: 'center',
@@ -100,7 +121,7 @@ export function onDraw(inst, opacity) {
     color: shadowColor,
     opacity: SHADOW_OPACITY * opacity * glyph.fade
   }))
-  inst.glyphs.forEach(glyph => k.drawSprite({
+  glyphs.forEach(glyph => k.drawSprite({
     sprite: inst.sprite,
     pos: k.vec2(glyph.x, glyph.y),
     anchor: 'center',

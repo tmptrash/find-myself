@@ -5,46 +5,39 @@ import { applyForestFilmGrainToCanvas } from '../sections/forest/utils/forest-pa
 import { CFG } from '../cfg.js'
 //
 // The menu's frame: a painted picture (menu.png, the game loads its
-// compact copy) of four rings one over another — a tree's boughs, a root
-// in soil, a ring of stones, cracked lava rock —, each with a see-through
-// opening: a level's cell, the menu's backdrop showing through it and the
-// hero standing in the one chosen.
-// What is painted lies in ART (px of the picture). Each opening (CELLS,
-// top to bottom) is given by the box round its see-through part, by its
-// `floor`: the picture's row where the ring's lower rim begins under the
-// opening's middle (what stands in the cell stands there, its feet
-// FEET_SINK px behind the rim: the frame is drawn over it), and by its
-// `head`: the lowest row the opening's top edge reaches over the width a
-// standing hero takes (how tall a thing standing there can be).
-// An opening's mask (onDrawMask: what is drawn in a cell alone is drawn
-// through it) is that box grown by MASK_PAD px with its ends rounded all
-// the way: it covers every see-through pixel of the opening and nothing
-// outside the ring (checked against the picture), the ring drawn over
-// the rest of it.
+// compact copy) of four rings one under another, joined by roots — a tree's
+// boughs, earth, stones, lava rock —, each with a picture painted inside
+// it: a level's cell. The hero stands in the one chosen, on its painted
+// floor, drawn over the frame.
+// What is painted lies in ART (px of the picture). Each cell (CELLS, top to
+// bottom) is given by the outline of its painting, traced along the ring's
+// inner edge (`edge`), by its `floor`: the picture's row the feet of what
+// stands in the cell are on, and by its `head`: the lowest row the
+// painting's top reaches over the width a standing hero takes (how tall a
+// thing standing there can be). A cell's mask (onDrawMask: what is drawn in
+// a cell alone is drawn through it) is that outline.
 // A dark halo round the frame's outer silhouette sets it off the backdrop
 // (HALO_WIDTH view px wide, dark at the frame's edge, fading to nothing):
 // baked once per size from the picture's alpha — the silhouette is every
-// pixel the picture's opaque part encloses (the openings filled, found by
+// pixel the picture's opaque part encloses (holes filled, found by
 // flooding the see-through pixels from the picture's border), grown
 // HALO_GROW px, blurred HALO_BLUR px, with the silhouette itself taken
-// out (the openings stay clear) — and kept in the bake cache.
+// out — and kept in the bake cache.
 //
 // The frame is laid out by its height on the screen and the place of its
 // painted part's top left corner; a point of the screen is in the cell
 // whose band it lies in (cellAt: the bands meet half way between two
-// openings), within the painted part's width.
+// cells), within the painted part's width.
 //
 const URL = 'compact/menu.webp'
 const SPRITE = 'menu-frame'
-const ART = { x1: 54, y1: 3, x2: 967, y2: 1530 }
+const ART = { x1: 374, y1: 10, x2: 696, y2: 1434 }
 const CELLS = [
-  { x1: 232, y1: 130, x2: 783, y2: 387, floor: 388, head: 153 },
-  { x1: 227, y1: 503, x2: 781, y2: 732, floor: 733, head: 535 },
-  { x1: 216, y1: 866, x2: 794, y2: 1066, floor: 1063, head: 876 },
-  { x1: 236, y1: 1202, x2: 764, y2: 1439, floor: 1424, head: 1216 }
+  { edge: [[543, 79], [570, 82], [592, 88], [608, 102], [612, 125], [622, 132], [633, 148], [642, 167], [647, 192], [645, 212], [641, 232], [641, 252], [633, 268], [623, 285], [607, 298], [587, 312], [567, 326], [550, 334], [537, 331], [520, 320], [507, 310], [500, 302], [482, 288], [463, 275], [447, 258], [440, 242], [436, 222], [434, 202], [435, 185], [440, 165], [447, 145], [457, 128], [470, 115], [487, 98], [507, 92], [523, 83]], floor: 318, head: 96 },
+  { edge: [[547, 430], [573, 437], [600, 450], [620, 463], [633, 483], [642, 507], [646, 530], [646, 550], [643, 573], [637, 593], [623, 613], [607, 633], [590, 650], [570, 660], [553, 667], [540, 677], [530, 673], [507, 663], [487, 653], [467, 640], [450, 620], [440, 600], [434, 577], [432, 550], [433, 527], [438, 505], [448, 487], [463, 467], [483, 453], [507, 440], [520, 432]], floor: 662, head: 445 },
+  { edge: [[543, 779], [573, 788], [600, 805], [613, 827], [630, 838], [635, 865], [640, 888], [642, 912], [637, 928], [630, 942], [627, 958], [622, 972], [613, 985], [600, 995], [583, 1005], [567, 1015], [550, 1030], [543, 1033], [530, 1025], [513, 1018], [495, 1012], [487, 1002], [467, 985], [450, 968], [438, 952], [433, 928], [429, 902], [430, 888], [433, 878], [443, 855], [453, 832], [462, 815], [477, 805], [503, 792], [523, 787]], floor: 1008, head: 800 },
+  { edge: [[540, 1138], [557, 1143], [587, 1157], [608, 1172], [620, 1190], [633, 1213], [637, 1233], [641, 1250], [642, 1270], [637, 1290], [630, 1307], [627, 1320], [613, 1330], [597, 1343], [583, 1360], [567, 1373], [553, 1383], [540, 1385], [530, 1382], [510, 1367], [490, 1358], [470, 1353], [458, 1340], [447, 1323], [443, 1297], [444, 1275], [446, 1240], [450, 1223], [462, 1200], [473, 1180], [487, 1160], [510, 1148], [527, 1140]], floor: 1366, head: 1150 }
 ]
-const FEET_SINK = 6
-const MASK_PAD = 10
 const HALF = 0.5
 const HALO_SPRITE = 'menu-frame-halo'
 const HALO_BAKE = 'halo'
@@ -76,7 +69,7 @@ const loads = new WeakMap()
  * @param {number} cfg.x - Its painted part's left edge (view px)
  * @param {number} cfg.y - Its painted part's top edge (view px)
  * @param {number} cfg.h - Its painted part's height (view px)
- * @returns {Object} Frame inst: its box (x, y, w, h), its scale, the column a standing hero's middle is on (heroX) and its cells — each its opening's box (x1, y1, x2, y2), middle (cx, cy), size (w, h), floor (view Y), feet line (feet, view Y) and band (top, bottom)
+ * @returns {Object} Frame inst: its box (x, y, w, h), its scale, the column a standing hero's middle is on (heroX) and its cells — each its painting's box (x1, y1, x2, y2), size (w, h), outline (pts), feet line (feet, view Y) and band (top, bottom)
  */
 export function create(cfg) {
   const { k, x, y, h } = cfg
@@ -90,34 +83,22 @@ export function create(cfg) {
     w: (ART.x2 - ART.x1) * scale,
     h,
     scale,
-    heroX: across(place, CELLS.reduce((sum, cell) => sum + (cell.x1 + cell.x2) * HALF, 0) / CELLS.length),
-    cells: CELLS.map((cell, i) => layCell(place, cell, i)),
-    pad: MASK_PAD * scale,
+    heroX: across(place, CELLS.reduce((sum, cell) => sum + (leftOf(cell) + rightOf(cell)) * HALF, 0) / CELLS.length),
+    cells: CELLS.map((cell, i) => layCell(k, place, cell, i)),
     draw: { sprite: SPRITE, pos: k.vec2(across(place, crop.x), down(place, crop.y)), width: crop.cw * scale, height: crop.ch * scale, opacity: 1 },
-    halo: haloDraw(k, place, crop),
-    mask: { pos: k.vec2(0, 0), width: 0, height: 0, radius: 0 }
+    halo: haloDraw(k, place, crop)
   }
 }
 
 /**
  * How tall a thing standing in the tightest cell can be in a frame `h`
- * view px tall (its feet on the feet line, its head under the opening's
- * top): what stands in a cell is sized by it before the frame is made.
+ * view px tall (its feet on the floor, its head under the painting's top):
+ * what stands in a cell is sized by it before the frame is made.
  * @param {number} h - The frame's painted part's height (view px)
  * @returns {number} View px
  */
 export function leastRoom(h) {
-  return Math.min(...CELLS.map(roomOf)) * h / (ART.y2 - ART.y1)
-}
-
-/**
- * How tall the frame has to be for a thing `room` view px tall to just
- * stand in its tightest cell (the inverse of leastRoom).
- * @param {number} room - View px
- * @returns {number} The frame's painted part's height (view px)
- */
-export function heightFor(room) {
-  return room * (ART.y2 - ART.y1) / Math.min(...CELLS.map(roomOf))
+  return Math.min(...CELLS.map(cell => cell.floor - cell.head)) * h / (ART.y2 - ART.y1)
 }
 
 /**
@@ -165,19 +146,12 @@ export function onDraw(inst, opacity = 1) {
 
 /**
  * Draws a cell's mask (see the header): what k.drawMasked draws by it
- * shows in that cell's opening alone, once the frame is drawn over it.
+ * shows in that cell's painting alone.
  * @param {Object} inst - Frame inst
  * @param {number} i - The cell (0: the top one)
  */
 export function onDrawMask(inst, i) {
-  const cell = inst.cells[i]
-  const mask = inst.mask
-  mask.pos.x = cell.x1 - inst.pad
-  mask.pos.y = cell.y1 - inst.pad
-  mask.width = cell.w + inst.pad * 2
-  mask.height = cell.h + inst.pad * 2
-  mask.radius = mask.height * HALF
-  inst.k.drawRect(mask)
+  inst.k.drawPolygon({ pts: inst.cells[i].pts })
 }
 
 /**
@@ -190,10 +164,10 @@ export function onDrawMask(inst, i) {
  */
 export function maskBox(inst, i, out) {
   const cell = inst.cells[i]
-  out.x = cell.x1 - inst.pad
-  out.y = cell.y1 - inst.pad
-  out.w = cell.w + inst.pad * 2
-  out.h = cell.h + inst.pad * 2
+  out.x = cell.x1
+  out.y = cell.y1
+  out.w = cell.w
+  out.h = cell.h
   return out
 }
 
@@ -207,19 +181,6 @@ export function maskBox(inst, i, out) {
 export function cellAt(inst, x, y) {
   if (x < inst.x || x > inst.x + inst.w || y < inst.y || y > inst.y + inst.h) return -1
   return inst.cells.findIndex(cell => y >= cell.top && y <= cell.bottom)
-}
-
-/**
- * Whether a screen point lies in a cell's opening (its box).
- * @param {Object} inst - Frame inst
- * @param {number} i - The cell
- * @param {number} x - View X
- * @param {number} y - View Y
- * @returns {boolean}
- */
-export function isInOpening(inst, i, x, y) {
-  const cell = inst.cells[i]
-  return x >= cell.x1 && x <= cell.x2 && y >= cell.y1 && y <= cell.y2
 }
 //
 // The halo's sprite as placed: the frame's picture grown by its margin all
@@ -363,27 +324,38 @@ function freeCanvas(canvas) {
 //
 // A cell of the frame as placed on the screen (see create).
 //
-function layCell(place, cell, i) {
+function layCell(k, place, cell, i) {
+  const x1 = across(place, leftOf(cell))
+  const x2 = across(place, rightOf(cell))
+  const y1 = down(place, topOf(cell))
+  const y2 = down(place, bottomOf(cell))
   return {
-    x1: across(place, cell.x1),
-    y1: down(place, cell.y1),
-    x2: across(place, cell.x2),
-    y2: down(place, cell.y2),
-    cx: across(place, (cell.x1 + cell.x2) * HALF),
-    cy: down(place, (cell.y1 + cell.y2) * HALF),
-    w: (cell.x2 - cell.x1) * place.scale,
-    h: (cell.y2 - cell.y1) * place.scale,
-    floor: down(place, cell.floor),
-    feet: down(place, cell.floor + FEET_SINK),
-    top: i ? down(place, (CELLS[i - 1].y2 + cell.y1) * HALF) : place.y,
-    bottom: i < CELLS.length - 1 ? down(place, (cell.y2 + CELLS[i + 1].y1) * HALF) : place.y + place.h
+    x1,
+    y1,
+    x2,
+    y2,
+    w: x2 - x1,
+    h: y2 - y1,
+    pts: cell.edge.map(([px, py]) => k.vec2(across(place, px), down(place, py))),
+    feet: down(place, cell.floor),
+    top: i ? down(place, (bottomOf(CELLS[i - 1]) + topOf(cell)) * HALF) : place.y,
+    bottom: i < CELLS.length - 1 ? down(place, (bottomOf(cell) + topOf(CELLS[i + 1])) * HALF) : place.y + place.h
   }
 }
 //
-// The picture px from a cell's feet line up to its opening's top.
+// The box of a cell's outline, in the picture's px.
 //
-function roomOf(cell) {
-  return cell.floor + FEET_SINK - cell.head
+function leftOf(cell) {
+  return Math.min(...cell.edge.map(p => p[0]))
+}
+function rightOf(cell) {
+  return Math.max(...cell.edge.map(p => p[0]))
+}
+function topOf(cell) {
+  return Math.min(...cell.edge.map(p => p[1]))
+}
+function bottomOf(cell) {
+  return Math.max(...cell.edge.map(p => p[1]))
 }
 //
 // A picture's column and row on the screen, the frame placed so.

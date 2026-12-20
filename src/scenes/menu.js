@@ -46,10 +46,10 @@ import { hudRightWorldX } from '../utils/fullscreen.js'
 import { settledWithin, FONT_WAIT_MS } from '../utils/settled-within.js'
 //
 // Level list: the menu's frame (menu-frame.js) at the left — four rings
-// one over another, a level's cell in each —, the hero standing in the
-// chosen one as the cursor. A level the player can enter shows the
-// backdrop through its cell; one hidden until reached, and one not made
-// yet, drifting "?" glyphs (it cannot be entered). Each level owns a
+// one under another, a level's painted cell in each —, the hero standing in
+// the chosen one as the cursor. In the cell of a level hidden until reached,
+// or not made yet, drifting "?" glyphs as it is chosen (it cannot be
+// entered). Each level owns a
 // backdrop — a level hidden until reached or not made yet a black one of
 // drifting "?" glyphs —: on a switch the old one fades out, then the
 // selected one fades in.
@@ -92,9 +92,8 @@ const LEVELS = [
 // (MENU_FRAME_MARGIN px at the least; on a touch device right of the
 // fullscreen and back buttons at that edge), in the middle of the
 // screen's height: MENU_FRAME_HEIGHT of it tall at the most — less where
-// that would take it past MENU_FRAME_WIDTH_MOST of the width (a phone held
-// upright), and no taller than lets the hero, at his own size, just stand
-// in the tightest cell (see MENU_HERO_GAP);
+// that would take it past MENU_FRAME_WIDTH_MOST of the width (a narrow
+// window);
 // one that reaches across the key hint (centred, MENU_HINT_HALF_W design
 // px either way) stands in the middle of what is left over the hint
 // (MENU_HINT_CLEAR design px over its line), as tall a share of that.
@@ -110,15 +109,14 @@ const MENU_HINT_BOTTOM = 26
 const MENU_HINT_HALF_W = 280
 const MENU_HINT_CLEAR = 22
 //
-// The hero in a cell: his feet on the cell's feet line (behind the ring's
-// lower rim: the frame is drawn over him), in the same column in every
-// cell, so a choice only slides him up or down (his height eases to the
-// new cell at MENU_HERO_SLIDE_RATE per second). The frame is made as tall
-// as lets him, at his own size, just stand in its tightest cell: his head
-// MENU_HERO_GAP view px under the opening's top — MENU_HERO_HEAD_UP px of
-// him over his middle (head outline included), his feet Hero.HERO_FEET_OFFSET_Y
-// under it. Where the window leaves the frame less height he is as much
-// smaller, drawn whole. His eyes wander as they do in a level.
+// The hero in a cell: his feet on the cell's painted floor, in the same
+// column in every cell, so a choice only slides him up or down (his height
+// eases to the new cell at MENU_HERO_SLIDE_RATE per second). He is drawn
+// over the frame, at his own size; where the window leaves the frame so
+// little height that he would not stand under a cell's top (MENU_HERO_GAP
+// view px short of it), he is as much smaller — MENU_HERO_HEAD_UP px of him
+// lie over his middle (head outline included), Hero.HERO_FEET_OFFSET_Y
+// under it. His eyes wander as they do in a level.
 //
 const MENU_HERO_HEAD_UP = 29
 const MENU_HERO_HEIGHT = MENU_HERO_HEAD_UP + Hero.HERO_FEET_OFFSET_Y
@@ -126,7 +124,7 @@ const MENU_HERO_GAP = 1
 const MENU_HERO_SLIDE_RATE = 14
 const MENU_HERO_SNAP = 0.5
 //
-// The chosen cell's backdrop goes out of focus behind the hero, as a
+// The chosen cell's painting goes out of focus behind the hero, as a
 // level's does under the loader: blurred MENU_CELL_BLUR view px and dimmed
 // to MENU_CELL_SHADE of its light, eased in and out at MENU_CELL_FADE_RATE
 // per second (soft-layer.js: the blur and the shade grow, no cross-fade).
@@ -221,13 +219,14 @@ const MENU_BG_Z = 0
 // A backdrop comes in and goes out whole — its picture and everything
 // living in it at once — under a veil of the screen's base colour, drawn
 // over all of it (the crawler included, MENU_VEIL_Z) and under the frame:
-// the chosen cell's backdrop out of focus (MENU_CELL_Z), the hero (the
-// hero's own layer), then the frame over them.
+// the frame over the backdrop (MENU_FRAME_Z), the chosen cell's painting out
+// of focus on it and, for a level not reached, its drifting "?"
+// (MENU_CELL_Z), then the hero (the hero's own layer).
 //
 const MENU_VEIL_Z = 9.5
 const MENU_CELL_Z = 9.7
 const OPAQUE = 1
-const MENU_FRAME_Z = CFG.visual.zIndex.player + 1
+const MENU_FRAME_Z = 9.6
 const MENU_TEXT_Z = 20
 const MENU_FILM_GRAIN_Z = CFG.visual.zIndex.ui + 20
 const MENU_LEAVE_COVER_Z = CFG.visual.zIndex.ui + 1000
@@ -264,7 +263,7 @@ const MENU_HINT_ITEMS = [
 ]
 const MENU_TOUCH_HINT_ITEMS = [
   { key: 'tap a ring', label: 'choose' },
-  { key: 'tap inside it twice', label: 'play' }
+  { key: 'tap it again', label: 'play' }
 ]
 const MENU_HINT_KIND = { KEYS: 'keys', TOUCH: 'touch' }
 const MENU_HINT_KEY_GAP = ' '
@@ -298,12 +297,6 @@ const MENU_KEY_BACK = 'escape'
 // within this window is the same press.
 //
 const MENU_KEY_REPEAT_GUARD = 0.25
-//
-// A click or a tap on a cell chooses its level; a second one on the same
-// cell within MENU_DOUBLE_CLICK_MS (in its opening: a press on the ring
-// round it only chooses) enters it.
-//
-const MENU_DOUBLE_CLICK_MS = 350
 //
 // Menu sound follows the selected level: the forest level's birds.mp3
 // fades in (over MENU_BIRDS_FADE_SEC) while the forest's cell is selected
@@ -413,7 +406,7 @@ export function sceneMenu(k) {
       heroX,
       heroAtY: levels[selected].heroY,
       cellDraws: null,
-      lastPress: { index: -1, at: 0 },
+      pressed: -1,
       lastKey: null,
       lastKeyAt: 0,
       continueOnNo: false,
@@ -607,10 +600,8 @@ function computeMenuLayout(k) {
   const hintY = k.height() - MENU_HINT_BOTTOM * s
   const left = Math.max(MENU_FRAME_MARGIN, k.width() * MENU_FRAME_LEFT) + (touch ? hudRightWorldX(k) : 0)
   const most = Math.min(k.height() * MENU_FRAME_HEIGHT, (k.width() * MENU_FRAME_WIDTH_MOST - left) / MenuFrame.ASPECT)
-  const fitH = MenuFrame.heightFor(MENU_HERO_HEIGHT + MENU_HERO_GAP)
-  const tall = Math.min(most, fitH)
-  const room = left + tall * MenuFrame.ASPECT > k.width() / 2 - MENU_HINT_HALF_W * s ? hintY - MENU_HINT_CLEAR * s : k.height()
-  const frameH = Math.min(tall, room * MENU_FRAME_HEIGHT)
+  const room = left + most * MenuFrame.ASPECT > k.width() / 2 - MENU_HINT_HALF_W * s ? hintY - MENU_HINT_CLEAR * s : k.height()
+  const frameH = Math.min(most, room * MENU_FRAME_HEIGHT)
   return {
     s,
     hintY,
@@ -623,7 +614,7 @@ function computeMenuLayout(k) {
 //
 // Keyboard and mouse bindings. Menu: up/down (w/s) choose, Space enters the
 // selected level, Enter asks to restart it, Esc goes back; a click or a
-// touch on a cell selects it, a second one on its opening enters it (see
+// touch on a cell chooses it, enters it or asks about a restart (see
 // onCellPress); a click or tap off the frame enters the selected level. While the dialog is open every key and
 // click goes to it instead.
 //
@@ -714,15 +705,16 @@ function moveSelection(inst, delta) {
 function selectLevel(inst, index) {
   if (index === inst.selected) return
   inst.selected = index
+  inst.pressed = -1
   Sound.playMenuClickSound(inst.sound)
 }
 //
-// A press on a cell (a mouse click or a touch) chooses that level (the
-// hero comes up in it); a second press on the same cell within
-// MENU_DOUBLE_CLICK_MS, in its opening, enters it — asking whether to
-// start it over (Restart) or continue it (Cancel) when it has saved
-// progress — that level, whichever was played last. A press off the frame
-// enters the selected level (the one last played, till another is picked).
+// A press on a cell (a mouse click or a touch). On a level not chosen it
+// chooses it (the hero comes up in its cell). On the chosen one it enters
+// it at once when the choice was not made by a press — the level the menu
+// opened with, or one chosen by the arrows —, and asks whether to start it
+// over (Restart) or continue it (Cancel) when it was: a second press on a
+// level. A press off the frame enters the chosen level.
 //
 function onPointerActivate(inst) {
   if (inst.isLeavingScene) return false
@@ -735,29 +727,26 @@ function onPointerActivate(inst) {
     enterLevel(inst, inst.levels[inst.selected])
     return true
   }
-  const pointer = inst.k.mousePos()
-  onCellPress(inst, level.index, pointer.x, pointer.y)
+  onCellPress(inst, level.index)
   return true
 }
-function onCellPress(inst, index, x, y) {
-  const press = inst.lastPress
-  const now = performance.now()
-  const again = press.index === index && now - press.at <= MENU_DOUBLE_CLICK_MS
-  selectLevel(inst, index)
-  press.index = again ? -1 : index
-  press.at = now
-  again && MenuFrame.isInOpening(inst.frame, index, x, y) && askRestartOrEnter(inst, inst.levels[index])
-}
 //
-// A level with saved progress asks first; a fresh one just starts.
+// Not before the scene is ready: a tap left over from the screen before
+// would start a level (see MENU_SCENE_GUARD_DELAY).
 //
-function askRestartOrEnter(inst, level) {
-  if (!level.playable || inst.isLeavingScene || isMenuTransitionBlocking(inst.k)) return
-  const saved = get('lastLesson', null)
-  if (!saved?.startsWith(level.lessonPrefix)) {
+function onCellPress(inst, index) {
+  if (!inst.sceneReady) return
+  if (index !== inst.selected) {
+    selectLevel(inst, index)
+    inst.pressed = index
+    return
+  }
+  const level = inst.levels[index]
+  if (inst.pressed !== index) {
     enterLevel(inst, level)
     return
   }
+  if (!level.playable || inst.isLeavingScene || isMenuTransitionBlocking(inst.k)) return
   openRestartDialog(inst, level, true)
 }
 //
@@ -773,7 +762,7 @@ function onMousePress(inst, point) {
   const index = MenuFrame.cellAt(inst.frame, x, y)
   if (index < 0) return onStartKey(inst, MENU_KEY_START)
   if (inst.isLeavingScene || ConfirmDialog.isOpen(inst.dialog) || isMenuTransitionBlocking(inst.k)) return
-  onCellPress(inst, index, x, y)
+  onCellPress(inst, index)
 }
 function onBackKey(inst) {
   if (!inst.sceneReady || inst.isLeavingScene || isMenuTransitionBlocking(inst.k)) return
@@ -922,7 +911,8 @@ function onUpdate(inst) {
   inst.levels.forEach(row => updateLevelRow(inst, row, dt))
   updateBackdropFade(inst, level.backdrop, dt)
   inst.bgOpacity[BACKDROP_CAVE] > MENU_FADE_EPS && CaveMenuBg.onUpdate(inst.caveBg)
-  inst.bgOpacity[BACKDROP_MYSTERY] > MENU_FADE_EPS && QuestionDrift.onUpdate(inst.mysteryBg, dt)
+  const questionsShown = inst.bgOpacity[BACKDROP_MYSTERY] > MENU_FADE_EPS || !level.playable
+  questionsShown && QuestionDrift.onUpdate(inst.mysteryBg, dt)
   ChainBuoy.onUpdate(inst.forestEyes, hero.pos.x, hero.pos.y, dt, ChainBuoy.collectSights(inst.forestEyes, inst.crawler, inst.forestLife?.bud), true, inst.crawler)
   BombTree.onUpdate(inst.earTrees, dt)
   SpikyTomato.onUpdate(inst.tomatoes, dt)
@@ -1142,11 +1132,10 @@ function drawForestPieces(k, pieces, opacity) {
   }))
 }
 //
-// The chosen cell's backdrop out of focus (and that of the one just left,
-// coming back): what the frame has drawn of it so far within the cell's
-// box — its pictures, what lives in it, its veil — taken into the soft
-// layer, then laid back blurred and dimmed through the cell's mask (the
-// frame, drawn over it, hides the rest of the mask). None in the frame
+// The chosen cell's painting out of focus (and that of the one just left,
+// coming back): what the frame has drawn within the cell's box, taken into
+// the soft layer, then laid back blurred and dimmed through the cell's mask;
+// over it, for a level not reached, its drifting "?". None in the frame
 // taken for the loader.
 //
 function drawCells(inst) {
@@ -1158,6 +1147,7 @@ function drawCells(inst) {
     cell.focus = inst.levels[i].focus
     SoftLayer.capture(k, MenuFrame.maskBox(frame, i, cell.rect))
     k.drawMasked(inst.cellDraws.soft, inst.cellDraws.mask)
+    inst.levels[i].playable || k.drawMasked(inst.cellDraws.question, inst.cellDraws.mask)
   }
 }
 //
@@ -1167,11 +1157,12 @@ function drawCells(inst) {
 function createCellDraws(inst) {
   return {
     soft: () => SoftLayer.onDraw(inst.k, MENU_CELL_BLUR * inst.cell.focus, OPAQUE - (OPAQUE - MENU_CELL_SHADE) * inst.cell.focus),
-    mask: () => MenuFrame.onDrawMask(inst.frame, inst.cell.i)
+    mask: () => MenuFrame.onDrawMask(inst.frame, inst.cell.i),
+    question: () => QuestionDrift.onDrawZone(inst.mysteryBg, inst.cell.i, inst.cell.focus)
   }
 }
 //
-// The frame, over the cells and the hero.
+// The frame with its painted cells, over the backdrop.
 //
 function drawFrame(inst) {
   inst.isLeavingScene || MenuFrame.onDraw(inst.frame)

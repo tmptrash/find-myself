@@ -1,5 +1,6 @@
 import { CFG } from '../../../cfg.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
+import { parseHex } from '../../../utils/helper.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Ground from '../utils/cave-ground.js'
@@ -72,6 +73,12 @@ const HUMP_END_DEEP = 6
 const HUMP_W = 4.4
 const HUMP_PIC_UP = 14
 const HUMP_PIC_DOWN = 14
+//
+// The deeper a root lies, the more it sinks into the soil's dark: from
+// SHADE_FROM px under the foot, SHADE of the way at the picture's bottom.
+//
+const SHADE_FROM = 2
+const SHADE = 0.72
 const HUMP_STATES = 4
 const NOTCH_W = [0, 4.5, 7, 7.5]
 const NOTCH_DEEP = [0, 0.45, 0.75, 1.6]
@@ -396,6 +403,7 @@ function planOf(floor, spot) {
   const { tall, lean } = spot
   const tip = { x: lean * tall * 0.24, y: -tall * 0.93 }
   return {
+    floor,
     x: spot.x,
     seed: spot.seed,
     ground,
@@ -403,9 +411,14 @@ function planOf(floor, spot) {
     lean,
     tip,
     line: curve({ x: 0, y: 1 }, { x: -lean * tall * 0.14, y: -tall * 0.5 }, { x: lean * tall * 0.02, y: -tall * 1.12 }, tip),
-    humpFeet: [-1, 1].map(way => Ground.topAt(floor, spot.x + way * HUMP_X)),
-    soil: x => Ground.topAt(floor, spot.x + x) - ground
+    humpFeet: [-1, 1].map(way => Ground.topAt(floor, spot.x + way * HUMP_X))
   }
+}
+//
+// The soil's top `x` px off a flower's foot, px down from the foot.
+//
+function soilAt(plan, x) {
+  return Ground.topAt(plan.floor, plan.x + x) - plan.ground
 }
 //
 // Its cells: roots, stalk, head, then each hump in every state.
@@ -440,10 +453,24 @@ function paintRoots(ctx, plan) {
   for (const way of [-1, 1]) {
     const near = way * (HUMP_X - HUMP_HALF + 1)
     const far = way * (HUMP_X + HUMP_HALF - 1)
-    strand(ctx, wander(rng, { x: way * 2, y: 3 }, { x: near, y: plan.soil(near) + HUMP_END_DEEP - 1 }, 3, 1.5), HUMP_W + 0.6, HUMP_W)
+    strand(ctx, wander(rng, { x: way * 2, y: 3 }, { x: near, y: soilAt(plan, near) + HUMP_END_DEEP - 1 }, 3, 1.5), HUMP_W + 0.6, HUMP_W)
     const end = { x: way * (ROOT_HALF - 6 - rng() * 8), y: 22 + rng() * 20 }
-    strand(ctx, wander(rng, { x: far, y: plan.soil(far) + HUMP_END_DEEP }, end, 5, 4), HUMP_W * 0.8, 0.6)
+    strand(ctx, wander(rng, { x: far, y: soilAt(plan, far) + HUMP_END_DEEP }, end, 5, 4), HUMP_W * 0.8, 0.6)
   }
+  shade(ctx)
+}
+//
+// What is painted of the roots darkened by its depth (see SHADE).
+//
+function shade(ctx) {
+  const dark = ctx.createLinearGradient(0, SHADE_FROM, 0, ROOT_DOWN)
+  const [r, g, b] = parseHex(C.rootContour)
+  dark.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0)`)
+  dark.addColorStop(1, `rgba(${r}, ${g}, ${b}, ${SHADE})`)
+  ctx.globalCompositeOperation = 'source-atop'
+  ctx.fillStyle = dark
+  ctx.fillRect(-ROOT_HALF, SHADE_FROM, ROOT_HALF * 2, ROOT_DOWN - SHADE_FROM)
+  ctx.globalCompositeOperation = 'source-over'
 }
 //
 // The dry stalk with its two curled leaves, and the dead leaves lying at its
@@ -498,10 +525,10 @@ function paintHead(ctx, plan) {
 // notch, deeper each state, through it at the last.
 //
 function paintHump(ctx, plan, way, state) {
-  const ground = plan.soil(way * HUMP_X)
-  const soil = x => plan.soil(way * HUMP_X + x) - ground
+  const off = way * HUMP_X
+  const ground = soilAt(plan, off)
   ctx.translate(HUMP_HALF, HUMP_PIC_UP)
-  const ends = [-HUMP_HALF, HUMP_HALF].map(x => ({ x, y: soil(x) + HUMP_END_DEEP }))
+  const ends = [-HUMP_HALF, HUMP_HALF].map(x => ({ x, y: soilAt(plan, off + x) - ground + HUMP_END_DEEP }))
   const top = -HUMP_UP
   const arch = curve(ends[0], { x: -HUMP_HALF * 0.55, y: top - 3 }, { x: HUMP_HALF * 0.55, y: top - 3 }, ends[1])
   strand(ctx, arch, HUMP_W, HUMP_W)
@@ -539,7 +566,7 @@ function paintHump(ctx, plan, way, state) {
   for (let i = 0; i < state * 3; i++) {
     const x = (rng() * 2 - 1) * (HUMP_HALF - 2)
     ctx.fillStyle = i % 2 ? C.rootCut : C.root
-    ctx.fillRect(x, soil(x) - 1.4 + rng(), 1.4, 1.4)
+    ctx.fillRect(x, soilAt(plan, off + x) - ground - 1.4 + rng(), 1.4, 1.4)
   }
 }
 //

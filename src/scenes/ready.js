@@ -51,13 +51,9 @@ const HINT_FONT_SIZE = 20
 //
 const CAPTION_FONT = `${CFG.visual.fonts.thinFull}, ${CFG.visual.fonts.regularFull}`
 //
-// The ground as in the key art: the soil under its line laid over with
-// the night soil (SOIL_ALPHA at the top, SOIL_DEEP_ALPHA at the bottom);
-// the corners darkened (VIGNETTE_ALPHA, from VIGNETTE_FROM of the half
+// The corners darkened (VIGNETTE_ALPHA, from VIGNETTE_FROM of the half
 // diagonal).
 //
-const SOIL_ALPHA = 0.55
-const SOIL_DEEP_ALPHA = 0.8
 const VIGNETTE_ALPHA = 0.55
 const VIGNETTE_FROM = 0.45
 const HALF_SHARE = 0.5
@@ -142,6 +138,8 @@ const READY_FRONT_DIM = 0.5
 const READY_TREE_GAP = [0.62, 0.8, 1]
 const READY_BACK_TREES = { scale: 0.25, gap: 30, night: 0.95 }
 const READY_TEXT_SHADOW_OFFSET = 1
+const READY_TEXT_RIM = 7
+const READY_TEXT_RIM_INK = 'rgba(0, 0, 0, 0.55)'
 //
 // Full-screen sprites live in a texture atlas: linear sampling at the very
 // edge rows pulls in neighbour texels, which reads as thin horizontal lines
@@ -783,33 +781,36 @@ function buildReadyStaticSprite(k) {
   }
   const { canvas, ctx } = newBakeCanvas(MENU_BG_CANVAS_W, MENU_BG_CANVAS_H)
   //
-  // Base fill, the darkened picture behind the front plane, then the front
-  // plane dimmed with no haze (see READY_FRONT_DIM).
+  // Base fill, the darkened rows behind the front plane, the layered soil,
+  // the roots — those of the back rows darkened as their trees are, those of
+  // the front row dimmed as the front plane is —, then the front plane
+  // dimmed with no haze (see READY_FRONT_DIM) over the roots' heads.
   //
   ctx.fillStyle = CFG.visual.colors.ready.background
   ctx.fillRect(0, 0, MENU_BG_CANVAS_W, MENU_BG_CANVAS_H)
-  const { back, front, roots, over, ground } = generateMenuBackgroundLayers(CFG.visual.colors.ready.background, { skipMoon: true, clearSky: true, treeNight: READY_TREE_NIGHT, sharpTrees: true, treeGap: READY_TREE_GAP, backTrees: READY_BACK_TREES, walk: true })
+  const { back, soil, front, roots, over, ground } = generateMenuBackgroundLayers(CFG.visual.colors.ready.background, { skipMoon: true, clearSky: true, treeNight: READY_TREE_NIGHT, sharpTrees: true, treeGap: READY_TREE_GAP, backTrees: READY_BACK_TREES, soil: CFG.visual.colors.ready.soilLayers, walk: true })
   ctx.globalAlpha = READY_BG_DARKEN_ALPHA
   ctx.drawImage(back, 0, 0)
   ctx.globalAlpha = 1
+  ctx.drawImage(soil, 0, 0)
+  ctx.globalAlpha = READY_BG_DARKEN_ALPHA
+  ctx.drawImage(roots.back, 0, 0)
+  ctx.globalAlpha = 1
+  dimFrontPlane(roots.front)
+  ctx.drawImage(roots.front, 0, 0)
   dimFrontPlane(front)
   buildReadyStonesSprite(k, over, names.stones)
   ctx.drawImage(front, 0, 0)
-  paintNightSoil(ctx)
-  //
-  // The roots under the plants go over the night soil: their own tiers'
-  // tints (far ones melting into the soil) already tell their depth.
-  //
-  ctx.drawImage(roots, 0, 0)
   //
   // Only the scenery stays: the sky is cut away (transparent) so the stars
   // and the moon drawn under this sprite show through it.
   //
   back.getContext('2d').drawImage(front, 0, 0)
+  back.getContext('2d').drawImage(soil, 0, 0)
   ctx.globalCompositeOperation = 'destination-in'
   ctx.drawImage(back, 0, 0)
   ctx.globalCompositeOperation = 'source-over'
-  for (const layer of [back, front, roots]) {
+  for (const layer of [back, soil, front, roots.back, roots.front]) {
     layer.width = 0
     layer.height = 0
   }
@@ -848,20 +849,6 @@ function keptReadyBackground(k, names) {
   k.loadSprite(READY_STATIC_SPRITE, picture, bakeSpriteOpts())
   k.loadSprite(READY_STONES_SPRITE, stones, bakeSpriteOpts())
   return Float32Array.from(ground, y => y ?? NaN)
-}
-//
-// The soil under the ground line laid over with the night soil (see
-// SOIL_ALPHA), deeper toward the bottom.
-//
-function paintNightSoil(ctx) {
-  const deep = ctx.createLinearGradient(0, MENU_BG_GROUND_Y, 0, MENU_BG_CANVAS_H)
-  const soil = parseHex(CFG.visual.colors.ready.soil)
-  deep.addColorStop(0, `rgba(${soil.join(',')}, ${SOIL_ALPHA})`)
-  deep.addColorStop(1, `rgba(${soil.join(',')}, ${SOIL_DEEP_ALPHA})`)
-  ctx.globalCompositeOperation = 'source-atop'
-  ctx.fillStyle = deep
-  ctx.fillRect(0, MENU_BG_GROUND_Y, MENU_BG_CANVAS_W, MENU_BG_CANVAS_H - MENU_BG_GROUND_Y)
-  ctx.globalCompositeOperation = 'source-over'
 }
 //
 // Darkens the front plane toward the night's teal-black (the night soil's
@@ -910,7 +897,15 @@ function buildReadyDescriptionSprite(k) {
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   let cursorY = DESCRIPTION_START_Y + 40
+  //
+  // A soft dark rim round the letters, then their drop shadow: the roots
+  // and the strata run under the caption.
+  //
+  ctx.lineJoin = 'round'
+  ctx.lineWidth = READY_TEXT_RIM
+  ctx.strokeStyle = READY_TEXT_RIM_INK
   for (const line of READY_DESC_LINES) {
+    ctx.strokeText(line, CENTER_X, cursorY)
     ctx.fillStyle = '#000000'
     ctx.fillText(line, CENTER_X + READY_TEXT_SHADOW_OFFSET, cursorY + READY_TEXT_SHADOW_OFFSET)
     ctx.fillStyle = CFG.visual.colors.ready.text

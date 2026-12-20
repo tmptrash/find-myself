@@ -76,6 +76,16 @@ const TREE_SOLID_ALPHA = 24
 const TREE_FRINGE_PX = 2
 const RGBA = 4
 //
+// A tree's bark colour is read off its trunk, BARK_HALF px either side of
+// the middle of its foot, from BARK_UP to BARK_FOOT px over it, pixels at
+// least BARK_ALPHA opaque (for what grows on from the trunk: the ready
+// screen's roots).
+//
+const BARK_HALF = 8
+const BARK_UP = 60
+const BARK_FOOT = 12
+const BARK_ALPHA = 200
+//
 // Each picture's trees ready to draw once it has loaded: each cut out of
 // the image (or of a copy with its backdrop fringes wiped out) on its own
 // canvas.
@@ -101,7 +111,7 @@ export async function loadForestPictureTrees() {
  * @param {Array<number>} xs - World X of each tree's foot
  * @param {number} baseY - World Y of the feet
  * @param {number} scale - World px per picture px
- * @returns {Array<{x: number, w: number, h: number}>} Each tree drawn: its foot's X and its size as drawn (px; none until the pictures have loaded)
+ * @returns {Array<{x: number, w: number, h: number, bark: number[]}>} Each tree drawn: its foot's X, its size as drawn (px) and its trunk's colour as pictured (RGB; none until the pictures have loaded)
  */
 export function drawForestPictureTrees(ctx, sheetId, xs, baseY, scale) {
   const trees = ready[sheetId]
@@ -119,9 +129,10 @@ export function drawForestPictureTrees(ctx, sheetId, xs, baseY, scale) {
     ctx.imageSmoothingQuality = 'high'
     ctx.translate(x, baseY)
     ctx.scale(s * mirror, s)
-    ctx.drawImage(trees[sheet.trees.indexOf(tree)], tree.x - tree.footX, -h, tree.w, h)
+    const cutOut = trees[sheet.trees.indexOf(tree)]
+    ctx.drawImage(cutOut.canvas, tree.x - tree.footX, -h, tree.w, h)
     ctx.restore()
-    placed.push({ x, w: tree.w * s, h: h * s })
+    placed.push({ x, w: tree.w * s, h: h * s, bark: cutOut.bark })
   })
   return placed
 }
@@ -145,7 +156,24 @@ function isolateTree(picture, tree, sheet) {
   for (let g = 0; g < TREE_FRINGE_PX; g++) growInto(keep, data.data, w, h)
   for (let i = 0; i < w * h; i++) keep[i] || (data.data[i * RGBA + 3] = 0)
   ctx.putImageData(data, 0, 0)
-  return canvas
+  return { canvas, bark: barkOf(data.data, w, h, tree.footX - tree.x) }
+}
+//
+// The mean colour of a trunk near its foot (see BARK_HALF), from a cut-out
+// tree's pixels.
+//
+function barkOf(px, w, h, footX) {
+  const sum = [0, 0, 0]
+  let count = 0
+  for (let y = h - BARK_UP; y < h - BARK_FOOT; y++) {
+    for (let x = Math.max(0, Math.round(footX) - BARK_HALF); x < Math.min(w, Math.round(footX) + BARK_HALF); x++) {
+      const at = (y * w + x) * RGBA
+      if (px[at + 3] < BARK_ALPHA) continue
+      for (let c = 0; c < sum.length; c++) sum[c] += px[at + c]
+      count++
+    }
+  }
+  return sum.map(v => Math.round(v / Math.max(1, count)))
 }
 //
 // The biggest 8-connected piece of solid pixels, as a mask.

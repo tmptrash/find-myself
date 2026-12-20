@@ -322,17 +322,19 @@ export const CFG = {
         background: "#1A2530",
         hint: "#CFC3A0",               // Warm cream of the start hint (as the title's light)
         text: "#E6DAB6",               // Warm cream of the caption
-        soil: "#0B171D",               // Night soil under the ground line and the night the front plane is dimmed toward (teal-black)
+        soil: "#0B171D",               // The night the front plane is dimmed toward (teal-black)
         //
-        // Roots under the trees, hedges and plants, by the row they belong
-        // to: the farther, the darker and cooler (they melt into the soil),
-        // the nearest the warm bark brown of the trees' trunks gone dim.
+        // The soil under the ground line, top to bottom: a night earth whose
+        // strata differ in hue — humus, clay, slate gravel, deep rock —, each
+        // with a paler line along its top; `frac`: its share of the depth
+        // (the last fills the rest).
         //
-        roots: {
-          far: { outline: "#0C1519", body: "#1D2A2C", lit: "#26373A" },
-          mid: { outline: "#0B1316", body: "#2E3532", lit: "#414A42" },
-          near: { outline: "#0A1114", body: "#463E33", lit: "#675B48" }
-        }
+        soilLayers: [
+          { color: "#2C221D", edge: "#43342A", frac: 0.2 },
+          { color: "#43292A", edge: "#573737", frac: 0.27 },
+          { color: "#25383C", edge: "#33494E", frac: 0.27 },
+          { color: "#14202F", edge: "#213145" }
+        ]
       },
       // Hero eye colors (pupils painted into the idle frames, menu text white)
       hero: {

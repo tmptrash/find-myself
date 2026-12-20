@@ -7,8 +7,9 @@
 // procedural roots under the front trees and the moon.
 //
 // Composition philosophy:
-//   - Sky + underground use the exact `ready` scene backdrop colour so the
-//     baked image bleeds seamlessly into the page chrome.
+//   - The sky uses the exact `ready` scene backdrop colour so the baked
+//     image bleeds seamlessly into the page chrome; the soil under the ground
+//     line is layered, each stratum its own colour.
 //   - Three tree rows per side, farther rows tinted more towards the night
 //     sky, frame the empty central UI zone.
 //   - Each front-row tree owns its own underground roots, generated with
@@ -27,7 +28,7 @@ import { loadForestStones, forestGroundStones, forestBuriedStones } from '../sec
 import { loadForestMushrooms, drawForestMushroom } from '../sections/forest/utils/forest-mushrooms.js'
 import { BUSH_SHEET, loadForestPictureBushes, drawForestPictureBushes } from '../sections/forest/utils/forest-picture-bushes.js'
 import { loadForestPlants, drawForestPlant } from '../sections/forest/utils/forest-plants.js'
-import { groundEarthLayersColor, paintLayeredEarthBand } from '../sections/forest/utils/forest-earth-band.js'
+import { paintLayeredEarthBand } from '../sections/forest/utils/forest-earth-band.js'
 import { FOREST_LAYER_GRADE, applyParallaxPostFxToContext } from '../sections/forest/utils/forest-parallax-grain.js'
 import { forestDepthBlurRadiusPx } from '../sections/forest/utils/forest-focus-depth.js'
 import { forestFloorPainterColors } from '../sections/forest/components/forest-floor.js'
@@ -114,7 +115,7 @@ const FRONT_ROW = TREE_ROWS.length - 1
 // (MUSHROOM_H_MIN..+RANGE tall), all tinted DECOR_NIGHT towards the sky;
 // BURIED_COUNT buried stones in the soil a little darker (BURIED_NIGHT),
 // between BURIED_TOP and BURIED_BOTTOM px under the ground line. The soil
-// itself is the level's layered earth, tinted SOIL_NIGHT.
+// itself is the level's layered earth in the scene's own strata (opts.soil).
 //
 // No two stones of a row are the same picture (each row deals its
 // pictures from a shuffled deck), and a stone grows with its distance from
@@ -145,7 +146,6 @@ const PLANT_H_RANGE = 22
 const PLANT_EDGE_MARGIN = 60
 const PLANT_GAP = 22
 const DECOR_NIGHT = 0.22
-const SOIL_NIGHT = 0.35
 const RIM_NIGHT = 0.12
 const RIM_SCALE = 2
 //
@@ -163,15 +163,12 @@ const HALF_W = 0.5
 //
 const CUSHION_LIFT = 3
 //
-// Roots of the trees, hedge bushes and plants (ready-roots.js), a layer of
-// their own laid over the soil: each tier (the far rows, the middle row,
-// the near row with the plants) tinted towards the night by ROOT_NIGHT
-// (the farther, the more), so far roots melt into the soil and near ones
-// stay readable; the roots under the plants (PLANT_ROOT_HEIGHT of a
-// plant's height, as wide as its footprint PLANT_ROOT_WIDTH of its height)
-// belong to the near tier.
+// Roots of the trees, hedge bushes and plants (ready-roots.js), painted row
+// by row in that row's bark colour and finished as its trees are (the row's
+// grade and night tint): the farther, the darker and paler. The roots under
+// the plants (PLANT_ROOT_HEIGHT of a plant's height, as wide as its
+// footprint PLANT_ROOT_WIDTH of its height) belong to the front row.
 //
-const ROOT_NIGHT = { [ReadyRoots.TIER.FAR]: 0.55, [ReadyRoots.TIER.MID]: 0.25, [ReadyRoots.TIER.NEAR]: 0.05 }
 const PLANT_ROOT_WIDTH = 0.5
 //
 // The ground a creature walks (opts.walk: the ready screen's newt): the
@@ -284,11 +281,11 @@ export function recomputeMenuBgLayout(width, height) {
 }
 
 /**
- * Generates the procedural ready/menu background in two canvases split at
- * the front row of trees: everything behind it (sky, moon, the far rows,
- * the soil and its buried stones), and the front plane on its own
- * transparent canvas (the front row, the ground rim and the decor standing
- * on it), so a scene can grade the two apart.
+ * Generates the procedural ready background in canvases a scene can grade
+ * apart: what is behind the front row of trees (sky, moon, the far rows),
+ * the layered soil with its buried stones, the front plane (the front row,
+ * the ground rim and the decor standing on it) and the roots of the back
+ * rows and of the front one.
  *
  * @param {string} [bgFillHex] - Sky/underground fill colour
  * @param {Object} [opts]
@@ -304,10 +301,14 @@ export function recomputeMenuBgLayout(width, height) {
  * @param {{scale: number, gap: number, night: number}} [opts.backTrees] - One more row of the far
  *   trees behind all the others: its picture scale and gap (as TREE_ROWS) and its tint toward the
  *   fill colour
+ * @param {Array<{color: string, edge: string, frac?: number}>} opts.soil - The soil's strata, top to bottom: fill, the line along its top (CSS hex), its share of the band (the last fills the rest)
  * @param {boolean} [opts.walk=false] - Read the ground a creature walks off it too (see WALK_UP), the big ground stones apart (see BIG_STONE_H)
- * @returns {{back: HTMLCanvasElement, front: HTMLCanvasElement, roots: HTMLCanvasElement, over: HTMLCanvasElement|null, ground: Float32Array|null}} The two
- *   layers; the roots under the trees, hedges and plants, on a layer of their own to lay over the soil; the big ground stones' own layer, in front of what walks the ground (null unless opts.walk); the ground's Y in
- *   each column of the canvas (null unless opts.walk)
+ * @returns {{back: HTMLCanvasElement, soil: HTMLCanvasElement, front: HTMLCanvasElement, roots: {back: HTMLCanvasElement, front: HTMLCanvasElement}, over: HTMLCanvasElement|null, ground: Float32Array|null}} The
+ *   layers; the roots under the trees, hedges and plants, those of the back
+ *   rows and those of the front one, to lay over the soil; the big ground
+ *   stones' own layer, in front of what walks the ground (null unless
+ *   opts.walk); the ground's Y in each column of the canvas (null unless
+ *   opts.walk)
  */
 export function generateMenuBackgroundLayers(bgFillHex = DEFAULT_BG_FILL_HEX, opts = {}) {
   const skipMoon = opts.skipMoon === true
@@ -319,8 +320,8 @@ export function generateMenuBackgroundLayers(bgFillHex = DEFAULT_BG_FILL_HEX, op
   const night = { r: bgFillR, g: bgFillG, b: bgFillB }
   const s = CANVAS_H / REF_HEIGHT
   //
-  // Composition order: sky/moon, the far tree rows, the layered soil over
-  // the sky below ground, buried stones; then on the front plane the front
+  // Composition order: sky/moon and the far tree rows; the layered soil and
+  // its buried stones on their own canvas; then on the front plane the front
   // row, the level's ragged ground rim, ground decor standing on it, and
   // moss over the decor's feet along the whole ground line.
   //
@@ -332,19 +333,27 @@ export function generateMenuBackgroundLayers(bgFillHex = DEFAULT_BG_FILL_HEX, op
   const rowNight = opts.treeNight ?? TREE_ROWS.map(row => row.night)
   const blur = opts.sharpTrees === true ? 0 : READY_BLUR_SHARE
   const rows = TREE_ROWS.map((row, i) => ({ ...row, gap: row.gap * (opts.treeGap?.[i] ?? 1) }))
-  const planted = { [ReadyRoots.TIER.FAR]: [], [ReadyRoots.TIER.MID]: [], [ReadyRoots.TIER.NEAR]: [] }
+  //
+  // What each row stands on the ground line, far to near, with how the row
+  // is finished: its roots are painted so too.
+  //
   const farRows = opts.backTrees ? [{ ...TREE_ROWS[0], scale: opts.backTrees.scale, gap: opts.backTrees.gap, night: opts.backTrees.night }] : []
-  farRows.forEach(row => planted[ReadyRoots.TIER.FAR].push(...paintTreeRow(ctx, row, s, night, row.night, blur)))
-  rows.slice(0, FRONT_ROW).forEach((row, i) => planted[rootTierOf(i)].push(...paintTreeRow(ctx, row, s, night, rowNight[i], blur)))
-  paintSoil(ctx, night)
-  paintBuriedStones(ctx, s, night)
-  planted[rootTierOf(FRONT_ROW)].push(...paintTreeRow(fctx, rows[FRONT_ROW], s, night, rowNight[FRONT_ROW], blur))
+  const stood = [
+    ...farRows.map(row => ({ grade: row.grade, amount: row.night, plants: paintTreeRow(ctx, row, s, night, row.night, blur) })),
+    ...rows.slice(0, FRONT_ROW).map((row, i) => ({ grade: row.grade, amount: rowNight[i], plants: paintTreeRow(ctx, row, s, night, rowNight[i], blur) }))
+  ]
+  const soil = newLayer()
+  const sctx = soil.getContext('2d')
+  paintSoil(sctx, opts.soil)
+  paintBuriedStones(sctx, s, night)
+  const near = { grade: rows[FRONT_ROW].grade, amount: rowNight[FRONT_ROW], plants: paintTreeRow(fctx, rows[FRONT_ROW], s, night, rowNight[FRONT_ROW], blur) }
   const walk = opts.walk === true ? newBand() : null
   const over = walk && newLayer()
   paintGroundRim(fctx, night, walk)
-  planted[ReadyRoots.TIER.NEAR].push(...paintGroundDecor(fctx, s, night, walk, over))
+  near.plants.push(...paintGroundDecor(fctx, s, night, walk, over))
   paintFrontMoss(fctx, night, walk, over)
-  return { back, front, roots: paintRoots(planted, night), over, ground: walk && groundOf(walk) }
+  const roots = { back: paintRoots(stood, night), front: paintRoots([near], night) }
+  return { back, soil, front, roots, over, ground: walk && groundOf(walk) }
 }
 
 function drawSky(ctx, fillR, fillG, fillB) {
@@ -356,13 +365,16 @@ function drawSky(ctx, fillR, fillG, fillB) {
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H)
 }
 //
-// The forest level's layered soil under the ground line, tinted towards
-// the night.
+// The layered soil under the ground line (opts.soil), its seams rolling as
+// the forest level's, but soft: jagged, lined, they read as a wave form.
 //
-function paintSoil(ctx, night) {
-  const layer = newLayer()
-  paintLayeredEarthBand(layer.getContext('2d'), groundEarthLayersColor(), 0, GROUND_Y, CANVAS_W, CANVAS_H - GROUND_Y)
-  composeTinted(ctx, layer, night, SOIL_NIGHT)
+function paintSoil(ctx, strata) {
+  const layers = strata.map(stratum => ({ rgb: toRgb(stratum.color), edge: stratum.edge, frac: stratum.frac, soft: true }))
+  paintLayeredEarthBand(ctx, layers, 0, GROUND_Y, CANVAS_W, CANVAS_H - GROUND_Y)
+}
+function toRgb(hex) {
+  const [r, g, b] = parseHex(hex)
+  return { r, g, b }
 }
 //
 // The forest level's ragged ground rim (soil lip, lumps, moss and litter
@@ -531,26 +543,29 @@ function paintGroundDecor(ctx, s, night, walk, over) {
   return planted
 }
 //
-// The roots of everything stood on the ground line, one tier after the
-// other (far first) on a layer of their own, each tier tinted towards the
-// night (ROOT_NIGHT).
+// The roots of what these rows stand on the ground line, one row after the
+// other (far first) on one layer: each row's in the mean bark of its
+// trunks, finished as its trees are (its grade, its night tint).
 //
-function paintRoots(planted, night) {
+function paintRoots(rows, night) {
   const roots = newLayer()
   const rctx = roots.getContext('2d')
-  ReadyRoots.TIERS.forEach(tier => {
+  rows.forEach(row => {
     const layer = newLayer()
-    ReadyRoots.paint(layer.getContext('2d'), planted[tier], GROUND_Y, tier)
-    composeTinted(rctx, layer, night, ROOT_NIGHT[tier])
+    const lctx = layer.getContext('2d')
+    ReadyRoots.paint(lctx, row.plants, GROUND_Y, barkOf(row.plants))
+    applyParallaxPostFxToContext(lctx, CANVAS_W, CANVAS_H, { grade: FOREST_LAYER_GRADE[row.grade] })
+    composeTinted(rctx, layer, night, row.amount)
   })
   return roots
 }
 //
-// The tier of roots a tree row's plants belong to: the far row's, the
-// middle row's, the near row's.
+// The mean bark colour of the trees among a row's plants.
 //
-function rootTierOf(rowIndex) {
-  return ReadyRoots.TIERS[rowIndex]
+function barkOf(plants) {
+  const barks = plants.filter(plant => plant.bark).map(plant => plant.bark)
+  const mean = [0, 1, 2].map(c => Math.round(barks.reduce((sum, bark) => sum + bark[c], 0) / Math.max(1, barks.length)))
+  return `rgb(${mean.join(', ')})`
 }
 //
 // A layer's painted pixels made solid: the stones' pictures are a few

@@ -9,9 +9,10 @@ import { cutSheet } from './eye-sheet.js'
 // The page's messages, each any of: `canvas` (once: the canvas to draw
 // on), `picture` (a level eye's picture to fetch and cut for its loader:
 // its style, address and compact crop, src/compact-assets.js — done here,
-// once a style, so a page busy with a level never holds it back), `sync` (a snapshot of the page's own stage to take over from:
-// answered with `drawn` once a frame of it is on the canvas), `size` (the
-// canvas's size and scale: Stage.sizeOf), `call` with `args` (a Stage
+// once a style, so a page busy with a level never holds it back), `sync`
+// (a snapshot of the page's own stage to take over from: answered with
+// `drawn` once a frame of it is on the canvas), `size` (the canvas's size
+// and scale: Stage.sizeOf), `call` with `args` (a Stage
 // function run on the stage here, as the page runs it on its own), `run`
 // (the loader shows: frames go on; or it has gone: they stop). After each
 // the eye is drawn anew, so a loader that shows again never comes up with

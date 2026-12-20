@@ -249,6 +249,8 @@ const MAX_STRETCH = 1.1
 // back let be too — else it cut the way's bends through the soil).
 //
 const BEND_MOST = 0.12
+const FOLD_BEND = 2
+const UNFOLD_TIME = 1.2
 //
 // Lying down on a floor its body behind its neck relaxes into one long
 // curve: LIE_SMOOTH.passes passes, each pulling every point LIE_SMOOTH.pull
@@ -395,6 +397,7 @@ const EAT_LEAST = 1
 //
 const MOUTH_AHEAD = 1
 const MOUTH_DOWN = 3
+const NOSE_BACK = 12
 //
 // Hunting, it closes on its prey nose first (its nose: its mouth's place):
 // it makes for where its nose comes over the prey, and within AIM_NEAR px
@@ -764,7 +767,7 @@ export function create(cfg) {
     speed: 0,
     rush: false,
     pen: null,
-    turn: { on: false, phi: 0, x0: 0, from: 1, a: 0, b: 0, z0: 0, endedAt: -Infinity, swing: false, inDen: false, u: 0, px: 0, mirrored: false },
+    turn: { on: false, phi: 0, x0: 0, from: 1, a: 0, b: 0, z0: 0, endedAt: -Infinity, swing: false, inDen: false, u: 0, px: 0, mirrored: false, unfold: 0 },
     outline: cfg.bare ? [] : Surface.crawlRuns(),
     bare: Boolean(cfg.bare),
     way: cfg.way ?? null,
@@ -1872,7 +1875,11 @@ function flee(inst, dangerX, floor) {
   endFaceOff(inst)
   let away = awayFrom(inst, dangerX)
   let hole = nearestHole(inst, floor, away)
-  const room = away > 0 ? floor.x2 - inst.x : inst.x - floor.x1
+  //
+  // Its floor ends for it where it may not go on: at the guarding
+  // stalk-eye too (barred), else it stood there within the eye's reach.
+  //
+  const room = (barred(inst, floor, away > 0 ? floor.x2 : floor.x1) - inst.x) * away
   if (hole < 0 && room < CORNER) {
     if (toWall(inst, floor, away, true)) return inst.state === STATE.FLEE || bolt(inst, STATE.FLEE)
     away = -away
@@ -2004,16 +2011,19 @@ function snap(inst, told) {
 }
 //
 // After its prey at (x, y): for where its nose comes over it, its head
-// aimed at it once near (aimHead) — its nose taken never to lie behind
-// its head (just after a turn its neck still points back: a goal worked
-// out from that would lie past the prey, and it would run on by it).
+// aimed at it once near (aimHead) — its nose taken never to lie more than
+// NOSE_BACK px behind where it goes from (just after a turn its neck still
+// points back: a goal worked out from that would lie past the prey, and it
+// would run on by it). Down a slope it does lie a few px behind: taken as
+// no farther back than none, the newt stood short of a grasshopper for
+// good, its jaws never on it.
 //
 function hunt(inst, x, y) {
   const nose = mouthAt(inst)
   inst.aim.on = true
   inst.aim.x = x
   inst.aim.y = y
-  inst.reachX = x - inst.dir * Math.max(0, (nose.x - inst.x) * inst.dir)
+  inst.reachX = x - inst.dir * Math.max(-NOSE_BACK, (nose.x - inst.x) * inst.dir)
   inst.goal = inst.reachX
   inst.into = -1
   inst.passing = false
@@ -2461,6 +2471,7 @@ function swingOn(inst, dt) {
   if (t.u < 1) return
   t.on = false
   t.endedAt = inst.dist
+  t.unfold = UNFOLD_TIME
 }
 function mirrorTrail(inst, px) {
   const trail = inst.trail
@@ -3537,6 +3548,7 @@ function lay(inst, floor, seen, dt = 0) {
   rigidHead(inst)
   inst.pden[SPINE - 1 - HEAD_PTS] >= 0 && holdNeck(inst)
   easeNeck(inst)
+  inst.turn.unfold = Math.max(0, inst.turn.unfold - dt)
   isTurning(inst) || easeBends(inst)
   holdTogether(inst)
   drawBack(inst, dt)
@@ -3665,9 +3677,17 @@ function relaxLying(inst) {
 // From its neck back to its tail: a point that bends more than BEND_MOST
 // has the one behind it swung round to that, as far from it as it was —
 // never one down a burrow (it lies on the way), but one still on the floor
-// behind the mouth is (its tail's end would hook over the lip).
+// behind the mouth is (its tail's end would hook over the lip). Where its
+// body is folded back on itself (over FOLD_BEND: the way it swung round,
+// still on its trail) it is swung to the side it was drawn bent to the
+// frame before: by the bend's own sign, a hair either side of folded flat,
+// its whole tail flipped from under it to over its back in one frame.
+// Swung round where it stood, its bends come to BEND_MOST over
+// UNFOLD_TIME from none held at all: straightened the moment the swing
+// ended, its tail leapt 100 px.
 //
 function easeBends(inst) {
+  const most = BEND_MOST + (Math.PI - BEND_MOST) * inst.turn.unfold / UNFOLD_TIME
   let ox = inst.xs[SPINE - 1 - HEAD_PTS]
   let oy = inst.ys[SPINE - 1 - HEAD_PTS]
   for (let i = SPINE - 1 - HEAD_PTS; i >= 1; i--) {
@@ -3679,11 +3699,22 @@ function easeBends(inst) {
     const turn = Math.atan2(bx * fy - by * fx, bx * fx + by * fy)
     ox = inst.xs[i - 1]
     oy = inst.ys[i - 1]
-    if (Math.abs(turn) <= BEND_MOST || inst.pden[i - 1] >= 0) continue
-    const way = Math.atan2(fy, fx) - Math.sign(turn) * BEND_MOST
+    if (Math.abs(turn) <= most || inst.pden[i - 1] >= 0) continue
+    const was = Math.abs(turn) > FOLD_BEND ? Math.sign(drawnBend(inst, i)) : 0
+    const way = Math.atan2(fy, fx) - (was || Math.sign(turn)) * most
     inst.xs[i - 1] = inst.xs[i] - Math.cos(way) * len
     inst.ys[i - 1] = inst.ys[i] - Math.sin(way) * len
   }
+}
+//
+// The bend of its body at point i as it was drawn the frame before (rad).
+//
+function drawnBend(inst, i) {
+  const fx = inst.ox[i + 1] - inst.ox[i]
+  const fy = inst.oy[i + 1] - inst.oy[i]
+  const bx = inst.ox[i] - inst.ox[i - 1]
+  const by = inst.oy[i] - inst.oy[i - 1]
+  return Math.atan2(bx * fy - by * fx, bx * fx + by * fy)
 }
 //
 // One body point where its place on the trail is: on its floor (its

@@ -399,7 +399,7 @@ const PART_SPEED = 420
 const LIE_SPAN = 40
 const BALL_PASSES = 4
 const PART_PASSES = 2
-const LEAN_SLACK = 1
+const LEAN_SLACK = 4
 const PERF_EASE = 0.05
 const TIE = 0.05
 const HALF = 0.5
@@ -797,9 +797,14 @@ export function heroLanded(inst, x, y, on, air) {
   Sense.shake(inst.tremors, inst.time, x, y, floor, Math.min(1, LAND + LAND_AIR * air), Sense.SRC.HERO)
   alarmPen(inst, x, floor)
   if (floor < 0) return
+  //
+  // Against where he has landed, not inst.hero: that is still where he was
+  // a frame before, falling — a newt lying low under him went untouched.
+  //
+  const landed = { x, feet: y }
   for (let i = 0; i < inst.newts.length && inst.shown.blindNewt; i++) {
     const newt = inst.newts[i]
-    newt.live && newt.floor === floor && touchesHero(inst, newt) && Newt.startle(newt, x, huntsHero(inst))
+    newt.live && newt.floor === floor && touchesHero(inst, newt, landed) && Newt.startle(newt, x, huntsHero(inst))
   }
   for (let i = 0; i < inst.lice.length; i++) {
     const louse = inst.lice[i]
@@ -1829,10 +1834,10 @@ function roomAt(inst, was) {
   return Layout.LOUSE_PENS.find(p => p.room && p.on === inst.floors[was.floor].id && was.x >= p.room.x1 && was.x <= p.room.x2)
 }
 //
-// Whether a pen's room (Layout.LOUSE_PENS `room`, `most`) holds as many
-// woodlice as it may — any of them alive on its floor there, the pen's
-// own or not, out on the floor or down a burrow: no newcomer comes into
-// it then.
+// Whether a pen (Layout.LOUSE_PENS `room`, `most`) has as many woodlice as
+// it may: its own wherever they are now (they crawl back, or the
+// stalk-eye flings them back), and any other alive on its floor in its
+// room — no newcomer comes into it then.
 //
 function isCrowded(inst, pen) {
   if (!pen?.room) return false
@@ -1840,7 +1845,7 @@ function isCrowded(inst, pen) {
   let count = 0
   for (let i = 0; i < inst.lice.length; i++) {
     const louse = inst.lice[i]
-    louse.live && !louse.dead && louse.floor === floor && louse.x >= pen.room.x1 && louse.x <= pen.room.x2 && count++
+    louse.live && !louse.dead && (louse.pen === pen || (louse.floor === floor && louse.x >= pen.room.x1 && louse.x <= pen.room.x2)) && count++
   }
   return count >= pen.most
 }
@@ -2245,8 +2250,7 @@ function heroNear(inst, newt, told) {
 // hero's box: it feels him, whether
 // he moves or not.
 //
-function touchesHero(inst, newt) {
-  const hero = inst.hero
+function touchesHero(inst, newt, hero = inst.hero) {
   for (let i = 0; i < newt.xs.length; i += TOUCH_EVERY) {
     if (Math.abs(newt.xs[i] - hero.x) <= HERO_HALF_W + TOUCH_PAD && newt.ys[i] >= hero.feet - HERO_TALL - TOUCH_PAD && newt.ys[i] <= hero.feet + TOUCH_PAD) return true
   }
@@ -2828,14 +2832,17 @@ function part(a, b, pairs, most) {
   Woodlouse.isFast(a) || Woodlouse.isFast(b) ? (a.vx = b.vx = 0) : pairs.push(a, b)
 }
 //
-// A ball gives way by dx px to the ball `by` lying in it — by as much as
-// is left of the `most` px it may be shoved this frame (`parted`: how far
-// it has been already).
+// A ball gives way by dx px to the ball `by` lying in it — never farther
+// than `most` px from where it stood as the frame's parting began
+// (`parted`: how far it is from there now). Counted by the way gone either
+// way, a ball shoved toward the hero by the one behind it had no step left
+// to be pushed back by the one before it: it lay a frame in that one and
+// jumped out the next, and a row pushed up a slope shook.
 //
 function giveWay(ball, dx, by, most) {
-  const step = Math.min(Math.abs(dx), most - ball.parted)
-  ball.parted += step
-  Woodlouse.shove(ball, Math.sign(dx) * step, by)
+  const to = Math.max(-most, Math.min(most, ball.parted + dx))
+  Woodlouse.shove(ball, to - ball.parted, by)
+  ball.parted = to
 }
 //
 // Two balls touching, rolling together (see BALL_BOUNCE): of their speed

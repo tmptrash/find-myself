@@ -1508,7 +1508,7 @@ function walk(inst, dt, eco, seen) {
   }
   inst.vx = Math.abs(dx) > ARRIVE * HALF ? inst.dir * speed : 0
   inst.x += Math.sign(dx) * Math.min(Math.abs(dx), speed * dt * (inst.turn < 1 ? TURN_CREEP : 1))
-  inst.x = walkGoal(inst, floor, inst.x + crowdPush(inst, dt, eco))
+  stepHeld(inst, floor, inst.x + crowdPush(inst, dt, eco))
   seen ? feelGround(inst, floor, dt) : lieOnLine(inst, floor, dt)
   bendTo(inst, seen ? archOver(inst) : 0, dt)
   if (inst.wantClimb >= 0 && Math.abs(inst.climbs[inst.wantClimb].x - inst.x) <= ARRIVE) return startClimb(inst)
@@ -1553,6 +1553,16 @@ function crowdPush(inst, dt, eco) {
 //
 function walkGoal(inst, floor, x) {
   return poolSide(inst, floor, Habitat.dryGoal(floor, inst.x, barred(inst, floor, toPen(inst, Math.max(floor.x1, Math.min(floor.x2, x)))), POOL_SHORE))
+}
+//
+// Its step to x held where walkGoal holds it — but never carried farther
+// than the step itself: one that opened or stood up in the pocket's pool
+// was held to the shore, 130 px off, in one frame. It wades out at its
+// own pace.
+//
+function stepHeld(inst, floor, x) {
+  const held = walkGoal(inst, floor, x)
+  inst.x = Math.max(Math.min(held, inst.x), Math.min(Math.max(held, inst.x), x))
 }
 //
 // Whether its walk toward x takes it there (see walkGoal).

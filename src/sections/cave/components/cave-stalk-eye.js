@@ -379,9 +379,7 @@ const SIT_EDGE = 0.9
 // eye's own seed plus an offset of the part's own): its stalk's (a strip: its
 // length over its half width at its mean), its bulb's, its eyeball's.
 //
-const STALK_CRACKS = { disc: false, aspect: SEGMENTS * SEG_LEN * 4 / (W_BASE + W_TIP), roots: 20, steps: 10, step: 1.1, branch: 0.35, depth: 3 }
-const BULB_CRACKS = { disc: true, aspect: 1, roots: 9, steps: 9, step: 0.12, branch: 0.4, depth: 3 }
-const BALL_CRACKS = { disc: true, aspect: 1, roots: 4, steps: 6, step: 0.1, branch: 0.3, depth: 2 }
+const STALK_CRACKS = { ...DryCracks.STALK_PLAN, aspect: SEGMENTS * SEG_LEN * 4 / (W_BASE + W_TIP) }
 const CRACK_SEED_STALK = 1
 const CRACK_SEED_BULB = 2
 const CRACK_SEED_BALL = 3
@@ -1760,8 +1758,8 @@ function addLoops(inst, front) {
 function layCracks(inst) {
   return {
     stalk: DryCracks.create(inst.seed + CRACK_SEED_STALK, STALK_CRACKS),
-    bulb: DryCracks.create(inst.seed + CRACK_SEED_BULB, BULB_CRACKS),
-    ball: DryCracks.create(inst.seed + CRACK_SEED_BALL, BALL_CRACKS)
+    bulb: DryCracks.create(inst.seed + CRACK_SEED_BULB, DryCracks.BULB_PLAN),
+    ball: DryCracks.create(inst.seed + CRACK_SEED_BALL, DryCracks.BALL_PLAN)
   }
 }
 //

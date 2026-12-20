@@ -172,6 +172,14 @@ const SLOPE_MAX = 5
 //
 const HOLLOW_SPILL = 4
 //
+// A big stone showing less than SHOWN_LEAST of itself over the soil (up a
+// steep rise, sunk by the lowest ground under its foot) is not drawn in
+// front: all that stood out was a dark sickle over the hero. Read off an
+// ellipse of its size, SHOWN_STEP of its half-size apart.
+//
+const SHOWN_LEAST = 0.2
+const SHOWN_STEP = 0.2
+//
 // Stone clusters on the top, CLUSTER_GAP px apart (with its spread): one
 // big stone and SMALL_MIN..+SMALL_RANGE small ones (heights in world px,
 // never bigger than on the sheet), the small ones either side of the big
@@ -190,14 +198,6 @@ const HOLLOW_SPILL = 4
 // creature, the lantern or the hero's landing spot; a pixel this opaque is
 // the surface they rest on.
 //
-//
-// A big stone showing less than SHOWN_LEAST of itself over the soil (up a
-// steep rise, sunk by the lowest ground under its foot) is not drawn in
-// front: all that stood out was a dark sickle over the hero. Read off an
-// ellipse of its size, SHOWN_STEP of its half-size apart.
-//
-const SHOWN_LEAST = 0.2
-const SHOWN_STEP = 0.2
 const CLUSTER_GAP = 230
 const CLUSTER_GAP_JITTER = 0.6
 const CLUSTER_GAP_LEAST = 120

@@ -1191,8 +1191,8 @@ function onDraw(inst) {
 function flowerViewRange(inst) {
   if (inst.getView) return inst.getView()
   const k = inst.k
-  const camX = k.camPos().x
-  const scale = k.camScale?.()
+  const camX = k.getCamPos().x
+  const scale = k.getCamScale()
   const zoom = (typeof scale === 'object' ? scale.x : scale) || 1
   const half = k.width() / (2 * zoom)
   const out = inst.viewScratch

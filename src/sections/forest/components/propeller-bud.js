@@ -884,8 +884,8 @@ function buildLegs(shape) {
 }
 function isBudInView(inst) {
   const k = inst.k
-  const camX = k.camPos().x
-  const camScale = k.camScale?.()
+  const camX = k.getCamPos().x
+  const camScale = k.getCamScale()
   const zoom = (typeof camScale === 'object' ? camScale.x : camScale) || 1
   const half = k.width() / (2 * zoom) + 80
   const worldX = (airborne(inst) ? inst.prop.x : inst.x) * inst.scale

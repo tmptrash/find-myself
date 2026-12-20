@@ -691,7 +691,7 @@ function isPitInCameraView(pit) {
   const sc = pit?.sceneRef
   if (!sc?.k || !pit.zone || !sc.camera?.viewW) return true
   const span = pitDrawSpan(sc.k, pit)
-  const camX = sc.k.camPos().x
+  const camX = sc.k.getCamPos().x
   const zoom = sc.camera.zoom || 1
   const half = sc.camera.viewW / (2 * zoom) + PIT_DRAW_CULL_MARGIN
   return span.x2 >= camX - half && span.x1 <= camX + half
@@ -857,8 +857,8 @@ function drawForestMidges(k, ctrl) {
   if (life < 0.02) return
   const voidRgb = forestRgb('void')
   const base = ctrl.midgeRgb || voidRgb
-  const camX = k.camPos().x
-  const camScale = k.camScale?.()
+  const camX = k.getCamPos().x
+  const camScale = k.getCamScale()
   const zoom = (typeof camScale === 'object' ? camScale.x : camScale) || 1
   const half = k.width() / (2 * zoom) + MIDGE_DRAW_CULL_PAD
   const minX = camX - half

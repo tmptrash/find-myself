@@ -956,7 +956,7 @@ function sampleAt(inst, y) {
 //
 function bakeDeepEarth(inst, rng) {
   const k = inst.k
-  const x1 = Math.floor(k.camPos().x - k.width() * 0.5 - DEEP_MARGIN)
+  const x1 = Math.floor(k.getCamPos().x - k.width() * 0.5 - DEEP_MARGIN)
   const y1 = Math.floor(inst.earthBottomY)
   const w = Math.ceil(k.width() + DEEP_MARGIN * 2)
   const h = Math.ceil(inst.deepBottomY - y1)
@@ -1010,7 +1010,7 @@ function onDraw(inst) {
 function drawDeepEarth(inst) {
   const deep = inst.deep
   const k = inst.k
-  const cam = k.camPos()
+  const cam = k.getCamPos()
   if (!deep || cam.y + k.height() * 0.5 <= inst.earthBottomY) return
   const left = cam.x - k.width() * 0.5
   const right = left + k.width()

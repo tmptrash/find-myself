@@ -422,8 +422,8 @@ function drawForestTreeFruits(inst) {
   const spots = inst.treeFruitSpots
   if (!spots?.length) return
   const k = inst.k
-  const camX = k.camPos().x
-  const camScale = k.camScale?.()
+  const camX = k.getCamPos().x
+  const camScale = k.getCamScale()
   const zoom = (typeof camScale === 'object' ? camScale.x : camScale) || 1
   const half = k.width() / (2 * zoom) + 48
   const minX = camX - half

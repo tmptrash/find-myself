@@ -450,8 +450,8 @@ export function createAlgaeField(k, cfg) {
  * @param {number} [opacity=1] - Fade (menu backdrop cross-fade)
  */
 export function drawAlgaeField(k, field, opacity = 1) {
-  const camX = k.camPos().x
-  const scale = k.camScale?.()
+  const camX = k.getCamPos().x
+  const scale = k.getCamScale()
   const zoom = (typeof scale === 'object' ? scale.x : scale) || 1
   const half = k.width() / (2 * zoom)
   const minX = camX - half - LAKE_ALGAE_CULL_PAD
@@ -1145,8 +1145,8 @@ function isLakeInView(k, lake) {
 // The camera's world X span now, into `out`.
 //
 function cameraView(k, out) {
-  const camX = k.camPos().x
-  const scale = k.camScale?.()
+  const camX = k.getCamPos().x
+  const scale = k.getCamScale()
   const zoom = (typeof scale === 'object' ? scale.x : scale) || 1
   const half = k.width() / (2 * zoom)
   out.left = camX - half

@@ -211,7 +211,7 @@ export function getParallaxLayerPad(inst, speed, horizBleed = 0) {
 // 1.0 = moves with the world, lower values lag behind (Owlboy-style).
 //
 export function getParallaxDrawX(inst, speed, horizBleed = 0) {
-  const scroll = inst.k.camPos().x - inst.minCamX
+  const scroll = inst.k.getCamPos().x - inst.minCamX
   const pad = getParallaxLayerPad(inst, speed, horizBleed)
   return -pad + scroll * (1 - speed)
 }
@@ -239,7 +239,7 @@ function placeCamera(inst, heroX, pixelAlignX, filmShare = 0, snap = false) {
     ? alignCamXForSubject(k, heroX, desiredCamX)
     : alignCamToGrid(k.width(), desiredCamX)
   const camY = alignCamToGrid(k.height(), inst.camY)
-  k.camPos(camX + (inst.shakeOffsetX ?? 0), camY + shakeWithin(camY, inst.shakeOffsetY ?? 0, inst.minCamY, inst.maxCamY))
+  k.setCamPos(camX + (inst.shakeOffsetX ?? 0), camY + shakeWithin(camY, inst.shakeOffsetY ?? 0, inst.minCamY, inst.maxCamY))
 }
 //
 // A vertical shake's offset at a camera height: the world's art ends a

@@ -43,7 +43,7 @@ import { lookOf } from './cave-view.js'
 // a column it crosses.
 //
 const COLORS = CAVE_CFG.backdrop
-const SPRITE_PREFIX = 'cave0-backdrop-v19-'
+const SPRITE_PREFIX = 'cave0-backdrop-v20-'
 const SPEED = 0.7
 const BAKE_DOWN = 2
 const TILE_MAX = 2048
@@ -57,12 +57,12 @@ const STONE_SEED = 9102
 // all; INNER: deep under the soil.
 //
 const BANDS = [
-  { reach: 30, level: 0.56, cool: 0.16 },
-  { reach: 74, level: 0.4, cool: 0.27 },
-  { reach: 134, level: 0.28, cool: 0.39 },
-  { reach: 214, level: 0.19, cool: 0.5 }
+  { reach: 30, level: 0.3, cool: 0.16 },
+  { reach: 74, level: 0.2, cool: 0.27 },
+  { reach: 134, level: 0.13, cool: 0.39 },
+  { reach: 214, level: 0.08, cool: 0.5 }
 ]
-const DEEP = { level: 0.12, cool: 0.6 }
+const DEEP = { level: 0.04, cool: 0.6 }
 const INNER = { level: 0.3, cool: 0.36 }
 const INNER_FADE = 50
 const ISLAND_MAX = 40000
@@ -108,7 +108,7 @@ const RGB = 3
 const HALF = 0.5
 const TAU = Math.PI * 2
 const FAR = 1e9
-const PICTURE_BAKE = 'backdrop-teal'
+const PICTURE_BAKE = 'backdrop-teal-dark'
 const layerFor = new WeakMap()
 let baked = null
 let painting = null

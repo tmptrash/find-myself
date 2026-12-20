@@ -57,7 +57,7 @@ export const CAVE_CFG = {
   // in the cave's teal.
   //
   backdrop: {
-    cool: '#08262b',            // What the back wall's soil is pulled toward, more the deeper its layer: dark teal
+    cool: '#031418',            // What the back wall's soil is pulled toward, more the deeper its layer: a very dark teal
     tint: '#1b8791'             // The colour its soil takes (over its own light and shade): the layers are teal, not brown
   },
   //

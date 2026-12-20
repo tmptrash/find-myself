@@ -609,6 +609,12 @@ const HERO_COIL_R = 16.5
 const HERO_COIL_SHAKE = 1.5
 const THROW_BACK = 170
 const PIT_THROW_SIDE = -1
+//
+// The pit's eye bars the way this far to either side of its foot (px):
+// short of the pit's mouth (where the hero stands to shut it) and of where
+// it throws him back to (THROW_BACK).
+//
+const PIT_BAR_X = 125
 const THROW_ARC = 18
 //
 // The slug pushed off the prong's end falls onto the eye under it:
@@ -3840,7 +3846,9 @@ function feelStep(inst, x, y) {
 // The hero touching a stalk-eye (see HERO_TOUCH_R): it goes for him — not
 // one he stands on. The pit's eye lets him by never (heroToEye): just
 // come back, or carried by the flies, he is caught all the same, and it
-// drops whatever it holds for him (dropFor); in its throes (its roots all
+// drops whatever it holds for him (dropFor); coming by it at all, touched
+// or not, he is gone for (barsWay: its stalk bent to a woodlouse, or spent
+// after one, he jumped over it); in its throes (its roots all
 // but gnawed through: Eco.isPitDying), when it lunges at nothing, its
 // tossing stalk strikes him dead where he touches it — he ran by under it
 // in those last seconds.
@@ -3853,6 +3861,7 @@ function feelTouch(inst) {
     hit && StalkEye.touchedBy(inst.stalkEyes[i], COIL_HERO)
     hit && pit && !inst.dead && Eco.isPitDying(inst.eco) && killHero(inst)
     at && Layout.STALK_EYES[i].guard && (inst.guardDrop || guardsFrom(inst.stalkEyes[i], at)) && StalkEye.touchedBy(inst.stalkEyes[i], COIL_HERO)
+    at && pit && !inst.thrown && Eco.pitGnawed(inst.eco) < 1 && barsWay(inst.stalkEyes[i], at) && StalkEye.touchedBy(inst.stalkEyes[i], COIL_HERO)
   }
 }
 //
@@ -3863,6 +3872,13 @@ function feelTouch(inst) {
 function guardsFrom(eye, at) {
   const held = StalkEye.preyOf(eye)
   return Boolean(held) && held !== COIL_HERO && Math.hypot(at.x - eye.x, at.y - eye.y) <= StalkEye.catchReach(eye)
+}
+//
+// The hero within PIT_BAR_X px across of the living pit eye's foot (and
+// within its catch of it in height), not gone for yet.
+//
+function barsWay(eye, at) {
+  return StalkEye.preyOf(eye) !== COIL_HERO && Math.abs(at.x - eye.x) <= PIT_BAR_X && Math.abs(at.y - eye.y) <= StalkEye.catchReach(eye)
 }
 //
 // The hero as the pit's stalk-eye knows him: about at all (not dead, not

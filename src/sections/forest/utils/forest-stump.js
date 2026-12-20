@@ -202,10 +202,10 @@ function paintCut(ctx, cut) {
   const colors = CFG.visual.colors.palette.stumpCut
   const rng = createSeededRandom(GRAIN_SEED)
   traceUneven(ctx, cut, rng)
-  ctx.fillStyle = colors.bark
+  ctx.fillStyle = colors.rim
   ctx.fill()
   ctx.lineWidth = CONTOUR_W
-  ctx.strokeStyle = colors.contour
+  ctx.strokeStyle = colors.rimLine
   ctx.stroke()
   ctx.fillStyle = colors.wood
   ctx.beginPath()

@@ -94,8 +94,8 @@ export function onDraw(inst, opacity = 1) {
   const k = inst.k
   const sprites = bakeSprites(k)
   if (!sprites) return
-  const camX = k.camPos().x
-  const halfView = k.width() / 2 / (k.camScale().x || 1) + VIEW_PAD
+  const camX = k.getCamPos().x
+  const halfView = k.width() / 2 / (k.getCamScale().x || 1) + VIEW_PAD
   const minX = camX - halfView
   const maxX = camX + halfView
   const t = k.time()

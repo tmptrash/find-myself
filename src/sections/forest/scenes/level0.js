@@ -1588,7 +1588,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     sound.forestSfxGain && (sound.forestSfxGain.gain.value = 1)
     k.onSceneLeave(() => {
       Sound.stopAmbient(sound)
-      k.camScale(1)
+      k.setCamScale(1)
     })
     if (forestInitStale(session)) return
     destroyStrayForestHeroBody(k)
@@ -3739,7 +3739,7 @@ function buildForestEarTreeSpots(layoutCfg) {
 //
 function syncForestEar(inst) {
   const k = inst.k
-  const cam = k.camPos()
+  const cam = k.getCamPos()
   const view = inst.earView
   view.left = cam.x - k.width() * EAR_VIEW_HALF
   view.right = cam.x + k.width() * EAR_VIEW_HALF
@@ -4542,7 +4542,7 @@ function forestCameraViewXRange(k, sc, margin) {
   const cam = sc?.camera
   if (!cam) return null
   const halfW = cam.viewW / (2 * (cam.zoom || 1)) + margin
-  const camX = k.camPos().x
+  const camX = k.getCamPos().x
   return { x1: camX - halfW, x2: camX + halfW }
 }
 //
@@ -4755,7 +4755,7 @@ function forestEyeFlowerHeroPos(inst) {
 function visibleWorldXRange(inst, extraPad = PARALLAX_DRAW_CULL_PAD) {
   const k = inst?.k
   if (!k) return { left: -Infinity, right: Infinity }
-  const camX = k.camPos().x
+  const camX = k.getCamPos().x
   const zoom = inst.camera?.zoom || 1
   const half = (inst.camera?.viewW || VIEW_W) / (2 * zoom) + extraPad
   return { left: camX - half, right: camX + half }
@@ -4927,8 +4927,8 @@ function drawForestParallaxBackdropOffscreen(inst) {
   const k = inst.k
   const offscreen = forestParallaxOffscreenCanvas(k)
   const occluderY = parallaxNearOccluderWorldY(inst)
-  const cam = k.camPos()
-  const scale = k.camScale?.()
+  const cam = k.getCamPos()
+  const scale = k.getCamScale()
   const zoom = (typeof scale === 'object' ? scale.x : scale) || 1
   const key = inst._parBackdropKey ??= { canvas: null, x: NaN, y: NaN, zoom: NaN, occluderY: NaN, still: 0, cached: false }
   const stale = key.canvas !== offscreen || key.x !== cam.x || key.y !== cam.y || key.zoom !== zoom ||
@@ -5010,9 +5010,9 @@ function forestParallaxBackdropScreenH(inst) {
 //
 function forestWorldToScreenY(inst, worldY) {
   const k = inst.k
-  const scale = k.camScale?.()
+  const scale = k.getCamScale()
   const zoom = (typeof scale === 'object' ? scale.y : scale) || 1
-  return (worldY - k.camPos().y) * zoom + k.height() / 2
+  return (worldY - k.getCamPos().y) * zoom + k.height() / 2
 }
 //
 // Offscreen pass body — runs with the framebuffer bound.
@@ -6511,14 +6511,14 @@ function updateForestCamera(inst) {
   ForestCamera.showSpan(inst.camera, isHeroUpOnStartBranch(inst, ch) ? inst.appleSpan : null)
   ForestCamera.followHero(inst.camera, filmView.x, filmView.y, pixelAlignCamX, inPitCave || filmed, Math.min(1, filmShare))
   !inst.heroInst?.isSubmerging && !inPitCave && !ridingStick && !filmed &&
-    ForestCamera.snapHeroScreenY(inst.k, inst.heroInst, inst.k.camPos().y)
+    ForestCamera.snapHeroScreenY(inst.k, inst.heroInst, inst.k.getCamPos().y)
 }
 //
 // First visit with no explored zones: ease the camera from a tight view to full width.
 //
 function maybeStartForestCameraIntro(inst) {
   const k = inst.k
-  k.camScale(1)
+  k.setCamScale(1)
   set(KEY_CAMERA_INTRO_DONE, true)
   snapForestCameraToHero(inst.camera, inst.heroInst)
   updateForestCamera(inst)
@@ -6912,7 +6912,7 @@ function updateForestFlowerGrabFrame(inst) {
   updateForestPlantWhisperSound(inst, inst.heroInst.character)
   updateForestCamera(inst)
   const drop = FlowerGrab.cameraDropY(inst.flowerGrab)
-  drop > 0 && k.camPos(k.camPos().x, k.camPos().y + drop)
+  drop > 0 && k.setCamPos(k.getCamPos().x, k.getCamPos().y + drop)
 }
 //
 // The swallowed hero ends the forest section: he drops into the cave below
@@ -7156,7 +7156,7 @@ function isDreamBubbleOnScreen(k, inst, char) {
   const zoom = cam.zoom || 1
   const halfW = cam.viewW / (2 * zoom)
   const halfH = cam.viewH / (2 * zoom)
-  const camPos = k.camPos()
+  const camPos = k.getCamPos()
   const { x, y } = char.pos
   return x - DREAM_BUBBLE_REACH_LEFT >= camPos.x - halfW &&
     x + DREAM_BUBBLE_REACH_RIGHT <= camPos.x + halfW &&
@@ -7172,7 +7172,7 @@ function forestBubbleView(k, inst) {
   const zoom = cam.zoom || 1
   const halfW = cam.viewW / (2 * zoom)
   const halfH = cam.viewH / (2 * zoom)
-  const camPos = k.camPos()
+  const camPos = k.getCamPos()
   return { left: camPos.x - halfW, top: camPos.y - halfH, right: camPos.x + halfW }
 }
 //

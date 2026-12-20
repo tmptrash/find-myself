@@ -233,8 +233,8 @@ function drawTomato(inst, tomato, opacity) {
   const look = BombTree.getBombLook(inst.earTrees, tomato.index)
   if (!look) return
   const k = inst.k
-  const camX = k.camPos().x
-  const camScale = k.camScale?.()
+  const camX = k.getCamPos().x
+  const camScale = k.getCamScale()
   const zoom = (typeof camScale === 'object' ? camScale.x : camScale) || 1
   const half = k.width() / (2 * zoom) + look.w
   if (tomato.x < camX - half || tomato.x > camX + half) return

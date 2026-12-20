@@ -1659,8 +1659,8 @@ function mouthWorld(inst) {
   return toWorld(inst, headPoint(inst, inst.bug.mouth, { x: 0, y: 0 }))
 }
 function isBugSpanInView(k, x1, x2) {
-  const camX = k.camPos().x
-  const scale = k.camScale?.()
+  const camX = k.getCamPos().x
+  const scale = k.getCamScale()
   const zoom = (typeof scale === 'object' ? scale.x : scale) || 1
   const half = k.width() / (2 * zoom) + 80
   return x2 >= camX - half && x1 <= camX + half

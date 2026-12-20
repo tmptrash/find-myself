@@ -199,7 +199,7 @@ function apply(inst) {
   const r = worldRect(inst)
   const camPosX = r.left - inst.winX + inst.screenW / 2
   const camPosY = r.top - inst.winY + inst.screenH / 2
-  inst.k.camPos(camPosX, camPosY)
+  inst.k.setCamPos(camPosX, camPosY)
 }
 //
 // One frame of the camera's (or its aim's) way toward where it aims: `t`

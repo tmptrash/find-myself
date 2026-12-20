@@ -120,8 +120,8 @@ export function createLevelTransition(k, currentLevel, onComplete, opts = {}) {
   // the next scene starts or the transition is escaped.
   //
   Hero.suppressIdleVocalization()
-  const originalVolume = k.volume()
-  opts.keepSound || k.volume(0)
+  const originalVolume = k.getVolume()
+  opts.keepSound || k.setVolume(0)
   opts.underLoader && BootLoader.holdLoader(true)
   //
   // Save progress for next level immediately (before the transition), so it
@@ -221,7 +221,7 @@ export function createLevelTransition(k, currentLevel, onComplete, opts = {}) {
     //
     isForestPrelevel && cancelForestLevel0Prewarm()
     isForestPrelevel && BootLoader.hideLoader()
-    transitionK.volume(inst.originalVolume)
+    transitionK.setVolume(inst.originalVolume)
     Sound.unmuteProceduralSounds()
     Sound.resumeGlobalAudio()
     Hero.unsuppressIdleVocalization()
@@ -305,7 +305,7 @@ export function createLevelTransition(k, currentLevel, onComplete, opts = {}) {
       transitionInterval = null
       Hero.unsuppressIdleVocalization()
       TouchControls.setVisible(true)
-      transitionK.volume(inst.originalVolume)
+      transitionK.setVolume(inst.originalVolume)
       Sound.unmuteProceduralSounds()
       Sound.resumeGlobalAudio()
       needsEarlyAssetLoad && BootLoader.showLoader()

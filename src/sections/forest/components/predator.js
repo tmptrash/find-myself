@@ -563,8 +563,8 @@ function isPredatorInView(inst) {
   const segs = inst.segments
   if (!segs?.length) return true
   const k = inst.k
-  const camX = k.camPos().x
-  const scale = k.camScale?.()
+  const camX = k.getCamPos().x
+  const scale = k.getCamScale()
   const zoom = (typeof scale === 'object' ? scale.x : scale) || 1
   const half = k.width() / (2 * zoom) + 40
   const minV = camX - half

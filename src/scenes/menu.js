@@ -366,7 +366,7 @@ export function sceneMenu(k) {
       try { k.transitionCleanup() } catch (_) { /* stale cleanup */ }
       k.transitionCleanup = null
     }
-    k.volume(1)
+    k.setVolume(1)
     k.setGravity(0)
     CanvasBackdrop.applyCanvasBackdrop(k, CFG.visual.colors.ready.background)
     const lastLevel = syncMenuLastLesson()

@@ -149,10 +149,10 @@ export const CFG = {
     // wall behind the air, nothing of a lake or a pool (their beds too), the
     // stalk-eyes' roots, plants or animals. Each colour is multiplied by
     // (1 - groundDarkening) once, when the picture is baked
-    // (utils/ground-darkening.js): 0 is as it was, 0.7 three tenths as bright,
+    // (utils/ground-darkening.js): 0 is as it was, 0.85 little over a tenth as bright,
     // 1 black.
     //
-    groundDarkening: 0.7,
+    groundDarkening: 0.85,
     //
     // The ground's edges stay lit — its top, its underside and its sides
     // alike: a rim about `width` px into the soil from wherever it meets the

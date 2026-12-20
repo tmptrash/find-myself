@@ -608,6 +608,13 @@ const HERO_COIL_HALF = 15
 const HERO_COIL_R = 16.5
 const HERO_COIL_SHAKE = 1.5
 const THROW_BACK = 170
+const PIT_THROW_SIDE = -1
+//
+// The pit's eye bars the way this far to either side of its foot (px):
+// short of the pit's mouth (where the hero stands to shut it) and of where
+// it throws him back to (THROW_BACK).
+//
+const PIT_BAR_X = 125
 const THROW_ARC = 18
 //
 // The slug pushed off the prong's end falls onto the eye under it:
@@ -2529,9 +2536,11 @@ function onCoilLetGo(inst, prey, i) {
 //
 // Let go by a stalk-eye, the hero is himself again where it held him and
 // flies back the way he came up to it — against the way he last went
-// (heroWay; never moved yet: to the side a guarding one keeps, else away
-// from its foot): by one that guards a way he never gets past it either
-// way — on from where it held him (see
+// (heroWay; never moved yet: away from its foot). One that guards a way
+// throws him to the side it keeps him to, whatever way he last went (the
+// guarding one's `guard`; the pit's: left, the only way into the depths):
+// going by heroWay, a step back as it lunged had him thrown on past it.
+// On from where it held him (see
 // THROW_BACK), facing it, no control till he lands. Held past its foot
 // (the guarding one's, on the far side of its mound), he is thrown from
 // over its foot, standing on its ground there: from where it held him the
@@ -2539,8 +2548,9 @@ function onCoilLetGo(inst, prey, i) {
 //
 function flingHero(inst, held, i) {
   const eye = inst.stalkEyes[i]
-  const side = -inst.heroWay || Layout.STALK_EYES[i].guard || Math.sign(held.x - eye.x) || 1
-  const floor = Layout.PLATFORMS.find(p => p.id === Layout.STALK_EYES[i].on)
+  const spot = Layout.STALK_EYES[i]
+  const side = spot.guard || (spot.pit ? PIT_THROW_SIDE : -inst.heroWay || Math.sign(held.x - eye.x) || 1)
+  const floor = Layout.PLATFORMS.find(p => p.id === spot.on)
   const from = side > 0 ? Math.max(eye.x, held.x) : Math.min(eye.x, held.x)
   const to = spotBefore(floor, from, side, THROW_BACK)
   const start = (held.x - eye.x) * side < 0 ? Ground.standPoseOn(floor, eye.x) : held
@@ -3836,7 +3846,9 @@ function feelStep(inst, x, y) {
 // The hero touching a stalk-eye (see HERO_TOUCH_R): it goes for him — not
 // one he stands on. The pit's eye lets him by never (heroToEye): just
 // come back, or carried by the flies, he is caught all the same, and it
-// drops whatever it holds for him (dropFor); in its throes (its roots all
+// drops whatever it holds for him (dropFor); coming by it at all, touched
+// or not, he is gone for (barsWay: its stalk bent to a woodlouse, or spent
+// after one, he jumped over it); in its throes (its roots all
 // but gnawed through: Eco.isPitDying), when it lunges at nothing, its
 // tossing stalk strikes him dead where he touches it — he ran by under it
 // in those last seconds.
@@ -3849,6 +3861,7 @@ function feelTouch(inst) {
     hit && StalkEye.touchedBy(inst.stalkEyes[i], COIL_HERO)
     hit && pit && !inst.dead && Eco.isPitDying(inst.eco) && killHero(inst)
     at && Layout.STALK_EYES[i].guard && (inst.guardDrop || guardsFrom(inst.stalkEyes[i], at)) && StalkEye.touchedBy(inst.stalkEyes[i], COIL_HERO)
+    at && pit && !inst.thrown && Eco.pitGnawed(inst.eco) < 1 && barsWay(inst.stalkEyes[i], at) && StalkEye.touchedBy(inst.stalkEyes[i], COIL_HERO)
   }
 }
 //
@@ -3859,6 +3872,13 @@ function feelTouch(inst) {
 function guardsFrom(eye, at) {
   const held = StalkEye.preyOf(eye)
   return Boolean(held) && held !== COIL_HERO && Math.hypot(at.x - eye.x, at.y - eye.y) <= StalkEye.catchReach(eye)
+}
+//
+// The hero within PIT_BAR_X px across of the living pit eye's foot (and
+// within its catch of it in height), not gone for yet.
+//
+function barsWay(eye, at) {
+  return StalkEye.preyOf(eye) !== COIL_HERO && Math.abs(at.x - eye.x) <= PIT_BAR_X && Math.abs(at.y - eye.y) <= StalkEye.catchReach(eye)
 }
 //
 // The hero as the pit's stalk-eye knows him: about at all (not dead, not

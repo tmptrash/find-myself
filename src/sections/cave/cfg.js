@@ -52,11 +52,16 @@ export const CAVE_CFG = {
     }
   },
   //
-  // Back of the cave (cave-backdrop.js): layers of the platforms' soil
-  // stepping back into each opening, each darker than the one before it.
+  // Back of the cave (cave-backdrop.js): `source` says what it is made of —
+  // the painted back.png, or layers of the platforms' soil stepping back
+  // into each opening, each darker than the one before it, in the cave's
+  // teal (`cool`, `tint` are for those).
   //
   backdrop: {
-    cool: '#0a1b22'             // What the back wall's soil is pulled toward, more the deeper its layer: dark petrol blue
+    source: 'picture',          // What it is made of: 'picture' (back.png alone, mirrored) or 'layers' (the platforms' soil in teal layers)
+    pictureDark: 0.5,           // How far back.png is darkened toward `cool` (0: as painted … 1: all of it)
+    cool: '#031418',            // What the back wall's soil is pulled toward, more the deeper its layer: a very dark teal
+    tint: '#1b8791'             // The colour its soil takes (over its own light and shade): the layers are teal, not brown
   },
   //
   // The decorative plants' underground colours (cave-plant-tone.js): each
@@ -119,9 +124,7 @@ export const CAVE_CFG = {
     // `wave` px; a layer's own warmth or coolness, at most `tone` of a tint.
     //
     crust: {
-      tones: ['#6d5a41', '#63604a', '#7d623d', '#55463a'],   // The ground's top layer: grey brown, grey olive, ochre
-      moss: ['#555b36', '#6b6c46'],                          // Old moss on it
-      rootlet: '#6e5a43',                                    // Thin roots out of the edge
+      tones: ['#6d5a41', '#63604a', '#7d623d', '#55463a'],   // The crust along the burrows' walls: grey brown, grey olive, ochre
       mottleDark: '#1f1814',                                 // Darker earth in the mass
       mottleLight: '#46362a',                                // … and lighter
       stones: ['#4c3d30', '#5c4c3b', '#2a211b', '#423d32', '#382a22'],   // Stones in groups: some stand out, some hardly
@@ -1029,7 +1032,8 @@ export const CAVE_CFG = {
     footLeafRib: '#8a3a3e',     // Its midrib
     rootContour: '#2e0b10',     // Its roots' rim: a red-black
     root: '#6a1f27',            // Root body: the pool's water red
-    rootLight: '#9a4a50'        // Root's lit top: the pool's light
+    rootLight: '#9a4a50',       // Root's lit top: the pool's light
+    rootGlow: '#ff6d66'         // What lights it where it runs through the pit's hollow: a bright coral red
   },
   //
   // The glimpse of the cave from the forest (cave-peek.js): the crust of

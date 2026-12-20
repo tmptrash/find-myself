@@ -349,8 +349,9 @@ const LEAN_SPEED = 30
 const POOL_SHORE = 18
 const POOL_SHALLOW = 2
 //
-// The mound at the corridor's left end (Layout.LOUSE_RIDGE) none gets over
-// on its own. A walking one goes no farther than RIDGE_STOP px short of its
+// The mounds (Layout.LOUSE_RIDGES: at the corridor's left end, and left of the
+// tunnel's mouth at the chamber's crest) none gets over on its own, from the
+// side the nearer of them lies. A walking one goes no farther than RIDGE_STOP px short of its
 // crest (on the corridor's side). A ball nothing drives (see DRIVE_HOLD)
 // coming toward it is slowed by the loose soil before it — no faster there
 // than stops it at that line braking RIDGE_BRAKE px/s² — and never crosses
@@ -1124,14 +1125,13 @@ export function keepOffGlowPool(inst, floor) {
 /**
  * Its ball, moved on this frame with nothing driving it (see DRIVE_HOLD) —
  * rolling, shoved by the balls behind it, in the air — never passes the
- * mound at the corridor's left end (see RIDGE_STOP): stopped on the
- * corridor's side of it. One that stood past that line as the frame began
+ * mound on its left (see RIDGE_STOP): stopped on the near side of it. One that stood past that line as the frame began
  * (the hero has pushed it over) goes on as it will.
  * @param {Object} inst - Woodlouse
  * @param {Object|null} floor - Its floor (eco.floors)
  */
 export function keepBehindRidge(inst, floor) {
-  const stop = ridgeStop(floor)
+  const stop = ridgeStop(floor, inst.x)
   const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING
   if (!ball || inst.den >= 0 || inst.coiled || inst.driven > 0 || inst.frameX < stop - RIDGE_SLACK || inst.x >= stop) return
   inst.x = stop
@@ -1679,7 +1679,7 @@ function crowdPush(inst, dt, eco) {
 //
 function walkGoal(inst, floor, x) {
   const held = poolSide(inst, floor, Habitat.dryGoal(floor, inst.x, barred(inst, floor, toPen(inst, Math.max(floor.x1, Math.min(floor.x2, x)))), POOL_SHORE))
-  return Math.max(held, Math.min(ridgeStop(floor), inst.x))
+  return Math.max(held, Math.min(ridgeStop(floor, inst.x), inst.x))
 }
 //
 // Its step to x held where walkGoal holds it — but never carried farther
@@ -2741,17 +2741,18 @@ function rollOn(inst, dt, eco) {
 // way instead).
 //
 function brakeAtRidge(inst, floor) {
-  const stop = ridgeStop(floor)
+  const stop = ridgeStop(floor, inst.x)
   if (inst.driven > 0 || inst.x < stop - RIDGE_SLACK) return
   inst.vx = Math.max(inst.vx, -Math.sqrt(2 * RIDGE_BRAKE * Math.max(0, inst.x - stop)))
   inst.x <= stop + RIDGE_SLACK && (inst.atWall = -1)
 }
 //
-// The line on a floor short of which nothing gets to the mound on its own
-// (none on any other floor).
+// The line on a floor short of which nothing gets to the nearest mound on
+// its left on its own (none on any other floor, nor with no mound there).
 //
-function ridgeStop(floor) {
-  return floor && floor.id === Layout.LOUSE_RIDGE.on ? Layout.LOUSE_RIDGE.x + RIDGE_STOP : -Infinity
+function ridgeStop(floor, x) {
+  if (!floor) return -Infinity
+  return Layout.LOUSE_RIDGES.reduce((stop, ridge) => (ridge.on === floor.id && ridge.x < x ? Math.max(stop, ridge.x + RIDGE_STOP) : stop), -Infinity)
 }
 //
 // The ground under a ball off the floors (null: none within GROUND_PROBE

@@ -1,7 +1,6 @@
 import * as BootLoader from './boot-loader.js'
 import { bootEngine, teardownEngine, RESOLUTION_MODE } from './game-engine.js'
 import { runEngineTeardown } from './engine-teardown.js'
-import { CFG } from '../cfg.js'
 
 //
 // Scene name prefixes that run on the native-resolution engine. `ready` and
@@ -23,10 +22,6 @@ const ENGINE_SWAP_LOADER_DELAY_MS = 200
 //
 let activeEngine = null
 let activeResolutionMode = null
-//
-// The world zoom it was booted with (CFG.visual.worldZoom; null: none).
-//
-let activeZoom = null
 let activeSceneName = null
 //
 // Native-resolution scenes register audio teardown here — Kaplay onSceneLeave
@@ -56,32 +51,10 @@ export function getActiveResolutionMode() {
  * boot in index.js, and again internally after every engine swap.
  * @param {Object} k - Kaplay instance
  * @param {string} mode - One of RESOLUTION_MODE
- * @param {Object|null} [zoom=null] - Its world zoom (worldZoomForScene)
  */
-export function setActiveEngine(k, mode, zoom = null) {
+export function setActiveEngine(k, mode) {
   activeEngine = k
   activeResolutionMode = mode
-  activeZoom = zoom
-}
-
-/**
- * The world zoom a scene is played at (see CFG.visual.worldZoom).
- * @param {string} sceneName
- * @returns {{wide: number, upright: number}|null} null: none
- */
-export function worldZoomForScene(sceneName) {
-  if (typeof sceneName !== 'string') return null
-  return Object.entries(CFG.visual.worldZoom).find(([prefix]) => sceneName.startsWith(prefix))?.[1] ?? null
-}
-
-/**
- * Whether the live engine is the one a scene needs: its resolution mode and
- * its world zoom.
- * @param {string} sceneName
- * @returns {boolean}
- */
-export function isEngineFor(sceneName) {
-  return Boolean(activeEngine) && resolutionModeForScene(sceneName) === activeResolutionMode && worldZoomForScene(sceneName) === activeZoom
 }
 
 /**
@@ -171,7 +144,9 @@ export function resolutionModeForScene(sceneName) {
 export async function ensureEngineForScene(sceneName, opts = {}) {
   BootLoader.setLoaderScene(sceneName)
   const neededMode = resolutionModeForScene(sceneName)
-  if (isEngineFor(sceneName)) return { k: activeEngine, switched: false }
+  if (neededMode === activeResolutionMode && activeEngine) {
+    return { k: activeEngine, switched: false }
+  }
   const loaderDuringBoot = opts.loaderDuringBoot === true
   //
   // Any resolution swap (into native, out of native, or full reboot) covers
@@ -196,13 +171,12 @@ export async function ensureEngineForScene(sceneName, opts = {}) {
   runEngineTeardown()
   activeResolutionMode === RESOLUTION_MODE.NATIVE && runNativeTeardown()
   staleEngine && teardownEngine(staleEngine)
-  const zoom = worldZoomForScene(sceneName)
-  const freshEngine = await bootEngine(neededMode, zoom)
+  const freshEngine = await bootEngine(neededMode)
   if (!loaderDuringBoot) {
     loaderTimer && clearTimeout(loaderTimer)
     loaderShown && BootLoader.hideLoader()
   }
-  setActiveEngine(freshEngine, neededMode, zoom)
+  setActiveEngine(freshEngine, neededMode)
   return { k: freshEngine, switched: true }
 }
 
@@ -222,9 +196,8 @@ export async function rebootEngineForScene(sceneName) {
   staleEngine && teardownEngine(staleEngine)
   activeEngine = null
   activeResolutionMode = null
-  const zoom = worldZoomForScene(sceneName)
-  const freshEngine = await bootEngine(neededMode, zoom)
+  const freshEngine = await bootEngine(neededMode)
   BootLoader.setLoaderBarPct(100)
-  setActiveEngine(freshEngine, neededMode, zoom)
+  setActiveEngine(freshEngine, neededMode)
   return freshEngine
 }

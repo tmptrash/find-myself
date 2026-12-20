@@ -27,8 +27,9 @@ import * as Brush from '../utils/cave-brush.js'
 // What it shoots at: what its group has picked (onUpdateGroup) — the hero
 // first, else what it had picked while it is still there, else the
 // nearest — while that is within SHOOT_R px of its foot, no nearer its cup
-// than MIN_SHOT px (its fang would start past it) and nothing solid lies
-// between its cup and it (isClear); its neck bends round to aim its cup at
+// than MIN_SHOT px (its fang would start past it), nothing solid lies
+// between its cup and it (isClear) and no living plant of its group lies
+// in its fang's way (kinInWay); its neck bends round to aim its cup at
 // it (see BEND_STIFF), leading it by its pace — right at its foot too, its
 // neck curled over into a hook, its cup hanging down at it (bendAt).
 // Shooters joined by a root (link) pick one prey and shoot as one: once
@@ -279,6 +280,17 @@ const WITHER = 1.6
 const WITHER_SPREAD = 0.7
 const HIT_PAD = 2
 //
+// A shot whose way goes through a living plant of its group (its neck, its
+// cup, an eye's bulb, KIN_PAD px round them: its sway and the fang's
+// width) is never made (kinInWay) — what it aims at but the hero between
+// them would have them shoot each other dry with none to pass. At the
+// hero it is made once nothing of the group lies between its cup and him
+// (his place): then he is in the way himself — dodging, he lets the fang
+// fly on into the one behind him. At anything else the way is the fang's
+// whole flight (FLY_MOST), as far as it flies on if it misses.
+//
+const KIN_PAD = 12
+//
 // Drying, its neck shrivels (as far as it has dried; its eyes stay as they
 // were the moment it was struck, still): pinched in at PINCHES spots along
 // it (each PINCH_FROM..+RANGE of the way up, its width taken in by
@@ -393,6 +405,7 @@ export function create(cfg) {
     aimBend: 0,
     probe: { x: 0, y: 0, a: 0 },
     cupEnd: { x: 0, y: 0 },
+    rayEnd: { x: 0, y: 0 },
     dry: cfg.withered ? 1 : -1,
     dryIn: -1,
     onWither: cfg.onWither ?? null,
@@ -616,8 +629,48 @@ function pickPrey(group) {
 //
 function mayAimAt(inst, at) {
   const tip = inst.tip
-  if (at.hero && inst.close) return at.d <= SHOOT_R
-  return at.d <= SHOOT_R && Math.hypot(at.x - tip.x, at.y - tip.y) >= MIN_SHOT && inst.isClear(tip.x, tip.y, at.x, at.y)
+  if (at.d > SHOOT_R || kinInWay(inst, at)) return false
+  if (at.hero && inst.close) return true
+  return Math.hypot(at.x - tip.x, at.y - tip.y) >= MIN_SHOT && inst.isClear(tip.x, tip.y, at.x, at.y)
+}
+//
+// Whether a fang from its cup at what is about at `at` (led by its pace as
+// shoot leads it) would go through a living plant of its group: see
+// KIN_PAD (a withering one is not counted: it is struck already).
+//
+function kinInWay(inst, at) {
+  const members = inst.group.members
+  if (members.length < 2) return false
+  const tip = inst.tip
+  const dx = at.x + at.vx * at.d / THORN_SPEED - tip.x
+  const dy = at.y - tip.y
+  const far = Math.hypot(dx, dy) || 1
+  const len = at.hero ? far : FLY_MOST
+  inst.rayEnd.x = tip.x + dx / far * len
+  inst.rayEnd.y = tip.y + dy / far * len
+  for (let i = 0; i < members.length; i++) {
+    const other = members[i]
+    if (other !== inst && !other.hidden && other.dry < 0 && isOnRay(other, tip, inst.rayEnd)) return true
+  }
+  return false
+}
+//
+// Whether a plant's neck, its cup or an eye's bulb lies within KIN_PAD px
+// of a line segment.
+//
+function isOnRay(inst, from, to) {
+  const pts = inst.pts
+  for (let i = 1; i <= SEGMENTS; i++) {
+    const half = (inst.wBase + (inst.wTip - inst.wBase) * i / SEGMENTS) * HALF
+    if (toSegment(pts[i].x, pts[i].y, from, to) <= half + HIT_PAD + KIN_PAD) return true
+  }
+  const tip = inst.tip
+  const cup = CUP_LEN * inst.scale
+  inst.cupEnd.x = tip.x + Math.cos(tip.a) * cup
+  inst.cupEnd.y = tip.y + Math.sin(tip.a) * cup
+  const wide = CUP_W * inst.scale * HALF + HIT_PAD + KIN_PAD
+  if (toSegment(tip.x, tip.y, from, to) <= wide || toSegment(inst.cupEnd.x, inst.cupEnd.y, from, to) <= wide) return true
+  return inst.eyes.some(eye => toSegment(eye.ball.x, eye.ball.y, from, to) <= eye.ball.r + HIT_PAD + KIN_PAD)
 }
 //
 // The hero, if he is about within r px of its foot (see HURRY_R) and in

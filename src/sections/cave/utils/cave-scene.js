@@ -351,7 +351,7 @@ function paintGround(ctx, rect) {
   Crust.paintMass(gctx, wide, isUnderLake)
   Burrow.paint(gctx, wide)
   GroundDarkening.darken(gctx, wide.x1, wide.y1, ground.width, ground.height, mask => spareWater(mask, wide))
-  Crust.paintEdge(gctx, ground, wide, isUnderLake)
+  Crust.paintEdge(gctx, wide, isUnderLake)
   ctx.drawImage(ground, GROUND_PAD, GROUND_PAD, rect.x2 - rect.x1, rect.y2 - rect.y1, rect.x1, rect.y1, rect.x2 - rect.x1, rect.y2 - rect.y1)
   ground.width = 0
 }

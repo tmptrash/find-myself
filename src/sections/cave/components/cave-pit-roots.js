@@ -20,8 +20,8 @@ import { unloadSprite } from '../../../utils/sprite-unload.js'
 // it) —, and
 // across a burrow's hollow BORE_SHOW of it (Burrow.cutBores) — the other
 // roots' way; across the pit's own (its V and chamber, which lie in
-// front of them) they show dark: PIT_SHADE of the way to the bore's deep
-// colour, PIT_FADE of them gone (Burrow.shadePitBores).
+// front of them) they show brighter than in the soil: PIT_LIT of the way
+// to the red eye's own light (CAVE_CFG.redEye.rootGlow, Burrow.lightPitBores).
 // Drawn just over the root system, behind all that lives in the cave (as
 // those roots are). The woodlice gnawing it bite pieces off (bite): the
 // root nearest a woodlouse's mouth (within BITE.reach px) loses a bite
@@ -39,8 +39,7 @@ import { unloadSprite } from '../../../utils/sprite-unload.js'
 const SPRITE = 'cave0-pit-roots'
 const PAD = 6
 const BORE_SHOW = 0.3
-const PIT_SHADE = 0.5
-const PIT_FADE = 0.2
+const PIT_LIT = 0.5
 const GRAIN_SEED = 9530
 const ATLAS_GAP = 2
 const SOLID = 200
@@ -318,7 +317,7 @@ function paintCopy(actx, root, ox, x, y, w, h, dry) {
   ctx.translate(-x, -y)
   Burrow.showInBores(ctx, whole, rect)
   Burrow.cutBores(ctx, rect, BORE_SHOW)
-  Burrow.shadePitBores(ctx, rect, PIT_SHADE, PIT_FADE)
+  Burrow.lightPitBores(ctx, rect, CAVE_CFG.redEye.rootGlow, PIT_LIT)
   ctx.restore()
   actx.drawImage(canvas, ox, ATLAS_GAP)
   canvas.width = 0

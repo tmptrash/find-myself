@@ -1,4 +1,4 @@
-import { loadPictureImage, loadPictureCopy } from '../../forest/utils/forest-picture.js'
+import { loadPictureImage, loadPictureCopy, expandPicture } from '../../forest/utils/forest-picture.js'
 import { loadForestGroundElements, forestBuriedElements } from '../../forest/utils/forest-ground-element.js'
 import * as Tone from './cave-plant-tone.js'
 //
@@ -193,6 +193,7 @@ const SHEETS = {
   [SHEET.FOREST_STONES]: { url: 'forest/compact/stones.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } }
 }
 const BLOCK_URL = 'cave0/compact/ground_block.webp'
+const BACK_URL = 'cave0/compact/back.webp'
 //
 // The painted burrows (cave-burrow.js ARTS) by name: the pit under the
 // depths' stalk-eye (hole0.png), the newts' burrow on the slope left of
@@ -1334,6 +1335,7 @@ const PIECES = {
   forestStone17: [SHEET.FOREST_STONES, 1996, 628, 164, 86]
 }
 const sheets = new Map()
+const copies = new Map()
 const pieces = new Map()
 const scaledPieces = new Map()
 const shadedPieces = new Map()
@@ -1342,6 +1344,7 @@ const matches = new Map()
 const named = new Map()
 const scratch = { label: new Int32Array(0), stack: new Int32Array(0) }
 let block = null
+let back = null
 let holes = null
 let blockMean = null
 let loading = null
@@ -1382,10 +1385,11 @@ export function pieceNames(prefix) {
  */
 export function load() {
   const keys = Object.keys(SHEETS)
-  loading ??= Promise.all([...keys.map(key => sheets.get(key) ?? loadSheet(key)), loadPictureImage(BLOCK_URL), Promise.all(Object.values(HOLE_URLS).map(loadPictureImage)), loadForestGroundElements()]).then(images => {
+  loading ??= Promise.all([...keys.map(key => sheetOf(key) ?? loadSheet(key)), loadPictureImage(BLOCK_URL), Promise.all(Object.values(HOLE_URLS).map(loadPictureImage)), loadForestGroundElements(), loadPictureImage(BACK_URL)]).then(images => {
     keys.forEach((key, i) => images[i] && sheets.set(key, images[i]))
     block = images[keys.length]
     holes = Object.fromEntries(Object.keys(HOLE_URLS).map((name, i) => [name, images[keys.length + 1][i]]))
+    back = images[keys.length + 3]
   })
   return loading
 }
@@ -1398,18 +1402,27 @@ export function load() {
  * @returns {Promise<void>}
  */
 export function loadSheetsOf(names) {
-  const keys = [...new Set(names.map(name => PIECES[name][0]))].filter(key => !sheets.has(key))
+  const keys = [...new Set(names.map(name => PIECES[name][0]))].filter(key => !isSheetLoaded(key))
   return Promise.all(keys.map(loadSheet)).then(images => keys.forEach((key, i) => images[i] && sheets.set(key, images[i])))
 }
 
 /**
  * Lets go of every prepared piece (cut, resized, shaded): once a scene's
  * pictures are baked they are only bake inputs, tens of MB of small
- * canvases. Whatever bakes later cuts what it needs again from the sheets.
- * The shaded copies never leave this module, so their memory is given back
- * at once; cut and resized pieces may still be held by who asked for them.
+ * canvases — and so are the sheets drawn back to their originals' size,
+ * a hundred MB or more (a phone's tab was killed for less): they are given
+ * back at once and made again from their small compact copies when a later
+ * bake cuts from them (sheetOf). Whatever bakes later cuts what it needs
+ * again from the sheets. The shaded copies never leave this module, so
+ * their memory is given back at once; cut and resized pieces may still be
+ * held by who asked for them.
  */
 export function release() {
+  copies.forEach((copy, key) => {
+    const sheet = sheets.get(key)
+    sheet?.getContext && sheet !== copy.img && freeCanvas(sheet)
+    sheet && sheets.delete(key)
+  })
   shadedPieces.forEach(freeCanvas)
   shadedPieces.clear()
   scaledPieces.clear()
@@ -1423,7 +1436,7 @@ export function release() {
  * @returns {boolean}
  */
 export function isLoaded() {
-  return sheets.size === Object.keys(SHEETS).length && Boolean(block) && Boolean(holes) && forestBuriedElements().length > 0
+  return Object.keys(SHEETS).every(isSheetLoaded) && Boolean(block) && Boolean(back) && Boolean(holes) && forestBuriedElements().length > 0
 }
 
 /**
@@ -1445,6 +1458,15 @@ export function holePicture(name) {
  */
 export function soilBlock() {
   return block
+}
+
+/**
+ * The back wall's picture (back.png: a canvas of the original's size);
+ * null before load().
+ * @returns {HTMLCanvasElement|null}
+ */
+export function backPicture() {
+  return back
 }
 
 /**
@@ -1539,7 +1561,7 @@ export function drawSlice(ctx, name, slice) {
 export function piece(name) {
   if (pieces.has(name)) return pieces.get(name)
   const spec = PIECES[name]
-  const img = spec && sheets.get(spec[0])
+  const img = spec && sheetOf(spec[0])
   if (!img) return null
   const key = spec[0]
   const sheet = SHEETS[key]
@@ -1849,7 +1871,7 @@ function whiteBand(name, w, h, band) {
 function soilMatchOf(key) {
   if (matches.has(key)) return matches.get(key)
   const target = soilMean()
-  const mean = meanSoil(imageData(sheets.get(key)))
+  const mean = meanSoil(imageData(sheetOf(key)))
   const match = { gain: mean.map((m, c) => m ? target[c] / m : 1), lum: (mean[0] + mean[1] + mean[2]) / 3 }
   matches.set(key, match)
   return match
@@ -1889,7 +1911,32 @@ function cutPixels(img, ctx, sx, sy, w, h) {
 // to its original's size.
 //
 function loadSheet(key) {
-  return isCopy(key) ? loadPictureCopy(SHEETS[key].url) : loadPictureImage(SHEETS[key].url)
+  return isCopy(key) ? loadPictureCopy(SHEETS[key].url) : loadSheetCopy(key)
+}
+//
+// A sheet drawn back to its original's size, its compact copy kept (copies)
+// so that it can be drawn again once let go (release).
+//
+async function loadSheetCopy(key) {
+  const copy = await loadPictureCopy(SHEETS[key].url)
+  if (!copy) return null
+  copies.set(key, copy)
+  return expandPicture(copy)
+}
+//
+// A sheet as the cuts need it (null: not loaded): the one kept, or — let go
+// by release — drawn again from its compact copy.
+//
+function sheetOf(key) {
+  if (sheets.has(key)) return sheets.get(key)
+  const copy = copies.get(key)
+  if (!copy) return null
+  const sheet = expandPicture(copy)
+  sheets.set(key, sheet)
+  return sheet
+}
+function isSheetLoaded(key) {
+  return sheets.has(key) || copies.has(key)
 }
 function isCopy(key) {
   return Boolean(SHEETS[key].copy)
@@ -2008,7 +2055,7 @@ function nearIsland(label, w, h, p, r, id) {
 //
 function seamed(name) {
   const spec = PIECES[name]
-  return spec && SHEETS[spec[0]].seams && sheets.has(spec[0]) ? piece(name) : null
+  return spec && SHEETS[spec[0]].seams && isSheetLoaded(spec[0]) ? piece(name) : null
 }
 //
 // The rect a seamed piece is cut from (see SEAM_REACH): its box and

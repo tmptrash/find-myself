@@ -18,7 +18,8 @@ import { lookOf } from './cave-view.js'
 // into every opening: the soil within BANDS[0].reach px of a platform's
 // face (its ceiling, its floor, its walls) is the nearest layer, the
 // brightest; each next one, further out, darker and pulled more toward the
-// cave's cool blue; the middle of each opening, past them all, the deepest
+// cave's cool teal (the soil's own light and shade kept, its colour turned
+// teal: COLORS.tint); the middle of each opening, past them all, the deepest
 // and darkest (DEEP) — so the hero and the animals stand against the
 // dark. Under the platforms' soil the nearest layer fades back to INNER
 // over INNER_FADE px (shown there only as the layer goes by). Only the big
@@ -42,7 +43,7 @@ import { lookOf } from './cave-view.js'
 // a column it crosses.
 //
 const COLORS = CAVE_CFG.backdrop
-const SPRITE_PREFIX = 'cave0-backdrop-v18-'
+const SPRITE_PREFIX = 'cave0-backdrop-v22-'
 const SPEED = 0.7
 const BAKE_DOWN = 2
 const TILE_MAX = 2048
@@ -56,12 +57,12 @@ const STONE_SEED = 9102
 // all; INNER: deep under the soil.
 //
 const BANDS = [
-  { reach: 30, level: 0.56, cool: 0.16 },
-  { reach: 74, level: 0.4, cool: 0.27 },
-  { reach: 134, level: 0.28, cool: 0.39 },
-  { reach: 214, level: 0.19, cool: 0.5 }
+  { reach: 30, level: 0.3, cool: 0.16 },
+  { reach: 74, level: 0.2, cool: 0.27 },
+  { reach: 134, level: 0.13, cool: 0.39 },
+  { reach: 214, level: 0.08, cool: 0.5 }
 ]
-const DEEP = { level: 0.12, cool: 0.6 }
+const DEEP = { level: 0.04, cool: 0.6 }
 const INNER = { level: 0.3, cool: 0.36 }
 const INNER_FADE = 50
 const ISLAND_MAX = 40000
@@ -102,11 +103,23 @@ const STONE_SIZES = [
 ]
 const STONE_CLOSEST = 1
 const RGBA = 4
+const LUMA = { r: 0.299, g: 0.587, b: 0.114 }
 const RGB = 3
 const HALF = 0.5
 const TAU = Math.PI * 2
 const FAR = 1e9
-const PICTURE_BAKE = 'backdrop'
+const PICTURE_BAKE = 'backdrop-teal-dark'
+//
+// What the back wall is made of (CAVE_CFG.backdrop.source): SOURCE.PICTURE —
+// the painted back.png alone (Atlas.backPicture), laid over the whole world
+// BACK_TILES of it across, each next one turned over (mirrored along x, and
+// along y down the world), so the whole is symmetric left to right and no
+// seam shows where two meet — or SOURCE.LAYERS: the soil layers of the
+// header. Each is kept between visits under a name of its own.
+//
+const SOURCE = { PICTURE: 'picture', LAYERS: 'layers' }
+const BACK_TILES = 2
+const PICTURE_BAKE_BACK = 'backdrop-back-v2'
 const layerFor = new WeakMap()
 let baked = null
 let painting = null
@@ -266,16 +279,48 @@ function picture() {
   return baked
 }
 function paintNextStage() {
+  const fromPicture = COLORS.source === SOURCE.PICTURE
+  const name = fromPicture ? PICTURE_BAKE_BACK : PICTURE_BAKE
   if (!painting) {
-    baked = BakeCache.image(Layout.BAKE_SCOPE, PICTURE_BAKE)
+    baked = BakeCache.image(Layout.BAKE_SCOPE, name)
     if (baked) return
-    painting = paintPicture()
+    painting = fromPicture ? paintBackPicture() : paintPicture()
   }
   const step = painting.next()
   if (!step.done) return
   baked = step.value
   painting = null
-  BakeCache.keepImage(Layout.BAKE_SCOPE, PICTURE_BAKE, baked)
+  BakeCache.keepImage(Layout.BAKE_SCOPE, name, baked)
+}
+//
+// The whole world's picture made of back.png alone (see SOURCE), film-grained.
+//
+function* paintBackPicture() {
+  const pic = Atlas.backPicture()
+  const w = Math.ceil(Layout.WORLD_W / BAKE_DOWN)
+  const h = Math.ceil(Layout.WORLD_H / BAKE_DOWN)
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext('2d')
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
+  const tw = w / BACK_TILES
+  const th = tw * pic.height / pic.width
+  for (let j = 0; j * th < h; j++) {
+    for (let i = 0; i < BACK_TILES; i++) {
+      ctx.save()
+      ctx.translate(i * tw + (i % 2 ? tw : 0), j * th + (j % 2 ? th : 0))
+      ctx.scale(i % 2 ? -1 : 1, j % 2 ? -1 : 1)
+      ctx.drawImage(pic, 0, 0, tw, th)
+      ctx.restore()
+    }
+  }
+  ctx.globalAlpha = COLORS.pictureDark
+  ctx.fillStyle = COLORS.cool
+  ctx.fillRect(0, 0, w, h)
+  applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
+  return canvas
 }
 function* paintPicture() {
   const w = Math.ceil(Layout.WORLD_W / BAKE_DOWN)
@@ -485,6 +530,9 @@ function noiseAt(noise, x, y) {
 //
 function grade(px, depth, out, into, noises, w, h) {
   const cool = parseHex(COLORS.cool)
+  const tint = parseHex(COLORS.tint)
+  const mean = Atlas.soilColor()
+  const meanLight = mean.r * LUMA.r + mean.g * LUMA.g + mean.b * LUMA.b
   const steps = BANDS.map((band, i) => ({ reach: band.reach, level: band.level - (BANDS[i + 1] ?? DEEP).level, cool: band.cool - (BANDS[i + 1] ?? DEEP).cool }))
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
@@ -513,7 +561,8 @@ function grade(px, depth, out, into, noises, w, h) {
         depth[p] = Math.round(past * DEPTH_SCALE)
       }
       const q = p * RGBA
-      for (let c = 0; c < RGB; c++) px[q + c] = px[q + c] * level * (1 - chill) + cool[c] * chill
+      const light = (px[q] * LUMA.r + px[q + 1] * LUMA.g + px[q + 2] * LUMA.b) / meanLight
+      for (let c = 0; c < RGB; c++) px[q + c] = tint[c] * light * level * (1 - chill) + cool[c] * chill
     }
   }
 }

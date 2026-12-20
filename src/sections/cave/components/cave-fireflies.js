@@ -118,13 +118,28 @@ const PICK_SAMPLES = 6
 // enough to turn in within half the way left: at a fixed rate it circled
 // the spot for good), sits there PERCH_STAY_MIN..+RANGE
 // s, its light dimmed to PERCH_DIM of itself (eased at PERCH_EASE per s)
-// and a faint glow PERCH_HALO_R px round it lighting the eye; then the eye
+// and a faint glow PERCH_HALO_R px round it lighting the eye. A lone one
+// then leaves as it came — or, PERCH_ALONE_SHAKE of the time, the eye
 // shakes it off and it is flung off startled, STARTLE_SPEED px/s in a
-// random way (the shove dies away as any: SHY_DRAG).
+// random way (the shove dies away as any: SHY_DRAG). PERCH_FLOCK_SHARE of
+// the times the one that settles first draws more after it (a flock:
+// `flock`): every PERCH_JOIN_MIN..+RANGE s another free one within
+// PERCH_JOIN_REACH px of that eye settles on it, till PERCH_FLOCK sit
+// there (the first waits PERCH_FLOCK_STAY s for them) — and PERCH_SHAKE_DELAY
+// s after the last has landed the eye shakes them all off at once, hard,
+// and they are flung off startled.
 //
 const PERCH_GAP_MIN = 10
 const PERCH_GAP_RANGE = 15
 const PERCH_RETRY = 1.5
+const PERCH_ALONE_SHAKE = 0.3
+const PERCH_FLOCK_SHARE = 0.5
+const PERCH_FLOCK = 3
+const PERCH_FLOCK_STAY = 14
+const PERCH_JOIN_MIN = 1
+const PERCH_JOIN_RANGE = 1.5
+const PERCH_JOIN_REACH = 480
+const PERCH_SHAKE_DELAY = 0.7
 const PERCH_REACH = 360
 const PERCH_SPEED = 55
 const PERCH_SAMPLES = 8
@@ -168,6 +183,7 @@ export function create(cfg) {
     hero: { x: 0, y: 0, vx: 0, vy: 0, known: false },
     perch: null,
     perchIn: PERCH_GAP_MIN + Math.random() * PERCH_GAP_RANGE,
+    flock: { eye: -1, want: 1, perching: 0, perched: 0, full: 0 },
     at: { x: 0, y: 0 }
   }
   for (let i = 0; i < count; i++) inst.ambient.push(newFirefly(keptSpot(inst, bounds, cfg.kept?.[i]) ?? openSpot(inst, bounds), 1))
@@ -221,7 +237,7 @@ export function setNest(inst, nest) {
  * @param {Object} perch
  * @param {(x: number, y: number, r: number) => number} perch.pick - The eye nearest a point within r px that may be sat on (its index; -1: none)
  * @param {(eye: number, spot: Object, out: {x: number, y: number}) => boolean} perch.at - Where a spot on that eye is now (written to out; false: it may not be sat on any more)
- * @param {(eye: number) => void} perch.shake - The eye shakes what sits on it off
+ * @param {(eye: number, hard: boolean) => void} perch.shake - The eye shakes what sits on it off (hard: a flock)
  */
 export function setPerch(inst, perch) {
   inst.perch = perch
@@ -459,30 +475,106 @@ function isAtNest(f) {
   return f.state === STATE.HOMING || f.state === STATE.INSIDE || f.state === STATE.LEAVING
 }
 //
-// Time to settle: once the gap is over (and none is on an eye now) one of a
-// few free ones with a stalk-eye in reach sets off for a spot on it.
+// Time to settle: once the gap is over (and no flock is on an eye now) one
+// of a few free ones with a stalk-eye in reach sets off for a spot on it;
+// a flock on an eye is looked after (see gatherFlock).
 //
 function startPerch(inst, dt) {
   inst.perchIn -= dt
-  if (inst.perchIn > 0 || inst.ambient.some(f => f.state === STATE.PERCHING || f.state === STATE.PERCHED)) return
+  if (inst.flock.eye >= 0) return gatherFlock(inst, dt)
+  if (inst.perchIn > 0) return
   const free = inst.ambient.filter(f => f.state === STATE.FREE)
   inst.perchIn = PERCH_RETRY
   for (let i = 0; i < PERCH_SAMPLES && free.length; i++) {
     const f = free[Math.floor(Math.random() * free.length)]
     const eye = inst.perch.pick(f.x, f.y, PERCH_REACH)
     if (eye < 0) continue
-    f.eye = eye
-    f.spot = { bulb: Math.random() < PERCH_BULB_SHARE, a: -Math.PI * HALF + (Math.random() - HALF) * PERCH_ARC, u: PERCH_STALK_FROM + Math.random() * PERCH_STALK_RANGE, side: Math.random() < HALF ? -1 : 1 }
-    f.state = STATE.PERCHING
-    inst.perchIn = PERCH_GAP_MIN + Math.random() * PERCH_GAP_RANGE
+    const flock = inst.flock
+    flock.eye = eye
+    flock.want = Math.random() < PERCH_FLOCK_SHARE ? PERCH_FLOCK : 1
+    flock.full = 0
+    sendToEye(f, eye, flock.want > 1)
+    inst.perchIn = flock.want > 1 ? PERCH_JOIN_MIN + Math.random() * PERCH_JOIN_RANGE : PERCH_GAP_MIN + Math.random() * PERCH_GAP_RANGE
     return
   }
 }
 //
+// A free one set off for a random spot on an eye (`crowd`: it is one of a
+// flock, so it waits there longer).
+//
+function sendToEye(f, eye, crowd) {
+  f.eye = eye
+  f.crowd = crowd
+  f.spot = { bulb: Math.random() < PERCH_BULB_SHARE, a: -Math.PI * HALF + (Math.random() - HALF) * PERCH_ARC, u: PERCH_STALK_FROM + Math.random() * PERCH_STALK_RANGE, side: Math.random() < HALF ? -1 : 1 }
+  f.state = STATE.PERCHING
+}
+//
+// A flock's eye looked after every frame: the flock is over once none of it
+// is on its way or sits there (the gap before the next one then runs from
+// that); PERCH_FLOCK sitting there, the eye shakes them off after
+// PERCH_SHAKE_DELAY s; fewer, and a free one within PERCH_JOIN_REACH px of
+// the eye is called every PERCH_JOIN_MIN..+RANGE s. A lone one's is not
+// looked after: it comes and goes as it likes.
+//
+function gatherFlock(inst, dt) {
+  const flock = inst.flock
+  countSeated(inst, flock)
+  if (flock.perching + flock.perched === 0) {
+    flock.eye = -1
+    inst.perchIn = Math.max(inst.perchIn, PERCH_RETRY)
+    return
+  }
+  if (flock.perched >= PERCH_FLOCK) {
+    flock.full += dt
+    flock.full >= PERCH_SHAKE_DELAY && shakeFlock(inst, flock)
+    return
+  }
+  flock.full = 0
+  if (flock.want <= 1 || inst.perchIn > 0 || flock.perching + flock.perched >= flock.want) return
+  inst.perchIn = PERCH_RETRY
+  const free = inst.ambient.filter(f => f.state === STATE.FREE)
+  for (let i = 0; i < PERCH_SAMPLES && free.length; i++) {
+    const f = free[Math.floor(Math.random() * free.length)]
+    if (inst.perch.pick(f.x, f.y, PERCH_JOIN_REACH) !== flock.eye) continue
+    sendToEye(f, flock.eye, true)
+    inst.perchIn = PERCH_JOIN_MIN + Math.random() * PERCH_JOIN_RANGE
+    return
+  }
+}
+//
+// How many are on their way to the flock's eye and how many sit on it
+// (written to the flock).
+//
+function countSeated(inst, flock) {
+  flock.perching = 0
+  flock.perched = 0
+  for (let i = 0; i < inst.ambient.length; i++) {
+    const f = inst.ambient[i]
+    if (f.eye !== flock.eye) continue
+    f.state === STATE.PERCHING && flock.perching++
+    f.state === STATE.PERCHED && flock.perched++
+  }
+}
+//
+// The flock's eye shakes them all off, hard: those sitting are flung off
+// startled, those still on their way turn off as they were; the flock is
+// over and the next settles after a gap.
+//
+function shakeFlock(inst, flock) {
+  inst.perch.shake(flock.eye, true)
+  for (let i = 0; i < inst.ambient.length; i++) {
+    const f = inst.ambient[i]
+    if (f.eye !== flock.eye) continue
+    f.state === STATE.PERCHED && leaveEye(f, true)
+    f.state === STATE.PERCHING && leaveEye(f, false)
+  }
+  flock.eye = -1
+  inst.perchIn = PERCH_GAP_MIN + Math.random() * PERCH_GAP_RANGE
+}
+//
 // One flying to its eye or sitting on it: it follows its spot as the eye
 // sways; the eye no longer to be sat on (it has caught something, dried,
-// is dying) and it flies off as it was; its time up, the eye shakes it off
-// and it is flung away.
+// is dying) and it flies off as it was; its time up, it leaves (leaveByItself).
 //
 function stepPerch(inst, f, dt) {
   const spot = inst.at
@@ -492,7 +584,7 @@ function stepPerch(inst, f, dt) {
     f.x = spot.x
     f.y = spot.y
     f.stay -= dt
-    f.stay <= 0 && (inst.perch.shake(f.eye), leaveEye(f, true))
+    f.stay <= 0 && leaveByItself(inst, f)
     return
   }
   const dx = spot.x - f.x
@@ -500,7 +592,7 @@ function stepPerch(inst, f, dt) {
   const d = Math.hypot(dx, dy)
   if (d <= PERCH_LAND_R) {
     f.state = STATE.PERCHED
-    f.stay = PERCH_STAY_MIN + Math.random() * PERCH_STAY_RANGE
+    f.stay = f.crowd ? PERCH_FLOCK_STAY : PERCH_STAY_MIN + Math.random() * PERCH_STAY_RANGE
     return
   }
   const want = Math.atan2(dy, dx)
@@ -508,6 +600,15 @@ function stepPerch(inst, f, dt) {
   const most = Math.max(NEST_TURN, 2 * PERCH_SPEED / d) * dt
   f.heading += Math.max(-most, Math.min(most, turn))
   fly(f, Math.min(PERCH_SPEED, d / Math.max(dt, Number.EPSILON)), dt)
+}
+//
+// A sitter's time is up: it flies off as it was — a lone one the eye
+// shakes off now and again (PERCH_ALONE_SHAKE) and flings away startled.
+//
+function leaveByItself(inst, f) {
+  const shaken = !f.crowd && Math.random() < PERCH_ALONE_SHAKE
+  shaken && inst.perch.shake(f.eye, false)
+  leaveEye(f, shaken)
 }
 //
 // Off its eye, free again (startled: shoved off in a random way, its light
@@ -600,6 +701,7 @@ function newFirefly(spot, fade) {
     state: STATE.FREE,
     hole: null,
     eye: -1,
+    crowd: false,
     spot: null,
     stay: 0,
     leaveT: 0

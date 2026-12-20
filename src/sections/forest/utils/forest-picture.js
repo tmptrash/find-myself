@@ -55,6 +55,19 @@ export function loadPictureImage(url) {
 }
 
 /**
+ * A picture loaded as a copy (loadPictureCopy) drawn back to its
+ * original's size, as loadPictureImage gives it — made again whenever
+ * wanted, so a big canvas need not be kept: the copy itself is small.
+ * @param {{img: HTMLImageElement, compact: {w: number, h: number, x: number, y: number, cw: number, ch: number}}} copy - From loadPictureCopy
+ * @returns {HTMLImageElement|HTMLCanvasElement} The picture as loadPictureImage gives it
+ */
+export function expandPicture(copy) {
+  const { img, compact } = copy
+  const whole = compact.x === 0 && compact.y === 0 && compact.cw === compact.w && compact.ch === compact.h && compact.w === img.naturalWidth && compact.h === img.naturalHeight
+  return whole ? img : expandCompact(img, compact)
+}
+
+/**
  * Holds the work on pictures asked for from now on: they are downloaded
  * only, and decoded and cut up once let go (releasePictureWork).
  */

@@ -327,17 +327,17 @@ export const CFG = {
         soil: "#0B171D",               // The night the front plane is dimmed toward (teal-black)
         //
         // The soil under the ground line, top to bottom: the night soil's own
-        // teal-black throughout, each stratum darker than the one over it,
-        // with a paler line along its top; `frac`: its share of the depth
+        // teal-black throughout, each stratum darker than the one over it
+        // (no line between them); `frac`: its share of the depth
         // (the last fills the rest). On top of that the soil and the stones
         // buried in it sink toward `soil` with depth, soilDeepShade of the
         // way at the screen's bottom.
         //
         soilLayers: [
-          { color: "#243A3C", edge: "#3A5455", frac: 0.2 },
-          { color: "#1C2F35", edge: "#304950", frac: 0.27 },
-          { color: "#152329", edge: "#263B42", frac: 0.27 },
-          { color: "#0E191F", edge: "#1B2D34" }
+          { color: "#243A3C", frac: 0.2 },
+          { color: "#1C2F35", frac: 0.27 },
+          { color: "#152329", frac: 0.27 },
+          { color: "#0E191F" }
         ],
         soilDeepShade: 0.75
       },

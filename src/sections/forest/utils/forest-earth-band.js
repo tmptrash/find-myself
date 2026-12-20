@@ -13,7 +13,6 @@ export const GROUND_LAYER_FRACS = [0.36, 0.3]
 // a dense irregular time series — not smooth sine waves).
 //
 const GROUND_LAYER_SAMPLE_PX = 1
-const LAYER_EDGE_WIDTH = 2.5
 const GROUND_LAYER_INTERIOR_BOUNDARY_AMP = 10
 //
 // Large rolling hills along every interior seam (reference cross-section) —
@@ -56,7 +55,7 @@ export function groundEarthLayersColor() {
  * Stacks soil layers top to bottom — flat top on y0, jaggy seams between
  * strata, flat bottom on y0 + height.
  * @param {CanvasRenderingContext2D} ctx - Target context
- * @param {Array} layers - From groundEarthLayersColor() (optional per layer: a shade, an edge: a line in that CSS colour along its top, soft: its top seam rounded as the topsoil's, not jagged)
+ * @param {Array} layers - From groundEarthLayersColor() (optional per layer: a shade, soft: its top seam rounded as the topsoil's, not jagged)
  * @param {number} x0 - Left edge
  * @param {number} y0 - Ground line (band top)
  * @param {number} width - Band width
@@ -66,7 +65,6 @@ export function paintLayeredEarthBand(ctx, layers, x0, y0, width, height) {
   let cumFrac = 0
   for (let i = 0; i < layers.length; i++) {
     paintWavyBoundedEarthLayer(ctx, layers[i], x0, width, y0, height, cumFrac, i)
-    layers[i].edge && strokeLayerTop(ctx, layers[i], x0, width, y0, height, cumFrac, i)
     cumFrac += layers[i].frac
   }
 }
@@ -102,21 +100,6 @@ function groundLayerBoundaryY(x, y0, height, cumFrac, layerIndex, soft) {
   //
   if (cumFrac <= 0) return y0
   return y0 + height * cumFrac + groundLayerInteriorBoundaryWave(x, layerIndex, soft)
-}
-//
-// A line along a stratum's wavy top curve.
-//
-function strokeLayerTop(ctx, layer, x0, width, y0, height, topFrac, layerIndex) {
-  const steps = Math.max(2, Math.ceil(width / GROUND_LAYER_SAMPLE_PX))
-  ctx.strokeStyle = layer.edge
-  ctx.lineWidth = LAYER_EDGE_WIDTH
-  ctx.beginPath()
-  for (let i = 0; i <= steps; i++) {
-    const x = x0 + i / steps * width
-    const y = groundLayerBoundaryY(x, y0, height, topFrac, layerIndex, layer.soft)
-    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)
-  }
-  ctx.stroke()
 }
 //
 // Fills one soil stratum from its wavy top curve down to the band's flat

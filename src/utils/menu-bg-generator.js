@@ -307,7 +307,7 @@ export function recomputeMenuBgLayout(width, height) {
  * @param {{scale: number, gap: number, night: number}} [opts.backTrees] - One more row of the far
  *   trees behind all the others: its picture scale and gap (as TREE_ROWS) and its tint toward the
  *   fill colour
- * @param {Array<{color: string, edge: string, frac?: number}>} opts.soil - The soil's strata, top to bottom: fill, the line along its top (CSS hex), its share of the band (the last fills the rest)
+ * @param {Array<{color: string, frac?: number}>} opts.soil - The soil's strata, top to bottom: fill (CSS hex), its share of the band (the last fills the rest)
  * @param {{color: string, share: number}} opts.deep - What the soil and its buried stones sink toward with depth (CSS hex) and how far of the way at the canvas's bottom
  * @param {boolean} [opts.walk=false] - Read the ground a creature walks off it too (see WALK_UP), the big ground stones apart (see BIG_STONE_H)
  * @returns {{back: HTMLCanvasElement, soil: HTMLCanvasElement, front: HTMLCanvasElement, roots: {back: HTMLCanvasElement, front: HTMLCanvasElement}, over: HTMLCanvasElement|null, ground: Float32Array|null}} The
@@ -374,10 +374,11 @@ function drawSky(ctx, fillR, fillG, fillB) {
 }
 //
 // The layered soil under the ground line (opts.soil), its seams rolling as
-// the forest level's, but soft: jagged, lined, they read as a wave form.
+// the forest level's, but soft, with no line along them: jagged, they read
+// as a wave form.
 //
 function paintSoil(ctx, strata) {
-  const layers = strata.map(stratum => ({ rgb: toRgb(stratum.color), edge: stratum.edge, frac: stratum.frac, soft: true }))
+  const layers = strata.map(stratum => ({ rgb: toRgb(stratum.color), frac: stratum.frac, soft: true }))
   paintLayeredEarthBand(ctx, layers, 0, GROUND_Y, CANVAS_W, CANVAS_H - GROUND_Y)
 }
 //

@@ -111,9 +111,11 @@ const GNAW = 8
 //
 // The dry flowers' roots (setRoots: the spots by their humps): ERRAND_FIRST
 // s in, and ERRAND_EVERY..+RANGE s after the last one came away, one
-// woodlouse on its feet on their floor is sent to one of them — no farther
-// than ERRAND_REACH px, its way not barred (a standing thorn shooter), not
-// a flower just gnawed, none other lying within SPOT_TAKEN px of the spot —
+// woodlouse on its feet on their floor is sent to one of them — one of the
+// ERRAND_CHOICE nearest it (the farther it walked, the likelier it was
+// scared on its way) no farther than ERRAND_REACH px, its way not barred (a
+// standing thorn shooter), not a flower just gnawed, none other lying
+// within SPOT_TAKEN px of the spot —
 // one at a time, so they never gather there. Come to it, it gnaws
 // ERRAND_GNAW..+RANGE s (a bite every ROOT_BITE..+RANGE s) and goes its
 // way again. Scared on the way, it goes on once calm; still not done
@@ -125,6 +127,7 @@ const ERRAND_EVERY = 5
 const ERRAND_EVERY_RANGE = 8
 const ERRAND_RETRY = 1.5
 const ERRAND_REACH = 1200
+const ERRAND_CHOICE = 4
 const ERRAND_GNAW = 6
 const ERRAND_GNAW_RANGE = 3
 const ERRAND_SPARE = 45
@@ -1866,7 +1869,8 @@ function sendToRoot(inst) {
   const louse = free[Math.floor(Math.random() * free.length)]
   const spots = roots.spots.filter(spot => spot.flower !== roots.spot?.flower && isOpenSpot(inst, louse, spot))
   if (!spots.length) return
-  const spot = spots[Math.floor(Math.random() * spots.length)]
+  spots.sort((a, b) => Math.abs(a.x - louse.x) - Math.abs(b.x - louse.x))
+  const spot = spots[Math.floor(Math.random() * Math.min(ERRAND_CHOICE, spots.length))]
   roots.louse = louse
   roots.spot = spot
   roots.left = Math.abs(spot.x - louse.x) / ERRAND_PACE + ERRAND_SPARE

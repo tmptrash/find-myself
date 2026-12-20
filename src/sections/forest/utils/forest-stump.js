@@ -6,9 +6,8 @@ import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
 import * as ShoreTree from './forest-shore-tree.js'
 //
 // A felled tree's stump: the foot of the shore tree's trunk (the same
-// painting as the trees round it), its roots spreading over the ground, a
-// flat sawn cut on top in the bark's own warm browns with its growth rings,
-// little mushrooms on its side and greens at its foot. The hero stands on
+// painting as the trees round it), a flat sawn cut on top in the bark's own
+// warm browns with its growth rings and greens at its foot. The hero stands on
 // the cut, over the centipede's reach (the level gives it its collider).
 // Baked once per live k; needs ShoreTree.loadForestShoreTree() resolved.
 //
@@ -36,28 +35,7 @@ const RING_SHIFT = 2.5
 const RING_W = 1.1
 const HEART_SHARE = 0.08
 const CONTOUR_W = 1.4
-//
-// Roots spreading from the foot: each leaves the trunk's side (`side` -1
-// left, 1 right) `up` px over the ground, lies out `out` px past the side
-// and ends `down` px under the ground line, `w` px thick where it leaves.
-//
-const ROOTS = [
-  { side: -1, up: 24, out: 36, down: 3, w: 13 }, { side: -1, up: 10, out: 22, down: 5, w: 9 },
-  { side: 1, up: 22, out: 32, down: 3, w: 13 }, { side: 1, up: 9, out: 44, down: 5, w: 8 }
-]
-//
-// How far into the trunk a root starts, so it grows out of it.
-//
-const ROOT_TUCK = 6
-//
-// Little mushrooms on the side: across the cut's width (-1 .. 1), px under
-// the cut and the cap's half width.
-//
-const CAPS = [{ at: 0.62, down: 22, r: 5 }, { at: 0.82, down: 31, r: 3.6 }, { at: 0.5, down: 33, r: 2.8 }]
-const CAP_FLAT = 0.62
-const CAP_STEM = 0.34
 const PAD_TOP = 14
-const PAD_SIDE = 48
 const SOLID_ALPHA = 128
 const RGBA = 4
 //
@@ -101,15 +79,13 @@ function bake(k) {
   if (!trunk) return null
   const bodyH = STUMP_H + trunk.sunk
   const canvas = document.createElement('canvas')
-  canvas.width = trunk.canvas.width + PAD_SIDE * 2
+  canvas.width = trunk.canvas.width
   canvas.height = bodyH + PAD_TOP
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
-  ctx.drawImage(trunk.canvas, 0, trunk.canvas.height - bodyH, trunk.canvas.width, bodyH, PAD_SIDE, PAD_TOP, trunk.canvas.width, bodyH)
+  ctx.drawImage(trunk.canvas, 0, trunk.canvas.height - bodyH, trunk.canvas.width, bodyH, 0, PAD_TOP, trunk.canvas.width, bodyH)
   const ends = endsOfRow(ctx, PAD_TOP + 1, canvas.width)
   const cut = { x: (ends.x1 + ends.x2) / 2, y: PAD_TOP, rx: (ends.x2 - ends.x1) / 2 }
-  paintRoots(ctx, cut, PAD_TOP + STUMP_H)
   paintCut(ctx, cut)
-  paintCaps(ctx, cut)
   applyForestLayerGradeToCanvas(canvas, {
     ...FOREST_LAYER_GRADE.material,
     grainBlockSize: forestFilmGrainBlockPxForTier('gameplay')
@@ -126,12 +102,11 @@ function bake(k) {
     mushrooms: PLANTS_MUSHROOMS,
     spotted: PLANTS_SPOTTED
   })
-  const footX = trunk.footX + PAD_SIDE
   const out = {
-    stump: { sprite: SPRITE_NAME, dx: -footX, dy: trunk.sunk - bodyH - PAD_TOP },
+    stump: { sprite: SPRITE_NAME, dx: -trunk.footX, dy: trunk.sunk - bodyH - PAD_TOP },
     plants,
-    cutX1: ends.x1 - footX,
-    cutX2: ends.x2 - footX
+    cutX1: ends.x1 - trunk.footX,
+    cutX2: ends.x2 - trunk.footX
   }
   bakedByK.set(k, out)
   return out
@@ -146,54 +121,6 @@ function endsOfRow(ctx, y, w) {
   while (x1 < x2 && data[x1 * RGBA + 3] < SOLID_ALPHA) x1++
   while (x2 > x1 && data[x2 * RGBA + 3] < SOLID_ALPHA) x2--
   return { x1, x2 }
-}
-//
-// The roots spreading from the foot (see ROOTS): each a tapering tongue of
-// bark from the trunk's side down to the ground, contoured, a lit edge
-// along its top.
-//
-function paintRoots(ctx, cut, ground) {
-  const colors = CFG.visual.colors.palette.stumpCut
-  ROOTS.forEach(root => {
-    const side = cut.x + root.side * (cut.rx - ROOT_TUCK)
-    const tip = cut.x + root.side * (cut.rx + root.out)
-    const top = ground - root.up
-    ctx.beginPath()
-    ctx.moveTo(side, top)
-    ctx.quadraticCurveTo(cut.x + root.side * (cut.rx + root.out * 0.35), ground - root.up * 0.25, tip, ground + root.down)
-    ctx.quadraticCurveTo(cut.x + root.side * (cut.rx + root.out * 0.2), ground - root.up * 0.25 + root.w * 0.5, side, top + root.w)
-    ctx.closePath()
-    ctx.fillStyle = colors.bark
-    ctx.fill()
-    ctx.lineWidth = CONTOUR_W
-    ctx.strokeStyle = colors.contour
-    ctx.stroke()
-    ctx.beginPath()
-    ctx.moveTo(side, top + 2)
-    ctx.quadraticCurveTo(cut.x + root.side * (cut.rx + root.out * 0.35), ground - root.up * 0.25 + 2, tip, ground + root.down)
-    ctx.strokeStyle = colors.lit
-    ctx.stroke()
-  })
-}
-//
-// The little mushrooms on the side (see CAPS): a pale stem and a flat cap.
-//
-function paintCaps(ctx, cut) {
-  const colors = CFG.visual.colors.palette.stumpCut
-  ctx.lineWidth = 1
-  ctx.strokeStyle = colors.contour
-  CAPS.forEach(cap => {
-    const x = cut.x + cap.at * cut.rx
-    const y = cut.y + cap.down
-    ctx.fillStyle = colors.wood
-    ctx.fillRect(x - cap.r * CAP_STEM, y, cap.r * CAP_STEM * 2, cap.r)
-    ctx.beginPath()
-    ctx.ellipse(x, y, cap.r, cap.r * CAP_FLAT, 0, Math.PI, Math.PI * 2)
-    ctx.closePath()
-    ctx.fillStyle = colors.cap
-    ctx.fill()
-    ctx.stroke()
-  })
 }
 //
 // The cut itself: the bark's rim round the sawn wood, its rings and heart.

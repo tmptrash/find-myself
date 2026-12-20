@@ -193,6 +193,7 @@ const SHEETS = {
   [SHEET.FOREST_STONES]: { url: 'forest/compact/stones.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } }
 }
 const BLOCK_URL = 'cave0/compact/ground_block.webp'
+const BACK_URL = 'cave0/compact/back.webp'
 //
 // The painted burrows (cave-burrow.js ARTS) by name: the pit under the
 // depths' stalk-eye (hole0.png), the newts' burrow on the slope left of
@@ -1342,6 +1343,7 @@ const matches = new Map()
 const named = new Map()
 const scratch = { label: new Int32Array(0), stack: new Int32Array(0) }
 let block = null
+let back = null
 let holes = null
 let blockMean = null
 let loading = null
@@ -1382,10 +1384,11 @@ export function pieceNames(prefix) {
  */
 export function load() {
   const keys = Object.keys(SHEETS)
-  loading ??= Promise.all([...keys.map(key => sheets.get(key) ?? loadSheet(key)), loadPictureImage(BLOCK_URL), Promise.all(Object.values(HOLE_URLS).map(loadPictureImage)), loadForestGroundElements()]).then(images => {
+  loading ??= Promise.all([...keys.map(key => sheets.get(key) ?? loadSheet(key)), loadPictureImage(BLOCK_URL), Promise.all(Object.values(HOLE_URLS).map(loadPictureImage)), loadForestGroundElements(), loadPictureImage(BACK_URL)]).then(images => {
     keys.forEach((key, i) => images[i] && sheets.set(key, images[i]))
     block = images[keys.length]
     holes = Object.fromEntries(Object.keys(HOLE_URLS).map((name, i) => [name, images[keys.length + 1][i]]))
+    back = images[keys.length + 3]
   })
   return loading
 }
@@ -1423,7 +1426,7 @@ export function release() {
  * @returns {boolean}
  */
 export function isLoaded() {
-  return sheets.size === Object.keys(SHEETS).length && Boolean(block) && Boolean(holes) && forestBuriedElements().length > 0
+  return sheets.size === Object.keys(SHEETS).length && Boolean(block) && Boolean(back) && Boolean(holes) && forestBuriedElements().length > 0
 }
 
 /**
@@ -1445,6 +1448,15 @@ export function holePicture(name) {
  */
 export function soilBlock() {
   return block
+}
+
+/**
+ * The back wall's picture (back.png: a canvas of the original's size);
+ * null before load().
+ * @returns {HTMLCanvasElement|null}
+ */
+export function backPicture() {
+  return back
 }
 
 /**

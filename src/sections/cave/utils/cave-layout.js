@@ -228,7 +228,7 @@ const PRONG_JOIN_PAD = 6
 const PRONG_FADE = { x1: -20, x2: 110, width: 30, root: 100 }
 //
 // The corridor's floor (world Y's): its free left end rises into a low
-// mound of soil over the shaft (LOUSE_RIDGE), steeper on the shaft's side,
+// mound of soil over the shaft (LOUSE_RIDGES), steeper on the shaft's side,
 // so no woodlouse gets down into the depths on its own; past it the floor
 // is level under the lake (a small mound under its middle stalk-eye), then
 // from past its middle a long gentle slope up (no steeper than
@@ -248,13 +248,13 @@ const PRONG_FADE = { x1: -20, x2: 110, width: 30, root: 100 }
 //
 export const GUARD_EYE_X = 2925
 const PASSAGE_CREST_X = 3790
-const PASSAGE_TOP = [[0, 1872], [180, 1868], [300, 1871], [320, 1862], [338, 1849], [355, 1841], [372, 1838], [386, 1842], [404, 1853], [421, 1861], [448, 1873], [640, 1868], [860, 1872], [1080, 1878], [1300, 1870], [1500, 1876], [1660, 1866], [1740, 1830], [1800, 1816], [1860, 1830], [1940, 1868], [2060, 1828], [2160, 1790], [2250, 1758], [2340, 1720], [2430, 1686], [2520, 1647], [2600, 1615], [2680, 1579], [2750, 1549], [2810, 1521], [2860, 1496], [2895, 1479], [GUARD_EYE_X, 1462], [2938, 1465], [2950, 1475], [2975, 1481], [3000, 1473], [3040, 1461], [3075, 1438], [3110, 1401], [3140, 1360], [3180, 1316], [3215, 1287], [3252, 1266], [3284, 1228], [3300, 1216], [3330, 1193], [3355, 1163], [3380, 1123], [3405, 1081], [3432, 1039], [3455, 1030], [3490, 1029], [3515, 1023], [3600, 998], [3700, 975], [3720, 960], [3745, 941], [PASSAGE_CREST_X, 926], [3815, 928], [3842, 948], [3865, 976], [3888, 1004], [3915, 1021], [3950, 1029], [3990, 1026], [4030, 1031], [4068, 1025], [4095, 1013], [4125, 990], [4150, 959], [4175, 931], [4200, 916], [4230, 898], [4262, 888], [4300, 885], [WORLD_W, 886]]
+const PASSAGE_TOP = [[0, 1872], [180, 1868], [300, 1871], [320, 1862], [338, 1849], [355, 1841], [372, 1838], [386, 1842], [404, 1853], [421, 1861], [448, 1873], [640, 1868], [860, 1872], [1080, 1878], [1300, 1870], [1500, 1876], [1660, 1866], [1740, 1830], [1800, 1816], [1860, 1830], [1940, 1868], [2060, 1828], [2160, 1790], [2250, 1758], [2340, 1720], [2430, 1686], [2520, 1647], [2600, 1615], [2680, 1579], [2750, 1549], [2810, 1521], [2860, 1496], [2895, 1479], [GUARD_EYE_X, 1462], [2938, 1465], [2950, 1475], [2975, 1481], [3000, 1473], [3040, 1461], [3075, 1438], [3110, 1401], [3140, 1360], [3180, 1316], [3215, 1287], [3252, 1266], [3284, 1228], [3300, 1216], [3330, 1193], [3355, 1163], [3380, 1123], [3405, 1081], [3432, 1039], [3455, 1030], [3490, 1029], [3515, 1023], [3600, 998], [3650, 990], [3676, 972], [3692, 951], [3706, 946], [3722, 958], [3738, 963], [3754, 948], [3772, 934], [PASSAGE_CREST_X, 926], [3815, 928], [3842, 948], [3865, 976], [3888, 1004], [3915, 1021], [3950, 1029], [3990, 1026], [4030, 1031], [4068, 1025], [4095, 1013], [4125, 990], [4150, 959], [4175, 931], [4200, 916], [4230, 898], [4262, 888], [4300, 885], [WORLD_W, 886]]
 //
 // The crest of the mound at the corridor's left end (its knots above): no
 // woodlouse gets over it on its own — only shoved by the hero
 // (cave-woodlouse.js).
 //
-export const LOUSE_RIDGE = { on: 'passage', x: 372 }
+export const LOUSE_RIDGES = [{ on: 'passage', x: 372 }, { on: 'passage', x: 3700 }]
 //
 // The basin holds water (cave-pool.js): its surface at `level` — under
 // the crest's top, so it never spills over — from where the basin's floor
@@ -587,7 +587,7 @@ export const HAGGY_ZONE = { x1: STAKES.backX + HAGGY_ZONE_PAST, x2: DEPTHS_END, 
 const CHAMBER_LICE_MOST = 7
 export const LOUSE_PENS = [
   { on: 'passage', x1: 430, x2: 690, count: 3 },
-  { on: 'passage', x1: 3450, x2: POCKET_POOL.x1 - 10, count: 5, every: 4, most: CHAMBER_LICE_MOST, room: { x1: GUARD_EYE_X, x2: WORLD_W } }
+  { on: 'passage', x1: LOUSE_RIDGES[1].x + 24, x2: POCKET_POOL.x1 - 10, count: 5, every: 4, most: CHAMBER_LICE_MOST, room: { x1: GUARD_EYE_X, x2: WORLD_W } }
 ]
 //
 // The blind newt's pen in the chamber right of its stalk-eye, up to the

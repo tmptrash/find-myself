@@ -42,7 +42,7 @@ import { lookOf } from './cave-view.js'
 // a column it crosses.
 //
 const COLORS = CAVE_CFG.backdrop
-const SPRITE_PREFIX = 'cave0-backdrop-v18-'
+const SPRITE_PREFIX = 'cave0-backdrop-v19-'
 const SPEED = 0.7
 const BAKE_DOWN = 2
 const TILE_MAX = 2048
@@ -62,6 +62,18 @@ const BANDS = [
   { reach: 214, level: 0.19, cool: 0.5 }
 ]
 const DEEP = { level: 0.12, cool: 0.6 }
+//
+// Past every layer (DEEP) lies the cave's far wall, the painted picture
+// back.png (Atlas.backPicture) laid over the whole world, BACK_TILES of it
+// across, each next one turned over (mirrored along x, and along y down the
+// world) so the picture is symmetric left to right and no seam shows where
+// two meet; BACK_LEVEL of its brightness, so the hero stands against the
+// dark. It comes in as the layers give way to it (the share of the layers a
+// pixel lies past, raised to BACK_EASE).
+//
+const BACK_TILES = 2
+const BACK_LEVEL = 0.85
+const BACK_EASE = 2
 const INNER = { level: 0.3, cool: 0.36 }
 const INNER_FADE = 50
 const ISLAND_MAX = 40000
@@ -87,7 +99,7 @@ const SHADOW_DARK = 0.35
 // softest blur over and under each strip read with it), so no few copies
 // of the whole picture are ever held at once.
 //
-const BLUR = [0, 0.8, 1.6, 2.6, 3.8]
+const BLUR = [0, 0.8, 1.6, 2.6, 1.2]
 const DEPTH_SCALE = 60
 const BLUR_STRIP = 192
 const BLUR_REACH = 3
@@ -106,7 +118,7 @@ const RGB = 3
 const HALF = 0.5
 const TAU = Math.PI * 2
 const FAR = 1e9
-const PICTURE_BAKE = 'backdrop'
+const PICTURE_BAKE = 'backdrop-v2'
 const layerFor = new WeakMap()
 let baked = null
 let painting = null
@@ -296,7 +308,7 @@ function* paintPicture() {
   yield
   const rng = createSeededRandom(NOISE_SEED)
   const depth = new Uint8Array(w * h)
-  grade(image.data, depth, out, into, BANDS.map(() => noiseGrid(rng, w, h)), w, h)
+  grade(image.data, depth, out, into, BANDS.map(() => noiseGrid(rng, w, h)), backPixels(w, h), w, h)
   ctx.putImageData(image, 0, 0)
   yield
   const soft = yield* blurByDepth(canvas, depth, w, h)
@@ -483,7 +495,7 @@ function noiseAt(noise, x, y) {
 // to INNER deeper in. Its depth kept (`depth`, see DEPTH_SCALE): how
 // many layers' edges it lies past, eased as they are.
 //
-function grade(px, depth, out, into, noises, w, h) {
+function grade(px, depth, out, into, noises, back, w, h) {
   const cool = parseHex(COLORS.cool)
   const steps = BANDS.map((band, i) => ({ reach: band.reach, level: band.level - (BANDS[i + 1] ?? DEEP).level, cool: band.cool - (BANDS[i + 1] ?? DEEP).cool }))
   for (let y = 0; y < h; y++) {
@@ -513,9 +525,40 @@ function grade(px, depth, out, into, noises, w, h) {
         depth[p] = Math.round(past * DEPTH_SCALE)
       }
       const q = p * RGBA
-      for (let c = 0; c < RGB; c++) px[q + c] = px[q + c] * level * (1 - chill) + cool[c] * chill
+      const far = d > 0 ? (depth[p] / DEPTH_SCALE / steps.length) ** BACK_EASE : 0
+      for (let c = 0; c < RGB; c++) {
+        const own = px[q + c] * level * (1 - chill) + cool[c] * chill
+        px[q + c] = own + (back[q + c] * BACK_LEVEL - own) * far
+      }
     }
   }
+}
+//
+// The far wall's pixels over the whole picture: back.png tiled and
+// mirrored as BACK_TILES says.
+//
+function backPixels(w, h) {
+  const pic = Atlas.backPicture()
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
+  const tw = w / BACK_TILES
+  const th = tw * pic.height / pic.width
+  for (let j = 0; j * th < h; j++) {
+    for (let i = 0; i < BACK_TILES; i++) {
+      ctx.save()
+      ctx.translate(i * tw + (i % 2 ? tw : 0), j * th + (j % 2 ? th : 0))
+      ctx.scale(i % 2 ? -1 : 1, j % 2 ? -1 : 1)
+      ctx.drawImage(pic, 0, 0, tw, th)
+      ctx.restore()
+    }
+  }
+  const data = ctx.getImageData(0, 0, w, h).data
+  canvas.width = 0
+  return data
 }
 //
 // How much a pixel's way out from the soil points up (0 … 1): a layer's

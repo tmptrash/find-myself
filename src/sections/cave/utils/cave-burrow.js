@@ -31,7 +31,7 @@ import * as Platform from './cave-platform.js'
 //   eye and down into a deep pocket there, its chamber — the woodlice
 //   gnawing the eye's own root lie in a row down that root along its
 //   floor, every one of them at it; `pit`: the eye's roots show across its
-//   hollow darkened, not cut away behind it — shadePitBores), and
+//   hollow lit, not cut away behind it — lightPitBores), and
 //   the newts' (NEWT_BURROWS: now the two painted ones, the corridor's
 //   ARTS.CORRIDOR and the pen's on the slope ARTS.SLOPE): one laid out
 //   in code has one deep chamber (`room`: its middle at x, `deep` px
@@ -145,7 +145,7 @@ const LOOP_PIECES = 2
 // outline traced round, eased over HOLE_ART.smooth points either way and
 // laid a point every HOLE_ART.step px — the walls the woodlice crawl
 // along (the layers panel's red line: innerEdges) and the only bore of it
-// to the roots behind it (shadePitBores, showInBores; its rim is soil).
+// to the roots behind it (lightPitBores, showInBores; its rim is soil).
 // The slope's, the tunnel's and the corridor's ways (artDen) run from their mouths over
 // their lower lips and down their lower walls (the one by `floor`,
 // picture px) to `end` (the slope's chamber's bottom, the tunnel's far
@@ -447,24 +447,25 @@ export function showInBores(ctx, from, rect) {
 }
 
 /**
- * Shades what is drawn on a context behind the pit's bores (the
- * stalk-eye's roots it runs through): pulled `shade` of the way toward the
- * bores' deep colour and `fade` of it gone — seen dark at the back of the
- * hollow, the burrow lying in front of them.
+ * Lights what is drawn on a context behind the pit's bores (the stalk-eye's
+ * roots it runs through): pulled `share` of the way toward `color` — seen
+ * lit at the back of the hollow, brighter there than in the soil.
  * @param {CanvasRenderingContext2D} ctx - World-translated context
  * @param {{x1: number, y1: number, x2: number, y2: number}} rect - World rect it covers
- * @param {number} shade - How far toward the bores' deep colour (0 … 1)
- * @param {number} fade - How much of it is gone there (0 … 1)
+ * @param {string} color - The light's colour (CSS hex)
+ * @param {number} share - How far toward it (0 … 1)
  */
-export function shadePitBores(ctx, rect, shade, fade) {
+export function lightPitBores(ctx, rect, color, share) {
   const mask = boreMask(ctx, get().holes.filter(hole => hole.pit && overlaps(hole.box, rect)))
+  const mctx = mask.getContext('2d')
+  mctx.setTransform(1, 0, 0, 1, 0, 0)
+  mctx.globalCompositeOperation = 'source-in'
+  mctx.fillStyle = color
+  mctx.fillRect(0, 0, mask.width, mask.height)
   ctx.save()
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.globalCompositeOperation = 'source-atop'
-  ctx.globalAlpha = shade
-  ctx.drawImage(mask, 0, 0)
-  ctx.globalCompositeOperation = 'destination-out'
-  ctx.globalAlpha = fade
+  ctx.globalAlpha = share
   ctx.drawImage(mask, 0, 0)
   ctx.restore()
   freeCanvas(mask)

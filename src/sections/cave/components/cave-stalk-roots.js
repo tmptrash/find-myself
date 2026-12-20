@@ -959,6 +959,7 @@ function keptCells(net, sprite) {
   const atlas = kept && BakeCache.image(net.bakeScope, sprite + net.bakeTag)
   if (!atlas) return null
   net.k.loadSprite(sprite, atlas, { singular: true })
+  BakeCache.freeCanvas(atlas)
   return kept.map(([x, y, wide, qx, qy, qw, qh]) => ({ at: net.k.vec2(x, y), wide, quad: net.k.quad(qx, qy, qw, qh) }))
 }
 //

@@ -1,4 +1,4 @@
-import { loadPictureImage, loadPictureCopy, expandPicture } from '../../forest/utils/forest-picture.js'
+import { loadPictureCopy, expandPicture } from '../../forest/utils/forest-picture.js'
 import { loadForestGroundElements, forestBuriedElements } from '../../forest/utils/forest-ground-element.js'
 import * as Tone from './cave-plant-tone.js'
 //
@@ -1336,6 +1336,15 @@ const PIECES = {
 }
 const sheets = new Map()
 const copies = new Map()
+//
+// A sheet the pieces are cut from in its original's pixels is drawn back to
+// that size from its small compact copy only when a piece is cut from it,
+// and only EXPANDED_MOST of them stay so at a time (the one used longest
+// ago is given back first): all of them drawn back at once were 130 MB of
+// canvases through a whole build — a phone's tab was killed for it.
+//
+const EXPANDED_MOST = 4
+const expanded = []
 const pieces = new Map()
 const scaledPieces = new Map()
 const shadedPieces = new Map()
@@ -1343,9 +1352,15 @@ const profiles = new Map()
 const matches = new Map()
 const named = new Map()
 const scratch = { label: new Int32Array(0), stack: new Int32Array(0) }
-let block = null
-let back = null
-let holes = null
+//
+// The whole pictures (the soil block, the back wall, the painted burrows):
+// each its compact copy and, while something bakes from it, that copy drawn
+// back to its original's size (pictureOf) — given back with the sheets
+// (release) and drawn again when asked for: held for good they were 50 MB
+// of canvases nothing read after the bakes.
+//
+const PICTURE = { BLOCK: 'block', BACK: 'back' }
+const pictures = new Map()
 let blockMean = null
 let loading = null
 //
@@ -1385,12 +1400,7 @@ export function pieceNames(prefix) {
  */
 export function load() {
   const keys = Object.keys(SHEETS)
-  loading ??= Promise.all([...keys.map(key => sheetOf(key) ?? loadSheet(key)), loadPictureImage(BLOCK_URL), Promise.all(Object.values(HOLE_URLS).map(loadPictureImage)), loadForestGroundElements(), loadPictureImage(BACK_URL)]).then(images => {
-    keys.forEach((key, i) => images[i] && sheets.set(key, images[i]))
-    block = images[keys.length]
-    holes = Object.fromEntries(Object.keys(HOLE_URLS).map((name, i) => [name, images[keys.length + 1][i]]))
-    back = images[keys.length + 3]
-  })
+  loading ??= Promise.all([...keys.map(key => isSheetLoaded(key) || loadSheet(key)), loadPicture(PICTURE.BLOCK, BLOCK_URL), loadPicture(PICTURE.BACK, BACK_URL), ...Object.entries(HOLE_URLS).map(([name, url]) => loadPicture(name, url)), loadForestGroundElements()])
   return loading
 }
 
@@ -1403,7 +1413,7 @@ export function load() {
  */
 export function loadSheetsOf(names) {
   const keys = [...new Set(names.map(name => PIECES[name][0]))].filter(key => !isSheetLoaded(key))
-  return Promise.all(keys.map(loadSheet)).then(images => keys.forEach((key, i) => images[i] && sheets.set(key, images[i])))
+  return Promise.all(keys.map(loadSheet))
 }
 
 /**
@@ -1418,11 +1428,8 @@ export function loadSheetsOf(names) {
  * held by who asked for them.
  */
 export function release() {
-  copies.forEach((copy, key) => {
-    const sheet = sheets.get(key)
-    sheet?.getContext && sheet !== copy.img && freeCanvas(sheet)
-    sheet && sheets.delete(key)
-  })
+  while (expanded.length) letGoOf(expanded[0])
+  pictures.forEach(letGoOfPicture)
   shadedPieces.forEach(freeCanvas)
   shadedPieces.clear()
   scaledPieces.clear()
@@ -1436,7 +1443,7 @@ export function release() {
  * @returns {boolean}
  */
 export function isLoaded() {
-  return Object.keys(SHEETS).every(isSheetLoaded) && Boolean(block) && Boolean(back) && Boolean(holes) && forestBuriedElements().length > 0
+  return Object.keys(SHEETS).every(isSheetLoaded) && pictures.size === Object.keys(HOLE_URLS).length + Object.keys(PICTURE).length && forestBuriedElements().length > 0
 }
 
 /**
@@ -1447,17 +1454,17 @@ export function isLoaded() {
  * @returns {HTMLCanvasElement}
  */
 export function holePicture(name) {
-  if (!holes?.[name]) throw new Error(`Picture not loaded: ${HOLE_URLS[name]}`)
-  return holes[name]
+  if (!pictures.has(name)) throw new Error(`Picture not loaded: ${HOLE_URLS[name]}`)
+  return pictureOf(name)
 }
 
 /**
  * The seamless soil block (ground_block.png) every soil mass is tiled
  * with; null before load().
- * @returns {HTMLImageElement|null}
+ * @returns {HTMLImageElement|HTMLCanvasElement|null}
  */
 export function soilBlock() {
-  return block
+  return pictureOf(PICTURE.BLOCK)
 }
 
 /**
@@ -1466,7 +1473,7 @@ export function soilBlock() {
  * @returns {HTMLCanvasElement|null}
  */
 export function backPicture() {
-  return back
+  return pictureOf(PICTURE.BACK)
 }
 
 /**
@@ -1877,7 +1884,7 @@ function soilMatchOf(key) {
   return match
 }
 function soilMean() {
-  blockMean ??= meanSoil(imageData(block))
+  blockMean ??= meanSoil(imageData(soilBlock()))
   return blockMean
 }
 function imageData(img) {
@@ -1886,7 +1893,9 @@ function imageData(img) {
   canvas.height = img.height
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   ctx.drawImage(img, 0, 0)
-  return ctx.getImageData(0, 0, img.width, img.height).data
+  const data = ctx.getImageData(0, 0, img.width, img.height).data
+  freeCanvas(canvas)
+  return data
 }
 //
 // A rect of a sheet's pixels: read straight off the sheet where it is a
@@ -1907,33 +1916,65 @@ function cutPixels(img, ctx, sx, sy, w, h) {
   return ctx.getImageData(0, 0, w, h)
 }
 //
-// A sheet loaded: a `copy` one as its compact copy, any other drawn back
-// to its original's size.
+// A sheet loaded: its compact copy kept — a `copy` one's pieces are cut
+// from it as it is (sheets), any other's from it drawn back to its
+// original's size when one is wanted (copies, sheetOf).
 //
-function loadSheet(key) {
-  return isCopy(key) ? loadPictureCopy(SHEETS[key].url) : loadSheetCopy(key)
-}
-//
-// A sheet drawn back to its original's size, its compact copy kept (copies)
-// so that it can be drawn again once let go (release).
-//
-async function loadSheetCopy(key) {
+async function loadSheet(key) {
   const copy = await loadPictureCopy(SHEETS[key].url)
-  if (!copy) return null
-  copies.set(key, copy)
-  return expandPicture(copy)
+  copy && (isCopy(key) ? sheets : copies).set(key, copy)
+  return Boolean(copy)
 }
 //
-// A sheet as the cuts need it (null: not loaded): the one kept, or — let go
-// by release — drawn again from its compact copy.
+// A whole picture loaded: its compact copy kept (see PICTURE).
+//
+async function loadPicture(name, url) {
+  const copy = await loadPictureCopy(url)
+  copy && pictures.set(name, { copy, canvas: null })
+}
+//
+// A whole picture at its original's size (null: not loaded), drawn back
+// from its compact copy if it is not held.
+//
+function pictureOf(name) {
+  const picture = pictures.get(name)
+  if (!picture) return null
+  picture.canvas ??= expandPicture(picture.copy)
+  return picture.canvas
+}
+function letGoOfPicture(picture) {
+  picture.canvas?.getContext && picture.canvas !== picture.copy.img && freeCanvas(picture.canvas)
+  picture.canvas = null
+}
+//
+// A sheet as the cuts need it (null: not loaded): a `copy` one as it came;
+// any other drawn back to its original's size from its compact copy — the
+// one drawn before, or drawn now, the sheet used longest ago given back
+// once more than EXPANDED_MOST are held (see EXPANDED_MOST).
 //
 function sheetOf(key) {
-  if (sheets.has(key)) return sheets.get(key)
+  if (sheets.has(key)) {
+    const at = expanded.indexOf(key)
+    at >= 0 && expanded.push(expanded.splice(at, 1)[0])
+    return sheets.get(key)
+  }
   const copy = copies.get(key)
   if (!copy) return null
+  expanded.length >= EXPANDED_MOST && letGoOf(expanded[0])
   const sheet = expandPicture(copy)
   sheets.set(key, sheet)
+  expanded.push(key)
   return sheet
+}
+//
+// A drawn-back sheet given back (its compact copy stays: sheetOf draws it
+// again).
+//
+function letGoOf(key) {
+  const sheet = sheets.get(key)
+  sheet?.getContext && sheet !== copies.get(key).img && freeCanvas(sheet)
+  sheets.delete(key)
+  expanded.splice(expanded.indexOf(key), 1)
 }
 function isSheetLoaded(key) {
   return sheets.has(key) || copies.has(key)

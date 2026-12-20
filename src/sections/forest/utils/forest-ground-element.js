@@ -19,7 +19,7 @@ const ALPHA_OFFSET = 3
 // kept as it loaded, its 6 MB canvas of the original's size stayed in
 // memory for good though nothing reads it once the cuts are made.
 //
-const sheet = lazyPicture(URL, cutElements)
+const sheet = lazyPicture(URL, cutElements, true)
 let pieces = null
 
 /**
@@ -52,6 +52,8 @@ function cutElements(img) {
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   ctx.drawImage(img, 0, 0)
   const data = ctx.getImageData(0, 0, w, h).data
+  canvas.width = 0
+  canvas.height = 0
   const solid = solidMask(data, w, h)
   return labelPieces(solid, w, h)
     .filter(piece => piece.size >= MIN_AREA)

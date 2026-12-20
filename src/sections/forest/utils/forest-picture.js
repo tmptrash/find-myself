@@ -146,10 +146,11 @@ async function decodePicture(url) {
  * the first screen's own waiting behind all of them on a slow line.
  * @param {string} url - Picture URL
  * @param {(img: HTMLImageElement|HTMLCanvasElement) => *} [prepare] - What is made of it once loaded (not called if it fails)
- * @returns {{url: string, prepare: Function|null, load: Promise|null}}
+ * @param {boolean} [cuts=false] - `prepare` (not async) cuts copies of its own out of the picture and keeps nothing of the picture itself: drawn back to its original's size for the cutting, it is given back the moment that is done (left to the garbage collector, a screen's sheets all stood in memory at once)
+ * @returns {{url: string, prepare: Function|null, cuts: boolean, load: Promise|null}}
  */
-export function lazyPicture(url, prepare = null) {
-  return { url, prepare, load: null }
+export function lazyPicture(url, prepare = null, cuts = false) {
+  return { url, prepare, cuts, load: null }
 }
 
 /**
@@ -159,7 +160,7 @@ export function lazyPicture(url, prepare = null) {
  * @returns {Promise<*>} The image or what `prepare` made of it (null if it failed to load)
  */
 export function pictureOf(lazy) {
-  lazy.load ??= loadPictureImage(lazy.url).then(img => (img && lazy.prepare ? lazy.prepare(img) : img))
+  lazy.load ??= loadPictureImage(lazy.url).then(img => preparedOf(lazy, img))
   return lazy.load
 }
 
@@ -328,6 +329,21 @@ function pieceOwners(alpha, w, h, rects) {
     }
   }
   return owner
+}
+//
+// What a lazy picture's `prepare` makes of it (the picture itself with
+// none), the picture's own canvas given back after a prepare that only cuts
+// from it (see lazyPicture).
+//
+function preparedOf(lazy, img) {
+  if (!img || !lazy.prepare) return img
+  const made = lazy.prepare(img)
+  lazy.cuts && img.getContext && freePicture(img)
+  return made
+}
+function freePicture(canvas) {
+  canvas.width = 0
+  canvas.height = 0
 }
 //
 // A compact copy drawn back on a canvas of its original's size, at its

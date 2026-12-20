@@ -79,7 +79,7 @@ const MIDDLE_ALPHA = 128
 // kept as it loaded, its 6 MB canvas of the original's size stayed in
 // memory for good though nothing reads it once the cuts are made.
 //
-const sheet = lazyPicture(URL, img => MUSHROOMS.map(box => cutKeyed(img, box)))
+const sheet = lazyPicture(URL, img => MUSHROOMS.map(box => cutKeyed(img, box)), true)
 let cuts = null
 
 /**

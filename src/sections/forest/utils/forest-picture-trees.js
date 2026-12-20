@@ -90,7 +90,7 @@ const BARK_ALPHA = 200
 // the image (or of a copy with its backdrop fringes wiped out) on its own
 // canvas.
 //
-const pictures = Object.fromEntries(Object.entries(SHEETS).map(([id, sheet]) => [id, lazyPicture(sheet.url, img => isolateTrees(sheet.wipeFringe ? wipeFringe(img) : img, sheet))]))
+const pictures = Object.fromEntries(Object.entries(SHEETS).map(([id, sheet]) => [id, lazyPicture(sheet.url, img => treesOf(img, sheet), true)]))
 const ready = {}
 
 /**
@@ -140,6 +140,18 @@ export function drawForestPictureTrees(ctx, sheetId, xs, baseY, scale) {
 // Each tree of a picture cut out on its own canvas, its neighbours' bits
 // cleared (indexed as the sheet's trees).
 //
+//
+// A sheet's trees cut out of it (its fringe wiped first where it has one:
+// that copy of the whole sheet is given back once they are cut).
+//
+function treesOf(img, sheet) {
+  if (!sheet.wipeFringe) return isolateTrees(img, sheet)
+  const wiped = wipeFringe(img)
+  const trees = isolateTrees(wiped, sheet)
+  wiped.width = 0
+  wiped.height = 0
+  return trees
+}
 function isolateTrees(picture, sheet) {
   return sheet.trees.map(tree => isolateTree(picture, tree, sheet))
 }

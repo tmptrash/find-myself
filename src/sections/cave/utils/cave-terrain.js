@@ -75,6 +75,7 @@ function bakeTiles(k, tiles, plants, onProgress = null) {
     const kept = plants ? BakeCache.image(Layout.BAKE_SCOPE, t.name) : null
     if (kept) {
       k.loadSprite(t.name, kept, { singular: true })
+      BakeCache.freeCanvas(kept)
       return
     }
     built || Scene.buildLayers(share => onProgress?.(share * LAYERS_SHARE))
@@ -86,7 +87,7 @@ function bakeTiles(k, tiles, plants, onProgress = null) {
     ctx.translate(-t.x, -t.y)
     Scene.paintTerrain(ctx, { x1: t.x, y1: t.y, x2: t.x + t.w, y2: t.y + t.h }, true, plants)
     applyForestFilmGrainToCanvas(canvas, GRAIN_SEED + i)
-    plants && BakeCache.keepImage(Layout.BAKE_SCOPE, t.name, canvas)
     k.loadSprite(plants ? t.name : t.bare, canvas, { singular: true })
+    plants ? BakeCache.keepImage(Layout.BAKE_SCOPE, t.name, canvas, true) : BakeCache.freeCanvas(canvas)
   })
 }

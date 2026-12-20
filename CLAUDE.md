@@ -647,6 +647,16 @@ A level's (or a scene's) bakes and the data worked out with them are kept in the
 - **A lazy step that depends on an earlier one** must not take it for granted when the earlier one came from the store. Example: the roots' cut-outs need the soil layers' front stones (`Scene.hideBehindFronts` builds them when missing).
 - **Check a change** by a cold and a warm load with fingerprints of everything kept compared (no difference allowed), and by re-encoding every kept picture (it must give the same PNG bytes).
 
+### Memory of a load (2D canvases)
+
+A phone kills the tab for memory, and a load's 2D canvases are most of it: measured on an emulated iPhone, a new player's menu peaked at 577 MB of canvases (now 203), the cave at 611 (475 on a first visit, 262 on the next), the forest at 439 (343 / 183). A canvas nothing holds any more still stands in memory till the garbage collector comes, so what a bake is done with is given back by hand (`canvas.width = 0`; `BakeCache.freeCanvas`).
+
+- **A sheet is drawn back to its original's size only while pieces are cut from it.** The cave's atlas keeps the small compact copies and draws back at most `EXPANDED_MOST` sheets at a time (`sheetOf` in `cave-atlas.js`), its whole pictures (soil block, burrows) on demand (`pictureOf`), all given back by `Atlas.release`. A forest sheet whose `prepare` only cuts copies is a `lazyPicture(url, prepare, true)`: given back as soon as it is cut.
+- **A baked canvas is given back once it is on the GPU**: `BakeCache.keepImage(scope, name, canvas, true)` (toBlob has its own copy by then), or `BakeCache.freeCanvas` after `loadSprite` for one taken from the store. Kaplay uploads a canvas inside `loadSprite` and keeps nothing of it (the patch clears a big texture's `src`).
+- **Nothing bakes the cave's world for a small picture on every visit.** Hiding a root behind the soil's front stones (`Scene.hideBehindFronts`) or painting a rect of the terrain builds every soil layer (115 MB, seconds): a picture that needs it is kept in the bake store (the pit's roots in the cave's; the forest's glimpse of the cave in a store of its own, `cave0-peek`, opened by `CavePeek.load`).
+- **The menu bakes the cave's picture only once the cave is reached** (`isCaveShown` in `menu.js`): till then its cell is a mystery and its backdrop is never drawn.
+- **Check a change** with canvases counted through a load (a `document.createElement` hook summing `width × height × 4` of the live ones, sampled every 100 ms, and again after a forced GC), cold and warm, on an emulated phone.
+
 ### Fill, pixel reads, and per-frame queries
 
 - **Do not call `getImageData` on a canvas the GPU has drawn, every frame or every second.** The read waits until the GPU queue drains (measured ~25 ms once a second on the old FPS counter). Film grain and contrast run once per live `k`, on a static bake or a glyph atlas. Compose a changing label from that atlas with `drawImage`. If a pixel read cannot be avoided, create the 2D context with `{ willReadFrequently: true }` before any drawing.

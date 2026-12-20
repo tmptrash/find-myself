@@ -190,8 +190,8 @@ const GROUND_STONES = [
   { x: 8, y: 638, w: 326, h: 256 },
   { x: 635, y: 623, w: 351, h: 278 }
 ]
-const sheet = lazyPicture(URL, img => cutSheet(img, STONES))
-const groundSheet = lazyPicture(GROUND_URL, img => cutSheet(img, GROUND_STONES).map(c => c.canvas))
+const sheet = lazyPicture(URL, img => cutSheet(img, STONES), true)
+const groundSheet = lazyPicture(GROUND_URL, img => cutSheet(img, GROUND_STONES).map(c => c.canvas), true)
 let cuts = null
 let groundCuts = null
 
@@ -295,7 +295,11 @@ function cutSheet(img, rects) {
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   ctx.drawImage(img, 0, 0)
   const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data
-  return rects.map(rect => ({ canvas: cutStone(data, canvas.width, canvas.height, rect), kind: rect.kind }))
+  const w = canvas.width
+  const h = canvas.height
+  canvas.width = 0
+  canvas.height = 0
+  return rects.map(rect => ({ canvas: cutStone(data, w, h, rect), kind: rect.kind }))
 }
 //
 // One stone: its crop's pixels keyed, the stone's pieces kept (the biggest

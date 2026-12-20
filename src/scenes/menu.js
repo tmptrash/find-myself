@@ -419,7 +419,7 @@ export function sceneMenu(k) {
       entered: false,
       sceneReady: false,
       bgOpacity: { [BACKDROP_FOREST]: 0, [BACKDROP_CAVE]: 0, [BACKDROP_MYSTERY]: 0 },
-      caveBg: CaveMenuBg.create({ k, width: k.width(), height: k.height(), bakeScope: MENU_BAKE_SCOPE, onSplash: (strength, near) => CaveSound.playFishSplash(caveSound, strength, near), onSnap: near => CaveSound.playSnap(caveSound, near), onSnapUnder: near => CaveSound.playSnapUnder(caveSound, near), onBubble: (r, near) => CaveSound.playBubble(caveSound, r, near), onCrunch: (near, strength, time) => CaveSound.playCrunch(caveSound, near, strength, time), onGrip: near => CaveSound.playGrip(caveSound, near) }),
+      caveBg: isCaveShown(progress) && CaveMenuBg.create({ k, width: k.width(), height: k.height(), bakeScope: MENU_BAKE_SCOPE, onSplash: (strength, near) => CaveSound.playFishSplash(caveSound, strength, near), onSnap: near => CaveSound.playSnap(caveSound, near), onSnapUnder: near => CaveSound.playSnapUnder(caveSound, near), onBubble: (r, near) => CaveSound.playBubble(caveSound, r, near), onCrunch: (near, strength, time) => CaveSound.playCrunch(caveSound, near, strength, time), onGrip: near => CaveSound.playGrip(caveSound, near) }),
       mysteryBg: QuestionDrift.create({
         k,
         width: k.width(),
@@ -566,6 +566,23 @@ function menuBakeSize(k) {
 }
 
 //
+// Whether the player has got to a level (played it, or finished it).
+//
+function isLevelReached(level, progress) {
+  const section = level.section ? progress[level.section] : null
+  return Boolean(section?.completed) || Boolean(section?.reached) || Boolean(level.section && progress.lastLesson?.startsWith(level.lessonPrefix))
+}
+//
+// Whether the cave's picture can show in the menu: only once its level is
+// reached (till then its cell is a mystery, its backdrop never drawn). A new
+// player's menu bakes none of it: baking the cave's whole world for a
+// picture nobody could see was most of a first load's time and memory — a
+// phone's tab was killed under the menu's loader.
+//
+function isCaveShown(progress) {
+  return isLevelReached(LEVELS.find(level => level.section === CAVE_SECTION), progress)
+}
+//
 // Per-level state: its cell of the frame, what it shows and whether it can
 // be entered; where the hero stands in it.
 //
@@ -573,7 +590,7 @@ function buildMenuLevel(level, index, frame, layout, progress) {
   const cell = frame.cells[index]
   const section = level.section ? progress[level.section] : null
   const completed = Boolean(section?.completed)
-  const reached = completed || Boolean(section?.reached) || Boolean(level.section && progress.lastLesson?.startsWith(level.lessonPrefix))
+  const reached = isLevelReached(level, progress)
   const mystery = Boolean(level.hiddenUntilReached) && !reached
   const playable = Boolean(level.section) && !mystery
   return {
@@ -917,7 +934,7 @@ function onUpdate(inst) {
   hero.pos = k.vec2(inst.heroX, slideHero(inst, level.heroY, dt))
   inst.levels.forEach(row => updateLevelRow(inst, row, dt))
   updateBackdropFade(inst, level.backdrop, dt)
-  inst.bgOpacity[BACKDROP_CAVE] > MENU_FADE_EPS && CaveMenuBg.onUpdate(inst.caveBg)
+  inst.caveBg && inst.bgOpacity[BACKDROP_CAVE] > MENU_FADE_EPS && CaveMenuBg.onUpdate(inst.caveBg)
   const questionsShown = inst.bgOpacity[BACKDROP_MYSTERY] > MENU_FADE_EPS || !level.playable
   questionsShown && QuestionDrift.onUpdate(inst.mysteryBg, dt)
   ChainBuoy.onUpdate(inst.forestEyes, hero.pos.x, hero.pos.y, dt, ChainBuoy.collectSights(inst.forestEyes, inst.crawler, inst.forestLife?.bud), true, inst.crawler)
@@ -1089,7 +1106,7 @@ function drawBackdrops(inst) {
   if (!backdropShown(inst)) return
   const forest = inst.bgOpacity[BACKDROP_FOREST]
   forest > MENU_FADE_EPS && drawForestBackdrop(inst)
-  inst.bgOpacity[BACKDROP_CAVE] > MENU_FADE_EPS && CaveMenuBg.onDraw(inst.caveBg)
+  inst.caveBg && inst.bgOpacity[BACKDROP_CAVE] > MENU_FADE_EPS && CaveMenuBg.onDraw(inst.caveBg)
   const mystery = inst.bgOpacity[BACKDROP_MYSTERY]
   mystery > MENU_FADE_EPS && QuestionDrift.onDraw(inst.mysteryBg, mystery)
 }
@@ -1625,11 +1642,11 @@ function menuHeroInBudSpace(inst) {
 }
 //
 // The menu's bakes (see MENU_BAKE_SCOPE) settled: what of the cave's world
-// it baked kept with the level's, all of it written, and what was read
+// it baked (`cave`: its picture was) kept with the level's, all of it written, and what was read
 // from either store and not taken let go.
 //
-function settleMenuBakes() {
-  CaveBakes.keepWorld(CaveLayout.BAKE_SCOPE)
+function settleMenuBakes(cave) {
+  cave && CaveBakes.keepWorld(CaveLayout.BAKE_SCOPE)
   BakeCache.release(MENU_BAKE_SCOPE)
   BakeCache.release(CaveLayout.BAKE_SCOPE)
   BakeCache.save(MENU_BAKE_SCOPE)
@@ -1656,8 +1673,9 @@ async function bakeMenuAssets(k, size) {
   MenuFrame.loadHalo(k, computeMenuLayout(k).frameH, MENU_BAKE_SCOPE)
   await BootLoader.yieldForGpu(MENU_PREWARM_YIELD_FRAMES)
   if (!k.canvas.isConnected) return
-  await CaveMenuBg.prewarm(k, k.width(), k.height(), MENU_BAKE_SCOPE)
-  settleMenuBakes()
+  const cave = isCaveShown(getProgress())
+  cave && await CaveMenuBg.prewarm(k, k.width(), k.height(), MENU_BAKE_SCOPE)
+  settleMenuBakes(cave)
   await BootLoader.yieldForGpu(MENU_PREWARM_YIELD_FRAMES)
   if (!k.canvas.isConnected) return
   await settledWithin(document.fonts?.load?.(`${MENU_HINT_SIZE}px ${MENU_TEXT_FONT}`), FONT_WAIT_MS)

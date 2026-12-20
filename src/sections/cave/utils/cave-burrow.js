@@ -488,6 +488,15 @@ export function floorAt(hole, s) {
 }
 
 /**
+ * Lets go of the long burrow's picture drawn out of its art (artImage): a
+ * bake input, drawn again when a later bake asks.
+ */
+export function releaseArt() {
+  longArt.forEach(canvas => freeCanvas(canvas))
+  longArt.clear()
+}
+
+/**
  * The inner edges of the painted burrows' hollows (see ARTS): the
  * walls their woodlice crawl along — and of the worms' tunnels (see
  * WORM_ART) — the layers panel's red line —, under their floor's top only

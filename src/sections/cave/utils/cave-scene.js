@@ -123,6 +123,7 @@ export function paintTerrain(ctx, rect, withLake = false, withPlants = true) {
 export function releaseBakeInputs() {
   Earth.releaseLayers()
   Platform.releaseLayers()
+  Burrow.releaseArt()
   Atlas.release()
 }
 

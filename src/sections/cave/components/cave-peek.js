@@ -3,6 +3,7 @@ import * as Water from '../../../components/water.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { noise1 } from '../../../utils/value-noise.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
+import * as BakeCache from '../../../utils/bake-cache.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from '../utils/cave-atlas.js'
 import * as Backdrop from '../utils/cave-backdrop.js'
@@ -97,7 +98,18 @@ const LANTERN_SHADE = 0.4
 const GLOWS = [
   { x: Layout.ENTRY_X, y: Layout.ENTRY_Y + 30, r: 110, opacity: 0.35, color: 'rootLight' }
 ]
+//
+// The picture is kept between visits in a store of its own (bake-cache.js:
+// BAKE_SCOPE; its tiles TILE_BAKE-i, and where the hero lands START_BAKE):
+// painted anew on every visit of the forest it built every soil layer of
+// the cave — a hundred MB of canvases and seconds of the forest's loading
+// for this one glimpse.
+//
+const BAKE_SCOPE = 'cave0-peek'
+const TILE_BAKE = 'tile-'
+const START_BAKE = 'start'
 const bakedFor = new WeakSet()
+let start = null
 
 /**
  * Creates the glimpse with the cave's hole at a forest point (the root
@@ -117,7 +129,7 @@ export function create(cfg) {
     ready: bakedFor.has(k),
     ox: x - Layout.ENTRY_X,
     oy: y - Layout.ENTRY_Y,
-    start: Ground.standPoseOn(Layout.PLATFORMS.find(p => p.id === Layout.START_PLATFORM), Layout.ENTRY_X),
+    start: start ?? startPose(),
     shown: false,
     at: k.vec2(0, 0),
     glows: GLOWS.map(g => ({ ...g, rgb: getRGB(k, CAVE_CFG.colors[g.color]) }))
@@ -131,6 +143,15 @@ export function create(cfg) {
  */
 export function prewarm(k) {
   bake(k)
+}
+
+/**
+ * Opens the picture's store (see BAKE_SCOPE): what was kept there is read
+ * in. Await it before the picture is baked (prewarm, create).
+ * @returns {Promise<void>}
+ */
+export function load() {
+  return BakeCache.open(BAKE_SCOPE)
 }
 
 /**
@@ -190,7 +211,38 @@ export function onDraw(inst) {
 // tiles.
 //
 function bake(k) {
-  if (bakedFor.has(k) || !Atlas.isLoaded()) return
+  if (bakedFor.has(k)) return
+  if (!loadKept(k) && !paintAnew(k)) return
+  bakedFor.add(k)
+  BakeCache.release(BAKE_SCOPE)
+  BakeCache.save(BAKE_SCOPE)
+}
+//
+// The picture as kept on an earlier visit, loaded (false: not kept whole).
+//
+function loadKept(k) {
+  const count = Math.ceil((RECT.x2 - RECT.x1) / TILE_W)
+  const pose = BakeCache.json(BAKE_SCOPE, START_BAKE)
+  const tiles = pose ? Array.from({ length: count }, (_, i) => BakeCache.image(BAKE_SCOPE, TILE_BAKE + i)) : []
+  if (!pose || tiles.some(tile => !tile)) return false
+  tiles.forEach((tile, i) => {
+    k.loadSprite(tileName(i), tile)
+    BakeCache.freeCanvas(tile)
+  })
+  start = pose
+  return true
+}
+//
+// Where the hero lands in the picture: standing on the cave's start.
+//
+function startPose() {
+  return Ground.standPoseOn(Layout.PLATFORMS.find(p => p.id === Layout.START_PLATFORM), Layout.ENTRY_X)
+}
+//
+// The picture painted, loaded and kept (false: the cave's art is not in).
+//
+function paintAnew(k) {
+  if (!Atlas.isLoaded()) return false
   const w = RECT.x2 - RECT.x1
   const h = RECT.y2 - RECT.y1
   const canvas = document.createElement('canvas')
@@ -217,10 +269,14 @@ function bake(k) {
     tile.height = h
     tile.getContext('2d').drawImage(canvas, -i * TILE_W, 0)
     k.loadSprite(tileName(i), tile)
+    BakeCache.keepImage(BAKE_SCOPE, TILE_BAKE + i, tile, true)
   }
   canvas.width = 0
   canvas.height = 0
-  bakedFor.add(k)
+  start = startPose()
+  BakeCache.keepJson(BAKE_SCOPE, START_BAKE, { x: start.x, y: start.y })
+  Scene.releaseBakeInputs()
+  return true
 }
 function tileName(i) {
   return `${SPRITE}-${i}`

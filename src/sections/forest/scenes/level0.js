@@ -35,6 +35,7 @@ import {
   forestDepthBlurRadiusPx
 } from '../utils/forest-focus-depth.js'
 import * as StartBubble from '../components/start-bubble.js'
+import * as CavePeek from '../../cave/components/cave-peek.js'
 import * as CaveAtlas from '../../cave/utils/cave-atlas.js'
 import * as DreamBubble from '../../../components/dream-bubble.js'
 import { bindPointerActivate } from '../../../utils/pointer-activate.js'
@@ -1398,7 +1399,7 @@ export async function prewarmForestLevel0HeavyAssets(k, onProgress) {
   onProgress?.(5)
   await yieldForGpu(1)
   if (forestPrewarmStale(k, serial)) return false
-  await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), CaveAtlas.load(), WaterFlower.load(k), AppleBug.load(k), PropellerBud.load(k)])
+  await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), CaveAtlas.load(), CavePeek.load(), WaterFlower.load(k), AppleBug.load(k), PropellerBud.load(k)])
   if (forestPrewarmStale(k, serial)) return false
   await bakeLeftTree(k, LEFT_TREE_FOOT, LEFT_TREE_CLEAR_SPANS)
   if (forestPrewarmStale(k, serial)) return false
@@ -1476,7 +1477,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     // The left big tree is a picture (forest-left-tree.js); its start branch
     // and the hangs its watered apples grow on sit at fixed places on it.
     //
-    await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), CaveAtlas.load(), WaterFlower.load(k), AppleBug.load(k), PropellerBud.load(k)])
+    await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), CaveAtlas.load(), CavePeek.load(), WaterFlower.load(k), AppleBug.load(k), PropellerBud.load(k)])
     if (forestInitStale(session)) return
     const leftTree = await bakeLeftTree(k, LEFT_TREE_FOOT, LEFT_TREE_CLEAR_SPANS)
     if (forestInitStale(session)) return

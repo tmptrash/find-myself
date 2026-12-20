@@ -6,6 +6,7 @@ import * as Layout from '../utils/cave-layout.js'
 import * as Surface from '../utils/cave-surface.js'
 import * as StalkRoots from './cave-stalk-roots.js'
 import { unloadSprite } from '../../../utils/sprite-unload.js'
+import * as BakeCache from '../../../utils/bake-cache.js'
 //
 // The depths' stalk-eye's own root (cave-stalk-roots.js, laid `unseen`:
 // down from its foot through the pit's chamber the woodlice crawl into,
@@ -48,6 +49,8 @@ const RGBA = 4
 const HALF = 0.5
 const TAU = Math.PI * 2
 const BITE_INK = CAVE_CFG.creature.root
+const BAKE_ATLAS = 'pit-roots'
+const BAKE_SOLID = 'pit-roots-solid'
 const bakedFor = new WeakMap()
 
 /**
@@ -264,19 +267,28 @@ function dropBake(k) {
 // The root's bake on this k (see the header): its living copy and its dry
 // one painted, each kept to the soil and cut by the burrows, side by side;
 // film-grained; loaded. Which pixels are a root's (`solid`) is read off
-// the living copy before the grain.
+// the living copy before the grain. Both are kept between visits
+// (bake-cache.js: BAKE_ATLAS, BAKE_SOLID) as baked, before any bite — baked
+// anew on every visit, hiding it behind the soil's front stones built every
+// soil layer of the cave for this one small picture: seconds of a load and
+// a hundred MB of canvases.
 //
 function bakeOf(k, root, x, y, w, h) {
   const own = bakedFor.get(k)
   if (own) return own
-  const atlas = document.createElement('canvas')
-  atlas.width = w * 2 + ATLAS_GAP * 3
-  atlas.height = h + ATLAS_GAP * 2
-  const actx = atlas.getContext('2d', { willReadFrequently: true })
   const copies = [ATLAS_GAP, w + ATLAS_GAP * 2]
-  const solid = paintCopy(actx, root, copies[0], x, y, w, h, false)
-  paintCopy(actx, root, copies[1], x, y, w, h, true)
-  applyForestFilmGrainToCanvas(atlas, GRAIN_SEED)
+  const kept = keptBake(w, h)
+  const atlas = kept?.atlas ?? document.createElement('canvas')
+  kept || (atlas.width = w * 2 + ATLAS_GAP * 3)
+  kept || (atlas.height = h + ATLAS_GAP * 2)
+  const actx = atlas.getContext('2d', { willReadFrequently: true })
+  const solid = kept?.solid ?? paintCopy(actx, root, copies[0], x, y, w, h, false)
+  if (!kept) {
+    paintCopy(actx, root, copies[1], x, y, w, h, true)
+    applyForestFilmGrainToCanvas(atlas, GRAIN_SEED)
+    BakeCache.keepImage(Layout.BAKE_SCOPE, BAKE_ATLAS, atlas)
+    BakeCache.keepBytes(Layout.BAKE_SCOPE, BAKE_SOLID, Uint8Array.from(solid))
+  }
   k.loadSprite(SPRITE, atlas, { singular: true, filter: 'linear' })
   const bake = {
     w,
@@ -291,6 +303,15 @@ function bakeOf(k, root, x, y, w, h) {
   }
   bakedFor.set(k, bake)
   return bake
+}
+//
+// The bake as kept on an earlier visit (null: none, or of another size).
+//
+function keptBake(w, h) {
+  const atlas = BakeCache.image(Layout.BAKE_SCOPE, BAKE_ATLAS, true)
+  const solid = BakeCache.bytes(Layout.BAKE_SCOPE, BAKE_SOLID)
+  const fits = atlas && solid && atlas.width === w * 2 + ATLAS_GAP * 3 && atlas.height === h + ATLAS_GAP * 2 && solid.length === w * h
+  return fits ? { atlas, solid } : null
 }
 //
 // One copy of the root (living or dry) painted on a canvas of its own,

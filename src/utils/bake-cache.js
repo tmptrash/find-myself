@@ -117,13 +117,28 @@ export function json(scope, name) {
 
 /**
  * Keeps a baked picture (as PNG, encoded now in the background, written
- * by save) — unless it is kept already or the store is not open.
+ * by save) — unless it is kept already or the store is not open. A canvas
+ * its baker has no more use for (`free`: it is on the GPU by now) is given
+ * back at once: toBlob has taken its own copy of the picture by the time it
+ * returns, and left to the garbage collector a level's baked tiles stood in
+ * memory beside all that was baked after them.
  * @param {string} scope - The level's folder
  * @param {string} name - The bake's name
  * @param {HTMLCanvasElement} canvas - The picture as baked
+ * @param {boolean} [free=false] - Give the canvas's pixels back at once
  */
-export function keepImage(scope, name, canvas) {
+export function keepImage(scope, name, canvas, free = false) {
   keep(scope, name, KIND.IMAGE, () => new Promise((resolve, reject) => canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error(name))), PNG)))
+  free && freeCanvas(canvas)
+}
+
+/**
+ * Gives a canvas's pixels back at once (not when it is collected).
+ * @param {HTMLCanvasElement} canvas - A canvas nothing draws or reads any more
+ */
+export function freeCanvas(canvas) {
+  canvas.width = 0
+  canvas.height = 0
 }
 
 /**

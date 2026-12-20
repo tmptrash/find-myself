@@ -1829,10 +1829,10 @@ function roomAt(inst, was) {
   return Layout.LOUSE_PENS.find(p => p.room && p.on === inst.floors[was.floor].id && was.x >= p.room.x1 && was.x <= p.room.x2)
 }
 //
-// Whether a pen's room (Layout.LOUSE_PENS `room`, `most`) holds as many
-// woodlice as it may — any of them alive on its floor there, the pen's
-// own or not, out on the floor or down a burrow: no newcomer comes into
-// it then.
+// Whether a pen (Layout.LOUSE_PENS `room`, `most`) has as many woodlice as
+// it may: its own wherever they are now (they crawl back, or the
+// stalk-eye flings them back), and any other alive on its floor in its
+// room — no newcomer comes into it then.
 //
 function isCrowded(inst, pen) {
   if (!pen?.room) return false
@@ -1840,7 +1840,7 @@ function isCrowded(inst, pen) {
   let count = 0
   for (let i = 0; i < inst.lice.length; i++) {
     const louse = inst.lice[i]
-    louse.live && !louse.dead && louse.floor === floor && louse.x >= pen.room.x1 && louse.x <= pen.room.x2 && count++
+    louse.live && !louse.dead && (louse.pen === pen || (louse.floor === floor && louse.x >= pen.room.x1 && louse.x <= pen.room.x2)) && count++
   }
   return count >= pen.most
 }

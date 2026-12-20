@@ -104,6 +104,7 @@ import { GROUND_LAYER_FRACS, groundEarthLayersColor, paintLayeredEarthBand } fro
 import * as FlowerGrab from '../components/flower-grab.js'
 import { createLevelTransition } from '../../../utils/transition.js'
 import * as ShoreTree from '../utils/forest-shore-tree.js'
+import * as Stump from '../utils/forest-stump.js'
 import * as EarthMerge from '../utils/forest-earth-merge.js'
 import * as HorizFallTwig from '../utils/forest-horiz-fall-twig.js'
 import * as LakeBubbles from '../utils/forest-lake-bubbles.js'
@@ -1062,6 +1063,16 @@ const TRAMP_OFFSET_FROM_L_PLAT = 50
 //
 const BRANCH_TRAMP_OFFSET_X = 125
 const BRANCH_TRAMP_BOOST_MULT = 1.68
+//
+// A stump right of the branch trampoline (forest-stump.js): a plain jump
+// lands the hero on its cut, over the centipede's reach. It stands under the
+// ground's stones, so under the hero and the centipede too. No big stone,
+// decor mushroom, fern or plume of the floor within STUMP_CLEAR_HALF of it.
+//
+const STUMP_PAST_TRAMP = 115
+const STUMP_X = TREE_X + TRUNK_EXCLUDE_HALF + BRANCH_TRAMP_OFFSET_X + STUMP_PAST_TRAMP
+const STUMP_CLEAR_HALF = 58
+const FOREST_STUMP_Z = GROUND_STONE_Z - 0.2
 const FOREST_CAMERA_SHAKE_AMP = 5
 const FOREST_CAMERA_SHAKE_DURATION = 0.22
 const FOREST_BRANCH_JUMP_SHAKE_AMP = 4.5
@@ -2022,6 +2033,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     createForestChainBuoyLayer(k, zones)
     createForestEarTreeLayer(k, inst)
     createForestShoreTreeLayer(k, inst)
+    createForestStump(k, inst)
     const forestFloorBlockers = buildForestFloorBlockers(trampX, branchTrampX, chainBuoySpots, shoreTreeLayout, earTreeSpots, treeFruitAnchorCfg)
     const caveLeftX = getForestCaveMouthFloorLeftX(getCrackZone(WORLD_W, FLOOR_Y))
     await ForestFloor.loadForestFloorHill()
@@ -2884,6 +2896,7 @@ function buildForestFloorBlockers(trampX, branchTrampX, buoySpots, shoreTreeLayo
     { x: TREE_X, half: TRUNK_EXCLUDE_HALF },
     { x: trampX, half: TRAMP_MUSHROOM_CLEAR_HALF },
     { x: branchTrampX, half: TRAMP_MUSHROOM_CLEAR_HALF },
+    { x: STUMP_X, half: STUMP_CLEAR_HALF },
     ...(buoySpots ?? []).map(s => ({ x: s.x, half: FOREST_FLOOR_STALK_EYE_CLEAR_HALF })),
     ...(earTreeSpots ?? []).map(s => ({ x: s.x, half: EAR_TREE_TRUNK_CLEAR_HALF }))
   ]
@@ -2917,6 +2930,18 @@ function createForestShoreTreeLayer(k, inst) {
       }
     }
   ])
+}
+//
+// The stump by the left mushroom: behind the centipede and the hero, a
+// one-way pad on its cut as on the start branch, its knock a wooden one.
+//
+function createForestStump(k, inst) {
+  const cut = Stump.create({ k, x: STUMP_X, floorY: FLOOR_Y, z: FOREST_STUMP_Z })
+  if (!cut) return
+  const bundle = createForestHorizBranchPlatforms(k, { x1: cut.x1, x2: cut.x2, physY: cut.y }, 'stump', BRANCH_PLAT_COLLISION_DROP_Y)
+  bundle.plats.forEach(plat => tagWoodPlatform(plat, inst.sound))
+  inst.stumpSurface = { x1: cut.x1, x2: cut.x2, y: bundle.homes[0].y, h: HORIZ_PLATFORM_H }
+  inst.woodSurfaces.push(inst.stumpSurface)
 }
 function createForestEarTreeLayer(k, inst) {
   k.add([
@@ -2953,6 +2978,7 @@ function createForestEarTreeLayer(k, inst) {
 function rebuildWoodSurfaces(inst) {
   const branch = inst.woodSurfaces[0]
   const list = branch ? [branch] : []
+  inst.stumpSurface && list.push(inst.stumpSurface)
   inst.woodSurfaces = list
 }
 //
@@ -4140,6 +4166,7 @@ function placeGroundStonePlan(canvas, x, bounds, front, appleSpan, sink) {
   const worldX = Math.max(bounds.minX + half, Math.min(bounds.maxX - half, x))
   const onAppleStrip = worldX + half >= appleSpan.x1 && worldX - half <= appleSpan.x2
   if (onAppleStrip && canvas.width >= GROUND_STONE_SMALL_W) return null
+  if (Math.abs(worldX - STUMP_X) < STUMP_CLEAR_HALF + half && canvas.width >= GROUND_STONE_SMALL_W) return null
   if (LEFT_TREE_CLEAR_SPANS.some(span => worldX + half >= span.x1 && worldX - half <= span.x2)) return null
   return {
     canvas,
@@ -4275,6 +4302,7 @@ function createForestMushrooms(k, waterX1, waterX2, trampX, branchTrampX, decorA
   const isBadSpot = (x) => (x >= waterX1 && x <= waterX2 + MUSHROOM_SHORE_CLEAR) ||
     Math.abs(x - trampX) <= TRAMP_MUSHROOM_CLEAR_HALF ||
     Math.abs(x - branchTrampX) <= TRAMP_MUSHROOM_CLEAR_HALF ||
+    Math.abs(x - STUMP_X) <= STUMP_CLEAR_HALF ||
     LEFT_TREE_CLEAR_SPANS.some(span => x >= span.x1 - MUSHROOM_FLOWER_CLEAR_PAD && x <= span.x2 + MUSHROOM_FLOWER_CLEAR_PAD) ||
     isCrackDecorExcluded(x, WORLD_W)
   for (let i = 0; i < MUSHROOM_COUNT; i++) {

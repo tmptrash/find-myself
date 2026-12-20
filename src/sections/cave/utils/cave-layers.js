@@ -67,9 +67,19 @@ import * as Layout from './cave-layout.js'
 const URL_FLAG = 'layers'
 const KEY_SAVED = 'cave.layers'
 const KEY_TOUCH = 'cave.layersByTouch'
+//
+// The tap that opens the panel: TOGGLE_TOUCHES fingers down together, all
+// landed within GATHER_MS of each other. A finger held longer (on a run
+// button, a resting palm) is not one of them: counted, it made two more
+// fingers enough, and three that landed at once too many. From the second
+// finger of a tap on, the browser's own gestures are refused (the
+// listeners are not passive).
+//
 const TOGGLE_TOUCHES = 3
-const TOUCH_START = 'touchstart'
-const TOUCH_OPTS = { capture: true, passive: true }
+const GATHER_MS = 1000
+const REFUSE_TOUCHES = 2
+const TOUCH_EVENTS = { start: 'touchstart', end: 'touchend', cancel: 'touchcancel' }
+const TOUCH_OPTS = { capture: true, passive: false }
 const FLAG_ON = '1'
 const READ_EVERY = 0.25
 const LIST_EVERY = 1
@@ -277,14 +287,20 @@ export function toggle(inst, cfg) {
 }
 
 /**
- * Listens for a tap with TOGGLE_TOUCHES fingers anywhere on the page.
+ * Listens for a tap with TOGGLE_TOUCHES fingers anywhere on the page (see
+ * GATHER_MS): once a tap, however long its fingers stay down.
  * @param {() => void} onTap - Called on each
  * @returns {() => void} Stops listening
  */
 export function onToggleTap(onTap) {
-  const listener = e => e.touches.length === TOGGLE_TOUCHES && onTap()
-  window.addEventListener(TOUCH_START, listener, TOUCH_OPTS)
-  return () => window.removeEventListener(TOUCH_START, listener, TOUCH_OPTS)
+  const tap = { onTap, landed: new Map(), used: new Set() }
+  const listeners = [
+    [TOUCH_EVENTS.start, e => onFingerDown(tap, e)],
+    [TOUCH_EVENTS.end, e => onFingerUp(tap, e)],
+    [TOUCH_EVENTS.cancel, e => onFingerCancel(tap, e)]
+  ]
+  listeners.forEach(([type, listener]) => window.addEventListener(type, listener, TOUCH_OPTS))
+  return () => listeners.forEach(([type, listener]) => window.removeEventListener(type, listener, TOUCH_OPTS))
 }
 
 /**
@@ -354,6 +370,52 @@ export function destroy(inst) {
   inst.root.remove()
   inst.watched = null
   inst.entries.length = 0
+}
+//
+// A finger (or several) down: those landed within GATHER_MS and still on
+// the screen are counted — and those the system took away in that time
+// (see onFingerCancel). Enough of them, none part of a tap already told,
+// make a tap. The fingers on the screen are read off e.touches rather than
+// trusted to be told as they lift: a finger on the panel as it is taken
+// away sends its touchend to a node no longer in the page.
+//
+function onFingerDown(tap, e) {
+  const down = new Set(Array.from(e.touches, touch => touch.identifier))
+  for (const [id, finger] of tap.landed) {
+    const old = e.timeStamp - finger.at > GATHER_MS
+    if (old || (!finger.taken && !down.has(id))) tap.landed.delete(id)
+  }
+  for (const id of tap.used) down.has(id) || tap.used.delete(id)
+  Array.from(e.changedTouches).forEach(touch => {
+    tap.used.delete(touch.identifier)
+    tap.landed.set(touch.identifier, { at: e.timeStamp, taken: false })
+  })
+  tap.landed.size >= REFUSE_TOUCHES && e.cancelable && e.preventDefault()
+  if (tap.landed.size < TOGGLE_TOUCHES || tap.used.size > 0) return
+  tap.used = new Set(tap.landed.keys())
+  tap.landed.clear()
+  tap.onTap()
+}
+//
+// A finger lifted is no part of a tap any more.
+//
+function onFingerUp(tap, e) {
+  Array.from(e.changedTouches).forEach(touch => {
+    tap.landed.delete(touch.identifier)
+    tap.used.delete(touch.identifier)
+  })
+}
+//
+// A finger the system took for a gesture of its own (touchcancel) still
+// counts for GATHER_MS: the fingers that landed before the one that made
+// the system act would otherwise be lost to the tap.
+//
+function onFingerCancel(tap, e) {
+  Array.from(e.changedTouches).forEach(touch => {
+    const finger = tap.landed.get(touch.identifier)
+    finger && (finger.taken = true)
+    tap.used.delete(touch.identifier)
+  })
 }
 //
 // One part of the panel: its title bar (the title, the leader of dots,

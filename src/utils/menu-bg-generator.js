@@ -201,6 +201,12 @@ const BURIED_BOTTOM = 30
 const BURIED_EDGE_MARGIN = 40
 const BURIED_NIGHT = 0.3
 //
+// A buried stone shows only BURIED_SHOW of itself over the soil: the rest
+// is its stratum's own colour, so it lies in the soil and does not stand
+// out of it.
+//
+const BURIED_SHOW = 0.65
+//
 // Moon — drawn by the shared moon primitive (`draw-moon.js`).
 // Anchored to the top-right corner by a FIXED pixel margin (not a ratio of
 // CANVAS_W/H) so it sits the same distance from the corner at any
@@ -628,7 +634,9 @@ function paintBuriedStones(ctx, s, night) {
     const y = GROUND_Y + BURIED_TOP + Math.random() * Math.max(0, CANVAS_H - GROUND_Y - BURIED_TOP - BURIED_BOTTOM - spot.h)
     lctx.drawImage(stone, spot.x - spot.w / 2, y, spot.w, spot.h)
   }
+  ctx.globalAlpha = BURIED_SHOW
   composeTinted(ctx, layer, night, BURIED_NIGHT)
+  ctx.globalAlpha = 1
 }
 //
 // A spot for a stone out of the central zone, its size growing with its

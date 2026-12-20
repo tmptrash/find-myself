@@ -18,13 +18,13 @@ import { getRGB } from '../utils/helper.js'
 // way but wrapping round that rect grown by ZONE_MARGIN design px, and
 // fading out toward the edge of that margin (a glyph never pops in or out
 // where the rect's surroundings are in view). They are smaller than the
-// rest (ZONE_SCALE_MIN..+RANGE): a cell is not much taller than one.
+// rest (ZONE_LOOK): a cell is not much taller than one. They are brighter
+// too: the chosen cell is shown out of focus and dimmed (menu.js), and in
+// the field's greys its glyphs were all but lost there.
 //
 const GLYPH_SPACING = 340
 const ZONE_SPACING = 105
 const ZONE_MARGIN = 30
-const ZONE_SCALE_MIN = 0.55
-const ZONE_SCALE_RANGE = 0.4
 const CELL_JITTER = 0.5              // Share of a cell a glyph may sit anywhere in
 const DRIFT_SPEED_MIN = 12           // px/s at the reference height
 const DRIFT_SPEED_RANGE = 6
@@ -33,14 +33,13 @@ const SPIN_SPEED_MAX = 40            // deg/s either way
 const SPIN_CHANGE_MIN = 2            // Seconds before a glyph picks a new spin
 const SPIN_CHANGE_RANGE = 4
 const SPIN_EASE = 1.5                // How fast the spin follows its new pick (per s)
-const SCALE_MIN = 0.5
-const SCALE_RANGE = 1
 //
-// Glyphs differ in brightness (a grey tint over the baked glyph), not in
-// opacity, so none shows its own shadow through itself.
+// How big and how bright a glyph may be, of the screen's field and of a
+// zone. Glyphs differ in brightness (a grey tint over the baked glyph), not
+// in opacity, so none shows its own shadow through itself.
 //
-const BRIGHTNESS_MIN = 0.3
-const BRIGHTNESS_RANGE = 0.45
+const FIELD_LOOK = { scaleMin: 0.5, scaleRange: 1, brightMin: 0.3, brightRange: 0.45 }
+const ZONE_LOOK = { scaleMin: 0.55, scaleRange: 0.4, brightMin: 0.8, brightRange: 0.2 }
 const CHANNEL_MAX = 255
 const EDGE_MARGIN = 60               // Off-screen band a glyph wraps through (px)
 const FULL_TURN_DEG = 360
@@ -128,7 +127,7 @@ function createGlyphs(k, width, height, s) {
     for (let col = 0; col < cols; col++) {
       const x = -EDGE_MARGIN + cellW * (col + 0.5 + (Math.random() - 0.5) * CELL_JITTER)
       const y = -EDGE_MARGIN + cellH * (row + 0.5 + (Math.random() - 0.5) * CELL_JITTER)
-      glyphs.push(createGlyph(k, x, y, s, sharedHeading))
+      glyphs.push(createGlyph(k, x, y, s, sharedHeading, FIELD_LOOK))
     }
   }
   return glyphs
@@ -150,7 +149,7 @@ function createZoneGlyphs(k, zone, s) {
     for (let col = 0; col < cols; col++) {
       const x = bounds.x1 + spanW / cols * (col + 0.5 + (Math.random() - 0.5) * CELL_JITTER)
       const y = bounds.y1 + spanH / rows * (row + 0.5 + (Math.random() - 0.5) * CELL_JITTER)
-      const glyph = createGlyph(k, x, y, s, sharedHeading, ZONE_SCALE_MIN, ZONE_SCALE_RANGE)
+      const glyph = createGlyph(k, x, y, s, sharedHeading, ZONE_LOOK)
       glyph.zone = { ...zone, bounds, margin }
       glyph.fade = zoneFade(glyph)
       glyphs.push(glyph)
@@ -162,11 +161,11 @@ function createZoneGlyphs(k, zone, s) {
 // Kaplay's drawSprite skips the draw when its scale is a plain number, so
 // each glyph keeps its own vec2 (and its tint as a ready colour).
 //
-function createGlyph(k, x, y, s, sharedHeading, scaleMin = SCALE_MIN, scaleRange = SCALE_RANGE) {
+function createGlyph(k, x, y, s, sharedHeading, look) {
   const heading = sharedHeading + (Math.random() * 2 - 1) * DRIFT_HEADING_SPREAD
   const speed = (DRIFT_SPEED_MIN + Math.random() * DRIFT_SPEED_RANGE) * s
-  const scale = scaleMin + Math.random() * scaleRange
-  const level = Math.round((BRIGHTNESS_MIN + Math.random() * BRIGHTNESS_RANGE) * CHANNEL_MAX)
+  const scale = look.scaleMin + Math.random() * look.scaleRange
+  const level = Math.round((look.brightMin + Math.random() * look.brightRange) * CHANNEL_MAX)
   return {
     x,
     y,

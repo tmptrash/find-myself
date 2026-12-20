@@ -52,11 +52,13 @@ export const CAVE_CFG = {
     }
   },
   //
-  // Back of the cave (cave-backdrop.js): layers of the platforms' soil
-  // stepping back into each opening, each darker than the one before it —
-  // in the cave's teal.
+  // Back of the cave (cave-backdrop.js): `source` says what it is made of —
+  // the painted back.png, or layers of the platforms' soil stepping back
+  // into each opening, each darker than the one before it, in the cave's
+  // teal (`cool`, `tint` are for those).
   //
   backdrop: {
+    source: 'picture',          // What it is made of: 'picture' (back.png alone, mirrored) or 'layers' (the platforms' soil in teal layers)
     cool: '#031418',            // What the back wall's soil is pulled toward, more the deeper its layer: a very dark teal
     tint: '#1b8791'             // The colour its soil takes (over its own light and shade): the layers are teal, not brown
   },

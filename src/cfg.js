@@ -149,15 +149,16 @@ export const CFG = {
     // wall behind the air, nothing of a lake or a pool (their beds too), the
     // stalk-eyes' roots, plants or animals. Each colour is multiplied by
     // (1 - groundDarkening) once, when the picture is baked
-    // (utils/ground-darkening.js): 0 is as it was, 0.5 half as bright, 1 black.
+    // (utils/ground-darkening.js): 0 is as it was, 0.7 three tenths as bright,
+    // 1 black.
     //
-    groundDarkening: 0.5,
+    groundDarkening: 0.7,
     //
-    // The ground's walked top stays lit: within depth px of a platform's
-    // surface nothing is taken, easing to the whole darkening over fade px
-    // farther.
+    // The ground's edges stay lit — its top, its underside and its sides
+    // alike: a rim about `width` px into the soil from wherever it meets the
+    // open air, easing into the darkening.
     //
-    groundLit: { depth: 14, fade: 26 },
+    groundLit: { width: 9 },
     //
     // Forest section world — wider than the viewport; the camera shows the
     // part of the fixed playfield round the hero (see forest-camera.js).

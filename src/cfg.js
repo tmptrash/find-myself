@@ -324,6 +324,8 @@ export const CFG = {
         background: "#1A2530",
         hint: "#CFC3A0",               // Warm cream of the start hint (as the title's light)
         text: "#E6DAB6",               // Warm cream of the caption
+        titlePupil: "#1E1612",         // The pupils of the title's eyes on stalks (its mushrooms' caps): near-black brown
+        titleGlint: "#FFF4E0",         // The glint on them
         soil: "#0B171D",               // The night the front plane is dimmed toward (teal-black)
         //
         // The soil under the ground line, top to bottom: the night soil's own

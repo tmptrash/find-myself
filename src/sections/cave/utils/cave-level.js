@@ -3898,7 +3898,7 @@ function feelLice(inst) {
     const toucher = Eco.louseTouching(inst.eco, eye, StalkEye.touches, LOUSE_TOUCH_R, StalkEye.preyOf(eye), box)
     toucher && toucher !== rushing && StalkEye.touchedBy(eye, toucher)
     const newt = Eco.newtTouching(inst.eco, eye, StalkEye.touches, NEWT_TOUCH_R, StalkEye.preyOf(eye), box)
-    newt && (guard && StalkEye.preyOf(eye) ? turnBack(inst, eye, newt, guard) : StalkEye.touchedBy(eye, newt))
+    newt && (guard && StalkEye.preyOf(eye) ? turnBack(inst, eye, newt) : StalkEye.touchedBy(eye, newt))
   }
 }
 //
@@ -3911,11 +3911,13 @@ function swat(eye, louse, side) {
 }
 //
 // A newt brushing by a stalk-eye that guards a way, busy with other prey:
-// it runs back to the side the eye keeps (see SWAT_PACE).
+// it runs back the way it keeps to (Newt barSide — it never goes by the
+// eye: sent off to the eye's side from the other, it stood against it,
+// held there till the eye caught it, again and again).
 //
-function turnBack(inst, eye, newt, side) {
+function turnBack(inst, eye, newt) {
   StalkEye.touched(eye)
-  Newt.scare(newt, eye.x, inst.eco, StalkEye.catchReach(eye), newt.x - side * Newt.LENGTH)
+  Newt.scare(newt, eye.x, inst.eco, StalkEye.catchReach(eye), newt.x - newt.barSide * Newt.LENGTH)
 }
 //
 // A runner going by on a top within a stalk-eye's reach puts it on guard

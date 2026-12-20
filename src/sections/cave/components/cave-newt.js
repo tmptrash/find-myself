@@ -1872,7 +1872,11 @@ function flee(inst, dangerX, floor) {
   endFaceOff(inst)
   let away = awayFrom(inst, dangerX)
   let hole = nearestHole(inst, floor, away)
-  const room = away > 0 ? floor.x2 - inst.x : inst.x - floor.x1
+  //
+  // Its floor ends for it where it may not go on: at the guarding
+  // stalk-eye too (barred), else it stood there within the eye's reach.
+  //
+  const room = (barred(inst, floor, away > 0 ? floor.x2 : floor.x1) - inst.x) * away
   if (hole < 0 && room < CORNER) {
     if (toWall(inst, floor, away, true)) return inst.state === STATE.FLEE || bolt(inst, STATE.FLEE)
     away = -away

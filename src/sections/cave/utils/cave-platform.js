@@ -52,6 +52,31 @@ const TOP_WAVE = 8
 const TOP_WAVE_STRETCH = 1.6
 const TOP_WAVE_SEED_MUL = 2.9
 //
+// The long floors (RELIEF_FLOORS) are no level ways: gentle rises and dips
+// lie along them (RELIEF px, the noise drawn RELIEF_STRETCH times as long)
+// with small lumps and hollows on those (LUMP px, LUMP_STRETCH) — eased to
+// nothing over RELIEF_FADE px toward what stands on a floor by its own
+// line: burrows' mouths and worms' nets (MOUTH_CLEAR, NET_CLEAR px either
+// way), feet of the stalked creatures (FOOT_CLEAR), the pools and the lake
+// (POOL_CLEAR past their banks), the stakes, the pit, the entry (ENTRY_CLEAR
+// from the left wall), the mound at the corridor's left end (MOUND_CLEAR).
+//
+const RELIEF_FLOORS = ['hallFloor', 'passage', 'depths']
+const RELIEF = 11
+const RELIEF_STRETCH = 3.1
+const RELIEF_SEED_MUL = 5.3
+const LUMP = 3.5
+const LUMP_STRETCH = 0.75
+const LUMP_SEED_MUL = 7.7
+const RELIEF_FADE = 90
+const MOUTH_CLEAR = 70
+const NET_CLEAR = 110
+const FOOT_CLEAR = 45
+const POOL_CLEAR = 50
+const ENTRY_CLEAR = 260
+const MOUND_CLEAR = 500
+const clearings = new Map()
+//
 // A ledge: its thickness under the top line (unless it gives its
 // underside: one Y, or knots — eased from one to the next by the
 // smoothstep whose first factor is BOTTOM_EASE) — LEDGE_THICK give or take THICK_AMP, wandering slowly along
@@ -436,8 +461,39 @@ export function endFace(p, side) {
  * @returns {number}
  */
 export function baseAt(p, x) {
-  const y = Layout.topAt(p, x) + Layout.profileNoise(x / TOP_WAVE_STRETCH, p.seed * TOP_WAVE_SEED_MUL) * TOP_WAVE
+  const y = Layout.topAt(p, x) + Layout.profileNoise(x / TOP_WAVE_STRETCH, p.seed * TOP_WAVE_SEED_MUL) * TOP_WAVE + reliefAt(p, x)
   return y + endRound(p, x, 1) - Layout.wallFillet(x, y, wallScale(p))
+}
+//
+// A long floor's rises, dips and lumps at world X (see RELIEF).
+//
+function reliefAt(p, x) {
+  if (!RELIEF_FLOORS.includes(p.id)) return 0
+  const spans = clearings.get(p.id) ?? clearings.set(p.id, clearingsOf(p.id)).get(p.id)
+  let share = 1
+  for (const [from, to] of spans) share = Math.min(share, Math.max(0, Math.max(from - x, x - to)) / RELIEF_FADE)
+  if (share <= 0) return 0
+  const rise = Layout.profileNoise(x / RELIEF_STRETCH, p.seed * RELIEF_SEED_MUL) * RELIEF
+  const lump = Layout.profileNoise(x / LUMP_STRETCH, p.seed * LUMP_SEED_MUL) * LUMP
+  return (rise + lump) * share * share * (3 - 2 * share)
+}
+//
+// The spans of a floor its relief keeps off (see RELIEF), as [from, to].
+//
+function clearingsOf(id) {
+  const around = (x, clear) => [x - clear, x + clear]
+  const spans = [...Layout.STALK_EYES, ...Layout.THORN_SHOOTERS].filter(spot => spot.on === id).map(spot => around(spot.x, FOOT_CLEAR))
+  if (id === Layout.BURROW_AT.floor) {
+    spans.push(...[Layout.BURROW_AT.corridor, Layout.BURROW_AT.slope, Layout.BURROW_AT.tunnel].map(x => around(x, MOUTH_CLEAR)))
+    spans.push(...Layout.BURROW_AT.worms.map(x => around(x, NET_CLEAR)))
+    spans.push([Layout.POCKET_POOL.x1 - POOL_CLEAR, Layout.POCKET_POOL.x2 + POOL_CLEAR], [-Infinity, MOUND_CLEAR])
+  }
+  if (id === Layout.GLOW_POOL.on) {
+    spans.push([Layout.GLOW_POOL.x1 - POOL_CLEAR, Layout.GLOW_POOL.x2 + POOL_CLEAR], [Layout.PIT.x1, Layout.PIT.x2])
+    spans.push([Layout.STAKES.x1, Layout.STAKES.x2])
+  }
+  id === Layout.lakeFloor().id && spans.push([-Infinity, ENTRY_CLEAR], [Layout.LAKE_X1 - POOL_CLEAR, Layout.LAKE_X2 + POOL_CLEAR])
+  return spans
 }
 //
 // What is read off a platform's layer known (see DATA_BAKE): from the

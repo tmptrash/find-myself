@@ -147,19 +147,24 @@ export const CFG = {
     // How much light the cave's ground is stripped of: its soil, the stones
     // laid in it and its burrows' soil cuts — the ground alone, not the far
     // wall behind the air, nothing of a lake or a pool (their beds too), the
-    // stalk-eyes' roots, plants or animals. Each colour is multiplied by
-    // (1 - groundDarkening) once, when the picture is baked
-    // (utils/ground-darkening.js): 0 is as it was, 0.85 little over a tenth as bright,
-    // 1 black.
+    // stalk-eyes' roots, plants or animals. Each colour goes this share of
+    // the way to groundShade once, when the picture is baked
+    // (utils/ground-darkening.js): 0 is as it was, 1 all groundShade.
     //
-    groundDarkening: 0.85,
+    groundDarkening: 0.57,
     //
-    // The ground's edges stay lit — its top, its underside and its sides
-    // alike, and the walls of the burrows dug into it: a rim about `width` px
-    // into the soil from wherever it meets the open air or a hollow, easing
-    // into the darkening.
+    // What the darkened ground goes over to (toward this, by
+    // groundDarkening): a very dark brown-grey rather than black, so the soil
+    // stays a readable brown with little red in it.
     //
-    groundLit: { width: 16 },
+    groundShade: '#181411',
+    //
+    // Levels whose world is drawn larger than one world px a screen px (by
+    // the scene name's prefix): the hero and what he deals with take more of
+    // the screen, and less of it is empty over his head. `wide`: on a screen
+    // as wide as it is tall or wider; `upright`: on one held upright.
+    //
+    worldZoom: { 'lesson-cave': { wide: 1.25, upright: 1.15 } },
     //
     // Forest section world — wider than the viewport; the camera shows the
     // part of the fixed playfield round the hero (see forest-camera.js).

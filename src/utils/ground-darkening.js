@@ -2,14 +2,10 @@ import { CFG } from '../cfg.js'
 //
 // Takes light off the ground in a picture being baked (see
 // CFG.visual.groundDarkening): every colour already painted on the canvas
-// is multiplied by (1 - groundDarkening) toward black, its alpha kept — so
-// whatever is painted after it (plants, water) is not touched. The fill is
-// black atop what is there (source-atop: only where there is paint), the
-// darker the more alpha it has: a colour c comes out as c * (1 - amount).
-// A pure black on purpose: a multiplication toward any other dark hue
-// would tint the soil instead of dimming it.
+// goes groundDarkening of the way to CFG.visual.groundShade, its alpha
+// kept — so whatever is painted after it (plants, water) is not touched.
+// The fill is atop what is there (source-atop: only where there is paint).
 //
-const DARKEN_COLOR = '#000000'
 
 /**
  * Darkens everything painted so far in a rect of a canvas (the context's
@@ -31,14 +27,14 @@ export function darken(ctx, x, y, w, h, spare = null) {
   ctx.save()
   ctx.globalCompositeOperation = 'source-atop'
   ctx.globalAlpha = amount
-  ctx.fillStyle = DARKEN_COLOR
+  ctx.fillStyle = CFG.visual.groundShade
   mask ? ctx.drawImage(mask, x, y) : ctx.fillRect(x, y, w, h)
   ctx.restore()
   mask && (mask.width = 0)
 }
 
 //
-// The rect's darkening with holes in it: black all over, then what is to
+// The rect's darkening with holes in it: the shade all over, then what is to
 // keep its light taken back out of it.
 //
 function sparedMask(x, y, w, h, spare) {
@@ -46,7 +42,7 @@ function sparedMask(x, y, w, h, spare) {
   mask.width = Math.ceil(w)
   mask.height = Math.ceil(h)
   const ctx = mask.getContext('2d')
-  ctx.fillStyle = DARKEN_COLOR
+  ctx.fillStyle = CFG.visual.groundShade
   ctx.fillRect(0, 0, mask.width, mask.height)
   ctx.translate(-x, -y)
   ctx.globalCompositeOperation = 'destination-out'

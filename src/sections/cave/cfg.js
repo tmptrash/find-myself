@@ -104,6 +104,15 @@ export const CAVE_CFG = {
     // their boundaries wavering `waveAmp` px over
     // `wave` px; a layer's own warmth or coolness, at most `tone` of a tint.
     //
+    crust: {
+      tones: ['#6d5a41', '#63604a', '#7d623d', '#55463a'],   // The ground's top layer: grey brown, grey olive, ochre
+      moss: ['#555b36', '#6b6c46'],                          // Old moss on it
+      rootlet: '#6e5a43',                                    // Thin roots out of the edge
+      mottleDark: '#1f1814',                                 // Darker earth in the mass
+      mottleLight: '#46362a',                                // … and lighter
+      stones: ['#4c3d30', '#5c4c3b', '#2a211b', '#423d32', '#382a22'],   // Stones in groups: some stand out, some hardly
+      stoneShade: '#16110e'                                  // The shade along a stone's lower edge
+    },
     strata: {
       thick: [60, 120],
       kinds: [0.24, 0.44, 0.32],

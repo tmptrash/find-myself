@@ -206,14 +206,15 @@ let audioUnlock = null
  * (fonts, hero sprites, sounds), then resolves once Kaplay's own loader
  * confirms everything is ready.
  * @param {string} resolutionMode - One of RESOLUTION_MODE
+ * @param {{wide: number, upright: number}|null} [zoom=null] - How much larger the world is drawn (CFG.visual.worldZoom)
  * @returns {Promise<Object>} The new Kaplay instance
  */
-export async function bootEngine(resolutionMode) {
+export async function bootEngine(resolutionMode, zoom = null) {
   completedTasks = 0
   totalTasks = 0
   let k
   try {
-    k = await initKaplayWithRetry(resolutionMode)
+    k = await initKaplayWithRetry(resolutionMode, zoom)
   } catch (err) {
     BootLoader.showFatalLoaderError(WEBGL_UNAVAILABLE_HINT, { onTap: reloadPage })
     throw err
@@ -438,7 +439,7 @@ export function teardownEngine(k) {
  * for crash recovery.
  * @param {string} resolutionMode - One of RESOLUTION_MODE
  */
-async function initKaplayWithRetry(resolutionMode) {
+async function initKaplayWithRetry(resolutionMode, zoom) {
   let lastError
   for (let attempt = 0; attempt < KAPLAY_INIT_MAX_ATTEMPTS; attempt++) {
     const canvas = createPatchedCanvas()
@@ -451,7 +452,7 @@ async function initKaplayWithRetry(resolutionMode) {
     document.body.appendChild(canvas)
     canvas.style.visibility = 'hidden'
     try {
-      const k = kaplay(buildKaplayOpts(resolutionMode, canvas))
+      const k = kaplay(buildKaplayOpts(resolutionMode, canvas, zoom))
       //
       // Kaplay resets <html> / <body> to 100% size; where that falls
       // short of the screen (iPhone home-screen app) stretch them again,
@@ -484,8 +485,9 @@ async function initKaplayWithRetry(resolutionMode) {
  * NATIVE mode; there is nothing to pillarbox once there is no fixed aspect.
  * @param {string} resolutionMode - One of RESOLUTION_MODE
  * @param {HTMLCanvasElement} canvas
+ * @param {{wide: number, upright: number}|null} zoom - How much larger the world is drawn
  */
-function buildKaplayOpts(resolutionMode, canvas) {
+function buildKaplayOpts(resolutionMode, canvas, zoom) {
   const base = {
     font: CFG.visual.fonts.regularFull.replace(/'/g, ''),
     crisp: true,
@@ -494,7 +496,7 @@ function buildKaplayOpts(resolutionMode, canvas) {
     canvas
   }
   if (resolutionMode === RESOLUTION_MODE.NATIVE) {
-    const scale = nativeWorldScale()
+    const scale = nativeWorldScale() * zoomOf(zoom)
     return { ...base, letterbox: false, scale, pixelDensity: 1 / scale }
   }
   return {
@@ -503,6 +505,13 @@ function buildKaplayOpts(resolutionMode, canvas) {
     height: CFG.visual.screen.height,
     letterbox: true
   }
+}
+//
+// How much larger a level's world is drawn on the page as it stands now.
+//
+function zoomOf(zoom) {
+  if (!zoom) return 1
+  return pageHeight() > pageWidth() ? zoom.upright : zoom.wide
 }
 //
 // World px per CSS px for a native-resolution engine (see SMALL_VIEW_MAX_H).

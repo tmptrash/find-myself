@@ -1,10 +1,10 @@
 import { CFG } from '../../../cfg.js'
 import * as GroundDarkening from '../../../utils/ground-darkening.js'
-import { drawFiltered } from '../../../utils/canvas-filter.js'
 import { seamValueNoise } from '../../forest/utils/forest-soil-seam.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from './cave-atlas.js'
 import * as Burrow from './cave-burrow.js'
+import * as Crust from './cave-crust.js'
 import * as Earth from './cave-earth.js'
 import * as Platform from './cave-platform.js'
 import * as Plants from './cave-plants.js'
@@ -15,6 +15,13 @@ import * as Ground from './cave-ground.js'
 // Earth runs this far past the world edges (and above / below it).
 //
 const ART_PAD = 40
+//
+// How far past a tile its ground is painted (what reaches in from outside:
+// the crust, its rootlets and moss); no crust within UNDER_LAKE_PAD px of
+// the lake's water.
+//
+const GROUND_PAD = 40
+const UNDER_LAKE_PAD = 6
 const OUTLINE_STEP = 8
 const CORNER_SPAN = 50
 //
@@ -78,14 +85,6 @@ const CEILING_REACH_Y = 720
 // The ceiling's ragged underside starts this far into a wall's face.
 //
 const FACE_TUCK = 8
-//
-// The lit rim of the ground (CFG.visual.groundLit): the open air round it
-// blurred by half the rim's width and laid on LIT_PASSES times; the ground
-// is painted with LIT_REACH times the rim to spare past the rect, so a rim
-// by the rect's edge is whole.
-//
-const LIT_PASSES = 3
-const LIT_REACH = 2
 let submersionBottom = null
 let submersionEdge = null
 //
@@ -335,13 +334,13 @@ function overlaps(rect, x1, y1, x2, y2) {
   return x2 >= rect.x1 && x1 <= rect.x2 && y2 >= rect.y1 && y1 <= rect.y2
 }
 //
-// The ground of a world rect — soil, its stones, the burrows — onto ctx,
-// darkened but for its lit rim and what lies in the lake: painted on a
-// canvas of its own, a margin wider than the rect (see LIT_REACH).
+// The ground, on a canvas of its own (with GROUND_PAD px round the rect for
+// what reaches in from outside it): the soil, its stones and blotches
+// (cave-crust.js), the burrows dug in it; then its light taken off — but
+// for what lies under the lake's water — and the crust along its edges.
 //
 function paintGround(ctx, rect) {
-  const pad = CFG.visual.groundLit.width * LIT_REACH
-  const wide = { x1: rect.x1 - pad, y1: rect.y1 - pad, x2: rect.x2 + pad, y2: rect.y2 + pad }
+  const wide = { x1: rect.x1 - GROUND_PAD, y1: rect.y1 - GROUND_PAD, x2: rect.x2 + GROUND_PAD, y2: rect.y2 + GROUND_PAD }
   const ground = newCanvas(wide.x2 - wide.x1, wide.y2 - wide.y1)
   const gctx = ground.getContext('2d')
   gctx.translate(-wide.x1, -wide.y1)
@@ -349,52 +348,30 @@ function paintGround(ctx, rect) {
   overlaps(wide, Layout.WORLD_W - Layout.WALL_COLLIDE_W * 3, WALL_TOP_Y, Layout.WORLD_W + ART_PAD, Layout.WORLD_H + ART_PAD) && paintWall(gctx, 1)
   paintCeiling(gctx, wide)
   Layout.PLATFORMS.forEach(p => Platform.paint(gctx, wide, p))
+  Crust.paintMass(gctx, wide, isUnderLake)
   Burrow.paint(gctx, wide)
-  GroundDarkening.darken(gctx, wide.x1, wide.y1, ground.width, ground.height, mask => spareLit(mask, wide, ground))
-  ctx.drawImage(ground, pad, pad, rect.x2 - rect.x1, rect.y2 - rect.y1, rect.x1, rect.y1, rect.x2 - rect.x1, rect.y2 - rect.y1)
+  GroundDarkening.darken(gctx, wide.x1, wide.y1, ground.width, ground.height, mask => spareWater(mask, wide))
+  Crust.paintEdge(gctx, ground, wide, isUnderLake)
+  ctx.drawImage(ground, GROUND_PAD, GROUND_PAD, rect.x2 - rect.x1, rect.y2 - rect.y1, rect.x1, rect.y1, rect.x2 - rect.x1, rect.y2 - rect.y1)
   ground.width = 0
 }
 //
-// What of the ground keeps its light (see CFG.visual.groundDarkening): its
-// rim by the open air and round the hollows dug in it (the burrows, the
-// worms' tunnels: their walls' lines, taken with the air) — blurred into it
-// (LIT_PASSES) — and all that lies under the lake's water.
+// What of the ground keeps its light (see CFG.visual.groundDarkening): all
+// that lies under the lake's water.
 //
-function spareLit(ctx, rect, ground) {
-  const air = newCanvas(ground.width, ground.height)
-  const actx = air.getContext('2d')
-  actx.fillStyle = '#000000'
-  actx.fillRect(0, 0, air.width, air.height)
-  actx.globalCompositeOperation = 'destination-out'
-  actx.drawImage(ground, 0, 0)
-  actx.globalCompositeOperation = 'source-over'
-  traceHollows(actx, rect)
-  const soft = newCanvas(air.width, air.height)
-  drawFiltered(soft.getContext('2d'), { blur: CFG.visual.groundLit.width / 2 }, air, 0, 0)
-  for (let i = 0; i < LIT_PASSES; i++) ctx.drawImage(soft, rect.x1, rect.y1)
-  air.width = 0
-  soft.width = 0
+function spareWater(ctx, rect) {
   const water = Ground.waterColumns()
   const from = Math.max(0, rect.x1 - water.x0)
   const to = Math.min(water.tops.length, rect.x2 - water.x0)
   for (let i = from; i < to; i++) water.beds[i] > water.tops[i] && ctx.fillRect(water.x0 + i, water.tops[i], 1, water.beds[i] - water.tops[i])
 }
 //
-// The walls of what is dug into the soil, drawn on the air's canvas (its
-// corner at the rect's) as wide as the lit rim: a hollow is painted into the
-// ground, no air to find it by.
+// Whether a spot lies under the lake's water.
 //
-function traceHollows(ctx, rect) {
-  ctx.save()
-  ctx.translate(-rect.x1, -rect.y1)
-  ctx.strokeStyle = '#000000'
-  ctx.lineWidth = CFG.visual.groundLit.width
-  ctx.lineJoin = 'round'
-  ctx.lineCap = 'round'
-  ctx.beginPath()
-  Burrow.innerEdges().forEach(line => line.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))))
-  ctx.stroke()
-  ctx.restore()
+function isUnderLake(x, y) {
+  const water = Ground.waterColumns()
+  const i = Math.floor(x - water.x0)
+  return i >= 0 && i < water.tops.length && y > water.tops[i] - UNDER_LAKE_PAD && y < water.beds[i] + UNDER_LAKE_PAD
 }
 function newCanvas(w, h) {
   const canvas = document.createElement('canvas')

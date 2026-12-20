@@ -1,7 +1,7 @@
 import * as BootLoader from "./utils/boot-loader.js"
 import { prepareSceneAssetsThenEnterScene } from "./utils/lesson-assets.js"
 import { bootEngine, RESOLUTION_MODE } from "./utils/game-engine.js"
-import { disposeActiveEngineForHotReload, setActiveEngine, setActiveSceneName } from "./utils/engine-switch.js"
+import { disposeActiveEngineForHotReload, setActiveEngine, setActiveSceneName, worldZoomForScene } from "./utils/engine-switch.js"
 import { installWindowResizeReboot } from "./utils/window-resize.js"
 import { prewarmMenuAssets } from "./scenes/menu.js"
 import * as NoMouse from "./utils/no-mouse.js"
@@ -69,8 +69,9 @@ async function boot() {
   BootLoader.setLoaderScene(startScene)
   BootLoader.showLoader()
   BootLoader.setLoaderBarPct(0)
-  const k = await bootEngine(RESOLUTION_MODE.NATIVE)
-  setActiveEngine(k, RESOLUTION_MODE.NATIVE)
+  const zoom = worldZoomForScene(startScene)
+  const k = await bootEngine(RESOLUTION_MODE.NATIVE, zoom)
+  setActiveEngine(k, RESOLUTION_MODE.NATIVE, zoom)
   installWindowResizeReboot()
   if (startScene === READY_SCENE) {
     // Kaplay just reported 100% for its own assets. Keep the stalk's

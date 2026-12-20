@@ -1,6 +1,5 @@
 import { getRGB } from '../../../utils/helper.js'
 import * as Lead from '../../../utils/camera-lead.js'
-import { raiseOf } from '../../../utils/camera-raise.js'
 import * as Layout from './cave-layout.js'
 import { CAVE_CFG } from '../cfg.js'
 //
@@ -15,10 +14,9 @@ const CORNER_RADIUS = 20
 const CORNER_SPRITE = 'cave0-corner-v1'
 const CORNER_ARC_END = 1.5
 //
-// Camera: hero sits a little above the window centre (the level descends;
-// on a phone or a tablet the camera stands higher and he under the
-// centre: camera-raise.js, lookOf), smooth follow speed, and a faster
-// catch-up while falling — blended in
+// Camera: the hero sits just under the window's middle, the ground he walks
+// on by it (lookOf; the world is drawn larger here: CFG.visual.worldZoom),
+// smooth follow speed, and a faster catch-up while falling — blended in
 // with the fall speed (between FALL_SPEED_FROM and FALL_SPEED_TO) and eased
 // over time, so the camera never lurches when the rate changes. On a
 // screen held upright, and on a phone or a tablet held on its side, it
@@ -41,7 +39,7 @@ const CORNER_ARC_END = 1.5
 // the change between the two is eased (RATE_EASE); the aim, too, never
 // creeps slower than AIM_MIN_PACE px/s as it comes to him.
 //
-const LOOK_DOWN_FRAC = 0.12
+const LOOK_DOWN_FRAC = -0.02
 const FOLLOW_RATE = 6
 const FALL_FOLLOW_RATE = 11
 const FALL_SPEED_FROM = 300
@@ -128,7 +126,7 @@ export function snapTo(inst, x, y) {
  * @returns {number}
  */
 export function lookOf(h) {
-  return h * LOOK_DOWN_FRAC - raiseOf(h)
+  return h * LOOK_DOWN_FRAC
 }
 
 /**

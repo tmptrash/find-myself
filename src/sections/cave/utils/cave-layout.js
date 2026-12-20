@@ -179,10 +179,11 @@ export const PASSAGE_TOP_Y = grownY(1310)
 // The lake hall's underside — the corridor's ceiling — hangs in uneven
 // bulges and hollows from PASSAGE_TOP_Y down ([x, y] knots, eased
 // between): knots at uneven steps and of uneven depth — a deep lobe here,
-// a flat stretch or a small bump there, never an even wave —, never so
-// low that the corridor under it gets narrow.
+// a flat stretch or a small bump there, never an even wave —, sagging low
+// in two places (by x 1190 and 1860) so the corridor under it narrows and
+// opens again, never so low that it gets in the way there.
 //
-const HALL_UNDERSIDE = grownKnots([[0, 1314], [70, 1326], [150, 1318], [215, 1352], [280, 1340], [350, 1384], [420, 1361], [470, 1372], [560, 1330], [610, 1338], [690, 1324], [770, 1376], [830, 1352], [880, 1408], [960, 1366], [1030, 1342], [1120, 1350], [1170, 1336], [1240, 1372], [1300, 1360], [1350, 1330], [1450, 1340], [1520, 1322], [1600, 1360], [1650, 1344], [1720, 1392], [1790, 1404], [1850, 1368], [1930, 1336], [2010, 1352], [2080, 1342], [2140, 1384], [2190, 1372]])
+const HALL_UNDERSIDE = grownKnots([[0, 1314], [70, 1326], [150, 1318], [215, 1352], [280, 1340], [350, 1384], [420, 1361], [470, 1372], [560, 1330], [610, 1338], [690, 1324], [770, 1376], [830, 1352], [880, 1408], [960, 1366], [1030, 1352], [1085, 1424], [1150, 1486], [1190, 1458], [1250, 1470], [1315, 1368], [1350, 1330], [1450, 1340], [1520, 1322], [1600, 1360], [1650, 1344], [1720, 1392], [1790, 1420], [1845, 1462], [1885, 1448], [1940, 1352], [2010, 1352], [2080, 1342], [2140, 1384], [2190, 1372]])
 //
 // The tongue (world Y's): its top climbs from the bank's end up to a long
 // level run out to its tip (TONGUE_TIP_X), never steeper than the hero

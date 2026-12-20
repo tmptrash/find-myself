@@ -158,7 +158,7 @@ const PICTURES = [
   { src: 'forest/tunnel.png', scale: 0.4 },
   { src: 'forest/water_flower.png', scale: 0.2 },
   { src: 'hero.png', scale: 1, quality: NEAR_LOSSLESS },
-  { src: 'menu.png', scale: 1, keep: [[366, 4, 338, 1438]] },
+  { src: 'menu.png', scale: 1, keep: [[368, 4, 342, 1442]] },
   { src: 'title.png', scale: 0.7 }
 ]
 

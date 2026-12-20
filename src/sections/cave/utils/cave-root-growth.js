@@ -1,0 +1,551 @@
+import { parseHex } from '../../../utils/helper.js'
+//
+// The living shape of the cave's roots in the soil, over the lines
+// utils/root-net.js grows: a line wanders off its way (meander) and swells
+// and thins along its length (thicken); side roots of three orders come
+// out of it (sprout) at uneven gaps, on either side and at all angles,
+// each leaving it by degrees from a flared base (and the parent swelling
+// round there), winding on, drooping and tapering to a hair, with smaller
+// ones out of it in turn; and faint ones (faint) run off into the soil and
+// get lost in it. A lesser root is paler — nearer the soil's colour
+// (`dim`, 0 … 1) and with less of a lit top (`lit`, 0 … 1) — so the main
+// system stays the thing seen. Everything is painted as one (paint): every
+// contour first, then every body, then every lit top, so no piece shows a
+// seam where it leaves another. Every path is a list of points {x, y, s,
+// w, dim, lit} from its base on (dim 0 and lit 1 where a point has none).
+//
+// The orders of side roots: how long (`long` [min, max] px), their width at
+// the base of the parent's there (`w`, `most` px at the most), how far off
+// the parent's way they leave it (`turn` [min, max] rad), how pale and lit,
+// what grows out of them (`kids` [order, fewest, most]), how they arc
+// (`bend` rad a step at most, one way all along), wind (`curl` rad a step)
+// and droop (`droop`, of the way on toward straight down a step). 4 and 5
+// are the faint ones.
+//
+const ORDERS = {
+  1: { long: [110, 270], w: 0.72, most: 13, turn: [0.45, 1.25], dim: 0.07, lit: 0.75, kids: [[2, 1, 3], [3, 0, 2]], bend: 0.05, curl: 0.1, droop: 0.012 },
+  2: { long: [45, 115], w: 0.6, most: 6.6, turn: [0.5, 1.3], dim: 0.24, lit: 0.45, kids: [[3, 0, 2]], bend: 0.09, curl: 0.15, droop: 0.02 },
+  3: { long: [12, 40], w: 0.6, most: 2.5, turn: [0.5, 1.45], dim: 0.4, lit: 0, kids: [], bend: 0.16, curl: 0.24, droop: 0.03 },
+  4: { long: [130, 320], w: 0.45, most: 5, turn: [0.5, 1.4], dim: 0.5, lit: 0, kids: [[5, 1, 3]], bend: 0.05, curl: 0.13, droop: 0.01 },
+  5: { long: [30, 90], w: 0.6, most: 2.2, turn: [0.4, 1.25], dim: 0.62, lit: 0, kids: [], bend: 0.1, curl: 0.2, droop: 0.025 }
+}
+const FAINT_ORDER = 4
+//
+// Side roots along a line (sprout): the gap from one to the next is GAP_MIN
+// px plus a long-tailed random share (spec.gap on the average: now two side
+// by side, now a long bare stretch), GAP_MOST px at the most; each leaves
+// backwards (against the line's way) BACK of the time.
+//
+const GAP_MIN = 16
+const GAP_MOST = 420
+const BACK = 0.32
+//
+// A side root grown STEP px a step: off the parent's way by degrees over
+// its first FILLET px (FILLET_SHARE of its length at most), turned round a
+// soil edge STEER rad a try (STEER_TRIES either way; it ends there rather
+// than turn more than STEER_BEND of those at once: no elbows); none shorter than
+// SHORTEST px. Its width falls to TIP px by the power TAPER_POWER of what is
+// left of it, flared FLARE more at its very base (over FLARE_LONG px),
+// knotty by KNOT_W (waves KNOT_CELL px); its paleness goes from its
+// parent's to its own over DIM_RUN px, its lit top comes in from its
+// parent's edge over LIT_RUN px. The parent swells by SWELL of its base's
+// width round where it leaves (SWELL_LONG px, no farther than SWELL_REACH
+// of those). None is wider than PARENT_MOST of its parent there.
+//
+const STEP = 6
+const FILLET = 26
+const FILLET_SHARE = 0.3
+const STEER = 0.3
+const STEER_TRIES = 5
+const STEER_BEND = 3
+const SHORTEST = 11
+const TIP = 0.7
+const TAPER_POWER = 0.75
+const FLARE = 0.55
+const FLARE_LONG = 11
+const KNOT_W = 0.14
+const KNOT_CELL = 23
+const DIM_RUN = 40
+const LIT_RUN = 18
+const SWELL = 0.34
+const SWELL_LONG = 15
+const SWELL_REACH = 2.5
+const PARENT_MOST = 0.92
+const KID_ALONG = [0.12, 0.84]
+//
+// A loop in a grown line (unloop): a point come back within LOOP.near px of
+// one at least LOOP.apart points before it — all between them is cut out.
+//
+const LOOP = { near: 10, apart: 6 }
+//
+// A line wandering (meander): the jitter smoothed out of it (SMOOTH passes),
+// then pushed aside along its normal (taken NORMAL points either way) by
+// two waves of value noise (WAVES: their px; the amounts are the caller's),
+// eased in over EASE px at either end, so lines that run into one another
+// still meet.
+//
+const SMOOTH = 4
+const NORMAL = 5
+const WAVES = [190, 67]
+const EASE = 110
+//
+// A line's width swelling and thinning along it (thicken): waves
+// THICK_CELLS px long, the second THICK_SHARE as strong.
+//
+const THICK_CELLS = [130, 41]
+const THICK_SHARE = 0.5
+//
+// Faint roots are lost in patches (their `holes`: one every HOLE.every px or
+// so, in HOLE.odds of those places, HOLE.r px round, HOLE.a of it gone).
+//
+const HOLE = { every: 46, odds: 0.45, r: [18, 40], a: [0.65, 1] }
+//
+// Painting: a root's contour is CONTOUR px wider than it (no more than
+// CONTOUR_SHARE of its width), none round one thinner than CONTOUR_LEAST or
+// paler than CONTOUR_DIM; its lit top LIGHT of its width, LIFT of it up off
+// its middle, none on one narrower than LIGHT_LEAST, swelling and thinning
+// by LIGHT_SWELL of itself (waves LIGHT_WAVES px). Old bark: dark threads
+// along the thick ones (from BARK.least px wide; BARK.off of the width under
+// the middle, BARK.sway of it either way over BARK.wave px, BARK.w px, in
+// broken stretches — where two waves BARK.runs px long rise over BARK.over —,
+// BARK.mix of the way to the contour's ink). Paleness goes in SHADES steps.
+//
+const CONTOUR = 2
+const CONTOUR_SHARE = 0.4
+const CONTOUR_LEAST = 1.2
+const CONTOUR_DIM = 0.45
+const LIGHT = 0.32
+const LIFT = 0.18
+const LIGHT_LEAST = 2.3
+const LIGHT_SWELL = 0.55
+const LIGHT_WAVES = [23, 61]
+const BARK = { least: 8, off: 0.12, sway: 0.16, wave: 9, w: 1.2, runs: [31, 13.7], over: 0.35, mix: 0.6 }
+const SHADES = 16
+const SOLID = 'rgba(0, 0, 0, 1)'
+const NONE = 'rgba(0, 0, 0, 0)'
+const HALF = 0.5
+
+/**
+ * Sends a grown line wandering off its way: smoothed, then pushed aside by
+ * slow and quick waves where its soil lets it, its ends left where they are.
+ * Changes its points in place (and their `s`).
+ * @param {() => number} rng - Seeded random
+ * @param {Array<{x: number, y: number, s: number}>} pts - The line
+ * @param {(x: number, y: number) => boolean} soil - Whether a root may lie at a point
+ * @param {number[]} sway - How far aside the slow and the quick wave push it (px)
+ */
+export function meander(rng, pts, soil, sway) {
+  unloop(pts)
+  smooth(pts)
+  const waves = WAVES.map(cell => noise(rng, cell))
+  measure(pts)
+  const total = pts[pts.length - 1].s
+  const moved = pts.map((p, i) => {
+    const a = pts[Math.max(0, i - NORMAL)]
+    const b = pts[Math.min(pts.length - 1, i + NORMAL)]
+    const long = Math.hypot(b.x - a.x, b.y - a.y) || 1
+    const nx = (a.y - b.y) / long
+    const ny = (b.x - a.x) / long
+    const ease = Math.min(1, p.s / EASE, (total - p.s) / EASE)
+    let off = (noiseAt(waves[0], p.s) * sway[0] + noiseAt(waves[1], p.s) * sway[1]) * ease
+    while (Math.abs(off) >= 1 && !soil(p.x + nx * off, p.y + ny * off)) off *= HALF
+    return Math.abs(off) >= 1 ? { x: p.x + nx * off, y: p.y + ny * off } : { x: p.x, y: p.y }
+  })
+  moved.forEach((p, i) => {
+    pts[i].x = p.x
+    pts[i].y = p.y
+  })
+  smooth(pts)
+  measure(pts)
+}
+
+/**
+ * Swells and thins a line along its length (its widths already laid), past
+ * `from` px along it.
+ * @param {() => number} rng - Seeded random
+ * @param {Array<{s: number, w: number}>} pts - The line
+ * @param {number} amount - Share of its width it swells or thins by
+ * @param {number} [from=0] - Px along it before it starts to
+ */
+export function thicken(rng, pts, amount, from = 0) {
+  const waves = THICK_CELLS.map(cell => noise(rng, cell))
+  pts.forEach(p => {
+    const share = Math.min(1, Math.max(0, p.s - from) / EASE)
+    p.w *= 1 + (noiseAt(waves[0], p.s) + noiseAt(waves[1], p.s) * THICK_SHARE) * amount * share
+  })
+}
+
+/**
+ * Lays side roots out of a line (see the module's note) and swells it where
+ * they leave it.
+ * @param {() => number} rng - Seeded random
+ * @param {Array<{x: number, y: number, s: number, w: number}>} pts - The line
+ * @param {(x: number, y: number) => boolean} soil - Whether a root may lie at a point
+ * @param {Object} spec
+ * @param {number} spec.from - Px along the line before the first one
+ * @param {number} spec.gap - The random share of the gap between them (px, on the average)
+ * @param {number[]} spec.odds - Shares of them that are of order 1 and 2 (the rest 3)
+ * @param {number} [spec.reach=1] - Times their lengths
+ * @returns {Array<Array<Object>>} The side roots and theirs, each with its `order`
+ */
+export function sprout(rng, pts, soil, spec) {
+  const out = []
+  const total = pts[pts.length - 1].s
+  let s = spec.from + rng() * spec.gap
+  let i = 0
+  while (s < total) {
+    while (i < pts.length - 2 && pts[i + 1].s < s) i++
+    const roll = rng()
+    const order = roll < spec.odds[0] ? 1 : roll < spec.odds[0] + spec.odds[1] ? 2 : 3
+    grow(rng, out, pts, i, order, soil, spec.reach ?? 1)
+    s += Math.min(GAP_MOST, GAP_MIN - Math.log(1 - rng()) * spec.gap)
+  }
+  return out
+}
+
+/**
+ * Lays faint roots running off lines into the soil, to be lost in it (see
+ * the module's note): `count` of them off places picked all along the lines.
+ * @param {() => number} rng - Seeded random
+ * @param {Array<Array<Object>>} lines - The lines
+ * @param {(x: number, y: number) => boolean} soil - Whether a root may lie at a point
+ * @param {number} count - How many
+ * @returns {Array<Array<Object>>} The faint roots and theirs, each with its `holes`
+ */
+export function faint(rng, lines, soil, count) {
+  const out = []
+  const total = lines.reduce((sum, pts) => sum + pts[pts.length - 1].s, 0)
+  for (let n = 0; n < count; n++) {
+    let s = (n + rng()) / count * total
+    let l = 0
+    while (l < lines.length - 1 && s > lines[l][lines[l].length - 1].s) s -= lines[l++][lines[l - 1].length - 1].s
+    let i = 0
+    while (i < lines[l].length - 2 && lines[l][i + 1].s < s) i++
+    grow(rng, out, lines[l], i, FAINT_ORDER, soil, 1)
+  }
+  out.forEach(pts => (pts.holes = holesOf(rng, pts)))
+  return out
+}
+
+/**
+ * Paints roots on a canvas whose top left is world (ox, oy), as one (see
+ * the module's note): the faint ones first, lost in their patches, then
+ * every contour, every body and every lit top. An eye's root (`necks`) goes
+ * from its stalk's inks at its top to the root's over `inks.neck` px.
+ * @param {CanvasRenderingContext2D} ctx - Context to paint on
+ * @param {Object} parts
+ * @param {Array<Array<Object>>} [parts.faint] - Faint roots (faint)
+ * @param {Array<Array<Object>>} parts.limbs - Side roots and rootlets
+ * @param {Array<Array<Object>>} parts.lines - The lines
+ * @param {Array<Array<Object>>} parts.necks - The stalk-eyes' own roots
+ * @param {{contour: string, root: string, rootLight: string, rootContour: string, stem: string, stemLight: string, soil: string, neck: number}} inks
+ * @param {number} ox - Canvas origin X (world)
+ * @param {number} oy - Canvas origin Y (world)
+ */
+export function paint(ctx, parts, inks, ox, oy) {
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  const at = { ctx, ox, oy, inks }
+  const soil = rgbOf(ctx, inks.soil)
+  const rim = shades(ctx, inks.rootContour, soil)
+  const body = shades(ctx, inks.root, soil)
+  const light = shades(ctx, inks.rootLight, soil)
+  parts.faint && paintFaint(at, parts.faint, body)
+  const limbs = [...parts.limbs].sort((a, b) => (b.order ?? 0) - (a.order ?? 0))
+  const all = [...limbs, ...parts.lines]
+  const { necks } = parts
+  all.forEach(pts => strokePath(at, pts, rim, contourWidth, 0))
+  necks.forEach(pts => strokePath(at, pts, neckInk(at, pts[0], inks.rootContour, inks.contour), contourWidth, 0))
+  all.forEach(pts => strokePath(at, pts, body, bodyWidth, 0))
+  necks.forEach(pts => strokePath(at, pts, neckInk(at, pts[0], inks.root, inks.stem), bodyWidth, 0))
+  all.forEach(pts => strokePath(at, pts, light, lightWidth, LIFT))
+  necks.forEach(pts => strokePath(at, pts, neckInk(at, pts[0], inks.rootLight, inks.stemLight), lightWidth, LIFT))
+  paintBark(at, [...parts.lines, ...necks])
+  necks.forEach(pts => trimTop(at, pts))
+}
+
+/**
+ * Paints roots' bodies alone, solid — to be cut out of another picture.
+ * @param {CanvasRenderingContext2D} ctx - Context to paint on
+ * @param {Array<Array<Object>>} paths - Lines and eyes' own roots
+ * @param {number} ox - Canvas origin X (world)
+ * @param {number} oy - Canvas origin Y (world)
+ */
+export function paintSolid(ctx, paths, ox, oy) {
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  paths.forEach(pts => strokePath({ ctx, ox, oy }, pts, SOLID, bodyWidth, 0))
+}
+//
+// The faint roots' bodies, then patches of them taken out again.
+//
+function paintFaint(at, paths, inks) {
+  paths.forEach(pts => strokePath(at, pts, inks, bodyWidth, 0))
+  const ctx = at.ctx
+  ctx.save()
+  ctx.globalCompositeOperation = 'destination-out'
+  for (const pts of paths) {
+    for (const hole of pts.holes) {
+      const x = hole.x - at.ox
+      const y = hole.y - at.oy
+      const fill = ctx.createRadialGradient(x, y, 0, x, y, hole.r)
+      fill.addColorStop(0, `rgba(0, 0, 0, ${hole.a})`)
+      fill.addColorStop(1, NONE)
+      ctx.fillStyle = fill
+      ctx.fillRect(x - hole.r, y - hole.r, hole.r * 2, hole.r * 2)
+    }
+  }
+  ctx.restore()
+}
+//
+// One side root of an order off point i of a parent, and its own out of it,
+// pushed onto `out`; the parent swells round there.
+//
+function grow(rng, out, parent, i, order, soil, reach) {
+  const spec = ORDERS[order]
+  const from = parent[i]
+  const next = parent[Math.min(parent.length - 1, i + 1)]
+  const prev = parent[Math.max(0, i - 1)]
+  const way = Math.atan2(next.y - prev.y, next.x - prev.x) + (rng() < BACK ? Math.PI : 0)
+  const side = rng() < HALF ? -1 : 1
+  const target = way + side * between(rng, spec.turn)
+  const long = between(rng, spec.long) * reach
+  const pts = walk(rng, from, way, target, long, spec, soil)
+  if (pts[pts.length - 1].s < SHORTEST) return
+  const base = Math.min(spec.most, from.w * spec.w) * (1 - rng() * KNOT_W * 2)
+  taper(rng, pts, base, from, spec)
+  pts.order = order
+  out.push(pts)
+  order < FAINT_ORDER && swell(parent, from.s, base)
+  for (const [kid, fewest, most] of spec.kids) {
+    const count = Math.round(fewest + rng() * (most - fewest))
+    for (let n = 0; n < count; n++) grow(rng, out, pts, Math.round(between(rng, KID_ALONG) * (pts.length - 1)), kid, soil, reach)
+  }
+}
+//
+// The way a side root goes: from its parent's point, turning off the
+// parent's way to its own by degrees, winding, drooping, kept to its soil.
+//
+function walk(rng, from, way, target, long, spec, soil) {
+  const fillet = Math.min(FILLET, long * FILLET_SHARE)
+  const pts = [{ x: from.x, y: from.y, s: 0 }]
+  let drift = 0
+  let curl = 0
+  const bend = (rng() - HALF) * 2 * spec.bend
+  for (let s = STEP; s <= long; s += STEP) {
+    const last = pts[pts.length - 1]
+    curl = curl * HALF + (rng() - HALF) * spec.curl * 2
+    drift += curl + bend
+    const u = Math.min(1, s / fillet)
+    let a = way + wrap(target + drift - way) * u * u * (3 - 2 * u)
+    a += Math.atan2(Math.cos(a), Math.sin(a)) * Math.min(1, spec.droop * s / STEP)
+    const open = steer(last, a, soil)
+    if (open === null || Math.abs(open - a) > STEER * STEER_BEND) break
+    drift += wrap(open - a)
+    pts.push({ x: last.x + Math.cos(open) * STEP, y: last.y + Math.sin(open) * STEP, s })
+  }
+  return pts
+}
+//
+// The way on nearest `a` that keeps the next step in the soil; null: none.
+//
+function steer(p, a, soil) {
+  for (let n = 0; n <= STEER_TRIES; n++) {
+    for (let sign = -1; sign <= 1; sign += 2) {
+      const t = a + sign * n * STEER
+      if (soil(p.x + Math.cos(t) * STEP, p.y + Math.sin(t) * STEP)) return t
+      if (n === 0) break
+    }
+  }
+  return null
+}
+//
+// A side root's widths, paleness and lit top along it, off `from` on its
+// parent.
+//
+function taper(rng, pts, base, from, spec) {
+  const knots = noise(rng, KNOT_CELL)
+  const total = pts[pts.length - 1].s
+  const edge = from.w * HALF
+  const pale = from.dim ?? 0
+  pts.forEach(p => {
+    const left = Math.max(0, 1 - p.s / total)
+    const flare = 1 + FLARE * Math.exp(-p.s / FLARE_LONG)
+    const w = TIP + Math.max(0, base - TIP) * Math.pow(left, TAPER_POWER) * flare * (1 + noiseAt(knots, p.s) * KNOT_W)
+    p.w = Math.min(w, from.w * PARENT_MOST)
+    p.dim = Math.max(pale, pale + (spec.dim - pale) * Math.min(1, p.s / DIM_RUN))
+    p.lit = spec.lit * Math.min(1, Math.max(0, p.s - edge) / LIT_RUN)
+  })
+}
+function swell(pts, s, base) {
+  for (const p of pts) {
+    const d = (p.s - s) / SWELL_LONG
+    Math.abs(d) < SWELL_REACH && (p.w += base * SWELL * Math.exp(-d * d))
+  }
+}
+function holesOf(rng, pts) {
+  const holes = []
+  let next = rng() * HOLE.every
+  for (const p of pts) {
+    if (p.s < next) continue
+    next = p.s + HOLE.every * (HALF + rng())
+    rng() < HOLE.odds && holes.push({ x: p.x, y: p.y, r: between(rng, HOLE.r), a: between(rng, HOLE.a) })
+  }
+  return holes
+}
+//
+// A path's pieces in one ink (its shades by paleness, or one paint), each as
+// wide as `widthOf` makes it there (none where that is null), `lift` of the
+// root's width up off its line, its kinks curved.
+//
+function strokePath(at, pts, ink, widthOf, lift) {
+  const { ctx, ox, oy } = at
+  const shaded = Array.isArray(ink)
+  !shaded && (ctx.strokeStyle = ink)
+  for (let i = 1; i < pts.length; i++) {
+    const w = (pts[i - 1].w + pts[i].w) * HALF
+    const width = widthOf(w, pts[i])
+    if (width === null) continue
+    shaded && (ctx.strokeStyle = ink[Math.round((pts[i].dim ?? 0) * SHADES)])
+    ctx.lineWidth = width
+    ctx.beginPath()
+    tracePiece(ctx, pts, i, ox, oy + w * lift)
+    ctx.stroke()
+  }
+}
+//
+// Piece i of a path (point i - 1 to i) curved round the points: from the
+// middle of its piece round point i to the middle of the next.
+//
+function tracePiece(ctx, pts, i, ox, oy) {
+  const a = pts[i - 1]
+  const b = pts[i]
+  i === 1 ? ctx.moveTo(a.x - ox, a.y - oy) : ctx.moveTo((a.x + b.x) * HALF - ox, (a.y + b.y) * HALF - oy)
+  if (i === pts.length - 1) {
+    ctx.lineTo(b.x - ox, b.y - oy)
+    return
+  }
+  const c = pts[i + 1]
+  ctx.quadraticCurveTo(b.x - ox, b.y - oy, (b.x + c.x) * HALF - ox, (b.y + c.y) * HALF - oy)
+}
+function contourWidth(w, p) {
+  return w < CONTOUR_LEAST || (p.dim ?? 0) > CONTOUR_DIM ? null : w + Math.min(CONTOUR, w * CONTOUR_SHARE)
+}
+function bodyWidth(w) {
+  return w
+}
+function lightWidth(w, p) {
+  const s = p.s ?? 0
+  const width = w * LIGHT * (p.lit ?? 1) * (1 + LIGHT_SWELL * Math.sin(s / LIGHT_WAVES[0]) * Math.sin(s / LIGHT_WAVES[1]))
+  return w < LIGHT_LEAST || width < HALF ? null : width
+}
+//
+// Dark threads of old bark along the thick roots, in broken stretches.
+//
+function paintBark(at, paths) {
+  const { ctx, ox, oy, inks } = at
+  ctx.strokeStyle = mixed(rgbOf(ctx, inks.root), rgbOf(ctx, inks.rootContour), BARK.mix)
+  ctx.lineWidth = BARK.w
+  for (const pts of paths) {
+    ctx.beginPath()
+    let drawing = false
+    for (let i = 1; i < pts.length - 1; i++) {
+      const p = pts[i]
+      if (p.w < BARK.least || Math.sin((p.s + p.x) / BARK.runs[0]) + Math.sin((p.s + p.y) / BARK.runs[1]) < BARK.over) {
+        drawing = false
+        continue
+      }
+      const a = pts[i - 1]
+      const b = pts[i + 1]
+      const long = Math.hypot(b.x - a.x, b.y - a.y) || 1
+      //
+      // The thread keeps to the root's under side whichever way it runs
+      //
+      const off = p.w * (BARK.off + BARK.sway * Math.sin(p.s / BARK.wave)) * (b.x < a.x ? -1 : 1)
+      const x = p.x + (a.y - b.y) / long * off - ox
+      const y = p.y + (b.x - a.x) / long * off - oy
+      drawing ? ctx.lineTo(x, y) : ctx.moveTo(x, y)
+      drawing = true
+    }
+    ctx.stroke()
+  }
+}
+//
+// An eye's root's ink: the stalk's at its top, turning to the root's over
+// inks.neck px down from there.
+//
+function neckInk(at, top, root, stalk) {
+  const turn = at.ctx.createLinearGradient(top.x - at.ox, top.y - at.oy, top.x - at.ox, top.y + at.inks.neck - at.oy)
+  turn.addColorStop(0, stalk)
+  turn.addColorStop(1, root)
+  return turn
+}
+//
+// An eye's root ends flat at its top point, nothing of its round end left
+// over it: the stalk stands on it from that very line on up.
+//
+function trimTop(at, pts) {
+  const half = pts[1].w * HALF + CONTOUR
+  at.ctx.clearRect(pts[0].x - at.ox - half, pts[0].y - at.oy - half, half * 2, half)
+}
+//
+// An ink's shades by paleness: itself, then SHADES steps on to the soil.
+//
+function shades(ctx, ink, soil) {
+  const from = rgbOf(ctx, ink)
+  return Array.from({ length: SHADES + 1 }, (_, i) => mixed(from, soil, i / SHADES))
+}
+//
+// An ink's parts, as the canvas reads any CSS colour back (opaque: hex).
+//
+function rgbOf(ctx, ink) {
+  ctx.fillStyle = ink
+  return parseHex(ctx.fillStyle)
+}
+function mixed(from, to, share) {
+  return `rgb(${from.map((v, i) => Math.round(v + (to[i] - v) * share)).join(', ')})`
+}
+//
+// Cuts a grown line's loops out of it (see LOOP): where its growth circled a
+// knot it could not reach.
+//
+function unloop(pts) {
+  for (let i = 0; i < pts.length; i++) {
+    let j = pts.length - 1
+    while (j > i + LOOP.apart && Math.hypot(pts[j].x - pts[i].x, pts[j].y - pts[i].y) > LOOP.near) j--
+    j > i + LOOP.apart && pts.splice(i + 1, j - i - 1)
+  }
+}
+//
+// Lays a path's `s` again from its points.
+//
+function measure(pts) {
+  for (let i = 1; i < pts.length; i++) pts[i].s = pts[i - 1].s + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y)
+}
+function smooth(pts) {
+  for (let pass = 0; pass < SMOOTH; pass++) {
+    for (let i = 1; i < pts.length - 1; i++) {
+      pts[i].x = (pts[i - 1].x + pts[i].x * 2 + pts[i + 1].x) * HALF * HALF
+      pts[i].y = (pts[i - 1].y + pts[i].y * 2 + pts[i + 1].y) * HALF * HALF
+    }
+  }
+}
+//
+// Value noise along a length: a random value every `cell` px (-1 … 1), eased
+// from one to the next; its values drawn as they are asked for.
+//
+function noise(rng, cell) {
+  return { rng, cell, values: [] }
+}
+function noiseAt(wave, s) {
+  const i = Math.floor(s / wave.cell)
+  while (wave.values.length <= i + 1) wave.values.push(wave.rng() * 2 - 1)
+  const u = s / wave.cell - i
+  return wave.values[i] + (wave.values[i + 1] - wave.values[i]) * u * u * (3 - 2 * u)
+}
+function wrap(a) {
+  return Math.atan2(Math.sin(a), Math.cos(a))
+}
+function between(rng, [from, to]) {
+  return from + rng() * (to - from)
+}

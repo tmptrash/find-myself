@@ -1,6 +1,6 @@
 import * as Sound from "../utils/sound.js"
 import { CFG } from "../cfg.js"
-import { getRGB, bindBackToMenuKeys, bindStartGameKeys } from "../utils/helper.js"
+import { getRGB, bindBackToMenuKeys, bindStartGameKeys, onPhysicalKeyPress } from "../utils/helper.js"
 import * as Hero from "../components/hero.js"
 import { showTransitionToLevel } from "../utils/transition.js"
 import { goAfterPreparingAssets } from "../utils/lesson-assets.js"
@@ -291,6 +291,11 @@ const MENU_RESTART_YES = 'Restart'
 const MENU_RESTART_NO = 'Cancel'
 const MENU_DIALOG_Z = CFG.visual.zIndex.ui + 10
 const MENU_KEY_RESTART = 'enter'
+//
+// The keys that choose a level (up, down) and a dialog's button (left,
+// right), by their places on the keyboard (KeyboardEvent.code).
+//
+const MENU_KEY_CODES = { up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'], left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'] }
 const MENU_KEY_START = 'space'
 const MENU_KEY_BACK = 'escape'
 //
@@ -636,7 +641,9 @@ function computeMenuLayout(k) {
   }
 }
 //
-// Keyboard and mouse bindings. Menu: up/down (w/s) choose, Space enters the
+// Keyboard and mouse bindings. Menu: up/down (w/s) choose — by the keys'
+// places (MENU_KEY_CODES), not their letters: on a Cyrillic layout W gives
+// another letter and the menu did not move —, Space enters the
 // selected level, Enter asks to restart it, Esc goes back; a click or a
 // touch on a cell chooses it, enters it or asks about a restart (see
 // onCellPress); a click or tap off the frame enters the selected level. While the dialog is open every key and
@@ -645,14 +652,10 @@ function computeMenuLayout(k) {
 function bindMenuInput(inst) {
   const { k } = inst
   inst.keyCancels = [
-    k.onKeyPress('up', () => moveSelection(inst, -1)),
-    k.onKeyPress('w', () => moveSelection(inst, -1)),
-    k.onKeyPress('down', () => moveSelection(inst, 1)),
-    k.onKeyPress('s', () => moveSelection(inst, 1)),
-    k.onKeyPress('left', () => ConfirmDialog.moveSelection(inst.dialog, -1)),
-    k.onKeyPress('a', () => ConfirmDialog.moveSelection(inst.dialog, -1)),
-    k.onKeyPress('right', () => ConfirmDialog.moveSelection(inst.dialog, 1)),
-    k.onKeyPress('d', () => ConfirmDialog.moveSelection(inst.dialog, 1))
+    ...MENU_KEY_CODES.up.map(code => onPhysicalKeyPress(code, () => moveSelection(inst, -1))),
+    ...MENU_KEY_CODES.down.map(code => onPhysicalKeyPress(code, () => moveSelection(inst, 1))),
+    ...MENU_KEY_CODES.left.map(code => onPhysicalKeyPress(code, () => ConfirmDialog.moveSelection(inst.dialog, -1))),
+    ...MENU_KEY_CODES.right.map(code => onPhysicalKeyPress(code, () => ConfirmDialog.moveSelection(inst.dialog, 1)))
   ]
   inst.startCancel = bindStartGameKeys(k, key => onStartKey(inst, key))
   inst.pointerCancel = bindPointerActivate(k, () => onPointerActivate(inst))

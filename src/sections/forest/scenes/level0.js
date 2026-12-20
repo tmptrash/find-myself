@@ -2934,13 +2934,15 @@ function createForestShoreTreeLayer(k, inst) {
 }
 //
 // The stump by the left mushroom: behind the centipede and the hero, a
-// one-way pad on its cut as on the start branch, its knock a wooden one.
+// one-way pad on its cut as on the start branch, its knock a wooden one —
+// a wooden perch, its landing heard as a branch's (isHeroOnForestWoodPerch).
 //
 function createForestStump(k, inst) {
   const cut = Stump.create({ k, x: STUMP_X, floorY: FLOOR_Y, z: FOREST_STUMP_Z })
   if (!cut) return
   const bundle = createForestHorizBranchPlatforms(k, { x1: cut.x1, x2: cut.x2, physY: cut.y }, 'stump', BRANCH_PLAT_COLLISION_DROP_Y)
   bundle.plats.forEach(plat => tagWoodPlatform(plat, inst.sound))
+  inst.stumpPlats = bundle.plats
   inst.stumpSurface = { x1: cut.x1, x2: cut.x2, y: bundle.homes[0].y, h: HORIZ_PLATFORM_H }
   inst.woodSurfaces.push(inst.stumpSurface)
 }
@@ -3863,14 +3865,22 @@ function playForestWoodLand(inst) {
 }
 //
 // True when the hero is on a wooden perch: a tree's horizontal branch (the
-// start tree's, the shore tree's) or the stick on the centipede's back.
+// start tree's, the shore tree's), the stump's cut or the stick on the
+// centipede's back.
 //
 function isHeroOnForestWoodPerch(inst, char) {
   const twigs = inst.shoreFallTwigs
   if (HorizFallTwig.isHeroRidingPredator(twigs, char)) return true
   if (!(char.isGrounded?.() ?? false)) return false
-  return isHeroOnStartBranch(inst, char) || isHeroOnShoreBranch(inst, char) ||
+  return isHeroOnStartBranch(inst, char) || isHeroOnShoreBranch(inst, char) || isHeroOnStump(inst, char) ||
     Boolean(twigs) && char.curPlatform?.() === twigs.ridePlat
+}
+//
+// True when the hero stands on the stump's cut.
+//
+function isHeroOnStump(inst, char) {
+  const cur = char.curPlatform?.()
+  return Boolean(cur) && Boolean(inst.stumpPlats?.includes(cur))
 }
 //
 // A landing on a wooden perch is heard as wood: when he comes down onto

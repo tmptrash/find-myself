@@ -744,6 +744,12 @@ export const CFG = {
         //
         predatorTwigCut: { bark: PALETTE.brown0, wood: PALETTE.sand4, ring: PALETTE.sand2 },
         //
+        // The stump by the left mushroom: its bark (and the lit top of its
+        // roots), the sawn wood of its cut in the bark's warm browns with its
+        // rings, its contour and the caps of the mushrooms on its side.
+        //
+        stumpCut: { bark: '#8a4632', lit: '#b0664a', wood: '#eec395', ring: '#b06b42', contour: '#3a211b', cap: '#d08250' },
+        //
         // Menu key hint: the key names in a warm gold, their meaning in the
         // cream text tone.
         //

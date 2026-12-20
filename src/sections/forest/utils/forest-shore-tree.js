@@ -59,6 +59,13 @@ const FALL_TWIG_AXIS_END = { x: 1027, y: 399 }
 const GROUND_TUCK = 2
 const CULL_PAD = 40
 //
+// The trunk's foot a stump is cut from (forest-stump.js), up from FOOT_Y:
+// STUMP is the part taken, its top row the cut, where the trunk spans
+// STUMP_CUT.
+//
+const STUMP = { x: 318, y: 838, w: 150, h: 168 }
+const STUMP_CUT = { x1: 338, x2: 441 }
+//
 // Greens over the trunk's foot (world px from the foot): ferns on both
 // flanks and over the trunk, a mossy stone on either side, mushrooms and a
 // row of grass tufts across the seam.
@@ -138,6 +145,26 @@ export function create(cfg) {
   const inst = { k, x: layout.x, groundY: layout.groundY, scale, treeData: { horizBranch } }
   bakeSprites(inst)
   return inst
+}
+
+/**
+ * The foot of the tree's trunk on its own canvas, cut off level a given
+ * height over the ground line (waits for loadForestShoreTree()).
+ * @param {number} height - World px from the ground line up to the cut
+ * @returns {{canvas: HTMLCanvasElement, footX: number, cutX1: number, cutX2: number, sunk: number}|null}
+ *   The canvas (its top row the cut), the trunk's middle and the cut's ends on it (px), and
+ *   how far its foot's row stands under the ground line
+ */
+export function cutTrunkFoot(height) {
+  if (!sheet) return null
+  const scale = (height + GROUND_TUCK) / (FOOT_Y - STUMP.y)
+  return {
+    canvas: cutPicture(sheet, STUMP, scale),
+    footX: (FOOT_X - STUMP.x) * scale,
+    cutX1: (STUMP_CUT.x1 - STUMP.x) * scale,
+    cutX2: (STUMP_CUT.x2 - STUMP.x) * scale,
+    sunk: GROUND_TUCK
+  }
 }
 
 /**

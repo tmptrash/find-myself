@@ -17,8 +17,9 @@ import { cutSheet } from './eye-sheet.js'
 // (the loader shows: frames go on; or it has gone: they stop). After each
 // the eye is drawn anew, so a loader that shows again never comes up with
 // its last picture. Told to the page: `ready` once this module is in and
-// frames can be asked for here, and `grown` on every frame of a finish run
-// whose stalk stands at its full length.
+// frames can be asked for here, `pictured` (its style) once a level eye's
+// picture is drawn, and `grown` on every frame of a finish run whose stalk
+// stands at its full length.
 //
 const SMOOTHING = 'high'
 const inst = { stage: Stage.create(Stage.STYLE.FOREST), ctx: null, scale: 1, running: false, frame: null, lastAt: 0, asked: new Set() }
@@ -51,6 +52,7 @@ async function loadPicture({ style, url, compact }) {
     Stage.setPicture(inst.stage, style, cutSheet(whole, newCanvas))
     img.close()
     onDraw(0)
+    self.postMessage({ pictured: style })
   } catch {
     inst.asked.delete(style)
   }

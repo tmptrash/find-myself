@@ -325,16 +325,16 @@ export const CFG = {
         text: "#E6DAB6",               // Warm cream of the caption
         soil: "#0B171D",               // The night the front plane is dimmed toward (teal-black)
         //
-        // The soil under the ground line, top to bottom: a night earth whose
-        // strata differ in hue — humus, clay, slate gravel, deep rock —, each
-        // with a paler line along its top; `frac`: its share of the depth
-        // (the last fills the rest).
+        // The soil under the ground line, top to bottom: the night soil's own
+        // teal-black throughout, its strata told apart by their light — a
+        // paler one, a deep one, in turn —, each with a paler line along its
+        // top; `frac`: its share of the depth (the last fills the rest).
         //
         soilLayers: [
-          { color: "#2C221D", edge: "#43342A", frac: 0.2 },
-          { color: "#43292A", edge: "#573737", frac: 0.27 },
-          { color: "#25383C", edge: "#33494E", frac: 0.27 },
-          { color: "#14202F", edge: "#213145" }
+          { color: "#1C2E30", edge: "#33494A", frac: 0.2 },
+          { color: "#0F1D22", edge: "#243A3F", frac: 0.27 },
+          { color: "#1A2D33", edge: "#2F474E", frac: 0.27 },
+          { color: "#09141A", edge: "#1A2C33" }
         ]
       },
       // Hero eye colors (pupils painted into the idle frames, menu text white)

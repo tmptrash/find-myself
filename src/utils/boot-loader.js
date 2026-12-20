@@ -64,6 +64,15 @@ const LOADER_MAX_VMIN = 80
 const LOADER_SIDE_PAD_VW = 5
 const FULL = 100
 //
+// The bar's stages, shared by every loading: the engine's own boot fills it
+// to ENGINE_BAR_PCT, a scene's pictures to PACKS_DONE_BAR_PCT (a level's
+// build then goes on from there, see LEVEL_BUILD_FROM_PCT … FULL) — so the
+// bar is never full before the scene really is up: it used to run out at
+// the engine's boot and sit there through the seconds the scene took.
+//
+export const ENGINE_BAR_PCT = 30
+export const PACKS_DONE_BAR_PCT = 85
+//
 // While the page is too busy to draw the loader (a level baking in one
 // long task: no animation frame for seconds), the browser's compositor
 // sways it on its own: the stalk-eye's canvas turning about the ring's

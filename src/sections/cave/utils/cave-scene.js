@@ -136,12 +136,26 @@ export function releaseBakeInputs() {
  * @param {{x1: number, y1: number, x2: number, y2: number}} box - World box it covers
  */
 export function hideBehindFronts(ctx, ox, oy, box) {
-  if (!soilLaid) {
-    soilLaid = true
-    Layout.PLATFORMS.forEach(p => Platform.layerOf(p))
-    roomLayers()
-  }
+  buildLayers()
   Earth.hideBehind(ctx, ox, oy, box)
+}
+
+/**
+ * Builds every soil layer (the platforms', the room's) when that has not
+ * happened yet — the one long step of the first bake, told as it goes so a
+ * loader's bar can move with it.
+ * @param {(share: number) => void} [onProgress] - Told how much is built (0 … 1) after each platform
+ */
+export function buildLayers(onProgress = null) {
+  if (soilLaid) return
+  soilLaid = true
+  const platforms = Layout.PLATFORMS
+  platforms.forEach((p, i) => {
+    Platform.layerOf(p)
+    onProgress?.((i + 1) / (platforms.length + 1))
+  })
+  roomLayers()
+  onProgress?.(1)
 }
 
 /**

@@ -20,9 +20,9 @@ const PACK = {
 //
 // Loader bar share reached once a hub pack is "loaded".
 //
-const HUB_LOADER_BAR_PCT = 80
+const HUB_LOADER_BAR_PCT = 45
 const LOADER_START_BAR_PCT = 5
-const LOADER_DONE_BAR_PCT = 100
+const LOADER_DONE_BAR_PCT = BootLoader.PACKS_DONE_BAR_PCT
 //
 // On the way to the menu, the bar follows its pictures still coming in
 // (BootLoader.followLoads) up to MENU_LOADS_BAR_PCT; its bakes take it on.
@@ -145,10 +145,18 @@ export async function enterPreparedScene(k, sceneName, afterGo) {
   switched && await prepareSceneAssets(sceneName, { deferLoaderReveal: true })
   setActiveSceneName(sceneName)
   sceneName.startsWith(LEVEL_SCENE_PREFIX) && releaseMenuOnLeave(liveK)
+  //
+  // The cave's pictures — seconds of loading, decoding and drawing on a slow
+  // tablet — move the bar on from the packs' share to LOADER_DONE_BAR_PCT as
+  // they come in; its build then takes it on (cave-level.js BUILD_BAR).
+  //
+  const followsPictures = sceneName === CaveLevel.SCENE_NAME
+  followsPictures && BootLoader.followLoads(HUB_LOADER_BAR_PCT, LOADER_DONE_BAR_PCT)
   const entered = sceneEntered(liveK)
   liveK.go(sceneName)
   await entered
   await levelReady(sceneName)
+  followsPictures && BootLoader.stopFollowingLoads()
   await BootLoader.yieldForGpu(LOADER_YIELD_FRAMES)
   afterGo?.(liveK)
 }

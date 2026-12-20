@@ -39,6 +39,7 @@ import * as Hopper from '../components/cave-hopper.js'
 import * as Fly from '../components/cave-fly.js'
 import * as Mud from '../components/cave-mud.js'
 import * as FlyLift from './cave-fly-lift.js'
+import * as BootLoader from '../../../utils/boot-loader.js'
 import * as JumperParts from './cave-jumper-parts.js'
 import * as Runner from '../components/cave-runner.js'
 import * as Swarm from '../components/cave-swarm.js'
@@ -901,6 +902,14 @@ const POOL_HEAD = 60
 const POOL_DROWN = 3
 const FALL_OUT_Y = Layout.WORLD_H + 120
 //
+// The loader's bar while the level is built (see BootLoader.PACKS_DONE_BAR_PCT):
+// the stages of build() — its first line, the back wall baked, the terrain's
+// tiles one by one (more than half of the build's time), the front plants,
+// the creatures made, the stalk-eyes made, their roots, the world's pits and
+// stakes, all done.
+//
+const BUILD_BAR = { start: 86, backdrop: 89, terrain: 95, front: 95.5, made: 97, eyes: 97.5, roots: 98, world: 98.5, done: 99 }
+//
 // A landing sounds after this long in the air (a jump or a fall, not a
 // flicker over a bump in the ground), seconds.
 //
@@ -1089,6 +1098,7 @@ function failed(err) {
 // Every part of the level, then its update and draw passes.
 //
 function build(k) {
+  BootLoader.setLoaderBarPct(BUILD_BAR.start)
   k.setGravity(CFG.game.gravity)
   const view = View.create(k)
   const sfx = Sound.create()
@@ -1099,6 +1109,12 @@ function build(k) {
   const pads = Pads.create({ k, lake })
   Glow.create(k)
   const kept = keptInhabitants()
+  const backdrop = Backdrop.create(k, View.windowSize(view))
+  BootLoader.setLoaderBarPct(BUILD_BAR.backdrop)
+  const terrain = Terrain.create({ k, onProgress: share => BootLoader.setLoaderBarPct(BUILD_BAR.backdrop + (BUILD_BAR.terrain - BUILD_BAR.backdrop) * share) })
+  BootLoader.setLoaderBarPct(BUILD_BAR.terrain)
+  const front = Front.create(k)
+  BootLoader.setLoaderBarPct(BUILD_BAR.front)
   const inst = {
     k,
     gone: false,
@@ -1106,9 +1122,9 @@ function build(k) {
     sfx,
     caveSound,
     lake,
-    backdrop: Backdrop.create(k, View.windowSize(view)),
-    terrain: Terrain.create({ k }),
-    front: Front.create(k),
+    backdrop,
+    terrain,
+    front,
     deathFlies: DeathFireflies.create({ k, z: Z_DEATH_FLIES }),
     haggy: Haggy.create({ k, seed: HAGGY_SEED, at: haggyStart(kept?.haggy) }),
     haggyDare: HaggyPrey.createDare(),
@@ -1284,6 +1300,7 @@ function build(k) {
     onLungeSnap: at => onLungeSnap(inst, at),
     giant: null
   }
+  BootLoader.setLoaderBarPct(BUILD_BAR.made)
   inst.trumpetCtx = {
     school: inst.fish,
     headOf: Fish.swimmingHead,
@@ -1318,6 +1335,7 @@ function build(k) {
   inst.pitEye = Layout.STALK_EYES.findIndex(spot => spot.pit)
   Fireflies.setPerch(inst.fireflies, { pick: (x, y, r) => perchPick(inst, x, y, r), at: (i, spot, out) => perchAt(inst, i, spot, out), shake: (i, hard) => StalkEye.shake(inst.stalkEyes[i], hard) })
   get(KEY_GUARD_BLIND, false) && blindGuard(inst, true)
+  BootLoader.setLoaderBarPct(BUILD_BAR.eyes)
   const rootNet = StalkRoots.createNet({ k, z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) })
   inst.rootNet = rootNet
   inst.shooters = Layout.THORN_SHOOTERS.map(spot => ThornShooter.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, findAround: (x, y, r, out) => shooterAround(inst, x, y, r, out), isClear: clearBetween, isSolid: isThornSoil, isStone: thornStone, strike: (x, y) => thornStrike(inst, x, y), bodyOf: (who, out) => thornBody(inst, who, out), onShoot: (x, y, aimX, aimY) => onThornShot(inst, x, y, aimX, aimY), onStick: (x, y) => onThornSound(inst, x, y, false), withered: get(KEY_SHOOTERS_DRY, false), onWither: () => onShooterWither(inst, spot), getView, guard: spot.guard }))
@@ -1336,6 +1354,7 @@ function build(k) {
   gnawAt && Eco.setPitRoot(inst.eco, gnawAt)
   inst.pitRoots && Eco.setPitTouch(inst.eco, (x, y) => PitRoots.touches(inst.pitRoots, x, y))
   gnawAt && inst.pitDry && PitRoots.chewThrough(inst.pitRoots, gnawAt.x, gnawAt.y)
+  BootLoader.setLoaderBarPct(BUILD_BAR.roots)
   inst.bubbles = Bubbles.create({ k, lake, onPop: (x, r) => onBubblePop(inst, x, r) })
   inst.pool = Pool.create(k)
   inst.mud = Mud.create({ k, feet: Layout.HERO_FEET_DY, tall: POOL_HEAD })
@@ -1352,6 +1371,7 @@ function build(k) {
   createJumpers(inst)
   inst.glowShrooms = Layout.GLOW_SHROOMS.map(spot => GlowShroom.create(k, spot)).filter(Boolean)
   inst.stakes = Stakes.create({ k })
+  BootLoader.setLoaderBarPct(BUILD_BAR.world)
   setMovingLines(inst)
   const keptAt = keptPose(inst)
   spawnHero(inst, keptAt ?? entryPose())
@@ -1370,6 +1390,7 @@ function build(k) {
   TouchControls.create(k, { opacity: CONTROLS_OPACITY })
   TouchControls.setVisible(true)
   addDrawLayers(inst)
+  BootLoader.setLoaderBarPct(BUILD_BAR.done)
   k.onUpdate(() => onUpdate(inst))
   bindLeave(inst)
   //

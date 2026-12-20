@@ -19,6 +19,12 @@ const BARE_PREFIX = 'cave0-terrain-bare-v1-'
 const TILE_W = 1200
 const TILE_H = 750
 const GRAIN_SEED = 9200
+//
+// A first bake builds the soil layers before its tiles (Scene.buildLayers),
+// the most of its time: LAYERS_SHARE of the progress told (create's
+// onProgress) is theirs, the rest the tiles'.
+//
+const LAYERS_SHARE = 0.75
 const bakedFor = new WeakSet()
 const bareFor = new WeakSet()
 
@@ -26,6 +32,7 @@ const bareFor = new WeakSet()
  * Bakes the terrain tiles on this k (once).
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
+ * @param {(share: number) => void} [cfg.onProgress] - Told how far the bake is (0 … 1) as each soil layer and each tile comes in
  * @returns {Object} Terrain instance
  */
 export function create(cfg) {
@@ -36,7 +43,7 @@ export function create(cfg) {
       tiles.push({ name: `${SPRITE_PREFIX}${x}-${y}`, bare: `${BARE_PREFIX}${x}-${y}`, x, y, w: Math.min(TILE_W, Layout.WORLD_W - x), h: Math.min(TILE_H, Layout.WORLD_H - y) })
     }
   }
-  bakedFor.has(k) || bakeTiles(k, tiles, true)
+  bakedFor.has(k) || bakeTiles(k, tiles, true, cfg.onProgress)
   bakedFor.add(k)
   return { k, tiles }
 }
@@ -61,13 +68,17 @@ function drawTile(k, t, view, plants) {
   t.x < view.right && t.x + t.w > view.left && t.y < view.bottom && t.y + t.h > view.top &&
     k.drawSprite({ sprite, pos: k.vec2(t.x, t.y) })
 }
-function bakeTiles(k, tiles, plants) {
+function bakeTiles(k, tiles, plants, onProgress = null) {
+  let built = false
   tiles.forEach((t, i) => {
+    onProgress?.(built ? LAYERS_SHARE + (1 - LAYERS_SHARE) * i / tiles.length : i / tiles.length)
     const kept = plants ? BakeCache.image(Layout.BAKE_SCOPE, t.name) : null
     if (kept) {
       k.loadSprite(t.name, kept, { singular: true })
       return
     }
+    built || Scene.buildLayers(share => onProgress?.(share * LAYERS_SHARE))
+    built = true
     const canvas = document.createElement('canvas')
     canvas.width = t.w
     canvas.height = t.h

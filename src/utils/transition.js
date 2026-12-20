@@ -309,7 +309,7 @@ export function createLevelTransition(k, currentLevel, onComplete, opts = {}) {
       Sound.unmuteProceduralSounds()
       Sound.resumeGlobalAudio()
       needsEarlyAssetLoad && BootLoader.showLoader()
-      !isForestPrelevel && needsEarlyAssetLoad && BootLoader.setLoaderBarPct(100)
+      !isForestPrelevel && needsEarlyAssetLoad && BootLoader.setLoaderBarPct(BootLoader.PACKS_DONE_BAR_PCT)
       try {
         await enterPreparedScene(transitionK, nextLevel, () => {
           isForestPrelevel && BootLoader.setLoaderBarPct(100)

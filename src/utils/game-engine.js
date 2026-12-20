@@ -635,7 +635,7 @@ async function runWithConcurrency(tasks, limit, onDone) {
 function updateLoaderBar() {
   if (totalTasks === 0) return
   const frac = Math.min(1, completedTasks / totalTasks) * TASK_QUEUE_BAR_SHARE
-  BootLoader.setLoaderBarPct(Math.round(frac * 100))
+  BootLoader.setLoaderBarPct(Math.round(frac * BootLoader.ENGINE_BAR_PCT))
 }
 //
 // Increment task counter and refresh the loader bar (used by async batches)
@@ -654,7 +654,7 @@ function onTaskFinished() {
 function updateLoaderBarFromKaplayProgress(k) {
   const kaplayFrac = typeof k.loadProgress === 'function' ? k.loadProgress() : 1
   const frac = TASK_QUEUE_BAR_SHARE + (1 - TASK_QUEUE_BAR_SHARE) * Math.min(1, Math.max(0, kaplayFrac))
-  BootLoader.setLoaderBarPct(Math.round(frac * 100))
+  BootLoader.setLoaderBarPct(Math.round(frac * BootLoader.ENGINE_BAR_PCT))
 }
 /**
  * Remove any leftover game canvas elements (used between failed kaplay init

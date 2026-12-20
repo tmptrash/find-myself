@@ -197,7 +197,7 @@ export async function rebootEngineForScene(sceneName) {
   activeEngine = null
   activeResolutionMode = null
   const freshEngine = await bootEngine(neededMode)
-  BootLoader.setLoaderBarPct(100)
+  BootLoader.setLoaderBarPct(BootLoader.ENGINE_BAR_PCT)
   setActiveEngine(freshEngine, neededMode)
   return freshEngine
 }

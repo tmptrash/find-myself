@@ -23,7 +23,7 @@ const LEVEL_SCENE_PREFIX = 'lesson-'
 // it); the menu's pictures load while it shows.
 //
 const READY_SCENE = 'ready'
-const BOOT_BAR_FROM = 5
+const BOOT_BAR_FROM = BootLoader.ENGINE_BAR_PCT
 const BOOT_BAR_TO = 95
 //
 // Force dark background for all elements

@@ -2411,10 +2411,12 @@ function roll(inst, dt, eco) {
   const shoved = !wet && pushed(inst, eco.hero, dt)
   inst.grounded ? rollOn(inst, dt, eco) : fall(inst, dt, eco)
   //
-  // One that has just dropped down a burrow is out of the hero's way: laid
-  // back against him, it flashed back out of the mouth for a frame.
+  // Dropped down a burrow just now, it is done with the floor: laid back
+  // against the hero it flashed out of the mouth for a frame, and the step
+  // onto its place in the bore, counted as rolled, spun its ball round.
   //
-  wet || inst.den >= 0 || againstHero(inst, eco.hero, shoved && inst.grounded && !inst.atWall, dt)
+  if (inst.den >= 0) return
+  wet || againstHero(inst, eco.hero, shoved && inst.grounded && !inst.atWall, dt)
   const moving = !inst.grounded || Math.abs(inst.vx) > REST_SPEED
   onGround && (inst.spin = (inst.x - x0) / BALL_R / dt)
   inst.roll += onGround ? (inst.x - x0) / BALL_R : inst.spin * dt

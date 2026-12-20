@@ -529,8 +529,8 @@ export function onUpdate(inst, ctx, dt = inst.k.dt()) {
   SkinMesh.pointAt(inst.mesh, SNOUT, inst.snout)
   SkinMesh.pointAt(inst.mesh, GULLET, inst.gullet)
   placeGape(inst)
-  inst.snoutV.x = (inst.snout.x - sx) / dt
-  inst.snoutV.y = (inst.snout.y - sy) / dt
+  inst.snoutV.x = dt > 0 ? (inst.snout.x - sx) / dt : 0
+  inst.snoutV.y = dt > 0 ? (inst.snout.y - sy) / dt : 0
   inst.held ? gulp(inst, ctx, dt) : inst.lunging && bite(inst, ctx)
   openJaw(inst, ctx, dt)
 }

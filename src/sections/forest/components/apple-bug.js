@@ -538,6 +538,10 @@ export function onBombBurst(inst) {
 //
 function onUpdate(inst) {
   const dt = Math.min(MAX_FRAME_DT, inst.k.dt())
+  //
+  // A frame of no time moves nothing, and no pace is read off it (0 / 0).
+  //
+  if (dt <= 0) return
   inst.time += dt
   IN_CAVE.has(inst.state) && (inst.hideLeft -= dt)
   updateBehaviour(inst, dt)

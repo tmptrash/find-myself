@@ -672,7 +672,11 @@ function nearFish(inst, ctx) {
 function catchTarget(inst, ctx, dt) {
   const fish = inst.target
   const head = fish && ctx.leapOf(fish)
-  if (!head) return
+  //
+  // A frame of no time tells no pace (0 / 0: the caught fish was set adrift
+  // at NaN, and the game fell over in the lake).
+  //
+  if (!head || dt <= 0) return
   const vx = (head.x - inst.lastX) / dt
   const vy = (head.y - inst.lastY) / dt
   inst.lastX = head.x

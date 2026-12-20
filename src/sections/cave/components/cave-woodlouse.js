@@ -2410,7 +2410,11 @@ function roll(inst, dt, eco) {
   const wet = inWater(inst, eco.floors[inst.floor])
   const shoved = !wet && pushed(inst, eco.hero, dt)
   inst.grounded ? rollOn(inst, dt, eco) : fall(inst, dt, eco)
-  wet || againstHero(inst, eco.hero, shoved && inst.grounded && !inst.atWall, dt)
+  //
+  // One that has just dropped down a burrow is out of the hero's way: laid
+  // back against him, it flashed back out of the mouth for a frame.
+  //
+  wet || inst.den >= 0 || againstHero(inst, eco.hero, shoved && inst.grounded && !inst.atWall, dt)
   const moving = !inst.grounded || Math.abs(inst.vx) > REST_SPEED
   onGround && (inst.spin = (inst.x - x0) / BALL_R / dt)
   inst.roll += onGround ? (inst.x - x0) / BALL_R : inst.spin * dt

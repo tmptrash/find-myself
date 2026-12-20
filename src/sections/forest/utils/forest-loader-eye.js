@@ -8,7 +8,8 @@ import { FOREST_SUN_LIT_FRAC, FOREST_SUN_LIT_OFFSET_X, FOREST_SUN_LIT_OFFSET_Y }
 // loader-stage.js draws it while they load): the Forest chain-buoy
 // stalk-eye going round the level's own eye (loader-ring.js), drawn as the
 // forest draws it (forest-chain-buoy.js) in the loader's inks
-// (CFG.visual.colors.loader): a red stalk Ring.STALK_W thick all along, a
+// (CFG.visual.colors.loader): a rust-red stalk (the level's own stalk colour,
+// stalk, stalkLight, stalkContour) Ring.STALK_W thick all along, a
 // lit line along its middle STALK_LIGHT_FRAC as thick, a side stem with a
 // round tip on each joint (sized by ARM_BASE_W, the forest stalk's segment
 // width) — the contour round all of it, and the white eye-berry with its
@@ -130,13 +131,13 @@ export function onDraw(inst, ctx, pct) {
   const spikeTips = joints.map((p, i) => spikeTipFor(inst, p, i))
   const spikes = new Path2D(joints.map((p, i) => linePath([p, spikeTips[i]])).join(' '))
   const stalk = new Path2D(linePath(stalkPoints(inst, len, STALK_PATH_STEP)))
-  Ink.strokePath(ctx, stalk, C.contour, Ring.STALK_W + OUTLINE_W * 2)
+  Ink.strokePath(ctx, stalk, C.stalkContour, Ring.STALK_W + OUTLINE_W * 2)
   Ink.strokePath(ctx, spikes, C.contour, SPIKE_W + OUTLINE_W * 2)
   Ink.fillPath(ctx, spikeBallPath(spikeTips, SPIKE_BALL_R + OUTLINE_W), C.contour)
   Ink.strokePath(ctx, spikes, C.stem, SPIKE_W)
   Ink.fillPath(ctx, spikeBallPath(spikeTips, SPIKE_BALL_R), C.stem)
-  Ink.strokePath(ctx, stalk, C.stem, Ring.STALK_W)
-  Ink.strokePath(ctx, stalk, C.stemLight, Ring.STALK_W * STALK_LIGHT_FRAC)
+  Ink.strokePath(ctx, stalk, C.stalk, Ring.STALK_W)
+  Ink.strokePath(ctx, stalk, C.stalkLight, Ring.STALK_W * STALK_LIGHT_FRAC)
   const head = headAt(inst, pct)
   ctx.save()
   ctx.translate(head.x, head.y)

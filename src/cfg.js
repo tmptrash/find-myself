@@ -307,8 +307,10 @@ export const CFG = {
         berry: PALETTE.gray7,       // Lit eye-berry (white)
         berryShade: PALETTE.mauve4, // Shaded underside of the berry
         pupil: PALETTE.gray0,       // Berry pupil
-        stem: PALETTE.red0,         // Red stalk and its side stems
-        stemLight: PALETTE.red2     // Lit line along the stalk
+        stem: PALETTE.red0,         // Its side stems
+        stalk: '#7b4139',           // The stalk itself, as the level's stalk-eyes' (forestEyeFlower.stalk): the same rust red, not the brighter stems'
+        stalkLight: '#a05a4d',      // Lit line along the stalk (forestEyeFlower.stalkLight)
+        stalkContour: '#2a1914'     // Its rim (forestEyeFlower.stalkContour)
       },
       //
       // Ready screen colors. The scene runs on a teal+orange

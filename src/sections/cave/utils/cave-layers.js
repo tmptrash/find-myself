@@ -129,6 +129,7 @@ export const LAYER = {
   FLIES: 'flies',
   FRONT_PLANTS: 'frontPlants',
   ROCK_PLANTS: 'rockPlants',
+  DRY_FLOWERS: 'dryFlowers',
   BACKDROP: 'backdrop',
   PADS: 'pads',
   TRUMPET: 'trumpet',
@@ -165,6 +166,7 @@ const GROUPS = [
     rows: [
       { key: LAYER.FRONT_PLANTS, label: 'front plants' },
       { key: LAYER.ROCK_PLANTS, label: 'rock plants' },
+      { key: LAYER.DRY_FLOWERS, label: 'dry flowers' },
       { key: LAYER.PADS, label: 'lily pads' },
       { key: LAYER.TRUMPET, label: 'trumpet' },
       { key: LAYER.ALGAE, label: 'algae' },

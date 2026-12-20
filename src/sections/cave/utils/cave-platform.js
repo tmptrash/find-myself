@@ -757,6 +757,14 @@ function surfaceStones(layer, p) {
   }
 }
 //
+// Whether a stone and its joints would lie by a dry flower (see
+// Layout.DRY_FLOWER_CLEAR).
+//
+function byDryFlower(p, stone) {
+  const span = spanOf(stone)
+  return p.id === Layout.DRY_FLOWERS_ON && Layout.DRY_FLOWERS.some(flower => span.x2 > flower.x - Layout.DRY_FLOWER_CLEAR && span.x1 < flower.x + Layout.DRY_FLOWER_CLEAR)
+}
+//
 // How far on the next cluster lies from one at x of a platform: the gap
 // shrinks with depth, but never under CLUSTER_GAP_LEAST (a big stone's
 // width): the clusters would pile on one another.
@@ -790,19 +798,25 @@ function inGlowPool(p, x) {
 }
 //
 // One cluster round x: the big stone (recorded for the front), the small
-// ones either side of it baked into the platform.
+// ones either side of it baked into the platform — but none of a cluster
+// whose stones reach a dry flower: it is drawn all the same, the draws of
+// every other stone unchanged, and left out.
 //
 function stoneCluster(layer, p, rng, names, x, bag) {
   const big = restingStone(layer, p, rng, names, x, BIG_H_MIN + rng() * BIG_H_RANGE, bag)
+  const halfW = Atlas.widthAt(big.name, big.h) / 2
+  const count = SMALL_MIN + Math.floor(rng() * (SMALL_RANGE + 1))
+  const smalls = []
+  for (let n = 0; n < count; n++) {
+    const side = n % 2 ? -1 : 1
+    smalls.push(restingStone(layer, p, rng, names, x + side * (halfW * SMALL_NEAR + rng() * (halfW * (1 - SMALL_NEAR) + SMALL_SPREAD)), SMALL_H_MIN + rng() * SMALL_H_RANGE, bag))
+  }
+  if ([big, ...smalls].some(stone => byDryFlower(p, stone))) return
   bigStones.has(p.id) || bigStones.set(p.id, [])
   shownShare(layer, p, big) >= SHOWN_LEAST && bigStones.get(p.id).push(big)
   stoneSpans.has(p.id) || stoneSpans.set(p.id, [])
   stoneSpans.get(p.id).push(spanOf(big))
-  const halfW = Atlas.widthAt(big.name, big.h) / 2
-  const count = SMALL_MIN + Math.floor(rng() * (SMALL_RANGE + 1))
-  for (let n = 0; n < count; n++) {
-    const side = n % 2 ? -1 : 1
-    const small = restingStone(layer, p, rng, names, x + side * (halfW * SMALL_NEAR + rng() * (halfW * (1 - SMALL_NEAR) + SMALL_SPREAD)), SMALL_H_MIN + rng() * SMALL_H_RANGE, bag)
+  for (const small of smalls) {
     Earth.restStone(layer.ctx, small, gx => layerSurfaceAt(layer, p, gx))
     stoneSpans.get(p.id).push(spanOf(small))
   }

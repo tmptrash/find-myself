@@ -120,6 +120,13 @@ import { parseHex } from '../../../utils/helper.js'
 // that come after it behind it — pacing to and fro there, up to
 // QUEUE_PACE px back from its place, at QUEUE_HZ rad/s. One lying deeper
 // heads out only once those nearer the mouth have gone.
+// Now and then one is sent to gnaw a dry flower's root (cave-eco.js,
+// errand: where it stands and the way it faces): it scurries there
+// (ERRAND_WALK), out of its pen if need be, turns to the root and gnaws at
+// it as at the eye's root in the pit (atRoot: its head dipping to it),
+// standing still — till the errand is over (endErrand) or anything takes it
+// off its feet (curled up, flung, on its back, down a burrow): then the
+// errand is dropped. Back, it roams as ever (in toward its pen).
 // It climbs walls (cave-eco-climb.js: up a wall's face from a floor's
 // end, or over a floor's edge down the slab's side — never onto a
 // ceiling): now and then (CLIMB_CHANCE of its roams, a climb within
@@ -145,6 +152,10 @@ export const BALL_R = 15.4
 export const PIECE = 1 / 3
 const BODY_UP = 9
 const WALK = 22
+//
+// On an errand to a flower's root it goes at ERRAND_WALK px/s.
+//
+const ERRAND_WALK = 34
 //
 // Up the long tunnel under the pool (a burrow's `tunnel`) it scurries at
 // TUNNEL_WALK px/s: it comes in from far off.
@@ -630,6 +641,7 @@ export function create(cfg) {
     cameFrom: 0,
     queued: false,
     pen: null,
+    errand: null,
     lie: 0,
     top: new Float32Array(TOP_HALF * 2 + 1).fill(Infinity),
     pull: 0,
@@ -756,6 +768,7 @@ export function think(inst, dt, told, eco) {
   inst.state = STATE.WALK
   inst.awake += dt
   inst.wait -= dt
+  if (inst.errand) return headFor(inst, inst.errand)
   if (inst.into >= 0 || inst.wantClimb >= 0 || (inst.wait > 0 && Math.abs(inst.goal - inst.x) > ARRIVE)) return
   if (inst.awake >= AWAKE && goHome(inst, eco)) return
   const hungry = inst.energy < HUNGRY && !Number.isNaN(told.foodX) && inPen(inst, told.foodX)
@@ -764,6 +777,47 @@ export function think(inst, dt, told, eco) {
   inst.wait = PAUSE + Math.random() * PAUSE_RANGE
   inst.wantClimb = -1
   !hungry && !inst.pen && Math.random() < CLIMB_CHANCE && aimAtWall(inst, floor)
+}
+
+/**
+ * Whether it may be sent on an errand now: on its feet on its floor, about
+ * no business of a burrow's or a wall's, none of it dying.
+ * @param {Object} inst - Woodlouse
+ * @returns {boolean}
+ */
+export function canRunErrand(inst) {
+  return inst.live && inst.state === STATE.WALK && inst.den < 0 && inst.climb < 0 && inst.into < 0 && inst.grounded && inst.curl <= 0 && !inst.coiled && !inst.poisoned && !inst.dying && !inst.errand
+}
+
+/**
+ * Sends it to gnaw a root: to `errand.x` on its floor, its head the way
+ * `errand.dir` there.
+ * @param {Object} inst - Woodlouse
+ * @param {{x: number, dir: number}} errand - Where it stands to gnaw and the way it faces
+ */
+export function setErrand(inst, errand) {
+  inst.errand = errand
+  inst.wantClimb = -1
+  headFor(inst, errand)
+}
+
+/**
+ * Its errand over: it goes about as before.
+ * @param {Object} inst - Woodlouse
+ */
+export function endErrand(inst) {
+  inst.errand = null
+  inst.atRoot = false
+  inst.wait = 0
+}
+
+/**
+ * Whether it is still on an errand (dropped once it is off its feet).
+ * @param {Object} inst - Woodlouse
+ * @returns {boolean}
+ */
+export function isOnErrand(inst) {
+  return Boolean(inst.errand)
 }
 
 /**
@@ -1501,7 +1555,7 @@ function walk(inst, dt, eco, seen) {
   const floor = eco.floors[inst.floor]
   const goal = walkGoal(inst, floor, inst.goal)
   const dx = goal - inst.x
-  const speed = inst.state !== STATE.ESCAPE ? WALK : inGlowPool(inst, floor) ? POOL_RUN : RUN
+  const speed = inst.errand ? ERRAND_WALK : inst.state !== STATE.ESCAPE ? WALK : inGlowPool(inst, floor) ? POOL_RUN : RUN
   if (Math.abs(dx) > 1 && Math.sign(dx) !== inst.dir) {
     inst.dir = Math.sign(dx)
     inst.turn = 0
@@ -1511,6 +1565,7 @@ function walk(inst, dt, eco, seen) {
   stepHeld(inst, floor, inst.x + crowdPush(inst, dt, eco))
   seen ? feelGround(inst, floor, dt) : lieOnLine(inst, floor, dt)
   bendTo(inst, seen ? archOver(inst) : 0, dt)
+  inst.errand && gnawAtSpot(inst, inst.errand)
   if (inst.wantClimb >= 0 && Math.abs(inst.climbs[inst.wantClimb].x - inst.x) <= ARRIVE) return startClimb(inst)
   inst.wantClimb >= 0 && Math.abs(dx) <= ARRIVE && (inst.wantClimb = -1)
   if (inst.into < 0 || inst.queued || Math.abs(dx) > ARRIVE) return
@@ -1519,6 +1574,26 @@ function walk(inst, dt, eco, seen) {
   inst.into = -1
   if (hole.plug || hole.blocked) return curlUp(inst)
   goDown(inst, eco, hole)
+}
+//
+// Its way to an errand's root (think and setErrand).
+//
+function headFor(inst, errand) {
+  inst.goal = errand.x
+  inst.wait = 0
+  inst.atFood = false
+}
+//
+// Come to an errand's root, it turns its head to it and gnaws (atRoot).
+//
+function gnawAtSpot(inst, errand) {
+  if (Math.abs(errand.x - inst.x) > ARRIVE) return
+  inst.vx = 0
+  if (inst.dir !== errand.dir) {
+    inst.dir = errand.dir
+    inst.turn = 0
+  }
+  inst.atRoot = inst.turn >= 1
 }
 //
 // Where a woodlouse makes for to go down a burrow: on the floor past the
@@ -1701,7 +1776,7 @@ function burrow(inst, dt, eco) {
     walkOut(inst, dt, eco, hole)
   }
   inst.lainFor = inst.stage === DEN.REST ? inst.lainFor + dt : 0
-  inst.nodShare += ((inst.atRoot ? 1 : 0) - inst.nodShare) * Math.min(1, NOD_EASE * dt)
+  easeNod(inst, dt)
   placeInDen(inst, dt)
   inst.stage === DEN.OUT && inst.denS <= Burrow.lipOf(hole).s - EXIT_ROOM && comeOut(inst, eco, hole)
 }
@@ -2070,10 +2145,13 @@ function inPen(inst, x) {
 // X brought into its pen — but never farther than where the louse is itself:
 // out of its pen (rolled or flung out, or taken into one from afar) it is
 // only held from going farther off, and crawls in at its own pace (held to
-// the pen's end at once, it was set there in one frame).
+// the pen's end at once, it was set there in one frame). On an errand past
+// its pen's end it is let go as far as that.
 //
 function toPen(inst, x) {
-  return inst.pen ? Math.max(Math.min(inst.pen.x1, inst.x), Math.min(Math.max(inst.pen.x2, inst.x), x)) : x
+  if (!inst.pen) return x
+  const to = inst.errand ? inst.errand.x : inst.x
+  return Math.max(Math.min(inst.pen.x1, inst.x, to), Math.min(Math.max(inst.pen.x2, inst.x, to), x))
 }
 //
 // X kept on its own side of the guarding stalk-eye (see BAR_KEEP).
@@ -3069,6 +3147,7 @@ function layOut(inst) {
   if (yaw) layYaw(inst, yaw)
   else if (inst.climb >= 0) layOnWall(inst)
   else layShell(inst.sx, inst.sy, inst.x + inst.slip.x, ground - up - hopOf(inst) + inst.slip.y + inst.lie, inst.tilt * (1 - inst.curl) + inst.roll * inst.curl + spin * inst.dir + shakeOf(inst), inst.curl, inst.dir, inst.left, isUpright(inst) ? inst.bend : 0, true)
+  !yaw && inst.nodShare > NOD_LEAST && isUpright(inst) && nod(inst, inst.tilt)
   return yaw
 }
 //
@@ -3366,19 +3445,28 @@ function move(inst, dt, eco, seen) {
   const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING || (inst.den >= 0 && inst.stage === DEN.REST && !inst.gnaw && !inst.wasGnaw && !inst.leaving)
   inst.curl = Math.max(0, Math.min(1, inst.curl + (ball ? dt : -dt) / (CURL_TIME * inst.pace.curl)))
   inst.placed = inst.placed && !inst.coiled
+  inst.errand && (inst.coiled || inst.den >= 0 || inst.climb >= 0 || inst.state !== STATE.WALK) && endErrand(inst)
   if (inst.coiled) return
   if (inst.den >= 0) {
     burrow(inst, dt, eco)
     seen && inst.den >= 0 && (inst.stage !== DEN.REST || inst.gnaw) && inst.stage !== DEN.FALL && inst.curl <= 0 ? carry(inst, dt) : (inst.placed = false)
     return
   }
+  inst.atRoot = false
   if (ball) roll(inst, dt, eco)
   else if (inst.state === STATE.UPSIDE) inst.t >= inst.flipFor && inst.left >= 1 && setState(inst, STATE.RECOVER)
   else if (inst.state === STATE.RECOVER) inst.t >= (inst.flipFor > 0 ? RIGHT_TIME : OPEN_TIME * inst.pace.open) && standUp(inst)
   else if (inst.climb >= 0) climbOn(inst, dt)
   else walk(inst, dt, eco, seen)
+  easeNod(inst, dt)
   const walking = inst.state === STATE.WALK || inst.state === STATE.ESCAPE
   seen && walking ? carry(inst, dt) : (inst.placed = false)
+}
+//
+// Its nod comes on as it gets to a root and dies out as it leaves it.
+//
+function easeNod(inst, dt) {
+  inst.nodShare += ((inst.atRoot ? 1 : 0) - inst.nodShare) * Math.min(1, NOD_EASE * dt)
 }
 //
 // A startled woodlouse curls up once its own start is up (see

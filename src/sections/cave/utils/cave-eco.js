@@ -108,6 +108,29 @@ const TUNNEL_EVERY = 8
 // left in it: what is gnawed stays gnawed.
 //
 const GNAW = 8
+//
+// The dry flowers' roots (setRoots: the spots by their humps): ERRAND_FIRST
+// s in, and ERRAND_EVERY..+RANGE s after the last one came away, one
+// woodlouse on its feet on their floor is sent to one of them — no farther
+// than ERRAND_REACH px, its way not barred (a standing thorn shooter), not
+// a flower just gnawed, none other lying within SPOT_TAKEN px of the spot —
+// one at a time, so they never gather there. Come to it, it gnaws
+// ERRAND_GNAW..+RANGE s (a bite every ROOT_BITE..+RANGE s) and goes its
+// way again; not there ERRAND_SPARE s after it should have been (at
+// ERRAND_PACE px/s), it gives it up.
+//
+const ERRAND_FIRST = 3
+const ERRAND_EVERY = 5
+const ERRAND_EVERY_RANGE = 8
+const ERRAND_RETRY = 1.5
+const ERRAND_REACH = 1200
+const ERRAND_GNAW = 6
+const ERRAND_GNAW_RANGE = 3
+const ERRAND_SPARE = 20
+const ERRAND_PACE = 24
+const SPOT_TAKEN = 30
+const ROOT_BITE = 1.3
+const ROOT_BITE_RANGE = 0.9
 const PIT_THROES = 2
 const BITE_EVERY = 0.45
 const BITE_EVERY_RANGE = 0.35
@@ -425,6 +448,8 @@ const HALF = 0.5
  * @param {(x: number, y: number) => void} [cfg.onBite] - A woodlouse in the pit has bitten a piece off the roots at its mouth (x, y)
  * @param {(x: number, y: number) => void} [cfg.onGnaw] - A woodlouse in the pit crunches at the roots, at its mouth (x, y)
  * @param {(x: number, y: number) => void} [cfg.onChew] - A woodlouse in the pit chews at the roots, at its mouth (x, y)
+ * @param {(spot: Object, x: number, y: number) => void} [cfg.onRootBite] - A woodlouse bites a piece off a flower's root at its mouth (see setRoots; its crunches and chews are heard by onGnaw, onChew)
+ * @param {(spot: Object) => void} [cfg.onRootChew] - A woodlouse chews at a flower's root
  * @returns {Object} The world
  */
 export function create(cfg) {
@@ -470,6 +495,9 @@ export function create(cfg) {
     onBite: cfg.onBite ?? null,
     onGnaw: cfg.onGnaw ?? null,
     onChew: cfg.onChew ?? null,
+    onRootBite: cfg.onRootBite ?? null,
+    onRootChew: cfg.onRootChew ?? null,
+    roots: { spots: [], floor: -1, barred: null, wait: ERRAND_FIRST, louse: null, spot: null, left: 0, gnaw: 0, biteIn: 0, mouth: { x: 0, y: 0 } },
     way: { open: Boolean(cfg.wayOpen) },
     arrive: { glowAphid: 0, worm: 0, louse: 0, blindNewt: 0, [NEWT_PEN_KEY]: 0, ...Object.fromEntries(Layout.LOUSE_PENS.map((pen, i) => [PEN_KEY + i, 0])) },
     pops: { ...E.population },
@@ -534,6 +562,7 @@ export function onUpdate(inst, dt, now) {
   for (let i = 0; i < inst.aphids.length; i++) runAphid(inst, inst.aphids[i], dt)
   for (let i = 0; i < inst.worms.length; i++) runWorm(inst, inst.worms[i], dt)
   for (let i = 0; i < inst.lice.length; i++) runLouse(inst, inst.lice[i], dt)
+  gnawRoots(inst, dt)
   for (let i = 0; i < inst.newts.length; i++) runNewt(inst, inst.newts[i], dt)
   for (let i = 0; i < inst.newts.length; i++) settleFight(inst, inst.newts[i])
   partBalls(inst, dt)
@@ -706,6 +735,19 @@ export function setPitRoot(inst, root) {
     }
     inst.holes[i].gnawS = best <= ROOT_REACH ? bestS : null
   })
+}
+
+/**
+ * The dry flowers' roots the woodlice go to gnaw (see ERRAND_FIRST).
+ * @param {Object} inst - The world
+ * @param {Array<{x: number, dir: number, flower: number, side: number}>} spots - Where one stands to gnaw and the way it faces there
+ * @param {string} floor - The id of the floor they are on
+ * @param {(x1: number, x2: number) => boolean} barred - Whether the way along it from x1 to x2 is barred to them
+ */
+export function setRoots(inst, spots, floor, barred) {
+  inst.roots.spots = spots
+  inst.roots.floor = inst.floors.findIndex(f => f.id === floor)
+  inst.roots.barred = barred
 }
 
 /**
@@ -1773,6 +1815,68 @@ function gnawPit(inst, dt) {
   pit.biteIn -= dt * biters
   for (let i = 0; i < inst.lice.length; i++) inst.lice[i].gnaw && Woodlouse.isAtRoot(inst.lice[i]) && gnawRoot(inst, inst.lice[i], dt)
   pit.gnawed >= 1 && inst.onGnawed?.()
+}
+//
+// The errand to a flower's root this frame (see ERRAND_FIRST): the next one
+// sent when its time comes; the one on it, at the root, chewing at every
+// dip of its head, crunching, biting a piece off now and then, till it has
+// gnawed enough — or anything has taken it off its errand.
+//
+function gnawRoots(inst, dt) {
+  const roots = inst.roots
+  const louse = roots.louse
+  if (!louse) {
+    roots.wait -= dt
+    roots.wait <= 0 && sendToRoot(inst)
+    return
+  }
+  roots.left -= dt
+  const over = !louse.live || !Woodlouse.isOnErrand(louse) || roots.left <= 0 || roots.gnaw <= 0
+  if (over) {
+    Woodlouse.endErrand(louse)
+    roots.louse = null
+    roots.wait = ERRAND_EVERY + Math.random() * ERRAND_EVERY_RANGE
+    return
+  }
+  if (!Woodlouse.isAtRoot(louse)) return
+  roots.gnaw -= dt
+  roots.biteIn -= dt
+  const dips = Woodlouse.chews(louse)
+  const crunch = Woodlouse.crunches(louse, dt, dips)
+  if (!dips) return
+  Woodlouse.mouthSpot(louse, roots.mouth)
+  inst.onChew?.(roots.mouth.x, roots.mouth.y)
+  inst.onRootChew?.(roots.spot)
+  crunch && inst.onGnaw?.(roots.mouth.x, roots.mouth.y)
+  if (roots.biteIn > 0) return
+  roots.biteIn = ROOT_BITE + Math.random() * ROOT_BITE_RANGE
+  inst.onRootBite?.(roots.spot, roots.mouth.x, roots.mouth.y)
+}
+//
+// One woodlouse on its feet on the roots' floor sent to one of the spots it
+// can get to.
+//
+function sendToRoot(inst) {
+  const roots = inst.roots
+  roots.wait = ERRAND_RETRY
+  if (!inst.shown.louse) return
+  const free = inst.lice.filter(louse => louse.floor === roots.floor && Woodlouse.canRunErrand(louse))
+  if (!free.length) return
+  const louse = free[Math.floor(Math.random() * free.length)]
+  const spots = roots.spots.filter(spot => spot.flower !== roots.spot?.flower && isOpenSpot(inst, louse, spot))
+  if (!spots.length) return
+  const spot = spots[Math.floor(Math.random() * spots.length)]
+  roots.louse = louse
+  roots.spot = spot
+  roots.left = Math.abs(spot.x - louse.x) / ERRAND_PACE + ERRAND_SPARE
+  roots.gnaw = ERRAND_GNAW + Math.random() * ERRAND_GNAW_RANGE
+  roots.biteIn = ROOT_BITE
+  Woodlouse.setErrand(louse, spot)
+}
+function isOpenSpot(inst, louse, spot) {
+  const roots = inst.roots
+  if (Math.abs(spot.x - louse.x) > ERRAND_REACH || roots.barred?.(Math.min(louse.x, spot.x), Math.max(louse.x, spot.x))) return false
+  return !inst.lice.some(other => other !== louse && other.live && other.floor === roots.floor && Math.abs(other.x - spot.x) < SPOT_TAKEN)
 }
 //
 // Whether a point lies outside a world box.

@@ -911,6 +911,28 @@ export const CAVE_CFG = {
     }
   },
   //
+  // The dry flowers of the corridor under the lake (cave-dry-flowers.js):
+  // straw and dead-grass browns, faded parchment petals, a dark seed head,
+  // their roots pale on the warm soil and paler still where bitten.
+  //
+  dryFlower: {
+    contour: '#22110a',
+    stalk: '#8d7148',
+    stalkLight: '#b8a06c',
+    leaf: '#7a5c34',
+    leafLight: '#9c7b47',
+    petal: '#c9a870',
+    petalShade: '#a37e4a',
+    petalTip: '#6b4526',
+    disc: '#4c2c17',
+    discDot: '#a87a40',
+    discDark: '#2a160b',
+    root: '#ab8757',
+    rootLight: '#ceae7e',
+    rootContour: '#2a150c',
+    rootCut: '#f0dfae'
+  },
+  //
   // The cave's stalk-eye (cave-stalk-eye.js): kin
   // of the forest's stalk-eyes, but hostile: a darker, blood-red stalk set
   // with dark thorns tipped bone-pale (small moss-green leaves in their

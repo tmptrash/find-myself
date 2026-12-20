@@ -521,6 +521,24 @@ export const THORN_SHOOTERS = [
 //
 export const CORRIDOR_LEFT_END = { on: 'passage', x: SHAFT_X }
 //
+// The dry flowers of the corridor under the lake (cave-dry-flowers.js):
+// ordinary flowers gone to straw, `tall` px high, leaning `lean` (-1: left,
+// 1: right), their roots in the corridor's soil, where the woodlice come to
+// gnaw them (cave-eco.js). Two stand in the lice's pen at the corridor's
+// left end, the rest under the lake, between its two thorn shooters. No
+// cluster of stones lies within DRY_FLOWER_CLEAR px of one (cave-platform.js):
+// a woodlouse gnawing behind a stone was not seen.
+//
+export const DRY_FLOWERS_ON = 'passage'
+export const DRY_FLOWERS = [
+  { x: 505, tall: 66, lean: 1, seed: 311 },
+  { x: 652, tall: 78, lean: -1, seed: 327 },
+  { x: 1110, tall: 72, lean: 1, seed: 343 },
+  { x: 1400, tall: 84, lean: -1, seed: 359 },
+  { x: 1640, tall: 68, lean: 1, seed: 373 }
+]
+export const DRY_FLOWER_CLEAR = 52
+//
 // The climber keeps to the last corridor (cave-haggy.js keepWithin): the
 // depths past the glowing pool — from where its woodlice keep past it
 // (GLOW_POOL.keep) through the stakes' hall to the depths' end — from

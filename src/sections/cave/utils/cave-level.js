@@ -32,6 +32,7 @@ import * as PitRoots from '../components/cave-pit-roots.js'
 import * as PoolRoot from '../components/cave-pool-root.js'
 import * as StalkEye from '../components/cave-stalk-eye.js'
 import * as StalkRoots from '../components/cave-stalk-roots.js'
+import * as DryFlowers from '../components/cave-dry-flowers.js'
 import * as ThornShooter from '../components/cave-thorn-shooter.js'
 import * as Stakes from '../components/cave-stakes.js'
 import * as Hopper from '../components/cave-hopper.js'
@@ -114,6 +115,11 @@ const PIT_EYE_CLEAR = 240
 //
 const SHOOTER_CLEAR = 450
 const SHOOTER_BLINK_R = 260
+//
+// A woodlouse is sent to no dry flower past a standing thorn shooter, nor
+// within ERRAND_SHOOTER_CLEAR px of one.
+//
+const ERRAND_SHOOTER_CLEAR = 60
 //
 // The flies (cave-fly.js) fear everything that comes near them: the
 // hero within FLY_FEAR.hero px, a newt, a woodlouse or a runner about
@@ -301,6 +307,11 @@ const Z_STALK_ROOTS = Z_TERRAIN + 0.005
 // behind those.
 //
 const Z_RUNNERS = Z_STALK_ROOTS + 0.001
+//
+// The dry flowers: their roots in the soil with the other roots; the
+// flowers themselves just behind the woodlice, which gnaw them.
+//
+const Z_FLOWER_ROOTS = Z_STALK_ROOTS + 0.0005
 const Z_HOPPERS = Z_RUNNERS + 0.001
 const Z_FLIES_OVER_ECO = 0.02
 const Z_STAKES = Z_TERRAIN - 0.003
@@ -331,6 +342,7 @@ const Z_LAKE_SURFACE = Z_WORLD + 0.7
 // the soil their feet are sunk in.
 //
 const Z_ECO = Z_WORLD + 0.75
+const Z_FLOWERS = Z_ECO - 0.001
 const Z_LICE_STAKES = Z_STAKES - 0.0005
 const Z_NEWTS = Z_TERRAIN - 0.001
 const Z_NEWTS_BURROW = Z_TERRAIN + 0.02
@@ -1220,6 +1232,8 @@ function build(k) {
     pitRoots: null,
     poolRoot: null,
     poolDrip: null,
+    dryFlowers: null,
+    flowerHero: { x: 0, y: 0, vx: 0 },
     poolClear: 0,
     glowShrooms: [],
     glowPool: null,
@@ -1237,7 +1251,9 @@ function build(k) {
     heroLastDt: 0,
     lifeEye: null
   }
-  inst.eco = Eco.create({ k, runners: inst.runners, hoppers: inst.hoppers, stakes: Stakes.span(), onFight: (x, y) => onNewtFight(inst, x, y), onHiss: (x, y) => onNewtHiss(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y, fromX) => onNewtBiteHero(inst, y, fromX), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength) => onNewtCrunch(inst, x, y, strength), kept: kept?.eco, wayOpen: get(KEY_GUARD_BLIND, false), pitGnawed: inst.pitDry, onGnawed: () => onPitGnawed(inst), onBite: (x, y) => onPitBite(inst, x, y), onGnaw: (x, y) => onPitGnaw(inst, x, y), onChew: (x, y) => onPitChew(inst, x, y) })
+  inst.eco = Eco.create({ k, runners: inst.runners, hoppers: inst.hoppers, stakes: Stakes.span(), onFight: (x, y) => onNewtFight(inst, x, y), onHiss: (x, y) => onNewtHiss(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y, fromX) => onNewtBiteHero(inst, y, fromX), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength) => onNewtCrunch(inst, x, y, strength), kept: kept?.eco, wayOpen: get(KEY_GUARD_BLIND, false), pitGnawed: inst.pitDry, onGnawed: () => onPitGnawed(inst), onBite: (x, y) => onPitBite(inst, x, y), onGnaw: (x, y) => onPitGnaw(inst, x, y), onChew: (x, y) => onPitChew(inst, x, y), onRootBite: (spot, x, y) => DryFlowers.bite(inst.dryFlowers, spot, x, y), onRootChew: spot => DryFlowers.chew(inst.dryFlowers, spot) })
+  inst.dryFlowers = DryFlowers.create(k)
+  Eco.setRoots(inst.eco, DryFlowers.spots(inst.dryFlowers), Layout.DRY_FLOWERS_ON, (x1, x2) => shooterStands(inst, x1, x2))
   Fireflies.setNest(inst.fireflies, Lantern.holes(inst.lantern))
   const lakeSpan = CaveLake.openSpan(lake)
   inst.lakeSky = { x1: lakeSpan.x1, x2: lakeSpan.x2, y1: Layout.LAKE_SURFACE_Y - LAKE_SKY_TOP, y2: Layout.LAKE_SURFACE_Y - LAKE_SKY_LOW }
@@ -1399,6 +1415,7 @@ function onUpdate(inst) {
   shows(inst, Layers.LAYER.SLUG) && Slug.onUpdate(inst.slug, k.dt(), slugHero(inst))
   slugOntoEye(inst)
   Front.onUpdate(inst.front, brushersOf(inst), k.dt())
+  updateDryFlowers(inst)
   Drip.onUpdate(inst.drip, k.dt())
   inst.poolDrip && Drip.onUpdate(inst.poolDrip, k.dt())
   Layers.onUpdate(inst.layers)
@@ -2778,6 +2795,27 @@ function onPitGnawed(inst) {
   inst.poolDrip && Drip.stop(inst.poolDrip)
 }
 //
+// The dry flowers sway to the hero going by.
+//
+function updateDryFlowers(inst) {
+  const char = heroPos(inst) && inst.heroInst?.character
+  const hero = inst.flowerHero
+  if (char) {
+    hero.vx = inst.brushSlots.get(inst.heroInst)?.vx ?? 0
+    hero.x = char.pos.x
+    hero.y = char.pos.y + Layout.HERO_FEET_DY
+  }
+  DryFlowers.onUpdate(inst.dryFlowers, char ? hero : null, inst.k.dt())
+}
+//
+// Whether a woodlouse is sent to no flower's root along this stretch of
+// the corridor: a standing thorn shooter in it, or the flowers not shown
+// (the layers panel).
+//
+function shooterStands(inst, x1, x2) {
+  return !shows(inst, Layers.LAYER.DRY_FLOWERS) || Layout.THORN_SHOOTERS.some((spot, i) => spot.x > x1 - ERRAND_SHOOTER_CLEAR && spot.x < x2 + ERRAND_SHOOTER_CLEAR && !ThornShooter.isWithered(inst.shooters[i]))
+}
+//
 // The thorn shooters all withered (see ThornShooter.isWithered): so they
 // stay, next time too.
 //
@@ -4068,6 +4106,8 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_WATER), { draw: () => UpperLake.onDraw(inst.upperLake, inst.drawView) }])
   k.add([k.z(Z_LAKE_SURFACE), { draw: () => drawLakeSurface(inst) }])
   k.add([k.z(Z_ECO), { draw: () => Eco.onDraw(inst.eco, inst.drawView) }])
+  k.add([k.z(Z_FLOWER_ROOTS), { draw: () => shows(inst, Layers.LAYER.DRY_FLOWERS) && DryFlowers.onDrawRoots(inst.dryFlowers, inst.drawView) }])
+  k.add([k.z(Z_FLOWERS), { draw: () => shows(inst, Layers.LAYER.DRY_FLOWERS) && DryFlowers.onDraw(inst.dryFlowers, inst.drawView) }])
   k.add([k.z(Z_GLOW_SHROOM), { draw: () => inst.glowShrooms.forEach(GlowShroom.onDraw) }])
   k.add([k.z(Z_GLOW), { draw: () => inst.glowShrooms.forEach(GlowShroom.onDrawGlow) }])
   k.add([k.z(Z_GLOW), { draw: () => UpperLake.onDrawGlow(inst.upperLake) }])

@@ -78,7 +78,14 @@ const SEEN_DROP = { pitch: 1750 }
 // through soil.
 //
 const THROUGH_SOIL = 0.1
-const DRIP_HEAR = CFG.audio.hear.drip
+//
+// The drops alone are heard all over the cave, from its one corner to the
+// other: they carry DRIP_PAST_MAP times its longest way, so the farthest is
+// still faintly there, and the soil lets DRIP_THROUGH_SOIL of them through.
+//
+const DRIP_PAST_MAP = 1.3
+const DRIP_HEAR = Math.hypot(Layout.WORLD_W, Layout.WORLD_H) * DRIP_PAST_MAP
+const DRIP_THROUGH_SOIL = 0.5
 //
 // A fish's splash: a lake drop (plop) from the middle, FISH_SPLASH_GAIN
 // times a drip's loudness.
@@ -882,7 +889,7 @@ export function nearOf(ear, x, y, hear) {
  * @returns {number}
  */
 export function muffled(ear, x, y) {
-  return inHall(x, y) === inHall(ear.x, ear.y) ? 1 : THROUGH_SOIL
+  return throughSoil(ear, x, y) ? THROUGH_SOIL : 1
 }
 
 /**
@@ -2234,6 +2241,13 @@ function noiseBuffer(ctx, brown) {
   return buffer
 }
 //
+// Whether the lake hall's floor lies between the hero at `ear` and (x, y):
+// the one in the hall over it, the other under it.
+//
+function throughSoil(ear, x, y) {
+  return inHall(x, y) !== inHall(ear.x, ear.y)
+}
+//
 // Whether a point lies over the lake hall's floor (in the hall), where
 // that floor runs.
 //
@@ -2244,8 +2258,9 @@ function inHall(x, y) {
 //
 // How loud a falling drop at (x, y) is heard: by its own reach (DRIP_HEAR),
 // whatever the screen shows — the drops are the cave's far voice, heard
-// from halls away —, through the soil as any sound.
+// from any place in it —, less of it through the lake hall's floor
+// (DRIP_THROUGH_SOIL).
 //
 function dripNear(ear, x, y) {
-  return Hearing.nearBy(ear, x, y, DRIP_HEAR) * muffled(ear, x, y)
+  return Hearing.nearBy(ear, x, y, DRIP_HEAR) * (throughSoil(ear, x, y) ? DRIP_THROUGH_SOIL : 1)
 }

@@ -193,7 +193,6 @@ const SHEETS = {
   [SHEET.FOREST_STONES]: { url: 'forest/compact/stones.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } }
 }
 const BLOCK_URL = 'cave0/compact/ground_block.webp'
-const BACK_URL = 'cave0/compact/back.webp'
 const FLOWERS_URL = 'cave0/compact/dry_flowers.webp'
 //
 // The painted burrows (cave-burrow.js ARTS) by name: the pit under the
@@ -1361,13 +1360,13 @@ const matches = new Map()
 const named = new Map()
 const scratch = { label: new Int32Array(0), stack: new Int32Array(0) }
 //
-// The whole pictures (the soil block, the back wall, the painted burrows):
+// The whole pictures (the soil block, the dry flowers, the painted burrows):
 // each its compact copy and, while something bakes from it, that copy drawn
 // back to its original's size (pictureOf) — given back with the sheets
 // (release) and drawn again when asked for: held for good they were 50 MB
 // of canvases nothing read after the bakes.
 //
-const PICTURE = { BLOCK: 'block', BACK: 'back', FLOWERS: 'flowers' }
+const PICTURE = { BLOCK: 'block', FLOWERS: 'flowers' }
 //
 // The painted burrows are repainted in the soil's browns (cfg plantTones).
 //
@@ -1412,7 +1411,7 @@ export function pieceNames(prefix) {
  */
 export function load() {
   const keys = Object.keys(SHEETS)
-  loading ??= Promise.all([...keys.map(key => isSheetLoaded(key) || loadSheet(key)), loadPicture(PICTURE.BLOCK, BLOCK_URL), loadPicture(PICTURE.BACK, BACK_URL), loadPicture(PICTURE.FLOWERS, FLOWERS_URL), ...Object.entries(HOLE_URLS).map(([name, url]) => loadPicture(name, url, HOLE_TONE)), loadForestGroundElements()])
+  loading ??= Promise.all([...keys.map(key => isSheetLoaded(key) || loadSheet(key)), loadPicture(PICTURE.BLOCK, BLOCK_URL), loadPicture(PICTURE.FLOWERS, FLOWERS_URL), ...Object.entries(HOLE_URLS).map(([name, url]) => loadPicture(name, url, HOLE_TONE)), loadForestGroundElements()])
   return loading
 }
 
@@ -1477,15 +1476,6 @@ export function holePicture(name) {
  */
 export function soilBlock() {
   return pictureOf(PICTURE.BLOCK)
-}
-
-/**
- * The back wall's picture (back.png: a canvas of the original's size);
- * null before load().
- * @returns {HTMLCanvasElement|null}
- */
-export function backPicture() {
-  return pictureOf(PICTURE.BACK)
 }
 
 /**

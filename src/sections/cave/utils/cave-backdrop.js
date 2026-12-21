@@ -110,17 +110,6 @@ const HALF = 0.5
 const TAU = Math.PI * 2
 const FAR = 1e9
 const PICTURE_BAKE = 'backdrop-teal-dark'
-//
-// What the back wall is made of (CAVE_CFG.backdrop.source): SOURCE.PICTURE —
-// the painted back.png alone (Atlas.backPicture), laid over the whole world
-// BACK_TILES of it across, each next one turned over (mirrored along x, and
-// along y down the world), so the whole is symmetric left to right and no
-// seam shows where two meet — or SOURCE.LAYERS: the soil layers of the
-// header. Each is kept between visits under a name of its own.
-//
-const SOURCE = { PICTURE: 'picture', LAYERS: 'layers' }
-const BACK_TILES = 2
-const PICTURE_BAKE_BACK = 'backdrop-back-v2'
 const layerFor = new WeakMap()
 let baked = null
 let painting = null
@@ -280,48 +269,16 @@ function picture() {
   return baked
 }
 function paintNextStage() {
-  const fromPicture = COLORS.source === SOURCE.PICTURE
-  const name = fromPicture ? PICTURE_BAKE_BACK : PICTURE_BAKE
   if (!painting) {
-    baked = BakeCache.image(Layout.BAKE_SCOPE, name)
+    baked = BakeCache.image(Layout.BAKE_SCOPE, PICTURE_BAKE)
     if (baked) return
-    painting = fromPicture ? paintBackPicture() : paintPicture()
+    painting = paintPicture()
   }
   const step = painting.next()
   if (!step.done) return
   baked = step.value
   painting = null
-  BakeCache.keepImage(Layout.BAKE_SCOPE, name, baked)
-}
-//
-// The whole world's picture made of back.png alone (see SOURCE), film-grained.
-//
-function* paintBackPicture() {
-  const pic = Atlas.backPicture()
-  const w = Math.ceil(Layout.WORLD_W / BAKE_DOWN)
-  const h = Math.ceil(Layout.WORLD_H / BAKE_DOWN)
-  const canvas = document.createElement('canvas')
-  canvas.width = w
-  canvas.height = h
-  const ctx = canvas.getContext('2d')
-  ctx.imageSmoothingEnabled = true
-  ctx.imageSmoothingQuality = 'high'
-  const tw = w / BACK_TILES
-  const th = tw * pic.height / pic.width
-  for (let j = 0; j * th < h; j++) {
-    for (let i = 0; i < BACK_TILES; i++) {
-      ctx.save()
-      ctx.translate(i * tw + (i % 2 ? tw : 0), j * th + (j % 2 ? th : 0))
-      ctx.scale(i % 2 ? -1 : 1, j % 2 ? -1 : 1)
-      ctx.drawImage(pic, 0, 0, tw, th)
-      ctx.restore()
-    }
-  }
-  ctx.globalAlpha = COLORS.pictureDark
-  ctx.fillStyle = deepestTone()
-  ctx.fillRect(0, 0, w, h)
-  applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
-  return canvas
+  BakeCache.keepImage(Layout.BAKE_SCOPE, PICTURE_BAKE, baked)
 }
 function* paintPicture() {
   const w = Math.ceil(Layout.WORLD_W / BAKE_DOWN)

@@ -112,7 +112,6 @@ const UNCUT = {
 }
 const PICTURES = [
   { src: 'cave0/aphid_light.png', scale: 0.1, erase: [[1144, 540, 1292, 768], [740, 540, 884, 768], [944, 540, 1084, 768], [1156, 804, 1268, 1032], [744, 804, 856, 1032], [948, 804, 1056, 1032]] },
-  { src: 'cave0/back.png', scale: 1, quality: NEAR_LOSSLESS },
   { src: 'cave0/corners.png', scale: 0.5, quality: NEAR_LOSSLESS },
   { src: 'cave0/creature.png', scale: 0.45 },
   { src: 'cave0/dry_flowers.png', scale: 0.7 },

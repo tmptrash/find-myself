@@ -8,7 +8,8 @@ import { drawForestMushroom } from './forest-mushrooms.js'
 // Greens hiding the seam where a picture tree's trunk meets its roots: ferns,
 // pictured stones, mushrooms and a row of grass tufts standing on the ground
 // line round the trunk's foot, back to front, with soft contact shadows;
-// baked into one sprite, graded and grained like the forest floor.
+// baked into one sprite, graded and grained like the forest floor (or
+// painted as they are, for the menu's backdrop: paintForestFootPlants).
 //
 const FERN_SHADOW_RX = 0.4
 const FERN_SHADOW_RY = 5
@@ -50,6 +51,23 @@ const MUSHROOM_MAX_SIZE = 26
  * @returns {{sprite: string, dx: number, dy: number}} Sprite and its top-left from the foot
  */
 export function bakeForestFootPlants(k, cfg) {
+  const { canvas, dx, dy } = paintForestFootPlants(cfg)
+  applyForestLayerGradeToCanvas(canvas, {
+    ...FOREST_LAYER_GRADE.material,
+    grainBlockSize: forestFilmGrainBlockPxForTier('gameplay')
+  }, cfg.seed)
+  k.loadSprite(cfg.name, canvas)
+  return { sprite: cfg.name, dx, dy }
+}
+
+/**
+ * Paints the greens round one trunk's foot on a canvas of their own, not
+ * graded (bakeForestFootPlants grades its bake; the menu's backdrop grains
+ * its whole picture at once).
+ * @param {Object} cfg - As bakeForestFootPlants' cfg (no name)
+ * @returns {{canvas: HTMLCanvasElement, dx: number, dy: number}} The canvas and its top-left from the foot
+ */
+export function paintForestFootPlants(cfg) {
   const { below, seed, ferns, tufts, mushrooms = [], spotted = [], stones = [], clear = null } = cfg
   const reach = plantsReach(ferns, tufts)
   const halfW = Math.ceil(Math.max(cfg.halfW, reach.halfW))
@@ -86,12 +104,7 @@ export function bakeForestFootPlants(k, cfg) {
     paintForestContactShadow(ctx, cx + x, baseY, TUFT_SHADOW_RX, TUFT_SHADOW_RY, shadow)
     drawForestPlant(ctx, { x: cx + x, baseY, rng })
   }
-  applyForestLayerGradeToCanvas(canvas, {
-    ...FOREST_LAYER_GRADE.material,
-    grainBlockSize: forestFilmGrainBlockPxForTier('gameplay')
-  }, seed)
-  k.loadSprite(cfg.name, canvas)
-  return { sprite: cfg.name, dx: -halfW, dy: -above }
+  return { canvas, dx: -halfW, dy: -above }
 }
 //
 // Whether a footprint (base x, half width) reaches into a clear span.

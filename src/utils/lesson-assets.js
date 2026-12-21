@@ -144,7 +144,7 @@ export async function enterPreparedScene(k, sceneName, afterGo) {
   switched && onEngineResolutionSwapped()
   switched && await prepareSceneAssets(sceneName, { deferLoaderReveal: true })
   setActiveSceneName(sceneName)
-  sceneName.startsWith(LEVEL_SCENE_PREFIX) && releaseMenuOnLeave(liveK)
+  sceneName.startsWith(LEVEL_SCENE_PREFIX) && releaseMenuOnLeave(liveK, sceneName.startsWith(FOREST_SCENE_PREFIX))
   //
   // The cave's pictures — seconds of loading, decoding and drawing on a slow
   // tablet — move the bar on from the packs' share to LOADER_DONE_BAR_PCT as
@@ -197,12 +197,13 @@ export function goToMenuAfterAssets(k) {
 // A level is about to run: the menu's backdrops go off the GPU (they are
 // baked again under the loader on the way back to the menu) — at the scene
 // change itself (k.go switches at the frame's end), once the scene that may
-// still draw them is gone, and only that once.
+// still draw them is gone, and only that once (the forest's pictures too
+// when the level is not the forest: releaseMenuAssets).
 //
-function releaseMenuOnLeave(k) {
+function releaseMenuOnLeave(k, forestRuns) {
   const ev = k.onSceneLeave(() => {
     ev.cancel()
-    releaseMenuAssets(k)
+    releaseMenuAssets(k, forestRuns)
   })
 }
 //

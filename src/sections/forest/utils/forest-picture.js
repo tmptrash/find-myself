@@ -165,6 +165,18 @@ export function pictureOf(lazy) {
 }
 
 /**
+ * Lets a lazy picture go (a level that never draws it is running): the
+ * canvas its load made is given back at once, and the next pictureOf loads
+ * it anew.
+ * @param {Object} lazy - From lazyPicture
+ */
+export function forgetPicture(lazy) {
+  const load = lazy.load
+  lazy.load = null
+  load?.then(freeLoaded)
+}
+
+/**
  * How much of a sheet pixel to keep (0..1): its own alpha, none for a
  * fringe pixel.
  * @param {Uint8ClampedArray} data - RGBA pixels
@@ -344,6 +356,13 @@ function preparedOf(lazy, img) {
 function freePicture(canvas) {
   canvas.width = 0
   canvas.height = 0
+}
+//
+// A forgotten picture's canvas given back (an image, or what a prepare
+// made of it that is no canvas, is left to the garbage collector).
+//
+function freeLoaded(made) {
+  made?.getContext && freePicture(made)
 }
 //
 // A compact copy drawn back on a canvas of its original's size, at its

@@ -1,6 +1,6 @@
 import { FOREST_PAL, forestRgb, forestFlatSkyRgb } from './forest-palette.js'
 import { groundEarthLayersColor, paintLayeredEarthBand } from './forest-earth-band.js'
-import { forestFloorPainterColors, loadForestFloorHill, paintForestFloorHill } from '../components/forest-floor.js'
+import { forestFloorPainterColors, loadForestFloorHill, paintForestFloorHill, releaseForestFloorHill } from '../components/forest-floor.js'
 import { getCrackZone, paintForestPitStill } from './forest-level-atmosphere.js'
 import { CFG } from '../../../cfg.js'
 import { forestContactShadowRgb, paintForestContactShadow, paintUndergroundDepthVignette } from './forest-atmosphere.js'
@@ -11,17 +11,23 @@ import * as Lake from '../../../components/lake.js'
 import { renderBushStrip } from './forest-bush-strip.js'
 import { forestBuriedElements } from './forest-ground-element.js'
 import { buildUndergroundSpec, renderUndergroundSpec, undergroundStaticEarthTones } from './forest-underground.js'
-import { TREE_SHEET, loadForestPictureTrees, drawForestPictureTrees } from './forest-picture-trees.js'
-import { BUSH_SHEET, loadForestPictureBushes, drawForestPictureBushes } from './forest-picture-bushes.js'
+import { TREE_SHEET, loadForestPictureTrees, drawForestPictureTrees, releaseForestPictureTrees } from './forest-picture-trees.js'
+import { BUSH_SHEET, loadForestPictureBushes, drawForestPictureBushes, releaseForestPictureBushes } from './forest-picture-bushes.js'
 import { loadForestStones, forestGroundStones, forestBareStones, forestBuriedStones, forestGroundStoneScale, bakeForestGroundStone } from './forest-stones.js'
-import { loadForestLeftTreePicture, drawLeftTreeToCanvas, leftTreeBranch } from './forest-left-tree.js'
-import { loadForestShoreTree, drawShoreTreeToCanvas, shoreTreeBranchOnCanvas } from './forest-shore-tree.js'
+import { loadForestLeftTreePicture, drawLeftTreeToCanvas, leftTreeBranch, releaseForestLeftTreePicture } from './forest-left-tree.js'
+import { loadForestShoreTree, drawShoreTreeToCanvas, shoreTreeBranchOnCanvas, releaseForestShoreTree } from './forest-shore-tree.js'
 import { drawGroundRimToCanvas } from '../../../utils/draw-ground-rim.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { drawForestPlant, loadForestPlants } from './forest-plants.js'
 import { drawForestMushroom, loadForestMushrooms } from './forest-mushrooms.js'
 import { FOREST_CFG } from '../cfg.js'
 import * as TunnelPicture from './forest-bug-tunnel-picture.js'
+import * as Stump from './forest-stump.js'
+import * as AppleBugPicture from './forest-apple-bug-picture.js'
+import * as WaterFlowerPicture from './forest-water-flower-picture.js'
+import * as PropellerBudPicture from './forest-propeller-bud-picture.js'
+import { releaseForestClouds } from './forest-clouds.js'
+import { releaseForestBombTrees } from './forest-bomb-tree.js'
 //
 // Menu backdrop for the forest level, composed from the level's own pieces
 // like one still of the level: the bright day sky and three hazy parallax
@@ -75,6 +81,14 @@ const LEVEL_TRAMPS = [
   { x: LEVEL_BRANCH_TRAMP_X, mushroom: TrampMushroom.TRAMP_MUSHROOM.BRANCH },
   { x: LEVEL_RIGHT_TRAMP_X, mushroom: TrampMushroom.TRAMP_MUSHROOM.RIGHT }
 ]
+//
+// The stump right of the branch trampoline, as the level stands it
+// (forest-stump.js): no stone, fern, mushroom or tuft of the ground within
+// LEVEL_STUMP_CLEAR_HALF of it.
+//
+const LEVEL_STUMP_PAST_TRAMP = 115
+const LEVEL_STUMP_X = LEVEL_BRANCH_TRAMP_X + LEVEL_STUMP_PAST_TRAMP
+const LEVEL_STUMP_CLEAR_HALF = 58
 //
 // The big trees are their pictures at the level's size: the left (apple)
 // tree at its own level scale, the right tree at the scale the level fits
@@ -195,7 +209,8 @@ const STONE_CLEAR = [
   { x: LEVEL_LEFT_TREE_X, half: 60 },
   { x: LEVEL_RIGHT_TREE_X, half: 40 },
   { x: LEVEL_BRANCH_TRAMP_X, half: 35 },
-  { x: LEVEL_RIGHT_TRAMP_X, half: 35 }
+  { x: LEVEL_RIGHT_TRAMP_X, half: 35 },
+  { x: LEVEL_STUMP_X, half: LEVEL_STUMP_CLEAR_HALF }
 ]
 //
 // Ground plants (level world X): fern patches over both big trees' feet
@@ -243,6 +258,28 @@ const BURIED_TREE_CLEAR_HALF = 50
  */
 export async function loadForestMenuBackdropArt() {
   await Promise.all([loadForestPictureTrees(), loadForestPictureBushes(), loadForestPlants(), loadForestMushrooms(), loadForestStones(), loadForestLeftTreePicture(), loadForestShoreTree(), loadForestFloorHill(), TrampMushroom.load()])
+}
+
+/**
+ * Gives back the forest's pictures the menu loads (its backdrop's trees,
+ * bushes, hill and tunnel, its live clouds, bomb trees, apple bug, water
+ * flower and propeller bud): sheets drawn back to their originals' size,
+ * kept by their modules for good. Called as a level other than the forest
+ * starts — it never draws them, and on a phone they stood in memory all
+ * through the cave's bakes; the menu and the forest load them again.
+ */
+export function releaseForestArt() {
+  releaseForestPictureTrees()
+  releaseForestPictureBushes()
+  releaseForestLeftTreePicture()
+  releaseForestShoreTree()
+  releaseForestFloorHill()
+  TunnelPicture.release()
+  AppleBugPicture.release()
+  WaterFlowerPicture.release()
+  PropellerBudPicture.release()
+  releaseForestClouds()
+  releaseForestBombTrees()
 }
 
 /**
@@ -314,7 +351,7 @@ export function generateForestMenuBackdrop(cfg) {
 // The front scene from one seeded stream: soil band, the cave and the hill
 // over it, ground stones and the ground rim (open over the lake), the apple
 // tree with its roots over the soil, then the ground plants and mushrooms
-// over its foot.
+// over its foot, the stump by the left mushroom with its greens.
 //
 function paintFrontScene(ctx, width, height, layout, scale) {
   const { groundY, lake } = layout
@@ -330,6 +367,7 @@ function paintFrontScene(ctx, width, height, layout, scale) {
   drawGroundRimToCanvas(ctx, { x1: lake.x2, x2: width, floorY: groundY, rng, colors: rimColors })
   drawLeftTreeToCanvas(ctx, { x: toX(LEVEL_LEFT_TREE_X), y: groundY }, scale)
   drawShoreTreeToCanvas(ctx, { x: toX(LEVEL_RIGHT_TREE_X), y: groundY }, LEVEL_RIGHT_TREE_SCALE * scale)
+  Stump.paintOnCanvas(ctx, { x: toX(LEVEL_STUMP_X), y: groundY }, scale)
   paintGroundPlants(ctx, rng, width, groundY, lake, toX, scale)
 }
 //
@@ -468,19 +506,21 @@ function paintGroundStone(ctx, spot, rng, toX, groundY, scale) {
 function paintGroundPlants(ctx, rng, width, groundY, lake, toX, scale) {
   const shadow = forestContactShadowRgb()
   const onLake = x => x > lake.x1 && x < lake.x2
-  FERN_SPOTS.forEach(wx => {
+  const stumpX = toX(LEVEL_STUMP_X)
+  const byStump = x => Math.abs(x - stumpX) < LEVEL_STUMP_CLEAR_HALF * scale
+  FERN_SPOTS.filter(wx => !byStump(toX(wx))).forEach(wx => {
     const x = toX(wx)
     const size = FERN_SIZE_MIN + rng() * FERN_SIZE_RANGE
     paintForestContactShadow(ctx, x, groundY, size * 0.42, CONTACT_SHADOW_RY, shadow)
     drawForestPlant(ctx, { x, baseY: groundY, size, rng })
   })
   menuTrampSpots(toX, groundY, scale).forEach(t => paintForestContactShadow(ctx, t.x, t.footY, t.width * 0.45, CONTACT_SHADOW_RY, shadow))
-  MUSHROOM_GROUP_SPOTS.forEach(wx => drawForestMushroom(ctx, { x: toX(wx), baseY: groundY, rng }))
-  SPOTTED_MUSHROOM_SPOTS.forEach(wx => drawForestMushroom(ctx, { x: toX(wx), baseY: groundY, rng }))
+  MUSHROOM_GROUP_SPOTS.forEach(wx => byStump(toX(wx)) || drawForestMushroom(ctx, { x: toX(wx), baseY: groundY, rng }))
+  SPOTTED_MUSHROOM_SPOTS.forEach(wx => byStump(toX(wx)) || drawForestMushroom(ctx, { x: toX(wx), baseY: groundY, rng }))
   for (let i = 0; i < TUFT_COUNT; i++) {
     const t = Math.pow(rng(), TUFT_EDGE_BIAS) * 0.5
     const x = (i % 2 === 0 ? t : 1 - t) * width
-    onLake(x) || drawForestPlant(ctx, { x, baseY: groundY, rng })
+    onLake(x) || byStump(x) || drawForestPlant(ctx, { x, baseY: groundY, rng })
   }
 }
 //

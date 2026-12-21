@@ -3,7 +3,7 @@ import { createSeededRandom, nextSeed } from '../../../utils/seeded-random.js'
 import { forestContactShadowRgb, paintForestContactShadow } from '../utils/forest-atmosphere.js'
 import { FOREST_PAL } from '../utils/forest-palette.js'
 import { drawStaticDecorSprite, ensureStaticDecorSprite, isWorldSpanInView, staticBakeHolder } from '../utils/forest-static-bake.js'
-import { lazyPicture, pictureOf } from '../utils/forest-picture.js'
+import { forgetPicture, lazyPicture, pictureOf } from '../utils/forest-picture.js'
 import { drawForestPlant, forestPlantBounds } from '../utils/forest-plants.js'
 import { drawForestMushroom, forestMushroomBounds } from '../utils/forest-mushrooms.js'
 import * as ForestGroundLine from '../utils/forest-ground-line.js'
@@ -82,6 +82,15 @@ let hillImage = null
  */
 export async function loadForestFloorHill() {
   hillImage ??= await pictureOf(hillPicture)
+}
+
+/**
+ * Gives the hill picture back (a level that never draws it is running);
+ * loadForestFloorHill loads it again.
+ */
+export function releaseForestFloorHill() {
+  forgetPicture(hillPicture)
+  hillImage = null
 }
 
 /**

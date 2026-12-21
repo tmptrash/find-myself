@@ -1,6 +1,6 @@
 import { createCanvasAtlasBuilder, shuffledCopy } from '../../../utils/helper.js'
 import { applyForestFilmGrainToCanvas } from './forest-parallax-grain.js'
-import { cutPicture, lazyPicture, pictureOf } from './forest-picture.js'
+import { cutPicture, forgetPicture, lazyPicture, pictureOf } from './forest-picture.js'
 //
 // Clouds of forest level 0, cut from assets/forest/clouds.png: a few of the
 // sheet's clouds drifting slowly left to right along the top of the whole
@@ -42,7 +42,7 @@ const CLOUD_SPEED = 4
 const CLOUD_SPEED_JITTER = 0.4
 const CLOUD_BAND_H = 150
 const VIEW_PAD = 20
-const picture = lazyPicture(URL, cutSpeckle)
+const picture = lazyPicture(URL, cutSpeckle, true)
 const bakedByK = new WeakMap()
 let sheet = null
 
@@ -52,6 +52,15 @@ let sheet = null
  */
 export async function loadForestClouds() {
   sheet ??= await pictureOf(picture)
+}
+
+/**
+ * Gives the cloud sheet back (a level that never draws it is running);
+ * loadForestClouds loads it again.
+ */
+export function releaseForestClouds() {
+  forgetPicture(picture)
+  sheet = null
 }
 
 /**

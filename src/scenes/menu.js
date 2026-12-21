@@ -12,7 +12,7 @@ import { bindPointerActivate } from '../utils/pointer-activate.js'
 import * as NoMouse from '../utils/no-mouse.js'
 import { unloadSprite } from '../utils/sprite-unload.js'
 import { registerEngineTeardown, unregisterEngineTeardown } from '../utils/engine-teardown.js'
-import { generateForestMenuBackdrop, forestMenuLayout, loadForestMenuBackdropArt } from '../sections/forest/utils/forest-menu-bg.js'
+import { generateForestMenuBackdrop, forestMenuLayout, loadForestMenuBackdropArt, releaseForestArt } from '../sections/forest/utils/forest-menu-bg.js'
 import * as Clouds from '../sections/forest/utils/forest-clouds.js'
 import * as ChainBuoy from '../sections/forest/utils/forest-chain-buoy.js'
 import { forestEyeBerryColors } from '../sections/forest/utils/forest-eye-berry.js'
@@ -535,16 +535,21 @@ export function loadMenuArt(k) {
  * draws them, yet their textures stayed on the GPU and their canvases in
  * memory all through it). The menu is no longer prewarmed after this:
  * going back to it paints and loads them again under the loader
- * (goToMenuAfterAssets).
+ * (goToMenuAfterAssets). Unless the forest runs, the forest's pictures
+ * the menu loaded go too (releaseForestArt).
  * @param {Object} k - Kaplay inst
+ * @param {boolean} forestRuns - The level started is the forest (it draws those pictures)
  */
-export function releaseMenuAssets(k) {
+export function releaseMenuAssets(k, forestRuns) {
   menuForestPiecesByK.get(k)?.forEach(piece => unloadSprite(k, piece.sprite))
   menuForestPiecesByK.delete(k)
   menuForestBackdropCache.forEach(layers => layers.forEach(layer => freeCanvas(layer.canvas)))
   menuForestBackdropCache.clear()
   CaveMenuBg.release(k)
   menuPrewarmedSize.delete(k)
+  if (forestRuns) return
+  releaseForestArt()
+  menuArtLoads.delete(k)
 }
 
 /**

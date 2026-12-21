@@ -1,7 +1,7 @@
 import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
 import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
 import { bakeForestFootPlants } from './forest-foot-plants.js'
-import { clearPictureRect, lazyPicture, pictureOf } from './forest-picture.js'
+import { clearPictureRect, forgetPicture, lazyPicture, pictureOf } from './forest-picture.js'
 import { FOREST_PAL, forestRgb } from './forest-palette.js'
 
 //
@@ -101,6 +101,15 @@ let picture = null
  */
 export async function loadForestLeftTreePicture() {
   picture ??= await pictureOf(image)
+}
+
+/**
+ * Gives the tree picture back (a level that never draws it is running);
+ * loadForestLeftTreePicture loads it again.
+ */
+export function releaseForestLeftTreePicture() {
+  forgetPicture(image)
+  picture = null
 }
 
 /**

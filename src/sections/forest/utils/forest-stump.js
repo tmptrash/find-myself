@@ -1,6 +1,7 @@
 import { CFG } from '../../../cfg.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
-import { bakeForestFootPlants } from './forest-foot-plants.js'
+import { bakeForestFootPlants, paintForestFootPlants } from './forest-foot-plants.js'
+import { freeCanvas } from '../../../utils/bake-cache.js'
 import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
 import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
 import * as ShoreTree from './forest-shore-tree.js'
@@ -49,6 +50,16 @@ const PLANTS_FERNS = [{ x: -58, size: 22 }, { x: 60, size: 26 }]
 const PLANTS_TUFTS = { from: -62, to: 62, step: 31 }
 const PLANTS_MUSHROOMS = [-64]
 const PLANTS_SPOTTED = []
+const PLANTS = {
+  halfW: PLANTS_HALF_W,
+  above: PLANTS_ABOVE,
+  below: PLANTS_BELOW,
+  seed: GRAIN_SEED,
+  ferns: PLANTS_FERNS,
+  tufts: PLANTS_TUFTS,
+  mushrooms: PLANTS_MUSHROOMS,
+  spotted: PLANTS_SPOTTED
+}
 const bakedByK = new WeakMap()
 
 /**
@@ -69,12 +80,54 @@ export function create(cfg) {
   k.add([k.sprite(look.plants.sprite), k.pos(Math.round(x + look.plants.dx), floorY + look.plants.dy), k.z(z + PLANTS_DZ)])
   return { x1: Math.round(x + look.cutX1), x2: Math.round(x + look.cutX2), y: floorY - STUMP_H }
 }
+
+/**
+ * Paints the stump and its greens onto a canvas, its trunk's foot at a
+ * point, at the level's size times a scale (the menu's backdrop: not
+ * graded, the backdrop grains its whole picture at once). Needs
+ * ShoreTree.loadForestShoreTree() resolved; nothing is painted before.
+ * @param {CanvasRenderingContext2D} ctx - Canvas context
+ * @param {{x: number, y: number}} foot - Trunk's foot on the ground line
+ * @param {number} scale - Size over the level's
+ */
+export function paintOnCanvas(ctx, foot, scale) {
+  const body = paintBody()
+  if (!body) return
+  const plants = paintForestFootPlants(PLANTS)
+  ctx.drawImage(body.canvas, foot.x + body.dx * scale, foot.y + body.dy * scale, body.canvas.width * scale, body.canvas.height * scale)
+  ctx.drawImage(plants.canvas, foot.x + plants.dx * scale, foot.y + plants.dy * scale, plants.canvas.width * scale, plants.canvas.height * scale)
+  freeCanvas(body.canvas)
+  freeCanvas(plants.canvas)
+}
 //
 // The stump and its greens as sprites, with their places from its foot.
 //
 function bake(k) {
   const cached = bakedByK.get(k)
   if (cached) return cached
+  const body = paintBody()
+  if (!body) return null
+  applyForestLayerGradeToCanvas(body.canvas, {
+    ...FOREST_LAYER_GRADE.material,
+    grainBlockSize: forestFilmGrainBlockPxForTier('gameplay')
+  }, GRAIN_SEED)
+  k.loadSprite(SPRITE_NAME, body.canvas)
+  const plants = bakeForestFootPlants(k, { ...PLANTS, name: `${SPRITE_NAME}-plants` })
+  const out = {
+    stump: { sprite: SPRITE_NAME, dx: body.dx, dy: body.dy },
+    plants,
+    cutX1: body.cutX1,
+    cutX2: body.cutX2
+  }
+  bakedByK.set(k, out)
+  return out
+}
+//
+// The stump on a canvas of its own, its sawn cut painted, not graded: its
+// top-left and the cut's ends from its foot (null before the shore tree's
+// picture is loaded).
+//
+function paintBody() {
   const trunk = ShoreTree.cutTrunkFoot(TRUNK_H)
   if (!trunk) return null
   const bodyH = STUMP_H + trunk.sunk
@@ -83,33 +136,11 @@ function bake(k) {
   canvas.height = bodyH + PAD_TOP
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   ctx.drawImage(trunk.canvas, 0, trunk.canvas.height - bodyH, trunk.canvas.width, bodyH, 0, PAD_TOP, trunk.canvas.width, bodyH)
+  freeCanvas(trunk.canvas)
   const ends = endsOfRow(ctx, PAD_TOP + 1, canvas.width)
   const cut = { x: (ends.x1 + ends.x2) / 2, y: PAD_TOP, rx: (ends.x2 - ends.x1) / 2 }
   paintCut(ctx, cut)
-  applyForestLayerGradeToCanvas(canvas, {
-    ...FOREST_LAYER_GRADE.material,
-    grainBlockSize: forestFilmGrainBlockPxForTier('gameplay')
-  }, GRAIN_SEED)
-  k.loadSprite(SPRITE_NAME, canvas)
-  const plants = bakeForestFootPlants(k, {
-    name: `${SPRITE_NAME}-plants`,
-    halfW: PLANTS_HALF_W,
-    above: PLANTS_ABOVE,
-    below: PLANTS_BELOW,
-    seed: GRAIN_SEED,
-    ferns: PLANTS_FERNS,
-    tufts: PLANTS_TUFTS,
-    mushrooms: PLANTS_MUSHROOMS,
-    spotted: PLANTS_SPOTTED
-  })
-  const out = {
-    stump: { sprite: SPRITE_NAME, dx: -trunk.footX, dy: trunk.sunk - bodyH - PAD_TOP },
-    plants,
-    cutX1: ends.x1 - trunk.footX,
-    cutX2: ends.x2 - trunk.footX
-  }
-  bakedByK.set(k, out)
-  return out
+  return { canvas, dx: -trunk.footX, dy: trunk.sunk - bodyH - PAD_TOP, cutX1: ends.x1 - trunk.footX, cutX2: ends.x2 - trunk.footX }
 }
 //
 // The trunk's left and right ends along a row of the canvas.

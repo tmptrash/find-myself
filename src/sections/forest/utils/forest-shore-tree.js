@@ -1,6 +1,6 @@
 import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
 import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
-import { clearPictureRect, cutPicture, lazyPicture, pictureOf } from './forest-picture.js'
+import { clearPictureRect, cutPicture, forgetPicture, lazyPicture, pictureOf } from './forest-picture.js'
 import { isWorldSpanInView } from './forest-static-bake.js'
 import { bakeForestFootPlants } from './forest-foot-plants.js'
 import { STONE_KIND, forestGroundStones } from './forest-stones.js'
@@ -114,6 +114,15 @@ export function buildForestShoreTreeLayout(buoySpots, floorY) {
  */
 export async function loadForestShoreTree() {
   sheet ??= await pictureOf(picture)
+}
+
+/**
+ * Gives the tree picture back (a level that never draws it is running);
+ * loadForestShoreTree loads it again.
+ */
+export function releaseForestShoreTree() {
+  forgetPicture(picture)
+  sheet = null
 }
 
 /**

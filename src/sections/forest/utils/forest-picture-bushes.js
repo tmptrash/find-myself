@@ -1,5 +1,5 @@
 import { shuffledCopy } from '../../../utils/helper.js'
-import { lazyPicture, pictureOf, wipePictureFringe } from './forest-picture.js'
+import { forgetPicture, lazyPicture, pictureOf, wipePictureFringe } from './forest-picture.js'
 //
 // Bushes of the parallax rows, cut from pictures (their stray backdrop
 // fringe wiped): the near row from assets/forest/bushes.png, the middle row
@@ -53,7 +53,7 @@ const MIRROR_SHARE = 0.5
 const STEP_MIN = 0.5
 const STEP_RANGE = 0.3
 const SINK_SHARE = 0.08
-const pictures = Object.fromEntries(Object.entries(SHEETS).map(([id, sheet]) => [id, lazyPicture(sheet.url, wipePictureFringe)]))
+const pictures = Object.fromEntries(Object.entries(SHEETS).map(([id, sheet]) => [id, lazyPicture(sheet.url, wipePictureFringe, true)]))
 const ready = {}
 
 /**
@@ -62,6 +62,17 @@ const ready = {}
  */
 export async function loadForestPictureBushes() {
   await Promise.all(Object.entries(pictures).map(async ([id, picture]) => { ready[id] ??= await pictureOf(picture) }))
+}
+
+/**
+ * Gives every bush sheet back (a level that never draws them is running);
+ * loadForestPictureBushes loads them again.
+ */
+export function releaseForestPictureBushes() {
+  Object.entries(pictures).forEach(([id, picture]) => {
+    forgetPicture(picture)
+    delete ready[id]
+  })
 }
 
 /**

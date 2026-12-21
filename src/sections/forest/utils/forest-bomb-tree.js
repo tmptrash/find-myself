@@ -1,6 +1,6 @@
 import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
 import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
-import { cutPicture, lazyPicture, pictureOf, wipePictureFringe } from './forest-picture.js'
+import { cutPicture, forgetPicture, lazyPicture, pictureOf, wipePictureFringe } from './forest-picture.js'
 import { bakeForestFootPlants } from './forest-foot-plants.js'
 import { STONE_KIND, forestGroundStones } from './forest-stones.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
@@ -83,7 +83,7 @@ const STONE_W = 24
 const bakedByK = new WeakMap()
 const plantsByK = new WeakMap()
 let sheet = null
-const picture = lazyPicture(URL, wipePictureFringe)
+const picture = lazyPicture(URL, wipePictureFringe, true)
 
 /**
  * Waits for the bomb tree sheet (once per page).
@@ -91,6 +91,15 @@ const picture = lazyPicture(URL, wipePictureFringe)
  */
 export async function loadForestBombTrees() {
   sheet ??= await pictureOf(picture)
+}
+
+/**
+ * Gives the sheet back (a level that never draws it is running);
+ * loadForestBombTrees loads it again.
+ */
+export function releaseForestBombTrees() {
+  forgetPicture(picture)
+  sheet = null
 }
 
 /**

@@ -1,4 +1,5 @@
 import { getRGB } from '../../../utils/helper.js'
+import { freeCanvas } from '../../../utils/bake-cache.js'
 import * as PolyBatch from '../../../utils/poly-batch.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
@@ -987,8 +988,10 @@ function bake(k) {
   parts.forEach(part => part.pixels.forEach(i => (bodyImage.data[i * 4 + 3] = 0)))
   cut.getContext('2d').putImageData(bodyImage, 0, 0)
   body.getContext('2d').drawImage(cut, 0, BODY_TOP, w, h - BODY_TOP, 0, 0, body.width, body.height)
+  freeCanvas(cut)
   applyForestFilmGrainToCanvas(body, GRAIN_SEED)
   k.loadSprite(SPRITE_BODY, body, { singular: true, filter: 'linear' })
+  freeCanvas(body)
   const scale = SLUG_H / h
   const rows = Array.from({ length: ROWS + 1 }, (_, r) => BODY_TOP + (h - BODY_TOP) * (r / ROWS) ** (1 / ROW_BIAS))
   const uv = []
@@ -1124,10 +1127,19 @@ function bakeStalk(k, src, image, part, i, f, scale) {
   eyeOut.width = eyeSize
   eyeOut.height = eyeSize
   eyeOut.getContext('2d').drawImage(eyeCanvas, eye.x - r - EYE_PAD, eye.y - r - EYE_PAD, (r + EYE_PAD) * 2, (r + EYE_PAD) * 2, 0, 0, eyeSize, eyeSize)
+  //
+  // The whole-picture-sized pieces (and the baked stem and eye, once on
+  // the GPU) given back at once: a slug's bake held six such canvases.
+  //
+  freeCanvas(eyeCanvas)
+  freeCanvas(stemCanvas)
   applyForestFilmGrainToCanvas(stem, GRAIN_SEED + 1 + i * 2)
   applyForestFilmGrainToCanvas(eyeOut, GRAIN_SEED + 2 + i * 2)
   k.loadSprite(SPRITE_STEM + i, stem, { singular: true, filter: 'linear' })
   k.loadSprite(SPRITE_EYE + i, eyeOut, { singular: true, filter: 'linear' })
+  const stemW = stem.width
+  freeCanvas(stem)
+  freeCanvas(eyeOut)
   const upper = (len + STEM_PAD) / (len + STEM_PAD + STEM_ROOT)
   return {
     stem: SPRITE_STEM + i,
@@ -1139,7 +1151,7 @@ function bakeStalk(k, src, image, part, i, f, scale) {
     root: STEM_ROOT * scale,
     upper: k.quad(0, 0, 1, upper),
     lower: k.quad(0, upper, 1, 1 - upper),
-    stemW: stem.width / f * scale,
+    stemW: stemW / f * scale,
     eyeW: eyeSize / f * scale
   }
 }

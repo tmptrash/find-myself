@@ -163,7 +163,11 @@ export const JUMP_EYE_SPOTS = JUMP.map(box => [{
   y: FEET_Y - (JUMP_GROUND_Y - box.eyeY) * PICTURE_SCALE,
   r: EYE_OUTER_R * PICTURE_SCALE
 }])
-const sheet = lazyPicture(URL)
+//
+// The sheet is kept only as keyed (keyOutBackground): the picture drawn
+// back to its original's size is given back once its paper is keyed out.
+//
+const sheet = lazyPicture(URL, keyOutBackground, true)
 const FULL_TURN = Math.PI * 2
 let picture = null
 let white = null
@@ -174,9 +178,9 @@ let white = null
  */
 export async function load() {
   if (picture) return
-  const img = await pictureOf(sheet)
-  if (!img) throw new Error('Could not load the hero sheet')
-  picture ??= keyOutBackground(img)
+  const keyed = await pictureOf(sheet)
+  if (!keyed) throw new Error('Could not load the hero sheet')
+  picture ??= keyed
 }
 
 /**

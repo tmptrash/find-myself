@@ -1,5 +1,5 @@
 import { shuffledCopy } from '../../../utils/helper.js'
-import { lazyPicture, pictureOf } from './forest-picture.js'
+import { forgetPicture, lazyPicture, pictureOf } from './forest-picture.js'
 //
 // Trees of forest level 0's parallax rows, cut from pictures: the far row
 // from assets/forest/trees_far.png, the middle and near rows from
@@ -99,6 +99,17 @@ const ready = {}
  */
 export async function loadForestPictureTrees() {
   await Promise.all(Object.entries(pictures).map(async ([id, picture]) => { ready[id] ??= await pictureOf(picture) }))
+}
+
+/**
+ * Lets every tree picture go (a level that never draws them is running);
+ * loadForestPictureTrees loads them again.
+ */
+export function releaseForestPictureTrees() {
+  Object.entries(pictures).forEach(([id, picture]) => {
+    forgetPicture(picture)
+    delete ready[id]
+  })
 }
 
 /**

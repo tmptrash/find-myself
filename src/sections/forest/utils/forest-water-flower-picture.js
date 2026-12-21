@@ -1,4 +1,4 @@
-import { lazyPicture, pictureOf, wipePictureFringe, cutPicture } from './forest-picture.js'
+import { forgetPicture, lazyPicture, pictureOf, wipePictureFringe, cutPicture } from './forest-picture.js'
 import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
 import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
 import { hash01 } from './forest-organic-motion.js'
@@ -79,6 +79,14 @@ export async function load(k, height) {
   const out = { ...place, sprite: SPRITE, anchor: footAnchor(place, canvas), spot }
   bakedByK.set(k, out)
   return out
+}
+
+/**
+ * Gives the picture back (a level that never draws it is running): what is
+ * baked of it stays; load takes it anew for a k it has not baked for.
+ */
+export function release() {
+  forgetPicture(image)
 }
 
 /**

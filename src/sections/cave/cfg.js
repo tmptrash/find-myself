@@ -55,27 +55,27 @@ export const CAVE_CFG = {
   // Back of the cave (cave-backdrop.js): `source` says what it is made of —
   // the painted back.png, or layers of the platforms' soil stepping back
   // into each opening, each darker than the one before it, in the cave's
-  // teal (`cool`, `tint` are for those).
+  // teal (`tones`, one a layer).
   //
   backdrop: {
     source: 'layers',           // What it is made of: 'picture' (back.png alone, mirrored) or 'layers' (the platforms' soil in teal layers)
-    pictureDark: 0.5,           // How far back.png is darkened toward `cool` (0: as painted … 1: all of it)
-    cool: '#031418',            // What the back wall's soil is pulled toward, more the deeper its layer: a very dark teal
-    tint: '#1b8791'             // The colour its soil takes (over its own light and shade): the layers are teal, not brown
+    pictureDark: 0.5,           // How far back.png is darkened toward the deepest tone (0: as painted … 1: all of it)
+    tones: ['#103940', '#06282E', '#031C21', '#02151A']   // The layers' tones, nearest first; every layer past them takes the last (the cave's palette, and #02151A: a step below its darkest)
   },
   //
   // The decorative plants' underground colours (cave-plant-tone.js): each
   // piece takes a tone's hue (`color`) over its own light and shade, then
   // is pulled down by `dim` (a multiply) — a tone picked as often as its
-  // weight: a dull olive, a dusty lilac, a muted peach beige; none of the
+  // weight: an olive, a khaki, a dusty lilac, a muted rose brown; none of the
   // forest's green. The hanging roots have their own (weight 0: never
   // picked), so they do not shine out of the dark.
   //
   plantTones: {
-    olive: { weight: 0.52, color: '#8a8a5a', dim: '#dcd8c8' },
-    lilac: { weight: 0.26, color: '#887081', dim: '#cbc2cb' },
-    peach: { weight: 0.22, color: '#a27c68', dim: '#d0c6bf' },
-    root: { weight: 0, color: '#86685c', dim: '#a89c9a' }
+    olive: { weight: 0.3, color: '#555B36', dim: '#dcd8c8' },
+    khaki: { weight: 0.22, color: '#81764A', dim: '#f6eed2' },
+    lilac: { weight: 0.26, color: '#695461', dim: '#d0c4d0' },
+    peach: { weight: 0.22, color: '#78605B', dim: '#f4e0d8' },
+    root: { weight: 0, color: '#795039', dim: '#a89c9a' }
   },
   //
   // Stones in front of the hero (cave-front.js): pulled toward the
@@ -107,7 +107,7 @@ export const CAVE_CFG = {
       clodDark: '#2e1a14',      // Its shadow cast under it (and a pebble's shade)
       pit: '#25150f',           // A small pit's hollow (and a dark grain)
       pitLip: '#9a6a54',        // The lit lip under it
-      rim: '#c08b6c',           // The top's lit edge
+      rim: '#AFB964',           // The top's lit edge: with the ground's light taken off it pulls the top toward #555B36
       under: '#0a0708',         // The shade under a ledge on the far wall
       clear: '#00000000'        // A soft shape's rim: nothing
     },
@@ -124,9 +124,9 @@ export const CAVE_CFG = {
     // `wave` px; a layer's own warmth or coolness, at most `tone` of a tint.
     //
     crust: {
-      mottleDark: '#1f1814',                                 // Darker earth in the mass
-      mottleLight: '#46362a',                                // … and lighter
-      stones: ['#4c3d30', '#5c4c3b', '#2a211b', '#423d32', '#382a22'],   // Stones in groups: some stand out, some hardly
+      mottleDark: '#201815',                                 // Darker earth in the mass
+      mottleLight: '#493A30',                                // … and lighter
+      stones: ['#493A30', '#69584A', '#201815', '#493A30', '#322722'],   // Stones in groups: some stand out, some hardly
       stoneShade: '#16110e'                                  // The shade along a stone's lower edge
     },
     strata: {
@@ -180,10 +180,13 @@ export const CAVE_CFG = {
     // (the soil's buried stones, the clusters on the floors, the topsoil's
     // pebbles) is `depth.gain` times as dense at world Y `depth.to` and under
     // it as it is over `depth.from` (eased smoothly between), see
-    // Strata.depthDensity.
+    // Strata.depthDensity. In the soil the deeper ones are bigger too: down
+    // there a size is drawn as if from the first 1 - `depth.bigger` of the
+    // shares, and its clean stretches and clay layers fill up (`depth.fill`
+    // of what a spot lacks to being all rock is made up).
     //
     stones: {
-      depth: { from: 500, to: 2800, gain: 4.5 },
+      depth: { from: 500, to: 2800, gain: 4.5, bigger: 0.6, fill: 0.6 },
       density: 10,
       cluster: 240,
       clusterLo: 0.38,
@@ -931,7 +934,7 @@ export const CAVE_CFG = {
       bloodDark: '#520a0d',     // The same toward a drop's rim, and dried on the soil; the torn edge of a bitten newt
       flesh: '#b8323c',         // A bitten newt's raw flesh, in the middle of its torn end
       newtMouth: '#3a1418',     // Inside a newt's open mouth: dark red-brown
-      newtStripe: '#ff2a3c',    // A hungry newt's glowing back stripe (the climber's hunting red)
+      newtStripe: '#D93976',    // A hungry newt's glowing back stripe (the climber's hunting red)
       newtStripeCore: '#ff9aa2', // Its bright core
       ray: '#ff2a2a'            // The surface the walkers' rays land on (showGround)
     }
@@ -969,7 +972,7 @@ export const CAVE_CFG = {
   //
   creature: {
     contour: '#1f1517',         // Red-black contour round every part
-    stem: '#93404a',            // Stalk body, a fleshy rose-red
+    stem: '#B52F3E',            // Stalk body, a fleshy red
     stemLight: '#c0666a',       // Lit edge of the stalk
     stalkVein: '#d6a35c',       // The ochre vein running up the stalk
     thorn: '#ece5d4',           // Thorn body (and the bulb's spikes): bone white, out only when it attacks
@@ -986,7 +989,7 @@ export const CAVE_CFG = {
     footLeafShade: '#3c3920',   // Their shaded underside, a dark olive brown
     footLeafLight: '#ad9f63',   // The pale rim along their upper edge
     footLeafRib: '#8c8048',     // Their midrib
-    bulb: '#9a3f48',            // The fleshy bulb the level's eye sits in, and its lids
+    bulb: '#B52F3E',            // The fleshy bulb the level's eye sits in, and its lids
     bulbLight: '#bd5f63',       // Its lit top
     lidRim: '#d07c70',          // Its lids' thick rims
     rootContour: '#2a1914',     // Its roots in the soil: their darker rim, a deep dull brown
@@ -1003,10 +1006,10 @@ export const CAVE_CFG = {
   // system reads on the soil, and `soil` — what the lesser ones pale toward.
   //
   soilRoot: {
-    rootContour: '#22130e',
-    root: '#6b4130',
-    rootLight: '#926048',
-    soil: '#2e221c'
+    rootContour: '#201815',
+    root: '#795039',
+    rootLight: '#A1714C',
+    soil: '#322722'
   },
   //
   // The depths' stalk-eye over the pit, red as the pool by it

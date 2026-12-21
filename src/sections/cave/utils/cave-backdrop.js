@@ -18,11 +18,11 @@ import { lookOf } from './cave-view.js'
 // the stones of ground_stones.png laid in it — in layers stepping back
 // into every opening: the soil within BANDS[0].reach px of a platform's
 // face (its ceiling, its floor, its walls) is the nearest layer, the
-// brightest; each next one, further out, darker and pulled more toward the
-// cave's cool teal (the soil's own light and shade kept, its colour turned
-// teal: COLORS.tint); the middle of each opening, past them all, the deepest
-// and darkest (DEEP) — so the hero and the animals stand against the
-// dark. Under the platforms' soil the nearest layer fades back to INNER
+// brightest; each next one, further out, darker: each in a tone of its own
+// (COLORS.tones, nearest first), the soil's own light and shade kept on it,
+// less the deeper it lies; the middle of each opening, past them all, the
+// deepest and darkest (DEEP) — so the hero and the animals stand against the
+// dark. Under the platforms' soil the nearest layer goes flatter, to INNER,
 // over INNER_FADE px (shown there only as the layer goes by). Only the big
 // soil steps so (a lump under ISLAND_MAX world px², a floating stone, is
 // drawn round by nothing). Each layer's edge wanders (its reach WOBBLE of
@@ -53,18 +53,18 @@ const NOISE_SEED = 9101
 const STONE_SEED = 9102
 //
 // The layers, nearest first: how far from the soil each reaches (world
-// px), how bright its soil is (share of the platforms') and how far it is
-// pulled toward the cool colour — each further one darker; DEEP: past them
-// all; INNER: deep under the soil.
+// px) and how much of its soil's light and shade its tone takes away
+// (`flat`) — more of it each further one; DEEP: past them all; INNER: deep
+// under the soil. A layer past the last of COLORS.tones takes the last.
 //
 const BANDS = [
-  { reach: 30, level: 0.3, cool: 0.16 },
-  { reach: 74, level: 0.2, cool: 0.27 },
-  { reach: 134, level: 0.13, cool: 0.39 },
-  { reach: 214, level: 0.08, cool: 0.5 }
+  { reach: 30, flat: 0.16 },
+  { reach: 74, flat: 0.27 },
+  { reach: 134, flat: 0.39 },
+  { reach: 214, flat: 0.5 }
 ]
-const DEEP = { level: 0.04, cool: 0.6 }
-const INNER = { level: 0.3, cool: 0.36 }
+const DEEP = { flat: 0.6 }
+const INNER = { flat: 0.36 }
 const INNER_FADE = 50
 const ISLAND_MAX = 40000
 //
@@ -188,8 +188,8 @@ export function onDraw(inst, view) {
 
 /**
  * Paints the back wall over a world rect into a 2D canvas (the forest's
- * peek, the menu's pictures): the picture's part there, still, the cool
- * colour past the world's edges.
+ * peek, the menu's pictures): the picture's part there, still, the deepest
+ * tone past the world's edges.
  * @param {CanvasRenderingContext2D} ctx - World-translated context
  * @param {{x1: number, y1: number, x2: number, y2: number}} rect - World rect
  */
@@ -200,7 +200,7 @@ export function paintBackdrop(ctx, rect) {
   const x2 = Math.min(Layout.WORLD_W, rect.x2)
   const y2 = Math.min(Layout.WORLD_H, rect.y2)
   ctx.save()
-  ctx.fillStyle = COLORS.cool
+  ctx.fillStyle = deepestTone()
   ctx.fillRect(rect.x1, rect.y1, rect.x2 - rect.x1, rect.y2 - rect.y1)
   ctx.imageSmoothingEnabled = true
   ctx.imageSmoothingQuality = 'high'
@@ -318,7 +318,7 @@ function* paintBackPicture() {
     }
   }
   ctx.globalAlpha = COLORS.pictureDark
-  ctx.fillStyle = COLORS.cool
+  ctx.fillStyle = deepestTone()
   ctx.fillRect(0, 0, w, h)
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
   return canvas
@@ -493,49 +493,54 @@ function noiseAt(noise, x, y) {
   return (g[i] * (1 - u) + g[i + 1] * u) * (1 - v) + (g[i + noise.gw] * (1 - u) + g[i + noise.gw + 1] * u) * v
 }
 //
-// Every pixel graded by its layer (see the header): the soil darkened to
-// its layer's brightness (its edges smooth, lit or shadowed) and pulled
-// toward the cool colour. In the soil: the nearest layer's, fading back
-// to INNER deeper in. Its depth kept (`depth`, see DEPTH_SCALE): how
-// many layers' edges it lies past, eased as they are.
+// Every pixel graded by its layer (see the header): its layer's tone (the
+// edges between them smooth, lit or shadowed) with the soil's light and
+// shade on it. In the soil: the nearest layer's, flatter to INNER deeper
+// in. Its depth kept (`depth`, see DEPTH_SCALE): how many layers' edges
+// it lies past, eased as they are.
 //
 function grade(px, depth, out, into, noises, w, h) {
-  const cool = parseHex(COLORS.cool)
-  const tint = parseHex(COLORS.tint)
+  const layers = [...BANDS, DEEP].map((layer, i) => ({ ...layer, rgb: parseHex(COLORS.tones[i] ?? deepestTone()) }))
+  const near = layers[0]
+  const last = layers[layers.length - 1]
   const mean = Atlas.soilColor()
   const meanLight = mean.r * LUMA.r + mean.g * LUMA.g + mean.b * LUMA.b
-  const steps = BANDS.map((band, i) => ({ reach: band.reach, level: band.level - (BANDS[i + 1] ?? DEEP).level, cool: band.cool - (BANDS[i + 1] ?? DEEP).cool }))
+  const steps = BANDS.map((band, i) => ({ reach: band.reach, flat: band.flat - layers[i + 1].flat, rgb: layers[i].rgb.map((v, c) => v - layers[i + 1].rgb[c]) }))
+  const tone = [0, 0, 0]
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const p = y * w + x
       const d = out[p] * BAKE_DOWN
       const deep = Math.min(1, into[p] * BAKE_DOWN / INNER_FADE)
-      let level = BANDS[0].level + (INNER.level - BANDS[0].level) * deep
-      let chill = BANDS[0].cool + (INNER.cool - BANDS[0].cool) * deep
+      let flat = near.flat + (INNER.flat - near.flat) * deep
+      let gain = 1
+      for (let c = 0; c < RGB; c++) tone[c] = d > 0 ? last.rgb[c] : near.rgb[c]
       if (d > 0) {
         const up = upward(out, p, x, y, w, h)
         let lip = 0
         let shadow = 0
         let past = steps.length
-        level = DEEP.level
-        chill = DEEP.cool
+        flat = DEEP.flat
         for (let i = 0; i < steps.length; i++) {
           const e = steps[i].reach * (1 + WOBBLE * noiseAt(noises[i], x, y)) - d
           const t = Math.max(0, Math.min(1, e / AA + HALF))
-          level += t * steps[i].level
-          chill += t * steps[i].cool
+          for (let c = 0; c < RGB; c++) tone[c] += t * steps[i].rgb[c]
+          flat += t * steps[i].flat
           past -= t
           e >= 0 && e < LIP_W && (lip = Math.max(lip, 1 - e / LIP_W))
           e < 0 && e > -SHADOW_W && (shadow = Math.max(shadow, 1 + e / SHADOW_W))
         }
-        level *= (1 + LIP_GAIN * lip * up) * (1 - SHADOW_DARK * shadow * (1 - HALF * up))
+        gain = (1 + LIP_GAIN * lip * up) * (1 - SHADOW_DARK * shadow * (1 - HALF * up))
         depth[p] = Math.round(past * DEPTH_SCALE)
       }
       const q = p * RGBA
       const light = (px[q] * LUMA.r + px[q + 1] * LUMA.g + px[q + 2] * LUMA.b) / meanLight
-      for (let c = 0; c < RGB; c++) px[q + c] = tint[c] * light * level * (1 - chill) + cool[c] * chill
+      for (let c = 0; c < RGB; c++) px[q + c] = tone[c] * gain * (flat + light * (1 - flat))
     }
   }
+}
+function deepestTone() {
+  return COLORS.tones[COLORS.tones.length - 1]
 }
 //
 // How much a pixel's way out from the soil points up (0 … 1): a layer's

@@ -154,10 +154,10 @@ export const CFG = {
     groundDarkening: 0.57,
     //
     // What the darkened ground goes over to (toward this, by
-    // groundDarkening): a very dark brown-grey rather than black, so the soil
-    // stays a readable brown with little red in it.
+    // groundDarkening): a near-black with no red in it, which takes the
+    // painted soil's red down — the cave's soil comes out #322722 on average.
     //
-    groundShade: '#181411',
+    groundShade: '#111413',
     //
     // Forest section world — wider than the viewport; the camera shows the
     // part of the fixed playfield round the hero (see forest-camera.js).

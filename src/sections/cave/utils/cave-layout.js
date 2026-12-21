@@ -188,9 +188,10 @@ const HALL_UNDERSIDE = grownKnots([[0, 1314], [70, 1326], [150, 1318], [215, 135
 //
 // The tongue (world Y's): its top climbs from the bank's end up to a long
 // level run out to its tip (TONGUE_TIP_X), never steeper than the hero
-// walks; its underside rises from the lake slab's in a sweep up into the
-// notch over the prong, then runs out under the top to the tip, a thick
-// slab all the way. The prong (PRONG) runs out of the tongue's mass at the
+// walks; its underside rises from the lake slab's in a sweep up to the
+// prong, over it as a steep wall (the hero jumps up along it:
+// PRONG_WALL), then runs out under the top to the tip, a thick slab all
+// the way. The prong (PRONG) runs out of the tongue's mass at the
 // bottom of that sweep, its left end deep in that mass (`faceTo`: no face
 // shows there; the tongue's underside comes down past the prong's own
 // there, so it grows out of it as thick as it is), halfway down to the
@@ -212,7 +213,7 @@ const HALL_UNDERSIDE = grownKnots([[0, 1314], [70, 1326], [150, 1318], [215, 135
 //
 const TONGUE_TIP_X = 3780
 const TONGUE_TOP = [[2330, 772], [2470, 724], [2620, 650], [2760, 590], [2900, 552], [3100, 536], [3350, 534], [3600, 540], [TONGUE_TIP_X, 548]]
-const TONGUE_UNDER = [[2260, 1560], [2360, 1520], [2460, 1400], [2560, 1240], [2650, 1100], [2720, 1000], [2770, 966], [2805, 900], [2840, 800], [2890, 735], [2960, 690], [3150, 652], [3450, 640], [TONGUE_TIP_X, 636]]
+const TONGUE_UNDER = [[2260, 1560], [2360, 1520], [2460, 1400], [2560, 1240], [2650, 1100], [2670, 1050], [2676, 996], [2688, 972], [2692, 922], [2703, 898], [2707, 852], [2730, 806], [2795, 764], [2880, 728], [2960, 690], [3150, 652], [3450, 640], [TONGUE_TIP_X, 636]]
 const PRONG = { x1: 2600, x2: 2900, top: 1062, rootBottom: 1212, end: { round: 24, lean: 4, bow: 10, share: 1 }, clip: { from: 2865, along: 17 } }
 const PRONG_TOP = [[PRONG.x1, PRONG.top], [2700, 1059], [2790, 1058], [2850, 1061], [PRONG.x2, 1066]]
 const PRONG_BOTTOM = [[PRONG.x1, PRONG.rootBottom], [2650, 1206], [2690, 1194], [2725, 1179], [2762, 1167], [2800, 1159], [2838, 1153], [2870, 1150], [2894, 1149], [PRONG.x2, 1150]]
@@ -224,9 +225,10 @@ const PRONG_JOIN_PAD = 6
 // (the hall floor's `fadeUnder`, PRONG_FADE.width px in from its edge),
 // and the prong runs PRONG_FADE.root px on into the mass (its `joinPad`),
 // whole under all of that band — no seam where the tongue's underside
-// crosses the prong: its outlines run from the wall onto it and back.
+// crosses the prong: its outlines run from the wall onto it and back. It
+// ends where the wall over the prong begins (that stays hard).
 //
-const PRONG_FADE = { x1: -20, x2: 110, width: 30, root: 100 }
+const PRONG_FADE = { x1: -20, x2: 68, width: 30, root: 100 }
 //
 // The corridor's floor (world Y's): its free left end rises into a low
 // mound of soil over the shaft (LOUSE_RIDGES), steeper on the shaft's side,
@@ -408,12 +410,12 @@ export const STAKES = { on: PIT.on, x1: 3322, x2: 4168, backX: 3110 }
 // algae on its bed, small fish now and then swimming by (cave-upper-lake.js).
 // Through that soil its water seeps down in channels like roots upside
 // down (cave-channels.js), each into a small hole in the ceiling's
-// underside (`outlets`: their x; the middle one over the pool, one left of
-// it and one over its right bank), which the drops fall from
+// underside (`outlets`: their x, all three over the muddy pool's water,
+// POCKET_POOL), which the drops fall from
 // (CHAMBER_DRIPS) — one's (`vine`) run on down a vine hanging from its hole
 // and fall from the vine's tip.
 //
-export const UPPER_LAKE = { x1: 3720, x2: 4304, outlets: [3815, 3990, 4250], vine: 3990, bed: [[3720, -90], [3745, 60], [3790, 150], [3880, 198], [4020, 222], [4180, 232], [4240, 229], [4272, 212], [4290, 170], [4298, 100], [4302, 0], [4304, -90]] }
+export const UPPER_LAKE = { x1: 3720, x2: 4304, outlets: [3895, 3990, 4090], vine: 3990, bed: [[3720, -90], [3745, 60], [3790, 150], [3880, 198], [4020, 222], [4180, 232], [4240, 229], [4272, 212], [4290, 170], [4298, 100], [4302, 0], [4304, -90]] }
 //
 // A small platform hangs just right of the dry mushroom, low enough for the
 // hero to jump onto from the bank and high enough for a runner to run
@@ -639,7 +641,7 @@ export const GARDEN_LEFT_X = THORN_SHOOTERS[0].x - GARDEN_PAST
 // (cave-platform.js).
 //
 export const CHAMBER_DRIPS = UPPER_LAKE.outlets.map(x => ({ x, on: 'passage' }))
-export const SEEP_SPOTS = [3815, 3905, 3990, 4075, 4250].map(x => ({ x, on: 'passage' }))
+export const SEEP_SPOTS = [...UPPER_LAKE.outlets, 3942, 4040].map(x => ({ x, on: 'passage' }))
 //
 // A slug lives on the prong, over the chamber's stalk-eye (cave-slug.js),
 // resting where it lies between x1 and x2 (`still`: it never creeps; x1:
@@ -668,8 +670,12 @@ export const GUARD_SKY = { x1: GUARD_EYE_X - GUARD_SKY_HALF, x2: GUARD_EYE_X + G
 // soil's lowest px over the prong every px along it, from PRONG_UNDER_FROM
 // px over its top up): its knots (TONGUE_UNDER) ran lower than the soil
 // drawn by them, and he stopped short of the notch, at a wall not there.
+// The underside comes down there as a steep wall, and he is kept off it as
+// far as it reaches out anywhere up his whole jump (PRONG_WALL.jump: his
+// height and his rise, px over the prong's top): pressed against it he
+// jumps straight up along it, neither stopped by it nor shoved off.
 //
-const PRONG_WALL = { up: 220, down: 40 }
+const PRONG_WALL = { up: 220, down: 40, jump: 185 }
 const PRONG_UNDER_FROM = 7
 //
 // A cluster of glowing mushrooms on the prong (cave-glow-shroom.js),
@@ -1095,7 +1101,8 @@ export function prongUnderOf(isSoil) {
 
 /**
  * Where the hero's left side is kept over the prong: right of where the
- * tongue's underside comes down to his head (see PRONG_WALL).
+ * tongue's underside comes down to his head, or to where it would be at
+ * the top of his jump (see PRONG_WALL).
  * @param {number} x - World X of his middle
  * @param {number} top - World Y of his head
  * @param {number} feet - World Y of his feet
@@ -1104,25 +1111,9 @@ export function prongUnderOf(isSoil) {
  */
 export function prongWallX(x, top, feet, under) {
   if (x < PRONG.x1 || x > PRONG.x2 || feet < PRONG.top - PRONG_WALL.up || feet > PRONG.top + PRONG_WALL.down) return -Infinity
-  const i = under.findIndex(y => y <= top)
+  const reach = Math.min(top, PRONG.top - PRONG_WALL.jump)
+  const i = under.findIndex(y => y <= reach)
   return i < 0 ? -Infinity : PRONG.x1 + i
-}
-
-/**
- * How high the hero's head goes over the prong with his left side at
- * `left`: up to the tongue's underside's highest px from the prong's left
- * end to there (prongWallX then keeps him where he is). Jumping by the
- * notch he stops at it: kept right of it instead, he was carried off right
- * up its slope as he rose.
- * @param {number} left - World X of his left side
- * @param {Float32Array} under - The underside (prongUnderOf)
- * @returns {number} World Y
- */
-export function prongHeadTop(left, under) {
-  const to = Math.min(under.length - 1, Math.max(0, Math.floor(left - PRONG.x1)))
-  let top = under[0]
-  for (let i = 1; i <= to; i++) top = Math.min(top, under[i])
-  return top
 }
 //
 // A value along knots ([at, value], `at` rising) at `at`: eased between

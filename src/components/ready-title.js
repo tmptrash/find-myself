@@ -23,13 +23,14 @@ import { loadPictureCopy } from '../sections/forest/utils/forest-picture.js'
 // leaves sometimes move against each other, as two hands (answer).
 // Its two mushrooms over the "d" (STALKS: each its outline, the foot of its
 // stalk, its cap's middle and white's radius) are eyes on stalks: cut out
-// as the leaves are, they hold still and jerk to a new lean far quicker
-// (STALK: a stiffer spring, startled shivers more often, never turning
-// edge-on nor breathing — their caps stay round), the other one now and
-// then jerking back; on each cap a small pupil (PUPIL: a share of the
-// white's radius, a glint on it) looks about — darting to a new spot of the
-// white every while, both of them now and then to the same side, as if
-// something caught their eye.
+// as the leaves are, they writhe like two snakes, never still and never
+// with a jerk — bends run up each stalk from its foot to its cap (SNAKE:
+// slow waves, each its lean, its pace and how many of it the stalk holds,
+// out of step with each other; the second eye's `behind` the first one's),
+// the cap riding on the end of it, round as it is. On each cap a small
+// pupil (PUPIL: a share of the white's radius, a glint on it) looks about
+// — gliding to a new spot of the white every while, both of them now and
+// then to the same side, as if something caught their eye.
 //
 const URL = 'compact/title.webp'
 const SPRITE = 'ready-title'
@@ -56,17 +57,16 @@ const LEAF = {
   answer: { share: 0.6, delay: 0.18 }
 }
 const STALK_SPRITE = 'ready-title-stalk'
-const STALK = {
-  rest: { least: 0.35, range: 1.8 },
-  leanDeg: 8,
-  spring: 170,
-  damp: 11,
-  shiver: { share: 0.4, deg: 4.5, hz: 11, sec: 0.35 },
-  turn: { share: 0, narrow: 0, sec: 1 },
-  breath: { depth: 0, pace: 1 },
-  answer: { share: 0.45, delay: 0.12 }
+const SNAKE = {
+  waves: [{ leanDeg: 24, hz: 0.31, along: 0.6 }, { leanDeg: 13, hz: 0.47, along: 1.05 }],
+  behind: 0.9
 }
-const PUPIL = { r: 0.34, reach: 0.44, rest: { least: 0.35, range: 1.9 }, ease: 22, together: 0.4, glint: 0.32, glintOff: 0.35 }
+//
+// A stalk is drawn as a strip bent along its line: SNAKE_ROWS rows of it
+// from its foot to its cap, the cap in one piece over the last of them.
+//
+const SNAKE_ROWS = 14
+const PUPIL = { r: 0.34, reach: 0.44, rest: { least: 0.8, range: 2.4 }, ease: 4, together: 0.4, glint: 0.32, glintOff: 0.35 }
 const TAU = Math.PI * 2
 const DEG = Math.PI / 180
 const DT_MOST = 1 / 30
@@ -105,7 +105,7 @@ export function create(cfg) {
     h: crop.ch * scale,
     ox: ((LETTERS_X1 + LETTERS_X2) * HALF - crop.x) * scale,
     oy: (MIDDLE_Y - crop.y) * scale,
-    leaves: LEAVES.map((leaf, i) => layLeaf(k, leaf, `${LEAF_SPRITE}-${i}`, crop, scale, LEAF)),
+    leaves: LEAVES.map((leaf, i) => layLeaf(k, leaf, `${LEAF_SPRITE}-${i}`, crop, scale)),
     stalks: STALKS.map((stalk, i) => layStalk(k, stalk, i, crop, scale)),
     pupil: getRGB(k, CFG.visual.colors.ready.titlePupil),
     glint: getRGB(k, CFG.visual.colors.ready.titleGlint),
@@ -138,7 +138,7 @@ export function onUpdate(inst, dt) {
   const step = Math.min(dt, DT_MOST)
   for (let i = 0; i < inst.leaves.length; i++) live(inst.leaves, inst.leaves[i], step)
   for (let i = 0; i < inst.stalks.length; i++) {
-    live(inst.stalks, inst.stalks[i], step)
+    inst.stalks[i].age += step
     lookAbout(inst.stalks, inst.stalks[i], step)
   }
 }
@@ -158,18 +158,17 @@ export function onDraw(inst, x, y, opacity) {
   const top = y - inst.oy
   k.drawSprite({ sprite: SPRITE, pos: k.vec2(left, top), width: inst.w, height: inst.h, opacity, fixed: true })
   for (let i = 0; i < inst.leaves.length; i++) drawLeaf(k, inst.leaves[i], left, top, opacity)
-  for (let i = 0; i < inst.stalks.length; i++) drawLeaf(k, inst.stalks[i], left, top, opacity)
+  for (let i = 0; i < inst.stalks.length; i++) drawStalk(k, inst.stalks[i], left, top, opacity)
   for (let i = 0; i < inst.stalks.length; i++) drawPupil(inst, inst.stalks[i], opacity)
 }
 //
 // A leaf as drawn: its box in the title (view px) and the foot it turns
-// about, as an anchor of that box; how it moves (`motion`: LEAF, STALK).
+// about, as an anchor of that box.
 //
-function layLeaf(k, leaf, sprite, crop, scale, motion) {
+function layLeaf(k, leaf, sprite, crop, scale) {
   const box = boxOf(leaf.edge)
   return {
     sprite,
-    motion,
     x: (leaf.pivot[0] - crop.x) * scale,
     y: (leaf.pivot[1] - crop.y) * scale,
     w: (box.x2 - box.x1) * scale,
@@ -180,23 +179,43 @@ function layLeaf(k, leaf, sprite, crop, scale, motion) {
     angle: 0,
     speed: 0,
     lean: 0,
-    wait: Math.random() * motion.rest.range,
+    wait: Math.random() * LEAF.rest.range,
     shiver: 0,
     turn: 0,
-    age: Math.random() * motion.rest.range
+    age: Math.random() * LEAF.rest.range
   }
 }
 //
-// An eye on its stalk: laid as a leaf is (STALK's motion), and its cap's
-// middle off the foot it turns about, its white's radius (view px) and its
+// An eye on its stalk (view px): its foot in the title, the strip it is
+// drawn as — a pair of corners a row, x1 / x2 off its foot's line, their
+// places on its picture —, how long its stalk is up to its cap (`neck`),
+// its cap's middle off its foot (across, up) and its white's radius; its
 // pupil, looking straight out.
 //
 function layStalk(k, stalk, i, crop, scale) {
   const [bx, by, br] = stalk.ball
+  const [px, py] = stalk.pivot
+  const box = boxOf(stalk.edge)
+  const neck = (py - by - br) * scale
+  const tall = (py - box.y1) * scale
+  const rows = Array.from({ length: SNAKE_ROWS + 1 }, (_, r) => neck * r / SNAKE_ROWS).concat(tall)
   return {
-    ...layLeaf(k, stalk, `${STALK_SPRITE}-${i}`, crop, scale, STALK),
-    ballX: (bx - stalk.pivot[0]) * scale,
-    ballY: (by - stalk.pivot[1]) * scale,
+    sprite: `${STALK_SPRITE}-${i}`,
+    x: (px - crop.x) * scale,
+    y: (py - crop.y) * scale,
+    x1: (box.x1 - px) * scale,
+    x2: (box.x2 - px) * scale,
+    neck,
+    tall,
+    rows,
+    pts: rows.flatMap(() => [k.vec2(0, 0), k.vec2(0, 0)]),
+    uv: rows.flatMap(() => [k.vec2(0, 0), k.vec2(0, 0)]),
+    indices: rows.slice(1).flatMap((_, r) => [r * 2, r * 2 + 1, r * 2 + 2, r * 2 + 1, r * 2 + 3, r * 2 + 2]),
+    cap: { x: 0, y: 0, lean: 0 },
+    age: -i * SNAKE.behind,
+    mate: stalk.mate,
+    ballX: (bx - px) * scale,
+    ballY: (py - by) * scale,
     ballR: br * scale,
     lookX: 0,
     lookY: 0,
@@ -210,22 +229,20 @@ function layStalk(k, stalk, i, crop, scale) {
 // toward, its shiver and turn running out.
 //
 function live(list, leaf, dt) {
-  const m = leaf.motion
   leaf.age += dt
   leaf.wait -= dt
   leaf.wait <= 0 && gesture(list, leaf)
-  leaf.speed += ((leaf.lean - leaf.angle) * m.spring - leaf.speed * m.damp) * dt
+  leaf.speed += ((leaf.lean - leaf.angle) * LEAF.spring - leaf.speed * LEAF.damp) * dt
   leaf.angle += leaf.speed * dt
   leaf.shiver = Math.max(0, leaf.shiver - dt)
   leaf.turn = Math.max(0, leaf.turn - dt)
 }
 //
 // A new thing it does of itself: another lean, perhaps with a shiver or a
-// turn; its sprout's other leaf (an eye's other eye) may answer a moment
-// later, the other way.
+// turn; its sprout's other leaf may answer a moment later, the other way.
 //
 function gesture(list, leaf) {
-  const m = leaf.motion
+  const m = LEAF
   leaf.wait = m.rest.least + Math.random() * m.rest.range
   leaf.lean = (Math.random() * 2 - 1) * m.leanDeg
   Math.random() < m.shiver.share && (leaf.shiver = m.shiver.sec)
@@ -236,8 +253,8 @@ function gesture(list, leaf) {
   mate.wait = m.answer.delay + m.rest.least
 }
 //
-// A pupil's frame: every while it darts to a new spot of the white (now and
-// then its mate's too, the same spot), gliding there fast.
+// A pupil's frame: every while it glides to a new spot of the white (now
+// and then its mate's too, the same spot).
 //
 function lookAbout(list, eye, dt) {
   eye.lookIn -= dt
@@ -257,15 +274,65 @@ function lookAbout(list, eye, dt) {
 function drawLeaf(k, leaf, left, top, opacity) {
   leaf.pos.x = left + leaf.x
   leaf.pos.y = top + leaf.y
-  leaf.turnNow = leaf.angle + shiverOf(leaf)
-  const m = leaf.motion
+  const m = LEAF
   const breath = m.breath.depth * Math.sin(leaf.age * m.breath.pace)
   const edgeOn = m.turn.narrow * Math.sin(leaf.turn / m.turn.sec * Math.PI)
-  k.drawSprite({ sprite: leaf.sprite, pos: leaf.pos, width: leaf.w * (1 + breath - edgeOn), height: leaf.h * (1 - breath * HALF), anchor: leaf.anchor, angle: leaf.turnNow, opacity, fixed: true })
+  k.drawSprite({ sprite: leaf.sprite, pos: leaf.pos, width: leaf.w * (1 + breath - edgeOn), height: leaf.h * (1 - breath * HALF), anchor: leaf.anchor, angle: leaf.angle + shiverOf(leaf), opacity, fixed: true })
 }
 function shiverOf(leaf) {
-  const s = leaf.motion.shiver
+  const s = LEAF.shiver
   return s.deg * (leaf.shiver / s.sec) * Math.sin(leaf.shiver * s.hz * TAU)
+}
+//
+// An eye's stalk drawn along its line as it writhes now: walked up from
+// its foot a row at a time, each row square to the way the line runs
+// there; past its neck straight on, its cap in one piece (eye.cap: where
+// the neck ends and its lean there).
+//
+function drawStalk(k, eye, left, top, opacity) {
+  const frame = k.getSprite(eye.sprite)?.data?.frames?.[0]
+  if (!frame) return
+  const q = frame.q
+  const at = eye.cap
+  at.x = left + eye.x
+  at.y = top + eye.y
+  let up = 0
+  eye.rows.forEach((row, r) => {
+    const onCap = row > eye.neck
+    if (!onCap) {
+      at.lean = leanAt(eye, (up + row) * HALF / eye.neck)
+      at.x += Math.sin(at.lean) * (row - up)
+      at.y -= Math.cos(at.lean) * (row - up)
+      up = row
+    }
+    placeOff(at, eye.x1, onCap ? row - eye.neck : 0, eye.pts[r * 2])
+    placeOff(at, eye.x2, onCap ? row - eye.neck : 0, eye.pts[r * 2 + 1])
+    const v = q.y + q.h * (1 - row / eye.tall)
+    eye.uv[r * 2].x = q.x
+    eye.uv[r * 2].y = v
+    eye.uv[r * 2 + 1].x = q.x + q.w
+    eye.uv[r * 2 + 1].y = v
+  })
+  k.drawPolygon({ pts: eye.pts, uv: eye.uv, indices: eye.indices, tex: frame.tex, opacity, fixed: true })
+}
+//
+// How far a stalk's line leans off upright (rad) `share` of the way up it:
+// its waves running up it, nothing of them at its foot.
+//
+function leanAt(eye, share) {
+  let lean = 0
+  for (const wave of SNAKE.waves) lean += wave.leanDeg * Math.sin(TAU * (wave.hz * eye.age - wave.along * share))
+  return lean * DEG * Math.sin(Math.min(1, share) * Math.PI * HALF)
+}
+//
+// The point `across` and `up` px off a place on a stalk's line (x, y, its
+// lean there), written to `out`.
+//
+function placeOff(at, across, up, out) {
+  const c = Math.cos(at.lean)
+  const s = Math.sin(at.lean)
+  out.x = at.x + across * c + up * s
+  out.y = at.y + across * s - up * c
 }
 //
 // An eye's pupil on its cap, where its stalk has turned the cap to, a
@@ -273,11 +340,11 @@ function shiverOf(leaf) {
 //
 function drawPupil(inst, eye, opacity) {
   const k = inst.k
-  const a = eye.turnNow * DEG
   const reach = eye.ballR * PUPIL.reach
   const r = eye.ballR * PUPIL.r
-  inst.at.x = eye.pos.x + eye.ballX * Math.cos(a) - eye.ballY * Math.sin(a) + eye.lookX * reach
-  inst.at.y = eye.pos.y + eye.ballX * Math.sin(a) + eye.ballY * Math.cos(a) + eye.lookY * reach
+  placeOff(eye.cap, eye.ballX, eye.ballY - eye.neck, inst.at)
+  inst.at.x += eye.lookX * reach
+  inst.at.y += eye.lookY * reach
   k.drawCircle({ pos: inst.at, radius: r, color: inst.pupil, opacity, fixed: true })
   inst.at.x -= r * PUPIL.glintOff
   inst.at.y -= r * PUPIL.glintOff

@@ -81,8 +81,7 @@ export function layerAt(x, y) {
  * @returns {number} The density multiplier, 1 or more
  */
 export function depthDensity(y) {
-  const t = Math.max(0, Math.min(1, (y - S.depth.from) / (S.depth.to - S.depth.from)))
-  return 1 + (S.depth.gain - 1) * t * t * (3 - 2 * t)
+  return 1 + (S.depth.gain - 1) * depthShare(y)
 }
 
 /**
@@ -112,33 +111,51 @@ export function placeStones(box, inside, names, seed, period) {
   const grid = new Map()
   const out = []
   const tries = Math.round(box.w * box.h / AREA_UNIT * S.density)
+  const found = []
   seamGroups(rng, names, grid, inside, out, period, box)
-  for (let i = 0; i < tries; i++) tryDeep(rng, names, grid, inside, out, box.x1 + rng() * box.w, box.y1 + rng() * box.h)
+  for (let i = 0; i < tries; i++) tryDeep(rng, names, found, box.x1 + rng() * box.w, box.y1 + rng() * box.h)
+  //
+  // The big ones first: laid as they were found, the small ones took all
+  // the room deep down and hardly a big one fitted between them.
+  //
+  found.sort((a, b) => a.stone.size - b.stone.size).forEach(({ stone, layer }) => {
+    if (!keep(grid, stone, inside, layer)) return
+    out.push(stone)
+    stone.size === MIDDLING && gather(rng, names, stone, grid, inside, out)
+  })
   return out.sort((a, b) => b.size - a.size)
+}
+//
+// How deep a world Y is for the stones (stones.depth): 0 down to `from`,
+// eased to 1 at `to` and under it.
+//
+function depthShare(y) {
+  const t = Math.max(0, Math.min(1, (y - S.depth.from) / (S.depth.to - S.depth.from)))
+  return t * t * (3 - 2 * t)
 }
 //
 // A spot looked at, and at depth looked at again (see depthDensity): the
 // first time at the spot itself, the rest within COPY_SPREAD px of it.
 //
-function tryDeep(rng, names, grid, inside, out, x, y) {
+function tryDeep(rng, names, found, x, y) {
   for (let copy = depthCopies(rng, y); copy > 0; copy--) {
     const jitter = copy > 1 ? COPY_SPREAD : 0
-    tryAt(rng, names, grid, inside, out, x + (rng() - HALF) * jitter, y + (rng() - HALF) * jitter)
+    tryAt(rng, names, found, x + (rng() - HALF) * jitter, y + (rng() - HALF) * jitter)
   }
 }
 //
-// A spot looked at: a stone kept there as likely as the rock is (its
-// layer's and the clusters'), of a size, clear of the rest.
+// A spot looked at: a stone found there as likely as the rock is (its
+// layer's and the clusters'; the deeper, the more so everywhere:
+// stones.depth.fill), of a size — the deeper, the bigger.
 //
-function tryAt(rng, names, grid, inside, out, x, y) {
+function tryAt(rng, names, found, x, y) {
   const layer = layerAt(x, y)
-  const rock = rockOf(layer, x) * clusterAt(x, y)
+  const deep = depthShare(y)
+  const own = rockOf(layer, x) * clusterAt(x, y)
+  const rock = own + (1 - own) * S.depth.fill * deep
   if (rng() >= rock) return
-  const size = sizeOf(rng(), rock)
-  const stone = lay(rng, names, size, x, y, layer)
-  if (!keep(grid, stone, inside, layer)) return
-  out.push(stone)
-  size === MIDDLING && gather(rng, names, stone, grid, inside, out)
+  const size = sizeOf(rng() * (1 - S.depth.bigger * deep), rock)
+  found.push({ stone: lay(rng, names, size, x, y, layer), layer })
 }
 //
 // The layers top to bottom over the whole cave (see strata).

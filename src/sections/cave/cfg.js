@@ -52,22 +52,12 @@ export const CAVE_CFG = {
     }
   },
   //
-  // The painted back of the cave (cave-painted-back.js, cave-far-halls.js:
-  // halls.png), shown where `rocks.on` below is false.
-  //
-  backdrop: {
-    dark: '#0A2328',          // Darkens its nearest columns; what lies past the world's edges
-    near: '#12383F'           // The hills its nearest columns stand on
-  },
-  //
   // The back of the cave drawn by code (cave-rock-plan.js: the rocks' shapes,
-  // cave-rock-paint.js: their look, cave-rock-back.js: the layers in the
-  // game). `on: false` gives the painted halls back. The numbers from
-  // `seed` to `contrast` are sliders of the layers panel (`?layers=1`): 1 is
-  // as designed, 0 none of it.
+  // cave-rock-paint.js: their look, cave-backdrop.js: the layers in the
+  // game). The numbers from `seed` to `resolution` are sliders of the layers
+  // panel (`?layers=1`): 1 is as designed, 0 none of it.
   //
   rocks: {
-    on: true,
     seed: 6,                  // Another number: another cave
     layerCount: 3,            // How many of the layers below are drawn, the farthest first
     density: 1,               // How many columns stand in a layer

@@ -1,8 +1,7 @@
 import { CAVE_CFG } from '../cfg.js'
 //
-// The rocks' part of the layers panel (cave-layers.js): which back the cave
-// has (a box: the rocks drawn by code, or the painted halls), a slider for
-// each number of cfg `rocks`, and for each of its layers a row with its colour
+// The rocks' part of the layers panel (cave-layers.js): a slider for each
+// number of cfg `rocks`, and for each of its layers a row with its colour
 // and how fast it goes with the camera (across, down). A change is told once
 // it is let go, not on the way: the rocks are painted anew for it. A button
 // puts everything back as designed. Only what differs from the design is
@@ -40,30 +39,25 @@ const BUTTON_STYLE = 'font:12px monospace;cursor:pointer;padding:0 6px;margin:4p
  * Builds the rows into a part of the panel.
  * @param {Object} cfg
  * @param {HTMLElement} cfg.list - The part they go in
- * @param {{on: boolean, rocks: Object}|null} cfg.kept - As told last (null: as designed)
- * @param {(choice: {on: boolean, rocks: Object}) => void} cfg.onChange - Told the whole choice at every change
- * @returns {Object} Rock panel inst: the choice as it is now (on, rocks)
+ * @param {Object|null} cfg.kept - The numbers as told last (null: as designed)
+ * @param {(rocks: Object) => void} cfg.onChange - Told every number that differs from the design, at each change
+ * @returns {Object} Rock panel inst: `rocks` the changed numbers as they are now
  */
 export function create({ list, kept, onChange }) {
-  const inst = { list, onChange, on: kept?.on ?? C.on, rocks: { ...kept?.rocks } }
+  const inst = { list, onChange, rocks: { ...kept } }
   inst.rocks.layers?.length === C.layers.length || delete inst.rocks.layers
   addRows(inst)
   return inst
 }
 //
-// Every row as the choice is now.
+// Every row as the numbers are now.
 //
 function addRows(inst) {
-  const box = document.createElement('input')
-  box.type = 'checkbox'
-  box.checked = inst.on
-  box.addEventListener('change', () => turn(inst, box.checked))
   const reset = document.createElement('button')
   reset.style.cssText = BUTTON_STYLE
   reset.textContent = 'as designed'
   reset.addEventListener('click', () => putBack(inst))
   inst.list.replaceChildren(
-    rowOf('drawn by code', box),
     ...NUMBERS.map(number => numberRow(inst, number)),
     ...C.layers.map((_, n) => layerRow(inst, n)),
     reset
@@ -126,16 +120,11 @@ function setLayer(inst, n, change) {
   inst.rocks.layers = (inst.rocks.layers ?? C.layers).map((layer, i) => (i === n ? { ...layer, ...change } : layer))
   tell(inst)
 }
-function turn(inst, on) {
-  inst.on = on
-  tell(inst)
-}
 function putBack(inst) {
-  inst.on = C.on
   inst.rocks = {}
   addRows(inst)
   tell(inst)
 }
 function tell(inst) {
-  inst.onChange({ on: inst.on, rocks: { ...inst.rocks } })
+  inst.onChange({ ...inst.rocks })
 }

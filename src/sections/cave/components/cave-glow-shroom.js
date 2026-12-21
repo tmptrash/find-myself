@@ -13,7 +13,12 @@ import * as Layout from '../utils/cave-layout.js'
 // soil's highest point under it, the lower STEM_ZONE of it drawn out down
 // to the soil under every column of it (SINK px into it): on a slope its
 // stems reach down to the ground under each, longer on the low side, its
-// caps level — none of it over a gap. Baked once per live k for each spot
+// caps level — none of it over a gap. The stems and the grass at their feet
+// end each at a height of its own in the picture (rootsOf: the lowest
+// painted px, as solid as INK, of a column and of those within ROOT_NEAR px
+// of it, no higher than ROOT_ZONE of it: over that are the caps): that end is what stands on the soil, not the picture's edge — on a
+// slope the empty px under it were drawn out to a hole —, and what lies
+// lower is cut off along the soil. Baked once per live k for each spot
 // (BAKE_OVER times its size, grained with its own seed, smoothly sampled:
 // a texture of its own). A soft glow round their caps (CAP_UP of its
 // height over its foot, HALO px round, HALO_ALPHA, breathing BREATH of
@@ -22,7 +27,12 @@ import * as Layout from '../utils/cave-layout.js'
 const PIECE = 'shroom4'
 const SPRITE = 'cave0-glow-shroom-v2'
 const SINK = 3
-const STEM_ZONE = 0.4
+const STEM_ZONE = 0.28
+const ROOT_ZONE = 0.16
+const INK = 150
+const ROOT_NEAR = 5
+const RGBA = 4
+const ALPHA = 3
 const BAKE_OVER = 2
 const GRAIN_SEED = 4471
 const CAP_UP = 0.7
@@ -106,12 +116,35 @@ function bake(k, sprite, src, feet, top, low, seed) {
   const capH = h * (1 - STEM_ZONE)
   const srcCap = src.height * (1 - STEM_ZONE)
   const step = src.width / feet.length
+  const roots = rootsOf(src)
   for (let i = 0; i < feet.length; i++) {
+    const foot = (feet[i] - top) * BAKE_OVER
+    const root = roots[Math.min(roots.length - 1, Math.floor((i + HALF) * step))]
     ctx.drawImage(src, i * step, 0, step, srcCap, i, 0, 1, capH)
-    ctx.drawImage(src, i * step, srcCap, step, src.height - srcCap, i, capH, 1, (feet[i] - top) * BAKE_OVER - capH)
+    ctx.drawImage(src, i * step, srcCap, step, root - srcCap, i, capH, 1, foot - capH)
   }
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED + seed)
   k.loadSprite(sprite, canvas, { singular: true, filter: 'linear' })
   bakedFor.has(k) || bakedFor.set(k, new Set())
   bakedFor.get(k).add(sprite)
+}
+//
+// Where each column of the picture ends in the soil (px down it): the
+// highest of the painted ends in its ROOT_ZONE within ROOT_NEAR px, the
+// picture's edge where there is none.
+//
+function rootsOf(src) {
+  const from = Math.ceil(src.height * (1 - ROOT_ZONE))
+  const canvas = document.createElement('canvas')
+  canvas.width = src.width
+  canvas.height = src.height
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  ctx.drawImage(src, 0, 0)
+  const { data } = ctx.getImageData(0, 0, src.width, src.height)
+  const ends = Array.from({ length: src.width }, (_, x) => endOf(data, src.width, src.height, x, from))
+  return ends.map((_, x) => Math.min(src.height, ...ends.slice(Math.max(0, x - ROOT_NEAR), x + ROOT_NEAR + 1)))
+}
+function endOf(data, w, h, x, from) {
+  for (let y = h - 1; y > from; y--) if (data[(y * w + x) * RGBA + ALPHA] >= INK) return y + 1
+  return Infinity
 }

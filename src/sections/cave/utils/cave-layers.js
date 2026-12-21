@@ -265,7 +265,7 @@ const GONE = 'none'
  * @param {() => void} cfg.onLines - Called once the hero's standing lines change (the woodlice more or fewer, a layer he may stand on shown or hidden)
  * @param {(spot: string, on: boolean) => void} cfg.onPlace - One of the hero's boxes (HERO_SPOT) ticked (put him there) or unticked (put him at its other place)
  * @param {(key: string, n: number) => void} cfg.onCount - A count field of a kind the level keeps itself set (LEVEL_KINDS: that many of it now)
- * @param {(choice: {on: boolean, rocks: Object}) => void} cfg.onBack - The cave's back chosen, or its numbers changed (cave-rock-panel.js)
+ * @param {(rocks: Object) => void} cfg.onBack - The numbers of the cave's back changed (cave-rock-panel.js)
  * @returns {Object|null} Panel inst, null when neither asks for it
  */
 export function create(cfg) {
@@ -699,13 +699,13 @@ function placeHero(inst, key, box) {
 function addBack(inst) {
   const list = document.createElement('div')
   addPart(inst, BACK_TITLE, list, FOLD_KEY.GROUP + BACK_TITLE, inst.boxes)
-  const { on, rocks } = RockPanel.create({ list, kept: inst.saved.back ?? null, onChange: choice => setBack(inst, choice) })
-  inst.saved.back && inst.onBack({ on, rocks: { ...rocks } })
+  const { rocks } = RockPanel.create({ list, kept: inst.saved.back?.rocks ?? null, onChange: numbers => setBack(inst, numbers) })
+  Object.keys(rocks).length && inst.onBack({ ...rocks })
 }
-function setBack(inst, choice) {
-  inst.saved.back = choice
+function setBack(inst, rocks) {
+  inst.saved.back = { rocks }
   save(inst)
-  inst.onBack(choice)
+  inst.onBack(rocks)
 }
 //
 // The watch: the list of animals, the readout, a slider per need.

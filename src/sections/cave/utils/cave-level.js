@@ -1064,7 +1064,7 @@ export function create(k) {
   entry = mine
   k.onSceneLeave(() => leftEntry(mine))
   const store = BakeCache.open(Layout.BAKE_SCOPE)
-  const ready = Atlas.isLoaded() && hasPicture(EYE_ART.CAVE) && BakeCache.isOpen(Layout.BAKE_SCOPE) && Backdrop.isPainted(k) && Terrain.isBaked(k)
+  const ready = Atlas.isLoaded() && hasPicture(EYE_ART.CAVE) && BakeCache.isOpen(Layout.BAKE_SCOPE) && Backdrop.isLoaded(k) && Terrain.isBaked(k)
   ready && build(k)
   built = ready ? Promise.resolve() : Promise.all([Atlas.load(), loadPictures([EYE_ART.CAVE]), DreamBubble.load(DREAM_URL), store]).then(() => entry === mine && prepare(k)).then(() => entry === mine && inFrame(k, () => build(k)), err => entry === mine && inFrame(k, () => failed(err)))
 }
@@ -5158,7 +5158,7 @@ function bindLeave(inst) {
 // The layers panel's hooks into the level (cave-layers.js create).
 //
 function layersCfg(inst) {
-  return { k: inst.k, level: inst, onLines: () => setMovingLines(inst), onPlace: (spot, on) => placeHero(inst, spot, on), onCount: (key, n) => setKindCount(inst, key, n), onBack: choice => Backdrop.choose(inst.backdrop, choice) }
+  return { k: inst.k, level: inst, onLines: () => setMovingLines(inst), onPlace: (spot, on) => placeHero(inst, spot, on), onCount: (key, n) => setKindCount(inst, key, n), onBack: numbers => Backdrop.retune(inst.backdrop, numbers) }
 }
 //
 // A tap with three fingers (Layers.onToggleTap) opens the layers panel

@@ -8,7 +8,7 @@ import * as Paint from './cave-rock-paint.js'
 import * as Plan from './cave-rock-plan.js'
 import * as Scene from './cave-scene.js'
 //
-// The back of the cave drawn by code, in the game: the layers of cfg `rocks`
+// The back of the cave, drawn by code: the layers of cfg `rocks`
 // (their shapes: cave-rock-plan.js, their look: cave-rock-paint.js), each
 // going by its own `parallax` as fast as the world as the camera moves.
 //
@@ -76,7 +76,7 @@ export async function prewarm(view, onProgress = null, withSoil = false) {
 }
 
 /**
- * Whether the rocks are on this k already.
+ * Whether the back wall is on this k already.
  * @param {Object} k - Kaplay instance
  * @returns {boolean}
  */
@@ -85,27 +85,25 @@ export function isLoaded(k) {
 }
 
 /**
- * The rocks on this k for its window's size (loaded once per live k).
+ * The back wall on this k for its window's size (loaded once per live k).
  * @param {Object} k - Kaplay instance
  * @param {{w: number, h: number}} view - Visible world window size
- * @returns {Object} Rocks inst
+ * @returns {Object} Backdrop inst: `rocks` what is drawn, `asked` how many times other numbers were
  */
 export function create(k, view) {
-  const inst = loadedFor.get(k) ?? load(k, view, plain)
-  loadedFor.set(k, inst)
-  return inst
+  return { k, view, rocks: designed(k, view), asked: 0 }
 }
 
 /**
  * Draws the window's part of every layer, the farthest first (nothing
  * allocated, nothing worked out but each layer's place).
- * @param {Object} inst - Rocks inst
+ * @param {Object} inst - Backdrop inst
  * @param {{left: number, top: number, right: number, bottom: number}} view - Visible world rect
  */
 export function onDraw(inst, view) {
-  const { k, draw, quad, pos } = inst
-  for (let n = 0; n < inst.layers.length; n++) {
-    const layer = inst.layers[n]
+  const { k, layers, draw, quad, pos } = inst.rocks
+  for (let n = 0; n < layers.length; n++) {
+    const layer = layers[n]
     const ox = snapped(view.left * (1 - layer.speedX))
     const oy = snapped(view.top * (1 - layer.speedY) + layer.middle)
     for (let i = 0; i < layer.pieces.length; i++) {
@@ -125,11 +123,12 @@ export function onDraw(inst, view) {
 }
 
 /**
- * Paints the rocks into a 2D canvas as a window over that rect shows them.
+ * Paints the back wall into a 2D canvas as a window over that rect shows it
+ * (the forest's peek, the menu's pictures).
  * @param {CanvasRenderingContext2D} ctx - World-translated context
  * @param {{x1: number, y1: number, x2: number, y2: number}} rect - World rect
  */
-export function paintOn(ctx, rect) {
+export function paintBackdrop(ctx, rect) {
   const view = { w: rect.x2 - rect.x1, h: rect.y2 - rect.y1 }
   const pieces = piecesFor(plain, view)
   takeBare(plain, pieces)
@@ -151,7 +150,7 @@ export function paintOn(ctx, rect) {
 }
 
 /**
- * Gives back the pieces' canvases (what paintOn drew from).
+ * Gives back the pieces' canvases (what paintBackdrop drew from).
  */
 export function release() {
   made.forEach(canvas => canvas && BakeCache.freeCanvas(canvas))
@@ -159,35 +158,36 @@ export function release() {
 }
 
 /**
- * The rocks made anew with other numbers, in steps with a pause between them.
- * @param {Object} k - Kaplay instance
- * @param {{w: number, h: number}} view - Visible world window size
+ * The rocks painted anew with other numbers (the layers panel's), in steps
+ * with a pause between them, the old ones drawn till then. Asked again
+ * meanwhile, the last asked stays.
+ * @param {Object} inst - Backdrop inst
  * @param {Object} numbers - Those of cfg `rocks` that are changed (none: as designed)
- * @param {() => boolean} isWanted - Whether they still are: asked at each step
- * @returns {Promise<Object|null>} Rocks inst, null when they are not wanted any more
+ * @returns {Promise<void>}
  */
-export async function remake(k, view, numbers, isWanted) {
-  const design = Object.keys(numbers).length ? { plan: Plan.create({ ...C, ...numbers }), tag: `-t${++tags}`, kept: false } : plain
-  if (design === plain && loadedFor.has(k)) return loadedFor.get(k)
+export async function retune(inst, numbers) {
+  const { k, view } = inst
+  const mine = ++inst.asked
+  const isDesigned = Object.keys(numbers).length === 0
+  const design = isDesigned ? plain : { plan: Plan.create({ ...C, ...numbers }), tag: `-t${++tags}`, kept: false }
   const clock = { at: performance.now() }
-  for (const piece of piecesFor(design, view)) {
-    if (!isWanted()) {
-      release()
-      return null
-    }
+  for (const piece of isDesigned && loadedFor.has(k) ? [] : piecesFor(design, view)) {
+    if (inst.asked !== mine) return
     canvasOf(design, piece)
     await pauseWhenDue(clock)
   }
-  return design === plain ? create(k, view) : load(k, view, design)
+  if (inst.asked !== mine) return
+  const old = inst.rocks
+  inst.rocks = isDesigned ? designed(k, view) : load(k, view, design)
+  old === loadedFor.get(k) || old.layers.forEach(layer => layer.pieces.forEach(piece => unloadSprite(k, piece.name)))
 }
-
-/**
- * Takes rocks made with other numbers off the GPU (never the designed ones:
- * they are the engine's to its end).
- * @param {Object} inst - Rocks inst
- */
-export function destroy(inst) {
-  inst === loadedFor.get(inst.k) || inst.layers.forEach(layer => layer.pieces.forEach(piece => unloadSprite(inst.k, piece.name)))
+//
+// The rocks as designed: the engine's to its end.
+//
+function designed(k, view) {
+  const rocks = loadedFor.get(k) ?? load(k, view, plain)
+  loadedFor.set(k, rocks)
+  return rocks
 }
 //
 // Every piece loaded, its canvas given back; the layers with their pieces.
@@ -198,11 +198,10 @@ function load(k, view, design) {
   const shown = pieces.filter(piece => {
     const canvas = canvasOf(design, piece)
     canvas && k.loadSprite(piece.name, canvas, { singular: true, filter: 'linear' })
-    canvas && BakeCache.freeCanvas(canvas)
     return canvas
   })
   keepBare(design, pieces)
-  made.clear()
+  release()
   const layers = layersFor(design, view).map((layer, n) => ({ ...layer, pieces: shown.filter(piece => piece.n === n) }))
   const w = TILE.w + PAD * 2
   const h = TILE.h + PAD * 2

@@ -16,10 +16,9 @@ import { applyForestFilmGrainToCanvas } from '../utils/forest-parallax-grain.js'
 // trail behind him from the opening.
 //
 // Layer sits above the lake fill (12) and the island (11.8) so the cut also
-// shows through the soil under the waterline; the darkness sits under the HUD.
+// shows through the soil under the waterline.
 //
 const TUNNEL_Z = 12.3
-const DARK_Z = CFG.visual.zIndex.ui - 2
 const TAU = Math.PI * 2
 //
 // Spine of the cut, sampled every few px from the turf down to the bottom.
@@ -173,11 +172,6 @@ const DEEP_STONE_SPACING = 70
 const DEEP_ROOT_SPACING = 110
 const DEEP_GRAIN_SEED = 7121
 //
-// Darkness closes in from below: lighter bands at the top of the view.
-//
-const DARK_BANDS = 8
-const DARK_TOP_FRAC = 0.5
-//
 // Reveal: the crack splits open sideways, then the roots tear the cut down
 // ahead of the hero with a ragged front.
 //
@@ -307,7 +301,6 @@ export function create(cfg) {
     dragging: false,
     crumbIn: 0,
     crumbs: [],
-    dark: 0,
     trail: TRAIL_STRANDS.map(newStrandPath),
     pullers: PULL_STRANDS.map(newStrandPath),
     back: PolyBatch.create(),
@@ -321,8 +314,7 @@ export function create(cfg) {
       leafLight: getRGB(k, flowerPal.leafLight),
       stem: getRGB(k, flowerPal.stem),
       stemLight: getRGB(k, flowerPal.stemLight),
-      crumbs: [pal.crumb, pal.wallStrata[0], pal.stone, pal.clod].map(hex => getRGB(k, hex)),
-      darkness: getRGB(k, pal.darkness)
+      crumbs: [pal.crumb, pal.wallStrata[0], pal.stone, pal.clod].map(hex => getRGB(k, hex))
     },
     berryColors: forestEyeBerryColors(k)
   }
@@ -335,14 +327,6 @@ export function create(cfg) {
     {
       draw() {
         onDraw(inst)
-      }
-    }
-  ])
-  k.add([
-    k.z(DARK_Z),
-    {
-      draw() {
-        drawDarkness(inst)
       }
     }
   ])
@@ -396,15 +380,6 @@ export function setDragging(inst, on) {
 export function release(inst) {
   inst.released = true
   inst.dragging = false
-}
-
-/**
- * Underground darkness over the whole level (0..1, under the HUD).
- * @param {Object} inst - Root-tunnel inst
- * @param {number} v
- */
-export function setDarkness(inst, v) {
-  inst.dark = Math.max(0, Math.min(1, v))
 }
 
 /**
@@ -1227,19 +1202,4 @@ function updateCrumbs(inst, dt) {
     life: CRUMB_LIFE,
     color: colors[Math.floor(Math.random() * colors.length)]
   })
-}
-function drawDarkness(inst) {
-  if (inst.dark <= 0) return
-  const k = inst.k
-  const bandH = Math.ceil(k.height() / DARK_BANDS)
-  for (let i = 0; i < DARK_BANDS; i++) {
-    k.drawRect({
-      pos: k.vec2(0, i * bandH),
-      width: k.width(),
-      height: bandH,
-      color: inst.colors.darkness,
-      opacity: inst.dark * (DARK_TOP_FRAC + (1 - DARK_TOP_FRAC) * i / (DARK_BANDS - 1)),
-      fixed: true
-    })
-  }
 }

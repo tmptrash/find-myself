@@ -18,7 +18,7 @@ Copy the way the cave does it (`src/sections/cave/`): it is the newest. Read `.c
 - [ ] Its prefix in `NATIVE_RESOLUTION_SCENE_PREFIXES` (`src/utils/engine-switch.js`)
 - [ ] The way into it and on from it in `LEVEL_TRANSITIONS` (`src/utils/transition.js`)
 - [ ] A promise that its picture is built, listed in `levelReady()` (`src/utils/lesson-assets.js`): never an empty screen after the loader
-- [ ] Its cell in the menu (`src/scenes/menu.js`), a mystery till the level is reached
+- [ ] Its cell in the menu (`src/scenes/menu.js`), closed (the hero wondering at a "?") till the level is reached
 
 ## 3. The scene
 

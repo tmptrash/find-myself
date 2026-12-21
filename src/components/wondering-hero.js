@@ -2,7 +2,7 @@ import * as Hero from './hero.js'
 import { getRGB } from '../utils/helper.js'
 
 //
-// Backdrop of a level not made yet: plain near-black, the hero standing big
+// Backdrop of a level closed yet (not reached, not made): plain near-black, the hero standing big
 // in the middle of the screen (HERO_SCALE of his size at the reference
 // height) on a soft shadow, a "?" hanging over his head (GAP design px over
 // it). It rocks about its foot — two slow waves of unlike pace (SWAY), so it

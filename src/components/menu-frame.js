@@ -152,12 +152,11 @@ export function loadHalo(k, h, scope) {
 /**
  * Draws the frame (on the screen), the halo under it.
  * @param {Object} inst - Frame inst
- * @param {number} [opacity=1] - How much of it shows
+ * @param {number} halo - How much of the halo shows (0 … 1)
  */
-export function onDraw(inst, opacity = 1) {
-  inst.halo.opacity = HALO_OPACITY * opacity
-  inst.k.drawSprite(inst.halo)
-  inst.draw.opacity = opacity
+export function onDraw(inst, halo) {
+  inst.halo.opacity = HALO_OPACITY * halo
+  halo > 0 && inst.k.drawSprite(inst.halo)
   inst.k.drawSprite(inst.draw)
 }
 

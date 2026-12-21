@@ -39,7 +39,6 @@ import * as CaveDialogRoot from '../sections/cave/utils/cave-dialog-root.js'
 import * as ConfirmDialog from '../components/confirm-dialog.js'
 import * as MenuFrame from '../components/menu-frame.js'
 import * as SoftLayer from '../utils/soft-layer.js'
-import * as QuestionDrift from '../components/question-drift.js'
 import * as WonderingHero from '../components/wondering-hero.js'
 import { addForestFilmGrainOverlayLayer, applyForestFilmGrainToCanvas } from '../sections/forest/utils/forest-parallax-grain.js'
 import { isTouchDevice } from '../utils/touch-input.js'
@@ -48,17 +47,14 @@ import { settledWithin, FONT_WAIT_MS } from '../utils/settled-within.js'
 //
 // Level list: the menu's frame (menu-frame.js) at the left — four rings
 // one under another, a level's painted cell in each —, the hero standing in
-// the chosen one as the cursor. In the cell of a level hidden until reached
-// drifting "?" glyphs as it is chosen (neither it nor one not made yet can
-// be entered). Each level owns a backdrop — a level hidden until reached a
-// black one of drifting "?" glyphs, one not made yet the hero wondering at
-// a "?" over his head (wondering-hero.js) —: on a switch the old one fades out, then the
-// selected one fades in.
+// the chosen one as the cursor. Each level owns a backdrop — one closed yet
+// (not reached, or not made: it cannot be entered) the hero wondering at a
+// "?" over his head (wondering-hero.js) —: on a switch the old one fades
+// out, then the selected one fades in.
 //
 const BACKDROP_FOREST = 'forest'
 const BACKDROP_CAVE = 'cave'
-const BACKDROP_MYSTERY = 'mystery'
-const BACKDROP_UNMADE = 'unmade'
+const BACKDROP_CLOSED = 'closed'
 const CAVE_SECTION = 'cave'
 const FOREST_LESSON_PREFIX = 'lesson-forest.'
 const FOREST_FIRST_LESSON = 'lesson-forest.0'
@@ -80,8 +76,8 @@ const LEVELS = [
     lessonPrefix: CAVE_LESSON_PREFIX,
     firstLesson: CAVE_FIRST_LESSON
   },
-  { section: null, backdrop: BACKDROP_UNMADE },
-  { section: null, backdrop: BACKDROP_UNMADE }
+  { section: null, backdrop: BACKDROP_CLOSED },
+  { section: null, backdrop: BACKDROP_CLOSED }
 ]
 //
 // Layout. The texts are laid out in design px at MENU_REF_HEIGHT, scaled
@@ -224,8 +220,7 @@ const MENU_BG_Z = 0
 // living in it at once — under a veil of the screen's base colour, drawn
 // over all of it (the crawler included, MENU_VEIL_Z) and under the frame:
 // the frame over the backdrop (MENU_FRAME_Z), the chosen cell's painting out
-// of focus on it and, for a level not reached, its drifting "?"
-// (MENU_CELL_Z), then the hero (the hero's own layer).
+// of focus on it (MENU_CELL_Z), then the hero (the hero's own layer).
 //
 const MENU_VEIL_Z = 9.5
 const MENU_CELL_Z = 9.7
@@ -235,7 +230,7 @@ const MENU_TEXT_Z = 20
 const MENU_FILM_GRAIN_Z = CFG.visual.zIndex.ui + 20
 const MENU_LEAVE_COVER_Z = CFG.visual.zIndex.ui + 1000
 //
-// "?" glyph of the mystery backdrop: baked into a canvas sized to its ink
+// "?" glyph over the wondering hero: baked into a canvas sized to its ink
 // box, so its centre is the glyph's (MENU_QUESTION_MARK_SIZE design px).
 //
 const MENU_QUESTION_MARK_TEXT = '?'
@@ -426,18 +421,8 @@ export function sceneMenu(k) {
       teardown: null,
       entered: false,
       sceneReady: false,
-      bgOpacity: { [BACKDROP_FOREST]: 0, [BACKDROP_CAVE]: 0, [BACKDROP_MYSTERY]: 0, [BACKDROP_UNMADE]: 0 },
+      bgOpacity: { [BACKDROP_FOREST]: 0, [BACKDROP_CAVE]: 0, [BACKDROP_CLOSED]: 0 },
       caveBg: isCaveShown(progress) && CaveMenuBg.create({ k, width: k.width(), height: k.height(), bakeScope: MENU_BAKE_SCOPE, onSplash: (strength, near, x) => CaveSound.playFishSplash(caveSound, strength, near, x), onSnap: (near, x) => CaveSound.playSnap(caveSound, near, x), onSnapUnder: (near, x) => CaveSound.playSnapUnder(caveSound, near, x), onBubble: (r, near, x) => CaveSound.playBubble(caveSound, r, near, x), onCrunch: (near, strength, time, x) => CaveSound.playCrunch(caveSound, near, strength, time, true, x), onGrip: (near, x) => CaveSound.playGrip(caveSound, near, x) }),
-      mysteryBg: QuestionDrift.create({
-        k,
-        width: k.width(),
-        height: k.height(),
-        s: layout.s,
-        zones: frame.cells.map(cell => ({ x: cell.x1, y: cell.y1, w: cell.w, h: cell.h })),
-        sprite: questionMarkSpriteName(layout.s),
-        color: CFG.visual.colors.menu.mysteryBg,
-        shadowColor: CFG.visual.colors.menu.mysteryShadow
-      }),
       wonderer: WonderingHero.create({
         k,
         width: k.width(),
@@ -445,8 +430,8 @@ export function sceneMenu(k) {
         s: layout.s,
         left: layout.frameX + layout.frameH * MenuFrame.ASPECT,
         sprite: questionMarkSpriteName(layout.s),
-        color: CFG.visual.colors.menu.mysteryBg,
-        shadowColor: CFG.visual.colors.menu.mysteryShadow
+        color: CFG.visual.colors.menu.closedBg,
+        shadowColor: CFG.visual.colors.menu.closedShadow
       }),
       forestLayout,
       forestPieces,
@@ -597,7 +582,7 @@ function isLevelReached(level, progress) {
 }
 //
 // Whether the cave's picture can show in the menu: only once its level is
-// reached (till then its cell is a mystery, its backdrop never drawn). A new
+// reached (till then its backdrop is never drawn). A new
 // player's menu bakes none of it: baking the cave's whole world for a
 // picture nobody could see was most of a first load's time and memory — a
 // phone's tab was killed under the menu's loader.
@@ -614,15 +599,14 @@ function buildMenuLevel(level, index, frame, layout, progress) {
   const section = level.section ? progress[level.section] : null
   const completed = Boolean(section?.completed)
   const reached = isLevelReached(level, progress)
-  const mystery = Boolean(level.hiddenUntilReached) && !reached
-  const playable = Boolean(level.section) && !mystery
+  const hidden = Boolean(level.hiddenUntilReached) && !reached
+  const playable = Boolean(level.section) && !hidden
   return {
     ...level,
     index,
     completed,
     reached,
-    mystery,
-    backdrop: mystery ? BACKDROP_MYSTERY : level.backdrop,
+    backdrop: hidden ? BACKDROP_CLOSED : level.backdrop,
     playable,
     heroY: Math.round(cell.mid - (Hero.HERO_FEET_OFFSET_Y - MENU_HERO_HEAD_UP) * HALF_HERO * layout.heroScale),
     focus: 0
@@ -873,13 +857,12 @@ function snapBackdrop(inst) {
 //
 // Under a level's loader the menu stands still, and its living sounds would
 // hang on at their last loudness: on the way into the forest only its
-// birds are heard on (the propeller's whirr, the whisper and the cave's
+// birds are heard on (the propeller's whirr and the cave's
 // sounds stop), into the cave all of the cave but its flies' buzz.
 //
 function quietUnderLoader(inst, section) {
   if (section === CAVE_SECTION) return CaveSound.hushFlies(inst.caveSound)
   Sound.stopPropellerHum(inst.sound)
-  Sound.setEarTreeWhisperVolume(0)
   CaveSound.stop(inst.caveSound)
 }
 //
@@ -956,9 +939,7 @@ function onUpdate(inst) {
   inst.levels.forEach(row => updateLevelRow(inst, row, dt))
   updateBackdropFade(inst, level.backdrop, dt)
   inst.caveBg && inst.bgOpacity[BACKDROP_CAVE] > MENU_FADE_EPS && CaveMenuBg.onUpdate(inst.caveBg)
-  const questionsShown = inst.bgOpacity[BACKDROP_MYSTERY] > MENU_FADE_EPS || level.mystery
-  questionsShown && QuestionDrift.onUpdate(inst.mysteryBg, dt)
-  inst.bgOpacity[BACKDROP_UNMADE] > MENU_FADE_EPS && WonderingHero.onUpdate(inst.wonderer, dt)
+  inst.bgOpacity[BACKDROP_CLOSED] > MENU_FADE_EPS && WonderingHero.onUpdate(inst.wonderer, dt)
   ChainBuoy.onUpdate(inst.forestEyes, hero.pos.x, hero.pos.y, dt, ChainBuoy.collectSights(inst.forestEyes, inst.crawler, inst.forestLife?.bud), true, inst.crawler)
   BombTree.onUpdate(inst.earTrees, dt)
   SpikyTomato.onUpdate(inst.tomatoes, dt)
@@ -1120,19 +1101,17 @@ function updateMenuCaveSound(inst, shown, dt) {
   inst.caveVolume > 0 && CaveSound.onUpdate(inst.caveSound, dt, MENU_CAVE_EAR, inst.caveBg ? inst.caveBg.ear : MENU_CAVE_EAR)
 }
 //
-// The forest, cave, "?" and wondering hero's backdrops (a switch fades the
-// old one out, then the new one in): the last two with their own opacity, the forest and the
-// cave whole — every part at once — under the veil (drawBackdropVeil).
+// The forest's, the cave's and the wondering hero's backdrops (a switch
+// fades the old one out, then the new one in): the last with its own
+// opacity, the forest and the cave whole — every part at once — under the veil (drawBackdropVeil).
 //
 function drawBackdrops(inst) {
   if (!backdropShown(inst)) return
   const forest = inst.bgOpacity[BACKDROP_FOREST]
   forest > MENU_FADE_EPS && drawForestBackdrop(inst)
   inst.caveBg && inst.bgOpacity[BACKDROP_CAVE] > MENU_FADE_EPS && CaveMenuBg.onDraw(inst.caveBg)
-  const mystery = inst.bgOpacity[BACKDROP_MYSTERY]
-  mystery > MENU_FADE_EPS && QuestionDrift.onDraw(inst.mysteryBg, mystery)
-  const unmade = inst.bgOpacity[BACKDROP_UNMADE]
-  unmade > MENU_FADE_EPS && WonderingHero.onDraw(inst.wonderer, unmade)
+  const closed = inst.bgOpacity[BACKDROP_CLOSED]
+  closed > MENU_FADE_EPS && WonderingHero.onDraw(inst.wonderer, closed)
 }
 //
 // The veil over a forest or cave backdrop still coming in or going out:
@@ -1183,8 +1162,7 @@ function drawForestPieces(k, pieces, opacity) {
 // The chosen cell's painting out of focus (and that of the one just left,
 // coming back): what the frame has drawn within the cell's box, taken into
 // the soft layer, then laid back blurred and dimmed through the cell's mask;
-// over it, for a level not reached, its drifting "?". None in the frame
-// taken for the loader.
+// none in the frame taken for the loader.
 //
 function drawCells(inst) {
   if (inst.isLeavingScene) return
@@ -1195,7 +1173,6 @@ function drawCells(inst) {
     cell.focus = inst.levels[i].focus
     SoftLayer.capture(k, MenuFrame.maskBox(frame, i, cell.rect))
     k.drawMasked(inst.cellDraws.soft, inst.cellDraws.mask)
-    inst.levels[i].mystery && k.drawMasked(inst.cellDraws.question, inst.cellDraws.mask)
   }
 }
 //
@@ -1205,15 +1182,17 @@ function drawCells(inst) {
 function createCellDraws(inst) {
   return {
     soft: () => SoftLayer.onDraw(inst.k, MENU_CELL_BLUR * inst.cell.focus, OPAQUE - (OPAQUE - MENU_CELL_SHADE) * inst.cell.focus),
-    mask: () => MenuFrame.onDrawMask(inst.frame, inst.cell.i),
-    question: () => QuestionDrift.onDrawZone(inst.mysteryBg, inst.cell.i, inst.cell.focus)
+    mask: () => MenuFrame.onDrawMask(inst.frame, inst.cell.i)
   }
 }
 //
-// The frame with its painted cells, over the backdrop.
+// The frame with its painted cells, over the backdrop: its dark halo only as
+// far as a painted backdrop shows (on the plain near-black one it was a
+// stain round the frame).
 //
 function drawFrame(inst) {
-  inst.isLeavingScene || MenuFrame.onDraw(inst.frame)
+  const painted = Math.max(inst.bgOpacity[BACKDROP_FOREST], inst.bgOpacity[BACKDROP_CAVE])
+  inst.isLeavingScene || MenuFrame.onDraw(inst.frame, painted)
 }
 //
 // The key hint centred at the bottom.

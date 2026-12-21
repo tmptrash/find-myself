@@ -526,93 +526,6 @@ export function setAmbientVolume(instance, volume, x) {
     Side.turn(instance.sides, instance.ambientSide, x)
   }
 }
-//
-// Plain HTML5 Audio for the forest ear-tree whisper.mp3 loop — deliberately
-// bypasses Kaplay's own sound system for the same reason as water-steps (see
-// that section below): a k.play() lookup made while any unrelated background
-// asset is still loading can silently no-op with no error, which is exactly
-// what made the ear-tree whisper never actually play. A single looping
-// <audio> element, unlocked by an early user gesture, plays reliably. Once
-// the context runs it is let out through it, to be heard from its side
-// (earTreeWhisperVoice: its own level and side, kept as the element is;
-// the element itself then plays at full), eased over WHISPER_SMOOTH s.
-//
-const EAR_TREE_WHISPER_URL = './sounds/compact/whisper.m4a'
-const WHISPER_SILENT = 0.001
-const WHISPER_SMOOTH = 0.03
-let earTreeWhisperAudio = null
-let earTreeWhisperVoice = null
-let earTreeWhisperLevel = 0
-function getEarTreeWhisperAudio() {
-  if (earTreeWhisperAudio) return earTreeWhisperAudio
-  earTreeWhisperAudio = new Audio(versioned(EAR_TREE_WHISPER_URL))
-  earTreeWhisperAudio.loop = true
-  earTreeWhisperAudio.volume = 0
-  earTreeWhisperAudio.preload = 'auto'
-  return earTreeWhisperAudio
-}
-/**
- * Unlocks the ear-tree whisper HTML5 audio element. Call once from a real
- * user gesture (keydown/pointerdown/touchstart) so the first real fade-in is
- * never the very first play() attempt on this element.
- */
-export function unlockEarTreeWhisperAudio() {
-  const audio = getEarTreeWhisperAudio()
-  const restoreVolume = audio.volume
-  audio.volume = 0
-  audio.play().then(() => {
-    audio.pause()
-    audio.currentTime = 0
-    audio.volume = earTreeWhisperVoice ? 1 : restoreVolume
-  }).catch(() => {})
-}
-/**
- * Fades the ear-tree whisper loop in or out by proximity.
- * @param {number} volume - Target volume 0..1
- */
-export function setEarTreeWhisperVolume(volume) {
-  const audio = getEarTreeWhisperAudio()
-  const v = Math.max(0, Math.min(1, volume))
-  earTreeWhisperLevel = v
-  if (earTreeWhisperVoice) earTreeWhisperVoice.level.gain.setTargetAtTime(v, audioContext.currentTime, WHISPER_SMOOTH)
-  else audio.volume = v
-  if (v <= WHISPER_SILENT) {
-    //
-    // Rewind on fade-out (not just pause) so walking away and back plays
-    // the whisper from the start every time, instead of resuming mid-loop.
-    //
-    if (!audio.paused) {
-      audio.pause()
-      audio.currentTime = 0
-    }
-    return
-  }
-  if (audio.paused) {
-    audio.play().catch(() => {})
-  }
-}
-/**
- * Turns the ear-tree whisper to the side it is heard from (in the middle
- * till the context runs).
- * @param {Object} instance - Sound instance from create()
- * @param {number} x - World X of what whispers
- */
-export function setEarTreeWhisperSide(instance, x) {
-  if (instance?.audioContext?.state !== 'running') return
-  earTreeWhisperVoice ??= createWhisperVoice(instance.audioContext)
-  const { sides, side } = earTreeWhisperVoice
-  Side.hear(sides, instance.ear)
-  Side.turn(sides, side, x)
-}
-/**
- * Rewinds the ear-tree whisper loop to the start while it is audible.
- * Used when the hero turns back toward a lip-tree after moving away.
- */
-export function rewindEarTreeWhisperToStart() {
-  const audio = earTreeWhisperAudio
-  if (!audio || audio.paused || earTreeWhisperLevel <= WHISPER_SILENT) return
-  audio.currentTime = 0
-}
 /**
  * Check if ambient music is actually playing
  * @param {Object} instance - Sound instance
@@ -1285,14 +1198,12 @@ function sleepAudio() {
   hushLoops()
 }
 //
-// The page hidden, no frame runs to fade a loop out: the ear-tree's
-// whisper (an <audio> element, not the context: it went on playing) and
-// the propeller's whirr (its nodes left at their last loudness) hung on
-// an iPhone after going out of the game and back. Both stop; the level
-// starts them again as it is shown, if they are to be heard then.
+// The page hidden, no frame runs to fade a loop out: the propeller's whirr
+// (its nodes left at their last loudness) hung on an iPhone after going out
+// of the game and back. It stops; the level starts it again as it is shown,
+// if it is to be heard then.
 //
 function hushLoops() {
-  earTreeWhisperAudio && !earTreeWhisperAudio.paused && earTreeWhisperAudio.pause()
   humming.forEach(stopPropellerHum)
 }
 //
@@ -1698,16 +1609,16 @@ function getWaterStepsPool() {
  * Unlocks the water-steps HTML5 audio pool. Call once from a real user
  * gesture (keydown/pointerdown/touchstart) so the drowning sequence's first
  * chained take is never the very first play() attempt on these elements.
+ * Muted, not turned down: an iPhone keeps a page off an element's volume, and
+ * what was to be silent was heard.
  */
 export function unlockWaterStepsAudio() {
   getWaterStepsPool().forEach(audio => {
-    const restoreVolume = audio.volume
-    audio.volume = 0
+    audio.muted = true
     audio.play().then(() => {
       audio.pause()
       audio.currentTime = 0
-      audio.volume = restoreVolume
-    }).catch(() => {})
+    }).catch(() => {}).finally(() => (audio.muted = false))
   })
 }
 //
@@ -2137,21 +2048,6 @@ function openHiss(hiss, now) {
   hiss.band.frequency.cancelScheduledValues(now)
   hiss.band.frequency.setValueAtTime(HISS_F0, now)
   hiss.band.frequency.exponentialRampToValueAtTime(HISS_F1, now + HISS_SLIDE)
-}
-//
-// The whisper's way out through the context: its level and its side, for
-// good (an element can be let out through a context only once).
-//
-function createWhisperVoice(ctx) {
-  const audio = getEarTreeWhisperAudio()
-  const sides = Side.create(ctx, ctx.destination)
-  const side = Side.own(sides)
-  const level = ctx.createGain()
-  level.gain.value = earTreeWhisperLevel
-  ctx.createMediaElementSource(audio).connect(level)
-  level.connect(side.out)
-  audio.volume = 1
-  return { sides, side, level }
 }
 function clampTakeVolume(volume) {
   return Math.min(1, Math.max(TAKE_LEAST_VOLUME, volume))

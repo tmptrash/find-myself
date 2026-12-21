@@ -1,6 +1,5 @@
 import { CFG } from '../../../cfg.js'
 import * as IkChain from '../../../utils/ik-chain.js'
-import * as Hearing from '../../../utils/hearing.js'
 import * as PolyBatch from '../../../utils/poly-batch.js'
 import * as HeroLegs from '../../../utils/hero-legs.js'
 import { createSeededRandom, nextSeed } from '../../../utils/seeded-random.js'
@@ -169,7 +168,7 @@ const STEM_SWAY_SPEED = 0.9
 const STEM_HERO_GAP = 104
 //
 // Main stalk — at full lean its tip stops at this fraction of the lake
-// width (blades may reach farther; whisper still uses hero-to-head distance).
+// width (blades may reach farther).
 //
 const STEM_LAKE_REACH_FRAC = 0.5
 const STEM_W_BASE = 6
@@ -216,16 +215,6 @@ const BERRY_LOOK_FRAC = 0.4
 const BERRY_REST_LOOK = Math.PI / 2
 const BERRY_REST_LOOK_SPREAD = 1.2
 //
-// Whispering: the pupils dilate in an uneven, syllable-like rhythm.
-//
-const PUPIL_WHISPER_DILATE = 0.35
-const MOUTH_SYLLABLE_A = 9.3
-const MOUTH_SYLLABLE_B = 14.1
-const MOUTH_SYLLABLE_B_PHASE = 1.7
-const MOUTH_SYLLABLE_A_W = 0.55
-const MOUTH_SYLLABLE_B_W = 0.45
-const MOUTH_WHISPER_SPEED = 3
-//
 // Openness follows distance from hero to the berry cluster (far = asleep).
 //
 const OPEN_FAR = 850
@@ -262,12 +251,6 @@ const BLADE_HALF_PROFILE = Array.from({ length: BLADE_SEGMENTS + 1 }, (_, i) => 
   const u = i / BLADE_SEGMENTS
   return 0.5 * Math.sin(Math.PI * (BLADE_ROOT_PHASE + (BLADE_TIP_PHASE - BLADE_ROOT_PHASE) * u))
 })
-//
-// Whisper starts as the hero crosses the lake's right (east) edge and grows
-// evenly the farther left he goes, to full by the island's water edge.
-//
-const WHISPER_START_LAKE_FRAC = 1
-const WHISPER_MIN_RAMP = 1
 //
 // Grab sequence (timeline in flower-grab.js). Red vines uncurl from the
 // foot of the bush: they coil back, whip out on curved paths one after
@@ -490,7 +473,6 @@ export function create(cfg) {
     colliderWalkX2,
     colliderTopY,
     shoreX: hillXWhereTopReaches(hill, waterY),
-    whisperStartX: cfg.lakeX1 + lakeSpan * WHISPER_START_LAKE_FRAC,
     baseX,
     baseY,
     collider,
@@ -512,9 +494,7 @@ export function create(cfg) {
     colors: buildColors(k),
     batch: PolyBatch.create(),
     frontBatch: PolyBatch.create(),
-    grab: null,
-    whisper: 0,
-    whisperLevel: 0
+    grab: null
   }
   k.add([
     k.z(ISLAND_Z),
@@ -624,7 +604,6 @@ export function tickGrab(inst, dt) {
   for (let left = step; left > 0; left -= GRAB_STEP) stepGrab(inst, Math.min(GRAB_STEP, left))
   const t = inst.k.time()
   const releasing = grab.phase === GRAB_PHASE.RELEASE
-  inst.whisperLevel = approach(inst.whisperLevel, inst.whisper, MOUTH_WHISPER_SPEED * step)
   inst.lean = approach(inst.lean, 1, GRAB_LEAN_SPEED * step)
   inst.open = approach(inst.open, releasing ? 0 : 1, (releasing ? GRAB_CLOSE_SPEED : GRAB_OPEN_SPEED) * step)
   inst.leanHero.x = grab.aim.x
@@ -758,31 +737,6 @@ export function surfaceY(inst, x) {
   return Math.min(inst.waterY, mossyHillTopY(inst.hill, Math.max(inst.x1, x)))
 }
 
-/**
- * 0..1 whisper loudness for a hero at world X: silent east of the lake's
- * right edge, rising as he goes left toward the island — by what is left
- * of that way, as every sound of the level fades with its distance
- * (Hearing.fade) —, full from its water edge on (at any height, so the
- * branch over the lake counts too).
- * @param {Object|null} inst - Eye-flower inst
- * @param {number} x - World X
- * @returns {number}
- */
-export function whisperProximity(inst, x) {
-  if (!inst?.visible) return 0
-  const startX = Math.max(inst.whisperStartX, inst.shoreX + WHISPER_MIN_RAMP)
-  return Hearing.fade((startX - x) / (startX - inst.shoreX))
-}
-
-/**
- * Current whisper loudness (0..1, as played by the level) — drives the mouth.
- * @param {Object|null} inst - Eye-flower inst
- * @param {number} amount - 0 = silent, 1 = loudest
- */
-export function setWhisper(inst, amount) {
-  inst && (inst.whisper = amount)
-}
-
 //
 // Shows / hides the island, then leans the bush and animates stalk and berries.
 //
@@ -794,7 +748,6 @@ function onUpdate(inst) {
   const hero = inst.getHeroPos()
   const heroDist = hero ? Math.hypot(hero.x - inst.baseX, hero.y - inst.baseY) : Infinity
   const targetLean = smoothstep(LEAN_FAR, LEAN_NEAR, heroDist)
-  inst.whisperLevel = approach(inst.whisperLevel, inst.whisper, MOUTH_WHISPER_SPEED * dt)
   inst.lean = approach(inst.lean, targetLean, LEAN_SPEED * dt)
   tickLeanHeroAim(inst, hero, dt)
   const headDist = hero ? Math.hypot(hero.x - inst.head.x, hero.y - inst.head.y) : Infinity
@@ -1261,7 +1214,7 @@ function addStalk(inst) {
 //
 // White eye-berry at the end of its stem: contour, shaded underside, lit
 // face, then one dark pupil. Pupils drift down at rest, each a little
-// differently, and swing onto the hero as the bush wakes; whispering dilates them.
+// differently, and swing onto the hero as the bush wakes.
 //
 function addBerry(inst, berry) {
   const { batch, colors: c } = inst
@@ -1271,22 +1224,9 @@ function addBerry(inst, berry) {
   const restLook = BERRY_REST_LOOK + Math.sin(berry.phase * 2) * BERRY_REST_LOOK_SPREAD
   const heroLook = hero ? Math.atan2(hero.y - eye.y, hero.x - eye.x) : restLook
   const look = restLook + angleDelta(restLook, heroLook) * inst.open
-  const pupilR = r * BERRY_PUPIL_FRAC * (1 + whisperPulse(inst) * PUPIL_WHISPER_DILATE)
+  const pupilR = r * BERRY_PUPIL_FRAC
   addEyeBerry(batch, eye.x, eye.y, r, eye.x + Math.cos(look) * r * BERRY_LOOK_FRAC,
     eye.y + Math.sin(look) * r * BERRY_LOOK_FRAC, pupilR, c, BERRY_CONTOUR_W)
-}
-
-//
-// 0..1 whisper beat this frame: whisper loudness times an uneven syllable
-// beat (two detuned waves, silent whenever their sum dips below zero), only
-// as far as the bush is awake.
-//
-function whisperPulse(inst) {
-  if (inst.whisperLevel <= 0) return 0
-  const t = inst.k.time()
-  const beat = Math.sin(t * MOUTH_SYLLABLE_A) * MOUTH_SYLLABLE_A_W +
-    Math.sin(t * MOUTH_SYLLABLE_B + MOUTH_SYLLABLE_B_PHASE) * MOUTH_SYLLABLE_B_W
-  return inst.whisperLevel * inst.open * Math.min(1, Math.max(0, beat))
 }
 
 //

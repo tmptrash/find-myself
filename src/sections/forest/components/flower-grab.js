@@ -2,6 +2,7 @@ import { CFG } from '../../../cfg.js'
 import * as Hero from '../../../components/hero.js'
 import * as Sound from '../../../utils/sound.js'
 import { getRGB } from '../../../utils/helper.js'
+import { hiddenBottom, pageHeight } from '../../../utils/page-size.js'
 import * as EyeFlower from './eye-flower.js'
 import * as RootTunnel from './root-tunnel.js'
 import * as ForestCamera from '../utils/forest-camera.js'
@@ -113,8 +114,7 @@ const TUNNEL_LEAN_DIR = 1
 const DEEP_EARTH_PAD = 80
 //
 // Break-through: his struggle hangs him at the end while the floor gives
-// way; the darkness lifts back to DARK_OPEN as the cave's light comes in.
-// He then falls freely onto the ledge, drifting over to the cave's start
+// way. He then falls freely onto the ledge, drifting over to the cave's start
 // spot on the way, and lands with a squash, eyes open.
 //
 const BREAK_WIGGLE = 0.08
@@ -128,14 +128,14 @@ const TUNNEL_OPEN_SEC = 0.16
 const GROUND_BELOW_WATER = 9
 //
 // Camera follows him down once he passes this fraction of the view height,
-// on a soft spring, up to a cap; the underground darkness grows meanwhile.
+// on a soft spring, up to a cap. The view is what is seen of it: an
+// iPhone's browser lays its own bar over the page's bottom (hiddenBottom),
+// and he went down under the ground right behind it.
 //
 const CAM_FOLLOW_FRAC = 0.6
 const CAM_DROP_MAX = 360
 const CAM_SPRING = { k: 30, c: 11 }
 const CAM_PEEK_PAD = 30
-const DARK_MAX = 0.45
-const DARK_OPEN = 0.12
 //
 // Earth bursts: a big one as the feet break the ground and one where the
 // plant itself goes under. The cones lean toward the open lake (the island
@@ -276,7 +276,7 @@ export function start(inst) {
     earthBottomY: inst.earthBottomY,
     leanDir: TUNNEL_LEAN_DIR,
     leanPx: TUNNEL_LEAN_PX,
-    deepBottomY: Math.max(CavePeek.bottomY(inst.peek), inst.earthBottomY + CAM_DROP_MAX) + DEEP_EARTH_PAD,
+    deepBottomY: Math.max(CavePeek.bottomY(inst.peek), inst.earthBottomY + CAM_DROP_MAX + hiddenHeight(inst.k)) + DEEP_EARTH_PAD,
     drawUnder: () => CavePeek.onDraw(inst.peek),
     seed: TUNNEL_SEED + Math.round(inst.holeX),
     drawPrey: () => drawHero(inst)
@@ -472,7 +472,7 @@ function updatePull(inst, step) {
   u >= 1 && setBeat(inst, BEAT.DESCEND)
 }
 //
-// Dragged down the cut in tugs along its winding centre; darkness grows.
+// Dragged down the cut in tugs along its winding centre.
 //
 function updateDescend(inst) {
   const t = inst.beatTime
@@ -483,17 +483,14 @@ function updateDescend(inst) {
   inst.heroX = RootTunnel.spineX(inst.tunnel, inst.heroY + HERO_CENTER_DY * inst.prey.scale)
   inst.swing.v = DESCEND_SWAY * Math.sin(t * DESCEND_SWAY_SPEED) * (1 - u * 0.5)
   inst.swing.vel = 0
-  RootTunnel.setDarkness(inst.tunnel, DARK_MAX * ease)
   u >= 1 && setBeat(inst, BEAT.BREAK)
 }
 //
 // The tunnel's floor gives way under the cave he already sees below while
-// he hangs kicking at the end, the darkness lifts.
+// he hangs kicking at the end.
 //
 function updateBreak(inst) {
   const u = Math.min(1, inst.beatTime / BREAK_SEC)
-  const ease = u * u * (3 - 2 * u)
-  RootTunnel.setDarkness(inst.tunnel, DARK_MAX + (DARK_OPEN - DARK_MAX) * ease)
   inst.swing.v = BREAK_WIGGLE * Math.sin(inst.beatTime * BREAK_WIGGLE_SPEED)
   u >= 1 && setBeat(inst, BEAT.FALL)
 }
@@ -534,10 +531,18 @@ function camDropTarget(inst) {
   const k = inst.k
   const viewH = k.height()
   const viewTop = (inst.camera?.camY ?? viewH * 0.5) - viewH * 0.5
+  const hidden = hiddenHeight(k)
+  const seenH = viewH - hidden
   const target = inst.beat === BEAT.DESCEND
-    ? inst.heroY - viewTop - viewH * CAM_FOLLOW_FRAC
-    : CavePeek.landingY(inst.peek) + CAM_PEEK_PAD - viewTop - viewH
-  return Math.max(0, Math.min(CAM_DROP_MAX, target))
+    ? inst.heroY - viewTop - seenH * CAM_FOLLOW_FRAC
+    : CavePeek.landingY(inst.peek) + CAM_PEEK_PAD - viewTop - seenH
+  return Math.max(0, Math.min(CAM_DROP_MAX + hidden, target))
+}
+//
+// How much of the view the browser's own bar covers at its bottom (view px).
+//
+function hiddenHeight(k) {
+  return k.height() * hiddenBottom() / pageHeight()
 }
 //
 // Tunnel follows the crack opening and the coil grip on the hero.

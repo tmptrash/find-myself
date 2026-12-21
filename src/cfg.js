@@ -280,8 +280,8 @@ export const CFG = {
       // Splash/menu colors
       menu: {
         platformColor: "#1A1A1A",      // Platform color (for menu background)
-        mysteryBg: "#161616",          // Near-black backdrop of a level not reached yet (lit enough for shadows)
-        mysteryShadow: "#000000",      // Shadows of its drifting "?" glyphs
+        closedBg: "#161616",           // Near-black backdrop of a level closed yet (lit enough for shadows)
+        closedShadow: "#000000",       // The shadow the hero wondering on it stands on
         halo: "#070c08"                // Dark halo round the menu's frame, green-black
       },
       //
@@ -643,8 +643,7 @@ export const CFG = {
           clod: PALETTE.brown1,        // Chipped clods on the lip
           puller: PALETTE.brown3,      // Living roots that drag the hero down
           pullerLight: PALETTE.brown4, // Lit ridge of the living roots
-          crumb: PALETTE.brown1,       // Soil crumbs shaken loose
-          darkness: PALETTE.gray0      // Underground atmosphere closing in
+          crumb: PALETTE.brown1        // Soil crumbs shaken loose
         },
         //
         // Colour-world forest floor: mossy hill, ferns, light spike bushes,
@@ -886,8 +885,7 @@ export const CFG = {
     // Background music volumes for different sections
     //
     backgroundMusic: {
-      birds: MASTER_VOLUME * 0.22,  // birds.mp3 ambient for forest level
-      whisper: MASTER_VOLUME * 1  // whisper.mp3 by the island eye-flower (loudest right at it)
+      birds: MASTER_VOLUME * 0.22   // birds.mp3 ambient for forest level
     },
     //
     // Level sound effects

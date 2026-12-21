@@ -1459,7 +1459,6 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     bindForestBirdsLoopAudio(birdsMusic)
     const stopForestLoopAudio = () => {
       leaveForestBirdsLoopAudio()
-      Sound.setEarTreeWhisperVolume(0)
       Sound.stopTrampWaterStepsLoop(sound)
       Sound.stopWaterStepsLoop(sound)
       Sound.stopPropellerHum(sound)
@@ -1550,7 +1549,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     const lastSpawnY = get(KEY_LAST_SPAWN_Y, null)
     //
     // Default start: on the ground between the water flower and the left
-    // mushroom, outside the island flower's whisper. A saved pose (ground, branch, tree, cave) from
+    // mushroom. A saved pose (ground, branch, tree, cave) from
     // a menu exit or reload is restored as is.
     //
     let heroSpawnX = forestFirstStartGroundSpawnX
@@ -3408,12 +3407,6 @@ const FOREST_EAR_TREE_STALK_EYE_CLEAR_HALF = 110
 // outline pad) plus a little slack.
 //
 const EAR_TREE_TRUNK_CLEAR_HALF = 26
-const FOREST_PLANT_WHISPER_MAX_VOLUME = 0.42
-//
-// Minimum change in proximity (0..1) per frame to count as moving toward or
-// away from the eye-flower — ignores sub-pixel jitter.
-//
-const FOREST_PLANT_WHISPER_PROX_DELTA = 0.002
 const FOREST_EARLY_LAND_FOOT_ABOVE = 26
 //
 // Clearance kept around the cave crack zone for both decor kinds — neither
@@ -3774,52 +3767,6 @@ function syncForestEar(inst) {
   view.bottom = cam.y + k.height() * EAR_VIEW_HALF
   const pos = inst.heroInst?.character?.pos
   pos && Sound.setEar(inst.sound, pos, view)
-}
-//
-// Whisper volume from how far the hero has crossed the lake toward the
-// eye-flower's island (see EyeFlower.whisperProximity).
-//
-function resetForestPlantWhisperProximityState(inst) {
-  if (!inst.plantWhisperProximityState) return
-  inst.plantWhisperProximityState.last = 0
-  inst.plantWhisperProximityState.wasReceding = false
-}
-function fadeOutForestPlantWhisper(inst) {
-  Sound.setEarTreeWhisperVolume(0)
-  EyeFlower.setWhisper(inst.eyeFlower, 0)
-  resetForestPlantWhisperProximityState(inst)
-}
-function updateForestPlantWhisperSound(inst, char) {
-  if (!char?.pos || inst.drowning) {
-    fadeOutForestPlantWhisper(inst)
-    return
-  }
-  const footY = char.pos.y + SURFACE_DETECT_Y
-  if (isHeroInsideForestPitCave(inst, char.pos.x, char.pos.y, footY)) {
-    fadeOutForestPlantWhisper(inst)
-    return
-  }
-  const proximity = EyeFlower.whisperProximity(inst.eyeFlower, char.pos.x)
-  const whisperMax = CFG.audio.backgroundMusic.whisper ?? FOREST_PLANT_WHISPER_MAX_VOLUME
-  const vol = whisperMax * proximity
-  if (vol <= 0.001) {
-    fadeOutForestPlantWhisper(inst)
-    return
-  }
-  inst.sound && Sound.resumeAudioContext(inst.sound)
-  inst.plantWhisperProximityState ??= { last: proximity, wasReceding: false }
-  const proxState = inst.plantWhisperProximityState
-  const approaching = proximity > proxState.last + FOREST_PLANT_WHISPER_PROX_DELTA
-  const receding = proximity < proxState.last - FOREST_PLANT_WHISPER_PROX_DELTA
-  receding && (proxState.wasReceding = true)
-  if (approaching && proxState.wasReceding) {
-    Sound.rewindEarTreeWhisperToStart()
-    proxState.wasReceding = false
-  }
-  proxState.last = proximity
-  Sound.setEarTreeWhisperSide(inst.sound, inst.eyeFlower.baseX)
-  Sound.setEarTreeWhisperVolume(Math.min(1, vol))
-  EyeFlower.setWhisper(inst.eyeFlower, proximity)
 }
 //
 // Plays ground/wood land SFX a few pixels before isGrounded flips — Kaplay
@@ -6698,7 +6645,6 @@ function onUpdate(inst) {
   //
   inst.dreamBubble && DreamBubble.onUpdate(inst.dreamBubble, k.dt(), isDreamBubbleAllowed(k, inst, char, heroX), !inst.pendingForestIntro && !StartBubble.isActive(inst.startBubble))
   StartBubble.onUpdate(inst.startBubble, k.dt(), forestBubbleView(k, inst))
-  updateForestPlantWhisperSound(inst, char)
   updateForestProximitySound(inst, char)
   const grounded = char.isGrounded?.() ?? false
   const justLanded = grounded && !inst.wasGrounded
@@ -6938,7 +6884,7 @@ function tryStartForestFlowerGrab(inst) {
 }
 //
 // While the flower drags the hero away the level only runs the sequence,
-// particles, whisper, the bursting controls bubble and camera. The camera
+// particles, the bursting controls bubble and camera. The camera
 // follows him a little way down the root tunnel on top of its regular
 // horizontal follow.
 //
@@ -6947,7 +6893,6 @@ function updateForestFlowerGrabFrame(inst) {
   FlowerGrab.onUpdate(inst.flowerGrab, k.dt())
   StartBubble.onUpdate(inst.startBubble, k.dt(), forestBubbleView(k, inst))
   inst.footParticles && ForestFootParticles.onUpdate(inst.footParticles, k.dt())
-  updateForestPlantWhisperSound(inst, inst.heroInst.character)
   updateForestCamera(inst)
   const drop = FlowerGrab.cameraDropY(inst.flowerGrab)
   drop > 0 && k.setCamPos(k.getCamPos().x, k.getCamPos().y + drop)

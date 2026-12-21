@@ -30,9 +30,8 @@ import { LOADER_STILLS } from './loader-stills.js'
 //
 // A long recording's (SOUNDS) is an AAC of it at `bitrate` (.m4a, made by
 // macOS's afconvert — the script's sounds are made on a Mac only; AAC_MODE:
-// constrained VBR at the encoder's best quality): the birds and the
-// whisper weigh half and less of their MP3s and decode to the same
-// length, start and loudness. The short ones (steps, taps, the swamp's
+// constrained VBR at the encoder's best quality): the birds weigh half
+// of their MP3 and decode to the same length, start and loudness. The short ones (steps, taps, the swamp's
 // squelch) stay MP3: a few KB each, an AAC of them is no smaller.
 //
 // The loader's stills (loader-stills.js) are its big eye alone, open, drawn
@@ -70,8 +69,7 @@ const CHECKER = { spread: 18, light: 170 }
 const KB = 1024
 const KB_RATE = 1000
 const SOUNDS = [
-  { src: 'sounds/birds.mp3', bitrate: 96000 },
-  { src: 'sounds/whisper.mp3', bitrate: 64000 }
+  { src: 'sounds/birds.mp3', bitrate: 96000 }
 ]
 const SOUND_EXT = '.m4a'
 const AAC_MODE = ['-f', 'm4af', '-d', 'aac', '-q', '127', '-s', '2']

@@ -14,7 +14,7 @@ import * as BootLoader from "./boot-loader.js"
 import { installLevelFadeIn } from "./transition.js"
 import { setFocusCanvas, focusGameCanvas } from "./canvas-focus.js"
 import { resetPhysicalInputLayer } from "./helper.js"
-import { unlockWaterStepsAudio, unlockEarTreeWhisperAudio, watchEngineAudio } from "./sound.js"
+import { unlockWaterStepsAudio, watchEngineAudio } from "./sound.js"
 import { fitPageSize, pageHeight, pageWidth } from "./page-size.js"
 import { unloadSprite } from "./sprite-unload.js"
 import { settledWithin } from './settled-within.js'
@@ -360,7 +360,6 @@ function unlockKaplayAudio(k) {
     //
   }
   unlockWaterStepsAudio()
-  unlockEarTreeWhisperAudio()
 }
 //
 // Every engine Kaplay boots makes an AudioContext of its own, and quitting
@@ -599,8 +598,7 @@ function buildSetupTasks(k) {
 function buildSoundTasks(k) {
   const sounds = [
     ['birds', './sounds/compact/birds.m4a'],
-    ['water-steps', './sounds/water_steps.mp3'],
-    ['whisper', './sounds/compact/whisper.m4a']
+    ['water-steps', './sounds/water_steps.mp3']
   ]
   return sounds.map(([name, path]) => () => settledWithin(k.loadSound(name, versioned(path)), LOAD_STALL_MS))
 }

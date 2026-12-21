@@ -320,7 +320,7 @@ const h = Hero.HEROES
 ## 7. Sound Management
 
 ### Web Audio API
-- Sound effects are generated procedurally; the only recordings are the ones in `assets/sounds/` (birds, whisper, water steps, swamp, wood) — add no other audio files
+- Sound effects are generated procedurally; the only recordings are the ones in `assets/sounds/` (birds, water steps, swamp, wood) — add no other audio files
 - Use `OscillatorNode`, `GainNode`, `BiquadFilterNode`
 - Never create more than one `AudioContext` — one instance is created in `Sound.create()` and reused
 
@@ -463,7 +463,7 @@ src/
 │   ├── hero.js                       # Hero/anti-hero component
 │   ├── confirm-dialog.js             # Yes/no dialog
 │   ├── menu-frame.js                 # The menu's painted frame: its cells, hero spot and ring picture
-│   ├── wondering-hero.js             # Menu backdrop of a level not made yet: the hero under a swaying "?"
+│   ├── wondering-hero.js             # Menu backdrop of a level closed yet: the hero under a swaying "?"
 │   ├── lake.js                       # See-through lake (forest lake, cave's underground lake)
 │   └── lesson-indicator.js           # Life eye HUD
 ├── scenes/                           # Top-level scenes
@@ -502,7 +502,7 @@ assets/
 │   ├── JetBrainsMono_Thin.ttf
 │   └── jetbrains_mono.css
 ├── forest/, cave0/                   # Section art (pictures, refs); compact/ in each: the copies the game loads
-├── sounds/                           # birds, water_steps, whisper .mp3 (compact/: the long ones as .m4a)
+├── sounds/                           # birds, water_steps .mp3 (compact/: the long one as .m4a)
 └── cursor.css                        # Custom cursor styles
 ```
 

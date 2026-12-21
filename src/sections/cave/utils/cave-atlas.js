@@ -1,5 +1,7 @@
 import { loadPictureCopy, expandPicture } from '../../forest/utils/forest-picture.js'
 import { loadForestGroundElements, forestBuriedElements } from '../../forest/utils/forest-ground-element.js'
+import * as GroundDarkening from '../../../utils/ground-darkening.js'
+import { CAVE_CFG } from '../cfg.js'
 import * as Tone from './cave-plant-tone.js'
 //
 // The cave's painted art cut into named pieces. The soil the cave is built
@@ -55,9 +57,9 @@ import * as Tone from './cave-plant-tone.js'
 // cushion — hangC —,
 // small ones — sproutC; its white cleared as a checker's) and
 // plants_big2.png (big plants growing up — upD — and small ones —
-// sproutD), the forest's stones_ground.png (stones of every size, from
-// pebbles to heaps: field) and the bottom row of the forest's stones.png
-// (loose stones, from pebbles to the size of a fist: forestStone); plus
+// sproutD), stones_all.png (the stones in the soil and on its tops, from
+// pebbles to boulders: soilStone) and soil_roots.png (the big roots lying
+// in the soil: soilRoot, see cave-soil-roots.js); plus
 // the forest's buried elements
 // (bones, fossils, shells: elements_ground.png, cut by the forest).
 //
@@ -110,8 +112,8 @@ const SHEET = {
   JUMPERS: 'jumpers',
   BIG: 'plantsBig',
   BIG2: 'plantsBig2',
-  FIELD_STONES: 'fieldStones',
-  FOREST_STONES: 'forestStones',
+  SOIL_STONES: 'soilStones',
+  SOIL_ROOTS: 'soilRoots',
   DIRTY_SHROOMS: 'dirtyShrooms'
 }
 //
@@ -189,8 +191,8 @@ const SHEETS = {
   [SHEET.JUMPERS]: { url: 'cave0/compact/jumpers.webp', copy: true, alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
   [SHEET.BIG]: { url: 'cave0/compact/plants_big.webp', alpha: [40, 200], checker: true, gaps: true, isolate: { alpha: 20, keep: SEAM_KEEP }, seams: SEAM_REACH },
   [SHEET.BIG2]: { url: 'cave0/compact/plants_big2.webp', alpha: [40, 200], isolate: { alpha: 20, keep: SEAM_KEEP }, seams: SEAM_REACH },
-  [SHEET.FIELD_STONES]: { url: 'forest/compact/stones_ground.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
-  [SHEET.FOREST_STONES]: { url: 'forest/compact/stones.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } }
+  [SHEET.SOIL_STONES]: { url: 'cave0/compact/stones_all.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
+  [SHEET.SOIL_ROOTS]: { url: 'cave0/compact/soil_roots.webp', alpha: [40, 200], isolate: { alpha: 20, keep: 4 } }
 }
 const BLOCK_URL = 'cave0/compact/ground_block.webp'
 const FLOWERS_URL = 'cave0/compact/dry_flowers.webp'
@@ -272,7 +274,7 @@ const SOLID_ALPHA = 128
 // bottom and fade into the soil on the other side; a corner (cornerTL...)
 // is ragged on its two outer sides; slopeUp / slopeDown are top edges
 // rising / falling to the right. Joints: jointMound (heaps), jointBed
-// (long beds), jointWedge and jointPatch (loose) for stones.png;
+// (long beds) for stones.png;
 // groundArc (arcs, bedding a stone upside down) and groundHeap (heaps)
 // for ground_stones.png. float: soil platforms of platforms.png that
 // hang in the air, narrowest first — three lumps (the last two hanging
@@ -515,34 +517,6 @@ const PIECES = {
   jointBed5: [SHEET.JOINTS, 853, 346, 542, 127],
   jointBed6: [SHEET.JOINTS, 1409, 333, 349, 122],
   jointBed7: [SHEET.JOINTS, 12, 372, 372, 106],
-  jointWedge0: [SHEET.JOINTS, 20, 492, 172, 112],
-  jointWedge1: [SHEET.JOINTS, 178, 521, 166, 58],
-  jointWedge2: [SHEET.JOINTS, 316, 483, 220, 129],
-  jointWedge3: [SHEET.JOINTS, 500, 476, 151, 113],
-  jointWedge4: [SHEET.JOINTS, 612, 524, 192, 74],
-  jointWedge5: [SHEET.JOINTS, 779, 491, 225, 122],
-  jointWedge6: [SHEET.JOINTS, 974, 492, 177, 115],
-  jointWedge7: [SHEET.JOINTS, 1170, 495, 173, 114],
-  jointWedge8: [SHEET.JOINTS, 1366, 476, 187, 126],
-  jointWedge9: [SHEET.JOINTS, 1545, 481, 214, 105],
-  jointPatch0: [SHEET.JOINTS, 14, 614, 380, 189],
-  jointPatch1: [SHEET.JOINTS, 391, 645, 175, 74],
-  jointPatch2: [SHEET.JOINTS, 498, 622, 299, 207],
-  jointPatch3: [SHEET.JOINTS, 826, 630, 122, 67],
-  jointPatch4: [SHEET.JOINTS, 941, 633, 299, 171],
-  jointPatch5: [SHEET.JOINTS, 1204, 636, 73, 46],
-  jointPatch6: [SHEET.JOINTS, 1285, 619, 234, 118],
-  jointPatch7: [SHEET.JOINTS, 1585, 616, 176, 74],
-  jointPatch8: [SHEET.JOINTS, 1437, 694, 320, 175],
-  jointPatch9: [SHEET.JOINTS, 701, 724, 208, 127],
-  jointPatch10: [SHEET.JOINTS, 1138, 754, 273, 113],
-  jointPatch11: [SHEET.JOINTS, 19, 786, 101, 77],
-  jointPatch12: [SHEET.JOINTS, 135, 828, 55, 46],
-  jointPatch13: [SHEET.JOINTS, 200, 815, 79, 57],
-  jointPatch14: [SHEET.JOINTS, 337, 779, 169, 81],
-  jointPatch15: [SHEET.JOINTS, 468, 819, 79, 54],
-  jointPatch16: [SHEET.JOINTS, 896, 803, 103, 64],
-  jointPatch17: [SHEET.JOINTS, 1645, 815, 103, 58],
   groundArc0: [SHEET.GROUND_JOINTS, 31, 15, 88, 35],
   groundArc1: [SHEET.GROUND_JOINTS, 144, 17, 75, 31],
   groundArc2: [SHEET.GROUND_JOINTS, 242, 17, 73, 36],
@@ -1246,93 +1220,127 @@ const PIECES = {
   sproutD10: [SHEET.BIG2, 1144, 856, 134, 112],
   sproutD11: [SHEET.BIG2, 1288, 862, 102, 106],
   sproutD12: [SHEET.BIG2, 1396, 858, 132, 110],
-  field0: [SHEET.FIELD_STONES, 24, 76, 74, 48],
-  field1: [SHEET.FIELD_STONES, 120, 80, 54, 42],
-  field2: [SHEET.FIELD_STONES, 196, 20, 48, 40],
-  field3: [SHEET.FIELD_STONES, 198, 78, 62, 46],
-  field4: [SHEET.FIELD_STONES, 286, 76, 80, 56],
-  field5: [SHEET.FIELD_STONES, 320, 22, 42, 36],
-  field6: [SHEET.FIELD_STONES, 392, 82, 62, 36],
-  field7: [SHEET.FIELD_STONES, 484, 82, 54, 42],
-  field8: [SHEET.FIELD_STONES, 508, 18, 50, 42],
-  field9: [SHEET.FIELD_STONES, 566, 80, 64, 38],
-  field10: [SHEET.FIELD_STONES, 644, 18, 44, 42],
-  field11: [SHEET.FIELD_STONES, 658, 80, 56, 42],
-  field12: [SHEET.FIELD_STONES, 740, 78, 60, 46],
-  field13: [SHEET.FIELD_STONES, 772, 22, 42, 36],
-  field14: [SHEET.FIELD_STONES, 826, 78, 66, 44],
-  field15: [SHEET.FIELD_STONES, 918, 74, 86, 48],
-  field16: [SHEET.FIELD_STONES, 1028, 74, 86, 58],
-  field17: [SHEET.FIELD_STONES, 1034, 22, 48, 32],
-  field18: [SHEET.FIELD_STONES, 1140, 74, 86, 58],
-  field19: [SHEET.FIELD_STONES, 1250, 70, 90, 62],
-  field20: [SHEET.FIELD_STONES, 1272, 16, 50, 40],
-  field21: [SHEET.FIELD_STONES, 1350, 22, 48, 32],
-  field22: [SHEET.FIELD_STONES, 1364, 76, 72, 44],
-  field23: [SHEET.FIELD_STONES, 1424, 20, 48, 32],
-  field24: [SHEET.FIELD_STONES, 1460, 76, 96, 56],
-  field25: [SHEET.FIELD_STONES, 1496, 16, 68, 42],
-  field26: [SHEET.FIELD_STONES, 1578, 80, 68, 48],
-  field27: [SHEET.FIELD_STONES, 1588, 14, 60, 46],
-  field28: [SHEET.FIELD_STONES, 18, 150, 104, 76],
-  field29: [SHEET.FIELD_STONES, 18, 250, 160, 92],
-  field30: [SHEET.FIELD_STONES, 140, 146, 106, 80],
-  field31: [SHEET.FIELD_STONES, 202, 244, 176, 94],
-  field32: [SHEET.FIELD_STONES, 266, 152, 96, 66],
-  field33: [SHEET.FIELD_STONES, 386, 148, 100, 78],
-  field34: [SHEET.FIELD_STONES, 400, 248, 136, 90],
-  field35: [SHEET.FIELD_STONES, 508, 146, 100, 76],
-  field36: [SHEET.FIELD_STONES, 552, 244, 190, 104],
-  field37: [SHEET.FIELD_STONES, 630, 144, 102, 72],
-  field38: [SHEET.FIELD_STONES, 752, 148, 106, 66],
-  field39: [SHEET.FIELD_STONES, 756, 232, 158, 114],
-  field40: [SHEET.FIELD_STONES, 882, 144, 108, 66],
-  field41: [SHEET.FIELD_STONES, 932, 230, 146, 128],
-  field42: [SHEET.FIELD_STONES, 1010, 150, 114, 64],
-  field43: [SHEET.FIELD_STONES, 1098, 242, 178, 104],
-  field44: [SHEET.FIELD_STONES, 1142, 152, 112, 66],
-  field45: [SHEET.FIELD_STONES, 1274, 150, 110, 72],
-  field46: [SHEET.FIELD_STONES, 1286, 240, 162, 106],
-  field47: [SHEET.FIELD_STONES, 1410, 154, 96, 70],
-  field48: [SHEET.FIELD_STONES, 1466, 244, 174, 104],
-  field49: [SHEET.FIELD_STONES, 1526, 148, 128, 76],
-  field50: [SHEET.FIELD_STONES, 16, 362, 212, 108],
-  field51: [SHEET.FIELD_STONES, 258, 364, 166, 98],
-  field52: [SHEET.FIELD_STONES, 448, 372, 182, 90],
-  field53: [SHEET.FIELD_STONES, 656, 364, 166, 90],
-  field54: [SHEET.FIELD_STONES, 846, 364, 170, 94],
-  field55: [SHEET.FIELD_STONES, 1040, 376, 178, 84],
-  field56: [SHEET.FIELD_STONES, 1240, 364, 166, 98],
-  field57: [SHEET.FIELD_STONES, 1430, 368, 232, 98],
-  field58: [SHEET.FIELD_STONES, 10, 482, 234, 148],
-  field59: [SHEET.FIELD_STONES, 256, 474, 246, 156],
-  field60: [SHEET.FIELD_STONES, 534, 468, 250, 166],
-  field61: [SHEET.FIELD_STONES, 814, 474, 266, 144],
-  field62: [SHEET.FIELD_STONES, 1116, 476, 264, 154],
-  field63: [SHEET.FIELD_STONES, 1404, 474, 258, 174],
-  field64: [SHEET.FIELD_STONES, 8, 638, 326, 258],
-  field65: [SHEET.FIELD_STONES, 340, 654, 278, 236],
-  field66: [SHEET.FIELD_STONES, 634, 622, 352, 280],
-  field67: [SHEET.FIELD_STONES, 992, 654, 284, 230],
-  field68: [SHEET.FIELD_STONES, 1270, 672, 392, 216],
-  forestStone0: [SHEET.FOREST_STONES, 13, 693, 32, 20],
-  forestStone1: [SHEET.FOREST_STONES, 51, 687, 43, 27],
-  forestStone2: [SHEET.FOREST_STONES, 105, 673, 69, 41],
-  forestStone3: [SHEET.FOREST_STONES, 186, 654, 98, 60],
-  forestStone4: [SHEET.FOREST_STONES, 298, 655, 95, 59],
-  forestStone5: [SHEET.FOREST_STONES, 402, 638, 119, 77],
-  forestStone6: [SHEET.FOREST_STONES, 531, 650, 130, 65],
-  forestStone7: [SHEET.FOREST_STONES, 672, 637, 135, 78],
-  forestStone8: [SHEET.FOREST_STONES, 817, 655, 107, 59],
-  forestStone9: [SHEET.FOREST_STONES, 936, 631, 132, 83],
-  forestStone10: [SHEET.FOREST_STONES, 1078, 628, 119, 86],
-  forestStone11: [SHEET.FOREST_STONES, 1207, 641, 108, 72],
-  forestStone12: [SHEET.FOREST_STONES, 1324, 659, 81, 54],
-  forestStone13: [SHEET.FOREST_STONES, 1414, 689, 39, 24],
-  forestStone14: [SHEET.FOREST_STONES, 1465, 627, 137, 87],
-  forestStone15: [SHEET.FOREST_STONES, 1616, 621, 153, 93],
-  forestStone16: [SHEET.FOREST_STONES, 1786, 618, 196, 96],
-  forestStone17: [SHEET.FOREST_STONES, 1996, 628, 164, 86]
+  soilStone0: [SHEET.SOIL_STONES, 530, 6, 298, 184],
+  soilStone1: [SHEET.SOIL_STONES, 7, 8, 300, 180],
+  soilStone2: [SHEET.SOIL_STONES, 1061, 12, 226, 166],
+  soilStone3: [SHEET.SOIL_STONES, 1548, 23, 218, 157],
+  soilStone4: [SHEET.SOIL_STONES, 300, 24, 244, 155],
+  soilStone5: [SHEET.SOIL_STONES, 1292, 40, 257, 132],
+  soilStone6: [SHEET.SOIL_STONES, 834, 67, 229, 92],
+  soilStone7: [SHEET.SOIL_STONES, 781, 185, 231, 172],
+  soilStone8: [SHEET.SOIL_STONES, 1534, 193, 232, 167],
+  soilStone9: [SHEET.SOIL_STONES, 282, 198, 247, 153],
+  soilStone10: [SHEET.SOIL_STONES, 7, 203, 277, 147],
+  soilStone11: [SHEET.SOIL_STONES, 1014, 221, 242, 121],
+  soilStone12: [SHEET.SOIL_STONES, 1253, 221, 276, 125],
+  soilStone13: [SHEET.SOIL_STONES, 531, 241, 249, 105],
+  soilStone14: [SHEET.SOIL_STONES, 579, 373, 141, 91],
+  soilStone15: [SHEET.SOIL_STONES, 10, 374, 181, 89],
+  soilStone16: [SHEET.SOIL_STONES, 224, 374, 150, 86],
+  soilStone17: [SHEET.SOIL_STONES, 1261, 379, 154, 83],
+  soilStone18: [SHEET.SOIL_STONES, 1434, 380, 163, 81],
+  soilStone19: [SHEET.SOIL_STONES, 1630, 380, 128, 77],
+  soilStone20: [SHEET.SOIL_STONES, 929, 385, 123, 72],
+  soilStone21: [SHEET.SOIL_STONES, 740, 388, 168, 76],
+  soilStone22: [SHEET.SOIL_STONES, 1075, 395, 164, 67],
+  soilStone23: [SHEET.SOIL_STONES, 400, 401, 156, 57],
+  soilStone24: [SHEET.SOIL_STONES, 11, 476, 160, 98],
+  soilStone25: [SHEET.SOIL_STONES, 565, 476, 174, 92],
+  soilStone26: [SHEET.SOIL_STONES, 1267, 476, 153, 92],
+  soilStone27: [SHEET.SOIL_STONES, 402, 477, 140, 84],
+  soilStone28: [SHEET.SOIL_STONES, 935, 478, 144, 88],
+  soilStone29: [SHEET.SOIL_STONES, 1605, 483, 149, 84],
+  soilStone30: [SHEET.SOIL_STONES, 191, 486, 192, 75],
+  soilStone31: [SHEET.SOIL_STONES, 757, 489, 158, 79],
+  soilStone32: [SHEET.SOIL_STONES, 1097, 495, 150, 62],
+  soilStone33: [SHEET.SOIL_STONES, 1442, 503, 146, 54],
+  soilStone34: [SHEET.SOIL_STONES, 552, 576, 165, 92],
+  soilStone35: [SHEET.SOIL_STONES, 1444, 578, 144, 89],
+  soilStone36: [SHEET.SOIL_STONES, 1056, 579, 162, 86],
+  soilStone37: [SHEET.SOIL_STONES, 359, 581, 173, 84],
+  soilStone38: [SHEET.SOIL_STONES, 898, 584, 140, 76],
+  soilStone39: [SHEET.SOIL_STONES, 215, 585, 123, 82],
+  soilStone40: [SHEET.SOIL_STONES, 10, 589, 186, 81],
+  soilStone41: [SHEET.SOIL_STONES, 1231, 589, 194, 75],
+  soilStone42: [SHEET.SOIL_STONES, 1606, 589, 154, 79],
+  soilStone43: [SHEET.SOIL_STONES, 737, 609, 139, 49],
+  soilStone44: [SHEET.SOIL_STONES, 368, 694, 100, 54],
+  soilStone45: [SHEET.SOIL_STONES, 955, 694, 90, 52],
+  soilStone46: [SHEET.SOIL_STONES, 11, 695, 105, 56],
+  soilStone47: [SHEET.SOIL_STONES, 731, 695, 87, 52],
+  soilStone48: [SHEET.SOIL_STONES, 1423, 695, 105, 55],
+  soilStone49: [SHEET.SOIL_STONES, 140, 696, 91, 49],
+  soilStone50: [SHEET.SOIL_STONES, 1177, 696, 95, 50],
+  soilStone51: [SHEET.SOIL_STONES, 1556, 698, 88, 47],
+  soilStone52: [SHEET.SOIL_STONES, 496, 700, 90, 44],
+  soilStone53: [SHEET.SOIL_STONES, 850, 700, 72, 45],
+  soilStone54: [SHEET.SOIL_STONES, 1675, 700, 82, 44],
+  soilStone55: [SHEET.SOIL_STONES, 1303, 701, 96, 45],
+  soilStone56: [SHEET.SOIL_STONES, 260, 704, 83, 35],
+  soilStone57: [SHEET.SOIL_STONES, 618, 706, 84, 35],
+  soilStone58: [SHEET.SOIL_STONES, 1074, 709, 73, 32],
+  soilStone59: [SHEET.SOIL_STONES, 807, 761, 72, 41],
+  soilStone60: [SHEET.SOIL_STONES, 124, 762, 73, 41],
+  soilStone61: [SHEET.SOIL_STONES, 500, 762, 68, 42],
+  soilStone62: [SHEET.SOIL_STONES, 315, 763, 59, 40],
+  soilStone63: [SHEET.SOIL_STONES, 600, 764, 79, 35],
+  soilStone64: [SHEET.SOIL_STONES, 1011, 764, 69, 32],
+  soilStone65: [SHEET.SOIL_STONES, 1606, 764, 55, 37],
+  soilStone66: [SHEET.SOIL_STONES, 1491, 765, 74, 37],
+  soilStone67: [SHEET.SOIL_STONES, 912, 766, 61, 35],
+  soilStone68: [SHEET.SOIL_STONES, 1200, 766, 58, 32],
+  soilStone69: [SHEET.SOIL_STONES, 1283, 766, 65, 36],
+  soilStone70: [SHEET.SOIL_STONES, 1385, 766, 69, 33],
+  soilStone71: [SHEET.SOIL_STONES, 11, 767, 75, 36],
+  soilStone72: [SHEET.SOIL_STONES, 708, 770, 71, 29],
+  soilStone73: [SHEET.SOIL_STONES, 1111, 770, 56, 26],
+  soilStone74: [SHEET.SOIL_STONES, 1703, 770, 59, 27],
+  soilStone75: [SHEET.SOIL_STONES, 401, 772, 68, 30],
+  soilStone76: [SHEET.SOIL_STONES, 223, 775, 54, 26],
+  soilStone77: [SHEET.SOIL_STONES, 595, 813, 52, 28],
+  soilStone78: [SHEET.SOIL_STONES, 1074, 813, 42, 29],
+  soilStone79: [SHEET.SOIL_STONES, 101, 814, 56, 29],
+  soilStone80: [SHEET.SOIL_STONES, 990, 814, 39, 27],
+  soilStone81: [SHEET.SOIL_STONES, 1336, 814, 60, 27],
+  soilStone82: [SHEET.SOIL_STONES, 1165, 815, 43, 26],
+  soilStone83: [SHEET.SOIL_STONES, 1536, 816, 42, 25],
+  soilStone84: [SHEET.SOIL_STONES, 1713, 816, 49, 23],
+  soilStone85: [SHEET.SOIL_STONES, 13, 817, 52, 26],
+  soilStone86: [SHEET.SOIL_STONES, 1250, 817, 43, 25],
+  soilStone87: [SHEET.SOIL_STONES, 1627, 817, 44, 22],
+  soilStone88: [SHEET.SOIL_STONES, 204, 818, 52, 27],
+  soilStone89: [SHEET.SOIL_STONES, 304, 818, 55, 25],
+  soilStone90: [SHEET.SOIL_STONES, 800, 818, 48, 24],
+  soilStone91: [SHEET.SOIL_STONES, 1440, 818, 50, 25],
+  soilStone92: [SHEET.SOIL_STONES, 403, 819, 47, 22],
+  soilStone93: [SHEET.SOIL_STONES, 704, 819, 45, 21],
+  soilStone94: [SHEET.SOIL_STONES, 895, 819, 48, 22],
+  soilStone95: [SHEET.SOIL_STONES, 501, 820, 45, 23],
+  soilStone96: [SHEET.SOIL_STONES, 577, 855, 32, 23],
+  soilStone97: [SHEET.SOIL_STONES, 1631, 855, 32, 21],
+  soilStone98: [SHEET.SOIL_STONES, 386, 856, 36, 22],
+  soilStone99: [SHEET.SOIL_STONES, 1063, 856, 33, 21],
+  soilStone100: [SHEET.SOIL_STONES, 1155, 856, 29, 21],
+  soilStone101: [SHEET.SOIL_STONES, 1535, 856, 33, 20],
+  soilStone102: [SHEET.SOIL_STONES, 482, 857, 33, 21],
+  soilStone103: [SHEET.SOIL_STONES, 677, 857, 34, 20],
+  soilStone104: [SHEET.SOIL_STONES, 781, 857, 30, 20],
+  soilStone105: [SHEET.SOIL_STONES, 879, 857, 30, 21],
+  soilStone106: [SHEET.SOIL_STONES, 1336, 857, 28, 20],
+  soilStone107: [SHEET.SOIL_STONES, 1433, 857, 38, 19],
+  soilStone108: [SHEET.SOIL_STONES, 1724, 857, 36, 19],
+  soilStone109: [SHEET.SOIL_STONES, 14, 858, 39, 19],
+  soilStone110: [SHEET.SOIL_STONES, 295, 858, 32, 20],
+  soilStone111: [SHEET.SOIL_STONES, 973, 858, 31, 19],
+  soilStone112: [SHEET.SOIL_STONES, 1243, 858, 31, 19],
+  soilStone113: [SHEET.SOIL_STONES, 204, 859, 33, 19],
+  soilStone114: [SHEET.SOIL_STONES, 109, 860, 34, 18],
+  soilRoot0: [SHEET.SOIL_ROOTS, 1041, 61, 442, 362],
+  soilRoot1: [SHEET.SOIL_ROOTS, 549, 101, 370, 282],
+  soilRoot2: [SHEET.SOIL_ROOTS, 189, 117, 182, 266],
+  soilRoot3: [SHEET.SOIL_ROOTS, 21, 493, 486, 462],
+  soilRoot4: [SHEET.SOIL_ROOTS, 565, 509, 342, 434],
+  soilRoot5: [SHEET.SOIL_ROOTS, 917, 513, 598, 414]
 }
 const sheets = new Map()
 const copies = new Map()
@@ -1372,20 +1380,17 @@ const PICTURE = { BLOCK: 'block', FLOWERS: 'flowers' }
 //
 const HOLE_TONE = 'burrow'
 const pictures = new Map()
-let blockMean = null
+let soilOwn = null
 let loading = null
 //
-// The stones of ground_stones.png, of stones.png and of the forest's two
-// stone sheets, their joints, the top strips. Plants are named by how they grow: up from the ground
+// The stones of ground_stones.png, of stones.png and of stones_all.png
+// (the soil's), the joints of the first two, the top strips. Plants are named by how they grow: up from the ground
 // (grow, shroom, bush, sprout, tiny), out of a wall sideways (side: their
 // root on the left, growing right), hanging down (hang).
 //
 export const GROUND_ROCKS = pieceNames('ground')
-export const ROCKS = pieceNames('rock')
-export const FIELD_STONES = pieceNames('field')
-export const FOREST_STONES = pieceNames('forestStone')
+export const SOIL_STONES = pieceNames('soilStone')
 export const JOINT_BEDS = pieceNames('jointBed')
-export const JOINT_LOOSE = [...pieceNames('jointWedge'), ...pieceNames('jointPatch')]
 export const GROUND_ARCS = pieceNames('groundArc')
 export const TOPS = pieceNames('top')
 
@@ -1488,7 +1493,8 @@ export function dryFlowers() {
 }
 
 /**
- * Mean colour of the soil block (what the soil sheets are matched to).
+ * The soil's colour before the ground's light is taken off (cfg earth.soil;
+ * what the soil sheets are matched to).
  * @returns {{r: number, g: number, b: number}}
  */
 export function soilColor() {
@@ -1912,8 +1918,8 @@ function soilMatchOf(key) {
   return match
 }
 function soilMean() {
-  blockMean ??= meanSoil(imageData(soilBlock()))
-  return blockMean
+  soilOwn ??= GroundDarkening.undarkened(CAVE_CFG.earth.soil.color)
+  return soilOwn
 }
 function imageData(img) {
   const canvas = document.createElement('canvas')

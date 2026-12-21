@@ -121,13 +121,15 @@ The tones the cave (cave0) is graded to, each row dark to light — but for the 
 | Material | Tones |
 |---|---|
 | Background | `#031C21` `#06282E` `#103940` `#1B4850` |
-| Soil | `#201815` `#322722` `#493A30` `#69584A` |
+| Soil | `#201815` `#2F2118` `#493A30` `#5E4837` |
 | Roots | `#503326` `#795039` `#A1714C` `#B28A62` |
-| Rim and vegetation | `#555B36` `#81764A` `#78605B` `#695461` |
+| Rim and vegetation | `#444E24` `#5F6B2E` `#5A6234` `#8A8840` |
 | Interactive accents | `#B52F3E` `#D93976` `#52D9D7` `#D7B65C` |
 
 - The background is drawn by code after the owner's picture of misty halls (`assets/cave0/halls.png` at `cbc826e` in git): three layers with a parallax each (cfg `rocks`; shapes `cave-rock-plan.js`, look `cave-rock-paint.js`, in the game `cave-backdrop.js`). The picture's colours made lighter as the owner asked — nearest rock `#1B4E59`, middle `#205762`, the farthest close to the mist (`#27646F`, the lightest), greenish light on the rock —, the nearest layer sharp, each farther one softer (`blur`), large leaning columns with wide feet, hills far off. Each layer is solid, the nearer the darker: none is seen through another, the mist is in the rock's own colour. No soft shade laid over all the layers at once, no evenly spaced or hourglass columns, no silhouette that reads as a face. The layers panel's Background group (`?layers=1`) tries other numbers.
 - Measured on the screen, the start's big mushroom, the stones hanging in the air and the burrows lie on the soil row: leave them as painted. A low-saturation tone laid over them turns them grey (the scene darkens the ground after it).
+- The soil is one even, fine, warm dark brown (`cave-soil-tile.js`; cfg `earth.soil.color` is the colour as seen on the screen): no pale or dark smears on it, few stones, all of `stones_all.png`, pulled to a warm brown. Big roots of `soil_roots.png` lie in it, placed by hand (`cave-soil-roots.js`).
+- Plants by zone: hanging vines of small oval leaves on the ceilings, uneven patches of moss on every edge of the soil (`cave-moss.js`), low tufts of long narrow leaves on the land, thin sedge at the lake's edge, water weeds in irregular groups on its bed (`cave-sedge.js`; colder, duller). Muted olive, moss and yellow-green, large, middle and small in turn with bare stretches between, always duller than what the hero can use.
 - Accents are only for what is dangerous, important or interactive. Fireflies, drips and aphids keep their own colours.
 - Patches painted on the soil are round and soft-edged: no corners, no hard rims.
 - A new palette or a big colour change is tried on one screen first, shown to the user as before / after, and only then applied to the level.

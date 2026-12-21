@@ -10,9 +10,6 @@ import * as Strata from './cave-strata.js'
 // on the soil only (drawn atop what is there: a layer's outline, its
 // solid pixels, stay as they were — what reads the layer reads the same),
 // but the shade under an overhang, behind it:
-// - patches of a darker or a lighter brown (one a PATCH_AREA px² of the
-//   layer, PATCH_R..+RANGE px round, PATCH_ALPHA strong at their middle):
-//   no stretch of it one tone;
 // - faint layers along its top (STRATA: each about `deep` px under the
 //   top, wandering up to `wave` px off it over about `len` px — a value
 //   noise, finer ripples STRATA_RIPPLE of that over STRATA_RIPPLE_LEN of
@@ -39,7 +36,7 @@ import * as Strata from './cave-strata.js'
 //   cast under it (CRUMB_DROP of its radius down), its body, its lit top
 //   (CRUMB_LIT of it, CRUMB_LIT_UP of its radius up) — lumps standing out
 //   of the earth, never round holes in it;
-// - small pebbles sunk in it (PEBBLES a px of its width: ground_stones.png's,
+// - small pebbles sunk in it (PEBBLES a px of its width: stones_all.png's,
 //   PEBBLE_H..+RANGE px tall, PEBBLE_SHADE pulled toward the earth's
 //   shade), their foot at least their height under the top; the deeper
 //   the top lies the more of them (Strata.depthDensity), the extra ones
@@ -67,13 +64,8 @@ import * as Strata from './cave-strata.js'
 //
 const C = CAVE_CFG.earth.detail
 const SEED = 4100
-const PATCH_AREA = 9000
-const PATCH_R = 40
-const PATCH_R_RANGE = 90
-const PATCH_ALPHA = 0.14
-const PATCH_LIGHT = 0.45
 const STRATA = [{ deep: 24, wave: 4, len: 70 }, { deep: 52, wave: 6, len: 110 }, { deep: 92, wave: 7, len: 150 }, { deep: 150, wave: 9, len: 190 }]
-const STRATA_ALPHA = 0.16
+const STRATA_ALPHA = 0.08
 const STRATA_W = 0.5
 const STRATA_W_RANGE = 2
 const STRATA_W_LEN = 26
@@ -162,7 +154,6 @@ export function paint(layer, p, lasts) {
   const top = { line: layer.surface, open, way: 1 }
   ctx.save()
   ctx.globalCompositeOperation = 'source-atop'
-  paintPatches(ctx, rng, layer)
   const deep = paintTopsoil(layer, top, p.seed)
   paintStrata(ctx, layer, open)
   paintCrumbs(ctx, rng, layer, top)
@@ -205,26 +196,6 @@ function paintUnderEdge(layer, under, seed, { edgeGap, fadeUnder } = {}) {
 }
 function isInside(x, y, gap, fade) {
   return Boolean((gap && x >= gap.x1 && x <= gap.x2 && y >= gap.y1 && y <= gap.y2) || (fade && x >= fade.x1 - fade.width && x <= fade.x2 + fade.width))
-}
-//
-// Darker and lighter patches over the whole layer (see PATCH_AREA).
-//
-function paintPatches(ctx, rng, layer) {
-  const { width: w, height: h } = layer.canvas
-  const count = Math.round(w * h / PATCH_AREA)
-  for (let i = 0; i < count; i++) {
-    const x = layer.x + rng() * w
-    const y = layer.y + rng() * h
-    const r = PATCH_R + rng() * PATCH_R_RANGE
-    const color = rng() < PATCH_LIGHT ? C.patchLight : C.patchDark
-    const soft = ctx.createRadialGradient(x, y, 0, x, y, r)
-    soft.addColorStop(0, color)
-    soft.addColorStop(1, C.clear)
-    ctx.globalAlpha = PATCH_ALPHA
-    ctx.fillStyle = soft
-    ctx.fillRect(x - r, y - r, r * 2, r * 2)
-  }
-  ctx.globalAlpha = 1
 }
 //
 // Faint layers along the top (see STRATA), in pieces, broken off where it
@@ -388,7 +359,7 @@ function paintPits(ctx, rng, layer, deep) {
 // is open.
 //
 function paintPebbles(ctx, rng, layer, open, p) {
-  const names = Atlas.GROUND_ROCKS
+  const names = Atlas.SOIL_STONES
   const count = Math.round(layer.surface.length * PEBBLES)
   for (let n = 0; n < count && names.length; n++) {
     const first = Math.floor(rng() * layer.surface.length)

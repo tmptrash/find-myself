@@ -1,5 +1,6 @@
 import { CAVE_CFG } from '../cfg.js'
 import { soilTintedPicture } from '../../forest/utils/forest-underground.js'
+import * as GroundDarkening from '../../../utils/ground-darkening.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { fbm2, noise1 } from '../../../utils/value-noise.js'
 import { standsInFront } from '../../../utils/root-front.js'
@@ -9,20 +10,21 @@ import * as Islands from './cave-islands.js'
 import * as LayerScan from './cave-layer-scan.js'
 import * as Outline from './cave-outline.js'
 import * as SoilDetail from './cave-soil-detail.js'
+import * as SoilTile from './cave-soil-tile.js'
 import * as Strata from './cave-strata.js'
 //
 // Canvas2D assembly of the cave's soil (the platforms, the walls, the
 // ceiling and the lake bed) out of the painted soil kit (cave-atlas.js),
 // in the order of the cave0 assembly rules (art_style_cave0.md):
 //
-// 1. the soil block (ground_block.png), tiled seamlessly in world space,
-//    fills the body's core outline;
-// 2. the stones of both stone sheets are buried in it where the cave's
+// 1. the soil's even tile (cave-soil-tile.js, out of ground_block.png),
+//    repeated in world space, fills the body's core outline;
+// 2. the stones of stones_all.png are buried in it where the cave's
 //    geology lays them (cave-strata.js: clustered, by the layers, few big
 //    and many small) — the soil itself over each one's lower part, its
 //    line wavering, a soft shade up the stone from it, packed soil and a
-//    narrow shade round the bigger ones; a few soil patches and the
-//    forest's buried elements lie loose in it; then the soil's own quiet
+//    narrow shade round the bigger ones; the forest's buried
+//    elements lie loose in it; then the soil's own quiet
 //    changes over all of it (damp, loose ground, the layers' tones, thin
 //    cracks: paintSoilVariation);
 // 3. ragged edge pieces (corners.png) run in chains along the body's
@@ -120,14 +122,9 @@ const GROUND_CUT_DY = 2
 const CUT_STEP = 2
 const REST_CUT_REACH = 1.5
 //
-// Loose soil patches (tries per 100×100 px, width in world px, opacity)
-// and the forest's buried elements (tries, longest side, turn, how
-// close).
+// The forest's buried elements lying in the soil (tries per 100×100 px,
+// longest side in world px, turn, how close).
 //
-const PATCH_DENSITY = 0.12
-const PATCH_W_MIN = 40
-const PATCH_W_RANGE = 60
-const PATCH_ALPHA = 0.8
 const ELEMENT_DENSITY = 0.15
 const ELEMENT_MIN = 20
 const ELEMENT_RANGE = 24
@@ -406,7 +403,7 @@ export function restStone(ctx, stone, groundAt) {
   const w = Atlas.widthAt(stone.name, stone.h)
   ctx.save()
   clipAboveGround(ctx, stone.x - w * REST_CUT_REACH, stone.x + w * REST_CUT_REACH, stone.foot - stone.h * REST_CUT_REACH, groundAt)
-  Atlas.drawPiece(ctx, stone.name, stone.x, stone.foot, stone.h, { flip: stone.flip, angle: stone.angle, shade: COLORS.shade, shadeAmount: STONE_SHADE })
+  Atlas.drawPiece(ctx, stone.name, stone.x, stone.foot, stone.h, { flip: stone.flip, angle: stone.angle, shade: STONES.shade, shadeAmount: STONE_SHADE })
   ctx.restore()
 }
 
@@ -454,13 +451,12 @@ export function scatter(rng, box, names, sizes, closest, inside) {
 }
 
 /**
- * The stones the soil is laid with and that rest on its tops: all of the
- * cave's stones.png and of the forest's stones_ground.png, and the bottom
- * row of the forest's stones.png.
- * @returns {Array<string>}
+ * The stones the soil is laid with and that rest on its tops: all of
+ * stones_all.png.
+ * @returns {ReadonlyArray<string>}
  */
 export function soilRocks() {
-  return [...Atlas.ROCKS, ...Atlas.FIELD_STONES, ...Atlas.FOREST_STONES]
+  return Atlas.SOIL_STONES
 }
 
 /**
@@ -503,8 +499,7 @@ function massLayer(body, opts) {
   return layer
 }
 //
-// The core: the soil block, then (unless bare) the loose patches, the
-// forest's elements, the stones buried in it (kept inside it, over the
+// The core: the soil's tile, then (unless bare) the forest's elements, the stones buried in it (kept inside it, over the
 // elements) and the soil's quiet changes over all of it. Returns those
 // stones.
 //
@@ -521,8 +516,7 @@ function paintCore(ctx, rng, core, bare) {
   }
   const outline = Outline.create(core)
   const inside = (sx, sy, r) => Outline.holdsDisc(outline, sx, sy, r * STONE_INSET)
-  paintPatches(ctx, rng, box, outline)
-  const stones = Strata.placeStones(box, inside, soilRocks(), Math.floor(rng() * SEED_RANGE), soilTile().width)
+  const stones = Strata.placeStones(box, inside, soilRocks(), Math.floor(rng() * SEED_RANGE))
   paintElements(ctx, rng, box, outline)
   buryStones(ctx, stones)
   paintSoilVariation(ctx, rng, box)
@@ -578,7 +572,7 @@ function shelve(stones, from) {
 }
 //
 // A stone made ready in its cell of the scratch canvas: coloured toward
-// the soil or the cool shade, with the soil itself over its lower part —
+// the soil's stones' brown, with the soil itself over its lower part —
 // its line wavering, soft for a few px over it — and a soft shade up the
 // stone from the line.
 //
@@ -593,7 +587,7 @@ function readyStone(s, cell) {
   Atlas.drawPiece(sc, stone.name, stone.x, stone.y + stone.h * HALF, stone.h, { flip: stone.flip, angle: stone.angle })
   sc.globalCompositeOperation = 'source-atop'
   sc.globalAlpha = stone.tintAmount
-  sc.fillStyle = stone.tint === Strata.TINT.SOIL ? soilHex() : COLORS.shade
+  sc.fillStyle = stoneTint()
   sc.fillRect(sx, sy, size, size)
   sc.globalAlpha = 1
   const g = sc.createLinearGradient(0, line - STONES.aoH, 0, line)
@@ -659,11 +653,11 @@ function scratchOf() {
   return scratch
 }
 //
-// The soil block's own colour (Atlas.soilColor), as hex.
+// The warm brown the soil's stones are pulled to (STONES.tint as it is to
+// look), as it is painted before the ground's light is taken off.
 //
-function soilHex() {
-  const c = Atlas.soilColor()
-  return '#' + [c.r, c.g, c.b].map(v => Math.round(v).toString(HEX_RADIX).padStart(HEX_PAIR, '0')).join('')
+function stoneTint() {
+  return '#' + GroundDarkening.undarkened(STONES.tint).map(v => Math.round(v).toString(HEX_RADIX).padStart(HEX_PAIR, '0')).join('')
 }
 //
 // The soil's quiet changes over everything painted in the core (see
@@ -762,39 +756,12 @@ function crackBranch(ctx, rng, x, y, a, len) {
   ctx.moveTo(x, y)
 }
 //
-// The block resized to SOIL_SCALE, once per page: the block over a copy of
-// it turned upside down, so its light top and dark bottom never meet when
-// it repeats down (the tile is twice its height).
+// The soil's tile (cave-soil-tile.js) at SOIL_SCALE, once per page.
 //
 function soilTile() {
-  if (blockTile) return blockTile
-  const src = Atlas.soilBlock()
-  const size = Math.round(src.width * SOIL_SCALE)
-  blockTile = document.createElement('canvas')
-  blockTile.width = size
-  blockTile.height = size * 2
-  const ctx = blockTile.getContext('2d')
-  ctx.imageSmoothingEnabled = true
-  ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(src, 0, 0, size, size)
-  ctx.translate(0, size * 2)
-  ctx.scale(1, -1)
-  ctx.drawImage(src, 0, 0, size, size)
+  const block = Atlas.soilBlock()
+  blockTile ??= SoilTile.create(block, Math.round(block.width * SOIL_SCALE))
   return blockTile
-}
-//
-// Loose soil patches here and there in the core.
-//
-function paintPatches(ctx, rng, box, outline) {
-  const tries = Math.round(box.w * box.h / AREA_UNIT * PATCH_DENSITY)
-  for (let i = 0; i < tries; i++) {
-    const name = Atlas.JOINT_LOOSE[Math.floor(rng() * Atlas.JOINT_LOOSE.length)]
-    const w = PATCH_W_MIN + rng() * PATCH_W_RANGE
-    const h = w / Atlas.widthAt(name, 1)
-    const x = box.x1 + rng() * box.w
-    const y = box.y1 + rng() * box.h
-    Outline.holdsDisc(outline, x, y, h / 2) && Atlas.drawPiece(ctx, name, x, y + h / 2, h, { flip: rng() < 0.5, alpha: PATCH_ALPHA })
-  }
 }
 //
 // The forest's buried elements lying in the soil (a few), kept apart,

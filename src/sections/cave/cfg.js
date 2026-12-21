@@ -101,20 +101,31 @@ export const CAVE_CFG = {
   // The decorative plants' underground colours (cave-plant-tone.js): each
   // piece takes a tone's hue (`color`) over its own light and shade, then
   // is pulled down by `dim` (a multiply) — a tone picked as often as its
-  // weight: an olive, a khaki, a dusty lilac, a muted rose brown; none of the
-  // forest's green. The hanging roots have their own (weight 0: never
+  // weight: an olive, a moss green, a yellow-green, a khaki, all muted: duller
+  // than what the hero can use. What grows under the water has a colder one
+  // (`water`). The hanging roots have their own (weight 0: never
   // picked), so they do not shine out of the dark; so have the painted
   // burrows (`burrow`): a warm brown the scene's darkening takes down to the
   // soil's. A tone's `strength`: how far a piece's own colour gives way to it
   // (TONE_STRENGTH if not given).
   //
   plantTones: {
-    olive: { weight: 0.3, color: '#555B36', dim: '#dcd8c8' },
-    khaki: { weight: 0.22, color: '#81764A', dim: '#f6eed2' },
-    lilac: { weight: 0.26, color: '#695461', dim: '#d0c4d0' },
-    peach: { weight: 0.22, color: '#78605B', dim: '#f4e0d8' },
+    olive: { weight: 0.34, color: '#5A6234', dim: '#d6d6c0' },
+    moss: { weight: 0.3, color: '#5F6B2E', dim: '#dcdec0' },
+    yellowGreen: { weight: 0.24, color: '#8A8840', dim: '#dedcb8' },
+    khaki: { weight: 0.12, color: '#81764A', dim: '#e4dcc0' },
+    water: { weight: 0, color: '#4E8070', dim: '#e2f2ea' },
     root: { weight: 0, color: '#795039', dim: '#a89c9a' },
+    soilRoot: { weight: 0, color: '#7A5038', dim: '#cdbdb2', strength: 0.5 },
     burrow: { weight: 0, color: '#503326', dim: '#f0e6e0', strength: 0.6 }
+  },
+  //
+  // The thin blades drawn by code (cave-sedge.js), dark to lit: sedge at the
+  // lake's edges, weeds on its bed (colder, duller).
+  //
+  plantBlades: {
+    sedge: ['#4A5429', '#5F6B2E', '#7C7F3C'],
+    weed: ['#4A7F70', '#649682', '#7FAE96']
   },
   //
   // Stones in front of the hero (cave-front.js): pulled toward the
@@ -136,8 +147,6 @@ export const CAVE_CFG = {
     // earth's own browns, no grey.
     //
     detail: {
-      patchDark: '#2e1a14',     // A darker patch of soil
-      patchLight: '#a87a62',    // A lighter one
       strata: '#3a2219',        // A faint layer's dark line
       strataLit: '#9b6a54',     // Its lit line under it
       topsoil: '#2f1a12',       // The loose topsoil under the top: a darker, warm crumbly earth
@@ -162,12 +171,6 @@ export const CAVE_CFG = {
     // their boundaries wavering `waveAmp` px over
     // `wave` px; a layer's own warmth or coolness, at most `tone` of a tint.
     //
-    crust: {
-      mottleDark: '#201815',                                 // Darker earth in the mass
-      mottleLight: '#493A30',                                // … and lighter
-      stones: ['#493A30', '#69584A', '#201815', '#493A30', '#322722'],   // Stones in groups: some stand out, some hardly
-      stoneShade: '#16110e'                                  // The shade along a stone's lower edge
-    },
     strata: {
       thick: [60, 120],
       kinds: [0.24, 0.44, 0.32],
@@ -181,34 +184,25 @@ export const CAVE_CFG = {
       rock: { clay: [0.06, 0.1], soil: [0.32, 0.25], stony: [0.75, 0.25], seam: 1 },
       wave: 320,
       waveAmp: 28,
-      tone: 0.05
+      tone: 0.02
     },
+    //
+    // The moss along the ground's edges (cave-moss.js), dark to lit.
+    //
+    moss: ['#444E24', '#525D2A', '#626E30', '#7A8139'],
     //
     // The stones in the soil (cave-strata.js lays them, cave-earth.js buries
     // them): `density` spots looked at per 100×100 px, each kept as likely
     // as the rock there — the layer's rockiness times the clusters (smooth
     // noise over `cluster` px, nothing under clusterLo, whole from
     // clusterHi: dense groups, clean stretches between; clusterFloor of
-    // the layer's rock even there). Over the soil block's joins (where its
-    // picture repeats: a straight line would show) lie small groups of
-    // stones, `seamLen` px long (least, range), `seamGap` px apart (least,
-    // range), each of seamCount (least, range) stones up to seamAcross px
-    // off the join (a group's middle up to seamShift px off it, its stones
-    // heaped round that) — seamMiddling of them middling, the rest small —,
-    // seamAligned of them with their length along it (turned up to
-    // seamTurn off it), the rest any way, sunk only seamBurial (least,
-    // range): they hide the join, no line of them shows. Where two joins
-    // cross (a corner of four blocks) a heap of them: crossCount (least,
-    // range) stones within crossReach px of the crossing, crossMiddling
-    // of them middling, each along one of the two joins. Sizes big to
-    // small, by `share` of the stones: height (px: least, range), how much
+    // the layer's rock even there). Sizes big to small,
+    // by `share` of the stones: height (px: least, range), how much
     // of it sinks under the soil (`burial`: least, range), how far it is
-    // pulled toward the soil's own colour (`blend`) or toward the cool
-    // shade (`cool`), how close two may lie (`closest`: share of their
+    // pulled toward `tint`, a warm brown (`blend`; one resting on a top
+    // is pulled toward `shade`), how close two may lie (`closest`: share of their
     // summed radii), the rock it needs (`rock`: else it is laid a size
-    // smaller). `warm` of the stones take the soil's colour (`warmBlend`
-    // more of it), the rest keep their cool greys. A middling one has
-    // `group` (least, range) small ones by it, `groupReach` (least, range)
+    // smaller). A middling one has `group` (least, range) small ones by it, `groupReach` (least, range)
     // of its radius off. Buried: the soil's line over it wavers `wave` px
     // (or waveShare of its height) over `waveLen` px (or waveLenShare of
     // it), soft `soft` px up from it; a soft shade `ao` strong
@@ -225,32 +219,20 @@ export const CAVE_CFG = {
     // of what a spot lacks to being all rock is made up).
     //
     stones: {
-      depth: { from: 500, to: 2570, gain: 4.5, bigger: 0.6, fill: 0.6 },
-      density: 10,
+      tint: '#5E4837',
+      shade: '#2A1A10',
+      depth: { from: 500, to: 2570, gain: 1.6, bigger: 0.25, fill: 0.12 },
+      density: 4,
       cluster: 240,
       clusterLo: 0.38,
       clusterHi: 0.58,
       clusterFloor: 0.06,
-      seamLen: [26, 44],
-      seamGap: [60, 140],
-      seamAcross: 20,
-      seamShift: 34,
-      seamAligned: 0.5,
-      seamCount: [2, 2],
-      seamMiddling: 0.35,
-      crossCount: [7, 4],
-      crossReach: 34,
-      crossMiddling: 0.4,
-      seamTurn: 0.4,
-      seamBurial: [0.06, 0.16],
       sizes: [
-        { share: 0.05, h: [40, 34], burial: [0.18, 0.22], blend: 0.04, cool: 0.1, closest: 1.15, rock: 0.45 },
-        { share: 0.22, h: [18, 18], burial: [0.22, 0.28], blend: 0.12, cool: 0.1, closest: 1, rock: 0.2 },
-        { share: 0.73, h: [9, 9], burial: [0.22, 0.6], blend: 0.26, cool: 0.06, closest: 0.85, rock: 0 }
+        { share: 0.07, h: [34, 26], burial: [0.12, 0.2], blend: 0.45, closest: 1.6, rock: 0.4 },
+        { share: 0.28, h: [15, 14], burial: [0.14, 0.24], blend: 0.5, closest: 1.5, rock: 0.15 },
+        { share: 0.65, h: [6, 7], burial: [0.16, 0.4], blend: 0.55, closest: 1.3, rock: 0 }
       ],
-      warm: 0.4,
-      warmBlend: 0.22,
-      group: [1, 3],
+      group: [0, 2],
       groupReach: [1.5, 1.6],
       wave: 1.6,
       waveShare: 0.09,
@@ -264,7 +246,9 @@ export const CAVE_CFG = {
       contact: 0.2
     },
     //
-    // The soil's own quiet changes (cave-earth.js, over its core at
+    // The soil's own colour as it is to look, its fine texture's spread and
+    // its grain's (shares of the colour, cave-soil-tile.js: even all over,
+    // no pale or dark smears), and its quiet changes (cave-earth.js, over its core at
     // `step` px a sample, eased between): damp darker patches (`damp`,
     // as strong as `dampAlpha`, where noise over `dampScale` px passes
     // dampFrom), looser lighter ground (`loose`, `looseAlpha`, its own
@@ -274,17 +258,20 @@ export const CAVE_CFG = {
     // cave-earth.js long.
     //
     soil: {
+      color: '#2F2118',
+      texture: 0.1,
+      grain: 0.14,
       step: 10,
       damp: '#1c100c',
-      dampAlpha: 0.16,
+      dampAlpha: 0.07,
       dampScale: 300,
       dampFrom: 0.5,
       loose: '#c08d68',
-      looseAlpha: 0.08,
+      looseAlpha: 0.02,
       looseScale: 210,
       looseFrom: 0.55,
       crack: '#1a0e0a',
-      crackAlpha: 0.32,
+      crackAlpha: 0.2,
       cracks: 0.012
     }
   },

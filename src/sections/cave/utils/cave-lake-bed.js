@@ -17,8 +17,9 @@ import * as Ground from './cave-ground.js'
 // groups with bare soil between, wet by the water and dry over it
 // (SHORE_*), a darker wall of stones behind (PAVE_*, WALL_*). They are
 // painted into the terrain bake over the bed's own tint (which would hide
-// them in its dark), pulled toward the deep water's dark teal
-// (SHADE_AMOUNT): darker than anything growing on dry land, yet still
+// them in its dark), the stones pulled toward the deep water's dark teal
+// (SHADE_AMOUNT), the plants in a colder, duller green (PLANT_TONE):
+// darker than anything growing on dry land, yet still
 // readable; the water drawn over the lake darkens them on. Placed once
 // per page.
 //
@@ -31,10 +32,12 @@ const HALF = 0.5
 //
 // The pieces that may stand on the bed.
 //
-const PLANTS = ['bush0', 'bush1', 'bush2', 'bush3', 'bush4', 'bush6', 'bush7', 'bush8', 'bush10', 'bush12', 'upB11', 'upB16', 'upB19', 'upB20', 'upB21', 'upB22', 'upB23', 'upB26', 'upB27', 'upB28']
+const PLANTS = [28, 30, 32, 33, 35, 37, 38, 39, 42, 12, 13, 16, 21, 22, 27].map(n => `kitLeaf${n}`)
+const PLANT_TONE = 'water'
 const STONES = ['rock1', 'rock3', 'rock5', 'rock7', 'rock8', 'rock10', 'rock12', 'rock13', 'rock17', 'rock19', 'rock20', 'rock22', 'rock24', 'rock25', 'rock29', 'rock36', 'rock38', 'rock39', 'rock43', 'rock46']
 //
-// Drawn heights (world px): plants PLANT_H..+RANGE, stones STONE_H..
+// Drawn heights (world px): plants PLANT_H..+RANGE
+// (PLANT_H_SKEW: most of them small, a few large), stones STONE_H..
 // +RANGE; a stone sinks STONE_SINK px into the soil, a plant UP_SINK.
 // Something stands every GAP..+GAP_RANGE px (CLUMP_CHANCE of them close,
 // CLUMP_GAP..+RANGE px); STONE_CHANCE of them stones. Plants only where
@@ -43,18 +46,19 @@ const STONES = ['rock1', 'rock3', 'rock5', 'rock7', 'rock8', 'rock10', 'rock12',
 // lake's ends; a piece stands on the lowest soil under its root
 // (ROOT_SHARE of its width either side, read every ROOT_STEP px).
 //
-const PLANT_H = 18
-const PLANT_H_RANGE = 16
+const PLANT_H = 14
+const PLANT_H_RANGE = 40
+const PLANT_H_SKEW = 2
 const STONE_H = 10
 const STONE_H_RANGE = 14
 const STONE_SINK = 4
 const UP_SINK = 3
 const GAP = 45
-const GAP_RANGE = 80
-const CLUMP_CHANCE = 0.45
+const GAP_RANGE = 130
+const CLUMP_CHANCE = 0.7
 const CLUMP_GAP = 12
 const CLUMP_GAP_RANGE = 16
-const STONE_CHANCE = 0.6
+const STONE_CHANCE = 0.3
 const MIN_DEPTH = 120
 const STONE_MIN_DEPTH = 50
 const END_CLEAR = 40
@@ -409,7 +413,7 @@ export function liningBox() {
  */
 export function paint(ctx, rect) {
   pieces ??= place()
-  pieces.forEach(pc => meets(pc.box, rect) && Atlas.drawPiece(ctx, pc.name, pc.x, pc.y, pc.h, { flip: pc.flip, ...TINT }))
+  pieces.forEach(pc => meets(pc.box, rect) && Atlas.drawPiece(ctx, pc.name, pc.x, pc.y, pc.h, { flip: pc.flip, ...(pc.stone ? TINT : { tone: PLANT_TONE }) }))
   const shore = lining.filter(pc => meets(pc.box, rect))
   paintSeats(ctx, rect, shore)
   const scratch = newScratch(ctx)
@@ -1113,7 +1117,7 @@ function nextGap(rng) {
 function stand(rng, water, x, stone) {
   const names = stone ? STONES : PLANTS
   const name = names[Math.floor(rng() * names.length)]
-  const h = stone ? STONE_H + rng() * STONE_H_RANGE : PLANT_H + rng() * PLANT_H_RANGE
+  const h = stone ? STONE_H + rng() * STONE_H_RANGE : PLANT_H + rng() ** PLANT_H_SKEW * PLANT_H_RANGE
   const w = Atlas.widthAt(name, h)
   const y = lowestUnder(water, x, w * ROOT_SHARE) + (stone ? STONE_SINK : UP_SINK)
   return { name, x, y, h, stone, flip: rng() < FLIP_CHANCE, box: { x1: x - w / 2, y1: y - h, x2: x + w / 2, y2: y } }

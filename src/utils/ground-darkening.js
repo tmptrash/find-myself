@@ -1,4 +1,5 @@
 import { CFG } from '../cfg.js'
+import { parseHex } from './helper.js'
 //
 // Takes light off the ground in a picture being baked (see
 // CFG.visual.groundDarkening): every colour already painted on the canvas
@@ -6,6 +7,8 @@ import { CFG } from '../cfg.js'
 // kept — so whatever is painted after it (plants, water) is not touched.
 // The fill is atop what is there (source-atop: only where there is paint).
 //
+const BYTE_MAX = 255
+const MOST_TAKEN = 0.95
 
 /**
  * Darkens everything painted so far in a rect of a canvas (the context's
@@ -31,6 +34,17 @@ export function darken(ctx, x, y, w, h, spare = null) {
   mask ? ctx.drawImage(mask, x, y) : ctx.fillRect(x, y, w, h)
   ctx.restore()
   mask && (mask.width = 0)
+}
+
+/**
+ * The colour to paint before the darkening for it to look as given after it.
+ * @param {string} hex - The colour as it is to look
+ * @returns {Array<number>} Its red, green and blue, 0 … 255
+ */
+export function undarkened(hex) {
+  const amount = Math.min(MOST_TAKEN, lightTaken())
+  const shade = parseHex(CFG.visual.groundShade)
+  return parseHex(hex).map((v, i) => Math.round(Math.max(0, Math.min(BYTE_MAX, (v - shade[i] * amount) / (1 - amount)))))
 }
 
 //

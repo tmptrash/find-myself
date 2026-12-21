@@ -4,7 +4,9 @@ import { seamValueNoise } from '../../forest/utils/forest-soil-seam.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from './cave-atlas.js'
 import * as Burrow from './cave-burrow.js'
-import * as Crust from './cave-crust.js'
+import * as Moss from './cave-moss.js'
+import * as Sedge from './cave-sedge.js'
+import * as SoilRoots from './cave-soil-roots.js'
 import * as Earth from './cave-earth.js'
 import * as Platform from './cave-platform.js'
 import * as Plants from './cave-plants.js'
@@ -16,12 +18,9 @@ import * as Ground from './cave-ground.js'
 //
 const ART_PAD = 40
 //
-// How far past a tile its ground is painted (what reaches in from outside:
-// a blotch or a stone group of the mass); none of them within UNDER_LAKE_PAD
-// px of the lake's water.
+// How far past a tile its ground is painted (what reaches in from outside).
 //
 const GROUND_PAD = 40
-const UNDER_LAKE_PAD = 6
 const OUTLINE_STEP = 8
 const CORNER_SPAN = 50
 //
@@ -111,6 +110,7 @@ export function paintTerrain(ctx, rect, withLake = false, withPlants = true) {
   withPlants && Plants.paint(ctx, rect)
   inLake && paintSubmersion(ctx)
   inLake && LakeBed.paint(ctx, rect)
+  withPlants && Sedge.paint(ctx, rect)
 }
 
 /**
@@ -360,9 +360,10 @@ function overlaps(rect, x1, y1, x2, y2) {
 }
 //
 // The ground, on a canvas of its own (with GROUND_PAD px round the rect for
-// what reaches in from outside it): the soil, its stones and blotches
-// (cave-crust.js), the burrows dug in it; then its light taken off — but
-// for what lies under the lake's water.
+// what reaches in from outside it): the soil with its stones, the
+// burrows dug in it; then its light taken off — but for what lies under
+// the lake's water — and the big roots laid over it (cave-soil-roots.js) and the
+// moss along its edges (cave-moss.js).
 //
 function paintGround(ctx, rect) {
   const wide = { x1: rect.x1 - GROUND_PAD, y1: rect.y1 - GROUND_PAD, x2: rect.x2 + GROUND_PAD, y2: rect.y2 + GROUND_PAD }
@@ -373,9 +374,10 @@ function paintGround(ctx, rect) {
   overlaps(wide, Layout.WORLD_W - Layout.WALL_COLLIDE_W * 3, WALL_TOP_Y, Layout.WORLD_W + ART_PAD, Layout.WORLD_H + ART_PAD) && paintWall(gctx, 1)
   paintCeiling(gctx, wide)
   Layout.PLATFORMS.forEach(p => Platform.paint(gctx, wide, p))
-  Crust.paintMass(gctx, wide, isUnderLake)
   Burrow.paint(gctx, wide)
   GroundDarkening.darken(gctx, wide.x1, wide.y1, ground.width, ground.height, mask => spareWater(mask, wide))
+  SoilRoots.paint(gctx, wide)
+  Moss.paint(ground, wide.x1, wide.y1)
   ctx.drawImage(ground, GROUND_PAD, GROUND_PAD, rect.x2 - rect.x1, rect.y2 - rect.y1, rect.x1, rect.y1, rect.x2 - rect.x1, rect.y2 - rect.y1)
   ground.width = 0
 }
@@ -388,14 +390,6 @@ function spareWater(ctx, rect) {
   const from = Math.max(0, rect.x1 - water.x0)
   const to = Math.min(water.tops.length, rect.x2 - water.x0)
   for (let i = from; i < to; i++) water.beds[i] > water.tops[i] && ctx.fillRect(water.x0 + i, water.tops[i], 1, water.beds[i] - water.tops[i])
-}
-//
-// Whether a spot lies under the lake's water.
-//
-function isUnderLake(x, y) {
-  const water = Ground.waterColumns()
-  const i = Math.floor(x - water.x0)
-  return i >= 0 && i < water.tops.length && y > water.tops[i] - UNDER_LAKE_PAD && y < water.beds[i] + UNDER_LAKE_PAD
 }
 function newCanvas(w, h) {
   const canvas = document.createElement('canvas')

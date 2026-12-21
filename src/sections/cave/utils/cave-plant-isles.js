@@ -33,8 +33,13 @@ const VINE_SCALE = 0.46
 // The kit's vines painted hanging from their tops.
 //
 const HANG_VINES = [0, 1, 2, 3, 4, 5, 6, 11, 14, 19, 24].map(n => `kitVine${n}`)
+//
+// The kit's low tufts of long narrow leaves.
+//
+const LONG_LEAVES = [12, 13, 16, 19, 21, 22, 23, 24, 27, 42, 49, 60].map(n => `${KIT_LEAF}${n}`)
 const moss = (count, spread = 0.8) => ({ as: MEMBER.UP, prefixes: [KIT_MOSS], scale: MOSS_SCALE, count, spread, leaf: true })
 const leaves = (count, spread = 0.9) => ({ as: MEMBER.UP, prefixes: [KIT_LEAF], scale: KIT_SCALE, count, spread, leaf: true })
+const blades = (count, spread = 0.9) => ({ as: MEMBER.UP, prefixes: [KIT_LEAF], names: LONG_LEAVES, scale: KIT_SCALE, count, spread, leaf: true })
 const sprouts = (count, spread = 1.1) => ({ as: MEMBER.UP, prefixes: [KIT_SPROUT], scale: SPROUT_SCALE, count, spread, leaf: true })
 const hungMoss = (count, spread = 0.8) => ({ as: MEMBER.MOSS, prefixes: [KIT_MOSS], scale: MOSS_SCALE, count, spread, leaf: true })
 const vines = (count, spread = 1) => ({ as: MEMBER.VINE, prefixes: ['kitVine'], names: HANG_VINES, scale: VINE_SCALE, count, spread, leaf: true })
@@ -45,9 +50,9 @@ const roots = (count, spread = 0.8) => ({ as: MEMBER.ROOT, prefixes: ['root'], c
 // hall and down in the depths.
 //
 const TOP_KINDS = [
-  { weight: [3, 1], members: [moss([2, 1]), { as: MEMBER.UP, prefixes: ['upC', 'upD'], hMin: 30, hRange: 22, count: [1, 1], spread: 0.3, bag: true }, { as: MEMBER.UP, prefixes: ['sproutC', 'sproutD'], hMin: 16, hRange: 16, count: [2, 3], spread: 0.9, bag: true, leaf: true }, leaves([5, 4]), sprouts([3, 4])] },
-  { weight: [3, 0.8], members: [moss([2, 2]), leaves([9, 6]), { as: MEMBER.UP, prefixes: ['sproutC', 'sproutD'], hMin: 18, hRange: 18, count: [2, 2], spread: 0.6, bag: true, leaf: true }, sprouts([4, 4])] },
-  { weight: [2, 1.2], members: [moss([1, 1]), { as: MEMBER.UP, prefixes: ['tiny', 'tinyB'], hMin: 13, hRange: 12, count: [2, 3], spread: 0.7, leaf: true }, sprouts([9, 7], 1)] },
+  { weight: [3, 1], members: [moss([2, 1]), { as: MEMBER.UP, prefixes: ['upC', 'upD'], hMin: 30, hRange: 22, count: [1, 1], spread: 0.3, bag: true }, { as: MEMBER.UP, prefixes: ['sproutC', 'sproutD'], hMin: 16, hRange: 16, count: [2, 3], spread: 0.9, bag: true, leaf: true }, blades([4, 3]), leaves([2, 2]), sprouts([3, 4])] },
+  { weight: [3, 0.8], members: [moss([2, 2]), blades([6, 4]), leaves([2, 3]), { as: MEMBER.UP, prefixes: ['sproutC', 'sproutD'], hMin: 18, hRange: 18, count: [2, 2], spread: 0.6, bag: true, leaf: true }, sprouts([4, 4])] },
+  { weight: [2, 1.2], members: [moss([1, 1]), { as: MEMBER.UP, prefixes: ['tiny', 'tinyB'], hMin: 13, hRange: 12, count: [2, 3], spread: 0.7, leaf: true }, blades([1, 2]), sprouts([7, 6], 1)] },
   { weight: [0.8, 5], members: [moss([0, 1]), { as: MEMBER.UP, prefixes: ['shroom'], hMin: 17, hRange: 26, count: [3, 3], spread: 0.8 }, sprouts([1, 3])] }
 ]
 //
@@ -56,9 +61,9 @@ const TOP_KINDS = [
 // of leaves, a small tuft.
 //
 const UNDER_KINDS = [
-  { weight: [3, 0.6], members: [hungMoss([2, 1]), { as: MEMBER.HANG, prefixes: [HANG_BIG], hMin: 40, hRange: 30, count: [1, 1], spread: 0.3, bag: true }, { as: MEMBER.HANG, prefixes: ['hang', 'hangB'], hMin: 30, hRange: 36, count: [3, 3], spread: 0.85, bag: true, leaf: true }, vines([3, 3])] },
-  { weight: [2, 1], members: [hungMoss([2, 2]), vines([6, 6])] },
-  { weight: [1.2, 4], members: [hungMoss([0, 1]), roots([2, 3]), vines([0, 2])] },
+  { weight: [1.2, 0.4], members: [hungMoss([2, 1]), { as: MEMBER.HANG, prefixes: [HANG_BIG], hMin: 40, hRange: 30, count: [1, 1], spread: 0.3, bag: true }, { as: MEMBER.HANG, prefixes: ['hang', 'hangB'], hMin: 30, hRange: 36, count: [3, 3], spread: 0.85, bag: true, leaf: true }, vines([3, 3])] },
+  { weight: [3, 1.6], members: [hungMoss([2, 2]), vines([4, 9])] },
+  { weight: [0.7, 2.5], members: [hungMoss([0, 1]), roots([2, 3]), vines([0, 2])] },
   { weight: [2, 1], members: [hungMoss([0, 1]), { as: MEMBER.HANG, prefixes: ['hang', 'hangB'], hMin: 26, hRange: 32, count: [2, 2], spread: 0.8, bag: true, leaf: true }, vines([1, 2])] }
 ]
 //
@@ -94,8 +99,8 @@ export const SURFACE = {
 // lean, how often a plant takes the island's second tone, the share of its
 // leaves gone at the bottom of the cave.
 //
-const SIZE = 0.82
-const SIZE_RANGE = 0.62
+const SIZE = 0.7
+const SIZE_RANGE = 0.85
 const EDGE_SHRINK = 0.45
 const LEAN_OWN = 0.14
 const SECOND_CHANCE = 0.3

@@ -1,0 +1,103 @@
+import { createSeededRandom } from '../../../utils/seeded-random.js'
+import { CAVE_CFG } from '../cfg.js'
+import * as Ground from './cave-ground.js'
+import * as Layout from './cave-layout.js'
+import * as Platform from './cave-platform.js'
+//
+// Thin blades drawn by code: sedge at the lake's edges (its feet in the
+// shallows, SHORES: world X from / to) and long water weeds on the lake's
+// bed. Both grow in irregular groups — a group from..+range px wide, tufts
+// a step apart, the tallest in its middle —, with bare stretches between
+// them. A tuft is a few blades fanning out of one foot, each a tapering
+// bent leaf BLADE_W px wide at its foot. The weeds are colder and duller
+// than what grows in the air (cfg plantBlades).
+//
+const COLORS = CAVE_CFG.plantBlades
+const SHORES = [{ x1: Layout.LAKE_X1 - 210, x2: Layout.LAKE_X1 - 40 }, { x1: Layout.LAKE_X2 + 40, x2: Layout.LAKE_X2 + 200 }]
+const SEDGE = { colors: COLORS.sedge, h: 24, hRange: 46, half: 14, halfRange: 26, step: 7, bare: 18, bareRange: 60, blades: 4, bladesRange: 5 }
+const WEED = { colors: COLORS.weed, h: 30, hRange: 90, half: 16, halfRange: 50, step: 8, bare: 30, bareRange: 140, blades: 3, bladesRange: 5 }
+const SEED = 8140
+//
+// Weeds only where the water over the bed is this deep, their tips this far
+// under the surface.
+//
+const WEED_MIN_DEPTH = 90
+const WEED_CLEAR = 30
+const SINK = 3
+const BLADE_W = 3.2
+const FAN = 0.42
+const BEND = 0.5
+const BLADE_LEAST = 0.5
+const EDGE_SHRINK = 0.55
+const ALPHA = 0.9
+let tufts = null
+
+/**
+ * Paints the blades that reach into a world rect (placed once per page).
+ * @param {CanvasRenderingContext2D} ctx - World-translated context
+ * @param {{x1: number, y1: number, x2: number, y2: number}} rect - World rect
+ */
+export function paint(ctx, rect) {
+  tufts ??= place()
+  ctx.save()
+  ctx.globalAlpha = ALPHA
+  tufts.forEach(tuft => meets(tuft, rect) && tuft.blades.forEach(blade => paintBlade(ctx, tuft, blade)))
+  ctx.restore()
+}
+
+function meets({ x, y, h }, rect) {
+  return x + h >= rect.x1 && x - h <= rect.x2 && y >= rect.y1 && y - h <= rect.y2
+}
+function place() {
+  const rng = createSeededRandom(SEED)
+  const floor = Layout.lakeFloor()
+  const shore = SHORES.flatMap(({ x1, x2 }) => groups(rng, x1, x2, SEDGE, x => ({ y: Platform.surfaceAt(floor, x), most: Infinity })))
+  return [...shore, ...groups(rng, Layout.LAKE_X1, Layout.LAKE_X2, WEED, bedAt)]
+}
+//
+// The lake's bed at x and how tall a weed may stand there.
+//
+function bedAt(x) {
+  const water = Ground.waterColumns()
+  const i = Math.round(x) - water.x0
+  const deep = water.beds[i] - Layout.LAKE_SURFACE_Y
+  return { y: water.beds[i], most: deep >= WEED_MIN_DEPTH ? deep - WEED_CLEAR : 0 }
+}
+function groups(rng, from, to, kind, footAt) {
+  const out = []
+  for (let x = from + rng() * kind.bare; x < to;) {
+    const half = kind.half + rng() * kind.halfRange
+    const size = kind.h + rng() ** 2 * kind.hRange
+    const middle = x + half
+    for (let at = x; at < Math.min(to, x + half * 2); at += kind.step * (BLADE_LEAST + rng())) {
+      const foot = footAt(at)
+      const h = Math.min(foot.most, size * (1 - EDGE_SHRINK * Math.abs(at - middle) / half) * (BLADE_LEAST + rng()))
+      h >= kind.h * BLADE_LEAST && out.push({ x: at, y: foot.y + SINK, h, blades: bladesOf(rng, kind) })
+    }
+    x += half * 2 + kind.bare + rng() ** 2 * kind.bareRange
+  }
+  return out
+}
+function bladesOf(rng, kind) {
+  return Array.from({ length: kind.blades + Math.floor(rng() * kind.bladesRange) }, () => ({
+    lean: (rng() * 2 - 1) * FAN,
+    bend: (rng() * 2 - 1) * BEND,
+    size: BLADE_LEAST + rng() * (1 - BLADE_LEAST),
+    color: kind.colors[Math.floor(rng() * kind.colors.length)]
+  }))
+}
+//
+// One blade: from its foot along its lean, its tip bent on over.
+//
+function paintBlade(ctx, { x, y, h }, { lean, bend, size, color }) {
+  const len = h * size
+  const midX = x + lean * len / 2
+  const midY = y - len / 2
+  const tipX = x + (lean + bend * Math.sign(lean) * Math.sign(bend)) * len
+  ctx.fillStyle = color
+  ctx.beginPath()
+  ctx.moveTo(x - BLADE_W / 2, y)
+  ctx.quadraticCurveTo(midX - BLADE_W / 2, midY, tipX, y - len)
+  ctx.quadraticCurveTo(midX + BLADE_W / 2, midY, x + BLADE_W / 2, y)
+  ctx.fill()
+}

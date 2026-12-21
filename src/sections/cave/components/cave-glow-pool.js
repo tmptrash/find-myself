@@ -69,7 +69,7 @@ export function create(cfg) {
   const clear = Water.create({ k, key: CLEAR_KEY, columns, surfaceY: spot.y, waveX1: water.wave.x1, waveX2: water.wave.x2, wave: water.wave, palette: { water: W.water, paint: W.paint }, tune: W.tune })
   const look = { ...SAND_LOOK, least: spot.y + SAND_UNDER_WATER }
   const bedAt = x => Platform.surfaceAt(floor, x)
-  const pebbles = { ...PEBBLES, names: [...Atlas.ROCKS, ...Atlas.FIELD_STONES] }
+  const pebbles = { ...PEBBLES, names: Atlas.SOIL_STONES }
   const sand = bakedFor.get(k) ?? Pool.bakeSand(k, { sprite: SAND_SPRITE, seed: SAND_SEED, grainSeed: SAND_GRAIN_SEED, look, bedAt, x1: water.x1, x2: water.x2 - 1, level: spot.y, pebbles })
   bakedFor.set(k, sand)
   return { k, water, clear, cleared: 0, x1: water.x1, x2: water.x2, y: spot.y, sand, bank: Pool.bankUnder(k, water.x1, water.x2, spot.y) }

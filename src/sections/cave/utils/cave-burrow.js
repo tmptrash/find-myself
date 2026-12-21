@@ -2084,10 +2084,10 @@ function cutBore(rng, hole, line, shape) {
   hole.bore = bore
 }
 //
-// A field stone lying on a bore's floor at (x, y), `h` px tall.
+// A stone lying on a bore's floor at (x, y), `h` px tall.
 //
 function floorStone(rng, x, y, h) {
-  return { name: Atlas.FIELD_STONES[Math.floor(rng() * Atlas.FIELD_STONES.length)], x, y: y + STONE_SINK, h, angle: (rng() - HALF) * PEBBLE_TURN, flip: rng() < HALF }
+  return { name: Atlas.SOIL_STONES[Math.floor(rng() * Atlas.SOIL_STONES.length)], x, y: y + STONE_SINK, h, angle: (rng() - HALF) * PEBBLE_TURN, flip: rng() < HALF }
 }
 //
 // The stones lying in a chamber (see STONE_ROOM): on the lowest points of
@@ -2446,7 +2446,7 @@ function paintBackWall(ctx, hole) {
   for (let s = rng() * IN_STONE_EVERY; s < den.len; s += IN_STONE_EVERY * (HALF + rng())) {
     pointOn(den, s, at)
     const across = (rng() - HALF) * 2 * IN_ACROSS * floorAt(hole, s)
-    Atlas.drawPiece(ctx, Atlas.GROUND_ROCKS[Math.floor(rng() * Atlas.GROUND_ROCKS.length)], at.x, at.y + across, IN_STONE_H + rng() * IN_STONE_H_RANGE, { angle: (rng() - HALF) * 2 * PEBBLE_TURN, flip: rng() < HALF, shade: COLORS.boreDeep, shadeAmount: IN_STONE_SHADE })
+    Atlas.drawPiece(ctx, Atlas.SOIL_STONES[Math.floor(rng() * Atlas.SOIL_STONES.length)], at.x, at.y + across, IN_STONE_H + rng() * IN_STONE_H_RANGE, { angle: (rng() - HALF) * 2 * PEBBLE_TURN, flip: rng() < HALF, shade: COLORS.boreDeep, shadeAmount: IN_STONE_SHADE })
   }
 }
 //

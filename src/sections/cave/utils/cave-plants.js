@@ -326,7 +326,15 @@ const PIT_BARE_X2 = Layout.PIT.x + PIT_BARE.right
 const NOOK_PAD = 30
 const NOOK_X1 = Layout.WALL_COLLIDE_W
 const NOOK_X2 = Layout.ENTRY_X - Layout.ENTRY_HALF_W
+//
+// The bank the lurker of the lake lunges over is kept low (no tall plant
+// hides its head): LURKER_CLEAR px round a point LURKER_IN px in from the
+// bank's tip.
+//
+const LURKER_IN = 150
+const LURKER_CLEAR = 130
 const CLEAR = [
+  { x: Layout.BANK_TIP_X - LURKER_IN, r: LURKER_CLEAR, kitR: 0, on: [Layout.lakeFloor().id] },
   ...Layout.STALK_EYES.map(eye => ({ x: eye.x, r: STALK_EYE_CLEAR * eye.scale, kitR: STALK_EYE_KIT_CLEAR * eye.scale, on: [eye.on] })),
   { x: Layout.LANTERN.x, r: 70, kitR: 45, on: [Layout.LANTERN.on] },
   { x: Layout.ENTRY_X, r: Layout.ENTRY_HALF_W + 50, kitR: 0, on: [Layout.START_PLATFORM] },
@@ -491,7 +499,7 @@ function growOnTop(rng, out, p) {
 //
 function standIn(rng, out, isle, member, top) {
   const spot = Isles.spotIn(rng, isle, member)
-  const name = member.scale ? anyOf(rng, pieceNames(member.prefixes[0])) : pickName(rng, member)
+  const name = member.names ? anyOf(rng, member.names) : member.scale ? anyOf(rng, pieceNames(member.prefixes[0])) : pickName(rng, member)
   const h = heightOf(rng, member, name, spot.size)
   const flip = rng() < HALF
   const stones = member.scale ? top.bigStones : top.stones
@@ -535,7 +543,7 @@ function hangIn(rng, out, isle, member, run, ceilingAt) {
   plant.tone = spot.tone
   plant.bare = kit && intoEntry(plant, run.on)
   const banked = member.prefixes[0] === Isles.HANG_BIG && overRightBank(spot.at, run.on)
-  const ok = !banked && plant.fits && spot.at >= run.from && spot.at <= run.to && isClear(spot.at, run.on, kit)
+  const ok = !banked && plant.fits && !intoWall(plant) && spot.at >= run.from && spot.at <= run.to && isClear(spot.at, run.on, kit)
   ok && out.push(plant)
 }
 //
@@ -724,6 +732,12 @@ function nextKind(rng, kinds, state) {
 }
 function kitHeight(rng, name, scale) {
   return Math.max(KIT_MIN_H, Atlas.piece(name).height * scale * (1 + (rng() * 2 - 1) * KIT_SIZE_JITTER))
+}
+//
+// Whether a hanging piece's tip lies in a side wall's soil.
+//
+function intoWall({ box }) {
+  return box.x1 < Layout.leftWallX(box.y2) || box.x2 > Layout.rightWallX(box.y2)
 }
 //
 // Whether a piece hung from the ceiling reaches more than ENTRY_HANG_REACH

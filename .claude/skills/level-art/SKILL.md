@@ -127,6 +127,7 @@ The tones the cave (cave0) is graded to, each row dark to light — but for the 
 | Interactive accents | `#B52F3E` `#D93976` `#52D9D7` `#D7B65C` |
 
 - The background is used darker than the row, for the cave's gloom: `#0C3139` nearest (on the screen still a little lighter than the soil), then `#06282E`, `#031C21`, and `#02151A` (a step under the palette) deepest.
+- Measured on the screen, the start's big mushroom, the stones hanging in the air and the burrows lie on the soil row: leave them as painted. A low-saturation tone laid over them turns them grey (the scene darkens the ground after it).
 - Accents are only for what is dangerous, important or interactive. Fireflies, drips and aphids keep their own colours.
 - Patches painted on the soil are round and soft-edged: no corners, no hard rims.
 - A new palette or a big colour change is tried on one screen first, shown to the user as before / after, and only then applied to the level.

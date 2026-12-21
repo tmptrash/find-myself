@@ -1,7 +1,7 @@
 import { CAVE_CFG } from '../cfg.js'
 //
-// The underground colours of the cave's decorative plants (cfg.js:
-// plantTones): their sheets are painted a forest's green, so each piece is
+// The underground colours of the cave's decorative plants — and of
+// the painted burrows — (cfg.js: plantTones): their sheets are painted a forest's green, so each piece is
 // repainted in a tone — the tone's hue and saturation over the piece's own
 // light and shade (the 'color' blend; a little of its own paint left, so a
 // flower or a berry still tells apart), then pulled down by the tone's
@@ -11,7 +11,8 @@ import { CAVE_CFG } from '../cfg.js'
 const TONES = CAVE_CFG.plantTones
 const NAMES = Object.keys(TONES)
 //
-// How far a piece's own colour gives way to its tone's.
+// How far a piece's own colour gives way to its tone's (a tone may have a
+// `strength` of its own).
 //
 const TONE_STRENGTH = 0.88
 
@@ -33,10 +34,10 @@ export function pick(rng) {
  */
 export function paint(ctx, src, tone) {
   const { width, height } = ctx.canvas
-  const { color, dim } = TONES[tone]
+  const { color, dim, strength = TONE_STRENGTH } = TONES[tone]
   ctx.drawImage(src, 0, 0)
   ctx.globalCompositeOperation = 'color'
-  ctx.globalAlpha = TONE_STRENGTH
+  ctx.globalAlpha = strength
   ctx.fillStyle = color
   ctx.fillRect(0, 0, width, height)
   ctx.globalCompositeOperation = 'multiply'

@@ -68,14 +68,18 @@ export const CAVE_CFG = {
   // is pulled down by `dim` (a multiply) — a tone picked as often as its
   // weight: an olive, a khaki, a dusty lilac, a muted rose brown; none of the
   // forest's green. The hanging roots have their own (weight 0: never
-  // picked), so they do not shine out of the dark.
+  // picked), so they do not shine out of the dark; so have the painted
+  // burrows (`burrow`): a warm brown the scene's darkening takes down to the
+  // soil's. A tone's `strength`: how far a piece's own colour gives way to it
+  // (TONE_STRENGTH if not given).
   //
   plantTones: {
     olive: { weight: 0.3, color: '#555B36', dim: '#dcd8c8' },
     khaki: { weight: 0.22, color: '#81764A', dim: '#f6eed2' },
     lilac: { weight: 0.26, color: '#695461', dim: '#d0c4d0' },
     peach: { weight: 0.22, color: '#78605B', dim: '#f4e0d8' },
-    root: { weight: 0, color: '#795039', dim: '#a89c9a' }
+    root: { weight: 0, color: '#795039', dim: '#a89c9a' },
+    burrow: { weight: 0, color: '#503326', dim: '#f0e6e0', strength: 0.6 }
   },
   //
   // Stones in front of the hero (cave-front.js): pulled toward the

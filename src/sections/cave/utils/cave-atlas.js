@@ -1368,6 +1368,10 @@ const scratch = { label: new Int32Array(0), stack: new Int32Array(0) }
 // of canvases nothing read after the bakes.
 //
 const PICTURE = { BLOCK: 'block', BACK: 'back', FLOWERS: 'flowers' }
+//
+// The painted burrows are repainted in the soil's browns (cfg plantTones).
+//
+const HOLE_TONE = 'burrow'
 const pictures = new Map()
 let blockMean = null
 let loading = null
@@ -1408,7 +1412,7 @@ export function pieceNames(prefix) {
  */
 export function load() {
   const keys = Object.keys(SHEETS)
-  loading ??= Promise.all([...keys.map(key => isSheetLoaded(key) || loadSheet(key)), loadPicture(PICTURE.BLOCK, BLOCK_URL), loadPicture(PICTURE.BACK, BACK_URL), loadPicture(PICTURE.FLOWERS, FLOWERS_URL), ...Object.entries(HOLE_URLS).map(([name, url]) => loadPicture(name, url)), loadForestGroundElements()])
+  loading ??= Promise.all([...keys.map(key => isSheetLoaded(key) || loadSheet(key)), loadPicture(PICTURE.BLOCK, BLOCK_URL), loadPicture(PICTURE.BACK, BACK_URL), loadPicture(PICTURE.FLOWERS, FLOWERS_URL), ...Object.entries(HOLE_URLS).map(([name, url]) => loadPicture(name, url, HOLE_TONE)), loadForestGroundElements()])
   return loading
 }
 
@@ -1993,9 +1997,9 @@ async function loadSheet(key) {
 //
 // A whole picture loaded: its compact copy kept (see PICTURE).
 //
-async function loadPicture(name, url) {
+async function loadPicture(name, url, tone = null) {
   const copy = await loadPictureCopy(url)
-  copy && pictures.set(name, { copy, canvas: null })
+  copy && pictures.set(name, { copy, tone, canvas: null })
 }
 //
 // A whole picture at its original's size (null: not loaded), drawn back
@@ -2004,8 +2008,20 @@ async function loadPicture(name, url) {
 function pictureOf(name) {
   const picture = pictures.get(name)
   if (!picture) return null
-  picture.canvas ??= expandPicture(picture.copy)
+  picture.canvas ??= tonedPicture(expandPicture(picture.copy), picture)
   return picture.canvas
+}
+//
+// A whole picture in its tone (none: as it is), its silhouette kept.
+//
+function tonedPicture(src, { copy, tone }) {
+  if (!tone) return src
+  const canvas = document.createElement('canvas')
+  canvas.width = src.width
+  canvas.height = src.height
+  Tone.paint(canvas.getContext('2d'), src, tone)
+  src.getContext && src !== copy.img && freeCanvas(src)
+  return canvas
 }
 function letGoOfPicture(picture) {
   picture.canvas?.getContext && picture.canvas !== picture.copy.img && freeCanvas(picture.canvas)

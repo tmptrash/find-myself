@@ -251,6 +251,7 @@ function paintAnew(k) {
   const ctx = canvas.getContext('2d')
   ctx.translate(-RECT.x1, -RECT.y1)
   Backdrop.paintBackdrop(ctx, RECT)
+  Backdrop.release()
   paintTerrainOver(ctx)
   paintWater(ctx)
   Atlas.drawPiece(ctx, LANTERN_PIECE, Layout.LANTERN.x, footYOn(Layout.PLATFORMS.find(p => p.id === Layout.LANTERN.on), Layout.LANTERN.x), LANTERN_H, {

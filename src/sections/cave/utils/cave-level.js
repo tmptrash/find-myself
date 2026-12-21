@@ -1064,7 +1064,7 @@ export function create(k) {
   entry = mine
   k.onSceneLeave(() => leftEntry(mine))
   const store = BakeCache.open(Layout.BAKE_SCOPE)
-  const ready = Atlas.isLoaded() && hasPicture(EYE_ART.CAVE) && BakeCache.isOpen(Layout.BAKE_SCOPE) && Backdrop.isPainted() && Terrain.isBaked(k)
+  const ready = Atlas.isLoaded() && hasPicture(EYE_ART.CAVE) && BakeCache.isOpen(Layout.BAKE_SCOPE) && Backdrop.isPainted(k) && Terrain.isBaked(k)
   ready && build(k)
   built = ready ? Promise.resolve() : Promise.all([Atlas.load(), loadPictures([EYE_ART.CAVE]), DreamBubble.load(DREAM_URL), store]).then(() => entry === mine && prepare(k)).then(() => entry === mine && inFrame(k, () => build(k)), err => entry === mine && inFrame(k, () => failed(err)))
 }
@@ -1085,7 +1085,7 @@ export function whenBuilt() {
 //
 async function prepare(k) {
   const { start, backdrop, terrain } = BUILD_BAR
-  await Backdrop.prewarm(share => BootLoader.setLoaderBarPct(start + (backdrop - start) * share))
+  await Backdrop.prewarm(View.sizeOn(k), share => BootLoader.setLoaderBarPct(start + (backdrop - start) * share))
   await Terrain.prewarm(k, share => BootLoader.setLoaderBarPct(backdrop + (terrain - backdrop) * share))
 }
 //
@@ -5158,7 +5158,7 @@ function bindLeave(inst) {
 // The layers panel's hooks into the level (cave-layers.js create).
 //
 function layersCfg(inst) {
-  return { k: inst.k, level: inst, onLines: () => setMovingLines(inst), onPlace: (spot, on) => placeHero(inst, spot, on), onCount: (key, n) => setKindCount(inst, key, n) }
+  return { k: inst.k, level: inst, onLines: () => setMovingLines(inst), onPlace: (spot, on) => placeHero(inst, spot, on), onCount: (key, n) => setKindCount(inst, key, n), onBack: choice => Backdrop.choose(inst.backdrop, choice) }
 }
 //
 // A tap with three fingers (Layers.onToggleTap) opens the layers panel

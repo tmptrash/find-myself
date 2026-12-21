@@ -52,12 +52,60 @@ export const CAVE_CFG = {
     }
   },
   //
-  // Back of the cave (cave-backdrop.js, cave-far-halls.js): the painted
-  // halls.png.
+  // The painted back of the cave (cave-painted-back.js, cave-far-halls.js:
+  // halls.png), shown where `rocks.on` below is false.
   //
   backdrop: {
     dark: '#0A2328',          // Darkens its nearest columns; what lies past the world's edges
     near: '#12383F'           // The hills its nearest columns stand on
+  },
+  //
+  // The back of the cave drawn by code (cave-rock-plan.js: the rocks' shapes,
+  // cave-rock-paint.js: their look, cave-rock-back.js: the layers in the
+  // game). `on: false` gives the painted halls back. The numbers from
+  // `seed` to `contrast` are sliders of the layers panel (`?layers=1`): 1 is
+  // as designed, 0 none of it.
+  //
+  rocks: {
+    on: true,
+    seed: 23,                 // Another number: another cave
+    layerCount: 5,            // How many of the layers below are drawn, the farthest first
+    density: 1,               // How many columns stand in a layer
+    widthMin: 1,              // Times the thinnest column's width of each layer
+    widthMax: 1,              // Times the widest one's
+    curvature: 1,             // How far the columns bend and lean
+    irregularity: 1,          // How unlike their two sides are, how far their shelves stand out
+    roughness: 1,             // The fine wear of their outline
+    erosion: 1,               // The grooves worn into their face
+    shading: 1,               // Light and shade on the rock
+    fog: 1,                   // Mist round the rocks' feet and between the layers
+    perspective: 1,           // How much a far layer loses its contrast
+    brightness: 1,
+    contrast: 1,
+    resolution: 1,            // Painted px a design px, times each layer's own
+    colors: {
+      mist: '#27646F',        // The lightest mist, deep in the cave
+      lit: '#2A6A64',         // Rock the light falls on
+      deep: '#0A262D'         // Its shade, the cave's ceiling
+    },
+    //
+    // The layers, the farthest first. `parallax`: how much of the camera's
+    // way each goes (x, y); `texel`: design px a painted px. In design px (a
+    // window 900 tall, 0 its middle): `pitch` a column's room, `share` how
+    // many of these have one, `width` its
+    // thinnest and widest waist, `ceiling` and `ridges` where the ceiling
+    // hangs and the hills stand (`amp`: how far they wave, `long`: a wave's
+    // length), `merge` how widely a column flows into both. `relief`: light
+    // and shade on its rock, `haze`: how much of it the mist takes, `foot`:
+    // how much more at its feet, `spires`: how many a hill has.
+    //
+    layers: [
+      { color: '#245B66', parallax: [0.04, 0.02], texel: 4, pitch: 270, share: 0.75, width: [16, 70], ceiling: { y: -330, amp: 170, long: 520 }, ridges: [{ y: 110, amp: 130, long: 420 }], merge: 90, relief: 0.12, haze: 0, foot: 0.25, spires: 0.45 },
+      { color: '#1D4E59', parallax: [0.09, 0.05], texel: 3, pitch: 400, share: 0.75, width: [22, 96], ceiling: { y: -350, amp: 200, long: 640 }, ridges: [{ y: 190, amp: 150, long: 520 }], merge: 120, relief: 0.35, haze: 0.05, foot: 0.8, spires: 0.5 },
+      { color: '#17434D', parallax: [0.16, 0.09], texel: 2, pitch: 640, share: 0.75, width: [34, 128], ceiling: { y: -400, amp: 200, long: 760 }, ridges: [{ y: 290, amp: 170, long: 760 }, { y: 400, amp: 130, long: 610 }], merge: 160, relief: 0.75, haze: 0, foot: 0.55, spires: 0.12 },
+      { color: '#103740', parallax: [0.25, 0.15], texel: 2, pitch: 1150, share: 0.85, width: [70, 170], ceiling: { y: -480, amp: 200, long: 980 }, ridges: [{ y: 400, amp: 190, long: 1050 }, { y: 520, amp: 150, long: 840 }], merge: 210, relief: 1, haze: 0, foot: 0.45, spires: 0 },
+      { color: '#0B292F', parallax: [0.38, 0.22], texel: 2, pitch: 2400, share: 0.3, width: [110, 180], ceiling: { y: -590, amp: 260, long: 900 }, ridges: [{ y: 590, amp: 280, long: 1000 }], merge: 260, relief: 0.5, haze: 0.6, foot: 0.1, spires: 0 }
+    ]
   },
   //
   // The decorative plants' underground colours (cave-plant-tone.js): each

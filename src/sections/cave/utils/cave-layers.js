@@ -7,6 +7,7 @@ import * as Haggy from '../components/cave-haggy.js'
 import * as Runner from '../components/cave-runner.js'
 import * as Eco from './cave-eco.js'
 import * as Layout from './cave-layout.js'
+import * as RockPanel from './cave-rock-panel.js'
 //
 // The layers panel (`?layers=1` in the URL, or a tap with TOGGLE_TOUCHES
 // fingers: a phone's Home Screen app takes no URL — it opens the panel
@@ -53,7 +54,7 @@ import * as Layout from './cave-layout.js'
 // s. The plants painted into the cave's rock (hanging plants, the floors'
 // grasses) have a box of their own: unticked, the rock is drawn baked
 // again without them (cave-terrain.js); the cave's background has one
-// too. The game
+// too, and a group of its own for what it is made of (cave-rock-panel.js). The game
 // takes no mouse (no-mouse.js): the panel is let through, the cursor
 // shown over it. Which boxes are ticked and which parts are folded are
 // kept between loads (KEY_SAVED), written only when one of them changes.
@@ -105,6 +106,7 @@ const FOLD = ['−', '+']
 //
 export const HERO_SPOT = { BEFORE_LAKE: 'beforeLake', LAST_CORRIDOR: 'lastCorridor' }
 const HERO_SPOTS = [{ key: HERO_SPOT.BEFORE_LAKE, label: 'before lake' }, { key: HERO_SPOT.LAST_CORRIDOR, label: 'last corridor' }]
+const BACK_TITLE = 'Background'
 const FOLD_KEY = { LAYERS: 'layers', WATCH: 'watch', GROUP: 'group.' }
 const LEADER_DOTS = 80
 const ALL_ON = 'check all'
@@ -263,6 +265,7 @@ const GONE = 'none'
  * @param {() => void} cfg.onLines - Called once the hero's standing lines change (the woodlice more or fewer, a layer he may stand on shown or hidden)
  * @param {(spot: string, on: boolean) => void} cfg.onPlace - One of the hero's boxes (HERO_SPOT) ticked (put him there) or unticked (put him at its other place)
  * @param {(key: string, n: number) => void} cfg.onCount - A count field of a kind the level keeps itself set (LEVEL_KINDS: that many of it now)
+ * @param {(choice: {on: boolean, rocks: Object}) => void} cfg.onBack - The cave's back chosen, or its numbers changed (cave-rock-panel.js)
  * @returns {Object|null} Panel inst, null when neither asks for it
  */
 export function create(cfg) {
@@ -690,6 +693,21 @@ function placeHero(inst, key, box) {
   inst.onPlace(key, box.checked)
 }
 //
+// The cave's back: its own rows (cave-rock-panel.js), what they were set to
+// kept between loads and told the level as the panel opens.
+//
+function addBack(inst) {
+  const list = document.createElement('div')
+  addPart(inst, BACK_TITLE, list, FOLD_KEY.GROUP + BACK_TITLE, inst.boxes)
+  RockPanel.create({ list, kept: inst.saved.back ?? null, onChange: choice => setBack(inst, choice) })
+  inst.saved.back && inst.onBack(inst.saved.back)
+}
+function setBack(inst, choice) {
+  inst.saved.back = choice
+  save(inst)
+  inst.onBack(choice)
+}
+//
 // The watch: the list of animals, the readout, a slider per need.
 //
 function addWatch(inst) {
@@ -921,6 +939,7 @@ function open(cfg) {
     onPlace: cfg.onPlace,
     spotBoxes: [],
     onCount: cfg.onCount,
+    onBack: cfg.onBack,
     root,
     hidden: {},
     ticks: {},
@@ -949,6 +968,7 @@ function open(cfg) {
   const debug = GROUPS.map(group => addGroup(inst, group)).at(-1)
   addHero(inst, debug)
   APART.forEach(row => addRow(inst, row, debug))
+  addBack(inst)
   addPart(inst, 'Watch', inst.watch, FOLD_KEY.WATCH)
   addWatch(inst)
   root.addEventListener('keydown', stopKey)

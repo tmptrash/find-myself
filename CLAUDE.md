@@ -482,7 +482,7 @@ src/
 │       ├── components/               # Cave-specific components
 │       ├── scenes/
 │       │   └── level0.js             # lesson-cave.0
-│       └── utils/                    # Cave-specific utilities (cave-dry-cracks.js: fractal cracks on a withering eye, cave-root-path.js: the soil roots' ways with no corners, how one leaves or joins another; cave-far-halls.js: the painted halls laid behind the openings, cave-root-growth.js: the soil roots' living shape — wandering, swelling lines, three orders of side roots, faint ones, ...)
+│       └── utils/                    # Cave-specific utilities (cave-dry-cracks.js: fractal cracks on a withering eye, cave-root-path.js: the soil roots' ways with no corners, how one leaves or joins another; cave-rock-plan.js, cave-rock-paint.js, cave-rock-back.js: the background's rocks drawn by code, their shapes, look and parallax layers; cave-far-halls.js: the painted halls, the other background (cfg `rocks.on`), cave-root-growth.js: the soil roots' living shape — wandering, swelling lines, three orders of side roots, faint ones, ...)
 └── utils/                            # Global utility functions
     ├── game-engine.js                # Kaplay boot (FIXED / NATIVE modes)
     ├── engine-switch.js              # Live engine + resolution mode per scene
@@ -492,6 +492,7 @@ src/
     ├── ready-roots.js                # Roots under the ready screen's trees, bushes and plants
     ├── sound.js                      # Audio (Web Audio API + background music)
     ├── sound-side.js                 # Which side of the hero a sound is heard from (kept stereo panners)
+    ├── gradient-noise.js             # Perlin noise and fBm (value-noise.js: the blockier value noise)
     ├── page-yield.js                 # Pauses between a load's long steps (a frame and a turn of the queue)
     ├── progress.js                   # Game progress tracking (localStorage)
     └── transition.js                 # Level transitions

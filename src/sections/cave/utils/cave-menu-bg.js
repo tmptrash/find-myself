@@ -223,7 +223,7 @@ export function release(k) {
  * @param {string} [bakeScope] - As create's cfg.bakeScope
  */
 export async function prewarm(k, width, height, bakeScope) {
-  if (Atlas.isLoaded()) await Backdrop.prewarm()
+  if (Atlas.isLoaded()) await Backdrop.prewarm({ w: width, h: height }, null, true)
   if (k.canvas.isConnected) create({ k, width, height, bakeScope })
 }
 
@@ -637,6 +637,7 @@ function bake(k, w, h, place, scope) {
     k.loadSprite(tile.name + BACK, keptTile(scope, tile.name + BACK) ?? paintBack(scope, tile, h, place, i))
     k.loadSprite(tile.name + SOIL, keptTile(scope, tile.name + SOIL) ?? paintSoil(scope, tile, w, h, place, i))
   })
+  Backdrop.release()
   bakedFor.has(k) || bakedFor.set(k, new Map())
   bakedFor.get(k).set(key, tiles.flatMap(tile => [tile.name + BACK, tile.name + SOIL]))
   return tiles

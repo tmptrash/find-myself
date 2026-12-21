@@ -80,8 +80,7 @@ const cornerFor = new WeakSet()
 export function create(k) {
   const screenW = k.width()
   const screenH = k.height()
-  const winW = Math.min(screenW, Layout.WORLD_W)
-  const winH = Math.min(screenH, Layout.WORLD_H)
+  const { w: winW, h: winH } = sizeOn(k)
   bakeCorner(k)
   return {
     k,
@@ -102,6 +101,15 @@ export function create(k) {
     lead: Lead.create(k),
     frameRgb: getRGB(k, CAVE_CFG.colors.frame)
   }
+}
+
+/**
+ * How much of the world a window of the live screen shows.
+ * @param {Object} k - Kaplay instance
+ * @returns {{w: number, h: number}} World px
+ */
+export function sizeOn(k) {
+  return { w: Math.min(k.width(), Layout.WORLD_W), h: Math.min(k.height(), Layout.WORLD_H) }
 }
 
 /**

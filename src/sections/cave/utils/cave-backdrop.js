@@ -3,17 +3,14 @@ import { pauseWhenDue } from '../../../utils/page-yield.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as FarHalls from './cave-far-halls.js'
-import * as Islands from './cave-islands.js'
 import * as Layout from './cave-layout.js'
 import * as Scene from './cave-scene.js'
-import * as Surface from './cave-surface.js'
 import { lookOf } from './cave-view.js'
 //
 // The back of the cave: one picture behind the platforms on its own
 // parallax layer (it goes by SPEED as fast as the world as the camera
 // moves), drawn before the terrain, which hides it wherever the soil is:
-// the misty halls behind the openings (cave-far-halls.js). A lump of soil under ISLAND_MAX world px², a floating
-// stone, has none round it.
+// the misty halls behind the openings (cave-far-halls.js).
 // The picture of the whole world is painted once per page, BAKE_DOWN
 // times smaller (drawn smooth), film-grained. Each live k lays it on its
 // layer (the window plus SPEED of the camera's travel, per axis; an axis
@@ -31,8 +28,6 @@ const SPEED = 0.7
 const BAKE_DOWN = 1.5
 const TILE_MAX = 2048
 const GRAIN_SEED = 9100
-const ISLAND_MAX = 40000
-const HALF = 0.5
 const PICTURE_BAKE = 'backdrop-halls'
 const LAYERS_SHARE = 0.6
 const layerFor = new WeakMap()
@@ -199,7 +194,8 @@ function axisPieces(view, world, look) {
 // The picture of the whole world (once per page), film-grained — kept
 // between visits (PICTURE_BAKE, bake-cache.js): taken from the store, it is
 // not painted. It is painted in stages (prewarm), each telling how far it
-// is — the soil's layers, which its mask is read off, are LAYERS_SHARE of it.
+// is. The soil's layers are built first, LAYERS_SHARE of it: who paints soil
+// over it next (the menu's backdrop, in one go) finds them ready.
 //
 function picture() {
   while (!baked) paintNextStage()
@@ -221,34 +217,13 @@ function* paintPicture() {
   const w = Math.ceil(Layout.WORLD_W / BAKE_DOWN)
   const h = Math.ceil(Layout.WORLD_H / BAKE_DOWN)
   for (const share of Scene.layerSteps()) yield share * LAYERS_SHARE
-  const solid = withoutIslands(solidMask(w, h), w, h)
-  yield LAYERS_SHARE
   const canvas = document.createElement('canvas')
   canvas.width = w
   canvas.height = h
   const ctx = canvas.getContext('2d')
   const image = ctx.createImageData(w, h)
-  for (const share of FarHalls.paint(image.data, solid, w, h, BAKE_DOWN)) yield LAYERS_SHARE + (1 - LAYERS_SHARE) * share
+  for (const share of FarHalls.paint(image.data, w, h, BAKE_DOWN)) yield LAYERS_SHARE + (1 - LAYERS_SHARE) * share
   ctx.putImageData(image, 0, 0)
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
   return canvas
-}
-//
-// Which painted pixels lie in the soil (1), read at each one's middle.
-//
-function solidMask(w, h) {
-  const solid = new Uint8Array(w * h)
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) solid[y * w + x] = Surface.isSoil((x + HALF) * BAKE_DOWN, (y + HALF) * BAKE_DOWN) ? 1 : 0
-  }
-  return solid
-}
-//
-// A copy of the soil mask without its islands: each 4-connected lump of
-// soil under ISLAND_MAX world px² cleared.
-//
-function withoutIslands(solid, w, h) {
-  const big = Uint8Array.from(solid)
-  Islands.clear(big, w, h, { solid: 1, most: ISLAND_MAX / (BAKE_DOWN * BAKE_DOWN) })
-  return big
 }

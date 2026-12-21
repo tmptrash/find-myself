@@ -53,11 +53,11 @@ export const CAVE_CFG = {
   },
   //
   // Back of the cave (cave-backdrop.js, cave-far-halls.js): the painted
-  // halls.png; `dark` is what it goes to round the openings and past the
-  // world's edges.
+  // halls.png.
   //
   backdrop: {
-    dark: '#0A2328'
+    dark: '#0A2328',          // Darkens its nearest columns; what lies past the world's edges
+    near: '#12383F'           // The hills its nearest columns stand on
   },
   //
   // The decorative plants' underground colours (cave-plant-tone.js): each

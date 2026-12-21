@@ -211,8 +211,8 @@ const HALL_UNDERSIDE = grownKnots([[0, 1314], [70, 1326], [150, 1318], [215, 135
 // on into the prong's own. The prong's tip stands right over the head of
 // the chamber's stalk-eye (GUARD_EYE_X): what falls off it falls onto
 // that eye. The
-// tongue's top over its tip trimmed flat as well, level with the top
-// before it (TONGUE_TIP_CLIP: no bump past its last stone).
+// tongue's tip is such a round nose too (TONGUE_END, trimmed along its own
+// curve: TONGUE_TIP_CLIP).
 //
 const TONGUE_TIP_X = 3780
 const TONGUE_TOP = [[2330, 772], [2470, 724], [2620, 650], [2760, 590], [2900, 552], [3100, 536], [3350, 534], [3600, 540], [TONGUE_TIP_X, 548]]
@@ -220,7 +220,8 @@ const TONGUE_UNDER = [[2260, 1560], [2360, 1520], [2460, 1400], [2560, 1240], [2
 const PRONG = { x1: 2600, x2: 2900, top: 1062, rootBottom: 1212, end: { round: 24, lean: 4, bow: 10, share: 1 }, clip: { from: 2865, along: 17 } }
 const PRONG_TOP = [[PRONG.x1, PRONG.top], [2700, 1059], [2790, 1058], [2850, 1061], [PRONG.x2, 1066]]
 const PRONG_BOTTOM = [[PRONG.x1, PRONG.rootBottom], [2650, 1206], [2690, 1194], [2725, 1179], [2762, 1167], [2800, 1159], [2838, 1153], [2870, 1150], [2894, 1149], [PRONG.x2, 1150]]
-const TONGUE_TIP_CLIP = { from: 3710, y: 569 }
+const TONGUE_END = { round: 26, lean: 6, bow: 10, share: 1 }
+const TONGUE_TIP_CLIP = { from: 3738, along: 17 }
 const PRONG_JOIN_PAD = 6
 //
 // The wall over the prong is no straight cut: its face, between y1 and y2
@@ -473,6 +474,7 @@ export const PLATFORMS = [
     bottom: [...HALL_UNDERSIDE, ...TONGUE_UNDER],
     edgeGap: { x1: PRONG.x1, x2: PRONG.x2, y1: PRONG.top - PRONG_JOIN_PAD, y2: PRONG.rootBottom + PRONG_JOIN_PAD },
     fadeUnder: { x1: PRONG.x1 + PRONG_FADE.x1, x2: PRONG.x1 + PRONG_FADE.x2, width: PRONG_FADE.width },
+    end: TONGUE_END,
     topClip: TONGUE_TIP_CLIP,
     hollows: [BANK_HOLLOW_L, BANK_HOLLOW_R],
     roughFace: PRONG_FACE,

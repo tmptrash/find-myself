@@ -115,6 +115,7 @@ const PICTURES = [
   { src: 'cave0/back.png', scale: 1, quality: NEAR_LOSSLESS },
   { src: 'cave0/corners.png', scale: 0.5, quality: NEAR_LOSSLESS },
   { src: 'cave0/creature.png', scale: 0.45 },
+  { src: 'cave0/dry_flowers.png', scale: 0.7 },
   { src: 'cave0/dirty_mushrooms.png', scale: 0.4, keep: [[1112, 23, 313, 321], [712, 717, 293, 340]] },
   { src: 'cave0/eye_line.png', scale: 0.8 },
   { src: 'cave0/ground_block.png', scale: 0.5, quality: NEAR_LOSSLESS },

@@ -540,7 +540,8 @@ export const CORRIDOR_LEFT_END = { on: 'passage', x: SHAFT_X }
 //
 // The dry flowers of the corridor under the lake (cave-dry-flowers.js):
 // ordinary flowers gone to straw, `tall` px high, leaning `lean` (-1: left,
-// 1: right), their roots in the corridor's soil, where the woodlice come to
+// 1: right), each of one of the two painted ones (`look`; mirrored where it
+// leans the other way), their roots in the corridor's soil, where the woodlice come to
 // gnaw them (cave-eco.js). Two stand in the lice's pen at the corridor's
 // left end, the rest right of its right thorn shooter, up the slope to the
 // guard eye, clear of the earthworms' nets (BURROW_AT.worms). No
@@ -549,11 +550,11 @@ export const CORRIDOR_LEFT_END = { on: 'passage', x: SHAFT_X }
 //
 export const DRY_FLOWERS_ON = 'passage'
 export const DRY_FLOWERS = [
-  { x: 505, tall: 66, lean: 1, seed: 311 },
-  { x: 652, tall: 78, lean: -1, seed: 327 },
-  { x: 1925, tall: 72, lean: 1, seed: 343 },
-  { x: 2360, tall: 84, lean: -1, seed: 359 },
-  { x: 2700, tall: 68, lean: 1, seed: 373 }
+  { x: 505, tall: 66, lean: 1, look: 1, seed: 311 },
+  { x: 652, tall: 76, lean: -1, look: 1, seed: 327 },
+  { x: 1925, tall: 76, lean: 1, look: 0, seed: 343 },
+  { x: 2360, tall: 84, lean: -1, look: 0, seed: 359 },
+  { x: 2700, tall: 68, lean: 1, look: 1, seed: 373 }
 ]
 export const DRY_FLOWER_CLEAR = 52
 //

@@ -60,7 +60,7 @@ export const CAVE_CFG = {
   backdrop: {
     source: 'layers',           // What it is made of: 'picture' (back.png alone, mirrored) or 'layers' (the platforms' soil in teal layers)
     pictureDark: 0.5,           // How far back.png is darkened toward the deepest tone (0: as painted … 1: all of it)
-    tones: ['#103940', '#06282E', '#031C21', '#02151A']   // The layers' tones, nearest first; every layer past them takes the last (the cave's palette, and #02151A: a step below its darkest)
+    tones: ['#0C3139', '#06282E', '#031C21', '#02151A']   // The layers' tones, nearest first; every layer past them takes the last (the cave's palette, but for #0C3139: its #103940 a little darker, for the cave's gloom, and #02151A: a step below its darkest)
   },
   //
   // The decorative plants' underground colours (cave-plant-tone.js): each
@@ -940,26 +940,12 @@ export const CAVE_CFG = {
     }
   },
   //
-  // The dry flowers of the corridor under the lake (cave-dry-flowers.js):
-  // straw and dead-grass browns, faded parchment petals, a dark seed head,
-  // their roots pale on the warm soil and paler still where bitten.
+  // The dry flowers of the corridor under the lake (cave-dry-flowers.js:
+  // painted): the crumbs flying off a bitten one, and its bitten faces.
   //
   dryFlower: {
-    contour: '#22110a',
-    stalk: '#8d7148',
-    stalkLight: '#b8a06c',
-    leaf: '#7a5c34',
-    leafLight: '#9c7b47',
-    petal: '#c9a870',
-    petalShade: '#a37e4a',
-    petalTip: '#6b4526',
-    disc: '#4c2c17',
-    discDot: '#a87a40',
-    discDark: '#2a160b',
-    root: '#ab8757',
-    rootLight: '#ceae7e',
-    rootContour: '#2a150c',
-    rootCut: '#f0dfae'
+    crumb: '#795039',
+    cut: '#D9C08C'
   },
   //
   // The cave's stalk-eye (cave-stalk-eye.js): kin

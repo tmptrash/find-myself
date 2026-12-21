@@ -194,6 +194,7 @@ const SHEETS = {
 }
 const BLOCK_URL = 'cave0/compact/ground_block.webp'
 const BACK_URL = 'cave0/compact/back.webp'
+const FLOWERS_URL = 'cave0/compact/dry_flowers.webp'
 //
 // The painted burrows (cave-burrow.js ARTS) by name: the pit under the
 // depths' stalk-eye (hole0.png), the newts' burrow on the slope left of
@@ -1366,7 +1367,7 @@ const scratch = { label: new Int32Array(0), stack: new Int32Array(0) }
 // (release) and drawn again when asked for: held for good they were 50 MB
 // of canvases nothing read after the bakes.
 //
-const PICTURE = { BLOCK: 'block', BACK: 'back' }
+const PICTURE = { BLOCK: 'block', BACK: 'back', FLOWERS: 'flowers' }
 const pictures = new Map()
 let blockMean = null
 let loading = null
@@ -1407,7 +1408,7 @@ export function pieceNames(prefix) {
  */
 export function load() {
   const keys = Object.keys(SHEETS)
-  loading ??= Promise.all([...keys.map(key => isSheetLoaded(key) || loadSheet(key)), loadPicture(PICTURE.BLOCK, BLOCK_URL), loadPicture(PICTURE.BACK, BACK_URL), ...Object.entries(HOLE_URLS).map(([name, url]) => loadPicture(name, url)), loadForestGroundElements()])
+  loading ??= Promise.all([...keys.map(key => isSheetLoaded(key) || loadSheet(key)), loadPicture(PICTURE.BLOCK, BLOCK_URL), loadPicture(PICTURE.BACK, BACK_URL), loadPicture(PICTURE.FLOWERS, FLOWERS_URL), ...Object.entries(HOLE_URLS).map(([name, url]) => loadPicture(name, url)), loadForestGroundElements()])
   return loading
 }
 
@@ -1481,6 +1482,15 @@ export function soilBlock() {
  */
 export function backPicture() {
   return pictureOf(PICTURE.BACK)
+}
+
+/**
+ * The painted dry flowers (dry_flowers.png, cave-dry-flowers.js), at the
+ * original's size.
+ * @returns {HTMLCanvasElement|HTMLImageElement|null} The sheet (null before load())
+ */
+export function dryFlowers() {
+  return pictureOf(PICTURE.FLOWERS)
 }
 
 /**

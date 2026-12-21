@@ -1,87 +1,87 @@
 import { CFG } from '../../../cfg.js'
+import * as BakeCache from '../../../utils/bake-cache.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
-import { parseHex } from '../../../utils/helper.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
+import * as Atlas from '../utils/cave-atlas.js'
 import * as Ground from '../utils/cave-ground.js'
 import * as Layout from '../utils/cave-layout.js'
 //
 // The dry flowers of the corridor under the lake (Layout.DRY_FLOWERS):
-// ordinary flowers gone to straw, shaped to recall the stalk-eyes — a thin
-// stalk bent over at its top, a round head on it: a brown seed disc in a
-// ring of shrivelled petals — with no eye in them. Their roots show in
-// the soil under them, and on either side one root arches up out of the
-// ground (a hump): that is where the woodlice come to gnaw (cave-eco.js:
+// sunflowers gone to straw, shaped to recall the stalk-eyes — a stalk bent
+// over at its top, a heavy head hanging on it: a dark seed disc, pitted as a
+// honeycomb, in a ring of shrivelled petals — with no eye in them. At its
+// foot a long dry leaf arches out on either side and roots where it comes
+// down (a hump): that is where the woodlice come to gnaw (cave-eco.js:
 // spots). A bite takes a notch out of the hump, through it at the third
 // (it grows back a step every REGROW s), crumbs fly and the flower
 // shudders; it sways when the hero passes by.
 //
+// They are painted (dry_flowers.png): two flowers (LOOKS), each in three
+// pieces — its head, its stalk with the leaves on it, and what lies on and
+// in the ground — in cells of a sheet, PER_PX of its px a world px, the
+// flower's foot at the same place of every cell (SHEET). Each was painted
+// on its own slope (`soilX`: the spot it stood on): the ground piece is
+// laid over the soil of where it stands now, column by column.
+//
 // Baked once per live k into one atlas (grained): for every flower its
-// roots (as the soil lies under it), its stalk (a strip, bent as a mesh
-// when it sways), its head (laid rigidly on the stalk's tip) and the two
-// humps in each of their states. All of it draws from that one texture.
+// stalk (a strip, bent as a mesh when it sways), its head (laid rigidly on
+// the stalk's tip) and the two halves of its ground piece, each with its
+// hump in every state. All of it draws from that one texture.
 //
 const SPRITE = 'cave0-dry-flowers'
 const BAKE_OVER = 2
 const GRAIN_SEED = 5821
 const C = CAVE_CFG.dryFlower
+const PER_PX = 2.985
+const SHEET = { w: 360, h: 550, footX: 180, footY: 300, head: 0, stalk: 1, ground: 2 }
+//
+// The two painted flowers: the way each leans, how tall it was painted
+// (Layout.DRY_FLOWERS' `tall`), the middle of its head off its foot (px of
+// the sheet), the world X it was painted at.
+//
+const LOOKS = [
+  { lean: -1, tall: 84, head: { x: -67, y: -215 }, soilX: 2360 },
+  { lean: 1, tall: 68, head: { x: 59, y: -172 }, soilX: 2700 }
+]
 const TAU = Math.PI * 2
 const HALF = 0.5
 const RAD_TO_DEG = 180 / Math.PI
 //
-// The stalk: FOOT_W px wide at its foot, TIP_W at its top, contoured
-// CONTOUR px, a lit line along it. Its picture is STALK_W px wide, with
-// STALK_PAD px over its tip and STALK_FOOT px under its foot (the dry
-// leaves lying there); bent as a mesh of BEND_ROWS rows.
+// The stalk's picture is STALK_W px wide, with STALK_PAD px over its height
+// and STALK_FOOT px under its foot; bent as a mesh of BEND_ROWS rows.
 //
-const FOOT_W = 5.2
-const TIP_W = 2.6
-const CONTOUR = 1.6
 const STALK_W = 72
 const STALK_PAD = 14
 const STALK_FOOT = 6
-const STALK_STEPS = 24
 const BEND_ROWS = 9
 //
-// The head: HEAD_PIC px square round its middle, which lies HEAD_DROP px
-// off the stalk's tip (down and on the way it leans: it hangs its head).
+// The head's picture: HEAD_PIC px square round its middle.
 //
 const HEAD_PIC = 44
-const HEAD_DROP = { x: 3, y: 4 }
-const DISC_R = 7
-const PETALS = 13
-const PETAL_LEN = 8
-const PETAL_DROOP = 6
-const PETAL_W = 3.6
-const PETAL_GONE = 0.12
-const SEEDS = 26
 const GOLDEN = 2.39996
 //
-// The roots' picture: ROOT_HALF px either side of the foot, from ROOT_UP
-// over it to ROOT_DOWN under it. A hump's root leaves the foot just under
-// the soil, comes up HUMP_X px off it, HUMP_UP px over the ground, and goes
-// down again; HUMP_HALF px either side of its top are the hump's own picture
-// (HUMP_PIC_UP over the ground line to HUMP_PIC_DOWN under it).
+// The ground piece: GROUND_HALF px either side of the foot, from GROUND_UP
+// over it to GROUND_DOWN under it, in two halves (each GROUND_LAP px over
+// the middle: no seam between them), laid GROUND_STEP px at a time. A
+// hump's top is HUMP_X px off the foot; looked for from HUMP_UP px over the
+// ground there, it is HUMP_LEAST … HUMP_MOST px thick.
 //
-const ROOT_HALF = 58
-const ROOT_UP = 14
-const ROOT_DOWN = 82
+const GROUND_HALF = 60
+const GROUND_UP = 34
+const GROUND_DOWN = 84
+const GROUND_LAP = 1
+const GROUND_STEP = 0.5
 const HUMP_X = 22
-const HUMP_UP = 6
-const HUMP_HALF = 13
-const HUMP_END_DEEP = 6
-const HUMP_W = 4.4
-const HUMP_PIC_UP = 14
-const HUMP_PIC_DOWN = 14
-//
-// The deeper a root lies, the more it sinks into the soil's dark: from
-// SHADE_FROM px under the foot, SHADE of the way at the picture's bottom.
-//
-const SHADE_FROM = 2
-const SHADE = 0.72
+const HUMP_UP = 18
+const HUMP_LEAST = 3
+const HUMP_MOST = 8
+const HUMP_SOLID = 128
+const CRUMB_LIE = 11
+const RGBA = 4
 const HUMP_STATES = 4
 const NOTCH_W = [0, 4.5, 7, 7.5]
-const NOTCH_DEEP = [0, 0.45, 0.75, 1.6]
+const NOTCH_DEEP = [0, 0.45, 0.75, 1.2]
 const REGROW = 40
 //
 // A woodlouse gnawing a hump stands with its mouth at it: its middle
@@ -146,8 +146,8 @@ export function create(k) {
     pts: Array.from({ length: BEND_ROWS * 2 }, () => k.vec2(0, 0)),
     uv: Array.from({ length: BEND_ROWS * 2 }, () => k.vec2(0, 0)),
     indices: meshIndices(),
-    crumbDark: k.Color.fromHex(C.rootContour),
-    crumbPale: k.Color.fromHex(C.rootCut)
+    crumbDark: k.Color.fromHex(C.crumb),
+    crumbPale: k.Color.fromHex(C.cut)
   }
 }
 
@@ -206,20 +206,23 @@ export function chew(inst, spot) {
 }
 
 /**
- * Draws the roots in the soil of the flowers in sight (under every animal).
+ * Draws the ground pieces of the flowers in sight — their roots in the
+ * soil, their humps (under every animal).
  * @param {Object} inst - Dry flowers inst
  * @param {{left: number, top: number, right: number, bottom: number}} view - World rect in sight
  */
 export function onDrawRoots(inst, view) {
   for (let i = 0; i < inst.flowers.length; i++) {
     const flower = inst.flowers[i]
-    isUnseen(flower, view) || drawCell(inst, flower.cells.roots, flower.x - ROOT_HALF, flower.ground - ROOT_UP)
+    if (isUnseen(flower, view)) continue
+    drawCell(inst, flower.cells.ground[0][flower.humps[0].state], flower.x - GROUND_HALF, flower.ground - GROUND_UP)
+    drawCell(inst, flower.cells.ground[1][flower.humps[1].state], flower.x - GROUND_LAP, flower.ground - GROUND_UP)
   }
 }
 
 /**
- * Draws the flowers in sight: their humps, their swaying stalks and heads,
- * and the crumbs.
+ * Draws the flowers in sight: their swaying stalks and heads, and the
+ * crumbs.
  * @param {Object} inst - Dry flowers inst
  * @param {{left: number, top: number, right: number, bottom: number}} view - World rect in sight
  */
@@ -229,8 +232,6 @@ export function onDraw(inst, view) {
   for (let i = 0; i < inst.flowers.length; i++) {
     const flower = inst.flowers[i]
     if (isUnseen(flower, view)) continue
-    drawHump(inst, flower, 0)
-    drawHump(inst, flower, 1)
     drawStalk(inst, flower)
     drawHead(inst, flower)
   }
@@ -240,13 +241,13 @@ export function onDraw(inst, view) {
 // Whether nothing of a flower shows in the view.
 //
 function isUnseen(flower, view) {
-  return flower.x + ROOT_HALF < view.left || flower.x - ROOT_HALF > view.right || flower.ground + ROOT_DOWN < view.top || flower.ground - flower.tall - HEAD_PIC > view.bottom
+  return flower.x + GROUND_HALF < view.left || flower.x - GROUND_HALF > view.right || flower.ground + GROUND_DOWN < view.top || flower.ground - flower.tall - HEAD_PIC > view.bottom
 }
 //
 // The spring of its sway, pushed by the hero going through it.
 //
 function swing(flower, hero, dt, time) {
-  const inside = Boolean(hero) && Math.abs(hero.x - flower.x) <= BRUSH_HALF && hero.y > flower.ground - flower.tall && hero.y < flower.ground + HUMP_PIC_DOWN
+  const inside = Boolean(hero) && Math.abs(hero.x - flower.x) <= BRUSH_HALF && hero.y > flower.ground - flower.tall && hero.y < flower.ground + STALK_PAD
   const pace = inside && Math.abs(hero.vx) > BRUSH_LEAST ? Math.max(-1, Math.min(1, hero.vx / CFG.game.moveSpeed)) : 0
   pace && !flower.brushed && (flower.speed += pace * KICK)
   flower.brushed = pace !== 0
@@ -308,13 +309,6 @@ function drawCell(inst, cell, x, y) {
   inst.k.drawSprite({ sprite: SPRITE, quad: cell.quad, width: cell.w, height: cell.h, pos: inst.pos.set(x, y) })
 }
 //
-// One of a flower's humps in the state it is in.
-//
-function drawHump(inst, flower, side) {
-  const way = side ? 1 : -1
-  drawCell(inst, flower.cells.humps[side][flower.humps[side].state], flower.x + way * HUMP_X - HUMP_HALF, flower.humpFeet[side] - HUMP_PIC_UP)
-}
-//
 // The stalk as a mesh of BEND_ROWS rows: every row shifted aside as the
 // square of its height over the foot, the tip by the whole bend.
 //
@@ -365,7 +359,9 @@ function meshIndices() {
 //
 function bake(k) {
   const floor = Layout.PLATFORMS.find(p => p.id === Layout.DRY_FLOWERS_ON)
-  const plans = Layout.DRY_FLOWERS.map(spot => planOf(floor, spot))
+  const sheet = Atlas.dryFlowers()
+  if (!sheet) throw new Error('Could not load the dry flowers sheet')
+  const plans = Layout.DRY_FLOWERS.map(spot => planOf(floor, spot, sheet))
   const cells = plans.map(plan => cellsOf(plan))
   const width = Math.max(...cells.map(row => row.reduce((sum, cell) => sum + cell.w + 1, 0)))
   const rows = cells.map(row => Math.ceil(Math.max(...row.map(cell => cell.h))) + 1)
@@ -392,272 +388,152 @@ function bake(k) {
   })
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
   k.loadSprite(SPRITE, canvas, { singular: true, filter: 'linear' })
+  plans.forEach(plan => BakeCache.freeCanvas(plan.laid))
+  BakeCache.freeCanvas(canvas)
   return plans.map((plan, i) => ({
     x: plan.x,
     ground: plan.ground,
     tall: plan.tall,
-    head: { x: plan.tip.x + plan.lean * HEAD_DROP.x, y: plan.tip.y + HEAD_DROP.y },
+    head: { x: plan.look.head.x * plan.scale * plan.side, y: plan.look.head.y * plan.scale },
     humpFeet: plan.humpFeet,
     cells: {
-      roots: cells[i][0],
-      stalk: cells[i][1],
-      head: cells[i][2],
-      humps: [cells[i].slice(3, 3 + HUMP_STATES), cells[i].slice(3 + HUMP_STATES)]
+      stalk: cells[i][0],
+      head: cells[i][1],
+      ground: [cells[i].slice(2, 2 + HUMP_STATES), cells[i].slice(2 + HUMP_STATES)]
     }
   }))
 }
 //
-// What a flower is: where it stands, the soil under its humps, its stalk's
-// line (from its foot, px).
+// What a flower is: where it stands, the soil under its humps, the look it
+// is painted in (`side` -1: mirrored; `scale`: world px a sheet's px), its
+// ground piece laid over the soil there.
 //
-function planOf(floor, spot) {
-  const ground = Ground.topAt(floor, spot.x)
-  const { tall, lean } = spot
-  const tip = { x: lean * tall * 0.24, y: -tall * 0.93 }
-  return {
+function planOf(floor, spot, sheet) {
+  const look = LOOKS[spot.look]
+  const plan = {
     floor,
+    sheet,
+    look,
+    row: spot.look,
+    side: spot.lean * look.lean,
+    scale: spot.tall / look.tall / PER_PX,
     x: spot.x,
     seed: spot.seed,
-    ground,
-    tall,
-    lean,
-    tip,
-    line: curve({ x: 0, y: 1 }, { x: -lean * tall * 0.14, y: -tall * 0.5 }, { x: lean * tall * 0.02, y: -tall * 1.12 }, tip),
+    ground: Ground.topAt(floor, spot.x),
+    tall: spot.tall,
     humpFeet: [-1, 1].map(way => Ground.topAt(floor, spot.x + way * HUMP_X))
   }
+  plan.laid = layGround(plan)
+  plan.humps = [-1, 1].map(way => humpOf(plan, way))
+  return plan
 }
 //
-// The soil's top `x` px off a flower's foot, px down from the foot.
+// The soil's top `x` px off a world X, px down from the soil there.
 //
-function soilAt(plan, x) {
-  return Ground.topAt(plan.floor, plan.x + x) - plan.ground
+function soilOff(floor, at, x) {
+  return Ground.topAt(floor, at + x) - Ground.topAt(floor, at)
 }
 //
-// Its cells: roots, stalk, head, then each hump in every state.
+// A flower's ground piece on a canvas of its own (BAKE_OVER px a world px),
+// its columns moved down or up by as much as the soil here lies lower or
+// higher than where it was painted.
+//
+function layGround(plan) {
+  const { floor, sheet, look, side } = plan
+  const canvas = document.createElement('canvas')
+  canvas.width = GROUND_HALF * 2 * BAKE_OVER
+  canvas.height = (GROUND_UP + GROUND_DOWN) * BAKE_OVER
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  ctx.scale(BAKE_OVER, BAKE_OVER)
+  ctx.imageSmoothingQuality = 'high'
+  const top = GROUND_UP - SHEET.footY / PER_PX
+  for (let x = -GROUND_HALF; x < GROUND_HALF; x += GROUND_STEP) {
+    const from = side > 0 ? x : -x - GROUND_STEP
+    const drop = soilOff(floor, plan.x, x) - soilOff(floor, look.soilX, from)
+    ctx.drawImage(sheet, SHEET.ground * SHEET.w + SHEET.footX + from * PER_PX, plan.row * SHEET.h, GROUND_STEP * PER_PX, SHEET.h, x + GROUND_HALF, top + drop, GROUND_STEP, SHEET.h / PER_PX)
+  }
+  return canvas
+}
+//
+// Where a hump's top lies in the laid ground piece (px off the foot) and how
+// thick it is there: the first solid run down its column.
+//
+function humpOf(plan, way) {
+  const x = way * HUMP_X
+  const from = soilOff(plan.floor, plan.x, x) - HUMP_UP
+  const rows = (HUMP_UP + HUMP_MOST) * BAKE_OVER
+  const { data } = plan.laid.getContext('2d').getImageData((x + GROUND_HALF) * BAKE_OVER, Math.round((from + GROUND_UP) * BAKE_OVER), 1, rows)
+  const solid = row => data[row * RGBA + RGBA - 1] >= HUMP_SOLID
+  let top = 0
+  while (top < rows && !solid(top)) top++
+  let end = top
+  while (end < rows && solid(end)) end++
+  return { x, y: from + top / BAKE_OVER, thick: Math.max(HUMP_LEAST, Math.min(HUMP_MOST, (end - top) / BAKE_OVER)) }
+}
+//
+// Its cells: stalk, head, then each half of the ground piece with its hump
+// in every state.
 //
 function cellsOf(plan) {
-  const humps = [-1, 1].flatMap(way => Array.from({ length: HUMP_STATES }, (_, state) => ({ w: HUMP_HALF * 2, h: HUMP_PIC_UP + HUMP_PIC_DOWN, paint: ctx => paintHump(ctx, plan, way, state) })))
+  const ground = [0, 1].flatMap(half => Array.from({ length: HUMP_STATES }, (_, state) => ({ w: GROUND_HALF + GROUND_LAP, h: GROUND_UP + GROUND_DOWN, paint: ctx => paintGround(ctx, plan, half, state) })))
   return [
-    { w: ROOT_HALF * 2, h: ROOT_UP + ROOT_DOWN, paint: ctx => paintRoots(ctx, plan) },
-    { w: STALK_W, h: plan.tall + STALK_PAD + STALK_FOOT, paint: ctx => paintStalk(ctx, plan) },
-    { w: HEAD_PIC, h: HEAD_PIC, paint: ctx => paintHead(ctx, plan) },
-    ...humps
+    { w: STALK_W, h: plan.tall + STALK_PAD + STALK_FOOT, paint: ctx => paintPiece(ctx, plan, SHEET.stalk, STALK_W * HALF, plan.tall + STALK_PAD) },
+    { w: HEAD_PIC, h: HEAD_PIC, paint: ctx => paintPiece(ctx, plan, SHEET.head, HEAD_PIC * HALF - plan.look.head.x * plan.scale * plan.side, HEAD_PIC * HALF - plan.look.head.y * plan.scale) },
+    ...ground
   ]
 }
 //
-// The roots in the soil: a crooked tap root and its side roots going down,
-// and on each side the surface root that runs out to the hump and, past it,
-// on down into the soil.
+// One of a flower's painted pieces, its foot at (x, y) of the cell.
 //
-function paintRoots(ctx, plan) {
-  const rng = createSeededRandom(plan.seed + 1)
-  ctx.translate(ROOT_HALF, ROOT_UP)
-  const tap = wander(rng, { x: 0, y: 1 }, { x: (rng() - HALF) * 18, y: ROOT_DOWN - 12 }, 7, 5)
-  strand(ctx, tap, FOOT_W, 0.8)
-  for (let i = 1; i < 6; i++) {
-    const from = tap[i]
-    const way = i % 2 ? 1 : -1
-    const to = { x: from.x + way * (14 + rng() * 24), y: Math.min(ROOT_DOWN - 6, from.y + 8 + rng() * 22) }
-    const side = wander(rng, from, to, 4, 4)
-    strand(ctx, side, 2.6 - i * 0.2, 0.6)
-    strand(ctx, wander(rng, side[2], { x: side[2].x + way * (4 + rng() * 9), y: side[2].y + 7 + rng() * 10 }, 3, 3), 1.1, 0.4)
-  }
-  for (const way of [-1, 1]) {
-    const near = way * (HUMP_X - HUMP_HALF + 1)
-    const far = way * (HUMP_X + HUMP_HALF - 1)
-    strand(ctx, wander(rng, { x: way * 2, y: 3 }, { x: near, y: soilAt(plan, near) + HUMP_END_DEEP - 1 }, 3, 1.5), HUMP_W + 0.6, HUMP_W)
-    const end = { x: way * (ROOT_HALF - 6 - rng() * 8), y: 22 + rng() * 20 }
-    strand(ctx, wander(rng, { x: far, y: soilAt(plan, far) + HUMP_END_DEEP }, end, 5, 4), HUMP_W * 0.8, 0.6)
-  }
-  shade(ctx)
+function paintPiece(ctx, plan, piece, x, y) {
+  ctx.imageSmoothingQuality = 'high'
+  ctx.translate(x, y)
+  ctx.scale(plan.scale * plan.side, plan.scale)
+  ctx.drawImage(plan.sheet, piece * SHEET.w, plan.row * SHEET.h, SHEET.w, SHEET.h, -SHEET.footX, -SHEET.footY, SHEET.w, SHEET.h)
 }
 //
-// What is painted of the roots darkened by its depth (see SHADE).
-//
-function shade(ctx) {
-  const dark = ctx.createLinearGradient(0, SHADE_FROM, 0, ROOT_DOWN)
-  const [r, g, b] = parseHex(C.rootContour)
-  dark.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0)`)
-  dark.addColorStop(1, `rgba(${r}, ${g}, ${b}, ${SHADE})`)
-  ctx.globalCompositeOperation = 'source-atop'
-  ctx.fillStyle = dark
-  ctx.fillRect(-ROOT_HALF, SHADE_FROM, ROOT_HALF * 2, ROOT_DOWN - SHADE_FROM)
-  ctx.globalCompositeOperation = 'source-over'
-}
-//
-// The dry stalk with its two curled leaves, and the dead leaves lying at its
-// foot.
-//
-function paintStalk(ctx, plan) {
-  const rng = createSeededRandom(plan.seed + 2)
-  ctx.translate(STALK_W * HALF, plan.tall + STALK_PAD)
-  for (const way of [-1, 1]) {
-    const reach = 9 + rng() * 6
-    leaf(ctx, { x: 0, y: 0 }, { x: way * reach, y: 1 + rng() * 2 }, -3 - rng() * 3, 3.2, C.leaf)
-  }
-  strand(ctx, plan.line, FOOT_W, TIP_W, C.stalk, C.stalkLight)
-  for (const [at, way] of [[0.34, -plan.lean], [0.56, plan.lean]]) {
-    const from = plan.line[Math.round(at * STALK_STEPS)]
-    const to = { x: from.x + way * (10 + rng() * 5), y: from.y + 3 + rng() * 8 }
-    leaf(ctx, from, to, -5 - rng() * 3, 3, at < HALF ? C.leaf : C.leafLight)
-  }
-}
-//
-// The head: dry sepals behind, a ring of shrivelled petals hanging down (a
-// few gone), and the seed disc, its seeds in a spiral.
-//
-function paintHead(ctx, plan) {
-  const rng = createSeededRandom(plan.seed + 3)
-  ctx.translate(HEAD_PIC * HALF, HEAD_PIC * HALF)
-  for (let i = 0; i < 7; i++) {
-    const a = i / 7 * TAU + rng() * 0.4
-    leaf(ctx, { x: 0, y: 0 }, { x: Math.cos(a) * (DISC_R + 4), y: Math.sin(a) * (DISC_R + 4) }, 0, 2.2, C.leaf)
-  }
-  for (let i = 0; i < PETALS; i++) {
-    const a = i / PETALS * TAU + (rng() - HALF) * 0.3
-    if (rng() < PETAL_GONE) continue
-    const low = HALF + HALF * Math.sin(a)
-    const len = DISC_R + PETAL_LEN * (0.6 + rng() * 0.5) * (0.7 + low * 0.6)
-    const from = { x: Math.cos(a) * DISC_R * 0.7, y: Math.sin(a) * DISC_R * 0.7 }
-    const to = { x: Math.cos(a) * len * (1 - low * 0.25), y: Math.sin(a) * len * 0.8 + PETAL_DROOP * (0.3 + rng() * 0.7) }
-    leaf(ctx, from, to, -3 - rng() * 2, PETAL_W * (0.7 + rng() * 0.6), rng() < HALF ? C.petal : C.petalShade, C.petalTip)
-  }
-  ctx.fillStyle = C.contour
-  disc(ctx, 0, 0, DISC_R + CONTOUR)
-  ctx.fillStyle = C.disc
-  disc(ctx, 0, 0, DISC_R)
-  for (let i = 1; i <= SEEDS; i++) {
-    const r = Math.sqrt(i / SEEDS) * (DISC_R - 1.2)
-    ctx.fillStyle = i % 3 ? C.discDot : C.discDark
-    disc(ctx, Math.cos(i * GOLDEN) * r, Math.sin(i * GOLDEN) * r, 0.75)
-  }
-}
-//
-// One hump in a state: the arched root, bitten into from above — a pale
+// A half of the ground piece, its hump bitten into from above — a pale
 // notch, deeper each state, through it at the last.
 //
-function paintHump(ctx, plan, way, state) {
-  const off = way * HUMP_X
-  const ground = soilAt(plan, off)
-  ctx.translate(HUMP_HALF, HUMP_PIC_UP)
-  const ends = [-HUMP_HALF, HUMP_HALF].map(x => ({ x, y: soilAt(plan, off + x) - ground + HUMP_END_DEEP }))
-  const top = -HUMP_UP
-  const arch = curve(ends[0], { x: -HUMP_HALF * 0.55, y: top - 3 }, { x: HUMP_HALF * 0.55, y: top - 3 }, ends[1])
-  strand(ctx, arch, HUMP_W, HUMP_W)
-  if (!state) return
-  const crest = arch[STALK_STEPS / 2].y
-  const half = NOTCH_W[state] * HALF
-  const deep = HUMP_W * NOTCH_DEEP[state]
-  const rng = createSeededRandom(plan.seed + 4 + way + state)
-  const bottom = crest - HUMP_W * HALF + deep
+function paintGround(ctx, plan, half, state) {
+  ctx.translate(half ? GROUND_LAP : GROUND_HALF, GROUND_UP)
+  ctx.drawImage(plan.laid, -GROUND_HALF, -GROUND_UP, GROUND_HALF * 2, GROUND_UP + GROUND_DOWN)
+  state && paintBite(ctx, plan, half, state)
+}
+function paintBite(ctx, plan, half, state) {
+  const { x, y, thick } = plan.humps[half]
+  const rng = createSeededRandom(plan.seed + half * HUMP_STATES + state)
+  const wide = NOTCH_W[state] * HALF
+  const bottom = y + thick * NOTCH_DEEP[state]
   ctx.globalCompositeOperation = 'destination-out'
   ctx.beginPath()
-  ctx.moveTo(-half - 1, crest - HUMP_W - 2)
-  ctx.lineTo(half + 1, crest - HUMP_W - 2)
-  ctx.lineTo(half * 0.4, bottom)
-  ctx.lineTo(-half * 0.4, bottom)
+  ctx.moveTo(x - wide - 1, y - 2)
+  ctx.lineTo(x + wide + 1, y - 2)
+  ctx.lineTo(x + wide * 0.4, bottom)
+  ctx.lineTo(x - wide * 0.4, bottom)
   ctx.closePath()
   ctx.fill()
   ctx.globalCompositeOperation = 'source-over'
   //
-  // The bitten faces: pale fresh wood with a ragged edge.
+  // The bitten faces: pale and fresh, with a ragged edge.
   //
-  ctx.strokeStyle = C.rootCut
-  ctx.lineWidth = 1.5
+  const low = Math.min(y + thick, bottom)
+  ctx.strokeStyle = C.cut
+  ctx.lineWidth = 1.2
   ctx.lineCap = 'round'
   for (const side of [-1, 1]) {
     ctx.beginPath()
-    ctx.moveTo(side * (half + 0.3), crest - HUMP_W * HALF)
-    ctx.lineTo(side * half * (0.55 + rng() * 0.3), Math.min(crest + HUMP_W * HALF, crest - HUMP_W * HALF + deep * 0.55))
-    ctx.lineTo(side * half * 0.3, Math.min(crest + HUMP_W * HALF, bottom))
+    ctx.moveTo(x + side * (wide + 0.3), y + 0.4)
+    ctx.lineTo(x + side * wide * (0.55 + rng() * 0.3), y + (low - y) * 0.55)
+    ctx.lineTo(x + side * wide * 0.3, low)
     ctx.stroke()
   }
   //
   // Splinters and crumbs of it on the ground round the bite.
   //
   for (let i = 0; i < state * 3; i++) {
-    const x = (rng() * 2 - 1) * (HUMP_HALF - 2)
-    ctx.fillStyle = i % 2 ? C.rootCut : C.root
-    ctx.fillRect(x, soilAt(plan, off + x) - ground - 1.4 + rng(), 1.4, 1.4)
+    const at = x + (rng() * 2 - 1) * CRUMB_LIE
+    ctx.fillStyle = i % 2 ? C.cut : C.crumb
+    ctx.fillRect(at, soilOff(plan.floor, plan.x, at) - 1.4 + rng(), 1.4, 1.4)
   }
-}
-//
-// A tapered, contoured strand along a line of points, with a lit line along
-// its upper left.
-//
-function strand(ctx, pts, from, to, core = C.root, light = C.rootLight) {
-  ctx.lineCap = 'round'
-  for (const [color, grow, shift, share] of [[C.rootContour, CONTOUR * 2, 0, 1], [core, 0, 0, 1], [light, 0, -0.6, 0.35]]) {
-    ctx.strokeStyle = color
-    for (let i = 1; i < pts.length; i++) {
-      ctx.lineWidth = Math.max(0.6, (from + (to - from) * i / (pts.length - 1)) * share + grow)
-      ctx.beginPath()
-      ctx.moveTo(pts[i - 1].x + shift, pts[i - 1].y + shift)
-      ctx.lineTo(pts[i].x + shift, pts[i].y + shift)
-      ctx.stroke()
-    }
-  }
-}
-//
-// A dry leaf or petal from a point to its tip, `curl` px of its middle bent
-// off the straight line, `wide` px across, contoured, with its midrib.
-//
-function leaf(ctx, from, to, curl, wide, color, tip = color) {
-  const dx = to.x - from.x
-  const dy = to.y - from.y
-  const len = Math.hypot(dx, dy) || 1
-  const nx = -dy / len
-  const ny = dx / len
-  const mid = { x: (from.x + to.x) * HALF + nx * curl * HALF, y: (from.y + to.y) * HALF + ny * curl * HALF }
-  ctx.beginPath()
-  ctx.moveTo(from.x, from.y)
-  ctx.quadraticCurveTo(mid.x + nx * wide, mid.y + ny * wide, to.x, to.y)
-  ctx.quadraticCurveTo(mid.x - nx * wide, mid.y - ny * wide, from.x, from.y)
-  ctx.lineJoin = 'round'
-  ctx.lineWidth = CONTOUR * 1.4
-  ctx.strokeStyle = C.contour
-  ctx.stroke()
-  const shade = ctx.createLinearGradient(from.x, from.y, to.x, to.y)
-  shade.addColorStop(HALF, color)
-  shade.addColorStop(1, tip)
-  ctx.fillStyle = shade
-  ctx.fill()
-  ctx.lineWidth = 0.6
-  ctx.strokeStyle = C.petalTip
-  ctx.beginPath()
-  ctx.moveTo(from.x, from.y)
-  ctx.quadraticCurveTo(mid.x, mid.y, (from.x + to.x * 3) * 0.25, (from.y + to.y * 3) * 0.25)
-  ctx.stroke()
-}
-//
-// A filled circle.
-//
-function disc(ctx, x, y, r) {
-  ctx.beginPath()
-  ctx.arc(x, y, r, 0, TAU)
-  ctx.fill()
-}
-//
-// STALK_STEPS + 1 points of a cubic curve.
-//
-function curve(a, b, c, d) {
-  return Array.from({ length: STALK_STEPS + 1 }, (_, i) => {
-    const t = i / STALK_STEPS
-    const u = 1 - t
-    return {
-      x: a.x * u * u * u + 3 * b.x * u * u * t + 3 * c.x * u * t * t + d.x * t * t * t,
-      y: a.y * u * u * u + 3 * b.y * u * u * t + 3 * c.y * u * t * t + d.y * t * t * t
-    }
-  })
-}
-//
-// A crooked line from one point to another: `steps` legs, its joints
-// thrown `by` px off the straight way.
-//
-function wander(rng, from, to, steps, by) {
-  return Array.from({ length: steps + 1 }, (_, i) => {
-    const t = i / steps
-    const off = i && i < steps ? (rng() * 2 - 1) * by : 0
-    return { x: from.x + (to.x - from.x) * t + off, y: from.y + (to.y - from.y) * t + off * HALF }
-  })
 }

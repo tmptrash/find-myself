@@ -5,7 +5,7 @@ import { CAVE_CFG } from '../cfg.js'
 // What makes the ground read as earth (cave-scene.js paints it into the
 // terrain bake), laid by world coordinates, so tiles of the bake meet with
 // no seam: in the mass (paintMass, before the burrows are cut and the light
-// is taken off): ragged darker and lighter patches (BLOT_*) and flat stones
+// is taken off): soft darker and lighter patches (BLOT_*) and flat stones
 // in groups (GROUP_*) — of many sizes, some standing out, some hardly, with
 // bare stretches between. Their colours are given as they are to look;
 // painted before the darkening, they are laid on brighter by as much as it
@@ -21,8 +21,8 @@ const BLOT_DARK_ALPHA = 0.22
 const BLOT_LIGHT_ALPHA = 0.17
 const BLOT_LOBES = 5
 const BLOT_FLAT = 0.55
-const BLOT_JAG = 0.8
-const BLOT_POINTS = 14
+const BLOT_CORE = 0.35
+const BLOT_SPREAD = 1.25
 const GROUP_CELL = 170
 const GROUP_RATE = 0.45
 const GROUP_STONES = [2, 7]
@@ -57,8 +57,9 @@ export function paintMass(ctx, rect, isUnderLake) {
 }
 
 //
-// Ragged patches of darker and lighter earth, a few flat lobes each laid over
-// one another.
+// Patches of darker and lighter earth, each a few flat round lobes laid over
+// one another: whole over BLOT_CORE of a lobe, fading out to its rim (no
+// corner and no edge of them shows).
 //
 function paintBlotches(ctx, rect, isUnderLake) {
   eachCell(rect, BLOT_CELL, BLOT_R[1] * 2, (cx, cy) => {
@@ -69,15 +70,25 @@ function paintBlotches(ctx, rect, isUnderLake) {
     const dark = rand(cx, cy, 4) < BLOT_DARK_SHARE
     const rgb = unshaded(dark ? C.mottleDark : C.mottleLight)
     const r = between(BLOT_R, rand(cx, cy, 5))
-    ctx.fillStyle = rgba(rgb, dark ? BLOT_DARK_ALPHA : BLOT_LIGHT_ALPHA)
+    const alpha = dark ? BLOT_DARK_ALPHA : BLOT_LIGHT_ALPHA
     for (let i = 0; i < BLOT_LOBES; i++) {
       const lx = x + (rand(cx, cy, 6 + i) - HALF) * r * 2
       const ly = y + (rand(cx, cy, 12 + i) - HALF) * r
       const size = r * (HALF + rand(cx, cy, 18 + i))
-      stonePath(ctx, lx, ly, size * 2, size * 2 * BLOT_FLAT, rand(cx, cy, 24 + i), BLOT_JAG, BLOT_POINTS)
-      ctx.fill()
+      softLobe(ctx, lx, ly, size * BLOT_SPREAD, rgb, alpha)
     }
   })
+}
+function softLobe(ctx, x, y, r, rgb, alpha) {
+  const soft = ctx.createRadialGradient(0, 0, r * BLOT_CORE, 0, 0, r)
+  soft.addColorStop(0, rgba(rgb, alpha))
+  soft.addColorStop(1, rgba(rgb, 0))
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.scale(1, BLOT_FLAT)
+  ctx.fillStyle = soft
+  ctx.fillRect(-r, -r, r * 2, r * 2)
+  ctx.restore()
 }
 //
 // Flat stones in groups: mostly small, a few big, each a jagged oval of its
@@ -107,11 +118,11 @@ function paintStoneGroups(ctx, rect, isUnderLake) {
     }
   })
 }
-function stonePath(ctx, x, y, w, h, seed, jag = STONE_JAG, points = STONE_POINTS) {
+function stonePath(ctx, x, y, w, h, seed) {
   ctx.beginPath()
-  for (let i = 0; i < points; i++) {
-    const a = i / points * TAU
-    const reach = 1 - jag * HALF + rand(i, Math.floor(seed * HASH_SCALE), 90) * jag
+  for (let i = 0; i < STONE_POINTS; i++) {
+    const a = i / STONE_POINTS * TAU
+    const reach = 1 - STONE_JAG * HALF + rand(i, Math.floor(seed * HASH_SCALE), 90) * STONE_JAG
     const px = x + Math.cos(a) * w * HALF * reach
     const py = y + Math.sin(a) * h * HALF * reach
     i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)

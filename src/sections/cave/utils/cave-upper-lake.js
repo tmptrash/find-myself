@@ -46,8 +46,11 @@ const BED_OVERLAP = 12
 //
 // The wet band its water leaves on the soil under its bed (BED_OVERLAP px
 // deep), painted with the channels in their water's colour
-// (COLORS.channel: band, channels and drops one colour), its water drawn
-// only BED_SEAL px past the bed; the band ends ragged: its foot as much
+// (COLORS.channel: band, channels and drops one colour) — under the sand
+// (where it lies SAND_LEAST px deep at least, and slanting down past its
+// ends) filled with sand, so the sand lies on the soil, not over a strip
+// of water —, its water drawn over it down to its foot; the band ends
+// ragged: its foot as much
 // as RAG px higher or lower, by noise RAG_LEN px a wave (and RAG_FINE of
 // it RAG_FINE_LEN px a wave over that). The channels come right out of
 // that foot (painted under the band: no seam of soil between).
@@ -58,7 +61,8 @@ const RAG_FINE = 0.8
 const RAG_FINE_LEN = 3.5
 const RAG_SEED = 7741
 const RAG_FINE_SEED = 7742
-const BED_SEAL = 2
+const SAND_LEAST = 1
+const SAND_GRAINS = 0.05
 const SEED = 7700
 const SAND_LOOK = { h: 9, drift: 4, driftLen: 170, ripple: 1.2, rippleLen: 14, steep: 1.2 }
 const STONES = 14
@@ -112,7 +116,7 @@ export function create(k) {
   const columns = []
   for (let x = lake.x1; x <= lake.x2; x++) {
     const bed = Layout.upperBedAt(x)
-    bed > surfaceY && columns.push({ x, top: surfaceY, y: bed + BED_SEAL })
+    bed > surfaceY && columns.push({ x, top: surfaceY, y: wetFoot(x) })
   }
   const water = Water.create({
     k,
@@ -248,6 +252,33 @@ function paintBand(ctx, grow, color) {
     ctx.fillRect(x, bed, 1, foot + grow - bed)
   }
 }
+//
+// The sand in the wet band: from the bed down to the band's foot where
+// sand lies over it, past its ends sloping down to the foot, speckled with
+// grains as the rest of it is.
+//
+function paintBandSand(ctx) {
+  const lake = Layout.UPPER_LAKE
+  const { sand, dark, light } = CAVE_CFG.colors.sand
+  const rng = createSeededRandom(SEED)
+  const isSandy = x => Layout.upperBedAt(x) - sandTop(x) >= SAND_LEAST
+  let x1 = lake.x1
+  while (!isSandy(x1)) x1++
+  let x2 = lake.x2
+  while (!isSandy(x2)) x2--
+  for (let x = lake.x1; x <= lake.x2; x++) {
+    const top = Math.floor(Layout.upperBedAt(x) + Math.max(0, x1 - x, x - x2))
+    const foot = wetFoot(x)
+    if (top >= foot) continue
+    ctx.fillStyle = sand
+    ctx.fillRect(x, top, 1, foot - top)
+    for (let y = top; y < foot - 1; y++) {
+      if (rng() >= SAND_GRAINS) continue
+      ctx.fillStyle = rng() < HALF ? dark : light
+      ctx.fillRect(x, y, 1, 1)
+    }
+  }
+}
 function fillChannels(ctx, pieces, joints, shrink, color) {
   ctx.fillStyle = color
   pieces.forEach(piece => fillPoly(ctx, Channels.outlineOf(piece, shrink)))
@@ -274,7 +305,7 @@ function sandTop(x) {
 // (wetFoot), then the channels' water inside them, CHANNEL_RIM px a side
 // in (over the band's dark: no line across where a channel leaves it),
 // and the band's water from the bed down to its foot, in the channels'
-// water's colour; all of it outside the soil, or over the bed, cleared.
+// water's colour, the sand in it; all of it outside the soil, or over the bed, cleared.
 //
 function bakeChannels(k) {
   const box = withBand(Channels.boxOf(CHANNEL_PAD))
@@ -288,6 +319,7 @@ function bakeChannels(k) {
   paintBand(ctx, CHANNEL_RIM, COLORS.paint.depthDark)
   fillChannels(ctx, pieces, joints, CHANNEL_RIM, COLORS.channel)
   paintBand(ctx, 0, COLORS.channel)
+  paintBandSand(ctx)
   keepInSoil(ctx, box)
   applyForestFilmGrainToCanvas(canvas, CHANNEL_GRAIN_SEED)
   k.loadSprite(CHANNEL_SPRITE, canvas, { singular: true, filter: 'linear' })

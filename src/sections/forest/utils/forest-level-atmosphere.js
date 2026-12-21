@@ -1255,7 +1255,7 @@ function buildJaggedHorizontalEdge(xFrom, xTo, baseY, seed) {
 //
 // Palette derived from the current ground tone. Deliberately the SAME set in
 // gray and colour-world modes — per the cave/pit art-direction rule (see
-// CLAUDE.md section 16) a cave interior stays a near-black void with no gray
+// the level-art skill) a cave interior stays a near-black void with no gray
 // seam at the lip regardless of overworld colour state. An earlier pass
 // branched this on colorWorld (lightening the void to groundDark, the same
 // tone the sunlit surface earth band uses) so the cave would visibly tint

@@ -23,11 +23,14 @@ import { loadPictureCopy } from '../sections/forest/utils/forest-picture.js'
 // leaves sometimes move against each other, as two hands (answer).
 // Its two mushrooms over the "d" (STALKS: each its outline, the foot of its
 // stalk, its cap's middle and white's radius) are eyes on stalks: cut out
-// as the leaves are, they writhe like two snakes, never still and never
-// with a jerk — bends run up each stalk from its foot to its cap (SNAKE:
+// as the leaves are, they now and then writhe like two snakes, never with
+// a jerk — bends run up each stalk from its foot to its cap (SNAKE:
 // slow waves, each its lean, its pace and how many of it the stalk holds,
 // out of step with each other; the second eye's `behind` the first one's),
-// the cap riding on the end of it, round as it is. On each cap a small
+// the cap riding on the end of it, round as it is. Each bout of it lasts
+// a while (`bout`), swelling from nothing and dying away again (`ease` s
+// each), then the stalk stands as painted for a longer while (`rest`);
+// each eye in its own time, the other one often joining in (`together`). On each cap a small
 // pupil (PUPIL: a share of the white's radius, a glint on it) looks about
 // — gliding to a new spot of the white every while, both of them now and
 // then to the same side, as if something caught their eye.
@@ -59,7 +62,11 @@ const LEAF = {
 const STALK_SPRITE = 'ready-title-stalk'
 const SNAKE = {
   waves: [{ leanDeg: 24, hz: 0.31, along: 0.6 }, { leanDeg: 13, hz: 0.47, along: 1.05 }],
-  behind: 0.9
+  behind: 0.9,
+  bout: { least: 2.6, range: 2.2 },
+  rest: { least: 3.5, range: 5 },
+  ease: 0.9,
+  together: 0.5
 }
 //
 // A stalk is drawn as a strip bent along its line: SNAKE_ROWS rows of it
@@ -138,7 +145,7 @@ export function onUpdate(inst, dt) {
   const step = Math.min(dt, DT_MOST)
   for (let i = 0; i < inst.leaves.length; i++) live(inst.leaves, inst.leaves[i], step)
   for (let i = 0; i < inst.stalks.length; i++) {
-    inst.stalks[i].age += step
+    writhe(inst.stalks, inst.stalks[i], step)
     lookAbout(inst.stalks, inst.stalks[i], step)
   }
 }
@@ -213,6 +220,9 @@ function layStalk(k, stalk, i, crop, scale) {
     indices: rows.slice(1).flatMap((_, r) => [r * 2, r * 2 + 1, r * 2 + 2, r * 2 + 1, r * 2 + 3, r * 2 + 2]),
     cap: { x: 0, y: 0, lean: 0 },
     age: -i * SNAKE.behind,
+    bout: 0,
+    boutFor: 1,
+    rest: Math.random() * SNAKE.rest.least,
     mate: stalk.mate,
     ballX: (bx - px) * scale,
     ballY: (py - by) * scale,
@@ -251,6 +261,35 @@ function gesture(list, leaf) {
   if (!mate || Math.random() >= m.answer.share) return
   mate.lean = -leaf.lean
   mate.wait = m.answer.delay + m.rest.least
+}
+//
+// A stalk's frame: its rest run down, a new bout of writhing (its mate, if
+// it rests, may join in); in a bout its waves run on.
+//
+function writhe(list, eye, dt) {
+  if (eye.bout > 0) {
+    eye.bout -= dt
+    eye.age += dt
+    return
+  }
+  eye.rest -= dt
+  if (eye.rest > 0) return
+  startBout(eye)
+  const mate = list[eye.mate]
+  mate.bout <= 0 && Math.random() < SNAKE.together && startBout(mate)
+}
+function startBout(eye) {
+  eye.boutFor = SNAKE.bout.least + Math.random() * SNAKE.bout.range
+  eye.bout = eye.boutFor
+  eye.rest = SNAKE.rest.least + Math.random() * SNAKE.rest.range
+}
+//
+// How much of its writhing a stalk does now (0 … 1): swelling as a bout
+// begins, dying away as it ends, none between two.
+//
+function boutShare(eye) {
+  const t = Math.max(0, Math.min(1, eye.bout / SNAKE.ease, (eye.boutFor - eye.bout) / SNAKE.ease))
+  return t * t * (3 - 2 * t)
 }
 //
 // A pupil's frame: every while it glides to a new spot of the white (now
@@ -297,10 +336,11 @@ function drawStalk(k, eye, left, top, opacity) {
   at.x = left + eye.x
   at.y = top + eye.y
   let up = 0
+  const writhing = boutShare(eye)
   eye.rows.forEach((row, r) => {
     const onCap = row > eye.neck
     if (!onCap) {
-      at.lean = leanAt(eye, (up + row) * HALF / eye.neck)
+      at.lean = writhing * leanAt(eye, (up + row) * HALF / eye.neck)
       at.x += Math.sin(at.lean) * (row - up)
       at.y -= Math.cos(at.lean) * (row - up)
       up = row

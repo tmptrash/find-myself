@@ -213,7 +213,7 @@ const GUARD_FALL_LEAST = 30
 const GUARD_PIN = 3
 const Z_HERO_FLIES = CFG.visual.zIndex.player + 0.15
 const FLY_CLEAR = 40
-const FLY_APART = 45
+const FLY_APART = 34
 const FLY_TRIES = 6000
 //
 // The hero hidden by the layers panel is drawn this see-through (heroHidden).

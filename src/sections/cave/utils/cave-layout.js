@@ -213,7 +213,7 @@ const HALL_UNDERSIDE = grownKnots([[0, 1314], [70, 1326], [150, 1318], [215, 135
 //
 const TONGUE_TIP_X = 3780
 const TONGUE_TOP = [[2330, 772], [2470, 724], [2620, 650], [2760, 590], [2900, 552], [3100, 536], [3350, 534], [3600, 540], [TONGUE_TIP_X, 548]]
-const TONGUE_UNDER = [[2260, 1560], [2360, 1520], [2460, 1400], [2560, 1240], [2650, 1100], [2670, 1050], [2676, 996], [2688, 972], [2692, 922], [2703, 898], [2707, 852], [2730, 806], [2795, 764], [2880, 728], [2960, 690], [3150, 652], [3450, 640], [TONGUE_TIP_X, 636]]
+const TONGUE_UNDER = [[2260, 1560], [2360, 1520], [2460, 1400], [2560, 1240], [2640, 1136], [2680, 1112], [2691, 1102], [2695, 1066], [2706, 846], [2730, 802], [2795, 764], [2880, 728], [2960, 690], [3150, 652], [3450, 640], [TONGUE_TIP_X, 636]]
 const PRONG = { x1: 2600, x2: 2900, top: 1062, rootBottom: 1212, end: { round: 24, lean: 4, bow: 10, share: 1 }, clip: { from: 2865, along: 17 } }
 const PRONG_TOP = [[PRONG.x1, PRONG.top], [2700, 1059], [2790, 1058], [2850, 1061], [PRONG.x2, 1066]]
 const PRONG_BOTTOM = [[PRONG.x1, PRONG.rootBottom], [2650, 1206], [2690, 1194], [2725, 1179], [2762, 1167], [2800, 1159], [2838, 1153], [2870, 1150], [2894, 1149], [PRONG.x2, 1150]]
@@ -228,7 +228,7 @@ const PRONG_JOIN_PAD = 6
 // crosses the prong: its outlines run from the wall onto it and back. It
 // ends where the wall over the prong begins (that stays hard).
 //
-const PRONG_FADE = { x1: -20, x2: 68, width: 30, root: 100 }
+const PRONG_FADE = { x1: -20, x2: 76, width: 30, root: 100 }
 //
 // The corridor's floor (world Y's): its free left end rises into a low
 // mound of soil over the shaft (LOUSE_RIDGES), steeper on the shaft's side,
@@ -721,7 +721,7 @@ export const LANTERN = { x: 195, y: BANK_Y, on: HALL_FLOOR_ID }
 //
 export const HOPPERS = [{ x: 3780, y: 945 }, { x: 1350, y: 1860 }, { x: 3420, y: 1060 }, { x: 2050, y: 2780 }]
 export const HOPPER_COUNT = 20
-export const FLY_COUNT = 12
+export const FLY_COUNT = 8
 export const FLY_ZONE = { x1: 3600, y1: JUMPER_TOP, x2: WORLD_W - WALL_COLLIDE_W, y2: 1150 }
 export const FLY_HOME = { x1: 3850, y1: JUMPER_TOP, x2: WORLD_W - WALL_COLLIDE_W, y2: 980 }
 //

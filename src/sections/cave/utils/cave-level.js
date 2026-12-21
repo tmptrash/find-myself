@@ -3856,7 +3856,8 @@ function settleOnStep(inst, char) {
 // never drawn in the rock): back out of a wall's broken face (the side
 // walls', the depths' right wall's: Platform.depthsWallX — moveBack; the
 // tongue's underside over the prong as drawn: Layout.prongWallX, read
-// once — prongUnder) — only while he is in play (not sinking in the lake with no body, dead, nor in the
+// once — prongUnder; going up into it he is stopped under it instead,
+// bumpUnderProng) — only while he is in play (not sinking in the lake with no body, dead, nor in the
 // trumpet). His middle is his X, not his hitbox's (that shifts a few px as
 // his sprite's frame changes size, and would nudge him off the wall as he
 // stops).
@@ -3869,13 +3870,32 @@ function keepOffWalls(inst, char) {
   const top = box.pos.y
   const bottom = top + box.height
   inst.prongUnder ??= Layout.prongUnderOf(Surface.isSoil)
-  const left = Math.max(Layout.wallFaceOver(-1, top, bottom) - WALL_TOUCH, Layout.prongWallX(mid, top, bottom, inst.prongUnder)) + half
+  const prong = Layout.prongWallX(mid, top, bottom, inst.prongUnder)
+  const bumped = prong + half > mid && ((char.vel?.y ?? 0) < 0 || Hero.headBumped(inst.heroInst))
+  bumped && bumpUnderProng(inst, char)
+  const left = Math.max(Layout.wallFaceOver(-1, top, bottom) - WALL_TOUCH, bumped ? -Infinity : prong) + half
   const right = Math.min(Layout.wallFaceOver(1, top, bottom), Platform.depthsWallX(mid + half, top, bottom)) + WALL_TOUCH - half
   let x = Math.max(left, Math.min(right, mid))
   const grounded = inst.rodeStep || char.isGrounded()
   const floor = grounded && inst.stepPlatform?.moving ? Ground.walkUnder(mid, bottom - UNDER_REACH, bottom + UNDER_REACH, true)?.platform : null
   floor && (x = offLedge(floor, offLedge(floor, x, half, bottom, -1), half, bottom, 1))
   x !== mid && moveBack(inst, char, x - mid)
+}
+//
+// A hero going up into the tongue's underside over the prong has his rise
+// ended there (Hero.bumpHead) and is put back down under it: kept right of
+// it as the other walls keep him, he was carried off right up its slope,
+// away from the notch. His box is read after the bump: it gives him back
+// his full standing box, its top a few px higher and its sides a few px
+// out (read before it, he was left in the soil and shoved right). Falling
+// from the bump he is still put down, not across: his box keeps changing
+// with his frames for a few more, and each change shoved him a few px.
+//
+function bumpUnderProng(inst, char) {
+  Hero.bumpHead(inst.heroInst)
+  const box = char.worldArea().bbox()
+  const dy = Layout.prongHeadTop(char.pos.x - box.width * HALF, inst.prongUnder) - box.pos.y
+  dy > 0 && Hero.shift(inst.heroInst, 0, dy)
 }
 //
 // The hero moved `dx` back across (out of a wall, off a side he walked

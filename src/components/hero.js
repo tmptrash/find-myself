@@ -1903,6 +1903,29 @@ export function shift(inst, dx, dy) {
 }
 
 /**
+ * The hero's head has hit something over him that is not a platform (a
+ * level's own rock, found by the level): his rise ends there as under a
+ * branch — he falls from the contact at full standing height, in the
+ * jump's falling frames. Does nothing unless he is going up.
+ * @param {Object} inst - Hero instance
+ */
+export function bumpHead(inst) {
+  const ch = inst.character
+  if (!ch?.exists?.() || (ch.vel?.y ?? 0) >= 0) return
+  bonkHead(inst)
+}
+
+/**
+ * Whether the hero is falling from a head hit (bumpHead, a platform's
+ * underside): from the hit till he lands.
+ * @param {Object} inst - Hero instance
+ * @returns {boolean} He bumped his head this jump
+ */
+export function headBumped(inst) {
+  return inst.jumpCeilingBonk
+}
+
+/**
  * Whether Kaplay moves the hero along with the platform he stands on. A
  * level that moves him with its ground itself turns it off: carried too,
  * he went twice the way.
@@ -2468,6 +2491,14 @@ function resolveJumpCeilingBonk(inst) {
   //
   if (velY >= 0) return
   if (!isHeadAgainstCeiling(inst, true)) return
+  bonkHead(inst)
+}
+//
+// The rise ends at a head hit (a platform's underside, a level's rock):
+// the rest of the jump is a fall at the full standing box.
+//
+function bonkHead(inst) {
+  const ch = inst.character
   inst.jumpCeilingBonk = true
   inst.jumpPhase = 'jumping'
   inst.wasJumping = true

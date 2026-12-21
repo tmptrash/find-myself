@@ -1107,6 +1107,23 @@ export function prongWallX(x, top, feet, under) {
   const i = under.findIndex(y => y <= top)
   return i < 0 ? -Infinity : PRONG.x1 + i
 }
+
+/**
+ * How high the hero's head goes over the prong with his left side at
+ * `left`: up to the tongue's underside's highest px from the prong's left
+ * end to there (prongWallX then keeps him where he is). Jumping by the
+ * notch he stops at it: kept right of it instead, he was carried off right
+ * up its slope as he rose.
+ * @param {number} left - World X of his left side
+ * @param {Float32Array} under - The underside (prongUnderOf)
+ * @returns {number} World Y
+ */
+export function prongHeadTop(left, under) {
+  const to = Math.min(under.length - 1, Math.max(0, Math.floor(left - PRONG.x1)))
+  let top = under[0]
+  for (let i = 1; i <= to; i++) top = Math.min(top, under[i])
+  return top
+}
 //
 // A value along knots ([at, value], `at` rising) at `at`: eased between
 // two knots; past either end, that end knot's.

@@ -741,6 +741,11 @@ const BRUSH = {
   climber: { half: 30, up: 30, down: 40 },
   climberHand: { half: 10, up: 12, down: 10 }
 }
+//
+// A newt as the dry flowers and the root over the red pool sway to it: its
+// half length on the ground, the pace (px/s) that pushes them hardest.
+//
+const NEWT_SWAY = { half: 40, full: 170 }
 const LOUSE_TOUCH_R = 14
 const NEWT_TOUCH_R = 8
 //
@@ -1253,11 +1258,15 @@ function build(k) {
     poolRoot: null,
     poolDrip: null,
     dryFlowers: null,
-    flowerHero: { x: 0, y: 0, vx: 0 },
+    flowerHero: { x: 0, y: 0, vx: 0, half: 0, full: CFG.game.moveSpeed },
     poolClear: 0,
     glowShrooms: [],
     glowPool: null,
     brushBody: Brush.createBody(),
+    brushBodies: [],
+    newtBodies: new WeakMap(),
+    newtAt: { x: 0, y: 0 },
+    swayers: [],
     stink: null,
     glowBank: null,
     glowFor: 0,
@@ -2461,13 +2470,29 @@ function trackPaces(inst) {
   inst.haggyPace = paceOf(inst.haggyWas, shows(inst, Layers.LAYER.HAGGY) ? inst.haggy.body : null, dt)
 }
 //
-// The stalked plants give to the hero going past them (cave-brush.js).
+// The stalked plants give to the hero and the newts going past them
+// (cave-brush.js).
 //
 function brushPlants(inst) {
   const dt = inst.k.dt()
-  const body = Brush.follow(inst.brushBody, shows(inst, Layers.LAYER.STALK_EYE) ? heroPos(inst) : null, dt)
-  for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.brush(inst.stalkEyes[i], body, dt)
-  for (let i = 0; i < inst.shooters.length; i++) ThornShooter.brush(inst.shooters[i], body, dt)
+  const bodies = inst.brushBodies
+  bodies.length = 0
+  if (shows(inst, Layers.LAYER.STALK_EYE)) {
+    const hero = Brush.follow(inst.brushBody, heroPos(inst), dt)
+    hero && bodies.push(hero)
+    Eco.forEachAbout(inst.eco, (animal, kind, x, y) => kind === Eco.KINDS.BLIND_NEWT && bodies.push(newtBody(inst, animal, x, y, dt)))
+  }
+  for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.brush(inst.stalkEyes[i], bodies, dt)
+  for (let i = 0; i < inst.shooters.length; i++) ThornShooter.brush(inst.shooters[i], bodies, dt)
+}
+//
+// A newt's body as the plants feel it (kept, keyed by it), at its middle.
+//
+function newtBody(inst, newt, x, y, dt) {
+  inst.newtBodies.has(newt) || inst.newtBodies.set(newt, Brush.createBody())
+  inst.newtAt.x = x
+  inst.newtAt.y = y
+  return Brush.follow(inst.newtBodies.get(newt), inst.newtAt, dt)
 }
 //
 // The way the hero goes along (see WAY_STEP): a step put elsewhere at
@@ -2850,8 +2875,8 @@ function onPitGnawed(inst) {
   inst.poolDrip && Drip.stop(inst.poolDrip)
 }
 //
-// The dry flowers sway to the hero going by, and so does the root over the
-// red pool: its drops leave from where its tip is.
+// The dry flowers sway to the hero and the newts going by, and so does the
+// root over the red pool: its drops leave from where its tip is.
 //
 function updateDryFlowers(inst) {
   const char = heroPos(inst) && inst.heroInst?.character
@@ -2861,10 +2886,26 @@ function updateDryFlowers(inst) {
     hero.x = char.pos.x
     hero.y = char.pos.y + Layout.HERO_FEET_DY
   }
-  DryFlowers.onUpdate(inst.dryFlowers, char ? hero : null, inst.k.dt())
+  const swayers = inst.swayers
+  swayers.length = 0
+  char && swayers.push(hero)
+  Eco.forEachAbout(inst.eco, (animal, kind, x, y) => kind === Eco.KINDS.BLIND_NEWT && swayers.push(swayerOf(inst, animal, x, y)))
+  DryFlowers.onUpdate(inst.dryFlowers, swayers, inst.k.dt())
   if (!inst.poolRoot) return
-  PoolRoot.onUpdate(inst.poolRoot, char ? hero : null, inst.k.dt())
+  PoolRoot.onUpdate(inst.poolRoot, swayers, inst.k.dt())
   inst.poolDrip && Drip.moveHole(inst.poolDrip, 0, inst.poolRoot.tip.x, inst.poolRoot.tip.y)
+}
+//
+// A newt as what sways to it feels it (its body as the plants do: newtBody):
+// long, and pushing as hard at its own run as the hero at his.
+//
+function swayerOf(inst, newt, x, y) {
+  const body = inst.newtBodies.get(newt) ?? Brush.createBody()
+  body.sway ??= { x: 0, y: 0, vx: 0, half: NEWT_SWAY.half, full: NEWT_SWAY.full }
+  body.sway.x = x
+  body.sway.y = y
+  body.sway.vx = body.vx
+  return body.sway
 }
 //
 // Whether a woodlouse is sent to no flower's root along this stretch of

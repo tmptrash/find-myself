@@ -58,7 +58,7 @@ export const CAVE_CFG = {
   // teal (`tones`, one a layer).
   //
   backdrop: {
-    source: 'layers',           // What it is made of: 'picture' (back.png alone, mirrored) or 'layers' (the platforms' soil in teal layers)
+    source: 'picture',          // What it is made of: 'picture' (back.png alone, mirrored) or 'layers' (the platforms' soil in teal layers)
     pictureDark: 0.5,           // How far back.png is darkened toward the deepest tone (0: as painted … 1: all of it)
     tones: ['#0C3139', '#06282E', '#031C21', '#02151A']   // The layers' tones, nearest first; every layer past them takes the last (the cave's palette, but for #0C3139: its #103940 a little darker, for the cave's gloom, and #02151A: a step below its darkest)
   },
@@ -936,7 +936,6 @@ export const CAVE_CFG = {
       blood: '#a3141c',         // A newt's blood: a drop's glossy core
       bloodDark: '#520a0d',     // The same toward a drop's rim, and dried on the soil; the torn edge of a bitten newt
       flesh: '#b8323c',         // A bitten newt's raw flesh, in the middle of its torn end
-      newtMouth: '#3a1418',     // Inside a newt's open mouth: dark red-brown
       newtStripe: '#D93976',    // A hungry newt's glowing back stripe (the climber's hunting red)
       newtStripeCore: '#ff9aa2', // Its bright core
       ray: '#ff2a2a'            // The surface the walkers' rays land on (showGround)

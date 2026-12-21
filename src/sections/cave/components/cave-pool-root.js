@@ -96,12 +96,12 @@ export function create(cfg) {
 /**
  * Runs its sway on by a frame, its tip with it.
  * @param {Object} inst - Pool root inst
- * @param {{x: number, y: number, vx: number}|null} hero - His feet and pace (px/s), null while he is gone
+ * @param {Array<Object>} swayers - Who is about (Sway.onUpdate)
  * @param {number} dt - Frame time (s)
  */
-export function onUpdate(inst, hero, dt) {
+export function onUpdate(inst, swayers, dt) {
   const { foot, tip, span } = inst.bake
-  Sway.onUpdate(inst.sway, hero, span, dt, inst.k.time())
+  Sway.onUpdate(inst.sway, swayers, span, dt, inst.k.time())
   Sway.place(foot, tip.x - foot.x, tip.y - foot.y, Sway.turnAt(inst.sway, foot.y - tip.y), inst.tip)
 }
 

@@ -491,11 +491,11 @@ export function isInBody(body, x, y) {
  * swing back (cave-brush.js) — a withered one's too. Call once per frame,
  * before onUpdate.
  * @param {Object} inst - Thorn shooter inst
- * @param {Object|null} body - The hero's body (Brush.follow)
+ * @param {Array<Object>} bodies - The hero's body and the newts' (Brush.follow)
  * @param {number} dt - Frame time (s)
  */
-export function brush(inst, body, dt) {
-  inst.hidden || Brush.onUpdate(inst.brush, inst.pts, inst.wBase * HALF, body, dt)
+export function brush(inst, bodies, dt) {
+  inst.hidden || Brush.onUpdate(inst.brush, inst.pts, inst.wBase * HALF, bodies, dt)
 }
 
 /**

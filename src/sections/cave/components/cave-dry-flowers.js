@@ -12,7 +12,8 @@ import * as Sway from '../utils/cave-soft-sway.js'
 // over at its top, a heavy head hanging on it: a dark seed disc, pitted as a
 // honeycomb, in a ring of shrivelled petals — with no eye in them. At its
 // foot a long dry leaf arches out on either side and roots where it comes
-// down (a hump): that is where the woodlice come to gnaw (cave-eco.js:
+// down (a hump), and from there, on some sides, a second one goes on (an
+// outer hump: ARCH): that is where the woodlice come to gnaw (cave-eco.js:
 // spots). A bite takes a mouthful out of the hump, a wide gap through it at
 // the third (it grows back a step every REGROW s), crumbs fly and the
 // flower shudders; it leans softly from its foot when the hero passes by.
@@ -121,6 +122,19 @@ const REGROW = 20
 //
 const MOUTH_REACH = 21
 //
+// An outer hump: one of the painted ground halves on its own (either look's
+// either side: ARCHES), as it lies on level ground, without the flower's
+// middle roots (its leaf from ARCH.leafX px off its start, in the soil only
+// what is past ARCH.rootX, down to ARCH.down px), its start ARCH.at px off
+// the foot, ARCH.size of the first one's size, turned to the soil's slope
+// there (over ARCH.span px), sunk ARCH.sink px. In every state, on an atlas
+// for all the flowers.
+//
+const ARCH = { at: 34, size: 0.86, leafX: 3, rootX: 27, down: 40, span: 40, sink: 1 }
+const ARCHES = [{ row: 0, side: 1 }, { row: 1, side: 1 }, { row: 0, side: -1 }, { row: 1, side: -1 }]
+const ARCH_SPRITE = 'cave0-dry-flower-roots'
+const ARCH_SEED = 5839
+//
 // The sway (cave-soft-sway.js): the whole stalk leans from its foot as the
 // hero runs by (his feet no higher than its tip nor STALK_PAD px under its
 // foot). A bite flicks it BITE_KICK px/s, a chew trembles it CHEW_KICK.
@@ -148,16 +162,18 @@ const bakedFor = new WeakMap()
  * @returns {Object} Dry flowers inst
  */
 export function create(k) {
-  if (!bakedFor.has(k)) bakedFor.set(k, bake(k))
+  if (!bakedFor.has(k)) bakedFor.set(k, { looks: bake(k), arches: bakeArches(k) })
+  const { looks, arches } = bakedFor.get(k)
   return {
     k,
-    flowers: bakedFor.get(k).map((look, i) => ({
+    arches,
+    flowers: looks.map((look, i) => ({
       ...look,
       foot: { x: look.x, y: look.ground },
       mesh: Sway.createMesh(k, look.sprite, BEND_ROWS),
       span: { x1: look.x, x2: look.x, y1: look.ground - look.tall, y2: look.ground + STALK_PAD },
       sway: Sway.create({ tall: look.tall, phase: i * GOLDEN }),
-      humps: [{ state: 0, regrow: REGROW }, { state: 0, regrow: REGROW }]
+      humps: [...SIDES.map((way, side) => ({ way, x: way * HUMP_X, feet: look.humpFeet[side], state: 0, regrow: REGROW })), ...look.outer.map(hump => ({ ...hump }))]
     })),
     crumbs: Array.from({ length: CRUMB_SLOTS }, () => ({ x: 0, y: 0, vx: 0, vy: 0, floor: 0, left: 0, pale: false })),
     crumbNext: 0,
@@ -170,12 +186,12 @@ export function create(k) {
 /**
  * Where a woodlouse stands to gnaw each hump: on which floor (its id), its middle's world X, the way
  * it faces (toward the flower), which flower and which of its humps (0:
- * left, 1: right).
+ * left, 1: right, the outer ones after them).
  * @param {Object} inst - Dry flowers inst
  * @returns {Array<{on: string, x: number, dir: number, flower: number, side: number}>}
  */
 export function spots(inst) {
-  return inst.flowers.flatMap((flower, i) => SIDES.map((way, side) => ({ on: flower.on, x: flower.x + way * (HUMP_X + MOUTH_REACH), dir: -way, flower: i, side })))
+  return inst.flowers.flatMap((flower, i) => flower.humps.map((hump, side) => ({ on: flower.on, x: flower.x + hump.x + hump.way * MOUTH_REACH, dir: -hump.way, flower: i, side })))
 }
 
 /**
@@ -191,14 +207,14 @@ export function eaten(inst, spot) {
 /**
  * Runs the sway, the humps growing back and the crumbs on by a frame.
  * @param {Object} inst - Dry flowers inst
- * @param {{x: number, y: number, vx: number}|null} hero - His feet and pace (px/s), null while he is gone
+ * @param {Array<Object>} swayers - Who is about (Sway.onUpdate)
  * @param {number} dt - Frame time (s)
  */
-export function onUpdate(inst, hero, dt) {
+export function onUpdate(inst, swayers, dt) {
   const step = Math.min(dt, DT_MOST)
   const time = inst.k.time()
   for (let i = 0; i < inst.flowers.length; i++) {
-    Sway.onUpdate(inst.flowers[i].sway, hero, inst.flowers[i].span, dt, time)
+    Sway.onUpdate(inst.flowers[i].sway, swayers, inst.flowers[i].span, dt, time)
     regrow(inst.flowers[i], dt)
   }
   for (let i = 0; i < inst.crumbs.length; i++) fall(inst.crumbs[i], step)
@@ -218,7 +234,7 @@ export function bite(inst, spot, x, y) {
   hump.state = Math.min(HUMP_STATES - 1, hump.state + 1)
   hump.regrow = REGROW
   flower.sway.speed += spot.dir * BITE_KICK
-  for (let i = 0; i < CRUMBS_A_BITE; i++) throwCrumb(inst, x, y, flower.humpFeet[spot.side], i % 2 === 0)
+  for (let i = 0; i < CRUMBS_A_BITE; i++) throwCrumb(inst, x, y, hump.feet, i % 2 === 0)
 }
 
 /**
@@ -241,6 +257,7 @@ export function onDrawRoots(inst, view) {
   for (let i = 0; i < inst.flowers.length; i++) {
     const flower = inst.flowers[i]
     if (isUnseen(flower, view)) continue
+    for (let n = SIDES.length; n < flower.humps.length; n++) drawArch(inst, flower.humps[n])
     drawCell(inst, flower, flower.cells.ground[0][flower.humps[0].state], flower.x - GROUND_HALF, flower.ground - GROUND_UP)
     drawCell(inst, flower, flower.cells.ground[1][flower.humps[1].state], flower.x - GROUND_LAP, flower.ground - GROUND_UP)
   }
@@ -265,7 +282,8 @@ export function onDraw(inst, view) {
 // Whether nothing of a flower shows in the view.
 //
 function isUnseen(flower, view) {
-  return flower.x + GROUND_HALF < view.left || flower.x - GROUND_HALF > view.right || flower.ground + GROUND_DOWN < view.top || flower.ground - flower.tall - HEAD_PIC > view.bottom
+  const half = ARCH.at + GROUND_HALF
+  return flower.x + half < view.left || flower.x - half > view.right || flower.ground + GROUND_DOWN < view.top || flower.ground - flower.tall - HEAD_PIC > view.bottom
 }
 //
 // A bitten hump grows back a step at a time.
@@ -321,6 +339,19 @@ function drawCell(inst, flower, cell, x, y) {
   inst.k.drawSprite({ sprite: flower.sprite, quad: cell.quad, width: cell.w, height: cell.h, pos: inst.pos.set(x, y) })
 }
 //
+// An outer hump (see ARCH) from where it starts, laid on the soil's slope.
+//
+function drawArch(inst, hump) {
+  const { k } = inst
+  const cell = inst.arches[hump.arch][hump.state]
+  k.pushTransform()
+  k.pushTranslate(inst.pos.set(hump.from.x, hump.from.y))
+  k.pushRotate(hump.from.angle)
+  k.pushScale(inst.pos.set(hump.way * ARCH.size, ARCH.size))
+  k.drawSprite({ sprite: ARCH_SPRITE, quad: cell.quad, width: cell.w, height: cell.h, pos: inst.pos.set(0, -GROUND_UP) })
+  k.popTransform()
+}
+//
 // The stalk, leaning from the flower's foot.
 //
 function drawStalk(inst, flower) {
@@ -355,7 +386,38 @@ function bake(k) {
 //
 function bakePage(k, sprite, plans) {
   const sets = plans.map(cellsOf)
-  const cells = sets.map(set => [...set.stalk, set.head, ...set.ground[0], ...set.ground[1]])
+  bakeAtlas(k, sprite, sets.map(set => [...set.stalk, set.head, ...set.ground[0], ...set.ground[1]]), GRAIN_SEED)
+  plans.forEach(plan => [plan.laid, plan.leaf].forEach(BakeCache.freeCanvas))
+  return plans.map((plan, i) => ({
+    sprite,
+    on: plan.floor.id,
+    x: plan.x,
+    ground: plan.ground,
+    tall: plan.tall,
+    head: { x: headX(plan) * plan.scale * plan.side, y: plan.look.head.y * plan.scale },
+    humpFeet: plan.humpFeet,
+    outer: plan.outer,
+    leafSide: plan.leafSide,
+    cells: sets[i]
+  }))
+}
+//
+// The outer humps' pictures (ARCHES, each in every state) on an atlas.
+//
+function bakeArches(k) {
+  const sheet = Atlas.dryFlowers()
+  const plans = ARCHES.map(({ row, side }, i) => ({ level: true, sheet, look: LOOKS[row], row, side, seed: ARCH_SEED + i }))
+  plans.forEach(plan => (plan.laid = layGround(plan)))
+  const rows = plans.map(plan => Array.from({ length: HUMP_STATES }, (_, state) => ({ w: GROUND_HALF, h: GROUND_UP + ARCH.down, paint: ctx => paintArch(ctx, plan, state) })))
+  bakeAtlas(k, ARCH_SPRITE, rows, ARCH_SEED)
+  plans.forEach(plan => BakeCache.freeCanvas(plan.laid))
+  return rows
+}
+//
+// Rows of cells painted on one atlas, grained, loaded on this k; each cell
+// given its place on it (`quad`).
+//
+function bakeAtlas(k, sprite, cells, seed) {
   const width = Math.max(...cells.map(row => row.reduce((sum, cell) => sum + cell.w + 1, 0)))
   const rows = cells.map(row => Math.ceil(Math.max(...row.map(cell => cell.h))) + 1)
   const canvas = document.createElement('canvas')
@@ -379,21 +441,9 @@ function bakePage(k, sprite, plans) {
     }
     y += rows[i]
   })
-  applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
+  applyForestFilmGrainToCanvas(canvas, seed)
   k.loadSprite(sprite, canvas, { singular: true, filter: 'linear' })
-  plans.forEach(plan => [plan.laid, plan.leaf].forEach(BakeCache.freeCanvas))
   BakeCache.freeCanvas(canvas)
-  return plans.map((plan, i) => ({
-    sprite,
-    on: plan.floor.id,
-    x: plan.x,
-    ground: plan.ground,
-    tall: plan.tall,
-    head: { x: headX(plan) * plan.scale * plan.side, y: plan.look.head.y * plan.scale },
-    humpFeet: plan.humpFeet,
-    leafSide: plan.leafSide,
-    cells: sets[i]
-  }))
 }
 //
 // What a flower is: where it stands, the soil under its humps, the look it
@@ -422,7 +472,26 @@ function planOf(spot, sheet) {
   }
   plan.laid = layGround(plan)
   plan.leaf = layLeaf(plan)
+  plan.outer = (spot.outer ?? []).map((way, i) => outerHump(plan, way, i))
   return plan
+}
+//
+// An outer hump on the side `way` of a flower: where it starts, the soil's
+// slope there, where it is gnawed (px off the foot) and the soil under that.
+//
+function outerHump({ floor, x, seed }, way, i) {
+  const from = x + way * ARCH.at
+  const off = way * (ARCH.at + HUMP_X * ARCH.size)
+  const rise = Ground.topAt(floor, from + way * ARCH.span) - Ground.topAt(floor, from)
+  return {
+    way,
+    x: off,
+    from: { x: from, y: Ground.topAt(floor, from) + ARCH.sink, angle: Math.atan2(rise, ARCH.span) * way * RAD_TO_DEG },
+    feet: Ground.topAt(floor, x + off),
+    arch: (seed + i) % ARCHES.length,
+    state: 0,
+    regrow: REGROW
+  }
 }
 function floorOf(id) {
   return Layout.PLATFORMS.find(p => p.id === id)
@@ -448,12 +517,18 @@ function soilOff(floor, at, x) {
   return Ground.topAt(floor, at + x) - Ground.topAt(floor, at)
 }
 //
+// The same under a flower's plan (on level ground: an outer hump's).
+//
+function groundOff(plan, x) {
+  return plan.level ? 0 : soilOff(plan.floor, plan.x, x)
+}
+//
 // A flower's ground piece on a canvas of its own (BAKE_OVER px a world px),
 // its columns moved down or up by as much as the soil here lies lower or
 // higher than where it was painted.
 //
 function layGround(plan) {
-  const { floor, sheet, look, side } = plan
+  const { sheet, look, side } = plan
   const canvas = document.createElement('canvas')
   canvas.width = GROUND_HALF * 2 * BAKE_OVER
   canvas.height = (GROUND_UP + GROUND_DOWN) * BAKE_OVER
@@ -464,7 +539,7 @@ function layGround(plan) {
   const painted = floorOf(SOIL_FLOOR)
   for (let x = -GROUND_HALF; x < GROUND_HALF; x += GROUND_STEP) {
     const from = side > 0 ? x : -x - GROUND_STEP
-    const drop = soilOff(floor, plan.x, x) - soilOff(painted, look.soilX, from)
+    const drop = groundOff(plan, x) - soilOff(painted, look.soilX, from)
     ctx.drawImage(sheet, SHEET.ground * SHEET.w + SHEET.footX + from * PER_PX, plan.row * SHEET.h, GROUND_STEP * PER_PX, SHEET.h, x + GROUND_HALF, top + drop, GROUND_STEP, SHEET.h / PER_PX)
   }
   return canvas
@@ -488,7 +563,7 @@ function layLeaf(plan) {
 // solid run down that column, down to the soil at most.
 //
 function leafAt(plan, laid, x) {
-  const soil = soilOff(plan.floor, plan.x, x)
+  const soil = groundOff(plan, x)
   const from = Math.max(-GROUND_UP, soil - HUMP_UP)
   const rows = Math.max(1, Math.round((soil - from) * BAKE_OVER))
   const { data } = laid.getContext('2d').getImageData(Math.round((x + GROUND_HALF) * BAKE_OVER), Math.round((from + GROUND_UP) * BAKE_OVER), 1, rows)
@@ -574,6 +649,22 @@ function paintGround(ctx, plan, half, state) {
   state && paintCrumbs(ctx, plan, half, state)
 }
 //
+// An outer hump, its start at the cell's left side (see ARCH), eaten down as
+// far as `state`.
+//
+function paintArch(ctx, plan, state) {
+  ctx.translate(0, GROUND_UP)
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(ARCH.leafX, -GROUND_UP, GROUND_HALF - ARCH.leafX, GROUND_UP + 1)
+  ctx.rect(ARCH.rootX, 0, GROUND_HALF - ARCH.rootX, ARCH.down)
+  ctx.clip()
+  ctx.drawImage(plan.laid, -GROUND_HALF, -GROUND_UP, GROUND_HALF * 2, GROUND_UP + GROUND_DOWN)
+  state && biteOut(ctx, plan, plan.laid, 1, state)
+  ctx.restore()
+  state && paintCrumbs(ctx, plan, 1, state)
+}
+//
 // The mouthfuls a hump has lost by `state` taken out of what is drawn of it
 // (`laid`: the piece it is painted in, leafAt).
 //
@@ -597,7 +688,7 @@ function paintCrumbs(ctx, plan, half, state) {
   for (let i = 0; i < state * CRUMBS_A_STATE; i++) {
     const at = SIDES[half] * HUMP_X + (rng() * 2 - 1) * CRUMB_LIE
     ctx.fillStyle = i % 2 ? C.cut : C.crumb
-    ctx.fillRect(at, soilOff(plan.floor, plan.x, at) - CRUMB_LAID + rng(), CRUMB_LAID, CRUMB_LAID)
+    ctx.fillRect(at, groundOff(plan, at) - CRUMB_LAID + rng(), CRUMB_LAID, CRUMB_LAID)
   }
 }
 //
@@ -626,7 +717,7 @@ function fillMouthful(ctx, { x, y, tall, teeth }, rim) {
 function clipOverSoil(ctx, plan) {
   ctx.beginPath()
   ctx.moveTo(-GROUND_HALF, -GROUND_UP)
-  for (let x = -GROUND_HALF; x <= GROUND_HALF; x++) ctx.lineTo(x, soilOff(plan.floor, plan.x, x) - BITE_OVER_SOIL)
+  for (let x = -GROUND_HALF; x <= GROUND_HALF; x++) ctx.lineTo(x, groundOff(plan, x) - BITE_OVER_SOIL)
   ctx.lineTo(GROUND_HALF, -GROUND_UP)
   ctx.closePath()
   ctx.clip()

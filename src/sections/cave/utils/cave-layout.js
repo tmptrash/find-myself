@@ -555,7 +555,9 @@ export const CORRIDOR_LEFT_END = { on: 'passage', x: SHAFT_X }
 // two painted ones (`look`; mirrored where it leans the other way) and no
 // two of one shape: its stalk bowed `bow` px more to its lean at the top
 // (under 0: straighter), its head `head` times as big, a smaller flower
-// branching off it `twin` of its height up. Their roots are in the soil,
+// branching off it `twin` of its height up, a second root arching out over
+// the ground past its first one on the sides `outer` (none where another
+// flower, a burrow's mouth or a worm's is by). Their roots are in the soil,
 // where the woodlice come to gnaw them (cave-eco.js). Most stand along the
 // corridor under the lake: two in the lice's pen at its left end, two
 // between the thorn shooters, the rest on up the slope to the guard eye —
@@ -564,21 +566,21 @@ export const CORRIDOR_LEFT_END = { on: 'passage', x: SHAFT_X }
 // of one (cave-platform.js): a woodlouse gnawing behind a stone was not seen.
 //
 export const DRY_FLOWERS = [
-  { on: 'passage', x: 556, tall: 58, lean: 1, look: 1, bow: -3, head: 0.85, seed: 311 },
-  { on: 'passage', x: 662, tall: 92, lean: -1, look: 1, bow: 4, head: 1.1, twin: 0.42, seed: 327 },
-  { on: 'passage', x: 1190, tall: 102, lean: 1, look: 0, bow: 6, head: 1.2, seed: 331 },
-  { on: 'passage', x: 1500, tall: 46, lean: -1, look: 1, bow: 0, head: 1, seed: 337 },
-  { on: 'passage', x: 1925, tall: 76, lean: 1, look: 0, bow: 0, head: 1, seed: 343 },
-  { on: 'passage', x: 2140, tall: 52, lean: -1, look: 0, bow: -4, head: 0.8, seed: 349 },
-  { on: 'passage', x: 2360, tall: 88, lean: -1, look: 0, bow: 3, head: 1.05, twin: 0.5, seed: 359 },
-  { on: 'passage', x: 2690, tall: 68, lean: 1, look: 1, bow: 0, head: 1, seed: 373 },
-  { on: 'passage', x: 2800, tall: 42, lean: -1, look: 1, bow: 2, head: 0.9, seed: 379 },
-  { on: 'passage', x: 3582, tall: 72, lean: -1, look: 0, bow: 5, head: 1.15, seed: 383 },
-  { on: 'depths', x: 1560, tall: 84, lean: 1, look: 1, bow: 5, head: 1.1, twin: 0.45, seed: 389 },
-  { on: 'depths', x: 2780, tall: 62, lean: -1, look: 0, bow: -3, head: 1, seed: 397 },
-  { on: 'depths', x: 3120, tall: 94, lean: 1, look: 0, bow: 2, head: 0.95, seed: 401 }
+  { on: 'passage', x: 556, tall: 58, lean: 1, look: 1, bow: -3, head: 0.85, outer: [-1], seed: 311 },
+  { on: 'passage', x: 662, tall: 92, lean: -1, look: 1, bow: 4, head: 1.1, twin: 0.42, outer: [1], seed: 327 },
+  { on: 'passage', x: 1190, tall: 102, lean: 1, look: 0, bow: 6, head: 1.2, outer: [-1, 1], seed: 331 },
+  { on: 'passage', x: 1500, tall: 46, lean: -1, look: 1, bow: 0, head: 1, outer: [-1, 1], seed: 337 },
+  { on: 'passage', x: 1925, tall: 76, lean: 1, look: 0, bow: 0, head: 1, outer: [-1], seed: 343 },
+  { on: 'passage', x: 2140, tall: 52, lean: -1, look: 0, bow: -4, head: 0.8, outer: [-1, 1], seed: 349 },
+  { on: 'passage', x: 2360, tall: 88, lean: -1, look: 0, bow: 3, head: 1.05, twin: 0.5, outer: [1], seed: 359 },
+  { on: 'passage', x: 2690, tall: 68, lean: 1, look: 1, bow: 0, head: 1, outer: [-1], seed: 373 },
+  { on: 'passage', x: 2800, tall: 42, lean: -1, look: 1, bow: 2, head: 0.9, outer: [1], seed: 379 },
+  { on: 'passage', x: 3582, tall: 72, lean: -1, look: 0, bow: 5, head: 1.15, outer: [-1], seed: 383 },
+  { on: 'depths', x: 1560, tall: 84, lean: 1, look: 1, bow: 5, head: 1.1, twin: 0.45, outer: [1], seed: 389 },
+  { on: 'depths', x: 2780, tall: 62, lean: -1, look: 0, bow: -3, head: 1, outer: [-1, 1], seed: 397 },
+  { on: 'depths', x: 3120, tall: 94, lean: 1, look: 0, bow: 2, head: 0.95, outer: [-1], seed: 401 }
 ]
-export const DRY_FLOWER_CLEAR = 52
+export const DRY_FLOWER_CLEAR = 80
 //
 // The climber keeps to the last corridor (cave-haggy.js keepWithin): the
 // depths past the glowing pool — from where its woodlice keep past it
@@ -618,7 +620,7 @@ export const HAGGY_ZONE = { x1: STAKES.backX + HAGGY_ZONE_PAST, x2: DEPTHS_END, 
 const CHAMBER_LICE_MOST = 7
 const CREST_PEN_X1 = 3724
 export const LOUSE_PENS = [
-  { on: 'passage', x1: 490, x2: 700, count: 3 },
+  { on: 'passage', x1: 490, x2: 742, count: 3 },
   { on: 'passage', x1: CREST_PEN_X1, x2: POCKET_POOL.x1 - 10, count: 5, every: 4, most: CHAMBER_LICE_MOST, room: { x1: GUARD_EYE_X, x2: WORLD_W } }
 ]
 //

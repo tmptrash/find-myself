@@ -9,7 +9,9 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // out onto the floor to feed on what lies there, back down at the first
 // tremor. A worm is its head's way: the last TRACK points its head has
 // passed (TRACK_STEP px apart, each with the way it lay on and where on
-// it; `head` counts them all, the ring keeps the last TRACK), and the
+// it; `head` counts them all, the ring keeps the last TRACK ever laid,
+// `laid` the last of those: having drawn back, its head is behind it, and it
+// draws back no farther than its tail's points are still kept), and the
 // stretch of them its body lies on —
 // BODY px from its head back. It moves by pushing its head on (new
 // points) or by drawing back along its own body (`back`: how many points
@@ -36,7 +38,7 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // in, and down in its tunnels it grows whole again (HEAL of it a second).
 //
 const STATE = { REST: 0, CRAWL: 1, OUT: 2, LINGER: 3, BACK: 4 }
-const TRACK = 96
+const TRACK = 256
 const TRACK_STEP = 2.5
 const BODY = 56
 const BODY_POINTS = 12
@@ -104,6 +106,7 @@ export function create(cfg) {
     ts: new Float32Array(TRACK),
     td: new Int8Array(TRACK).fill(1),
     head: 0,
+    laid: 0,
     acc: 0,
     back: 0,
     state: STATE.REST,
@@ -392,6 +395,7 @@ function stepOn(inst) {
     inst.s = way.a === at ? 0 : way.len
   }
   inst.head++
+  inst.laid = Math.max(inst.laid, inst.head)
   const i = inst.head % TRACK
   Burrow.pointOn(way, inst.s, inst.p)
   inst.tx[i] = inst.p.x
@@ -416,7 +420,8 @@ function arrive(inst) {
 // head has come to is its place — it rests there.
 //
 function drawBack(inst, d) {
-  const most = Math.min(TRACK - Math.ceil(BODY / TRACK_STEP) - 2, inst.head)
+  const kept = inst.head - Math.max(0, inst.laid - TRACK + 1)
+  const most = Math.max(0, kept - Math.ceil(BODY / TRACK_STEP) - 2)
   inst.back = Math.min(most, inst.back + d / TRACK_STEP)
   if (inst.bare > 0 && inst.back < most) return
   inst.head -= Math.round(inst.back)

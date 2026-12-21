@@ -1,7 +1,6 @@
-import { CFG } from '../../../cfg.js'
 //
 // The soft sway of what grows out of the cave's soil and gives way to the
-// hero going by: the dry flowers (cave-dry-flowers.js) and the root over
+// hero and the newts going by: the dry flowers (cave-dry-flowers.js) and the root over
 // the red pool (cave-pool-root.js). The whole of it leans from its foot: its
 // top `bend` px aside, on a soft spring (STIFF, DAMP: slow, all but spent
 // after one swing) toward its rest — a slow breath (BREATH of its height, BREATH_HZ)
@@ -37,14 +36,19 @@ export function create(cfg) {
 /**
  * Runs the sway on by a frame.
  * @param {Object} inst - Sway inst
- * @param {{x: number, y: number, vx: number}|null} hero - His feet and pace (px/s), null while he is gone
- * @param {{x1: number, y1: number, x2: number, y2: number}} span - Where his feet are when he is at it (world rect)
+ * @param {Array<{x: number, y: number, vx: number, half: number, full: number}>} swayers - Who is about: feet and pace (px/s), half width (px), the pace that pushes hardest
+ * @param {{x1: number, y1: number, x2: number, y2: number}} span - Where their feet are when they are at it (world rect)
  * @param {number} dt - Frame time (s)
  * @param {number} time - The scene's time (s)
  */
-export function onUpdate(inst, hero, span, dt, time) {
+export function onUpdate(inst, swayers, span, dt, time) {
   const step = Math.min(dt, DT_MOST)
-  const rest = Math.sin(time * BREATH_HZ * TAU + inst.phase) * inst.breath + pushOf(hero, span) * inst.lean
+  let push = 0
+  for (let i = 0; i < swayers.length; i++) {
+    const one = pushOf(swayers[i], span)
+    push = Math.abs(one) > Math.abs(push) ? one : push
+  }
+  const rest = Math.sin(time * BREATH_HZ * TAU + inst.phase) * inst.breath + push * inst.lean
   inst.speed += ((rest - inst.bend) * STIFF - inst.speed * DAMP) * step
   inst.bend = Math.max(-inst.most, Math.min(inst.most, inst.bend + inst.speed * step))
 }
@@ -124,10 +128,10 @@ export function draw(mesh, sway, foot, pic, opacity = 1) {
   mesh.k.drawPolygon({ pts: mesh.pts, uv: mesh.uv, indices: mesh.indices, tex, opacity })
 }
 //
-// How hard the hero going by pushes it (-1 … 1, over 0: to the right).
+// How hard one going by pushes it (-1 … 1, over 0: to the right).
 //
-function pushOf(hero, span) {
-  if (!hero || hero.y <= span.y1 || hero.y >= span.y2) return 0
-  const off = Math.max(span.x1 - hero.x, hero.x - span.x2, 0)
-  return Math.max(0, 1 - off / BRUSH_R) * Math.max(-1, Math.min(1, hero.vx / CFG.game.moveSpeed))
+function pushOf(who, span) {
+  if (who.y <= span.y1 || who.y >= span.y2) return 0
+  const off = Math.max(span.x1 - who.x - who.half, who.x - who.half - span.x2, 0)
+  return Math.max(0, 1 - off / BRUSH_R) * Math.max(-1, Math.min(1, who.vx / who.full))
 }

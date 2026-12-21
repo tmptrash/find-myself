@@ -1,6 +1,6 @@
 import { toSegment } from './cave-creature-paint.js'
 //
-// The hero brushing past a stalked plant of the cave (a stalk-eye, a thorn
+// The hero (or a newt) brushing past a stalked plant of the cave (a stalk-eye, a thorn
 // shooter — living, blind or dry): its stalk gives a little and swings back
 // and forth till it is still again. A damped spring on one angle (rad, to
 // the right: + ; STIFF / DAMP, never past MOST), which its owner lays over
@@ -75,15 +75,19 @@ export function follow(body, at, dt) {
  * @param {Object} inst - From create
  * @param {Array<{x: number, y: number}>} line - The stalk's joints, its foot first
  * @param {number} half - Half its width (px)
- * @param {Object|null} body - From follow
+ * @param {Array<Object>} bodies - Those about, from follow: the first against it moves it
  * @param {number} dt - Frame time (s)
  * @returns {boolean} Whether its angle changed (the stalk is to be posed anew)
  */
-export function onUpdate(inst, line, half, body, dt) {
+export function onUpdate(inst, line, half, bodies, dt) {
   const was = inst.angle
   const step = Math.min(DT_MOST, dt)
-  const near = body ? touchAt(line, half + REACH, body) : null
-  near === null ? (inst.way = 0) : knock(inst, body, near, step)
+  let near = null
+  for (let i = 0; i < bodies.length && near === null; i++) {
+    near = touchAt(line, half + REACH, bodies[i])
+    near === null || knock(inst, bodies[i], near, step)
+  }
+  near === null && (inst.way = 0)
   if (inst.angle === 0 && inst.turn === 0) return false
   inst.turn += (-STIFF * inst.angle - DAMP * inst.turn) * step
   inst.angle = Math.max(-MOST, Math.min(MOST, inst.angle + inst.turn * step))

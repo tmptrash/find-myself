@@ -386,6 +386,7 @@ const SHAKE_EASE = 45
 const SIT_IN = 0.85
 const SIT_EDGE = 0.9
 const SIT_FROM = 0.3
+const NOBODY = []
 //
 // The cracks of its withering (DryCracks; each part laid out once, from the
 // eye's own seed plus an offset of the part's own): its stalk's (a strip: its
@@ -563,12 +564,12 @@ export function draw(inst) {
  * swing back (cave-brush.js) — a dead one's too. Coiled or reaching out, it
  * feels none of it. Call once per frame, before onUpdate.
  * @param {Object} inst - Stalk-eye inst
- * @param {Object|null} body - The hero's body (Brush.follow)
+ * @param {Array<Object>} bodies - The hero's body and the newts' (Brush.follow)
  * @param {number} dt - Frame time (s)
  */
-export function brush(inst, body, dt) {
+export function brush(inst, bodies, dt) {
   if (inst.hidden) return
-  const moved = Brush.onUpdate(inst.brush, inst.reach, inst.wBase * HALF, inst.coil.stage === STAGE.NONE ? body : null, dt)
+  const moved = Brush.onUpdate(inst.brush, inst.reach, inst.wBase * HALF, inst.coil.stage === STAGE.NONE ? bodies : NOBODY, dt)
   moved && inst.still && poseStill(inst)
 }
 

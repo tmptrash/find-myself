@@ -442,8 +442,8 @@ const BIT_FADE = 0.5
 // off it — off where its nose would be on it, not off where its pen
 // stops it: reachX —, the wider the nearer), shut at the bite —, opening at JAW_RATE
 // per s and snapping shut at JAW_SNAP; past JAW_SHUT it is drawn open:
-// its body without its jaw, the jaw turned, the dark of its mouth between
-// them, its mouthful held between its lips. Going for the hero it opens
+// its body without its jaw, the jaw turned (what is behind it shows between
+// them), its mouthful held between its lips. Going for the hero it opens
 // its mouth JAW_LUNGE wide as its nose closes in on him (as wide as the
 // level says: see gapeAt); a bite takes BITE_SNAP s: its mouth opens
 // JAW_LUNGE wide, and for the last BITE_SHUT s of it the jaws snap shut —
@@ -873,8 +873,6 @@ export function create(cfg) {
     snapFor: 0,
     snapped: true,
     snapNow: false,
-    gape: null,
-    gapeColor: null,
     hinge: { x: 0, y: 0, angle: 0, turn: 0, long: 1, mirrored: false },
     lipAt: { x: 0, y: 0 },
     trail: { v: new Float32Array(TRAIL_MOST), z: new Float32Array(TRAIL_MOST), den: new Int16Array(TRAIL_MOST), dist: new Float64Array(TRAIL_MOST), head: 0, count: 0 },
@@ -1725,7 +1723,6 @@ export function onDraw(inst, k, parts, view) {
   drawLeg(inst, k, parts, inst.hind, 0, 2, inst.hindSide < 0, true, inst.hindHands[0])
   frontBack && drawLeg(inst, k, parts, inst.front, 1, 1, inst.frontSide < 0, true, inst.frontHands[1])
   hindBack && drawLeg(inst, k, parts, inst.hind, 1, 3, inst.hindSide < 0, true, inst.hindHands[1])
-  open && drawGape(inst, k, body)
   EcoAtlas.drawStrip(k, open ? parts[EcoAtlas.openOf(name)] : body, inst.xs, inst.ys, SPINE, inst.ups, inst.deep ? inst.girth : null, 1, 1, inst.deep ? inst.shade : null, 0, 0, 0, 0, undefined, inst.deep ? inst.stand : null)
   drawGills(inst, k, parts)
   inst.mouthful.left > 0 && drawMouthful(inst, k, parts, body)
@@ -1888,27 +1885,6 @@ function betweenLips(inst, body) {
   const dy = p.y - h.y
   inst.mouth.x = h.x + dx * Math.cos(half) - dy * Math.sin(half)
   inst.mouth.y = h.y + dx * Math.sin(half) + dy * Math.cos(half)
-}
-//
-// The dark of its open mouth: between its upper lip as its strip lays it
-// and its lower lip turned down with its jaw about the mouth's corner.
-//
-function drawGape(inst, k, body) {
-  const lip = body.jaw.lip
-  const h = inst.hinge
-  inst.gape ??= Array.from({ length: lip.length * 2 - 1 }, () => k.vec2(0, 0))
-  inst.gapeColor ??= getRGB(k, CAVE_CFG.eco.colors.newtMouth)
-  inst.gape[0].set(h.x, h.y)
-  const cos = Math.cos(h.turn)
-  const sin = Math.sin(h.turn)
-  for (let n = 1; n < lip.length; n++) {
-    const p = onStrip(inst, body, Math.min(1, lip[n][0]), lip[n][1], inst.lipAt)
-    const dx = p.x - h.x
-    const dy = p.y - h.y
-    inst.gape[n].set(p.x, p.y)
-    inst.gape[inst.gape.length - n].set(h.x + dx * cos - dy * sin, h.y + dx * sin + dy * cos)
-  }
-  k.drawPolygon({ pts: inst.gape, color: inst.gapeColor })
 }
 function drawJaw(inst, k, part) {
   const h = inst.hinge

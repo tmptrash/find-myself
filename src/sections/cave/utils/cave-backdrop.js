@@ -2,12 +2,14 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as BakeCache from '../../../utils/bake-cache.js'
 import { drawFiltered } from '../../../utils/canvas-filter.js'
 import { parseHex } from '../../../utils/helper.js'
+import { pauseWhenDue } from '../../../utils/page-yield.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from './cave-atlas.js'
 import * as Earth from './cave-earth.js'
 import * as Islands from './cave-islands.js'
 import * as Layout from './cave-layout.js'
+import * as Scene from './cave-scene.js'
 import * as Surface from './cave-surface.js'
 import { lookOf } from './cave-view.js'
 //
@@ -110,20 +112,33 @@ const HALF = 0.5
 const TAU = Math.PI * 2
 const FAR = 1e9
 const PICTURE_BAKE = 'backdrop-teal-dark'
+const LAYERS_SHARE = 0.85
 const layerFor = new WeakMap()
 let baked = null
 let painting = null
 
 /**
- * Builds the shared picture in stages so the menu loader can keep moving.
+ * Builds the shared picture in stages so a loader can keep moving (a level
+ * built in one go held the page for tens of seconds in Safari's engine).
  * A synchronous caller can finish the same picture between frames.
+ * @param {(share: number) => void} [onProgress] - Told how far it is (0 … 1)
  * @returns {Promise<void>}
  */
-export async function prewarm() {
+export async function prewarm(onProgress = null) {
+  const clock = { at: performance.now() }
   while (!baked) {
-    paintNextStage()
-    await new Promise(resolve => requestAnimationFrame(resolve))
+    const share = paintNextStage() ?? 1
+    onProgress?.(share)
+    await pauseWhenDue(clock)
   }
+}
+
+/**
+ * Whether the shared picture is painted.
+ * @returns {boolean}
+ */
+export function isPainted() {
+  return Boolean(baked)
 }
 
 /**
@@ -262,7 +277,9 @@ function axisPieces(view, world, look) {
 // The picture of the whole world (once per page): the soil with its
 // stones, graded into its layers by how far each pixel lies from the soil
 // (or into it), film-grained — kept between visits (PICTURE_BAKE,
-// bake-cache.js): taken from the store, it is not painted.
+// bake-cache.js): taken from the store, it is not painted. It is painted in
+// stages (prewarm), each telling how far it is — the soil's layers, which its
+// mask is read off, are LAYERS_SHARE of it.
 //
 function picture() {
   while (!baked) paintNextStage()
@@ -275,7 +292,7 @@ function paintNextStage() {
     painting = paintPicture()
   }
   const step = painting.next()
-  if (!step.done) return
+  if (!step.done) return step.value
   baked = step.value
   painting = null
   BakeCache.keepImage(Layout.BAKE_SCOPE, PICTURE_BAKE, baked)
@@ -289,19 +306,20 @@ function* paintPicture() {
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   ctx.scale(1 / BAKE_DOWN, 1 / BAKE_DOWN)
   paintSoil(ctx)
-  yield
+  yield 0
+  for (const share of Scene.layerSteps()) yield share * LAYERS_SHARE
   const solid = solidMask(w, h)
-  yield
+  yield LAYERS_SHARE
   const out = distanceField(withoutIslands(solid, w, h), w, h, 1)
-  yield
+  yield LAYERS_SHARE
   const into = distanceField(solid, w, h, 0)
   const image = ctx.getImageData(0, 0, w, h)
-  yield
+  yield LAYERS_SHARE
   const rng = createSeededRandom(NOISE_SEED)
   const depth = new Uint8Array(w * h)
   grade(image.data, depth, out, into, BANDS.map(() => noiseGrid(rng, w, h)), w, h)
   ctx.putImageData(image, 0, 0)
-  yield
+  yield LAYERS_SHARE
   const soft = yield* blurByDepth(canvas, depth, w, h)
   canvas.width = 0
   applyForestFilmGrainToCanvas(soft, GRAIN_SEED)

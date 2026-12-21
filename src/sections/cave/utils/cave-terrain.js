@@ -1,4 +1,5 @@
 import * as BakeCache from '../../../utils/bake-cache.js'
+import { pauseWhenDue } from '../../../utils/page-yield.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import * as Layout from './cave-layout.js'
 import * as Scene from './cave-scene.js'
@@ -37,15 +38,36 @@ const bareFor = new WeakSet()
  */
 export function create(cfg) {
   const { k } = cfg
-  const tiles = []
-  for (let y = 0; y < Layout.WORLD_H; y += TILE_H) {
-    for (let x = 0; x < Layout.WORLD_W; x += TILE_W) {
-      tiles.push({ name: `${SPRITE_PREFIX}${x}-${y}`, bare: `${BARE_PREFIX}${x}-${y}`, x, y, w: Math.min(TILE_W, Layout.WORLD_W - x), h: Math.min(TILE_H, Layout.WORLD_H - y) })
-    }
-  }
+  const tiles = layTiles()
   bakedFor.has(k) || bakeTiles(k, tiles, true, cfg.onProgress)
   bakedFor.add(k)
   return { k, tiles }
+}
+
+/**
+ * Bakes the tiles ahead of the level (once per k), with a pause after each
+ * step, so the page is not held by them.
+ * @param {Object} k - Kaplay instance
+ * @param {(share: number) => void} onProgress - Told how far the bake is (0 … 1)
+ * @returns {Promise<void>}
+ */
+export async function prewarm(k, onProgress) {
+  if (bakedFor.has(k)) return
+  const clock = { at: performance.now() }
+  for (const share of tileSteps(k, layTiles(), true)) {
+    onProgress(share)
+    await pauseWhenDue(clock)
+  }
+  bakedFor.add(k)
+}
+
+/**
+ * Whether the tiles are baked on this k.
+ * @param {Object} k - Kaplay instance
+ * @returns {boolean}
+ */
+export function isBaked(k) {
+  return bakedFor.has(k)
 }
 
 /**
@@ -63,22 +85,42 @@ export function onDraw(inst, view, plants = true) {
   }
   inst.tiles.forEach(tile => drawTile(inst.k, tile, view, plants))
 }
+//
+// The tiles the world is cut into.
+//
+function layTiles() {
+  const tiles = []
+  for (let y = 0; y < Layout.WORLD_H; y += TILE_H) {
+    for (let x = 0; x < Layout.WORLD_W; x += TILE_W) {
+      tiles.push({ name: `${SPRITE_PREFIX}${x}-${y}`, bare: `${BARE_PREFIX}${x}-${y}`, x, y, w: Math.min(TILE_W, Layout.WORLD_W - x), h: Math.min(TILE_H, Layout.WORLD_H - y) })
+    }
+  }
+  return tiles
+}
 function drawTile(k, t, view, plants) {
   const sprite = plants || !k.getSprite(t.bare)?.data ? t.name : t.bare
   t.x < view.right && t.x + t.w > view.left && t.y < view.bottom && t.y + t.h > view.top &&
     k.drawSprite({ sprite, pos: k.vec2(t.x, t.y) })
 }
 function bakeTiles(k, tiles, plants, onProgress = null) {
+  for (const share of tileSteps(k, tiles, plants)) onProgress?.(share)
+}
+//
+// The tiles a step at a time (each soil layer still to build, each tile),
+// telling how far the bake is.
+//
+function* tileSteps(k, tiles, plants) {
   let built = false
-  tiles.forEach((t, i) => {
-    onProgress?.(built ? LAYERS_SHARE + (1 - LAYERS_SHARE) * i / tiles.length : i / tiles.length)
+  for (let i = 0; i < tiles.length; i++) {
+    const t = tiles[i]
+    yield built ? LAYERS_SHARE + (1 - LAYERS_SHARE) * i / tiles.length : i / tiles.length
     const kept = plants ? BakeCache.image(Layout.BAKE_SCOPE, t.name) : null
     if (kept) {
       k.loadSprite(t.name, kept, { singular: true })
       BakeCache.freeCanvas(kept)
-      return
+      continue
     }
-    built || Scene.buildLayers(share => onProgress?.(share * LAYERS_SHARE))
+    if (!built) for (const share of Scene.layerSteps()) yield share * LAYERS_SHARE
     built = true
     const canvas = document.createElement('canvas')
     canvas.width = t.w
@@ -89,5 +131,5 @@ function bakeTiles(k, tiles, plants, onProgress = null) {
     applyForestFilmGrainToCanvas(canvas, GRAIN_SEED + i)
     k.loadSprite(plants ? t.name : t.bare, canvas, { singular: true })
     plants ? BakeCache.keepImage(Layout.BAKE_SCOPE, t.name, canvas, true) : BakeCache.freeCanvas(canvas)
-  })
+  }
 }

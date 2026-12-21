@@ -492,6 +492,7 @@ src/
     ├── ready-roots.js                # Roots under the ready screen's trees, bushes and plants
     ├── sound.js                      # Audio (Web Audio API + background music)
     ├── sound-side.js                 # Which side of the hero a sound is heard from (kept stereo panners)
+    ├── page-yield.js                 # Pauses between a load's long steps (a frame and a turn of the queue)
     ├── progress.js                   # Game progress tracking (localStorage)
     └── transition.js                 # Level transitions
 

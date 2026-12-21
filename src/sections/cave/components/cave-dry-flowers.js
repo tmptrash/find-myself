@@ -60,10 +60,10 @@ const HALF = 0.5
 const RAD_TO_DEG = 180 / Math.PI
 //
 // The stalk's picture is STALK_W px wide, with STALK_PAD px over its height
-// and STALK_FOOT px under its foot; turned as a mesh of BEND_ROWS rows. It is bowed a strip of BOW_STEP sheet px at a time.
+// and STALK_FOOT px under its foot; turned as a mesh of BEND_ROWS rows. It is bowed a strip of BOW_STEP canvas px at a time.
 //
 const STALK_W = 76
-const BOW_STEP = 3
+const BOW_STEP = 2
 const STALK_PAD = 14
 const STALK_FOOT = 6
 const BEND_ROWS = 9
@@ -154,6 +154,7 @@ const CRUMB_SIZE = 1.8
 const CRUMB_SPREAD = 34
 const CRUMB_UP = 30
 const bakedFor = new WeakMap()
+const laidPixels = new WeakMap()
 
 /**
  * The dry flowers standing on their platform's soil, their pictures baked
@@ -536,12 +537,28 @@ function layGround(plan) {
   ctx.scale(BAKE_OVER, BAKE_OVER)
   ctx.imageSmoothingQuality = 'high'
   const top = GROUND_UP - SHEET.footY / PER_PX
+  const piece = pieceAt(sheet, SHEET.ground, plan.row, BAKE_OVER / PER_PX)
   const painted = floorOf(SOIL_FLOOR)
   for (let x = -GROUND_HALF; x < GROUND_HALF; x += GROUND_STEP) {
     const from = side > 0 ? x : -x - GROUND_STEP
     const drop = groundOff(plan, x) - soilOff(painted, look.soilX, from)
-    ctx.drawImage(sheet, SHEET.ground * SHEET.w + SHEET.footX + from * PER_PX, plan.row * SHEET.h, GROUND_STEP * PER_PX, SHEET.h, x + GROUND_HALF, top + drop, GROUND_STEP, SHEET.h / PER_PX)
+    ctx.drawImage(piece, SHEET.footX / PER_PX * BAKE_OVER + from * BAKE_OVER, 0, GROUND_STEP * BAKE_OVER, piece.height, x + GROUND_HALF, top + drop, GROUND_STEP, SHEET.h / PER_PX)
   }
+  BakeCache.freeCanvas(piece)
+  return canvas
+}
+//
+// A painted piece at `scale` canvas px a sheet's px, once: what is laid down
+// strip by strip is cut from it — scaled out of the big sheet every strip, it
+// took seconds in Safari's engine.
+//
+function pieceAt(sheet, piece, row, scale) {
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.ceil(SHEET.w * scale)
+  canvas.height = Math.ceil(SHEET.h * scale)
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(sheet, piece * SHEET.w, row * SHEET.h, SHEET.w, SHEET.h, 0, 0, SHEET.w * scale, SHEET.h * scale)
   return canvas
 }
 //
@@ -558,6 +575,14 @@ function layLeaf(plan) {
   return canvas
 }
 //
+// A laid piece's pixels, read back once for all its humps' bites: a column at
+// a time took seconds in Safari's engine.
+//
+function pixelsOf(laid) {
+  if (!laidPixels.has(laid)) laidPixels.set(laid, laid.getContext('2d').getImageData(0, 0, laid.width, laid.height))
+  return laidPixels.get(laid)
+}
+//
 // Where a hump's leaf lies in a laid piece (layGround, layLeaf) `x` px off
 // the foot (its top, px off the foot) and how thick it is there: the first
 // solid run down that column, down to the soil at most.
@@ -566,8 +591,10 @@ function leafAt(plan, laid, x) {
   const soil = groundOff(plan, x)
   const from = Math.max(-GROUND_UP, soil - HUMP_UP)
   const rows = Math.max(1, Math.round((soil - from) * BAKE_OVER))
-  const { data } = laid.getContext('2d').getImageData(Math.round((x + GROUND_HALF) * BAKE_OVER), Math.round((from + GROUND_UP) * BAKE_OVER), 1, rows)
-  const solid = row => data[row * RGBA + RGBA - 1] >= HUMP_SOLID
+  const { data, width, height } = pixelsOf(laid)
+  const col = Math.round((x + GROUND_HALF) * BAKE_OVER)
+  const first = Math.round((from + GROUND_UP) * BAKE_OVER)
+  const solid = row => first + row < height && data[((first + row) * width + col) * RGBA + RGBA - 1] >= HUMP_SOLID
   let top = 0
   while (top < rows && !solid(top)) top++
   let end = top
@@ -604,13 +631,15 @@ function paintStalk(ctx, plan, state) {
 // aside by as much as the bow puts it there.
 //
 function paintBowed(ctx, plan, x, y) {
-  ctx.imageSmoothingQuality = 'high'
+  const size = plan.scale * BAKE_OVER
+  const piece = pieceAt(plan.sheet, SHEET.stalk, plan.row, size)
   ctx.translate(x, y)
-  ctx.scale(plan.scale * plan.side, plan.scale)
-  for (let row = 0; row < SHEET.h; row += BOW_STEP) {
-    const h = Math.min(BOW_STEP, SHEET.h - row)
-    ctx.drawImage(plan.sheet, SHEET.stalk * SHEET.w, plan.row * SHEET.h + row, SHEET.w, h, bowAt(plan, SHEET.footY - row) - SHEET.footX, row - SHEET.footY, SHEET.w, h)
+  ctx.scale(plan.side / BAKE_OVER, 1 / BAKE_OVER)
+  for (let row = 0; row < piece.height; row += BOW_STEP) {
+    const h = Math.min(BOW_STEP, piece.height - row)
+    ctx.drawImage(piece, 0, row, piece.width, h, (bowAt(plan, SHEET.footY - row / size) - SHEET.footX) * size, row - SHEET.footY * size, piece.width, h)
   }
+  BakeCache.freeCanvas(piece)
 }
 //
 // Its head, its middle at (x, y) of the cell, at its own size.

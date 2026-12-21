@@ -2,6 +2,7 @@ import { COMPACT_ASSETS } from '../../../compact-assets.js'
 import * as LoadProgress from '../../../utils/load-progress.js'
 import { settledWithin } from '../../../utils/settled-within.js'
 import { versioned } from '../../../utils/asset-url.js'
+import { pause } from '../../../utils/page-yield.js'
 //
 // Shared helpers for forest art cut from picture sheets: loading a sheet,
 // wiping the stray backdrop fringe some sheets carry round their shapes
@@ -37,7 +38,7 @@ let pictureFrame = Promise.resolve()
 //
 let held = null
 function nextPictureFrame() {
-  pictureFrame = pictureFrame.then(() => new Promise(resolve => requestAnimationFrame(resolve)))
+  pictureFrame = pictureFrame.then(() => pause())
   return pictureFrame
 }
 

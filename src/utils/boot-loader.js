@@ -7,6 +7,7 @@ import * as EyeHud from './eye-hud.js'
 import * as LoadProgress from './load-progress.js'
 import * as Ring from './loader-ring.js'
 import * as Stage from './loader-stage.js'
+import { pause } from './page-yield.js'
 import { get, normalizeSceneName } from './progress.js'
 //
 // Shared DOM loader. Fatal errors may replace innerHTML —
@@ -62,6 +63,7 @@ const LOADER_EYE_REVISION = 23
 //
 const LOADER_MAX_VMIN = 80
 const LOADER_SIDE_PAD_VW = 5
+const EYE_DENSITY_MOST = 2
 const FULL = 100
 //
 // The bar's stages, shared by every loading: the engine's own boot fills it
@@ -110,7 +112,6 @@ let loaderToggleListener = null
 //
 const stage = Stage.create(Stage.STYLE.FOREST)
 let loaderBarAnimFrame = null
-let aliveFrame = null
 let lastFrameAt = 0
 let holder = null
 let mainCanvas = null
@@ -442,21 +443,13 @@ export function stopFollowingLoads() {
   followTimer = null
 }
 /**
- * Resolves after the given number of animation frames.
+ * Resolves after the given number of animation frames and a turn of the
+ * page's queue (page-yield.js).
  * @param {number} [frames=DEFAULT_GPU_YIELD_FRAMES]
  * @returns {Promise<void>}
  */
 export function yieldForGpu(frames = DEFAULT_GPU_YIELD_FRAMES) {
-  return new Promise(resolve => {
-    function waitFrames(framesLeft) {
-      if (framesLeft <= 0) {
-        resolve()
-        return
-      }
-      requestAnimationFrame(() => waitFrames(framesLeft - 1))
-    }
-    waitFrames(frames)
-  })
+  return pause(frames)
 }
 /**
  * Replaces the loader with an error message and gives the cursor back.
@@ -630,13 +623,15 @@ function buildCanvases() {
 //
 // The worker's word: it is in and asks for the stage (`ready`), its first
 // frame of that stage is drawn (`drawn`), a finish run's stalk stands at
-// its full length (`grown`).
+// its full length (`grown`), it has drawn a frame and waits for the page to
+// have got to it (`frame`: in Safari's engine, see loader-worker.js).
 //
 function onWorkerMessage(event) {
   event.data.ready && syncWorker()
   event.data.drawn && takeOver()
   event.data.pictured && takeWorkerPicture(event.data.pictured)
   event.data.grown && resolveFinishWaiters()
+  event.data.frame && worker?.postMessage({ seen: true })
 }
 //
 // The worker is given the page's stage as it is now (its eye mid-motion),
@@ -698,7 +693,6 @@ function takeOver() {
   centerCanvas.style.display = 'none'
   mainCanvas.classList.remove(STALL_SWAY_CLASS)
   updateStill()
-  tellAlive()
 }
 //
 // The worker failed (its code did not come, it threw): gone for good, the
@@ -730,12 +724,14 @@ function orderStage(call, ...args) {
 //
 // The canvases sized to what the screen shows of the eye now (the
 // holder's width, the screen's px a CSS px): each as many px as it takes
-// up, so the eye is as crisp as the screen. Looked at whenever the loader
+// up, so the eye is as crisp as the screen (no more than EYE_DENSITY_MOST
+// to a CSS px: a phone's three made every frame of the worker's twice as
+// heavy, with nothing to see for it). Looked at whenever the loader
 // shows (a new window size, another style's picture).
 //
 function fitEye() {
   if (!holder?.clientWidth) return
-  const size = Stage.sizeOf(holder.clientWidth / Ring.VIEW.w * (window.devicePixelRatio || 1))
+  const size = Stage.sizeOf(holder.clientWidth / Ring.VIEW.w * Math.min(EYE_DENSITY_MOST, window.devicePixelRatio || 1))
   if (eyeSize && eyeSize.width === size.width && eyeSize.height === size.height) return
   eyeSize = size
   mainCanvas.width = size.width
@@ -782,7 +778,6 @@ function drawLoaderEye(dt) {
 //
 function startLoaderBarAnimation() {
   workerSynced && worker.postMessage({ run: true })
-  workerOn && tellAlive()
   if (workerOn || loaderBarAnimFrame != null) return
   lastFrameAt = performance.now()
   loaderBarAnimFrame = requestAnimationFrame(onLoaderFrame)
@@ -799,19 +794,6 @@ function onLoaderFrame(ts) {
   loaderBarAnimFrame = requestAnimationFrame(onLoaderFrame)
 }
 
-//
-// The worker told of every frame the page has (it draws no farther ahead of
-// them than it may: loader-worker.js), while the loader shows.
-//
-function tellAlive() {
-  aliveFrame ??= requestAnimationFrame(onAliveFrame)
-}
-function onAliveFrame() {
-  aliveFrame = null
-  if (!workerOn || !isLoaderVisible()) return
-  worker.postMessage({ alive: true })
-  tellAlive()
-}
 function stopLoaderBarAnimation() {
   workerSynced && worker.postMessage({ run: false })
   loaderBarAnimFrame != null && cancelAnimationFrame(loaderBarAnimFrame)

@@ -645,14 +645,16 @@ function fillUnder(sc, stone, sx, size, line) {
 }
 //
 // The scratch canvas the stones are made ready on (once per page), with
-// the soil block as a fill in world space.
+// the soil block as a fill in world space. Kept out of the GPU, as the soil's
+// layers they are drawn on are: from the one to the other every stone was
+// read back, seconds of a load in Safari's engine.
 //
 function scratchOf() {
   if (scratch) return scratch
   const canvas = document.createElement('canvas')
   canvas.width = SCRATCH
   canvas.height = SCRATCH
-  const ctx = canvas.getContext('2d')
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
   scratch = { canvas, ctx, soil: ctx.createPattern(soilTile(), 'repeat') }
   return scratch
 }
@@ -708,7 +710,7 @@ function canvasOf(data) {
   const canvas = document.createElement('canvas')
   canvas.width = data.width
   canvas.height = data.height
-  canvas.getContext('2d').putImageData(data, 0, 0)
+  canvas.getContext('2d', { willReadFrequently: true }).putImageData(data, 0, 0)
   return canvas
 }
 function ramp(n, from) {

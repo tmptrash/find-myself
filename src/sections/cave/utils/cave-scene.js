@@ -148,15 +148,25 @@ export function hideBehindFronts(ctx, ox, oy, box) {
  * @param {(share: number) => void} [onProgress] - Told how much is built (0 … 1) after each platform
  */
 export function buildLayers(onProgress = null) {
+  for (const share of layerSteps()) onProgress?.(share)
+}
+
+/**
+ * The same a layer at a time, for who pauses between them (a load that must
+ * let the page breathe: Backdrop.prewarm).
+ * @yields {number} How much is built (0 … 1)
+ */
+export function* layerSteps() {
   if (soilLaid) return
-  soilLaid = true
   const platforms = Layout.PLATFORMS
-  platforms.forEach((p, i) => {
-    Platform.layerOf(p)
-    onProgress?.((i + 1) / (platforms.length + 1))
-  })
+  const steps = platforms.length + 1
+  for (let i = 0; i < platforms.length; i++) {
+    Platform.layerOf(platforms[i])
+    yield (i + 1) / steps
+  }
   roomLayers()
-  onProgress?.(1)
+  soilLaid = true
+  yield 1
 }
 
 /**

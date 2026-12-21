@@ -1064,9 +1064,9 @@ export function create(k) {
   entry = mine
   k.onSceneLeave(() => leftEntry(mine))
   const store = BakeCache.open(Layout.BAKE_SCOPE)
-  const ready = Atlas.isLoaded() && hasPicture(EYE_ART.CAVE) && BakeCache.isOpen(Layout.BAKE_SCOPE)
+  const ready = Atlas.isLoaded() && hasPicture(EYE_ART.CAVE) && BakeCache.isOpen(Layout.BAKE_SCOPE) && Backdrop.isPainted() && Terrain.isBaked(k)
   ready && build(k)
-  built = ready ? Promise.resolve() : Promise.all([Atlas.load(), loadPictures([EYE_ART.CAVE]), DreamBubble.load(DREAM_URL), store]).then(() => entry === mine && inFrame(k, () => build(k)), err => entry === mine && inFrame(k, () => failed(err)))
+  built = ready ? Promise.resolve() : Promise.all([Atlas.load(), loadPictures([EYE_ART.CAVE]), DreamBubble.load(DREAM_URL), store]).then(() => entry === mine && prepare(k)).then(() => entry === mine && inFrame(k, () => build(k)), err => entry === mine && inFrame(k, () => failed(err)))
 }
 
 /**
@@ -1075,6 +1075,18 @@ export function create(k) {
  */
 export function whenBuilt() {
   return built
+}
+//
+// The level's longest bakes — the soil's layers, the back wall, the terrain's
+// tiles — done before it is built, a step at a time with a pause after each:
+// in Safari's engine the whole build took tens of seconds, and as one task it
+// held the page all that time (its loader stood still, what the loader's
+// worker drew piled up in memory).
+//
+async function prepare(k) {
+  const { start, backdrop, terrain } = BUILD_BAR
+  await Backdrop.prewarm(share => BootLoader.setLoaderBarPct(start + (backdrop - start) * share))
+  await Terrain.prewarm(k, share => BootLoader.setLoaderBarPct(backdrop + (terrain - backdrop) * share))
 }
 //
 // The scene of an entry is left: no build of it runs any more (see entry).

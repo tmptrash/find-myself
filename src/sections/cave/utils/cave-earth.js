@@ -89,35 +89,15 @@ const CRACK_ROCK = 0.5
 const SEED_RANGE = 1e9
 const HEX_PAIR = 2
 //
-// A laid stone: pulled toward the shade (it sits in the dark earth), on a
-// contact shadow (its size and place as shares of the stone, opacity),
-// with its joint — width as a share of the stone's, its pivot (share of
-// its height down from its top), opacity:
-// - in the soil, over its foot at `up` (share of the stone's height up
-//   from its foot): a ground stone lies in an arc turned upside down (its
-//   tips hugging the stone's sides), a stone of stones.png on a long bed
-//   (its middle).
-//
-// A stone resting on a walkable top lies sunk in it, no joint, no heap
-// round it: what of it sinks under the soil's top is cut away
+// A stone resting on a walkable top lies sunk in it, no heap round it:
+// what of it sinks under the soil's top is cut away
 // (GROUND_CUT_DY px under it), so it comes up out of the ground instead of
 // hanging in front of the soil under it; the cut line is read every
 // CUT_STEP px across REST_CUT_REACH of its width. What it takes of the top
-// (restSpread: what else keeps clear of it) is REST_JOINT_SPREAD times as
-// wide as an embedded stone's joint.
+// (restSpread: what else keeps clear of it) is REST_SPREAD times its width.
 //
 const STONE_SHADE = 0.3
-const SHADOW_W = 0.65
-const SHADOW_H = 0.32
-const SHADOW_UP = 0.3
-const SHADOW_ALPHA = 0.55
-const JOINT_W_MIN = 1.1
-const JOINT_W_RANGE = 0.35
-const JOINT_ALPHA = 0.95
-const JOINT_KIND = { ARC: 'arc', BED: 'bed' }
-const JOINT_PIVOT = { [JOINT_KIND.ARC]: 0, [JOINT_KIND.BED]: 0.5 }
-const JOINT_UP = { [JOINT_KIND.ARC]: 0.6, [JOINT_KIND.BED]: 0.2 }
-const REST_JOINT_SPREAD = 1.4
+const REST_SPREAD = 2.03
 const GROUND_CUT_DY = 2
 const CUT_STEP = 2
 const REST_CUT_REACH = 1.5
@@ -366,35 +346,17 @@ export function massLayerOf(body, opts) {
 }
 
 /**
- * Lays a stone into the soil: its contact shadow, the stone (pulled
- * toward the shade), an upside-down arc (ground stones) or a long bed
- * (stones.png) over its foot.
- * @param {CanvasRenderingContext2D} ctx - Target context
- * @param {function(): number} rng - Seeded random
- * @param {{name: string, x: number, y: number, h: number, flip: boolean, angle: number}} stone - Centred on its point
- */
-export function embedStone(ctx, rng, stone) {
-  const w = Atlas.widthAt(stone.name, stone.h)
-  const foot = stone.y + stone.h / 2
-  const ground = Atlas.GROUND_ROCKS.includes(stone.name)
-  paintShadow(ctx, stone.x, foot - stone.h * SHADOW_UP, w * SHADOW_W, stone.h * SHADOW_H)
-  Atlas.drawPiece(ctx, stone.name, stone.x, foot, stone.h, { flip: stone.flip, angle: stone.angle, shade: COLORS.shade, shadeAmount: STONE_SHADE })
-  const kind = ground ? JOINT_KIND.ARC : JOINT_KIND.BED
-  drawJoint(ctx, rng, stone.x, w, kind, foot - stone.h * JOINT_UP[kind])
-}
-
-/**
- * How wide a resting stone's joints spread (the widest of them).
+ * How wide a stretch of a top a resting stone takes.
  * @param {number} w - The stone's drawn width
  * @returns {number}
  */
 export function restSpread(w) {
-  return w * REST_JOINT_SPREAD * (JOINT_W_MIN + JOINT_W_RANGE)
+  return w * REST_SPREAD
 }
 
 /**
  * Rests a stone on a walkable top: the stone with its foot at `foot`, cut
- * off under the soil's top — sunk in it, no joint round it.
+ * off under the soil's top — sunk in it.
  * @param {CanvasRenderingContext2D} ctx - Target context
  * @param {{name: string, x: number, foot: number, h: number, flip: boolean, angle: number}} stone - Its foot's point
  * @param {function(number): number} groundAt - The soil's top at a world X
@@ -860,43 +822,6 @@ function cutFront(ctx, item) {
   ctx.restore()
 }
 //
-// A soft dark ellipse (a stone's contact shadow).
-//
-function paintShadow(ctx, x, y, rx, ry) {
-  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1)
-  g.addColorStop(0, hexAlpha(COLORS.shade, SHADOW_ALPHA))
-  g.addColorStop(1, hexAlpha(COLORS.shade, 0))
-  ctx.save()
-  ctx.translate(x, y)
-  ctx.scale(rx, ry)
-  ctx.fillStyle = g
-  ctx.beginPath()
-  ctx.arc(0, 0, 1, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.restore()
-}
-//
-// A joint of a kind for a stone `w` px wide at x, its pivot on y.
-//
-function drawJoint(ctx, rng, x, w, kind, y) {
-  const names = jointNames(kind)
-  const joint = names[Math.floor(rng() * names.length)]
-  const src = Atlas.piece(joint)
-  Atlas.drawSlice(ctx, joint, {
-    u: 0,
-    w: src.width,
-    flip: rng() < 0.5,
-    flipY: kind === JOINT_KIND.ARC,
-    scale: w * (JOINT_W_MIN + rng() * JOINT_W_RANGE) / src.width,
-    angle: 0,
-    px: src.width / 2,
-    py: src.height * JOINT_PIVOT[kind],
-    x,
-    y,
-    alpha: JOINT_ALPHA
-  })
-}
-//
 // Clips drawing to what lies over the soil's top (GROUND_CUT_DY px under
 // it) between x1 and x2, up to `top`.
 //
@@ -907,12 +832,6 @@ function clipAboveGround(ctx, x1, x2, top, groundAt) {
   for (let x = x2; x >= x1; x -= CUT_STEP) ctx.lineTo(x, groundAt(x) + GROUND_CUT_DY)
   ctx.closePath()
   ctx.clip()
-}
-//
-// The joints of a kind for a ground stone or a stone of stones.png.
-//
-function jointNames(kind) {
-  return kind === JOINT_KIND.ARC ? Atlas.GROUND_ARCS : Atlas.JOINT_BEDS
 }
 //
 // Edge pieces along a chain line, evenly spaced from end to end (none

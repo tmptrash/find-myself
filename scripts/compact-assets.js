@@ -97,17 +97,21 @@ const WOFF2_TAGS = ['cmap', 'head', 'hhea', 'hmtx', 'maxp', 'name', 'OS/2', 'pos
 const BASE128 = { bits: 7, mask: 0x7F, more: 0x80 }
 const ROUND4 = 3
 //
-// The cave atlas' pieces no code ever cuts (cave-atlas.js PIECES: the
-// joints' mounds, the ground joints' heaps, most of the second plants
-// sheet's upright ones, two bushes), wiped from their sheets' copies: boxes
-// x1, y1, x2, y2 no nearer than a few px to any piece the game cuts.
+// What no code ever cuts out of a sheet (the cave atlas': most of the
+// second plants sheet's upright ones, a bush; the forest stones' row of
+// dry-stone walls), wiped from their sheets' copies: boxes x1, y1, x2, y2
+// no nearer than a few px to any piece the game cuts.
 //
 const UNCUT = {
-  joints: [[11, 10, 268, 132], [287, 16, 467, 120], [485, 19, 673, 125], [697, 10, 896, 123], [909, 6, 1136, 120], [1155, 22, 1326, 121], [1379, 11, 1587, 112], [1601, 25, 1766, 111], [1226, 75, 1476, 208], [23, 142, 184, 234], [196, 135, 347, 221], [365, 139, 510, 231], [688, 136, 792, 213], [811, 137, 983, 211], [1002, 135, 1203, 220]],
-  groundJoints: [[17, 669, 202, 724], [226, 687, 323, 731], [776, 669, 944, 728], [1647, 673, 1784, 720], [1791, 679, 1894, 718], [17, 768, 78, 802], [90, 756, 177, 801], [188, 756, 288, 802], [302, 752, 444, 803], [468, 740, 667, 807], [691, 738, 904, 807], [927, 740, 1149, 810], [1174, 742, 1382, 809], [1413, 729, 1667, 806], [1696, 743, 1893, 805]],
+  forestStones: [[0, 520, 183, 665], [183, 520, 395, 650], [395, 526, 1300, 625], [1300, 526, 2172, 616]],
   plants2: [[2, 16, 174, 142], [170, 26, 359, 144], [360, 22, 508, 141], [504, 15, 678, 141], [681, 4, 864, 140], [861, 12, 1022, 141], [1016, 33, 1191, 142], [1176, 7, 1378, 151], [1366, 21, 1534, 133], [4, 163, 159, 280], [162, 164, 324, 278], [625, 164, 764, 282], [767, 167, 924, 281], [926, 164, 1060, 282], [1368, 164, 1532, 280]],
   plants: [[615, 713, 744, 831]]
 }
+//
+// The stones the cave's lake is laid with (cave-lake-bed.js STONES), all its
+// sheet's copy keeps: their boxes in cave-atlas.js, a few px wider.
+//
+const LAKE_STONES = [[345, 25, 141, 86], [883, 23, 183, 130], [324, 125, 113, 78], [1019, 130, 77, 51], [201, 229, 168, 89], [973, 199, 181, 125], [543, 274, 163, 104], [1179, 237, 122, 99], [852, 296, 105, 60], [358, 397, 195, 112], [963, 358, 89, 57], [988, 457, 73, 55], [268, 515, 189, 101], [486, 531, 100, 72], [1083, 538, 119, 67], [549, 727, 147, 104], [973, 746, 151, 101], [1218, 736, 107, 61], [825, 780, 118, 73], [1093, 837, 136, 88]]
 const PICTURES = [
   { src: 'cave0/aphid_light.png', scale: 0.1, erase: [[1144, 540, 1292, 768], [740, 540, 884, 768], [944, 540, 1084, 768], [1156, 804, 1268, 1032], [744, 804, 856, 1032], [948, 804, 1056, 1032]] },
   { src: 'cave0/corners.png', scale: 0.5, quality: NEAR_LOSSLESS },
@@ -124,8 +128,6 @@ const PICTURES = [
   { src: 'cave0/hole3.png', scale: 0.84 },
   { src: 'cave0/worm_holes.png', scale: 0.88 },
   { src: 'cave0/haggy_waggy.png', scale: 0.5 },
-  { src: 'cave0/joints.png', scale: 1, erase: UNCUT.joints },
-  { src: 'cave0/joints_ground_stones.png', scale: 0.8, erase: UNCUT.groundJoints },
   { src: 'cave0/jumpers.png', scale: 0.3 },
   { src: 'cave0/level_start.png', scale: 0.6 },
   { src: 'cave0/mushroom.png', scale: 0.2 },
@@ -142,7 +144,7 @@ const PICTURES = [
   { src: 'cave0/slug.png', scale: 0.15 },
   { src: 'cave0/small_plants.png', scale: 0.65 },
   { src: 'cave0/soil_roots.png', scale: 0.9 },
-  { src: 'cave0/stones.png', scale: 0.75 },
+  { src: 'cave0/stones.png', scale: 0.75, keep: LAKE_STONES },
   { src: 'cave0/stones_all.png', scale: 0.6 },
   { src: 'cave0/strider.png', scale: 0.25 },
   { src: 'cave0/triton_no_eyes.png', scale: 0.25 },
@@ -165,7 +167,7 @@ const PICTURES = [
   { src: 'forest/mushrooms.png', scale: 0.6 },
   { src: 'forest/propeller.png', scale: 1 },
   { src: 'forest/right_tree.png', scale: 1 },
-  { src: 'forest/stones.png', scale: 0.75 },
+  { src: 'forest/stones.png', scale: 0.75, erase: UNCUT.forestStones },
   { src: 'forest/stones_ground.png', scale: 0.6 },
   { src: 'forest/trees_far.png', scale: 1 },
   { src: 'forest/trees_mid.png', scale: 1 },

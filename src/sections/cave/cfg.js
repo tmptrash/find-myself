@@ -219,7 +219,7 @@ export const CAVE_CFG = {
     // of what a spot lacks to being all rock is made up).
     //
     stones: {
-      tint: '#5E4837',
+      tint: '#685140',
       shade: '#2A1A10',
       depth: { from: 500, to: 2570, gain: 1.6, bigger: 0.25, fill: 0.12 },
       density: 4,
@@ -258,7 +258,7 @@ export const CAVE_CFG = {
     // cave-earth.js long.
     //
     soil: {
-      color: '#2F2118',
+      color: '#3A2A1F',
       texture: 0.1,
       grain: 0.14,
       step: 10,

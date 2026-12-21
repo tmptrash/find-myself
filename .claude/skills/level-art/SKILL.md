@@ -121,7 +121,7 @@ The tones the cave (cave0) is graded to, each row dark to light — but for the 
 | Material | Tones |
 |---|---|
 | Background | `#031C21` `#06282E` `#103940` `#1B4850` |
-| Soil | `#201815` `#2F2118` `#493A30` `#5E4837` |
+| Soil | `#201815` `#3A2A1F` `#493A30` `#685140` |
 | Roots | `#503326` `#795039` `#A1714C` `#B28A62` |
 | Rim and vegetation | `#444E24` `#5F6B2E` `#5A6234` `#8A8840` |
 | Interactive accents | `#B52F3E` `#D93976` `#52D9D7` `#D7B65C` |

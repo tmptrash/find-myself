@@ -93,15 +93,17 @@ const TUNNEL_EVERY = 8
 // ROOT_REACH px from that way; those after it in a row behind it) and
 // gnaws at the roots there — GNAW s with one of them come to its spot
 // (Woodlouse.isAtGnawSpot: the roots at its mouth bitten away, it gnaws
-// on deeper all the same), the eye suffering all the while (pitPain);
-// one alone gnaws them through (pit.gnawed: 0 … 1; onGnawed — then the
-// eye withers). Every BITE_EVERY..+RANGE s (sooner
-// the more of them gnaw) one of them bites a piece off the roots at its
-// mouth (onBite), and each of them crunches at the roots in its own time
+// on deeper all the same); one alone gnaws them through (pit.gnawed:
+// 0 … 1; onGnawed — then the eye withers). Every BITE_EVERY..+RANGE s
+// (sooner the more of them gnaw; the first one come to them at its first
+// dip) one of them bites a piece off the roots at its mouth (onBite: the
+// eye jerks at it, and at nothing before it),
+// and each of them crunches at the roots in its own time
 // (Woodlouse.crunches: onGnaw, at its mouth) and chews at them at every
 // dip of its head (Woodlouse.chews: onChew) — bite and crunch too as its
-// head dips, at its mouth (gnawRoot). Over the last PIT_THROES s
-// of the gnawing the eye is dying (isPitDying: it convulses). The
+// head dips, at its mouth (gnawRoot). Over the last PIT_THROES s of the
+// gnawing the eye is dying (isPitDying: it convulses) — from a bite in
+// them on, while one of them is at the roots. The
 // gnawing goes on past the roots
 // gnawed through, its pain and throes over, while the eye withers — till
 // the eye stands still (setPitStill), the way out opened or none of them
@@ -513,7 +515,7 @@ export function create(cfg) {
     tunnels: [],
     penAlarmUntil: -Infinity,
     spurned: new Map(),
-    pit: { holes: burrows.holes.flatMap((hole, i) => (hole.pit ? [i] : [])), gnawed: cfg.pitGnawed ? 1 : 0, still: Boolean(cfg.pitGnawed), gnawing: false, biting: false, pain: 0, dying: false, touches: null, biteIn: BITE_EVERY, mouth: { x: 0, y: 0 } },
+    pit: { holes: burrows.holes.flatMap((hole, i) => (hole.pit ? [i] : [])), gnawed: cfg.pitGnawed ? 1 : 0, still: Boolean(cfg.pitGnawed), gnawing: false, biting: false, dying: false, touches: null, biteIn: 0, mouth: { x: 0, y: 0 } },
     onGnawed: cfg.onGnawed ?? null,
     onBite: cfg.onBite ?? null,
     onGnaw: cfg.onGnaw ?? null,
@@ -815,18 +817,9 @@ export function isPitGnawing(inst) {
 }
 
 /**
- * How much the pit's stalk-eye suffers now: 1 while a woodlouse gnaws at
- * its root (one is enough to kill it), else 0.
- * @param {Object} inst - Eco inst
- * @returns {number}
- */
-export function pitPain(inst) {
-  return inst.pit.pain
-}
-
-/**
- * Whether the pit's stalk-eye is dying: its roots being gnawed this
- * frame, no more than PIT_THROES s of gnawing left till they are through.
+ * Whether the pit's stalk-eye is dying: no more than PIT_THROES s of
+ * gnawing left till its roots are through — from a bite on (not as one
+ * only comes to them), for as long as one of them is at the roots.
  * @param {Object} inst - Eco inst
  * @returns {boolean}
  */
@@ -1831,8 +1824,12 @@ function gnawPit(inst, dt) {
   }
   pit.gnawing = told > 0
   pit.biting = pit.gnawing && workers > 0
-  pit.pain = pit.biting && pit.gnawed < 1 ? 1 : 0
-  pit.dying = pit.biting && pit.gnawed >= 1 - PIT_THROES / GNAW && pit.gnawed < 1
+  pit.dying = pit.dying && biters > 0 && pit.gnawed < 1
+  //
+  // None at the roots: the first to come to them bites at its first dip,
+  // its gnawing and the eye's jerk begun at once
+  //
+  biters || (pit.biteIn = 0)
   if (!pit.biting) return
   pit.gnawed = Math.min(1, pit.gnawed + dt / GNAW)
   pit.biteIn -= dt * biters
@@ -1931,6 +1928,7 @@ function gnawRoot(inst, louse, dt) {
   crunch && inst.onGnaw?.(pit.mouth.x, pit.mouth.y)
   if (pit.biteIn > 0) return
   pit.biteIn = BITE_EVERY + Math.random() * BITE_EVERY_RANGE
+  pit.dying = pit.gnawed >= 1 - PIT_THROES / GNAW && pit.gnawed < 1
   inst.onBite?.(pit.mouth.x, pit.mouth.y)
 }
 function isInPit(inst, louse) {

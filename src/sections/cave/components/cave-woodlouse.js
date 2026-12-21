@@ -1270,7 +1270,7 @@ export function mouthSpot(inst, out) {
  * @returns {boolean}
  */
 export function chews(inst) {
-  const n = Math.floor((inst.t * inst.nodHz + inst.nodPhase) / TAU)
+  const n = dipsSoFar(inst)
   const chew = inst.atRoot && n !== inst.chewN
   inst.chewN = n
   return chew
@@ -3538,9 +3538,18 @@ function move(inst, dt, eco, seen) {
 }
 //
 // Its nod comes on as it gets to a root and dies out as it leaves it.
+// Away from the root its dips are counted on (chewN), so its first chew
+// there is its head's first dip to it, not the frame it gets there.
 //
 function easeNod(inst, dt) {
   inst.nodShare += ((inst.atRoot ? 1 : 0) - inst.nodShare) * Math.min(1, NOD_EASE * dt)
+  inst.atRoot || (inst.chewN = dipsSoFar(inst))
+}
+//
+// How many times its head has dipped (see NOD_HZ) on its own clock.
+//
+function dipsSoFar(inst) {
+  return Math.floor((inst.t * inst.nodHz + inst.nodPhase) / TAU)
 }
 //
 // A startled woodlouse curls up once its own start is up (see

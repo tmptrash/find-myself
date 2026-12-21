@@ -2717,12 +2717,10 @@ function rockGlowPool(inst, louse, inside) {
   GlowPool.disturb(inst.glowPool, louse.x, Math.min(LOUSE_WAKE_MOST, Math.abs(louse.x - was) * LOUSE_WAKE))
 }
 //
-// The pit's stalk-eye: from the moment the woodlice gnaw at its roots (the
-// first of them at them, not while they gather in the pit and crawl
-// there: Eco.isPitGnawing) it thrashes and squeals as the blinded one
-// does — the harder the more of them gnaw (Eco.pitPain, StalkEye.suffer:
-// its onThrash heard) —, over the last of the gnawing (enough of them
-// gnawing to kill it) it is in its throes
+// The pit's stalk-eye: it jerks and squeals at each bite the woodlice take
+// off its roots, and only then (onPitBite: not while they gather in the
+// pit, crawl there or chew between bites), over the last of the gnawing
+// it is in its throes from a bite on, while they are at its roots
 // (Eco.isPitDying, StalkEye.convulse); once its root is gnawed
 // through it withers (with its roots) over PIT_WITHER s, a dry sigh as it
 // begins (WITHER_HEAR px heard), the woodlice gnawing on till it stands
@@ -2731,7 +2729,6 @@ function rockGlowPool(inst, louse, inside) {
 function witherPit(inst) {
   Eco.setPitStill(inst.eco, inst.pitWither >= 1)
   inst.pitWither >= 1 && !inst.hopperPerches.length && perchOnPitEye(inst)
-  StalkEye.suffer(inst.stalkEyes[inst.pitEye], Eco.pitPain(inst.eco))
   StalkEye.convulse(inst.stalkEyes[inst.pitEye], Eco.isPitDying(inst.eco))
   if (Eco.pitGnawed(inst.eco) < 1 || inst.pitWither >= 1) return
   if (!inst.pitWithering) {
@@ -2795,8 +2792,8 @@ function drawPoolDripGlow(inst) {
 }
 //
 // A woodlouse in the pit bites a piece off its stalk-eye's roots: gone
-// from them there, the eye twitching (the crunching is each woodlouse's
-// own: onPitGnaw).
+// from them there, the eye jerking in the same frame (StalkEye.rootBitten;
+// the crunching is each woodlouse's own: onPitGnaw).
 //
 function onPitBite(inst, x, y) {
   PitRoots.bite(inst.pitRoots, x, y)

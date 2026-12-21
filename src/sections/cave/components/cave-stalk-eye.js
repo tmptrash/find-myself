@@ -282,7 +282,6 @@ const SURGE_CORE = 0.45
 const JOLT = 0.14
 const JOLT_HZ = 19
 const JOLT_FADE = 1.6
-const BITTEN_GAP = 0.7
 const RAGE = 7
 const RAGE_EASE = 4
 const RAGE_BULGE = 0.18
@@ -334,6 +333,12 @@ const THRASH_TOSS = 0.55
 const THRASH_TOSS_LEAST = 0.4
 const THRASH_TOSS_SWAP = 0.75
 const THRASH_TOSS_EASE = 12
+//
+// A piece bitten off its roots (rootBitten) jerks it at that very bite as
+// one lurch of the blinded one's thrashing at full strength; its stalk
+// held aside so BITTEN_HOLD s, then eased straight till the next bite.
+//
+const BITTEN_HOLD = 0.3
 //
 // Dying (convulse: its roots all but gnawed through), it is in its
 // throes: its stalk flung from side to side — THROES_TOSS rad at the tip
@@ -528,7 +533,7 @@ export function create(cfg) {
     throesLid: 0,
     throesLidTo: 0,
     throesLidIn: 0,
-    pain: 1,
+    lurchFor: 0,
     dartIn: 0,
     toss: 0,
     tossTo: 0,
@@ -649,7 +654,6 @@ export function blind(inst, atOnce = false) {
   if (coil === STAGE.WRAP || coil === STAGE.HOLD) letGo(inst)
   else coil === STAGE.LUNGE && startRetract(inst)
   inst.thrash = atOnce ? 0 : THRASH
-  inst.pain = 1
   inst.thrashIn = 0
 }
 
@@ -707,19 +711,6 @@ export function shake(inst, hard = false) {
   twitch(inst)
   inst.blinkT = 0
   return true
-}
-
-/**
- * It suffers as the blinded one thrashes (see THRASH; its throes, dying,
- * over it): told every frame how much something gnaws at its roots — on
- * at that strength the while (`pain`, 1: full), dying down once it stops.
- * @param {Object} inst - Stalk-eye inst
- * @param {number} pain - How much its roots are being gnawed, 0 … 1 (0: not)
- */
-export function suffer(inst, pain) {
-  if (pain <= 0 || inst.still) return
-  inst.thrash = THRASH
-  inst.pain = pain
 }
 
 /**
@@ -999,14 +990,20 @@ export function thump(inst, x, y, power) {
 
 /**
  * A piece bitten off its roots (the woodlice in the pit under it): it
- * twitches (JOLT) and blinks, as far as it is still alive — no oftener
- * than every BITTEN_GAP s (the bites come quicker than that).
+ * jerks at that very bite and at no other time — not as they gather in
+ * the pit nor as they crawl to its roots, nor on between their bites —
+ * a lurch as the blinded one thrashes, at full strength, its squeal heard
+ * (onThrash; see BITTEN_HOLD), and blinks. In its throes, or withering,
+ * the lurch is theirs: it only twitches (JOLT), as far as it is still
+ * alive.
  * @param {Object} inst - Stalk-eye inst
  */
 export function rootBitten(inst) {
-  if (inst.still || inst.blind || (inst.jolt > 0 && inst.joltT < BITTEN_GAP)) return
-  twitch(inst)
+  if (inst.still || inst.blind) return
   inst.blinkT < 0 && (inst.blinkT = 0)
+  if (inst.throes || inst.dry > 0) return twitch(inst)
+  lurch(inst, 1)
+  inst.lurchFor = BITTEN_HOLD
 }
 
 /**
@@ -1048,21 +1045,30 @@ function flinch(inst) {
 //
 // Blinded, it thrashes (see THRASH): a shudder and a lurch anew every
 // THRASH_GAP..+RANGE s; its stalk eased after the lurch (straight again
-// once it is done) — withering, held as it is.
+// once it is done, and once a bite's lurch has been held: BITTEN_HOLD) —
+// withering, held as it is.
 //
 function thrashOn(inst, dt) {
   if (inst.dry > 0) return
   inst.toss += (inst.tossTo - inst.toss) * Math.min(1, dt * THRASH_TOSS_EASE)
+  inst.lurchFor = Math.max(0, inst.lurchFor - dt)
   if (inst.thrash <= 0) {
-    inst.tossTo = 0
+    inst.lurchFor <= 0 && (inst.tossTo = 0)
     return
   }
   inst.thrash -= dt
   inst.thrashIn -= dt
   if (inst.thrashIn > 0) return
   inst.thrashIn = THRASH_GAP + Math.random() * THRASH_GAP_RANGE
+  lurch(inst, THRASH_LAST + (1 - THRASH_LAST) * Math.max(0, inst.thrash) / THRASH)
+}
+//
+// One lurch of its thrashing, as hard as `strength` (1: full): a shudder
+// THRASH_JOLT times a twitch, its stalk thrown aside — mostly the other way
+// than the last — and its squeal (onThrash).
+//
+function lurch(inst, strength) {
   twitch(inst)
-  const strength = (THRASH_LAST + (1 - THRASH_LAST) * Math.max(0, inst.thrash) / THRASH) * inst.pain
   const side = Math.random() < THRASH_TOSS_SWAP ? -Math.sign(inst.tossTo || 1) : Math.sign(inst.tossTo || 1)
   inst.jolt = THRASH_JOLT * strength
   inst.tossTo = side * THRASH_TOSS * strength * (THRASH_TOSS_LEAST + (1 - THRASH_TOSS_LEAST) * Math.random())

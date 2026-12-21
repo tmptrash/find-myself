@@ -14,19 +14,35 @@ import { cutSheet } from './eye-sheet.js'
 // `drawn` once a frame of it is on the canvas), `size` (the canvas's size
 // and scale: Stage.sizeOf), `call` with `args` (a Stage
 // function run on the stage here, as the page runs it on its own), `run`
-// (the loader shows: frames go on; or it has gone: they stop). After each
+// (the loader shows: frames go on; or it has gone: they stop), `alive` (the
+// page has had a frame of its own). After each but the last
 // the eye is drawn anew, so a loader that shows again never comes up with
 // its last picture. Told to the page: `ready` once this module is in and
 // frames can be asked for here, `pictured` (its style) once a level eye's
 // picture is drawn, and `grown` on every frame of a finish run whose stalk
 // stands at its full length.
 //
+// Every frame drawn here is a whole picture handed to the page, and Safari's
+// engine keeps them all till the page has a frame of its own: through a
+// level's long bakes they piled up to gigabytes, and a phone killed the tab
+// (every browser of an iPhone runs on it: PILES_UP). There, with the page silent, the eye is drawn only every SILENT_GAP ms, and no
+// more than AHEAD_MOST frames past the page's last word (`alive`): its
+// motion goes on unseen then, and is drawn again as the page comes back.
+//
 const SMOOTHING = 'high'
-const inst = { stage: Stage.create(Stage.STYLE.FOREST), ctx: null, scale: 1, running: false, frame: null, lastAt: 0, asked: new Set() }
+const PILES_UP = /AppleWebKit\//.test(self.navigator.userAgent) && !/Chrome\//.test(self.navigator.userAgent)
+const AHEAD_MOST = 30
+const AHEAD_FREE = 3
+const SILENT_GAP = 200
+const inst = { stage: Stage.create(Stage.STYLE.FOREST), ctx: null, scale: 1, running: false, frame: null, lastAt: 0, ahead: 0, drawnAt: 0, asked: new Set() }
 self.onmessage = event => onMessage(event.data)
 typeof self.requestAnimationFrame === 'function' && self.postMessage({ ready: true })
 
 function onMessage(msg) {
+  if (msg.alive) {
+    inst.ahead = 0
+    return
+  }
   msg.canvas && (inst.ctx = msg.canvas.getContext('2d'))
   msg.picture && loadPicture(msg.picture)
   msg.sync && Stage.restore(inst.stage, msg.sync)
@@ -92,8 +108,19 @@ function onFrame(ts) {
   const dt = Stage.frameSeconds(ts - inst.lastAt)
   inst.lastAt = ts
   Stage.onUpdate(inst.stage, dt)
-  onDraw(dt)
+  mayDraw(ts) && drawFrame(ts, dt)
   inst.stage.finishing && inst.stage.shown >= Stage.FULL && self.postMessage({ grown: true })
+}
+//
+// Whether a frame may be drawn now (see AHEAD_MOST).
+//
+function mayDraw(ts) {
+  return !PILES_UP || inst.ahead < AHEAD_FREE || (inst.ahead < AHEAD_MOST && ts - inst.drawnAt >= SILENT_GAP)
+}
+function drawFrame(ts, dt) {
+  inst.ahead++
+  inst.drawnAt = ts
+  onDraw(dt)
 }
 function onDraw(dt) {
   inst.ctx && Stage.onDraw(inst.stage, inst.ctx, inst.scale, dt)

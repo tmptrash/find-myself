@@ -110,6 +110,7 @@ let loaderToggleListener = null
 //
 const stage = Stage.create(Stage.STYLE.FOREST)
 let loaderBarAnimFrame = null
+let aliveFrame = null
 let lastFrameAt = 0
 let holder = null
 let mainCanvas = null
@@ -697,6 +698,7 @@ function takeOver() {
   centerCanvas.style.display = 'none'
   mainCanvas.classList.remove(STALL_SWAY_CLASS)
   updateStill()
+  tellAlive()
 }
 //
 // The worker failed (its code did not come, it threw): gone for good, the
@@ -780,6 +782,7 @@ function drawLoaderEye(dt) {
 //
 function startLoaderBarAnimation() {
   workerSynced && worker.postMessage({ run: true })
+  workerOn && tellAlive()
   if (workerOn || loaderBarAnimFrame != null) return
   lastFrameAt = performance.now()
   loaderBarAnimFrame = requestAnimationFrame(onLoaderFrame)
@@ -796,6 +799,19 @@ function onLoaderFrame(ts) {
   loaderBarAnimFrame = requestAnimationFrame(onLoaderFrame)
 }
 
+//
+// The worker told of every frame the page has (it draws no farther ahead of
+// them than it may: loader-worker.js), while the loader shows.
+//
+function tellAlive() {
+  aliveFrame ??= requestAnimationFrame(onAliveFrame)
+}
+function onAliveFrame() {
+  aliveFrame = null
+  if (!workerOn || !isLoaderVisible()) return
+  worker.postMessage({ alive: true })
+  tellAlive()
+}
 function stopLoaderBarAnimation() {
   workerSynced && worker.postMessage({ run: false })
   loaderBarAnimFrame != null && cancelAnimationFrame(loaderBarAnimFrame)

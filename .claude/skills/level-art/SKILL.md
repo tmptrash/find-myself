@@ -126,7 +126,7 @@ The tones the cave (cave0) is graded to, each row dark to light — but for the 
 | Rim and vegetation | `#555B36` `#81764A` `#78605B` `#695461` |
 | Interactive accents | `#B52F3E` `#D93976` `#52D9D7` `#D7B65C` |
 
-- The background is used darker than the row, for the cave's gloom: `#0C3139` nearest (on the screen still a little lighter than the soil), then `#06282E`, `#031C21`, and `#02151A` (a step under the palette) deepest.
+- The background is the owner's painted halls in the mist (`halls.png`, laid along the cave's halls by `cave-far-halls.js`): keep its own colours — nearest rock `#0D2D34`, the mist `#205964` the lightest, greenish light on the rock (`#16474D` and up) —, large columns with wide feet, hills and spires far off; no code-drawn rock over it, no dark tube round the openings (only a faint shade at the soil).
 - Measured on the screen, the start's big mushroom, the stones hanging in the air and the burrows lie on the soil row: leave them as painted. A low-saturation tone laid over them turns them grey (the scene darkens the ground after it).
 - Accents are only for what is dangerous, important or interactive. Fireflies, drips and aphids keep their own colours.
 - Patches painted on the soil are round and soft-edged: no corners, no hard rims.

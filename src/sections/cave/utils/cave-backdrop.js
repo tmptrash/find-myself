@@ -1,12 +1,8 @@
-import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as BakeCache from '../../../utils/bake-cache.js'
-import { drawFiltered } from '../../../utils/canvas-filter.js'
-import { parseHex } from '../../../utils/helper.js'
 import { pauseWhenDue } from '../../../utils/page-yield.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
-import * as Atlas from './cave-atlas.js'
-import * as Earth from './cave-earth.js'
+import * as FarHalls from './cave-far-halls.js'
 import * as Islands from './cave-islands.js'
 import * as Layout from './cave-layout.js'
 import * as Scene from './cave-scene.js'
@@ -15,30 +11,14 @@ import { lookOf } from './cave-view.js'
 //
 // The back of the cave: one picture behind the platforms on its own
 // parallax layer (it goes by SPEED as fast as the world as the camera
-// moves), drawn before the terrain, which hides it wherever the soil is.
-// It is the platforms' own soil — the soil block (ground_block.png) with
-// the stones of ground_stones.png laid in it — in layers stepping back
-// into every opening: the soil within BANDS[0].reach px of a platform's
-// face (its ceiling, its floor, its walls) is the nearest layer, the
-// brightest; each next one, further out, darker: each in a tone of its own
-// (COLORS.tones, nearest first), the soil's own light and shade kept on it,
-// less the deeper it lies; the middle of each opening, past them all, the
-// deepest and darkest (DEEP) — so the hero and the animals stand against the
-// dark. Under the platforms' soil the nearest layer goes flatter, to INNER,
-// over INNER_FADE px (shown there only as the layer goes by). Only the big
-// soil steps so (a lump under ISLAND_MAX world px², a floating stone, is
-// drawn round by nothing). Each layer's edge wanders (its reach WOBBLE of
-// itself either way, along a few slow waves), its up-facing edges lit
-// along a lip (LIP_W px, LIP_GAIN), the deeper layer under every edge
-// shadowed (SHADOW_W px, SHADOW_DARK; less under a lit edge): steps of
-// soil, no stalactites. The deeper a layer, the softer: every step back
-// blurred more (BLUR), eased between the layers as their edges are — all
-// in the one picture, on the one parallax layer.
+// moves), drawn before the terrain, which hides it wherever the soil is:
+// the misty halls behind the openings (cave-far-halls.js). A lump of soil under ISLAND_MAX world px², a floating
+// stone, has none round it.
 // The picture of the whole world is painted once per page, BAKE_DOWN
 // times smaller (drawn smooth), film-grained. Each live k lays it on its
 // layer (the window plus SPEED of the camera's travel, per axis; an axis
 // the camera cannot travel keeps the world's own size and moves with it)
-// squeezed so that wherever the camera looks at the hero, the steps round
+// squeezed so that wherever the camera looks at the hero, the halls round
 // him stand right behind the openings they belong to (see axisPieces):
 // the picture's middle SPEED as large, its ends — where the camera stops
 // at the world's edge — as they are. The layer is cut into columns under
@@ -46,73 +26,15 @@ import { lookOf } from './cave-view.js'
 // a column it crosses.
 //
 const COLORS = CAVE_CFG.backdrop
-const SPRITE_PREFIX = 'cave0-backdrop-v22-'
+const SPRITE_PREFIX = 'cave0-backdrop-v23-'
 const SPEED = 0.7
-const BAKE_DOWN = 2
+const BAKE_DOWN = 1.5
 const TILE_MAX = 2048
 const GRAIN_SEED = 9100
-const NOISE_SEED = 9101
-const STONE_SEED = 9102
-//
-// The layers, nearest first: how far from the soil each reaches (world
-// px) and how much of its soil's light and shade its tone takes away
-// (`flat`) — more of it each further one; DEEP: past them all; INNER: deep
-// under the soil. A layer past the last of COLORS.tones takes the last.
-//
-const BANDS = [
-  { reach: 30, flat: 0.16 },
-  { reach: 74, flat: 0.27 },
-  { reach: 134, flat: 0.39 },
-  { reach: 214, flat: 0.5 }
-]
-const DEEP = { flat: 0.6 }
-const INNER = { flat: 0.36 }
-const INNER_FADE = 50
 const ISLAND_MAX = 40000
-//
-// A layer's edge: its reach WOBBLE of itself either way along NOISE_WAVES
-// (wavelength world px, share), read off a grid every NOISE_STEP painted
-// px; drawn smooth over AA world px. Lip and shadow as in the header.
-//
-const WOBBLE = 0.55
-const NOISE_WAVES = [[460, 0.6], [210, 0.28], [96, 0.12]]
-const NOISE_STEP = 16
-const AA = BAKE_DOWN
-const LIP_W = 6
-const LIP_GAIN = 0.35
-const SHADOW_W = 14
-const SHADOW_DARK = 0.35
-//
-// How soft each step back is (the blur's spread, painted px): the soil
-// behind the platforms and the nearest layer sharp, each further one more,
-// DEEP the most. A pixel's depth (0: the nearest layer … BLUR's last: DEEP)
-// is kept a byte (DEPTH_SCALE a step) while it is graded; the picture is
-// blurred BLUR_STRIP painted rows at a time (BLUR_REACH spreads of the
-// softest blur over and under each strip read with it), so no few copies
-// of the whole picture are ever held at once.
-//
-const BLUR = [0, 0.8, 1.6, 2.6, 3.8]
-const DEPTH_SCALE = 60
-const BLUR_STRIP = 192
-const BLUR_REACH = 3
-//
-// The stones laid in the soil (see Earth.scatter): fewer and no small
-// ones (they would not show, darkened and small).
-//
-const STONE_SIZES = [
-  { hMin: 60, hRange: 50, density: 0.12 },
-  { hMin: 30, hRange: 30, density: 0.5 },
-  { hMin: 14, hRange: 12, density: 1.6 }
-]
-const STONE_CLOSEST = 1
-const RGBA = 4
-const LUMA = { r: 0.299, g: 0.587, b: 0.114 }
-const RGB = 3
 const HALF = 0.5
-const TAU = Math.PI * 2
-const FAR = 1e9
-const PICTURE_BAKE = 'backdrop-teal-dark'
-const LAYERS_SHARE = 0.85
+const PICTURE_BAKE = 'backdrop-halls'
+const LAYERS_SHARE = 0.6
 const layerFor = new WeakMap()
 let baked = null
 let painting = null
@@ -192,7 +114,7 @@ export function onDraw(inst, view) {
 
 /**
  * Paints the back wall over a world rect into a 2D canvas (the forest's
- * peek, the menu's pictures): the picture's part there, still, the deepest
+ * peek, the menu's pictures): the picture's part there, still, its dark
  * tone past the world's edges.
  * @param {CanvasRenderingContext2D} ctx - World-translated context
  * @param {{x1: number, y1: number, x2: number, y2: number}} rect - World rect
@@ -204,7 +126,7 @@ export function paintBackdrop(ctx, rect) {
   const x2 = Math.min(Layout.WORLD_W, rect.x2)
   const y2 = Math.min(Layout.WORLD_H, rect.y2)
   ctx.save()
-  ctx.fillStyle = deepestTone()
+  ctx.fillStyle = COLORS.dark
   ctx.fillRect(rect.x1, rect.y1, rect.x2 - rect.x1, rect.y2 - rect.y1)
   ctx.imageSmoothingEnabled = true
   ctx.imageSmoothingQuality = 'high'
@@ -274,12 +196,10 @@ function axisPieces(view, world, look) {
   return { speed: SPEED, len: view + SPEED * (world - view), pieces: pieces.filter(p => p.to > p.from) }
 }
 //
-// The picture of the whole world (once per page): the soil with its
-// stones, graded into its layers by how far each pixel lies from the soil
-// (or into it), film-grained — kept between visits (PICTURE_BAKE,
-// bake-cache.js): taken from the store, it is not painted. It is painted in
-// stages (prewarm), each telling how far it is — the soil's layers, which its
-// mask is read off, are LAYERS_SHARE of it.
+// The picture of the whole world (once per page), film-grained — kept
+// between visits (PICTURE_BAKE, bake-cache.js): taken from the store, it is
+// not painted. It is painted in stages (prewarm), each telling how far it
+// is — the soil's layers, which its mask is read off, are LAYERS_SHARE of it.
 //
 function picture() {
   while (!baked) paintNextStage()
@@ -300,86 +220,18 @@ function paintNextStage() {
 function* paintPicture() {
   const w = Math.ceil(Layout.WORLD_W / BAKE_DOWN)
   const h = Math.ceil(Layout.WORLD_H / BAKE_DOWN)
+  for (const share of Scene.layerSteps()) yield share * LAYERS_SHARE
+  const solid = withoutIslands(solidMask(w, h), w, h)
+  yield LAYERS_SHARE
   const canvas = document.createElement('canvas')
   canvas.width = w
   canvas.height = h
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })
-  ctx.scale(1 / BAKE_DOWN, 1 / BAKE_DOWN)
-  paintSoil(ctx)
-  yield 0
-  for (const share of Scene.layerSteps()) yield share * LAYERS_SHARE
-  const solid = solidMask(w, h)
-  yield LAYERS_SHARE
-  const out = distanceField(withoutIslands(solid, w, h), w, h, 1)
-  yield LAYERS_SHARE
-  const into = distanceField(solid, w, h, 0)
-  const image = ctx.getImageData(0, 0, w, h)
-  yield LAYERS_SHARE
-  const rng = createSeededRandom(NOISE_SEED)
-  const depth = new Uint8Array(w * h)
-  grade(image.data, depth, out, into, BANDS.map(() => noiseGrid(rng, w, h)), w, h)
+  const ctx = canvas.getContext('2d')
+  const image = ctx.createImageData(w, h)
+  for (const share of FarHalls.paint(image.data, solid, w, h, BAKE_DOWN)) yield LAYERS_SHARE + (1 - LAYERS_SHARE) * share
   ctx.putImageData(image, 0, 0)
-  yield LAYERS_SHARE
-  const soft = yield* blurByDepth(canvas, depth, w, h)
-  canvas.width = 0
-  applyForestFilmGrainToCanvas(soft, GRAIN_SEED)
-  return soft
-}
-//
-// The graded picture blurred by depth (see BLUR) into a new canvas, a
-// strip of rows at a time (a yield a strip): each pixel eased between
-// the two blurs its depth lies between.
-//
-function* blurByDepth(src, depth, w, h) {
-  const out = document.createElement('canvas')
-  out.width = w
-  out.height = h
-  const octx = out.getContext('2d')
-  const margin = Math.ceil(BLUR[BLUR.length - 1] * BLUR_REACH)
-  const tmp = document.createElement('canvas')
-  tmp.width = w
-  tmp.height = BLUR_STRIP + margin * 2
-  const tctx = tmp.getContext('2d', { willReadFrequently: true })
-  const sctx = src.getContext('2d', { willReadFrequently: true })
-  for (let y0 = 0; y0 < h; y0 += BLUR_STRIP) {
-    const rows = Math.min(BLUR_STRIP, h - y0)
-    const result = sctx.getImageData(0, y0, w, rows)
-    let prev = Uint8ClampedArray.from(result.data)
-    for (let step = 1; step < BLUR.length; step++) {
-      tctx.clearRect(0, 0, w, tmp.height)
-      drawFiltered(tctx, { blur: BLUR[step] }, src, 0, y0 - margin, w, rows + margin * 2, 0, 0, w, rows + margin * 2)
-      const cur = tctx.getImageData(0, margin, w, rows).data
-      easeStep(result.data, prev, cur, depth, y0 * w, step)
-      prev = cur
-    }
-    octx.putImageData(result, 0, y0)
-    yield
-  }
-  tmp.width = 0
-  return out
-}
-//
-// The pixels whose depth lies between step - 1 and step: eased from the
-// one blur (`prev`) to the next (`cur`).
-//
-function easeStep(out, prev, cur, depth, from, step) {
-  for (let p = 0; p < out.length / RGBA; p++) {
-    const t = depth[from + p] / DEPTH_SCALE - (step - 1)
-    if (t <= 0 || t > 1) continue
-    const q = p * RGBA
-    for (let c = 0; c < RGB; c++) out[q + c] = prev[q + c] + (cur[q + c] - prev[q + c]) * t
-  }
-}
-//
-// The soil over the whole world, with its stones laid in it, as the
-// platforms have them.
-//
-function paintSoil(ctx) {
-  const rng = createSeededRandom(STONE_SEED)
-  ctx.fillStyle = Earth.soilPattern(ctx)
-  ctx.fillRect(0, 0, Layout.WORLD_W, Layout.WORLD_H)
-  Earth.scatter(rng, { x1: 0, y1: 0, w: Layout.WORLD_W, h: Layout.WORLD_H }, Atlas.GROUND_ROCKS, STONE_SIZES, STONE_CLOSEST, () => true)
-    .forEach(stone => Earth.embedStone(ctx, rng, stone))
+  applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
+  return canvas
 }
 //
 // Which painted pixels lie in the soil (1), read at each one's middle.
@@ -399,132 +251,4 @@ function withoutIslands(solid, w, h) {
   const big = Uint8Array.from(solid)
   Islands.clear(big, w, h, { solid: 1, most: ISLAND_MAX / (BAKE_DOWN * BAKE_DOWN) })
   return big
-}
-//
-// How far (painted px) each pixel lies from the nearest one whose mask is
-// `target` (0 on those): two passes over the grid, a step across or down
-// 1, a diagonal one √2.
-//
-function distanceField(mask, w, h, target) {
-  const d = new Float32Array(w * h)
-  for (let i = 0; i < d.length; i++) d[i] = mask[i] === target ? 0 : FAR
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const i = y * w + x
-      if (d[i] === 0) continue
-      let v = d[i]
-      x > 0 && (v = Math.min(v, d[i - 1] + 1))
-      y > 0 && (v = Math.min(v, d[i - w] + 1))
-      x > 0 && y > 0 && (v = Math.min(v, d[i - w - 1] + Math.SQRT2))
-      x < w - 1 && y > 0 && (v = Math.min(v, d[i - w + 1] + Math.SQRT2))
-      d[i] = v
-    }
-  }
-  for (let y = h - 1; y >= 0; y--) {
-    for (let x = w - 1; x >= 0; x--) {
-      const i = y * w + x
-      if (d[i] === 0) continue
-      let v = d[i]
-      x < w - 1 && (v = Math.min(v, d[i + 1] + 1))
-      y < h - 1 && (v = Math.min(v, d[i + w] + 1))
-      x < w - 1 && y < h - 1 && (v = Math.min(v, d[i + w + 1] + Math.SQRT2))
-      x > 0 && y < h - 1 && (v = Math.min(v, d[i + w - 1] + Math.SQRT2))
-      d[i] = v
-    }
-  }
-  return d
-}
-//
-// A layer's edge's wander: a grid (every NOISE_STEP painted px, one cell
-// spare past each edge) of NOISE_WAVES, each turned and shifted at
-// random.
-//
-function noiseGrid(rng, w, h) {
-  const gw = Math.ceil(w / NOISE_STEP) + 2
-  const gh = Math.ceil(h / NOISE_STEP) + 2
-  const waves = NOISE_WAVES.map(([len, share]) => {
-    const turn = rng() * TAU
-    const k = TAU / len * BAKE_DOWN * NOISE_STEP
-    return { kx: Math.cos(turn) * k, ky: Math.sin(turn) * k, share, at: rng() * TAU }
-  })
-  const grid = new Float32Array(gw * gh)
-  for (let gy = 0; gy < gh; gy++) {
-    for (let gx = 0; gx < gw; gx++) grid[gy * gw + gx] = waves.reduce((sum, wave) => sum + wave.share * Math.sin(wave.kx * gx + wave.ky * gy + wave.at), 0)
-  }
-  return { grid, gw }
-}
-//
-// The wander at a painted pixel, between its grid's points.
-//
-function noiseAt(noise, x, y) {
-  const fx = x / NOISE_STEP
-  const fy = y / NOISE_STEP
-  const ix = Math.floor(fx)
-  const iy = Math.floor(fy)
-  const u = fx - ix
-  const v = fy - iy
-  const g = noise.grid
-  const i = iy * noise.gw + ix
-  return (g[i] * (1 - u) + g[i + 1] * u) * (1 - v) + (g[i + noise.gw] * (1 - u) + g[i + noise.gw + 1] * u) * v
-}
-//
-// Every pixel graded by its layer (see the header): its layer's tone (the
-// edges between them smooth, lit or shadowed) with the soil's light and
-// shade on it. In the soil: the nearest layer's, flatter to INNER deeper
-// in. Its depth kept (`depth`, see DEPTH_SCALE): how many layers' edges
-// it lies past, eased as they are.
-//
-function grade(px, depth, out, into, noises, w, h) {
-  const layers = [...BANDS, DEEP].map((layer, i) => ({ ...layer, rgb: parseHex(COLORS.tones[i] ?? deepestTone()) }))
-  const near = layers[0]
-  const last = layers[layers.length - 1]
-  const mean = Atlas.soilColor()
-  const meanLight = mean.r * LUMA.r + mean.g * LUMA.g + mean.b * LUMA.b
-  const steps = BANDS.map((band, i) => ({ reach: band.reach, flat: band.flat - layers[i + 1].flat, rgb: layers[i].rgb.map((v, c) => v - layers[i + 1].rgb[c]) }))
-  const tone = [0, 0, 0]
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const p = y * w + x
-      const d = out[p] * BAKE_DOWN
-      const deep = Math.min(1, into[p] * BAKE_DOWN / INNER_FADE)
-      let flat = near.flat + (INNER.flat - near.flat) * deep
-      let gain = 1
-      for (let c = 0; c < RGB; c++) tone[c] = d > 0 ? last.rgb[c] : near.rgb[c]
-      if (d > 0) {
-        const up = upward(out, p, x, y, w, h)
-        let lip = 0
-        let shadow = 0
-        let past = steps.length
-        flat = DEEP.flat
-        for (let i = 0; i < steps.length; i++) {
-          const e = steps[i].reach * (1 + WOBBLE * noiseAt(noises[i], x, y)) - d
-          const t = Math.max(0, Math.min(1, e / AA + HALF))
-          for (let c = 0; c < RGB; c++) tone[c] += t * steps[i].rgb[c]
-          flat += t * steps[i].flat
-          past -= t
-          e >= 0 && e < LIP_W && (lip = Math.max(lip, 1 - e / LIP_W))
-          e < 0 && e > -SHADOW_W && (shadow = Math.max(shadow, 1 + e / SHADOW_W))
-        }
-        gain = (1 + LIP_GAIN * lip * up) * (1 - SHADOW_DARK * shadow * (1 - HALF * up))
-        depth[p] = Math.round(past * DEPTH_SCALE)
-      }
-      const q = p * RGBA
-      const light = (px[q] * LUMA.r + px[q + 1] * LUMA.g + px[q + 2] * LUMA.b) / meanLight
-      for (let c = 0; c < RGB; c++) px[q + c] = tone[c] * gain * (flat + light * (1 - flat))
-    }
-  }
-}
-function deepestTone() {
-  return COLORS.tones[COLORS.tones.length - 1]
-}
-//
-// How much a pixel's way out from the soil points up (0 … 1): a layer's
-// edge there faces up.
-//
-function upward(out, p, x, y, w, h) {
-  if (x < 1 || y < 1 || x >= w - 1 || y >= h - 1) return 0
-  const gx = out[p + 1] - out[p - 1]
-  const gy = out[p - w] - out[p + w]
-  const len = Math.hypot(gx, gy)
-  return len > 0 ? Math.max(0, gy / len) : 0
 }

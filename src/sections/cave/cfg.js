@@ -52,12 +52,12 @@ export const CAVE_CFG = {
     }
   },
   //
-  // Back of the cave (cave-backdrop.js): layers of the platforms' soil
-  // stepping back into each opening, each darker than the one before it, in
-  // the cave's teal (`tones`, one a layer).
+  // Back of the cave (cave-backdrop.js, cave-far-halls.js): the painted
+  // halls.png; `dark` is what it goes to round the openings and past the
+  // world's edges.
   //
   backdrop: {
-    tones: ['#0C3139', '#06282E', '#031C21', '#02151A']   // The layers' tones, nearest first; every layer past them takes the last (the cave's palette, but for #0C3139: its #103940 a little darker, for the cave's gloom, and #02151A: a step below its darkest)
+    dark: '#0A2328'
   },
   //
   // The decorative plants' underground colours (cave-plant-tone.js): each

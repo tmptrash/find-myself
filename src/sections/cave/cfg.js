@@ -124,7 +124,6 @@ export const CAVE_CFG = {
     // `wave` px; a layer's own warmth or coolness, at most `tone` of a tint.
     //
     crust: {
-      tones: ['#6d5a41', '#63604a', '#7d623d', '#55463a'],   // The crust along the burrows' walls: grey brown, grey olive, ochre
       mottleDark: '#1f1814',                                 // Darker earth in the mass
       mottleLight: '#46362a',                                // … and lighter
       stones: ['#4c3d30', '#5c4c3b', '#2a211b', '#423d32', '#382a22'],   // Stones in groups: some stand out, some hardly
@@ -387,15 +386,14 @@ export const CAVE_CFG = {
     woundCore: '#4d1a14',       // That wound's dark raw flesh
     //
     // A fly's parts are baked mostly grey (flyGrey: `keep` of their
-    // saturation left, `lift` times as light, cave-jumper-parts.js); each
-    // fly is tinted one of flyTints (its parts' colours times it: orange
-    // as painted — twice as likely —, rust, gold, sand, olive, moss,
-    // slate, mauve, coral) and lit flyLight (least, range) of that; its
-    // wings stay as painted, only lit.
+    // saturation left, `lift` times as light, cave-jumper-parts.js); every
+    // fly is tinted the same (flyTints holds one colour, its parts' colours
+    // times it: orange as painted) and lit flyLight (least, range) of that:
+    // all the flies look alike; its wings stay as painted, only lit.
     //
     flyGrey: { keep: 0.35, lift: 1.3 },
-    flyTints: ['#ffb070', '#ffb070', '#ff9870', '#ffd870', '#f0c090', '#d0d878', '#a8d098', '#98b8d8', '#c0a0d0', '#ff9a88'],
-    flyLight: [0.85, 0.25]
+    flyTints: ['#ffb070'],
+    flyLight: [0.97, 0]
   },
   //
   // The water striders on the lake (cave-strider.js): as the runners,

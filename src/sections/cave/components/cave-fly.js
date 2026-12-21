@@ -62,7 +62,7 @@ import * as Surface from '../utils/cave-surface.js'
 // perch with `front`), it is drawn over him or over those plants (overOf:
 // the level's own passes) — till it is out of his margin again, or
 // FRONT_LEAVE px off that perch.
-// Its colours: one of jumpers.flyTints times its picture's, flyLight of
+// Its colours: jumpers.flyTints (one, the same for all) times its picture's, flyLight of
 // it (cfg.js), its far parts farShade of that; its wings only lit.
 // It fears everyone and everything (onUpdate's threats: the hero, every
 // animal about, the other flies — each with its own reach): anything

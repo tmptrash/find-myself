@@ -61,7 +61,7 @@ const AIM_MIN_PACE = 24
 // and back. None of it higher than LAKE_ABOVE px over the water, nor in
 // the corridor under the lake.
 //
-const LAKE_VIEW_BOTTOM = 1170
+const LAKE_VIEW_BOTTOM = 1240
 const LAKE_HEAD_ROOM = 90
 const LAKE_SHORE = 40
 const LAKE_RAMP = 120

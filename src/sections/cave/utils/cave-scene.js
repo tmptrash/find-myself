@@ -17,8 +17,8 @@ import * as Ground from './cave-ground.js'
 const ART_PAD = 40
 //
 // How far past a tile its ground is painted (what reaches in from outside:
-// the crust, its rootlets and moss); no crust within UNDER_LAKE_PAD px of
-// the lake's water.
+// a blotch or a stone group of the mass); none of them within UNDER_LAKE_PAD
+// px of the lake's water.
 //
 const GROUND_PAD = 40
 const UNDER_LAKE_PAD = 6
@@ -352,7 +352,7 @@ function overlaps(rect, x1, y1, x2, y2) {
 // The ground, on a canvas of its own (with GROUND_PAD px round the rect for
 // what reaches in from outside it): the soil, its stones and blotches
 // (cave-crust.js), the burrows dug in it; then its light taken off — but
-// for what lies under the lake's water — and the crust along its edges.
+// for what lies under the lake's water.
 //
 function paintGround(ctx, rect) {
   const wide = { x1: rect.x1 - GROUND_PAD, y1: rect.y1 - GROUND_PAD, x2: rect.x2 + GROUND_PAD, y2: rect.y2 + GROUND_PAD }
@@ -366,7 +366,6 @@ function paintGround(ctx, rect) {
   Crust.paintMass(gctx, wide, isUnderLake)
   Burrow.paint(gctx, wide)
   GroundDarkening.darken(gctx, wide.x1, wide.y1, ground.width, ground.height, mask => spareWater(mask, wide))
-  Crust.paintEdge(gctx, wide, isUnderLake)
   ctx.drawImage(ground, GROUND_PAD, GROUND_PAD, rect.x2 - rect.x1, rect.y2 - rect.y1, rect.x1, rect.y1, rect.x2 - rect.x1, rect.y2 - rect.y1)
   ground.width = 0
 }

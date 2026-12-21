@@ -180,10 +180,11 @@ export const PASSAGE_TOP_Y = grownY(1310)
 // bulges and hollows from PASSAGE_TOP_Y down ([x, y] knots, eased
 // between): knots at uneven steps and of uneven depth — a deep lobe here,
 // a flat stretch or a small bump there, never an even wave —, sagging low
-// in two places (by x 1190 and 1860) so the corridor under it narrows and
-// opens again, never so low that it gets in the way there.
+// by x 1190 so the corridor under it narrows and opens again, never so low
+// that it gets in the way there; over the right thorn shooter (x 1800) it
+// stays high: hung low, the shooter's neck found no room to aim.
 //
-const HALL_UNDERSIDE = grownKnots([[0, 1314], [70, 1326], [150, 1318], [215, 1352], [280, 1340], [350, 1384], [420, 1361], [470, 1372], [560, 1330], [610, 1338], [690, 1324], [770, 1376], [830, 1352], [880, 1408], [960, 1366], [1030, 1352], [1085, 1424], [1150, 1486], [1190, 1458], [1250, 1470], [1315, 1368], [1350, 1330], [1450, 1340], [1520, 1322], [1600, 1360], [1650, 1344], [1720, 1392], [1790, 1420], [1845, 1462], [1885, 1448], [1940, 1352], [2010, 1352], [2080, 1342], [2140, 1384], [2190, 1372]])
+const HALL_UNDERSIDE = grownKnots([[0, 1314], [70, 1326], [150, 1318], [215, 1352], [280, 1340], [350, 1384], [420, 1361], [470, 1372], [560, 1330], [610, 1338], [690, 1324], [770, 1376], [830, 1352], [880, 1408], [960, 1366], [1030, 1352], [1085, 1424], [1150, 1486], [1190, 1458], [1250, 1470], [1315, 1368], [1350, 1330], [1450, 1340], [1520, 1322], [1600, 1360], [1650, 1344], [1720, 1380], [1790, 1384], [1850, 1352], [1930, 1330], [2010, 1352], [2080, 1342], [2140, 1384], [2190, 1372]])
 //
 // The tongue (world Y's): its top climbs from the bank's end up to a long
 // level run out to its tip (TONGUE_TIP_X), never steeper than the hero
@@ -240,7 +241,10 @@ const PRONG_FADE = { x1: -20, x2: 110, width: 30, root: 100 }
 // From the mound's foot the chamber's floor climbs the way the owner drew
 // it: ever steeper, by ledges — short shelves and steep risers, no two
 // alike —, onto a long shelf and a gentler rise to the crest
-// (PASSAGE_CREST_X), then down into the long dip of the muddy pool (its
+// (PASSAGE_CREST_X) — a mound at the rise's foot and another at the
+// shelf's left end, over its last ledge (LOUSE_RIDGES' second and third,
+// each some 30 px over the hollow right of it), so no woodlouse of the
+// chamber's pen rolls off down the ledges —, then down into the long dip of the muddy pool (its
 // bed dug under the line, its water standing at that line: POCKET_POOL)
 // and up out of it, curving into the right wall (wallFillet lifts it there,
 // over these knots). No riser is steeper than the hero walks up without
@@ -248,13 +252,14 @@ const PRONG_FADE = { x1: -20, x2: 110, width: 30, root: 100 }
 //
 export const GUARD_EYE_X = 2925
 const PASSAGE_CREST_X = 3790
-const PASSAGE_TOP = [[0, 1872], [180, 1868], [300, 1871], [320, 1862], [338, 1849], [355, 1841], [372, 1838], [386, 1842], [404, 1853], [421, 1861], [448, 1873], [640, 1868], [860, 1872], [1080, 1878], [1300, 1870], [1500, 1876], [1660, 1866], [1740, 1830], [1800, 1816], [1860, 1830], [1940, 1868], [2060, 1828], [2160, 1790], [2250, 1758], [2340, 1720], [2430, 1686], [2520, 1647], [2600, 1615], [2680, 1579], [2750, 1549], [2810, 1521], [2860, 1496], [2895, 1479], [GUARD_EYE_X, 1462], [2938, 1465], [2950, 1475], [2975, 1481], [3000, 1473], [3040, 1461], [3075, 1438], [3110, 1401], [3140, 1360], [3180, 1316], [3215, 1287], [3252, 1266], [3284, 1228], [3300, 1216], [3330, 1193], [3355, 1163], [3380, 1123], [3405, 1081], [3432, 1039], [3455, 1030], [3490, 1029], [3515, 1023], [3600, 998], [3650, 990], [3676, 972], [3692, 951], [3706, 946], [3722, 958], [3738, 963], [3754, 948], [3772, 934], [PASSAGE_CREST_X, 926], [3815, 928], [3842, 948], [3865, 976], [3888, 1004], [3915, 1021], [3950, 1029], [3990, 1026], [4030, 1031], [4068, 1025], [4095, 1013], [4125, 990], [4150, 959], [4175, 931], [4200, 916], [4230, 898], [4262, 888], [4300, 885], [WORLD_W, 886]]
+const PASSAGE_TOP = [[0, 1872], [180, 1868], [300, 1871], [320, 1862], [338, 1849], [355, 1841], [372, 1838], [386, 1842], [404, 1853], [421, 1861], [448, 1873], [640, 1868], [860, 1872], [1080, 1878], [1300, 1870], [1500, 1876], [1660, 1866], [1740, 1830], [1800, 1816], [1860, 1830], [1940, 1868], [2060, 1828], [2160, 1790], [2250, 1758], [2340, 1720], [2430, 1686], [2520, 1647], [2600, 1615], [2680, 1579], [2750, 1549], [2810, 1521], [2860, 1496], [2895, 1479], [GUARD_EYE_X, 1462], [2938, 1465], [2950, 1475], [2975, 1481], [3000, 1473], [3040, 1461], [3075, 1438], [3110, 1401], [3140, 1360], [3180, 1316], [3215, 1287], [3252, 1266], [3284, 1228], [3300, 1216], [3330, 1193], [3355, 1163], [3380, 1123], [3405, 1081], [3430, 1040], [3448, 1010], [3462, 996], [3474, 1000], [3490, 1022], [3510, 1026], [3530, 1020], [3600, 998], [3650, 990], [3668, 972], [3686, 948], [3704, 932], [3716, 934], [3728, 950], [3738, 963], [3754, 948], [3772, 934], [PASSAGE_CREST_X, 926], [3815, 928], [3842, 948], [3865, 976], [3888, 1004], [3915, 1021], [3950, 1029], [3990, 1026], [4030, 1031], [4068, 1025], [4095, 1013], [4125, 990], [4150, 959], [4175, 931], [4200, 916], [4230, 898], [4262, 888], [4300, 885], [WORLD_W, 886]]
 //
-// The crest of the mound at the corridor's left end (its knots above): no
-// woodlouse gets over it on its own — only shoved by the hero
-// (cave-woodlouse.js).
+// The crests of the mounds no woodlouse gets over on its own — only shoved
+// by the hero (cave-woodlouse.js): at the corridor's left end, at the
+// chamber's crest left of the tunnel's mouth and at the chamber's shelf's
+// left end (their knots above).
 //
-export const LOUSE_RIDGES = [{ on: 'passage', x: 372 }, { on: 'passage', x: 3700 }]
+export const LOUSE_RIDGES = [{ on: 'passage', x: 372 }, { on: 'passage', x: 3700 }, { on: 'passage', x: 3462 }]
 //
 // The basin holds water (cave-pool.js): its surface at `level` — under
 // the crest's top, so it never spills over — from where the basin's floor
@@ -535,7 +540,8 @@ export const CORRIDOR_LEFT_END = { on: 'passage', x: SHAFT_X }
 // ordinary flowers gone to straw, `tall` px high, leaning `lean` (-1: left,
 // 1: right), their roots in the corridor's soil, where the woodlice come to
 // gnaw them (cave-eco.js). Two stand in the lice's pen at the corridor's
-// left end, the rest under the lake, between its two thorn shooters. No
+// left end, the rest right of its right thorn shooter, up the slope to the
+// guard eye, clear of the earthworms' nets (BURROW_AT.worms). No
 // cluster of stones lies within DRY_FLOWER_CLEAR px of one (cave-platform.js):
 // a woodlouse gnawing behind a stone was not seen.
 //
@@ -543,9 +549,9 @@ export const DRY_FLOWERS_ON = 'passage'
 export const DRY_FLOWERS = [
   { x: 505, tall: 66, lean: 1, seed: 311 },
   { x: 652, tall: 78, lean: -1, seed: 327 },
-  { x: 1110, tall: 72, lean: 1, seed: 343 },
-  { x: 1400, tall: 84, lean: -1, seed: 359 },
-  { x: 1640, tall: 68, lean: 1, seed: 373 }
+  { x: 1925, tall: 72, lean: 1, seed: 343 },
+  { x: 2360, tall: 84, lean: -1, seed: 359 },
+  { x: 2700, tall: 68, lean: 1, seed: 373 }
 ]
 export const DRY_FLOWER_CLEAR = 52
 //

@@ -1,24 +1,15 @@
 import { CFG } from '../../../cfg.js'
 import { parseHex } from '../../../utils/helper.js'
-import { noise2 } from '../../../utils/value-noise.js'
 import { CAVE_CFG } from '../cfg.js'
-import * as Burrow from './cave-burrow.js'
 //
 // What makes the ground read as earth (cave-scene.js paints it into the
-// terrain bake), all of it laid by world coordinates, so tiles of the bake
-// meet with no seam:
-// - in the mass (paintMass, before the burrows are cut and the light is
-//   taken off): ragged darker and lighter patches (BLOT_*) and flat stones in
-//   groups (GROUP_*) — of many sizes, some standing out, some hardly, with
-//   bare stretches between. Their colours are given as they are to look;
-//   painted before the darkening, they are laid on brighter by as much as
-//   it takes off them;
-// - along the walls of what is dug into the soil (paintEdge, after the
-//   darkening): a broken crust (BURROW_T thick, GAP_* gaps), muted grey-brown,
-//   grey-olive and ochre in patches — a hollow is painted into the ground,
-//   it has no air to be found by. The ground's own edges (floors, ceilings,
-//   walls) get nothing: they stay as they are painted. Nothing by the lake's
-//   water (isUnderLake).
+// terrain bake), laid by world coordinates, so tiles of the bake meet with
+// no seam: in the mass (paintMass, before the burrows are cut and the light
+// is taken off): ragged darker and lighter patches (BLOT_*) and flat stones
+// in groups (GROUP_*) — of many sizes, some standing out, some hardly, with
+// bare stretches between. Their colours are given as they are to look;
+// painted before the darkening, they are laid on brighter by as much as it
+// takes off them. Nothing along the ground's edges nor round its burrows.
 //
 const C = CAVE_CFG.earth.crust
 const SEED = 6310
@@ -43,13 +34,6 @@ const STONE_POINTS = 8
 const STONE_JAG = 0.3
 const STONE_SHADE_DROP = 1.6
 const FAR = 255
-const THICK_LEN = 26
-const THICK_FINE_LEN = 4
-const THICK_FINE_SHARE = 0.4
-const GAP_LEN = 26
-const GAP_UNDER = 0.34
-const TONE_LEN = 17
-const BURROW_T = [0.8, 2.8]
 const HALF = 0.5
 const TAU = Math.PI * 2
 const HASH_X = 127.1
@@ -72,15 +56,6 @@ export function paintMass(ctx, rect, isUnderLake) {
   ctx.restore()
 }
 
-/**
- * The crust along the walls of what is dug into the soil.
- * @param {CanvasRenderingContext2D} ctx - World-translated context of the ground
- * @param {{x1: number, y1: number, x2: number, y2: number}} rect - World rect painted
- * @param {(x: number, y: number) => boolean} isUnderLake - Whether a spot lies under the lake's water
- */
-export function paintEdge(ctx, rect, isUnderLake) {
-  paintBurrowEdges(ctx, rect, isUnderLake)
-}
 //
 // Ragged patches of darker and lighter earth, a few flat lobes each laid over
 // one another.
@@ -142,28 +117,6 @@ function stonePath(ctx, x, y, w, h, seed, jag = STONE_JAG, points = STONE_POINTS
     i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)
   }
   ctx.closePath()
-}
-//
-// The broken crust along the walls of what is dug into the soil.
-//
-function paintBurrowEdges(ctx, rect, isUnderLake) {
-  Burrow.innerEdges().forEach(line => {
-    for (let n = 1; n < line.length; n++) {
-      const a = line[n - 1]
-      const b = line[n]
-      if (Math.max(a.x, b.x) < rect.x1 || Math.min(a.x, b.x) > rect.x2 || Math.max(a.y, b.y) < rect.y1 || Math.min(a.y, b.y) > rect.y2) continue
-      const long = Math.hypot(b.x - a.x, b.y - a.y)
-      for (let s = 0; s < long; s++) burrowSpot(ctx, a.x + (b.x - a.x) * s / long, a.y + (b.y - a.y) * s / long, isUnderLake)
-    }
-  })
-}
-function burrowSpot(ctx, x, y, isUnderLake) {
-  const px = Math.round(x)
-  const py = Math.round(y)
-  if (noise2(px / GAP_LEN, py / GAP_LEN, SEED + 4) < GAP_UNDER || isUnderLake(px, py)) return
-  const thick = Math.round(between(BURROW_T, noise2(px / THICK_LEN, py / THICK_LEN, SEED + 5) * (1 - THICK_FINE_SHARE) + noise2(px / THICK_FINE_LEN, py / THICK_FINE_LEN, SEED + 6) * THICK_FINE_SHARE))
-  ctx.fillStyle = C.tones[Math.min(C.tones.length - 1, Math.floor(noise2(px / TONE_LEN, py / TONE_LEN, SEED + 7) * C.tones.length))]
-  ctx.fillRect(px - Math.floor(thick * HALF), py - Math.floor(thick * HALF), thick, thick)
 }
 //
 // Every cell of a world grid whose things (reaching `pad` px out of it) can

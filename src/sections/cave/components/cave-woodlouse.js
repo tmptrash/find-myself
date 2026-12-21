@@ -349,8 +349,9 @@ const LEAN_SPEED = 30
 const POOL_SHORE = 18
 const POOL_SHALLOW = 2
 //
-// The mounds (Layout.LOUSE_RIDGES: at the corridor's left end, and left of the
-// tunnel's mouth at the chamber's crest) none gets over on its own, from the
+// The mounds (Layout.LOUSE_RIDGES: at the corridor's left end, left of the
+// tunnel's mouth at the chamber's crest, and at the left end of the shelf
+// before it) none gets over on its own, from the
 // side the nearer of them lies. A walking one goes no farther than RIDGE_STOP px short of its
 // crest (on the corridor's side). A ball nothing drives (see DRIVE_HOLD)
 // coming toward it is slowed by the loose soil before it — no faster there

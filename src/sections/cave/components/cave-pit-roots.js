@@ -40,7 +40,7 @@ import * as BakeCache from '../../../utils/bake-cache.js'
 const SPRITE = 'cave0-pit-roots'
 const PAD = 6
 const BORE_SHOW = 0.3
-const PIT_LIT = 0.5
+const PIT_LIT = 0.12
 const GRAIN_SEED = 9530
 const ATLAS_GAP = 2
 const SOLID = 200

@@ -14,7 +14,7 @@ import * as BootLoader from "./boot-loader.js"
 import { installLevelFadeIn } from "./transition.js"
 import { setFocusCanvas, focusGameCanvas } from "./canvas-focus.js"
 import { resetPhysicalInputLayer } from "./helper.js"
-import { unlockWaterStepsAudio, watchEngineAudio } from "./sound.js"
+import { watchEngineAudio } from "./sound.js"
 import { fitPageSize, pageHeight, pageWidth } from "./page-size.js"
 import { unloadSprite } from "./sprite-unload.js"
 import { settledWithin } from './settled-within.js'
@@ -189,15 +189,6 @@ let blurKeyResetInstalled = false
 // tracked so teardownEngine() can unregister them before removing the canvas.
 //
 let activeCanvas = null
-//
-// The live engine's wait for the page's first gesture (see
-// unlockKaplayAudioOnFirstGesture): its listeners hold the engine, so an
-// engine torn down before any gesture came (a window resized a few times,
-// a lost context) stayed in memory with all it had loaded until one did.
-// teardownEngine() drops them.
-//
-const AUDIO_UNLOCK_EVENTS = ['keydown', 'pointerdown', 'touchstart']
-let audioUnlock = null
 
 /**
  * Boots a fresh Kaplay engine in the given resolution mode: creates the
@@ -296,7 +287,6 @@ export async function bootEngine(resolutionMode) {
     k.canvas.style.visibility = 'visible'
     focusGameCanvas()
   }
-  unlockKaplayAudioOnFirstGesture(k)
   return k
 }
 /**
@@ -332,36 +322,6 @@ export function setContextLossHandler(handler) {
   contextLossHandler = handler
 }
 //
-// Kaplay owns its own internal AudioContext, entirely separate from the
-// game's procedural Web Audio API context (see sound.js's resumeGlobalAudio).
-// That context boots suspended and only resumes inside a real k.play() call —
-// every earlier sound in the game happens to be either procedural or started
-// paused (e.g. birds.mp3), so the very first unpaused k.play() (typically
-// forest's water_steps.mp3 on the first drowning) can race the async
-// AudioContext.resume() and play silently. Firing a silent, immediately
-// stopped k.play() inside the user's very first keyboard/pointer gesture on
-// the page resumes it synchronously within a trusted gesture handler, well
-// before any real sound needs it.
-//
-function unlockKaplayAudioOnFirstGesture(k) {
-  dropAudioUnlock()
-  audioUnlock = () => unlockKaplayAudio(k)
-  AUDIO_UNLOCK_EVENTS.forEach(name => window.addEventListener(name, audioUnlock, { once: true }))
-}
-function unlockKaplayAudio(k) {
-  dropAudioUnlock()
-  try {
-    const handle = k.play('water-steps', { volume: 0.0001, paused: false })
-    handle?.stop?.()
-  } catch (error) {
-    //
-    // Asset not loaded yet on this engine — harmless, later real playback
-    // still triggers Kaplay's own internal resume on its own.
-    //
-  }
-  unlockWaterStepsAudio()
-}
-//
 // Every engine Kaplay boots makes an AudioContext of its own, and quitting
 // it does not close it: the engine reboots on every rotation and every
 // fullscreen change, and on phones a handful of open contexts is the limit
@@ -374,11 +334,6 @@ function closeKaplayAudio(k) {
 }
 function ignoreAudioCloseError() {
   return null
-}
-function dropAudioUnlock() {
-  if (!audioUnlock) return
-  AUDIO_UNLOCK_EVENTS.forEach(name => window.removeEventListener(name, audioUnlock))
-  audioUnlock = null
 }
 
 //
@@ -405,7 +360,6 @@ function guardSpriteReload(k) {
  */
 export function teardownEngine(k) {
   if (!k) return
-  dropAudioUnlock()
   resetPhysicalInputLayer()
   TouchControls.release()
   const canvas = k.canvas
@@ -597,8 +551,7 @@ function buildSetupTasks(k) {
  */
 function buildSoundTasks(k) {
   const sounds = [
-    ['birds', './sounds/compact/birds.m4a'],
-    ['water-steps', './sounds/water_steps.mp3']
+    ['birds', './sounds/compact/birds.m4a']
   ]
   return sounds.map(([name, path]) => () => settledWithin(k.loadSound(name, versioned(path)), LOAD_STALL_MS))
 }

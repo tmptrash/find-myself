@@ -1459,8 +1459,6 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     bindForestBirdsLoopAudio(birdsMusic)
     const stopForestLoopAudio = () => {
       leaveForestBirdsLoopAudio()
-      Sound.stopTrampWaterStepsLoop(sound)
-      Sound.stopWaterStepsLoop(sound)
       Sound.stopPropellerHum(sound)
       Sound.stopForestPredatorHiss(sound)
       CaveSound.stop(deathSound)
@@ -5938,12 +5936,11 @@ function startDrowning(inst) {
   Hero.enterCalmPose(inst.heroInst)
   Hero.applyCalmIdleSprite(inst.heroInst)
   //
-  // One water-steps take marks the fall into the lake (no loop while sinking).
+  // One water-steps take marks the fall into the lake.
   //
   Sound.unmuteProceduralSounds()
   Sound.resumeGlobalAudio()
   inst.sound && Sound.resumeAudioContext(inst.sound)
-  Sound.stopWaterStepsLoop(inst.sound)
   Sound.playWaterStepsOnce(inst.sound, WATER_STEPS_VOLUME)
   inst.zones._lake && Lake.disturb(inst.zones._lake, inst.heroInst.character.pos.x, HERO_FALL_WAVE)
   revealWaterZone(inst)
@@ -5979,7 +5976,6 @@ function startDrowning(inst) {
 function finishDrowning(inst) {
   if (inst.deathHandled) return
   inst.deathHandled = true
-  inst.sound && Sound.stopWaterStepsLoop(inst.sound)
   inst.drownSinkTween?.cancel?.()
   inst.drownSinkTween = null
   const char = inst.heroInst?.character

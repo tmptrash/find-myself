@@ -858,10 +858,15 @@ function snapBackdrop(inst) {
 // Under a level's loader the menu stands still, and its living sounds would
 // hang on at their last loudness: on the way into the forest only its
 // birds are heard on (the propeller's whirr and the cave's
-// sounds stop), into the cave all of the cave but its flies' buzz.
+// sounds stop), into the cave all of the cave but its flies' buzz
+// and its drips (no water is heard under a loader).
 //
 function quietUnderLoader(inst, section) {
-  if (section === CAVE_SECTION) return CaveSound.hushFlies(inst.caveSound)
+  if (section === CAVE_SECTION) {
+    CaveSound.hushFlies(inst.caveSound)
+    CaveSound.hushDrips(inst.caveSound)
+    return
+  }
   Sound.stopPropellerHum(inst.sound)
   CaveSound.stop(inst.caveSound)
 }

@@ -3,7 +3,6 @@ import * as Hearing from './hearing.js'
 import * as Side from './sound-side.js'
 import * as Takes from './sound-takes.js'
 import { freeOnEnd } from './audio-free.js'
-import { versioned } from './asset-url.js'
 import { isTouchDevice } from './touch-input.js'
 /**
  * Audio context singleton
@@ -319,7 +318,7 @@ export function create() {
     spawnGain,
     forestSfxGain,
     woodTakes: Takes.create(ctx, WOOD_TAKES),
-    strokeTakes: Takes.create(ctx, [WATER_STEPS_URL]),
+    waterTakes: Takes.create(ctx, [WATER_STEPS_URL]),
     // Ambient music state
     ambientOscillators: [],
     ambientGains: [],
@@ -1507,11 +1506,14 @@ export function playSplashSound(instance, volume = 0.3, x) {
   hissNoise.stop(now + 0.14)
 }
 //
-// Forest shallow water — replay water_steps.mp3 while wading until hero leaves water.
-// Each take gets a random playback speed and volume so the chained loop never
-// sounds mechanical.
+// The recorded splash of steps in water, played on the game's own audio
+// context as the wood's takes are (sound-takes.js: decoded once): an <audio>
+// element had to be started on the page's first touch to be allowed to sound
+// later, and Safari let that start be heard under the loader. A fall into a
+// lake is one take of it, louder or softer by WATER_STEPS_VOLUME_JITTER of
+// its volume.
 //
-const WATER_STEPS_LOOP_DURATION = 1
+const WATER_STEPS_URL = './sounds/water_steps.mp3'
 const WATER_STEPS_VOLUME_JITTER = 0.3
 //
 // A stroke of the centipede swimming is a water-steps take never played
@@ -1529,15 +1531,12 @@ const STROKE_VOLUME_JITTER = 0.6
 //
 const TAKE_LEAST_VOLUME = 0.05
 /**
- * Plays a single water-steps take (no chained replay) — used when the hero
- * first falls into the forest lake.
+ * Plays a single water-steps take: the hero falls into a lake.
  * @param {Object} instance - Sound instance
  * @param {number} [volume=0.42] - Playback volume 0..1
  */
 export function playWaterStepsOnce(instance, volume = 0.42) {
-  if (!instance) return
-  const jitter = 1 + (Math.random() - 0.5) * WATER_STEPS_VOLUME_JITTER
-  playWaterStepsHtml5(volume * jitter, 1)
+  playWaterTake(instance, volume * (1 + (Math.random() - HALF) * WATER_STEPS_VOLUME_JITTER))
 }
 /**
  * Plays one stroke of the centipede swimming (see STROKE_SPEED): no two
@@ -1547,118 +1546,11 @@ export function playWaterStepsOnce(instance, volume = 0.42) {
  * @param {number} [x] - World X it sounds from (none: the middle)
  */
 export function playWaterStroke(instance, volume, x) {
-  const ctx = runningProceduralContext(instance)
-  const take = instance?.strokeTakes.buffers[0]
-  if (!ctx || !take) return
-  const jitter = 1 + (Math.random() - HALF) * STROKE_VOLUME_JITTER
-  const source = ctx.createBufferSource()
-  source.buffer = take
-  source.playbackRate.value = STROKE_SPEED + Math.random() * STROKE_SPEED_RANGE
-  const level = ctx.createGain()
-  level.gain.value = clampTakeVolume(volume * jitter)
-  source.connect(level)
-  level.connect(Side.at(instance.sides, x).out)
-  freeOnEnd(source, level)
-  source.start(ctx.currentTime, Math.random() * STROKE_FROM_MOST)
-}
-/**
- * Stops forest water-steps loop playback.
- * @param {Object} instance - Sound instance
- */
-export function stopWaterStepsLoop(instance) {
-  instance._waterStepsWanted = false
-  try {
-    instance._waterStepsHandle?.stop?.()
-  } catch (error) {
-    //
-    // Already stopped
-    //
-  }
-  instance._waterStepsHandle = null
-  instance._waterStepsLoopActive = false
-}
-//
-// Plain HTML5 Audio pool for water_steps.mp3 — deliberately bypasses
-// Kaplay's own sound system. Kaplay resolves a named sound through its own
-// asset registry and its own internal AudioContext (both independent from
-// this module and from each other's load timing) and can silently no-op a
-// lookup made while any unrelated background asset is still loading instead
-// of throwing, so a k.play() call here could produce nothing at all with no
-// error to fall back on. A bare <audio> element sidesteps all of that and,
-// once unlocked by any prior user gesture on the page (see
-// unlockWaterStepsAudio below), plays reliably every time.
-//
-const WATER_STEPS_URL = './sounds/water_steps.mp3'
-const WATER_STEPS_POOL_SIZE = 2
-let waterStepsPool = null
-let waterStepsPoolIndex = 0
-//
-// Lazily builds a small rotating pool so back-to-back chained takes never
-// fight over the same element's playback state.
-//
-function getWaterStepsPool() {
-  if (waterStepsPool) return waterStepsPool
-  waterStepsPool = Array.from({ length: WATER_STEPS_POOL_SIZE }, () => {
-    const audio = new Audio(versioned(WATER_STEPS_URL))
-    audio.preload = 'auto'
-    return audio
+  playWaterTake(instance, volume * (1 + (Math.random() - HALF) * STROKE_VOLUME_JITTER), {
+    speed: STROKE_SPEED + Math.random() * STROKE_SPEED_RANGE,
+    from: Math.random() * STROKE_FROM_MOST,
+    x
   })
-  return waterStepsPool
-}
-/**
- * Unlocks the water-steps HTML5 audio pool. Call once from a real user
- * gesture (keydown/pointerdown/touchstart) so the drowning sequence's first
- * chained take is never the very first play() attempt on these elements.
- * Muted, not turned down: an iPhone keeps a page off an element's volume, and
- * what was to be silent was heard.
- */
-export function unlockWaterStepsAudio() {
-  getWaterStepsPool().forEach(audio => {
-    audio.muted = true
-    audio.play().then(() => {
-      audio.pause()
-      audio.currentTime = 0
-    }).catch(() => {}).finally(() => (audio.muted = false))
-  })
-}
-//
-// Plays one water-steps take from the pool at the given volume/speed, its
-// pitch kept whatever its speed.
-//
-function playWaterStepsHtml5(volume, speed) {
-  const pool = getWaterStepsPool()
-  const audio = pool[waterStepsPoolIndex]
-  waterStepsPoolIndex = (waterStepsPoolIndex + 1) % pool.length
-  audio.pause()
-  audio.currentTime = 0
-  audio.volume = clampTakeVolume(volume)
-  audio.playbackRate = speed
-  audio.play().catch(() => {})
-  return {
-    duration: WATER_STEPS_LOOP_DURATION,
-    stop() {
-      audio.pause()
-      audio.currentTime = 0
-    }
-  }
-}
-/**
- * Stops the trampoline lake water-steps chain.
- * @param {Object} instance - Sound instance
- */
-export function stopTrampWaterStepsLoop(instance) {
-  if (!instance) return
-  instance._trampWaterStepsWanted = false
-  instance._trampWaterStepsBusy = false
-  instance._trampWaterStepsGen = (instance._trampWaterStepsGen || 0) + 1
-  try {
-    instance._trampWaterStepsHandle?.stop?.()
-  } catch (error) {
-    //
-    // Already stopped
-    //
-  }
-  instance._trampWaterStepsHandle = null
 }
 /**
  * Forest propeller bud's whirr, called every frame: starts the loop when
@@ -2048,6 +1940,25 @@ function openHiss(hiss, now) {
   hiss.band.frequency.cancelScheduledValues(now)
   hiss.band.frequency.setValueAtTime(HISS_F0, now)
   hiss.band.frequency.exponentialRampToValueAtTime(HISS_F1, now + HISS_SLIDE)
+}
+//
+// One water-steps take: `speed` of its speed (its pitch going with it),
+// begun `from` s into it, heard from world X `x` (none: the middle). Silent
+// while the audio sleeps or the take is not in yet.
+//
+function playWaterTake(instance, volume, { speed = 1, from = 0, x } = {}) {
+  const ctx = runningProceduralContext(instance)
+  const take = instance?.waterTakes.buffers[0]
+  if (!ctx || !take) return
+  const source = ctx.createBufferSource()
+  source.buffer = take
+  source.playbackRate.value = speed
+  const level = ctx.createGain()
+  level.gain.value = clampTakeVolume(volume)
+  source.connect(level)
+  level.connect(Side.at(instance.sides, x).out)
+  freeOnEnd(source, level)
+  source.start(ctx.currentTime, from)
 }
 function clampTakeVolume(volume) {
   return Math.min(1, Math.max(TAKE_LEAST_VOLUME, volume))

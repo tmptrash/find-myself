@@ -1197,6 +1197,15 @@ export function hushFlies(inst) {
 }
 
 /**
+ * No more drips from now on (the menu's cave heard on under a loader: water
+ * is not heard there).
+ * @param {Object} inst - Cave sound instance
+ */
+export function hushDrips(inst) {
+  inst.drips = []
+}
+
+/**
  * The lake giant breathing through its nostrils: a blow out or a draw in.
  * @param {Object} inst - Cave sound instance
  * @param {boolean} exhale - Blowing out (else drawing in)

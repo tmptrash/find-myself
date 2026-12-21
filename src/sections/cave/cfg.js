@@ -70,17 +70,19 @@ export const CAVE_CFG = {
     shading: 1,               // Light and shade on the rock
     fog: 1,                   // Mist round the rocks' feet and between the layers
     perspective: 1,           // How much a far layer loses its contrast
+    blur: 1,                  // How soft all of it is: times each layer's own
     brightness: 1,
     contrast: 1,
     resolution: 1,            // Painted px a design px, times each layer's own
     colors: {
       mist: '#27646F',        // The lightest mist, deep in the cave
-      lit: '#2A6A64',         // Rock the light falls on
-      deep: '#0A262D'         // Its shade, the cave's ceiling
+      lit: '#2F736C',         // Rock the light falls on
+      deep: '#123A44'         // Its shade, the cave's ceiling
     },
     //
     // The layers, the farthest first. `parallax`: how much of the camera's
-    // way each goes (x, y); `texel`: design px a painted px. In design px (a
+    // way each goes (x, y); `texel`: design px a painted px; `blur`: how soft it
+    // is (design px: the spread of a Gaussian). In design px (a
     // window 900 tall, 0 its middle): `pitch` a column's room, `share` how
     // many of these have one, `width` its
     // thinnest and widest waist, `ceiling` and `ridges` where the ceiling
@@ -90,9 +92,9 @@ export const CAVE_CFG = {
     // how much more at its feet, `spires`: how many a hill has.
     //
     layers: [
-      { color: '#245B66', parallax: [0.06, 0.03], texel: 3, pitch: 225, share: 0.8, width: [18, 84], ceiling: { y: -335, amp: 185, long: 560 }, ridges: [{ y: 140, amp: 140, long: 460 }], merge: 100, relief: 0.2, haze: 0, foot: 0.35, spires: 0.45 },
-      { color: '#17434D', parallax: [0.16, 0.09], texel: 2, pitch: 440, share: 0.8, width: [32, 120], ceiling: { y: -400, amp: 200, long: 760 }, ridges: [{ y: 290, amp: 170, long: 760 }, { y: 400, amp: 130, long: 610 }], merge: 160, relief: 0.75, haze: 0, foot: 0.6, spires: 0.12 },
-      { color: '#103740', parallax: [0.3, 0.18], texel: 2, pitch: 850, share: 0.85, width: [70, 170], ceiling: { y: -500, amp: 210, long: 980 }, ridges: [{ y: 420, amp: 190, long: 1050 }, { y: 545, amp: 150, long: 840 }], merge: 210, relief: 1, haze: 0, foot: 0.4, spires: 0 }
+      { color: '#29656F', parallax: [0.06, 0.03], texel: 3, blur: 3.4, pitch: 225, share: 0.8, width: [18, 84], ceiling: { y: -335, amp: 185, long: 560 }, ridges: [{ y: 140, amp: 140, long: 460 }], merge: 100, relief: 0.2, haze: 0, foot: 0.35, spires: 0.45 },
+      { color: '#205762', parallax: [0.16, 0.09], texel: 2, blur: 2.2, pitch: 440, share: 0.8, width: [32, 120], ceiling: { y: -400, amp: 200, long: 760 }, ridges: [{ y: 290, amp: 170, long: 760 }, { y: 400, amp: 130, long: 610 }], merge: 160, relief: 0.75, haze: 0, foot: 0.6, spires: 0.12 },
+      { color: '#1B4E59', parallax: [0.3, 0.18], texel: 2, blur: 0.8, pitch: 850, share: 0.85, width: [70, 170], ceiling: { y: -500, amp: 210, long: 980 }, ridges: [{ y: 420, amp: 190, long: 1050 }, { y: 545, amp: 150, long: 840 }], merge: 210, relief: 1, haze: 0, foot: 0.4, spires: 0 }
     ]
   },
   //

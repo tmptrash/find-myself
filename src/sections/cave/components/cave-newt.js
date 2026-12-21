@@ -896,6 +896,7 @@ export function create(cfg) {
     pny: new Float32Array(SPINE),
     fixed: new Uint8Array(SPINE),
     ups: new Int8Array(SPINE),
+    stand: { x: new Float32Array(SPINE), y: new Float32Array(SPINE).fill(-1), hold: Float32Array.from({ length: SPINE }, (_, i) => Math.max(0, Math.min(1, (SPINE - 1 - HEAD_PTS - NECK_EASE - i) / NECK_EASE))), step: LENGTH / (SPINE - 1) },
     sp: { x: 0, y: 0, nx: 0, ny: -1, tx: 1, ty: 0 },
     xs: new Float32Array(SPINE),
     ys: new Float32Array(SPINE),
@@ -1712,7 +1713,7 @@ export function onDraw(inst, k, parts, view) {
   frontBack && drawLeg(inst, k, parts, inst.front, 1, 1, inst.frontSide < 0, true, inst.frontHands[1])
   hindBack && drawLeg(inst, k, parts, inst.hind, 1, 3, inst.hindSide < 0, true, inst.hindHands[1])
   open && drawGape(inst, k, body)
-  EcoAtlas.drawStrip(k, open ? parts[EcoAtlas.openOf(name)] : body, inst.xs, inst.ys, SPINE, inst.ups, inst.deep ? inst.girth : null, 1, 1, inst.deep ? inst.shade : null)
+  EcoAtlas.drawStrip(k, open ? parts[EcoAtlas.openOf(name)] : body, inst.xs, inst.ys, SPINE, inst.ups, inst.deep ? inst.girth : null, 1, 1, inst.deep ? inst.shade : null, 0, 0, 0, 0, undefined, inst.deep ? inst.stand : null)
   drawGills(inst, k, parts)
   inst.mouthful.left > 0 && drawMouthful(inst, k, parts, body)
   open && drawJaw(inst, k, parts[body.jaw.name])
@@ -3609,13 +3610,29 @@ function lay(inst, floor, seen, dt = 0) {
   strikeAhead(inst)
   twitchBody(inst)
   facing(inst)
+  inst.deep && standOn(inst, floor)
   bodyMiddle(inst)
   const away = inst.den >= 0 || inst.run >= 0
   away && (inst.x = inst.xs[head])
   inst.y = inst.ys[head]
 }
 //
+// Which way is up all along its body while it turns round (what its
+// picture stands on, EcoAtlas.drawStrip): off its floor's slope there, or
+// off the wall it is on. Its head and neck are not held to it (hold): the
+// head points where it looks.
+//
+function standOn(inst, floor) {
+  for (let i = 0; i < SPINE; i++) {
+    const slope = inst.pden[i] === FLOOR ? Habitat.slope(floor, inst.xs[i]) : 0
+    const len = Math.hypot(slope, 1)
+    inst.stand.x[i] = slope ? slope / len : inst.pnx[i]
+    inst.stand.y[i] = slope ? -1 / len : inst.pny[i]
+  }
+}
+//
 // A temper for a newt just made (see TEMPER_ODDS).
+//
 //
 function drawTemper() {
   let left = Math.random()

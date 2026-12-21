@@ -118,8 +118,21 @@ const STRIP_MAX = 64
 const CENTER = 'center'
 const STRIP_FOLD = 0.9
 const PIECE_FOLD = 1
+//
+// A body turning round toward the eye goes round on the ground: on the
+// screen its line runs up or down for a moment at the bend, but its back
+// stays up all the way. So (drawStrip's `stand`) a cross leans off the
+// upright as its line does only as far as the line goes on across the
+// screen there: at the bend it stands upright. Laid across the line, the
+// crosses lay on their sides there, and its back, on the inside of the
+// bend, was drawn in to nothing: a notch. The nearer piece's first
+// NEAR_LIT points are as light as it is past them: darkened as what lies
+// behind it is, its rounded end stood out as a stump put on it.
+//
+const NEAR_LIT = 5
 const CAP_STEPS = 6
 const CAP_CORE = 0.62
+const CAP_LEAST = 0.5
 const PIECE_ROWS = 6
 const SWAPS_MOST = 4
 const SWAP_EASE = 8
@@ -476,9 +489,11 @@ function tatter(k, torn, color, x, y, nx, ny, tx, ty, at, wide, out, lean, opaci
  * @param {number} [tornHead=0] - How deep its head end is
  * @param {number} [seed=0] - The bite's own (its teeth)
  * @param {Object} [tint] - A colour its picture is multiplied by (see drawPart; not with `shade`)
+ * @param {{x: Float32Array, y: Float32Array, hold: Float32Array, step: number}|null} [stand=null] - For a body turning round toward the eye, its side given point by point: which way is up at each point (a unit vector), how far its cross is held to it through the bend (0 … 1, see NEAR_LIT) and how far apart its points lie
  */
-export function drawStrip(k, part, xs, ys, count, side, girth = null, opacity = 1, uTo = 1, shade = null, uFrom = 0, tornTail = 0, tornHead = 0, seed = 0, tint = undefined) {
+export function drawStrip(k, part, xs, ys, count, side, girth = null, opacity = 1, uTo = 1, shade = null, uFrom = 0, tornTail = 0, tornHead = 0, seed = 0, tint = undefined, stand = null) {
   const own = bakedFor.get(k)
+  own.stand = stand
   own.uFrom = uFrom
   const frame = k.getSprite(SPRITE)?.data?.frames?.[0]
   if (!frame) return
@@ -582,12 +597,22 @@ function drawPieces(own, part, q, xs, ys, count, sides, girth, uTo, shade) {
   while (from < count && own.pts.length + (count + CAP_STEPS * 2) * (PIECE_ROWS + 1) <= STRIP_CORNERS) {
     let to = from
     while (to + 1 < count && sides[to + 1] === sides[from]) to++
-    drawPiece(own, part, q, sx, sy, count, girth, sides[from], uTo, shade, from, to)
+    drawPiece(own, part, q, sx, sy, count, girth, sides[from], uTo, own.stand && shade ? litNear(own, shade, from, to) : shade, from, to)
     from = to + 1
   }
 }
 //
-// The spine a strip in pieces is laid on (own.sx, sy): its own — but
+// How dark a piece is, points from..to (own.dark): as given, but for the
+// first ones of a piece another comes before (see NEAR_LIT).
+//
+function litNear(own, shade, from, to) {
+  const most = from > 0 ? shade[Math.min(to, from + NEAR_LIT)] : 1
+  for (let i = from; i <= to; i++) own.dark[i] = i < from + NEAR_LIT ? Math.min(shade[i], most) : shade[i]
+  return own.dark
+}
+//
+// The spine a strip in pieces is laid on (own.sx, sy): its own (all of
+// it where its crosses stay up: its belly is down on both sides) — but
 // about a swap where its body lies off its picture's middle by more than
 // half its thickness (a strip with its body's bands: a newt's thin tail,
 // hanging low in it), each piece's picture moved toward its back by as
@@ -602,7 +627,7 @@ function meetAtSwaps(own, part, xs, ys, count, sides, girth, uTo) {
     sx[i] = xs[i]
     sy[i] = ys[i]
   }
-  if (!part.mids) return own
+  if (!part.mids || own.stand) return own
   for (let i = 1; i < count; i++) {
     if (sides[i] === sides[i - 1]) continue
     const along = uTo * i / (count - 1)
@@ -639,12 +664,12 @@ function drawPiece(own, part, q, xs, ys, count, girth, up, uTo, shade, start, en
   const hi = end > start ? end : count - 1
   let prev = -1
   if (start > 0) {
-    const { tx, ty } = wayAt(xs, ys, start, lo, hi, own.way)
+    const { tx, ty } = wayAt(own, xs, ys, start, lo, hi, up)
     for (let n = CAP_STEPS; n >= 1; n--) prev = linkRows(own, prev, capStep(own, part, q, xs, ys, start, count, girth, up, uTo, shade, -tx, -ty, n, lo, hi))
   }
   for (let i = start; i <= end; i++) prev = linkRows(own, prev, addCross(own, part, q, xs, ys, i, count, girth, up, uTo, shade, lo, hi))
   if (end >= count - 1) return
-  const { tx, ty } = wayAt(xs, ys, end, lo, hi, own.way)
+  const { tx, ty } = wayAt(own, xs, ys, end, lo, hi, up)
   for (let n = 1; n <= CAP_STEPS; n++) prev = linkRows(own, prev, capStep(own, part, q, xs, ys, end, count, girth, up, uTo, shade, tx, ty, n, lo, hi))
 }
 //
@@ -700,14 +725,22 @@ function rowCorner(at, r) {
 }
 //
 // The way a spine runs at point i, its points lo..hi only (a unit vector,
-// written to `out`).
+// written to own.way) — square to its cross there where that stays up.
 //
-function wayAt(xs, ys, i, lo, hi, out) {
+function wayAt(own, xs, ys, i, lo, hi, up) {
+  const out = own.way
   const a = Math.max(lo, i - 1)
   const b = Math.min(hi, i + 1)
   const len = Math.hypot(xs[b] - xs[a], ys[b] - ys[a]) || 1
   out.tx = (xs[b] - xs[a]) / len
   out.ty = (ys[b] - ys[a]) / len
+  if (!own.stand) return out
+  const c = own.cross
+  c.nx = out.ty * up
+  c.ny = -out.tx * up
+  standUp(c, own.stand, xs, ys, i, a, b)
+  out.tx = -c.ny * up
+  out.ty = c.nx * up
   return out
 }
 //
@@ -719,35 +752,40 @@ function wayAt(xs, ys, i, lo, hi, out) {
 // picture's height), a side drawn in round a bend there or not — its
 // skin wrapped round it: the picture drawn there is the strip's own as
 // far back toward its tail as the corner lies out past point i (a body's
-// back, never its head again). Returns its first corner's index.
+// back, never its head again) — as far along its picture at its own size
+// (its points lie a fraction of a px apart at a bend: counted by them, the
+// whole of its tail was packed into the end), from its back to its belly
+// there. Returns its first corner's index.
 //
 function capStep(own, part, q, xs, ys, i, count, girth, up, uTo, shade, tx, ty, n, lo, hi) {
-  const c = crossOf(part, xs, ys, i, count, girth, up, own.cross, lo, hi)
+  const c = crossOf(part, xs, ys, i, count, girth, up, own.cross, lo, hi, own.stand)
   const angle = n / CAP_STEPS * Math.PI * HALF
   const along = uTo * i / (count - 1)
   const scale = part.h * (girth ? girth[i] : 1)
   const mid = part.mids ? midOf(part, along) : HALF
-  const body = part.mids ? (mid - backOf(part, along)) * scale : c.full * CAP_CORE
+  const body = Math.max(CAP_LEAST, part.mids ? (mid - backOf(part, along)) * scale : c.full * CAP_CORE)
   const out = Math.sin(angle) * body
   const across = Math.cos(angle) * body
   const drop = (mid - HALF) * scale
   const quad = part.quad
+  const wrap = Math.max(0, i - out * (count - 1) / (part.w * uTo))
+  const skin = uTo * wrap / (count - 1)
+  const skinMid = part.mids ? midOf(part, skin) : HALF
+  const skinHalf = (part.mids ? skinMid - backOf(part, skin) : body / scale) * quad.h * q.h
   c.x = xs[i] + tx * out - c.nx * drop
   c.y = ys[i] + ty * out - c.ny * drop
   c.top = across
   c.bottom = across
-  c.upFull = mid * scale
-  c.downFull = (1 - mid) * scale
-  c.vTop = q.y + quad.y * q.h
-  c.vBot = q.y + (quad.y + quad.h) * q.h
-  c.vMid = c.vTop + (c.vBot - c.vTop) * mid
+  c.upFull = body
+  c.downFull = body
+  c.vMid = q.y + (quad.y + quad.h * skinMid) * q.h
+  c.vTop = c.vMid - skinHalf
+  c.vBot = c.vMid + skinHalf
   const at = own.pts.length
-  const near = i > lo ? i - 1 : Math.min(hi, i + 1)
-  const step = Math.hypot(xs[near] - xs[i], ys[near] - ys[i]) || 1
-  const wrap = Math.max(0, i - out / step)
-  const u = q.x + (quad.x + quad.w * uTo * wrap / (count - 1)) * q.w
+  const u = q.x + (quad.x + quad.w * skin) * q.w
+  const high = skinHalf * Math.cos(angle)
   own.pts.push(own.pool[at].set(c.x + c.nx * across, c.y + c.ny * across), own.pool[at + 1].set(c.x - c.nx * across, c.y - c.ny * across))
-  own.uv.push(own.uvPool[at].set(u, c.vMid - (c.vMid - c.vTop) * across / c.upFull), own.uvPool[at + 1].set(u, c.vMid + (c.vBot - c.vMid) * across / c.downFull))
+  own.uv.push(own.uvPool[at].set(u, c.vMid - high), own.uvPool[at + 1].set(u, c.vMid + high))
   shade && own.colors.push(lit(own.colorPool[at], shade[i]), lit(own.colorPool[at + 1], shade[i]))
   return at
 }
@@ -774,7 +812,7 @@ function startSide(xs, count) {
 // bend's radius. Returns the first corner's index.
 //
 function addCross(own, part, q, xs, ys, i, count, girth, up, uTo, shade, lo = 0, hi = count - 1) {
-  const { nx, ny, top, bottom } = crossOf(part, xs, ys, i, count, girth, up, own.cross, lo, hi)
+  const { nx, ny, top, bottom } = crossOf(part, xs, ys, i, count, girth, up, own.cross, lo, hi, own.stand)
   const at = own.pts.length
   const quad = part.quad
   own.cross.vTop = q.y + quad.y * q.h
@@ -796,9 +834,10 @@ function addCross(own, part, q, xs, ys, i, count, girth, up, uTo, shade, lo = 0,
 // there, right to the bend's middle: PIECE_FOLD). A piece's end at a
 // swap is drawn in as the point next to it is (drawn out to its full
 // width beside its drawn-in neighbour it would fold back over it); the
-// strip's own ends are not. Written to `out`.
+// strip's own ends are not; nor is one held upright (`stand`), as far as
+// it is held: they do not close in on each other. Written to `out`.
 //
-function crossOf(part, xs, ys, i, count, girth, up, out, lo = 0, hi = count - 1) {
+function crossOf(part, xs, ys, i, count, girth, up, out, lo = 0, hi = count - 1, stand = null) {
   const a = Math.max(lo, i - 1)
   const b = Math.min(hi, i + 1)
   const tx = xs[b] - xs[a]
@@ -814,6 +853,7 @@ function crossOf(part, xs, ys, i, count, girth, up, out, lo = 0, hi = count - 1)
   out.bottom = half
   out.upFull = half
   out.downFull = half
+  stand && standUp(out, stand, xs, ys, i, a, b)
   const j = i === lo && lo > 0 ? i + 1 : (i === hi && hi < count - 1 ? i - 1 : i)
   if (j - 1 < lo || j + 1 > hi) return out
   const ax = xs[j] - xs[j - 1]
@@ -824,8 +864,25 @@ function crossOf(part, xs, ys, i, count, girth, up, out, lo = 0, hi = count - 1)
   const radius = (Math.hypot(ax, ay) + Math.hypot(bx, by)) * HALF / Math.max(Math.abs(turn), 1e-4)
   const topInside = (turn > 0 ? 1 : -1) * (-ty * out.nx + tx * out.ny) > 0
   const most = radius * out.fold
-  topInside ? (out.top = Math.min(out.top, most)) : (out.bottom = Math.min(out.bottom, most))
+  const drawnIn = Math.max(0, half - most) * (stand ? 1 - stand.hold[i] : 1)
+  topInside ? (out.top = half - drawnIn) : (out.bottom = half - drawnIn)
   return out
+}
+//
+// A cross's way up (nx, ny) turned to the upright at point i, the more the
+// less its line goes on across there (from point a to b); its sides not
+// drawn in as far as it is held so (see NEAR_LIT).
+//
+function standUp(cross, stand, xs, ys, i, a, b) {
+  const ux = stand.x[i]
+  const uy = stand.y[i]
+  const on = Math.abs((ys[b] - ys[a]) * ux - (xs[b] - xs[a]) * uy)
+  const held = stand.hold[i] * (1 - Math.min(1, on / (stand.step * Math.max(1, b - a))))
+  const lean = Math.atan2(ux * cross.ny - uy * cross.nx, ux * cross.nx + uy * cross.ny) * (1 - held)
+  const c = Math.cos(lean)
+  const s = Math.sin(lean)
+  cross.nx = ux * c - uy * s
+  cross.ny = ux * s + uy * c
 }
 //
 // A strip corner's colour: its picture as it is, darkened by `dark`.
@@ -856,7 +913,7 @@ function rooted(prefix, size, count, root) {
 function loadOn(k, baked, newtsOnly) {
   k.loadSprite(SPRITE, baked.canvas, { singular: true, filter: 'linear' })
   const parts = Object.fromEntries(Object.entries(baked.parts).map(([name, part]) => [name, { ...part, anchor: k.vec2(part.ax, part.ay), anchorMirrored: k.vec2(-part.ax, part.ay) }]))
-  bakedFor.set(k, { newtsOnly, parts, v: k.vec2(0, 0), far: getRGB(k, COLORS.farLeg), torn: { flesh: getRGB(k, COLORS.louseFlesh), rim: getRGB(k, COLORS.louseTorn), p: [k.vec2(0, 0), k.vec2(0, 0), k.vec2(0, 0)] }, pts: [], uv: [], idx: [], colors: [], uFrom: 0, cross: { x: 0, y: 0, nx: 0, ny: 0, full: 0, top: 0, bottom: 0, upFull: 0, downFull: 0, vTop: 0, vBot: 0, vMid: 0, fold: STRIP_FOLD }, way: { tx: 1, ty: 0 }, sx: new Float32Array(STRIP_MAX), sy: new Float32Array(STRIP_MAX), pool: Array.from({ length: STRIP_CORNERS }, () => k.vec2(0, 0)), uvPool: Array.from({ length: STRIP_CORNERS }, () => k.vec2(0, 0)), colorPool: Array.from({ length: STRIP_CORNERS }, () => k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX)) })
+  bakedFor.set(k, { newtsOnly, parts, v: k.vec2(0, 0), far: getRGB(k, COLORS.farLeg), torn: { flesh: getRGB(k, COLORS.louseFlesh), rim: getRGB(k, COLORS.louseTorn), p: [k.vec2(0, 0), k.vec2(0, 0), k.vec2(0, 0)] }, pts: [], uv: [], idx: [], colors: [], uFrom: 0, stand: null, cross: { x: 0, y: 0, nx: 0, ny: 0, full: 0, top: 0, bottom: 0, upFull: 0, downFull: 0, vTop: 0, vBot: 0, vMid: 0, fold: STRIP_FOLD }, way: { tx: 1, ty: 0 }, sx: new Float32Array(STRIP_MAX), sy: new Float32Array(STRIP_MAX), dark: new Float32Array(STRIP_MAX), pool: Array.from({ length: STRIP_CORNERS }, () => k.vec2(0, 0)), uvPool: Array.from({ length: STRIP_CORNERS }, () => k.vec2(0, 0)), colorPool: Array.from({ length: STRIP_CORNERS }, () => k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX)) })
   return parts
 }
 //

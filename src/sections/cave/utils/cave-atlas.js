@@ -1345,6 +1345,13 @@ const copies = new Map()
 //
 const EXPANDED_MOST = 4
 const expanded = []
+//
+// A piece's foot (footOf) is the last (first, hanging) FOOT_ROWS of its
+// height; a pixel counts as part of it from FOOT_ALPHA alpha.
+//
+const FOOT_ROWS = 0.06
+const FOOT_ALPHA = 128
+const feet = new Map()
 const pieces = new Map()
 const scaledPieces = new Map()
 const shadedPieces = new Map()
@@ -1592,8 +1599,25 @@ export function piece(name) {
   sheet.isolate && isolate(image.data, w, h, sheet.isolate)
   ctx.putImageData(image, 0, 0)
   const out = sheet.seams ? cropped(canvas, image.data) : canvas
+  sheet.seams || measureFeet(name, image)
   pieces.set(name, out)
   return out
+}
+
+/**
+ * A piece's foot: the middle and width of its last (`up`) or first rows
+ * (shares of its width) and the share of its height down to that end;
+ * measured as the piece is cut, or read off it once.
+ * @param {string} name - PIECES key
+ * @param {boolean} up - It stands on its foot (false: it hangs from it)
+ * @returns {{at: number, w: number, cx: number}}
+ */
+export function footOf(name, up) {
+  if (!feet.has(name)) {
+    const src = piece(name)
+    feet.has(name) || measureFeet(name, src.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, src.width, src.height))
+  }
+  return up ? feet.get(name).up : feet.get(name).hung
 }
 
 /**
@@ -1896,6 +1920,37 @@ function imageData(img) {
   const data = ctx.getImageData(0, 0, img.width, img.height).data
   freeCanvas(canvas)
   return data
+}
+//
+// Both of a piece's feet (see footOf), from its pixels.
+//
+function measureFeet(name, image) {
+  feet.set(name, { up: footIn(image, true), hung: footIn(image, false) })
+}
+function footIn({ data, width: w, height: h }, up) {
+  const rows = Math.max(1, Math.round(h * FOOT_ROWS))
+  let x1 = w
+  let x2 = 0
+  for (let i = 0; i < rows; i++) {
+    const span = solidSpan(data, w, up ? h - 1 - i : i)
+    if (!span) continue
+    x1 = Math.min(x1, span.x1)
+    x2 = Math.max(x2, span.x2)
+  }
+  const at = up ? 1 : 0
+  return x2 >= x1 ? { at, w: (x2 - x1 + 1) / w, cx: (x1 + x2 + 1) * HALF_SHARE / w } : { at, w: 1, cx: HALF_SHARE }
+}
+//
+// The first and the last solid pixel of a row (null: none in it).
+//
+function solidSpan(data, w, y) {
+  const row = y * w * RGBA + RGBA - 1
+  let x1 = 0
+  while (x1 < w && data[row + x1 * RGBA] < FOOT_ALPHA) x1++
+  if (x1 === w) return null
+  let x2 = w - 1
+  while (data[row + x2 * RGBA] < FOOT_ALPHA) x2--
+  return { x1, x2 }
 }
 //
 // A rect of a sheet's pixels: read straight off the sheet where it is a

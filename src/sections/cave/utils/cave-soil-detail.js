@@ -127,7 +127,6 @@ const RIM_ALPHA = 0.36
 const OPEN_FADE = 14
 const UNDER_H = 16
 const UNDER_ALPHA = 0.32
-const SOLID_ALPHA = 128
 const BYTE_MAX = 255
 const RGBA = 4
 const ALPHA_AT = 3
@@ -147,11 +146,12 @@ const HASH_SPAN = 4294967296
  * soil's world Y down each column, NaN where none).
  * @param {{canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, x: number, y: number, surface: Float32Array}} layer - The platform's layer
  * @param {Object} p - PLATFORMS entry
+ * @param {Int32Array} lasts - The layer's row of the last solid pixel down each column (-1: none)
  */
-export function paint(layer, p) {
+export function paint(layer, p, lasts) {
   const rng = createSeededRandom(SEED + p.seed)
   const { ctx, canvas } = layer
-  const under = lowestSoil(layer)
+  const under = lowestSoil(layer, lasts)
   const open = openTops(layer)
   ctx.save()
   ctx.globalCompositeOperation = 'source-atop'
@@ -453,16 +453,9 @@ function paintUnderShade(ctx, layer, under, w, fade) {
 // The lowest solid px of every column (world Y, NaN where a column holds
 // no soil or its soil runs on to the layer's bottom: a ground, no ledge).
 //
-function lowestSoil(layer) {
-  const { width: w, height: h } = layer.canvas
-  const data = layer.ctx.getImageData(0, 0, w, h).data
-  const out = new Float32Array(w).fill(NaN)
-  for (let x = 0; x < w; x++) {
-    let y = h - 1
-    while (y >= 0 && data[(y * w + x) * RGBA + ALPHA_AT] < SOLID_ALPHA) y--
-    y >= 0 && y < h - UNDER_H && (out[x] = layer.y + y + 1)
-  }
-  return out
+function lowestSoil(layer, lasts) {
+  const last = layer.canvas.height - UNDER_H
+  return Float32Array.from(lasts, y => (y >= 0 && y < last ? layer.y + y + 1 : NaN))
 }
 function disc(ctx, x, y, r, color) {
   ctx.fillStyle = color

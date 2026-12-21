@@ -5,6 +5,7 @@ import * as Earth from './cave-earth.js'
 import * as SoilDetail from './cave-soil-detail.js'
 import * as Strata from './cave-strata.js'
 import * as Layout from './cave-layout.js'
+import * as LayerScan from './cave-layer-scan.js'
 //
 // The cave's platforms, assembled from the soil kit (cave-earth.js):
 //
@@ -304,10 +305,11 @@ export function layerOf(p) {
   const float = p.kind === Layout.PLATFORM_KIND.FLOAT
   const layer = float ? floatLayer(p) : Earth.soilLayer(bodyOf(p), p.seed, FRONT_KEY + p.id)
   p.topClip && clipTop(layer, p.topClip, p)
-  layer.surface = scanSurface(layer)
+  const { tops, lasts } = LayerScan.columns(layer)
+  layer.surface = tops
   surfaces.set(p.id, { x0: layer.x, tops: layer.surface })
   float && floatSolids.set(p.id, solidOf(layer))
-  float || SoilDetail.paint(layer, p)
+  float || SoilDetail.paint(layer, p, lasts)
   //
   // Built again after releaseLayers(): its stones are laid anew, not twice.
   //
@@ -938,23 +940,6 @@ function nextStone(rng, names, bag) {
 function layerSurfaceAt(layer, p, x) {
   const y = layer.surface[Math.round(x - layer.x)]
   return y === undefined || Number.isNaN(y) ? baseAt(p, x) : y
-}
-//
-// The layer's surface: the first solid pixel down each column (one read
-// of a canvas made for reading back), NaN where a column is empty.
-//
-function scanSurface(layer) {
-  const { width: w, height: h } = layer.canvas
-  const data = layer.ctx.getImageData(0, 0, w, h).data
-  const tops = new Float32Array(w).fill(NaN)
-  for (let x = 0; x < w; x++) {
-    for (let y = 0; y < h; y++) {
-      if (data[(y * w + x) * RGBA + ALPHA_OFFSET] < SOLID_ALPHA) continue
-      tops[x] = layer.y + y
-      break
-    }
-  }
-  return tops
 }
 //
 // A layer's solid pixels (one read of a canvas made for reading back):

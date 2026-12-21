@@ -3,7 +3,10 @@ import { soilTintedPicture } from '../../forest/utils/forest-underground.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { fbm2, noise1 } from '../../../utils/value-noise.js'
 import { standsInFront } from '../../../utils/root-front.js'
+import * as BakeCache from '../../../utils/bake-cache.js'
 import * as Atlas from './cave-atlas.js'
+import * as Islands from './cave-islands.js'
+import * as Outline from './cave-outline.js'
 import * as Strata from './cave-strata.js'
 //
 // Canvas2D assembly of the cave's soil (the platforms, the walls, the
@@ -50,6 +53,7 @@ export const TOP_INSET = 22
 //
 const STONE_INSET = 1.1
 const BURY_PAD = 6
+const SCRATCH = 1024
 const WAVE_STEP = 2
 const SOFT_ALPHA = 0.5
 const PACKED_FLAT = 0.6
@@ -233,6 +237,7 @@ const HAZE_REMAP = Uint8ClampedArray.from({ length: BYTE_MAX + 1 }, (_, alpha) =
 const ISLAND_ALPHA = 128
 const ISLAND_MIN = 400
 const RGBA = 4
+const ALPHA_OFFSET = 3
 const layers = new Map()
 const fronts = new Map()
 const baselines = new Map()
@@ -322,11 +327,14 @@ export function hideBehind(ctx, ox, oy, box) {
 }
 
 /**
- * Lets go of every soil mass's layer (bake inputs: once the scene's
- * pictures are baked nothing reads them); a later bake builds them again.
+ * Lets go of every soil mass's layer and of the scratch canvas the stones
+ * were made ready on (bake inputs: once the scene's pictures are baked
+ * nothing reads them); a later bake builds them again.
  */
 export function releaseLayers() {
   layers.clear()
+  scratch && BakeCache.freeCanvas(scratch.canvas)
+  scratch = null
 }
 
 /**
@@ -491,34 +499,77 @@ function paintCore(ctx, rng, core, bare, front) {
     ctx.restore()
     return
   }
-  const inside = (sx, sy, r) => fitsInside(core, sx, sy, r * STONE_INSET)
-  paintPatches(ctx, rng, box, core)
+  const outline = Outline.create(core)
+  const inside = (sx, sy, r) => Outline.holdsDisc(outline, sx, sy, r * STONE_INSET)
+  paintPatches(ctx, rng, box, outline)
   const stones = Strata.placeStones(box, inside, soilRocks(), Math.floor(rng() * SEED_RANGE), soilTile().width)
-  paintElements(ctx, rng, box, core, front)
-  stones.forEach(stone => buryStone(ctx, stone))
+  paintElements(ctx, rng, box, outline, front)
+  buryStones(ctx, stones)
   front && stones.forEach(stone => standsInFront(stone.x, stone.y) && front.push(frontStone(stone)))
   paintSoilVariation(ctx, rng, box)
   ctx.restore()
 }
 //
-// A stone buried in the soil: packed soil and a narrow shade round a big
-// one; the stone (coloured toward the soil or the cool shade) with the
-// soil itself over its lower part — its line wavering, soft for a few px
-// over it — and a soft shade up the stone from the line; drawn on the
-// scratch canvas, then into the core.
+// The stones buried in the soil, in their order: packed soil and a narrow
+// shade round a big one, then the stone as made ready on the scratch
+// canvas (readyStone). They are made ready a scratch full at a time and
+// laid into the core together: a scratch changed between two stones makes
+// the browser copy it for each of thousands of them.
 //
-function buryStone(ctx, stone) {
-  const w = Atlas.widthAt(stone.name, stone.h)
-  const size = Math.ceil(Math.hypot(w, stone.h)) + BURY_PAD * 2
-  const sx = Math.floor(stone.x - size * HALF)
-  const sy = Math.floor(stone.y - size * HALF)
-  const line = stone.y + stone.h * HALF - stone.h * stone.burial
-  stone.size <= BURY_BIG && paintPacked(ctx, stone, w, line)
-  const s = scratchOf(size)
+function buryStones(ctx, stones) {
+  const s = scratchOf()
+  let from = 0
+  while (from < stones.length) {
+    const cells = shelve(stones, from)
+    s.ctx.clearRect(0, 0, SCRATCH, SCRATCH)
+    cells.forEach(cell => readyStone(s, cell))
+    cells.forEach(cell => {
+      cell.stone.size <= BURY_BIG && paintPacked(ctx, cell.stone, cell.w, cell.line)
+      ctx.drawImage(s.canvas, cell.ax, cell.ay, cell.size, cell.size, cell.sx, cell.sy, cell.size, cell.size)
+    })
+    from += cells.length
+  }
+}
+//
+// The stones from `from` on that fit the scratch canvas together, each
+// given a square cell of it (its top-left ax / ay; sx / sy: in the world):
+// laid along shelves, the big ones first (as the stones come).
+//
+function shelve(stones, from) {
+  const cells = []
+  let x = 0
+  let y = 0
+  let high = 0
+  for (let i = from; i < stones.length; i++) {
+    const stone = stones[i]
+    const w = Atlas.widthAt(stone.name, stone.h)
+    const size = Math.ceil(Math.hypot(w, stone.h)) + BURY_PAD * 2
+    if (x + size > SCRATCH) {
+      x = 0
+      y += high
+      high = 0
+    }
+    if (y + size > SCRATCH) break
+    cells.push({ stone, w, size, ax: x, ay: y, sx: Math.floor(stone.x - size * HALF), sy: Math.floor(stone.y - size * HALF), line: stone.y + stone.h * HALF - stone.h * stone.burial })
+    x += size
+    high = Math.max(high, size)
+  }
+  return cells
+}
+//
+// A stone made ready in its cell of the scratch canvas: coloured toward
+// the soil or the cool shade, with the soil itself over its lower part —
+// its line wavering, soft for a few px over it — and a soft shade up the
+// stone from the line.
+//
+function readyStone(s, cell) {
+  const { stone, size, sx, sy, line } = cell
   const sc = s.ctx
-  sc.clearRect(0, 0, size, size)
   sc.save()
-  sc.translate(-sx, -sy)
+  sc.beginPath()
+  sc.rect(cell.ax, cell.ay, size, size)
+  sc.clip()
+  sc.translate(cell.ax - sx, cell.ay - sy)
   Atlas.drawPiece(sc, stone.name, stone.x, stone.y + stone.h * HALF, stone.h, { flip: stone.flip, angle: stone.angle })
   sc.globalCompositeOperation = 'source-atop'
   sc.globalAlpha = stone.tintAmount
@@ -536,7 +587,6 @@ function buryStone(ctx, stone) {
   sc.globalAlpha = 1
   fillUnder(sc, stone, sx, size, line)
   sc.restore()
-  ctx.drawImage(s.canvas, 0, 0, size, size, sx, sy, size, size)
 }
 //
 // Packed soil round a big stone (a soft darker patch) and a narrow shade
@@ -574,14 +624,14 @@ function fillUnder(sc, stone, sx, size, line) {
   sc.fill()
 }
 //
-// The scratch canvas a stone is buried on (grown to the biggest asked
-// for, once per page), with the soil block as a fill in world space.
+// The scratch canvas the stones are made ready on (once per page), with
+// the soil block as a fill in world space.
 //
-function scratchOf(size) {
-  if (scratch && scratch.canvas.width >= size) return scratch
+function scratchOf() {
+  if (scratch) return scratch
   const canvas = document.createElement('canvas')
-  canvas.width = size
-  canvas.height = size
+  canvas.width = SCRATCH
+  canvas.height = SCRATCH
   const ctx = canvas.getContext('2d')
   scratch = { canvas, ctx, soil: ctx.createPattern(soilTile(), 'repeat') }
   return scratch
@@ -713,7 +763,7 @@ function soilTile() {
 //
 // Loose soil patches here and there in the core.
 //
-function paintPatches(ctx, rng, box, core) {
+function paintPatches(ctx, rng, box, outline) {
   const tries = Math.round(box.w * box.h / AREA_UNIT * PATCH_DENSITY)
   for (let i = 0; i < tries; i++) {
     const name = Atlas.JOINT_LOOSE[Math.floor(rng() * Atlas.JOINT_LOOSE.length)]
@@ -721,14 +771,14 @@ function paintPatches(ctx, rng, box, core) {
     const h = w / Atlas.widthAt(name, 1)
     const x = box.x1 + rng() * box.w
     const y = box.y1 + rng() * box.h
-    fitsInside(core, x, y, h / 2) && Atlas.drawPiece(ctx, name, x, y + h / 2, h, { flip: rng() < 0.5, alpha: PATCH_ALPHA })
+    Outline.holdsDisc(outline, x, y, h / 2) && Atlas.drawPiece(ctx, name, x, y + h / 2, h, { flip: rng() < 0.5, alpha: PATCH_ALPHA })
   }
 }
 //
 // The forest's buried elements lying in the soil (a few), kept apart,
 // each tinted with the soil.
 //
-function paintElements(ctx, rng, box, poly, front) {
+function paintElements(ctx, rng, box, outline, front) {
   const pictures = Atlas.elements()
   if (!pictures.length) return
   const soil = Atlas.soilColor()
@@ -739,7 +789,7 @@ function paintElements(ctx, rng, box, poly, front) {
     const k = Math.min(1, (ELEMENT_MIN + rng() * ELEMENT_RANGE) / Math.max(picture.width, picture.height))
     const e = { w: picture.width * k, h: picture.height * k, x: box.x1 + rng() * box.w, y: box.y1 + rng() * box.h }
     const r = Math.max(e.w, e.h) / 2
-    if (!fitsInside(poly, e.x, e.y, r) || placed.some(o => Math.hypot(o.x - e.x, o.y - e.y) < (o.r + r) * ELEMENT_CLOSEST)) continue
+    if (!Outline.holdsDisc(outline, e.x, e.y, r) || placed.some(o => Math.hypot(o.x - e.x, o.y - e.y) < (o.r + r) * ELEMENT_CLOSEST)) continue
     placed.push({ x: e.x, y: e.y, r })
     const laid = { picture, e, angle: (rng() * 2 - 1) * ELEMENT_TURN, flip: rng() < HALF }
     const tinted = soilTintedPicture(picture, e.w, e.h, soil)
@@ -1158,52 +1208,8 @@ function hardenEdges(ctx, w, h) {
   const image = ctx.getImageData(0, 0, w, h)
   const data = image.data
   for (let i = 3; i < data.length; i += RGBA) data[i] = HAZE_REMAP[data[i]]
-  clearSpecks(data, w, h)
+  Islands.clear(data, w, h, { solid: ISLAND_ALPHA, most: ISLAND_MIN - 1, stride: RGBA, offset: ALPHA_OFFSET })
   ctx.putImageData(image, 0, 0)
-}
-//
-// Every solid island smaller than ISLAND_MIN px cleared (4-connected).
-//
-function clearSpecks(data, w, h) {
-  const seen = new Uint8Array(w * h)
-  const island = new Int32Array(w * h)
-  for (let start = 0; start < w * h; start++) {
-    if (seen[start] || data[start * RGBA + 3] < ISLAND_ALPHA) continue
-    const size = floodIsland(data, seen, island, start, w, h)
-    if (size >= ISLAND_MIN) continue
-    for (let i = 0; i < size; i++) data[island[i] * RGBA + 3] = 0
-  }
-}
-//
-// The solid island round `start` (4-connected): marked seen, its pixels
-// left at the start of `island` (which is its own queue: a layer's body
-// is millions of px, a plain array of them took most of the time); how
-// many.
-//
-function floodIsland(data, seen, island, start, w, h) {
-  let size = 0
-  let head = 0
-  island[size++] = start
-  seen[start] = 1
-  while (head < size) {
-    const p = island[head++]
-    const x = p % w
-    size = joinIsland(data, seen, island, size, x + 1 < w ? p + 1 : -1)
-    size = joinIsland(data, seen, island, size, x > 0 ? p - 1 : -1)
-    size = joinIsland(data, seen, island, size, p + w < w * h ? p + w : -1)
-    size = joinIsland(data, seen, island, size, p - w)
-  }
-  return size
-}
-//
-// Takes pixel q (-1 and less: none there) into the island if it is solid
-// and not yet seen; the island's size after.
-//
-function joinIsland(data, seen, island, size, q) {
-  if (q < 0 || seen[q] || data[q * RGBA + 3] < ISLAND_ALPHA) return size
-  seen[q] = 1
-  island[size] = q
-  return size + 1
 }
 //
 // The body faded out across a rect: gone at its x1, whole at its x2.
@@ -1242,13 +1248,6 @@ function tracePoly(ctx, poly) {
 function hexAlpha(hex, alpha) {
   return hex + Math.round(alpha * BYTE_MAX).toString(HEX_RADIX).padStart(2, '0')
 }
-//
-// Whether a disc of radius r round (x, y) lies inside the outline (its
-// centre and four points round it).
-//
-function fitsInside(poly, x, y, r) {
-  return insidePoly(poly, x, y) && insidePoly(poly, x - r, y) && insidePoly(poly, x + r, y) && insidePoly(poly, x, y - r) && insidePoly(poly, x, y + r)
-}
 function crowds(grid, stone, closest) {
   const cx = Math.floor(stone.x / GRID_CELL)
   const cy = Math.floor(stone.y / GRID_CELL)
@@ -1282,16 +1281,4 @@ function paintShade(ctx, x, y, w, h) {
   ctx.fillStyle = g
   ctx.fillRect(x, y, w, h)
   ctx.restore()
-}
-//
-// Even-odd point test against an outline.
-//
-function insidePoly(poly, x, y) {
-  let inside = false
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const a = poly[i]
-    const b = poly[j]
-    a.y > y !== b.y > y && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x && (inside = !inside)
-  }
-  return inside
 }

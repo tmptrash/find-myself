@@ -6,6 +6,7 @@ import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from './cave-atlas.js'
 import * as Earth from './cave-earth.js'
+import * as Islands from './cave-islands.js'
 import * as Layout from './cave-layout.js'
 import * as Surface from './cave-surface.js'
 import { lookOf } from './cave-view.js'
@@ -421,38 +422,8 @@ function solidMask(w, h) {
 //
 function withoutIslands(solid, w, h) {
   const big = Uint8Array.from(solid)
-  const seen = new Uint8Array(w * h)
-  const stack = new Int32Array(w * h)
-  const most = ISLAND_MAX / (BAKE_DOWN * BAKE_DOWN)
-  for (let start = 0; start < solid.length; start++) {
-    if (!solid[start] || seen[start]) continue
-    const lump = floodLump(solid, seen, stack, start, w, h)
-    if (lump > most) continue
-    for (let i = 0; i < lump; i++) big[stack[i]] = 0
-  }
+  Islands.clear(big, w, h, { solid: 1, most: ISLAND_MAX / (BAKE_DOWN * BAKE_DOWN) })
   return big
-}
-//
-// The 4-connected lump of soil from `start`: marked seen, its pixels left
-// at the start of `stack`; how many.
-//
-function floodLump(solid, seen, stack, start, w, h) {
-  let size = 0
-  let head = 0
-  stack[size++] = start
-  seen[start] = 1
-  while (head < size) {
-    const i = stack[head++]
-    const x = i % w
-    const near = [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i >= w ? i - w : -1, i < w * (h - 1) ? i + w : -1]
-    for (let n = 0; n < near.length; n++) {
-      const j = near[n]
-      if (j < 0 || !solid[j] || seen[j]) continue
-      seen[j] = 1
-      stack[size++] = j
-    }
-  }
-  return size
 }
 //
 // How far (painted px) each pixel lies from the nearest one whose mask is

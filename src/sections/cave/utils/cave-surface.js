@@ -2,6 +2,7 @@ import * as BakeCache from '../../../utils/bake-cache.js'
 import * as Layout from './cave-layout.js'
 import * as Platform from './cave-platform.js'
 import * as Ground from './cave-ground.js'
+import * as LayerScan from './cave-layer-scan.js'
 import * as Scene from './cave-scene.js'
 //
 // Every side of the platforms — and the room's side walls and its ceiling
@@ -31,9 +32,6 @@ import * as Scene from './cave-scene.js'
 // runs (climbRunsOf: it climbs round every floating ledge, the smallest
 // too) one shorter than CLIMB_MIN_RUN px.
 //
-const SOLID_ALPHA = 128
-const RGBA = 4
-const ALPHA_OFFSET = 3
 const PAD = 64
 const CELL = 2
 const SMOOTH = 7
@@ -103,6 +101,7 @@ const CORNER_TL = 8
 const CORNER_TR = 4
 const CORNER_BR = 2
 const CORNER_BL = 1
+const CORNER_ALL = 15
 const HALF = 0.5
 //
 // The level's mask is kept between visits (MASK_BAKE, bake-cache.js: a bit
@@ -112,6 +111,7 @@ const HALF = 0.5
 const MASK_BAKE = 'mask'
 const BITS = 8
 const BIT_SHIFT = 3
+const FULL_BYTE = 255
 let mask = null
 let maskFromStore = false
 
@@ -337,22 +337,32 @@ function packBits(data) {
 }
 function unpackBits(bits, n) {
   const data = new Uint8Array(n)
-  for (let i = 0; i < n; i++) data[i] = (bits[i >> BIT_SHIFT] >> (i & (BITS - 1))) & 1
+  for (let i = 0; i < bits.length; i++) {
+    const byte = bits[i]
+    //
+    // Most bytes are all air or all soil
+    //
+    if (byte === 0) continue
+    if (byte === FULL_BYTE) {
+      data.fill(1, i << BIT_SHIFT, (i + 1) << BIT_SHIFT)
+      continue
+    }
+    for (let b = 0; b < BITS; b++) data[(i << BIT_SHIFT) + b] = (byte >> b) & 1
+  }
   return data
 }
 //
 // Marks a layer's solid pixels in the mask.
 //
 function stampLayer(data, w, h, layer) {
-  const { width: lw, height: lh } = layer.canvas
-  const pixels = layer.ctx.getImageData(0, 0, lw, lh).data
+  const { from, to, row } = LayerScan.create(layer).runs
   const ox = Math.round(layer.x) + PAD
   const oy = Math.round(layer.y) + PAD
-  const x1 = Math.max(0, -ox)
-  const x2 = Math.min(lw, w - ox)
-  for (let y = Math.max(0, -oy); y < Math.min(lh, h - oy); y++) {
-    const row = (oy + y) * w + ox
-    for (let x = x1, at = (y * lw + x1) * RGBA + ALPHA_OFFSET; x < x2; x++, at += RGBA) pixels[at] >= SOLID_ALPHA && (data[row + x] = 1)
+  for (let i = 0; i < row.length; i++) {
+    const y = oy + row[i]
+    const x1 = Math.max(0, ox + from[i])
+    const x2 = Math.min(w, ox + to[i])
+    y >= 0 && y < h && x2 > x1 && data.fill(1, y * w + x1, y * w + x2)
   }
 }
 //
@@ -405,6 +415,7 @@ function outlineLoops(m, minRun) {
     for (let i = 0; i < gw - 1; i++) {
       const cell = j * gw + i
       const kind = (grid[cell] ? CORNER_TL : 0) | (grid[cell + 1] ? CORNER_TR : 0) | (grid[cell + gw + 1] ? CORNER_BR : 0) | (grid[cell + gw] ? CORNER_BL : 0)
+      if (kind === 0 || kind === CORNER_ALL) continue
       CASES[kind].forEach(([a, b]) => link(links, edgeKey(gw, i, j, a), edgeKey(gw, i, j, b)))
     }
   }

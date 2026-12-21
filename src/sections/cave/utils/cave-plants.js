@@ -61,14 +61,12 @@ const GARDEN_MOUTH_CLEAR = 6
 // foot's half width, if wider) either side of the foot; a plant leans at
 // most TILT_MAX rad off its upright; it is cut CLIP_DROP px past the edge;
 // the edge may fall away under its foot by at most DIP_SHARE of its
-// height. A foot is the art's last (first, hanging) FOOT_ROWS of its
 // height; a pixel counts as part of a piece from BASE_ALPHA alpha.
 //
 const SLOPE_SPAN = 14
 const TILT_MAX = 0.5
 const CLIP_DROP = 1
 const DIP_SHARE = 0.3
-const FOOT_ROWS = 0.06
 const BASE_ALPHA = 128
 //
 // Mushrooms stand on stems of their own (STEMMED prefixes): every stem's
@@ -348,7 +346,6 @@ let plants = null
 let plantsFromStore = false
 let burrowMouths = null
 let vineTip = null
-const feet = new Map()
 const stems = new Map()
 const bags = new Map()
 
@@ -800,7 +797,7 @@ function hanging(name, x, h, flip, ceilingAt, sink, lean = 0) {
 //
 function turned(name, x, h, flip, ceilingAt, sink) {
   const w = Atlas.widthAt(name, h)
-  const foot = footOf(name, true)
+  const foot = Atlas.footOf(name, true)
   const half = foot.w * w * HALF
   const span = Math.max(SLOPE_SPAN, half)
   const slope = (ceilingAt(x + span) - ceilingAt(x - span)) / (2 * span)
@@ -834,7 +831,7 @@ function turned(name, x, h, flip, ceilingAt, sink) {
 //
 function rooted(name, x, h, flip, edge) {
   const w = Atlas.widthAt(name, h)
-  const foot = footOf(name, edge.up)
+  const foot = Atlas.footOf(name, edge.up)
   const span = Math.max(SLOPE_SPAN, foot.w * w * HALF)
   const slope = (edge.lineAt(x + span) - edge.lineAt(x - span)) / (2 * span)
   const angle = Math.max(-TILT_MAX, Math.min(TILT_MAX, Math.atan(slope))) + (edge.lean ?? 0)
@@ -913,35 +910,6 @@ function turnedBox(px, py, w, h, pivot, angle) {
     }
   }
   return { x1: Math.min(...xs), y1: Math.min(...ys), x2: Math.max(...xs), y2: Math.max(...ys) }
-}
-//
-// A piece's foot: the middle and width of its last (`up`) or first rows
-// (shares of its width) and the share of its height down to that end;
-// read once.
-//
-function footOf(name, up) {
-  const key = `${name}:${up}`
-  if (feet.has(key)) return feet.get(key)
-  const src = Atlas.piece(name)
-  const data = src.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, src.width, src.height).data
-  const rows = Math.max(1, Math.round(src.height * FOOT_ROWS))
-  let end = up ? src.height - 1 : 0
-  while (end > 0 && end < src.height - 1 && !rowHas(data, src.width, end)) end += up ? -1 : 1
-  let x1 = src.width
-  let x2 = 0
-  for (let i = 0; i < rows; i++) {
-    const y = up ? end - i : end + i
-    if (y < 0 || y >= src.height) break
-    for (let x = 0; x < src.width; x++) {
-      if (data[(y * src.width + x) * RGBA + BYTE_ALPHA] < BASE_ALPHA) continue
-      x1 = Math.min(x1, x)
-      x2 = Math.max(x2, x)
-    }
-  }
-  const at = (up ? end + 1 : end) / src.height
-  const foot = x2 >= x1 ? { at, w: (x2 - x1 + 1) / src.width, cx: (x1 + x2 + 1) * HALF / src.width } : { at, w: 1, cx: HALF }
-  feet.set(key, foot)
-  return foot
 }
 function rowHas(data, w, y) {
   for (let x = 0; x < w; x++) if (data[(y * w + x) * RGBA + BYTE_ALPHA] >= BASE_ALPHA) return true
@@ -1081,7 +1049,7 @@ function sideways(rng, x, y, out, faceAt, name, h) {
 //
 function turnedOut(name, h, flip, x, y, out, faceAt) {
   const w = Atlas.widthAt(name, h)
-  const foot = footOf(name, true)
+  const foot = Atlas.footOf(name, true)
   const lean = (faceAt(y + SLOPE_SPAN) - faceAt(y - SLOPE_SPAN)) / (2 * SLOPE_SPAN)
   const angle = out * Math.PI * HALF + Math.max(-TILT_MAX, Math.min(TILT_MAX, Math.atan(-lean)))
   const pivot = (foot.at * h - WALL_UP_SINK) / h

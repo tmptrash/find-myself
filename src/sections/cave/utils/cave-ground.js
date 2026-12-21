@@ -1,6 +1,7 @@
 import * as BakeCache from '../../../utils/bake-cache.js'
 import * as Layout from './cave-layout.js'
 import * as Platform from './cave-platform.js'
+import * as LayerScan from './cave-layer-scan.js'
 //
 // The line the hero walks: for every platform the top of its own art as
 // drawn — the soil's lumpy top with the stones half sunk in it, the top of
@@ -51,9 +52,6 @@ const FOOT_SUPPORT_HALF = 3
 const GAP_FILL = 3
 const TRIM_LOOK = 30
 const TRIM_DROP = 12
-const SOLID_ALPHA = 128
-const RGBA = 4
-const ALPHA_OFFSET = 3
 //
 // A respawn keeps the hero this far from the ends of the line.
 //
@@ -241,7 +239,8 @@ function walkOnMoving(line, x) {
 function lineOf(p) {
   lines.has(p.id) || store.tried || readStore()
   if (lines.has(p.id)) return lines.get(p.id)
-  const raw = scanLayer(Platform.layerOf(p))
+  const layer = Platform.layerOf(p)
+  const raw = { x0: layer.x, tops: Float32Array.from(LayerScan.create(layer).tops) }
   clipToSpan(raw, p)
   trimEnds(raw.tops)
   bridgeGaps(raw.tops)
@@ -271,23 +270,6 @@ function arrayOf(list) {
   return Float32Array.from(list, y => y ?? NaN)
 }
 //
-// The platform's top as drawn: the first solid pixel down each column of
-// its layer (one read of a canvas made for reading back).
-//
-function scanLayer(layer) {
-  const { width: w, height: h } = layer.canvas
-  const data = layer.ctx.getImageData(0, 0, w, h).data
-  const tops = new Float32Array(w).fill(NaN)
-  for (let x = 0; x < w; x++) {
-    for (let y = 0; y < h; y++) {
-      if (data[(y * w + x) * RGBA + ALPHA_OFFSET] < SOLID_ALPHA) continue
-      tops[x] = layer.y + y
-      break
-    }
-  }
-  return { x0: layer.x, tops }
-}
-//
 // Each column's first open run under the surface (WATER_MIN_RUN px or
 // more) and the soil it stands on.
 //
@@ -297,10 +279,10 @@ function scanWater(layer) {
   const n = Layout.LAKE_X2 - Layout.LAKE_X1 + WATER_REACH * 2
   const from = Math.max(0, Math.round(Layout.LAKE_SURFACE_Y - layer.y))
   const to = Math.min(h, from + WATER_DEEP)
-  const data = layer.ctx.getImageData(0, 0, w, h).data
+  const cells = soilUnder(layer, x0 - layer.x, n, from)
   const tops = new Float32Array(n).fill(NaN)
   const beds = new Float32Array(n).fill(NaN)
-  const solid = (c, y) => c < 0 || c >= w || data[(y * w + c) * RGBA + ALPHA_OFFSET] >= SOLID_ALPHA
+  const solid = (c, y) => c < 0 || c >= w || cells[(y - from) * n + c - x0 + layer.x] === 1
   for (let i = 0; i < n; i++) {
     const c = x0 + i - layer.x
     for (let y = from; y < to; y++) {
@@ -317,6 +299,22 @@ function scanWater(layer) {
     }
   }
   return { x0, tops, beds }
+}
+//
+// A layer's solid pixels in `n` columns from column c0, from row `from` to
+// its last one: a cell a pixel (1: solid), laid from its runs.
+//
+function soilUnder(layer, c0, n, from) {
+  const { runs } = LayerScan.create(layer)
+  const cells = new Uint8Array(n * (layer.canvas.height - from))
+  for (let i = 0; i < runs.row.length; i++) {
+    if (runs.row[i] < from) continue
+    const row = (runs.row[i] - from) * n
+    const x1 = Math.max(0, runs.from[i] - c0)
+    const x2 = Math.min(n, runs.to[i] - c0)
+    x2 > x1 && cells.fill(1, row + x1, row + x2)
+  }
+  return cells
 }
 //
 // Only the platform's own span is walked: art past its ends (a ledge's

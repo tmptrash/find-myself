@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 //
-// Kaplay performance patches (see CLAUDE.md §13). Plain string replacements
+// Kaplay performance patches (see .claude/rules/performance.md). Plain string replacements
 // instead of patch-package so Linux CI and Netlify caches do not break on
 // minified one-line diffs. Each patch carries its own markers (any one of
 // them means it is in), so a file that already has the older patches still

@@ -1,0 +1,17 @@
+---
+paths:
+  - "src/utils/{boot-loader,loader-worker,loader-stage,loader-ink,loader-watchdog}.js"
+  - "src/sections/**/*-loader-eye.js"
+  - "src/sections/**/{forest-eye-light,cave-leaf-look}.js"
+  - "scripts/loader-stills.js"
+  - "index.html"
+---
+# The loader
+
+### Loader off the page's thread
+
+The loader's stalk-eye is drawn on a canvas by a worker (`src/utils/loader-worker.js`, started by `boot-loader.js`): a level bakes in long tasks with no frame of the page's own for seconds, and the eye goes on swaying, looking about and growing through them. Its stage (`loader-stage.js`: the eye, how far its stalk has grown) is the same code on both sides — till the worker's first frame is drawn, in a browser with no `transferControlToOffscreen` or no frames in a worker, and after a worker that failed, the page draws the eye itself with it.
+
+- **Nothing the worker imports may touch the page** (`window`, `document`) as it loads: `helper.js` adds key listeners at its top, so the eyes take their shared data from modules with no imports (`forest-eye-light.js`, `cave-leaf-look.js`). A new import into `loader-stage.js`, the two loader eyes or `loader-ink.js` is checked the same way.
+- **The loader's canvases are not the game's.** Code that means the game's canvas asks for `BootLoader.GAME_CANVASES`, never for every `canvas` of the page.
+- **Check a change** by blocking the page's thread under a shown loader for a few seconds with the screen recorded (CDP screencast): the stalk must grow through the block. Also check it with `transferControlToOffscreen` deleted and with a `Worker` that fires `onerror`.

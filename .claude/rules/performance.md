@@ -1,0 +1,68 @@
+---
+paths:
+  - "src/**/components/**/*.js"
+  - "src/**/utils/**/*.js"
+  - "src/**/scenes/**/*.js"
+  - "scripts/apply-kaplay-performance-patch.js"
+---
+# Kaplay performance
+
+Follow the [Kaplay performance guide](https://github.com/kaplayjs/kaplay/wiki/Performance-guide) in every change. From slowest to fastest when drawing many sprites:
+
+1. **Game objects** (`k.add([k.sprite(...), k.pos(...)])`) — use only when an entity needs components, collision, tags, or per-instance behavior (hero, platforms, UI widgets).
+2. **`k.drawSprite()` / `k.drawUVQuad()` inside `onDraw` or a single draw callback** — preferred for particles, grass tufts, atmospheric midges, one-off VFX, and any effect that only needs position/opacity/scale each frame.
+3. **Meshes** (static batched geometry) — prefer for large static tilemaps or decor when available.
+4. **Shader-based rendering** — last resort for massive identical samples.
+
+### Prefer drawSprite over game objects
+
+```javascript
+// Bad: one Kaplay object per particle — heavy update/collision overhead
+for (const particle of particles) {
+  k.add([
+    k.sprite('particle'),
+    k.pos(particle.pos)
+  ])
+}
+
+// Good: batch in one draw pass — no object bookkeeping
+for (const particle of particles) {
+  k.drawSprite({
+    sprite: 'particle',
+    pos: particle.pos
+  })
+}
+```
+
+### Batching rules
+
+- Mixing **sprites and primitives** (rect, circle, polygon) in alternating order breaks batching — Kaplay flushes to the GPU on texture/blend/shader changes.
+- **`fixed: true` is a batch break** too (different camera uniform). Draw world-space passes together, then screen-space HUD passes. Do not alternate them.
+- **Group draw calls**: all `drawSprite` passes together, then polygons, then other primitives.
+- Static canvas-baked sprites (backgrounds, HUD glyphs, hero frames) should be **generated once per live `k` instance** and reused — never rebake every frame, and never re-grade a canvas once a second because a label string changed.
+
+### Fill, pixel reads, and per-frame queries
+
+- **Do not call `getImageData` on a canvas the GPU has drawn, every frame or every second.** The read waits until the GPU queue drains (measured ~25 ms once a second on the old FPS counter). Film grain and contrast run once per live `k`, on a static bake or a glyph atlas. Compose a changing label from that atlas with `drawImage`. If a pixel read cannot be avoided, create the 2D context with `{ willReadFrequently: true }` before any drawing.
+- **Do not cover the screen with texels that are transparent or already hidden.** A world-sized sprite still fills every pixel of its quad, including empty rows. Clip the quad to the visible band, or skip the live draw once an opaque baked layer already contains those pixels. An offscreen backdrop blit stops at the first nearer layer that is opaque across the view.
+- **Kaplay `text` components format their string every frame, including hidden ones.** Counters and other changing labels are baked sprites or a glyph atlas, not a live `k.text()` left in the scene.
+- **`matchMedia` and `isTouchDevice()` stay cached** (`touch-input.js`, refreshed on the query's `change` event). Do not call them from `onUpdate`.
+
+### When game objects are still correct
+
+- Hero, enemies, moving platforms, anything with `k.body()`, `k.area()`, tags, or `onCollide`.
+- Persistent UI anchored with `k.fixed()` when it needs Kaplay lifecycle (destroy/hide) rather than a single draw callback.
+
+### Frame time
+
+A 120 Hz display has an 8.3 ms budget. Settled Forest frames spend about 1–2 ms in JS and still missed the budget, because the main thread was waiting on the GPU. When a level drops below the refresh rate, measure `requestAnimationFrame` deltas (p50 / p95), not an FPS average. If skipping draws restores full refresh rate and adding a few milliseconds of JS does not, the cliff is a GPU sync — do not chase draw-call micro-optimisations until that sync is gone.
+
+An FPS average (the mean of `1 / dt` over a second) reads one missed refresh in ten as 114. The `FPS:` label over the cave's layers panel (`src/utils/fps-readout.js`, a DOM element, no GPU cost; shown only with that panel open) is that kind of count: a first look, not a measurement. A headless browser cannot show a 120 Hz miss (it is capped at 60, or runs uncapped): the place to look is the player's own browser, with `?perf=1` (`src/utils/perf-readout.js`). It shows frames a second and how many missed a refresh, the page's own time per frame (`js`), how late its frame callbacks began (`late`), the heap's growth and collections, and the window / canvas / GPU. Few `js` and `late` ms with frames still missed means the wait is on the GPU's or the browser's side, not in the game's code.
+
+Kaplay's `flush()` is patched in `scripts/apply-kaplay-performance-patch.js` (postinstall). The upload uses `bufferData` (the previous buffer is orphaned) instead of `bufferSubData` at offset 0, and `getUniformLocation` is cached. `bufferSubData` into a buffer that earlier draws of the same frame still reference stalls the macOS WebGL→Metal path by about 0.17 ms **per batch**, no matter how few vertices that batch holds. Do not revert this patch. On Forest it was the difference between ~104 FPS and a steady 120 at 1600×1000 and at 2400×1350.
+
+The patch also empties `game.sceneEvents` when a scene is left: Kaplay cancelled a scene's own handlers (`k.onUpdate`, `k.onKeyPress`, `k.onSceneLeave` … made at scene level) but kept them in that list for good, and through their closures every scene ever entered stayed in memory (about 5 MB a visit: a level's sound buffers, masks, typed arrays). For the same reason a listener on `window` or `document` that holds `k` or a level's `inst` is removed when its engine or scene goes (see `dropAudioUnlock` in `game-engine.js`).
+
+The same patch gives every whole image bigger than 1/16 of a 2048² texture page its own exact-size texture (Kaplay's packer otherwise leaves most of a page empty around big bakes: on a phone cave0 took 152 MB of GPU memory, now 89 MB; forest 256 → 171 MB). Many thin frames of one animation go on a sheet (`sliceY`, `singular: true`), as the cave lake's wave frames do, not one sprite per frame.
+
+Kaplay keeps one packer per texture filter, each with its own 2048² pages (16 MB a page). The patch makes a packer's first page only when a picture is packed onto it, so a level whose smooth (`filter: 'linear'`) sprites are all `singular: true` carries no page for them. Give a level's small smooth sprites and its narrow leftover tiles `singular: true`: packed, five small cave sprites kept a whole page alive, and the terrain's bottom row another. A picture that is mostly empty (the stalk-eyes' roots across the whole cave) is baked as an atlas of its inked cells, not as one world-sized texture.

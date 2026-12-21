@@ -45,10 +45,11 @@ const HALF = 0.5
 /**
  * The plan of every layer.
  * @param {Object} cfg - cfg `rocks`
- * @returns {Object} Plan inst: { cfg, columns: a map a layer, by the columns' place }
+ * @param {{layers: Array<number[]>, mist: number[], lit: number[], deep: number[]}} inks - Its colours as [r, g, b] (parsed by the page: the painter may run where no page is)
+ * @returns {Object} Plan inst: { cfg, inks, columns: a map a layer, by the columns' place }
  */
-export function create(cfg) {
-  return { cfg, columns: cfg.layers.map(() => new Map()) }
+export function create(cfg, inks) {
+  return { cfg, inks, columns: cfg.layers.map(() => new Map()) }
 }
 
 /**

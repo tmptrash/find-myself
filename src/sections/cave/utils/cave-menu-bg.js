@@ -223,7 +223,7 @@ export function release(k) {
  * @param {string} [bakeScope] - As create's cfg.bakeScope
  */
 export async function prewarm(k, width, height, bakeScope) {
-  if (Atlas.isLoaded()) await Backdrop.prewarm({ w: width, h: height }, null, true)
+  if (Atlas.isLoaded()) await Backdrop.prewarm({ w: width, h: height }, true)
   if (k.canvas.isConnected) create({ k, width, height, bakeScope })
 }
 

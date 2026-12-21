@@ -1066,7 +1066,8 @@ export function create(k) {
   const store = BakeCache.open(Layout.BAKE_SCOPE)
   const ready = Atlas.isLoaded() && hasPicture(EYE_ART.CAVE) && BakeCache.isOpen(Layout.BAKE_SCOPE) && Backdrop.isLoaded(k) && Terrain.isBaked(k)
   ready && build(k)
-  built = ready ? Promise.resolve() : Promise.all([Atlas.load(), loadPictures([EYE_ART.CAVE]), DreamBubble.load(DREAM_URL), store]).then(() => entry === mine && prepare(k)).then(() => entry === mine && inFrame(k, () => build(k)), err => entry === mine && inFrame(k, () => failed(err)))
+  const rocks = ready ? null : store.then(() => Backdrop.prewarm(View.sizeOn(k)))
+  built = ready ? Promise.resolve() : Promise.all([Atlas.load(), loadPictures([EYE_ART.CAVE]), DreamBubble.load(DREAM_URL), store]).then(() => entry === mine && prepare(k, rocks)).then(() => entry === mine && inFrame(k, () => build(k)), err => entry === mine && inFrame(k, () => failed(err)))
 }
 
 /**
@@ -1077,16 +1078,18 @@ export function whenBuilt() {
   return built
 }
 //
-// The level's longest bakes — the soil's layers, the back wall, the terrain's
-// tiles — done before it is built, a step at a time with a pause after each:
-// in Safari's engine the whole build took tens of seconds, and as one task it
-// held the page all that time (its loader stood still, what the loader's
-// worker drew piled up in memory).
+// The level's longest bakes — the soil's layers, the terrain's tiles — done
+// before it is built, a step at a time with a pause after each: in Safari's
+// engine the whole build took tens of seconds, and as one task it held the
+// page all that time (its loader stood still, what the loader's worker drew
+// piled up in memory). The back wall (`rocks`: Backdrop.prewarm, asked for
+// as soon as the store was open — it needs no picture of the level's) is
+// painted off the page's thread meanwhile, and waited for last.
 //
-async function prepare(k) {
-  const { start, backdrop, terrain } = BUILD_BAR
-  await Backdrop.prewarm(View.sizeOn(k), share => BootLoader.setLoaderBarPct(start + (backdrop - start) * share))
-  await Terrain.prewarm(k, share => BootLoader.setLoaderBarPct(backdrop + (terrain - backdrop) * share))
+async function prepare(k, rocks) {
+  const { start, terrain } = BUILD_BAR
+  await Terrain.prewarm(k, share => BootLoader.setLoaderBarPct(start + (terrain - start) * share))
+  await rocks
 }
 //
 // The scene of an entry is left: no build of it runs any more (see entry).

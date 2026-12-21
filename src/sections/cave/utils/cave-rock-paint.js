@@ -1,10 +1,8 @@
-import { parseHex } from '../../../utils/helper.js'
 import { fbm2, perlin2 } from '../../../utils/gradient-noise.js'
 import * as Plan from './cave-rock-plan.js'
 //
 // How the rocks behind the cave look: a piece of a layer (cave-rock-plan.js)
-// painted into pixels, worked out of the place alone — two pieces side by
-// side meet without a seam.
+// painted into pixels, worked out of the place alone.
 //
 // First the rock's shape: the plan's lines bent by noise laid over noise
 // (WARP), its columns, ceiling and first hill flowing into one another
@@ -21,6 +19,18 @@ import * as Plan from './cave-rock-plan.js'
 // and a nearer one is darker (HILL_NEARER). The rock is solid: a farther layer never shows
 // through it, the mist is in its colour.
 //
+// A piece is painted in passes over all of it, each ROWS rows at a time
+// (steps): who runs them may pause between two (the page), or run them
+// through (a worker: cave-rock-worker.js — nothing here or in what it imports
+// touches the page, and the colours come parsed with the plan: plan.inks).
+// What the passes hand on to each other lies in typed arrays as large as the
+// piece (MARGIN px more a side: the light looks at a pixel's neighbours),
+// kept in the caller's `scratch` from one piece to the next. The slow noises
+// (the bends, the mist's clouds) are worked out at every WARP_EVERY-th or
+// CLOUD_EVERY-th px and evened out between (coarse, fieldAt). Deep in the
+// rock (its outline's wear cannot reach: WEAR_REACH) the wear is not worked
+// out at all.
+//
 const WARP = { long: 300, amp: 46, fineLong: 74, fineAmp: 11 }
 const WEAR = { broad: { long: 120, amp: 30 }, chip: { long: 44, amp: 13 }, fine: { long: 11, amp: 2.4 }, drip: { long: 58, tall: 260, amp: 46, patch: 240 } }
 const GROOVE = { across: 0.34, down: 330, deep: 0.16 }
@@ -36,7 +46,11 @@ const FOOT_NEAR = 250
 const FOOT_DEEP = 190
 const WARP_EVERY = 6
 const CLOUD_EVERY = 12
-const MARGIN = 26
+const MARGIN = 3
+const ROWS = 24
+const WEAR_REACH = { scaled: 50, plain: 3 }
+const MERGE_UNIT = 260
+const FAR = 1e6
 const DOME = 110
 const HILL_DOME = 170
 const CEILING_SLOPE = 0.9
@@ -49,55 +63,96 @@ const WEAR_MOST = 40
 const RGBA = 4
 const HALF = 0.5
 const OPAQUE = 255
+const RGB = 3
 
 /**
- * Paints a piece of a layer.
- * @param {Object} plan - Plan inst
+ * Paints a piece of a layer, a few rows of a pass at a time.
+ * @param {Object} plan - Plan inst (its `inks`: the colours parsed)
  * @param {number} n - Layer
  * @param {Object} at - The piece: { x, y: its corner (design px), w, h: its size (painted px), texel: design px a painted px }
  * @param {Uint8ClampedArray} out - Its RGBA pixels, written (w × h)
- * @returns {{empty: boolean, full: boolean}} Whether nothing, or all of it, is rock
+ * @param {Object} [scratch] - The passes' arrays, kept by the caller for its next piece
+ * @yields {undefined} After each step: a moment to pause at
  */
-export function paint(plan, n, at, out) {
-  const w = at.w + MARGIN * 2
-  const h = at.h + MARGIN * 2
-  const piece = {
-    plan, n, w, h, texel: at.texel,
-    x: at.x - MARGIN * at.texel,
-    y: at.y - MARGIN * at.texel,
-    alpha: new Float32Array(w * h),
-    high: new Float32Array(w * h),
-    crest: new Float32Array(w * h).fill(1e6),
-    plane: new Uint8Array(w * h)
-  }
-  layRock(piece)
-  plan.cfg.layers[n].ridges.forEach((_, r) => r > 0 && layHill(piece, r))
-  const light = softened(lightOf(piece), w, h)
-  const dabbed = DABS.map(dab => dabs(piece, light, dab))
-  return colour(piece, light, dabbed, at, out)
+export function* steps(plan, n, at, out, scratch = {}) {
+  const piece = pieceOf(plan, n, at, scratch)
+  yield* inBands(piece, layRock)
+  for (let r = 1; r < plan.cfg.layers[n].ridges.length; r++) yield* inBands(piece, layHill, hillOf(piece, r))
+  yield* inBands(piece, lightUp)
+  piece.soft.fill(0, 0, piece.w * piece.h)
+  yield* inBands(piece, soften)
+  yield* inBands(piece, colour, at, out)
 }
 //
-// The columns, the ceiling and the first hill as one rock.
+// One pass over the piece, ROWS rows a step.
 //
-function layRock(piece) {
-  const { plan, n, w, h, texel, x: x0, y: y0, alpha, high, crest } = piece
+function* inBands(piece, pass, ...rest) {
+  for (let j = 0; j < piece.h; j += ROWS) {
+    pass(piece, j, Math.min(piece.h, j + ROWS), ...rest)
+    yield
+  }
+}
+//
+// The piece with its margin, and all the passes share: the arrays (alpha:
+// how much of a pixel is rock, high: how far it stands out, crest: how far
+// under its hill's top it lies, plane: which hill it is of, light; `soft`,
+// the light evened out, takes high's room once the light is worked out),
+// the layer's columns and lines there, the slow noises.
+//
+function pieceOf(plan, n, at, scratch) {
+  const { cfg } = plan
+  const layer = cfg.layers[n]
+  const w = at.w + MARGIN * 2
+  const h = at.h + MARGIN * 2
+  const { texel } = at
+  const x = at.x - MARGIN * texel
+  const y = at.y - MARGIN * texel
+  const scale = layer.merge / MERGE_UNIT
+  const bend = WARP.amp * 2
+  const seed = cfg.seed + n * 101
+  const tint = cfg.seed + n * 53
+  const place = { x, y, w, h, texel }
+  const high = roomIn(scratch, 'high', Float32Array, w * h, 0)
+  return {
+    plan, n, w, h, x, y, texel, scale, bend, seed,
+    alpha: roomIn(scratch, 'alpha', Float32Array, w * h, 0),
+    high,
+    soft: high,
+    crest: roomIn(scratch, 'crest', Float32Array, w * h, FAR),
+    light: roomIn(scratch, 'light', Float32Array, w * h, 0),
+    plane: roomIn(scratch, 'plane', Uint8Array, w * h, 0),
+    columns: Plan.columnsIn(plan, n, x - layer.merge - bend, x + w * texel + layer.merge + bend),
+    ceiling: lineOf(lx => Plan.ceilingAt(plan, n, lx), x - bend, w * texel + bend * 2, texel),
+    hill: lineOf(lx => Plan.ridgeAt(plan, n, 0, lx), x - bend, w * texel + bend * 2, texel),
+    bentX: coarse(place, WARP_EVERY, (px, py) => scale * (WARP.amp * perlin2(px / WARP.long / scale, py / WARP.long / scale, seed) + WARP.fineAmp * perlin2(px / WARP.fineLong / scale, py / WARP.fineLong / scale, seed + 1))),
+    bentY: coarse(place, WARP_EVERY, (px, py) => scale * (WARP.amp * perlin2(px / WARP.long / scale, py / WARP.long / scale, seed + 2) + WARP.fineAmp * perlin2(px / WARP.fineLong / scale, py / WARP.fineLong / scale, seed + 3))),
+    clouds: coarse(place, CLOUD_EVERY, (px, py) => fbm2(px / 520, py / 340, tint, 3)),
+    patches: coarse(place, CLOUD_EVERY, (px, py) => fbm2(px / 380, py / 260, tint + 3, 3))
+  }
+}
+//
+// An array of the scratch, at least `count` long (made, or made longer, when
+// it is not), its first `count` set to `value`.
+//
+function roomIn(scratch, key, Type, count, value) {
+  scratch[key]?.length >= count || (scratch[key] = new Type(count))
+  return scratch[key].fill(value, 0, count)
+}
+//
+// The columns, the ceiling and the first hill as one rock (rows j0 … j1).
+//
+function layRock(piece, j0, j1) {
+  const { plan, n, w, texel, x: x0, y: y0, scale, bend, seed, alpha, high, crest, columns, ceiling, hill, bentX, bentY } = piece
   const cfg = plan.cfg
   const layer = cfg.layers[n]
-  const scale = layer.merge / 260
-  const bend = WARP.amp * 2
-  const columns = Plan.columnsIn(plan, n, x0 - layer.merge - bend, x0 + w * texel + layer.merge + bend)
-  const ceiling = lineOf(x => Plan.ceilingAt(plan, n, x), x0 - bend, w * texel + bend * 2, texel)
-  const hill = lineOf(x => Plan.ridgeAt(plan, n, 0, x), x0 - bend, w * texel + bend * 2, texel)
-  const seed = cfg.seed + n * 101
-  const bentX = coarse(piece, WARP_EVERY, (x, y) => scale * (WARP.amp * perlin2(x / WARP.long / scale, y / WARP.long / scale, seed) + WARP.fineAmp * perlin2(x / WARP.fineLong / scale, y / WARP.fineLong / scale, seed + 1)))
-  const bentY = coarse(piece, WARP_EVERY, (x, y) => scale * (WARP.amp * perlin2(x / WARP.long / scale, y / WARP.long / scale, seed + 2) + WARP.fineAmp * perlin2(x / WARP.fineLong / scale, y / WARP.fineLong / scale, seed + 3)))
-  for (let j = 0; j < h; j++) {
+  const deep = (DOME + WEAR_REACH.scaled * cfg.roughness) * scale + WEAR_REACH.plain * cfg.roughness
+  for (let j = j0; j < j1; j++) {
     const y = y0 + j * texel
     for (let i = 0; i < w; i++) {
       const x = x0 + i * texel
       const q = j * w + i
-      const wx = x + bentX[q]
-      const wy = y + bentY[q]
+      const wx = x + fieldAt(bentX, i, j)
+      const wy = y + fieldAt(bentY, i, j)
       const u = (wx - x0 + bend) / texel
       const ceil = lineAt(ceiling, u) - wy
       const floor = wy - lineAt(hill, u)
@@ -126,8 +181,7 @@ function layRock(piece) {
         own = smooth(z / half / OWN_FOLDS)
       }
       if (rock < -WEAR_MOST * scale) continue
-      const drips = Math.max(0, Math.min(1, 1 + (ceil + 60 * scale) / (240 * scale)))
-      rock += wearAt(x, y, scale, seed, drips) * cfg.roughness
+      rock < deep && (rock += wearAt(x, y, scale, seed, Math.max(0, Math.min(1, 1 + (ceil + 60 * scale) / (240 * scale)))) * cfg.roughness)
       const a = Math.max(0, Math.min(1, rock / texel + HALF))
       if (a <= 0) continue
       alpha[q] = a
@@ -164,20 +218,26 @@ function foldsAt(x, y, slope, scale, seed) {
   return ridge * FOLD.deep + perlin2(along / STREAK.long, (across + bend) / STREAK.thin, seed + 10) * STREAK.deep
 }
 //
-// A nearer hill of the layer, laid over what stands behind it.
+// A nearer hill of the layer (`r`: which): its top over each column of the
+// piece, the first row it may reach there.
 //
-function layHill(piece, r) {
-  const { plan, n, w, h, texel, x: x0, y: y0, alpha, high, crest, plane } = piece
+function hillOf(piece, r) {
+  const { plan, n, w, texel, x: x0, y: y0, scale } = piece
+  const tops = Float32Array.from({ length: w }, (_, i) => Plan.ridgeAt(plan, n, r, x0 + i * texel))
+  return { r, seed: piece.seed + r * 29, tops, from: Int32Array.from(tops, top => Math.floor((top - WEAR_MOST * scale - y0) / texel)) }
+}
+//
+// That hill laid over what stands behind it (rows j0 … j1).
+//
+function layHill(piece, j0, j1, { r, seed, tops, from }) {
+  const { plan, w, texel, x: x0, y: y0, scale, alpha, high, crest, plane } = piece
   const cfg = plan.cfg
-  const scale = cfg.layers[n].merge / 260
-  const seed = cfg.seed + n * 101 + r * 29
-  for (let i = 0; i < w; i++) {
-    const x = x0 + i * texel
-    const top = Plan.ridgeAt(plan, n, r, x)
-    for (let j = Math.max(0, Math.floor((top - WEAR_MOST * scale - y0) / texel)); j < h; j++) {
-      const y = y0 + j * texel
-      const wear = wearAt(x, y, scale, seed, 0) * cfg.roughness
-      const rock = y - top + wear * HALF
+  for (let j = j0; j < j1; j++) {
+    const y = y0 + j * texel
+    for (let i = 0; i < w; i++) {
+      if (j < from[i]) continue
+      const x = x0 + i * texel
+      const rock = y - tops[i] + wearAt(x, y, scale, seed, 0) * cfg.roughness * HALF
       if (rock < -texel) continue
       const a = Math.max(0, Math.min(1, rock / texel + HALF))
       if (a <= 0) continue
@@ -191,12 +251,12 @@ function layHill(piece, r) {
   }
 }
 //
-// The light on the relief: -1 … 1, 0 where the rock faces the eye.
+// The light on the relief: -1 … 1, 0 where the rock faces the eye (rows
+// j0 … j1, none of the piece's outermost).
 //
-function lightOf({ w, h, texel, high, plane }) {
-  const out = new Float32Array(w * h)
+function lightUp({ w, h, texel, high, plane, light }, j0, j1) {
   const flat = LIGHT.z
-  for (let j = 1; j < h - 1; j++) {
+  for (let j = Math.max(1, j0); j < Math.min(h - 1, j1); j++) {
     for (let i = 1; i < w - 1; i++) {
       const q = j * w + i
       const p = plane[q]
@@ -207,108 +267,91 @@ function lightOf({ w, h, texel, high, plane }) {
       const dx = (l - r) / texel * HALF
       const dy = (t - b) / texel * HALF
       const long = Math.sqrt(dx * dx + dy * dy + 1)
-      out[q] = (dx * LIGHT.x + dy * LIGHT.y + LIGHT.z) / long - flat
+      light[q] = (dx * LIGHT.x + dy * LIGHT.y + LIGHT.z) / long - flat
     }
   }
-  return out
 }
 //
 // The light a little blurred (each pixel with its eight neighbours).
 //
-function softened(light, w, h) {
-  const out = new Float32Array(w * h)
-  for (let j = 1; j < h - 1; j++) {
+function soften({ w, h, light, soft }, j0, j1) {
+  for (let j = Math.max(1, j0); j < Math.min(h - 1, j1); j++) {
     for (let i = 1; i < w - 1; i++) {
       const q = j * w + i
-      out[q] = (light[q] * 4 + (light[q - 1] + light[q + 1] + light[q - w] + light[q + w]) * 2 + light[q - w - 1] + light[q - w + 1] + light[q + w - 1] + light[q + w + 1]) / 16
+      soft[q] = (light[q] * 4 + (light[q - 1] + light[q + 1] + light[q - w] + light[q + w]) * 2 + light[q - w - 1] + light[q - w + 1] + light[q + w - 1] + light[q + w + 1]) / 16
     }
   }
-  return out
 }
 //
-// The light in dabs: at each pixel that of the heart of the dab it lies in.
+// The light of the dab a pixel lies in: that at the dab's heart (a dab of
+// another hill's rock is not this pixel's).
 //
-function dabs({ plan, n, w, h, texel, x: x0, y: y0, plane, alpha }, light, dab) {
-  const out = new Float32Array(w * h)
-  const scale = plan.cfg.layers[n].merge / 260
+function dabLight({ w, h, texel, x: x0, y: y0, scale, soft, plane }, dab, q, x, y) {
   const dw = dab.w * scale
   const dh = dab.h * scale
-  for (let j = 0; j < h; j++) {
-    for (let i = 0; i < w; i++) {
-      const q = j * w + i
-      if (alpha[q] <= 0) continue
-      const x = x0 + i * texel
-      const y = y0 + j * texel
-      const ragged = perlin2(x / 13, y / 13, dab.seed) * DAB_RAGGED * scale
-      const sx = (x + y * 0.22 + ragged) / dw
-      const sy = (y + ragged) / dh
-      const cx = Math.floor(sx)
-      const cy = Math.floor(sy)
-      let best = 9
-      let bx = 0
-      let by = 0
-      for (let v = cy - 1; v <= cy + 1; v++) {
-        for (let u = cx - 1; u <= cx + 1; u++) {
-          const hash = hashOf(u, v, dab.seed)
-          const hx = u + (hash & 255) / 255
-          const hy = v + (hash >>> 8 & 255) / 255
-          const d = (hx - sx) * (hx - sx) + (hy - sy) * (hy - sy)
-          if (d >= best) continue
-          best = d
-          bx = hx
-          by = hy
-        }
-      }
-      const py = by * dh
-      const pi = Math.max(1, Math.min(w - 2, Math.round((bx * dw - py * 0.22 - x0) / texel)))
-      const pj = Math.max(1, Math.min(h - 2, Math.round((py - y0) / texel)))
-      const p = pj * w + pi
-      out[q] = plane[p] === plane[q] ? light[p] : light[q]
+  const ragged = perlin2(x / 13, y / 13, dab.seed) * DAB_RAGGED * scale
+  const sx = (x + y * 0.22 + ragged) / dw
+  const sy = (y + ragged) / dh
+  const cx = Math.floor(sx)
+  const cy = Math.floor(sy)
+  let best = 9
+  let bx = 0
+  let by = 0
+  for (let v = cy - 1; v <= cy + 1; v++) {
+    for (let u = cx - 1; u <= cx + 1; u++) {
+      const hash = hashOf(u, v, dab.seed)
+      const hx = u + (hash & 255) / 255
+      const hy = v + (hash >>> 8 & 255) / 255
+      const d = (hx - sx) * (hx - sx) + (hy - sy) * (hy - sy)
+      if (d >= best) continue
+      best = d
+      bx = hx
+      by = hy
     }
   }
-  return out
+  const py = by * dh
+  const pi = Math.max(1, Math.min(w - 2, Math.round((bx * dw - py * 0.22 - x0) / texel)))
+  const pj = Math.max(1, Math.min(h - 2, Math.round((py - y0) / texel)))
+  const p = pj * w + pi
+  return plane[p] === plane[q] ? soft[p] : soft[q]
 }
 //
-// The piece's colours (see the header).
+// The piece's colours (see the header), rows j0 … j1 of it with its margin.
 //
-function colour(piece, light, dabbed, at, out) {
-  const { plan, n, w, texel, y: y0, alpha, crest, plane } = piece
+function colour(piece, j0, j1, at, out) {
+  const { plan, n, w, h, texel, x: x0, y: y0, alpha, crest, plane, soft, clouds, patches } = piece
   const cfg = plan.cfg
   const layer = cfg.layers[n]
-  const base = parseHex(layer.color)
-  const lit = parseHex(cfg.colors.lit)
-  const deep = parseHex(cfg.colors.deep)
-  const mist = parseHex(cfg.colors.mist)
-  const behind = n > 0 ? parseHex(cfg.layers[n - 1].color) : mist
-  const next = parseHex(cfg.layers[Math.min(n + 1, cfg.layers.length - 1)].color)
+  const inks = plan.inks
+  const base = inks.layers[n]
+  const { lit, deep, mist } = inks
+  const behind = n > 0 ? inks.layers[n - 1] : mist
+  const next = inks.layers[Math.min(n + 1, cfg.layers.length - 1)]
   const cloudy = base.map((v, c) => (v + next[c]) * HALF)
-  const seed = cfg.seed + n * 53
   const rise = FOOT_RISE - n / Math.max(1, cfg.layers.length - 1) * FOOT_NEAR
-  const pivot = parseHex(cfg.layers[Math.floor(cfg.layers.length / 2)].color)
-  const plain = 1 - dabbed.reduce((sum, _, i) => sum + DABS[i].share, 0)
-  const clouds = coarse(piece, CLOUD_EVERY, (x, y) => fbm2(x / 520, y / 340, seed, 3))
-  const patches = coarse(piece, CLOUD_EVERY, (x, y) => fbm2(x / 380, y / 260, seed + 3, 3))
-  let empty = true
-  let full = true
-  for (let j = 0; j < at.h; j++) {
-    for (let i = 0; i < at.w; i++) {
-      const q = (j + MARGIN) * w + i + MARGIN
-      const o = (j * at.w + i) * RGBA
-      const y = y0 + (j + MARGIN) * texel
-      const cloud = clouds[q]
+  const pivot = inks.layers[Math.floor(cfg.layers.length / 2)]
+  const plain = 1 - DABS.reduce((sum, dab) => sum + dab.share, 0)
+  for (let j = Math.max(MARGIN, j0); j < Math.min(h - MARGIN, j1); j++) {
+    const y = y0 + j * texel
+    const clear = 1 - smooth((y + 60) / 240)
+    const upper = Math.max(-y - 40, 0) / 620
+    for (let i = MARGIN; i < w - MARGIN; i++) {
+      const q = j * w + i
       const a = n === 0 ? 1 : alpha[q]
-      if (a < 1) full = false
       if (a <= 0) continue
-      empty = false
-      let shine = light[q] * plain
-      for (let d = 0; d < DABS.length; d++) shine += dabbed[d][q] * DABS[d].share
-      const patch = patches[q]
+      const o = ((j - MARGIN) * at.w + i - MARGIN) * RGBA
+      const cloud = fieldAt(clouds, i, j)
+      const patch = fieldAt(patches, i, j)
+      const rocky = alpha[q] > 0
+      let shine = rocky ? soft[q] * plain : 0
+      for (let d = 0; rocky && d < DABS.length; d++) shine += dabLight(piece, DABS[d], q, x0 + i * texel, y) * DABS[d].share
       const down = crest[q] > 0 ? 1 - 0.8 * smooth(crest[q] / HILL_LIT) : 1
-      const tone = alpha[q] > 0 ? (shine > 0 ? LIT_MOST * down * Math.tanh(shine * Math.max(0.35, 1 + patch * 2.4) * 1.9) : shine * 0.62) * layer.relief * cfg.shading + patch * 0.12 : 0
+      const tone = rocky ? (shine > 0 ? LIT_MOST * down * Math.tanh(shine * Math.max(0.35, 1 + patch * 2.4) * 1.9) : shine * 0.62) * layer.relief * cfg.shading + patch * 0.12 : 0
       const fogged = Math.max(0, Math.min(1, (layer.haze * cfg.perspective + layer.foot * smooth((crest[q] + rise) / (rise + FOOT_DEEP)) * (0.8 + cloud * 0.9)) * cfg.fog)) * alpha[q]
       const dark = Math.max(0, Math.min(1, (-y - 60 + cloud * 240) / 430)) * 0.72
-      for (let c = 0; c < 3; c++) {
-        const open = mist[c] + (cloudy[c] - mist[c]) * Math.max(0, Math.min(1, 0.45 + cloud * 1.7 * (1 - smooth((y + 60) / 240)) + Math.max(-y - 40, 0) / 620))
+      const air = n === 0 ? Math.max(0, Math.min(1, 0.45 + cloud * 1.7 * clear + upper)) : 0
+      for (let c = 0; c < RGB; c++) {
+        const open = mist[c] + (cloudy[c] - mist[c]) * air
         let v = n === 0 ? open + (base[c] * FAR_ROCK.dark - open) * alpha[q] * FAR_ROCK.share : base[c]
         v += tone > 0 ? (lit[c] - v) * Math.min(1, tone) : (v - deep[c]) * Math.max(-1, tone)
         v += (deep[c] - v) * plane[q] * HILL_NEARER
@@ -316,15 +359,14 @@ function colour(piece, light, dabbed, at, out) {
         v += (deep[c] - v) * dark
         out[o + c] = (pivot[c] + (v - pivot[c]) * cfg.contrast) * cfg.brightness
       }
-      out[o + 3] = a * OPAQUE
+      out[o + RGB] = a * OPAQUE
     }
   }
-  return { empty, full }
 }
 //
 // A slow noise over the piece, worked out at every `every`th painted px of
-// the layer (counted from its own 0: the same points for every piece) and
-// evened out between them.
+// the layer (counted from its own 0: the same points wherever the piece
+// lies): the points, to be evened out between (fieldAt).
 //
 function coarse({ x: x0, y: y0, w, h, texel }, every, at) {
   const px = Math.round(x0 / texel)
@@ -337,21 +379,19 @@ function coarse({ x: x0, y: y0, w, h, texel }, every, at) {
   for (let j = 0; j < rows; j++) {
     for (let i = 0; i < cols; i++) points[j * cols + i] = at((cx + i) * every * texel, (cy + j) * every * texel)
   }
-  const out = new Float32Array(w * h)
-  for (let j = 0; j < h; j++) {
-    const v = (py + j) / every - cy
-    const row = Math.floor(v)
-    const b = v - row
-    for (let i = 0; i < w; i++) {
-      const u = (px + i) / every - cx
-      const col = Math.floor(u)
-      const a = u - col
-      const p = row * cols + col
-      const upper = points[p] + (points[p + 1] - points[p]) * a
-      out[j * w + i] = upper + (points[p + cols] + (points[p + cols + 1] - points[p + cols]) * a - upper) * b
-    }
-  }
-  return out
+  return { points, cols, every, px, py, cx, cy }
+}
+//
+// Such a noise at a pixel of the piece (column i, row j).
+//
+function fieldAt({ points, cols, every, px, py, cx, cy }, i, j) {
+  const u = (px + i) / every - cx
+  const v = (py + j) / every - cy
+  const col = Math.floor(u)
+  const row = Math.floor(v)
+  const p = row * cols + col
+  const upper = points[p] + (points[p + 1] - points[p]) * (u - col)
+  return upper + (points[p + cols] + (points[p + cols + 1] - points[p + cols]) * (u - col) - upper) * (v - row)
 }
 function lineOf(at, from, long, texel) {
   return Float32Array.from({ length: Math.ceil(long / texel) + 2 }, (_, i) => at(from + i * texel))

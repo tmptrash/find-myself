@@ -27,14 +27,15 @@ import * as Sense from './cave-eco-sense.js'
 // Who eats what (CAVE_CFG.eco.diet, the worth of a meal 0 … 1): aphids
 // the plants they sit on; worms the organic matter of their net's damp
 // soil and the litter by their mouths; woodlice aphids within their
-// reach and litter; runners litter; the newts aphids, a worm lying out,
+// reach, litter and a worm lying out; runners litter; the newts aphids, a worm lying out,
 // a woodlouse on its back, a runner it catches on its floor; the climber newts, woodlice,
 // runners and the hero (cave-haggy.js: it is told of them as bodies, and
 // eats what its hands close on).
 // Food is a few numbers, tended every TEND s: a host plant's food and a
 // net's organic matter grow back slowly, litter gathers again at its
 // spots (LITTER_GAP..+RANGE px apart on every floor; a bite takes
-// LITTER_BITE of a spot, a spot under LITTER_SHOWN is bare). A worm takes
+// LITTER_BITE of a spot, a spot under LITTER_SHOWN is bare; none of it is drawn: seen, the heaps
+// read as little lights on the stones). A worm takes
 // WORM_BITE a second of its net's organic matter.
 //
 // Cost. Animals think seldom and in turn (THINK: seconds between two
@@ -49,7 +50,8 @@ import * as Sense from './cave-eco-sense.js'
 // (`low`: under it newcomers arrive every..+range s; over it, up to
 // `most`, PLENTY_RATE as often) — and only while what it eats is there.
 // A newcomer comes in the way its kind would: an aphid grows out of the
-// green, a worm crawls in from deeper soil, a woodlouse or a newt wakes
+// green, a worm eaten up comes back in its own net from deeper soil once
+// no eye is on that (renewWorms), a woodlouse or a newt wakes
 // in a burrow's chamber and comes out of it. A count set by hand (the
 // layers panel, setCount) is what that kind then tends to, low and most
 // alike; each woodlouse and newt has its slot in what the climber is
@@ -85,13 +87,15 @@ const TUNNEL_EVERY = 8
 // they hide in the pit and come out again, and
 // the eye is never gnawed dead before the hero has got there. Shut in,
 // every one of them in the pit wakes and crawls up its way to the mouth
-// to leave, is stopped there and waits (Woodlouse.bumped), and only then
-// is told to gnaw (its `gnaw`): it turns back down and crawls to the
-// eye's root (on each of
-// its ways the spot nearest the root, looked for every ROOT_STEP px along
-// it, setPitRoot; the chamber's end where the root runs farther than
-// ROOT_REACH px from that way; those after it in a row behind it) and
-// gnaws at the roots there — GNAW s with one of them come to its spot
+// to leave; the first of them stopped there (Woodlouse.bumped), and all of
+// them are told to gnaw (their `gnaw`): each turns to a place of its own at
+// the eye's root (standsOf: looked for every STAND_STEP px along the pit's
+// way, facing down it or up, reared up by none or some of REARS rad, with a
+// root within STAND_REACH px of its mouth there — no two of these places
+// within STAND_FAR px of each other on the root nor STAND_APART px along the
+// way; those nearest where the way passes the root: setPitRoot, ROOT_REACH) and once the last of them has come there, or
+// GATHER s after the first has, they all
+// gnaw at the roots there — GNAW s with one of them come to its spot
 // (Woodlouse.isAtGnawSpot: the roots at its mouth bitten away, it gnaws
 // on deeper all the same); one alone gnaws them through (pit.gnawed:
 // 0 … 1; onGnawed — then the eye withers). Every BITE_EVERY..+RANGE s
@@ -110,29 +114,45 @@ const TUNNEL_EVERY = 8
 // left in it: what is gnawed stays gnawed.
 //
 const GNAW = 8
+const GATHER = 18
+const STAND_STEP = 6
+const STAND_REACH = 6
+const STAND_FAR = 20
+const STAND_APART = 36
+const REARS = [0, 0.7, 1.3]
+const REAR_OFF = 8
+const MISS_OFF = 6
+const LOOSE = 40
+const LOOSE_STEP = 3
 //
-// The dry flowers' roots (setRoots: the spots by their humps): ERRAND_FIRST
-// s in, and ERRAND_EVERY..+RANGE s after the last one came away, one
-// woodlouse on its feet on their floor is sent to one of them — one of the
-// ERRAND_CHOICE nearest it (the farther it walked, the likelier it was
-// scared on its way) no farther than ERRAND_REACH px, its way not barred (a
-// standing thorn shooter), not a flower just gnawed, none other lying
-// within SPOT_TAKEN px of the spot —
-// one at a time, so they never gather there. Come to it, it gnaws
-// ERRAND_GNAW..+RANGE s (a bite every ROOT_BITE..+RANGE s) and goes its
-// way again. Scared on the way, it goes on once calm; still not done
+// The dry flowers' roots (setRoots: the spots by their humps): to each
+// flower, by a clock of its own (one errand for them all stood still for a
+// minute and a half whenever its woodlouse could not get there),
+// ERRAND_FIRST s in and ERRAND_EVERY..+RANGE s after the last one
+// came away, one woodlouse on their floor (a ball lying still too) is sent
+// — the one nearest one of its humps, no farther than ERRAND_REACH px, that
+// can walk there (Woodlouse.canReach: not past the guarding stalk-eye), its
+// way not barred (a standing thorn shooter), none other lying within
+// SPOT_TAKEN px of the spot; every step a hump is eaten down by counts as EATEN_FAR px
+// more to walk, so the whole one is gnawed first. One at a flower, so they
+// never gather there. Come to it, it gnaws ERRAND_GNAW..+RANGE s (a bite
+// every ROOT_BITE..+RANGE s, each with a crunch) and goes its way again.
+// Busy so, it heeds a newt only from LOUSE_SENSE_BUSY px off and only on
+// the move (one standing by it for a while kept it curled up all that
+// time), and no newt hunts it (LOUSE_SPURN_BUSY).
+// Scared on the way, it goes on once calm; still not done
 // ERRAND_SPARE s after it should have got there (at ERRAND_PACE px/s), or
-// gone off the roots' floor, it gives it up.
+// gone off the roots' floor, it gives it up, and another is sent.
 //
-const ERRAND_FIRST = 3
-const ERRAND_EVERY = 5
-const ERRAND_EVERY_RANGE = 8
+const ERRAND_FIRST = 0.5
+const ERRAND_EVERY = 6
+const ERRAND_EVERY_RANGE = 6
 const ERRAND_RETRY = 1.5
 const ERRAND_REACH = 1200
-const ERRAND_CHOICE = 4
-const ERRAND_GNAW = 6
+const EATEN_FAR = 90
+const ERRAND_GNAW = 7
 const ERRAND_GNAW_RANGE = 3
-const ERRAND_SPARE = 45
+const ERRAND_SPARE = 20
 const ERRAND_PACE = 24
 const SPOT_TAKEN = 30
 const ROOT_BITE = 1.3
@@ -211,6 +231,7 @@ const WORM_REACH = 44
 const APHID_SCARE = 38
 const WORM_CROWD = 52
 const LOUSE_SENSE = 125
+const LOUSE_SENSE_BUSY = 50
 const LOUSE_SENSE_UP = 70
 const LOUSE_BEAST = 160
 const LOUSE_TRAMPLE = 48
@@ -222,10 +243,14 @@ const FLIP_HEAR = 1000
 // its floor is prey to it too: it runs at it — and the woodlouse, felt
 // coming (LOUSE_SENSE), curls into its ball; a ball is no prey, nor is it
 // for LOUSE_SPURN s after it opens again (`spurned`): the newt has lost
-// its interest in it.
+// its interest in it. Nor is one on its errand to a flower's root (see
+// ERRAND_FIRST), and for LOUSE_SPURN_BUSY s after it: hunted there too, it
+// was a ball most of the time and got to the root too seldom to be seen at
+// it.
 //
 const LOUSE_SEEN = 400
 const LOUSE_SPURN = 12
+const LOUSE_SPURN_BUSY = 30
 const SNOUT_BACK = 4
 const NUDGE_UP = 36
 const DIP_AHEAD = 70
@@ -244,6 +269,29 @@ const LOUSE_BITE = 9
 const LOUSE_DIP = 24
 const FEEL = 0.08
 const FEEL_BEAST = 0.2
+//
+// A worm lying out (Worm.isOut: set off for as its head came up, it was
+// frightened back down before the newt got there) on a newt's floor within
+// WORM_HEAR px of it is prey to it, hungry or not, as a woodlouse on its back is (told.easy: it rushes at
+// it — wormFor), once nothing lies on its back and the hero is not by it;
+// each worm to one newt, the one that went for it first. It seizes the
+// worm's front end (Worm.seize) and tears it off a piece at a bite
+// (WORM_PIECE of it each, the last one all the rest), pulling TEAR s at
+// each, WORM_BLOOD drops of blood thrown as it comes off.
+// A woodlouse eats of one too, slowly: a worm lying out with no newt after
+// it is an errand (as a flower's root: ERRAND_FIRST) to the nearest one that
+// can walk there within WORM_SCENT px — come to its front end, it holds it
+// there and nibbles it shorter, NIBBLE of it every NIBBLE_EVERY s
+// (NIBBLE_BLOOD drops each), till it is gone or a newt comes for it.
+//
+const WORM_HEAR = 900
+const WORM_PIECE = 0.27
+const WORM_BLOOD = 6
+const WORM_SCENT = 420
+const NIBBLE = 0.08
+const NIBBLE_EVERY = 1.1
+const NIBBLE_BLOOD = 2
+const NIBBLE_REACH = 19
 const WANT = { louse: 5, worm: 2, aphid: 1, runner: 2.5, hopper: 4, hero: 6 }
 const WANT_FAR = 240
 const HERO_HALF_W = 13
@@ -291,6 +339,15 @@ const RUNNER_HELD = 0.9
 //
 const PIECE_LEAST = 0.35
 const TEAR = 0.45
+//
+// How each kind of prey is torn at (tearOn): whether it is still there to
+// be, its being pulled at, the piece coming off.
+//
+const TEARS = {
+  [PREY.LOUSE]: { isHeld: isLouseHeld, tug: Woodlouse.tug, tearOff: biteLouse },
+  [PREY.HOPPER]: { isHeld: isHopperHeld, tug: Hopper.tug, tearOff: tearOffHopper },
+  [PREY.WORM]: { isHeld: isWormHeld, tug: Worm.tug, tearOff: tearOffWorm }
+}
 const CHEW_CRUNCH = 0.5
 const DEG = 180 / Math.PI
 //
@@ -340,7 +397,7 @@ const FLINCH_CATCH = 0.4
 //
 const MOUTHFUL = {
   [PREY.APHID]: { body: 'glowAphidBody', bit: 'glowAphidShin0', scale: 1, bitScale: 1 },
-  [PREY.WORM]: { body: 'wormBody', bit: 'wormBody', scale: 0.3, bitScale: 0.1 },
+  [PREY.WORM]: { body: null, bit: 'wormBody', scale: 1, bitScale: 0.1 },
   [PREY.LOUSE]: { body: null, bit: 'louseThigh0', scale: 1, bitScale: 1 },
   [PREY.RUNNER]: { body: null, bit: 'louseThigh0', scale: 1, bitScale: 1 }
 }
@@ -494,6 +551,7 @@ export function create(cfg) {
     ground: Rays.create(cfg.k),
     aphids: [],
     worms: [],
+    wormsLost: [],
     lice: [],
     newts: [],
     runners: cfg.runners,
@@ -515,16 +573,16 @@ export function create(cfg) {
     tunnels: [],
     penAlarmUntil: -Infinity,
     spurned: new Map(),
-    pit: { holes: burrows.holes.flatMap((hole, i) => (hole.pit ? [i] : [])), gnawed: cfg.pitGnawed ? 1 : 0, still: Boolean(cfg.pitGnawed), gnawing: false, biting: false, dying: false, touches: null, biteIn: 0, mouth: { x: 0, y: 0 } },
+    pit: { holes: burrows.holes.flatMap((hole, i) => (hole.pit ? [i] : [])), gnawed: cfg.pitGnawed ? 1 : 0, still: Boolean(cfg.pitGnawed), gnawing: false, biting: false, dying: false, ready: false, cleared: Boolean(cfg.pitGnawed), waited: 0, crew: [], touches: null, nearest: null, biteIn: 0, mouth: { x: 0, y: 0 } },
     onGnawed: cfg.onGnawed ?? null,
     onBite: cfg.onBite ?? null,
     onGnaw: cfg.onGnaw ?? null,
     onChew: cfg.onChew ?? null,
     onRootBite: cfg.onRootBite ?? null,
     onRootChew: cfg.onRootChew ?? null,
-    roots: { spots: [], floor: -1, barred: null, wait: ERRAND_FIRST, louse: null, spot: null, left: 0, gnaw: 0, biteIn: 0, mouth: { x: 0, y: 0 } },
+    roots: { jobs: [], floor: -1, barred: null, eaten: null, mouth: { x: 0, y: 0 } },
     way: { open: Boolean(cfg.wayOpen) },
-    arrive: { glowAphid: 0, worm: 0, louse: 0, blindNewt: 0, [NEWT_PEN_KEY]: 0, ...Object.fromEntries(Layout.LOUSE_PENS.map((pen, i) => [PEN_KEY + i, 0])) },
+    arrive: { glowAphid: 0, louse: 0, blindNewt: 0, [NEWT_PEN_KEY]: 0, ...Object.fromEntries(Layout.LOUSE_PENS.map((pen, i) => [PEN_KEY + i, 0])) },
     pops: { ...E.population },
     shown: { glowAphid: true, worm: true, louse: true, blindNewt: true, runner: true, climber: true, ray: E.showGround },
     beings: [],
@@ -587,7 +645,8 @@ export function onUpdate(inst, dt, now) {
   for (let i = 0; i < inst.aphids.length; i++) runAphid(inst, inst.aphids[i], dt)
   for (let i = 0; i < inst.worms.length; i++) runWorm(inst, inst.worms[i], dt)
   for (let i = 0; i < inst.lice.length; i++) runLouse(inst, inst.lice[i], dt)
-  gnawRoots(inst, dt)
+  for (let i = 0; i < inst.roots.jobs.length; i++) gnawFlower(inst, inst.roots.jobs[i], dt)
+  for (let i = 0; i < inst.worms.length; i++) nibbleWorm(inst, inst.worms[i], dt)
   for (let i = 0; i < inst.newts.length; i++) runNewt(inst, inst.newts[i], dt)
   for (let i = 0; i < inst.newts.length; i++) settleFight(inst, inst.newts[i])
   partBalls(inst, dt)
@@ -606,7 +665,7 @@ export function onUpdate(inst, dt, now) {
 
 /**
  * Draws what of the world is in sight (all from one atlas) behind the
- * hero: the litter, the worms, the woodlice, the aphids (the newts are
+ * hero: the worms, the woodlice, the aphids (the newts are
  * drawn in front of him: onDrawNewts; the woodlice among the stakes
  * behind the stakes: onDrawAmongStakes).
  * @param {Object} inst - The world
@@ -617,7 +676,6 @@ export function onDraw(inst, view) {
   const started = performance.now()
   const k = inst.k
   const shown = inst.shown
-  for (let i = 0; i < inst.litter.length; i++) drawLitter(inst, inst.litter[i], view)
   for (let i = 0; i < inst.worms.length && shown.worm; i++) Worm.onDraw(inst.worms[i], k, inst.parts, view)
   for (let i = 0; i < inst.lice.length && shown.louse; i++) inst.lice[i].coiled || isAmongStakes(inst, inst.lice[i]) || Woodlouse.onDraw(inst.lice[i], k, inst.parts, view)
   for (let i = 0; i < inst.aphids.length && shown.glowAphid; i++) Aphid.onDraw(inst.aphids[i], k, inst.parts, view, inst.time)
@@ -768,11 +826,14 @@ export function setPitRoot(inst, root) {
  * @param {Array<{x: number, dir: number, flower: number, side: number}>} spots - Where one stands to gnaw and the way it faces there
  * @param {string} floor - The id of the floor they are on
  * @param {(x1: number, x2: number) => boolean} barred - Whether the way along it from x1 to x2 is barred to them
+ * @param {(spot: Object) => number} eaten - How many steps the hump at a spot is eaten down by now (0: whole)
  */
-export function setRoots(inst, spots, floor, barred) {
-  inst.roots.spots = spots
+export function setRoots(inst, spots, floor, barred, eaten) {
+  const flowers = [...new Set(spots.map(spot => spot.flower))]
+  inst.roots.jobs = flowers.map(flower => ({ spots: spots.filter(spot => spot.flower === flower), wait: ERRAND_FIRST, louse: null, spot: null, left: 0, gnaw: 0, biteIn: 0 }))
   inst.roots.floor = inst.floors.findIndex(f => f.id === floor)
   inst.roots.barred = barred
+  inst.roots.eaten = eaten
 }
 
 /**
@@ -793,6 +854,16 @@ export function setPitStill(inst, still) {
  */
 export function setPitTouch(inst, touches) {
   inst.pit.touches = touches
+}
+
+/**
+ * How the places the pit's woodlice gnaw at are found: the point of the
+ * eye's root nearest a mouth.
+ * @param {Object} inst - The world
+ * @param {(x: number, y: number, reach: number) => {x: number, y: number}|null} nearest - That point (world) within `reach` px of (x, y), null: none
+ */
+export function setPitNearest(inst, nearest) {
+  inst.pit.nearest = nearest
 }
 
 /**
@@ -1309,6 +1380,7 @@ function takeAway(inst, kind, n) {
     n--
     if (kind === KINDS.GLOW_APHID) Aphid.remove(animal)
     else if (kind === KINDS.LOUSE) Woodlouse.remove(animal)
+    else if (kind === KINDS.WORM) dropWorm(animal)
     else animal.live = false
     animal.den >= 0 && kind !== KINDS.LOUSE && animal.holes[animal.den].lodge.who === animal && (animal.holes[animal.den].lodge.who = null)
   }
@@ -1386,7 +1458,7 @@ function settle(inst) {
   const pop = E.population
   spreadAphids(inst, pop.glowAphid.start)
   for (let i = 0; i < pop.worm.start; i++) addWorm(inst)
-  for (let i = 0; i < pop.louse.start; i++) addLouse(inst, false)
+  for (let i = 0; i < pop.louse.start; i++) addCorridorLouse(inst, i)
   for (let i = 0; i < pop.blindNewt.start; i++) addNewt(inst, false)
 }
 //
@@ -1407,6 +1479,7 @@ function addSlots(inst) {
 function settleKept(inst, kept) {
   for (const was of kept.aphids ?? []) isAphidHome(inst.hosts[was.host]) && placeAphid(inst, was.host, true, was.at)
   for (const was of kept.worms ?? []) isChamberOf(inst.nets[was.net], was.at) && placeWorm(inst, was.net, was.at)
+  while (inst.worms.length < E.population.worm.start) addWorm(inst)
   for (const was of kept.lice ?? []) keptOnFloor(inst, was) && !isCrowded(inst, roomAt(inst, was)) && placeLouse(inst, slotFor(inst, true), { ...was, pen: Layout.LOUSE_PENS[was.pen] })
   for (const was of kept.newts ?? []) keptOnFloor(inst, was) && placeNewt(inst, slotFor(inst, false), { ...was, pen: was.pen ? Layout.NEWT_PEN : null })
 }
@@ -1533,8 +1606,17 @@ function placeAphid(inst, host, grown, at) {
   return true
 }
 //
-// A worm in the net that has the fewest for its organic matter, at a
-// chamber of it.
+// The i-th of the woodlice kept in no pen, as the world starts: on the
+// corridor's floor by the i-th worm net — none lived there, by the worms and
+// the dry flowers of its slope.
+//
+function addCorridorLouse(inst, i) {
+  const at = Layout.BURROW_AT
+  const floor = inst.floors.findIndex(f => f.id === at.floor)
+  return placeLouse(inst, freeSlot(inst, true), { floor, x: at.worms[i % at.worms.length], den: -1 })
+}
+//
+// A worm in the net that has the fewest for its organic matter.
 //
 function addWorm(inst) {
   let best = 0
@@ -1544,12 +1626,51 @@ function addWorm(inst) {
     score > bestScore && (best = i)
     bestScore = Math.max(bestScore, score)
   })
-  const net = inst.nets[best]
-  const chambers = net.points.map((p, i) => (p.chamber ? i : -1)).filter(i => i >= 0)
-  return placeWorm(inst, best, chambers[Math.floor(Math.random() * chambers.length)])
+  return addWormTo(inst, best)
+}
+//
+// A worm at one of a net's chambers.
+//
+function addWormTo(inst, index) {
+  const chambers = inst.nets[index].points.map((p, i) => (p.chamber ? i : -1)).filter(i => i >= 0)
+  return placeWorm(inst, index, chambers[Math.floor(Math.random() * chambers.length)])
+}
+//
+// The worms eaten up (wormsLost: the net each was of, and how long till it
+// may be back): a new one in the same net, once its time has come and none
+// of that net is in sight.
+//
+function renewWorms(inst, dt) {
+  for (let i = inst.wormsLost.length - 1; i >= 0; i--) {
+    const lost = inst.wormsLost[i]
+    lost.wait -= dt
+    if (lost.wait > 0 || isNetSeen(inst, inst.nets[lost.net])) continue
+    inst.wormsLost.splice(i, 1)
+    inst.worms.length < inst.pops.worm.most && addWormTo(inst, lost.net) && inst.stats.arrived++
+  }
+}
+function isNetSeen(inst, net) {
+  return net.points.some(p => isSeen(inst, p.x, p.y))
+}
+//
+// A worm gone: the woodlouse at it goes its way.
+//
+function dropWorm(worm) {
+  worm.live = false
+  worm.meal.louse && Woodlouse.endErrand(worm.meal.louse)
+}
+//
+// A worm eaten up: gone, its net to have a new one (renewWorms).
+//
+function loseWorm(inst, worm) {
+  const [least, range] = E.population.worm.every
+  dropWorm(worm)
+  inst.stats.eaten.worm++
+  inst.wormsLost.push({ net: worm.index, wait: least + Math.random() * range })
 }
 function placeWorm(inst, index, at) {
   const worm = Worm.create({ net: inst.nets[index], index, at })
+  worm.meal = { louse: null, spot: { x: 0, dir: 1 }, biteIn: 0 }
   worm.thinkAt = inst.time + Math.random() * THINK.worm[1]
   worm.thoughtAt = inst.time
   inst.worms.push(worm)
@@ -1786,6 +1907,7 @@ function tend(inst, dt) {
   for (let i = 0; i < inst.organic.length; i++) inst.organic[i] = Math.min(1, inst.organic[i] + grow.organic * TEND)
   for (let i = 0; i < inst.litter.length; i++) inst.litter[i].amount = Math.min(1, inst.litter[i].amount + grow.litter * TEND)
   welcome(inst, TEND)
+  renewWorms(inst, TEND)
   for (const pen of Layout.LOUSE_PENS) pen.refill && restock(inst, pen)
   for (let i = 0; i < inst.tunnels.length; i++) throughTunnel(inst, inst.tunnels[i])
 }
@@ -1812,18 +1934,21 @@ function gnawPit(inst, dt) {
   const pit = inst.pit
   if (!pit.holes.length) return
   const shut = pit.holes.every(i => inst.holes[i].plug || inst.holes[i].blocked)
+  const tried = shut && !pit.still && inst.lice.some(louse => louse.live && isInPit(inst, louse) && (louse.gnaw || Woodlouse.hasBumped(louse)))
   let told = 0
   let biters = 0
   let workers = 0
   for (let i = 0; i < inst.lice.length; i++) {
     const louse = inst.lice[i]
-    louse.gnaw = shut && !pit.still && louse.live && isInPit(inst, louse) && Woodlouse.hasBumped(louse)
+    louse.gnaw = tried && louse.live && isInPit(inst, louse)
     louse.gnaw && told++
     louse.gnaw && Woodlouse.isAtGnawSpot(louse) && workers++
     louse.gnaw && Woodlouse.isAtRoot(louse) && biters++
   }
   pit.gnawing = told > 0
-  pit.biting = pit.gnawing && workers > 0
+  told !== pit.crew.length || pit.crew.some(louse => !louse.gnaw) ? gatherCrew(inst) : (pit.waited += workers > 0 ? dt : 0)
+  pit.ready = pit.ready || workers === told || pit.waited >= GATHER
+  pit.biting = pit.gnawing && pit.ready && workers > 0
   pit.dying = pit.dying && biters > 0 && pit.gnawed < 1
   //
   // None at the roots: the first to come to them bites at its first dip,
@@ -1834,73 +1959,156 @@ function gnawPit(inst, dt) {
   pit.gnawed = Math.min(1, pit.gnawed + dt / GNAW)
   pit.biteIn -= dt * biters
   for (let i = 0; i < inst.lice.length; i++) inst.lice[i].gnaw && Woodlouse.isAtRoot(inst.lice[i]) && gnawRoot(inst, inst.lice[i], dt)
-  pit.gnawed >= 1 && inst.onGnawed?.()
+  if (pit.gnawed < 1) return
+  dropLoose(inst)
+  inst.onGnawed?.()
 }
 //
-// The errand to a flower's root this frame (see ERRAND_FIRST): the next one
-// sent when its time comes; the one on it, at the root, chewing at every
-// dip of its head, crunching, biting a piece off now and then, till it has
-// gnawed enough — or anything has taken it off its errand.
+// The roots gnawed through: a bit of them left between two gaps no more than
+// LOOSE px apart hangs on nothing — it is bitten away too (once).
 //
-function gnawRoots(inst, dt) {
-  const roots = inst.roots
-  const louse = roots.louse
+function dropLoose(inst) {
+  if (inst.pit.cleared) return
+  inst.pit.cleared = true
+  const stands = inst.pit.crew.map(louse => louse.stand).filter(Boolean)
+  stands.forEach((a, i) => stands.slice(i + 1).forEach(b => {
+    const far = Math.hypot(b.x - a.x, b.y - a.y)
+    for (let d = LOOSE_STEP; far <= LOOSE && d < far; d += LOOSE_STEP) inst.onBite?.(a.x + (b.x - a.x) * d / far, a.y + (b.y - a.y) * d / far)
+  }))
+}
+//
+// The woodlice told to gnaw in the pit are others than a frame ago: each is
+// given its place at the root (standsOf), in the order they lie along the
+// way — none has to get past another; with fewer places than woodlice those
+// nearest the mouth wait behind —, and they gather anew.
+//
+function gatherCrew(inst) {
+  const pit = inst.pit
+  pit.crew = inst.lice.filter(louse => louse.gnaw).sort((a, b) => a.denS - b.denS)
+  pit.ready = false
+  pit.waited = 0
+  pit.crew.forEach(louse => (louse.stand = null))
+  const stands = pit.crew.length && pit.nearest ? standsOf(inst, pit.crew[0], pit.crew.length).sort((a, b) => a.s - b.s) : []
+  const first = pit.crew.length - stands.length
+  stands.forEach((stand, i) => (pit.crew[first + i].stand = stand))
+}
+//
+// Up to `count` places to gnaw the eye's root at from the burrow `louse`
+// lies in (see GNAW), far enough from one another: from each place there is,
+// those nearest where the way passes the root are taken on in turn — the set
+// with the most of them is the one, the nearest of such.
+//
+function standsOf(inst, louse, count) {
+  const hole = inst.holes[louse.den]
+  if (hole.gnawS === null) return []
+  const spots = []
+  for (let s = 0; s <= hole.den.len; s += STAND_STEP) {
+    if (Burrow.isFalling(hole, s)) continue
+    for (const up of [false, true]) REARS.forEach(rear => addSpot(inst, louse, { s, up, rear }, spots))
+  }
+  spots.sort((a, b) => a.off - b.off)
+  let best = []
+  let bestOff = 0
+  for (let i = 0; i < spots.length; i++) {
+    const taken = takeSpots(spots, spots[i], count)
+    const off = taken.reduce((sum, spot) => sum + spot.off, 0)
+    if (taken.length < best.length || (taken.length === best.length && off >= bestOff)) continue
+    best = taken
+    bestOff = off
+  }
+  return best
+}
+function takeSpots(spots, first, count) {
+  const taken = [first]
+  for (let i = 0; i < spots.length && taken.length < count; i++) {
+    const spot = spots[i]
+    taken.every(other => Math.abs(other.s - spot.s) >= STAND_APART && Math.hypot(other.x - spot.x, other.y - spot.y) >= STAND_FAR) && taken.push(spot)
+  }
+  return taken
+}
+//
+// A place along the way kept if a root is at a mouth there: where on the
+// root, and how far it is from where one's mouth is at the root as the way
+// passes that — a place it has
+// to rear up at counts as REAR_OFF px farther off a rad, one its mouth falls
+// short of the root at as MISS_OFF px a px.
+//
+function addSpot(inst, louse, stand, spots) {
+  const mouth = Woodlouse.mouthFrom(louse, stand, inst.pit.mouth)
+  const root = inst.pit.nearest(mouth.x, mouth.y, STAND_REACH)
+  root && spots.push({ ...stand, x: root.x, y: root.y, off: Math.abs(Math.abs(stand.s - inst.holes[louse.den].gnawS) - Woodlouse.MOUTH_AHEAD) + stand.rear * REAR_OFF + Math.hypot(root.x - mouth.x, root.y - mouth.y) * MISS_OFF })
+}
+//
+// The errand to one flower's root (`job`: roots.jobs) this frame (see
+// ERRAND_FIRST): the next one sent when its time comes; the one on it, at
+// the root, chewing at every dip of its head, crunching, biting a piece off
+// now and then (heard as a crunch too), till it has gnawed enough — or
+// anything has taken it off its errand (then another is sent at once).
+//
+function gnawFlower(inst, job, dt) {
+  const louse = job.louse
   if (!louse) {
-    roots.wait -= dt
-    roots.wait <= 0 && sendToRoot(inst)
+    job.wait -= dt
+    job.wait <= 0 && sendToRoot(inst, job)
     return
   }
-  roots.left -= dt
-  const over = !louse.live || !Woodlouse.isOnErrand(louse) || louse.floor !== roots.floor || roots.left <= 0 || roots.gnaw <= 0
+  job.left -= dt
+  const over = !louse.live || !Woodlouse.isOnErrand(louse) || louse.floor !== inst.roots.floor || job.left <= 0 || job.gnaw <= 0
   if (over) {
     Woodlouse.endErrand(louse)
-    roots.louse = null
-    roots.wait = ERRAND_EVERY + Math.random() * ERRAND_EVERY_RANGE
+    job.louse = null
+    job.wait = job.gnaw <= 0 ? ERRAND_EVERY + Math.random() * ERRAND_EVERY_RANGE : ERRAND_RETRY
     return
   }
   if (!Woodlouse.isAtRoot(louse)) return
-  roots.gnaw -= dt
-  roots.biteIn -= dt
+  job.gnaw -= dt
+  job.biteIn -= dt
   const dips = Woodlouse.chews(louse)
   const crunch = Woodlouse.crunches(louse, dt, dips)
   if (!dips) return
-  Woodlouse.mouthSpot(louse, roots.mouth)
-  inst.onChew?.(roots.mouth.x, roots.mouth.y)
-  inst.onRootChew?.(roots.spot)
-  crunch && inst.onGnaw?.(roots.mouth.x, roots.mouth.y)
-  if (roots.biteIn > 0) return
-  roots.biteIn = ROOT_BITE + Math.random() * ROOT_BITE_RANGE
-  inst.onRootBite?.(roots.spot, roots.mouth.x, roots.mouth.y)
+  const mouth = Woodlouse.mouthSpot(louse, inst.roots.mouth)
+  const bites = job.biteIn <= 0
+  inst.onChew?.(mouth.x, mouth.y)
+  inst.onRootChew?.(job.spot)
+  ;(crunch || bites) && inst.onGnaw?.(mouth.x, mouth.y)
+  if (!bites) return
+  job.biteIn = ROOT_BITE + Math.random() * ROOT_BITE_RANGE
+  inst.onRootBite?.(job.spot, mouth.x, mouth.y)
 }
 //
-// One woodlouse on its feet on the roots' floor sent to one of the spots it
-// can get to.
+// The woodlouse nearest one of a flower's humps that can get there sent to
+// it (a hump eaten down counts as farther off: EATEN_FAR).
 //
-function sendToRoot(inst) {
+function sendToRoot(inst, job) {
   const roots = inst.roots
-  roots.wait = ERRAND_RETRY
+  job.wait = ERRAND_RETRY
   if (!inst.shown.louse) return
-  const free = inst.lice.filter(louse => louse.floor === roots.floor && Woodlouse.canRunErrand(louse))
-  if (!free.length) return
-  const louse = free[Math.floor(Math.random() * free.length)]
-  const spots = roots.spots.filter(spot => spot.flower !== roots.spot?.flower && isOpenSpot(inst, louse, spot))
-  if (!spots.length) return
-  spots.sort((a, b) => Math.abs(a.x - louse.x) - Math.abs(b.x - louse.x))
-  const spot = spots[Math.floor(Math.random() * Math.min(ERRAND_CHOICE, spots.length))]
-  roots.louse = louse
-  roots.spot = spot
-  roots.left = Math.abs(spot.x - louse.x) / ERRAND_PACE + ERRAND_SPARE
-  roots.gnaw = ERRAND_GNAW + Math.random() * ERRAND_GNAW_RANGE
-  roots.biteIn = ROOT_BITE
-  Woodlouse.setErrand(louse, spot)
+  let best = Infinity
+  for (let i = 0; i < inst.lice.length; i++) {
+    const louse = inst.lice[i]
+    if (louse.floor !== roots.floor || !Woodlouse.canRunErrand(louse)) continue
+    for (let s = 0; s < job.spots.length; s++) {
+      const spot = job.spots[s]
+      const far = Math.abs(spot.x - louse.x) + roots.eaten(spot) * EATEN_FAR
+      if (far >= best || !isOpenSpot(inst, louse, spot)) continue
+      best = far
+      job.louse = louse
+      job.spot = spot
+    }
+  }
+  if (!job.louse) return
+  job.left = Math.abs(job.spot.x - job.louse.x) / ERRAND_PACE + ERRAND_SPARE
+  job.gnaw = ERRAND_GNAW + Math.random() * ERRAND_GNAW_RANGE
+  job.biteIn = ROOT_BITE
+  Woodlouse.setErrand(job.louse, job.spot)
 }
 //
-// Whether a louse can be sent to a spot: near enough, its way there not
-// barred, no other lying on it.
+// Whether a louse can be sent to a spot: near enough, able to walk there,
+// its way not barred, no other lying on it.
 //
 function isOpenSpot(inst, louse, spot) {
   const roots = inst.roots
-  if (Math.abs(spot.x - louse.x) > ERRAND_REACH || roots.barred?.(Math.min(louse.x, spot.x), Math.max(louse.x, spot.x))) return false
+  if (Math.abs(spot.x - louse.x) > ERRAND_REACH || !Woodlouse.canReach(louse, inst.floors[roots.floor], spot.x) || roots.barred?.(Math.min(louse.x, spot.x), Math.max(louse.x, spot.x))) return false
   return !inst.lice.some(other => other !== louse && other.live && other.floor === roots.floor && Math.abs(other.x - spot.x) < SPOT_TAKEN)
 }
 //
@@ -2082,6 +2290,69 @@ function feedWorm(inst, worm, dt) {
   worm.energy = Math.min(1, worm.energy + bite * diet.litter)
 }
 //
+// A woodlouse at a worm lying out (see WORM_SCENT): one sent to it; the one
+// on it, its jaws on the worm's front end, holding it there, nibbling a
+// little off it now and then and following it as that grows shorter.
+//
+function nibbleWorm(inst, worm, dt) {
+  const meal = worm.meal
+  const louse = meal.louse
+  const out = worm.live && inst.shown.worm && Worm.isBare(worm) && !isHunted(inst, worm)
+  if (!louse) {
+    out && Worm.isOut(worm) && sendToWorm(inst, worm)
+    return
+  }
+  if (!out || !louse.live || !Woodlouse.isOnErrand(louse)) {
+    Woodlouse.endErrand(louse)
+    meal.louse = null
+    return
+  }
+  meal.spot.x = worm.x - meal.spot.dir * NIBBLE_REACH
+  if (!Woodlouse.isAtRoot(louse)) return
+  Worm.seize(worm)
+  meal.biteIn -= dt
+  if (!Woodlouse.chews(louse)) return
+  const mouth = Woodlouse.mouthSpot(louse, inst.roots.mouth)
+  inst.onChew?.(mouth.x, mouth.y)
+  if (meal.biteIn > 0) return
+  meal.biteIn = NIBBLE_EVERY
+  const { from, to } = Worm.bitten(worm, NIBBLE)
+  Woodlouse.feed(louse, E.diet.louse.worm * (to - from))
+  Blood.spill(inst.blood, worm.x, worm.y, NIBBLE_BLOOD)
+  worm.left > 0 || loseWorm(inst, worm)
+}
+//
+// The nearest woodlouse that can walk to a worm lying out sent to its front
+// end, to face it from beyond it.
+//
+function sendToWorm(inst, worm) {
+  const spot = worm.meal.spot
+  const floor = inst.floors[worm.floor]
+  const way = Worm.wayOf(worm)
+  const x = worm.x + way * NIBBLE_REACH
+  let best = WORM_SCENT
+  let louse = null
+  for (let i = 0; i < inst.lice.length; i++) {
+    const other = inst.lice[i]
+    const d = Math.abs(other.x - x)
+    if (d >= best || other.floor !== worm.floor || !Woodlouse.canRunErrand(other) || !Woodlouse.canReach(other, floor, x)) continue
+    best = d
+    louse = other
+  }
+  if (!louse || !inst.shown.louse) return
+  spot.x = x
+  spot.dir = -way
+  worm.meal.louse = louse
+  worm.meal.biteIn = NIBBLE_EVERY
+  Woodlouse.setErrand(louse, spot)
+}
+//
+// Whether a newt is after a worm (wormFor).
+//
+function isHunted(inst, worm) {
+  return inst.newts.some(newt => newt.worm === worm)
+}
+//
 // The fullest litter spot of a floor within reach of x; null for none.
 //
 function litterNear(inst, floor, x, reach) {
@@ -2095,7 +2366,8 @@ function litterNear(inst, floor, x, reach) {
 }
 function runLouse(inst, louse, dt) {
   Woodlouse.markFrame(louse)
-  Woodlouse.isBall(louse) && inst.spurned.set(louse, inst.time + LOUSE_SPURN)
+  const busy = Woodlouse.isOnErrand(louse)
+  ;(busy || Woodlouse.isBall(louse)) && inst.spurned.set(louse, Math.max(inst.spurned.get(louse) ?? 0, inst.time + (busy ? LOUSE_SPURN_BUSY : LOUSE_SPURN)))
   const seen = isSeen(inst, louse.x, louse.y)
   Woodlouse.girth(louse) <= 0 && heroCharges(inst, louse) && (louse.thinkAt = Math.min(louse.thinkAt, inst.time))
   const since = due(inst, louse, THINK.louse, seen)
@@ -2126,11 +2398,13 @@ function senseLouse(inst, louse) {
   const told = inst.told
   const hero = inst.hero
   const beast = inst.beast
+  const busy = Woodlouse.isOnErrand(louse)
   told.threat = false
   told.threatD = Infinity
   for (let i = 0; i < inst.newts.length; i++) {
     const newt = inst.newts[i]
-    Newt.isAbout(newt) && newt.floor === louse.floor && Math.abs(newt.y - louse.y) < LOUSE_SENSE_UP && threatAt(told, newt.x, Math.abs(newt.x - louse.x), LOUSE_SENSE)
+    if (busy && newt.speed <= 0) continue
+    Newt.isAbout(newt) && newt.floor === louse.floor && Math.abs(newt.y - louse.y) < LOUSE_SENSE_UP && threatAt(told, newt.x, Math.abs(newt.x - louse.x), busy ? LOUSE_SENSE_BUSY : LOUSE_SENSE)
   }
   beast.live && threatAt(told, beast.x, Math.hypot(beast.x - louse.x, beast.y - louse.y), LOUSE_BEAST)
   heroCharges(inst, louse) && threatAt(told, hero.x, Math.abs(hero.x - louse.x), LOUSE_TRAMPLE)
@@ -2236,7 +2510,7 @@ function biteHero(inst, newt) {
 // What a newt out in the cave knows (in a burrow, nothing — but a pen's
 // newt the hero stepping into its pen, or running or jumping by it (see
 // PEN_HEAR): told.call; any, a woodlouse thrown
-// on its back near by: told.flipX): the hero on its body
+// on its back near by, or a worm lying out: told.flipX): the hero on its body
 // (a pen's newt: in its pen), what its head touches, a woodlouse thrown
 // on its back near by; else where the ground last shook — the climber's
 // hand as a danger, anything else (the hero's tread too) as a spot worth
@@ -2254,7 +2528,8 @@ function senseNewt(inst, newt) {
   told.want = 0
   told.call = Boolean(newt.pen) && (heroInPen(inst, newt) || inst.time < inst.penAlarmUntil)
   told.callX = inst.hero.x
-  told.flipX = newt.den >= 0 ? flippedNear(inst, newt)?.x ?? NaN : NaN
+  newt.worm = wormFor(inst, newt)
+  told.flipX = newt.den >= 0 ? (flippedNear(inst, newt) ?? newt.worm)?.x ?? NaN : NaN
   if (!Newt.isAbout(newt)) return told
   feelFor(inst, newt, told)
   told.danger || findRival(inst, newt, told)
@@ -2434,14 +2709,11 @@ function feelFor(inst, newt, told) {
   if (flipped) return goForFlipped(inst, newt, told, flipped)
   if (told.call && huntsHero(inst)) return guardAgainst(inst, newt, told)
   angry(inst, newt, told) || heroOnIt(inst, newt, told) || heroNear(inst, newt, told)
+  if (newt.worm && !told.prey) return goForWorm(inst, newt, told)
   for (let i = 0; i < inst.lice.length; i++) {
     const louse = inst.lice[i]
     if (!inst.shown.louse || !Woodlouse.isAbout(louse)) continue
     Woodlouse.isHelpless(louse) ? spotLouse(inst, told, newt, louse) : spotWalker(inst, told, newt, louse)
-  }
-  for (let i = 0; i < inst.worms.length; i++) {
-    const worm = inst.worms[i]
-    inst.shown.worm && worm.live && Worm.isBare(worm) && spot(told, newt, worm, PREY.WORM, worm.x, worm.y, false)
   }
   for (let i = 0; i < inst.aphids.length; i++) {
     const aphid = inst.aphids[i]
@@ -2467,6 +2739,34 @@ function feelFor(inst, newt, told) {
 function goForFlipped(inst, newt, told, louse) {
   spotLouse(inst, told, newt, louse, true)
   feltDanger(inst, newt, told)
+}
+//
+// A worm lying out it can get to (see WORM_HEAR): its prey as such a
+// woodlouse is.
+//
+function goForWorm(inst, newt, told) {
+  spot(told, newt, newt.worm, PREY.WORM, newt.worm.x, newt.worm.y, true)
+  feltDanger(inst, newt, told)
+}
+//
+// The worm lying out a newt goes for: the one it went for last while that
+// still lies out, else the nearest on its floor it can get to (in its pen,
+// kept in one) that no other newt is after; null: none.
+//
+function wormFor(inst, newt) {
+  const floor = inst.floors[newt.floor]
+  let best = null
+  let near = WORM_HEAR
+  for (let i = 0; i < inst.worms.length && floor; i++) {
+    const worm = inst.worms[i]
+    const d = Math.abs(worm.x - newt.x)
+    if (!worm.live || !inst.shown.worm || !Worm.isBare(worm) || worm.floor !== newt.floor) continue
+    if (worm === newt.worm) return worm
+    if (!Worm.isOut(worm) || d >= near || (newt.pen && (worm.x < newt.pen.x1 || worm.x > newt.pen.x2)) || !Newt.canGo(newt, floor, worm.x) || isHunted(inst, worm)) continue
+    best = worm
+    near = d
+  }
+  return best
 }
 //
 // What a newt feels through the ground since it last felt (inst.felt):
@@ -2499,10 +2799,10 @@ function spot(told, newt, prey, kind, x, y, heard, free = false) {
   told.want = want
   told.prey = prey
   told.preyKind = kind
-  told.easy = kind === PREY.LOUSE
+  told.easy = kind === PREY.LOUSE || kind === PREY.WORM
   told.preyX = x
   told.preyY = y
-  told.touch = kind === PREY.LOUSE || kind === PREY.HOPPER ? reachesLouse(nose, x, y) : Math.hypot(x - nose.x, y - nose.y) <= biteReach(kind)
+  told.touch = kind === PREY.LOUSE || kind === PREY.HOPPER || kind === PREY.WORM ? reachesLouse(nose, x, y) : Math.hypot(x - nose.x, y - nose.y) <= biteReach(kind)
 }
 //
 // Whether a newt's nose is on a woodlouse's bite spot (x, y): see
@@ -2610,9 +2910,10 @@ function settleBite(inst, newt) {
   if (kind === PREY.HOPPER) return biteHopper(inst, newt, prey, diet.hopper)
   if (!prey.live || !isShownPrey(inst, kind) || !inst.shown.blindNewt || (kind === PREY.WORM && !Worm.isBare(prey)) || (kind === PREY.LOUSE && !Woodlouse.isHelpless(prey))) return
   if (kind === PREY.LOUSE) return newt.tear || seizeLouse(newt, prey, diet[kind])
+  if (kind === PREY.WORM) return newt.tear || seizeWorm(newt, prey, diet[kind])
   const mouthful = MOUTHFUL[kind]
   Newt.takeMouthful(newt, mouthful.body, mouthful.bit, mouthful.scale, mouthful.bitScale)
-  kind === PREY.APHID ? Aphid.remove(prey) : (prey.live = false)
+  Aphid.remove(prey)
   inst.stats.eaten[kind]++
   Newt.feed(newt, diet[kind])
 }
@@ -2626,10 +2927,19 @@ function seizeLouse(newt, louse, worth) {
   Newt.feed(newt, 0)
 }
 //
+// A newt's jaws close on the front end of a worm lying out to tear a piece
+// off it (see WORM_HEAR).
+//
+function seizeWorm(newt, worm, worth) {
+  Worm.seize(worm)
+  newt.tear = { prey: worm, kind: PREY.WORM, worth, t: 0 }
+  Newt.feed(newt, 0)
+}
+//
 // A newt pulling at the piece in its jaws, every frame: harder and harder
-// (its head drawn back and up, the woodlouse — or the grasshopper — shaking
-// where it lies) till, after TEAR s, the
-// piece tears off (biteLouse, tearOffHopper) — let go at once if the prey
+// (its head drawn back and up, the prey shaking where it lies) till, after
+// TEAR s, the piece tears off (TEARS: biteLouse, tearOffHopper,
+// tearOffWorm) — let go at once if the prey
 // is gone meanwhile, or the newt is no longer at it (Newt.isFeeding: it ran
 // off, fell, was coiled, went down a burrow — else the piece tore off where
 // the newt had left it, and the meal stopped it dead in its flight); the
@@ -2637,16 +2947,42 @@ function seizeLouse(newt, louse, worth) {
 //
 function tearOn(inst, newt, dt) {
   const tear = newt.tear
-  const hopper = tear.kind === PREY.HOPPER
-  const held = hopper ? Hopper.isHelpless(tear.prey) : tear.prey.live && inst.shown.louse
-  const share = held && Newt.isFeeding(newt) ? Math.min(1, (tear.t += dt) / TEAR) : -1
-  share >= 0 && (hopper ? Hopper.tug(tear.prey, share) : Woodlouse.tug(tear.prey, share))
+  const { isHeld, tug, tearOff } = TEARS[tear.kind]
+  const share = isHeld(inst, tear.prey) && Newt.isFeeding(newt) ? Math.min(1, (tear.t += dt) / TEAR) : -1
+  share >= 0 && tug(tear.prey, share, Newt.noseOf(newt))
   Newt.pullAt(newt, Math.max(0, share))
   if (share >= 0 && share < 1) return
   newt.tear = null
   Newt.pullAt(newt, 0)
-  hopper ? Hopper.tug(tear.prey, 0) : share < 0 && tear.prey.live && Woodlouse.tug(tear.prey, 0)
-  share >= 1 && (hopper ? tearOffHopper(inst, newt, tear.prey, tear.worth) : biteLouse(inst, newt, tear.prey, tear.worth))
+  tug(tear.prey, 0, Newt.noseOf(newt))
+  share >= 1 && tearOff(inst, newt, tear.prey, tear.worth)
+}
+//
+// Whether the prey in a newt's jaws is still there to be torn at.
+//
+function isHopperHeld(inst, hopper) {
+  return Hopper.isHelpless(hopper)
+}
+function isLouseHeld(inst, louse) {
+  return louse.live && inst.shown.louse
+}
+function isWormHeld(inst, worm) {
+  return worm.live && inst.shown.worm && Worm.isBare(worm)
+}
+//
+// The piece a newt pulled at has torn off the worm, bleeding: held in its
+// jaws to be chewed, the newt fed by its share; the last piece, and the
+// worm is gone.
+//
+function tearOffWorm(inst, newt, worm, worth) {
+  const mouth = Newt.noseOf(newt)
+  const mouthful = MOUTHFUL[PREY.WORM]
+  const piece = Worm.bitten(worm, WORM_PIECE)
+  Newt.takeMouthful(newt, mouthful.body, mouthful.bit, mouthful.scale, mouthful.bitScale, piece)
+  Newt.feed(newt, worth * (piece.to - piece.from))
+  Blood.spill(inst.blood, mouth.x, mouth.y, WORM_BLOOD)
+  inst.onCrunch?.(newt.x, newt.y, CHEW_CRUNCH)
+  worm.left > 0 ? Worm.seize(worm) : loseWorm(inst, worm)
 }
 //
 // A newt has bitten at a grasshopper (see HOPPER_CATCH): one lying dead is
@@ -2767,12 +3103,14 @@ function nudgeBalls(inst, newt) {
 //
 // Whether a newt goes over a ball in its way rather than push it on:
 // decided as it first comes up to it (one lying still only: CLIMB_CHANCE),
-// kept while it is the last ball it came up to.
+// kept while it is the last ball it came up to — always over one on its way
+// to a flower's root: pushed on before a newt, it was rolled a thousand px
+// off its flower.
 //
 function goesOver(newt, louse) {
   if (newt.met === louse) return newt.climbs
   newt.met = louse
-  newt.climbs = Math.abs(louse.vx) < BALL_STILL && Math.random() < CLIMB_CHANCE
+  newt.climbs = Woodlouse.isOnErrand(louse) || (Math.abs(louse.vx) < BALL_STILL && Math.random() < CLIMB_CHANCE)
   return newt.climbs
 }
 //
@@ -2867,6 +3205,10 @@ function drawHeldPrey(inst, burrowed) {
     if (!hold) continue
     if (hold.held.feet) {
       Hopper.drawChewed(hold.held, hold, hold.angle, PIECE_LEAST + (1 - PIECE_LEAST) * hold.left)
+      continue
+    }
+    if (hold.held.worm) {
+      Worm.drawPiece(inst.k, inst.parts, hold.held, hold.x, hold.y, PIECE_LEAST + (1 - PIECE_LEAST) * hold.left)
       continue
     }
     if (hold.held.xs) {
@@ -3118,7 +3460,6 @@ function welcome(inst, dt) {
   const plants = inst.hosts.filter(host => !Aphid.isPerch(host))
   const green = plants.reduce((sum, host) => sum + host.food, 0) / (plants.length || 1)
   arriveIf(inst, dt, 'glowAphid', pop.glowAphid, inst.aphids.length, green >= E.needs.green) && addAphid(inst, false) && inst.stats.arrived++
-  arriveIf(inst, dt, 'worm', pop.worm, inst.worms.length, true) && addWorm(inst) && inst.stats.arrived++
   arriveIf(inst, dt, 'louse', pop.louse, unpenned(inst.lice), inst.aphids.length >= E.needs.aphidsForLouse) && addLouse(inst, true) && inst.stats.arrived++
   arriveIf(inst, dt, 'blindNewt', pop.blindNewt, unpenned(inst.newts), inst.aphids.length >= E.needs.aphidsForNewt) && addNewt(inst, true) && inst.stats.arrived++
   for (let i = 0; i < Layout.LOUSE_PENS.length; i++) {
@@ -3172,10 +3513,6 @@ function isShownPrey(inst, kind) {
 //
 function forgetPrey(told) {
   told.prey = null
-}
-function drawLitter(inst, litter, view) {
-  if (litter.amount <= LITTER_SHOWN || litter.x < view.left || litter.x > view.right || litter.y < view.top || litter.y > view.bottom) return
-  EcoAtlas.drawPart(inst.k, inst.parts.litter, litter.x, litter.y, 0, false, Math.min(1, litter.amount * 2), HALF + litter.amount * HALF)
 }
 //
 // A newt and the stripe on its back over it (before the next newt: one

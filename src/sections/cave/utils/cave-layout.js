@@ -41,7 +41,7 @@ export const WORLD_W = 4400
 // The folder the level's bakes are kept in between visits (bake-cache.js).
 //
 export const BAKE_SCOPE = 'cave0'
-export const WORLD_H = 3150
+export const WORLD_H = 2920
 //
 // Invisible wall bodies along both edges; the painted earth is wider and
 // ragged, so the hero can tuck slightly into its broken outline.
@@ -50,7 +50,9 @@ export const WALL_COLLIDE_W = 56
 //
 // Ceiling over the hall and the chamber, a thin band of soil under the
 // top of the world: a calm base line (x, Y knots, eased between them) —
-// low over the entry alcove, rising and falling gently along the way, a
+// low over the entry alcove and over the lake (the camera comes down to
+// show its bed: a higher one left empty dark over him), rising and
+// falling gently along the way, a
 // shallow dip where the hall ends over the tongue's root (high enough
 // over the stalk-eye standing there for it to rise to its full height
 // with room over it) — shaped like a platform's underside (cave-platform.js):
@@ -60,15 +62,15 @@ const CEILING_KNOTS = [
   { x: -60, y: 520 },
   { x: 300, y: 550 },
   { x: 520, y: 480 },
-  { x: 700, y: 380 },
-  { x: 900, y: 340 },
-  { x: 1100, y: 370 },
-  { x: 1380, y: 355 },
-  { x: 1650, y: 330 },
-  { x: 1950, y: 345 },
-  { x: 2140, y: 360 },
-  { x: 2260, y: 410 },
-  { x: 2350, y: 432 },
+  { x: 700, y: 430 },
+  { x: 900, y: 474 },
+  { x: 1100, y: 506 },
+  { x: 1380, y: 492 },
+  { x: 1650, y: 470 },
+  { x: 1950, y: 486 },
+  { x: 2140, y: 474 },
+  { x: 2260, y: 446 },
+  { x: 2350, y: 438 },
   { x: 2440, y: 424 },
   { x: 2540, y: 390 },
   { x: 2680, y: 350 },
@@ -163,7 +165,8 @@ const K = PLATFORM_KIND
 // in) and
 // `closeFeet` (a stretch from x1 to x2 where the hero's feet keep close to
 // steep soil: cave-ground.js), `hollows` (hollows cut into it under its
-// top, see BANK_HOLLOW_L). A float is `w` px wide, centred on `x`, the middle of
+// top, see BANK_HOLLOW_L), `roughFace` (an upright face of it broken into
+// ribs: see PRONG_FACE). A float is `w` px wide, centred on `x`, the middle of
 // its top at `y`, cut from piece `piece` of platforms.png. Platforms are
 // painted in this order (a later one over an earlier one: the tongue over
 // the prong's root in its mass, the corridor slab over the depths' floor's
@@ -220,6 +223,14 @@ const PRONG_BOTTOM = [[PRONG.x1, PRONG.rootBottom], [2650, 1206], [2690, 1194], 
 const TONGUE_TIP_CLIP = { from: 3710, y: 569 }
 const PRONG_JOIN_PAD = 6
 //
+// The wall over the prong is no straight cut: its face, between y1 and y2
+// (looked for left of x2, no farther than x1), is broken in by up to
+// `deep` px — ribs and small shelves of uneven height (cave-platform.js
+// roughen). Its outermost points stay where they are: the hero comes up
+// against those.
+//
+const PRONG_FACE = { x1: 2660, x2: 2760, y1: 800, y2: 1058, deep: 18 }
+//
 // Where the tongue's underside crosses the prong's root (PRONG_FADE.x1 …
 // x2 px off the prong's left end) the tongue fades into the prong under it
 // (the hall floor's `fadeUnder`, PRONG_FADE.width px in from its edge),
@@ -243,10 +254,10 @@ const PRONG_FADE = { x1: -20, x2: 76, width: 30, root: 100 }
 // From the mound's foot the chamber's floor climbs the way the owner drew
 // it: ever steeper, by ledges — short shelves and steep risers, no two
 // alike —, onto a long shelf and a gentler rise to the crest
-// (PASSAGE_CREST_X) — a mound at the rise's foot and another at the
-// shelf's left end, over its last ledge (LOUSE_RIDGES' second and third,
-// each some 30 px over the hollow right of it), so no woodlouse of the
-// chamber's pen rolls off down the ledges —, then down into the long dip of the muddy pool (its
+// (PASSAGE_CREST_X), even between the two burrows' mouths there — a mound
+// at the shelf's left end, over its last ledge (LOUSE_RIDGES' second, some
+// 30 px over the hollow right of it), so no woodlouse of the chamber's pen
+// rolls off down the ledges —, then down into the long dip of the muddy pool (its
 // bed dug under the line, its water standing at that line: POCKET_POOL)
 // and up out of it, curving into the right wall (wallFillet lifts it there,
 // over these knots). No riser is steeper than the hero walks up without
@@ -254,14 +265,13 @@ const PRONG_FADE = { x1: -20, x2: 76, width: 30, root: 100 }
 //
 export const GUARD_EYE_X = 2925
 const PASSAGE_CREST_X = 3790
-const PASSAGE_TOP = [[0, 1872], [180, 1868], [300, 1871], [320, 1862], [338, 1849], [355, 1841], [372, 1838], [386, 1842], [404, 1853], [421, 1861], [448, 1873], [640, 1868], [860, 1872], [1080, 1878], [1300, 1870], [1500, 1876], [1660, 1866], [1740, 1830], [1800, 1816], [1860, 1830], [1940, 1868], [2060, 1828], [2160, 1790], [2250, 1758], [2340, 1720], [2430, 1686], [2520, 1647], [2600, 1615], [2680, 1579], [2750, 1549], [2810, 1521], [2860, 1496], [2895, 1479], [GUARD_EYE_X, 1462], [2938, 1465], [2950, 1475], [2975, 1481], [3000, 1473], [3040, 1461], [3075, 1438], [3110, 1401], [3140, 1360], [3180, 1316], [3215, 1287], [3252, 1266], [3284, 1228], [3300, 1216], [3330, 1193], [3355, 1163], [3380, 1123], [3405, 1081], [3430, 1040], [3448, 1010], [3462, 996], [3474, 1000], [3490, 1022], [3510, 1026], [3530, 1020], [3600, 998], [3650, 990], [3668, 972], [3686, 948], [3704, 932], [3716, 934], [3728, 950], [3738, 963], [3754, 948], [3772, 934], [PASSAGE_CREST_X, 926], [3815, 928], [3842, 948], [3865, 976], [3888, 1004], [3915, 1021], [3950, 1029], [3990, 1026], [4030, 1031], [4068, 1025], [4095, 1013], [4125, 990], [4150, 959], [4175, 931], [4200, 916], [4230, 898], [4262, 888], [4300, 885], [WORLD_W, 886]]
+const PASSAGE_TOP = [[0, 1872], [180, 1868], [300, 1869], [318, 1852], [336, 1830], [354, 1814], [372, 1808], [390, 1813], [410, 1830], [430, 1850], [456, 1870], [640, 1868], [860, 1872], [1080, 1878], [1300, 1870], [1500, 1876], [1660, 1866], [1740, 1830], [1800, 1816], [1860, 1830], [1940, 1868], [2060, 1828], [2160, 1790], [2250, 1758], [2340, 1720], [2430, 1686], [2520, 1647], [2600, 1615], [2680, 1579], [2750, 1549], [2810, 1521], [2860, 1496], [2895, 1479], [GUARD_EYE_X, 1462], [2938, 1465], [2950, 1475], [2975, 1481], [3000, 1473], [3040, 1461], [3075, 1438], [3110, 1401], [3140, 1360], [3180, 1316], [3215, 1287], [3252, 1266], [3284, 1228], [3300, 1216], [3330, 1193], [3355, 1163], [3380, 1123], [3405, 1081], [3430, 1040], [3448, 1010], [3462, 996], [3474, 1000], [3490, 1022], [3510, 1026], [3530, 1020], [3600, 998], [3650, 990], [3680, 973], [3712, 957], [3744, 941], [3772, 930], [PASSAGE_CREST_X, 926], [3815, 928], [3842, 948], [3865, 976], [3888, 1004], [3915, 1021], [3950, 1029], [3990, 1026], [4030, 1031], [4068, 1025], [4095, 1013], [4125, 990], [4150, 959], [4175, 931], [4200, 916], [4230, 898], [4262, 888], [4300, 885], [WORLD_W, 886]]
 //
 // The crests of the mounds no woodlouse gets over on its own — only shoved
-// by the hero (cave-woodlouse.js): at the corridor's left end, at the
-// chamber's crest left of the tunnel's mouth and at the chamber's shelf's
-// left end (their knots above).
+// by the hero (cave-woodlouse.js): at the corridor's left end and at the
+// chamber's shelf's left end (their knots above).
 //
-export const LOUSE_RIDGES = [{ on: 'passage', x: 372 }, { on: 'passage', x: 3700 }, { on: 'passage', x: 3462 }]
+export const LOUSE_RIDGES = [{ on: 'passage', x: 372 }, { on: 'passage', x: 3462 }]
 //
 // The basin holds water (cave-pool.js): its surface at `level` — under
 // the crest's top, so it never spills over — from where the basin's floor
@@ -311,7 +321,7 @@ const JOIN_EDGE_PAD = 20
 const DEPTHS_JOIN_PAD = 140
 const DEPTHS_WALK_ON = 100
 const DEPTHS_WALL_UP = 300
-const DEPTHS_MEET_Y = 2880
+const DEPTHS_MEET_Y = 2650
 //
 // Past the pit and a low rise the depths run on to the right under the
 // chamber's soil: the glowing pool's basin (GLOW_POOL), a low passage (8:
@@ -321,7 +331,7 @@ const DEPTHS_MEET_Y = 2880
 // across to the far wall (PIT_ROCKS: each a hop from the last) — closed
 // by the slab's mass coming down to the bottom at the world's right end.
 //
-const PASSAGE_UNDER = [[SHAFT_X, 1924], [344, 1946], [400, 1972], [470, 1998], [540, 2024], [610, 2058], [700, 2102], [800, 2150], [1040, 2198], [1320, 2170], [1600, 2214], [1900, 2186], [2200, 2228], [2570, 2286], [2630, 2304], [2664, 2360], [2700, 2420], [2860, 2396], [3010, 2440], [3120, 2410], [3190, 2330], [3260, 2200], [3380, 2112], [3560, 2070], [3760, 2094], [3940, 2066], [4090, 2100], [DEPTHS_END - 84, 2180], [DEPTHS_END - 70, 2300], [DEPTHS_END - 26, 2380], [DEPTHS_END - 14, 2520], [DEPTHS_END + 14, 2600], [DEPTHS_END + 26, 2760], [DEPTHS_END + 56, 2960], [DEPTHS_END + 80, 3040], [DEPTHS_END + 90, 3100], [DEPTHS_END + 130, 3250]]
+const PASSAGE_UNDER = [[SHAFT_X, 1924], [344, 1938], [400, 1950], [470, 1968], [540, 1998], [610, 2040], [650, 2066], [700, 2084], [800, 2124], [1040, 2168], [1320, 2142], [1600, 2184], [1900, 2146], [2200, 2192], [2570, 2204], [2630, 2196], [2664, 2214], [2700, 2240], [2860, 2222], [3010, 2256], [3120, 2234], [3190, 2196], [3260, 2150], [3380, 2100], [3560, 2064], [3760, 2090], [3940, 2062], [4090, 2096], [DEPTHS_END - 84, 2180], [DEPTHS_END - 70, 2261], [DEPTHS_END - 26, 2314], [DEPTHS_END - 14, 2408], [DEPTHS_END + 14, 2462], [DEPTHS_END + 26, 2569], [DEPTHS_END + 56, 2730], [DEPTHS_END + 80, 2810], [DEPTHS_END + 90, 2870], [DEPTHS_END + 130, 3020]]
 //
 // The depths' left wall (world [x, y] knots of the floor's top line): a
 // slope of soil from a ledge by the world's wall a little under the
@@ -330,23 +340,24 @@ const PASSAGE_UNDER = [[SHAFT_X, 1924], [344, 1946], [400, 1972], [470, 1998], [
 // floor to the right as a ragged shore runs: one long fall, steeper and
 // gentler by its own uneven turns, bumps and short rises all down it —
 // waves of six sizes, from a few hundred px down to a dozen, laid over
-// its smoothed way down; no two stretches alike, none of it a step (never
-// steeper than the hero walks up: 56° at the most, no rise steeper than
-// 26°), every bend eased round. Where it runs under the corridor's
+// its smoothed way down (some 28° past the shaft); no two stretches
+// alike, none of it a step (never steeper than the hero walks up),
+// every bend eased round. Where it runs under the corridor's
 // slab, the slab's end is a thin tip thickening on to the right
 // (PASSAGE_UNDER): over the slope room for him all along. At its foot it
 // ends in a shelf a hero's height over the floor, then falls to it no
 // steeper than he walks.
 //
-const DEPTHS_SLOPE = [[0, 1880], [200, 1884], [230, 1929], [245, 1952], [265, 1982], [290, 2019], [310, 2038], [335, 2042], [355, 2039], [375, 2060], [400, 2065], [420, 2086], [445, 2115], [465, 2136], [485, 2139], [510, 2151], [530, 2181], [555, 2218], [575, 2234], [595, 2231], [620, 2254], [640, 2244], [665, 2232], [685, 2241], [705, 2271], [730, 2309], [750, 2335], [775, 2356], [795, 2382], [815, 2380], [840, 2388], [860, 2418], [885, 2443], [905, 2444], [925, 2438], [950, 2462], [970, 2472], [995, 2505], [1015, 2535], [1035, 2565], [1060, 2602], [1080, 2630], [1105, 2643], [1125, 2673], [1145, 2685], [1170, 2697], [1195, 2704], [1220, 2702], [1242, 2706], [1262, 2722], [1282, 2746], [1300, 2770], [1316, 2790], [1330, 2799]]
-const DEPTHS_FLOOR_Y = 2796
+const DEPTHS_SLOPE = [[0, 1880], [200, 1884], [230, 1924], [245, 1945], [265, 1971], [290, 2004], [310, 2019], [335, 2023], [355, 2023], [375, 2038], [400, 2043], [420, 2057], [445, 2077], [465, 2092], [485, 2095], [510, 2104], [530, 2124], [555, 2149], [575, 2161], [595, 2160], [620, 2177], [640, 2172], [665, 2166], [685, 2174], [705, 2194], [730, 2219], [750, 2237], [775, 2252], [795, 2269], [815, 2270], [840, 2277], [860, 2297], [885, 2314], [905, 2316], [925, 2314], [950, 2331], [970, 2339], [995, 2361], [1015, 2381], [1035, 2401], [1060, 2426], [1080, 2445], [1105, 2455], [1125, 2475], [1145, 2484], [1170, 2493], [1195, 2500], [1220, 2500], [1242, 2505], [1262, 2516], [1282, 2532], [1300, 2549], [1316, 2562], [1330, 2569]]
+const DEPTHS_FLOOR_Y = 2566
 //
 // The depths' floor (world Y's): from the slope's foot, where the woodlice
-// live (5), lightly rolling on past the burrow under the stalk-eye (6:
+// live (5), lightly rolling on to the burrow under the stalk-eye (6:
 // painted, hole0.png — its mouth at PIT x1, the eye at PIT x over its
-// pocket, see cave-burrow.js ARTS.PIT; x2 where the floor rises past it)
-// to a low rise, then down into the glowing pool's basin (GLOW_POOL: a
-// shallow bowl, a low bump of soil past it), along the passage (8) and down
+// pocket, see cave-burrow.js ARTS.PIT) and up onto a mound of its own, the
+// eye on its top; from there it falls all the way (past PIT x2) down into
+// the glowing pool's basin (GLOW_POOL: a shallow bowl, its water well under
+// the eye's foot, a low bump of soil past it), along the passage (8) and down
 // a slope of scree into the stakes' hall (9), across its sunken floor to
 // the slab's face, rising into it as a heap of scree (DEPTHS_MEET_Y at the
 // floor's end and on up under the slab's mass): no square corner where the
@@ -360,7 +371,7 @@ export const PIT = { on: 'depths', x1: 1730, x: 1880, x2: 2270 }
 // wall the hero is kept off (cave-level.js keepOffWalls).
 //
 export const DEPTHS_WALL = { x1: DEPTHS_END, x2: DEPTHS_END + DEPTHS_WALK_ON, y1: DEPTHS_MEET_Y - DEPTHS_WALL_UP, on: 'passage' }
-const DEPTHS_TOP = [...DEPTHS_SLOPE, [PIT.x1, 2800], [PIT.x1 + 120, 2806], [PIT.x, 2800], [PIT.x + 130, 2806], [PIT.x2, 2798], [2330, 2770], [2390, 2773], [2422, 2781], [2450, 2800], [2476, 2820], [2504, 2834], [2534, 2839], [2562, 2832], [2588, 2814], [2610, 2794], [2632, 2776], [2656, 2766], [2674, 2762], [2694, 2776], [2740, 2786], [2860, 2794], [2900, 2792], [3020, 2784], [3120, 2792], [3172, 2800], [3215, 2850], [3262, 2905], [3304, 2940], [3500, 2950], [3740, 2944], [3990, 2952], [4170, 2944], [4212, 2916], [DEPTHS_END, DEPTHS_MEET_Y], [DEPTHS_END + 80, 2800]]
+const DEPTHS_TOP = [...DEPTHS_SLOPE, [PIT.x1, 2570], [1772, 2567], [1806, 2550], [1842, 2521], [PIT.x, 2508], [1916, 2512], [1958, 2532], [2014, 2550], [2104, 2566], [2196, 2579], [PIT.x2, 2588], [2330, 2586], [2390, 2593], [2422, 2601], [2450, 2620], [2476, 2640], [2504, 2654], [2534, 2659], [2562, 2652], [2588, 2634], [2610, 2614], [2632, 2594], [2656, 2580], [2674, 2574], [2694, 2576], [2740, 2570], [2860, 2564], [2900, 2562], [3020, 2554], [3120, 2562], [3172, 2570], [3215, 2620], [3262, 2675], [3304, 2710], [3500, 2720], [3740, 2714], [3990, 2722], [4170, 2714], [4212, 2686], [DEPTHS_END, DEPTHS_MEET_Y], [DEPTHS_END + 80, 2570]]
 //
 // The glowing pool in the depths' floor right of the low rise: its
 // surface at `y`, its water where the bowl's soil lies under it (round
@@ -376,7 +387,7 @@ const DEPTHS_TOP = [...DEPTHS_SLOPE, [PIT.x1, 2800], [PIT.x1 + 120, 2806], [PIT.
 // All that while it is red: once the depths' stalk-eye is dead it clears
 // into ordinary water that harms none (cave-level.js clearPool).
 //
-export const GLOW_POOL = { on: PIT.on, x: 2534, x1: 2422, x2: 2625, y: 2806, backX: 2370, out: 60, keepL: { x1: PIT.x2 + 20, x2: 2405 }, keep: { x1: 2680, x2: 2860 } }
+export const GLOW_POOL = { on: PIT.on, x: 2534, x1: 2422, x2: 2625, y: 2626, backX: 2370, out: 60, keepL: { x1: PIT.x2 + 20, x2: 2405 }, keep: { x1: 2680, x2: 2860 } }
 const GLOW_POOL_DEEPEST = 90
 //
 // The root the depths' red stalk-eye puts up over that pool
@@ -431,12 +442,12 @@ const PERCH_Y = 710
 // its sheet the compact pictures keep: scripts/compact-assets.js).
 //
 const PIT_ROCKS = [
-  { id: 'pitRock0', x: 3292, y: 2776, w: 84, piece: 'float3', kind: K.FLOAT, seed: 71 },
-  { id: 'pitRock1', x: 3452, y: 2728, w: 72, piece: 'float3', kind: K.FLOAT, seed: 72 },
-  { id: 'pitRock2', x: 3612, y: 2688, w: 66, piece: 'float3', kind: K.FLOAT, seed: 73 },
-  { id: 'pitRock3', x: 3772, y: 2738, w: 72, piece: 'float3', kind: K.FLOAT, seed: 74 },
-  { id: 'pitRock4', x: 3932, y: 2700, w: 64, piece: 'float3', kind: K.FLOAT, seed: 75 },
-  { id: 'pitRock5', x: 4094, y: 2758, w: 84, piece: 'float3', kind: K.FLOAT, seed: 76 }
+  { id: 'pitRock0', x: 3292, y: 2546, w: 84, piece: 'float3', kind: K.FLOAT, seed: 71 },
+  { id: 'pitRock1', x: 3452, y: 2498, w: 72, piece: 'float3', kind: K.FLOAT, seed: 72 },
+  { id: 'pitRock2', x: 3612, y: 2458, w: 66, piece: 'float3', kind: K.FLOAT, seed: 73 },
+  { id: 'pitRock3', x: 3772, y: 2508, w: 72, piece: 'float3', kind: K.FLOAT, seed: 74 },
+  { id: 'pitRock4', x: 3932, y: 2470, w: 64, piece: 'float3', kind: K.FLOAT, seed: 75 },
+  { id: 'pitRock5', x: 4094, y: 2528, w: 84, piece: 'float3', kind: K.FLOAT, seed: 76 }
 ]
 export const PLATFORMS = [
   {
@@ -464,6 +475,7 @@ export const PLATFORMS = [
     fadeUnder: { x1: PRONG.x1 + PRONG_FADE.x1, x2: PRONG.x1 + PRONG_FADE.x2, width: PRONG_FADE.width },
     topClip: TONGUE_TIP_CLIP,
     hollows: [BANK_HOLLOW_L, BANK_HOLLOW_R],
+    roughFace: PRONG_FACE,
     kind: K.LEDGE,
     seed: 31
   },
@@ -565,7 +577,7 @@ export const DRY_FLOWER_CLEAR = 52
 // (HAGGY_PEN_BOTTOM).
 //
 const HAGGY_PEN_TOP = 2040
-const HAGGY_PEN_BOTTOM = 3000
+const HAGGY_PEN_BOTTOM = 2770
 export const HAGGY_PEN = { x1: GLOW_POOL.keep.x1, x2: DEPTHS_END, y1: HAGGY_PEN_TOP, y2: HAGGY_PEN_BOTTOM }
 //
 // The climber's own stretch of it: in its pen from HAGGY_ZONE_PAST px past
@@ -594,9 +606,10 @@ export const HAGGY_ZONE = { x1: STAKES.backX + HAGGY_ZONE_PAST, x2: DEPTHS_END, 
 // end.
 //
 const CHAMBER_LICE_MOST = 7
+const CREST_PEN_X1 = 3724
 export const LOUSE_PENS = [
   { on: 'passage', x1: 430, x2: 690, count: 3 },
-  { on: 'passage', x1: LOUSE_RIDGES[1].x + 24, x2: POCKET_POOL.x1 - 10, count: 5, every: 4, most: CHAMBER_LICE_MOST, room: { x1: GUARD_EYE_X, x2: WORLD_W } }
+  { on: 'passage', x1: CREST_PEN_X1, x2: POCKET_POOL.x1 - 10, count: 5, every: 4, most: CHAMBER_LICE_MOST, room: { x1: GUARD_EYE_X, x2: WORLD_W } }
 ]
 //
 // The blind newt's pen in the chamber right of its stalk-eye, up to the

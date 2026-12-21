@@ -14,7 +14,9 @@ import * as Pool from '../utils/cave-pool.js'
 // Pool.columnsUnder), so it meets the soil at both banks, thinning out to
 // nothing there — its shallowest columns too (soil SHORE px or more under
 // its surface: with the muddy pool's least, its banks' steep soil left a
-// gap of air by the water's top corners, cut off upright) — reaching only
+// gap of air by the water's top corners, cut off upright), and its surface,
+// drawn a few px thick, over the soil up to LIP px higher (on a gentle bank
+// it ended short of the soil, cut off upright too) — reaching only
 // WET px into the soil under it (no wet band over its banks' soil: its
 // ends are not cut off square). Its surface's springs run across all of it: the hero's
 // steps and a woodlouse coming into it rock it (disturb). On its bed lies a little sand (cave-sand.js, of
@@ -34,6 +36,7 @@ const WATER_KEY = 'cave0-glow-pool'
 const BANK_LOOK = 160
 const WET = 2
 const SHORE = 0
+const LIP = 4
 const SAND_SPRITE = 'cave0-glow-pool-sand-v1'
 const SAND_LOOK = { h: 4, drift: 2, driftLen: 48, ripple: 0.7, rippleLen: 10, steep: 1.2, under: 1 }
 const SAND_UNDER_WATER = 3
@@ -52,7 +55,7 @@ export function create(cfg) {
   const { k } = cfg
   const spot = Layout.GLOW_POOL
   const floor = Layout.PLATFORMS.find(p => p.id === spot.on)
-  const columns = runAround(Pool.columnsUnder(spot.x - BANK_LOOK, spot.x + BANK_LOOK, spot.y, WET, SHORE), spot.x)
+  const columns = runAround(Pool.columnsUnder(spot.x - BANK_LOOK, spot.x + BANK_LOOK, spot.y, WET, SHORE, LIP), spot.x)
   const water = Water.create({
     k,
     key: WATER_KEY,

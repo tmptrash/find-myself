@@ -137,11 +137,12 @@ const SIDE = { prefixes: ['side', 'sideB'], hMin: 45, hRange: 20, weight: 1 }
 //
 // Pieces that grow nowhere: the hanging cushions of blue glowing bulbs
 // round grey rock (hangC0) and of pale bells over dark rock (hangC1) —
-// their painted rock reads as a stone stuck to the soil —, and the
+// their painted rock reads as a stone stuck to the soil —, the
 // jellyfish-like dome strung with beads (upD10), a hanging plant's look
-// on one growing up.
+// on one growing up, and the heap of ruffled shelves (upD11): nobody could
+// tell what it was.
 //
-const LEFT_OUT = ['hangC0', 'hangC1', 'upD10']
+const LEFT_OUT = ['hangC0', 'hangC1', 'upD10', 'upD11']
 //
 // Pieces grown as another one: the hanging moss (hangC5) is painted with
 // its strands' ends cut off by the piece under it on its sheet — the leafy
@@ -526,15 +527,24 @@ function hangIn(rng, out, isle, member, run, ceilingAt) {
   const h = heightOf(rng, member, name, spot.size)
   const flip = rng() < HALF
   const kit = Boolean(member.scale)
+  const at = kit ? spot.at : pastEntry(spot.at, Atlas.widthAt(name, h), run.on)
   const plant = member.as === Isles.MEMBER.MOSS
-    ? turned(name, spot.at, h, flip, ceilingAt, UP_SINK)
-    : hanging(name, spot.at, h, flip, ceilingAt, kit ? UP_SINK : HANG_SINK, spot.lean)
+    ? turned(name, at, h, flip, ceilingAt, UP_SINK)
+    : hanging(name, at, h, flip, ceilingAt, kit ? UP_SINK : HANG_SINK, spot.lean)
   plant.front = kit
   plant.tone = spot.tone
   plant.bare = kit && intoEntry(plant, run.on)
   const banked = member.prefixes[0] === Isles.HANG_BIG && overRightBank(spot.at, run.on)
   const ok = !banked && plant.fits && spot.at >= run.from && spot.at <= run.to && isClear(spot.at, run.on, kit)
   ok && out.push(plant)
+}
+//
+// A hanging plant `w` px wide kept whole under the ceiling right of the
+// roots' hole: moved on till none of it hangs off the hole's lip.
+//
+function pastEntry(x, w, on) {
+  const lip = Layout.ENTRY_X + Layout.ENTRY_HALF_W
+  return on === CEILING && x > Layout.ENTRY_X ? Math.max(x, lip + ENTRY_RIM + w * HALF) : x
 }
 //
 // A root hanging at x (see ROOT_SCALE, ROOT_MAX_H), its thin top sunk into

@@ -101,6 +101,7 @@ const SAFE_STEP = 150
 const KEY_REACHED = 'cave.reached'           // Menu shows the cave's icon once the hero got here
 const KEY_SHOOTERS_DRY = 'cave.shootersDry'  // The thorn shooters have shot each other and withered
 const KEY_GUARD_BLIND = 'cave.guardBlind'    // The slug has blinded the guarding stalk-eye: the way past it is open
+const KEY_PIT_BITES = 'cave.pitBites'        // The bites they took out of it, to be in it next time too
 const KEY_PIT_DRY = 'cave.pitDry'            // The woodlice in the pit have gnawed its stalk-eye's roots through
 //
 // A respawn keeps PIT_EYE_CLEAR px off the living stalk-eye over the
@@ -450,13 +451,15 @@ const POOL_LAYER = { out: 30, step: 36, under: 14, tail: [{ x: 50, y: 30 }, { x:
 //
 // The depths' stalk-eye's own root goes straight down from its foot,
 // across the painted pit's way under the floor (a woodlouse there gnaws
-// it: Burrow.pitFloorUnder) and on to ROOT_UNDER px under the pit's
-// lowest point (pitRootVia), then into the root system's line under it;
+// it: Burrow.pitFloorUnder), bending away to the right, in through the left
+// wall of the pit's pocket and out of it by its floor — where another can
+// gnaw it — (ROOT_WAY: px off its foot across, under the pit's lowest point;
+// pitRootVia), then into the root system's line there;
 // its branch to the red pool round under and past the pit's pocket
 // (PIT_BRANCH_WAY, world points), never through it.
 //
-const ROOT_UNDER = 15
-const PIT_BRANCH_WAY = [{ x: 2120, y: 3100 }, { x: 2300, y: 3000 }]
+const ROOT_WAY = [{ x: 3, y: -140 }, { x: 13, y: -100 }, { x: 34, y: -66 }, { x: 64, y: -38 }, { x: 100, y: -19 }, { x: 146, y: 2 }, { x: 205, y: 30 }]
+const PIT_BRANCH_WAY = [{ x: 2160, y: 2868 }, { x: 2320, y: 2800 }]
 //
 // The glowing pool poisons the hero: a foot of his in it (either foot,
 // FOOT_DX px either side of his middle, FOOT_IN px under its surface) and
@@ -1271,7 +1274,7 @@ function build(k) {
   }
   inst.eco = Eco.create({ k, runners: inst.runners, hoppers: inst.hoppers, stakes: Stakes.span(), onFight: (x, y) => onNewtFight(inst, x, y), onHiss: (x, y) => onNewtHiss(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y, fromX) => onNewtBiteHero(inst, y, fromX), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength) => onNewtCrunch(inst, x, y, strength), kept: kept?.eco, wayOpen: get(KEY_GUARD_BLIND, false), pitGnawed: inst.pitDry, onGnawed: () => onPitGnawed(inst), onBite: (x, y) => onPitBite(inst, x, y), onGnaw: (x, y) => onPitGnaw(inst, x, y), onChew: (x, y) => onPitChew(inst, x, y), onRootBite: (spot, x, y) => DryFlowers.bite(inst.dryFlowers, spot, x, y), onRootChew: spot => DryFlowers.chew(inst.dryFlowers, spot) })
   inst.dryFlowers = DryFlowers.create(k)
-  Eco.setRoots(inst.eco, DryFlowers.spots(inst.dryFlowers), Layout.DRY_FLOWERS_ON, (x1, x2) => shooterStands(inst, x1, x2))
+  Eco.setRoots(inst.eco, DryFlowers.spots(inst.dryFlowers), Layout.DRY_FLOWERS_ON, (x1, x2) => shooterStands(inst, x1, x2), spot => DryFlowers.eaten(inst.dryFlowers, spot))
   Fireflies.setNest(inst.fireflies, Lantern.holes(inst.lantern))
   const lakeSpan = CaveLake.openSpan(lake)
   inst.lakeSky = { x1: lakeSpan.x1, x2: lakeSpan.x2, y1: Layout.LAKE_SURFACE_Y - LAKE_SKY_TOP, y2: Layout.LAKE_SURFACE_Y - LAKE_SKY_LOW }
@@ -1338,7 +1341,7 @@ function build(k) {
   BootLoader.setLoaderBarPct(BUILD_BAR.eyes)
   const rootNet = StalkRoots.createNet({ k, z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) })
   inst.rootNet = rootNet
-  inst.shooters = Layout.THORN_SHOOTERS.map(spot => ThornShooter.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, findAround: (x, y, r, out) => shooterAround(inst, x, y, r, out), isClear: clearBetween, isSolid: isThornSoil, isStone: thornStone, strike: (x, y) => thornStrike(inst, x, y), bodyOf: (who, out) => thornBody(inst, who, out), onShoot: (x, y, aimX, aimY) => onThornShot(inst, x, y, aimX, aimY), onStick: (x, y) => onThornSound(inst, x, y, false), withered: get(KEY_SHOOTERS_DRY, false), onWither: () => onShooterWither(inst, spot), getView, guard: spot.guard }))
+  inst.shooters = Layout.THORN_SHOOTERS.map(spot => ThornShooter.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, findAround: (x, y, r, out) => shooterAround(inst, x, y, r, out), isClear: clearBetween, isSolid: isThornSoil, isStone: thornStone, strike: (x, y, a) => thornStrike(inst, x, y, a), bodyOf: (who, out) => thornBody(inst, who, out), onShoot: (x, y, aimX, aimY) => onThornShot(inst, x, y, aimX, aimY), onStick: (x, y) => onThornSound(inst, x, y, false), withered: get(KEY_SHOOTERS_DRY, false), onWither: () => onShooterWither(inst, spot), getView, guard: spot.guard }))
   inst.shooterGroup = ThornShooter.link(inst.shooters)
   const shooterRoots = Layout.THORN_SHOOTERS.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.shooters[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, dries: StalkRoots.DRIES.SHOOTERS, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => ThornShooter.rouse(inst.shooters[i]) }))
   StalkRoots.bond(rootNet, shooterRoots[0], shooterRoots[1])
@@ -1353,7 +1356,8 @@ function build(k) {
   const gnawAt = inst.pitRoots && PitRoots.gnawSpot(inst.pitRoots, chamber.x, chamber.y, { x: 0, y: 0 })
   gnawAt && Eco.setPitRoot(inst.eco, gnawAt)
   inst.pitRoots && Eco.setPitTouch(inst.eco, (x, y) => PitRoots.touches(inst.pitRoots, x, y))
-  gnawAt && inst.pitDry && PitRoots.chewThrough(inst.pitRoots, gnawAt.x, gnawAt.y)
+  inst.pitRoots && Eco.setPitNearest(inst.eco, (x, y, reach) => PitRoots.gnawSpots(inst.pitRoots, [{ x, y }], reach, 0)[0] ?? null)
+  gnawAt && inst.pitDry && PitRoots.restoreBites(inst.pitRoots, get(KEY_PIT_BITES, null), gnawAt)
   BootLoader.setLoaderBarPct(BUILD_BAR.roots)
   inst.bubbles = Bubbles.create({ k, lake, onPop: (x, r) => onBubblePop(inst, x, r) })
   inst.pool = Pool.create(k)
@@ -1645,7 +1649,7 @@ function createJumpers(inst) {
 function newHopper(inst, i) {
   const spot = inst.hopperHomes[i % inst.hopperHomes.length]
   const off = i < inst.hopperHomes.length ? 0 : (Math.random() * 2 - 1) * JUMPER_SPREAD
-  return Hopper.create({ k: inst.k, parts: inst.jumperParts, x: spot.x + off, y: spot.y, top: Layout.JUMPER_TOP, perches: inst.hopperPerches, isPoolSafe: () => isPoolSafe(inst), onJump: (x, y) => onHopperJump(inst, x, y), onLand: (x, y, speed) => onHopperLand(inst, x, y, speed) })
+  return Hopper.create({ k: inst.k, parts: inst.jumperParts, x: spot.x + off, y: spot.y, top: Layout.JUMPER_TOP, perches: inst.hopperPerches, eyes: hopperEyesOf(inst), isPoolSafe: () => isPoolSafe(inst), onJump: (x, y) => onHopperJump(inst, x, y), onLand: (x, y, speed) => onHopperLand(inst, x, y, speed) })
 }
 //
 // A grasshopper springs off: a light, soft push-off, as loud as it is
@@ -2268,7 +2272,10 @@ function createStalkEye(inst, spot, i, floor, getView) {
 // settle on and that is in view (-1: none; see Fireflies.setPerch).
 //
 function perchPick(inst, x, y, r) {
-  if (!shows(inst, Layers.LAYER.STALK_EYE) || !shows(inst, Layers.LAYER.FIREFLIES)) return -1
+  return shows(inst, Layers.LAYER.FIREFLIES) ? nearestHost(inst, x, y, r) : -1
+}
+function nearestHost(inst, x, y, r) {
+  if (!shows(inst, Layers.LAYER.STALK_EYE)) return -1
   const view = inst.drawView
   let best = -1
   let near = r
@@ -2279,6 +2286,18 @@ function perchPick(inst, x, y, r) {
     inView && d <= near && StalkEye.canHost(inst.stalkEyes[i]) && (near = d, best = i)
   }
   return best
+}
+//
+// The living stalk-eyes as the grasshoppers sit on them (Hopper's
+// cfg.eyes).
+//
+function hopperEyesOf(inst) {
+  return {
+    pick: (x, y, r) => nearestHost(inst, x, y, r),
+    bulb: (i, out) => StalkEye.bulbOf(inst.stalkEyes[i], out),
+    canSit: i => shows(inst, Layers.LAYER.STALK_EYE) && StalkEye.canHost(inst.stalkEyes[i]),
+    shake: i => StalkEye.shake(inst.stalkEyes[i], true)
+  }
 }
 //
 // Where a spot on the i-th stalk-eye is now, while the layers panel shows
@@ -2793,10 +2812,12 @@ function drawPoolDripGlow(inst) {
 //
 // A woodlouse in the pit bites a piece off its stalk-eye's roots: gone
 // from them there, the eye jerking in the same frame (StalkEye.rootBitten;
-// the crunching is each woodlouse's own: onPitGnaw).
+// the crunching is each woodlouse's own: onPitGnaw). Bitten on once it is
+// through, those bites are kept too.
 //
 function onPitBite(inst, x, y) {
   PitRoots.bite(inst.pitRoots, x, y)
+  inst.pitDry && set(KEY_PIT_BITES, PitRoots.bitesOf(inst.pitRoots))
   StalkEye.rootBitten(inst.stalkEyes[inst.pitEye])
 }
 //
@@ -2818,16 +2839,19 @@ function onPitChew(inst, x, y) {
 }
 //
 // The woodlice in the pit have gnawed its stalk-eye's roots through: it
-// is dead for good (kept).
+// is dead for good (kept, the bites with it).
 //
 function onPitGnawed(inst) {
   if (inst.pitDry) return
   inst.pitDry = true
+  PitRoots.gnawThrough(inst.pitRoots)
+  set(KEY_PIT_BITES, PitRoots.bitesOf(inst.pitRoots))
   set(KEY_PIT_DRY, true)
   inst.poolDrip && Drip.stop(inst.poolDrip)
 }
 //
-// The dry flowers sway to the hero going by.
+// The dry flowers sway to the hero going by, and so does the root over the
+// red pool: its drops leave from where its tip is.
 //
 function updateDryFlowers(inst) {
   const char = heroPos(inst) && inst.heroInst?.character
@@ -2838,6 +2862,9 @@ function updateDryFlowers(inst) {
     hero.y = char.pos.y + Layout.HERO_FEET_DY
   }
   DryFlowers.onUpdate(inst.dryFlowers, char ? hero : null, inst.k.dt())
+  if (!inst.poolRoot) return
+  PoolRoot.onUpdate(inst.poolRoot, char ? hero : null, inst.k.dt())
+  inst.poolDrip && Drip.moveHole(inst.poolDrip, 0, inst.poolRoot.tip.x, inst.poolRoot.tip.y)
 }
 //
 // Whether a woodlouse is sent to no flower's root along this stretch of
@@ -2975,7 +3002,7 @@ function thornBody(inst, who, out) {
 // at it again and again) — not one bolting out of its way (Runner.dodge:
 // only a cornered one).
 //
-function thornStrike(inst, x, y) {
+function thornStrike(inst, x, y, a) {
   const hero = shooterHero(inst)
   if (hero && Math.abs(x - hero.x) <= THORN_HIT_HALF && y >= hero.y - THORN_HIT_UP && y <= hero.y + Layout.HERO_FEET_DY) {
     killHero(inst)
@@ -2983,7 +3010,7 @@ function thornStrike(inst, x, y) {
   }
   const hopper = shows(inst, Layers.LAYER.HOPPERS) ? inst.hoppers.find(h => isLiveHopper(h) && Math.hypot(h.x - x, h.y - y) <= THORN_HOPPER_R) : null
   if (hopper) {
-    Hopper.pierce(hopper)
+    Hopper.pierce(hopper, a)
     onThornSound(inst, x, y, false)
     return hopper
   }
@@ -4060,10 +4087,12 @@ function rootedOn(spot) {
   return { x: spot.x, y: Ground.topAt(Layout.PLATFORMS.find(p => p.id === spot.on), spot.x) }
 }
 //
-// Where the depths' stalk-eye's root goes down through (see ROOT_UNDER).
+// Where the depths' stalk-eye's root goes down through (see ROOT_WAY).
 //
 function pitRootVia(spot) {
-  return [{ x: rootedOn(spot).x, y: Burrow.pitBottom() + ROOT_UNDER }]
+  const { x } = rootedOn(spot)
+  const bottom = Burrow.pitBottom()
+  return ROOT_WAY.map(at => ({ x: x + at.x, y: bottom + at.y }))
 }
 //
 // The knots of its branch's layer under the red pool (see POOL_LAYER).

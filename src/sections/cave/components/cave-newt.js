@@ -96,7 +96,7 @@ import { CAVE_CFG } from '../cfg.js'
 //   and bites what it has reached (cave-eco.js says what the bite took);
 //   then it eats, still, for EAT s per worth of the meal (the hero on its
 //   body breaks that off: it bites him or runs from him); a woodlouse on
-//   its back (told.easy), hungry or not, it rushes at (RUSH px/s, no
+//   its back or a worm lying out (told.easy), hungry or not, it rushes at (RUSH px/s, no
 //   pauses between its dashes) to have it before it rights itself —
 //   leaving off for it a fight, or its way into a burrow to hide in; a
 //   pen's newt out of its pen too, back in once it has done;
@@ -840,6 +840,7 @@ export function create(cfg) {
     bite: null,
     biteKind: null,
     tear: null,
+    worm: null,
     flipped: null,
     pull: 0,
     headBack: 0,
@@ -934,7 +935,7 @@ export function create(cfg) {
  * it — fear first.
  * @param {Object} inst - Newt
  * @param {number} dt - Seconds since it last thought
- * @param {Object} told - What its senses give it (cave-eco.js): danger (the climber or the hero is known to be near) at dangerX; contact (the hero is on its body and it is hungry, or — a pen's newt — in its pen: no fear, it turns on him); call (a pen's newt: the hero has come into its pen — lying in its burrow, it comes out at once at callX's side); flipX (lying in a burrow: a woodlouse on its back near by — NaN: none — out at once at its side); rival (another newt it knows of near by, null: none); prey (what it knows it could eat, null: nothing) of preyKind at preyX — easy (a woodlouse on its back: it rushes at it hungry or not, and fears no more) —, whether its mouth has reached it (touch), whether it is only a spot something stirred at (quiet: it goes there at a walk and waits)
+ * @param {Object} told - What its senses give it (cave-eco.js): danger (the climber or the hero is known to be near) at dangerX; contact (the hero is on its body and it is hungry, or — a pen's newt — in its pen: no fear, it turns on him); call (a pen's newt: the hero has come into its pen — lying in its burrow, it comes out at once at callX's side); flipX (lying in a burrow: a woodlouse on its back near by, or a worm lying out — NaN: none — out at once at its side); rival (another newt it knows of near by, null: none); prey (what it knows it could eat, null: nothing) of preyKind at preyX — easy (a woodlouse on its back, a worm lying out: it rushes at it hungry or not, and fears no more) —, whether its mouth has reached it (touch), whether it is only a spot something stirred at (quiet: it goes there at a walk and waits)
  * @param {Object} eco - The burrows' world (its time, floors)
  */
 export function think(inst, dt, told, eco) {
@@ -1646,6 +1647,18 @@ export function holding(inst) {
   inst.hold.y = mouth.y
   inst.hold.angle = mouth.angle
   return inst.hold
+}
+
+/**
+ * Whether it can go to x on its floor: not past the guarding stalk-eye
+ * while the way there is shut.
+ * @param {Object} inst - Newt
+ * @param {Object} floor - Its floor
+ * @param {number} x - World X
+ * @returns {boolean}
+ */
+export function canGo(inst, floor, x) {
+  return barred(inst, floor, x) === x
 }
 
 /**

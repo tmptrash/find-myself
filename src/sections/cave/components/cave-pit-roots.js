@@ -3,6 +3,7 @@ import { CAVE_CFG } from '../cfg.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as Burrow from '../utils/cave-burrow.js'
 import * as Layout from '../utils/cave-layout.js'
+import * as Path from '../utils/cave-root-path.js'
 import * as Surface from '../utils/cave-surface.js'
 import * as StalkRoots from './cave-stalk-roots.js'
 import { unloadSprite } from '../../../utils/sprite-unload.js'
@@ -20,32 +21,45 @@ import * as BakeCache from '../../../utils/bake-cache.js'
 // (Burrow.showInBores: hidden there, the eye's root showed gaps across
 // it) —, and
 // across a burrow's hollow BORE_SHOW of it (Burrow.cutBores) — the other
-// roots' way; across the pit's own (its V and chamber, which lie in
-// front of them) they show brighter than in the soil: PIT_LIT of the way
-// to the red eye's own light (CAVE_CFG.redEye.rootGlow, Burrow.lightPitBores).
+// roots' way; across the pit's own hollow it is the same as in the soil.
 // Drawn just over the root system, behind all that lives in the cave (as
 // those roots are). The woodlice gnawing it bite pieces off (bite): the
 // root nearest a woodlouse's mouth (within BITE.reach px) loses a bite
 // BITE.r..+range px round there, a few crumbs (BITE.crumbs, BITE.crumbR px,
-// up to BITE.spread of the bite off it) round its edge — gnawed through,
-// the root stays so (chewThrough: BITE.through bites round the spot,
-// BITE.seed their places). Gnawed through, the eye withers and its root
-// dries with it (setDry): its dry copy (StalkRoots.paintOwn: the eye's
-// own root only) drawn over it as far as it has dried. Baked once per
-// live k (film grain as on every bake; baked anew for a scene once
-// bitten), the two copies on one atlas — a bite taken out of both, only
-// its rect sent to the GPU again; a pixel at least SOLID opaque counts as
-// a root's.
+// up to BITE.spread of the bite off it) round its edge, the same for the
+// same bite every time. Nothing else is ever taken out of the root: the gap
+// in it is where it was bitten and nowhere else — in as many places at once
+// as it is gnawed at (placesOf: bites no farther than PLACE_APART px apart
+// along the root are one place, the more of them the deeper). The eye's
+// root gnawed through (gnawThrough), what still holds it together in every
+// place at least CUT.least bites deep — and in the deepest one, however
+// shallow — is bitten off too: round the middle of the bites there, no
+// farther than CUT.reach px along it, till its part over there and its part
+// under it are parted (at most CUT.most bites). The bites are kept (bitesOf)
+// and taken again on the next visit (restoreBites: from the eye's foot, so
+// they come to the root again where the level has moved; none kept, bitten
+// through at the gnaw spot). Gnawed through, the eye withers and its root
+// dries with it (setDry): its dry copy (StalkRoots.paintOwn: the eye's own
+// root only) drawn over it as far as it has dried, dry wood over the gaps
+// and under them.
+// Baked once per live k (film grain as on every bake; baked anew for a scene
+// once bitten), the two copies on one atlas — a bite taken out of both, only
+// its rect sent to the GPU again. A pixel at least SOLID opaque of its dry
+// copy — the eye's own root, none of the root system's round it, nothing
+// that lies behind a stone — counts as the root's.
 //
 const SPRITE = 'cave0-pit-roots'
 const PAD = 6
 const BORE_SHOW = 0.3
-const PIT_LIT = 0.12
 const GRAIN_SEED = 9530
 const ATLAS_GAP = 2
-const SOLID = 200
-const BITE = { r: 2.4, range: 1.4, reach: 9, crumbs: 3, crumbR: 1.1, spread: 1.6, through: 14, seed: 9541 }
+const SOLID = 40
+const BITE = { r: 2.4, range: 1.4, reach: 9, crumbs: 3, crumbR: 1.1, spread: 1.6, seed: 9541 }
+const CUT = { reach: 22, most: 40, least: 3 }
+const PLACE_APART = 16
+const STEPS = 100
 const RGBA = 4
+const ALPHA_AT = 3
 const HALF = 0.5
 const TAU = Math.PI * 2
 const BITE_INK = CAVE_CFG.creature.root
@@ -73,6 +87,7 @@ export function create(cfg) {
   const bake = bakeOf(k, cfg.root, x, y, box.x2 - x, Math.min(box.y2, Layout.WORLD_H) - y)
   const inst = {
     k,
+    root: cfg.root,
     x,
     y,
     bake,
@@ -107,7 +122,7 @@ export function setDry(inst, share) {
  */
 export function bite(inst, x, y) {
   const at = nearestRoot(inst, x - inst.x, y - inst.y, BITE.reach)
-  at && chew(inst, at.x, at.y, BITE.r + Math.random() * BITE.range, Math.random)
+  at && takeBite(inst, at.x, at.y, BITE.r + Math.random() * BITE.range)
 }
 
 /**
@@ -123,25 +138,84 @@ export function touches(inst, x, y) {
 }
 
 /**
- * The roots gnawed through at a world point already (kept so): BITE.through
- * bites round it, their places seeded.
+ * The eye's root is gnawed through: what still holds it together where it
+ * was bitten is bitten off too (see CUT).
  * @param {Object} inst - Roots inst
- * @param {number} x - World X
- * @param {number} y - World Y
  */
-export function chewThrough(inst, x, y) {
-  const rng = createSeededRandom(BITE.seed)
-  for (let i = 0; i < BITE.through; i++) {
-    const a = rng() * TAU
-    const d = rng() * BITE.reach
-    const at = nearestRoot(inst, x - inst.x + Math.cos(a) * d, y - inst.y + Math.sin(a) * d, BITE.reach)
-    at && chew(inst, at.x, at.y, BITE.r + rng() * BITE.range, rng)
-  }
+export function gnawThrough(inst) {
+  const places = placesOf(inst)
+  const deepest = Math.max(...places.map(place => place.bites))
+  places.forEach(place => (place.bites >= CUT.least || place.bites === deepest) && cutAt(inst, place))
 }
 
 /**
- * The roots' own pixel nearest a world point (written to out): where the
- * woodlice gnaw them from there.
+ * The places the eye's root is gnawed at, down it from its foot: the middle
+ * of the bites taken there (world x, y), how many they are, and whether the
+ * root is parted there.
+ * @param {Object} inst - Roots inst
+ * @returns {Array<{x: number, y: number, bites: number, through: boolean}>}
+ */
+export function placesOf(inst) {
+  const lines = ownLines(inst)
+  const bites = inst.bake.bites.map(([px, py]) => ({ x: inst.x + px, y: inst.y + py })).map(at => ({ ...at, ...downRoot(lines, at) }))
+  const groups = []
+  bites.sort((a, b) => a.line - b.line || a.s - b.s).forEach(bite => {
+    const last = groups[groups.length - 1]
+    const before = last?.[last.length - 1]
+    before && before.line === bite.line && bite.s - before.s <= PLACE_APART ? last.push(bite) : groups.push([bite])
+  })
+  return groups.map(group => {
+    const at = { x: group.reduce((sum, b) => sum + b.x, 0) / group.length, y: group.reduce((sum, b) => sum + b.y, 0) / group.length }
+    return { ...at, bites: group.length, through: !holdsAt(inst, lines[group[0].line], at) }
+  })
+}
+
+/**
+ * Where along a burrow's way the eye's root can be gnawed from: the root's
+ * points nearest the way's, each for one woodlouse.
+ * @param {Object} inst - Roots inst
+ * @param {Array<{x: number, y: number}>} way - The way's points (world)
+ * @param {number} reach - How far off the way the root may lie (px)
+ * @param {number} apart - How far from one another the points lie at the least (px)
+ * @returns {Array<{x: number, y: number, at: number}>} The points on the root (world), `at` the index of the way's point each is reached from
+ */
+export function gnawSpots(inst, way, reach, apart) {
+  const spots = []
+  way.forEach((point, at) => {
+    const near = nearestRoot(inst, point.x - inst.x, point.y - inst.y, reach)
+    const spot = near && { x: inst.x + near.x, y: inst.y + near.y, at }
+    spot && spots.every(other => Math.hypot(other.x - spot.x, other.y - spot.y) >= apart) && spots.push(spot)
+  })
+  return spots
+}
+
+/**
+ * The bites taken out of the roots, to be kept: each its place from the
+ * eye's foot (x, y) and its size (px).
+ * @param {Object} inst - Roots inst
+ * @returns {Array<[number, number, number]>}
+ */
+export function bitesOf(inst) {
+  const { x, y, root } = inst
+  return inst.bake.bites.map(([px, py, r]) => [x + px - root.x, y + py - root.y, r].map(rounded))
+}
+
+/**
+ * The bites taken on an earlier visit taken again (see the header); with
+ * none kept, or none that parts the root, it is bitten through at a point.
+ * @param {Object} inst - Roots inst
+ * @param {Array<[number, number, number]>|null} bites - As bitesOf gave them (null: none kept)
+ * @param {{x: number, y: number}} spot - The gnaw spot (world; gnawSpot)
+ */
+export function restoreBites(inst, bites, spot) {
+  const { x, y, root } = inst
+  bites?.forEach(([dx, dy, r]) => takeBite(inst, root.x + dx - x, root.y + dy - y, r))
+  placesOf(inst).some(place => place.through) || cutAt(inst, spot)
+}
+
+/**
+ * The eye's own root's pixel nearest a world point (written to out): where
+ * the woodlice gnaw it from there.
  * @param {Object} inst - Roots inst
  * @param {number} x - World X
  * @param {number} y - World Y
@@ -166,6 +240,83 @@ export function gnawSpot(inst, x, y, out) {
   return out
 }
 //
+// A bite taken out of the roots at a bake point, remembered (its place and
+// size to 1 / STEPS px, as they are kept: taken again it is the same bite).
+//
+function takeBite(inst, x, y, r) {
+  const bite = [x, y, r].map(rounded)
+  inst.bake.bites.push(bite)
+  chew(inst, ...bite)
+}
+function rounded(v) {
+  return Math.round(v * STEPS) / STEPS
+}
+//
+// Where on the eye's own lines (its root, its branch) a world point lies:
+// the line's index, px along it.
+//
+function downRoot(lines, at) {
+  const spots = lines.map((pts, line) => {
+    const p = pts[Path.nearest(pts, at)]
+    return { line, s: p.s, d: Math.hypot(p.x - at.x, p.y - at.y) }
+  })
+  return spots.reduce((best, spot) => (spot.d < best.d ? spot : best))
+}
+//
+// The eye's own lines: its root down to the root system's, its branch.
+//
+function ownLines(inst) {
+  return [inst.root.roots[0][0], ...inst.root.lines]
+}
+//
+// The root parted at a world point: bitten round it till its two sides hang
+// together no more (see CUT).
+//
+function cutAt(inst, at) {
+  const lines = ownLines(inst)
+  const line = lines[downRoot(lines, at).line]
+  const rng = createSeededRandom(BITE.seed)
+  for (let n = 0; n < CUT.most && holdsAt(inst, line, at); n++) {
+    const next = nearestRoot(inst, at.x - inst.x, at.y - inst.y, CUT.reach)
+    if (!next) return
+    takeBite(inst, next.x, next.y, BITE.r + rng() * BITE.range)
+  }
+}
+//
+// Whether a line of the eye's root still holds together by a world point:
+// its pixels CUT.reach px before that and as far after it joined by others
+// of its own, none farther than that from the point.
+//
+function holdsAt(inst, line, at) {
+  const { w, solid } = inst.bake
+  const i = Path.nearest(line, at)
+  const side = way => {
+    let n = i
+    while (line[n + way] && Math.abs(line[n].s - line[i].s) < CUT.reach) n += way
+    return line[n]
+  }
+  const mid = { x: line[i].x - inst.x, y: line[i].y - inst.y }
+  const from = nearestRoot(inst, side(-1).x - inst.x, side(-1).y - inst.y, BITE.reach)
+  if (!from) return false
+  const start = Math.floor(from.y) * w + Math.floor(from.x)
+  const to = nearestRoot(inst, side(1).x - inst.x, side(1).y - inst.y, BITE.reach)
+  if (!to) return false
+  const end = Math.floor(to.y) * w + Math.floor(to.x)
+  const far = CUT.reach + BITE.reach
+  const seen = new Set([start])
+  const open = [start]
+  while (open.length) {
+    const px = open.pop()
+    if (px === end) return true
+    for (const next of [px - 1, px + 1, px - w - 1, px - w, px - w + 1, px + w - 1, px + w, px + w + 1]) {
+      if (seen.has(next) || !solid[next] || Math.hypot(next % w - mid.x, Math.floor(next / w) - mid.y) > far) continue
+      seen.add(next)
+      open.push(next)
+    }
+  }
+  return false
+}
+//
 // The root's pixel (bake px) nearest a bake point within `reach` px of it
 // (null: none).
 //
@@ -188,10 +339,11 @@ function nearestRoot(inst, px, py, reach) {
 }
 //
 // A bite `r` px round a bake point taken out of both copies (and a few
-// crumbs round its edge), no longer a root's there; its rect sent to the
-// GPU again.
+// crumbs round its edge, scattered by its place), no longer a root's there;
+// its rect sent to the GPU again.
 //
-function chew(inst, px, py, r, rng) {
+function chew(inst, px, py, r) {
+  const rng = createSeededRandom(BITE.seed + Math.round(px * STEPS) + Math.round(py * STEPS) * inst.bake.w)
   const bake = inst.bake
   const ctx = bake.ctx
   const reach = r * (1 + BITE.spread) + BITE.crumbR + 1
@@ -266,8 +418,8 @@ function dropBake(k) {
 //
 // The root's bake on this k (see the header): its living copy and its dry
 // one painted, each kept to the soil and cut by the burrows, side by side;
-// film-grained; loaded. Which pixels are a root's (`solid`) is read off
-// the living copy before the grain. Both are kept between visits
+// film-grained; loaded. Which pixels are the root's (`solid`) is read off
+// the dry copy before the grain. Both are kept between visits
 // (bake-cache.js: BAKE_ATLAS, BAKE_SOLID) as baked, before any bite — baked
 // anew on every visit, hiding it behind the soil's front stones built every
 // soil layer of the cave for this one small picture: seconds of a load and
@@ -282,12 +434,12 @@ function bakeOf(k, root, x, y, w, h) {
   kept || (atlas.width = w * 2 + ATLAS_GAP * 3)
   kept || (atlas.height = h + ATLAS_GAP * 2)
   const actx = atlas.getContext('2d', { willReadFrequently: true })
-  const solid = kept?.solid ?? paintCopy(actx, root, copies[0], x, y, w, h, false)
+  const solid = kept?.solid ?? paintCopy(actx, root, copies[1], x, y, w, h, true)
   if (!kept) {
-    paintCopy(actx, root, copies[1], x, y, w, h, true)
+    paintCopy(actx, root, copies[0], x, y, w, h, false)
     applyForestFilmGrainToCanvas(atlas, GRAIN_SEED)
     BakeCache.keepImage(Layout.BAKE_SCOPE, BAKE_ATLAS, atlas)
-    BakeCache.keepBytes(Layout.BAKE_SCOPE, BAKE_SOLID, Uint8Array.from(solid))
+    BakeCache.keepBytes(Layout.BAKE_SCOPE, BAKE_SOLID, solid.slice())
   }
   k.loadSprite(SPRITE, atlas, { singular: true, filter: 'linear' })
   const bake = {
@@ -298,6 +450,7 @@ function bakeOf(k, root, x, y, w, h) {
     ctx: actx,
     copies,
     bitten: false,
+    bites: [],
     living: { x: copies[0] / atlas.width, y: ATLAS_GAP / atlas.height, w: w / atlas.width, h: h / atlas.height },
     dried: { x: copies[1] / atlas.width, y: ATLAS_GAP / atlas.height, w: w / atlas.width, h: h / atlas.height }
   }
@@ -326,7 +479,7 @@ function paintCopy(actx, root, ox, x, y, w, h, dry) {
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   StalkRoots.paintOwn(root, ctx, x, y, dry)
   const image = ctx.getImageData(0, 0, w, h)
-  const solid = keepToSoil(image.data, w, h, x, y)
+  keepToSoil(image.data, w, h, x, y)
   ctx.putImageData(image, 0, 0)
   const rect = { x1: x, y1: y, x2: x + w, y2: y + h }
   const whole = document.createElement('canvas')
@@ -337,8 +490,8 @@ function paintCopy(actx, root, ox, x, y, w, h, dry) {
   ctx.save()
   ctx.translate(-x, -y)
   Burrow.showInBores(ctx, whole, rect)
+  const solid = solidOf(ctx, w, h)
   Burrow.cutBores(ctx, rect, BORE_SHOW)
-  dry ? Burrow.cutPitBores(ctx, rect) : Burrow.lightPitBores(ctx, rect, CAVE_CFG.redEye.rootGlow, PIT_LIT)
   ctx.restore()
   actx.drawImage(canvas, ox, ATLAS_GAP)
   canvas.width = 0
@@ -348,21 +501,20 @@ function paintCopy(actx, root, ox, x, y, w, h, dry) {
   return solid
 }
 //
-// Every pixel out of the soil cleared (its top left at world x, y); which
-// of those left are a root's (at least SOLID opaque).
+// Every pixel out of the soil cleared (its top left at world x, y).
 //
 function keepToSoil(data, w, h, x, y) {
-  const solid = new Uint8Array(w * h)
   for (let j = 0; j < h; j++) {
     for (let i = 0; i < w; i++) {
-      const p = j * w + i
-      if (!data[p * RGBA + 3]) continue
-      if (!Surface.isSoil(x + i + HALF, y + j + HALF)) {
-        data[p * RGBA + 3] = 0
-        continue
-      }
-      solid[p] = data[p * RGBA + 3] >= SOLID ? 1 : 0
+      const at = (j * w + i) * RGBA + ALPHA_AT
+      data[at] && !Surface.isSoil(x + i + HALF, y + j + HALF) && (data[at] = 0)
     }
   }
-  return solid
+}
+//
+// Which pixels of a painted copy are a root's (at least SOLID opaque).
+//
+function solidOf(ctx, w, h) {
+  const { data } = ctx.getImageData(0, 0, w, h)
+  return Uint8Array.from({ length: w * h }, (_, i) => (data[i * RGBA + ALPHA_AT] >= SOLID ? 1 : 0))
 }

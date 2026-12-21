@@ -1,0 +1,132 @@
+import { CFG } from '../../../cfg.js'
+//
+// The soft sway of what grows out of the cave's soil and gives way to the
+// hero going by: the dry flowers (cave-dry-flowers.js) and the root over
+// the red pool (cave-pool-root.js). The whole of it leans from its foot: its
+// top `bend` px aside, on a soft spring (STIFF, DAMP: slow, all but spent
+// after one swing) toward its rest — a slow breath (`breath` px, BREATH_HZ)
+// and, the hero passing by, up to `lean` px at his run speed, coming on as
+// he comes near and off as he goes (nothing over BRUSH_R px from him): no
+// flick, it only gives way. The foot turns CURVE less than the top: dry wood
+// hardly bends. Drawn as a mesh of rows, each turned about the foot as a
+// whole, so it is nowhere sheared nor thinned.
+//
+const STIFF = 22
+const DAMP = 5.2
+const DT_MOST = 1 / 30
+const BREATH_HZ = 0.23
+const BRUSH_R = 44
+const CURVE = 0.25
+const TAU = Math.PI * 2
+
+/**
+ * Creates one thing's sway.
+ * @param {Object} cfg
+ * @param {number} cfg.tall - How high it stands over its foot (px)
+ * @param {number} cfg.lean - How far its top gives way to the hero at his run speed (px)
+ * @param {number} cfg.most - How far aside its top may ever be (px)
+ * @param {number} cfg.breath - How far its top sways by itself (px)
+ * @param {number} [cfg.phase=0] - Where in its breath it starts (rad)
+ * @returns {Object} Sway inst; `bend`: how far aside its top is now, `speed`: how fast it goes there (a knock adds to it)
+ */
+export function create(cfg) {
+  return { tall: cfg.tall, lean: cfg.lean, most: cfg.most, breath: cfg.breath, phase: cfg.phase ?? 0, bend: 0, speed: 0 }
+}
+
+/**
+ * Runs the sway on by a frame.
+ * @param {Object} inst - Sway inst
+ * @param {{x: number, y: number, vx: number}|null} hero - His feet and pace (px/s), null while he is gone
+ * @param {{x1: number, y1: number, x2: number, y2: number}} span - Where his feet are when he is at it (world rect)
+ * @param {number} dt - Frame time (s)
+ * @param {number} time - The scene's time (s)
+ */
+export function onUpdate(inst, hero, span, dt, time) {
+  const step = Math.min(dt, DT_MOST)
+  const rest = Math.sin(time * BREATH_HZ * TAU + inst.phase) * inst.breath + pushOf(hero, span) * inst.lean
+  inst.speed += ((rest - inst.bend) * STIFF - inst.speed * DAMP) * step
+  inst.bend = Math.max(-inst.most, Math.min(inst.most, inst.bend + inst.speed * step))
+}
+
+/**
+ * How far it is turned about its foot `up` px over it.
+ * @param {Object} inst - Sway inst
+ * @param {number} up - Px over the foot
+ * @returns {number} Radians, over 0: to the right
+ */
+export function turnAt(inst, up) {
+  return inst.bend / inst.tall * (1 - CURVE + CURVE * up / inst.tall)
+}
+
+/**
+ * Where a point of a swaying thing is now.
+ * @param {{x: number, y: number}} foot - World point of its foot
+ * @param {number} x - The point as it stands at rest, px off the foot
+ * @param {number} y - The same, down
+ * @param {number} turn - How far it is turned there (turnAt)
+ * @param {{x: number, y: number}} out - Written: world point
+ */
+export function place(foot, x, y, turn, out) {
+  out.x = foot.x + x * Math.cos(turn) - y * Math.sin(turn)
+  out.y = foot.y + x * Math.sin(turn) + y * Math.cos(turn)
+}
+
+/**
+ * Creates the mesh swaying pictures of one sprite are drawn by.
+ * @param {Object} k - Kaplay instance
+ * @param {string} sprite - The sprite (an atlas) they lie on
+ * @param {number} rows - How many rows a picture is turned by
+ * @returns {Object} Mesh
+ */
+export function createMesh(k, sprite, rows) {
+  return {
+    k,
+    sprite,
+    rows,
+    frame: null,
+    pts: Array.from({ length: rows * 2 }, () => k.vec2(0, 0)),
+    uv: Array.from({ length: rows * 2 }, () => k.vec2(0, 0)),
+    indices: Array.from({ length: rows - 1 }, (_, r) => [r * 2, r * 2 + 1, r * 2 + 2, r * 2 + 1, r * 2 + 3, r * 2 + 2]).flat()
+  }
+}
+
+/**
+ * Draws a picture swaying.
+ * @param {Object} mesh - Mesh
+ * @param {Object} sway - Sway inst
+ * @param {{x: number, y: number}} foot - World point of its foot
+ * @param {Object} pic - The picture
+ * @param {{x: number, y: number, w: number, h: number}} pic.quad - Its place on the sprite (0 … 1)
+ * @param {number} pic.x - Its left side, px off the foot
+ * @param {number} pic.y - Its top, px off the foot (down)
+ * @param {number} pic.w - Its width (px)
+ * @param {number} pic.h - Its height (px)
+ * @param {number} [opacity=1]
+ */
+export function draw(mesh, sway, foot, pic, opacity = 1) {
+  mesh.frame ??= mesh.k.getSprite(mesh.sprite)?.data?.frames?.[0] ?? null
+  if (!mesh.frame) return
+  const { q, tex } = mesh.frame
+  const { quad } = pic
+  for (let r = 0; r < mesh.rows; r++) {
+    const share = r / (mesh.rows - 1)
+    const y = pic.y + pic.h * share
+    const turn = turnAt(sway, -y)
+    const v = q.y + q.h * (quad.y + quad.h * share)
+    place(foot, pic.x, y, turn, mesh.pts[r * 2])
+    place(foot, pic.x + pic.w, y, turn, mesh.pts[r * 2 + 1])
+    mesh.uv[r * 2].x = q.x + q.w * quad.x
+    mesh.uv[r * 2].y = v
+    mesh.uv[r * 2 + 1].x = q.x + q.w * (quad.x + quad.w)
+    mesh.uv[r * 2 + 1].y = v
+  }
+  mesh.k.drawPolygon({ pts: mesh.pts, uv: mesh.uv, indices: mesh.indices, tex, opacity })
+}
+//
+// How hard the hero going by pushes it (-1 … 1, over 0: to the right).
+//
+function pushOf(hero, span) {
+  if (!hero || hero.y <= span.y1 || hero.y >= span.y2) return 0
+  const off = Math.max(span.x1 - hero.x, hero.x - span.x2, 0)
+  return Math.max(0, 1 - off / BRUSH_R) * Math.max(-1, Math.min(1, hero.vx / CFG.game.moveSpeed))
+}

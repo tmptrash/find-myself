@@ -9,6 +9,7 @@ import * as Platform from '../utils/cave-platform.js'
 import * as Rays from '../utils/cave-eco-ray.js'
 import * as Sense from '../utils/cave-eco-sense.js'
 import { CAVE_CFG } from '../cfg.js'
+import { CFG } from '../../../cfg.js'
 import { parseHex } from '../../../utils/helper.js'
 //
 // The woodlice of the burrows (cave-eco.js): small armoured walkers that
@@ -38,9 +39,12 @@ import { parseHex } from '../../../utils/helper.js'
 // does with its nose (nudge); he may stand
 // on it (it gives the level a line along its top) — it does not roll or
 // open while he does (its time to open counts again once he is off). Over a
-// burrow's mouth it drops in: on its own kind's narrow mouth (no faster
+// burrow's mouth it rolls on while the running hero pushes it (`rushed`:
+// him at RUSH_FROM px/s at least, or a ball of a row he pushes so), and by
+// itself while it is fast; slower it drops in: on its own kind's narrow mouth (no faster
 // than HOLE_SPEED) it sticks, SINK px deep, and plugs it (pushed harder
-// it comes out again); down a newt's wide one, or a pit (no faster than DEN_SPEED)
+// it comes out again); down a newt's wide one, or a pit (no faster than
+// DEN_SPEED, a little under what the hero sets it rolling at)
 // it rolls on (gathering DEN_ROLL px/s² up to DEN_ROLL_MOST) to the
 // chamber and lies there till it opens and walks out; it goes in, and onto a mouth, never with a
 // jerk (the step between eased out as its slip). A hard landing right
@@ -96,10 +100,14 @@ import { parseHex } from '../../../utils/helper.js'
 // pit with its mouth shut a woodlouse wakes and goes up to it as any
 // other, is stopped there WAIT_TURN s (`bumped`) and, told to gnaw
 // (`gnaw`: cave-eco.js), turns back down and gnaws at the roots: it
-// crawls along its way to
-// where the stalk-eye's root comes nearest it (its hole's gnawS; the
-// chamber's end where it has none) — or IN_LINE behind one already there,
-// the roots all round it — and every one stopped with a root at its
+// crawls along its way to its own place at the stalk-eye's root (`stand`,
+// cave-eco.js: each at another spot of it, from above it or from below,
+// some reared up on their hind legs — `rear` rad of bend up their body —
+// to where it runs higher, no nearer than STAND_APART px to the next one);
+// one there is no such place for goes to where the root comes nearest its
+// way (its hole's gnawS; the chamber's end where it has none) or IN_LINE
+// behind one already there. Once all of them have come (eco.pit.ready)
+// every one stopped with a root at its
 // mouth gnaws at it there (atRoot: opened out, still where
 // it stands on its legs, its feet staying where they are, its head
 // rising NOD_PX px off its line and dipping back at NOD_HZ rad/s, faster
@@ -125,7 +133,8 @@ import { parseHex } from '../../../utils/helper.js'
 // (ERRAND_WALK), out of its pen if need be, turns to the root and gnaws at
 // it as at the eye's root in the pit (atRoot: its head dipping to it),
 // standing still — till the errand is over (endErrand). Scared, it curls up
-// or runs as ever, and goes on with its errand once it is calm again; the
+// or runs as ever, and goes on with its errand once it is calm again —
+// sooner than others (openDelay); the
 // errand is dropped when the hero rolls it off (or a row he pushes), a
 // stalk-eye takes hold of it, or it goes down a burrow or up a wall. Back,
 // it roams as ever (in toward its pen).
@@ -179,7 +188,11 @@ const SHUN = 25
 const SHUN_NEAR = 200
 const FEED_REACH = 16
 const IN_LINE = 50
-const MOUTH_AHEAD = 18 // its mouth this far ahead of its middle, gnawing (toRoot)
+const STAND_APART = 34
+const STAND_NEAR = 0.5
+const REAR_EASE = 3
+const REAR_LEGS = 0.45
+export const MOUTH_AHEAD = 18 // its mouth this far ahead of its middle, gnawing (toRoot)
 const SWEEP_SHORT = 24
 const LICE_GAP = 40
 const LICE_EASE = 3
@@ -349,9 +362,8 @@ const LEAN_SPEED = 30
 const POOL_SHORE = 18
 const POOL_SHALLOW = 2
 //
-// The mounds (Layout.LOUSE_RIDGES: at the corridor's left end, left of the
-// tunnel's mouth at the chamber's crest, and at the left end of the shelf
-// before it) none gets over on its own, from the
+// The mounds (Layout.LOUSE_RIDGES: at the corridor's left end and at the
+// left end of the chamber's shelf) none gets over on its own, from the
 // side the nearer of them lies. A walking one goes no farther than RIDGE_STOP px short of its
 // crest (on the corridor's side). A ball nothing drives (see DRIVE_HOLD)
 // coming toward it is slowed by the loose soil before it — no faster there
@@ -432,12 +444,11 @@ const PUSH_RISE = 1.2
 const HOLE_SPEED = 60
 const DEN_SPEED = 170
 const HOLE_FIT = 0.7
+const RUSH_FROM = CFG.game.moveSpeed * 0.75
 //
-// The pit (cave-burrow.js PITS) takes a ball rolling at up to PIT_SPEED
-// px/s over PIT_FIT of its mouth's half width: kicked on by the hero (at
-// near his pace) a ball rolled over it at DEN_SPEED.
+// The pit (cave-burrow.js PITS) takes a ball over PIT_FIT of its mouth's
+// half width.
 //
-const PIT_SPEED = 420
 const PIT_FIT = 1.3
 const SINK = 3
 const ROLL_TREMOR = 0.35
@@ -647,6 +658,7 @@ export function create(cfg) {
     dead: false,
     tint: null,
     driven: 0,
+    rushed: 0,
     frameX: cfg.x,
     pace,
     openAfter: (OPEN + Math.random() * OPEN_RANGE) * pace.shy,
@@ -683,6 +695,8 @@ export function create(cfg) {
     gnaw: false,
     atRoot: false,
     atSpot: false,
+    stand: null,
+    rear: 0,
     nodShare: 0,
     bumped: false,
     sweep: false,
@@ -796,13 +810,29 @@ export function think(inst, dt, told, eco) {
 }
 
 /**
- * Whether it may be sent on an errand now: on its feet on its floor, about
- * no business of a burrow's or a wall's, none of it dying.
+ * Whether it may be sent on an errand now: on its feet on its floor — or a
+ * ball lying still there, to go once it opens (sooner than others:
+ * openDelay) —, about no business of a burrow's or a wall's, none of it
+ * dying, the hero not at it.
  * @param {Object} inst - Woodlouse
  * @returns {boolean}
  */
 export function canRunErrand(inst) {
-  return inst.live && inst.state === STATE.WALK && inst.den < 0 && inst.climb < 0 && inst.into < 0 && inst.grounded && inst.curl <= 0 && !inst.coiled && !inst.poisoned && !inst.dying && !inst.errand
+  const free = inst.state === STATE.WALK ? inst.curl <= 0 : inst.state === STATE.CURLED && !inst.stood && inst.driven <= 0
+  return inst.live && free && inst.den < 0 && inst.climb < 0 && inst.into < 0 && inst.grounded && !inst.coiled && !inst.poisoned && !inst.dying && !inst.errand
+}
+
+/**
+ * Whether an errand's walk to x on its floor would take it there: past its
+ * pen's end if need be, never past the guarding stalk-eye, over a pool's
+ * water or the mound over the shaft.
+ * @param {Object} inst - Woodlouse
+ * @param {Object} floor - Its floor
+ * @param {number} x - World X to get to
+ * @returns {boolean}
+ */
+export function canReach(inst, floor, x) {
+  return Math.abs(walkGoal(inst, floor, x, x) - x) <= ARRIVE
 }
 
 /**
@@ -813,6 +843,7 @@ export function canRunErrand(inst) {
  */
 export function setErrand(inst, errand) {
   inst.errand = errand
+  inst.openAfter = Math.min(inst.openAfter, openDelay(inst))
   inst.wantClimb = -1
   headFor(inst, errand)
 }
@@ -847,6 +878,7 @@ export function isOnErrand(inst) {
  */
 export function onUpdate(inst, dt, eco, seen) {
   inst.driven = Math.max(0, inst.driven - dt)
+  inst.rushed = Math.max(0, inst.rushed - dt)
   const x = inst.x
   const ground = inst.y + middleUp(inst)
   const free = isFree(inst)
@@ -1069,6 +1101,7 @@ export function shove(inst, dx, by = null) {
   inst.x += dx
   inst.roll += dx / BALL_R
   by && (inst.driven = Math.max(inst.driven, by.driven))
+  by && (inst.rushed = Math.max(inst.rushed, by.rushed))
   lieDown(inst)
 }
 
@@ -1132,7 +1165,7 @@ export function keepOffGlowPool(inst, floor) {
  * @param {Object|null} floor - Its floor (eco.floors)
  */
 export function keepBehindRidge(inst, floor) {
-  const stop = ridgeStop(floor, inst.x)
+  const stop = ridgeStop(floor, Math.max(inst.x, inst.frameX))
   const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING
   if (!ball || inst.den >= 0 || inst.coiled || inst.driven > 0 || inst.frameX < stop - RIDGE_SLACK || inst.x >= stop) return
   inst.x = stop
@@ -1215,6 +1248,21 @@ export function isAtRoot(inst) {
  */
 export function isAtGnawSpot(inst) {
   return inst.atSpot
+}
+
+/**
+ * Where its mouth would be, gnawing at a place in the burrow it lies in
+ * (nothing of it changed).
+ * @param {Object} inst - Woodlouse
+ * @param {{s: number, up: boolean, rear: number}} stand - The place: px along the burrow's way, whether it faces up it, how far it is reared up (rad)
+ * @param {{x: number, y: number}} out - Written: world point
+ * @returns {{x: number, y: number}} out
+ */
+export function mouthFrom(inst, stand, out) {
+  const probe = { ...inst, denS: stand.s, upDen: stand.up, rear: stand.rear, stage: DEN.REST, curl: 0, nodShare: 0, turn: 1, placedDen: false, laid: false, p: { ...inst.p }, q: { ...inst.q }, surf: { ...inst.surf }, slip: { x: 0, y: 0 } }
+  for (const key of ['sx', 'sy', 'cx', 'cy']) probe[key] = new Float32Array(SHELL)
+  placeInDen(probe)
+  return mouthSpot(probe, out)
 }
 
 /**
@@ -1676,10 +1724,10 @@ function crowdPush(inst, dt, eco) {
 //
 // Where its walk toward x takes it on its floor: held in its pen, on its
 // side of the guarding stalk-eye, short of a pool's water and of the mound
-// over the shaft.
+// over the shaft (`far`: how far out of its pen it is let go, see toPen).
 //
-function walkGoal(inst, floor, x) {
-  const held = poolSide(inst, floor, Habitat.dryGoal(floor, inst.x, barred(inst, floor, toPen(inst, Math.max(floor.x1, Math.min(floor.x2, x)))), POOL_SHORE))
+function walkGoal(inst, floor, x, far) {
+  const held = poolSide(inst, floor, Habitat.dryGoal(floor, inst.x, barred(inst, floor, toPen(inst, Math.max(floor.x1, Math.min(floor.x2, x)), far)), POOL_SHORE))
   return Math.max(held, Math.min(ridgeStop(floor, inst.x), inst.x))
 }
 //
@@ -1810,7 +1858,7 @@ function burrow(inst, dt, eco) {
   inst.sweep && !inst.gnaw && inst.stage !== DEN.FALL && sweepDown(inst, end)
   if (inst.gnaw && inst.stage !== DEN.FALL) {
     inst.state === STATE.CURLED && openToGnaw(inst)
-    toRoot(inst, dt, hole, end, eco)
+    inst.stand ? toStand(inst, dt, hole, eco) : toRoot(inst, dt, hole, end, eco)
   } else if (inst.stage === DEN.FALL) {
     inst.upDen = false
     const v = Math.min(DEN_ROLL_MOST, Math.abs(inst.vx) + DEN_ROLL * dt)
@@ -1830,6 +1878,7 @@ function burrow(inst, dt, eco) {
   }
   inst.lainFor = inst.stage === DEN.REST ? inst.lainFor + dt : 0
   easeNod(inst, dt)
+  inst.rear += ((inst.atSpot && inst.stand ? inst.stand.rear : 0) - inst.rear) * Math.min(1, REAR_EASE * dt)
   placeInDen(inst, dt)
   inst.stage === DEN.OUT && inst.denS <= Burrow.lipOf(hole).s - EXIT_ROOM && comeOut(inst, eco, hole)
 }
@@ -1912,8 +1961,39 @@ function toRoot(inst, dt, hole, end, eco) {
   inst.denS = inst.upDen ? Math.max(inst.denS - step, Math.min(goal, inst.denS)) : Math.max(inst.denS, Math.min(goal, inst.denS + step))
   inst.atSpot = inst.upDen ? inst.denS <= goal : inst.denS >= goal
   inst.stage = inst.atSpot ? DEN.REST : DEN.IN
+  biteAt(inst, eco)
+}
+//
+// Told to gnaw, with a place of its own at the root (`stand`): opened out,
+// along its way to it, up or down, past the root if need be — no nearer to
+// the one beside it than STAND_APART px —, there turned the way it gnaws.
+//
+function toStand(inst, dt, hole, eco) {
+  if (inst.curl > 0) return
+  const { s, up } = inst.stand
+  let least = -Infinity
+  let most = Math.min(hole.den.len, hole.room - BALL_R)
+  for (let i = 0; i < eco.lice.length; i++) {
+    const other = eco.lice[i]
+    if (other === inst || !other.live || other.den !== inst.den) continue
+    other.denS < inst.denS ? (least = Math.max(least, other.denS + STAND_APART)) : (most = Math.min(most, other.denS - STAND_APART))
+  }
+  const goal = Math.max(Math.min(s, Math.max(most, inst.denS)), Math.min(least, inst.denS))
+  const back = goal < inst.denS
+  const step = (back ? WALK * Burrow.climbPace(hole, inst.denS) : paceIn(inst, hole, inst.denS)) * dt * creep(inst)
+  inst.denS = back ? Math.max(goal, inst.denS - step) : Math.min(goal, inst.denS + step)
+  inst.atSpot = Math.abs(inst.denS - s) < STAND_NEAR
+  inst.upDen = inst.atSpot ? up : back
+  inst.stage = inst.atSpot ? DEN.REST : DEN.IN
+  biteAt(inst, eco)
+}
+//
+// Stopped at its place, it gnaws once all of them have come (eco.pit.ready)
+// with a root at its mouth (its head as last laid).
+//
+function biteAt(inst, eco) {
   const head = headAt(inst.shellH, inst.sx, inst.sy, inst.dir, 0, inst.left, null)
-  inst.atRoot = inst.atSpot && (!eco.pit.touches || eco.pit.touches(head.x, head.y))
+  inst.atRoot = inst.atSpot && eco.pit.ready && inst.turn >= 1 && (!eco.pit.touches || eco.pit.touches(head.x, head.y))
 }
 //
 // Its rest over in a chamber: out by the first way that lets it (see
@@ -2122,11 +2202,12 @@ function rootStop(hole, eco) {
 // Making for a burrow: full, it gives up; else to its mouth — or, while
 // that is not clear, IN_LINE px in front of it — and no nearer than
 // IN_LINE behind one making for it ahead of it on the same side (queued
-// while it stands short of the mouth). False once it has given up.
+// while it stands short of the mouth). False once it has given up: at once
+// too as the hero comes to stand over the mouth.
 //
 function lineUp(inst, eco) {
   const mouth = mouthOf(inst, eco, inst.into)
-  if (mouth === MOUTH.FULL) return giveUp(inst)
+  if (mouth === MOUTH.FULL || inst.holes[inst.into].blocked) return giveUp(inst)
   const x = mouthX(inst.holes[inst.into])
   const side = inst.x < x ? -1 : 1
   let at = mouth === MOUTH.CLEAR ? x : x + side * (IN_LINE + pacing(inst))
@@ -2199,11 +2280,10 @@ function inPen(inst, x) {
 // out of its pen (rolled or flung out, or taken into one from afar) it is
 // only held from going farther off, and crawls in at its own pace (held to
 // the pen's end at once, it was set there in one frame). On an errand past
-// its pen's end it is let go as far as that.
+// its pen's end it is let go as far as that (`to`).
 //
-function toPen(inst, x) {
+function toPen(inst, x, to = inst.errand ? inst.errand.x : inst.x) {
   if (!inst.pen) return x
-  const to = inst.errand ? inst.errand.x : inst.x
   return Math.max(Math.min(inst.pen.x1, inst.x, to), Math.min(Math.max(inst.pen.x2, inst.x, to), x))
 }
 //
@@ -2602,6 +2682,7 @@ function pushed(inst, hero, dt) {
   inst.vx = side * Math.max(Math.abs(inst.vx), Math.abs(hero.vx) * PUSH)
   layByHero(inst, hero, side, dt)
   inst.driven = DRIVE_HOLD
+  Math.abs(hero.vx) >= RUSH_FROM && (inst.rushed = DRIVE_HOLD)
   Math.abs(inst.vx) > HOLE_SPEED && unplug(inst)
   return Math.abs(inst.vx) <= Math.abs(hero.vx)
 }
@@ -3023,20 +3104,19 @@ function hitWalls(inst) {
   inst.vx *= -WALL_BOUNCE
 }
 //
-// Over a burrow's mouth on its floor slowly enough, the ball drops in:
-// down a newt's wide burrow (at up to DEN_SPEED) or a pit (at up to
-// PIT_SPEED, PIT_FIT of its mouth: see PIT_SPEED; its mouth clear either
-// way: see IN_LINE), or onto its own kind's narrow mouth (at up to
-// HOLE_SPEED).
+// Over a burrow's mouth on its floor slowly enough, and not run along by
+// the hero (rushed), the ball drops in: down a newt's wide burrow or a pit
+// (at up to DEN_SPEED; its mouth clear: see IN_LINE), or onto its own
+// kind's narrow mouth (at up to HOLE_SPEED) — never into one the hero
+// stands over: it lies against him there.
 //
 function dropIn(inst, floor, eco) {
   const speed = Math.abs(inst.vx)
-  if (speed > PIT_SPEED) return
+  if (speed > DEN_SPEED || inst.rushed > 0) return
   for (let i = 0; i < inst.holes.length; i++) {
     const hole = inst.holes[i]
     const wide = hole.kind === Burrow.HOLE_KIND.NEWT || hole.pit
-    const most = hole.pit ? PIT_SPEED : wide ? DEN_SPEED : HOLE_SPEED
-    if (hole.floor !== floor.i || hole.plug || speed > most || Math.abs(hole.x - inst.x) > hole.half * (hole.pit ? PIT_FIT : HOLE_FIT)) continue
+    if (hole.floor !== floor.i || isShut(hole) || (!wide && speed > HOLE_SPEED) || Math.abs(hole.x - inst.x) > hole.half * (hole.pit ? PIT_FIT : HOLE_FIT)) continue
     if (wide && mouthOf(inst, eco, i) !== MOUTH.CLEAR && !(hole.pit && makeRoom(inst, eco, i))) continue
     wide ? rollDown(inst, i) : stickIn(inst, hole)
     return
@@ -3157,8 +3237,12 @@ function carry(inst, dt) {
   const hole = inst.den >= 0 ? inst.holes[inst.den] : null
   pose.x = inst.x
   pose.y = inst.y
-  pose.fx = Math.cos(inst.tilt) * inst.dir
-  pose.fy = Math.sin(inst.tilt) * inst.dir
+  const tilt = inst.tilt - inst.dir * inst.rear * REAR_LEGS
+  const half = LEN * HALF * inst.dir
+  pose.x += (Math.cos(tilt) - Math.cos(inst.tilt)) * half
+  pose.y += (Math.sin(tilt) - Math.sin(inst.tilt)) * half
+  pose.fx = Math.cos(tilt) * inst.dir
+  pose.fy = Math.sin(tilt) * inst.dir
   pose.side = inst.dir
   isYawing(inst) && yawPose(inst, pose)
   pose.speed = speedOf(inst, hole)
@@ -3303,6 +3387,7 @@ function layInDen(inst) {
   const at = ballAt(inst, inst.p)
   layShell(inst.sx, inst.sy, at.x + inst.slip.x, at.y + inst.slip.y, turn, inst.curl, inst.dir, inst.left, inst.bend, true)
   inst.stage === DEN.FALL || layToChain(inst)
+  inst.rear > NOD_LEAST && rearUp(inst)
   inst.nodShare > NOD_LEAST && nod(inst, turn)
   return null
 }
@@ -3315,6 +3400,24 @@ function layToChain(inst) {
   for (let i = 0; i < SHELL; i++) {
     inst.sx[i] = inst.sx[i] * keep + (inst.cx[i] + inst.slip.x) * (1 - keep)
     inst.sy[i] = inst.sy[i] * keep + (inst.cy[i] + inst.slip.y) * (1 - keep)
+  }
+}
+//
+// Reared up (`rear`) to a root over it: its laid shell bent up off what it
+// lies on from its tail end on, as long as it is, the more the nearer its
+// head.
+//
+function rearUp(inst) {
+  let x = inst.sx[0]
+  let y = inst.sy[0]
+  for (let i = 1; i < SHELL; i++) {
+    const dx = inst.sx[i] - x
+    const dy = inst.sy[i] - y
+    const turn = -inst.dir * inst.rear * i / (SHELL - 1)
+    x = inst.sx[i]
+    y = inst.sy[i]
+    inst.sx[i] = inst.sx[i - 1] + dx * Math.cos(turn) - dy * Math.sin(turn)
+    inst.sy[i] = inst.sy[i - 1] + dx * Math.sin(turn) + dy * Math.cos(turn)
   }
 }
 //
@@ -3577,7 +3680,7 @@ function randomIn([from, to]) {
 // How long it waits to open this time (see OPEN, SHY).
 //
 function openDelay(inst) {
-  return (OPEN + Math.random() * OPEN_RANGE) * inst.pace.shy
+  return (OPEN + (inst.errand ? 0 : Math.random() * OPEN_RANGE)) * inst.pace.shy
 }
 //
 // An angle brought round into -π … π.

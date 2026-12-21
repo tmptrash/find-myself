@@ -1,13 +1,16 @@
 import { parseHex } from '../../../utils/helper.js'
+import * as Path from './cave-root-path.js'
 //
 // The living shape of the cave's roots in the soil, over the lines
 // utils/root-net.js grows: a line wanders off its way (meander) and swells
 // and thins along its length (thicken); side roots of three orders come
-// out of it (sprout) at uneven gaps, on either side and at all angles,
-// each leaving it by degrees from a flared base (and the parent swelling
-// round there), winding on, drooping and tapering to a hair, with smaller
-// ones out of it in turn; and faint ones (faint) run off into the soil and
-// get lost in it. A lesser root is paler — nearer the soil's colour
+// out of it (sprout) at uneven gaps, on either side, each leaving it the way
+// it grows, at a sharp angle and by degrees, from a flared base (and the
+// parent swelling round there), then bending away, winding on, drooping and
+// tapering to a hair, with smaller ones out of it in turn; and faint ones
+// (faint) run off into the soil and get lost in it. No root turns a corner,
+// and none crosses another: it bends away from what lies ahead of it, or
+// ends there. A lesser root is paler — nearer the soil's colour
 // (`dim`, 0 … 1) and with less of a lit top (`lit`, 0 … 1) — so the main
 // system stays the thing seen. Everything is painted as one (paint): every
 // contour first, then every body, then every lit top, so no piece shows a
@@ -16,34 +19,37 @@ import { parseHex } from '../../../utils/helper.js'
 //
 // The orders of side roots: how long (`long` [min, max] px), their width at
 // the base of the parent's there (`w`, `most` px at the most), how far off
-// the parent's way they leave it (`turn` [min, max] rad), how pale and lit,
-// what grows out of them (`kids` [order, fewest, most]), how they arc
-// (`bend` rad a step at most, one way all along), wind (`curl` rad a step)
-// and droop (`droop`, of the way on toward straight down a step). 4 and 5
-// are the faint ones.
+// the parent's way they leave it (`turn` [min, max] rad) and bend on away
+// from it by their tip (`away` [min, max] rad), how pale and lit, what grows
+// out of them (`kids` [order, fewest, most]), how far they swing either side
+// of their way (`wind`: the slow and the quick swing, rad) and how much of
+// the way toward straight down they have drooped by their tip (`droop`). 4
+// and 5 are the faint ones.
 //
 const ORDERS = {
-  1: { long: [110, 270], w: 0.72, most: 13, turn: [0.45, 1.25], dim: 0.07, lit: 0.75, kids: [[2, 1, 3], [3, 0, 2]], bend: 0.05, curl: 0.1, droop: 0.012 },
-  2: { long: [45, 115], w: 0.6, most: 6.6, turn: [0.5, 1.3], dim: 0.24, lit: 0.45, kids: [[3, 0, 2]], bend: 0.09, curl: 0.15, droop: 0.02 },
-  3: { long: [12, 40], w: 0.6, most: 2.5, turn: [0.5, 1.45], dim: 0.4, lit: 0, kids: [], bend: 0.16, curl: 0.24, droop: 0.03 },
-  4: { long: [130, 320], w: 0.45, most: 5, turn: [0.5, 1.4], dim: 0.5, lit: 0, kids: [[5, 1, 3]], bend: 0.05, curl: 0.13, droop: 0.01 },
-  5: { long: [30, 90], w: 0.6, most: 2.2, turn: [0.4, 1.25], dim: 0.62, lit: 0, kids: [], bend: 0.1, curl: 0.2, droop: 0.025 }
+  1: { long: [110, 290], w: 0.7, most: 11, turn: [0.35, 0.8], away: [0.05, 0.75], dim: 0.07, lit: 0.75, kids: [[2, 1, 3], [3, 0, 2]], wind: [0.5, 0.2], droop: 0.25 },
+  2: { long: [50, 130], w: 0.58, most: 5.6, turn: [0.4, 0.85], away: [0, 0.8], dim: 0.24, lit: 0.45, kids: [[3, 0, 2]], wind: [0.55, 0.25], droop: 0.3 },
+  3: { long: [22, 64], w: 0.55, most: 2.4, turn: [0.4, 0.85], away: [0, 0.8], dim: 0.4, lit: 0, kids: [], wind: [0.55, 0.3], droop: 0.35 },
+  4: { long: [130, 320], w: 0.45, most: 5, turn: [0.35, 0.85], away: [0, 0.8], dim: 0.5, lit: 0, kids: [[5, 1, 3]], wind: [0.55, 0.25], droop: 0.25 },
+  5: { long: [30, 90], w: 0.6, most: 2.2, turn: [0.4, 0.85], away: [0, 0.8], dim: 0.62, lit: 0, kids: [], wind: [0.55, 0.3], droop: 0.35 }
 }
 const FAINT_ORDER = 4
 //
 // Side roots along a line (sprout): the gap from one to the next is GAP_MIN
 // px plus a long-tailed random share (spec.gap on the average: now two side
-// by side, now a long bare stretch), GAP_MOST px at the most; each leaves
-// backwards (against the line's way) BACK of the time.
+// by side, now a long bare stretch), GAP_MOST px at the most.
 //
 const GAP_MIN = 16
 const GAP_MOST = 420
-const BACK = 0.32
 //
 // A side root grown STEP px a step: off the parent's way by degrees over
-// its first FILLET px (FILLET_SHARE of its length at most), turned round a
-// soil edge STEER rad a try (STEER_TRIES either way; it ends there rather
-// than turn more than STEER_BEND of those at once: no elbows); none shorter than
+// its first FILLET px (FILLET_SHARE of its length at most), swinging by
+// waves WINDS px long, never turning more than TURN_MOST rad a step. It
+// looks LOOKS px ahead: where soil's edge or another root lies there it
+// bends to the side that is open (trying DODGE rad a try, DODGE_TRIES of
+// them either way) and keeps to that; at one it cannot get round it ends.
+// The root it grows out of does not count for its first PART px, nor any
+// other for its first BASE px. None is shorter than
 // SHORTEST px. Its width falls to TIP px by the power TAPER_POWER of what is
 // left of it, flared FLARE more at its very base (over FLARE_LONG px),
 // knotty by KNOT_W (waves KNOT_CELL px); its paleness goes from its
@@ -53,12 +59,17 @@ const BACK = 0.32
 // of those). None is wider than PARENT_MOST of its parent there.
 //
 const STEP = 6
-const FILLET = 26
-const FILLET_SHARE = 0.3
-const STEER = 0.3
-const STEER_TRIES = 5
-const STEER_BEND = 3
-const SHORTEST = 11
+const FILLET = 46
+const FILLET_SHARE = 0.4
+const WINDS = [74, 29]
+const TURN_MOST = 0.1
+const LOOKS = [18, 36]
+const DODGE = 0.35
+const DODGE_TRIES = 4
+const PART = 80
+const BASE = 14
+const DOWN = Math.PI / 2
+const SHORTEST = 18
 const TIP = 0.7
 const TAPER_POWER = 0.75
 const FLARE = 0.55
@@ -71,7 +82,7 @@ const SWELL = 0.34
 const SWELL_LONG = 15
 const SWELL_REACH = 2.5
 const PARENT_MOST = 0.92
-const KID_ALONG = [0.12, 0.84]
+const KID_ALONG = [0.22, 0.9]
 //
 // A loop in a grown line (unloop): a point come back within LOOP.near px of
 // one at least LOOP.apart points before it — all between them is cut out.
@@ -80,20 +91,29 @@ const LOOP = { near: 10, apart: 6 }
 //
 // A line wandering (meander): the jitter smoothed out of it (SMOOTH passes),
 // then pushed aside along its normal (taken NORMAL points either way) by
-// two waves of value noise (WAVES: their px; the amounts are the caller's),
-// eased in over EASE px at either end, so lines that run into one another
-// still meet.
+// three waves of value noise (WAVES: their px; the amounts are the caller's,
+// the last QUICK of the second), in some stretches more than in others (CALM
+// of it at the least, by a wave CALM_WAVE px long), eased in over EASE px at
+// either end (EASE_SHARE of its length at the most), so lines that run into
+// one another still meet; what corners are left are worked out
+// (Path.soften).
 //
-const SMOOTH = 4
+const SMOOTH = 50
 const NORMAL = 5
-const WAVES = [190, 67]
+const WAVES = [230, 88, 37]
+const QUICK = 0.3
+const CALM = 0.45
+const CALM_WAVE = 310
 const EASE = 110
+const EASE_SHARE = 0.3
 //
 // A line's width swelling and thinning along it (thicken): waves
-// THICK_CELLS px long, the second THICK_SHARE as strong.
+// THICK_CELLS px long, each THICK_SHARE as strong as the one before; never
+// under THICK_LEAST of it.
 //
-const THICK_CELLS = [130, 41]
-const THICK_SHARE = 0.5
+const THICK_CELLS = [190, 71, 26]
+const THICK_SHARE = 0.55
+const THICK_LEAST = 0.5
 //
 // Faint roots are lost in patches (their `holes`: one every HOLE.every px or
 // so, in HOLE.odds of those places, HOLE.r px round, HOLE.a of it gone).
@@ -128,35 +148,34 @@ const HALF = 0.5
 /**
  * Sends a grown line wandering off its way: smoothed, then pushed aside by
  * slow and quick waves where its soil lets it, its ends left where they are.
- * Changes its points in place (and their `s`).
+ * Lays its points anew in the same array, in even steps.
  * @param {() => number} rng - Seeded random
- * @param {Array<{x: number, y: number, s: number}>} pts - The line
+ * @param {Array<{x: number, y: number, s: number, w: number}>} pts - The line
  * @param {(x: number, y: number) => boolean} soil - Whether a root may lie at a point
  * @param {number[]} sway - How far aside the slow and the quick wave push it (px)
  */
 export function meander(rng, pts, soil, sway) {
   unloop(pts)
-  smooth(pts)
+  const way = Path.even(pts)
+  Path.smooth(way, soil, SMOOTH)
+  Path.measure(way)
   const waves = WAVES.map(cell => noise(rng, cell))
-  measure(pts)
-  const total = pts[pts.length - 1].s
-  const moved = pts.map((p, i) => {
-    const a = pts[Math.max(0, i - NORMAL)]
-    const b = pts[Math.min(pts.length - 1, i + NORMAL)]
+  const calm = noise(rng, CALM_WAVE)
+  const total = way[way.length - 1].s
+  const eased = Math.min(EASE, total * EASE_SHARE)
+  const moved = way.map((p, i) => {
+    const a = way[Math.max(0, i - NORMAL)]
+    const b = way[Math.min(way.length - 1, i + NORMAL)]
     const long = Math.hypot(b.x - a.x, b.y - a.y) || 1
     const nx = (a.y - b.y) / long
     const ny = (b.x - a.x) / long
-    const ease = Math.min(1, p.s / EASE, (total - p.s) / EASE)
-    let off = (noiseAt(waves[0], p.s) * sway[0] + noiseAt(waves[1], p.s) * sway[1]) * ease
+    const ease = Math.min(1, p.s / eased, (total - p.s) / eased) * (CALM + (1 - CALM) * Math.abs(noiseAt(calm, p.s)) * 2)
+    let off = (noiseAt(waves[0], p.s) * sway[0] + (noiseAt(waves[1], p.s) + noiseAt(waves[2], p.s) * QUICK) * sway[1]) * ease
     while (Math.abs(off) >= 1 && !soil(p.x + nx * off, p.y + ny * off)) off *= HALF
-    return Math.abs(off) >= 1 ? { x: p.x + nx * off, y: p.y + ny * off } : { x: p.x, y: p.y }
+    return Math.abs(off) >= 1 ? { ...p, x: p.x + nx * off, y: p.y + ny * off } : p
   })
-  moved.forEach((p, i) => {
-    pts[i].x = p.x
-    pts[i].y = p.y
-  })
-  smooth(pts)
-  measure(pts)
+  Path.soften(moved, soil)
+  pts.splice(0, pts.length, ...moved)
 }
 
 /**
@@ -171,7 +190,7 @@ export function thicken(rng, pts, amount, from = 0) {
   const waves = THICK_CELLS.map(cell => noise(rng, cell))
   pts.forEach(p => {
     const share = Math.min(1, Math.max(0, p.s - from) / EASE)
-    p.w *= 1 + (noiseAt(waves[0], p.s) + noiseAt(waves[1], p.s) * THICK_SHARE) * amount * share
+    p.w *= Math.max(THICK_LEAST, 1 + waves.reduceRight((sum, wave) => sum * THICK_SHARE + noiseAt(wave, p.s), 0) * amount * share)
   })
 }
 
@@ -186,9 +205,10 @@ export function thicken(rng, pts, amount, from = 0) {
  * @param {number} spec.gap - The random share of the gap between them (px, on the average)
  * @param {number[]} spec.odds - Shares of them that are of order 1 and 2 (the rest 3)
  * @param {number} [spec.reach=1] - Times their lengths
+ * @param {Map<number, Array<Object>>} taken - The places roots lie at (Path.crowd): kept clear of, and the new ones put among them
  * @returns {Array<Array<Object>>} The side roots and theirs, each with its `order`
  */
-export function sprout(rng, pts, soil, spec) {
+export function sprout(rng, pts, soil, spec, taken) {
   const out = []
   const total = pts[pts.length - 1].s
   let s = spec.from + rng() * spec.gap
@@ -197,7 +217,7 @@ export function sprout(rng, pts, soil, spec) {
     while (i < pts.length - 2 && pts[i + 1].s < s) i++
     const roll = rng()
     const order = roll < spec.odds[0] ? 1 : roll < spec.odds[0] + spec.odds[1] ? 2 : 3
-    grow(rng, out, pts, i, order, soil, spec.reach ?? 1)
+    grow(rng, out, pts, i, order, soil, spec.reach ?? 1, taken)
     s += Math.min(GAP_MOST, GAP_MIN - Math.log(1 - rng()) * spec.gap)
   }
   return out
@@ -210,9 +230,10 @@ export function sprout(rng, pts, soil, spec) {
  * @param {Array<Array<Object>>} lines - The lines
  * @param {(x: number, y: number) => boolean} soil - Whether a root may lie at a point
  * @param {number} count - How many
+ * @param {Map<number, Array<Object>>} taken - The places roots lie at (Path.crowd)
  * @returns {Array<Array<Object>>} The faint roots and theirs, each with its `holes`
  */
-export function faint(rng, lines, soil, count) {
+export function faint(rng, lines, soil, count, taken) {
   const out = []
   const total = lines.reduce((sum, pts) => sum + pts[pts.length - 1].s, 0)
   for (let n = 0; n < count; n++) {
@@ -221,7 +242,7 @@ export function faint(rng, lines, soil, count) {
     while (l < lines.length - 1 && s > lines[l][lines[l].length - 1].s) s -= lines[l++][lines[l - 1].length - 1].s
     let i = 0
     while (i < lines[l].length - 2 && lines[l][i + 1].s < s) i++
-    grow(rng, out, lines[l], i, FAINT_ORDER, soil, 1)
+    grow(rng, out, lines[l], i, FAINT_ORDER, soil, 1, taken)
   }
   out.forEach(pts => (pts.holes = holesOf(rng, pts)))
   return out
@@ -301,63 +322,67 @@ function paintFaint(at, paths, inks) {
 // One side root of an order off point i of a parent, and its own out of it,
 // pushed onto `out`; the parent swells round there.
 //
-function grow(rng, out, parent, i, order, soil, reach) {
+function grow(rng, out, parent, i, order, soil, reach, taken) {
   const spec = ORDERS[order]
   const from = parent[i]
-  const next = parent[Math.min(parent.length - 1, i + 1)]
-  const prev = parent[Math.max(0, i - 1)]
-  const way = Math.atan2(next.y - prev.y, next.x - prev.x) + (rng() < BACK ? Math.PI : 0)
-  const side = rng() < HALF ? -1 : 1
-  const target = way + side * between(rng, spec.turn)
-  const long = between(rng, spec.long) * reach
-  const pts = walk(rng, from, way, target, long, spec, soil)
+  const pts = walk(rng, parent, i, between(rng, spec.long) * reach, spec, soil, taken)
   if (pts[pts.length - 1].s < SHORTEST) return
   const base = Math.min(spec.most, from.w * spec.w) * (1 - rng() * KNOT_W * 2)
   taper(rng, pts, base, from, spec)
   pts.order = order
   out.push(pts)
+  Path.take(taken, pts)
   order < FAINT_ORDER && swell(parent, from.s, base)
   for (const [kid, fewest, most] of spec.kids) {
     const count = Math.round(fewest + rng() * (most - fewest))
-    for (let n = 0; n < count; n++) grow(rng, out, pts, Math.round(between(rng, KID_ALONG) * (pts.length - 1)), kid, soil, reach)
+    for (let n = 0; n < count; n++) grow(rng, out, pts, Math.round(between(rng, KID_ALONG) * (pts.length - 1)), kid, soil, reach, taken)
   }
 }
 //
-// The way a side root goes: from its parent's point, turning off the
-// parent's way to its own by degrees, winding, drooping, kept to its soil.
+// The way a side root goes from its parent's point i (see FILLET): its
+// heading follows the way it is meant to go — off the parent's, bending on
+// away, swinging, drooping — no faster than a root bends, `aside` of it
+// where it had to bend round something.
 //
-function walk(rng, from, way, target, long, spec, soil) {
+function walk(rng, parent, i, long, spec, soil, taken) {
+  const run = Path.wayAt(parent, i)
+  const way = Math.atan2(run.y, run.x)
+  const side = rng() < HALF ? -1 : 1
+  const turn = between(rng, spec.turn)
+  const away = between(rng, spec.away)
+  const waves = WINDS.map(cell => noise(rng, cell))
   const fillet = Math.min(FILLET, long * FILLET_SHARE)
-  const pts = [{ x: from.x, y: from.y, s: 0 }]
-  let drift = 0
-  let curl = 0
-  const bend = (rng() - HALF) * 2 * spec.bend
+  const open = (x, y, s) => soil(x, y) && (s < BASE || Path.isFree(taken, x, y, s < PART ? parent : null))
+  const pts = [{ x: parent[i].x, y: parent[i].y, s: 0 }]
+  let heading = way
+  let aside = 0
   for (let s = STEP; s <= long; s += STEP) {
     const last = pts[pts.length - 1]
-    curl = curl * HALF + (rng() - HALF) * spec.curl * 2
-    drift += curl + bend
     const u = Math.min(1, s / fillet)
-    let a = way + wrap(target + drift - way) * u * u * (3 - 2 * u)
-    a += Math.atan2(Math.cos(a), Math.sin(a)) * Math.min(1, spec.droop * s / STEP)
-    const open = steer(last, a, soil)
-    if (open === null || Math.abs(open - a) > STEER * STEER_BEND) break
-    drift += wrap(open - a)
-    pts.push({ x: last.x + Math.cos(open) * STEP, y: last.y + Math.sin(open) * STEP, s })
+    const swing = (noiseAt(waves[0], s) * spec.wind[0] + noiseAt(waves[1], s) * spec.wind[1]) * u
+    const meant = way + side * (turn * u * u * (3 - 2 * u) + away * s / long) + swing + aside
+    const off = wrap(meant + wrap(DOWN - meant) * spec.droop * s / long - heading)
+    const dodge = dodgeOf(last, heading, s, open)
+    heading += dodge ? dodge * TURN_MOST : Math.max(-TURN_MOST, Math.min(TURN_MOST, off))
+    aside += dodge * TURN_MOST
+    const next = { x: last.x + Math.cos(heading) * STEP, y: last.y + Math.sin(heading) * STEP, s }
+    if (!open(next.x, next.y, s)) break
+    pts.push(next)
   }
   return pts
 }
 //
-// The way on nearest `a` that keeps the next step in the soil; null: none.
+// The side a side root bends to round what lies ahead of it (-1, 1; 0: the
+// way is open, or shut all round).
 //
-function steer(p, a, soil) {
-  for (let n = 0; n <= STEER_TRIES; n++) {
-    for (let sign = -1; sign <= 1; sign += 2) {
-      const t = a + sign * n * STEER
-      if (soil(p.x + Math.cos(t) * STEP, p.y + Math.sin(t) * STEP)) return t
-      if (n === 0) break
-    }
+function dodgeOf(p, heading, s, open) {
+  const clear = a => LOOKS.every(d => open(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d, s + d))
+  if (clear(heading)) return 0
+  for (let n = 1; n <= DODGE_TRIES; n++) {
+    if (clear(heading + n * DODGE)) return 1
+    if (clear(heading - n * DODGE)) return -1
   }
-  return null
+  return 0
 }
 //
 // A side root's widths, paleness and lit top along it, off `from` on its
@@ -514,20 +539,6 @@ function unloop(pts) {
     let j = pts.length - 1
     while (j > i + LOOP.apart && Math.hypot(pts[j].x - pts[i].x, pts[j].y - pts[i].y) > LOOP.near) j--
     j > i + LOOP.apart && pts.splice(i + 1, j - i - 1)
-  }
-}
-//
-// Lays a path's `s` again from its points.
-//
-function measure(pts) {
-  for (let i = 1; i < pts.length; i++) pts[i].s = pts[i - 1].s + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y)
-}
-function smooth(pts) {
-  for (let pass = 0; pass < SMOOTH; pass++) {
-    for (let i = 1; i < pts.length - 1; i++) {
-      pts[i].x = (pts[i - 1].x + pts[i].x * 2 + pts[i + 1].x) * HALF * HALF
-      pts[i].y = (pts[i - 1].y + pts[i].y * 2 + pts[i + 1].y) * HALF * HALF
-    }
   }
 }
 //

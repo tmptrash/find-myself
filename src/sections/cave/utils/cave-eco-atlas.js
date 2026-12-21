@@ -39,9 +39,7 @@ import * as Atlas from './cave-atlas.js'
 // cave-woodlouse.js). The dark inside its picture shows at its front
 // opening is cut out (LOUSE_HOLLOW, a `hollow`: shares of the picture): a
 // ball's mouth is see-through. The glowing aphid's light is a soft round spot,
-// GLOW_PX px across. A spot of litter on the floor is a low mound
-// LITTER_W × LITTER_H px: a dull amber top (litter) going dark toward its
-// rim (litterDark), soft at its edge (LITTER_SOFT). A drop of blood (cave-eco-blood.js) is a round spot
+// GLOW_PX px across. A drop of blood (cave-eco-blood.js) is a round spot
 // BLOOD_PX px across: a glossy red core (BLOOD_CORE of it) going dark
 // toward its rim, soft at its edge (BLOOD_SOFT).
 // A strip is laid so that it never folds over itself: where it bends
@@ -99,10 +97,6 @@ const RGBA = 4
 const GLOW_PART = 'glow'
 const GLOW_PX = 26
 const GLOW_CORE = 0.15
-const LITTER_PART = 'litter'
-const LITTER_W = 10
-const LITTER_H = 7
-const LITTER_SOFT = 0.3
 const BLOOD_PART = 'blood'
 const BLOOD_PX = 12
 const BLOOD_CORE = 0.35
@@ -926,7 +920,7 @@ function builtPart(name) {
 }
 //
 // The atlas of these parts (with the spots made here — the
-// glow, the litter, the blood — when `spots`): every part drawn at its
+// glow, the blood — when `spots`): every part drawn at its
 // world size BAKE_OVER times finer, shelved left to right into rows; null
 // before their sheets are in.
 //
@@ -934,7 +928,7 @@ function build(specs, spots) {
   const items = specs.map(itemOf)
   if (items.some(item => !item)) return null
   items.push(...items.filter(item => item.jaw).flatMap(jawItems))
-  spots && items.push(glowItem(), litterItem(), bloodItem())
+  spots && items.push(glowItem(), bloodItem())
   const canvas = document.createElement('canvas')
   canvas.width = ATLAS_W
   let x = GAP
@@ -1199,25 +1193,6 @@ function glowItem() {
   ctx.fillStyle = fade
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   return { name: GLOW_PART, src: canvas, size: 1 / BAKE_OVER, pivot: [HALF, HALF] }
-}
-//
-// A spot of litter: a low mound, dull amber going dark toward its rim,
-// soft at its edge, standing on its foot (the middle of its bottom).
-//
-function litterItem() {
-  const canvas = document.createElement('canvas')
-  canvas.width = LITTER_W * BAKE_OVER
-  canvas.height = LITTER_H * BAKE_OVER
-  const ctx = canvas.getContext('2d')
-  const r = canvas.width * HALF
-  ctx.scale(1, canvas.height / r)
-  const fade = ctx.createRadialGradient(r, r, 0, r, r, r)
-  fade.addColorStop(0, COLORS.litter)
-  fade.addColorStop(1 - LITTER_SOFT, COLORS.litterDark)
-  fade.addColorStop(1, `${COLORS.litterDark}00`)
-  ctx.fillStyle = fade
-  ctx.fillRect(0, 0, canvas.width, r)
-  return { name: LITTER_PART, src: canvas, size: 1 / BAKE_OVER, pivot: [HALF, 1] }
 }
 //
 // A drop of blood: a glossy red core going dark toward its rim, soft at

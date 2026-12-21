@@ -190,7 +190,7 @@ export const CAVE_CFG = {
     // of what a spot lacks to being all rock is made up).
     //
     stones: {
-      depth: { from: 500, to: 2800, gain: 4.5, bigger: 0.6, fill: 0.6 },
+      depth: { from: 500, to: 2570, gain: 4.5, bigger: 0.6, fill: 0.6 },
       density: 10,
       cluster: 240,
       clusterLo: 0.38,
@@ -887,11 +887,12 @@ export const CAVE_CFG = {
     // it a newcomer arrives every[0]..+every[1] s; `most` — never more
     // (between the two newcomers arrive far more seldom). The aphids
     // start spread evenly along their home, from the pool to the guarding
-    // stalk-eye.
+    // stalk-eye. A worm eaten up comes back to its own net after `every`,
+    // once that is out of sight.
     //
     population: {
       glowAphid: { start: 12, low: 12, most: 12, every: [5, 8] },
-      worm: { start: 4, low: 3, most: 4, every: [40, 50] },
+      worm: { start: 4, low: 4, most: 4, every: [12, 8] },
       louse: { start: 2, low: 1, most: 2, every: [35, 45] },
       blindNewt: { start: 2, low: 2, most: 2, every: [25, 20] }
     },
@@ -902,7 +903,7 @@ export const CAVE_CFG = {
     //
     diet: {
       worm: { organic: 5, litter: 0.6 },
-      louse: { aphid: 0.5, litter: 0.25 },
+      louse: { aphid: 0.5, litter: 0.25, worm: 0.5 },
       newt: { aphid: 0.25, worm: 0.5, louse: 0.6, runner: 0.45, hopper: 0.6 }
     },
     //
@@ -927,8 +928,6 @@ export const CAVE_CFG = {
       boreFloor: '#6b3c27',     // The lit band along a burrow's floor
       rootlet: '#8a5537',       // The fine rootlets hanging from a burrow's roof: pale against its dark
       glow: '#8ff5ea',          // The glowing aphid's light, pale cyan
-      litter: '#9a7434',        // A spot of litter on the floor: dull amber
-      litterDark: '#4f3516',    // Its rim, dark
       louseFlesh: '#d9c096',    // A woodlouse's pale flesh, showing ragged where a piece was torn off it
       louseTorn: '#4a2a22',     // The dark rim of that torn end
       louseDry: '#94704e',      // A woodlouse poisoned by the red pool, dried: its picture multiplied by this brown
@@ -997,8 +996,8 @@ export const CAVE_CFG = {
   //
   soilRoot: {
     rootContour: '#201815',
-    root: '#795039',
-    rootLight: '#A1714C',
+    root: '#643F2E',
+    rootLight: '#835B3F',
     soil: '#322722'
   },
   //
@@ -1023,8 +1022,7 @@ export const CAVE_CFG = {
     footLeafRib: '#8a3a3e',     // Its midrib
     rootContour: '#2e0b10',     // Its roots' rim: a red-black
     root: '#6a1f27',            // Root body: the pool's water red
-    rootLight: '#9a4a50',       // Root's lit top: the pool's light
-    rootGlow: '#ff6d66'         // What lights it where it runs through the pit's hollow: a bright coral red
+    rootLight: '#9a4a50'        // Root's lit top: the pool's light
   },
   //
   // The glimpse of the cave from the forest (cave-peek.js): the crust of

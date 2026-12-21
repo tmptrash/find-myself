@@ -1,5 +1,6 @@
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as BakeCache from '../../../utils/bake-cache.js'
+import { noise1 } from '../../../utils/value-noise.js'
 import * as Atlas from './cave-atlas.js'
 import * as Earth from './cave-earth.js'
 import * as SoilDetail from './cave-soil-detail.js'
@@ -255,6 +256,11 @@ const SPOT_CLEAR = 75
 const MOUTH_STONE_CLEAR = 16
 const MOUTH_CLUSTER_CLEAR = CLUSTER_REACH + Layout.BURROW_HALF + MOUTH_STONE_CLEAR
 const SPOTS = [Layout.LANTERN, ...Layout.STALK_EYES, { x: Layout.ENTRY_X, on: Layout.START_PLATFORM }, ...Layout.SEEP_SPOTS]
+const RIB_LEN = 23
+const CHIP_LEN = 6
+const RIB_SHARE = 0.72
+const EDGE_DARK = 6
+const EDGE_SHADE = 0.35
 const SOLID_ALPHA = 128
 const RGBA = 4
 const ALPHA_OFFSET = 3
@@ -305,6 +311,7 @@ export function layerOf(p) {
   const float = p.kind === Layout.PLATFORM_KIND.FLOAT
   const layer = float ? floatLayer(p) : Earth.soilLayer(bodyOf(p), p.seed, FRONT_KEY + p.id)
   p.topClip && clipTop(layer, p.topClip, p)
+  p.roughFace && roughen(layer, p.roughFace, p.seed)
   const { tops, lasts } = LayerScan.columns(layer)
   layer.surface = tops
   surfaces.set(p.id, { x0: layer.x, tops: layer.surface })
@@ -940,6 +947,31 @@ function nextStone(rng, names, bag) {
 function layerSurfaceAt(layer, p, x) {
   const y = layer.surface[Math.round(x - layer.x)]
   return y === undefined || Number.isNaN(y) ? baseAt(p, x) : y
+}
+//
+// An upright face of a layer broken in, row by row, from its outermost
+// solid pixel (see Layout's `roughFace`): ribs by a slow noise (RIB_LEN
+// px), rough edges on them by a quick one (CHIP_LEN), the whole less toward
+// the face's ends; the bared edge a little darker for EDGE_DARK px in, as
+// broken earth is.
+//
+function roughen(layer, { x1, x2, y1, y2, deep }, seed) {
+  const w = x2 - x1
+  const h = y2 - y1
+  const image = layer.ctx.getImageData(x1 - layer.x, y1 - layer.y, w, h)
+  const px = image.data
+  for (let y = 0; y < h; y++) {
+    const rib = noise1(y / RIB_LEN, seed) * RIB_SHARE + noise1(y / CHIP_LEN, seed + 1) * (1 - RIB_SHARE)
+    const cut = Math.round(deep * rib * Math.min(1, y / RIB_LEN, (h - y) / RIB_LEN))
+    let x = w - 1
+    while (x >= 0 && px[(y * w + x) * RGBA + ALPHA_OFFSET] < SOLID_ALPHA) x--
+    for (let n = 0; n < cut + EDGE_DARK && x - n >= 0; n++) {
+      const at = (y * w + x - n) * RGBA
+      if (n < cut) px[at + ALPHA_OFFSET] = 0
+      else for (let c = 0; c < ALPHA_OFFSET; c++) px[at + c] *= 1 - EDGE_SHADE * (1 - (n - cut) / EDGE_DARK)
+    }
+  }
+  layer.ctx.putImageData(image, x1 - layer.x, y1 - layer.y)
 }
 //
 // A layer's solid pixels (one read of a canvas made for reading back):

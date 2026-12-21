@@ -27,6 +27,13 @@ import * as Sense from '../utils/cave-eco-sense.js'
 // it feels (not a worm's) at least FEAR strong — or anything big right by
 // its bare body — sends it back in at FLEE px/s and keeps it down for
 // HIDE..+RANGE s.
+// Lying out it is eaten (cave-eco.js: a newt tears it, a woodlouse
+// nibbles at it) from its head's end back: `left` of its length is left, its
+// front end torn there. Seized, it cannot draw back for HOLD s: it writhes
+// (its front lifted up to WRITHE px, WRITHE_HZ rad/s), its end drawn up to
+// the jaws pulling at it (all the way at PULL_FULL of their pull). Bitten down to LAST of it, the rest
+// is drawn out of the hole and gone with that bite. Let go, it draws back
+// in, and down in its tunnels it grows whole again (HEAL of it a second).
 //
 const STATE = { REST: 0, CRAWL: 1, OUT: 2, LINGER: 3, BACK: 4 }
 const TRACK = 96
@@ -52,10 +59,21 @@ const TREMOR = 0.4
 const TREMOR_EVERY = 0.7
 const FEAR = 0.2
 const BARE_SHARE = 0.25
+const OUT_SHARE = 0.65
 const SWELL = 0.16
 const SWELL_HZ = 0.8
 const SWELL_WAVES = 2.2
 const DRAW_PAD = 70
+const HOLD = 3.5
+const WRITHE = 5
+const WRITHE_HZ = 13
+const WRITHE_WAVE = 5
+const PULL_FULL = 0.3
+const LAST = 0.3
+const HEAL = 0.02
+const TORN_DEPTH = 3
+const BITE_SEED = 997
+const PIECE_SWING = 4
 const HALF = 0.5
 const TAU = Math.PI * 2
 
@@ -96,6 +114,10 @@ export function create(cfg) {
     feltAt: 0,
     shookAt: -Infinity,
     phase: Math.random() * TAU,
+    left: 1,
+    heldFor: 0,
+    pull: 0,
+    jaws: { x: 0, y: 0 },
     x: 0,
     y: 0,
     bare: 0,
@@ -131,6 +153,7 @@ export function create(cfg) {
 export function think(inst, dt, eco, crowded) {
   inst.energy = Math.max(0, inst.energy - BURN * dt)
   inst.wait -= dt
+  if (inst.heldFor > 0) return
   inst.scared = Math.max(0, inst.scared - dt)
   const shaken = Sense.felt(eco.tremors, eco.time, inst.floor, inst.x, inst.feltAt, FEAR, Sense.SRC.WORM, inst.felt)
   inst.feltAt = eco.time
@@ -156,6 +179,13 @@ export function think(inst, dt, eco, crowded) {
  */
 export function onUpdate(inst, dt) {
   inst.phase += dt * TAU * PULSE_HZ
+  inst.heldFor = Math.max(0, inst.heldFor - dt)
+  inst.left = inst.bare > 0 ? inst.left : Math.min(1, inst.left + HEAL * dt)
+  if (inst.heldFor > 0) {
+    lay(inst)
+    writhe(inst)
+    return
+  }
   if (inst.state === STATE.BACK) drawBack(inst, FLEE * dt)
   else if (inst.state === STATE.CRAWL || inst.state === STATE.OUT) {
     const wave = PULSE_LOW + (1 - PULSE_LOW) * Math.max(0, Math.sin(inst.phase))
@@ -175,6 +205,81 @@ export function isBare(inst) {
 }
 
 /**
+ * Whether it has come out as far as it does (OUT_SHARE of what is left of
+ * it lies in the open).
+ * @param {Object} inst - Worm
+ * @returns {boolean}
+ */
+export function isOut(inst) {
+  return inst.bare >= OUT_SHARE
+}
+
+/**
+ * The way along the floor the worm's front end points as it lies out.
+ * @param {Object} inst - Worm
+ * @returns {number} 1 / -1
+ */
+export function wayOf(inst) {
+  return inst.xs[BODY_POINTS - 1] >= inst.xs[BODY_POINTS - 2] ? 1 : -1
+}
+
+/**
+ * Something has its jaws in the worm: it stays where it lies, writhing.
+ * @param {Object} inst - Worm
+ */
+export function seize(inst) {
+  inst.heldFor = HOLD
+  inst.state = STATE.LINGER
+  inst.wait = 0
+}
+
+/**
+ * What holds the worm pulls at it.
+ * @param {Object} inst - Worm
+ * @param {number} share - How hard, 0 … 1
+ * @param {{x: number, y: number}} jaws - World point of the jaws
+ */
+export function tug(inst, share, jaws) {
+  inst.pull = share
+  inst.jaws.x = jaws.x
+  inst.jaws.y = jaws.y
+}
+
+/**
+ * A piece bitten off the worm's front end; with no more than LAST of it
+ * left, all the rest (`left` 0: it is gone).
+ * @param {Object} inst - Worm
+ * @param {number} share - How much of its whole length
+ * @returns {{worm: boolean, from: number, to: number, xs: Float32Array, ys: Float32Array}} The piece: what share of its length (from its tail) it was (see drawPiece)
+ */
+export function bitten(inst, share) {
+  const to = inst.left
+  inst.left = to - share <= LAST ? 0 : to - share
+  inst.pull = 0
+  return { worm: true, from: inst.left, to, xs: new Float32Array(BODY_POINTS), ys: new Float32Array(BODY_POINTS) }
+}
+
+/**
+ * Draws a piece bitten off a worm, held in jaws at (x, y) by its torn end
+ * and hanging down out of them.
+ * @param {Object} k - Kaplay instance
+ * @param {Object} parts - The animals' parts
+ * @param {Object} piece - The piece (bitten)
+ * @param {number} x - World X of the jaws
+ * @param {number} y - World Y of the jaws
+ * @param {number} size - Share of its size, 0 … 1 (less as it is chewed)
+ */
+export function drawPiece(k, parts, piece, x, y, size) {
+  const len = BODY * (piece.to - piece.from) * size
+  for (let i = 0; i < BODY_POINTS; i++) {
+    const u = i / (BODY_POINTS - 1)
+    piece.xs[i] = x + Math.sin(u * Math.PI) * PIECE_SWING * size
+    piece.ys[i] = y + u * len
+  }
+  EcoAtlas.drawStrip(k, parts.wormBody, piece.xs, piece.ys, BODY_POINTS, 1, null, 1, piece.to, null, piece.from, TORN_DEPTH, piece.to < 1 ? TORN_DEPTH : 0, Math.round(piece.from * BITE_SEED))
+}
+
+/**
  * Draws the worm along its body's points (only where it is in sight).
  * @param {Object} inst - Worm
  * @param {Object} k - Kaplay instance
@@ -184,7 +289,22 @@ export function isBare(inst) {
 export function onDraw(inst, k, parts, view) {
   if (inst.x < view.left - DRAW_PAD || inst.x > view.right + DRAW_PAD || inst.y < view.top - DRAW_PAD || inst.y > view.bottom + DRAW_PAD) return
   for (let i = 0; i < BODY_POINTS; i++) inst.girth[i] = 1 + SWELL * Math.sin(inst.phase * SWELL_HZ / PULSE_HZ - i / BODY_POINTS * TAU * SWELL_WAVES)
-  EcoAtlas.drawStrip(k, parts.wormBody, inst.xs, inst.ys, BODY_POINTS, 1, inst.girth)
+  EcoAtlas.drawStrip(k, parts.wormBody, inst.xs, inst.ys, BODY_POINTS, 1, inst.girth, 1, inst.left, null, 0, 0, inst.left < 1 ? TORN_DEPTH : 0, Math.round(inst.left * BITE_SEED))
+}
+//
+// Seized, its bare front heaves up and down in waves, and is drawn up to
+// the jaws that pull at it — the more the nearer its end.
+//
+function writhe(inst) {
+  const last = BODY_POINTS - 1
+  const drawn = Math.min(1, inst.pull / PULL_FULL)
+  const toX = (inst.jaws.x - inst.xs[last]) * drawn
+  const toY = (inst.jaws.y - inst.ys[last]) * drawn
+  for (let i = 0; i < BODY_POINTS; i++) {
+    const u = Math.max(0, 1 - (1 - i / (BODY_POINTS - 1)) / Math.max(BARE_SHARE, inst.bare))
+    inst.xs[i] += toX * u * u
+    inst.ys[i] += toY * u * u - u * (1 - drawn * u) * WRITHE * (HALF + HALF * Math.sin(inst.phase * WRITHE_HZ / (TAU * PULSE_HZ) - u * WRITHE_WAVE))
+  }
 }
 //
 // Something shook the ground, or came right up to it: back in, and down
@@ -312,7 +432,7 @@ function drawBack(inst, d) {
 //
 // The body's points along the track from the head back (past the last
 // point laid, on toward where the head is right now), and how much of it
-// lies on open floor.
+// lies on open floor — of what is left of it (`left`), its front gone.
 //
 function lay(inst) {
   const way = inst.net.ways[inst.way]
@@ -320,7 +440,7 @@ function lay(inst) {
   let bare = 0
   Burrow.pointOn(way, inst.s + inst.dir * inst.acc, inst.p)
   for (let i = 0; i < BODY_POINTS; i++) {
-    const at = lead - (BODY_POINTS - 1 - i) * BODY / (BODY_POINTS - 1) / TRACK_STEP
+    const at = lead - (1 - i / (BODY_POINTS - 1) * inst.left) * BODY / TRACK_STEP
     const n = Math.min(inst.head, Math.floor(at))
     const a = ((n % TRACK) + TRACK) % TRACK
     const live = n === inst.head

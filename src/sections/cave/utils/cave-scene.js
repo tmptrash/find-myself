@@ -273,8 +273,8 @@ function paintCeiling(ctx, rect) {
 //
 function ceilingMasses() {
   return [
-    { body: ceilingBody(-ART_PAD, 1), opts: { key: 'ceilingL', seed: CEILING_SEED, plain: true } },
-    { body: withUpperLake(ceilingBody(Layout.WORLD_W + ART_PAD, -1)), opts: { key: 'ceilingR', seed: CEILING_SEED + 1, plain: true } }
+    { body: ceilingBody(-ART_PAD, 1), opts: { key: 'ceilingL', seed: CEILING_SEED, plain: true, under: true } },
+    { body: withUpperLake(ceilingBody(Layout.WORLD_W + ART_PAD, -1)), opts: { key: 'ceilingR', seed: CEILING_SEED + 1, plain: true, under: true } }
   ]
 }
 //

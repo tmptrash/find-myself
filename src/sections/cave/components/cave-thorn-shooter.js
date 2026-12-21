@@ -213,7 +213,8 @@ const THORN_W = 0.3
 // body's middle (strike says it hit already as its tip touches it), in
 // one that hides it (bodyOf) BODY_IN of its length on past its edge — but
 // never more than LODGE_CHORD of the way through the body (a slim one,
-// a grasshopper, keeps its fang's tip inside it) —, and where it went in
+// a grasshopper, keeps its fang's tip inside it), its line no more than
+// LODGE_OFF of the body's half width off its middle —, and where it went in
 // a rounded wound (WOUND_*) is drawn;
 // FLY_MOST px at the most, then fading out over FADE s.
 // Its splinters: SHARDS of them, each SHARD_LEN..+RANGE px long (of its
@@ -230,6 +231,7 @@ const THORNS_KEPT = 60
 const LODGE_PAST = 0.45
 const BODY_IN = 0.45
 const LODGE_CHORD = 0.75
+const LODGE_OFF = 0.35
 const FADE = 0.8
 const FLY_MOST = 1200
 //
@@ -237,12 +239,13 @@ const FLY_MOST = 1200
 // of dark flesh (CAVE_CFG.jumpers.woundCore) rimmed black (woundRim) —
 // WOUND_PAD px wider than the fang is where it goes in, and WOUND_RIM px of
 // rim round it —, never less than WOUND_LEAST px (its radius), under
-// the fang; none where the body has rolled over so that the wound lies on
+// the fang, WOUND_IN of it in past the body's edge; none where the body has rolled over so that the wound lies on
 // the soil (the fang's root in it).
 //
-const WOUND_PAD = 1.1
-const WOUND_RIM = 0.9
-const WOUND_LEAST = 1.7
+const WOUND_PAD = 0.3
+const WOUND_RIM = 0.6
+const WOUND_LEAST = 1.3
+const WOUND_IN = 1.1
 const SHARDS = 9
 const SHARD_LEN = 5
 const SHARD_LEN_RANGE = 6
@@ -359,7 +362,7 @@ const RIGHT_ANGLE = Math.PI / 2
  * @param {(x1: number, y1: number, x2: number, y2: number) => boolean} cfg.isClear - Whether nothing solid lies between two points
  * @param {(x: number, y: number) => boolean} cfg.isSolid - Whether a point is in the soil (or a stone on it: what of a fang lies there is hidden)
  * @param {(x: number, y: number) => boolean} [cfg.isStone] - Whether a solid point is a stone lying on the soil: a fang flies on behind it, never sticks in it
- * @param {(x: number, y: number) => boolean|{x: number, y: number}} cfg.strike - A thorn's tip at a point: whether it hits something there (the level sees to what it does) — a body given back keeps the fang in it (it is carried along with it)
+ * @param {(x: number, y: number, a: number) => boolean|{x: number, y: number}} cfg.strike - A thorn's tip at a point, flying at the angle a (rad): whether it hits something there (the level sees to what it does) — a body given back keeps the fang in it (it is carried along with it)
  * @param {(who: Object, out: {x: number, y: number, a: number, rx: number, ry: number}) => boolean} [cfg.bodyOf] - The body a fang is lodged in as an ellipse (its middle, turn, half axes; written to out) the fang is hidden in; false: none (drawn over it)
  * @param {(x: number, y: number, aimX: number, aimY: number) => void} [cfg.onShoot] - It has shot from its cup at a point, its fang flying to the aim point
  * @param {(x: number, y: number) => void} [cfg.onStick] - A thorn has gone into the soil at a point
@@ -955,7 +958,7 @@ function fly(inst, thorn, dt) {
   thorn.x += thorn.vx * dt
   thorn.y += thorn.vy * dt
   thorn.flown += thorn.speed * dt
-  const hit = inst.strike(thorn.x, thorn.y)
+  const hit = inst.strike(thorn.x, thorn.y, thorn.a)
   if (hit && typeof hit === 'object') return lodge(inst, thorn, hit)
   if (hit) return shatter(inst, thorn)
   const plant = plantHit(inst, thorn, dt)
@@ -1033,7 +1036,9 @@ function lodge(inst, thorn, carrier) {
   const c = Math.cos(thorn.a)
   const s = Math.sin(thorn.a)
   const len = THORN_LEN * inst.scale
-  const chord = inst.bodyOf(carrier, inst.body) ? chordOf(inst.chord, inst.body, thorn.x, thorn.y, c, s) : null
+  const hides = inst.bodyOf(carrier, inst.body)
+  hides && aimInto(thorn, inst.body, c, s)
+  const chord = hides ? chordOf(inst.chord, inst.body, thorn.x, thorn.y, c, s) : null
   const into = chord ? chord.near : NaN
   const deep = chord ? Math.min(len * BODY_IN, (chord.far - chord.near) * LODGE_CHORD) : 0
   const on = Number.isNaN(into) ? Math.max(0, (carrier.x - thorn.x) * c + (carrier.y - thorn.y) * s + len * LODGE_PAST) : into + deep
@@ -1049,6 +1054,20 @@ function lodge(inst, thorn, carrier) {
   thorn.dx = ox * carrier.hx + oy * carrier.hy
   thorn.dy = ox * carrier.gx + oy * carrier.gy
   thorn.la = Math.atan2(c * carrier.gx + s * carrier.gy, c * carrier.hx + s * carrier.hy)
+}
+//
+// A fang that only grazed a body moved aside, so that its line goes in no
+// farther than LODGE_OFF of the body's half width off its middle (a strike
+// counts from a little way off: flying by over its back, the whole fang
+// lay on top of it).
+//
+function aimInto(thorn, body, c, s) {
+  const off = (body.y - thorn.y) * c - (body.x - thorn.x) * s
+  const turn = Math.atan2(s, c) - body.a
+  const most = Math.hypot(body.rx * Math.sin(turn), body.ry * Math.cos(turn)) * LODGE_OFF
+  const by = off - Math.max(-most, Math.min(most, off))
+  thorn.x -= s * by
+  thorn.y += c * by
 }
 //
 // Where a line (from x, y along c, s; back of it: below 0) goes into a body
@@ -1412,9 +1431,10 @@ function addFlying(inst, thorn) {
 // body, `entry` px back from its tip.
 //
 function addWound(inst, thorn, len) {
-  const x = thorn.x - Math.cos(thorn.a) * thorn.entry
-  const y = thorn.y - Math.sin(thorn.a) * thorn.entry
   const r = Math.max(WOUND_LEAST, len * THORN_W * HALF * thorn.entry / len + WOUND_PAD)
+  const back = thorn.entry - r * WOUND_IN
+  const x = thorn.x - Math.cos(thorn.a) * back
+  const y = thorn.y - Math.sin(thorn.a) * back
   if (inst.isSolid(x - Math.cos(thorn.a) * (r + WOUND_RIM + 1), y - Math.sin(thorn.a) * (r + WOUND_RIM + 1))) return
   PolyBatch.addDisc(inst.batch, x, y, r + WOUND_RIM, inst.wound.rim)
   PolyBatch.addDisc(inst.batch, x, y, r, inst.wound.core)

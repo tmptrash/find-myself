@@ -6,7 +6,9 @@ import { standsInFront } from '../../../utils/root-front.js'
 import * as BakeCache from '../../../utils/bake-cache.js'
 import * as Atlas from './cave-atlas.js'
 import * as Islands from './cave-islands.js'
+import * as LayerScan from './cave-layer-scan.js'
 import * as Outline from './cave-outline.js'
+import * as SoilDetail from './cave-soil-detail.js'
 import * as Strata from './cave-strata.js'
 //
 // Canvas2D assembly of the cave's soil (the platforms, the walls, the
@@ -134,13 +136,27 @@ const ELEMENT_CLOSEST = 1.3
 const AREA_UNIT = 10000
 const HALF = 0.5
 //
-// Some of what lies in the world's soil stands in front of the
-// stalk-eyes' roots running through it (they go behind it: hideBehind) —
-// of the stones and elements buried in a world mass's core (soilLayer's
-// `key`), those utils/root-front.js picks; of a stone only what shows over
-// the soil's line (FRONT_LINE_IN px over it).
+// Some of the big stones in the world's soil stand in front of the
+// stalk-eyes' roots running through it (they go behind them: hideBehind) —
+// of the stones buried in a world mass's core (soilLayer's `key`) and at
+// least FRONT_STONE px tall, FRONT_STONES of them (utils/root-front.js picks
+// them); only what of one shows over the soil's line (FRONT_LINE_IN px over
+// it). A root goes in behind such a stone and comes out past it; behind a
+// pebble, or a stone all but lost in the soil, it would only look cut: a
+// stone's middle (FRONT_CORE of its box), the left half of it and the right
+// alike (another stone or the soil may lie over one), must stand out from
+// what lies round it by FRONT_CONTRAST (in colour, 0 … 255; read off every
+// FRONT_STEP px of the picture), and none of it
+// lie under a mass painted over its own (isCovered; the room's walls and
+// ceiling are painted first, then the platforms, in the order they were
+// built).
 //
 const FRONT_LINE_IN = 1
+const FRONT_STONE = 25
+const FRONT_STONES = 0.7
+const FRONT_CORE = 0.5
+const FRONT_CONTRAST = 34
+const FRONT_STEP = 4
 //
 // A body fading out along a line of its edge (body.fades): FADE_STROKES
 // strokes along it, from twice its `width` across down to FADE_LEAST of
@@ -237,6 +253,7 @@ const HAZE_REMAP = Uint8ClampedArray.from({ length: BYTE_MAX + 1 }, (_, alpha) =
 const ISLAND_ALPHA = 128
 const ISLAND_MIN = 400
 const RGBA = 4
+const RGB = 3
 const ALPHA_OFFSET = 3
 const layers = new Map()
 const fronts = new Map()
@@ -275,9 +292,7 @@ export function soilLayer(body, seed, key = null) {
   canvas.height = Math.ceil(box.h + LAYER_PAD * 2)
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   ctx.translate(-x, -y)
-  const front = key === null ? null : []
-  paintCore(ctx, rng, body.core, body.bare, front)
-  front && fronts.set(key, front)
+  const stones = paintCore(ctx, rng, body.core, body.bare)
   body.holes?.forEach(hole => cutOut(ctx, hole.first))
   body.edges?.forEach(edge => paintEdgeChain(ctx, rng, edge))
   body.corners?.forEach(corner => paintCorner(ctx, corner))
@@ -285,7 +300,8 @@ export function soilLayer(body, seed, key = null) {
   body.top && body.slopes?.forEach(run => paintSlope(ctx, body.top, run))
   body.holes?.forEach(hole => cutOut(ctx, hole.last))
   body.envelope && clipTo(ctx, body.envelope)
-  hardenEdges(ctx, canvas.width, canvas.height)
+  const picture = hardenEdges(ctx, canvas.width, canvas.height)
+  key === null || fronts.set(key, { stones: stones.filter(isPicked).map(frontStone).filter(item => standsOut(picture, item, x, y)), outline: Outline.create(body.core), first: false })
   body.feathers?.forEach(f => featherOut(ctx, f))
   body.fades?.forEach(f => fadeAlong(ctx, f))
   return { canvas, ctx, x, y }
@@ -300,6 +316,7 @@ export function soilLayer(body, seed, key = null) {
  * @param {string} opts.key - Cache key of the mass
  * @param {number} opts.seed - Mass seed
  * @param {boolean} [opts.plain=false] - Left unshaded, the platforms' own colour (the ceiling, the walls)
+ * @param {boolean} [opts.under=false] - Its underside gets the loose earth of the grounds' tops (the ceiling)
  */
 export function paintMass(ctx, body, opts) {
   const layer = massLayerOf(body, opts)
@@ -308,8 +325,8 @@ export function paintMass(ctx, body, opts) {
 
 /**
  * Cuts out of a picture of the stalk-eyes' roots (`ctx`, its top-left at
- * world ox / oy) what of them lies behind the stones and elements standing
- * in front of them (utils/root-front.js) within its world box: the soil's own
+ * world ox / oy) what of them lies behind the stones standing in front
+ * of them (utils/root-front.js) within its world box: the soil's own
  * stone shows there, the root goes behind it.
  * @param {CanvasRenderingContext2D} ctx - The roots' picture
  * @param {number} ox - World X of its top-left
@@ -320,8 +337,9 @@ export function hideBehind(ctx, ox, oy, box) {
   ctx.save()
   ctx.globalCompositeOperation = 'destination-out'
   ctx.translate(-ox, -oy)
-  fronts.forEach(list => list.forEach(item => {
-    item.x2 > box.x1 && item.x1 < box.x2 && item.y2 > box.y1 && item.y1 < box.y2 && cutFront(ctx, item)
+  const masses = [...fronts.values()].sort((a, b) => b.first - a.first)
+  masses.forEach((mass, i) => mass.stones.forEach(item => {
+    item.x2 > box.x1 && item.x1 < box.x2 && item.y2 > box.y1 && item.y1 < box.y2 && !isCovered(item, masses.slice(i + 1)) && cutFront(ctx, item)
   }))
   ctx.restore()
 }
@@ -479,16 +497,18 @@ function bodyBounds(body) {
 //
 function massLayer(body, opts) {
   const layer = soilLayer(body, opts.seed, opts.key)
+  opts.under && SoilDetail.paintUnder(layer, LayerScan.columns(layer).lasts, opts.seed)
+  fronts.get(opts.key).first = true
   opts.plain || paintShade(layer.ctx, layer.x, layer.y, layer.canvas.width, layer.canvas.height)
   return layer
 }
 //
 // The core: the soil block, then (unless bare) the loose patches, the
 // forest's elements, the stones buried in it (kept inside it, over the
-// elements) and the soil's quiet changes over all of it; those of them
-// standing in front of the roots put in `front` (null: none kept).
+// elements) and the soil's quiet changes over all of it. Returns those
+// stones.
 //
-function paintCore(ctx, rng, core, bare, front) {
+function paintCore(ctx, rng, core, bare) {
   const box = bounds(core)
   ctx.save()
   tracePoly(ctx, core)
@@ -497,17 +517,17 @@ function paintCore(ctx, rng, core, bare, front) {
   ctx.clip()
   if (bare) {
     ctx.restore()
-    return
+    return []
   }
   const outline = Outline.create(core)
   const inside = (sx, sy, r) => Outline.holdsDisc(outline, sx, sy, r * STONE_INSET)
   paintPatches(ctx, rng, box, outline)
   const stones = Strata.placeStones(box, inside, soilRocks(), Math.floor(rng() * SEED_RANGE), soilTile().width)
-  paintElements(ctx, rng, box, outline, front)
+  paintElements(ctx, rng, box, outline)
   buryStones(ctx, stones)
-  front && stones.forEach(stone => standsInFront(stone.x, stone.y) && front.push(frontStone(stone)))
   paintSoilVariation(ctx, rng, box)
   ctx.restore()
+  return stones
 }
 //
 // The stones buried in the soil, in their order: packed soil and a narrow
@@ -778,7 +798,7 @@ function paintPatches(ctx, rng, box, outline) {
 // The forest's buried elements lying in the soil (a few), kept apart,
 // each tinted with the soil.
 //
-function paintElements(ctx, rng, box, outline, front) {
+function paintElements(ctx, rng, box, outline) {
   const pictures = Atlas.elements()
   if (!pictures.length) return
   const soil = Atlas.soilColor()
@@ -791,24 +811,21 @@ function paintElements(ctx, rng, box, outline, front) {
     const r = Math.max(e.w, e.h) / 2
     if (!Outline.holdsDisc(outline, e.x, e.y, r) || placed.some(o => Math.hypot(o.x - e.x, o.y - e.y) < (o.r + r) * ELEMENT_CLOSEST)) continue
     placed.push({ x: e.x, y: e.y, r })
-    const laid = { picture, e, angle: (rng() * 2 - 1) * ELEMENT_TURN, flip: rng() < HALF }
-    const tinted = soilTintedPicture(picture, e.w, e.h, soil)
-    drawElement(ctx, laid, tinted, tinted.width, tinted.height)
-    front && standsInFront(e.x, e.y) && front.push({ laid, x1: e.x - r, y1: e.y - r, x2: e.x + r, y2: e.y + r })
+    const angle = (rng() * 2 - 1) * ELEMENT_TURN
+    const flip = rng() < HALF
+    drawElement(ctx, e, angle, flip, soilTintedPicture(picture, e.w, e.h, soil))
   }
 }
 //
-// A buried element (`laid`: its picture, place, turn and mirroring) drawn
-// as `img`, w × h from its box's top-left — tinted with the soil (its own
-// size), or its picture as it is to cut its shape out (the box's).
+// A buried element's picture, tinted with the soil, drawn at its place
+// (`e`), turned and mirrored.
 //
-function drawElement(ctx, laid, img, w, h) {
-  const { e } = laid
+function drawElement(ctx, e, angle, flip, img) {
   ctx.save()
   ctx.translate(e.x, e.y)
-  ctx.rotate(laid.angle)
-  laid.flip && ctx.scale(-1, 1)
-  ctx.drawImage(img, -e.w / 2, -e.h / 2, w, h)
+  ctx.rotate(angle)
+  flip && ctx.scale(-1, 1)
+  ctx.drawImage(img, -e.w / 2, -e.h / 2)
   ctx.restore()
 }
 //
@@ -820,14 +837,51 @@ function frontStone(stone) {
   return { stone, line: stone.y + stone.h * HALF - stone.h * stone.burial, x1: stone.x - reach, y1: stone.y - reach, x2: stone.x + reach, y2: stone.y + reach }
 }
 //
-// One thing standing in front of the roots cut out of their picture: a
-// stone over its soil's line, an element whole.
+// Whether a stone is one of those that may stand in front of the roots, and
+// whether it is seen well enough in the soil's picture (its top left at
+// world ox, oy; see FRONT_STONE).
+//
+function isPicked(stone) {
+  return stone.h >= FRONT_STONE && standsInFront(stone.x, stone.y, FRONT_STONES)
+}
+function standsOut({ data: px, width }, item, ox, oy) {
+  const x1 = Math.round(item.x1 - ox)
+  const y1 = Math.round(item.y1 - oy)
+  const w = Math.ceil(item.x2 - item.x1)
+  const h = Math.ceil(item.line - item.y1)
+  const halves = [[], []]
+  const round = []
+  for (let y = 0; y < h; y += FRONT_STEP) {
+    for (let x = 0; x < w; x += FRONT_STEP) {
+      const i = ((y1 + y) * width + x1 + x) * RGBA
+      if (!px[i + RGB]) continue
+      Math.abs(x / w - HALF) < FRONT_CORE * HALF && Math.abs(y / h - HALF) < FRONT_CORE * HALF && halves[Math.round(x / w)].push(i)
+      const isRim = x === 0 || x >= w - FRONT_STEP || y === 0
+      isRim && round.push(i)
+    }
+  }
+  const soil = middleOf(px, round)
+  return halves.every(half => Math.hypot(...middleOf(px, half).map((v, c) => v - soil[c])) >= FRONT_CONTRAST)
+}
+//
+// The middle value of each colour over some pixels (by their index in the
+// data): a few of another colour among them do not shift it.
+//
+function middleOf(px, at) {
+  return Array.from({ length: RGB }, (_, c) => at.map(i => px[i + c]).sort((a, b) => a - b)[at.length >> 1])
+}
+//
+// Whether a mass painted over a stone's own covers any of it: its middle or
+// its sides.
+//
+function isCovered({ stone, x1, x2 }, over) {
+  return over.some(({ outline }) => [stone.x, (x1 + stone.x) * HALF, (x2 + stone.x) * HALF].some(x => Outline.holdsDisc(outline, x, stone.y, 0)))
+}
+//
+// A stone standing in front of the roots cut out of their picture, over its
+// soil's line.
 //
 function cutFront(ctx, item) {
-  if (item.laid) {
-    drawElement(ctx, item.laid, item.laid.picture, item.laid.e.w, item.laid.e.h)
-    return
-  }
   const { stone } = item
   ctx.save()
   ctx.beginPath()
@@ -1202,7 +1256,8 @@ function cutOut(ctx, poly) {
   ctx.restore()
 }
 //
-// A body's hazy fades cut away and its loose specks cleared (see HAZE_LO).
+// A body's hazy fades cut away and its loose specks cleared (see HAZE_LO);
+// its pixels come back.
 //
 function hardenEdges(ctx, w, h) {
   const image = ctx.getImageData(0, 0, w, h)
@@ -1210,6 +1265,7 @@ function hardenEdges(ctx, w, h) {
   for (let i = 3; i < data.length; i += RGBA) data[i] = HAZE_REMAP[data[i]]
   Islands.clear(data, w, h, { solid: ISLAND_ALPHA, most: ISLAND_MIN - 1, stride: RGBA, offset: ALPHA_OFFSET })
   ctx.putImageData(image, 0, 0)
+  return image
 }
 //
 // The body faded out across a rect: gone at its x1, whole at its x2.

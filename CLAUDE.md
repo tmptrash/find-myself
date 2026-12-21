@@ -481,7 +481,7 @@ src/
 │       ├── components/               # Cave-specific components
 │       ├── scenes/
 │       │   └── level0.js             # lesson-cave.0
-│       └── utils/                    # Cave-specific utilities (cave-dry-cracks.js: fractal cracks on a withering eye, cave-root-growth.js: the soil roots' living shape — wandering, swelling lines, three orders of side roots, faint ones, ...)
+│       └── utils/                    # Cave-specific utilities (cave-dry-cracks.js: fractal cracks on a withering eye, cave-root-path.js: the soil roots' ways with no corners, how one leaves or joins another; cave-root-growth.js: the soil roots' living shape — wandering, swelling lines, three orders of side roots, faint ones, ...)
 └── utils/                            # Global utility functions
     ├── game-engine.js                # Kaplay boot (FIXED / NATIVE modes)
     ├── engine-switch.js              # Live engine + resolution mode per scene

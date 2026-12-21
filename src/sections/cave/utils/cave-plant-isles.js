@@ -45,7 +45,7 @@ const roots = (count, spread = 0.8) => ({ as: MEMBER.ROOT, prefixes: ['root'], c
 // hall and down in the depths.
 //
 const TOP_KINDS = [
-  { weight: [3, 1], members: [moss([2, 1]), { as: MEMBER.UP, prefixes: ['upC', 'upD'], hMin: 40, hRange: 32, count: [1, 1], spread: 0.3, bag: true }, { as: MEMBER.UP, prefixes: ['sproutC', 'sproutD'], hMin: 16, hRange: 16, count: [2, 3], spread: 0.9, bag: true, leaf: true }, leaves([5, 4]), sprouts([3, 4])] },
+  { weight: [3, 1], members: [moss([2, 1]), { as: MEMBER.UP, prefixes: ['upC', 'upD'], hMin: 30, hRange: 22, count: [1, 1], spread: 0.3, bag: true }, { as: MEMBER.UP, prefixes: ['sproutC', 'sproutD'], hMin: 16, hRange: 16, count: [2, 3], spread: 0.9, bag: true, leaf: true }, leaves([5, 4]), sprouts([3, 4])] },
   { weight: [3, 0.8], members: [moss([2, 2]), leaves([9, 6]), { as: MEMBER.UP, prefixes: ['sproutC', 'sproutD'], hMin: 18, hRange: 18, count: [2, 2], spread: 0.6, bag: true, leaf: true }, sprouts([4, 4])] },
   { weight: [2, 1.2], members: [moss([1, 1]), { as: MEMBER.UP, prefixes: ['tiny', 'tinyB'], hMin: 13, hRange: 12, count: [2, 3], spread: 0.7, leaf: true }, sprouts([9, 7], 1)] },
   { weight: [0.8, 5], members: [moss([0, 1]), { as: MEMBER.UP, prefixes: ['shroom'], hMin: 17, hRange: 26, count: [3, 3], spread: 0.8 }, sprouts([1, 3])] }
@@ -56,7 +56,7 @@ const TOP_KINDS = [
 // of leaves, a small tuft.
 //
 const UNDER_KINDS = [
-  { weight: [3, 0.6], members: [hungMoss([2, 1]), { as: MEMBER.HANG, prefixes: [HANG_BIG], hMin: 66, hRange: 60, count: [1, 1], spread: 0.3, bag: true }, { as: MEMBER.HANG, prefixes: ['hang', 'hangB'], hMin: 30, hRange: 36, count: [3, 3], spread: 0.85, bag: true, leaf: true }, vines([3, 3])] },
+  { weight: [3, 0.6], members: [hungMoss([2, 1]), { as: MEMBER.HANG, prefixes: [HANG_BIG], hMin: 40, hRange: 30, count: [1, 1], spread: 0.3, bag: true }, { as: MEMBER.HANG, prefixes: ['hang', 'hangB'], hMin: 30, hRange: 36, count: [3, 3], spread: 0.85, bag: true, leaf: true }, vines([3, 3])] },
   { weight: [2, 1], members: [hungMoss([2, 2]), vines([6, 6])] },
   { weight: [1.2, 4], members: [hungMoss([0, 1]), roots([2, 3]), vines([0, 2])] },
   { weight: [2, 1], members: [hungMoss([0, 1]), { as: MEMBER.HANG, prefixes: ['hang', 'hangB'], hMin: 26, hRange: 32, count: [2, 2], spread: 0.8, bag: true, leaf: true }, vines([1, 2])] }

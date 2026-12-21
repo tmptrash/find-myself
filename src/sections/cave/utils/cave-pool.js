@@ -169,15 +169,16 @@ export function bankUnder(k, x1, x2, level) {
  * @param {number} level - The surface (world Y)
  * @param {number} [wet=WET] - How far it fills down into the soil (px, its seam torn as the soil's: none under BED_OVERLAP but where the water over it is shallower)
  * @param {number} [shallow=SHALLOW] - A column's soil lies deeper than this under the level, or it has no water
+ * @param {number} [lip=0] - Columns whose soil lies up to this much over the level get the surface too (as high as it is drawn), so it runs on into the bank
  * @returns {Array<{x: number, top: number, y: number}>}
  */
-export function columnsUnder(x1, x2, level, wet = WET, shallow = SHALLOW) {
+export function columnsUnder(x1, x2, level, wet = WET, shallow = SHALLOW, lip = 0) {
   const columns = []
   for (let x = Math.floor(x1); x <= x2; x++) {
-    let bed = level
+    let bed = level - lip
     while (bed < level + BED_LOOK && !Surface.isSoil(x, bed)) bed++
-    const deep = bed - level
-    deep > shallow && columns.push({ x, top: level, y: bed + Math.min(deep, Math.max(Math.min(wet, BED_OVERLAP), wet + seamFringeOffset(x, WET_SEAM))) })
+    const deep = Math.max(0, bed - level)
+    ;(deep > shallow || bed > level - lip) && columns.push({ x, top: level, y: Math.max(level, bed) + Math.min(deep, Math.max(Math.min(wet, BED_OVERLAP), wet + seamFringeOffset(x, WET_SEAM))) })
   }
   return columns
 }

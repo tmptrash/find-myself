@@ -4,6 +4,7 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Layout from '../utils/cave-layout.js'
 import * as Platform from '../utils/cave-platform.js'
+import * as Sway from '../utils/cave-soft-sway.js'
 import * as StalkRoots from './cave-stalk-roots.js'
 //
 // The root the depths' red stalk-eye puts up out of the ground over the
@@ -16,7 +17,11 @@ import * as StalkRoots from './cave-stalk-roots.js'
 // own inks (CAVE_CFG.redEye) as its other roots are (RootNet.THICK), a
 // short stretch of the branch round the fork painted with it, so both lie
 // inside one outline. Only a picture: nothing of it is solid — the hero
-// walks and jumps in front of it. It dries with the eye (setDry): its dry
+// walks and jumps in front of it, and it gives way to him as the dry flowers
+// do (cave-soft-sway.js): what stands in the air leans from where it comes
+// out of the ground, up to LEAN px at its top (BREATH px by itself, never
+// over LEAN_MOST), what lies in the soil stays still; the tip goes with it.
+// It dries with the eye (setDry): its dry
 // copy, in the dry root inks, drawn over it as far as it has dried. Baked
 // once per live k (film grain as on every bake), the two copies on one
 // atlas.
@@ -25,6 +30,15 @@ const SPRITE = 'cave0-pool-root'
 const PAD = 6
 const ATLAS_GAP = 2
 const GRAIN_SEED = 9562
+const LEAN = 13
+const LEAN_MOST = 15
+const BREATH = 1
+const SWAY_ROWS = 14
+//
+// The hero brushes it with his feet no lower than UNDER px under the ground
+// it comes out of (on the pool's bed).
+//
+const UNDER = 140
 const SEED = 9573
 //
 // Its widths: FORK_W where it leaves the buried branch, GROUND_W where it
@@ -61,7 +75,7 @@ const bakedFor = new WeakMap()
  * @param {number} cfg.z - Draw layer (just over the soil)
  * @param {() => {left: number, top: number, right: number, bottom: number}} cfg.getView - Visible world rect
  * @param {() => boolean} [cfg.isShown] - Whether its stalk-eye is shown (the layers panel)
- * @returns {Object} Pool root inst; `tip`: the world point its drops gather on
+ * @returns {Object} Pool root inst; `tip`: the world point its drops gather on, as it is now
  */
 export function create(cfg) {
   const { k } = cfg
@@ -69,16 +83,30 @@ export function create(cfg) {
   const inst = {
     k,
     bake,
-    tip: bake.tip,
+    tip: { ...bake.tip },
+    sway: Sway.create({ tall: bake.foot.y - bake.y, lean: LEAN, most: LEAN_MOST, breath: BREATH }),
+    mesh: Sway.createMesh(k, SPRITE, SWAY_ROWS),
     dry: 0,
     getView: cfg.getView,
     isShown: cfg.isShown ?? null,
-    draw: { sprite: SPRITE, quad: null, pos: k.vec2(bake.x, bake.y), width: bake.w, height: bake.h, opacity: 1 },
-    living: k.quad(bake.living.x, bake.living.y, bake.living.w, bake.living.h),
-    dried: k.quad(bake.dried.x, bake.dried.y, bake.dried.w, bake.dried.h)
+    draw: { sprite: SPRITE, quad: null, pos: k.vec2(bake.x, bake.foot.y), width: bake.w, height: bake.y + bake.h - bake.foot.y, opacity: 1 },
+    living: partsOf(k, bake, bake.living),
+    dried: partsOf(k, bake, bake.dried)
   }
   k.add([k.z(cfg.z), { draw: () => onDraw(inst) }])
   return inst
+}
+
+/**
+ * Runs its sway on by a frame, its tip with it.
+ * @param {Object} inst - Pool root inst
+ * @param {{x: number, y: number, vx: number}|null} hero - His feet and pace (px/s), null while he is gone
+ * @param {number} dt - Frame time (s)
+ */
+export function onUpdate(inst, hero, dt) {
+  const { foot, tip, span } = inst.bake
+  Sway.onUpdate(inst.sway, hero, span, dt, inst.k.time())
+  Sway.place(foot, tip.x - foot.x, tip.y - foot.y, Sway.turnAt(inst.sway, foot.y - tip.y), inst.tip)
 }
 
 /**
@@ -97,15 +125,32 @@ export function setDry(inst, share) {
 function onDraw(inst) {
   if (inst.isShown && !inst.isShown()) return
   const view = inst.getView()
-  const { bake, draw } = inst
+  const { bake } = inst
   if (bake.x > view.right || bake.x + bake.w < view.left || bake.y > view.bottom || bake.y + bake.h < view.top) return
-  draw.quad = inst.living
-  draw.opacity = 1
-  inst.k.drawSprite(draw)
-  if (inst.dry <= 0) return
-  draw.quad = inst.dried
-  draw.opacity = inst.dry
-  inst.k.drawSprite(draw)
+  drawCopy(inst, inst.living, 1)
+  inst.dry > 0 && drawCopy(inst, inst.dried, inst.dry)
+}
+//
+// One copy of it: what lies in the soil as it is, what stands in the air
+// swaying.
+//
+function drawCopy(inst, parts, opacity) {
+  inst.draw.quad = parts.soil
+  inst.draw.opacity = opacity
+  inst.k.drawSprite(inst.draw)
+  Sway.draw(inst.mesh, inst.sway, inst.bake.foot, parts.air, opacity)
+}
+//
+// A copy cut at the ground it comes out of (`quad`: its place on the atlas):
+// what is over it, for its sway (Sway.draw), and what is under it.
+//
+function partsOf(k, bake, quad) {
+  const up = bake.foot.y - bake.y
+  const share = up / bake.h
+  return {
+    air: { quad: { ...quad, h: quad.h * share }, x: bake.x - bake.foot.x, y: -up, w: bake.w, h: up },
+    soil: k.quad(quad.x, quad.y + quad.h * share, quad.w, quad.h * (1 - share))
+  }
 }
 //
 // The root's lines and rootlets: from the branch's point under the pool's
@@ -128,7 +173,7 @@ function layRoot(branch) {
   const hanging = RootNet.sproutAll(rng, [air.filter(p => p.s < length - TIP_CLEAR)], HANGING.every[0], anywhere, HANGING)
   const anchor = RootNet.sproutAll(rng, [under], 0, (x, y) => y > Platform.surfaceAt(floor, x), ANCHOR)
   const lines = [branch.slice(Math.max(0, at - BRANCH_AROUND), at + BRANCH_AROUND + 1), under, air]
-  return { lines, rootlets: [...hanging, ...anchor], tip: air[air.length - 1] }
+  return { lines, rootlets: [...hanging, ...anchor], air, foot: { x: spot.x, y: Math.round(ground) } }
 }
 //
 // Knuckles along a line: KNOTS places swollen by KNOT_W of its width there,
@@ -173,9 +218,24 @@ function bakeRoot(k, branch) {
   applyForestFilmGrainToCanvas(atlas, GRAIN_SEED)
   k.loadSprite(SPRITE, atlas, { singular: true, filter: 'linear' })
   const quad = ox => ({ x: ox / atlas.width, y: ATLAS_GAP / atlas.height, w: w / atlas.width, h: h / atlas.height })
-  const bake = { x: box.x1, y: box.y1, w, h, living: quad(copies[0]), dried: quad(copies[1]), tip: { x: root.tip.x, y: root.tip.y } }
+  const bake = { x: box.x1, y: box.y1, w, h, living: quad(copies[0]), dried: quad(copies[1]), foot: root.foot, tip: tipOf(root.air), span: spanOf(root) }
   bakedFor.set(k, bake)
   return bake
+}
+//
+// The end of the root in the air.
+//
+function tipOf(air) {
+  const { x, y } = air[air.length - 1]
+  return { x, y }
+}
+//
+// Where the hero's feet are as he brushes the root: anywhere under its arch,
+// from the pool's bed up to its top.
+//
+function spanOf({ air, foot }) {
+  const xs = air.map(p => p.x)
+  return { x1: Math.min(...xs), x2: Math.max(...xs), y1: Math.min(...air.map(p => p.y)), y2: foot.y + UNDER }
 }
 //
 // One copy of the root in its inks, laid on the atlas at `ox`.

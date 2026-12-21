@@ -56,6 +56,10 @@ import * as Strata from './cave-strata.js'
 //   on into the wall and is painted over it, so its top there is no top:
 //   it showed as a lit line across the wall —, all of it growing to its
 //   full strength over OPEN_FADE px out of the wall's face;
+// - along an underside (a ledge's, the ceiling's) the same loose earth as
+//   along the top, turned over (UNDER_EDGE of it: the band, the crumbs, the
+//   grains, the lit edge — no layers, pits nor pebbles): the ceiling over
+//   the hero is of the same soil as the ground under him;
 // - under a ledge (its lowest soil in a column with nothing under it),
 //   behind it on the far wall, a soft shade UNDER_H px down from it
 //   (UNDER_ALPHA at the most, never as strong as the soil is solid).
@@ -125,6 +129,8 @@ const RIM_LEN = 7
 const RIM_SEED = 121
 const RIM_ALPHA = 0.36
 const OPEN_FADE = 14
+const UNDER_EDGE = 0.8
+const UNDER_SEED = 57
 const UNDER_H = 16
 const UNDER_ALPHA = 0.32
 const BYTE_MAX = 255
@@ -152,20 +158,53 @@ export function paint(layer, p, lasts) {
   const rng = createSeededRandom(SEED + p.seed)
   const { ctx, canvas } = layer
   const under = lowestSoil(layer, lasts)
-  const open = openTops(layer)
+  const open = openLine(layer, layer.surface)
+  const top = { line: layer.surface, open, way: 1 }
   ctx.save()
   ctx.globalCompositeOperation = 'source-atop'
   paintPatches(ctx, rng, layer)
-  const deep = paintTopsoil(layer, open, p.seed)
+  const deep = paintTopsoil(layer, top, p.seed)
   paintStrata(ctx, layer, open)
-  paintCrumbs(ctx, rng, layer, open)
+  paintCrumbs(ctx, rng, layer, top)
   paintPits(ctx, rng, layer, deep)
-  paintGrains(ctx, rng, layer, open)
+  paintGrains(ctx, rng, layer, top)
   paintPebbles(ctx, rng, layer, open, p)
-  paintRim(ctx, layer, open)
+  paintRim(ctx, layer, top)
+  paintUnderEdge(layer, under, p.seed, p)
   ctx.globalCompositeOperation = 'destination-over'
   paintUnderShade(ctx, layer, under, canvas.width, p.fadeUnder)
   ctx.restore()
+}
+
+/**
+ * Lays the loose earth of the grounds' tops along the underside of a mass of
+ * soil that is no platform (the ceiling's: see the header).
+ * @param {{canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, x: number, y: number}} layer - Its layer
+ * @param {Int32Array} lasts - The layer's row of the last solid pixel down each column (-1: none)
+ * @param {number} seed - The mass's seed
+ */
+export function paintUnder(layer, lasts, seed) {
+  layer.ctx.save()
+  layer.ctx.globalCompositeOperation = 'source-atop'
+  paintUnderEdge(layer, lowestSoil(layer, lasts), seed)
+  layer.ctx.restore()
+}
+//
+// The loose earth along an underside (`under`: its world Y a column) — none
+// where it runs inside another mass or fades into it (a platform's
+// `edgeGap`, `fadeUnder`).
+//
+function paintUnderEdge(layer, under, seed, { edgeGap, fadeUnder } = {}) {
+  const rng = createSeededRandom(SEED + UNDER_SEED + seed)
+  const open = openLine(layer, under).map((share, i) => (isInside(layer.x + i, under[i], edgeGap, fadeUnder) ? 0 : share * UNDER_EDGE))
+  const edge = { line: under, open, way: -1 }
+  paintTopsoil(layer, edge, seed + UNDER_SEED)
+  paintCrumbs(layer.ctx, rng, layer, edge)
+  paintGrains(layer.ctx, rng, layer, edge)
+  paintRim(layer.ctx, layer, edge)
+}
+function isInside(x, y, gap, fade) {
+  return Boolean((gap && x >= gap.x1 && x <= gap.x2 && y >= gap.y1 && y <= gap.y2) || (fade && x >= fade.x1 - fade.width && x <= fade.x2 + fade.width))
 }
 //
 // Darker and lighter patches over the whole layer (see PATCH_AREA).
@@ -189,7 +228,7 @@ function paintPatches(ctx, rng, layer) {
 }
 //
 // Faint layers along the top (see STRATA), in pieces, broken off where it
-// is not open (`open`: see openTops).
+// is not open (`open`: see openLine).
 //
 function paintStrata(ctx, layer, open) {
   STRATA.forEach((band, n) => {
@@ -246,11 +285,12 @@ function pieceAt(x, n) {
 }
 //
 // The loose topsoil (see TOPSOIL_DEEP) laid into the layer's pixels — on
-// its soil only, as faint as its column's top is open (`open`: see
-// openTops); how deep it reaches a column (px under the top, 0 where no
-// soil).
+// its soil only, along an edge of it (`line`: its world Y a column; `way`:
+// 1 a top, the soil under it, -1 an underside, the soil over it), as faint
+// as it is open there (`open`: see openLine); how deep it reaches a column
+// (px from the edge, 0 where no soil).
 //
-function paintTopsoil(layer, open, seed) {
+function paintTopsoil(layer, { line, open, way }, seed) {
   const { canvas, ctx } = layer
   const w = canvas.width
   const h = canvas.height
@@ -259,15 +299,16 @@ function paintTopsoil(layer, open, seed) {
   const c = rgbOf(C.topsoil)
   const deep = new Float32Array(w)
   for (let i = 0; i < w; i++) {
-    const top = layer.surface[i]
+    const top = line[i]
     if (Number.isNaN(top) || !open[i]) continue
     deep[i] = TOPSOIL_DEEP + noise1((layer.x + i) / TOPSOIL_LEN, TOPSOIL_SEED + seed) * TOPSOIL_RANGE
-    const y0 = Math.max(0, Math.floor(top - layer.y))
-    const y1 = Math.min(h, Math.ceil(top - layer.y + deep[i]))
+    const end = top - layer.y + way * deep[i]
+    const y0 = Math.max(0, Math.floor(Math.min(top - layer.y, end)))
+    const y1 = Math.min(h, Math.ceil(Math.max(top - layer.y, end)))
     for (let y = y0; y < y1; y++) {
       const at = (y * w + i) * RGBA
       if (px[at + ALPHA_AT] === 0) continue
-      const t = (layer.y + y - top) / deep[i]
+      const t = Math.min(1, Math.abs(layer.y + y - top) / deep[i])
       const grit = 1 + (cellHash(layer.x + i, layer.y + y, seed) * 2 - 1) * TOPSOIL_GRIT
       const a = TOPSOIL_ALPHA * (1 - t) * (1 - t) * grit * open[i]
       px[at] += (c.r - px[at]) * a
@@ -280,21 +321,20 @@ function paintTopsoil(layer, open, seed) {
 }
 //
 // Crumbs, thick near the top (see CRUMBS): each its cast shadow, its body,
-// its lit top; as faint as its column's top is open (`open`: see
-// openTops).
+// its lit top; along an edge (see paintTopsoil).
 //
-function paintCrumbs(ctx, rng, layer, open) {
-  const count = Math.round(layer.surface.length * CRUMBS)
+function paintCrumbs(ctx, rng, layer, { line, open, way }) {
+  const count = Math.round(line.length * CRUMBS)
   for (let n = 0; n < count; n++) {
-    const i = Math.floor(rng() * layer.surface.length)
-    const top = layer.surface[i]
+    const i = Math.floor(rng() * line.length)
+    const top = line[i]
     const r = CRUMB_R + Math.pow(rng(), CRUMB_R_SKEW) * CRUMB_R_RANGE
     const deep = -Math.log(1 - rng()) * CRUMB_DEPTH
     const shape = crumbShape(rng, r)
     const strength = 1 + (rng() * 2 - 1) * CRUMB_ALPHA_VARY
     if (!open[i]) continue
     const x = layer.x + i
-    const y = top + deep + r
+    const y = top + way * (deep + r)
     ctx.globalAlpha = Math.min(1, CRUMB_ALPHA * strength) * open[i]
     lump(ctx, shape, x, y + r * CRUMB_DROP, 1, C.clodDark)
     lump(ctx, shape, x, y, 1, C.clod)
@@ -381,46 +421,45 @@ function layPebble(ctx, rng, layer, open, names, i, bare) {
   open[i] >= 1 && !bare && Atlas.drawPiece(ctx, name, layer.x + i, foot, h, { flip, shade: C.clodDark, shadeAmount: PEBBLE_SHADE })
 }
 //
-// Grains near the top (see GRAINS): a px light or dark, as faint as its
-// column's top is open (`open`: see openTops).
+// Grains near an edge (see GRAINS, paintTopsoil): a px light or dark.
 //
-function paintGrains(ctx, rng, layer, open) {
-  const count = Math.round(layer.surface.length * GRAINS)
+function paintGrains(ctx, rng, layer, { line, open, way }) {
+  const count = Math.round(line.length * GRAINS)
   for (let n = 0; n < count; n++) {
-    const i = Math.floor(rng() * layer.surface.length)
-    const top = layer.surface[i]
+    const i = Math.floor(rng() * line.length)
+    const top = line[i]
     const deep = -Math.log(1 - rng()) * CRUMB_DEPTH
     const light = rng() < HALF
     if (!open[i]) continue
     ctx.globalAlpha = GRAIN_ALPHA * open[i]
     ctx.fillStyle = light ? C.clodLight : C.pit
-    ctx.fillRect(layer.x + i, Math.round(top + deep), 1, 1)
+    ctx.fillRect(layer.x + i, Math.round(top + way * deep), 1, 1)
   }
   ctx.globalAlpha = 1
 }
 //
-// The top's lit edge (see RIM_W), as strong as the top is open (`open`:
-// see openTops).
+// The lit edge (see RIM_W) along a top or an underside (see paintTopsoil).
 //
-function paintRim(ctx, layer, open) {
+function paintRim(ctx, layer, { line, open, way }) {
   ctx.fillStyle = C.rim
-  for (let i = 0; i < layer.surface.length; i++) {
+  for (let i = 0; i < line.length; i++) {
     if (!open[i]) continue
     ctx.globalAlpha = RIM_ALPHA * open[i]
-    ctx.fillRect(layer.x + i, layer.surface[i], 1, RIM_W + noise1((layer.x + i) / RIM_LEN, RIM_SEED) * RIM_W_RANGE)
+    const wide = RIM_W + noise1((layer.x + i) / RIM_LEN, RIM_SEED) * RIM_W_RANGE
+    ctx.fillRect(layer.x + i, way > 0 ? line[i] : line[i] - wide, 1, wide)
   }
   ctx.globalAlpha = 1
 }
 //
-// How open the layer's top is, a column: 0 where the column holds no soil
-// or its top lies in a side wall's soil (inside the wall's face at its
+// How open an edge of the layer (`line`) is, a column: 0 where the column
+// holds no soil or the edge lies in a side wall's soil (inside the wall's face at its
 // height: the layer is painted over the wall there), 1 from OPEN_FADE px
 // out of the face on.
 //
-function openTops(layer) {
-  const open = new Float32Array(layer.surface.length)
+function openLine(layer, line) {
+  const open = new Float32Array(line.length)
   for (let i = 0; i < open.length; i++) {
-    const y = layer.surface[i]
+    const y = line[i]
     if (Number.isNaN(y)) continue
     const x = layer.x + i
     const out = Math.min(x - Layout.leftWallX(y), Layout.rightWallX(y) - x)

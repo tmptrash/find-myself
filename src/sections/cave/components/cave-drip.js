@@ -92,6 +92,20 @@ export function create(cfg) {
 }
 
 /**
+ * A hole has moved (the tip of a swaying root): its drops gather where it is
+ * now, and one falling off it goes on straight down.
+ * @param {Object} inst - Drip inst
+ * @param {number} i - Which of its holes
+ * @param {number} x - World X of its mouth
+ * @param {number} y - World Y of it
+ */
+export function moveHole(inst, i, x, y) {
+  const { hole } = inst.drops[i]
+  hole.x = x
+  hole.top = y
+}
+
+/**
  * No drop gathers any more (one gathering or falling ends as it would).
  * @param {Object} inst - Drip inst
  */
@@ -140,7 +154,7 @@ function drawGlow(inst, drop) {
 //
 function addDrop(inst, drop) {
   const { batch, colors } = inst
-  drop.bead > 0 && PolyBatch.addDisc(batch, drop.x, drop.top, BEAD_R * drop.bead / BEAD_TIME, colors.drop)
+  drop.bead > 0 && PolyBatch.addDisc(batch, drop.hole.x, drop.hole.top, BEAD_R * drop.bead / BEAD_TIME, colors.drop)
   drop.stage === STAGE.GATHER && addHanging(inst, drop, DROP_R * drop.t / GATHER, 0)
   drop.stage === STAGE.STRETCH && addHanging(inst, drop, DROP_R, drop.t / STRETCH_TIME)
   drop.stage === STAGE.FALL && addFalling(inst, drop)
@@ -148,6 +162,7 @@ function addDrop(inst, drop) {
 }
 function newDrop(hole, [least, range]) {
   return {
+    hole: { x: hole.x, top: hole.top },
     x: hole.x,
     top: hole.top,
     floor: hole.floor,
@@ -164,12 +179,20 @@ function stepDrop(inst, drop, dt) {
   drop.t += dt
   drop.bead = Math.max(0, drop.bead - dt)
   drop.splash.forEach(bit => bit.on && stepSplash(drop, bit, dt))
+  drop.stage === STAGE.FALL || followHole(drop)
   if (drop.stage === STAGE.WAIT) return !inst.stopped && drop.t >= drop.wait && setStage(drop, STAGE.GATHER)
   if (drop.stage === STAGE.GATHER) return drop.t >= GATHER && setStage(drop, STAGE.STRETCH)
   if (drop.stage === STAGE.STRETCH) return drop.t >= STRETCH_TIME && letGo(drop)
   drop.vy += FALL_G * dt
   drop.y += drop.vy * dt
   drop.y >= drop.floor && land(inst, drop)
+}
+//
+// A drop not fallen yet hangs where its hole is now.
+//
+function followHole(drop) {
+  drop.x = drop.hole.x
+  drop.top = drop.hole.top
 }
 //
 // Where a hanging drop's middle is, `r` px round, `u` of the way through

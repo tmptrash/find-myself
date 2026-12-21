@@ -40,6 +40,7 @@ import * as ConfirmDialog from '../components/confirm-dialog.js'
 import * as MenuFrame from '../components/menu-frame.js'
 import * as SoftLayer from '../utils/soft-layer.js'
 import * as QuestionDrift from '../components/question-drift.js'
+import * as WonderingHero from '../components/wondering-hero.js'
 import { addForestFilmGrainOverlayLayer, applyForestFilmGrainToCanvas } from '../sections/forest/utils/forest-parallax-grain.js'
 import { isTouchDevice } from '../utils/touch-input.js'
 import { hudRightWorldX } from '../utils/fullscreen.js'
@@ -47,16 +48,17 @@ import { settledWithin, FONT_WAIT_MS } from '../utils/settled-within.js'
 //
 // Level list: the menu's frame (menu-frame.js) at the left — four rings
 // one under another, a level's painted cell in each —, the hero standing in
-// the chosen one as the cursor. In the cell of a level hidden until reached,
-// or not made yet, drifting "?" glyphs as it is chosen (it cannot be
-// entered). Each level owns a
-// backdrop — a level hidden until reached or not made yet a black one of
-// drifting "?" glyphs —: on a switch the old one fades out, then the
+// the chosen one as the cursor. In the cell of a level hidden until reached
+// drifting "?" glyphs as it is chosen (neither it nor one not made yet can
+// be entered). Each level owns a backdrop — a level hidden until reached a
+// black one of drifting "?" glyphs, one not made yet the hero wondering at
+// a "?" over his head (wondering-hero.js) —: on a switch the old one fades out, then the
 // selected one fades in.
 //
 const BACKDROP_FOREST = 'forest'
 const BACKDROP_CAVE = 'cave'
 const BACKDROP_MYSTERY = 'mystery'
+const BACKDROP_UNMADE = 'unmade'
 const CAVE_SECTION = 'cave'
 const FOREST_LESSON_PREFIX = 'lesson-forest.'
 const FOREST_FIRST_LESSON = 'lesson-forest.0'
@@ -78,8 +80,8 @@ const LEVELS = [
     lessonPrefix: CAVE_LESSON_PREFIX,
     firstLesson: CAVE_FIRST_LESSON
   },
-  { section: null, backdrop: BACKDROP_MYSTERY },
-  { section: null, backdrop: BACKDROP_MYSTERY }
+  { section: null, backdrop: BACKDROP_UNMADE },
+  { section: null, backdrop: BACKDROP_UNMADE }
 ]
 //
 // Layout. The texts are laid out in design px at MENU_REF_HEIGHT, scaled
@@ -423,7 +425,7 @@ export function sceneMenu(k) {
       teardown: null,
       entered: false,
       sceneReady: false,
-      bgOpacity: { [BACKDROP_FOREST]: 0, [BACKDROP_CAVE]: 0, [BACKDROP_MYSTERY]: 0 },
+      bgOpacity: { [BACKDROP_FOREST]: 0, [BACKDROP_CAVE]: 0, [BACKDROP_MYSTERY]: 0, [BACKDROP_UNMADE]: 0 },
       caveBg: isCaveShown(progress) && CaveMenuBg.create({ k, width: k.width(), height: k.height(), bakeScope: MENU_BAKE_SCOPE, onSplash: (strength, near) => CaveSound.playFishSplash(caveSound, strength, near), onSnap: near => CaveSound.playSnap(caveSound, near), onSnapUnder: near => CaveSound.playSnapUnder(caveSound, near), onBubble: (r, near) => CaveSound.playBubble(caveSound, r, near), onCrunch: (near, strength, time) => CaveSound.playCrunch(caveSound, near, strength, time), onGrip: near => CaveSound.playGrip(caveSound, near) }),
       mysteryBg: QuestionDrift.create({
         k,
@@ -431,6 +433,16 @@ export function sceneMenu(k) {
         height: k.height(),
         s: layout.s,
         zones: frame.cells.map(cell => ({ x: cell.x1, y: cell.y1, w: cell.w, h: cell.h })),
+        sprite: questionMarkSpriteName(layout.s),
+        color: CFG.visual.colors.menu.mysteryBg,
+        shadowColor: CFG.visual.colors.menu.mysteryShadow
+      }),
+      wonderer: WonderingHero.create({
+        k,
+        width: k.width(),
+        height: k.height(),
+        s: layout.s,
+        left: layout.frameX + layout.frameH * MenuFrame.ASPECT,
         sprite: questionMarkSpriteName(layout.s),
         color: CFG.visual.colors.menu.mysteryBg,
         shadowColor: CFG.visual.colors.menu.mysteryShadow
@@ -943,8 +955,9 @@ function onUpdate(inst) {
   inst.levels.forEach(row => updateLevelRow(inst, row, dt))
   updateBackdropFade(inst, level.backdrop, dt)
   inst.caveBg && inst.bgOpacity[BACKDROP_CAVE] > MENU_FADE_EPS && CaveMenuBg.onUpdate(inst.caveBg)
-  const questionsShown = inst.bgOpacity[BACKDROP_MYSTERY] > MENU_FADE_EPS || !level.playable
+  const questionsShown = inst.bgOpacity[BACKDROP_MYSTERY] > MENU_FADE_EPS || level.mystery
   questionsShown && QuestionDrift.onUpdate(inst.mysteryBg, dt)
+  inst.bgOpacity[BACKDROP_UNMADE] > MENU_FADE_EPS && WonderingHero.onUpdate(inst.wonderer, dt)
   ChainBuoy.onUpdate(inst.forestEyes, hero.pos.x, hero.pos.y, dt, ChainBuoy.collectSights(inst.forestEyes, inst.crawler, inst.forestLife?.bud), true, inst.crawler)
   BombTree.onUpdate(inst.earTrees, dt)
   SpikyTomato.onUpdate(inst.tomatoes, dt)
@@ -1106,8 +1119,8 @@ function updateMenuCaveSound(inst, shown, dt) {
   inst.caveVolume > 0 && CaveSound.onUpdate(inst.caveSound, dt, MENU_CAVE_EAR)
 }
 //
-// The forest, cave and "?" backdrops (a switch fades the old one out, then
-// the new one in): the "?" one with its own opacity, the forest and the
+// The forest, cave, "?" and wondering hero's backdrops (a switch fades the
+// old one out, then the new one in): the last two with their own opacity, the forest and the
 // cave whole — every part at once — under the veil (drawBackdropVeil).
 //
 function drawBackdrops(inst) {
@@ -1117,6 +1130,8 @@ function drawBackdrops(inst) {
   inst.caveBg && inst.bgOpacity[BACKDROP_CAVE] > MENU_FADE_EPS && CaveMenuBg.onDraw(inst.caveBg)
   const mystery = inst.bgOpacity[BACKDROP_MYSTERY]
   mystery > MENU_FADE_EPS && QuestionDrift.onDraw(inst.mysteryBg, mystery)
+  const unmade = inst.bgOpacity[BACKDROP_UNMADE]
+  unmade > MENU_FADE_EPS && WonderingHero.onDraw(inst.wonderer, unmade)
 }
 //
 // The veil over a forest or cave backdrop still coming in or going out:
@@ -1179,7 +1194,7 @@ function drawCells(inst) {
     cell.focus = inst.levels[i].focus
     SoftLayer.capture(k, MenuFrame.maskBox(frame, i, cell.rect))
     k.drawMasked(inst.cellDraws.soft, inst.cellDraws.mask)
-    inst.levels[i].playable || k.drawMasked(inst.cellDraws.question, inst.cellDraws.mask)
+    inst.levels[i].mystery && k.drawMasked(inst.cellDraws.question, inst.cellDraws.mask)
   }
 }
 //

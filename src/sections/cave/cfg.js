@@ -68,8 +68,8 @@ export const CAVE_CFG = {
   //
   rocks: {
     on: true,
-    seed: 23,                 // Another number: another cave
-    layerCount: 5,            // How many of the layers below are drawn, the farthest first
+    seed: 6,                  // Another number: another cave
+    layerCount: 3,            // How many of the layers below are drawn, the farthest first
     density: 1,               // How many columns stand in a layer
     widthMin: 1,              // Times the thinnest column's width of each layer
     widthMax: 1,              // Times the widest one's
@@ -100,11 +100,9 @@ export const CAVE_CFG = {
     // how much more at its feet, `spires`: how many a hill has.
     //
     layers: [
-      { color: '#245B66', parallax: [0.04, 0.02], texel: 4, pitch: 270, share: 0.75, width: [16, 70], ceiling: { y: -330, amp: 170, long: 520 }, ridges: [{ y: 110, amp: 130, long: 420 }], merge: 90, relief: 0.12, haze: 0, foot: 0.25, spires: 0.45 },
-      { color: '#1D4E59', parallax: [0.09, 0.05], texel: 3, pitch: 400, share: 0.75, width: [22, 96], ceiling: { y: -350, amp: 200, long: 640 }, ridges: [{ y: 190, amp: 150, long: 520 }], merge: 120, relief: 0.35, haze: 0.05, foot: 0.8, spires: 0.5 },
-      { color: '#17434D', parallax: [0.16, 0.09], texel: 2, pitch: 640, share: 0.75, width: [34, 128], ceiling: { y: -400, amp: 200, long: 760 }, ridges: [{ y: 290, amp: 170, long: 760 }, { y: 400, amp: 130, long: 610 }], merge: 160, relief: 0.75, haze: 0, foot: 0.55, spires: 0.12 },
-      { color: '#103740', parallax: [0.25, 0.15], texel: 2, pitch: 1150, share: 0.85, width: [70, 170], ceiling: { y: -480, amp: 200, long: 980 }, ridges: [{ y: 400, amp: 190, long: 1050 }, { y: 520, amp: 150, long: 840 }], merge: 210, relief: 1, haze: 0, foot: 0.45, spires: 0 },
-      { color: '#0B292F', parallax: [0.38, 0.22], texel: 2, pitch: 2400, share: 0.3, width: [110, 180], ceiling: { y: -590, amp: 260, long: 900 }, ridges: [{ y: 590, amp: 280, long: 1000 }], merge: 260, relief: 0.5, haze: 0.6, foot: 0.1, spires: 0 }
+      { color: '#245B66', parallax: [0.06, 0.03], texel: 3, pitch: 225, share: 0.8, width: [18, 84], ceiling: { y: -335, amp: 185, long: 560 }, ridges: [{ y: 140, amp: 140, long: 460 }], merge: 100, relief: 0.2, haze: 0, foot: 0.35, spires: 0.45 },
+      { color: '#17434D', parallax: [0.16, 0.09], texel: 2, pitch: 440, share: 0.8, width: [32, 120], ceiling: { y: -400, amp: 200, long: 760 }, ridges: [{ y: 290, amp: 170, long: 760 }, { y: 400, amp: 130, long: 610 }], merge: 160, relief: 0.75, haze: 0, foot: 0.6, spires: 0.12 },
+      { color: '#103740', parallax: [0.3, 0.18], texel: 2, pitch: 850, share: 0.85, width: [70, 170], ceiling: { y: -500, amp: 210, long: 980 }, ridges: [{ y: 420, amp: 190, long: 1050 }, { y: 545, amp: 150, long: 840 }], merge: 210, relief: 1, haze: 0, foot: 0.4, spires: 0 }
     ]
   },
   //

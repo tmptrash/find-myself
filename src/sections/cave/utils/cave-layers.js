@@ -699,8 +699,8 @@ function placeHero(inst, key, box) {
 function addBack(inst) {
   const list = document.createElement('div')
   addPart(inst, BACK_TITLE, list, FOLD_KEY.GROUP + BACK_TITLE, inst.boxes)
-  RockPanel.create({ list, kept: inst.saved.back ?? null, onChange: choice => setBack(inst, choice) })
-  inst.saved.back && inst.onBack(inst.saved.back)
+  const { on, rocks } = RockPanel.create({ list, kept: inst.saved.back ?? null, onChange: choice => setBack(inst, choice) })
+  inst.saved.back && inst.onBack({ on, rocks: { ...rocks } })
 }
 function setBack(inst, choice) {
   inst.saved.back = choice

@@ -6,7 +6,7 @@ import { CAVE_CFG } from '../cfg.js'
 // and how fast it goes with the camera (across, down). A change is told once
 // it is let go, not on the way: the rocks are painted anew for it. A button
 // puts everything back as designed. Only what differs from the design is
-// kept.
+// kept — the layers' rows not past a change of how many there are.
 //
 const C = CAVE_CFG.rocks
 const NUMBERS = [
@@ -42,10 +42,11 @@ const BUTTON_STYLE = 'font:12px monospace;cursor:pointer;padding:0 6px;margin:4p
  * @param {HTMLElement} cfg.list - The part they go in
  * @param {{on: boolean, rocks: Object}|null} cfg.kept - As told last (null: as designed)
  * @param {(choice: {on: boolean, rocks: Object}) => void} cfg.onChange - Told the whole choice at every change
- * @returns {Object} Rock panel inst
+ * @returns {Object} Rock panel inst: the choice as it is now (on, rocks)
  */
 export function create({ list, kept, onChange }) {
   const inst = { list, onChange, on: kept?.on ?? C.on, rocks: { ...kept?.rocks } }
+  inst.rocks.layers?.length === C.layers.length || delete inst.rocks.layers
   addRows(inst)
   return inst
 }

@@ -2,7 +2,7 @@ import { CAVE_CFG } from '../cfg.js'
 import * as Painted from './cave-painted-back.js'
 import * as Rocks from './cave-rock-back.js'
 //
-// The back of the cave, one of two: the rocks drawn by code, five layers
+// The back of the cave, one of two: the rocks drawn by code, three layers
 // deep (cave-rock-back.js), or the owner's painted halls (cave-painted-back.js)
 // — cfg `rocks.on`, or the layers panel's box while a level runs (choose).
 // Everything else of the game asks here and does not know which it is.

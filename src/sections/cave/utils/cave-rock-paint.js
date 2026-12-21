@@ -17,7 +17,8 @@ import * as Plan from './cave-rock-plan.js'
 // them one over another (DABS) —, so it lies in flat uneven strokes as paint
 // does. At last the colour: the layer's own, towards `lit` or `deep` by the
 // light, towards the mist by the layer's distance and at its feet, down to
-// `deep` at the ceiling; a hill is lit by its crest only (HILL_LIT px down). The rock is solid: a farther layer never shows
+// `deep` at the ceiling; a hill is lit by its crest only (HILL_LIT px down),
+// and a nearer one is darker (HILL_NEARER). The rock is solid: a farther layer never shows
 // through it, the mist is in its colour.
 //
 const WARP = { long: 300, amp: 46, fineLong: 74, fineAmp: 11 }
@@ -25,12 +26,13 @@ const WEAR = { broad: { long: 120, amp: 30 }, chip: { long: 44, amp: 13 }, fine:
 const GROOVE = { across: 0.34, down: 330, deep: 0.16 }
 const FOLD = { long: 260, thin: 62, deep: 0.085 }
 const STREAK = { long: 150, thin: 15, deep: 0.03 }
+const FAR_ROCK = { dark: 0.8, share: 0.85 }
 const LIT_MOST = 0.9
 const LIGHT = { x: -0.46, y: -0.62, z: 0.63 }
 const DABS = [{ w: 26, h: 62, share: 0.3, seed: 71 }, { w: 9, h: 27, share: 0.38, seed: 83 }]
 const DAB_RAGGED = 5
 const FOOT_RISE = 380
-const FOOT_NEAR = 70
+const FOOT_NEAR = 250
 const FOOT_DEEP = 190
 const WARP_EVERY = 6
 const CLOUD_EVERY = 12
@@ -42,6 +44,7 @@ const OWN_FOLDS = 0.6
 const HILL_SLOPE = 0.35
 const HILL_FOLDS = 0.7
 const HILL_LIT = 210
+const HILL_NEARER = 0.42
 const WEAR_MOST = 40
 const RGBA = 4
 const HALF = 0.5
@@ -269,7 +272,7 @@ function dabs({ plan, n, w, h, texel, x: x0, y: y0, plane, alpha }, light, dab) 
 // The piece's colours (see the header).
 //
 function colour(piece, light, dabbed, at, out) {
-  const { plan, n, w, texel, y: y0, alpha, crest } = piece
+  const { plan, n, w, texel, y: y0, alpha, crest, plane } = piece
   const cfg = plan.cfg
   const layer = cfg.layers[n]
   const base = parseHex(layer.color)
@@ -278,8 +281,9 @@ function colour(piece, light, dabbed, at, out) {
   const mist = parseHex(cfg.colors.mist)
   const behind = n > 0 ? parseHex(cfg.layers[n - 1].color) : mist
   const next = parseHex(cfg.layers[Math.min(n + 1, cfg.layers.length - 1)].color)
+  const cloudy = base.map((v, c) => (v + next[c]) * HALF)
   const seed = cfg.seed + n * 53
-  const rise = FOOT_RISE - n * FOOT_NEAR
+  const rise = FOOT_RISE - n / Math.max(1, cfg.layers.length - 1) * FOOT_NEAR
   const pivot = parseHex(cfg.layers[Math.floor(cfg.layers.length / 2)].color)
   const plain = 1 - dabbed.reduce((sum, _, i) => sum + DABS[i].share, 0)
   const clouds = coarse(piece, CLOUD_EVERY, (x, y) => fbm2(x / 520, y / 340, seed, 3))
@@ -304,9 +308,10 @@ function colour(piece, light, dabbed, at, out) {
       const fogged = Math.max(0, Math.min(1, (layer.haze * cfg.perspective + layer.foot * smooth((crest[q] + rise) / (rise + FOOT_DEEP)) * (0.8 + cloud * 0.9)) * cfg.fog)) * alpha[q]
       const dark = Math.max(0, Math.min(1, (-y - 60 + cloud * 240) / 430)) * 0.72
       for (let c = 0; c < 3; c++) {
-        const open = mist[c] + (next[c] - mist[c]) * Math.max(0, Math.min(1, 0.48 + cloud * 2.1 * (1 - smooth((y + 60) / 240)) + Math.max(-y - 40, 0) / 620))
-        let v = n === 0 ? open + (base[c] * 0.86 - open) * alpha[q] * 0.75 : base[c]
+        const open = mist[c] + (cloudy[c] - mist[c]) * Math.max(0, Math.min(1, 0.45 + cloud * 1.7 * (1 - smooth((y + 60) / 240)) + Math.max(-y - 40, 0) / 620))
+        let v = n === 0 ? open + (base[c] * FAR_ROCK.dark - open) * alpha[q] * FAR_ROCK.share : base[c]
         v += tone > 0 ? (lit[c] - v) * Math.min(1, tone) : (v - deep[c]) * Math.max(-1, tone)
+        v += (deep[c] - v) * plane[q] * HILL_NEARER
         v += (behind[c] - v) * fogged
         v += (deep[c] - v) * dark
         out[o + c] = (pivot[c] + (v - pivot[c]) * cfg.contrast) * cfg.brightness

@@ -11,7 +11,7 @@ import * as Platform from './cave-platform.js'
 // (cave-eco.js), laid out once per page and painted into the terrain's
 // own bake (cave-scene.js) — nothing of it is drawn at run time:
 //
-// - the earthworms' tunnels: three nets painted (WORM_NETS: see
+// - the earthworms' tunnels: nets of three painted ones (WORM_NETS: see
 //   WORM_ART), under the corridor's floor where it climbs toward the
 //   chamber, each tunnel that comes up to the floor's top cut open there
 //   as a mouth. A worm goes by its net's own ways only, read off the
@@ -89,8 +89,8 @@ export const HOLE_KIND = { LOUSE: 'louse', NEWT: 'newt' }
 const COLORS = CAVE_CFG.eco.colors
 //
 // The earthworms' nets are painted (WORM_ART: worm_holes.png, three nets
-// side by side): each its own piece of the picture (WORM_NETS: `cut`,
-// picture px x, y, w, h), drawn WORM_ART.scale world px a picture px —
+// side by side): each net of the cave a piece of the picture (NET_CUTS:
+// `cut`, picture px x, y, w, h), drawn WORM_ART.scale world px a picture px —
 // mirrored (`flip`) and turned round its mouth (`turn`, rad) to lie along
 // its floor's slope, deeper the farther from its mouth —, its point
 // `mouth` (picture px, on its tunnel's middle near the tip) on its
@@ -121,10 +121,19 @@ const COLORS = CAVE_CFG.eco.colors
 // lets a tunnel show over the soil.
 //
 const WORM_ART = { picture: 'worms', scale: 0.4, rim: 8, speck: 300, spur: 20, join: 12, ease: 3, split: 70, reach: 30, aim: 8, flat: 8 }
+const NET_CUTS = {
+  TAIL: { cut: [22, 552, 462, 188], mouth: [428, 582] },
+  LOOP: { cut: [520, 250, 312, 472], mouth: [767, 308] },
+  CHAIN: { cut: [872, 286, 562, 434], mouth: [1266, 342] }
+}
+const [CORRIDOR_XS, DEPTHS_XS] = [Layout.WORM_XS.passage, Layout.WORM_XS.depths]
 const WORM_NETS = [
-  { floor: Layout.BURROW_AT.floor, x: Layout.BURROW_AT.worms[0], cut: [22, 552, 462, 188], mouth: [428, 582], flip: true, turn: 0.3 },
-  { floor: Layout.BURROW_AT.floor, x: Layout.BURROW_AT.worms[1], cut: [520, 250, 312, 472], mouth: [767, 308], flip: false, turn: 0 },
-  { floor: Layout.BURROW_AT.floor, x: Layout.BURROW_AT.worms[2], cut: [872, 286, 562, 434], mouth: [1266, 342], flip: false, turn: 0 }
+  { floor: 'passage', x: CORRIDOR_XS[0], ...NET_CUTS.TAIL, flip: true, turn: 0.3 },
+  { floor: 'passage', x: CORRIDOR_XS[1], ...NET_CUTS.LOOP, flip: false, turn: 0 },
+  { floor: 'passage', x: CORRIDOR_XS[2], ...NET_CUTS.CHAIN, flip: false, turn: 0 },
+  { floor: 'depths', x: DEPTHS_XS[0], ...NET_CUTS.LOOP, flip: true, turn: 0 },
+  { floor: 'depths', x: DEPTHS_XS[1], ...NET_CUTS.TAIL, flip: false, turn: 0 },
+  { floor: 'depths', x: DEPTHS_XS[2], ...NET_CUTS.CHAIN, flip: true, turn: 0 }
 ]
 const ZS = { dx: [0, 1, 1, 1, 0, -1, -1, -1], dy: [-1, -1, 0, 1, 1, 1, 0, -1], least: 2, most: 6 }
 const NEAR = new Uint8Array(ZS.dx.length)

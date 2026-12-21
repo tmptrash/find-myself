@@ -4,8 +4,9 @@ import { CFG } from '../../../cfg.js'
 // hero going by: the dry flowers (cave-dry-flowers.js) and the root over
 // the red pool (cave-pool-root.js). The whole of it leans from its foot: its
 // top `bend` px aside, on a soft spring (STIFF, DAMP: slow, all but spent
-// after one swing) toward its rest — a slow breath (`breath` px, BREATH_HZ)
-// and, the hero passing by, up to `lean` px at his run speed, coming on as
+// after one swing) toward its rest — a slow breath (BREATH of its height, BREATH_HZ)
+// and, the hero passing by, up to LEAN of its height at his run speed (never
+// over LEAN_MOST of it; the same share for all: a tall one sways wider), coming on as
 // he comes near and off as he goes (nothing over BRUSH_R px from him): no
 // flick, it only gives way. The foot turns CURVE less than the top: dry wood
 // hardly bends. Drawn as a mesh of rows, each turned about the foot as a
@@ -17,20 +18,20 @@ const DT_MOST = 1 / 30
 const BREATH_HZ = 0.23
 const BRUSH_R = 44
 const CURVE = 0.25
+const LEAN = 0.4
+const LEAN_MOST = 0.18
+const BREATH = 0.009
 const TAU = Math.PI * 2
 
 /**
  * Creates one thing's sway.
  * @param {Object} cfg
  * @param {number} cfg.tall - How high it stands over its foot (px)
- * @param {number} cfg.lean - How far its top gives way to the hero at his run speed (px)
- * @param {number} cfg.most - How far aside its top may ever be (px)
- * @param {number} cfg.breath - How far its top sways by itself (px)
  * @param {number} [cfg.phase=0] - Where in its breath it starts (rad)
  * @returns {Object} Sway inst; `bend`: how far aside its top is now, `speed`: how fast it goes there (a knock adds to it)
  */
 export function create(cfg) {
-  return { tall: cfg.tall, lean: cfg.lean, most: cfg.most, breath: cfg.breath, phase: cfg.phase ?? 0, bend: 0, speed: 0 }
+  return { tall: cfg.tall, lean: cfg.tall * LEAN, most: cfg.tall * LEAN_MOST, breath: cfg.tall * BREATH, phase: cfg.phase ?? 0, bend: 0, speed: 0 }
 }
 
 /**

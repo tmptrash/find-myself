@@ -385,6 +385,7 @@ const SHAKE_EASE = 45
 //
 const SIT_IN = 0.85
 const SIT_EDGE = 0.9
+const SIT_FROM = 0.3
 //
 // The cracks of its withering (DryCracks; each part laid out once, from the
 // eye's own seed plus an offset of the part's own): its stalk's (a strip: its
@@ -674,15 +675,17 @@ export function canHost(inst) {
  * its foot, on its spot.side). It moves with it as it sways.
  * @param {Object} inst - Stalk-eye inst
  * @param {{bulb: boolean, a: number, u: number, side: number}} spot - The spot
- * @param {{x: number, y: number}} out - Written
+ * @param {{x: number, y: number, nx: number, ny: number}} out - Written: the point, and the way out of it there
  * @returns {boolean} False when it may not be sat on now (see canHost)
  */
 export function landingAt(inst, spot, out) {
   if (!canHost(inst)) return false
   if (spot.bulb) {
     const r = bulbR(inst) * SIT_IN
-    out.x = inst.eye.x + Math.cos(spot.a) * r
-    out.y = inst.eye.y + Math.sin(spot.a) * r
+    out.nx = Math.cos(spot.a)
+    out.ny = Math.sin(spot.a)
+    out.x = inst.eye.x + out.nx * r
+    out.y = inst.eye.y + out.ny * r
     return true
   }
   const at = spot.u * SEGMENTS
@@ -692,9 +695,42 @@ export function landingAt(inst, spot, out) {
   const f = at - i
   const len = Math.hypot(b.x - a.x, b.y - a.y) || 1
   const half = (inst.wBase + (inst.tipW - inst.wBase) * spot.u) * HALF * SIT_EDGE
-  out.x = a.x + (b.x - a.x) * f - (b.y - a.y) / len * half * spot.side
-  out.y = a.y + (b.y - a.y) * f + (b.x - a.x) / len * half * spot.side
+  out.nx = -(b.y - a.y) / len * spot.side
+  out.ny = (b.x - a.x) / len * spot.side
+  out.x = a.x + (b.x - a.x) * f + out.nx * half
+  out.y = a.y + (b.y - a.y) * f + out.ny * half
   return true
+}
+
+/**
+ * The spot on it (its bulb, or its stalk over its leaves: SIT_FROM of it
+ * up) nearest a point, written to `spot` (see landingAt).
+ * @param {Object} inst - Stalk-eye inst
+ * @param {number} x - World X
+ * @param {number} y - World Y
+ * @param {{bulb: boolean, a: number, u: number, side: number}} spot - Written
+ * @returns {number} How far off the point is from it (px, under 0: inside; Infinity: it may not be sat on now)
+ */
+export function nearestSpot(inst, x, y, spot) {
+  if (!canHost(inst)) return Infinity
+  let near = Math.hypot(x - inst.eye.x, y - inst.eye.y) - bulbR(inst) * SIT_IN
+  spot.bulb = true
+  spot.a = Math.atan2(y - inst.eye.y, x - inst.eye.x)
+  for (let i = Math.ceil(SEGMENTS * SIT_FROM); i < SEGMENTS; i++) {
+    const a = inst.pts[i]
+    const ex = inst.pts[i + 1].x - a.x
+    const ey = inst.pts[i + 1].y - a.y
+    const f = Math.max(0, Math.min(1, ((x - a.x) * ex + (y - a.y) * ey) / (ex * ex + ey * ey || 1)))
+    const u = (i + f) / SEGMENTS
+    const half = (inst.wBase + (inst.tipW - inst.wBase) * u) * HALF * SIT_EDGE
+    const off = Math.hypot(x - a.x - ex * f, y - a.y - ey * f) - half
+    if (off >= near) continue
+    near = off
+    spot.bulb = false
+    spot.u = u
+    spot.side = (y - a.y) * ex - (x - a.x) * ey < 0 ? -1 : 1
+  }
+  return near
 }
 
 /**

@@ -19,8 +19,7 @@ import * as StalkRoots from './cave-stalk-roots.js'
 // inside one outline. Only a picture: nothing of it is solid — the hero
 // walks and jumps in front of it, and it gives way to him as the dry flowers
 // do (cave-soft-sway.js): what stands in the air leans from where it comes
-// out of the ground, up to LEAN px at its top (BREATH px by itself, never
-// over LEAN_MOST), what lies in the soil stays still; the tip goes with it.
+// out of the ground, what lies in the soil stays still; the tip goes with it.
 // It dries with the eye (setDry): its dry
 // copy, in the dry root inks, drawn over it as far as it has dried. Baked
 // once per live k (film grain as on every bake), the two copies on one
@@ -30,9 +29,6 @@ const SPRITE = 'cave0-pool-root'
 const PAD = 6
 const ATLAS_GAP = 2
 const GRAIN_SEED = 9562
-const LEAN = 13
-const LEAN_MOST = 15
-const BREATH = 1
 const SWAY_ROWS = 14
 //
 // The hero brushes it with his feet no lower than UNDER px under the ground
@@ -84,7 +80,7 @@ export function create(cfg) {
     k,
     bake,
     tip: { ...bake.tip },
-    sway: Sway.create({ tall: bake.foot.y - bake.y, lean: LEAN, most: LEAN_MOST, breath: BREATH }),
+    sway: Sway.create({ tall: bake.foot.y - bake.y }),
     mesh: Sway.createMesh(k, SPRITE, SWAY_ROWS),
     dry: 0,
     getView: cfg.getView,

@@ -232,19 +232,21 @@ const LODGE_PAST = 0.45
 const BODY_IN = 0.45
 const LODGE_CHORD = 0.75
 const LODGE_OFF = 0.35
+const LODGE_OUT = 8
 const FADE = 0.8
 const FLY_MOST = 1200
 //
 // A wound where a fang went into a body that hides it (see bodyOf): a disc
 // of dark flesh (CAVE_CFG.jumpers.woundCore) rimmed black (woundRim) —
 // WOUND_PAD px wider than the fang is where it goes in, and WOUND_RIM px of
-// rim round it —, never less than WOUND_LEAST px (its radius), under
+// rim round it —, never less than WOUND_LEAST px (its radius) nor more than WOUND_MOST, under
 // the fang, WOUND_IN of it in past the body's edge; none where the body has rolled over so that the wound lies on
 // the soil (the fang's root in it).
 //
 const WOUND_PAD = 0.3
 const WOUND_RIM = 0.6
 const WOUND_LEAST = 1.3
+const WOUND_MOST = 2
 const WOUND_IN = 1.1
 const SHARDS = 9
 const SHARD_LEN = 5
@@ -1040,7 +1042,7 @@ function lodge(inst, thorn, carrier) {
   hides && aimInto(thorn, inst.body, c, s)
   const chord = hides ? chordOf(inst.chord, inst.body, thorn.x, thorn.y, c, s) : null
   const into = chord ? chord.near : NaN
-  const deep = chord ? Math.min(len * BODY_IN, (chord.far - chord.near) * LODGE_CHORD) : 0
+  const deep = chord ? lodgeDepth(carrier, chord, len) : 0
   const on = Number.isNaN(into) ? Math.max(0, (carrier.x - thorn.x) * c + (carrier.y - thorn.y) * s + len * LODGE_PAST) : into + deep
   thorn.carrier = carrier
   thorn.dx = thorn.x + c * on - carrier.x
@@ -1054,6 +1056,15 @@ function lodge(inst, thorn, carrier) {
   thorn.dx = ox * carrier.hx + oy * carrier.hy
   thorn.dy = ox * carrier.gx + oy * carrier.gy
   thorn.la = Math.atan2(c * carrier.gx + s * carrier.gy, c * carrier.hx + s * carrier.hy)
+}
+//
+// How far in past a body's edge a fang goes (see BODY_IN): its tip kept in
+// it, or — run through (a grasshopper to lie on its back) — LODGE_OUT px out
+// of its far side.
+//
+function lodgeDepth(carrier, chord, len) {
+  const thick = chord.far - chord.near
+  return carrier.runThrough ? Math.min(len, thick + LODGE_OUT) : Math.min(len * BODY_IN, thick * LODGE_CHORD)
 }
 //
 // A fang that only grazed a body moved aside, so that its line goes in no
@@ -1431,7 +1442,7 @@ function addFlying(inst, thorn) {
 // body, `entry` px back from its tip.
 //
 function addWound(inst, thorn, len) {
-  const r = Math.max(WOUND_LEAST, len * THORN_W * HALF * thorn.entry / len + WOUND_PAD)
+  const r = Math.max(WOUND_LEAST, Math.min(WOUND_MOST, THORN_W * HALF * thorn.entry + WOUND_PAD))
   const back = thorn.entry - r * WOUND_IN
   const x = thorn.x - Math.cos(thorn.a) * back
   const y = thorn.y - Math.sin(thorn.a) * back

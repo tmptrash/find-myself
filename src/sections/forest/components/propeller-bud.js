@@ -771,7 +771,7 @@ function updateHum(inst, ear) {
   const head = headWorld(inst)
   const near = Math.max(inst.humFloor, ear ? Hearing.nearOf(ear, head.x, head.y, HUM_HEAR) : 0)
   const speed = airborne(inst) ? Math.hypot(inst.prop.vx, inst.prop.vy) : 0
-  Sound.setPropellerHum(inst.sound, spinning && inst.isVisible() ? near : 0, HUM_REST_RATE + speed * HUM_RATE_PER_V)
+  Sound.setPropellerHum(inst.sound, spinning && inst.isVisible() ? near : 0, HUM_REST_RATE + speed * HUM_RATE_PER_V, head.x)
 }
 function hush(inst) {
   inst.sound && Sound.setPropellerHum(inst.sound, 0, HUM_REST_RATE)

@@ -311,7 +311,8 @@ const MENU_KEY_REPEAT_GUARD = 0.25
 // fades in (over MENU_BIRDS_FADE_SEC) while the forest's cell is selected
 // and out on any other; the cave level's own ambience (cave-sound.js: the
 // drips and the draught) fades in the same way on the cave's cell, its drips
-// heard as from MENU_CAVE_EAR of the level (the upper hall, over the lake).
+// as loud as at MENU_CAVE_EAR of the level (the upper hall, over the
+// lake), all of it from its side of the middle of the cave as shown.
 //
 const MENU_BIRDS_VOLUME = CFG.audio.backgroundMusic.birds
 const MENU_BIRDS_FADE_SEC = 1.5
@@ -426,7 +427,7 @@ export function sceneMenu(k) {
       entered: false,
       sceneReady: false,
       bgOpacity: { [BACKDROP_FOREST]: 0, [BACKDROP_CAVE]: 0, [BACKDROP_MYSTERY]: 0, [BACKDROP_UNMADE]: 0 },
-      caveBg: isCaveShown(progress) && CaveMenuBg.create({ k, width: k.width(), height: k.height(), bakeScope: MENU_BAKE_SCOPE, onSplash: (strength, near) => CaveSound.playFishSplash(caveSound, strength, near), onSnap: near => CaveSound.playSnap(caveSound, near), onSnapUnder: near => CaveSound.playSnapUnder(caveSound, near), onBubble: (r, near) => CaveSound.playBubble(caveSound, r, near), onCrunch: (near, strength, time) => CaveSound.playCrunch(caveSound, near, strength, time), onGrip: near => CaveSound.playGrip(caveSound, near) }),
+      caveBg: isCaveShown(progress) && CaveMenuBg.create({ k, width: k.width(), height: k.height(), bakeScope: MENU_BAKE_SCOPE, onSplash: (strength, near, x) => CaveSound.playFishSplash(caveSound, strength, near, x), onSnap: (near, x) => CaveSound.playSnap(caveSound, near, x), onSnapUnder: (near, x) => CaveSound.playSnapUnder(caveSound, near, x), onBubble: (r, near, x) => CaveSound.playBubble(caveSound, r, near, x), onCrunch: (near, strength, time, x) => CaveSound.playCrunch(caveSound, near, strength, time, true, x), onGrip: (near, x) => CaveSound.playGrip(caveSound, near, x) }),
       mysteryBg: QuestionDrift.create({
         k,
         width: k.width(),
@@ -1116,7 +1117,7 @@ function updateMenuCaveSound(inst, shown, dt) {
   const step = dt / MENU_CAVE_FADE_SEC
   inst.caveVolume = shown ? Math.min(1, inst.caveVolume + step) : Math.max(0, inst.caveVolume - step)
   CaveSound.setVolume(inst.caveSound, inst.caveVolume)
-  inst.caveVolume > 0 && CaveSound.onUpdate(inst.caveSound, dt, MENU_CAVE_EAR)
+  inst.caveVolume > 0 && CaveSound.onUpdate(inst.caveSound, dt, MENU_CAVE_EAR, inst.caveBg ? inst.caveBg.ear : MENU_CAVE_EAR)
 }
 //
 // The forest, cave, "?" and wondering hero's backdrops (a switch fades the

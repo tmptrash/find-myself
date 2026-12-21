@@ -241,9 +241,9 @@ const PRONG_FACE = { x1: 2660, x2: 2760, y1: 800, y2: 1058, deep: 18 }
 //
 const PRONG_FADE = { x1: -20, x2: 76, width: 30, root: 100 }
 //
-// The corridor's floor (world Y's): its free left end rises into a low
-// mound of soil over the shaft (LOUSE_RIDGES), steeper on the shaft's side,
-// so no woodlouse gets down into the depths on its own; past it the floor
+// The corridor's floor (world Y's): its free left end is a low lip — the
+// hero jumps up onto it from the slope down to the depths, a good way down
+// it — and right behind it a mound of soil (LOUSE_RIDGES), so no woodlouse gets down into the depths on its own; past it the floor
 // is level under the lake (a small mound under its middle stalk-eye), then
 // from past its middle a long gentle slope up (no steeper than
 // WALK_MAX_SLOPE's way, cave-ground.js; uneven: steeper runs and flatter
@@ -265,13 +265,13 @@ const PRONG_FADE = { x1: -20, x2: 76, width: 30, root: 100 }
 //
 export const GUARD_EYE_X = 2925
 const PASSAGE_CREST_X = 3790
-const PASSAGE_TOP = [[0, 1872], [180, 1868], [300, 1869], [318, 1852], [336, 1830], [354, 1814], [372, 1808], [390, 1813], [410, 1830], [430, 1850], [456, 1870], [640, 1868], [860, 1872], [1080, 1878], [1300, 1870], [1500, 1876], [1660, 1866], [1740, 1830], [1800, 1816], [1860, 1830], [1940, 1868], [2060, 1828], [2160, 1790], [2250, 1758], [2340, 1720], [2430, 1686], [2520, 1647], [2600, 1615], [2680, 1579], [2750, 1549], [2810, 1521], [2860, 1496], [2895, 1479], [GUARD_EYE_X, 1462], [2938, 1465], [2950, 1475], [2975, 1481], [3000, 1473], [3040, 1461], [3075, 1438], [3110, 1401], [3140, 1360], [3180, 1316], [3215, 1287], [3252, 1266], [3284, 1228], [3300, 1216], [3330, 1193], [3355, 1163], [3380, 1123], [3405, 1081], [3430, 1040], [3448, 1010], [3462, 996], [3474, 1000], [3490, 1022], [3510, 1026], [3530, 1020], [3600, 998], [3650, 990], [3680, 973], [3712, 957], [3744, 941], [3772, 930], [PASSAGE_CREST_X, 926], [3815, 928], [3842, 948], [3865, 976], [3888, 1004], [3915, 1021], [3950, 1029], [3990, 1026], [4030, 1031], [4068, 1025], [4095, 1013], [4125, 990], [4150, 959], [4175, 931], [4200, 916], [4230, 898], [4262, 888], [4300, 885], [WORLD_W, 886]]
+const PASSAGE_TOP = [[0, 1872], [180, 1868], [300, 1886], [340, 1884], [356, 1876], [372, 1856], [390, 1832], [406, 1814], [420, 1808], [434, 1812], [452, 1832], [472, 1854], [494, 1869], [640, 1868], [860, 1872], [1080, 1878], [1300, 1870], [1500, 1876], [1660, 1866], [1740, 1830], [1800, 1816], [1860, 1830], [1940, 1868], [2060, 1828], [2160, 1790], [2250, 1758], [2340, 1720], [2430, 1686], [2520, 1647], [2600, 1615], [2680, 1579], [2750, 1549], [2810, 1521], [2860, 1496], [2895, 1479], [GUARD_EYE_X, 1462], [2938, 1465], [2950, 1475], [2975, 1481], [3000, 1473], [3040, 1461], [3075, 1438], [3110, 1401], [3140, 1360], [3180, 1316], [3215, 1287], [3252, 1266], [3284, 1228], [3300, 1216], [3330, 1193], [3355, 1163], [3380, 1123], [3405, 1081], [3430, 1040], [3448, 1010], [3462, 996], [3474, 1000], [3490, 1022], [3510, 1026], [3530, 1020], [3600, 998], [3650, 990], [3680, 973], [3712, 957], [3744, 941], [3772, 930], [PASSAGE_CREST_X, 926], [3815, 928], [3842, 948], [3865, 976], [3888, 1004], [3915, 1021], [3950, 1029], [3990, 1026], [4030, 1031], [4068, 1025], [4095, 1013], [4125, 990], [4150, 959], [4175, 931], [4200, 916], [4230, 898], [4262, 888], [4300, 885], [WORLD_W, 886]]
 //
 // The crests of the mounds no woodlouse gets over on its own — only shoved
 // by the hero (cave-woodlouse.js): at the corridor's left end and at the
 // chamber's shelf's left end (their knots above).
 //
-export const LOUSE_RIDGES = [{ on: 'passage', x: 372 }, { on: 'passage', x: 3462 }]
+export const LOUSE_RIDGES = [{ on: 'passage', x: 420 }, { on: 'passage', x: 3462 }]
 //
 // The basin holds water (cave-pool.js): its surface at `level` — under
 // the crest's top, so it never spills over — from where the basin's floor
@@ -371,7 +371,7 @@ export const PIT = { on: 'depths', x1: 1730, x: 1880, x2: 2270 }
 // wall the hero is kept off (cave-level.js keepOffWalls).
 //
 export const DEPTHS_WALL = { x1: DEPTHS_END, x2: DEPTHS_END + DEPTHS_WALK_ON, y1: DEPTHS_MEET_Y - DEPTHS_WALL_UP, on: 'passage' }
-const DEPTHS_TOP = [...DEPTHS_SLOPE, [PIT.x1, 2570], [1772, 2567], [1806, 2550], [1842, 2521], [PIT.x, 2508], [1916, 2512], [1958, 2532], [2014, 2550], [2104, 2566], [2196, 2579], [PIT.x2, 2588], [2330, 2586], [2390, 2593], [2422, 2601], [2450, 2620], [2476, 2640], [2504, 2654], [2534, 2659], [2562, 2652], [2588, 2634], [2610, 2614], [2632, 2594], [2656, 2580], [2674, 2574], [2694, 2576], [2740, 2570], [2860, 2564], [2900, 2562], [3020, 2554], [3120, 2562], [3172, 2570], [3215, 2620], [3262, 2675], [3304, 2710], [3500, 2720], [3740, 2714], [3990, 2722], [4170, 2714], [4212, 2686], [DEPTHS_END, DEPTHS_MEET_Y], [DEPTHS_END + 80, 2570]]
+const DEPTHS_TOP = [...DEPTHS_SLOPE, [PIT.x1, 2570], [1768, 2566], [1786, 2556], [1806, 2534], [1830, 2502], [1856, 2467], [PIT.x, 2442], [1908, 2438], [1944, 2448], [1988, 2474], [2040, 2508], [2098, 2540], [2160, 2564], [2214, 2578], [PIT.x2, 2588], [2330, 2586], [2390, 2593], [2422, 2601], [2450, 2620], [2476, 2640], [2504, 2654], [2534, 2659], [2562, 2652], [2588, 2634], [2610, 2614], [2632, 2594], [2656, 2580], [2674, 2574], [2694, 2576], [2740, 2570], [2860, 2564], [2900, 2562], [3020, 2554], [3120, 2562], [3172, 2570], [3215, 2620], [3262, 2675], [3304, 2710], [3500, 2720], [3740, 2714], [3990, 2722], [4170, 2714], [4212, 2686], [DEPTHS_END, DEPTHS_MEET_Y], [DEPTHS_END + 80, 2570]]
 //
 // The glowing pool in the depths' floor right of the low rise: its
 // surface at `y`, its water where the bowl's soil lies under it (round
@@ -550,23 +550,33 @@ export const THORN_SHOOTERS = [
 //
 export const CORRIDOR_LEFT_END = { on: 'passage', x: SHAFT_X }
 //
-// The dry flowers of the corridor under the lake (cave-dry-flowers.js):
-// ordinary flowers gone to straw, `tall` px high, leaning `lean` (-1: left,
-// 1: right), each of one of the two painted ones (`look`; mirrored where it
-// leans the other way), their roots in the corridor's soil, where the woodlice come to
-// gnaw them (cave-eco.js). Two stand in the lice's pen at the corridor's
-// left end, the rest right of its right thorn shooter, up the slope to the
-// guard eye, clear of the earthworms' nets (BURROW_AT.worms). No
-// cluster of stones lies within DRY_FLOWER_CLEAR px of one (cave-platform.js):
-// a woodlouse gnawing behind a stone was not seen.
+// The dry flowers (cave-dry-flowers.js): ordinary flowers gone to straw,
+// `tall` px high, leaning `lean` (-1: left, 1: right), each of one of the
+// two painted ones (`look`; mirrored where it leans the other way) and no
+// two of one shape: its stalk bowed `bow` px more to its lean at the top
+// (under 0: straighter), its head `head` times as big, a smaller flower
+// branching off it `twin` of its height up. Their roots are in the soil,
+// where the woodlice come to gnaw them (cave-eco.js). Most stand along the
+// corridor under the lake: two in the lice's pen at its left end, two
+// between the thorn shooters, the rest on up the slope to the guard eye —
+// clear of the earthworms' nets (WORM_XS) —, one on the chamber's shelf;
+// three in the depths. No cluster of stones lies within DRY_FLOWER_CLEAR px
+// of one (cave-platform.js): a woodlouse gnawing behind a stone was not seen.
 //
-export const DRY_FLOWERS_ON = 'passage'
 export const DRY_FLOWERS = [
-  { x: 505, tall: 66, lean: 1, look: 1, seed: 311 },
-  { x: 652, tall: 76, lean: -1, look: 1, seed: 327 },
-  { x: 1925, tall: 76, lean: 1, look: 0, seed: 343 },
-  { x: 2360, tall: 84, lean: -1, look: 0, seed: 359 },
-  { x: 2700, tall: 68, lean: 1, look: 1, seed: 373 }
+  { on: 'passage', x: 556, tall: 58, lean: 1, look: 1, bow: -3, head: 0.85, seed: 311 },
+  { on: 'passage', x: 662, tall: 92, lean: -1, look: 1, bow: 4, head: 1.1, twin: 0.42, seed: 327 },
+  { on: 'passage', x: 1190, tall: 102, lean: 1, look: 0, bow: 6, head: 1.2, seed: 331 },
+  { on: 'passage', x: 1500, tall: 46, lean: -1, look: 1, bow: 0, head: 1, seed: 337 },
+  { on: 'passage', x: 1925, tall: 76, lean: 1, look: 0, bow: 0, head: 1, seed: 343 },
+  { on: 'passage', x: 2140, tall: 52, lean: -1, look: 0, bow: -4, head: 0.8, seed: 349 },
+  { on: 'passage', x: 2360, tall: 88, lean: -1, look: 0, bow: 3, head: 1.05, twin: 0.5, seed: 359 },
+  { on: 'passage', x: 2690, tall: 68, lean: 1, look: 1, bow: 0, head: 1, seed: 373 },
+  { on: 'passage', x: 2800, tall: 42, lean: -1, look: 1, bow: 2, head: 0.9, seed: 379 },
+  { on: 'passage', x: 3582, tall: 72, lean: -1, look: 0, bow: 5, head: 1.15, seed: 383 },
+  { on: 'depths', x: 1560, tall: 84, lean: 1, look: 1, bow: 5, head: 1.1, twin: 0.45, seed: 389 },
+  { on: 'depths', x: 2780, tall: 62, lean: -1, look: 0, bow: -3, head: 1, seed: 397 },
+  { on: 'depths', x: 3120, tall: 94, lean: 1, look: 0, bow: 2, head: 0.95, seed: 401 }
 ]
 export const DRY_FLOWER_CLEAR = 52
 //
@@ -608,7 +618,7 @@ export const HAGGY_ZONE = { x1: STAKES.backX + HAGGY_ZONE_PAST, x2: DEPTHS_END, 
 const CHAMBER_LICE_MOST = 7
 const CREST_PEN_X1 = 3724
 export const LOUSE_PENS = [
-  { on: 'passage', x1: 430, x2: 690, count: 3 },
+  { on: 'passage', x1: 490, x2: 700, count: 3 },
   { on: 'passage', x1: CREST_PEN_X1, x2: POCKET_POOL.x1 - 10, count: 5, every: 4, most: CHAMBER_LICE_MOST, room: { x1: GUARD_EYE_X, x2: WORLD_W } }
 ]
 //
@@ -625,14 +635,20 @@ export const NEWT_PEN = { on: 'passage', x1: 3300, x2: 3800, count: 1 }
 // Where the burrows' mouths are dug into the passage's floor (cave-burrow.js
 // lays each from here): the newts' corridor burrow, the pen's burrow on the
 // slope under the crest's shelf, the woodlice's tunnel up in the crest (its
-// way goes on under the pool's bed and out of the world) and the three worm
-// nets' mouths; BURROW_HALF px is the widest half width of one.
+// way goes on under the pool's bed and out of the world);
+// BURROW_HALF px is the widest half width of one.
 // No stone, pebble or rock plant lies on or by any of them (cave-platform.js,
 // cave-soil-detail.js, cave-plants.js).
 //
-export const BURROW_AT = { floor: 'passage', corridor: 770, slope: 3650, tunnel: 3770, worms: [2000, 2300, 2560] }
+export const BURROW_AT = { floor: 'passage', corridor: 770, slope: 3650, tunnel: 3770 }
 export const BURROW_HALF = 17
-export const BURROW_XS = [BURROW_AT.corridor, BURROW_AT.slope, BURROW_AT.tunnel, ...BURROW_AT.worms]
+//
+// The earthworms' nets' mouths, by floor: three in the corridor, three in
+// the depths (one by the slope's foot, two past the red pool); and every
+// mouth dug into a floor.
+//
+export const WORM_XS = { passage: [2000, 2300, 2560], depths: [1470, 2900, 2990] }
+export const BURROW_XS = { passage: [BURROW_AT.corridor, BURROW_AT.slope, BURROW_AT.tunnel, ...WORM_XS.passage], depths: WORM_XS.depths }
 //
 // Where the aphids live (cave-eco.js: a newcomer grows on a plant only
 // here): the chamber right of its stalk-eye — on the chamber's own floor (`on`: the depths' dark hall lies under it, the

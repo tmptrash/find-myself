@@ -22,15 +22,22 @@ import * as Sway from '../utils/cave-soft-sway.js'
 // in the ground — in cells of a sheet, PER_PX of its px a world px, the
 // flower's foot at the same place of every cell (SHEET). Each was painted
 // on its own slope (`soilX`: the spot it stood on): the ground piece is
-// laid over the soil of where it stands now, column by column.
+// laid over the soil of where it stands now, column by column. No two of
+// them look one: each has a height of its own, its stalk bowed more or less
+// (bowAt: the more the higher up), its head bigger or smaller, and some a
+// second, smaller flower (TWIN of its size, of the other look, so it leans
+// the other way) branching off the stalk.
 //
-// Baked once per live k into one atlas (grained): for every flower its
+// Baked once per live k into atlases of PAGE_ROWS flowers (grained): for every flower its
 // stalk (a strip, turned about its foot as a mesh when it sways; with a
 // leaf over a hump, in every state of that too), its head (turned with the
 // stalk's top) and the two halves of its ground piece, each with its hump
-// in every state. All of it draws from that one texture.
+// in every state. All of one draws from one texture.
 //
 const SPRITE = 'cave0-dry-flowers'
+const PAGE_ROWS = 8
+const TWIN = 0.5
+const SOIL_FLOOR = 'passage'
 const BAKE_OVER = 2
 const GRAIN_SEED = 5821
 const C = CAVE_CFG.dryFlower
@@ -39,28 +46,30 @@ const SHEET = { w: 360, h: 550, footX: 180, footY: 300, head: 0, stalk: 1, groun
 //
 // The two painted flowers: the way each leans, how tall it was painted
 // (Layout.DRY_FLOWERS' `tall`), the middle of its head off its foot (px of
-// the sheet), the world X it was painted at, the side its low broad leaf is
-// painted on with the stalk, over that side's hump (`leaf`; 0: none).
+// the sheet), the corridor's X it was painted at, the side its low broad leaf is
+// painted on with the stalk, over that side's hump (`leaf`; 0: none), where
+// the middle of its stalk lies half way up (`stem`, px off the foot).
 //
 const LOOKS = [
-  { lean: -1, tall: 84, head: { x: -67, y: -215 }, soilX: 2360, leaf: 0 },
-  { lean: 1, tall: 68, head: { x: 59, y: -172 }, soilX: 2700, leaf: -1 }
+  { lean: -1, tall: 84, head: { x: -67, y: -215 }, soilX: 2360, leaf: 0, stem: 26 },
+  { lean: 1, tall: 68, head: { x: 59, y: -172 }, soilX: 2700, leaf: -1, stem: -16 }
 ]
 const TAU = Math.PI * 2
 const HALF = 0.5
 const RAD_TO_DEG = 180 / Math.PI
 //
 // The stalk's picture is STALK_W px wide, with STALK_PAD px over its height
-// and STALK_FOOT px under its foot; turned as a mesh of BEND_ROWS rows.
+// and STALK_FOOT px under its foot; turned as a mesh of BEND_ROWS rows. It is bowed a strip of BOW_STEP sheet px at a time.
 //
-const STALK_W = 72
+const STALK_W = 76
+const BOW_STEP = 3
 const STALK_PAD = 14
 const STALK_FOOT = 6
 const BEND_ROWS = 9
 //
 // The head's picture: HEAD_PIC px square round its middle.
 //
-const HEAD_PIC = 44
+const HEAD_PIC = 48
 const GOLDEN = 2.39996
 //
 // The ground piece: GROUND_HALF px either side of the foot, from GROUND_UP
@@ -112,16 +121,12 @@ const REGROW = 20
 //
 const MOUTH_REACH = 21
 //
-// The sway (cave-soft-sway.js): the whole stalk leans from its foot, its tip
-// up to LEAN px aside as the hero runs by (his feet no higher than its tip
-// nor STALK_PAD px under its foot), by itself BREATH px, never over BEND_MOST
-// px. A bite flicks it BITE_KICK px/s, a chew trembles it CHEW_KICK.
+// The sway (cave-soft-sway.js): the whole stalk leans from its foot as the
+// hero runs by (his feet no higher than its tip nor STALK_PAD px under its
+// foot). A bite flicks it BITE_KICK px/s, a chew trembles it CHEW_KICK.
 //
-const BREATH = 0.7
-const LEAN = 7
 const BITE_KICK = 14
 const CHEW_KICK = 3
-const BEND_MOST = 6
 //
 // Crumbs off a bitten root: thrown up, falling at CRUMB_G, gone after
 // CRUMB_LIFE s on the ground they fell to.
@@ -149,28 +154,28 @@ export function create(k) {
     flowers: bakedFor.get(k).map((look, i) => ({
       ...look,
       foot: { x: look.x, y: look.ground },
+      mesh: Sway.createMesh(k, look.sprite, BEND_ROWS),
       span: { x1: look.x, x2: look.x, y1: look.ground - look.tall, y2: look.ground + STALK_PAD },
-      sway: Sway.create({ tall: look.tall, lean: LEAN, most: BEND_MOST, breath: BREATH, phase: i * GOLDEN }),
+      sway: Sway.create({ tall: look.tall, phase: i * GOLDEN }),
       humps: [{ state: 0, regrow: REGROW }, { state: 0, regrow: REGROW }]
     })),
     crumbs: Array.from({ length: CRUMB_SLOTS }, () => ({ x: 0, y: 0, vx: 0, vy: 0, floor: 0, left: 0, pale: false })),
     crumbNext: 0,
     pos: k.vec2(0, 0),
-    mesh: Sway.createMesh(k, SPRITE, BEND_ROWS),
     crumbDark: k.Color.fromHex(C.crumb),
     crumbPale: k.Color.fromHex(C.cut)
   }
 }
 
 /**
- * Where a woodlouse stands to gnaw each hump: its middle's world X, the way
+ * Where a woodlouse stands to gnaw each hump: on which floor (its id), its middle's world X, the way
  * it faces (toward the flower), which flower and which of its humps (0:
  * left, 1: right).
  * @param {Object} inst - Dry flowers inst
- * @returns {Array<{x: number, dir: number, flower: number, side: number}>}
+ * @returns {Array<{on: string, x: number, dir: number, flower: number, side: number}>}
  */
 export function spots(inst) {
-  return inst.flowers.flatMap((flower, i) => SIDES.map((way, side) => ({ x: flower.x + way * (HUMP_X + MOUTH_REACH), dir: -way, flower: i, side })))
+  return inst.flowers.flatMap((flower, i) => SIDES.map((way, side) => ({ on: flower.on, x: flower.x + way * (HUMP_X + MOUTH_REACH), dir: -way, flower: i, side })))
 }
 
 /**
@@ -236,8 +241,8 @@ export function onDrawRoots(inst, view) {
   for (let i = 0; i < inst.flowers.length; i++) {
     const flower = inst.flowers[i]
     if (isUnseen(flower, view)) continue
-    drawCell(inst, flower.cells.ground[0][flower.humps[0].state], flower.x - GROUND_HALF, flower.ground - GROUND_UP)
-    drawCell(inst, flower.cells.ground[1][flower.humps[1].state], flower.x - GROUND_LAP, flower.ground - GROUND_UP)
+    drawCell(inst, flower, flower.cells.ground[0][flower.humps[0].state], flower.x - GROUND_HALF, flower.ground - GROUND_UP)
+    drawCell(inst, flower, flower.cells.ground[1][flower.humps[1].state], flower.x - GROUND_LAP, flower.ground - GROUND_UP)
   }
 }
 
@@ -312,15 +317,15 @@ function drawCrumb(inst, crumb) {
 //
 // One cell of the atlas drawn at a world top-left.
 //
-function drawCell(inst, cell, x, y) {
-  inst.k.drawSprite({ sprite: SPRITE, quad: cell.quad, width: cell.w, height: cell.h, pos: inst.pos.set(x, y) })
+function drawCell(inst, flower, cell, x, y) {
+  inst.k.drawSprite({ sprite: flower.sprite, quad: cell.quad, width: cell.w, height: cell.h, pos: inst.pos.set(x, y) })
 }
 //
 // The stalk, leaning from the flower's foot.
 //
 function drawStalk(inst, flower) {
   const cell = flower.cells.stalk[flower.leafSide < 0 ? 0 : flower.humps[flower.leafSide].state]
-  Sway.draw(inst.mesh, flower.sway, flower.foot, cell)
+  Sway.draw(flower.mesh, flower.sway, flower.foot, cell)
 }
 //
 // The head, turned about the flower's foot as the stalk's top it hangs on
@@ -330,17 +335,25 @@ function drawHead(inst, flower) {
   const cell = flower.cells.head
   const turn = Sway.turnAt(flower.sway, flower.tall)
   Sway.place(flower.foot, flower.head.x, flower.head.y, turn, inst.pos)
-  inst.k.drawSprite({ sprite: SPRITE, quad: cell.quad, width: cell.w, height: cell.h, anchor: 'center', angle: turn * RAD_TO_DEG, pos: inst.pos })
+  inst.k.drawSprite({ sprite: flower.sprite, quad: cell.quad, width: cell.w, height: cell.h, anchor: 'center', angle: turn * RAD_TO_DEG, pos: inst.pos })
 }
 //
-// Every flower's pictures on one atlas (a row a flower), grained, loaded on
-// this k; returns for each what drawing it needs.
+// Every flower's pictures, a page of PAGE_ROWS of them after another;
+// returns for each what drawing it needs.
 //
 function bake(k) {
-  const floor = Layout.PLATFORMS.find(p => p.id === Layout.DRY_FLOWERS_ON)
   const sheet = Atlas.dryFlowers()
   if (!sheet) throw new Error('Could not load the dry flowers sheet')
-  const plans = Layout.DRY_FLOWERS.map(spot => planOf(floor, spot, sheet))
+  const out = []
+  for (let from = 0; from < Layout.DRY_FLOWERS.length; from += PAGE_ROWS) {
+    out.push(...bakePage(k, `${SPRITE}-${out.length}`, Layout.DRY_FLOWERS.slice(from, from + PAGE_ROWS).map(spot => planOf(spot, sheet))))
+  }
+  return out
+}
+//
+// Some flowers on one atlas (a row a flower), grained, loaded on this k.
+//
+function bakePage(k, sprite, plans) {
   const sets = plans.map(cellsOf)
   const cells = sets.map(set => [...set.stalk, set.head, ...set.ground[0], ...set.ground[1]])
   const width = Math.max(...cells.map(row => row.reduce((sum, cell) => sum + cell.w + 1, 0)))
@@ -367,14 +380,16 @@ function bake(k) {
     y += rows[i]
   })
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
-  k.loadSprite(SPRITE, canvas, { singular: true, filter: 'linear' })
+  k.loadSprite(sprite, canvas, { singular: true, filter: 'linear' })
   plans.forEach(plan => [plan.laid, plan.leaf].forEach(BakeCache.freeCanvas))
   BakeCache.freeCanvas(canvas)
   return plans.map((plan, i) => ({
+    sprite,
+    on: plan.floor.id,
     x: plan.x,
     ground: plan.ground,
     tall: plan.tall,
-    head: { x: plan.look.head.x * plan.scale * plan.side, y: plan.look.head.y * plan.scale },
+    head: { x: headX(plan) * plan.scale * plan.side, y: plan.look.head.y * plan.scale },
     humpFeet: plan.humpFeet,
     leafSide: plan.leafSide,
     cells: sets[i]
@@ -385,7 +400,8 @@ function bake(k) {
 // is painted in (`side` -1: mirrored; `scale`: world px a sheet's px), its
 // ground piece laid over the soil there.
 //
-function planOf(floor, spot, sheet) {
+function planOf(spot, sheet) {
+  const floor = floorOf(spot.on)
   const look = LOOKS[spot.look]
   const plan = {
     floor,
@@ -396,6 +412,9 @@ function planOf(floor, spot, sheet) {
     scale: spot.tall / look.tall / PER_PX,
     x: spot.x,
     seed: spot.seed,
+    bow: spot.bow,
+    headSize: spot.head,
+    twin: spot.twin ?? 0,
     ground: Ground.topAt(floor, spot.x),
     leafSide: SIDES.indexOf(look.leaf * spot.lean * look.lean),
     tall: spot.tall,
@@ -404,6 +423,23 @@ function planOf(floor, spot, sheet) {
   plan.laid = layGround(plan)
   plan.leaf = layLeaf(plan)
   return plan
+}
+function floorOf(id) {
+  return Layout.PLATFORMS.find(p => p.id === id)
+}
+//
+// How far aside its bow puts its stalk `up` sheet px over the foot (sheet
+// px, toward the look's own lean): none at the foot, all of it at the top.
+//
+function bowAt(plan, up) {
+  const share = Math.max(0, Math.min(1, up / (plan.look.tall * PER_PX)))
+  return plan.look.lean * plan.bow / plan.scale * share * share
+}
+//
+// The middle of its head off its foot, bowed with the stalk (sheet px).
+//
+function headX(plan) {
+  return plan.look.head.x + bowAt(plan, -plan.look.head.y)
 }
 //
 // The soil's top `x` px off a world X, px down from the soil there.
@@ -425,9 +461,10 @@ function layGround(plan) {
   ctx.scale(BAKE_OVER, BAKE_OVER)
   ctx.imageSmoothingQuality = 'high'
   const top = GROUND_UP - SHEET.footY / PER_PX
+  const painted = floorOf(SOIL_FLOOR)
   for (let x = -GROUND_HALF; x < GROUND_HALF; x += GROUND_STEP) {
     const from = side > 0 ? x : -x - GROUND_STEP
-    const drop = soilOff(floor, plan.x, x) - soilOff(floor, look.soilX, from)
+    const drop = soilOff(floor, plan.x, x) - soilOff(painted, look.soilX, from)
     ctx.drawImage(sheet, SHEET.ground * SHEET.w + SHEET.footX + from * PER_PX, plan.row * SHEET.h, GROUND_STEP * PER_PX, SHEET.h, x + GROUND_HALF, top + drop, GROUND_STEP, SHEET.h / PER_PX)
   }
   return canvas
@@ -442,7 +479,7 @@ function layLeaf(plan) {
   canvas.height = plan.laid.height
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   ctx.scale(BAKE_OVER, BAKE_OVER)
-  paintPiece(ctx, plan, SHEET.stalk, GROUND_HALF, GROUND_UP)
+  paintBowed(ctx, plan, GROUND_HALF, GROUND_UP)
   return canvas
 }
 //
@@ -468,11 +505,11 @@ function leafAt(plan, laid, x) {
 // every state.
 //
 function cellsOf(plan) {
-  const { tall, look, scale, side } = plan
+  const { tall } = plan
   const states = Array.from({ length: HUMP_STATES }, (_, state) => state)
   return {
     stalk: states.slice(0, plan.leafSide < 0 ? 1 : HUMP_STATES).map(state => ({ x: -STALK_W * HALF, y: -tall - STALK_PAD, w: STALK_W, h: tall + STALK_PAD + STALK_FOOT, paint: ctx => paintStalk(ctx, plan, state) })),
-    head: { w: HEAD_PIC, h: HEAD_PIC, paint: ctx => paintPiece(ctx, plan, SHEET.head, HEAD_PIC * HALF - look.head.x * scale * side, HEAD_PIC * HALF - look.head.y * scale) },
+    head: { w: HEAD_PIC, h: HEAD_PIC, paint: ctx => paintHead(ctx, plan, HEAD_PIC * HALF, HEAD_PIC * HALF) },
     ground: SIDES.map((_, half) => states.map(state => ({ w: GROUND_HALF + GROUND_LAP, h: GROUND_UP + GROUND_DOWN, paint: ctx => paintGround(ctx, plan, half, state) })))
   }
 }
@@ -480,20 +517,51 @@ function cellsOf(plan) {
 // The stalk, its leaf over a hump eaten down as far as that hump is.
 //
 function paintStalk(ctx, plan, state) {
+  plan.twin && paintTwin(ctx, plan)
   ctx.save()
-  paintPiece(ctx, plan, SHEET.stalk, STALK_W * HALF, plan.tall + STALK_PAD)
+  paintBowed(ctx, plan, STALK_W * HALF, plan.tall + STALK_PAD)
   ctx.restore()
   ctx.translate(STALK_W * HALF, plan.tall + STALK_PAD)
   state && biteOut(ctx, plan, plan.leaf, plan.leafSide, state)
 }
 //
-// One of a flower's painted pieces, its foot at (x, y) of the cell.
+// Its stalk, its foot at (x, y) of the cell, bowed: strip by strip, each
+// aside by as much as the bow puts it there.
 //
-function paintPiece(ctx, plan, piece, x, y) {
+function paintBowed(ctx, plan, x, y) {
   ctx.imageSmoothingQuality = 'high'
   ctx.translate(x, y)
   ctx.scale(plan.scale * plan.side, plan.scale)
-  ctx.drawImage(plan.sheet, piece * SHEET.w, plan.row * SHEET.h, SHEET.w, SHEET.h, -SHEET.footX, -SHEET.footY, SHEET.w, SHEET.h)
+  for (let row = 0; row < SHEET.h; row += BOW_STEP) {
+    const h = Math.min(BOW_STEP, SHEET.h - row)
+    ctx.drawImage(plan.sheet, SHEET.stalk * SHEET.w, plan.row * SHEET.h + row, SHEET.w, h, bowAt(plan, SHEET.footY - row) - SHEET.footX, row - SHEET.footY, SHEET.w, h)
+  }
+}
+//
+// Its head, its middle at (x, y) of the cell, at its own size.
+//
+function paintHead(ctx, { sheet, look, row, scale, side, headSize }, x, y) {
+  ctx.imageSmoothingQuality = 'high'
+  ctx.translate(x, y)
+  ctx.scale(scale * side * headSize, scale * headSize)
+  ctx.drawImage(sheet, SHEET.head * SHEET.w, row * SHEET.h, SHEET.w, SHEET.h, -SHEET.footX - look.head.x, -SHEET.footY - look.head.y, SHEET.w, SHEET.h)
+}
+//
+// The smaller flower branching off its stalk (`twin` of its height up),
+// behind it.
+//
+function paintTwin(ctx, plan) {
+  const up = plan.twin * plan.look.tall * PER_PX
+  const row = 1 - plan.row
+  const twin = { ...plan, row, look: LOOKS[row], scale: plan.scale * TWIN, bow: 0, headSize: 1 }
+  const x = STALK_W * HALF + (plan.look.stem + bowAt(plan, up)) * plan.scale * plan.side
+  const y = plan.tall + STALK_PAD - up * plan.scale
+  ctx.save()
+  paintBowed(ctx, twin, x, y)
+  ctx.restore()
+  ctx.save()
+  paintHead(ctx, twin, x + twin.look.head.x * twin.scale * twin.side, y + twin.look.head.y * twin.scale)
+  ctx.restore()
 }
 //
 // A half of the ground piece, its hump eaten down as far as `state` (BITES),

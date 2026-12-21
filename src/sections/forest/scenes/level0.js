@@ -2642,17 +2642,15 @@ function updateForestProximitySound(inst, char) {
     Sound.stopAmbient(inst.sound)
     return
   }
-  let nearestDistance = Infinity
-  for (const targetX of targetXs) {
-    nearestDistance = Math.min(nearestDistance, Math.abs(char.pos.x - targetX))
-  }
+  const nearestX = targetXs.reduce((best, targetX) => (Math.abs(char.pos.x - targetX) < Math.abs(char.pos.x - best) ? targetX : best))
+  const nearestDistance = Math.abs(char.pos.x - nearestX)
   if (nearestDistance >= FOREST_PROXIMITY_SOUND_RADIUS) {
     Sound.stopAmbient(inst.sound)
     return
   }
   const proximity = Hearing.fade(1 - nearestDistance / FOREST_PROXIMITY_SOUND_RADIUS)
   !Sound.isAmbientPlaying(inst.sound) && Sound.startAmbient(inst.sound)
-  Sound.setAmbientVolume(inst.sound, FOREST_PROXIMITY_SOUND_MAX_VOLUME * proximity)
+  Sound.setAmbientVolume(inst.sound, FOREST_PROXIMITY_SOUND_MAX_VOLUME * proximity, nearestX)
 }
 //
 // Adds a valid hidden discovery point's centre X to the proximity-sound
@@ -3819,6 +3817,7 @@ function updateForestPlantWhisperSound(inst, char) {
     proxState.wasReceding = false
   }
   proxState.last = proximity
+  Sound.setEarTreeWhisperSide(inst.sound, inst.eyeFlower.baseX)
   Sound.setEarTreeWhisperVolume(Math.min(1, vol))
   EyeFlower.setWhisper(inst.eyeFlower, proximity)
 }
@@ -4464,7 +4463,7 @@ function tickTrampIdleSqueeze(k, inst, state, visible) {
   if (!TrampMushroom.tickIdleSqueeze(state, k.dt()) || !visible) return
   const view = forestCameraViewXRange(k, inst, 0)
   const onScreen = !view || (state.x > view.x1 && state.x < view.x2)
-  onScreen && Sound.playTrampMushroomSnap(inst.sound, Sound.heard(inst.sound, state.x, state.floorY, TRAMP_SNAP_HEAR))
+  onScreen && Sound.playTrampMushroomSnap(inst.sound, Sound.heard(inst.sound, state.x, state.floorY, TRAMP_SNAP_HEAR), state.x)
 }
 //
 // Walking legs — alternating stride with a short shin kick

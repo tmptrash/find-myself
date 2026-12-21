@@ -296,7 +296,7 @@ const POOL_WALL_CLEAR = 200
 // lands). Nothing grows on a burrow's mouth either (Burrow.mouths: MOUTH_CLEAR
 // px past either side of one, the kit's small plants MOUTH_KIT_CLEAR): a
 // plant's root standing in a hole dug in the floor. The dry flowers on the
-// corridor's floor (Layout.DRY_FLOWERS) keep DRY_FLOWER_CLEAR px of it to
+// floors (Layout.DRY_FLOWERS) keep DRY_FLOWER_CLEAR px of it to
 // themselves (the kit's small plants DRY_FLOWER_KIT_CLEAR).
 //
 const CEILING = 'ceiling'
@@ -334,7 +334,7 @@ const CLEAR = [
   { x: (NOOK_X1 + NOOK_X2) * HALF, r: (NOOK_X2 - NOOK_X1) * HALF + NOOK_PAD, kitR: (NOOK_X2 - NOOK_X1) * HALF + NOOK_PAD, on: [CEILING] },
   ...[Layout.POCKET_POOL, Layout.GLOW_POOL].map(pool => ({ x: (pool.x1 + pool.x2) * HALF, r: (pool.x2 - pool.x1) * HALF + POOL_CLEAR, kitR: (pool.x2 - pool.x1) * HALF + POOL_CLEAR, on: [pool.on] })),
   ...Layout.SEEP_SPOTS.map(spot => ({ x: spot.x, r: DRIP_CLEAR, kitR: DRIP_CLEAR, on: [CEILING] })),
-  ...Layout.DRY_FLOWERS.map(flower => ({ x: flower.x, r: Layout.DRY_FLOWER_CLEAR, kitR: DRY_FLOWER_KIT_CLEAR, on: [Layout.DRY_FLOWERS_ON] })),
+  ...Layout.DRY_FLOWERS.map(flower => ({ x: flower.x, r: Layout.DRY_FLOWER_CLEAR, kitR: DRY_FLOWER_KIT_CLEAR, on: [flower.on] })),
   { x: (SLUG_PRONG.x1 + SLUG_PRONG.x2) * HALF, r: (SLUG_PRONG.x2 - SLUG_PRONG.x1) * HALF + PRONG_END_CLEAR, kitR: (SLUG_PRONG.x2 - SLUG_PRONG.x1) * HALF + PRONG_END_CLEAR, on: [Layout.SLUG.on] },
   { x: (PIT_BARE_X1 + PIT_BARE_X2) * HALF, r: (PIT_BARE_X2 - PIT_BARE_X1) * HALF, kitR: (PIT_BARE_X2 - PIT_BARE_X1) * HALF, on: [Layout.PIT.on] }
 ]
@@ -763,7 +763,8 @@ function onStone(plant, stones) {
 }
 //
 // A ledge's free end (side -1: the left one): a short face gets a side
-// plant at its middle now and then; a face at least TALL_FACE px tall is
+// plant at its middle now and then, if it is no taller than the face (on a
+// thin tip it hung in the air beside it, cut off upright); a face at least TALL_FACE px tall is
 // grown over like a wall, END_FACE_CLEAR px clear of its top and bottom —
 // none where the end is kept clear.
 //
@@ -778,7 +779,7 @@ function placeOnEnd(rng, out, p, side) {
   const mid = (face.y1 + face.y2) * HALF
   const plant = sideways(rng, face.at(mid), mid, side, face.at, pickName(rng, SIDE), SIDE.hMin + rng() * SIDE.hRange)
   plant.tone = Tone.pick(rng)
-  out.push(plant)
+  plant.h <= face.y2 - face.y1 && out.push(plant)
 }
 //
 // A plant standing with its foot at x on the ground under it (`groundAt`:

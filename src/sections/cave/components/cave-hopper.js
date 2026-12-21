@@ -40,13 +40,15 @@ import * as TornPiece from '../utils/cave-torn-piece.js'
 // stalk-eye dead and still is a perch too (cfg.perches: runs round its
 // stalk and bulb, met within PERCH_HIT px), landed on and walked as the
 // soil is.
-// A living stalk-eye's bulb is a perch too (cfg.eyes): now and then
-// (EYE_CHANCE of its jumps) it leaps at one within EYE_REACH px — on the
-// wing it steers for it —, and flying past one closer than EYE_GRIP px it
-// grabs it: it sits on the top half of the bulb, going with it as it
-// sways, for EYE_SIT..+RANGE s, till the eye jerks and shakes it off (as it
-// does the fireflies): flung off (EYE_FLING px/s, EYE_UP of it upward) it
-// spreads its wings and flies on; for EYE_COOL s it lets the eyes be.
+// A living stalk-eye is a perch too (cfg.eyes), its bulb and its stalk: now
+// and then (EYE_CHANCE of its jumps) it leaps at one within EYE_REACH px,
+// at its bulb (EYE_BULB of the times) or at a spot EYE_STALK..+RANGE of its
+// stalk up, on the side it comes from, steering for it on the wing. It
+// lands just where it touches it (closer than EYE_GRIP px; flying by one
+// too), turning to it over EYE_LAND s, and goes with it as it sways, for
+// EYE_SIT..+RANGE s, till the eye jerks and shakes it off (as it does the
+// fireflies): flung off (EYE_FLING px/s, EYE_UP of it upward) it spreads its
+// wings and flies on; for EYE_COOL s it lets the eyes be.
 // Each has a temper of its own, drawn when it is made (TEMPER: least,
 // range): how far it likes to fly (`reach`, of FLY_TIME_RANGE), its urge
 // to come down (`urge`), how often it jumps (`jumps`, times
@@ -90,10 +92,12 @@ import * as TornPiece from '../utils/cave-torn-piece.js'
 // rad at FEELER_HZ). Drawn only near the view (VIEW_PAD px).
 // Run through by a thorn shooter's fang (pierce) it is dead: it falls, its
 // wings shut, and where it comes down it sinks onto its belly, the fang
-// standing out of its back — one the fang went into from under it
-// (FANG_UNDER: that much of the fang's way up through it) rolls over onto
-// its back (over ROLL_TIME s, ROLL_LIFT px up as it turns, in the way
-// ROLL_WAYS says), the fang standing out of its belly —, and lies there for good (the fang left in it: cave-thorn-shooter.js carries
+// standing out of its back, or as often (FLIP_CHANCE; always with the
+// fang gone in from under it, FANG_UNDER: that much of its way up through
+// it) rolls over onto its back (over ROLL_TIME s, ROLL_LIFT px up as it
+// turns, in the way ROLL_WAYS says): a fang that went in at its back then
+// has gone right through it (`runThrough`), its tip standing out of its
+// belly. It lies there for good (the fang left in it: cave-thorn-shooter.js carries
 // it in its frame, bodyOf) — nothing about it any more but its legs: they
 // kick up in the air, each foot jerking about a spot of its own (KICK_PX
 // sheet px times KICK_REACH, two waves of KICK_HZ_LOW..+RANGE and
@@ -195,7 +199,11 @@ const DECIDE_EVERY = 0.2
 const GRAB_FIND = 70
 const EYE_CHANCE = 0.45
 const EYE_REACH = 360
-const EYE_GRIP = 14
+const EYE_GRIP = 5
+const EYE_BULB = 0.4
+const EYE_STALK = 0.4
+const EYE_STALK_RANGE = 0.5
+const EYE_LAND = 0.14
 const EYE_SIT = 0.7
 const EYE_SIT_RANGE = 1.3
 const EYE_FLING = 330
@@ -301,6 +309,7 @@ const ROLL_LIFT = 12
 const ROLL_WAYS = [-1, 1]
 const BACK_RISE = 12.5
 const FANG_UNDER = 0.35
+const FLIP_CHANCE = 0.5
 const KICK_SEC = 6.5
 const KICK_FADE = 1.7
 const KICK_SLOW = 0.3
@@ -338,7 +347,7 @@ const FEELER_AT = toFrame(FEELER_ROOT)
  * @param {number} cfg.y - World Y of its spot
  * @param {number} cfg.top - World Y it lands under
  * @param {Array<Object>} [cfg.perches] - Perches over the soil (runs as Surface's, a `box` round each), filled in later as they come
- * @param {{pick: (x: number, y: number, r: number) => number, bulb: (i: number, out: {x: number, y: number, r: number}) => Object, canSit: (i: number) => boolean, shake: (i: number) => boolean}} [cfg.eyes] - The living stalk-eyes it may sit on: the nearest within r px (-1: none), a bulb's middle and radius, whether one can be sat on now, its shaking it off
+ * @param {{pick: (x: number, y: number, r: number) => number, near: (i: number, x: number, y: number, spot: Object) => number, at: (i: number, spot: Object, out: Object) => boolean, shake: (i: number) => boolean}} [cfg.eyes] - The living stalk-eyes it may sit on: the nearest within r px (-1: none); how far a point is from one and the spot on it there; where a spot is now (false: it cannot be sat on); its shaking it off
  * @param {() => boolean} [cfg.isPoolSafe] - Whether the depths' red pool has cleared: a jump may cross it
  * @param {(x: number, y: number) => void} [cfg.onJump] - It springs off its surface at (x, y)
  * @param {(x: number, y: number, speed: number) => void} [cfg.onLand] - It comes down on the soil at (x, y), so fast (px/s)
@@ -355,9 +364,12 @@ export function create(cfg) {
     eyes: cfg.eyes ?? null,
     eye: -1,
     toEye: -1,
-    eyeAngle: 0,
+    sit: { bulb: true, a: 0, u: 0, side: 1 },
+    touch: { bulb: true, a: 0, u: 0, side: 1 },
+    seat: { x: 0, y: 0, nx: 0, ny: -1 },
+    from: { x: 0, y: 0, a: 0 },
+    landed: 0,
     eyeCool: Math.random() * EYE_COOL,
-    bulb: { x: 0, y: 0, r: 0 },
     isPoolSafe: cfg.isPoolSafe ?? null,
     mode: MODE.PAUSE,
     run: null,
@@ -407,6 +419,7 @@ export function create(cfg) {
     dryFar: null,
     rollWay: 1,
     flips: true,
+    runThrough: false,
     bites: 0,
     pull: 0,
     kicks: LEGS.flatMap(() => [0, 1]).map(() => ({ lowHz: 0, highHz: 0, low: 0, high: 0, fit: 0, fitHz: 0, ax: 0, ay: 0 })),
@@ -482,7 +495,9 @@ export function startle(inst, x, y) {
  */
 export function pierce(inst, a) {
   if (inst.gone || inst.dead) return
-  inst.flips = Math.cos(a) * inst.gx + Math.sin(a) * inst.gy < -FANG_UNDER
+  const under = Math.cos(a) * inst.gx + Math.sin(a) * inst.gy < -FANG_UNDER
+  inst.flips = under || Math.random() < FLIP_CHANCE
+  inst.runThrough = inst.flips && !under
   die(inst)
 }
 
@@ -1344,15 +1359,14 @@ function fly(inst, dt) {
 }
 //
 // A leap at a stalk-eye near by, if it is in the mood for it (EYE_CHANCE):
-// off a top or a side of the soil, up and toward the bulb.
+// off a top or a side of the soil, up and toward the spot it picks on it.
 //
 function aimAtEye(inst) {
   if (!inst.eyes || inst.eyeCool > 0 || inst.p.ny > -EYE_TOP || Math.random() >= EYE_CHANCE) return false
   const i = inst.eyes.pick(inst.x, inst.y, EYE_REACH)
-  if (i < 0) return false
-  const { x } = inst.eyes.bulb(i, inst.bulb)
+  if (i < 0 || !pickSpot(inst, i)) return false
   inst.toEye = i
-  inst.launchFace = Math.sign(x - inst.x) || inst.face
+  inst.launchFace = Math.sign(inst.seat.x - inst.x) || inst.face
   inst.vx = inst.launchFace * Math.cos(JUMP_ANGLES[0]) * JUMP_SPEED
   inst.vy = -Math.sin(JUMP_ANGLES[0]) * JUMP_SPEED
   inst.launchFly = FLY_TIME + FLY_TIME_RANGE * HALF
@@ -1360,30 +1374,48 @@ function aimAtEye(inst) {
   return true
 }
 //
-// On the wing near a stalk-eye's bulb (the one it leapt at: steered for
-// it): on it, once it is at its edge; whether it sits now.
+// The spot on the i-th stalk-eye it leaps at, on the side it comes from
+// (inst.seat: where that is now); whether it can be sat on.
+//
+function pickSpot(inst, i) {
+  const { sit, seat } = inst
+  sit.bulb = Math.random() < EYE_BULB
+  sit.u = EYE_STALK + Math.random() * EYE_STALK_RANGE
+  sit.side = 1
+  sit.a = -Math.PI * HALF
+  if (!inst.eyes.at(i, sit, seat)) return false
+  const from = Math.sign(inst.x - seat.x)
+  sit.a += from * Math.random()
+  sit.side = seat.nx * from < 0 ? -1 : 1
+  return true
+}
+//
+// On the wing near a stalk-eye (the one it leapt at: steered for the spot
+// it picked): on it, just where it touches it; whether it sits now.
 //
 function reachEye(inst, dt) {
   const aimed = inst.toEye >= 0
   const i = aimed ? inst.toEye : inst.eyes.pick(inst.x, inst.y, EYE_REACH)
-  if (i < 0 || !inst.eyes.canSit(i)) {
+  const off = i < 0 ? Infinity : inst.eyes.near(i, inst.x, inst.y, inst.touch)
+  if (off === Infinity) {
     inst.toEye = -1
     return false
   }
-  const { x, y, r } = inst.eyes.bulb(i, inst.bulb)
-  const d = Math.hypot(inst.x - x, inst.y - y)
-  if (d > r + EYE_GRIP + LIFT * UNIT) {
-    aimed && steer(inst, x, y - r, dt)
+  if (off > EYE_GRIP + LIFT * UNIT) {
+    aimed && inst.eyes.at(i, inst.sit, inst.seat) && steer(inst, inst.seat.x, inst.seat.y, dt)
     return false
   }
+  Object.assign(inst.sit, inst.touch)
   inst.toEye = -1
   inst.eye = i
-  inst.eyeAngle = Math.max(EYE_TOP - Math.PI, Math.min(-EYE_TOP, Math.atan2(-Math.abs(inst.y - y), inst.x - x)))
   inst.mode = MODE.EYE
   inst.modeFor = EYE_SIT + Math.random() * EYE_SIT_RANGE
   inst.speed = 0
+  inst.landed = 0
+  inst.from.x = inst.x
+  inst.from.y = inst.y
+  inst.from.a = Math.atan2(inst.hy, inst.hx)
   inst.onLand?.(inst.x, inst.y, Math.hypot(inst.vx, inst.vy) * HALF)
-  layOnEye(inst)
   return true
 }
 function steer(inst, x, y, dt) {
@@ -1394,17 +1426,19 @@ function steer(inst, x, y, dt) {
   inst.face = Math.sign(x - inst.x) || inst.face
 }
 //
-// On a stalk-eye's bulb: it goes with it; its time up, the eye shakes it
-// off (or, no longer to be sat on, it leaves by itself).
+// On a stalk-eye: it goes with it; its time up, the eye shakes it off (or,
+// no longer to be sat on, it leaves by itself).
 //
 function sitOnEye(inst, dt) {
   inst.modeFor -= dt
-  const stays = inst.eyes.canSit(inst.eye)
+  inst.landed = Math.min(1, inst.landed + dt / EYE_LAND)
+  const { seat } = inst
+  const stays = inst.eyes.at(inst.eye, inst.sit, seat)
   if (stays && inst.modeFor > 0) return layOnEye(inst)
   stays && inst.eyes.shake(inst.eye)
   inst.onJump?.(inst.x, inst.y)
-  inst.vx = Math.cos(inst.eyeAngle) * EYE_FLING
-  inst.vy = Math.sin(inst.eyeAngle) * EYE_FLING - EYE_FLING * EYE_UP
+  inst.vx = seat.nx * EYE_FLING
+  inst.vy = seat.ny * EYE_FLING - EYE_FLING * EYE_UP
   inst.face = Math.sign(inst.vx) || inst.face
   inst.mode = MODE.AIR
   inst.eye = -1
@@ -1413,18 +1447,21 @@ function sitOnEye(inst, dt) {
   inst.flyFor = FLY_TIME + Math.random() * FLY_TIME_RANGE * inst.temper.reach
 }
 //
-// Its body and feet on the bulb's edge where it sits (see frame).
+// Its body and feet on the edge where it sits (see frame), eased there from
+// where it came flying: along the bulb the way it faces, up the stalk.
 //
 function layOnEye(inst) {
-  const { x, y, r } = inst.eyes.bulb(inst.eye, inst.bulb)
-  const nx = Math.cos(inst.eyeAngle)
-  const ny = Math.sin(inst.eyeAngle)
-  inst.hx = -ny * inst.face
-  inst.hy = nx * inst.face
-  inst.gx = -nx
-  inst.gy = -ny
-  inst.x = x + nx * (r + LIFT * UNIT)
-  inst.y = y + ny * (r + LIFT * UNIT)
+  const { sit, seat, from } = inst
+  if (!sit.bulb) inst.face = seat.nx < 0 ? 1 : -1
+  const e = smooth(inst.landed)
+  const to = Math.atan2(seat.nx * inst.face, -seat.ny * inst.face)
+  const a = from.a + Math.atan2(Math.sin(to - from.a), Math.cos(to - from.a)) * e
+  inst.hx = Math.cos(a)
+  inst.hy = Math.sin(a)
+  inst.gx = -inst.hy * inst.face
+  inst.gy = inst.hx * inst.face
+  inst.x = from.x + (seat.x + seat.nx * LIFT * UNIT - from.x) * e
+  inst.y = from.y + (seat.y + seat.ny * LIFT * UNIT - from.y) * e
   for (let i = 0; i < inst.feet.length; i++) {
     const foot = inst.feet[i]
     const rest = restOf(inst, i, inst.q)

@@ -128,8 +128,8 @@ const LOOSE_STEP = 3
 // The dry flowers' roots (setRoots: the spots by their humps): to each
 // flower, by a clock of its own (one errand for them all stood still for a
 // minute and a half whenever its woodlouse could not get there),
-// ERRAND_FIRST s in and ERRAND_EVERY..+RANGE s after the last one
-// came away, one woodlouse on their floor (a ball lying still too) is sent
+// up to ERRAND_FIRST s in and ERRAND_EVERY..+RANGE s after the last one
+// came away (they come to it now and then, not all the time), one woodlouse on their floor (a ball lying still too) is sent
 // — the one nearest one of its humps, no farther than ERRAND_REACH px, that
 // can walk there (Woodlouse.canReach: not past the guarding stalk-eye), its
 // way not barred (a standing thorn shooter), none other lying within
@@ -144,9 +144,10 @@ const LOOSE_STEP = 3
 // ERRAND_SPARE s after it should have got there (at ERRAND_PACE px/s), or
 // gone off the roots' floor, it gives it up, and another is sent.
 //
-const ERRAND_FIRST = 0.5
-const ERRAND_EVERY = 6
-const ERRAND_EVERY_RANGE = 6
+const CORRIDOR_ID = 'passage'
+const ERRAND_FIRST = 60
+const ERRAND_EVERY = 50
+const ERRAND_EVERY_RANGE = 70
 const ERRAND_RETRY = 1.5
 const ERRAND_REACH = 1200
 const EATEN_FAR = 90
@@ -580,7 +581,7 @@ export function create(cfg) {
     onChew: cfg.onChew ?? null,
     onRootBite: cfg.onRootBite ?? null,
     onRootChew: cfg.onRootChew ?? null,
-    roots: { jobs: [], floor: -1, barred: null, eaten: null, mouth: { x: 0, y: 0 } },
+    roots: { jobs: [], barred: null, eaten: null, mouth: { x: 0, y: 0 } },
     way: { open: Boolean(cfg.wayOpen) },
     arrive: { glowAphid: 0, louse: 0, blindNewt: 0, [NEWT_PEN_KEY]: 0, ...Object.fromEntries(Layout.LOUSE_PENS.map((pen, i) => [PEN_KEY + i, 0])) },
     pops: { ...E.population },
@@ -823,15 +824,16 @@ export function setPitRoot(inst, root) {
 /**
  * The dry flowers' roots the woodlice go to gnaw (see ERRAND_FIRST).
  * @param {Object} inst - The world
- * @param {Array<{x: number, dir: number, flower: number, side: number}>} spots - Where one stands to gnaw and the way it faces there
- * @param {string} floor - The id of the floor they are on
- * @param {(x1: number, x2: number) => boolean} barred - Whether the way along it from x1 to x2 is barred to them
+ * @param {Array<{on: string, x: number, dir: number, flower: number, side: number}>} spots - Where one stands to gnaw (`on`: the floor's id) and the way it faces there
+ * @param {(on: string, x1: number, x2: number) => boolean} barred - Whether the way along a floor from x1 to x2 is barred to them
  * @param {(spot: Object) => number} eaten - How many steps the hump at a spot is eaten down by now (0: whole)
  */
-export function setRoots(inst, spots, floor, barred, eaten) {
+export function setRoots(inst, spots, barred, eaten) {
   const flowers = [...new Set(spots.map(spot => spot.flower))]
-  inst.roots.jobs = flowers.map(flower => ({ spots: spots.filter(spot => spot.flower === flower), wait: ERRAND_FIRST, louse: null, spot: null, left: 0, gnaw: 0, biteIn: 0 }))
-  inst.roots.floor = inst.floors.findIndex(f => f.id === floor)
+  inst.roots.jobs = flowers.map(flower => {
+    const own = spots.filter(spot => spot.flower === flower)
+    return { spots: own, floor: inst.floors.findIndex(f => f.id === own[0].on), wait: Math.random() * ERRAND_FIRST, louse: null, spot: null, left: 0, gnaw: 0, biteIn: 0 }
+  })
   inst.roots.barred = barred
   inst.roots.eaten = eaten
 }
@@ -1611,9 +1613,9 @@ function placeAphid(inst, host, grown, at) {
 // the dry flowers of its slope.
 //
 function addCorridorLouse(inst, i) {
-  const at = Layout.BURROW_AT
-  const floor = inst.floors.findIndex(f => f.id === at.floor)
-  return placeLouse(inst, freeSlot(inst, true), { floor, x: at.worms[i % at.worms.length], den: -1 })
+  const xs = Layout.WORM_XS[CORRIDOR_ID]
+  const floor = inst.floors.findIndex(f => f.id === CORRIDOR_ID)
+  return placeLouse(inst, freeSlot(inst, true), { floor, x: xs[i % xs.length], den: -1 })
 }
 //
 // A worm in the net that has the fewest for its organic matter.
@@ -2053,7 +2055,7 @@ function gnawFlower(inst, job, dt) {
     return
   }
   job.left -= dt
-  const over = !louse.live || !Woodlouse.isOnErrand(louse) || louse.floor !== inst.roots.floor || job.left <= 0 || job.gnaw <= 0
+  const over = !louse.live || !Woodlouse.isOnErrand(louse) || louse.floor !== job.floor || job.left <= 0 || job.gnaw <= 0
   if (over) {
     Woodlouse.endErrand(louse)
     job.louse = null
@@ -2086,7 +2088,7 @@ function sendToRoot(inst, job) {
   let best = Infinity
   for (let i = 0; i < inst.lice.length; i++) {
     const louse = inst.lice[i]
-    if (louse.floor !== roots.floor || !Woodlouse.canRunErrand(louse)) continue
+    if (louse.floor !== job.floor || !Woodlouse.canRunErrand(louse)) continue
     for (let s = 0; s < job.spots.length; s++) {
       const spot = job.spots[s]
       const far = Math.abs(spot.x - louse.x) + roots.eaten(spot) * EATEN_FAR
@@ -2108,8 +2110,8 @@ function sendToRoot(inst, job) {
 //
 function isOpenSpot(inst, louse, spot) {
   const roots = inst.roots
-  if (Math.abs(spot.x - louse.x) > ERRAND_REACH || !Woodlouse.canReach(louse, inst.floors[roots.floor], spot.x) || roots.barred?.(Math.min(louse.x, spot.x), Math.max(louse.x, spot.x))) return false
-  return !inst.lice.some(other => other !== louse && other.live && other.floor === roots.floor && Math.abs(other.x - spot.x) < SPOT_TAKEN)
+  if (Math.abs(spot.x - louse.x) > ERRAND_REACH || !Woodlouse.canReach(louse, inst.floors[louse.floor], spot.x) || roots.barred?.(spot.on, Math.min(louse.x, spot.x), Math.max(louse.x, spot.x))) return false
+  return !inst.lice.some(other => other !== louse && other.live && other.floor === louse.floor && Math.abs(other.x - spot.x) < SPOT_TAKEN)
 }
 //
 // Whether a point lies outside a world box.

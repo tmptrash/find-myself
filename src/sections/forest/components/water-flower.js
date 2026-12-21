@@ -501,5 +501,5 @@ function waterRoots(inst, x) {
 function playSfx(inst, play, volume, reach) {
   if (!inst.sfx || inst.sfx._forestSfxMuted || inst.obj.hidden) return
   const near = Sound.heard(inst.sfx, inst.fall.x, inst.fall.y, reach)
-  near > 0 && play(inst.sfx, volume * near)
+  near > 0 && play(inst.sfx, volume * near, inst.fall.x)
 }

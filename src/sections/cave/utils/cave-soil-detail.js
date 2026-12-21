@@ -401,13 +401,13 @@ function paintPebbles(ctx, rng, layer, open, p) {
 //
 // Whether a platform's column at world x takes no pebbles: on a bank of the
 // glowing pool, within Layout.GLOW_POOL_STONE_CLEAR of its water (its bowl
-// keeps its own bed pebbles), or over a burrow's mouth (Layout.BURROW_AT, its
+// keeps its own bed pebbles), or over a burrow's mouth (Layout.BURROW_XS, its
 // half width and MOUTH_PEBBLE_CLEAR px more).
 //
 function barePebbles(p, x) {
   const pool = Layout.GLOW_POOL
   const byPool = p.id === pool.on && (x > pool.x1 - Layout.GLOW_POOL_STONE_CLEAR && x <= pool.x1 || x >= pool.x2 && x < pool.x2 + Layout.GLOW_POOL_STONE_CLEAR)
-  return byPool || p.id === Layout.BURROW_AT.floor && Layout.BURROW_XS.some(mouth => Math.abs(mouth - x) < Layout.BURROW_HALF + MOUTH_PEBBLE_CLEAR)
+  return byPool || Boolean(Layout.BURROW_XS[p.id]?.some(mouth => Math.abs(mouth - x) < Layout.BURROW_HALF + MOUTH_PEBBLE_CLEAR))
 }
 //
 // One pebble sunk in the topsoil at column i of a layer, drawn unless

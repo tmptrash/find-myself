@@ -248,7 +248,7 @@ const GLOW_POOL_CLEAR = Layout.GLOW_POOL_STONE_CLEAR + CLUSTER_REACH
 const SPOT_CLEAR = 75
 //
 // A cluster keeps MOUTH_STONE_CLEAR px between its stones' edges and any
-// burrow's mouth (Layout.BURROW_AT, BURROW_HALF wide to either side): its
+// burrow's mouth (Layout.BURROW_XS, BURROW_HALF wide to either side): its
 // middle is that far plus CLUSTER_REACH, as far as its stones reach from
 // it, off the mouth. No stone lies over a burrow's rim, and the mouth is
 // never moved off its dug spot to dodge one.
@@ -494,9 +494,9 @@ function clearingsOf(id) {
   const spans = [...Layout.STALK_EYES, ...Layout.THORN_SHOOTERS].filter(spot => spot.on === id).map(spot => around(spot.x, FOOT_CLEAR))
   if (id === Layout.BURROW_AT.floor) {
     spans.push(...[Layout.BURROW_AT.corridor, Layout.BURROW_AT.slope, Layout.BURROW_AT.tunnel].map(x => around(x, MOUTH_CLEAR)))
-    spans.push(...Layout.BURROW_AT.worms.map(x => around(x, NET_CLEAR)))
     spans.push([Layout.POCKET_POOL.x1 - POOL_CLEAR, Layout.POCKET_POOL.x2 + POOL_CLEAR], [-Infinity, MOUND_CLEAR])
   }
+  spans.push(...(Layout.WORM_XS[id] ?? []).map(x => around(x, NET_CLEAR)))
   if (id === Layout.GLOW_POOL.on) {
     spans.push([Layout.GLOW_POOL.x1 - POOL_CLEAR, Layout.GLOW_POOL.x2 + POOL_CLEAR], [Layout.PIT.x1, Layout.PIT.x2])
     spans.push([Layout.STAKES.x1, Layout.STAKES.x2])
@@ -827,7 +827,7 @@ function surfaceStones(layer, p) {
 //
 function byDryFlower(p, stone) {
   const span = spanOf(stone)
-  return p.id === Layout.DRY_FLOWERS_ON && Layout.DRY_FLOWERS.some(flower => span.x2 > flower.x - Layout.DRY_FLOWER_CLEAR && span.x1 < flower.x + Layout.DRY_FLOWER_CLEAR)
+  return Layout.DRY_FLOWERS.some(flower => flower.on === p.id && span.x2 > flower.x - Layout.DRY_FLOWER_CLEAR && span.x1 < flower.x + Layout.DRY_FLOWER_CLEAR)
 }
 //
 // How far on the next cluster lies from one at x of a platform: the gap
@@ -843,7 +843,7 @@ function clusterGap(p, x, rng) {
 // (see MOUTH_CLUSTER_CLEAR).
 //
 function byMouth(p, x) {
-  return p.id === Layout.BURROW_AT.floor && Layout.BURROW_XS.some(mouth => Math.abs(mouth - x) < MOUTH_CLUSTER_CLEAR)
+  return Boolean(Layout.BURROW_XS[p.id]?.some(mouth => Math.abs(mouth - x) < MOUTH_CLUSTER_CLEAR))
 }
 //
 // Whether a cluster at x would lie on the pit's open mouth (Layout.PIT x1):

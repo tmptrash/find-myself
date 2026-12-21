@@ -1,5 +1,6 @@
 import { CFG } from '../cfg.js'
 import * as Hearing from './hearing.js'
+import * as Side from './sound-side.js'
 import * as Takes from './sound-takes.js'
 import { freeOnEnd } from './audio-free.js'
 import { versioned } from './asset-url.js'
@@ -295,7 +296,9 @@ export function create() {
   stepGain.connect(forestSfxGain)
   const predatorFootGain = ctx.createGain()
   predatorFootGain.gain.value = 0
-  predatorFootGain.connect(forestSfxGain)
+  const sides = Side.create(ctx, forestSfxGain)
+  const predatorFootSide = Side.own(sides)
+  predatorFootGain.connect(predatorFootSide.out)
 
   const jumpGain = ctx.createGain()
   jumpGain.gain.value = CFG.audio.sfx.jump
@@ -310,14 +313,18 @@ export function create() {
     landGain,
     stepGain,
     predatorFootGain,
+    predatorFootSide,
+    sides,
     jumpGain,
     spawnGain,
     forestSfxGain,
     woodTakes: Takes.create(ctx, WOOD_TAKES),
+    strokeTakes: Takes.create(ctx, [WATER_STEPS_URL]),
     // Ambient music state
     ambientOscillators: [],
     ambientGains: [],
     ambientMasterGain: null,
+    ambientSide: null,
     ambientIsPlaying: false,
     ambientNoiseNode: null,
     ambientFilterNode: null
@@ -340,7 +347,8 @@ export async function startAudioContext(inst) {
 }
 /**
  * Sets where a level's sounds are heard from: the hero (see heard). With
- * none set — the menu, the intro — every sound is as loud as it is made.
+ * none set — the menu, the intro — every sound is as loud as it is made,
+ * in the middle; else from its side of him (sound-side.js).
  * @param {Object} instance - Sound instance from create()
  * @param {{x: number, y: number}|null} pos - The listener's world point (null: none)
  * @param {{left: number, top: number, right: number, bottom: number}|null} [view=null] - What the screen shows of the world (kept by reference: what is on it is heard, utils/hearing.js); null: each sound by its own reach
@@ -349,10 +357,12 @@ export function setEar(instance, pos, view = null) {
   if (!instance) return
   instance.earPos ??= { x: 0, y: 0, view: null }
   instance.ear = pos ? instance.earPos : null
-  if (!pos) return
-  instance.earPos.x = pos.x
-  instance.earPos.y = pos.y
-  instance.earPos.view = view
+  if (pos) {
+    instance.earPos.x = pos.x
+    instance.earPos.y = pos.y
+    instance.earPos.view = view
+  }
+  Side.hear(instance.sides, instance.ear)
 }
 
 /**
@@ -508,10 +518,12 @@ export function stopAmbient(instance) {
  * Set ambient volume
  * @param {Object} instance - Sound instance
  * @param {number} volume - Volume level (0-1)
+ * @param {number} [x] - World X it sounds from (none: left where it is)
  */
-export function setAmbientVolume(instance, volume) {
+export function setAmbientVolume(instance, volume, x) {
   if (instance.ambientMasterGain) {
     instance.ambientMasterGain.gain.value = volume
+    Side.turn(instance.sides, instance.ambientSide, x)
   }
 }
 //
@@ -520,10 +532,17 @@ export function setAmbientVolume(instance, volume) {
 // that section below): a k.play() lookup made while any unrelated background
 // asset is still loading can silently no-op with no error, which is exactly
 // what made the ear-tree whisper never actually play. A single looping
-// <audio> element, unlocked by an early user gesture, plays reliably.
+// <audio> element, unlocked by an early user gesture, plays reliably. Once
+// the context runs it is let out through it, to be heard from its side
+// (earTreeWhisperVoice: its own level and side, kept as the element is;
+// the element itself then plays at full), eased over WHISPER_SMOOTH s.
 //
 const EAR_TREE_WHISPER_URL = './sounds/compact/whisper.m4a'
+const WHISPER_SILENT = 0.001
+const WHISPER_SMOOTH = 0.03
 let earTreeWhisperAudio = null
+let earTreeWhisperVoice = null
+let earTreeWhisperLevel = 0
 function getEarTreeWhisperAudio() {
   if (earTreeWhisperAudio) return earTreeWhisperAudio
   earTreeWhisperAudio = new Audio(versioned(EAR_TREE_WHISPER_URL))
@@ -544,7 +563,7 @@ export function unlockEarTreeWhisperAudio() {
   audio.play().then(() => {
     audio.pause()
     audio.currentTime = 0
-    audio.volume = restoreVolume
+    audio.volume = earTreeWhisperVoice ? 1 : restoreVolume
   }).catch(() => {})
 }
 /**
@@ -554,8 +573,10 @@ export function unlockEarTreeWhisperAudio() {
 export function setEarTreeWhisperVolume(volume) {
   const audio = getEarTreeWhisperAudio()
   const v = Math.max(0, Math.min(1, volume))
-  audio.volume = v
-  if (v <= 0.001) {
+  earTreeWhisperLevel = v
+  if (earTreeWhisperVoice) earTreeWhisperVoice.level.gain.setTargetAtTime(v, audioContext.currentTime, WHISPER_SMOOTH)
+  else audio.volume = v
+  if (v <= WHISPER_SILENT) {
     //
     // Rewind on fade-out (not just pause) so walking away and back plays
     // the whisper from the start every time, instead of resuming mid-loop.
@@ -571,12 +592,25 @@ export function setEarTreeWhisperVolume(volume) {
   }
 }
 /**
+ * Turns the ear-tree whisper to the side it is heard from (in the middle
+ * till the context runs).
+ * @param {Object} instance - Sound instance from create()
+ * @param {number} x - World X of what whispers
+ */
+export function setEarTreeWhisperSide(instance, x) {
+  if (instance?.audioContext?.state !== 'running') return
+  earTreeWhisperVoice ??= createWhisperVoice(instance.audioContext)
+  const { sides, side } = earTreeWhisperVoice
+  Side.hear(sides, instance.ear)
+  Side.turn(sides, side, x)
+}
+/**
  * Rewinds the ear-tree whisper loop to the start while it is audible.
  * Used when the hero turns back toward a lip-tree after moving away.
  */
 export function rewindEarTreeWhisperToStart() {
   const audio = earTreeWhisperAudio
-  if (!audio || audio.paused || audio.volume <= 0.001) return
+  if (!audio || audio.paused || earTreeWhisperLevel <= WHISPER_SILENT) return
   audio.currentTime = 0
 }
 /**
@@ -809,6 +843,15 @@ export function setForestPredatorFootGain(instance, gain) {
 }
 
 /**
+ * Turns the centipede's footfalls to the side it goes on.
+ * @param {Object} instance - Sound instance from create()
+ * @param {number} x - World X of its body
+ */
+export function turnForestPredatorFoot(instance, x) {
+  Side.turn(instance.sides, instance.predatorFootSide, x)
+}
+
+/**
  * The centipede's hiss, called every frame: starts its voice when asked to
  * be heard, follows the loudness (a new hiss opens with its slide down,
  * see HISS_SLIDE) and lets the voice go a moment after it fell silent. A
@@ -816,15 +859,17 @@ export function setForestPredatorFootGain(instance, gain) {
  * frames stopped) the hiss dies away by itself.
  * @param {Object} instance - Sound instance from create()
  * @param {number} near - 0 (silent: no attack, or out of earshot) … 1 (attacking right by the hero)
+ * @param {number} [x] - World X it hisses from (none: left where it is)
  */
-export function setForestPredatorHiss(instance, near) {
+export function setForestPredatorHiss(instance, near, x) {
   if (!instance) return
   const level = globalMuteProceduralSounds || instance._forestSfxMuted ? 0 : near
-  level > 0 && !instance._predatorHiss && startPredatorHiss(instance)
+  level > 0 && !instance._predatorHiss && startPredatorHiss(instance, x)
   const hiss = instance._predatorHiss
   if (!hiss) return
   const now = hiss.ctx.currentTime
   level > 0 && !hiss.on && openHiss(hiss, now)
+  Side.turn(instance.sides, hiss.side, x)
   hiss.on = level > 0
   //
   // The fall planned at the last call is dropped and planned anew, HISS_HOLD
@@ -852,6 +897,7 @@ export function stopForestPredatorHiss(instance) {
   instance._predatorHiss = null
   hiss.sources.forEach(node => node.stop())
   hiss.master.disconnect()
+  hiss.side.out.disconnect()
 }
 
 /**
@@ -909,20 +955,22 @@ export function playForestPredatorFootstep(instance, run = 0) {
  * Short creak when a lip-tree rocks from a nearby landing jolt.
  * @param {Object} instance - Sound instance from create()
  * @param {number} [near=1] - How loud it is heard: 0 (far) … 1 (right by the hero)
+ * @param {number} [x] - World X it sounds from (none: the middle)
  */
-export function playForestEarTreeShake(instance, near = 1) {
+export function playForestEarTreeShake(instance, near = 1, x) {
   if (!instance?.audioContext || near <= 0) return
-  playForestSoftWoodImpact(instance, instance.landGain, CFG.audio.sfx.land * 0.55 * near, 0.11)
+  playForestSoftWoodImpact(instance, Side.at(instance.sides, x).out, CFG.audio.sfx.land * 0.55 * near, 0.11)
 }
 
 /**
  * Anchor apple knocked from the start branch — soft padded thump when it drops.
  * @param {Object} instance - Sound instance from create()
  * @param {number} [near=1] - How loud it is heard: 0 (far) … 1 (right by the hero)
+ * @param {number} [x] - World X it sounds from (none: the middle)
  */
-export function playForestAppleSoftFall(instance, near = 1) {
+export function playForestAppleSoftFall(instance, near = 1, x) {
   if (!instance?.audioContext || near <= 0) return
-  playForestAppleSoftImpact(instance, instance.landGain, CFG.audio.sfx.land * APPLE_THUD_VOLUME * near)
+  playForestAppleSoftImpact(instance, Side.at(instance.sides, x).out, CFG.audio.sfx.land * APPLE_THUD_VOLUME * near)
 }
 
 /**
@@ -930,11 +978,12 @@ export function playForestAppleSoftFall(instance, near = 1) {
  * few bright shard ticks scattered right after the impact.
  * @param {Object} instance - Sound instance from create()
  * @param {number} [near=1] - How loud it is heard: 0 (far) … 1 (right by the hero)
+ * @param {number} [x] - World X it sounds from (none: the middle)
  */
-export function playForestTomatoExplosion(instance, near = 1) {
+export function playForestTomatoExplosion(instance, near = 1, x) {
   if (!instance?.audioContext || near <= 0) return
   const ctx = instance.audioContext
-  const out = instance.forestSfxGain || ctx.destination
+  const { out } = Side.at(instance.sides, x)
   const now = ctx.currentTime
   const size = Math.floor(ctx.sampleRate * TOMATO_BLAST_DURATION)
   const buffer = ctx.createBuffer(1, size, ctx.sampleRate)
@@ -1273,7 +1322,8 @@ function initAmbient(instance) {
   //
   instance.ambientMasterGain = instance.audioContext.createGain()
   instance.ambientMasterGain.gain.value = CFG.audio.ambient.volume
-  instance.ambientMasterGain.connect(instance.audioContext.destination)
+  instance.ambientSide = Side.own(instance.sides)
+  instance.ambientMasterGain.connect(instance.ambientSide.out)
 }
 /**
  * Create simple drone
@@ -1494,11 +1544,13 @@ export function resumeGlobalAudio() {
  * over rain ambience.
  * @param {Object} instance - Sound instance
  * @param {number} [volume=0.3] - Peak volume multiplier (0..1+)
+ * @param {number} [x] - World X it sounds from (none: the middle)
  */
-export function playSplashSound(instance, volume = 0.3) {
+export function playSplashSound(instance, volume = 0.3, x) {
   if (globalMuteProceduralSounds) return
   const ctx = instance.audioContext
   if (!ctx || ctx.state !== 'running') return
+  const { out } = Side.at(instance.sides, x)
   const now = ctx.currentTime
   const duration = 0.22
   //
@@ -1523,7 +1575,7 @@ export function playSplashSound(instance, volume = 0.3) {
   bodyGain.gain.exponentialRampToValueAtTime(0.001, now + duration)
   bodyNoise.connect(bodyFilter)
   bodyFilter.connect(bodyGain)
-  bodyGain.connect(ctx.destination)
+  bodyGain.connect(out)
   bodyNoise.start(now)
   bodyNoise.stop(now + duration)
   const hissNoise = ctx.createBufferSource()
@@ -1539,7 +1591,7 @@ export function playSplashSound(instance, volume = 0.3) {
   hissGain.gain.exponentialRampToValueAtTime(0.001, now + 0.11)
   hissNoise.connect(hissFilter)
   hissFilter.connect(hissGain)
-  hissGain.connect(ctx.destination)
+  hissGain.connect(out)
   hissNoise.start(now)
   hissNoise.stop(now + 0.14)
 }
@@ -1561,6 +1613,10 @@ const STROKE_SPEED = 0.7
 const STROKE_SPEED_RANGE = 0.75
 const STROKE_FROM_MOST = 0.3
 const STROKE_VOLUME_JITTER = 0.6
+//
+// No water-steps take is played softer than this, nor over full.
+//
+const TAKE_LEAST_VOLUME = 0.05
 /**
  * Plays a single water-steps take (no chained replay) — used when the hero
  * first falls into the forest lake.
@@ -1570,19 +1626,29 @@ const STROKE_VOLUME_JITTER = 0.6
 export function playWaterStepsOnce(instance, volume = 0.42) {
   if (!instance) return
   const jitter = 1 + (Math.random() - 0.5) * WATER_STEPS_VOLUME_JITTER
-  const vol = Math.min(1, Math.max(0.05, volume * jitter))
-  playWaterStepsHtml5(vol, 1)
+  playWaterStepsHtml5(volume * jitter, 1)
 }
 /**
  * Plays one stroke of the centipede swimming (see STROKE_SPEED): no two
  * sound alike.
  * @param {Object} instance - Sound instance
  * @param {number} volume - Playback volume 0..1
+ * @param {number} [x] - World X it sounds from (none: the middle)
  */
-export function playWaterStroke(instance, volume) {
-  if (!instance) return
+export function playWaterStroke(instance, volume, x) {
+  const ctx = runningProceduralContext(instance)
+  const take = instance?.strokeTakes.buffers[0]
+  if (!ctx || !take) return
   const jitter = 1 + (Math.random() - HALF) * STROKE_VOLUME_JITTER
-  playWaterStepsHtml5(volume * jitter, STROKE_SPEED + Math.random() * STROKE_SPEED_RANGE, Math.random() * STROKE_FROM_MOST, false)
+  const source = ctx.createBufferSource()
+  source.buffer = take
+  source.playbackRate.value = STROKE_SPEED + Math.random() * STROKE_SPEED_RANGE
+  const level = ctx.createGain()
+  level.gain.value = clampTakeVolume(volume * jitter)
+  source.connect(level)
+  level.connect(Side.at(instance.sides, x).out)
+  freeOnEnd(source, level)
+  source.start(ctx.currentTime, Math.random() * STROKE_FROM_MOST)
 }
 /**
  * Stops forest water-steps loop playback.
@@ -1645,18 +1711,16 @@ export function unlockWaterStepsAudio() {
   })
 }
 //
-// Plays one water-steps take from the pool at the given volume/speed, from
-// `from` s into it, its pitch kept whatever its speed (`keepPitch`) or
-// going with it.
+// Plays one water-steps take from the pool at the given volume/speed, its
+// pitch kept whatever its speed.
 //
-function playWaterStepsHtml5(volume, speed, from = 0, keepPitch = true) {
+function playWaterStepsHtml5(volume, speed) {
   const pool = getWaterStepsPool()
   const audio = pool[waterStepsPoolIndex]
   waterStepsPoolIndex = (waterStepsPoolIndex + 1) % pool.length
   audio.pause()
-  audio.currentTime = from
-  audio.volume = Math.min(1, Math.max(0.05, volume))
-  audio.preservesPitch = keepPitch
+  audio.currentTime = 0
+  audio.volume = clampTakeVolume(volume)
   audio.playbackRate = speed
   audio.play().catch(() => {})
   return {
@@ -1692,16 +1756,18 @@ export function stopTrampWaterStepsLoop(instance) {
  * @param {Object} instance - Sound instance from create()
  * @param {number} volume - 0..1 (0 while it does not spin or is out of earshot)
  * @param {number} rate - Spin rate (1 = cruise; higher whirrs faster)
+ * @param {number} [x] - World X it whirrs at (none: left where it is)
  */
-export function setPropellerHum(instance, volume, rate) {
+export function setPropellerHum(instance, volume, rate, x) {
   if (!instance) return
   const muted = globalMuteProceduralSounds || instance._forestSfxMuted
   const level = muted ? 0 : volume
-  level > 0 && !instance._propellerHum && startPropellerHum(instance)
+  level > 0 && !instance._propellerHum && startPropellerHum(instance, x)
   const hum = instance._propellerHum
   if (!hum) return
   const now = hum.ctx.currentTime
   hum.master.gain.setTargetAtTime(level * PROP_HUM_GAIN, now, PROP_HUM_SMOOTH)
+  Side.turn(instance.sides, hum.side, x)
   hum.chopLfo.frequency.setTargetAtTime(PROP_HUM_BLADE_HZ * rate, now, PROP_HUM_SMOOTH)
   hum.tone.frequency.setTargetAtTime(PROP_HUM_TONE_HZ * rate, now, PROP_HUM_SMOOTH)
   if (level > 0) {
@@ -1722,6 +1788,7 @@ export function stopPropellerHum(instance) {
   humming.delete(instance)
   hum.sources.forEach(node => node.stop())
   hum.master.disconnect()
+  hum.side.out.disconnect()
 }
 /**
  * Forest eye-flower notices the hero: a short trembling rustle of its blades.
@@ -1817,10 +1884,12 @@ export function playVineStretch(instance) {
  * A trampoline mushroom snaps back wide after an idle squeeze: a small plop.
  * @param {Object} instance - Sound instance from create()
  * @param {number} [near=1] - How loud it is heard: 0 (far) … 1 (right by the hero)
+ * @param {number} [x] - World X it sounds from (none: the middle)
  */
-export function playTrampMushroomSnap(instance, near = 1) {
+export function playTrampMushroomSnap(instance, near = 1, x) {
   const ctx = runningProceduralContext(instance)
   if (!ctx || near <= 0) return
+  const { out } = Side.at(instance.sides, x)
   const now = ctx.currentTime
   const end = now + TRAMP_SNAP_SEC
   const tone = ctx.createOscillator()
@@ -1829,7 +1898,7 @@ export function playTrampMushroomSnap(instance, near = 1) {
   tone.frequency.exponentialRampToValueAtTime(TRAMP_SNAP_TONE_END, end)
   const toneEnv = createSoftEnvelope(ctx, now, TRAMP_SNAP_TONE_GAIN * near, TRAMP_SNAP_SEC)
   tone.connect(toneEnv)
-  toneEnv.connect(ctx.destination)
+  toneEnv.connect(out)
   const tick = ctx.createBufferSource()
   tick.buffer = createReadyTvNoiseBuffer(ctx, TRAMP_SNAP_TICK_SEC)
   const lp = ctx.createBiquadFilter()
@@ -1838,7 +1907,7 @@ export function playTrampMushroomSnap(instance, near = 1) {
   const tickEnv = createSoftEnvelope(ctx, now, TRAMP_SNAP_TICK_GAIN * near, TRAMP_SNAP_TICK_SEC)
   tick.connect(lp)
   lp.connect(tickEnv)
-  tickEnv.connect(ctx.destination)
+  tickEnv.connect(out)
   tone.start(now)
   tick.start(now)
   tone.stop(end)
@@ -1915,11 +1984,13 @@ export function playFlowerEarthGulp(instance) {
  * Plays a single water drip sound (short pitched sine with fast decay)
  * @param {Object} instance - Sound instance
  * @param {number} [volume=0.15] - Volume
+ * @param {number} [x] - World X it sounds from (none: the middle)
  */
-export function playDripSound(instance, volume = 0.15) {
+export function playDripSound(instance, volume = 0.15, x) {
   if (globalMuteProceduralSounds) return
   const ctx = instance.audioContext
   if (!ctx || ctx.state !== 'running') return
+  const { out } = Side.at(instance.sides, x)
   const now = ctx.currentTime
   const freq = 800 + Math.random() * 1200
   const duration = 0.06 + Math.random() * 0.06
@@ -1935,7 +2006,7 @@ export function playDripSound(instance, volume = 0.15) {
   filter.frequency.value = 2500
   osc.connect(filter)
   filter.connect(gain)
-  gain.connect(ctx.destination)
+  gain.connect(out)
   osc.start(now)
   osc.stop(now + duration)
 }
@@ -1968,9 +2039,9 @@ function createReadyTvNoiseBuffer(ctx, seconds) {
 }
 //
 // The whirr's nodes: looped noise through a band, chopped by a blade-rate
-// LFO, plus a quiet low triangle, all into the forest SFX bus at silence.
+// LFO, plus a quiet low triangle, all at silence, from the side of x.
 //
-function startPropellerHum(instance) {
+function startPropellerHum(instance, x) {
   const ctx = runningProceduralContext(instance)
   if (!ctx) return
   const noise = ctx.createBufferSource()
@@ -2000,19 +2071,21 @@ function startPropellerHum(instance) {
   chop.connect(master)
   tone.connect(toneGain)
   toneGain.connect(chop)
-  master.connect(instance.forestSfxGain ?? ctx.destination)
+  const side = Side.own(instance.sides)
+  Side.put(instance.sides, side, x)
+  master.connect(side.out)
   noise.start()
   chopLfo.start()
   tone.start()
-  instance._propellerHum = { ctx, master, chopLfo, tone, sources: [noise, chopLfo, tone], quietSince: null }
+  instance._propellerHum = { ctx, master, side, chopLfo, tone, sources: [noise, chopLfo, tone], quietSince: null }
   humming.add(instance)
 }
 //
 // The hiss's nodes: looped noise through its band and, low-passed, its
 // rasp, both through a breath gain that the flutter and the slow swell
-// swing under 1, into the forest SFX bus at silence.
+// swing under 1, at silence, from the side of x.
 //
-function startPredatorHiss(instance) {
+function startPredatorHiss(instance, x) {
   const ctx = runningProceduralContext(instance)
   if (!ctx) return
   const noise = ctx.createBufferSource()
@@ -2049,11 +2122,13 @@ function startPredatorHiss(instance) {
   band.connect(breath)
   raspGain.connect(breath)
   breath.connect(master)
-  master.connect(instance.forestSfxGain ?? ctx.destination)
+  const side = Side.own(instance.sides)
+  Side.put(instance.sides, side, x)
+  master.connect(side.out)
   noise.start()
   flutter.start()
   swell.start()
-  instance._predatorHiss = { ctx, master, band, sources: [noise, flutter, swell], on: false, quietSince: null }
+  instance._predatorHiss = { ctx, master, side, band, sources: [noise, flutter, swell], on: false, quietSince: null }
 }
 //
 // A new hiss: its band opens high and slides down (see HISS_SLIDE).
@@ -2062,6 +2137,24 @@ function openHiss(hiss, now) {
   hiss.band.frequency.cancelScheduledValues(now)
   hiss.band.frequency.setValueAtTime(HISS_F0, now)
   hiss.band.frequency.exponentialRampToValueAtTime(HISS_F1, now + HISS_SLIDE)
+}
+//
+// The whisper's way out through the context: its level and its side, for
+// good (an element can be let out through a context only once).
+//
+function createWhisperVoice(ctx) {
+  const audio = getEarTreeWhisperAudio()
+  const sides = Side.create(ctx, ctx.destination)
+  const side = Side.own(sides)
+  const level = ctx.createGain()
+  level.gain.value = earTreeWhisperLevel
+  ctx.createMediaElementSource(audio).connect(level)
+  level.connect(side.out)
+  audio.volume = 1
+  return { sides, side, level }
+}
+function clampTakeVolume(volume) {
+  return Math.min(1, Math.max(TAKE_LEAST_VOLUME, volume))
 }
 //
 // Audio context ready for a one-shot procedural sound (null while muted or suspended).

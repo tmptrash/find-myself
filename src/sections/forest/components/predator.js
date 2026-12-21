@@ -531,7 +531,9 @@ function syncFootstepAudibility(inst) {
   // menu's forest faded out).
   //
   const about = Boolean(inst.hero?.character?.pos) && !inst.obj.hidden && !isPredatorFeasting(inst)
-  const near = about ? Sound.heard(sfx, predatorBodyCenterX(inst), inst.y, FOOT_HEAR) : 0
+  const x = predatorBodyCenterX(inst)
+  const near = about ? Sound.heard(sfx, x, inst.y, FOOT_HEAR) : 0
+  near > 0 && Sound.turnForestPredatorFoot(sfx, x)
   inst.footHearable = near > 0
   if (Math.abs(near - inst.footNear) < FOOT_NEAR_STEP && (near > 0) === (inst.footNear > 0)) return
   inst.footNear = near
@@ -545,7 +547,7 @@ function tickHiss(inst, dt) {
   if (!inst.sfx) return
   const attacking = ATTACK_STATES.includes(inst.state) && !inst.obj.hidden
   inst.hissLeft = attacking ? HISS_LINGER : Math.max(0, inst.hissLeft - dt)
-  Sound.setForestPredatorHiss(inst.sfx, inst.hissLeft > 0 ? Sound.heard(inst.sfx, inst.x, inst.y, HISS_HEAR) : 0)
+  Sound.setForestPredatorHiss(inst.sfx, inst.hissLeft > 0 ? Sound.heard(inst.sfx, inst.x, inst.y, HISS_HEAR) : 0, inst.x)
 }
 //
 // Its strokes in the water (see STROKE_EVERY), from where its head is.
@@ -556,7 +558,7 @@ function tickStrokes(inst, dt) {
   if (!stroking || inst.strokeIn > 0 || !inst.sfx || inst.sfx._forestSfxMuted || inst.obj.hidden) return
   inst.strokeIn = STROKE_EVERY * (1 + (Math.random() * 2 - 1) * STROKE_EVERY_JITTER)
   const near = Sound.heard(inst.sfx, inst.x, inst.y, STROKE_HEAR)
-  near > 0 && Sound.playWaterStroke(inst.sfx, STROKE_VOLUME * near)
+  near > 0 && Sound.playWaterStroke(inst.sfx, STROKE_VOLUME * near, inst.x)
 }
 
 function isPredatorInView(inst) {

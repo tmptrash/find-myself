@@ -1,5 +1,6 @@
 import { CFG } from '../../../cfg.js'
 import * as Hearing from '../../../utils/hearing.js'
+import * as Side from '../../../utils/sound-side.js'
 import { versioned } from '../../../utils/asset-url.js'
 import { freeOnEnd } from '../../../utils/audio-free.js'
 import * as Layout from './cave-layout.js'
@@ -49,8 +50,9 @@ const PARAM_SMOOTH = 0.08
 const LAKE_Y = Layout.LAKE_SURFACE_Y
 //
 // Drip sources: where they fall (world X, Y — under the hall as drawn,
-// see Layout.grownY), base period and pitch; the lake's plop. Each is panned by where it falls beside the hero (PAN_SPAN
-// px off him: all the way, PAN_MOST at most).
+// see Layout.grownY), base period and pitch; the lake's plop. Each is heard
+// from its side of the hero (utils/sound-side.js), as every sound here with
+// a place in the cave.
 //
 const DRIP_SOURCES = [
   { x: 420, y: 250, period: 2.3, pitch: 1700 },
@@ -65,8 +67,6 @@ const DRIP_SOURCES = [
 // A drop seen falling (cave-drip.js) hitting the floor: a drip's pitch.
 //
 const SEEN_DROP = { pitch: 1750 }
-const PAN_SPAN = 900
-const PAN_MOST = 0.8
 //
 // How a sound fades with its distance from the hero: by the rule every
 // level shares (utils/hearing.js, CFG.audio.hear: full by him, gone at its
@@ -110,7 +110,7 @@ const SLOSH_GULP_SPREAD = 0.35
 const SLOSH_GULP_GAIN = 0.8
 const DRIP_PERIOD_JITTER = 0.55
 const DRIP_PERIOD_SCALE = 2.5
-const DRIP_VOLUME = 0.12
+const DRIP_VOLUME = 0.085
 const PITCH_JITTER = 0.5
 //
 // One drop (a real drop rings through the air bubble it traps: a sine
@@ -143,12 +143,6 @@ const SPLASH_PITCH_MIN = 1.4
 const SPLASH_PITCH_RANGE = 0.6
 const SPLASH_GAIN_MIN = 0.25
 const SPLASH_GAIN_RANGE = 0.15
-//
-// A drop's panner (its sounds all through it) is taken out of the graph
-// DRIP_FREE_MS after the drop — its longest ring over long before (see
-// audio-free.js: what each of its sounds is made of goes as it ends).
-//
-const DRIP_FREE_MS = 2000
 //
 // Distant pebble falls.
 //
@@ -254,8 +248,8 @@ const WITHER_GAIN = 0.22
 //
 // A newt's hiss (playHiss: at another newt it faces off, and at the hero as
 // its mouth opens to bite him — one voice for both), HISS.gain loud right
-// by the hero, HISS.echo of it into the cave's echo, panned by where the
-// newt is. Each hiss is its own (every pick below a range, never alike),
+// by the hero, HISS.echo of it into the cave's echo, from where the newt
+// is. Each hiss is its own (every pick below a range, never alike),
 // HISS.time s long: a dry click of the throat opening (HISS.click: its
 // band Hz and length s, HISS.click.share as loud); the sibilant itself —
 // noise through a high-pass (HISS.high Hz) and a band that is flung up
@@ -269,7 +263,7 @@ const WITHER_GAIN = 0.22
 // HISS.growl.depth — a throat's breath is never even.
 //
 const HISS = {
-  gain: 0.2,
+  gain: 0.14,
   echo: 0.4,
   time: [0.85, 1.2],
   attack: 0.03,
@@ -766,6 +760,7 @@ export function create(sfx, volume = 1) {
     ctx,
     out,
     send,
+    sides: Side.create(ctx, out, send),
     loops: [],
     rumble: null,
     drips: DRIP_SOURCES.map(src => ({ ...src, wait: Math.random() * src.period * DRIP_PERIOD_SCALE })),
@@ -794,10 +789,12 @@ export function createDry(sfx) {
   const out = ctx.createGain()
   out.gain.value = MASTER_GAIN
   out.connect(ctx.destination)
+  const send = ctx.createGain()
   return {
     ctx,
     out,
-    send: ctx.createGain(),
+    send,
+    sides: Side.create(ctx, out, send),
     loops: [],
     brown: noiseBuffer(ctx, true),
     white: noiseBuffer(ctx, false),
@@ -816,20 +813,33 @@ export function startAmbience(inst) {
 }
 
 /**
+ * Tells where the hero is now: every sound with a place in the cave is
+ * heard from its side of him (utils/sound-side.js); with nobody told of,
+ * all of them in the middle.
+ * @param {Object} inst - Cave sound instance
+ * @param {{x: number}} ear - Where the hero is
+ */
+export function hearFrom(inst, ear) {
+  Side.hear(inst.sides, ear)
+}
+
+/**
  * Ticks the rumble, drip and pebble timers; drips are louder near the hero.
  * @param {Object} inst - Cave sound instance
  * @param {number} dt - Delta time
  * @param {{x: number, y: number}} ear - Where the hero is
+ * @param {{x: number}} [middle=ear] - What the sounds' sides are told from (the menu: the middle of its view)
  */
-export function onUpdate(inst, dt, ear) {
+export function onUpdate(inst, dt, ear, middle = ear) {
   if (inst.stopped || inst.ctx.state !== 'running') return
+  hearFrom(inst, middle)
   inst.rumble && updateRumble(inst, dt)
   inst.drips.forEach(d => {
     d.wait -= dt
     if (d.wait > 0) return
     d.wait = d.period * DRIP_PERIOD_SCALE * (1 - DRIP_PERIOD_JITTER / 2 + Math.random() * DRIP_PERIOD_JITTER)
     const near = dripNear(ear, d.x, d.y)
-    near > 0 && playDrip(inst, d, near, panOf(ear, d.x))
+    near > 0 && playDrip(inst, d, near, d.x)
   })
   inst.pebbleWait -= dt
   if (inst.pebbleWait > 0) return
@@ -881,16 +891,17 @@ export function muffled(ear, x, y) {
  * @param {Object} inst - Cave sound instance
  * @param {number} strength - 0..1 (leaving the water is a small one)
  * @param {number} near - 0 (far) … 1 (right next to the hero)
+ * @param {number} [x] - World X it sounds from (none: the middle)
  */
-export function playFishSplash(inst, strength, near) {
+export function playFishSplash(inst, strength, near, x) {
   if (!ready(inst)) return
-  near > 0 && playDrip(inst, FISH_SPLASH, near * strength * FISH_SPLASH_GAIN, 0)
+  near > 0 && playDrip(inst, FISH_SPLASH, near * strength * FISH_SPLASH_GAIN, x)
 }
 
 /**
  * A drop seen falling hitting the floor at x (cave-drip.js): a drip's
- * click and ring, faded by its distance from the hero and panned by where
- * it falls beside him.
+ * click and ring, faded by its distance from the hero, from its side of
+ * him.
  * @param {Object} inst - Cave sound instance
  * @param {{x: number, y: number}} ear - Where the hero is
  * @param {number} x - World X of the drop
@@ -899,18 +910,20 @@ export function playFishSplash(inst, strength, near) {
 export function playSeenDrop(inst, ear, x, y) {
   if (!ready(inst)) return
   const near = dripNear(ear, x, y)
-  near > 0 && playDrip(inst, SEEN_DROP, near, panOf(ear, x))
+  near > 0 && playDrip(inst, SEEN_DROP, near, x)
 }
 
 /**
  * The lurker plant breaking the water: a slosh with low gurgles.
  * @param {Object} inst - Cave sound instance
  * @param {number} near - 1 by the hero, falling off with distance
+ * @param {number} [x] - World X it sounds from (none: the middle)
  */
-export function playSlosh(inst, near) {
+export function playSlosh(inst, near, x) {
   if (!ready(inst)) return
   const { ctx } = inst
   const at = ctx.currentTime
+  const side = Side.at(inst.sides, x)
   if (near <= 0) return
   const volume = near * SLOSH_GAIN
   const src = ctx.createBufferSource()
@@ -927,13 +940,13 @@ export function playSlosh(inst, near) {
   g.gain.exponentialRampToValueAtTime(SILENT, at + SLOSH_TIME)
   src.connect(band)
   band.connect(g)
-  g.connect(inst.out)
-  g.connect(inst.send)
+  g.connect(side.out)
+  g.connect(side.send)
   freeOnEnd(src, band, g)
   src.start(at, Math.random() * NOISE_SECONDS / 2, SLOSH_TIME * 2)
   for (let i = 0; i < SLOSH_GULPS; i++) {
     const pitch = SLOSH_GULP_PITCH * (1 + Math.random())
-    dropRing(inst, at + SLOSH_GULP_FROM + Math.random() * SLOSH_GULP_SPREAD, pitch, SLOSH_GULP_GLIDE, SLOSH_GULP_TAU, volume * SLOSH_GULP_GAIN, inst.out)
+    dropRing(inst, at + SLOSH_GULP_FROM + Math.random() * SLOSH_GULP_SPREAD, pitch, SLOSH_GULP_GLIDE, SLOSH_GULP_TAU, volume * SLOSH_GULP_GAIN, side)
   }
 }
 
@@ -987,13 +1000,15 @@ export function playStoneStep(inst, land) {
  * A newt's footfall on the soil: a quiet rustle.
  * @param {Object} inst - Cave sound instance
  * @param {number} near - 1 by the hero, falling off with distance (less for a slow step)
+ * @param {number} [x] - World X it sounds from (none: the middle)
  */
-export function playRustle(inst, near) {
+export function playRustle(inst, near, x) {
   if (!ready(inst) || near < RUSTLE_FLOOR) return
   const at = inst.ctx.currentTime
   const pitch = 1 + (Math.random() - HALF) * RUSTLE_JITTER
   const gain = RUSTLE_GAIN * near * vary(RUSTLE_LOUD_VARY)
   const voice = rustleVoice(inst)
+  Side.put(inst.sides, voice.side, x)
   swellOn(voice.swell, at, RUSTLE_BAND * pitch, PAT_ATTACK, RUSTLE_TIME, gain)
   swellOn(voice.pad, at, RUSTLE_PAD_LP * pitch, PAT_ATTACK, RUSTLE_PAD_TIME, gain * RUSTLE_PAD_SHARE)
   for (let i = 0; i < RUSTLE_GRAINS; i++) swellOn(voice.grains[i], at + Math.random() * RUSTLE_GRAIN_SPREAD, RUSTLE_GRAIN_BAND * pitch * (1 + Math.random() * HALF), 0, RUSTLE_GRAIN_TIME, gain * RUSTLE_GRAIN_SHARE)
@@ -1004,14 +1019,16 @@ export function playRustle(inst, near) {
  * HOP_GAIN).
  * @param {Object} inst - Cave sound instance
  * @param {number} near - 1 by the hero, falling off with distance
+ * @param {number} [x] - World X it sounds from (none: the middle)
  */
-export function playHop(inst, near) {
+export function playHop(inst, near, x) {
   if (!ready(inst) || near <= 0) return
   const at = inst.ctx.currentTime
+  const side = Side.at(inst.sides, x)
   const pitch = 1 + (Math.random() - HALF) * HOP_JITTER
   const gain = HOP_GAIN * near * vary(HOP_LOUD_VARY)
-  softBurst(inst, inst.brown, at, 'lowpass', HOP_LP * pitch, 1, HOP_TIME, gain)
-  padTone(inst, at, HOP_TAP_FROM * pitch, HOP_TAP_TO * pitch, HOP_TAP_ATTACK, HOP_TAP_TIME, gain * HOP_TAP_SHARE)
+  softBurst(inst, inst.brown, at, 'lowpass', HOP_LP * pitch, 1, HOP_TIME, gain, side)
+  padTone(inst, at, HOP_TAP_FROM * pitch, HOP_TAP_TO * pitch, HOP_TAP_ATTACK, HOP_TAP_TIME, gain * HOP_TAP_SHARE, side)
 }
 
 /**
@@ -1019,15 +1036,17 @@ export function playHop(inst, near) {
  * tick (see LAND_GAIN).
  * @param {Object} inst - Cave sound instance
  * @param {number} near - 1 by the hero at full speed, less farther off or softer
+ * @param {number} [x] - World X it sounds from (none: the middle)
  */
-export function playHopLand(inst, near) {
+export function playHopLand(inst, near, x) {
   if (!ready(inst) || near <= 0) return
   const at = inst.ctx.currentTime
+  const side = Side.at(inst.sides, x)
   const pitch = 1 + (Math.random() - HALF) * HOP_JITTER
   const gain = LAND_GAIN * near * vary(HOP_LOUD_VARY)
-  softBurst(inst, inst.brown, at, 'lowpass', LAND_LP * pitch, 1, LAND_TIME, gain)
-  softBurst(inst, inst.white, at, 'bandpass', LAND_TICK_BAND * pitch, LAND_TICK_Q, LAND_TICK_TIME, gain * LAND_TICK_SHARE)
-  burst(inst, at + Math.random() * LAND_GRAIN_SPREAD, 'bandpass', LAND_GRAIN_BAND * pitch, LAND_GRAIN_TIME, gain * LAND_GRAIN_SHARE, inst.out)
+  softBurst(inst, inst.brown, at, 'lowpass', LAND_LP * pitch, 1, LAND_TIME, gain, side)
+  softBurst(inst, inst.white, at, 'bandpass', LAND_TICK_BAND * pitch, LAND_TICK_Q, LAND_TICK_TIME, gain * LAND_TICK_SHARE, side)
+  burst(inst, at + Math.random() * LAND_GRAIN_SPREAD, 'bandpass', LAND_GRAIN_BAND * pitch, LAND_GRAIN_TIME, gain * LAND_GRAIN_SHARE, side)
 }
 
 /**
@@ -1036,16 +1055,18 @@ export function playHopLand(inst, near) {
  * @param {Object} inst - Cave sound instance
  * @param {number} near - 1 by the hero, falling off with distance
  * @param {number} speed - How fast the newt goes (px/s)
+ * @param {number} [x] - World X it sounds from (none: the middle)
  */
-export function playNewtStep(inst, near, speed) {
+export function playNewtStep(inst, near, speed, x) {
   if (!ready(inst) || near <= 0) return
   const at = inst.ctx.currentTime
+  const side = Side.at(inst.sides, x)
   const pitch = 1 + (Math.random() - HALF) * RUSTLE_JITTER
   const loud = NEWT_STEP_SOFT + (1 - NEWT_STEP_SOFT) * Math.min(1, speed / NEWT_STEP_FAST)
   const gain = NEWT_STEP_GAIN * near * loud * vary(RUSTLE_LOUD_VARY)
-  softBurst(inst, inst.brown, at, 'lowpass', NEWT_STEP_LP * pitch, 1, NEWT_STEP_THUD_TIME, gain)
-  softBurst(inst, inst.white, at, 'bandpass', NEWT_STEP_BAND * pitch, RUSTLE_Q, RUSTLE_TIME, gain * NEWT_STEP_RUSTLE_SHARE)
-  for (let i = 0; i < RUSTLE_GRAINS; i++) burst(inst, at + Math.random() * RUSTLE_GRAIN_SPREAD, 'bandpass', NEWT_STEP_GRAIN_BAND * pitch * (1 + Math.random() * HALF), RUSTLE_GRAIN_TIME, gain * RUSTLE_GRAIN_SHARE * NEWT_STEP_GRAIN_SHARE, inst.out)
+  softBurst(inst, inst.brown, at, 'lowpass', NEWT_STEP_LP * pitch, 1, NEWT_STEP_THUD_TIME, gain, side)
+  softBurst(inst, inst.white, at, 'bandpass', NEWT_STEP_BAND * pitch, RUSTLE_Q, RUSTLE_TIME, gain * NEWT_STEP_RUSTLE_SHARE, side)
+  for (let i = 0; i < RUSTLE_GRAINS; i++) burst(inst, at + Math.random() * RUSTLE_GRAIN_SPREAD, 'bandpass', NEWT_STEP_GRAIN_BAND * pitch * (1 + Math.random() * HALF), RUSTLE_GRAIN_TIME, gain * RUSTLE_GRAIN_SHARE * NEWT_STEP_GRAIN_SHARE, side)
 }
 
 /**
@@ -1053,14 +1074,16 @@ export function playNewtStep(inst, near, speed) {
  * (see WITHER_GAIN).
  * @param {Object} inst - Cave sound instance
  * @param {number} near - 1 by the hero, falling off with distance
+ * @param {number} [x] - World X it sounds from (none: the middle)
  */
-export function playWither(inst, near) {
+export function playWither(inst, near, x) {
   if (!ready(inst) || near <= 0) return
   const at = inst.ctx.currentTime
+  const side = Side.follow(inst.sides, x, WITHER_TIME)
   const gain = WITHER_GAIN * near
-  sweep(inst, inst.white, at, 'bandpass', WITHER_SIGH_FROM, WITHER_SIGH_TO, WITHER_SIGH_Q, WITHER_SIGH_ATTACK, WITHER_TIME, gain * WITHER_SIGH_SHARE)
-  crackle(inst, at, WITHER_CRACKS, WITHER_TIME, WITHER_CRACK_BAND, WITHER_CRACK_RANGE, WITHER_CRACK_TIME, gain)
-  padTone(inst, at, WITHER_GROAN_FROM, WITHER_GROAN_TO, WITHER_GROAN_ATTACK, WITHER_TIME, gain * WITHER_GROAN_SHARE)
+  sweep(inst, inst.white, at, 'bandpass', WITHER_SIGH_FROM, WITHER_SIGH_TO, WITHER_SIGH_Q, WITHER_SIGH_ATTACK, WITHER_TIME, gain * WITHER_SIGH_SHARE, side)
+  crackle(inst, at, WITHER_CRACKS, WITHER_TIME, WITHER_CRACK_BAND, WITHER_CRACK_RANGE, WITHER_CRACK_TIME, gain, side)
+  padTone(inst, at, WITHER_GROAN_FROM, WITHER_GROAN_TO, WITHER_GROAN_ATTACK, WITHER_TIME, gain * WITHER_GROAN_SHARE, side)
 }
 
 /**
@@ -1069,41 +1092,42 @@ export function playWither(inst, near) {
  * over a breath and a growl, each hiss its own (see HISS).
  * @param {Object} inst - Cave sound instance
  * @param {number} near - 1 by the hero, falling off with distance
- * @param {{x: number}} ear - Where the hero is
- * @param {number} x - World X of the newt (it is panned by its side of the hero)
+ * @param {number} [x] - World X of the newt (none: the middle)
  */
-export function playHiss(inst, near, ear, x) {
+export function playHiss(inst, near, x) {
   if (!ready(inst) || near <= 0) return
   const { ctx } = inst
   const at = ctx.currentTime
   const time = between(HISS.time)
   const gain = HISS.gain * near
-  const pan = ctx.createStereoPanner()
-  pan.pan.value = panOf(ear, x)
+  const side = Side.follow(inst.sides, x, time)
   const echo = ctx.createGain()
   echo.gain.value = HISS.echo
-  pan.connect(inst.out)
-  pan.connect(echo)
-  echo.connect(inst.send)
-  hissClick(inst, at, gain * HISS.click.share, pan)
-  hissSibilant(inst, at, time, gain, pan)
-  hissBreath(inst, at, time, gain * HISS.breath.share, pan)
-  hissGrowl(inst, at, time, gain * HISS.growl.share, pan, echo)
+  echo.connect(side.send)
+  const mix = ctx.createGain()
+  mix.connect(side.out)
+  mix.connect(echo)
+  hissClick(inst, at, gain * HISS.click.share, mix)
+  hissSibilant(inst, at, time, gain, mix)
+  hissBreath(inst, at, time, gain * HISS.breath.share, mix)
+  hissGrowl(inst, at, time, gain * HISS.growl.share, mix, echo)
 }
 
 /**
  * The slug landing on a stalk-eye's head: a wet splat (see SPLAT_GAIN).
  * @param {Object} inst - Cave sound instance
  * @param {number} near - 1 by the hero, falling off with distance
+ * @param {number} [x] - World X it sounds from (none: the middle)
  */
-export function playSplat(inst, near) {
+export function playSplat(inst, near, x) {
   if (!ready(inst) || near <= 0) return
   const at = inst.ctx.currentTime
+  const side = Side.at(inst.sides, x)
   const gain = SPLAT_GAIN * near
-  softBurst(inst, inst.brown, at, 'lowpass', SPLAT_LP, 1, SPLAT_THUD_TIME, gain)
-  sweep(inst, inst.white, at, 'bandpass', SPLAT_WET_FROM, SPLAT_WET_TO, SPLAT_WET_Q, SPLAT_WET_ATTACK, SPLAT_WET_TIME, gain * SPLAT_WET_SHARE)
-  padTone(inst, at, SPLAT_BODY_FROM, SPLAT_BODY_TO, SPLAT_BODY_ATTACK, SPLAT_BODY_TIME, gain * SPLAT_BODY_SHARE)
-  for (let i = 0; i < SPLAT_DROPS; i++) burst(inst, at + SPLAT_DROP_FROM + Math.random() * SPLAT_DROP_SPREAD, 'bandpass', SPLAT_DROP_BAND * (1 + Math.random() * HALF), SPLAT_DROP_TIME, gain * SPLAT_DROP_SHARE, inst.out)
+  softBurst(inst, inst.brown, at, 'lowpass', SPLAT_LP, 1, SPLAT_THUD_TIME, gain, side)
+  sweep(inst, inst.white, at, 'bandpass', SPLAT_WET_FROM, SPLAT_WET_TO, SPLAT_WET_Q, SPLAT_WET_ATTACK, SPLAT_WET_TIME, gain * SPLAT_WET_SHARE, side)
+  padTone(inst, at, SPLAT_BODY_FROM, SPLAT_BODY_TO, SPLAT_BODY_ATTACK, SPLAT_BODY_TIME, gain * SPLAT_BODY_SHARE, side)
+  for (let i = 0; i < SPLAT_DROPS; i++) burst(inst, at + SPLAT_DROP_FROM + Math.random() * SPLAT_DROP_SPREAD, 'bandpass', SPLAT_DROP_BAND * (1 + Math.random() * HALF), SPLAT_DROP_TIME, gain * SPLAT_DROP_SHARE, side)
 }
 
 /**
@@ -1112,51 +1136,51 @@ export function playSplat(inst, near) {
  * @param {Object} inst - Cave sound instance
  * @param {number} near - 1 by the hero, falling off with distance
  * @param {number} strength - How hard the toss is (0 … 1)
+ * @param {number} [x] - World X it sounds from (none: the middle)
  */
-export function playThrash(inst, near, strength) {
+export function playThrash(inst, near, strength, x) {
   if (!ready(inst) || near <= 0) return
   const at = inst.ctx.currentTime
+  const side = Side.at(inst.sides, x)
   const gain = THRASH_GAIN * near * strength
-  sweep(inst, inst.white, at, 'bandpass', THRASH_FROM, THRASH_TO, THRASH_WHISTLE_Q, THRASH_ATTACK, THRASH_TIME, gain)
-  for (let i = 0; i < THRASH_SQUEAKS; i++) squeak(inst, at + (i ? Math.random() * THRASH_SQUEAK_SPREAD : 0), gain * THRASH_SQUEAK_SHARE)
+  sweep(inst, inst.white, at, 'bandpass', THRASH_FROM, THRASH_TO, THRASH_WHISTLE_Q, THRASH_ATTACK, THRASH_TIME, gain, side)
+  for (let i = 0; i < THRASH_SQUEAKS; i++) squeak(inst, at + (i ? Math.random() * THRASH_SQUEAK_SPREAD : 0), gain * THRASH_SQUEAK_SHARE, side)
 }
 
 /**
  * One voice of the grasshoppers' wings (see WING_VOICES) set to one
- * flapping near the hero: as loud as it is near, panned to its side of
- * him (0: silent).
+ * flapping near the hero: as loud as it is near, from its side of him
+ * (0: silent).
  * @param {Object} inst - Cave sound instance
  * @param {number} i - The voice (0 … WING_VOICES - 1)
  * @param {number} near - 1 by the hero, falling off with distance (0: none)
- * @param {{x: number, y: number}} ear - Where the hero is
  * @param {number} x - World X of the grasshopper
  */
-export function setWings(inst, i, near, ear, x) {
+export function setWings(inst, i, near, x) {
   if (!ready(inst) || (near <= 0 && !inst.wings[i])) return
   const voice = wingVoice(inst, i)
   const now = inst.ctx.currentTime
   setSmooth(voice.level.gain, WING_GAIN * near, now)
-  setSmooth(voice.pan.pan, panOf(ear, x), now)
+  setSmooth(voice.pan.pan, Side.panOf(inst.sides, x), now)
 }
 
 /**
  * One voice of the flies' buzz (see BUZZ_VOICES) set to a fly in the air:
- * in that fly's own tone, as loud as it is near the hero, panned to its
- * side of him (0: silent).
+ * in that fly's own tone, as loud as it is near the hero, from its side of
+ * him (0: silent).
  * @param {Object} inst - Cave sound instance
  * @param {number} i - The voice (0 … BUZZ_VOICES - 1)
  * @param {number} near - 1 by the hero, falling off with distance (0: no fly)
- * @param {{x: number, y: number}} ear - Where the hero is
  * @param {number} x - World X of the fly
  * @param {{pitch: number, band: number, flap: number}} [tone] - The fly's own buzz (each 0 … 1; none: the voice keeps the one it has)
  */
-export function setBuzz(inst, i, near, ear, x, tone) {
+export function setBuzz(inst, i, near, x, tone) {
   if (!ready(inst) || (near <= 0 && !inst.buzz[i])) return
   const voice = buzzVoice(inst, i)
   const now = inst.ctx.currentTime
   tone && voice.tone !== tone && tuneBuzz(voice, tone, now)
   setSmooth(voice.level.gain, BUZZ_GAIN * near, now)
-  setSmooth(voice.pan.pan, panOf(ear, x), now)
+  setSmooth(voice.pan.pan, Side.panOf(inst.sides, x), now)
 }
 
 /**
@@ -1177,16 +1201,18 @@ export function hushFlies(inst) {
  * @param {Object} inst - Cave sound instance
  * @param {boolean} exhale - Blowing out (else drawing in)
  * @param {number} near - Loudness by how near the hero is, 0..1
+ * @param {number} [x] - World X it sounds from (none: the middle)
  */
-export function playGiantBreath(inst, exhale, near) {
+export function playGiantBreath(inst, exhale, near, x) {
   if (!ready(inst) || near <= 0) return
   const at = inst.ctx.currentTime
+  const side = Side.follow(inst.sides, x, exhale ? EXHALE_TIME : INHALE_TIME)
   if (!exhale) {
-    sweep(inst, inst.white, at, 'bandpass', INHALE_FROM, INHALE_TO, INHALE_Q, INHALE_ATTACK, INHALE_TIME, INHALE_GAIN * near)
+    sweep(inst, inst.white, at, 'bandpass', INHALE_FROM, INHALE_TO, INHALE_Q, INHALE_ATTACK, INHALE_TIME, INHALE_GAIN * near, side)
     return
   }
-  sweep(inst, inst.white, at, 'bandpass', EXHALE_FROM, EXHALE_TO, EXHALE_Q, EXHALE_ATTACK, EXHALE_TIME, EXHALE_GAIN * near)
-  sweep(inst, inst.brown, at, 'lowpass', BREATH_RUMBLE_HZ, BREATH_RUMBLE_HZ * BREATH_RUMBLE_DROP, 1, EXHALE_ATTACK, EXHALE_TIME, BREATH_RUMBLE_GAIN * near)
+  sweep(inst, inst.white, at, 'bandpass', EXHALE_FROM, EXHALE_TO, EXHALE_Q, EXHALE_ATTACK, EXHALE_TIME, EXHALE_GAIN * near, side)
+  sweep(inst, inst.brown, at, 'lowpass', BREATH_RUMBLE_HZ, BREATH_RUMBLE_HZ * BREATH_RUMBLE_DROP, 1, EXHALE_ATTACK, EXHALE_TIME, BREATH_RUMBLE_GAIN * near, side)
 }
 
 /**
@@ -1194,14 +1220,16 @@ export function playGiantBreath(inst, exhale, near) {
  * the shell crackling in them.
  * @param {Object} inst - Cave sound instance
  * @param {number} near - 1 by the hero, falling off with distance
+ * @param {number} [x] - World X it sounds from (none: the middle)
  */
-export function playSnap(inst, near) {
+export function playSnap(inst, near, x) {
   if (!ready(inst) || near <= 0) return
   const at = inst.ctx.currentTime
+  const side = Side.at(inst.sides, x)
   const gain = SNAP_GAIN * near
-  softBurst(inst, inst.white, at, 'bandpass', SNAP_BAND, SNAP_Q, SNAP_TIME, gain)
-  softBurst(inst, inst.brown, at, 'lowpass', SNAP_THUD_LP, 1, SNAP_THUD_TIME, gain * SNAP_THUD_SHARE)
-  crackle(inst, at, SNAP_CRACKLES, SNAP_CRACKLE_SPREAD, SNAP_CRACKLE_BAND, SNAP_CRACKLE_RANGE, SNAP_CRACKLE_TIME, gain * SNAP_CRACKLE_SHARE)
+  softBurst(inst, inst.white, at, 'bandpass', SNAP_BAND, SNAP_Q, SNAP_TIME, gain, side)
+  softBurst(inst, inst.brown, at, 'lowpass', SNAP_THUD_LP, 1, SNAP_THUD_TIME, gain * SNAP_THUD_SHARE, side)
+  crackle(inst, at, SNAP_CRACKLES, SNAP_CRACKLE_SPREAD, SNAP_CRACKLE_BAND, SNAP_CRACKLE_RANGE, SNAP_CRACKLE_TIME, gain * SNAP_CRACKLE_SHARE, side)
 }
 
 /**
@@ -1210,51 +1238,58 @@ export function playSnap(inst, near) {
  * a dull low knock with a soft click in it.
  * @param {Object} inst - Cave sound instance
  * @param {number} near - 1 by the hero, falling off with distance
+ * @param {number} [x] - World X it sounds from (none: the middle)
  */
-export function playSnapUnder(inst, near) {
+export function playSnapUnder(inst, near, x) {
   if (!ready(inst) || near <= 0) return
   const at = inst.ctx.currentTime
+  const side = Side.at(inst.sides, x)
   const gain = SNAP_UNDER_GAIN * near
-  softBurst(inst, inst.brown, at, 'lowpass', SNAP_UNDER_LP, 1, SNAP_UNDER_TIME, gain)
-  softBurst(inst, inst.white, at, 'lowpass', SNAP_UNDER_CLICK_LP, 1, SNAP_UNDER_CLICK_TIME, gain * SNAP_UNDER_CLICK_SHARE)
+  softBurst(inst, inst.brown, at, 'lowpass', SNAP_UNDER_LP, 1, SNAP_UNDER_TIME, gain, side)
+  softBurst(inst, inst.white, at, 'lowpass', SNAP_UNDER_CLICK_LP, 1, SNAP_UNDER_CLICK_TIME, gain * SNAP_UNDER_CLICK_SHARE, side)
 }
 
 /**
  * The thorn shooter shoots its thorn: its beak's pop, the thorn's hiss.
  * @param {Object} inst - Cave sound instance
  * @param {number} near - 1 by the hero, falling off with distance
+ * @param {number} [x] - World X it sounds from (none: the middle)
  */
-export function playThornShot(inst, near) {
+export function playThornShot(inst, near, x) {
   if (!ready(inst) || near <= 0) return
   const at = inst.ctx.currentTime
+  const side = Side.at(inst.sides, x)
   const gain = THORN_GAIN * near
-  softBurst(inst, inst.white, at, 'bandpass', THORN_POP_BAND, THORN_POP_Q, THORN_POP_TIME, gain)
-  sweep(inst, inst.white, at, 'bandpass', THORN_HISS_FROM, THORN_HISS_TO, THORN_HISS_Q, THORN_HISS_ATTACK, THORN_HISS_TIME, gain * THORN_HISS_SHARE)
+  softBurst(inst, inst.white, at, 'bandpass', THORN_POP_BAND, THORN_POP_Q, THORN_POP_TIME, gain, side)
+  sweep(inst, inst.white, at, 'bandpass', THORN_HISS_FROM, THORN_HISS_TO, THORN_HISS_Q, THORN_HISS_ATTACK, THORN_HISS_TIME, gain * THORN_HISS_SHARE, side)
 }
 
 /**
  * A thorn going in, into the soil or a body: a short dull tick.
  * @param {Object} inst - Cave sound instance
  * @param {number} near - 1 by the hero, falling off with distance
+ * @param {number} [x] - World X it sounds from (none: the middle)
  */
-export function playThornHit(inst, near) {
+export function playThornHit(inst, near, x) {
   if (!ready(inst) || near <= 0) return
-  softBurst(inst, inst.brown, inst.ctx.currentTime, 'lowpass', THORN_HIT_LP, 1, THORN_HIT_TIME, THORN_HIT_GAIN * near)
+  softBurst(inst, inst.brown, inst.ctx.currentTime, 'lowpass', THORN_HIT_LP, 1, THORN_HIT_TIME, THORN_HIT_GAIN * near, Side.at(inst.sides, x))
 }
 
 /**
  * A hand of the climber taking hold of the rock: a soft muffled pat.
  * @param {Object} inst - Cave sound instance
  * @param {number} near - 1 by the hero, falling off with distance
+ * @param {number} [x] - World X it sounds from (none: the middle)
  */
-export function playGrip(inst, near) {
+export function playGrip(inst, near, x) {
   if (!ready(inst) || near <= 0) return
   const at = inst.ctx.currentTime
+  const side = Side.at(inst.sides, x)
   const pitch = 1 + (Math.random() - HALF) * GRIP_JITTER
   const gain = GRIP_GAIN * near
-  padTone(inst, at, GRIP_PAD_FROM * pitch, GRIP_PAD_TO * pitch, GRIP_PAD_ATTACK, GRIP_PAD_TIME, gain)
-  softBurst(inst, inst.brown, at, 'lowpass', GRIP_HUSH_LP * pitch, 1, GRIP_HUSH_TIME, gain * GRIP_HUSH_SHARE)
-  for (let i = 0; i < GRIP_CRUMBS; i++) burst(inst, at + Math.random() * GRIP_CRUMB_SPREAD, 'lowpass', GRIP_CRUMB_LP * (1 + Math.random() * HALF), GRIP_CRUMB_TIME, gain * GRIP_CRUMB_SHARE, inst.out)
+  padTone(inst, at, GRIP_PAD_FROM * pitch, GRIP_PAD_TO * pitch, GRIP_PAD_ATTACK, GRIP_PAD_TIME, gain, side)
+  softBurst(inst, inst.brown, at, 'lowpass', GRIP_HUSH_LP * pitch, 1, GRIP_HUSH_TIME, gain * GRIP_HUSH_SHARE, side)
+  for (let i = 0; i < GRIP_CRUMBS; i++) burst(inst, at + Math.random() * GRIP_CRUMB_SPREAD, 'lowpass', GRIP_CRUMB_LP * (1 + Math.random() * HALF), GRIP_CRUMB_TIME, gain * GRIP_CRUMB_SHARE, side)
 }
 
 /**
@@ -1264,17 +1299,19 @@ export function playGrip(inst, near) {
  * @param {Object} inst - Cave sound instance
  * @param {number} near - 1 by the hero, falling off with distance (less for a chew)
  * @param {boolean} chew - A chew (else the bite)
+ * @param {number} [x] - World X it sounds from (none: the middle)
  */
-export function playSwamp(inst, near, chew) {
+export function playSwamp(inst, near, chew, x) {
   const buffer = inst.swamp.buffer
   if (!ready(inst) || near <= 0 || !buffer) return
   const at = inst.ctx.currentTime
-  if (!chew) return swampSlice(inst, buffer, at, 0, buffer.duration, between(SWAMP_BITE.rate), between(SWAMP_BITE.lp), SWAMP_GAIN * near)
+  const side = Side.at(inst.sides, x)
+  if (!chew) return swampSlice(inst, buffer, at, 0, buffer.duration, between(SWAMP_BITE.rate), between(SWAMP_BITE.lp), SWAMP_GAIN * near, side)
   const long = between(SWAMP_CHEW.long)
-  swampSlice(inst, buffer, at, loudFrom(inst.swamp, long), long, between(SWAMP_CHEW.rate), between(SWAMP_CHEW.lp), SWAMP_GAIN * near * between(SWAMP_CHEW.gain))
+  swampSlice(inst, buffer, at, loudFrom(inst.swamp, long), long, between(SWAMP_CHEW.rate), between(SWAMP_CHEW.lp), SWAMP_GAIN * near * between(SWAMP_CHEW.gain), side)
   if (Math.random() >= SWAMP_SMACK.chance) return
   const short = between(SWAMP_SMACK.long)
-  swampSlice(inst, buffer, at + between(SWAMP_SMACK.after), loudFrom(inst.swamp, short), short, between(SWAMP_SMACK.rate), between(SWAMP_SMACK.lp), SWAMP_GAIN * near * between(SWAMP_SMACK.gain))
+  swampSlice(inst, buffer, at + between(SWAMP_SMACK.after), loudFrom(inst.swamp, short), short, between(SWAMP_SMACK.rate), between(SWAMP_SMACK.lp), SWAMP_GAIN * near * between(SWAMP_SMACK.gain), side)
 }
 
 /**
@@ -1282,14 +1319,16 @@ export function playSwamp(inst, near, chew) {
  * tear of flesh and a few fibres ripping.
  * @param {Object} inst - Cave sound instance
  * @param {number} near - 1 by the hero, falling off with distance
+ * @param {number} [x] - World X it sounds from (none: the middle)
  */
-export function playBite(inst, near) {
+export function playBite(inst, near, x) {
   if (!ready(inst) || near <= 0) return
   const at = inst.ctx.currentTime
+  const side = Side.at(inst.sides, x)
   const gain = BITE_GAIN * near
-  softBurst(inst, inst.brown, at, 'lowpass', BITE_THUD_LP, 1, BITE_THUD_TIME, gain)
-  sweep(inst, inst.white, at, 'bandpass', BITE_TEAR_F0, BITE_TEAR_F1, BITE_TEAR_Q, BITE_TEAR_ATTACK, BITE_TEAR_TIME, gain * BITE_TEAR_SHARE)
-  for (let i = 0; i < BITE_RIPS; i++) burst(inst, at + Math.random() * BITE_RIP_SPREAD, 'lowpass', BITE_RIP_LP * (1 + Math.random()), BITE_RIP_TIME, gain * BITE_RIP_SHARE, inst.out)
+  softBurst(inst, inst.brown, at, 'lowpass', BITE_THUD_LP, 1, BITE_THUD_TIME, gain, side)
+  sweep(inst, inst.white, at, 'bandpass', BITE_TEAR_F0, BITE_TEAR_F1, BITE_TEAR_Q, BITE_TEAR_ATTACK, BITE_TEAR_TIME, gain * BITE_TEAR_SHARE, side)
+  for (let i = 0; i < BITE_RIPS; i++) burst(inst, at + Math.random() * BITE_RIP_SPREAD, 'lowpass', BITE_RIP_LP * (1 + Math.random()), BITE_RIP_TIME, gain * BITE_RIP_SHARE, side)
 }
 
 /**
@@ -1298,20 +1337,22 @@ export function playBite(inst, near) {
  * @param {Object} inst - Cave sound instance
  * @param {number} near - 1 by the hero, falling off with distance (less for a chew)
  * @param {boolean} chew - A chew (else the bite)
+ * @param {number} [x] - World X it sounds from (none: the middle)
  */
-export function playFlesh(inst, near, chew) {
+export function playFlesh(inst, near, chew, x) {
   if (!ready(inst) || near <= 0) return
   const at = inst.ctx.currentTime
+  const side = Side.at(inst.sides, x)
   const gain = FLESH_GAIN * near
-  if (chew) return mash(inst, at, gain)
-  softBurst(inst, inst.brown, at, 'lowpass', CLAMP.lp, CLAMP.q, CLAMP.time, gain * CLAMP.share)
-  sweep(inst, inst.white, at, 'bandpass', PRESS.from, PRESS.to, PRESS.q, PRESS.attack, PRESS.time, gain * PRESS.share)
+  if (chew) return mash(inst, at, gain, side)
+  softBurst(inst, inst.brown, at, 'lowpass', CLAMP.lp, CLAMP.q, CLAMP.time, gain * CLAMP.share, side)
+  sweep(inst, inst.white, at, 'bandpass', PRESS.from, PRESS.to, PRESS.q, PRESS.attack, PRESS.time, gain * PRESS.share, side)
   for (let i = 0; i < FIBRES.count; i++) {
     const t = at + FIBRES.from + Math.pow((i + Math.random()) / FIBRES.count, FIBRES.pace) * FIBRES.spread
-    burst(inst, t, 'bandpass', FIBRES.lp * (1 + Math.random()), FIBRES.time, gain * FIBRES.share * (HALF + HALF * Math.random()), inst.out)
+    burst(inst, t, 'bandpass', FIBRES.lp * (1 + Math.random()), FIBRES.time, gain * FIBRES.share * (HALF + HALF * Math.random()), side)
   }
-  burst(inst, at + FLESH_BITE, 'highpass', SNAP.hp, SNAP.time, gain * SNAP.share, inst.out)
-  softBurst(inst, inst.brown, at + FLESH_BITE, 'lowpass', SNAP.lp, CLAMP.q, SNAP.thud, gain * SNAP.share)
+  burst(inst, at + FLESH_BITE, 'highpass', SNAP.hp, SNAP.time, gain * SNAP.share, side)
+  softBurst(inst, inst.brown, at + FLESH_BITE, 'lowpass', SNAP.lp, CLAMP.q, SNAP.thud, gain * SNAP.share, side)
 }
 
 /**
@@ -1324,15 +1365,17 @@ export function playFlesh(inst, near, chew) {
  * @param {number} strength - 1: a bite; less: a chew
  * @param {number} time - How long the jaws take (s)
  * @param {boolean} [squash=true] - The body squashed under the crackle too
+ * @param {number} [x] - World X it sounds from (none: the middle)
  */
-export function playCrunch(inst, near, strength, time, squash = true) {
+export function playCrunch(inst, near, strength, time, squash = true, x) {
   if (!ready(inst) || near <= 0) return
   const at = inst.ctx.currentTime
+  const side = Side.at(inst.sides, x)
   const tint = vary(CRUNCH_TINT)
   const gain = CRUNCH_GAIN * near * strength * vary(CRUNCH_LOUD_VARY)
   const cracks = Math.max(CRUNCH_MIN_CRACKS, Math.round(CRUNCH_CRACKS * strength * vary(CRUNCH_COUNT_VARY)))
-  squash && softBurst(inst, inst.brown, at, 'lowpass', CRUNCH_SQUASH_LP * tint, 1, Math.max(CRUNCH_SQUASH_MIN, time), gain * CRUNCH_SQUASH_SHARE)
-  crackle(inst, at, cracks, time, CRUNCH_BAND * tint, CRUNCH_BAND_RANGE * tint, CRUNCH_TIME * vary(CRUNCH_TIME_VARY), gain * CRUNCH_TICK_SHARE)
+  squash && softBurst(inst, inst.brown, at, 'lowpass', CRUNCH_SQUASH_LP * tint, 1, Math.max(CRUNCH_SQUASH_MIN, time), gain * CRUNCH_SQUASH_SHARE, side)
+  crackle(inst, at, cracks, time, CRUNCH_BAND * tint, CRUNCH_BAND_RANGE * tint, CRUNCH_TIME * vary(CRUNCH_TIME_VARY), gain * CRUNCH_TICK_SHARE, side)
 }
 
 /**
@@ -1340,15 +1383,17 @@ export function playCrunch(inst, near, strength, time, squash = true) {
  * GNAW_BAND).
  * @param {Object} inst - Cave sound instance
  * @param {number} near - 1 by the hero, falling off with distance
+ * @param {number} [x] - World X it sounds from (none: the middle)
  */
-export function playGnaw(inst, near) {
+export function playGnaw(inst, near, x) {
   if (!ready(inst) || near <= 0) return
   const at = inst.ctx.currentTime
+  const side = Side.at(inst.sides, x)
   const gain = GNAW_GAIN * near * vary(GNAW_LOUD_VARY)
   const time = GNAW_TIME * vary(GNAW_TIME_VARY)
   const tint = vary(GNAW_TINT)
-  softBurst(inst, inst.white, at, 'bandpass', GNAW_BAND * tint, GNAW_Q, time, gain)
-  crackle(inst, at, GNAW_TICKS + Math.floor(Math.random() * (GNAW_TICKS_RANGE + 1)), time, GNAW_TICK_BAND * tint, GNAW_TICK_RANGE, GNAW_TICK_TIME, gain * GNAW_TICK_SHARE)
+  softBurst(inst, inst.white, at, 'bandpass', GNAW_BAND * tint, GNAW_Q, time, gain, side)
+  crackle(inst, at, GNAW_TICKS + Math.floor(Math.random() * (GNAW_TICKS_RANGE + 1)), time, GNAW_TICK_BAND * tint, GNAW_TICK_RANGE, GNAW_TICK_TIME, gain * GNAW_TICK_SHARE, side)
 }
 
 /**
@@ -1357,10 +1402,11 @@ export function playGnaw(inst, near) {
  * @param {Object} inst - Cave sound instance
  * @param {number} r - The bubble's radius (px)
  * @param {number} near - 1 by the hero, falling off with distance
+ * @param {number} [x] - World X it sounds from (none: the middle)
  */
-export function playBubble(inst, r, near) {
+export function playBubble(inst, r, near, x) {
   if (!ready(inst) || near <= 0) return
-  plip(inst, inst.ctx.currentTime, Math.max(BUBBLE_FREQ_MIN, Math.min(BUBBLE_FREQ_MAX, BUBBLE_FREQ * BUBBLE_REF_R / r)), BUBBLE_GAIN * near)
+  plip(inst, inst.ctx.currentTime, Math.max(BUBBLE_FREQ_MIN, Math.min(BUBBLE_FREQ_MAX, BUBBLE_FREQ * BUBBLE_REF_R / r)), BUBBLE_GAIN * near, Side.at(inst.sides, x))
 }
 
 /**
@@ -1370,11 +1416,13 @@ export function playBubble(inst, r, near) {
  * @param {Object} inst - Cave sound instance
  * @param {number} time - How long it holds it (s)
  * @param {number} near - 1 by the hero, falling off with distance
+ * @param {number} [x] - World X it sounds from (none: the middle)
  */
-export function playRopeStrain(inst, time, near) {
+export function playRopeStrain(inst, time, near, x) {
   if (!ready(inst) || near <= 0) return
   const { ctx } = inst
   const at = ctx.currentTime
+  const side = Side.follow(inst.sides, x, time)
   const src = ctx.createBufferSource()
   src.buffer = ropeBuffer(ctx, time)
   const g = ctx.createGain()
@@ -1395,9 +1443,9 @@ export function playRopeStrain(inst, time, near) {
     share.connect(g)
     nodes.push(filter, share)
   }
-  g.connect(inst.out)
+  g.connect(side.out)
   g.connect(echo)
-  echo.connect(inst.send)
+  echo.connect(side.send)
   freeOnEnd(src, ...nodes)
   src.start(at)
 }
@@ -1443,20 +1491,25 @@ export function stop(inst) {
 // silent: see RUSTLE_VOICES; their nodes stopped with the bus's loops).
 //
 function rustleVoice(inst) {
-  inst.rustles ??= Array.from({ length: RUSTLE_VOICES }, () => ({
-    swell: quietLayer(inst, inst.white, 'bandpass', RUSTLE_BAND, RUSTLE_Q),
-    pad: quietLayer(inst, inst.brown, 'lowpass', RUSTLE_PAD_LP, 1),
-    grains: Array.from({ length: RUSTLE_GRAINS }, () => quietLayer(inst, inst.white, 'bandpass', RUSTLE_GRAIN_BAND, 1))
-  }))
+  inst.rustles ??= Array.from({ length: RUSTLE_VOICES }, () => createRustleVoice(inst))
   inst.rustleNext = (inst.rustleNext + 1) % RUSTLE_VOICES
   return inst.rustles[inst.rustleNext]
 }
+function createRustleVoice(inst) {
+  const side = Side.own(inst.sides)
+  return {
+    side,
+    swell: quietLayer(inst, inst.white, 'bandpass', RUSTLE_BAND, RUSTLE_Q, side),
+    pad: quietLayer(inst, inst.brown, 'lowpass', RUSTLE_PAD_LP, 1, side),
+    grains: Array.from({ length: RUSTLE_GRAINS }, () => quietLayer(inst, inst.white, 'bandpass', RUSTLE_GRAIN_BAND, 1, side))
+  }
+}
 //
 // Looping filtered noise (from a random offset) into a gain kept shut, to
-// the bus: a kept voice's layer, opened by swellOn; its nodes stopped
+// its voice's side: a kept voice's layer, opened by swellOn; its nodes stopped
 // with the bus's loops.
 //
-function quietLayer(inst, buffer, type, freq, q) {
+function quietLayer(inst, buffer, type, freq, q, side) {
   const { ctx } = inst
   const src = ctx.createBufferSource()
   src.buffer = buffer
@@ -1469,7 +1522,7 @@ function quietLayer(inst, buffer, type, freq, q) {
   gain.gain.value = 0
   src.connect(filter)
   filter.connect(gain)
-  gain.connect(inst.out)
+  gain.connect(side.out)
   src.start(0, Math.random() * NOISE_SECONDS)
   inst.loops.push([src, filter, gain])
   return { filter, gain }
@@ -1590,7 +1643,7 @@ function raspInto(inst, flutter, share, now) {
 // One squeak of the slug (see THRASH_SQUEAKS): a tone leaping up and
 // falling back, trilling.
 //
-function squeak(inst, at, gain) {
+function squeak(inst, at, gain, side) {
   const { ctx } = inst
   const peak = THRASH_SQUEAK_PEAK * (1 + (Math.random() * 2 - 1) * SQUEAK_VARY)
   const osc = ctx.createOscillator()
@@ -1609,7 +1662,7 @@ function squeak(inst, at, gain) {
   trill.connect(depth)
   depth.connect(osc.frequency)
   osc.connect(g)
-  g.connect(inst.out)
+  g.connect(side.out)
   freeOnEnd(osc, g)
   freeOnEnd(trill, depth)
   osc.start(at)
@@ -1650,34 +1703,31 @@ function setSmooth(param, value, now) {
 }
 //
 // One drop: a short impact (click on stone, soft thud on water), then the
-// bubble's ring gliding up in pitch, panned and partly sent to the reverb;
+// bubble's ring gliding up in pitch, from its side and into the reverb;
 // sometimes a few tiny droplets plink after it.
 //
-function playDrip(inst, src, near, side) {
+function playDrip(inst, src, near, x) {
   const at = inst.ctx.currentTime
-  const pan = inst.ctx.createStereoPanner()
-  pan.pan.value = side
-  pan.connect(inst.out)
-  pan.connect(inst.send)
-  setTimeout(() => pan.disconnect(), DRIP_FREE_MS)
+  const side = Side.at(inst.sides, x)
   const pitch = src.pitch * (1 - PITCH_JITTER / 2 + Math.random() * PITCH_JITTER)
   const volume = DRIP_VOLUME * near
-  src.plop ? dropThud(inst, at, volume, pan) : dropClick(inst, at, volume, pan)
+  src.plop ? dropThud(inst, at, volume, side) : dropClick(inst, at, volume, side)
   const bubble = src.plop || Math.random() < PLINK_BUBBLE_CHANCE
   const tau = src.plop ? PLOP_TAU_MIN + Math.random() * PLOP_TAU_RANGE : PLINK_TAU_MIN + Math.random() * PLINK_TAU_RANGE
-  bubble && dropRing(inst, at, pitch, src.plop ? PLOP_GLIDE : PLINK_GLIDE, tau, volume, pan)
+  bubble && dropRing(inst, at, pitch, src.plop ? PLOP_GLIDE : PLINK_GLIDE, tau, volume, side, true)
   if (Math.random() > SPLASH_CHANCE) return
   const count = 1 + Math.floor(Math.random() * SPLASH_MAX)
   for (let i = 0; i < count; i++) {
     const delay = SPLASH_DELAY_MIN + Math.random() * SPLASH_DELAY_RANGE
     const gain = SPLASH_GAIN_MIN + Math.random() * SPLASH_GAIN_RANGE
-    dropRing(inst, at + delay, pitch * (SPLASH_PITCH_MIN + Math.random() * SPLASH_PITCH_RANGE), PLINK_GLIDE, PLINK_TAU_MIN, volume * gain, pan)
+    dropRing(inst, at + delay, pitch * (SPLASH_PITCH_MIN + Math.random() * SPLASH_PITCH_RANGE), PLINK_GLIDE, PLINK_TAU_MIN, volume * gain, side, true)
   }
 }
 //
-// The trapped bubble ringing: a sine gliding up, quick attack, fast decay.
+// The trapped bubble ringing: a sine gliding up, quick attack, fast decay;
+// into the echo too, if `wet`.
 //
-function dropRing(inst, at, pitch, glide, tau, volume, out) {
+function dropRing(inst, at, pitch, glide, tau, volume, side, wet = false) {
   const { ctx } = inst
   const osc = ctx.createOscillator()
   const g = ctx.createGain()
@@ -1688,7 +1738,8 @@ function dropRing(inst, at, pitch, glide, tau, volume, out) {
   g.gain.linearRampToValueAtTime(volume, at + DROP_ATTACK)
   g.gain.setTargetAtTime(0, at + DROP_ATTACK, tau)
   osc.connect(g)
-  g.connect(out)
+  g.connect(side.out)
+  wet && g.connect(side.send)
   freeOnEnd(osc, g)
   osc.start(at)
   osc.stop(at + DROP_ATTACK + tau * TAU_TAIL)
@@ -1696,16 +1747,20 @@ function dropRing(inst, at, pitch, glide, tau, volume, out) {
 //
 // Impact on stone: a few milliseconds of high-passed noise.
 //
-function dropClick(inst, at, volume, out) {
-  burst(inst, at, 'highpass', CLICK_HP, CLICK_TIME, volume * CLICK_GAIN, out)
+function dropClick(inst, at, volume, side) {
+  burst(inst, at, 'highpass', CLICK_HP, CLICK_TIME, volume * CLICK_GAIN, side, true)
 }
 //
 // Impact on water: a short low-passed slap.
 //
-function dropThud(inst, at, volume, out) {
-  burst(inst, at, 'lowpass', THUD_LP, THUD_TIME, volume * THUD_GAIN, out)
+function dropThud(inst, at, volume, side) {
+  burst(inst, at, 'lowpass', THUD_LP, THUD_TIME, volume * THUD_GAIN, side, true)
 }
-function burst(inst, at, type, freq, time, gain, out) {
+//
+// A burst of filtered noise dying away at once; into the echo too, if
+// `wet`.
+//
+function burst(inst, at, type, freq, time, gain, side, wet = false) {
   const { ctx } = inst
   const src = ctx.createBufferSource()
   src.buffer = inst.white
@@ -1717,7 +1772,8 @@ function burst(inst, at, type, freq, time, gain, out) {
   g.gain.exponentialRampToValueAtTime(SILENT, at + time)
   src.connect(filter)
   filter.connect(g)
-  g.connect(out)
+  g.connect(side.out)
+  wet && g.connect(side.send)
   freeOnEnd(src, filter, g)
   src.start(at, Math.random() * NOISE_SECONDS / 2, time * 2)
 }
@@ -1764,10 +1820,10 @@ function vary(share) {
 // A crackle: `count` ticks at uneven moments within `spread` s, each a
 // band of noise about `band` … `range` more Hz, `time` s long.
 //
-function crackle(inst, at, count, spread, band, range, time, gain) {
-  for (let i = 0; i < count; i++) tick(inst, at + Math.random() * spread, band + Math.random() * range, time, gain * (TICK_FADE + Math.random() * (1 - TICK_FADE)))
+function crackle(inst, at, count, spread, band, range, time, gain, side) {
+  for (let i = 0; i < count; i++) tick(inst, at + Math.random() * spread, band + Math.random() * range, time, gain * (TICK_FADE + Math.random() * (1 - TICK_FADE)), side)
 }
-function tick(inst, at, freq, time, gain) {
+function tick(inst, at, freq, time, gain, side) {
   const { ctx } = inst
   const src = ctx.createBufferSource()
   src.buffer = inst.white
@@ -1781,14 +1837,15 @@ function tick(inst, at, freq, time, gain) {
   g.gain.exponentialRampToValueAtTime(SILENT, at + time)
   src.connect(filter)
   filter.connect(g)
-  g.connect(inst.out)
+  g.connect(side.out)
   freeOnEnd(src, filter, g)
   src.start(at, Math.random() * NOISE_SECONDS / 2, time * 2)
 }
 //
-// A noise burst with a gentle attack (no click), filtered, to the bus.
+// A noise burst with a gentle attack (no click), filtered, to its side (the
+// hero's own: the middle).
 //
-function softBurst(inst, buffer, at, type, freq, q, time, gain) {
+function softBurst(inst, buffer, at, type, freq, q, time, gain, side = inst.sides.middle) {
   const { ctx } = inst
   const src = ctx.createBufferSource()
   src.buffer = buffer
@@ -1802,15 +1859,15 @@ function softBurst(inst, buffer, at, type, freq, q, time, gain) {
   g.gain.exponentialRampToValueAtTime(SILENT, at + time)
   src.connect(filter)
   filter.connect(g)
-  g.connect(inst.out)
+  g.connect(side.out)
   freeOnEnd(src, filter, g)
   src.start(at, Math.random() * NOISE_SECONDS / 2, time * 2)
 }
 //
 // Filtered noise swelling in over `attack` s and dying out by `time` s,
-// its filter gliding from f0 to f1 Hz; to the bus and partly the echo.
+// its filter gliding from f0 to f1 Hz; to its side and partly the echo.
 //
-function sweep(inst, buffer, at, type, f0, f1, q, attack, time, gain) {
+function sweep(inst, buffer, at, type, f0, f1, q, attack, time, gain, side) {
   const { ctx } = inst
   const src = ctx.createBufferSource()
   src.buffer = buffer
@@ -1827,9 +1884,9 @@ function sweep(inst, buffer, at, type, f0, f1, q, attack, time, gain) {
   echo.gain.value = BREATH_ECHO
   src.connect(filter)
   filter.connect(g)
-  g.connect(inst.out)
+  g.connect(side.out)
   g.connect(echo)
-  echo.connect(inst.send)
+  echo.connect(side.send)
   freeOnEnd(src, filter, g, echo)
   src.start(at, Math.random() * NOISE_SECONDS / 2, time * 2)
 }
@@ -1905,7 +1962,7 @@ function hissBreath(inst, at, time, gain, out) {
 //
 // The growl under all of it: a low saw sinking a little, lowpassed, its
 // level shuddering fast (the throat rattling); ends last, so it lets go
-// of what the layers share (the panner and the echo send).
+// of what the layers share (their mix and the echo send).
 //
 function hissGrowl(inst, at, time, gain, out, echo) {
   const { ctx } = inst
@@ -1957,7 +2014,7 @@ function raggedLevel(param, at, time, step, depth) {
 // A soft low tone gliding from f0 to f1 Hz: swelling in over `attack` s
 // and dying away by `time` s.
 //
-function padTone(inst, at, f0, f1, attack, time, gain) {
+function padTone(inst, at, f0, f1, attack, time, gain, side) {
   const { ctx } = inst
   const osc = ctx.createOscillator()
   const g = ctx.createGain()
@@ -1968,7 +2025,7 @@ function padTone(inst, at, f0, f1, attack, time, gain) {
   g.gain.linearRampToValueAtTime(gain, at + attack)
   g.gain.exponentialRampToValueAtTime(SILENT, at + time)
   osc.connect(g)
-  g.connect(inst.out)
+  g.connect(side.out)
   freeOnEnd(osc, g)
   osc.start(at)
   osc.stop(at + time)
@@ -2016,7 +2073,7 @@ function loudFrom(swamp, long) {
 // `rate`, lowpassed at `lp` Hz, `gain` loud — faded in and out (see
 // SWAMP_CHEW) so it starts and stops without a click.
 //
-function swampSlice(inst, buffer, at, from, long, rate, lp, gain) {
+function swampSlice(inst, buffer, at, from, long, rate, lp, gain, side) {
   const { ctx } = inst
   const src = ctx.createBufferSource()
   src.buffer = buffer
@@ -2033,7 +2090,7 @@ function swampSlice(inst, buffer, at, from, long, rate, lp, gain) {
   g.gain.linearRampToValueAtTime(0, at + time)
   src.connect(filter)
   filter.connect(g)
-  g.connect(inst.out)
+  g.connect(side.out)
   freeOnEnd(src, filter, g)
   src.start(at, from, long)
   src.stop(at + time)
@@ -2047,12 +2104,12 @@ function between([from, to]) {
 //
 // A chew of meat (see MASH).
 //
-function mash(inst, at, gain) {
-  softBurst(inst, inst.white, at, 'lowpass', MASH.lp, MASH.q, MASH.time, gain * MASH.share)
-  for (let i = 0; i < MASH.fibres; i++) burst(inst, at + Math.random() * MASH.spread, 'bandpass', MASH.fibreLp * (1 + Math.random()), MASH.fibreTime, gain * MASH.fibreShare, inst.out)
-  burst(inst, at + MASH.smack, 'lowpass', MASH.smackLp, MASH.smackTime, gain * MASH.smackShare, inst.out)
+function mash(inst, at, gain, side) {
+  softBurst(inst, inst.white, at, 'lowpass', MASH.lp, MASH.q, MASH.time, gain * MASH.share, side)
+  for (let i = 0; i < MASH.fibres; i++) burst(inst, at + Math.random() * MASH.spread, 'bandpass', MASH.fibreLp * (1 + Math.random()), MASH.fibreTime, gain * MASH.fibreShare, side)
+  burst(inst, at + MASH.smack, 'lowpass', MASH.smackLp, MASH.smackTime, gain * MASH.smackShare, side)
 }
-function plip(inst, at, freq, gain) {
+function plip(inst, at, freq, gain, side) {
   const { ctx } = inst
   const osc = ctx.createOscillator()
   const g = ctx.createGain()
@@ -2062,7 +2119,7 @@ function plip(inst, at, freq, gain) {
   g.gain.setValueAtTime(gain, at)
   g.gain.exponentialRampToValueAtTime(SILENT, at + BUBBLE_TIME * 2)
   osc.connect(g)
-  g.connect(inst.out)
+  g.connect(side.out)
   freeOnEnd(osc, g)
   osc.start(at)
   osc.stop(at + BUBBLE_TIME * 2)
@@ -2094,12 +2151,6 @@ function ropeBuffer(ctx, time) {
 function ropeLoudness(t, time) {
   const rise = ROPE.from + (1 - ROPE.from) * Math.pow(t / time, ROPE.swell)
   return rise * Math.min(1, t / ROPE.attack, (time - t) / ROPE.release)
-}
-//
-// Where a sound at x lies to the hero's side (-PAN_MOST … PAN_MOST).
-//
-function panOf(ear, x) {
-  return Math.max(-PAN_MOST, Math.min(PAN_MOST, (x - ear.x) / PAN_SPAN))
 }
 function ready(inst) {
   return !inst.stopped && inst.ctx.state === 'running'

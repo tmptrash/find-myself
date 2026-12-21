@@ -1274,7 +1274,7 @@ function build(k) {
   }
   inst.eco = Eco.create({ k, runners: inst.runners, hoppers: inst.hoppers, stakes: Stakes.span(), onFight: (x, y) => onNewtFight(inst, x, y), onHiss: (x, y) => onNewtHiss(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y, fromX) => onNewtBiteHero(inst, y, fromX), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength) => onNewtCrunch(inst, x, y, strength), kept: kept?.eco, wayOpen: get(KEY_GUARD_BLIND, false), pitGnawed: inst.pitDry, onGnawed: () => onPitGnawed(inst), onBite: (x, y) => onPitBite(inst, x, y), onGnaw: (x, y) => onPitGnaw(inst, x, y), onChew: (x, y) => onPitChew(inst, x, y), onRootBite: (spot, x, y) => DryFlowers.bite(inst.dryFlowers, spot, x, y), onRootChew: spot => DryFlowers.chew(inst.dryFlowers, spot) })
   inst.dryFlowers = DryFlowers.create(k)
-  Eco.setRoots(inst.eco, DryFlowers.spots(inst.dryFlowers), Layout.DRY_FLOWERS_ON, (x1, x2) => shooterStands(inst, x1, x2), spot => DryFlowers.eaten(inst.dryFlowers, spot))
+  Eco.setRoots(inst.eco, DryFlowers.spots(inst.dryFlowers), (on, x1, x2) => shooterStands(inst, on, x1, x2), spot => DryFlowers.eaten(inst.dryFlowers, spot))
   Fireflies.setNest(inst.fireflies, Lantern.holes(inst.lantern))
   const lakeSpan = CaveLake.openSpan(lake)
   inst.lakeSky = { x1: lakeSpan.x1, x2: lakeSpan.x2, y1: Layout.LAKE_SURFACE_Y - LAKE_SKY_TOP, y2: Layout.LAKE_SURFACE_Y - LAKE_SKY_LOW }
@@ -1656,7 +1656,7 @@ function newHopper(inst, i) {
 // near the hero.
 //
 function onHopperJump(inst, x, y) {
-  CaveSound.playHop(inst.caveSound, CaveSound.nearOf(heroFocus(inst), x, y, HOP_HEAR))
+  CaveSound.playHop(inst.caveSound, CaveSound.nearOf(heroFocus(inst), x, y, HOP_HEAR), x)
 }
 //
 // A grasshopper comes down on the soil: a soft tap, as loud as it is near
@@ -1665,7 +1665,7 @@ function onHopperJump(inst, x, y) {
 //
 function onHopperLand(inst, x, y, speed) {
   const hard = Math.max(HOP_LAND_LEAST, Math.min(1, speed / HOP_LAND_FULL))
-  CaveSound.playHopLand(inst.caveSound, CaveSound.nearOf(heroFocus(inst), x, y, HOP_HEAR) * hard)
+  CaveSound.playHopLand(inst.caveSound, CaveSound.nearOf(heroFocus(inst), x, y, HOP_HEAR) * hard, x)
 }
 function newFly(inst, i) {
   const spot = inst.flyHomes[i % inst.flyHomes.length]
@@ -1977,8 +1977,8 @@ function updateWingSounds(inst) {
   shows(inst, Layers.LAYER.HOPPERS) || letGo(inst.wingSlots)
   heard(inst.buzzSlots, shows(inst, Layers.LAYER.FLIES) ? inst.flies : NO_PREY, Fly.isFlying, ear)
   heard(inst.wingSlots, shows(inst, Layers.LAYER.HOPPERS) ? inst.hoppers : NO_PREY, Hopper.isFlapping, ear)
-  for (let i = 0; i < inst.buzzSlots.length; i++) CaveSound.setBuzz(inst.caveSound, i, inst.buzzSlots[i].near, ear, inst.buzzSlots[i].x, inst.buzzSlots[i].who?.tone)
-  for (let i = 0; i < inst.wingSlots.length; i++) CaveSound.setWings(inst.caveSound, i, inst.wingSlots[i].near, ear, inst.wingSlots[i].x)
+  for (let i = 0; i < inst.buzzSlots.length; i++) CaveSound.setBuzz(inst.caveSound, i, inst.buzzSlots[i].near, inst.buzzSlots[i].x, inst.buzzSlots[i].who?.tone)
+  for (let i = 0; i < inst.wingSlots.length; i++) CaveSound.setWings(inst.caveSound, i, inst.wingSlots[i].near, inst.wingSlots[i].x)
 }
 //
 // The voices' holders let go of (their layer hidden): one kept its voice
@@ -2294,8 +2294,8 @@ function nearestHost(inst, x, y, r) {
 function hopperEyesOf(inst) {
   return {
     pick: (x, y, r) => nearestHost(inst, x, y, r),
-    bulb: (i, out) => StalkEye.bulbOf(inst.stalkEyes[i], out),
-    canSit: i => shows(inst, Layers.LAYER.STALK_EYE) && StalkEye.canHost(inst.stalkEyes[i]),
+    near: (i, x, y, spot) => StalkEye.nearestSpot(inst.stalkEyes[i], x, y, spot),
+    at: (i, spot, out) => perchAt(inst, i, spot, out),
     shake: i => StalkEye.shake(inst.stalkEyes[i], true)
   }
 }
@@ -2572,7 +2572,7 @@ function onCoilCatch(inst, prey, i) {
 function catchNewt(inst, newt, eye) {
   Newt.coil(newt, StalkEye.contactsOf(eye, inst.coilSpots), NEWT_SQUEEZE, eye.x)
   Eco.scareNewts(inst.eco, newt, NEWT_ALARM, eye.x, StalkEye.catchReach(eye))
-  CaveSound.playRopeStrain(inst.caveSound, StalkEye.holdTime(eye), CaveSound.nearOf(heroFocus(inst), newt.x, newt.y, COIL_HEAR))
+  CaveSound.playRopeStrain(inst.caveSound, StalkEye.holdTime(eye), CaveSound.nearOf(heroFocus(inst), newt.x, newt.y, COIL_HEAR), newt.x)
 }
 //
 // A runner caught by a stalk-eye: held where it stood, the stalk creaking
@@ -2580,7 +2580,7 @@ function catchNewt(inst, newt, eye) {
 //
 function catchRunner(inst, runner, eye) {
   Runner.coil(runner)
-  CaveSound.playRopeStrain(inst.caveSound, StalkEye.holdTime(eye), CaveSound.nearOf(heroFocus(inst), runner.pos.x, runner.pos.y, COIL_HEAR))
+  CaveSound.playRopeStrain(inst.caveSound, StalkEye.holdTime(eye), CaveSound.nearOf(heroFocus(inst), runner.pos.x, runner.pos.y, COIL_HEAR), runner.pos.x)
 }
 //
 // A woodlouse caught by a stalk-eye: a ball at once, the stalk creaking
@@ -2593,7 +2593,7 @@ function catchLouse(inst, louse, eye, i) {
   const rolling = louse.state === Woodlouse.STATE.ROLLING && louse.vx !== 0
   inst.louseWays[i] = rolling ? -Math.sign(louse.vx) : Math.sign(louse.x - eye.x) || -louse.dir
   Woodlouse.coil(louse)
-  CaveSound.playRopeStrain(inst.caveSound, StalkEye.holdTime(eye), CaveSound.nearOf(heroFocus(inst), louse.x, louse.y, COIL_HEAR))
+  CaveSound.playRopeStrain(inst.caveSound, StalkEye.holdTime(eye), CaveSound.nearOf(heroFocus(inst), louse.x, louse.y, COIL_HEAR), louse.x)
 }
 //
 // A stalk-eye lets its prey go, every one back the way it came to it — by
@@ -2672,7 +2672,7 @@ function slugOntoEye(inst) {
 //
 function onEyeThrash(inst, i, strength) {
   const bulb = StalkEye.bulbOf(inst.stalkEyes[i], inst.slugBulb)
-  CaveSound.playThrash(inst.caveSound, CaveSound.nearOf(heroFocus(inst), bulb.x, bulb.y, SLUG_HEAR), strength)
+  CaveSound.playThrash(inst.caveSound, CaveSound.nearOf(heroFocus(inst), bulb.x, bulb.y, SLUG_HEAR), strength, bulb.x)
 }
 //
 // The slug wrapped round the guarding stalk-eye's eye: it blinds it for
@@ -2681,7 +2681,7 @@ function onEyeThrash(inst, i, strength) {
 //
 function blindGuard(inst, atOnce) {
   const eye = inst.stalkEyes[inst.guard]
-  atOnce || CaveSound.playSplat(inst.caveSound, CaveSound.nearOf(heroFocus(inst), inst.slug.head, inst.slug.y, SLUG_HEAR))
+  atOnce || CaveSound.playSplat(inst.caveSound, CaveSound.nearOf(heroFocus(inst), inst.slug.head, inst.slug.y, SLUG_HEAR), inst.slug.head)
   Slug.cling(inst.slug, out => StalkEye.bulbOf(eye, out), atOnce)
   StalkEye.blind(eye, atOnce)
   Eco.openWay(inst.eco)
@@ -2753,7 +2753,7 @@ function witherPit(inst) {
   if (!inst.pitWithering) {
     inst.pitWithering = true
     const root = rootedOn(Layout.STALK_EYES[inst.pitEye])
-    CaveSound.playWither(inst.caveSound, CaveSound.nearOf(heroFocus(inst), root.x, root.y, WITHER_HEAR))
+    CaveSound.playWither(inst.caveSound, CaveSound.nearOf(heroFocus(inst), root.x, root.y, WITHER_HEAR), root.x)
   }
   dryPit(inst, Math.min(1, inst.pitWither + inst.k.dt() / PIT_WITHER))
 }
@@ -2827,7 +2827,7 @@ function onPitBite(inst, x, y) {
 function onPitGnaw(inst, x, y) {
   const strength = GNAW_CRUNCH + Math.random() * GNAW_CRUNCH_RANGE
   const near = CaveSound.nearOf(heroFocus(inst), x, y, SPLASH_HEAR) * GNAW_LOUD
-  CaveSound.playCrunch(inst.caveSound, near, strength, HaggyPrey.crunchTime(strength), false)
+  CaveSound.playCrunch(inst.caveSound, near, strength, HaggyPrey.crunchTime(strength), false, x)
 }
 //
 // A woodlouse in the pit chews at the roots at its mouth (at every dip of
@@ -2835,7 +2835,7 @@ function onPitGnaw(inst, x, y) {
 // crunch near.
 //
 function onPitChew(inst, x, y) {
-  CaveSound.playGnaw(inst.caveSound, CaveSound.nearOf(heroFocus(inst), x, y, SPLASH_HEAR) * GNAW_LOUD)
+  CaveSound.playGnaw(inst.caveSound, CaveSound.nearOf(heroFocus(inst), x, y, SPLASH_HEAR) * GNAW_LOUD, x)
 }
 //
 // The woodlice in the pit have gnawed its stalk-eye's roots through: it
@@ -2868,11 +2868,11 @@ function updateDryFlowers(inst) {
 }
 //
 // Whether a woodlouse is sent to no flower's root along this stretch of
-// the corridor: a standing thorn shooter in it, or the flowers not shown
+// a floor: a standing thorn shooter in it, or the flowers not shown
 // (the layers panel).
 //
-function shooterStands(inst, x1, x2) {
-  return !shows(inst, Layers.LAYER.DRY_FLOWERS) || Layout.THORN_SHOOTERS.some((spot, i) => spot.x > x1 - ERRAND_SHOOTER_CLEAR && spot.x < x2 + ERRAND_SHOOTER_CLEAR && !ThornShooter.isWithered(inst.shooters[i]))
+function shooterStands(inst, on, x1, x2) {
+  return !shows(inst, Layers.LAYER.DRY_FLOWERS) || Layout.THORN_SHOOTERS.some((spot, i) => spot.on === on && spot.x > x1 - ERRAND_SHOOTER_CLEAR && spot.x < x2 + ERRAND_SHOOTER_CLEAR && !ThornShooter.isWithered(inst.shooters[i]))
 }
 //
 // The thorn shooters all withered (see ThornShooter.isWithered): so they
@@ -2887,7 +2887,7 @@ function keepWithered(inst) {
 //
 function onShooterWither(inst, spot) {
   const root = rootedOn(spot)
-  CaveSound.playWither(inst.caveSound, CaveSound.nearOf(heroFocus(inst), root.x, root.y, WITHER_HEAR))
+  CaveSound.playWither(inst.caveSound, CaveSound.nearOf(heroFocus(inst), root.x, root.y, WITHER_HEAR), root.x)
   keepWithered(inst)
 }
 //
@@ -3069,7 +3069,7 @@ function onThornShot(inst, x, y, aimX, aimY) {
 function onThornSound(inst, x, y, shot) {
   if (!shows(inst, Layers.LAYER.STALK_EYE)) return
   const near = CaveSound.nearOf(heroFocus(inst), x, y, SPLASH_HEAR)
-  shot ? CaveSound.playThornShot(inst.caveSound, near) : CaveSound.playThornHit(inst.caveSound, near)
+  shot ? CaveSound.playThornShot(inst.caveSound, near, x) : CaveSound.playThornHit(inst.caveSound, near, x)
 }
 //
 // Killed out on the ground, he comes back a little earlier along the
@@ -4293,7 +4293,7 @@ function runnerStep(inst, runner) {
   const now = inst.k.time()
   if (!shows(inst, Layers.LAYER.RUNNERS) || now - runner.heardAt < RUNNER_STEP_GAP) return
   runner.heardAt = now
-  CaveSound.playRustle(inst.caveSound, CaveSound.nearOf(heroFocus(inst), runner.pos.x, runner.pos.y, NEWT_STEP_HEAR) * RUNNER_STEP_SOFT)
+  CaveSound.playRustle(inst.caveSound, CaveSound.nearOf(heroFocus(inst), runner.pos.x, runner.pos.y, NEWT_STEP_HEAR) * RUNNER_STEP_SOFT, runner.pos.x)
 }
 //
 // The climber: blind, it finds its prey by touching it or by the tremor
@@ -4385,7 +4385,7 @@ function onHaggySeize(inst, prey) {
 //
 function onHaggyGrip(inst, x, y) {
   const focus = heroFocus(inst)
-  shows(inst, Layers.LAYER.HAGGY) && CaveSound.playGrip(inst.caveSound, HaggyPrey.gripNear(x, y, focus) * CaveSound.muffled(focus, x, y))
+  shows(inst, Layers.LAYER.HAGGY) && CaveSound.playGrip(inst.caveSound, HaggyPrey.gripNear(x, y, focus) * CaveSound.muffled(focus, x, y), x)
   Eco.beastGripped(inst.eco, x, y)
 }
 //
@@ -4430,7 +4430,7 @@ function drawBittenByNewt(inst) {
 //
 function onNewtCrunch(inst, x, y, strength) {
   const near = CaveSound.nearOf(heroFocus(inst), x, y, SPLASH_HEAR) * NEWT_CRUNCH
-  CaveSound.playCrunch(inst.caveSound, near, strength, HaggyPrey.crunchTime(strength), false)
+  CaveSound.playCrunch(inst.caveSound, near, strength, HaggyPrey.crunchTime(strength), false, x)
 }
 //
 // A falling woodlouse has hit the ground: the same quiet rustle, louder
@@ -4438,7 +4438,7 @@ function onNewtCrunch(inst, x, y, strength) {
 //
 function onLouseThud(inst, x, y, speed) {
   const loud = LOUSE_THUD_SOFT + (1 - LOUSE_THUD_SOFT) * Math.min(1, speed / LOUSE_THUD_FAST)
-  CaveSound.playRustle(inst.caveSound, CaveSound.nearOf(heroFocus(inst), x, y, NEWT_STEP_HEAR) * loud)
+  CaveSound.playRustle(inst.caveSound, CaveSound.nearOf(heroFocus(inst), x, y, NEWT_STEP_HEAR) * loud, x)
   for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.thump(inst.stalkEyes[i], x, y, LOUSE_THUMP * loud)
 }
 //
@@ -4446,15 +4446,14 @@ function onLouseThud(inst, x, y, speed) {
 // the same hiss), heard as far as its steps.
 //
 function onNewtHiss(inst, x, y) {
-  const ear = heroFocus(inst)
-  CaveSound.playHiss(inst.caveSound, CaveSound.nearOf(ear, x, y, NEWT_STEP_HEAR), ear, x)
+  CaveSound.playHiss(inst.caveSound, CaveSound.nearOf(heroFocus(inst), x, y, NEWT_STEP_HEAR), x)
 }
 //
 // A newt's foot has come down: a deep quiet step (deeper than a runner's
 // rustle), louder the faster it goes; the stalk-eyes near are on guard.
 //
 function onNewtStep(inst, x, y, speed) {
-  CaveSound.playNewtStep(inst.caveSound, CaveSound.nearOf(heroFocus(inst), x, y, NEWT_STEP_HEAR), speed)
+  CaveSound.playNewtStep(inst.caveSound, CaveSound.nearOf(heroFocus(inst), x, y, NEWT_STEP_HEAR), speed, x)
   for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.alarm(inst.stalkEyes[i], x, y)
 }
 //
@@ -4464,7 +4463,7 @@ function onNewtStep(inst, x, y, speed) {
 function onNewtFight(inst, x, y) {
   if (!shows(inst, Layers.LAYER.BLIND_NEWT)) return
   const near = CaveSound.nearOf(heroFocus(inst), x, y, SPLASH_HEAR) * HAGGY_BITE_LOUD * FIGHT_LOUD
-  CaveSound.playBite(inst.caveSound, near)
+  CaveSound.playBite(inst.caveSound, near, x)
 }
 //
 // The climber's jaws at work on what it holds: on a runner or a
@@ -4478,10 +4477,10 @@ function onNewtFight(inst, x, y) {
 function onHaggyJaws(inst, prey, strength, x) {
   if (!shows(inst, Layers.LAYER.HAGGY)) return
   const near = CaveSound.nearOf(heroFocus(inst), x, inst.haggy.body.y, SPLASH_HEAR) * HAGGY_BITE_LOUD
-  if (prey.kind === PREY_HERO) return CaveSound.playBite(inst.caveSound, near)
-  if (prey.kind === Eco.KIND && prey.louse) return CaveSound.playSwamp(inst.caveSound, near * (strength < 1 ? SOFT_CHEW : 1), strength < 1)
-  if (prey.kind === Eco.KIND) return CaveSound.playFlesh(inst.caveSound, near * (strength < 1 ? SOFT_CHEW : 1), strength < 1)
-  CaveSound.playCrunch(inst.caveSound, near, strength, HaggyPrey.crunchTime(strength), false)
+  if (prey.kind === PREY_HERO) return CaveSound.playBite(inst.caveSound, near, x)
+  if (prey.kind === Eco.KIND && prey.louse) return CaveSound.playSwamp(inst.caveSound, near * (strength < 1 ? SOFT_CHEW : 1), strength < 1, x)
+  if (prey.kind === Eco.KIND) return CaveSound.playFlesh(inst.caveSound, near * (strength < 1 ? SOFT_CHEW : 1), strength < 1, x)
+  CaveSound.playCrunch(inst.caveSound, near, strength, HaggyPrey.crunchTime(strength), false, x)
 }
 //
 // The climber's jaws have closed: it has bitten what it holds through
@@ -4579,7 +4578,7 @@ function onLurkerSeize(inst, prey) {
   if (prey.runner) {
     if (!lurkerMayTake(inst, prey.runner)) return false
     const focus = heroFocus(inst)
-    shows(inst, Layers.LAYER.LURKER) && CaveSound.playSnap(inst.caveSound, CaveSound.nearOf(focus, prey.runner.pos.x, prey.runner.pos.y, SPLASH_HEAR))
+    shows(inst, Layers.LAYER.LURKER) && CaveSound.playSnap(inst.caveSound, CaveSound.nearOf(focus, prey.runner.pos.x, prey.runner.pos.y, SPLASH_HEAR), prey.runner.pos.x)
     Runner.hold(prey.runner, Runner.backSpot(prey.runner), () => heroPos(inst))
     return true
   }
@@ -4692,7 +4691,7 @@ function drawEatenHero(inst, at, angle, bite = null) {
 // (CaveSound.playSnapUnder), not as its bite on a runner.
 //
 function onLungeSnap(inst, at) {
-  shows(inst, Layers.LAYER.LURKER) && CaveSound.playSnapUnder(inst.caveSound, CaveSound.nearOf(heroFocus(inst), at.x, at.y, SPLASH_HEAR))
+  shows(inst, Layers.LAYER.LURKER) && CaveSound.playSnapUnder(inst.caveSound, CaveSound.nearOf(heroFocus(inst), at.x, at.y, SPLASH_HEAR), at.x)
 }
 //
 // Its head broke the surface (bursting out, or dragging the hero under):
@@ -4700,7 +4699,7 @@ function onLungeSnap(inst, at) {
 //
 function onLurkerSplash(inst, x) {
   const focus = heroFocus(inst)
-  shows(inst, Layers.LAYER.LURKER) && CaveSound.playSlosh(inst.caveSound, CaveSound.nearOf(focus, x, Layout.LAKE_SURFACE_Y, SPLASH_HEAR))
+  shows(inst, Layers.LAYER.LURKER) && CaveSound.playSlosh(inst.caveSound, CaveSound.nearOf(focus, x, Layout.LAKE_SURFACE_Y, SPLASH_HEAR), x)
   CaveLake.disturb(inst.lake, x, LURKER_WAVE)
   inst.striders.forEach(strider => Strider.startle(strider, x))
   inst.fish.forEach(fish => Fish.startle(fish, x))
@@ -4839,7 +4838,7 @@ function inView(p, view) {
 //
 function onLurkerDrip(inst, x) {
   const focus = heroFocus(inst)
-  shows(inst, Layers.LAYER.LURKER) && CaveSound.playFishSplash(inst.caveSound, LURKER_DRIP, CaveSound.nearOf(focus, x, Layout.LAKE_SURFACE_Y, SPLASH_HEAR))
+  shows(inst, Layers.LAYER.LURKER) && CaveSound.playFishSplash(inst.caveSound, LURKER_DRIP, CaveSound.nearOf(focus, x, Layout.LAKE_SURFACE_Y, SPLASH_HEAR), x)
   CaveLake.disturb(inst.lake, x, LURKER_DRIP)
 }
 //
@@ -5027,7 +5026,7 @@ function onFishCatch(inst, prey) {
 }
 function onGiantBreath(inst, exhale, x) {
   const focus = heroFocus(inst)
-  shows(inst, Layers.LAYER.GIANT) && CaveSound.playGiantBreath(inst.caveSound, exhale, CaveSound.nearOf(focus, x, Layout.LAKE_SURFACE_Y, BREATH_HEAR))
+  shows(inst, Layers.LAYER.GIANT) && CaveSound.playGiantBreath(inst.caveSound, exhale, CaveSound.nearOf(focus, x, Layout.LAKE_SURFACE_Y, BREATH_HEAR), x)
 }
 //
 // A bubble popped on the surface: a plip, faded over SPLASH_HEAR px from
@@ -5035,12 +5034,12 @@ function onGiantBreath(inst, exhale, x) {
 //
 function onBubblePop(inst, x, r) {
   const focus = heroFocus(inst)
-  shows(inst, Layers.LAYER.FISH) && CaveSound.playBubble(inst.caveSound, r, CaveSound.nearOf(focus, x, Layout.LAKE_SURFACE_Y, SPLASH_HEAR))
+  shows(inst, Layers.LAYER.FISH) && CaveSound.playBubble(inst.caveSound, r, CaveSound.nearOf(focus, x, Layout.LAKE_SURFACE_Y, SPLASH_HEAR), x)
   CaveLake.disturb(inst.lake, x, r * BUBBLE_WAVE)
 }
 function onFishSplash(inst, x, strength, layer = Layers.LAYER.FISH) {
   const focus = heroFocus(inst)
-  shows(inst, layer) && CaveSound.playFishSplash(inst.caveSound, strength, CaveSound.nearOf(focus, x, Layout.LAKE_SURFACE_Y, SPLASH_HEAR))
+  shows(inst, layer) && CaveSound.playFishSplash(inst.caveSound, strength, CaveSound.nearOf(focus, x, Layout.LAKE_SURFACE_Y, SPLASH_HEAR), x)
   CaveLake.disturb(inst.lake, x, strength)
 }
 //

@@ -840,7 +840,7 @@ function stepFallingFruit(fruit, dt, floorY, levelInst) {
       fruit._restFloorY = restY + fruit.r - FRUIT_GROUND_SINK
       fruit.fromAnchorDrop && !fruit._anchorFallSoundPlayed &&
         levelInst?.sound &&
-        (fruit._anchorFallSoundPlayed = true, Sound.playForestAppleSoftFall(levelInst.sound, Sound.heard(levelInst.sound, fruit.x, fruit.y, FALL_HEAR)))
+        (fruit._anchorFallSoundPlayed = true, Sound.playForestAppleSoftFall(levelInst.sound, Sound.heard(levelInst.sound, fruit.x, fruit.y, FALL_HEAR), fruit.x))
       const nextVy = applyFruitGroundImpact(fruit, fruit.vy)
       fruit.vy = nextVy
       fruit.airborne = nextVy !== 0

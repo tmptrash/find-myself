@@ -94,7 +94,7 @@ const LAKE_SKY_LOW = 30
 // What happens in the view is heard by the levels' rule (Hearing.nearOf:
 // what the screen shows is heard, the fainter the nearer its edge) from
 // the view's middle, with no hero here — SPLASH_HEAR px its reach were no
-// view known.
+// view known —, each from its side of that middle (the backdrop's `ear`).
 //
 const SPLASH_HEAR = 900
 //
@@ -133,12 +133,12 @@ const bakedFor = new WeakMap()
  * @param {number} cfg.width - Screen width
  * @param {number} cfg.height - Screen height
  * @param {string} [cfg.bakeScope] - The bake store's folder its screen-sized bakes are kept in (bake-cache.js: its tiles under their sprites' names, its roots' bakes tagged by the screen's size; none: not kept)
- * @param {(strength: number, near: number) => void} [cfg.onSplash] - A fish broke the lake's surface (its strength, how loud it is heard: 0 … 1, see SPLASH_HEAR), to be heard as in the level
- * @param {(r: number, near: number) => void} [cfg.onBubble] - A bubble popped on the surface (its radius, how loud it is heard), to be heard as in the level
- * @param {(near: number) => void} [cfg.onSnap] - The lurker's jaws snapped shut on a runner (how loud it is heard), to be heard as in the level
- * @param {(near: number) => void} [cfg.onSnapUnder] - Its jaws snapped at a fish under the water (how loud it is heard), to be heard as in the level (dull, through the water)
- * @param {(near: number, strength: number, time: number) => void} [cfg.onCrunch] - The climber's jaws work on a runner (how loud it is heard, 1: a bite or less: a chew, how long they take), to be heard as in the level
- * @param {(near: number) => void} [cfg.onGrip] - A hand of the climber took a hold (how loud it is heard), to be heard as in the level
+ * @param {(strength: number, near: number, x: number) => void} [cfg.onSplash] - A fish broke the lake's surface (its strength, how loud it is heard: 0 … 1, see SPLASH_HEAR, its world X), to be heard as in the level
+ * @param {(r: number, near: number, x: number) => void} [cfg.onBubble] - A bubble popped on the surface (its radius, how loud it is heard, its world X), to be heard as in the level
+ * @param {(near: number, x: number) => void} [cfg.onSnap] - The lurker's jaws snapped shut on a runner (how loud it is heard, its world X), to be heard as in the level
+ * @param {(near: number, x: number) => void} [cfg.onSnapUnder] - Its jaws snapped at a fish under the water (how loud it is heard, its world X), to be heard as in the level (dull, through the water)
+ * @param {(near: number, strength: number, time: number, x: number) => void} [cfg.onCrunch] - The climber's jaws work on a runner (how loud it is heard, 1: a bite or less: a chew, how long they take, its world X), to be heard as in the level
+ * @param {(near: number, x: number) => void} [cfg.onGrip] - A hand of the climber took a hold (how loud it is heard, its world X), to be heard as in the level
  * @returns {Object} Backdrop instance
  */
 export function create(cfg) {
@@ -353,7 +353,7 @@ function drawLake(inst) {
 //
 function splash(inst, onSplash, x, strength) {
   CaveLake.disturb(inst.lake, x, strength)
-  onSplash?.(strength, heardBy(inst.ear, x, Layout.LAKE_SURFACE_Y))
+  onSplash?.(strength, heardBy(inst.ear, x, Layout.LAKE_SURFACE_Y), x)
 }
 //
 // A bubble popped on the surface: a tiny ripple there, heard as in the
@@ -361,7 +361,7 @@ function splash(inst, onSplash, x, strength) {
 //
 function bubblePop(lake, onBubble, ear, x, r) {
   CaveLake.disturb(lake, x, r * BUBBLE_WAVE)
-  onBubble?.(r, heardBy(ear, x, Layout.LAKE_SURFACE_Y))
+  onBubble?.(r, heardBy(ear, x, Layout.LAKE_SURFACE_Y), x)
 }
 //
 // How loud a sound at a world point is heard from the view's middle (see
@@ -421,7 +421,7 @@ function createLakeLife(inst, cfg) {
     onSwallow: prey => prey.runner && Runner.free(prey.runner),
     onSplash: x => splash(inst, onSplash, x, LURKER_SPLASH),
     onDrip: x => splash(inst, onSplash, x, DRIP_SPLASH),
-    onLungeSnap: at => onSnapUnder?.(heardBy(inst.ear, at.x, at.y)),
+    onLungeSnap: at => onSnapUnder?.(heardBy(inst.ear, at.x, at.y), at.x),
     giant: null
   }
   inst.trumpetCtx = {
@@ -452,10 +452,10 @@ function createHaggyLife(inst, onCrunch, onGrip) {
     onEat: () => {},
     beings: [],
     onSeize: prey => Runner.hold(prey.runner, Runner.entrySpot(), () => null),
-    onJaws: (prey, strength, x, y) => onCrunch?.(heardBy(inst.ear, x, y), strength, HaggyPrey.crunchTime(strength)),
+    onJaws: (prey, strength, x, y) => onCrunch?.(heardBy(inst.ear, x, y), strength, HaggyPrey.crunchTime(strength), x),
     onBite: prey => eatRunner(inst, prey),
     onDrop: (prey, x, y) => Runner.release(prey.runner, { x, y }),
-    onGrip: (x, y) => onGrip?.(heardBy(inst.ear, x, y))
+    onGrip: (x, y) => onGrip?.(heardBy(inst.ear, x, y), x)
   }
 }
 function eatRunner(inst, prey) {
@@ -481,7 +481,7 @@ function updateHaggy(inst) {
 //
 function seizeRunner(inst, onSnap, prey) {
   if (!prey.runner || !Runner.isAbout(prey.runner)) return false
-  onSnap?.(heardBy(inst.ear, prey.runner.pos.x, prey.runner.pos.y))
+  onSnap?.(heardBy(inst.ear, prey.runner.pos.x, prey.runner.pos.y), prey.runner.pos.x)
   Runner.hold(prey.runner, Runner.entrySpot(), () => null)
   return true
 }

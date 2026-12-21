@@ -20,7 +20,8 @@ import * as Layout from './cave-layout.js'
 // The pool in the chamber's pocket (Layout.POCKET_POOL) lies on its floor:
 // every column of it whose soil's top as drawn (not the floor's own top,
 // held at its end short of the wall) lies more than POOL_DEEP px under its
-// level is water (poolSpan), which nothing of the floor walks into.
+// level is water (poolSpan), which nothing of the floor walks into. So is
+// the depths' pool (Layout.GLOW_POOL) once it is clear.
 //
 const STEP = 2
 const EDGE_IN = 16
@@ -104,15 +105,17 @@ export function slope(f, x) {
 }
 
 /**
- * The pool's water along a floor (its first and last column, found once);
- * null on any other floor.
+ * The pool's water along a floor (its first and last column, found once):
+ * the pocket's, and the depths' once its poison is gone (`glowSafe`: red, it
+ * is no water to wade but death — Woodlouse.inGlowPool); null on any other
+ * floor.
  * @param {Object} f - Floor
  * @returns {{x1: number, x2: number}|null}
  */
 export function poolSpan(f) {
-  if (f.id !== Layout.POCKET_POOL.on) return null
+  const pool = poolOf(f)
+  if (!pool) return null
   if (pools.has(f.id)) return pools.get(f.id)
-  const pool = Layout.POCKET_POOL
   let x1 = Infinity
   let x2 = -Infinity
   for (let x = Math.floor(pool.x1); x <= pool.x2; x++) {
@@ -276,4 +279,13 @@ function lineAt(f, line, x) {
   const at = Math.max(0, Math.min(line.length - 1, (x - f.x1) / STEP))
   const n = Math.min(line.length - 2, Math.floor(at))
   return line[n] + (line[n + 1] - line[n]) * (at - n)
+}
+//
+// The pool on a floor (its water from x1 to x2, its surface at `level`):
+// none on a floor that has none, nor the depths' while it is red.
+//
+function poolOf(f) {
+  if (f.id === Layout.POCKET_POOL.on) return Layout.POCKET_POOL
+  const glow = Layout.GLOW_POOL
+  return f.id === glow.on && f.glowSafe ? { x1: glow.x1, x2: glow.x2, level: glow.y } : null
 }

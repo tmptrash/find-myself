@@ -463,6 +463,7 @@ src/
 │   ├── hero.js                       # Hero/anti-hero component
 │   ├── confirm-dialog.js             # Yes/no dialog
 │   ├── menu-frame.js                 # The menu's painted frame: its cells, hero spot and ring picture
+│   ├── wondering-hero.js             # Menu backdrop of a level not made yet: the hero under a swaying "?"
 │   ├── lake.js                       # See-through lake (forest lake, cave's underground lake)
 │   └── lesson-indicator.js           # Life eye HUD
 ├── scenes/                           # Top-level scenes

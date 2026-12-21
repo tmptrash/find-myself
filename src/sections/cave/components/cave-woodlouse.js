@@ -349,7 +349,8 @@ const REST_SLOPE = 0.14
 //
 const LEAN_SPEED = 30
 //
-// The pool in the chamber's pocket (Habitat.poolSpan) it keeps out of:
+// The pool in the chamber's pocket, and the depths' once it is clear
+// (Habitat.poolSpan), it keeps out of:
 // walking there, it goes no nearer the water than POOL_SHORE px (its
 // middle; more than a ball's radius, so that curling up there it does not
 // lie in it) and turns back; a ball rolling at it stops at its edge as at a
@@ -388,14 +389,14 @@ const WADE_STILL = 25
 // no faster there than POOL_BALL_MOST px/s (kicked hard, it shot through
 // and out of the far side) and slowed by WADE_DRAG, so it stays in. It
 // opens as soon as nothing has moved it for POOL_OPEN_WAIT s (nothing
-// shoving it, the hero not against it) and crawls out, POOL_RUN px/s. A
+// shoving it, the hero not against it) and crawls out, POOL_RUN px/s (as out of any water). A
 // ball rolls into that pool only driven in — the hero pushing it, or a ball of a row
 // shoving it (`driven`: for DRIVE_HOLD s after either) —: one rolling on
 // by itself (kicked on and let go, down the bank's slope) stops at its
 // edge as at a wall; no woodlouse goes in on its own.
 //
 const POOL_OPEN_WAIT = 0.15
-const POOL_RUN = 45
+const POOL_RUN = 80
 const POOL_BALL_MOST = 220
 const DRIVE_HOLD = 0.2
 //
@@ -787,9 +788,9 @@ export function think(inst, dt, told, eco) {
   }
   if (inst.climb >= 0) return onWall(inst, told)
   if (inGlowPool(inst, floor)) return runOutOfPool(inst)
+  if (wadeOut(inst, floor)) return
   if (inst.poisoned) return crawlPoisoned(inst, dt)
   if (told.threat) {
-    if (wadeOut(inst, eco.floors[inst.floor])) return
     if (inst.wetFor > 0) return crawlOff(inst, eco.floors[inst.floor])
     const runs = told.threatD > CURL_R && flee(inst, told.threatX, eco)
     runs || curlUp(inst)
@@ -1651,7 +1652,7 @@ function walk(inst, dt, eco, seen) {
   const floor = eco.floors[inst.floor]
   const goal = walkGoal(inst, floor, inst.goal)
   const dx = goal - inst.x
-  const speed = inst.errand ? ERRAND_WALK : inst.state !== STATE.ESCAPE ? WALK : inGlowPool(inst, floor) ? POOL_RUN : RUN
+  const speed = inst.errand ? ERRAND_WALK : inst.state !== STATE.ESCAPE ? WALK : inGlowPool(inst, floor) || inWater(inst, floor) ? POOL_RUN : RUN
   if (Math.abs(dx) > 1 && Math.sign(dx) !== inst.dir) {
     inst.dir = Math.sign(dx)
     inst.turn = 0

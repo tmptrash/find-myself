@@ -31,10 +31,14 @@ const ATLAS_GAP = 2
 const GRAIN_SEED = 9562
 const SWAY_ROWS = 14
 //
-// The hero brushes it with his feet no lower than UNDER px under the ground
-// it comes out of (on the pool's bed).
+// Dry wood, it sways as a dry flower does: only as the hero goes by the
+// place it comes out of the ground at (his feet no lower than UNDER px under
+// it: on the pool's bed), not all the way under its arch. It takes GIVE of a
+// flower's lean: its arch reaches far aside of its foot, and the same turn
+// would throw its tip much wider than a flower's.
 //
 const UNDER = 140
+const GIVE = 0.4
 const SEED = 9573
 //
 // Its widths: FORK_W where it leaves the buried branch, GROUND_W where it
@@ -80,7 +84,7 @@ export function create(cfg) {
     k,
     bake,
     tip: { ...bake.tip },
-    sway: Sway.create({ tall: bake.foot.y - bake.y }),
+    sway: Sway.create({ tall: bake.foot.y - bake.y, give: GIVE }),
     mesh: Sway.createMesh(k, SPRITE, SWAY_ROWS),
     dry: 0,
     getView: cfg.getView,
@@ -226,12 +230,11 @@ function tipOf(air) {
   return { x, y }
 }
 //
-// Where the hero's feet are as he brushes the root: anywhere under its arch,
-// from the pool's bed up to its top.
+// Where the hero's feet are as he brushes the root: where it comes out of
+// the ground, from the pool's bed up to its top.
 //
 function spanOf({ air, foot }) {
-  const xs = air.map(p => p.x)
-  return { x1: Math.min(...xs), x2: Math.max(...xs), y1: Math.min(...air.map(p => p.y)), y2: foot.y + UNDER }
+  return { x1: foot.x, x2: foot.x, y1: Math.min(...air.map(p => p.y)), y2: foot.y + UNDER }
 }
 //
 // One copy of the root in its inks, laid on the atlas at `ox`.

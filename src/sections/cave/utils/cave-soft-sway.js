@@ -27,10 +27,12 @@ const TAU = Math.PI * 2
  * @param {Object} cfg
  * @param {number} cfg.tall - How high it stands over its foot (px)
  * @param {number} [cfg.phase=0] - Where in its breath it starts (rad)
+ * @param {number} [cfg.give=1] - How much of the common sway it takes (a stiffer one: less)
  * @returns {Object} Sway inst; `bend`: how far aside its top is now, `speed`: how fast it goes there (a knock adds to it)
  */
 export function create(cfg) {
-  return { tall: cfg.tall, lean: cfg.tall * LEAN, most: cfg.tall * LEAN_MOST, breath: cfg.tall * BREATH, phase: cfg.phase ?? 0, bend: 0, speed: 0 }
+  const give = cfg.tall * (cfg.give ?? 1)
+  return { tall: cfg.tall, lean: give * LEAN, most: give * LEAN_MOST, breath: give * BREATH, phase: cfg.phase ?? 0, bend: 0, speed: 0 }
 }
 
 /**

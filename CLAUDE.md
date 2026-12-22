@@ -492,7 +492,7 @@ src/
     ├── soft-layer.js                 # A screen rect shown blurred and dimmed (the menu's cells)
     ├── ready-forest-plan.js          # The ready screen's forest laid out: which painted piece stands where
     ├── ready-scenery.js              # The ready screen's scenery put together by that plan for any screen
-    ├── ready-soil.js                 # The ready screen's soil: strata of crumbly earth with broken seams, rootlets
+    ├── ready-soil.js                 # The ready screen's soil: strata of crumbly earth with torn seams, rootlets
     ├── sound.js                      # Audio (Web Audio API + background music)
     ├── sound-side.js                 # Which side of the hero a sound is heard from (kept stereo panners)
     ├── gradient-noise.js             # Perlin noise and fBm (value-noise.js: the blockier value noise)

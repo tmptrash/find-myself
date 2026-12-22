@@ -4,7 +4,7 @@ import { parseHex } from './helper.js'
 //
 // The ready screen's soil: earth, not stone — no blob of it has an outline,
 // a lit back or a shadow. It lies in strata, each of its own tone, with
-// broken seams between; crumbs of a stratum stray over its seam. In each:
+// torn seams between; crumbs of a stratum stray over its seam. In each:
 // broad soft patches, damp and dry; over them the crumbs, close together,
 // tiny and rough, a little darker or lighter than the earth round them, in
 // drifts of either; and a few loose lumps, each only a heap of crumbs. Over
@@ -34,22 +34,27 @@ const LUMP = { area: 5200, r: 4, rRange: 9, flat: 0.65, crumbs: 46 }
 //
 const STRAY = 9
 //
-// A seam is a broken line: straight bits leg..+legRange px long (mostly
-// short) between points that lie by broad uneven hills (how long and how
-// high; bent sideways by up to `bend` px, so no two slopes are alike) and,
-// by chance, up to `jag` px off them — no more than STEEP of the bit's own
-// length: a short one standing high is a needle, not earth. Calm stretches of it, with only CALM
-// of the jags, take turns with rough ones (`spell` px long).
+// A seam has no straight bit in it: broad uneven hills (how long and how
+// high; bent sideways by up to `bend` px, so no two slopes are alike), bumps
+// on them, and all along it a torn edge, `tear` px long and `tearUp` high.
+// Calm stretches, with only CALM of the tear, take turns with rough ones
+// (`spell` px long).
 //
-const SEAM = { hill: 210, hillUp: 84, bend: 150, bump: 47, bumpUp: 22, octaves: 3, leg: 3, legRange: 26, jag: 15, spell: 130 }
-const CALM = 0.2
-const STEEP = 0.6
+const SEAM = { hill: 230, hillUp: 62, bend: 120, bump: 52, bumpUp: 26, tear: 11, tearUp: 13, octaves: 4, spell: 130 }
+const CALM = 0.45
+//
+// The clots along a seam, of the earth under it and of the earth over it,
+// where the two have mixed: one of each for so many px, r..+rRange px
+// (mostly small), up to `off` px from the seam.
+//
+const CLOT = { step: 4, r: 1, rRange: 5, off: 9, corners: 11, uneven: 0.45 }
 //
 // Off the noise's lattice: along one of its whole lines it is nearly flat.
 //
 const OFF_LATTICE = 0.37
-const FIBRE = { area: 3400, len: 9, lenRange: 30, bend: 0.6, width: 0.7, alpha: 0.22 }
+const FIBRE = { area: 3400, len: 9, lenRange: 30, bend: 0.35, bendRange: 0.5, width: 0.7, alpha: 0.22 }
 const HALF = 0.5
+const THIRD = 1 / 3
 const FULL_TURN = Math.PI * 2
 
 /**
@@ -72,8 +77,9 @@ export function paint(ctx, band) {
   ctx.clip()
   ctx.translate(0, band.top)
   ctx.scale(band.scale, band.scale)
-  const seams = laidSeams(area, band.strata, rng)
-  band.strata.forEach(({ color }, i) => drawStratum(ctx, area, { i, rgb: parseHex(color), seam: seams[i], next: seams[i + 1] }, rng))
+  const seams = laidSeams(area, band.strata)
+  const tones = band.strata.map(({ color }) => parseHex(color))
+  tones.forEach((rgb, i) => drawStratum(ctx, area, { i, rgb, over: tones[i - 1], seam: seams[i], next: seams[i + 1] }, rng))
   drawFibres(ctx, area, band.fibre, rng)
   ctx.restore()
 }
@@ -81,34 +87,27 @@ export function paint(ctx, band) {
 // Every stratum's seam and the soil's bottom under the last: each its Y in
 // every px across, and its highest and lowest. The first is the flat top.
 //
-function laidSeams(area, strata, rng) {
+function laidSeams(area, strata) {
   const flat = y => ({ ys: new Float32Array(Math.ceil(area.w) + 2).fill(y), high: y, low: y })
   let top = 0
   const seams = strata.map(({ frac }, i) => {
-    const seam = i ? brokenSeam(area, top, i, rng) : flat(0)
+    const seam = i ? tornSeam(area, top, i) : flat(0)
     top += area.h * frac
     return seam
   })
   return [...seams, flat(area.h)]
 }
-function brokenSeam(area, top, i, rng) {
-  const ys = new Float32Array(Math.ceil(area.w) + 2)
-  let from = { x: 0, y: seamPoint(0, 0, top, i, rng) }
-  while (from.x < ys.length) {
-    const leg = SEAM.leg + Math.floor(rng() ** 2 * SEAM.legRange)
-    const to = { x: from.x + leg, y: seamPoint(from.x + leg, leg, top, i, rng) }
-    for (let at = from.x; at < Math.min(to.x, ys.length); at++) ys[at] = from.y + (to.y - from.y) * (at - from.x) / (to.x - from.x)
-    from = to
-  }
+function tornSeam(area, top, i) {
+  const ys = new Float32Array(Math.ceil(area.w) + 2).map((_, x) => seamPoint(x, top, i))
   return { ys, high: Math.min(...ys), low: Math.max(...ys) }
 }
-function seamPoint(x, leg, top, i, rng) {
+function seamPoint(x, top, i) {
   const lane = i + OFF_LATTICE
   const bent = x + fbm2(x / SEAM.hill, lane, SEED * 2 + i, 1) * SEAM.bend
   const hill = fbm2(bent / SEAM.hill, lane, SEED + i, SEAM.octaves) * SEAM.hillUp
   const bump = fbm2(bent / SEAM.bump, lane, SEED - i, SEAM.octaves) * SEAM.bumpUp
   const rough = Math.max(CALM, Math.min(1, HALF + fbm2(x / SEAM.spell, lane, SEED * 3 + i, 1) * 2))
-  return top + hill + bump + (rng() - HALF) * 2 * Math.min(SEAM.jag, leg * STEEP) * rough
+  return top + hill + bump + fbm2(x / SEAM.tear, lane, SEED * 4 + i, SEAM.octaves) * SEAM.tearUp * rough
 }
 //
 // One stratum, from its seam down to the soil's bottom: the next is painted
@@ -125,8 +124,23 @@ function drawStratum(ctx, area, stratum, rng) {
   ctx.clip(body)
   drawPatches(ctx, area, stratum, rng)
   ctx.restore()
+  stratum.over && drawClots(ctx, area, stratum, rng)
   drawCrumbs(ctx, area, stratum, rng)
   drawLumps(ctx, area, stratum, rng)
+}
+//
+// The clots of both earths along the seam, those of the one under it last.
+//
+function drawClots(ctx, area, { rgb, over, seam }, rng) {
+  [over, rgb].forEach(tone => {
+    const path = new Path2D()
+    for (let x = 0; x < area.w; x += CLOT.step * 2 * rng()) {
+      const y = seam.ys[Math.floor(x)] + (rng() - rng()) * CLOT.off
+      addSpeck(path, x, y, CLOT.r + rng() ** 2 * CLOT.rRange, CLOT, rng)
+    }
+    ctx.fillStyle = toned(tone, 1)
+    ctx.fill(path)
+  })
 }
 //
 // The stratum's colour made lighter or darker, `alpha` opaque.
@@ -199,15 +213,17 @@ function toneAt(x, y, i, rng) {
   const drift = fbm2(x / CRUMB.x, y / CRUMB.y, SEED + i, CRUMB.octaves) * CRUMB.drift + (rng() - HALF) * CRUMB.chance
   return Math.max(0, Math.min(TONES.length - 1, Math.floor((drift + HALF) * TONES.length)))
 }
-//
-// A crumb: a rough little speck, no two alike.
-//
 function addCrumb(path, x, y, rng) {
-  const r = CRUMB.r + rng() ** 3 * CRUMB.rRange
+  addSpeck(path, x, y, CRUMB.r + rng() ** 3 * CRUMB.rRange, CRUMB, rng)
+}
+//
+// A rough speck of about r px, no two alike.
+//
+function addSpeck(path, x, y, r, { corners, uneven }, rng) {
   const turn = rng() * FULL_TURN
-  for (let i = 0; i < CRUMB.corners; i++) {
-    const angle = turn + i / CRUMB.corners * FULL_TURN
-    const far = r * (1 - rng() * CRUMB.uneven)
+  for (let i = 0; i < corners; i++) {
+    const angle = turn + i / corners * FULL_TURN
+    const far = r * (1 - rng() * uneven)
     i ? path.lineTo(x + Math.cos(angle) * far, y + Math.sin(angle) * far) : path.moveTo(x + Math.cos(angle) * far, y + Math.sin(angle) * far)
   }
   path.closePath()
@@ -234,12 +250,12 @@ function drawFibres(ctx, area, color, rng) {
     const y = rng() * area.h
     const len = FIBRE.len + rng() * FIBRE.lenRange
     const angle = rng() * Math.PI
-    const bend = (rng() - HALF) * len * FIBRE.bend
+    const bend = (FIBRE.bend + rng() * FIBRE.bendRange) * len * (rng() < HALF ? -1 : 1)
     const [dx, dy] = [Math.cos(angle) * len, Math.sin(angle) * len]
     ctx.globalAlpha = FIBRE.alpha * rng()
     ctx.beginPath()
     ctx.moveTo(x, y)
-    ctx.quadraticCurveTo(x + dx * HALF + bend, y + dy * HALF - bend, x + dx, y + dy)
+    ctx.bezierCurveTo(x + dx * THIRD - dy / len * bend, y + dy * THIRD + dx / len * bend, x + dx * (1 - THIRD) + dy / len * bend, y + dy * (1 - THIRD) - dx / len * bend, x + dx, y + dy)
     ctx.stroke()
   }
   ctx.globalAlpha = 1

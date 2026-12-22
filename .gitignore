@@ -4,6 +4,9 @@ node_modules/
 # Build output
 dist/
 
+# Archives
+*.zip
+
 # OS files
 .DS_Store
 Thumbs.db

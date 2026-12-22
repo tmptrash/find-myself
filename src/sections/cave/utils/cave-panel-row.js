@@ -4,10 +4,17 @@
 // takes it to 0 and back where the thing it stands for can be left out. A
 // change is told once the slider is let go: what it changes is painted anew.
 //
-const DIGITS = 2
+// Every slider is as wide as any other: its value stands in a cell of one
+// width (VALUE_STYLE), as x.x (DIGITS) — whole where that takes more than
+// VALUE_CHARS characters —, and a row with no box keeps a box's room.
+//
+const DIGITS = 1
+const VALUE_CHARS = 3
 const ROW_STYLE = 'display:flex;align-items:center;gap:6px;margin:1px 0'
 const NAME_STYLE = 'flex:none;width:84px'
 const SLIDER_STYLE = 'flex:1;min-width:0'
+const VALUE_STYLE = 'flex:none;width:4ch;text-align:right'
+const HIDDEN = 'hidden'
 const BUTTON_STYLE = 'font:12px monospace;cursor:pointer;padding:0 6px;margin:4px 0'
 
 /**
@@ -38,21 +45,44 @@ export function numberRow({ key, min, max, step, hasBox }, value, usual, onChang
   const slider = document.createElement('input')
   slider.type = 'range'
   Object.assign(slider, { min: String(min), max: String(max), step: String(step) })
-  slider.style.cssText = SLIDER_STYLE
   slider.value = String(value)
   const shown = document.createElement('span')
-  shown.textContent = textOf(slider)
+  shown.textContent = textOf(slider.value)
   const box = hasBox ? tick(value > 0, isOn => {
     slider.value = String(isOn ? usual : 0)
-    shown.textContent = textOf(slider)
+    shown.textContent = textOf(slider.value)
     onChange(Number(slider.value))
   }) : null
-  slider.addEventListener('input', () => (shown.textContent = textOf(slider)))
+  slider.addEventListener('input', () => (shown.textContent = textOf(slider.value)))
   slider.addEventListener('change', () => {
     box && (box.checked = Number(slider.value) > 0)
     onChange(Number(slider.value))
   })
-  return rowOf(key, ...(box ? [box] : []), slider, shown)
+  return sliderRow(key, box, slider, shown)
+}
+
+/**
+ * A slider's row, the slider as wide as in any other.
+ * @param {string} text - Name
+ * @param {HTMLInputElement|null} box - Its tick box (null: none, its room left empty)
+ * @param {HTMLInputElement} slider - The slider
+ * @param {HTMLElement} shown - Where its value is written (textOf)
+ * @returns {HTMLElement}
+ */
+export function sliderRow(text, box, slider, shown) {
+  slider.style.cssText = SLIDER_STYLE
+  shown.style.cssText = VALUE_STYLE
+  return rowOf(text, box ?? noBox(), slider, shown)
+}
+
+/**
+ * A slider's value as shown: x.x, or whole where that is too long.
+ * @param {number|string} value - The value
+ * @returns {string}
+ */
+export function textOf(value) {
+  const text = Number(value).toFixed(DIGITS)
+  return text.length > VALUE_CHARS ? Number(value).toFixed(0) : text
 }
 
 /**
@@ -82,7 +112,13 @@ export function button(text, onPress) {
   item.addEventListener('click', onPress)
   return item
 }
-
-function textOf(slider) {
-  return String(Number(Number(slider.value).toFixed(DIGITS)))
+//
+// An unseen box: the room one takes in a row.
+//
+function noBox() {
+  const box = document.createElement('input')
+  box.type = 'checkbox'
+  box.disabled = true
+  box.style.visibility = HIDDEN
+  return box
 }

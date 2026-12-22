@@ -247,7 +247,6 @@ const DEFAULT_STYLE = 'flex:none;width:28px;text-align:left;opacity:0.6;font:11p
 //
 const MOOD_LABELS = { [Haggy.MOOD.EXPLORE]: 'roam (explore)', [Haggy.MOOD.STALK]: 'hunt (stalk)', [Haggy.MOOD.INVESTIGATE]: 'search (investigate)' }
 const READOUT_STYLE = 'white-space:pre;margin:4px 0;line-height:1.25'
-const SLIDER_STYLE = 'flex:1'
 const NAME_STYLE = 'flex:1'
 const BAR_STYLE = 'display:flex;align-items:center;gap:6px'
 const HEAD_STYLE = 'display:flex;align-items:baseline;gap:4px;margin:4px 0 2px'
@@ -778,24 +777,19 @@ function setMood(inst, mood) {
   Haggy.setMood(level.haggy, mood, !level.dead && hero?.exists?.() ? hero.pos : null)
 }
 function addSlider(inst, need) {
-  const line = document.createElement('label')
-  line.style.cssText = ROW_STYLE
-  const name = document.createElement('span')
-  name.textContent = need.key
   const slider = document.createElement('input')
   slider.type = 'range'
   slider.min = '0'
   slider.max = String(need.most)
   slider.step = String(SLIDER_STEP)
-  slider.style.cssText = SLIDER_STYLE
   const value = document.createElement('span')
+  const line = Row.sliderRow(need.key, null, slider, value)
   const s = { need, line, slider, value, held: false }
   slider.addEventListener('input', () => setNeed(inst, need.key, slider, value))
   slider.addEventListener('pointerdown', () => (s.held = true))
   slider.addEventListener('pointerup', () => (s.held = false))
   slider.addEventListener('pointercancel', () => (s.held = false))
   slider.addEventListener('change', () => (s.held = false))
-  line.append(name, slider, value)
   line.style.display = GONE
   inst.watch.appendChild(line)
   inst.sliders.push(s)
@@ -807,7 +801,7 @@ function setNeed(inst, key, slider, value) {
   const animal = inst.watched?.animal
   if (!animal || typeof animal[key] !== 'number') return
   animal[key] = Number(slider.value)
-  value.textContent = animal[key].toFixed(DIGITS)
+  value.textContent = Row.textOf(animal[key])
 }
 //
 // Every animal of the level whose layer is shown as a list entry (its
@@ -919,7 +913,7 @@ function isClimber(inst) {
 function syncSlider(s, animal) {
   if (s.held || typeof animal[s.need.key] !== 'number') return
   s.slider.value = String(animal[s.need.key])
-  s.value.textContent = animal[s.need.key].toFixed(DIGITS)
+  s.value.textContent = Row.textOf(animal[s.need.key])
 }
 //
 // A value as the readout shows it: numbers rounded, words and yes/no as

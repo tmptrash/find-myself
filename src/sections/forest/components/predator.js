@@ -67,9 +67,9 @@ const TAIL_ATTACK_RANGE = 0.5
 //
 // Its tongue, forked as a snake's, tastes the air: every TONGUE_MIN..+RANGE s
 // it darts out TONGUE_FLICKS times, TONGUE_SEC s each (inst.tongue: 0 in … 1
-// out). Its fangs are worked now and then as well: every GNASH_MIN..+RANGE s
-// they part and meet GNASH_TIMES times within GNASH_SEC s (inst.gnash:
-// 0 together … 1 apart). Neither while it eats.
+// out). It works its jaw now and then as well: every GNASH_MIN..+RANGE s it
+// drops and shuts it GNASH_TIMES times within GNASH_SEC s (inst.gnash:
+// 0 shut … 1 dropped). Neither while it eats.
 //
 const TONGUE_MIN = 2.2
 const TONGUE_RANGE = 3.6

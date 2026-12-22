@@ -1105,6 +1105,11 @@ const PREDATOR_BOMB_TREE_CLEAR_PX = 140
 //
 const FOREST_PREDATOR_HERO_VERTICAL_BAND_PX = 46
 //
+// Nor on the stump: over its cut, STUMP_HIDE_PAD px past its ends (he stands
+// with his middle past an end) and that far into it, it does not see him.
+//
+const STUMP_HIDE_PAD = 10
+//
 // Keeps the invisible cap alive briefly after a shaky on-cap read (prevents yank to hide Y).
 //
 const TRAMP_CAP_PAD_LATCH_SEC = 0.28
@@ -3861,6 +3866,14 @@ function isHeroOnForestWoodPerch(inst, char) {
 function isHeroOnStump(inst, char) {
   const cur = char.curPlatform?.()
   return Boolean(cur) && Boolean(inst.stumpPlats?.includes(cur))
+}
+//
+// True while the hero is on the stump or hopping over it: its cut is out of
+// the centipede's sight.
+//
+function isHeroOverStump({ stumpSurface }, heroX, heroFootY) {
+  return Boolean(stumpSurface) && heroX >= stumpSurface.x1 - STUMP_HIDE_PAD && heroX <= stumpSurface.x2 + STUMP_HIDE_PAD &&
+    heroFootY <= stumpSurface.y + STUMP_HIDE_PAD
 }
 //
 // A landing on a wooden perch is heard as wood: when he comes down onto
@@ -6986,7 +6999,7 @@ function forestPredatorCanHuntHero(inst) {
   if (FlowerGrab.isActive(inst.flowerGrab)) return false
   if (HorizFallTwig.isHeroShieldedByTwig(inst.shoreFallTwigs, char)) return false
   const footY = char.pos.y + SURFACE_DETECT_Y
-  if (isOnForestLakeDryFooting(inst, char.pos.x, footY)) return false
+  if (isOnForestLakeDryFooting(inst, char.pos.x, footY) || isHeroOverStump(inst, char.pos.x, footY)) return false
   const predatorGroundY = pred.groundAt(char.pos.x)
   return Math.abs(footY - predatorGroundY) <= FOREST_PREDATOR_HERO_VERTICAL_BAND_PX
 }

@@ -1,5 +1,4 @@
 import { CFG } from '../../../cfg.js'
-import { getRGB } from '../../../utils/helper.js'
 import { predatorBackCatchPoint } from '../components/predator.js'
 import * as EyeFlower from '../components/eye-flower.js'
 import { beginIslandShoreRetreat } from '../components/predator-move.js'
@@ -39,7 +38,7 @@ const TWIG_SHAKE_REST = 0.002
 // the stick never follows the lagging body segments, so its length on the back
 // stays the same however far the centipede stretches.
 //
-const TWIG_BEHIND_HEAD = 6
+const TWIG_BEHIND_HEAD = 18
 //
 // A stick the back has caught stays where it fell and the way it lay (a
 // falling stick runs to +X from its cut end: TWIG_FALL_FACE): it slides
@@ -67,17 +66,16 @@ const TWIG_TOP_ABOVE_AXIS = TWIG_MAIN_W * 0.5
 // far to a side the body under its far end lies from the head, a share of
 // that stretch laid straight (TWIG_FACE_GAIN over it, so a body only a
 // little bent still carries it full side on), followed no faster than
-// TWIG_TURN_RATE a second. Its side foreshortens with the face, and
-// its far end's cut — a round of TWIG_MAIN_W across — turns into view as an
-// ellipse TWIG_MAIN_W × sqrt(1 - face²) wide (bark round it, the wood
-// inside it TWIG_CUT_WOOD of it, a ring TWIG_CUT_RING of it), so seen
-// end-on the stick is a round log end, never a flat line. Turned off its
-// side (|face| under TWIG_SIDE_ON) it is drawn as a round log: its picture
-// cut into TWIG_SLICE_PX wide upright slices, each set where the turn
-// takes that point of the stick and widened to the stick's thickness as
-// seen from there, so in every in-between pose it keeps its body. A
-// turn with the hero on it is a quick wave down the centipede's body
-// (predator-body.js) over TWIG_RIDE_TURN_DURATION s (at the island,
+// TWIG_TURN_RATE a second. It swings the way the body does — the part by
+// the head comes round in front of the part still behind it
+// (predator-draw.js's runs) —: its thick end by the head turns to the
+// viewer, its leaves away from them. Its side foreshortens with the face;
+// turned off its side (|face| under TWIG_SIDE_ON) it is drawn as a round
+// log: its picture cut into TWIG_SLICE_PX wide upright slices, the far
+// end's first, each set where the turn takes that point of the stick and
+// widened to the stick's thickness as seen from there, so in every
+// in-between pose it keeps its body. A turn with the hero on it is a quick
+// wave down the centipede's body (predator-body.js) over TWIG_RIDE_TURN_DURATION s (at the island,
 // letting him off, TWIG_ISLAND_DISBARK_TURN_DURATION); the stick turns
 // over with the segments under its middle, so it stays on the back — and
 // the rider's place on it turns over with it (his offset from its middle
@@ -88,9 +86,6 @@ const TWIG_TURN_RATE = 9
 const TWIG_FACE_GAIN = 1.12
 const TWIG_SIDE_ON = 0.97
 const TWIG_SLICE_PX = 2
-const TWIG_CUT_WOOD = 0.72
-const TWIG_CUT_RING = 0.38
-const TWIG_CUT_COLORS = CFG.visual.colors.palette.predatorTwigCut
 const FACE_EPS = 0.01
 const TWIG_RIDE_TURN_DURATION = 0.5
 const TWIG_ISLAND_DISBARK_TURN_DURATION = 0.8
@@ -326,7 +321,7 @@ export function onUpdate(inst, dt, floorY, predator, heroChar) {
 
 /**
  * Draws the broken branch from its picture (the stick on the centipede
- * swings round with its cut end turning into view as it turns).
+ * swings round as it turns, its thick end to the viewer).
  * @param {Object} inst - Twig inst
  * @param {number} opacity - Scene fade multiplier
  * @param {{x1: number, x2: number}|null} view - Camera cull span
@@ -344,7 +339,6 @@ export function onDraw(inst, opacity, view, mounted = false) {
     const mountedStick = twig.phase === 'predatorMount'
     if (mountedStick && Math.abs(twig.face) < TWIG_SIDE_ON) {
       drawTurningStick(k, look, twig, op)
-      drawStickCut(k, twig, op)
       return
     }
     const sx = mountedStick ? twig.face : 1
@@ -357,7 +351,6 @@ export function onDraw(inst, opacity, view, mounted = false) {
       scale: k.vec2(sx, 1),
       opacity: op
     })
-    mountedStick && drawStickCut(k, twig, op)
   })
 }
 
@@ -982,9 +975,10 @@ function tryMountTwig(twig, predator) {
 }
 //
 // A stick turning on the back as a round log: its picture slice by slice
-// from the cut stump out, each slice where the turn puts that point of the
-// stick (its offset from the stump times the face) and as wide as the
-// stick's thickness shows from there.
+// from its far end up to the cut stump by the head, the end nearest the
+// viewer, each slice where the turn puts that point of the stick (its offset
+// from the stump times the face) and as wide as the stick's thickness shows
+// from there.
 //
 function drawTurningStick(k, look, twig, opacity) {
   const data = k.getSprite(look.sprite)?.data
@@ -995,7 +989,7 @@ function drawTurningStick(k, look, twig, opacity) {
   const top = twig.y - (look.anchorY + 1) * HALF * h
   const thick = TWIG_MAIN_W * Math.sqrt(Math.max(0, 1 - twig.face * twig.face))
   const sliceW = Math.abs(twig.face) * TWIG_SLICE_PX + thick
-  for (let sx = 0; sx < w; sx += TWIG_SLICE_PX) {
+  for (let sx = (Math.ceil(w / TWIG_SLICE_PX) - 1) * TWIG_SLICE_PX; sx >= 0; sx -= TWIG_SLICE_PX) {
     k.drawSprite({
       sprite: look.sprite,
       pos: k.vec2(twig.x + (sx - stumpX) * twig.face - sliceW * HALF, top),
@@ -1005,20 +999,6 @@ function drawTurningStick(k, look, twig, opacity) {
       opacity
     })
   }
-}
-//
-// The far end's cut of a stick turning on the back: an ellipse as wide as
-// the turn shows it (none with the stick side-on), bark round the wood and
-// its ring.
-//
-function drawStickCut(k, twig, opacity) {
-  const across = TWIG_MAIN_W * Math.sqrt(Math.max(0, 1 - twig.face * twig.face))
-  if (across < 1) return
-  const pos = k.vec2(twig.x + twig.face * TWIG_MAIN_LEN, twig.y)
-  const ry = TWIG_MAIN_W * HALF
-  k.drawEllipse({ pos, radiusX: across * HALF, radiusY: ry, color: getRGB(k, TWIG_CUT_COLORS.bark), opacity })
-  k.drawEllipse({ pos, radiusX: across * HALF * TWIG_CUT_WOOD, radiusY: ry * TWIG_CUT_WOOD, color: getRGB(k, TWIG_CUT_COLORS.wood), opacity })
-  k.drawEllipse({ pos, radiusX: across * HALF * TWIG_CUT_RING, radiusY: ry * TWIG_CUT_RING, color: getRGB(k, TWIG_CUT_COLORS.ring), opacity })
 }
 //
 // face: +1 = stick runs to +X from its pinned end, -1 = to -X. It swings

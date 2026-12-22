@@ -13,21 +13,23 @@ import * as TurnedView from './forest-turned-view.js'
 // (lazyPicture).
 //
 // Every part sits in the sheet's own px as the assembled bug faces right,
-// seen from its side: the leaf hood's box moved to SHELL_AT (down onto the
-// body's back, its front arch over the back of the head), the body's box
-// moved to BODY_AT under the hood (its belly shows below the hood's rim) and
-// the head's box moved to HEAD_AT so the head looks out of the hood's open
-// front. The body's origin (low in the body, under the hips) is where the
+// seen from its side: the leaf hood's box moved to SHELL_AT and made
+// SHELL_SCALE of its size (it lies on the body's back and is no longer than
+// it, its front arch over the back of the head), the body's box moved to
+// BODY_AT under the hood (its belly shows below the hood's rim) and the
+// head's box moved to HEAD_AT, set into the body's front so nothing shows
+// through between them under the hood's arch. The body's origin (low in the body, under the hips) is where the
 // bug's local frame starts; it is x forward, y down.
 //
 const URL = 'forest/compact/apple_bug.webp'
 const GRAIN_SEED = 6501
 const SHELL = { x: 64, y: 119, w: 596, h: 323 }
-const SHELL_AT = { x: 64, y: 154 }
+const SHELL_AT = { x: 138, y: 207 }
+const SHELL_SCALE = 0.79
 const BODY = { x: 654, y: 215, w: 499, h: 214 }
 const BODY_AT = { x: 150, y: 280 }
 const HEAD = { x: 1178, y: 211, w: 271, h: 218 }
-const HEAD_AT = { x: 555, y: 250 }
+const HEAD_AT = { x: 519, y: 258 }
 const BODY_ORIGIN = { x: 395, y: 480 }
 //
 // On the head's box (sheet px): the neck at the back of the head it turns
@@ -83,7 +85,7 @@ const LEGS = [
 //
 const TURN_VIEWS = 8
 const TURN_BAKE = 4
-const SHELL_DEPTH = 205
+const SHELL_DEPTH = 162
 const BODY_DEPTH = 140
 const HEAD_DEPTH = 122
 const LEG_HIP_OUT = 95
@@ -98,7 +100,7 @@ const bakedByK = new WeakMap()
  * across its tile) of the point it is drawn round, and every point in the
  * bug's local frame (world px from the body's origin, x forward, y down).
  * @param {Object} k - Kaplay instance
- * @param {number} shellWidth - World px across the shell
+ * @param {number} bodyLength - World px along its body
  * @returns {Promise<Object|null>} Baked parts: shell and body round the
  *   body's origin, the head round the neck, antennae round their bases, legs (hip,
  *   place, far, step group, the shared pieces round their proximal joints with their axis angle and
@@ -107,31 +109,31 @@ const bakedByK = new WeakMap()
  *   (last), legs and antennae with how far they stand off the middle line
  *   (null if the picture failed to load)
  */
-export async function load(k, shellWidth) {
+export async function load(k, bodyLength) {
   const cached = bakedByK.get(k)
   if (cached) return cached
   const img = await pictureOf(image)
   if (!img) return null
-  const scale = shellWidth / SHELL.w
+  const scale = bodyLength / BODY.w
   const rects = [SHELL, BODY, HEAD, ANTENNA_NEAR, ANTENNA_FAR, ...LEG_PIECES]
   const cuts = cutSheetPieces(img, rects)
   const atlas = createCanvasAtlasBuilder()
   const firstLegPart = rects.length - LEG_PIECES.length
   const head = headToAssembled
   const turns = [
-    turnParts(atlas, cuts[0], scale, { x: BODY_ORIGIN.x - SHELL_AT.x, y: BODY_ORIGIN.y - SHELL_AT.y }, SHELL_DEPTH, GRAIN_SEED),
+    turnParts(atlas, cuts[0], scale * SHELL_SCALE, { x: (BODY_ORIGIN.x - SHELL_AT.x) / SHELL_SCALE, y: (BODY_ORIGIN.y - SHELL_AT.y) / SHELL_SCALE }, SHELL_DEPTH / SHELL_SCALE, GRAIN_SEED),
     turnParts(atlas, cuts[1], scale, { x: BODY_ORIGIN.x - BODY_AT.x, y: BODY_ORIGIN.y - BODY_AT.y }, BODY_DEPTH, GRAIN_SEED + 1),
     turnParts(atlas, cuts[2], scale, { x: NECK.x - HEAD.x, y: NECK.y - HEAD.y }, HEAD_DEPTH, GRAIN_SEED + 2)
   ]
   const parts = cuts.map((cut, i) => {
-    const canvas = scalePart(cut, i >= firstLegPart ? scale * LEG_SCALE : scale, GRAIN_SEED + i)
+    const canvas = scalePart(cut, partScale(i, firstLegPart, scale), GRAIN_SEED + i)
     return { tile: atlas.register(canvas), rect: rects[i] }
   })
   atlas.build(k)
   const legPieces = LEG_PIECES.map((piece, i) => legPiece(piece, parts[firstLegPart + i], scale * LEG_SCALE))
   const out = {
     scale,
-    shell: withViews(parts[0].tile, anchorOf(parts[0], SHELL_AT, BODY_ORIGIN), turns[0]),
+    shell: withViews(parts[0].tile, anchorOf(parts[0], SHELL_AT, BODY_ORIGIN, SHELL_SCALE), turns[0]),
     body: withViews(parts[1].tile, anchorOf(parts[1], BODY_AT, BODY_ORIGIN), turns[1]),
     head: withViews(parts[2].tile, anchorOf(parts[2], HEAD_AT, head(NECK)), turns[2]),
     antennaOut: ANTENNA_OUT * scale,
@@ -216,12 +218,21 @@ function legPiece(piece, part, scale) {
   }
 }
 //
-// The anchor of a point on a baked part placed with its sheet box's
-// top-left at `box` (assembled px), in -1..1 across its tile.
+// How large a part (by its place in the atlas) is baked: the hood and the
+// legs smaller than the sheet draws them next to the body.
 //
-function anchorOf(part, box, point) {
-  const px = (point.x - box.x) / part.rect.w
-  const py = (point.y - box.y) / part.rect.h
+function partScale(i, firstLegPart, scale) {
+  if (i === 0) return scale * SHELL_SCALE
+  return i >= firstLegPart ? scale * LEG_SCALE : scale
+}
+//
+// The anchor of a point on a baked part placed with its sheet box's
+// top-left at `box` (assembled px, the part `size` of its sheet size), in
+// -1..1 across its tile.
+//
+function anchorOf(part, box, point, size = 1) {
+  const px = (point.x - box.x) / (part.rect.w * size)
+  const py = (point.y - box.y) / (part.rect.h * size)
   return { x: px * 2 - 1, y: py * 2 - 1 }
 }
 //
@@ -235,5 +246,5 @@ function toLocal(p, scale) {
 }
 function shellBox(scale) {
   const a = toLocal(SHELL_AT, scale)
-  return { x1: a.x, y1: a.y, x2: a.x + SHELL.w * scale, y2: a.y + SHELL.h * scale }
+  return { x1: a.x, y1: a.y, x2: a.x + SHELL.w * SHELL_SCALE * scale, y2: a.y + SHELL.h * SHELL_SCALE * scale }
 }

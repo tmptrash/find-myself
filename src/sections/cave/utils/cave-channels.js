@@ -31,12 +31,10 @@ import * as Layout from './cave-layout.js'
 // pieces meeting there. Laid once, the same every time.
 //
 // The seeps (Layout.SOIL_SEEPS) are laid the same way, each on its own, with
-// no lake over them: their twigs end in the soil, thin (SEEP_WIDTHS),
-// about the seep's height over the ceiling's underside — SEEP_RAGGED of it
-// lower or not, one beside another (SEEP_RAGGED_LEN) —, SEEP_SPREAD px apart.
-// One with no height comes from beyond the screen: a stream (STREAM_WIDTHS,
-// STREAM_SPREAD px apart) whose twigs all run on STREAM_PAST px over the
-// world's top.
+// no lake over them: they come from beyond the screen (SEEP_WIDTHS,
+// SEEP_SPREAD px apart), their twigs all run on SEEP_PAST px over the
+// world's top; a fork of theirs parts in three only SEEP_THREE of the time,
+// so those side by side make no fence.
 //
 const SEED = 7790
 const MOUTH_UNDER = 12
@@ -70,13 +68,10 @@ const LEAST_W = 0.35
 const TAU = Math.PI * 2
 const HALF = 0.5
 const SEEP_SEED = 7796
-const SEEP_WIDTHS = [1.9, 2.1, 1.5, 0.45]
-const SEEP_SPREAD = 30
-const SEEP_RAGGED = 0.4
-const SEEP_RAGGED_LEN = 6
-const STREAM_WIDTHS = [1.9, 2.6, 2.9, 2.5]
-const STREAM_SPREAD = 58
-const STREAM_PAST = 30
+const SEEP_WIDTHS = [1.9, 2.6, 2.9, 2.5]
+const SEEP_SPREAD = 58
+const SEEP_PAST = 30
+const SEEP_THREE = 0.06
 let laid = null
 let seepsLaid = null
 
@@ -89,7 +84,7 @@ export function get() {
   if (laid) return laid
   const rng = createSeededRandom(SEED)
   laid = { pieces: [], joints: [] }
-  const plan = { bedAt: Layout.upperBedAt, over: BED_OVER, widths: WIDTHS, spread: FORK_SPREAD }
+  const plan = { bedAt: Layout.upperBedAt, over: BED_OVER, widths: WIDTHS, spread: FORK_SPREAD, three: THREE }
   Layout.UPPER_LAKE.outlets.forEach(x => layRoot(rng, laid, x, plan))
   return wandered(laid)
 }
@@ -155,14 +150,9 @@ export function boxOf(set, pad) {
 //
 // One seep, by a plan of its own (see SEEP_WIDTHS).
 //
-function laySeep({ x, h }, i) {
-  const top = Layout.ceilingBottomAt(x) - h
+function laySeep(x, i) {
   const out = { pieces: [], joints: [] }
-  const bedAt = at => top + noise1(at / SEEP_RAGGED_LEN, SEEP_SEED + i) * SEEP_RAGGED * h
-  const plan = h
-    ? { bedAt, over: 0, widths: SEEP_WIDTHS, spread: SEEP_SPREAD }
-    : { bedAt: () => -STREAM_PAST, over: 0, widths: STREAM_WIDTHS, spread: STREAM_SPREAD }
-  layRoot(createSeededRandom(SEEP_SEED + i), out, x, plan)
+  layRoot(createSeededRandom(SEEP_SEED + i), out, x, { bedAt: () => -SEEP_PAST, over: 0, widths: SEEP_WIDTHS, spread: SEEP_SPREAD, three: SEEP_THREE })
   return wandered(out)
 }
 function wandered(set) {
@@ -172,7 +162,8 @@ function wandered(set) {
 }
 //
 // One outlet's root (its `plan`: where the bed over it lies, how far past it
-// the twigs reach, its widths, how far apart its forks stand): its trunk up
+// the twigs reach, its widths, how far apart its forks stand and how often
+// one parts in three): its trunk up
 // from its mouth — straight, then in stretches, a side twig now and then —
 // to the first fork, then its branches and twigs.
 //
@@ -192,7 +183,7 @@ function layRoot(rng, out, x, plan) {
     i < kinks && rng() < SIDE_CHANCE && laySide(rng, out, to, plan)
     from = to
   }
-  layForks(rng, out, from, rng() < THREE ? 3 : 2, plan.spread, 1, plan)
+  layForks(rng, out, from, rng() < plan.three ? 3 : 2, plan.spread, 1, plan)
 }
 //
 // A side twig off the trunk at a kink, up to the bed beside it.
@@ -215,7 +206,7 @@ function layForks(rng, out, from, count, spread, level, plan) {
     out.pieces.push(pieceOf(rng, from, to, widths[level], widths[level + 1], BOW))
     if (last) continue
     out.joints.push({ ...to, r: widths[level + 1] })
-    layForks(rng, out, to, rng() < THREE ? 3 : 2, spread * SPREAD_SHRINK, level + 1, plan)
+    layForks(rng, out, to, rng() < plan.three ? 3 : 2, spread * SPREAD_SHRINK, level + 1, plan)
   }
 }
 //

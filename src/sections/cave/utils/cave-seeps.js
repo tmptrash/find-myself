@@ -7,8 +7,8 @@ import * as Surface from './cave-surface.js'
 //
 // The seeps in the ceiling's soil (Layout.SOIL_SEEPS): the same grooves the
 // upper lake's water has washed into the soil under it (cave-groove.js), but
-// with no lake over them — their threads come out of the soil itself, thin,
-// and gather down to a hole in the ceiling's underside, where the drops fall
+// with no lake over them — their threads come down from beyond the screen
+// and gather to a hole in the ceiling's underside, where the drops fall
 // from (cave-drip.js). Each is a picture of its own, BAKE px a world px, baked
 // once per live k and kept between visits; none of it shows out of the soil
 // (looked for from EDGE px over its mouth down).
@@ -88,11 +88,11 @@ function bake(laid, box, i) {
   ctx.scale(BAKE, BAKE)
   ctx.translate(-box.x1, -box.y1)
   Groove.paint(ctx, laid)
-  Groove.keepInSoil(ctx, box, BAKE, Layout.ceilingBottomAt(Layout.SOIL_SEEPS[i].x) - EDGE)
+  Groove.keepInSoil(ctx, box, BAKE, Layout.ceilingBottomAt(Layout.SOIL_SEEPS[i]) - EDGE)
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED + i)
   return canvas
 }
-function holeOf({ x }) {
+function holeOf(x) {
   const under = Layout.ceilingBottomAt(x)
   const top = Surface.raycast(x, under + LOOK, 0, -1, LOOK * 2)?.y ?? under
   const isOverLake = x > Layout.BANK_TIP_X && x < Layout.BANK_TIP_X2

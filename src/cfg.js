@@ -639,18 +639,12 @@ export const CFG = {
         //
         // Broken rock and packed earth round the holes in the soil
         // (utils/rock-rim.js): the root tunnel's walls, as round the cave under
-        // it (CAVE_CFG.peek), and the apple bug's burrow (warmer and lighter:
-        // its bake's grade darkens and cools them).
+        // it (CAVE_CFG.peek).
         //
         rockRim: {
           gap: '#241a17',              // Gaps between the stones
           earth: '#4b3630',            // Packed earth they lie in
           tones: ['#33272a', '#43332f', '#55423a', '#685247', '#7d6556', '#968071'] // Stones, shade to light
-        },
-        burrowRim: {
-          gap: '#4b2e26',              // Gaps between the stones
-          earth: '#70493c',            // Packed earth they lie in
-          tones: ['#604039', '#745046', '#8a6152', '#9f7462', '#b38873', '#c9a189'] // Stones, shade to light
         },
         forestRootTunnel: {
           contour: PALETTE.gray0,      // Clod, stone and root contours
@@ -771,11 +765,6 @@ export const CFG = {
         // cool white glow round a pure white core.
         //
         heroDeathFirefly: { glow: '#e4f1ec', core: '#ffffff' },
-        //
-        // The cut end of the stick on the centipede's back, seen as it
-        // turns: dark bark round light wood with a darker growth ring.
-        //
-        predatorTwigCut: { bark: PALETTE.brown0, wood: PALETTE.sand4, ring: PALETTE.sand2 },
         //
         // The stump by the left mushroom: the sawn wood of its cut in the
         // bark's warm browns with its rings, the light rim round the cut and

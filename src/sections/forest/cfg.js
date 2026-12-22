@@ -66,7 +66,7 @@ const WATER_FLOWER = {
 // Lengths in world px, times in seconds, speeds in px/s, angles in radians.
 //
 const APPLE_BUG = {
-  shellWidth: 58,                   // Leaf hood picture width (the whole bug, hood to head, is ~74 long)
+  bodyLength: 48.5,                 // Length of its body (the whole bug, hood to head, is ~64 long)
   bodyLift: 6.3,                    // Body's origin over the ground at rest: legs set high in the body, belly low
   //
   // It moves in dashes: speed rises and falls over each dash (peak speed),

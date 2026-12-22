@@ -473,7 +473,7 @@ export async function load(k) {
   const cached = pictureByK.get(k)
   if (cached) return cached
   const [bug, tunnel] = await Promise.all([
-    BugPicture.load(k, PARAMS.shellWidth),
+    BugPicture.load(k, PARAMS.bodyLength),
     TunnelPicture.load(k, PARAMS.tunnelWidth, PARAMS.tunnelDepthShare)
   ])
   if (!bug || !tunnel) return null

@@ -142,18 +142,16 @@ const HEAD_MIDDLE = { x: 4, y: -1 }
 //
 // The lower jaw: a ribbon JAW_STEPS points long from its hinge, JAW_W px
 // thick there and pointed, sagging JAW_SAG px in its middle, the last points
-// from JAW_CLAW_FROM on the dark poison claw. The far one is set off by
-// JAW_FAR and JAW_FAR_LONG as long. The red mouth fills MOUTH_FILL of the
-// gap over it.
+// from JAW_CLAW_FROM on the dark poison claw. The red mouth fills the gap
+// between it and the snout as far as that claw's root (MOUTH_FILL of the
+// snout), and its teeth stand on it: all of it moves with the jaw.
 //
 const HINGE = { x: 1, y: 4 }
 //
-// Working its fangs (inst.gnash), the near jaw drops by GNASH_NEAR rad and
-// the far one by GNASH_FAR: they part from the snout and from each other,
-// and meet again.
+// Working its jaw (inst.gnash), it drops it by GNASH_OPEN rad and shuts it
+// again.
 //
-const GNASH_NEAR = 0.52
-const GNASH_FAR = 0.2
+const GNASH_OPEN = 0.52
 //
 // The tongue: a thin ribbon TONGUE_STEPS points long out of the snout's tip
 // (TONGUE_ROOT, head's frame), TONGUE_LEN px at the most and TONGUE_W px
@@ -178,22 +176,20 @@ const JAW_W = 5.4
 const JAW_TIP_W = 0.5
 const JAW_SAG = 2.4
 const JAW_CLAW_FROM = 5
-const JAW_FAR = { x: 1.6, y: -0.8 }
-const JAW_FAR_LONG = 0.88
 const MOUTH_FILL = 0.84
 const OPEN_LEAST = 0.02
 //
-// The teeth, bared as it opens its mouth to hiss (grown out by
-// TEETH_BARED of the opening): each `at` px forward along its jaw, `len`
+// The teeth, bared as it opens its mouth (grown out once the jaw has dropped
+// by TEETH_BARED rad): each `at` px forward along its jaw, `len`
 // long, `w` thick, leaning back into the mouth by TOOTH_LEAN of its length.
-// The upper ones stand in the snout, a fang near its tip; the lower ones in
-// the near jaw.
+// The upper ones stand in the snout, a fang near its tip; the lower ones on
+// the jaw, their gums LOWER_GUM px over its middle line.
 //
 const UPPER_TEETH = [{ at: 9, len: 2.6, w: 1.8 }, { at: 12, len: 3.4, w: 1.9 }, { at: 15, len: 2.8, w: 1.8 }, { at: 18.4, len: 6.4, w: 2.5 }, { at: 21.6, len: 4, w: 1.9 }]
 const LOWER_TEETH = [{ at: 8.4, len: 2.4, w: 1.7 }, { at: 11.6, len: 3.4, w: 1.8 }, { at: 14.8, len: 2.6, w: 1.7 }]
 const UPPER_GUM_Y = 3.2
 const LOWER_GUM = 1
-const TEETH_BARED = 0.35
+const TEETH_BARED = 0.27
 const TOOTH_TIP_W = 0.2
 const TOOTH_LEAN = 0.2
 //
@@ -530,18 +526,18 @@ function drawTail(inst) {
   }
 }
 //
-// The head, turned with its pitch: the far jaw and antenna behind it, the
-// mouth with its teeth, the head itself, the near jaw, the eye under its
-// brow, the near antenna.
+// The head, turned with its pitch: the far antenna behind it, the mouth with
+// its teeth, the head itself, the jaw, the eye under its brow, the near
+// antenna.
 //
 function drawHead(inst) {
   const { batch, colors } = inst.look
   const head = inst.segments[0]
   const cos = Math.cos(inst.headPitch)
   const sin = Math.sin(inst.headPitch) * inst.dir
-  const isOpen = inst.mouth > OPEN_LEAST
+  const isOpen = jawDrop(inst) > OPEN_LEAST
+  placeJaw(inst)
   drawFeeler(inst, FEELERS[0], colors.legShade)
-  drawJaw(inst, JAW_FAR, JAW_FAR_LONG, colors.backShade, inst.gnash * GNASH_FAR)
   inst.tongue > TONGUE_LEAST && drawTongue(inst)
   isOpen && drawMouth(inst)
   isOpen && drawTeeth(inst)
@@ -549,7 +545,7 @@ function drawHead(inst) {
   PolyBatch.addShape(batch, HEAD, HEAD_FAN, head.x, head.y, inst.dir, 1, cos, sin, colors.back)
   PolyBatch.addShape(batch, HEAD_SHADE, HEAD_SHADE_STRIP, head.x, head.y, inst.dir, 1, cos, sin, colors.backShade)
   PolyBatch.addShape(batch, HEAD_LIGHT, HEAD_LIGHT_FAN, head.x, head.y, inst.dir, 1, cos, sin, colors.backLight)
-  drawJaw(inst, null, 1, colors.back, inst.gnash * GNASH_NEAR)
+  drawJaw(inst)
   inst.eyes[0] && drawEye(inst, inst.eyes[0], cos, sin)
   drawBrow(inst, cos, sin)
   drawFeeler(inst, FEELERS[1], colors.leg)
@@ -566,37 +562,51 @@ function headPoint(inst, forward, down, out) {
   out.y = head.y + forward * s + down * c
 }
 //
-// A lower jaw, hinged under the head: along the chin when shut, swung down as
-// the mouth opens, and by `drop` rad more.
+// The jaw's middle line where it is now, hinged under the head: along the
+// chin when shut, swung down as the mouth opens.
 //
-function drawJaw(inst, off, long, color, drop) {
-  const { batch, colors, jaw, jawClaw } = inst.look
-  const x = HINGE.x + (off?.x ?? 0)
-  const y = HINGE.y + (off?.y ?? 0)
-  const { angle, reach } = jawReach(inst)
-  const cos = Math.cos(angle + drop)
-  const sin = Math.sin(angle + drop)
+function placeJaw(inst) {
+  const { jaw, jawClaw } = inst.look
+  const { cos, sin, reach } = jawLine(inst)
   for (let m = 0; m < JAW_STEPS; m++) {
-    const u = m / (JAW_STEPS - 1)
-    const along = reach * long * u
-    const sag = JAW_SAG * Math.sin(u * Math.PI)
-    headPoint(inst, x + cos * along - sin * sag, y + sin * along + cos * sag, jaw[m])
+    const along = reach * m / (JAW_STEPS - 1)
+    const sag = jawSag(along, reach)
+    headPoint(inst, HINGE.x + cos * along - sin * sag, HINGE.y + sin * along + cos * sag, jaw[m])
     m >= JAW_CLAW_FROM && setPoint(jawClaw[m - JAW_CLAW_FROM], jaw[m].x, jaw[m].y)
   }
+}
+//
+// The jaw as placed, in the back's colour, its end a dark claw.
+//
+function drawJaw(inst) {
+  const { batch, colors, jaw, jawClaw } = inst.look
   PolyBatch.addTaperedRibbon(batch, jaw, JAW_W + RIM * 2, JAW_TIP_W + RIM * 2, colors.contour, false)
   PolyBatch.addDisc(batch, jaw[0].x, jaw[0].y, JAW_W * HALF + RIM, colors.contour)
-  PolyBatch.addDisc(batch, jaw[0].x, jaw[0].y, JAW_W * HALF, color)
-  PolyBatch.addTaperedRibbon(batch, jaw, JAW_W, JAW_TIP_W, color, false)
+  PolyBatch.addDisc(batch, jaw[0].x, jaw[0].y, JAW_W * HALF, colors.back)
+  PolyBatch.addTaperedRibbon(batch, jaw, JAW_W, JAW_TIP_W, colors.back, false)
   PolyBatch.addTaperedRibbon(batch, jawClaw, JAW_W * (1 - JAW_CLAW_FROM / (JAW_STEPS - 1)), JAW_TIP_W, colors.claw, false)
 }
 //
-// Where the jaws point now (rad under the head's axis) and how long they are:
-// from the hinge to the snout's tip.
+// How far the jaw is dropped now (rad): hissing or biting, and working it.
 //
-function jawReach(inst) {
+function jawDrop(inst) {
+  return Math.min(JAW_OPEN, inst.mouth * JAW_OPEN + inst.gnash * GNASH_OPEN)
+}
+//
+// Which way the jaw points now (cos and sin, under the head's axis) and how
+// long it is: from the hinge to the snout's tip.
+//
+function jawLine(inst) {
   const x = inst.segments[0].radius + SNOUT_REACH - HINGE.x
   const y = SNOUT_DROP - HINGE.y
-  return { angle: Math.atan2(y, x) + JAW_REST + inst.mouth * JAW_OPEN, reach: Math.hypot(x, y) }
+  const angle = Math.atan2(y, x) + JAW_REST + jawDrop(inst)
+  return { cos: Math.cos(angle), sin: Math.sin(angle), reach: Math.hypot(x, y) }
+}
+//
+// How far the jaw sags `along` px from its hinge.
+//
+function jawSag(along, reach) {
+  return JAW_SAG * Math.sin(along / reach * Math.PI)
 }
 //
 // The forked tongue (see TONGUE_ROOT), as far out as inst.tongue says.
@@ -626,30 +636,29 @@ function drawTongue(inst) {
   PolyBatch.addTaperedRibbon(batch, tongue, TONGUE_W, TONGUE_TIP_W, colors.tongue, false)
 }
 //
-// The red mouth between the snout and the lower jaw.
+// The red mouth between the snout and the jaw as placed.
 //
 function drawMouth(inst) {
-  const { batch, colors, at, to, spike } = inst.look
+  const { batch, colors, jaw, at, to } = inst.look
   const tip = inst.segments[0].radius + SNOUT_REACH
-  const { angle, reach } = jawReach(inst)
   headPoint(inst, HINGE.x + (tip - HINGE.x) * MOUTH_FILL, HINGE.y + (SNOUT_DROP - HINGE.y) * MOUTH_FILL, at)
-  headPoint(inst, HINGE.x + Math.cos(angle) * reach * MOUTH_FILL, HINGE.y + Math.sin(angle) * reach * MOUTH_FILL, to)
-  headPoint(inst, HINGE.x, HINGE.y, spike[0])
-  PolyBatch.addTriangle(batch, spike[0].x, spike[0].y, at.x, at.y, to.x, to.y, colors.mouth)
+  headPoint(inst, HINGE.x, HINGE.y, to)
+  for (let m = 1; m < JAW_CLAW_FROM; m++) PolyBatch.addTriangle(batch, to.x, to.y, jaw[m].x, jaw[m].y, jaw[m + 1].x, jaw[m + 1].y, colors.mouth)
+  const root = jaw[JAW_CLAW_FROM]
+  PolyBatch.addTriangle(batch, to.x, to.y, at.x, at.y, root.x, root.y, colors.mouth)
 }
 //
 // Its teeth (see UPPER_TEETH): the upper ones point down from the snout, the
 // lower ones up from the jaw.
 //
 function drawTeeth(inst) {
-  const bared = Math.min(1, inst.mouth / TEETH_BARED)
-  const { angle } = jawReach(inst)
-  const cos = Math.cos(angle)
-  const sin = Math.sin(angle)
+  const bared = Math.min(1, jawDrop(inst) / TEETH_BARED)
+  const { cos, sin, reach } = jawLine(inst)
   UPPER_TEETH.forEach(({ at, len, w }) => drawTooth(inst, at, UPPER_GUM_Y, -TOOTH_LEAN * len * bared, len * bared, w))
   LOWER_TEETH.forEach(({ at, len, w }) => {
-    const x = HINGE.x + cos * at + sin * LOWER_GUM
-    const y = HINGE.y + sin * at - cos * LOWER_GUM
+    const gum = LOWER_GUM - jawSag(at, reach)
+    const x = HINGE.x + cos * at + sin * gum
+    const y = HINGE.y + sin * at - cos * gum
     drawTooth(inst, x, y, (sin - cos * TOOTH_LEAN) * len * bared, (-cos - sin * TOOTH_LEAN) * len * bared, w)
   })
 }

@@ -156,7 +156,7 @@ export const LAYER = {
   MUSHROOM: 'mushroom',
   RAY: 'ray',
   TRACK: 'track',
-  HIDDEN_HERO: 'hiddenHero',
+  HIDDEN_HERO: 'hiddenHero'
 }
 const GROUPS = [
   {

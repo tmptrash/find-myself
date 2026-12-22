@@ -8,8 +8,6 @@ import * as Rays from '../utils/cave-eco-ray.js'
 import * as Sense from '../utils/cave-eco-sense.js'
 import * as Surface from '../utils/cave-surface.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
-import { getRGB } from '../../../utils/helper.js'
-import { CAVE_CFG } from '../cfg.js'
 //
 // The newts of the burrows (cave-eco.js): blind, told of the world by
 // touch and by the tremors of the ground (cave-eco.js works out what one
@@ -858,7 +856,6 @@ export function create(cfg) {
     denS: 0,
     stage: DEN.IN,
     denSide: 1,
-    rush: false,
     emergeAt: 0,
     exitTo: -1,
     shookAt: -Infinity,

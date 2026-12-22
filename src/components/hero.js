@@ -381,7 +381,7 @@ export function create(config) {
     k.anchor("center"),
     k.opacity(1),
     k.scale(scale),
-    k.z(CFG.visual.zIndex.player),
+    k.z(CFG.visual.zIndex.player)
   ])
   const inst = {
     character,

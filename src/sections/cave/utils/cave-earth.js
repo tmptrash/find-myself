@@ -406,15 +406,6 @@ export function seatStone(stone, groundAt) {
 }
 
 /**
- * A repeating fill of the soil block (in the soil's own scale).
- * @param {CanvasRenderingContext2D} ctx - Target context
- * @returns {CanvasPattern}
- */
-export function soilPattern(ctx) {
-  return ctx.createPattern(soilTile(), 'repeat')
-}
-
-/**
  * Stones of mixed sizes scattered at random over a box (big ones first,
  * then smaller ones into the gaps), each at a height in its class but
  * never bigger than on its sheet, turned and maybe mirrored; sorted top

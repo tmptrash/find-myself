@@ -1,4 +1,3 @@
-import { CFG } from '../../../cfg.js'
 import * as GroundDarkening from '../../../utils/ground-darkening.js'
 import { parseHex } from '../../../utils/helper.js'
 import { seamValueNoise } from '../../forest/utils/forest-soil-seam.js'

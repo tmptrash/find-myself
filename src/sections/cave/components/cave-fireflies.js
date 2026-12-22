@@ -378,7 +378,7 @@ export function onDraw(inst, top, bottom) {
  */
 export function onDrawNest(inst, top, bottom) {
   const t = inst.k.time()
-  inst.ambient.forEach(f => (f.state === STATE.HOMING || f.state === STATE.LEAVING) && drawAmbient(inst, f, t, top, bottom, 1))
+  inst.ambient.forEach(f => (f.state === STATE.HOMING || f.state === STATE.LEAVING) && drawAmbient(inst, f, t, top, bottom))
 }
 //
 // An ambient firefly: its glow and its bright core drifting round in it.

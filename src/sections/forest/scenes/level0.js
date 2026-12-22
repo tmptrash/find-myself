@@ -1865,7 +1865,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     }
     predator.levelInst = inst
     heroInst.onPlayLandSound = h => onForestHeroLandSound(inst, h)
-    predator.landAt = (x) => forestPredatorGroundAt(inst, x)
+    predator.landAt = () => forestPredatorGroundAt(inst)
     predator.canHuntHero = () => forestPredatorCanHuntHero(inst)
     predator.surfaceRay = (x, fromY, depth) => ForestGroundLine.raycast(groundLine, x, fromY, depth)
     inst.predatorHunts = get(KEY_PREDATOR_HUNTS, false)
@@ -6266,7 +6266,7 @@ function respawnForestHeroAfterTouchDeath(inst, deathX, deathY, cause) {
     ...cfg,
     k,
     x: pose.x,
-    y: pose.y,
+    y: pose.y
   })
   Hero.spawn(fresh)
   Hero.setSurfaceRay(fresh, ForestGroundLine.raycast.bind(null, inst.groundLine))

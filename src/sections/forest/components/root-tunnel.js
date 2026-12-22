@@ -1,4 +1,3 @@
-import { CFG } from '../../../cfg.js'
 import { toCanvas, getRGB } from '../../../utils/helper.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as PolyBatch from '../../../utils/poly-batch.js'

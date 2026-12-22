@@ -1,6 +1,7 @@
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from './cave-atlas.js'
+import * as EcoAtlas from './cave-eco-atlas.js'
 //
 // The jumpers' parts — the grasshopper's and the fly's pieces of
 // jumpers.png (cave-atlas.js) — on one atlas: laid out once per page at
@@ -19,8 +20,17 @@ import * as Atlas from './cave-atlas.js'
 // `lift` times as light), so a fly's own tint gives them any colour, not
 // only shades of the painted orange.
 // A jumper turned the other way is drawn mirrored as a whole (its own
-// transform), never part by part.
+// transform), never part by part — and comes round to that way over
+// TURN_TIME s (turnRound: narrowed along its own line to TURN_LEAST of its
+// length as it swings toward the eye), as it does to a new lie: a body
+// whose frame springs by more than TILT_SPRING rad in a frame (onto a wall,
+// off a ceiling) is drawn turning there as long. One not drawn for
+// TURN_GAP s is drawn as it is.
 //
+const TURN_TIME = 0.16
+const TURN_LEAST = 0.4
+const TILT_SPRING = 0.5
+const TURN_GAP = 0.2
 const SPRITE = 'cave0-jumpers'
 const BAKE_SCALE = 0.3
 const ATLAS_W = 512
@@ -58,7 +68,7 @@ export function create(k) {
   // no allocation: a creature draws dozens of parts a frame.
   //
   const sprite = { sprite: SPRITE, quad: null, width: 0, height: 0, pos: null, anchor: null, angle: 0, color: null, opacity: 1 }
-  return { k, parts: atlas.parts, anchors: new Map(), v: k.vec2(0, 0), s: k.vec2(1, 1), sprite, near: k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX), far: k.rgb(far, far, far), tintNear: null, tintFar: null }
+  return { k, parts: atlas.parts, anchors: new Map(), v: k.vec2(0, 0), s: k.vec2(1, 1), sprite, near: k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX), far: k.rgb(far, far, far), tintNear: null, tintFar: null, seen: 1 }
 }
 
 /**
@@ -71,6 +81,15 @@ export function create(k) {
 export function tint(inst, near, far) {
   inst.tintNear = near
   inst.tintFar = far
+}
+
+/**
+ * Fades what is drawn next (a creature sinking out of sight).
+ * @param {Object} inst - Parts inst
+ * @param {number} seen - Share of its opacity (1: as painted)
+ */
+export function fade(inst, seen) {
+  inst.seen = seen
 }
 
 /**
@@ -97,7 +116,7 @@ export function drawPart(inst, name, x, y, pivot, angle, sx, sy = sx, far = fals
   draw.anchor = anchorOf(inst, part, pivot)
   draw.angle = angle
   draw.color = far ? inst.tintFar ?? inst.far : inst.tintNear ?? inst.near
-  draw.opacity = opacity
+  draw.opacity = opacity * inst.seen
   inst.k.drawSprite(draw)
 }
 
@@ -161,6 +180,39 @@ export function drawFolded(inst, name, root, tip, x, y, angle, long, across, far
 }
 
 /**
+ * How a jumper's turning round and over is drawn, none yet (turnRound).
+ * @returns {{at: number, handed: number, turn: number, up: number, off: number, wide: number}}
+ */
+export function createTurn() {
+  return { at: -Infinity, handed: 1, turn: 1, up: 0, off: 0, wide: 1 }
+}
+
+/**
+ * Follows a jumper's frame from draw to draw (see TURN_TIME): how wide it
+ * is drawn along its own line (`wide`, below 0: still the way it faced)
+ * and how far its picture is turned from where its frame lies (`off`, rad).
+ * @param {Object} turn - From createTurn, kept by the jumper
+ * @param {Object} k - Kaplay instance
+ * @param {Object} body - The jumper: its frame (hx, hy along it, gx, gy down into the soil)
+ */
+export function turnRound(turn, k, body) {
+  const now = k.time()
+  const gap = now - turn.at
+  const handed = body.hx * body.gy - body.hy * body.gx < 0 ? -1 : 1
+  const up = Math.atan2(-body.gx, body.gy)
+  const fresh = gap > TURN_GAP
+  const share = Math.min(1, gap / TURN_TIME)
+  const sprung = wrap(turn.up - up)
+  turn.turn = fresh ? 1 : handed === turn.handed ? Math.min(1, turn.turn + share) : 0
+  turn.off = fresh ? 0 : turn.off * (1 - share)
+  !fresh && Math.abs(sprung) > TILT_SPRING && (turn.off = wrap(turn.off + sprung))
+  turn.wide = EcoAtlas.turnWidth(turn.turn, TURN_LEAST)
+  turn.at = now
+  turn.handed = handed
+  turn.up = up
+}
+
+/**
  * The atlas page as Kaplay holds it (its texture and its quad on that),
  * for what is drawn off it as a mesh of its own (a bitten body's piece:
  * cave-torn-piece.js).
@@ -182,6 +234,12 @@ function anchorOf(inst, part, pivot) {
   let anchor = byY.get(pivot.y)
   anchor || byY.set(pivot.y, (anchor = inst.k.vec2(pivot.x / part.w * 2 - 1, pivot.y / part.h * 2 - 1)))
   return anchor
+}
+//
+// An angle between -PI and PI.
+//
+function wrap(a) {
+  return Math.atan2(Math.sin(a), Math.cos(a))
 }
 //
 // The map kept under `key` in a map of maps (made the first time).

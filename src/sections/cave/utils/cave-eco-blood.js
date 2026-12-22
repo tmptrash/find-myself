@@ -1,3 +1,5 @@
+import { getRGB } from '../../../utils/helper.js'
+import { CAVE_CFG } from '../cfg.js'
 import * as EcoAtlas from './cave-eco-atlas.js'
 import * as Ground from './cave-ground.js'
 //
@@ -22,7 +24,13 @@ import * as Ground from './cave-ground.js'
 // pass from the animals' atlas, over the climber (the blood comes out
 // between its jaws) — but those the climber spilt not while it is hidden
 // (the layers panel).
+// Two kinds of it (KIND, the atlas's drops): the red of a newt and a worm,
+// and the pale yellow-green one of insects and woodlice (sap), which clots
+// as theirs does in nature: lying, it goes dark over SAP_DARKEN s (to
+// COLORS.sapDry) and lies SAP_LIFE s.
 //
+/** Whose blood a drop is: a newt's or a worm's, or an insect's or a woodlouse's. */
+export const KIND = { RED: 'blood', SAP: 'sap' }
 const MOST = 90
 const SPRAY_X = 70
 const SPRAY_UP = 120
@@ -38,17 +46,21 @@ const LOOK = 12
 const PUDDLE_W = 1.5
 const PUDDLE_H = 0.55
 const SPLAT_LIFE = 5
+const SAP_LIFE = 16
+const SAP_DARKEN = 7
 const FADE = 0.4
 const DRIP_R = 1.1
 const DRAW_PAD = 20
 const HALF = 0.5
+const BYTE_MAX = 255
 
 /**
  * Creates the burrows' blood (none spilt yet).
+ * @param {Object} k - Kaplay instance
  * @returns {Object} Blood
  */
-export function create() {
-  return { drops: [] }
+export function create(k) {
+  return { drops: [], dry: getRGB(k, CAVE_CFG.eco.colors.sapDry), tint: k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX) }
 }
 
 /**
@@ -58,9 +70,10 @@ export function create() {
  * @param {number} y - World Y
  * @param {number} count - How many drops
  * @param {boolean} [climber=false] - The climber's bite
+ * @param {string} [kind=KIND.RED] - Whose blood (KIND)
  */
-export function spill(inst, x, y, count, climber = false) {
-  for (let i = 0; i < count; i++) shed(inst, x, y, (Math.random() * 2 - 1) * SPRAY_X, -Math.random() * SPRAY_UP, R + Math.random() * R_RANGE, climber)
+export function spill(inst, x, y, count, climber = false, kind = KIND.RED) {
+  for (let i = 0; i < count; i++) shed(inst, x, y, (Math.random() * 2 - 1) * SPRAY_X, -Math.random() * SPRAY_UP, R + Math.random() * R_RANGE, climber, kind)
 }
 
 /**
@@ -69,9 +82,10 @@ export function spill(inst, x, y, count, climber = false) {
  * @param {number} x - World X
  * @param {number} y - World Y
  * @param {boolean} [climber=false] - A wound the climber made, in its hand
+ * @param {string} [kind=KIND.RED] - Whose blood (KIND)
  */
-export function drip(inst, x, y, climber = false) {
-  shed(inst, x, y, 0, 0, DRIP_R, climber)
+export function drip(inst, x, y, climber = false, kind = KIND.RED) {
+  shed(inst, x, y, 0, 0, DRIP_R, climber, kind)
 }
 
 /**
@@ -86,7 +100,7 @@ export function onUpdate(inst, dt) {
     const drop = drops[i]
     drop.t += dt
     drop.lying || fall(drop, dt)
-    drop.t > (drop.lying ? SPLAT_LIFE : AIR_LIFE) && drops.splice(i, 1)
+    drop.t > (drop.lying ? lifeOf(drop) : AIR_LIFE) && drops.splice(i, 1)
   }
 }
 
@@ -100,33 +114,52 @@ export function onUpdate(inst, dt) {
  * @param {boolean} [climber=true] - Whether the climber is shown (else its drops are not drawn)
  */
 export function onDraw(inst, k, parts, view, climber = true) {
-  const part = parts?.blood
-  if (!part) return
+  if (!parts) return
   for (let i = 0; i < inst.drops.length; i++) {
     const drop = inst.drops[i]
     if ((drop.climber && !climber) || drop.x < view.left - DRAW_PAD || drop.x > view.right + DRAW_PAD || drop.y < view.top - DRAW_PAD || drop.y > view.bottom + DRAW_PAD) continue
-    drop.lying ? drawSplat(k, part, drop) : EcoAtlas.drawPart(k, part, drop.x, drop.y, 0, false, 1, drop.r * 2 / part.w)
+    const part = parts[drop.kind]
+    drop.lying ? drawSplat(inst, k, part, drop) : EcoAtlas.drawPart(k, part, drop.x, drop.y, 0, false, 1, drop.r * 2 / part.w)
   }
 }
 //
 // A new drop at (x, y) flying (vx, vy), r px round (with room for where
-// its splash will lie; whether the climber spilt it); the oldest drop
-// goes when there are too many.
+// its splash will lie; whether the climber spilt it, whose blood it is);
+// the oldest drop goes when there are too many.
 //
-function shed(inst, x, y, vx, vy, r, climber) {
+function shed(inst, x, y, vx, vy, r, climber, kind) {
   inst.drops.length >= MOST && inst.drops.shift()
-  inst.drops.push({ x, y, vx, vy, r, climber, t: 0, lying: false, sx: new Float32Array(SPLAT), sy: new Float32Array(SPLAT), sa: new Float32Array(SPLAT) })
+  inst.drops.push({ x, y, vx, vy, r, climber, kind, t: 0, lying: false, sx: new Float32Array(SPLAT), sy: new Float32Array(SPLAT), sa: new Float32Array(SPLAT) })
+}
+//
+// How long a drop lies (s).
+//
+function lifeOf(drop) {
+  return drop.kind === KIND.SAP ? SAP_LIFE : SPLAT_LIFE
+}
+//
+// The colour a lying drop's picture is multiplied by: an insect's blood
+// goes dark as it clots (see SAP_DARKEN), the red one keeps its own.
+//
+function tintOf(inst, drop) {
+  if (drop.kind !== KIND.SAP) return undefined
+  const t = Math.min(1, drop.t / SAP_DARKEN)
+  inst.tint.r = BYTE_MAX + (inst.dry.r - BYTE_MAX) * t
+  inst.tint.g = BYTE_MAX + (inst.dry.g - BYTE_MAX) * t
+  inst.tint.b = BYTE_MAX + (inst.dry.b - BYTE_MAX) * t
+  return inst.tint
 }
 //
 // A step of its fall: the ground looked for under it from where it was
-// to where it is now; reached, it lies there.
+// to where it is now, past what moves on it (a woodlouse's back: rolled
+// on, it left the splash hanging in the air); reached, it lies there.
 //
 function fall(drop, dt) {
   const fromY = drop.y
   drop.vy += FALL * dt
   drop.x += drop.vx * dt
   drop.y += drop.vy * dt
-  const ground = drop.vy > 0 ? Ground.raycast(drop.x, fromY, drop.y - fromY) : null
+  const ground = drop.vy > 0 ? Ground.raycast(drop.x, fromY, drop.y - fromY, true) : null
   if (ground === null) return
   drop.y = ground
   drop.lying = true
@@ -141,7 +174,7 @@ function fall(drop, dt) {
 function layOut(drop) {
   for (let n = 0; n < SPLAT; n++) {
     const x = drop.x + (n - (SPLAT - 1) * HALF) * drop.r * SPLAT_WIDE * SPREAD
-    const y = Ground.raycast(x, drop.y - LOOK, LOOK * 2)
+    const y = Ground.raycast(x, drop.y - LOOK, LOOK * 2, true)
     drop.sx[n] = y === null ? drop.x : x
     drop.sy[n] = y === null ? drop.y : y
   }
@@ -155,14 +188,15 @@ function layOut(drop) {
 // A drop lying on the ground: its splash running out along the ground
 // (see SPREAD), fading out at the end of its life.
 //
-function drawSplat(k, part, drop) {
-  const opacity = Math.min(1, (1 - drop.t / SPLAT_LIFE) / FADE)
+function drawSplat(inst, k, part, drop) {
+  const opacity = Math.min(1, (1 - drop.t / lifeOf(drop)) / FADE)
+  const tint = tintOf(inst, drop)
   const scale = drop.r * 2 / part.w * PUDDLE_H
   const lift = drop.r * PUDDLE_H
   const t = Math.min(1, drop.t / SPREAD_TIME)
   const run = (1 + (SPREAD - 1) * t * (2 - t)) / SPREAD
   for (let n = 0; n < SPLAT; n++) {
     const a = drop.sa[n]
-    EcoAtlas.drawPart(k, part, drop.x + (drop.sx[n] - drop.x) * run + Math.sin(a) * lift, drop.y + (drop.sy[n] - drop.y) * run - Math.cos(a) * lift, a, false, opacity, scale, false, PUDDLE_W / PUDDLE_H)
+    EcoAtlas.drawPart(k, part, drop.x + (drop.sx[n] - drop.x) * run + Math.sin(a) * lift, drop.y + (drop.sy[n] - drop.y) * run - Math.cos(a) * lift, a, false, opacity, scale, false, PUDDLE_W / PUDDLE_H, tint)
   }
 }

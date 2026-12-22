@@ -429,6 +429,13 @@ const BOUNCE_FROM = 240
 const LAND_KEEP = 0.8
 const WALL_BOUNCE = 0.3
 const EDGE_OUT = 14
+//
+// The ground sunk under a ball by more than LEDGE_DROP px, and by more than
+// LEDGE_STEEP px a px it has moved, is a ledge: it falls off it (put on the
+// soil at its foot at once, it was 140 px lower the next frame).
+//
+const LEDGE_DROP = 16
+const LEDGE_STEEP = 4
 const COARSE = 0.1
 const PUSH = 0.92
 const HERO_HALF = 11
@@ -1058,18 +1065,20 @@ export function bitten(inst) {
 /**
  * Something going along its floor (a newt's nose) has come up against the
  * ball from `fromX`, heading `way` (1 / -1) at `speed` px/s: the ball is
- * pushed on before it (PUSH of that), as by the hero — not one held, plugged
- * nor stood on.
+ * pushed on before it (PUSH of that), as by the hero, by `most` px at the
+ * most (one lying deep in it leapt out at once) — not one held, plugged nor
+ * stood on.
  * @param {Object} inst - Woodlouse
  * @param {number} fromX - World X of what pushes it (its front)
  * @param {number} way - The way it heads
  * @param {number} speed - Its pace (px/s)
+ * @param {number} most - The farthest it is moved now (px)
  */
-export function nudge(inst, fromX, way, speed) {
+export function nudge(inst, fromX, way, speed, most) {
   const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING
   if (!ball || inst.coiled || inst.plug || inst.stood || !inst.grounded || inst.den >= 0) return
   inst.vx = way * Math.max(Math.abs(inst.vx), speed * PUSH)
-  inst.x = fromX + way * BALL_R
+  inst.x += Math.max(-most, Math.min(most, fromX + way * BALL_R - inst.x))
   setState(inst, STATE.ROLLING)
 }
 
@@ -1170,7 +1179,7 @@ export function keepBehindRidge(inst, floor) {
   const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING
   if (!ball || inst.den >= 0 || inst.coiled || inst.driven > 0 || inst.frameX < stop - RIDGE_SLACK || inst.x >= stop) return
   inst.x = stop
-  inst.grounded && (inst.y = restY(inst, floor))
+  inst.grounded && layOn(inst, floor, 0)
   inst.vx = 0
 }
 
@@ -2745,7 +2754,16 @@ function layByHero(inst, hero, side, dt) {
 //
 function lieDown(inst) {
   const floor = inst.grounded && inst.den < 0 && !inst.plug && inst.floor >= 0 ? Habitat.get()[inst.floor] : null
-  floor && inst.x > floor.x1 && inst.x < floor.x2 && (inst.y = restY(inst, floor))
+  floor && inst.x > floor.x1 && inst.x < floor.x2 && layOn(inst, floor, 0)
+}
+//
+// The ball laid on its floor's soil where it is, moved there by `dx` px —
+// or off a ledge into the air (see LEDGE_DROP).
+//
+function layOn(inst, floor, dx) {
+  const y = restY(inst, floor)
+  inst.grounded = y - inst.y <= Math.max(LEDGE_DROP, Math.abs(dx) * LEDGE_STEEP)
+  inst.grounded ? (inst.y = y) : (inst.vy = 0)
 }
 //
 // Whether the ball cannot give way to a side (-1 left, 1 right): it lies
@@ -2808,8 +2826,8 @@ function rollOn(inst, dt, eco) {
   floor && keepBallDry(inst, floor, was)
   const onLine = floor && inst.x > floor.x1 && inst.x < floor.x2
   if (floor && inst.x > floor.x1 - EDGE_OUT && inst.x < floor.x2 + EDGE_OUT && (onLine || groundUnder(inst) !== null)) {
-    inst.y = restY(inst, floor)
-    return dropIn(inst, floor, eco)
+    layOn(inst, floor, inst.x - was)
+    return inst.grounded && dropIn(inst, floor, eco)
   }
   const under = groundUnder(inst)
   inst.floor = under === null ? -1 : Habitat.near(inst.x, under, GROUND_PROBE)

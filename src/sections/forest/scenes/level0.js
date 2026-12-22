@@ -6103,6 +6103,20 @@ function tickForestBittenHero(inst) {
   inst.sound._forestSfxMuted || CaveSound.playSparkBurst(inst.deathSound)
   DeathFireflies.burst(inst.deathFlies, end.x, end.y, DEATH_FIREFLY_COUNT)
 }
+//
+// The level while the hero is gone (bitten): the camera shakes with the
+// bite, the stalk-eyes sway and look at the others, the midges fly, the
+// tomato trees sway, his dream bursts — all of it stood still till he was
+// back, the shake coming only then.
+//
+function tickForestWithoutHero(inst, dt) {
+  const buoys = inst.chainBuoys
+  inst.camera && ForestCamera.shakeInPlace(inst.camera, dt)
+  buoys && ChainBuoy.onUpdate(buoys, buoys.prevHeroX ?? 0, 0, dt, ChainBuoy.collectSights(buoys, inst.predator, inst.propellerBud), false, inst.predator)
+  inst.earTrees && BombTree.onUpdate(inst.earTrees, dt)
+  inst.dreamBubble && DreamBubble.onUpdate(inst.dreamBubble, dt, false)
+  updateForestMidges(inst.midges, dt, 1)
+}
 function drawForestBittenHero(inst) {
   const hero = inst.heroInst
   hero && BittenHero.onDraw(inst.bittenHero, `${hero.spritePrefix || hero.type}_closed`)
@@ -6589,6 +6603,7 @@ function onUpdate(inst) {
   )
   if (inst.touchDeathHandled) {
     tickForestBittenHero(inst)
+    tickForestWithoutHero(inst, k.dt())
     inst.footParticles && ForestFootParticles.onUpdate(inst.footParticles, k.dt())
     return
   }

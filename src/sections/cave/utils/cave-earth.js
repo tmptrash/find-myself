@@ -327,6 +327,7 @@ export function hideBehind(ctx, ox, oy, box) {
  * nothing reads them); a later bake builds them again.
  */
 export function releaseLayers() {
+  layers.forEach(layer => BakeCache.freeCanvas(layer.canvas))
   layers.clear()
   scratch && BakeCache.freeCanvas(scratch.canvas)
   scratch = null

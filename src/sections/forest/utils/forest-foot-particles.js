@@ -90,11 +90,12 @@ const LEAF_HORIZONTAL_DRAG_PER_SEC = 0.15
 // Once a leaf reaches the ground it rests there (still gently spinning
 // down) for LEAF_GROUND_LINGER seconds and only then fades out over
 // LEAF_GROUND_FADE — the hero visibly scatters into leaves that settle on
-// the floor before disappearing.
+// the floor before disappearing. Its spin dies away by LEAF_GROUND_SPIN_DECAY
+// (1/s), as fast at any frame rate.
 //
 const LEAF_GROUND_LINGER = 1.4
 const LEAF_GROUND_FADE = 0.55
-const LEAF_GROUND_SPIN_DECAY = 0.9
+const LEAF_GROUND_SPIN_DECAY = 6.3
 //
 // Cache of pre-built leaf polygon point sets, keyed by rounded size —
 // avoids rebuilding the same small point array for every particle.
@@ -421,7 +422,7 @@ function crumbleOpacity(p) {
 function updateLeafParticle(p, dt) {
   if (p.landed) {
     p.groundLinger = (p.groundLinger ?? 0) + dt
-    p.rotSpeed *= LEAF_GROUND_SPIN_DECAY
+    p.rotSpeed *= Math.exp(-LEAF_GROUND_SPIN_DECAY * dt)
     p.angle += p.rotSpeed * dt
     p.groundLinger >= LEAF_GROUND_LINGER && startLeafFade(p)
     return

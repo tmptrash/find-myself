@@ -1571,8 +1571,8 @@ function pause(inst) {
 }
 //
 // What it fears close by — the hero (a standing one it gets used to: he
-// counts only within CALM_FEAR_R then) and the beast (the climber, or
-// with none near a grasshopper: bruteOf; never got used to; not feared by
+// counts only within CALM_FEAR_R then) and the beast (the climber or a
+// newt, or with none near a grasshopper: bruteOf; never got used to; not feared by
 // a bold one on its way to it): a dash away from the nearer along the
 // run, kept up while that one stays near. Bolting past one of them it
 // holds its way until that one is behind it (or gone).

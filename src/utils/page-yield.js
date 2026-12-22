@@ -16,7 +16,15 @@ const BUSY_MS = 40
  */
 export async function pause(frames = 1) {
   for (let i = 0; i < frames; i++) await new Promise(resolve => requestAnimationFrame(resolve))
-  await new Promise(resolve => setTimeout(resolve))
+  await turn()
+}
+
+/**
+ * Lets the page's queue have a turn, with no frame waited for.
+ * @returns {Promise<void>}
+ */
+export function turn() {
+  return new Promise(resolve => setTimeout(resolve))
 }
 
 /**

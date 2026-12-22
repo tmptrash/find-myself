@@ -30,6 +30,10 @@ const LUM_G = 0.587
 const LUM_B = 0.114
 const GRADE_NEUTRAL_PIVOT = { r: 128, g: 128, b: 128 }
 //
+// A contrast or saturation closer to 1 than this changes nothing.
+//
+const GRADE_LEAST = 0.001
+//
 // Shared film-grain look for every forest bake (matches the near parallax row).
 //
 const FOREST_FILM_GRAIN = {
@@ -92,16 +96,32 @@ export const FOREST_LAYER_GRADE = {
 export function applyForestLayerGradeToCanvas(canvas, grade, seedOffset = 0) {
   if (!canvas?.width || !canvas?.height || !grade) return
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
-  applyContrastSaturationToContext(ctx, canvas.width, canvas.height, grade.contrast, grade.saturation, grade.haze)
-  const grain = grainCfg(seedOffset, grade.grain ?? 1, grade.grainBlockSize)
-  applyFilmGrainToContext(ctx, canvas.width, canvas.height, grain)
+  gradeAndGrain(ctx, canvas.width, canvas.height, grade, seedOffset)
 }
 export function applyParallaxPostFxToContext(ctx, width, height, cfg) {
   if (!cfg) return
   cfg.blurRadius > 0 && applyBlurToContext(ctx, width, height, cfg.blurRadius)
-  cfg.grade && applyContrastSaturationToContext(ctx, width, height, cfg.grade.contrast, cfg.grade.saturation, cfg.grade.haze)
-  const grain = grainCfg(cfg.grainSeedOffset ?? 0, cfg.grade?.grain ?? 1, cfg.grade?.grainBlockSize)
-  applyFilmGrainToContext(ctx, width, height, grain)
+  gradeAndGrain(ctx, width, height, cfg.grade, cfg.grainSeedOffset ?? 0)
+}
+//
+// The grade (if any) and the grain over it in one read of the canvas and one
+// write back: a read waits for the graphics card, and there are hundreds of
+// bakes in a load.
+//
+function gradeAndGrain(ctx, width, height, grade, seedOffset) {
+  const graded = grade && !isPlainGrade(grade)
+  const grain = grainCfg(seedOffset, grade?.grain ?? 1, grade?.grainBlockSize)
+  if (!graded && !(grain.strength > 0)) return
+  const imageData = ctx.getImageData(0, 0, width, height)
+  graded && gradePixels(imageData.data, grade)
+  grain.strength > 0 && grainPixels(imageData.data, width, height, grain)
+  ctx.putImageData(imageData, 0, 0)
+}
+//
+// A grade that changes nothing.
+//
+function isPlainGrade(grade) {
+  return Math.abs(grade.contrast - 1) < GRADE_LEAST && Math.abs(grade.saturation - 1) < GRADE_LEAST
 }
 //
 // Softens a baked layer by a blur (the canvas's own filter, or worked out
@@ -128,10 +148,7 @@ function applyBlurToContext(ctx, width, height, radiusPx) {
 // Shifts pixel contrast around the haze pivot (mid-grey by default) and
 // lerps colour toward luminance.
 //
-function applyContrastSaturationToContext(ctx, width, height, contrast, saturation, haze = GRADE_NEUTRAL_PIVOT) {
-  if (Math.abs(contrast - 1) < 0.001 && Math.abs(saturation - 1) < 0.001) return
-  const imageData = ctx.getImageData(0, 0, width, height)
-  const px = imageData.data
+function gradePixels(px, { contrast, saturation, haze = GRADE_NEUTRAL_PIVOT }) {
   for (let i = 0; i < px.length; i += 4) {
     if (px[i + 3] < GRAIN_ALPHA_MIN) continue
     const r = px[i]
@@ -148,7 +165,6 @@ function applyContrastSaturationToContext(ctx, width, height, contrast, saturati
     px[i + 1] = clamp255(ng)
     px[i + 2] = clamp255(nb)
   }
-  ctx.putImageData(imageData, 0, 0)
 }
 //
 // Adds luminance film grain to every opaque pixel on a baked canvas — the
@@ -156,11 +172,14 @@ function applyContrastSaturationToContext(ctx, width, height, contrast, saturati
 // numbers well under 2^53: the same sums, the same grain), inline.
 //
 function applyFilmGrainToContext(ctx, width, height, cfg) {
-  const { strength, blockSize, seed } = cfg
-  if (!strength || strength <= 0) return
-  const block = Math.max(1, blockSize | 0)
+  if (!(cfg.strength > 0)) return
   const imageData = ctx.getImageData(0, 0, width, height)
-  const px = imageData.data
+  grainPixels(imageData.data, width, height, cfg)
+  ctx.putImageData(imageData, 0, 0)
+}
+function grainPixels(px, width, height, cfg) {
+  const { strength, blockSize, seed } = cfg
+  const block = Math.max(1, blockSize | 0)
   for (let y = 0, i = 0; y < height; y++) {
     const row = seed + ((y / block) | 0) * HASH_Y
     for (let x = 0; x < width; x++, i += 4) {
@@ -178,7 +197,6 @@ function applyFilmGrainToContext(ctx, width, height, cfg) {
       px[i + 2] = clamp255(b + n)
     }
   }
-  ctx.putImageData(imageData, 0, 0)
 }
 //
 // Builds a grain cfg from the shared forest preset plus an optional seed offset.

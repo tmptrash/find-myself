@@ -84,7 +84,9 @@ export function create(cfg) {
     shakeDuration: 0,
     shakeElapsed: 0,
     shakeOffsetX: 0,
-    shakeOffsetY: 0
+    shakeOffsetY: 0,
+    placedX: null,
+    placedY: null
   }
 }
 
@@ -137,6 +139,17 @@ export function updateShake(inst, dt) {
   const amp = inst.shakeAmp * t
   inst.shakeOffsetX = Math.round((Math.random() - 0.5) * 2 * amp)
   inst.shakeOffsetY = Math.round((Math.random() - 0.5) * 2 * amp)
+}
+
+/**
+ * Runs the shake on with the camera left where it stands (the hero is
+ * gone: bitten, there is nobody to follow).
+ * @param {Object} inst - Camera instance
+ * @param {number} dt - Delta time in seconds
+ */
+export function shakeInPlace(inst, dt) {
+  updateShake(inst, dt)
+  inst.placedX === null || showAt(inst, inst.placedX, inst.placedY)
 }
 
 /**
@@ -239,7 +252,15 @@ function placeCamera(inst, heroX, pixelAlignX, filmShare = 0, snap = false) {
     ? alignCamXForSubject(k, heroX, desiredCamX)
     : alignCamToGrid(k.width(), desiredCamX)
   const camY = alignCamToGrid(k.height(), inst.camY)
-  k.setCamPos(camX + (inst.shakeOffsetX ?? 0), camY + shakeWithin(camY, inst.shakeOffsetY ?? 0, inst.minCamY, inst.maxCamY))
+  inst.placedX = camX
+  inst.placedY = camY
+  showAt(inst, camX, camY)
+}
+//
+// The view at a camera place, shaken.
+//
+function showAt(inst, camX, camY) {
+  inst.k.setCamPos(camX + inst.shakeOffsetX, camY + shakeWithin(camY, inst.shakeOffsetY, inst.minCamY, inst.maxCamY))
 }
 //
 // A vertical shake's offset at a camera height: the world's art ends a

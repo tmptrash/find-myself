@@ -738,9 +738,10 @@ function updateSquash(inst, dt) {
 function updatePropeller(inst, dt) {
   if (!inst.spin && inst.frame === 0) return
   inst.frameT += dt
-  if (inst.frameT < PARAMS.propFrameSec) return
-  inst.frameT -= PARAMS.propFrameSec
-  inst.frame = (inst.frame + 1) % FRAME_COUNT
+  const steps = Math.floor(inst.frameT / PARAMS.propFrameSec)
+  if (steps < 1) return
+  inst.frameT -= steps * PARAMS.propFrameSec
+  inst.frame = inst.spin ? (inst.frame + steps) % FRAME_COUNT : Math.min(FRAME_COUNT, inst.frame + steps) % FRAME_COUNT
 }
 //
 // A small lean of the hub into its flight; on a perch it returns upright.

@@ -65,6 +65,11 @@ const UNDERGROUND = new Set([STATES.REST, STATES.DESCEND, STATES.ASCEND, STATES.
 //
 const IN_CAVE = new Set([STATES.REST, STATES.TUNNEL, STATES.STORE, STATES.EAT])
 //
+// The apples left lying about its cave (see rotLoose).
+//
+const LOOSE_MOST = 2
+const ROT_SEC = 6
+//
 // In the cave (and not on its way in or out of the dark) it hears an apple
 // fall up there.
 //
@@ -551,6 +556,7 @@ function onUpdate(inst) {
   updateLegs(inst, dt)
   updateTongue(inst, dt)
   inst.wall && updateWall(inst)
+  rotLoose(inst, dt)
   if (inst.floor) return
   checkWater(inst)
   checkCrawler(inst, dt)
@@ -873,6 +879,19 @@ function rushOutOfTunnel(inst) {
   inst.dash.active = false
   inst.dash.pauseLeft = 0
   inst.state = STATES.OUT
+}
+//
+// The apples left lying about its cave no more than LOOSE_MOST: the oldest
+// one past them rots away over ROT_SEC s (kept for good, one more lay there
+// with every apple that fell while it was busy below).
+//
+function rotLoose(inst, dt) {
+  if (inst.loose.length <= LOOSE_MOST) return
+  const oldest = inst.loose[0]
+  oldest.rot = (oldest.rot ?? 0) + dt / ROT_SEC
+  if (oldest.rot < 1) return
+  TreeFruit.forgetForestFruitBites(inst.k, oldest.fruit)
+  inst.loose.shift()
 }
 function finishPut(inst) {
   const { fruit, put } = inst
@@ -1680,9 +1699,9 @@ function onDrawTunnel(inst) {
   for (let i = 0; i < inst.loose.length; i++) drawTunnelApple(inst, inst.loose[i])
   inst.meal && drawTunnelApple(inst, inst.meal)
 }
-function drawTunnelApple(inst, { fruit, x, y }) {
-  TreeFruit.drawForestFruitAt(inst.k, fruit, x, y)
-  TreeFruit.drawForestFruitAt(inst.k, fruit, x, y, { opacity: PARAMS.tunnelBugDark, color: inst.deepColor })
+function drawTunnelApple(inst, { fruit, x, y, rot = 0 }) {
+  TreeFruit.drawForestFruitAt(inst.k, fruit, x, y, { opacity: 1 - rot })
+  TreeFruit.drawForestFruitAt(inst.k, fruit, x, y, { opacity: PARAMS.tunnelBugDark * (1 - rot), color: inst.deepColor })
 }
 //
 // The bug in its own colours, then the dark of where it is over them (in

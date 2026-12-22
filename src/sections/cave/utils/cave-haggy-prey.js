@@ -93,7 +93,8 @@ export function onUpdateDare(dare, dt, haggy, runners) {
 
 /**
  * Sets the n-th body in the climber's list (its record made once, then
- * only updated): its middle and radius and what it is as prey; not about
+ * only updated — with what it is, too: the list before it grows with the
+ * burrows' animals, and a body then stands at another's old place): its middle and radius and what it is as prey; not about
  * (live: false) while it has no place.
  * @param {Array<Object>} beings - The climber's list (ctx.beings)
  * @param {number} n - Its place in the list
@@ -104,6 +105,8 @@ export function onUpdateDare(dare, dt, haggy, runners) {
 export function setBeing(beings, n, pos, r, prey) {
   beings[n] ??= { x: 0, y: 0, r, live: false, prey }
   const b = beings[n]
+  b.r = r
+  b.prey = prey
   b.live = Boolean(pos)
   b.x = pos ? pos.x : b.x
   b.y = pos ? pos.y : b.y

@@ -4,6 +4,7 @@ import * as Ring from '../../../utils/ring-draw.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from '../utils/cave-atlas.js'
+import * as EcoAtlas from '../utils/cave-eco-atlas.js'
 import * as CaveLake from '../utils/cave-lake.js'
 //
 // The water strider: a small insect of strider.png's parts — a body under
@@ -53,6 +54,12 @@ const ATLAS_GAP = 3
 const BYTE_MAX = 255
 const HALF = 0.5
 const DEG = 180 / Math.PI
+//
+// Turning to its other way takes it TURN_TIME s: drawn narrowed to
+// TURN_LEAST of its length as it swings round (EcoAtlas.turnWidth).
+//
+const TURN_TIME = 0.14
+const TURN_LEAST = 0.4
 //
 // The parts (px in their pieces): the body's origin (its middle hip ball),
 // the head by its neck knob set at the body's front ball, each feeler by
@@ -245,6 +252,7 @@ export function create(cfg) {
     y: CaveLake.surfaceAt(lake, cfg.x),
     vx: 0,
     dir: cfg.dir,
+    turn: 1,
     stroke: null,
     startle: null,
     fleeDir: 0,
@@ -320,6 +328,7 @@ export function keep(inst) {
 export function onUpdate(inst, threats, peers, dt = inst.k.dt()) {
   inst.restIn -= dt
   inst.fleeHold -= dt
+  inst.turn = Math.min(1, inst.turn + dt / TURN_TIME)
   inst.startle && (inst.startle.t -= dt) <= 0 && (inst.startle = null)
   updateSink(inst, dt)
   updateStroke(inst, dt)
@@ -439,7 +448,7 @@ export function onDraw(inst, view) {
   if (!parts) return
   k.pushTransform()
   k.pushTranslate(inst.v.set(inst.x, bodyY(inst) - HIP_LIFT * inst.unit))
-  k.pushScale(inst.v.set(inst.dir * inst.unit, inst.unit))
+  k.pushScale(inst.v.set(inst.dir * inst.unit * EcoAtlas.turnWidth(inst.turn, TURN_LEAST), inst.unit))
   drawStrider(inst, parts)
   k.popTransform()
 }
@@ -619,6 +628,7 @@ function wanderWait(inst) {
 // each oar.
 //
 function row(inst, dir, speed, wait) {
+  dir === inst.dir || (inst.turn = 0)
   inst.dir = dir
   inst.vx = dir * Math.max(speed, Math.abs(inst.vx))
   inst.stroke = { t: 0 }

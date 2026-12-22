@@ -33,7 +33,8 @@ import * as HeroPicture from './hero-picture.js'
 // Both legs grow out of the body like the legs of the sheet: their
 // contours are drawn behind the body, so their sides carry the body's
 // outline on down the legs, and their fills are drawn over the body from
-// CONTOUR_COVER px above its bottom contour — hiding that dark line where a
+// CONTOUR_COVER px above its bottom contour (a running pair's RUN_COVER px:
+// its body's rounded corners rise higher) — hiding that dark line where a
 // leg joins (between the legs it stays, as the crotch). Over each fill
 // lies a veil of the body's own tone at the join (sampled from the bake,
 // see sampleBodyTones) in the fill's shape, faded by height alone: from
@@ -45,7 +46,9 @@ import * as HeroPicture from './hero-picture.js'
 // edges only come up below the join. A running pair's veil stays inside the
 // run body's silhouette (sampled from its bake, VEIL_INSET px in from its
 // edge on every row), so where a leg swings out past the body's rounded
-// corner the veil never paints over the body's outline. A running pair's
+// corner the veil never paints over the body's outline — but in the body's
+// last INSET_ROWS rows, where that outline runs in under the leg: there the
+// inset goes down to none, else its end stood in the leg as a dark dash. A running pair's
 // veils stay opaque RUN_VEIL_HOLD px longer and fade over RUN_BLEND_DEPTH px
 // (the far leg, the sheet's grey one, over FAR_BLEND_DEPTH): a running leg
 // folds its knee up close to the join, and the edges of its shaded bands
@@ -57,7 +60,10 @@ import * as HeroPicture from './hero-picture.js'
 // bone) from the fill's start down to the fillet's end, so its top lies
 // flat along the body's bottom at any swing. The near leg's contour
 // is drawn again over the far leg's fill below the fillets, so the near leg
-// stays ringed where they overlap without a line into the body. The near
+// stays ringed where they overlap without a line into the body — never
+// higher than RING_FROM px under its fill's start, on the body's bottom
+// contour (a knee folded right up ends its
+// fillet over it: the ring stood up into the belly as a dark dash). The near
 // leg takes the body's own colour (sampled from its lit lower part, above
 // the shaded bottom); the far leg's is the sheet's grey. Both legs' line
 // is the body's own line colour (sampled along its back): one contour
@@ -104,6 +110,8 @@ const LEG_OUTLINE = 1.5
 const BONE_LEN = 7.4
 const HIP_TUCK = 4
 const CONTOUR_COVER = 3
+const RUN_COVER = 4
+const RING_FROM = 1.5
 const FADE_IN = 3
 const BLEND_DEPTH = 6
 const RUN_VEIL_HOLD = 2
@@ -122,6 +130,7 @@ const BODY_SAMPLE_BOTTOM = 8
 const RGBA = 4
 const SOLID_ALPHA = 128
 const VEIL_INSET = 2
+const INSET_ROWS = 4
 const MESH_PAD = 2
 const PIXEL_CENTER = 0.5
 const LINE_OUT = 1
@@ -440,6 +449,7 @@ function legShape(standing, far) {
     x1: 0, x2: 0, y1: 0, y2: 0,
     flare: standing ? STAND_FLARE : FLARE,
     veilW: standing ? LEG_W : FILL_W,
+    cover: standing ? CONTOUR_COVER : RUN_COVER,
     veilHold: standing ? 0 : RUN_VEIL_HOLD,
     veilFade: veilFadeDepth(standing, far),
     rise: standing ? CONTOUR_RISE : 0
@@ -517,11 +527,11 @@ function kneeBend(reach, rise, midY, minKneeY) {
   return Math.max(0, (midY - minKneeY) / -rise)
 }
 //
-// The level the near leg's fill starts at: CONTOUR_COVER px above the body's
+// The level the near leg's fill starts at: its `cover` px above the body's
 // bottom contour (which runs HIP_TUCK below the hip).
 //
 function fillStartY(leg) {
-  return leg.hy + HIP_TUCK - CONTOUR_COVER
+  return leg.hy + HIP_TUCK - leg.cover
 }
 //
 // One layer of the legs' shaded mesh (BEHIND the body, or in FRONT of it)
@@ -755,7 +765,7 @@ function shadeLeg(inst, leg, colors, ringed) {
   const contour = lineShare(-tubeGap(inst, leg, FOOT_R, leg.startY, false))
   const risen = leg.rise > 0 ? lineShare(-tubeGap(inst, leg, FOOT_R, leg.startY - leg.rise, false)) : contour
   paint(inst.px[BEHIND], line.r, line.g, line.b, risen)
-  ringed && paint(inst.px[FRONT], line.r, line.g, line.b, contour * cover(leg.ey - at.y))
+  ringed && paint(inst.px[FRONT], line.r, line.g, line.b, contour * cover(Math.max(leg.ey, leg.startY + RING_FROM) - at.y))
   paintFill(inst, leg, colors)
 }
 //
@@ -774,7 +784,7 @@ function paintFill(inst, leg, colors) {
   const at = inst.at
   const { outline, core, tone } = colors
   const top = leg.startY - FADE_IN
-  const held = leg.startY + CONTOUR_COVER + leg.veilHold
+  const held = leg.startY + leg.cover + leg.veilHold
   const fill = cover(Math.max(tubeGap(inst, leg, FILL_W / 2, leg.startY, true), leg.startY - at.y))
   const band = bandShare(at.y, top, leg.startY, held, held + leg.veilFade)
   const veil = band > 0 ? cover(Math.max(tubeGap(inst, leg, leg.veilW / 2, top, true), top - at.y)) * band : 0
@@ -861,10 +871,22 @@ function segmentGap(x, y, ax, ay, bx, by) {
 // above it, or with no silhouette sampled.
 //
 function clipRow(inst, y) {
-  const row = inst.silhouette?.[Math.floor(y - inst.bodyTop)]
+  const rows = inst.silhouette
+  const at = Math.floor(y - inst.bodyTop)
+  const row = rows?.[at]
+  const inset = insetNear(rows, at)
   const right = inst.facing === 1
-  inst.clipL = row ? inst.bodyX - HALF + (right ? row.left : HeroPicture.FRAME_SIZE - row.right - 1) + VEIL_INSET : -Infinity
-  inst.clipR = row ? inst.bodyX - HALF + (right ? row.right + 1 : HeroPicture.FRAME_SIZE - row.left) - VEIL_INSET : Infinity
+  inst.clipL = row ? inst.bodyX - HALF + (right ? row.left : HeroPicture.FRAME_SIZE - row.right - 1) + inset : -Infinity
+  inst.clipR = row ? inst.bodyX - HALF + (right ? row.right + 1 : HeroPicture.FRAME_SIZE - row.left) - inset : Infinity
+}
+//
+// The inset on one of the body's rows: VEIL_INSET, less the nearer its
+// bottom one over the last INSET_ROWS.
+//
+function insetNear(rows, at) {
+  let under = 0
+  while (under < INSET_ROWS && rows?.[at + under + 1]) under++
+  return VEIL_INSET * under / INSET_ROWS
 }
 //
 // Each row's leftmost and rightmost solid pixel of a body bake (null where

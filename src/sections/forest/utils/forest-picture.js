@@ -2,7 +2,7 @@ import { COMPACT_ASSETS } from '../../../compact-assets.js'
 import * as LoadProgress from '../../../utils/load-progress.js'
 import { settledWithin } from '../../../utils/settled-within.js'
 import { versioned } from '../../../utils/asset-url.js'
-import { pause } from '../../../utils/page-yield.js'
+import * as PageYield from '../../../utils/page-yield.js'
 //
 // Shared helpers for forest art cut from picture sheets: loading a sheet,
 // wiping the stray backdrop fringe some sheets carry round their shapes
@@ -25,10 +25,14 @@ const PIECE_SOLID_SHARE = 0.5
 const LEADING_DOT = /^\.\//
 const PICTURE_WAIT_MS = 12000
 //
-// Keep downloads parallel, but let the loader paint between sheets. The
-// cuts and pixel scans run synchronously as each picture promise resolves.
+// Downloads run in parallel, the work on the pictures one after another: the
+// cuts and pixel scans run as each picture's promise resolves. Between two
+// the page's queue gets a turn, and a frame only once the work has taken
+// long enough for one (a frame waited for before every picture was most of
+// a second of a warm load spent idle).
 //
 let pictureFrame = Promise.resolve()
+const pictureClock = { at: 0 }
 //
 // Pictures asked for while held (holdPictureWork: the ready screen loading
 // the menu's) are only downloaded — into the browser's cache — and wait to
@@ -38,7 +42,7 @@ let pictureFrame = Promise.resolve()
 //
 let held = null
 function nextPictureFrame() {
-  pictureFrame = pictureFrame.then(() => pause())
+  pictureFrame = pictureFrame.then(PageYield.turn).then(() => PageYield.pauseWhenDue(pictureClock))
   return pictureFrame
 }
 

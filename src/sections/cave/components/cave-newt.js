@@ -255,6 +255,13 @@ const MAX_STRETCH = 1.1
 //
 const BEND_MOST = 0.12
 const FOLD_BEND = 2
+//
+// A ball it goes over lifts its body from OVER_WIDE of the ball's radii
+// either side of its middle on, along an even slope: laid on the bare
+// circle, its body came to an upright step at the ball's edge, folded there
+// and threw its whole tail 100 px up for a frame.
+//
+const OVER_WIDE = 2.4
 const UNFOLD_TIME = 1.2
 //
 // Lying down on a floor its body behind its neck relaxes into one long
@@ -331,6 +338,7 @@ const AIR_WRITHE = 0.4
 const AIR_WRITHE_HZ = 1.6
 const BOW_SPRING = 260
 const BOW_DAMP = 9
+const FALL_STEP = 1 / 30
 const SLAP = 0.05
 const BOUNCE = 0.16
 const BOUNCE_LEAST = 200
@@ -543,7 +551,7 @@ const FLINCH_GAP = 1.1
 const FLINCH_RANGE = 1.8
 const HISS_GONE = 220
 const PART = { APART: 'apart', I_RUN: 'iRun', IT_RUNS: 'itRuns', FIGHT: 'fight' }
-const PART_ODDS = [[PART.APART, 0.4], [PART.I_RUN, 0.25], [PART.IT_RUNS, 0.25], [PART.FIGHT, 0.1]]
+const PART_ODDS = [[PART.APART, 0.35], [PART.I_RUN, 0.2], [PART.IT_RUNS, 0.2], [PART.FIGHT, 0.25]]
 const PART_MIRROR = { [PART.APART]: PART.APART, [PART.I_RUN]: PART.IT_RUNS, [PART.IT_RUNS]: PART.I_RUN, [PART.FIGHT]: PART.FIGHT }
 const SCATTER = 2.5
 const CORNER = 70
@@ -995,7 +1003,7 @@ export function onUpdate(inst, dt, eco, seen) {
   inst.t += dt
   inst.phase += dt * TAU
   inst.seen = seen
-  if (inst.fall.on) fallOn(inst, dt, eco)
+  if (inst.fall.on) fallFor(inst, dt, eco)
   else if (inst.coiled) inst.speed = 0
   else inst.den >= 0 ? burrow(inst, dt, eco, floor) : run(inst, dt, eco, floor)
   chew(inst, dt)
@@ -2921,6 +2929,15 @@ function topNear(floor, x) {
   return top
 }
 //
+// The fall on by `dt`, in steps of FALL_STEP s at the most: out of sight a
+// newt moves by all the time gone since its last thought at once (up to
+// half a second), and its bow's spring, taken over that in one step, swung
+// wider and wider and threw its body a hundred thousand px off the cave.
+//
+function fallFor(inst, dt, eco) {
+  for (let left = dt; left > 0 && inst.fall.on; left -= FALL_STEP) fallOn(inst, Math.min(left, FALL_STEP), eco)
+}
+//
 // The fall on: down through the air, then stunned on its back, twitching,
 // rolling over — and up and off (see FALL).
 //
@@ -4093,19 +4110,23 @@ function feelGround(inst, floor, rays, mouth) {
 }
 //
 // The ball it goes over (climbOver) as its ground where any of it lies
-// over it: the ball's top there. Once all of it has passed the ball (or
+// over it: the ball's top there, and a slope up to it (see OVER_WIDE). Once all of it has passed the ball (or
 // the ball is neither under it nor told to lie ahead any more), it is
 // done with it.
 //
 function overBall(inst) {
   const ball = inst.over
   const r = inst.overR
+  const wide = r * OVER_WIDE
   let on = false
   for (let i = 0; i < SPINE; i++) {
     const dx = inst.xs[i] - ball.x
-    if (Math.abs(dx) >= r) continue
+    if (Math.abs(dx) >= wide || inst.pden[i] >= 0) continue
     on = true
-    inst.ground[i] = Math.min(inst.ground[i], ball.y - Math.sqrt(r * r - dx * dx))
+    const rise = (1 + Math.cos(Math.PI * dx / wide)) * HALF
+    const slope = inst.ground[i] + Math.min(0, ball.y - r - inst.ground[i]) * rise
+    const top = Math.abs(dx) < r ? ball.y - Math.sqrt(r * r - dx * dx) : slope
+    inst.ground[i] = Math.min(slope, top)
   }
   !on && (inst.overOn || !inst.overAhead) && (inst.over = null)
   inst.overOn = on

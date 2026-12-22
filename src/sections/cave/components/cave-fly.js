@@ -293,6 +293,7 @@ export function create(cfg) {
     sitFor: 0,
     rubFor: 0,
     face: Math.random() < HALF ? -1 : 1,
+    turned: Parts.createTurn(),
     hx: 1,
     hy: 0,
     gx: 0,
@@ -428,10 +429,11 @@ export function onDraw(inst, view) {
   const mirror = inst.hx * inst.gy - inst.hy * inst.gx < 0 ? -1 : 1
   const jitter = inst.mode === MODE.SIT ? 0 : Math.sin(inst.t * JITTER_HZ * TAU) * JITTER
   Parts.tint(inst.parts, inst.nearColor, inst.farColor)
+  Parts.turnRound(inst.turned, k, inst)
   k.pushTransform()
   k.pushTranslate(inst.parts.v.set(inst.x, inst.y + jitter))
-  k.pushRotate(Math.atan2(inst.hy, inst.hx) * DEG)
-  k.pushScale(inst.parts.s.set(UNIT, UNIT * mirror))
+  k.pushRotate((Math.atan2(inst.hy, inst.hx) + inst.turned.off) * DEG)
+  k.pushScale(inst.parts.s.set(UNIT * inst.turned.wide, UNIT * mirror))
   drawFeeler(inst, FEELERS[0])
   drawWings(inst, true)
   for (let i = 0; i < LEGS.length; i++) drawLeg(inst, i * 2 + 1)

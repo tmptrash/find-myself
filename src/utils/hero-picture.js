@@ -101,12 +101,15 @@ const LID_SAG = 2
 // The bodies' bellies are painted darkening towards their bottom; next to
 // the live legs (drawn in the body's own colour) that reads as a dark band. In
 // the bottom BELLY_LIFT_BAND px above each column's bottom edge, the body's
-// inside takes the colour of that column's pixel just above the band (the
-// sideways shading stays, the grain pass adds texture back); pixels darker
+// inside takes the colours of that column's pixels above the band, mirrored
+// down (the sideways shading and the painted texture stay) — of the pixel
+// just above the band where one is lighter or darker than that by more than
+// BELLY_LIKE of it (the eye's or the outline's); pixels darker
 // than BELLY_INSIDE_SHARE of it are the outline and its soft edge and stay.
 //
 const BELLY_LIFT_BAND = 10
 const BELLY_INSIDE_SHARE = 0.75
+const BELLY_LIKE = 0.06
 const OPAQUE_ALPHA = 128
 const RGBA = 4
 //
@@ -365,7 +368,9 @@ function bakeBox(source, box, x, y, scale = PICTURE_SCALE) {
   return canvas
 }
 //
-// Evens out a body's darkening belly bottom, column by column.
+// Evens out a body's darkening belly bottom, column by column: its rows
+// take the rows over them mirrored — one row drawn out down all of them
+// left upright stripes on the belly.
 //
 function liftBellyShading(canvas) {
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
@@ -384,9 +389,11 @@ function liftBellyColumn(px, x) {
   for (let y = refY + 1; y <= bottom; y++) {
     const i = (y * FRAME_SIZE + x) * RGBA
     if (px[i] + px[i + 1] + px[i + 2] < refLum * BELLY_INSIDE_SHARE) continue
-    px[i] = px[ref]
-    px[i + 1] = px[ref + 1]
-    px[i + 2] = px[ref + 2]
+    const over = ((refY * 2 - y) * FRAME_SIZE + x) * RGBA
+    const from = Math.abs(px[over] + px[over + 1] + px[over + 2] - refLum) > refLum * BELLY_LIKE ? ref : over
+    px[i] = px[from]
+    px[i + 1] = px[from + 1]
+    px[i + 2] = px[from + 2]
   }
 }
 //

@@ -182,6 +182,14 @@ export function waterColumns() {
 }
 
 /**
+ * Scans every platform's line not scanned yet, so none asks for its
+ * platform's layer later (Scene.releaseSoil).
+ */
+export function scanLines() {
+  Layout.PLATFORMS.forEach(lineOf)
+}
+
+/**
  * Keeps every platform's line and the lake's water for the next visit
  * (see LINES_BAKE) — those not scanned yet scanned now (call it while the
  * platforms' layers are still in memory) —, not when they were read from

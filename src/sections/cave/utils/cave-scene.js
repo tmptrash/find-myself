@@ -114,6 +114,20 @@ export function paintTerrain(ctx, rect, withLake = false, withPlants = true) {
 }
 
 /**
+ * Lets go of the soil's layers and the burrows' pictures alone (over
+ * 100 MB), as soon as the terrain and the front plants are baked: of what
+ * a level builds after them only the platforms' lines were still scanned
+ * off them, and those are scanned here first. Held to the end, they stood
+ * beside the stalk eyes' roots, the biggest bakes after them.
+ */
+export function releaseSoil() {
+  Ground.scanLines()
+  Earth.releaseLayers()
+  Platform.releaseLayers()
+  Burrow.releaseArt()
+}
+
+/**
  * Lets go of what the cave's pictures are baked from — the soil masses'
  * and platforms' layers, the atlas' prepared pieces: tens of MB of 2D
  * canvases nothing reads once a scene's bakes are on the GPU. A later

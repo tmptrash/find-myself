@@ -101,6 +101,14 @@ const WEBGL_UNAVAILABLE_HINT = 'WebGL is not available right now. Close other ta
 // until the browser drops them.
 //
 const RELEASE_DELAY_FRAMES = 2
+//
+// The longest step the game's time takes in one frame (s): under 20 frames
+// a second it runs slower instead. Over Kaplay's own 0.1 the stiff springs
+// (a cave runner's hips, a thorn shooter's cup) swing wider with every such
+// frame: on a slow phone runners flew out of the world and a shooter was
+// left with no place at all (NaN) for good.
+//
+const MAX_TIME_STEP = 0.05
 const glByCanvas = new WeakMap()
 //
 // WebGL context options we force onto Kaplay's canvas. By default Kaplay asks
@@ -444,6 +452,7 @@ function buildKaplayOpts(resolutionMode, canvas) {
     crisp: true,
     background: [0, 0, 0],
     loadingScreen: false,
+    maxTimeStep: MAX_TIME_STEP,
     canvas
   }
   if (resolutionMode === RESOLUTION_MODE.NATIVE) {

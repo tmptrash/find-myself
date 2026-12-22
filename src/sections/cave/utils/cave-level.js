@@ -502,6 +502,8 @@ const POOL_DRIP_GAP = [1.8, 3.6]
 const SLUG_HEAR = CFG.audio.hear.splash
 const BUZZ_HEAR = CFG.audio.hear.wings
 const HOP_HEAR = CFG.audio.hear.hop
+const HOP_SPLASH = 0.5
+const HOP_SPLASH_PAD = 4
 const HOP_LAND_FULL = 900
 const HOP_LAND_LEAST = 0.35
 //
@@ -1137,6 +1139,7 @@ function build(k) {
   const terrain = Terrain.create({ k, onProgress: share => BootLoader.setLoaderBarPct(BUILD_BAR.backdrop + (BUILD_BAR.terrain - BUILD_BAR.backdrop) * share) })
   BootLoader.setLoaderBarPct(BUILD_BAR.terrain)
   const front = Front.create(k)
+  Scene.releaseSoil()
   BootLoader.setLoaderBarPct(BUILD_BAR.front)
   const inst = {
     k,
@@ -1577,10 +1580,12 @@ function heroClipOf(inst, char) {
 // The hero by the glowing pool (see GLOW_DIE): once a foot of his has been
 // in it the time runs, his eyes darting and he trembling from that first
 // touch on — in it or out of it, walking or jumping — whether it is time
-// now for him to break into his fireflies.
+// now for him to break into his fireflies. A hidden hero (the layers panel's
+// tick) it does nothing to, as nothing in the cave does.
 //
 function poisonedByGlowPool(inst, x, feet) {
-  if (isPoolSafe(inst)) return false
+  heroHidden(inst) && clearGlow(inst)
+  if (isPoolSafe(inst) || heroHidden(inst)) return false
   const pool = inst.glowPool
   const touches = GlowPool.holds(pool, x - FOOT_DX, feet - FOOT_IN) || GlowPool.holds(pool, x + FOOT_DX, feet - FOOT_IN)
   if (!touches && inst.glowFor === 0) return false
@@ -1673,7 +1678,17 @@ function createJumpers(inst) {
 function newHopper(inst, i) {
   const spot = inst.hopperHomes[i % inst.hopperHomes.length]
   const off = i < inst.hopperHomes.length ? 0 : (Math.random() * 2 - 1) * JUMPER_SPREAD
-  return Hopper.create({ k: inst.k, parts: inst.jumperParts, x: spot.x + off, y: spot.y, top: Layout.JUMPER_TOP, perches: inst.hopperPerches, eyes: hopperEyesOf(inst), isPoolSafe: () => isPoolSafe(inst), onJump: (x, y) => onHopperJump(inst, x, y), onLand: (x, y, speed) => onHopperLand(inst, x, y, speed) })
+  return Hopper.create({ k: inst.k, parts: inst.jumperParts, x: spot.x + off, y: spot.y, top: Layout.JUMPER_TOP, perches: inst.hopperPerches, eyes: hopperEyesOf(inst), isPoolSafe: () => isPoolSafe(inst), onJump: (x, y) => onHopperJump(inst, x, y), onLand: (x, y, speed) => onHopperLand(inst, x, y, speed), onSplash: (x, y, strength) => onHopperSplash(inst, x, y, strength) })
+}
+//
+// A grasshopper in the water breaks its surface (`strength`, 1: as it
+// falls in; less: struggling there).
+//
+function onHopperSplash(inst, x, y, strength) {
+  if (Layout.isInGlowPool(x, y, HOP_SPLASH_PAD)) GlowPool.disturb(inst.glowPool, x, strength * LOUSE_SPLASH)
+  else if (Layout.isInPool(x, y, HOP_SPLASH_PAD)) Pool.disturb(inst.pool, x, strength * LOUSE_SPLASH)
+  else CaveLake.disturb(inst.lake, x, strength * LOUSE_SPLASH)
+  CaveSound.playFishSplash(inst.caveSound, strength * HOP_SPLASH, CaveSound.nearOf(heroFocus(inst), x, y, SPLASH_HEAR), x)
 }
 //
 // A grasshopper springs off: a light, soft push-off, as loud as it is
@@ -2049,8 +2064,8 @@ function takeVoice(slots, near, who) {
 }
 //
 // The newts and the woodlice out in the cave (not in their dens; shown;
-// a woodlouse alive, not dying) the grasshoppers fear, in a list kept
-// between frames.
+// a woodlouse alive, not dying) and the climber's body the grasshoppers
+// fear, in a list kept between frames.
 //
 function newtsOut(inst) {
   const out = inst.newtsOut
@@ -2059,6 +2074,7 @@ function newtsOut(inst) {
   const lice = inst.eco.lice
   for (let i = 0; i < newts.length && shows(inst, Layers.LAYER.BLIND_NEWT); i++) newts[i].live && newts[i].den < 0 && out.push(newts[i])
   for (let i = 0; i < lice.length && shows(inst, Layers.LAYER.LOUSE); i++) Woodlouse.isAbout(lice[i]) && !Woodlouse.isDoomed(lice[i]) && out.push(lice[i])
+  inst.haggy.visible && shows(inst, Layers.LAYER.HAGGY) && out.push(inst.haggy.body)
   return out
 }
 //
@@ -2133,10 +2149,10 @@ function flyThreats(inst, hero, lured) {
   const eco = inst.eco
   const bold = 1 - LURE_BOLD * lured
   for (let i = 0; i < eco.newts.length && shows(inst, Layers.LAYER.BLIND_NEWT); i++) eco.newts[i].live && eco.newts[i].den < 0 && addThreat(inst, eco.newts[i].x, eco.newts[i].y, FLY_FEAR.newt * bold)
-  for (let i = 0; i < eco.lice.length && shows(inst, Layers.LAYER.LOUSE); i++) eco.lice[i].live && eco.lice[i].den < 0 && addThreat(inst, eco.lice[i].x, eco.lice[i].y, FLY_FEAR.louse * bold)
+  for (let i = 0; i < eco.lice.length && shows(inst, Layers.LAYER.LOUSE); i++) eco.lice[i].live && !eco.lice[i].dead && eco.lice[i].den < 0 && addThreat(inst, eco.lice[i].x, eco.lice[i].y, FLY_FEAR.louse * bold)
   for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) Runner.isAbout(inst.runners[i]) && addThreat(inst, inst.runners[i].pos.x, inst.runners[i].pos.y, FLY_FEAR.runner * bold)
   inst.haggy.visible && shows(inst, Layers.LAYER.HAGGY) && addThreat(inst, inst.haggy.body.x, inst.haggy.body.y, FLY_FEAR.beast)
-  for (let i = 0; i < inst.hoppers.length && shows(inst, Layers.LAYER.HOPPERS); i++) Hopper.isAbout(inst.hoppers[i]) && addThreat(inst, inst.hoppers[i].x, inst.hoppers[i].y, FLY_FEAR.hopper * bold)
+  for (let i = 0; i < inst.hoppers.length && shows(inst, Layers.LAYER.HOPPERS); i++) isLiveHopper(inst.hoppers[i]) && addThreat(inst, inst.hoppers[i].x, inst.hoppers[i].y, FLY_FEAR.hopper * bold)
   for (let i = 0; i < inst.striders.length && shows(inst, Layers.LAYER.STRIDERS); i++) addThreat(inst, inst.striders[i].x, inst.striders[i].y, FLY_FEAR.strider * bold)
   shows(inst, Layers.LAYER.SLUG) && addThreat(inst, inst.slug.head, inst.slug.y, FLY_FEAR.slug * bold)
   for (let i = 0; i < inst.flies.length && shows(inst, Layers.LAYER.FLIES); i++) Fly.isSeen(inst.flies[i]) && addThreat(inst, inst.flies[i].x, inst.flies[i].y, FLY_FEAR.fly * (1 - lured), inst.flies[i])
@@ -3067,18 +3083,26 @@ function thornStrike(inst, x, y, a) {
   const hopper = shows(inst, Layers.LAYER.HOPPERS) ? inst.hoppers.find(h => isLiveHopper(h) && Math.hypot(h.x - x, h.y - y) <= THORN_HOPPER_R) : null
   if (hopper) {
     Hopper.pierce(hopper, a)
+    Eco.wound(inst.eco, hopper, x, y)
     onThornSound(inst, x, y, false)
     return hopper
   }
   const animal = Eco.beings(inst.eco).find(slot => slot.at && Math.hypot(slot.at.x - x, slot.at.y - y) <= slot.r + THORN_HIT_R)?.prey.animal
   const louse = animal && Eco.isLouse(inst.eco, animal)
   if (louse && Woodlouse.isHelpless(animal)) return pierceLouse(inst, animal, x, y)
-  animal && (louse ? Woodlouse.fling(animal, x) : Newt.sting(animal, x, inst.eco, THORN_SCARE))
+  animal && (louse ? Woodlouse.fling(animal, x) : stingNewt(inst, animal, x, y))
   const runner = animal || !shows(inst, Layers.LAYER.RUNNERS) ? null : inst.runners.find(one => Runner.isAbout(one) && !Runner.isDodging(one) && Math.hypot(one.pos.x - x, one.pos.y - y) <= RUNNER_TOUCH_R + THORN_HIT_R)
   runner && Runner.startle(runner, { x, y })
   const hit = Boolean(animal || runner)
   hit && onThornSound(inst, x, y, false)
   return hit
+}
+//
+// A fang in a newt's hide: it bleeds and bolts.
+//
+function stingNewt(inst, newt, x, y) {
+  Newt.sting(newt, x, inst.eco, THORN_SCARE)
+  Eco.wound(inst.eco, newt, x, y)
 }
 //
 // A fang's tip by a woodlouse on its back: once in its body (see
@@ -3090,6 +3114,7 @@ function pierceLouse(inst, louse, x, y) {
   thornBody(inst, louse, body)
   if (!ThornShooter.isInBody(body, x, y)) return false
   Woodlouse.pierce(louse)
+  Eco.wound(inst.eco, louse, x, y)
   onThornSound(inst, x, y, false)
   return louse
 }
@@ -4304,8 +4329,9 @@ function drawLights(inst) {
   shows(inst, Layers.LAYER.SWARM) && Swarm.onDraw(inst.swarm)
 }
 //
-// The runners: afraid of the hero, of the climber and of the grasshopper
-// nearest each (shown, about: nearHopper), now and then leaping for a
+// The runners: afraid of the hero, of the climber or the newt out in the
+// cave nearest each (they eat runners: nearHunter) and of the grasshopper
+// nearest it (shown, about: nearHopper), now and then leaping for a
 // firefly (shown both, see NO_PREY).
 //
 function updateRunners(inst) {
@@ -4316,13 +4342,29 @@ function updateRunners(inst) {
   food.prey.length = 0
   shows(inst, Layers.LAYER.FIREFLIES) && Fireflies.forEachLit(inst.fireflies, f => food.prey.push(f))
   const leaps = shows(inst, Layers.LAYER.RUNNERS) ? food : null
-  inst.runners.forEach(runner => Runner.onUpdate(runner, hero, leaps, Haggy.nearestTo(inst.haggy, runner.pos, inst.beastAt), nearHopper(inst, runner.pos)))
+  inst.runners.forEach(runner => Runner.onUpdate(runner, hero, leaps, nearHunter(inst, runner.pos), nearHopper(inst, runner.pos)))
   for (let i = 0; i < inst.runners.length; i++) Runner.stepped(inst.runners[i]) && runnerStep(inst, inst.runners[i])
   updateHaggy(inst, food)
 }
 //
+// What hunts runners nearest a point: the climber's nearest part (written
+// to inst.beastAt) or a newt out of its burrow, if one is nearer.
+//
+function nearHunter(inst, at) {
+  let near = Haggy.nearestTo(inst.haggy, at, inst.beastAt)
+  let best = Math.hypot(near.x - at.x, near.y - at.y)
+  for (let i = 0; i < inst.eco.newts.length && shows(inst, Layers.LAYER.BLIND_NEWT); i++) {
+    const newt = inst.eco.newts[i]
+    const d = newt.live && newt.den < 0 ? Math.hypot(newt.x - at.x, newt.y - at.y) : Infinity
+    if (d >= best) continue
+    best = d
+    near = newt
+  }
+  return near
+}
+//
 // The grasshopper nearest a point (written to inst.hopperAt) — of those
-// shown and about; null with none.
+// shown, about and alive; null with none.
 //
 function nearHopper(inst, at) {
   if (!shows(inst, Layers.LAYER.HOPPERS)) return null
@@ -4330,7 +4372,7 @@ function nearHopper(inst, at) {
   let best = Infinity
   for (let i = 0; i < inst.hoppers.length; i++) {
     const hopper = inst.hoppers[i]
-    const d = Hopper.isAbout(hopper) ? Math.hypot(hopper.x - at.x, hopper.y - at.y) : Infinity
+    const d = isLiveHopper(hopper) ? Math.hypot(hopper.x - at.x, hopper.y - at.y) : Infinity
     if (d >= best) continue
     best = d
     near = hopper
@@ -4410,11 +4452,12 @@ function inHaggyZone(at) {
   return Boolean(at) && at.x >= box.x1 && at.x <= box.x2 && at.y >= box.y1 && at.y <= box.y2
 }
 //
-// Whether a grasshopper is told to the climber: about, and within
+// Whether a grasshopper is told to the climber: about and alive (a dead
+// one is no prey of its: let go, it would lie back where it died), within
 // HOPPER_FELT px of its head.
 //
 function feltHopper(inst, hopper) {
-  return Hopper.isAbout(hopper) && Math.hypot(hopper.x - inst.haggy.body.x, hopper.y - inst.haggy.body.y) <= HOPPER_FELT
+  return isLiveHopper(hopper) && Math.hypot(hopper.x - inst.haggy.body.x, hopper.y - inst.haggy.body.y) <= HOPPER_FELT
 }
 //
 // A hand of the climber has caught something: a runner is gone from its
@@ -4553,6 +4596,8 @@ function onHaggyBite(inst, prey, x, y) {
     Eco.bitten(inst.eco, prey, x, y)
     return true
   }
+  const insect = prey.kind === HaggyPrey.KIND_RUNNER || prey.kind === HaggyPrey.KIND_HOPPER
+  insect && Eco.bittenInsect(inst.eco, x, y)
   if (prey.kind === HaggyPrey.KIND_RUNNER) {
     Haggy.bitesLeft(inst.haggy) > 0 || Runner.free(prey.runner, Haggy.SWALLOW_TIME)
     return true
@@ -5044,7 +5089,7 @@ function updateLakeLife(inst, dt) {
   const fears = inst.striderFears
   fears.length = 0
   hero && fears.push(hero)
-  inst.runners.forEach(runner => fears.push(runner.pos))
+  shows(inst, Layers.LAYER.RUNNERS) && inst.runners.forEach(runner => Runner.isAbout(runner) && fears.push(runner.pos))
   const swarm = Swarm.center(inst.swarm)
   swarm && fears.push(swarm)
   inst.fish.forEach(fish => {

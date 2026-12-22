@@ -346,6 +346,7 @@ export function keepBakes(scope) {
  * surfaces, stones, spans) stays, and a later bake builds them again.
  */
 export function releaseLayers() {
+  layers.forEach(layer => BakeCache.freeCanvas(layer.canvas))
   layers.clear()
 }
 

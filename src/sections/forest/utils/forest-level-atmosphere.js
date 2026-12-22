@@ -110,6 +110,10 @@ const MIDGE_REGROW_SEC = 1.6
 const MIDGE_LAKE_RESPAWN_SHARE = 0.5
 const MIDGE_LAKE_REGROW_SEC = 3
 //
+// How fast a midge's drift dies away (1/s), the same at any frame rate.
+//
+const MIDGE_DRIFT_DECAY = 1.2
+//
 // The pit's depth in hero heights: shallow enough that the whole cave
 // shows on a low screen (a phone held on its side) while he stands by it.
 //
@@ -432,6 +436,7 @@ export function updateForestMidges(ctrl, dt, worldLife = 0) {
   if (worldLife < 0.02) return
   const t = performance.now() * 0.001
   const move = worldLife
+  const ease = Math.exp(-MIDGE_DRIFT_DECAY * dt)
   for (const m of ctrl.midges) {
     if (!midgeRoleVisible(ctrl, m.role)) continue
     const bounds = boundsForRole(ctrl, m.role)
@@ -442,8 +447,8 @@ export function updateForestMidges(ctrl, dt, worldLife = 0) {
     m.grow = Math.min(1, m.grow + dt / (m.role === 'lake' ? MIDGE_LAKE_REGROW_SEC : MIDGE_REGROW_SEC))
     m.driftVx += Math.sin(t * m.freqDriftX + m.phase) * 18 * dt * move
     m.driftVy += Math.cos(t * m.freqDriftY + m.phaseY) * 14 * dt * move
-    m.driftVx *= 0.98
-    m.driftVy *= 0.98
+    m.driftVx *= ease
+    m.driftVy *= ease
     const sp = m.speed * dt * move
     m.x += m.driftVx * dt * move + Math.sin(t * m.freqWanderX + m.phase) * sp
     m.y += m.driftVy * dt * move + Math.cos(t * m.freqWanderY + m.phaseY) * sp * 0.7

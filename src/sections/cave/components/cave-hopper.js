@@ -70,8 +70,8 @@ import * as TornPiece from '../utils/cave-torn-piece.js'
 // (CURIOSITY of its walks) it walks toward him when he is within
 // APPROACH_R px, and stops APPROACH_GAP px short of its reach. The moment
 // he moves its fear is whole again — and near him, it jumps away.
-// It fears the newts and the woodlice too (onUpdate's newts: all that
-// crawl about out in the cave), never less: one within NEWT_FEAR_R px
+// It fears the newts, the woodlice and the climber too (onUpdate's newts:
+// all that go about out in the cave), never less: one within NEWT_FEAR_R px
 // (times its temper.fear) sends it off away from it, as the hero does.
 // Out of sight (onUpdate's seen) it only walks: it neither jumps nor
 // minds the hero or the newts, and its legs are not worked out — put down anew under
@@ -122,6 +122,12 @@ import * as TornPiece from '../utils/cave-torn-piece.js'
 // piece chewed in the jaws (drawChewed: held by its torn end, shrinking),
 // what is left lying with its torn end showing flesh (onDraw), the last
 // piece the end of it (it is gone as the climber's catch is: remove).
+// Fallen into water (the lake, a pool, the red one while it is red) it
+// breaks the surface (cfg.onSplash) and struggles there as a grasshopper
+// does, FLOAT_DIP px deep, bobbing FLOAT_BOB px at FLOAT_HZ, its legs
+// kicking, a ripple every FLOAT_RIPPLE s, for FLOAT_SEC s; then it goes
+// under at SINK_SPEED px/s for SINK_SEC s, fading out all the way, and is
+// gone as a caught one is.
 // Caught (snatch: the climber's hand has it) it is gone from the cave —
 // put back on its home at once, unseen and still — for GONE_TIME..+RANGE
 // s (longer than the climber may take to bring it to its mouth; asked
@@ -177,6 +183,14 @@ const POOL_SHORE = 4
 const SQUAT = 0.14
 const SQUAT_DIP = 22
 const JUMP_SPEED = 640
+const FLOAT_SEC = 2.6
+const FLOAT_DIP = 4
+const FLOAT_BOB = 2.5
+const FLOAT_HZ = 1.7
+const FLOAT_RIPPLE = 0.45
+const FLOAT_WAVE = 0.3
+const SINK_SEC = 1.6
+const SINK_SPEED = 26
 const JUMP_ANGLES = [1.1, 1.25, 0.9, 1.4]
 const AIR_OPEN = 0.42
 const OPEN_TIME = 0.12
@@ -398,6 +412,10 @@ export function create(cfg) {
     vx: 0,
     vy: 0,
     face: 1,
+    turned: Parts.createTurn(),
+    wetFor: -1,
+    wetY: 0,
+    rippleIn: 0,
     airFor: 0,
     flyFor: 0,
     open: 0,
@@ -431,6 +449,7 @@ export function create(cfg) {
     pieces: new Map(),
     mids: null,
     flesh: null,
+    onSplash: cfg.onSplash ?? null,
     onJump: cfg.onJump ?? null,
     onLand: cfg.onLand ?? null
   }
@@ -596,7 +615,7 @@ export function bitten(inst) {
   inst.mids ??= pieceMids(inst)
   inst.bites++
   inst.pull = 0
-  const piece = { ...inst, feet: inst.feet.map(foot => ({ ...foot })), gone: true, spot: { x: 0, y: 0 }, pieceLo: -Infinity, pieceHi: Infinity, bite: inst.bites, dryAt: dryOf(inst) }
+  const piece = { ...inst, feet: inst.feet.map(foot => ({ ...foot })), gone: true, spot: { x: 0, y: 0 }, pieceLo: -Infinity, pieceHi: Infinity, bite: inst.bites, turned: Parts.createTurn(), dryAt: dryOf(inst) }
   inst.bites >= BITTEN_CUTS.length - 1 && remove(inst)
   return piece
 }
@@ -655,6 +674,8 @@ export function isAbout(inst) {
  */
 export function snatch(inst) {
   inst.goneFor = GONE_TIME + Math.random() * GONE_TIME_RANGE
+  inst.turned = Parts.createTurn()
+  inst.wetFor = -1
   if (inst.gone) return
   inst.gone = true
   comeHome(inst)
@@ -703,7 +724,10 @@ export function onDraw(inst, view) {
   const dry = dryOf(inst)
   dry > 0 && dryTint(inst, dry)
   inst.pieceHi = BITTEN_CUTS[inst.bites]
+  Parts.turnRound(inst.turned, inst.k, inst)
+  Parts.fade(inst.parts, Math.max(0, 1 - sunkFor(inst) / SINK_SEC))
   drawParts(inst, UNIT)
+  Parts.fade(inst.parts, 1)
   inst.pieceHi = Infinity
   dry > 0 && Parts.tint(inst.parts, null, null)
 }
@@ -766,8 +790,8 @@ function drawParts(inst, unit) {
   const winged = isIn(inst, WING_ROOT.x)
   k.pushTransform()
   k.pushTranslate(inst.parts.v.set(inst.x, inst.y))
-  k.pushRotate(Math.atan2(inst.hy, inst.hx) * DEG)
-  k.pushScale(inst.parts.s.set(unit, unit * mirror))
+  k.pushRotate((Math.atan2(inst.hy, inst.hx) + inst.turned.off) * DEG)
+  k.pushScale(inst.parts.s.set(unit * inst.turned.wide, unit * mirror))
   headed && drawFeeler(inst, FEELERS[0])
   winged && drawWing(inst, WINGS[0], true)
   for (let i = 0; i < LEGS.length; i++) isIn(inst, LEGS[i].hip.x) && drawLeg(inst, i * 2 + 1)
@@ -873,12 +897,19 @@ function wholeAgain(inst) {
 //
 function die(inst) {
   inst.dead = true
+  inst.wetFor = -1
   inst.mode = MODE.AIR
   inst.run = null
   inst.vy = Math.max(0, inst.vy)
   inst.airFor = AIR_OPEN
   inst.flyFor = 0
   inst.rollWay = ROLL_WAYS[Math.floor(Math.random() * ROLL_WAYS.length)]
+  drawKicks(inst)
+}
+//
+// Each leg's kicks drawn anew.
+//
+function drawKicks(inst) {
   for (const kick of inst.kicks) {
     kick.lowHz = KICK_HZ_LOW + Math.random() * KICK_HZ_LOW_RANGE
     kick.highHz = KICK_HZ_HIGH + Math.random() * KICK_HZ_HIGH_RANGE
@@ -986,8 +1017,13 @@ function kickPower(inst) {
 // with the time, still at the end.
 //
 function flailLegs(inst) {
-  const tuck = inst.flips ? smooth(Math.min(1, inst.deadFor / ROLL_TIME)) : KICK_HELD_TUCK
-  const power = kickPower(inst)
+  thrashLegs(inst, inst.flips ? smooth(Math.min(1, inst.deadFor / ROLL_TIME)) : KICK_HELD_TUCK, kickPower(inst))
+}
+//
+// Its feet as they kick, tucked `tuck` of the way to its belly, `power` as
+// hard as at the most.
+//
+function thrashLegs(inst, tuck, power) {
   const ground = groundOf(inst)
   for (let i = 0; i < inst.feet.length; i++) {
     const kick = inst.kicks[i]
@@ -1106,7 +1142,7 @@ function onSoil(inst, dt, hero, seen) {
   frame(inst)
 }
 //
-// The nearest newt or woodlouse within its fear of them (see
+// The nearest newt, woodlouse or climber within its fear of them (see
 // NEWT_FEAR_R), or null.
 //
 function nearNewt(inst) {
@@ -1335,11 +1371,14 @@ function springOff(inst) {
 //
 // In the air: its flight on by a step (see airStep); its body turned to
 // the way it faces, pitched a little with its flight; landed where it
-// meets the soil — or put back home, lost (AIR_MOST s, out of the world;
-// that too when the soil it meets has no run to grab: it stopped short of
-// it and fell back onto it every frame, hanging there for good).
+// meets the soil, struggling in the water it falls into (fallIn) — or gone
+// for a while and back at its home once that is out of sight, as a caught
+// one, lost (AIR_MOST s, out of the world; that too when the soil it meets
+// has no run to grab: it stopped short of it and fell back onto it every
+// frame, hanging there for good).
 //
 function fly(inst, dt) {
+  if (inst.wetFor >= 0) return drown(inst, dt)
   const wasX = inst.x
   const wasY = inst.y
   airStep(inst, dt, inst.airFor, inst.flyFor, inst.face)
@@ -1354,8 +1393,61 @@ function fly(inst, dt) {
   hit && grab(inst, hit, wasX, wasY)
   if (inst.mode !== MODE.AIR) return
   hit || decide(inst, dt)
-  if (inst.airFor < AIR_MOST && inst.y < Layout.WORLD_H && !isWater(inst, inst.x, inst.y)) return
-  comeHome(inst)
+  const top = waterTop(inst)
+  if (top !== null) return fallIn(inst, top)
+  if (inst.airFor < AIR_MOST && inst.y < Layout.WORLD_H) return
+  snatch(inst)
+}
+//
+// The height of the surface of the water its body is in, or null: out of
+// water. The lake is told by a hero's middle, its feet under it
+// (Layout.isInLake), so it is asked for one standing where the body is.
+//
+function waterTop(inst) {
+  const { x, y } = inst
+  if (Layout.isInLake(x, y - Layout.HERO_FEET_DY)) return Layout.LAKE_SURFACE_Y
+  if (Layout.isInPool(x, y)) return Layout.POCKET_POOL.level
+  return isInRedPool(inst, x, y) ? Layout.GLOW_POOL.y : null
+}
+//
+// Into the water: the surface at `top` broken, its body level on it (see
+// FLOAT_SEC).
+//
+function fallIn(inst, top) {
+  inst.wetFor = 0
+  inst.wetY = top
+  inst.rippleIn = FLOAT_RIPPLE
+  inst.flyFor = 0
+  inst.vx = 0
+  inst.vy = 0
+  inst.hx = inst.face
+  inst.hy = 0
+  inst.gx = 0
+  inst.gy = 1
+  drawKicks(inst)
+  inst.onSplash?.(inst.x, top, 1)
+}
+//
+// In the water: struggling on the surface, then going under (see
+// FLOAT_SEC).
+//
+function drown(inst, dt) {
+  inst.wetFor += dt
+  inst.rippleIn -= dt
+  const under = sunkFor(inst)
+  inst.y = inst.wetY + FLOAT_DIP + Math.sin(inst.wetFor * FLOAT_HZ * TAU) * FLOAT_BOB + under * SINK_SPEED
+  spinKicks(inst, dt)
+  if (inst.rippleIn <= 0 && !under) {
+    inst.rippleIn = FLOAT_RIPPLE
+    inst.onSplash?.(inst.x, inst.wetY, FLOAT_WAVE)
+  }
+  under > SINK_SEC && snatch(inst)
+}
+//
+// Seconds it has been going under; 0 on the surface and out of water.
+//
+function sunkFor(inst) {
+  return Math.max(0, inst.wetFor - FLOAT_SEC)
 }
 //
 // A leap at a stalk-eye near by, if it is in the mood for it (EYE_CHANCE):
@@ -1625,6 +1717,7 @@ function restOf(inst, i, out) {
 // tucked under it.
 //
 function airLegs(inst) {
+  if (inst.wetFor >= 0) return thrashLegs(inst, KICK_HELD_TUCK, 1)
   for (let i = 0; i < inst.feet.length; i++) {
     const foot = inst.feet[i]
     const n = legOf(i)

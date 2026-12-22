@@ -957,6 +957,9 @@ export const CAVE_CFG = {
       farLeg: '#8f8378',        // Tint of the legs on an animal's far side
       blood: '#a3141c',         // A newt's blood: a drop's glossy core
       bloodDark: '#520a0d',     // The same toward a drop's rim, and dried on the soil; the torn edge of a bitten newt
+      sap: '#c3c86a',           // An insect's or a woodlouse's blood: a drop's core, pale yellow-green (theirs is not red)
+      sapDark: '#7f8038',       // The same toward a drop's rim
+      sapDry: '#5a4630',        // That blood gone dark in the air: its drops multiplied by this brown
       flesh: '#b8323c',         // A bitten newt's raw flesh, in the middle of its torn end
       newtStripe: '#D93976',    // A hungry newt's glowing back stripe (the climber's hunting red)
       newtStripeCore: '#ff9aa2', // Its bright core

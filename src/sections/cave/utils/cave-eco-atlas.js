@@ -41,7 +41,8 @@ import * as Atlas from './cave-atlas.js'
 // ball's mouth is see-through. The glowing aphid's light is a soft round spot,
 // GLOW_PX px across. A drop of blood (cave-eco-blood.js) is a round spot
 // BLOOD_PX px across: a glossy red core (BLOOD_CORE of it) going dark
-// toward its rim, soft at its edge (BLOOD_SOFT).
+// toward its rim, soft at its edge (BLOOD_SOFT); a drop of an insect's or a
+// woodlouse's (sap) the same in its own pale colours.
 // A strip is laid so that it never folds over itself: where it bends
 // more tightly than it is thick, its inner side is drawn in to
 // STRIP_FOLD of the bend's radius (laid in pieces, see drawPieces: to
@@ -98,6 +99,7 @@ const GLOW_PART = 'glow'
 const GLOW_PX = 26
 const GLOW_CORE = 0.15
 const BLOOD_PART = 'blood'
+const SAP_PART = 'sap'
 const BLOOD_PX = 12
 const BLOOD_CORE = 0.35
 const BLOOD_SOFT = 0.2
@@ -928,7 +930,7 @@ function build(specs, spots) {
   const items = specs.map(itemOf)
   if (items.some(item => !item)) return null
   items.push(...items.filter(item => item.jaw).flatMap(jawItems))
-  spots && items.push(glowItem(), bloodItem())
+  spots && items.push(glowItem(), dropItem(BLOOD_PART, COLORS.blood, COLORS.bloodDark), dropItem(SAP_PART, COLORS.sap, COLORS.sapDark))
   const canvas = document.createElement('canvas')
   canvas.width = ATLAS_W
   let x = GAP
@@ -1195,20 +1197,20 @@ function glowItem() {
   return { name: GLOW_PART, src: canvas, size: 1 / BAKE_OVER, pivot: [HALF, HALF] }
 }
 //
-// A drop of blood: a glossy red core going dark toward its rim, soft at
-// its edge.
+// A drop of blood: a glossy core going dark toward its rim, soft at its
+// edge.
 //
-function bloodItem() {
+function dropItem(name, core, dark) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = BLOOD_PX * BAKE_OVER
   const ctx = canvas.getContext('2d')
   const r = canvas.width * HALF
   const fade = ctx.createRadialGradient(r, r, 0, r, r, r)
-  fade.addColorStop(0, COLORS.blood)
-  fade.addColorStop(BLOOD_CORE, COLORS.blood)
-  fade.addColorStop(1 - BLOOD_SOFT, COLORS.bloodDark)
-  fade.addColorStop(1, `${COLORS.bloodDark}00`)
+  fade.addColorStop(0, core)
+  fade.addColorStop(BLOOD_CORE, core)
+  fade.addColorStop(1 - BLOOD_SOFT, dark)
+  fade.addColorStop(1, `${dark}00`)
   ctx.fillStyle = fade
   ctx.fillRect(0, 0, canvas.width, canvas.height)
-  return { name: BLOOD_PART, src: canvas, size: 1 / BAKE_OVER, pivot: [HALF, HALF] }
+  return { name, src: canvas, size: 1 / BAKE_OVER, pivot: [HALF, HALF] }
 }

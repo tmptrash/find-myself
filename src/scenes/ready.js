@@ -17,18 +17,7 @@ import { unloadSprite } from '../utils/sprite-unload.js'
 import { loadHeroSprites, HERO_SPRITE_PREFIX, HERO_FEET_OFFSET_Y, heroLookSpriteName, heroWinkSpriteName, createRunLegs, drawRunningHero, createStandLegs, drawStandingHero } from '../components/hero.js'
 import { renderHintWithEnter, renderHintLine } from '../utils/touch-tap-button.js'
 import { isTouchDevice } from '../utils/touch-input.js'
-import {
-  generateMenuBackgroundLayers,
-  loadMenuBackgroundArt,
-  recomputeMenuBgLayout,
-  drawMenuMoon,
-  MENU_BG_GROUND_Y,
-  MENU_BG_CANVAS_W,
-  MENU_BG_CANVAS_H,
-  MENU_BG_MOON_CENTER_X,
-  MENU_BG_MOON_CENTER_Y,
-  MENU_BG_MOON_HALO_KEEPOUT
-} from '../utils/menu-bg-generator.js'
+import * as Scenery from '../utils/ready-scenery.js'
 import { drawForestFilmGrainWorldPatch } from '../sections/forest/utils/forest-parallax-grain.js'
 import * as EyeHud from '../utils/eye-hud.js'
 import * as ReadyNewt from '../components/ready-newt.js'
@@ -51,7 +40,7 @@ const HINT_FONT_SIZE = 20
 //
 const CAPTION_FONT = `${CFG.visual.fonts.thinFull}, ${CFG.visual.fonts.regularFull}`
 //
-// The corners darkened (VIGNETTE_ALPHA, from VIGNETTE_FROM of the half
+// The soil's corners darkened (VIGNETTE_ALPHA, from VIGNETTE_FROM of the half
 // diagonal).
 //
 const VIGNETTE_ALPHA = 0.55
@@ -88,55 +77,32 @@ const TITLE_FLICKER_MIN = 0.85
 const TITLE_FLICKER_MAX = 1.0
 //
 // Layout z-layers. Background pieces (clouds, stars, fireflies)
-// stack between the baked menu-bg sprite and the foreground
+// stack between the baked scenery and the foreground
 // illustration; foreground UI (text, title, spiders, hint) sits on
-// top of everything. The baked scenery (trees, soil, ground decor,
-// description) stands over the sky's stars and the moon, so the moon hangs
-// behind the trees; the sky itself is the plain background plane under
-// them.
+// top of everything. The baked scenery (the forest's two sides, the soil,
+// the moss) stands over the sky and its stars, see-through where the open
+// sky is.
 //
 const Z_SCENERY = CFG.visual.zIndex.background + 4
 //
-// Combined static background — ONE baked full-screen image holding every
-// static element of the scene: the darkened menu-bg picture (moon, all tree
-// layers, rocks, roots, mushrooms) plus the bottom description text. Drawn
-// as a single sprite each frame instead of many separate objects.
+// The static background: the scenery (ready-scenery.js) and the night sky
+// under it, a baked full-screen picture each.
 //
 const READY_STATIC_SPRITE = 'ready-static-bg'
-const READY_MOON_SPRITE = 'ready-moon'
+const READY_SKY_SPRITE = 'ready-sky'
 const READY_DESC_SPRITE = 'ready-description'
 //
-// The big ground stones on their own sprite, in front of the hero and the
-// newt (their ground passes behind them: generateMenuBackgroundLayers'
-// `over`).
+// The boulders on their own sprite, in front of the hero and the newt
+// (they pass behind them).
 //
 const READY_STONES_SPRITE = 'ready-front-stones'
 //
-// The background, the front stones and the ground line under them are kept
+// The sky, the scenery, the front stones and the ground line are kept
 // between visits (READY_BAKE_SCOPE, bake-cache.js), named by the bake's
-// size (readyBakeNames): kept, the screen does not wait for the forest
-// pictures they are made of (loaded on meanwhile, for the menu).
+// size (readyBakeNames): kept, the scenery's pictures are not loaded.
 //
 const READY_BAKE_SCOPE = 'ready'
-const READY_SCREEN_SPRITES = [READY_STATIC_SPRITE, READY_MOON_SPRITE, READY_DESC_SPRITE, READY_STONES_SPRITE]
-const READY_BG_DARKEN_ALPHA = 0.5
-//
-// The farther a row of trees stands, the nearer it comes to the scene's
-// background colour: how far each row (back to front) is tinted toward it
-// before the darkening of all behind the front plane — the far row all but
-// melts into the night. The front row takes no tint: the front plane (the
-// front row, the ground rim and the decor on it) is darkened toward the
-// night's teal-black instead (READY_FRONT_DIM of the way), so its dark
-// lines stay dark and it keeps its colours, with no haze over it. No row
-// is blurred: their depth is told by colour alone. The far rows stand
-// thicker than in the menu (READY_TREE_GAP: each row's gap times this),
-// and one more row of small trees stands behind them all
-// (READY_BACK_TREES), the nearest of all to the night.
-//
-const READY_TREE_NIGHT = [0.9, 0.74, 0]
-const READY_FRONT_DIM = 0.5
-const READY_TREE_GAP = [0.62, 0.8, 1]
-const READY_BACK_TREES = { scale: 0.25, gap: 30, night: 0.95 }
+const READY_SCREEN_SPRITES = [READY_STATIC_SPRITE, READY_SKY_SPRITE, READY_DESC_SPRITE, READY_STONES_SPRITE]
 const READY_TEXT_SHADOW_OFFSET = 1
 const READY_TEXT_RIM = 7
 const READY_TEXT_RIM_INK = 'rgba(0, 0, 0, 0.55)'
@@ -148,13 +114,11 @@ const READY_TEXT_RIM_INK = 'rgba(0, 0, 0, 0.55)'
 //
 const READY_BG_EDGE_OVERSCAN = 1
 //
-// Stars sit BELOW the drifting cloud layer so twinkles never punch
-// through the cloud puffs — clouds read as the nearer sky element.
-// Moon sits ABOVE the stars so the disc occludes any twinkles near it,
-// and under the baked scenery, behind the trees.
+// The sky lies over the plain background plane, its stars over it and under
+// the scenery.
 //
+const Z_SKY = CFG.visual.zIndex.background + 1
 const Z_STARS = CFG.visual.zIndex.background + 2
-const Z_MOON = CFG.visual.zIndex.background + 3
 const Z_FIREFLIES = CFG.visual.zIndex.background + 7
 const Z_ILLUSTRATION = CFG.visual.zIndex.background + 6
 const Z_TITLE = 15
@@ -174,7 +138,7 @@ const Z_FILM_GRAIN = Z_HINT + 5
 //
 const Z_LEAVE_SNAP = Z_FILM_GRAIN + 1
 //
-// Blinking stars (sky overlay above the menu-bg sprite). Each star is a
+// Blinking stars (over the sky, behind the scenery). Each star is a
 // tiny dot whose alpha (and, for the largest ones, a faint 4-point cross
 // flare) is modulated by `sin(time * freq + phase)` so the field reads
 // as a slow shimmering night sky rather than fixed dots. Configuration
@@ -192,19 +156,10 @@ const STAR_TWINKLE_FREQ_RANGE = 2.4
 const STAR_BASE_ALPHA_MIN = 0.35
 const STAR_BASE_ALPHA_RANGE = 0.45
 const STAR_WHITE = 255
-const STAR_AREA_TOP_RATIO = 0.05
-const STAR_AREA_BOTTOM_RATIO = 0.55
-const STAR_AREA_LEFT_RATIO = 0.03
-const STAR_AREA_RIGHT_RATIO = 0.97
 //
-// Moon zone (in the baked menu-bg). Stars are repelled from this circle so
-// none of them ever twinkles over the moon disc or its halo. Reads the
-// exported moon geometry directly (both are already absolute pixel
-// coordinates the bg generator keeps in sync with the live resolution via
-// recomputeMenuBgLayout — see recomputeReadyLayout()), plus a flat safety
-// margin.
+// The part of the screen the stars are strewn over (shares of its size).
 //
-const MOON_ZONE_MARGIN = 40
+const STAR_AREA = { x: 0.03, y: 0.05, w: 0.94, h: 0.5 }
 //
 // Wandering fireflies over the whole height of the screen — the sky, the
 // trees and the dark ground band under them — FIREFLY_EDGE_INSET px clear
@@ -216,7 +171,7 @@ const FIREFLY_EDGE_INSET = 80
 let FIREFLY_MIN_Y = FIREFLY_EDGE_INSET
 let FIREFLY_MAX_Y = CFG.visual.screen.height - FIREFLY_EDGE_INSET
 let FIREFLY_MIN_X = FIREFLY_EDGE_INSET
-let FIREFLY_MAX_X = MENU_BG_CANVAS_W - FIREFLY_EDGE_INSET
+let FIREFLY_MAX_X = CFG.visual.screen.width - FIREFLY_EDGE_INSET
 const FIREFLY_SPEED_MIN = 12
 const FIREFLY_SPEED_RANGE = 14
 const FIREFLY_DIR_CHANGE_INTERVAL_MIN = 2.5
@@ -256,14 +211,17 @@ const MS = 1000
 // tall (its width follows its picture: set in recomputeReadyLayout),
 // centred on the horizon — its picture's bottom LIFE_Y_SINK px under the
 // ground line (the see-through margin under its roots' tips), the whole
-// eye lifted LIFE_RAISE px off it, hovering over the ground.
+// eye lifted LIFE_RAISE px off it, hovering over the ground; on a desktop
+// by LIFE_RAISE_MORE of the view's height more, as far as the title over it
+// keeps its full size (raiseEye).
 //
 const LIFE_HEIGHT = 287
 let LIFE_WIDTH = LIFE_HEIGHT
-let LIFE_X = Math.round(MENU_BG_CANVAS_W / 2 - LIFE_WIDTH / 2)
+let LIFE_X = Math.round(CFG.visual.screen.width / 2 - LIFE_WIDTH / 2)
 const LIFE_Y_SINK = 4
 const LIFE_RAISE = 74
-let LIFE_Y = MENU_BG_GROUND_Y - LIFE_HEIGHT + LIFE_Y_SINK - LIFE_RAISE
+const LIFE_RAISE_MORE = 0.04
+let LIFE_Y = Scenery.GROUND_Y - LIFE_HEIGHT + LIFE_Y_SINK - LIFE_RAISE
 const LIFE_OPACITY = 1.0
 //
 // The hero sprite canvas (96×96) has ~12 px of empty padding below
@@ -282,15 +240,17 @@ const HERO_N_SPRITE_SIZE = 96
 const HERO_WATCH_GAP_X = 40
 const HERO_CHAR_WIDTH = 30
 //
-// On a phone or a tablet the hero and the newt are drawn
-// READY_CREATURE_SCALE times their own size on this screen (they looked
-// small beside the eye; at their own size, as in the levels, on a
-// desktop: creatureScale, set as the scene starts): the hero scaled
+// The hero and the newt are drawn READY_CREATURE_SCALE times their own size
+// on this screen (they looked small beside the eye), and on a desktop taller
+// than CREATURE_VIEW_H px bigger still, as the forest is there, by up to
+// CREATURE_GROWN (creatureScale, set as the scene starts): the hero scaled
 // about the ground under him, his steps and pace grown with him (his feet
 // never slide); the newt in a world of its own px (ReadyNewt cfg.scale).
 //
 const READY_CREATURE_SCALE = 1.5
-let creatureScale = 1
+const CREATURE_VIEW_H = 1080
+const CREATURE_GROWN = 1.25
+let creatureScale = READY_CREATURE_SCALE
 //
 // Height of the hero's eyes in its 96 px sprite (the watch aims from there).
 //
@@ -353,7 +313,7 @@ const HERO_N_LOOK_LEFT_RUN_FRAME = 2
 // ground line while walking/standing on it.
 //
 const HERO_N_GROUND_LIFT_PX = 3
-let HERO_N_GROUND_CENTER_Y = MENU_BG_GROUND_Y + HERO_FEET_PADDING - HERO_N_SPRITE_SIZE / 2 - HERO_N_GROUND_LIFT_PX
+let HERO_N_GROUND_CENTER_Y = Scenery.GROUND_Y + HERO_FEET_PADDING - HERO_N_SPRITE_SIZE / 2 - HERO_N_GROUND_LIFT_PX
 //
 // Centered description layout. All narrative + section labels live in
 // a single centred block placed BELOW the black horizon strip so the
@@ -361,7 +321,7 @@ let HERO_N_GROUND_CENTER_Y = MENU_BG_GROUND_Y + HERO_FEET_PADDING - HERO_N_SPRIT
 // monster + hero illustration. Each text line uses anchor 'center'
 // pinned at the canvas centre column.
 //
-let CENTER_X = Math.round(MENU_BG_CANVAS_W / 2)
+let CENTER_X = Math.round(CFG.visual.screen.width / 2)
 let TITLE_TEXT_X = CENTER_X
 //
 // The title stands in the sky over the eye: from the screen's top (under a
@@ -370,17 +330,13 @@ let TITLE_TEXT_X = CENTER_X
 // the eye, the room left over it shared above and under it, but no less
 // than TITLE_MARGIN_LEAST px and no more than TITLE_MARGIN_MOST px over it.
 // Where it does not fit so (a short screen), it is drawn smaller
-// (TITLE_SIZE of its full size: ReadyTitle.ABOVE, BELOW). On a screen held
-// upright the moon (over the title's right side there) hangs under it:
-// MOON_DROP px lower than the menu background puts it, its halo under the
-// title's roots.
+// (TITLE_SIZE of its full size: ReadyTitle.ABOVE, BELOW).
 //
 const TITLE_EYE_GAP = 12
 const TITLE_MARGIN_LEAST = 12
 const TITLE_MARGIN_MOST = 64
 let TITLE_TEXT_Y = TITLE_MARGIN_MOST + ReadyTitle.ABOVE
 let TITLE_SIZE = 1
-let MOON_DROP = 0
 //
 // Description block geometry. Three-line narrative block vertically
 // centred between the horizon line and the bottom hint.
@@ -390,6 +346,15 @@ const READY_DESC_LINES = [
   'but only a few dare to meet',
   'it face to face...'
 ]
+//
+// The caption's first line runs CAPTION_FIRST_LINE px under its block's top;
+// the caption is about CAPTION_W px wide, the hint line HINT_W by HINT_H
+// (with room round it): the roots fade under both.
+//
+const CAPTION_FIRST_LINE = 40
+const CAPTION_W = 600
+const HINT_W = 360
+const HINT_H = 50
 const BLOCK_LINE_COUNT = 5
 const TEXT_FONT_SIZE = 36
 const TEXT_LINE_HEIGHT = 50
@@ -399,8 +364,8 @@ const TEXT_LINE_HEIGHT = 50
 // visual bottom so the formula creates equal top/bottom gaps.
 //
 const BLOCK_HEIGHT = (BLOCK_LINE_COUNT - 1) * TEXT_LINE_HEIGHT + TEXT_FONT_SIZE
-let AVAILABLE_H = HINT_Y - MENU_BG_GROUND_Y
-let DESCRIPTION_START_Y = Math.round(MENU_BG_GROUND_Y + (AVAILABLE_H - BLOCK_HEIGHT) / 2) + 20
+let AVAILABLE_H = HINT_Y - Scenery.GROUND_Y
+let DESCRIPTION_START_Y = Math.round(Scenery.GROUND_Y + (AVAILABLE_H - BLOCK_HEIGHT) / 2) + 20
 //
 // Short views (a phone in landscape shows ~560 world px top to bottom): the
 // scene is laid out in a view READY_VIEW_H world px tall (as on a desktop
@@ -421,35 +386,43 @@ let VIEW_H = CFG.visual.screen.height
 //
 /**
  * Recomputes every resolution-derived ready-scene layout value from the
- * live kaplay viewport. Must run before recomputeMenuBgLayout()'s exports
- * are read, and before any of the sprite baking / field creation calls
+ * live kaplay viewport. Must run before Scenery.GROUND_Y
+ * is read, and before any of the sprite baking / field creation calls
  * below it — mirrors Forest's recomputeForestScreenLayout() pattern, since
  * "ready" now shares the native-resolution engine with menu/Forest/touch
  * lesson 0 (see engine-switch.js) instead of a fixed 1920x1080 canvas.
  * @param {Object} k - Kaplay inst
  */
 function recomputeReadyLayout(k) {
-  creatureScale = isTouchDevice() ? READY_CREATURE_SCALE : 1
   const shortScale = k.height() < READY_COMPACT_MAX_H ? k.height() / READY_VIEW_H : 1
   VIEW_SCALE = Math.min(shortScale, k.width() / READY_VIEW_MIN_W, 1)
   VIEW_W = Math.round(k.width() / VIEW_SCALE)
   VIEW_H = Math.round(k.height() / VIEW_SCALE)
-  recomputeMenuBgLayout(VIEW_W, VIEW_H)
+  creatureScale = READY_CREATURE_SCALE * (isTouchDevice() ? 1 : Math.min(CREATURE_GROWN, Math.max(1, VIEW_H / CREATURE_VIEW_H)))
+  Scenery.recomputeLayout(VIEW_W, VIEW_H)
   HINT_Y = VIEW_H - HINT_BOTTOM_MARGIN
   FIREFLY_MIN_Y = FIREFLY_EDGE_INSET
   FIREFLY_MAX_Y = VIEW_H - FIREFLY_EDGE_INSET
   FIREFLY_MIN_X = FIREFLY_EDGE_INSET
-  FIREFLY_MAX_X = MENU_BG_CANVAS_W - FIREFLY_EDGE_INSET
+  FIREFLY_MAX_X = VIEW_W - FIREFLY_EDGE_INSET
   LIFE_WIDTH = EyeHud.widthAt(EyeHud.EYE_ART.FOREST, LIFE_HEIGHT)
-  LIFE_X = Math.round(MENU_BG_CANVAS_W / 2 - LIFE_WIDTH / 2)
-  LIFE_Y = MENU_BG_GROUND_Y - LIFE_HEIGHT + LIFE_Y_SINK - LIFE_RAISE
-  HERO_N_GROUND_CENTER_Y = MENU_BG_GROUND_Y + HERO_FEET_PADDING - HERO_N_SPRITE_SIZE / 2 - HERO_N_GROUND_LIFT_PX
-  CENTER_X = Math.round(MENU_BG_CANVAS_W / 2)
+  LIFE_X = Math.round(VIEW_W / 2 - LIFE_WIDTH / 2)
+  LIFE_Y = Scenery.GROUND_Y - LIFE_HEIGHT + LIFE_Y_SINK - LIFE_RAISE
+  HERO_N_GROUND_CENTER_Y = Scenery.GROUND_Y + HERO_FEET_PADDING - HERO_N_SPRITE_SIZE / 2 - HERO_N_GROUND_LIFT_PX
+  CENTER_X = Math.round(VIEW_W / 2)
   TITLE_TEXT_X = CENTER_X
-  placeTitle(topInset() * k.height() / pageHeight() / VIEW_SCALE)
-  MOON_DROP = k.height() > k.width() ? Math.max(0, TITLE_TEXT_Y + ReadyTitle.BELOW * TITLE_SIZE + MENU_BG_MOON_HALO_KEEPOUT - MENU_BG_MOON_CENTER_Y) : 0
-  AVAILABLE_H = HINT_Y - MENU_BG_GROUND_Y
-  DESCRIPTION_START_Y = Math.round(MENU_BG_GROUND_Y + (AVAILABLE_H - BLOCK_HEIGHT) / 2) + 20
+  const inset = topInset() * k.height() / pageHeight() / VIEW_SCALE
+  isTouchDevice() || raiseEye(inset)
+  placeTitle(inset)
+  AVAILABLE_H = HINT_Y - Scenery.GROUND_Y
+  DESCRIPTION_START_Y = Math.round(Scenery.GROUND_Y + (AVAILABLE_H - BLOCK_HEIGHT) / 2) + 20
+}
+//
+// Lifts the eye higher, but never so high that the title would shrink.
+//
+function raiseEye(inset) {
+  const least = inset + TITLE_MARGIN_LEAST * 2 + ReadyTitle.ABOVE + ReadyTitle.BELOW + TITLE_EYE_GAP
+  LIFE_Y -= Math.round(Math.max(0, Math.min(VIEW_H * LIFE_RAISE_MORE, LIFE_Y - least)))
 }
 //
 // Places the title in the sky over the eye, below the screen's top inset
@@ -539,21 +512,19 @@ export function sceneReady(k) {
     }
     if (entry.left) return
     //
-    // The forest pictures the baked background is made of (trees, stones,
-    // mushrooms), the newt's sheet and the title's picture.
+    // The scenery's pictures (unless the background made of them is kept),
+    // the newt's sheet and the title's picture.
     //
     await BakeCache.open(READY_BAKE_SCOPE)
-    const art = loadMenuBackgroundArt()
     const kept = Object.values(readyBakeNames()).every(name => BakeCache.has(READY_BAKE_SCOPE, name))
-    kept && art.catch(() => {})
-    await Promise.all([kept ? null : art, ReadyNewt.load(), ReadyTitle.load(k)])
+    await Promise.all([kept ? null : Scenery.load(), ReadyNewt.load(), ReadyTitle.load(k)])
     await BootLoader.yieldForGpu(1)
     if (entry.left) return
     //
     // Hero frames (shared by every hero; a no-op once baked on this k)
     //
     loadHeroSprites(k)
-    CanvasBackdrop.applyCanvasBackdrop(k, CFG.visual.colors.ready.background)
+    CanvasBackdrop.applyCanvasBackdrop(k, skyTop())
     k.onSceneLeave(() => CanvasBackdrop.clearCanvasBackdrop(k))
     k.get("word-pile-text").forEach(obj => obj.destroy())
     k.get("word-pile-outline").forEach(obj => obj.destroy())
@@ -569,35 +540,28 @@ export function sceneReady(k) {
     }
     const bgPlane = k.add([
       k.rect(VIEW_W, VIEW_H),
-      getColor(k, CFG.visual.colors.ready.background),
+      getColor(k, skyTop()),
       k.pos(0, 0),
       k.fixed(),
       k.z(CFG.visual.zIndex.background)
     ])
     //
-    // Combined static background — the darkened menu-bg picture plus the
-    // bottom description text, baked once into a single full-screen sprite.
+    // The static background, baked once into full-screen sprites, and the
+    // sky under it.
     //
     const title = ReadyTitle.create({ k, size: TITLE_SIZE })
     const ground = buildReadyStaticSprite(k)
+    k.add([k.pos(0, 0), k.z(Z_SKY), { draw() { onDrawBg(k, spiderState, READY_SKY_SPRITE) } }])
     k.add([k.pos(0, 0), k.z(Z_SCENERY), { draw() { onDrawBg(k, spiderState, READY_STATIC_SPRITE) } }])
     k.add([k.pos(0, 0), k.z(Z_FRONT_STONES), { draw() { onDrawBg(k, spiderState, READY_STONES_SPRITE) } }])
     k.add([k.pos(0, 0), k.z(Z_SCENERY + 0.5), { draw() { onDrawDescription(k) } }])
     //
-    // Twinkling star field overlaid on the baked menu-bg so the ready
-    // scene gets a living night sky on top of the static composition.
+    // Twinkling star field over the sky.
     //
     const starField = createStarField()
     k.add([k.pos(0, 0), k.z(Z_STARS), { draw() { drawStarField(k, starField, spiderState) } }])
     //
-    // Moon above the stars and behind the trees — baked without the moon in
-    // the static bg so the disc and halo sit in front of any nearby twinkles.
-    //
-    buildReadyMoonSprite(k)
-    k.add([k.pos(0, 0), k.z(Z_MOON), { draw() { onDrawMoon(k, spiderState) } }])
-    //
-    // Wandering fireflies — flicker through the lower sky band among
-    // the front-layer tree silhouettes, never rising above the canopy.
+    // Wandering fireflies over the whole screen (see FIREFLY_COUNT).
     //
     const fireflyField = createFireflyField()
     k.add([k.pos(0, 0), k.z(Z_FIREFLIES), {
@@ -743,10 +707,12 @@ export function sceneReady(k) {
     await showReadyScreen(k)
   }
 }
+function skyTop() {
+  return CFG.visual.colors.ready.skyTop
+}
 //
-// Draws a full-screen baked layer of the background (the combined static
-// one or the big stones in front: full opacity — the darkening is already
-// baked in), fading with the hero's departure.
+// Draws a full-screen baked layer of the background (the scenery or the
+// boulders in front of it), fading with the hero's departure.
 //
 function onDrawBg(k, spiderState, sprite) {
   const op = spiderState?.departureFade ?? 1
@@ -767,12 +733,9 @@ function onDrawDescription(k) {
   k.drawSprite({ sprite: READY_DESC_SPRITE, pos: k.vec2(0, 0), width: VIEW_W, height: VIEW_H })
 }
 //
-// Bakes every static element of the ready scene into ONE full-screen
-// canvas and loads it as a sprite: the scene background colour, the
-// menu-bg picture (moon, tree layers, rocks, roots, mushrooms) at the
-// darkening alpha the scene used to apply per frame, and the centred
-// description block with its drop shadow. Returns the ground its newt
-// walks (the moss and the stones' tops: each column's Y).
+// Bakes the sky, the scenery and the boulders before it into sprites (or
+// takes them as kept) and the caption's. The ground the hero and the newt
+// walk comes back.
 //
 function buildReadyStaticSprite(k) {
   const names = readyBakeNames()
@@ -781,124 +744,78 @@ function buildReadyStaticSprite(k) {
     buildReadyDescriptionSprite(k)
     return kept
   }
-  const { canvas, ctx } = newBakeCanvas(MENU_BG_CANVAS_W, MENU_BG_CANVAS_H)
-  //
-  // Base fill, the darkened rows behind the front plane, the layered soil,
-  // the roots — those of the back rows darkened as their trees are, those of
-  // the front row dimmed as the front plane is —, then the front plane
-  // dimmed with no haze (see READY_FRONT_DIM) over the roots' heads.
-  //
-  ctx.fillStyle = CFG.visual.colors.ready.background
-  ctx.fillRect(0, 0, MENU_BG_CANVAS_W, MENU_BG_CANVAS_H)
-  const { back, soil, front, roots, over, ground } = generateMenuBackgroundLayers(CFG.visual.colors.ready.background, { skipMoon: true, clearSky: true, treeNight: READY_TREE_NIGHT, sharpTrees: true, treeGap: READY_TREE_GAP, backTrees: READY_BACK_TREES, soil: CFG.visual.colors.ready.soilLayers, deep: { color: CFG.visual.colors.ready.soil, share: CFG.visual.colors.ready.soilDeepShade }, walk: true })
-  ctx.globalAlpha = READY_BG_DARKEN_ALPHA
-  ctx.drawImage(back, 0, 0)
-  ctx.globalAlpha = 1
-  ctx.drawImage(soil, 0, 0)
-  ctx.globalAlpha = READY_BG_DARKEN_ALPHA
-  ctx.drawImage(roots.back, 0, 0)
-  ctx.globalAlpha = 1
-  dimFrontPlane(roots.front)
-  ctx.drawImage(roots.front, 0, 0)
-  dimFrontPlane(front)
-  buildReadyStonesSprite(k, over, names.stones)
-  ctx.drawImage(front, 0, 0)
-  //
-  // Only the scenery stays: the sky is cut away (transparent) so the stars
-  // and the moon drawn under this sprite show through it.
-  //
-  back.getContext('2d').drawImage(front, 0, 0)
-  back.getContext('2d').drawImage(soil, 0, 0)
-  ctx.globalCompositeOperation = 'destination-in'
-  ctx.drawImage(back, 0, 0)
-  ctx.globalCompositeOperation = 'source-over'
-  for (const layer of [back, soil, front, roots.back, roots.front]) {
-    layer.width = 0
-    layer.height = 0
-  }
-  paintVignette(ctx)
-  //
-  // Bottom description block — centred lines with a glow-style drop shadow
-  // (single black copy offset right+down), on its own sprite.
-  //
-  k.loadSprite(READY_STATIC_SPRITE, canvas, bakeSpriteOpts())
-  BakeCache.keepImage(READY_BAKE_SCOPE, names.picture, canvas)
-  BakeCache.keepJson(READY_BAKE_SCOPE, names.ground, Array.from(ground, y => (Number.isNaN(y) ? null : y)))
+  const ground = Scenery.walkedGround()
+  bakeScenery(k, READY_SKY_SPRITE, names.sky, Scenery.paintSky)
+  bakeScenery(k, READY_STATIC_SPRITE, names.picture, ctx => Scenery.paint(ctx, paintVignette, textSpots()))
+  bakeScenery(k, READY_STONES_SPRITE, names.stones, Scenery.paintFront)
+  Scenery.release()
+  BakeCache.keepJson(READY_BAKE_SCOPE, names.ground, Array.from(ground))
   BakeCache.save(READY_BAKE_SCOPE)
-  canvas.width = 0
-  canvas.height = 0
   buildReadyDescriptionSprite(k)
   return ground
+}
+//
+// Where the words lie over the soil: the caption and the hint.
+//
+function textSpots() {
+  const h = READY_DESC_LINES.length * TEXT_LINE_HEIGHT
+  return [
+    { x: CENTER_X, y: DESCRIPTION_START_Y + CAPTION_FIRST_LINE + (h - TEXT_LINE_HEIGHT) * HALF_SHARE, w: CAPTION_W, h },
+    { x: CENTER_X, y: HINT_Y, w: HINT_W, h: HINT_H }
+  ]
+}
+//
+// One full-screen picture painted, loaded as a sprite and kept.
+//
+function bakeScenery(k, sprite, name, paint) {
+  const { canvas, ctx } = newBakeCanvas(VIEW_W, VIEW_H)
+  paint(ctx)
+  k.loadSprite(sprite, canvas, bakeSpriteOpts())
+  BakeCache.keepImage(READY_BAKE_SCOPE, name, canvas)
+  canvas.width = 0
+  canvas.height = 0
 }
 //
 // The kept bakes' names, by the bake's size (the screen's: see
 // newBakeCanvas).
 //
 function readyBakeNames() {
-  const size = `${Math.round(MENU_BG_CANVAS_W * VIEW_SCALE)}x${Math.round(MENU_BG_CANVAS_H * VIEW_SCALE)}`
-  return { picture: `${READY_STATIC_SPRITE}-${size}`, stones: `${READY_STONES_SPRITE}-${size}`, ground: `ready-ground-${size}` }
+  const size = `${Math.round(VIEW_W * VIEW_SCALE)}x${Math.round(VIEW_H * VIEW_SCALE)}`
+  return { sky: `${READY_SKY_SPRITE}-${size}`, picture: `${READY_STATIC_SPRITE}-${size}`, stones: `${READY_STONES_SPRITE}-${size}`, ground: `ready-ground-${size}` }
 }
 //
-// The background and its front stones loaded as kept, and the ground line
-// under them (NaN kept as null); null unless all three were kept.
+// The sky, the scenery and its front stones loaded as kept, and the ground
+// line; null unless all of them were kept.
 //
 function keptReadyBackground(k, names) {
   const ground = BakeCache.json(READY_BAKE_SCOPE, names.ground)
-  const picture = ground && BakeCache.image(READY_BAKE_SCOPE, names.picture)
+  const sky = ground && BakeCache.image(READY_BAKE_SCOPE, names.sky)
+  const picture = sky && BakeCache.image(READY_BAKE_SCOPE, names.picture)
   const stones = picture && BakeCache.image(READY_BAKE_SCOPE, names.stones)
   BakeCache.release(READY_BAKE_SCOPE)
   if (!stones) return null
+  k.loadSprite(READY_SKY_SPRITE, sky, bakeSpriteOpts())
   k.loadSprite(READY_STATIC_SPRITE, picture, bakeSpriteOpts())
   k.loadSprite(READY_STONES_SPRITE, stones, bakeSpriteOpts())
-  return Float32Array.from(ground, y => y ?? NaN)
+  return Float32Array.from(ground)
 }
 //
-// Darkens the front plane toward the night's teal-black (the night soil's
-// colour, READY_FRONT_DIM of the way): a share of black over its own
-// pixels only, so its darks stay dark and its colours keep their contrast.
-//
-function dimFrontPlane(front) {
-  const fctx = front.getContext('2d')
-  fctx.globalCompositeOperation = 'source-atop'
-  fctx.globalAlpha = READY_FRONT_DIM
-  fctx.fillStyle = CFG.visual.colors.ready.soil
-  fctx.fillRect(0, 0, front.width, front.height)
-}
-//
-// The big ground stones on their own sprite (in front of the hero and the
-// newt), dimmed as the front plane and darkened at the corners as the rest;
-// their layer let go of.
-//
-function buildReadyStonesSprite(k, over, name) {
-  const { canvas, ctx } = newBakeCanvas(MENU_BG_CANVAS_W, MENU_BG_CANVAS_H)
-  dimFrontPlane(over)
-  ctx.drawImage(over, 0, 0)
-  over.width = 0
-  over.height = 0
-  ctx.globalCompositeOperation = 'source-atop'
-  paintVignette(ctx)
-  k.loadSprite(READY_STONES_SPRITE, canvas, bakeSpriteOpts())
-  BakeCache.keepImage(READY_BAKE_SCOPE, name, canvas)
-  canvas.width = 0
-  canvas.height = 0
-}
-//
-// The corners darkened (see VIGNETTE_ALPHA).
+// The soil's corners darkened (see VIGNETTE_ALPHA).
 //
 function paintVignette(ctx) {
-  const half = Math.hypot(MENU_BG_CANVAS_W, MENU_BG_CANVAS_H) * HALF_SHARE
-  const dark = ctx.createRadialGradient(CENTER_X, MENU_BG_CANVAS_H * HALF_SHARE, half * VIGNETTE_FROM, CENTER_X, MENU_BG_CANVAS_H * HALF_SHARE, half)
+  const half = Math.hypot(VIEW_W, VIEW_H) * HALF_SHARE
+  const dark = ctx.createRadialGradient(CENTER_X, VIEW_H * HALF_SHARE, half * VIGNETTE_FROM, CENTER_X, VIEW_H * HALF_SHARE, half)
   dark.addColorStop(0, 'rgba(0, 0, 0, 0)')
   dark.addColorStop(1, `rgba(0, 0, 0, ${VIGNETTE_ALPHA})`)
   ctx.fillStyle = dark
-  ctx.fillRect(0, 0, MENU_BG_CANVAS_W, MENU_BG_CANVAS_H)
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H)
 }
 function buildReadyDescriptionSprite(k) {
-  const { canvas, ctx } = newBakeCanvas(MENU_BG_CANVAS_W, MENU_BG_CANVAS_H)
+  const { canvas, ctx } = newBakeCanvas(VIEW_W, VIEW_H)
   ctx.font = `${TEXT_FONT_SIZE}px ${CAPTION_FONT}`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  let cursorY = DESCRIPTION_START_Y + 40
+  let cursorY = DESCRIPTION_START_Y + CAPTION_FIRST_LINE
   //
   // A soft dark rim round the letters, then their drop shadow: the roots
   // and the strata run under the caption.
@@ -965,17 +882,6 @@ function bakeSpriteOpts() {
   return { sliceX: 1, sliceY: 1, anims: {}, ...(VIEW_SCALE < 1 ? { filter: 'linear' } : {}) }
 }
 //
-// Bakes the menu moon onto a transparent full-screen sprite so the ready
-// scene can draw it above the star field (same geometry as the menu bg).
-//
-function buildReadyMoonSprite(k) {
-  const { canvas, ctx } = newBakeCanvas(MENU_BG_CANVAS_W, MENU_BG_CANVAS_H)
-  drawMenuMoon(ctx)
-  k.loadSprite(READY_MOON_SPRITE, canvas, bakeSpriteOpts())
-  canvas.width = 0
-  canvas.height = 0
-}
-//
 // Pre-computes the star field once per scene enter so the per-frame
 // drawer only modulates alpha. Returns an array of star descriptors
 // with viewport-pixel positions, so the field follows window resizes
@@ -983,44 +889,19 @@ function buildReadyMoonSprite(k) {
 // uses (re-entering the scene rebuilds the field).
 //
 function createStarField() {
-  const w = VIEW_W
-  const h = VIEW_H
+  const sky = { x: STAR_AREA.x * VIEW_W, y: STAR_AREA.y * VIEW_H, w: STAR_AREA.w * VIEW_W, h: STAR_AREA.h * VIEW_H }
   const stars = []
-  //
-  // Moon-zone repulsion: stars whose centre falls within
-  // `MENU_BG_MOON_HALO_KEEPOUT + MOON_ZONE_MARGIN` of the moon centre get
-  // re-rolled up to a few times. Avoids visual clutter around the moon's halo.
-  //
-  const moonCx = MENU_BG_MOON_CENTER_X
-  const moonCy = MENU_BG_MOON_CENTER_Y + MOON_DROP
-  const moonRadius = MENU_BG_MOON_HALO_KEEPOUT + MOON_ZONE_MARGIN
-  const xMin = STAR_AREA_LEFT_RATIO * w
-  const xMax = STAR_AREA_RIGHT_RATIO * w
-  const yMin = STAR_AREA_TOP_RATIO * h
-  const yMax = STAR_AREA_BOTTOM_RATIO * h
-  const tryPlace = () => {
-    for (let attempt = 0; attempt < 12; attempt++) {
-      const x = xMin + Math.random() * (xMax - xMin)
-      const y = yMin + Math.random() * (yMax - yMin)
-      if (Math.hypot(x - moonCx, y - moonCy) > moonRadius) return { x, y }
-    }
-    return null
-  }
   //
   // Small twinkling dots — the bulk of the field
   //
   for (let i = 0; i < STAR_COUNT_SMALL; i++) {
-    const pos = tryPlace()
-    if (!pos) continue
-    stars.push(buildStar(pos.x, pos.y, false))
+    stars.push(buildStar(sky.x + Math.random() * sky.w, sky.y + Math.random() * sky.h, false))
   }
   //
   // Larger stars with cross flares — sparse highlights
   //
   for (let i = 0; i < STAR_COUNT_LARGE; i++) {
-    const pos = tryPlace()
-    if (!pos) continue
-    stars.push(buildStar(pos.x, pos.y, true))
+    stars.push(buildStar(sky.x + Math.random() * sky.w, sky.y + Math.random() * sky.h, true))
   }
   return stars
 }
@@ -1078,22 +959,6 @@ function drawStarField(k, stars, spiderState) {
       opacity: alpha * sceneOp
     })
   }
-}
-//
-// Moon overlay — drawn above the star field so the disc occludes twinkles.
-// Full opacity (not READY_BG_DARKEN_ALPHA) so stars cannot show through the disc.
-//
-function onDrawMoon(k, spiderState) {
-  const op = spiderState?.departureFade ?? 1
-  if (op <= 0.001) return
-  const over = edgeOverscan()
-  k.drawSprite({
-    sprite: READY_MOON_SPRITE,
-    pos: k.vec2(-over, MOON_DROP - over),
-    width: MENU_BG_CANVAS_W + over * 2,
-    height: MENU_BG_CANVAS_H + over * 2,
-    opacity: op
-  })
 }
 //
 // Draws the title on its place, at its soft flicker.

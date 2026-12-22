@@ -84,13 +84,11 @@ export function releaseForestPictureBushes() {
  * @param {number} x2 - Hedge right X
  * @param {number} baseY - Ground line Y
  * @param {number} scale - World px per sheet px
- * @returns {Array<{x: number, w: number, h: number}>} Each bush drawn: its middle's X and its size as drawn (px; none until the pictures have loaded)
  */
 export function drawForestPictureBushes(ctx, sheetId, x1, x2, baseY, scale) {
   const sheet = ready[sheetId]
-  if (!sheet) return []
+  if (!sheet) return
   const bushes = SHEETS[sheetId].bushes
-  const placed = []
   let round = []
   let x = x1
   ctx.save()
@@ -107,9 +105,7 @@ export function drawForestPictureBushes(ctx, sheetId, x1, x2, baseY, scale) {
     ctx.scale(mirror, 1)
     ctx.drawImage(sheet, bush.x, bush.y, bush.w, bush.h, -w / 2, -h, w, h)
     ctx.restore()
-    placed.push({ x: x + w / 2, w, h })
     x += w * (STEP_MIN + Math.random() * STEP_RANGE)
   }
   ctx.restore()
-  return placed
 }

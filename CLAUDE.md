@@ -13,6 +13,7 @@ This is a Kaplay.js-based 2D platformer game with procedural graphics and audio,
 - **Dev server**: `npm run dev` (Vite, hot reload) — use this to manually verify gameplay changes in a browser.
 - **Production build**: `npm run build` → outputs to `dist/`. `npm run preview` serves that build locally.
 - **Electron desktop build**: `npm run electron` runs the app in Electron against the current build; `npm run bin` builds and packages via `electron-builder` (dmg/nsis/AppImage per `package.json`'s `build` config).
+- **Ready screen's art**: `npm run ready-kit` packs `assets/ready/kit/*.png` onto the sheet the game loads and writes `src/ready-kit.js`; run it after changing a piece there.
 - **Zip release**: `npm run zip` builds and zips `dist/` into `dist/game.zip`.
 - **No linter, no formatter, no test suite** are configured in this project (no `.eslintrc`/`.prettierrc`, no `test` script). The rules in this document are the only enforced style — there is no automated check to lean on, so apply them manually and verify behavior by running `npm run dev`.
 - **Language**: plain JavaScript (ES modules), no TypeScript. `@types/node` is a devDependency only for editor tooling — do not add `.ts` files or type annotations.
@@ -489,7 +490,9 @@ src/
     ├── helper.js                     # Color helpers, key checks
     ├── canvas-filter.js              # drawFiltered: blur/dim a picture where Safari has no ctx.filter
     ├── soft-layer.js                 # A screen rect shown blurred and dimmed (the menu's cells)
-    ├── ready-roots.js                # Roots under the ready screen's trees, bushes and plants
+    ├── ready-forest-plan.js          # The ready screen's forest laid out: which painted piece stands where
+    ├── ready-scenery.js              # The ready screen's scenery put together by that plan for any screen
+    ├── ready-soil.js                 # The ready screen's soil: strata of crumbly earth with broken seams, rootlets
     ├── sound.js                      # Audio (Web Audio API + background music)
     ├── sound-side.js                 # Which side of the hero a sound is heard from (kept stereo panners)
     ├── gradient-noise.js             # Perlin noise and fBm (value-noise.js: the blockier value noise)
@@ -502,7 +505,7 @@ assets/
 │   ├── JetBrainsMono_Regular.ttf
 │   ├── JetBrainsMono_Thin.ttf
 │   └── jetbrains_mono.css
-├── forest/, cave0/                   # Section art (pictures, refs); compact/ in each: the copies the game loads
+├── forest/, cave0/, ready/           # Section art (pictures, refs), the ready screen's pieces (ready/kit, packed on one sheet by `npm run ready-kit`); compact/ in each: the copies the game loads
 ├── sounds/                           # birds, water_steps .mp3 (compact/: the long one as .m4a)
 └── cursor.css                        # Custom cursor styles
 ```

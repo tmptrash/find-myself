@@ -7,9 +7,8 @@ import { runEngineTeardown } from './engine-teardown.js'
 // `menu` join the Forest and Cave levels here so the whole flow (ready → menu →
 // forest → cave) never needs an engine swap — their background/layout code
 // recomputes itself from the live k.width()/k.height() instead of assuming a
-// fixed 1920x1080 canvas (see menu-bg-generator.js's recomputeMenuBgLayout and
-// each scene's own recomputeLayout()). Only forest-complete still runs on the
-// fixed 1920x1080 engine.
+// fixed 1920x1080 canvas (see each scene's own recomputeLayout()).
+// Only forest-complete still runs on the fixed 1920x1080 engine.
 //
 const NATIVE_RESOLUTION_SCENE_PREFIXES = ['lesson-forest', 'lesson-cave', 'ready', 'menu']
 //

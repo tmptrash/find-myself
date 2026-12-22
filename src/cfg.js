@@ -321,27 +321,33 @@ export const CFG = {
       // the duality icon) provide the complementary punch.
       //
       ready: {
-        background: "#1A2530",
+        background: "#1A2530",         // The menu's backdrop
+        skyTop: "#0D1E2C",             // Behind the painted sky (its top)
+        air: "#14303F",                // The air the rows of trees sink into
+        mist: "#2C5266",               // The mist between them
+        moonGlow: "#C9B98F",
+        leafShade: "#0E1C22",          // The dark deep in the big trees' crowns
         hint: "#CFC3A0",               // Warm cream of the start hint (as the title's light)
         text: "#E6DAB6",               // Warm cream of the caption
         titlePupil: "#1E1612",         // The pupils of the title's eyes on stalks (its mushrooms' caps): near-black brown
         titleGlint: "#FFF4E0",         // The glint on them
         soil: "#0B171D",               // The night the front plane is dimmed toward (teal-black)
         //
-        // The soil under the ground line, top to bottom: the night soil's own
-        // teal-black throughout, each stratum darker than the one over it
-        // (no line between them); `frac`: its share of the depth
-        // (the last fills the rest). On top of that the soil and the stones
-        // buried in it sink toward `soil` with depth, soilDeepShade of the
-        // way at the screen's bottom.
+        // The soil's strata from under the moss down, each darker than the
+        // one over it: brown earth, colder with depth; `frac`: its share
+        // of the depth (the last fills the rest). On top of that the soil and
+        // the stones behind the roots sink toward `soil` with depth,
+        // soilDeepShade of the way at the screen's bottom.
         //
         soilLayers: [
-          { color: "#243A3C", frac: 0.2 },
-          { color: "#1C2F35", frac: 0.27 },
-          { color: "#152329", frac: 0.27 },
-          { color: "#0E191F" }
+          { color: "#453A2F", frac: 0.2 },
+          { color: "#352E29", frac: 0.26 },
+          { color: "#272423", frac: 0.27 },
+          { color: "#191818" }
         ],
-        soilDeepShade: 0.75
+        soilFibre: "#9A8C74",          // The thin rootlets in the soil
+        rootAir: "#2A2A2A",            // What the farther roots sink into
+        soilDeepShade: 0.2
       },
       // Hero eye colors (pupils painted into the idle frames, menu text white)
       hero: {

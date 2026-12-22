@@ -14,6 +14,7 @@
 		"preview": "vite preview",
 		"zip": "npm run build && mkdir -p dist && zip -r dist/game.zip dist -x \"**/.DS_Store\"",
 		"compact": "node scripts/compact-assets.js",
+		"ready-kit": "node scripts/pack-ready-kit.js",
 		"postinstall": "node scripts/apply-kaplay-performance-patch.js"
 	},
 	"build": {

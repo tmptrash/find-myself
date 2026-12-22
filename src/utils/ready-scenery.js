@@ -1,0 +1,508 @@
+import { CFG } from '../cfg.js'
+import { READY_KIT } from '../ready-kit.js'
+import { parseHex } from './helper.js'
+import { createSeededRandom } from './seeded-random.js'
+import * as Plan from './ready-forest-plan.js'
+import * as Soil from './ready-soil.js'
+import { drawFiltered } from './canvas-filter.js'
+import { loadPictureImage } from '../sections/forest/utils/forest-picture.js'
+//
+// The ready screen's scenery, put together from painted pieces: the moon,
+// three rows of trees with mist between them, the two big trees at the
+// edges under their leaves, plants, boulders, moss and roots. Which piece
+// stands where is ready-forest-plan.js's; the pieces lie on one sheet
+// (READY_KIT, packed by scripts/pack-ready-kit.js). The soil between the
+// stones and the roots is painted by ready-soil.js.
+//
+// It fits any screen: what belongs to a side keeps its distance from that
+// edge, the rows between run on across the middle, and the crowns go on up.
+//
+const KIT_URL = './ready/compact/kit.webp'
+const SKY_URL = './ready/compact/sky.webp'
+//
+// The scenery stands on the screen's ground line (GROUND_SHARE of its height
+// from the top) as tall as the design's sky is there, but no wider than
+// leaves NARROW_SHARE of it to a screen's width: on one held upright it is
+// drawn smaller, and its sides moved apart past the edges (NARROW_OUT px at
+// the most), so the middle stays open for the title and the eye.
+//
+const GROUND_SHARE = 0.66
+const NARROW_SHARE = 0.5
+const NARROW_OUT = 130
+const SIDES_W = 1296
+//
+// The rows' own colours give way to the air between (cfg `ready.air`): by
+// `share`, the farther the more. The mist lies from `top` (design px) down
+// to the ground, thickest at MIST_PEAK of the way.
+//
+const FAR = { share: 0.86, alpha: 0.75 }
+const MID = { share: 0.5, alpha: 0.95 }
+const NEAR = { share: 0.12, alpha: 1 }
+const HEDGE = { share: 0.72, alpha: 0.85 }
+const BUSH = { share: 0.3, alpha: 1 }
+const MISTS = { far: { top: 300, alpha: 0.42 }, mid: { top: 380, alpha: 0.4 }, near: { top: 500, alpha: 0.3 } }
+const MIST_PEAK = 0.72
+//
+// The moon's glow: how far it reaches (its radii), how strong it is at the
+// moon's rim, and what is left of that on the way out.
+//
+const GLOW = { reach: 3.2, alpha: 0.34, stops: [[0, 1], [0.31, 1], [0.42, 0.55], [0.56, 0.25], [0.76, 0.07], [1, 0]] }
+//
+// The crown going up behind the low leaves is darker, by CROWN_SHADE.
+//
+const CROWN_SHADE = 0.6
+//
+// Stones behind the roots are pulled to the soil's colour, those before them
+// keep their own; each darkens what lies round it (px of the design).
+//
+const STONE_SHADE = 0.16
+const STONE_SHADOW = { blur: 7, down: 3 }
+//
+// The roots sink into the soil's colour (cfg `ready.rootAir`) and blur
+// (`blur`: px of the design) the farther they are, as the trees do in the air.
+//
+const FAR_ROOT = { share: 0.6, alpha: 0.75, blur: 1.7 }
+const MID_ROOT = { share: 0.34, alpha: 0.9, blur: 0.8 }
+//
+// The roots fade toward the words lying over them (CALM.share of the way in
+// the middle), in an ellipse CALM.spread times the words' own size, whole
+// again at its rim from CALM.core of the way out.
+//
+const CALM = { share: 0.72, core: 0.55, spread: 1.5 }
+//
+// The walked ground (the hero, the newt) is the moss's top, read once off
+// the strips as they lie here: in each column the highest pixel at least
+// WALK_ALPHA opaque between WALK_UP px over the ground line and WALK_DOWN px
+// under it (the ground line where there is none), evened out over WALK_EVEN
+// px either way and WALK_SINK px into the moss.
+//
+const WALK_UP = 60
+const WALK_DOWN = 40
+const WALK_ALPHA = 128
+const WALK_EVEN = 24
+const WALK_SINK = 5
+const RGBA = 4
+const ALPHA = 3
+const HALF = 0.5
+const CLEAR = 'rgba(0, 0, 0, 0)'
+//
+// The pictures, once loaded.
+//
+const art = { kit: null, sky: null }
+let width = CFG.visual.screen.width
+let height = CFG.visual.screen.height
+let scale = 1
+let out = 0
+
+export let GROUND_Y = Math.round(height * GROUND_SHARE)
+
+/**
+ * Loads the scenery's pictures. Call before painting.
+ * @returns {Promise<void>}
+ */
+export async function load() {
+  [art.kit, art.sky] = await Promise.all([loadPictureImage(KIT_URL), loadPictureImage(SKY_URL)])
+}
+
+/**
+ * Lets the scenery's pictures go (once painted: the bakes are kept instead).
+ */
+export function release() {
+  art.kit = null
+  art.sky = null
+}
+
+/**
+ * Works out the ground line and how big the scenery is drawn for a view.
+ * Call before anything reads GROUND_Y or paints.
+ * @param {number} w - The view's width (px)
+ * @param {number} h - Its height
+ */
+export function recomputeLayout(w, h) {
+  width = w
+  height = h
+  GROUND_Y = Math.round(h * GROUND_SHARE)
+  scale = Math.min(GROUND_Y / Plan.DESIGN.ground, w / (Plan.DESIGN.w * NARROW_SHARE))
+  out = Math.min(NARROW_OUT, Math.max(0, SIDES_W * scale - w) * HALF)
+}
+
+/**
+ * Paints the night sky, from the screen's top down to where the soil begins.
+ * @param {CanvasRenderingContext2D} ctx - Target (view px)
+ */
+export function paintSky(ctx) {
+  ctx.imageSmoothingQuality = 'high'
+  art.sky && ctx.drawImage(art.sky, 0, 0, width, soilTop())
+}
+
+/**
+ * Paints the scenery on a transparent canvas (view px), see-through where
+ * the sky is open.
+ * @param {CanvasRenderingContext2D} ctx - Target
+ * @param {function(CanvasRenderingContext2D): void} shadeSoil - Called once the soil is laid, before the roots: darkens it at the corners
+ * @param {Array<{x: number, y: number, w: number, h: number}>} texts - Where words lie over the soil (their middles and sizes, view px): the roots fade there (see CALM), and no stone lies there
+ */
+export function paint(ctx, shadeSoil, texts) {
+  const colors = CFG.visual.colors.ready
+  drawMoon(ctx)
+  drawPlane(ctx, drawFarTrees, colors.air, FAR)
+  drawMist(ctx, MISTS.far)
+  drawPlane(ctx, layer => drawSides(layer, Plan.MID_TREES), colors.air, MID)
+  drawPlane(ctx, layer => drawAlong(layer, Plan.FAR_BUSHES), colors.air, HEDGE)
+  drawMist(ctx, MISTS.mid)
+  drawPlane(ctx, layer => drawSides(layer, Plan.NEAR_TREES), colors.air, NEAR)
+  drawPlane(ctx, layer => drawSides(layer, Plan.BUSHES), colors.air, BUSH)
+  drawMist(ctx, MISTS.near)
+  drawSides(ctx, Plan.TRUNKS)
+  drawCrowns(ctx)
+  drawSides(ctx, Plan.PLANTS)
+  drawAlong(ctx, Plan.GRASS)
+  const stones = laidStones(texts)
+  drawSoil(ctx, shadeSoil, stones.filter(stone => !stone.front))
+  drawRoots(ctx, texts)
+  drawStones(ctx, stones.filter(stone => stone.front), shadeSoil)
+  drawMoss(ctx)
+}
+
+/**
+ * Paints what stands in front of who walks the ground: the boulders and the
+ * grass before them. The moss goes over their feet, there only, just as it
+ * lies in the picture behind: they sit in it.
+ * @param {CanvasRenderingContext2D} ctx - Target (view px, transparent)
+ */
+export function paintFront(ctx) {
+  drawSides(ctx, Plan.BOULDERS)
+  ctx.globalCompositeOperation = 'source-atop'
+  drawMoss(ctx)
+  ctx.globalCompositeOperation = 'source-over'
+}
+
+/**
+ * The ground a creature walks (see WALK_UP).
+ * @returns {Float32Array} Its Y in each column of the view
+ */
+export function walkedGround() {
+  const band = newLayer(width, WALK_UP + WALK_DOWN)
+  const ctx = band.getContext('2d', { willReadFrequently: true })
+  const top = GROUND_Y - WALK_UP
+  ctx.translate(0, -top)
+  drawMoss(ctx)
+  const { width: w, height: h } = band
+  const data = ctx.getImageData(0, 0, w, h).data
+  const tops = new Float32Array(w).fill(GROUND_Y)
+  for (let x = 0; x < w; x++) {
+    for (let y = 0; y < h; y++) {
+      if (data[(y * w + x) * RGBA + ALPHA] < WALK_ALPHA) continue
+      tops[x] = top + y
+      break
+    }
+  }
+  band.width = 0
+  band.height = 0
+  return evened(tops)
+}
+//
+// Each column's mean over WALK_EVEN px either way: no step at every leaf.
+//
+function evened(tops) {
+  return tops.map((_, x) => {
+    const near = tops.subarray(Math.max(0, x - WALK_EVEN), x + WALK_EVEN + 1)
+    return near.reduce((sum, y) => sum + y, 0) / near.length + WALK_SINK * scale
+  })
+}
+//
+// Where a height of the design lies on the screen.
+//
+function groundUp(y) {
+  return GROUND_Y + (y - Plan.DESIGN.ground) * scale
+}
+//
+// Where the soil begins on the screen (a whole px: no seam).
+//
+function soilTop() {
+  return Math.round(groundUp(Plan.DESIGN.soil))
+}
+//
+// Where a place across the design lies on the screen, on the side it keeps
+// to (each side keeps its distance from its own edge).
+//
+function across(side, x) {
+  return side === 'left' ? x * scale - out : width - (Plan.DESIGN.w - x) * scale + out
+}
+//
+// One piece, its middle at `x` and its foot at `y` of the screen, `w` wide.
+//
+function drawPiece(ctx, piece, x, y, w) {
+  const [sx, sy, sw, sh] = READY_KIT[piece.s]
+  const h = w * sh / sw
+  if (!art.kit || y < 0 || x + w < 0 || x - w > width) return
+  ctx.save()
+  ctx.imageSmoothingQuality = 'high'
+  ctx.translate(x, y - h * HALF)
+  ctx.rotate(piece.turn ?? 0)
+  ctx.scale(piece.flip ? -1 : 1, 1)
+  ctx.drawImage(art.kit, sx, sy, sw, sh, -w * HALF, -h * HALF, w, h)
+  ctx.restore()
+}
+function drawSide(ctx, side, pieces) {
+  pieces.forEach(piece => drawPiece(ctx, piece, across(side, piece.x), groundUp(piece.y), piece.w * scale))
+}
+function drawSides(ctx, plan) {
+  drawSide(ctx, 'left', plan.left)
+  drawSide(ctx, 'right', plan.right)
+}
+//
+// A row of pieces on a layer of its own, pulled to a colour by `share`, laid
+// down `alpha` opaque and, if asked, blurred.
+//
+function drawPlane(ctx, draw, color, look) {
+  const layer = layerLike(ctx)
+  draw(layer)
+  tint(layer, color, look.share)
+  ctx.globalAlpha = look.alpha
+  compose(ctx, layer, look.blur)
+  ctx.globalAlpha = 1
+}
+function tint(ctx, color, share) {
+  ctx.globalCompositeOperation = 'source-atop'
+  ctx.globalAlpha = share
+  ctx.fillStyle = color
+  ctx.fillRect(0, 0, width, height)
+  ctx.globalAlpha = 1
+  ctx.globalCompositeOperation = 'source-over'
+}
+//
+// The moon and its glow, behind every branch.
+//
+function drawMoon(ctx) {
+  const { x, y, w } = Plan.MOON
+  const r = w * HALF * scale
+  const cx = across('right', x)
+  const cy = groundUp(y) - r
+  const [red, green, blue] = parseHex(CFG.visual.colors.ready.moonGlow)
+  const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, r * GLOW.reach)
+  GLOW.stops.forEach(([at, left]) => glow.addColorStop(at, `rgba(${red}, ${green}, ${blue}, ${GLOW.alpha * left})`))
+  ctx.fillStyle = glow
+  ctx.fillRect(cx - r * GLOW.reach, cy - r * GLOW.reach, r * GLOW.reach * 2, r * GLOW.reach * 2)
+  drawPiece(ctx, Plan.MOON, cx, cy + r, r * 2)
+}
+//
+// Mist from a height of the design down to the soil.
+//
+function drawMist(ctx, mist) {
+  const [r, g, b] = parseHex(CFG.visual.colors.ready.mist)
+  const top = groundUp(mist.top)
+  const fade = ctx.createLinearGradient(0, top, 0, soilTop())
+  fade.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0)`)
+  fade.addColorStop(MIST_PEAK, `rgba(${r}, ${g}, ${b}, ${mist.alpha})`)
+  fade.addColorStop(1, `rgba(${r}, ${g}, ${b}, ${mist.alpha})`)
+  ctx.fillStyle = fade
+  ctx.fillRect(0, top, width, soilTop() - top)
+}
+//
+// The farthest row: each side's trees, and on a wide screen more of them
+// between the two (Plan.GAP).
+//
+function drawFarTrees(ctx) {
+  drawSides(ctx, Plan.FAR_TREES)
+  const { pieces, from, step, clear, y, w } = Plan.GAP
+  const last = width * HALF / scale - clear
+  for (let x = from, i = 0; x < last; x += step, i++) {
+    const s = pieces[i % pieces.length]
+    drawPiece(ctx, { s }, x * scale, groundUp(y), w * scale)
+    drawPiece(ctx, { s, flip: true }, width - x * scale, groundUp(y), w * scale)
+  }
+}
+//
+// Pieces in turn along the whole ground, unevenly apart and big.
+//
+function drawAlong(ctx, row) {
+  const rng = createSeededRandom(row.seed)
+  for (let x = 0, i = 0; x < width; x += (row.step + rng() * row.range) * scale, i++) {
+    const piece = { s: row.pieces[i % row.pieces.length], flip: rng() < HALF }
+    drawPiece(ctx, piece, x, groundUp(row.y), (row.w + rng() * (row.wRange ?? 0)) * scale)
+  }
+}
+//
+// The leaves over the big trees: the low clusters as planned, and over them
+// the crown going up, the lower rows first, each lying over the last.
+//
+function drawCrowns(ctx) {
+  ['left', 'right'].forEach((side, i) => {
+    const back = layerLike(ctx)
+    drawCrownUp(back, side, createSeededRandom(Plan.CROWN.seed + i))
+    tint(back, CFG.visual.colors.ready.leafShade, CROWN_SHADE)
+    compose(ctx, back)
+    drawSide(ctx, side, Plan.LEAVES[side])
+  })
+}
+function drawCrownUp(ctx, side, rng) {
+  const { pieces, from, top, reach, edge, stepX, stepY, w, jitter, turn } = Plan.CROWN
+  for (let y = from; y > top; y -= stepY) {
+    const wide = reach * (1 - rng() * edge) * Math.sqrt(1 - Math.min(1, (y - from) / (top - from)) ** 2)
+    for (let x = 0; x < wide; x += stepX) {
+      const at = x + (rng() - HALF) * jitter
+      const piece = { s: pieces[Math.floor(rng() * pieces.length)], flip: rng() < HALF, turn: (rng() - HALF) * turn }
+      drawPiece(ctx, piece, across(side, side === 'left' ? at : Plan.DESIGN.w - at), groundUp(y + (rng() - HALF) * jitter), w * scale)
+    }
+  }
+}
+//
+// The soil with the stones behind the roots.
+//
+function drawSoil(ctx, shadeSoil, stones) {
+  const { soilLayers: strata, soilFibre: fibre } = CFG.visual.colors.ready
+  const top = soilTop()
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(0, top, width, height - top)
+  ctx.clip()
+  Soil.paint(ctx, { top, width, height: height - top, scale, strata, fibre })
+  sinkDeep(ctx, shadeSoil)
+  ctx.restore()
+  drawStones(ctx, stones, layer => sinkStones(layer, shadeSoil))
+}
+//
+// The stones behind the roots pulled to the soil's colour, then sunk with it.
+//
+function sinkStones(layer, shadeSoil) {
+  layer.globalAlpha = STONE_SHADE
+  layer.fillStyle = CFG.visual.colors.ready.soil
+  layer.fillRect(0, 0, width, height)
+  layer.globalAlpha = 1
+  sinkDeep(layer, shadeSoil)
+}
+//
+// What lies in the soil sunk toward the deep's colour (cfg `ready.soil`),
+// the deeper the more: none at its top, `soilDeepShade` of the way at the
+// screen's bottom; then the corners darkened.
+//
+function sinkDeep(ctx, shadeSoil) {
+  const { soil, soilDeepShade } = CFG.visual.colors.ready
+  const top = soilTop()
+  const [r, g, b] = parseHex(soil)
+  const fade = ctx.createLinearGradient(0, top, 0, height)
+  fade.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0)`)
+  fade.addColorStop(1, `rgba(${r}, ${g}, ${b}, ${soilDeepShade})`)
+  ctx.fillStyle = fade
+  ctx.fillRect(0, top, width, height - top)
+  shadeSoil(ctx)
+}
+//
+// Where the soil's stones lie (see Plan.STONES), in the design's px.
+//
+function laidStones(texts) {
+  const { pieces, from, stepX, stepY, bare, front, w, wRange, turn, seed } = Plan.STONES
+  const rng = createSeededRandom(seed)
+  const stones = []
+  for (let y = from; groundUp(y) < height + stepY * scale; y += stepY) {
+    for (let x = 0; x * scale < width; x += stepX) {
+      const kept = rng() >= bare
+      const stone = {
+        s: pieces[Math.floor(rng() * pieces.length)],
+        flip: rng() < HALF,
+        turn: (rng() - HALF) * turn * 2,
+        x: x + rng() * stepX,
+        y: y + rng() * stepY,
+        w: w + rng() ** 2 * wRange,
+        front: rng() < front
+      }
+      kept && !isUnderWords(stone, texts) && stones.push(stone)
+    }
+  }
+  return stones
+}
+//
+// A stone is taken as wide as high here: turned, it still keeps clear.
+//
+function isUnderWords(stone, texts) {
+  const reach = (stone.w * HALF + Plan.STONES.clear) * scale
+  const x = stone.x * scale
+  const y = groundUp(stone.y - stone.w * HALF * HALF)
+  return texts.some(text => Math.abs(x - text.x) < text.w * HALF + reach && Math.abs(y - text.y) < text.h * HALF + reach)
+}
+//
+// Stones on a layer of their own, darkened there by `shade`, laid down with
+// their shadow.
+//
+function drawStones(ctx, stones, shade) {
+  const layer = layerLike(ctx)
+  stones.forEach(stone => drawPiece(layer, stone, stone.x * scale, groundUp(stone.y), stone.w * scale))
+  layer.globalCompositeOperation = 'source-atop'
+  shade(layer)
+  layer.globalCompositeOperation = 'source-over'
+  const fine = finenessOf(ctx)
+  ctx.save()
+  ctx.shadowColor = CFG.visual.colors.ready.soil
+  ctx.shadowBlur = STONE_SHADOW.blur * fine
+  ctx.shadowOffsetY = STONE_SHADOW.down * fine
+  compose(ctx, layer)
+  ctx.restore()
+}
+//
+// The roots, the farthest first, faded under the words.
+//
+function drawRoots(ctx, texts) {
+  const { rootAir } = CFG.visual.colors.ready
+  const layer = layerLike(ctx)
+  drawPlane(layer, far => drawSides(far, Plan.FAR_ROOTS), rootAir, FAR_ROOT)
+  drawPlane(layer, mid => drawSides(mid, Plan.MID_ROOTS), rootAir, MID_ROOT)
+  drawSides(layer, Plan.ROOTS)
+  layer.globalCompositeOperation = 'destination-out'
+  texts.forEach(text => fadeUnder(layer, text))
+  compose(ctx, layer)
+}
+function fadeUnder(ctx, text) {
+  const fade = ctx.createRadialGradient(0, 0, 0, 0, 0, 1)
+  fade.addColorStop(0, `rgba(0, 0, 0, ${CALM.share})`)
+  fade.addColorStop(CALM.core, `rgba(0, 0, 0, ${CALM.share})`)
+  fade.addColorStop(1, CLEAR)
+  ctx.save()
+  ctx.translate(text.x, text.y)
+  ctx.scale(text.w * HALF * CALM.spread, text.h * HALF * CALM.spread)
+  ctx.fillStyle = fade
+  ctx.fillRect(-1, -1, 2, 2)
+  ctx.restore()
+}
+//
+// The moss from edge to edge: its strips in turn, their thin ends lapped.
+//
+function drawMoss(ctx) {
+  const { pieces, y, w, lap } = Plan.MOSS
+  for (let x = -lap, i = 0; x * scale < width; x += w - lap, i++) {
+    drawPiece(ctx, { s: pieces[i % pieces.length] }, (x + w * HALF) * scale, groundUp(y), w * scale)
+  }
+}
+function newLayer(w, h) {
+  const layer = document.createElement('canvas')
+  layer.width = w
+  layer.height = h
+  return layer
+}
+//
+// An empty layer just as fine as the target, drawn on in the same px.
+//
+function layerLike(ctx) {
+  const layer = newLayer(ctx.canvas.width, ctx.canvas.height).getContext('2d')
+  layer.setTransform(ctx.getTransform())
+  return layer
+}
+//
+// The canvas's px in one px of the design.
+//
+function finenessOf(ctx) {
+  return ctx.getTransform().a * scale
+}
+//
+// Lays such a layer onto its target, blurred by so many px of the design,
+// then lets it go.
+//
+function compose(ctx, layer, blur = 0) {
+  const soft = blur * finenessOf(ctx)
+  ctx.save()
+  ctx.resetTransform()
+  soft ? drawFiltered(ctx, { blur: soft }, layer.canvas, 0, 0) : ctx.drawImage(layer.canvas, 0, 0)
+  ctx.restore()
+  layer.canvas.width = 0
+  layer.canvas.height = 0
+}

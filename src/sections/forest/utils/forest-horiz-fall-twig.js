@@ -1,8 +1,9 @@
 import { CFG } from '../../../cfg.js'
 import { predatorBackCatchPoint } from '../components/predator.js'
 import * as EyeFlower from '../components/eye-flower.js'
+import * as Fright from '../components/predator-fright.js'
 import { beginIslandShoreRetreat } from '../components/predator-move.js'
-import { samplePredatorSpineHitPoints, rideTurnWaveAt } from '../components/predator-body.js'
+import { samplePredatorSpineHitPoints } from '../components/predator-body.js'
 
 //
 // The broken branch hung under the shore tree's horizontal branch (its
@@ -34,26 +35,27 @@ const TWIG_SHAKE_STIFFNESS = 400
 const TWIG_SHAKE_DAMPING = 6
 const TWIG_SHAKE_REST = 0.002
 //
-// The near end of a mounted stick is pinned this far behind the head centre;
-// the stick never follows the lagging body segments, so its length on the back
-// stays the same however far the centipede stretches.
+// A stick on the back lies on the part of the body from TWIG_BEHIND_HEAD px
+// behind the head on, as long as itself, measured along the body laid
+// straight (its sections' lengths: seg.link): however far the centipede
+// stretches, it keeps its length and its place.
 //
 const TWIG_BEHIND_HEAD = 18
 //
 // A stick the back has caught stays where it fell and the way it lay (a
-// falling stick runs to +X from its cut end: TWIG_FALL_FACE): it slides
-// along the back to its seat behind the head — TWIG_SEAT_SLIDE_RATE of the
-// way left a second, never slower than TWIG_SEAT_SLIDE_MIN px/s — and
-// swings round to the tail side no faster than TWIG_TURN_RATE. Set
+// falling stick runs to +X from its cut end: TWIG_FALL_FACE), and each of
+// its ends slides to its place on the back — TWIG_SEAT_SLIDE_RATE of the
+// way left a second, never slower than TWIG_SEAT_SLIDE_MIN px/s. Set
 // straight on its seat, its middle leapt up to 85 px in the frame it was
 // caught.
 //
 const TWIG_FALL_FACE = 1
-const TWIG_SEAT_SLIDE_RATE = 4
+const TWIG_SEAT_SLIDE_RATE = 6
 const TWIG_SEAT_SLIDE_MIN = 60
 //
-// The stick's centre line sits this far above the highest shell top under it,
-// so it lies on the back instead of sinking into the segments.
+// The stick's centre line sits this far above the back under it — midway
+// between the highest and the lowest shell there: by the highest alone it
+// hung over the back whenever the centipede raised its head.
 //
 const TWIG_BACK_REST = TWIG_MAIN_W * 0.5 + 0.5
 //
@@ -61,33 +63,33 @@ const TWIG_BACK_REST = TWIG_MAIN_W * 0.5 + 0.5
 //
 const TWIG_TOP_ABOVE_AXIS = TWIG_MAIN_W * 0.5
 //
-// A turn swings the stick round a vertical line through its pinned end
-// instead of tilting it, together with the back it lies on: its face is how
-// far to a side the body under its far end lies from the head, a share of
-// that stretch laid straight (TWIG_FACE_GAIN over it, so a body only a
-// little bent still carries it full side on), followed no faster than
-// TWIG_TURN_RATE a second. It swings the way the body does — the part by
-// the head comes round in front of the part still behind it
-// (predator-draw.js's runs) —: its thick end by the head turns to the
-// viewer, its leaves away from them. Its side foreshortens with the face;
-// turned off its side (|face| under TWIG_SIDE_ON) it is drawn as a round
-// log: its picture cut into TWIG_SLICE_PX wide upright slices, the far
-// end's first, each set where the turn takes that point of the stick and
-// widened to the stick's thickness as seen from there, so in every
-// in-between pose it keeps its body. A turn with the hero on it is a quick
-// wave down the centipede's body (predator-body.js) over TWIG_RIDE_TURN_DURATION s (at the island,
-// letting him off, TWIG_ISLAND_DISBARK_TURN_DURATION); the stick turns
-// over with the segments under its middle, so it stays on the back — and
-// the rider's place on it turns over with it (his offset from its middle
-// mirrored through none), so he keeps his place on the centipede instead of
-// ending up at the stick's other end.
+// In a turn each end of the stick goes with the very point of the body under
+// it: the end by the head comes over first, the far one after it, as the turn
+// runs down the body. How far they lie apart is how far the stick shows its
+// side (its face: 1 full side on, 0 end on); the points are laid out by
+// TWIG_REACH_GAIN over what the body gives, so one only a little bent still
+// carries the stick straight. The stick lies as high as that same stretch of
+// the body: on the drawn body while it is turned off its
+// side (all the way from TWIG_DRAWN_FACE down), on the even one, without the
+// beat of the steps, while it lies straight. Its thick end by the head turns
+// to the viewer, its leaves away from them; turned off its side (|face|
+// under TWIG_SIDE_ON) it is drawn as a round log: its picture cut into
+// TWIG_SLICE_PX wide upright slices, the far end's first, each set where the
+// turn takes that point of the stick and widened to the stick's thickness as
+// seen from there, so in every in-between pose it keeps its body. A turn with
+// the hero on it is a quick wave down the centipede's body (predator-body.js)
+// over TWIG_RIDE_TURN_DURATION s (at the island, letting him off,
+// TWIG_ISLAND_DISBARK_TURN_DURATION); the rider's place on the stick turns
+// over with it (his offset from its middle mirrored through none), so he
+// keeps his place on the centipede instead of ending up at the stick's other
+// end.
 //
-const TWIG_TURN_RATE = 9
-const TWIG_FACE_GAIN = 1.12
+const TWIG_REACH_GAIN = 1.12
+const TWIG_DRAWN_FACE = 0.7
 const TWIG_SIDE_ON = 0.97
 const TWIG_SLICE_PX = 2
 const FACE_EPS = 0.01
-const TWIG_RIDE_TURN_DURATION = 0.5
+const TWIG_RIDE_TURN_DURATION = 0.62
 const TWIG_ISLAND_DISBARK_TURN_DURATION = 0.8
 const HALF = 0.5
 const TWIG_RIDE_EDGE_SLACK = 12
@@ -402,7 +404,8 @@ export function restoreTwigOnPredator(inst, predator) {
   twig.alpha = 1
   twig.rot = 0
   twig.face = -(predator.dir || 1)
-  twig.seatSlide = 0
+  twig.nearLeft = 0
+  twig.farLeft = 0
   predator.segments?.length && placeTwigOnBack(twig, predator, 0)
 }
 
@@ -542,12 +545,26 @@ function heroLeftRideStick(inst, char, mounted, hero) {
   const limit = TWIG_RIDE_PLAT_HALF_W - TWIG_RIDE_EDGE_INSET
   if (Math.abs(offset) < limit - 0.5 || Math.sign(shift) !== Math.sign(offset)) return false
   //
+  // Frightened by a burst or running from it, the centipede jerks the stick
+  // along under him: a key held then took him off its end at once, as if he
+  // was thrown. He holds on at the edge (and can still jump).
+  //
+  if (isPredatorScared(inst.predator)) return false
+  //
   // Afloat, the end of the stick is open water: he only steps off onto the
   // island top, otherwise he stays at the edge (and can still jump).
   //
   if (!inst.predator?.swimming) return true
   const island = inst.predator.levelInst?.eyeFlower
   return EyeFlower.isOnIsland(island, char.pos.x + Math.sign(shift) * HERO_HALF_W, twigSurfaceY(mounted))
+}
+
+//
+// Frightened by a burst or running from it on land (in the water the stick's
+// end has a rule of its own).
+//
+function isPredatorScared(pred) {
+  return pred?.state === Fright.STATE || (pred?.state === 'flee' && !pred.swimming)
 }
 
 //
@@ -653,7 +670,7 @@ function schedulePredatorMountedTurn(inst, disembark) {
   inst.rideTurnElapsed = 0
   inst.rideTurnDisembark = Boolean(disembark)
   inst.rideTurnDurationSec = disembark ? TWIG_ISLAND_DISBARK_TURN_DURATION : null
-  pred.rideTurnFromSegs = pred.segments?.map(seg => ({ x: seg.x, y: seg.y })) ?? null
+  pred.rideTurnFromSegs = pred.segments?.map(seg => ({ x: seg.x, y: seg.y, link: seg.link })) ?? null
   pred.rideTurnPoseDir = next
   pred.rideTurnBlend = 0
   pred.vx = 0
@@ -692,7 +709,7 @@ function startFleeRideTurn(inst, pred, mounted) {
   inst.rideTurnTargetDir = pred.dir
   inst.rideTurnPending = true
   inst.rideTurnElapsed = 0
-  pred.rideTurnFromSegs = pred.segments?.map(seg => ({ x: seg.x, y: seg.y })) ?? null
+  pred.rideTurnFromSegs = pred.segments?.map(seg => ({ x: seg.x, y: seg.y, link: seg.link })) ?? null
   pred.rideTurnPoseDir = pred.dir
   pred.rideTurnBlend = 0
   pred.dir = inst.rideDir
@@ -878,7 +895,8 @@ function makeTwigState(x, y, index, hangRot) {
     seed: 0.22 + index * 0.41,
     groundTimer: 0,
     fadeT: 0,
-    seatSlide: 0
+    nearLeft: 0,
+    farLeft: 0
   }
 }
 
@@ -918,7 +936,7 @@ function stepTwig(twig, dt, floorY, predator, inst) {
         predator.holdFacing = false
       }
     }
-    placeTwigOnBack(twig, predator, dt, riding, inst.rideDir, inst)
+    placeTwigOnBack(twig, predator, dt, riding, inst)
     inst.rideTurnPending && rideTurnProgress(inst) >= 1 &&
       completeRideTurn(inst, predator)
     return
@@ -969,7 +987,9 @@ function tryMountTwig(twig, predator) {
   twig.alpha = 1
   twig.rot = 0
   twig.face = TWIG_FALL_FACE
-  twig.seatSlide = twig.x - twigSeatX(twig, predator.segments[0])
+  const under = bodyUnderStick(predator.segments)
+  twig.nearLeft = twig.x - under.nearX
+  twig.farLeft = twig.x + TWIG_FALL_FACE * TWIG_MAIN_LEN - under.farX
   placeTwigOnBack(twig, predator, 0)
   return true
 }
@@ -1001,89 +1021,85 @@ function drawTurningStick(k, look, twig, opacity) {
   }
 }
 //
-// face: +1 = stick runs to +X from its pinned end, -1 = to -X. It swings
-// toward the tail side at TWIG_TURN_RATE, so a turn squeezes the
-// horizontal stick short and widens it again on the other side.
+// face: +1 = stick runs to +X from its end by the head, -1 = to -X (see
+// TWIG_REACH_GAIN).
 //
-function placeTwigOnBack(twig, predator, dt, riderLocked, rideDir, twigInst) {
+function placeTwigOnBack(twig, predator, dt, riderLocked, twigInst) {
   const head = predator?.segments?.[0]
   if (!head) return
-  const turning = Boolean(
-    twigInst?.rideTurnPending && (riderLocked || twigInst.rideTurnDisembark)
-  )
-  let tailDir = -(predator.dir || 1)
-  if (riderLocked && !turning && rideDir != null) tailDir = -rideDir
-  if (turning) {
-    const from = twigInst.rideTurnFromFace ?? twig.face ?? tailDir
-    const to = -(twigInst.rideTurnTargetDir || 1)
-    const under = head.radius + TWIG_BEHIND_HEAD + TWIG_MAIN_LEN * HALF
-    twig.face = from + (to - from) * rideTurnWaveAt(predator, rideTurnProgress(twigInst), under)
-    tailDir = to
-    riderLocked && Math.abs(from) > FACE_EPS && (twigInst.rideOffset = clampRideOffset((twigInst.rideTurnFromOffset ?? 0) * twig.face / from))
-  } else if (riderLocked && rideDir != null) {
-    twig.face = tailDir
-  } else {
-    twig.face == null && (twig.face = tailDir)
-    twig.face += Math.max(-TWIG_TURN_RATE * dt, Math.min(TWIG_TURN_RATE * dt, bodyFace(predator) - twig.face))
-  }
+  twig.nearLeft = slideToSeat(twig.nearLeft, dt)
+  twig.farLeft = slideToSeat(twig.farLeft, dt)
+  const under = bodyUnderStick(predator.segments)
+  const nearX = under.nearX + twig.nearLeft
+  twig.face = Math.max(-1, Math.min(1, (under.farX + twig.farLeft - nearX) / TWIG_MAIN_LEN))
   twig.rot = 0
-  twig.seatSlide = slideToSeat(twig.seatSlide, dt)
-  twig.x = twigSeatX(twig, head) + twig.seatSlide
-  twig.y = backTopUnderTwig(predator, twig.x, twig.x + twig.face * TWIG_MAIN_LEN) - TWIG_BACK_REST
+  twig.x = nearX
+  twig.y = backTopUnderTwig(predator, under.top, twig.face) - TWIG_BACK_REST
+  const from = twigInst?.rideTurnFromFace ?? 0
+  riderLocked && twigInst.rideTurnPending && Math.abs(from) > FACE_EPS &&
+    (twigInst.rideOffset = clampRideOffset((twigInst.rideTurnFromOffset ?? 0) * twig.face / from))
 }
 //
-// Which way the body under the stick lies from the head (-1 … 1, see
-// TWIG_FACE_GAIN): from the head to the segment under the stick's far end.
+// The stretch of the body the stick lies on (points from the head back):
+// where its two ends are and how high its shells are, midway between the
+// highest and the lowest. All of it is read
+// between the points, so nothing leaps as the body bends or stretches.
 //
-function bodyFace({ segments }) {
-  const head = segments[0]
-  const span = head.radius + TWIG_BEHIND_HEAD + TWIG_MAIN_LEN
-  let straight = 0
-  let i = 0
-  while (i < segments.length - 1 && straight < span) {
-    i++
-    straight += Math.hypot(segments[i].x - segments[i - 1].x, segments[i].y - segments[i - 1].y)
+function bodyUnderStick(points) {
+  const head = points[0]
+  const nearAt = head.radius + TWIG_BEHIND_HEAD
+  const farAt = nearAt + TWIG_MAIN_LEN
+  const under = { nearX: head.x, farX: head.x, top: 0 }
+  let highest = Infinity
+  let lowest = -Infinity
+  let gone = 0
+  for (let i = 1; i < points.length && gone < farAt; i++) {
+    const a = points[i - 1]
+    const b = points[i]
+    const next = gone + b.link
+    if (gone < nearAt && next >= nearAt) {
+      const share = (nearAt - gone) / b.link
+      under.nearX = reachedX(head, a, b, share, nearAt)
+      highest = lowest = topBetween(a, b, share)
+    }
+    if (next >= farAt) {
+      const share = (farAt - gone) / b.link
+      under.farX = reachedX(head, a, b, share, farAt)
+      const top = topBetween(a, b, share)
+      highest = Math.min(highest, top)
+      lowest = Math.max(lowest, top)
+    } else if (next > nearAt) {
+      highest = Math.min(highest, b.y - b.radius)
+      lowest = Math.max(lowest, b.y - b.radius)
+    }
+    gone = next
   }
-  return Math.max(-1, Math.min(1, (segments[i].x - head.x) / straight * TWIG_FACE_GAIN))
+  under.top = (highest + lowest) * HALF
+  return under
+}
+function reachedX(head, a, b, share, reach) {
+  const off = (a.x + (b.x - a.x) * share - head.x) * TWIG_REACH_GAIN
+  return head.x + Math.max(-reach, Math.min(reach, off))
+}
+function topBetween(a, b, share) {
+  const top = a.y - a.radius
+  return top + (b.y - b.radius - top) * share
 }
 //
-// Where the stick's pinned end sits: behind the head, on the side it faces.
-//
-function twigSeatX(twig, head) {
-  return head.x + twig.face * (head.radius + TWIG_BEHIND_HEAD)
-}
-//
-// What is left of a caught stick's way to its seat (px, signed) a frame on.
+// What is left of a caught stick's end's way to its place (px, signed) a frame on.
 //
 function slideToSeat(left, dt) {
   const step = Math.max(TWIG_SEAT_SLIDE_MIN, Math.abs(left) * TWIG_SEAT_SLIDE_RATE) * dt
   return Math.abs(left) <= step ? 0 : left - Math.sign(left) * step
 }
-
 //
-// Highest shell top along the stick span on the ideal spine. The drawn
-// segments lag and pop in and out of the span, which made the rider
-// platform jitter and shove the hero sideways.
+// How high the back carries the stick: the drawn body's in a turn, the
+// even one's while it lies straight (see TWIG_DRAWN_FACE).
 //
-function backTopUnderTwig(predator, xa, xb) {
-  const lo = Math.min(xa, xb)
-  const hi = Math.max(xa, xb)
-  //
-  // During a shared turn the drawn spine is the blend, not the ideal heading,
-  // so the stick rests on the shell the player actually sees.
-  //
-  const pts = predator.rideTurnBlend != null
-    ? predator.segments
-    : samplePredatorSpineHitPoints(predator)
-  let top = Infinity
-  for (const pt of pts) {
-    pt.x >= lo && pt.x <= hi && (top = Math.min(top, pt.y - pt.radius))
-  }
-  if (top === Infinity) {
-    const seg = predator.segments[1] ?? predator.segments[0]
-    top = seg.y - seg.radius
-  }
-  return top
+function backTopUnderTwig(predator, drawnTop, face) {
+  const drawn = Math.min(1, (1 - Math.abs(face)) / (1 - TWIG_DRAWN_FACE))
+  const even = bodyUnderStick(samplePredatorSpineHitPoints(predator)).top
+  return even + (drawnTop - even) * drawn
 }
 
 function twigSurfaceY(twig) {

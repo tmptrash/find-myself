@@ -8,14 +8,14 @@ import * as Sway from '../utils/cave-soft-sway.js'
 import * as StalkRoots from './cave-stalk-roots.js'
 //
 // The root the depths' red stalk-eye puts up out of the ground over the
-// red pool (Layout.POOL_ROOT): out of the buried branch of its roots that
+// red pool (Layout.POOL_ROOT): out of its own buried root that
 // runs under the pool's bed (cave-stalk-roots.js), up through the soil of
-// the right bank and on in the air, arching back over the water — thick at
-// the ground, knotted, tapering to the tip the red drops gather on (`tip`:
+// the right bank and on in the air, arching back over the water — no thicker
+// than the root it comes out of, knotted, tapering to the tip the red drops gather on (`tip`:
 // cave-drip.js). Rootlets hang from the arch (HANGING), a few short ones
 // spread into the soil where it breaks out (ANCHOR). Painted in the eye's
 // own inks (CAVE_CFG.redEye) as its other roots are (RootNet.THICK), a
-// short stretch of the branch round the fork painted with it, so both lie
+// short stretch of that root round the fork painted with it, so both lie
 // inside one outline. Only a picture: nothing of it is solid — the hero
 // walks and jumps in front of it, and it gives way to him as the dry flowers
 // do (cave-soft-sway.js): what stands in the air leans from where it comes
@@ -41,20 +41,20 @@ const UNDER = 140
 const GIVE = 0.4
 const SEED = 9573
 //
-// Its widths: FORK_W where it leaves the buried branch, GROUND_W where it
-// comes out of the ground (the thickest), TIP_W at its tip. KNOTS knuckles
+// Its widths: FORK_W where it leaves the buried root (that one's own there
+// at the most), GROUND_W where it comes out of the ground, TIP_W at its tip. KNOTS knuckles
 // swell it in the air, each KNOT_W more of its width over KNOT_PX of it.
 //
 const FORK_W = 6
-const GROUND_W = 11
-const TIP_W = 3
+const GROUND_W = 5.5
+const TIP_W = 2.4
 const KNOTS = 5
-const KNOT_W = 0.45
+const KNOT_W = 0.18
 const KNOT_PX = 8
 //
-// The branch's points this many either side of the fork painted with it.
+// The buried root's points this many either side of the fork painted with it.
 //
-const BRANCH_AROUND = 4
+const BURIED_AROUND = 4
 //
 // The rootlets hanging from the arch, drooping toward the water, and the
 // ones it grips the soil with (RootNet.THICK's, shorter).
@@ -71,7 +71,7 @@ const bakedFor = new WeakMap()
  * The hanging root (baked on this k if it is not yet).
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
- * @param {Object} cfg.root - The depths' stalk-eye's roots inst (StalkRoots.create): its buried branch is what the root comes up out of
+ * @param {Object} cfg.root - The depths' stalk-eye's roots inst (StalkRoots.create): its buried root is what this one comes up out of
  * @param {number} cfg.z - Draw layer (just over the soil)
  * @param {() => {left: number, top: number, right: number, bottom: number}} cfg.getView - Visible world rect
  * @param {() => boolean} [cfg.isShown] - Whether its stalk-eye is shown (the layers panel)
@@ -79,7 +79,7 @@ const bakedFor = new WeakMap()
  */
 export function create(cfg) {
   const { k } = cfg
-  const bake = bakedFor.get(k) ?? bakeRoot(k, StalkRoots.branchOf(cfg.root))
+  const bake = bakedFor.get(k) ?? bakeRoot(k, StalkRoots.mainOf(cfg.root))
   const inst = {
     k,
     bake,
@@ -153,26 +153,26 @@ function partsOf(k, bake, quad) {
   }
 }
 //
-// The root's lines and rootlets: from the branch's point under the pool's
+// The root's lines and rootlets: from the buried root's point under the pool's
 // right bank up to the ground, on through the air to its tip, and the
-// stretch of the branch round the fork.
+// stretch of the buried root round the fork.
 //
-function layRoot(branch) {
+function layRoot(buried) {
   const rng = createSeededRandom(SEED)
   const spot = Layout.POOL_ROOT
   const floor = Layout.PLATFORMS.find(p => p.id === Layout.GLOW_POOL.on)
   const ground = Platform.surfaceAt(floor, spot.x)
-  const at = nearestIndex(branch, spot.fork)
-  const fork = branch[at]
+  const at = nearestIndex(buried, spot.fork)
+  const fork = buried[at]
   const under = RootNet.growLine(rng, [[fork.x, fork.y], ...spot.under.map(([dx, down]) => [spot.x + dx, ground + down]), [spot.x, ground]], anywhere)
-  RootNet.widen(under, FORK_W, GROUND_W)
+  RootNet.widen(under, Math.min(FORK_W, fork.w), GROUND_W)
   const air = RootNet.growLine(rng, [[spot.x, ground], ...spot.arch.map(([dx, up]) => [spot.x + dx, ground - up])], anywhere)
   RootNet.widen(air, GROUND_W, TIP_W)
   knot(rng, air)
   const length = air[air.length - 1].s
   const hanging = RootNet.sproutAll(rng, [air.filter(p => p.s < length - TIP_CLEAR)], HANGING.every[0], anywhere, HANGING)
   const anchor = RootNet.sproutAll(rng, [under], 0, (x, y) => y > Platform.surfaceAt(floor, x), ANCHOR)
-  const lines = [branch.slice(Math.max(0, at - BRANCH_AROUND), at + BRANCH_AROUND + 1), under, air]
+  const lines = [buried.slice(Math.max(0, at - BURIED_AROUND), at + BURIED_AROUND + 1), under, air]
   return { lines, rootlets: [...hanging, ...anchor], air, foot: { x: spot.x, y: Math.round(ground) } }
 }
 //
@@ -203,8 +203,8 @@ function nearestIndex(pts, x) {
 // The bake on this k: the living copy and the dry one side by side,
 // grained, loaded.
 //
-function bakeRoot(k, branch) {
-  const root = layRoot(branch)
+function bakeRoot(k, buried) {
+  const root = layRoot(buried)
   const box = RootNet.boxOf([...root.lines, ...root.rootlets], PAD)
   const w = box.x2 - box.x1
   const h = box.y2 - box.y1

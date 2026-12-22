@@ -24,14 +24,12 @@ import * as Surface from '../utils/cave-surface.js'
 // passage and the stakes' hall, deep under their floors, into the slab's
 // mass at the world's right end and up it to TRUNK_X), and that on into
 // the trunk — down on out of the world's bottom there as one thick root.
-// The depths' stalk-eye's own root goes down the pit's pocket under it
-// (create `via`) into the depths' line, which runs on under the whole of
-// the painted pit (its knots there no farther apart than a line roams,
-// RootNet's ROAM_STEP: it never wanders up into the pit) — the root the woodlice gnaw there (painted, bitten and
-// dried by cave-pit-roots.js: paintOwn) — and a root of its own branches
-// off it to lie under the red pool's bed (create `branchTo`: BRANCH). Its roots
-// are red as it is (create `inks`: CAVE_CFG.redEye), going over into the
-// root system's brown where its root runs into the depths' line (TINT). The corridor's own line (`corridor`: under its floor) runs into the line under the chamber (`passage`: from
+// The depths' stalk-eye's own root joins no line (create `way`: WAY): it
+// goes down across the pit's way — the woodlice there gnaw it (painted,
+// bitten and dried by cave-pit-roots.js: paintOwn) — and straight on to lie
+// under the red pool's bed, red as the eye is (create `inks`:
+// CAVE_CFG.redEye).
+// The corridor's own line (`corridor`: under its floor) runs into the line under the chamber (`passage`: from
 // JOIN_X on in the slab between the chamber's floor and the depths'
 // ceiling, down the same mass to the trunk). Each stalk-eye's own root sweeps round into the trunk's
 // line under it (lineFor: the corridor's left of JOIN_X, the chamber's
@@ -65,26 +63,19 @@ import * as Surface from '../utils/cave-surface.js'
 //
 const JOIN_X = 2760
 //
-// A root's branch of its own (create `branchTo`: the points it grows
-// through, to its end): off its root BRANCH.below px under the last point
-// that grows through (`via`; else its foot), BRANCH.w px thick where it
-// leaves the root down to BRANCH.tip BRANCH.tail px short of its end, on
-// down to a hair (BRANCH.end px) at its end, splitting up there into
-// forking rootlets over its last BRANCH_FORKS.run px (BRANCH_FORKS), its
-// rootlets from its start on. A root painted in inks of its own (create
-// `inks`) turns to the root system's own as it runs into its line: none
-// of its own within TINT.clear px of its end, all of them from TINT.fade
-// px off it on. Its rootlets fewer, shorter and forking but once
-// (BRANCH_ROOTLETS), so it lies as one layer.
+// A root that joins none of the lines (create `way`: the points it grows
+// through, to its end): from its stalk's foot down to WAY.tip px thick
+// WAY.tail px short of its end, on down to a hair (WAY.end px) there,
+// splitting up into forking rootlets over its last WAY_FORKS.run px
+// (WAY_FORKS), wandering WAY_SWAY px on its way.
 //
-const BRANCH = { below: 10, w: 8, tip: 4, tail: 90, end: 0.7 }
-const BRANCH_FORKS = { ...RootNet.THICK.rootlets, run: 60, every: [14, 24], long: [26, 50], turn: [0.2, 0.6], w: 0.85, droop: 0.12 }
-const BRANCH_ROOTLETS = { ...RootNet.THICK.rootlets, every: [34, 70], long: [14, 36], forks: RootNet.THICK.rootlets.forks.slice(0, 1) }
-const TINT = { clear: 40, fade: 110 }
+const WAY = { tip: 7, tail: 90, end: 0.7 }
+const WAY_SWAY = [13, 6]
+const WAY_FORKS = { ...RootNet.THICK.rootlets, run: 60, every: [14, 24], long: [26, 50], turn: [0.2, 0.6], w: 0.7, droop: 0.12 }
 const TRUNK_X = 4344
 const NET = {
   hall: { pts: grown([[2440, 1050], [2300, 1200], [2000, 1240], [1500, 1250], [1000, 1250], [600, 1220], [300, 1200], [120, 1230], [30, 1450], [34, 1650], [28, 1850], [34, 2050], [30, 2200], [36, 2330], [44, 2460], [80, 2575], [200, 2625]]), w: [6, 9] },
-  depths: { pts: grown([[200, 2625], [700, 2610], [1150, 2616], [1600, 2632], [1760, 2642], [1930, 2646], [2100, 2646], [2260, 2642], [2420, 2632], [2800, 2624], [3250, 2632], [3700, 2632], [4060, 2622], [4230, 2578], [TRUNK_X, 2582]]), w: [9, 11] },
+  depths: { pts: grown([[200, 2625], [600, 2618], [800, 2636], [940, 2646], [1100, 2648], [1250, 2648], [1400, 2644], [1600, 2636], [2000, 2630], [2420, 2632], [2800, 2624], [3250, 2632], [3700, 2632], [4060, 2622], [4230, 2578], [TRUNK_X, 2582]]), w: [9, 11] },
   corridor: { pts: grown([[900, 1832], [1500, 1835], [2100, 1830], [JOIN_X, 1835]]), w: [6, 10] },
   passage: { pts: grown([[JOIN_X, 1835], [3300, 1800], [3900, 1760], [4200, 1780], [4332, 1900], [4350, 2180], [TRUNK_X, 2410]]), w: [10, 15] },
   trunk: { pts: grown([[TRUNK_X, 2410], [4350, 2530]]), w: [15, 19], toBottom: true }
@@ -119,14 +110,13 @@ const LINKS = {
   vault: { on: 'hall', pts: [[2440, 1050], [2580, 960], [2630, 810], [2780, 690], [2950, 635], [3300, 610]], w: [10, 3], dim: 0.14 },
   west: { on: 'hall', pts: [[40, 1300], [70, 1050], [230, 900], [430, 870], [640, 940]], w: [10, 3], dim: 0.12 },
   tail: { on: 'corridor', pts: [[940, 2062], [760, 1975], [560, 1925], [380, 1900]], w: [9, 2.5], dim: 0.14 },
-  shaft: { on: 'hall', to: 'depths', pts: [[36, 2000], [200, 2150], [290, 2300], [460, 2430], [640, 2570], [900, 2720], [1150, 2855]], w: [10, 8], dim: 0.1 },
-  deep: { on: 'shaft', pts: [[290, 2300], [230, 2440], [400, 2560], [380, 2700], [560, 2800]], w: [8, 2.5], dim: 0.2 }
+  shaft: { on: 'hall', to: 'depths', pts: [[36, 2000], [110, 2150], [140, 2330], [200, 2490], [420, 2590], [660, 2690], [830, 2850]], w: [10, 8], dim: 0.1 },
+  deep: { on: 'shaft', pts: [[300, 2540], [360, 2660], [340, 2740], [440, 2830]], w: [8, 2.5], dim: 0.2 }
 }
 //
 // How the network's shape is grown (cave-root-growth.js): a link wanders
 // SWAY px aside (slow and quick waves; CHAINS their own) and swells and
-// thins by THICK of its width, the bond BOND_SWAY, a root's branch
-// BRANCH_SWAY; the side roots of a line (LINE_LIMBS), of an eye's root
+// thins by THICK of its width, the bond BOND_SWAY; the side roots of a line (LINE_LIMBS), of an eye's root
 // (EYE_LIMBS, past its NECK; PIT_LIMBS: the depths' eye's, short — it is
 // baked on its own, cave-pit-roots.js) and a bond's (BOND_LIMBS); FAINT of the faint ones.
 // None comes within RIM_CLEAR px of the soil's top: its lit edge stays
@@ -134,8 +124,6 @@ const LINKS = {
 //
 const SWAY = [30, 14]
 const BOND_SWAY = [14, 8]
-const BRANCH_SWAY = [13, 6]
-const BRANCH_SEED = 7489
 const THICK = 0.42
 const EYE_THICK = 0.26
 //
@@ -164,8 +152,8 @@ const EYE_JOIN = 0.8
 const EYE_RUN = 36
 const EYE_FREE = 40
 const PIT_THICK = 0.06
-const LINE_LIMBS = { from: 20, gap: 70, odds: [0.34, 0.4] }
-const EYE_LIMBS = { from: 70, gap: 62, odds: [0.14, 0.4], reach: 0.7 }
+const LINE_LIMBS = { from: 20, gap: 84, odds: [0.4, 0.4] }
+const EYE_LIMBS = { from: 70, gap: 62, odds: [0.2, 0.45], reach: 0.75 }
 const PIT_LIMBS = { from: 70, gap: 46, odds: [0, 0.4], reach: 0.6 }
 const BOND_LIMBS = { from: 70, gap: 70, odds: [0.12, 0.4], reach: 0.6 }
 const FAINT = 56
@@ -283,9 +271,8 @@ const glowFor = new WeakSet()
  * @param {Object} cfg.net - The root system's trunk (createNet) its root runs to (and is baked with)
  * @param {string} cfg.on - The floor it stands on (the trunk's line its root runs to: ROOT_LINE)
  * @param {string} [cfg.dries] - The group of DRIES its root dries with as its plant withers (see DRY_INKS); none: it never dries
- * @param {Array<{x: number, y: number}>} [cfg.via] - Points its root grows down through first (down the pit's pocket: RootNet.layRoot)
- * @param {Array<{x: number, y: number}>} [cfg.branchTo] - The points a branch of its root grows through, to its end (see BRANCH)
- * @param {Object<string, string>} [cfg.inks] - Inks of its own for its roots (see TINT; an `unseen` one's only: paintOwn)
+ * @param {Array<{x: number, y: number}>} [cfg.way] - The points its root grows through to an end of its own, joining no line (see WAY)
+ * @param {Object<string, string>} [cfg.inks] - Inks of its own for its roots (an `unseen` one's only: paintOwn)
  * @param {boolean} [cfg.unseen=false] - Its root is not baked with the root system's (cave-pit-roots.js paints it: paintOwn) — the impulses still run up it
  * @param {boolean} [cfg.drawn=true] - It draws its impulses on its own layer (false: none drawn — a backdrop's root, baked with its trunk only)
  * @returns {Object} Roots inst
@@ -295,11 +282,10 @@ export function create(cfg) {
   const rng = createSeededRandom(cfg.seed)
   const line = lineFor(cfg.on, cfg.x)
   const growth = createSeededRandom(cfg.seed + LIMB_SEED)
-  const root = cfg.via ? RootNet.layRoot(rng, cfg.x, cfg.y, cfg.width, cfg.net.lines[line], inSoil, cfg.via) : layEye(growth, cfg.x, cfg.y, cfg.width, cfg.net.lines[line])
-  slim(root.main, cfg.width)
-  cfg.via && Path.soften(root.main, inSoil)
-  Growth.thicken(growth, root.main, cfg.via ? PIT_THICK : EYE_THICK, RootNet.NECK)
-  cfg.via || fadeInto(root)
+  const root = cfg.way ? layFree(rng, growth, cfg) : layEye(growth, cfg.x, cfg.y, cfg.width, cfg.net.lines[line])
+  cfg.way || slim(root.main, cfg.width)
+  Growth.thicken(growth, root.main, cfg.way ? PIT_THICK : EYE_THICK, RootNet.NECK)
+  cfg.way || fadeInto(root)
   Path.take(cfg.net.taken, root.main)
   markHid(root.main)
   const inst = {
@@ -318,7 +304,7 @@ export function create(cfg) {
     lines: [],
     limbs: [],
     inks: cfg.inks ?? null,
-    path: feedPath(root, cfg.net.lines, line),
+    path: cfg.way ? root.main : feedPath(root, cfg.net.lines, line),
     pulses: [],
     restUntil: [0],
     time: 0,
@@ -326,8 +312,8 @@ export function create(cfg) {
     at: k.vec2(0, 0)
   }
   inst.nextIn = between(rng, PULSE.every)
-  inst.limbs = Growth.sprout(growth, root.main, keepsLimb, cfg.via ? PIT_LIMBS : EYE_LIMBS, cfg.net.taken)
-  cfg.branchTo && layBranch(inst, cfg.via ? cfg.via[cfg.via.length - 1] : cfg, cfg.branchTo)
+  inst.limbs = Growth.sprout(growth, root.main, keepsLimb, cfg.way ? PIT_LIMBS : EYE_LIMBS, cfg.net.taken)
+  cfg.way && inst.limbs.push(...RootNet.sproutAll(rng, [root.main], root.main[root.main.length - 1].s - WAY_FORKS.run, keepsRootlet, WAY_FORKS))
   cfg.unseen || paintWith(inst, cfg.net)
   cfg.drawn === false || k.add([k.z(cfg.z), { draw: () => onDraw(inst) }])
   return inst
@@ -517,13 +503,12 @@ export function ownBox(inst, pad) {
 }
 
 /**
- * The branch of a root made with `branchTo`: its line's points, out of the
- * root first.
+ * A stalk-eye's own root: its line's points, from its foot on.
  * @param {Object} inst - Roots inst
  * @returns {Array<{x: number, y: number, s: number, w: number}>}
  */
-export function branchOf(inst) {
-  return inst.lines[0]
+export function mainOf(inst) {
+  return inst.roots[0][0]
 }
 
 /**
@@ -578,7 +563,7 @@ export function dryInks(inks = C) {
  * left is world (ox, oy). Living: with the whole root system round it, as
  * the system's bake has it there — its root running into the trunk's
  * line inside one outline, no seam where the two pictures meet — then,
- * if it has inks of its own, its roots in them over that (see TINT). Dry:
+ * if it has inks of its own, its roots in them over that. Dry:
  * its roots alone in the dry inks (DRY_INKS), less the system's lines'
  * bodies where they run through them — only the eye's own dry.
  * @param {Object} inst - Roots inst
@@ -626,37 +611,27 @@ function paintWith(inst, net) {
   inst.dries && (net.dry[inst.dries].roots.push(...inst.roots[0]), net.dry[inst.dries].lines.push(...inst.lines), net.dry[inst.dries].limbs.push(...inst.limbs))
 }
 //
-// The branch of its root through points (see BRANCH): off the root's
-// first point BRANCH.below px under `from`, on through `way` to its last
-// point (grown in the soil; its last stretch on to that straight,
-// wherever its soil ran out short of it — into a pool's bed); its
-// rootlets.
+// A root through points of its own to its end (see WAY): grown in the soil;
+// its last stretch on to its last point straight, wherever its soil ran out
+// short of it — by a pool's bed.
 //
-function layBranch(inst, from, way) {
-  const main = inst.roots[0][0]
-  const start = main.find(p => p.y >= from.y + BRANCH.below) ?? main[main.length - 1]
+function layFree(rng, growth, { x, y, width, way }) {
+  const soil = (px, py) => py < y + EYE_FREE || inSoil(px, py)
   const to = way[way.length - 1]
-  const knots = [[start.x, start.y], ...way.map(p => [p.x, p.y])]
-  const line = RootNet.growLine(inst.rng, knots, inSoil)
-  const last = line[line.length - 1]
-  line.push({ x: to.x, y: to.y, s: last.s + Math.hypot(to.x - last.x, to.y - last.y), w: 0 })
-  RootNet.widen(line, Math.min(BRANCH.w, start.w), BRANCH.tip)
-  const len = line[line.length - 1].s
-  line.forEach(p => p.s > len - BRANCH.tail && (p.w += (BRANCH.end - p.w) * (p.s - len + BRANCH.tail) / BRANCH.tail))
-  const shaping = createSeededRandom(BRANCH_SEED)
-  Growth.meander(shaping, line, inSoil, BRANCH_SWAY)
-  Growth.thicken(shaping, line, EYE_THICK)
-  markHid(line)
-  inst.lines.push(line)
-  inst.limbs.push(...RootNet.sproutAll(inst.rng, [line], 0, keepsRootlet, BRANCH_ROOTLETS))
-  inst.limbs.push(...RootNet.sproutAll(inst.rng, [line], len - BRANCH_FORKS.run, keepsRootlet, BRANCH_FORKS))
+  const main = RootNet.growLine(rng, [[x, y - EYE_TOP], [x, y + EYE_DIP], ...way.map(p => [p.x, p.y])], soil)
+  const last = main[main.length - 1]
+  main.push({ x: to.x, y: to.y, s: last.s + Math.hypot(to.x - last.x, to.y - last.y), w: 0 })
+  RootNet.widen(main, width, WAY.tip)
+  const long = main[main.length - 1].s
+  main.forEach(p => p.s > long - WAY.tail && (p.w += (WAY.end - p.w) * (p.s - long + WAY.tail) / WAY.tail))
+  Growth.meander(growth, main, soil, WAY_SWAY)
+  return { main }
 }
 //
-// Its roots in its own inks over the root system's (see TINT): painted on
+// Its roots in its own inks over the root system's: painted on
 // a canvas of their own, less the system's lines' bodies where they run
 // through them (the system's brown stays in front, as its dry copy leaves
-// it), cleared round where its root runs into its line (its root's
-// last point), laid over.
+// it), laid over.
 //
 function tintOwn(inst, ctx, ox, oy) {
   const tint = document.createElement('canvas')
@@ -666,14 +641,6 @@ function tintOwn(inst, ctx, ox, oy) {
   Growth.paint(tctx, { limbs: inst.limbs, lines: inst.lines, necks: inst.roots[0] }, { ...INKS, ...inst.inks }, ox, oy)
   tctx.globalCompositeOperation = 'destination-out'
   Growth.paintSolid(tctx, [...inst.net.all, ...inst.net.branches.flat()], ox, oy)
-  const main = inst.roots[0][0]
-  const end = main[main.length - 1]
-  const fade = tctx.createRadialGradient(end.x - ox, end.y - oy, 0, end.x - ox, end.y - oy, TINT.fade)
-  fade.addColorStop(0, SOLID)
-  fade.addColorStop(TINT.clear / TINT.fade, SOLID)
-  fade.addColorStop(1, NONE)
-  tctx.fillStyle = fade
-  tctx.fillRect(0, 0, tint.width, tint.height)
   ctx.drawImage(tint, 0, 0)
   tint.width = 0
   tint.height = 0

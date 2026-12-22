@@ -7,8 +7,8 @@ import * as Ground from '../utils/cave-ground.js'
 import * as Layout from '../utils/cave-layout.js'
 //
 // A cluster of glowing mushrooms (Layout.GLOW_SHROOMS: on the prong, at
-// the corridor's end, all through the depths): the plants
-// sheet's glowing cluster (PIECE), `h` px tall, standing on its
+// the corridor's end, all through the depths): one of the plants
+// sheets' clusters that shine (its `look`), `h` px tall, standing on its
 // platform's soil as drawn (Ground.topAt) — its caps as drawn over the
 // soil's highest point under it, the lower STEM_ZONE of it drawn out down
 // to the soil under every column of it (SINK px into it): on a slope its
@@ -21,11 +21,10 @@ import * as Layout from '../utils/cave-layout.js'
 // lower is cut off along the soil. Baked once per live k for each spot
 // (BAKE_OVER times its size, grained with its own seed, smoothly sampled:
 // a texture of its own). A soft glow round their caps (CAP_UP of its
-// height over its foot, HALO px round, HALO_ALPHA, breathing BREATH of
+// height over its foot, HALO of its height round, HALO_ALPHA, breathing BREATH of
 // that at BREATH_HZ) shows them lit by themselves.
 //
-const PIECE = 'shroom4'
-const SPRITE = 'cave0-glow-shroom-v2'
+const SPRITE = 'cave0-glow-shroom-v3'
 const SINK = 3
 const STEM_ZONE = 0.28
 const ROOT_ZONE = 0.16
@@ -33,10 +32,11 @@ const INK = 150
 const ROOT_NEAR = 5
 const RGBA = 4
 const ALPHA = 3
+const FOOT_SHADE = 'cc'
 const BAKE_OVER = 2
 const GRAIN_SEED = 4471
 const CAP_UP = 0.7
-const HALO = 34
+const HALO = 0.8
 const HALO_ALPHA = 0.32
 const BREATH = 0.25
 const BREATH_HZ = 0.35
@@ -49,12 +49,13 @@ const bakedFor = new WeakMap()
  * A cluster of the mushrooms at a spot (its picture baked on this live k
  * once, standing on the soil under it column by column).
  * @param {Object} k - Kaplay instance
- * @param {{on: string, x: number, h: number}} [spot=Layout.GLOW_SHROOM] - Its platform, its X on it and its height (px)
+ * @param {{on: string, x: number, h: number, look: string, flip: boolean}} [spot=Layout.GLOW_SHROOM] - Its platform, its X on it, its height (px), its painted piece and whether that is mirrored
  * @returns {Object|null} Glow shroom inst, null before the cave's sheets are in
  */
 export function create(k, spot = Layout.GLOW_SHROOM) {
-  const src = Atlas.piece(PIECE)
-  if (!src) return null
+  const art = Atlas.piece(spot.look)
+  if (!art) return null
+  const src = spot.flip ? mirrored(art) : art
   const floor = Layout.PLATFORMS.find(p => p.id === spot.on)
   const w = src.width * spot.h / src.height
   const x1 = spot.x - w * HALF
@@ -72,6 +73,7 @@ export function create(k, spot = Layout.GLOW_SHROOM) {
     w,
     h: low - top,
     capY: high - spot.h * CAP_UP,
+    haloR: spot.h * HALO,
     halo: getRGB(k, C.shroomHalo),
     glow: CaveGlow.create(k)
   }
@@ -91,7 +93,17 @@ export function onDraw(inst) {
  */
 export function onDrawGlow(inst) {
   const breath = 1 - BREATH * (HALF + HALF * Math.sin(inst.k.time() * BREATH_HZ * TAU))
-  CaveGlow.drawGlow(inst.k, inst.x, inst.capY, HALO, inst.halo, HALO_ALPHA * breath)
+  CaveGlow.drawGlow(inst.k, inst.x, inst.capY, inst.haloR, inst.halo, HALO_ALPHA * breath)
+}
+function mirrored(art) {
+  const canvas = document.createElement('canvas')
+  canvas.width = art.width
+  canvas.height = art.height
+  const ctx = canvas.getContext('2d')
+  ctx.translate(art.width, 0)
+  ctx.scale(-1, 1)
+  ctx.drawImage(art, 0, 0)
+  return canvas
 }
 //
 // Where a column of it stands (world Y): the soil's top under its X, SINK
@@ -123,10 +135,25 @@ function bake(k, sprite, src, feet, top, low, seed) {
     ctx.drawImage(src, i * step, 0, step, srcCap, i, 0, 1, capH)
     ctx.drawImage(src, i * step, srcCap, step, root - srcCap, i, capH, 1, foot - capH)
   }
+  shadeFoot(ctx, capH)
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED + seed)
   k.loadSprite(sprite, canvas, { singular: true, filter: 'linear' })
   bakedFor.has(k) || bakedFor.set(k, new Set())
   bakedFor.get(k).add(sprite)
+}
+//
+// Its leaves at the foot do not shine: from the caps' lower edge (`from`)
+// down they sink into the soil's shade (FOOT_SHADE: hex alpha at the foot).
+//
+function shadeFoot(ctx, from) {
+  const { width, height } = ctx.canvas
+  const top = from * HALF
+  const shade = ctx.createLinearGradient(0, top, 0, height)
+  shade.addColorStop(0, `${CAVE_CFG.earth.shade}00`)
+  shade.addColorStop(1, `${CAVE_CFG.earth.shade}${FOOT_SHADE}`)
+  ctx.globalCompositeOperation = 'source-atop'
+  ctx.fillStyle = shade
+  ctx.fillRect(0, top, width, height - top)
 }
 //
 // Where each column of the picture ends in the soil (px down it): the

@@ -24,9 +24,7 @@ import * as Tone from './cave-plant-tone.js'
 // mushroom.png (the lantern mushroom, its cap and stem full of holes),
 // strider.png (the water strider taken apart: its body under its wings,
 // its head with one big eye, a feeler — the sheet's right one, the left
-// one is its mirror —, a bent femur and a straight tibia), creature.png
-// (the lake's giant taken apart: its body — bent as a mesh — with the
-// sockets of its paddles, and the front and the hind paddle),
+// one is its mirror —, a bent femur and a straight tibia),
 // haggy_waggy.png (the climber taken apart: its bald head three times —
 // side on, turned half way toward the eye, and face on —, one arm with a
 // three-clawed hand, and a button that rides the arms' skin),
@@ -96,7 +94,6 @@ const SHEET = {
   RUNNER: 'runner',
   MUSHROOM: 'mushroom',
   STRIDER: 'strider',
-  CREATURE: 'creature',
   LURKER: 'lurker',
   PADS: 'pads',
   TRUMPET: 'trumpet',
@@ -173,7 +170,6 @@ const SHEETS = {
   [SHEET.MUSHROOM]: { url: 'cave0/compact/mushroom.webp', copy: true, alpha: [40, 200] },
   [SHEET.DIRTY_SHROOMS]: { url: 'cave0/compact/dirty_mushrooms.webp', copy: true, alpha: [40, 200] },
   [SHEET.STRIDER]: { url: 'cave0/compact/strider.webp', copy: true, alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
-  [SHEET.CREATURE]: { url: 'cave0/compact/creature.webp', copy: true, alpha: [8, 240], isolate: { alpha: 40, keep: 3 } },
   [SHEET.LURKER]: { url: 'cave0/compact/plant_left.webp', copy: true, alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
   [SHEET.PADS]: { url: 'cave0/compact/plant_mid.webp', copy: true, alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
   [SHEET.TRUMPET]: { url: 'cave0/compact/plant_right.webp', copy: true, alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
@@ -923,7 +919,6 @@ const PIECES = {
   striderFeeler: [SHEET.STRIDER, 1260, 179, 179, 122],
   striderFemur: [SHEET.STRIDER, 559, 353, 174, 263],
   striderTibia: [SHEET.STRIDER, 559, 632, 49, 365],
-  giantBody: [SHEET.CREATURE, 37, 154, 1699, 401],
   lurkerJawTop: [SHEET.LURKER, 18, 18, 548, 258],
   lurkerJawLow: [SHEET.LURKER, 17, 372, 549, 252],
   lurkerEye: [SHEET.LURKER, 272, 669, 118, 355],
@@ -932,8 +927,6 @@ const PIECES = {
   lurkerLeaf: [SHEET.LURKER, 742, 940, 110, 125],
   padPlant: [SHEET.PADS, 150, 150, 1175, 922],
   trumpet: [SHEET.TRUMPET, 0, 0, 1774, 887],
-  giantFinFront: [SHEET.CREATURE, 920, 530, 372, 297],
-  giantFinHind: [SHEET.CREATURE, 468, 538, 309, 174],
   haggyHead: [SHEET.HAGGY, 1121, 135, 622, 350],
   haggyQuarter: [SHEET.HAGGY, 52, 100, 508, 397],
   haggyFront: [SHEET.HAGGY, 668, 86, 337, 431],

@@ -15,6 +15,7 @@ export const PORTRAIT = { width: 402, height: 874, deviceScaleFactor: 3, isMobil
 export const LANDSCAPE = { width: 874, height: 402, deviceScaleFactor: 3, isMobile: true, hasTouch: true }
 const WAIT = +(process.env.WAIT || 25000)
 const TRIES = 3
+const PARKED_Y = -10000
 const ARGS = ['--use-angle=metal', '--mute-audio', '--autoplay-policy=no-user-gesture-required']
 const OUT = process.env.OUT || path.join(os.tmpdir(), 'rootward-test')
 
@@ -70,16 +71,17 @@ export async function open(page, scene, port = WORK_PORT, wait = WAIT) {
  * @param {number} y - World Y
  */
 export function put(page, x, y) {
-  return page.evaluate(async (x, y) => {
+  return page.evaluate(async (x, y, PARKED_Y) => {
     const Hero = await import('/src/components/hero.js')
     const level = window.__cave
     const hero = level.heroInst.character
     Hero.letGoOfPlatform(level.heroInst)
     level.stepPlatform = null
+    level.step.pos = level.k.vec2(0, PARKED_Y)
     level.graceUntil = level.k.time() + 1e6
     hero.pos = level.k.vec2(x, y)
     hero.vel = level.k.vec2(0, 0)
-  }, x, y)
+  }, x, y, PARKED_Y)
 }
 
 /**

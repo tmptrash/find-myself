@@ -4,8 +4,9 @@ import * as Ground from './cave-ground.js'
 import * as Layout from './cave-layout.js'
 import * as Platform from './cave-platform.js'
 //
-// Thin blades drawn by code: sedge at the lake's edges (its feet in the
-// shallows, SHORES: world X from / to) and a little low weed on the lake's
+// Thin blades drawn by code: sedge at the lake's edges (from
+// the land by them down into the shallows, its tips over the water: SHORES,
+// world X from / to) and a little low weed on the lake's
 // bed (most of what grows there is alive and sways: cave-lake.js). Both grow in irregular groups — a group from..+range px wide, tufts
 // a step apart, the tallest in its middle —, with bare stretches between
 // them. A tuft is a few blades fanning out of one foot, each a tapering
@@ -13,16 +14,16 @@ import * as Platform from './cave-platform.js'
 // than what grows in the air (cfg plantBlades).
 //
 const COLORS = CAVE_CFG.plantBlades
-const SHORES = [{ x1: Layout.LAKE_X1 - 210, x2: Layout.LAKE_X1 - 40 }, { x1: Layout.LAKE_X2 + 40, x2: Layout.LAKE_X2 + 200 }]
-const SEDGE = { colors: COLORS.sedge, h: 24, hRange: 46, half: 14, halfRange: 26, step: 7, bare: 18, bareRange: 60, blades: 4, bladesRange: 5 }
-const WEED = { colors: COLORS.weed, h: 18, hRange: 34, half: 12, halfRange: 22, step: 9, bare: 150, bareRange: 260, blades: 3, bladesRange: 3 }
+const SHORES = [{ x1: Layout.BANK_TIP_X - 200, x2: Layout.BANK_TIP_X + 85 }, { x1: Layout.BANK_TIP_X2 - 80, x2: Layout.BANK_TIP_X2 + 190 }]
+const SEDGE = { colors: COLORS.sedge, h: 24, hRange: 46, half: 14, halfRange: 26, step: 7, bare: 14, bareRange: 48, blades: 4, bladesRange: 5 }
+const WEED = { colors: COLORS.weed, h: 18, hRange: 34, half: 12, halfRange: 22, step: 9, bare: 60, bareRange: 150, blades: 3, bladesRange: 3 }
 const SEED = 8140
 //
 // Weeds only where the water over the bed is this deep, their tips this far
 // under the surface.
 //
-const WEED_MIN_DEPTH = 90
-const WEED_CLEAR = 30
+const WEED_MIN_DEPTH = 40
+const WEED_CLEAR = 20
 const SINK = 3
 const BLADE_W = 3.2
 const FAN = 0.42

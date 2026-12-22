@@ -156,6 +156,19 @@ export function widthAt(art, height) {
 }
 
 /**
+ * Where the middle of an eye's white is in its picture drawn at a height
+ * (the picture's middle while it is not decoded).
+ * @param {string} art - One of EYE_ART
+ * @param {number} height - Px
+ * @returns {{x: number, y: number}} From the picture's top left corner (px)
+ */
+export function whiteAt(art, height) {
+  const sheet = sheets.get(ARTS[art].url)
+  const scale = height / SHEET_H
+  return sheet ? { x: sheet.white.x * scale, y: sheet.white.y * scale } : { x: height / 2, y: height / 2 }
+}
+
+/**
  * Draws an eye — its picture's frame, and its pupil turned toward what it
  * watches.
  * @param {Object} k - Kaplay instance

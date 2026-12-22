@@ -1,4 +1,5 @@
 import { parseHex } from '../../../utils/helper.js'
+import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as Path from './cave-root-path.js'
 //
 // The living shape of the cave's roots in the soil, over the lines
@@ -27,9 +28,9 @@ import * as Path from './cave-root-path.js'
 // and 5 are the faint ones.
 //
 const ORDERS = {
-  1: { long: [110, 290], w: 0.7, most: 11, turn: [0.35, 0.8], away: [0.05, 0.75], dim: 0.07, lit: 0.75, kids: [[2, 1, 3], [3, 0, 2]], wind: [0.5, 0.2], droop: 0.25 },
-  2: { long: [50, 130], w: 0.58, most: 5.6, turn: [0.4, 0.85], away: [0, 0.8], dim: 0.24, lit: 0.45, kids: [[3, 0, 2]], wind: [0.55, 0.25], droop: 0.3 },
-  3: { long: [22, 64], w: 0.55, most: 2.4, turn: [0.4, 0.85], away: [0, 0.8], dim: 0.4, lit: 0, kids: [], wind: [0.55, 0.3], droop: 0.35 },
+  1: { long: [90, 230], w: 0.82, most: 12, turn: [0.45, 1], away: [0, 0.6], dim: 0.05, lit: 0.8, kids: [[2, 2, 4], [3, 1, 3]], wind: [0.6, 0.55], droop: 0.12 },
+  2: { long: [40, 105], w: 0.72, most: 7, turn: [0.5, 1.05], away: [0, 0.6], dim: 0.14, lit: 0.6, kids: [[3, 2, 4]], wind: [0.6, 0.65], droop: 0.15 },
+  3: { long: [20, 46], w: 0.66, most: 3.4, turn: [0.5, 1.05], away: [0, 0.6], dim: 0.26, lit: 0.4, kids: [], wind: [0.6, 0.7], droop: 0.15 },
   4: { long: [130, 320], w: 0.45, most: 5, turn: [0.35, 0.85], away: [0, 0.8], dim: 0.5, lit: 0, kids: [[5, 1, 3]], wind: [0.55, 0.25], droop: 0.25 },
   5: { long: [30, 90], w: 0.6, most: 2.2, turn: [0.4, 0.85], away: [0, 0.8], dim: 0.62, lit: 0, kids: [], wind: [0.55, 0.3], droop: 0.35 }
 }
@@ -59,10 +60,10 @@ const GAP_MOST = 420
 // of those). None is wider than PARENT_MOST of its parent there.
 //
 const STEP = 6
-const FILLET = 46
+const FILLET = 26
 const FILLET_SHARE = 0.4
-const WINDS = [74, 29]
-const TURN_MOST = 0.1
+const WINDS = [66, 21]
+const TURN_MOST = 0.24
 const LOOKS = [18, 36]
 const DODGE = 0.35
 const DODGE_TRIES = 4
@@ -70,11 +71,11 @@ const PART = 80
 const BASE = 14
 const DOWN = Math.PI / 2
 const SHORTEST = 18
-const TIP = 0.7
-const TAPER_POWER = 0.75
-const FLARE = 0.55
-const FLARE_LONG = 11
-const KNOT_W = 0.14
+const TIP = 1
+const TAPER_POWER = 0.62
+const FLARE = 0.5
+const FLARE_LONG = 13
+const KNOT_W = 0.2
 const KNOT_CELL = 23
 const DIM_RUN = 40
 const LIT_RUN = 18
@@ -82,7 +83,7 @@ const SWELL = 0.34
 const SWELL_LONG = 15
 const SWELL_REACH = 2.5
 const PARENT_MOST = 0.92
-const KID_ALONG = [0.22, 0.9]
+const KID_ALONG = [0.3, 0.95]
 //
 // A loop in a grown line (unloop): a point come back within LOOP.near px of
 // one at least LOOP.apart points before it — all between them is cut out.
@@ -101,7 +102,7 @@ const LOOP = { near: 10, apart: 6 }
 const SMOOTH = 50
 const NORMAL = 5
 const WAVES = [230, 88, 37]
-const QUICK = 0.3
+const QUICK = 0.75
 const CALM = 0.45
 const CALM_WAVE = 310
 const EASE = 110
@@ -124,22 +125,29 @@ const HOLE = { every: 46, odds: 0.45, r: [18, 40], a: [0.65, 1] }
 // CONTOUR_SHARE of its width), none round one thinner than CONTOUR_LEAST or
 // paler than CONTOUR_DIM; its lit top LIGHT of its width, LIFT of it up off
 // its middle, none on one narrower than LIGHT_LEAST, swelling and thinning
-// by LIGHT_SWELL of itself (waves LIGHT_WAVES px). Old bark: dark threads
-// along the thick ones (from BARK.least px wide; BARK.off of the width under
-// the middle, BARK.sway of it either way over BARK.wave px, BARK.w px, in
-// broken stretches — where two waves BARK.runs px long rise over BARK.over —,
-// BARK.mix of the way to the contour's ink). Paleness goes in SHADES steps.
+// by LIGHT_SWELL of itself (waves LIGHT_WAVES px); its underside in shade
+// (UNDER.w of its width, UNDER.drop of it down off its middle, UNDER.alpha of
+// the contour's ink, from UNDER.least px wide on). The bark is that of the
+// painted roots in the soil (soil_roots.png): fibres twisted round it like a
+// rope's strands (from FIBRE.least px wide on, one a FIBRE.every px of its
+// width), each winding from one edge (FIBRE.edge of the width off the middle)
+// to the other over some FIBRE.twist px, FIBRE.w px thick, in broken
+// stretches — where two waves FIBRE.runs px long rise over FIBRE.over —,
+// every other one dark (FIBRE.dark strong), the rest lit (FIBRE.lit).
+// Paleness goes in SHADES steps.
 //
 const CONTOUR = 2
 const CONTOUR_SHARE = 0.4
 const CONTOUR_LEAST = 1.2
 const CONTOUR_DIM = 0.45
-const LIGHT = 0.32
-const LIFT = 0.18
+const LIGHT = 0.3
+const LIFT = 0.2
 const LIGHT_LEAST = 2.3
 const LIGHT_SWELL = 0.55
 const LIGHT_WAVES = [23, 61]
-const BARK = { least: 8, off: 0.12, sway: 0.16, wave: 9, w: 1.2, runs: [31, 13.7], over: 0.35, mix: 0.6 }
+const UNDER = { least: 3, w: 0.42, drop: -0.27, alpha: 0.42 }
+const FIBRE = { least: 3.4, every: 1.15, edge: 0.44, twist: [70, 150], w: [0.7, 1.3], runs: [37, 15.3], over: -0.5, dark: 0.55, lit: 0.6 }
+const BARK_SEED = 7601
 const SHADES = 16
 const SOLID = 'rgba(0, 0, 0, 1)'
 const NONE = 'rgba(0, 0, 0, 0)'
@@ -279,9 +287,14 @@ export function paint(ctx, parts, inks, ox, oy) {
   necks.forEach(pts => strokePath(at, pts, neckInk(at, pts[0], inks.rootContour, inks.contour), contourWidth, 0))
   all.forEach(pts => strokePath(at, pts, body, bodyWidth, 0))
   necks.forEach(pts => strokePath(at, pts, neckInk(at, pts[0], inks.root, inks.stem), bodyWidth, 0))
+  ctx.globalAlpha = UNDER.alpha
+  all.forEach(pts => strokePath(at, pts, rim, underWidth, UNDER.drop))
+  necks.forEach(pts => strokePath(at, pts, neckInk(at, pts[0], inks.rootContour, inks.contour), underWidth, UNDER.drop))
+  ctx.globalAlpha = 1
   all.forEach(pts => strokePath(at, pts, light, lightWidth, LIFT))
   necks.forEach(pts => strokePath(at, pts, neckInk(at, pts[0], inks.rootLight, inks.stemLight), lightWidth, LIFT))
-  paintBark(at, [...parts.lines, ...necks])
+  all.forEach(pts => paintBark(at, pts, inks.rootContour, inks.rootLight))
+  necks.forEach(pts => paintBark(at, pts, neckInk(at, pts[0], inks.rootContour, inks.contour), neckInk(at, pts[0], inks.rootLight, inks.stemLight)))
   necks.forEach(pts => trimTop(at, pts))
 }
 
@@ -459,40 +472,57 @@ function contourWidth(w, p) {
 function bodyWidth(w) {
   return w
 }
+function underWidth(w) {
+  return w < UNDER.least ? null : w * UNDER.w
+}
 function lightWidth(w, p) {
   const s = p.s ?? 0
   const width = w * LIGHT * (p.lit ?? 1) * (1 + LIGHT_SWELL * Math.sin(s / LIGHT_WAVES[0]) * Math.sin(s / LIGHT_WAVES[1]))
   return w < LIGHT_LEAST || width < HALF ? null : width
 }
 //
-// Dark threads of old bark along the thick roots, in broken stretches.
+// The bark of one root (see FIBRE), dark fibres first, the paler the root
+// the fainter.
 //
-function paintBark(at, paths) {
-  const { ctx, ox, oy, inks } = at
-  ctx.strokeStyle = mixed(rgbOf(ctx, inks.root), rgbOf(ctx, inks.rootContour), BARK.mix)
-  ctx.lineWidth = BARK.w
-  for (const pts of paths) {
-    ctx.beginPath()
-    let drawing = false
-    for (let i = 1; i < pts.length - 1; i++) {
-      const p = pts[i]
-      if (p.w < BARK.least || Math.sin((p.s + p.x) / BARK.runs[0]) + Math.sin((p.s + p.y) / BARK.runs[1]) < BARK.over) {
-        drawing = false
-        continue
-      }
-      const a = pts[i - 1]
-      const b = pts[i + 1]
-      const long = Math.hypot(b.x - a.x, b.y - a.y) || 1
-      //
-      // The thread keeps to the root's under side whichever way it runs
-      //
-      const off = p.w * (BARK.off + BARK.sway * Math.sin(p.s / BARK.wave)) * (b.x < a.x ? -1 : 1)
-      const x = p.x + (a.y - b.y) / long * off - ox
-      const y = p.y + (b.x - a.x) / long * off - oy
-      drawing ? ctx.lineTo(x, y) : ctx.moveTo(x, y)
-      drawing = true
-    }
+function paintBark(at, pts, dark, lit) {
+  const { ctx } = at
+  const widest = pts.reduce((w, p) => Math.max(w, p.w), 0)
+  if (widest < FIBRE.least) return
+  const rng = createSeededRandom(BARK_SEED + Math.round(pts[0].x + pts[0].y))
+  const count = Math.max(2, Math.round(widest / FIBRE.every))
+  const strong = 1 - (pts[pts.length >> 1].dim ?? 0)
+  for (let n = 0; n < count; n++) {
+    const isLit = n % 2 === 1
+    ctx.strokeStyle = isLit ? lit : dark
+    ctx.globalAlpha = (isLit ? FIBRE.lit : FIBRE.dark) * strong
+    ctx.lineWidth = between(rng, FIBRE.w)
+    traceFibre(at, pts, rng() * Math.PI * 2, between(rng, FIBRE.twist), rng() * FIBRE.runs[0])
     ctx.stroke()
+  }
+  ctx.globalAlpha = 1
+}
+//
+// One fibre's way along a root: starting `turn` rad round it, half round it
+// again every `twist` px, broken up by waves shifted `shift` px.
+//
+function traceFibre({ ctx, ox, oy }, pts, turn, twist, shift) {
+  ctx.beginPath()
+  let drawing = false
+  for (let i = 1; i < pts.length - 1; i++) {
+    const p = pts[i]
+    const s = (p.s ?? i * STEP) + shift
+    if (p.w < FIBRE.least || Math.sin(s / FIBRE.runs[0] + turn) + Math.sin(s / FIBRE.runs[1]) < FIBRE.over) {
+      drawing = false
+      continue
+    }
+    const a = pts[i - 1]
+    const b = pts[i + 1]
+    const long = Math.hypot(b.x - a.x, b.y - a.y) || 1
+    const off = p.w * FIBRE.edge * Math.sin(turn + s / twist * Math.PI)
+    const x = p.x + (a.y - b.y) / long * off - ox
+    const y = p.y + (b.x - a.x) / long * off - oy
+    drawing ? ctx.lineTo(x, y) : ctx.moveTo(x, y)
+    drawing = true
   }
 }
 //

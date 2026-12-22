@@ -84,6 +84,17 @@ export function sizeOf(scale) {
 }
 
 /**
+ * How big the whole picture (Ring.VIEW, a square) is once its big eye is
+ * `height` tall.
+ * @param {string} style - STYLE.FOREST or STYLE.CAVE
+ * @param {number} height - The big eye's height
+ * @returns {number} The picture's side, in the same px
+ */
+export function sideFor(style, height) {
+  return height * Ring.VIEW.h / CENTER_HEIGHT[style]
+}
+
+/**
  * Shows the other style's eye (a fresh eye; the stalk keeps its length).
  * @param {Object} inst - Stage instance
  * @param {string} style - STYLE.FOREST or STYLE.CAVE

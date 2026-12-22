@@ -16,11 +16,11 @@ import * as Surface from '../utils/cave-surface.js'
 // sides with an eye on a stalk between them (its pupil drawn here, looking
 // at whatever the plant watches).
 //
-// It lies in wait under the water at the mouth of the hollow under the
-// bank, its mouth open, its eye on whoever is nearest. Something on the
+// It lies in wait under the water on the slope going down from the
+// shore's shallows, its mouth open, its eye on whoever is nearest. Something on the
 // bank coming near its edge (the hero or a runner) and its head comes up
-// toward the surface out by the bank's face (round its top corner, never
-// behind it), the nearer that one comes to the edge the nearer; the hero
+// toward the surface out over the slope (never behind
+// it), the nearer that one comes to the edge the nearer; the hero
 // on the bank's edge, a runner anywhere on it, it strikes at: its head bursts out of the water by
 // the face (a splash), round the bank's top corner and onto the bank at
 // it, jaws wide, snatching it right off the bank. Caught, it is chewed
@@ -152,19 +152,18 @@ const PUPIL_R = 0.42
 const PUPIL_SHIFT = 0.4
 //
 // Where it waits and strikes (world px, off Layout's bank): its rosette's
-// foot BASE_DX px right of the bank's tip on the bed, BASE_SINK px into
-// it (its neck comes to the head from the right, never doubling back);
+// foot BASE_DX px right of the bank's tip on the bed (the slope's
+// foot), BASE_SINK px into it (its neck comes to the head from the right, never doubling back);
 // its head at rest down on the bed, right over the rosette on as short a
 // neck as it has (REST_NECK px of it showing), facing up at the bank's
 // edge (REST_DIR), its mouth REST_OPEN open, its eye on the bank's edge
 // (or on the prey coming near it);
-// watching, just under the surface out by the bank's face, clear of its
-// top corner (WATCH, off the tip and the surface) facing WATCH_DIR; the neck
+// watching, just under the surface where the shallows fall off (WATCH, off the tip and the surface) facing WATCH_DIR; the neck
 // bends round the bank's top corner through VIA (off the tip and the
 // surface) while the head is over the bank; chewing, the head held at
 // CHEW_AT off the tip and the surface, facing left.
 //
-const BASE_DX = 200
+const BASE_DX = 250
 const BASE_SINK = 4
 const REST_NECK = 14
 const REST_DIR = { x: -0.55, y: -0.83 }
@@ -211,10 +210,10 @@ const FISH_LUNGE_REST_RANGE = 3.5
 // spin it about).
 //
 const UP_MOST_Y = -0.25
-const WATCH = { dx: 40, dy: 18 }
+const WATCH = { dx: 175, dy: 20 }
 const WATCH_DIR = { x: -0.35, y: -0.94 }
-const VIA = { dx: 18, dy: -62 }
-const CHEW_AT = { dx: 150, dy: -60 }
+const VIA = { dx: 130, dy: -62 }
+const CHEW_AT = { dx: 200, dy: -60 }
 const CHEW_DIR = { x: -1, y: 0.05 }
 //
 // The hero it drags down under the water (back round the bank's corner
@@ -236,35 +235,22 @@ const SAG_DAMP = 10
 const SAG_HOLD = 3
 const SAG_TILT = 0.015
 //
-// The giant swimming close by (any of its body within GIANT_NEAR px of its
-// resting head; one passing farther off it does not mind): it
-// hides down on the bed — out of a strike or a watch at once (a runner it
-// chews swallowed), its neck drawn back at SINK_SPEED — and hunts nothing,
-// its eye on the giant's head; it stays hidden HIDE_HOLD s after the giant
-// is gone from over it (so it never bobs up and down as the giant passes
-// the edge of that).
-//
-const GIANT_NEAR = 150
-const HIDE_HOLD = 3
-//
 // Pouncing on a runner (and chewing it till its head is PLANTS_CLEAR px out
 // past the bank's tip) its head is among the bank's plants: drawn behind
 // them, as the runner is (amongPlants).
 //
 const PLANTS_CLEAR = 40
-const DRAG_AT = { dx: 70, dy: 70 }
+const DRAG_AT = { dx: 240, dy: 80 }
 const DRAG_SPEED = 300
 const SHAKE_TURN = 0.75
 const SHAKE_HZ = 2.4
 const SHAKE_HZ2 = 1.5
 //
 // Prey: the hero or a runner on the bank, from WATCH_REACH px short of the
-// lip's tip out to EDGE_PAST px past it, at most ABOVE px over the
-// surface: the nearer the tip the higher it rises (eased); at the hero
+// lip's tip out to EDGE_PAST px past it (wading in the shallows, his middle up to
+// SHALLOW px under the surface), at most ABOVE px over it: the nearer the tip the higher it rises (eased); at the hero
 // within STRIKE_REACH of the tip it strikes, at a runner anywhere there,
-// always (resting, watching or still sinking back; only the giant passing
-// keeps it down). A strike: out of the hollow to the watching spot by the
-// bank's face, then straight up past the bank's top corner, head up, to
+// always (resting, watching or still sinking back). A strike: to the watching spot over the slope, then straight up past the bank's top corner, head up, to
 // VIA at OUT_SPEED px/s (OUT_DONE px off it is out) — never behind the
 // bank —, then at the prey at LUNGE_SPEED (a runner it pounces on from
 // over it, see pounce: its neck arching over like a question mark); it bites within BITE_R px,
@@ -332,8 +318,9 @@ const CREST_TO = 0.6
 const CREST_RATE = 5
 const CREST_PASSES = 4
 const LEFT = { x: -1, y: 0 }
-const EDGE_PAST = 30
+const EDGE_PAST = 150
 const ABOVE = 160
+const SHALLOW = 20
 const STRIKE_REACH = 75
 const OUT_SPEED = 420
 const OUT_DONE = 10
@@ -541,8 +528,6 @@ export function create(cfg) {
     lungeFish: null,
     lungeSnap: false,
     fishSeen: null,
-    hideFor: 0,
-    giantHead: null,
     ridden: false,
     leafAt: { x: 0, y: 0 },
     neck: [],
@@ -577,7 +562,6 @@ export function create(cfg) {
  * @param {(fish: Object, p: {x: number, y: number}) => number} ctx.fishGap - How near any of a fish's body comes to a point
  * @param {(fish: Object, from: {x: number, y: number}) => void} ctx.onFishLunge - It is about to lunge at a fish from its head
  * @param {(at: {x: number, y: number}) => void} ctx.onLungeSnap - Its jaws snapped shut at the end of a lunge
- * @param {{pts: Array<{x: number, y: number}>}|null} ctx.giant - The giant's body in the lake (its spine, head first), else null
  * @param {number} [dt] - Seconds to run it on by (the frame's own when left out)
  */
 export function onUpdate(inst, ctx, dt = inst.k.dt()) {
@@ -748,19 +732,13 @@ function decide(inst, ctx, near, dt) {
     return
   }
   const sinking = sinkingHero(ctx)
-  const giant = giantOver(inst, ctx, dt)
-  if (giant && hide(inst, ctx)) return
-  if (inst.state === STATE.CHEW && sinking && !holdsHero(inst) && !giant) {
+  if (inst.state === STATE.CHEW && sinking && !holdsHero(inst)) {
     ctx.onSwallow(inst.prey, eyeAt(inst))
     startStrike(inst, sinking)
     return
   }
   if (inst.state === STATE.CHEW) {
     chew(inst, ctx, dt)
-    return
-  }
-  if (giant) {
-    inst.state === STATE.SINK ? sink(inst, dt) : watchGiant(inst, giant, dt)
     return
   }
   if (near?.strike) {
@@ -791,44 +769,6 @@ function decide(inst, ctx, near, dt) {
   const turn = fish && Math.hypot(fish.x - inst.rest.x, fish.y - inst.rest.y) > FISH_NEAR && fish.y < inst.rest.y - FISH_ABOVE
   turn ? watchFish(inst, fish, dt) : ease(inst, lerpPoint(inst.rest, inst.watch, share), lerpDir(REST_DIR, WATCH_DIR, share), dt)
   inst.jaw += (SHUT + REST_OPEN - inst.jaw) * Math.min(1, OPEN_RATE * dt)
-}
-//
-// The giant's head (as last seen near it) while any of its body swims
-// within GIANT_NEAR px of its resting head, and HIDE_HOLD s after; else
-// null.
-//
-function giantOver(inst, ctx, dt) {
-  const pts = ctx.giant?.pts
-  const over = Boolean(pts?.length) && pts.some(p => Math.hypot(p.x - inst.rest.x, p.y - inst.rest.y) < GIANT_NEAR)
-  over && (inst.giantHead = pts[0])
-  inst.hideFor = over ? HIDE_HOLD : Math.max(0, inst.hideFor - dt)
-  return inst.hideFor > 0 ? inst.giantHead : null
-}
-//
-// Watching the giant swim over it: resting, its head turned up at the
-// giant's, its eye on it.
-//
-function watchGiant(inst, giant, dt) {
-  inst.state = STATE.REST
-  inst.look = giant
-  moveTo(inst, inst.rest, SINK_SPEED, dt)
-  turnTo(inst, REST_DIR.x, REST_DIR.y, dt)
-  inst.jaw += (SHUT + REST_OPEN - inst.jaw) * Math.min(1, OPEN_RATE * dt)
-}
-//
-// The giant over it: out of a strike (or a runner's chewing: swallowed) it
-// sinks back down at once (true: done for this frame). The hero it chews it
-// keeps on with, down under the water.
-//
-function hide(inst, ctx) {
-  if (inst.state === STATE.STRIKE) {
-    startSink(inst)
-    return true
-  }
-  if (inst.state !== STATE.CHEW || holdsHero(inst)) return false
-  ctx.onSwallow(inst.prey, eyeAt(inst))
-  startSink(inst)
-  return true
 }
 //
 // A way turned up into the upper sector if it points lower (its side
@@ -968,7 +908,7 @@ function preyOn(kind, p, runner) {
   return { kind, x: p.x, y: p.y, runner, share, strike: Boolean(runner) || p.x >= Layout.BANK_TIP_X - STRIKE_REACH }
 }
 function onBank(p) {
-  return p.x > Layout.BANK_TIP_X - WATCH_REACH && p.x < Layout.BANK_TIP_X + EDGE_PAST && p.y < Layout.LAKE_SURFACE_Y && p.y > Layout.LAKE_SURFACE_Y - ABOVE
+  return p.x > Layout.BANK_TIP_X - WATCH_REACH && p.x < Layout.BANK_TIP_X + EDGE_PAST && p.y < Layout.LAKE_SURFACE_Y + SHALLOW && p.y > Layout.LAKE_SURFACE_Y - ABOVE
 }
 //
 // The strike begins: out of the water first, jaws opening.
@@ -1128,7 +1068,7 @@ function livePrey(prey, ctx) {
   if (!prey) return null
   if (prey.water) return sinkingHero(ctx)
   const p = prey.kind === PREY.HERO ? ctx.hero : (ctx.runnerAbout(prey.runner) ? prey.runner.pos : null)
-  if (!p || p.x < Layout.BANK_TIP_X - WATCH_REACH || p.y > Layout.LAKE_SURFACE_Y) return null
+  if (!p || p.x < Layout.BANK_TIP_X - WATCH_REACH || p.y > Layout.LAKE_SURFACE_Y + SHALLOW) return null
   return { ...prey, x: p.x, y: p.y }
 }
 //
@@ -1194,7 +1134,7 @@ function startSink(inst) {
   inst.gripAt = null
 }
 //
-// Sinking back home into the hollow, jaws shut — from over the bank back
+// Sinking back home onto the slope, jaws shut — from over the bank back
 // round the lip's tip first, from over the water straight down under it
 // first (taking down anyone standing on its head) —; home, it rests.
 //

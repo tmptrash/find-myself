@@ -53,6 +53,10 @@ const MIDDLE_TALLER = 0.3
 const REST_LEAN = 0.1
 const ROOT_SINK = 1.5
 //
+// A tuft's height, for its roots (forest-plant-roots.js).
+//
+const TUFT_H = 24
+//
 // Swing: a blade is a spring (stiffness STIFF_MIN..+RANGE, damping
 // DAMP_MIN..+RANGE, so it rings for a second or two). A mover faster than
 // MOVER_MIN_SPEED pushes the blades within its reach with PUSH * its speed
@@ -88,7 +92,7 @@ const bakedByK = new WeakMap()
  * @param {number} cfg.x2 - Right world X of the grass strip
  * @param {function(number, number): boolean} cfg.isSpotFree - (x, halfW) => whether grass may stand there
  * @param {function(number): number} cfg.baseY - World Y of the ground under an X
- * @returns {Object} Grass inst
+ * @returns {Object} Grass inst (`tufts`: every tuft's foot, world X, and height)
  */
 export function create(cfg) {
   const { k, x1, x2, isSpotFree, baseY } = cfg
@@ -98,6 +102,7 @@ export function create(cfg) {
     k,
     atlas,
     blades: [],
+    tufts: [],
     movers: [],
     moverCount: 0,
     prevX: [],
@@ -185,6 +190,7 @@ function plantClump(inst, rng, x, baseY) {
   const tufts = CLUMP_TUFTS_MIN + Math.floor(rng() * CLUMP_TUFTS_RANGE)
   for (let t = 0; t < tufts; t++) {
     const tx = x + (rng() * 2 - 1) * CLUMP_SPREAD
+    inst.tufts.push({ x: tx, size: TUFT_H })
     const blades = TUFT_BLADES_MIN + Math.floor(rng() * TUFT_BLADES_RANGE)
     for (let b = 0; b < blades; b++) {
       const bx = tx + (rng() * 2 - 1) * TUFT_SPREAD

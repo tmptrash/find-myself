@@ -3,6 +3,7 @@ import { initBody, samplePredatorSpineHitPoints, sizeAt, tickBody } from './pred
 import * as PredatorDraw from './predator-draw.js'
 import { bodyGround, tickLegs } from './predator-ik.js'
 import { initEyes, tickEyes } from './predator-eyes.js'
+import * as Fright from './predator-fright.js'
 import { tickMove, startFleeMove } from './predator-move.js'
 import {
   cancelPredatorFeast,
@@ -93,7 +94,8 @@ const FOOT_NEAR_STEP = 0.02
 // It hisses all the while it attacks the hero (ATTACK_STATES), heard
 // HISS_HEAR px off, and HISS_LINGER s on once it has broken off (a hero
 // hopping beside it is lost and found at every hop: its hiss does not
-// stutter with him). Swimming, its strokes are heard: a take of the water
+// stutter with him); a burst by it it hisses at for a moment too
+// (predator-fright.js). Swimming, its strokes are heard: a take of the water
 // steps (the hero's own splash as he falls into the lake), no two played
 // alike (Sound.playWaterStroke), every STROKE_EVERY s — sooner or later
 // by up to STROKE_EVERY_JITTER of that —, STROKE_VOLUME loud right by him,
@@ -110,7 +112,7 @@ const STROKE_MIN_SPEED = 20
 const STROKE_VOLUME = 0.42
 const STROKE_HEAR = CFG.audio.hear.splash
 //
-// A burst closer than this (to the body centre) sends the crawler fleeing.
+// A burst closer than this (to the body centre) frightens the crawler off.
 //
 const FLEE_TRIGGER_RADIUS = 460
 //
@@ -200,6 +202,7 @@ export function create(cfg) {
     strokeIn: 0
   }
   inst.groundAt = x => predatorSurfaceAt(inst, x)
+  Fright.init(inst)
   initBody(inst)
   initLegs(inst)
   initEyes(inst)
@@ -226,6 +229,7 @@ export function update(inst, dt) {
   const feasting = isPredatorFeasting(inst)
   const hero = feasting ? null : heroPoint(inst)
   tickMove(inst, dt, hero)
+  Fright.settle(inst, dt)
   tickHiss(inst, dt)
   tickStrokes(inst, dt)
   tickBody(inst, dt)
@@ -323,7 +327,8 @@ export function notifyKill(inst) {
 }
 
 /**
- * Burst at fromX — a crawler within range jerks away from it and flees.
+ * Burst at fromX — a crawler within range takes fright (predator-fright.js)
+ * and then flees; one in the water or already on the run flees at once.
  * @param {Object} inst - Predator inst
  * @param {number} fromX - Burst world X
  */
@@ -333,11 +338,12 @@ export function startFlee(inst, fromX) {
   // and that swim owns it till it is ashore: a flight begun now only waited
   // and then ran its stale way, back out to the island.
   //
-  if (!inst || inst.obj?.hidden || inst.islandRetreatX != null) return
+  if (!inst || inst.obj?.hidden || inst.islandRetreatX != null || inst.state === Fright.STATE) return
   const centerX = predatorBodyCenterX(inst)
   if (Math.abs(centerX - fromX) > FLEE_TRIGGER_RADIUS) return
   isPredatorFeasting(inst) && cancelPredatorFeast(inst)
-  startFleeMove(inst, centerX >= fromX ? 1 : -1)
+  const away = centerX >= fromX ? 1 : -1
+  inst.swimming || inst.state === 'flee' ? startFleeMove(inst, away) : Fright.start(inst, fromX, away)
 }
 
 function initLegs(inst) {
@@ -435,8 +441,8 @@ function syncFootstepAudibility(inst) {
 //
 function tickHiss(inst, dt) {
   if (!inst.sfx) return
-  const attacking = ATTACK_STATES.includes(inst.state) && !inst.obj.hidden
-  inst.hissLeft = attacking ? HISS_LINGER : Math.max(0, inst.hissLeft - dt)
+  const hissing = (ATTACK_STATES.includes(inst.state) || Fright.isHissing(inst)) && !inst.obj.hidden
+  inst.hissLeft = hissing ? HISS_LINGER : Math.max(0, inst.hissLeft - dt)
   Sound.setForestPredatorHiss(inst.sfx, inst.hissLeft > 0 ? Sound.heard(inst.sfx, inst.x, inst.y, HISS_HEAR) : 0, inst.x)
 }
 //
@@ -451,14 +457,18 @@ function tickStrokes(inst, dt) {
   near > 0 && Sound.playWaterStroke(inst.sfx, STROKE_VOLUME * near, inst.x)
 }
 //
-// The mouth: open while it attacks (MOUTH_BY_STATE), open going for an apple
+// The mouth: open while it attacks (MOUTH_BY_STATE) or hisses at a burst, open going for an apple
 // and shut as the bite reaches it (feastMouthOpen), shut otherwise.
 //
 function tickMouth(inst, dt) {
-  const target = inst.state === 'feast' ? feastMouthOpen(inst) : (MOUTH_BY_STATE[inst.state] ?? 0)
+  const target = mouthTarget(inst)
   const rate = target < inst.mouth ? MOUTH_SHUT_EASE : MOUTH_OPEN_EASE
   inst.mouth += (target - inst.mouth) * Math.min(1, dt * rate)
   inst.headPitch += (headPitchTarget(inst) - inst.headPitch) * Math.min(1, dt * HEAD_PITCH_EASE)
+}
+function mouthTarget(inst) {
+  if (inst.state === 'feast') return feastMouthOpen(inst)
+  return Fright.isHissing(inst) ? 1 : MOUTH_BY_STATE[inst.state] ?? 0
 }
 //
 // The angle (rad, down positive) of the line from the head to what it goes

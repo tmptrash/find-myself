@@ -27,7 +27,6 @@ const EPS = 1e-6
 const HALF = 0.5
 const STRETCH_MIN = 0.05
 const STRETCH_MAX = 1.6
-const TRI = 3
 //
 // A point being skinned, kept in one numeric buffer (its rest X and Y, the
 // bones' blend of it): fractions kept in an
@@ -84,7 +83,6 @@ export function create(cfg) {
       mirrored: false,
       roll: 1
     },
-    cutIdx: [],
     quadUv: null,
     quadKey: null
   }
@@ -158,14 +156,11 @@ export function pointAt(inst, picturePx, out) {
 }
 
 /**
- * Draws the mesh with a texture (its quad maps the UVs into it); with a
- * `cut`, only its triangles wholly kept: on the cut's side (a line through
- * (x, y), its normal (nx, ny) pointing to the side kept), or, the cut a
- * function, where it says (x, y) shows.
+ * Draws the mesh with a texture (its quad maps the UVs into it).
  * @param {Object} inst - Mesh instance
  * @param {Object} tex - Kaplay texture
  * @param {{x: number, y: number, w: number, h: number}} quad - The picture's place in the texture (0..1)
- * @param {Object} [opts] - color, opacity, cut {x, y, nx, ny} or (x, y) => boolean
+ * @param {Object} [opts] - color, opacity
  */
 export function onDraw(inst, tex, quad, opts = {}) {
   inst.quadUv ??= inst.uv.map(() => inst.k.vec2(0, 0))
@@ -176,7 +171,7 @@ export function onDraw(inst, tex, quad, opts = {}) {
   inst.k.drawPolygon({
     pts: inst.pts,
     uv: inst.quadUv,
-    indices: opts.cut ? cutIndices(inst, opts.cut) : inst.indices,
+    indices: inst.indices,
     tex,
     color: opts.color,
     opacity: opts.opacity ?? 1
@@ -230,25 +225,6 @@ function bindOf(inst, p) {
     w1 = ease(HALF - (1 - bestT) / inst.blend)
   }
   return { b0, b1, w0: 1 - w1, w1 }
-}
-//
-// The triangles wholly on a cut's kept side (or wholly where a cut
-// function keeps them).
-//
-function cutIndices(inst, cut) {
-  const out = inst.cutIdx
-  out.length = 0
-  for (let t = 0; t < inst.indices.length; t += TRI) {
-    const a = inst.indices[t]
-    const b = inst.indices[t + 1]
-    const c = inst.indices[t + 2]
-    kept(inst, a, cut) && kept(inst, b, cut) && kept(inst, c, cut) && out.push(a, b, c)
-  }
-  return out
-}
-function kept(inst, i, cut) {
-  const p = inst.pts[i]
-  return typeof cut === 'function' ? cut(p.x, p.y) : (p.x - cut.x) * cut.nx + (p.y - cut.y) * cut.ny >= 0
 }
 function ease(u) {
   return u * u * (3 - 2 * u)

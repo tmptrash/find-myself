@@ -102,6 +102,14 @@ export function paintOnCanvas(ctx, foot, scale) {
   freeCanvas(body.canvas)
   freeCanvas(plants.canvas)
 }
+
+/**
+ * The grass and ferns at its foot, for their roots (the menu's backdrop).
+ * @returns {Array<{x: number, size: number}>} Their feet from the trunk's middle and heights (the level's px)
+ */
+export function rootedPlants() {
+  return PLANTS_FERNS
+}
 //
 // The stump and its greens as sprites, with their places from its foot.
 //

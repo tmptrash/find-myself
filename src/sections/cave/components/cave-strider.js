@@ -118,8 +118,7 @@ const FLEE_EVERY = 0.2
 // Fear (world px): anything within FEAR_R along the lake, from FEAR_ABOVE
 // over the surface (a bank, the air over the water) to FEAR_BELOW under it
 // (something sinking). It rows away from the middle of all it fears there
-// (a long thing — the giant — is feared all along, not by its nearest
-// point) and keeps that way FLEE_HOLD s, so it never dithers. A way with
+// and keeps that way FLEE_HOLD s, so it never dithers. A way with
 // less than CORNER_ROOM px of water left is shut: it rows the other way,
 // right past what it fears, and holds that way CROSS_HOLD s — on across
 // to the lake's other side — once it has set out. Another strider

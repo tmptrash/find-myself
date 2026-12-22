@@ -2,14 +2,16 @@ import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-para
 import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
 import { forestContactShadowRgb, paintForestContactShadow } from './forest-atmosphere.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
-import { drawForestPlant, forestPlantBounds } from './forest-plants.js'
+import { SMALL_PLANT_MAX_H, drawForestPlant, forestPlantBounds } from './forest-plants.js'
 import { drawForestMushroom } from './forest-mushrooms.js'
 //
 // Greens hiding the seam where a picture tree's trunk meets its roots: ferns,
 // pictured stones, mushrooms and a row of grass tufts standing on the ground
 // line round the trunk's foot, back to front, with soft contact shadows;
-// baked into one sprite, graded and grained like the forest floor (or
-// painted as they are, for the menu's backdrop: paintForestFootPlants).
+// baked into two sprites — the small ones (no taller than SMALL_PLANT_MAX_H)
+// apart, to stand in front of the hero —, graded and grained like the forest
+// floor (or painted as they are on one canvas, for the menu's backdrop:
+// paintForestFootPlants).
 //
 const FERN_SHADOW_RX = 0.4
 const FERN_SHADOW_RY = 5
@@ -48,18 +50,16 @@ const MUSHROOM_MAX_SIZE = 26
  * @param {Array<{x: number, canvas: HTMLCanvasElement, w: number, h: number}>} [cfg.stones=[]] - Pictured stones (x from the foot, world size)
  * @param {{x1: number, x2: number}|Array<{x1: number, x2: number}>} [cfg.clear] - Ground span or spans (x from
  *   the foot) left bare: nothing reaching into them is drawn
- * @returns {{sprite: string, dx: number, dy: number, stones: Array<{x1: number, x2: number, up: number}>}}
- *   Sprite, its top-left from the foot, and the stones' spans from the foot with how high they stand
+ * @returns {{sprite: string, small: string, dx: number, dy: number, stones: Array<{x1: number, x2: number, up: number}>, rooted: Array<{x: number, size: number}>}}
+ *   Sprites (the small plants' own: `small`), their top-left from the foot, the stones' spans from the foot with how high they stand, and the grass and ferns (x from the foot, height)
  */
 export function bakeForestFootPlants(k, cfg) {
-  const { canvas, dx, dy } = paintForestFootPlants(cfg)
-  applyForestLayerGradeToCanvas(canvas, {
-    ...FOREST_LAYER_GRADE.material,
-    grainBlockSize: forestFilmGrainBlockPxForTier('gameplay')
-  }, cfg.seed)
-  k.loadSprite(cfg.name, canvas)
+  const { canvas, front, dx, dy, rooted } = paintPlants(cfg, true)
+  const small = `${cfg.name}-small`
+  bakePlants(k, cfg.name, canvas, cfg.seed)
+  bakePlants(k, small, front, cfg.seed + 1)
   const stones = (cfg.stones ?? []).map(s => ({ x1: s.x - s.w / 2, x2: s.x + s.w / 2, up: s.h * (1 - STONE_SINK_SHARE) }))
-  return { sprite: cfg.name, dx, dy, stones }
+  return { sprite: cfg.name, small, dx, dy, stones, rooted }
 }
 
 /**
@@ -67,18 +67,32 @@ export function bakeForestFootPlants(k, cfg) {
  * graded (bakeForestFootPlants grades its bake; the menu's backdrop grains
  * its whole picture at once).
  * @param {Object} cfg - As bakeForestFootPlants' cfg (no name)
- * @returns {{canvas: HTMLCanvasElement, dx: number, dy: number}} The canvas and its top-left from the foot
+ * @returns {{canvas: HTMLCanvasElement, dx: number, dy: number, rooted: Array<{x: number, size: number}>}} The canvas, its top-left from the foot, the grass and ferns (x from the foot, height)
  */
 export function paintForestFootPlants(cfg) {
+  return paintPlants(cfg, false)
+}
+function bakePlants(k, name, canvas, seed) {
+  applyForestLayerGradeToCanvas(canvas, {
+    ...FOREST_LAYER_GRADE.material,
+    grainBlockSize: forestFilmGrainBlockPxForTier('gameplay')
+  }, seed)
+  k.loadSprite(name, canvas)
+}
+//
+// The greens on their canvas; `apart`: the small ones on a second one over it
+// (`front`), all the shadows staying on the first.
+//
+function paintPlants(cfg, apart) {
   const { below, seed, ferns, tufts, mushrooms = [], spotted = [], stones = [], clear = null } = cfg
   const reach = plantsReach(ferns, tufts)
   const halfW = Math.ceil(Math.max(cfg.halfW, reach.halfW))
   const above = Math.ceil(Math.max(cfg.above, reach.above))
-  const canvas = document.createElement('canvas')
-  canvas.width = halfW * 2
-  canvas.height = above + below
+  const canvas = plantsCanvas(halfW * 2, above + below)
+  const front = apart ? plantsCanvas(halfW * 2, above + below) : canvas
   const ctx = canvas.getContext('2d')
-  ctx.imageSmoothingQuality = 'high'
+  const smallCtx = front.getContext('2d')
+  const rooted = []
   const shadow = forestContactShadowRgb()
   const rng = createSeededRandom(seed)
   const cx = halfW
@@ -86,7 +100,8 @@ export function paintForestFootPlants(cfg) {
   ferns.forEach(f => {
     if (inClear(f.x, f.size * FOOTPRINT_SHARE, clear)) return
     paintForestContactShadow(ctx, cx + f.x, baseY, f.size * FERN_SHADOW_RX, FERN_SHADOW_RY, shadow)
-    drawForestPlant(ctx, { x: cx + f.x, baseY, size: f.size, rng })
+    drawForestPlant(f.size > SMALL_PLANT_MAX_H ? ctx : smallCtx, { x: cx + f.x, baseY, size: f.size, rng })
+    rooted.push(f)
   })
   stones.forEach(s => {
     if (inClear(s.x, s.w / 2, clear)) return
@@ -96,17 +111,25 @@ export function paintForestFootPlants(cfg) {
   mushrooms.forEach(x => {
     if (inClear(x, MUSHROOM_MAX_SIZE * FOOTPRINT_SHARE, clear)) return
     paintForestContactShadow(ctx, cx + x, baseY, MUSH_SHADOW_RX, MUSH_SHADOW_RY, shadow)
-    drawForestMushroom(ctx, { x: cx + x, baseY, rng })
+    drawForestMushroom(smallCtx, { x: cx + x, baseY, rng })
   })
   spotted.forEach(x => {
-    inClear(x, MUSHROOM_MAX_SIZE * FOOTPRINT_SHARE, clear) || drawForestMushroom(ctx, { x: cx + x, baseY, rng })
+    inClear(x, MUSHROOM_MAX_SIZE * FOOTPRINT_SHARE, clear) || drawForestMushroom(smallCtx, { x: cx + x, baseY, rng })
   })
   for (let x = tufts.from; x <= tufts.to; x += tufts.step) {
     if (inClear(x, TUFT_MAX_SIZE * FOOTPRINT_SHARE, clear)) continue
     paintForestContactShadow(ctx, cx + x, baseY, TUFT_SHADOW_RX, TUFT_SHADOW_RY, shadow)
-    drawForestPlant(ctx, { x: cx + x, baseY, rng })
+    drawForestPlant(smallCtx, { x: cx + x, baseY, rng })
+    rooted.push({ x, size: TUFT_MAX_SIZE })
   }
-  return { canvas, dx: -halfW, dy: -above }
+  return { canvas, front, dx: -halfW, dy: -above, rooted }
+}
+function plantsCanvas(w, h) {
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  canvas.getContext('2d').imageSmoothingQuality = 'high'
+  return canvas
 }
 //
 // Whether a footprint (base x, half width) reaches into a clear span.

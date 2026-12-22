@@ -184,20 +184,12 @@ const FEATHER_ABOVE_UNDER = 40
 const CORNER_REACH = 110
 //
 // A top run steeper than this (px over the run) gets a slope piece — not
-// one steeper than SLOPE_MAX (px per px): a drop that sheer (into a bank's
-// hollow) is no slope a piece could lie on; nor one in the pool's basin
+// one steeper than SLOPE_MAX (px per px): a drop that sheer is no slope a piece could lie on; nor one in the pool's basin
 // (Layout.POCKET_POOL): the floor's fillet lifts the top there off the
 // knots, and a piece laid on them would stick up out of its bottom.
 //
 const SLOPE_MIN_RISE = 10
 const SLOPE_MAX = 5
-//
-// A hollow (Layout.BANK_HOLLOW_L / _R) is cut out of the soil, its arc edged
-// with the underside's ragged pieces; once the top strips are on, it is
-// cut again HOLLOW_SPILL px inside its arc (so the edge pieces' ragged rim
-// stays, and nothing else of the top reaches into it).
-//
-const HOLLOW_SPILL = 4
 //
 // A big stone showing less than SHOWN_LEAST of itself over the soil (up a
 // steep rise, sunk by the lowest ground under its foot) is not drawn in
@@ -624,11 +616,8 @@ function ledgeBody(p) {
     ...(joinedBelow ? [{ x: underL - ENVELOPE, y: p.faceTo }] : []),
     ...faceL.map(pt => ({ x: pt.x - ENVELOPE, y: pt.y })).reverse()
   ]
-  const hollows = p.hollows ?? []
-  hollows.forEach(h => edges.push({ name: 'edgeB', pts: Layout.hollowArc(h) }))
-  const holes = hollows.map(h => ({ first: Layout.hollowOutline(h), last: Layout.hollowOutline(h, HOLLOW_SPILL) }))
   const fades = p.fadeUnder ? [{ pts: line(p.fadeUnder.x1, p.fadeUnder.x2, bottomAt), width: p.fadeUnder.width }] : []
-  return { core, edges, corners, top: topOf(p, span), slopes: slopesOf(p), envelope, holes, feathers: joinedBelow ? [joinFeather(p, underL)] : [], fades }
+  return { core, edges, corners, top: topOf(p, span), slopes: slopesOf(p), envelope, feathers: joinedBelow ? [joinFeather(p, underL)] : [], fades }
 }
 //
 // A chain with its points inside a box left out (a ledge's underside where
@@ -847,12 +836,12 @@ function byMouth(p, x) {
   return Boolean(Layout.BURROW_XS[p.id]?.some(mouth => Math.abs(mouth - x) < MOUTH_CLUSTER_CLEAR))
 }
 //
-// Whether a cluster at x would lie on the pit's open mouth (Layout.PIT x1):
+// Whether a cluster at x would lie on the pit's open mouth (Layout.PIT mouth):
 // the burrow's mouth keeps off stones, and one there pushed it far aside
 // of the pit it was laid for.
 //
 function onPitMouth(p, x) {
-  return p.id === Layout.PIT.on && Math.abs(x - Layout.PIT.x1) < SPOT_CLEAR
+  return p.id === Layout.PIT.on && Math.abs(x - Layout.PIT.mouth) < SPOT_CLEAR
 }
 //
 // Whether a cluster at x would lie in the glowing pool's bowl (or within
@@ -1025,9 +1014,13 @@ function clipTop(layer, clip, p) {
   ctx.globalCompositeOperation = 'destination-out'
   ctx.beginPath()
   ctx.moveTo(from, layer.y)
-  for (let x = from; x <= to; x += CLIP_STEP) ctx.lineTo(x, clip.along === undefined ? clip.y : baseAt(p, x) + clip.along)
+  for (let x = from; x < to; x += CLIP_STEP) ctx.lineTo(x, clipY(clip, p, x))
+  ctx.lineTo(to, clipY(clip, p, to))
   ctx.lineTo(to, layer.y)
   ctx.closePath()
   ctx.fill()
   ctx.restore()
+}
+function clipY(clip, p, x) {
+  return clip.along === undefined ? clip.y : baseAt(p, x) + clip.along
 }

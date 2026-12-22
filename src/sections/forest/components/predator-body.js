@@ -40,6 +40,16 @@ const MAX_STRETCH = 1.3
 //
 const FOLD_LIFT = 5
 //
+// Drawn in with fright (inst.squeeze) its back arches up in the middle, by
+// SQUEEZE_HUMP px for a body drawn in to nothing.
+//
+const SQUEEZE_HUMP = 15
+//
+// Its head thrown up, the body rises toward it evenly; in fright only its
+// front does (REAR_CURVE), the legs further back keep to the ground.
+//
+const REAR_CURVE = 3
+//
 // Turning round with the hero on its back (the stick turn), it turns the
 // same way, its head held still: the turn runs down the body as a wave —
 // the head's end first, each segment later by its share of RIDE_TURN_WAVE
@@ -109,21 +119,10 @@ export function initBody(inst) {
     inst.segments.push({
       x,
       y: inst.groundAt(x) - ride(inst, i),
-      radius: segmentRadius(i)
+      radius: segmentRadius(i),
+      link: GAPS[i]
     })
   }
-}
-
-/**
- * How far a ride turn (progress t, 0..1, even in time) has turned the body
- * at `dist` px behind the head: 0 not yet … 1 turned, eased.
- * @param {Object} inst - Predator inst
- * @param {number} t - Turn progress
- * @param {number} dist - Distance behind the head along the body (px)
- * @returns {number}
- */
-export function rideTurnWaveAt(inst, t, dist) {
-  return rideTurnWave(t, indexAt(dist / Math.max(1, inst.stretch ?? 1)), SEGMENT_COUNT)
 }
 
 /**
@@ -137,18 +136,19 @@ export function sizeAt(index) {
 }
 
 /**
- * The body's stretch now: the charge's and the speed's, capped at MAX_STRETCH.
+ * The body's stretch now: the charge's and the speed's, capped at MAX_STRETCH,
+ * less what it is drawn in by (inst.squeeze: predator-fright.js).
  * @param {Object} inst - Predator inst
  * @returns {number}
  */
 export function totalStretch(inst) {
-  return Math.min(MAX_STRETCH, Math.max(1, inst.stretch ?? 1) * (inst.speedStretch ?? 1))
+  return Math.min(MAX_STRETCH, Math.max(1, inst.stretch ?? 1) * (inst.speedStretch ?? 1)) * inst.squeeze
 }
 
 /**
  * Spine sample for hit tests — full stretched length from the head, not lagging segment poses.
  * @param {Object} inst - Predator inst
- * @returns {Array<{x: number, y: number, radius: number}>}
+ * @returns {Array<{x: number, y: number, radius: number, link: number}>} (`link`: how long its section is laid straight)
  */
 export function samplePredatorSpineHitPoints(inst) {
   const n = inst.segments?.length ?? 0
@@ -159,7 +159,7 @@ export function samplePredatorSpineHitPoints(inst) {
   for (let i = 0; i < n; i++) {
     const x = inst.x - dir * stretch * OFFSETS[i]
     const y = inst.groundAt(x) - ride(inst, i) - inst.headLift * (1 - i / (n - 1))
-    pts.push({ x, y, radius: inst.segments[i].radius })
+    pts.push({ x, y, radius: inst.segments[i].radius, link: GAPS[i] * stretch })
   }
   return pts
 }
@@ -179,6 +179,7 @@ export function tickBody(inst, dt) {
   head.x = inst.x
   head.y = inst.groundAt(inst.x) - ride0 - inst.headLift - gaitLift(inst, 0)
   const stretch = totalStretch(inst)
+  const rear = inst.state === 'fright' ? REAR_CURVE : 1
   const followBase = 1 - Math.exp(-dt * (inst.spineFollowRate ?? 9))
   const maxStretch = inst.swimming ? Math.max(1, inst.stretch) * SWIM_MAX_GAP_STRETCH : Infinity
   for (let i = 1; i < inst.segments.length; i++) {
@@ -186,10 +187,12 @@ export function tickBody(inst, dt) {
     const seg = inst.segments[i]
     const aim = inst.dir
     const gap = GAPS[i] * stretch
+    seg.link = gap
     const maxGap = GAPS[i] * maxStretch
     const wantX = prev.x - aim * gap
     const fold = Math.max(0, Math.min(1, 1 - aim * (prev.x - seg.x) / gap))
-    const wantY = inst.groundAt(wantX) - ride(inst, i) - inst.headLift * (1 - i / inst.segments.length) - gaitLift(inst, i) - fold * FOLD_LIFT
+    const hump = Math.sin(Math.PI * i / inst.segments.length) * (1 - inst.squeeze) * SQUEEZE_HUMP
+    const wantY = inst.groundAt(wantX) - ride(inst, i) - inst.headLift * (1 - i / inst.segments.length) ** rear - gaitLift(inst, i) - fold * FOLD_LIFT - hump
     const along = i / (inst.segments.length - 1)
     const follow = followBase * (1 - along * 0.4)
     seg.x += (wantX - seg.x) * follow
@@ -281,6 +284,7 @@ function applyBlendedRideTurn(inst) {
     const seg = inst.segments[i]
     const src = from[i] ?? seg
     const u = rideTurnWave(t, i, n)
+    seg.link = src.link + (GAPS[i] * inst.stretch - src.link) * u
     const oldX = frontSrc ? src.x - frontSrc.x : src.x
     const oldY = frontSrc ? src.y - frontSrc.y : src.y
     const newX = frontSrc ? x - frontX : x
@@ -297,7 +301,7 @@ function applyBlendedRideTurn(inst) {
 }
 //
 // A segment's point of the stick turn's wave (index along the body, from
-// the head; it may fall between segments), eased.
+// the head), eased.
 //
 function rideTurnWave(t, index, count) {
   const at = count > 1 ? Math.min(1, index / (count - 1)) : 0
@@ -314,14 +318,6 @@ function sectionGaps() {
   const shares = Array.from({ length: SEGMENT_COUNT - 1 }, (_, i) => 1 - (1 - SECTION_TAIL) * i / last)
   const all = shares.reduce((sum, share) => sum + share, 0)
   return [0, ...shares.map(share => share * BODY_LENGTH / all)]
-}
-//
-// The segment (it may fall between two) `dist` px behind the head.
-//
-function indexAt(dist) {
-  let i = 1
-  while (i < SEGMENT_COUNT - 1 && OFFSETS[i] < dist) i++
-  return i - 1 + (dist - OFFSETS[i - 1]) / GAPS[i]
 }
 function segmentRadius(index) {
   if (index === 0) return HEAD_R

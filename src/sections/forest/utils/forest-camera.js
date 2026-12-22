@@ -187,6 +187,19 @@ export function followHero(inst, heroX, heroY, pixelAlignX = true, freeY = false
 }
 
 /**
+ * Turns the camera aside from where it has been placed this frame, to
+ * centre on an X — past the playfield's left edge too, as far as the
+ * level's art carries on there (filmPassLeft).
+ * @param {Object} inst - Camera instance from create()
+ * @param {number} x - World X to centre on
+ * @param {number} share - How far it has turned there (0..1)
+ */
+export function turnAside(inst, x, share) {
+  const aim = Math.max(inst.minCamX - inst.filmPassLeft, Math.min(inst.maxCamX, x))
+  showAt(inst, alignCamToGrid(inst.k.width(), inst.placedX + (aim - inst.placedX) * share), inst.placedY)
+}
+
+/**
  * Puts the camera straight onto the hero (spawn, respawn, teleports).
  * @param {Object} inst - Camera instance from create()
  * @param {number} heroX - Hero world X (anchor centre)

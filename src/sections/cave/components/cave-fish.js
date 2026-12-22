@@ -33,8 +33,8 @@ import { paintFishAtlas, bellyAt, FISH_ART, FISH_TYPES } from '../utils/cave-fis
 // the whole school goes into a frenzy: every fish swims to it, they
 // gather under it and leap at its fireflies one after another, hardly
 // resting between leaps. Something falling into the water near it, or
-// the hero in it, or the lake's giant coming for it, sends it fleeing. A
-// fish the giant eats comes back a while later, swimming in from behind
+// the hero in it, sends it fleeing. A
+// fish eaten comes back a while later, swimming in from behind
 // the lake bed's wall on either side, so the school keeps its number.
 //
 const SPRITE = 'cave0-fish'
@@ -285,39 +285,18 @@ const MOUTH_EASE = 14
 // way from the top it keeps to the bed, never against the bed); with less
 // than FLEE_CORNER px of water left that way it slips past the danger
 // instead, along the far side of the depth. Once there, still afraid, it
-// picks a new way. Chased by the giant it bolts straight on, away from
-// it, at its depth and side-on (z 0), BOLT_REACH px at BOLT_SPEED (slower
-// than the giant's chase) for at most BOLT_TIME s, heeding nothing else.
-// The giant's body it never swims across (its picture never over the
-// giant's): within GIANT_LOOK px of the giant's outline it flees over or
-// under it (the side it is on, or the other if there is no water that
-// way), aiming GIANT_PASS px clear of the outline, FLEE_REACH px on the
-// way it heads (the other way if the lake's end leaves it less than half
-// of that: cornered there it would only push against the giant); and no point of its spine comes nearer the outline than
-// its own half height (BODY_HALF of its length) and GIANT_PAD px — it
-// steers its head off the outline and swims round it head first, on the
-// side it came from; with no room there it passes in front of the giant
-// (only the fish the giant is chasing or holds is let in).
+// picks a new way.
 //
 const ENTRY_KEEP = 0.45
 const DIVE_TIME = 0.8
 const DIVE_DOWN = 70
 const FLEE_R = 160
-const GIANT_LOOK = 50
-const GIANT_PASS = 16
-const GIANT_PAD = 4
-const GIANT_STEER_PAD = 10
-const GIANT_STEER_Z = 0.3
-const BODY_HALF = 0.23
 const STARTLE_R = 420
 const FLEE_TIME = 1.6
 const FLEE_REACH = 260
 const FLEE_CORNER = 120
 const FLEE_DEPTH = 0.3
 const FLEE_DEPTH_RANGE = 0.4
-const BOLT_SPEED = 95
-const BOLT_REACH = 600
-const BOLT_TIME = 4
 //
 // Darting off (something snapping at it under the water), as a startled
 // fish does: for DART_TIME s it turns at DART_TURN rad/s however fast it
@@ -392,8 +371,8 @@ const ENTER_IN = 60
 const CULL_MARGIN = 60
 //
 // The school (createAll): how many of each kind (cave-fish-paint.js) and
-// their sizes (size..+range), seed; SMALL_KIND is the small one, the
-// giant's prey (an eaten one swims back in later, see comeBack).
+// their sizes (size..+range), seed (an eaten one swims
+// back in later, see comeBack).
 //
 const SCHOOL = [
   { type: 'round', count: 2, size: 1, range: 0.15 },
@@ -402,8 +381,7 @@ const SCHOOL = [
   { type: 'frill', count: 3, size: 0.6, range: 0.15 }
 ]
 const SET_SEED = 7420
-const SMALL_KIND = 'frill'
-const MODE = { CRUISE: 'cruise', HUNT: 'hunt', JUMP: 'jump', DIVE: 'dive', FLEE: 'flee', GONE: 'gone', ENTER: 'enter', HELD: 'held', BOLT: 'bolt', FORAGE: 'forage' }
+const MODE = { CRUISE: 'cruise', HUNT: 'hunt', JUMP: 'jump', DIVE: 'dive', FLEE: 'flee', GONE: 'gone', ENTER: 'enter', HELD: 'held', FORAGE: 'forage' }
 const HALF = 0.5
 const DEG = 180 / Math.PI
 const FULL_TURN = Math.PI * 2
@@ -503,7 +481,6 @@ export function create(cfg) {
     mesh: SkinMesh.create({ k, picture: A.picture, scale: cfg.size / TEX_PER_PX, cols: MESH_COLS, rows: MESH_ROWS, joints: MESH_JOINTS, anchor: MESH_ANCHOR, blend: MESH_BLEND }),
     flat: MESH_JOINTS.map(() => ({ x: 0, y: 0 })),
     finAt: { x: 0, y: 0 },
-    giantSide: 0,
     dartT: 0,
     dread: null,
     daring: false
@@ -564,7 +541,6 @@ export function keepAll(school) {
  * @param {Array<{x: number, y: number}>} ctx.swarmPrey - The swarm's fireflies among them
  * @param {{x: number, y: number}|null} ctx.swarm - The swarm's middle (null: home)
  * @param {Array<{x: number, y: number}>} ctx.threats - Things in the water it flees
- * @param {{pts: Array<{x: number, y: number}>, up: Array<number>, down: Array<number>}|null} [ctx.giant] - The giant's spine and outline over and under it (Giant.bodyLine), kept clear of
  * @param {Array<Object>} ctx.school - Every fish of the lake
  * @param {{x: number, y: number}|null} [ctx.dread] - The lurker plant's head, feared (see DREAD_R)
  * @param {(prey: Object) => boolean} [ctx.onReach] - A leap reached one of the swarm's fireflies: whether it is to be eaten (else it dodged); needed whenever swarmPrey has any
@@ -585,7 +561,6 @@ export function onUpdate(inst, ctx, dt = inst.k.dt()) {
   if (inst.mode === MODE.HELD) return
   decide(inst, ctx, dt)
   inst.mode === MODE.FORAGE && inst.posed ? straighten(inst, dt) : move(inst, ctx, dt)
-  ctx.giant && inst.mode !== MODE.BOLT && inst.mode !== MODE.JUMP && keepOffGiant(inst, ctx.giant, dt)
   inst.facing = Swim.facingOf(inst.joints, inst.facing, BODY_LEN * inst.size * FLIP_EDGE)
   inst.roll += Math.max(-ROLL_RATE * dt, Math.min(ROLL_RATE * dt, inst.facing - inst.roll))
   crossSurface(inst, ctx)
@@ -652,26 +627,8 @@ export function distanceTo(inst, p) {
 }
 
 /**
- * The fish is chased by the giant: it bolts straight on (dir) at its depth
- * (within the water where it is headed).
- * @param {Object} inst - Fish instance
- * @param {number} dir - 1 right, -1 left
- */
-export function bolt(inst, dir) {
-  const head = inst.joints[0]
-  inst.mode = MODE.BOLT
-  inst.modeT = 0
-  inst.prey = null
-  inst.want = BOLT_SPEED
-  const x = Swim.clamp(head.x + dir * BOLT_REACH, inst.minX, inst.maxX)
-  inst.target.x = x
-  inst.target.y = Swim.clamp(head.y, topFor(inst, x, TOP_PAD), bottomFor(inst, x))
-  inst.target.z = 0
-}
-
-/**
- * The fish is seized (in the giant's jaws): it stops swimming and is held
- * until eaten; the giant draws it in its mouth. Its shape as caught (each
+ * The fish is seized (in the trumpeter's funnel): it stops swimming and is held
+ * until eaten; what holds it draws it in its mouth. Its shape as caught (each
  * joint off its middle) is kept, turned so its head points `out` (out of
  * the mouth, its tail in it), its side shown the way it now faces.
  * @param {Object} inst - Fish instance
@@ -696,7 +653,7 @@ export function seize(inst, out) {
  * Holds a seized fish in the jaws: its middle at `at`, its shape as caught
  * turned by `angle` (its thrashing, the head's turn), drawn `share` of its
  * half length on along `dir` (into the mouth, as it is swallowed), fading
- * out from HELD_FADE_FROM of the way in; it is on the giant's near side
+ * out from HELD_FADE_FROM of the way in; it is on the holder's near side
  * (nearest the eye: drawn in its lightest shade).
  * @param {Object} inst - Fish instance
  * @param {{x: number, y: number}} at - World point (the gullet)
@@ -720,28 +677,8 @@ export function hold(inst, at, angle, dir, share) {
 }
 
 /**
- * Whether it is one of the lake's small fish (SMALL_KIND), the only ones
- * the giant hunts.
- * @param {Object} inst - Fish instance
- * @returns {boolean}
- */
-export function isSmall(inst) {
-  return inst.type === SMALL_KIND
-}
-
-/**
- * The middle of its body while it swims in the lake's water, else null —
- * half of it is in a mouth that reaches this point.
- * @param {Object} inst - Fish instance
- * @returns {{x: number, y: number}|null}
- */
-export function middle(inst) {
-  return swimmingHead(inst) && inst.joints[SEGMENTS >> 1]
-}
-
-/**
  * Its head while it swims in the lake's water (not gone, not leaping, not
- * still behind the bed's wall), else null — what the giant may catch.
+ * still behind the bed's wall), else null.
  * @param {Object} inst - Fish instance
  * @returns {{x: number, y: number, z: number}|null}
  */
@@ -806,7 +743,7 @@ export function leapLandingX(inst, y) {
  * @param {number} x - World X of the splash
  */
 export function startle(inst, x) {
-  if (inst.mode === MODE.JUMP || inst.mode === MODE.GONE || inst.mode === MODE.ENTER || inst.mode === MODE.HELD || inst.mode === MODE.BOLT || Math.abs(inst.joints[0].x - x) > STARTLE_R) return
+  if (inst.mode === MODE.JUMP || inst.mode === MODE.GONE || inst.mode === MODE.ENTER || inst.mode === MODE.HELD || Math.abs(inst.joints[0].x - x) > STARTLE_R) return
   flee(inst, x)
 }
 
@@ -833,13 +770,12 @@ export function depth(inst) {
 /**
  * Draws the fish (under the water's see-through paint): the far fin, its
  * whole body bent as one mesh, the near fins. A held fish is drawn only by
- * the giant holding it (`held`), in its mouth.
+ * what holds it (`held`), in its mouth.
  * @param {Object} inst - Fish instance
  * @param {{left: number, right: number, top: number, bottom: number}} view - World rect in view
- * @param {boolean} [held=false] - Drawing it in the giant's mouth
- * @param {Function} [cut] - Held: (x, y) => whether a point of it shows (out of the mouth); no side fins
+ * @param {boolean} [held=false] - Drawing it in the mouth that holds it
  */
-export function onDraw(inst, view, held = false, cut = null) {
+export function onDraw(inst, view, held = false) {
   const head = inst.joints[0]
   if (inst.mode === MODE.GONE || (inst.mode === MODE.HELD) !== held || head.x < view.left - CULL_MARGIN || head.x > view.right + CULL_MARGIN || head.y < view.top - CULL_MARGIN || head.y > view.bottom + CULL_MARGIN) return
   const parts = atlasFor.get(inst.k)?.[inst.type]
@@ -850,10 +786,6 @@ export function onDraw(inst, view, held = false, cut = null) {
   const shade = inst.shades[Math.round((depth(inst) + Z_MAX) / (2 * Z_MAX) * (SHADE_STEPS - 1))] ?? inst.shades[0]
   const opacity = held ? inst.heldFade : 1
   const body = (inst.mouth > HALF ? parts.bodyOpen : parts.body).quad
-  if (cut) {
-    SkinMesh.onDraw(inst.mesh, frame.tex, body, { color: shade, opacity, cut })
-    return
-  }
   drawSideFin(inst, parts.pectoral, PECT, inst.farShade, 1, opacity)
   drawBody(inst, frame.tex, body, shade, opacity, width)
   drawSideFin(inst, parts.pelvic, PELV, shade, 0, opacity)
@@ -924,16 +856,9 @@ function decide(inst, ctx, dt) {
     x >= inst.minX && x <= inst.maxX && toCruise(inst)
     return
   }
-  if (inst.mode === MODE.BOLT) {
-    const done = inst.modeT >= BOLT_TIME || Swim.dist3(inst.joints[0], inst.target) < ROAM_ARRIVE
-    done && toCruise(inst)
-    return
-  }
   inst.frenzy = isFeeding(inst, ctx.swarm)
   inst.dread = ctx.dread ?? null
   const head = inst.joints[0]
-  const near = ctx.giant && inst.mode !== MODE.FLEE && nearGiant(ctx.giant, head, GIANT_LOOK)
-  near && dodgeGiant(inst, near)
   const threat = ctx.threats.find(t => Math.abs(t.x - head.x) < FLEE_R && Math.abs(t.y - head.y) < FLEE_R)
   if (threat && inst.mode !== MODE.FLEE) flee(inst, threat.x)
   if (inst.mode === MODE.FLEE) {
@@ -1207,91 +1132,6 @@ function track(inst, x, dt) {
 function approachSpeed(inst, full) {
   return full * Math.max(NEAR_SHARE, Math.min(1, Swim.dist3(inst.joints[0], inst.target) / SLOW_R))
 }
-//
-// The giant's outline near a point: the nearest spot of its spine, the
-// way out from it (unit), how far its outline reaches over and under that
-// spot, how far the point is past it there (negative: inside it; over or
-// under the spine as the point is) — null if farther than `look` px past
-// it.
-//
-function nearGiant(giant, p, look) {
-  const pts = giant.pts
-  let best = null
-  for (let i = 1; i < pts.length; i++) {
-    const a = pts[i - 1]
-    const b = pts[i]
-    const dx = b.x - a.x
-    const dy = b.y - a.y
-    const l2 = dx * dx + dy * dy || 1
-    const t = Swim.clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / l2, 0, 1)
-    const qx = a.x + dx * t
-    const qy = a.y + dy * t
-    const d = Math.hypot(p.x - qx, p.y - qy)
-    const up = giant.up[i - 1] + (giant.up[i] - giant.up[i - 1]) * t
-    const down = giant.down[i - 1] + (giant.down[i] - giant.down[i - 1]) * t
-    const past = d - (p.y < qy ? up : down)
-    if (best && past >= best.past) continue
-    const nx = d > 0 ? (p.x - qx) / d : 0
-    const ny = d > 0 ? (p.y - qy) / d : (p.y < qy ? -1 : 1)
-    best = { x: qx, y: qy, nx, ny, up, down, past }
-  }
-  return best && best.past <= look ? best : null
-}
-//
-// Over or under the giant (the side it is on, else the other where the
-// water runs out that way), on the way it heads, clear of its outline.
-//
-function dodgeGiant(inst, near) {
-  const head = inst.joints[0]
-  const top = topFor(inst, head.x, TOP_PAD)
-  const bottom = bottomFor(inst, head.x)
-  const over = near.y - near.up - GIANT_PASS - fishHalf(inst)
-  const under = near.y + near.down + GIANT_PASS + fishHalf(inst)
-  const up = head.y < near.y ? over >= top || under > bottom : over >= top && under > bottom
-  const heading = Math.sign(inst.h.x) || inst.facing
-  const room = heading > 0 ? inst.maxX - head.x : head.x - inst.minX
-  const way = room < FLEE_REACH * HALF ? -heading : heading
-  inst.mode = MODE.FLEE
-  inst.modeT = 0
-  inst.prey = null
-  inst.want = FLEE_SPEED
-  inst.target.x = Swim.clamp(head.x + way * FLEE_REACH, inst.minX, inst.maxX)
-  inst.target.y = Swim.clamp(up ? over : under, top, bottom)
-  inst.target.z = head.z
-}
-//
-// Kept off the giant head first, never pushed sideways: once its head
-// comes within its own half height, GIANT_PAD and GIANT_STEER_PAD px of
-// the giant's outline, it turns (at TURN_RATE_FAST) to swim along the
-// outline the way it heads, turned out from it the more the deeper it is
-// in — its body following its head round. Only on the side of the giant
-// it came at it from: one already past the giant's spine is passing in
-// front of it, and lets be (as it does with no water left that way).
-//
-function keepOffGiant(inst, giant, dt) {
-  const head = inst.joints[0]
-  const clear = fishHalf(inst) + GIANT_PAD + GIANT_STEER_PAD
-  const near = nearGiant(giant, head, clear)
-  if (!near) {
-    inst.giantSide = 0
-    return
-  }
-  const side = head.y < near.y ? -1 : 1
-  inst.giantSide ||= side
-  if (side !== inst.giantSide) return
-  const along = Math.sign(inst.h.x * -near.ny + inst.h.y * near.nx) || 1
-  const deep = Swim.clamp((clear - near.past) / clear, 0, 1)
-  const wx = -near.ny * along * (1 - deep) + near.nx * deep
-  const wy = near.nx * along * (1 - deep) + near.ny * deep
-  const ahead = { x: head.x + wx * clear, y: head.y + wy * clear }
-  if (ahead.y < topFor(inst, ahead.x, 0) || ahead.y > CaveLake.bottomAt(inst.lake, ahead.x)) return
-  const want = { x: 0, y: 0, z: 0 }
-  Swim.setDir(want, wx, wy, inst.h.z * GIANT_STEER_Z)
-  Swim.turnToward(inst.h, want, TURN_RATE_FAST * dt, inst.turnSide)
-}
-function fishHalf(inst) {
-  return BODY_HALF * BODY_LEN * inst.size
-}
 function flee(inst, fromX) {
   const head = inst.joints[0]
   const away = Math.sign(head.x - fromX) || inst.facing
@@ -1527,7 +1367,7 @@ function swim(inst, dt) {
   inst.lastHeadY = head.y
   const t = inst.target
   const want = { x: t.x - head.x, y: t.y - head.y, z: t.z - head.z }
-  const fast = inst.frenzy || inst.mode === MODE.HUNT || inst.mode === MODE.FLEE || inst.mode === MODE.BOLT
+  const fast = inst.frenzy || inst.mode === MODE.HUNT || inst.mode === MODE.FLEE
   const darting = inst.dartT > 0
   const kick = darting && inst.dartT > DART_TIME - DART_TURN_TIME && inst.dartT - dt <= DART_TIME - DART_TURN_TIME
   inst.dartT = Math.max(0, inst.dartT - dt)
@@ -1584,8 +1424,7 @@ function keepInWater(inst, dt) {
   }
 }
 //
-// The highest its head may swim at x: pad px under the water's top (the
-// surface, or a bank hollow's ceiling).
+// The highest its head may swim at x: pad px under the water's top.
 //
 function topFor(inst, x, pad) {
   return CaveLake.waterTopAt(inst.lake, x) + pad

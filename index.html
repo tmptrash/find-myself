@@ -72,6 +72,22 @@
     }
   }
   /*
+   * The loader before the ready screen: lifted so that its eye is where that
+   * screen's eye will be (scenes/ready.js: the middle of its white 212.5 px
+   * over the ground line, 0.66 of the height down; with a mouse raised by 4 %
+   * of the height more, as far as the title over it has its room: raiseEye).
+   * boot-loader.js stands it there to the pixel once that screen is laid out.
+   */
+  :root.ready-loader {
+    --loader-shift: calc(-0.003 * var(--loader-side));
+    --loader-lift: calc(16vh - 0.4566 * var(--loader-side));
+  }
+  @media not all and (pointer: coarse) {
+    :root.ready-loader {
+      --loader-lift: calc(16vh - 0.4566 * var(--loader-side) - clamp(0px, 66vh - 1.2297 * var(--loader-side), 4vh));
+    }
+  }
+  /*
    * The still of a level's big eye, in the middle of its loader till the eye
    * itself is drawn (boot-loader.js); the pictures come from
    * scripts/loader-stills.js.
@@ -88,12 +104,14 @@
 </style>
 <script>
   // The saved level (or the one the page's link names) picks the start
-  // loader's eye, as boot-loader.js setLoaderScene does: here, ahead of the
-  // loader's markup, so the other level's eye is never painted
+  // loader's eye, as boot-loader.js setLoaderScene does (and whether it is
+  // the ready screen's: --loader-lift): here, ahead of the loader's markup,
+  // so the other level's eye is never painted
   try {
     const scene = new URLSearchParams(location.search).get('scene')
     const level = /^lesson-/.test(scene) ? scene : JSON.parse(localStorage.getItem('rootward'))?.lastLesson
     if (/^lesson-cave\./.test(level)) document.documentElement.classList.add('cave-loader')
+    if ((!scene || scene === 'ready') && !sessionStorage.getItem('resumeScene')) document.documentElement.classList.add('ready-loader')
   } catch (_) {}
 </script>
 </head>
@@ -110,7 +128,7 @@
     paint back.
   -->
   <div id="loader" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 9999; font-family: 'JetBrains Mono', monospace;">
-    <div style="display: flex; flex-direction: column; align-items: center; padding: 28px min(40px, 5vw); border-radius: 8px;">
+    <div style="display: flex; flex-direction: column; align-items: center; padding: 28px min(40px, 5vw); border-radius: 8px; transform: translate(var(--loader-shift, 0px), var(--loader-lift, 0px));">
       <div id="loader-start" style="position: relative; width: var(--loader-side); height: var(--loader-side);">
       <div class="loader-still forest forest-eye"></div>
       <div class="loader-still cave cave-eye"></div>

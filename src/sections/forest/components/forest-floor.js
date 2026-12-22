@@ -5,7 +5,7 @@ import { FOREST_PAL } from '../utils/forest-palette.js'
 import * as PlantSway from '../utils/forest-plant-sway.js'
 import { drawStaticDecorSprite, ensureStaticDecorSprite, isWorldSpanInView, staticBakeHolder } from '../utils/forest-static-bake.js'
 import { forgetPicture, lazyPicture, pictureOf } from '../utils/forest-picture.js'
-import { drawForestPlant, forestPlantBounds } from '../utils/forest-plants.js'
+import { SMALL_PLANT_MAX_H, drawForestPlant, forestPlantBounds } from '../utils/forest-plants.js'
 import { drawForestMushroom, forestMushroomBounds } from '../utils/forest-mushrooms.js'
 import * as ForestGroundLine from '../utils/forest-ground-line.js'
 //
@@ -20,11 +20,12 @@ import * as ForestGroundLine from '../utils/forest-ground-line.js'
 //
 const LAYOUT_SEED = 40213
 const CHUNK_W = 420
-const BAKE_VARIANT = 'v12'
+const BAKE_VARIANT = 'v13'
 const BAKE_HOLDER_ID = 'forest-floor'
 const SEED_GROUND = 7100
 const SEED_BACK = 7200
 const SEED_FRONT = 7300
+const SEED_LOW = 7400
 const VIEW_CULL_PAD = 80
 const MIN_DRAW_OPACITY = 0.02
 const KIND = { HILL: 'hill', FERN: 'fern', PLUME: 'plume', MUSHROOMS: 'mushrooms', RIM: 'rim' }
@@ -54,13 +55,14 @@ const PLUME_H_RANGE = 20
 //
 // Patch plants grow FOREGROUND_SCALE times the sizes above. Most patches
 // stand behind the hero; FRONT_PATCH_SHARE of them stand in front of him,
-// their plants never taller than FRONT_PLANT_MAX_H (the hero is taller).
+// their plants never taller than FRONT_PLANT_MAX_H (the hero is taller) —
+// and so does every small plant (SMALL_PLANT_MAX_H) and mushroom.
 //
 const FOREGROUND_SCALE = 1.2
 const FRONT_PATCH_SHARE = 0.35
 const FRONT_PLANT_MAX_H = 56
 //
-// Ordinary mushroom groups behind the hero.
+// Ordinary mushroom groups.
 //
 const MUSH_STEP_MIN = 210
 const MUSH_STEP_RANGE = 170
@@ -147,12 +149,17 @@ export function create(cfg) {
   }
   const rng = createSeededRandom(LAYOUT_SEED)
   const patchItems = buildPatchItems(inst, rng, xMin, xMax)
-  const backItems = [...buildRimItems(rimSpans, rng), ...buildBackItems(inst, rng, xMin, xMax), ...patchItems.filter(item => !item.front)]
-  const frontItems = patchItems.filter(item => item.front)
-  inst.items = [...backItems, ...frontItems]
+  const items = [...buildRimItems(rimSpans, rng), ...buildBackItems(inst, rng, xMin, xMax), ...patchItems]
+  const backItems = items.filter(item => !item.front)
+  const frontItems = items.filter(item => item.front && !isSmall(item))
+  const lowItems = items.filter(item => item.front && isSmall(item))
+  inst.items = [...backItems, ...frontItems, ...lowItems]
   inst.ground = bakeChunks(inst, backItems.filter(isGround), 'ground', SEED_GROUND)
   inst.back = rowsOf(inst, bakeChunks(inst, backItems.filter(item => !isGround(item)), 'back', SEED_BACK))
-  inst.front = rowsOf(inst, bakeChunks(inst, frontItems, 'front', SEED_FRONT))
+  inst.front = [
+    ...rowsOf(inst, bakeChunks(inst, frontItems, 'front', SEED_FRONT)),
+    ...rowsOf(inst, bakeChunks(inst, lowItems, 'low', SEED_LOW), true)
+  ]
   k.add([k.z(backZ), { draw() { onDraw(inst, 'back') } }])
   k.add([k.z(frontZ), { draw() { onDraw(inst, 'front') } }])
   return inst
@@ -169,6 +176,15 @@ export function create(cfg) {
  */
 export function addToGroundLine(inst, groundLine) {
   inst.items.forEach(item => addItemToGroundLine(inst, item, groundLine))
+}
+
+/**
+ * The ferns and bushes of the floor, for their roots (forest-plant-roots.js).
+ * @param {Object} inst - Forest-floor inst
+ * @returns {Array<{x: number, size: number}>} Their feet (world X) and heights
+ */
+export function rootedPlants(inst) {
+  return inst.items.filter(item => item.kind === KIND.FERN || item.kind === KIND.PLUME)
 }
 
 /**
@@ -228,7 +244,7 @@ function buildBackItems(inst, rng, xMin, xMax) {
   const items = [{ kind: KIND.HILL, x: (inst.hill.x1 + inst.hill.x2) / 2, seed: nextSeed(rng) }]
   for (let x = xMin + rng() * MUSH_STEP_MIN; x < xMax; x += MUSH_STEP_MIN + rng() * MUSH_STEP_RANGE) {
     if (isInHill(inst, x, MUSH_GROUP_HALF_W) || !inst.isSpotFree(x, MUSH_GROUP_HALF_W)) continue
-    items.push({ kind: KIND.MUSHROOMS, x, seed: nextSeed(rng) })
+    items.push({ kind: KIND.MUSHROOMS, x, seed: nextSeed(rng), front: true })
   }
   return items
 }
@@ -262,7 +278,13 @@ function buildPatchPlant(inst, rng, x, isPlume, edge, front) {
   const size = front ? Math.min(grown, FRONT_PLANT_MAX_H) : grown
   const seed = nextSeed(rng)
   if (isInHill(inst, x, halfW) || !inst.isSpotFree(x, halfW) || isNearAccent(inst, x, halfW)) return null
-  return { kind: isPlume ? KIND.PLUME : KIND.FERN, x, size, seed, front }
+  return { kind: isPlume ? KIND.PLUME : KIND.FERN, x, size, seed, front: front || size <= SMALL_PLANT_MAX_H }
+}
+//
+// Whether a piece in front of the hero is low enough to sway as grass does.
+//
+function isSmall(item) {
+  return item.kind === KIND.MUSHROOMS || item.size <= SMALL_PLANT_MAX_H
 }
 function isNearAccent(inst, x, halfW) {
   return inst.accentXs.some(ax => Math.abs(ax - x) < PATCH_ACCENT_CLEAR_HALF + halfW)
@@ -311,10 +333,10 @@ function isGround(item) {
 //
 // Chunks of plants as rows that sway over the ground line.
 //
-function rowsOf(inst, chunks) {
+function rowsOf(inst, chunks, isLow = false) {
   return chunks.map(({ baked }) => ({
     baked,
-    row: PlantSway.addRow(inst.sway, { sprite: baked.sprite, x: baked.x, y: baked.y, baseAt: () => inst.floorY })
+    row: PlantSway.addRow(inst.sway, { sprite: baked.sprite, x: baked.x, y: baked.y, baseAt: () => inst.floorY, isLow })
   }))
 }
 function isChunkInView({ baked }, view) {

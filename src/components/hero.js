@@ -781,6 +781,22 @@ export function drawShape(inst) {
 }
 
 /**
+ * Draws the hero as he is this frame, but faint: once more over what is
+ * drawn in front of him (deep water he would be lost in). Nothing while he
+ * is hidden.
+ * @param {Object} inst - Hero instance
+ * @param {number} opacity - How strong, of his own opacity (0 … 1)
+ */
+export function drawFaint(inst, opacity) {
+  const ch = inst.character
+  if (!ch?.exists?.() || ch.hidden) return
+  const own = ch.opacity ?? 1
+  ch.opacity = own * opacity
+  drawFaded(inst)
+  ch.opacity = own
+}
+
+/**
  * How far the hero has dozed off: 0 awake, rising to 1 as his eyes shut
  * (heroes created with `dozes` only).
  * @param {Object} inst - Hero instance

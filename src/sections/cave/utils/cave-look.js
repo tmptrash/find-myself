@@ -74,7 +74,7 @@ function apply(numbers, old) {
     earth.roots[depth].shade *= times('shadows')
   })
   EDGE.forEach(key => (earth.detail[key] = Math.min(1, earth.detail[key] * times('edge'))))
-  earth.moss.bands.forEach(band => (band.alpha = Math.min(1, band.alpha * times('moss'))))
+  earth.moss.bands.concat(earth.moss.fringe).forEach(band => (band.alpha = Math.min(1, band.alpha * times('moss'))))
   PARTS.forEach(part => Object.assign(CAVE_CFG.earth[part], earth[part]))
   TONES.forEach(tone => Object.assign(CAVE_CFG.plantTones[tone], tones[tone]))
   Moss.release()

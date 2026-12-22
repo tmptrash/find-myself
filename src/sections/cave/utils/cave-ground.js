@@ -60,8 +60,8 @@ const STAND_EDGE_PAD = 28
 // The lake's water, column by column (waterColumns): sought WATER_REACH
 // px past the lake's ends and down to WATER_DEEP px under its surface; a
 // column's water is its first open run under the surface at least
-// WATER_MIN_RUN px tall (a speck in a ragged rim, or the sliver under a
-// bank's sloping face over its hollow, is none) down to the soil.
+// WATER_MIN_RUN px tall (a speck in a ragged rim, or a sliver in a
+// bank's sloping face, is none) down to the soil.
 //
 const WATER_REACH = 220
 const WATER_DEEP = 320
@@ -171,8 +171,7 @@ export function topAt(p, x) {
 
 /**
  * The lake's water column by column, scanned off the lake floor's art once
- * per page: where it starts (the surface, or a hollow's soil ceiling under
- * it) and the soil under it (its bed); NaN where a column has none.
+ * per page: where it starts (the surface) and the soil under it (its bed); NaN where a column has none.
  * @returns {{x0: number, tops: Float32Array, beds: Float32Array}}
  */
 export function waterColumns() {

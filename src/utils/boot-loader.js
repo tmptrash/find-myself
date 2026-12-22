@@ -65,6 +65,7 @@ const LOADER_SIDE = 'var(--loader-side)'
 const LOADER_SIDE_PAD_VW = 5
 const EYE_DENSITY_MOST = 2
 const FULL = 100
+const HALF = 0.5
 //
 // The bar's stages, shared by every loading: the engine's own boot fills it
 // to ENGINE_BAR_PCT, a scene's pictures to PACKS_DONE_BAR_PCT (a level's
@@ -175,10 +176,23 @@ let loaderSection = null
 // darkened as a level's backdrop is, behind a loader that comes
 // up within LEAVE_BACKDROP_MS (the menu baked anew, the engine rebooted as
 // the first tap's fullscreen resizes the page) — kept till that loader
-// goes, then dropped.
+// goes, then dropped. Its eye is the ready screen's own, the forest's.
 //
 const LEAVE_BACKDROP_MS = 4000
 let leaveBackdrop = null
+//
+// The ready screen has a big eye of its own: the loader over it stands its
+// eye right on that one (eyeSpot: where it is on the scene's canvas — the
+// middle of its white and its height, shares of the canvas, `w` × `h` CSS
+// px), so nothing moves as one takes the other's place: leaving it
+// (setLeaveBackdrop) and coming in (standEye, once the scene is laid out;
+// till then the page's root carries READY_LOADER_CLASS and index.html's
+// --loader-shift and --loader-lift, the same place worked out ahead). Dropped as the loader goes.
+//
+const READY_SCENE = 'ready'
+const READY_LOADER_CLASS = 'ready-loader'
+const LOADER_LIFT = 'translate(var(--loader-shift, 0px), var(--loader-lift, 0px))'
+let eyeSpot = null
 let hideWatcher = null
 const hideOnce = new Set()
 let sharp = null
@@ -237,9 +251,8 @@ export function setLoaderBarCreepBoost(boosted) {
  */
 export function setLoaderScene(sceneName) {
   loaderSection = sceneName?.match(LESSON_SECTION)?.[1] ?? null
-  const section = loaderSection ?? lastPlayedSection()
-  loaderStyle = section === CAVE_SECTION ? Stage.STYLE.CAVE : Stage.STYLE.FOREST
-  loadCenterEye(loaderStyle)
+  document.documentElement.classList.toggle(READY_LOADER_CLASS, sceneName === READY_SCENE)
+  pickStyle()
 }
 
 /**
@@ -265,10 +278,25 @@ export function setLevelBackdrop(section, source) {
  * left for the menu (see LEAVE_BACKDROP_MS): taken off the game's canvas
  * right after that frame is drawn.
  * @param {HTMLCanvasElement} source - The canvas with the frame on it
+ * @param {{x: number, y: number, height: number}} eye - Its big eye (see standEye)
  */
-export function setLeaveBackdrop(source) {
+export function setLeaveBackdrop(source, eye) {
   if (!source.width || !source.height || !source.clientWidth) return
   leaveBackdrop = { url: darkenedOf(source), until: performance.now() + LEAVE_BACKDROP_MS }
+  eyeSpot = { ...eye, w: source.clientWidth, h: source.clientHeight }
+  pickStyle()
+}
+
+/**
+ * Stands the loader now on screen with its eye right on the ready screen's
+ * (see eyeSpot).
+ * @param {HTMLCanvasElement} canvas - The scene's canvas
+ * @param {{x: number, y: number, height: number}} eye - The middle of the white of its eye and the eye's height, shares of the canvas
+ */
+export function standEye(canvas, eye) {
+  if (!isLoaderVisible() || !canvas.clientWidth) return
+  eyeSpot = { ...eye, w: canvas.clientWidth, h: canvas.clientHeight }
+  placeEye()
 }
 
 /**
@@ -355,7 +383,7 @@ export function showLoader(opts = {}) {
   loaderEl.style.display = 'flex'
   loaderEl.style.background = opaqueBackground()
   loaderEl.style.zIndex = LOADER_Z_DEFAULT
-  fitEye()
+  placeEye()
   drawLoaderEye(0)
   startLoaderBarAnimation()
   opts.fromBackdrop && sharp && easeInOverSharp(loaderEl)
@@ -515,6 +543,7 @@ function finishHideLoader() {
   const loaderEl = document.getElementById('loader')
   if (!loaderEl) return
   leaveBackdrop = null
+  eyeSpot = null
   restoreLoaderDefaultBackdrop()
   loaderEl.style.display === 'flex' && (lastLoad = performance.now() - loadFrom)
   loaderEl.style.display = 'none'
@@ -540,7 +569,8 @@ function buildLoaderPanel() {
     alignItems: 'center',
     padding: `28px min(40px, ${LOADER_SIDE_PAD_VW}vw)`,
     borderRadius: '8px',
-    background: 'transparent'
+    background: 'transparent',
+    transform: LOADER_LIFT
   })
   panel.appendChild(buildEyeHolder())
   return panel
@@ -592,6 +622,12 @@ function buildEyeHolder() {
   return holder
 }
 //
+// The eye keeps its place on what is under it while the window changes.
+//
+function onResize() {
+  isLoaderVisible() && placeEye()
+}
+//
 // The page's own canvas, and the worker with its (see the header): the
 // worker's stays out of sight till its first frame is drawn (takeOver).
 //
@@ -603,6 +639,7 @@ function buildCanvases() {
   //
   mainCanvas.style.willChange = 'transform'
   mainCtx = mainCanvas.getContext('2d')
+  window.addEventListener('resize', onResize)
   centerCanvas = document.createElement('canvas')
   centerCanvas.className = LOADER_CANVAS_CLASS
   centerCtx = centerCanvas.getContext('2d')
@@ -720,6 +757,36 @@ function dropWorker() {
 function orderStage(call, ...args) {
   Stage[call](stage, ...args)
   workerSynced && worker.postMessage({ call, args })
+}
+//
+// The style of the loader's eye: its level's — over the ready screen just
+// left, that screen's own eye (the forest's).
+//
+function pickStyle() {
+  const section = loaderSection ?? (isLeaving() ? null : lastPlayedSection())
+  loaderStyle = section === CAVE_SECTION ? Stage.STYLE.CAVE : Stage.STYLE.FOREST
+  loadCenterEye(loaderStyle)
+}
+function isLeaving() {
+  return Boolean(leaveBackdrop) && performance.now() <= leaveBackdrop.until
+}
+//
+// The loader's picture put in its place: its eye on the ready screen's while
+// there is one under it (eyeSpot; its frame covers the loader from the top
+// down: opaqueBackground), else in the middle of the screen.
+//
+function placeEye() {
+  const loaderEl = document.getElementById('loader')
+  const panel = document.getElementById(LOADER_PANEL_ID)
+  if (!panel || !holder) return
+  const spot = loaderSection ? null : eyeSpot
+  const cover = spot && Math.max(loaderEl.clientWidth / spot.w, loaderEl.clientHeight / spot.h)
+  const side = spot ? `${Stage.sideFor(loaderStyle, spot.height * spot.h * cover)}px` : LOADER_SIDE
+  Object.assign(holder.style, { width: side, height: side })
+  panel.style.transform = spot
+    ? `translate(${(spot.x - HALF) * spot.w * cover}px, ${spot.y * spot.h * cover - loaderEl.clientHeight * HALF}px)`
+    : LOADER_LIFT
+  fitEye()
 }
 //
 // The canvases sized to what the screen shows of the eye now (the
@@ -859,10 +926,11 @@ function followTick(from, to, mark) {
 // is kept for it (setLevelBackdrop), else black.
 //
 function opaqueBackground() {
-  leaveBackdrop && performance.now() <= leaveBackdrop.until && (leaveBackdrop.until = Infinity)
+  isLeaving() && (leaveBackdrop.until = Infinity)
   const left = leaveBackdrop?.until === Infinity ? leaveBackdrop.url : null
-  const url = (loaderSection && backdrops.get(loaderSection)) || left
-  return url ? `${LOADER_BG_OPAQUE} url("${url}") center / cover no-repeat` : LOADER_BG_OPAQUE
+  const level = loaderSection && backdrops.get(loaderSection)
+  if (level) return `${LOADER_BG_OPAQUE} url("${level}") center / cover no-repeat`
+  return left ? `${LOADER_BG_OPAQUE} url("${left}") top / cover no-repeat` : LOADER_BG_OPAQUE
 }
 //
 // A frame darkened and softened for a loader's backdrop (see

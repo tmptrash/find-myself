@@ -15,7 +15,7 @@ import { FOREST_PAL } from './forest-palette.js'
 // (lazyPicture).
 //
 const URL = 'forest/compact/water_flower.webp'
-const SPRITE = 'forest0-water-flower-v5'
+const SPRITE = 'forest0-water-flower-v6'
 const GRAIN_SEED = 6301
 //
 // On the picture (px): the plant's box, the ground line (the stem's cut
@@ -27,7 +27,7 @@ const GRAIN_SEED = 6301
 //
 const PLANT = { x: 296, y: 224, w: 852, h: 829 }
 const GROUND_Y = 1043
-const STEM_FOOT_X = 765
+const STEM_FOOT_X = 749
 const FLOWER_HEART = { x: 465, y: 505 }
 const GROUND_SINK = 1
 //
@@ -35,24 +35,25 @@ const GROUND_SINK = 1
 // front of the stem's foot, between its two leaves: SPOT.w px wide, SPOT.rise
 // px high, its tongues SPOT.hang px down over the soil.
 //
-const SPOT_SPRITE = 'forest0-water-flower-moss-v2'
+const SPOT_SPRITE = 'forest0-water-flower-moss-v3'
 const SPOT_GRAIN_SEED = 6303
-const SPOT = { w: 40, rise: 6, hang: 6, seed: 6305 }
+const SPOT = { w: 40, rise: 6, hang: 2, seed: 6305 }
 const SPOT_PAD = 3
 //
-// Its root: out of the stem's foot down through the soil to the left and out
+// Its root: out of the stem's foot, from the ground line on — as thick as the
+// stem and right under it, straight on down at first — through the soil to the left and out
 // of the lake's bank into the water, where it drinks what the flower drips —
 // ROOT.main, its knots from the foot (world px), ROOT.w px thick at the foot
 // to its tip, and a thinner branch (ROOT.side) off it staying in the soil;
 // rootlets on both (ROOT_LETS), hanging free in the water at its end. In the
 // inks of the stalk-eyes' roots.
 //
-const ROOT_SPRITE = 'forest0-water-flower-root-v1'
+const ROOT_SPRITE = 'forest0-water-flower-root-v2'
 const ROOT_GRAIN_SEED = 6307
 const ROOT_SEED = 6311
 const ROOT = {
-  main: { knots: [[0, -1], [-3, 17], [-22, 31], [-54, 29], [-86, 41], [-118, 42], [-146, 52], [-176, 50], [-199, 63]], w: [8, 1.6] },
-  side: { knots: [[-12, 24], [-19, 45], [-44, 60], [-62, 78], [-90, 84]], w: [4.6, 1] }
+  main: { knots: [[0, 0], [0, 12], [-7, 24], [-25, 33], [-54, 29], [-86, 41], [-118, 42], [-146, 52], [-176, 50], [-199, 63]], w: [6.6, 1.6] },
+  side: { knots: [[-10, 26], [-19, 45], [-44, 60], [-62, 78], [-90, 84]], w: [4.6, 1] }
 }
 const ROOT_LETS = { ...RootNet.THICK.rootlets, every: [13, 26], long: [14, 40] }
 const ROOT_LETS_FROM = 16

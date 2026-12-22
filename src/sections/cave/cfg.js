@@ -212,17 +212,27 @@ export const CAVE_CFG = {
     },
     //
     // The moss along the ground's edges (cave-moss.js): its tones, dark to
-    // lit, and its bands, each `deep` px at the most, in `patches` a tile of
-    // it (their radius `r`, up to `range` more), `alpha` strong — a thin skin
-    // with bare stretches, thicker cushions here and there.
+    // lit; its bands, each `deep` px into the ground at the most and mossy
+    // over a `share` of it, `alpha` strong; the tufts of it sticking `out` px
+    // over the ground's line (`fringe`); and how much of all that is left
+    // the deeper down (`kept`: [world Y, share]) — most of it up in the damp
+    // air of the lake's hall, little in the depths.
     //
     moss: {
       tones: ['#444E24', '#525D2A', '#626E30', '#7A8139'],
       bands: [
-        { deep: 3, patches: 25, r: 18, range: 66, alpha: 0.9, seed: 611 },
-        { deep: 6, patches: 15, r: 12, range: 40, alpha: 0.88, seed: 612 },
-        { deep: 9, patches: 6, r: 10, range: 26, alpha: 0.85, seed: 613 }
-      ]
+        { deep: 2, share: 0.86, alpha: 0.9 },
+        { deep: 4, share: 0.72, alpha: 0.9 },
+        { deep: 7, share: 0.5, alpha: 0.9 },
+        { deep: 10, share: 0.34, alpha: 0.88 },
+        { deep: 14, share: 0.2, alpha: 0.86 },
+        { deep: 19, share: 0.1, alpha: 0.84 }
+      ],
+      fringe: [
+        { out: 2, share: 0.5, alpha: 0.9 },
+        { out: 4, share: 0.24, alpha: 0.9 }
+      ],
+      kept: [[1000, 1], [1500, 0.74], [1900, 0.5], [2300, 0.3], [2700, 0.16]]
     },
     //
     // The big roots in the soil (cave-soil-roots.js) by how deep they lie in
@@ -332,14 +342,11 @@ export const CAVE_CFG = {
   // what sinks under it), the surface's contour and lit band, its
   // highlights and the shade under them, the depth gradient's light and
   // dark, the algae on its bed (dark, base and lit greens), `bedShade`
-  // the dark teal its bed's stones and plants sink into (and its shore's
-  // wet stones darken toward), and `shoreSoil` the damp soil round the
-  // seats of its shore's wet stones.
+  // the dark teal its bed's stones and plants sink into.
   //
   water: {
     water: '#1d5a5c',
     bedShade: '#0a2428',
-    shoreSoil: '#1c1613',
     //
     // Overrides of CFG.visual.water for this deep lake: its dark starts
     // just under the surface and grows evenly with depth (deepMid half of
@@ -940,34 +947,6 @@ export const CAVE_CFG = {
     toothEdge: '#5a3a20'
   },
   //
-  // The lake's giant (cave-giant.js): its body (assets/cave0/creature.png)
-  // bent as one skinned mesh, its paddles drawn apart. `length` is its drawn length (world px, the
-  // picture's width); `mesh` the grid (columns, rows) and how wide the
-  // blend across a joint is (share of a bone); `anim` the swim's tuning:
-  // beats per s and the body's and tail's swing at full swim (rad), how
-  // stiffly the body follows the head's pitch (0..1), how far the wave
-  // lags from bone to bone (rad), how quickly it answers a turn (0..1) and
-  // an overall speed of the animation; `mist` the breath's colour; `gape`
-  // the pink back of its open (see-through) mouth, `tooth` and `toothEdge`
-  // its teeth, `blood` what clouds out of its mouth as it eats.
-  //
-  giant: {
-    length: 208,
-    mesh: { cols: 48, rows: 10, blend: 0.6 },
-    anim: {
-      swimFrequency: 0.5,
-      swimAmplitude: 0.12,
-      tailAmplitude: 0.35,
-      phaseOffset: 0.6,
-      animationSpeed: 1
-    },
-    mist: '#e2ece8',
-    gape: '#8a3a46',
-    tooth: '#eee3c4',
-    toothEdge: '#3a2a1c',
-    blood: '#b3202c'
-  },
-  //
   // The burrows' living world (cave-eco.js): the corridor under the lake
   // hall, the chamber it runs into, the depths under the corridor (their
   // floor, `depths`), and the animals that live there by
@@ -1121,8 +1100,8 @@ export const CAVE_CFG = {
   //
   soilRoot: {
     rootContour: '#201815',
-    root: '#643F2E',
-    rootLight: '#835B3F',
+    root: '#593A28',
+    rootLight: '#805A3E',
     soil: '#322722'
   },
   //

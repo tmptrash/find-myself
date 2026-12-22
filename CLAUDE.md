@@ -478,7 +478,7 @@ src/
 │   │   ├── scenes/
 │   │   │   ├── level0.js             # lesson-forest.0
 │   │   │   └── forest-complete.js    # Section completion scene
-│   │   └── utils/                    # Forest-specific utilities (forest-layers.js: what stands in the forest's layers panel; forest-plant-sway.js: the painted plants bending as someone brushes past; forest-turned-view.js: the apple bug seen as it turns round, with its width, ...)
+│   │   └── utils/                    # Forest-specific utilities (forest-layers.js: what stands in the forest's layers panel; forest-plant-sway.js: the painted plants bending as someone brushes past, the small ones in front of the hero; forest-plant-roots.js: the small roots of grass, ferns and bushes; forest-turned-view.js: the apple bug seen as it turns round, with its width, ...)
 │   └── cave/
 │       ├── cfg.js                    # Cave section config
 │       ├── cfg-before.js             # The soil's and background's numbers before the new look (the layers panel's "old look")

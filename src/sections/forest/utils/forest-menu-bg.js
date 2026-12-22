@@ -18,6 +18,7 @@ import { loadForestLeftTreePicture, drawLeftTreeToCanvas, leftTreeBranch, releas
 import { loadForestShoreTree, drawShoreTreeToCanvas, shoreTreeBranchOnCanvas, releaseForestShoreTree } from './forest-shore-tree.js'
 import { drawGroundRimToCanvas } from '../../../utils/draw-ground-rim.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
+import * as PlantRoots from './forest-plant-roots.js'
 import { drawForestPlant, loadForestPlants } from './forest-plants.js'
 import { drawForestMushroom, loadForestMushrooms } from './forest-mushrooms.js'
 import * as TunnelPicture from './forest-bug-tunnel-picture.js'
@@ -219,6 +220,7 @@ const FERN_SPOTS = [905, 935, 990, 1020, 1230, 1420, 1600, 1705, 1720, 1770, 199
 const FERN_SIZE_MIN = 42
 const FERN_SIZE_RANGE = 26
 const TUFT_COUNT = 34
+const TUFT_ROOTS_SIZE = 22
 const TUFT_EDGE_BIAS = 1.6
 const MUSHROOM_GROUP_SPOTS = [1060, 1660, 2230, 2700]
 const SPOTTED_MUSHROOM_SPOTS = [1080, 1790]
@@ -506,11 +508,13 @@ function paintGroundPlants(ctx, rng, width, groundY, lake, toX, scale) {
   const onLake = x => x > lake.x1 && x < lake.x2
   const stumpX = toX(LEVEL_STUMP_X)
   const byStump = x => Math.abs(x - stumpX) < LEVEL_STUMP_CLEAR_HALF * scale
+  const rooted = Stump.rootedPlants().map(plant => ({ x: stumpX + plant.x * scale, size: plant.size * scale }))
   FERN_SPOTS.filter(wx => !byStump(toX(wx))).forEach(wx => {
     const x = toX(wx)
     const size = FERN_SIZE_MIN + rng() * FERN_SIZE_RANGE
     paintForestContactShadow(ctx, x, groundY, size * 0.42, CONTACT_SHADOW_RY, shadow)
     drawForestPlant(ctx, { x, baseY: groundY, size, rng })
+    rooted.push({ x, size })
   })
   menuTrampSpots(toX, groundY, scale).forEach(t => paintForestContactShadow(ctx, t.x, t.footY, t.width * 0.45, CONTACT_SHADOW_RY, shadow))
   MUSHROOM_GROUP_SPOTS.forEach(wx => byStump(toX(wx)) || drawForestMushroom(ctx, { x: toX(wx), baseY: groundY, rng }))
@@ -518,8 +522,11 @@ function paintGroundPlants(ctx, rng, width, groundY, lake, toX, scale) {
   for (let i = 0; i < TUFT_COUNT; i++) {
     const t = Math.pow(rng(), TUFT_EDGE_BIAS) * 0.5
     const x = (i % 2 === 0 ? t : 1 - t) * width
-    onLake(x) || byStump(x) || drawForestPlant(ctx, { x, baseY: groundY, rng })
+    if (onLake(x) || byStump(x)) continue
+    drawForestPlant(ctx, { x, baseY: groundY, rng })
+    rooted.push({ x, size: TUFT_ROOTS_SIZE * scale })
   }
+  PlantRoots.paint(ctx, rooted, groundY, scale)
 }
 //
 // A trampoline mushroom picture over its contact shadow, its cap as high as

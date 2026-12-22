@@ -3,6 +3,7 @@ import * as Hero from '../../../components/hero.js'
 import * as Sound from '../../../utils/sound.js'
 import { getRGB } from '../../../utils/helper.js'
 import { hiddenBottom, pageHeight } from '../../../utils/page-size.js'
+import { isTouchDevice } from '../../../utils/touch-input.js'
 import * as EyeFlower from './eye-flower.js'
 import * as RootTunnel from './root-tunnel.js'
 import * as ForestCamera from '../utils/forest-camera.js'
@@ -137,6 +138,16 @@ const CAM_DROP_MAX = 360
 const CAM_SPRING = { k: 30, c: 11 }
 const CAM_PEEK_PAD = 30
 //
+// The island stands by the playfield's left edge: on a phone held sideways
+// the plant and the hero were right behind its camera's cut-out. On a touch
+// device the camera turns aside to them as the plant notices him, over
+// CAM_ASIDE_SEC s, to have the hole (then the spot he falls to, passed over
+// to at CAM_ASIDE_EASE per second) CAM_ASIDE_AT of the view from its left.
+//
+const CAM_ASIDE_SEC = 0.9
+const CAM_ASIDE_EASE = 3
+const CAM_ASIDE_AT = 0.4
+//
 // Earth bursts: a big one as the feet break the ground and one where the
 // plant itself goes under. The cones lean toward the open lake (the island
 // only runs out to the right), so most of the earth rains into the water
@@ -198,6 +209,8 @@ export function create(cfg) {
     swing: { v: 0, vel: 0 },
     squash: { v: 0, vel: 0 },
     camDrop: { v: 0, vel: 0 },
+    camAside: 0,
+    camAsideX: 0,
     struggleIn: STRUGGLE_GAP_MIN,
     pullFromX: 0,
     pullFromY: 0,
@@ -258,6 +271,7 @@ export function start(inst) {
   inst.heroY = char.pos.y
   inst.side = char.pos.x >= flower.baseX ? 1 : -1
   inst.holeX = Math.max(flower.x1 + TUNNEL_EDGE_CLEAR, Math.min(inst.startX - inst.side * PULL_TOWARD_PLANT, flower.shoreX - TUNNEL_SHORE_CLEAR))
+  inst.camAsideX = inst.holeX
   inst.groundY = Math.min(EyeFlower.soilLineY(flower, inst.holeX), flower.waterY - GROUND_BELOW_WATER)
   inst.flipX = char.flipX
   inst.prey.scale = char.scale?.x ?? 1
@@ -312,6 +326,7 @@ export function onUpdate(inst, dt) {
   updateBeat(inst, step)
   stepSpring(inst.squash, squashTarget(inst), SQUASH_SPRING, step)
   stepSpring(inst.camDrop, camDropTarget(inst), CAM_SPRING, step)
+  stepCamAside(inst, step)
   inst.holeOpen = inst.holeOpening ? Math.min(1, inst.holeOpen + step / TUNNEL_OPEN_SEC) : 0
   pinHero(inst)
   syncPrey(inst)
@@ -327,6 +342,17 @@ export function onUpdate(inst, dt) {
  */
 export function cameraDropY(inst) {
   return inst?.started ? Math.round(inst.camDrop.v) : 0
+}
+
+/**
+ * Turns the level's camera aside to the plant and the hero on a touch
+ * device (see CAM_ASIDE_SEC): call it once the camera is placed.
+ * @param {Object} inst - Flower-grab inst
+ */
+export function turnCamera(inst) {
+  if (!inst?.camAside || !inst.camera) return
+  const u = inst.camAside
+  ForestCamera.turnAside(inst.camera, inst.camAsideX + inst.k.width() * (0.5 - CAM_ASIDE_AT), u * u * (3 - 2 * u))
 }
 
 //
@@ -537,6 +563,16 @@ function camDropTarget(inst) {
     ? inst.heroY - viewTop - seenH * CAM_FOLLOW_FRAC
     : CavePeek.landingY(inst.peek) + CAM_PEEK_PAD - viewTop - seenH
   return Math.max(0, Math.min(CAM_DROP_MAX + hidden, target))
+}
+//
+// The camera's way aside (see CAM_ASIDE_SEC): how far it has turned, and
+// what it turns to.
+//
+function stepCamAside(inst, step) {
+  if (!isTouchDevice()) return
+  inst.camAside = Math.min(1, inst.camAside + step / CAM_ASIDE_SEC)
+  const isFalling = [BEAT.FALL, BEAT.LAND, BEAT.FADE].includes(inst.beat)
+  isFalling && (inst.camAsideX += (inst.landX - inst.camAsideX) * (1 - Math.exp(-CAM_ASIDE_EASE * step)))
 }
 //
 // How much of the view the browser's own bar covers at its bottom (view px).

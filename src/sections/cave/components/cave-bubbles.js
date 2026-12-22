@@ -6,8 +6,7 @@ import * as Ground from '../utils/cave-ground.js'
 // The cave lake's bubbles (components/bubbles.js): they come up off its
 // bed where the water is DEEP_MIN px deep or more (a spot read at most
 // PICK_TRIES times), out of its swimming fish's mouths, and rise to its
-// surface — or are gone under a bank hollow's soil ceiling — in the
-// lake's own colours and depth gradient.
+// surface in the lake's own colours and depth gradient.
 //
 const C = CAVE_CFG.bubbles
 const LAKE_PAINT = CAVE_CFG.water.paint

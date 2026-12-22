@@ -75,7 +75,7 @@ export function create(cfg) {
     wave: cfg.wave ?? Wave.create({ ...tune.wave, x1: waveX1, x2: waveX2 }),
     surface: null
   }
-  inst.surface = Surface.create({ k, x1, x2, restY: surfaceY, wave: inst.wave, sprite: inst.bandSprite, highlight: tune.highlight, paint: palette.paint })
+  inst.surface = Surface.create({ k, x1, x2, restY: surfaceY, wave: inst.wave, sprite: inst.bandSprite, highlight: tune.highlight, paint: palette.paint, depthAt: x => depthOf(columns, x) })
   k.getSprite(inst.bodySprite) || bake(k, inst)
   return inst
 }
@@ -223,6 +223,13 @@ export function paintStill(ctx, cfg) {
  */
 export function hexAlpha(hex, alpha) {
   return hex + Math.round(Math.max(0, Math.min(1, alpha)) * BYTE_MAX).toString(HEX_RADIX).padStart(2, '0')
+}
+//
+// How deep the water is at a world X: its column's bed under its top.
+//
+function depthOf(columns, x) {
+  const col = columns[Math.max(0, Math.min(columns.length - 1, Math.round(x - columns[0].x)))]
+  return col.y - col.top
 }
 //
 // CFG.visual.water with a level's overrides, group by group.

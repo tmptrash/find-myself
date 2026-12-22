@@ -598,6 +598,7 @@ export function sceneReady(k) {
     // small one).
     //
     EyeHud.load(k, EyeHud.EYE_ART.FOREST, LIFE_HEIGHT)
+    BootLoader.standEye(k.canvas, eyeOnScreen())
     k.onSceneLeave(() => EyeHud.unload(k, EyeHud.EYE_ART.FOREST))
     const readyEyeState = { blink: EyeHud.create(k), hero: null, leave: null }
     k.add([k.pos(0, 0), k.z(Z_ILLUSTRATION), { draw() { onDrawIllustration(k, readyEyeState) } }])
@@ -982,8 +983,8 @@ function onDrawTitle(spiderState, title) {
 //
 // Draws the center illustration: the watching eye centred on the horizon,
 // its pupil on the hero. The one frame taken for the loader's backdrop
-// (snapOnLeave) goes without it: the loader stands its own eye in the
-// middle, and the two showed one over the other.
+// (snapOnLeave) goes without it: the loader stands its own eye right there,
+// and the two showed one over the other.
 //
 function onDrawIllustration(k, readyEyeState) {
   const { leave } = readyEyeState
@@ -1186,8 +1187,16 @@ function snapOnLeave(k, leave) {
   leave.asked = true
   queueMicrotask(() => leaveAfterSnap(k, leave.ambient))
 }
+//
+// Where the centre eye is on the screen, for the loader's own to stand on it
+// (BootLoader.standEye).
+//
+function eyeOnScreen() {
+  const white = EyeHud.whiteAt(EyeHud.EYE_ART.FOREST, LIFE_HEIGHT)
+  return { x: (LIFE_X + white.x) / VIEW_W, y: (LIFE_Y + white.y) / VIEW_H, height: LIFE_HEIGHT / VIEW_H }
+}
 function leaveAfterSnap(k, ambient) {
-  BootLoader.setLeaveBackdrop(k.canvas)
+  BootLoader.setLeaveBackdrop(k.canvas, eyeOnScreen())
   releasePictureWork()
   goToMenuAfterAssets(k).finally(() => BootLoader.isLoaderVisible() || endAmbient(ambient))
 }

@@ -116,6 +116,7 @@ import { FOREST_CFG } from '../cfg.js'
 import * as ForestFloor from '../components/forest-floor.js'
 import * as ForestGrass from '../utils/forest-grass.js'
 import * as PlantSway from '../utils/forest-plant-sway.js'
+import * as PlantRoots from '../utils/forest-plant-roots.js'
 import * as Layers from '../utils/forest-layers.js'
 import { forestBuriedElements } from '../utils/forest-ground-element.js'
 import * as ForestGroundLine from '../utils/forest-ground-line.js'
@@ -908,6 +909,10 @@ const GRASS_HILL_GAP = 12
 const GRASS_HERO_REACH = 20
 const GRASS_BUG_REACH = 30
 const GRASS_PREDATOR_REACH = 26
+//
+// The small roots of plants nearer the open cave than this are left out.
+//
+const PLANT_ROOTS_PIT_GAP = 60
 const GRASS_FOOT_TOL = 14
 const FOREST_FLOOR_SHORE_TRUNK_CLEAR_HALF = 30
 const FOREST_EAR_TREE_ROOTS_Z = GROUND_FRONT_Z + 1
@@ -2826,7 +2831,9 @@ function createForestGrassLayer(k, inst) {
     k.z(GRASS_Z),
     {
       draw() {
-        shows(inst, Layers.LAYER.GRASS) && ForestGrass.onDraw(inst.grass, forestCameraViewXRange(k, inst, FOREST_DECOR_CULL_MARGIN))
+        const view = forestCameraViewXRange(k, inst, FOREST_DECOR_CULL_MARGIN)
+        PlantSway.drawFront(inst.plantSway, view)
+        shows(inst, Layers.LAYER.GRASS) && ForestGrass.onDraw(inst.grass, view)
       }
     }
   ])
@@ -5189,27 +5196,40 @@ function drawWorldSpriteBandSlice(k, x1, x2, y1, y2, earth, opacity = 1) {
 //
 // Merges the earth band and the static decor under the ground line into one
 // sprite (forest-earth-merge.js), back to front in the order their z drew
-// them: buoy stalks, left tree roots, the bug's tunnel,
+// them: the small plants' roots, buoy stalks, left tree roots, the bug's tunnel,
 // bomb tree roots, shore tree roots. Decor over the open cave stays apart.
 //
 function mergeForestEarth(inst, leftTree) {
   const k = inst.k
   const pitSpan = forestPitEarthSpan(k, inst.pit)
+  //
+  // The bomb trees' greens stand only once their sprites are baked, here.
+  //
+  const bombRoots = BombTree.undergroundLayers(inst.earTrees)
   const earth = EarthMerge.create({
     k,
     band: BG_STATIC_COLOR,
     bandY: PAR_STATIC_WORLD_Y,
     layers: [
+      ...PlantRoots.layers(k, rootedForestPlants(inst, pitSpan), FLOOR_Y),
       ...ChainBuoy.undergroundLayers(inst.chainBuoys),
       ...leftTreeRootLayers(leftTree),
       ...AppleBug.undergroundLayers(inst.appleBug),
-      ...BombTree.undergroundLayers(inst.earTrees),
+      ...bombRoots,
       ...shoreTreeRootLayers(inst)
     ],
     excludeSpans: pitSpan ? [pitSpan] : []
   })
   EarthMerge.markMerged([inst.chainBuoys, inst.appleBug, inst.earTrees, inst.shoreTree], earth)
   return earth
+}
+//
+// Every plant of the ground with small roots of its own, clear of the open
+// cave (what reaches into that is never merged into the earth).
+//
+function rootedForestPlants(inst, pitSpan) {
+  const plants = [...ForestFloor.rootedPlants(inst.forestFloor), ...inst.plantSway.rooted, ...inst.grass.tufts]
+  return pitSpan ? plants.filter(plant => plant.x < pitSpan.x1 - PLANT_ROOTS_PIT_GAP) : plants
 }
 //
 // The trees' roots under the ground (the left tree's, the bomb trees',
@@ -6965,6 +6985,7 @@ function updateForestFlowerGrabFrame(inst) {
   StartBubble.onUpdate(inst.startBubble, k.dt(), forestBubbleView(k, inst))
   inst.footParticles && ForestFootParticles.onUpdate(inst.footParticles, k.dt())
   updateForestCamera(inst)
+  FlowerGrab.turnCamera(inst.flowerGrab)
   const drop = FlowerGrab.cameraDropY(inst.flowerGrab)
   drop > 0 && k.setCamPos(k.getCamPos().x, k.getCamPos().y + drop)
 }

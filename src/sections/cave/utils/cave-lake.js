@@ -4,39 +4,27 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Layout from './cave-layout.js'
 import * as Ground from './cave-ground.js'
-import * as LakeBed from './cave-lake-bed.js'
 //
 // The lake in the hall's floor: the shared water (components/water.js)
 // filling the floor's bowl from the surface down to the bowl's own soil,
-// so its edges run along both banks to the very bottom, and its surface
-// ends exactly at the columns where the banks' soil drops under it (found
-// pixel by pixel, Ground.waterColumns); under each bank it runs on into
-// the hollow there, under the hollow's soil (no water is painted over
-// that soil). Its surface's springs run across the open water between the
-// banks' tips.
-//
-// Over the water's body the stones lining the hollows are drawn again
-// under only a light haze of water (LINING_TINT) and its depth gradient:
-// they stay light, and the water's edge runs along the stones, not along
-// the soil's smooth arc (none of it over the surface); the surface's
-// highlights go over them. The forest lake's swaying algae stand on the
-// bed, drawn under the water.
+// so its edges run along both shores to the very bottom, and its surface
+// ends exactly at the columns where the shores' soil comes up through it
+// (found pixel by pixel, Ground.waterColumns). Swaying weeds of many
+// heights stand on the bed, drawn under the water.
 //
 const COLORS = CAVE_CFG.water
 const PAINT = COLORS.paint
 const WATER_KEY = 'cave0-lake'
-const LINING_SPRITE = 'cave0-lake-lining-v1'
 //
 // The water reaches this far under the bowl's top so no gap shows under
 // the soil's lumps.
 //
 const BED_OVERLAP = 6
-const LINING_TINT = 0.18
 //
 // What grows on the bed and sways: beds of weed BED..+BED_RANGE tufts wide,
 // TUFT_GAP..+RANGE (shares of the lake's length) between tufts, bare stretches
-// of BARE..+RANGE between the beds; WEED_SHARE of the tufts tall weed,
-// FROND_SHARE fronds, the rest low grass.
+// of BARE..+RANGE between the beds; TUFT_KINDS: which of the shared kinds
+// they are, each picked as often as its share (they add up to 1).
 //
 const TUFT_SEED = 8161
 const TUFT_BED = 3
@@ -45,9 +33,7 @@ const TUFT_GAP = 0.008
 const TUFT_GAP_RANGE = 0.011
 const TUFT_BARE = 0.015
 const TUFT_BARE_RANGE = 0.04
-const WEED_SHARE = 0.5
-const FROND_SHARE = 0.25
-const bakedFor = new WeakSet()
+const TUFT_KINDS = [{ kind: 'weed', share: 0.3 }, { kind: 'reed', share: 0.18 }, { kind: 'ribbon', share: 0.14 }, { kind: 'frond', share: 0.18 }, { kind: 'grass', share: 0.2 }]
 
 /**
  * The lake on this k: its bowl, its water and its algae.
@@ -76,21 +62,15 @@ export function create(k) {
     water,
     waveX1: water.wave.x1,
     waveX2: water.wave.x2,
-    liningPos: null,
     algae: null
   }
   inst.algae = Lake.createAlgaeField(k, { paint: PAINT, x1: Math.max(x1, Layout.LAKE_X1), x2, surfaceY: Layout.LAKE_SURFACE_Y, bedAt: x => bedAt(inst, x) - BED_OVERLAP, tufts: layTufts(), tones: CAVE_CFG.plantBlades.weed })
-  const box = LakeBed.liningBox()
-  inst.liningPos = k.vec2(box.x1, box.y1)
-  bakedFor.has(k) || bakeLining(k, inst, box)
-  bakedFor.add(k)
   return inst
 }
 
 /**
  * The lake's water column by column (as its water fills them): from its
- * bowl's left bank to its right, each column's top (the surface, or a
- * hollow's soil ceiling under it) and its bed, BED_OVERLAP px into the
+ * bowl's left bank to its right, each column's top and its bed, BED_OVERLAP px into the
  * soil — for Water.create and for a still picture of the lake.
  * @returns {Array<{x: number, top: number, y: number}>}
  */
@@ -135,15 +115,12 @@ export function onDrawAlgae(inst) {
 }
 
 /**
- * Draws the water (its band and body), the lining stones, then the
- * surface's highlights.
+ * Draws the water (its band and body), then its surface's highlights.
  * @param {Object} inst - Lake instance
  * @param {{left: number, right: number}} view - Visible world rect
  */
 export function onDraw(inst, view) {
-  if (!Water.onDraw(inst.water, view)) return
-  inst.k.drawSprite({ sprite: LINING_SPRITE, pos: inst.liningPos })
-  Water.onDrawHighlights(inst.water)
+  Water.onDraw(inst.water, view) && Water.onDrawHighlights(inst.water)
 }
 
 /**
@@ -158,8 +135,8 @@ export function surfaceAt(inst, x) {
 }
 
 /**
- * The water's top at a world X this moment: its surface, or in a bank's
- * hollow the soil ceiling over the water there.
+ * The water's top at a world X this moment: its surface, or the soil's
+ * lump over the water there.
  * @param {Object} inst - Lake instance
  * @param {number} x - World X
  * @returns {number} World Y
@@ -204,8 +181,7 @@ export function bedTopAt(inst, x) {
 }
 
 /**
- * The water's span (its ends where the banks' soil drops under it; on the
- * left, the back of the hollow under the bank).
+ * The water's span (its ends where the banks' soil drops under it).
  * @param {Object} inst - Lake instance
  * @returns {{x1: number, x2: number}}
  */
@@ -214,8 +190,7 @@ export function span(inst) {
 }
 
 /**
- * The span of the water open to the hall (out from under the left bank's
- * lip): what lives on the surface or over it keeps to it.
+ * The span of the water open to the hall: what lives on the surface or over it keeps to it.
  * @param {Object} inst - Lake instance
  * @returns {{x1: number, x2: number}}
  */
@@ -227,27 +202,6 @@ function colAt(inst, x) {
 }
 function bedAt(inst, x) {
   return colAt(inst, x).y
-}
-//
-// The hollows' lining stones over the water: as they look, under a light
-// haze of the water (LINING_TINT) and the depth gradient, none of them
-// over the surface.
-//
-function bakeLining(k, inst, box) {
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.max(1, box.x2 - box.x1)
-  canvas.height = Math.max(1, box.y2 - box.y1)
-  const ctx = canvas.getContext('2d')
-  ctx.translate(-box.x1, -box.y1)
-  LakeBed.paintLining(ctx)
-  ctx.globalCompositeOperation = 'source-atop'
-  ctx.fillStyle = Water.hexAlpha(COLORS.water, LINING_TINT)
-  ctx.fillRect(box.x1, box.y1, box.x2 - box.x1, box.y2 - box.y1)
-  Water.paintDepth(ctx, inst.water, box.x1, box.y1, box.x2 - box.x1, box.y2 - box.y1)
-  ctx.globalCompositeOperation = 'destination-out'
-  ctx.fillStyle = COLORS.water
-  ctx.fillRect(box.x1, box.y1, box.x2 - box.x1, Layout.LAKE_SURFACE_Y - box.y1)
-  k.loadSprite(LINING_SPRITE, canvas)
 }
 //
 // The swaying plants' tufts along the lake (see TUFT_BED).
@@ -267,6 +221,5 @@ function layTufts() {
   return tufts
 }
 function tuftKind(roll) {
-  if (roll < WEED_SHARE) return 'weed'
-  return roll < WEED_SHARE + FROND_SHARE ? 'frond' : 'grass'
+  return (TUFT_KINDS.find(({ share }) => (roll -= share) < 0) ?? TUFT_KINDS[0]).kind
 }

@@ -32,6 +32,13 @@ import { getRGB } from '../utils/helper.js'
 export const BAND_ABOVE = 6
 export const BAND_BELOW = 36
 export const BAND_PAD = 1
+//
+// Over a bank's soil the water is shallow: a wave there gives way by as much
+// of itself as the water is deep (all of it from BAND_BELOW px on for a
+// trough, CREST_DEPTH for a crest), so the band never dips into the soil
+// under it nor climbs out over the bank.
+//
+const CREST_DEPTH = 14
 export const BAND_TEX_H = BAND_ABOVE + BAND_BELOW + BAND_PAD * 2
 const BAND_RIGID = 12
 const BAND_ROWS = 3
@@ -92,6 +99,7 @@ const HALF = 0.5
  * @param {number} cfg.restY - World Y of the surface at rest
  * @param {Object} cfg.wave - The surface's springs (water-wave.js)
  * @param {string} cfg.sprite - The baked band's sprite
+ * @param {(x: number) => number} cfg.depthAt - How deep the water is at a world X (px)
  * @param {Object} cfg.highlight - Highlight tuning (CFG.visual.water.highlight's shape)
  * @param {{highlight: string, highlightShade: string}} cfg.paint - Highlight colours
  * @returns {Object} Surface instance
@@ -100,6 +108,7 @@ export function create(cfg) {
   const { k, x1, x2, wave, sprite } = cfg
   const cols = columns(x1, x2, wave)
   const n = cols.xs.length
+  const depths = Array.from(cols.xs, x => Math.max(0, cfg.depthAt(x)))
   const inst = {
     k,
     x1,
@@ -112,6 +121,8 @@ export function create(cfg) {
     xs: cols.xs,
     springs: cols.springs,
     y: new Float32Array(n),
+    trough: Float32Array.from(depths, d => Math.min(1, d / BAND_BELOW) ** 2),
+    crest: Float32Array.from(depths, d => Math.min(1, d / CREST_DEPTH)),
     main: new Float32Array(n),
     faint: [new Float32Array(n), new Float32Array(n)],
     depth: [new Float32Array(n), new Float32Array(n)],
@@ -237,8 +248,11 @@ function inView(inst, view) {
 // The surface's world Y at every column in view.
 //
 function surfaceY(inst) {
-  const { springs, y, wave } = inst
-  for (let c = inst.from; c <= inst.to; c++) y[c] = inst.restY + (springs[c] < 0 ? 0 : wave.y[springs[c]])
+  const { springs, y, wave, trough, crest } = inst
+  for (let c = inst.from; c <= inst.to; c++) {
+    const off = springs[c] < 0 ? 0 : wave.y[springs[c]]
+    y[c] = inst.restY + off * (off > 0 ? trough[c] : crest[c])
+  }
 }
 //
 // How bright the highlights are at every column in view (see `hl`), and

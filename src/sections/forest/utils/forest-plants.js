@@ -8,6 +8,11 @@ import { cutSheetPieces, lazyPicture, pictureOf } from './forest-picture.js'
 //
 const URL = 'forest/compact/grass.webp'
 //
+// A plant no taller than this (half the hero's height) is a small one: it
+// stands in front of him.
+//
+export const SMALL_PLANT_MAX_H = 33
+//
 // The plants on the sheet (px).
 //
 const PLANTS = [

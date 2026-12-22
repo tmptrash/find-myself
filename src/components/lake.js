@@ -163,9 +163,11 @@ const LAKE_ALGAE_TUFTS = [
   { t: 0.96, kind: 'grass' }
 ]
 const LAKE_ALGAE_KINDS = {
-  frond: { bladesMin: 3, bladesRange: 3, hMin: 32, hRange: 30, wMin: 5, wRange: 3, lean: 0.3, spread: 10 },
+  frond: { bladesMin: 3, bladesRange: 3, hMin: 32, hRange: 30, wMin: 5, wRange: 3, lean: 0.3, spread: 10, ribbed: true },
   grass: { bladesMin: 4, bladesRange: 3, hMin: 10, hRange: 10, wMin: 1.6, wRange: 1, lean: 0.45, spread: 7 },
-  weed: { bladesMin: 4, bladesRange: 4, hMin: 34, hRange: 80, wMin: 3, wRange: 2.4, lean: 0.22, spread: 14 }
+  weed: { bladesMin: 4, bladesRange: 4, hMin: 34, hRange: 80, wMin: 3, wRange: 2.4, lean: 0.22, spread: 14 },
+  reed: { bladesMin: 3, bladesRange: 4, hMin: 90, hRange: 90, wMin: 2.2, wRange: 1.6, lean: 0.12, spread: 18 },
+  ribbon: { bladesMin: 2, bladesRange: 3, hMin: 60, hRange: 70, wMin: 7, wRange: 4, lean: 0.26, spread: 12, ribbed: true }
 }
 const LAKE_ALGAE_LAYOUT_SEED = 7721
 //
@@ -1024,7 +1026,7 @@ function buildAlgae(k, paint, cxAt, rootAt, tufts = LAKE_ALGAE_TUFTS, hues = [pa
       const h = Math.min(kind.hMin + rng() * kind.hRange, root.room)
       if (h < LAKE_ALGAE_MIN_H) continue
       const width = kind.wMin + rng() * kind.wRange
-      const isFrond = tuft.kind === 'frond'
+      const isFrond = Boolean(kind.ribbed)
       const lean = (rng() * 2 - 1) * kind.lean
       const phase = rng() * Math.PI * 2
       const worldX = root.x

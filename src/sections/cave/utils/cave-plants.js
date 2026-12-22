@@ -250,6 +250,7 @@ const ENTRY_TOP = 30
 const ENTRY_SHRINK = 0.7
 const ENTRY_RIM = 8
 const ENTRY_LIP_BARE = 130
+const ENTRY_BEND = 60
 const ENTRY_DEPTH = 4
 const BANK_REACH = 70
 const BANK_FACE_CLEAR = 12
@@ -310,13 +311,13 @@ const MOUTH_CLEAR = 46
 const MOUTH_KIT_CLEAR = 30
 const DRY_FLOWER_KIT_CLEAR = 34
 //
-// The depths' stalk-eye over its pit stands in bare soil: nothing grows
-// from PIT_BARE.left px short of the pit's open mouth
-// to PIT_BARE.right px past the eye.
+// The depths' stalk-eye and its pit stand in bare soil: nothing grows
+// from PIT_BARE.left px short of the eye to
+// PIT_BARE.right px past the pit's open mouth.
 //
-const PIT_BARE = { left: 130, right: 300 }
-const PIT_BARE_X1 = Layout.PIT.x1 - PIT_BARE.left
-const PIT_BARE_X2 = Layout.PIT.x + PIT_BARE.right
+const PIT_BARE = { left: 150, right: 130 }
+const PIT_BARE_X1 = Layout.PIT.x - PIT_BARE.left
+const PIT_BARE_X2 = Layout.PIT.mouth + PIT_BARE.right
 //
 // The nook in the hall's ceiling to the left of the roots' hole (from the
 // left wall to the hole's side) has no plants at all on its ceiling: the
@@ -325,7 +326,7 @@ const PIT_BARE_X2 = Layout.PIT.x + PIT_BARE.right
 //
 const NOOK_PAD = 30
 const NOOK_X1 = Layout.WALL_COLLIDE_W
-const NOOK_X2 = Layout.ENTRY_X - Layout.ENTRY_HALF_W
+const NOOK_X2 = Layout.entryLip(-1).x
 //
 // The bank the lurker of the lake lunges over is kept low (no tall plant
 // hides its head): LURKER_CLEAR px round a point LURKER_IN px in from the
@@ -338,7 +339,7 @@ const CLEAR = [
   ...Layout.STALK_EYES.map(eye => ({ x: eye.x, r: STALK_EYE_CLEAR * eye.scale, kitR: STALK_EYE_KIT_CLEAR * eye.scale, on: [eye.on] })),
   { x: Layout.LANTERN.x, r: 70, kitR: 45, on: [Layout.LANTERN.on] },
   { x: Layout.ENTRY_X, r: Layout.ENTRY_HALF_W + 50, kitR: 0, on: [Layout.START_PLATFORM] },
-  { x: Layout.ENTRY_X, r: Layout.ENTRY_HALF_W + ENTRY_RIM, kitR: 0, on: [CEILING] },
+  { x: (Layout.entryLip(-1).x + Layout.entryLip(1).x) * HALF, r: (Layout.entryLip(1).x - Layout.entryLip(-1).x) * HALF + ENTRY_RIM, kitR: 0, on: [CEILING] },
   { x: (NOOK_X1 + NOOK_X2) * HALF, r: (NOOK_X2 - NOOK_X1) * HALF + NOOK_PAD, kitR: (NOOK_X2 - NOOK_X1) * HALF + NOOK_PAD, on: [CEILING] },
   ...[Layout.POCKET_POOL, Layout.GLOW_POOL].map(pool => ({ x: (pool.x1 + pool.x2) * HALF, r: (pool.x2 - pool.x1) * HALF + POOL_CLEAR, kitR: (pool.x2 - pool.x1) * HALF + POOL_CLEAR, on: [pool.on] })),
   ...Layout.SEEP_SPOTS.map(spot => ({ x: spot.x, r: DRIP_CLEAR, kitR: DRIP_CLEAR, on: [CEILING] })),
@@ -551,7 +552,7 @@ function hangIn(rng, out, isle, member, run, ceilingAt) {
 // roots' hole: moved on till none of it hangs off the hole's lip.
 //
 function pastEntry(x, w, on) {
-  const lip = Layout.ENTRY_X + Layout.ENTRY_HALF_W
+  const lip = Layout.entryLip(1).x
   return on === CEILING && x > Layout.ENTRY_X ? Math.max(x, lip + ENTRY_RIM + w * HALF) : x
 }
 //
@@ -745,8 +746,7 @@ function intoWall({ box }) {
 //
 function intoEntry(plant, on) {
   if (on !== CEILING) return false
-  const lip = Layout.ceilingBottomAt(Layout.ENTRY_X + Layout.ENTRY_HALF_W)
-  return plant.box.x2 > Layout.entrySideX(lip, -1) + ENTRY_HANG_REACH && plant.box.x1 < Layout.entrySideX(lip, 1) - ENTRY_HANG_REACH
+  return plant.box.x2 > Layout.entryLip(-1).x + ENTRY_HANG_REACH && plant.box.x1 < Layout.entryLip(1).x - ENTRY_HANG_REACH
 }
 //
 // Whether x on an underside lies over the lake's right bank (see
@@ -960,14 +960,15 @@ function padded(box, pad) {
 }
 //
 // Both sides of the roots' hole the hero drops in through, from ENTRY_TOP
-// down to END_FACE_CLEAR px over where the ceiling's underside meets them;
+// down to END_FACE_CLEAR px over where they bend away into the ceiling's
+// underside (its last ENTRY_BEND px);
 // smaller (ENTRY_SHRINK) so the hole stays open; the right side's last
 // stretch over its lip without side plants (ENTRY_LIP_BARE).
 //
 function placeInEntry(rng, out) {
   ;[-1, 1].forEach(side => {
     const at = y => Layout.entrySideX(y, side) + side * ENTRY_DEPTH
-    const lip = Layout.ceilingBottomAt(Layout.ENTRY_X + side * Layout.ENTRY_HALF_W)
+    const lip = Layout.entryLip(side).y - ENTRY_BEND
     const grown = []
     placeAlong(rng, grown, { at, out: -side, y1: ENTRY_TOP, y2: lip - END_FACE_CLEAR, shrink: ENTRY_SHRINK, surface: Isles.SURFACE.ENTRY })
     grown.forEach(plant => (side < 0 || !isSideways(plant) || plant.y - plant.h * HALF < lip - ENTRY_LIP_BARE) && out.push(plant))

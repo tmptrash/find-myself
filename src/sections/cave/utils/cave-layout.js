@@ -49,44 +49,36 @@ export const WORLD_H = 2920
 export const WALL_COLLIDE_W = 56
 //
 // Ceiling over the hall and the chamber, a thin band of soil under the
-// top of the world: a calm base line (x, Y knots, eased between them) —
-// low over the entry alcove and over the lake (the camera comes down to
-// show its bed: a higher one left empty dark over him), rising and
-// falling gently along the way, a
-// shallow dip where the hall ends over the tongue's root (high enough
-// over the stalk-eye standing there for it to rise to its full height
-// with room over it) — shaped like a platform's underside (cave-platform.js):
-// broad lobes and fine ones, and soil bulging down here and there.
+// top of the world: an uneven base line (x, Y knots, eased between them) —
+// low over the entry alcove, over the lake up into hollows and down in
+// lobes of uneven width and depth, no two alike, one of them a long tooth
+// of soil a seep runs down to the tip of (CEILING_TOOTH_X) — nowhere so
+// high that the view shows empty dark over the lake (the camera comes down
+// to show its bed), nor so low that the hero hits it leaping over the
+// water; a shallow dip where the hall ends over the tongue's root (high
+// enough over the stalk-eye standing there for it to rise to its full
+// height with room over it) — shaped like a platform's underside
+// (cave-platform.js): broad lobes and fine ones, and soil bulging down
+// here and there.
 //
+const CEILING_TOOTH_X = 1734
 const CEILING_KNOTS = [
-  { x: -60, y: 520 },
-  { x: 300, y: 550 },
-  { x: 520, y: 480 },
-  { x: 700, y: 430 },
-  { x: 900, y: 474 },
-  { x: 1100, y: 506 },
-  { x: 1380, y: 492 },
-  { x: 1650, y: 470 },
-  { x: 1950, y: 486 },
-  { x: 2140, y: 474 },
-  { x: 2260, y: 446 },
-  { x: 2350, y: 438 },
-  { x: 2440, y: 424 },
-  { x: 2540, y: 390 },
-  { x: 2680, y: 350 },
-  { x: 2900, y: 320 },
-  { x: 3200, y: 300 },
-  { x: 3500, y: 310 },
-  { x: 3800, y: 320 },
-  { x: 4100, y: 340 },
-  { x: 4300, y: 370 },
-  { x: WORLD_W + 60, y: 380 }
-]
+  [-60, 520], [120, 530], [215, 552], [300, 560], [385, 546], [445, 508], [520, 468], [615, 442], [700, 418], [775, 440], [840, 492], [905, 518], [960, 508],
+  [1030, 456], [1120, 424], [1205, 436], [1270, 486], [1325, 494], [1390, 452], [1470, 426], [1545, 446], [1596, 482], [1638, 506], [1688, 544],
+  [CEILING_TOOTH_X, 572], [1782, 550], [1836, 504], [1900, 476], [1975, 436], [2050, 448], [2120, 488], [2175, 474], [2255, 432], [2350, 438],
+  [2440, 424], [2540, 390], [2680, 350], [2900, 320], [3200, 300], [3500, 310], [3800, 320], [4100, 340], [4300, 370], [WORLD_W + 60, 380]
+].map(([x, y]) => ({ x, y }))
 //
 // The roots' hole through the ceiling the hero dropped through (the
 // forest's root tunnel ends here, its lower lip at ENTRY_Y); he starts
-// standing on the ledge right under it (START_PLATFORM). Its sides are no plumb cut: they
-// wander in and out by ENTRY_WAVE_AMP px (and finer by ENTRY_FINE_AMP).
+// standing on the ledge right under it (START_PLATFORM). It is no plumb
+// cut: its middle wanders to and fro on its way down (ENTRY_WAY: world Y,
+// px off ENTRY_X; eased between), each side is broken rock of its own
+// (kinks as a wall's, ENTRY_JAG times as deep; waves of ENTRY_WAVE_AMP px
+// and finer ones of ENTRY_FINE_AMP), and at the bottom it opens out into
+// the hall in a curve, no corner: over the last ENTRY_FLARE.up px each side
+// bends away by ENTRY_FLARE.left / .right px (entryLip: where it meets the
+// ceiling's underside).
 //
 export const ENTRY_X = 300
 export const ENTRY_HALF_W = 46
@@ -94,43 +86,36 @@ export const ENTRY_Y = 550
 const HALL_FLOOR_ID = 'hallFloor'
 export const START_PLATFORM = HALL_FLOOR_ID
 const ENTRY_WAVE_STRETCH = 0.5
-const ENTRY_WAVE_AMP = 12
+const ENTRY_WAVE_AMP = 9
 const ENTRY_FINE_STRETCH = 0.3
 const ENTRY_FINE_AMP = 3
 const ENTRY_SEED = 4.4
 const ENTRY_FINE_SEED = 7.9
+const ENTRY_JAG = 0.9
+const ENTRY_WAY = [[0, 10], [90, -16], [170, -24], [250, 4], [330, 22], [410, 12], [480, -4], [560, 0]]
+const ENTRY_FLARE = { up: 120, left: 52, right: 96 }
 //
-// The lake in the hall's floor: between its banks, its surface a little
-// under the banks' top; the floor dips into a deep bowl under it (about
-// 255 px under the surface, the soil under it thick), deep enough to
-// drown in.
-// Its left bank runs on far out into the lake past where the hero drops
-// in, sloping gently down to a wide flat edge (its tip at BANK_TIP_X),
-// its face dropping into the water; the right bank
-// (its tip at BANK_TIP_X2) the same the other way round. Under the water
-// each bank is hollowed out in a concave arc (BANK_HOLLOW_L / _R: an
-// ellipse's half on the bank's side — its middle, half width and half
-// height, `side` -1 for the left bank's —; its top HOLLOW_UNDER px under
-// the surface, so the surface meets the bank's face over the bend, at
-// LAKE_X1 and LAKE_X2), the lake's bed running on from its bottom (the
-// bank's top drops from its `tip` straight to `floor`, the bed's first
-// knot: that drop lies inside the hollow, cut away with it; where the
-// bank's face comes down to the hollow's top the corner is rounded off).
-// The left bank's edge was later drawn out 15 px further over the water
-// (its tip, and its face under it, now that far right of LAKE_X1): the
-// lake's open water and all kept clear of it (stones, crawlers, the
-// climber's way round) still begin at LAKE_X1; the lake's own surface and
-// the lurker go by the tip.
+// The lake in the hall's floor. Its shores go in as a sea's do: the land
+// comes down to the water in low humps, runs on under it as a shallow the
+// hero wades in, and only then falls off, by uneven steps, into the deep —
+// the same from the left (the waterline at BANK_TIP_X) and, by its own
+// steps, from the right (BANK_TIP_X2). The bed between them is
+// nearly even, a wide bowl with low swells in it (LAKE_BED), the deepest
+// some 245 px under the surface, the soil under it thick. LAKE_X1 and
+// LAKE_X2 bound the open water for what must keep clear of it; what stands
+// in the water is asked for LAKE_SHORE px past them too (isInLake: the
+// soil comes up out of it unevenly there). The hero walks on all along
+// its bed, down into the deep.
 //
 export const LAKE_SURFACE_Y = 860
-const HOLLOW_UNDER = 12
 export const LAKE_X1 = 904
-export const LAKE_X2 = 2076
+export const LAKE_X2 = 2090
 export const BANK_TIP_X = 915
 export const BANK_TIP_X2 = 2080
-const BANK_TIP_Y = 822
-export const BANK_HOLLOW_L = { x: 890, y: LAKE_SURFACE_Y + HOLLOW_UNDER + 96, rx: 170, ry: 96, side: -1, tip: { x: BANK_TIP_X, y: BANK_TIP_Y }, floor: { x: 916, y: 1068 } }
-export const BANK_HOLLOW_R = { x: 2090, y: LAKE_SURFACE_Y + HOLLOW_UNDER + 96, rx: 170, ry: 96, side: 1, tip: { x: BANK_TIP_X2, y: BANK_TIP_Y }, floor: { x: BANK_TIP_X2 - 16, y: 1068 } }
+const LAKE_SHORE = 60
+const LEFT_BANK = [[0, 780], [150, 777], [240, 781], [345, 783], [405, 778], [450, 790], [500, 807], [548, 803], [600, 812], [652, 824], [705, 812], [765, 805], [815, 818], [862, 841]]
+const LAKE_BED = [[BANK_TIP_X, LAKE_SURFACE_Y + 1], [962, 880], [1004, 891], [1040, 907], [1080, 932], [1114, 949], [1152, 976], [1196, 1000], [1240, 1031], [1290, 1050], [1344, 1062], [1400, 1083], [1452, 1080], [1508, 1093], [1566, 1106], [1622, 1097], [1676, 1089], [1730, 1092], [1782, 1070], [1830, 1044], [1872, 1026], [1916, 994], [1958, 970], [1996, 940], [2030, 914], [2058, 887], [BANK_TIP_X2, LAKE_SURFACE_Y + 1]]
+const RIGHT_BANK = [[2112, 838], [2152, 826], [2192, 802], [2236, 798], [2282, 780]]
 //
 // Hero feet sit this far below the character anchor.
 //
@@ -164,14 +149,13 @@ const K = PLATFORM_KIND
 // cave-earth.js fades), `edgeGap` (a box its underside's edge is not laid
 // in) and
 // `closeFeet` (a stretch from x1 to x2 where the hero's feet keep close to
-// steep soil: cave-ground.js), `hollows` (hollows cut into it under its
-// top, see BANK_HOLLOW_L), `roughFace` (an upright face of it broken into
+// steep soil: cave-ground.js), `roughFace` (an upright face of it broken into
 // ribs: see PRONG_FACE). A float is `w` px wide, centred on `x`, the middle of
 // its top at `y`, cut from piece `piece` of platforms.png. Platforms are
 // painted in this order (a later one over an earlier one: the tongue over
 // the prong's root in its mass, the corridor slab over the depths' floor's
 // right end).
-// The banks stand BANK_Y high; the left one runs on into the left wall,
+// The land by the lake stands BANK_Y high; the left bank runs on into the left wall,
 // the right one rises into the tongue (TONGUE_TOP: its top on from the
 // bank's end, TONGUE_UNDER: its underside on from the lake slab's, up
 // to the tip — the chamber's air under it, the corridor's at its root).
@@ -216,9 +200,9 @@ const HALL_UNDERSIDE = grownKnots([[0, 1314], [70, 1326], [150, 1318], [215, 135
 //
 const TONGUE_TIP_X = 3780
 const TONGUE_TOP = [[2330, 772], [2470, 724], [2620, 650], [2760, 590], [2900, 552], [3100, 536], [3350, 534], [3600, 540], [TONGUE_TIP_X, 548]]
-const TONGUE_UNDER = [[2260, 1560], [2360, 1520], [2460, 1400], [2560, 1240], [2640, 1136], [2680, 1112], [2691, 1102], [2695, 1066], [2706, 846], [2730, 802], [2795, 764], [2880, 728], [2960, 690], [3150, 652], [3450, 640], [TONGUE_TIP_X, 636]]
+const TONGUE_UNDER = [[2260, 1560], [2360, 1520], [2460, 1400], [2560, 1240], [2640, 1136], [2672, 1112], [2682, 1102], [2687, 1066], [2694, 985], [2700, 940], [2714, 880], [2722, 838], [2748, 796], [2795, 768], [2870, 736], [2945, 688], [3040, 676], [3110, 648], [3205, 660], [3290, 641], [3350, 655], [3440, 626], [3530, 640], [3610, 618], [3700, 624], [TONGUE_TIP_X, 618]]
 const PRONG = { x1: 2600, x2: 2900, top: 1062, rootBottom: 1212, end: { round: 24, lean: 4, bow: 10, share: 1 }, clip: { from: 2865, along: 17 } }
-const PRONG_TOP = [[PRONG.x1, PRONG.top], [2700, 1059], [2790, 1058], [2850, 1061], [PRONG.x2, 1066]]
+const PRONG_TOP = [[PRONG.x1, 1026], [2682, 1026], [2694, 1031], [2704, 1041], [2716, 1046], [2734, 1054], [2756, 1056], [2790, 1058], [2850, 1061], [PRONG.x2, 1066]]
 const PRONG_BOTTOM = [[PRONG.x1, PRONG.rootBottom], [2650, 1206], [2690, 1194], [2725, 1179], [2762, 1167], [2800, 1159], [2838, 1153], [2870, 1150], [2894, 1149], [PRONG.x2, 1150]]
 const TONGUE_END = { round: 26, lean: 6, bow: 10, share: 1 }
 const TONGUE_TIP_CLIP = { from: 3738, along: 17 }
@@ -228,7 +212,8 @@ const PRONG_JOIN_PAD = 6
 // (looked for left of x2, no farther than x1), is broken in by up to
 // `deep` px — ribs and small shelves of uneven height (cave-platform.js
 // roughen). Its outermost points stay where they are: the hero comes up
-// against those.
+// against those. At its foot the prong's top rises to it as a heap of what
+// fell off it (PRONG_TOP): no square corner between the two.
 //
 const PRONG_FACE = { x1: 2660, x2: 2760, y1: 800, y2: 1058, deep: 18 }
 //
@@ -349,22 +334,23 @@ const PASSAGE_UNDER = [[SHAFT_X, 1924], [344, 1938], [400, 1950], [470, 1968], [
 // ends in a shelf a hero's height over the floor, then falls to it no
 // steeper than he walks.
 //
-const DEPTHS_SLOPE = [[0, 1880], [200, 1884], [230, 1924], [245, 1945], [265, 1971], [290, 2004], [310, 2019], [335, 2023], [355, 2023], [375, 2038], [400, 2043], [420, 2057], [445, 2077], [465, 2092], [485, 2095], [510, 2104], [530, 2124], [555, 2149], [575, 2161], [595, 2160], [620, 2177], [640, 2172], [665, 2166], [685, 2174], [705, 2194], [730, 2219], [750, 2237], [775, 2252], [795, 2269], [815, 2270], [840, 2277], [860, 2297], [885, 2314], [905, 2316], [925, 2314], [950, 2331], [970, 2339], [995, 2361], [1015, 2381], [1035, 2401], [1060, 2426], [1080, 2445], [1105, 2455], [1125, 2475], [1145, 2484], [1170, 2493], [1195, 2500], [1220, 2500], [1242, 2505], [1262, 2516], [1282, 2532], [1300, 2549], [1316, 2562], [1330, 2569]]
+const DEPTHS_SLOPE = [[0, 1880], [200, 1884], [230, 1924], [245, 1945], [265, 1971], [290, 2004], [310, 2019], [335, 2023], [355, 2023], [375, 2038], [400, 2043], [420, 2057], [445, 2077], [465, 2092], [485, 2095], [510, 2104], [530, 2124], [555, 2149], [575, 2161], [595, 2160], [620, 2177], [640, 2172], [665, 2166], [685, 2174], [705, 2194], [730, 2219], [750, 2237], [775, 2252], [795, 2269], [815, 2270], [840, 2277], [860, 2297], [885, 2314], [905, 2316], [925, 2314], [950, 2331], [970, 2346], [995, 2370], [1010, 2383], [1030, 2388], [1052, 2391], [1068, 2403], [1090, 2425], [1112, 2447], [1132, 2466], [1150, 2483], [1170, 2493], [1195, 2500], [1220, 2500], [1242, 2505], [1262, 2516], [1282, 2532], [1300, 2549], [1316, 2562], [1330, 2569]]
 const DEPTHS_FLOOR_Y = 2566
 //
 // The depths' floor (world Y's): from the slope's foot, where the woodlice
-// live (5), lightly rolling on to the burrow under the stalk-eye (6:
-// painted, hole0.png — its mouth at PIT x1, the eye at PIT x over its
-// pocket, see cave-burrow.js ARTS.PIT) and up onto a mound of its own, the
-// eye on its top; from there it falls all the way (past PIT x2) down into
-// the glowing pool's basin (GLOW_POOL: a shallow bowl, its water well under
-// the eye's foot, a low bump of soil past it), along the passage (8) and down
+// live (5) — over it, on a shelf of the slope, the stalk-eye (PIT x; its
+// root crosses the burrow by gnawX, where they gnaw it), and
+// at the foot the mouth of the burrow going back in under it (6: painted,
+// hole0.png mirrored — its mouth at PIT mouth, see cave-burrow.js
+// ARTS.PIT) —, lightly rolling on down into the glowing pool's basin
+// (GLOW_POOL: an uneven bowl, a shelf by its left bank, a hump on its bed),
+// along the passage (8) and down
 // a slope of scree into the stakes' hall (9), across its sunken floor to
 // the slab's face, rising into it as a heap of scree (DEPTHS_MEET_Y at the
 // floor's end and on up under the slab's mass): no square corner where the
 // two meet.
 //
-export const PIT = { on: 'depths', x1: 1730, x: 1880, x2: 2270 }
+export const PIT = { on: 'depths', x1: 1120, x: 1032, gnawX: 1190, mouth: 1358, x2: 1420 }
 //
 // The depths' right wall (the corridor slab's face there): its face lies
 // between x1 and x2 at any height a body over the depths' floor stands at
@@ -372,9 +358,9 @@ export const PIT = { on: 'depths', x1: 1730, x: 1880, x2: 2270 }
 // wall the hero is kept off (cave-level.js keepOffWalls).
 //
 export const DEPTHS_WALL = { x1: DEPTHS_END, x2: DEPTHS_END + DEPTHS_WALK_ON, y1: DEPTHS_MEET_Y - DEPTHS_WALL_UP, on: 'passage' }
-const DEPTHS_TOP = [...DEPTHS_SLOPE, [PIT.x1, 2570], [1768, 2566], [1786, 2556], [1806, 2534], [1830, 2502], [1856, 2467], [PIT.x, 2442], [1908, 2438], [1944, 2448], [1988, 2474], [2040, 2508], [2098, 2540], [2160, 2564], [2214, 2578], [PIT.x2, 2588], [2330, 2586], [2390, 2593], [2422, 2601], [2450, 2620], [2476, 2640], [2504, 2654], [2534, 2659], [2562, 2652], [2588, 2634], [2610, 2614], [2632, 2594], [2656, 2580], [2674, 2574], [2694, 2576], [2740, 2570], [2860, 2564], [2900, 2562], [3020, 2554], [3120, 2562], [3172, 2570], [3215, 2620], [3262, 2675], [3304, 2710], [3500, 2720], [3740, 2714], [3990, 2722], [4170, 2714], [4212, 2686], [DEPTHS_END, DEPTHS_MEET_Y], [DEPTHS_END + 80, 2570]]
+const DEPTHS_TOP = [...DEPTHS_SLOPE, [PIT.mouth, 2570], [1412, 2574], [1470, 2571], [1560, 2568], [1626, 2577], [1684, 2586], [1716, 2592], [1742, 2606], [1758, 2627], [1774, 2636], [1799, 2638], [1812, 2652], [1832, 2669], [1854, 2673], [1876, 2660], [1900, 2664], [1922, 2651], [1935, 2637], [1950, 2632], [1960, 2610], [1976, 2588], [1998, 2574], [2030, 2577], [2078, 2569], [2190, 2563], [2270, 2570], [2352, 2560], [2440, 2566], [2530, 2577], [2610, 2571], [2676, 2575], [2740, 2570], [2860, 2564], [2900, 2562], [3020, 2554], [3120, 2562], [3172, 2570], [3215, 2620], [3262, 2675], [3304, 2710], [3500, 2720], [3740, 2714], [3990, 2722], [4170, 2714], [4212, 2686], [DEPTHS_END, DEPTHS_MEET_Y], [DEPTHS_END + 80, 2570]]
 //
-// The glowing pool in the depths' floor right of the low rise: its
+// The glowing pool in the depths' floor right of the slope's foot: its
 // surface at `y`, its water where the bowl's soil lies under it (round
 // `x`, from bank to bank: cave-glow-pool.js) — x1 and x2 where its banks
 // come up out of it. A foot of the hero in it scares him — he walks its
@@ -388,18 +374,18 @@ const DEPTHS_TOP = [...DEPTHS_SLOPE, [PIT.x1, 2570], [1768, 2566], [1786, 2556],
 // All that while it is red: once the depths' stalk-eye is dead it clears
 // into ordinary water that harms none (cave-level.js clearPool).
 //
-export const GLOW_POOL = { on: PIT.on, x: 2534, x1: 2422, x2: 2625, y: 2626, backX: 2370, out: 60, keepL: { x1: PIT.x2 + 20, x2: 2405 }, keep: { x1: 2680, x2: 2860 } }
+export const GLOW_POOL = { on: PIT.on, x: 1862, x1: 1754, x2: 1954, y: 2626, backX: 1690, out: 60, keepL: { x1: 1600, x2: 1736 }, keep: { x1: 2680, x2: 2860 } }
 const GLOW_POOL_DEEPEST = 90
 //
 // The root the depths' red stalk-eye puts up over that pool
-// (cave-pool-root.js): off the buried branch of its roots at x `fork`, up
+// (cave-pool-root.js): off its own buried root at x `fork`, up
 // through the soil of the right bank by `under` ([dx from x, px under the
 // ground] knots) to come out of the ground at x, and on through the air by
 // `arch` ([dx from x, px over the ground] knots) to its tip over the
 // water — high enough there for the hero to pass under it on the pool's
 // bed. The red drops fall from that tip.
 //
-export const POOL_ROOT = { fork: 2668, x: 2648, under: [[7, 20]], arch: [[1, 22], [-13, 46], [-18, 74], [-44, 86], [-62, 103], [-88, 98], [-108, 104], [-121, 93], [-127, 78]] }
+export const POOL_ROOT = { fork: 1996, x: 1978, under: [[7, 20]], arch: [[1, 22], [-13, 46], [-18, 74], [-44, 86], [-62, 103], [-88, 98], [-108, 104], [-121, 93], [-127, 78]] }
 //
 // No stone, pebble or rock lies on the depths' floor within this many px of
 // the glowing pool's water either side (cave-platform.js, cave-soil-detail.js):
@@ -470,13 +456,12 @@ export const PLATFORMS = [
     x1: 0,
     x2: TONGUE_TIP_X,
     y: BANK_Y,
-    top: [[0, BANK_Y], [395, BANK_Y], [470, 800], [520, 814], [700, 818], [820, 820], [BANK_TIP_X, BANK_TIP_Y], [BANK_HOLLOW_L.floor.x, BANK_HOLLOW_L.floor.y], [1010, 1100], [1100, 1117], [1200, 1110], [1400, 1122], [1550, 1112], [1700, 1120], [1850, 1110], [1880, 1117], [1970, 1100], [BANK_HOLLOW_R.floor.x, BANK_HOLLOW_R.floor.y], [BANK_TIP_X2, BANK_TIP_Y], [2140, 802], [2185, BANK_Y], ...TONGUE_TOP],
+    top: [...LEFT_BANK, ...LAKE_BED, ...RIGHT_BANK, ...TONGUE_TOP],
     bottom: [...HALL_UNDERSIDE, ...TONGUE_UNDER],
     edgeGap: { x1: PRONG.x1, x2: PRONG.x2, y1: PRONG.top - PRONG_JOIN_PAD, y2: PRONG.rootBottom + PRONG_JOIN_PAD },
     fadeUnder: { x1: PRONG.x1 + PRONG_FADE.x1, x2: PRONG.x1 + PRONG_FADE.x2, width: PRONG_FADE.width },
     end: TONGUE_END,
     topClip: TONGUE_TIP_CLIP,
-    hollows: [BANK_HOLLOW_L, BANK_HOLLOW_R],
     roughFace: PRONG_FACE,
     kind: K.LEDGE,
     seed: 31
@@ -522,8 +507,8 @@ export const PLATFORMS = [
 // tongue's root by
 // the hall's end, asleep till he wakes it (`sleeps`) and woken only by
 // what moves near it (`gentle`: he may creep by it); one in the depths
-// over the burrow there (`pit`: its own root goes down through that
-// burrow's chamber into the root system — the woodlice down in it gnaw
+// up the slope from the burrow there (`pit`: its own root goes down across
+// that burrow and on to the red pool — the woodlice down in it gnaw
 // it, and it withers: cave-stalk-roots.js, cave-pit-roots.js,
 // cave-eco.js); the dormant lantern
 // mushroom left of where the hero lands (`on` names the platform each
@@ -683,7 +668,7 @@ export const SEEP_SPOTS = [...UPPER_LAKE.outlets, 3942, 4040].map(x => ({ x, on:
 // and then: two over the hall's lake, the rest scattered over the long
 // platform right of it.
 //
-export const SOIL_SEEPS = [1440, 1732, 2282, 2480, 2600, 2958, 3054, 3318, 3478]
+export const SOIL_SEEPS = [1440, CEILING_TOOTH_X, 2282, 2480, 2600, 2958, 3054, 3318, 3478]
 //
 // A slug lives on the prong, over the chamber's stalk-eye (cave-slug.js),
 // resting where it lies between x1 and x2 (`still`: it never creeps; x1:
@@ -721,25 +706,28 @@ const PRONG_WALL = { up: 220, down: 40, jump: 185 }
 const PRONG_UNDER_FROM = 7
 //
 // A cluster of glowing mushrooms on the prong (cave-glow-shroom.js),
-// left of where the slug creeps (SLUG.x1): `h` px tall.
+// left of where the slug creeps (SLUG.x1): `h` px tall, of one of the
+// painted kinds that shine of themselves (`look`: GLOW_LOOK), mirrored
+// where `flip` is set.
 //
-export const GLOW_SHROOM = { on: 'prong', x: 2735, h: 42 }
+const GLOW_LOOK = { DOMES: 'upB12', PARASOLS: 'upC3', FANS: 'upD13', FRILLS: 'sproutD8' }
+export const GLOW_SHROOM = { on: 'prong', x: 2735, h: 48, look: GLOW_LOOK.FANS, flip: true }
 //
 // Another such cluster at the corridor's left end, past both thorn
 // shooters, by the shaft down: its light shows where the corridor ends
 // and the way on. And clusters of them all through the depths, the last
 // hall (DEPTHS_SHROOMS): at its way in — on the ledge the shaft comes down
 // to and on the first shelves under it —, on the shelves of its slope and
-// along its floor, clear of the burrows' mouths there, none as tall as the
-// next, no two as far apart. GLOW_SHROOMS: all of them.
+// along its floor, clear of the burrows' mouths there, small and big, no two
+// side by side of one kind or one height, no two as far apart. GLOW_SHROOMS: all of them.
 //
-const CORRIDOR_SHROOM = { on: 'passage', x: 392, h: 42 }
+const CORRIDOR_SHROOM = { on: 'passage', x: 424, h: 64, look: GLOW_LOOK.DOMES }
 const DEPTHS_SHROOMS = [
-  { on: PIT.on, x: 122, h: 39 },
-  { on: PIT.on, x: 338, h: 34 },
-  { on: PIT.on, x: 652, h: 47 },
-  { on: PIT.on, x: 818, h: 44 },
-  { on: PIT.on, x: 915, h: 36 }
+  { on: PIT.on, x: 122, h: 34, look: GLOW_LOOK.FRILLS },
+  { on: PIT.on, x: 345, h: 47, look: GLOW_LOOK.PARASOLS, flip: true },
+  { on: PIT.on, x: 652, h: 84, look: GLOW_LOOK.FANS },
+  { on: PIT.on, x: 818, h: 27, look: GLOW_LOOK.FRILLS, flip: true },
+  { on: PIT.on, x: 905, h: 40, look: GLOW_LOOK.PARASOLS }
 ]
 export const GLOW_SHROOMS = [GLOW_SHROOM, CORRIDOR_SHROOM, ...DEPTHS_SHROOMS]
 //
@@ -846,17 +834,6 @@ const NOISE_OCTAVES = [
   { len: 41, weight: 0.3, seedMul: 2.3 },
   { len: 13, weight: 0.15, seedMul: 5.1 }
 ]
-//
-// A hollow's arc is traced in HOLLOW_STEPS points; its outline closes
-// HOLLOW_OPEN px out past its floor's knot (into the open water); the
-// face's corner over it is rounded HOLLOW_CORNER px round (CORNER_STEPS
-// points).
-//
-const HOLLOW_STEPS = 32
-const HOLLOW_OPEN = 40
-const HOLLOW_CORNER = 14
-const CORNER_STEPS = 8
-const HALF = 0.5
 let ceilingBulges = null
 const wallJags = new Map()
 
@@ -920,17 +897,30 @@ export function wallFillet(x, y, scale = 1) {
 }
 
 /**
- * X of a side of the roots' hole at world Y: its plumb line wandering in
- * and out (each side its own wave).
+ * X of a side of the roots' hole at world Y (see ENTRY_WAY).
  * @param {number} y - World Y
  * @param {number} dir - -1 for the hole's left side, 1 for its right side
  * @returns {number}
  */
 export function entrySideX(y, dir) {
   const seed = ENTRY_SEED + dir
-  return ENTRY_X + dir * ENTRY_HALF_W +
+  const flare = ENTRY_FLARE.up
+  const u = Math.max(0, Math.min(1, (y - lipHeight(dir) + flare) / flare))
+  return ENTRY_X + easedAt(ENTRY_WAY, y) + dir * (ENTRY_HALF_W + flareOf(dir) * (1 - Math.sqrt(1 - u * u))) +
     profileNoise(y / ENTRY_WAVE_STRETCH, seed) * ENTRY_WAVE_AMP +
-    profileNoise(y / ENTRY_FINE_STRETCH, seed + ENTRY_FINE_SEED) * ENTRY_FINE_AMP
+    profileNoise(y / ENTRY_FINE_STRETCH, seed + ENTRY_FINE_SEED) * ENTRY_FINE_AMP +
+    wallJag(y, seed) * ENTRY_JAG
+}
+
+/**
+ * Where a side of the roots' hole has opened out into the ceiling's
+ * underside.
+ * @param {number} dir - -1 for the hole's left side, 1 for its right side
+ * @returns {{x: number, y: number}}
+ */
+export function entryLip(dir) {
+  const y = lipHeight(dir)
+  return { x: entrySideX(y, dir), y }
 }
 
 /**
@@ -945,90 +935,14 @@ export function topAt(p, x) {
   const curve = curvesOf(p).find(c => x > c.ax && x < c.bx)
   if (curve) return curveY(curve, x)
   const knots = baseKnots(p)
-  const i = Math.max(1, knots.findIndex(k => k[0] >= x))
-  const [ax, ay] = knots[i - 1]
-  const [bx, by] = knots[Math.min(i, knots.length - 1)]
+  const at = knots.findIndex(k => k[0] >= x)
+  const i = Math.min(knots.length - 1, at < 0 ? knots.length : Math.max(1, at))
+  const [ax, ay] = knots[Math.max(0, i - 1)]
+  const [bx, by] = knots[i]
   const u = bx === ax ? 0 : Math.max(0, Math.min(1, (x - ax) / (bx - ax)))
   return ay + (by - ay) * u
 }
 
-/**
- * The outline of a platform's hollow (see BANK_HOLLOW_L): the ellipse's
- * half on its bank's side, `shrink` px inside it, then out past its open
- * edge and down to its floor on the bed (closing round the soil the hollow
- * opens through).
- * @param {Object} hollow - BANK_HOLLOW_L or BANK_HOLLOW_R
- * @param {number} [shrink=0] - Px in from the outline
- * @returns {Array<{x: number, y: number}>} Closed outline
- */
-export function hollowOutline(hollow, shrink = 0) {
-  const pts = hollowArc(hollow, shrink)
-  const corner = roundCorner(hollow)
-  const open = { x: hollow.floor.x - hollow.side * HOLLOW_OPEN, y: corner[corner.length - 1].y }
-  const floor = { x: hollow.floor.x, y: hollow.floor.y - shrink }
-  return hollow.side < 0 ? [...pts, ...corner, open, floor] : [...corner.reverse(), ...pts, floor, open]
-}
-
-/**
- * The hollow's arc round its back between its top and its bottom, run so
- * the soil lies on its left (as a ragged edge's chain runs: the left
- * bank's from the bottom up, the right bank's from the top down), `shrink`
- * px inside.
- * @param {Object} hollow - BANK_HOLLOW_L or BANK_HOLLOW_R
- * @param {number} [shrink=0] - Px in from the outline
- * @returns {Array<{x: number, y: number}>}
- */
-export function hollowArc(hollow, shrink = 0) {
-  const pts = []
-  const from = hollow.side < 0 ? Math.PI * HALF : -Math.PI * HALF
-  for (let i = 0; i <= HOLLOW_STEPS; i++) {
-    const t = from + Math.PI * i / HOLLOW_STEPS
-    pts.push({ x: hollow.x + Math.cos(t) * (hollow.rx - shrink), y: hollow.y + Math.sin(t) * (hollow.ry - shrink) })
-  }
-  return pts
-}
-
-//
-// The bank's face meets the hollow's top in a corner: rounded off by a
-// quarter circle HOLLOW_CORNER px round (its points from the hollow's top
-// round to the face, the soil inside it kept).
-//
-function roundCorner(hollow) {
-  const top = hollow.y - hollow.ry
-  const faceX = hollowCorner(hollow).x
-  const cx = faceX + hollow.side * HOLLOW_CORNER
-  const cy = top - HOLLOW_CORNER
-  const pts = []
-  for (let i = 0; i <= CORNER_STEPS; i++) {
-    const a = Math.PI * HALF * (1 - i / CORNER_STEPS)
-    pts.push({ x: cx - hollow.side * Math.cos(a) * HOLLOW_CORNER, y: cy + Math.sin(a) * HOLLOW_CORNER })
-  }
-  return pts
-}
-
-/**
- * Where a bank's face comes down to its hollow's top (the corner over the
- * hollow's mouth, before it is rounded off).
- * @param {Object} hollow - BANK_HOLLOW_L or BANK_HOLLOW_R
- * @returns {{x: number, y: number}}
- */
-export function hollowCorner(hollow) {
-  const top = hollow.y - hollow.ry
-  const t = (top - hollow.tip.y) / (hollow.floor.y - hollow.tip.y)
-  return { x: hollow.tip.x + (hollow.floor.x - hollow.tip.x) * t, y: top }
-}
-
-/**
- * Whether a point lies in one of the banks' hollows (or within `margin` px
- * round it).
- * @param {number} x - World X
- * @param {number} y - World Y
- * @param {number} [margin=0] - Px round it
- * @returns {boolean}
- */
-export function inHollow(x, y, margin = 0) {
-  return isInOval(BANK_HOLLOW_L, x, y, margin) || isInOval(BANK_HOLLOW_R, x, y, margin)
-}
 
 /**
  * A platform's base line as segments.
@@ -1056,7 +970,7 @@ export function lakeFloor() {
  */
 export function isInLake(x, y) {
   const feet = y + HERO_FEET_DY
-  return x > LAKE_X1 && x < LAKE_X2 && feet > LAKE_SURFACE_Y && feet < PASSAGE_TOP_Y
+  return x > LAKE_X1 - LAKE_SHORE && x < LAKE_X2 + LAKE_SHORE && feet > LAKE_SURFACE_Y && feet < PASSAGE_TOP_Y
 }
 
 /**
@@ -1134,8 +1048,9 @@ export function wallFaceOver(side, y1, y2) {
  */
 export function prongUnderOf(isSoil) {
   const highest = PRONG.top - PRONG_WALL.up
+  const prong = PLATFORMS.find(p => p.id === SLUG.on)
   return Float32Array.from({ length: PRONG.x2 - PRONG.x1 + 1 }, (_, i) => {
-    let y = PRONG.top - PRONG_UNDER_FROM
+    let y = Math.floor(topAt(prong, PRONG.x1 + i)) - PRONG_UNDER_FROM
     while (y > highest && !isSoil(PRONG.x1 + i, y)) y--
     return y
   })
@@ -1156,6 +1071,16 @@ export function prongWallX(x, top, feet, under) {
   const reach = Math.min(top, PRONG.top - PRONG_WALL.jump)
   const i = under.findIndex(y => y <= reach)
   return i < 0 ? -Infinity : PRONG.x1 + i
+}
+//
+// How far a side of the roots' hole bends away at the bottom, and the
+// height it meets the ceiling's underside at.
+//
+function flareOf(dir) {
+  return dir < 0 ? ENTRY_FLARE.left : ENTRY_FLARE.right
+}
+function lipHeight(dir) {
+  return ceilingBottomAt(ENTRY_X + dir * (ENTRY_HALF_W + flareOf(dir)))
 }
 //
 // A value along knots ([at, value], `at` rising) at `at`: eased between
@@ -1252,15 +1177,6 @@ function curveY(c, x) {
 }
 function segmentsOf(knots) {
   return knots.slice(1).map((k, i) => ({ x1: knots[i][0], y1: knots[i][1], x2: k[0], y2: k[1] }))
-}
-//
-// Whether a point lies in a hollow's oval grown by a margin (asked many
-// times a frame: nothing is allocated).
-//
-function isInOval(h, x, y, margin) {
-  const hx = (x - h.x) / (h.rx + margin)
-  const hy = (y - h.y) / (h.ry + margin)
-  return hx * hx + hy * hy < 1
 }
 //
 // [x, y] knots as drawn, their Y's moved down as the slabs over them grew

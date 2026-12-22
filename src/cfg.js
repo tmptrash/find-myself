@@ -699,6 +699,11 @@ export const CFG = {
         // Grass tufts on the ground: three body tones, a lit edge and (rarely) a
         // dry golden tip; no contour.
         //
+        forestPlantRoots: {
+          rootContour: '#4d372f',      // Small roots of grass and bushes: their rim, a little darker than the soil
+          root: '#8a6654',             // Their body, the big trees' roots' pale brown
+          rootLight: '#a88470'         // Their lit top
+        },
         forestGrass: {
           shade: PALETTE.green0,       // Dark blade body
           base: PALETTE.green1,        // Main blade body
@@ -964,7 +969,7 @@ export const CFG = {
       step: 800,       // A creature's footfalls, a rustle
       splash: 1400,    // What happens in one spot: a splash, a bite, a thud, a hiss
       drip: 1800,      // A drop of water
-      far: 2600        // The loudest: a blast, a giant's breath
+      far: 2600        // The loudest: a blast
       }
     }
 }

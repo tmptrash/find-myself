@@ -55,13 +55,11 @@ const TURNS = Array.from({ length: Math.round(Math.PI / TURN_STEP) - 1 }, (_, i)
 const EDGE = 24
 //
 // The lake it keeps out of: its water's span LAKE_PAD px wider, from
-// LAKE_OVER px over its surface down to LAKE_DEEP px under it, and the
-// banks' hollows HOLLOW_PAD px wider.
+// LAKE_OVER px over its surface down to LAKE_DEEP px under it.
 //
 const LAKE_PAD = 40
 const LAKE_OVER = 80
 const LAKE_DEEP = 320
-const HOLLOW_PAD = 40
 //
 // Spacing: nodes, holds, the link test's steps (room for the head at
 // each) and the step its line is checked for soil at, the lookup cells,
@@ -322,28 +320,24 @@ export function findWay(n, from, to, out, avoid, within = null) {
 }
 
 /**
- * Whether a point lies where the lake's water is (or close over it), or in
- * a bank's hollow: no way and no hold there — but over the pad plant's
+ * Whether a point lies where the lake's water is (or close over it): no way and no hold there — but over the pad plant's
  * crown of leaves (solid ground on the water).
  * @param {number} x - World X
  * @param {number} y - World Y
  * @returns {boolean}
  */
 export function inLakeZone(x, y) {
-  if (Layout.inHollow(x, y, HOLLOW_PAD)) return true
   if (Solid.isOverPads(x, y)) return false
   return x > Layout.LAKE_X1 - LAKE_PAD && x < Layout.LAKE_X2 + LAKE_PAD && y > Layout.LAKE_SURFACE_Y - LAKE_OVER && y < Layout.LAKE_SURFACE_Y + LAKE_DEEP
 }
 
 /**
- * Whether a point is in the water: the lake under its surface, or a
- * bank's hollow.
+ * Whether a point is in the water: the lake under its surface.
  * @param {number} x - World X
  * @param {number} y - World Y
  * @returns {boolean}
  */
 export function inWater(x, y) {
-  if (Layout.inHollow(x, y, 0)) return true
   return x > Layout.LAKE_X1 && x < Layout.LAKE_X2 && y > Layout.LAKE_SURFACE_Y && y < Layout.LAKE_SURFACE_Y + LAKE_DEEP
 }
 //

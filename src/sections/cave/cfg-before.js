@@ -55,9 +55,11 @@ export const CAVE_BEFORE = {
     moss: {
       tones: ['#444E24', '#525D2A', '#626E30', '#7A8139'],
       bands: [
-        { deep: 4, patches: 38, r: 26, range: 70, alpha: 0.95, seed: 611 },
-        { deep: 9, patches: 24, r: 14, range: 40, alpha: 0.9, seed: 612 }
-      ]
+        { deep: 4, share: 0.84, alpha: 0.95 },
+        { deep: 9, share: 0.36, alpha: 0.9 }
+      ],
+      fringe: [],
+      kept: [[0, 1]]
     },
     roots: {
       near: { alpha: 0.8, thick: 0, shade: 0.5, cover: 0 },

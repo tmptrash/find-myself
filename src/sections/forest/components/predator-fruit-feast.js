@@ -107,7 +107,7 @@ export function cancelPredatorFeast(pred) {
 export function tickPredatorFruitFeast(pred, levelInst, dt) {
   if (!pred) return
   releaseOrphanedFeastFruit(pred, levelInst)
-  if (pred.obj?.hidden || pred.state === 'coast' || pred.state === 'flee') return
+  if (pred.obj?.hidden || pred.state === 'coast' || pred.state === 'flee' || pred.state === 'fright') return
   if (!levelInst?.zones?.predatorAwake) return
   //
   // The swim back from the island owns the crawler until it is ashore —

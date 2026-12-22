@@ -2,7 +2,6 @@ import { CAVE_CFG } from '../cfg.js'
 import * as StalkEye from '../components/cave-stalk-eye.js'
 import * as StalkRoots from '../components/cave-stalk-roots.js'
 import * as ThornShooter from '../components/cave-thorn-shooter.js'
-import * as Burrow from './cave-burrow.js'
 import * as Ground from './cave-ground.js'
 import * as Layout from './cave-layout.js'
 import * as Platform from './cave-platform.js'
@@ -12,25 +11,17 @@ import * as Platform from './cave-platform.js'
 // are always laid all of them and in one order: the level and the menu's
 // picture of it (cave-menu-bg.js) then have the same roots.
 //
-// The depths' stalk-eye's root's branch to the red pool lies under it in
-// one layer (underPool): from POOL_LAYER.out px short of its left bank to
-// as far past its right, a knot every POOL_LAYER.step px, POOL_LAYER.under
-// px under its bed — hugging the bowl —, then on down into the soil past
-// it (POOL_LAYER.tail: px on from the last of those) where it thins out.
+// The depths' stalk-eye's own root joins none of them: from its foot it goes
+// down across the painted pit's upper way — the woodlice there gnaw it
+// (Layout.PIT gnawX) — and straight on to the red pool (ROOT_WAY, world
+// points), then under that in one layer (underPool): from POOL_LAYER.out px
+// short of its left bank to as far past its right, a knot every
+// POOL_LAYER.step px, POOL_LAYER.under px under its bed — hugging the bowl —,
+// then on down into the soil past it (POOL_LAYER.tail: px on from the last of
+// those) where it thins out.
 //
+const ROOT_WAY = [{ x: 1040, y: 2450 }, { x: 1070, y: 2530 }, { x: 1122, y: 2598 }, { x: 1180, y: 2642 }, { x: 1238, y: 2692 }, { x: 1330, y: 2722 }, { x: 1450, y: 2724 }, { x: 1570, y: 2704 }, { x: 1670, y: 2670 }]
 const POOL_LAYER = { out: 30, step: 36, under: 14, tail: [{ x: 50, y: 30 }, { x: 115, y: 58 }] }
-//
-// The depths' stalk-eye's own root goes straight down from its foot,
-// across the painted pit's way under the floor (a woodlouse there gnaws
-// it: Burrow.pitFloorUnder), bending away to the right, in through the left
-// wall of the pit's pocket and out of it by its floor — where another can
-// gnaw it — (ROOT_WAY: px off its foot across, under the pit's lowest point;
-// pitRootVia), then into the root system's line there;
-// its branch to the red pool round under and past the pit's pocket
-// (PIT_BRANCH_WAY, world points), never through it.
-//
-const ROOT_WAY = [{ x: 3, y: -140 }, { x: 13, y: -100 }, { x: 34, y: -66 }, { x: 64, y: -38 }, { x: 100, y: -19 }, { x: 146, y: 2 }, { x: 205, y: 30 }]
-const PIT_BRANCH_WAY = [{ x: 2160, y: 2868 }, { x: 2320, y: 2800 }]
 
 /**
  * Lays the roots of every shooter and stalk-eye into the root system.
@@ -51,7 +42,7 @@ export function create(cfg) {
   const eyes = Layout.STALK_EYES.map((spot, i) => StalkRoots.create({
     ...common,
     ...rootOf(spot, StalkEye.widthAt(spot.scale)),
-    ...(spot.pit ? pitRoot(spot) : null),
+    ...(spot.pit ? pitRoot() : null),
     onPulse: () => onEyePulse?.(i)
   }))
   return { shooters, eyes }
@@ -71,19 +62,11 @@ function rootOf(spot, width) {
 //
 // What is the depths' stalk-eye's root's own.
 //
-function pitRoot(spot) {
-  return { dries: StalkRoots.DRIES.PIT, via: pitRootVia(spot), branchTo: [...PIT_BRANCH_WAY, ...underPool()], inks: CAVE_CFG.redEye, unseen: true }
+function pitRoot() {
+  return { dries: StalkRoots.DRIES.PIT, way: [...ROOT_WAY, ...underPool()], inks: CAVE_CFG.redEye, unseen: true }
 }
 //
-// Where it goes down through (see ROOT_WAY).
-//
-function pitRootVia(spot) {
-  const { x } = rootedOn(spot)
-  const bottom = Burrow.pitBottom()
-  return ROOT_WAY.map(at => ({ x: x + at.x, y: bottom + at.y }))
-}
-//
-// The knots of its branch's layer under the red pool (see POOL_LAYER).
+// The knots of its layer under the red pool (see POOL_LAYER).
 //
 function underPool() {
   const pool = Layout.GLOW_POOL

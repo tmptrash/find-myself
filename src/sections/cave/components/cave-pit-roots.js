@@ -10,8 +10,8 @@ import { unloadSprite } from '../../../utils/sprite-unload.js'
 import * as BakeCache from '../../../utils/bake-cache.js'
 //
 // The depths' stalk-eye's own root (cave-stalk-roots.js, laid `unseen`:
-// down from its foot through the pit's chamber the woodlice crawl into,
-// on into the root system's line under it) — the root they gnaw (gnawSpot:
+// down from its foot across the pit's way the woodlice crawl into, on to
+// the red pool and under it) — the root they gnaw (gnawSpot:
 // where, the root's own pixel nearest the pit's chamber; cave-eco.js
 // setPitRoot). Painted here (StalkRoots.paintOwn) as the root system's
 // bake has it round there, in its box (PAD px round its root and its
@@ -252,7 +252,7 @@ function rounded(v) {
   return Math.round(v * STEPS) / STEPS
 }
 //
-// Where on the eye's own lines (its root, its branch) a world point lies:
+// Where on the eye's own lines a world point lies:
 // the line's index, px along it.
 //
 function downRoot(lines, at) {
@@ -263,10 +263,10 @@ function downRoot(lines, at) {
   return spots.reduce((best, spot) => (spot.d < best.d ? spot : best))
 }
 //
-// The eye's own lines: its root down to the root system's, its branch.
+// The eye's own lines: its root.
 //
 function ownLines(inst) {
-  return [inst.root.roots[0][0], ...inst.root.lines]
+  return [StalkRoots.mainOf(inst.root)]
 }
 //
 // The root parted at a world point: bitten round it till its two sides hang

@@ -194,14 +194,17 @@ const TOOTH_TIP_W = 0.2
 const TOOTH_LEAN = 0.2
 //
 // The brow: a heavy ridge of the back's shade over the eye, slanting down
-// to the snout; in a rage it comes BROW_RAGE px lower.
+// to the snout; in a rage it comes BROW_RAGE px lower, in fright it goes
+// BROW_WIDE px up, off the eye.
 //
 const BROW = [[-7.6, -8.6], [-4, -10.4], [1.5, -9.8], [7, -7.2], [12.4, -3.6], [8, -3.9], [3, -5.8], [-1, -7.2], [-4.5, -8]]
 const BROW_MIDDLE = { x: 1.5, y: -7.6 }
 const BROW_RAGE = 0.9
+const BROW_WIDE = 1.5
 //
 // The eye: a ball EYE_R px round in its lid (LID_R), its pupil an upright
-// slit rolling PUPIL_X, PUPIL_Y px at the most.
+// slit rolling PUPIL_X, PUPIL_Y px at the most. Frightened (inst.eyeWide) the
+// eye is EYE_WIDE of itself bigger and its pupil PUPIL_SMALL smaller.
 //
 const EYE_R = 3.7
 const LID_R = 4.9
@@ -209,6 +212,8 @@ const PUPIL_R = { x: 0.95, y: 2.7 }
 const PUPIL_X = 1.2
 const PUPIL_Y = 0.6
 const PUPIL_LOOK = 1.1
+const EYE_WIDE = 0.4
+const PUPIL_SMALL = 0.45
 const GLINT_R = 0.65
 const GLINT = { x: 1.2, y: 0.3 }
 //
@@ -679,17 +684,19 @@ function drawTooth(inst, x, y, dx, dy, w) {
 //
 function drawBrow(inst, cos, sin) {
   const { batch, colors, at } = inst.look
-  headPoint(inst, 0, BROW_RAGE * inst.anger, at)
+  headPoint(inst, 0, BROW_RAGE * inst.anger - BROW_WIDE * inst.eyeWide, at)
   PolyBatch.addShape(batch, BROW_RIM, BROW_STRIP, at.x, at.y, inst.dir, 1, cos, sin, colors.contour)
   PolyBatch.addShape(batch, BROW, BROW_STRIP, at.x, at.y, inst.dir, 1, cos, sin, colors.backShade)
 }
 function drawEye(inst, eye, cos, sin) {
   const { batch, colors, at } = inst.look
   headPoint(inst, eye.ox, eye.oy, at)
-  addRound(batch, at.x, at.y, LID_R, LID_R, 1, 0, colors.contour)
-  addRound(batch, at.x, at.y, EYE_R, EYE_R, 1, 0, colors.eye)
+  const wide = 1 + EYE_WIDE * inst.eyeWide
+  const small = 1 - PUPIL_SMALL * inst.eyeWide
+  addRound(batch, at.x, at.y, LID_R * wide, LID_R * wide, 1, 0, colors.contour)
+  addRound(batch, at.x, at.y, EYE_R * wide, EYE_R * wide, 1, 0, colors.eye)
   headPoint(inst, eye.ox + clampLook(eye.px) * PUPIL_X, eye.oy + clampLook(eye.py) * PUPIL_Y, at)
-  addRound(batch, at.x, at.y, PUPIL_R.x, PUPIL_R.y, cos, sin, colors.pupil)
+  addRound(batch, at.x, at.y, PUPIL_R.x * small, PUPIL_R.y * small, cos, sin, colors.pupil)
   headPoint(inst, eye.ox + GLINT.x, eye.oy + GLINT.y, at)
   PolyBatch.addDisc(batch, at.x, at.y, GLINT_R, colors.eye)
 }

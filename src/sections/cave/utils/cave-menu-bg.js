@@ -7,7 +7,6 @@ import * as Crumble from '../components/cave-crumble.js'
 import * as Drip from '../components/cave-drip.js'
 import * as Fireflies from '../components/cave-fireflies.js'
 import * as Fish from '../components/cave-fish.js'
-import * as Giant from '../components/cave-giant.js'
 import * as Haggy from '../components/cave-haggy.js'
 import * as Lantern from '../components/cave-lantern.js'
 import * as Lurker from '../components/cave-lurker.js'
@@ -24,7 +23,6 @@ import * as Backdrop from './cave-backdrop.js'
 import * as CaveLake from './cave-lake.js'
 import * as Ground from './cave-ground.js'
 import * as HaggyPrey from './cave-haggy-prey.js'
-import * as LakeBed from './cave-lake-bed.js'
 import * as Layout from './cave-layout.js'
 import * as Platform from './cave-platform.js'
 import * as RootSystem from './cave-root-system.js'
@@ -39,7 +37,7 @@ import * as Surface from './cave-surface.js'
 // baked once per live k and screen size (the lake's bed tinted under its
 // water as in the level), with the level's life as in the level, only no
 // hero: the dry mushroom on the hall's floor; the lake's fish leaping for
-// the yellow fireflies over the water, its giant coming in to hunt them,
+// the yellow fireflies over the water,
 // the trumpeter on the bed catching them as they leap, the lurker by the
 // left bank pouncing on the runners sent out to its edge now and then, the
 // pad plant's leaves and the striders on the water (lining up now and
@@ -172,7 +170,6 @@ export function create(cfg) {
     pads,
     bubbles: lake ? Bubbles.create({ k, lake, onPop: (x, r) => bubblePop(lake, cfg.onBubble, ear, x, r) }) : null,
     fishMouths: [],
-    giant: lake ? Giant.create({ k, lake }) : null,
     lurker: lake ? Lurker.create({ k, lake }) : null,
     trumpet: lake ? Trumpet.create({ k, lake }) : null,
     lantern: ready ? createLantern(k) : null,
@@ -182,7 +179,6 @@ export function create(cfg) {
     crumble: null,
     visitIn: VISIT_EVERY,
     fishCtx: null,
-    giantCtx: null,
     lurkerCtx: null,
     trumpetCtx: null,
     trumpetDraw: null,
@@ -203,7 +199,7 @@ export function create(cfg) {
       isOpen: ready ? isOpenAir : undefined
     })
   }
-  inst.fishCtx = { prey: [], swarmPrey: [], swarm: null, threats: [], giant: null, school: inst.fish, dread: inst.lurker && Lurker.headOf(inst.lurker), onCatch: prey => Fireflies.eat(inst.fireflies, prey, inst.lakeSky), onSplash: (x, strength) => splash(inst, cfg.onSplash, x, strength) }
+  inst.fishCtx = { prey: [], swarmPrey: [], swarm: null, threats: [], school: inst.fish, dread: inst.lurker && Lurker.headOf(inst.lurker), onCatch: prey => Fireflies.eat(inst.fireflies, prey, inst.lakeSky), onSplash: (x, strength) => splash(inst, cfg.onSplash, x, strength) }
   ready && createEyes(inst)
   ready && createRoots(inst)
   lake && createLakeLife(inst, cfg)
@@ -282,8 +278,7 @@ function inWorld(inst, draw) {
   k.popTransform()
 }
 //
-// Behind the soil, in the level's order: the far row of the left hollow's
-// paving, the giant, the fish (far to near) and the sand they spill, the
+// Behind the soil, in the level's order: the fish (far to near) and the sand they spill, the
 // runners (behind the soil and its plants: they run behind the leaves),
 // what of the climber is behind the rock, the pad plant's stems, the
 // trumpeter, the lurker (all of it while its head is under the water or
@@ -295,8 +290,6 @@ function drawUnderSoil(inst) {
   // The stones on the ground first: under every animal, as in the level.
   //
   inst.front && Front.onDraw(inst.front, view, Front.FRONT_PART.STONES)
-  inst.lake && LakeBed.onDrawBack(inst.k)
-  inst.giant && Giant.onDraw(inst.giant, view, drawHeldFish)
   inst.fish.sort((a, b) => Fish.depth(b) - Fish.depth(a))
   inst.fish.forEach(fish => Fish.onDraw(fish, view))
   inst.fish.forEach(fish => Fish.onDrawSand(fish))
@@ -309,13 +302,6 @@ function drawUnderSoil(inst) {
   Lurker.onDraw(inst.lurker, view, drawHeldRunner, false)
   Lurker.isOut(inst.lurker) && Lurker.amongPlants(inst.lurker) && Lurker.onDraw(inst.lurker, view, drawHeldRunner, true)
   Crumble.onDraw(inst.crumble)
-}
-//
-// A fish in the giant's jaws (only what sticks out of its mouth), a runner
-// in the lurker's.
-//
-function drawHeldFish(fish, view, cut) {
-  Fish.onDraw(fish, view, true, cut)
 }
 function drawHeldRunner(prey, at, angle, size) {
   prey.runner && Runner.drawHeld(prey.runner, at, angle, size)
@@ -346,7 +332,7 @@ function drawWorldLife(inst) {
 // The lake as in the level (its fish are under the soil, its algae with
 // it): the see-through water, then on it the fish's splashes, the
 // bubbles, the lurker's splashes, the striders' ripples, the pad plant's
-// leaves, the giant's breath and the striders.
+// leaves and the striders.
 //
 function drawLake(inst) {
   const view = inst.world
@@ -356,7 +342,6 @@ function drawLake(inst) {
   Lurker.onDrawSplash(inst.lurker)
   inst.striders.forEach(strider => Strider.onDrawWater(strider, view))
   Pads.onDrawCrown(inst.pads, view)
-  Giant.onDrawMist(inst.giant)
   inst.striders.forEach(strider => Strider.onDraw(strider, view))
 }
 //
@@ -391,10 +376,9 @@ function heardBy(ear, x, y) {
   return Hearing.nearOf(ear, x, y, SPLASH_HEAR)
 }
 //
-// The lake's life as in the level: the giant comes in to hunt the fish,
-// the fish hunt the yellow fireflies and keep off the giant, the
+// The lake's life as in the level: the fish hunt the yellow fireflies, the
 // trumpeter catches them leaping, the lurker hunts the runners at the
-// bank's edge (watching the giant over it), the striders shy from all
+// bank's edge, the striders shy from all
 // that moves near the water and line up now and then.
 //
 function updateLakeLife(inst) {
@@ -404,12 +388,9 @@ function updateLakeLife(inst) {
   const ctx = inst.fishCtx
   ctx.prey.length = 0
   Fireflies.forEachLit(inst.fireflies, f => ctx.prey.push(f))
-  Giant.onUpdate(inst.giant, inst.giantCtx)
-  ctx.giant = Giant.bodyLine(inst.giant)
   inst.fish.forEach(fish => Fish.onUpdate(fish, ctx))
   Trumpet.onUpdate(inst.trumpet, inst.trumpetCtx)
   Bubbles.onUpdate(inst.bubbles, Fish.swimmingMouths(inst.fish, inst.fishMouths))
-  inst.lurkerCtx.giant = ctx.giant
   Lurker.onUpdate(inst.lurker, inst.lurkerCtx)
   Pads.onUpdate(inst.pads)
   const fears = inst.strideFears
@@ -419,7 +400,6 @@ function updateLakeLife(inst) {
     const head = Fish.surfacePoint(fish)
     head && fears.push(head)
   })
-  Giant.fearPoints(inst.giant).forEach(p => fears.push(p))
   const lurker = Lurker.surfacePoint(inst.lurker)
   lurker && fears.push(lurker)
   StriderBridge.onUpdate(inst.bridge, null)
@@ -440,7 +420,6 @@ function createLakeLife(inst, cfg) {
     onBreak: (x, y) => onBreak?.(heardBy(inst.ear, x, y), x)
   })
   inst.bridge = StriderBridge.create({ k: inst.k, striders: inst.striders, from: Pads.crownLine(inst.pads).span().x2, to: Layout.BANK_TIP_X2, stop: inst.trumpet.x })
-  inst.giantCtx = { school: inst.fish, headOf: Fish.swimmingHead, canEat: Fish.isSmall, middleOf: Fish.middle, onChase: Fish.bolt, onSeize: Fish.seize, onHold: Fish.hold, onEat: Fish.eat, onBreath: () => {} }
   inst.lurkerCtx = {
     ...Fish.forLurker(inst.fish),
     hero: null,
@@ -451,8 +430,7 @@ function createLakeLife(inst, cfg) {
     onSwallow: prey => prey.runner && Runner.free(prey.runner),
     onSplash: x => splash(inst, onSplash, x, LURKER_SPLASH),
     onDrip: x => splash(inst, onSplash, x, DRIP_SPLASH),
-    onLungeSnap: at => onSnapUnder?.(heardBy(inst.ear, at.x, at.y), at.x),
-    giant: null
+    onLungeSnap: at => onSnapUnder?.(heardBy(inst.ear, at.x, at.y), at.x)
   }
   inst.trumpetCtx = {
     school: inst.fish,

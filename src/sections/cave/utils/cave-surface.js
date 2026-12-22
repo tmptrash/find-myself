@@ -43,12 +43,7 @@ const NORMAL_PROBE = 5
 const WALL_MARGIN = 6
 const WATER_MARGIN = 8
 //
-// Nothing crawls into the banks' hollows under the water: they count as
-// the lake's, HOLLOW_MARGIN px round them.
-//
-const HOLLOW_MARGIN = 12
-//
-// Nor into the pool in the chamber's pocket (Layout.POCKET_POOL) nor the
+// Nothing crawls into the pool in the chamber's pocket (Layout.POCKET_POOL) nor the
 // glowing pool in the depths' floor (Layout.GLOW_POOL): every column of
 // one deeper than POOL_DEEP px under its level is water, from POOL_MARGIN
 // px over that level down to its floor — and POOL_MARGIN px round it along
@@ -142,9 +137,7 @@ export function isSoil(x, y) {
 /**
  * Whether a world point is in the open air of the cave: neither in the
  * soil nor within `pad` px of it, nor over the lake's water within `pad`
- * px of its surface, nor in the water of a bank's hollow (which reaches in
- * under the bank past the lake's ends: a light there would show in front
- * of the soil or the water, not in the room between them).
+ * px of its surface.
  * @param {number} x - World X
  * @param {number} y - World Y
  * @param {number} pad - Clearance (px)
@@ -152,7 +145,6 @@ export function isSoil(x, y) {
  */
 export function isOpenAir(x, y, pad) {
   if (x > Layout.LAKE_X1 - pad && x < Layout.LAKE_X2 + pad && y > Layout.LAKE_SURFACE_Y - pad && y < Layout.LAKE_SURFACE_Y + LAKE_BELOW) return false
-  if (Layout.inHollow(x, y, pad)) return false
   const m = solidMask()
   return !isSolidIn(m, x, y) && !isSolidIn(m, x - pad, y) && !isSolidIn(m, x + pad, y) && !isSolidIn(m, x, y - pad) && !isSolidIn(m, x, y + pad)
 }
@@ -585,7 +577,7 @@ function bridgeTight(tight, pts) {
   }
 }
 function isUnderWater(p) {
-  if (Layout.inHollow(p.x, p.y, HOLLOW_MARGIN) || isInPool(p, Layout.POCKET_POOL, Layout.POCKET_POOL.level) || isInPool(p, Layout.GLOW_POOL, Layout.GLOW_POOL.y)) return true
+  if (isInPool(p, Layout.POCKET_POOL, Layout.POCKET_POOL.level) || isInPool(p, Layout.GLOW_POOL, Layout.GLOW_POOL.y)) return true
   const { x0, tops, beds } = Ground.waterColumns()
   for (let c = Math.round(p.x) - WATER_MARGIN; c <= Math.round(p.x) + WATER_MARGIN; c++) {
     const i = c - x0

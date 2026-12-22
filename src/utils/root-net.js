@@ -10,8 +10,7 @@ import * as Rootlet from './rootlet.js'
 // ROUND_SHARE of either side, ROUND_PTS points; a bend gentler than
 // ROUND_STRAIGHT, as a cosine, is left). Each stalk-eye's own root comes
 // out of its very foot (TOP_IN px up under it, then ROOT_DIP px down) and
-// sweeps round in one arc into a trunk's line (grown first down through
-// points of its own, `via`, where it has them): leaving the foot down, it
+// sweeps round in one arc into a trunk's line: leaving the foot down, it
 // comes into the line the way that runs, ARC_REACH of its depth on past
 // the line's point under the foot (a cubic curve, its handles
 // ARC_HANDLE..+ARC_HANDLE_RANGE of the way between its ends, each swung
@@ -155,14 +154,11 @@ export function widen(pts, from, to) {
  * @param {number} w - The stalk's width at its foot
  * @param {Array<{x: number, y: number, s: number, w: number}>} line - The trunk's line it runs into
  * @param {(x: number, y: number) => boolean} soil - Whether a root may step to a point
- * @param {Array<{x: number, y: number}>|null} [via=null] - Points it grows down through first, in turn (its sweep into the line starts at the last)
  * @returns {{main: Array<Object>, last: number}} Its points (as a line's), the index of the trunk's point it runs on along it to
  */
-export function layRoot(rng, x, y, w, line, soil, via = null) {
+export function layRoot(rng, x, y, w, line, soil) {
   const main = [{ x, y: y - TOP_IN, s: 0, w: 0 }, { x, y: y + ROOT_DIP, s: TOP_IN + ROOT_DIP, w: 0 }]
-  via && via.forEach(p => growTo(rng, main, p, y + ROOT_DIP, soil))
-  const last = via ? via[via.length - 1] : { x, y }
-  const j = joinOf(line, last.x, last.y)
+  const j = joinOf(line, x, y)
   arcTo(rng, main, line, j, y + ROOT_DIP, soil)
   widen(main, w, line[j].w)
   const join = main.length - 1

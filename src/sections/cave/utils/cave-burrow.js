@@ -26,7 +26,7 @@ import * as Platform from './cave-platform.js'
 //   none leads into the depths from out of the world: the woodlice there
 //   are only those the hero brings down from the corridor), the burrow
 //   under the depths' stalk-eye
-//   (PITS: painted, ARTS.PIT — its mouth left of the eye, out of its
+//   (PITS: painted, ARTS.PIT — its mouth right of the eye, out of its
 //   reach, its way down a short shaft, on under the floor to under the
 //   eye and down into a deep pocket there, its chamber — the woodlice
 //   gnawing the eye's own root lie in a row down that root along its
@@ -174,9 +174,8 @@ const LOOP_PIECES = 2
 // none falls: by each fall it climbs the wall from where the fall lands
 // up to where it falls from (`climbs`: along the outline the shorter way
 // round, its side to the hollow; climbAt, climbPace). The eye's
-// root runs straight down across its way under the floor and on down
-// past it under the pit (pitBottom); a woodlouse on that floor right under
-// the eye gnaws it (pitFloorUnder). The painted way's right branch, a dead
+// root runs aslant across its way under the floor, where a woodlouse on
+// that gnaws it (pitFloorUnder). The painted way's left branch, a dead
 // end, is the picture's alone.
 // The tunnel's picture is drawn longer than painted (`run`: [from, to],
 // picture px — see artImage): its mouth lies so far up in the crest that the
@@ -184,7 +183,7 @@ const LOOP_PIECES = 2
 //
 const HOLE_ART = { alpha: 128, grid: 2, smooth: 4, step: 6 }
 const ARTS = {
-  PIT: { picture: 'pit', mouth: [190, 240], scale: 0.38, rim: 36, ledge: [820, 527], end: [880, 884], floor: null },
+  PIT: { picture: 'pit', mirror: true, mouth: [1258, 240], scale: 0.38, rim: 36, ledge: [628, 527], end: [568, 884], floor: null },
   SLOPE: { picture: 'slope', mouth: [865, 190], scale: 0.38, rim: 26, ledge: null, end: [310, 1280], floor: [770, 600] },
   TUNNEL: { picture: 'tunnel', mouth: [175, 425], scale: 0.38, rim: 24, ledge: null, end: [1820, 980], floor: [700, 1110], run: [600, 1000] },
   CORRIDOR: { picture: 'corridor', mouth: [712, 360], scale: 0.26, rim: 38, ledge: null, end: [250, 870], floor: [600, 620] }
@@ -222,7 +221,7 @@ const PITS = [
     kind: HOLE_KIND.LOUSE,
     art: ARTS.PIT,
     shape: { half: 15, wall: 23, room: [40, 42], bend: 16, wander: 0 },
-    mouths: [{ x: Layout.PIT.x1, side: 1 }]
+    mouths: [{ x: Layout.PIT.mouth, side: -1 }]
   }
 ]
 const LOUSE_HOLES = [
@@ -491,15 +490,6 @@ export function innerEdges() {
     ...all.digs.filter(dig => dig.art).flatMap(dig => underTop(dig.art.ring, floors[dig.floor])),
     ...all.nets.flatMap(net => net.rings.flatMap(ring => underTop(ring, floors[net.floor])))
   ]
-}
-
-/**
- * How low the painted pit's hollow goes (see ARTS): world Y of its
- * lowest point.
- * @returns {number}
- */
-export function pitBottom() {
-  return Math.max(...pitHole().art.ring.map(p => p.y))
 }
 
 /**
@@ -1131,7 +1121,8 @@ function artRect(hole, spec) {
   return { x1, y1, x2: x1 + width * spec.scale, y2: y1 + height * spec.scale, ring, spec }
 }
 //
-// A painted burrow's picture as it is drawn: its painting, or — with a
+// A painted burrow's picture as it is drawn: its painting — the other way
+// round where `mirror` is set (its points in ARTS are the mirrored ones) —, or — with a
 // `run` [from, to] — the painting with that stretch of its tube laid in
 // twice more, once mirrored and once as it is, the tube's far end after
 // them: at each seam the same column of the painting meets itself, so the
@@ -1139,8 +1130,9 @@ function artRect(hole, spec) {
 //
 function artImage(spec) {
   const src = Atlas.holePicture(spec.picture)
-  if (!spec.run) return src
+  if (!spec.run && !spec.mirror) return src
   if (longArt.has(spec)) return longArt.get(spec)
+  if (spec.mirror) return mirrored(spec, src)
   const [from, to] = spec.run
   const stretch = to - from
   const canvas = document.createElement('canvas')
@@ -1154,6 +1146,17 @@ function artImage(spec) {
   ctx.drawImage(src, from, 0, stretch, src.height, 0, 0, stretch, src.height)
   ctx.restore()
   ctx.drawImage(src, from, 0, src.width - from, src.height, to + stretch, 0, src.width - from, src.height)
+  longArt.set(spec, canvas)
+  return canvas
+}
+function mirrored(spec, src) {
+  const canvas = document.createElement('canvas')
+  canvas.width = src.width
+  canvas.height = src.height
+  const ctx = canvas.getContext('2d')
+  ctx.translate(src.width, 0)
+  ctx.scale(-1, 1)
+  ctx.drawImage(src, 0, 0)
   longArt.set(spec, canvas)
   return canvas
 }
@@ -1207,7 +1210,7 @@ function artDen(hole) {
   const mouth = { x: hole.x, y: hole.y }
   const shaft = dropOnto(ring, mouth)
   const ledge = nearestOn(ring, artPoint(spec, hole.x, hole.y, spec.ledge))
-  const off = { x: ring[ledge].x + LEDGE_OUT * spec.scale, y: ring[ledge].y }
+  const off = { x: ring[ledge].x + hole.side * LEDGE_OUT * spec.scale, y: ring[ledge].y }
   const bottom = dropOnto(ring, off)
   const end = nearestOn(ring, artPoint(spec, hole.x, hole.y, spec.end))
   const pieces = [

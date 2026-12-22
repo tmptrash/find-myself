@@ -8,12 +8,14 @@ import { isWorldSpanInView } from './forest-static-bake.js'
 // neighbours (so the picture bends, never tears); a mover (the grass's own,
 // forest-grass.js) pushes those within its reach along its way. A point h px
 // over the ground goes aside by the bend times h * h / BEND_H (past BEND_H px
-// straight on), so low things hardly move and tips move most. A row at rest
-// is drawn as its plain sprite.
+// straight on), so low things hardly move and tips move most; a row of small
+// plants alone (`isLow`) bends over LOW_BEND_H px instead: their tips go aside
+// as far as they are tall. A row at rest is drawn as its plain sprite.
 //
 const NODE_W = 12
 const BANDS = 5
 const BEND_H = 60
+const LOW_BEND_H = 9
 const STIFF_MIN = 38
 const STIFF_RANGE = 34
 const DAMP_MIN = 2.4
@@ -35,10 +37,10 @@ const SCATTER_MULT = 43758.5453
 /**
  * Creates the level's swaying plants, none yet.
  * @param {Object} k - Kaplay instance
- * @returns {Object} Sway inst (`hidden`: none of its plants drawn)
+ * @returns {Object} Sway inst (`hidden`: none of its plants drawn; `front`: the rows of small plants round the trunks' feet, drawn by drawFront; `rooted`: those plants' feet, world X, and heights)
  */
 export function create(k) {
-  return { k, rows: [], hidden: false }
+  return { k, rows: [], front: [], rooted: [], hidden: false }
 }
 
 /**
@@ -50,30 +52,33 @@ export function create(k) {
  * @param {number} cfg.y - Its top edge (world)
  * @param {function(number): number} cfg.baseAt - World Y at a world X that everything at or under stays still
  * @param {boolean} [cfg.holdsGround=false] - The sprite holds ground too: drawn even while the plants are hidden
+ * @param {boolean} [cfg.isLow=false] - All its plants are small (see LOW_BEND_H)
  * @returns {Object} Row for drawRow
  */
-export function addRow(inst, { sprite, x, y, baseAt, holdsGround = false }) {
-  const row = { k: inst.k, sway: inst, holdsGround, sprite, x, y, baseAt, w: 0, h: 0, frame: null, nodes: null, mesh: null, moving: false, pos: inst.k.vec2(x, y) }
+export function addRow(inst, { sprite, x, y, baseAt, holdsGround = false, isLow = false }) {
+  const row = { k: inst.k, sway: inst, holdsGround, bendH: isLow ? LOW_BEND_H : BEND_H, sprite, x, y, baseAt, w: 0, h: 0, frame: null, nodes: null, mesh: null, moving: false, pos: inst.k.vec2(x, y) }
   inst.rows.push(row)
   return row
 }
 
 /**
  * Adds the greens round one trunk's foot (bakeForestFootPlants), its stones
- * standing still.
+ * standing still; the small ones apart, in front of the hero (drawFront).
  * @param {Object} inst - Sway inst
- * @param {{sprite: string, dx: number, dy: number, stones: Array<{x1: number, x2: number, up: number}>}} plants - The greens
+ * @param {Object} plants - The greens (bakeForestFootPlants')
  * @param {number} x - World X of the trunk's foot
  * @param {number} groundY - The ground line
- * @returns {Object} Row for drawRow
+ * @returns {Object} Row of the tall ones, for drawRow
  */
 export function addFootPlants(inst, plants, x, groundY) {
   const stones = plants.stones.map(s => ({ x1: x + s.x1 - NODE_W, x2: x + s.x2 + NODE_W, y: groundY - s.up }))
+  const at = { x: Math.round(x + plants.dx), y: groundY + plants.dy }
+  inst.front.push(addRow(inst, { ...at, sprite: plants.small, baseAt: () => groundY, isLow: true }))
+  inst.rooted.push(...plants.rooted.map(plant => ({ x: x + plant.x, size: plant.size })))
   return addRow(inst, {
+    ...at,
     sprite: plants.sprite,
-    x: Math.round(x + plants.dx),
-    y: groundY + plants.dy,
-    baseAt: at => stones.find(s => at > s.x1 && at < s.x2)?.y ?? groundY
+    baseAt: px => stones.find(s => px > s.x1 && px < s.x2)?.y ?? groundY
   })
 }
 
@@ -111,6 +116,15 @@ export function drawRow(row, opacity = 1) {
     for (let b = 0; b <= BANDS; b++) mesh.pts[i * (BANDS + 1) + b].x = nodes[i].x + nodes[i].bend * mesh.lean[i * (BANDS + 1) + b]
   }
   row.k.drawPolygon({ pts: mesh.pts, uv: mesh.uv, indices: mesh.indices, tex: frame.tex, opacity })
+}
+
+/**
+ * Draws the small plants round the trunks' feet in view.
+ * @param {Object} inst - Sway inst
+ * @param {{x1: number, x2: number}|null} view - Visible world X range
+ */
+export function drawFront(inst, view) {
+  inst.front.forEach(row => isReady(row) && isWorldSpanInView(row.x, row.x + row.w, view) && drawRow(row))
 }
 //
 // Whether the row's sprite is there (its nodes and mesh are laid out then).
@@ -154,7 +168,7 @@ function layMesh(row) {
       const y = b === BANDS ? row.y + row.h : row.y + (base - row.y) * b / (BANDS - 1)
       mesh.pts.push(k.vec2(node.x, y))
       mesh.uv.push(k.vec2(frame.q.x + frame.q.w * i / (nodes.length - 1), frame.q.y + frame.q.h * (y - row.y) / row.h))
-      mesh.lean.push(leanAt(base - y))
+      mesh.lean.push(leanAt(base - y, row.bendH))
       if (i === 0 || b === 0) continue
       const at = i * per + b
       mesh.indices.push(at - per - 1, at - 1, at - per, at - 1, at, at - per)
@@ -165,9 +179,9 @@ function layMesh(row) {
 //
 // How far a point `up` px over the ground goes aside for a bend of 1 (px).
 //
-function leanAt(up) {
+function leanAt(up, bendH) {
   if (up <= 0) return 0
-  return up < BEND_H ? up * up / BEND_H : up * 2 - BEND_H
+  return up < bendH ? up * up / bendH : up * 2 - bendH
 }
 function pushRow(row, mover, dt) {
   const speed = Math.abs(mover.vx)

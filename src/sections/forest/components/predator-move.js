@@ -1,5 +1,6 @@
 import { isTwigPausingPredatorMove, turnRideAround, turnBackFromIsland } from '../utils/forest-horiz-fall-twig.js'
 import * as EyeFlower from './eye-flower.js'
+import * as Fright from './predator-fright.js'
 
 //
 // Distance bands around the hero (world px — ~100 px per meter on this level):
@@ -32,7 +33,7 @@ const PURSUIT_DURATION = 4.5
 const PURSUIT_HEAD_LIFT = 7
 const PURSUIT_STRETCH = 1.22
 const PURSUIT_POSE_EASE = 6
-const HERO_BLIND_STATES = ['feast', 'flee', 'coast']
+const HERO_BLIND_STATES = ['feast', 'flee', 'coast', Fright.STATE]
 
 //
 // Off the ground line the crawler drifts back to its home (homeX), not a
@@ -162,6 +163,10 @@ export function tickMove(inst, dt, hero) {
     return
   }
   applyRideFacingLock(inst)
+  if (inst.state === Fright.STATE) {
+    Fright.tick(inst, dt) && startFleeMove(inst, inst.fright.away)
+    return
+  }
   if (rideFacingLocked(inst)) {
     //
     // A rider on the stick must not cancel a lake flee — that used to swap in

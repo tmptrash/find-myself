@@ -22,19 +22,8 @@ const ART_PAD = 40
 //
 const GROUND_PAD = 40
 const OUTLINE_STEP = 8
-const CORNER_SPAN = 50
-//
-// A ceiling mass's corner piece by the roots' hole shows no further out
-// than the hole's wandering side — CORNER_OUT px past it at the corner,
-// less and less up over CORNER_FADE px (its rounded foot whole, its
-// upright arm's tip no sliver standing out of the side) — CORNER_REACH px
-// up and down from its corner (turned along a rising underside, its
-// upright side leant out there as a spike; cut off upright, it stood as a
-// plumb face with its tip sticking up out of the side).
-//
-const CORNER_OUT = 5
-const CORNER_FADE = 30
-const CORNER_REACH = 140
+const LIP_BEND = 40
+const LIP_STEP = 3
 //
 // The core of a ceiling mass reaches this near the roots' hole's side (the
 // plants on it sit on that line: a wider gap between it and the ragged
@@ -45,15 +34,16 @@ const LIP_CORE_INSET = 2
 // Under the lake: everything painted under its water down to
 // SUBMERSION_INTO_BED px into the bowl's soil sinks into the water tint
 // (the bed, its stones), more so the deeper — only in the columns where
-// there is water (Ground.waterColumns), from its top (the surface, or the
-// soil ceiling of the hollow under the bank) down (never the banks' soil
-// beside it or over the hollow). The tint reaches down to the deepest
+// there is water (Ground.waterColumns), from its surface down (never the banks' soil
+// beside it). The tint reaches down to the deepest
 // point of that (measured off the bed), so it never stops short of the
 // bed anywhere; it darkens toward the water's own depth colour
 // (depthDark), so the bed lies in the dark the deep water does, not in a
 // lighter band under it. Its lower edge follows the bed evened out over
 // SUBMERSION_EVEN px either way (windowOf; the bed's own clods and stones
-// carried down under it stood as square steps) and is torn by smooth waves of
+// carried down under it stood as square steps), nears it to nothing in the
+// shallows (its whole reach only from SUBMERSION_FULL_DEPTH px of water on:
+// at the waterline it ended as an upright edge in the soil) and is torn by smooth waves of
 // three sizes (SUBMERSION_TEARS: their length and how far each lifts or
 // drops it, each its own seed SUBMERSION_SEED_STEP on) — rounded tongues
 // and notches, never a plumb cut.
@@ -63,6 +53,7 @@ const RGBA = 4
 const RGB = 3
 const SUBMERSION_INTO_BED = 30
 const SUBMERSION_EVEN = 24
+const SUBMERSION_FULL_DEPTH = 150
 const SUBMERSION_TEARS = [{ len: 37, amp: 7 }, { len: 15, amp: 3.5 }, { len: 6, amp: 1.5 }]
 const SUBMERSION_SEED = 31
 const SUBMERSION_SEED_STEP = 13.9
@@ -243,7 +234,7 @@ function deepestSubmersion() {
 function submersionEdgeOf(x0, beds) {
   if (submersionEdge) return submersionEdge
   const deepest = beds.map((_, i) => windowOf(beds, i, Math.max, -Infinity))
-  submersionEdge = beds.map((_, i) => windowOf(deepest, i, (a, b) => a + b, 0) / windowOf(deepest, i, countFinite, 0) + SUBMERSION_INTO_BED + tearAt(x0 + i))
+  submersionEdge = beds.map((_, i) => windowOf(deepest, i, (a, b) => a + b, 0) / windowOf(deepest, i, countFinite, 0) + (SUBMERSION_INTO_BED + tearAt(x0 + i)) * Math.min(1, (beds[i] - Layout.LAKE_SURFACE_Y) / SUBMERSION_FULL_DEPTH))
   return submersionEdge
 }
 //
@@ -297,7 +288,7 @@ function wallMass(dir) {
 // out of the wall's face as a shelf —, a ragged lip down each wandering
 // side of the hole (the underside's pieces turned on their side, as on a
 // ledge's free end, the chain run so their ragged side faces the hole)
-// and a corner piece where the lip meets the underside.
+// round into its underside.
 //
 function paintCeiling(ctx, rect) {
   if (rect.y1 > CEILING_REACH_Y) return
@@ -314,55 +305,24 @@ function ceilingMasses() {
 }
 //
 // One ceiling mass from its outer end `outerX` to the hole; `lip` is the
-// side the hole is on (1: its right end, -1: its left end). The lip runs
-// down the hole's side (Layout.entrySideX) to where the underside meets
-// it; the corner piece there is turned as the underside runs off it
-// (over CORNER_SPAN px): its bottom lies along it, never a flat shelf
-// hanging under a rising underside and broken off in a spike — and cut
-// off along the hole's side (cornerKeep).
+// side the hole is on (1: its right end, -1: its left end). Its edge is one
+// line: down the hole's side (Layout.entrySideX), round where that opens
+// out into the hall (LIP_STEP apart there: it turns fast), and on along the
+// underside.
 //
 function ceilingBody(outerX, lip) {
   const top = -ART_PAD
   const side = -lip
-  const lipY = Layout.ceilingBottomAt(Layout.ENTRY_X + side * Layout.ENTRY_HALF_W)
-  const lipPts = []
-  for (let y = top; y < lipY; y += OUTLINE_STEP) lipPts.push({ x: Layout.entrySideX(y, side), y })
-  lipPts.push({ x: Layout.entrySideX(lipY, side), y: lipY })
-  const lipX = lipPts[lipPts.length - 1].x
-  const [x1, x2] = lip > 0 ? [outerX, lipX] : [lipX, outerX]
+  const end = Layout.entryLip(side)
+  const down = []
+  for (let y = top; y < end.y; y += y < end.y - LIP_BEND ? OUTLINE_STEP : LIP_STEP) down.push({ x: Layout.entrySideX(y, side), y })
+  down.push(end)
   const under = []
-  for (let x = x1; x < x2; x += OUTLINE_STEP) under.push({ x, y: Layout.ceilingBottomAt(x) })
-  under.push({ x: x2, y: Layout.ceilingBottomAt(x2) })
-  const inner = under.map(pt => ({ x: pt.x, y: pt.y - Earth.CORE_INSET }))
-  const lipIn = lipPts.map(pt => ({ x: pt.x - lip * LIP_CORE_INSET, y: pt.y }))
-  const lipInX = lipX - lip * LIP_CORE_INSET
-  const core = lip > 0
-    ? [{ x: x1, y: top }, ...lipIn, ...inner.filter(pt => pt.x <= lipInX).reverse()]
-    : [{ x: x2, y: top }, ...inner.filter(pt => pt.x >= lipInX).reverse(), ...lipIn.reverse()]
-  return {
-    core,
-    edges: [
-      { name: 'edgeB', pts: under.filter(pt => Layout.leftWallX(pt.y) - FACE_TUCK <= pt.x && pt.x <= Layout.rightWallX(pt.y) + FACE_TUCK) },
-      { name: 'edgeB', pts: lip > 0 ? lipPts.slice().reverse() : lipPts }
-    ],
-    corners: [{ name: lip > 0 ? 'cornerBR' : 'cornerBL', x: lipX, y: lipY, angle: Math.atan2((Layout.ceilingBottomAt(lipX - lip * CORNER_SPAN) - lipY) * -lip, CORNER_SPAN), keep: cornerKeep(lipY, side, lip > 0 ? x1 : x2) }]
-  }
-}
-//
-// What of a ceiling mass's corner piece by the hole is drawn: what lies
-// on the mass's side of the hole's own wandering side (Layout.entrySideX)
-// — moved out into the hole by up to CORNER_OUT px at the corner's Y and
-// under it (see CORNER_FADE) —, CORNER_REACH px up and down from it, out
-// to the mass's far end `farX`.
-//
-function cornerKeep(lipY, side, farX) {
-  const pts = []
-  for (let y = lipY - CORNER_REACH; y < lipY + CORNER_REACH; y += OUTLINE_STEP) {
-    const out = CORNER_OUT * Math.max(0, Math.min(1, (y - lipY + CORNER_FADE) / CORNER_FADE))
-    pts.push({ x: Layout.entrySideX(y, side) - side * out, y })
-  }
-  pts.push({ x: farX, y: lipY + CORNER_REACH }, { x: farX, y: lipY - CORNER_REACH })
-  return pts
+  for (let x = end.x + side * OUTLINE_STEP; (outerX - x) * side > 0; x += side * OUTLINE_STEP) under.push({ x, y: Layout.ceilingBottomAt(x) })
+  under.push({ x: outerX, y: Layout.ceilingBottomAt(outerX) })
+  const core = [{ x: outerX, y: top }, ...down.map(pt => ({ x: pt.x + side * LIP_CORE_INSET, y: pt.y })), ...under.map(pt => ({ x: pt.x, y: pt.y - Earth.CORE_INSET }))]
+  const edge = [...down, ...under.filter(pt => Layout.leftWallX(pt.y) - FACE_TUCK <= pt.x && pt.x <= Layout.rightWallX(pt.y) + FACE_TUCK)]
+  return { core, edges: [{ name: 'edgeB', pts: lip > 0 ? edge.reverse() : edge }], corners: [] }
 }
 //
 // The upper lake cut out of the right ceiling mass (Layout.UPPER_LAKE):

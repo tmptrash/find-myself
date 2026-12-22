@@ -55,6 +55,23 @@
     display: none;
   }
   /*
+   * The loader's side: its big eye is as big as the ready screen's eye, which
+   * is 287 px tall, smaller on a narrow screen (820 px across) and
+   * on a short one (900 px down where under 700) — scenes/ready.js LIFE_HEIGHT,
+   * READY_VIEW_MIN_W, READY_VIEW_H, READY_COMPACT_MAX_H. The whole loader is
+   * 240 / 148 of its eye (loader-ring.js SIDE, loader-stage.js CENTER_HEIGHT):
+   * 465.4 px, 56.76 % of the width, 51.71 % of the height. A phone held
+   * upright is never short: its world is scaled to its width (world px).
+   */
+  :root {
+    --loader-side: min(465.4px, 56.76vw);
+  }
+  @media (max-height: 699px) and (orientation: landscape), (max-height: 699px) and (hover: hover) {
+    :root {
+      --loader-side: min(56.76vw, 51.71vh);
+    }
+  }
+  /*
    * The still of a level's big eye, in the middle of its loader till the eye
    * itself is drawn (boot-loader.js); the pictures come from
    * scripts/loader-stills.js.
@@ -94,7 +111,7 @@
   -->
   <div id="loader" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 9999; font-family: 'JetBrains Mono', monospace;">
     <div style="display: flex; flex-direction: column; align-items: center; padding: 28px min(40px, 5vw); border-radius: 8px;">
-      <div id="loader-start" style="position: relative; width: min(324px, 80vmin); height: min(324px, 80vmin);">
+      <div id="loader-start" style="position: relative; width: var(--loader-side); height: var(--loader-side);">
       <div class="loader-still forest forest-eye"></div>
       <div class="loader-still cave cave-eye"></div>
       <svg viewBox="0 0 240 240" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: visible;">

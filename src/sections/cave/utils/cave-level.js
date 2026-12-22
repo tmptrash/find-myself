@@ -58,6 +58,7 @@ import * as Pads from '../components/cave-pads.js'
 import * as Trumpet from '../components/cave-trumpet.js'
 import * as Atlas from './cave-atlas.js'
 import * as Scene from './cave-scene.js'
+import * as RootSystem from './cave-root-system.js'
 import * as Seeps from './cave-seeps.js'
 import * as LakeBed from './cave-lake-bed.js'
 import * as Layout from './cave-layout.js'
@@ -335,10 +336,12 @@ const Z_LURKER_PLANTS = Z_WORLD + 0.395
 //
 // The soil falling into the lake (cave-crumble.js): it comes out from
 // behind the ceiling's soil and sinks into the bed's. None of it falls on
-// the trumpeter, CRUMBLE_SPARE px either side of it.
+// the trumpeter, CRUMBLE_SPARE px either side of it. It is heard giving way
+// CRUMBLE_LOUD as loud as an animal in the leaves: a few little stones.
 //
 const Z_CRUMBLE = Z_WORLD + 0.398
 const CRUMBLE_SPARE = 70
+const CRUMBLE_LOUD = 0.45
 const Z_LAKE_SURFACE = Z_WORLD + 0.7
 //
 // The burrows' animals (cave-eco.js) draw over the soil and its plants,
@@ -454,26 +457,6 @@ const LOUSE_SPLASH = 0.35
 const LOUSE_WAKE = 0.006
 const LOUSE_WAKE_MOST = 0.06
 const STAKE_HALF = 12
-//
-// The depths' stalk-eye's root's branch to the red pool lies under it in
-// one layer (underPool): from POOL_LAYER.out px short of its left bank to
-// as far past its right, a knot every POOL_LAYER.step px, POOL_LAYER.under
-// px under its bed — hugging the bowl —, then on down into the soil past
-// it (POOL_LAYER.tail: px on from the last of those) where it thins out.
-//
-const POOL_LAYER = { out: 30, step: 36, under: 14, tail: [{ x: 50, y: 30 }, { x: 115, y: 58 }] }
-//
-// The depths' stalk-eye's own root goes straight down from its foot,
-// across the painted pit's way under the floor (a woodlouse there gnaws
-// it: Burrow.pitFloorUnder), bending away to the right, in through the left
-// wall of the pit's pocket and out of it by its floor — where another can
-// gnaw it — (ROOT_WAY: px off its foot across, under the pit's lowest point;
-// pitRootVia), then into the root system's line there;
-// its branch to the red pool round under and past the pit's pocket
-// (PIT_BRANCH_WAY, world points), never through it.
-//
-const ROOT_WAY = [{ x: 3, y: -140 }, { x: 13, y: -100 }, { x: 34, y: -66 }, { x: 64, y: -38 }, { x: 100, y: -19 }, { x: 146, y: 2 }, { x: 205, y: 30 }]
-const PIT_BRANCH_WAY = [{ x: 2160, y: 2868 }, { x: 2320, y: 2800 }]
 //
 // The glowing pool poisons the hero: a foot of his in it (either foot,
 // FOOT_DX px either side of his middle, FOOT_IN px under its surface) and
@@ -966,12 +949,6 @@ const BUBBLE_WAVE = 0.04
 //
 const DRIP_WAVE = 0.25
 const DRIP_LOOK = 30
-//
-// A seep (Layout.SOIL_SEEPS) lets a drop go every SEEP_GAP s (the least, how
-// much more at random); what it falls on is looked for SEEP_FALL px down.
-//
-const SEEP_GAP = [4, 9]
-const SEEP_FALL = 900
 const POOL_STEP_WAVE = 0.45
 const POOL_LAND_WAVE = 1
 const POOL_STEP_SPLASH = 0.25
@@ -1388,14 +1365,10 @@ function build(k) {
   BootLoader.setLoaderBarPct(BUILD_BAR.eyes)
   const rootNet = StalkRoots.createNet({ k, z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) })
   inst.rootNet = rootNet
-  inst.shooters = Layout.THORN_SHOOTERS.map(spot => ThornShooter.create({ k, ...rootedOn(spot), scale: spot.scale, seed: spot.seed, findAround: (x, y, r, out) => shooterAround(inst, x, y, r, out), isClear: clearBetween, isSolid: isThornSoil, isStone: thornStone, strike: (x, y, a) => thornStrike(inst, x, y, a), bodyOf: (who, out) => thornBody(inst, who, out), onShoot: (x, y, aimX, aimY) => onThornShot(inst, x, y, aimX, aimY), onStick: (x, y) => onThornSound(inst, x, y, false), withered: get(KEY_SHOOTERS_DRY, false), onWither: () => onShooterWither(inst, spot), getView, guard: spot.guard }))
+  inst.shooters = Layout.THORN_SHOOTERS.map(spot => ThornShooter.create({ k, ...RootSystem.rootedOn(spot), scale: spot.scale, seed: spot.seed, findAround: (x, y, r, out) => shooterAround(inst, x, y, r, out), isClear: clearBetween, isSolid: isThornSoil, isStone: thornStone, strike: (x, y, a) => thornStrike(inst, x, y, a), bodyOf: (who, out) => thornBody(inst, who, out), onShoot: (x, y, aimX, aimY) => onThornShot(inst, x, y, aimX, aimY), onStick: (x, y) => onThornSound(inst, x, y, false), withered: get(KEY_SHOOTERS_DRY, false), onWither: () => onShooterWither(inst, spot), getView, guard: spot.guard }))
   inst.shooterGroup = ThornShooter.link(inst.shooters)
-  const shooterRoots = Layout.THORN_SHOOTERS.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.shooters[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, dries: StalkRoots.DRIES.SHOOTERS, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => ThornShooter.rouse(inst.shooters[i]) }))
-  StalkRoots.bond(rootNet, shooterRoots[0], shooterRoots[1])
-  inst.stalkRoots = [
-    ...Layout.STALK_EYES.map((spot, i) => StalkRoots.create({ k, ...rootedOn(spot), width: inst.stalkEyes[i].wBase, seed: spot.seed, z: Z_STALK_ROOTS, getView, getHeroPos, net: rootNet, on: spot.on, dries: spot.pit ? StalkRoots.DRIES.PIT : undefined, via: spot.pit ? pitRootVia(spot) : undefined, branchTo: spot.pit ? [...PIT_BRANCH_WAY, ...underPool()] : undefined, inks: spot.pit ? CAVE_CFG.redEye : undefined, unseen: Boolean(spot.pit), isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onPulse: () => StalkEye.enrage(inst.stalkEyes[i]) })),
-    ...shooterRoots
-  ]
+  const roots = RootSystem.create({ k, z: Z_STALK_ROOTS, net: rootNet, getView, getHeroPos, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onShooterPulse: i => ThornShooter.rouse(inst.shooters[i]), onEyePulse: i => StalkEye.enrage(inst.stalkEyes[i]) })
+  inst.stalkRoots = [...roots.eyes, ...roots.shooters]
   inst.pitRoots = inst.pitEye >= 0 ? PitRoots.create({ k, root: inst.stalkRoots[inst.pitEye], z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) }) : null
   inst.poolRoot = inst.pitEye >= 0 ? PoolRoot.create({ k, root: inst.stalkRoots[inst.pitEye], z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) }) : null
   inst.pitEye >= 0 && inst.pitDry && dryPit(inst, 1)
@@ -1418,7 +1391,7 @@ function build(k) {
   inst.glowBank = () => GlowPool.drawBank(inst.glowPool)
   inst.drip = Drip.create({ k, holes: [...Layout.CHAMBER_DRIPS.map(spot => dripHole(inst, spot))], onHit: (x, y) => onDripHit(inst, x, y) })
   inst.seeps = Seeps.create(k)
-  inst.seepDrip = Drip.create({ k, holes: Layout.SOIL_SEEPS.map(seepHole), onHit: (x, y) => onSeepHit(inst, x, y), gap: SEEP_GAP })
+  inst.seepDrip = Drip.create({ k, holes: Seeps.holes(), onHit: (x, y) => onSeepHit(inst, x, y), gap: Seeps.DROP_GAP })
   createPoolDrip(inst)
   inst.bridge = StriderBridge.create({ k, striders: inst.striders, from: Pads.crownLine(pads).span().x2, to: Layout.BANK_TIP_X2, stop: inst.trumpet.x })
   createBodies(inst)
@@ -2311,7 +2284,7 @@ function trackSafeSpot(inst, char, step = SAFE_STEP) {
 function createStalkEye(inst, spot, i, floor, getView) {
   return StalkEye.create({
     k: inst.k,
-    ...rootedOn(spot),
+    ...RootSystem.rootedOn(spot),
     scale: spot.scale,
     seed: spot.seed,
     sleeps: spot.sleeps,
@@ -2853,7 +2826,7 @@ function witherPit(inst) {
   if (Eco.pitGnawed(inst.eco) < 1 || inst.pitWither >= 1) return
   if (!inst.pitWithering) {
     inst.pitWithering = true
-    const root = rootedOn(Layout.STALK_EYES[inst.pitEye])
+    const root = RootSystem.rootedOn(Layout.STALK_EYES[inst.pitEye])
     CaveSound.playWither(inst.caveSound, CaveSound.nearOf(heroFocus(inst), root.x, root.y, WITHER_HEAR), root.x)
   }
   dryPit(inst, Math.min(1, inst.pitWither + inst.k.dt() / PIT_WITHER))
@@ -3003,7 +2976,7 @@ function keepWithered(inst) {
 // far as WITHER_HEAR px; kept once they all have.
 //
 function onShooterWither(inst, spot) {
-  const root = rootedOn(spot)
+  const root = RootSystem.rootedOn(spot)
   CaveSound.playWither(inst.caveSound, CaveSound.nearOf(heroFocus(inst), root.x, root.y, WITHER_HEAR), root.x)
   keepWithered(inst)
 }
@@ -3686,17 +3659,6 @@ function onDripHit(inst, x, y) {
   GlowPool.disturb(inst.glowPool, x, DRIP_WAVE)
 }
 //
-// A seep's hole: where its drops gather and what they fall on — the lake, or
-// the soil under it.
-//
-function seepHole({ x }) {
-  const under = Layout.ceilingBottomAt(x)
-  const top = Surface.raycast(x, under + DRIP_LOOK, 0, -1, DRIP_LOOK * 2)?.y ?? under
-  const isOverLake = x > Layout.BANK_TIP_X && x < Layout.BANK_TIP_X2
-  const floor = isOverLake ? Layout.LAKE_SURFACE_Y : Surface.raycast(x, under + DRIP_LOOK, 0, 1, SEEP_FALL).y
-  return { x, top, floor }
-}
-//
 // A seep's drop has fallen: heard, and on the lake its surface rings.
 //
 function onSeepHit(inst, x, y) {
@@ -4229,37 +4191,10 @@ function settleBakes() {
   BakeCache.save(scope)
 }
 //
-// The platform a creature's spot names; the spot with its foot on that
-// platform's top.
+// The platform a creature's spot names.
 //
 function floorOf(spot) {
   return Layout.PLATFORMS.find(p => p.id === spot.on)
-}
-function rootedOn(spot) {
-  return { x: spot.x, y: Ground.topAt(Layout.PLATFORMS.find(p => p.id === spot.on), spot.x) }
-}
-//
-// Where the depths' stalk-eye's root goes down through (see ROOT_WAY).
-//
-function pitRootVia(spot) {
-  const { x } = rootedOn(spot)
-  const bottom = Burrow.pitBottom()
-  return ROOT_WAY.map(at => ({ x: x + at.x, y: bottom + at.y }))
-}
-//
-// The knots of its branch's layer under the red pool (see POOL_LAYER).
-//
-function underPool() {
-  const pool = Layout.GLOW_POOL
-  const on = Layout.PLATFORMS.find(p => p.id === pool.on)
-  const x1 = pool.x1 - POOL_LAYER.out
-  const n = Math.round((pool.x2 + POOL_LAYER.out - x1) / POOL_LAYER.step)
-  const layer = Array.from({ length: n + 1 }, (_, i) => underBed(on, x1 + i * (pool.x2 + POOL_LAYER.out - x1) / n))
-  const last = layer[n]
-  return [...layer, ...POOL_LAYER.tail.map(p => ({ x: last.x + p.x, y: last.y + p.y }))]
-}
-function underBed(on, x) {
-  return { x, y: Platform.surfaceAt(on, x) + POOL_LAYER.under }
 }
 function addSolid(k, x, y, w, h) {
   return k.add([
@@ -5226,7 +5161,7 @@ function onCrumbleSplash(inst, x, strength) {
 // The soil giving way over the lake: a rustle up there.
 //
 function onCrumbleBreak(inst, x, y) {
-  CaveSound.playRustle(inst.caveSound, CaveSound.nearOf(heroFocus(inst), x, y, SPLASH_HEAR), x)
+  CaveSound.playRustle(inst.caveSound, CaveSound.nearOf(heroFocus(inst), x, y, SPLASH_HEAR) * CRUMBLE_LOUD, x)
 }
 function onFishSplash(inst, x, strength, layer = Layers.LAYER.FISH) {
   const focus = heroFocus(inst)

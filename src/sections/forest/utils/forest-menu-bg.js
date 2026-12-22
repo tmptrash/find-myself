@@ -20,7 +20,6 @@ import { drawGroundRimToCanvas } from '../../../utils/draw-ground-rim.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { drawForestPlant, loadForestPlants } from './forest-plants.js'
 import { drawForestMushroom, loadForestMushrooms } from './forest-mushrooms.js'
-import { FOREST_CFG } from '../cfg.js'
 import * as TunnelPicture from './forest-bug-tunnel-picture.js'
 import * as Stump from './forest-stump.js'
 import * as AppleBugPicture from './forest-apple-bug-picture.js'
@@ -52,8 +51,8 @@ const REF_HEIGHT = 1080
 // screen at the layout scale with world X MENU_WORLD_X0 on the screen's left
 // edge; the ground line sits where the level's camera shows it. The scene
 // is squeezed at the screen's height, but the apple bug's burrow keeps the
-// level's size, so everything east of the lake moves right until the
-// burrow's mouth stands BUG_HOLE_LAKE_GAP px clear of the lake.
+// level's size and its place right of the apple tree, so everything east of
+// the lake moves right until the tree stands TREE_LAKE_GAP px clear of it.
 //
 const GROUND_Y_FRAC = 0.755
 const MENU_WORLD_X0 = 430
@@ -68,13 +67,12 @@ const LEVEL_LAKE_X1 = 100
 const LEVEL_LAKE_X2_CORE = 794
 const LEVEL_LEFT_TREE_X = 960
 //
-// The apple bug's burrow stands this far left of the apple tree's trunk,
+// The apple bug's burrow stands this far right of the apple tree's trunk,
 // as in the level.
 //
-const LEVEL_BUG_HOLE_X = LEVEL_LEFT_TREE_X - 125
-const BUG_HOLE_LAKE_GAP = 24
-const BUG_HOLE_LIP = TunnelPicture.layout(FOREST_CFG.appleBug.tunnelWidth).lip
-const BUG_HOLE_HALF_W = Math.max(-BUG_HOLE_LIP.x1, BUG_HOLE_LIP.x2)
+const LEVEL_BUG_HOLE_X = LEVEL_LEFT_TREE_X + 94
+const TREE_LAKE_GAP = 24
+const LEFT_TREE_HALF_W = 60
 const LEVEL_BRANCH_TRAMP_X = 1135
 const LEVEL_RIGHT_TRAMP_X = 2300
 const LEVEL_TRAMPS = [
@@ -555,14 +553,14 @@ function menuTrampSpots(toX, groundY, scale) {
 //
 // Level world X → screen X at the layout scale for a screen size (the left
 // edge moved east held upright, see UPRIGHT_LAKE_SHARE), the east bank
-// shifted clear of the burrow.
+// shifted for the apple tree to stand clear of the lake.
 //
 function menuWorldToScreenX(width, height) {
   const s = height / REF_HEIGHT
   const x0 = height > width ? Math.max(MENU_WORLD_X0, LEVEL_LAKE_X2_CORE - width / s * UPRIGHT_LAKE_SHARE) : MENU_WORLD_X0
   const scaled = wx => (wx - x0) * s
   const lakeEnd = scaled(LEVEL_LAKE_X2_CORE) + Lake.LAKE_SHORE_EXTEND_PX
-  const shift = Math.max(0, lakeEnd + BUG_HOLE_LAKE_GAP + BUG_HOLE_HALF_W - scaled(LEVEL_BUG_HOLE_X))
+  const shift = Math.max(0, lakeEnd + TREE_LAKE_GAP + LEFT_TREE_HALF_W - scaled(LEVEL_LEFT_TREE_X))
   return wx => Math.round(scaled(wx) + (wx > LEVEL_LAKE_X2_CORE ? shift : 0))
 }
 //

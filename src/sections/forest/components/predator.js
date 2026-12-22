@@ -1,7 +1,7 @@
 import { CFG } from '../../../cfg.js'
-import { initBody, samplePredatorSpineHitPoints, tickBody } from './predator-body.js'
+import { initBody, samplePredatorSpineHitPoints, sizeAt, tickBody } from './predator-body.js'
 import * as PredatorDraw from './predator-draw.js'
-import { tickLegs } from './predator-ik.js'
+import { bodyGround, tickLegs } from './predator-ik.js'
 import { initEyes, tickEyes } from './predator-eyes.js'
 import { tickMove, startFleeMove } from './predator-move.js'
 import {
@@ -16,9 +16,10 @@ import * as Sound from '../../../utils/sound.js'
 // Low predatory crawler. Pose is computed every frame from the spine, the
 // leg targets and the eye targets — there is no baked walk cycle.
 //
-const LEG_PAIRS = 16
+const LEG_PAIRS = 15
 //
-// One leg pair on every segment from LEG_FIRST_SEG.
+// One leg pair on every segment from LEG_FIRST_SEG but the last one: the
+// tail's claws are its own.
 //
 const LEG_FIRST_SEG = 1
 //
@@ -63,6 +64,21 @@ const TAIL_SNAP_RANGE = 4
 const TAIL_SNAP_SEC = 0.5
 const TAIL_ATTACK_MIN = 0.35
 const TAIL_ATTACK_RANGE = 0.5
+//
+// Its tongue, forked as a snake's, tastes the air: every TONGUE_MIN..+RANGE s
+// it darts out TONGUE_FLICKS times, TONGUE_SEC s each (inst.tongue: 0 in … 1
+// out). Its fangs are worked now and then as well: every GNASH_MIN..+RANGE s
+// they part and meet GNASH_TIMES times within GNASH_SEC s (inst.gnash:
+// 0 together … 1 apart). Neither while it eats.
+//
+const TONGUE_MIN = 2.2
+const TONGUE_RANGE = 3.6
+const TONGUE_FLICKS = 3
+const TONGUE_SEC = 0.42
+const GNASH_MIN = 3
+const GNASH_RANGE = 4.5
+const GNASH_TIMES = 3
+const GNASH_SEC = 1.1
 const HERO_HIT_HALF_W = 15
 const HERO_HIT_H = 69
 const SNOUT_HALF = 4.1
@@ -113,7 +129,7 @@ const SWIM_SHORE_RAMP_PX = 56
  * @param {number} cfg.x - Head start X
  * @param {number} cfg.minX - Left wander bound
  * @param {number} cfg.maxX - Right wander bound
- * @param {function(number): number} cfg.groundAt - Surface Y under a world X (up is smaller)
+ * @param {function(number): number} cfg.groundAt - Flat ground's Y under a world X (up is smaller); its bumps come from inst.surfaceRay, set by the level
  * @param {Object} cfg.hero - Hero inst
  * @param {Object} cfg.zones - Level zones
  * @param {Object} [cfg.sfx] - Shared Sound inst for foot taps
@@ -170,6 +186,12 @@ export function create(cfg) {
     tailSnapIn: TAIL_SNAP_MIN + Math.random() * TAIL_SNAP_RANGE,
     tailSnapLeft: 0,
     tailShut: 0,
+    tongueIn: TONGUE_MIN + Math.random() * TONGUE_RANGE,
+    tongueLeft: 0,
+    tongue: 0,
+    gnashIn: GNASH_MIN + Math.random() * GNASH_RANGE,
+    gnashLeft: 0,
+    gnash: 0,
     mouth: 0,
     headPitch: 0,
     footHearable: false,
@@ -213,6 +235,8 @@ export function update(inst, dt) {
   tickEyes(inst, dt, hero)
   tickTail(inst, dt)
   tickMouth(inst, dt)
+  tickTongue(inst, dt, feasting)
+  tickGnash(inst, dt, feasting)
   inst.y = inst.segments[0].y
   syncDrawZ(inst)
 }
@@ -327,7 +351,8 @@ function initLegs(inst) {
         seg,
         side,
         front: i < 3,
-        reach: 0.85 + Math.random() * 0.3,
+        size: sizeAt(seg),
+        reach: (0.85 + Math.random() * 0.3) * sizeAt(seg),
         haste: Math.random() * 1.4,
         jitter: Math.random() * 4,
         lead: 0,
@@ -468,6 +493,30 @@ function tickTail(inst, dt) {
   inst.tailSnapIn = attacking ? TAIL_ATTACK_MIN + Math.random() * TAIL_ATTACK_RANGE : TAIL_SNAP_MIN + Math.random() * TAIL_SNAP_RANGE
   inst.tailSnapLeft = TAIL_SNAP_SEC
 }
+//
+// Counts down to the tongue's next flicks and runs them.
+//
+function tickTongue(inst, dt, feasting) {
+  inst.tongueLeft = feasting ? 0 : Math.max(0, inst.tongueLeft - dt)
+  inst.tongue = Math.sin(Math.PI * inst.tongueLeft / TONGUE_SEC) ** 2
+  if (feasting || inst.tongueLeft > 0) return
+  inst.tongueIn -= dt
+  if (inst.tongueIn > 0) return
+  inst.tongueIn = TONGUE_MIN + Math.random() * TONGUE_RANGE
+  inst.tongueLeft = TONGUE_SEC * TONGUE_FLICKS
+}
+//
+// Counts down to the fangs' next working and runs it.
+//
+function tickGnash(inst, dt, feasting) {
+  inst.gnashLeft = feasting ? 0 : Math.max(0, inst.gnashLeft - dt)
+  inst.gnash = Math.sin(Math.PI * GNASH_TIMES * inst.gnashLeft / GNASH_SEC) ** 2
+  if (feasting || inst.gnashLeft > 0) return
+  inst.gnashIn -= dt
+  if (inst.gnashIn > 0) return
+  inst.gnashIn = GNASH_MIN + Math.random() * GNASH_RANGE
+  inst.gnashLeft = GNASH_SEC
+}
 function heroHitbox(inst, heroX, heroFootY) {
   const live = liveHeroAabb(inst.hero?.character)
   if (live) return live
@@ -577,11 +626,12 @@ function circleHitsRect(cx, cy, radius, box) {
 }
 
 //
-// Ground under x, or the lake surface while the crawler swims across it.
+// Ground under x — as uneven as it is (bodyGround) —, or the lake surface
+// while the crawler swims across it.
 //
 function predatorSurfaceAt(inst, x) {
   const water = inst.water
-  const land = inst.landAt(x)
+  const land = bodyGround(inst, x)
   if (!inst.swimming || !water) return land
   //
   // Lake level only over the lake itself — a flee waypoint ends inland while

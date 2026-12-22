@@ -1,5 +1,5 @@
 import { CAVE_CFG } from '../cfg.js'
-import * as Row from './cave-panel-row.js'
+import * as Row from '../../../utils/panel-row.js'
 //
 // The background's part of the layers panel (cave-layers.js): a slider for
 // each number of cfg `rocks`, the haze's thickness and whether it drifts, and

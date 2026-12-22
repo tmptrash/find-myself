@@ -35,10 +35,10 @@ const HINT_MAX_OPACITY = 0.75
 const HINT_FONT_SIZE = 20
 //
 // The scene's lettering is the game's JetBrains Mono: the caption in its
-// thin cut (CAPTION_FONT), the hint in the regular one (the title is a
+// bold cut (CAPTION_FONT), the hint in the regular one (the title is a
 // picture: ReadyTitle).
 //
-const CAPTION_FONT = `${CFG.visual.fonts.thinFull}, ${CFG.visual.fonts.regularFull}`
+const CAPTION_FONT = `${CFG.visual.fonts.boldFull}, ${CFG.visual.fonts.regularFull}`
 //
 // The soil's corners darkened (VIGNETTE_ALPHA, from VIGNETTE_FROM of the half
 // diagonal).
@@ -217,7 +217,9 @@ const MS = 1000
 // ground line (the see-through margin under its roots' tips), the whole
 // eye lifted LIFE_RAISE px off it, hovering over the ground; on a desktop
 // by LIFE_RAISE_MORE of the view's height more, as far as the title over it
-// keeps its full size (raiseEye).
+// keeps its full size (raiseEye). The loader's eye is as big on every
+// screen: a change of LIFE_HEIGHT or of the view's scale (READY_VIEW_H) goes
+// into index.html's --loader-side too.
 //
 const LIFE_HEIGHT = 287
 let LIFE_WIDTH = LIFE_HEIGHT

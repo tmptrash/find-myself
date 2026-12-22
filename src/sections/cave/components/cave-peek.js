@@ -1,7 +1,9 @@
 import { getRGB } from '../../../utils/helper.js'
 import * as Water from '../../../components/water.js'
-import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { noise1 } from '../../../utils/value-noise.js'
+import * as DistanceField from '../../../utils/distance-field.js'
+import { fbm2 } from '../../../utils/gradient-noise.js'
+import * as RockRim from '../../../utils/rock-rim.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import * as BakeCache from '../../../utils/bake-cache.js'
 import { CAVE_CFG } from '../cfg.js'
@@ -26,7 +28,7 @@ import { LANTERN_H, LANTERN_PIECE, footYOn } from './cave-lantern.js'
 // to the right and down to its lake, as the level itself has it — and
 // baked once per live k. Nothing of it is drawn before show().
 //
-const SPRITE = 'cave0-peek-v6'
+const SPRITE = 'cave0-peek-v7'
 const GRAIN_SEED = 9500
 const HALF = 0.5
 //
@@ -54,30 +56,24 @@ const HALF = 0.5
 // picture's top lies just over it: no straight cut of the picture's own
 // top in it) and all of them together less than ROOF.up (it never comes
 // down to the hole's lip). Round all
-// of the hollow — its roof, its walls,
-// its floor, the way in at its top left too — lies a crumbly rim of
-// earth as round that burrow (CRUST; CAVE_CFG.peek): at every px cell of
-// its edge a round of the rim's body CRUST.r..+range px round CRUST.out
-// px out into the earth (one band, its inner side ragged), and lumps over
-// it (CRUST.lumps a cell on the average) up to CRUST.deep px out,
-// CRUST.lump..+range px round, each shaded round from its lit top left
-// (CRUST.lit of its radius off its middle) to its dark rim — those
-// farthest out stand out of the band: its outer side lumpy. No drawn
-// line round any of it.
+// of the hollow — its roof, its walls, its floor, the way in at its top
+// left too — the ground is torn: a crust of broken rock and packed earth
+// (CRUST, utils/rock-rim.js), about CRUST.thin px wide for long stretches
+// and up to CRUST.wide px where slabs of rock lie in the wall, its stones
+// standing up to CRUST.inside px into the hollow. No band of one width
+// round it, no drawn line.
 //
-const RECT = { x1: Layout.ENTRY_X - 250, y1: Layout.ENTRY_Y - 70, x2: Layout.ENTRY_X + 1798, y2: Layout.ENTRY_Y + 698 }
+const RECT = { x1: Layout.ENTRY_X - 250, y1: Layout.ENTRY_Y - 130, x2: Layout.ENTRY_X + 1798, y2: Layout.ENTRY_Y + 698 }
 const TILE_W = 1024
 const CELL = 4
 const RIM = 24
 const RIM_LEAST = 6
 const RIM_VARY = [{ amp: 11, len: 74, seed: 23, slant: 0.6 }, { amp: 6, len: 23, seed: 61, slant: -0.8 }, { amp: 3, len: 9, seed: 44, slant: 1.3 }]
-const DIAGONAL = Math.SQRT2
 const ROOF = { up: 62, fall: 0.19, most: 230, from: 80, dip: { from: 400, to: 1080, more: 120, ease: 140 }, rough: [{ amp: 24, len: 170, seed: 17 }, { amp: 15, len: 61, seed: 31 }, { amp: 9, len: 23, seed: 87 }, { amp: 4, len: 9, seed: 53 }] }
-const CRUST = { r: 5.5, range: 3, out: 5, lumps: 2.4, deep: 11, lump: 1.3, range2: 2.2, lit: 0.4, seed: 9511 }
+const CRUST = { thin: 5, wide: 74, power: 1.7, gain: 1.05, len: 118, octaves: 3, inside: 9, seed: 9511 }
 const EDGE_ALPHA = 128
 const RGBA = 4
 const SOLID = '#000000'
-const NEIGHBOURS = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]]
 //
 // The lake's still water in the picture: the lake's own (its columns,
 // colours and look: Water.paintStill), at rest.
@@ -105,7 +101,7 @@ const GLOWS = [
 // the cave — a hundred MB of canvases and seconds of the forest's loading
 // for this one glimpse.
 //
-const BAKE_SCOPE = 'cave0-peek'
+const BAKE_SCOPE = 'cave0-peek-2'
 const TILE_BAKE = 'tile-'
 const START_BAKE = 'start'
 const bakedFor = new WeakSet()
@@ -323,7 +319,7 @@ function hollowMask() {
       far[cy * cw + cx] = Surface.isOpenAir(x, y, 0) || isWater(water, x, y) ? 0 : Infinity
     }
   }
-  chamfer(far, cw, ch)
+  DistanceField.spread(far, cw, ch)
   const mask = document.createElement('canvas')
   mask.width = cw
   mask.height = ch
@@ -340,30 +336,6 @@ function hollowMask() {
   return mask
 }
 //
-// Every cell's distance (in cells) to the nearest open one, two passes of
-// a chamfer (1 straight, DIAGONAL across) over the grid.
-//
-function chamfer(far, cw, ch) {
-  for (let cy = 0; cy < ch; cy++) {
-    for (let cx = 0; cx < cw; cx++) {
-      const i = cy * cw + cx
-      cx > 0 && (far[i] = Math.min(far[i], far[i - 1] + 1))
-      cy > 0 && (far[i] = Math.min(far[i], far[i - cw] + 1))
-      cx > 0 && cy > 0 && (far[i] = Math.min(far[i], far[i - cw - 1] + DIAGONAL))
-      cx < cw - 1 && cy > 0 && (far[i] = Math.min(far[i], far[i - cw + 1] + DIAGONAL))
-    }
-  }
-  for (let cy = ch - 1; cy >= 0; cy--) {
-    for (let cx = cw - 1; cx >= 0; cx--) {
-      const i = cy * cw + cx
-      cx < cw - 1 && (far[i] = Math.min(far[i], far[i + 1] + 1))
-      cy < ch - 1 && (far[i] = Math.min(far[i], far[i + cw] + 1))
-      cx < cw - 1 && cy < ch - 1 && (far[i] = Math.min(far[i], far[i + cw + 1] + DIAGONAL))
-      cx > 0 && cy < ch - 1 && (far[i] = Math.min(far[i], far[i + cw - 1] + DIAGONAL))
-    }
-  }
-}
-//
 // The rim's width at a cave point (see RIM_VARY).
 //
 function rimAt(x, y) {
@@ -378,66 +350,37 @@ function ragged(v, wave) {
   return (noise1(v / wave.len, wave.seed) * 2 - 1) * wave.amp
 }
 //
-// The crumbly rim round the hollow (see CRUST): at every cell of the
-// mask's edge (none along the picture's own sides: the cave runs on
-// there) its body, then its lumps over all of it.
+// The torn rock round the hollow (see CRUST): how far every point lies
+// from the hollow is read off the mask, both out of it and into it.
 //
 function paintRim(ctx, mask) {
-  const rng = createSeededRandom(CRUST.seed)
-  const edges = []
   const { width: cw, height: ch } = mask
   const px = mask.getContext('2d').getImageData(0, 0, cw, ch).data
-  for (let cy = 1; cy < ch - 1; cy++) {
-    for (let cx = 1; cx < cw - 1; cx++) {
-      const out = outwardAt(px, cw, cx, cy)
-      out && edges.push({ x: RECT.x1 + (cx + HALF) * CELL, y: RECT.y1 + (cy + HALF) * CELL, nx: out.x, ny: out.y })
-    }
-  }
-  ctx.fillStyle = CAVE_CFG.peek.rimDark
-  edges.forEach(e => fillDisc(ctx, e.x + e.nx * CRUST.out, e.y + e.ny * CRUST.out, CRUST.r + rng() * CRUST.range))
-  edges.forEach(e => paintLumps(ctx, rng, e))
+  const field = DistanceField.create({
+    x: RECT.x1,
+    y: RECT.y1,
+    cell: CELL,
+    cols: cw,
+    rows: ch,
+    isIn: (cx, cy) => px[(cy * cw + cx) * RGBA + RGBA - 1] >= EDGE_ALPHA
+  })
+  RockRim.paint(ctx, {
+    box: RECT,
+    distanceAt: (x, y) => DistanceField.at(field, x, y),
+    widthAt: crustAt,
+    widest: CRUST.wide,
+    inside: CRUST.inside,
+    colors: CAVE_CFG.peek,
+    seed: CRUST.seed
+  })
 }
 //
-// The lumps over the rim at an edge cell (see CRUST.lumps): each out into
-// the earth, shaded round from its lit top left.
+// The crust's width at a cave point: thin for a long way, then swelling
+// into a heap of rock (CRUST.power keeps it thin the most of the way).
 //
-function paintLumps(ctx, rng, e) {
-  for (let n = rng() * CRUST.lumps * 2; n >= 1; n--) {
-    const deep = rng() * CRUST.deep
-    const side = (rng() * 2 - 1) * CELL
-    const x = e.x + e.nx * deep - e.ny * side
-    const y = e.y + e.ny * deep + e.nx * side
-    const r = CRUST.lump + rng() * CRUST.range2
-    const shade = ctx.createRadialGradient(x - r * CRUST.lit, y - r * CRUST.lit, 0, x, y, r)
-    shade.addColorStop(0, CAVE_CFG.peek.rimLight)
-    shade.addColorStop(HALF, CAVE_CFG.peek.rim)
-    shade.addColorStop(1, CAVE_CFG.peek.rimDark)
-    ctx.fillStyle = shade
-    fillDisc(ctx, x, y, r)
-  }
-}
-//
-// The way out of the hollow at a mask cell on its edge (in the hollow, a
-// neighbour out of it): toward its neighbours out of it, as one unit
-// vector — null for a cell off the edge.
-//
-function outwardAt(px, cw, cx, cy) {
-  const at = (cy * cw + cx) * RGBA + RGBA - 1
-  if (px[at] < EDGE_ALPHA) return null
-  let x = 0
-  let y = 0
-  for (const [dx, dy] of NEIGHBOURS) {
-    if (px[at + (dy * cw + dx) * RGBA] >= EDGE_ALPHA) continue
-    x += dx
-    y += dy
-  }
-  const len = Math.hypot(x, y)
-  return len > 0 ? { x: x / len, y: y / len } : null
-}
-function fillDisc(ctx, x, y, r) {
-  ctx.beginPath()
-  ctx.arc(x, y, r, 0, Math.PI * 2)
-  ctx.fill()
+function crustAt(x, y) {
+  const swell = Math.max(0, Math.min(1, HALF + fbm2(x / CRUST.len, y / CRUST.len, CRUST.seed, CRUST.octaves) * CRUST.gain))
+  return CRUST.thin + (CRUST.wide - CRUST.thin) * Math.pow(swell, CRUST.power)
 }
 //
 // Whether a cave point lies in the lake's water.

@@ -9,9 +9,9 @@
 }
 
 @font-face {
-  font-family: 'JetBrains Mono Thin';
-  src: url('./JetBrainsMono_Thin.ttf') format('truetype');
-  font-weight: 100;
+  font-family: 'JetBrains Mono Bold';
+  src: url('./JetBrainsMono_Bold.ttf') format('truetype');
+  font-weight: 700;
   font-style: normal;
   font-display: swap;
 }

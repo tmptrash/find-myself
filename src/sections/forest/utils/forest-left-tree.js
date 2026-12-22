@@ -145,7 +145,7 @@ export function drawLeftTreeToCanvas(ctx, foot, scale) {
  * @param {{x: number, y: number}} foot - World point where the trunk meets the ground
  * @param {Array<{x1: number, x2: number}>} [clear] - World ground spans the foot plants leave bare
  * @returns {Promise<{crown: Object, roots: Object, plants: Object, apple: Object}|null>} Each
- *   part's sprite and world top-left (plants: the greens over the trunk's foot); the apple's
+ *   part's sprite and world top-left (plants: the greens over the trunk's foot, as bakeForestFootPlants gives them); the apple's
  *   sprite, its young green copy's sprite, its canvas, size and offset of its top-left from
  *   its body's centre (null if the picture failed to load)
  */
@@ -295,7 +295,7 @@ function clamp01(v) {
 // the clear spans.
 //
 function bakeFootPlants(k, foot, clear) {
-  const plants = bakeForestFootPlants(k, {
+  return bakeForestFootPlants(k, {
     name: `${SPRITE_PREFIX}-foot-plants`,
     halfW: FOOT_BAKE_HALF_W,
     above: FOOT_BAKE_ABOVE,
@@ -307,7 +307,6 @@ function bakeFootPlants(k, foot, clear) {
     spotted: FOOT_SPOTTED,
     clear: clear && clear.map(span => ({ x1: span.x1 - foot.x, x2: span.x2 - foot.x }))
   })
-  return { sprite: plants.sprite, x: foot.x + plants.dx, y: foot.y + plants.dy }
 }
 //
 // World point of a point on the picture (above the ground line: the trunk's

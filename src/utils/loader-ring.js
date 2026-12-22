@@ -41,9 +41,9 @@ export const STALK_W = 7
 export const WAVE = { amp: 0.55, freq: 1.75 }
 
 /**
- * The loader's picture: a square, shown `zoom` CSS px a unit at full size.
+ * The loader's picture: a square (how big it is shown: index.html, --loader-side).
  */
-export const VIEW = { w: SIDE, h: SIDE, zoom: 1.35 }
+export const VIEW = { w: SIDE, h: SIDE }
 
 /**
  * Where the big eye stands: the circle's middle.

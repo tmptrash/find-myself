@@ -2,6 +2,7 @@ import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-para
 import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
 import { cutPicture, forgetPicture, lazyPicture, pictureOf, wipePictureFringe } from './forest-picture.js'
 import { bakeForestFootPlants } from './forest-foot-plants.js'
+import * as PlantSway from './forest-plant-sway.js'
 import { STONE_KIND, forestGroundStones } from './forest-stones.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as TreeJolt from './forest-tree-jolt.js'
@@ -107,13 +108,14 @@ export function releaseForestBombTrees() {
  * live k as soon as the sheet has loaded; nothing is drawn before).
  * @param {Object} cfg - Configuration
  * @param {Object} cfg.k - Kaplay inst
+ * @param {Object} cfg.sway - The level's swaying plants (forest-plant-sway.js)
  * @param {Array<{x: number, groundY: number}>} cfg.spots - World points where the trunks meet the ground
  * @returns {Object} Bomb tree inst
  */
 export function create(cfg) {
-  const { k, spots } = cfg
+  const { k, spots, sway } = cfg
   const trees = spots.map((spot, i) => ({ x: spot.x, groundY: spot.groundY, look: TREES[i % TREES.length], lookIndex: i % TREES.length, sprites: null, jolt: TreeJolt.create() }))
-  const inst = { k, trees }
+  const inst = { k, trees, sway }
   ensureSprites(inst)
   return inst
 }
@@ -198,8 +200,7 @@ export function onDrawTrees(inst, opacity = 1, view = null) {
       angle: shakeAngle(tree) * RAD_TO_DEG,
       opacity
     })
-    const p = tree.plants
-    p && k.drawSprite({ sprite: p.sprite, pos: k.vec2(tree.x + p.dx, tree.groundY + p.dy), opacity })
+    tree.greens && PlantSway.drawRow(tree.greens, opacity)
   })
 }
 
@@ -227,7 +228,7 @@ function ensureSprites(inst) {
   const baked = bakeSprites(inst.k)
   baked && inst.trees.forEach((tree, i) => {
     tree.sprites = baked[tree.lookIndex]
-    tree.plants = footPlants(inst.k, tree, i)
+    tree.greens = PlantSway.addFootPlants(inst.sway, footPlants(inst.k, tree, i), tree.x, tree.groundY)
   })
 }
 //

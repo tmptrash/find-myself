@@ -3,6 +3,7 @@ import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax
 import * as Channels from './cave-channels.js'
 import * as Groove from './cave-groove.js'
 import * as Layout from './cave-layout.js'
+import * as Surface from './cave-surface.js'
 //
 // The seeps in the ceiling's soil (Layout.SOIL_SEEPS): the same grooves the
 // upper lake's water has washed into the soil under it (cave-groove.js), but
@@ -18,6 +19,18 @@ const BAKE = 2
 const EDGE = 34
 const GRAIN_SEED = 7760
 const loadedFor = new WeakSet()
+//
+// Where a seep's drops fall from: the end of the soil over its hole, looked
+// for up from LOOK px under the ceiling's line; what they fall on is looked
+// for FALL px down.
+//
+const LOOK = 30
+const FALL = 900
+
+/**
+ * A seep lets a drop go every DROP_GAP s (the least, how much more at random).
+ */
+export const DROP_GAP = [4, 9]
 
 /**
  * The seeps on this k: their pictures, loaded.
@@ -34,6 +47,15 @@ export function create(k) {
   loadedFor.has(k) || seeps.forEach((laid, i) => load(k, laid, inst.boxes[i], i))
   loadedFor.add(k)
   return inst
+}
+
+/**
+ * The seeps' holes for their drops (cave-drip.js): where they gather and what
+ * they fall on — the lake, or the soil under them.
+ * @returns {Array<{x: number, top: number, floor: number}>}
+ */
+export function holes() {
+  return Layout.SOIL_SEEPS.map(holeOf)
 }
 
 /**
@@ -69,4 +91,11 @@ function bake(laid, box, i) {
   Groove.keepInSoil(ctx, box, BAKE, Layout.ceilingBottomAt(Layout.SOIL_SEEPS[i].x) - EDGE)
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED + i)
   return canvas
+}
+function holeOf({ x }) {
+  const under = Layout.ceilingBottomAt(x)
+  const top = Surface.raycast(x, under + LOOK, 0, -1, LOOK * 2)?.y ?? under
+  const isOverLake = x > Layout.BANK_TIP_X && x < Layout.BANK_TIP_X2
+  const floor = isOverLake ? Layout.LAKE_SURFACE_Y : Surface.raycast(x, under + LOOK, 0, 1, FALL).y
+  return { x, top, floor }
 }

@@ -115,7 +115,7 @@ function syncOneChainEyePad(inst, state, pad, role) {
   if (!state || !pad) return
   const buoy = findChainBuoy(inst, role)
   const char = inst.heroInst?.character
-  if (!buoy || !state.active) {
+  if (!buoy || !state.active || inst.chainBuoys.hidden) {
     state.capTopY = 0
     parkPad(char, pad)
     return

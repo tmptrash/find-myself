@@ -1150,14 +1150,13 @@ export const CAVE_CFG = {
     rootLight: '#9a4a50'        // Root's lit top: the pool's light
   },
   //
-  // The glimpse of the cave from the forest (cave-peek.js): the crust of
-  // earth lumps round its hollow, as round the burrow of the forest's
-  // shore tree.
+  // The glimpse of the cave from the forest (cave-peek.js): the broken
+  // rock and packed earth torn open round its hollow.
   //
   peek: {
-    rim: '#8a5a49',             // A lump of the crumbly rim: warm earth brown (the apple bug's burrow's rim)
-    rimLight: '#9a6653',        // A lump's lit top left: a little lighter only
-    rimDark: '#784c3e'          // The rim's body between the lumps and their shaded sides
+    gap: '#241a17',             // The dark gaps between the stones
+    earth: '#4b3630',           // The packed earth they lie in, a step darker than the forest's own
+    tones: ['#33272a', '#43332f', '#55423a', '#685247', '#7d6556', '#968071'] // The stones, shade to light: warm grey-brown
   },
   //
   // The stakes in the hall past the depths' pool (cave-stakes.js).

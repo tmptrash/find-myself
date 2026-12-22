@@ -1,6 +1,6 @@
 //
-// The rows of the layers panel's look groups (cave-rock-panel.js,
-// cave-soil-panel.js): a name with a slider for a number — and a box that
+// The rows of the layers panels (layers-panel.js) and of the cave's look
+// groups (cave-rock-panel.js, cave-soil-panel.js): a name with a slider for a number — and a box that
 // takes it to 0 and back where the thing it stands for can be left out. A
 // change is told once the slider is let go: what it changes is painted anew.
 //
@@ -9,6 +9,7 @@
 // VALUE_CHARS characters —, and a row with no box keeps a box's room.
 //
 const DIGITS = 1
+const NEGATIVE_ZERO = /^-(0\.0)$/
 const VALUE_CHARS = 3
 const ROW_STYLE = 'display:flex;align-items:center;gap:6px;margin:1px 0'
 const NAME_STYLE = 'flex:none;width:84px'
@@ -76,12 +77,13 @@ export function sliderRow(text, box, slider, shown) {
 }
 
 /**
- * A slider's value as shown: x.x, or whole where that is too long.
+ * A slider's value as shown: x.x, or whole where that is too long (just
+ * under nought it is nought).
  * @param {number|string} value - The value
  * @returns {string}
  */
 export function textOf(value) {
-  const text = Number(value).toFixed(DIGITS)
+  const text = Number(value).toFixed(DIGITS).replace(NEGATIVE_ZERO, '$1')
   return text.length > VALUE_CHARS ? Number(value).toFixed(0) : text
 }
 

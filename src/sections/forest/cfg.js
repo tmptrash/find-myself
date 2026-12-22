@@ -27,6 +27,13 @@ const WATER_FLOWER = {
   wobbleStiffness: 140,
   wobbleDamping: 7,
   landingSwayKick: 1.2,             // Sway speed a landing adds (rad/s)
+  //
+  // Something running past the stem leans the plant along its way: a push
+  // (rad/s2) that a slow spring takes back.
+  //
+  brushPush: 6,
+  brushStiffness: 45,
+  brushDamping: 2.6,
   landingWobbleKick: 2.2,           // Squash speed a landing adds (share/s)
   //
   // Landing trigger: the whole plant shakes round its stem's foot like the
@@ -71,7 +78,8 @@ const APPLE_BUG = {
   dart: { speed: 340, dashMin: 0.45, dashMax: 0.55, pauseMin: 0, pauseMax: 0.02, dashStart: 0.5 },  // Past the flower's drop: for the apple at once
   run: { speed: 300, dashMin: 0.4, dashMax: 0.6, pauseMin: 0.01, pauseMax: 0.04, dashStart: 0.5 },  // Home with an apple: hurries to hide it
   flee: { speed: 300, dashMin: 0.45, dashMax: 0.7, pauseMin: 0, pauseMax: 0.02, dashStart: 0.5 },  // Scared of the water: no stops
-  turnDuration: 0.08,               // A quick hop round
+  turnDuration: 0.34,               // Round towards the viewer, its breadth and front seen on the way
+  turnHurried: 0.18,                // The same turn when it runs from something
   stepDuration: 0.085,
   stepLift: 3.24,
   //
@@ -122,8 +130,13 @@ const APPLE_BUG = {
   huntMin: 7,
   huntMax: 12,
   tongueReach: 140,
-  tongueOut: 0.11,
-  tongueBack: 0.16,
+  //
+  // Like a chameleon's: it aims (crouching, head up), the tongue flies out
+  // at once and is reeled in slower.
+  //
+  tongueAim: 0.3,
+  tongueOut: 0.09,
+  tongueBack: 0.34,
   tongueWaitMin: 0.6,
   tongueWaitMax: 1.6,
   //
@@ -208,7 +221,21 @@ const LAKE_WATER = {
   gradient: { deepAlpha: 0.4 }
 }
 
+//
+// The layers panel (utils/forest-layers.js, `?layers=1`): its see-through
+// backing, its text, the line drawn over the watched animal and its bend
+// points (and the ground line).
+//
+const LAYERS = {
+  panel: '#0b1411',
+  panelAlpha: 0.62,
+  text: '#e9e3d2',
+  marker: '#ffd166',
+  joint: '#ff5a5a'
+}
+
 export const FOREST_CFG = {
+  layers: LAYERS,
   lakeWater: LAKE_WATER,
   waterFlower: WATER_FLOWER,
   appleBug: APPLE_BUG,

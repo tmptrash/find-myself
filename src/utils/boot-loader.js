@@ -52,16 +52,16 @@ export const GAME_CANVASES = `canvas:not(.${LOADER_CANVAS_CLASS})`
 // Bumped when loader eye DOM changes so ensureLoaderStructure() rebuilds
 // instead of keeping an old one from a previous bundle.
 //
-const LOADER_EYE_REVISION = 24
+const LOADER_EYE_REVISION = 25
 //
-// The loader's picture (Ring.VIEW: a square, `zoom` CSS px a unit at full
-// size) stands in a holder of its size. On a small screen it never takes
-// more than LOADER_MAX_VMIN of the screen's short side: a phone held upright
-// or on its side shows it the same size. The panel's side padding is no more
+// The loader's picture (Ring.VIEW: a square) stands in a holder of its size,
+// LOADER_SIDE a side: set in index.html (the start loader is up before any
+// code) so that its big eye is as big as the ready screen's on every
+// screen. The panel's side padding is no more
 // than LOADER_SIDE_PAD_VW. Its canvases reach Stage.PAD units past the
 // holder all round, each as many px as the screen shows of it.
 //
-const LOADER_MAX_VMIN = 80
+const LOADER_SIDE = 'var(--loader-side)'
 const LOADER_SIDE_PAD_VW = 5
 const EYE_DENSITY_MOST = 2
 const FULL = 100
@@ -553,7 +553,7 @@ function lastPlayedSection() {
   return normalizeSceneName(get(KEY_LAST_LESSON, null))?.match(LESSON_SECTION)?.[1] ?? null
 }
 //
-// The holder the eye stands in (its picture's size: see LOADER_MAX_VMIN)
+// The holder the eye stands in (its picture's size: see LOADER_SIDE)
 // with the loader's canvases in it — the same two for as long as the page
 // lives (the worker draws on its own for good) —, the stage showing the
 // style's eye.
@@ -571,8 +571,8 @@ function buildEyeHolder() {
   holder.appendChild(still)
   Object.assign(holder.style, {
     position: 'relative',
-    width: `min(${view.w * view.zoom}px, ${LOADER_MAX_VMIN}vmin)`,
-    height: `min(${view.h * view.zoom}px, ${LOADER_MAX_VMIN * view.h / view.w}vmin)`
+    width: LOADER_SIDE,
+    height: LOADER_SIDE
   })
   addStallSwayStyle()
   mainCanvas.classList.remove(STALL_SWAY_CLASS)

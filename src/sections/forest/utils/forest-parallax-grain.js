@@ -299,7 +299,8 @@ export function drawForestFilmGrainWorldPatch(k, x1, y1, x2, y2, opacity = GRAIN
 //
 // Draws the grain tile across the full viewport (call from a fixed draw layer).
 //
-function drawForestFilmGrainOverlay(k) {
+function drawForestFilmGrainOverlay(k, share) {
+  if (share <= 0) return
   ensureForestFilmGrainOverlaySprite(k)
   const w = k.width()
   const h = k.height()
@@ -311,7 +312,7 @@ function drawForestFilmGrainOverlay(k) {
         pos: k.vec2(x, y),
         width: tile,
         height: tile,
-        opacity: GRAIN_OVERLAY_OPACITY,
+        opacity: GRAIN_OVERLAY_OPACITY * share,
         fixed: true
       })
     }
@@ -321,13 +322,14 @@ function drawForestFilmGrainOverlay(k) {
  * Adds a fixed full-screen film-grain layer on top of the scene.
  * @param {Object} k - Kaplay instance
  * @param {number} zIndex - Draw order (above gameplay/UI, below leave covers)
+ * @param {() => number} getShare - How much of it shows now: 0 … 1
  */
-export function addForestFilmGrainOverlayLayer(k, zIndex) {
+export function addForestFilmGrainOverlayLayer(k, zIndex, getShare) {
   ensureForestFilmGrainOverlaySprite(k)
   k.add([
     k.fixed(),
     k.z(zIndex),
-    { draw() { drawForestFilmGrainOverlay(k) } }
+    { draw() { drawForestFilmGrainOverlay(k, getShare()) } }
   ])
 }
 /**

@@ -1,14 +1,17 @@
 import { getRGB } from '../../../utils/helper.js'
 import * as PolyBatch from '../../../utils/poly-batch.js'
 import { FOREST_PAL } from '../utils/forest-palette.js'
+import { sizeAt } from './predator-body.js'
 import { footGround, footNow, solveLeg } from './predator-ik.js'
 //
 // How the centipede looks: a scolopendra seen from the side. Every segment
-// carries a rounded back plate that lies over the front of the one behind
-// it, lit along its top, over a pale flank with a breathing hole on every
-// other segment; slender amber legs end in dark claws, the last pair
-// trails behind as the tail, two jointed antennae feel about in front of a
-// red-brown head with one big eye and a pair of poison claws under it.
+// carries a rounded back plate with a thorn on it that lies over the front
+// of the one behind it, lit along its top, over a pale flank with a
+// breathing hole on every other segment, each smaller than the one before;
+// slender amber legs end in dark claws, the last segment bears a pair of
+// claws for a tail, two jointed antennae rise from the crown of a long
+// head of the back's own colour — a scowling brow over a slit eye, a
+// toothed snout and a lower jaw ending in a poison claw.
 // All of it goes into one batch.
 //
 // The body is drawn by its runs (see drawRuns): turning round it lies
@@ -27,14 +30,14 @@ export const NEAR_SIDE = 1
 // head's radius: the hit test takes both in.
 //
 export const TAIL_REACH = 18
-export const SNOUT_REACH = 7
-export const SNOUT_DROP = 2.4
+export const SNOUT_REACH = 12.5
+export const SNOUT_DROP = 2.2
 //
-// The poison claws are the lower jaw: they lie JAW_REST rad under the head's
-// axis when shut and swing JAW_OPEN rad lower at full open.
+// The lower jaw lies JAW_REST rad under the head's axis when shut and swings
+// JAW_OPEN rad lower at full open.
 //
 export const JAW_REST = 0.04
-export const JAW_OPEN = 0.95
+export const JAW_OPEN = 0.78
 //
 // A link between two segments counts as going one way or the other only past
 // this many px of X: an upright one goes with the run it hangs on.
@@ -80,6 +83,27 @@ const PLATE_EDGE = 1.3
 const PLATE_LIFT = 0.3
 const PLATE_LIFT_REST = 0.05
 //
+// The thorn on each back plate from segment THORN_FROM on (the neck has
+// none), in shares of the segment's radius: it stands
+// THORN_AT behind the segment's middle, THORN_ROOT over it, THORN_H high and
+// THORN_W wide at its root, swept back by THORN_SWEEP of its height and
+// curved (THORN_BOW), its tip lit; no two quite alike (THORN_VARY). In a
+// rage they stand up: the sweep goes down to THORN_RAGE of itself and they
+// grow by THORN_GROW.
+//
+const THORN_FROM = 2
+const THORN_AT = 0.3
+const THORN_ROOT = 0.78
+const THORN_H = 1.05
+const THORN_W = 0.72
+const THORN_SWEEP = 0.75
+const THORN_RAGE = 0.35
+const THORN_GROW = 0.25
+const THORN_BOW = 0.16
+const THORN_VARY = 0.18
+const THORN_VARY_STEP = 2.4
+const THORN_TIP_W = 0.3
+//
 // A leg is one tapering ribbon from its hip over the knee and the ankle to
 // the claw: LEG_W px at the hip, LEG_TIP_W at the claw, which is dark from
 // LEG_CLAW_AT of the shin on. The ankle stands ANKLE_AT down the shin, bowed
@@ -94,74 +118,117 @@ const LEG_MOST_REACH = 0.96
 const ANKLE_AT = 0.5
 const ANKLE_BOW = 1.3
 //
-// The tail: the last pair of legs trailing back, TAIL_W px at the root down
-// to TAIL_TIP_W, spread TAIL_OPEN px and curling in over TAIL_CURL of a half
+// The tail's pair of claws, rooted in the last segment's rear end TAIL_ROOT
+// of its radius behind its middle: TAIL_W px at the root down to
+// TAIL_TIP_W, spread TAIL_OPEN px and curling in over TAIL_CURL of a half
 // wave; now and then the two snap shut (inst.tailShut).
 //
 const TAIL_STEPS = 7
-const TAIL_W = 3.8
+const TAIL_W = 3.2
 const TAIL_TIP_W = 0.3
-const TAIL_OPEN = 8
-const TAIL_CURL = 0.72
-const TAIL_ROOT = 0.35
+const TAIL_OPEN = 7
+const TAIL_CURL = 0.8
+const TAIL_ROOT = 0.55
 const TAIL_CLAW_FROM = 4
 //
-// The head in its own frame (px forward, px down from its middle): the
-// shield's outline and the light on it.
+// The head in its own frame (px forward, px down from its middle): its
+// outline — the crown, the scowling dip before the eye, the long snout with
+// its hooked tip —, the light along it and the shade of its cheek.
 //
-const HEAD = [[-10.5, -2], [-8, -7], [-2, -9.4], [5, -8.6], [11, -5.4], [16, -1], [18.2, 2.6], [15.6, 5], [8, 6.2], [0, 7.2], [-7, 6.4], [-10.5, 3]]
-const HEAD_LIGHT = [[-7, -5.4], [-1.5, -7.8], [5, -7], [10.5, -4], [13.5, -1], [8, -2.6], [0, -4]]
-const HEAD_MIDDLE = { x: 3, y: -1 }
+const HEAD = [[-10.5, -1.5], [-9, -6.4], [-4, -9.4], [2.5, -9.2], [7.5, -6.8], [12.5, -4.6], [18, -3.6], [22.4, -1.8], [24, 1.6], [23, 4.2], [18.5, 3.4], [11, 4.6], [3, 6.4], [-4, 7], [-9.5, 4.4]]
+const HEAD_LIGHT = [[-7.5, -5.2], [-3.5, -7.8], [2, -7.7], [7, -5.4], [12.5, -3.2], [18, -2.3], [21.4, -0.6], [14, -1], [6, -2.4], [-2, -4.6]]
+const HEAD_SHADE = [[-8.4, 1.8], [-1, 2.6], [8, 1.8], [18, 1.4], [23, 2.6], [22.4, 3.8], [18.5, 3], [11, 4], [3, 5.8], [-4, 6.4], [-8.6, 4]]
+const HEAD_MIDDLE = { x: 4, y: -1 }
 //
-// A poison claw: a ribbon JAW_STEPS points long from its hinge, JAW_W px
+// The lower jaw: a ribbon JAW_STEPS points long from its hinge, JAW_W px
 // thick there and pointed, sagging JAW_SAG px in its middle, the last points
-// from JAW_CLAW_FROM on dark. The far one is set off by JAW_FAR and
-// JAW_FAR_LONG as long. The red mouth fills MOUTH_FILL of the gap over it.
+// from JAW_CLAW_FROM on the dark poison claw. The far one is set off by
+// JAW_FAR and JAW_FAR_LONG as long. The red mouth fills MOUTH_FILL of the
+// gap over it.
 //
-const HINGE = { x: 2, y: 4.4 }
-const JAW_STEPS = 6
-const JAW_W = 4.6
-const JAW_TIP_W = 0.4
-const JAW_SAG = 2.6
-const JAW_CLAW_FROM = 3
-const JAW_FAR = { x: 2.6, y: -0.8 }
-const JAW_FAR_LONG = 0.86
-const MOUTH_FILL = 0.76
+const HINGE = { x: 1, y: 4 }
+//
+// Working its fangs (inst.gnash), the near jaw drops by GNASH_NEAR rad and
+// the far one by GNASH_FAR: they part from the snout and from each other,
+// and meet again.
+//
+const GNASH_NEAR = 0.52
+const GNASH_FAR = 0.2
+//
+// The tongue: a thin ribbon TONGUE_STEPS points long out of the snout's tip
+// (TONGUE_ROOT, head's frame), TONGUE_LEN px at the most and TONGUE_W px
+// thick, waving up and down by TONGUE_WAVE rad at TONGUE_RATE a second and
+// curling over TONGUE_CURL; its last TONGUE_FORK px are forked, TONGUE_SPREAD
+// rad to either side.
+//
+const TONGUE_ROOT = { x: 21, y: 3.4 }
+const TONGUE_STEPS = 6
+const TONGUE_LEN = 17
+const TONGUE_W = 1.9
+const TONGUE_TIP_W = 0.8
+const TONGUE_WAVE = 0.42
+const TONGUE_RATE = 24
+const TONGUE_CURL = 0.5
+const TONGUE_DROOP = 0.12
+const TONGUE_FORK = 6
+const TONGUE_SPREAD = 0.42
+const TONGUE_LEAST = 0.05
+const JAW_STEPS = 7
+const JAW_W = 5.4
+const JAW_TIP_W = 0.5
+const JAW_SAG = 2.4
+const JAW_CLAW_FROM = 5
+const JAW_FAR = { x: 1.6, y: -0.8 }
+const JAW_FAR_LONG = 0.88
+const MOUTH_FILL = 0.84
 const OPEN_LEAST = 0.02
 //
-// Two fangs of the upper jaw, seen only as the mouth is open (length,
-// thickness, how far back from the snout's tip).
+// The teeth, bared as it opens its mouth to hiss (grown out by
+// TEETH_BARED of the opening): each `at` px forward along its jaw, `len`
+// long, `w` thick, leaning back into the mouth by TOOTH_LEAN of its length.
+// The upper ones stand in the snout, a fang near its tip; the lower ones in
+// the near jaw.
 //
-const FANGS = [{ len: 3.8, w: 1.5, back: 5.4 }, { len: 5.6, w: 2, back: 2.4 }]
-const FANG_TIP_W = 0.3
-const FANG_SLANT = 0.25
+const UPPER_TEETH = [{ at: 9, len: 2.6, w: 1.8 }, { at: 12, len: 3.4, w: 1.9 }, { at: 15, len: 2.8, w: 1.8 }, { at: 18.4, len: 6.4, w: 2.5 }, { at: 21.6, len: 4, w: 1.9 }]
+const LOWER_TEETH = [{ at: 8.4, len: 2.4, w: 1.7 }, { at: 11.6, len: 3.4, w: 1.8 }, { at: 14.8, len: 2.6, w: 1.7 }]
+const UPPER_GUM_Y = 3.2
+const LOWER_GUM = 1
+const TEETH_BARED = 0.35
+const TOOTH_TIP_W = 0.2
+const TOOTH_LEAN = 0.2
+//
+// The brow: a heavy ridge of the back's shade over the eye, slanting down
+// to the snout; in a rage it comes BROW_RAGE px lower.
+//
+const BROW = [[-7.6, -8.6], [-4, -10.4], [1.5, -9.8], [7, -7.2], [12.4, -3.6], [8, -3.9], [3, -5.8], [-1, -7.2], [-4.5, -8]]
+const BROW_MIDDLE = { x: 1.5, y: -7.6 }
+const BROW_RAGE = 0.9
 //
 // The eye: a ball EYE_R px round in its lid (LID_R), its pupil an upright
 // slit rolling PUPIL_X, PUPIL_Y px at the most.
 //
-const EYE_R = 4.4
-const LID_R = 5.7
-const PUPIL_R = { x: 1.15, y: 3 }
-const PUPIL_X = 1.4
-const PUPIL_Y = 0.8
+const EYE_R = 3.7
+const LID_R = 4.9
+const PUPIL_R = { x: 0.95, y: 2.7 }
+const PUPIL_X = 1.2
+const PUPIL_Y = 0.6
 const PUPIL_LOOK = 1.1
-const GLINT_R = 0.8
-const GLINT = { x: 1.3, y: -1.5 }
+const GLINT_R = 0.65
+const GLINT = { x: 1.2, y: 0.3 }
 //
-// The antennae grow out of FEELER_AT, FEELER_LEN px long in FEELER_STEPS
+// The antennae grow out of the crown (`at`), FEELER_LEN px long in FEELER_STEPS
 // jointed bits, from FEELER_W px down to FEELER_TIP_W. Each points up and
 // forward (`up` rad over the head's axis), bends over on its way
 // (FEELER_BEND rad) and sweeps about on its own (FEELER_SWEEP rad at `hz`),
 // its tip later than its root (FEELER_LAG rad); going for something it lays
 // them back by FEELER_RAGE rad and they quiver (FEELER_QUIVER).
 //
-const FEELERS = [{ up: 0.35, hz: 0.43, phase: 1.7 }, { up: 0.75, hz: 0.57, phase: 0 }]
-const FEELER_AT = { x: 14, y: -3.4 }
-const FEELER_LEN = 27
+const FEELERS = [{ at: { x: 2.4, y: -8.4 }, up: 1.05, hz: 0.43, phase: 1.7 }, { at: { x: -1.6, y: -8.6 }, up: 1.4, hz: 0.57, phase: 0 }]
+const FEELER_LEN = 32
 const FEELER_STEPS = 9
-const FEELER_W = 2.3
-const FEELER_TIP_W = 0.6
-const FEELER_BEND = 0.85
+const FEELER_W = 1.7
+const FEELER_TIP_W = 0.35
+const FEELER_BEND = 1.35
 const FEELER_SWEEP = 0.38
 const FEELER_LAG = 1.6
 const FEELER_RAGE = 0.5
@@ -180,7 +247,10 @@ const PLATE_FAN = fanOf(PLATE.length)
 const PLATE_LIGHT_FAN = fanOf(PLATE_LIGHT.length)
 const HEAD_FAN = fanOf(HEAD.length)
 const HEAD_LIGHT_FAN = fanOf(HEAD_LIGHT.length)
-const HEAD_RIM = HEAD.map(grownHeadPoint)
+const HEAD_SHADE_STRIP = stripOf(HEAD_SHADE.length)
+const HEAD_RIM = HEAD.map(point => grownPoint(point, HEAD_MIDDLE, RIM))
+const BROW_STRIP = stripOf(BROW.length)
+const BROW_RIM = BROW.map(point => grownPoint(point, BROW_MIDDLE, RIM))
 
 /**
  * Creates what the drawing needs: its batch, colours and scratch points.
@@ -200,8 +270,10 @@ export function create(k) {
       flankShade: getRGB(k, FOREST_PAL.predatorFlankShade),
       leg: getRGB(k, FOREST_PAL.predatorLeg),
       legShade: getRGB(k, FOREST_PAL.predatorLegShade),
-      head: getRGB(k, FOREST_PAL.predatorHead),
-      headLight: getRGB(k, FOREST_PAL.predatorHeadLight),
+      thorn: getRGB(k, FOREST_PAL.predatorThorn),
+      thornTip: getRGB(k, FOREST_PAL.predatorThornTip),
+      tooth: getRGB(k, FOREST_PAL.predatorTooth),
+      tongue: getRGB(k, FOREST_PAL.predatorTongue),
       claw: getRGB(k, FOREST_PAL.predatorClaw),
       eye: getRGB(k, FOREST_PAL.predatorEye),
       pupil: getRGB(k, FOREST_PAL.predatorPupil),
@@ -214,7 +286,10 @@ export function create(k) {
     tailClaw: newPoints(TAIL_STEPS - TAIL_CLAW_FROM),
     jaw: newPoints(JAW_STEPS),
     jawClaw: newPoints(JAW_STEPS - JAW_CLAW_FROM),
-    fang: newPoints(2),
+    spike: newPoints(3),
+    tooth: newPoints(2),
+    tongue: newPoints(TONGUE_STEPS),
+    fork: newPoints(2),
     feeler: newPoints(FEELER_STEPS),
     at: { x: 0, y: 0 },
     to: { x: 0, y: 0 }
@@ -298,7 +373,8 @@ function drawBody(inst, to, from) {
   for (let i = from; i >= to; i--) addTube(batch, segments[i], segments[i - 1], FOOT_DOWN, FOOT_W, 0, colors.flankShade)
   for (let i = from; i >= to; i--) {
     const seg = segments[i]
-    i % 2 && PolyBatch.addDisc(batch, seg.x, seg.y + seg.radius * HOLE_DOWN, HOLE_R, colors.flankShade)
+    i % 2 && PolyBatch.addDisc(batch, seg.x, seg.y + seg.radius * HOLE_DOWN, HOLE_R * sizeAt(i), colors.flankShade)
+    i >= THORN_FROM && drawThorn(inst, i)
     drawPlate(inst, i)
   }
 }
@@ -340,6 +416,33 @@ function drawPlate(inst, i) {
   PolyBatch.addShape(batch, PLATE_LIGHT, PLATE_LIGHT_FAN, seg.x, seg.y, sx, sy, cos, sin, colors.backLight)
 }
 //
+// The thorn on a segment's back (see THORN_AT), leaning back against the way
+// the segment goes; its root is under the plate, drawn after it.
+//
+function drawThorn(inst, i) {
+  const { batch, colors, links, spike } = inst.look
+  const seg = inst.segments[i]
+  const front = inst.segments[i - 1]
+  const way = links[i]
+  const long = Math.max(Math.hypot(front.x - seg.x, front.y - seg.y), 1)
+  const fx = (front.x - seg.x) / long
+  const fy = (front.y - seg.y) / long
+  const ux = fy * way
+  const uy = -fx * way
+  const r = seg.radius
+  const high = r * THORN_H * (1 + THORN_VARY * Math.sin(i * THORN_VARY_STEP)) * (1 + THORN_GROW * inst.anger)
+  const sweep = high * THORN_SWEEP * (1 - (1 - THORN_RAGE) * inst.anger)
+  const x = seg.x - fx * r * THORN_AT + ux * r * THORN_ROOT
+  const y = seg.y - fy * r * THORN_AT + uy * r * THORN_ROOT
+  setPoint(spike[0], x, y)
+  setPoint(spike[1], x - fx * sweep * (HALF - THORN_BOW) + ux * high * HALF, y - fy * sweep * (HALF - THORN_BOW) + uy * high * HALF)
+  setPoint(spike[2], x - fx * sweep + ux * high, y - fy * sweep + uy * high)
+  PolyBatch.addTaperedRibbon(batch, spike, r * THORN_W + RIM * 2, THORN_TIP_W + RIM, colors.contour, false)
+  PolyBatch.addTaperedRibbon(batch, spike, r * THORN_W, THORN_TIP_W, colors.thorn, false)
+  setPoint(spike[0], (spike[0].x + spike[1].x) * HALF, (spike[0].y + spike[1].y) * HALF)
+  PolyBatch.addTaperedRibbon(batch, spike, r * THORN_W * HALF, THORN_TIP_W, colors.thornTip, false)
+}
+//
 // A leg from its hip to its claw (see LEG_W); under the water line it is
 // hidden by the lake.
 //
@@ -358,12 +461,13 @@ function drawLeg(inst, limb, near) {
   setPoint(leg[1], knee.kneeX, Math.min(knee.kneeY, clipY))
   setPoint(leg[2], knee.kneeX + dx * ANKLE_AT + bow * Math.abs(dy) / long, Math.min(knee.kneeY + dy * ANKLE_AT, clipY))
   setPoint(leg[3], foot.x, Math.min(foot.y, clipY))
-  PolyBatch.addTaperedRibbon(batch, leg, LEG_W + RIM * 2, LEG_TIP_W + RIM, colors.contour, false)
-  PolyBatch.addDisc(batch, leg[1].x, leg[1].y, LEG_W * HALF + RIM * HALF, colors.contour)
-  PolyBatch.addTaperedRibbon(batch, leg, LEG_W, LEG_TIP_W, near ? colors.leg : colors.legShade, false)
+  const wide = LEG_W * limb.size
+  PolyBatch.addTaperedRibbon(batch, leg, wide + RIM * 2, LEG_TIP_W + RIM, colors.contour, false)
+  PolyBatch.addDisc(batch, leg[1].x, leg[1].y, wide * HALF + RIM * HALF, colors.contour)
+  PolyBatch.addTaperedRibbon(batch, leg, wide, LEG_TIP_W, near ? colors.leg : colors.legShade, false)
   setPoint(claw[0], leg[2].x + (leg[3].x - leg[2].x) * LEG_CLAW_AT, leg[2].y + (leg[3].y - leg[2].y) * LEG_CLAW_AT)
   setPoint(claw[1], leg[3].x, leg[3].y)
-  PolyBatch.addTaperedRibbon(batch, claw, LEG_CLAW_W, LEG_TIP_W, colors.claw, false)
+  PolyBatch.addTaperedRibbon(batch, claw, LEG_CLAW_W * limb.size, LEG_TIP_W, colors.claw, false)
 }
 //
 // The knee, bent to the leg's own side unless that puts it into the ground;
@@ -398,8 +502,9 @@ function reachableFoot(inst, limb, most) {
   return { x: limb.hipX + dx * most / dist, y: limb.hipY + dy * most / dist }
 }
 //
-// The tail's two legs (see TAIL_STEPS), behind all the rest of it: each
-// spreads out and hooks in towards the other one.
+// The tail's two claws (see TAIL_STEPS), grown out of the last segment's
+// rear end, behind all the rest of it: each spreads out and hooks in towards
+// the other one.
 //
 function drawTail(inst) {
   const { batch, colors, tail, tailClaw } = inst.look
@@ -425,23 +530,28 @@ function drawTail(inst) {
   }
 }
 //
-// The head, turned with its pitch: the far antenna and claw behind it, the
-// shield, the mouth, the near claw, the eye, the near antenna.
+// The head, turned with its pitch: the far jaw and antenna behind it, the
+// mouth with its teeth, the head itself, the near jaw, the eye under its
+// brow, the near antenna.
 //
 function drawHead(inst) {
   const { batch, colors } = inst.look
   const head = inst.segments[0]
   const cos = Math.cos(inst.headPitch)
   const sin = Math.sin(inst.headPitch) * inst.dir
-  const open = inst.mouth
+  const isOpen = inst.mouth > OPEN_LEAST
   drawFeeler(inst, FEELERS[0], colors.legShade)
-  drawJaw(inst, JAW_FAR, JAW_FAR_LONG, colors.head)
-  open > OPEN_LEAST && drawMouth(inst)
+  drawJaw(inst, JAW_FAR, JAW_FAR_LONG, colors.backShade, inst.gnash * GNASH_FAR)
+  inst.tongue > TONGUE_LEAST && drawTongue(inst)
+  isOpen && drawMouth(inst)
+  isOpen && drawTeeth(inst)
   PolyBatch.addShape(batch, HEAD_RIM, HEAD_FAN, head.x, head.y, inst.dir, 1, cos, sin, colors.contour)
-  PolyBatch.addShape(batch, HEAD, HEAD_FAN, head.x, head.y, inst.dir, 1, cos, sin, colors.head)
-  PolyBatch.addShape(batch, HEAD_LIGHT, HEAD_LIGHT_FAN, head.x, head.y, inst.dir, 1, cos, sin, colors.headLight)
-  drawJaw(inst, null, 1, colors.headLight)
+  PolyBatch.addShape(batch, HEAD, HEAD_FAN, head.x, head.y, inst.dir, 1, cos, sin, colors.back)
+  PolyBatch.addShape(batch, HEAD_SHADE, HEAD_SHADE_STRIP, head.x, head.y, inst.dir, 1, cos, sin, colors.backShade)
+  PolyBatch.addShape(batch, HEAD_LIGHT, HEAD_LIGHT_FAN, head.x, head.y, inst.dir, 1, cos, sin, colors.backLight)
+  drawJaw(inst, null, 1, colors.back, inst.gnash * GNASH_NEAR)
   inst.eyes[0] && drawEye(inst, inst.eyes[0], cos, sin)
+  drawBrow(inst, cos, sin)
   drawFeeler(inst, FEELERS[1], colors.leg)
 }
 //
@@ -456,16 +566,16 @@ function headPoint(inst, forward, down, out) {
   out.y = head.y + forward * s + down * c
 }
 //
-// A poison claw, hinged under the head: along the chin when shut, swung down
-// as the mouth opens.
+// A lower jaw, hinged under the head: along the chin when shut, swung down as
+// the mouth opens, and by `drop` rad more.
 //
-function drawJaw(inst, off, long, color) {
+function drawJaw(inst, off, long, color, drop) {
   const { batch, colors, jaw, jawClaw } = inst.look
   const x = HINGE.x + (off?.x ?? 0)
   const y = HINGE.y + (off?.y ?? 0)
   const { angle, reach } = jawReach(inst)
-  const cos = Math.cos(angle)
-  const sin = Math.sin(angle)
+  const cos = Math.cos(angle + drop)
+  const sin = Math.sin(angle + drop)
   for (let m = 0; m < JAW_STEPS; m++) {
     const u = m / (JAW_STEPS - 1)
     const along = reach * long * u
@@ -480,8 +590,8 @@ function drawJaw(inst, off, long, color) {
   PolyBatch.addTaperedRibbon(batch, jawClaw, JAW_W * (1 - JAW_CLAW_FROM / (JAW_STEPS - 1)), JAW_TIP_W, colors.claw, false)
 }
 //
-// Where the claws point now (rad under the head's axis) and how long they
-// are: from the hinge to the snout's tip.
+// Where the jaws point now (rad under the head's axis) and how long they are:
+// from the hinge to the snout's tip.
 //
 function jawReach(inst) {
   const x = inst.segments[0].radius + SNOUT_REACH - HINGE.x
@@ -489,22 +599,80 @@ function jawReach(inst) {
   return { angle: Math.atan2(y, x) + JAW_REST + inst.mouth * JAW_OPEN, reach: Math.hypot(x, y) }
 }
 //
-// The red mouth between the snout and the claws, and the two fangs over it.
+// The forked tongue (see TONGUE_ROOT), as far out as inst.tongue says.
+//
+function drawTongue(inst) {
+  const { batch, colors, tongue, fork } = inst.look
+  const wave = Math.sin(inst.k.time() * TONGUE_RATE) * TONGUE_WAVE
+  const step = TONGUE_LEN * inst.tongue / (TONGUE_STEPS - 1)
+  let x = TONGUE_ROOT.x
+  let y = TONGUE_ROOT.y
+  let angle = TONGUE_DROOP
+  for (let m = 0; m < TONGUE_STEPS; m++) {
+    headPoint(inst, x, y, tongue[m])
+    angle = TONGUE_DROOP + wave * (1 + TONGUE_CURL * m) / (1 + TONGUE_CURL * TONGUE_STEPS)
+    x += Math.cos(angle) * step
+    y += Math.sin(angle) * step
+  }
+  const last = tongue[TONGUE_STEPS - 1]
+  setPoint(fork[0], last.x, last.y)
+  PolyBatch.addTaperedRibbon(batch, tongue, TONGUE_W + RIM, TONGUE_TIP_W + RIM, colors.contour, false)
+  for (let side = -1; side <= 1; side += 2) {
+    const way = angle + side * TONGUE_SPREAD
+    headPoint(inst, x + Math.cos(way) * TONGUE_FORK * inst.tongue, y + Math.sin(way) * TONGUE_FORK * inst.tongue, fork[1])
+    PolyBatch.addTaperedRibbon(batch, fork, TONGUE_TIP_W + RIM, TOOTH_TIP_W + RIM, colors.contour, false)
+    PolyBatch.addTaperedRibbon(batch, fork, TONGUE_TIP_W + RIM * HALF, TOOTH_TIP_W, colors.tongue, false)
+  }
+  PolyBatch.addTaperedRibbon(batch, tongue, TONGUE_W, TONGUE_TIP_W, colors.tongue, false)
+}
+//
+// The red mouth between the snout and the lower jaw.
 //
 function drawMouth(inst) {
-  const { batch, colors, at, to, fang } = inst.look
+  const { batch, colors, at, to, spike } = inst.look
   const tip = inst.segments[0].radius + SNOUT_REACH
   const { angle, reach } = jawReach(inst)
   headPoint(inst, HINGE.x + (tip - HINGE.x) * MOUTH_FILL, HINGE.y + (SNOUT_DROP - HINGE.y) * MOUTH_FILL, at)
   headPoint(inst, HINGE.x + Math.cos(angle) * reach * MOUTH_FILL, HINGE.y + Math.sin(angle) * reach * MOUTH_FILL, to)
-  headPoint(inst, HINGE.x, HINGE.y, fang[0])
-  PolyBatch.addTriangle(batch, fang[0].x, fang[0].y, at.x, at.y, to.x, to.y, colors.mouth)
-  FANGS.forEach(({ len, w, back }) => {
-    headPoint(inst, tip - back, SNOUT_DROP + 1, fang[0])
-    headPoint(inst, tip - back - len * FANG_SLANT, SNOUT_DROP + 1 + len, fang[1])
-    PolyBatch.addTaperedRibbon(batch, fang, w + RIM * 2, FANG_TIP_W + RIM * 2, colors.contour, false)
-    PolyBatch.addTaperedRibbon(batch, fang, w, FANG_TIP_W, colors.eye, false)
+  headPoint(inst, HINGE.x, HINGE.y, spike[0])
+  PolyBatch.addTriangle(batch, spike[0].x, spike[0].y, at.x, at.y, to.x, to.y, colors.mouth)
+}
+//
+// Its teeth (see UPPER_TEETH): the upper ones point down from the snout, the
+// lower ones up from the jaw.
+//
+function drawTeeth(inst) {
+  const bared = Math.min(1, inst.mouth / TEETH_BARED)
+  const { angle } = jawReach(inst)
+  const cos = Math.cos(angle)
+  const sin = Math.sin(angle)
+  UPPER_TEETH.forEach(({ at, len, w }) => drawTooth(inst, at, UPPER_GUM_Y, -TOOTH_LEAN * len * bared, len * bared, w))
+  LOWER_TEETH.forEach(({ at, len, w }) => {
+    const x = HINGE.x + cos * at + sin * LOWER_GUM
+    const y = HINGE.y + sin * at - cos * LOWER_GUM
+    drawTooth(inst, x, y, (sin - cos * TOOTH_LEAN) * len * bared, (-cos - sin * TOOTH_LEAN) * len * bared, w)
   })
+}
+//
+// One tooth from its gum (head's frame) on by dx, dy.
+//
+function drawTooth(inst, x, y, dx, dy, w) {
+  const { batch, colors, at, to, tooth } = inst.look
+  headPoint(inst, x, y, at)
+  headPoint(inst, x + dx, y + dy, to)
+  setPoint(tooth[0], at.x, at.y)
+  setPoint(tooth[1], to.x, to.y)
+  PolyBatch.addTaperedRibbon(batch, tooth, w + RIM, TOOTH_TIP_W + RIM, colors.contour, false)
+  PolyBatch.addTaperedRibbon(batch, tooth, w, TOOTH_TIP_W, colors.tooth, false)
+}
+//
+// The ridge over the eye (see BROW).
+//
+function drawBrow(inst, cos, sin) {
+  const { batch, colors, at } = inst.look
+  headPoint(inst, 0, BROW_RAGE * inst.anger, at)
+  PolyBatch.addShape(batch, BROW_RIM, BROW_STRIP, at.x, at.y, inst.dir, 1, cos, sin, colors.contour)
+  PolyBatch.addShape(batch, BROW, BROW_STRIP, at.x, at.y, inst.dir, 1, cos, sin, colors.backShade)
 }
 function drawEye(inst, eye, cos, sin) {
   const { batch, colors, at } = inst.look
@@ -524,8 +692,7 @@ function drawFeeler(inst, feeler, color) {
   const t = inst.k.time()
   const bit = FEELER_LEN / (FEELER_STEPS - 1)
   const rage = inst.anger
-  let x = FEELER_AT.x
-  let y = FEELER_AT.y
+  let { x, y } = feeler.at
   for (let m = 0; m < FEELER_STEPS; m++) {
     const u = m / (FEELER_STEPS - 1)
     headPoint(inst, x, y, pts[m])
@@ -563,11 +730,22 @@ function fanOf(n) {
   return Array.from({ length: n - 2 }, (_, i) => [0, i + 1, i + 2]).flat()
 }
 //
-// A point of the head's outline RIM px further out from its middle.
+// The triangles of a long shape of n points, laced across from side to side.
 //
-function grownHeadPoint([x, y]) {
-  const dx = x - HEAD_MIDDLE.x
-  const dy = y - HEAD_MIDDLE.y
-  const grow = 1 + RIM / Math.hypot(dx, dy)
-  return [HEAD_MIDDLE.x + dx * grow, HEAD_MIDDLE.y + dy * grow]
+function stripOf(n) {
+  const out = []
+  for (let a = 0, b = n - 1; b - a > 1; a++, b--) {
+    out.push(a, a + 1, b)
+    b - a > 2 && out.push(a + 1, b - 1, b)
+  }
+  return out
+}
+//
+// A point of an outline `by` px further out from its middle.
+//
+function grownPoint([x, y], middle, by) {
+  const dx = x - middle.x
+  const dy = y - middle.y
+  const grow = 1 + by / Math.hypot(dx, dy)
+  return [middle.x + dx * grow, middle.y + dy * grow]
 }

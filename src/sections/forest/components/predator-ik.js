@@ -54,6 +54,14 @@ const FAR_HIP = { side: -0.35, down: 0.5 }
 const FOOT_RAY_UP = 26
 const FOOT_RAY_DEPTH = 44
 //
+// Its body goes over the same uneven ground: under a segment the rays'
+// surface is taken at BODY_SPREAD px round it and evened out, so it lies
+// over a stone in a bow and does not jolt over every crumb. A column's ray
+// is kept for GROUND_KEEP s (a stone may show or go).
+//
+const BODY_SPREAD = [-14, -7, 0, 7, 14]
+const GROUND_KEEP = 1
+//
 // A leg never starts a step while the other one of its pair or a neighbour
 // on its own side is mid-step (unless it is already dragging a foot further
 // than DRAG_PX behind), so the legs go one after another.
@@ -83,7 +91,7 @@ export function solveLeg(hipX, hipY, footX, footY, len1, len2, bendSign) {
  * @param {boolean} hurry - Charge / orient retarget
  */
 export function tickLegs(inst, dt, hurry) {
-  inst.footGroundCache?.clear()
+  forgetGround(inst, dt)
   const dir = inst.dir
   const speed = Math.abs(inst.vx)
   inst.legs.forEach((leg, index) => {
@@ -184,20 +192,44 @@ export function footNow(inst, leg) {
  * @returns {number} Surface Y
  */
 export function footGround(inst, x) {
-  if (!inst.surfaceRay || inst.swimming) return inst.groundAt(x)
-  //
-  // The ray samples whole pixel columns, so one cast per column a frame is
-  // enough: the 32 legs ask for the same few columns many times over
-  // (stepping, swinging, drawing, the knee check).
-  //
+  return !inst.surfaceRay || inst.swimming ? inst.groundAt(x) : rayGround(inst, x)
+}
+/**
+ * The ground its body goes over at x: the rays' surface evened out over the
+ * segment's width (see BODY_SPREAD), lifted by what it carries.
+ * @param {Object} inst - Predator inst
+ * @param {number} x - World X
+ * @returns {number} Surface Y
+ */
+export function bodyGround(inst, x) {
+  const lift = inst.carryLift?.() ?? 0
+  if (!inst.surfaceRay) return inst.landAt(x) - lift
+  let sum = 0
+  for (let i = 0; i < BODY_SPREAD.length; i++) sum += rayGround(inst, x + BODY_SPREAD[i])
+  return sum / BODY_SPREAD.length - lift
+}
+
+//
+// The rays' surface at x. A ray samples whole pixel columns and the ground
+// hardly ever changes, so a column's is kept (GROUND_KEEP): the legs and the
+// body ask for the same few columns many times over (stepping, swinging,
+// drawing, the knee check).
+//
+function rayGround(inst, x) {
   const col = Math.round(x)
   const cache = inst.footGroundCache ??= new Map()
   const hit = cache.get(col)
   if (hit !== undefined) return hit
-  const base = inst.groundAt(col)
+  const base = inst.landAt(col)
   const y = inst.surfaceRay(col, base - FOOT_RAY_UP, FOOT_RAY_DEPTH + FOOT_RAY_UP) ?? base
   cache.set(col, y)
   return y
+}
+function forgetGround(inst, dt) {
+  inst.groundAge = (inst.groundAge ?? 0) + dt
+  if (inst.groundAge < GROUND_KEEP) return
+  inst.groundAge = 0
+  inst.footGroundCache?.clear()
 }
 
 // True while a neighbour (same side, next segment) or the opposite leg is mid-step

@@ -9,8 +9,8 @@ import { FOREST_CFG } from '../cfg.js'
 import { FOREST_PAL } from '../utils/forest-palette.js'
 
 //
-// The water flower by the left big tree: a leafy bell hanging from an
-// arched stem grows a drop of water out of its mouth. The drop starts tiny,
+// The water flower by the left big tree, its root reaching into the lake: a
+// leafy bell hanging from an arched stem grows a drop of water out of its mouth. The drop starts tiny,
 // swells and draws out longer as it fills, until it is full size. A hero
 // landing by the stem shakes the whole plant round its foot, like the bomb
 // trees to the right; a full-size drop tears off once the shake has died
@@ -29,6 +29,13 @@ const STATES = {
 const PARAMS = FOREST_CFG.waterFlower
 const COLORS = FOREST_PAL.waterFlower
 const PHYSICS_STEP = 1 / 240
+//
+// Brushed by a runner this much farther than his own reach, as hard as can be
+// at this speed (px/s).
+//
+const BRUSH_REACH_MORE = 14
+const BRUSH_FULL_SPEED = 320
+const BRUSH_MAX_DT = 0.033
 const MAX_FRAME_DT = 0.1
 const SWAY_SEED = 13.7
 const BREATH_SEED = 29.3
@@ -72,6 +79,11 @@ const SPLASH_HEAR = CFG.audio.hear.splash
 // width, the soaked rim goes a little past the water).
 //
 const CLEAR_PAD = 14
+//
+// Drawn while its stem's foot is this near the view (its root reaches about
+// that far to the left).
+//
+const VIEW_PAD = 240
 const PUDDLE_REACH = 1.4
 const RAD_TO_DEG = 180 / Math.PI
 //
@@ -96,6 +108,7 @@ const pictureByK = new WeakMap()
  * @param {number} cfg.x - World X of the stem's foot
  * @param {number} cfg.y - World Y of the ground line
  * @param {number} cfg.z - Draw layer of the plant and its drop
+ * @param {number} [cfg.rootZ=cfg.z] - Draw layer of its root (over the soil, under the lake's water)
  * @param {number} [cfg.waterZ=cfg.z] - Draw layer of the spilt water (puddle, drops, burst ring)
  * @param {number} [cfg.startDelay] - Seconds before the first drop (the level's start pause)
  * @param {Object} [cfg.sfx] - Sound inst
@@ -104,7 +117,7 @@ const pictureByK = new WeakMap()
  * @returns {Object|null} Flower inst (null if the picture is not baked)
  */
 export function create(cfg) {
-  const { k, x, y, z, waterZ = z, sfx = null, rootArea = null, onSoilWatered = null, startDelay = PARAMS.startDelay } = cfg
+  const { k, x, y, z, waterZ = z, rootZ = z, sfx = null, rootArea = null, onSoilWatered = null, startDelay = PARAMS.startDelay } = cfg
   const picture = pictureByK.get(k)
   if (!picture) return null
   const inst = {
@@ -118,9 +131,11 @@ export function create(cfg) {
     footPos: k.vec2(x, y),
     footAnchor: k.vec2(picture.anchor.x, picture.anchor.y),
     spotPos: k.vec2(x, y + picture.spot.dy),
+    rootPos: k.vec2(x + picture.root.dx, y + picture.root.dy),
     heartX: x + picture.heart.x,
     heartY: y + picture.heart.y,
     jolt: TreeJolt.create(),
+    brush: OrganicMotion.create(),
     shakeAngle: 0,
     sighWait: SIGH_GAP_MIN + Math.random() * SIGH_GAP_RANGE,
     sighT: null,
@@ -151,6 +166,11 @@ export function create(cfg) {
     k.z(waterZ),
     { draw() { onDrawSpiltWater(inst) } }
   ])
+  inst.rootObj = k.add([
+    k.pos(0, 0),
+    k.z(rootZ),
+    { draw() { onDrawRoot(inst) } }
+  ])
   return inst
 }
 
@@ -164,6 +184,7 @@ export function setHidden(inst, hidden) {
   if (!inst) return
   inst.obj.hidden = hidden
   inst.waterObj.hidden = hidden
+  inst.rootObj.hidden = hidden
 }
 
 /**
@@ -253,6 +274,20 @@ export function ripeSpot(inst) {
 }
 
 /**
+ * Something ran past the stem: the plant leans along its way and swings back.
+ * @param {Object|null} inst - Flower inst
+ * @param {{x: number, reach: number, vx: number}} mover - What runs (the grass's mover, forest-grass.js)
+ * @param {number} dt - Frame delta (s)
+ */
+export function onBrushed(inst, mover, dt) {
+  if (!inst || mover.reach <= 0) return
+  const near = 1 - Math.abs(mover.x - inst.x) / (mover.reach + BRUSH_REACH_MORE)
+  if (near <= 0) return
+  const share = Math.max(-1, Math.min(1, mover.vx / BRUSH_FULL_SPEED))
+  inst.brush.velocity += share * near * PARAMS.brushPush * dt
+}
+
+/**
  * Something bit the full-size drop: the plant jolts and the drop tears
  * off at once.
  * @param {Object|null} inst - Flower inst
@@ -311,7 +346,7 @@ function isFlowerInView(inst) {
   const camX = k.getCamPos().x
   const scale = k.getCamScale()
   const zoom = (typeof scale === 'object' ? scale.x : scale) || 1
-  const half = k.width() / (2 * zoom) + 80
+  const half = k.width() / (2 * zoom) + VIEW_PAD
   return inst.x >= camX - half && inst.x <= camX + half
 }
 function onDraw(inst) {
@@ -337,6 +372,9 @@ function onDrawSpiltWater(inst) {
   GroundWater.drawSoil(inst.ground)
   GroundWater.drawSplash(inst.ground)
 }
+function onDrawRoot(inst) {
+  isFlowerInView(inst) && inst.k.drawSprite({ sprite: inst.picture.root.sprite, pos: inst.rootPos, anchor: 'topleft' })
+}
 //
 // The sway swings the hanging drop round the flower's heart on a slow
 // drift; the wobble is the drop's squash, breathing a little at rest.
@@ -355,7 +393,8 @@ function stepSprings(inst, h) {
 //
 function updateShake(inst, dt) {
   TreeJolt.onUpdate(inst.jolt, dt)
-  const a = TreeJolt.angle(inst.jolt, PARAMS.shakeMaxAngle) + sighAngle(inst, dt)
+  OrganicMotion.step(inst.brush, 0, PARAMS.brushStiffness, PARAMS.brushDamping, Math.min(dt, BRUSH_MAX_DT))
+  const a = TreeJolt.angle(inst.jolt, PARAMS.shakeMaxAngle) + sighAngle(inst, dt) + inst.brush.value
   const { x, y } = inst.picture.heart
   inst.shakeAngle = a
   inst.heartX = inst.x + x * Math.cos(a) - y * Math.sin(a)

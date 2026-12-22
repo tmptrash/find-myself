@@ -1,4 +1,4 @@
-import * as Row from './cave-panel-row.js'
+import * as Row from '../../../utils/panel-row.js'
 //
 // The soil's part of the layers panel (cave-layers.js): how strong each part
 // of its look is, 1 as designed, a box to leave it out. The soil is baked

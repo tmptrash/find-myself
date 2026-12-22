@@ -34,6 +34,9 @@ import * as Layout from './cave-layout.js'
 // no lake over them: their twigs end in the soil, thin (SEEP_WIDTHS),
 // about the seep's height over the ceiling's underside — SEEP_RAGGED of it
 // lower or not, one beside another (SEEP_RAGGED_LEN) —, SEEP_SPREAD px apart.
+// One with no height comes from beyond the screen: a stream (STREAM_WIDTHS,
+// STREAM_SPREAD px apart) whose twigs all run on STREAM_PAST px over the
+// world's top.
 //
 const SEED = 7790
 const MOUTH_UNDER = 12
@@ -71,6 +74,9 @@ const SEEP_WIDTHS = [1.9, 2.1, 1.5, 0.45]
 const SEEP_SPREAD = 30
 const SEEP_RAGGED = 0.4
 const SEEP_RAGGED_LEN = 6
+const STREAM_WIDTHS = [1.9, 2.6, 2.9, 2.5]
+const STREAM_SPREAD = 58
+const STREAM_PAST = 30
 let laid = null
 let seepsLaid = null
 
@@ -153,7 +159,10 @@ function laySeep({ x, h }, i) {
   const top = Layout.ceilingBottomAt(x) - h
   const out = { pieces: [], joints: [] }
   const bedAt = at => top + noise1(at / SEEP_RAGGED_LEN, SEEP_SEED + i) * SEEP_RAGGED * h
-  layRoot(createSeededRandom(SEEP_SEED + i), out, x, { bedAt, over: 0, widths: SEEP_WIDTHS, spread: SEEP_SPREAD })
+  const plan = h
+    ? { bedAt, over: 0, widths: SEEP_WIDTHS, spread: SEEP_SPREAD }
+    : { bedAt: () => -STREAM_PAST, over: 0, widths: STREAM_WIDTHS, spread: STREAM_SPREAD }
+  layRoot(createSeededRandom(SEEP_SEED + i), out, x, plan)
   return wandered(out)
 }
 function wandered(set) {
@@ -163,9 +172,9 @@ function wandered(set) {
 }
 //
 // One outlet's root (its `plan`: where the bed over it lies, how far past it
-// the twigs reach, its widths, how far apart its forks stand): its trunk up from its mouth — straight, then in
-// stretches, a side twig now and then — to the first fork, then
-// its branches and twigs.
+// the twigs reach, its widths, how far apart its forks stand): its trunk up
+// from its mouth — straight, then in stretches, a side twig now and then —
+// to the first fork, then its branches and twigs.
 //
 function layRoot(rng, out, x, plan) {
   const { widths } = plan

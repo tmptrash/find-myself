@@ -249,7 +249,7 @@ export const CFG = {
     },
     fonts: {
       regularFull: "'JetBrains Mono'",
-      thinFull: "'JetBrains Mono Thin'"
+      boldFull: "'JetBrains Mono Bold'"
     },
     colors: {
       outline: "#000000",
@@ -460,10 +460,12 @@ export const CFG = {
         predatorContour: PALETTE.gray0,
         predatorLeg: PALETTE.gold1,
         predatorLegShade: PALETTE.gold0,     // The far side's legs
-        predatorHead: PALETTE.rose1,
-        predatorHeadLight: PALETTE.brown2,
+        predatorThorn: PALETTE.teal0,        // The thorns on its back
+        predatorThornTip: PALETTE.teal3,
+        predatorTooth: PALETTE.gold5,        // Bared as it hisses
+        predatorTongue: PALETTE.pink3,       // Its forked tongue
         predatorClaw: PALETTE.rose0,         // The tips of its legs, tail and poison claws
-        predatorEye: PALETTE.sand5,
+        predatorEye: PALETTE.gold4,
         predatorPupil: PALETTE.red0,
         predatorMouth: PALETTE.red0,         // Inside the open mouth
         mossStrand: [PALETTE.teal0, PALETTE.green0, PALETTE.green2, PALETTE.green4, PALETTE.gold5], // Hanging moss strand: shadow, stem, leaf, lit leaf, water drop
@@ -484,9 +486,9 @@ export const CFG = {
           murkTop: PALETTE.cyan1,
           murkDeep: PALETTE.teal0,
           bank: PALETTE.brown1,        // Earth fill under the shallow shore ends (topsoil tone)
-          bed: PALETTE.sand5,          // Sand settled on the ledges and the floor
-          sandLight: PALETTE.gray7,    // Light sand grains and the crests of its ripples
-          sandDark: PALETTE.sand3,     // Darker sand grains
+          bed: '#e6bf84',              // Sand settled on the ledges and the floor: warmer than it is to look, the water over it cools it
+          sandLight: '#fff0c8',        // Its pale grains and the lit sides of its ripples
+          sandDark: '#8f6638',         // Its dark grains, silt and the shade behind the ripples
           bedEdge: PALETTE.rose0,      // Dark cut where the bed meets the earth band
           bedShadow: PALETTE.teal0,    // Cool shade: the bed's far rim, the back wall's foot, cast shadows
           bedLight: PALETTE.sand4,     // Light caught by the bed's near edge
@@ -524,11 +526,7 @@ export const CFG = {
           droplet: PALETTE.blue5,      // Spray and splash drops
           puddle: PALETTE.blue3,       // Shallow puddle on the ground
           puddleGlint: PALETTE.blue5,  // Its top glint
-          wetSoil: PALETTE.rose0,      // Darkened wet earth
-          mossRim: PALETTE.green1,     // Dark edge of the moss spot at the stem's foot
-          mossShade: PALETTE.gold2,    // Its shaded clumps
-          moss: PALETTE.green5,        // Its body, like the stem's moss
-          mossLight: PALETTE.gold4     // Its lit top clumps
+          wetSoil: PALETTE.rose0       // Darkened wet earth
         },
         //
         // Apple bug by the left big tree: its snake-like tongue (a darker
@@ -537,8 +535,9 @@ export const CFG = {
         // its burrow.
         //
         appleBug: {
-          tongue: PALETTE.pink1,
-          tongueFork: PALETTE.pink0,
+          tongue: PALETTE.pink2,
+          tongueDark: PALETTE.pink0,   // Its under side, the folds of a slack one, the hollow of its tip
+          tongueLight: PALETTE.pink4,  // The wet shine along it
           farTint: PALETTE.gray4,      // Its far legs, well darker than the near ones
           deep: PALETTE.gray0
         },
@@ -637,18 +636,32 @@ export const CFG = {
         // Tunnel the flower's roots tear through the island when they drag
         // the hero under: an open soil cut, warm light at the lip, darkness below.
         //
+        //
+        // Broken rock and packed earth round the holes in the soil
+        // (utils/rock-rim.js): the root tunnel's walls, as round the cave under
+        // it (CAVE_CFG.peek), and the apple bug's burrow (warmer and lighter:
+        // its bake's grade darkens and cools them).
+        //
+        rockRim: {
+          gap: '#241a17',              // Gaps between the stones
+          earth: '#4b3630',            // Packed earth they lie in
+          tones: ['#33272a', '#43332f', '#55423a', '#685247', '#7d6556', '#968071'] // Stones, shade to light
+        },
+        burrowRim: {
+          gap: '#4b2e26',              // Gaps between the stones
+          earth: '#70493c',            // Packed earth they lie in
+          tones: ['#604039', '#745046', '#8a6152', '#9f7462', '#b38873', '#c9a189'] // Stones, shade to light
+        },
         forestRootTunnel: {
           contour: PALETTE.gray0,      // Clod, stone and root contours
-          wall: PALETTE.brown1,        // Torn soil wall, a step lighter than the earth around it
-          wallStrata: [PALETTE.rose0, PALETTE.brown0, PALETTE.sand0, PALETTE.rose1], // Uneven earth layers in the cut
+          wall: PALETTE.brown1,        // Crumbs and clods of the torn soil
           wallLight: PALETTE.rose2,    // Forest light caught on the torn upper lip
           wallRim: PALETTE.orange2,    // Hot rim right under the opening
           cavity: PALETTE.rose0,       // Tunnel interior
           cavityGlow: PALETTE.rose1,   // Daylight spilling into the crack
           cavityDeep: PALETTE.gray0,   // Interior darkens with depth
           gouge: PALETTE.brown0,       // Fresh scrapes the roots left on the back wall
-          stone: PALETTE.gray2,        // Stones embedded in the cut
-          stoneWarm: PALETTE.sand1,    // Warm stones
+          stone: PALETTE.gray2,        // Pebbles of the lip
           stoneLight: PALETTE.sand2,   // Lit stone faces
           stoneDark: PALETTE.gray1,    // Deep stones
           root: PALETTE.brown3,        // Thin roots in the soil cut
@@ -680,10 +693,13 @@ export const CFG = {
           stoneDark: PALETTE.sand0,    // Boulder shadow face and gaps between stones
           rimSoil: PALETTE.brown0,     // Dark soil lip under the ground line
           rimEarth: PALETTE.brown1,    // Crumbly earth bumps on the lip
-          rimMoss: PALETTE.green1,     // Moss patches along the ground line
-          rimMossLight: PALETTE.green3, // Lit moss along the ground line
-          rimDry: PALETTE.gold2,       // Dry litter patches along the ground line
-          rimDryLight: PALETTE.gold4   // Sunlit litter specks
+          //
+          // Cushions of moss along the ground line and at the water flower's
+          // foot (utils/moss-cushion.js), each dark to lit: the tones of the
+          // moss on the pictured stones.
+          //
+          rimMoss: ['#33441f', '#4b6127', '#67802f', '#87993a', '#adb653'], // Green moss
+          rimDry: ['#594820', '#7f6b2a', '#a18b36', '#c2aa4a', '#dcc872']   // Yellow moss
         },
         //
         // Grass tufts on the ground: three body tones, a lit edge and (rarely) a

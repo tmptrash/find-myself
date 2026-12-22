@@ -1,19 +1,21 @@
 import { forgetPicture, lazyPicture, pictureOf, wipePictureFringe, cutPicture } from './forest-picture.js'
-import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
+import { FOREST_LAYER_GRADE, applyForestFilmGrainToCanvas, applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
 import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
-import { hash01 } from './forest-organic-motion.js'
+import * as MossCushion from '../../../utils/moss-cushion.js'
+import { createSeededRandom } from '../../../utils/seeded-random.js'
+import * as RootNet from '../../../utils/root-net.js'
 import { FOREST_PAL } from './forest-palette.js'
 
 //
 // Picture of the water flower: a smooth stem rising out of two leaves on
-// the ground and arching over to the left, where its leafy bell hangs open
-// downwards, so a bubble drawn behind the picture seems to grow out of the
+// the ground and arching over to the right, where its leafy bell hangs open
+// downwards (the picture's own arches to the left: it is mirrored), so a bubble drawn behind the picture seems to grow out of the
 // bell's mouth. Cut from assets/forest/water_flower.png and baked at world
 // size once per live k. The picture loads once first asked for
 // (lazyPicture).
 //
 const URL = 'forest/compact/water_flower.webp'
-const SPRITE = 'forest0-water-flower-v4'
+const SPRITE = 'forest0-water-flower-v5'
 const GRAIN_SEED = 6301
 //
 // On the picture (px): the plant's box, the ground line (the stem's cut
@@ -29,27 +31,34 @@ const STEM_FOOT_X = 765
 const FLOWER_HEART = { x: 465, y: 505 }
 const GROUND_SINK = 1
 //
-// A flat spot of yellow moss lies on the ground in front of the stem's
-// foot, between its two leaves: a ring of beads
-// (world px, centred SPOT_DROP below the ground line) in a dark rim,
-// shaded, body and lit tones, the lit ones on its upper half only.
+// A cushion of yellow moss, the ground line's own (forest-floor.js), lies in
+// front of the stem's foot, between its two leaves: SPOT.w px wide, SPOT.rise
+// px high, its tongues SPOT.hang px down over the soil.
 //
-const SPOT_SPRITE = 'forest0-water-flower-moss-v1'
+const SPOT_SPRITE = 'forest0-water-flower-moss-v2'
 const SPOT_GRAIN_SEED = 6303
-const SPOT = { w: 36, h: 10 }
-const SPOT_DROP = 0
+const SPOT = { w: 40, rise: 6, hang: 6, seed: 6305 }
 const SPOT_PAD = 3
-const SPOT_BEADS = 32
-const SPOT_BEAD_MIN = 1.6
-const SPOT_BEAD_MAX = 3
-const SPOT_RIM_GROW = 0.8
-const SPOT_RIM_DROP = 1
-const SPOT_LIGHT_SHARE = 0.7
-const SPOT_LIGHT_SHRINK = 0.6
-const SPOT_LIGHT_LIFT = 0.3
-const SPOT_EDGE_TAPER = 0.5
-const SPOT_SEED = 41.7
-const SPOT_COLORS = FOREST_PAL.waterFlower
+//
+// Its root: out of the stem's foot down through the soil to the left and out
+// of the lake's bank into the water, where it drinks what the flower drips —
+// ROOT.main, its knots from the foot (world px), ROOT.w px thick at the foot
+// to its tip, and a thinner branch (ROOT.side) off it staying in the soil;
+// rootlets on both (ROOT_LETS), hanging free in the water at its end. In the
+// inks of the stalk-eyes' roots.
+//
+const ROOT_SPRITE = 'forest0-water-flower-root-v1'
+const ROOT_GRAIN_SEED = 6307
+const ROOT_SEED = 6311
+const ROOT = {
+  main: { knots: [[0, -1], [-3, 17], [-22, 31], [-54, 29], [-86, 41], [-118, 42], [-146, 52], [-176, 50], [-199, 63]], w: [8, 1.6] },
+  side: { knots: [[-12, 24], [-19, 45], [-44, 60], [-62, 78], [-90, 84]], w: [4.6, 1] }
+}
+const ROOT_LETS = { ...RootNet.THICK.rootlets, every: [13, 26], long: [14, 40] }
+const ROOT_LETS_FROM = 16
+const ROOT_LETS_TOP = 7
+const ROOT_PAD = 4
+const ROOT_INKS = FOREST_PAL.forestEyeFlower
 const image = lazyPicture(URL)
 const bakedByK = new WeakMap()
 
@@ -61,7 +70,8 @@ const bakedByK = new WeakMap()
  * @returns {Promise<Object|null>} layout(height) plus the sprite name and the
  *   stem's foot as its anchor ({ x, y } in -1..1 across the sprite), to draw
  *   it rotated round the foot, and the moss spot's sprite with its centre
- *   below the foot ({ sprite, dy }) (null if the picture failed to load)
+ *   below the foot ({ sprite, dy }), and its root's with its top left from the
+ *   foot ({ sprite, dx, dy }) (null if the picture failed to load)
  */
 export async function load(k, height) {
   const cached = bakedByK.get(k)
@@ -75,8 +85,8 @@ export async function load(k, height) {
   clean.height = 0
   const place = layout(height)
   bakeSpot(k)
-  const spot = { sprite: SPOT_SPRITE, dy: SPOT_DROP }
-  const out = { ...place, sprite: SPRITE, anchor: footAnchor(place, canvas), spot }
+  const spot = { sprite: SPOT_SPRITE, dy: 0 }
+  const out = { ...place, sprite: SPRITE, anchor: footAnchor(place, canvas), spot, root: bakeRoot(k) }
   bakedByK.set(k, out)
   return out
 }
@@ -100,17 +110,17 @@ export function layout(height) {
   const scale = height / PLANT.h
   return {
     w: PLANT.w * scale,
-    dx: (PLANT.x - STEM_FOOT_X) * scale,
+    dx: (STEM_FOOT_X - PLANT.x - PLANT.w) * scale,
     dy: (PLANT.y - GROUND_Y) * scale + GROUND_SINK,
-    heart: { x: (FLOWER_HEART.x - STEM_FOOT_X) * scale, y: (FLOWER_HEART.y - GROUND_Y) * scale + GROUND_SINK }
+    heart: { x: (STEM_FOOT_X - FLOWER_HEART.x) * scale, y: (FLOWER_HEART.y - GROUND_Y) * scale + GROUND_SINK }
   }
 }
 //
-// One part of the picture at world size, graded and grained like the
+// One part of the picture at world size, mirrored, graded and grained like the
 // forest's other baked material.
 //
 function bakePart(k, src, rect, scale, sprite, seed) {
-  const canvas = cutPicture(src, rect, scale)
+  const canvas = mirrored(cutPicture(src, rect, scale))
   applyForestLayerGradeToCanvas(canvas, {
     ...FOREST_LAYER_GRADE.material,
     grainBlockSize: forestFilmGrainBlockPxForTier('gameplay')
@@ -118,51 +128,63 @@ function bakePart(k, src, rect, scale, sprite, seed) {
   k.loadSprite(sprite, canvas)
   return canvas
 }
+function mirrored(src) {
+  const canvas = document.createElement('canvas')
+  canvas.width = src.width
+  canvas.height = src.height
+  const ctx = canvas.getContext('2d')
+  ctx.translate(src.width, 0)
+  ctx.scale(-1, 1)
+  ctx.drawImage(src, 0, 0)
+  src.width = 0
+  src.height = 0
+  return canvas
+}
 //
-// The moss spot: every bead first as a dark rim a little bigger and lower,
-// then shaded or body beads over them, then smaller lit beads on the upper
-// half, all inside the spot's oval.
+// The root (see ROOT), its sprite's top left from the stem's foot.
+//
+function bakeRoot(k) {
+  const rng = createSeededRandom(ROOT_SEED)
+  const lines = [ROOT.side, ROOT.main].map(spec => growRoot(rng, spec))
+  const rootlets = RootNet.sproutAll(rng, lines, ROOT_LETS_FROM, isUnderGround, ROOT_LETS)
+  const box = RootNet.boxOf([...lines, ...rootlets], ROOT_PAD)
+  const canvas = document.createElement('canvas')
+  canvas.width = box.x2 - box.x1
+  canvas.height = box.y2 - box.y1
+  RootNet.paint(canvas.getContext('2d'), { lines, roots: [], rootlets }, ROOT_INKS, box.x1, box.y1, RootNet.THICK.look)
+  applyForestLayerGradeToCanvas(canvas, {
+    ...FOREST_LAYER_GRADE.material,
+    grainBlockSize: forestFilmGrainBlockPxForTier('gameplay')
+  }, ROOT_GRAIN_SEED)
+  k.loadSprite(ROOT_SPRITE, canvas)
+  return { sprite: ROOT_SPRITE, dx: box.x1, dy: box.y1 }
+}
+function growRoot(rng, { knots, w }) {
+  const line = RootNet.growLine(rng, knots, isUnderGround)
+  RootNet.widen(line, w[0], w[1])
+  return line
+}
+function isUnderGround(x, y) {
+  return y >= ROOT_LETS_TOP || x > -ROOT_LETS_TOP
+}
+//
+// The moss at the stem's foot, the ground line in the canvas' middle.
 //
 function bakeSpot(k) {
   const canvas = document.createElement('canvas')
   canvas.width = SPOT.w + SPOT_PAD * 2
-  canvas.height = SPOT.h + SPOT_PAD * 2
-  const ctx = canvas.getContext('2d')
-  const beads = spotBeads()
-  for (const b of beads) drawBead(ctx, b.x, b.y + SPOT_RIM_DROP, b.r + SPOT_RIM_GROW, SPOT_COLORS.mossRim)
-  for (const b of beads) drawBead(ctx, b.x, b.y, b.r, b.shaded ? SPOT_COLORS.mossShade : SPOT_COLORS.moss)
-  for (const b of beads) b.lit && drawBead(ctx, b.x, b.y - b.r * SPOT_LIGHT_LIFT, b.r * SPOT_LIGHT_SHRINK, SPOT_COLORS.mossLight)
-  applyForestLayerGradeToCanvas(canvas, {
-    ...FOREST_LAYER_GRADE.material,
-    grainBlockSize: forestFilmGrainBlockPxForTier('gameplay')
-  }, SPOT_GRAIN_SEED)
+  canvas.height = (Math.max(SPOT.rise, SPOT.hang) + SPOT_PAD) * 2
+  MossCushion.paint(canvas.getContext('2d'), {
+    x1: SPOT_PAD,
+    x2: SPOT_PAD + SPOT.w,
+    y: canvas.height / 2,
+    rise: SPOT.rise,
+    hang: SPOT.hang,
+    tones: FOREST_PAL.forestFloor.rimDry,
+    seed: SPOT.seed
+  })
+  applyForestFilmGrainToCanvas(canvas, SPOT_GRAIN_SEED)
   k.loadSprite(SPOT_SPRITE, canvas)
-}
-//
-// Beads spread over the oval (canvas px); the lower ones are shaded and
-// the upper ones may catch the light.
-//
-function spotBeads() {
-  const beads = []
-  for (let i = 0; i < SPOT_BEADS; i++) {
-    const u = hash01(SPOT_SEED + i) * 2 - 1
-    const v = (hash01(SPOT_SEED * 2 + i) * 2 - 1) * Math.sqrt(1 - u * u)
-    const r = SPOT_BEAD_MIN + (SPOT_BEAD_MAX - SPOT_BEAD_MIN) * hash01(SPOT_SEED * 3 + i) * (1 - Math.abs(u) * SPOT_EDGE_TAPER)
-    beads.push({
-      x: SPOT_PAD + SPOT.w * 0.5 + u * (SPOT.w * 0.5 - r),
-      y: SPOT_PAD + SPOT.h * 0.5 + v * (SPOT.h * 0.5 - r * 0.5),
-      r,
-      shaded: v > 0,
-      lit: v < 0 && hash01(SPOT_SEED * 4 + i) < SPOT_LIGHT_SHARE
-    })
-  }
-  return beads
-}
-function drawBead(ctx, x, y, r, color) {
-  ctx.fillStyle = color
-  ctx.beginPath()
-  ctx.arc(Math.round(x), Math.round(y), r, 0, Math.PI * 2)
-  ctx.fill()
 }
 //
 // Measured on the baked canvas, so the picture drawn at the stem's foot

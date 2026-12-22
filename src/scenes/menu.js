@@ -18,6 +18,7 @@ import * as ChainBuoy from '../sections/forest/utils/forest-chain-buoy.js'
 import { forestEyeBerryColors } from '../sections/forest/utils/forest-eye-berry.js'
 import { FOREST_PAL, getForestLightRgb } from '../sections/forest/utils/forest-palette.js'
 import * as Lake from '../components/lake.js'
+import * as PlantSway from '../sections/forest/utils/forest-plant-sway.js'
 import * as BombTree from '../sections/forest/utils/forest-bomb-tree.js'
 import * as Predator from '../sections/forest/components/predator.js'
 import * as SpikyTomato from '../sections/forest/components/spiky-tomato.js'
@@ -171,13 +172,13 @@ const MENU_CRAWLER_RETARGET_RANGE = 4
 //
 // The apple tree lives as in the level: apples hang in its crown
 // (MENU_TREE_APPLES at first). The water flower at the trunk
-// (MENU_WATER_FLOWER_SHIFT design px right of it) grows its drop from the
-// start (MENU_FLOWER_START_DELAY); once it is full it falls on its own
-// after MENU_FLOWER_WAIT_MIN..+RANGE s, waters the tree, a new apple grows
-// and MENU_APPLE_FALL_AFTER s later an apple falls (again MENU_APPLE_RETRY
-// s later while one still lies on the ground); then the next drop. The
-// apple bug lives in its burrow by the tree (its cave under it) and midges
-// hang over the lake for the bug's tongue. All of it draws over the baked
+// (MENU_WATER_FLOWER_SHIFT design px from it, left as in the level) grows
+// its drop from the start (MENU_FLOWER_START_DELAY); once it is full it falls
+// on its own after MENU_FLOWER_WAIT_MIN..+RANGE s, waters the tree, a new
+// apple grows and MENU_APPLE_FALL_AFTER s later an apple falls (again
+// MENU_APPLE_RETRY s later while one still lies on the ground); then the next
+// drop. The apple bug lives in its burrow by the tree (its cave under it) and
+// midges hang over the lake for the bug's tongue. All of it draws over the baked
 // forest, under the frame.
 //
 const MENU_TREE_APPLES = 3
@@ -186,7 +187,7 @@ const MENU_FLOWER_WAIT_MIN = 1
 const MENU_FLOWER_WAIT_RANGE = 2
 const MENU_APPLE_FALL_AFTER = 7
 const MENU_APPLE_RETRY = 2
-const MENU_WATER_FLOWER_SHIFT = 15
+const MENU_WATER_FLOWER_SHIFT = -15
 const MENU_BUG_TUNNEL_Z = 1
 const MENU_WATER_FLOWER_Z = 2.5
 const MENU_FRUIT_Z = 3
@@ -227,7 +228,16 @@ const MENU_CELL_Z = 9.7
 const OPAQUE = 1
 const MENU_FRAME_Z = 9.6
 const MENU_TEXT_Z = 20
+//
+// The film grain laid over the menu greys and lightens it: the cave's
+// picture is without it, its colours the level's.
+//
 const MENU_FILM_GRAIN_Z = CFG.visual.zIndex.ui + 20
+//
+// The little stones coming off the cave's ceiling are heard this loud
+// (cave-level.js CRUMBLE_LOUD).
+//
+const MENU_CRUMBLE_LOUD = 0.45
 const MENU_LEAVE_COVER_Z = CFG.visual.zIndex.ui + 1000
 //
 // "?" glyph over the wondering hero: baked into a canvas sized to its ink
@@ -422,7 +432,7 @@ export function sceneMenu(k) {
       entered: false,
       sceneReady: false,
       bgOpacity: { [BACKDROP_FOREST]: 0, [BACKDROP_CAVE]: 0, [BACKDROP_CLOSED]: 0 },
-      caveBg: isCaveShown(progress) && CaveMenuBg.create({ k, width: k.width(), height: k.height(), bakeScope: MENU_BAKE_SCOPE, onSplash: (strength, near, x) => CaveSound.playFishSplash(caveSound, strength, near, x), onSnap: (near, x) => CaveSound.playSnap(caveSound, near, x), onSnapUnder: (near, x) => CaveSound.playSnapUnder(caveSound, near, x), onBubble: (r, near, x) => CaveSound.playBubble(caveSound, r, near, x), onCrunch: (near, strength, time, x) => CaveSound.playCrunch(caveSound, near, strength, time, true, x), onGrip: (near, x) => CaveSound.playGrip(caveSound, near, x) }),
+      caveBg: isCaveShown(progress) && CaveMenuBg.create({ k, width: k.width(), height: k.height(), bakeScope: MENU_BAKE_SCOPE, onSplash: (strength, near, x) => CaveSound.playFishSplash(caveSound, strength, near, x), onDrip: (ear, x, y) => CaveSound.playSeenDrop(caveSound, ear, x, y), onBreak: (near, x) => CaveSound.playRustle(caveSound, near * MENU_CRUMBLE_LOUD, x), onSnap: (near, x) => CaveSound.playSnap(caveSound, near, x), onSnapUnder: (near, x) => CaveSound.playSnapUnder(caveSound, near, x), onBubble: (r, near, x) => CaveSound.playBubble(caveSound, r, near, x), onCrunch: (near, strength, time, x) => CaveSound.playCrunch(caveSound, near, strength, time, true, x), onGrip: (near, x) => CaveSound.playGrip(caveSound, near, x) }),
       wonderer: WonderingHero.create({
         k,
         width: k.width(),
@@ -439,6 +449,7 @@ export function sceneMenu(k) {
       lake: createMenuLake(k, forestLayout),
       earTrees: BombTree.create({
         k,
+        sway: PlantSway.create(k),
         spots: forestLayout.earTreeSpots.map(spot => ({ x: spot.x, groundY: forestLayout.groundY }))
       }),
       clouds: Clouds.create({ k, x1: 0, x2: k.width(), topY: MENU_CLOUD_TOP }),
@@ -472,7 +483,7 @@ export function sceneMenu(k) {
     inst.dialog = inst.dialogs[ConfirmDialog.LOOKS.FOREST]
     k.add([k.z(MENU_LEAVE_COVER_Z), { draw: () => drawLeaveCover(inst) }])
     k.add([k.z(MENU_LEAVE_COVER_Z), { draw: () => drawRevealCover(inst) }])
-    addForestFilmGrainOverlayLayer(k, MENU_FILM_GRAIN_Z)
+    addForestFilmGrainOverlayLayer(k, MENU_FILM_GRAIN_Z, () => OPAQUE - inst.bgOpacity[BACKDROP_CAVE])
     k.onUpdate(() => onUpdate(inst))
     bindMenuInput(inst)
     k.wait(MENU_SCENE_GUARD_DELAY, () => { inst.sceneReady = true })

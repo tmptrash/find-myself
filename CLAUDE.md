@@ -466,6 +466,7 @@ src/
 │   ├── menu-frame.js                 # The menu's painted frame: its cells, hero spot and ring picture
 │   ├── wondering-hero.js             # Menu backdrop of a level closed yet: the hero under a swaying "?"
 │   ├── lake.js                       # See-through lake (forest lake, cave's underground lake)
+│   ├── lake-sand.js                  # Its bed of sand: ripples, grains, shell bits
 │   └── lesson-indicator.js           # Life eye HUD
 ├── scenes/                           # Top-level scenes
 │   ├── menu.js                       # sceneMenu() - Main menu
@@ -477,19 +478,24 @@ src/
 │   │   ├── scenes/
 │   │   │   ├── level0.js             # lesson-forest.0
 │   │   │   └── forest-complete.js    # Section completion scene
-│   │   └── utils/                    # Forest-specific utilities
+│   │   └── utils/                    # Forest-specific utilities (forest-layers.js: what stands in the forest's layers panel; forest-plant-sway.js: the painted plants bending as someone brushes past; forest-turned-view.js: the apple bug seen as it turns round, with its width, ...)
 │   └── cave/
 │       ├── cfg.js                    # Cave section config
 │       ├── cfg-before.js             # The soil's and background's numbers before the new look (the layers panel's "old look")
 │       ├── components/               # Cave-specific components
 │       ├── scenes/
 │       │   └── level0.js             # lesson-cave.0
-│       └── utils/                    # Cave-specific utilities (cave-dry-cracks.js: fractal cracks on a withering eye, cave-root-path.js: the soil roots' ways with no corners, how one leaves or joins another; cave-rock-plan.js, cave-rock-paint.js, cave-rock-worker.js, cave-backdrop.js: the background's rocks drawn by code — their shapes, their look, the worker that paints them, the parallax layers; cave-rock-blur.js: their softness, cave-haze.js: the haze drifting between them; cave-look.js, cave-panel-row.js, cave-soil-panel.js: the layers panel's sliders of soil and background; cave-root-growth.js: the soil roots' living shape — wandering, swelling lines, three orders of side roots, faint ones; cave-soil-tile.js: the soil's even seamless tile; cave-soil-roots.js: the big painted roots in the soil; cave-moss.js: moss along the ground's edges; cave-sedge.js: sedge and a little low weed; cave-channels.js, cave-groove.js, cave-seeps.js: the channels of water in the soil — their ways, their look, the ones with no lake over them, ...)
+│       └── utils/                    # Cave-specific utilities (cave-dry-cracks.js: fractal cracks on a withering eye, cave-root-path.js: the soil roots' ways with no corners, how one leaves or joins another; cave-rock-plan.js, cave-rock-paint.js, cave-rock-worker.js, cave-backdrop.js: the background's rocks drawn by code — their shapes, their look, the worker that paints them, the parallax layers; cave-rock-blur.js: their softness, cave-haze.js: the haze drifting between them; cave-layers.js: what stands in the cave's layers panel, cave-look.js, cave-rock-panel.js, cave-soil-panel.js: its sliders of soil and background; cave-root-system.js: the roots under the level and in the menu's backdrop; cave-root-growth.js: the soil roots' living shape — wandering, swelling lines, three orders of side roots, faint ones; cave-soil-tile.js: the soil's even seamless tile; cave-soil-roots.js: the big painted roots in the soil; cave-moss.js: moss along the ground's edges; cave-sedge.js: sedge and a little low weed; cave-channels.js, cave-groove.js, cave-seeps.js: the channels of water in the soil — their ways, their look, the ones with no lake over them, ...)
 └── utils/                            # Global utility functions
     ├── game-engine.js                # Kaplay boot (FIXED / NATIVE modes)
     ├── engine-switch.js              # Live engine + resolution mode per scene
     ├── helper.js                     # Color helpers, key checks
     ├── canvas-filter.js              # drawFiltered: blur/dim a picture where Safari has no ctx.filter
+    ├── layers-panel.js               # The layers panel (`?layers=1`, a three-finger tap): its boxes, counts, watch list; each section says what stands in it
+    ├── panel-row.js                  # The panel's rows: a box, a slider, a number
+    ├── distance-field.js             # How far each pixel is from a shape
+    ├── rock-rim.js                   # A cave's edge laid of broken rock, of a width that changes
+    ├── moss-cushion.js               # Moss as cushions with a lit top
     ├── soft-layer.js                 # A screen rect shown blurred and dimmed (the menu's cells)
     ├── ready-forest-plan.js          # The ready screen's forest laid out: which painted piece stands where
     ├── ready-scenery.js              # The ready screen's scenery put together by that plan for any screen
@@ -506,6 +512,7 @@ src/
 assets/
 ├── fonts/                            # Custom fonts (compact/: the WOFF2s and stylesheet the game loads)
 │   ├── JetBrainsMono_Regular.ttf
+│   ├── JetBrainsMono_Bold.ttf
 │   ├── JetBrainsMono_Thin.ttf
 │   └── jetbrains_mono.css
 ├── forest/, cave0/, ready/           # Section art (pictures, refs), the ready screen's pieces (ready/kit, packed on one sheet by `npm run ready-kit`); compact/ in each: the copies the game loads

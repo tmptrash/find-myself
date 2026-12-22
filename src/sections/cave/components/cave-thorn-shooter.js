@@ -386,7 +386,7 @@ export function create(cfg) {
     rng,
     seed: cfg.seed ?? SEED,
     segLen: SEG_LEN * scale,
-    wBase: W_BASE * scale,
+    wBase: widthAt(scale),
     wTip: W_TIP * scale,
     findAround: cfg.findAround,
     around: Array.from({ length: AROUND_MOST }, () => ({ x: 0, y: 0, vx: 0, d: 0, who: null, hero: false })),
@@ -467,6 +467,15 @@ export function create(cfg) {
     }
   ])
   return inst
+}
+
+/**
+ * How wide a thorn shooter's stalk is at its foot.
+ * @param {number} scale - Its size (1: as painted)
+ * @returns {number} World px
+ */
+export function widthAt(scale) {
+  return W_BASE * scale
 }
 
 /**

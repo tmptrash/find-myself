@@ -409,6 +409,24 @@ export function createForestMidges(k, floorY, screenW, opts = {}) {
   return ctrl
 }
 /**
+ * How many midges there are in all as designed.
+ */
+export const FOREST_MIDGE_COUNT = MIDGE_TOTAL + MIDGE_LAKE_COUNT + MIDGE_TRAMP_COUNT
+
+/**
+ * Makes or takes away midges till there are n (new ones spread over the
+ * whole field).
+ * @param {Object} ctrl - Midges controller
+ * @param {number} n - How many
+ */
+export function setForestMidgeCount(ctrl, n) {
+  const { minX, maxX, minY, maxY } = ctrl.fieldAll
+  ctrl.midges.length > n && (ctrl.midges.length = n)
+  while (ctrl.midges.length < n) {
+    ctrl.midges.push(makeMidge(minX + Math.random() * (maxX - minX), minY + Math.random() * (maxY - minY), 'field'))
+  }
+}
+/**
  * Syncs midge visibility to explored ground sides / open cave.
  * @param {Object} ctrl - Midges controller
  * @param {boolean} pitCollapsed - Whether the cave is open
@@ -859,7 +877,7 @@ function spreadMidgesAfterPit(ctrl) {
 }
 function drawForestMidges(k, ctrl) {
   const life = ctrl.worldLife ?? 0
-  if (life < 0.02) return
+  if (life < 0.02 || ctrl.hidden) return
   const voidRgb = forestRgb('void')
   const base = ctrl.midgeRgb || voidRgb
   const camX = k.getCamPos().x

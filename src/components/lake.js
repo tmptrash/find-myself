@@ -4,6 +4,7 @@ import * as SoilSeam from '../sections/forest/utils/forest-soil-seam.js'
 import { FOREST_CFG } from '../sections/forest/cfg.js'
 import { getRGB } from '../utils/helper.js'
 import * as PolyBatch from '../utils/poly-batch.js'
+import * as LakeSand from './lake-sand.js'
 import * as Water from './water.js'
 //
 // The forest lake (the forest level and the menu backdrop; the cave's lake
@@ -43,10 +44,10 @@ export const LAKE_OPAQUE_SKIN_PX = 5.2
 //
 // Bed bake version (its sprite name).
 //
-const LAKE_BAKE_GEOMETRY_VERSION = 23
+const LAKE_BAKE_GEOMETRY_VERSION = 24
 const LAKE_TUNE = FOREST_CFG.lakeWater
 const LAKE_BED_SEGMENTS = 160
-const LAKE_BED_BACK_RISE_PX = 32
+const LAKE_BED_BACK_RISE_PX = 27
 const LAKE_BED_BACK_FULL_DEPTH_PX = 40
 const LAKE_BED_BACK_WOBBLE_PX = 3
 const LAKE_BED_BACK_WOBBLE_WAVELENGTH = 47
@@ -56,22 +57,11 @@ const LAKE_BED_FLOOR_OVERLAP_PX = 2
 const LAKE_BED_SLOPE_PROBE_PX = 3
 const LAKE_BED_SAND_MAX_SLOPE = 0.55
 //
-// The floor face is sand: soft patches of lighter and darker sand
-// (LAKE_SAND_BLOTCHES, LAKE_SAND_BLOTCH_R..+RANGE px across, flattened
-// LAKE_SAND_BLOTCH_FLAT as it lies, at LAKE_SAND_BLOTCH_ALPHA), then
-// LAKE_SAND_GRAINS grains of 1..LAKE_SAND_GRAIN_MAX px, every other one
-// light, the rest dark, at LAKE_SAND_GRAIN_ALPHA. On the right bank's wall
+// The floor face is sand (lake-sand.js). On the right bank's wall
 // (from LAKE_SAND_WALL_FROM_U along the bed, ramping in over
 // LAKE_SAND_WALL_RAMP_U) it lies LAKE_SAND_WALL_PX thick, thinning to
 // nothing over its top LAKE_SAND_WALL_FADE_PX under the surface.
 //
-const LAKE_SAND_BLOTCHES = 70
-const LAKE_SAND_BLOTCH_R = 5
-const LAKE_SAND_BLOTCH_R_RANGE = 12
-const LAKE_SAND_BLOTCH_FLAT = 0.35
-const LAKE_SAND_BLOTCH_ALPHA = 0.14
-const LAKE_SAND_GRAINS = 1400
-const LAKE_SAND_GRAIN_MAX = 2
 const LAKE_SAND_WALL_FROM_U = 0.8
 const LAKE_SAND_WALL_RAMP_U = 0.06
 const LAKE_SAND_WALL_PX = 7
@@ -81,9 +71,8 @@ const LAKE_SAND_WALL_FADE_PX = 14
 // columns either side, LAKE_SAND_RISE_STEP_PX apart, so it slopes off at
 // the steps of the bed instead of ending in an upright wall.
 //
-const LAKE_SAND_RISE_SAMPLES = 4
-const LAKE_SAND_RISE_STEP_PX = 4
-const LAKE_SAND_GRAIN_ALPHA = 0.45
+const LAKE_SAND_RISE_SAMPLES = 8
+const LAKE_SAND_RISE_STEP_PX = 7
 const LAKE_BED_PEBBLE_COUNT = 22
 const LAKE_BED_PEBBLE_R_MIN = 1.8
 const LAKE_BED_PEBBLE_R_RANGE = 2.6
@@ -100,28 +89,18 @@ const LAKE_BED_GRAIN_SEED = 5900
 // pebble and stone casts a soft shadow onto the floor (LAKE_CAST_ALPHA,
 // LAKE_CAST_DROP of its size down, LAKE_CAST_FLAT tall for its width).
 //
-const LAKE_FACE_FAR_ALPHA = 0.65
+const LAKE_FACE_FAR_ALPHA = 0.42
 const LAKE_FACE_MID = 0.55
-const LAKE_FACE_NEAR_ALPHA = 0.5
+const LAKE_FACE_NEAR_ALPHA = 0.2
 const LAKE_WALL_FOOT_ALPHA = 0.6
 const LAKE_WALL_FOOT_PX = 22
 const LAKE_CAST_ALPHA = 0.45
 const LAKE_CAST_DROP = 0.35
 const LAKE_CAST_FLAT = 0.3
 //
-// Depth into the screen on the floor face: LAKE_FACE_LINES sand ripples
-// across it (their crests LAKE_FACE_LINE_ALPHA of sandLight with a trough
-// of sandDark under each, waving
-// LAKE_RIPPLE_AMP px over LAKE_RIPPLE_WAVE px, less toward the far rim),
-// closer together toward its far rim (spaced by the square of their
-// share), and what lies on it
-// drawn LAKE_FAR_SCALE of its size at the far rim, growing to full size at
-// the near edge.
+// What lies on the floor face is drawn LAKE_FAR_SCALE of its size at the
+// far rim, growing to full size at the near edge.
 //
-const LAKE_FACE_LINES = 5
-const LAKE_FACE_LINE_ALPHA = 0.4
-const LAKE_RIPPLE_AMP = 1.5
-const LAKE_RIPPLE_WAVE = 9
 const LAKE_FAR_SCALE = 0.55
 //
 // Faceted boulders on the floor: one large rock and a dark rubble cluster in
@@ -727,7 +706,7 @@ function bakeLakeBedSprite(k, lake) {
 //
 // Earth fill from the bottom down to just under the ground line, so the
 // shallow shore ends never leave a gap above the earth band; then the sand
-// layer with its light and dark grains.
+// (LakeSand).
 //
 function paintLakeBedFace(ctx, lake, step, floorY, colors) {
   const xs = bedFaceXs(lake, step)
@@ -745,54 +724,24 @@ function paintLakeBedFace(ctx, lake, step, floorY, colors) {
   ctx.closePath()
   ctx.fillStyle = colors.bed
   ctx.fill()
-  ctx.save()
-  ctx.clip()
-  paintSandBlotches(ctx, lake, colors)
-  ctx.restore()
-  const rng = lakeBedBakeRng(LAKE_BED_GRAIN_SEED + 5)
-  const light = hexWithAlpha(colors.sandLight, LAKE_SAND_GRAIN_ALPHA)
-  const dark = hexWithAlpha(colors.sandDark, LAKE_SAND_GRAIN_ALPHA)
-  for (let i = 0; i < LAKE_SAND_GRAINS; i++) {
-    const x = Math.floor(rng() * lake.spanX)
-    const top = lakeBedTopLocalY(lake, x)
-    const bottom = bottomLocalY(lake, x)
-    const y = Math.floor(top + (bottom - top) * rng())
-    if (bottom - top < 1) continue
-    ctx.fillStyle = i % 2 ? light : dark
-    ctx.fillRect(x, y, 1 + Math.floor(rng() * LAKE_SAND_GRAIN_MAX), 1)
-  }
-}
-//
-// Soft patches of lighter and darker sand over the floor face.
-//
-function paintSandBlotches(ctx, lake, colors) {
-  const rng = lakeBedBakeRng(LAKE_BED_GRAIN_SEED + 9)
-  const light = hexWithAlpha(colors.sandLight, LAKE_SAND_BLOTCH_ALPHA)
-  const dark = hexWithAlpha(colors.sandDark, LAKE_SAND_BLOTCH_ALPHA)
-  for (let i = 0; i < LAKE_SAND_BLOTCHES; i++) {
-    const x = rng() * lake.spanX
-    const top = lakeBedTopLocalY(lake, x)
-    const y = top + (bottomLocalY(lake, x) - top) * rng()
-    const r = LAKE_SAND_BLOTCH_R + rng() * LAKE_SAND_BLOTCH_R_RANGE
-    ctx.fillStyle = i % 2 ? light : dark
-    ctx.beginPath()
-    ctx.ellipse(x, y, r, r * LAKE_SAND_BLOTCH_FLAT, 0, 0, Math.PI * 2)
-    ctx.fill()
-  }
+  LakeSand.paint(ctx, {
+    width: Math.ceil(lake.spanX),
+    height: lake.canvasH,
+    topAt: x => lakeBedTopLocalY(lake, x),
+    bottomAt: x => bottomLocalY(lake, x),
+    colors,
+    seed: LAKE_BED_GRAIN_SEED
+  })
 }
 //
 // The floor face shaded column by column from its far rim (dark, cool) to
-// its near edge (lit), with sand ripples across it crowding toward the far
-// rim (it recedes into the screen), and the back wall's foot in shadow
-// above the rim.
+// its near edge (lit), and the back wall's foot in shadow above the rim.
 //
 function paintLakeBedVolume(ctx, lake, colors) {
   const far = hexWithAlpha(colors.bedShadow, LAKE_FACE_FAR_ALPHA)
   const clearShadow = hexWithAlpha(colors.bedShadow, 0)
   const near = hexWithAlpha(colors.bedLight, LAKE_FACE_NEAR_ALPHA)
   const foot = hexWithAlpha(colors.bedShadow, LAKE_WALL_FOOT_ALPHA)
-  const line = hexWithAlpha(colors.sandLight, LAKE_FACE_LINE_ALPHA)
-  const trough = hexWithAlpha(colors.sandDark, LAKE_FACE_LINE_ALPHA)
   for (let x = 0; x < lake.spanX; x++) {
     const top = lakeBedTopLocalY(lake, x)
     const bottom = bottomLocalY(lake, x)
@@ -808,15 +757,6 @@ function paintLakeBedVolume(ctx, lake, colors) {
     wall.addColorStop(1, clearShadow)
     ctx.fillStyle = wall
     ctx.fillRect(x, top - LAKE_WALL_FOOT_PX, 1, LAKE_WALL_FOOT_PX)
-    for (let i = 1; i < LAKE_FACE_LINES; i++) {
-      const share = i / LAKE_FACE_LINES
-      const wave = Math.sin(x / LAKE_RIPPLE_WAVE + i) * LAKE_RIPPLE_AMP * share
-      const y = Math.round(top + (bottom - top) * share * share + wave)
-      ctx.fillStyle = line
-      ctx.fillRect(x, y, 1, 1)
-      ctx.fillStyle = trough
-      ctx.fillRect(x, y + 1, 1, 1)
-    }
   }
 }
 //

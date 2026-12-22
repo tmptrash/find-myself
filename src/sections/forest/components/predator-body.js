@@ -6,11 +6,15 @@
 
 //
 // Head-to-tail length and the number of body sections along it (one per
-// segment behind the head).
+// segment behind the head). A section is the shorter the nearer the tail:
+// the last one is SECTION_TAIL of the first (GAPS: from each segment to the
+// one in front of it, OFFSETS: from the head to each).
 //
 const SEGMENT_COUNT = 17
 const BODY_LENGTH = 150
-const SPACING = BODY_LENGTH / (SEGMENT_COUNT - 1)
+const SECTION_TAIL = 0.42
+const GAPS = sectionGaps()
+const OFFSETS = GAPS.map((_, i) => GAPS.slice(0, i + 1).reduce((sum, gap) => sum + gap, 0))
 //
 // In the water the follow lag would pull the tail far behind a swimming head
 // (the body read as stretched back to the shore), so gaps are capped there.
@@ -61,14 +65,19 @@ const RISE_EASE = 7
 // to BODY_R_TAIL.
 //
 const HEAD_R = 11
-const BODY_R_FRONT = 9.2
-const BODY_R_TAIL = 6
+const BODY_R_FRONT = 9.8
+const BODY_R_TAIL = 3.6
 //
 // How high the head's and a body segment's centre ride above the ground; the
 // head is carried higher so its mandibles hang down to the ground.
 //
 export const HEAD_RIDE = 12
 const BODY_RIDE = 6
+//
+// The tail is carried lower than the front, on shorter legs: at its end
+// everything under the body is SMALL_TAIL of what it is at the front.
+//
+const SMALL_TAIL = 0.62
 //
 // Gait bob: while it runs the body heaves up and down on its legs in sharp
 // beats (one per stride, GAIT_PHASE_PER_PX rad per px run), a wave that
@@ -96,7 +105,7 @@ export function initBody(inst) {
   inst.riseTo = 0
   inst.riseHold = 0
   for (let i = 0; i < SEGMENT_COUNT; i++) {
-    const x = inst.x - inst.dir * SPACING * i
+    const x = inst.x - inst.dir * OFFSETS[i]
     inst.segments.push({
       x,
       y: inst.groundAt(x) - ride(inst, i),
@@ -114,8 +123,17 @@ export function initBody(inst) {
  * @returns {number}
  */
 export function rideTurnWaveAt(inst, t, dist) {
-  const n = inst.segments?.length ?? SEGMENT_COUNT
-  return rideTurnWave(t, dist / (SPACING * Math.max(1, inst.stretch ?? 1)), n)
+  return rideTurnWave(t, indexAt(dist / Math.max(1, inst.stretch ?? 1)), SEGMENT_COUNT)
+}
+
+/**
+ * How big the body is at a segment next to its front: 1 there … SMALL_TAIL
+ * at the tail (its legs are that much shorter and thinner too).
+ * @param {number} index - Segment
+ * @returns {number}
+ */
+export function sizeAt(index) {
+  return 1 - (1 - SMALL_TAIL) * Math.max(0, index - 1) / (SEGMENT_COUNT - 2)
 }
 
 /**
@@ -128,11 +146,6 @@ export function totalStretch(inst) {
 }
 
 /**
- * Pulls the chain after the head. stretch lengthens the gaps during a charge.
- * @param {Object} inst
- * @param {number} dt
- */
-/**
  * Spine sample for hit tests — full stretched length from the head, not lagging segment poses.
  * @param {Object} inst - Predator inst
  * @returns {Array<{x: number, y: number, radius: number}>}
@@ -140,17 +153,22 @@ export function totalStretch(inst) {
 export function samplePredatorSpineHitPoints(inst) {
   const n = inst.segments?.length ?? 0
   if (!n) return []
-  const gap = SPACING * totalStretch(inst)
+  const stretch = totalStretch(inst)
   const dir = inst.dir
   const pts = []
   for (let i = 0; i < n; i++) {
-    const x = inst.x - dir * gap * i
+    const x = inst.x - dir * stretch * OFFSETS[i]
     const y = inst.groundAt(x) - ride(inst, i) - inst.headLift * (1 - i / (n - 1))
     pts.push({ x, y, radius: inst.segments[i].radius })
   }
   return pts
 }
 
+/**
+ * Pulls the chain after the head. stretch lengthens the gaps during a charge.
+ * @param {Object} inst - Predator inst
+ * @param {number} dt - Seconds
+ */
 export function tickBody(inst, dt) {
   if (applyBlendedRideTurn(inst)) return
   const head = inst.segments[0]
@@ -160,13 +178,15 @@ export function tickBody(inst, dt) {
   tickRise(inst, dt)
   head.x = inst.x
   head.y = inst.groundAt(inst.x) - ride0 - inst.headLift - gaitLift(inst, 0)
-  const gap = SPACING * totalStretch(inst)
+  const stretch = totalStretch(inst)
   const followBase = 1 - Math.exp(-dt * (inst.spineFollowRate ?? 9))
-  const maxGap = inst.swimming ? SPACING * Math.max(1, inst.stretch) * SWIM_MAX_GAP_STRETCH : Infinity
+  const maxStretch = inst.swimming ? Math.max(1, inst.stretch) * SWIM_MAX_GAP_STRETCH : Infinity
   for (let i = 1; i < inst.segments.length; i++) {
     const prev = inst.segments[i - 1]
     const seg = inst.segments[i]
     const aim = inst.dir
+    const gap = GAPS[i] * stretch
+    const maxGap = GAPS[i] * maxStretch
     const wantX = prev.x - aim * gap
     const fold = Math.max(0, Math.min(1, 1 - aim * (prev.x - seg.x) / gap))
     const wantY = inst.groundAt(wantX) - ride(inst, i) - inst.headLift * (1 - i / inst.segments.length) - gaitLift(inst, i) - fold * FOLD_LIFT
@@ -176,18 +196,18 @@ export function tickBody(inst, dt) {
     seg.y += (wantY - seg.y) * follow
     const off = seg.x - prev.x
     Math.abs(off) > maxGap && (seg.x = prev.x + Math.sign(off) * maxGap)
-    capSegmentDistance(seg, prev)
+    capSegmentDistance(seg, prev, GAPS[i])
   }
 }
 
 // However hard the head runs, a segment never lags further behind the one in
-// front than the longest gap (SPACING × MAX_STRETCH), so the body never
+// front than the longest gap (its section × MAX_STRETCH), so the body never
 // stretches past MAX_STRETCH of its length
-function capSegmentDistance(seg, prev) {
+function capSegmentDistance(seg, prev, gap) {
   const dx = seg.x - prev.x
   const dy = seg.y - prev.y
   const dist = Math.hypot(dx, dy)
-  const cap = SPACING * MAX_STRETCH
+  const cap = gap * MAX_STRETCH
   if (dist <= cap) return
   seg.x = prev.x + dx * cap / dist
   seg.y = prev.y + dy * cap / dist
@@ -228,8 +248,8 @@ function gaitLift(inst, index) {
 }
 
 function ride(inst, index) {
-  const segR = index === 0 ? HEAD_RIDE : BODY_RIDE
-  return segR + inst.bodyClear + (inst.rise ?? 0) * RISE_PX
+  const legs = inst.bodyClear + (inst.rise ?? 0) * RISE_PX
+  return index === 0 ? HEAD_RIDE + legs : (BODY_RIDE + legs) * sizeAt(index)
 }
 
 //
@@ -249,7 +269,6 @@ function applyBlendedRideTurn(inst) {
   if (!from?.length || blend == null) return false
   const dir = inst.rideTurnPoseDir ?? inst.dir
   const n = inst.segments.length
-  const gap = SPACING * inst.stretch
   const t = Math.max(0, Math.min(1, blend))
   let atX = 0
   let atY = 0
@@ -257,7 +276,7 @@ function applyBlendedRideTurn(inst) {
   let frontX = 0
   let frontY = 0
   for (let i = 0; i < n; i++) {
-    const x = inst.x - dir * gap * i
+    const x = inst.x - dir * inst.stretch * OFFSETS[i]
     const y = inst.groundAt(x) - ride(inst, i) - inst.headLift * (1 - i / Math.max(1, n - 1))
     const seg = inst.segments[i]
     const src = from[i] ?? seg
@@ -286,6 +305,24 @@ function rideTurnWave(t, index, count) {
   return u * u * (3 - 2 * u)
 }
 
+//
+// The way from each segment to the one in front of it (none for the head):
+// evenly shorter towards the tail, BODY_LENGTH in all.
+//
+function sectionGaps() {
+  const last = SEGMENT_COUNT - 2
+  const shares = Array.from({ length: SEGMENT_COUNT - 1 }, (_, i) => 1 - (1 - SECTION_TAIL) * i / last)
+  const all = shares.reduce((sum, share) => sum + share, 0)
+  return [0, ...shares.map(share => share * BODY_LENGTH / all)]
+}
+//
+// The segment (it may fall between two) `dist` px behind the head.
+//
+function indexAt(dist) {
+  let i = 1
+  while (i < SEGMENT_COUNT - 1 && OFFSETS[i] < dist) i++
+  return i - 1 + (dist - OFFSETS[i - 1]) / GAPS[i]
+}
 function segmentRadius(index) {
   if (index === 0) return HEAD_R
   return BODY_R_FRONT + (BODY_R_TAIL - BODY_R_FRONT) * (index - 1) / (SEGMENT_COUNT - 2)

@@ -48,7 +48,8 @@ const MUSHROOM_MAX_SIZE = 26
  * @param {Array<{x: number, canvas: HTMLCanvasElement, w: number, h: number}>} [cfg.stones=[]] - Pictured stones (x from the foot, world size)
  * @param {{x1: number, x2: number}|Array<{x1: number, x2: number}>} [cfg.clear] - Ground span or spans (x from
  *   the foot) left bare: nothing reaching into them is drawn
- * @returns {{sprite: string, dx: number, dy: number}} Sprite and its top-left from the foot
+ * @returns {{sprite: string, dx: number, dy: number, stones: Array<{x1: number, x2: number, up: number}>}}
+ *   Sprite, its top-left from the foot, and the stones' spans from the foot with how high they stand
  */
 export function bakeForestFootPlants(k, cfg) {
   const { canvas, dx, dy } = paintForestFootPlants(cfg)
@@ -57,7 +58,8 @@ export function bakeForestFootPlants(k, cfg) {
     grainBlockSize: forestFilmGrainBlockPxForTier('gameplay')
   }, cfg.seed)
   k.loadSprite(cfg.name, canvas)
-  return { sprite: cfg.name, dx, dy }
+  const stones = (cfg.stones ?? []).map(s => ({ x1: s.x - s.w / 2, x2: s.x + s.w / 2, up: s.h * (1 - STONE_SINK_SHARE) }))
+  return { sprite: cfg.name, dx, dy, stones }
 }
 
 /**

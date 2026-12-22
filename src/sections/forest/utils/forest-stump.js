@@ -1,5 +1,6 @@
 import { CFG } from '../../../cfg.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
+import * as PlantSway from './forest-plant-sway.js'
 import { bakeForestFootPlants, paintForestFootPlants } from './forest-foot-plants.js'
 import { freeCanvas } from '../../../utils/bake-cache.js'
 import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
@@ -68,16 +69,18 @@ const bakedByK = new WeakMap()
  * @param {Object} cfg.k - Kaplay inst
  * @param {number} cfg.x - World x of its trunk's middle
  * @param {number} cfg.floorY - Ground line Y
+ * @param {Object} cfg.sway - The level's swaying plants (forest-plant-sway.js)
  * @param {number} cfg.z - Draw layer of the stump (its greens just over it)
  * @returns {{x1: number, x2: number, y: number}|null} The cut the hero may
  *   stand on, null if the trunk's picture failed to load
  */
 export function create(cfg) {
-  const { k, x, floorY, z } = cfg
+  const { k, x, floorY, sway, z } = cfg
   const look = bake(k)
   if (!look) return null
   k.add([k.sprite(look.stump.sprite), k.pos(Math.round(x + look.stump.dx), floorY + look.stump.dy), k.z(z)])
-  k.add([k.sprite(look.plants.sprite), k.pos(Math.round(x + look.plants.dx), floorY + look.plants.dy), k.z(z + PLANTS_DZ)])
+  const greens = PlantSway.addFootPlants(sway, look.plants, x, floorY)
+  k.add([k.z(z + PLANTS_DZ), { draw() { PlantSway.drawRow(greens) } }])
   return { x1: Math.round(x + look.cutX1), x2: Math.round(x + look.cutX2), y: floorY - STUMP_H }
 }
 

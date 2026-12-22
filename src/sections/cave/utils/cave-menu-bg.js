@@ -2,8 +2,9 @@ import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax
 import { unloadSprite } from '../../../utils/sprite-unload.js'
 import * as BakeCache from '../../../utils/bake-cache.js'
 import * as Hearing from '../../../utils/hearing.js'
-import { CAVE_CFG } from '../cfg.js'
 import * as Bubbles from '../components/cave-bubbles.js'
+import * as Crumble from '../components/cave-crumble.js'
+import * as Drip from '../components/cave-drip.js'
 import * as Fireflies from '../components/cave-fireflies.js'
 import * as Fish from '../components/cave-fish.js'
 import * as Giant from '../components/cave-giant.js'
@@ -26,7 +27,9 @@ import * as HaggyPrey from './cave-haggy-prey.js'
 import * as LakeBed from './cave-lake-bed.js'
 import * as Layout from './cave-layout.js'
 import * as Platform from './cave-platform.js'
+import * as RootSystem from './cave-root-system.js'
 import * as Scene from './cave-scene.js'
+import * as Seeps from './cave-seeps.js'
 import * as Surface from './cave-surface.js'
 //
 // The cave level as the menu's backdrop: the room round the hero's landing
@@ -47,15 +50,16 @@ import * as Surface from './cave-surface.js'
 // fireflies drifting in the open air between its platforms (never over
 // the soil), its big stones in front, and the stalk-eyes whose foot lies
 // within EYE_REACH px of the rect shown — asleep as the level starts them,
-// watching the runners if they wake — and the eyes' roots in the soil
-// (the level's own root system, theirs run into it, baked for the rect
-// shown only, under a name of its own: MENU_ROOTS) (all drawn live in
-// its world).
-// The bottom sinks into shade so the menu's key hints stay readable. The
-// picture is baked in two layers — the back, then the soil over it — so
+// watching the runners if they wake — and the level's own root system in
+// the soil, every shooter's and eye's roots run into it (RootSystem: only
+// then do they go the same ways as in the level), baked for the rect
+// shown only, under a name of its own (MENU_ROOTS); the seeps' grooves in
+// the ceiling's soil with their drops, and the little stones that fall off
+// it into the lake (all drawn live in its world).
+// Nothing is laid over it: its colours are the level's. The picture is baked in two layers — the back, then the soil over it — so
 // the fish swim between them, behind the soil, as in the level.
 //
-const SPRITE_PREFIX = 'cave0-menu-v6-'
+const SPRITE_PREFIX = 'cave0-menu-v7-'
 const BACK = '-back'
 const SOIL = '-soil'
 const GRAIN_SEED = 9400
@@ -73,12 +77,6 @@ const FOCUS_SHARE = 0.68
 const FOCUS_UP = 120
 const FOCUS_Y = Layout.LAKE_SURFACE_Y - FOCUS_UP
 const FOCUS_Y_SHARE = 0.5
-//
-// Shade over the bottom: from this share of the height down, reaching
-// SHADE_ALPHA at the bottom edge.
-//
-const SHADE_FROM = 0.72
-const SHADE_ALPHA = 0.85
 //
 // Fireflies: how many, kept WATER_CLEAR px over the lake's surface; one a
 // fish ate lights up again over the lake (in view) from LAKE_SKY_TOP down
@@ -111,6 +109,12 @@ const LURKER_SPLASH = 1
 //
 const BUBBLE_WAVE = 0.04
 //
+// A seep's drop rings the lake DRIP_WAVE as hard as a fish's splash; none
+// of the falling stones comes down within CRUMBLE_SPARE px of the trumpeter.
+//
+const DRIP_WAVE = 0.25
+const CRUMBLE_SPARE = 70
+//
 // Every VISIT_EVERY..+RANGE s a runner is sent out onto the lake's left
 // bank, VISIT_IN..+RANGE px short of its edge (one on the bank's run, else
 // one out of sight, coming in by the way in: Runner.entrySpot) — for the
@@ -135,6 +139,8 @@ const bakedFor = new WeakMap()
  * @param {string} [cfg.bakeScope] - The bake store's folder its screen-sized bakes are kept in (bake-cache.js: its tiles under their sprites' names, its roots' bakes tagged by the screen's size; none: not kept)
  * @param {(strength: number, near: number, x: number) => void} [cfg.onSplash] - A fish broke the lake's surface (its strength, how loud it is heard: 0 … 1, see SPLASH_HEAR, its world X), to be heard as in the level
  * @param {(r: number, near: number, x: number) => void} [cfg.onBubble] - A bubble popped on the surface (its radius, how loud it is heard, its world X), to be heard as in the level
+ * @param {(ear: Object, x: number, y: number) => void} [cfg.onDrip] - A seep's drop fell at a world point (the view's middle it is heard from), to be heard as in the level
+ * @param {(near: number, x: number) => void} [cfg.onBreak] - Little stones come off the ceiling (how loud it is heard, its world X), to be heard as in the level
  * @param {(near: number, x: number) => void} [cfg.onSnap] - The lurker's jaws snapped shut on a runner (how loud it is heard, its world X), to be heard as in the level
  * @param {(near: number, x: number) => void} [cfg.onSnapUnder] - Its jaws snapped at a fish under the water (how loud it is heard, its world X), to be heard as in the level (dull, through the water)
  * @param {(near: number, strength: number, time: number, x: number) => void} [cfg.onCrunch] - The climber's jaws work on a runner (how loud it is heard, 1: a bite or less: a chew, how long they take, its world X), to be heard as in the level
@@ -171,6 +177,9 @@ export function create(cfg) {
     trumpet: lake ? Trumpet.create({ k, lake }) : null,
     lantern: ready ? createLantern(k) : null,
     bridge: null,
+    seeps: ready ? Seeps.create(k) : null,
+    seepDrip: null,
+    crumble: null,
     visitIn: VISIT_EVERY,
     fishCtx: null,
     giantCtx: null,
@@ -189,7 +198,7 @@ export function create(cfg) {
     ear,
     fireflies: Fireflies.create({
       k,
-      bounds: { x1: place.x1, y1: place.y1, x2: place.x2, y2: Math.min(place.y1 + (place.y2 - place.y1) * SHADE_FROM, Layout.LAKE_SURFACE_Y - WATER_CLEAR) },
+      bounds: { x1: place.x1, y1: place.y1, x2: place.x2, y2: Math.min(place.y2, Layout.LAKE_SURFACE_Y - WATER_CLEAR) },
       count: FIREFLY_COUNT,
       isOpen: ready ? isOpenAir : undefined
     })
@@ -241,7 +250,7 @@ export function onUpdate(inst) {
   Fireflies.onUpdate(inst.fireflies)
   inst.lantern && Lantern.onUpdate(inst.lantern, null)
   inst.lake && updateLakeLife(inst)
-  inst.eyes.forEach(eye => StalkEye.onUpdate(eye.inst))
+  inst.eyes.forEach(eye => StalkEye.onUpdate(eye))
 }
 
 /**
@@ -278,7 +287,7 @@ function inWorld(inst, draw) {
 // runners (behind the soil and its plants: they run behind the leaves),
 // what of the climber is behind the rock, the pad plant's stems, the
 // trumpeter, the lurker (all of it while its head is under the water or
-// among the bank's plants).
+// among the bank's plants), the stones falling into the lake.
 //
 function drawUnderSoil(inst) {
   const view = inst.world
@@ -299,6 +308,7 @@ function drawUnderSoil(inst) {
   Lurker.onDrawRosette(inst.lurker, view)
   Lurker.onDraw(inst.lurker, view, drawHeldRunner, false)
   Lurker.isOut(inst.lurker) && Lurker.amongPlants(inst.lurker) && Lurker.onDraw(inst.lurker, view, drawHeldRunner, true)
+  Crumble.onDraw(inst.crumble)
 }
 //
 // A fish in the giant's jaws (only what sticks out of its mouth), a runner
@@ -311,19 +321,21 @@ function drawHeldRunner(prey, at, angle, size) {
   prey.runner && Runner.drawHeld(prey.runner, at, angle, size)
 }
 //
-// Over the soil, in the level's order: the eyes' roots in it, the lake's
-// algae, the dry mushroom, the lake's water and what is on it, the
+// Over the soil, in the level's order: the lake's algae, the dry mushroom,
+// the seeps' drops, the roots and the seeps in the soil, the lake's water and what is on it, the
 // stalk-eyes, the plants painted into the rock again (over all that lives
 // behind them), the fireflies, the plants and the big stones in front,
 // the climber — and the lurker's head out of the water (not among the
 // bank's plants) over all of it.
 //
 function drawWorldLife(inst) {
-  inst.roots && StalkRoots.onDrawNet(inst.roots)
   inst.lake && CaveLake.onDrawAlgae(inst.lake)
   inst.lantern && Lantern.onDraw(inst.lantern)
+  inst.seepDrip && Drip.onDraw(inst.seepDrip)
+  inst.roots && StalkRoots.onDrawNet(inst.roots)
+  inst.seeps && Seeps.onDraw(inst.seeps, inst.world)
   inst.lake && drawLake(inst)
-  inst.eyes.forEach(eye => StalkEye.draw(eye.inst))
+  inst.eyes.forEach(eye => StalkEye.draw(eye))
   inst.front && Front.onDraw(inst.front, inst.world, Front.FRONT_PART.ROCK_PLANTS)
   Fireflies.onDraw(inst.fireflies, inst.world.top, inst.world.bottom)
   inst.front && Front.onDraw(inst.front, inst.world, Front.FRONT_PART.PLANTS)
@@ -356,6 +368,14 @@ function splash(inst, onSplash, x, strength) {
   onSplash?.(strength, heardBy(inst.ear, x, Layout.LAKE_SURFACE_Y), x)
 }
 //
+// A seep's drop has fallen: heard as in the level, on the lake its surface
+// rings.
+//
+function seepHit(inst, onDrip, x, y) {
+  y === Layout.LAKE_SURFACE_Y && CaveLake.disturb(inst.lake, x, DRIP_WAVE)
+  onDrip?.(inst.ear, x, y)
+}
+//
 // A bubble popped on the surface: a tiny ripple there, heard as in the
 // level.
 //
@@ -379,6 +399,8 @@ function heardBy(ear, x, y) {
 //
 function updateLakeLife(inst) {
   CaveLake.onUpdate(inst.lake)
+  Drip.onUpdate(inst.seepDrip, inst.k.dt())
+  Crumble.onUpdate(inst.crumble, inst.world, inst.k.dt())
   const ctx = inst.fishCtx
   ctx.prey.length = 0
   Fireflies.forEachLit(inst.fireflies, f => ctx.prey.push(f))
@@ -408,7 +430,15 @@ function updateLakeLife(inst) {
 // him), its striders' row; heard through the backdrop's cfg callbacks.
 //
 function createLakeLife(inst, cfg) {
-  const { onSplash, onSnap, onSnapUnder } = cfg
+  const { onSplash, onSnap, onSnapUnder, onDrip, onBreak } = cfg
+  inst.seepDrip = Drip.create({ k: inst.k, holes: Seeps.holes(), onHit: (x, y) => seepHit(inst, onDrip, x, y), gap: Seeps.DROP_GAP })
+  inst.crumble = Crumble.create({
+    k: inst.k,
+    lake: inst.lake,
+    spare: [Pads.crownSpan(inst.pads), { x1: inst.trumpet.x - CRUMBLE_SPARE, x2: inst.trumpet.x + CRUMBLE_SPARE }],
+    onSplash: (x, strength) => splash(inst, onSplash, x, strength),
+    onBreak: (x, y) => onBreak?.(heardBy(inst.ear, x, y), x)
+  })
   inst.bridge = StriderBridge.create({ k: inst.k, striders: inst.striders, from: Pads.crownLine(inst.pads).span().x2, to: Layout.BANK_TIP_X2, stop: inst.trumpet.x })
   inst.giantCtx = { school: inst.fish, headOf: Fish.swimmingHead, canEat: Fish.isSmall, middleOf: Fish.middle, onChase: Fish.bolt, onSeize: Fish.seize, onHold: Fish.hold, onEat: Fish.eat, onBreath: () => {} }
   inst.lurkerCtx = {
@@ -499,16 +529,16 @@ function eatFish(inst, onSplash, fish) {
 //
 function createEyes(inst) {
   const near = Layout.STALK_EYES.filter(spot => !spot.pit && spot.x > inst.world.left - EYE_REACH && spot.x < inst.world.right + EYE_REACH)
-  inst.eyes = near.map(spot => ({ spot, inst: createEye(inst, spot) })).filter(eye => eye.inst.y > inst.world.top - EYE_REACH && eye.inst.y < inst.world.bottom + EYE_REACH)
+  inst.eyes = near.map(spot => createEye(inst, spot)).filter(eye => eye.y > inst.world.top - EYE_REACH && eye.y < inst.world.bottom + EYE_REACH)
 }
 //
-// The level's root system, those eyes' roots run into it, baked now for
-// the rect shown only (MENU_ROOTS).
+// The level's root system with all that runs into it, baked now for the
+// rect shown only (MENU_ROOTS).
 //
 function createRoots(inst) {
   const getView = () => inst.world
   inst.roots = StalkRoots.createNet({ k: inst.k, getView, drawn: false, sprite: MENU_ROOTS, clip: { x1: inst.world.left, y1: inst.world.top, x2: inst.world.right, y2: inst.world.bottom }, bakeScope: inst.bakeScope ?? undefined, bakeTag: inst.bakeTag })
-  inst.eyes.forEach(eye => StalkRoots.create({ k: inst.k, x: eye.inst.x, y: eye.inst.y, width: eye.inst.wBase, seed: eye.spot.seed, getView, getHeroPos: noHero, net: inst.roots, on: eye.spot.on, drawn: false }))
+  RootSystem.create({ k: inst.k, net: inst.roots, getView, getHeroPos: noHero, drawn: false })
   StalkRoots.prepare(inst.roots)
 }
 function createEye(inst, spot) {
@@ -635,7 +665,7 @@ function bake(k, w, h, place, scope) {
   if (bakedFor.get(k)?.has(key) || !Atlas.isLoaded()) return tiles
   tiles.forEach((tile, i) => {
     k.loadSprite(tile.name + BACK, keptTile(scope, tile.name + BACK) ?? paintBack(scope, tile, h, place, i))
-    k.loadSprite(tile.name + SOIL, keptTile(scope, tile.name + SOIL) ?? paintSoil(scope, tile, w, h, place, i))
+    k.loadSprite(tile.name + SOIL, keptTile(scope, tile.name + SOIL) ?? paintSoil(scope, tile, h, place, i))
   })
   Backdrop.release()
   bakedFor.has(k) || bakedFor.set(k, new Map())
@@ -655,11 +685,9 @@ function paintBack(scope, tile, h, place, i) {
   scope && BakeCache.keepImage(scope, tile.name + BACK, back.canvas)
   return back.canvas
 }
-function paintSoil(scope, tile, w, h, place, i) {
+function paintSoil(scope, tile, h, place, i) {
   const soil = tileCanvas(tile, h, place)
   Scene.paintTerrain(soil.ctx, place, true)
-  soil.ctx.setTransform(1, 0, 0, 1, -tile.x, 0)
-  paintShade(soil.ctx, w, h)
   applyForestFilmGrainToCanvas(soil.canvas, GRAIN_SEED + i)
   scope && BakeCache.keepImage(scope, tile.name + SOIL, soil.canvas)
   return soil.canvas
@@ -673,13 +701,4 @@ function tileCanvas(tile, h, place) {
   ctx.scale(place.scale, place.scale)
   ctx.translate(-place.x1, -place.y1)
   return { canvas, ctx }
-}
-function paintShade(ctx, w, h) {
-  const g = ctx.createLinearGradient(0, h * SHADE_FROM, 0, h)
-  g.addColorStop(0, `${CAVE_CFG.colors.frame}00`)
-  g.addColorStop(1, CAVE_CFG.colors.frame)
-  ctx.globalAlpha = SHADE_ALPHA
-  ctx.fillStyle = g
-  ctx.fillRect(0, h * SHADE_FROM, w, h * (1 - SHADE_FROM))
-  ctx.globalAlpha = 1
 }

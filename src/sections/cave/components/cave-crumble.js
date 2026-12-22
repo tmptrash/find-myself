@@ -8,7 +8,7 @@ import * as CaveLake from '../utils/cave-lake.js'
 import * as Surface from '../utils/cave-surface.js'
 //
 // The soil crumbling off the ceiling over the lake. Every GAP..+GAP_RANGE s,
-// while the lake is looked at, a lump of soil breaks off the ceiling's
+// while the lake is looked at, a little stone breaks off the ceiling's
 // underside somewhere over the open water in view (VIEW_IN px in from the
 // view's sides, over none of the spans cfg.spare names, with DROP_LEAST px
 // of air under it at least; PICK_TRIES spots looked at): first a few of
@@ -24,8 +24,9 @@ import * as Surface from '../utils/cave-surface.js'
 // deeper, the darker: tinted from their own colour to
 // CAVE_CFG.crumble.deep at the bed, under the water's own dark. On the bed
 // they come to rest and are gone in it over FADE s, settling SETTLE px.
-// The lumps are LOOKS pictures of soil painted once per live k (CELL px
-// each, BAKE px a px).
+// Nothing here is a clod: the lump is a pebble LUMP_SIZE..+RANGE px in
+// radius, the crumbs are grit. They are LOOKS pictures of stony soil painted
+// once per live k (CELL px each, BAKE px a px: near their size on the screen).
 //
 const GAP = 4
 const GAP_RANGE = 6
@@ -36,32 +37,32 @@ const PICK_TRIES = 10
 const DROP_LEAST = 120
 const LOOK_UP = 900
 const CRUMBS = 9
-const CRUMB_SPREAD = 38
+const CRUMB_SPREAD = 26
 const CRUMB_TIME = 1.1
 const LUMP_DELAY = 0.7
-const LUMP_SIZE = 19
-const LUMP_SIZE_RANGE = 9
-const CRUMB_SIZE = 2.6
-const CRUMB_SIZE_RANGE = 4
+const LUMP_SIZE = 3.6
+const LUMP_SIZE_RANGE = 1.8
+const CRUMB_SIZE = 1.2
+const CRUMB_SIZE_RANGE = 1.4
 const IN_SOIL = 1.3
 const GRAVITY = 1100
 const SPIN = 2.6
 const WATER_KEEP = 0.16
-const SINK = 62
+const SINK = 48
 const CRUMB_SINK = 0.55
 const DRAG = 2.4
-const ROCK = 16
+const ROCK = 9
 const ROCK_HZ = 0.55
 const FADE = 1.6
-const SETTLE = 4
+const SETTLE = 2
 const DARKEN = 0.9
-const LUMP_WAVE = 1.1
-const CRUMB_WAVE = 0.12
-const DROPLETS = 12
-const DROPLET_UP = 110
-const DROPLET_UP_RANGE = 130
-const DROPLET_OUT = 85
-const DROPLET_R = 1.6
+const LUMP_WAVE = 0.34
+const CRUMB_WAVE = 0.07
+const DROPLETS = 6
+const DROPLET_UP = 70
+const DROPLET_UP_RANGE = 80
+const DROPLET_OUT = 45
+const DROPLET_R = 1.1
 const DROPLET_G = 900
 const DT_MOST = 1 / 30
 //
@@ -72,20 +73,20 @@ const DT_MOST = 1 / 30
 // CONTOUR px wide, with SPECKS grains and little stones in it.
 //
 const LOOKS = 4
-const CELL = 52
-const BAKE = 2
+const CELL = 16
+const BAKE = 3
 const FILL = 0.84
-const POINTS = 13
-const RAGGED = 0.34
+const POINTS = 9
+const RAGGED = 0.26
 const FLAT = 0.76
 const BODY_OFF = 0.16
 const SHADE_OFF = 0.5
-const CONTOUR = 1.2
-const SPECKS = 34
-const SPECK = 0.7
-const SPECK_RANGE = 1.5
+const CONTOUR = 0.9
+const SPECKS = 8
+const SPECK = 0.4
+const SPECK_RANGE = 0.6
 const SEED = 8811
-const SPRITE = 'cave0-crumble-v2'
+const SPRITE = 'cave0-crumble-v3'
 const TAU = Math.PI * 2
 const HALF = 0.5
 const RAD_TO_DEG = 180 / Math.PI

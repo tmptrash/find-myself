@@ -3,6 +3,7 @@ import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
 import { clearPictureRect, cutPicture, forgetPicture, lazyPicture, pictureOf } from './forest-picture.js'
 import { isWorldSpanInView } from './forest-static-bake.js'
 import { bakeForestFootPlants } from './forest-foot-plants.js'
+import * as PlantSway from './forest-plant-sway.js'
 import { STONE_KIND, forestGroundStones } from './forest-stones.js'
 import * as EarthMerge from './forest-earth-merge.js'
 //
@@ -140,19 +141,21 @@ export function trunkHalfWidth(inst) {
  * nothing is drawn until loadForestShoreTree() has resolved).
  * @param {Object} cfg - Configuration
  * @param {Object} cfg.k - Kaplay inst
+ * @param {Object} cfg.sway - The level's swaying plants (forest-plant-sway.js)
  * @param {Object} cfg.layout - Result of buildForestShoreTreeLayout()
  * @returns {Object} Shore-tree inst (treeData.horizBranch: the landing branch)
  */
 export function create(cfg) {
-  const { k, layout } = cfg
+  const { k, layout, sway } = cfg
   const branchTopY = layout.branchAttachY - BRANCH_HALF_W
   const scale = (layout.groundY - branchTopY) / (FOOT_Y - BRANCH.y)
   const x1 = Math.round(layout.x + (BRANCH.x1 - FOOT_X) * scale)
   const x2 = Math.round(layout.x + (BRANCH.x2 - FOOT_X) * scale)
   const y = Math.round(branchTopY)
   const horizBranch = { x1, x2, y: layout.branchAttachY, physY: y, w: BRANCH_HALF_W * 2, platSegs: [{ x1, x2, y }] }
-  const inst = { k, x: layout.x, groundY: layout.groundY, scale, treeData: { horizBranch } }
-  bakeSprites(inst)
+  const inst = { k, x: layout.x, groundY: layout.groundY, scale, treeData: { horizBranch }, greens: null }
+  const baked = bakeSprites(inst)
+  baked && (inst.greens = PlantSway.addFootPlants(sway, baked.plants, inst.x, inst.groundY))
   return inst
 }
 
@@ -245,12 +248,12 @@ export function onDraw(inst, opacity = 1, view = null) {
   const baked = bakeSprites(inst)
   if (!baked) return
   const k = inst.k
-  const { crown, roots, plants } = baked
+  const { crown, roots } = baked
   isWorldSpanInView(roots.x - CULL_PAD, roots.x + roots.w + CULL_PAD, view) && !EarthMerge.isMerged(inst, roots.sprite) &&
     k.drawSprite({ sprite: roots.sprite, pos: k.vec2(roots.x, roots.y), opacity })
   if (!isWorldSpanInView(crown.x - CULL_PAD, crown.x + crown.w + CULL_PAD, view)) return
   k.drawSprite({ sprite: crown.sprite, pos: k.vec2(crown.x, crown.y), opacity })
-  k.drawSprite({ sprite: plants.sprite, pos: k.vec2(inst.x + plants.dx, inst.groundY + plants.dy), opacity })
+  inst.greens && PlantSway.drawRow(inst.greens, opacity)
 }
 //
 // The tree's and the roots' sprites with their world top-left and the greens

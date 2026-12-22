@@ -1,0 +1,197 @@
+import * as Panel from '../../../utils/layers-panel.js'
+import { FOREST_CFG } from '../cfg.js'
+import * as AppleBug from '../components/apple-bug.js'
+import * as WaterFlower from '../components/water-flower.js'
+import * as Atmosphere from './forest-level-atmosphere.js'
+import * as ForestGroundLine from './forest-ground-line.js'
+//
+// What stands in the forest level's layers panel (utils/layers-panel.js,
+// `?layers=1` or a tap with three fingers): a box for each animal and each
+// kind of plant of the level that is drawn live, the forest behind them, and
+// the ground line the centipede's and the hero's feet are laid on (the red
+// line, drawn column by column every LINE_STEP px over the view, LINE_W px
+// wide). The midges have a field of how many there are. A layer unticked is
+// gone for the hero too (the level asks shows()): the centipede does not
+// hunt nor carry him, the mushrooms and stalk eyes do not throw him up, the
+// bombs do not come down. Boxes of their own put the hero somewhere
+// (HERO_SPOTS): ticked at their place, unticked at the level's start. The
+// trees stay: their branches carry him. "hidden hero": nothing in the
+// forest sees or hurts him.
+//
+const KEY_SAVED = 'forest.layers'
+const KEY_TOUCH = 'forest.layersByTouch'
+const LINE_STEP = 2
+const LINE_W = 1
+//
+// The places the hero's boxes put him: each one's key (the level's onPlace
+// is told it) and its label.
+//
+export const HERO_SPOT = { LAKE_SHORE: 'lakeShore', BEFORE_PIT: 'beforePit' }
+const HERO_SPOTS = [{ key: HERO_SPOT.LAKE_SHORE, label: 'lake shore' }, { key: HERO_SPOT.BEFORE_PIT, label: 'before pit' }]
+
+/**
+ * What the panel can hide.
+ */
+export const LAYER = {
+  CENTIPEDE: 'centipede',
+  APPLE_BUG: 'appleBug',
+  BUD: 'bud',
+  MIDGES: 'midges',
+  GRASS: 'grass',
+  GROUND_PLANTS: 'groundPlants',
+  MUSHROOMS: 'mushrooms',
+  TRAMPOLINES: 'trampolines',
+  STALK_EYES: 'stalkEyes',
+  WATER_FLOWER: 'waterFlower',
+  EYE_FLOWER: 'eyeFlower',
+  BOMBS: 'bombs',
+  APPLES: 'apples',
+  ALGAE: 'algae',
+  BACKDROP: 'backdrop',
+  HIDDEN_HERO: 'hiddenHero',
+  RAY: 'ray'
+}
+const GROUPS = [
+  {
+    title: 'Animals',
+    rows: [
+      { key: LAYER.CENTIPEDE, label: 'centipede' },
+      { key: LAYER.APPLE_BUG, label: 'apple eater' },
+      { key: LAYER.BUD, label: 'flying bud' },
+      { key: LAYER.MIDGES, label: 'fireflies', count: true }
+    ]
+  },
+  {
+    title: 'Plants',
+    rows: [
+      { key: LAYER.GRASS, label: 'grass' },
+      { key: LAYER.GROUND_PLANTS, label: 'ground plants' },
+      { key: LAYER.MUSHROOMS, label: 'mushrooms' },
+      { key: LAYER.TRAMPOLINES, label: 'trampolines' },
+      { key: LAYER.STALK_EYES, label: 'stalk eyes' },
+      { key: LAYER.WATER_FLOWER, label: 'water flower' },
+      { key: LAYER.EYE_FLOWER, label: 'eye flower' },
+      { key: LAYER.BOMBS, label: 'bombs' },
+      { key: LAYER.APPLES, label: 'apples' },
+      { key: LAYER.ALGAE, label: 'algae' }
+    ]
+  },
+  {
+    title: 'Debug',
+    rows: [
+      { key: LAYER.BACKDROP, label: 'background' },
+      { key: LAYER.HIDDEN_HERO, label: 'hidden hero', off: true }
+    ]
+  }
+]
+const APART = [{ key: LAYER.RAY, label: 'red line', off: true }]
+//
+// The watch list's kinds, in the order it shows them.
+//
+const TYPES = [
+  { name: 'hero', group: 'hero', one: true },
+  { name: 'centipede', group: 'centipede', one: true },
+  { name: 'apple eater', group: 'apple eater', one: true },
+  { name: 'flying bud', group: 'flying bud', one: true }
+]
+const TYPE = { HERO: 0, CENTIPEDE: 1, APPLE_BUG: 2, BUD: 3 }
+//
+// The apple eater's: how long it still sits in its burrow (s).
+//
+const NEEDS = [{ key: 'hideLeft', most: 20 }]
+const SPEC = {
+  savedKey: KEY_SAVED,
+  touchKey: KEY_TOUCH,
+  colors: FOREST_CFG.layers,
+  groups: GROUPS,
+  apart: APART,
+  spots: HERO_SPOTS,
+  types: TYPES,
+  needs: NEEDS,
+  onShow,
+  counts: {
+    of: inst => inst.level.midges.midges.length,
+    set: (inst, key, n) => Atmosphere.setForestMidgeCount(inst.level.midges, n),
+    usual: () => Atmosphere.FOREST_MIDGE_COUNT
+  },
+  entriesOf,
+  onDraw: drawGroundLine,
+  drawBones
+}
+
+export { onToggleTap, shows, isOn, onUpdate, onDraw, destroy } from '../../../utils/layers-panel.js'
+
+/**
+ * Creates the panel when it is asked for (see layers-panel.js create).
+ * @param {Object} cfg
+ * @param {Object} cfg.k - Kaplay instance
+ * @param {Object} cfg.level - The forest level
+ * @param {() => void} cfg.onLines - Called once a layer is shown or hidden (the level's things shown as the boxes have them)
+ * @param {(spot: string, on: boolean) => void} cfg.onPlace - One of the hero's boxes (HERO_SPOT) ticked (put him there) or unticked (put him at the level's start)
+ * @returns {Object|null} Panel inst, null when it is not asked for
+ */
+export function create(cfg) {
+  return Panel.create(SPEC, cfg)
+}
+
+/**
+ * Opens the panel, or closes it (see layers-panel.js toggle).
+ * @param {Object|null} inst - Panel inst (null: none is open)
+ * @param {Object} cfg - As create's
+ * @returns {Object|null} The panel open now, or null
+ */
+export function toggle(inst, cfg) {
+  return Panel.toggle(SPEC, inst, cfg)
+}
+//
+// A layer shown or hidden: the ones with a switch of their own here, the
+// rest by the level as it draws (shows).
+//
+function onShow(inst, key, on) {
+  const { level } = inst
+  key === LAYER.APPLE_BUG && AppleBug.setHidden(level.appleBug, !on)
+  key === LAYER.MIDGES && (level.midges.hidden = !on)
+  key === LAYER.GROUND_PLANTS && (level.plantSway.hidden = !on)
+  key === LAYER.WATER_FLOWER && WaterFlower.setHidden(level.waterFlower, !on)
+}
+//
+// Every animal of the level whose layer is shown.
+//
+function entriesOf(inst) {
+  const { level } = inst
+  const entries = [
+    { type: TYPE.HERO, animal: level.heroInst },
+    { type: TYPE.CENTIPEDE, animal: level.predator, key: LAYER.CENTIPEDE },
+    { type: TYPE.APPLE_BUG, animal: level.appleBug, key: LAYER.APPLE_BUG },
+    { type: TYPE.BUD, animal: level.propellerBud, key: LAYER.BUD }
+  ]
+  inst.watched?.type === TYPE.HERO && level.heroInst && (inst.watched.animal = level.heroInst)
+  return entries.filter(entry => entry.animal && (!entry.key || Panel.shows(inst, entry.key)))
+}
+//
+// The ground line over the view, while its box is ticked.
+//
+function drawGroundLine(inst) {
+  if (inst.hidden[LAYER.RAY]) return
+  const { k, level } = inst
+  const half = k.width() / 2 / (k.getCamScale().x || 1)
+  const x1 = Math.floor(k.getCamPos().x - half)
+  const count = Math.ceil(half * 2 / LINE_STEP) + 2
+  inst.linePts?.length === count || (inst.linePts = Array.from({ length: count }, () => k.vec2(0, 0)))
+  inst.linePts.forEach((p, i) => p.set(x1 + i * LINE_STEP, ForestGroundLine.surfaceY(level.groundLine, x1 + i * LINE_STEP, level.floorY)))
+  k.drawLines({ pts: inst.linePts, width: LINE_W, color: inst.joint })
+}
+//
+// An animal's skeleton: the centipede's back and each leg from its segment
+// to its foot; the apple eater's legs from its body.
+//
+function drawBones(inst, animal) {
+  if (animal === inst.level.predator) {
+    animal.legs.forEach(leg => Panel.drawSpine(inst, [animal.segments[leg.seg], { x: leg.footX, y: leg.footY }]))
+    return Panel.drawSpine(inst, animal.segments)
+  }
+  if (animal !== inst.level.appleBug) return 0
+  const body = { x: animal.x, y: animal.surfaceY - animal.lift + Math.min(...animal.legs.map(leg => leg.hip.y)) }
+  animal.legs.forEach(leg => Panel.drawSpine(inst, [body, { x: leg.footX, y: animal.surfaceY - leg.footLift }]))
+  return 1
+}

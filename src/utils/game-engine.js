@@ -561,7 +561,7 @@ function onWebGLContextRestored() {}
 function buildSetupTasks(k) {
   return [
     { run: () => k.loadFont(CFG.visual.fonts.regularFull.replace(/'/g, ''), versioned("./fonts/compact/JetBrainsMono_Regular.woff2")) },
-    { run: () => k.loadFont(CFG.visual.fonts.thinFull.replace(/'/g, ''), versioned("./fonts/compact/JetBrainsMono_Thin.woff2")) },
+    { run: () => k.loadFont(CFG.visual.fonts.boldFull.replace(/'/g, ''), versioned("./fonts/compact/JetBrainsMono_Bold.woff2")) },
     { run: () => loadHeroSprites(k), gpu: true },
     { run: () => sceneReady(k) },
     { run: () => sceneMenu(k) },

@@ -2,6 +2,7 @@ import { forgetPicture, lazyPicture, pictureOf, cutSheetPieces } from './forest-
 import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
 import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
 import { createCanvasAtlasBuilder } from '../../../utils/helper.js'
+import * as TurnedView from './forest-turned-view.js'
 
 //
 // Parts of the apple bug cut from assets/forest/apple_bug.png: its hood of
@@ -42,7 +43,7 @@ const ANTENNA_FAR_ON_HEAD = { x: 1300, y: 225 }
 // Antennae: both rise from their base at the lower end and bend forward
 // (the far one lower and flatter).
 //
-const ANTENNA_NEAR = { x: 1481, y: 230, w: 155, h: 170, base: { x: 1498, y: 384 } }
+const ANTENNA_NEAR = { x: 1481, y: 230, w: 156, h: 170, base: { x: 1498, y: 384 } }
 const ANTENNA_FAR = { x: 1551, y: 287, w: 159, h: 127, base: { x: 1565, y: 398 } }
 //
 // The leg's pieces (thigh, curled foot): box, proximal joint a and distal
@@ -73,6 +74,21 @@ const LEGS = [
   { hip: { x: 475, y: 433 }, place: 0.3, far: true, group: 1 },
   { hip: { x: 585, y: 433 }, place: 1, far: true, group: 0 }
 ]
+//
+// Turning round towards the viewer: the hood, body and head seen from
+// TURN_VIEWS angles between their side view and their front, each part this
+// deep (half its breadth, sheet px), worked out from its side picture at
+// TURN_BAKE times its world size. Its legs stand LEG_HIP_OUT to LEG_FOOT_OUT
+// (hip to foot) and its antennae ANTENNA_OUT off its middle line.
+//
+const TURN_VIEWS = 8
+const TURN_BAKE = 4
+const SHELL_DEPTH = 205
+const BODY_DEPTH = 140
+const HEAD_DEPTH = 122
+const LEG_HIP_OUT = 95
+const LEG_FOOT_OUT = 175
+const ANTENNA_OUT = 52
 const image = lazyPicture(URL)
 const bakedByK = new WeakMap()
 
@@ -86,8 +102,10 @@ const bakedByK = new WeakMap()
  * @returns {Promise<Object|null>} Baked parts: shell and body round the
  *   body's origin, the head round the neck, antennae round their bases, legs (hip,
  *   place, far, step group, the shared pieces round their proximal joints with their axis angle and
- *   length), the neck, mouth and antenna bases, and the shell's box (null if
- *   the picture failed to load)
+ *   length), the neck, mouth and antenna bases, and the shell's box; shell,
+ *   body and head come with their views from the side (first) to the front
+ *   (last), legs and antennae with how far they stand off the middle line
+ *   (null if the picture failed to load)
  */
 export async function load(k, shellWidth) {
   const cached = bakedByK.get(k)
@@ -99,18 +117,26 @@ export async function load(k, shellWidth) {
   const cuts = cutSheetPieces(img, rects)
   const atlas = createCanvasAtlasBuilder()
   const firstLegPart = rects.length - LEG_PIECES.length
+  const head = headToAssembled
+  const turns = [
+    turnParts(atlas, cuts[0], scale, { x: BODY_ORIGIN.x - SHELL_AT.x, y: BODY_ORIGIN.y - SHELL_AT.y }, SHELL_DEPTH, GRAIN_SEED),
+    turnParts(atlas, cuts[1], scale, { x: BODY_ORIGIN.x - BODY_AT.x, y: BODY_ORIGIN.y - BODY_AT.y }, BODY_DEPTH, GRAIN_SEED + 1),
+    turnParts(atlas, cuts[2], scale, { x: NECK.x - HEAD.x, y: NECK.y - HEAD.y }, HEAD_DEPTH, GRAIN_SEED + 2)
+  ]
   const parts = cuts.map((cut, i) => {
     const canvas = scalePart(cut, i >= firstLegPart ? scale * LEG_SCALE : scale, GRAIN_SEED + i)
     return { tile: atlas.register(canvas), rect: rects[i] }
   })
   atlas.build(k)
   const legPieces = LEG_PIECES.map((piece, i) => legPiece(piece, parts[firstLegPart + i], scale * LEG_SCALE))
-  const head = headToAssembled
   const out = {
     scale,
-    shell: { tile: parts[0].tile, anchor: anchorOf(parts[0], SHELL_AT, BODY_ORIGIN) },
-    body: { tile: parts[1].tile, anchor: anchorOf(parts[1], BODY_AT, BODY_ORIGIN) },
-    head: { tile: parts[2].tile, anchor: anchorOf(parts[2], HEAD_AT, head(NECK)) },
+    shell: withViews(parts[0].tile, anchorOf(parts[0], SHELL_AT, BODY_ORIGIN), turns[0]),
+    body: withViews(parts[1].tile, anchorOf(parts[1], BODY_AT, BODY_ORIGIN), turns[1]),
+    head: withViews(parts[2].tile, anchorOf(parts[2], HEAD_AT, head(NECK)), turns[2]),
+    antennaOut: ANTENNA_OUT * scale,
+    hipOut: LEG_HIP_OUT * scale,
+    footOut: LEG_FOOT_OUT * scale,
     antennaNear: { tile: parts[3].tile, anchor: anchorOf(parts[3], ANTENNA_NEAR, ANTENNA_NEAR.base) },
     antennaFar: { tile: parts[4].tile, anchor: anchorOf(parts[4], ANTENNA_FAR, ANTENNA_FAR.base) },
     neck: toLocal(head(NECK), scale),
@@ -154,6 +180,28 @@ function scalePart(cut, scale, seed) {
     grainBlockSize: forestFilmGrainBlockPxForTier('gameplay')
   }, seed)
   return canvas
+}
+//
+// A part's views on its way round to its front (the side view itself left
+// out), each with the anchor of the point it is drawn round.
+//
+function turnParts(atlas, cut, scale, pivot, depth, seed) {
+  const bake = scale * TURN_BAKE
+  const side = document.createElement('canvas')
+  side.width = Math.ceil(cut.width * bake)
+  side.height = Math.ceil(cut.height * bake)
+  const ctx = side.getContext('2d', { willReadFrequently: true })
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(cut, 0, 0, side.width, side.height)
+  const yaws = Array.from({ length: TURN_VIEWS }, (_, i) => (i + 1) / TURN_VIEWS * Math.PI / 2)
+  const views = TurnedView.create(side, { pivotX: pivot.x * bake, depth: depth * bake, yaws })
+  side.width = 0
+  side.height = 0
+  const anchor = { x: 0, y: pivot.y / cut.height * 2 - 1 }
+  return views.map(view => ({ tile: atlas.register(scalePart(view, 1 / TURN_BAKE, seed)), anchor }))
+}
+function withViews(tile, anchor, turns) {
+  return { tile, anchor, views: [{ tile, anchor }, ...turns] }
 }
 //
 // A leg piece drawn round its proximal joint: the angle of its own axis

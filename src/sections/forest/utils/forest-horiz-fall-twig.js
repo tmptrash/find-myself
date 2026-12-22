@@ -45,7 +45,7 @@ const TWIG_BEHIND_HEAD = 6
 // falling stick runs to +X from its cut end: TWIG_FALL_FACE): it slides
 // along the back to its seat behind the head — TWIG_SEAT_SLIDE_RATE of the
 // way left a second, never slower than TWIG_SEAT_SLIDE_MIN px/s — and
-// swings round to the tail side as on any turn (TWIG_TURN_RATE). Set
+// swings round to the tail side no faster than TWIG_TURN_RATE. Set
 // straight on its seat, its middle leapt up to 85 px in the frame it was
 // caught.
 //
@@ -63,8 +63,11 @@ const TWIG_BACK_REST = TWIG_MAIN_W * 0.5 + 0.5
 const TWIG_TOP_ABOVE_AXIS = TWIG_MAIN_W * 0.5
 //
 // A turn swings the stick round a vertical line through its pinned end
-// instead of tilting it, at TWIG_TURN_RATE (its face from one side to the
-// other in 2 / TWIG_TURN_RATE s): its side foreshortens with the face, and
+// instead of tilting it, together with the back it lies on: its face is how
+// far to a side the body under its far end lies from the head, a share of
+// that stretch laid straight (TWIG_FACE_GAIN over it, so a body only a
+// little bent still carries it full side on), followed no faster than
+// TWIG_TURN_RATE a second. Its side foreshortens with the face, and
 // its far end's cut — a round of TWIG_MAIN_W across — turns into view as an
 // ellipse TWIG_MAIN_W × sqrt(1 - face²) wide (bark round it, the wood
 // inside it TWIG_CUT_WOOD of it, a ring TWIG_CUT_RING of it), so seen
@@ -81,7 +84,8 @@ const TWIG_TOP_ABOVE_AXIS = TWIG_MAIN_W * 0.5
 // mirrored through none), so he keeps his place on the centipede instead of
 // ending up at the stick's other end.
 //
-const TWIG_TURN_RATE = 5
+const TWIG_TURN_RATE = 9
+const TWIG_FACE_GAIN = 1.12
 const TWIG_SIDE_ON = 0.97
 const TWIG_SLICE_PX = 2
 const TWIG_CUT_WOOD = 0.72
@@ -141,6 +145,7 @@ export function create(cfg) {
     respawnWait: 0,
     regrowT: 0,
     onCycleReset: null,
+    perches: [],
     shake: { angle: 0, velocity: 0 },
     ridePlat: makeRidePlatform(k)
   }
@@ -329,7 +334,7 @@ export function onUpdate(inst, dt, floorY, predator, heroChar) {
  */
 export function onDraw(inst, opacity, view, mounted = false) {
   const look = inst?.look
-  if (!look || !inst.twigs.length || opacity <= 0) return
+  if (!look || !inst.twigs.length || opacity <= 0 || (mounted && !carriedTwig(inst))) return
   const k = inst.k
   inst.twigs.forEach(twig => {
     if (twig.phase === 'gone' || (twig.phase === 'predatorMount') !== mounted) return
@@ -462,7 +467,7 @@ export function isHeroShieldedByTwig(inst, char) {
  */
 export function snapHeroPredatorTwigRide(inst, char, hero) {
   if (!inst) return
-  const mounted = mountedTwig(inst)
+  const mounted = carriedTwig(inst)
   if (!mounted || !char?.pos) {
     releaseRider(inst, char)
     inst.riderAirborne = false
@@ -527,6 +532,12 @@ export const HORIZ_FALL_TWIG_STICK_LEN = TWIG_MAIN_LEN
 const HERO_SURFACE_DETECT_Y = 38
 const HERO_LOG_SNAP_EMBED = 1
 const HERO_HALF_W = 20
+//
+// Over a perch the hero may leave the stick for (inst.perches: the stump) he
+// boards nothing while his feet are no lower than PERCH_BELOW px under its
+// top: the stick, risen nearly as high as it, caught him off the stump again.
+//
+const PERCH_BELOW = 8
 const ISLAND_WALL_GAP = 1
 
 function heroLeftRideStick(inst, char, mounted, hero) {
@@ -571,6 +582,7 @@ function tryLockRider(inst, char, mounted, midX, velY, hero) {
   if (shift && Math.sign(shift) === Math.sign(offset) &&
     Math.abs(offset) >= TWIG_RIDE_PLAT_HALF_W - TWIG_RIDE_EDGE_INSET - 0.5) return
   const footY = char.pos.y + HERO_SURFACE_DETECT_Y
+  if (isOverPerch(inst, char.pos.x, footY)) return
   const onPlat = char.curPlatform?.() === inst.ridePlat
   //
   // Standing on other solid ground next to the stick (the island top sits
@@ -603,6 +615,12 @@ function tryLockRider(inst, char, mounted, midX, velY, hero) {
   detachHeroFromRidePlatform(char)
 }
 
+//
+// Whether feet at a point are on or over one of the perches (PERCH_BELOW).
+//
+function isOverPerch(inst, x, footY) {
+  return inst.perches.some(perch => x > perch.x1 - HERO_HALF_W && x < perch.x2 + HERO_HALF_W && footY <= perch.y + PERCH_BELOW)
+}
 //
 // After a landing, ease into the reversed heading instead of snapping dir/vx.
 //
@@ -875,6 +893,14 @@ function mountedTwig(inst) {
   return inst?.twigs?.find(twig => twig.phase === 'predatorMount') ?? null
 }
 
+//
+// The stick on the centipede's back while the centipede is about (hidden by
+// the layers panel, it carries nobody).
+//
+function carriedTwig(inst) {
+  return inst.predator?.obj?.hidden ? null : mountedTwig(inst)
+}
+
 function stepTwig(twig, dt, floorY, predator, inst) {
   if (twig.phase === 'idle') return
   if (twig.phase === 'predatorMount') {
@@ -1018,12 +1044,27 @@ function placeTwigOnBack(twig, predator, dt, riderLocked, rideDir, twigInst) {
     twig.face = tailDir
   } else {
     twig.face == null && (twig.face = tailDir)
-    twig.face += Math.max(-TWIG_TURN_RATE * dt, Math.min(TWIG_TURN_RATE * dt, tailDir - twig.face))
+    twig.face += Math.max(-TWIG_TURN_RATE * dt, Math.min(TWIG_TURN_RATE * dt, bodyFace(predator) - twig.face))
   }
   twig.rot = 0
   twig.seatSlide = slideToSeat(twig.seatSlide, dt)
   twig.x = twigSeatX(twig, head) + twig.seatSlide
   twig.y = backTopUnderTwig(predator, twig.x, twig.x + twig.face * TWIG_MAIN_LEN) - TWIG_BACK_REST
+}
+//
+// Which way the body under the stick lies from the head (-1 … 1, see
+// TWIG_FACE_GAIN): from the head to the segment under the stick's far end.
+//
+function bodyFace({ segments }) {
+  const head = segments[0]
+  const span = head.radius + TWIG_BEHIND_HEAD + TWIG_MAIN_LEN
+  let straight = 0
+  let i = 0
+  while (i < segments.length - 1 && straight < span) {
+    i++
+    straight += Math.hypot(segments[i].x - segments[i - 1].x, segments[i].y - segments[i - 1].y)
+  }
+  return Math.max(-1, Math.min(1, (segments[i].x - head.x) / straight * TWIG_FACE_GAIN))
 }
 //
 // Where the stick's pinned end sits: behind the head, on the side it faces.
@@ -1078,7 +1119,7 @@ function twigMidX(twig) {
 function syncRidePlatform(inst) {
   const plat = inst.ridePlat
   if (!plat) return
-  const mounted = inst.twigs.find(t => t.phase === 'predatorMount')
+  const mounted = carriedTwig(inst)
   if (!mounted) {
     hideRidePlatform(inst)
     return

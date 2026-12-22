@@ -444,7 +444,7 @@ export function create(cfg) {
     x,
     y,
     segLen: SEG_LEN * scale,
-    wBase: W_BASE * scale,
+    wBase: widthAt(scale),
     wTip: W_TIP * scale,
     thornLen: THORNS.len * scale,
     thornTip: THORNS.tipLen * scale,
@@ -547,6 +547,15 @@ export function create(cfg) {
   inst.paint = inst.colors
   cfg.drawn === false || addLayers(inst)
   return inst
+}
+
+/**
+ * How wide a stalk-eye's stalk is at its foot.
+ * @param {number} scale - Its size (1: as painted)
+ * @returns {number} World px
+ */
+export function widthAt(scale) {
+  return W_BASE * scale
 }
 
 /**

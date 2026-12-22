@@ -6,7 +6,8 @@ import { createSeededRandom, nextSeed } from '../../../utils/seeded-random.js'
 import { drawMossyHillToCanvas, mossyHillBounds, mossyHillTopY } from '../../../utils/draw-mossy-hill.js'
 import { addEyeBerry, addTaperedPass } from '../utils/forest-eye-berry.js'
 import { FOREST_PAL, forestRgb } from '../utils/forest-palette.js'
-import { drawStaticDecorSprite, ensureStaticDecorSprite, isWorldSpanInView, staticBakeHolder } from '../utils/forest-static-bake.js'
+import * as PlantSway from '../utils/forest-plant-sway.js'
+import { ensureStaticDecorSprite, isWorldSpanInView, staticBakeHolder } from '../utils/forest-static-bake.js'
 import * as SoilSeam from '../utils/forest-soil-seam.js'
 import { forestFloorPainterColors } from './forest-floor.js'
 import { drawForestPlant } from '../utils/forest-plants.js'
@@ -434,6 +435,7 @@ const DRAW_CULL_PAD = 24
  * @param {number} cfg.lakeX2 - Lake right edge (world X)
  * @param {number} cfg.reachTriggerX - Big tree X: stretched blades and the flower head never pass just short of it
  * @param {function(): ({x: number, y: number}|null)} cfg.getHeroPos - Hero body centre
+ * @param {Object} cfg.sway - The level's swaying plants (forest-plant-sway.js)
  * @param {function(): boolean} cfg.isVisible - True while the island exists (colour world + lake)
  * @param {function(): ({x1: number, x2: number}|null)} [cfg.getView] - Visible world X span (null: always draw)
  * @returns {Object} Eye-flower inst
@@ -523,7 +525,14 @@ export function create(cfg) {
       }
     }
   ])
-  bakeIsland(inst)
+  const island = bakeIsland(inst)
+  island && (inst.islandRow = PlantSway.addRow(cfg.sway, {
+    sprite: island.sprite,
+    x: island.x,
+    y: island.y,
+    holdsGround: true,
+    baseAt: x => x < inst.hill.x2 ? mossyHillTopY(inst.hill, x) : inst.waterY
+  }))
   return inst
 }
 
@@ -1384,7 +1393,7 @@ function drawIsland(inst) {
   if (!inst.visible) return
   const baked = bakeIsland(inst)
   if (!baked || !isWorldSpanInView(baked.x, baked.x + baked.w, flowerViewRange(inst))) return
-  drawStaticDecorSprite(inst.k, baked)
+  PlantSway.drawRow(inst.islandRow)
 }
 //
 // The island is baked as the flower is created (not on its first frame on

@@ -250,7 +250,7 @@ export function clearPictureRect(canvas, rect, clear, scale) {
 /**
  * Cuts the shapes of a sheet out onto their own canvases: every connected
  * piece of solid pixels (backdrop fringe wiped) goes to the rect holding the
- * centre of its bounding box, with the soft pixels on its rim, so a rect
+ * centre of its bounding box (of several, the one centred nearest), with the soft pixels on its rim, so a rect
  * that overlaps a neighbour's never takes a piece of it (one pixel read of
  * the loaded image, never of a drawn GPU canvas).
  * @param {HTMLImageElement|HTMLCanvasElement} img - Loaded sheet
@@ -294,8 +294,8 @@ export function cutSheetPieces(img, rects) {
 }
 //
 // Owning rect of every sheet pixel (-1: none): solid pixels grouped into
-// 4-connected pieces, each piece given to the rect holding its bounding
-// box's centre; soft pixels take the owner of a solid 8-neighbour.
+// 4-connected pieces, each piece given to a rect by its bounding box's
+// centre (rectAt); soft pixels take the owner of a solid 8-neighbour.
 //
 function pieceOwners(alpha, w, h, rects) {
   const label = new Int32Array(w * h).fill(-1)
@@ -327,7 +327,7 @@ function pieceOwners(alpha, w, h, rects) {
     }
     const cx = (x1 + x2) / 2
     const cy = (y1 + y2) / 2
-    pieceOwner.push(rects.findIndex(r => cx >= r.x && cx < r.x + r.w && cy >= r.y && cy < r.y + r.h))
+    pieceOwner.push(rectAt(rects, cx, cy))
   }
   const owner = new Int32Array(w * h).fill(-1)
   for (let i = 0; i < w * h; i++) label[i] >= 0 && (owner[i] = pieceOwner[label[i]])
@@ -346,6 +346,23 @@ function pieceOwners(alpha, w, h, rects) {
     }
   }
   return owner
+}
+//
+// The rect holding a point (-1: none); where they overlap, the one whose
+// own centre is nearest to it.
+//
+function rectAt(rects, x, y) {
+  let best = -1
+  let bestD = Infinity
+  rects.forEach((r, i) => {
+    if (x < r.x || x >= r.x + r.w || y < r.y || y >= r.y + r.h) return
+    const d = Math.hypot(r.x + r.w / 2 - x, r.y + r.h / 2 - y)
+    if (d < bestD) {
+      best = i
+      bestD = d
+    }
+  })
+  return best
 }
 //
 // What a lazy picture's `prepare` makes of it (the picture itself with

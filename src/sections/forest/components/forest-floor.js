@@ -2,6 +2,7 @@ import { drawGroundRimToCanvas, groundRimBounds } from '../../../utils/draw-grou
 import { createSeededRandom, nextSeed } from '../../../utils/seeded-random.js'
 import { forestContactShadowRgb, paintForestContactShadow } from '../utils/forest-atmosphere.js'
 import { FOREST_PAL } from '../utils/forest-palette.js'
+import * as PlantSway from '../utils/forest-plant-sway.js'
 import { drawStaticDecorSprite, ensureStaticDecorSprite, isWorldSpanInView, staticBakeHolder } from '../utils/forest-static-bake.js'
 import { forgetPicture, lazyPicture, pictureOf } from '../utils/forest-picture.js'
 import { drawForestPlant, forestPlantBounds } from '../utils/forest-plants.js'
@@ -19,9 +20,10 @@ import * as ForestGroundLine from '../utils/forest-ground-line.js'
 //
 const LAYOUT_SEED = 40213
 const CHUNK_W = 420
-const BAKE_VARIANT = 'v11'
+const BAKE_VARIANT = 'v12'
 const BAKE_HOLDER_ID = 'forest-floor'
-const SEED_BACK = 7100
+const SEED_GROUND = 7100
+const SEED_BACK = 7200
 const SEED_FRONT = 7300
 const VIEW_CULL_PAD = 80
 const MIN_DRAW_OPACITY = 0.02
@@ -119,6 +121,7 @@ export function paintForestFloorHill(ctx, x2, floorY, scale = 1) {
  * @param {Array<{x1: number, x2: number}>} cfg.rimSpans - Ground runs that get the ragged rim
  * @param {Function} cfg.isSpotFree - (x, halfW) => boolean, false over water, trampolines, trunks, cave
  * @param {number[]} [cfg.accentXs] - World X of red accent plants (ear-trees) that fern / spike patches keep clear of
+ * @param {Object} cfg.sway - The level's swaying plants (forest-plant-sway.js)
  * @param {Function} cfg.getOpacity - () => number, 0 outside the colour world
  * @param {number} cfg.backZ - Z of the layer behind the hero
  * @param {number} cfg.frontZ - Z of the layer in front of the hero
@@ -131,21 +134,25 @@ export function create(cfg) {
     floorY,
     getOpacity,
     isSpotFree,
+    sway: cfg.sway,
     accentXs: cfg.accentXs ?? [],
     colors: { ...forestFloorPainterColors(), contactShadow: forestContactShadowRgb() },
     hill: { x1: hillX2 - HILL_W, x2: hillX2, floorY, height: HILL_W * HILL_RECT.h / HILL_RECT.w },
     backZ,
     frontZ,
     items: [],
+    ground: [],
     back: [],
     front: []
   }
   const rng = createSeededRandom(LAYOUT_SEED)
   const patchItems = buildPatchItems(inst, rng, xMin, xMax)
   const backItems = [...buildRimItems(rimSpans, rng), ...buildBackItems(inst, rng, xMin, xMax), ...patchItems.filter(item => !item.front)]
-  inst.items = [...backItems, ...patchItems.filter(item => item.front)]
-  inst.back = bakeChunks(inst, backItems, 'back', SEED_BACK)
-  inst.front = bakeChunks(inst, patchItems.filter(item => item.front), 'front', SEED_FRONT)
+  const frontItems = patchItems.filter(item => item.front)
+  inst.items = [...backItems, ...frontItems]
+  inst.ground = bakeChunks(inst, backItems.filter(isGround), 'ground', SEED_GROUND)
+  inst.back = rowsOf(inst, bakeChunks(inst, backItems.filter(item => !isGround(item)), 'back', SEED_BACK))
+  inst.front = rowsOf(inst, bakeChunks(inst, frontItems, 'front', SEED_FRONT))
   k.add([k.z(backZ), { draw() { onDraw(inst, 'back') } }])
   k.add([k.z(frontZ), { draw() { onDraw(inst, 'front') } }])
   return inst
@@ -154,7 +161,7 @@ export function create(cfg) {
 /**
  * Lays the floor's pieces into the level's ground line, each painted alone
  * once: the rim's soil lip and lumps as the ground's own surface, its moss
- * and litter cushions and every other piece no taller than the hero's leg
+ * cushions and every other piece no taller than the hero's leg
  * bulging it up where they show; taller ones only hide what they are drawn
  * over (each at its layer's z).
  * @param {Object} inst - Forest-floor inst
@@ -173,10 +180,8 @@ function onDraw(inst, layer) {
   const opacity = inst.getOpacity()
   if (opacity < MIN_DRAW_OPACITY) return
   const view = viewXRange(inst.k)
-  inst[layer].forEach(chunk => {
-    if (!isWorldSpanInView(chunk.baked.x, chunk.baked.x + chunk.baked.w, view)) return
-    drawStaticDecorSprite(inst.k, chunk.baked, opacity)
-  })
+  layer === 'back' && inst.ground.forEach(chunk => isChunkInView(chunk, view) && drawStaticDecorSprite(inst.k, chunk.baked, opacity))
+  inst[layer].forEach(chunk => isChunkInView(chunk, view) && PlantSway.drawRow(chunk.row, opacity))
 }
 
 /**
@@ -198,8 +203,7 @@ function buildPainterColors(c) {
       deep: c.mossDeep, shadow: c.mossShadow, mid: c.mossMid, light: c.mossLight, glint: c.mossGlint
     },
     rim: {
-      soil: c.rimSoil, earth: c.rimEarth, moss: c.rimMoss, mossLight: c.rimMossLight,
-      dry: c.rimDry, dryLight: c.rimDryLight
+      soil: c.rimSoil, earth: c.rimEarth, moss: c.rimMoss, dry: c.rimDry
     }
   }
 }
@@ -296,6 +300,25 @@ function bakeChunks(inst, items, slot, seedBase) {
     baked && chunks.push({ baked })
   })
   return chunks
+}
+//
+// The ground's own pieces (the rim, the hill): baked apart from the plants,
+// which sway when something brushes past.
+//
+function isGround(item) {
+  return item.kind === KIND.RIM || item.kind === KIND.HILL
+}
+//
+// Chunks of plants as rows that sway over the ground line.
+//
+function rowsOf(inst, chunks) {
+  return chunks.map(({ baked }) => ({
+    baked,
+    row: PlantSway.addRow(inst.sway, { sprite: baked.sprite, x: baked.x, y: baked.y, baseAt: () => inst.floorY })
+  }))
+}
+function isChunkInView({ baked }, view) {
+  return isWorldSpanInView(baked.x, baked.x + baked.w, view)
 }
 function itemBounds(inst, item) {
   if (item.kind === KIND.RIM) return groundRimBounds(item.x1, item.x2, inst.floorY)

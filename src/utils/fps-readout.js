@@ -9,7 +9,7 @@ import { getActiveSceneName } from './engine-switch.js'
 // panel open (LEFT_PANEL: a debug readout, as the panel is), while a level
 // runs (LEVEL_PREFIX: the active scene's name) and no loader covers it;
 // over the panel, at its left edge, PANEL_GAP CSS px over its top (the
-// panel leaves that row free: cave-layers.js PANEL_TOP).
+// panel leaves that row free: layers-panel.js PANEL_TOP).
 //
 const LEVEL_PREFIX = 'lesson-'
 const PANEL_GAP = 2

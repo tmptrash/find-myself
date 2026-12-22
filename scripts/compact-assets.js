@@ -36,7 +36,8 @@ import { LOADER_STILLS } from './loader-stills.js'
 //
 // The loader's stills (loader-stills.js) are its big eye alone, open, drawn
 // by the loader's own code (the page reads the modules from disk) on its
-// picture STILL_SCALE px a unit, see-through round it.
+// picture STILL_SCALE px a unit (a desktop shows the loader 1.94 CSS px a
+// unit), see-through round it.
 //
 // Named on the command line (`npm run compact -- cave0/x.png …`), only
 // those pictures are made again (ONLY), the rest's entries in MANIFEST
@@ -57,7 +58,7 @@ const PAD = 4
 const NEAR_LOSSLESS = 1
 const LOSSY = 0.9
 const HALVE = 2
-const STILL_SCALE = 1.5
+const STILL_SCALE = 2
 const STILL_QUALITY = 0.8
 //
 // The page the stills are drawn on: an address nothing serves, every
@@ -73,7 +74,7 @@ const SOUNDS = [
 ]
 const SOUND_EXT = '.m4a'
 const AAC_MODE = ['-f', 'm4af', '-d', 'aac', '-q', '127', '-s', '2']
-const FONTS = ['fonts/JetBrainsMono_Regular.ttf', 'fonts/JetBrainsMono_Thin.ttf']
+const FONTS = ['fonts/JetBrainsMono_Regular.ttf', 'fonts/JetBrainsMono_Bold.ttf']
 const FONT_EXT = '.woff2'
 const FONT_CSS = { src: 'fonts/jetbrains_mono.css', out: 'fonts/compact/jetbrains_mono_compact.css' }
 const FONT_CSS_URL = /url\('\.\/(\w+)\.ttf'\) format\('truetype'\)/g

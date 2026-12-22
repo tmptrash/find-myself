@@ -15,7 +15,8 @@ import * as Surface from '../utils/cave-surface.js'
 // its CRUMBS trickle down round it (within CRUMB_SPREAD px, over CRUMB_TIME
 // s), then the lump lets go (LUMP_DELAY s on), turning as it falls (GRAVITY
 // px/s²). Both start up in the soil and are drawn behind it: they come out
-// of it, none of them appears in the air. Where they meet the water they
+// of it, none of them appears in the air; the soil is heard giving way
+// (cfg.onBreak). Where they meet the water they
 // break its surface (cfg.onSplash, as hard as they are big), the lump
 // throws up DROPLETS; slowed at once (WATER_KEEP of the speed left) they
 // sink at SINK px/s (a crumb CRUMB_SINK of it: it is light), eased by DRAG,
@@ -26,9 +27,9 @@ import * as Surface from '../utils/cave-surface.js'
 // The lumps are LOOKS pictures of soil painted once per live k (CELL px
 // each, BAKE px a px).
 //
-const GAP = 9
-const GAP_RANGE = 14
-const FIRST_GAP = 5
+const GAP = 4
+const GAP_RANGE = 6
+const FIRST_GAP = 2
 const VIEW_IN = 90
 const BANK_IN = 60
 const PICK_TRIES = 10
@@ -38,10 +39,10 @@ const CRUMBS = 9
 const CRUMB_SPREAD = 38
 const CRUMB_TIME = 1.1
 const LUMP_DELAY = 0.7
-const LUMP_SIZE = 14
-const LUMP_SIZE_RANGE = 8
-const CRUMB_SIZE = 2
-const CRUMB_SIZE_RANGE = 3
+const LUMP_SIZE = 19
+const LUMP_SIZE_RANGE = 9
+const CRUMB_SIZE = 2.6
+const CRUMB_SIZE_RANGE = 4
 const IN_SOIL = 1.3
 const GRAVITY = 1100
 const SPIN = 2.6
@@ -53,7 +54,7 @@ const ROCK = 16
 const ROCK_HZ = 0.55
 const FADE = 1.6
 const SETTLE = 4
-const DARKEN = 1.3
+const DARKEN = 0.9
 const LUMP_WAVE = 1.1
 const CRUMB_WAVE = 0.12
 const DROPLETS = 12
@@ -84,7 +85,7 @@ const SPECKS = 34
 const SPECK = 0.7
 const SPECK_RANGE = 1.5
 const SEED = 8811
-const SPRITE = 'cave0-crumble-v1'
+const SPRITE = 'cave0-crumble-v2'
 const TAU = Math.PI * 2
 const HALF = 0.5
 const RAD_TO_DEG = 180 / Math.PI
@@ -100,6 +101,7 @@ const bakedFor = new WeakSet()
  * @param {Object} cfg.lake - Lake instance (cave-lake.js)
  * @param {Array<{x1: number, x2: number}>} cfg.spare - Spans of the water nothing falls on
  * @param {(x: number, strength: number) => void} cfg.onSplash - Something broke the surface at a world X (1: a full splash)
+ * @param {(x: number, y: number) => void} cfg.onBreak - A lump is breaking off the ceiling there
  * @returns {Object} Crumble inst
  */
 export function create(cfg) {
@@ -111,7 +113,8 @@ export function create(cfg) {
     lake: cfg.lake,
     spare: cfg.spare,
     onSplash: cfg.onSplash,
-    wait: FIRST_GAP + Math.random() * GAP_RANGE,
+    onBreak: cfg.onBreak,
+    wait: FIRST_GAP + Math.random() * GAP,
     pieces: Array.from({ length: CRUMBS + 1 }, (_, i) => newPiece(k, i > 0)),
     droplets: Array.from({ length: DROPLETS }, () => ({ x: 0, y: 0, vx: 0, vy: 0, floor: 0, live: false })),
     batch: PolyBatch.create(),
@@ -177,7 +180,9 @@ function breakOff(inst, view) {
   const x2 = Math.min(water.x2 - BANK_IN, view.right - VIEW_IN)
   for (let i = 0; i < PICK_TRIES && x2 > x1; i++) {
     const x = x1 + Math.random() * (x2 - x1)
-    if (inst.spare.some(span => x > span.x1 && x < span.x2) || topAt(inst, x) === null) continue
+    const top = inst.spare.some(span => x > span.x1 && x < span.x2) ? null : topAt(inst, x)
+    if (top === null) continue
+    inst.onBreak(x, top)
     inst.pieces.forEach(piece => letGo(inst, piece, x))
     return
   }

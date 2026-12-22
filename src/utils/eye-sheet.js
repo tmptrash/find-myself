@@ -31,7 +31,11 @@
 //
 // Used by the page (eye-hud.js) and by the loader's worker
 // (loader-worker.js), so it imports nothing and touches nothing of the
-// page: the canvases are made by who asks.
+// page: the canvases are made by who asks. The sheet is kept for as long as
+// the page lives, so it is held in plain memory (willReadFrequently on an
+// OffscreenCanvas): a phone that takes the GPU's memory back while the game
+// is in the background empties every other canvas, and the eye came up as a
+// lone pupil.
 //
 export const FRAMES = 3
 export const SHEET_H = 512
@@ -80,7 +84,7 @@ export function cutSheet(img, newCanvas) {
   frames.forEach(f => keepWhite(image, paper, white, f.cx - frames[0].cx, f.cy - frames[0].cy))
   ctx.putImageData(image, 0, 0)
   const canvas = newCanvas(w * FRAMES, SHEET_H)
-  const sheet = canvas.getContext('2d')
+  const sheet = canvas.getContext('2d', { willReadFrequently: true })
   frames.forEach((f, i) => sheet.drawImage(full, f.cx - halfW, f.cy - halfH, halfW * 2, halfH * 2, i * w, 0, w, SHEET_H))
   full.width = 0
   full.height = 0

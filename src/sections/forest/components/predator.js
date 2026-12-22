@@ -1,9 +1,7 @@
 import { CFG } from '../../../cfg.js'
-import { getRGB } from '../../../utils/helper.js'
-import { FOREST_PAL } from '../utils/forest-palette.js'
-import * as PolyBatch from '../../../utils/poly-batch.js'
 import { initBody, samplePredatorSpineHitPoints, tickBody } from './predator-body.js'
-import { tickLegs, solveLeg, footNow, footGround } from './predator-ik.js'
+import * as PredatorDraw from './predator-draw.js'
+import { tickLegs } from './predator-ik.js'
 import { initEyes, tickEyes } from './predator-eyes.js'
 import { tickMove, startFleeMove } from './predator-move.js'
 import {
@@ -26,70 +24,9 @@ const LEG_FIRST_SEG = 1
 //
 // Near-side legs start half a stride ahead so the two rows alternate.
 //
-const NEAR_SIDE = 1
 const NEAR_FOOT_LEAD = 5
 const NEAR_STEP_DELAY = 0.08
-const THIGH = 9
-const SHIN = 10
 const DRAW_Z = CFG.visual.zIndex.player - 1
-//
-// Back spikes: a triangle on each SPIKE_AT segment (shares of the body); in
-// a rage (inst.anger) they lie back along the body by up to SPIKE_PRESS of
-// their height and shrink by SPIKE_SQUASH.
-//
-const SPIKE_AT = [0.12, 0.2, 0.28, 0.36, 0.44, 0.52, 0.6, 0.68, 0.76, 0.84, 0.92]
-const SPIKE_H = 10
-const SPIKE_HALF = 3.2
-const SPIKE_OUTLINE_HALF_PAD = 1
-const SPIKE_OUTLINE_H_PAD = 1.4
-const SPIKE_PRESS = 0.7
-//
-// Each spike stands on the back's top edge (SPIKE_BASE_UP of its segment's
-// radius up), varies up to SPIKE_VARY in height and width and
-// SPIKE_SWEEP_VARY in sweep, shrinks with the radius (SPIKE_TAPER_POW) from
-// SPIKE_REF_R, the radius it was drawn for.
-//
-const SPIKE_BASE_UP = 0.72
-const SPIKE_SINK = 2.5
-const SPIKE_MID = 0.5
-const SPIKE_MID_WIDTH = 0.78
-const SPIKE_REF_R = 9.2
-const SPIKE_TAPER_POW = 1.6
-const SPIKE_VARY = 0.22
-const SPIKE_SWEEP = 0.55
-const SPIKE_SWEEP_VARY = 0.2
-const SPIKE_SQUASH = 0.18
-//
-// Legs: a thigh and a shin LEG_THIGH_W and LEG_SHIN_W wide, each ringed by
-// the contour (LEG_THIGH_RIM_W, LEG_SHIN_RIM_W wide), a round knee and foot.
-//
-const LEG_MAX_REACH = 0.96
-const LEG_THIGH_W = 2
-const LEG_SHIN_W = 1.7
-const LEG_THIGH_RIM_W = 3.6
-const LEG_SHIN_RIM_W = 3.1
-const LEG_KNEE_R = 2.1
-const LEG_FOOT_R = 1.9
-//
-// A forked lizard tongue flicks out of the mouth every TONGUE_MIN..+RANGE
-// seconds (TONGUE_HUNT_MIN..+RANGE while it hunts): out to TONGUE_LEN px in
-// the first TONGUE_OUT of its TONGUE_SEC, held, then back in; it shivers by
-// TONGUE_WIGGLE px and forks into two TONGUE_FORK px tines.
-//
-const TONGUE_MIN = 1.5
-const TONGUE_RANGE = 3
-const TONGUE_HUNT_MIN = 0.7
-const TONGUE_HUNT_RANGE = 1.2
-const TONGUE_SEC = 0.55
-const TONGUE_OUT = 0.3
-const TONGUE_HOLD = 0.55
-const TONGUE_LEN = 15
-const TONGUE_DROP = 1.2
-const TONGUE_W = 1.6
-const TONGUE_RIM = 1
-const TONGUE_WIGGLE = 1.4
-const TONGUE_FORK = 3.4
-const TONGUE_WIGGLE_HZ = 38
 //
 // The head turns to what it goes for, as if the jaws were an arrow pointing at
 // it: the upper jaw (the head's axis) and the lower one make a sector, and
@@ -97,29 +34,18 @@ const TONGUE_WIGGLE_HZ = 38
 // the opening as the mouth opens. Its target is the apple it eats or, attacking, the hero (HEAD_AIM_STATES),
 // within HEAD_PITCH_MAX rad up or down, eased at HEAD_PITCH_EASE per second;
 // otherwise it carries the head level. The upper jaw is part of the head and
-// never moves on its own: only the lower jaw opens, hinged at (HINGE_X,
-// HINGE_Y) off the head's centre, hanging at LOWER_REST rad below the head's
-// axis when shut and swinging LOWER_OPEN rad lower at full open.
+// never moves on its own: only the lower jaw — the poison claws — opens
+// (PredatorDraw.JAW_REST, JAW_OPEN).
 //
 // The mouth is open while it attacks (MOUTH_BY_STATE), open going for an
 // apple and between bites, and snaps shut as the lunge reaches the apple
 // (feastMouthOpen). It opens at MOUTH_OPEN_EASE and shuts at MOUTH_SHUT_EASE
-// per second; no tongue then.
+// per second.
 //
 const HEAD_PITCH_MAX = 1
 const HEAD_PITCH_EASE = 14
 const HEAD_AIM_STATES = ['hunt', 'lunge', 'stalk']
 const HERO_AIM_DY = -28
-const LOWER_REST = 0.04
-const LOWER_OPEN = 0.95
-const HINGE_X = 3
-const HINGE_Y = 3.2
-//
-// The red mouth between the jaws fills MOUTH_FILL of the sector (from the hinge).
-//
-const MOUTH_FILL = 0.72
-const LOWER_W = 3.4
-const LOWER_TIP_W = 0.6
 const MOUTH_OPEN_EASE = 12
 const MOUTH_SHUT_EASE = 40
 //
@@ -128,47 +54,17 @@ const MOUTH_SHUT_EASE = 40
 //
 const MOUTH_BY_STATE = { hunt: 0.8, lunge: 1 }
 //
-// The upper jaw's two fangs (length, thickness, how far back from its tip):
-// the far one (first, drawn first) is smaller and nearer the head, the near
-// one (over it) bigger and further out along the jaw.
+// The tail's two legs snap shut twice within TAIL_SNAP_SEC every
+// TAIL_SNAP_MIN..+RANGE seconds, and much oftener (TAIL_ATTACK_MIN..+RANGE)
+// while it attacks (inst.tailShut: 0 spread … 1 shut).
 //
-const FANGS = [{ len: 3.8, w: 1.2, back: 3.8 }, { len: 6.2, w: 1.7, back: 1 }]
-//
-// The body's seams: a round joint on every segment as wide as the lines
-// that join them (shares of its radius).
-//
-const JOINT_CONTOUR = 0.85
-const JOINT_BELLY = 0.575
-const JOINT_BACK = 0.425
-//
-// Tail shears (two horn lines) reach SHEAR_REACH past the tail, opening
-// SHEAR_OPEN; every TAIL_SNAP_MIN..+RANGE seconds they snap shut twice within
-// TAIL_SNAP_SEC, and much oftener (TAIL_ATTACK_MIN..+RANGE) while it attacks.
-//
-const SHEAR_OPEN = 8
-//
-// A claw is a ribbon of SHEAR_STEPS points, SHEAR_W thick at its root and
-// pointed (SHEAR_TIP_W) at its tip, ringed by SHEAR_RIM more; it curls in
-// over SHEAR_CURL of a half wave.
-//
-const SHEAR_STEPS = 7
-const SHEAR_W = 4
-const SHEAR_TIP_W = 0.2
-const SHEAR_RIM = 2
-const SHEAR_CURL = 0.65
 const TAIL_SNAP_MIN = 2.5
 const TAIL_SNAP_RANGE = 4
 const TAIL_SNAP_SEC = 0.5
 const TAIL_ATTACK_MIN = 0.35
 const TAIL_ATTACK_RANGE = 0.5
-//
-// Hit reach past the tail (its shears).
-//
-const SHEAR_REACH = 18
 const HERO_HIT_HALF_W = 15
 const HERO_HIT_H = 69
-const SNOUT_REACH = 7
-const SNOUT_DROP = 2.4
 const SNOUT_HALF = 4.1
 //
 // Its foot taps are heard by their distance from the hero, as every sound
@@ -202,10 +98,6 @@ const STROKE_HEAR = CFG.audio.hear.splash
 //
 const FLEE_TRIGGER_RADIUS = 460
 //
-// Over the lake it is drawn only down to this far under the water's surface.
-//
-const WATER_CUT_SINK = 1
-//
 // Swimming body rides half under the water line.
 //
 const SWIM_SURFACE_SINK = 16
@@ -213,11 +105,6 @@ const SWIM_SURFACE_SINK = 16
 // Width inside the shore over which the swim line eases down from the ground.
 //
 const SWIM_SHORE_RAMP_PX = 56
-//
-// Legs this far outside the lake's span are still hidden under its water line
-// (the bed's slope reaches past it).
-//
-const LEG_WATER_PAD_PX = 80
 
 /**
  * Creates the crawler on the ground line.
@@ -279,29 +166,12 @@ export function create(cfg) {
     wobblePhase: Math.random() * 6,
     orientKick: false,
     lungeT: 0,
-    batch: PolyBatch.create(),
-    colors: {
-      contour: rgb(cfg.k, FOREST_PAL.predatorContour),
-      back: rgb(cfg.k, FOREST_PAL.predatorBack),
-      spike: rgb(cfg.k, FOREST_PAL.predatorSpike),
-      belly: rgb(cfg.k, FOREST_PAL.predatorBelly),
-      moss: rgb(cfg.k, FOREST_PAL.predatorMoss),
-      leg: rgb(cfg.k, FOREST_PAL.predatorLeg),
-      eye: rgb(cfg.k, FOREST_PAL.predatorEye),
-      pupil: rgb(cfg.k, FOREST_PAL.predatorPupil),
-      horn: rgb(cfg.k, FOREST_PAL.predatorHorn),
-      tongue: rgb(cfg.k, FOREST_PAL.predatorTongue),
-      mouth: rgb(cfg.k, FOREST_PAL.predatorMouth)
-    },
+    look: PredatorDraw.create(cfg.k),
     tailSnapIn: TAIL_SNAP_MIN + Math.random() * TAIL_SNAP_RANGE,
     tailSnapLeft: 0,
-    tongueIn: TONGUE_MIN + Math.random() * TONGUE_RANGE,
-    tongueT: 0,
+    tailShut: 0,
     mouth: 0,
     headPitch: 0,
-    headPts: [{ x: 0, y: 0 }, { x: 0, y: 0 }],
-    lowJaw: [{ x: 0, y: 0 }, { x: 0, y: 0 }],
-    shearPts: [0, 1].map(() => Array.from({ length: SHEAR_STEPS }, () => ({ x: 0, y: 0 }))),
     footHearable: false,
     footNear: 0,
     hissLeft: 0,
@@ -309,17 +179,13 @@ export function create(cfg) {
   }
   inst.groundAt = x => predatorSurfaceAt(inst, x)
   initBody(inst)
-  inst.spikeAt = SPIKE_AT.map(t => Math.min(
-    inst.segments.length - 2,
-    Math.max(2, Math.round(t * (inst.segments.length - 1)))
-  ))
   initLegs(inst)
   initEyes(inst)
   inst.obj = cfg.k.add([
     cfg.k.z(DRAW_Z),
     {
       draw() {
-        drawPredator(inst)
+        PredatorDraw.onDraw(inst)
       }
     }
   ])
@@ -346,7 +212,6 @@ export function update(inst, dt) {
   tickLegs(inst, dt, hurry)
   tickEyes(inst, dt, hero)
   tickTail(inst, dt)
-  tickTongue(inst, dt)
   tickMouth(inst, dt)
   inst.y = inst.segments[0].y
   syncDrawZ(inst)
@@ -457,7 +322,7 @@ function initLegs(inst) {
     const seg = LEG_FIRST_SEG + i
     for (const side of [-1, 1]) {
       const hipX = inst.segments[seg].x
-      const footX = hipX + side * 4 + (side === NEAR_SIDE ? inst.dir * NEAR_FOOT_LEAD : 0)
+      const footX = hipX + side * 4 + (side === PredatorDraw.NEAR_SIDE ? inst.dir * NEAR_FOOT_LEAD : 0)
       inst.legs.push({
         seg,
         side,
@@ -472,7 +337,7 @@ function initLegs(inst) {
         footX,
         footY: inst.groundAt(footX),
         plantX: footX,
-        stepWait: Math.random() * 0.2 + (side === NEAR_SIDE ? NEAR_STEP_DELAY : 0),
+        stepWait: Math.random() * 0.2 + (side === PredatorDraw.NEAR_SIDE ? NEAR_STEP_DELAY : 0),
         fidgetAt: 0.4 + Math.random()
       })
     }
@@ -560,337 +425,6 @@ function tickStrokes(inst, dt) {
   const near = Sound.heard(inst.sfx, inst.x, inst.y, STROKE_HEAR)
   near > 0 && Sound.playWaterStroke(inst.sfx, STROKE_VOLUME * near, inst.x)
 }
-
-function isPredatorInView(inst) {
-  const segs = inst.segments
-  if (!segs?.length) return true
-  const k = inst.k
-  const camX = k.getCamPos().x
-  const scale = k.getCamScale()
-  const zoom = (typeof scale === 'object' ? scale.x : scale) || 1
-  const half = k.width() / (2 * zoom) + 40
-  const minV = camX - half
-  const maxV = camX + half
-  for (let i = 0; i < segs.length; i++) {
-    const x = segs[i].x
-    if (x >= minV && x <= maxV) return true
-  }
-  return false
-}
-
-function drawPredator(inst) {
-  if (!isPredatorInView(inst)) return
-  const k = inst.k
-  const batch = inst.batch
-  PolyBatch.reset(batch)
-  const { contour, back, belly, moss, leg, eye, pupil, horn, spike } = inst.colors
-  //
-  // Far-side legs sit behind the body, near-side legs are drawn over it.
-  //
-  const legs = inst.legs
-  for (let i = 0; i < legs.length; i++) {
-    legs[i].side !== NEAR_SIDE && drawLeg(inst, batch, legs[i], contour, leg)
-  }
-  drawBodySegments(inst, batch, contour, belly, back, moss)
-  for (let i = 0; i < legs.length; i++) {
-    legs[i].side === NEAR_SIDE && drawLeg(inst, batch, legs[i], contour, leg)
-  }
-  const spikes = inst.spikeAt
-  for (let i = 0; i < spikes.length; i++) {
-    const index = spikes[i]
-    const seg = inst.segments[index]
-    const prev = inst.segments[index + 1]
-    prev && drawBackSpike(inst, batch, seg, prev, contour, spike, index)
-  }
-  drawTailShears(inst, batch, contour, horn)
-  drawHead(inst, batch, contour, back, eye, pupil)
-  //
-  // Over the lake nothing of it shows under the water: its legs and belly are
-  // cut off at the surface there, so they never stick out over the lake's bed
-  // or the soil of its banks.
-  //
-  inst.overLake && PolyBatch.clampBelow(batch, inst.water.surfaceY + WATER_CUT_SINK, inst.water.x1, inst.water.x2)
-  PolyBatch.flush(batch, k, 1)
-}
-
-function drawBodySegments(inst, batch, contour, belly, back, moss) {
-  for (let i = inst.segments.length - 1; i >= 0; i--) {
-    const seg = inst.segments[i]
-    const prev = inst.segments[i + 1]
-    if (prev) {
-      PolyBatch.addLine(batch, prev.x, prev.y + 1, seg.x, seg.y + 1, seg.radius * 1.7, contour)
-      PolyBatch.addLine(batch, prev.x, prev.y + 2, seg.x, seg.y + 2, seg.radius * 1.15, belly)
-      PolyBatch.addLine(batch, prev.x, prev.y - 1, seg.x, seg.y - 1, seg.radius * 0.85, back)
-    }
-    //
-    // Round joints as wide as the lines they join, so a bent or stretched
-    // body never opens a wedge-shaped hole at a seam.
-    //
-    PolyBatch.addDisc(batch, seg.x, seg.y + 1, seg.radius * JOINT_CONTOUR, contour)
-    PolyBatch.addDisc(batch, seg.x, seg.y + 2, seg.radius * JOINT_BELLY, belly)
-    PolyBatch.addDisc(batch, seg.x, seg.y - 1, seg.radius * JOINT_BACK, back)
-    seg.moss && PolyBatch.addDisc(batch, seg.x + inst.dir * 2, seg.y - seg.radius * 0.35, 2.2, moss)
-  }
-}
-
-function drawLeg(inst, batch, limb, contour, leg) {
-  const lenScale = limb.reach * inst.stretch
-  const foot = reachableFoot(inst, limb, (THIGH + SHIN) * lenScale * LEG_MAX_REACH)
-  let bend = limb.side
-  let knee = solveLeg(limb.hipX, limb.hipY, foot.x, foot.y, THIGH * lenScale, SHIN * lenScale, bend)
-  const kneeGround = footGround(inst, knee.kneeX)
-  if (knee.kneeY > kneeGround - 1) {
-    bend *= -1
-    knee = solveLeg(limb.hipX, limb.hipY, foot.x, foot.y, THIGH * lenScale, SHIN * lenScale, bend)
-  }
-  //
-  // A folded shin can still cross the ground line. Keep the joint on it.
-  //
-  knee.kneeY > kneeGround && (knee.kneeY = kneeGround)
-  //
-  // Over the lake, and over the slope of its bed on the left, whatever of the
-  // leg is under the water line is hidden by the lake.
-  //
-  const clipY = legWaterLineY(inst, limb.hipX)
-  const kneeEnd = cutAtY(limb.hipX, limb.hipY, knee.kneeX, knee.kneeY, clipY)
-  if (!kneeEnd) return
-  PolyBatch.addLine(batch, limb.hipX, limb.hipY, kneeEnd.x, kneeEnd.y, LEG_THIGH_RIM_W, contour)
-  const footEnd = kneeEnd.cut ? null : cutAtY(knee.kneeX, knee.kneeY, foot.x, foot.y, clipY)
-  footEnd && PolyBatch.addLine(batch, knee.kneeX, knee.kneeY, footEnd.x, footEnd.y, LEG_SHIN_RIM_W, contour)
-  PolyBatch.addLine(batch, limb.hipX, limb.hipY, kneeEnd.x, kneeEnd.y, LEG_THIGH_W, leg)
-  footEnd && PolyBatch.addLine(batch, knee.kneeX, knee.kneeY, footEnd.x, footEnd.y, LEG_SHIN_W, leg)
-  kneeEnd.cut || PolyBatch.addDisc(batch, knee.kneeX, knee.kneeY, LEG_KNEE_R, contour)
-  footEnd && !footEnd.cut && PolyBatch.addDisc(batch, foot.x, foot.y, LEG_FOOT_R, contour)
-}
-//
-// Y below which a leg at hipX is under water (Infinity away from the lake).
-//
-function legWaterLineY(inst, hipX) {
-  const water = inst.water
-  if (!water || hipX < water.x1 - LEG_WATER_PAD_PX || hipX > water.x2 + LEG_WATER_PAD_PX) return Infinity
-  return water.surfaceY
-}
-//
-// The end of the segment a→b kept above clipY: b itself, or the point where
-// it dips under (cut: true); null when a is already under.
-//
-function cutAtY(ax, ay, bx, by, clipY) {
-  if (ay > clipY) return null
-  if (by <= clipY) return { x: bx, y: by, cut: false }
-  const t = (clipY - ay) / (by - ay)
-  return { x: ax + (bx - ax) * t, y: clipY, cut: true }
-}
-
-function drawHead(inst, batch, contour, back, eyeColor, pupilColor) {
-  const head = inst.segments[0]
-  const dir = inst.dir
-  const open = inst.mouth
-  const [p, q] = inst.headPts
-  const snoutF = head.radius + SNOUT_REACH
-  const snoutD = SNOUT_DROP
-  //
-  // Everything of the head is placed in its own frame (forward, down) and
-  // turned with the head's pitch, so the upper jaw points at its target.
-  //
-  headPoint(inst, snoutF, snoutD + TONGUE_DROP, p)
-  drawTongue(inst, batch, p.x, p.y)
-  headPoint(inst, 0, 1, p)
-  headPoint(inst, snoutF, snoutD, q)
-  PolyBatch.addLine(batch, p.x, p.y, q.x, q.y, 8.2, contour)
-  headPoint(inst, 0, 0.4, p)
-  headPoint(inst, snoutF - 1, snoutD - 0.4, q)
-  PolyBatch.addLine(batch, p.x, p.y, q.x, q.y, 4.4, back)
-  drawLowerJaw(inst, batch, snoutF, snoutD + 1.6, open)
-  drawUpperTeeth(inst, batch, snoutF, snoutD, open)
-  headPoint(inst, snoutF, snoutD, p)
-  PolyBatch.addDisc(batch, p.x, p.y, 2.2, contour)
-  const eye = inst.eyes[0]
-  if (!eye) return
-  headPoint(inst, eye.ox, eye.oy, p)
-  const ex = p.x
-  const ey = p.y
-  headPoint(inst, eye.ox - 6, eye.oy - 3.4, p)
-  headPoint(inst, eye.ox + 4.4, eye.oy - 0.8, q)
-  PolyBatch.addLine(batch, p.x, p.y, q.x, q.y, 2.8, contour)
-  PolyBatch.addDisc(batch, ex, ey, 5.6, contour)
-  PolyBatch.addDisc(batch, ex, ey, 4.35, eyeColor)
-  headPoint(inst, eye.ox + clamp(eye.px, -1.1, 1.1) * 1.15, eye.oy + clamp(eye.py, -1.1, 1.1) * 0.7, p)
-  const along = Math.cos(inst.headPitch)
-  const across = Math.sin(inst.headPitch)
-  PolyBatch.addLine(batch, p.x + dir * across * 2.8, p.y - along * 2.8, p.x - dir * across * 2.8, p.y + along * 2.8, 1.45, pupilColor)
-}
-//
-// A point of the head's own frame (forward, down from its centre) in the
-// world, turned with the head's pitch.
-//
-function headPoint(inst, forward, down, out) {
-  const head = inst.segments[0]
-  const c = Math.cos(inst.headPitch)
-  const s = Math.sin(inst.headPitch)
-  out.x = head.x + inst.dir * (forward * c - down * s)
-  out.y = head.y + forward * s + down * c
-}
-//
-// The lower jaw, hinged under the head and tapering away from the hinge to a
-// point; it hangs along the chin when shut and swings down when open, and the
-// dark mouth shows between it and the upper jaw.
-//
-function drawLowerJaw(inst, batch, tipF, tipD, open) {
-  const { contour, belly, mouth } = inst.colors
-  const [p] = inst.headPts
-  const length = Math.hypot(tipF - HINGE_X, tipD - HINGE_Y)
-  const angle = Math.atan2(tipD - HINGE_Y, tipF - HINGE_X) + LOWER_REST + open * LOWER_OPEN
-  const jaw = inst.lowJaw
-  headPoint(inst, HINGE_X, HINGE_Y, jaw[0])
-  headPoint(inst, HINGE_X + Math.cos(angle) * length, HINGE_Y + Math.sin(angle) * length, jaw[1])
-  if (open > 0.02) {
-    headPoint(inst, tipF, tipD - 1, p)
-    const hx = jaw[0].x
-    const hy = jaw[0].y
-    PolyBatch.addTriangle(batch, hx, hy, hx + (p.x - hx) * MOUTH_FILL, hy + (p.y - hy) * MOUTH_FILL, hx + (jaw[1].x - hx) * MOUTH_FILL, hy + (jaw[1].y - hy) * MOUTH_FILL, mouth)
-  }
-  PolyBatch.addTaperedRibbon(batch, jaw, LOWER_W + 2, LOWER_TIP_W + 2, contour, false)
-  open > 0.02 && PolyBatch.addTaperedRibbon(batch, jaw, LOWER_W, LOWER_TIP_W, belly, false)
-}
-//
-// The upper jaw's two fangs hanging from its tip: dark when the mouth is
-// shut, cream with a dark ring once it opens.
-//
-function drawUpperTeeth(inst, batch, snoutF, snoutD, open) {
-  const { contour, eye } = inst.colors
-  const [p, q] = inst.headPts
-  FANGS.forEach(fang => {
-    headPoint(inst, snoutF + 1 - fang.back, snoutD + 0.5, p)
-    headPoint(inst, snoutF + 1 - fang.back - fang.len * 0.2, snoutD + 0.5 + fang.len, q)
-    if (open > 0.02) {
-      PolyBatch.addLine(batch, p.x, p.y, q.x, q.y, fang.w + 1.6, contour)
-      PolyBatch.addLine(batch, p.x, p.y, q.x, q.y, fang.w, eye)
-    } else {
-      PolyBatch.addLine(batch, p.x, p.y, q.x, q.y, fang.w, contour)
-    }
-  })
-}
-//
-// The foot where the leg can really put it: the planted or swinging foot, but
-// never further from the hip than maxReach, so a leg is never drawn
-// stretched (it steps instead).
-//
-function reachableFoot(inst, limb, maxReach) {
-  const foot = footNow(inst, limb)
-  const dx = foot.x - limb.hipX
-  const dy = foot.y - limb.hipY
-  const dist = Math.hypot(dx, dy)
-  if (dist <= maxReach) return foot
-  const k = maxReach / dist
-  return { x: limb.hipX + dx * k, y: limb.hipY + dy * k }
-}
-function drawBackSpike(inst, batch, seg, prev, contour, fill, index) {
-  const anger = inst.anger
-  const dx = seg.x - prev.x
-  const dy = seg.y - prev.y
-  const len = Math.hypot(dx, dy) || 1
-  let nx = -dy / len
-  let ny = dx / len
-  if (ny > 0) {
-    nx = -nx
-    ny = -ny
-  }
-  const tx = dx / len
-  const ty = dy / len
-  //
-  // Sunk into the top edge of the back (SPIKE_BASE_UP of its segment's
-  // radius up), each spike a little different (by its number) and smaller
-  // towards the tail; it curves back along the body (tx points to the head),
-  // further in a rage.
-  //
-  const bx = seg.x + nx * seg.radius * SPIKE_BASE_UP
-  const by = seg.y + ny * seg.radius * SPIKE_BASE_UP
-  const taper = Math.pow(seg.radius / SPIKE_REF_R, SPIKE_TAPER_POW)
-  const tall = SPIKE_H * taper * (1 - SPIKE_VARY + 2 * SPIKE_VARY * spikeHash(index, 12.9898)) * (1 - anger * SPIKE_SQUASH)
-  const half = SPIKE_HALF * taper * (1 - SPIKE_VARY + 2 * SPIKE_VARY * spikeHash(index, 78.233))
-  const sweep = SPIKE_SWEEP + (spikeHash(index, 37.719) * 2 - 1) * SPIKE_SWEEP_VARY + anger * SPIKE_PRESS
-  const shape = { bx, by, tx, ty, nx, ny, half, tall, sweep }
-  addSpike(batch, shape, SPIKE_OUTLINE_HALF_PAD, SPIKE_OUTLINE_H_PAD, contour, contour)
-  addSpike(batch, shape, 0, 0, inst.colors.back, fill)
-}
-//
-// A curved spike: a quad from its foot (the back's own colour, so it grows
-// out of the back with no seam) up to SPIKE_MID of its height, then a
-// triangle to the tip (fill). The back sweep grows with the square of the
-// height, so the spike bends over towards the tail. pad widens and lengthens
-// it for its outline.
-//
-function addSpike(batch, s, padHalf, padH, footColor, tipColor) {
-  const h = s.tall + padH
-  const spot = (u, side, half) => ({
-    x: s.bx + s.nx * h * u - s.tx * s.sweep * h * u * u + s.tx * side * half,
-    y: s.by + s.ny * h * u - s.ty * s.sweep * h * u * u + s.ty * side * half
-  })
-  const half = s.half + padHalf
-  const midHalf = half * SPIKE_MID_WIDTH
-  const sink = SPIKE_SINK
-  const a = { x: s.bx - s.nx * sink - s.tx * half, y: s.by - s.ny * sink - s.ty * half }
-  const b = { x: s.bx - s.nx * sink + s.tx * half, y: s.by - s.ny * sink + s.ty * half }
-  const ml = spot(SPIKE_MID, -1, midHalf)
-  const mr = spot(SPIKE_MID, 1, midHalf)
-  const tip = spot(1, 0, 0)
-  PolyBatch.addQuad(batch, a.x, a.y, b.x, b.y, mr.x, mr.y, ml.x, ml.y, footColor)
-  PolyBatch.addTriangle(batch, ml.x, ml.y, tip.x, tip.y, mr.x, mr.y, tipColor)
-}
-
-function drawTailShears(inst, batch, contour, horn) {
-  const tail = inst.segments[inst.segments.length - 1]
-  const prev = inst.segments[inst.segments.length - 2]
-  if (!tail || !prev) return
-  const dx = tail.x - prev.x
-  const dy = tail.y - prev.y
-  const len = Math.hypot(dx, dy) || 1
-  const tx = dx / len
-  const ty = dy / len
-  const nx = -ty
-  const ny = tx
-  const ox = tail.x + tx * tail.radius * 0.35
-  const oy = tail.y + ty * tail.radius * 0.2
-  const shut = inst.tailSnapLeft > 0 ? Math.pow(Math.sin(Math.PI * 2 * (1 - inst.tailSnapLeft / TAIL_SNAP_SEC)), 2) : 0
-  const open = SHEAR_OPEN * (1 - shut)
-  for (let n = 0; n < 2; n++) {
-    const side = n ? 1 : -1
-    const pts = inst.shearPts[n]
-    //
-    // A claw: spreads out and then hooks in towards the other one, so the
-    // pointed tips close on each other.
-    //
-    for (let m = 0; m < pts.length; m++) {
-      const u = m / (pts.length - 1)
-      const along = SHEAR_REACH * u
-      const spread = open * (Math.sin(u * Math.PI * SHEAR_CURL) * 1.1)
-      pts[m].x = ox + tx * along + nx * side * spread
-      pts[m].y = oy + ty * along + ny * side * spread
-    }
-    PolyBatch.addTaperedRibbon(batch, pts, SHEAR_W + SHEAR_RIM, SHEAR_TIP_W + SHEAR_RIM, contour, false)
-    PolyBatch.addTaperedRibbon(batch, pts, SHEAR_W, SHEAR_TIP_W, horn, false)
-  }
-}
-
-//
-// Counts down to the tongue's next flick and runs it.
-//
-function tickTongue(inst, dt) {
-  if (inst.state === 'feast') {
-    inst.tongueT = 0
-    return
-  }
-  if (inst.tongueT > 0) {
-    inst.tongueT += dt
-    inst.tongueT >= TONGUE_SEC && (inst.tongueT = 0)
-    return
-  }
-  inst.tongueIn -= dt
-  if (inst.tongueIn > 0) return
-  const hunting = inst.state === 'hunt' || inst.state === 'lunge' || inst.state === 'stalk'
-  inst.tongueIn = hunting ? TONGUE_HUNT_MIN + Math.random() * TONGUE_HUNT_RANGE : TONGUE_MIN + Math.random() * TONGUE_RANGE
-  inst.tongueT = 0.001
-}
 //
 // The mouth: open while it attacks (MOUTH_BY_STATE), open going for an apple
 // and shut as the bite reaches it (feastMouthOpen), shut otherwise.
@@ -916,35 +450,16 @@ function headPitchTarget(inst) {
   }
   if (!target) return 0
   const aim = Math.atan2(target.y - head.y, (target.x - head.x) * inst.dir)
-  const gap = LOWER_REST + inst.mouth * LOWER_OPEN
+  const gap = PredatorDraw.JAW_REST + inst.mouth * PredatorDraw.JAW_OPEN
   return clamp(aim - gap / 2, -HEAD_PITCH_MAX, HEAD_PITCH_MAX)
 }
 //
-// The tongue out of the mouth at (mx, my), shivering, forked at its tip.
-//
-function drawTongue(inst, batch, mx, my) {
-  if (inst.tongueT <= 0) return
-  const u = inst.tongueT / TONGUE_SEC
-  const out = u < TONGUE_OUT ? u / TONGUE_OUT : u < TONGUE_HOLD ? 1 : (1 - u) / (1 - TONGUE_HOLD)
-  const len = TONGUE_LEN * out
-  const dir = inst.dir
-  const wig = Math.sin(inst.tongueT * TONGUE_WIGGLE_HZ) * TONGUE_WIGGLE * out
-  const tx = mx + dir * len
-  const ty = my + wig
-  const { contour, tongue } = inst.colors
-  const fork = TONGUE_FORK * out
-  for (const [pad, color] of [[TONGUE_RIM, contour], [0, tongue]]) {
-    PolyBatch.addLine(batch, mx, my, tx, ty, TONGUE_W + pad * 2, color)
-    PolyBatch.addLine(batch, tx, ty, tx + dir * fork, ty - fork * 0.7, TONGUE_W * 0.8 + pad * 2, color)
-    PolyBatch.addLine(batch, tx, ty, tx + dir * fork, ty + fork * 0.7, TONGUE_W * 0.8 + pad * 2, color)
-  }
-}
-//
-// Counts down to the tail shears' next snap and runs it.
+// Counts down to the tail's next snap and runs it.
 //
 function tickTail(inst, dt) {
   if (inst.tailSnapLeft > 0) {
     inst.tailSnapLeft = Math.max(0, inst.tailSnapLeft - dt)
+    inst.tailShut = Math.sin(Math.PI * 2 * inst.tailSnapLeft / TAIL_SNAP_SEC) ** 2
     return
   }
   inst.tailSnapIn -= dt
@@ -952,13 +467,6 @@ function tickTail(inst, dt) {
   const attacking = inst.state === 'hunt' || inst.state === 'lunge'
   inst.tailSnapIn = attacking ? TAIL_ATTACK_MIN + Math.random() * TAIL_ATTACK_RANGE : TAIL_SNAP_MIN + Math.random() * TAIL_SNAP_RANGE
   inst.tailSnapLeft = TAIL_SNAP_SEC
-}
-//
-// A fixed pseudo-random 0..1 for a spike's number.
-//
-function spikeHash(index, salt) {
-  const x = Math.sin((index + 1) * salt) * 43758.5453
-  return x - Math.floor(x)
 }
 function heroHitbox(inst, heroX, heroFootY) {
   const live = liveHeroAabb(inst.hero?.character)
@@ -993,7 +501,7 @@ function liveHeroAabb(character) {
 }
 
 function spineHitsHero(spine, box, stretch, dir) {
-  const tailReach = (SHEAR_REACH + 10) * stretch
+  const tailReach = (PredatorDraw.TAIL_REACH + 10) * stretch
   for (let i = 0; i < spine.length; i++) {
     const seg = spine[i]
     const next = spine[i + 1]
@@ -1007,8 +515,8 @@ function spineHitsHero(spine, box, stretch, dir) {
   const tail = spine[spine.length - 1]
   const prev = spine[spine.length - 2]
   if (head) {
-    const snoutX = head.x + dir * (head.radius + SNOUT_REACH)
-    const snoutY = head.y + SNOUT_DROP
+    const snoutX = head.x + dir * (head.radius + PredatorDraw.SNOUT_REACH)
+    const snoutY = head.y + PredatorDraw.SNOUT_DROP
     if (capsuleHitsRect(head.x, head.y, snoutX, snoutY, Math.max(SNOUT_HALF, 6), box)) return true
   }
   if (tail && prev) {
@@ -1087,11 +595,6 @@ function predatorSurfaceAt(inst, x) {
   const ease = t * t * (3 - 2 * t)
   return land + (water.surfaceY + SWIM_SURFACE_SINK - land) * ease
 }
-function rgb(k, hex) {
-  const c = getRGB(k, hex)
-  return k.rgb(c.r, c.g, c.b)
-}
-
 function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v))
 }

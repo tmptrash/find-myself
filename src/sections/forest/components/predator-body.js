@@ -100,8 +100,7 @@ export function initBody(inst) {
     inst.segments.push({
       x,
       y: inst.groundAt(x) - ride(inst, i),
-      radius: segmentRadius(i),
-      moss: i % 5 === 2
+      radius: segmentRadius(i)
     })
   }
 }

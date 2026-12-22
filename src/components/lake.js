@@ -185,7 +185,8 @@ const LAKE_ALGAE_TUFTS = [
 ]
 const LAKE_ALGAE_KINDS = {
   frond: { bladesMin: 3, bladesRange: 3, hMin: 32, hRange: 30, wMin: 5, wRange: 3, lean: 0.3, spread: 10 },
-  grass: { bladesMin: 4, bladesRange: 3, hMin: 10, hRange: 10, wMin: 1.6, wRange: 1, lean: 0.45, spread: 7 }
+  grass: { bladesMin: 4, bladesRange: 3, hMin: 10, hRange: 10, wMin: 1.6, wRange: 1, lean: 0.45, spread: 7 },
+  weed: { bladesMin: 4, bladesRange: 4, hMin: 34, hRange: 80, wMin: 3, wRange: 2.4, lean: 0.22, spread: 14 }
 }
 const LAKE_ALGAE_LAYOUT_SEED = 7721
 //
@@ -228,6 +229,7 @@ const LAKE_ALGAE_SWAY_SPEED = 0.9
 const LAKE_ALGAE_SWAY_LAG = 2.2
 const LAKE_ALGAE_SWAY_MUL_MIN = 0.65
 const LAKE_ALGAE_SWAY_MUL_RANGE = 0.75
+const LAKE_ALGAE_SWAY_TALL_PX = 60
 const LAKE_ALGAE_WAVE_PX = 1.6
 const LAKE_ALGAE_WAVE_FREQ = 9
 const LAKE_ALGAE_CULL_PAD = 24
@@ -426,7 +428,8 @@ export function drawAlgae(k, lake, opacity = 1) {
  * @param {number} cfg.x2 - Right end of the water (world)
  * @param {function(number): number} cfg.bedAt - Bed's world Y at a world X
  * @param {number} cfg.surfaceY - Water surface (world Y)
- * @param {Array<{t: number, kind: string}>} [cfg.tufts] - Its own tufts (share of the way along, 'grass' or 'frond'), else the lake's
+ * @param {Array<{t: number, kind: string}>} [cfg.tufts] - Its own tufts (share of the way along, 'grass', 'frond' or 'weed'), else the lake's
+ * @param {string[]} [cfg.tones] - Its blades' colours, dark to light, else the palette's
  * @returns {Object} Algae field
  */
 export function createAlgaeField(k, cfg) {
@@ -434,7 +437,7 @@ export function createAlgaeField(k, cfg) {
   const field = buildAlgae(k, cfg.paint, t => cfg.x1 + LAKE_ALGAE_SHORE_CLEAR_PX + t * span, (x, rng) => {
     const rootY = cfg.bedAt(x) + rng() * LAKE_ALGAE_FIELD_SINK_PX
     return { x, y: rootY, room: rootY - cfg.surfaceY - LAKE_OPAQUE_SKIN_PX - LAKE_ALGAE_TOP_CLEAR_PX }
-  }, cfg.tufts)
+  }, cfg.tufts, cfg.tones)
   field.x1 = cfg.x1
   field.x2 = cfg.x2
   return field
@@ -1059,11 +1062,12 @@ function buildLakeAlgae(k, lake) {
 //
 // Algae tufts along a lake (`tufts`, LAKE_ALGAE_TUFTS by default): `cxAt(t)` places a tuft,
 // `rootAt(x, rng)` gives a blade's world root and the room it has to grow
-// (it draws from rng once).
+// (it draws from rng once); `hues` are the blades' colours, dark to light
+// (the palette's by default).
 //
-function buildAlgae(k, paint, cxAt, rootAt, tufts = LAKE_ALGAE_TUFTS) {
+function buildAlgae(k, paint, cxAt, rootAt, tufts = LAKE_ALGAE_TUFTS, hues = [paint.algaeDark, paint.algae, paint.algaeLight]) {
   const fronds = []
-  const tones = [paint.algaeDark, paint.algae, paint.algaeLight].map((hex) => {
+  const tones = hues.map((hex) => {
     const c = getRGB(k, hex)
     return k.rgb(c.r, c.g, c.b)
   })
@@ -1104,6 +1108,7 @@ function buildAlgae(k, paint, cxAt, rootAt, tufts = LAKE_ALGAE_TUFTS) {
         lean,
         phase,
         swayMul: LAKE_ALGAE_SWAY_MUL_MIN + rng() * LAKE_ALGAE_SWAY_MUL_RANGE,
+        swing: Math.max(1, h / LAKE_ALGAE_SWAY_TALL_PX),
         color: tones[Math.floor(rng() * tones.length)],
         midrib: tones[tones.length - 1],
         roots: bladeRoots(rootRng, worldX, worldY, width),
@@ -1170,10 +1175,10 @@ function updateLakeAlgaeBlade(blade, time) {
   const baseAngle = time * LAKE_ALGAE_SWAY_SPEED * blade.swayMul + blade.phase
   const sinA = Math.sin(baseAngle)
   const cosA = Math.cos(baseAngle)
-  const { baseX, baseY, halfW, spine, poly } = blade
+  const { baseX, baseY, halfW, spine, poly, swing } = blade
   const last = poly.length - 1
   for (let s = 0; s <= LAKE_ALGAE_SEGMENTS; s++) {
-    const sway = sinA * LAKE_ALGAE_COS_LAG[s] - cosA * LAKE_ALGAE_SIN_LAG[s]
+    const sway = (sinA * LAKE_ALGAE_COS_LAG[s] - cosA * LAKE_ALGAE_SIN_LAG[s]) * swing
     const x = baseX[s] + sway
     const y = baseY[s]
     const half = halfW[s]

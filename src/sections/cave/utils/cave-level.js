@@ -58,6 +58,7 @@ import * as Pads from '../components/cave-pads.js'
 import * as Trumpet from '../components/cave-trumpet.js'
 import * as Atlas from './cave-atlas.js'
 import * as Scene from './cave-scene.js'
+import * as Seeps from './cave-seeps.js'
 import * as LakeBed from './cave-lake-bed.js'
 import * as Layout from './cave-layout.js'
 import * as Surface from './cave-surface.js'
@@ -965,6 +966,12 @@ const BUBBLE_WAVE = 0.04
 //
 const DRIP_WAVE = 0.25
 const DRIP_LOOK = 30
+//
+// A seep (Layout.SOIL_SEEPS) lets a drop go every SEEP_GAP s (the least, how
+// much more at random); what it falls on is looked for SEEP_FALL px down.
+//
+const SEEP_GAP = [4, 9]
+const SEEP_FALL = 900
 const POOL_STEP_WAVE = 0.45
 const POOL_LAND_WAVE = 1
 const POOL_STEP_SPLASH = 0.25
@@ -1400,7 +1407,7 @@ function build(k) {
   gnawAt && inst.pitDry && PitRoots.restoreBites(inst.pitRoots, get(KEY_PIT_BITES, null), gnawAt)
   BootLoader.setLoaderBarPct(BUILD_BAR.roots)
   inst.bubbles = Bubbles.create({ k, lake, onPop: (x, r) => onBubblePop(inst, x, r) })
-  inst.crumble = Crumble.create({ k, lake, spare: [Pads.crownSpan(pads), { x1: inst.trumpet.x - CRUMBLE_SPARE, x2: inst.trumpet.x + CRUMBLE_SPARE }], onSplash: (x, strength) => onCrumbleSplash(inst, x, strength) })
+  inst.crumble = Crumble.create({ k, lake, spare: [Pads.crownSpan(pads), { x1: inst.trumpet.x - CRUMBLE_SPARE, x2: inst.trumpet.x + CRUMBLE_SPARE }], onSplash: (x, strength) => onCrumbleSplash(inst, x, strength), onBreak: (x, y) => onCrumbleBreak(inst, x, y) })
   inst.pool = Pool.create(k)
   inst.mud = Mud.create({ k, feet: Layout.HERO_FEET_DY, tall: POOL_HEAD })
   inst.stink = Stink.create({ k })
@@ -1410,6 +1417,8 @@ function build(k) {
   inst.glowPool = GlowPool.create({ k })
   inst.glowBank = () => GlowPool.drawBank(inst.glowPool)
   inst.drip = Drip.create({ k, holes: [...Layout.CHAMBER_DRIPS.map(spot => dripHole(inst, spot))], onHit: (x, y) => onDripHit(inst, x, y) })
+  inst.seeps = Seeps.create(k)
+  inst.seepDrip = Drip.create({ k, holes: Layout.SOIL_SEEPS.map(seepHole), onHit: (x, y) => onSeepHit(inst, x, y), gap: SEEP_GAP })
   createPoolDrip(inst)
   inst.bridge = StriderBridge.create({ k, striders: inst.striders, from: Pads.crownLine(pads).span().x2, to: Layout.BANK_TIP_X2, stop: inst.trumpet.x })
   createBodies(inst)
@@ -1486,6 +1495,7 @@ function onUpdate(inst) {
   Front.onUpdate(inst.front, brushersOf(inst), k.dt())
   updateDryFlowers(inst)
   Drip.onUpdate(inst.drip, k.dt())
+  Drip.onUpdate(inst.seepDrip, k.dt())
   inst.poolDrip && Drip.onUpdate(inst.poolDrip, k.dt())
   Layers.onUpdate(inst.layers)
   const focus = heroFocus(inst)
@@ -3676,6 +3686,24 @@ function onDripHit(inst, x, y) {
   GlowPool.disturb(inst.glowPool, x, DRIP_WAVE)
 }
 //
+// A seep's hole: where its drops gather and what they fall on — the lake, or
+// the soil under it.
+//
+function seepHole({ x }) {
+  const under = Layout.ceilingBottomAt(x)
+  const top = Surface.raycast(x, under + DRIP_LOOK, 0, -1, DRIP_LOOK * 2)?.y ?? under
+  const isOverLake = x > Layout.BANK_TIP_X && x < Layout.BANK_TIP_X2
+  const floor = isOverLake ? Layout.LAKE_SURFACE_Y : Surface.raycast(x, under + DRIP_LOOK, 0, 1, SEEP_FALL).y
+  return { x, top, floor }
+}
+//
+// A seep's drop has fallen: heard, and on the lake its surface rings.
+//
+function onSeepHit(inst, x, y) {
+  CaveSound.playSeenDrop(inst.caveSound, heroFocus(inst), x, y)
+  y === Layout.LAKE_SURFACE_Y && CaveLake.disturb(inst.lake, x, DRIP_WAVE)
+}
+//
 // A step (or a landing) in the pool: a splash, the water rocked at his feet.
 //
 function wadeStep(inst, x, land) {
@@ -4293,6 +4321,7 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_POOL), { draw: () => Pool.onDraw(inst.pool, inst.drawView) }])
   k.add([k.z(Z_UPPER_BED), { draw: () => UpperLake.onDrawBed(inst.upperLake, inst.drawView) }])
   k.add([k.z(Z_UPPER_CHANNELS), { draw: () => UpperLake.onDrawChannels(inst.upperLake, inst.drawView) }])
+  k.add([k.z(Z_UPPER_CHANNELS), { draw: () => Seeps.onDraw(inst.seeps, inst.drawView) }])
   k.add([k.z(Z_WATER), { draw: () => UpperLake.onDraw(inst.upperLake, inst.drawView) }])
   k.add([k.z(Z_LAKE_SURFACE), { draw: () => drawLakeSurface(inst) }])
   k.add([k.z(Z_ECO), { draw: () => Eco.onDraw(inst.eco, inst.drawView) }])
@@ -4302,6 +4331,7 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_GLOW), { draw: () => inst.glowShrooms.forEach(GlowShroom.onDrawGlow) }])
   k.add([k.z(Z_GLOW), { draw: () => UpperLake.onDrawGlow(inst.upperLake) }])
   k.add([k.z(Z_GLOW), { draw: () => Drip.onDrawGlow(inst.drip) }])
+  k.add([k.z(Z_GLOW), { draw: () => Drip.onDrawGlow(inst.seepDrip) }])
   k.add([k.z(Z_GLOW), { draw: () => drawPoolDripGlow(inst) }])
   k.add([k.z(Z_GLOW), { draw: () => Pool.onDrawGlow(inst.pool) }])
   k.add([k.z(Z_STAKES), { draw: () => Stakes.onDraw(inst.stakes) }])
@@ -4337,6 +4367,7 @@ function drawTerrain(inst) {
   inst.lakeSeen && shows(inst, Layers.LAYER.ALGAE) && CaveLake.onDrawAlgae(inst.lake)
   shows(inst, Layers.LAYER.MUSHROOM) && Lantern.onDraw(inst.lantern, view)
   Drip.onDraw(inst.drip)
+  Drip.onDraw(inst.seepDrip)
   inst.poolDrip && shows(inst, Layers.LAYER.STALK_EYE) && Drip.onDraw(inst.poolDrip)
 }
 //
@@ -5190,6 +5221,12 @@ function onBubblePop(inst, x, r) {
 function onCrumbleSplash(inst, x, strength) {
   CaveSound.playFishSplash(inst.caveSound, strength, CaveSound.nearOf(heroFocus(inst), x, Layout.LAKE_SURFACE_Y, SPLASH_HEAR), x)
   CaveLake.disturb(inst.lake, x, strength)
+}
+//
+// The soil giving way over the lake: a rustle up there.
+//
+function onCrumbleBreak(inst, x, y) {
+  CaveSound.playRustle(inst.caveSound, CaveSound.nearOf(heroFocus(inst), x, y, SPLASH_HEAR), x)
 }
 function onFishSplash(inst, x, strength, layer = Layers.LAYER.FISH) {
   const focus = heroFocus(inst)

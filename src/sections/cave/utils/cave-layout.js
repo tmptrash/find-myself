@@ -677,6 +677,13 @@ export const GARDEN_LEFT_X = THORN_SHOOTERS[0].x - GARDEN_PAST
 export const CHAMBER_DRIPS = UPPER_LAKE.outlets.map(x => ({ x, on: 'passage' }))
 export const SEEP_SPOTS = [...UPPER_LAKE.outlets, 3942, 4040].map(x => ({ x, on: 'passage' }))
 //
+// Seeps in the ceiling's soil (cave-seeps.js): thin channels like the upper
+// lake's, with no lake over them (`x` of the hole they end in, `h` px up the
+// soil), each dripping now and then: scattered over the long platform right
+// of the hall's lake, and two over that lake.
+//
+export const SOIL_SEEPS = [{ x: 1440, h: 120 }, { x: 1732, h: 175 }, { x: 2282, h: 100 }, { x: 2480, h: 135 }, { x: 2600, h: 170 }, { x: 2958, h: 120 }, { x: 3054, h: 195 }, { x: 3318, h: 150 }, { x: 3478, h: 105 }]
+//
 // A slug lives on the prong, over the chamber's stalk-eye (cave-slug.js),
 // resting where it lies between x1 and x2 (`still`: it never creeps; x1:
 // where the tongue's underside comes down into the notch over it). The

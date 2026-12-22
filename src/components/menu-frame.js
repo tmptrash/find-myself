@@ -1,6 +1,7 @@
 import { loadPictureCopy } from '../sections/forest/utils/forest-picture.js'
 import * as BakeCache from '../utils/bake-cache.js'
 import { drawFiltered } from '../utils/canvas-filter.js'
+import { isTouchDevice } from '../utils/touch-input.js'
 import { applyForestFilmGrainToCanvas } from '../sections/forest/utils/forest-parallax-grain.js'
 import { CFG } from '../cfg.js'
 //
@@ -26,7 +27,9 @@ import { CFG } from '../cfg.js'
 // out — but for its rim, HALO_UNDER px in: the picture's soft edge, half
 // see-through, lies over the halo, not over the backdrop (over a light
 // one, the forest's, its pixels showed as a light seam all round the
-// frame) — and kept in the bake cache.
+// frame) — and kept in the bake cache. On a phone or a tablet, where the
+// frame is small, the halo is HALO_TOUCH as wide: at its full width it was
+// a black cloud wider than the rings themselves.
 //
 // The frame is laid out by its height on the screen and the place of its
 // painted part's top left corner; a point of the screen is in the cell
@@ -50,6 +53,7 @@ const HALO_BAKE = 'halo'
 const HALO_WIDTH = 84
 const HALO_GROW = 26
 const HALO_BLUR = 27
+const HALO_TOUCH = 0.36
 const HALO_OPACITY = 0.9
 const HALO_SIZE_DIGITS = 1
 const HALO_GRAIN_SEED = 7719
@@ -144,7 +148,7 @@ export function load(k) {
 export function loadHalo(k, h, scope) {
   const name = haloName(h)
   if (k.getSprite(name)) return
-  const bake = `${HALO_BAKE}-${h.toFixed(HALO_SIZE_DIGITS)}`
+  const bake = `${HALO_BAKE}-${haloShare()}-${h.toFixed(HALO_SIZE_DIGITS)}`
   const canvas = BakeCache.image(scope, bake) ?? keptHalo(scope, bake, bakeHalo(loads.get(k), h / (ART.y2 - ART.y1)))
   k.loadSprite(name, canvas, { singular: true, filter: 'linear' })
 }
@@ -213,10 +217,16 @@ function haloDraw(k, place, crop) {
   }
 }
 function haloName(h) {
-  return `${HALO_SPRITE}-${h.toFixed(HALO_SIZE_DIGITS)}`
+  return `${HALO_SPRITE}-${haloShare()}-${h.toFixed(HALO_SIZE_DIGITS)}`
 }
 function haloPad() {
-  return Math.ceil(HALO_WIDTH)
+  return Math.ceil(HALO_WIDTH * haloShare())
+}
+//
+// How wide the halo is on this device, as a share of its full width.
+//
+function haloShare() {
+  return isTouchDevice() ? HALO_TOUCH : 1
 }
 function haloSize(picture) {
   return Math.ceil(picture) + haloPad() * 2
@@ -261,7 +271,7 @@ function bakeHalo(entry, scale) {
   halo.width = w
   halo.height = h
   const hctx = halo.getContext('2d')
-  drawFiltered(hctx, { blur: HALO_BLUR }, grown, 0, 0)
+  drawFiltered(hctx, { blur: HALO_BLUR * haloShare() }, grown, 0, 0)
   hctx.globalCompositeOperation = 'destination-out'
   hctx.drawImage(core, 0, 0)
   hctx.globalCompositeOperation = 'source-over'
@@ -340,14 +350,15 @@ function shrinkInto(ctx, solid) {
   ctx.globalCompositeOperation = 'source-over'
 }
 //
-// The silhouette laid over itself HALO_GROW px out in every direction
+// The silhouette laid over itself HALO_GROW px (its share of it) out in every direction
 // (two rings of offsets: no scallops on the edge).
 //
 function growInto(ctx, solid) {
+  const grow = HALO_GROW * haloShare()
   HALO_GROW_RINGS.forEach(ring => {
     for (let step = 0; step < HALO_GROW_STEPS; step++) {
       const angle = FULL_TURN * step / HALO_GROW_STEPS
-      ctx.drawImage(solid, Math.cos(angle) * HALO_GROW * ring, Math.sin(angle) * HALO_GROW * ring)
+      ctx.drawImage(solid, Math.cos(angle) * grow * ring, Math.sin(angle) * grow * ring)
     }
   })
   ctx.drawImage(solid, 0, 0)

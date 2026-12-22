@@ -913,12 +913,12 @@ export const CAVE_CFG = {
   // times this); the droplets it throws up.
   //
   crumble: {
-    lit: '#6d584a',
-    body: '#4a3a30',
-    shade: '#2e231d',
+    lit: '#8d7059',
+    body: '#63493a',
+    shade: '#3f2e25',
     contour: '#140e0c',
-    specks: ['#836b58', '#5c4d42', '#241b17', '#6b5442'],
-    deep: '#3a4b50',
+    specks: ['#a5886c', '#77604f', '#30231c', '#866a53'],
+    deep: '#1b282d',
     splash: '#8fcac2'
   },
   //

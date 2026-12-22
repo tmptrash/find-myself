@@ -448,20 +448,24 @@ export const CFG = {
           gameplay: PALETTE.gray0
         },
         //
-        // Predatory crawler — cool forest shadow (teal/green), pale eye,
-        // dark red pupil. Shears stay bark-brown so they read as horn, not UI.
+        // Predatory crawler, coloured as a scolopendra: a dark teal back of
+        // lit plates over a pale flank, amber legs, a red-brown head (what
+        // is dangerous of it), a pale eye with a dark red pupil.
         //
-        predatorBack: PALETTE.teal0,
-        predatorSpike: PALETTE.teal2,       // Back thorns, a shade off the back
-        predatorBelly: PALETTE.green0,
-        predatorMoss: PALETTE.teal1,
+        predatorBack: PALETTE.teal1,
+        predatorBackShade: PALETTE.teal0,    // A plate's rear edge
+        predatorBackLight: PALETTE.teal2,    // The light along a plate's top
+        predatorFlank: PALETTE.sand1,
+        predatorFlankShade: PALETTE.sand0,
         predatorContour: PALETTE.gray0,
-        predatorLeg: PALETTE.teal0,
+        predatorLeg: PALETTE.gold1,
+        predatorLegShade: PALETTE.gold0,     // The far side's legs
+        predatorHead: PALETTE.rose1,
+        predatorHeadLight: PALETTE.brown2,
+        predatorClaw: PALETTE.rose0,         // The tips of its legs, tail and poison claws
         predatorEye: PALETTE.sand5,
         predatorPupil: PALETTE.red0,
-        predatorHorn: PALETTE.brown1,
-        predatorTongue: PALETTE.red1,       // Forked lizard tongue
-        predatorMouth: PALETTE.red0,        // Inside the open mouth
+        predatorMouth: PALETTE.red0,         // Inside the open mouth
         mossStrand: [PALETTE.teal0, PALETTE.green0, PALETTE.green2, PALETTE.green4, PALETTE.gold5], // Hanging moss strand: shadow, stem, leaf, lit leaf, water drop
         dreamFirefly: PALETTE.gray7,       // White fireflies left where the hero's dream bubble bursts
         water: PALETTE.cyan2,

@@ -1,4 +1,4 @@
-import { reloadForLostContext, setContextLossHandler } from './game-engine.js'
+import { reloadForLostContext, reloadIntoScene, setContextLossHandler } from './game-engine.js'
 import { rebootIntoActiveScene } from './scene-reboot.js'
 import { getActiveSceneName } from './engine-switch.js'
 import * as BootLoader from './boot-loader.js'
@@ -25,12 +25,22 @@ import * as BootLoader from './boot-loader.js'
 // More than RECOVER_MAX losses within RECOVER_WINDOW_MS mean something keeps
 // killing the context: the engine's own capped reload (game-engine.js
 // reloadForLostContext) takes over then — as it does when a reboot fails.
-// Nothing here reloads the page on its own: a reload loop gets the site's
+// Nothing here reloads the page past that cap: a reload loop gets the site's
 // WebGL blocked by the browser.
+//
+// When it is the GPU process that went (a phone takes it back from a game
+// in the background), every 2D canvas of the page is emptied with it — the
+// cut pictures the modules keep for the next engine too: a reboot baked the
+// menu and the forest out of blank sheets, with no trees and no ground.
+// WITNESS_SIZE px of paint kept on a canvas of its own (WITNESS_INK) tell:
+// gone with the rest, the page is loaded anew into the same scene
+// (reloadIntoScene), as nothing else brings those pictures back.
 //
 const RECOVER_DELAY_MS = 600
 const RECOVER_MAX = 3
 const RECOVER_WINDOW_MS = 60000
+const WITNESS_SIZE = 256
+const WITNESS_INK = '#ffffff'
 const VISIBILITY_EVENT = 'visibilitychange'
 const recoverTimes = []
 
@@ -39,7 +49,7 @@ const recoverTimes = []
  * @returns {Object} Recovery inst
  */
 export function create() {
-  const inst = { pending: false, lostAgain: false, onVisible: null }
+  const inst = { pending: false, lostAgain: false, onVisible: null, witness: createWitness() }
   inst.onVisible = () => onPageVisible(inst)
   setContextLossHandler(() => onContextLost(inst))
   return inst
@@ -87,6 +97,7 @@ function scheduleRecover(inst) {
 //
 async function recover(inst) {
   inst.lostAgain = false
+  if (arePicturesLost(inst)) return reloadIntoScene(getActiveSceneName())
   let failed = false
   try {
     await rebootIntoActiveScene()
@@ -96,4 +107,21 @@ async function recover(inst) {
   inst.pending = false
   if (failed) return reloadForLostContext()
   inst.lostAgain && !onContextLost(inst) && reloadForLostContext()
+}
+//
+// The canvas that tells whether the page's 2D canvases outlived a loss (see
+// WITNESS_SIZE): painted once, read back only after one.
+//
+function createWitness() {
+  const canvas = document.createElement('canvas')
+  canvas.width = WITNESS_SIZE
+  canvas.height = WITNESS_SIZE
+  const ctx = canvas.getContext('2d')
+  ctx.fillStyle = WITNESS_INK
+  ctx.fillRect(0, 0, WITNESS_SIZE, WITNESS_SIZE)
+  return ctx
+}
+function arePicturesLost(inst) {
+  const [red] = inst.witness.getImageData(0, 0, 1, 1).data
+  return red === 0
 }

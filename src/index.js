@@ -2,7 +2,7 @@ import * as BootLoader from "./utils/boot-loader.js"
 import { prepareSceneAssetsThenEnterScene } from "./utils/lesson-assets.js"
 import { bootEngine, RESOLUTION_MODE } from "./utils/game-engine.js"
 import { disposeActiveEngineForHotReload, setActiveEngine, setActiveSceneName } from "./utils/engine-switch.js"
-import { installWindowResizeReboot } from "./utils/window-resize.js"
+import { installWindowResizeReboot, noteLaidOutSize } from "./utils/window-resize.js"
 import { prewarmMenuAssets } from "./scenes/menu.js"
 import * as NoMouse from "./utils/no-mouse.js"
 import * as SoftwareCanvas from "./utils/software-canvas.js"
@@ -12,6 +12,7 @@ import * as ContextRecovery from "./utils/context-recovery.js"
 import * as FreshBuild from "./utils/fresh-build.js"
 import * as LoaderWatchdog from "./utils/loader-watchdog.js"
 import { fitPageSize } from "./utils/page-size.js"
+import * as ResumeScene from "./utils/resume-scene.js"
 //
 // Level scenes' names begin with this.
 //
@@ -65,12 +66,19 @@ async function boot() {
   ContextRecovery.create()
   FreshBuild.create()
   LoaderWatchdog.create()
-  const startScene = new URLSearchParams(location.search).get('scene') || READY_SCENE
+  const startScene = ResumeScene.take() || new URLSearchParams(location.search).get('scene') || READY_SCENE
   BootLoader.setLoaderScene(startScene)
   BootLoader.showLoader()
   BootLoader.setLoaderBarPct(0)
+  //
+  // The size the canvas is made for is noted before the engine boots: a
+  // phone turned while it does (seconds on a slow line) is then seen as
+  // turned once the resize watch is on.
+  //
+  noteLaidOutSize()
   const k = await bootEngine(RESOLUTION_MODE.NATIVE)
   setActiveEngine(k, RESOLUTION_MODE.NATIVE)
+  setActiveSceneName(startScene)
   installWindowResizeReboot()
   if (startScene === READY_SCENE) {
     // Kaplay just reported 100% for its own assets. Keep the stalk's
@@ -87,7 +95,6 @@ async function boot() {
   // ready to be seen (a level's pictures in and its level built), then
   // goes.
   //
-  if (startScene === 'menu') setActiveSceneName(startScene)
   startScene.startsWith(LEVEL_SCENE_PREFIX) || await prewarmMenuAssets(k)
   if (!k.canvas.isConnected) return
   await prepareSceneAssetsThenEnterScene(k, startScene, BootLoader.hideLoader, { retainLoader: true })

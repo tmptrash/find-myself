@@ -30,6 +30,11 @@ import * as Layout from './cave-layout.js'
 // px), each fork or kink a round (JOINT_SIDES points) as wide as the
 // pieces meeting there. Laid once, the same every time.
 //
+// The seeps (Layout.SOIL_SEEPS) are laid the same way, each on its own, with
+// no lake over them: their twigs end in the soil, thin (SEEP_WIDTHS),
+// about the seep's height over the ceiling's underside — SEEP_RAGGED of it
+// lower or not, one beside another (SEEP_RAGGED_LEN) —, SEEP_SPREAD px apart.
+//
 const SEED = 7790
 const MOUTH_UNDER = 12
 const MOUTH_STRAIGHT = 8
@@ -61,7 +66,13 @@ const JOINT_SIDES = 10
 const LEAST_W = 0.35
 const TAU = Math.PI * 2
 const HALF = 0.5
+const SEEP_SEED = 7796
+const SEEP_WIDTHS = [1.9, 2.1, 1.5, 0.45]
+const SEEP_SPREAD = 30
+const SEEP_RAGGED = 0.4
+const SEEP_RAGGED_LEN = 6
 let laid = null
+let seepsLaid = null
 
 /**
  * The channels as laid (once): every piece's middle line (points with
@@ -72,10 +83,18 @@ export function get() {
   if (laid) return laid
   const rng = createSeededRandom(SEED)
   laid = { pieces: [], joints: [] }
-  Layout.UPPER_LAKE.outlets.forEach(x => layRoot(rng, laid, x))
-  laid.pieces.forEach(piece => piece.forEach(wander))
-  laid.joints.forEach(wander)
-  return laid
+  const plan = { bedAt: Layout.upperBedAt, over: BED_OVER, widths: WIDTHS, spread: FORK_SPREAD }
+  Layout.UPPER_LAKE.outlets.forEach(x => layRoot(rng, laid, x, plan))
+  return wandered(laid)
+}
+
+/**
+ * The seeps as laid (once), one for each of Layout.SOIL_SEEPS.
+ * @returns {Array<{pieces: Array<Array<{x: number, y: number, w: number}>>, joints: Array<{x: number, y: number, r: number}>}>}
+ */
+export function seeps() {
+  seepsLaid ??= Layout.SOIL_SEEPS.map(laySeep)
+  return seepsLaid
 }
 
 /**
@@ -113,12 +132,13 @@ export function roundOf(joint, { share, grow, dx, dy }) {
 }
 
 /**
- * The box round every channel (world px).
+ * The box round channels as laid (world px).
+ * @param {{pieces: Array}} set - From get or seeps
  * @param {number} pad - Px round it
  * @returns {{x1: number, y1: number, x2: number, y2: number}}
  */
-export function boxOf(pad) {
-  const all = get().pieces.flat()
+export function boxOf(set, pad) {
+  const all = set.pieces.flat()
   return {
     x1: Math.floor(Math.min(...all.map(pt => pt.x)) - pad),
     y1: Math.floor(Math.min(...all.map(pt => pt.y)) - pad),
@@ -127,48 +147,66 @@ export function boxOf(pad) {
   }
 }
 //
-// One outlet's root: its trunk up from its mouth — straight, then in
+// One seep, by a plan of its own (see SEEP_WIDTHS).
+//
+function laySeep({ x, h }, i) {
+  const top = Layout.ceilingBottomAt(x) - h
+  const out = { pieces: [], joints: [] }
+  const bedAt = at => top + noise1(at / SEEP_RAGGED_LEN, SEEP_SEED + i) * SEEP_RAGGED * h
+  layRoot(createSeededRandom(SEEP_SEED + i), out, x, { bedAt, over: 0, widths: SEEP_WIDTHS, spread: SEEP_SPREAD })
+  return wandered(out)
+}
+function wandered(set) {
+  set.pieces.forEach(piece => piece.forEach(wander))
+  set.joints.forEach(wander)
+  return set
+}
+//
+// One outlet's root (its `plan`: where the bed over it lies, how far past it
+// the twigs reach, its widths, how far apart its forks stand): its trunk up from its mouth — straight, then in
 // stretches, a side twig now and then — to the first fork, then
 // its branches and twigs.
 //
-function layRoot(rng, out, x) {
+function layRoot(rng, out, x, plan) {
+  const { widths } = plan
   const under = Layout.ceilingBottomAt(x)
-  const fork = under + (Layout.upperBedAt(x) - under) * (FORK_AT + rng() * FORK_AT_RANGE)
+  const fork = under + (plan.bedAt(x) - under) * (FORK_AT + rng() * FORK_AT_RANGE)
   const kinks = TRUNK_KINKS + Math.floor(rng() * (TRUNK_KINKS_RANGE + 1))
-  let from = { x, y: under - MOUTH_STRAIGHT, r: WIDTHS[0] }
-  out.pieces.push(pieceOf(rng, { x, y: under + MOUTH_UNDER }, from, WIDTHS[0], WIDTHS[0], 0))
+  let from = { x, y: under - MOUTH_STRAIGHT, r: widths[0] }
+  out.pieces.push(pieceOf(rng, { x, y: under + MOUTH_UNDER }, from, widths[0], widths[0], 0))
   let lean = 0
   for (let i = 1; i <= kinks; i++) {
     lean += (rng() * 2 - 1) * TRUNK_SWAY
-    const to = { x: x + lean, y: from.y + (fork - from.y) / (kinks - i + 1), r: WIDTHS[0] + (WIDTHS[1] - WIDTHS[0]) * i / kinks }
+    const to = { x: x + lean, y: from.y + (fork - from.y) / (kinks - i + 1), r: widths[0] + (widths[1] - widths[0]) * i / kinks }
     out.pieces.push(pieceOf(rng, from, to, from.r, to.r, 0))
     out.joints.push(to)
-    i < kinks && rng() < SIDE_CHANCE && laySide(rng, out, to)
+    i < kinks && rng() < SIDE_CHANCE && laySide(rng, out, to, plan)
     from = to
   }
-  layForks(rng, out, from, rng() < THREE ? 3 : 2, FORK_SPREAD, 1)
+  layForks(rng, out, from, rng() < THREE ? 3 : 2, plan.spread, 1, plan)
 }
 //
 // A side twig off the trunk at a kink, up to the bed beside it.
 //
-function laySide(rng, out, from) {
+function laySide(rng, out, from, plan) {
   const x = from.x + (rng() < HALF ? -1 : 1) * (SIDE_REACH + rng() * SIDE_REACH_RANGE)
-  out.pieces.push(pieceOf(rng, from, { x, y: Layout.upperBedAt(x) - BED_OVER }, from.r * SIDE_W, WIDTHS[WIDTHS.length - 1], BOW))
+  out.pieces.push(pieceOf(rng, from, { x, y: plan.bedAt(x) - plan.over }, from.r * SIDE_W, plan.widths[plan.widths.length - 1], BOW))
 }
 //
 // The pieces leaving a fork (`count` of them, `spread` px apart or so):
 // branches on to forks of their own, twigs up into the lake.
 //
-function layForks(rng, out, from, count, spread, level) {
-  const last = level === WIDTHS.length - 2
+function layForks(rng, out, from, count, spread, level, plan) {
+  const { widths } = plan
+  const last = level === widths.length - 2
   for (let i = 0; i < count; i++) {
     const x = from.x + (i - (count - 1) * HALF) * spread * (FORK_SPREAD_MIN + rng() * FORK_SPREAD_RANGE)
-    const bed = Layout.upperBedAt(x)
-    const to = { x, y: last ? bed - BED_OVER : from.y + (bed - from.y) * TWIG_AT }
-    out.pieces.push(pieceOf(rng, from, to, WIDTHS[level], WIDTHS[level + 1], BOW))
+    const bed = plan.bedAt(x)
+    const to = { x, y: last ? bed - plan.over : from.y + (bed - from.y) * TWIG_AT }
+    out.pieces.push(pieceOf(rng, from, to, widths[level], widths[level + 1], BOW))
     if (last) continue
-    out.joints.push({ ...to, r: WIDTHS[level + 1] })
-    layForks(rng, out, to, rng() < THREE ? 3 : 2, spread * SPREAD_SHRINK, level + 1)
+    out.joints.push({ ...to, r: widths[level + 1] })
+    layForks(rng, out, to, rng() < THREE ? 3 : 2, spread * SPREAD_SHRINK, level + 1, plan)
   }
 }
 //

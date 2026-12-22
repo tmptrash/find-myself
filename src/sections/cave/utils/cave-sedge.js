@@ -5,8 +5,8 @@ import * as Layout from './cave-layout.js'
 import * as Platform from './cave-platform.js'
 //
 // Thin blades drawn by code: sedge at the lake's edges (its feet in the
-// shallows, SHORES: world X from / to) and long water weeds on the lake's
-// bed. Both grow in irregular groups — a group from..+range px wide, tufts
+// shallows, SHORES: world X from / to) and a little low weed on the lake's
+// bed (most of what grows there is alive and sways: cave-lake.js). Both grow in irregular groups — a group from..+range px wide, tufts
 // a step apart, the tallest in its middle —, with bare stretches between
 // them. A tuft is a few blades fanning out of one foot, each a tapering
 // bent leaf BLADE_W px wide at its foot. The weeds are colder and duller
@@ -15,7 +15,7 @@ import * as Platform from './cave-platform.js'
 const COLORS = CAVE_CFG.plantBlades
 const SHORES = [{ x1: Layout.LAKE_X1 - 210, x2: Layout.LAKE_X1 - 40 }, { x1: Layout.LAKE_X2 + 40, x2: Layout.LAKE_X2 + 200 }]
 const SEDGE = { colors: COLORS.sedge, h: 24, hRange: 46, half: 14, halfRange: 26, step: 7, bare: 18, bareRange: 60, blades: 4, bladesRange: 5 }
-const WEED = { colors: COLORS.weed, h: 30, hRange: 90, half: 16, halfRange: 50, step: 8, bare: 30, bareRange: 140, blades: 3, bladesRange: 5 }
+const WEED = { colors: COLORS.weed, h: 18, hRange: 34, half: 12, halfRange: 22, step: 9, bare: 150, bareRange: 260, blades: 3, bladesRange: 3 }
 const SEED = 8140
 //
 // Weeds only where the water over the bed is this deep, their tips this far

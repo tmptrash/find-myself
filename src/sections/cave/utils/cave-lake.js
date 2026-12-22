@@ -1,5 +1,6 @@
 import * as Lake from '../../../components/lake.js'
 import * as Water from '../../../components/water.js'
+import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Layout from './cave-layout.js'
 import * as Ground from './cave-ground.js'
@@ -31,6 +32,21 @@ const LINING_SPRITE = 'cave0-lake-lining-v1'
 //
 const BED_OVERLAP = 6
 const LINING_TINT = 0.18
+//
+// What grows on the bed and sways: beds of weed BED..+BED_RANGE tufts wide,
+// TUFT_GAP..+RANGE (shares of the lake's length) between tufts, bare stretches
+// of BARE..+RANGE between the beds; WEED_SHARE of the tufts tall weed,
+// FROND_SHARE fronds, the rest low grass.
+//
+const TUFT_SEED = 8161
+const TUFT_BED = 3
+const TUFT_BED_RANGE = 5
+const TUFT_GAP = 0.008
+const TUFT_GAP_RANGE = 0.011
+const TUFT_BARE = 0.015
+const TUFT_BARE_RANGE = 0.04
+const WEED_SHARE = 0.5
+const FROND_SHARE = 0.25
 const bakedFor = new WeakSet()
 
 /**
@@ -63,7 +79,7 @@ export function create(k) {
     liningPos: null,
     algae: null
   }
-  inst.algae = Lake.createAlgaeField(k, { paint: PAINT, x1: Math.max(x1, Layout.LAKE_X1), x2, surfaceY: Layout.LAKE_SURFACE_Y, bedAt: x => bedAt(inst, x) - BED_OVERLAP })
+  inst.algae = Lake.createAlgaeField(k, { paint: PAINT, x1: Math.max(x1, Layout.LAKE_X1), x2, surfaceY: Layout.LAKE_SURFACE_Y, bedAt: x => bedAt(inst, x) - BED_OVERLAP, tufts: layTufts(), tones: CAVE_CFG.plantBlades.weed })
   const box = LakeBed.liningBox()
   inst.liningPos = k.vec2(box.x1, box.y1)
   bakedFor.has(k) || bakeLining(k, inst, box)
@@ -232,4 +248,25 @@ function bakeLining(k, inst, box) {
   ctx.fillStyle = COLORS.water
   ctx.fillRect(box.x1, box.y1, box.x2 - box.x1, Layout.LAKE_SURFACE_Y - box.y1)
   k.loadSprite(LINING_SPRITE, canvas)
+}
+//
+// The swaying plants' tufts along the lake (see TUFT_BED).
+//
+function layTufts() {
+  const rng = createSeededRandom(TUFT_SEED)
+  const tufts = []
+  let t = rng() * TUFT_BARE
+  while (t < 1) {
+    const count = TUFT_BED + Math.floor(rng() * (TUFT_BED_RANGE + 1))
+    for (let i = 0; i < count && t < 1; i++) {
+      tufts.push({ t, kind: tuftKind(rng()) })
+      t += TUFT_GAP + rng() * TUFT_GAP_RANGE
+    }
+    t += TUFT_BARE + rng() * TUFT_BARE_RANGE
+  }
+  return tufts
+}
+function tuftKind(roll) {
+  if (roll < WEED_SHARE) return 'weed'
+  return roll < WEED_SHARE + FROND_SHARE ? 'frond' : 'grass'
 }

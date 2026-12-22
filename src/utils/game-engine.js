@@ -19,6 +19,7 @@ import { fitPageSize, pageHeight, pageWidth } from "./page-size.js"
 import { unloadSprite } from "./sprite-unload.js"
 import { settledWithin } from './settled-within.js'
 import { versioned } from './asset-url.js'
+import * as ResumeScene from './resume-scene.js'
 
 //
 // The engine can boot in two resolution modes:
@@ -319,6 +320,21 @@ export function reloadForLostContext() {
     : 'GPU was overloaded while loading assets. Waiting before reload…'
   BootLoader.showFatalLoaderError(hint)
   setTimeout(reloadPage, delayMs)
+}
+
+/**
+ * Reloads the page at once into a scene, for a GPU that lost the page's
+ * kept pictures too (context-recovery.js): no in-place reboot can bring
+ * those back. Capped as reloadForLostContext is.
+ * @param {string|null} sceneName - Scene to open after the reload (null: the usual first one)
+ */
+export function reloadIntoScene(sceneName) {
+  if (!noteContextLossReload()) {
+    BootLoader.showFatalLoaderError(WEBGL_LOST_TAP_HINT, { onTap: reloadPage })
+    return
+  }
+  ResumeScene.keep(sceneName)
+  reloadPage()
 }
 
 /**

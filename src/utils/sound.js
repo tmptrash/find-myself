@@ -257,7 +257,11 @@ const FLOWER_SFX_FLOOR = 0.0001
 // Forest propeller bud in flight: a looped band of noise chopped by its
 // blades (PROP_HUM_BLADE_HZ, times the spin rate) over a soft low hum.
 // The level follows the volume asked each frame (PROP_HUM_SMOOTH s), and
-// PROP_HUM_RELEASE s after it drops to 0 the nodes are let go.
+// PROP_HUM_RELEASE s after it drops to 0 the nodes are let go. Not asked
+// anew for PROP_HUM_HOLD s, it dies away by itself (over PROP_HUM_SMOOTH s):
+// the frames may stop with no word to it — the engine rebooted as the phone
+// was turned, its context lost, the page frozen —, and the whirr then hung
+// on for good.
 //
 const PROP_HUM_GAIN = 0.16
 const PROP_HUM_NOISE_SEC = 2
@@ -269,6 +273,7 @@ const PROP_HUM_TONE_HZ = 96
 const PROP_HUM_TONE_GAIN = 0.22
 const PROP_HUM_SMOOTH = 0.08
 const PROP_HUM_RELEASE = 0.5
+const PROP_HUM_HOLD = 0.3
 //
 // Jump: an upward sine sweep fading out over JUMP_SWEEP_DURATION.
 //
@@ -1555,7 +1560,8 @@ export function playWaterStroke(instance, volume, x) {
 /**
  * Forest propeller bud's whirr, called every frame: starts the loop when
  * asked to be heard, follows the volume and the spin rate, and lets the
- * loop go a moment after the volume falls to 0.
+ * loop go a moment after the volume falls to 0. A volume asked for holds
+ * PROP_HUM_HOLD s only (see setForestPredatorHiss).
  * @param {Object} instance - Sound instance from create()
  * @param {number} volume - 0..1 (0 while it does not spin or is out of earshot)
  * @param {number} rate - Spin rate (1 = cruise; higher whirrs faster)
@@ -1569,7 +1575,10 @@ export function setPropellerHum(instance, volume, rate, x) {
   const hum = instance._propellerHum
   if (!hum) return
   const now = hum.ctx.currentTime
-  hum.master.gain.setTargetAtTime(level * PROP_HUM_GAIN, now, PROP_HUM_SMOOTH)
+  const gain = hum.master.gain
+  gain.cancelScheduledValues(now)
+  gain.setTargetAtTime(level * PROP_HUM_GAIN, now, PROP_HUM_SMOOTH)
+  level > 0 && gain.setTargetAtTime(0, now + PROP_HUM_HOLD, PROP_HUM_SMOOTH)
   Side.turn(instance.sides, hum.side, x)
   hum.chopLfo.frequency.setTargetAtTime(PROP_HUM_BLADE_HZ * rate, now, PROP_HUM_SMOOTH)
   hum.tone.frequency.setTargetAtTime(PROP_HUM_TONE_HZ * rate, now, PROP_HUM_SMOOTH)

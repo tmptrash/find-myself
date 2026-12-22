@@ -36,7 +36,8 @@ const MIN_SIZE_DELTA = 4
 // player turns it, it is no loop, and the scene must be laid out anew
 // however often it comes. A desktop window is rebooted for every size it
 // comes to rest at: dragged out step by step, its last size was the one
-// dropped.
+// dropped. A turn also starts the count over: the sizes a phone goes through
+// right after it (its bars coming back) are laid out for at once too.
 //
 const RESIZE_LOOP_MAX = 3
 const RESIZE_LOOP_WINDOW_MS = 20000
@@ -65,14 +66,21 @@ export function getResizeRebootCount() {
 }
 
 /**
+ * Notes the window's size as the one the game is laid out for (call right
+ * before the first engine boots: its canvas is made for that size).
+ */
+export function noteLaidOutSize() {
+  lastW = window.innerWidth
+  lastH = window.innerHeight
+}
+
+/**
  * Reboots the live engine on window resize so native-resolution scenes
  * (and letterboxed ones) match a fresh page load at the new size.
  */
 export function installWindowResizeReboot() {
   if (installed) return
   installed = true
-  lastW = window.innerWidth
-  lastH = window.innerHeight
   window.addEventListener('resize', onWindowResize)
   window.addEventListener('orientationchange', onWindowResize)
   document.addEventListener('fullscreenchange', onLayoutChange)
@@ -85,6 +93,7 @@ export function installWindowResizeReboot() {
   //
   window.visualViewport?.addEventListener('resize', onWindowResize)
   new ResizeObserver(onWindowResize).observe(document.documentElement)
+  onWindowResize()
 }
 function onVisibilityChange() {
   document.visibilityState === VISIBLE && onLayoutChange()
@@ -136,6 +145,7 @@ async function applyWindowResize() {
     return
   }
   const turned = w > h !== lastW > lastH
+  turned && (rebootTimes.length = 0)
   lastW = w
   lastH = h
   fitPageSize()

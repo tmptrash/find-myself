@@ -203,7 +203,12 @@ async function cutPicture(art) {
   const img = await loadPictureImage(art.url)
   img && sheets.set(art.url, cutSheet(img, newCanvas))
 }
+//
+// A canvas off the page where there is one: only such a canvas outlives a
+// lost GPU process (eye-sheet.js).
+//
 function newCanvas(width, height) {
+  if (window.OffscreenCanvas) return new OffscreenCanvas(width, height)
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height

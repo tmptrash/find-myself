@@ -13,14 +13,12 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 // A column's two sides are lines of their own, kept as tables down its height
 // (STEP px a row): the middle line a Bézier curve with a lean, on it to each
 // side its half width — thinnest at the waist, spreading up and down by
-// powers of its own (FLARE) —, a slow noise of each side's own, and its
-// shelves: rock that swells out slowly on the way down and ends at once
-// (SHELF: over `up` px, under it `down` px). `tilt` lays the shelves aslant,
-// so they run round the column as folds do.
+// powers of its own (FLARE) — and a slow noise of each side's own. The ledges
+// and scars of its rock are the painter's.
 //
 const JITTER = 1.3
 const TWIN = 0.4
-const TWIN_WIDTH = [0.34, 0.6]
+const TWIN_WIDTH = [0.5, 0.8]
 const TWIN_OFF = [[0.7, 1.05], [2.1, 3.2]]
 const STEP = 2
 const REACH = 1100
@@ -30,12 +28,8 @@ const FLARE = { up: [0.7, 3.4], down: [0.8, 3.6], power: 2.2 }
 const FLARE_MOST = 6
 const BEND = 1.7
 const LEAN = 4.6
-const TILT = 0.62
-const SLOPE = [0.9, 2.4]
 const SWELL = { slow: 230, fast: 80, slowAmp: 0.4, fastAmp: 0.13 }
-const SHELVES = [1, 3]
-const SHELF = { amp: [0.1, 0.36], up: [60, 190], down: [44, 130] }
-const THINNEST = 0.24
+const THINNEST = 0.32
 const COLUMN_SEED = 7919
 const LAYER_SEED = 1013
 const SPIRE = { pitch: 260, high: [40, 130], wide: [9, 26], base: 5 }
@@ -58,7 +52,7 @@ export function create(cfg, inks) {
  * @param {number} n - Layer
  * @param {number} x1 - From (design px)
  * @param {number} x2 - To
- * @returns {Array<Object>} Each { left, right (tables), from, to, tilt, x, seed }
+ * @returns {Array<Object>} Each { left, right (tables), from, to: the farthest they reach }
  */
 export function columnsIn(inst, n, x1, x2) {
   const pitch = pitchOf(inst, n)
@@ -145,8 +139,7 @@ function columnOf(inst, n, x, wide, rng) {
     side,
     up: between(FLARE.up, rng),
     down: between(FLARE.down, rng),
-    seed: seed + side + 1,
-    shelves: shelvesOf(top, foot, rng)
+    seed: seed + side + 1
   }))
   const tables = sides.map(() => new Float32Array(ROWS))
   let from = Infinity
@@ -162,8 +155,7 @@ function columnOf(inst, n, x, wide, rng) {
       to = Math.max(to, at)
     })
   }
-  const tilt = (rng() - HALF) * 2 * TILT
-  return { x, wide, left: tables[0], right: tables[1], from, to, tilt, slope: -Math.sign(tilt) * between(SLOPE, rng), seed }
+  return { left: tables[0], right: tables[1], from, to }
 }
 //
 // One side's half width at a height (see the header).
@@ -172,22 +164,7 @@ function halfWidth(s, y, t, waist, wide, irregularity) {
   const away = t < waist ? (waist - t) / waist : (t - waist) / (1 - waist)
   const flare = Math.min(FLARE_MOST, away ** FLARE.power * (t < waist ? s.up : s.down))
   const wear = fbm2(y / SWELL.slow, HALF, s.seed, 2) * SWELL.slowAmp + fbm2(y / SWELL.fast, HALF, s.seed + 5, 2) * SWELL.fastAmp
-  const shelf = s.shelves.reduce((most, one) => Math.max(most, shelfAt(one, y)), 0)
-  return wide * (HALF + flare * HALF + (wear + shelf) * irregularity)
-}
-function shelvesOf(top, foot, rng) {
-  const count = Math.round(between(SHELVES, rng))
-  return Array.from({ length: count }, (_, i) => ({
-    y: top + (foot - top) * (i + 0.15 + rng() * 0.8) / count,
-    amp: between(SHELF.amp, rng),
-    up: between(SHELF.up, rng),
-    down: between(SHELF.down, rng)
-  }))
-}
-function shelfAt({ y, amp, up, down }, at) {
-  const d = at - y
-  if (d <= -up || d >= down) return 0
-  return amp * (d < 0 ? smooth(1 + d / up) : 1 - smooth(d / down))
+  return wide * (HALF + flare * HALF + wear * irregularity)
 }
 //
 // Sharp spires on a hill: one in some of the SPIRE.pitch px of it.
@@ -212,7 +189,4 @@ function bezier([a, b, c, d], t) {
 }
 function between([from, to], rng) {
   return from + (to - from) * rng()
-}
-function smooth(t) {
-  return t * t * (3 - 2 * t)
 }

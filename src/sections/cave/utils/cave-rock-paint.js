@@ -4,13 +4,18 @@ import * as Plan from './cave-rock-plan.js'
 // How the rocks behind the cave look: a piece of a layer (cave-rock-plan.js)
 // painted into pixels, worked out of the place alone.
 //
-// First the rock's shape: the plan's lines bent by noise laid over noise
-// (WARP), its columns, ceiling and first hill flowing into one another
-// (smoothMax over `merge` px), the outline worn (WEAR). With it how far the
-// rock comes out toward the eye: a column is round, a shelf stands out of
-// it, grooves run down its face (GROOVE) and lie across it aslant (FOLD).
-// Then light from the upper left (LIGHT) on that relief — under a shelf it is
-// dark of itself. Then the brush: the light is taken not at the pixel but at
+// First the rock's shape: the plan's lines bent by a slow noise (WARP), its
+// columns, ceiling and first hill flowing into one another (smoothMax over
+// `merge` px). Then its face (faceAt), one and the same for all of a layer's
+// rock, so it runs on from a column into the ceiling and the hill: LEDGES
+// aslant across it — the rock swells out slowly on the way down and turns
+// in under a blunt nose —, scars where pieces broke off (SCAR, CHIP: hollows
+// with sharp ridges between), furrows the water ran down (FURROWS). The face
+// both moves the outline and stands out toward the eye: a ledge is seen at the
+// column's side and across it. What the outline's wear cut off from the rest is
+// dropped (dropLoose): no rock hangs in the air. Then light from the upper
+// left (LIGHT) on the relief: a ledge's back is lit, the face under it lies
+// in its shade. Then the brush: the light is taken not at the pixel but at
 // the heart of the dab it lies in — dabs long down the rock, two sizes of
 // them one over another (DABS) —, so it lies in flat uneven strokes as paint
 // does. At last the colour: the layer's own, towards `lit` or `deep` by the
@@ -28,20 +33,38 @@ import * as Plan from './cave-rock-plan.js'
 // piece (MARGIN px more a side: the light looks at a pixel's neighbours),
 // kept in the caller's `scratch` from one piece to the next. The slow noises
 // (the bends, the mist's clouds) are worked out at every WARP_EVERY-th or
-// CLOUD_EVERY-th px and evened out between (coarse, fieldAt). Deep in the
-// rock (its outline's wear cannot reach: WEAR_REACH) the wear is not worked
-// out at all.
+// CLOUD_EVERY-th px and evened out between (coarse, fieldAt).
 //
-const WARP = { long: 300, amp: 46, fineLong: 74, fineAmp: 11 }
-const WEAR = { broad: { long: 120, amp: 30 }, chip: { long: 44, amp: 13 }, fine: { long: 11, amp: 2.4 }, drip: { long: 58, tall: 260, amp: 46, patch: 240 } }
-const GROOVE = { across: 0.34, down: 330, deep: 0.16 }
-const FOLD = { long: 260, thin: 62, deep: 0.085 }
-const STREAK = { long: 150, thin: 15, deep: 0.03 }
+// The face's numbers, in design px of the nearest layer (a farther one's are
+// smaller by its scale). LEDGE: `every` how far apart, `tilt`, `wave`, `chip`
+// the noises its edge runs by (how far each moves it: `amp`), `up` how far above
+// the edge it begins to swell, `nose` its rounded end, `out` how far it moves the
+// outline, `high` how far it stands out, `shade` how far down its shadow
+// reaches, `dark` and `lit` how strong the shadow and the light on its back
+// are, `patch` how long a stretch of it is before it fades. NECK: rock
+// thinner than twice this holds nothing.
+//
+const WARP = { long: 340, amp: 34, fineLong: 90, fineAmp: 7 }
+const LEDGE = { every: 270, up: 190, nose: 24, out: 27, high: 150, shade: 130, dark: 0.75, lit: 0.44, patch: 250 }
+const LEDGE_RUN = { tilt: { long: 700, tall: 1000, amp: 340 }, wave: { long: 170, tall: 170, amp: 40 }, chip: { long: 46, tall: 90, amp: 20 } }
+const LEDGE_SEED = { tilt: 21, wave: 22, chip: 23, patch: 24, place: 5 }
+const LEDGE_PLACE = [0.1, 0.8]
+const LEDGE_EASE = 60
+const LEDGE_SHARE = { usual: 0.65, vary: 1.5, apart: 7.31 }
+const SCAR = { wide: 84, tall: 120, out: 18, high: 30, seed: 41, middle: 0.3 }
+const CHIP = { long: 46, tall: 62, out: 15, high: 13, seed: 6, middle: 0.25 }
+const CRUMBLE = { long: 15, amp: 3, seed: 7 }
+const FURROWS = [{ long: 120, tall: 420, deep: 34, seed: 8 }, { long: 34, tall: 240, deep: 5, seed: 10 }]
+const FURROW_LEAN = 0.3
+const NECK = 7
+const LOOSE_EVERY = 60000
+const SIDES = 4
 const FAR_ROCK = { dark: 0.9, share: 0.85 }
 const LIT_MOST = 0.9
 const LIGHT = { x: -0.46, y: -0.62, z: 0.63 }
-const DABS = [{ w: 26, h: 62, share: 0.3, seed: 71 }, { w: 9, h: 27, share: 0.38, seed: 83 }]
-const DAB_RAGGED = 5
+const DABS = [{ w: 21, h: 36, share: 0.32, seed: 71 }, { w: 9, h: 16, share: 0.36, seed: 83 }]
+const DAB_SLANT = 0.32
+const DAB_RAGGED = 4
 const FOOT_RISE = 380
 const FOOT_NEAR = 250
 const FOOT_DEEP = 190
@@ -49,20 +72,16 @@ const WARP_EVERY = 6
 const CLOUD_EVERY = 12
 const MARGIN = 3
 const ROWS = 24
-const WEAR_REACH = { scaled: 50, plain: 3 }
 const MERGE_UNIT = 260
 const KERNEL_REACH = 2.5
 const KERNEL_LEAST = 0.2
 const FAR = 1e6
 const DOME = 110
+const ROUND_MOST = 120
 const HILL_DOME = 170
-const CEILING_SLOPE = 0.9
-const OWN_FOLDS = 0.6
-const HILL_SLOPE = 0.35
-const HILL_FOLDS = 0.7
 const HILL_LIT = 210
 const HILL_NEARER = 0.42
-const WEAR_MOST = 40
+const WEAR_MOST = 60
 const RGBA = 4
 const HALF = 0.5
 const OPAQUE = 255
@@ -80,6 +99,7 @@ const RGB = 3
 export function* steps(plan, n, at, out, scratch = {}) {
   const piece = pieceOf(plan, n, at, scratch)
   yield* inBands(piece, layRock)
+  yield* dropLoose(piece)
   for (let r = 1; r < plan.cfg.layers[n].ridges.length; r++) yield* inBands(piece, layHill, hillOf(piece, r))
   yield* inBands(piece, lightUp)
   piece.soft.fill(0, 0, piece.w * piece.h)
@@ -107,7 +127,8 @@ function* inBands(piece, pass, ...rest) {
 }
 //
 // The piece with its margin, and all the passes share: the arrays (alpha:
-// how much of a pixel is rock, high: how far it stands out, crest: how far
+// how much of a pixel is rock, high: how far it stands out, shade: how much
+// darker its face is (faceAt), way: the pixels dropLoose goes by, crest: how far
 // under its hill's top it lies, plane: which hill it is of, light; `soft`,
 // the light evened out, takes high's room once the light is worked out),
 // the layer's columns and lines there, the slow noises.
@@ -132,6 +153,8 @@ function pieceOf(plan, n, at, scratch) {
     high,
     soft: high,
     crest: roomIn(scratch, 'crest', Float32Array, w * h, FAR),
+    shade: roomIn(scratch, 'shade', Float32Array, w * h, 0),
+    way: roomIn(scratch, 'way', Int32Array, w * h, 0),
     light: roomIn(scratch, 'light', Float32Array, w * h, 0),
     plane: roomIn(scratch, 'plane', Uint8Array, w * h, 0),
     columns: Plan.columnsIn(plan, n, x - layer.merge - bend, x + w * texel + layer.merge + bend),
@@ -155,10 +178,10 @@ function roomIn(scratch, key, Type, count, value) {
 // The columns, the ceiling and the first hill as one rock (rows j0 … j1).
 //
 function layRock(piece, j0, j1) {
-  const { plan, n, w, texel, x: x0, y: y0, scale, bend, seed, alpha, high, crest, columns, ceiling, hill, bentX, bentY } = piece
+  const { plan, n, w, texel, x: x0, y: y0, scale, bend, seed, alpha, high, shade, light, crest, columns, ceiling, hill, bentX, bentY } = piece
   const cfg = plan.cfg
   const layer = cfg.layers[n]
-  const deep = (DOME + WEAR_REACH.scaled * cfg.roughness) * scale + WEAR_REACH.plain * cfg.roughness
+  const face = { out: 0, ledge: 0, high: 0, shade: 0 }
   for (let j = j0; j < j1; j++) {
     const y = y0 + j * texel
     for (let i = 0; i < w; i++) {
@@ -171,64 +194,165 @@ function layRock(piece, j0, j1) {
       const floor = wy - lineAt(hill, u)
       let rock = Math.max(ceil, floor)
       let round = 0
-      let groove = 0
-      let slope = 0
-      let own = 0
       for (let c = 0; c < columns.length; c++) {
         const column = columns[c]
         if (wx < column.from - layer.merge || wx > column.to + layer.merge) continue
-        const cy = wy + (wx - column.x) * column.tilt
-        const left = Plan.sideAt(column.left, cy)
-        const right = Plan.sideAt(column.right, cy)
+        const left = Plan.sideAt(column.left, wy)
+        const right = Plan.sideAt(column.right, wy)
         const half = (right - left) * HALF
         const off = wx - (left + right) * HALF
         const inside = half - Math.abs(off)
         rock = smoothMax(rock, inside, layer.merge)
-        if (inside <= 0) continue
-        const z = Math.sqrt(half * half - off * off)
-        const over = z > round
-        round = round > 0 ? smoothMax(round, z, 50 * scale) : z
-        if (!over) continue
-        groove = perlin2(off / half / GROOVE.across + cy / 400 + column.seed, cy / GROOVE.down / scale, column.seed) * half
-        slope = column.slope
-        own = smooth(z / half / OWN_FOLDS)
+        if (inside > 0) round = smoothMax(round, Math.min(ROUND_MOST * scale, Math.sqrt(half * half - off * off)), 50 * scale)
       }
       if (rock < -WEAR_MOST * scale) continue
-      rock < deep && (rock += wearAt(x, y, scale, seed, Math.max(0, Math.min(1, 1 + (ceil + 60 * scale) / (240 * scale)))) * cfg.roughness)
+      faceAt(face, x, y, scale, seed)
+      rock += (face.out + face.ledge * smooth((rock - floor) / LEDGE_EASE / scale)) * cfg.roughness
       const a = Math.max(0, Math.min(1, rock / texel + HALF))
       if (a <= 0) continue
       alpha[q] = a
       crest[q] = floor
-      const relief = smoothMax(round, dome(rock, DOME * scale) * 0.8, 40 * scale)
-      const folds = (own < 1 ? foldsAt(wx, wy, CEILING_SLOPE, scale, seed) * (1 - own) : 0) + (own > 0 ? foldsAt(wx, wy, slope, scale, seed) * own : 0)
-      high[q] = relief + (groove * own * GROOVE.deep + folds * DOME * scale) * cfg.erosion
+      shade[q] = face.shade
+      light[q] = rock
+      high[q] = smoothMax(round, dome(rock, DOME * scale) * 0.8, 40 * scale) + face.high * cfg.erosion
     }
   }
 }
 //
-// How far the outline is worn at a point: broad blocks and chips with
-// notches between them (a noise folded at 0), a fine crumble; by the ceiling
-// (`drips`) points hanging down.
+// Rock that hangs in the air dropped: only what holds on to the piece's
+// edge (the ceiling, the ground, a column going on past it) by rock at least
+// NECK deep is kept, with the thin rock along its outline. `light` holds how
+// deep in the rock a pixel lies here, `plane` marks what is kept: both are
+// cleared after.
 //
-function wearAt(x, y, scale, seed, drips) {
-  const { broad, chip, fine, drip } = WEAR
-  const bulge = (Math.abs(perlin2(x / broad.long / scale, y / broad.long / scale, seed + 5)) - 0.25) * broad.amp
-  const chips = (Math.abs(perlin2(x / chip.long / scale, y / chip.long / scale, seed + 6)) - 0.25) * chip.amp
-  const crumble = perlin2(x / fine.long, y / fine.long, seed + 7) * fine.amp
-  const hung = drips > 0 ? (0.26 - Math.abs(perlin2(x / drip.long / scale, y / drip.tall / scale, seed + 12))) * drip.amp * drips * smooth(HALF + perlin2(x / drip.patch / scale, 0, seed + 13) * 2) : 0
-  return (bulge + chips + hung) * scale + crumble
+function* dropLoose({ w, h, texel, scale, alpha, high, shade, crest, light, plane, way }) {
+  const neck = NECK * scale
+  let end = seedEdge({ w, h, light, plane, way }, neck)
+  let at = 0
+  for (; at < end; at++) {
+    at % LOOSE_EVERY || (yield)
+    end = spread({ w, h, alpha, light, plane, way }, way[at], end, neck, Infinity)
+  }
+  //
+  // The outline's thin rock, a pixel farther each time; what is deeper past
+  // a thin neck was not held: it goes
+  //
+  at = 0
+  for (let step = Math.ceil(neck / texel) + 2; step > 0; step--) {
+    for (const stop = end; at < stop; at++) end = spread({ w, h, alpha, light, plane, way }, way[at], end, -Infinity, neck)
+    yield
+  }
+  for (let q = 0; q < w * h; q++) {
+    if (plane[q]) continue
+    alpha[q] = 0
+    high[q] = 0
+    shade[q] = 0
+    crest[q] = FAR
+  }
+  plane.fill(0, 0, w * h)
+  light.fill(0, 0, w * h)
 }
 //
-// The folds over a rock's face and the fine streaks along them, running down
-// at `slope` (their rise over their way across): ridges with soft troughs.
+// The rock at the piece's edge kept: where the rest is held from. Returns how
+// many pixels are on the way.
 //
-function foldsAt(x, y, slope, scale, seed) {
-  const long = Math.sqrt(1 + slope * slope) * scale
-  const along = (x + y * slope) / long
-  const across = (y - x * slope) / long
-  const bend = perlin2(along / 180, across / 120, seed + 9) * 26
-  const ridge = 1 - 2 * Math.abs(perlin2(along / FOLD.long, (across + bend) / FOLD.thin, seed + 8))
-  return ridge * FOLD.deep + perlin2(along / STREAK.long, (across + bend) / STREAK.thin, seed + 10) * STREAK.deep
+function seedEdge({ w, h, light, plane, way }, neck) {
+  let end = 0
+  for (let j = 0; j < h; j++) {
+    const step = j === 0 || j === h - 1 ? 1 : w - 1
+    for (let i = 0; i < w; i += step) {
+      const q = j * w + i
+      if (light[q] < neck) continue
+      plane[q] = 1
+      way[end++] = q
+    }
+  }
+  return end
+}
+//
+// A kept pixel's four neighbours kept, those with rock in them from `least` to
+// `most` deep. Returns the way's new end.
+//
+function spread({ w, h, alpha, light, plane, way }, q, end, least, most) {
+  const i = q % w
+  for (let side = 0; side < SIDES; side++) {
+    if (side === 0 && i === 0 || side === 1 && i === w - 1) continue
+    const p = q + (side === 0 ? -1 : side === 1 ? 1 : side === 2 ? -w : w)
+    if (p < 0 || p >= w * h || plane[p] || alpha[p] <= 0 || light[p] < least || light[p] >= most) continue
+    plane[p] = 1
+    way[end++] = p
+  }
+  return end
+}
+//
+// The rock's face at a point, written into `face`: `out` how far its scars
+// move the outline, `ledge` how far its ledges do (sideways only: a hill's top
+// has none, LEDGE_EASE), `high` how far it stands out toward the eye, `shade` how much
+// darker it is for the ledge above it (less than 0: lit, a ledge's back).
+// `down` is the height with the ledges' run laid flat: each edge is a line
+// of it.
+//
+function faceAt(face, x, y, scale, seed) {
+  const sx = x / scale
+  const sy = y / scale
+  const down = sy + runAt(LEDGE_RUN.tilt, LEDGE_SEED.tilt, sx, sy, seed) + runAt(LEDGE_RUN.wave, LEDGE_SEED.wave, sx, sy, seed) + Math.abs(runAt(LEDGE_RUN.chip, LEDGE_SEED.chip, sx, sy, seed))
+  let i = Math.floor(down / LEDGE.every)
+  down < edgeOf(i, seed) && i--
+  const under = down - edgeOf(i, seed)
+  const above = edgeOf(i + 1, seed) - down
+  const ledge = swellAt(above) * shareOf(sx, i + 1, seed)
+  const scar = scarAt(sx, sy, seed + SCAR.seed)
+  const chip = CHIP.middle - Math.abs(perlin2(sx / CHIP.long, sy / CHIP.tall, seed + CHIP.seed))
+  let furrow = 0
+  for (let f = 0; f < FURROWS.length; f++) furrow += Math.abs(perlin2((sx + down * FURROW_LEAN) / FURROWS[f].long, sy / FURROWS[f].tall, seed + FURROWS[f].seed)) * FURROWS[f].deep
+  face.ledge = ledge * LEDGE.out * scale
+  face.out = (scar * SCAR.out + chip * CHIP.out) * scale + perlin2(x / CRUMBLE.long, y / CRUMBLE.long, seed + CRUMBLE.seed) * CRUMBLE.amp
+  face.high = (ledge * LEDGE.high + scar * SCAR.high + chip * CHIP.high - furrow) * scale
+  face.shade = shareOf(sx, i, seed) * Math.exp(-under / LEDGE.shade) * LEDGE.dark * (1 - ledge) - ledge * smooth(above / LEDGE.nose) * LEDGE.lit
+}
+function runAt({ long, tall, amp }, own, x, y, seed) {
+  return perlin2(x / long, y / tall, seed + own) * amp
+}
+//
+// Where a ledge's edge lies (`down` of faceAt): one in each `every` px, not in
+// its middle.
+//
+function edgeOf(i, seed) {
+  return (i + LEDGE_PLACE[0] + (hashOf(i, LEDGE_SEED.place, seed) & 255) / 255 * LEDGE_PLACE[1]) * LEDGE.every
+}
+//
+// How much of a ledge there is at an X (0 … 1): it fades and comes again.
+//
+function shareOf(x, i, seed) {
+  return smooth(LEDGE_SHARE.usual + perlin2(x / LEDGE.patch, i * LEDGE_SHARE.apart, seed + LEDGE_SEED.patch) * LEDGE_SHARE.vary)
+}
+//
+// How far a ledge has swelled out (0 … 1), `above` px over its edge.
+//
+function swellAt(above) {
+  if (above >= LEDGE.up) return 0
+  if (above < LEDGE.nose) return Math.sqrt(1 - (1 - above / LEDGE.nose) ** 2)
+  return 1 - smooth((above - LEDGE.nose) / (LEDGE.up - LEDGE.nose))
+}
+//
+// The scars of broken-off rock: a hollow round each of the points strewn over
+// the face, a sharp ridge where two meet (the way to the nearest, squared).
+//
+function scarAt(x, y, seed) {
+  const sx = x / SCAR.wide
+  const sy = y / SCAR.tall
+  const cx = Math.floor(sx)
+  const cy = Math.floor(sy)
+  let best = Infinity
+  for (let v = cy - 1; v <= cy + 1; v++) {
+    for (let u = cx - 1; u <= cx + 1; u++) {
+      const hash = hashOf(u, v, seed)
+      const dx = sx - u - (hash & 255) / 255
+      const dy = sy - v - (hash >>> 8 & 255) / 255
+      best = Math.min(best, dx * dx + dy * dy)
+    }
+  }
+  return best - SCAR.middle
 }
 //
 // A nearer hill of the layer (`r`: which): its top over each column of the
@@ -243,14 +367,16 @@ function hillOf(piece, r) {
 // That hill laid over what stands behind it (rows j0 … j1).
 //
 function layHill(piece, j0, j1, { r, seed, tops, from }) {
-  const { plan, w, texel, x: x0, y: y0, scale, alpha, high, crest, plane } = piece
+  const { plan, w, texel, x: x0, y: y0, scale, alpha, high, shade, crest, plane } = piece
   const cfg = plan.cfg
+  const face = { out: 0, ledge: 0, high: 0, shade: 0 }
   for (let j = j0; j < j1; j++) {
     const y = y0 + j * texel
     for (let i = 0; i < w; i++) {
       if (j < from[i]) continue
       const x = x0 + i * texel
-      const rock = y - tops[i] + wearAt(x, y, scale, seed, 0) * cfg.roughness * HALF
+      faceAt(face, x, y, scale, seed)
+      const rock = y - tops[i] + face.out * cfg.roughness * HALF
       if (rock < -texel) continue
       const a = Math.max(0, Math.min(1, rock / texel + HALF))
       if (a <= 0) continue
@@ -259,7 +385,8 @@ function layHill(piece, j0, j1, { r, seed, tops, from }) {
       if (a < HALF) continue
       plane[q] = r
       crest[q] = rock
-      high[q] = dome(rock, HILL_DOME * scale) + foldsAt(x, y, HILL_SLOPE, scale, seed) * HILL_FOLDS * DOME * scale * cfg.erosion
+shade[q] = face.shade
+      high[q] = dome(rock, HILL_DOME * scale) + face.high * cfg.erosion
     }
   }
 }
@@ -267,7 +394,7 @@ function layHill(piece, j0, j1, { r, seed, tops, from }) {
 // The light on the relief: -1 … 1, 0 where the rock faces the eye (rows
 // j0 … j1, none of the piece's outermost).
 //
-function lightUp({ w, h, texel, high, plane, light }, j0, j1) {
+function lightUp({ w, h, texel, high, shade, plane, light }, j0, j1) {
   const flat = LIGHT.z
   for (let j = Math.max(1, j0); j < Math.min(h - 1, j1); j++) {
     for (let i = 1; i < w - 1; i++) {
@@ -280,7 +407,7 @@ function lightUp({ w, h, texel, high, plane, light }, j0, j1) {
       const dx = (l - r) / texel * HALF
       const dy = (t - b) / texel * HALF
       const long = Math.sqrt(dx * dx + dy * dy + 1)
-      light[q] = (dx * LIGHT.x + dy * LIGHT.y + LIGHT.z) / long - flat
+      light[q] = (dx * LIGHT.x + dy * LIGHT.y + LIGHT.z) / long - flat - shade[q]
     }
   }
 }
@@ -303,7 +430,7 @@ function dabLight({ w, h, texel, x: x0, y: y0, scale, soft, plane }, dab, q, x, 
   const dw = dab.w * scale
   const dh = dab.h * scale
   const ragged = perlin2(x / 13, y / 13, dab.seed) * DAB_RAGGED * scale
-  const sx = (x + y * 0.22 + ragged) / dw
+  const sx = (x + y * DAB_SLANT + ragged) / dw
   const sy = (y + ragged) / dh
   const cx = Math.floor(sx)
   const cy = Math.floor(sy)
@@ -323,7 +450,7 @@ function dabLight({ w, h, texel, x: x0, y: y0, scale, soft, plane }, dab, q, x, 
     }
   }
   const py = by * dh
-  const pi = Math.max(1, Math.min(w - 2, Math.round((bx * dw - py * 0.22 - x0) / texel)))
+  const pi = Math.max(1, Math.min(w - 2, Math.round((bx * dw - py * DAB_SLANT - x0) / texel)))
   const pj = Math.max(1, Math.min(h - 2, Math.round((py - y0) / texel)))
   const p = pj * w + pi
   return plane[p] === plane[q] ? soft[p] : soft[q]
